@@ -73,7 +73,8 @@ def _module(m: dict) -> list[str]:
              f'        auth_request /_auth/{mid};']
     for var, _ in FORWARD:
         lines.append(f'        auth_request_set $kienzle_{var} $upstream_http_x_kienzle_{var};')
-    lines += ['        error_page 401 = @anmelden;', '        error_page 500 502 503 504 @wartung;', '        client_max_body_size 25m;']
+    lines.append('        auth_request_set $kienzle_gesperrt $upstream_http_x_kienzle_gesperrt;')
+    lines += ['        error_page 401 = @anmelden;', '        error_page 403 = @verboten;', '        error_page 500 502 503 504 @wartung;', '        client_max_body_size 25m;']
     if web['protocol'] == 'fastcgi':
         entry = _safe(web['entry'])
         lines += _fastcgi_common()
@@ -128,6 +129,8 @@ def render(hostnames: list[str], registry: dict) -> str:
            '    client_max_body_size 1m;', '    access_log off;  # keine Adressen mit Vorgangs- oder Patientenbezug protokollieren',
            '    add_header Strict-Transport-Security "max-age=31536000" always;', '',
            '    location @anmelden { return 303 /anmelden?weiter=$uri; }', '',
+           '    # Modul wegen abgelaufener Lizenz gesperrt (Kopfzeile X-Kienzle-Gesperrt der Prüfung): Erklärseite der Basis; sonst bleibt es bei 403.',
+           '    set $kienzle_gesperrt "";', '    location @verboten {', '        if ($kienzle_gesperrt) { return 303 /gesperrt; }', '        return 403;', '    }', '',
            '    # Kurze Pause beim Update oder Neustart: statt „502 Bad Gateway“ eine Seite, die sich selbst neu lädt', '    error_page 502 503 504 @wartung;',
            '    location @wartung {', '        default_type text/html;', f'        return 503 {WARTUNG};', '    }', '',
            '    # Prüfung für Module (nur intern über auth_request)', '    location ^~ /_auth/ {', '        internal;',

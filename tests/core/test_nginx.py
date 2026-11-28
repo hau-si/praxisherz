@@ -134,7 +134,11 @@ class Vorlage(unittest.TestCase):
             b = block(self.conf, f'location ^~ {path}/ {{')
             defined = set(re.findall(r'auth_request_set (\$kienzle_[a-z]+) ', b))
             used = set(re.findall(r'(\$kienzle_[a-z]+);', b))
-            self.assertEqual(used, defined, path)
+            # $kienzle_gesperrt wird nicht an das Modul gereicht, sondern in @verboten ausgewertet (Lizenz abgelaufen: Erklärseite statt 403).
+            self.assertEqual(used | {'$kienzle_gesperrt'}, defined, path)
+            self.assertIn('error_page 403 = @verboten;', b)
+        self.assertIn('set $kienzle_gesperrt "";', self.conf)
+        self.assertIn('if ($kienzle_gesperrt) { return 303 /gesperrt; }', block(self.conf, 'location @verboten {'))
 
 
 class Befehl(unittest.TestCase):
