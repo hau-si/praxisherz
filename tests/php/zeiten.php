@@ -129,6 +129,48 @@ function test_seite_und_recht(): void {
     Zeiten::$heute = null;
 }
 
+function test_bereitschaftsdienst(): void {
+    $env = new Env();
+    Zeiten::$heute = '2026-12-20';
+    $z = new Zeiten($env->db);
+    $a = $z->praxisSpeichern(['name' => 'Praxis Dr. med. Erika Beispiel', 'telefon' => '01234 56789']);
+    $c = $z->praxisSpeichern(['name' => 'Bereitschaftspraxis am Klinikum', 'telefon' => '116117']);
+    problem(fn() => $z->dienstSpeichern(['wann' => 'xx', 'von' => '13:00', 'bis' => '19:00', 'praxis' => $a]), 422, 'Wann Pflicht');
+    problem(fn() => $z->dienstSpeichern(['wann' => 'datum', 'datum' => '', 'von' => '13:00', 'bis' => '19:00', 'praxis' => $a]), 422, 'Datum Pflicht');
+    problem(fn() => $z->dienstSpeichern(['wann' => 'mi', 'von' => '25:00', 'bis' => '19:00', 'praxis' => $a]), 422, 'Uhrzeit');
+    problem(fn() => $z->dienstSpeichern(['wann' => 'mi', 'von' => '13:00', 'bis' => '13:00', 'praxis' => $a]), 422, 'gleich');
+    problem(fn() => $z->dienstSpeichern(['wann' => 'mi', 'von' => '13:00', 'bis' => '19:00', 'praxis' => 'cccccccccccccccc']), 422, 'Praxis Pflicht');
+    $mi = $z->dienstSpeichern(['wann' => 'mi', 'von' => '13', 'bis' => '19.00', 'praxis' => $a]);
+    $ft = $z->dienstSpeichern(['wann' => 'feiertag', 'von' => '08:00', 'bis' => '20:00', 'praxis' => $c]);
+    $hl = $z->dienstSpeichern(['wann' => 'datum', 'datum' => '24.12.2026', 'von' => '18:00', 'bis' => '08:00', 'praxis' => $c]);
+    $alt = $z->dienstSpeichern(['wann' => 'datum', 'datum' => '2026-12-10', 'von' => '08:00', 'bis' => '18:00', 'praxis' => $c]);
+    check($z->dienst($mi)['von'] === '13:00' && $z->dienst($mi)['bis'] === '19:00' && $z->dienst($hl)['datum'] === '2026-12-24', 'Uhrzeit und Datum vereinheitlicht');
+    check(array_column($z->dienste(), 'id') === [$mi, $ft, $alt, $hl], 'Reihenfolge: Wochentage, Feiertage, Daten');
+    check(Zeiten::wannText('mi') === 'jeden Mittwoch' && Zeiten::wannText('feiertag') === 'an Feiertagen' && Zeiten::wannText('datum', '2026-12-24') === 'Do, 24.12.2026', 'Texte');
+    problem(fn() => $z->praxisLoeschen($a), 409, 'Praxis im Dienst gelöscht');
+    $p = $z->paket();
+    check(count($p['dienste']) === 3 && !isset($p['dienste'][0]['id']) && $p['dienste'][0]['praxis'] === $a && $p['notdienst'] === Zeiten::NOTDIENST, 'Paket: alte Tage weg, Kennung der Praxis');
+    $z->notdienstSpeichern('  Notruf   112 ');
+    check($z->notdienst() === 'Notruf 112', 'Hinweis');
+    $z->notdienstSpeichern('');
+    check($z->notdienst() === '' && $z->paket()['notdienst'] === '', 'leerer Hinweis bleibt leer');
+    problem(fn() => $z->notdienstSpeichern(str_repeat('x', 161)), 422, 'Hinweis zu lang');
+    $z->dienstLoeschen($mi);
+    $z->praxisLoeschen($a);
+    check($z->praxis($a) === null && count($z->dienste()) === 3, 'gelöscht');
+    // Seite
+    [$b] = admin_browser($env);
+    $s = $b->get('/verwaltung/zeiten?ansicht=dienst')->body;
+    check(str_contains($s, 'Ärztlicher Bereitschaftsdienst') && str_contains($s, 'an Feiertagen') && str_contains($s, 'Bereitschaftspraxis am Klinikum') && str_contains($s, 'aria-current="page"'), 'Reiter Bereitschaftsdienst');
+    $r = $b->post('/verwaltung/zeiten', ['aktion' => 'dienst', 'wann' => 'fr', 'von' => '14:00', 'bis' => '19:00', 'praxis' => $c]);
+    check($r->status === 303 && in_array('fr', array_column((new Zeiten($env->db))->dienste(), 'wann'), true) && count((new Zeiten($env->db))->dienste()) === 3, 'Dienst über die Seite, alter Tag aufgeräumt');
+    $f = $b->post('/verwaltung/zeiten', ['aktion' => 'dienst', 'wann' => 'fr', 'von' => '14:00', 'bis' => '14:00', 'praxis' => $c]);
+    check($f->status === 422 && str_contains($f->body, 'Beginn und Ende sind gleich') && str_contains($f->body, 'value="14:00"'), 'Fehler mit Eingabe');
+    $r = $b->post('/verwaltung/zeiten', ['aktion' => 'notdienst', 'notdienst' => 'Bereitschaftsdienst 116 117']);
+    check($r->status === 303 && (new Zeiten($env->db))->notdienst() === 'Bereitschaftsdienst 116 117', 'Hinweis über die Seite');
+    Zeiten::$heute = null;
+}
+
 function test_google(): void {
     [$env, $c] = con_env(['google' => ['ort' => 'locations/222', 'titel' => 'Praxis <b>Beispiel', 'orte' => [['name' => 'locations/222', 'titel' => 'Praxis <b>Beispiel', 'adresse' => 'Musterstraße 1']],
         'regular' => true, 'special' => true, 'letzte' => ['ok' => false, 'meldung' => 'Google lehnt ab (HTTP 403).', 'zeit' => time()]]]);

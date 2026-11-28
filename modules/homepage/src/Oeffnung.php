@@ -4,14 +4,13 @@ namespace KienzleHomepage;
 
 /**
  * Öffnungszeiten-Karte für die Homepage (Kurzcode [praxisherz_oeffnungszeiten]): reguläre Sprechzeiten, Feiertage, Schließungen und
- * Sonderöffnungen kommen aus Praxis → Öffnungszeiten der Basis (Verbindung „zeiten“), der ärztliche Bereitschaftsdienst wird hier gepflegt:
- * jede Woche gleich (Montag … Sonntag), an Feiertagen abweichend oder an einzelnen Tagen (ersetzt dann die Regeln dieses Tages).
+ * Sonderöffnungen und der ärztliche Bereitschaftsdienst (jede Woche gleich, an Feiertagen oder an einzelnen Tagen) kommen aus
+ * Praxis → Öffnungszeiten der Basis (Verbindung „zeiten“); hier wird nichts davon gepflegt.
  * Ob gerade geöffnet ist, rechnet das Skript im Browser des Besuchers (oeffnung.js), damit es auch bei Seitencache stimmt.
  */
 final class Oeffnung {
     public const TAGE = ['mo' => 'Montag', 'di' => 'Dienstag', 'mi' => 'Mittwoch', 'do' => 'Donnerstag', 'fr' => 'Freitag', 'sa' => 'Samstag', 'so' => 'Sonntag'];
     public const KURZ = ['mo' => 'Mo', 'di' => 'Di', 'mi' => 'Mi', 'do' => 'Do', 'fr' => 'Fr', 'sa' => 'Sa', 'so' => 'So'];
-    public const MAX_DIENSTE = 100;
     public const NOTDIENST = 'Ärztlicher Bereitschaftsdienst: 116 117';
     /** So weit im Voraus gehen Schließungen, Feiertage und Dienste an einzelnen Tagen an die Homepage. */
     public const TAGE_VORAUS = 400;
@@ -22,73 +21,30 @@ final class Oeffnung {
         return $datum !== '' ? Mitteilungen::datumDeutsch($datum, true) : 'an einem Datum';
     }
 
-    /** @return list<array> nach Wochentag (Feiertag, dann Daten) und Beginn sortiert */
-    public static function dienste(): array {
-        $reihe = array_flip([...array_keys(self::TAGE), 'feiertag', 'datum']);
-        $l = Speicher::pdo()->query('SELECT * FROM dienste')->fetchAll();
-        foreach ($l as &$d) { $d['id'] = (int)$d['id']; $d['praxis'] = (string)$d['praxis']; }
-        unset($d);
-        usort($l, fn($a, $b) => [$reihe[$a['wann']] ?? 99, $a['datum'], $a['von'], $a['id']] <=> [$reihe[$b['wann']] ?? 99, $b['datum'], $b['von'], $b['id']]);
-        return $l;
-    }
-
-    public static function dienst(int $id): ?array {
-        foreach (self::dienste() as $d) if ($d['id'] === $id) return $d;
-        return null;
-    }
-
-    private static function uhrzeit(string $w, string $was): string {
-        $w = trim(str_replace('.', ':', $w));
-        if (preg_match('/^(\d{1,2})$/D', $w)) $w .= ':00';
-        if (!preg_match('/^(\d{1,2}):([0-5]\d)$/D', $w, $m) || (int)$m[1] > 24 || ((int)$m[1] === 24 && $m[2] !== '00')) throw new \InvalidArgumentException($was . ': Uhrzeit wie 08:00 eingeben.');
-        return sprintf('%02d:%s', (int)$m[1], $m[2]);
-    }
-
-    /** Anlegen ($id = 0) oder ändern; „bis“ vor „von“ = über Nacht bis zum Folgetag. */
-    public static function dienstSpeichern(int $id, array $e): int {
-        $wann = (string)($e['wann'] ?? '');
-        if (!isset(self::TAGE[$wann]) && !in_array($wann, ['feiertag', 'datum'], true)) throw new \InvalidArgumentException('Bitte wählen, wann der Dienst ist.');
-        $datum = '';
-        if ($wann === 'datum') {
-            $datum = trim((string)($e['datum'] ?? ''));
-            $t = \DateTimeImmutable::createFromFormat('!Y-m-d', $datum);
-            if (!$t || $t->format('Y-m-d') !== $datum || $datum < '2000-01-01' || $datum > '2099-12-31') throw new \InvalidArgumentException('Bitte das Datum des Dienstes eintragen.');
+    /**
+     * Bereitschaftsdienste aus Praxis → Öffnungszeiten der Basis (Paket „zeiten“, Feld dienste): wann (mo…so, feiertag, datum), datum, von, bis,
+     * praxis (Kennung aus praxen). Gepflegt wird nur in der Basis.
+     * @return list<array{wann:string,datum:string,von:string,bis:string,praxis:string}>
+     */
+    public static function dienste(?\KienzleModul $k): array {
+        $out = [];
+        foreach ((Zeiten::paket($k)['dienste'] ?? []) as $d) {
+            if (!is_array($d)) continue;
+            $wann = (string)($d['wann'] ?? '');
+            if (!isset(self::TAGE[$wann]) && !in_array($wann, ['feiertag', 'datum'], true)) continue;
+            $datum = (string)($d['datum'] ?? '');
+            if ($wann === 'datum' && !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $datum)) continue;
+            $von = (string)($d['von'] ?? ''); $bis = (string)($d['bis'] ?? '');
+            if (!preg_match('/^\d{2}:\d{2}$/D', $von) || !preg_match('/^\d{2}:\d{2}$/D', $bis)) continue;
+            $out[] = ['wann' => $wann, 'datum' => $wann === 'datum' ? $datum : '', 'von' => $von, 'bis' => $bis, 'praxis' => (string)($d['praxis'] ?? '')];
         }
-        $von = self::uhrzeit((string)($e['von'] ?? ''), 'Beginn');
-        $bis = self::uhrzeit((string)($e['bis'] ?? ''), 'Ende');
-        if ($von === $bis) throw new \InvalidArgumentException('Beginn und Ende sind gleich.');
-        $praxis = (string)($e['praxis'] ?? '');
-        if (!preg_match('/^[0-9a-f]{16}$/D', $praxis) || !Praxen::eine($praxis)) throw new \InvalidArgumentException('Bitte die Praxis wählen (Liste unter Praxis → Öffnungszeiten → Vertretungspraxen).');
-        $pdo = Speicher::pdo();
-        if ($id > 0) {
-            if (!self::dienst($id)) throw new \InvalidArgumentException('Eintrag nicht gefunden.');
-            $pdo->prepare('UPDATE dienste SET wann = ?, datum = ?, von = ?, bis = ?, praxis = ? WHERE id = ?')->execute([$wann, $datum, $von, $bis, $praxis, $id]);
-            return $id;
-        }
-        if ((int)$pdo->query('SELECT COUNT(*) FROM dienste')->fetchColumn() >= self::MAX_DIENSTE) throw new \InvalidArgumentException('Höchstens ' . self::MAX_DIENSTE . ' Einträge. Bitte alte löschen.');
-        $pdo->prepare('INSERT INTO dienste (wann, datum, von, bis, praxis, erstellt) VALUES (?, ?, ?, ?, ?, ?)')->execute([$wann, $datum, $von, $bis, $praxis, time()]);
-        return (int)$pdo->lastInsertId();
+        return $out;
     }
 
-    public static function dienstLoeschen(int $id): void {
-        if (!self::dienst($id)) throw new \InvalidArgumentException('Eintrag nicht gefunden.');
-        Speicher::pdo()->prepare('DELETE FROM dienste WHERE id = ?')->execute([$id]);
-    }
-
-    /** Vergangene Dienste an einzelnen Tagen aufräumen (Haken update). */
-    public static function aufraeumen(): void {
-        Speicher::pdo()->prepare('DELETE FROM dienste WHERE wann = \'datum\' AND datum < ?')->execute([self::plus(Mitteilungen::heute(), -7)]);
-    }
-
-    public static function notdienst(): string {
-        $w = Speicher::wert('notdienst', self::NOTDIENST);
-        return $w;
-    }
-
-    public static function notdienstSpeichern(string $text): void {
-        $text = trim(preg_replace('/\s+/u', ' ', $text) ?? '');
-        if (mb_strlen($text) > 160) throw new \InvalidArgumentException('Hinweis zum Bereitschaftsdienst: höchstens 160 Zeichen.');
-        Speicher::setzen('notdienst', $text);
+    /** Hinweis unter der Karte aus der Basis (leer = keiner); ohne Basis die Vorgabe. */
+    public static function notdienst(?\KienzleModul $k): string {
+        $p = Zeiten::paket($k);
+        return is_string($p['notdienst'] ?? null) ? mb_substr($p['notdienst'], 0, 160) : self::NOTDIENST;
     }
 
     public static function plus(string $datum, int $tage): string {
@@ -137,7 +93,7 @@ final class Oeffnung {
      */
     public static function fuerHomepage(?\KienzleModul $k): ?array {
         $woche = self::woche($k);
-        $dienste = self::dienste();
+        $dienste = self::dienste($k);
         if ($woche === null && !$dienste) return null;
         $heute = Mitteilungen::heute();
         $ende = self::plus($heute, self::TAGE_VORAUS);
@@ -173,6 +129,6 @@ final class Oeffnung {
         }
         ksort($regeln['tage']);
         return ['woche' => $woche ?? array_fill_keys(array_keys(self::TAGE), []), 'tage' => (object)$tage, 'dienste' => ['woche' => $regeln['woche'], 'feiertag' => $regeln['feiertag'],
-            'tage' => (object)$regeln['tage']], 'notdienst' => self::notdienst()];
+            'tage' => (object)$regeln['tage']], 'notdienst' => self::notdienst($k)];
     }
 }

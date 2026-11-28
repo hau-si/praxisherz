@@ -14,6 +14,8 @@ final class Zeiten {
     public const MAX_EREIGNISSE = 60;
     public const MAX_PRAXEN = 30;
     public const MAX_ABSCHNITTE = 8;
+    public const MAX_DIENSTE = 100;
+    public const NOTDIENST = 'Ärztlicher Bereitschaftsdienst: 116 117';
     /** Feiertage gehen für dieses und die nächsten zwei Jahre an die Module (Ansagen auch dann, wenn lange niemand die Seite öffnet). */
     public const JAHRE = 3;
     private const MONATE = [1 => 'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -145,7 +147,76 @@ final class Zeiten {
         return $p['id'];
     }
 
+    // ---- Ärztlicher Bereitschaftsdienst (jede Woche gleich, an Feiertagen oder an einem Datum; Datum ersetzt die Regeln des Tages) ----
+
+    /** „jeden Mittwoch“, „an Feiertagen“, „Do, 24.12.2026“ */
+    public static function wannText(string $wann, string $datum = ''): string {
+        if (isset(self::TAGE[$wann])) return 'jeden ' . self::TAGE[$wann];
+        if ($wann === 'feiertag') return 'an Feiertagen';
+        if ($datum === '') return 'an einem Datum';
+        $t = new \DateTimeImmutable($datum . ' 12:00');
+        return ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][(int)$t->format('N') - 1] . ', ' . self::lang($datum);
+    }
+
+    /** @return list<array{id:string,wann:string,datum:string,von:string,bis:string,praxis:string}> nach Wochentag, Feiertag, Datum und Beginn */
+    public function dienste(): array {
+        $reihe = array_flip([...array_keys(self::TAGE), 'feiertag', 'datum']);
+        $l = array_values(array_filter($this->lesen('dienste', []), 'is_array'));
+        usort($l, fn($a, $b) => [$reihe[$a['wann']] ?? 99, $a['datum'], $a['von'], $a['id']] <=> [$reihe[$b['wann']] ?? 99, $b['datum'], $b['von'], $b['id']]);
+        return $l;
+    }
+
+    public function dienst(string $id): ?array {
+        foreach ($this->dienste() as $d) if ($d['id'] === $id) return $d;
+        return null;
+    }
+
+    private static function uhrzeit(string $w, string $was): string {
+        $w = trim(str_replace('.', ':', $w));
+        if (preg_match('/^(\d{1,2})$/D', $w)) $w .= ':00';
+        if (!preg_match('/^(\d{1,2}):([0-5]\d)$/D', $w, $m) || (int)$m[1] > 24 || ((int)$m[1] === 24 && $m[2] !== '00')) throw new Problem($was . ': Uhrzeit wie 08:00 eingeben.', 422);
+        return sprintf('%02d:%s', (int)$m[1], $m[2]);
+    }
+
+    /** Anlegen (ohne id) oder ändern; „bis“ vor „von“ = über Nacht bis zum Folgetag. Dienste an vergangenen Tagen fallen dabei weg. */
+    public function dienstSpeichern(array $in): string {
+        $id = (string)($in['id'] ?? '');
+        if ($id !== '' && !$this->dienst($id)) throw new Problem('Eintrag nicht gefunden.', 404);
+        $wann = (string)($in['wann'] ?? '');
+        if (!isset(self::TAGE[$wann]) && !in_array($wann, ['feiertag', 'datum'], true)) throw new Problem('Bitte wählen, wann der Dienst ist.', 422);
+        $datum = $wann === 'datum' ? self::datum($in['datum'] ?? '', 'Datum des Dienstes') : '';
+        $von = self::uhrzeit((string)($in['von'] ?? ''), 'Beginn');
+        $bis = self::uhrzeit((string)($in['bis'] ?? ''), 'Ende');
+        if ($von === $bis) throw new Problem('Beginn und Ende sind gleich.', 422);
+        $praxis = (string)($in['praxis'] ?? '');
+        if (!$this->praxis($praxis)) throw new Problem('Bitte die Praxis wählen (Liste unter „Vertretungspraxen“).', 422);
+        $d = ['id' => $id !== '' ? $id : bin2hex(random_bytes(8)), 'wann' => $wann, 'datum' => $datum, 'von' => $von, 'bis' => $bis, 'praxis' => $praxis];
+        $alle = array_values(array_filter($this->dienste(), fn($x) => $x['id'] !== $d['id'] && ($x['wann'] !== 'datum' || $x['datum'] >= self::plus(self::heute(), -7))));
+        if (count($alle) >= self::MAX_DIENSTE) throw new Problem('Höchstens ' . self::MAX_DIENSTE . ' Einträge. Bitte alte löschen.', 422);
+        $alle[] = $d;
+        $this->schreiben('dienste', $alle);
+        return $d['id'];
+    }
+
+    public function dienstLoeschen(string $id): void {
+        if (!$this->dienst($id)) throw new Problem('Eintrag nicht gefunden.', 404);
+        $this->schreiben('dienste', array_values(array_filter($this->dienste(), fn($x) => $x['id'] !== $id)));
+    }
+
+    /** Hinweis unter der Öffnungszeiten-Karte der Homepage (immer sichtbar; leer = keiner). */
+    public function notdienst(): string {
+        $w = $this->db->setting('zeiten.notdienst');
+        return $w === null ? self::NOTDIENST : $w;
+    }
+
+    public function notdienstSpeichern(string $text): void {
+        $this->db->store('zeiten.notdienst', self::text($text, 'Hinweis zum Bereitschaftsdienst', 160));
+    }
+
     public function praxisLoeschen(string $id): void {
+        foreach ($this->dienste() as $d) {
+            if ($d['praxis'] === $id) throw new Problem('Die Praxis steht noch beim Bereitschaftsdienst (' . self::wannText($d['wann'], $d['datum']) . '). Bitte dort zuerst ändern.', 409);
+        }
         foreach ($this->ereignisse() as $e) {
             if ($e['bis'] < self::heute()) continue;
             foreach ($e['vertretung'] as $v) if (in_array($id, $v['praxen'], true)) throw new Problem('Die Praxis steht noch als Vertretung bei „' . $e['titel'] . '“. Bitte dort zuerst entfernen.', 409);
@@ -348,7 +419,10 @@ final class Zeiten {
         }
         // Vertretungspraxen gibt es nur hier; Module (z. B. Bereitschaftsdienst der Homepage) wählen aus dieser Liste (Kennung id).
         $liste = array_values(array_map(fn($p) => array_intersect_key($p, array_flip(['id', 'name', 'strasse', 'ort', 'telefon', 'zusatz'])), $praxen));
-        $d = ['format' => 1, 'praxis' => $praxisName, 'woche' => $woche, 'ereignisse' => $out, 'praxen' => $liste];
+        // Bereitschaftsdienst: Regeln (Woche, Feiertage) und einzelne Tage ab gestern; Praxis als Kennung aus praxen.
+        $dienste = array_values(array_map(fn($x) => array_diff_key($x, ['id' => 1]), array_filter($this->dienste(),
+            fn($x) => isset($praxen[$x['praxis']]) && ($x['wann'] !== 'datum' || $x['datum'] >= self::plus($heute, -1)))));
+        $d = ['format' => 1, 'praxis' => $praxisName, 'woche' => $woche, 'ereignisse' => $out, 'praxen' => $liste, 'dienste' => $dienste, 'notdienst' => $this->notdienst()];
         $d['stand'] = substr(hash('sha256', json_encode($d, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)), 0, 32);
         return $d;
     }

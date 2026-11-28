@@ -30,36 +30,25 @@ check(Oeffnung::woche(null) === null && Oeffnung::fuerHomepage(null) === null, '
 $PRAXEN = [['id' => $a, 'name' => 'Praxis Dr. med. Erika Beispiel', 'strasse' => 'Musterstraße 1', 'ort' => '12345 Musterstadt', 'telefon' => '01234 56789', 'zusatz' => ''],
     ['id' => $b, 'name' => 'Hausarztpraxis Max <Mustermann>', 'strasse' => '', 'ort' => '', 'telefon' => '01234 98765', 'zusatz' => ''],
     ['id' => $c, 'name' => 'Bereitschaftspraxis am Klinikum', 'strasse' => '', 'ort' => '12345 Musterstadt', 'telefon' => '116117', 'zusatz' => '']];
-Zeiten::$paket = ['format' => 1, 'stand' => str_repeat('a', 32), 'ereignisse' => [], 'praxen' => $PRAXEN];
-
-// ---- Bereitschaftsdienst: Prüfung ----
-wirft(fn() => Oeffnung::dienstSpeichern(0, ['wann' => 'xx', 'von' => '13:00', 'bis' => '19:00', 'praxis' => $a]), 'Wann Pflicht', 'wann');
-wirft(fn() => Oeffnung::dienstSpeichern(0, ['wann' => 'datum', 'datum' => '', 'von' => '13:00', 'bis' => '19:00', 'praxis' => $a]), 'Datum Pflicht', 'Datum');
-wirft(fn() => Oeffnung::dienstSpeichern(0, ['wann' => 'mi', 'von' => '25:00', 'bis' => '19:00', 'praxis' => $a]), 'Uhrzeit', 'Uhrzeit');
-wirft(fn() => Oeffnung::dienstSpeichern(0, ['wann' => 'mi', 'von' => '13:00', 'bis' => '13:00', 'praxis' => $a]), 'gleich', 'gleich');
-wirft(fn() => Oeffnung::dienstSpeichern(0, ['wann' => 'mi', 'von' => '13:00', 'bis' => '19:00', 'praxis' => 'cccccccccccccccc']), 'Praxis Pflicht', 'Praxis');
-$mi = Oeffnung::dienstSpeichern(0, ['wann' => 'mi', 'von' => '13', 'bis' => '19.00', 'praxis' => $a]);
-$fr = Oeffnung::dienstSpeichern(0, ['wann' => 'fr', 'von' => '18:00', 'bis' => '08:00', 'praxis' => $b]);
-$ft = Oeffnung::dienstSpeichern(0, ['wann' => 'feiertag', 'von' => '08:00', 'bis' => '20:00', 'praxis' => $c]);
-$hl = Oeffnung::dienstSpeichern(0, ['wann' => 'datum', 'datum' => '2026-12-24', 'von' => '12:00', 'bis' => '18:00', 'praxis' => $c]);
-$alt = Oeffnung::dienstSpeichern(0, ['wann' => 'datum', 'datum' => '2026-11-01', 'von' => '08:00', 'bis' => '18:00', 'praxis' => $c]);
-check(Oeffnung::dienst($mi)['von'] === '13:00' && Oeffnung::dienst($mi)['bis'] === '19:00', 'Uhrzeiten vereinheitlicht');
-check(array_column(Oeffnung::dienste(), 'id') === [$mi, $fr, $ft, $alt, $hl], 'Reihenfolge: Wochentage, Feiertage, Daten');
+// ---- Bereitschaftsdienst aus der Basis (Paket „zeiten“, Feld dienste; gepflegt in Praxis → Öffnungszeiten) ----
+$DIENSTE = [['wann' => 'mi', 'datum' => '', 'von' => '13:00', 'bis' => '19:00', 'praxis' => $a], ['wann' => 'fr', 'datum' => '', 'von' => '18:00', 'bis' => '08:00', 'praxis' => $b],
+    ['wann' => 'feiertag', 'datum' => '', 'von' => '08:00', 'bis' => '20:00', 'praxis' => $c], ['wann' => 'datum', 'datum' => '2026-12-24', 'von' => '12:00', 'bis' => '18:00', 'praxis' => $c],
+    ['wann' => 'xx', 'von' => '08:00', 'bis' => '09:00', 'praxis' => $a], ['wann' => 'datum', 'datum' => 'morgen', 'von' => '08:00', 'bis' => '09:00', 'praxis' => $a],
+    ['wann' => 'mo', 'von' => '8 Uhr', 'bis' => '09:00', 'praxis' => $a], 'kaputt'];
+Zeiten::$paket = ['format' => 1, 'stand' => str_repeat('a', 32), 'ereignisse' => [], 'praxen' => $PRAXEN, 'dienste' => $DIENSTE, 'notdienst' => 'Ärztlicher Bereitschaftsdienst: 116 117'];
+check(count(Oeffnung::dienste(null)) === 4 && Oeffnung::dienste(null)[3]['praxis'] === $c, 'Dienste aus der Basis, Unsinn verworfen, Kennung aus Ziffern bleibt Text');
 check(Oeffnung::wannText('mi') === 'jeden Mittwoch' && Oeffnung::wannText('feiertag') === 'an Feiertagen' && Oeffnung::wannText('datum', '2026-12-24') === 'Do, 24.12.2026', 'Texte');
-check(Oeffnung::dienst($hl)['praxis'] === $c, 'Kennung aus Ziffern bleibt Text');
-Oeffnung::aufraeumen();
-check(Oeffnung::dienst($alt) === null && Oeffnung::dienst($hl) !== null, 'alte Tage aufgeräumt');
-Oeffnung::dienstSpeichern($fr, ['wann' => 'fr', 'von' => '18:00', 'bis' => '08:00', 'praxis' => $b]);
-Oeffnung::notdienstSpeichern('  Ärztlicher   Bereitschaftsdienst: 116 117 ');
-check(Oeffnung::notdienst() === 'Ärztlicher Bereitschaftsdienst: 116 117', 'Hinweis gespeichert');
-wirft(fn() => Oeffnung::notdienstSpeichern(str_repeat('x', 161)), 'Hinweis zu lang', '160');
+check(Oeffnung::notdienst(null) === 'Ärztlicher Bereitschaftsdienst: 116 117', 'Hinweis aus der Basis');
+Zeiten::$paket['notdienst'] = '';
+check(Oeffnung::notdienst(null) === '', 'leerer Hinweis');
+Zeiten::$paket['notdienst'] = 'Ärztlicher Bereitschaftsdienst: 116 117';
 
 // Nur Dienste, keine Basis: Karte mit leerer Woche
 $d = Oeffnung::fuerHomepage(null);
 check($d !== null && $d['woche']['mo'] === [] && count($d['dienste']['woche']) === 2, 'Karte nur mit Diensten');
 
 // ---- Mit Öffnungszeiten aus der Basis ----
-Zeiten::$paket = ['format' => 1, 'stand' => str_repeat('b', 32), 'praxen' => $PRAXEN, 'woche' => ['sprech' => ['mo' => ['08:00-12:00', '14:00-18:00'], 'di' => ['08:00-12:00', '14:00-18:00'],
+Zeiten::$paket = ['format' => 1, 'stand' => str_repeat('b', 32), 'praxen' => $PRAXEN, 'dienste' => $DIENSTE, 'notdienst' => 'Ärztlicher Bereitschaftsdienst: 116 117', 'woche' => ['sprech' => ['mo' => ['08:00-12:00', '14:00-18:00'], 'di' => ['08:00-12:00', '14:00-18:00'],
     'mi' => ['08:00-12:00'], 'do' => ['08:00-12:00', '14:00-18:00'], 'fr' => ['08:00-13:00'], 'sa' => [], 'so' => [], 'xx' => ['01:00-02:00']], 'telefon' => []],
     'ereignisse' => [
         ['id' => 'u1', 'art' => 'urlaub', 'titel' => 'Urlaub', 'von' => '2026-12-28', 'bis' => '2026-12-30', 'zeiten' => [],

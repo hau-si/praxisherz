@@ -97,16 +97,10 @@ $hpWoche = ['mo' => ['08:00-12:00', '14:00-18:00'], 'di' => ['08:00-12:00', '14:
 $hpPraxen = [['id' => 'a1a1a1a1a1a1a1a1', 'name' => 'Praxis Dr. med. Erika Beispiel', 'strasse' => 'Musterstraße 1', 'ort' => '12345 Musterstadt', 'telefon' => '01234 56789', 'zusatz' => ''],
     ['id' => 'b2b2b2b2b2b2b2b2', 'name' => 'Hausarztpraxis Max Mustermann', 'strasse' => 'Beispielweg 7', 'ort' => '12345 Musterstadt', 'telefon' => '01234 98765', 'zusatz' => 'Mo–Fr 8–12 Uhr'],
     ['id' => 'c3c3c3c3c3c3c3c3', 'name' => 'Praxis Dr. med. Anna Muster', 'strasse' => 'Am Beispielplatz 3', 'ort' => '12345 Musterstadt', 'telefon' => '01234 55555', 'zusatz' => '']];
-$hpVerb['zeiten'] = ['format' => 1, 'stand' => str_repeat('e', 32), 'praxis' => 'Praxis Dr. Beispiel', 'woche' => ['sprech' => $hpWoche, 'telefon' => $hpWoche], 'praxen' => $hpPraxen, 'ereignisse' => [
+$hpVerb['zeiten'] = ['format' => 1, 'stand' => str_repeat('e', 32), 'praxis' => 'Praxis Dr. Beispiel', 'woche' => ['sprech' => $hpWoche, 'telefon' => $hpWoche], 'praxen' => $hpPraxen,
+    'dienste' => [['wann' => 'mi', 'datum' => '', 'von' => '13:00', 'bis' => '19:00', 'praxis' => 'c3c3c3c3c3c3c3c3'], ['wann' => 'fr', 'datum' => '', 'von' => '14:00', 'bis' => '19:00', 'praxis' => 'a1a1a1a1a1a1a1a1'],
+        ['wann' => 'feiertag', 'datum' => '', 'von' => '08:00', 'bis' => '20:00', 'praxis' => 'b2b2b2b2b2b2b2b2']], 'notdienst' => 'Ärztlicher Bereitschaftsdienst: 116 117', 'ereignisse' => [
     ['id' => 'u1', 'art' => 'urlaub', 'titel' => 'Urlaub', 'von' => date('Y-m-d', strtotime('+20 days')), 'bis' => date('Y-m-d', strtotime('+24 days')), 'zeiten' => [], 'homepage' => true,
      'satz' => 'Die Praxis ist geschlossen.', 'hinweis' => '', 'vertretung' => [['von' => date('Y-m-d', strtotime('+20 days')), 'bis' => date('Y-m-d', strtotime('+24 days')),
      'praxen' => [['name' => 'Praxis Dr. med. Anna Muster', 'strasse' => 'Am Beispielplatz 3', 'ort' => '12345 Musterstadt', 'telefon' => '01234 55555', 'zusatz' => '']]]]]]];
 file_put_contents("$ziel/verbindungen/homepage.json", json_encode($hpVerb, JSON_UNESCAPED_UNICODE));
-if (!KienzleHomepage\Oeffnung::dienste()) {
-    KienzleHomepage\Zeiten::$paket = $hpVerb['zeiten'];
-    $hpPr = KienzleHomepage\Praxen::alle();
-    KienzleHomepage\Oeffnung::dienstSpeichern(0, ['wann' => 'mi', 'von' => '13:00', 'bis' => '19:00', 'praxis' => $hpPr[2]['id']]);
-    KienzleHomepage\Oeffnung::dienstSpeichern(0, ['wann' => 'fr', 'von' => '14:00', 'bis' => '19:00', 'praxis' => $hpPr[0]['id']]);
-    KienzleHomepage\Oeffnung::dienstSpeichern(0, ['wann' => 'feiertag', 'von' => '08:00', 'bis' => '20:00', 'praxis' => $hpPr[1]['id']]);
-    KienzleHomepage\Zeiten::$paket = null;
-}

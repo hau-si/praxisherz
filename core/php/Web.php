@@ -171,6 +171,21 @@ final class Web {
                         $ziel .= '?ansicht=feiertage' . (ctype_digit($r->field('jahr', 4)) ? '&jahr=' . $r->field('jahr', 4) : '');
                         $text = 'Feiertage gespeichert.';
                         break;
+                    case 'dienst':
+                        $id = $z->dienstSpeichern($r->post);
+                        $ziel .= '?ansicht=dienst';
+                        $text = 'Bereitschaftsdienst gespeichert.';
+                        break;
+                    case 'dienst-loeschen':
+                        $z->dienstLoeschen($r->field('id', 40));
+                        $ziel .= '?ansicht=dienst';
+                        $text = 'Eintrag gelöscht.';
+                        break;
+                    case 'notdienst':
+                        $z->notdienstSpeichern($r->field('notdienst', 200));
+                        $ziel .= '?ansicht=dienst';
+                        $text = 'Hinweis gespeichert.';
+                        break;
                     case 'praxis':
                         $id = $z->praxisSpeichern($r->post);
                         $ziel .= '?ansicht=praxen&p=' . $id;
@@ -187,9 +202,11 @@ final class Web {
             } catch (Problem $e) {
                 if ($e->http >= 500 || $e->http === 400) throw $e;
                 $q = match ($aktion) { 'woche' => ['ansicht' => 'woche'], 'feiertage' => ['ansicht' => 'feiertage'], 'praxis', 'praxis-loeschen' => ['ansicht' => 'praxen', 'p' => $r->field('id', 40)],
+                    'dienst', 'dienst-loeschen', 'notdienst' => ['ansicht' => 'dienst', 'd' => $r->field('id', 40)],
                     default => ['e' => $r->field('id', 40)] };
                 $ein = match ($aktion) {
                     'woche' => ['sprech' => $this->tageListe($r->list('sprech')), 'telefon' => $this->tageListe($r->list('telefon'))],
+                    'dienst' => ['id' => $r->field('id', 40), 'wann' => $r->field('wann', 20), 'datum' => $r->field('datum', 20), 'von' => $r->field('von', 10), 'bis' => $r->field('bis', 10), 'praxis' => $r->field('praxis', 40)],
                     'praxis' => ['id' => $r->field('id', 40), 'name' => $r->field('name', 120), 'strasse' => $r->field('strasse', 100), 'ort' => $r->field('ort', 100), 'telefon' => $r->field('telefon', 60), 'zusatz' => $r->field('zusatz', 150)],
                     'ereignis' => ['id' => $r->field('id', 40), 'art' => $r->field('art', 20), 'titel' => $r->field('titel', 100), 'von' => $r->field('von', 20), 'bis' => $r->field('bis', 20),
                         'zeiten' => $r->field('zeiten', 80), 'hinweis' => $r->field('hinweis', 220), 'homepage' => $r->field('homepage') === '1', 'telefon' => $r->field('telefon') === '1',
@@ -226,9 +243,10 @@ final class Web {
             'woche' => $seite->wocheSeite($fehler, $eingabe),
             'feiertage' => $seite->feiertageSeite($r->query, $fehler),
             'praxen' => $seite->praxenSeite($r->query, $fehler, $eingabe),
+            'dienst' => $seite->dienstSeite($r->query, $fehler, $eingabe),
             default => $seite->kalenderSeite($r->query, $fehler, $eingabe),
         };
-        $reiter = in_array($ansicht, ['woche', 'feiertage', 'praxen'], true) ? $ansicht : '';
+        $reiter = in_array($ansicht, ['woche', 'feiertage', 'praxen', 'dienst'], true) ? $ansicht : '';
         return Response::html(V::page('Öffnungszeiten', $body, $this->nav(), $this->config->practice, 'Praxis', ['werkzeuge' => ZeitenSeite::werkzeuge($reiter)]), $fehler ? 422 : 200);
     }
 
