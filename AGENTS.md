@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 28.11.2026)
 
-**Stand:** Basis 0.22.0-beta.78, Kasse (`kasse`) 2.3.4-beta.75, Terminzettel 1.3.0-beta.30, Signatur 0.1.0-beta.57, Telefon 0.1.0-beta.41, Fax 0.1.0-beta.24, QM (`qm`) 0.1.0-beta.6, Aufgaben (`tasks`) 0.1.0-beta.5, Homepage (`homepage`) 0.1.0-beta.8, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.78, Kasse (`kasse`) 2.3.4-beta.75, Terminzettel 1.3.0-beta.30, Signatur 0.1.0-beta.58, Telefon 0.1.0-beta.41, Fax 0.1.0-beta.24, QM (`qm`) 0.1.0-beta.7, Aufgaben (`tasks`) 0.1.0-beta.5, Homepage (`homepage`) 0.1.0-beta.9, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -159,6 +159,8 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 - **Aufgaben beta.5:** Intervall `einmal` (`start` = Fälligkeit, Zeitraum-Schlüssel `einmal`, `anstehend` liefert `ueberfaellig`, `Aufgaben::einmaligeAufraeumen` nimmt Erledigte nach `EINMAL_TAGE` = 7 aus den Listen), `src/Muster.php` (`VORLAGEN`, `uebernehmen`, Aktion `muster`), Druckansicht `/tasks/druck` (`Ansicht::druck`, `assets/druck.css`, ohne Rahmen).
 - **„Neu in Praxisherz“ (Basis beta.78):** `core/neuigkeiten.json` (neueste Version zuerst; Punkte `titel`, `text`, `link`, `modul` = Modul-ID, `admin` oder leer), `core/php/Neuigkeiten.php`, Karte `#was-neu` (`Web::neuKarte`), `POST /neu/gelesen`, Merker `settings` `neu.gelesen.<uid>`. **Bei jeder für Anwender sichtbaren Neuerung einen Eintrag mit der neuen Basis-Version ergänzen** (Alltagssprache, Sie-Form; Test verlangt Version ≤ `core/VERSION`).
 - **Ton bei Neuem (Basis beta.78):** Hinweise mit `ton: true` (Fax neu, Telefon neues Anliegen, Kasse offene Rechnung); `core.js` `tonPruefen`/`tonSpielen` (Web Audio, Stand je Browser in `localStorage` `ph-ton:<login>:<pfad>`), Schalter `settings` `ton.<uid>` (`Web::tonAn`, `POST /konto/hinweise`), `body[data-ton]`, Menü-Kopf `ton`.
+- **Diagnose-Paket (Basis beta.78):** `core/php/Diagnose.php` (`text`, `sauber` macht Adressen/E-Mail/Rechnernamen unkenntlich), Reiter `?bereich=diagnose` unter Sicherheit, Download `/verwaltung/sicherheit/diagnose.txt`. Nie Benutzernamen, Audit-Protokoll oder Moduldaten hineinnehmen.
+- **Rechte-Vorlagen (Basis beta.78):** `[[rights]] mfa = true` in `module.toml` (nur Alltagsrechte); `Groups::defaults` gibt sie der MFA, `Groups::vorschlaege|vorschlagErledigen` für angepasste Gruppen (Ablehnungen in `benutzer.gruppen.abgelehnt`), Kasten `#rechte-vorschlag` auf „Benutzer und Gruppen“ (`Web::rechteVorschlaege`). Neues Modul ⇒ Alltagsrechte so kennzeichnen.
 - **Port 80 (Basis beta.77):** `nginx.py` leitet auf https weiter (ohne Servernamen `return 444`), `firewall.py` `UMLEITUNG_PORT = 80` für dieselben Netze wie 443, `manifest.py` `RESERVED_PORTS`. `install.sh`: `trap abbruch ERR` mit `schritt=…` je Abschnitt (neuer Abschnitt ⇒ `schritt` setzen), `netz_pruefen` vor apt. Nicht auf der VM geprüft.
 
 ### Fallen aus der Praxis (nicht wieder hineintappen)

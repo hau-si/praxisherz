@@ -648,6 +648,12 @@ nav.menu a.menu-treffer-zeile.an, nav.menu a.menu-treffer-zeile:hover { backgrou
 .menu-untertitel { margin: 8px 10px 2px; font-size: 10.5px; font-weight: 800; letter-spacing: 1px; color: #9aa9a5; text-transform: uppercase; }
 @media (max-width: 760px) { .menu-suche { flex: 1 1 100%; } .menu-untertitel { display: none; } .menu-unter { flex-direction: row; flex-wrap: wrap; } }
 
+ul.rv-liste { list-style: none; margin: 0; padding: 0; }
+ul.rv-liste li { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid #edf0ee; }
+ul.rv-liste li div { flex: 1; min-width: 260px; }
+ul.rv-liste small { display: block; }
+.rv-knoepfe { white-space: nowrap; }
+pre.diagnose { max-height: 420px; overflow: auto; background: #f4f7f6; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 12.5px; white-space: pre-wrap; }
 /* Startseite „Neu in Praxisherz“ nach einem Update */
 #was-neu { margin-bottom: 14px; border-left: 4px solid var(--teal); }
 .neu-kopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

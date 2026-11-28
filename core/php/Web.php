@@ -1514,6 +1514,11 @@ final class Web {
             if (!$get && $action === '/loeschen') return $this->userDelete($id, $admin);
         }
         if ($r->path === '/verwaltung/sicherheit') return $this->securityPage();
+        if ($r->path === '/verwaltung/sicherheit/diagnose.txt' && $get) {
+            $this->audit->write($admin, 'diagnose-paket-geladen');
+            return (new Response(200, $this->diagnoseText(), [['Content-Type', 'text/plain; charset=utf-8']]))
+                ->with('Content-Disposition', 'attachment; filename="praxisherz-diagnose-' . date('Y-m-d') . '.txt"')->with('Cache-Control', 'no-store');
+        }
         if ($r->path === '/verwaltung/passwortregeln' && !$get) return $this->passwordRulesSave($r, $admin);
         if ($r->path === '/verwaltung/zugang') return $get ? $this->accessPage() : $this->accessSave($r, $admin);
         if ($r->path === '/verwaltung/protokoll' && $get) return $this->protocol();
@@ -1580,11 +1585,25 @@ final class Web {
             $kacheln .= '<a class="card gruppen-kachel" href="/verwaltung/gruppen?name=' . rawurlencode($name) . '"><span class="gk-kopf">' . V::role($name) . '<strong>' . V::h($name) . '</strong></span>'
                 . '<span class="muted">' . count($mitglieder) . ' Mitglied' . (count($mitglieder) === 1 ? '' : 'er') . ($module ? ' · ' . V::h(implode(', ', $module)) : ' · keine Modulrechte') . '</span></a>';
         }
-        return Response::html(V::page('Benutzer und Gruppen', V::notice($notice)
+        return Response::html(V::page('Benutzer und Gruppen', V::notice($notice) . $this->rechteVorschlaege($groups)
             . '<section class="card benutzer-liste"><h2>Benutzer</h2>' . $rows . '</section>'
             . '<h2 id="gruppen">Gruppen</h2><div class="gruppen-raster">' . $kacheln . '</div>'
             . '<p class="muted">Gruppen sind dauerhafte Rollen: Jede Änderung an einer Gruppe gilt sofort für alle Mitglieder. Beim Benutzer lassen sich einzelne Rechte abweichend erlauben oder entziehen.</p>',
             $this->nav(), $this->config->practice, null, ['werkzeuge' => self::benutzerWerkzeuge()]));
+    }
+
+    /** Kasten „Neues Modul: Rechte für die Gruppe vorschlagen“ (Rechte-Vorlagen, Wunsch des Nutzers 28.11.2026). */
+    private function rechteVorschlaege(Groups $groups): string {
+        $o = '';
+        foreach ($groups->vorschlaege() as $v) {
+            $form = fn(string $aktion, string $knopf) => '<form method="post" action="/verwaltung/gruppen" class="inline">' . V::csrf($this->session['csrf']) . '<input type="hidden" name="aktion" value="' . $aktion . '">'
+                . '<input type="hidden" name="name" value="' . V::h($v['gruppe']) . '"><input type="hidden" name="modul" value="' . V::h($v['modul']) . '">' . $knopf . '</form>';
+            $o .= '<li><div><strong>' . V::h($v['name']) . ' → Gruppe ' . V::h($v['gruppe']) . '</strong><small class="muted">' . ($v['admin'] ? 'Admin des Moduls' . ($v['texte'] ? '; ' : '') : '')
+                . V::h(implode('; ', array_map(fn($t) => (string)preg_replace('/^[^:]{1,20}: /u', '', $t), $v['texte']))) . '</small></div><span class="rv-knoepfe">'
+                . $form('vorschlag-ja', '<button class="small">Rechte geben</button>') . ' ' . $form('vorschlag-nein', '<button class="secondary small">Nicht nötig</button>') . '</span></li>';
+        }
+        return $o === '' ? '' : '<section class="card" id="rechte-vorschlag"><h2>Neues Modul: Wer darf was?</h2><p class="muted">Diese Gruppen haben Sie angepasst; deshalb bekommen sie Rechte in neuen Modulen nicht von selbst. '
+            . 'Vorgeschlagen ist, was die Gruppe im Alltag üblicherweise braucht. Einzelheiten lassen sich danach in der Gruppe ändern.</p><ul class="rv-liste">' . $o . '</ul></section>';
     }
 
     private function userNew(?string $error = null): Response {
@@ -1708,6 +1727,12 @@ final class Web {
             } elseif ($r->field('aktion', 20) === 'zuruecksetzen') {
                 $g->reset($name);
                 $this->audit->write($admin, 'gruppe-zurueckgesetzt', $name);
+            } elseif (in_array($r->field('aktion', 20), ['vorschlag-ja', 'vorschlag-nein'], true)) {
+                $ja = $r->field('aktion', 20) === 'vorschlag-ja';
+                $g->vorschlagErledigen($name, $r->field('modul', 30), $ja);
+                $this->audit->write($admin, $ja ? 'rechte-vorschlag-angenommen' : 'rechte-vorschlag-abgelehnt', $name . ' ' . $r->field('modul', 30));
+                $this->flash($ja ? 'Rechte vergeben. Sie gelten sofort für alle Mitglieder der Gruppe ' . $name . '.' : 'In Ordnung, der Vorschlag erscheint nicht mehr.');
+                return Response::redirect('/verwaltung/benutzer');
             } else {
                 throw new Problem('Unbekannte Aktion.', 422);
             }
@@ -1866,7 +1891,7 @@ final class Web {
 
     /** Sicherheit (Entwurf A, 28.11.2026): Reiter Firewall | Zugang | Passwörter | Protokoll oben rechts (`?bereich=`). */
     private function securityPage(?string $error = null, ?string $notice = null, ?string $bereich = null): Response {
-        $bereiche = ['firewall' => ['Firewall', 'st:mauer'], 'zugang' => ['Zugang', 'st:zeit'], 'passwoerter' => ['Passwörter', 'st:schloss'], 'protokoll' => ['Protokoll', 'st:liste']];
+        $bereiche = ['firewall' => ['Firewall', 'st:mauer'], 'zugang' => ['Zugang', 'st:zeit'], 'passwoerter' => ['Passwörter', 'st:schloss'], 'protokoll' => ['Protokoll', 'st:liste'], 'diagnose' => ['Diagnose', 'st:server']];
         $bereich ??= (string)($this->req?->query['bereich'] ?? '');
         if (!isset($bereiche[$bereich])) $bereich = 'firewall';
         try {
@@ -1894,6 +1919,12 @@ final class Web {
             [$titel, $inhalt] = ['Zugang (Abmeldezeiten)', $this->accessBody()];
         } elseif ($bereich === 'passwoerter') {
             [$titel, $inhalt] = ['Passwörter', $this->passwordRulesBody()];
+        } elseif ($bereich === 'diagnose') {
+            // Diagnose-Paket (Wunsch des Nutzers, 28.11.2026): Der Admin sieht vorab genau, was in der Datei steht.
+            [$titel, $inhalt] = ['Diagnose-Paket', '<p>Bei einer Störung können Sie diese Datei an die Person weitergeben, die Ihnen hilft. Sie enthält Versionen, Auslastung, offene Einrichtungspunkte und das Update-Protokoll – '
+                . '<strong>keine Patientendaten, keine Benutzernamen, keine Zugangsdaten und keine Netzadressen</strong>. Unten steht der vollständige Inhalt.</p>'
+                . '<p class="actions"><a class="button primary mit-icon" href="/verwaltung/sicherheit/diagnose.txt" download>' . V::icon('st:herunter') . 'Diagnose-Paket herunterladen</a></p>'
+                . '<pre class="diagnose" tabindex="0">' . V::h($this->diagnoseText()) . '</pre>'];
         } else {
             [$titel, $inhalt] = ['Protokoll', self::stripCards(self::inner($this->protocol()))];
         }
@@ -1902,6 +1933,18 @@ final class Web {
         $response = Response::html(V::page('Sicherheit', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]), $error ? 422 : 200);
         if ($refresh !== null) $response->with('Refresh', $refresh);
         return $response;
+    }
+
+    private function diagnoseText(): string {
+        $punkte = [];
+        try {
+            $punkte = $this->ov()->core();
+            foreach ($this->ov()->modules() as $m) foreach ($m['items'] as $i) $punkte[] = $i;
+        } catch (\Throwable) { /* ohne Überblick eben ohne Punkte */ }
+        try { $fw = (string)$this->fw()->overview($this->req->remote)['status']['state']; } catch (\Throwable) { $fw = 'unbekannt'; }
+        $sys = [];
+        try { $sys = ($this->system ?? new SystemStatus())->read(); } catch (\Throwable) { /* ohne Werte */ }
+        return Diagnose::text($this->config->version(), $this->modules->all(), $sys, $punkte, $this->updates?->status(), $this->backup?->status(), $fw);
     }
 
     private static function stripCards(string $html): string { return preg_replace('#</?section[^>]*>#', '', $html) ?? $html; }

@@ -32,14 +32,17 @@ label = "Kasse"
 [[rights]]
 id = "kassieren"
 label = "Kasse: Kartenzahlung und Barzahlung aus T2med"
+mfa = true
 
 [[rights]]
 id = "paid"
 label = "Kasse: T2med-Rechnungen in den Vorgängen abhaken"
+mfa = true
 
 [[rights]]
 id = "inbox"
 label = "Kasse: Rechnungseingang, Nachbearbeitung und Löschen von Rechnungen"
+mfa = true
 
 [[rights]]
 id = "letter"

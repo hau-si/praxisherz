@@ -621,4 +621,71 @@ function test_restzeit_der_sitzung_und_hintergrundabfragen(): void {
     check(str_contains($js, "'X-Praxisherz-Hintergrund': '1'") && str_contains($js, "fetch('/sitzung/stand'") && str_contains($js, 'Angemeldet bleiben'), 'core.js: Hintergrund-Kennung und Leiste');
 }
 
+function test_diagnose_paket(): void {
+    // Diagnose-Paket: nur Technik; Adressen, E-Mail-Adressen und Rechnernamen aus freiem Text werden unkenntlich.
+    check(\Kienzle\Core\Diagnose::sauber("Fehler bei 192.0.2.17:443 und 2001:db8:0:1::5, max@example.org, kienzle.praxis.internal, core-0.22.0.tar.gz\x07") === 'Fehler bei [Adresse]:443 und [Adresse], [E-Mail], [Name], core-0.22.0.tar.gz' && \Kienzle\Core\Diagnose::sauber('um 12:30:45 Uhr') === 'um 12:30:45 Uhr',
+        'Unkenntlich: ' . \Kienzle\Core\Diagnose::sauber('Fehler bei 192.0.2.17:443 und 2001:db8:0:1::5, max@example.org, kienzle.praxis.internal, core-0.22.0.tar.gz'));
+    $t = \Kienzle\Core\Diagnose::text('0.22.0-beta.78', ['kasse' => ['module' => ['version' => '2.3.4-beta.75', 'core_api' => '2']]], ['ram' => ['frei' => 6.0 * 1073741824, 'gesamt' => 8.0 * 1073741824], 'cpu' => ['prozent' => 12, 'kerne' => 4, 'last' => 0.5], 'laufzeit' => 7300],
+        [['title' => 'Sicherung eingerichtet', 'state' => 'done'], ['title' => 'Mail an chef@example.org', 'state' => 'error'], ['title' => 'Logo', 'state' => 'open', 'optional' => true]],
+        ['channel' => 'beta', 'state' => 'idle', 'step' => '', 'message' => '', 'available' => [['version' => '0.22.0-beta.79']], 'log' => ['Lade von 192.0.2.9']], ['eingerichtet' => true, 'letzte_sicherung' => ['zeit' => 1795000000, 'ok' => false], 'warnungen' => ['Ziel nas.praxis.internal nicht erreichbar']], 'active', 1795000000);
+    foreach (['Basis: 0.22.0-beta.78', 'Modul kasse: 2.3.4-beta.75 (core_api 2)', 'Arbeitsspeicher: 6,0 GB frei von 8,0 GB', 'Prozessor: 12 % Last, 4 Kerne', 'Temperatur: kein Sensor', '1 von 3 Punkten erledigt.', '- FEHLER: Mail an [E-Mail]', '- offen (freiwillig): Logo',
+        'Verfügbar: 0.22.0-beta.79', '  Lade von [Adresse]', '(fehlgeschlagen)', '- Warnung: Ziel [Name] nicht erreichbar', 'Firewall: active'] as $teil) check(str_contains($t, $teil), 'Diagnose enthält „' . $teil . '“: ' . $t);
+    check(!str_contains($t, '192.0.2') && !str_contains($t, 'example.org') && !str_contains($t, php_uname('n') . ' '), 'keine Adressen, kein Rechnername');
+
+    $env = new Env();
+    [$b] = admin_browser($env);
+    $seite = $b->get('/verwaltung/sicherheit?bereich=diagnose')->body;
+    check(str_contains($seite, '<h2>Diagnose-Paket</h2>') && str_contains($seite, 'href="/verwaltung/sicherheit/diagnose.txt" download') && str_contains($seite, '<pre class="diagnose"') && str_contains($seite, 'Praxisherz – Diagnose-Paket'), 'Reiter Diagnose zeigt den Inhalt vorab');
+    $r = $b->get('/verwaltung/sicherheit/diagnose.txt');
+    check($r->status === 200 && str_starts_with((string)$r->header('Content-Type'), 'text/plain') && str_contains((string)$r->header('Content-Disposition'), 'praxisherz-diagnose-' . date('Y-m-d') . '.txt')
+        && str_contains($r->body, '== Versionen ==') && !str_contains($r->body, 'admin'), 'Download als Textdatei, ohne Anmeldenamen');
+    check(str_contains(implode("\n", $env->audit->recent(5)), 'diagnose-paket-geladen'), 'Download steht im Protokoll');
+    [$bert] = $env->user('bert');
+    $c = new Browser($env);
+    $c->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check($c->get('/verwaltung/sicherheit/diagnose.txt')->status !== 200, 'ohne Verwaltungsrecht kein Diagnose-Paket');
+}
+
+function test_rechte_vorlagen_fuer_neue_module(): void {
+    // Module schlagen mit „mfa = true“ vor, was die MFA braucht. Unveränderte Gruppen enthalten es von selbst; für angepasste Gruppen
+    // fragt die Basis nach dem Installieren nach (übernehmen oder ablehnen).
+    $env = new Env();
+    $g = new Kienzle\Core\Groups($env->db, $env->modules);
+    check($g->vorschlaege() === [], 'ohne angepasste Gruppen kein Vorschlag');
+    $g->set('MFA', [], $g->get('MFA')['rechte']);       // Admin hat die Gruppe einmal gespeichert
+    $mods = $env->modules->all();
+    $neu = $mods['beispiel'];
+    $neu['module']['id'] = 'aufgaben'; $neu['module']['name'] = 'Aufgaben'; $neu['web']['path'] = '/aufgaben';
+    $neu['rights'] = [['id' => 'abhaken', 'label' => 'Aufgaben: abhaken', 'mfa' => true], ['id' => 'listen', 'label' => 'Aufgaben: Listen pflegen', 'mfa' => false]];
+    $mods['aufgaben'] = $neu;
+    $env->modules = Kienzle\Core\Modules::fromArray(array_values($mods));
+    $g = new Kienzle\Core\Groups($env->db, $env->modules);
+    check(in_array('aufgaben:abhaken', $g->defaults()['MFA']['rechte'], true) && !in_array('aufgaben:listen', $g->defaults()['MFA']['rechte'], true) && in_array('aufgaben:listen', $g->defaults()['Arzt']['rechte'], true), 'Vorgabe: MFA bekommt das vorgeschlagene Recht, Arzt alle');
+    check(!array_filter($g->get('MFA')['rechte'], fn($r) => str_starts_with($r, 'aufgaben:')), 'angepasste Gruppe bekommt neue Module nicht von selbst');
+    $v = $g->vorschlaege();
+    check(count($v) === 1 && $v[0]['gruppe'] === 'MFA' && $v[0]['modul'] === 'aufgaben' && $v[0]['rechte'] === ['aufgaben:abhaken'] && $v[0]['texte'] === ['Aufgaben: abhaken'] && !$v[0]['admin'], 'Vorschlag: ' . json_encode($v));
+    $threw = false;
+    try { $g->vorschlagErledigen('MFA', 'kasse', true); } catch (Kienzle\Core\Problem) { $threw = true; }
+    check($threw, 'unbekannter Vorschlag abgelehnt');
+    $g->vorschlagErledigen('MFA', 'aufgaben', true);
+    check(in_array('aufgaben:abhaken', $g->get('MFA')['rechte'], true) && in_array('kasse:paid', $g->get('MFA')['rechte'], true) && $g->vorschlaege() === [], 'angenommen: Recht ergänzt, Vorhandenes bleibt');
+    // Ablehnen: nicht mehr fragen
+    $g->set('Arzt', [], ['kasse:paid']);
+    $v = $g->vorschlaege();
+    check(array_column($v, 'modul') === ['aufgaben', 'beispiel'] || array_column($v, 'modul') === ['beispiel', 'aufgaben'], 'Arzt angepasst: Vorschläge für die übrigen Module: ' . json_encode(array_column($v, 'modul')));
+    $g->vorschlagErledigen('Arzt', 'aufgaben', false);
+    $g->vorschlagErledigen('Arzt', 'beispiel', false);
+    check($g->vorschlaege() === [] && $g->get('Arzt')['rechte'] === ['kasse:paid'], 'abgelehnt: keine Frage mehr, Gruppe unverändert');
+
+    // Seite „Benutzer und Gruppen“: Kasten mit beiden Knöpfen
+    $g->set('Admin', ['kasse'], []);
+    [$b] = admin_browser($env);
+    $seite = $b->get('/verwaltung/benutzer')->body;
+    check(str_contains($seite, '<section class="card" id="rechte-vorschlag">') && str_contains($seite, 'Aufgaben → Gruppe Admin') && str_contains($seite, 'value="vorschlag-ja"') && str_contains($seite, 'value="vorschlag-nein"'), 'Kasten auf der Benutzerseite');
+    $b->post('/verwaltung/gruppen', ['aktion' => 'vorschlag-ja', 'name' => 'Admin', 'modul' => 'aufgaben']);
+    check((string)$b->last->header('Location') === '/verwaltung/benutzer' && in_array('aufgaben', (new Kienzle\Core\Groups($env->db, $env->modules))->get('Admin')['admin'], true), 'Annahme über die Seite: Admin des Moduls');
+    $b->post('/verwaltung/gruppen', ['aktion' => 'vorschlag-nein', 'name' => 'Admin', 'modul' => 'beispiel']);
+    check(!str_contains($b->get('/verwaltung/benutzer')->body, 'id="rechte-vorschlag"'), 'nach Annahme und Ablehnung kein Kasten mehr');
+}
+
 run_tests();

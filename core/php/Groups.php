@@ -11,6 +11,8 @@ namespace Kienzle\Core;
  */
 final class Groups {
     public const KEY = 'benutzer.gruppen';
+    /** Abgelehnte Rechte-Vorschläge als „Gruppe|Modul“. */
+    public const KEY_ABGELEHNT = 'benutzer.gruppen.abgelehnt';
     /** Rechte, die die Gruppe MFA von Haus aus bekommt (Kasse im Alltag); alle anderen Gruppen siehe defaults(). */
     private const MFA_RIGHTS = ['kassieren', 'paid', 'inbox'];
     /** Rechte der Basis selbst (als „core:<id>“ gespeichert; „core“ ist als Modul-ID reserviert). MFA bekommt sie von Haus aus. */
@@ -26,7 +28,8 @@ final class Groups {
         foreach (array_keys($this->modules->all()) as $m) {
             foreach ($this->modules->rights($m) as $r) {
                 $all[] = $m . ':' . $r['id'];
-                if (in_array($r['id'], self::MFA_RIGHTS, true)) $mfa[] = $m . ':' . $r['id'];
+                // Rechte-Vorlage: Das Modul schlägt mit „mfa = true“ vor, was die MFA im Alltag braucht (module.toml).
+                if (!empty($r['mfa']) || in_array($r['id'], self::MFA_RIGHTS, true)) $mfa[] = $m . ':' . $r['id'];
             }
         }
         return ['Admin' => ['admin' => array_keys($this->modules->all()), 'rechte' => $all], 'Arzt' => ['admin' => [], 'rechte' => $all], 'MFA' => ['admin' => [], 'rechte' => $mfa]];
@@ -78,6 +81,48 @@ final class Groups {
         }
         if (count($clean) > 30) throw new Problem('Höchstens 30 Gruppen.', 422);
         $this->db->store(self::KEY, json_encode($clean, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
+     * Rechte-Vorschläge nach dem Installieren eines Moduls: Hat ein Admin eine Vorgabe-Gruppe (Admin, Arzt, MFA) einmal geändert, schließt sie
+     * neue Module nicht mehr von selbst ein. Für jedes Modul, in dem eine solche Gruppe noch gar nichts darf, die Vorgabe aber etwas vorsieht,
+     * entsteht ein Vorschlag – bis er übernommen oder abgelehnt ist.
+     * @return list<array{gruppe:string,modul:string,name:string,admin:bool,rechte:list<string>,texte:list<string>}>
+     */
+    public function vorschlaege(): array {
+        $stored = $this->stored();
+        $nein = json_decode((string)$this->db->setting(self::KEY_ABGELEHNT), true);
+        $nein = is_array($nein) ? $nein : [];
+        $out = [];
+        foreach ($this->defaults() as $gruppe => $vorgabe) {
+            if (!isset($stored[$gruppe])) continue;                      // unverändert: neue Module sind ohnehin enthalten
+            $ist = $this->all()[$gruppe];
+            foreach (array_keys($this->modules->all()) as $m) {
+                if (in_array($gruppe . '|' . $m, $nein, true) || in_array($m, $ist['admin'], true)) continue;
+                if (array_filter($ist['rechte'], fn($r) => str_starts_with($r, $m . ':'))) continue;
+                $rechte = array_values(array_filter($vorgabe['rechte'], fn($r) => str_starts_with($r, $m . ':')));
+                $admin = in_array($m, $vorgabe['admin'], true);
+                if (!$rechte && !$admin) continue;
+                $labels = array_column($this->modules->rights($m), 'label', 'id');
+                $out[] = ['gruppe' => $gruppe, 'modul' => $m, 'name' => $this->modules->name($m), 'admin' => $admin, 'rechte' => $rechte,
+                    'texte' => array_values(array_map(fn($r) => (string)($labels[substr($r, strlen($m) + 1)] ?? $r), $rechte))];
+            }
+        }
+        return $out;
+    }
+
+    /** Vorschlag annehmen (Rechte der Vorgabe für dieses Modul ergänzen) oder ablehnen (nicht mehr fragen). */
+    public function vorschlagErledigen(string $gruppe, string $modul, bool $annehmen): void {
+        $v = array_values(array_filter($this->vorschlaege(), fn($x) => $x['gruppe'] === $gruppe && $x['modul'] === $modul))[0] ?? null;
+        if (!$v) throw new Problem('Diesen Vorschlag gibt es nicht mehr.', 404);
+        if ($annehmen) {
+            $ist = $this->all()[$gruppe];
+            $this->set($gruppe, array_values(array_unique(array_merge($ist['admin'], $v['admin'] ? [$modul] : []))), array_values(array_unique(array_merge($ist['rechte'], $v['rechte']))));
+            return;
+        }
+        $nein = json_decode((string)$this->db->setting(self::KEY_ABGELEHNT), true);
+        $nein = array_values(array_unique(array_merge(is_array($nein) ? array_filter($nein, 'is_string') : [], [$gruppe . '|' . $modul])));
+        $this->db->store(self::KEY_ABGELEHNT, json_encode(array_slice($nein, -200), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
     /** Alle Rechte aller Module als „modul:recht“. */

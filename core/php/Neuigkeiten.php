@@ -37,7 +37,7 @@ final class Neuigkeiten {
      * @param list<string> $module
      * @return list<array{titel:string,text:string,link:string,modul:string}>
      */
-    public function seit(?string $gelesen, array $module, bool $admin, int $max = 6): array {
+    public function seit(?string $gelesen, array $module, bool $admin, int $max = 8): array {
         $out = [];
         foreach ($this->liste as $i => $e) {
             if ($gelesen === null || $gelesen === '' ? $i > 0 : version_compare($e['version'], $gelesen, '<=')) break;

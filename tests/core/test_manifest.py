@@ -125,6 +125,14 @@ class Grundregeln(Fehler):
         self.invalid(replace('label = "Beispiel-Liste ansehen"', 'label = "Beispiel-Liste ansehen"\nstufe = 2'),
                      'rights', 'unbekannter Schlüssel „stufe“')
 
+    def test_rechte_vorlage_mfa(self):
+        ok = manifest.check_text(replace('label = "Beispiel-Liste ansehen"', 'label = "Beispiel-Liste ansehen"\nmfa = true'))
+        self.assertEqual([(r['id'], r['mfa']) for r in ok['rights']], [('ansehen', True), ('bearbeiten', False)])
+        self.invalid(replace('label = "Beispiel-Liste ansehen"', 'label = "Beispiel-Liste ansehen"\nmfa = "ja"'), 'rights[1].mfa', 'true oder false')
+        for mid, soll in (('tasks', ['abhaken']), ('qm', ['lesen']), ('fax', ['senden', 'eingang', 'telefonbuch'])):
+            m = manifest.check_folder(ROOT / 'modules' / mid)
+            self.assertEqual([r['id'] for r in m['rights'] if r['mfa']], soll, mid)
+
     def test_pflichtabschnitte(self):
         self.invalid(drop_section('module'), 'module.toml', 'Abschnitt [module] fehlt')
         self.invalid(drop_section('system'), 'module.toml', 'Abschnitt [system] fehlt')

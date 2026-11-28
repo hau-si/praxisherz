@@ -26,6 +26,7 @@ hinweise = true
 [[rights]]
 id = "abhaken"
 label = "Aufgaben: eigene Aufgaben und die Team-Tafel sehen und abhaken, Gerätebuch lesen"
+mfa = true
 
 [[rights]]
 id = "listen"

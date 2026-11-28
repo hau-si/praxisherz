@@ -4,7 +4,9 @@
 
 - **„Neu in Praxisherz“ auf der Startseite:** Nach einem Update zeigt eine Karte in wenigen Sätzen, was sich geändert hat – nur zu den Modulen, die das Konto nutzt. Mit „Gelesen“ verschwindet sie bis zum nächsten Update. Die Texte stehen in `core/neuigkeiten.json` (von Hand in Alltagssprache, nicht die Release-Notizen).
 - **Ton bei Neuem:** Kommt ein Fax, ein Anliegen am Telefon oder eine Rechnung neu an, ertönt in geöffneten Praxisherz-Seiten ein kurzer Zweiklang (einmal je Browser, auch bei mehreren Tabs). Je Person abschaltbar unter Mein Konto → Hinweise, dort auch „Probe hören“. Module kennzeichnen solche Hinweise mit `ton` (`docs/MODUL-SCHNITTSTELLE.md`).
-- Mitgeliefert: Aufgaben 0.1.0-beta.5 (einmalige Aufgaben, Mustervorlagen, Listen drucken), Kasse 2.3.4-beta.75, Fax 0.1.0-beta.24, Telefon 0.1.0-beta.41.
+- **Diagnose-Paket:** Einrichtung → Sicherheit → Reiter „Diagnose“ erzeugt eine Textdatei für die Fehlersuche (Versionen, Auslastung, offene Einrichtungspunkte, Update-Protokoll). Keine Patientendaten, keine Benutzernamen, keine Zugangsdaten; Adressen und Rechnernamen im Protokoll werden unkenntlich gemacht. Der Inhalt steht vorab auf der Seite.
+- **Rechte-Vorlagen:** Module kennzeichnen in `module.toml`, welche Rechte die MFA im Alltag braucht (`mfa = true`). Haben Sie eine Gruppe schon angepasst, fragt „Benutzer und Gruppen“ nach dem Installieren eines Moduls: „Rechte geben“ oder „Nicht nötig“.
+- Mitgeliefert: QM 0.1.0-beta.7, Signatur 0.1.0-beta.58, Homepage 0.1.0-beta.9 (nur die Kennzeichnung der Rechte), Aufgaben 0.1.0-beta.5 (einmalige Aufgaben, Mustervorlagen, Listen drucken), Kasse 2.3.4-beta.75, Fax 0.1.0-beta.24, Telefon 0.1.0-beta.41.
 - Mit Tests geprüft, der Ton zusätzlich im Browser mit nachgestellter Seite. **Nicht auf der VM.** Der Browser spielt den Ton erst nach einer Eingabe auf der Seite; nach dem bloßen Öffnen eines Tabs bleibt er still.
 
 ## 0.22.0-beta.77

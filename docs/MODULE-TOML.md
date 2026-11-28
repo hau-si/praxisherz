@@ -94,6 +94,7 @@ Rechte, die der Admin Mitarbeitern als Kästchen zuweist. Admin-Rechte je Modul 
 |---|---|---|
 | `id` | ja | `[a-z][a-z0-9_]*`, höchstens 31 Zeichen, eindeutig im Modul; `admin` ist reserviert |
 | `label` | ja | Text des Kästchens |
+| `mfa` | nein | `true`: Vorschlag, dieses Recht der Gruppe MFA zu geben (Basis ab 0.22.0-beta.78). Unveränderte Gruppen enthalten es von selbst; hat der Admin die Gruppe angepasst, fragt die Seite „Benutzer und Gruppen“ nach dem Installieren nach. Nur für Rechte der täglichen Arbeit setzen, nie für Einstellungen. |
 
 ### `[backup]` – optional
 

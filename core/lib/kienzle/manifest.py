@@ -67,7 +67,7 @@ SCHEMA_SECTIONS = {
     'system': {'packages', 'services', 'user', 'data', 'disables'},
     'web': {'path', 'upstream', 'protocol', 'entry', 'starter', 'einstellungen', 'uploads', 'personen', 'hinweise'},   # starter: alt, wird nur noch angenommen
     'firewall': {'name', 'port', 'proto', 'scope'},
-    'rights': {'id', 'label'},
+    'rights': {'id', 'label', 'mfa'},
     'backup': {'paths', 'snapshot', 'settings'},
     'printers': {'name', 'label', 'ppd', 'backend', 'command', 'formats', 'paper', 'share'},
     'printer_list': {'prefix', 'default', 'file', 'label', 'command', 'paper', 'formats', 'share', 'max'},
@@ -356,7 +356,12 @@ class _Checker:
             elif rid in seen:
                 self.error(f'{where}.id', f'„{rid}“ ist doppelt.')
             seen.add(rid)
-            out.append({'id': rid, 'label': self.text(t, 'label', where)})
+            # mfa = true: Vorschlag der Basis, dieses Recht der Gruppe MFA zu geben (Rechte-Vorlage beim Installieren; der Admin entscheidet).
+            mfa = t.get('mfa', False)
+            if not isinstance(mfa, bool):
+                self.error(f'{where}.mfa', 'muss true oder false sein.')
+                mfa = False
+            out.append({'id': rid, 'label': self.text(t, 'label', where), 'mfa': mfa})
         return out
 
     def backup(self, t: dict, mid: str | None) -> dict:
