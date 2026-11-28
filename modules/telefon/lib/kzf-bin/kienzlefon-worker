@@ -10,6 +10,10 @@ if _venv.is_file() and not os.environ.get('KIENZLE_WHISPER_UMGEBUNG'):
     os.environ['KIENZLE_WHISPER_UMGEBUNG'] = '1'
     os.execv(str(_venv), [str(_venv), '-B', *sys.argv])
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'kienzlefon'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from kienzlefon.cli import worker_main  # noqa: E402
+import kzf_anpassung  # noqa: E402
+
+kzf_anpassung.fehlerbremse()
 
 sys.exit(worker_main())

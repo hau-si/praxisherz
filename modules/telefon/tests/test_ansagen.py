@@ -146,6 +146,38 @@ class Whisper(unittest.TestCase):
                            env={'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t)}, capture_output=True, text=True)
         self.assertEqual(r.stdout.strip(), f'ersatz 1 -B {MODUL}/lib/kzf-bin/kienzlefon-worker --config x.toml')
 
+    def test_fehlerbremse_meldet_gleichen_fehler_nur_einmal(self):
+        """Ein Worker, der beim Start abstürzt, wird alle 30 s neu gestartet; derselbe Fehler darf nur einen Vorgang anlegen."""
+        t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, t, True)
+        (t / 'kienzlefon').mkdir()
+        code = (
+            'import sys, types\n'
+            f'sys.path[:0] = [{str(MODUL / "lib")!r}, {str(MODUL / "kienzlefon")!r}]\n'
+            'import kzf_anpassung, kienzlefon.worker as w\n'
+            'rufe = []\n'
+            'w.record_system_error = lambda config, **kw: rufe.append(kw["message"])\n'
+            'kzf_anpassung.fehlerbremse()\n'
+            'for m in sys.argv[1:]:\n'
+            '    w.record_system_error(None, code="WORKER_FATAL", phase="worker", message=m)\n'
+            'print(",".join(rufe))\n'
+        )
+
+        def lauf(*meldungen):
+            r = subprocess.run([sys.executable, '-B', '-c', code, *meldungen], env={'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t)}, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return r.stdout.strip()
+
+        self.assertEqual(lauf('a', 'a'), 'a')          # zweiter gleicher Fehler: kein Vorgang
+        self.assertEqual(lauf('a'), '')                # auch nach einem Neustart nicht
+        self.assertEqual(lauf('b', 'a'), 'b,a')        # ein anderer Fehler wird gemeldet, danach zählt der alte wieder als neu
+        marke = t / 'kienzlefon' / 'fehlerbremse.json'
+        d = json.loads(marke.read_text())
+        self.assertNotIn('a', d['schluessel'][:0] + str(d.get('meldung', '')))   # nur Prüfsumme, keine Meldung im Klartext
+        d['zeit'] -= 7 * 3600
+        marke.write_text(json.dumps(d))
+        self.assertEqual(lauf('a'), 'a')               # nach 6 Stunden wieder
+
 
 if __name__ == '__main__':
     unittest.main()
