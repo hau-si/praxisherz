@@ -202,3 +202,13 @@ select.us-sprache { width: auto; min-height: 34px; padding: 2px 6px; font-size: 
 .icon-knopf, button.us-symbol, a.us-symbol { width: 34px; height: 34px; min-height: 0; border-radius: 50%; background: #fff; border: 1px solid var(--line); color: #315f53; }
 button.us-symbol.rot { background: #fff; color: #993d2b; }
 button.us-symbol svg, a.us-symbol svg { width: 18px; height: 18px; }
+
+/* Vorgangsspalte wie in der Kasse (Bauteil vg-* aus core.css): 380 px links */
+.us-grid { grid-template-columns: 380px minmax(0, 1fr); }
+@media (max-width: 900px) { .us-grid { grid-template-columns: 1fr; } }
+.vg-spalte .us-vz { padding: 8px 8px 8px 10px; border-bottom: 0; margin: 0; }
+.vg-spalte .us-vz.am-pad { margin: 0; padding: 8px 8px 8px 10px; background: #e3f1ec; }
+.vg-spalte .us-status { font-size: 12px; white-space: nowrap; }
+.vg-spalte .vg-zeile-kopf { cursor: default; }
+.ib.haupt { background: var(--teal); border-color: var(--teal); color: #fff; }
+.ib.haupt:hover { background: #0f5a50; }
