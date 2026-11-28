@@ -167,14 +167,11 @@ final class Homepage {
     /** Einrichtungs-Überblick der Basis. */
     public static function ueberblick(): array {
         $stand = self::stand();
-        $praxen = count(Praxen::alle());
         $verbunden = self::eingerichtet() && $stand && $stand['ok'];
         return [
             ['title' => 'WordPress-Homepage verbunden', 'state' => $verbunden ? 'done' : (self::eingerichtet() ? 'error' : 'open'),
              'hint' => $verbunden ? 'Mitteilungen gehen an ' . self::adresse() . '.' : (self::eingerichtet() ? ($stand['meldung'] ?? 'Noch nicht übertragen.') : 'Plugin „Praxisherz-Hinweise“ in WordPress installieren und den Schlüssel hier eintragen.'),
              'link' => '/homepage/einrichtung'],
-            ['title' => 'Vertretungspraxen angelegt', 'optional' => true, 'state' => $praxen > 0 ? 'done' : 'open',
-             'hint' => $praxen > 0 ? $praxen . ' Praxen in der Liste.' : 'Praxen mit Anschrift und Telefon einmal anlegen; danach in Mitteilungen nur noch ankreuzen.', 'link' => '/homepage/praxen'],
         ];
     }
 }

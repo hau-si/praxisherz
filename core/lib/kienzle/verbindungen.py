@@ -359,7 +359,7 @@ def test_sms_send(c: dict | None, to: str) -> str:
 
 
 ZEITEN_MAX = 60_000
-ZEITEN_FELDER = {'format', 'stand', 'praxis', 'woche', 'ereignisse', 'notruf'}
+ZEITEN_FELDER = {'format', 'stand', 'praxis', 'woche', 'ereignisse', 'praxen', 'notruf'}
 
 
 def set_zeiten(config: dict, d: dict) -> None:

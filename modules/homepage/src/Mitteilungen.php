@@ -7,6 +7,9 @@ namespace KienzleHomepage;
  * einen oder mehrere Orte auf der Homepage. Den Text für die Homepage setzt darstellung() zusammen; Vorschau und Plugin nutzen ihn.
  */
 final class Mitteilungen {
+    /** Arten, die man hier selbst anlegt. Vertretung und geänderte Öffnungszeiten kommen nur noch aus Praxis → Öffnungszeiten der Basis
+     *  (automatische Mitteilungen, Zeiten.php); die übrigen Arten bleiben für Beschriftung, Farbe und Symbol und für das Plugin. */
+    public const EIGENE = ['impfstoff', 'frei'];
     public const ARTEN = ['vertretung' => 'Vertretung', 'impfstoff' => 'Impfstoff lieferbar', 'oeffnungszeiten' => 'Sonderöffnungszeiten', 'frei' => 'Freier Text'];
     public const VORGABE_TITEL = ['vertretung' => 'Vertretung', 'impfstoff' => 'Impfstoff ist lieferbar', 'oeffnungszeiten' => 'Geänderte Öffnungszeiten', 'frei' => ''];
     public const ORTE = ['leiste' => 'Leiste oben (alle Seiten)', 'kasten' => 'Kasten auf der Startseite', 'fenster' => 'Fenster beim Öffnen', 'kurzcode' => 'Kurzcode-Stelle'];
@@ -65,7 +68,8 @@ final class Mitteilungen {
     public static function ausFormular(array $e, bool $streng = true): array {
         $fehler = static function (string $text) use ($streng): void { if ($streng) throw new \InvalidArgumentException($text); };
         $art = (string)($e['art'] ?? '');
-        if (!isset(self::ARTEN[$art])) { $fehler('Bitte die Art der Mitteilung wählen.'); $art = 'frei'; }
+        if (in_array($art, ['vertretung', 'oeffnungszeiten'], true)) { $fehler('Vertretung und geänderte Öffnungszeiten bitte unter Praxis → Öffnungszeiten eintragen; sie erscheinen dann von selbst auf der Homepage.'); $art = 'frei'; }
+        if (!in_array($art, self::EIGENE, true)) { $fehler('Bitte die Art der Mitteilung wählen.'); $art = 'frei'; }
         $titel = trim(preg_replace('/\s+/u', ' ', (string)($e['titel'] ?? '')) ?? '');
         if (mb_strlen($titel) > 120) { $fehler('Die Überschrift ist zu lang (höchstens 120 Zeichen).'); $titel = mb_substr($titel, 0, 120); }
         $text = trim(str_replace("\r", '', (string)($e['text'] ?? '')));
@@ -74,33 +78,6 @@ final class Mitteilungen {
         $von = self::datum((string)($e['von'] ?? ''), $fehler);
         $bis = self::datum((string)($e['bis'] ?? ''), $fehler);
 
-        $praxen = [];
-        if ($art === 'vertretung') {
-            $bekannt = array_column(Praxen::alle(), 'id');
-            foreach (is_array($e['praxen'] ?? null) ? $e['praxen'] : [] as $p) {
-                if (in_array((int)$p, array_map('intval', $bekannt), true) && !in_array((int)$p, $praxen, true)) $praxen[] = (int)$p;
-            }
-            if (!$praxen) $fehler('Bitte mindestens eine vertretende Praxis ankreuzen.');
-        }
-        $tage = [];
-        if ($art === 'oeffnungszeiten') {
-            $daten = is_array($e['tage_datum'] ?? null) ? array_values($e['tage_datum']) : [];
-            $zeiten = is_array($e['tage_zeit'] ?? null) ? array_values($e['tage_zeit']) : [];
-            foreach ($daten as $i => $d) {
-                $d = self::datum((string)$d, $fehler);
-                $z = trim(preg_replace('/\s+/u', ' ', (string)($zeiten[$i] ?? '')) ?? '');
-                if ($d === '' && $z === '') continue;
-                if ($d === '') { $fehler('Bei „' . $z . '“ fehlt das Datum.'); continue; }
-                if ($z === '') $z = 'geschlossen';
-                if (mb_strlen($z) > 60) { $fehler('Angabe zu den Zeiten zu lang (höchstens 60 Zeichen).'); $z = mb_substr($z, 0, 60); }
-                $tage[] = [$d, $z];
-            }
-            if (count($tage) > self::MAX_TAGE) { $fehler('Höchstens ' . self::MAX_TAGE . ' Tage.'); $tage = array_slice($tage, 0, self::MAX_TAGE); }
-            usort($tage, fn($a, $b) => strcmp($a[0], $b[0]));
-            if (!$tage && $text === '') $fehler('Bitte mindestens einen Tag mit Zeiten eintragen.');
-            // Ohne Ende: bis zum letzten genannten Tag zeigen
-            if ($bis === '' && $tage) $bis = $tage[count($tage) - 1][0];
-        }
         if ($art === 'frei' && $titel === '' && $text === '') $fehler('Bitte eine Überschrift oder einen Text eintragen.');
         if ($von !== '' && $bis !== '' && $von > $bis) $fehler('„Bis“ liegt vor „Vom“.');
         $orte = [];
@@ -110,7 +87,7 @@ final class Mitteilungen {
         if (!isset(self::FARBEN[$farbe])) $farbe = 'standard';
         $symbol = (string)($e['symbol'] ?? 'standard');
         if ($symbol !== 'standard' && !isset(self::SYMBOLE[$symbol])) $symbol = 'standard';
-        return ['art' => $art, 'titel' => $titel, 'text' => $text, 'praxen' => $praxen, 'tage' => $tage, 'von' => $von, 'bis' => $bis, 'orte' => $orte, 'farbe' => $farbe, 'symbol' => $symbol];
+        return ['art' => $art, 'titel' => $titel, 'text' => $text, 'praxen' => [], 'tage' => [], 'von' => $von, 'bis' => $bis, 'orte' => $orte, 'farbe' => $farbe, 'symbol' => $symbol];
     }
 
     private static function datum(string $w, callable $fehler): string {
@@ -204,54 +181,24 @@ final class Mitteilungen {
         return 'ohne Ende';
     }
 
-    private static function aufzaehlung(array $teile): string {
-        if (count($teile) <= 1) return (string)($teile[0] ?? '');
-        $letzter = array_pop($teile);
-        return implode(', ', $teile) . ' und ' . $letzter;
-    }
 
     private static function satz(string $s): string { return $s === '' || preg_match('/[.!?:]$/u', $s) ? $s : $s . '.'; }
 
     /**
-     * Fertige Texte für die Homepage: titel (Überschrift des Kastens/Fensters), kurz (eine Zeile für die Leiste), text, punkte.
-     * @param array<int,array> $praxen Vertretungspraxen nach ID
+     * Fertige Texte für die Homepage: titel (Überschrift des Kastens/Fensters), kurz (eine Zeile für die Leiste), text, punkte (leer).
      */
-    public static function darstellung(array $m, array $praxen): array {
+    public static function darstellung(array $m): array {
         $titel = self::titel($m);
-        $punkte = [];
-        $kurz = '';
-        switch ($m['art']) {
-            case 'vertretung':
-                $liste = array_values(array_filter(array_map(fn($id) => $praxen[$id] ?? null, $m['praxen'])));
-                $zr = self::zeitraum($m['von'], $m['bis']);
-                $titel = trim($titel . ' ' . $zr);
-                $punkte = array_map([Praxen::class, 'zeile'], $liste);
-                $kurz = self::satz($titel . ($liste ? ': ' . self::aufzaehlung(array_map([Praxen::class, 'kurz'], $liste)) : ''));
-                break;
-            case 'oeffnungszeiten':
-                $punkte = array_map(fn($t) => self::datumDeutsch($t[0], true) . ': ' . $t[1], $m['tage']);
-                $kurz = self::satz($titel . ($punkte ? ': ' . implode('; ', $punkte) : ($m['text'] !== '' ? ': ' . strtok($m['text'], "\n") : '')));
-                break;
-            default:
-                $erste = $m['text'] !== '' ? (string)strtok($m['text'], "\n") : '';
-                $kurz = $m['titel'] === '' && $m['art'] === 'frei' ? $erste : trim(self::satz($titel) . ' ' . $erste);
-        }
-        return ['id' => 'm' . $m['id'], 'art' => $m['art'], 'titel' => $titel, 'kurz' => $kurz, 'text' => $m['text'], 'punkte' => $punkte,
+        $erste = $m['text'] !== '' ? (string)strtok($m['text'], "\n") : '';
+        $kurz = $m['titel'] === '' && $m['art'] === 'frei' ? $erste : trim(self::satz($titel) . ' ' . $erste);
+        return ['id' => 'm' . $m['id'], 'art' => $m['art'], 'titel' => $titel, 'kurz' => $kurz, 'text' => $m['text'], 'punkte' => [],
             'von' => $m['von'], 'bis' => $m['bis'], 'orte' => $m['orte'], 'farbe' => self::farbe($m), 'symbol' => self::symbol($m)];
-    }
-
-    /** @return array<int,array> */
-    public static function praxenNachId(): array {
-        $out = [];
-        foreach (Praxen::alle() as $p) $out[(int)$p['id']] = $p;
-        return $out;
     }
 
     /** Was an die Homepage geht: eingeschaltete, nicht abgelaufene Mitteilungen (auch geplante; das Plugin zeigt sie ab „Vom“). */
     public static function fuerHomepage(): array {
-        $praxen = self::praxenNachId();
         $out = [];
-        foreach (self::alle() as $m) if (in_array(self::zustand($m), ['aktiv', 'geplant'], true)) $out[] = self::darstellung($m, $praxen);
+        foreach (self::alle() as $m) if (in_array(self::zustand($m), ['aktiv', 'geplant'], true)) $out[] = self::darstellung($m);
         return $out;
     }
 }

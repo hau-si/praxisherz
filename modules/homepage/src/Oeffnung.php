@@ -26,7 +26,7 @@ final class Oeffnung {
     public static function dienste(): array {
         $reihe = array_flip([...array_keys(self::TAGE), 'feiertag', 'datum']);
         $l = Speicher::pdo()->query('SELECT * FROM dienste')->fetchAll();
-        foreach ($l as &$d) { $d['id'] = (int)$d['id']; $d['praxis'] = (int)$d['praxis']; }
+        foreach ($l as &$d) { $d['id'] = (int)$d['id']; $d['praxis'] = (string)$d['praxis']; }
         unset($d);
         usort($l, fn($a, $b) => [$reihe[$a['wann']] ?? 99, $a['datum'], $a['von'], $a['id']] <=> [$reihe[$b['wann']] ?? 99, $b['datum'], $b['von'], $b['id']]);
         return $l;
@@ -57,8 +57,8 @@ final class Oeffnung {
         $von = self::uhrzeit((string)($e['von'] ?? ''), 'Beginn');
         $bis = self::uhrzeit((string)($e['bis'] ?? ''), 'Ende');
         if ($von === $bis) throw new \InvalidArgumentException('Beginn und Ende sind gleich.');
-        $praxis = (int)($e['praxis'] ?? 0);
-        if (!Praxen::eine($praxis)) throw new \InvalidArgumentException('Bitte die Praxis wählen (Liste unter „Vertretungspraxen“).');
+        $praxis = (string)($e['praxis'] ?? '');
+        if (!preg_match('/^[0-9a-f]{16}$/D', $praxis) || !Praxen::eine($praxis)) throw new \InvalidArgumentException('Bitte die Praxis wählen (Liste unter Praxis → Öffnungszeiten → Vertretungspraxen).');
         $pdo = Speicher::pdo();
         if ($id > 0) {
             if (!self::dienst($id)) throw new \InvalidArgumentException('Eintrag nicht gefunden.');
@@ -161,7 +161,7 @@ final class Oeffnung {
             }
         }
         ksort($tage);
-        $praxen = Mitteilungen::praxenNachId();
+        $praxen = Praxen::nachId();
         $regeln = ['woche' => [], 'feiertag' => [], 'tage' => []];
         foreach ($dienste as $d) {
             $p = self::praxisDaten($praxen[$d['praxis']] ?? null);
