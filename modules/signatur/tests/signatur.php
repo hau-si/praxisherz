@@ -52,6 +52,14 @@ $t0 = 1767225600; // fester Zeitpunkt
 $vid = Seite::vorgangAnlegen(['vorlage_id' => $id, 'patient' => 'Max Mustermann', 'leistung' => 'Ultraschall', 'betrag' => '45,5', 'druck_nachher' => '1'], 'empfang', $praxis, 'kontext-abc', $t0);
 $v = Seite::vorgang($vid);
 check($v['status'] === 'wartet' && $v['text'] === 'Hallo Max Mustermann' && (int)$v['druck_nachher'] === 1 && (int)$v['druck_vorher'] === 0, 'Vorgang angelegt');
+// Hinweise für Seitenleiste und Startseite der Basis: nur Zahlen, kein Patientenname
+$hin = Seite::hinweise('/signatur');
+check($hin === [['titel' => '1 Unterschrift offen', 'text' => 'Warten auf das Pad', 'marke' => 'wartet', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/signatur/']] && !str_contains(json_encode($hin), 'Mustermann'), 'Hinweis „Unterschrift offen“: ' . json_encode($hin));
+\KienzleSignatur\Speicher::pdo()->exec("UPDATE vorgaenge SET status='fehler' WHERE id=" . (int)$vid);
+$hin = Seite::hinweise('/signatur');
+check(count($hin) === 1 && $hin[0]['stufe'] === 'err' && $hin[0]['zahl'] === 1 && $hin[0]['link'] === '/signatur/vorgaenge', 'Hinweis „Vorgang mit Fehler“: ' . json_encode($hin));
+\KienzleSignatur\Speicher::pdo()->exec("UPDATE vorgaenge SET status='wartet' WHERE id=" . (int)$vid);
+check(str_contains((string)file_get_contents(dirname(__DIR__) . '/public/index.php'), "\$darfVorgang ? Seite::hinweise(sg_basis()) : []"), 'Adresse /signatur/hinweise nur mit dem Recht „vorgaenge“');
 check((int)$v['kontext_bis'] === $t0 + 4 * 3600 && Seite::kontextGueltig($v, $t0 + 3600) && !Seite::kontextGueltig($v, $t0 + 5 * 3600), 'Kontext gilt 4 Stunden');
 Seite::vorlageSpeichern(['id' => $id, 'art' => 'sonstige', 'titel' => 'Test', 'text' => 'Geändert', 'aktiv' => '1']);
 check(Seite::vorgang($vid)['text'] === 'Hallo Max Mustermann', 'Vorgangstext bleibt nach Vorlagenänderung');

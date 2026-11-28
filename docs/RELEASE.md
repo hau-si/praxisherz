@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.71
+
+- **Zähler in der Seitenleiste** (Wunsch des Nutzers): Neben jedem Modul steht auf jeder Seite, wie viel dort ansteht, z. B. neue Faxe, neue Anliegen, offene Rechnungen, offene Aufgaben. Rot, wenn etwas überfällig oder fehlgeschlagen ist, sonst gedeckt.
+- **Zahl im Titel des Browser-Tabs:** „(3) Start – Praxisherz“, solange etwas offen ist. Aktualisiert sich jede Minute und beim Zurückkehren in den Tab.
+- **„Mein Überblick“ mit allen Modulen:** Jetzt melden auch Kasse, Fax, Telefon und Signatur (bisher nur QM und Tasks). Karte, Zähler und Titel entstehen aus derselben Abfrage `GET <pfad>/hinweise`; neu ist das Feld `zahl` je Hinweis (`docs/MODUL-SCHNITTSTELLE.md`). Beim Wechsel zwischen Seiten gilt eine Antwort 45 Sekunden im Tab weiter, damit nicht jede Seite alle Module neu fragt.
+- Das Menü für Modulseiten (`X-Kienzle-Menue`) nennt dazu die meldenden Module (`hinweise`); `KienzleModul::menue()` und `rahmen()` geben sie weiter.
+- Mitgeliefert: Kasse 2.3.4-beta.70, Fax 0.1.0-beta.20, Telefon 0.1.0-beta.36, Signatur 0.1.0-beta.54, QM 0.1.0-beta.5, Tasks 0.1.0-beta.2 (Versäumtes im Verlauf).
+- Mit Tests und im Browser mit nachgestellten Modulantworten geprüft, **nicht auf der VM**.
+
 ## 0.22.0-beta.70
 
 - **Startseite: Karte „Mein Überblick“** (Wunsch des Nutzers, Entwurf A): Jede Person sieht nach der Anmeldung, was für sie ansteht, z. B. Dokumente im QM zu lesen oder zu vidieren, offene Aufgaben, überfällige Gerätewartungen. Rotes steht oben; ein Klick führt an die Stelle im Modul.

@@ -31,6 +31,9 @@ check($app->openInbox() === [], 'Eingang nicht leer');
 $stored = $app->storeInvoice(['number' => 'RE2026-0042', 'invoice_date' => date('Y-m-d'), 'amount_cents' => 4250, 'patient_name' => 'Erika Musterfrau', 'patient_birthdate' => '1980-04-12']);
 $open = $app->openInbox();
 check(count($open) === 1 && isset($open[0]['id']) && $open[0]['patient'] === 'Erika Musterfrau', 'Offene Rechnung fehlt in der Liste');
+// Hinweise für Seitenleiste und Startseite der Basis: nur die Zahl, kein Name.
+$hin = $app->hinweise('/kasse');
+check($hin === [['titel' => '1 offene Rechnung', 'text' => 'Im Rechnungseingang aus T2med', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/kasse/']] && !str_contains(json_encode($hin), 'Musterfrau'), 'Hinweis „offene Rechnung“: ' . json_encode($hin));
 rejects(fn() => $app->inboxVisit('nicht-hex'), 'Ungültige Rechnungsnummer akzeptiert');
 rejects(fn() => $app->inboxVisit(str_repeat('0', 32)), 'Unbekannte Rechnung akzeptiert');
 [$iv, $ib] = enter($app, $app->inboxVisit($open[0]['id'])['url']);
@@ -42,6 +45,8 @@ check($o['parked'] === false && $o['transfer'] === false && $o['received_at'] > 
 // Marken: zurückgestellt und überwiesen bleiben im Eingang, lassen sich setzen und wieder löschen.
 $app->inboxTag($open[0]['id'], 'parked', true);
 check($app->openInbox()[0]['parked'] === true && count($app->openInbox()) === 1, 'Zurückgestellte Rechnung verschwindet aus dem Eingang');
+check($app->hinweise('/kasse') === [], 'Zurückgestellte Rechnung zählt nicht als offen');
+check(str_contains((string)file_get_contents(dirname(__DIR__) . '/public/index.php'), "'/hinweise' => 'hinweise.php'") && str_contains((string)file_get_contents(dirname(__DIR__) . '/seiten/hinweise.php'), "Suite::can('kassieren')"), 'Adresse /kasse/hinweise nur mit dem Recht „kassieren“');
 $app->inboxTag($open[0]['id'], 'parked', false);
 check($app->openInbox()[0]['parked'] === false, 'Marke „zurückgestellt“ nicht löschbar');
 rejects(fn() => $app->inboxTag($open[0]['id'], 'unsinn', true), 'Unbekannte Marke akzeptiert');

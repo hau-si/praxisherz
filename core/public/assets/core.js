@@ -381,37 +381,92 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     zu();
   });
 });
-/* Startseite „Mein Überblick“: Module mit [web] hinweise = true sagen, was für die angemeldete Person ansteht (GET <pfad>/hinweise). */
+/*
+ * Was ansteht: Module mit [web] hinweise = true melden es über GET <pfad>/hinweise (docs/MODUL-SCHNITTSTELLE.md). Daraus entstehen
+ * die Zähler in der Seitenleiste, die Zahl im Titel des Browser-Tabs und auf der Startseite die Karte „Mein Überblick“.
+ */
 (function () {
+  var eintraege = Array.prototype.slice.call(document.querySelectorAll('.menu-app[data-hinweise]'));
+  if (!eintraege.length || !window.fetch) return;
   var karte = document.getElementById('ueberblick');
-  if (!karte || !window.fetch) return;
-  var quellen;
-  try { quellen = JSON.parse(karte.getAttribute('data-hinweise') || '[]'); } catch (e) { return; }
-  var liste = karte.querySelector('ul.ueberblick');
+  var liste = karte ? karte.querySelector('ul.ueberblick') : null;
+  var konto = document.querySelector('.menu-konto small');
+  var wer = konto ? konto.textContent : '';
+  var titel = document.title.replace(/^\(\d+\+?\) /, '');
   var rang = { err: 0, warn: 1, ok: 2, '': 3 };
-  var zeilen = [];
-  var geantwortet = 0;
-  var offen = quellen.length;
+  var FRISCH = 45000;   // so lange gilt eine Antwort beim Wechsel zwischen Seiten desselben Tabs (sessionStorage)
+  var stand = {};       // Pfad → { ok: Modul hat geantwortet, zeilen: [...] }
+
   function text(v, max) { return typeof v === 'string' ? v.slice(0, max) : ''; }
+  function lesen(pfad) {
+    try {
+      var d = JSON.parse(sessionStorage.getItem('ph-hinweise:' + pfad) || 'null');
+      return d && d.wer === wer && Date.now() - d.zeit < FRISCH && Array.isArray(d.zeilen) ? d.zeilen : null;
+    } catch (e) { return null; }
+  }
+  function merken(pfad, zeilen) {
+    try { sessionStorage.setItem('ph-hinweise:' + pfad, JSON.stringify({ wer: wer, zeit: Date.now(), zeilen: zeilen })); } catch (e) { /* ohne Speicher eben jedes Mal neu */ }
+  }
+  /** Antwort eines Moduls prüfen: nur Texte, Links nur in dieses Modul. */
+  function pruefen(pfad, d) {
+    var zeilen = [];
+    if (!d || !Array.isArray(d.hinweise)) return null;
+    d.hinweise.slice(0, 6).forEach(function (h) {
+      if (!h || typeof h !== 'object' || !text(h.titel, 80)) return;
+      var link = text(h.link, 200);
+      if (link.indexOf(pfad + '/') !== 0 || /[\s"'<>\\]/.test(link)) link = pfad + '/';
+      var stufe = ['ok', 'warn', 'err'].indexOf(h.stufe) >= 0 ? h.stufe : '';
+      var zahl = typeof h.zahl === 'number' && isFinite(h.zahl) ? Math.max(0, Math.min(999, Math.floor(h.zahl))) : 0;
+      zeilen.push({ titel: text(h.titel, 80), text: text(h.text, 160), marke: text(h.marke, 30), stufe: stufe, link: link, zahl: zahl });
+    });
+    return zeilen;
+  }
   function zeichnen() {
-    if (offen > 0) return;
-    if (!geantwortet) return;                       // kein Modul erreichbar: Karte bleibt verborgen
-    zeilen.sort(function (a, b) { return rang[a.stufe] - rang[b.stufe]; });
+    var summe = 0;
+    var alle = [];
+    var geantwortet = 0;
+    eintraege.forEach(function (e) {
+      var pfad = e.getAttribute('data-hinweise');
+      var s = stand[pfad];
+      var n = 0;
+      var rot = false;
+      if (s && s.ok) {
+        geantwortet++;
+        s.zeilen.forEach(function (z) {
+          if (z.stufe === 'warn' || z.stufe === 'err') n += z.zahl;
+          rot = rot || z.stufe === 'err';
+          alle.push({ pfad: pfad, name: e.getAttribute('data-name') || '', z: z });
+        });
+      }
+      summe += n;
+      var a = e.querySelector('a');
+      var marke = a.querySelector('.badge');
+      if (n > 0) {
+        if (!marke) { marke = document.createElement('span'); marke.className = 'badge'; a.appendChild(marke); }
+        marke.textContent = n > 99 ? '99+' : String(n);
+        marke.className = 'badge' + (rot ? '' : ' leise');
+        marke.title = n === 1 ? '1 offener Punkt' : n + ' offene Punkte';
+      } else if (marke) a.removeChild(marke);
+    });
+    document.title = (summe > 0 ? '(' + (summe > 99 ? '99+' : summe) + ') ' : '') + titel;
+    if (!liste || !geantwortet) return;                       // kein Modul erreichbar: Karte bleibt verborgen
+    alle.sort(function (x, y) { return rang[x.z.stufe] - rang[y.z.stufe]; });
     liste.textContent = '';
-    zeilen.forEach(function (z) {
+    alle.forEach(function (e) {
+      var z = e.z;
       var li = document.createElement('li');
       var a = document.createElement('a');
       a.href = z.link;
       var ico = document.createElement('span');
       ico.className = 'u-ico' + (z.stufe ? ' ' + z.stufe : '');
-      var vorlage = karte.querySelector('template[data-symbol="' + z.pfad + '"]');
-      if (vorlage) ico.appendChild(vorlage.content.cloneNode(true));
+      var symbol = document.querySelector('.menu-app[data-hinweise="' + e.pfad + '"] svg.ico');
+      if (symbol) ico.appendChild(symbol.cloneNode(true));
       var mitte = document.createElement('span');
       mitte.className = 'u-text';
       var stark = document.createElement('strong');
       stark.textContent = z.titel;
       var klein = document.createElement('small');
-      klein.textContent = z.name + (z.text ? ' · ' + z.text : '');
+      klein.textContent = e.name + (z.text ? ' · ' + z.text : '');
       mitte.appendChild(stark); mitte.appendChild(klein);
       a.appendChild(ico); a.appendChild(mitte);
       if (z.marke) {
@@ -423,7 +478,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       li.appendChild(a);
       liste.appendChild(li);
     });
-    if (!zeilen.length) {
+    if (!alle.length) {
       var leer = document.createElement('li');
       leer.className = 'muted';
       leer.textContent = 'Im Moment steht nichts an. ✓';
@@ -431,24 +486,29 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     }
     karte.hidden = false;
   }
-  quellen.forEach(function (q) {
-    if (!q || typeof q.pfad !== 'string' || !/^\/[a-z0-9-]{1,31}$/.test(q.pfad)) { offen--; return; }
-    fetch(q.pfad + '/hinweise', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) {
-        if (!d || !Array.isArray(d.hinweise)) return;
-        geantwortet++;
-        d.hinweise.slice(0, 6).forEach(function (h) {
-          if (!h || typeof h !== 'object' || !text(h.titel, 80)) return;
-          var link = text(h.link, 200);
-          // Nur Adressen des meldenden Moduls, sonst dessen Startseite.
-          if (link.indexOf(q.pfad + '/') !== 0 || /[\s"'<>\\]/.test(link)) link = q.pfad + '/';
-          zeilen.push({ pfad: q.pfad, name: text(q.name, 60), titel: text(h.titel, 80), text: text(h.text, 160), marke: text(h.marke, 30),
-            stufe: ['ok', 'warn', 'err'].indexOf(h.stufe) >= 0 ? h.stufe : '', link: link });
-        });
-      })
-      .catch(function () { /* Modul nicht erreichbar: ohne dessen Zeilen */ })
-      .then(function () { offen--; zeichnen(); });
-  });
-  zeichnen();
+  function laden(frisch) {
+    var hier = location.pathname;
+    var offen = eintraege.length;
+    eintraege.forEach(function (e) {
+      var pfad = e.getAttribute('data-hinweise');
+      if (!/^\/[a-z0-9-]{1,31}$/.test(pfad)) { offen--; return; }
+      // Im Modul selbst und auf der Startseite immer frisch, sonst reicht die letzte Antwort dieses Tabs.
+      var alt = frisch || karte || hier.indexOf(pfad + '/') === 0 ? null : lesen(pfad);
+      if (alt) { stand[pfad] = { ok: true, zeilen: alt }; offen--; return; }
+      fetch(pfad + '/hinweise', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          var zeilen = pruefen(pfad, d);
+          if (zeilen) { stand[pfad] = { ok: true, zeilen: zeilen }; merken(pfad, zeilen); }
+          else if (!stand[pfad]) stand[pfad] = { ok: false, zeilen: [] };
+        })
+        .catch(function () { if (!stand[pfad]) stand[pfad] = { ok: false, zeilen: [] }; })
+        .then(function () { offen--; if (offen <= 0) zeichnen(); });
+    });
+    if (offen <= 0) zeichnen();
+  }
+  laden(false);
+  // Jede Minute nachsehen, solange der Tab sichtbar ist; beim Zurückkommen sofort.
+  setInterval(function () { if (!document.hidden) laden(true); }, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) laden(false); });
 })();

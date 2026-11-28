@@ -637,3 +637,6 @@ ul.ueberblick .u-text { flex: 1; min-width: 0; }
 ul.ueberblick .u-text strong { display: block; font-weight: 650; }
 ul.ueberblick .u-text small { display: block; }
 ul.ueberblick .tag.err { background: #f9e4df; color: #993d2b; }
+/* Zähler der Module in der Seitenleiste (core.js, aus den Hinweisen der Module): rot bei Überfälligem, sonst gedeckt. */
+nav.menu .menu-app a .badge { margin-left: auto; }
+.badge.leise { background: #8a6100; }

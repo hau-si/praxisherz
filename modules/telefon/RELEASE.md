@@ -1,5 +1,10 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.36
+
+- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): `GET /telefon/hinweise` liefert mit dem Recht „vorgaenge“ die Zahl neuer Anliegen. Daraus entstehen die Karte „Mein Überblick“, der Zähler neben „Telefon“ in der Seitenleiste und die Zahl im Titel des Browser-Tabs. Nur Zahlen, keine Inhalte. Braucht Basis 0.22.0-beta.71.
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.35
 
 - Knöpfe einheitlich (Entwurf A, `docs/MODUL-GESTALTUNG.md`): Löschen ist ein runder roter Mülleimer und fragt beim ersten Klick an der Stelle nach („Wirklich löschen?“ mit ✓ und ✕) statt in einem Browserfenster. Mit Tests geprüft, nicht auf der VM.

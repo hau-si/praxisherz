@@ -1,5 +1,10 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.54
+
+- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): `GET /signatur/hinweise` liefert mit dem Recht „vorgaenge“ die Zahl der Vorgänge, die auf die Unterschrift warten, und der Vorgänge mit Fehler. Daraus entstehen die Karte „Mein Überblick“, der Zähler neben „Signatur“ in der Seitenleiste und die Zahl im Titel des Browser-Tabs. Nur Zahlen, keine Patientennamen. Braucht Basis 0.22.0-beta.71.
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.53
 
 - Knöpfe einheitlich (Entwurf A, `docs/MODUL-GESTALTUNG.md`): Löschen ist ein runder roter Mülleimer und fragt beim ersten Klick an der Stelle nach („Wirklich löschen?“ mit ✓ und ✕) statt in einem Browserfenster. Mit Tests geprüft, nicht auf der VM.

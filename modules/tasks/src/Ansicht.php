@@ -266,12 +266,34 @@ final class Ansicht {
         foreach ([7 => '7 Tage', 30 => '30 Tage', 90 => '90 Tage', 365 => '1 Jahr'] as $n => $text) {
             $o .= '<a class="button small ' . ($n === $tage ? 'primary' : 'secondary') . '" href="' . tk_h(self::u('/verlauf', ['tage' => $n])) . '"' . ($n === $tage ? ' aria-current="true"' : '') . '>' . $text . '</a> ';
         }
-        $o .= '</p><section class="card"><h2>Abgehakte Aufgaben</h2>';
-        $v = Aufgaben::verlauf($tage);
-        if (!$v) $o .= '<p class="muted">In diesem Zeitraum wurde nichts abgehakt.</p>';
+        $o .= '</p>';
+        // Versäumtes zuerst (Rotes oben): abgelaufene Zeiträume ohne Haken; die Quote je Arbeitsplatz/Funktion sieht die Praxisleitung.
+        $v = Aufgaben::versaeumt($tage);
+        $o .= '<section class="card" id="versaeumt"><h2>Nicht erledigt ' . ($v['liste'] ? self::tag((string)count($v['liste']), 'err') : self::tag('✓ nichts versäumt', 'ok')) . '</h2>';
+        if (!$v['liste']) $o .= '<p class="muted">In diesem Zeitraum wurde jede fällige Aufgabe abgehakt.</p>';
+        else {
+            $o .= '<div class="tk-breit"><table><tr><th>Fällig bis</th><th>Aufgabe</th><th>Gilt für</th><th>Intervall</th></tr>';
+            foreach (array_slice($v['liste'], 0, 200) as $z) {
+                $o .= '<tr><td>' . self::d($z['zeitraum']['bis']) . '</td><td>' . tk_h($z['titel']) . '</td><td>' . tk_h(self::zielText($z, $plaetze, $funktionen)) . '</td><td>' . tk_h(Aufgaben::intervallText($z)) . '</td></tr>';
+            }
+            $o .= '</table></div>' . (count($v['liste']) > 200 ? '<p class="muted">Gezeigt sind die letzten 200 von ' . count($v['liste']) . '.</p>' : '');
+        }
+        $o .= '</section>';
+        if (self::$r['listen'] && $v['quoten']) {
+            $o .= '<section class="card"><h2>Erledigt je Arbeitsplatz und Funktion</h2><div class="tk-breit"><table class="tk-quote"><tr><th>Gilt für</th><th>Erledigt</th><th>Anteil</th></tr>';
+            foreach ($v['quoten'] as $q) {
+                $pz = (int)round(100 * $q['erledigt'] / max(1, $q['faellig']));
+                $o .= '<tr><td>' . tk_h(self::zielText($q, $plaetze, $funktionen)) . '</td><td>' . $q['erledigt'] . ' von ' . $q['faellig'] . '</td><td>' . self::balken($q['erledigt'], $q['faellig']) . ' '
+                    . self::tag($pz . ' %', $pz >= 90 ? 'ok' : ($pz >= 60 ? 'warn' : 'err')) . '</td></tr>';
+            }
+            $o .= '</table></div></section>';
+        }
+        $o .= '<section class="card"><h2>Abgehakte Aufgaben</h2>';
+        $haken = Aufgaben::verlauf($tage);
+        if (!$haken) $o .= '<p class="muted">In diesem Zeitraum wurde nichts abgehakt.</p>';
         else {
             $o .= '<div class="tk-breit"><table><tr><th>Wann</th><th>Aufgabe</th><th>Gilt für</th><th>Intervall</th><th>Wer</th></tr>';
-            foreach ($v as $z) {
+            foreach ($haken as $z) {
                 $o .= '<tr><td>' . date('d.m.Y H:i', (int)$z['zeit']) . '</td><td>' . tk_h($z['titel']) . ((int)$z['aktiv'] === 0 ? ' ' . self::tag('gelöscht') : '') . '</td><td>' . tk_h(self::zielText($z, $plaetze, $funktionen))
                     . '</td><td>' . tk_h(Aufgaben::intervallText($z)) . '</td><td>' . tk_h($z['name']) . '</td></tr>';
             }
@@ -401,16 +423,22 @@ final class Ansicht {
         $out = [];
         $platzAufgaben = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM aufgaben WHERE aktiv = 1 AND art = \'platz\'')->fetchColumn();
         if ($pv['platz'] === 0 && $platzAufgaben > 0) {
-            $out[] = ['titel' => 'Arbeitsplatz für heute wählen', 'text' => 'Dann erscheinen die Aufgaben des Arbeitsplatzes.', 'marke' => 'offen', 'stufe' => 'warn', 'link' => self::u('/')];
+            $out[] = ['titel' => 'Arbeitsplatz für heute wählen', 'text' => 'Dann erscheinen die Aufgaben des Arbeitsplatzes.', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => self::u('/')];
         }
         if ($stand['gesamt'] > 0) {
             $out[] = ['titel' => 'Meine Aufgaben', 'text' => ($pv['platz'] > 0 ? ($plaetze[$pv['platz']] ?? '') . ' · ' : '') . ($stand['gesamt'] - $stand['offen']) . ' von ' . $stand['gesamt'] . ' erledigt',
-                'marke' => $stand['offen'] > 0 ? $stand['offen'] . ' offen' : 'erledigt', 'stufe' => $stand['offen'] > 0 ? 'warn' : 'ok', 'link' => self::u('/')];
+                'marke' => $stand['offen'] > 0 ? $stand['offen'] . ' offen' : 'erledigt', 'stufe' => $stand['offen'] > 0 ? 'warn' : 'ok', 'zahl' => $stand['offen'], 'link' => self::u('/')];
+        }
+        if (self::$r['listen']) {
+            // Praxisleitung: Was blieb gestern liegen? (Zahl 0: steht im Überblick, zählt aber nicht in der Seitenleiste mit.)
+            $n = count(Aufgaben::versaeumt(1)['liste']);
+            if ($n > 0) $out[] = ['titel' => $n === 1 ? 'Gestern blieb 1 Aufgabe offen' : 'Gestern blieben ' . $n . ' Aufgaben offen', 'text' => 'Im Verlauf steht, welche', 'marke' => 'nicht erledigt', 'stufe' => 'warn', 'zahl' => 0,
+                'link' => self::u('/verlauf', ['tage' => 7]) . '#versaeumt'];
         }
         if (self::$r['geraete']) {
             $z = Geraete::zaehlung();
-            if ($z['ueberfaellig'] > 0) $out[] = ['titel' => 'Gerätebuch', 'text' => 'Wartung überfällig bei ' . $z['ueberfaellig'] . ($z['ueberfaellig'] === 1 ? ' Gerät' : ' Geräten'), 'marke' => 'überfällig', 'stufe' => 'err', 'link' => self::u('/geraete')];
-            elseif ($z['bald'] > 0) $out[] = ['titel' => 'Gerätebuch', 'text' => 'Wartung in den nächsten ' . Geraete::BALD_TAGE . ' Tagen bei ' . $z['bald'] . ($z['bald'] === 1 ? ' Gerät' : ' Geräten'), 'marke' => 'bald fällig', 'stufe' => 'warn', 'link' => self::u('/geraete')];
+            if ($z['ueberfaellig'] > 0) $out[] = ['titel' => 'Gerätebuch', 'text' => 'Wartung überfällig bei ' . $z['ueberfaellig'] . ($z['ueberfaellig'] === 1 ? ' Gerät' : ' Geräten'), 'marke' => 'überfällig', 'stufe' => 'err', 'zahl' => $z['ueberfaellig'], 'link' => self::u('/geraete')];
+            elseif ($z['bald'] > 0) $out[] = ['titel' => 'Gerätebuch', 'text' => 'Wartung in den nächsten ' . Geraete::BALD_TAGE . ' Tagen bei ' . $z['bald'] . ($z['bald'] === 1 ? ' Gerät' : ' Geräten'), 'marke' => 'bald fällig', 'stufe' => 'warn', 'zahl' => 0, 'link' => self::u('/geraete')];
         }
         return $out;
     }

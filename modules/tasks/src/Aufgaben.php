@@ -304,6 +304,37 @@ final class Aufgaben {
         return ['offen' => count(array_filter($nah, fn($a) => !$a['erledigt'])), 'gesamt' => count($nah)];
     }
 
+    /**
+     * Versäumtes der letzten $tage Tage: Zeiträume, die abgelaufen sind (Ende vor heute), ohne dass jemand abgehakt hat. Gezählt wird
+     * nur, was nach dem Anlegen der Aufgabe begann. Dazu je „Gilt für“ die Quote (fällig, erledigt) im selben Fenster.
+     * @return array{liste:list<array>,quoten:array<string,array{art:string,ziel:int,faellig:int,erledigt:int}>}
+     */
+    public static function versaeumt(int $tage = 7, ?string $heute = null): array {
+        $heute ??= date('Y-m-d');
+        $tage = max(1, min(366, $tage));
+        $st = self::pdo()->prepare('SELECT 1 FROM erledigt WHERE aufgabe = ? AND periode = ?');
+        $liste = [];
+        $quoten = [];
+        foreach (self::liste() as $a) {
+            $ab = date('Y-m-d', (int)$a['erstellt']);
+            $gesehen = [];
+            for ($i = $tage; $i >= 1; $i--) {
+                $z = self::zeitraum($a, date('Y-m-d', (int)strtotime($heute . ' -' . $i . ' days')));
+                if (!$z || isset($gesehen[$z['schluessel']]) || $z['bis'] >= $heute || $z['von'] < $ab) continue;
+                $gesehen[$z['schluessel']] = true;
+                $st->execute([$a['id'], $z['schluessel']]);
+                $fertig = (bool)$st->fetchColumn();
+                $k = $a['art'] . ':' . (int)$a['ziel'];
+                $quoten[$k] ??= ['art' => (string)$a['art'], 'ziel' => (int)$a['ziel'], 'faellig' => 0, 'erledigt' => 0];
+                $quoten[$k]['faellig']++;
+                if ($fertig) $quoten[$k]['erledigt']++;
+                else $liste[] = $a + ['zeitraum' => $z];
+            }
+        }
+        usort($liste, fn($x, $y) => [$y['zeitraum']['bis'], $x['titel']] <=> [$x['zeitraum']['bis'], $y['titel']]);
+        return ['liste' => $liste, 'quoten' => $quoten];
+    }
+
     /** @return list<array> letzte Abhak-Einträge (auch gelöschter Aufgaben) */
     public static function verlauf(int $tage = 30, int $max = 500): array {
         return self::alle('SELECT e.zeit, e.name, e.kuerzel, e.periode, a.titel, a.art, a.ziel, a.intervall, a.n, a.wochentage, a.aktiv FROM erledigt e JOIN aufgaben a ON a.id = e.aufgabe

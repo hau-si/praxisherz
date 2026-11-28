@@ -62,3 +62,4 @@ table.tk-plan select { min-width: 110px; }
 [hidden] { display: none !important; }
 .tk-rechts .ib, .tk-rechts form.inline { vertical-align: middle; }
 .tk .ib .ico { width: 18px; height: 18px; }
+table.tk-quote progress.progress { display: inline-block; width: 160px; vertical-align: middle; margin: 0 8px 0 0; }

@@ -1,5 +1,12 @@
 # Release-Notizen Tasks
 
+## 0.1.0-beta.2
+
+- **Versäumtes wird sichtbar** (Wunsch des Nutzers): Der Verlauf beginnt mit „Nicht erledigt“ – jede Aufgabe, deren Zeitraum abgelaufen ist, ohne dass jemand abgehakt hat (7 Tage bis 1 Jahr). Gezählt wird erst ab dem Anlegen der Aufgabe.
+- Mit dem Recht „listen“ zeigt der Verlauf zusätzlich **„Erledigt je Arbeitsplatz und Funktion“** (erledigt von fällig, Anteil in Prozent), und „Mein Überblick“ auf der Startseite meldet, wie viele Aufgaben gestern offen blieben.
+- Die Hinweise an Praxisherz tragen jetzt eine Zahl: offene Aufgaben und überfällige Geräte erscheinen als Zähler neben „Tasks“ in der Seitenleiste und im Titel des Browser-Tabs (Basis 0.22.0-beta.71).
+- Mit Tests und in der lokalen Vorschau geprüft, **nicht auf der VM**.
+
 ## 0.1.0-beta.1
 
 - **Neues Modul „Tasks“** (Wunsch des Nutzers, Entwurf A „Mein Tag“ mit der Tafel aus Entwurf B als Reiter „Team“), Webpfad `/tasks`.

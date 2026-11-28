@@ -31,6 +31,8 @@ function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'benut
 $o = aufruf($dir, '/fax/', 'senden,eingang');
 check(str_contains($o, '#CODE=200') && str_contains($o, 'Fax senden') && str_contains($o, '20260101-120000-abcdef.pdf'), 'Startseite');
 check(str_contains(aufruf($dir, '/fax/eingang', 'eingang'), 'Noch keine Faxe empfangen'), 'Eingang');
+check(str_starts_with(aufruf($dir, '/fax/hinweise', 'eingang'), '{"hinweise":[]}') && str_contains(aufruf($dir, '/fax/hinweise', ''), '#CODE=403')
+    && str_contains(aufruf($dir, '/fax/hinweise', 'eingang', 'benutzer', ['x' => '1']), '#CODE=405'), 'Hinweise für die Basis: leer, nur mit Zugang, nur lesend');
 check(str_contains(aufruf($dir, '/fax/', 'eingang'), '#CODE=403'), 'Senden ohne Recht');
 check(str_contains(aufruf($dir, '/fax/einstellungen', 'senden'), '#CODE=403'), 'Einstellungen nur Admin');
 $o = aufruf($dir, '/fax/einstellungen', '', 'admin');

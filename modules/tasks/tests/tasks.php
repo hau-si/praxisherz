@@ -89,6 +89,19 @@ check(count(Aufgaben::verlauf(7)) === 2, 'Verlauf');
 Aufgaben::loeschen($bestand);
 check(Aufgaben::aufgabe($bestand) === null && count(Aufgaben::verlauf(7)) === 2 && fehler(fn() => Aufgaben::abhaken($bestand, $anna), 'steht heute nicht an'), 'gelöschte Aufgabe: Verlauf bleibt, kein Abhaken');
 
+// Versäumtes: abgelaufene Zeiträume ohne Haken, erst ab dem Anlegen der Aufgabe; Quote je „Gilt für“
+Speicher::pdo()->exec('UPDATE aufgaben SET erstellt = ' . strtotime('-3 days 00:00'));
+$v = Aufgaben::versaeumt(2);
+$titel = array_map(fn($x) => $x['titel'] . '@' . $x['zeitraum']['bis'], $v['liste']);
+$g1 = date('Y-m-d', strtotime('-1 day'));
+$g2 = date('Y-m-d', strtotime('-2 days'));
+check(in_array("Kasse zählen@$g1", $titel, true) && in_array("Kasse zählen@$g2", $titel, true) && in_array("Kühlschrank-Temperatur ablesen@$g2", $titel, true)
+    && !in_array("Kühlschrank-Temperatur ablesen@$g1", $titel, true), 'gestern abgehakt zählt nicht als versäumt: ' . json_encode($titel, JSON_UNESCAPED_UNICODE));
+check(!array_filter($v['liste'], fn($x) => $x['zeitraum']['bis'] >= date('Y-m-d')) && !array_filter($v['liste'], fn($x) => $x['titel'] === 'Impfstoffbestand zählen'), 'laufende Zeiträume und gelöschte Aufgaben nicht');
+check($v['quoten']["platz:$labor"] === ['art' => 'platz', 'ziel' => $labor, 'faellig' => 2, 'erledigt' => 1] && $v['quoten']["platz:$empfang"]['erledigt'] === 0, 'Quote je Arbeitsplatz: ' . json_encode($v['quoten']));
+Speicher::pdo()->exec('UPDATE aufgaben SET erstellt = ' . time());
+check(Aufgaben::versaeumt(7) === ['liste' => [], 'quoten' => []], 'vor dem Anlegen der Aufgabe ist nichts versäumt');
+
 // Gerätebuch
 check(Geraete::faelligkeit('2026-11-12', '2026-11-28') === ['err', 'überfällig seit 16 Tagen'] && Geraete::faelligkeit('2026-12-14', '2026-11-28') === ['warn', 'in 16 Tagen']
     && Geraete::faelligkeit('2027-06-03', '2026-11-28')[0] === 'ok' && Geraete::faelligkeit('', '2026-11-28')[0] === '' && Geraete::faelligkeit('2026-11-28', '2026-11-28') === ['warn', 'heute fällig'], 'Fälligkeit');

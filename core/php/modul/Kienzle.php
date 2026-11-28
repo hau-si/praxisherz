@@ -27,7 +27,7 @@ final class KienzleModul {
     /** @return list<string> */
     public function rechte(): array { return array_values(array_filter(explode(',', (string)($this->server['KIENZLE_RECHTE'] ?? '')))); }
     public function recht(string $recht): bool { return $this->istAdmin() || in_array($recht, $this->rechte(), true); }
-    /** Menü von Praxisherz für die Seitenleiste: apps (Pfad => Name), ids (Pfad => Modul-ID), admin (Basis-Admin), login. Leer, wenn die Basis nichts mitgeliefert hat. */
+    /** Menü von Praxisherz für die Seitenleiste: apps (Pfad => Name), ids (Pfad => Modul-ID), hinweise (Pfade der Module, die der Seitenleiste Zähler melden), admin (Basis-Admin), login. Leer, wenn die Basis nichts mitgeliefert hat. */
     public function menue(): array {
         $d = json_decode(rawurldecode((string)($this->server['KIENZLE_MENUE'] ?? '')), true);
         $apps = [];
@@ -42,7 +42,9 @@ final class KienzleModul {
         foreach (is_array($d['offen'] ?? null) ? $d['offen'] : [] as $p) if (is_string($p) && preg_match('#^/[A-Za-z0-9/_?=&.-]{1,120}$#D', $p)) $offen[] = $p;
         $todo = [];
         foreach (is_array($d['todo'] ?? null) ? $d['todo'] : [] as $p) if (is_string($p) && isset($apps[$p])) $todo[] = $p;
-        return ['apps' => $apps, 'ids' => $ids, 'todo' => $todo, 'zaehler' => $z, 'offen' => $offen, 'admin' => is_array($d) && ($d['admin'] ?? false) === true, 'login' => is_array($d) && is_string($d['login'] ?? null) ? $d['login'] : $this->benutzer()];
+        $hin = [];
+        foreach (is_array($d['hinweise'] ?? null) ? $d['hinweise'] : [] as $p) if (is_string($p) && isset($apps[$p])) $hin[] = $p;
+        return ['apps' => $apps, 'ids' => $ids, 'todo' => $todo, 'hinweise' => $hin, 'zaehler' => $z, 'offen' => $offen, 'admin' => is_array($d) && ($d['admin'] ?? false) === true, 'login' => is_array($d) && is_string($d['login'] ?? null) ? $d['login'] : $this->benutzer()];
     }
 
     /**
@@ -74,7 +76,7 @@ final class KienzleModul {
             'csrf' => '', 'updates' => $m['zaehler']['updates'], 'module' => $m['zaehler']['module'], 'sicherung' => $m['zaehler']['sicherung'], 'einrichtung' => $m['zaehler']['einrichtung'],
             'offenLogo' => $m['admin'] && $m['zaehler']['einrichtung'] > 0, 'offen' => $m['offen'],
             'pfad' => (string)parse_url((string)($this->server['REQUEST_URI'] ?? '/'), PHP_URL_PATH)];
-        foreach ($nav['appmeta'] as $href => $meta) $nav['appmeta'][$href]['todo'] = in_array($href, $m['todo'], true);
+        foreach ($nav['appmeta'] as $href => $meta) $nav['appmeta'][$href] = ['todo' => in_array($href, $m['todo'], true), 'hinweise' => in_array($href, $m['hinweise'], true)] + $meta;
         return \Kienzle\Core\View::page($titel, $inhalt, $nav, $this->praxis()['name'], null, $extra);
     }
 

@@ -188,21 +188,26 @@ Ein PHP-Modul kann eine Seite in den Rahmen von Praxisherz setzen (Seitenleiste,
 es entsteht also keine zusätzliche Anfrage. Die Sitzungs-Marke der Basis erhält das Modul nicht: Abmelden führt deshalb über „Mein Konto“.
 Schlanke Seiten (z. B. die in die Kasse-Startseite eingebettete Kassenansicht) bleiben ohne Rahmen.
 
-## Hinweise für die Startseite („Mein Überblick“)
+## Hinweise: „Mein Überblick“, Zähler in der Seitenleiste, Zahl im Tab-Titel
 
 Mit `[web] hinweise = true` (core_api 2, Basis ab 0.22.0-beta.70) zeigt die Startseite der Basis, was in dem Modul für die angemeldete Person
 ansteht. Die Basis liest dafür keine Daten des Moduls: Die Startseite ruft im Browser `GET <path>/hinweise` auf (mit der Sitzung des
 Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichnet die Antworten als Zeilen.
 
 ```json
-{"hinweise": [{"titel": "2 Dokumente zu lesen", "text": "Zur Kenntnisnahme vorgelegt", "marke": "1 überfällig", "stufe": "err", "link": "/qm/#mappe"}]}
+{"hinweise": [{"titel": "2 Dokumente zu lesen", "text": "Zur Kenntnisnahme vorgelegt", "marke": "1 überfällig", "stufe": "err", "zahl": 2, "link": "/qm/#mappe"}]}
 ```
 
 - `titel` (Pflicht, bis 80 Zeichen), `text` (bis 160), `marke` (kurzes Etikett rechts, bis 30), `stufe` = `ok`, `warn`, `err` oder leer,
   `link` = Adresse **im eigenen Modul** (sonst führt die Zeile zur Startseite des Moduls). Höchstens 6 Zeilen je Modul.
+- `zahl` (ganze Zahl, ab Basis 0.22.0-beta.71): wie viele Dinge offen sind. Die Zahlen aller Hinweise mit `warn` oder `err` ergeben den Zähler neben dem
+  Modul in der Seitenleiste (rot, sobald ein Hinweis `err` ist) und die Zahl im Titel des Browser-Tabs. Ohne `zahl` oder mit 0 erscheint der Hinweis
+  nur in der Karte.
+- Die Abfrage läuft auf jeder Seite (Basis und Module im Rahmen), höchstens alle 45 Sekunden je Tab, im Modul selbst und auf der Startseite immer
+  frisch, dazu jede Minute, solange der Tab sichtbar ist.
 - Nur melden, was die Person selbst betrifft und sehen darf; Rechte im Modul prüfen. **Keine Patientendaten**, möglichst nur Zahlen.
 - Leere Liste = nichts steht an. Antwortet kein Modul, bleibt die Karte verborgen. Texte werden nie als HTML eingesetzt.
-- Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in QM (`Dokumente::hinweise`) und Tasks (`Ansicht::hinweise`).
+- Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in QM (`Dokumente::hinweise`), Tasks (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`) und Signatur (`Seite::hinweise`).
 
 ## Patientenübergabe zwischen Modulen
 
