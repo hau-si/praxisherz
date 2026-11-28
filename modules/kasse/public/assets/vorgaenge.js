@@ -13,6 +13,35 @@ const ZAHLUNG = {card: '💳 Karte', cash: '💶 Bar', transfer: '🏦 Überweis
 let sortKey = 'date', sortDir = -1;
 let art = 'tag', kind = 'alle', pay = 'alle', status = 'alle', data = {items: [], rights: {periods: false}}, auswahl = new Set();
 const heute = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+// Meldung an der Stelle statt eines Browser-Fensters. Technische Angaben wie „(HTTP 403)“ stehen nicht im Satz, sondern hinter „Details“.
+function meldung(text, ok = false) {
+  let kasten = document.getElementById('ks-meldung');
+  if (!kasten) {
+    kasten = document.createElement('div');
+    kasten.id = 'ks-meldung';
+    const kopf = document.querySelector('main .seitenkopf');
+    if (kopf) kopf.insertAdjacentElement('afterend', kasten); else (document.querySelector('main') || document.body).prepend(kasten);
+  }
+  clearTimeout(meldung.uhr);
+  const roh = String(text || 'Das hat nicht geklappt. Bitte noch einmal versuchen.');
+  const technik = [];
+  const satz = roh.replace(/\s*\((HTTP \d{3})\)/g, (_, t) => { technik.push(t); return ''; }).replace(/\s+\./g, '.').trim();
+  kasten.className = 'ks-meldung ' + (ok ? 'ok' : 'fehler');
+  kasten.setAttribute('role', ok ? 'status' : 'alert');
+  kasten.textContent = '';
+  const zeile = document.createElement('span'); zeile.className = 'ks-m-text'; zeile.textContent = satz; kasten.appendChild(zeile);
+  if (technik.length) {
+    const d = document.createElement('details'); const s = document.createElement('summary'); s.textContent = 'Details';
+    const t = document.createElement('span'); t.textContent = 'Technische Angabe für den Admin: ' + technik.join(', ');
+    d.appendChild(s); d.appendChild(t); kasten.appendChild(d);
+  }
+  const zu = document.createElement('button'); zu.type = 'button'; zu.className = 'ks-m-zu'; zu.setAttribute('aria-label', 'Meldung schließen'); zu.textContent = '×';
+  zu.onclick = () => { kasten.remove(); };
+  kasten.appendChild(zu);
+  kasten.scrollIntoView({block: 'nearest'});
+  if (ok) meldung.uhr = setTimeout(() => { kasten.remove(); }, 8000);
+}
+
 async function api(action, body = {}) {
   const r = await fetch(BASE + 'api.php', {method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: {'Content-Type': 'application/json', 'X-Kienzle-Csrf': SUITE_CSRF}, body: JSON.stringify({action, ...body})});
   const j = await r.json().catch(() => ({}));
@@ -47,12 +76,12 @@ async function stornieren(r) {
   if (!confirm('Rechnung ' + r.number + ' über ' + euro(r.invoice_cents) + ' wirklich stornieren?\nEs entsteht eine Stornorechnung mit neuer Nummer. ' + hinweis + (r.art === 'T2med' ? '\nDie T2med-Rechnung wird wieder offen.' : ''))) return;
   const grund = prompt('Grund der Stornierung (optional, höchstens 200 Zeichen):', '');
   if (grund === null) return;
-  try { await api('storno', {payment_id: r.id, note: grund.slice(0, 200)}); await laden(); } catch (e) { alert(e.message); }
+  try { await api('storno', {payment_id: r.id, note: grund.slice(0, 200)}); await laden(); } catch (e) { meldung(e.message); }
 }
 async function perPost(r, knopf) {
   if (!confirm('Rechnung ' + r.number + ' über ' + euro(r.invoice_cents) + ' für ' + (r.patient || 'den Patienten') + ' jetzt per Post über Letterxpress versenden?\nDas geht nur einmal.')) return;
   knopf.disabled = true;
-  try { const j = await api('vorgaenge_post', {invoice_id: r.id}); alert(j.message || 'Gesendet.'); } catch (e) { alert(e.message); }
+  try { const j = await api('vorgaenge_post', {invoice_id: r.id}); meldung(j.message || 'Gesendet.', true); } catch (e) { meldung(e.message); }
   await laden();
 }
 function sichtbar() {
@@ -102,8 +131,8 @@ $('vg-today').onclick = () => { $('vg-date').value = heute(); laden(); };
 $('vg-date').onchange = laden; $('vg-search').addEventListener('input', zeigen);
 $('vg-all').onchange = () => { auswahl = new Set(); if ($('vg-all').checked) for (const r of sichtbar()) if (r.can_done) auswahl.add(r.id); zeigen(); };
 async function abhaken(flag) {
-  if (!auswahl.size) { alert('Bitte zuerst T2med-Rechnungen auswählen.'); return; }
-  try { await api('vorgaenge_done', {ids: [...auswahl], done: flag}); await laden(); } catch (e) { alert(e.message); }
+  if (!auswahl.size) { meldung('Bitte zuerst T2med-Rechnungen auswählen.'); return; }
+  try { await api('vorgaenge_done', {ids: [...auswahl], done: flag}); await laden(); } catch (e) { meldung(e.message); }
 }
 $('vg-done').onclick = () => abhaken(true); $('vg-undone').onclick = () => abhaken(false);
 $('vg-date').value = heute(); laden();

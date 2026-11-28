@@ -217,11 +217,28 @@ final class Ansicht {
 
     private static function eingang(array $d): string {
         $b = fx_h(fx_basis());
+        $korb = (int)($d['papierkorbAnzahl'] ?? 0);
+        if (!empty($d['papierkorb'])) {
+            // Papierkorb: gelöschte Faxe, PAPIERKORB_TAGE lang wiederherstellbar (ohne Vorschau und Öffnen)
+            $o = '<section class="card"><h2>Papierkorb</h2><p class="muted">Gelöschte Faxe bleiben ' . Fax::PAPIERKORB_TAGE . ' Tage hier und werden danach endgültig entfernt. '
+                . '<a href="' . $b . '/eingang">Zurück zum Eingang</a></p>';
+            if (!$d['eingang']) return $o . '<p class="muted">Der Papierkorb ist leer.</p></section>';
+            $o .= '<table class="fx-tabelle"><tr><th>Empfangen</th><th>Absender</th><th>Seiten</th><th>Gelöscht</th><th></th></tr>';
+            foreach ($d['eingang'] as $e) {
+                $abs = $e['kontakt'] !== '' ? fx_h($e['kontakt']) : ($e['absender'] !== '' ? fx_h(Fax::anzeige(Fax::nummer($e['absender']) ?: $e['absender'])) : '<span class="muted">unbekannt</span>');
+                $rest = max(0, Fax::PAPIERKORB_TAGE - intdiv(time() - (int)$e['geloescht'], 86400));
+                $o .= '<tr><td>' . self::zeit($e['zeit']) . '</td><td>' . $abs . '</td><td>' . fx_h((string)($e['seiten'] ?? '')) . '</td><td>' . self::zeit((int)$e['geloescht']) . '<div class="muted klein">noch ' . $rest . ($rest === 1 ? ' Tag' : ' Tage') . '</div></td><td class="fx-knoepfe">'
+                    . '<form method="post" action="' . $b . '/eingang?papierkorb=1">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="eingang-wiederherstellen"><input type="hidden" name="name" value="' . fx_h($e['name']) . '"><button class="small primary" type="submit">Wiederherstellen</button></form>'
+                    . '<form method="post" action="' . $b . '/eingang?papierkorb=1">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="papierkorb-loeschen"><input type="hidden" name="name" value="' . fx_h($e['name']) . '">' . self::loeschKnopf('Fax endgültig löschen', 'Endgültig löschen?') . '</form></td></tr>';
+            }
+            return $o . '</table></section>';
+        }
+        $korbLink = $korb > 0 ? '<a class="button secondary" href="' . $b . '/eingang?papierkorb=1">Papierkorb<span class="zaehler fx-grau">' . $korb . '</span></a>' : '';
         $suche = (string)($d['suche'] ?? '');
         $ocr = (bool)($d['einstellungen']['ocr'] ?? false);
         $kopf = '<form method="get" class="fx-suchzeile" role="search"><input type="search" name="suche" value="' . fx_h($suche) . '" maxlength="100" placeholder="'
             . ($ocr ? 'Suchen in Absender und Faxtext …' : 'Suchen nach Absender …') . '" aria-label="Faxe durchsuchen"><button class="secondary" type="submit">Suchen</button>'
-            . ($suche !== '' ? '<a class="button secondary" href="' . $b . '/eingang">Alle zeigen</a>' : '') . '</form>';
+            . ($suche !== '' ? '<a class="button secondary" href="' . $b . '/eingang">Alle zeigen</a>' : '') . $korbLink . '</form>';
         if (!$d['eingang']) return '<section class="card">' . $kopf . '<p class="muted">' . ($suche !== '' ? 'Kein Fax gefunden.' : 'Noch keine Faxe empfangen.') . '</p></section>';
         $o = '<section class="card">' . $kopf . ($suche !== '' ? '<p class="muted klein">' . count($d['eingang']) . ' Treffer</p>' : '')
             . '<table class="fx-tabelle"><tr><th>Empfangen</th><th>Absender</th><th>Seiten</th><th></th></tr>';
@@ -233,9 +250,9 @@ final class Ansicht {
             $o .= '<tr class="' . ($e['gelesen'] ? '' : 'fx-neu') . '" data-vorschau="' . $b . '/vorschau?art=eingang&amp;datei=' . fx_h($e['name']) . '.pdf"><td>' . self::zeit($e['zeit']) . ($e['gelesen'] ? '' : ' ' . self::tag('ok', 'neu')) . '</td><td>' . $abs . '</td><td>'
                 . fx_h((string)($e['seiten'] ?? '')) . ($e['status'] !== '' && $e['status'] !== 'SUCCESS' ? ' ' . self::tag('warn', 'unvollständig') : '') . '</td><td class="fx-knoepfe">'
                 . '<a class="button small primary mit-icon" href="' . $b . '/pdf?art=eingang&amp;datei=' . fx_h($e['name']) . '.pdf" target="_blank" rel="noopener">' . self::SVG . self::AUGE . '</svg>Öffnen</a>'
-                . '<form method="post">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="eingang-loeschen"><input type="hidden" name="name" value="' . fx_h($e['name']) . '">' . self::loeschKnopf('Fax löschen', 'Fax endgültig löschen?') . '</form></td></tr>';
+                . '<form method="post">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="eingang-loeschen"><input type="hidden" name="name" value="' . fx_h($e['name']) . '">' . self::loeschKnopf('Fax in den Papierkorb legen', 'In den Papierkorb?') . '</form></td></tr>';
         }
-        return $o . '</table><p class="muted klein">' . ((int)$d['einstellungen']['eingang_tage'] > 0 ? 'Empfangene Faxe werden nach ' . (int)$d['einstellungen']['eingang_tage'] . ' Tagen gelöscht.' : 'Empfangene Faxe werden unbegrenzt aufbewahrt.')
+        return $o . '</table><p class="muted klein">Gelöschte Faxe liegen ' . Fax::PAPIERKORB_TAGE . ' Tage im Papierkorb. ' . ((int)$d['einstellungen']['eingang_tage'] > 0 ? 'Empfangene Faxe werden nach ' . (int)$d['einstellungen']['eingang_tage'] . ' Tagen gelöscht.' : 'Empfangene Faxe werden unbegrenzt aufbewahrt.')
             . ($d['einstellungen']['export']['ziel'] !== '' ? ' Neue Faxe werden zusätzlich auf das NAS exportiert.' : '') . '</p></section>';
     }
 

@@ -1,5 +1,10 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.8
+
+- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): Ist die letzte Übertragung an die Homepage gescheitert oder sind Änderungen noch nicht übertragen, steht das in „Mein Überblick“ und als Zähler neben „Homepage“.
+- Mit Tests geprüft, nicht auf der VM und nicht mit echtem WordPress.
+
 ## 0.1.0-beta.7
 
 - Knöpfe einheitlich (Entwurf A, `docs/MODUL-GESTALTUNG.md`): Löschen ist ein runder roter Mülleimer und fragt beim ersten Klick an der Stelle nach („Wirklich löschen?“ mit ✓ und ✕) statt in einem Browserfenster. Mit Tests geprüft, nicht auf der VM.

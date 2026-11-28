@@ -57,6 +57,19 @@ final class Homepage {
         return is_array($s) && isset($s['zeit'], $s['ok']) ? $s : null;
     }
 
+    /**
+     * Was ansteht, für Seitenleiste und Startseite der Basis: Die letzte Übertragung an die Homepage ist gescheitert, oder Änderungen
+     * sind noch nicht übertragen. Ohne eingerichtete Homepage nichts. @return list<array{titel:string,text:string,marke:string,stufe:string,zahl:int,link:string}>
+     */
+    public static function hinweise(string $base): array {
+        if (!self::eingerichtet()) return [];
+        $s = self::stand();
+        if ($s && !$s['ok']) return [['titel' => 'Homepage: Übertragung fehlgeschlagen', 'text' => 'Zuletzt versucht am ' . date('d.m. \\u\\m H:i', (int)$s['zeit']) . ' Uhr; die Mitteilungen auf der Homepage sind nicht aktuell',
+            'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/']];
+        if (self::ausstehend()) return [['titel' => 'Homepage: Änderungen noch nicht übertragen', 'text' => 'Die Mitteilungen wurden geändert, aber noch nicht an die Homepage geschickt', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => $base . '/']];
+        return [];
+    }
+
     /** Muss noch übertragen werden (nach Änderungen ohne Erfolg)? */
     public static function ausstehend(): bool { return Speicher::wert('ausstehend') === '1'; }
 

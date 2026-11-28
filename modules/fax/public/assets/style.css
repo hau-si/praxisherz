@@ -99,3 +99,6 @@ tr[data-vorschau] { cursor: default; }
 .button.primary .fx-zahl { background: #fff; color: var(--teal); }
 .fx-knoepfe { display: flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
 .fx-knoepfe form { margin: 0; }
+
+/* Papierkorb des Eingangs */
+.zaehler.fx-grau { background: #71837e; margin-left: 6px; }

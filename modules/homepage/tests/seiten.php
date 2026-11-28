@@ -130,4 +130,6 @@ check(str_contains($o, 'jeden Mittwoch') && str_contains($o, '13:00–19:00') &&
 check(str_contains(aufruf($dir, '/homepage/plugin-dateien/oeffnung.js', 'mitteilungen'), 'function status') && str_contains(aufruf($dir, '/homepage/plugin-dateien/praxisherz-hinweise.php', 'mitteilungen'), '#CODE=404'), 'Plugin-Dateien (feste Liste)');
 check(str_contains(ort(aufruf($dir, '/homepage/oeffnungszeiten', 'mitteilungen', 'mitarbeiter', ['aktion' => 'dienst-speichern', 'wann' => 'mi', 'kienzle-csrf' => $csrf])), 'fehler='), 'Dienst hier nicht mehr speicherbar');
 
+check(str_starts_with(aufruf($dir, '/homepage/hinweise', 'mitteilungen'), '{"hinweise":[') && str_contains(aufruf($dir, '/homepage/hinweise', ''), '403'), 'Hinweise für die Basis nur mit Zugang');
+
 echo "Homepage-Seiten: alle Tests bestanden.\n";

@@ -81,7 +81,7 @@ let uebergabe = null;
   const m = /^#uebergabe=([0-9a-f]{32})$/.exec(location.hash || '');
   if (!m) return;
   history.replaceState(null, '', location.pathname + location.search);
-  uebergabe = api('uebergabe_einloesen', {code: m[1]}).then(r => { startHash = '#' + (r.url.split('#')[1] || ''); }).catch(e => alert(e.message));
+  uebergabe = api('uebergabe_einloesen', {code: m[1]}).then(r => { startHash = '#' + (r.url.split('#')[1] || ''); }).catch(e => meldung(e.message));
 })();
 function startOeffnen() {
   if (!startHash) return;
@@ -91,6 +91,35 @@ function startOeffnen() {
 
 // leise: Abfragen, die ohne Zutun der Person laufen. Sie tragen X-Praxisherz-Hintergrund, damit die Basis die Sitzung dafür nicht verlängert
 // (sonst würde auf dieser Seite nie wegen Untätigkeit abgemeldet).
+// Meldung an der Stelle statt eines Browser-Fensters. Technische Angaben wie „(HTTP 403)“ stehen nicht im Satz, sondern hinter „Details“.
+function meldung(text, ok = false) {
+  let kasten = document.getElementById('ks-meldung');
+  if (!kasten) {
+    kasten = document.createElement('div');
+    kasten.id = 'ks-meldung';
+    const kopf = document.querySelector('main .seitenkopf');
+    if (kopf) kopf.insertAdjacentElement('afterend', kasten); else (document.querySelector('main') || document.body).prepend(kasten);
+  }
+  clearTimeout(meldung.uhr);
+  const roh = String(text || 'Das hat nicht geklappt. Bitte noch einmal versuchen.');
+  const technik = [];
+  const satz = roh.replace(/\s*\((HTTP \d{3})\)/g, (_, t) => { technik.push(t); return ''; }).replace(/\s+\./g, '.').trim();
+  kasten.className = 'ks-meldung ' + (ok ? 'ok' : 'fehler');
+  kasten.setAttribute('role', ok ? 'status' : 'alert');
+  kasten.textContent = '';
+  const zeile = document.createElement('span'); zeile.className = 'ks-m-text'; zeile.textContent = satz; kasten.appendChild(zeile);
+  if (technik.length) {
+    const d = document.createElement('details'); const s = document.createElement('summary'); s.textContent = 'Details';
+    const t = document.createElement('span'); t.textContent = 'Technische Angabe für den Admin: ' + technik.join(', ');
+    d.appendChild(s); d.appendChild(t); kasten.appendChild(d);
+  }
+  const zu = document.createElement('button'); zu.type = 'button'; zu.className = 'ks-m-zu'; zu.setAttribute('aria-label', 'Meldung schließen'); zu.textContent = '×';
+  zu.onclick = () => { kasten.remove(); };
+  kasten.appendChild(zu);
+  kasten.scrollIntoView({block: 'nearest'});
+  if (ok) meldung.uhr = setTimeout(() => { kasten.remove(); }, 8000);
+}
+
 async function api(action, data = {}, leise = false) {
   const response = await fetch(BASE + 'api.php', {method: 'POST', credentials: 'same-origin', cache: 'no-store',
     headers: {'Content-Type': 'application/json', 'X-Kienzle-Csrf': SUITE_CSRF, ...(leise ? {'X-Praxisherz-Hintergrund': '1'} : {})}, body: JSON.stringify({action, ...data})});
@@ -113,10 +142,10 @@ async function oeffnen(invoice, aktion) {
     const params = new URLSearchParams({rechnung: invoice.id}); if (aktion) params.set('aktion', aktion);
     $('work').src = BASE + 'kassieren?' + params.toString() + '#' + (result.url.split('#')[1] || '');
     anzeigen();
-  } catch (error) { alert(error.message); }
+  } catch (error) { meldung(error.message); }
 }
 async function marke(invoice, tag, an) {
-  try { await api('inbox_tag', {invoice_id: invoice.id, tag, on: an}); await liste(); } catch (error) { alert(error.message); }
+  try { await api('inbox_tag', {invoice_id: invoice.id, tag, on: an}); await liste(); } catch (error) { meldung(error.message); }
 }
 function detail(item) {
   aktiv = item.id; $('work').hidden = true; const box = $('detail'); box.hidden = false; box.replaceChildren();
@@ -135,7 +164,7 @@ function detail(item) {
     const knopf = el('button', 'Stornorechnung mit neuer Nummer erstellen', 'secondary'); knopf.type = 'button';
     knopf.onclick = async () => {
       if (!confirm('Rechnung ' + item.number + ' über ' + euro(item.amount_cents) + ' wirklich stornieren?\nEs entsteht eine Stornorechnung mit neuer Nummer. ' + (item.open_transfer ? 'Es wurde noch nichts bezahlt; die offene Rechnung wird storniert.' : item.method === 'card' ? 'Die Kartenzahlung wird dabei NICHT automatisch erstattet (Rückzahlung am Terminal oder im SumUp-Konto).' : item.method === 'cash' ? 'Das Bargeld bitte dem Patienten zurückgeben.' : 'Eine Rückzahlung per Überweisung bitte selbst veranlassen.'))) return;
-      try { await api('storno', {payment_id: item.id, note: grund.value}); await liste(); const neu = erledigt.find(x => x.id === item.id); if (neu) detail(neu); } catch (error) { alert(error.message); }
+      try { await api('storno', {payment_id: item.id, note: grund.value}); await liste(); const neu = erledigt.find(x => x.id === item.id); if (neu) detail(neu); } catch (error) { meldung(error.message); }
     };
     f.append(el('p', 'Die Rechnung bleibt für die Buchhaltung erhalten; es entsteht ein Stornobeleg mit eigener neuer Nummer. ' + (item.t2med ? 'Die T2med-Rechnung wird wieder offen.' : ''), 'muted small'), grund, knopf); box.append(f);
   }
@@ -170,7 +199,7 @@ function zeile(invoice) {
   knoepfe.append(symbolKnopf(invoice.parked ? 'holen' : 'zurueck', invoice.parked ? 'Zurückholen (wieder unter „Offen“)' : 'Zurückstellen (aus „Offen“ ausblenden)', () => marke(invoice, 'parked', !invoice.parked)));
   knoepfe.append(symbolKnopf('bank', invoice.transfer ? 'Nicht überwiesen' : 'Als überwiesen merken', () => marke(invoice, 'transfer', !invoice.transfer)));
   if (rechte.inbox) {
-    const del = symbolKnopf('muell', 'Rechnung aus dem Eingang löschen', async () => { try { await api('inbox_delete', {invoice_id: invoice.id}); await liste(); } catch (error) { alert(error.message); } }, true);
+    const del = symbolKnopf('muell', 'Rechnung aus dem Eingang löschen', async () => { try { await api('inbox_delete', {invoice_id: invoice.id}); await liste(); } catch (error) { meldung(error.message); } }, true);
     del.dataset.loeschen = 'Rechnung löschen?';
     knoepfe.append(del);
   }

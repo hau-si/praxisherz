@@ -58,7 +58,7 @@ if ($rahmen) {
 <input id="service-search" class="service-search" type="search" placeholder="Suchen: Ziffer oder Name" autocomplete="off" aria-label="Leistungen suchen">
 <p id="practice-hint" class="muted" hidden>Für eigene Leistungsbelege und GOÄ-Rechnungen bitte Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.</p>
 <div id="groups-section" hidden><h3>Kombinationen</h3><div id="groups"></div><p class="muted">Gemeinsame Einzelleistungen werden nur einmal berechnet.</p><h3>Einzelleistungen</h3></div>
-<div id="services"></div><p id="empty" class="muted" hidden>Noch keine Leistungen angelegt. Über „Leistungen verwalten“ kannst du beginnen.</p>
+<div id="services"></div><p id="empty" class="muted" hidden>Noch keine Leistungen angelegt. Über „Leistungen verwalten“ können Sie beginnen.</p>
 </div><div class="col-right"><div id="basket" class="basket" hidden><h3>Ausgewählte Positionen</h3><div id="basket-lines"></div></div>
 <label class="date-label" for="service-date">Leistungsdatum</label><input id="service-date" type="date" required>
 <div class="manual"><label for="manual">Sonstiger Betrag <span class="muted">optional</span></label><div class="amount-input"><input id="manual" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off" maxlength="12"><span>€</span></div></div>

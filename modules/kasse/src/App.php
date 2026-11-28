@@ -397,7 +397,7 @@ final class App {
             $pending = $this->db->one("SELECT * FROM payments WHERE visit_id=? AND payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND storno_at IS NULL", [$visit['id']]);
             if ($pending) return $this->publicPayment($pending);
             // Barzahlung braucht kein Terminal.
-            if ($method === 'card' && $this->readerPayment($visit)) throw new Problem('Das Terminal ist belegt. Du kannst den anderen Vorgang unten prüfen oder abbrechen.', 409);
+            if ($method === 'card' && $this->readerPayment($visit)) throw new Problem('Das Terminal ist belegt. Sie können den anderen Vorgang unten prüfen oder abbrechen.', 409);
             $payment = $this->db->transaction(function () use ($fresh, $request, $hash, $ids, $manual, $groups, $reasons, $date, $input, $method): array {
                 $visit = $fresh;
                 $items = []; $amount = 0; $max = $this->config->get('app', 'max_amount_cents');
@@ -760,7 +760,7 @@ final class App {
             $this->editable($fresh);
             $pending = $this->db->one("SELECT * FROM payments WHERE visit_id=? AND payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND storno_at IS NULL", [$visit['id']]);
             if ($pending) return $this->publicPayment($pending);
-            if ($method === 'card' && $this->readerPayment($visit)) throw new Problem('Das Terminal ist belegt. Du kannst den anderen Vorgang unten prüfen oder abbrechen.', 409);
+            if ($method === 'card' && $this->readerPayment($visit)) throw new Problem('Das Terminal ist belegt. Sie können den anderen Vorgang unten prüfen oder abbrechen.', 409);
             $payment = $this->db->transaction(function () use ($fresh, $request, $hash, $invoiceId, $input, $method): array {
                 // Erneut innerhalb der Transaktion prüfen: offen, aktuell und zum Patienten passend.
                 $open = array_column($this->openInvoices($fresh), null, 'id');
@@ -1137,7 +1137,7 @@ final class App {
                 'failed' => 'Die andere Zahlung ist nicht erfolgt.',
                 default => $payment['error_message'] ?: 'Am Terminal läuft noch der andere Vorgang.',
             };
-            if (!$current) $message .= ' Du kannst jetzt die neue Zahlung starten.';
+            if (!$current) $message .= ' Sie können jetzt die neue Zahlung starten.';
             elseif ($current['id'] !== $id) $message .= ' Inzwischen ist ein weiterer Vorgang am Terminal aktiv.';
             return ['reader_payment' => $current, 'message' => $message];
         }));

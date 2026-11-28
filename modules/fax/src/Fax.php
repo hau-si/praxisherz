@@ -26,7 +26,8 @@ final class Fax {
     // ---- Ordner ------------------------------------------------------------------------------------------------
     public static function ordner(string $name): string {
         $map = ['drucker' => self::$data . '/drucker', 'protokoll' => self::$data . '/protokoll', 'fehler' => self::$data . '/fehler',
-            'fehler-original' => self::$data . '/fehler/original', 'protokoll-original' => self::$data . '/protokoll/original', 'eingang' => self::$data . '/eingang'];
+            'fehler-original' => self::$data . '/fehler/original', 'protokoll-original' => self::$data . '/protokoll/original', 'eingang' => self::$data . '/eingang',
+            'eingang-papierkorb' => self::$data . '/papierkorb'];
         $d = $map[$name] ?? throw new \InvalidArgumentException('Ordner unbekannt.');
         if (!is_dir($d)) @mkdir($d, 0700, true);
         return $d;
@@ -577,8 +578,9 @@ final class Fax {
     }
 
     // ---- Eingang -------------------------------------------------------------------------------------------------
-    public static function eingang(): array {
-        $dir = self::ordner('eingang');
+    /** Empfangene Faxe, neueste zuerst. $ort: „eingang“ oder „papierkorb“ (gelöschte Faxe, PAPIERKORB_TAGE lang wiederherstellbar). */
+    public static function eingang(string $ort = 'eingang'): array {
+        $dir = self::ordner($ort === 'papierkorb' ? 'eingang-papierkorb' : 'eingang');
         $gelesen = self::gelesen();
         $namen = [];
         foreach (self::kontakte() as $k) $namen[$k['nummer']] = $k['name'];
@@ -592,7 +594,7 @@ final class Fax {
             $norm = self::nummer($abs);
             $out[] = ['name' => $b, 'zeit' => strtotime((string)($m['empfangen'] ?? '')) ?: (int)filemtime($f), 'absender' => $abs,
                 'kontakt' => $namen[$norm] ?? ($namen[$abs] ?? ''), 'seiten' => $m['seiten'] ?? null, 'status' => (string)($m['status'] ?? ''),
-                'gelesen' => isset($gelesen[$b]), 'erkannt' => is_file("$dir/$b.txt")];
+                'gelesen' => isset($gelesen[$b]), 'erkannt' => is_file("$dir/$b.txt"), 'geloescht' => $ort === 'papierkorb' ? (int)filemtime($f) : 0];
         }
         usort($out, fn($a, $b) => $b['zeit'] <=> $a['zeit']);
         return $out;
@@ -612,14 +614,38 @@ final class Fax {
 
     public static function eingangLoeschen(string $name): void {
         if (!preg_match('/^[0-9]{8}-[0-9]{6}_[0-9a-z]{1,32}_[0-9]{1,40}$/D', $name)) throw new \InvalidArgumentException('Fax ungültig.');
-        $dir = self::ordner('eingang');
-        @unlink("$dir/$name.pdf");
-        @unlink("$dir/$name.json");
-        @unlink("$dir/$name.txt");
+        // Nicht endgültig: Das Fax wandert in den Papierkorb und lässt sich PAPIERKORB_TAGE lang wiederherstellen (Wunsch des Nutzers).
+        self::eingangVerschieben($name, self::ordner('eingang'), self::ordner('eingang-papierkorb'));
+    }
+
+    public const PAPIERKORB_TAGE = 7;
+
+    private static function eingangVerschieben(string $name, string $von, string $nach): void {
+        if (!is_file("$von/$name.pdf") || !is_file("$von/$name.json")) throw new \InvalidArgumentException('Dieses Fax gibt es nicht mehr.');
+        foreach (['pdf', 'json', 'txt'] as $e) {
+            if (!is_file("$von/$name.$e")) continue;
+            if (!@rename("$von/$name.$e", "$nach/$name.$e")) throw new \RuntimeException('Fax konnte nicht verschoben werden.');
+            @touch("$nach/$name.$e");   // Frist des Papierkorbs bzw. der Aufbewahrung zählt ab jetzt
+        }
+    }
+
+    /** Fax aus dem Papierkorb zurück in den Eingang legen (Lesestand bleibt). */
+    public static function eingangWiederherstellen(string $name): void {
+        if (!preg_match('/^[0-9]{8}-[0-9]{6}_[0-9a-z]{1,32}_[0-9]{1,40}$/D', $name)) throw new \InvalidArgumentException('Fax ungültig.');
+        self::eingangVerschieben($name, self::ordner('eingang-papierkorb'), self::ordner('eingang'));
+    }
+
+    /** Fax im Papierkorb endgültig löschen. */
+    public static function papierkorbLoeschen(string $name): void {
+        if (!preg_match('/^[0-9]{8}-[0-9]{6}_[0-9a-z]{1,32}_[0-9]{1,40}$/D', $name)) throw new \InvalidArgumentException('Fax ungültig.');
+        $dir = self::ordner('eingang-papierkorb');
+        foreach (['pdf', 'json', 'txt'] as $e) @unlink("$dir/$name.$e");
         $g = self::gelesen();
         unset($g[$name]);
         file_put_contents(self::$data . '/gelesen.json', (string)json_encode($g));
     }
+
+    public static function papierkorbAnzahl(): int { return count(glob(self::ordner('eingang-papierkorb') . '/*.json') ?: []); }
 
     public static function ungelesen(): int { return count(array_filter(self::eingang(), fn($e) => !$e['gelesen'])); }
 
@@ -1163,7 +1189,7 @@ final class Fax {
         $jetzt ??= time();
         $e = self::einstellungen();
         $n = 0;
-        $ordner = [[self::ordner('eingang'), $e['eingang_tage']], [self::ordner('protokoll'), $e['protokoll_tage']], [self::ordner('fehler'), $e['protokoll_tage']],
+        $ordner = [[self::ordner('eingang'), $e['eingang_tage']], [self::ordner('eingang-papierkorb'), self::PAPIERKORB_TAGE], [self::ordner('protokoll'), $e['protokoll_tage']], [self::ordner('fehler'), $e['protokoll_tage']],
             [self::ordner('fehler-original'), $e['protokoll_tage']], [self::ordner('protokoll-original'), self::PROTOKOLL_ORIGINAL_TAGE]];
         foreach (glob(self::ordner('drucker') . '/*', GLOB_ONLYDIR) ?: [] as $d) $ordner[] = [$d, $e['drucker_tage']];   // auch Ordner entfernter Drucker
         foreach (glob(self::$data . '/vorschau/*.png') ?: [] as $f) if (filemtime($f) < $jetzt - 86400 && @unlink($f)) $n++;

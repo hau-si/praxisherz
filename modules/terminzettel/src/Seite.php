@@ -155,6 +155,22 @@ final class Seite {
         return ['letzter' => $out, 'frueher' => array_slice(array_slice($all, 0, $start), -$frueher)];
     }
 
+    /**
+     * Was ansteht, für Seitenleiste und Startseite der Basis: Der letzte Terminzettel wurde nicht gedruckt (höchstens drei Tage alt;
+     * der nächste gelungene Druck räumt den Hinweis weg). Gelesen wird nur das Druckprotokoll, es enthält keine Patientendaten.
+     * @return list<array{titel:string,text:string,marke:string,stufe:string,zahl:int,link:string}>
+     */
+    public static function hinweise(string $base, ?int $jetzt = null): array {
+        $jetzt ??= time();
+        $fehler = null;
+        foreach (self::letzterAuftrag() as $l) if (str_contains($l, 'Fehler:')) $fehler = $l;
+        if ($fehler === null || !preg_match('/^(\d{2})\.(\d{2})\.(\d{4}) (\d{2}:\d{2})/', $fehler, $m)) return [];
+        $zeit = (int)strtotime("$m[3]-$m[2]-$m[1] $m[4]");
+        if ($zeit < $jetzt - 3 * 86400) return [];
+        if (!preg_match('#^/[a-z0-9-]{1,31}$#D', $base)) $base = '/terminzettel';
+        return [['titel' => 'Letzter Terminzettel nicht gedruckt', 'text' => 'Am ' . "$m[1].$m[2]. um $m[4]" . ' Uhr; Ursache im Auftragsprotokoll', 'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/']];
+    }
+
     /** Die letzten Zeilen des Druckprotokolls (Zeit, Art des Auftrags, Ergebnis; keine Patientendaten). */
     public static function protokoll(int $zeilen = 12): array {
         $text = (string)@file_get_contents(self::$data . '/druckprotokoll.txt', false, null, 0, 20000);
