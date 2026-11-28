@@ -100,7 +100,7 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 - Andere Rückfragen (Stornieren, erneut senden) dürfen eine eigene Rückfrage behalten; neue bitte ebenfalls an der Stelle statt als
   Browserfenster.
 
-### Seitenleiste, Suche und offene Punkte (Basis 0.22.0-beta.70)
+### Seitenleiste, Suche und offene Punkte (Basis 0.22.0-beta.71)
 
 - **Gruppen:** „Praxis“ = was täglich gebraucht wird; „Einrichtung“ = selten Gebrauchtes mit Zwischenüberschriften (Praxis und Geräte,
   Anbindungen, System). Neue Seiten der Basis kommen in `View::MENU` an die passende Stelle.

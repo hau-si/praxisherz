@@ -2,7 +2,7 @@
 
 ## 0.1.0-beta.54
 
-- Menüwege in Hinweisen und Hilfetexten nach der neuen Seitenleiste der Basis (0.22.0-beta.70): „Einrichtung → Praxisdaten/Server/Arbeitsplätze/T2med/Verbindungen/Dienste/Sicherung/Updates/Module/Sicherheit“ statt „Praxis → …“ bzw. „Betrieb → …“. Die Suche der Seitenleiste springt mit `?suche=` in die Vorgangsliste (auch Archiv). Mit Tests geprüft, nicht auf der VM.
+- Menüwege in Hinweisen und Hilfetexten nach der neuen Seitenleiste der Basis (0.22.0-beta.71): „Einrichtung → Praxisdaten/Server/Arbeitsplätze/T2med/Verbindungen/Dienste/Sicherung/Updates/Module/Sicherheit“ statt „Praxis → …“ bzw. „Betrieb → …“. Die Suche der Seitenleiste springt mit `?suche=` in die Vorgangsliste (auch Archiv). Mit Tests geprüft, nicht auf der VM.
 
 ## 0.1.0-beta.53
 

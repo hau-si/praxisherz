@@ -1,7 +1,7 @@
 import asyncio, pathlib, sys
 from playwright.async_api import async_playwright
 # Bildschirmfotos aller Seiten mit erfundenen Daten (Aufruf durch scripts/bildschirmfotos.sh): python3 scripts/bildschirmfotos-seiten.py <Zielordner> <Ordner der Basis-Seiten> [Name …]
-# Benötigt Playwright für Python und Chrome/Chromium. Kasse läuft auf Port 8099, Terminzettel, Signatur, QM, Fax, Telefon und Homepage auf 8098 (Vorschau-Server des Skripts).
+# Benötigt Playwright für Python und Chrome/Chromium. Kasse läuft auf Port 8099, Terminzettel, Signatur, QM, Tasks, Fax, Telefon und Homepage auf 8098 (Vorschau-Server des Skripts).
 import os
 OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'docs/screenshots')
 B = 'file://' + (sys.argv[2] if len(sys.argv) > 2 else '/tmp/basis').rstrip('/') + '/'
@@ -19,6 +19,7 @@ shots = [
   ('signatur-editor', M+'/signatur/editor', 1440, 1000),
   ('qm-lesemappe', M+'/qm/?als=carla', 1280, 820), ('qm-handbuch', M+'/qm/handbuch?d=2', 1440, 1000), ('qm-dokument', M+'/qm/dokument/2?als=carla', 1280, 900),
   ('qm-editor', M+'/qm/dokument/2?bearbeiten=1', 1280, 1100), ('qm-import', M+'/qm/import', 1280, 860),
+  ('tasks-start', M+'/tasks/?als=carla', 1280, 900), ('tasks-team', M+'/tasks/team', 1440, 900), ('tasks-geraete', M+'/tasks/geraete', 1280, 700),
   ('fax-senden', M+'/fax/', 1280, 980), ('fax-eingang', M+'/fax/eingang', 1280, 560),
   ('telefon-vorgaenge', M+'/telefon/vorgaenge', 1280, 1000), ('telefon-statistik', M+'/telefon/statistik', 1280, 1130),
   ('telefon-anlage', M+'/telefon/', 1280, 860),

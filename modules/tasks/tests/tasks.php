@@ -1,0 +1,113 @@
+<?php
+declare(strict_types=1);
+// Modul tasks: Fachlogik (Zeiträume, Abhaken, Arbeitsplatz heute, Funktionen, Gerätebuch). Nur erfundene Daten.
+require dirname(__DIR__) . '/src/bootstrap.php';
+use KienzleTasks\{Aufgaben, Geraete, Speicher};
+
+function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
+$dir = sys_get_temp_dir() . '/tasks-test-' . bin2hex(random_bytes(4));
+mkdir($dir, 0700, true);
+register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
+Speicher::$data = $dir;
+$anna = ['login' => 'anna', 'name' => 'Anna Muster'];
+$ben = ['login' => 'ben', 'name' => 'Ben Beispiel'];
+
+// Grundausstattung
+check(array_column(Aufgaben::plaetze(), 'name') === Speicher::PLAETZE && count(Aufgaben::funktionen()) === 3, 'Arbeitsplätze und Funktionen beim ersten Start');
+check(substr(sprintf('%o', fileperms("$dir/tasks.db")), -3) === '600', 'Datenbank nur für das Modul lesbar');
+check(Aufgaben::kuerzel('Dr. med. Erika Beispiel') === 'EB' && Aufgaben::kuerzel('anna') === 'A', 'Kürzel');
+
+// Zeiträume (28.11.2026 ist ein Samstag, 27.11. ein Freitag)
+$z = static fn(array $a, string $tag) => Aufgaben::zeitraum($a + ['n' => 0, 'start' => '', 'wochentage' => '12345'], $tag);
+check($z(['intervall' => 'tag'], '2026-11-27') === ['schluessel' => '2026-11-27', 'von' => '2026-11-27', 'bis' => '2026-11-27'], 'täglich am Freitag');
+check($z(['intervall' => 'tag'], '2026-11-28') === null, 'täglich (Mo–Fr) nicht am Samstag');
+check($z(['intervall' => 'tag', 'wochentage' => '6'], '2026-11-28') !== null, 'täglich mit Samstag');
+check($z(['intervall' => 'woche'], '2026-11-28') === ['schluessel' => '2026-W48', 'von' => '2026-11-23', 'bis' => '2026-11-29'], 'Woche');
+check($z(['intervall' => 'woche'], '2027-01-01')['schluessel'] === '2026-W53', 'Kalenderwoche über den Jahreswechsel');
+check($z(['intervall' => 'monat'], '2026-02-10') === ['schluessel' => '2026-02', 'von' => '2026-02-01', 'bis' => '2026-02-28'], 'Monat');
+check($z(['intervall' => 'quartal'], '2026-11-28') === ['schluessel' => '2026-Q4', 'von' => '2026-10-01', 'bis' => '2026-12-31'], 'Quartal');
+check($z(['intervall' => 'halbjahr'], '2026-06-30') === ['schluessel' => '2026-H1', 'von' => '2026-01-01', 'bis' => '2026-06-30'], 'Halbjahr');
+check($z(['intervall' => 'jahr'], '2026-11-28') === ['schluessel' => '2026', 'von' => '2026-01-01', 'bis' => '2026-12-31'], 'Jahr');
+$t = ['intervall' => 'tage', 'n' => 14, 'start' => '2026-11-02'];
+check($z($t, '2026-11-01') === null && $z($t, '2026-11-15')['schluessel'] === 'T0' && $z($t, '2026-11-16') === ['schluessel' => 'T1', 'von' => '2026-11-16', 'bis' => '2026-11-29'], 'alle 14 Tage ab Beginn');
+
+// Aufgaben anlegen und prüfen
+[$empfang, $labor] = array_column(Aufgaben::plaetze(), 'id');
+$impf = (int)Aufgaben::funktionen()[0]['id'];
+$alleTage = ['1', '2', '3', '4', '5', '6', '7'];
+$kuehl = Aufgaben::speichern(0, ['titel' => 'Kühlschrank-Temperatur ablesen', 'ziel' => "platz:$labor", 'intervall' => 'tag', 'wochentage' => $alleTage, 'qm_dok' => '7']);
+$kasse = Aufgaben::speichern(0, ['titel' => 'Kasse zählen', 'ziel' => "platz:$empfang", 'intervall' => 'tag', 'wochentage' => $alleTage]);
+$bestand = Aufgaben::speichern(0, ['titel' => 'Impfstoffbestand zählen', 'ziel' => "funktion:$impf", 'intervall' => 'woche']);
+$quartal = Aufgaben::speichern(0, ['titel' => 'Impfdokumentation prüfen', 'ziel' => "funktion:$impf", 'intervall' => 'quartal']);
+$fenster = Aufgaben::speichern(0, ['titel' => 'Fenster schließen', 'hinweis' => 'abends', 'ziel' => 'alle', 'intervall' => 'tag', 'wochentage' => $alleTage]);
+check(fehler(fn() => Aufgaben::speichern(0, ['titel' => '', 'ziel' => 'alle', 'intervall' => 'tag', 'wochentage' => ['1']]), 'Titel fehlt'), 'Titel ist Pflicht');
+check(fehler(fn() => Aufgaben::speichern(0, ['titel' => 'X', 'ziel' => 'platz:999', 'intervall' => 'tag', 'wochentage' => ['1']]), 'Gilt für'), 'unbekannter Arbeitsplatz');
+check(fehler(fn() => Aufgaben::speichern(0, ['titel' => 'X', 'ziel' => 'alle', 'intervall' => 'stunde']), 'Intervall'), 'unbekanntes Intervall');
+check(fehler(fn() => Aufgaben::speichern(0, ['titel' => 'X', 'ziel' => 'alle', 'intervall' => 'tag']), 'Wochentag'), 'täglich ohne Wochentag');
+check(fehler(fn() => Aufgaben::speichern(0, ['titel' => 'X', 'ziel' => 'alle', 'intervall' => 'tage', 'n' => '1']), '2 bis 730'), 'alle n Tage: Grenzen');
+check(Aufgaben::intervallText(Aufgaben::aufgabe($bestand)) === 'wöchentlich' && Aufgaben::intervallText(['intervall' => 'tag', 'wochentage' => '135', 'n' => 0]) === 'Mo, Mi, Fr', 'Intervalltext');
+
+// Arbeitsplatz heute: eigene Wahl vor Wochenplan
+$heute = date('Y-m-d');
+check(Aufgaben::platzVon('anna') === ['platz' => 0, 'quelle' => ''], 'ohne Plan und Wahl kein Arbeitsplatz');
+Aufgaben::planSpeichern(['anna' => array_fill_keys(range(1, 7), $labor), 'fremd' => [1 => $labor], 'ben' => [1 => 999]], ['anna', 'ben']);
+check(Aufgaben::platzVon('anna') === ['platz' => $labor, 'quelle' => 'plan'] && Aufgaben::plan() === ['anna' => array_fill_keys(range(1, 7), $labor)], 'Wochenplan (nur bekannte Personen und Arbeitsplätze)');
+Aufgaben::platzWaehlen('anna', $empfang);
+check(Aufgaben::platzVon('anna') === ['platz' => $empfang, 'quelle' => 'wahl'], 'eigene Wahl geht vor');
+Aufgaben::platzWaehlen('anna', 0);
+check(Aufgaben::platzVon('anna')['quelle'] === 'plan', 'Wahl zurückgenommen');
+check(fehler(fn() => Aufgaben::platzWaehlen('anna', 999), 'gibt es nicht'), 'unbekannter Arbeitsplatz bei der Wahl');
+check(Aufgaben::besetzung([$anna, $ben]) === [$labor => ['Anna Muster']], 'Besetzung heute');
+
+// Funktionen: einzelne Personen und Gruppe der Basis
+Aufgaben::funktionSpeichern($impf, 'Impfmanagement', 'Ärzte', ['anna', 'fremd'], ['anna', 'ben']);
+check(Aufgaben::funktionenVon('anna', ['MFA']) === [$impf] && Aufgaben::funktionenVon('ben', ['MFA']) === [] && Aufgaben::funktionenVon('ben', ['Ärzte']) === [$impf], 'Funktion über Person oder Gruppe');
+check(fehler(fn() => Aufgaben::funktionSpeichern(0, 'impfmanagement', '', [], []), 'gibt es schon'), 'doppelte Funktion');
+check(fehler(fn() => Aufgaben::funktionLoeschen($impf), 'noch Aufgaben') && fehler(fn() => Aufgaben::platzLoeschen($labor), 'noch Aufgaben'), 'Löschen nur ohne Aufgaben');
+
+// Was sieht wer?
+$sicht = static fn(string $login, array $gruppen) => array_map('intval', array_column(Aufgaben::anstehend(['platz' => Aufgaben::platzVon($login)['platz'], 'funktionen' => Aufgaben::funktionenVon($login, $gruppen)]), 'id'));
+check($sicht('anna', []) === [$fenster, $bestand, $quartal, $kuehl], 'Anna: alle, Impfmanagement, Labor – nicht Empfang: ' . json_encode($sicht('anna', [])));
+check($sicht('ben', []) === [$fenster], 'Ben ohne Arbeitsplatz: nur Aufgaben für alle');
+check(count(Aufgaben::anstehend()) === 5, 'Team sieht alles');
+
+// Abhaken und Zurücknehmen
+Aufgaben::abhaken($kuehl, $anna);
+Aufgaben::abhaken($kuehl, $ben);
+$a = array_values(array_filter(Aufgaben::anstehend(), fn($x) => (int)$x['id'] === $kuehl))[0];
+check($a['erledigt']['login'] === 'anna' && $a['erledigt']['kuerzel'] === 'AM' && $a['gruppe'] === 'heute', 'wer zuerst abhakt, steht drin');
+check(fehler(fn() => Aufgaben::zuruecknehmen($kuehl, $ben, false), 'jemand anderes'), 'fremden Haken nicht zurücknehmen');
+Aufgaben::zuruecknehmen($kuehl, $ben, true);
+$st = Aufgaben::stand(Aufgaben::anstehend(['platz' => $labor, 'funktionen' => [$impf]], '2026-11-25'));
+check($st === ['offen' => 3, 'gesamt' => 3], 'Zählung: heute und diese Woche, das Quartal erst in den letzten 7 Tagen: ' . json_encode($st));
+check(Aufgaben::stand(Aufgaben::anstehend(['platz' => $labor, 'funktionen' => [$impf]], '2026-12-28'))['gesamt'] === 4, 'Quartalsaufgabe zählt kurz vor dem Ende mit');
+Aufgaben::abhaken($kuehl, $anna, strtotime('yesterday 08:00'));
+check(array_values(array_filter(Aufgaben::anstehend(), fn($x) => (int)$x['id'] === $kuehl))[0]['erledigt'] === null, 'Haken von gestern gilt heute nicht');
+Aufgaben::abhaken($bestand, $anna);
+check(count(Aufgaben::verlauf(7)) === 2, 'Verlauf');
+Aufgaben::loeschen($bestand);
+check(Aufgaben::aufgabe($bestand) === null && count(Aufgaben::verlauf(7)) === 2 && fehler(fn() => Aufgaben::abhaken($bestand, $anna), 'steht heute nicht an'), 'gelöschte Aufgabe: Verlauf bleibt, kein Abhaken');
+
+// Gerätebuch
+check(Geraete::faelligkeit('2026-11-12', '2026-11-28') === ['err', 'überfällig seit 16 Tagen'] && Geraete::faelligkeit('2026-12-14', '2026-11-28') === ['warn', 'in 16 Tagen']
+    && Geraete::faelligkeit('2027-06-03', '2026-11-28')[0] === 'ok' && Geraete::faelligkeit('', '2026-11-28')[0] === '' && Geraete::faelligkeit('2026-11-28', '2026-11-28') === ['warn', 'heute fällig'], 'Fälligkeit');
+$steri = Geraete::speichern(0, ['name' => 'Sterilisator „Steri 1“', 'standort' => 'Eingriffsraum', 'seriennr' => '4711-0001', 'monate' => '12', 'naechste' => date('Y-m-d', time() - 16 * 86400),
+    'firma' => 'Medizintechnik Beispiel GmbH', 'kontakt' => 'Herr Muster', 'telefon' => '030 555 0101', 'email' => 'service@example.org']);
+$ekg = Geraete::speichern(0, ['name' => 'EKG-Gerät', 'monate' => '24', 'naechste' => date('Y-m-d', time() + 200 * 86400)]);
+check(fehler(fn() => Geraete::speichern(0, ['name' => 'X', 'email' => 'keine-adresse']), 'E-Mail') && fehler(fn() => Geraete::speichern(0, ['name' => 'X', 'telefon' => '<b>']), 'Telefon')
+    && fehler(fn() => Geraete::speichern(0, ['name' => 'X', 'monate' => '999']), 'Intervall') && fehler(fn() => Geraete::speichern(0, ['name' => 'X', 'naechste' => '31.12.2026']), 'Datum'), 'Eingaben im Gerätebuch geprüft');
+check(Geraete::zaehlung() === ['ueberfaellig' => 1, 'bald' => 0] && (int)Geraete::liste()[0]['id'] === $steri, 'Überfälliges zuerst');
+check(fehler(fn() => Geraete::wartung($steri, date('Y-m-d', time() + 5 * 86400), '', $anna), 'Zukunft'), 'Wartung nicht in der Zukunft');
+Geraete::wartung($steri, date('Y-m-d'), 'Prüfung ohne Befund', $anna);
+$g = Geraete::geraet($steri);
+check($g['letzte'] === date('Y-m-d') && $g['naechste'] === date('Y-m-d', strtotime('+12 months')) && $g['stufe'] === 'ok' && Geraete::zaehlung()['ueberfaellig'] === 0, 'Wartung berechnet die nächste Fälligkeit');
+Geraete::wartung($steri, date('Y-m-d', time() - 400 * 86400), 'nachgetragen', $anna);
+check(Geraete::geraet($steri)['letzte'] === date('Y-m-d') && count(Geraete::wartungen($steri)) === 2 && count(Geraete::verlauf()) === 2, 'nachgetragene alte Wartung ändert die Fälligkeit nicht');
+Geraete::loeschen($ekg);
+check(Geraete::geraet($ekg) === null && count(Geraete::liste()) === 1, 'Gerät gelöscht');
+
+// Einrichtungs-Überblick
+$u = Aufgaben::ueberblick();
+check(count($u) === 3 && $u[0]['state'] === 'done' && $u[2]['state'] === 'done' && !array_filter($u, fn($x) => empty($x['optional'])), 'Überblick: alles optional');
+echo "tasks: in Ordnung\n";

@@ -382,6 +382,77 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     zu();
   });
 });
+/* Startseite „Mein Überblick“: Module mit [web] hinweise = true sagen, was für die angemeldete Person ansteht (GET <pfad>/hinweise). */
+(function () {
+  var karte = document.getElementById('ueberblick');
+  if (!karte || !window.fetch) return;
+  var quellen;
+  try { quellen = JSON.parse(karte.getAttribute('data-hinweise') || '[]'); } catch (e) { return; }
+  var liste = karte.querySelector('ul.ueberblick');
+  var rang = { err: 0, warn: 1, ok: 2, '': 3 };
+  var zeilen = [];
+  var geantwortet = 0;
+  var offen = quellen.length;
+  function text(v, max) { return typeof v === 'string' ? v.slice(0, max) : ''; }
+  function zeichnen() {
+    if (offen > 0) return;
+    if (!geantwortet) return;                       // kein Modul erreichbar: Karte bleibt verborgen
+    zeilen.sort(function (a, b) { return rang[a.stufe] - rang[b.stufe]; });
+    liste.textContent = '';
+    zeilen.forEach(function (z) {
+      var li = document.createElement('li');
+      var a = document.createElement('a');
+      a.href = z.link;
+      var ico = document.createElement('span');
+      ico.className = 'u-ico' + (z.stufe ? ' ' + z.stufe : '');
+      var vorlage = karte.querySelector('template[data-symbol="' + z.pfad + '"]');
+      if (vorlage) ico.appendChild(vorlage.content.cloneNode(true));
+      var mitte = document.createElement('span');
+      mitte.className = 'u-text';
+      var stark = document.createElement('strong');
+      stark.textContent = z.titel;
+      var klein = document.createElement('small');
+      klein.textContent = z.name + (z.text ? ' · ' + z.text : '');
+      mitte.appendChild(stark); mitte.appendChild(klein);
+      a.appendChild(ico); a.appendChild(mitte);
+      if (z.marke) {
+        var marke = document.createElement('span');
+        marke.className = 'tag' + (z.stufe ? ' ' + z.stufe : '');
+        marke.textContent = z.marke;
+        a.appendChild(marke);
+      }
+      li.appendChild(a);
+      liste.appendChild(li);
+    });
+    if (!zeilen.length) {
+      var leer = document.createElement('li');
+      leer.className = 'muted';
+      leer.textContent = 'Im Moment steht nichts an. ✓';
+      liste.appendChild(leer);
+    }
+    karte.hidden = false;
+  }
+  quellen.forEach(function (q) {
+    if (!q || typeof q.pfad !== 'string' || !/^\/[a-z0-9-]{1,31}$/.test(q.pfad)) { offen--; return; }
+    fetch(q.pfad + '/hinweise', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !Array.isArray(d.hinweise)) return;
+        geantwortet++;
+        d.hinweise.slice(0, 6).forEach(function (h) {
+          if (!h || typeof h !== 'object' || !text(h.titel, 80)) return;
+          var link = text(h.link, 200);
+          // Nur Adressen des meldenden Moduls, sonst dessen Startseite.
+          if (link.indexOf(q.pfad + '/') !== 0 || /[\s"'<>\\]/.test(link)) link = q.pfad + '/';
+          zeilen.push({ pfad: q.pfad, name: text(q.name, 60), titel: text(h.titel, 80), text: text(h.text, 160), marke: text(h.marke, 30),
+            stufe: ['ok', 'warn', 'err'].indexOf(h.stufe) >= 0 ? h.stufe : '', link: link });
+        });
+      })
+      .catch(function () { /* Modul nicht erreichbar: ohne dessen Zeilen */ })
+      .then(function () { offen--; zeichnen(); });
+  });
+  zeichnen();
+})();
 
 // Suche in der Seitenleiste (Entwurf A, 28.11.2026): Seiten und Einstellungen aus dem mitgelieferten Index; für Vorgänge führt ein
 // Treffer in die Suche des jeweiligen Moduls (die Basis kennt keine Patientendaten). Strg/⌘ + K setzt den Cursor ins Feld,

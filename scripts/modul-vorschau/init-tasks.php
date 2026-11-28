@@ -1,0 +1,59 @@
+<?php
+// Erfundene Beispieldaten für die Vorschau des Moduls Tasks (Aufruf über init.php oder einzeln): Aufgaben, Wochenplan, Haken von heute, Gerätebuch.
+$root = dirname(__DIR__, 2);
+$ziel = rtrim(getenv('VORSCHAU_DATEN') ?: '/tmp/modul-vorschau', '/');
+if (!is_dir("$ziel/tasks")) mkdir("$ziel/tasks", 0755, true);
+require_once $root . '/modules/tasks/src/bootstrap.php';
+KienzleTasks\Speicher::$data = "$ziel/tasks";
+if ((int)KienzleTasks\Speicher::pdo()->query('SELECT COUNT(*) FROM aufgaben')->fetchColumn()) return;
+$a = 'KienzleTasks\Aufgaben';
+$g = 'KienzleTasks\Geraete';
+$p = array_column($a::plaetze(), 'id', 'name');
+$f = array_column($a::funktionen(), 'id', 'name');
+$alle = ['1', '2', '3', '4', '5', '6', '7'];   // auch am Wochenende, damit die Bilder an jedem Tag gleich aussehen
+$neu = static fn(string $titel, string $ziel, string $iv = 'tag', string $hinweis = '', int $qm = 0): int => $a::speichern(0, ['titel' => $titel, 'hinweis' => $hinweis, 'ziel' => $ziel, 'intervall' => $iv, 'wochentage' => $alle, 'qm_dok' => $qm]);
+$carla = ['login' => 'carla', 'name' => 'Carla Muster'];
+$ben = ['login' => 'ben', 'name' => 'Ben Beispiel'];
+$dana = ['login' => 'dana', 'name' => 'Dana Beispiel'];
+$frueh = static fn(string $uhr): int => (int)strtotime(date('Y-m-d') . ' ' . $uhr);
+
+$id = [];
+$id['kasse'] = $neu('Kasse zählen', 'platz:' . $p['Empfang']);
+$id['lueften'] = $neu('Wartezimmer lüften', 'platz:' . $p['Empfang']);
+$id['post'] = $neu('Post holen', 'platz:' . $p['Empfang']);
+$neu('Kartenleser prüfen', 'platz:' . $p['Empfang'], 'woche');
+$id['kuehl'] = $neu('Kühlschrank-Temperatur ablesen und eintragen', 'platz:' . $p['Labor'], 'tag', 'morgens', 2);
+$id['zentri'] = $neu('Zentrifuge reinigen', 'platz:' . $p['Labor']);
+$neu('Laborproben für den Fahrdienst bereitstellen', 'platz:' . $p['Labor'], 'tag', 'bis 11:30');
+$neu('Notfallkoffer: Verfalldaten prüfen', 'platz:' . $p['Labor'], 'woche');
+$id['ab'] = $neu('Anrufbeantworter abhören', 'platz:' . $p['Telefon']);
+$id['rueck'] = $neu('Rückrufliste abarbeiten', 'platz:' . $p['Telefon']);
+$neu('Rezeptwünsche weitergeben', 'platz:' . $p['Telefon']);
+$id['flaechen'] = $neu('Flächen desinfizieren', 'platz:' . $p['Eingriffsraum'], 'tag', '', 1);
+$neu('Sterilgut prüfen', 'platz:' . $p['Eingriffsraum']);
+$neu('Sauerstoff prüfen', 'platz:' . $p['Eingriffsraum'], 'woche');
+$id['bestand'] = $neu('Impfstoffbestand zählen und nachbestellen', 'funktion:' . $f['Impfmanagement'], 'woche', 'montags');
+$neu('Recall-Liste Grippeimpfung abarbeiten', 'funktion:' . $f['Impfmanagement'], 'woche');
+$neu('Impfdokumentation stichprobenweise prüfen', 'funktion:' . $f['Impfmanagement'], 'quartal');
+$neu('Dienstplan für die nächste Woche aushängen', 'funktion:' . $f['Praxismanagement'], 'woche');
+$neu('Abrechnung vorbereiten und Prüfläufe ansehen', 'funktion:' . $f['Abrechnungsmanagement'], 'quartal');
+$neu('Fenster schließen und Geräte ausschalten', 'alle', 'tag', 'abends');
+
+$a::funktionSpeichern((int)$f['Impfmanagement'], 'Impfmanagement', '', ['carla'], ['anna', 'ben', 'carla', 'dana', 'emil']);
+$a::funktionSpeichern((int)$f['Praxismanagement'], 'Praxismanagement', '', ['ben'], ['anna', 'ben', 'carla', 'dana', 'emil']);
+$a::funktionSpeichern((int)$f['Abrechnungsmanagement'], 'Abrechnungsmanagement', 'Arzt', [], ['anna', 'ben', 'carla', 'dana', 'emil']);
+$woche = static fn(int $platz): array => array_fill_keys(range(1, 7), $platz);
+$a::planSpeichern(['carla' => $woche($p['Labor']), 'ben' => $woche($p['Empfang']), 'dana' => $woche($p['Telefon']), 'emil' => $woche($p['Eingriffsraum'])], ['anna', 'ben', 'carla', 'dana', 'emil']);
+
+foreach ([['kasse', $ben, '07:30'], ['lueften', $ben, '07:35'], ['post', $carla, '09:10'], ['kuehl', $carla, '07:42'], ['zentri', $carla, '07:55'], ['ab', $dana, '07:20'], ['rueck', $dana, '10:05'],
+    ['flaechen', $ben, '07:50'], ['bestand', $carla, '08:15']] as [$k, $wer, $uhr]) $a::abhaken($id[$k], $wer, min(time(), $frueh($uhr)));
+
+$tag = static fn(int $t): string => date('Y-m-d', time() + $t * 86400);
+$g::speichern(0, ['name' => 'Sterilisator „Steri 1“', 'standort' => 'Eingriffsraum', 'seriennr' => '4711-0001', 'art' => 'Wartung und Validierung', 'monate' => '12', 'naechste' => $tag(-16),
+    'firma' => 'Medizintechnik Beispiel GmbH', 'kontakt' => 'Herr Muster', 'telefon' => '030 555 0101', 'email' => 'service@example.org', 'qm_dok' => '1']);
+$g::speichern(0, ['name' => 'Defibrillator (AED)', 'standort' => 'Empfang', 'seriennr' => '4711-0002', 'art' => 'STK', 'monate' => '24', 'naechste' => $tag(16), 'firma' => 'Notfalltechnik Beispiel', 'email' => 'service@example.org']);
+$ekg = $g::speichern(0, ['name' => 'EKG-Gerät', 'standort' => 'Labor', 'seriennr' => '4711-0003', 'art' => 'STK', 'monate' => '24', 'firma' => 'Medizintechnik Beispiel GmbH', 'kontakt' => 'Herr Muster', 'telefon' => '030 555 0101']);
+$g::wartung($ekg, $tag(-180), 'STK ohne Befund', $ben, time() - 180 * 86400);
+$g::speichern(0, ['name' => 'Kühlschrank Impfstoffe', 'standort' => 'Labor', 'seriennr' => '4711-0004', 'art' => 'Temperatur täglich als Aufgabe', 'monate' => '0', 'firma' => 'Kältetechnik Beispiel', 'telefon' => '030 555 0102']);
+$bd = $g::speichern(0, ['name' => 'Blutdruckmessgerät 3', 'standort' => 'Sprechzimmer 2', 'seriennr' => '4711-0005', 'art' => 'MTK', 'monate' => '24', 'firma' => 'Eichdienst Beispiel', 'email' => 'termin@example.org']);
+$g::wartung($bd, $tag(-300), 'MTK bestanden', $dana, time() - 300 * 86400);

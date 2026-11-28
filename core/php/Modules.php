@@ -73,6 +73,9 @@ final class Modules {
     /** Bekommt das Modul die Personenliste (`[web] personen = true`, core_api 2)? */
     public function wantsPersons(string $id): bool { return ($this->modules[$id]['web']['personen'] ?? false) === true; }
 
+    /** Meldet das Modul der Startseite, was ansteht (`[web] hinweise = true`, core_api 2: `GET <pfad>/hinweise`)? */
+    public function wantsHints(string $id): bool { return ($this->modules[$id]['web']['hinweise'] ?? false) === true; }
+
     public function webPath(string $id): ?string { return $this->modules[$id]['web']['path'] ?? null; }
 
     /** Modul, zu dessen Webpfad die angefragte Adresse gehört (genau der Pfad oder darunter), sonst null. */

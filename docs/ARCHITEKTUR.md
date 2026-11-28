@@ -38,6 +38,7 @@ praxisherz/
     terminzettel/
     signatur/
     qm/                 Qualitätsmanagement
+    tasks/              Aufgabenlisten je Arbeitsplatz und Funktion, Team-Tafel, Gerätebuch
     homepage/           Mitteilungen auf die WordPress-Homepage (mit Plugin „Praxisherz-Hinweise“)
     fax/
     telefon/
