@@ -57,12 +57,12 @@ die Basis eine API-Version, gegen die Module geprüft werden.
 | Webinterface und Anmeldung | eine Anmeldung für alle Module, Menü aus den installierten Modulen |
 | Benutzer, Rollen, Rechte | Admin und Mitarbeiter; Rechte kommen aus den Modulen (Kästchen) |
 | Admin-Zugang | Passwort **und** OTP (TOTP, RFC 6238), Wiederherstellungscodes |
-| Arbeitsplätze (PCs) | CA-Zertifikat zum Herunterladen; ein Paket je PC aus der Basis (Praxis → Arbeitsplätze) richtet den Praxisherz-Agent ein: Starter für alle Module, Zertifikat, virtuelle Drucker; von Hand als Notweg |
+| Arbeitsplätze (PCs) | CA-Zertifikat zum Herunterladen; ein Paket je PC aus der Basis (Einrichtung → Arbeitsplätze) richtet den Praxisherz-Agent ein: Starter für alle Module, Zertifikat, virtuelle Drucker; von Hand als Notweg |
 | Firewall und Netzwerk | nftables, nur Praxisnetz/VPN; Ports kommen aus den Modulen |
 | Zertifikat und Zugang | lokale Zertifizierungsstelle auf dem Server (siehe unten), ein Zugang über Port 443 (nginx) mit Pfaden je Modul |
 | Einrichtungs-Überblick | eigener Überblick der Basis, darunter die Überblicke der Module |
 | Updates | je Modul, Kanal stabil/beta, Sicherung vor dem Update, Rücksprung |
-| Module | installieren, aktualisieren, entfernen über Betrieb → Module (root-Dienst `kienzle-module`, Basis 0.16.0) |
+| Module | installieren, aktualisieren, entfernen über Einrichtung → Module (root-Dienst `kienzle-module`, Basis 0.16.0) |
 | Netzwerkspeicher | gemeinsamer Dienst für SMB-Ziele (aus der Rechnungsablage der SumUp-Suite) |
 | Backup | verschlüsselte Sicherung aller Module auf den Netzwerkspeicher; Export aller Einstellungen als passwortverschlüsselte Datei |
 | CUPS, Samba, Protokolle | gemeinsame Dienste; Basis installiert und verwaltet Drucker, Module drucken darauf und melden eigene virtuelle Drucker an |
@@ -220,7 +220,7 @@ Grundsatz: **so wenig Daten wie möglich, so wenig Rechte wie möglich, nichts a
 - Mitarbeiter mit eigenen Konten und Rechten je Modul, ohne Zugriff auf Schlüssel und Einstellungen.
 - **Eine Anmeldung (SSO) für alle Module:** Module haben keine eigene Anmeldung; Schnittstelle in `docs/MODUL-SCHNITTSTELLE.md`.
   Dienste mit eigener Anmeldung (Telefonanlage, NAS, …) melden über die Basis als **OpenID-Connect-Anbieter** an
-  (seit Basis 0.11.0, Praxis → Dienste): Code-Ablauf mit PKCE, ID-Token ES256, nur eingetragene Dienste und
+  (seit Basis 0.11.0, Einrichtung → Dienste): Code-Ablauf mit PKCE, ID-Token ES256, nur eingetragene Dienste und
   Weiterleitungsadressen, Zugang je Dienst auf Admins oder auf Benutzer eines Moduls beschränkbar.
 - Admin-Rechte je Modul: wer die Kasse verwaltet, sieht nicht automatisch Arbeitszeiten und umgekehrt.
 - Kienzlezeit kennt den passwortlosen Mitarbeiter-Login per RFID-Karte am Terminal. Dieser bleibt auf

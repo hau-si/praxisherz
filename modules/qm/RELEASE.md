@@ -2,7 +2,7 @@
 
 ## 0.1.0-beta.5
 
-- Die Hinweise an Praxisherz tragen jetzt eine Zahl (`zahl`): Sie erscheint als Zähler neben „QM“ in der Seitenleiste und im Titel des Browser-Tabs (Basis 0.22.0-beta.71).
+- Die Hinweise an Praxisherz tragen jetzt eine Zahl (`zahl`): Sie erscheint als Zähler neben „QM“ in der Seitenleiste und im Titel des Browser-Tabs (Basis 0.22.0-beta.72).
 - Mit Tests geprüft, nicht auf der VM.
 
 ## 0.1.0-beta.4

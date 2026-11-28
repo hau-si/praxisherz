@@ -5,7 +5,7 @@
 [module]
 id = "kasse"
 name = "Kasse"
-version = "2.3.4-beta.70"
+version = "2.3.4-beta.71"
 core_api = "2"
 description = "Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang über den Drucker „vKasse“, GOÄ-Leistungen, Barzahlung, Belege per E-Mail, Druck und Post."
 
@@ -24,7 +24,7 @@ einstellungen = "/settings.php"
 # Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET <pfad>/hinweise); ab Basis 0.22.0-beta.70.
 hinweise = true
 
-# Startkontext für den zentralen Arbeitsplatz-Starter der Basis (Praxis → Arbeitsplätze): POST https://<server>/starter/kasse
+# Startkontext für den zentralen Arbeitsplatz-Starter der Basis (Einrichtung → Arbeitsplätze): POST https://<server>/starter/kasse
 [[starters]]
 schema = "praxisherz-kasse"
 label = "Kasse"

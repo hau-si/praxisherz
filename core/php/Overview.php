@@ -169,7 +169,7 @@ final class Overview {
         } else {
             try { $agenten = (int)($this->db->one('SELECT COUNT(*) AS n FROM arbeitsplaetze')['n'] ?? 0); } catch (\Throwable) { $agenten = 0; }
             $out[] = ['ort' => 'pc'] + self::item(self::MANUAL['starter'], isset($manual['starter']) ? 'done' : 'open',
-                'Unter Praxis → Arbeitsplätze das Paket laden und auf jedem PC einmal ausführen' . ($agenten ? ' – angemeldet: ' . $agenten . ' Arbeitsplatz' . ($agenten === 1 ? '' : 'e') : '')
+                'Unter Einrichtung → Arbeitsplätze das Paket laden und auf jedem PC einmal ausführen' . ($agenten ? ' – angemeldet: ' . $agenten . ' Arbeitsplatz' . ($agenten === 1 ? '' : 'e') : '')
                 . '. Ohne Agent (Mac, Linux, Tablet) stehen Zertifikat und Drucker dort unter „Von Hand einrichten“', '/hilfe/arbeitsplatz#paket', 'starter');
         }
         if ((int)($this->db->one('SELECT COUNT(*) AS n FROM oidc_clients')['n'] ?? 0) > 0) {
@@ -189,17 +189,17 @@ final class Overview {
         }
         if ($this->connections) {
             $c = $this->connections->status();
-            $out[] = self::item('Netzwerkspeicher eingetragen', $c['ablage'] ? 'done' : 'open', count($c['ablage']) . ' Ziel(e)', '/verwaltung/verbindungen');
+            $out[] = self::item('Netzwerkspeicher eingetragen', $c['ablage'] ? 'done' : 'open', count($c['ablage']) . ' Ziel(e)', '/verwaltung/verbindungen?v=ablage');
         }
         if ($this->backup) {
             $b = $this->backup->status();
             $last = $b['letzte_sicherung'];
             $out[] = self::item('Datensicherung eingerichtet', $b['eingerichtet'] ? 'done' : 'open', '', '/verwaltung/sicherung');
-            $out[] = self::item('Schlüsselblatt gedruckt', $b['eingerichtet'] && !$b['blatt'] ? 'done' : 'open', '', '/verwaltung/sicherung');
+            $out[] = self::item('Schlüsselblatt gedruckt', $b['eingerichtet'] && !$b['blatt'] ? 'done' : 'open', 'Blatt drucken und in den Tresor legen, dann „vom Server löschen“', '/verwaltung/sicherung#blatt');
             $out[] = self::item('Letzte Sicherung erfolgreich (höchstens 36 Stunden alt)', $last && ($last['ok'] ?? false) && (int)($last['zeit'] ?? 0) > time() - 36 * 3600 ? 'done' : ($last && !($last['ok'] ?? false) ? 'error' : 'open'),
                 $last ? View::date((int)($last['zeit'] ?? 0)) : 'Noch keine', '/verwaltung/sicherung');
             $snap = !in_array('Schreibgeschützte Schnappschüsse am NAS sind nicht als eingerichtet bestätigt (Schutz vor Erpressungstrojanern).', $b['warnungen'], true) && $b['eingerichtet'];
-            $out[] = ['ort' => 'nas'] + self::item('Schreibgeschützte Schnappschüsse am NAS', $snap ? 'done' : 'open', 'Am NAS einrichten, dann auf der Seite Sicherung bestätigen', '/verwaltung/sicherung');
+            $out[] = ['ort' => 'nas'] + self::item('Schreibgeschützte Schnappschüsse am NAS', $snap ? 'done' : 'open', 'Am NAS einrichten, dann auf der Seite Sicherung bestätigen', '/verwaltung/sicherung#schutz');
             $probe = $b['letzte_probe'];
             $out[] = self::item('Probe-Wiederherstellung erfolgreich', $probe && ($probe['ok'] ?? false) ? 'done' : ($probe ? 'error' : 'open'),
                 $probe ? View::date((int)($probe['zeit'] ?? 0)) : 'Noch keine – auf der Seite Sicherung starten', '/verwaltung/sicherung');
@@ -244,6 +244,20 @@ final class Overview {
             $out[] = strtok($i['link'], '?#') ?: $i['link'];
         }
         return array_values(array_unique($out));
+    }
+
+    /** Wie openPaths(), aber ein Eintrag je offenem Punkt (für die Zahl in der Seitenleiste). */
+    public function openList(): array {
+        $items = $this->core();
+        foreach ($this->modules() as $m) foreach ($m['items'] as $i) $items[] = $i;
+        $out = [];
+        foreach ($items as $i) if (self::needed($i) && $i['link'] !== '') $out[] = strtok($i['link'], '?#') ?: $i['link'];
+        return $out;
+    }
+
+    /** Offene, nötige Punkte der Basis, die auf der Seite $pfad erledigt werden (für den Kasten „Auf dieser Seite noch offen“). */
+    public function openOn(string $pfad): array {
+        return array_values(array_filter($this->core(), fn($i) => self::needed($i) && $i['link'] !== '' && (strtok($i['link'], '?#') ?: $i['link']) === $pfad));
     }
 
     /** Kurzstand für die Startseite: erledigte und alle nötigen Schritte (ohne optionale) und der nächste offene. */

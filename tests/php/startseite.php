@@ -123,7 +123,13 @@ function test_seitenleiste_und_konto_einklappbar(): void {
     $b->web = fn() => $b->defaultWeb(null, null, $c);
     $p = $b->get('/')->body;
     check(substr_count($p, '<span class="menu-title">Einstellungen</span>') === 0 && str_contains($p, '<details class="menu-group menu-fold" data-menu="anwendungen" open><summary class="menu-title">Anwendungen</summary>'), 'Seitenleiste: eine Gruppe Anwendungen, einklappbar');
-    check(str_contains($p, '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>') && str_contains($p, '<details class="menu-group menu-fold" data-menu="betrieb" open><summary class="menu-title">Betrieb</summary>'), 'Seitenleiste: Praxis und Betrieb einklappbar');
+    check(str_contains($p, '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>') && str_contains($p, '<details class="menu-group menu-fold" data-menu="einrichtung" open><summary class="menu-title">Einrichtung</summary>') && !str_contains($p, 'data-menu="betrieb"'), 'Seitenleiste: Praxis und Einrichtung einklappbar');
+    // Gruppierung C: Praxis = Tägliches; Einrichtung mit Zwischenüberschriften. Suche (Entwurf A) mit Index für Seiten, Einstellungen und Modulsuche.
+    check(str_contains($p, '<p class="menu-untertitel">Praxis und Geräte</p>') && str_contains($p, '<p class="menu-untertitel">Anbindungen</p>') && str_contains($p, '<p class="menu-untertitel">System</p>')
+        && strpos($p, 'data-app="/verwaltung/drucker"') < strpos($p, 'data-menu="einrichtung"') && strpos($p, 'data-app="/verwaltung/sicherung"') > strpos($p, 'data-menu="einrichtung"') && str_contains($p, '>Praxisdaten<'), 'Seitenleiste: Gruppierung');
+    check(str_contains($p, '<input type="search" id="menu-suche"') && preg_match('#<script type="application/json" id="menu-suchindex">(.*?)</script>#s', $p, $si) === 1, 'Seitenleiste: Suchfeld oder Index fehlt');
+    $index = json_decode($si[1], true);
+    check(is_array($index) && in_array('/verwaltung/drucker?bereich=zuordnung', array_column($index['einstellungen'], 1), true) && in_array('/verwaltung/drucker', array_column($index['seiten'], 1), true), 'Suchindex: Seiten und Einstellungen der Basis');
     check(substr_count($p, 'class="menu-app" draggable="true"') >= 2 && !str_contains($p, 'data-richtung') && !str_contains($p, 'data-sortieren'), 'Seitenleiste: Anwendungen per Ziehen sortierbar, keine Pfeile/Knöpfe');
     check(str_contains($p, '<div class="menu-app" draggable="true" data-app="/verwaltung/drucker"><a draggable="false"') && str_contains($p, 'data-app="/verwaltung/sicherung"'), 'Seitenleiste: Praxis und Betrieb ebenfalls sortierbar');
     check(preg_match('#<a href="/[a-z]+/"[^>]*><span><svg class="ico"#', $p) === 1, 'Symbol vor dem Modul in der Seitenleiste');

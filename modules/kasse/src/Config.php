@@ -114,7 +114,7 @@ final class Config {
             if (!$this->get('invoice_inbox', 'enabled', false) && !$this->get('invoice_export', 'app_invoices', false) && !$this->get('invoice_export', 'letter', false)) throw new \RuntimeException('Ablage der Rechnungs-PDF benötigt den Rechnungseingang oder invoice_export.app_invoices = true.');
             // Ziel des Netzwerkspeichers von Praxisherz (Verbindung „ablage“); die Zugangsdaten kennt nur die Basis.
             $target = $this->get('invoice_export', 'ziel', '');
-            if (!is_string($target) || !preg_match('/^[a-z][a-z0-9-]{1,30}$/D', $target)) throw new \RuntimeException('Für die Ablage zuerst unter Praxis → Verbindungen einen Netzwerkspeicher einrichten und hier als Ziel wählen.');
+            if (!is_string($target) || !preg_match('/^[a-z][a-z0-9-]{1,30}$/D', $target)) throw new \RuntimeException('Für die Ablage zuerst unter Einrichtung → Verbindungen einen Netzwerkspeicher einrichten und hier als Ziel wählen.');
             $dir = $this->get('invoice_export', 'directory', '');
             if (!is_string($dir) || !preg_match('~^[A-Za-z0-9 _.{}/-]{0,200}$~D', $dir) || preg_match('~(^|/)\.\.?(/|$)~', $dir)) throw new \RuntimeException('invoice_export.directory: nur Buchstaben, Ziffern, Leerzeichen, _ . - / sowie {jahr} und {monat}.');
             if (!in_array($this->get('invoice_export', 'when', 'paid'), ['paid', 'received'], true)) throw new \RuntimeException('invoice_export.when muss paid oder received sein.');

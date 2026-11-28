@@ -212,6 +212,15 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
     check(substr_count($upd, '<div') === substr_count($upd, '</div') && substr_count($upd, '<section') === substr_count($upd, '</section'), 'Updates-Seite: ungleich viele öffnende und schließende Tags');
     $home = $b->get('/')->body;
     check(str_contains($home, 'todo-dot'), 'Keine blaue Markierung für offene Schritte im Menü');
+    // Offene Punkte (Entwurf A mit Zahl): Zahl in der Seitenleiste, Kasten auf der Seite mit Erklärung und „Erledigt“ an Ort und Stelle.
+    check(preg_match('#<span class="todo-dot todo-zahl" title="\\d+ Punkte? noch offen[^"]*">\\d+</span>#', $home) === 1, 'Seitenleiste: Anzahl offener Punkte fehlt');
+    $ap = $b->get('/hilfe/arbeitsplatz')->body;
+    check(str_contains($ap, 'class="offen-kasten"') && str_contains($ap, 'Auf dieser Seite noch offen (') && str_contains($ap, 'name="punkt" value="name"') && str_contains($ap, 'name="zurueck" value="/hilfe/arbeitsplatz"')
+        && str_contains($ap, 'href="/hilfe/arbeitsplatz#name">Zeigen</a>'), 'Kasten „Auf dieser Seite noch offen“ fehlt oder ohne Erledigt/Zeigen');
+    $r = $b->post('/verwaltung/einrichtung', ['aktion' => 'bestaetigen', 'punkt' => 'name', 'erledigt' => '1', 'zurueck' => '/hilfe/arbeitsplatz']);
+    check($r->header('Location') === '/hilfe/arbeitsplatz' && !str_contains($b->get('/hilfe/arbeitsplatz')->body, 'name="punkt" value="name"'), 'Erledigt im Kasten: zurück auf die Seite, Punkt verschwindet');
+    check($b->post('/verwaltung/einrichtung', ['aktion' => 'bestaetigen', 'punkt' => 'name', 'erledigt' => '0', 'zurueck' => 'https://example.org/'])->header('Location') === '/verwaltung/einrichtung', 'Fremdes Rücksprungziel abgelehnt');
+    check(!str_contains($b->get('/verwaltung/einrichtung')->body, 'offen-kasten'), 'Kein Kasten auf der Einrichtungsseite selbst');
     check(str_contains($b->get('/verwaltung/drucker')->body, '<summary><h2>Drucker suchen</h2></summary>') || !str_contains($b->get('/verwaltung/drucker')->body, 'Drucker suchen'), 'Drucker suchen nicht eingeklappt');
     check(str_contains($home, 'setup-card') && str_contains($home, 'nötigen Schritten erledigt') && !str_contains($home, 'href="/verwaltung/einrichtung"><span>'), 'Einrichtungskarte auf der Startseite fehlt oder Menüpunkt noch da');
     check(str_contains($home, '<svg class="ico"'), 'Menüsymbole fehlen');
