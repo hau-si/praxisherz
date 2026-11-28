@@ -298,3 +298,54 @@ document.addEventListener('change', function (e) {
     if (e.hasAttribute('data-links')) e.style.left = (parseFloat(e.getAttribute('data-links')) || 0) + '%';
   });
 })();
+
+// Praxis → Öffnungszeiten, Regelmäßige Zeiten: freie Eingabe („8-12, 13-16 uhr“) einheitlich umschreiben und Zeiten auf andere Tage kopieren.
+// Gleiche Regeln wie Zeiten::fenster (PHP); der Server prüft beim Speichern noch einmal.
+function zeitenNormal(text) {
+  var teile = String(text).toLowerCase().split(/[,;\/]+|\bund\b/), out = [], letztes = -1;
+  for (var i = 0; i < teile.length; i++) {
+    var t = teile[i].trim().replace(/[–—]|bis/g, '-').replace(/uhr|h\b|\s+/g, '');
+    if (t === '') continue;
+    var m = /^(\d{1,2})(?:[:.](\d{2}))?-(\d{1,2})(?:[:.](\d{2}))?$/.exec(t);
+    if (!m) return null;
+    var a = +m[1] * 60 + +(m[2] || 0), b = +m[3] * 60 + +(m[4] || 0);
+    if (+m[1] > 23 || +m[3] > 24 || +(m[2] || 0) > 59 || +(m[4] || 0) > 59 || b > 1440 || a >= b || a < letztes) return null;
+    letztes = b;
+    var hm = function (x) { return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
+    out.push(hm(a) + '-' + hm(b));
+  }
+  return out.length > 4 ? null : out.join(', ');
+}
+document.querySelectorAll('input[data-zeiten]').forEach(function (feld) {
+  var hinweis = feld.nextElementSibling;
+  feld.addEventListener('change', function () {
+    var neu = zeitenNormal(feld.value);
+    if (!hinweis) return;
+    if (neu === null) { hinweis.className = 'zt-hinweis fehler'; hinweis.textContent = 'Bitte so eingeben: 8-12, 14-18 Uhr'; return; }
+    hinweis.className = 'zt-hinweis' + (neu !== feld.value.trim() && neu !== '' ? ' ok' : '');
+    hinweis.textContent = neu !== feld.value.trim() && neu !== '' ? '✓ umgeschrieben zu ' + neu : '';
+    feld.value = neu;
+  });
+});
+document.querySelectorAll('details.zt-kopie').forEach(function (d) {
+  var von = d.getAttribute('data-kopie'), form = d.closest('form');
+  var zu = function () { d.open = false; d.querySelectorAll('[data-kopie-ziel]').forEach(function (c) { c.checked = false; }); };
+  d.querySelector('[data-kopie-zu]').addEventListener('click', zu);
+  d.querySelector('[data-kopie-los]').addEventListener('click', function () {
+    var mitTelefon = d.querySelector('[data-kopie-telefon]').checked;
+    d.querySelectorAll('[data-kopie-ziel]:checked').forEach(function (c) {
+      ['sprech'].concat(mitTelefon ? ['telefon'] : []).forEach(function (art) {
+        var q = form.querySelector('input[data-art="' + art + '"][data-tag="' + von + '"]'), z = form.querySelector('input[data-art="' + art + '"][data-tag="' + c.value + '"]');
+        if (q && z) z.value = q.value;
+      });
+      var zeile = form.querySelector('input[data-tag="' + c.value + '"]');
+      var tr = zeile && zeile.closest('tr');
+      if (tr) {
+        tr.classList.add('zt-neu');
+        var h = tr.querySelector('.zt-hinweis');
+        if (h) { h.className = 'zt-hinweis ok'; h.textContent = '✓ übernommen – noch speichern'; }
+      }
+    });
+    zu();
+  });
+});
