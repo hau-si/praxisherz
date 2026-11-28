@@ -76,7 +76,7 @@ final class Zeiten {
             $vor = $gruppe === 'feiertag' ? $s['feiertage'] : $s['vorlauf'];
             $ab = (new \DateTimeImmutable($e['von'] . ' 12:00'))->modify('-' . $vor . ' days')->format('Y-m-d');
             $punkte = self::punkte($e);
-            $kurz = rtrim((string)$e['satz'], '.') . ($punkte ? ' Vertretung: ' . implode('; ', array_map(fn($x) => preg_replace('/, Tel\..*$/', '', $x) ?? $x, $punkte)) : '') . '.';
+            $kurz = rtrim((string)$e['satz'], '.') . ($punkte ? '. Vertretung: ' . implode('; ', array_map(fn($x) => preg_replace('/, Tel\..*$/', '', $x) ?? $x, $punkte)) : '') . '.';
             // Das Plugin nimmt nur „m“ + Ziffern; feste Nummer ab 900000000 aus der Kennung (eigene Mitteilungen zählen von 1 an).
             $out[] = ['id' => 'm' . (900000000 + crc32((string)$e['id']) % 100000000), 'art' => $gruppe === 'sonder' ? 'oeffnungszeiten' : ($punkte ? 'vertretung' : 'frei'),
                 'titel' => (string)$e['titel'], 'kurz' => $kurz, 'text' => trim($e['satz'] . ($e['hinweis'] !== '' ? "\n" . $e['hinweis'] : '')),

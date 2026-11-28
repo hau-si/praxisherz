@@ -346,7 +346,9 @@ final class Zeiten {
                 'vertretung' => array_map(fn($v) => ['von' => $v['von'], 'bis' => $v['bis'], 'praxen' => array_values(array_map(
                     fn($id) => array_intersect_key($praxen[$id], array_flip(['name', 'strasse', 'ort', 'telefon', 'zusatz'])), array_filter($v['praxen'], fn($id) => isset($praxen[$id]))))], $e['vertretung'])];
         }
-        $d = ['format' => 1, 'praxis' => $praxisName, 'woche' => $woche, 'ereignisse' => $out];
+        // Vertretungspraxen gibt es nur hier; Module (z. B. Bereitschaftsdienst der Homepage) wählen aus dieser Liste (Kennung id).
+        $liste = array_values(array_map(fn($p) => array_intersect_key($p, array_flip(['id', 'name', 'strasse', 'ort', 'telefon', 'zusatz'])), $praxen));
+        $d = ['format' => 1, 'praxis' => $praxisName, 'woche' => $woche, 'ereignisse' => $out, 'praxen' => $liste];
         $d['stand'] = substr(hash('sha256', json_encode($d, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)), 0, 32);
         return $d;
     }

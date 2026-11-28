@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle und Rechte als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleHomepage\{Oeffnung, Ansicht, Homepage, Mitteilungen, Praxen, Zeiten};
+use KienzleHomepage\{Oeffnung, Ansicht, Homepage, Mitteilungen, Zeiten};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -32,8 +32,8 @@ function hp_weiter(string $ziel, string $ok = '', string $fehler = '', string $a
 
 try {
     $k = hp_modul();
-    $r = ['mitteilungen' => $k->recht('mitteilungen'), 'praxen' => $k->recht('praxen'), 'oeffnungszeiten' => $k->recht('oeffnungszeiten'), 'admin' => $k->istAdmin()];
-    if (!$r['mitteilungen'] && !$r['praxen'] && !$r['oeffnungszeiten']) $k->verweigern();
+    $r = ['mitteilungen' => $k->recht('mitteilungen'), 'oeffnungszeiten' => $k->recht('oeffnungszeiten'), 'admin' => $k->istAdmin()];
+    if (!$r['mitteilungen'] && !$r['oeffnungszeiten']) $k->verweigern();
     $wer = $k->benutzer();
     if ($wer === '') $k->verweigern();
     Ansicht::$r = $r;
@@ -93,7 +93,7 @@ try {
     }
 
     if ($rel === '') $rel = '/';
-    if (!in_array($rel, ['/', '/praxen', '/oeffnungszeiten', '/einrichtung'], true)) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
+    if (!in_array($rel, ['/', '/oeffnungszeiten', '/einrichtung'], true)) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
     if ($rel === '/einrichtung' && !$r['admin']) $k->verweigern();
 
     if ($methode === 'POST') {
@@ -148,17 +148,6 @@ try {
                     Oeffnung::notdienstSpeichern((string)($_POST['notdienst'] ?? ''));
                     Homepage::nachAenderung($k);
                     hp_weiter($base . '/oeffnungszeiten', 'notdienst', '', '#dienst');
-                case 'praxis-speichern':
-                    $darf($r['praxen']);
-                    $pid = Praxen::speichern($id, $_POST);
-                    // Geänderte Anschrift oder Telefonnummer gilt sofort auch auf der Homepage.
-                    if ($id > 0) Homepage::nachAenderung($k);
-                    hp_weiter($base . '/praxen', 'praxis', '', '#p' . $pid);
-                case 'praxis-loeschen':
-                    $darf($r['praxen']);
-                    Praxen::loeschen($id);
-                    Homepage::nachAenderung($k);
-                    hp_weiter($base . '/praxen', 'praxis-weg');
                 case 'einrichten':
                     $darf($r['admin']);
                     Homepage::einrichten($k, (string)($_POST['url'] ?? ''), (string)($_POST['schluessel'] ?? ''));
@@ -172,7 +161,7 @@ try {
                     throw new InvalidArgumentException('Unbekannte Aktion.');
             }
         } catch (InvalidArgumentException $e) {
-            $zurueck = $rel === '/praxen' && $aktion === 'praxis-speichern' ? $base . '/praxen?' . ($id ? 'id=' . $id : 'neu=1') : ($rel === '/' && $id ? $base . '/?id=' . $id : $hier);
+            $zurueck = ($rel === '/' && $id ? $base . '/?id=' . $id : $hier);
             if ($aktion === 'dienst-speichern') $zurueck = $base . '/oeffnungszeiten?dienst=' . ($id ?: 'neu');
             hp_weiter($zurueck, '', $e->getMessage(), $rel === '/' && $id ? '#m' . $id : ($rel === '/oeffnungszeiten' ? '#dienst' : ''));
         }
@@ -186,7 +175,6 @@ try {
     $meldung = Ansicht::meldung($ok, $fehler);
     $inhalt = match ($rel) {
         '/' => Ansicht::start($_GET, $meldung),
-        '/praxen' => Ansicht::praxen($_GET, $meldung),
         '/einrichtung' => Ansicht::einrichtung($meldung),
         '/oeffnungszeiten' => Ansicht::oeffnungszeiten($_GET, $meldung, Oeffnung::woche($k), Oeffnung::fuerHomepage($k)),
     };

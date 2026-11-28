@@ -2,12 +2,12 @@
 declare(strict_types=1);
 namespace KienzleHomepage;
 
-/** SQLite-Datenbank des Moduls (Vertretungspraxen, Mitteilungen, Einstellungen); Schema über user_version. Keine Patientendaten. */
+/** SQLite-Datenbank des Moduls (Mitteilungen, Bereitschaftsdienste, Einstellungen); Schema über user_version. Keine Patientendaten. */
 final class Speicher {
     public static string $data = '/var/lib/kienzle/homepage';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 3;
+    public const VERSION = 4;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/homepage.db';
@@ -84,6 +84,21 @@ final class Speicher {
                 praxis INTEGER NOT NULL,
                 erstellt INTEGER NOT NULL
             )');
+        }
+        if ($v < 4) {
+            // Vertretungspraxen gibt es nur noch in der Basis (Kennung 16 Hexzeichen): eigene Liste weg, Dienste mit Text-Kennung
+            $pdo->exec('DROP TABLE IF EXISTS praxen');
+            $pdo->exec('CREATE TABLE dienste_neu (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                wann TEXT NOT NULL,
+                datum TEXT NOT NULL DEFAULT \'\',
+                von TEXT NOT NULL,
+                bis TEXT NOT NULL,
+                praxis TEXT NOT NULL,
+                erstellt INTEGER NOT NULL
+            )');
+            $pdo->exec('DROP TABLE dienste');
+            $pdo->exec('ALTER TABLE dienste_neu RENAME TO dienste');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
