@@ -87,3 +87,13 @@ li.fertig .tk-notiz { text-decoration: none; }
 .tk-mw.rot { background: #f9e4df; color: #993d2b; }
 .tk-messfelder { margin-top: 12px; }
 ul.tk-liste.eng .tk-panel { margin-left: 0; }
+
+/* Listen: Kopf einer Karte mit Knopf rechts, Mustervorlagen */
+.tk-kartenkopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.tk-kartenkopf h2 { margin: 0; }
+.tk-muster { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; margin-top: 10px; }
+.tk-musterkarte { border: 1px solid #dfe6e3; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; }
+.tk-musterkarte h3 { margin: 0 0 6px; font-size: 15px; }
+.tk-musterkarte ul { margin: 0 0 10px; padding-left: 18px; font-size: 13.5px; flex: 1; }
+.tk-musterform { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.tk-musterform label { flex: 1; min-width: 150px; margin: 0; }

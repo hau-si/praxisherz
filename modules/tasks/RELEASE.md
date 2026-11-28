@@ -1,5 +1,12 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.5
+
+- **Einmalige Aufgaben** (Wunsch des Nutzers): Intervall „einmalig“ mit „Fällig am“. Die Aufgabe steht bis zum Abhaken in „Meine Aufgaben“ und auf der Team-Tafel, nach dem Fälligkeitstag rot als „überfällig“. Abgehakt verschwindet sie am nächsten Tag aus der Tagesansicht und nach 7 Tagen aus den Listen; der Verlauf bleibt.
+- **Mustervorlagen** unter Listen: sechs fertige Listen (Empfang, Labor, Impfstoffe, Hygiene, Notfallausstattung, Praxisorganisation) zum Übernehmen für einen Arbeitsplatz, eine Funktion oder alle. Vorhandenes wird nicht doppelt angelegt. Es sind Vorschläge zum Anpassen, keine vollständige Pflichtenliste.
+- **Listen drucken:** Knopf unter Listen öffnet eine Druckansicht, je Arbeitsplatz und Funktion ein Blatt mit Kästchen je Wochentag (tägliche Aufgaben) bzw. Feld für Datum und Kürzel.
+- Mit Tests und im Browser der lokalen Vorschau geprüft; nicht auf der VM, nicht auf Papier gedruckt.
+
 ## 0.1.0-beta.4
 
 - **Sichtbarer Name jetzt „Aufgaben“** (Wunsch des Nutzers): Seitenleiste, Modulverwaltung, Seitentitel und Rechte-Bezeichnungen. Die Adresse `/tasks`, die Modul-ID und alle Daten bleiben.

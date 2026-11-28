@@ -135,6 +135,34 @@ check($auf['wert'] === '1 von 3' && $auf['stufe'] === 'warn' && $auf['link'] ===
     && str_contains($auf['text'], 'hängt: 0 von 1'), 'Aufgaben je Arbeitsplatz und Funktion mit Anteil: ' . json_encode($auf, JSON_UNESCAPED_UNICODE));
 check($team[2]['wert'] === '1 überfällig' && $team[2]['stufe'] === 'err' && $team[2]['zeilen'][0]['titel'] === 'Sterilisator „Steri 1“', 'Geräte-Kachel: ' . json_encode($team[2], JSON_UNESCAPED_UNICODE));
 
+// Einmalige Aufgabe über das Formular
+$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin');
+check(str_contains($o, '<option value="einmal">einmalig</option>') && str_contains($o, '<label data-nur="einmal">Fällig am<input type="date" name="faellig"'), 'Formular bietet „einmalig“ mit Fälligkeit');
+$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'Toner bestellen', 'ziel' => 'alle', 'intervall' => 'einmal', 'faellig' => date('Y-m-d')]));
+$eid = (int)db($dir)->query("SELECT id FROM aufgaben WHERE titel = 'Toner bestellen'")->fetchColumn();
+check(str_contains($o, 'ok=aufgabe') && $eid > 0 && str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin'), 'einmalig<br><small>fällig am ' . date('d.m.Y') . '</small>'), 'einmalige Aufgabe gespeichert und in den Listen');
+check(str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken'), 'Toner bestellen</strong><small>Alle · einmalig'), 'einmalige Aufgabe unter „Heute“');
+db($dir)->exec("UPDATE aufgaben SET start = '" . date('Y-m-d', time() - 3 * 86400) . "', erstellt = " . (time() - 5 * 86400) . " WHERE id = $eid");
+$o = aufruf($dir, '/tasks/', 'anna', 'abhaken');
+check(str_contains($o, 'war fällig am ' . date('d.m.Y', time() - 3 * 86400)) && str_contains($o, '>überfällig</span>'), 'überfällige einmalige Aufgabe gekennzeichnet');
+aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'abhaken', 'aufgabe' => (string)$eid]));
+check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin'), 'erledigt am ' . date('d.m.Y') . ', verschwindet nach 7 Tagen'), 'erledigte einmalige Aufgabe in den Listen gekennzeichnet');
+db($dir)->exec("DELETE FROM erledigt WHERE aufgabe = $eid; UPDATE aufgaben SET aktiv = 0 WHERE id = $eid");
+
+// Mustervorlagen und Druckansicht
+$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin');
+check(str_contains($o, '<section class="card" id="muster"><details class="fold tk-innen">') && str_contains($o, '<input type="hidden" name="vorlage" value="notfall">') && str_contains($o, 'href="/tasks/druck" target="_blank"'), 'Listen: Mustervorlagen und Druck-Knopf');
+$n0 = (int)db($dir)->query('SELECT COUNT(*) FROM aufgaben WHERE aktiv = 1')->fetchColumn();
+check(str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'muster', 'vorlage' => 'notfall', 'ziel' => 'alle'])), 'fehler=') && (int)db($dir)->query('SELECT COUNT(*) FROM aufgaben WHERE aktiv = 1')->fetchColumn() === $n0, 'Muster ohne Recht abgelehnt');
+$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'muster', 'vorlage' => 'notfall', 'ziel' => 'platz:2']));
+check(str_contains($o, '#ORT=/tasks/listen?ok=muster') && (int)db($dir)->query('SELECT COUNT(*) FROM aufgaben WHERE aktiv = 1')->fetchColumn() === $n0 + 4, 'Muster übernommen');
+check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'muster', 'vorlage' => 'notfall', 'ziel' => 'platz:2'])), 'ok=muster-da'), 'Muster zweimal: nichts doppelt');
+$o = aufruf($dir, '/tasks/druck', 'anna', 'abhaken');
+check(str_contains($o, '<body class="tk-druck">') && str_contains($o, '<h1>Labor</h1>') && str_contains($o, 'Kühlschrank-Temperatur &lt;ablesen&gt;') && str_contains($o, '<th class="tag">Mo</th>') && str_contains($o, 'Defibrillator: Statusanzeige prüfen')
+    && str_contains($o, '<td class="iv">wöchentlich</td>') && !str_contains($o, 'kienzle-csrf') && !str_contains($o, 'class="side'), 'Druckansicht ohne Rahmen, je Ort eine Liste');
+check(str_contains(aufruf($dir, '/tasks/druck', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'abhaken'])), 'Nur GET.'), 'Druckansicht nur lesend');
+db($dir)->exec("UPDATE aufgaben SET aktiv = 0 WHERE titel IN ('Defibrillator: Statusanzeige prüfen', 'Notfallkoffer: Vollständigkeit und Verfallsdaten', 'Sauerstoffflasche: Füllstand prüfen', 'Notfallübung im Team')");
+
 // Messwert und Notiz beim Abhaken (Entwurf B)
 $o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'Kühlschrank Impfstoffe', 'ziel' => 'platz:2', 'intervall' => 'tag', 'wochentage' => $tage,
     'mess' => '1', 'einheit' => '°C', 'soll_min' => '2', 'soll_max' => '8,0']));

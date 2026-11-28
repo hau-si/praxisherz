@@ -14,6 +14,8 @@ final class Ansicht {
         'abweichung' => 'Eingetragen. Der Wert liegt außerhalb des Sollbereichs; die Praxisleitung sieht das im Überblick.',
         'abweichung-mail' => 'Eingetragen. Der Wert liegt außerhalb des Sollbereichs; die Praxisleitung wurde per E-Mail benachrichtigt.',
         'notiz' => 'Notiz gespeichert.', 'meldung' => 'Benachrichtigung gespeichert.',
+        'muster' => 'Mustervorlage übernommen. Die Aufgaben stehen unten in der Liste und lassen sich dort anpassen.',
+        'muster-da' => 'Alle Aufgaben dieser Mustervorlage gibt es dort schon.',
     ];
     /** Pfad → [Knopftext, Seitentitel, Symbol, nötiges Recht]; „Listen“ (Pflege) steht zuletzt. */
     public const SEITEN = ['/' => ['Start', 'Meine Aufgaben', 'haus', 'abhaken'], '/team' => ['Team', 'Team', 'team', 'abhaken'], '/geraete' => ['Gerätebuch', 'Gerätebuch', 'geraet', 'abhaken'],
@@ -106,7 +108,7 @@ final class Ansicht {
         $mess = (int)$a['mess'] === 1;
         $einheit = (string)$a['einheit'];
         $soll = $mess ? Aufgaben::sollText($a) : '';
-        $klein = array_filter([$quelle, Aufgaben::intervallText($a), $a['gruppe'] !== 'heute' ? 'bis ' . self::d($a['zeitraum']['bis']) : '', $soll !== '' ? 'Soll ' . $soll : '', (string)$a['hinweis']], fn($t) => $t !== '');
+        $klein = array_filter([$quelle, Aufgaben::intervallText($a), $a['gruppe'] !== 'heute' ? 'bis ' . self::d($a['zeitraum']['bis']) : (!empty($a['ueberfaellig']) ? 'war fällig am ' . self::d($a['zeitraum']['bis']) : ''), $soll !== '' ? 'Soll ' . $soll : '', (string)$a['hinweis']], fn($t) => $t !== '');
         $auf = self::$offen === $id;
         $darfNotiz = $e && ($e['login'] === self::$login || self::$r['listen']);
         $panelLink = static fn(string $klasse, string $titel, string $inhalt): string => '<a class="' . $klasse . '" href="' . tk_h($zurueck . '?offen=' . $id . '#a' . $id) . '" data-panel="p' . $id . '" role="button" aria-expanded="' . ($auf ? 'true' : 'false')
@@ -124,6 +126,7 @@ final class Ansicht {
         if ($e && $e['wert'] !== null) $o .= '<span class="tk-wert' . ((int)$e['abweichung'] === 1 ? ' rot' : '') . '">' . tk_h(Aufgaben::zahlText((float)$e['wert']) . ($einheit !== '' ? ' ' . $einheit : '')) . '</span>'
             . ((int)$e['abweichung'] === 1 ? self::tag('außerhalb', 'err') : '');
         if ($e) $o .= '<span class="tk-wer" title="' . tk_h($e['name'] . ', ' . date('d.m.Y H:i', (int)$e['zeit'])) . '">' . tk_h($e['kuerzel']) . ' ' . date(date('Y-m-d', (int)$e['zeit']) === date('Y-m-d') ? 'H:i' : 'd.m.', (int)$e['zeit']) . '</span>';
+        elseif (!empty($a['ueberfaellig'])) $o .= self::tag('überfällig', 'err');
         elseif ($a['gruppe'] !== 'heute') $o .= self::tag($a['rest'] === 0 ? 'heute fällig' : 'noch ' . $a['rest'] . ($a['rest'] === 1 ? ' Tag' : ' Tage'), $a['rest'] <= 2 ? 'warn' : '');
         if ((!$e && !$mess) || $darfNotiz) $o .= $panelLink('ib klein', $e ? 'Notiz ändern' : 'Mit Notiz abhaken', self::ico('notiz'));
         // Feld für Messwert und Notiz
@@ -379,6 +382,7 @@ final class Ansicht {
         $o .= '</select></label>'
             . '<label data-nur="tage">Alle wie viele Tage?<input type="number" name="n" min="2" max="730" value="' . (int)(($a['n'] ?? 0) ?: 14) . '"></label>'
             . '<label data-nur="tage">Beginn<input type="date" name="start" value="' . tk_h((string)(($a['start'] ?? '') ?: date('Y-m-d'))) . '"></label>'
+            . '<label data-nur="einmal">Fällig am<input type="date" name="faellig" value="' . tk_h((string)(($a['start'] ?? '') ?: date('Y-m-d'))) . '"></label>'
             . self::feld('QM-Dokument (Nummer aus der Adresse /qm/dokument/…, freiwillig)', 'qm_dok', (int)($a['qm_dok'] ?? 0) > 0 ? (string)(int)$a['qm_dok'] : '', 'number', ' min="1"') . '</div>'
             . '<fieldset class="tk-tage"><legend>Beim Abhaken</legend><label class="check"><input type="checkbox" name="mess" value="1" data-mess' . ((int)($a['mess'] ?? 0) === 1 ? ' checked' : '') . '> Messwert eintragen (z. B. Temperatur)</label></fieldset>'
             . '<div class="tk-felder tk-messfelder" data-mit-mess>' . self::feld('Einheit (z. B. °C)', 'einheit', (string)($a['einheit'] ?? ''), 'text', ' maxlength="12"')
@@ -388,6 +392,71 @@ final class Ansicht {
         foreach (Aufgaben::TAGE as $t => $n) $o .= '<label class="check"><input type="checkbox" name="wochentage[]" value="' . $t . '"' . (str_contains((string)($a['wochentage'] ?? '12345'), (string)$t) ? ' checked' : '') . '> ' . $n . '</label>';
         return $o . '</fieldset><p class="actions"><button class="primary">' . ($a ? 'Speichern' : 'Aufgabe anlegen') . '</button>'
             . ($a ? ' <a class="button secondary" href="' . tk_h(self::u('/listen')) . '">Abbrechen</a>' : '') . '</p></form>';
+    }
+
+    /** Mustervorlagen zum Übernehmen (zugeklappt, damit die Seite kurz bleibt). */
+    private static function muster(array $plaetze, array $funktionen): string {
+        $wahl = '<option value="">bitte wählen</option><option value="alle">Alle</option><optgroup label="Arbeitsplatz">';
+        foreach ($plaetze as $id => $n) $wahl .= '<option value="platz:' . (int)$id . '">' . tk_h($n) . '</option>';
+        $wahl .= '</optgroup><optgroup label="Funktion">';
+        foreach ($funktionen as $id => $n) $wahl .= '<option value="funktion:' . (int)$id . '">' . tk_h($n) . '</option>';
+        $wahl .= '</optgroup>';
+        $o = '<section class="card" id="muster"><details class="fold tk-innen"><summary>Mustervorlagen <span class="muted">· fertige Listen zum Übernehmen und Anpassen</span></summary>'
+            . '<p class="muted">Vorschläge für den Anfang, keine vollständige Pflichtenliste: Bitte prüfen, was für Ihre Praxis gilt. Aufgaben, die es am gewählten Ort schon gibt, werden nicht doppelt angelegt.</p><div class="tk-muster">';
+        foreach (Muster::VORLAGEN as $k => $v) {
+            $o .= '<div class="tk-musterkarte"><h3>' . tk_h($v['name']) . '</h3><ul>';
+            foreach ($v['aufgaben'] as $m) $o .= '<li>' . tk_h($m[0]) . ' <small class="muted">' . tk_h(Aufgaben::INTERVALLE[$m[1]] . (isset($m[3]) ? ', Messwert ' . $m[3][1] . ' bis ' . $m[3][2] . ' ' . $m[3][0] : '')) . '</small></li>';
+            $o .= '</ul>' . self::form('muster', ['vorlage' => $k], 'tk-musterform', self::u('/listen')) . '<label>Übernehmen für<select name="ziel" required>' . $wahl . '</select></label><button class="secondary">Übernehmen</button></form></div>';
+        }
+        return $o . '</div></details></section>';
+    }
+
+    /**
+     * Listen zum Ausdrucken (eigene Seite ohne Rahmen): je Arbeitsplatz/Funktion eine Tabelle mit Kästchen – tägliche Aufgaben mit einer
+     * Spalte je Wochentag, alle anderen mit einem Feld für Datum und Kürzel. Als Papierliste, falls kein Bildschirm in der Nähe ist.
+     */
+    public static function druck(string $praxis): string {
+        $plaetze = array_column(Aufgaben::plaetze(), 'name', 'id');
+        $funktionen = array_column(Aufgaben::funktionen(), 'name', 'id');
+        $base = tk_basis();
+        $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
+        $o = '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aufgabenlisten</title>'
+            . '<link rel="stylesheet" href="' . tk_h($base) . '/assets/druck.css' . $v('druck.css') . '"><script src="' . tk_h($base) . '/assets/tasks.js' . $v('tasks.js') . '" defer></script></head><body class="tk-druck">'
+            . '<p class="nicht-drucken"><button type="button" data-drucken>Drucken oder als PDF speichern</button> Jede Liste beginnt auf einem neuen Blatt.</p>';
+        $gruppen = [];
+        foreach (Aufgaben::liste() as $a) {
+            if ($a['intervall'] === 'einmal') continue;
+            $gruppen[self::zielText($a, $plaetze, $funktionen)][] = $a;
+        }
+        if (!$gruppen) $o .= '<p>Noch keine Aufgaben angelegt.</p>';
+        foreach ($gruppen as $name => $liste) {
+            $taeglich = array_values(array_filter($liste, fn($a) => $a['intervall'] === 'tag'));
+            $rest = array_values(array_filter($liste, fn($a) => $a['intervall'] !== 'tag'));
+            $o .= '<section><p class="kopf"><span>' . tk_h($praxis) . '</span><span>Woche vom ____________ bis ____________</span></p><h1>' . tk_h((string)$name) . '</h1>';
+            if ($taeglich) {
+                $o .= '<table><tr><th>Täglich</th>';
+                foreach (Aufgaben::TAGE as $n) $o .= '<th class="tag">' . $n . '</th>';
+                $o .= '</tr>';
+                foreach ($taeglich as $a) {
+                    $o .= '<tr><td>' . tk_h((string)$a['titel']) . self::druckKlein($a) . '</td>';
+                    foreach (array_keys(Aufgaben::TAGE) as $t) $o .= '<td class="tag' . (str_contains((string)$a['wochentage'], (string)$t) ? '' : ' aus') . '"></td>';
+                    $o .= '</tr>';
+                }
+                $o .= '</table>';
+            }
+            if ($rest) {
+                $o .= '<table><tr><th>Weitere Aufgaben</th><th class="iv">Intervall</th><th class="wer">Datum, Kürzel</th></tr>';
+                foreach ($rest as $a) $o .= '<tr><td>' . tk_h((string)$a['titel']) . self::druckKlein($a) . '</td><td class="iv">' . tk_h(Aufgaben::intervallText($a)) . '</td><td class="wer"></td></tr>';
+                $o .= '</table>';
+            }
+            $o .= '<p class="fuss">In die Kästchen das Kürzel eintragen' . (array_filter($liste, fn($a) => (int)$a['mess'] === 1) ? ', bei Messwerten den Wert' : '') . '. Ausdruck vom ' . date('d.m.Y') . ' aus Praxisherz (Aufgaben).</p></section>';
+        }
+        return $o . '</body></html>';
+    }
+
+    private static function druckKlein(array $a): string {
+        $t = array_filter([(string)$a['hinweis'], (int)$a['mess'] === 1 ? 'Messwert' . (Aufgaben::sollText($a) !== '' ? ', Soll ' . Aufgaben::sollText($a) : '') : ''], fn($x) => $x !== '');
+        return $t ? '<br><small>' . tk_h(implode(' · ', $t)) . '</small>' : '';
     }
 
     /** @param list<array{login:string,name:string,gruppen:list<string>}> $personen */
@@ -401,10 +470,13 @@ final class Ansicht {
         $a = (int)($get['aufgabe'] ?? 0) > 0 ? Aufgaben::aufgabe((int)$get['aufgabe']) : null;
         $o .= '<section class="card" id="aufgaben"><h2>' . ($a ? 'Aufgabe bearbeiten' : 'Neue Aufgabe') . '</h2>' . self::aufgabeFormular($a, $plaetze, $funktionen) . '</section>';
 
-        $o .= '<section class="card"><h2>Aufgaben</h2>';
+        $o .= self::muster($plaetze, $funktionen);
+
+        $o .= '<section class="card"><div class="tk-kartenkopf"><h2>Aufgaben</h2><a class="button secondary small" href="' . tk_h(self::u('/druck')) . '" target="_blank" rel="noopener">Listen drucken</a></div>';
         $liste = Aufgaben::liste();
         if (!$liste) $o .= '<p class="muted">Noch keine Aufgaben. Oben die erste anlegen, z. B. „Kühlschrank-Temperatur ablesen“ für den Arbeitsplatz Labor, täglich.</p>';
         $gruppe = null;
+        $einmal = Aufgaben::einmaligeErledigt();
         foreach ($liste as $x) {
             $g = self::zielText($x, $plaetze, $funktionen);
             if ($g !== $gruppe) {
@@ -412,7 +484,9 @@ final class Ansicht {
                 $o .= '<h3>' . tk_h($g) . ' <small class="muted">' . ($x['art'] === 'platz' ? 'Arbeitsplatz' : ($x['art'] === 'funktion' ? 'Funktion' : 'ganzes Team')) . '</small></h3><div class="tk-breit"><table><tr><th>Aufgabe</th><th>Intervall</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
                 $gruppe = $g;
             }
-            $o .= '<tr><td>' . tk_h($x['titel']) . ($x['hinweis'] !== '' ? '<br><small>' . tk_h($x['hinweis']) . '</small>' : '') . '</td><td>' . tk_h(Aufgaben::intervallText($x)) . ((int)$x['mess'] === 1 ? '<br><small>Messwert' . (Aufgaben::sollText($x) !== '' ? ', Soll ' . tk_h(Aufgaben::sollText($x)) : '') . '</small>' : '') . '</td><td class="tk-rechts">'
+            $o .= '<tr><td>' . tk_h($x['titel']) . ($x['hinweis'] !== '' ? '<br><small>' . tk_h($x['hinweis']) . '</small>' : '') . '</td><td>' . tk_h(Aufgaben::intervallText($x))
+                . ($x['intervall'] === 'einmal' ? '<br><small>' . (isset($einmal[(int)$x['id']]) ? 'erledigt am ' . date('d.m.Y', $einmal[(int)$x['id']]) . ', verschwindet nach ' . Aufgaben::EINMAL_TAGE . ' Tagen' : 'fällig am ' . self::d((string)$x['start'])) . '</small>' : '')
+                . ((int)$x['mess'] === 1 ? '<br><small>Messwert' . (Aufgaben::sollText($x) !== '' ? ', Soll ' . tk_h(Aufgaben::sollText($x)) : '') . '</small>' : '') . '</td><td class="tk-rechts">'
                 . '<a class="ib" href="' . tk_h(self::u('/listen', ['aufgabe' => $x['id']])) . '#aufgaben" title="Aufgabe bearbeiten" aria-label="' . tk_h('Aufgabe „' . $x['titel'] . '“ bearbeiten') . '">' . self::ico('stift') . '</a> '
                 . self::form('aufgabe-loeschen', ['id' => $x['id']], 'inline', $hier) . self::muell('Aufgabe „' . $x['titel'] . '“ löschen (der Verlauf bleibt)', 'Aufgabe löschen?') . '</form></td></tr>';
         }
