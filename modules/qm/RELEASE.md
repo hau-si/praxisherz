@@ -1,5 +1,10 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.6
+
+- **Kachel „QM gelesen“ für „Team heute“ auf der Startseite von Praxisherz** (Wunsch des Nutzers, mit Namen): Mit dem Recht „vorlegen“ liefert das Modul je gültigem Dokument, wer es noch nicht gelesen hat, mit Frist; überfällige Fristen rot (`GET /qm/hinweise?team=1`, Basis 0.22.0-beta.75).
+- Mit Tests und in der lokalen Vorschau geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.5
 
 - Die Hinweise an Praxisherz tragen jetzt eine Zahl (`zahl`): Sie erscheint als Zähler neben „QM“ in der Seitenleiste und im Titel des Browser-Tabs (Basis 0.22.0-beta.73).

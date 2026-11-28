@@ -710,3 +710,19 @@ a.card.pk.gew { border-color: var(--teal); box-shadow: 0 0 0 2px var(--teal) ins
 .sitzung-leiste .sl-text { flex: 1; }
 .sitzung-leiste button { margin: 0; flex: none; }
 @media print { .sitzung-leiste { display: none; } }
+/* Startseite „Team heute“ (Entwurf C mit den Balken aus A, 28.11.2026): Kacheln der Module, Einzelheiten klappen darunter auf. */
+#team-heute { margin-bottom: 14px; }
+#team-heute .th-kacheln { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); margin-bottom: 8px; }
+button.tile.th-kachel { text-align: left; font: inherit; color: inherit; cursor: pointer; width: 100%; margin: 0; min-height: 0; }
+button.tile.th-kachel:hover { border-color: var(--teal); }
+ul.th-zeilen { list-style: none; margin: 0; padding: 0; }
+ul.th-zeilen li { display: grid; grid-template-columns: minmax(160px, 260px) 1fr auto; gap: 16px; align-items: center; padding: 9px 0; border-bottom: 1px solid #edf0ee; }
+ul.th-zeilen li.muted { display: block; }
+ul.th-zeilen li:last-child { border-bottom: 0; }
+.th-name strong, .th-name a { display: block; font-weight: 600; }
+.th-name small { display: block; }
+.th-mitte { color: #4f635e; font-size: 14px; }
+.th-mitte progress.progress { margin: 0; }
+a.th-mehr { display: inline-block; margin: 6px 0 10px; font-size: 13px; }
+#team-heute .tag.err { background: #f9e4df; color: #993d2b; }
+@media (max-width: 700px) { ul.th-zeilen li { grid-template-columns: 1fr auto; } .th-mitte { grid-column: 1 / -1; order: 3; } }

@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.75
+
+- **Startseite: Karte „Team heute“ für die Praxisleitung** (Wunsch des Nutzers, Entwurf C mit den Balken aus A): Kacheln mit Ampelfarbe – Besetzung der Arbeitsplätze, Aufgaben heute, QM gelesen, Geräte. Ein Klick auf eine Kachel klappt die Einzelheiten darunter auf: Balken je Arbeitsplatz und Funktion, beim QM je Dokument die Namen derer, die es noch nicht gelesen haben.
+- Die Kacheln liefern die Module im Feld `team` derselben Abfrage wie die Hinweise (`GET <pfad>/hinweise?team=1`, nur auf der Startseite; Format in `docs/MODUL-SCHNITTSTELLE.md`). Wer sie sieht, entscheidet das Modul: Tasks mit dem Recht „listen“, QM mit dem Recht „vorlegen“. Ohne Kacheln bleibt die Karte verborgen. Die Daten bleiben im Arbeitsspeicher der Seite und werden nicht im Browser abgelegt.
+- Mitgeliefert: Tasks 0.1.0-beta.3 und QM 0.1.0-beta.6.
+- Mit Tests und im Browser mit den Antworten der Module aus der lokalen Vorschau geprüft, **nicht auf der VM**.
+
 ## 0.22.0-beta.74
 
 - **„Benutzer wechseln“** (Wunsch des Nutzers, Entwurf A): fester Knopf unten in der Seitenleiste, auf allen Seiten der Basis und der Module. Er meldet ab und führt nach der nächsten Anmeldung an dieselbe Stelle zurück.

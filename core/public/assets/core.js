@@ -390,6 +390,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   var eintraege = Array.prototype.slice.call(document.querySelectorAll('.menu-app[data-hinweise]'));
   if (!eintraege.length || !window.fetch) return;
   var karte = document.getElementById('ueberblick');
+  var team = document.getElementById('team-heute');
   var liste = karte ? karte.querySelector('ul.ueberblick') : null;
   var konto = document.querySelector('.menu-konto small');
   var wer = konto ? konto.textContent : '';
@@ -422,6 +423,85 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     });
     return zeilen;
   }
+  /** Kacheln für „Team heute“ prüfen (nur Texte, Zahlen und Links in das meldende Modul). */
+  function teamPruefen(pfad, d) {
+    var out = [];
+    if (!d || !Array.isArray(d.team)) return out;
+    var st = function (v) { return ['ok', 'warn', 'err'].indexOf(v) >= 0 ? v : ''; };
+    var ln = function (v) { var l = text(v, 200); return l.indexOf(pfad + '/') !== 0 || /[\s"'<>\\]/.test(l) ? pfad + '/' : l; };
+    d.team.slice(0, 4).forEach(function (k) {
+      if (!k || typeof k !== 'object' || !text(k.titel, 40)) return;
+      var zeilen = [];
+      (Array.isArray(k.zeilen) ? k.zeilen : []).slice(0, 20).forEach(function (z) {
+        if (!z || typeof z !== 'object' || !text(z.titel, 120)) return;
+        var a = Array.isArray(z.anteil) && z.anteil.length === 2 && z.anteil.every(function (n) { return typeof n === 'number' && isFinite(n) && n >= 0; }) ? [Math.floor(z.anteil[0]), Math.floor(z.anteil[1])] : null;
+        var p = (Array.isArray(z.personen) ? z.personen : []).slice(0, 12).map(function (n) { return text(n, 80); }).filter(Boolean);
+        zeilen.push({ titel: text(z.titel, 120), text: text(z.text, 160), marke: text(z.marke, 30), stufe: st(z.stufe), anteil: a, personen: p, link: z.link ? ln(z.link) : '' });
+      });
+      out.push({ pfad: pfad, titel: text(k.titel, 40), wert: text(k.wert, 40), text: text(k.text, 120), stufe: st(k.stufe), link: ln(k.link), zeilen: zeilen });
+    });
+    return out;
+  }
+  function el(tag, klasse, inhalt) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (inhalt) e.textContent = inhalt; return e; }
+  function teamZeichnen() {
+    if (!team) return;
+    var kacheln = [];
+    eintraege.forEach(function (e) { var s = stand[e.getAttribute('data-hinweise')]; if (s && s.team) kacheln = kacheln.concat(s.team); });
+    if (!kacheln.length) { team.hidden = true; return; }
+    var offen = {};
+    team.querySelectorAll('details[open]').forEach(function (d) { offen[d.getAttribute('data-titel')] = true; });
+    var oben = team.querySelector('.th-kacheln');
+    var unten = team.querySelector('.th-einzel');
+    oben.textContent = ''; unten.textContent = '';
+    kacheln.forEach(function (k) {
+      var einzel = el('details', 'fold');
+      einzel.setAttribute('data-titel', k.titel);
+      if (offen[k.titel]) einzel.open = true;
+      // Kachel: ein Klick klappt die Einzelheiten darunter auf.
+      var kachel = el('button', 'tile th-kachel' + (k.stufe === 'err' ? ' bad' : (k.stufe === 'warn' ? ' warn' : '')));
+      kachel.type = 'button';
+      kachel.setAttribute('aria-label', k.titel + ': ' + k.wert + '. Einzelheiten zeigen');
+      var ico = el('span', 't-ico');
+      var symbol = document.querySelector('.menu-app[data-hinweise="' + k.pfad + '"] svg.ico');
+      if (symbol) ico.appendChild(symbol.cloneNode(true));
+      var koerper = el('div', 't-body');
+      koerper.appendChild(el('span', 't-label', k.titel));
+      koerper.appendChild(el('strong', 't-val', k.wert));
+      if (k.text) koerper.appendChild(el('small', '', k.text));
+      kachel.appendChild(ico); kachel.appendChild(koerper);
+      kachel.addEventListener('click', function () { einzel.open = !einzel.open; if (einzel.open) einzel.scrollIntoView({ block: 'nearest' }); });
+      oben.appendChild(kachel);
+      var kopf = el('summary');
+      kopf.appendChild(el('h3', '', k.titel));
+      einzel.appendChild(kopf);
+      var liste = el('ul', 'th-zeilen');
+      k.zeilen.forEach(function (z) {
+        var li = el('li');
+        var links = el('span', 'th-name');
+        var name = z.link ? el('a', '', z.titel) : el('strong', '', z.titel);
+        if (z.link) name.href = z.link;
+        links.appendChild(name);
+        if (z.text) links.appendChild(el('small', '', z.text));
+        var mitte = el('span', 'th-mitte');
+        if (z.anteil) {
+          var balken = el('progress', 'progress');
+          balken.max = Math.max(1, z.anteil[1]); balken.value = Math.min(z.anteil[0], z.anteil[1]);
+          balken.setAttribute('aria-label', z.anteil[0] + ' von ' + z.anteil[1] + ' erledigt');
+          mitte.appendChild(balken);
+        } else if (z.personen.length) mitte.textContent = z.personen.join(', ');
+        li.appendChild(links); li.appendChild(mitte);
+        if (z.marke) li.appendChild(el('span', 'tag' + (z.stufe ? ' ' + z.stufe : ''), z.marke));
+        liste.appendChild(li);
+      });
+      if (!k.zeilen.length) liste.appendChild(el('li', 'muted', 'Nichts offen. ✓'));
+      einzel.appendChild(liste);
+      var mehr = el('a', 'muted th-mehr', 'Im Modul ansehen');
+      mehr.href = k.link;
+      einzel.appendChild(mehr);
+      unten.appendChild(einzel);
+    });
+    team.hidden = false;
+  }
   function zeichnen() {
     var summe = 0;
     var alle = [];
@@ -449,6 +529,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
         marke.title = n === 1 ? '1 offener Punkt' : n + ' offene Punkte';
       } else if (marke) a.removeChild(marke);
     });
+    teamZeichnen();
     document.title = (summe > 0 ? '(' + (summe > 99 ? '99+' : summe) + ') ' : '') + titel;
     if (!liste || !geantwortet) return;                       // kein Modul erreichbar: Karte bleibt verborgen
     alle.sort(function (x, y) { return rang[x.z.stufe] - rang[y.z.stufe]; });
@@ -496,11 +577,11 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       // Im Modul selbst und auf der Startseite immer frisch, sonst reicht die letzte Antwort dieses Tabs.
       var alt = frisch || karte || hier.indexOf(pfad + '/') === 0 ? null : lesen(pfad);
       if (alt) { stand[pfad] = { ok: true, zeilen: alt }; offen--; return; }
-      fetch(pfad + '/hinweise', { credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Praxisherz-Hintergrund': '1' } })
+      fetch(pfad + '/hinweise' + (team ? '?team=1' : ''), { credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Praxisherz-Hintergrund': '1' } })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
           var zeilen = pruefen(pfad, d);
-          if (zeilen) { stand[pfad] = { ok: true, zeilen: zeilen }; merken(pfad, zeilen); }
+          if (zeilen) { stand[pfad] = { ok: true, zeilen: zeilen, team: teamPruefen(pfad, d) }; merken(pfad, zeilen); }
           else if (!stand[pfad]) stand[pfad] = { ok: false, zeilen: [] };
         })
         .catch(function () { if (!stand[pfad]) stand[pfad] = { ok: false, zeilen: [] }; })

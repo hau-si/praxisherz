@@ -1062,7 +1062,10 @@ final class Web {
         $meldet = false;
         foreach ($this->users->access($uid) as $module => $a) $meldet = $meldet || ($this->modules->webPath($module) !== null && $this->modules->wantsHints($module));
         // Die Quellen stehen in der Seitenleiste (`.menu-app[data-hinweise]`); dieselbe Abfrage füllt dort die Zähler und hier die Karte.
-        if ($meldet) $body = '<section class="card" id="ueberblick" hidden><h2>Mein Überblick</h2><ul class="ueberblick" aria-live="polite"></ul></section>' . $body;
+        // „Team heute“ (Entwurf C mit den Balken aus A, 28.11.2026): füllt core.js aus dem Feld „team“ derselben Antworten; Module liefern es
+        // nur der Praxisleitung (Tasks: Recht „listen“, QM: Recht „vorlegen“). Ohne Kacheln bleibt die Karte verborgen.
+        if ($meldet) $body = '<section class="card" id="ueberblick" hidden><h2>Mein Überblick</h2><ul class="ueberblick" aria-live="polite"></ul></section>'
+            . '<section class="card" id="team-heute" hidden><h2>Team heute <span class="tag">für die Praxisleitung</span></h2><div class="tiles th-kacheln"></div><div class="th-einzel"></div></section>' . $body;
         if ((int)$this->session['user_admin'] === 1) {
             $server = '';
             try {

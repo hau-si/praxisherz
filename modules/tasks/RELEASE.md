@@ -1,5 +1,10 @@
 # Release-Notizen Tasks
 
+## 0.1.0-beta.3
+
+- **Kacheln für „Team heute“ auf der Startseite von Praxisherz** (Wunsch des Nutzers): Mit dem Recht „listen“ liefert das Modul Besetzung der Arbeitsplätze (unbesetzt ist rot, wenn dort heute Aufgaben anstehen), Aufgaben heute mit Balken je Arbeitsplatz und Funktion sowie die Geräte mit fälliger Wartung (`GET /tasks/hinweise?team=1`, Basis 0.22.0-beta.75).
+- Mit Tests und in der lokalen Vorschau geprüft, **nicht auf der VM**.
+
 ## 0.1.0-beta.2
 
 - **Versäumtes wird sichtbar** (Wunsch des Nutzers): Der Verlauf beginnt mit „Nicht erledigt“ – jede Aufgabe, deren Zeitraum abgelaufen ist, ohne dass jemand abgehakt hat (7 Tage bis 1 Jahr). Gezählt wird erst ab dem Anlegen der Aufgabe.

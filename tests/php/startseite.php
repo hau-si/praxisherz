@@ -76,6 +76,7 @@ function test_mein_ueberblick_fragt_nur_module_mit_hinweisen(): void {
     $html = $b->get('/')->body;
     $pfad = $env->modules->webPath('kasse');
     check(str_contains($html, '<section class="card" id="ueberblick" hidden><h2>Mein Überblick</h2><ul class="ueberblick" aria-live="polite"></ul></section>'), 'Karte verborgen, bis Antworten da sind');
+    check(str_contains($html, '<section class="card" id="team-heute" hidden><h2>Team heute <span class="tag">für die Praxisleitung</span></h2><div class="tiles th-kacheln"></div>'), 'Karte „Team heute“ verborgen, bis ein Modul Kacheln liefert');
     // Die Quelle steht in der Seitenleiste: dort setzt core.js den Zähler, die Karte nutzt dieselbe Abfrage.
     check(str_contains($html, '<div class="menu-app" draggable="true" data-app="' . $pfad . '/" data-hinweise="' . $pfad . '" data-name="' . $env->modules->name('kasse') . '">') && substr_count($html, ' data-hinweise="') === 1,
         'Seitenleiste markiert nur das meldende Modul');
@@ -91,7 +92,7 @@ function test_mein_ueberblick_fragt_nur_module_mit_hinweisen(): void {
     check(str_contains($ohne, 'Ihre Module') && !str_contains($ohne, 'id="ueberblick"'), 'ohne Zugang zu einem meldenden Modul keine Karte');
     $js = (string)file_get_contents(dirname(__DIR__, 2) . '/core/public/assets/core.js');
     $teil = substr($js, (int)strpos($js, 'Was ansteht: Module mit [web] hinweise'));
-    check(str_contains($teil, "fetch(pfad + '/hinweise'") && str_contains($teil, "link.indexOf(pfad + '/') !== 0") && !str_contains($teil, 'innerHTML') && str_contains($teil, 'document.title ='),
+    check(str_contains($teil, "fetch(pfad + '/hinweise'") && str_contains($teil, "link.indexOf(pfad + '/') !== 0") && !str_contains($teil, 'innerHTML') && str_contains($teil, 'document.title =') && str_contains($teil, "(team ? '?team=1' : '')") && str_contains($teil, 'function teamPruefen'),
         'core.js: nur eigene Adressen des Moduls, Texte nie als HTML, Zahl im Titel');
 }
 

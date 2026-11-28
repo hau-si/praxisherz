@@ -144,6 +144,20 @@ db($dir)->exec("UPDATE versionen SET status = 'pruefung' WHERE id IN (SELECT ent
 $vid = (int)db($dir)->query("SELECT COUNT(*) FROM dokumente d JOIN versionen v ON v.id = d.entwurf WHERE v.status = 'pruefung' AND d.archiviert = 0")->fetchColumn();
 check($vid > 0 && count(array_filter($hin('erika', 'vidieren'), fn($x) => $x['marke'] === 'vidieren' && str_starts_with($x['titel'], (string)$vid))) === 1
     && !array_filter($hin('ben', 'lesen,schreiben'), fn($x) => $x['marke'] === 'vidieren'), 'zu vidieren nur mit dem Recht');
+// „Team heute“ für die Startseite der Basis: wer hat was noch nicht gelesen (nur mit dem Recht „vorlegen“ und nur auf Nachfrage)
+$voll = static fn(string $wer, string $rechte, string $q = '?team=1'): array => json_decode(trim(explode("\n#CODE", aufruf($dir, '/qm/hinweise' . $q, $wer, $rechte))[0]), true) ?? [];
+check(!array_key_exists('team', $voll('erika', 'vorlegen', '')) && !array_key_exists('team', $voll('ben', 'lesen,schreiben,vidieren')), 'Kachel nur auf Nachfrage und nur mit „vorlegen“');
+db($dir)->exec("UPDATE lesepflicht SET gelesen = 0, frist = '2099-12-31' WHERE login = 'ben'");
+$k = $voll('erika', 'vorlegen')['team'][0] ?? [];
+check(($k['titel'] ?? '') === 'QM gelesen' && $k['stufe'] === 'warn' && str_contains($k['text'], 'Ben Beispiel: ') && $k['link'] === '/qm/handbuch' && in_array('Ben Beispiel', $k['zeilen'][0]['personen'], true)
+    && preg_match('#^/qm/dokument/[0-9]+$#', $k['zeilen'][0]['link']) === 1 && str_contains($k['zeilen'][0]['titel'], ', Version ') && str_contains($k['zeilen'][0]['marke'], ' offen'), 'Kachel „QM gelesen“ mit Namen: ' . json_encode($k, JSON_UNESCAPED_UNICODE));
+db($dir)->exec("UPDATE lesepflicht SET frist = '2020-01-01' WHERE login = 'ben'");
+$k = $voll('erika', 'vorlegen')['team'][0];
+check($k['stufe'] === 'err' && $k['zeilen'][0]['marke'] === 'überfällig', 'überfällige Frist rot');
+db($dir)->exec("UPDATE lesepflicht SET gelesen = 1");
+$k = $voll('erika', 'vorlegen')['team'][0];
+check($k['wert'] === 'alles gelesen' && $k['stufe'] === 'ok' && $k['zeilen'] === [], 'alles gelesen');
+
 check(str_contains(aufruf($dir, '/qm/hinweise', 'anna', ''), '#CODE=403') && str_contains(aufruf($dir, '/qm/hinweise', 'anna', 'lesen', 'mitarbeiter', ['x' => '1']), '#CODE=405'), 'Hinweise nur mit Zugang und nur lesend');
 
 echo "qm seiten: alle Tests grün\n";
