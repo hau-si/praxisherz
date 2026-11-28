@@ -74,11 +74,11 @@ final class KienzleModul {
             'csrf' => '', 'updates' => $m['zaehler']['updates'], 'module' => $m['zaehler']['module'], 'sicherung' => $m['zaehler']['sicherung'], 'einrichtung' => $m['zaehler']['einrichtung'],
             'offenLogo' => $m['admin'] && $m['zaehler']['einrichtung'] > 0, 'offen' => $m['offen'],
             'pfad' => (string)parse_url((string)($this->server['REQUEST_URI'] ?? '/'), PHP_URL_PATH)];
-        foreach ($nav['appmeta'] as $href => $meta) $nav['appmeta'][$href]['todo'] = in_array($href, $m['todo'], true);
+        foreach ($nav['appmeta'] as $href => $meta) $nav['appmeta'][$href]['todo'] = count(array_keys($m['todo'], $href, true));
         return \Kienzle\Core\View::page($titel, $inhalt, $nav, $this->praxis()['name'], null, $extra);
     }
 
-    /** Praxisdaten der Basis (Praxis → Praxis): name, street, city, contact; leer, wenn keine mitgeliefert wurden. */
+    /** Praxisdaten der Basis (Einrichtung → Praxisdaten): name, street, city, contact; leer, wenn keine mitgeliefert wurden. */
     public function praxis(): array {
         $d = json_decode(rawurldecode((string)($this->server['KIENZLE_PRAXIS'] ?? '')), true);
         $out = [];
@@ -96,7 +96,7 @@ final class KienzleModul {
         return is_array($d) && is_string($d['id'] ?? null) && is_string($d['name'] ?? null) ? ['id' => $d['id'], 'name' => $d['name'], 'online' => ($d['online'] ?? false) === true] : null;
     }
 
-    /** Kontodaten und Steuerangaben der Basis (Praxis → Praxis): holder, iban, bic, bank_name, tax_id, small_business. */
+    /** Kontodaten und Steuerangaben der Basis (Einrichtung → Praxisdaten): holder, iban, bic, bank_name, tax_id, small_business. */
     public function stammdaten(): array {
         $d = json_decode(rawurldecode((string)($this->server['KIENZLE_PRAXIS'] ?? '')), true);
         $out = [];
@@ -183,8 +183,8 @@ final class KienzleModul {
     private function nachrichtAblegen(array $auftrag): string {
         $n = $this->verbindung('nachrichten');
         if (!$n || !is_dir((string)($n['ausgang'] ?? ''))) throw new RuntimeException('Der Nachrichten-Ausgang der Basis ist für dieses Modul nicht eingerichtet.');
-        if (!($n[$auftrag['art']] ?? false)) throw new RuntimeException($auftrag['art'] === 'sms' ? 'SMS ist in der Basis nicht eingerichtet (Praxis → Verbindungen).'
-            : 'E-Mail ist in der Basis nicht eingerichtet (Praxis → Verbindungen).');
+        if (!($n[$auftrag['art']] ?? false)) throw new RuntimeException($auftrag['art'] === 'sms' ? 'SMS ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).'
+            : 'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).');
         $job = date('Ymd-His') . '-' . bin2hex(random_bytes(6));
         $dir = (string)$n['ausgang'];
         $json = (string)json_encode($auftrag, JSON_UNESCAPED_UNICODE);

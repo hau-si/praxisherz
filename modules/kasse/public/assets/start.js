@@ -219,6 +219,8 @@ async function einrichtung() {
 }
 $('free-entry').onclick = frei;
 $('inv-search').addEventListener('input', anzeigen);
+// Aus der Suche der Seitenleiste: /kasse/?suche=… füllt die Namenssuche vor.
+{ const vorgabe = new URLSearchParams(location.search).get('suche'); if (vorgabe) $('inv-search').value = vorgabe.slice(0, 80); }
 $('inv-refresh').addEventListener('click', () => { liste(); tag(); });
 window.addEventListener('message', event => {
   if (event.origin !== location.origin) return;

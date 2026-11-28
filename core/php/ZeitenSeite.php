@@ -136,7 +136,7 @@ final class ZeitenSeite {
         $hp = isset($this->nutzer['homepage']); $tel = isset($this->nutzer['telefon']);
         $wo = '<h3>Wo erscheint es?</h3>'
             . V::checkbox('homepage', '1', 'Homepage (Mitteilung; Ort, Farbe und Symbol stellt man im Modul Homepage ein)' . ($hp ? '' : ' – Modul nicht installiert'), $e['homepage'])
-            . V::checkbox('google', '1', 'Google-Unternehmensprofil (Schließ- bzw. Sondertage)' . ($this->google ? '' : ' – nicht verbunden (Praxis → Verbindungen)'), (bool)($e['google'] ?? false))
+            . V::checkbox('google', '1', 'Google-Unternehmensprofil (Schließ- bzw. Sondertage)' . ($this->google ? '' : ' – nicht verbunden (Einrichtung → Verbindungen)'), (bool)($e['google'] ?? false))
             . V::checkbox('telefon', '1', 'Telefonansage statt Begrüßung' . ($e['art'] === 'sonder' ? '' : ', Anrufer werden nicht durchgestellt') . ($tel ? '' : ' – Modul nicht installiert'), $e['telefon']);
         $titel = $neu ? 'Neue Schließung' : Zeiten::titel($e);
         $o = '<section class="card"><div class="zt-titel"><h2>' . V::h($titel) . '</h2>' . ($neu ? '' : self::artTag($e['art'])) . '</div>'

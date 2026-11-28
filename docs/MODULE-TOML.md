@@ -16,7 +16,7 @@ seine Ausgabe (`--alle --json`), die die Basis als `/var/lib/kienzle/core/module
 
 ## Installation
 
-Module installiert, aktualisiert und entfernt die Basis (Betrieb → Module bzw. `sudo kienzle-module …`). Quellen: die mit
+Module installiert, aktualisiert und entfernt die Basis (Einrichtung → Module bzw. `sudo kienzle-module …`). Quellen: die mit
 der Basis gelieferten Module (`modules/<id>/` im Release der Basis, ohne `beispiel`) und GitHub-Releases `<id>-v<version>`
 mit dem Archiv `modules/<id>/…` (`scripts/release-bauen <id>`). Das Programm landet in `/opt/kienzle/<id>/releases/<version>/<id>/`
 (nur root beschreibbar), aktiv über `/opt/kienzle/<id>/current`. FastCGI-Module bekommen eine eigene php-fpm-Instanz
@@ -100,7 +100,7 @@ Rechte, die der Admin Mitarbeitern als Kästchen zuweist. Admin-Rechte je Modul 
 |---|---|---|
 | `paths` | ja | 1–20 absolute Pfade innerhalb von `/var/lib/kienzle/<id>` |
 | `snapshot` | nein | Haken, der vor der Sicherung eine stimmige Kopie erzeugt (z. B. SQLite per `VACUUM INTO`) |
-| `settings` | nein | 0–20 Dateien oder Ordner mit den Einstellungen des Moduls (innerhalb von `/var/lib/kienzle/<id>`); kommen in den verschlüsselten Export der Einstellungen (Betrieb → Sicherung) |
+| `settings` | nein | 0–20 Dateien oder Ordner mit den Einstellungen des Moduls (innerhalb von `/var/lib/kienzle/<id>`); kommen in den verschlüsselten Export der Einstellungen (Einrichtung → Sicherung) |
 
 ### `[[printers]]` – optional, höchstens 10
 
@@ -137,12 +137,12 @@ Alle Drucker der Liste teilen sich Programm, Beschreibung und Papier. Das Progra
 
 ### `[[starters]]` – optional
 
-Startkontexte für den zentralen Arbeitsplatz-Starter der Basis (Praxis → Arbeitsplätze). Nur mit `[web] protocol = "fastcgi"`. Höchstens 5 Einträge je Modul.
+Startkontexte für den zentralen Arbeitsplatz-Starter der Basis (Einrichtung → Arbeitsplätze). Nur mit `[web] protocol = "fastcgi"`. Höchstens 5 Einträge je Modul.
 
 | Feld | Pflicht | Bedeutung |
 |---|---|---|
 | `schema` | ja | URL-Schema, das T2med aufruft, `praxisherz-<name>` (Kleinbuchstaben, Ziffern, Bindestrich); über alle Module eindeutig |
-| `label` | ja | Name des Kontexts für die Anzeige der T2med-Einträge (Praxis → T2med) |
+| `label` | ja | Name des Kontexts für die Anzeige der T2med-Einträge (Einrichtung → T2med) |
 
 Das Starterprogramm sendet `POST https://<server>/starter/<modul-id>` (JSON mit `context_id`, `fhir_base_url`, `oauth_token`, `action = "launch"`).
 Die Basis prüft vorher den Starter-Schlüssel; das Modul sieht `KIENZLE_OEFFENTLICH=starter` und `KIENZLE_STARTER_GEPRUEFT=1` und antwortet mit

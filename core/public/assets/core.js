@@ -217,7 +217,7 @@ document.addEventListener('change', function (e) {
 
   // Jede Gruppe (Anwendungen, Praxis, Betrieb) ist für sich sortierbar; die Reihenfolge wird je Gruppe gemerkt.
   function sortierbar(gruppe) {
-    var name = gruppe.getAttribute('data-menu');
+    var name = gruppe.getAttribute('data-menu') || ('teil.' + gruppe.getAttribute('data-menu-teil'));
     var REIHE = name === 'anwendungen' ? 'kienzle.menu.apps' : 'kienzle.menu.reihe.' + name;
     function zeilen() { return [].slice.call(gruppe.querySelectorAll(':scope > .menu-app')); }
     if (!zeilen().length) return;
@@ -272,6 +272,7 @@ document.addEventListener('change', function (e) {
     });
   }
   gruppen.forEach(sortierbar);
+  [].slice.call(document.querySelectorAll('nav.menu .menu-unter')).forEach(sortierbar);
 
   // Gruppen: zugeklappte merken; die Gruppe mit der aktuellen Seite wird nie zugeklappt.
   if (!schmal) {
@@ -381,3 +382,81 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     zu();
   });
 });
+
+// Suche in der Seitenleiste (Entwurf A, 28.11.2026): Seiten und Einstellungen aus dem mitgelieferten Index; für Vorgänge führt ein
+// Treffer in die Suche des jeweiligen Moduls (die Basis kennt keine Patientendaten). Strg/⌘ + K setzt den Cursor ins Feld,
+// Pfeiltasten wählen, Enter öffnet, Esc schließt.
+(function () {
+  'use strict';
+  var feld = document.getElementById('menu-suche'), liste = document.getElementById('menu-treffer'), roh = document.getElementById('menu-suchindex');
+  if (!feld || !liste || !roh) return;
+  var index;
+  try { index = JSON.parse(roh.textContent || '{}'); } catch (e) { return; }
+  var aktiv = -1;
+  function norm(t) { return String(t).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss'); }
+  function passt(e, worte) { var text = norm(e[0] + ' ' + (e[2] || '') + ' ' + (e[3] || '')); return worte.every(function (w) { return text.indexOf(w) >= 0; }); }
+  function zeile(titel, ort, href) {
+    var a = document.createElement('a');
+    a.href = href; a.className = 'menu-treffer-zeile'; a.setAttribute('role', 'option');
+    var t = document.createElement('span'); t.textContent = titel; a.appendChild(t);
+    if (ort) { var o = document.createElement('small'); o.textContent = ort; a.appendChild(o); }
+    return a;
+  }
+  function titel(text) { var p = document.createElement('p'); p.textContent = text; return p; }
+  function zeigen() {
+    var q = feld.value.trim(), worte = norm(q).split(/\s+/).filter(Boolean);
+    liste.textContent = ''; aktiv = -1;
+    if (!worte.length) { liste.hidden = true; return; }
+    var seiten = (index.seiten || []).filter(function (e) { return passt(e, worte); }).slice(0, 6);
+    var einst = (index.einstellungen || []).filter(function (e) { return passt(e, worte); }).slice(0, 8);
+    if (seiten.length) { liste.appendChild(titel('Seiten')); seiten.forEach(function (e) { liste.appendChild(zeile(e[0], e[2], e[1])); }); }
+    if (einst.length) { liste.appendChild(titel('Einstellungen')); einst.forEach(function (e) { liste.appendChild(zeile(e[0], e[2], e[1])); }); }
+    if (q.length >= 2 && (index.vorgaenge || []).length) {
+      liste.appendChild(titel('Vorgänge'));
+      index.vorgaenge.forEach(function (v) { liste.appendChild(zeile('„' + q + '“ suchen', v[0], v[1].replace('%s', encodeURIComponent(q)))); });
+    }
+    if (!liste.children.length) { var leer = document.createElement('p'); leer.className = 'leer'; leer.textContent = 'Nichts gefunden.'; liste.appendChild(leer); }
+    // Die Seitenleiste schneidet Überstehendes ab: Liste fest am Bildschirm unter dem Feld ausrichten.
+    var r = feld.getBoundingClientRect();
+    liste.style.left = Math.max(8, r.left) + 'px';
+    liste.style.top = (r.bottom + 6) + 'px';
+    liste.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 20) + 'px';
+    liste.hidden = false;
+    markieren(0);
+  }
+  function zeilen() { return [].slice.call(liste.querySelectorAll('a')); }
+  function markieren(i) {
+    var z = zeilen();
+    if (!z.length) { aktiv = -1; return; }
+    aktiv = (i + z.length) % z.length;
+    z.forEach(function (a, n) { a.classList.toggle('an', n === aktiv); a.setAttribute('aria-selected', n === aktiv ? 'true' : 'false'); });
+    var l = z[aktiv];
+    if (l.offsetTop < liste.scrollTop) liste.scrollTop = l.offsetTop; else if (l.offsetTop + l.offsetHeight > liste.scrollTop + liste.clientHeight) liste.scrollTop = l.offsetTop + l.offsetHeight - liste.clientHeight;
+  }
+  feld.addEventListener('input', zeigen);
+  feld.addEventListener('focus', function () { if (feld.value.trim()) zeigen(); });
+  feld.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); markieren(aktiv + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); markieren(aktiv - 1); }
+    else if (e.key === 'Enter') { var z = zeilen(); if (z[aktiv]) { e.preventDefault(); window.location.href = z[aktiv].href; } }
+    else if (e.key === 'Escape') { feld.value = ''; liste.hidden = true; feld.blur(); }
+  });
+  document.addEventListener('click', function (e) { if (!e.target.closest || !e.target.closest('.menu-suche')) liste.hidden = true; });
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); feld.focus(); feld.select(); }
+  });
+})();
+
+// Sprungziel (#anker, z. B. aus „Zeigen“ im Kasten „Auf dieser Seite noch offen“): eingeklappte Abschnitte öffnen.
+(function () {
+  'use strict';
+  function oeffnen() {
+    var id = decodeURIComponent((window.location.hash || '').slice(1));
+    if (!id || !/^[A-Za-z][\w-]*$/.test(id)) return;
+    var ziel = document.getElementById(id);
+    for (var e = ziel; e; e = e.parentElement) if (e.tagName === 'DETAILS') e.open = true;
+    if (ziel) ziel.scrollIntoView({ block: 'start' });
+  }
+  window.addEventListener('hashchange', oeffnen);
+  oeffnen();
+})();

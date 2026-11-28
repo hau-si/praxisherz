@@ -45,7 +45,7 @@ Gemeinsame Regeln für die Oberfläche aller Module Praxisherz. Sie gelten zusä
   sagen, was er tut), kein Textknopf am Seitenende.
 - **Basis-Seiten** bekommen denselben Kopf über `V::page($titel, $inhalt, $nav, $praxis, $gruppe, ['werkzeuge' => …])` mit
   `V::reiter($href, $text, $symbol, $aktuell, $zaehler)` und `V::drehpfeil($action, $aktion, $titel, $csrf)`; die Seite wird dann
-  1400 px breit (`main.breit`). Vorbild: Betrieb → Module und Updates (Basis 0.22.0-beta.59).
+  1400 px breit (`main.breit`). Vorbild: Einrichtung → Module und Updates (Basis 0.22.0-beta.59).
 
 CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen Stildatei):
 
@@ -99,6 +99,17 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 - Seiten ohne den Rahmen der Basis (eingebettete Ansichten im `iframe`) laden `core.js` nicht; dort bis zur Umstellung `confirm`.
 - Andere Rückfragen (Stornieren, erneut senden) dürfen eine eigene Rückfrage behalten; neue bitte ebenfalls an der Stelle statt als
   Browserfenster.
+
+### Seitenleiste, Suche und offene Punkte (Basis 0.22.0-beta.70)
+
+- **Gruppen:** „Praxis“ = was täglich gebraucht wird; „Einrichtung“ = selten Gebrauchtes mit Zwischenüberschriften (Praxis und Geräte,
+  Anbindungen, System). Neue Seiten der Basis kommen in `View::MENU` an die passende Stelle.
+- **Suche:** Jede neue Seite, jeder Reiter und jede wichtige Einstellung bekommt einen Eintrag in `View::SUCHE_BASIS` bzw.
+  `View::SUCHE_MODULE` (Titel, Ziel, Ort, Suchwörter). Module mit eigener Suche nennen dort ihr Ziel mit `%s` für den Suchtext
+  (`?suche=…`); das Modul füllt damit sein Suchfeld vor.
+- **Offene Einrichtungspunkte:** Die Seitenleiste zeigt die Anzahl; die Seite selbst sagt im Kasten „Auf dieser Seite noch offen“,
+  was fehlt. Ein Punkt braucht deshalb einen `link` genau auf die Stelle (Reiter `?bereich=…`, Anker `#id`) und einen `hint`, der in
+  einem Satz sagt, was zu tun ist. Handpunkte lassen sich im Kasten bestätigen.
 
 ### Inhalt
 
