@@ -129,11 +129,11 @@ db($dir)->exec("UPDATE lesepflicht SET gelesen = 0, frist = '2099-12-31' WHERE l
 $n = $offen('ben');
 check($n > 0, 'Vorbereitung: Ben hat etwas zu lesen');
 $h = $hin('ben', 'lesen');
-check(count($h) === 1 && $h[0] === ['titel' => $n === 1 ? '1 Dokument zu lesen' : "$n Dokumente zu lesen", 'text' => 'Zur Kenntnisnahme vorgelegt', 'marke' => 'lesen', 'stufe' => 'warn', 'link' => '/qm/#mappe'],
+check(count($h) === 1 && $h[0] === ['titel' => $n === 1 ? '1 Dokument zu lesen' : "$n Dokumente zu lesen", 'text' => 'Zur Kenntnisnahme vorgelegt', 'marke' => 'lesen', 'stufe' => 'warn', 'zahl' => $n, 'link' => '/qm/#mappe'],
     'Hinweis „zu lesen“: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
 db($dir)->exec("UPDATE lesepflicht SET frist = '2020-01-01' WHERE login = 'ben'");
 $h = $hin('ben', 'lesen');
-check($h[0]['stufe'] === 'err' && $h[0]['marke'] === "$n überfällig" && !str_contains(json_encode($h), 'Notfallplan'), 'überfällige Frist rot, kein Dokumenttitel');
+check($h[0]['stufe'] === 'err' && $h[0]['zahl'] === $n && $h[0]['marke'] === "$n überfällig" && !str_contains(json_encode($h), 'Notfallplan'), 'überfällige Frist rot, kein Dokumenttitel');
 db($dir)->exec("UPDATE lesepflicht SET gelesen = 1 WHERE login = 'ben'");
 check($hin('ben', 'lesen') === [], 'nichts zu lesen: keine Hinweise');
 db($dir)->exec("UPDATE dokumente SET naechste_pruefung = '2020-01-01' WHERE gueltig IS NOT NULL AND archiviert = 0");
