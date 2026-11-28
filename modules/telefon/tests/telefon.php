@@ -130,6 +130,30 @@ wirft(fn() => Vorgaenge::loeschen('gibtsnicht'), 'Unbekannter Vorgang');
 file_put_contents("$dir/daten/kienzlefon/vorgaenge/20261126_120000_000003.json.enc", json_encode(['v' => 1, 'cipher' => 'AES-256-CBC', 'ek' => base64_encode(random_bytes(384)), 'iv' => base64_encode(random_bytes(16)), 'ct' => base64_encode(random_bytes(32)), 'sha256' => '']));
 $l = Vorgaenge::liste($k);
 check(count($l) === 2 && ($l[0]['fehler'] ?? '') !== '', 'Unlesbarer Vorgang als Fehler');
+// Systemfehler (z. B. abstürzender Whisper-Dienst): gleiche Meldungen werden zu einer Karte, die Ursache steht auf der Karte.
+$py = 'import sys; from pathlib import Path; from zoneinfo import ZoneInfo; sys.path.insert(0, sys.argv[1]);'
+    . ' from kienzlefon.crypto import TelepraxisEncryptor;'
+    . ' e = TelepraxisEncryptor(Path(sys.argv[2]), Path(sys.argv[3]), ZoneInfo("Europe/Berlin"));'
+    . ' f = lambda n, typ, msg: e.write_payload(e.error_payload(call_id=n, caller_id="unbekannt", phone="unbekannt", source_type=typ,'
+    . ' error={"code": "WORKER_FATAL", "phase": "worker", "meldung": msg, "zeit": "2026-11-28T22:59:00+01:00"}), n + "_error_20261128T225900_0100_000001");'
+    . ' [f("20261128_22%02d00_00000%d" % (50 + i, i), "kienzlefon_error", "Modell fehlt") for i in range(1, 5)];'
+    . ' f("20261128_230000_000006", "kienzlefon_error", "Anderer Fehler"); f("20261128_230100_000007", "termin", "Modell fehlt")';
+exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus2, $rc);
+check($rc === 0, 'Fehlervorgänge angelegt: ' . implode("\n", $aus2));
+Vorgaenge::dringend('20261128_225100_000001_error_20261128T225900_0100_000001', true);   // angefasste Karte bleibt
+$vorher = Vorgaenge::anzahl();
+$l = Vorgaenge::fehlerZusammenfassen(Vorgaenge::liste($k, 'neu'));
+$fehler = array_values(array_filter($l, fn($v) => $v['typ'] === 'kienzlefon_error'));
+$nach = Vorgaenge::anzahl();
+check(count($fehler) === 4 && $vorher['neu'] - $nach['neu'] === 2 && $nach['papierkorb'] - $vorher['papierkorb'] === 2, 'Gleiche Systemfehler zusammengefasst: ' . json_encode([$vorher, $nach]));
+$neueste = array_values(array_filter($fehler, fn($v) => str_starts_with($v['id'], '20261128_225400_')))[0] ?? null;
+check($neueste !== null && $neueste['stand']['mal'] === 3 && Vorgaenge::stand($neueste['id'])['mal'] === 3, 'Neueste Karte zählt mit');
+check(count(Vorgaenge::fehlerZusammenfassen(Vorgaenge::liste($k, 'neu'))) === count($l) && Vorgaenge::stand($neueste['id'])['mal'] === 3, 'Zweiter Lauf ändert nichts');
+$html = Ansicht::vorgaenge($l, 'neu', $nach, $k->csrf(), null, null, ['bereit' => true]);
+check(str_contains($html, 'Meldung der Telefonanlage') && str_contains($html, 'Modell fehlt') && str_contains($html, 'WORKER_FATAL · worker') && str_contains($html, '3-mal gemeldet')
+    && str_contains($html, 'Bitte zurückrufen') && substr_count($html, 'vorgang-sms') === 2, 'Ursache und Häufigkeit auf der Karte, SMS nur beim Anruf');
+foreach ($l as $v) if ($v['typ'] === 'kienzlefon_error') { Vorgaenge::loeschen($v['id']); }
+foreach (Vorgaenge::liste($k, 'papierkorb') as $v) if ($v['typ'] === 'kienzlefon_error') Vorgaenge::loeschen($v['id']);
 // SMS an Anrufer: Handynummer erkennen, Vorlage ohne Gesundheitsangaben, Auftrag im Nachrichten-Ausgang (nachgestellt).
 check(Vorgaenge::handynummer('01701234567') === '+491701234567' && Vorgaenge::handynummer('004915112345678') === '+4915112345678'
     && Vorgaenge::handynummer('49 170 1234567') === '+491701234567' && Vorgaenge::handynummer('+4930123456') === '' && Vorgaenge::handynummer('unbekannt') === '', 'Handynummer');
