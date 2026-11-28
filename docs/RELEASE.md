@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.65
+
+- **Praxis → Server (Entwurf B):** Reiter Name | Zustand | Neustart (`?bereich=`). „Zustand“ zeigt die Kacheln des Server-Zustands (wie auf der Startseite), „Neustart“ die beiden Knöpfe „Dienste neu starten“ und „Server neu starten“.
+- **Alle Seiten 1400 px breit** (Wunsch des Nutzers): auch Basis-Seiten ohne Knopfleiste (vorher 940 px); Fax und Terminzettel ebenfalls.
+- **Seitenleiste:** Auch die Einträge unter „Praxis“ und „Betrieb“ lassen sich wie die Anwendungen per Ziehen oder Alt + Pfeil sortieren; die Reihenfolge merkt sich der Browser je Gruppe (`localStorage` `kienzle.menu.reihe.<gruppe>`).
+- Mit Tests und im Browser der Vorschau geprüft, **nicht auf der VM**.
+
 ## 0.22.0-beta.64
 
 - Mitgeliefert: Modul Homepage 0.1.0-beta.4 mit Öffnungszeiten-Karte und Bereitschaftsdienst (Details in `modules/homepage/RELEASE.md`).
