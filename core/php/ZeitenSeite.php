@@ -27,10 +27,11 @@ final class ZeitenSeite {
         return '<a class="button' . ($an ? '' : ' secondary') . '" href="' . V::h($href) . '">' . V::h($text) . '</a>';
     }
 
-    /** Reiter oben rechts im Seitenkopf (Entwurf A, 28.11.2026): Kalender | Regelmäßige Zeiten | Feiertage | Vertretungspraxen, dazu „Schließung“. */
+    /** Reiter oben rechts im Seitenkopf (Entwurf A, 28.11.2026): Kalender | Regelmäßige Zeiten | Feiertage | Bereitschaftsdienst | Vertretungspraxen, dazu „Schließung“. */
     public static function werkzeuge(string $ansicht): string {
         return V::reiter(self::PFAD, 'Kalender', 'st:kalender', $ansicht === '') . V::reiter(self::PFAD . '?ansicht=woche', 'Regelmäßige Zeiten', 'st:zeit', $ansicht === 'woche')
-            . V::reiter(self::PFAD . '?ansicht=feiertage', 'Feiertage', 'st:stern', $ansicht === 'feiertage') . V::reiter(self::PFAD . '?ansicht=praxen', 'Vertretungspraxen', '/verwaltung/benutzer', $ansicht === 'praxen')
+            . V::reiter(self::PFAD . '?ansicht=feiertage', 'Feiertage', 'st:stern', $ansicht === 'feiertage') . V::reiter(self::PFAD . '?ansicht=dienst', 'Bereitschaftsdienst', 'st:dienst', $ansicht === 'dienst')
+            . V::reiter(self::PFAD . '?ansicht=praxen', 'Vertretungspraxen', '/verwaltung/benutzer', $ansicht === 'praxen')
             . '<a class="button mit-icon" href="' . self::PFAD . '?neu=1">' . V::icon('st:plus') . 'Schließung</a>';
     }
 
@@ -217,6 +218,47 @@ final class ZeitenSeite {
             . 'Liegt ein Feiertag in einem Urlaub, gilt die Ansage des Urlaubs.</p>' . $jahre
             . $this->form('feiertage', '<input type="hidden" name="jahr" value="' . $jahr . '">' . $land . ($f['land'] === '' ? '<p class="muted">Nach dem Speichern erscheinen die Feiertage des Landes.</p>' : '')
                 . $liste . $optionen . '<p><button>Speichern</button></p>') . '</section>';
+    }
+
+    // ---- Ärztlicher Bereitschaftsdienst (für die Öffnungszeiten-Karte der Homepage) ------------------------------------
+
+    public function dienstSeite(array $q, ?string $fehler, ?array $eingabe): string {
+        $bearb = ($q['d'] ?? '') !== '' ? $this->z->dienst((string)$q['d']) : null;
+        $d = $eingabe ?? $bearb ?? ['id' => '', 'wann' => 'mi', 'datum' => '', 'von' => '13:00', 'bis' => '19:00', 'praxis' => ''];
+        $neu = ($d['id'] ?? '') === '';
+        $praxen = [];
+        foreach ($this->z->praxen() as $p) $praxen[$p['id']] = $p;
+        $o = $this->kopf('dienst') . V::error($fehler) . '<div class="zt-grid zt-breit"><div><section class="card"><h2>Ärztlicher Bereitschaftsdienst</h2>'
+            . '<p class="muted">Erscheint auf der Homepage außerhalb der Sprechzeiten (Öffnungszeiten-Karte). Jede Woche gleich; an Feiertagen oder einzelnen Tagen abweichend. '
+            . 'Ein Eintrag mit Datum ersetzt an diesem Tag alle anderen.</p>';
+        $liste = $this->z->dienste();
+        if (!$liste) $o .= '<p class="muted">Noch kein Bereitschaftsdienst eingetragen. Außerhalb der Sprechzeiten steht dann nur der Hinweis unten.</p>';
+        else {
+            $o .= '<table class="zt-tab"><tr><th>Wann</th><th>Zeit</th><th>Praxis</th><th></th></tr>';
+            foreach ($liste as $x) {
+                $p = $praxen[$x['praxis']] ?? null;
+                $o .= '<tr><td>' . V::h(Zeiten::wannText($x['wann'], $x['datum'])) . '</td><td>' . V::h($x['von'] . '–' . $x['bis']) . ($x['bis'] <= $x['von'] ? ' <span class="muted">(bis Folgetag)</span>' : '')
+                    . '</td><td>' . ($p ? V::h($p['name']) . ($p['telefon'] !== '' ? '<br><span class="muted">' . V::h($p['telefon']) . '</span>' : '') : '<span class="muted">Praxis fehlt</span>') . '</td>'
+                    . '<td><a class="button secondary small" href="' . self::PFAD . '?ansicht=dienst&amp;d=' . rawurlencode($x['id']) . '">Bearbeiten</a></td></tr>';
+            }
+            $o .= '</table>';
+        }
+        $o .= '<p><a class="button secondary" href="' . self::PFAD . '?ansicht=dienst">+ Eintrag</a></p>'
+            . $this->form('notdienst', V::input('notdienst', 'Hinweis unter der Karte (immer sichtbar; leer = keiner)', 'text', $this->z->notdienst(), 'maxlength="160"') . '<p><button>Hinweis speichern</button></p>')
+            . '</section></div><div><section class="card"><h2>' . ($neu ? 'Neuer Eintrag' : 'Eintrag ändern') . '</h2>';
+        $wann = '<label>Wann<select name="wann">';
+        foreach ([...array_keys(Zeiten::TAGE), 'feiertag', 'datum'] as $w) $wann .= '<option value="' . $w . '"' . ($d['wann'] === $w ? ' selected' : '') . '>' . V::h(Zeiten::wannText($w)) . '</option>';
+        $wann .= '</select></label>';
+        $auswahl = '<label>Praxis<select name="praxis" required><option value="">Bitte wählen</option>';
+        foreach ($praxen as $p) $auswahl .= '<option value="' . V::h($p['id']) . '"' . ($p['id'] === $d['praxis'] ? ' selected' : '') . '>' . V::h($p['name'] . ($p['telefon'] !== '' ? ' · ' . $p['telefon'] : '')) . '</option>';
+        $auswahl .= '</select></label>';
+        $o .= $this->form('dienst', ($neu ? '' : '<input type="hidden" name="id" value="' . V::h($d['id']) . '">') . $wann
+            . V::input('datum', 'Datum (nur bei „an einem Datum“)', 'date', $d['datum'])
+            . '<div class="zt-reihe">' . V::input('von', 'Von', 'time', $d['von'], 'required') . V::input('bis', 'Bis (früher als „Von“ = über Nacht)', 'time', $d['bis'], 'required') . '</div>'
+            . ($praxen ? $auswahl : '<p class="muted"><strong>Noch keine Vertretungspraxis angelegt.</strong></p>')
+            . '<p class="muted small">Praxen pflegt man unter <a href="' . self::PFAD . '?ansicht=praxen">Vertretungspraxen</a>.</p><p><button>Speichern</button></p>');
+        if (!$neu) $o .= $this->form('dienst-loeschen', '<input type="hidden" name="id" value="' . V::h($d['id']) . '"><button class="danger">Eintrag löschen</button>', 'inline');
+        return $o . '</section></div></div>';
     }
 
     // ---- Vertretungspraxen ------------------------------------------------------------------------------------------

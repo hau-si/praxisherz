@@ -2,12 +2,12 @@
 declare(strict_types=1);
 namespace KienzleHomepage;
 
-/** SQLite-Datenbank des Moduls (Mitteilungen, Bereitschaftsdienste, Einstellungen); Schema über user_version. Keine Patientendaten. */
+/** SQLite-Datenbank des Moduls (Mitteilungen, Einstellungen); Schema über user_version. Keine Patientendaten. */
 final class Speicher {
     public static string $data = '/var/lib/kienzle/homepage';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 4;
+    public const VERSION = 5;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/homepage.db';
@@ -99,6 +99,11 @@ final class Speicher {
             )');
             $pdo->exec('DROP TABLE dienste');
             $pdo->exec('ALTER TABLE dienste_neu RENAME TO dienste');
+        }
+        if ($v < 5) {
+            // Bereitschaftsdienst und Hinweis pflegt die Basis (Praxis → Öffnungszeiten → Bereitschaftsdienst)
+            $pdo->exec('DROP TABLE IF EXISTS dienste');
+            $pdo->exec("DELETE FROM einstellungen WHERE name = 'notdienst'");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

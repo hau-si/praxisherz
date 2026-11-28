@@ -478,6 +478,7 @@ main.modul { max-width: 940px; }
 .zt-kopf { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
 .zt-kopf a.button:last-child { margin-left: auto; }
 .zt-grid { display: grid; grid-template-columns: minmax(280px, 340px) 1fr; gap: 18px; align-items: start; }
+.zt-grid.zt-breit { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
 .zt-monat { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .zt-monat h2 { flex: 1; text-align: center; margin: 0; }
 .zt-monat a.button.small { min-height: 32px; padding: 4px 12px; }

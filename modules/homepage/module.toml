@@ -4,9 +4,9 @@
 [module]
 id = "homepage"
 name = "Homepage"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 core_api = "2"
-description = "WordPress-Homepage der Praxis: Mitteilungen (Impfstoff lieferbar, freier Text) und automatisch Urlaub, Vertretung, Feiertage und Sonderöffnungen aus Praxis → Öffnungszeiten; Öffnungszeiten-Karte mit Bereitschaftsdienst. Je Mitteilung Zeitraum und Ort (Leiste, Kasten, Fenster, Kurzcode)."
+description = "WordPress-Homepage der Praxis: eigene Mitteilungen (Impfstoff, freier Text) und automatisch Urlaub, Vertretung, Feiertage und Sonderöffnungen aus Praxis → Öffnungszeiten; Öffnungszeiten-Karte mit Bereitschaftsdienst. Je Mitteilung Zeitraum und Ort."
 
 [system]
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-curl", "php-zip", "php-mbstring"]
@@ -28,10 +28,6 @@ required = false
 [[rights]]
 id = "mitteilungen"
 label = "Homepage: Mitteilungen anlegen, ändern, ein- und ausschalten"
-
-[[rights]]
-id = "oeffnungszeiten"
-label = "Homepage: Bereitschaftsdienst für die Öffnungszeiten-Karte pflegen"
 
 [backup]
 paths = ["/var/lib/kienzle/homepage"]

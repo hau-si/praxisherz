@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.66
+
+- **Ärztlicher Bereitschaftsdienst jetzt unter Praxis → Öffnungszeiten** (neuer Reiter „Bereitschaftsdienst“, Wunsch des Nutzers): Einträge jede Woche gleich, an Feiertagen oder an einem Datum (ersetzt an diesem Tag alle anderen), „Bis“ früher als „Von“ = über Nacht; Praxis aus den Vertretungspraxen; Hinweis unter der Karte (Vorgabe „Ärztlicher Bereitschaftsdienst: 116 117“, leer = keiner). Dienste an vergangenen Tagen fallen nach einer Woche weg. Eine Praxis, die beim Bereitschaftsdienst steht, lässt sich nicht löschen.
+- Die Verbindung `zeiten` enthält dazu `dienste` (wann, datum, von, bis, praxis) und `notdienst`; das Modul Homepage zeigt daraus die Öffnungszeiten-Karte.
+- Mitgeliefert: Modul Homepage 0.1.0-beta.6. Bildschirmfoto „bereitschaftsdienst“ und README ergänzt.
+- Mit Tests und in der lokalen Vorschau geprüft, **nicht auf der VM**.
+
 ## 0.22.0-beta.65
 
 - **Vertretungspraxen gibt es nur noch unter Praxis → Öffnungszeiten** (Wunsch des Nutzers): Die Verbindung `zeiten` enthält jetzt die ganze Liste (`praxen` mit `id`, Name, Anschrift, Telefon, Zusatz); das Modul Homepage pflegt keine eigene mehr und wählt den Bereitschaftsdienst aus dieser Liste.

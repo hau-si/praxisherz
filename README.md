@@ -56,6 +56,10 @@ Alle Bilder zeigen erfundene Beispieldaten (Praxis Beispiel, example.org); neu e
 
 ![Feiertage](docs/screenshots/feiertage.png)
 
+Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder einzelnen Tagen abweichend) steht ebenfalls dort; die Öffnungszeiten-Karte der Homepage zeigt ihn außerhalb der Sprechzeiten.
+
+![Bereitschaftsdienst](docs/screenshots/bereitschaftsdienst.png)
+
 **Verbindungen:** Zugänge, die mehrere Module brauchen (T2med, E-Mail, SMS, Letterxpress, Ablage per SFTP oder SMB), werden einmal eingetragen; ein Modul bekommt nur die, die es anmeldet.
 
 ![Verbindungen](docs/screenshots/verbindungen.png)
@@ -140,7 +144,7 @@ Alle Bilder zeigen erfundene Beispieldaten (Praxis Beispiel, example.org); neu e
 
 ![Homepage-Mitteilungen](docs/screenshots/homepage-mitteilungen.png)
 
-**Homepage – Öffnungszeiten:** Eine Karte für die Homepage (`[praxisherz_oeffnungszeiten]`) zeigt immer die Sprechzeiten aus Praxis → Öffnungszeiten und darüber, ob die Praxis gerade geöffnet hat, Mittagspause macht oder wann sie wieder öffnet. Außerhalb der Sprechzeiten steht der gerade zuständige ärztliche Bereitschaftsdienst (jede Woche gleich, an Feiertagen oder einzelnen Tagen abweichend), bei Urlaub die Vertretung.
+**Homepage – Öffnungszeiten:** Eine Karte für die Homepage (`[praxisherz_oeffnungszeiten]`) zeigt immer die Sprechzeiten aus Praxis → Öffnungszeiten und darüber, ob die Praxis gerade geöffnet hat, Mittagspause macht oder wann sie wieder öffnet. Außerhalb der Sprechzeiten steht der gerade zuständige ärztliche Bereitschaftsdienst (gepflegt unter Praxis → Öffnungszeiten), bei Urlaub die Vertretung.
 
 ![Homepage-Öffnungszeiten](docs/screenshots/homepage-oeffnungszeiten.png)
 

@@ -32,8 +32,8 @@ function hp_weiter(string $ziel, string $ok = '', string $fehler = '', string $a
 
 try {
     $k = hp_modul();
-    $r = ['mitteilungen' => $k->recht('mitteilungen'), 'oeffnungszeiten' => $k->recht('oeffnungszeiten'), 'admin' => $k->istAdmin()];
-    if (!$r['mitteilungen'] && !$r['oeffnungszeiten']) $k->verweigern();
+    $r = ['mitteilungen' => $k->recht('mitteilungen'), 'admin' => $k->istAdmin()];
+    if (!$r['mitteilungen'] && !$r['admin']) $k->verweigern();
     $wer = $k->benutzer();
     if ($wer === '') $k->verweigern();
     Ansicht::$r = $r;
@@ -133,21 +133,6 @@ try {
                     Zeiten::speichern($_POST);
                     Homepage::nachAenderung($k);
                     hp_weiter($base . '/', 'zeiten');
-                case 'dienst-speichern':
-                    $darf($r['oeffnungszeiten']);
-                    Oeffnung::dienstSpeichern($id, $_POST);
-                    Homepage::nachAenderung($k);
-                    hp_weiter($base . '/oeffnungszeiten', 'dienst', '', '#dienst');
-                case 'dienst-loeschen':
-                    $darf($r['oeffnungszeiten']);
-                    Oeffnung::dienstLoeschen($id);
-                    Homepage::nachAenderung($k);
-                    hp_weiter($base . '/oeffnungszeiten', 'dienst-weg', '', '#dienst');
-                case 'notdienst':
-                    $darf($r['oeffnungszeiten']);
-                    Oeffnung::notdienstSpeichern((string)($_POST['notdienst'] ?? ''));
-                    Homepage::nachAenderung($k);
-                    hp_weiter($base . '/oeffnungszeiten', 'notdienst', '', '#dienst');
                 case 'einrichten':
                     $darf($r['admin']);
                     Homepage::einrichten($k, (string)($_POST['url'] ?? ''), (string)($_POST['schluessel'] ?? ''));
@@ -162,8 +147,7 @@ try {
             }
         } catch (InvalidArgumentException $e) {
             $zurueck = ($rel === '/' && $id ? $base . '/?id=' . $id : $hier);
-            if ($aktion === 'dienst-speichern') $zurueck = $base . '/oeffnungszeiten?dienst=' . ($id ?: 'neu');
-            hp_weiter($zurueck, '', $e->getMessage(), $rel === '/' && $id ? '#m' . $id : ($rel === '/oeffnungszeiten' ? '#dienst' : ''));
+            hp_weiter($zurueck, '', $e->getMessage(), $rel === '/' && $id ? '#m' . $id : '');
         }
     }
 
@@ -176,7 +160,7 @@ try {
     $inhalt = match ($rel) {
         '/' => Ansicht::start($_GET, $meldung),
         '/einrichtung' => Ansicht::einrichtung($meldung),
-        '/oeffnungszeiten' => Ansicht::oeffnungszeiten($_GET, $meldung, Oeffnung::woche($k), Oeffnung::fuerHomepage($k)),
+        '/oeffnungszeiten' => Ansicht::oeffnungszeiten($meldung, Oeffnung::woche($k), Oeffnung::fuerHomepage($k), Oeffnung::dienste($k), Oeffnung::notdienst($k)),
     };
     echo $k->rahmen('Homepage', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf(), $rel === '/oeffnungszeiten')]);
 } catch (Throwable $e) {

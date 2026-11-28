@@ -4,15 +4,14 @@ namespace KienzleHomepage;
 
 /** HTML der Seiten (Entwurf B2: Mitteilungen links als Ausklappzeilen, Vorschau rechts). Vertretungspraxen pflegt nur die Basis (Praxis → Öffnungszeiten). */
 final class Ansicht {
-    /** @var array{mitteilungen:bool,oeffnungszeiten:bool,admin:bool} */
-    public static array $r = ['mitteilungen' => false, 'oeffnungszeiten' => false, 'admin' => false];
+    /** @var array{mitteilungen:bool,admin:bool} */
+    public static array $r = ['mitteilungen' => false, 'admin' => false];
     public static string $csrf = '';
     public static string $praxisName = '';
 
     private const MELDUNGEN = [
         'angelegt' => 'Mitteilung angelegt.', 'gespeichert' => 'Gespeichert.', 'zeiten' => 'Einstellungen für die automatischen Mitteilungen gespeichert.', 'an' => 'Eingeschaltet.', 'aus' => 'Ausgeschaltet.', 'geloescht' => 'Mitteilung gelöscht.',
         'uebertragen' => 'An die Homepage übertragen.',
-        'dienst' => 'Bereitschaftsdienst gespeichert.', 'dienst-weg' => 'Eintrag gelöscht.', 'notdienst' => 'Hinweis gespeichert.',
         'eingerichtet' => 'Verbindung gespeichert.', 'getrennt' => 'Verbindung zur Homepage getrennt.',
     ];
     private const TAG = ['vertretung' => 'hp-vert', 'impfstoff' => 'hp-impf', 'oeffnungszeiten' => 'hp-zeit', 'frei' => ''];
@@ -301,8 +300,7 @@ final class Ansicht {
         return $o . '</div>';
     }
 
-    public static function oeffnungszeiten(array $get, string $meldung, ?array $woche, ?array $daten): string {
-        $darf = self::$r['oeffnungszeiten'];
+    public static function oeffnungszeiten(string $meldung, ?array $woche, ?array $daten, array $dienste, string $notdienst): string {
         $o = '<div class="hp">' . self::seitenkopf('oeffnungszeiten', 'Öffnungszeiten') . $meldung . '<div class="hp-zwei"><div class="hp-links">';
 
         $o .= '<section class="card"><div class="hp-listenkopf"><div><h2>Reguläre Sprechzeiten</h2><p class="muted hp-klein">Gepflegt zentral unter Praxis → Öffnungszeiten, '
@@ -319,52 +317,22 @@ final class Ansicht {
         }
         $o .= '</section>';
 
-        $o .= '<section class="card hp-liste" id="dienst"><div class="hp-listenkopf"><div><h2>Ärztlicher Bereitschaftsdienst</h2><p class="muted hp-klein">Jede Woche gleich; an Feiertagen '
-            . 'oder einzelnen Tagen abweichend. Ein Eintrag mit Datum ersetzt an diesem Tag alle anderen.</p></div>'
-            . ($darf ? '<a class="button primary" href="' . self::h(self::u('/oeffnungszeiten', ['dienst' => 'neu'])) . '#dienst">+ Eintrag</a>' : '') . '</div>';
-        $wahl = (string)($get['dienst'] ?? '');
-        if ($darf && ($wahl === 'neu' || ctype_digit($wahl))) {
-            $d = $wahl === 'neu' ? null : Oeffnung::dienst((int)$wahl);
-            $d ??= ['id' => 0, 'wann' => 'mi', 'datum' => '', 'von' => '13:00', 'bis' => '19:00', 'praxis' => ''];
-            $praxen = Praxen::alle();
-            $o .= '<form method="post" class="box hp-dienstform" action="' . self::h(self::u('/oeffnungszeiten')) . '">' . self::csrfFeld() . '<input type="hidden" name="id" value="' . (int)$d['id'] . '">'
-                . '<h3>' . ($d['id'] ? 'Eintrag ändern' : 'Neuer Eintrag') . '</h3><div class="hp-raster">'
-                . '<div><label for="d-wann">Wann</label><select id="d-wann" name="wann">';
-            foreach ([...array_keys(Oeffnung::TAGE), 'feiertag', 'datum'] as $w) $o .= '<option value="' . $w . '"' . ($d['wann'] === $w ? ' selected' : '') . '>' . self::h(Oeffnung::wannText($w)) . '</option>';
-            $o .= '</select></div><div data-wann="datum"><label for="d-datum">Datum</label><input type="date" id="d-datum" name="datum" value="' . self::h($d['datum']) . '"></div>'
-                . '<div><label for="d-von">Von</label><input type="time" id="d-von" name="von" required value="' . self::h($d['von']) . '"></div>'
-                . '<div><label for="d-bis">Bis <span class="muted">(früher als „Von“ = über Nacht)</span></label><input type="time" id="d-bis" name="bis" required value="' . self::h($d['bis']) . '"></div></div>'
-                . '<label for="d-praxis">Praxis</label>';
-            if (!$praxen) $o .= '<p class="muted">Noch keine Vertretungspraxen angelegt. <a href="' . Praxen::LINK . '">Unter Praxis → Öffnungszeiten anlegen</a></p>';
-            else {
-                $o .= '<select id="d-praxis" name="praxis" required><option value="">Bitte wählen</option>';
-                foreach ($praxen as $p) $o .= '<option value="' . self::h($p['id']) . '"' . ($p['id'] === $d['praxis'] ? ' selected' : '') . '>' . self::h($p['name'] . ($p['telefon'] !== '' ? ' · ' . $p['telefon'] : '')) . '</option>';
-                $o .= '</select>';
-            }
-            $o .= '<p class="muted hp-klein">Die Liste der Praxen pflegt man unter <a href="' . Praxen::LINK . '">Praxis → Öffnungszeiten → Vertretungspraxen</a>.</p>'
-                . '<div class="row-buttons"><button name="aktion" value="dienst-speichern">Speichern</button><a class="button secondary" href="' . self::h(self::u('/oeffnungszeiten')) . '">Abbrechen</a></div></form>';
-        }
-        $liste = Oeffnung::dienste();
+        // Bereitschaftsdienst: gepflegt in Praxis → Öffnungszeiten → Bereitschaftsdienst (Basis); hier nur zur Übersicht.
+        $o .= '<section class="card hp-liste" id="dienst"><div class="hp-listenkopf"><div><h2>Ärztlicher Bereitschaftsdienst</h2><p class="muted hp-klein">Gepflegt zentral unter '
+            . 'Praxis → Öffnungszeiten → Bereitschaftsdienst: jede Woche gleich, an Feiertagen oder einzelnen Tagen abweichend.</p></div>'
+            . '<a class="button secondary" href="/verwaltung/zeiten?ansicht=dienst">Ändern</a></div>';
         $praxen = Praxen::nachId();
-        if (!$liste) $o .= '<p class="muted">Noch kein Bereitschaftsdienst eingetragen. Außerhalb der Sprechzeiten steht dann nur der Hinweis unten.</p>';
+        if (!$dienste) $o .= '<p class="muted">Noch kein Bereitschaftsdienst eingetragen. Außerhalb der Sprechzeiten steht dann nur der Hinweis.</p>';
         else {
-            $o .= '<table class="hp-tabelle"><thead><tr><th>Wann</th><th>Zeit</th><th>Praxis</th>' . ($darf ? '<th></th>' : '') . '</tr></thead><tbody>';
-            foreach ($liste as $d) {
+            $o .= '<table class="hp-tabelle"><thead><tr><th>Wann</th><th>Zeit</th><th>Praxis</th></tr></thead><tbody>';
+            foreach ($dienste as $d) {
                 $p = $praxen[$d['praxis']] ?? null;
                 $o .= '<tr><td>' . self::h(Oeffnung::wannText($d['wann'], $d['datum'])) . '</td><td class="hp-nowrap">' . self::h($d['von'] . '–' . $d['bis']) . ($d['bis'] <= $d['von'] ? ' <span class="muted">(bis Folgetag)</span>' : '')
-                    . '</td><td>' . ($p ? self::h($p['name']) . ($p['telefon'] !== '' ? '<br><span class="muted">' . self::h($p['telefon']) . '</span>' : '') : '<span class="muted">nicht mehr in der Liste (Praxis → Öffnungszeiten)</span>') . '</td>';
-                if ($darf) {
-                    $o .= '<td class="hp-aktionen"><a class="button secondary" href="' . self::h(self::u('/oeffnungszeiten', ['dienst' => $d['id']])) . '#dienst">Bearbeiten</a>'
-                        . '<form method="post" class="inline" action="' . self::h(self::u('/oeffnungszeiten')) . '">' . self::csrfFeld() . '<input type="hidden" name="id" value="' . $d['id'] . '">'
-                        . '<button name="aktion" value="dienst-loeschen" class="danger" data-frage="Diesen Eintrag löschen?">Löschen</button></form></td>';
-                }
-                $o .= '</tr>';
+                    . '</td><td>' . ($p ? self::h($p['name']) . ($p['telefon'] !== '' ? '<br><span class="muted">' . self::h($p['telefon']) . '</span>' : '') : '<span class="muted">Praxis fehlt</span>') . '</td></tr>';
             }
             $o .= '</tbody></table>';
         }
-        $o .= '<form method="post" class="hp-notdienst" action="' . self::h(self::u('/oeffnungszeiten')) . '">' . self::csrfFeld()
-            . '<label for="d-not">Hinweis unter der Karte <span class="muted">(immer sichtbar; leer = keiner)</span></label><div class="name-row"><input id="d-not" name="notdienst" maxlength="160" value="'
-            . self::h(Oeffnung::notdienst()) . '"' . ($darf ? '' : ' disabled') . '>' . ($darf ? '<button name="aktion" value="notdienst">Speichern</button>' : '') . '</div></form></section>';
+        $o .= '<p class="muted">Hinweis unter der Karte: ' . ($notdienst !== '' ? self::h($notdienst) : 'keiner') . '</p></section>';
 
         $o .= '<section class="card"><h2>Auf der Homepage einbinden</h2><p>In WordPress in eine Seite oder ein Widget schreiben (Plugin „Praxisherz-Hinweise“ ab Version 0.3.0):</p>'
             . '<div class="hp-code"><code>[praxisherz_oeffnungszeiten]</code><button type="button" class="secondary" data-kopieren="[praxisherz_oeffnungszeiten]">Kopieren</button></div>'

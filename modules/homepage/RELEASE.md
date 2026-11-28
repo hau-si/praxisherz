@@ -1,5 +1,11 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.6
+
+- **Bereitschaftsdienst wird in der Basis gepflegt** (Praxis → Öffnungszeiten → Bereitschaftsdienst, Wunsch des Nutzers). Die Seite „Öffnungszeiten“ im Modul zeigt die Dienste und den Hinweis nur noch zur Übersicht, mit „Ändern“ zur Basis; die Öffnungszeiten-Karte auf der Homepage bekommt sie wie bisher.
+- Das Recht `oeffnungszeiten` entfällt; die Seite sieht jeder mit Zugang zum Modul. Datenbank Schema 5: Tabelle `dienste` und der eigene Hinweis entfernt (es war noch nichts eingetragen).
+- Plugin unverändert (0.3.0). Braucht Basis 0.22.0-beta.66. Geprüft mit Tests und in der lokalen Vorschau; **nicht mit echtem WordPress und nicht auf der VM geprüft.**
+
 ## 0.1.0-beta.5
 
 - **Keine eigene Liste der Vertretungspraxen mehr** (Wunsch des Nutzers): Seite und Knopf „Vertretungspraxen“ und das Recht `praxen` entfallen. Die Praxen kommen aus **Praxis → Öffnungszeiten → Vertretungspraxen** der Basis; der Bereitschaftsdienst wählt daraus (Link dorthin im Formular). Steht eine Praxis dort nicht mehr, zeigt die Liste der Dienste „nicht mehr in der Liste“.
