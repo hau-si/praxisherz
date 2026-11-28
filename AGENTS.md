@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 28.11.2026)
 
-**Stand:** Basis 0.22.0-beta.76, Kasse (`kasse`) 2.3.4-beta.73, Terminzettel 1.3.0-beta.29, Signatur 0.1.0-beta.57, Telefon 0.1.0-beta.39, Fax 0.1.0-beta.22, QM (`qm`) 0.1.0-beta.6, Aufgaben (`tasks`) 0.1.0-beta.4, Homepage (`homepage`) 0.1.0-beta.7, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.77, Kasse (`kasse`) 2.3.4-beta.74, Terminzettel 1.3.0-beta.30, Signatur 0.1.0-beta.57, Telefon 0.1.0-beta.40, Fax 0.1.0-beta.23, QM (`qm`) 0.1.0-beta.6, Aufgaben (`tasks`) 0.1.0-beta.4, Homepage (`homepage`) 0.1.0-beta.8, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -149,6 +149,14 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 - Hauptweg am PC ist der Praxisherz-Agent (Paket unter Praxis → Arbeitsplätze). Handanleitungen (Zertifikat, virtuelle Drucker, T2med-Adresse von Hand) bleiben als Notweg, aber **eingeklappt** (`<details class="how">` „Von Hand einrichten (ohne Agent, Mac/Linux oder wenn etwas schiefgeht)“), davor ein offener Satz zum Agent. Neue Hilfetexte bitte genauso.
 - Menüwege in Texten wie in der Seitenleiste (seit Basis beta.71): „Praxis → Öffnungszeiten/Benutzer und Gruppen/Drucker“, „Einrichtung → Praxisdaten/Arbeitsplätze/Server/T2med/Verbindungen/Dienste/Sicherung/Updates/Module/Sicherheit“, „Startseite → Einrichtung“ – nicht mehr „Verwaltung → …“ oder „Betrieb → …“.
 - Einrichtungs-Überblick der Basis: ein Punkt „Praxisherz-Agent auf allen Arbeitsplätzen installiert“ (Schlüssel `starter`) statt Zertifikat/Drucker/Starter einzeln; ohne Modul mit `[[starters]]` nur der Zertifikatspunkt (`ca`).
+
+### Neu am 28.11.2026 nachts (Basis beta.77, Auswahl des Nutzers)
+
+- **Anrede überall „Sie“** (Basis, Kasse, Telefon; auch E-Mails). Neue Texte nie duzen.
+- **Kasse (beta.74):** kein `alert()` mehr; `meldung(text, ok)` in `start.js`/`vorgaenge.js` (Kasten `#ks-meldung`, „(HTTP n)“ hinter „Details“), `message()` in `app.js`.
+- **Fax (beta.23):** Löschen im Eingang verschiebt nach `<daten>/papierkorb` (`Fax::PAPIERKORB_TAGE` = 7, `eingangWiederherstellen`, `papierkorbLoeschen`, Ansicht `?papierkorb=1`).
+- **Terminzettel (beta.30, jetzt `core_api = "2"`) und Homepage (beta.8) melden Hinweise** (`Seite::hinweise`: letzter Druck mit Fehler, höchstens 3 Tage; `Homepage::hinweise`: Übertragung fehlgeschlagen/ausstehend). Damit melden alle Module außer Beispiel.
+- **Port 80 (Basis beta.77):** `nginx.py` leitet auf https weiter (ohne Servernamen `return 444`), `firewall.py` `UMLEITUNG_PORT = 80` für dieselben Netze wie 443, `manifest.py` `RESERVED_PORTS`. `install.sh`: `trap abbruch ERR` mit `schritt=…` je Abschnitt (neuer Abschnitt ⇒ `schritt` setzen), `netz_pruefen` vor apt. Nicht auf der VM geprüft.
 
 ### Fallen aus der Praxis (nicht wieder hineintappen)
 

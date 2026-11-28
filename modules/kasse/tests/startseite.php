@@ -167,4 +167,10 @@ check(str_starts_with($xlsx, 'PK') && strlen($xlsx) > 1000, 'Excel-Liste ungült
 check(str_starts_with($vg->workbook('tag', date('Y-m-d'), 'igel', 'cash'), 'PK') && str_starts_with($vg->workbook('tag', date('Y-m-d'), 't2med', 'card'), 'PK'), 'Excel mit Filter Zahlungsart fehlerhaft');
 check(isset($byNum['RE2026-0050']['net_cents'], $byNum['RE2026-0050']['vat_cents']), 'Netto/MwSt. fehlen in den Vorgängen');
 check($vg->filename('monat', '2026-03-05') === 'Vorgaenge-2026-03.xlsx', 'Dateiname falsch');
+// Meldungen erscheinen an der Stelle, nicht als Browser-Fenster; technische Angaben stehen hinter „Details“.
+foreach (['start.js', 'vorgaenge.js'] as $js) {
+    $quelle = (string)file_get_contents(dirname(__DIR__) . '/public/assets/' . $js);
+    check(!preg_match('/\\balert\\(/', $quelle) && str_contains($quelle, 'function meldung(text, ok = false)') && str_contains($quelle, "s.textContent = 'Details'"), "$js: Meldung an der Stelle statt alert()");
+}
+check(!preg_match('/\\balert\\(/', (string)file_get_contents(dirname(__DIR__) . '/public/assets/app.js')), 'app.js ohne alert()');
 echo "Startseite der Kasse: ok\n";

@@ -44,6 +44,14 @@ try {
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 
+    if ($rel === '/hinweise') {
+        // Für Seitenleiste und „Mein Überblick“ der Basis: Stand der Übertragung an die Homepage (keine Inhalte).
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
+        echo json_encode(['hinweise' => Homepage::hinweise(hp_basis())], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
         $types = ['css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8'];
         $ext = strtolower(pathinfo($m[1], PATHINFO_EXTENSION));

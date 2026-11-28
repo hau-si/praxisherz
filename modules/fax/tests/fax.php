@@ -154,6 +154,16 @@ wirft(fn() => Fax::pdfPfad('eingang', '../telefonbuch.sqlite'), 'PDF-Pfad geprü
 wirft(fn() => Fax::pdfPfad('system', 'x.pdf'), 'Art geprüft');
 Fax::eingangLoeschen($ein[0]['name']);
 check(Fax::eingang() === [], 'Fax gelöscht');
+// Papierkorb: gelöschte Faxe bleiben PAPIERKORB_TAGE wiederherstellbar
+$korb = Fax::eingang('papierkorb');
+check(count($korb) === 1 && $korb[0]['name'] === $ein[0]['name'] && $korb[0]['geloescht'] >= time() - 5 && Fax::papierkorbAnzahl() === 1 && Fax::ungelesen() === 0, 'gelöschtes Fax liegt im Papierkorb');
+Fax::eingangWiederherstellen($ein[0]['name']);
+check(count(Fax::eingang()) === 1 && Fax::eingang('papierkorb') === [] && Fax::eingang()[0]['gelesen'] === true, 'wiederhergestellt, Lesestand bleibt');
+Fax::eingangLoeschen($ein[0]['name']);
+check(Fax::aufraeumen(time() + (Fax::PAPIERKORB_TAGE - 1) * 86400) >= 0 && Fax::papierkorbAnzahl() === 1, 'vor Ablauf der Frist bleibt es im Papierkorb');
+Fax::aufraeumen(time() + (Fax::PAPIERKORB_TAGE + 1) * 86400);
+check(Fax::papierkorbAnzahl() === 0, 'nach ' . Fax::PAPIERKORB_TAGE . ' Tagen endgültig entfernt');
+try { Fax::eingangWiederherstellen($ein[0]['name']); check(false, 'Wiederherstellen ohne Fax'); } catch (InvalidArgumentException) { /* erwartet */ }
 
 // Einstellungen und Aufräumen
 wirft(fn() => Fax::einstellungenSpeichern(['eingang_tage' => '0', 'protokoll_tage' => '90', 'drucker_tage' => '14']), 'Frist geprüft');

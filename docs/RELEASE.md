@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.77
+
+- **Adresse ohne „https://“ führt jetzt zum Ziel:** Port 80 leitet auf die sichere Adresse weiter (vorher blieb der Browser hängen). Die Firewall öffnet Port 80 für dieselben Netze wie 443; Anfragen ohne passenden Servernamen werden geschlossen. Module dürfen Port 80 nicht belegen.
+- **Installation bricht verständlich ab:** `installer/install.sh` nennt bei einem Fehler den Schritt und häufige Ursachen und prüft vor dem Laden der Pakete, ob die Paketquelle erreichbar ist.
+- **Anrede überall „Sie“** (Wunsch des Nutzers): Texte und E-Mails der Basis (Bestätigungscode, Einrichtungslink) duzen nicht mehr.
+- Mitgeliefert: Kasse 2.3.4-beta.74 (Fehlermeldungen an der Stelle statt Meldefenster), Fax 0.1.0-beta.23 (Papierkorb im Eingang, 7 Tage), Terminzettel 1.3.0-beta.30 und Homepage 0.1.0-beta.8 (melden Störungen in „Mein Überblick“), Telefon 0.1.0-beta.40.
+- Mit Tests geprüft (nginx-Konfiguration mit echtem nginx, Abbruchmeldung im Kleinen). **Nicht auf der VM**: Weiterleitung im Praxisnetz, Firewall-Regel und Installation auf Ubuntu 26.04.
+
 ## 0.22.0-beta.76
 
 - **Abmeldung bei Untätigkeit auf allen Seiten:** Kasse, Telefon, Fax, Signatur und Aufgaben kennzeichnen ihre selbst wiederholten Abfragen jetzt als Hintergrund (`X-Praxisherz-Hintergrund`, seit beta.74 verlängert die Basis dafür nicht). Damit läuft die Sitzung auch auf der Kasse-Startseite und unter Telefon → Anrufe ab, und die Warnleiste erscheint dort.

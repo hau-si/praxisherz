@@ -11,7 +11,25 @@
 # Richtet ein: Anmeldung, Zertifizierungsstelle, nginx/php-fpm, Firewall, Updater, Verbindungen, Sicherung, CUPS und Samba
 # als Druckserver, automatische Sicherheitsupdates, AppArmor-Ergänzungen der Module, Einrichtungs-Überblick.
 # Anleitung: docs/INSTALLATION.md. Für eine unbeaufsichtigte Installation: installer/autoinstall.yaml.
-set -euo pipefail
+set -Eeuo pipefail
+
+# Bricht ein Schritt ab, sagt das Skript, wo und was als Nächstes zu tun ist (statt nur die Meldung des gescheiterten Befehls zu zeigen).
+schritt='Vorbereitung'
+abbruch() {
+  local code=$? zeile=$1
+  # Nur im Hauptskript melden: In Befehlsersetzungen ($(…), <(…)) bleibt alles wie ohne diese Meldung.
+  [ "$BASHPID" = "$$" ] || return 0
+  trap - ERR
+  {
+    echo
+    echo "ABGEBROCHEN im Schritt „$schritt“ (Zeile $zeile, Fehler $code)."
+    echo 'Die Meldungen direkt darüber nennen die Ursache. Häufig sind es: keine Internetverbindung, Paketquelle nicht erreichbar,'
+    echo 'zu wenig Speicherplatz oder ein gleichzeitig laufender Paketvorgang.'
+    echo 'Nach dem Beheben einfach erneut starten; Vorhandenes bleibt erhalten:  sudo bash installer/install.sh'
+  } >&2
+  exit "$code"
+}
+trap 'abbruch $LINENO' ERR
 
 here=$(cd -- "$(dirname -- "$0")/.." && pwd)
 # Aus dem Repository: Programm in core/. Aus einem installierten Versionsordner (Rücksprung): Programm direkt in $here.
@@ -91,7 +109,20 @@ wait_apt() {
   done
   echo 'Paketsperre nach 10 Minuten noch belegt.'; return 1
 }
-echo "== Praxisherz Basis $version"
+schritt="Praxisherz Basis $version"; echo "== Praxisherz Basis $version"
+# Vorab: Erreicht der Server die Paketquellen? Ohne Internet scheitern die nächsten Schritte mit schwer lesbaren Meldungen.
+netz_pruefen() {
+  local host
+  for host in archive.ubuntu.com security.ubuntu.com; do
+    if timeout 8 bash -c "exec 3<>/dev/tcp/$host/80" 2>/dev/null; then return 0; fi
+  done
+  return 1
+}
+if ! netz_pruefen; then
+  echo 'Hinweis: Die Paketquellen von Ubuntu sind von diesem Server aus nicht erreichbar.'
+  echo '  Bitte prüfen: Netzwerkkabel, Adresse per DHCP (ip -br a), Namensauflösung (resolvectl status), Proxy oder Firewall der Praxis.'
+  echo '  Die Installation versucht es trotzdem; fehlen Pakete, bricht sie gleich mit einer Meldung ab.'
+fi
 wait_apt
 DEBIAN_FRONTEND=noninteractive apt-get update -q
 wait_apt
@@ -104,7 +135,7 @@ phpfpm=/usr/sbin/php-fpm$phpv
 [ -x "$phpfpm" ] || { echo "php-fpm für PHP $phpv fehlt."; exit 1; }
 php -r 'exit(function_exists("sodium_crypto_secretbox") && defined("PASSWORD_ARGON2ID") ? 0 : 1);' || { echo 'PHP ohne libsodium/Argon2.'; exit 1; }
 
-echo '== Uhrzeit'
+schritt='Uhrzeit'; echo '== Uhrzeit'
 # Authenticator-Codes brauchen die richtige Uhrzeit. Zeitsynchronisation an, Zeitzone der Praxis (falls noch UTC).
 if [ -z "$nosystemd" ] && command -v timedatectl >/dev/null; then
   case "$(timedatectl show -p Timezone --value 2>/dev/null)" in Etc/UTC|UTC|'') timedatectl set-timezone Europe/Berlin || true ;; esac
@@ -113,7 +144,7 @@ if [ -z "$nosystemd" ] && command -v timedatectl >/dev/null; then
   if [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = yes ]; then echo "Uhrzeit synchronisiert: $(date '+%d.%m.%Y %H:%M:%S')"
   else echo "Hinweis: Uhrzeit nicht synchronisiert (Server: $(date '+%d.%m.%Y %H:%M:%S')). Bei der Einrichtung der Authenticator-App bietet Praxisherz an, die Uhr zu stellen."; fi
 fi
-echo '== Benutzer und Ordner'
+schritt='Benutzer und Ordner'; echo '== Benutzer und Ordner'
 id ks-core >/dev/null 2>&1 || useradd --system --home-dir /var/lib/kienzle/core --no-create-home --shell /usr/sbin/nologin ks-core
 id ks-ablage >/dev/null 2>&1 || useradd --system --home-dir /var/lib/kienzle/ablage --no-create-home --shell /usr/sbin/nologin ks-ablage
 id ks-nachrichten >/dev/null 2>&1 || useradd --system --home-dir /var/lib/kienzle/nachrichten --no-create-home --shell /usr/sbin/nologin ks-nachrichten
@@ -168,7 +199,7 @@ if [ -n "$restore" ]; then
   chown -R ks-core:ks-core /var/lib/kienzle/core
 fi
 
-echo '== Einstellungen und Schlüssel'
+schritt='Einstellungen und Schlüssel'; echo '== Einstellungen und Schlüssel'
 python3 - "$conf" "$practice" "${names[@]}" <<'PY'
 import json, os, sys
 path, practice, names = sys.argv[1], sys.argv[2], sys.argv[3:]
@@ -194,11 +225,11 @@ install -d -m 0755 -o root -g root /etc/kienzle/release-keys
 find /etc/kienzle/release-keys -maxdepth 1 -name '*.pem' -delete
 for key in "$here"/installer/release-keys/*.pem; do [ -f "$key" ] && install -m 0644 -o root -g root "$key" /etc/kienzle/release-keys/; done
 
-echo '== Zertifikat'
+schritt='Zertifikat'; echo '== Zertifikat'
 /opt/kienzle/core/current/bin/kienzle-zertifikat einrichten
 
 vorlagen=/opt/kienzle/core/current/installer/vorlagen
-echo '== Drucken: CUPS und Samba'
+schritt='Drucken: CUPS und Samba'; echo '== Drucken: CUPS und Samba'
 # Feste Vorlagen der Basis. Erst prüfen (cupsd -t, testparm), dann die bisherige Datei einmalig sichern und ersetzen;
 # startet der Dienst danach nicht, kommt die vorige Datei zurück. (Vorgehen aus terminzettel/install.py.)
 install -d -m 0700 -o root -g root /etc/kienzle/original
@@ -227,7 +258,7 @@ put_conf "$vorlagen/smb.conf" /etc/samba/smb.conf smbd.service testparm -s --sup
 install -d -m 1777 /var/spool/samba
 if [ -n "$nosystemd" ]; then for e in "${conf_changed[@]}"; do rm -f -- "${e#*:}.kienzle-vorher"; done; fi
 
-echo '== Automatische Sicherheitsupdates'
+schritt='Automatische Sicherheitsupdates'; echo '== Automatische Sicherheitsupdates'
 # Nur die Sicherheitsquelle der Distribution, kein automatischer Neustart (übernommen aus kienzle-suite-beta).
 if ! grep -rqs 'APT::Periodic::Unattended-Upgrade' /etc/apt/apt.conf.d/; then
   printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > /etc/apt/apt.conf.d/20auto-upgrades
@@ -252,7 +283,7 @@ PY
   echo "Update-Kanal: $kanal"
 fi
 
-echo '== Dienste'
+schritt='Dienste'; echo '== Dienste'
 vorlagen=/opt/kienzle/core/current/installer/vorlagen
 install -m 0644 "$vorlagen/tmpfiles-kienzle.conf" /etc/tmpfiles.d/kienzle.conf
 if [ -n "$nosystemd" ]; then

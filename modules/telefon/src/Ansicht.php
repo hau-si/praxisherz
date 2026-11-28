@@ -830,7 +830,7 @@ final class Ansicht {
             $mitMac = count(array_filter($cfg['nebenstellen'], fn($n) => ($n['mac'] ?? '') !== ''));
             $adresse = 'http://' . $server . ':8780/' . $pv['schluessel'] . '/{mac}.xml';
             $form = self::haken('aktiv', 'Telefone mit eingetragener MAC-Adresse automatisch einrichten (Snom)', (bool)$pv['aktiv'], 'Schaltet den Einrichtungsdienst (Port 8780) ein: Telefone mit eingetragener MAC-Adresse und der richtigen Adresse holen sich Benutzer, Passwort, Server und Namen selbst. Aus = Dienst liefert nichts und alle Einstellungsdateien werden gelöscht.');
-            $inhalt = '<p class="muted">Ein Snom-Telefon holt sich beim Start seine Zugangsdaten (Benutzer, Passwort, Server, Anzeigename) selbst. Dazu trägst du oben bei jedem Telefon die MAC-Adresse ein '
+            $inhalt = '<p class="muted">Ein Snom-Telefon holt sich beim Start seine Zugangsdaten (Benutzer, Passwort, Server, Anzeigename) selbst. Dazu tragen Sie oben bei jedem Telefon die MAC-Adresse ein '
                 . '(steht auf dem Gerät und im Webmenü des Telefons) und gibst dem Telefon einmal die Adresse unten. Der Dienst ist nur aus den Praxisnetzen erreichbar: '
                 . 'Dazu den Port <code>8780</code> (TCP) unter Einrichtung → Sicherheit → Firewall für das Praxisnetz freigeben, nie für das Internet.</p>'
                 . self::formular($csrf, 'prov-speichern', $form, 'Speichern', 'tf-form tf-schmal');

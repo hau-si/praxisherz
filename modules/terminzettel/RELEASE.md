@@ -1,5 +1,10 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.30
+
+- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): Wurde der letzte Terminzettel nicht gedruckt, steht das rot in „Mein Überblick“ und als Zähler neben „Terminzettel“ (höchstens drei Tage; der nächste gelungene Druck räumt den Hinweis weg). Dafür `core_api = "2"` und `[web] hinweise = true`.
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 1.3.0-beta.29
 
 - Menüwege in Hinweisen und Hilfetexten nach der neuen Seitenleiste der Basis (0.22.0-beta.71): „Einrichtung → Praxisdaten/Server/Arbeitsplätze/T2med/Verbindungen/Dienste/Sicherung/Updates/Module/Sicherheit“ statt „Praxis → …“ bzw. „Betrieb → …“. Mit Tests geprüft, nicht auf der VM.

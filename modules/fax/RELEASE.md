@@ -1,5 +1,10 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.23
+
+- **Papierkorb im Faxeingang** (Wunsch des Nutzers): „Löschen“ legt ein Fax in den Papierkorb; dort bleibt es 7 Tage und lässt sich wiederherstellen oder endgültig löschen (Eingang → Knopf „Papierkorb“). Der Lesestand bleibt beim Wiederherstellen erhalten.
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.22
 
 - **Abmeldung bei Untätigkeit wirkt jetzt auch hier** (Wunsch des Nutzers): Abfragen, die die Seite von selbst wiederholt (Stand laufender Faxe), tragen die Kennung `X-Praxisherz-Hintergrund` und verlängern die Sitzung nicht mehr. Zwei Minuten vor der Abmeldung erscheint die gelbe Leiste der Basis mit „Angemeldet bleiben“.

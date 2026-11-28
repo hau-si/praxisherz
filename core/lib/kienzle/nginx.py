@@ -2,7 +2,8 @@
 
 Eingaben sind nur geprüfte Werte: Servernamen (wie im Zertifikat) und das Modulverzeichnis aus manifest.check_all.
 Grundsätze:
-- Ein Zugang über Port 443; kein Port 80.
+- Ein Zugang über Port 443. Port 80 leitet nur weiter (wer die Adresse ohne „https://“ eintippt, landet sonst im Leeren):
+  keine Inhalte, keine Module, unbekannte Namen werden ohne Antwort getrennt.
 - Jede Anfrage an ein Modul wird vorher per auth_request von der Basis geprüft (/_auth/<id>).
 - Benutzer und Rechte gehen nur aus der Antwort der Basis an das Modul. Kopfzeilen gleichen Namens vom Browser werden
   bei HTTP durch proxy_set_header ersetzt; bei FastCGI heißen die Werte KIENZLE_* (ohne HTTP_-Vorsilbe), die ein
@@ -112,6 +113,10 @@ def _starter_kontext(m: dict) -> list[str]:
 def render(hostnames: list[str], registry: dict) -> str:
     names = server_names(hostnames)
     out = ['# Praxisherz – erzeugt von kienzle-web. Nicht von Hand ändern: Änderungen gehen beim nächsten Erzeugen verloren.',
+           '', '# Port 80: nur Weiterleitung auf https (keine Inhalte). Unbekannte Namen: Verbindung ohne Antwort schließen.',
+           'server {', '    listen 80 default_server;', '    listen [::]:80 default_server;', '    server_tokens off;', '    access_log off;', '    return 444;', '}', '',
+           'server {', '    listen 80;', '    listen [::]:80;', '    server_name ' + ' '.join(names) + ';', '    server_tokens off;', '    access_log off;',
+           '    return 301 https://$host$request_uri;', '}',
            '', 'server {', '    listen 443 ssl default_server;', '    listen [::]:443 ssl default_server;', '    server_tokens off;',
            f'    ssl_certificate {CA_DIR}/server.crt;', f'    ssl_certificate_key {CA_DIR}/server.key;',
            '    # Unbekannte Namen: keine Seite. Den Handshake nicht abweisen – ohne SNI (Aufruf über die IP) bräche sonst jede',

@@ -151,7 +151,7 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
 
 ## Zugang, Zertifikat und Drucken
 
-- **nginx** auf Port 443 vor allen Modulen. Jede Anfrage wird per `auth_request` von der Basis geprüft; die Basis
+- **nginx** auf Port 443 vor allen Modulen; Port 80 leitet nur auf `https://` weiter (ohne Servernamen in der Anfrage wird die Verbindung geschlossen). Jede Anfrage wird per `auth_request` von der Basis geprüft; die Basis
   reicht Benutzer und Rechte als Kopfzeilen `X-Kienzle-*` an das Modul (Unix-Socket) weiter. Gleichnamige Kopfzeilen
   von außen verwirft nginx immer.
 - **Lokale Zertifizierungsstelle** ohne externe Stelle:

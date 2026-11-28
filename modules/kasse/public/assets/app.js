@@ -13,7 +13,13 @@ let receiptPrintPayment = null; const quittungNote = {};
 const exportTried = new Set();
 const printTried = new Set();
 let printTouched = false;
-function message(text='', ok=false) { $('message').textContent = text; $('message').hidden = !text; $('message').classList.toggle('ok', !!ok); }
+// Technische Angaben wie „(HTTP 403)“ stehen nicht im Satz, sondern als Hinweis für den Admin am Feld (Titel).
+function message(text='', ok=false) {
+  const technik = [];
+  const satz = String(text || '').replace(/\s*\((HTTP \d{3})\)/g, (_, t) => { technik.push(t); return ''; }).replace(/\s+\./g, '.').trim();
+  $('message').textContent = satz; $('message').hidden = !satz; $('message').classList.toggle('ok', !!ok);
+  $('message').title = technik.length ? 'Technische Angabe für den Admin: ' + technik.join(', ') : '';
+}
 // Einfache Symbole der Zahlungsarten (Linien wie die übrigen Symbole von Praxisherz).
 const SYMBOL = {card: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/></svg>', cash: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/></svg>', later: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>', transfer: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>', post: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></svg>'};
 // leise: Abfrage ohne Zutun der Person (trägt X-Praxisherz-Hintergrund, verlängert die Sitzung nicht).
@@ -69,7 +75,7 @@ async function signaturSenden() {
   const roh = JSON.stringify({patient: state.patient.name, geburtsdatum: kontakt.geburtsdatum || state.patient.birthdate || '', vorname: kontakt.vorname || '', nachname: kontakt.nachname || '', geschlecht: kontakt.geschlecht || '', telefon: kontakt.telefon || '', email: kontakt.email || '', adresse: kontakt.adresse || '', ref: visitId || '', leistungen: liste, zurueck: BASE, t2med: !!state.t2med});
   const bytes = new TextEncoder().encode(roh); let bin = ''; bytes.forEach(b => { bin += String.fromCharCode(b); });
   const kodiert = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  if (kodiert.length > 12000) { alert('Die Liste ist für die Übergabe zu lang. Bitte weniger Positionen wählen.'); return; }
+  if (kodiert.length > 12000) { message('Die Liste ist für die Übergabe zu lang. Bitte weniger Positionen wählen.'); return; }
   // T2med-Zugang dieses Besuchs für die Ablage des unterschriebenen PDFs vormerken (bleibt auch nach dem Kassieren, höchstens 4 Stunden).
   try { await api('signatur_offen'); } catch (e) { /* ohne T2med wird das PDF nur in Signatur abgelegt */ }
   // Auswahl für den Rückweg merken (nach der Unterschrift wird hier bezahlt).
@@ -372,7 +378,7 @@ function renderReader() {
   $('reader-busy').hidden=$('selection').hidden || (!p && !readerMessage);
   $('reader-title').textContent=p ? (p.payment_status==='cancel_requested' ? 'Abbruch wird geprüft' : 'Terminal belegt') : 'Terminal bereit';
   $('reader-description').textContent=p
-    ? euro(p.amount_cents)+' · '+(p.error_message || readerMessage || 'Hier läuft noch ein anderer Vorgang. Du kannst ihn am Terminal abbrechen.')
+    ? euro(p.amount_cents)+' · '+(p.error_message || readerMessage || 'Hier läuft noch ein anderer Vorgang. Sie können ihn am Terminal abbrechen.')
     : readerMessage;
   $('reader-reference').textContent=p?.reference || ''; $('reader-reference').hidden=!p;
   for(const id of ['reader-cancel','reader-status']) { $(id).hidden=!p; $(id).disabled=busy || readerChecking; }
@@ -438,7 +444,7 @@ function renderPayment() {
     description='Der Patient überweist mit den Kontodaten oder dem QR-Code. Sobald das Geld eingegangen ist, den Zahlungseingang bestätigen. Bis dahin kann auf eine andere Zahlart gewechselt werden.';
     renderTransfer(p); $('confirm-transfer').hidden=false; $('switch-cash').hidden=false; $('cancel').hidden=false; $('cancel').textContent='Überweisung abbrechen';
   } else if(['failed','cancelled'].includes(p.payment_status)) {
-    title=p.payment_status==='failed'?'Zahlung nicht erfolgt':'Zahlung abgebrochen'; symbol='×'; description='Du kannst die Zahlung erneut starten oder die Zahlart wechseln.'; $('retry').hidden=false; $('discard').hidden=!p.discardable;
+    title=p.payment_status==='failed'?'Zahlung nicht erfolgt':'Zahlung abgebrochen'; symbol='×'; description='Sie können die Zahlung erneut starten oder die Zahlart wechseln.'; $('retry').hidden=false; $('discard').hidden=!p.discardable;
     $('switch-cash').hidden=false; $('switch-transfer').hidden=!state.bank_ready || !!p.t2med_invoice; $('switch-later').hidden=!p.t2med_invoice;
   } else {
     title=p.payment_status==='unknown' || p.payment_status==='starting'?'Zahlung wird geprüft':p.payment_status==='cancel_requested'?'Abbruch wird geprüft':'Zahlung läuft';

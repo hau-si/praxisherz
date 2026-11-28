@@ -1,5 +1,11 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.74
+
+- **Fehlermeldungen an der Stelle statt als Meldefenster:** Startseite, Vorgänge und Kassenansicht zeigen Meldungen in einem Kasten auf der Seite (zum Wegklicken). Technische Angaben wie „HTTP 502“ stehen nicht mehr im Text, sondern hinter „Details“.
+- **Anrede „Sie“** in allen Texten und Hilfen (Wunsch des Nutzers).
+- Mit Tests geprüft, nicht auf der VM und nicht im Browser am Kartenleser.
+
 ## 2.3.4-beta.73
 
 - **Abmeldung bei Untätigkeit wirkt jetzt auch hier** (Wunsch des Nutzers): Abfragen, die die Seite von selbst wiederholt (Rechnungsliste und Tageswerte der Startseite, neue Rechnungen in der Kassenansicht); Abfragen während einer laufenden Zahlung zählen weiter als Arbeit, tragen die Kennung `X-Praxisherz-Hintergrund` und verlängern die Sitzung nicht mehr. Zwei Minuten vor der Abmeldung erscheint die gelbe Leiste der Basis mit „Angemeldet bleiben“.
