@@ -55,11 +55,11 @@ function test_seite(): void {
     check(str_contains($p->body, 'class="card verb-kachel" href="/verwaltung/verbindungen?v=mail"') && str_contains($p->body, 'href="/verwaltung/verbindungen?v=ablage"') && !str_contains($p->body, 'name="host"'), 'Verbindungen als Kacheln');
     check(str_contains($b->get('/verwaltung/verbindungen?v=mail')->body, 'name="host"') && str_contains($b->get('/verwaltung/verbindungen?v=mail')->body, 'Alle Verbindungen</a>'), 'Verbindung öffnet sich allein');
     $p->body = verb_alle($b);
-    check($p->status === 200 && !str_contains($p->body, 'name="base_url"') && str_contains($p->body, 'href="/verwaltung/t2med"'), 'Verbindungen: T2med steht jetzt unter Praxis → T2med');
+    check($p->status === 200 && !str_contains($p->body, 'name="base_url"') && str_contains($p->body, 'href="/verwaltung/t2med"'), 'Verbindungen: T2med steht jetzt unter Einrichtung → T2med');
     check(!str_contains($p->body, '<script>') && !str_contains($p->body, 'Steuer<b>') && str_contains($p->body, 'Steuer&lt;b&gt;büro'), 'Inhalte nicht maskiert');
     check(str_contains($p->body, 'Patient lesen') && str_contains($p->body, 'ssh-ed25519 AAAATEST'), 'Nutzung oder SFTP-Schlüssel fehlen');
     check(str_contains($p->body, '<section class="card"><h2><svg class="h-ico"'), 'Verbindungen: gewählte Verbindung ohne Karte oder Symbol');
-    // Praxis → T2med: Reiter FHIR-Verbindung, GDT, Funktionsleiste
+    // Einrichtung → T2med: Reiter FHIR-Verbindung, GDT, Funktionsleiste
     $p = $b->get('/verwaltung/t2med');
     check($p->status === 200 && str_contains($p->body, '<nav class="start-tools" aria-label="T2med">') && substr_count($p->body, 'class="button ') === 3, 'T2med: Reiterleiste fehlt');
     check(preg_match('#<a class="button primary mit-icon" href="/verwaltung/t2med" aria-current="page">#', $p->body) === 1, 'T2med: Reiter FHIR nicht gewählt');

@@ -74,7 +74,7 @@ final class Suite {
     /** Grundwerte aus dem Datenordner (angelegt von bin/install). */
     public static function grundwerte(): array {
         $g = json_decode((string)@file_get_contents(self::$data . '/grundwerte.json'), true);
-        if (!is_array($g)) throw new \RuntimeException('Grundwerte des Moduls fehlen. Bitte das Modul unter Betrieb → Module neu installieren.');
+        if (!is_array($g)) throw new \RuntimeException('Grundwerte des Moduls fehlen. Bitte das Modul unter Einrichtung → Module neu installieren.');
         return $g;
     }
 
@@ -90,7 +90,7 @@ final class Suite {
     }
 
     /**
-     * Praxisname, Anschrift und die Zuordnung der Drucker gehören der Basis (Praxis → Praxis bzw. Drucker).
+     * Praxisname, Anschrift und die Zuordnung der Drucker gehören der Basis (Einrichtung → Praxisdaten bzw. Drucker).
      * Bei jeder angemeldeten Anfrage wird die mitgelieferte Fassung als basis.json übernommen, damit auch der Starter
      * (ohne Anmeldung) sie nutzen kann.
      */
@@ -145,7 +145,7 @@ final class Suite {
         $v['printing']['width_dots'] = Config::PRINTER_MODELS[$v['printing']['model']]['width_dots'];
         // Drucker richtet die Basis ein (Praxis → Drucker); das Modul druckt nur auf deren Warteschlangen.
         foreach (self::praxis() as $k => $val) $v['practice'][$k] = $val;
-        // Kontodaten und Steuerangaben gehören ebenfalls der Basis (Praxis → Praxis).
+        // Kontodaten und Steuerangaben gehören ebenfalls der Basis (Einrichtung → Praxisdaten).
         try {
             $st = self::modul()->stammdaten();
             foreach (['holder', 'iban', 'bic', 'bank_name'] as $f) $v['bank'][$f] = $st[$f];

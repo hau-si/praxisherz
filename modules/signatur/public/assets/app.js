@@ -256,6 +256,9 @@
   if (tabelle) {
     var suche = document.getElementById('vg-suche'), art = document.getElementById('vg-art'), stat = document.getElementById('vg-status'), archiv = document.getElementById('vg-archiv');
     var zeilen = Array.prototype.slice.call(tabelle.tBodies[0].rows);
+    // Aus der Suche der Seitenleiste: /signatur/vorgaenge?suche=… füllt das Suchfeld vor (auch im Archiv suchen).
+    var vorgabe = new URLSearchParams(location.search).get('suche');
+    if (vorgabe) { suche.value = vorgabe.slice(0, 100); archiv.value = ''; }
     var filtern = function () {
       var q = suche.value.trim().toLowerCase(), n = 0;
       zeilen.forEach(function (z) {

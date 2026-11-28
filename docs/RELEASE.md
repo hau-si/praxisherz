@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.70
+
+- **Seitenleiste neu gruppiert (Gruppierung C, Wahl des Nutzers):** „Praxis“ enthält das Tägliche (Öffnungszeiten, Benutzer und Gruppen, Drucker). Alles selten Gebrauchte steht unter „Einrichtung“ mit Zwischenüberschriften: Praxis und Geräte (Praxisdaten, Arbeitsplätze, Server), Anbindungen (T2med, Verbindungen, Dienste), System (Sicherung, Updates, Module, Sicherheit). Die Gruppe „Betrieb“ entfällt, die Seite „Praxis“ heißt „Praxisdaten“. Menüwege in allen Hinweistexten angepasst. Sortieren per Ziehen bleibt je Abschnitt.
+- **Suche in der Seitenleiste (Entwurf A):** Feld oben (Strg + K), Ergebnisse darunter in drei Gruppen: Seiten, Einstellungen (auch Reiter und einzelne Einstellungen, z. B. „Papierbreite Bondrucker“, „IBAN“, „Passwortregeln“) und Vorgänge. Für Vorgänge führt der Treffer in die Suche des jeweiligen Moduls (Kasse, Signatur, Fax, QM) – die Basis selbst kennt keine Patientendaten und durchsucht deshalb keine Vorgänge. Pfeiltasten wählen, Enter öffnet, Esc schließt.
+- **Offene Einrichtungspunkte nachvollziehbar (Entwurf A mit Zahl):** Statt des blauen Punkts steht in der Seitenleiste die **Anzahl** der offenen Punkte. Auf der betroffenen Seite nennt ein Kasten „Auf dieser Seite noch offen (N)“ jeden Punkt mit Erklärung; „Zeigen“ springt an die Stelle (richtiger Reiter, Abschnitt klappt auf und ist blau umrandet), „Erledigt“ bestätigt Handpunkte direkt dort und führt auf die Seite zurück. Ziele einiger Punkte genauer (Netzwerkspeicher → Verbindungen/Netzwerkspeicher, Schlüsselblatt und NAS-Schnappschüsse → Abschnitt der Sicherung).
+  - Gilt für die Seiten der Basis. Bei Modulen zeigt die Zahl am Modulnamen, wie viele Punkte in dessen Einstellungen offen sind; den Kasten gibt es dort noch nicht.
+- Mit Tests und im Browser der Vorschau (erfundene Daten) geprüft, **nicht auf der VM**.
+
 ## 0.22.0-beta.69
 
 - **Einheitliche Knöpfe (Entwurf A, Wahl des Nutzers am 28.11.2026):** neues Bauteil `.ib` in `core.css` (runder Symbolknopf, 34 px; `.ib.rot` für Löschen, `.ib.klein`) und **Löschen mit doppelter Absicherung** in `core.js`: Ein Knopf mit `data-loeschen="Frage"` zeigt beim ersten Klick an der Stelle „Wirklich löschen?“ mit ✓ und ✕; erst ✓ führt die Aktion aus (Formulare und Knöpfe mit eigenem Skript, auch per Tastatur, Esc bricht ab). Gilt für alle Module über den Rahmen der Basis.

@@ -39,7 +39,7 @@ Ergebnis je Punkt hier abhaken und in `docs/RELEASE.md` bei der Version vermerke
 Zweites Gerät bereithalten, das **nicht** im freigegebenen Netz liegt (z. B. Telefon im Gäste-WLAN), und eine Konsole an der VM
 (Hypervisor), falls man sich doch aussperrt: `sudo nft delete table inet kienzle` hebt die Firewall sofort auf.
 
-1. [ ] Betrieb → Sicherheit → Firewall: vorgeschlagen ist das Netz dieses Arbeitsplatzes, SSH an, „Alles andere gesperrt“.
+1. [ ] Einrichtung → Sicherheit → Firewall: vorgeschlagen ist das Netz dieses Arbeitsplatzes, SSH an, „Alles andere gesperrt“.
 2. [ ] Ein Netz wählen, in dem dieser Arbeitsplatz nicht liegt: Die Seite lehnt ab („wäre ausgesperrt“).
 3. [ ] Laden, **nicht** bestätigen: Nach 2 Minuten ist der vorherige Zustand zurück (`sudo nft list ruleset`).
 4. [ ] Laden und bestätigen: Zustand „aktiv“. Vom Gerät außerhalb ist weder 443 noch SSH erreichbar, vom Arbeitsplatz beides.
@@ -54,7 +54,7 @@ Vorbereitung: Test-Schlüssel erzeugen (`scripts/schluessel-erzeugen kienzle-tes
 auf der VM `KIENZLE_UPDATE_QUELLE=github:<fork>` in `kienzle-update-anwenden.service` und `kienzle-update-pruefen.service` setzen
 (`systemctl edit`).
 
-1. [ ] Betrieb → Updates → „Jetzt nach Updates sehen“: 0.4.1 erscheint mit Notizen, im Menü steht eine 1.
+1. [ ] Einrichtung → Updates → „Jetzt nach Updates sehen“: 0.4.1 erscheint mit Notizen, im Menü steht eine 1.
 2. [ ] Installieren: Seite ist kurz weg, danach „Aktualisiert auf 0.4.1“; `readlink /opt/kienzle/core/current` zeigt 0.4.1.
 3. [ ] Eine 0.4.2 veröffentlichen, deren Signatur von einem fremden Schlüssel stammt: „Signatur ungültig“, nichts geändert.
 4. [ ] Eine 0.4.3 mit absichtlich kaputtem Webinterface (z. B. Syntaxfehler in `index.php`): Rücksprung auf 0.4.1, Daten unverändert.
@@ -66,7 +66,7 @@ auf der VM `KIENZLE_UPDATE_QUELLE=github:<fork>` in `kienzle-update-anwenden.ser
 
 Test-NAS oder zweite VM mit Samba-Freigabe und SFTP; ein Test-SMTP-Konto; wenn möglich ein T2med-Testserver.
 
-1. [ ] Praxis → Verbindungen → Ziel (SMB) anlegen, „Verbindung prüfen“: erfolgreich, auf dem NAS bleibt nichts liegen.
+1. [ ] Einrichtung → Verbindungen → Ziel (SMB) anlegen, „Verbindung prüfen“: erfolgreich, auf dem NAS bleibt nichts liegen.
 2. [ ] Falsches Passwort: verständliche Meldung (z. B. `NT_STATUS_LOGON_FAILURE`).
 3. [ ] Ziel (SFTP): öffentlichen Schlüssel von der Seite beim NAS-Benutzer eintragen, „Schlüssel des Servers abrufen“,
        Fingerabdruck mit dem NAS vergleichen, übernehmen, prüfen.
@@ -80,7 +80,7 @@ Test-NAS oder zweite VM mit Samba-Freigabe und SFTP; ein Test-SMTP-Konto; wenn m
 
 Test-NAS mit SFTP und SMB-Freigabe aus M5.
 
-1. [ ] Betrieb → Sicherung → Ziel (SFTP aus „Verbindungen“) einrichten. Blatt öffnen, drucken, „Blatt ist gedruckt“.
+1. [ ] Einrichtung → Sicherung → Ziel (SFTP aus „Verbindungen“) einrichten. Blatt öffnen, drucken, „Blatt ist gedruckt“.
        Danach liefert `/verwaltung/sicherung/blatt` 404.
 2. [ ] „Jetzt sichern“: Erfolg, Größe plausibel. Auf dem NAS liegt nur verschlüsseltes (`config`, `data/`, `keys/` …).
 3. [ ] „Prüfen und 5 % lesen“, „Probe-Wiederherstellung“: beides in Ordnung.
@@ -118,7 +118,7 @@ Test-NAS mit SFTP und SMB-Freigabe aus M5.
 
 ## Meilenstein 9 – Anmeldung für Dienste (Basis 0.11.0)
 
-1. [ ] Praxis → Dienste: Testdienst anlegen (z. B. Synology DSM „SSO-Client“ oder ein OIDC-Testprogramm), Weiterleitung eintragen.
+1. [ ] Einrichtung → Dienste: Testdienst anlegen (z. B. Synology DSM „SSO-Client“ oder ein OIDC-Testprogramm), Weiterleitung eintragen.
 2. [ ] Im Dienst Discovery-Adresse, Client-ID und Geheimnis eintragen; der Dienst vertraut der Zertifizierungsstelle von Praxisherz.
 3. [ ] Anmelden im Dienst führt zu Praxisherz, nach Passwort+OTP bzw. Passkey zurück; Benutzername stimmt.
 4. [ ] Dienst auf „nur Admins“ stellen: Mitarbeiter wird abgewiesen.
@@ -127,16 +127,16 @@ Test-NAS mit SFTP und SMB-Freigabe aus M5.
 ## Basis 0.12.0 – Erstinstallation und Servername
 
 1. [ ] Frische VM: `sudo bash installer/install.sh` ohne Angaben; Ausgabe nennt die IP, Einrichtungslink über die IP funktioniert.
-2. [ ] Praxis → Server: Namen `praxisherz` (Eintrag im DNS/Router bzw. hosts-Datei) und Praxisname setzen;
+2. [ ] Einrichtung → Server: Namen `praxisherz` (Eintrag im DNS/Router bzw. hosts-Datei) und Praxisname setzen;
        danach unter dem Namen erreichbar, ohne Zertifikatswarnung.
 3. [ ] Passkey unter dem Namen anlegen und damit anmelden.
 4. [ ] Ungültigen Namen eingeben: Fehlermeldung, nichts geändert.
 
 ## Arbeitsplätze: Praxisherz-Agent (Basis ab 0.22.0)
 
-1. [ ] Praxis → Arbeitsplätze: `Praxisherz-Setup.exe` laden, am Windows-PC doppelklicken (Warnung „Der Computer wurde durch Windows geschützt“ →
+1. [ ] Einrichtung → Arbeitsplätze: `Praxisherz-Setup.exe` laden, am Windows-PC doppelklicken (Warnung „Der Computer wurde durch Windows geschützt“ →
        „Weitere Informationen“ → „Trotzdem ausführen“), Administratorrechte bestätigen. „Arbeitsplatz eingerichtet“ erscheint.
-2. [ ] Der PC erscheint unter Praxis → Arbeitsplätze mit seinem Rechnernamen; Taskleistensymbol „Praxisherz“ zeigt alles grün.
+2. [ ] Der PC erscheint unter Einrichtung → Arbeitsplätze mit seinem Rechnernamen; Taskleistensymbol „Praxisherz“ zeigt alles grün.
 3. [ ] Ohne weiteres Zutun: keine Zertifikatswarnung im Browser, die virtuellen Drucker der installierten Module (z. B. vKasse, vTermine, vFax1)
        stehen unter Windows → Drucker, die Aufrufadressen `praxisherz-…://` sind registriert.
 4. [ ] Ein Modul neu installieren: Dessen Drucker kommt am PC nach kurzer Zeit von selbst dazu.
@@ -147,7 +147,7 @@ Test-NAS mit SFTP und SMB-Freigabe aus M5.
 ## Basis 0.16.0 – Module über das Webinterface, Kasse (sumup 2.0)
 
 1. [ ] Basis auf 0.16.0 bringen (dieses Mal noch an der Konsole: `git pull && sudo bash installer/install.sh`).
-2. [ ] Betrieb → Module: „Kasse 2.0.x – Mit der Basis geliefert“ steht unter „Verfügbar“. „Installieren“ (Bestätigung
+2. [ ] Einrichtung → Module: „Kasse 2.0.x – Mit der Basis geliefert“ steht unter „Verfügbar“. „Installieren“ (Bestätigung
        mit Passwort und Code). Die Seite aktualisiert sich; nach einigen Minuten (Pakete) steht die Kasse unter „Installiert“.
        Bei Fehlern: Protokoll auf der Seite, `journalctl -u kienzle-module-anwenden`.
 3. [ ] `systemctl status kienzle-kasse-php` läuft als `ks-kasse`; `ls -ld /var/lib/kienzle/kasse` zeigt `drwx------ ks-kasse`.
@@ -155,19 +155,19 @@ Test-NAS mit SFTP und SMB-Freigabe aus M5.
        Start zeigt „Kasse“, `/kasse/` öffnet die Kasse, „Testpatient öffnen (Testmodus)“ funktioniert, Mock-Zahlung gelingt.
 5. [ ] Als Admin des Moduls: `/kasse/settings.php` (Einstellungen). Praxisdaten speichern verlangt einmal die Bestätigung
        von Praxisherz und kehrt danach zurück. Einrichtungs-Überblick Praxisherz zeigt die Punkte der Kasse.
-6. [ ] Praxis → Verbindungen: T2med eintragen (Adresse, API-Key, erlaubte fhirBasisUrl aus T2med). In der Kasse „T2med-Anbindung“
+6. [ ] Einrichtung → Verbindungen: T2med eintragen (Adresse, API-Key, erlaubte fhirBasisUrl aus T2med). In der Kasse „T2med-Anbindung“
        auf Live: kein Fehler; „T2med-Verbindung von Praxisherz vorhanden“ im Überblick.
 7. [ ] Praxis → Drucker: „vKasse“ erscheint als Drucker des Moduls. Nach dem Praxisherz-Agent (Abschnitt unten) ist er am Windows-PC
        vorhanden; aus T2med eine Testrechnung (Testpatient) drucken: erscheint im Rechnungseingang der Kasse.
        Notweg ohne Agent: als IPP-Drucker `http://<server>:631/printers/vKasse` (Papier A4) von Hand hinzufügen.
-8. [ ] In T2med den Eintrag „Kartenzahlung“ anlegen (Adresse unter Praxis → T2med). Klick beim Patienten:
+8. [ ] In T2med den Eintrag „Kartenzahlung“ anlegen (Adresse unter Einrichtung → T2med). Klick beim Patienten:
        Browser öffnet Praxisherz, nach der Anmeldung (falls nötig) die Kasse-Startseite mit dem Patienten.
-9. [ ] Betrieb → Module → Kasse → Entfernen ohne Häkchen: Kasse weg, `/var/lib/kienzle/kasse` bleibt; erneut installieren:
+9. [ ] Einrichtung → Module → Kasse → Entfernen ohne Häkchen: Kasse weg, `/var/lib/kienzle/kasse` bleibt; erneut installieren:
        Einstellungen und Leistungen sind wieder da.
 
 ## Modul Terminzettel 1.0.0 (Basis ab 0.19.0)
 
-1. [ ] Betrieb → Module → Terminzettel installieren (apt: Python-Pakete, Tesseract, Ghostscript). Danach erscheint „Terminzettel“ in der Seitenleiste unter „Anwendungen“ und „Einstellungen“.
+1. [ ] Einrichtung → Module → Terminzettel installieren (apt: Python-Pakete, Tesseract, Ghostscript). Danach erscheint „Terminzettel“ in der Seitenleiste unter „Anwendungen“ und „Einstellungen“.
 2. [ ] Praxis → Drucker: Bondrucker (Epson) einrichten, bei „Wofür welcher Drucker?“ als Bondrucker zuordnen. „vTermine“ erscheint als Drucker des Moduls.
 3. [ ] Einstellungen → Terminzettel: Vorschau erscheint und folgt den Änderungen; „Beispiel-Terminzettel drucken“ druckt einen Bon.
 4. [ ] Arbeitsplatz: Drucker „vTermine“ ist nach dem Praxisherz-Agent vorhanden (Notweg: Windows IPP `http://<server>:631/printers/vTermine`, Mac mit dem PDF-Treiber der Seite). In T2med ein Terminblatt drucken: Bon mit Terminen und Kalender-QR. Mit Handy-QR prüfen.
