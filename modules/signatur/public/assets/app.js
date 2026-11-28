@@ -372,3 +372,31 @@
     });
   });
 })();
+
+// Vorgangsspalte der Startseite (wie in der Kasse): Reiter Offen | Erledigt | Archiv | Alle, Suche und Chips nach Dokumentart.
+(function () {
+  'use strict';
+  var spalte = document.getElementById('vg-spalte');
+  if (!spalte) return;
+  var zeilen = [].slice.call(spalte.querySelectorAll('.vg-zeile')), suche = document.getElementById('vg-links-suche'), leer = document.getElementById('vg-links-leer');
+  var reiter = 'offen', art = '';
+  try { reiter = sessionStorage.getItem('sg-vg-reiter') || 'offen'; } catch (e) { /* ohne Speicher: Offen */ }
+  function zeigen() {
+    var q = suche.value.trim().toLowerCase().split(/\s+/).filter(Boolean), n = 0;
+    zeilen.forEach(function (z) {
+      var text = z.getAttribute('data-suche') || '';
+      var ok = (reiter === 'alle' || z.getAttribute('data-gruppe') === reiter) && (!art || z.getAttribute('data-art') === art) && q.every(function (w) { return text.indexOf(w) >= 0; });
+      z.hidden = !ok; if (ok) n++;
+    });
+    leer.hidden = n > 0;
+    [].forEach.call(spalte.querySelectorAll('[data-vg-reiter]'), function (b) { var an = b.getAttribute('data-vg-reiter') === reiter; b.classList.toggle('on', an); b.setAttribute('aria-selected', an ? 'true' : 'false'); });
+    [].forEach.call(spalte.querySelectorAll('[data-vg-art]'), function (b) { var an = b.getAttribute('data-vg-art') === art; b.classList.toggle('on', an); b.setAttribute('aria-pressed', an ? 'true' : 'false'); });
+  }
+  spalte.addEventListener('click', function (e) {
+    var r = e.target.closest('[data-vg-reiter]'), a = e.target.closest('[data-vg-art]');
+    if (r) { reiter = r.getAttribute('data-vg-reiter'); try { sessionStorage.setItem('sg-vg-reiter', reiter); } catch (x) { /* nur für diese Seite */ } zeigen(); }
+    if (a) { art = a.getAttribute('data-vg-art'); zeigen(); }
+  });
+  suche.addEventListener('input', zeigen);
+  zeigen();
+})();

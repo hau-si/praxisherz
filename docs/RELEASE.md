@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.72
+
+- **Neues Bauteil „Vorgangsspalte“** (`vg-*` in `core.css`) für die linke Spalte von Arbeitsseiten: Kopf mit Drehpfeil, Reiter mit Anzahl, Suche, Filterchips, Zeilen mit farbigem Seitenstreifen und runden Symbolknöpfen. Kasse und Signatur nutzen es jetzt gleich (380 px). Regeln in `docs/MODUL-GESTALTUNG.md`.
+- Runde Symbolknöpfe behalten ihre Form auch in Formularen (`form.inline`); `.ib.haupt` hebt die Hauptaktion grün hervor.
+- Mit Tests und im Browser der Vorschau geprüft, **nicht auf der VM**.
+
 ## 0.22.0-beta.71
 
 - **Seitenleiste neu gruppiert (Gruppierung C, Wahl des Nutzers):** „Praxis“ enthält das Tägliche (Öffnungszeiten, Benutzer und Gruppen, Drucker). Alles selten Gebrauchte steht unter „Einrichtung“ mit Zwischenüberschriften: Praxis und Geräte (Praxisdaten, Arbeitsplätze, Server), Anbindungen (T2med, Verbindungen, Dienste), System (Sicherung, Updates, Module, Sicherheit). Die Gruppe „Betrieb“ entfällt, die Seite „Praxis“ heißt „Praxisdaten“. Menüwege in allen Hinweistexten angepasst. Sortieren per Ziehen bleibt je Abschnitt.

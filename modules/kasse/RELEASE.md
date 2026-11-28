@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.71
+
+- **Vorgangsspalte der Startseite neu (wie in der Signatur, Wahl des Nutzers):** 380 px breit; oben „Vorgänge“ mit Drehpfeil, Reiter Offen | Bezahlt | Zurückgestellt | Alle mit Anzahl, Suche nach Name oder Rechnungsnummer, Chips Alle | T2med | IGeL. Jede Rechnung ist eine Zeile mit farbigem Seitenstreifen (grün offen, gelb zurückgestellt/Überweisung offen, blau überwiesen, grau bezahlt, rot storniert). Zurückstellen, Überwiesen und Löschen sind runde Symbolknöpfe; Löschen fragt an der Stelle nach („Rechnung löschen?“ ✓/✕). Braucht Basis 0.22.0-beta.72. Mit Tests und im Vorschau-Browser geprüft, nicht auf der VM.
+
 ## 2.3.4-beta.70
 
 - Menüwege in Hinweisen und Hilfetexten nach der neuen Seitenleiste der Basis (0.22.0-beta.71): „Einrichtung → Praxisdaten/Server/Arbeitsplätze/T2med/Verbindungen/Dienste/Sicherung/Updates/Module/Sicherheit“ statt „Praxis → …“ bzw. „Betrieb → …“. Die Suche der Seitenleiste springt mit `?suche=` in die Namenssuche der Startseite. Mit Tests geprüft, nicht auf der VM.

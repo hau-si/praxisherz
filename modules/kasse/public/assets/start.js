@@ -139,46 +139,60 @@ function detail(item) {
   }
   anzeigen();
 }
+// Vorgangsspalte (docs/MODUL-GESTALTUNG.md): Zeile mit Seitenstreifen für den Zustand, runde Symbolknöpfe, Löschen mit Rückfrage (core.js).
+const SYM = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+const SYMBOL = {
+  zurueck: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', holen: '<path d="M9 14l-5-5 5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>',
+  bank: '<path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>', muell: '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>',
+};
+function symbolKnopf(symbol, titel, fn, rot) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'ib klein' + (rot ? ' rot' : ''); b.title = titel; b.setAttribute('aria-label', titel); b.innerHTML = SYM(SYMBOL[symbol]); b.onclick = fn; return b;
+}
+function zeilenKopf(i, klick) {
+  const kopf = el('button', '', 'vg-zeile-kopf'); kopf.type = 'button'; kopf.onclick = klick;
+  const name = el('span', ''); name.append(el('strong', i.patient || 'Patient'), el('small', 'Rechnung ' + i.number));
+  kopf.append(name, el('span', euro(i.amount_cents), 'vg-wert'));
+  return kopf;
+}
 function zeile(invoice) {
   if (invoice.erledigt) return zeileErledigt(invoice);
-  const box = el('div', '', 'start-inv' + (invoice.id === aktiv ? ' aktiv' : '')); box.dataset.id = invoice.id;
-  const kopf = el('button', '', 'start-inv-main'); kopf.type = 'button'; kopf.onclick = () => oeffnen(invoice);
-  const name = el('span', '', 'start-inv-name'); name.append(el('strong', invoice.patient || 'Patient'), el('span', 'Rechnung ' + invoice.number, 'muted small'));
-  kopf.append(name, el('strong', euro(invoice.amount_cents), 'start-inv-amount'));
-  const meta = el('div', '', 'start-inv-meta');
-  if (frisch(invoice)) meta.append(el('span', 'neu · ' + alter(invoice), 'tag ok')); else meta.append(el('span', alter(invoice), 'muted small'));
-  if (invoice.t2med) { const h = el('span', '❤ T2med', 'tag ok'); h.title = 'Patient ist mit T2med verbunden: Zahlungen werden in der Akte dokumentiert'; meta.append(h); }
-  if (invoice.parked) meta.append(el('span', 'zurückgestellt', 'tag warn'));
-  if (invoice.transfer) meta.append(el('span', 'überwiesen', 'tag info'));
-  if (invoice.letter && invoice.letter.status === 'sent') meta.append(el('span', 'per Post', 'tag info'));
-  const knoepfe = el('span', '', 'start-inv-actions');
-  const mk = (text, fn) => { const b = el('button', text, 'text-button'); b.type = 'button'; b.onclick = fn; knoepfe.append(b); };
-  mk(invoice.parked ? 'Zurückholen' : 'Zurückstellen', () => marke(invoice, 'parked', !invoice.parked));
-  mk(invoice.transfer ? 'Nicht überwiesen' : 'Überwiesen', () => marke(invoice, 'transfer', !invoice.transfer));
-  if (rechte.inbox) mk('Löschen', async () => { if (!confirm('Rechnung ' + invoice.number + ' (' + (invoice.patient || 'Patient') + ', ' + euro(invoice.amount_cents) + ') aus dem Eingang löschen?')) return; try { await api('inbox_delete', {invoice_id: invoice.id}); await liste(); } catch (error) { alert(error.message); } });
-  meta.append(knoepfe);
-  box.append(kopf, meta);
+  const farbe = invoice.parked ? 'gelb' : invoice.transfer ? 'blau' : 'gruen';
+  const box = el('div', '', 'vg-zeile ' + farbe + (invoice.id === aktiv ? ' aktiv' : '')); box.dataset.id = invoice.id;
+  const marken = el('span', '', 'vg-marken');
+  if (frisch(invoice)) marken.append(el('span', 'neu · ' + alter(invoice), 'tag ok')); else marken.append(el('small', alter(invoice)));
+  if (invoice.t2med) { const h = el('span', '❤ T2med', 'tag ok'); h.title = 'Patient ist mit T2med verbunden: Zahlungen werden in der Akte dokumentiert'; marken.append(h); }
+  if (invoice.parked) marken.append(el('span', 'zurückgestellt', 'tag warn'));
+  if (invoice.transfer) marken.append(el('span', 'überwiesen', 'tag info'));
+  if (invoice.letter && invoice.letter.status === 'sent') marken.append(el('span', 'per Post', 'tag info'));
+  const knoepfe = el('span', '', 'vg-aktionen');
+  knoepfe.append(symbolKnopf(invoice.parked ? 'holen' : 'zurueck', invoice.parked ? 'Zurückholen (wieder unter „Offen“)' : 'Zurückstellen (aus „Offen“ ausblenden)', () => marke(invoice, 'parked', !invoice.parked)));
+  knoepfe.append(symbolKnopf('bank', invoice.transfer ? 'Nicht überwiesen' : 'Als überwiesen merken', () => marke(invoice, 'transfer', !invoice.transfer)));
+  if (rechte.inbox) {
+    const del = symbolKnopf('muell', 'Rechnung aus dem Eingang löschen', async () => { try { await api('inbox_delete', {invoice_id: invoice.id}); await liste(); } catch (error) { alert(error.message); } }, true);
+    del.dataset.loeschen = 'Rechnung löschen?';
+    knoepfe.append(del);
+  }
+  const fuss = el('div', '', 'vg-fuss'); fuss.append(marken, knoepfe);
+  box.append(zeilenKopf(invoice, () => oeffnen(invoice)), fuss);
   return box;
 }
 function zeileErledigt(item) {
-  const box = el('div', '', 'start-inv' + (item.id === aktiv ? ' aktiv' : '')); box.dataset.id = item.id;
-  const kopf = el('button', '', 'start-inv-main'); kopf.type = 'button'; kopf.onclick = () => detail(item);
-  const name = el('span', '', 'start-inv-name'); name.append(el('strong', item.patient || 'Patient'), el('span', 'Rechnung ' + item.number, 'muted small'));
-  kopf.append(name, el('strong', euro(item.amount_cents), 'start-inv-amount'));
-  const meta = el('div', '', 'start-inv-meta');
-  meta.append(el('span', alter(item), 'muted small'), el('span', item.open_transfer ? '🏦 Überweisung offen' : ART[item.method] || item.method, item.open_transfer ? 'tag warn' : 'tag ok'));
-  if (item.t2med) meta.append(el('span', 'T2med', 'tag info'));
-  if (item.storno) meta.append(el('span', 'storniert · ' + item.storno.number, 'tag err'));
-  box.append(kopf, meta); return box;
+  const box = el('div', '', 'vg-zeile ' + (item.storno ? 'rot' : item.open_transfer ? 'gelb' : 'grau') + (item.id === aktiv ? ' aktiv' : '')); box.dataset.id = item.id;
+  const marken = el('span', '', 'vg-marken');
+  marken.append(el('small', alter(item)), el('span', item.open_transfer ? 'Überweisung offen' : ART[item.method] || item.method, item.open_transfer ? 'tag warn' : 'tag ok'));
+  if (item.t2med) marken.append(el('span', 'T2med', 'tag info'));
+  if (item.storno) marken.append(el('span', 'storniert · ' + item.storno.number, 'tag err'));
+  const fuss = el('div', '', 'vg-fuss'); fuss.append(marken);
+  box.append(zeilenKopf(item, () => detail(item)), fuss); return box;
 }
 function anzeigen() {
   const suche = $('inv-search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const alle = [...items, ...erledigt].sort((a, b) => zeit(b) - zeit(a)), zaehl = {offen: 0, bezahlt: 0, zurueckgestellt: 0, alle: alle.length};
   for (const i of alle) if (art === 'alle' || (art === 't2med') === istT2med(i)) { zaehl[gruppe(i)]++; }
   zaehl.alle = alle.filter(i => art === 'alle' || (art === 't2med') === istT2med(i)).length;
-  $('kinds').replaceChildren(...ARTEN.map(([id, text]) => { const b = el('button', text, 'start-tab' + (id === art ? ' on' : '')); b.type = 'button'; b.onclick = () => { art = id; anzeigen(); }; return b; }));
+  $('kinds').replaceChildren(...ARTEN.map(([id, text]) => { const b = el('button', text, 'vg-chip' + (id === art ? ' on' : '')); b.type = 'button'; b.setAttribute('aria-pressed', String(id === art)); b.onclick = () => { art = id; anzeigen(); }; return b; }));
   $('tabs').replaceChildren(...FILTER.map(([id, text]) => {
-    const b = el('button', text + ' ' + zaehl[id], 'start-tab' + (id === filter ? ' on' : '')); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(id === filter));
+    const b = el('button', text, 'vg-tab' + (id === filter ? ' on' : '')); b.append(el('span', String(zaehl[id]), 'n')); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(id === filter));
     b.onclick = () => { filter = id; anzeigen(); }; return b;
   }));
   const sichtbar = alle.filter(i => imFilter(i) && suche.every(t => ((i.patient || '') + ' ' + i.number).toLowerCase().includes(t)));

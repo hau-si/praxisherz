@@ -100,6 +100,35 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 - Andere Rückfragen (Stornieren, erneut senden) dürfen eine eigene Rückfrage behalten; neue bitte ebenfalls an der Stelle statt als
   Browserfenster.
 
+### Vorgangsspalte links (gewählt am 28.11.2026, Bauteil `vg-*` in `core.css`)
+
+Gilt für Arbeitsseiten mit einer Liste von Vorgängen links (Kasse: Rechnungen, Signatur: Unterschriften) und für künftige Module.
+
+- **Breite 380 px**, rechts die Arbeitsfläche (`grid-template-columns: 380px minmax(0, 1fr)`).
+- **Aufbau von oben nach unten:** Überschrift „Vorgänge“ mit rundem Drehpfeil (aktualisieren) · Reiter mit Anzahl (zuerst „Offen“, dann
+  das Erledigte, zuletzt „Alle“) · Suchfeld · Filterchips (Art) · die Liste.
+- **Zeile:** farbiger Seitenstreifen links für den Zustand (`gruen` = offen/in Ordnung, `gelb` = wartet/zurückgestellt, `blau` = in
+  Arbeit, `rot` = Fehler/storniert, `grau` = erledigt), Name fett, darunter klein Dokument bzw. Rechnungsnummer und Zeit, rechts Betrag oder
+  Zustand. Die gewählte Zeile ist hellgrün hinterlegt (`aktiv`).
+- **Aktionen** unten rechts in der Zeile als runde Symbolknöpfe (`.ib`, in der Kasse `.ib klein`); die eine Hauptaktion grün
+  (`.ib.haupt`, z. B. „Zum Pad senden“). Löschen immer `ib rot` mit `data-loeschen`.
+- Reiter, Suche und Chips filtern im Browser; der gewählte Reiter darf im `sessionStorage` des Tabs stehen.
+
+```html
+<aside class="vg-spalte">
+  <div class="vg-kopf"><h2>Vorgänge</h2><button class="ib" title="Liste aktualisieren" aria-label="Liste aktualisieren">…</button></div>
+  <div class="vg-reiter" role="tablist"><button class="vg-tab on" role="tab">Offen<span class="n">2</span></button>…</div>
+  <input type="search" placeholder="Name suchen">
+  <div class="vg-chips"><button class="vg-chip on">Alle</button>…</div>
+  <div class="vg-liste">
+    <div class="vg-zeile gelb aktiv">
+      <div class="vg-zeile-kopf"><span><strong>Max Mustermann</strong><small>IGeL-Vertrag · 17:33</small></span><span class="vg-wert">75,88 €</span></div>
+      <div class="vg-fuss"><span class="vg-marken">…</span><span class="vg-aktionen">…</span></div>
+    </div>
+  </div>
+</aside>
+```
+
 ### Seitenleiste, Suche und offene Punkte (Basis 0.22.0-beta.71)
 
 - **Gruppen:** „Praxis“ = was täglich gebraucht wird; „Einrichtung“ = selten Gebrauchtes mit Zwischenüberschriften (Praxis und Geräte,
