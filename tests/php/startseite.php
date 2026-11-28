@@ -57,6 +57,36 @@ function test_startseite_kacheln_und_guthaben(): void {
     check($w->header('Refresh') === '3; url=/' && str_contains($w->body, 'wird abgefragt'), 'Während der Abfrage lädt die Seite neu');
 }
 
+function test_mein_ueberblick_fragt_nur_module_mit_hinweisen(): void {
+    // Module mit `[web] hinweise = true` stehen in der Karte „Mein Überblick“; die Seite fragt sie selbst ab (core.js).
+    $env = new Env();
+    $mods = $env->modules->all();
+    $mods['kasse']['web']['hinweise'] = true;
+    $env->modules = \Kienzle\Core\Modules::fromArray(array_values($mods));
+    $env->users = new \Kienzle\Core\Users($env->db, $env->secrets, $env->modules);
+    check($env->modules->wantsHints('kasse') && !$env->modules->wantsHints('beispiel'), 'Schalter aus dem Manifest');
+    [$bert] = $env->user('bert');
+    $env->users->setAccess($bert, 'kasse', false, ['paid']);
+    $env->users->setAccess($bert, 'beispiel', false, ['ansehen']);
+    [$carla] = $env->user('carla');
+    $env->users->setAccess($carla, 'beispiel', false, ['ansehen']);
+    $b = new Browser($env);
+    $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $html = $b->get('/')->body;
+    $pfad = $env->modules->webPath('kasse');
+    check(str_contains($html, '<section class="card" id="ueberblick" data-hinweise="[{&quot;pfad&quot;:&quot;' . $pfad . '&quot;,&quot;name&quot;:&quot;' . $env->modules->name('kasse') . '&quot;}]" hidden><h2>Mein Überblick</h2>'),
+        'Karte mit dem Modul, das Hinweise meldet (verborgen, bis Antworten da sind)');
+    check(str_contains($html, '<template data-symbol="' . $pfad . '"><svg') && substr_count($html, '<template data-symbol=') === 1, 'Symbol nur für dieses Modul');
+    check(strpos($html, 'id="ueberblick"') < strpos($html, 'Ihre Module'), 'Überblick steht über der Modulliste');
+    $c = new Browser($env);
+    $c->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $ohne = $c->get('/')->body;
+    check(str_contains($ohne, 'Ihre Module') && !str_contains($ohne, 'id="ueberblick"'), 'ohne Zugang zu einem meldenden Modul keine Karte');
+    $js = (string)file_get_contents(dirname(__DIR__, 2) . '/core/public/assets/core.js');
+    check(str_contains($js, "q.pfad + '/hinweise'") && str_contains($js, "link.indexOf(q.pfad + '/') !== 0") && !str_contains(substr($js, (int)strpos($js, 'Mein Überblick')), 'innerHTML'),
+        'core.js: nur eigene Adressen des Moduls, Texte nie als HTML');
+}
+
 function test_logo_im_tab(): void {
     $svg = (string)file_get_contents(dirname(__DIR__, 2) . '/core/public/assets/favicon.svg');
     check(str_starts_with($svg, '<svg') && !str_contains($svg, '<script') && simplexml_load_string($svg) !== false, 'favicon.svg ungültig');

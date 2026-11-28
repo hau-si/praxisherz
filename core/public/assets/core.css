@@ -647,3 +647,20 @@ nav.menu a.menu-treffer-zeile.an, nav.menu a.menu-treffer-zeile:hover { backgrou
 .menu-unter { display: flex; flex-direction: column; gap: 2px; }
 .menu-untertitel { margin: 8px 10px 2px; font-size: 10.5px; font-weight: 800; letter-spacing: 1px; color: #9aa9a5; text-transform: uppercase; }
 @media (max-width: 760px) { .menu-suche { flex: 1 1 100%; } .menu-untertitel { display: none; } .menu-unter { flex-direction: row; flex-wrap: wrap; } }
+
+/* Startseite „Mein Überblick“ (Entwurf A, 28.11.2026): Zeilen der Module mit Symbol, Text und Marke. */
+#ueberblick { margin-bottom: 14px; }
+ul.ueberblick { list-style: none; margin: 0; padding: 0; }
+ul.ueberblick li { border-bottom: 1px solid #edf0ee; }
+ul.ueberblick li:last-child { border-bottom: 0; }
+ul.ueberblick li.muted { padding: 8px 0; }
+ul.ueberblick a { display: flex; align-items: center; gap: 12px; padding: 10px 6px; margin: 0 -6px; border-radius: 10px; text-decoration: none; color: inherit; }
+ul.ueberblick a:hover { background: var(--soft); }
+ul.ueberblick .u-ico { flex: none; display: inline-flex; width: 36px; height: 36px; border-radius: 10px; align-items: center; justify-content: center; background: #e3efec; color: var(--teal); }
+ul.ueberblick .u-ico .ico { width: 20px; height: 20px; }
+ul.ueberblick .u-ico.warn { background: #fdf0cf; color: #8a6100; }
+ul.ueberblick .u-ico.err { background: #f9e4df; color: #993d2b; }
+ul.ueberblick .u-text { flex: 1; min-width: 0; }
+ul.ueberblick .u-text strong { display: block; font-weight: 650; }
+ul.ueberblick .u-text small { display: block; }
+ul.ueberblick .tag.err { background: #f9e4df; color: #993d2b; }

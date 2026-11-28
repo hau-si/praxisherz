@@ -2,7 +2,7 @@
 // Legt erfundene Beispieldaten für die Vorschau von Terminzettel, Signatur, QM, Fax, Telefon und Homepage an: php scripts/modul-vorschau/init.php  (Ziel $VORSCHAU_DATEN, Standard /tmp/modul-vorschau)
 $root = dirname(__DIR__, 2);
 $ziel = rtrim(getenv('VORSCHAU_DATEN') ?: '/tmp/modul-vorschau', '/');
-foreach (['signatur', 'terminzettel', 'qm', 'fax', 'telefon', 'homepage', 'austausch', 'schluessel'] as $m) if (!is_dir("$ziel/$m")) mkdir("$ziel/$m", 0755, true);
+foreach (['signatur', 'terminzettel', 'qm', 'tasks', 'fax', 'telefon', 'homepage', 'austausch', 'schluessel'] as $m) if (!is_dir("$ziel/$m")) mkdir("$ziel/$m", 0755, true);
 putenv("KIENZLE_DATEN=$ziel/signatur");
 require $root . '/modules/signatur/src/bootstrap.php';
 use KienzleSignatur\{Pad, Seite, Speicher};
@@ -104,3 +104,6 @@ $hpVerb['zeiten'] = ['format' => 1, 'stand' => str_repeat('e', 32), 'praxis' => 
      'satz' => 'Die Praxis ist geschlossen.', 'hinweis' => '', 'vertretung' => [['von' => date('Y-m-d', strtotime('+20 days')), 'bis' => date('Y-m-d', strtotime('+24 days')),
      'praxen' => [['name' => 'Praxis Dr. med. Anna Muster', 'strasse' => 'Am Beispielplatz 3', 'ort' => '12345 Musterstadt', 'telefon' => '01234 55555', 'zusatz' => '']]]]]]];
 file_put_contents("$ziel/verbindungen/homepage.json", json_encode($hpVerb, JSON_UNESCAPED_UNICODE));
+
+// Tasks: Aufgabenlisten, Wochenplan und Gerätebuch
+require __DIR__ . '/init-tasks.php';

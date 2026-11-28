@@ -188,6 +188,22 @@ Ein PHP-Modul kann eine Seite in den Rahmen von Praxisherz setzen (Seitenleiste,
 es entsteht also keine zusätzliche Anfrage. Die Sitzungs-Marke der Basis erhält das Modul nicht: Abmelden führt deshalb über „Mein Konto“.
 Schlanke Seiten (z. B. die in die Kasse-Startseite eingebettete Kassenansicht) bleiben ohne Rahmen.
 
+## Hinweise für die Startseite („Mein Überblick“)
+
+Mit `[web] hinweise = true` (core_api 2, Basis ab 0.22.0-beta.70) zeigt die Startseite der Basis, was in dem Modul für die angemeldete Person
+ansteht. Die Basis liest dafür keine Daten des Moduls: Die Startseite ruft im Browser `GET <path>/hinweise` auf (mit der Sitzung des
+Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichnet die Antworten als Zeilen.
+
+```json
+{"hinweise": [{"titel": "2 Dokumente zu lesen", "text": "Zur Kenntnisnahme vorgelegt", "marke": "1 überfällig", "stufe": "err", "link": "/qm/#mappe"}]}
+```
+
+- `titel` (Pflicht, bis 80 Zeichen), `text` (bis 160), `marke` (kurzes Etikett rechts, bis 30), `stufe` = `ok`, `warn`, `err` oder leer,
+  `link` = Adresse **im eigenen Modul** (sonst führt die Zeile zur Startseite des Moduls). Höchstens 6 Zeilen je Modul.
+- Nur melden, was die Person selbst betrifft und sehen darf; Rechte im Modul prüfen. **Keine Patientendaten**, möglichst nur Zahlen.
+- Leere Liste = nichts steht an. Antwortet kein Modul, bleibt die Karte verborgen. Texte werden nie als HTML eingesetzt.
+- Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in QM (`Dokumente::hinweise`) und Tasks (`Ansicht::hinweise`).
+
 ## Patientenübergabe zwischen Modulen
 
 Ein Patient, der in einem Modul aus T2med geöffnet wurde (mit T2med-Kontext und Zugriffstoken), lässt sich an ein anderes Modul

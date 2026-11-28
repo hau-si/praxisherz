@@ -122,4 +122,28 @@ check(($a['angelegt'][0]['titel'] ?? '') === 'Muster Beschwerde' && str_contains
 check(str_contains(aufruf($dir, '/qm/import', 'anna', 'lesen', 'mitarbeiter', null, 'x', ['HTTP_X_KIENZLE_CSRF' => $csrf]), '#CODE=403'), 'Import nur mit „schreiben“');
 check(str_contains(aufruf($dir, '/qm/import', 'ben', 'schreiben'), 'Woher bekomme ich Muster?'), 'Importseite');
 
+// Hinweise für die Startseite der Basis (Karte „Mein Überblick“): nur Zahlen, keine Titel
+$hin = static fn(string $wer, string $rechte): array => json_decode(trim(explode("\n#CODE", aufruf($dir, '/qm/hinweise', $wer, $rechte))[0]), true)['hinweise'] ?? [['fehlt']];
+$offen = static fn(string $wer): int => (int)db($dir)->query("SELECT COUNT(*) FROM lesepflicht l JOIN dokumente d ON d.gueltig = l.version WHERE l.login = '$wer' AND l.gelesen = 0 AND d.archiviert = 0")->fetchColumn();
+db($dir)->exec("UPDATE lesepflicht SET gelesen = 0, frist = '2099-12-31' WHERE login = 'ben'");
+$n = $offen('ben');
+check($n > 0, 'Vorbereitung: Ben hat etwas zu lesen');
+$h = $hin('ben', 'lesen');
+check(count($h) === 1 && $h[0] === ['titel' => $n === 1 ? '1 Dokument zu lesen' : "$n Dokumente zu lesen", 'text' => 'Zur Kenntnisnahme vorgelegt', 'marke' => 'lesen', 'stufe' => 'warn', 'link' => '/qm/#mappe'],
+    'Hinweis „zu lesen“: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
+db($dir)->exec("UPDATE lesepflicht SET frist = '2020-01-01' WHERE login = 'ben'");
+$h = $hin('ben', 'lesen');
+check($h[0]['stufe'] === 'err' && $h[0]['marke'] === "$n überfällig" && !str_contains(json_encode($h), 'Notfallplan'), 'überfällige Frist rot, kein Dokumenttitel');
+db($dir)->exec("UPDATE lesepflicht SET gelesen = 1 WHERE login = 'ben'");
+check($hin('ben', 'lesen') === [], 'nichts zu lesen: keine Hinweise');
+db($dir)->exec("UPDATE dokumente SET naechste_pruefung = '2020-01-01' WHERE gueltig IS NOT NULL AND archiviert = 0");
+$h = $hin('erika', 'vidieren');
+check(count(array_filter($h, fn($x) => $x['marke'] === 'fällig' && $x['stufe'] === 'err' && $x['link'] === '/qm/handbuch?zustand=faellig')) === 1, 'Wiedervorlage für Vidierende: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
+check(!array_filter($hin('ben', 'lesen'), fn($x) => $x['marke'] === 'fällig'), 'Wiedervorlage nicht für Lesende');
+db($dir)->exec("UPDATE versionen SET status = 'pruefung' WHERE id IN (SELECT entwurf FROM dokumente WHERE entwurf IS NOT NULL AND archiviert = 0)");
+$vid = (int)db($dir)->query("SELECT COUNT(*) FROM dokumente d JOIN versionen v ON v.id = d.entwurf WHERE v.status = 'pruefung' AND d.archiviert = 0")->fetchColumn();
+check($vid > 0 && count(array_filter($hin('erika', 'vidieren'), fn($x) => $x['marke'] === 'vidieren' && str_starts_with($x['titel'], (string)$vid))) === 1
+    && !array_filter($hin('ben', 'lesen,schreiben'), fn($x) => $x['marke'] === 'vidieren'), 'zu vidieren nur mit dem Recht');
+check(str_contains(aufruf($dir, '/qm/hinweise', 'anna', ''), '#CODE=403') && str_contains(aufruf($dir, '/qm/hinweise', 'anna', 'lesen', 'mitarbeiter', ['x' => '1']), '#CODE=405'), 'Hinweise nur mit Zugang und nur lesend');
+
 echo "qm seiten: alle Tests grün\n";

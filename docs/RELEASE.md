@@ -1,12 +1,20 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.70
+## 0.22.0-beta.71
 
 - **Seitenleiste neu gruppiert (Gruppierung C, Wahl des Nutzers):** „Praxis“ enthält das Tägliche (Öffnungszeiten, Benutzer und Gruppen, Drucker). Alles selten Gebrauchte steht unter „Einrichtung“ mit Zwischenüberschriften: Praxis und Geräte (Praxisdaten, Arbeitsplätze, Server), Anbindungen (T2med, Verbindungen, Dienste), System (Sicherung, Updates, Module, Sicherheit). Die Gruppe „Betrieb“ entfällt, die Seite „Praxis“ heißt „Praxisdaten“. Menüwege in allen Hinweistexten angepasst. Sortieren per Ziehen bleibt je Abschnitt.
 - **Suche in der Seitenleiste (Entwurf A):** Feld oben (Strg + K), Ergebnisse darunter in drei Gruppen: Seiten, Einstellungen (auch Reiter und einzelne Einstellungen, z. B. „Papierbreite Bondrucker“, „IBAN“, „Passwortregeln“) und Vorgänge. Für Vorgänge führt der Treffer in die Suche des jeweiligen Moduls (Kasse, Signatur, Fax, QM) – die Basis selbst kennt keine Patientendaten und durchsucht deshalb keine Vorgänge. Pfeiltasten wählen, Enter öffnet, Esc schließt.
 - **Offene Einrichtungspunkte nachvollziehbar (Entwurf A mit Zahl):** Statt des blauen Punkts steht in der Seitenleiste die **Anzahl** der offenen Punkte. Auf der betroffenen Seite nennt ein Kasten „Auf dieser Seite noch offen (N)“ jeden Punkt mit Erklärung; „Zeigen“ springt an die Stelle (richtiger Reiter, Abschnitt klappt auf und ist blau umrandet), „Erledigt“ bestätigt Handpunkte direkt dort und führt auf die Seite zurück. Ziele einiger Punkte genauer (Netzwerkspeicher → Verbindungen/Netzwerkspeicher, Schlüsselblatt und NAS-Schnappschüsse → Abschnitt der Sicherung).
   - Gilt für die Seiten der Basis. Bei Modulen zeigt die Zahl am Modulnamen, wie viele Punkte in dessen Einstellungen offen sind; den Kasten gibt es dort noch nicht.
 - Mit Tests und im Browser der Vorschau (erfundene Daten) geprüft, **nicht auf der VM**.
+
+## 0.22.0-beta.70
+
+- **Startseite: Karte „Mein Überblick“** (Wunsch des Nutzers, Entwurf A): Jede Person sieht nach der Anmeldung, was für sie ansteht, z. B. Dokumente im QM zu lesen oder zu vidieren, offene Aufgaben, überfällige Gerätewartungen. Rotes steht oben; ein Klick führt an die Stelle im Modul.
+- Dafür der neue Schalter `[web] hinweise = true` in `module.toml` (core_api 2): Die Startseite fragt solche Module im Browser mit `GET <pfad>/hinweise` ab (Format in `docs/MODUL-SCHNITTSTELLE.md`). Die Basis liest keine Daten der Module; Texte werden nie als HTML eingesetzt, Links nur in das meldende Modul. Module ohne den Schalter bleiben unverändert.
+- Mitgeliefert: neues Modul Tasks 0.1.0-beta.1 (Aufgabenlisten, Team-Tafel, Gerätebuch) und QM 0.1.0-beta.4 (meldet Hinweise). Symbol für Tasks in der Seitenleiste, lokale Vorschau und Bildschirmfotos um Tasks erweitert.
+- Urlaub erscheint noch nicht im Überblick (dafür gibt es noch keine Daten in Praxisherz).
+- Mit Tests und im Browser mit nachgestellten Modulantworten geprüft, **nicht auf der VM**.
 
 ## 0.22.0-beta.69
 
