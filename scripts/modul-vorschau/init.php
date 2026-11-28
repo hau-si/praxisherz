@@ -80,34 +80,33 @@ if (!(int)KienzleQm\Speicher::pdo()->query('SELECT COUNT(*) FROM dokumente')->fe
 require __DIR__ . '/init-fax-telefon.php';
 echo "Daten in $ziel\n";
 
-// Homepage: Vertretungspraxen und Mitteilungen (erfunden)
+// Homepage: Mitteilungen (erfunden); Urlaub mit Vertretung kommt aus den Öffnungszeiten der Basis (unten)
 require $root . '/modules/homepage/src/bootstrap.php';
 KienzleHomepage\Speicher::$data = "$ziel/homepage";
-if (!KienzleHomepage\Praxen::alle()) {
-    $hp = 'KienzleHomepage\Praxen';
-    $a = $hp::speichern(0, ['name' => 'Praxis Dr. med. Erika Beispiel', 'strasse' => 'Musterstraße 1', 'ort' => '12345 Musterstadt', 'telefon' => '01234 56789']);
-    $b = $hp::speichern(0, ['name' => 'Hausarztpraxis Max Mustermann', 'strasse' => 'Beispielweg 7', 'ort' => '12345 Musterstadt', 'telefon' => '01234 98765', 'zusatz' => 'Mo–Fr 8–12 Uhr']);
-    $hp::speichern(0, ['name' => 'Praxis Dr. med. Anna Muster', 'strasse' => 'Am Beispielplatz 3', 'ort' => '12345 Musterstadt', 'telefon' => '01234 55555']);
+if (!KienzleHomepage\Mitteilungen::alle()) {
     $mt = 'KienzleHomepage\Mitteilungen';
-    $heute = date('Y-m-d');
-    $mt::speichern(0, ['art' => 'vertretung', 'titel' => 'Urlaubsvertretung', 'praxen' => [$a, $b], 'von' => date('Y-m-d', strtotime('-1 day')), 'bis' => date('Y-m-d', strtotime('+12 days')), 'orte' => ['leiste', 'kasten']], 'anna');
     $mt::speichern(0, ['art' => 'impfstoff', 'titel' => 'Grippeimpfstoff ist lieferbar', 'text' => 'Bitte vereinbaren Sie einen Termin.', 'orte' => ['kasten']], 'anna');
-    $mt::speichern(0, ['art' => 'oeffnungszeiten', 'titel' => 'Silvester nur bis 12 Uhr geöffnet', 'orte' => ['fenster'], 'tage_datum' => [date('Y') . '-12-31'], 'tage_zeit' => ['8–12 Uhr']], 'anna', false);
-    $mt::speichern(0, ['art' => 'frei', 'titel' => 'Praxis wegen Fortbildung geschlossen', 'von' => date('Y-m-d', strtotime('+20 days')), 'bis' => date('Y-m-d', strtotime('+20 days')), 'orte' => ['leiste']], 'anna');
+    $mt::speichern(0, ['art' => 'frei', 'titel' => 'Neue Telefonzeiten ab Januar', 'text' => 'Mittwochs erreichen Sie uns dann auch nachmittags.', 'orte' => ['leiste']], 'anna');
+    $mt::speichern(0, ['art' => 'frei', 'titel' => 'Praxisteam sucht Verstärkung', 'orte' => ['fenster']], 'anna', false);
 }
 
 // Homepage: Öffnungszeiten wie aus der Basis (Verbindung „zeiten“) und Bereitschaftsdienst
 if (!is_dir("$ziel/verbindungen")) mkdir("$ziel/verbindungen", 0755, true);
 $hpVerb = is_file("$ziel/verbindungen/homepage.json") ? (json_decode((string)file_get_contents("$ziel/verbindungen/homepage.json"), true) ?: []) : [];
 $hpWoche = ['mo' => ['08:00-12:00', '14:00-18:00'], 'di' => ['08:00-12:00', '14:00-18:00'], 'mi' => ['08:00-12:00'], 'do' => ['08:00-12:00', '14:00-18:00'], 'fr' => ['08:00-13:00'], 'sa' => [], 'so' => []];
-$hpVerb['zeiten'] = ['format' => 1, 'stand' => str_repeat('e', 32), 'praxis' => 'Praxis Dr. Beispiel', 'woche' => ['sprech' => $hpWoche, 'telefon' => $hpWoche], 'ereignisse' => [
+$hpPraxen = [['id' => 'a1a1a1a1a1a1a1a1', 'name' => 'Praxis Dr. med. Erika Beispiel', 'strasse' => 'Musterstraße 1', 'ort' => '12345 Musterstadt', 'telefon' => '01234 56789', 'zusatz' => ''],
+    ['id' => 'b2b2b2b2b2b2b2b2', 'name' => 'Hausarztpraxis Max Mustermann', 'strasse' => 'Beispielweg 7', 'ort' => '12345 Musterstadt', 'telefon' => '01234 98765', 'zusatz' => 'Mo–Fr 8–12 Uhr'],
+    ['id' => 'c3c3c3c3c3c3c3c3', 'name' => 'Praxis Dr. med. Anna Muster', 'strasse' => 'Am Beispielplatz 3', 'ort' => '12345 Musterstadt', 'telefon' => '01234 55555', 'zusatz' => '']];
+$hpVerb['zeiten'] = ['format' => 1, 'stand' => str_repeat('e', 32), 'praxis' => 'Praxis Dr. Beispiel', 'woche' => ['sprech' => $hpWoche, 'telefon' => $hpWoche], 'praxen' => $hpPraxen, 'ereignisse' => [
     ['id' => 'u1', 'art' => 'urlaub', 'titel' => 'Urlaub', 'von' => date('Y-m-d', strtotime('+20 days')), 'bis' => date('Y-m-d', strtotime('+24 days')), 'zeiten' => [], 'homepage' => true,
      'satz' => 'Die Praxis ist geschlossen.', 'hinweis' => '', 'vertretung' => [['von' => date('Y-m-d', strtotime('+20 days')), 'bis' => date('Y-m-d', strtotime('+24 days')),
      'praxen' => [['name' => 'Praxis Dr. med. Anna Muster', 'strasse' => 'Am Beispielplatz 3', 'ort' => '12345 Musterstadt', 'telefon' => '01234 55555', 'zusatz' => '']]]]]]];
 file_put_contents("$ziel/verbindungen/homepage.json", json_encode($hpVerb, JSON_UNESCAPED_UNICODE));
 if (!KienzleHomepage\Oeffnung::dienste()) {
+    KienzleHomepage\Zeiten::$paket = $hpVerb['zeiten'];
     $hpPr = KienzleHomepage\Praxen::alle();
     KienzleHomepage\Oeffnung::dienstSpeichern(0, ['wann' => 'mi', 'von' => '13:00', 'bis' => '19:00', 'praxis' => $hpPr[2]['id']]);
     KienzleHomepage\Oeffnung::dienstSpeichern(0, ['wann' => 'fr', 'von' => '14:00', 'bis' => '19:00', 'praxis' => $hpPr[0]['id']]);
     KienzleHomepage\Oeffnung::dienstSpeichern(0, ['wann' => 'feiertag', 'von' => '08:00', 'bis' => '20:00', 'praxis' => $hpPr[1]['id']]);
+    KienzleHomepage\Zeiten::$paket = null;
 }

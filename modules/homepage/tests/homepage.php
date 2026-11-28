@@ -28,68 +28,56 @@ register_shutdown_function(static function () use ($dir, &$server) {
 $k = new KienzleModul('homepage', ['KIENZLE_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel");
 Mitteilungen::$heute = '2026-12-20';
 
-// ---- Vertretungspraxen ----
-$a = Praxen::speichern(0, ['name' => ' Praxis Dr. med. Erika   Beispiel ', 'strasse' => 'Musterstraße 1', 'ort' => '12345 Musterstadt', 'telefon' => '01234 56789']);
-$b = Praxen::speichern(0, ['name' => 'Hausarztpraxis Max Mustermann', 'strasse' => 'Beispielweg 7', 'ort' => '12345 Musterstadt', 'telefon' => '01234 98765', 'zusatz' => 'Mo–Fr 8–12 Uhr']);
-$c = Praxen::speichern(0, ['name' => 'Praxis Dr. med. Anna Muster', 'telefon' => '']);
-check(Praxen::eine($a)['name'] === 'Praxis Dr. med. Erika Beispiel', 'Leerzeichen bereinigt');
-check(array_column(Praxen::alle(), 'name') === ['Hausarztpraxis Max Mustermann', 'Praxis Dr. med. Anna Muster', 'Praxis Dr. med. Erika Beispiel'], 'nach Namen sortiert');
-wirft(fn() => Praxen::speichern(0, ['name' => '']), 'Name Pflicht', 'Namen');
-wirft(fn() => Praxen::speichern(0, ['name' => 'X', 'telefon' => '<script>']), 'Telefon geprüft', 'Telefon');
-wirft(fn() => Praxen::speichern(999, ['name' => 'X']), 'unbekannte Praxis');
-Praxen::speichern($c, ['name' => 'Praxis Dr. med. Anna Muster', 'ort' => '12345 Musterstadt', 'telefon' => '01234 55555']);
-check(Praxen::eine($c)['telefon'] === '01234 55555', 'Praxis geändert');
-check(Praxen::zeile(Praxen::eine($b)) === 'Hausarztpraxis Max Mustermann, Beispielweg 7, 12345 Musterstadt, Tel. 01234 98765 – Mo–Fr 8–12 Uhr', 'Zeile für die Homepage');
+// ---- Vertretungspraxen: nur aus der Basis (Verbindung „zeiten“, Feld praxen) ----
+Zeiten::$paket = ['format' => 1, 'stand' => str_repeat('d', 32), 'woche' => [], 'ereignisse' => [], 'praxen' => [
+    ['id' => 'aaaaaaaaaaaaaaaa', 'name' => 'Praxis Dr. med. Erika Beispiel', 'strasse' => 'Musterstraße 1', 'ort' => '12345 Musterstadt', 'telefon' => '01234 56789', 'zusatz' => ''],
+    ['id' => 'bbbbbbbbbbbbbbbb', 'name' => 'Hausarztpraxis Max Mustermann', 'strasse' => 'Beispielweg 7', 'ort' => '12345 Musterstadt', 'telefon' => '01234 98765', 'zusatz' => 'Mo–Fr 8–12 Uhr'],
+    ['id' => '../böse', 'name' => 'X'], ['name' => 'ohne Kennung']]];
+check(array_column(Praxen::alle(), 'name') === ['Hausarztpraxis Max Mustermann', 'Praxis Dr. med. Erika Beispiel'], 'Praxen aus der Basis, nach Namen, ungültige weg');
+check(Praxen::eine('bbbbbbbbbbbbbbbb')['telefon'] === '01234 98765' && Praxen::eine('cccccccccccccccc') === null, 'eine Praxis');
+check(Praxen::zeile(Praxen::eine('bbbbbbbbbbbbbbbb')) === 'Hausarztpraxis Max Mustermann, Beispielweg 7, 12345 Musterstadt, Tel. 01234 98765 – Mo–Fr 8–12 Uhr', 'Zeile für die Homepage');
+Zeiten::$paket = null;
+check(Praxen::alle() === [], 'ohne Basis keine Praxen');
 
-// ---- Mitteilungen: Prüfung ----
+// ---- Mitteilungen: Prüfung (nur noch Impfstoff und freier Text) ----
 $alleOrte = ['leiste', 'kasten'];
 wirft(fn() => Mitteilungen::ausFormular(['art' => 'x', 'orte' => $alleOrte]), 'Art Pflicht', 'Art');
-wirft(fn() => Mitteilungen::ausFormular(['art' => 'vertretung', 'orte' => $alleOrte]), 'Vertretung ohne Praxis', 'Praxis');
-wirft(fn() => Mitteilungen::ausFormular(['art' => 'vertretung', 'praxen' => [999], 'orte' => $alleOrte]), 'unbekannte Praxis zählt nicht', 'Praxis');
+wirft(fn() => Mitteilungen::ausFormular(['art' => 'vertretung', 'titel' => 'X', 'orte' => $alleOrte]), 'Vertretung nur in der Basis', 'Praxis → Öffnungszeiten');
+wirft(fn() => Mitteilungen::ausFormular(['art' => 'oeffnungszeiten', 'titel' => 'X', 'orte' => $alleOrte]), 'Sonderzeiten nur in der Basis', 'Praxis → Öffnungszeiten');
 wirft(fn() => Mitteilungen::ausFormular(['art' => 'frei', 'titel' => 'X']), 'Ort Pflicht', 'erscheinen');
 wirft(fn() => Mitteilungen::ausFormular(['art' => 'frei', 'orte' => $alleOrte]), 'freier Text leer', 'Überschrift');
 wirft(fn() => Mitteilungen::ausFormular(['art' => 'frei', 'titel' => 'X', 'von' => '2026-12-24', 'bis' => '2026-12-23', 'orte' => $alleOrte]), 'Bis vor Vom', 'Bis');
 wirft(fn() => Mitteilungen::ausFormular(['art' => 'frei', 'titel' => 'X', 'von' => '2026-02-30', 'orte' => $alleOrte]), 'ungültiges Datum', 'Datum');
-wirft(fn() => Mitteilungen::ausFormular(['art' => 'oeffnungszeiten', 'orte' => $alleOrte, 'tage_datum' => [''], 'tage_zeit' => ['8–12 Uhr']]), 'Tag ohne Datum', 'Datum');
 $lax = Mitteilungen::ausFormular(['art' => 'unsinn', 'von' => 'x', 'orte' => ['nirgends']], false);
 check($lax['art'] === 'frei' && $lax['von'] === '' && $lax['orte'] === [], 'Vorschau prüft nachsichtig');
-$f = Mitteilungen::ausFormular(['art' => 'vertretung', 'praxen' => [(string)$b, (string)$a, (string)$a], 'von' => '2026-12-22', 'bis' => '2027-01-02', 'orte' => ['leiste', 'kasten', 'leiste', 'evil']]);
-check($f['praxen'] === [$b, $a] && $f['orte'] === ['leiste', 'kasten'], 'Praxen und Orte ohne Doppelte, Reihenfolge wie angekreuzt');
-$f = Mitteilungen::ausFormular(['art' => 'oeffnungszeiten', 'orte' => ['fenster'], 'tage_datum' => ['2026-12-31', '', '2026-12-24'], 'tage_zeit' => ['8–12 Uhr', '', '']]);
-check($f['tage'] === [['2026-12-24', 'geschlossen'], ['2026-12-31', '8–12 Uhr']] && $f['bis'] === '2026-12-31', 'Tage sortiert, leere Zeit = geschlossen, Bis = letzter Tag');
+$f = Mitteilungen::ausFormular(['art' => 'impfstoff', 'praxen' => ['1'], 'tage_datum' => ['2026-12-31'], 'orte' => ['leiste', 'kasten', 'leiste', 'evil']]);
+check($f['praxen'] === [] && $f['tage'] === [] && $f['orte'] === ['leiste', 'kasten'], 'keine Praxen/Tage mehr, Orte ohne Doppelte');
 
 // ---- Mitteilungen: Speichern, Zustand, Texte ----
-$v = Mitteilungen::speichern(0, ['art' => 'vertretung', 'titel' => 'Urlaubsvertretung', 'praxen' => [$a, $b], 'von' => '2026-12-22', 'bis' => '2027-01-02', 'orte' => ['leiste', 'kasten']], 'anna');
 $i = Mitteilungen::speichern(0, ['art' => 'impfstoff', 'titel' => 'Grippeimpfstoff ist lieferbar', 'text' => 'Bitte vereinbaren Sie einen Termin.', 'orte' => ['kasten']], 'anna');
-$o = Mitteilungen::speichern(0, ['art' => 'oeffnungszeiten', 'titel' => '', 'orte' => ['fenster', 'kurzcode'], 'tage_datum' => ['2026-12-31'], 'tage_zeit' => ['8–12 Uhr']], 'anna', false);
+$v = Mitteilungen::speichern(0, ['art' => 'frei', 'titel' => 'Neue Telefonzeiten', 'text' => 'Ab Januar erreichen Sie uns auch mittwochs nachmittags.', 'von' => '2026-12-22', 'bis' => '2027-01-02', 'orte' => ['leiste', 'kasten']], 'anna');
+$o = Mitteilungen::speichern(0, ['art' => 'frei', 'titel' => 'Praxisteam sucht Verstärkung', 'orte' => ['fenster', 'kurzcode']], 'anna', false);
 $alt = Mitteilungen::speichern(0, ['art' => 'frei', 'titel' => 'Fortbildung', 'bis' => '2026-12-01', 'orte' => ['leiste']], 'anna');
 check(Mitteilungen::zustand(Mitteilungen::eine($v)) === 'geplant' && Mitteilungen::zustand(Mitteilungen::eine($v), '2026-12-22') === 'aktiv' && Mitteilungen::zustand(Mitteilungen::eine($v), '2027-01-03') === 'abgelaufen', 'Zustand nach Datum');
 check(Mitteilungen::zustand(Mitteilungen::eine($i)) === 'aktiv' && Mitteilungen::zustand(Mitteilungen::eine($o)) === 'aus' && Mitteilungen::zustand(Mitteilungen::eine($alt)) === 'abgelaufen', 'Zustände');
-$pn = Mitteilungen::praxenNachId();
-$d = Mitteilungen::darstellung(Mitteilungen::eine($v), $pn);
-check($d['titel'] === 'Urlaubsvertretung vom 22.12.2026 bis 02.01.2027', 'Überschrift Vertretung: ' . $d['titel']);
-check($d['kurz'] === 'Urlaubsvertretung vom 22.12.2026 bis 02.01.2027: Praxis Dr. med. Erika Beispiel (Tel. 01234 56789) und Hausarztpraxis Max Mustermann (Tel. 01234 98765).', 'Leiste Vertretung: ' . $d['kurz']);
-check(count($d['punkte']) === 2 && str_starts_with($d['punkte'][0], 'Praxis Dr. med. Erika Beispiel, Musterstraße 1'), 'Punkte mit Anschrift');
-Mitteilungen::speichern($v, ['art' => 'vertretung', 'praxen' => [$a, $b, $c], 'von' => '2026-12-22', 'bis' => '2027-01-02', 'orte' => ['leiste']], 'ben');
-check(str_contains(Mitteilungen::darstellung(Mitteilungen::eine($v), $pn)['kurz'], 'Vertretung vom 22.12.2026 bis 02.01.2027: Praxis Dr. med. Erika Beispiel (Tel. 01234 56789), Hausarztpraxis Max Mustermann (Tel. 01234 98765) und Praxis Dr. med. Anna Muster'), 'drei Praxen, Vorgabetitel');
+Mitteilungen::speichern($v, ['art' => 'frei', 'titel' => 'Neue Telefonzeiten', 'text' => 'Ab Januar erreichen Sie uns auch mittwochs nachmittags.', 'von' => '2026-12-22', 'bis' => '2027-01-02', 'orte' => ['leiste']], 'ben');
 check(Mitteilungen::eine($v)['geaendert_von'] === 'ben', 'Bearbeiter vermerkt');
-$d = Mitteilungen::darstellung(Mitteilungen::eine($i), $pn);
+$d = Mitteilungen::darstellung(Mitteilungen::eine($v));
+check($d['kurz'] === 'Neue Telefonzeiten. Ab Januar erreichen Sie uns auch mittwochs nachmittags.' && $d['punkte'] === [], 'Leiste freier Text: ' . $d['kurz']);
+$d = Mitteilungen::darstellung(Mitteilungen::eine($i));
 check($d['kurz'] === 'Grippeimpfstoff ist lieferbar. Bitte vereinbaren Sie einen Termin.', 'Leiste Impfstoff: ' . $d['kurz']);
 check($d['farbe'] === 'gruen' && $d['symbol'] === 'spritze', 'Farbe und Symbol passend zur Art');
 Mitteilungen::speichern($i, ['art' => 'impfstoff', 'titel' => 'Grippeimpfstoff ist lieferbar', 'text' => 'Bitte vereinbaren Sie einen Termin.', 'orte' => ['kasten'], 'farbe' => 'rot', 'symbol' => 'achtung'], 'anna');
-$d = Mitteilungen::darstellung(Mitteilungen::eine($i), $pn);
+$d = Mitteilungen::darstellung(Mitteilungen::eine($i));
 check($d['farbe'] === 'rot' && $d['symbol'] === 'achtung', 'Farbe und Symbol gewählt');
 $f = Mitteilungen::ausFormular(['art' => 'frei', 'titel' => 'X', 'orte' => ['leiste'], 'farbe' => 'pink', 'symbol' => '<svg>']);
-check($f['farbe'] === 'standard' && $f['symbol'] === 'standard' && Mitteilungen::darstellung(['id' => 1, 'praxen' => [], 'tage' => []] + $f, [])['farbe'] === 'grau', 'unbekannte Farbe/Symbol = passend zur Art');
+check($f['farbe'] === 'standard' && $f['symbol'] === 'standard' && Mitteilungen::darstellung(['id' => 1] + $f)['farbe'] === 'grau', 'unbekannte Farbe/Symbol = passend zur Art');
 check(Mitteilungen::svg('keins') === '' && str_contains(Mitteilungen::svg('uhr'), '<svg') && array_keys(Mitteilungen::SYMBOLE) === array_keys(PRAXISHERZ_HINWEISE_SYMBOLE)
     && array_column(Mitteilungen::SYMBOLE, 1) === array_values(PRAXISHERZ_HINWEISE_SYMBOLE) && array_values(array_diff(array_keys(Mitteilungen::FARBEN), ['standard'])) === PRAXISHERZ_HINWEISE_FARBEN
     && Mitteilungen::FARBE_ZUR_ART === PRAXISHERZ_HINWEISE_FARBE_ZUR_ART && Mitteilungen::SYMBOL_ZUR_ART === PRAXISHERZ_HINWEISE_SYMBOL_ZUR_ART, 'Farben und Symbole gleich in Modul und Plugin');
-$d = Mitteilungen::darstellung(Mitteilungen::eine($o), $pn);
-check($d['titel'] === 'Geänderte Öffnungszeiten' && $d['punkte'] === ['Do, 31.12.2026: 8–12 Uhr'] && $d['kurz'] === 'Geänderte Öffnungszeiten: Do, 31.12.2026: 8–12 Uhr.', 'Öffnungszeiten: ' . $d['kurz']);
 check(array_column(Mitteilungen::fuerHomepage(), 'id') === ['m' . $i, 'm' . $v], 'an die Homepage: eingeschaltete, nicht abgelaufene (auch geplante)');
 Mitteilungen::schalten($o, true, 'anna');
 check(count(Mitteilungen::fuerHomepage()) === 3, 'eingeschaltet');
-wirft(fn() => Praxen::loeschen($a), 'Praxis in laufender Mitteilung nicht löschbar', 'Mitteilung „Vertretung“');
 Mitteilungen::loeschen($alt);
 check(Mitteilungen::eine($alt) === null, 'gelöscht');
 
@@ -160,15 +148,15 @@ check(Homepage::eingerichtet() && str_starts_with(Speicher::wert('schluessel'), 
 $st = Homepage::nachAenderung($k);
 check($st !== null && $st['ok'] === true && $st['anzahl'] === 3 && !Homepage::ausstehend(), 'übertragen: ' . json_encode($st));
 $wp = json_decode((string)file_get_contents($optionen), true);
-check(count($wp["praxisherz_hinweise"]["hinweise"]) === 3 && $wp["praxisherz_hinweise"]["hinweise"][2]["kurz"] === 'Vertretung vom 22.12.2026 bis 02.01.2027: Praxis Dr. med. Erika Beispiel (Tel. 01234 56789), Hausarztpraxis Max Mustermann (Tel. 01234 98765) und Praxis Dr. med. Anna Muster (Tel. 01234 55555).', 'in WordPress angekommen');
+check(count($wp["praxisherz_hinweise"]["hinweise"]) === 3 && $wp["praxisherz_hinweise"]["hinweise"][2]["kurz"] === 'Neue Telefonzeiten. Ab Januar erreichen Sie uns auch mittwochs nachmittags.', 'in WordPress angekommen: ' . json_encode(array_column($wp["praxisherz_hinweise"]["hinweise"], "kurz"), JSON_UNESCAPED_UNICODE));
 check(Homepage::ueberblick()[0]['state'] === 'done', 'Überblick: verbunden');
 // Ausgabe im nachgebauten WordPress mit den empfangenen Daten
 $GLOBALS['wp_optionen_speicher'] = $wp;
 $leiste = praxisherz_hinweise_block('leiste');
-check(str_contains($leiste, 'ph-block-leiste') && str_contains($leiste, 'Praxis Dr. med. Anna Muster'), 'Leiste ausgegeben');
+check(str_contains($leiste, 'ph-block-leiste') && str_contains($leiste, 'Neue Telefonzeiten'), 'Leiste ausgegeben');
 $kasten = apply_filters('the_content', '<p>Inhalt</p>');
 check(str_contains($kasten, 'Grippeimpfstoff ist lieferbar') && str_ends_with($kasten, '<p>Inhalt</p>') && apply_filters('the_content', 'x') === 'x', 'Kasten einmal vor dem Inhalt der Startseite');
-check(str_contains(($GLOBALS['wp_kurzcodes']['praxisherz_hinweise'])(), 'Geänderte Öffnungszeiten'), 'Kurzcode');
+check(str_contains(($GLOBALS['wp_kurzcodes']['praxisherz_hinweise'])(), 'Praxisteam sucht Verstärkung'), 'Kurzcode');
 ob_start(); do_action('wp_footer'); $fuss = ob_get_clean();
 check(str_contains($fuss, 'ph-nachreichen') && str_contains($fuss, 'ph-fenster'), 'Leiste ohne wp_body_open im Fuß, Fenster im Fuß');
 check(str_contains($kasten, 'ph-farbe-rot') && str_contains($kasten, '<svg class="ph-symbol"') && !str_contains($fuss, 'ph-nachreichen-kasten'), 'Farbe und Symbol in WordPress, Kasten nicht doppelt');

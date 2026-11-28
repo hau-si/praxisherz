@@ -38,45 +38,29 @@ check(str_contains(aufruf($dir, '/homepage/', ''), '#CODE=403'), 'ohne Recht kei
 $o = aufruf($dir, '/homepage/', 'mitteilungen');
 check(str_contains($o, '#CODE=200') && str_contains($o, '<aside class="side">') && str_contains($o, 'Neue Mitteilung') && str_contains($o, 'details class="card hp-neu" id="neu" open')
     && str_contains($o, 'Homepage noch nicht verbunden') && !str_contains($o, 'Einrichtung</a>'), 'Startseite im Rahmen, Neu offen ohne Mitteilungen, ohne Einrichtung');
-check(str_contains($o, 'Noch keine Praxen angelegt') && str_contains($o, 'id="hp-vorschau"') && str_contains($o, "script-src 'self'") === false, 'Praxishinweis, Vorschau');
-check(str_contains(aufruf($dir, '/homepage/einrichtung', 'mitteilungen,praxen'), '#CODE=403') && str_contains(aufruf($dir, '/homepage/plugin.zip', 'mitteilungen'), '#CODE=403'), 'Einrichtung und Plugin nur Admin');
+check(str_contains($o, 'trägt man unter <a href="/verwaltung/zeiten">Praxis → Öffnungszeiten</a> ein') && !str_contains($o, 'value="vertretung"') && !str_contains($o, 'Vertretungspraxen</a>')
+    && str_contains($o, 'id="hp-vorschau"') && str_contains($o, "script-src 'self'") === false, 'Praxishinweis, Vorschau');
+check(str_contains(aufruf($dir, '/homepage/einrichtung', 'mitteilungen,oeffnungszeiten'), '#CODE=403') && str_contains(aufruf($dir, '/homepage/plugin.zip', 'mitteilungen'), '#CODE=403'), 'Einrichtung und Plugin nur Admin');
 check(str_contains(aufruf($dir, '/homepage/gibtsnicht', 'mitteilungen'), '#CODE=404'), 'unbekannte Seite');
-check(str_contains(aufruf($dir, '/homepage/assets/homepage.css', 'praxen'), '.hp-zwei') && str_contains(aufruf($dir, '/homepage/assets/..%2fsrc%2fSpeicher.php', 'praxen'), '#CODE=404'), 'Dateien');
+check(str_contains(aufruf($dir, '/homepage/assets/homepage.css', 'oeffnungszeiten'), '.hp-zwei') && str_contains(aufruf($dir, '/homepage/assets/..%2fsrc%2fSpeicher.php', 'oeffnungszeiten'), '#CODE=404'), 'Dateien');
 
-// Vertretungspraxen: Liste mit Knopf oben, Anlegen, Ändern
-$o = aufruf($dir, '/homepage/praxen', 'praxen');
-check(str_contains($o, '+ Praxis anlegen') && str_contains($o, 'Noch keine Praxen angelegt.') && !str_contains($o, 'name="aktion" value="praxis-speichern"'), 'Praxenliste leer');
-check(str_contains(aufruf($dir, '/homepage/praxen?neu=1', 'praxen'), 'Neue Praxis'), 'Formular nach Knopf');
-check(!str_contains(aufruf($dir, '/homepage/praxen?neu=1', 'mitteilungen'), 'Neue Praxis'), 'ohne Recht kein Formular');
-check(str_contains(aufruf($dir, '/homepage/praxen', 'praxen', 'mitarbeiter', ['aktion' => 'praxis-speichern', 'name' => 'X']), '#CODE=403'), 'POST ohne CSRF');
-check(str_contains(aufruf($dir, '/homepage/praxen', 'praxen', 'mitarbeiter', ['aktion' => 'praxis-speichern', 'name' => 'X', 'kienzle-csrf' => $csrf], ['HTTP_SEC_FETCH_SITE' => 'cross-site']), '#CODE=403'), 'POST fremde Seite');
-check(str_contains(ort(aufruf($dir, '/homepage/praxen', 'mitteilungen', 'mitarbeiter', ['aktion' => 'praxis-speichern', 'name' => 'X', 'kienzle-csrf' => $csrf])), 'fehler='), 'Praxis nur mit Recht');
-$o = aufruf($dir, '/homepage/praxen', 'praxen', 'mitarbeiter', ['aktion' => 'praxis-speichern', 'id' => '0', 'name' => 'Praxis Dr. med. Erika Beispiel', 'strasse' => 'Musterstraße 1',
-    'ort' => '12345 Musterstadt', 'telefon' => '01234 56789', 'kienzle-csrf' => $csrf]);
-check(str_contains($o, '#CODE=303') && str_contains(ort($o), 'ok=praxis'), 'Praxis angelegt');
-aufruf($dir, '/homepage/praxen', 'praxen', 'mitarbeiter', ['aktion' => 'praxis-speichern', 'id' => '0', 'name' => 'Hausarztpraxis Max Mustermann', 'telefon' => '01234 98765', 'kienzle-csrf' => $csrf]);
-$fehler = ort(aufruf($dir, '/homepage/praxen', 'praxen', 'mitarbeiter', ['aktion' => 'praxis-speichern', 'id' => '0', 'name' => '', 'kienzle-csrf' => $csrf]));
-check(str_contains($fehler, 'neu=1') && str_contains($fehler, 'fehler='), 'Fehler zurück ins Formular: ' . $fehler);
-$o = aufruf($dir, substr($fehler, strlen('')), 'praxen');
-check(str_contains($o, 'Bitte den Namen der Praxis eintragen.') && str_contains($o, 'Neue Praxis'), 'Fehlermeldung mit Unterschrift');
-check(!str_contains(aufruf($dir, '/homepage/praxen?fehler=Gef%C3%A4lscht&s=abc', 'praxen'), 'Gefälscht'), 'gefälschte Fehlermeldung nicht angezeigt');
-$o = aufruf($dir, '/homepage/praxen', 'praxen');
-check(str_contains($o, 'Praxis Dr. med. Erika Beispiel') && str_contains($o, 'Musterstraße 1, 12345 Musterstadt') && str_contains($o, 'Bearbeiten') && str_contains($o, 'value="praxis-loeschen"'), 'Liste');
-check(!str_contains(aufruf($dir, '/homepage/praxen', 'mitteilungen'), 'Bearbeiten'), 'Liste nur lesen');
-$ids = db($dir)->query('SELECT id FROM praxen ORDER BY id')->fetchAll(PDO::FETCH_COLUMN);
+// Vertretungspraxen gibt es nur in der Basis (Praxis → Öffnungszeiten); die eigene Seite ist weg
+check(str_contains(aufruf($dir, '/homepage/praxen', 'mitteilungen'), '#CODE=404'), 'keine eigene Praxenliste mehr');
+$ids = ['aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb'];
+$PRAXEN = [['id' => $ids[0], 'name' => 'Praxis Dr. med. Erika Beispiel', 'strasse' => 'Musterstraße 1', 'ort' => '12345 Musterstadt', 'telefon' => '01234 56789', 'zusatz' => ''],
+    ['id' => $ids[1], 'name' => 'Hausarztpraxis Max Mustermann', 'strasse' => '', 'ort' => '', 'telefon' => '01234 98765', 'zusatz' => '']];
 
-// Mitteilung „Vertretung“ mit zwei Praxen
-$o = aufruf($dir, '/homepage/', 'mitteilungen');
-check(str_contains($o, 'name="praxen[]" value="' . $ids[0] . '"') && str_contains($o, 'name="praxen[]" value="' . $ids[1] . '"'), 'Praxen zum Ankreuzen');
-$neu = ['aktion' => 'anlegen', 'id' => '0', 'art' => 'vertretung', 'titel' => 'Urlaubsvertretung', 'praxen' => [(string)$ids[0], (string)$ids[1]], 'von' => date('Y-m-d'),
+// Mitteilung „Freier Text“ (Vertretung gibt es hier nicht mehr)
+check(str_contains(ort(aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', ['aktion' => 'anlegen', 'id' => '0', 'art' => 'vertretung', 'titel' => 'X', 'orte' => ['leiste'], 'kienzle-csrf' => $csrf])), 'fehler='), 'Vertretung abgelehnt');
+$neu = ['aktion' => 'anlegen', 'id' => '0', 'art' => 'frei', 'titel' => 'Urlaubsvertretung', 'von' => date('Y-m-d'),
     'bis' => date('Y-m-d', strtotime('+10 days')), 'orte' => ['leiste', 'kasten'], 'sofort' => '1', 'text' => '', 'kienzle-csrf' => $csrf];
-check(str_contains(aufruf($dir, '/homepage/', 'praxen', 'mitarbeiter', $neu), 'fehler='), 'Mitteilung nur mit Recht');
+check(str_contains(aufruf($dir, '/homepage/', 'oeffnungszeiten', 'mitarbeiter', $neu), 'fehler='), 'Mitteilung nur mit Recht');
 $o = aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', $neu);
 $m = db($dir)->query('SELECT * FROM mitteilungen')->fetch();
-check(str_contains(ort($o), 'ok=angelegt') && str_ends_with(ort($o), '#m' . $m['id']) && (int)$m['aktiv'] === 1 && $m['praxen'] === json_encode([(int)$ids[0], (int)$ids[1]]), 'angelegt');
+check(str_contains(ort($o), 'ok=angelegt') && str_ends_with(ort($o), '#m' . $m['id']) && (int)$m['aktiv'] === 1 && $m['praxen'] === '[]', 'angelegt');
 $o = aufruf($dir, '/homepage/?ok=angelegt', 'mitteilungen');
 check(str_contains($o, 'Mitteilung angelegt.') && str_contains($o, 'Jetzt auf der Homepage') && str_contains($o, 'hp-schalter an') && str_contains($o, 'Urlaubsvertretung'), 'Zeile mit Schalter');
-check(str_contains($o, 'class="hp-v-leiste hp-f-blau"') && str_contains($o, 'Hausarztpraxis Max Mustermann (Tel. 01234 98765)') && str_contains($o, 'Willkommen in der Praxis Dr. med. Erika Beispiel'), 'Vorschau mit Leiste');
+check(str_contains($o, 'class="hp-v-leiste hp-f-grau"') && str_contains($o, 'Willkommen in der Praxis Dr. med. Erika Beispiel'), 'Vorschau mit Leiste');
 check(str_contains($o, 'Noch nicht übertragen') === false && str_contains($o, 'Homepage noch nicht verbunden'), 'ohne Verbindung nur vorgemerkt');
 // Fehler beim Speichern bleibt an der Zeile
 $o = aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', ['aktion' => 'speichern', 'id' => $m['id'], 'art' => 'vertretung', 'praxen' => [], 'orte' => ['leiste'], 'kienzle-csrf' => $csrf]);
@@ -88,8 +72,6 @@ $o = aufruf($dir, '/homepage/', 'mitteilungen');
 check((int)db($dir)->query('SELECT aktiv FROM mitteilungen')->fetchColumn() === 0 && str_contains($o, 'Gerade erscheint keine Mitteilung') && str_contains($o, '<span class="tag">aus</span>'), 'ausgeschaltet');
 aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', ['aktion' => 'schalten', 'id' => $m['id'], 'an' => '1', 'kienzle-csrf' => $csrf]);
 check((int)db($dir)->query('SELECT aktiv FROM mitteilungen')->fetchColumn() === 1, 'eingeschaltet');
-// Praxis in laufender Vertretung nicht löschbar
-check(str_contains(ort(aufruf($dir, '/homepage/praxen', 'praxen', 'mitarbeiter', ['aktion' => 'praxis-loeschen', 'id' => $ids[0], 'kienzle-csrf' => $csrf])), 'fehler='), 'Praxis geschützt');
 
 // Vorschau beim Tippen (noch nicht gespeichert)
 $vor = static fn(array $post, array $kopf = ['HTTP_X_KIENZLE_CSRF' => 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb']) => aufruf($dir, '/homepage/vorschau', 'mitteilungen', 'mitarbeiter', $post, $kopf);
@@ -104,7 +86,6 @@ check(str_contains(aufruf($dir, '/homepage/vorschau', 'mitteilungen'), '#CODE=40
 // Löschen
 aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', ['aktion' => 'loeschen', 'id' => $m['id'], 'kienzle-csrf' => $csrf]);
 check((int)db($dir)->query('SELECT COUNT(*) FROM mitteilungen')->fetchColumn() === 0, 'gelöscht');
-check(str_contains(ort(aufruf($dir, '/homepage/praxen', 'praxen', 'mitarbeiter', ['aktion' => 'praxis-loeschen', 'id' => $ids[1], 'kienzle-csrf' => $csrf])), 'ok=praxis-weg'), 'Praxis gelöscht');
 
 // Einrichtung (Admin)
 $o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
@@ -133,26 +114,27 @@ $o = aufruf($dir, '/homepage/', 'mitteilungen');
 check(str_contains($o, 'Urlaub &lt;b&gt;') && str_contains($o, 'ab 09.12.') && str_contains($o, 'name="aktion" value="zeiten"'), 'automatische Mitteilung in der Liste');
 $o = aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', ['aktion' => 'zeiten', 'aktiv' => '1', 'orte' => ['kasten'], 'farbe' => 'gruen', 'symbol' => 'standard', 'vorlauf' => '3', 'feiertage' => '1', 'kienzle-csrf' => $csrf]);
 check(str_contains(ort($o), 'ok=zeiten') && str_contains(aufruf($dir, '/homepage/', 'mitteilungen'), 'ab 20.12.'), 'Einstellungen gespeichert: ' . ort($o));
-check(str_contains(ort(aufruf($dir, '/homepage/', 'praxen', 'mitarbeiter', ['aktion' => 'zeiten', 'orte' => ['kasten'], 'vorlauf' => '3', 'feiertage' => '1', 'kienzle-csrf' => $csrf])), 'fehler='), 'Einstellungen nur mit Recht');
+check(str_contains(ort(aufruf($dir, '/homepage/', 'oeffnungszeiten', 'mitarbeiter', ['aktion' => 'zeiten', 'orte' => ['kasten'], 'vorlauf' => '3', 'feiertage' => '1', 'kienzle-csrf' => $csrf])), 'fehler='), 'Einstellungen nur mit Recht');
 
 // Öffnungszeiten-Karte und Bereitschaftsdienst
 check(str_contains(aufruf($dir, '/homepage/oeffnungszeiten', 'oeffnungszeiten'), '#CODE=200'), 'Seite nur mit Recht „oeffnungszeiten“ erreichbar');
 file_put_contents("$dir/verbindungen/homepage.json", json_encode(['zeiten' => ['format' => 1, 'stand' => str_repeat('d', 32), 'woche' => ['sprech' => ['mo' => ['08:00-12:00'], 'di' => [], 'mi' => [],
-    'do' => [], 'fr' => [], 'sa' => [], 'so' => []], 'telefon' => []], 'ereignisse' => []]]));
+    'do' => [], 'fr' => [], 'sa' => [], 'so' => []], 'telefon' => []], 'ereignisse' => [], 'praxen' => $PRAXEN]]));
 $o = aufruf($dir, '/homepage/oeffnungszeiten', 'oeffnungszeiten');
 check(str_contains($o, 'Reguläre Sprechzeiten') && str_contains($o, '08:00–12:00 Uhr') && str_contains($o, 'href="/verwaltung/zeiten"') && str_contains($o, '+ Eintrag')
     && str_contains($o, 'class="ph-oeffnung"') && str_contains($o, '/homepage/plugin-dateien/oeffnung.js') && str_contains($o, '[praxisherz_oeffnungszeiten]'), 'Seite Öffnungszeiten');
 check(!str_contains(aufruf($dir, '/homepage/oeffnungszeiten', 'mitteilungen'), '+ Eintrag'), 'ohne Recht nur lesen');
 check(str_contains(aufruf($dir, '/homepage/oeffnungszeiten?dienst=neu', 'oeffnungszeiten'), 'name="wann"'), 'Formular');
 check(str_contains(aufruf($dir, '/homepage/plugin-dateien/oeffnung.js', 'oeffnungszeiten'), 'function status') && str_contains(aufruf($dir, '/homepage/plugin-dateien/praxisherz-hinweise.php', 'oeffnungszeiten'), '#CODE=404'), 'Plugin-Dateien (feste Liste)');
-$neu = ['aktion' => 'dienst-speichern', 'id' => '0', 'wann' => 'mi', 'von' => '13:00', 'bis' => '19:00', 'praxis' => (string)$ids[0], 'kienzle-csrf' => $csrf];
+$neu = ['aktion' => 'dienst-speichern', 'id' => '0', 'wann' => 'mi', 'von' => '13:00', 'bis' => '19:00', 'praxis' => $ids[0], 'kienzle-csrf' => $csrf];
 check(str_contains(ort(aufruf($dir, '/homepage/oeffnungszeiten', 'mitteilungen', 'mitarbeiter', $neu)), 'fehler='), 'Dienst nur mit Recht');
 check(str_contains(aufruf($dir, '/homepage/oeffnungszeiten', 'oeffnungszeiten', 'mitarbeiter', ['kienzle-csrf' => 'x'] + $neu), '#CODE=403'), 'Dienst ohne CSRF');
 check(str_contains(ort(aufruf($dir, '/homepage/oeffnungszeiten', 'oeffnungszeiten', 'mitarbeiter', $neu)), 'ok=dienst'), 'Dienst angelegt');
 $fehler = ort(aufruf($dir, '/homepage/oeffnungszeiten', 'oeffnungszeiten', 'mitarbeiter', ['wann' => 'datum', 'datum' => ''] + $neu));
 check(str_contains($fehler, 'dienst=neu') && str_contains($fehler, 'fehler='), 'Fehler zurück ins Formular');
 $o = aufruf($dir, '/homepage/oeffnungszeiten', 'oeffnungszeiten');
-check(str_contains($o, 'jeden Mittwoch') && str_contains($o, '13:00–19:00') && str_contains($o, 'value="dienst-loeschen"'), 'Dienst in der Liste');
+check(str_contains($o, 'jeden Mittwoch') && str_contains($o, '13:00–19:00') && str_contains($o, 'value="dienst-loeschen"') && str_contains($o, 'Praxis Dr. med. Erika Beispiel'), 'Dienst in der Liste');
+check(str_contains(aufruf($dir, '/homepage/oeffnungszeiten?dienst=neu', 'oeffnungszeiten'), 'value="' . $ids[1] . '"') && str_contains(aufruf($dir, '/homepage/oeffnungszeiten?dienst=neu', 'oeffnungszeiten'), 'href="/verwaltung/zeiten?ansicht=praxen"'), 'Praxen aus der Basis zur Wahl');
 $did = (int)db($dir)->query('SELECT id FROM dienste')->fetchColumn();
 check(str_contains(ort(aufruf($dir, '/homepage/oeffnungszeiten', 'oeffnungszeiten', 'mitarbeiter', ['aktion' => 'notdienst', 'notdienst' => 'Notruf 112, Bereitschaftsdienst 116 117', 'kienzle-csrf' => $csrf])), 'ok=notdienst')
     && str_contains(aufruf($dir, '/homepage/oeffnungszeiten', 'oeffnungszeiten'), 'Notruf 112, Bereitschaftsdienst 116 117'), 'Hinweis gespeichert');
