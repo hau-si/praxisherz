@@ -1,5 +1,9 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.28
+
+- Knöpfe einheitlich (Entwurf A, `docs/MODUL-GESTALTUNG.md`): Löschen ist ein runder roter Mülleimer und fragt beim ersten Klick an der Stelle nach („Wirklich löschen?“ mit ✓ und ✕) statt in einem Browserfenster. Mit Tests geprüft, nicht auf der VM.
+
 ## 1.3.0-beta.27
 
 - Seite 1400 px breit wie alle anderen Seiten (`docs/MODUL-GESTALTUNG.md`). Mit Tests geprüft, nicht auf der VM.

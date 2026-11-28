@@ -298,3 +298,36 @@ document.addEventListener('change', function (e) {
     if (e.hasAttribute('data-links')) e.style.left = (parseFloat(e.getAttribute('data-links')) || 0) + '%';
   });
 })();
+
+// Löschen doppelt absichern (Entwurf A, 28.11.2026): Ein Knopf mit data-loeschen="Frage" fragt beim ersten Klick an der Stelle nach
+// („Wirklich löschen?“ mit ✓ und ✕). Erst ✓ löst den ursprünglichen Klick aus – für Formulare wie für Knöpfe mit eigenem Skript.
+(function () {
+  'use strict';
+  var SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  function schliessen(frage) { var k = frage && frage.previousElementSibling; if (k) k.hidden = false; if (frage) frage.remove(); }
+  document.addEventListener('click', function (e) {
+    var knopf = e.target.closest ? e.target.closest('[data-loeschen]') : null;
+    if (!knopf || knopf.disabled) return;
+    if (knopf.getAttribute('data-ok') === '1') { knopf.removeAttribute('data-ok'); return; }   // bestätigt: Klick durchlassen
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    var frage = document.createElement('span');
+    frage.className = 'loeschen-frage';
+    frage.setAttribute('role', 'group');
+    var text = document.createElement('span');
+    text.textContent = knopf.getAttribute('data-loeschen') || 'Wirklich löschen?';
+    var ja = document.createElement('button');
+    ja.type = 'button'; ja.className = 'ib rot'; ja.title = 'Ja, löschen'; ja.setAttribute('aria-label', 'Ja, löschen');
+    ja.innerHTML = SVG + '<path d="M5 12l5 5 9-10"/></svg>';
+    var nein = document.createElement('button');
+    nein.type = 'button'; nein.className = 'ib'; nein.title = 'Abbrechen'; nein.setAttribute('aria-label', 'Abbrechen');
+    nein.innerHTML = SVG + '<path d="M6 6l12 12M18 6L6 18"/></svg>';
+    frage.appendChild(text); frage.appendChild(ja); frage.appendChild(nein);
+    knopf.hidden = true;
+    knopf.insertAdjacentElement('afterend', frage);
+    nein.focus();
+    ja.addEventListener('click', function (x) { x.preventDefault(); x.stopPropagation(); schliessen(frage); knopf.setAttribute('data-ok', '1'); knopf.click(); });
+    nein.addEventListener('click', function (x) { x.preventDefault(); x.stopPropagation(); schliessen(frage); knopf.focus(); });
+    frage.addEventListener('keydown', function (x) { if (x.key === 'Escape') { schliessen(frage); knopf.focus(); } });
+  }, true);
+})();

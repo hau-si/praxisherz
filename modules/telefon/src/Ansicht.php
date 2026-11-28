@@ -52,6 +52,14 @@ final class Ansicht {
         } . '</svg>';
     }
 
+    private const MUELL = '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>';
+    private const STIFT = '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>';
+
+    /** Runder Löschknopf (docs/MODUL-GESTALTUNG.md, Knöpfe A): fragt beim ersten Klick an der Stelle nach (core.js, data-loeschen). */
+    private static function loeschKnopf(string $titel, string $frage = 'Wirklich löschen?'): string {
+        return '<button class="ib rot" type="submit" title="' . tf_h($titel) . '" aria-label="' . tf_h($titel) . '" data-loeschen="' . tf_h($frage) . '">' . self::SVG . self::MUELL . '</svg></button>';
+    }
+
     /** Darf der Benutzer die Unterseite sehen (Knopf im Seitenkopf)? */
     private static function sichtbar(string $route): bool {
         return match ($route) {
@@ -460,8 +468,7 @@ final class Ansicht {
             $rueckruf = Anrufe::nummerNormal(self::wert($d['telefon'] ?? '')) ?? Anrufe::nummerNormal(self::wert($d['id'] ?? ''));
             if (($sms['waehlen'] ?? false) && $rueckruf !== null) $knoepfe = $knopf('anrufen', $v['id'], 'Zurückrufen', 'secondary', '', ['nummer' => $rueckruf]) . $knoepfe;
             $knoepfe .= $knopf('vorgang-dringend', $v['id'], $st['dringend'] ? 'Nicht dringend' : 'Dringend', 'secondary', '', ['an' => $st['dringend'] ? '0' : '1']);
-            $knoepfe .= $bereich === 'papierkorb' ? $knopf('vorgang-loeschen', $v['id'], 'Endgültig löschen', 'danger', 'Diesen Vorgang endgültig löschen? Das lässt sich nicht rückgängig machen.')
-                : $knopf('vorgang-loeschen', $v['id'], 'Löschen', 'danger', 'Diesen Vorgang in den Papierkorb legen?');
+            $knoepfe .= $formular('vorgang-loeschen', $v['id'], $bereich === 'papierkorb' ? self::loeschKnopf('Endgültig löschen', 'Endgültig löschen?') : self::loeschKnopf('In den Papierkorb', 'In den Papierkorb?'));
             $o .= '<section class="card tf-vorgang' . ($st['dringend'] ? ' tf-dringend' : '') . '"><header><div>' . ($st['dringend'] ? self::tag('err', 'dringend') . ' ' : '')
                 . '<span class="tag ' . ($v['typ'] === 'kienzlefon_error' || isset($v['fehler']) ? 'err' : 'ok') . '">' . $h($typ) . '</span> <strong>'
                 . $h($name !== '' ? $name : 'Name nicht verstanden') . '</strong><div class="muted">' . $h($uhr((string)$v['zeit']))
@@ -673,7 +680,7 @@ final class Ansicht {
         $form = self::feld('ortsvorwahl', 'Ortsvorwahl der Praxis', $e['ortsvorwahl'], 'Für Telefonnummern ohne Vorwahl in T2med, z. B. 030. Gilt beim nächsten Laden.', 'text', ' maxlength="7" inputmode="tel"')
             . self::haken('anrufername', 'Name des Anrufers am Telefon anzeigen', $e['anrufername'], 'Bei eingehenden Anrufen zeigt das Telefon „Nachname, Vorname“, wenn die Nummer genau zu einem Patienten passt.');
         $i .= self::formular($csrf, 'verzeichnis-speichern', $form, 'Speichern', 'tf-form tf-schmal');
-        if ($st['anzahl'] > 0) $i .= '<form method="post" data-confirm="Telefonverzeichnis löschen? Namen und Suche fehlen dann bis zum nächsten Laden aus T2med."><input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="verzeichnis-loeschen"><button class="small danger" type="submit">Verzeichnis löschen</button></form>';
+        if ($st['anzahl'] > 0) $i .= '<form method="post" class="tf-inline"><input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="verzeichnis-loeschen">' . self::loeschKnopf('Telefonverzeichnis löschen', 'Verzeichnis löschen?') . ' <span class="muted">Verzeichnis löschen (Namen und Suche fehlen dann bis zum nächsten Laden)</span></form>';
         return self::fold('verzeichnis', 'T2med-Telefonverzeichnis', $zustand, $i);
     }
 
@@ -700,8 +707,8 @@ final class Ansicht {
             foreach ($cfg['leitungen'] as $l) {
                 $z = self::zweckeVon($cfg, $l['id']);
                 $liste .= '<div class="tf-zeile"><div><strong>' . $h($l['name'] ?: $l['id']) . '</strong><div class="muted">' . $h(Anlage::ANBIETER[$l['anbieter']] ?? $l['anbieter'])
-                    . ' · ' . $h($l['benutzer']) . ($z ? ' · ' . $h(implode(', ', $z)) : '') . '</div></div><div class="tf-knoepfe"><a class="button small secondary" href="' . $h(tf_basis()) . '/einstellungen?leitung=' . $h($l['id']) . '#leitungen">Bearbeiten</a>'
-                    . '<form method="post" data-confirm="Leitung „' . $h($l['name'] ?: $l['id']) . '“ löschen?"><input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="leitung-loeschen"><input type="hidden" name="id" value="' . $h($l['id']) . '"><button class="small danger" type="submit">Löschen</button></form></div></div>';
+                    . ' · ' . $h($l['benutzer']) . ($z ? ' · ' . $h(implode(', ', $z)) : '') . '</div></div><div class="tf-knoepfe"><a class="ib" href="' . $h(tf_basis()) . '/einstellungen?leitung=' . $h($l['id']) . '#leitungen" title="Bearbeiten" aria-label="Leitung bearbeiten">' . self::SVG . self::STIFT . '</svg></a>'
+                    . '<form method="post"><input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="leitung-loeschen"><input type="hidden" name="id" value="' . $h($l['id']) . '">' . self::loeschKnopf('Leitung löschen', 'Leitung „' . ($l['name'] ?: $l['id']) . '“ löschen?') . '</form></div></div>';
             }
             $e = ['id' => '', 'name' => '', 'anbieter' => '1und1', 'benutzer' => '', 'domain' => '', 'nummer' => '', 'proxy' => '', 'identify' => '', 'client_uri' => '', 'from_user' => '', 'ablauf' => ''];
             foreach ($cfg['leitungen'] as $l) if ($l['id'] === $leitung) $e = $l + $e;
@@ -788,11 +795,12 @@ final class Ansicht {
                     : $h(self::macAnzeige((string)($n['mac'] ?? '')))) . '</td>'
                 . '<td>' . ($s === 'Avail' ? self::tag('ok', 'ja') : self::tag('warn', 'nein')) . '</td><td class="tf-knoepfe">';
             if ($admin) {
-                foreach ([['zugang-zeigen', 'Zugang', 'small secondary', ''], ['passwort-neu', 'Neues Passwort', 'small', 'Neues Passwort für ' . $n['nummer'] . '? Das Telefon muss danach neu eingerichtet werden.'],
-                          ['nebenstelle-loeschen', 'Löschen', 'small danger', 'Nebenstelle ' . $n['nummer'] . ' löschen?']] as [$a, $t, $kl, $frage]) {
+                foreach ([['zugang-zeigen', 'Zugang', 'small secondary', ''], ['passwort-neu', 'Neues Passwort', 'small', 'Neues Passwort für ' . $n['nummer'] . '? Das Telefon muss danach neu eingerichtet werden.']] as [$a, $t, $kl, $frage]) {
                     $liste .= '<form method="post"' . ($frage !== '' ? ' data-confirm="' . $h($frage) . '"' : '') . '><input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="' . $a . '">'
                         . '<input type="hidden" name="nummer" value="' . $h($n['nummer']) . '"><button class="' . $kl . '" type="submit">' . $t . '</button></form>';
                 }
+                $liste .= '<form method="post"><input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="nebenstelle-loeschen"><input type="hidden" name="nummer" value="' . $h($n['nummer']) . '">'
+                    . self::loeschKnopf('Nebenstelle löschen', 'Nebenstelle ' . $n['nummer'] . ' löschen?') . '</form>';
             }
             $liste .= '</td></tr>';
         }

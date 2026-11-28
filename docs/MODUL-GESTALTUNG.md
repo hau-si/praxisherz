@@ -74,6 +74,32 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 
 - Reine Symbolknöpfe (ohne Text, z. B. Löschen in Tabellenzeilen) brauchen `title` und `aria-label`.
 
+### Knöpfe für Aktionen (Entwurf A, gewählt am 28.11.2026)
+
+- **Hauptaktion** einer Zeile oder Karte: Knopf mit Symbol und Text (`class="button primary mit-icon"`, klein: zusätzlich `small`),
+  z. B. „Öffnen“, „Zum Pad senden“.
+- **Alle weiteren Aktionen** sind runde Symbolknöpfe: `class="ib"` (34 × 34 px, weiß mit Rand, Symbol 18 px). `title` und `aria-label`
+  sind Pflicht, weil kein Text daneben steht. Kleine Fassung für enge Listen: `ib klein` (28 px).
+
+| Aktion | Klasse | Symbol (Pfad) |
+|---|---|---|
+| Aktualisieren, neu laden, suchen | `ib` (im Seitenkopf `button.dreh`) | `M21 12a9 9 0 01-15.5 6.2M3 12A9 9 0 0118.5 5.8` + `M18 2v4h-4M6 22v-4h4` |
+| Archivieren | `ib` | `rect 3/4 18×5` + `M5 9v10a1 1 0 001 1h12a1 1 0 001-1V9M10 13h4` |
+| Bearbeiten | `ib` | Stift `M4 20h4L19 9l-4-4L4 16z` + `M13.5 6.5l4 4` |
+| Ansehen, öffnen | Hauptknopf oder `ib` | Auge `M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z` + Kreis 12/12/3 |
+| Abbrechen | `ib` | Kreuz `M6 6l12 12M18 6L6 18` |
+| Löschen, entfernen | `ib rot` + `data-loeschen` | Mülleimer `M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3` |
+
+- **Löschen ist immer doppelt abgesichert.** Der Knopf trägt `data-loeschen="Kurze Frage?"` (z. B. „Fax endgültig löschen?“,
+  höchstens etwa 30 Zeichen). `core.js` ersetzt ihn beim ersten Klick durch „Frage ✓ ✕“; erst ✓ führt die Aktion aus, ✕ oder Esc
+  bricht ab. Das gilt für Formular-Knöpfe (`type="submit"`) und für Knöpfe mit eigenem Skript (`onclick`).
+  - Kein `window.confirm`, kein `data-confirm`, `data-frage` oder `data-bestaetigen` mehr für Löschen/Entfernen.
+  - Lange Erklärungen („bestehende Vorgänge behalten ihren Text“) gehören in `title`, nicht in die Frage.
+  - Folgenschweres (Modul samt Daten entfernen, Schlüssel erneuern) braucht zusätzlich die Eingabe des Namens bzw. einen Haken.
+- Seiten ohne den Rahmen der Basis (eingebettete Ansichten im `iframe`) laden `core.js` nicht; dort bis zur Umstellung `confirm`.
+- Andere Rückfragen (Stornieren, erneut senden) dürfen eine eigene Rückfrage behalten; neue bitte ebenfalls an der Stelle statt als
+  Browserfenster.
+
 ### Inhalt
 
 - Inhalte in Karten (`section.card` mit `<h2>`), Einstellungen als Ausklappzeilen (`details.fold`), Rotes (Handlungsbedarf) zuerst.

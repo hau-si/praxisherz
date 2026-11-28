@@ -614,7 +614,7 @@ final class Web {
                 . '<p class="muted mod-ver"><code>' . V::h($c['id']) . '</code></p><span class="mod-zustand muted">' . $wer . ($c['public'] ? ' · öffentlich (PKCE)' : '') . '</span><span></span>'
                 . '<details class="mod-more"><summary class="icon-btn" title="Mehr" aria-label="Mehr zu ' . V::h($c['name']) . '">' . V::icon('st:mehr') . '</summary><div class="mod-menu">'
                 . (!$c['public'] ? '<form method="post" action="/verwaltung/sso">' . $this->hidden('geheimnis', ['id' => $c['id']]) . '<button class="mod-item">' . V::icon('st:neustart') . ' Neues Geheimnis</button></form>' : '')
-                . '<form method="post" action="/verwaltung/sso">' . $this->hidden('loeschen', ['id' => $c['id']]) . '<button class="mod-item danger-text">' . V::icon('st:papierkorb') . ' Entfernen</button></form>'
+                . '<form method="post" action="/verwaltung/sso">' . $this->hidden('loeschen', ['id' => $c['id']]) . '<button class="mod-item danger-text" data-loeschen="Wirklich entfernen?">' . V::icon('st:papierkorb') . ' Entfernen</button></form>'
                 . '</div></details></div>';
         }
         $mods = '<option value="">alle aktiven Benutzer</option>';
@@ -1159,7 +1159,7 @@ final class Web {
         $keys = '';
         if ($this->passkeys) foreach ($this->passkeys->list($uid) as $k) {
             $keys .= '<tr><td>' . V::h($k['label']) . ($k['synced'] ? ' <span class="tag">synchronisiert</span>' : '') . '</td><td>' . V::date($k['last_used']) . '</td><td>'
-                . '<form method="post" action="/konto/passkey/entfernen">' . $csrf . '<input type="hidden" name="id" value="' . V::h($k['id']) . '"><button class="link">Entfernen</button></form></td></tr>';
+                . '<form method="post" action="/konto/passkey/entfernen">' . $csrf . '<input type="hidden" name="id" value="' . V::h($k['id']) . '"><button class="link" data-loeschen="Wirklich entfernen?">Entfernen</button></form></td></tr>';
         }
         $otp = $this->users->hasOtp($user);
         $mail = $this->users->email($uid);
@@ -2207,7 +2207,7 @@ final class Web {
 
             . ($mail ? $this->testLine($st['tests'], 'mail') . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'mail']) . '<button>Anmeldung prüfen</button></form> '
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline grp">' . $this->hidden('testmail') . '<input type="email" name="an" placeholder="empfaenger@example.org" required maxlength="254" aria-label="Empfänger der Testnachricht"> <button>Testnachricht senden</button></form> '
-                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'mail']) . '<button class="danger">Entfernen</button></form></div>' : '')
+                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'mail']) . '<button class="danger" data-loeschen="Wirklich entfernen?">Entfernen</button></form></div>' : '')
             . '</section>' . $this->googleAbschnitt($st);
         // SMS
         $sms = $st['sms'] ?? [];
@@ -2218,7 +2218,7 @@ final class Web {
             . '<button>Speichern</button></form>'
             . ($sms ? $this->testLine($st['tests'], 'sms') . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'sms']) . '<button>Schlüssel prüfen</button></form> '
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline grp">' . $this->hidden('testsms') . '<input type="tel" name="an" placeholder="01701234567" required maxlength="30" aria-label="Handynummer der Test-SMS"> <button>Test-SMS senden</button></form> '
-                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'sms']) . '<button class="danger">Entfernen</button></form></div>' : '')
+                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'sms']) . '<button class="danger" data-loeschen="Wirklich entfernen?">Entfernen</button></form></div>' : '')
             . '</section>';
         // Letterxpress
         $lxp = $st['letterxpress'] ?? [];
@@ -2233,7 +2233,7 @@ final class Web {
             . ($lxp ? $this->testLine($st['tests'], 'letterxpress') . $this->balanceLine($st['guthaben']['letterxpress'] ?? null)
                 . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'letterxpress']) . '<button>Zugang prüfen</button></form> '
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'guthaben']) . '<button class="secondary">' . V::symbol('coins') . ' Guthaben abfragen</button></form> '
-                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'letterxpress']) . '<button class="danger">Entfernen</button></form></div>' : '')
+                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'letterxpress']) . '<button class="danger" data-loeschen="Wirklich entfernen?">Entfernen</button></form></div>' : '')
             . '</section>';
         // Übersetzung (DeepL)
         $ueb = $st['uebersetzung'] ?? [];
@@ -2247,7 +2247,7 @@ final class Web {
             . '<button>Speichern</button></form>'
             . ($ueb ? $this->testLine($st['tests'], 'uebersetzung')
                 . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'uebersetzung']) . '<button>Schlüssel prüfen</button></form> '
-                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'uebersetzung']) . '<button class="danger">Entfernen</button></form></div>' : '')
+                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'uebersetzung']) . '<button class="danger" data-loeschen="Wirklich entfernen?">Entfernen</button></form></div>' : '')
             . '</section>';
         // Netzwerkspeicher
         $body .= '<section><h2>Netzwerkspeicher</h2>';
@@ -2266,7 +2266,7 @@ final class Web {
                 }
             }
             $body .= '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'ziel', 'id' => $id]) . '<button>Verbindung prüfen</button></form> '
-                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('ziel-loeschen', ['id' => $id]) . '<button class="danger">Entfernen</button></form></div>';
+                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('ziel-loeschen', ['id' => $id]) . '<button class="danger" data-loeschen="Wirklich entfernen?">Entfernen</button></form></div>';
         }
         // Feld mit Tooltip; $nur = nur bei dieser Art sichtbar (smb | sftp), leer = immer.
         $f = static fn(string $name, string $label, string $tip, string $type = 'text', string $value = '', string $extra = '', string $nur = '') => '<label' . ($nur !== '' ? ' data-nur="' . $nur . '"' : '') . '>'
@@ -2356,7 +2356,7 @@ final class Web {
                 . '<button>Speichern und übertragen</button></form>'
                 . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('google-sync') . '<button>Jetzt übertragen</button></form> '
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('google-orte') . '<button>Standorte neu laden</button></form> '
-                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'google']) . '<button class="danger">Trennen</button></form></div>';
+                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'google']) . '<button class="danger" data-loeschen="Wirklich trennen?">Trennen</button></form></div>';
         }
         $o .= ($g ? '<details class="fold"><summary><h3>Erneut verbinden oder anderes Google-Konto</h3></summary>' : '')
             . '<p><strong>Vorher bei Google beantragen (einmalig):</strong> Google gibt die Schnittstellen für Unternehmensprofile nur auf Antrag frei. Voraussetzung: '
@@ -2468,7 +2468,7 @@ final class Web {
                     . (($st['zertifikate']['t2med']['fingerprint'] ?? '') !== '' ? '<form method="post" action="/verwaltung/verbindungen" class="box">' . $this->hidden('zertifikat-uebernehmen', ['fingerprint' => (string)$st['zertifikate']['t2med']['fingerprint']] + $zurueck)
                         . '<p>Abgerufen: SHA-256 <code>' . V::h((string)$st['zertifikate']['t2med']['fingerprint']) . '</code>. Nur übernehmen, wenn der Fingerabdruck mit dem Zertifikat des T2med-Servers übereinstimmt (z. B. im Browser unter „Zertifikat anzeigen“).</p><button>Übernehmen und fest hinterlegen</button></form>' : '')
                     . $this->testLine($st['tests'], 't2med') . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 't2med'] + $zurueck) . '<button>Verbindung prüfen</button></form> '
-                    . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 't2med'] + $zurueck) . '<button class="danger">Entfernen</button></form>';
+                    . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 't2med'] + $zurueck) . '<button class="danger" data-loeschen="Wirklich entfernen?">Entfernen</button></form>';
             }
             V::$status['Verbindung zu T2med (FHIR)'] = [trim((string)($t2['base_url'] ?? '')) !== '' && (bool)($t2['api_key_gesetzt'] ?? false), 'eingerichtet', 'nicht eingerichtet'];
         } elseif ($reiter === 'gdt') {
@@ -2778,7 +2778,7 @@ final class Web {
                 . '<form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('platz-umbenennen') . '<input type="hidden" name="id" value="' . V::h($p['id']) . '">'
                 . '<label class="muted">Name<input name="name" value="' . V::h($p['name']) . '" maxlength="40"></label><button class="small secondary">Umbenennen</button></form>'
                 . '<form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('platz-entfernen') . '<input type="hidden" name="id" value="' . V::h($p['id']) . '">'
-                . '<button class="mod-item danger-text">' . V::icon('st:papierkorb') . ' Entfernen</button></form></div></details></div>';
+                . '<button class="mod-item danger-text" data-loeschen="Wirklich entfernen?">' . V::icon('st:papierkorb') . ' Entfernen</button></form></div></details></div>';
         }
         return $o . '</section>';
     }
@@ -2872,7 +2872,7 @@ final class Web {
             foreach ($st['queues'] as $q) {
                 if ($q['modul'] !== '') continue;
                 $menu = '<form method="post" action="/verwaltung/drucker">' . $this->hidden('testseite', ['name' => $q['name']]) . '<button class="mod-item"' . $dis . '>' . V::icon('/verwaltung/drucker') . ' Testseite</button></form>'
-                    . ($q['managed'] ? '<form method="post" action="/verwaltung/drucker">' . $this->hidden('entfernen', ['name' => $q['name']]) . '<button class="mod-item danger-text"' . $dis . '>' . V::icon('st:papierkorb') . ' Entfernen</button></form>' : '');
+                    . ($q['managed'] ? '<form method="post" action="/verwaltung/drucker">' . $this->hidden('entfernen', ['name' => $q['name']]) . '<button class="mod-item danger-text" data-loeschen="Wirklich entfernen?"' . $dis . '>' . V::icon('st:papierkorb') . ' Entfernen</button></form>' : '');
                 $zeilen .= '<div class="mod-zeile"><span class="t-ico">' . V::icon('/verwaltung/drucker') . '</span><div><p class="mod-name">' . V::h($q['name']) . '</p><p class="muted mod-desc">' . V::h($q['description']) . '</p></div>'
                     . '<p class="muted mod-ver">' . V::h($q['address']) . '</p><span class="mod-zustand"><span class="pkt' . ($q['state'] === 'bereit' ? ' an' : '') . '"></span><span class="muted">' . V::h($q['state']) . '</span></span>'
                     . '<span class="muted mod-desc">' . ($q['managed'] ? 'von Praxisherz' : 'fremd') . '</span>'

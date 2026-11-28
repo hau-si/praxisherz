@@ -210,8 +210,8 @@ final class Ansicht {
     }
 
     private static function symbolKnopf(string $csrfFeld, string $aktion, int $id, string $symbol, string $titel, string $frage, bool $rot = false): string {
-        return '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . $id . '"><button class="us-symbol' . ($rot ? ' rot' : '') . '" type="submit" title="' . sg_h($titel) . '" aria-label="' . sg_h($titel) . '"'
-            . ($frage !== '' ? ' data-bestaetigen="' . sg_h($frage) . '"' : '') . '>' . $symbol . '</button></form> ';
+        return '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . $id . '"><button class="ib' . ($rot ? ' rot' : '') . '" type="submit" title="' . sg_h($titel) . '" aria-label="' . sg_h($titel) . '"'
+            . ($frage !== '' ? ($rot ? ' data-loeschen="Wirklich löschen?"' : ' data-bestaetigen="' . sg_h($frage) . '"') : '') . '>' . $symbol . '</button></form> ';
     }
 
     private static function knopf(string $csrfFeld, string $aktion, int $id, string $text, string $klasse, string $frage = ''): string {
@@ -280,7 +280,7 @@ final class Ansicht {
         $export = $wahl ? '<a class="us-symbol" href="' . $h(sg_basis() . '/editor/export?id=' . (int)$wahl['id']) . '" download title="Diese Vorlage exportieren (Datei)" aria-label="Diese Vorlage exportieren">' . self::HERUNTER . '</a>' : '';
         $loeschen = $wahl && (int)$wahl['id'] !== $fest
             ? '<form method="post" class="inline" action="' . $h(sg_basis() . '/editor') . '">' . $csrfFeld . '<input type="hidden" name="aktion" value="vorlage-loeschen"><input type="hidden" name="id" value="' . (int)$wahl['id'] . '">'
-                . '<button type="submit" class="us-symbol rot" title="Vorlage löschen" aria-label="Vorlage löschen" data-bestaetigen="Diese Vorlage löschen? Bestehende Vorgänge behalten ihren Text.">' . self::MUELL . '</button></form>'
+                . '<button type="submit" class="ib rot" title="Vorlage löschen (bestehende Vorgänge behalten ihren Text)" aria-label="Vorlage löschen" data-loeschen="Vorlage löschen?">' . self::MUELL . '</button></form>'
             : '';
         return '<script type="application/json" id="ed-daten">' . json_encode($daten, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . '</script>'
             . '<div class="ed-grid">'
@@ -360,7 +360,7 @@ final class Ansicht {
                 . '<div>' . ((int)$p['aktiv'] ? '<span class="tag ok">aktiv</span>' : '<span class="tag">pausiert</span>') . '</div>'
                 . '<div class="us-pad-aktion"><a class="icon-knopf" href="?pad=' . $i . '#pads" title="Bearbeiten" aria-label="Pad ' . $h($p['name']) . ' bearbeiten">' . self::STIFT . '</a>'
                 . '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="pad-loeschen"><input type="hidden" name="id" value="' . $i . '">'
-                . '<button class="icon-knopf" type="submit" title="Löschen" aria-label="Pad ' . $h($p['name']) . ' löschen" data-bestaetigen="Dieses Pad wirklich löschen?">' . self::MUELL . '</button></form></div></div>';
+                . '<button class="ib rot" type="submit" title="Pad löschen" aria-label="Pad ' . $h($p['name']) . ' löschen" data-loeschen="Pad löschen?">' . self::MUELL . '</button></form></div></div>';
         }
         $o .= '<h3>Neues Pad</h3>' . $feld([], 'Pad hinzufügen');
         $o .= '<h3>Pad im Netzwerk suchen</h3><p class="muted">Sucht in Ihrem Netz nach Geräten, die auf Port 1002 antworten (Ethernet-Modus von Delta und Alpha). Das gilt für feste Adressen und für DHCP. Gefunden wird, was gerade eingeschaltet ist; ob es ein Pad ist, zeigt erst der Verbindungstest.</p>';
@@ -417,7 +417,7 @@ final class Ansicht {
             . '<label class="check"><input type="checkbox" id="pad-lizenz"> Ich habe den Lizenzvertrag von signotec gelesen und akzeptiere ihn.</label>'
             . '<div class="aktionen"><button class="primary" type="button" id="pad-los" data-ziel="pad-hochladen">Hochladen</button></div>'
             . '<p id="pad-status" class="muted" role="status" aria-live="polite"></p></div>';
-        if ($pad['installiert']) $o .= '<form method="post" class="inline us-loeschen">' . $csrfFeld . '<input type="hidden" name="aktion" value="pad-entfernen"><button class="danger small" type="submit" data-bestaetigen="Pad-Software entfernen? Das Pad lässt sich danach nicht mehr ansprechen.">Pad-Software entfernen</button></form>';
+        if ($pad['installiert']) $o .= '<form method="post" class="inline us-loeschen">' . $csrfFeld . '<input type="hidden" name="aktion" value="pad-entfernen"><button class="danger small" type="submit" title="Pad-Software entfernen? Das Pad lässt sich danach nicht mehr ansprechen." data-loeschen="Pad-Software entfernen?">Pad-Software entfernen</button></form>';
         return $o . '</div></details>';
     }
 
@@ -456,7 +456,7 @@ final class Ansicht {
             . '<label class="check"><input type="checkbox" name="aktiv" value="1"' . ((int)$v['aktiv'] ? ' checked' : '') . '> Aktiv (in „Neuer Vorgang“ wählbar)</label>'
             . '<div class="aktionen"><button class="primary" type="submit">Speichern</button></div></form>';
         if ($id > 0 && $id === Seite::festeVorlageId()) $o .= '<p class="muted klein-text">Dies ist der IGeL-Vertrag der Kasse: Er bleibt immer erhalten (Art und „Aktiv“ sind fest), der Text ist frei änderbar.</p>';
-        elseif ($id > 0) $o .= '<form method="post" class="inline us-loeschen">' . $csrfFeld . '<input type="hidden" name="aktion" value="vorlage-loeschen"><input type="hidden" name="id" value="' . $id . '"><button class="danger small" type="submit" data-bestaetigen="Vorlage endgültig löschen? Bestehende Vorgänge behalten ihren Text.">Vorlage löschen</button></form>';
+        elseif ($id > 0) $o .= '<form method="post" class="inline us-loeschen">' . $csrfFeld . '<input type="hidden" name="aktion" value="vorlage-loeschen"><input type="hidden" name="id" value="' . $id . '"><button class="danger small" type="submit" data-loeschen="Vorlage löschen?">Vorlage löschen</button></form>';
         return $o;
     }
 }

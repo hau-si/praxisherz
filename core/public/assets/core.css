@@ -589,3 +589,14 @@ a.card.verb-kachel.fehler { border-color: #e7b9ad; }
 .start-oben { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 16px; align-items: start; margin-bottom: 14px; }
 .start-oben > .card { margin: 0; }
 @media (max-width: 1100px) { .start-oben { grid-template-columns: 1fr; } }
+/* Symbolknöpfe (Entwurf A, 28.11.2026; docs/MODUL-GESTALTUNG.md): rund, 34 px, Symbol 18 px; Löschen rot mit Rückfrage an der Stelle (core.js, data-loeschen) */
+button.ib, a.ib, .ib { width: 34px; height: 34px; min-height: 0; padding: 0; display: inline-grid; place-items: center; flex: none; border-radius: 50%; background: #fff; border: 1px solid var(--line); color: #315f53; cursor: pointer; text-decoration: none; }
+.ib svg { width: 18px; height: 18px; }
+.ib:hover { background: var(--soft); }
+.ib.rot { color: #993d2b; }
+.ib.rot:hover { background: #fbeeea; border-color: #e7b9ad; }
+.ib.klein { width: 28px; height: 28px; } .ib.klein svg { width: 15px; height: 15px; }
+.ib[disabled] { opacity: .45; cursor: default; }
+.loeschen-frage { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 12px; border-radius: 999px; background: #fbeeea; color: #993d2b; font-weight: 700; font-size: 13px; white-space: nowrap; }
+.loeschen-frage .ib { width: 28px; height: 28px; } .loeschen-frage .ib svg { width: 15px; height: 15px; }
+[data-loeschen][hidden] { display: none !important; }
