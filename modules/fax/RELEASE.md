@@ -1,5 +1,9 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.18
+
+- Seiten 1400 px breit wie alle anderen Seiten (`docs/MODUL-GESTALTUNG.md`). Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.17
 
 - Menüweg in Hinweisen: „Praxis → Arbeitsplätze“ statt „Einrichten → Arbeitsplätze“ (die Basis hat die Gruppe „Einrichten“ ab beta.57 unter „Praxis“ eingeordnet). Mit Tests geprüft.

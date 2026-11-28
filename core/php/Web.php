@@ -336,7 +336,29 @@ final class Web {
         return $out;
     }
 
+    /** Server (Entwurf B, 28.11.2026): Reiter Name | Zustand | Neustart (`?bereich=`). */
     private function serverPage(?string $error = null): Response {
+        $bereich = $error === null ? (string)($this->req?->query['bereich'] ?? '') : '';
+        $werkzeuge = V::reiter('/verwaltung/server', 'Name', 'st:server', !in_array($bereich, ['zustand', 'neustart'], true))
+            . V::reiter('/verwaltung/server?bereich=zustand', 'Zustand', 'st:cpu', $bereich === 'zustand')
+            . V::reiter('/verwaltung/server?bereich=neustart', 'Neustart', 'st:neustart', $bereich === 'neustart');
+        if ($bereich === 'zustand') {
+            $kacheln = '';
+            $warten = false;
+            try { [$kacheln, $warten] = $this->statusTiles(); } catch (\Throwable) { /* ohne Werte nur der Hinweis */ }
+            $r = Response::html(V::page('Server', '<section class="card" id="server-zustand"><h2>Server-Zustand</h2>' . ($kacheln !== '' ? $kacheln : '<p class="muted">Keine Werte verfügbar.</p>') . '</section>',
+                $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]));
+            return $warten ? $r->with('Refresh', '3; url=/verwaltung/server?bereich=zustand') : $r;
+        }
+        if ($bereich === 'neustart') {
+            $csrf = V::csrf($this->session['csrf']);
+            $karte = fn(string $art, string $titel, string $text) => '<section class="card"><h2>' . $titel . '</h2><p>' . V::h($text) . '</p>'
+                . '<form method="post" action="/verwaltung/neustart">' . $csrf . '<input type="hidden" name="art" value="' . $art . '"><button class="danger">' . $titel . '</button></form></section>';
+            $body = '<p class="muted">Läuft gerade ein Update, eine Sicherung oder eine Zahlung an der Kasse, bitte erst warten.</p>'
+                . $karte('dienste', 'Dienste neu starten', 'Webinterface und alle Module werden neu gestartet. Das dauert wenige Sekunden; laufende Anmeldungen bleiben bestehen.')
+                . $karte('server', 'Server neu starten', 'Der ganze Server startet neu. Alle Arbeitsplätze verlieren kurz die Verbindung; nach etwa ein bis zwei Minuten ist Praxisherz wieder da und du musst dich neu anmelden.');
+            return Response::html(V::page('Server', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]));
+        }
         $st = $this->srv()->status();
         $endungen = $this->serverEndungen();
         $ips = array_values(array_filter($st['names'], fn($n) => filter_var($n, FILTER_VALIDATE_IP)));
@@ -359,7 +381,6 @@ final class Web {
         $address = 'https://' . $short . $suffix . '/';
         $body = V::error($error) . ($st['last'] ? '<p class="' . (($st['last']['ok'] ?? false) ? 'notice' : 'error') . '">' . V::h((string)($st['last']['meldung'] ?? '')) . '</p>' : '')
             . ($st['pending'] ? '<p class="notice">Wird übernommen …</p>' : '')
-            . '<p class="muted">Auslastung von Prozessor und Arbeitsspeicher, Festplatte mit Hochrechnung des Platzbedarfs und die Guthaben stehen auf der <a href="/#server-zustand">Startseite unter „Server-Zustand“</a>.</p>'
             . '<h2>Servername</h2>'
             . '<p>Praxisherz ist zurzeit erreichbar unter ' . implode(', ', array_map(fn($n) => '<strong>' . V::h('https://' . $n . '/') . '</strong>', $st['names'])) . '.</p>'
             . '<form method="post" action="/verwaltung/server">' . $this->hidden('speichern')
@@ -380,7 +401,7 @@ final class Web {
             . '<a href="/hilfe/arbeitsplatz#name">Anleitung</a>.</li><li>Praxisherz unter <strong>' . V::h($address) . '</strong> öffnen und dort neu anmelden.</li>'
             . '<li>Falls schon Passkeys eingerichtet sind: unter „Mein Konto“ neu anlegen (sie gelten für den alten Namen).</li></ol>'
             . '<p class="muted">Diese drei Schritte bestätigst du von Hand unter <a href="/verwaltung/einrichtung">Einrichtung</a>; erst dann gilt „Servername festgelegt“ als erledigt.</p>';
-        $response = Response::html(V::page('Server', $body, $this->nav(), $this->config->practice), $error ? 422 : 200);
+        $response = Response::html(V::page('Server', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]), $error ? 422 : 200);
         return $st['pending'] ? $response->with('Refresh', '3') : $response;
     }
 
