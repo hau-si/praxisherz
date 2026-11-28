@@ -152,6 +152,23 @@ function test_ton_bei_neuem(): void {
     check(str_contains($js, "ton: h.ton === true") && str_contains($js, "document.body.getAttribute('data-ton') === '1'") && str_contains($js, "alt !== null && n > (parseInt(alt, 10) || 0)"), 'core.js: Ton nur bei Zuwachs gekennzeichneter Hinweise');
 }
 
+function test_erste_schritte_fuer_neue_konten(): void {
+    // Einarbeitungs-Checkliste: Name und E-Mail prüft die Basis selbst; ausblendbar; verschwindet, wenn alles erledigt ist.
+    $env = new Env();
+    [$bert] = $env->user('bert');
+    $b = new Browser($env);
+    $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $html = $b->get('/')->body;
+    check(str_contains($html, '<section class="card" id="erste-schritte">') && str_contains($html, 'E-Mail-Adresse hinterlegen') && str_contains($html, 'action="/erste-schritte/ausblenden"') && preg_match('#Erste Schritte <span class="tag">\d von 2</span>#', $html) === 1,
+        'Karte „Erste Schritte“ mit Zähler');
+    check(!str_contains($html, 'Arbeitsplatz erkennen'), 'ohne eingerichtete Arbeitsplätze kein Punkt dazu');
+    $b->post('/erste-schritte/ausblenden', []);
+    $danach = $b->get('/')->body;
+    check(!str_contains($danach, 'id="erste-schritte"') && str_contains($danach, 'Ausgeblendet.') && $env->db->setting('einarbeitung.aus.' . $bert) === '1', 'ausgeblendet und gemerkt');
+    $env->db->query('DELETE FROM settings WHERE key = ?', ['einarbeitung.aus.' . $bert]);
+    check(str_contains($b->get('/')->body, 'id="erste-schritte"'), 'ohne Merker wieder da');
+}
+
 function test_logo_im_tab(): void {
     $svg = (string)file_get_contents(dirname(__DIR__, 2) . '/core/public/assets/favicon.svg');
     check(str_starts_with($svg, '<svg') && !str_contains($svg, '<script') && simplexml_load_string($svg) !== false, 'favicon.svg ungültig');

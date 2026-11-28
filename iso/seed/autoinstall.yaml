@@ -62,4 +62,15 @@ autoinstall:
       [Install]
       WantedBy=multi-user.target
       UNIT
+    # Adresse von Anfang an: Der Anmeldebildschirm der Konsole zeigt, unter welcher Adresse Praxisherz im Browser erreichbar ist
+    # (agetty setzt \\4 = IPv4-Adresse und \\n = Rechnername selbst ein; ändert sich die Adresse, stimmt die Anzeige weiter).
+    - mkdir -p /target/etc/issue.d
+    - |
+      cat > /target/etc/issue.d/praxisherz.issue <<'ISSUE'
+
+      Praxisherz – Einrichtung im Browser eines Praxis-PCs:   https://\4
+      (Name des Servers: \n. Direkt nach der Installation dauert es einige Minuten, bis die Seite antwortet.
+       Fortschritt hier ansehen:  journalctl -fu kienzle-erstinstallation)
+
+      ISSUE
     - curtin in-target -- systemctl enable kienzle-erstinstallation.service
