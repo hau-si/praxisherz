@@ -120,14 +120,55 @@ def ansagen_erzeugen() -> None:
         raise RuntimeError('Ansagen erzeugen: ' + ((r.stderr or r.stdout).strip()[-300:] or f'Rückgabe {r.returncode}'))
 
 
+FEHLER_PAUSE = 3600   # nach einem Fehlschlag denselben Stand frühestens nach einer Stunde erneut versuchen
+
+
+def sprachausgabe_abgleichen(config, load_config):
+    """Wirksame Sprachausgabe in kienzlefon.toml nachziehen: Google, solange Piper gewählt, aber nicht eingerichtet ist und ein
+    Google-Schlüssel gespeichert ist; wieder Piper, sobald es eingerichtet wurde. Sonst gilt die Auswahl der Einstellungen."""
+    try:
+        gewaehlt = str(json.loads((DATA / 'anlage.json').read_text(encoding='utf-8'))['kienzlefon']['tts'])
+    except (OSError, ValueError, KeyError, TypeError):
+        gewaehlt = config.tts.engine
+    wirksam = anlage.sprachausgabe_wirksam(gewaehlt, config.tts.google_config.is_file())
+    if wirksam == config.tts.engine or wirksam not in anlage.TTS:
+        return config
+    from kienzlefon.migration import set_string
+    set_string(anlage.KZF_CONFIG, 'tts', 'engine', wirksam)
+    return load_config(anlage.KZF_CONFIG)
+
+
+def sprachausgabe_bereit(config) -> bool:
+    """Piper wird erst auf Wunsch nachgeladen; ohne es scheitert jede Erzeugung („No module named piper“)."""
+    return config.tts.engine != 'piper' or (DATA / 'piper' / 'bereit.json').is_file()
+
+
 def abgleich(heute: date | None = None) -> str:
+    """Abgleich mit Bremse: Die Verbindungsdatei wird oft neu geschrieben (jedes Mal ein Lauf). Ein Fehlschlag darf sich deshalb
+    nicht bei jedem Lauf wiederholen – Kienzlefon legt für jede gescheiterte Ansagenerzeugung einen Vorgang „Technischer Fehler“ an."""
     if not anlage.KZF_CONFIG.is_file():
         return 'Sprachmenü aus – nichts zu tun.'
     p = paket()
     stand = str(p.get('stand', '')) if p else ''
     heute = heute or date.today()
-    if _lesen(STAND).get('stand') == stand and _lesen(STAND).get('tag') == heute.isoformat():
+    alt = _lesen(STAND)
+    if alt.get('stand') == stand and alt.get('tag') == heute.isoformat():
         return 'unverändert'
+    fehler = alt.get('fehler') if isinstance(alt.get('fehler'), dict) else {}
+    jetzt = int(datetime.now().timestamp())
+    if fehler.get('stand') == stand and 0 <= jetzt - int(fehler.get('zeit') or 0) < FEHLER_PAUSE:
+        return 'wartet (letzter Versuch fehlgeschlagen, neuer Versuch nach einer Stunde)'
+    try:
+        return _abgleich(p, stand, heute)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        try:
+            _json_schreiben(STAND, {**_lesen(STAND), 'fehler': {'stand': stand, 'zeit': jetzt}}, 0o600)
+        except OSError:
+            pass
+        raise
+
+
+def _abgleich(p: dict | None, stand: str, heute: date) -> str:
     webadmin, _, load_config, *_ = anlage._kienzlefon()
     meldungen = []
     if p:
@@ -143,7 +184,7 @@ def abgleich(heute: date | None = None) -> str:
                 raise RuntimeError(f'Wochenzeiten nicht übernommen: {str(e)[:200]}') from None
             os.replace(tmp, anlage.KZF_CONFIG)
             meldungen.append('Wochenzeiten übernommen')
-    config = load_config(anlage.KZF_CONFIG)
+    config = sprachausgabe_abgleichen(load_config(anlage.KZF_CONFIG), load_config)
     root = config.paths.prompt_masters / 'sonderansagen'
     if root.is_symlink():
         raise RuntimeError('Ablage der Sonderansagen ist unsicher.')
@@ -156,6 +197,9 @@ def abgleich(heute: date | None = None) -> str:
         elif meta.get('active') is True and isinstance(meta.get('priority'), int):
             belegt.add(meta['priority'])
     soll = gewuenscht(p, heute, belegt) if p else {}
+    if (soll or eigene) and not sprachausgabe_bereit(config):
+        # Nichts versuchen und keinen Stand merken: Sobald Piper eingerichtet ist, holt der nächste Lauf die Ansagen nach.
+        return ', '.join(meldungen + ['Ansagen aus den Öffnungszeiten warten: Piper ist nicht eingerichtet und kein Google-Schlüssel gespeichert (Telefon → Einstellungen)'])
     neu_an, geaendert = [], False
     from kienzlefon.prompts import PromptGenerator
     for pid, meta in soll.items():
