@@ -1,5 +1,9 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.9
+
+- **Rechte-Vorlage:** Die Rechte für die tägliche Arbeit sind als Vorschlag für die Gruppe MFA gekennzeichnet (`mfa = true`, Basis ab 0.22.0-beta.78). An bestehenden Rechten ändert sich nichts.
+
 ## 0.1.0-beta.8
 
 - **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): Ist die letzte Übertragung an die Homepage gescheitert oder sind Änderungen noch nicht übertragen, steht das in „Mein Überblick“ und als Zähler neben „Homepage“.

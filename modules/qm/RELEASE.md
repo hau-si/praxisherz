@@ -1,5 +1,9 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.7
+
+- **Rechte-Vorlage:** Die Rechte für die tägliche Arbeit sind als Vorschlag für die Gruppe MFA gekennzeichnet (`mfa = true`, Basis ab 0.22.0-beta.78). An bestehenden Rechten ändert sich nichts.
+
 ## 0.1.0-beta.6
 
 - **Kachel „QM gelesen“ für „Team heute“ auf der Startseite von Praxisherz** (Wunsch des Nutzers, mit Namen): Mit dem Recht „vorlegen“ liefert das Modul je gültigem Dokument, wer es noch nicht gelesen hat, mit Frist; überfällige Fristen rot (`GET /qm/hinweise?team=1`, Basis 0.22.0-beta.75).

@@ -57,6 +57,7 @@ final class View {
         ['Module: Protokoll', '/verwaltung/module?ansicht=protokoll', 'Module', 'protokoll installieren'],
         ['Firewall', '/verwaltung/sicherheit', 'Sicherheit', 'netze ports 631'],
         ['Zugang, Abmeldezeiten', '/verwaltung/sicherheit?bereich=zugang', 'Sicherheit', 'sitzung abmelden zeit'],
+        ['Diagnose-Paket', '/verwaltung/sicherheit?bereich=diagnose', 'Sicherheit', 'diagnose fehler hilfe support stoerung protokoll'],
         ['Passwortregeln', '/verwaltung/sicherheit?bereich=passwoerter', 'Sicherheit', 'passwort mindestlänge stärke'],
         ['Protokoll (Anmeldungen und Änderungen)', '/verwaltung/sicherheit?bereich=protokoll', 'Sicherheit', 'audit log'],
     ];

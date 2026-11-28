@@ -2,6 +2,7 @@
 
 ## 2.3.4-beta.75
 
+- **Rechte-Vorlage:** Die Rechte für die tägliche Arbeit sind als Vorschlag für die Gruppe MFA gekennzeichnet (`mfa = true`, Basis ab 0.22.0-beta.78). An bestehenden Rechten ändert sich nichts.
 - **Ton bei Neuem:** Der Hinweis für eine neue Rechnung im Eingang trägt die Kennung `ton`; die Basis (ab 0.22.0-beta.78) spielt dann in geöffneten Praxisherz-Seiten einen kurzen Ton. Abschalten je Person: Mein Konto → Hinweise.
 - Mit Tests geprüft, nicht auf der VM.
 

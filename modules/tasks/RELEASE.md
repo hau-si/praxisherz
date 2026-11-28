@@ -2,6 +2,7 @@
 
 ## 0.1.0-beta.5
 
+- **Rechte-Vorlage:** Die Rechte für die tägliche Arbeit sind als Vorschlag für die Gruppe MFA gekennzeichnet (`mfa = true`, Basis ab 0.22.0-beta.78). An bestehenden Rechten ändert sich nichts.
 - **Einmalige Aufgaben** (Wunsch des Nutzers): Intervall „einmalig“ mit „Fällig am“. Die Aufgabe steht bis zum Abhaken in „Meine Aufgaben“ und auf der Team-Tafel, nach dem Fälligkeitstag rot als „überfällig“. Abgehakt verschwindet sie am nächsten Tag aus der Tagesansicht und nach 7 Tagen aus den Listen; der Verlauf bleibt.
 - **Mustervorlagen** unter Listen: sechs fertige Listen (Empfang, Labor, Impfstoffe, Hygiene, Notfallausstattung, Praxisorganisation) zum Übernehmen für einen Arbeitsplatz, eine Funktion oder alle. Vorhandenes wird nicht doppelt angelegt. Es sind Vorschläge zum Anpassen, keine vollständige Pflichtenliste.
 - **Listen drucken:** Knopf unter Listen öffnet eine Druckansicht, je Arbeitsplatz und Funktion ein Blatt mit Kästchen je Wochentag (tägliche Aufgaben) bzw. Feld für Datum und Kürzel.

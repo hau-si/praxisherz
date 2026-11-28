@@ -37,14 +37,17 @@ path = "ablage"
 [[rights]]
 id = "senden"
 label = "Fax: Faxe senden, Sendeprotokoll und Fehlerberichte"
+mfa = true
 
 [[rights]]
 id = "eingang"
 label = "Fax: Faxeingang lesen und löschen"
+mfa = true
 
 [[rights]]
 id = "telefonbuch"
 label = "Fax: Telefonbuch bearbeiten"
+mfa = true
 
 # Faxdrucker: ein Drucker „vFax“; weitere (vFax2, vFaxLabor …) trägt der Admin in den Einstellungen des Moduls ein. Das Modul schreibt die
 # Namen nach drucker.json, die Basis legt sie beim Abgleichen an (Praxis → Drucker → „Virtuelle Drucker der Module abgleichen“).
