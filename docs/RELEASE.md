@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.68
+
+- **Praxis → Öffnungszeiten → Regelmäßige Zeiten (Entwurf A, Wahl des Nutzers):** Zeiten dürfen frei getippt werden, z. B. „8-12, 13-16 uhr“, „8 bis 12 Uhr und 14.30–18 h“ oder „8-12/14-18“; beim Verlassen des Feldes schreibt die Seite sie einheitlich um („✓ umgeschrieben zu 08:00-12:00, 13:00-16:00“), Unlesbares wird sofort rot angemerkt. Der Server versteht dieselben Schreibweisen (auch ohne JavaScript).
+- Je Tag ein Knopf **„Kopieren“**: Zieltage anklicken, wahlweise mit Telefonzeiten, „Übertragen“; die übernommenen Zeilen sind markiert und werden mit „Speichern“ gespeichert.
+- Gleiche Regeln in `core.js` und `Zeiten::fenster` (Test `tests/core/test_zeiten_js.py`). `core.css`/`core.js` mit neuer Versionsnummer.
+- Mit Tests und in Chromium (Tippen, Umschreiben, Kopieren) geprüft, **nicht auf der VM**.
+
 ## 0.22.0-beta.67
 
 - **Ärztlicher Bereitschaftsdienst jetzt unter Praxis → Öffnungszeiten** (neuer Reiter „Bereitschaftsdienst“, Wunsch des Nutzers): Einträge jede Woche gleich, an Feiertagen oder an einem Datum (ersetzt an diesem Tag alle anderen), „Bis“ früher als „Von“ = über Nacht; Praxis aus den Vertretungspraxen; Hinweis unter der Karte (Vorgabe „Ärztlicher Bereitschaftsdienst: 116 117“, leer = keiner). Dienste an vergangenen Tagen fallen nach einer Woche weg. Eine Praxis, die beim Bereitschaftsdienst steht, lässt sich nicht löschen.
