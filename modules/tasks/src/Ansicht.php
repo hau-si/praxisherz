@@ -11,6 +11,9 @@ final class Ansicht {
         'platz' => 'Arbeitsplatz für heute gespeichert.', 'aufgabe' => 'Aufgabe gespeichert.', 'aufgabe-weg' => 'Aufgabe gelöscht. Der Verlauf bleibt erhalten.',
         'platz-neu' => 'Arbeitsplatz gespeichert.', 'platz-weg' => 'Arbeitsplatz gelöscht.', 'funktion' => 'Funktion gespeichert.', 'funktion-weg' => 'Funktion gelöscht.',
         'plan' => 'Wochenplan gespeichert.', 'geraet' => 'Gerät gespeichert.', 'geraet-weg' => 'Gerät aus dem Gerätebuch genommen.', 'wartung' => 'Wartung eingetragen, die nächste Fälligkeit ist berechnet.',
+        'abweichung' => 'Eingetragen. Der Wert liegt außerhalb des Sollbereichs; die Praxisleitung sieht das im Überblick.',
+        'abweichung-mail' => 'Eingetragen. Der Wert liegt außerhalb des Sollbereichs; die Praxisleitung wurde per E-Mail benachrichtigt.',
+        'notiz' => 'Notiz gespeichert.', 'meldung' => 'Benachrichtigung gespeichert.',
     ];
     /** Pfad → [Knopftext, Seitentitel, Symbol, nötiges Recht]; „Listen“ (Pflege) steht zuletzt. */
     public const SEITEN = ['/' => ['Start', 'Meine Aufgaben', 'haus', 'abhaken'], '/team' => ['Team', 'Team', 'team', 'abhaken'], '/geraete' => ['Gerätebuch', 'Gerätebuch', 'geraet', 'abhaken'],
@@ -22,6 +25,7 @@ final class Ansicht {
         'uhr' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
         'liste' => '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
         'muell' => '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>',
+        'notiz' => '<path d="M4 5h16v11H9l-5 4z"/>',
         'stift' => '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
     ];
 
@@ -30,6 +34,11 @@ final class Ansicht {
     public static string $csrf = '';
     public static string $login = '';
     public static string $name = '';
+    /** Aufgabe, deren Feld für Messwert/Notiz aufgeklappt ist (?offen=<id>), und der zuvor eingetippte Wert nach einer Fehlermeldung. */
+    public static int $offen = 0;
+    public static string $wertVor = '';
+    /** Kann die Basis E-Mails für dieses Modul verschicken (Verbindung „nachrichten“)? */
+    public static bool $mailBereit = false;
 
     public static function kopf(string $base, string $csrf): string {
         $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
@@ -70,7 +79,7 @@ final class Ansicht {
 
     /** Seitenkopf: links Modulname und Seitentitel, rechts auf jeder Seite dieselbe Knopfleiste. $zaehler: Pfad → Zahl. */
     public static function kopfzeile(string $route, array $zaehler = [], string $titel = ''): string {
-        $o = '<header class="seitenkopf"><div><p class="eyebrow">Tasks</p><h1>' . tk_h($titel !== '' ? $titel : self::SEITEN[$route][1]) . '</h1></div><nav class="start-tools" aria-label="Tasks">';
+        $o = '<header class="seitenkopf"><div><p class="eyebrow">Aufgaben</p><h1>' . tk_h($titel !== '' ? $titel : self::SEITEN[$route][1]) . '</h1></div><nav class="start-tools" aria-label="Aufgaben">';
         foreach (self::SEITEN as $pfad => [$text, , $symbol, $recht]) {
             if (!self::$r[$recht]) continue;
             $n = (int)($zaehler[$pfad] ?? 0);
@@ -81,21 +90,51 @@ final class Ansicht {
     }
 
     /** „Gilt für“ einer Aufgabe als Text. @param array<int,string> $plaetze @param array<int,string> $funktionen */
-    private static function zielText(array $a, array $plaetze, array $funktionen): string {
+    public static function zielText(array $a, array $plaetze, array $funktionen): string {
         return match ($a['art']) { 'platz' => $plaetze[(int)$a['ziel']] ?? '–', 'funktion' => $funktionen[(int)$a['ziel']] ?? '–', default => 'Alle' };
     }
 
     /** Eine Zeile zum Abhaken. $quelle: Text vor dem Intervall (Arbeitsplatz oder Funktion), leer auf der Tafel. */
+    /**
+     * Eine Zeile zum Abhaken (Entwurf B, 28.11.2026). $quelle: Text vor dem Intervall (Arbeitsplatz oder Funktion), leer auf der Tafel.
+     * Einfache Aufgaben sind mit einem Klick abgehakt; Messwert-Aufgaben und das Sprechblasen-Symbol klappen ein Feld für Wert und Notiz auf
+     * (ohne Skript über ?offen=<id>).
+     */
     private static function zeile(array $a, string $quelle, string $zurueck): string {
         $e = $a['erledigt'];
-        $klein = array_filter([$quelle, Aufgaben::intervallText($a), $a['gruppe'] !== 'heute' ? 'bis ' . self::d($a['zeitraum']['bis']) : '', (string)$a['hinweis']], fn($t) => $t !== '');
-        $o = '<li id="a' . (int)$a['id'] . '"' . ($e ? ' class="fertig"' : '') . '>' . self::form($e ? 'zurueck' : 'abhaken', ['aufgabe' => $a['id']], 'tk-haken', $zurueck . '#a' . (int)$a['id'])
-            . '<button class="tk-box' . ($e ? ' an' : '') . '" aria-pressed="' . ($e ? 'true' : 'false') . '" title="' . ($e ? 'Haken zurücknehmen' : 'Abhaken') . '" aria-label="' . tk_h(($e ? 'Haken zurücknehmen: ' : 'Abhaken: ') . $a['titel']) . '">'
-            . ($e ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>' : '') . '</button></form>'
-            . '<span class="tk-text"><strong>' . tk_h((string)$a['titel']) . '</strong><small>' . tk_h(implode(' · ', $klein))
-            . ((int)$a['qm_dok'] > 0 ? ' · <a href="/qm/dokument/' . (int)$a['qm_dok'] . '">QM-Dokument</a>' : '') . '</small></span>';
+        $id = (int)$a['id'];
+        $mess = (int)$a['mess'] === 1;
+        $einheit = (string)$a['einheit'];
+        $soll = $mess ? Aufgaben::sollText($a) : '';
+        $klein = array_filter([$quelle, Aufgaben::intervallText($a), $a['gruppe'] !== 'heute' ? 'bis ' . self::d($a['zeitraum']['bis']) : '', $soll !== '' ? 'Soll ' . $soll : '', (string)$a['hinweis']], fn($t) => $t !== '');
+        $auf = self::$offen === $id;
+        $darfNotiz = $e && ($e['login'] === self::$login || self::$r['listen']);
+        $panelLink = static fn(string $klasse, string $titel, string $inhalt): string => '<a class="' . $klasse . '" href="' . tk_h($zurueck . '?offen=' . $id . '#a' . $id) . '" data-panel="p' . $id . '" role="button" aria-expanded="' . ($auf ? 'true' : 'false')
+            . '" title="' . tk_h($titel) . '" aria-label="' . tk_h($titel . ': ' . $a['titel']) . '">' . $inhalt . '</a>';
+        $o = '<li id="a' . $id . '" class="' . trim(($e ? 'fertig' : '') . ($auf ? ' auf' : '')) . '">';
+        if (!$e && $mess) $o .= $panelLink('tk-box', 'Messwert eintragen', '');
+        else {
+            $o .= self::form($e ? 'zurueck' : 'abhaken', ['aufgabe' => $id], 'tk-haken', $zurueck . '#a' . $id)
+                . '<button class="tk-box' . ($e ? ' an' : '') . '" aria-pressed="' . ($e ? 'true' : 'false') . '" title="' . ($e ? 'Haken zurücknehmen' : 'Abhaken') . '" aria-label="' . tk_h(($e ? 'Haken zurücknehmen: ' : 'Abhaken: ') . $a['titel']) . '">'
+                . ($e ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>' : '') . '</button></form>';
+        }
+        $o .= '<span class="tk-text"><strong>' . tk_h((string)$a['titel']) . '</strong><small>' . tk_h(implode(' · ', $klein))
+            . ((int)$a['qm_dok'] > 0 ? ' · <a href="/qm/dokument/' . (int)$a['qm_dok'] . '">QM-Dokument</a>' : '') . '</small>'
+            . ($e && (string)$e['notiz'] !== '' ? '<span class="tk-notiz">„' . tk_h((string)$e['notiz']) . '“</span>' : '') . '</span>';
+        if ($e && $e['wert'] !== null) $o .= '<span class="tk-wert' . ((int)$e['abweichung'] === 1 ? ' rot' : '') . '">' . tk_h(Aufgaben::zahlText((float)$e['wert']) . ($einheit !== '' ? ' ' . $einheit : '')) . '</span>'
+            . ((int)$e['abweichung'] === 1 ? self::tag('außerhalb', 'err') : '');
         if ($e) $o .= '<span class="tk-wer" title="' . tk_h($e['name'] . ', ' . date('d.m.Y H:i', (int)$e['zeit'])) . '">' . tk_h($e['kuerzel']) . ' ' . date(date('Y-m-d', (int)$e['zeit']) === date('Y-m-d') ? 'H:i' : 'd.m.', (int)$e['zeit']) . '</span>';
         elseif ($a['gruppe'] !== 'heute') $o .= self::tag($a['rest'] === 0 ? 'heute fällig' : 'noch ' . $a['rest'] . ($a['rest'] === 1 ? ' Tag' : ' Tage'), $a['rest'] <= 2 ? 'warn' : '');
+        if ((!$e && !$mess) || $darfNotiz) $o .= $panelLink('ib klein', $e ? 'Notiz ändern' : 'Mit Notiz abhaken', self::ico('notiz'));
+        // Feld für Messwert und Notiz
+        if (!$e || $darfNotiz) {
+            $o .= '<div class="tk-panel" id="p' . $id . '"' . ($auf ? '' : ' hidden') . '>' . self::form($e ? 'notiz' : 'abhaken', ['aufgabe' => $id], 'tk-panelform', $zurueck . '#a' . $id) . '<div class="tk-pfelder">';
+            if (!$e && $mess) $o .= '<label>Messwert<span class="tk-wertfeld"><input type="text" name="wert" inputmode="decimal" autocomplete="off" required maxlength="12" value="' . tk_h($auf ? self::$wertVor : '') . '">'
+                . ($einheit !== '' ? '<span class="tk-einheit">' . tk_h($einheit) . '</span>' : '') . '</span></label>';
+            $o .= '<label class="tk-pnotiz">' . (!$e && $mess ? 'Notiz (Pflicht, wenn der Wert außerhalb liegt' . ($soll !== '' ? ': ' . tk_h($soll) : '') . ')' : 'Notiz (freiwillig, z. B. „nicht möglich, weil …“)')
+                . '<input type="text" name="notiz" maxlength="300" value="' . tk_h($e ? (string)$e['notiz'] : '') . '"></label></div>'
+                . '<p class="actions"><button class="primary small">' . ($e ? 'Notiz speichern' : 'Abhaken') . '</button> <a class="button secondary small" href="' . tk_h($zurueck . '#a' . $id) . '" data-panel-zu="p' . $id . '">Abbrechen</a></p></form></div>';
+        }
         return $o . '</li>';
     }
 
@@ -288,14 +327,27 @@ final class Ansicht {
             }
             $o .= '</table></div></section>';
         }
+        $reihen = Aufgaben::messreihen(7);
+        if ($reihen) {
+            $o .= '<section class="card" id="messwerte"><h2>Messwerte</h2><div class="tk-breit"><table><tr><th>Aufgabe</th><th>Soll</th><th>Letzte Werte (neueste rechts)</th></tr>';
+            foreach ($reihen as $r) {
+                $e = (string)$r['aufgabe']['einheit'];
+                $werte = '';
+                foreach ($r['werte'] as $w) $werte .= '<span class="tk-mw' . ((int)$w['abweichung'] === 1 ? ' rot' : '') . '" title="' . date('d.m.Y H:i', (int)$w['zeit']) . '">' . tk_h(Aufgaben::zahlText((float)$w['wert'])) . '</span>';
+                $o .= '<tr><td>' . tk_h($r['aufgabe']['titel']) . '<br><small>' . tk_h(self::zielText($r['aufgabe'], $plaetze, $funktionen)) . '</small></td><td>' . tk_h(Aufgaben::sollText($r['aufgabe']) ?: '–') . '</td><td>'
+                    . ($werte !== '' ? '<span class="tk-reihe-mw">' . $werte . '</span>' . ($e !== '' ? ' <small>' . tk_h($e) . '</small>' : '') : '<span class="muted">noch keine Werte</span>') . '</td></tr>';
+            }
+            $o .= '</table></div></section>';
+        }
         $o .= '<section class="card"><h2>Abgehakte Aufgaben</h2>';
         $haken = Aufgaben::verlauf($tage);
         if (!$haken) $o .= '<p class="muted">In diesem Zeitraum wurde nichts abgehakt.</p>';
         else {
-            $o .= '<div class="tk-breit"><table><tr><th>Wann</th><th>Aufgabe</th><th>Gilt für</th><th>Intervall</th><th>Wer</th></tr>';
+            $o .= '<div class="tk-breit"><table><tr><th>Wann</th><th>Aufgabe</th><th>Gilt für</th><th>Wert</th><th>Notiz</th><th>Wer</th></tr>';
             foreach ($haken as $z) {
                 $o .= '<tr><td>' . date('d.m.Y H:i', (int)$z['zeit']) . '</td><td>' . tk_h($z['titel']) . ((int)$z['aktiv'] === 0 ? ' ' . self::tag('gelöscht') : '') . '</td><td>' . tk_h(self::zielText($z, $plaetze, $funktionen))
-                    . '</td><td>' . tk_h(Aufgaben::intervallText($z)) . '</td><td>' . tk_h($z['name']) . '</td></tr>';
+                    . '</td><td>' . ($z['wert'] !== null ? '<span class="tk-wert' . ((int)$z['abweichung'] === 1 ? ' rot' : '') . '">' . tk_h(Aufgaben::zahlText((float)$z['wert']) . ((string)$z['einheit'] !== '' ? ' ' . $z['einheit'] : '')) . '</span>'
+                        . ((int)$z['abweichung'] === 1 ? ' ' . self::tag('außerhalb', 'err') : '') : '') . '</td><td>' . tk_h((string)$z['notiz']) . '</td><td>' . tk_h($z['name']) . '</td></tr>';
             }
             $o .= '</table></div>';
         }
@@ -328,6 +380,10 @@ final class Ansicht {
             . '<label data-nur="tage">Alle wie viele Tage?<input type="number" name="n" min="2" max="730" value="' . (int)(($a['n'] ?? 0) ?: 14) . '"></label>'
             . '<label data-nur="tage">Beginn<input type="date" name="start" value="' . tk_h((string)(($a['start'] ?? '') ?: date('Y-m-d'))) . '"></label>'
             . self::feld('QM-Dokument (Nummer aus der Adresse /qm/dokument/…, freiwillig)', 'qm_dok', (int)($a['qm_dok'] ?? 0) > 0 ? (string)(int)$a['qm_dok'] : '', 'number', ' min="1"') . '</div>'
+            . '<fieldset class="tk-tage"><legend>Beim Abhaken</legend><label class="check"><input type="checkbox" name="mess" value="1" data-mess' . ((int)($a['mess'] ?? 0) === 1 ? ' checked' : '') . '> Messwert eintragen (z. B. Temperatur)</label></fieldset>'
+            . '<div class="tk-felder tk-messfelder" data-mit-mess>' . self::feld('Einheit (z. B. °C)', 'einheit', (string)($a['einheit'] ?? ''), 'text', ' maxlength="12"')
+            . self::feld('Sollbereich von (freiwillig)', 'soll_min', isset($a['soll_min']) && $a['soll_min'] !== null ? Aufgaben::zahlText((float)$a['soll_min']) : '', 'text', ' inputmode="decimal" maxlength="12"')
+            . self::feld('Sollbereich bis (freiwillig)', 'soll_max', isset($a['soll_max']) && $a['soll_max'] !== null ? Aufgaben::zahlText((float)$a['soll_max']) : '', 'text', ' inputmode="decimal" maxlength="12"') . '</div>'
             . '<fieldset class="tk-tage" data-nur="tag"><legend>An diesen Wochentagen</legend>';
         foreach (Aufgaben::TAGE as $t => $n) $o .= '<label class="check"><input type="checkbox" name="wochentage[]" value="' . $t . '"' . (str_contains((string)($a['wochentage'] ?? '12345'), (string)$t) ? ' checked' : '') . '> ' . $n . '</label>';
         return $o . '</fieldset><p class="actions"><button class="primary">' . ($a ? 'Speichern' : 'Aufgabe anlegen') . '</button>'
@@ -356,7 +412,7 @@ final class Ansicht {
                 $o .= '<h3>' . tk_h($g) . ' <small class="muted">' . ($x['art'] === 'platz' ? 'Arbeitsplatz' : ($x['art'] === 'funktion' ? 'Funktion' : 'ganzes Team')) . '</small></h3><div class="tk-breit"><table><tr><th>Aufgabe</th><th>Intervall</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
                 $gruppe = $g;
             }
-            $o .= '<tr><td>' . tk_h($x['titel']) . ($x['hinweis'] !== '' ? '<br><small>' . tk_h($x['hinweis']) . '</small>' : '') . '</td><td>' . tk_h(Aufgaben::intervallText($x)) . '</td><td class="tk-rechts">'
+            $o .= '<tr><td>' . tk_h($x['titel']) . ($x['hinweis'] !== '' ? '<br><small>' . tk_h($x['hinweis']) . '</small>' : '') . '</td><td>' . tk_h(Aufgaben::intervallText($x)) . ((int)$x['mess'] === 1 ? '<br><small>Messwert' . (Aufgaben::sollText($x) !== '' ? ', Soll ' . tk_h(Aufgaben::sollText($x)) : '') . '</small>' : '') . '</td><td class="tk-rechts">'
                 . '<a class="ib" href="' . tk_h(self::u('/listen', ['aufgabe' => $x['id']])) . '#aufgaben" title="Aufgabe bearbeiten" aria-label="' . tk_h('Aufgabe „' . $x['titel'] . '“ bearbeiten') . '">' . self::ico('stift') . '</a> '
                 . self::form('aufgabe-loeschen', ['id' => $x['id']], 'inline', $hier) . self::muell('Aufgabe „' . $x['titel'] . '“ löschen (der Verlauf bleibt)', 'Aufgabe löschen?') . '</form></td></tr>';
         }
@@ -409,6 +465,11 @@ final class Ansicht {
             }
             $o .= '</table></div><p class="actions"><button class="primary">Wochenplan speichern</button></p></form>';
         }
+        $o .= '</details><details class="fold" id="benachrichtigung"><summary><h2>Benachrichtigung bei Abweichung</h2></summary><p class="muted">Liegt ein Messwert außerhalb des Sollbereichs, steht das rot im Überblick der Praxisleitung. '
+            . 'Zusätzlich geht eine kurze E-Mail an diese Adressen (höchstens fünf, mit Komma getrennt). Sie enthält Aufgabe, Wert, Sollbereich und die Notiz, keine Patientendaten.</p>'
+            . (self::$mailBereit ? '' : '<p class="notice">E-Mail ist in der Basis für dieses Modul noch nicht eingerichtet (Einrichtung → Verbindungen → E-Mail). Bis dahin wird nichts verschickt.</p>')
+            . self::form('meldung-speichern', [], 'tk-form', $hier . '#benachrichtigung') . '<div class="tk-felder">' . self::feld('E-Mail-Adressen', 'adressen', implode(', ', Aufgaben::meldeAdressen()), 'text', ' maxlength="700" placeholder="praxisleitung@example.org"')
+            . '</div><p class="actions"><button class="secondary">Speichern</button></p></form>';
         return $o . '</details></section></div>';
     }
 
@@ -464,6 +525,14 @@ final class Ansicht {
             $out[] = ['titel' => 'Aufgaben heute', 'wert' => $fertig . ' von ' . $gesamt, 'text' => $haengt ? $haengt[0] . ' hängt: ' . $haengt[1] . ' von ' . $haengt[2] : 'alles erledigt',
                 'stufe' => $fertig === $gesamt ? 'ok' : 'warn', 'link' => self::u('/team'), 'zeilen' => $zeilenA];
         }
+        $ab = Aufgaben::abweichungenHeute();
+        if ($ab) {
+            $pl = array_column($plaetze, 'name', 'id');
+            $fu = array_column(Aufgaben::funktionen(), 'name', 'id');
+            $out[] = ['titel' => 'Messwerte', 'wert' => count($ab) . ' außerhalb', 'text' => (string)$ab[0]['titel'], 'stufe' => 'err', 'link' => self::u('/verlauf', ['tage' => 7]) . '#messwerte',
+                'zeilen' => array_map(fn($z) => ['titel' => (string)$z['titel'], 'text' => self::zielText($z, $pl, $fu) . ' · ' . $z['name'] . ' · ' . date('H:i', (int)$z['zeit']) . ((string)$z['notiz'] !== '' ? ' · „' . $z['notiz'] . '“' : ''),
+                    'marke' => Aufgaben::zahlText((float)$z['wert']) . ((string)$z['einheit'] !== '' ? ' ' . $z['einheit'] : ''), 'stufe' => 'err'], array_slice($ab, 0, 10))];
+        }
         $faellig = array_values(array_filter(Geraete::liste(), fn($g) => in_array($g['stufe'], ['err', 'warn'], true)));
         $rot = count(array_filter($faellig, fn($g) => $g['stufe'] === 'err'));
         if (Geraete::liste()) {
@@ -492,6 +561,9 @@ final class Ansicht {
                 'marke' => $stand['offen'] > 0 ? $stand['offen'] . ' offen' : 'erledigt', 'stufe' => $stand['offen'] > 0 ? 'warn' : 'ok', 'zahl' => $stand['offen'], 'link' => self::u('/')];
         }
         if (self::$r['listen']) {
+            $ab = Aufgaben::abweichungenHeute();
+            if ($ab) $out[] = ['titel' => count($ab) === 1 ? '1 Messwert außerhalb des Sollbereichs' : count($ab) . ' Messwerte außerhalb des Sollbereichs', 'text' => (string)$ab[0]['titel'] . ': ' . Aufgaben::zahlText((float)$ab[0]['wert'])
+                . ((string)$ab[0]['einheit'] !== '' ? ' ' . $ab[0]['einheit'] : ''), 'marke' => 'außerhalb', 'stufe' => 'err', 'zahl' => count($ab), 'link' => self::u('/verlauf', ['tage' => 7]) . '#messwerte'];
             // Praxisleitung: Was blieb gestern liegen? (Zahl 0: steht im Überblick, zählt aber nicht in der Seitenleiste mit.)
             $n = count(Aufgaben::versaeumt(1)['liste']);
             if ($n > 0) $out[] = ['titel' => $n === 1 ? 'Gestern blieb 1 Aufgabe offen' : 'Gestern blieben ' . $n . ' Aufgaben offen', 'text' => 'Im Verlauf steht, welche', 'marke' => 'nicht erledigt', 'stufe' => 'warn', 'zahl' => 0,

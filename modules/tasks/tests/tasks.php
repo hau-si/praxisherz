@@ -102,6 +102,26 @@ check($v['quoten']["platz:$labor"] === ['art' => 'platz', 'ziel' => $labor, 'fae
 Speicher::pdo()->exec('UPDATE aufgaben SET erstellt = ' . time());
 check(Aufgaben::versaeumt(7) === ['liste' => [], 'quoten' => []], 'vor dem Anlegen der Aufgabe ist nichts versäumt');
 
+// Messwerte und Notizen (Entwurf B): Zahl mit Komma, Sollbereich, Notiz bei Abweichung Pflicht, E-Mail-Text
+check(Aufgaben::zahl('9,25', 'x') === 9.25 && Aufgaben::zahl(' -3 ', 'x') === -3.0 && Aufgaben::zahl('', 'x') === null && fehler(fn() => Aufgaben::zahl('warm', 'x'), 'Zahl') && Aufgaben::zahlText(8.0) === '8' && Aufgaben::zahlText(5.4) === '5,4', 'Zahlen lesen und zeigen');
+$temp = Aufgaben::speichern(0, ['titel' => 'Kühlschrank Impfstoffe', 'ziel' => "platz:$labor", 'intervall' => 'tag', 'wochentage' => $alleTage, 'mess' => '1', 'einheit' => '°C', 'soll_min' => '2', 'soll_max' => '8']);
+check(Aufgaben::sollText(Aufgaben::aufgabe($temp)) === '2 bis 8 °C' && Aufgaben::sollText(['einheit' => 'bar', 'soll_min' => 1.5, 'soll_max' => null]) === 'mindestens 1,5 bar' && Aufgaben::sollText(['einheit' => '', 'soll_min' => null, 'soll_max' => null]) === '', 'Sollbereich als Text');
+check(fehler(fn() => Aufgaben::abhaken($temp, $anna), 'Messwert eintragen') && fehler(fn() => Aufgaben::abhaken($temp, $anna, null, '9,2'), 'außerhalb des Sollbereichs') && fehler(fn() => Aufgaben::abhaken($temp, $anna, null, 'kalt'), 'Zahl'), 'Messwert Pflicht, Abweichung nur mit Notiz');
+$erg = Aufgaben::abhaken($temp, $anna, null, '9,2', 'Tür stand offen');
+check($erg['neu'] && $erg['abweichung'] && $erg['wert'] === 9.2 && count(Aufgaben::abweichungenHeute()) === 1 && Aufgaben::abhaken($temp, $ben, null, '5', '')['neu'] === false, 'Abweichung eingetragen; zweites Abhaken zählt nicht');
+[$betreff, $text] = Aufgaben::abweichungMail($erg, 'Labor', $anna, 'Praxis Dr. med. Erika Beispiel');
+check(str_contains($betreff, 'Kühlschrank Impfstoffe') && str_contains($text, 'Messwert: 9,2 °C') && str_contains($text, 'Sollbereich: 2 bis 8 °C') && str_contains($text, 'Notiz: Tür stand offen') && str_contains($text, 'Anna Muster'), 'Text der E-Mail');
+check(fehler(fn() => Aufgaben::notizSetzen($temp, $ben, false, 'x'), 'wer abgehakt hat') && fehler(fn() => Aufgaben::notizSetzen($temp, $anna, false, ''), 'muss die Notiz bleiben'), 'Notiz ändern: nur eigene, bei Abweichung nicht leeren');
+Aufgaben::notizSetzen($temp, $ben, true, 'Techniker war da');
+check(Aufgaben::messreihen()[0]['werte'][0]['wert'] == 9.2 && (int)Aufgaben::messreihen()[0]['werte'][0]['abweichung'] === 1 && Aufgaben::verlauf(1)[0]['notiz'] === 'Techniker war da', 'Messreihe und Verlauf');
+Aufgaben::zuruecknehmen($temp, $anna, false);
+check(Aufgaben::abhaken($temp, $anna, null, '5,4')['abweichung'] === false && Aufgaben::abweichungenHeute() === [], 'Wert im Sollbereich ohne Notiz');
+check(fehler(fn() => Aufgaben::meldeAdressenSpeichern('a@example.org, falsch'), 'gültige') && fehler(fn() => Aufgaben::meldeAdressenSpeichern(implode(',', array_map(fn($i) => "p$i@example.org", range(1, 6)))), 'Höchstens fünf'), 'Adressen geprüft');
+Aufgaben::meldeAdressenSpeichern(" leitung@example.org;\npraxis@example.org ");
+check(Aufgaben::meldeAdressen() === ['leitung@example.org', 'praxis@example.org'], 'Adressen gespeichert');
+Aufgaben::loeschen($temp);
+Speicher::pdo()->exec("DELETE FROM erledigt WHERE aufgabe = $temp");
+
 // Gerätebuch
 check(Geraete::faelligkeit('2026-11-12', '2026-11-28') === ['err', 'überfällig seit 16 Tagen'] && Geraete::faelligkeit('2026-12-14', '2026-11-28') === ['warn', 'in 16 Tagen']
     && Geraete::faelligkeit('2027-06-03', '2026-11-28')[0] === 'ok' && Geraete::faelligkeit('', '2026-11-28')[0] === '' && Geraete::faelligkeit('2026-11-28', '2026-11-28') === ['warn', 'heute fällig'], 'Fälligkeit');
@@ -119,6 +139,18 @@ Geraete::wartung($steri, date('Y-m-d', time() - 400 * 86400), 'nachgetragen', $a
 check(Geraete::geraet($steri)['letzte'] === date('Y-m-d') && count(Geraete::wartungen($steri)) === 2 && count(Geraete::verlauf()) === 2, 'nachgetragene alte Wartung ändert die Fälligkeit nicht');
 Geraete::loeschen($ekg);
 check(Geraete::geraet($ekg) === null && count(Geraete::liste()) === 1, 'Gerät gelöscht');
+
+// Umstellung einer Datenbank von Version 1 (beta.1 bis beta.3) auf Version 2: Spalten für Messwert und Notiz, Tabelle Einstellungen
+$alt = Speicher::pdo();
+foreach (['aufgaben' => ['mess', 'einheit', 'soll_min', 'soll_max'], 'erledigt' => ['wert', 'abweichung', 'notiz']] as $tab => $spalten) foreach ($spalten as $sp) $alt->exec("ALTER TABLE $tab DROP COLUMN $sp");
+$alt->exec('DROP TABLE einstellungen');
+$alt->exec('PRAGMA user_version = 1');
+$vorher = (int)$alt->query('SELECT COUNT(*) FROM erledigt')->fetchColumn();
+unset($alt);
+Speicher::zuruecksetzen();
+$neu = Speicher::pdo();
+check((int)$neu->query('PRAGMA user_version')->fetchColumn() === 2 && (int)$neu->query('SELECT COUNT(*) FROM erledigt WHERE wert IS NULL AND abweichung = 0 AND notiz = \'\'')->fetchColumn() === $vorher
+    && (int)$neu->query('SELECT COUNT(*) FROM aufgaben WHERE mess = 0')->fetchColumn() > 0 && Aufgaben::meldeAdressen() === [], 'Datenbank von Version 1 umgestellt, Einträge bleiben');
 
 // Einrichtungs-Überblick
 $u = Aufgaben::ueberblick();

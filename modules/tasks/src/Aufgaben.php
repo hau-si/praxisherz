@@ -34,6 +34,29 @@ final class Aufgaben {
         return $t;
     }
 
+    /** Zahl aus einem Formular („9,2“ oder „9.2“); leer = null. */
+    public static function zahl(mixed $wert, string $feld): ?float {
+        $t = is_string($wert) || is_int($wert) || is_float($wert) ? trim(str_replace(',', '.', (string)$wert)) : '';
+        if ($t === '') return null;
+        if (!preg_match('/^-?[0-9]{1,7}(\.[0-9]{1,3})?$/D', $t)) throw new InvalidArgumentException($feld . ': bitte eine Zahl eingeben, z. B. 5,4.');
+        return (float)$t;
+    }
+
+    /** Zahl für die Anzeige: Komma, höchstens drei Nachkommastellen, ohne überflüssige Nullen. */
+    public static function zahlText(float $z): string {
+        $t = rtrim(rtrim(number_format($z, 3, ',', ''), '0'), ',');
+        return $t === '-0' ? '0' : $t;
+    }
+
+    /** Sollbereich einer Messwert-Aufgabe als Text („2 bis 8 °C“) oder leer. */
+    public static function sollText(array $a): string {
+        $e = (string)($a['einheit'] ?? '') !== '' ? ' ' . $a['einheit'] : '';
+        $min = $a['soll_min'] ?? null; $max = $a['soll_max'] ?? null;
+        if ($min !== null && $max !== null) return self::zahlText((float)$min) . ' bis ' . self::zahlText((float)$max) . $e;
+        if ($min !== null) return 'mindestens ' . self::zahlText((float)$min) . $e;
+        return $max !== null ? 'höchstens ' . self::zahlText((float)$max) . $e : '';
+    }
+
     /** Kürzel aus dem Namen: Anfangsbuchstaben ohne Titel („Dr. med. Erika Beispiel“ → „EB“). */
     public static function kuerzel(string $name): string {
         $k = '';
@@ -194,16 +217,22 @@ final class Aufgaben {
         if ($intervall === 'tag' && $tage === '') throw new InvalidArgumentException('Tägliche Aufgabe: bitte mindestens einen Wochentag wählen.');
         if ($intervall !== 'tag') $tage = '12345';
         $qm = max(0, min(999999999, (int)($d['qm_dok'] ?? 0)));
+        // Messwert-Aufgabe: beim Abhaken wird eine Zahl eingetragen; liegt sie außerhalb des Sollbereichs, ist eine Notiz Pflicht.
+        $mess = !empty($d['mess']) ? 1 : 0;
+        $einheit = $mess ? self::zeile($d['einheit'] ?? '', 'Einheit', 12, false) : '';
+        $min = $mess ? self::zahl($d['soll_min'] ?? '', 'Sollbereich von') : null;
+        $max = $mess ? self::zahl($d['soll_max'] ?? '', 'Sollbereich bis') : null;
+        if ($min !== null && $max !== null && $min > $max) throw new InvalidArgumentException('Sollbereich: „von“ ist größer als „bis“.');
         $p = self::pdo();
         if ($id > 0) {
             if (!self::aufgabe($id)) throw new InvalidArgumentException('Diese Aufgabe gibt es nicht mehr.');
-            $p->prepare('UPDATE aufgaben SET titel = ?, hinweis = ?, art = ?, ziel = ?, intervall = ?, n = ?, start = ?, wochentage = ?, qm_dok = ? WHERE id = ?')
-                ->execute([$titel, $hinweis, $art, $zid, $intervall, $n, $start, $tage, $qm, $id]);
+            $p->prepare('UPDATE aufgaben SET titel = ?, hinweis = ?, art = ?, ziel = ?, intervall = ?, n = ?, start = ?, wochentage = ?, qm_dok = ?, mess = ?, einheit = ?, soll_min = ?, soll_max = ? WHERE id = ?')
+                ->execute([$titel, $hinweis, $art, $zid, $intervall, $n, $start, $tage, $qm, $mess, $einheit, $min, $max, $id]);
             return $id;
         }
         if ((int)$p->query('SELECT COUNT(*) FROM aufgaben WHERE aktiv = 1')->fetchColumn() >= 500) throw new InvalidArgumentException('Höchstens 500 Aufgaben.');
-        $p->prepare('INSERT INTO aufgaben (titel, hinweis, art, ziel, intervall, n, start, wochentage, qm_dok, pos, erstellt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM aufgaben), ?)')
-            ->execute([$titel, $hinweis, $art, $zid, $intervall, $n, $start, $tage, $qm, $zeit ?? time()]);
+        $p->prepare('INSERT INTO aufgaben (titel, hinweis, art, ziel, intervall, n, start, wochentage, qm_dok, mess, einheit, soll_min, soll_max, pos, erstellt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM aufgaben), ?)')
+            ->execute([$titel, $hinweis, $art, $zid, $intervall, $n, $start, $tage, $qm, $mess, $einheit, $min, $max, $zeit ?? time()]);
         return (int)$p->lastInsertId();
     }
 
@@ -263,7 +292,7 @@ final class Aufgaben {
     public static function anstehend(?array $filter = null, ?string $tag = null): array {
         $tag ??= date('Y-m-d');
         $out = [];
-        $st = self::pdo()->prepare('SELECT login, name, kuerzel, zeit FROM erledigt WHERE aufgabe = ? AND periode = ?');
+        $st = self::pdo()->prepare('SELECT login, name, kuerzel, zeit, wert, abweichung, notiz FROM erledigt WHERE aufgabe = ? AND periode = ?');
         foreach (self::liste() as $a) {
             if ($filter !== null && !($a['art'] === 'alle' || ($a['art'] === 'platz' && (int)$a['ziel'] === (int)$filter['platz']) || ($a['art'] === 'funktion' && in_array((int)$a['ziel'], $filter['funktionen'], true)))) continue;
             $z = self::zeitraum($a, $tag);
@@ -279,13 +308,81 @@ final class Aufgaben {
     }
 
     /** Abhaken für den laufenden Zeitraum (einmal je Zeitraum; wer zuerst abhakt, steht drin). */
-    public static function abhaken(int $id, array $wer, ?int $zeit = null): void {
+    /**
+     * $wert: Messwert aus dem Formular (Pflicht bei Messwert-Aufgaben), $notiz: freiwillig – außer der Wert liegt außerhalb des Sollbereichs.
+     * @return array{neu:bool,abweichung:bool,aufgabe:array,wert:?float,notiz:string} neu = dieser Aufruf hat abgehakt (nicht schon jemand vorher)
+     */
+    public static function abhaken(int $id, array $wer, ?int $zeit = null, mixed $wert = null, mixed $notiz = ''): array {
         $zeit ??= time();
         $a = self::aufgabe($id);
         $z = $a ? self::zeitraum($a, date('Y-m-d', $zeit)) : null;
         if (!$z) throw new InvalidArgumentException('Diese Aufgabe steht heute nicht an.');
-        self::pdo()->prepare('INSERT OR IGNORE INTO erledigt (aufgabe, periode, login, name, kuerzel, zeit) VALUES (?, ?, ?, ?, ?, ?)')
-            ->execute([$id, $z['schluessel'], $wer['login'], $wer['name'], self::kuerzel($wer['name']), $zeit]);
+        $notiz = self::zeile($notiz, 'Notiz', 300, false);
+        $zahl = null;
+        $ab = false;
+        if ((int)$a['mess'] === 1) {
+            $zahl = self::zahl($wert, 'Messwert');
+            if ($zahl === null) throw new InvalidArgumentException('Bitte den Messwert eintragen.');
+            $ab = ($a['soll_min'] !== null && $zahl < (float)$a['soll_min']) || ($a['soll_max'] !== null && $zahl > (float)$a['soll_max']);
+            if ($ab && $notiz === '') throw new InvalidArgumentException('Der Wert liegt außerhalb des Sollbereichs (' . self::sollText($a) . '). Bitte in der Notiz festhalten, was unternommen wurde.');
+        }
+        $st = self::pdo()->prepare('INSERT OR IGNORE INTO erledigt (aufgabe, periode, login, name, kuerzel, zeit, wert, abweichung, notiz) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        $st->execute([$id, $z['schluessel'], $wer['login'], $wer['name'], self::kuerzel($wer['name']), $zeit, $zahl, $ab ? 1 : 0, $notiz]);
+        return ['neu' => $st->rowCount() === 1, 'abweichung' => $ab, 'aufgabe' => $a, 'wert' => $zahl, 'notiz' => $notiz];
+    }
+
+    /** Notiz am Haken des laufenden Zeitraums nachtragen oder ändern: nur am eigenen, mit $alle (Recht „listen“) auch an fremden. */
+    public static function notizSetzen(int $id, array $wer, bool $alle, mixed $notiz, ?int $zeit = null): void {
+        $a = self::aufgabe($id);
+        $z = $a ? self::zeitraum($a, date('Y-m-d', $zeit ?? time())) : null;
+        $e = $z ? self::eins('SELECT login, abweichung FROM erledigt WHERE aufgabe = ? AND periode = ?', [$id, $z['schluessel']]) : null;
+        if (!$e) throw new InvalidArgumentException('Diese Aufgabe ist noch nicht abgehakt.');
+        if (!$alle && $e['login'] !== $wer['login']) throw new InvalidArgumentException('Die Notiz kann nur ändern, wer abgehakt hat, oder die Praxisleitung.');
+        $notiz = self::zeile($notiz, 'Notiz', 300, false);
+        if ((int)$e['abweichung'] === 1 && $notiz === '') throw new InvalidArgumentException('Bei einem Wert außerhalb des Sollbereichs muss die Notiz bleiben.');
+        self::pdo()->prepare('UPDATE erledigt SET notiz = ? WHERE aufgabe = ? AND periode = ?')->execute([$notiz, $id, $z['schluessel']]);
+    }
+
+    // ---- Einstellungen des Moduls -----------------------------------------------------------------------------------
+
+    public static function einstellung(string $name, string $vorgabe = ''): string {
+        $z = self::eins('SELECT wert FROM einstellungen WHERE name = ?', [$name]);
+        return $z ? (string)$z['wert'] : $vorgabe;
+    }
+
+    /** E-Mail-Adressen (höchstens fünf, mit Komma getrennt), die bei einem Messwert außerhalb des Sollbereichs benachrichtigt werden. @return list<string> */
+    public static function meldeAdressen(): array { return array_values(array_filter(explode(',', self::einstellung('abweichung_mail')))); }
+
+    public static function meldeAdressenSpeichern(mixed $text): void {
+        $liste = array_values(array_unique(array_filter(array_map('trim', preg_split('/[\s,;]+/', is_string($text) ? $text : '') ?: []))));
+        if (count($liste) > 5) throw new InvalidArgumentException('Höchstens fünf E-Mail-Adressen.');
+        foreach ($liste as $m) if (!filter_var($m, FILTER_VALIDATE_EMAIL) || strlen($m) > 120) throw new InvalidArgumentException('Keine gültige E-Mail-Adresse: ' . mb_substr($m, 0, 60));
+        self::pdo()->prepare('INSERT INTO einstellungen (name, wert) VALUES (\'abweichung_mail\', ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert')->execute([implode(',', $liste)]);
+    }
+
+    /** Betreff und Text der E-Mail bei einer Abweichung. Keine Patientendaten; die Notiz schreibt die Mitarbeiterin selbst. @return array{0:string,1:string} */
+    public static function abweichungMail(array $ergebnis, string $ziel, array $wer, string $praxis, ?int $zeit = null): array {
+        $a = $ergebnis['aufgabe'];
+        $e = (string)$a['einheit'] !== '' ? ' ' . $a['einheit'] : '';
+        return ['Messwert außerhalb des Sollbereichs: ' . mb_substr((string)$a['titel'], 0, 80),
+            ($praxis !== '' ? $praxis . "\n\n" : '') . 'Aufgabe: ' . $a['titel'] . ' (' . $ziel . ")\nMesswert: " . self::zahlText((float)$ergebnis['wert']) . $e . "\nSollbereich: " . self::sollText($a)
+            . "\nNotiz: " . $ergebnis['notiz'] . "\nEingetragen von " . $wer['name'] . ' am ' . date('d.m.Y \u\m H:i', $zeit ?? time()) . " Uhr.\n\nDiese Nachricht kommt aus Praxisherz (Aufgaben → Listen → Benachrichtigung)."];
+    }
+
+    /** @return list<array> Messwerte mit Abweichung seit Tagesbeginn (für Überblick und „Team heute“) */
+    public static function abweichungenHeute(?int $zeit = null): array {
+        return self::alle('SELECT e.zeit, e.name, e.wert, e.notiz, a.titel, a.einheit, a.soll_min, a.soll_max, a.art, a.ziel FROM erledigt e JOIN aufgaben a ON a.id = e.aufgabe
+            WHERE e.abweichung = 1 AND e.zeit >= ? ORDER BY e.zeit DESC', [(int)strtotime(date('Y-m-d', $zeit ?? time()) . ' 00:00:00')]);
+    }
+
+    /** Letzte Messwerte je Messwert-Aufgabe (neueste zuletzt), für den Verlauf. @return list<array{aufgabe:array,werte:list<array>}> */
+    public static function messreihen(int $anzahl = 7): array {
+        $out = [];
+        foreach (array_filter(self::liste(), fn($a) => (int)$a['mess'] === 1) as $a) {
+            $w = self::alle('SELECT wert, abweichung, zeit FROM erledigt WHERE aufgabe = ? AND wert IS NOT NULL ORDER BY zeit DESC LIMIT ' . max(1, min(30, $anzahl)), [$a['id']]);
+            $out[] = ['aufgabe' => $a, 'werte' => array_reverse($w)];
+        }
+        return $out;
     }
 
     /** Haken im laufenden Zeitraum zurücknehmen: nur den eigenen, mit $alle (Recht „listen“) auch fremde. */
@@ -337,7 +434,7 @@ final class Aufgaben {
 
     /** @return list<array> letzte Abhak-Einträge (auch gelöschter Aufgaben) */
     public static function verlauf(int $tage = 30, int $max = 500): array {
-        return self::alle('SELECT e.zeit, e.name, e.kuerzel, e.periode, a.titel, a.art, a.ziel, a.intervall, a.n, a.wochentage, a.aktiv FROM erledigt e JOIN aufgaben a ON a.id = e.aufgabe
+        return self::alle('SELECT e.zeit, e.name, e.kuerzel, e.periode, e.wert, e.abweichung, e.notiz, a.titel, a.art, a.ziel, a.intervall, a.n, a.wochentage, a.aktiv, a.einheit FROM erledigt e JOIN aufgaben a ON a.id = e.aufgabe
             WHERE e.zeit >= ? ORDER BY e.zeit DESC LIMIT ' . max(1, min(2000, $max)), [time() - max(1, min(1100, $tage)) * 86400]);
     }
 

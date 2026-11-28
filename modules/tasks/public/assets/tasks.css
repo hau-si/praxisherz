@@ -1,4 +1,4 @@
-/* Tasks – im Stil der Basis (core.css); nur Ergänzungen. Keine Inline-Stile (CSP). */
+/* Aufgaben (Modul tasks) – im Stil der Basis (core.css); nur Ergänzungen. Keine Inline-Stile (CSP). */
 main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/MODUL-GESTALTUNG.md */
 @media (max-width: 900px) { main.modul { padding: 20px 16px 40px; } }
 .tk .seitenkopf { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -63,3 +63,27 @@ table.tk-plan select { min-width: 110px; }
 .tk-rechts .ib, .tk-rechts form.inline { vertical-align: middle; }
 .tk .ib .ico { width: 18px; height: 18px; }
 table.tk-quote progress.progress { display: inline-block; width: 160px; vertical-align: middle; margin: 0 8px 0 0; }
+
+/* Messwert und Notiz beim Abhaken (Entwurf B) */
+ul.tk-liste li { flex-wrap: wrap; }
+a.tk-box { width: 28px; height: 28px; border: 2px solid #9fb3ae; border-radius: 8px; background: #fff; display: inline-flex; flex: none; box-sizing: border-box; }
+a.tk-box:hover, li.auf a.tk-box { border-color: var(--teal); box-shadow: 0 0 0 3px #d5ebe4; }
+.tk-panel { flex-basis: 100%; margin: 2px 0 4px 40px; padding: 14px 16px; background: #f6faf8; border: 1px solid var(--line); border-radius: 12px; }
+.tk-panelform { margin: 0; }
+.tk-pfelder { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+.tk-pfelder label { margin: 0; }
+.tk-pfelder .tk-pnotiz { flex: 1; min-width: 240px; }
+.tk-pfelder input { margin-bottom: 0; }
+.tk-wertfeld { display: flex; align-items: center; margin-top: 6px; border: 1px solid #c7d6d1; border-radius: 10px; background: #fff; overflow: hidden; }
+.tk-wertfeld input[type=text] { width: 86px; border: 0; margin: 0; padding: 9px 6px 9px 10px; font-size: 16px; font-weight: 600; text-align: right; background: transparent; box-shadow: none; }
+.tk-wertfeld .tk-einheit { padding: 0 10px 0 2px; color: #4f635e; }
+.tk-panel .actions { margin: 12px 0 0; }
+.tk-notiz { display: block; font-size: 13px; color: #315f53; margin-top: 3px; }
+li.fertig .tk-notiz { text-decoration: none; }
+.tk-wert { font-weight: 650; white-space: nowrap; }
+.tk-wert.rot { color: #993d2b; }
+.tk-reihe-mw { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.tk-mw { display: inline-block; min-width: 34px; padding: 2px 6px; border-radius: 7px; background: var(--soft); text-align: center; font-size: 13px; font-weight: 600; }
+.tk-mw.rot { background: #f9e4df; color: #993d2b; }
+.tk-messfelder { margin-top: 12px; }
+ul.tk-liste.eng .tk-panel { margin-left: 0; }

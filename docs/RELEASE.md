@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.76
+
+- **Abmeldung bei Untätigkeit auf allen Seiten:** Kasse, Telefon, Fax, Signatur und Aufgaben kennzeichnen ihre selbst wiederholten Abfragen jetzt als Hintergrund (`X-Praxisherz-Hintergrund`, seit beta.74 verlängert die Basis dafür nicht). Damit läuft die Sitzung auch auf der Kasse-Startseite und unter Telefon → Anrufe ab, und die Warnleiste erscheint dort.
+- Das Modul `tasks` heißt sichtbar jetzt „Aufgaben“ (Suche der Seitenleiste angepasst).
+- Mitgeliefert: Aufgaben 0.1.0-beta.4 (Messwert und Notiz beim Abhaken, E-Mail bei Abweichung), Kasse 2.3.4-beta.73, Telefon 0.1.0-beta.38, Fax 0.1.0-beta.22, Signatur 0.1.0-beta.57.
+- An der Basis selbst ändert sich kein Programmteil. Mit Tests geprüft, **nicht auf der VM und nicht hinter echtem nginx**.
+
 ## 0.22.0-beta.75
 
 - **Startseite: Karte „Team heute“ für die Praxisleitung** (Wunsch des Nutzers, Entwurf C mit den Balken aus A): Kacheln mit Ampelfarbe – Besetzung der Arbeitsplätze, Aufgaben heute, QM gelesen, Geräte. Ein Klick auf eine Kachel klappt die Einzelheiten darunter auf: Balken je Arbeitsplatz und Funktion, beim QM je Dokument die Namen derer, die es noch nicht gelesen haben.

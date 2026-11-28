@@ -89,9 +89,11 @@ function startOeffnen() {
   $('work').src = BASE + 'kassieren?eingebettet=1' + startHash; startHash = '';
 }
 
-async function api(action, data = {}) {
+// leise: Abfragen, die ohne Zutun der Person laufen. Sie tragen X-Praxisherz-Hintergrund, damit die Basis die Sitzung dafür nicht verlängert
+// (sonst würde auf dieser Seite nie wegen Untätigkeit abgemeldet).
+async function api(action, data = {}, leise = false) {
   const response = await fetch(BASE + 'api.php', {method: 'POST', credentials: 'same-origin', cache: 'no-store',
-    headers: {'Content-Type': 'application/json', 'X-Kienzle-Csrf': SUITE_CSRF}, body: JSON.stringify({action, ...data})});
+    headers: {'Content-Type': 'application/json', 'X-Kienzle-Csrf': SUITE_CSRF, ...(leise ? {'X-Praxisherz-Hintergrund': '1'} : {})}, body: JSON.stringify({action, ...data})});
   const result = await response.json().catch(() => ({}));
   if (!response.ok || result.error) throw new Error(result.error || 'Anfrage fehlgeschlagen.');
   return result;
@@ -202,13 +204,13 @@ function anzeigen() {
   patientKarte();
 }
 function inArbeit() { try { return $('work').contentDocument.body.dataset.dirty === '1'; } catch { return false; } }
-async function liste() {
+async function liste(still = false) {
   if (ersterLauf && uebergabe) { await uebergabe; uebergabe = null; }
   const startSeite = ersterLauf && (!!startHash || !!patient());
   if (ersterLauf && startHash) startOeffnen(); else if (ersterLauf && patient()) zumPatienten();
   try {
-    const result = await api('open_inbox'); items = result.items || [];
-    try { const proc = await api('processed'); rechte = {...rechte, ...(proc.rights || {})}; erledigt = (proc.items || []).map(x => ({...x, erledigt: true})); } catch { erledigt = []; } letter = !!(result.letter && result.letter.enabled);
+    const result = await api('open_inbox', {}, still); items = result.items || [];
+    try { const proc = await api('processed', {}, still); rechte = {...rechte, ...(proc.rights || {})}; erledigt = (proc.items || []).map(x => ({...x, erledigt: true})); } catch { erledigt = []; } letter = !!(result.letter && result.letter.enabled);
     jetzt = result.now || Math.floor(Date.now() / 1000); rechte = {...rechte, ...(result.rights || {})};
     items.sort((a, b) => b.received_at - a.received_at);
     // Die neueste Rechnung ist zuerst vorgewählt; später eingehende nur, wenn gerade nichts in Arbeit ist (nie mitten im Vorgang umschalten).
@@ -221,9 +223,9 @@ async function liste() {
     anzeigen();
   } catch (error) { if (ersterLauf) { ersterLauf = false; if (!startSeite) frei(); } $('inbox-empty').hidden = false; $('inbox-empty').textContent = error.message; }
 }
-async function tag() {
+async function tag(still = false) {
   try {
-    const s = await api('day_stats');
+    const s = await api('day_stats', {}, still);
     $('day-stats').textContent = 'Heute: ' + euro(s.total_cents) + ' · ' + s.card + ' Karte · ' + s.cash + ' bar';
   } catch { /* Tageswerte sind nur Beiwerk */ }
 }
@@ -260,4 +262,4 @@ $('pk-marke').onclick = akteOeffnen;
 $('pk-name-knopf').onclick = akteOeffnen;
 document.querySelectorAll('.pk-tab').forEach(b => { b.onclick = () => tabWaehlen(b.dataset.tab); });
 liste(); tag(); einrichtung();
-setInterval(() => { if (!document.hidden) { liste(); tag(); } }, 15000);
+setInterval(() => { if (!document.hidden) { liste(true); tag(true); } }, 15000);

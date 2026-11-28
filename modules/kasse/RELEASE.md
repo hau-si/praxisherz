@@ -1,5 +1,10 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.73
+
+- **Abmeldung bei Untätigkeit wirkt jetzt auch hier** (Wunsch des Nutzers): Abfragen, die die Seite von selbst wiederholt (Rechnungsliste und Tageswerte der Startseite, neue Rechnungen in der Kassenansicht); Abfragen während einer laufenden Zahlung zählen weiter als Arbeit, tragen die Kennung `X-Praxisherz-Hintergrund` und verlängern die Sitzung nicht mehr. Zwei Minuten vor der Abmeldung erscheint die gelbe Leiste der Basis mit „Angemeldet bleiben“.
+- Mit Tests geprüft, nicht auf der VM und nicht hinter echtem nginx.
+
 ## 2.3.4-beta.72
 
 - **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): `GET /kasse/hinweise` liefert mit dem Recht „kassieren“ die Zahl offener Rechnungen im Eingang (ohne zurückgestellte und überwiesene). Daraus entstehen die Karte „Mein Überblick“, der Zähler neben „Kasse“ in der Seitenleiste und die Zahl im Titel des Browser-Tabs. Nur Zahlen, keine Patientennamen. Braucht Basis 0.22.0-beta.73.

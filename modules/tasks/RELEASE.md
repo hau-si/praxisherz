@@ -1,4 +1,15 @@
-# Release-Notizen Tasks
+# Release-Notizen Aufgaben (Modul `tasks`)
+
+## 0.1.0-beta.4
+
+- **Sichtbarer Name jetzt „Aufgaben“** (Wunsch des Nutzers): Seitenleiste, Modulverwaltung, Seitentitel und Rechte-Bezeichnungen. Die Adresse `/tasks`, die Modul-ID und alle Daten bleiben.
+- **Messwert beim Abhaken** (Entwurf B): Eine Aufgabe kann einen Messwert verlangen, mit Einheit und Sollbereich (z. B. Kühlschrank 2 bis 8 °C). Ein Klick auf das Kästchen klappt das Feld auf. Liegt der Wert außerhalb, lässt sich nur mit einer Notiz abhaken; die Zeile zeigt den Wert rot mit „außerhalb“.
+- **Notiz beim Abhaken:** Über das Sprechblasen-Symbol lässt sich jede Aufgabe mit einer Notiz abhaken („nicht möglich, weil …“); die eigene Notiz kann man danach ändern, die Praxisleitung auch fremde.
+- **Bei Abweichung erfährt es die Praxisleitung:** rot in „Mein Überblick“ und „Team heute“ (Kachel „Messwerte“) und, wenn unter Listen → „Benachrichtigung bei Abweichung“ Adressen eingetragen sind, per E-Mail über die Basis (Aufgabe, Wert, Sollbereich, Notiz; keine Patientendaten). Dafür meldet das Modul die Verbindung `nachrichten` an.
+- **Verlauf:** Spalten „Wert“ und „Notiz“, dazu die Karte „Messwerte“ mit den letzten sieben Werten je Messwert-Aufgabe (Abweichungen rot).
+- Die Team-Tafel frischt sich jetzt auf, ohne die Seite neu zu laden, und hält die Sitzung nicht mehr am Leben (Kennung `X-Praxisherz-Hintergrund`).
+- Datenbank Version 2 (neue Spalten, Tabelle `einstellungen`); bestehende Einträge bleiben.
+- Mit Tests und im Browser in der lokalen Vorschau geprüft, **nicht auf der VM**; der E-Mail-Versand nur bis zur Übergabe an die Basis.
 
 ## 0.1.0-beta.3
 

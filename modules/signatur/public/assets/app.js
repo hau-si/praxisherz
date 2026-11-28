@@ -279,7 +279,7 @@
   if (vorschau) {
     var basis = vorschau.getAttribute('data-vorschau'), bild = vorschau.querySelector('img'), text = vorschau.querySelector('.us-pv-text'), zuletzt = '', fehlt = 0, gesehen = false;
     var holen = function () {
-      fetch(basis + '.json', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      fetch(basis + '.json', { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
         if (!j) { fehlt++; if (gesehen || fehlt > 20) { location.replace(location.pathname + location.search); return; } setTimeout(holen, 1500); return; }
         gesehen = true; fehlt = 0;
         var marke = j.seite + '/' + j.seiten + '/' + j.zeit;

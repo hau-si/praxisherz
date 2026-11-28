@@ -11,7 +11,7 @@ try {
         // Abhak-Einträge und Tageswahlen nach drei Jahren entfernen (Datensparsamkeit; Wartungen im Gerätebuch bleiben).
         Speicher::pdo()->prepare('DELETE FROM erledigt WHERE zeit < ?')->execute([time() - 3 * 366 * 86400]);
         Speicher::pdo()->prepare('DELETE FROM wahl WHERE datum < ?')->execute([date('Y-m-d', time() - 400 * 86400)]);
-        echo "Tasks bereit.\n";
+        echo "Aufgaben bereit.\n";
         exit(0);
     }
     if ($haken === 'remove' || $haken === 'busy') exit(0); // Daten bleiben erhalten

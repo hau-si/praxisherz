@@ -17,7 +17,7 @@ if (aktiv) {
   setInterval(async () => {
     if (document.hidden) return;
     try {
-      const r = await fetch(aktiv.getAttribute('data-status'), { credentials: 'same-origin', headers: { Accept: 'text/html' } });
+      const r = await fetch(aktiv.getAttribute('data-status'), { credentials: 'same-origin', headers: { Accept: 'text/html', 'X-Praxisherz-Hintergrund': '1' } });
       if (r.ok) aktiv.innerHTML = await r.text();
     } catch (_) { /* nächster Versuch */ }
   }, 5000);
