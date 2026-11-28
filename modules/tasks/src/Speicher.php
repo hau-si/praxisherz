@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/tasks';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 2;
+    public const VERSION = 3;
 
     /** Arbeitsplätze und Funktionen beim ersten Start (frei änderbar). */
     public const PLAETZE = ['Empfang', 'Labor', 'Telefon', 'Eingriffsraum'];
@@ -108,6 +108,13 @@ final class Speicher {
             $pdo->exec('ALTER TABLE erledigt ADD COLUMN abweichung INTEGER NOT NULL DEFAULT 0');
             $pdo->exec('ALTER TABLE erledigt ADD COLUMN notiz TEXT NOT NULL DEFAULT \'\'');
             $pdo->exec('CREATE TABLE einstellungen (name TEXT PRIMARY KEY, wert TEXT NOT NULL)');
+        }
+        if ($v < 3) {
+            // Pinnwand im Team (Notizen je Arbeitsplatz) und Geräteakte (PDF-Dokumente je Gerät), Wahl des Nutzers 29.11.2026.
+            $pdo->exec('CREATE TABLE notizen (id INTEGER PRIMARY KEY AUTOINCREMENT, platz INTEGER NOT NULL REFERENCES plaetze(id) ON DELETE CASCADE, text TEXT NOT NULL,
+                login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL, erledigt INTEGER NOT NULL DEFAULT 0, erledigt_name TEXT NOT NULL DEFAULT \'\')');
+            $pdo->exec('CREATE TABLE dokumente (id INTEGER PRIMARY KEY AUTOINCREMENT, geraet INTEGER NOT NULL REFERENCES geraete(id) ON DELETE CASCADE, titel TEXT NOT NULL,
+                datei TEXT NOT NULL, groesse INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL)');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

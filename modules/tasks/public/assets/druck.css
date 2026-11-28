@@ -17,3 +17,9 @@ td.tag.aus { background: repeating-linear-gradient(135deg, #e3e9e7 0 4px, #fff 4
 p.fuss { font-size: 11.5px; color: #55706a; margin: 0; }
 @media print { .nicht-drucken { display: none; } body.tk-druck { margin: 0; max-width: none; padding: 0; } section { page-break-after: always; margin: 0; } section:last-of-type { page-break-after: auto; } tr { page-break-inside: avoid; } td.tag.aus { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 @page { size: A4; margin: 15mm 14mm; }
+/* Etikett für ein Gerät */
+.tk-etikett { display: inline-flex; gap: 14px; align-items: center; border: 1px dashed #7f948e; border-radius: 8px; padding: 10px 14px; margin-top: 10px; }
+.tk-etikett .tk-qr { width: 30mm; height: 30mm; flex: none; }
+.tk-etikett strong { display: block; font-size: 15px; }
+.tk-etikett small { display: block; font-size: 11.5px; color: #33474a; }
+.tk-etikett small.praxis { color: #7b8f89; margin-top: 3px; }

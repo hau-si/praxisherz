@@ -11,11 +11,11 @@ const PERSONEN = [['l' => 'anna', 'n' => 'Anna Muster', 'g' => ['MFA'], 'a' => f
     ['l' => 'erika', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Ärzte'], 'a' => true, 'r' => []]];
 
 /** Ruft eine Seite auf; liefert Ausgabe mit „#CODE=…“ und „#ORT=…“ (Weiterleitung) am Ende. */
-function aufruf(string $dir, string $uri, string $wer, string $rechte, string $rolle = 'mitarbeiter', ?array $post = null, array $kopf = []): string {
-    $server = ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post !== null ? 'POST' : 'GET', 'KIENZLE_PFAD' => '/tasks', 'KIENZLE_BENUTZER' => $wer,
+function aufruf(string $dir, string $uri, string $wer, string $rechte, string $rolle = 'mitarbeiter', ?array $post = null, array $kopf = [], ?string $roh = null): string {
+    $server = $kopf + ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post !== null || $roh !== null ? 'POST' : 'GET', 'KIENZLE_PFAD' => '/tasks', 'KIENZLE_BENUTZER' => $wer,
         'KIENZLE_NAME' => rawurlencode(['anna' => 'Anna Muster', 'ben' => 'Ben Beispiel', 'erika' => 'Dr. med. Erika Beispiel'][$wer] ?? $wer), 'KIENZLE_ROLLE' => $rolle,
         'KIENZLE_RECHTE' => $rechte, 'KIENZLE_CSRF' => str_repeat('b', 64), 'HTTP_HOST' => 'kienzle.example.org', 'KIENZLE_PERSONEN' => rawurlencode(json_encode(PERSONEN)),
-        'KIENZLE_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))] + $kopf;
+        'KIENZLE_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))];
     $get = [];
     parse_str((string)parse_url($uri, PHP_URL_QUERY), $get);
     $code = '$_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . ';'
@@ -23,6 +23,7 @@ function aufruf(string $dir, string $uri, string $wer, string $rechte, string $r
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
     $env = ['KIENZLE_DATEN' => "$dir/daten", 'KIENZLE_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', 'PATH' => '/usr/bin:/bin'];
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
+    if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
     $out = (string)stream_get_contents($pipes[1]);
     $err = (string)stream_get_contents($pipes[2]);
@@ -104,9 +105,39 @@ $o = aufruf($dir, '/tasks/geraete', 'ben', 'abhaken,geraete');
 check(str_contains($o, 'Sterilisator „Steri 1“') && str_contains($o, '<span class="tag err">überfällig seit 16 Tagen</span>') && str_contains($o, 'jährlich') && str_contains($o, 'href="mailto:service@example.org"')
     && str_contains($o, 'Herr Muster · 030 555 0101') && str_contains($o, '<span class="zaehler">1</span>'), 'Gerät in der Liste, Zähler am Knopf');
 check(str_contains(aufruf($dir, '/tasks/', 'ben', 'abhaken,geraete'), 'Geräte: Wartung fällig') && !str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken'), 'Geräte: Wartung fällig'), 'fällige Geräte auf der Startseite nur mit Recht');
-check(str_contains(aufruf($dir, '/tasks/geraete?geraet=1', 'ben', 'abhaken,geraete'), 'Wartung eintragen') && !str_contains(aufruf($dir, '/tasks/geraete?geraet=1', 'anna', 'abhaken'), 'Wartung eintragen'), 'Geräteseite');
+// Geräteakte (Entwurf A): Reiter; lesen dürfen alle, ändern nur mit Recht
+$akte = aufruf($dir, '/tasks/geraete?geraet=1', 'ben', 'abhaken,geraete');
+check(str_contains($akte, '<nav class="tk-aktereiter"') && str_contains($akte, 'reiter=stamm" class="on" aria-current="page">Stammdaten') && str_contains($akte, 'href="/tasks/geraete/etikett/1"') && str_contains($akte, 'name="seriennr" value="4711-0001"'), 'Geräteakte: Stammdaten mit Reitern und Etikett-Knopf');
+check(str_contains(aufruf($dir, '/tasks/geraete?geraet=1&reiter=wartungen', 'ben', 'abhaken,geraete'), 'Wartung eintragen') && !str_contains(aufruf($dir, '/tasks/geraete?geraet=1&reiter=wartungen', 'anna', 'abhaken'), 'Wartung eintragen'), 'Geräteseite');
+$lesen = aufruf($dir, '/tasks/geraete?geraet=1', 'anna', 'abhaken');
+check(str_contains($lesen, 'reiter=dokumente" class="on"') && !str_contains($lesen, 'data-hochladen') && !str_contains($lesen, 'geraet-loeschen') && str_contains(aufruf($dir, '/tasks/geraete?geraet=1&reiter=stamm', 'anna', 'abhaken'), '<th>Seriennummer</th><td>4711-0001</td>'), 'ohne Recht: Akte nur lesen');
+$pdf = "%PDF-1.4\n% erfundenes Beispiel\n";
+$csrf = ['HTTP_X_KIENZLE_CSRF' => str_repeat('b', 64), 'HTTP_X_TASKS_DATEI' => rawurlencode('Prüfprotokoll <2026>.pdf'), 'CONTENT_LENGTH' => (string)strlen($pdf)];
+check(str_contains(aufruf($dir, '/tasks/geraete/hochladen?geraet=1', 'anna', 'abhaken', 'mitarbeiter', null, $csrf, $pdf), '#CODE=403') && str_contains(aufruf($dir, '/tasks/geraete/hochladen?geraet=1', 'ben', 'abhaken,geraete', 'mitarbeiter', null, ['HTTP_X_KIENZLE_CSRF' => 'falsch'] + $csrf, $pdf), '#CODE=403')
+    && str_contains(aufruf($dir, '/tasks/geraete/hochladen?geraet=1', 'ben', 'abhaken,geraete', 'mitarbeiter', null, $csrf, 'kein PDF'), 'Nur PDF-Dateien') && (int)db($dir)->query('SELECT COUNT(*) FROM dokumente')->fetchColumn() === 0, 'Hochladen: Recht, Sitzungsmarke und PDF-Prüfung');
+$o = aufruf($dir, '/tasks/geraete/hochladen?geraet=1', 'ben', 'abhaken,geraete', 'mitarbeiter', null, $csrf, $pdf);
+check(str_contains($o, '{"ok":true}') && db($dir)->query('SELECT titel FROM dokumente')->fetchColumn() === 'Prüfprotokoll <2026>', 'PDF roh hochgeladen: ' . substr($o, 0, 120));
+$dok = aufruf($dir, '/tasks/geraete?geraet=1&reiter=dokumente&ok=dok', 'ben', 'abhaken,geraete');
+check(str_contains($dok, 'Dokument gespeichert.') && str_contains($dok, 'Prüfprotokoll &lt;2026&gt;') && str_contains($dok, 'href="/tasks/geraete/dokument/1"') && str_contains($dok, 'data-hochladen="/tasks/geraete/hochladen?geraet=1"') && str_contains($dok, 'Dokumente <span class="n">1</span>'), 'Reiter Dokumente');
+check(str_starts_with(aufruf($dir, '/tasks/geraete/dokument/1', 'anna', 'abhaken'), $pdf) && str_contains(aufruf($dir, '/tasks/geraete/dokument/7', 'anna', 'abhaken'), '#CODE=404'), 'Dokument öffnen dürfen alle mit Zugang; unbekanntes gibt 404');
+$et = aufruf($dir, '/tasks/geraete/etikett/1', 'anna', 'abhaken');
+check(str_contains($et, '<div class="tk-etikett"><svg') && str_contains($et, 'Sterilisator „Steri 1“') && str_contains($et, 'SN 4711-0001') && str_contains($et, 'Praxis Dr. med. Erika Beispiel') && !str_contains($et, 'kienzle-csrf'), 'Etikett mit QR-Code');
+check(str_contains(aufruf($dir, '/tasks/geraete/etikett/1', 'anna', 'abhaken', 'mitarbeiter', null, ['HTTP_HOST' => 'böse"host']), '#CODE=400'), 'Etikett nur mit gültigem Servernamen');
+check(str_contains(aufruf($dir, '/tasks/geraete', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'dokument-loeschen', 'id' => '1'])), 'fehler=') && str_contains(aufruf($dir, '/tasks/geraete', 'ben', 'abhaken,geraete', 'mitarbeiter', $post(['aktion' => 'dokument-loeschen', 'id' => '1'])), 'reiter=dokumente&ok=dok-weg')
+    && (int)db($dir)->query('SELECT COUNT(*) FROM dokumente')->fetchColumn() === 0, 'Dokument löschen nur mit Recht');
+
+// Pinnwand im Team (Entwurf C)
+$o = aufruf($dir, '/tasks/team', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'notiz-neu', 'platz' => '1', 'text' => 'Toner <fast> leer']));
+check(str_contains($o, 'ok=pin'), 'Notiz angepinnt: ' . substr($o, -80));
+$t = aufruf($dir, '/tasks/team', 'ben', 'abhaken,geraete');
+check(str_contains($t, 'id="pinnwand">Pinnwand <span class="tag warn">1</span>') && str_contains($t, '<div class="tk-pin"><p>Toner &lt;fast&gt; leer</p><small>Anna Muster · heute') && str_contains($t, 'value="notiz-erledigt"') && str_contains($t, 'Keine Patientennamen'), 'Pinnwand zeigt die Notiz mit Abhak-Knopf');
+aufruf($dir, '/tasks/', 'ben', 'abhaken,geraete', 'mitarbeiter', $post(['aktion' => 'platz', 'platz' => '1']));
+check(str_contains(aufruf($dir, '/tasks/', 'ben', 'abhaken,geraete'), 'Notizen an meinem Arbeitsplatz') && !str_contains(aufruf($dir, '/tasks/', 'erika', '', 'admin'), 'Notizen an meinem Arbeitsplatz'), 'Notizen des eigenen Arbeitsplatzes auf „Meine Aufgaben“');
+$nid = (int)db($dir)->query('SELECT id FROM notizen')->fetchColumn();
+check(str_contains(aufruf($dir, '/tasks/team', 'ben', 'abhaken,geraete', 'mitarbeiter', $post(['aktion' => 'notiz-erledigt', 'id' => (string)$nid])), 'ok=pin-weg') && !str_contains(aufruf($dir, '/tasks/team', 'anna', 'abhaken'), 'class="tk-pin"'), 'Notiz abgehakt');
+db($dir)->exec("DELETE FROM wahl WHERE login = 'ben'");
 $o = aufruf($dir, '/tasks/geraete?geraet=1', 'ben', 'abhaken,geraete', 'mitarbeiter', $post(['aktion' => 'wartung', 'id' => '1', 'datum' => date('Y-m-d'), 'notiz' => 'ohne Befund']));
-check(str_contains($o, '#ORT=/tasks/geraete?geraet=1&ok=wartung') && db($dir)->query('SELECT naechste FROM geraete')->fetchColumn() === date('Y-m-d', strtotime('+12 months')), 'Wartung eingetragen');
+check(str_contains($o, '#ORT=/tasks/geraete?geraet=1&reiter=wartungen&ok=wartung') && db($dir)->query('SELECT naechste FROM geraete')->fetchColumn() === date('Y-m-d', strtotime('+12 months')), 'Wartung eingetragen');
 
 // Verlauf und Hinweise für die Startseite der Basis
 $o = aufruf($dir, '/tasks/verlauf', 'anna', 'abhaken');

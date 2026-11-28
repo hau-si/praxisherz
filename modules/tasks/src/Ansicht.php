@@ -14,6 +14,7 @@ final class Ansicht {
         'abweichung' => 'Eingetragen. Der Wert liegt außerhalb des Sollbereichs; die Praxisleitung sieht das im Überblick.',
         'abweichung-mail' => 'Eingetragen. Der Wert liegt außerhalb des Sollbereichs; die Praxisleitung wurde per E-Mail benachrichtigt.',
         'notiz' => 'Notiz gespeichert.', 'meldung' => 'Benachrichtigung gespeichert.',
+        'pin' => 'Notiz angepinnt.', 'pin-weg' => 'Notiz abgehakt.', 'dok-weg' => 'Dokument gelöscht.', 'dok' => 'Dokument gespeichert.',
         'muster' => 'Mustervorlage übernommen. Die Aufgaben stehen unten in der Liste und lassen sich dort anpassen.',
         'muster-da' => 'Alle Aufgaben dieser Mustervorlage gibt es dort schon.',
     ];
@@ -27,7 +28,10 @@ final class Ansicht {
         'uhr' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
         'liste' => '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
         'muell' => '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>',
+        'pdf' => '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 13h6M9 17h6"/>',
+        'qr' => '<rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18h2"/>',
         'notiz' => '<path d="M4 5h16v11H9l-5 4z"/>',
+        'haken' => '<path d="M5 12l5 5 9-10"/>',
         'stift' => '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
     ];
 
@@ -176,6 +180,12 @@ final class Ansicht {
         if ($stand['gesamt'] > 0) $o .= self::balken($stand['gesamt'] - $stand['offen'], $stand['gesamt']) . '<p class="muted tk-klein">' . ($stand['gesamt'] - $stand['offen']) . ' von ' . $stand['gesamt'] . ' Aufgaben für heute und diese Woche erledigt.</p>';
         $o .= '</section>';
 
+        $pins = $pv['platz'] > 0 ? (Notizen::offen()[$pv['platz']] ?? []) : [];
+        if ($pins) {
+            $o .= '<section class="card tk-meinepins"><h2>Notizen an meinem Arbeitsplatz ' . self::tag((string)count($pins), 'warn') . ' <a class="tk-klein" href="' . tk_h(self::u('/team')) . '#pinnwand">zur Pinnwand</a></h2>';
+            foreach ($pins as $x) $o .= self::pin($x, $hier);
+            $o .= '</section>';
+        }
         if (!$mein) {
             $o .= '<section class="card"><h2>Heute</h2><p class="muted">' . ($pv['platz'] === 0 && $plaetze ? 'Bitte oben den Arbeitsplatz für heute wählen, dann erscheinen hier die Aufgaben.' : 'Für heute steht nichts an. ✓') . '</p></section>';
         }
@@ -218,8 +228,9 @@ final class Ansicht {
             foreach ($teil as $a) $s .= self::zeile($a, '', $hier);
             return $s . '</ul></section>';
         };
-        $o .= '<h2 class="tk-abschnitt">Arbeitsplätze heute</h2><div class="tk-tafel">';
         $plaetze = Aufgaben::plaetze();
+        $o .= self::pinnwand($plaetze, Notizen::offen(), $hier);
+        $o .= '<h2 class="tk-abschnitt">Arbeitsplätze heute</h2><div class="tk-tafel">';
         foreach ($plaetze as $p) {
             $o .= $spalte($p['name'], array_values(array_filter($alle, fn($a) => $a['art'] === 'platz' && (int)$a['ziel'] === (int)$p['id'])), implode(', ', $besetzung[(int)$p['id']] ?? []));
         }
@@ -234,6 +245,34 @@ final class Ansicht {
             if ($teil) $rest .= $spalte($f['name'], $teil, $namen ? implode(', ', $namen) : 'noch niemandem zugeordnet');
         }
         if ($rest !== '') $o .= '<h2 class="tk-abschnitt">Funktionen</h2><div class="tk-tafel">' . $rest . '</div>';
+        return $o . '</div>';
+    }
+
+    /** Eine angepinnte Notiz mit Abhak-Knopf. */
+    private static function pin(array $n, string $zurueck): string {
+        $wann = date('Y-m-d', (int)$n['zeit']) === date('Y-m-d') ? 'heute ' . date('H:i', (int)$n['zeit']) : date('d.m. H:i', (int)$n['zeit']);
+        return '<div class="tk-pin"><p>' . tk_h((string)$n['text']) . '</p><small>' . tk_h($n['name'] . ' · ' . $wann) . '</small>' . self::form('notiz-erledigt', ['id' => (int)$n['id']], 'tk-pinform', $zurueck)
+            . '<button class="ib" title="Erledigt, Notiz abnehmen" aria-label="' . tk_h('Notiz abhaken: ' . mb_substr((string)$n['text'], 0, 60)) . '">' . self::ico('haken') . '</button></form></div>';
+    }
+
+    /**
+     * Pinnwand (Entwurf C): je Arbeitsplatz die offenen Notizen und ein Feld für eine neue. Zugeklappt, wenn nichts hängt.
+     * @param list<array{id:int|string,name:string}> $plaetze
+     * @param array<int,list<array>> $offen
+     */
+    private static function pinnwand(array $plaetze, array $offen, string $zurueck): string {
+        if (!$plaetze) return '';
+        $n = array_sum(array_map('count', $offen));
+        $o = '<h2 class="tk-abschnitt" id="pinnwand">Pinnwand ' . ($n > 0 ? self::tag((string)$n, 'warn') : '') . ' <small class="muted">Notizen für die Nächste am Arbeitsplatz – bleiben, bis jemand sie abhakt</small></h2><div class="tk-tafel tk-pinnwand">';
+        foreach ($plaetze as $p) {
+            $teil = $offen[(int)$p['id']] ?? [];
+            $o .= '<section class="card tk-spalte"><h2><span>' . tk_h($p['name']) . '</span>' . ($teil ? self::tag((string)count($teil), 'warn') : '') . '</h2>';
+            foreach ($teil as $x) $o .= self::pin($x, $zurueck . '#pinnwand');
+            if (!$teil) $o .= '<p class="muted tk-klein">Keine Notizen.</p>';
+            $o .= '<details class="tk-pinneu"><summary>+ Notiz</summary>' . self::form('notiz-neu', ['platz' => (int)$p['id']], '', $zurueck . '#pinnwand')
+                . '<label><span class="tk-unsichtbar">Notiz für ' . tk_h($p['name']) . '</span><textarea name="text" rows="2" maxlength="300" required placeholder="Was soll die nächste Person wissen?"></textarea></label>'
+                . '<p class="actions"><button class="small">Anpinnen</button> <small class="muted">Keine Patientennamen – Kürzel genügen.</small></p></form></details></section>';
+        }
         return $o . '</div>';
     }
 
@@ -257,28 +296,78 @@ final class Ansicht {
             . '<p class="actions"><button class="primary">' . ($g ? 'Speichern' : 'Gerät hinzufügen') . '</button></p></form>';
     }
 
-    public static function geraete(string $meldung, array $get, array $gruppen): string {
-        $darf = self::$r['geraete'];
-        $liste = Geraete::liste();
-        $o = '<div class="tk">' . self::kopfzeile('/geraete', self::zaehler($gruppen)) . $meldung;
-        $g = $darf && (int)($get['geraet'] ?? 0) > 0 ? Geraete::geraet((int)$get['geraet']) : null;
-        if ($g) {
-            $o .= '<section class="card"><h2>' . tk_h($g['name']) . ' ' . self::tag($g['stufe_text'], $g['stufe']) . '</h2>' . self::geraetFormular($g)
-                . '<h3>Wartung eintragen</h3>' . self::form('wartung', ['id' => $g['id']], 'tk-form', self::u('/geraete', ['geraet' => $g['id']])) . '<div class="tk-felder">'
+    /** Seite eines Geräts: Kopf mit Fälligkeit und Etikett-Knopf, Reiter Stammdaten | Dokumente | Wartungen. */
+    private static function geraeteakte(array $g, string $reiter, bool $darf): string {
+        $id = (int)$g['id'];
+        $dok = Geraete::dokumente($id);
+        $w = Geraete::wartungen($id);
+        $alle = ['stamm' => ['Stammdaten', 0], 'dokumente' => ['Dokumente', count($dok)], 'wartungen' => ['Wartungen', count($w)]];
+        if (!isset($alle[$reiter])) $reiter = $darf ? 'stamm' : 'dokumente';
+        $hier = self::u('/geraete', ['geraet' => $id, 'reiter' => $reiter]);
+        $o = '<p><a href="' . tk_h(self::u('/geraete')) . '">← Alle Geräte</a></p><div class="tk-aktekopf"><h2>' . tk_h($g['name']) . '</h2>' . self::tag($g['stufe_text'], $g['stufe'])
+            . '<span class="tk-fuell"></span><a class="button secondary small mit-icon" href="' . tk_h(tk_basis() . '/geraete/etikett/' . $id) . '" target="_blank" rel="noopener">' . self::ico('qr') . 'Etikett drucken</a></div>'
+            . '<section class="card"><nav class="tk-aktereiter" aria-label="Bereiche der Geräteakte">';
+        foreach ($alle as $k => [$text, $zahl]) {
+            $o .= '<a href="' . tk_h(self::u('/geraete', ['geraet' => $id, 'reiter' => $k])) . '"' . ($k === $reiter ? ' class="on" aria-current="page"' : '') . '>' . $text . ($zahl > 0 ? ' <span class="n">' . $zahl . '</span>' : '') . '</a>';
+        }
+        $o .= '</nav>';
+        if ($reiter === 'stamm') {
+            if ($darf) {
+                $o .= self::geraetFormular($g) . '<p class="actions">' . self::form('geraet-loeschen', ['id' => $id], 'inline', self::u('/geraete')) . self::muell('Gerät „' . $g['name'] . '“ aus dem Gerätebuch nehmen', 'Gerät löschen?') . '</form></p>';
+            } else {
+                $zeilen = ['Standort' => $g['standort'], 'Seriennummer' => $g['seriennr'], 'Art der Prüfung' => $g['art'], 'Nächste Fälligkeit' => self::d((string)$g['naechste']), 'Firma' => $g['firma'], 'Ansprechpartner' => $g['kontakt'], 'Telefon' => $g['telefon'], 'Notiz' => $g['notiz']];
+                $o .= '<table>';
+                foreach ($zeilen as $k => $v) if ((string)$v !== '') $o .= '<tr><th>' . $k . '</th><td>' . tk_h((string)$v) . '</td></tr>';
+                $o .= '</table>';
+            }
+        } elseif ($reiter === 'dokumente') {
+            $o .= '<ul class="tk-liste tk-doks">';
+            foreach ($dok as $d) {
+                $o .= '<li><span class="tk-pdf">' . self::ico('pdf') . '</span><span class="tk-text"><strong>' . tk_h($d['titel']) . '</strong><small>PDF, ' . self::groesse((int)$d['groesse']) . ' · hochgeladen am ' . date('d.m.Y', (int)$d['zeit']) . ' von ' . tk_h($d['name']) . '</small></span>'
+                    . '<a class="button secondary small" href="' . tk_h(tk_basis() . '/geraete/dokument/' . (int)$d['id']) . '" target="_blank" rel="noopener">Öffnen</a>'
+                    . ($darf ? self::form('dokument-loeschen', ['id' => (int)$d['id']], 'inline', $hier) . self::muell('Dokument „' . $d['titel'] . '“ löschen', 'Dokument löschen?') . '</form>' : '') . '</li>';
+            }
+            if (!$dok) $o .= '<li class="muted">Noch keine Dokumente. ' . ($darf ? 'Bedienungsanleitung, Prüfprotokoll oder Einweisungsnachweis als PDF ablegen.' : '') . '</li>';
+            $o .= '</ul>';
+            if ($darf) $o .= '<div class="tk-ablage" data-hochladen="' . tk_h(tk_basis() . '/geraete/hochladen?geraet=' . $id) . '" data-weiter="' . tk_h($hier) . '" tabindex="0" role="button">' . self::ico('pdf')
+                . ' PDF hierher ziehen oder <u>auswählen</u> <small class="muted">(höchstens 7 MB)</small><input type="file" accept="application/pdf,.pdf" hidden><p class="tk-ablage-stand" role="status" hidden></p></div>';
+        } else {
+            if ($darf) $o .= '<h3>Wartung eintragen</h3>' . self::form('wartung', ['id' => $id], 'tk-form', $hier) . '<div class="tk-felder">'
                 . self::feld('Datum', 'datum', date('Y-m-d'), 'date', ' required') . self::feld('Notiz (z. B. Prüfer, Ergebnis)', 'notiz', '', 'text', ' maxlength="300"') . '</div><p class="actions"><button class="primary">Wartung eintragen</button></p></form>';
-            $w = Geraete::wartungen((int)$g['id']);
             if ($w) {
                 $o .= '<h3>Bisherige Wartungen</h3><table><tr><th>Datum</th><th>Notiz</th><th>Eingetragen von</th></tr>';
                 foreach ($w as $z) $o .= '<tr><td>' . self::d($z['datum']) . '</td><td>' . tk_h($z['notiz']) . '</td><td>' . tk_h($z['name']) . '</td></tr>';
                 $o .= '</table>';
-            }
-            $o .= '<p class="actions"><a class="button secondary" href="' . tk_h(self::u('/geraete')) . '">Zurück zur Liste</a>' . self::form('geraet-loeschen', ['id' => $g['id']], 'inline', self::u('/geraete'))
-                . self::muell('Gerät „' . $g['name'] . '“ aus dem Gerätebuch nehmen', 'Gerät löschen?') . '</form></p></section>';
+            } else $o .= '<p class="muted">Noch keine Wartung eingetragen.</p>';
         }
+        return $o . '</section>';
+    }
+
+    private static function groesse(int $b): string { return $b >= 1048576 ? str_replace('.', ',', (string)round($b / 1048576, 1)) . ' MB' : max(1, (int)round($b / 1024)) . ' KB'; }
+
+    /** Etikett zum Aufkleben (eigene Seite ohne Rahmen): QR-Code mit der Adresse der Geräteakte, Name, Standort, nächste Wartung. */
+    public static function etikett(array $g, string $adresse, string $praxis): string {
+        $base = tk_basis();
+        $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
+        return '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Etikett ' . tk_h($g['name']) . '</title>'
+            . '<link rel="stylesheet" href="' . tk_h($base) . '/assets/druck.css' . $v('druck.css') . '"><script src="' . tk_h($base) . '/assets/tasks.js' . $v('tasks.js') . '" defer></script></head><body class="tk-druck tk-etikettseite">'
+            . '<p class="nicht-drucken"><button type="button" data-drucken>Drucken</button> Ausschneiden und auf das Gerät kleben. Der Code öffnet nach der Anmeldung die Geräteakte.</p>'
+            . '<div class="tk-etikett">' . Qr::svg($adresse, 'class="tk-qr" role="img" aria-label="QR-Code zur Geräteakte"') . '<div><strong>' . tk_h($g['name']) . '</strong>'
+            . ($g['standort'] !== '' ? '<small>' . tk_h($g['standort']) . '</small>' : '') . ($g['seriennr'] !== '' ? '<small>SN ' . tk_h($g['seriennr']) . '</small>' : '')
+            . ($g['naechste'] !== '' ? '<small>Nächste Wartung: ' . date('m/Y', (int)strtotime((string)$g['naechste'])) . '</small>' : '') . '<small class="praxis">' . tk_h($praxis) . '</small></div></div></body></html>';
+    }
+
+    public static function geraete(string $meldung, array $get, array $gruppen): string {
+        $darf = self::$r['geraete'];
+        $liste = Geraete::liste();
+        $o = '<div class="tk">' . self::kopfzeile('/geraete', self::zaehler($gruppen)) . $meldung;
+        // Geräteakte (Entwurf A, Wahl des Nutzers 29.11.2026): eigene Seite je Gerät mit Reitern; lesen dürfen alle, ändern nur mit dem Recht „geraete“.
+        $g = (int)($get['geraet'] ?? 0) > 0 ? Geraete::geraet((int)$get['geraet']) : null;
+        if ($g) return $o . self::geraeteakte($g, (string)($get['reiter'] ?? ''), $darf) . '</div>';
         $o .= '<section class="card"><h2>Geräte</h2>';
         if (!$liste) $o .= '<p class="muted">Noch keine Geräte eingetragen.' . ($darf ? ' Unten das erste Gerät hinzufügen.' : '') . '</p>';
         else {
-            $o .= '<div class="tk-breit"><table class="tk-geraete"><tr><th>Gerät</th><th>Intervall</th><th>Nächste Fälligkeit</th><th>Ansprechpartner</th>' . ($darf ? '<th><span class="tk-unsichtbar">Aktionen</span></th>' : '') . '</tr>';
+            $o .= '<div class="tk-breit"><table class="tk-geraete"><tr><th>Gerät</th><th>Intervall</th><th>Nächste Fälligkeit</th><th>Ansprechpartner</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
             foreach ($liste as $x) {
                 $kontakt = array_filter([(string)$x['kontakt'], (string)$x['telefon']], fn($t) => $t !== '');
                 $o .= '<tr><td><strong>' . tk_h($x['name']) . '</strong><br><small>' . tk_h(implode(' · ', array_filter([(string)$x['standort'], $x['seriennr'] !== '' ? 'SN ' . $x['seriennr'] : ''], fn($t) => $t !== ''))) . '</small>'
@@ -289,12 +378,13 @@ final class Ansicht {
                     . '<td>' . tk_h($x['firma']) . ($kontakt ? '<br><small>' . tk_h(implode(' · ', $kontakt)) . '</small>' : '')
                     . ($x['email'] !== '' ? '<br><small><a href="mailto:' . tk_h($x['email']) . '">' . tk_h($x['email']) . '</a></small>' : '') . '</td>';
                 if ($darf) $o .= '<td class="tk-rechts"><a class="button primary small mit-icon" href="' . tk_h(self::u('/geraete', ['geraet' => $x['id']])) . '">' . self::ico('stift') . 'Öffnen</a></td>';
+                else $o .= '<td class="tk-rechts"><a class="button secondary small" href="' . tk_h(self::u('/geraete', ['geraet' => $x['id'], 'reiter' => 'dokumente'])) . '">Akte</a></td>';
                 $o .= '</tr>';
             }
             $o .= '</table></div>';
         }
         $o .= '</section>';
-        if ($darf && !$g) $o .= '<section class="card"><details class="fold"' . (!$liste ? ' open' : '') . '><summary><h2>Gerät hinzufügen</h2></summary>' . self::geraetFormular(null) . '</details></section>';
+        if ($darf) $o .= '<section class="card"><details class="fold"' . (!$liste ? ' open' : '') . '><summary><h2>Gerät hinzufügen</h2></summary>' . self::geraetFormular(null) . '</details></section>';
         return $o . '</div>';
     }
 

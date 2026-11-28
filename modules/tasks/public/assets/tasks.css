@@ -97,3 +97,29 @@ ul.tk-liste.eng .tk-panel { margin-left: 0; }
 .tk-musterkarte ul { margin: 0 0 10px; padding-left: 18px; font-size: 13.5px; flex: 1; }
 .tk-musterform { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
 .tk-musterform label { flex: 1; min-width: 150px; margin: 0; }
+
+/* Pinnwand im Team (Entwurf C) */
+.tk-abschnitt small { font-weight: 400; font-size: 13px; margin-left: 6px; }
+.tk-pin { position: relative; background: #fff6cf; border: 1px solid #ecd98a; border-radius: 12px; padding: 10px 48px 10px 12px; margin: 0 0 10px; }
+.tk-pin p { margin: 0 0 4px; overflow-wrap: anywhere; }
+.tk-pin small { color: #7a6a25; }
+.tk-pinform { position: absolute; right: 8px; top: 8px; margin: 0; }
+details.tk-pinneu > summary { list-style: none; cursor: pointer; text-align: center; border: 1px dashed #b9c7c3; border-radius: 12px; padding: 8px; color: var(--teal); font-weight: 600; }
+details.tk-pinneu > summary::-webkit-details-marker { display: none; }
+details.tk-pinneu[open] > summary { margin-bottom: 8px; }
+details.tk-pinneu textarea { width: 100%; box-sizing: border-box; }
+.tk-meinepins h2 a { font-weight: 400; margin-left: 8px; }
+/* Geräteakte (Entwurf A) */
+.tk-aktekopf { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
+.tk-aktekopf h2 { margin: 0; font-size: 24px; }
+.tk-fuell { flex: 1; }
+.tk-aktereiter { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin: 0 0 12px; }
+.tk-aktereiter a { padding: 6px 0; color: #7b8f89; font-weight: 700; font-size: 14px; border-bottom: 2px solid transparent; text-decoration: none; }
+.tk-aktereiter a.on { color: var(--teal); border-bottom-color: var(--teal); }
+.tk-aktereiter .n { font-weight: 600; margin-left: 3px; }
+.tk-pdf { width: 36px; height: 36px; border-radius: 10px; background: #f9e4df; color: #993d2b; display: inline-grid; place-items: center; flex: none; }
+.tk-ablage { border: 2px dashed #b9c7c3; border-radius: 12px; padding: 16px; text-align: center; color: #4f635e; margin-top: 12px; cursor: pointer; }
+.tk-ablage.ziel, .tk-ablage:focus-visible { border-color: var(--teal); background: #f3faf7; outline: none; }
+.tk-ablage .ico { vertical-align: -4px; }
+.tk-ablage-stand { margin: 8px 0 0; font-weight: 600; }
+.tk-ablage-stand.fehler { color: #993d2b; }
