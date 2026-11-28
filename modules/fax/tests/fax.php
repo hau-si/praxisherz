@@ -106,6 +106,10 @@ check((fileperms("$dir/daten/protokoll/Befund__JOB-20260101-120000-aaaaaa__OK.pd
 $p = Fax::berichte('protokoll');
 check(count($p) === 1 && $p[0]['seiten'] === '2' && $p[0]['pdf'] !== '' && $p[0]['name'] === 'Labor Beispiel' && $p[0]['original'] === true, 'Sendeprotokoll, Original vorhanden');
 $fe = Fax::berichte('fehler');
+$hin = Fax::hinweise(['eingang' => true, 'senden' => true], '/fax');
+$rot = array_values(array_filter($hin, fn($x) => $x['stufe'] === 'err'));
+check(count($fe) > 0 && count($rot) === 1 && $rot[0]['zahl'] === count($fe) && $rot[0]['link'] === '/fax/fehler' && !array_filter(Fax::hinweise(['eingang' => true, 'senden' => false], '/fax'), fn($x) => $x['stufe'] === 'err'),
+    'Hinweis „Fax nicht gesendet“ nur mit dem Recht „senden“: ' . json_encode($hin));
 check(count($fe) === 1 && $fe[0]['versuche'] === 15 && str_contains($fe[0]['grund'], 'BUSY') && $fe[0]['original'] === true, 'Fehlerbericht, Original vorhanden');
 check(count(Fax::quellenZaehler()) === 5 && Fax::quellenZaehler()['sendefehler'] === 1, 'Original zum erneuten Senden (Quelle „Sendefehler“)');
 
@@ -137,6 +141,10 @@ check(!is_file(Fax::ordner('protokoll-original') . '/Alt__JOB-20260101-090000-cc
 // Eingang
 $ein = Fax::eingang();
 check(count($ein) === 1 && $ein[0]['seiten'] === 3 && !$ein[0]['gelesen'] && Fax::ungelesen() === 1, 'Faxeingang');
+// Hinweise für Seitenleiste und Startseite der Basis: nur Zahlen, je nach Recht
+$hin = Fax::hinweise(['eingang' => true, 'senden' => true], '/fax');
+check(in_array(['titel' => '1 neues Fax', 'text' => 'Im Eingang, noch nicht gelesen', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/fax/eingang'], $hin, true), 'Hinweis „neues Fax“: ' . json_encode($hin));
+check(!array_filter(Fax::hinweise(['eingang' => false, 'senden' => true], '/fax'), fn($x) => $x['marke'] === 'neu'), 'ohne das Recht „eingang“ kein Hinweis auf neue Faxe');
 Fax::kontaktSpeichern(0, 'Klinik Beispiel', '030 1234500', '');
 check(Fax::eingang()[0]['kontakt'] === 'Klinik Beispiel', 'Absender aus dem Telefonbuch');
 Fax::alsGelesen($ein[0]['name']);

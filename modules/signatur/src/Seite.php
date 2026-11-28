@@ -508,6 +508,19 @@ final class Seite {
         return $st->fetch() ?: null;
     }
 
+    /** Was ansteht, für Seitenleiste und Startseite der Basis: Vorgänge, die auf die Unterschrift warten, und solche mit Fehler. Nur Zahlen. @return list<array> */
+    public static function hinweise(string $base): array {
+        $n = ['wartet' => 0, 'am_pad' => 0, 'fehler' => 0];
+        foreach (self::pdo()->query('SELECT status, COUNT(*) AS n FROM vorgaenge WHERE status IN ("wartet","am_pad","fehler") GROUP BY status')->fetchAll() as $z) $n[$z['status']] = (int)$z['n'];
+        $out = [];
+        $offen = $n['wartet'] + $n['am_pad'];
+        if ($offen > 0) $out[] = ['titel' => $offen === 1 ? '1 Unterschrift offen' : $offen . ' Unterschriften offen', 'text' => $n['am_pad'] > 0 ? 'Gerade am Pad: ' . $n['am_pad'] : 'Warten auf das Pad',
+            'marke' => 'wartet', 'stufe' => 'warn', 'zahl' => $offen, 'link' => $base . '/'];
+        if ($n['fehler'] > 0) $out[] = ['titel' => $n['fehler'] === 1 ? '1 Vorgang mit Fehler' : $n['fehler'] . ' Vorgänge mit Fehler', 'text' => 'Am Pad abgebrochen oder nicht angezeigt', 'marke' => 'Fehler', 'stufe' => 'err',
+            'zahl' => $n['fehler'], 'link' => $base . '/vorgaenge'];
+        return $out;
+    }
+
     /** Vorgänge, neueste zuerst. $offen: nur die, die noch bearbeitet werden müssen (wartet, unterschrieben, Fehler). */
     public static function vorgaenge(bool $offen = false, int $max = 200): array {
         $sql = 'SELECT * FROM vorgaenge' . ($offen ? ' WHERE status IN ("wartet","am_pad","unterschrieben","fehler")' : '') . ' ORDER BY erstellt DESC, id DESC LIMIT ' . max(1, min(1000, $max));

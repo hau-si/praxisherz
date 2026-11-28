@@ -112,13 +112,27 @@ check(str_contains($o, '#ORT=/tasks/geraete?geraet=1&ok=wartung') && db($dir)->q
 $o = aufruf($dir, '/tasks/verlauf', 'anna', 'abhaken');
 check(str_contains($o, 'Kühlschrank-Temperatur') && str_contains($o, 'Anna Muster') && str_contains($o, 'ohne Befund') && str_contains($o, 'Sterilisator'), 'Verlauf');
 $h = hinweise(aufruf($dir, '/tasks/hinweise', 'anna', 'abhaken'));
-check(count($h) === 1 && $h[0] === ['titel' => 'Meine Aufgaben', 'text' => 'Labor · 1 von 2 erledigt', 'marke' => '1 offen', 'stufe' => 'warn', 'link' => '/tasks/'], 'Hinweise Anna: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
+check(count($h) === 1 && $h[0] === ['titel' => 'Meine Aufgaben', 'text' => 'Labor · 1 von 2 erledigt', 'marke' => '1 offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/tasks/'], 'Hinweise Anna: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
 db($dir)->exec("UPDATE geraete SET naechste = '$alt'");
 $h = hinweise(aufruf($dir, '/tasks/hinweise', 'ben', 'abhaken,geraete'));
-check(count($h) === 2 && $h[1]['stufe'] === 'err' && $h[1]['link'] === '/tasks/geraete' && str_contains($h[1]['text'], '1 Gerät'), 'Hinweise Ben mit Gerät: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
+check(count($h) === 2 && $h[1]['stufe'] === 'err' && $h[1]['zahl'] === 1 && $h[1]['link'] === '/tasks/geraete' && str_contains($h[1]['text'], '1 Gerät'), 'Hinweise Ben mit Gerät: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
 $h = hinweise(aufruf($dir, '/tasks/hinweise', 'erika', '', 'admin'));
 check($h[0]['titel'] === 'Arbeitsplatz für heute wählen', 'Hinweis ohne Arbeitsplatz');
 check(str_contains(aufruf($dir, '/tasks/hinweise', 'anna', ''), '#CODE=403') && str_contains(aufruf($dir, '/tasks/hinweise', 'anna', 'abhaken', 'mitarbeiter', $post([])), '#CODE=405'), 'Hinweise nur mit Zugang und nur lesend');
+
+// Versäumtes: Aufgaben, die es gestern schon gab und die niemand abgehakt hat
+$gestern = strtotime('yesterday 12:00');
+db($dir)->exec('UPDATE aufgaben SET erstellt = ' . ($gestern - 5 * 86400));
+$o = aufruf($dir, '/tasks/verlauf?tage=7', 'anna', 'abhaken');
+check(str_contains($o, '<section class="card" id="versaeumt"><h2>Nicht erledigt <span class="tag err">') && str_contains($o, '<td>' . date('d.m.Y', $gestern) . '</td><td>Kasse zählen</td><td>Empfang</td><td>täglich</td>')
+    && !str_contains($o, 'Erledigt je Arbeitsplatz und Funktion'), 'Verlauf zeigt Versäumtes; die Quote nur der Praxisleitung');
+$o = aufruf($dir, '/tasks/verlauf?tage=7', 'erika', '', 'admin');
+check(str_contains($o, 'Erledigt je Arbeitsplatz und Funktion') && str_contains($o, '<td>Empfang</td><td>0 von ') && str_contains($o, '<span class="tag err">0 %</span>'), 'Quote je Arbeitsplatz für die Praxisleitung');
+$h = hinweise(aufruf($dir, '/tasks/hinweise', 'erika', '', 'admin'));
+$offenGestern = array_values(array_filter($h, fn($x) => $x['marke'] === 'nicht erledigt'));
+check(count($offenGestern) === 1 && $offenGestern[0]['zahl'] === 0 && str_starts_with($offenGestern[0]['link'], '/tasks/verlauf') && str_contains($offenGestern[0]['titel'], 'Gestern blieben 2 Aufgaben offen'),
+    'Praxisleitung erfährt, was gestern offen blieb: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
+check(!array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'anna', 'abhaken')), fn($x) => $x['marke'] === 'nicht erledigt'), 'dieser Hinweis nicht für die MFA');
 
 // Löschen
 aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-loeschen', 'id' => '1']));

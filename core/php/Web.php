@@ -735,6 +735,8 @@ final class Web {
             $meta[$p . '/'] = $id;
         }
         $out = ['apps' => $apps, 'ids' => $meta, 'admin' => $admin, 'login' => $login];
+        // Module, die melden, was ansteht (`[web] hinweise`): core.js setzt ihre Zähler in die Seitenleiste.
+        $out['hinweise'] = array_keys(array_filter($meta, fn($id) => $this->modules->wantsHints($id)));
         if ($admin) {
             $h = $this->menuHints();
             $out['zaehler'] = $h['zaehler'];
@@ -975,18 +977,10 @@ final class Web {
         $body = '<section class="card">' . $body . '</section>';
         // „Mein Überblick“ (Entwurf A, 28.11.2026): Module mit `[web] hinweise = true` melden, was für diese Person ansteht. Die Seite fragt sie
         // selbst ab (core.js: GET <pfad>/hinweise mit der Sitzung des Browsers); die Basis liest dafür keine Daten der Module.
-        $quellen = [];
-        $symbole = '';
-        foreach ($this->users->access($uid) as $module => $a) {
-            $path = $this->modules->webPath($module);
-            if ($path === null || !$this->modules->wantsHints($module)) continue;
-            $quellen[] = ['pfad' => $path, 'name' => $this->modules->name($module)];
-            $symbole .= '<template data-symbol="' . V::h($path) . '">' . V::icon('modul:' . $module) . '</template>';
-        }
-        if ($quellen) {
-            $body = '<section class="card" id="ueberblick" data-hinweise="' . V::h((string)json_encode($quellen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '" hidden><h2>Mein Überblick</h2>'
-                . '<ul class="ueberblick" aria-live="polite"></ul>' . $symbole . '</section>' . $body;
-        }
+        $meldet = false;
+        foreach ($this->users->access($uid) as $module => $a) $meldet = $meldet || ($this->modules->webPath($module) !== null && $this->modules->wantsHints($module));
+        // Die Quellen stehen in der Seitenleiste (`.menu-app[data-hinweise]`); dieselbe Abfrage füllt dort die Zähler und hier die Karte.
+        if ($meldet) $body = '<section class="card" id="ueberblick" hidden><h2>Mein Überblick</h2><ul class="ueberblick" aria-live="polite"></ul></section>' . $body;
         if ((int)$this->session['user_admin'] === 1) {
             $server = '';
             try {
@@ -3351,7 +3345,7 @@ final class Web {
             $apps[$p . '/'] = $this->modules->name($id);
             $s = $a['admin'] ? $this->modules->settingsUrl($id) : null;
             if ($s !== null) $settings[$s] = $this->modules->name($id);
-            $meta[$p . '/'] = ['id' => $id, 'settings' => $s];
+            $meta[$p . '/'] = ['id' => $id, 'settings' => $s, 'hinweise' => $this->modules->wantsHints($id)];
         }
         $offen = $admin ? $this->openPaths() : [];
         foreach ($meta as $k => $m) $meta[$k]['todo'] = $m['settings'] !== null && in_array($m['settings'], $offen, true);

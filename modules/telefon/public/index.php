@@ -163,6 +163,14 @@ try {
         echo Ansicht::anrufeStand(Anrufe::stand(Anlage::laden()), $k->csrf(), $darfWaehlen);
         exit;
     }
+    if ($rel === '/hinweise') {
+        // Für Seitenleiste und „Mein Überblick“ der Basis: nur die Zahl neuer Anliegen, keine Inhalte.
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
+        echo json_encode(['hinweise' => $darfVorgaenge ? Vorgaenge::hinweise(tf_basis()) : []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
     if ($rel === '/vorgaenge/anzahl') {
         // Für den Hinweis „neuer Vorgang“ auf der Seite (nur Zahlen, keine Inhalte).
         if (!$darfVorgaenge) $k->verweigern();

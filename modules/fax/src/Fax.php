@@ -623,6 +623,19 @@ final class Fax {
 
     public static function ungelesen(): int { return count(array_filter(self::eingang(), fn($e) => !$e['gelesen'])); }
 
+    /**
+     * Was ansteht, für Seitenleiste und Startseite der Basis: ungelesene Faxe (Recht „eingang“) und nicht gesendete Faxe (Recht „senden“).
+     * Nur Zahlen, keine Absender oder Empfänger. @return list<array{titel:string,text:string,marke:string,stufe:string,zahl:int,link:string}>
+     */
+    public static function hinweise(array $rechte, string $base): array {
+        $out = [];
+        $neu = !empty($rechte['eingang']) ? self::ungelesen() : 0;
+        if ($neu > 0) $out[] = ['titel' => $neu === 1 ? '1 neues Fax' : $neu . ' neue Faxe', 'text' => 'Im Eingang, noch nicht gelesen', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $neu, 'link' => $base . '/eingang'];
+        $fehler = !empty($rechte['senden']) ? count(self::berichte('fehler')) : 0;
+        if ($fehler > 0) $out[] = ['titel' => $fehler === 1 ? '1 Fax nicht gesendet' : $fehler . ' Faxe nicht gesendet', 'text' => 'Fehlerberichte ansehen und erneut senden', 'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => $fehler, 'link' => $base . '/fehler'];
+        return $out;
+    }
+
     /** Pfad einer PDF zum Anzeigen (Eingang, Protokoll, Fehler, Quelle), streng geprüft. */
     public static function pdfPfad(string $art, string $datei, string $quelle = ''): string {
         if (!self::dateiname($datei) || !str_ends_with($datei, '.pdf')) throw new \InvalidArgumentException('Datei ungültig.');

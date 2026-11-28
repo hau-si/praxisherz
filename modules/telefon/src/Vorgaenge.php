@@ -121,6 +121,15 @@ final class Vorgaenge {
         return $n;
     }
 
+    /** Was ansteht, für Seitenleiste und Startseite der Basis: neue, noch nicht begonnene Anliegen. Nur Zahlen. @return list<array> */
+    public static function hinweise(string $base): array {
+        $n = self::anzahl();
+        $out = [];
+        if ($n['neu'] > 0) $out[] = ['titel' => $n['neu'] === 1 ? '1 neues Anliegen' : $n['neu'] . ' neue Anliegen', 'text' => 'Von Anrufern aufgesprochen' . ($n['bearbeitung'] > 0 ? ' · ' . $n['bearbeitung'] . ' in Bearbeitung' : ''),
+            'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $n['neu'], 'link' => $base . '/vorgaenge'];
+        return $out;
+    }
+
     public static function anzahlOffen(): int { return count(glob(self::ordner() . '/*.json.enc') ?: []); }
 
     /** Vorgang samt Stand und Kommentaren an einen anderen Ort legen (offen, erledigt, papierkorb). */

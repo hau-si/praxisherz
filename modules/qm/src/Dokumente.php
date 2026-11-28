@@ -543,7 +543,7 @@ final class Dokumente {
 
     /**
      * Was für diese Person ansteht, für die Startseite der Basis: zu lesen, zu vidieren, Wiedervorlage. Keine Dokumenttitel.
-     * @param array{schreiben:bool,vidieren:bool} $r @return list<array{titel:string,text:string,marke:string,stufe:string,link:string}>
+     * @param array{schreiben:bool,vidieren:bool} $r @return list<array{titel:string,text:string,marke:string,stufe:string,zahl:int,link:string}>
      */
     public static function hinweise(string $login, array $r, string $base, ?string $heute = null): array {
         $heute ??= date('Y-m-d');
@@ -552,15 +552,15 @@ final class Dokumente {
         if ($mappe) {
             $spaet = count(array_filter($mappe, fn($m) => $m['frist'] !== '' && $m['frist'] < $heute));
             $out[] = ['titel' => count($mappe) === 1 ? '1 Dokument zu lesen' : count($mappe) . ' Dokumente zu lesen', 'text' => 'Zur Kenntnisnahme vorgelegt',
-                'marke' => $spaet > 0 ? $spaet . ' überfällig' : 'lesen', 'stufe' => $spaet > 0 ? 'err' : 'warn', 'link' => $base . '/#mappe'];
+                'marke' => $spaet > 0 ? $spaet . ' überfällig' : 'lesen', 'stufe' => $spaet > 0 ? 'err' : 'warn', 'zahl' => count($mappe), 'link' => $base . '/#mappe'];
         }
         if (!empty($r['vidieren'])) {
             $n = count(self::zuVidieren());
-            if ($n > 0) $out[] = ['titel' => $n === 1 ? '1 Dokument zu vidieren' : $n . ' Dokumente zu vidieren', 'text' => 'Zur Prüfung eingereicht', 'marke' => 'vidieren', 'stufe' => 'warn', 'link' => $base . '/#vidieren'];
+            if ($n > 0) $out[] = ['titel' => $n === 1 ? '1 Dokument zu vidieren' : $n . ' Dokumente zu vidieren', 'text' => 'Zur Prüfung eingereicht', 'marke' => 'vidieren', 'stufe' => 'warn', 'zahl' => $n, 'link' => $base . '/#vidieren'];
         }
         if (!empty($r['vidieren']) || !empty($r['schreiben'])) {
             $n = count(self::faellig($heute));
-            if ($n > 0) $out[] = ['titel' => $n === 1 ? '1 Dokument zur Wiedervorlage' : $n . ' Dokumente zur Wiedervorlage', 'text' => 'Regelmäßige Prüfung fällig', 'marke' => 'fällig', 'stufe' => 'err', 'link' => $base . '/handbuch?zustand=faellig'];
+            if ($n > 0) $out[] = ['titel' => $n === 1 ? '1 Dokument zur Wiedervorlage' : $n . ' Dokumente zur Wiedervorlage', 'text' => 'Regelmäßige Prüfung fällig', 'marke' => 'fällig', 'stufe' => 'err', 'zahl' => $n, 'link' => $base . '/handbuch?zustand=faellig'];
         }
         return $out;
     }

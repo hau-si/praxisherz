@@ -224,6 +224,14 @@ final class App {
         return ['id' => $invoiceId, 'tag' => $tag, 'on' => $on];
     }
     public function letterEnabled(): bool { return $this->letter->enabled(); }
+    /** Was ansteht, für Seitenleiste und Startseite der Basis: offene Rechnungen im Eingang (ohne zurückgestellte und überwiesene). Nur Zahlen. */
+    public function hinweise(string $base): array {
+        $offen = array_filter($this->openInbox(), static fn($i) => empty($i['parked']) && empty($i['transfer']));
+        $n = count($offen);
+        if ($n === 0) return [];
+        return [['titel' => $n === 1 ? '1 offene Rechnung' : $n . ' offene Rechnungen', 'text' => 'Im Rechnungseingang aus T2med', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'link' => $base . '/']];
+    }
+
     public function openInbox(): array {
         if (!$this->config->get('invoice_inbox', 'enabled', false)) return [];
         $out = [];

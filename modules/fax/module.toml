@@ -5,7 +5,7 @@
 [module]
 id = "fax"
 name = "Fax"
-version = "0.1.0-beta.19"
+version = "0.1.0-beta.20"
 core_api = "2"
 description = "Papierloses Fax: am PC auf einen Faxdrucker drucken, Empfänger wählen, senden; Sendeprotokoll, Fehlerberichte, Faxeingang. Braucht das Modul Telefon (Telefonanlage); eine Praxis nur mit Fax richtet dort nur die Faxleitung ein."
 requires = ["telefon"]
@@ -23,6 +23,8 @@ protocol = "fastcgi"
 entry = "public/index.php"
 einstellungen = "/einstellungen"
 uploads = true
+# Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET <pfad>/hinweise); ab Basis 0.22.0-beta.70.
+hinweise = true
 
 # Ordner „ablage“ als Windows-Freigabe „Fax-Ausgang“ (aus, bis ein Admin sie unter Praxis → Drucker einschaltet): Dateien dort hineinziehen,
 # das Modul übernimmt sie sofort in „Fax senden“ (Quelle NAS).

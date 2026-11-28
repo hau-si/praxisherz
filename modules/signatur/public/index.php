@@ -53,6 +53,14 @@ try {
         readfile($file);
         exit;
     }
+    if ($rel === '/hinweise') {
+        // Für Seitenleiste und „Mein Überblick“ der Basis: nur Zahlen, keine Patientennamen.
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
+        echo json_encode(['hinweise' => $darfVorgang ? Seite::hinweise(sg_basis()) : []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
     if ($rel === '/start-einloesen') {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');

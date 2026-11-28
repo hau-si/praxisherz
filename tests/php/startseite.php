@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 require __DIR__ . '/verbindungen_hilfe.php';
+require_once dirname(__DIR__, 2) . '/core/php/modul/Kienzle.php';
 
 use Kienzle\Core\{Backup, Connections, SystemStatus};
 
@@ -74,17 +75,24 @@ function test_mein_ueberblick_fragt_nur_module_mit_hinweisen(): void {
     $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     $html = $b->get('/')->body;
     $pfad = $env->modules->webPath('kasse');
-    check(str_contains($html, '<section class="card" id="ueberblick" data-hinweise="[{&quot;pfad&quot;:&quot;' . $pfad . '&quot;,&quot;name&quot;:&quot;' . $env->modules->name('kasse') . '&quot;}]" hidden><h2>Mein Überblick</h2>'),
-        'Karte mit dem Modul, das Hinweise meldet (verborgen, bis Antworten da sind)');
-    check(str_contains($html, '<template data-symbol="' . $pfad . '"><svg') && substr_count($html, '<template data-symbol=') === 1, 'Symbol nur für dieses Modul');
+    check(str_contains($html, '<section class="card" id="ueberblick" hidden><h2>Mein Überblick</h2><ul class="ueberblick" aria-live="polite"></ul></section>'), 'Karte verborgen, bis Antworten da sind');
+    // Die Quelle steht in der Seitenleiste: dort setzt core.js den Zähler, die Karte nutzt dieselbe Abfrage.
+    check(str_contains($html, '<div class="menu-app" draggable="true" data-app="' . $pfad . '/" data-hinweise="' . $pfad . '" data-name="' . $env->modules->name('kasse') . '">') && substr_count($html, ' data-hinweise="') === 1,
+        'Seitenleiste markiert nur das meldende Modul');
+    $menue = (new KienzleModul('kasse', ['KIENZLE_MENUE' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Menue'), 'REQUEST_URI' => $pfad . '/']));
+    check($menue->menue()['hinweise'] === [$pfad . '/'], 'Menü für Modulseiten nennt die meldenden Module: ' . json_encode($menue->menue()['hinweise']));
+    $rahmen = $menue->rahmen('Kasse', '<p>x</p>');
+    check(str_contains($rahmen, 'data-hinweise="' . $pfad . '"') && substr_count($rahmen, ' data-hinweise="') === 1, 'auch Modulseiten tragen die Marke in der Seitenleiste');
+    check((new KienzleModul('kasse', ['KIENZLE_MENUE' => rawurlencode('{"apps":{"/kasse/":"Kasse"},"hinweise":["/fremd/","/kasse/",7]}')]))->menue()['hinweise'] === ['/kasse/'], 'nur eigene Anwendungen als Quelle');
     check(strpos($html, 'id="ueberblick"') < strpos($html, 'Ihre Module'), 'Überblick steht über der Modulliste');
     $c = new Browser($env);
     $c->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     $ohne = $c->get('/')->body;
     check(str_contains($ohne, 'Ihre Module') && !str_contains($ohne, 'id="ueberblick"'), 'ohne Zugang zu einem meldenden Modul keine Karte');
     $js = (string)file_get_contents(dirname(__DIR__, 2) . '/core/public/assets/core.js');
-    check(str_contains($js, "q.pfad + '/hinweise'") && str_contains($js, "link.indexOf(q.pfad + '/') !== 0") && !str_contains(substr($js, (int)strpos($js, 'Mein Überblick')), 'innerHTML'),
-        'core.js: nur eigene Adressen des Moduls, Texte nie als HTML');
+    $teil = substr($js, (int)strpos($js, 'Was ansteht: Module mit [web] hinweise'));
+    check(str_contains($teil, "fetch(pfad + '/hinweise'") && str_contains($teil, "link.indexOf(pfad + '/') !== 0") && !str_contains($teil, 'innerHTML') && str_contains($teil, 'document.title ='),
+        'core.js: nur eigene Adressen des Moduls, Texte nie als HTML, Zahl im Titel');
 }
 
 function test_logo_im_tab(): void {
