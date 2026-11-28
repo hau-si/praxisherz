@@ -1,9 +1,13 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.72
+
+- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): `GET /kasse/hinweise` liefert mit dem Recht „kassieren“ die Zahl offener Rechnungen im Eingang (ohne zurückgestellte und überwiesene). Daraus entstehen die Karte „Mein Überblick“, der Zähler neben „Kasse“ in der Seitenleiste und die Zahl im Titel des Browser-Tabs. Nur Zahlen, keine Patientennamen. Braucht Basis 0.22.0-beta.73.
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 2.3.4-beta.71
 
-- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): `GET /kasse/hinweise` liefert mit dem Recht „kassieren“ die Zahl offener Rechnungen im Eingang (ohne zurückgestellte und überwiesene). Daraus entstehen die Karte „Mein Überblick“, der Zähler neben „Kasse“ in der Seitenleiste und die Zahl im Titel des Browser-Tabs. Nur Zahlen, keine Patientennamen. Braucht Basis 0.22.0-beta.72.
-- Mit Tests geprüft, nicht auf der VM.
+- **Vorgangsspalte der Startseite neu (wie in der Signatur, Wahl des Nutzers):** 380 px breit; oben „Vorgänge“ mit Drehpfeil, Reiter Offen | Bezahlt | Zurückgestellt | Alle mit Anzahl, Suche nach Name oder Rechnungsnummer, Chips Alle | T2med | IGeL. Jede Rechnung ist eine Zeile mit farbigem Seitenstreifen (grün offen, gelb zurückgestellt/Überweisung offen, blau überwiesen, grau bezahlt, rot storniert). Zurückstellen, Überwiesen und Löschen sind runde Symbolknöpfe; Löschen fragt an der Stelle nach („Rechnung löschen?“ ✓/✕). Braucht Basis 0.22.0-beta.72. Mit Tests und im Vorschau-Browser geprüft, nicht auf der VM.
 
 ## 2.3.4-beta.70
 

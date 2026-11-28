@@ -58,18 +58,26 @@ final class Ansicht {
     private static function aktionen(array $v, string $csrfFeld, bool $darfVorgang, bool $links = false): string {
         if (!$darfVorgang) return '';
         // Ansehen: unterschrieben = das PDF, sonst der Dokumenttext (neues Fenster).
-        $o = '<a class="button secondary small" href="' . sg_h(sg_basis() . '/ansehen/' . (int)$v['id']) . '" target="_blank" rel="noopener">'
-            . (in_array($v['status'], ['unterschrieben', 'uebertragen'], true) ? 'PDF ansehen' : 'Ansehen') . '</a> ';
-        if (in_array($v['status'], ['wartet', 'fehler'], true) && (int)($v['pad_id'] ?? 0) > 0) $o .= self::knopf($csrfFeld, 'am-pad', (int)$v['id'], 'Zum Pad senden', 'primary small');
-        if ($v['status'] === 'am_pad') $o .= self::knopf($csrfFeld, 'vom-pad', (int)$v['id'], 'Vom Pad nehmen', 'small');
+        $pdf = in_array($v['status'], ['unterschrieben', 'uebertragen'], true);
+        if ($links) {
+            // Linke Spalte der Startseite (Vorgangsspalte, docs/MODUL-GESTALTUNG.md): alle Aktionen als runde Symbolknöpfe.
+            $o = '<a class="ib" href="' . sg_h(sg_basis() . '/ansehen/' . (int)$v['id']) . '" target="_blank" rel="noopener" title="' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '" aria-label="' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '">' . self::AUGE . '</a> ';
+            if (in_array($v['status'], ['wartet', 'fehler'], true) && (int)($v['pad_id'] ?? 0) > 0) $o .= self::symbolKnopf($csrfFeld, 'am-pad', (int)$v['id'], self::SENDEN, 'Zum Pad senden', '', false, true);
+            if ($v['status'] === 'am_pad') $o .= self::symbolKnopf($csrfFeld, 'vom-pad', (int)$v['id'], self::ZURUECK, 'Vom Pad nehmen (bleibt offen)', '');
+        } else {
+            $o = '<a class="button secondary small" href="' . sg_h(sg_basis() . '/ansehen/' . (int)$v['id']) . '" target="_blank" rel="noopener">' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '</a> ';
+            if (in_array($v['status'], ['wartet', 'fehler'], true) && (int)($v['pad_id'] ?? 0) > 0) $o .= self::knopf($csrfFeld, 'am-pad', (int)$v['id'], 'Zum Pad senden', 'primary small');
+            if ($v['status'] === 'am_pad') $o .= self::knopf($csrfFeld, 'vom-pad', (int)$v['id'], 'Vom Pad nehmen', 'small');
+        }
         if (in_array($v['kontakt_status'] ?? '', ['offen', 'fehler'], true) && in_array($v['status'], ['unterschrieben', 'uebertragen'], true)) $o .= self::knopf($csrfFeld, 'kontakt-uebernehmen', (int)$v['id'], 'Kontaktdaten in T2med übernehmen', 'primary small', 'Telefon und E-Mail dieses Patienten in T2med ändern? Alle anderen Angaben bleiben unverändert.');
         if ($v['status'] === 'unterschrieben' && (($v['ablage'] ?? '') === 'fehler' || (($v['ablage'] ?? '') === 'manuell' && ($v['quelle'] === 'kasse' || $v['kontext'] !== ''))))
             $o .= self::knopf($csrfFeld, 'ablage-erneut', (int)$v['id'], ($v['ablage'] === 'fehler' ? 'Erneut in T2med ablegen' : 'In T2med ablegen'), 'primary small');
         if ($v['status'] === 'abgebrochen') $o .= self::knopf($csrfFeld, 'wiederaufnehmen', (int)$v['id'], 'Wieder aufnehmen', 'primary small');
-        if ($v['status'] === 'am_pad') return $o . self::knopf($csrfFeld, 'abbrechen', (int)$v['id'], 'Abbrechen', 'danger small');
+        if ($v['status'] === 'am_pad') return $o . ($links ? self::symbolKnopf($csrfFeld, 'abbrechen', (int)$v['id'], self::KREUZ, 'Unterschrift abbrechen', '', true) : self::knopf($csrfFeld, 'abbrechen', (int)$v['id'], 'Abbrechen', 'danger small'));
         if ($links) {
-            // Linke Spalte der Startseite: kleine Symbole Archivieren und Löschen (rot).
-            return $o . self::symbolKnopf($csrfFeld, 'archivieren', (int)$v['id'], self::ARCHIV, 'Archivieren (bleibt unter „Vorgänge“)', '')
+            // Archivieren bzw. Zurückholen und Löschen (rot, mit Rückfrage).
+            return $o . ((int)($v['archiviert'] ?? 0) ? self::symbolKnopf($csrfFeld, 'zurueckholen', (int)$v['id'], self::ZURUECK, 'Aus dem Archiv zurückholen', '')
+                    : self::symbolKnopf($csrfFeld, 'archivieren', (int)$v['id'], self::ARCHIV, 'Archivieren (bleibt unter „Vorgänge“)', ''))
                 . self::symbolKnopf($csrfFeld, 'vorgang-loeschen', (int)$v['id'], self::MUELL, 'Löschen', 'Diesen Vorgang endgültig löschen?', true);
         }
         if ((int)($v['archiviert'] ?? 0)) $o .= self::knopf($csrfFeld, 'zurueckholen', (int)$v['id'], 'Zurückholen', 'small');
@@ -98,20 +106,37 @@ final class Ansicht {
 
         // Linke Spalte: offene Vorgänge (wie die Liste der Kasse), rechts groß Patient und Dokumentauswahl.
         // Wie in der Kasse: die letzten Tage (7), neuester oben, unabhängig vom Status.
+        // Vorgangsspalte wie in der Kasse: Reiter Offen | Erledigt | Archiv | Alle, Suche, Chips nach Dokumentart; Filter wirken im Browser (app.js).
         $grenze = time() - 7 * 86400;
-        $offene = array_values(array_filter($vorgaenge, fn($v) => (int)$v['erstellt'] >= $grenze && !(int)($v['archiviert'] ?? 0)));
+        $offene = array_values(array_filter($vorgaenge, fn($v) => (int)$v['erstellt'] >= $grenze));
         usort($offene, fn($x, $y) => ((int)$y['erstellt'] <=> (int)$x['erstellt']) ?: ((int)$y['id'] <=> (int)$x['id']));
-        $links = '<aside class="card us-links"><div class="us-kopf"><h2>Vorgänge</h2><a class="muted klein-text" href="' . $h(sg_basis()) . '/vorgaenge">Alle</a></div>';
-        if (!$offene) $links .= '<p class="muted">Keine Vorgänge in den letzten Tagen. Rechts einen neuen anlegen.</p>';
-        foreach (array_slice($offene, 0, 30) as $v) {
-            $links .= '<div class="us-vz' . ($v['status'] === 'am_pad' ? ' am-pad' : '') . '" data-status="' . $h($v['status']) . '"' . ($v['quelle'] === 'kasse' ? ' data-ref="' . $h((string)$v['quelle_ref']) . '"' : '') . '><div class="us-vz-kopf"><div><strong>' . $h($v['patient']) . '</strong><div class="muted klein-text">' . $h($v['titel']) . ' · ' . $h(self::datum((int)$v['erstellt'])) . '</div></div>'
-                . '<span class="us-status s-' . $h($v['status']) . '">' . $h(Seite::STATI[$v['status']] ?? $v['status']) . '</span></div>'
-                . ($v['meldung'] !== '' ? '<div class="muted klein-text">' . $h($v['meldung']) . '</div>' : '')
+        $offene = array_slice($offene, 0, 60);
+        $gruppe = static fn(array $v): string => (int)($v['archiviert'] ?? 0) ? 'archiv' : (in_array($v['status'], ['unterschrieben', 'uebertragen', 'abgebrochen'], true) ? 'erledigt' : 'offen');
+        $farbe = ['wartet' => 'gelb', 'am_pad' => 'blau', 'unterschrieben' => 'gruen', 'uebertragen' => 'gruen', 'fehler' => 'rot', 'abgebrochen' => 'grau'];
+        $zahl = ['offen' => 0, 'erledigt' => 0, 'archiv' => 0];
+        foreach ($offene as $v) $zahl[$gruppe($v)]++;
+        $links = '<aside class="vg-spalte us-links" id="vg-spalte"><div class="vg-kopf"><h2>Vorgänge</h2><a class="ib" href="' . $h(sg_basis()) . '/" title="Liste aktualisieren" aria-label="Liste aktualisieren">' . self::DREH . '</a></div>'
+            . '<div class="vg-reiter" role="tablist">';
+        foreach (['offen' => 'Offen', 'erledigt' => 'Erledigt', 'archiv' => 'Archiv', 'alle' => 'Alle'] as $id => $text) {
+            $links .= '<button type="button" class="vg-tab' . ($id === 'offen' ? ' on' : '') . '" role="tab" aria-selected="' . ($id === 'offen' ? 'true' : 'false') . '" data-vg-reiter="' . $id . '">' . $text
+                . '<span class="n">' . ($id === 'alle' ? count($offene) : $zahl[$id]) . '</span></button>';
+        }
+        $links .= '</div><input type="search" id="vg-links-suche" placeholder="Name oder Dokument suchen" autocomplete="off" aria-label="Vorgänge durchsuchen">'
+            . '<div class="vg-chips" role="group" aria-label="Dokumentart"><button type="button" class="vg-chip on" data-vg-art="" aria-pressed="true">Alle</button>';
+        foreach (Seite::ARTEN as $k => $l) $links .= '<button type="button" class="vg-chip" data-vg-art="' . $h($k) . '" aria-pressed="false">' . $h(strtok($l, ' -') ?: $l) . '</button>';
+        $links .= '</div><div class="vg-liste">';
+        foreach ($offene as $v) {
+            $links .= '<div class="vg-zeile us-vz ' . ($farbe[$v['status']] ?? 'grau') . ($v['status'] === 'am_pad' ? ' am-pad aktiv' : '') . '" data-status="' . $h($v['status']) . '" data-gruppe="' . $gruppe($v) . '" data-art="' . $h($v['art']) . '"'
+                . ' data-suche="' . $h(mb_strtolower($v['patient'] . ' ' . $v['titel'])) . '"' . ($gruppe($v) === 'offen' ? '' : ' hidden') . ($v['quelle'] === 'kasse' ? ' data-ref="' . $h((string)$v['quelle_ref']) . '"' : '') . '>'
+                . '<div class="vg-zeile-kopf"><span><strong>' . $h($v['patient']) . '</strong><small>' . $h($v['titel']) . ' · ' . $h(self::datum((int)$v['erstellt'])) . '</small></span>'
+                . '<span class="us-status s-' . $h($v['status']) . '">' . $h(self::STATUS_KURZ[$v['status']] ?? (Seite::STATI[$v['status']] ?? $v['status'])) . '</span></div>'
+                . ($v['meldung'] !== '' ? '<small>' . $h($v['meldung']) . '</small>' : '')
                 // Live-Vorschau des Pads (Vorschlag A): app.js lädt Bild und Stand alle 1,5 s.
                 . ($v['status'] === 'am_pad' ? '<div class="us-padvorschau" data-vorschau="' . $h(sg_basis() . '/pad-vorschau/' . (int)$v['id']) . '"><img alt="Was der Patient gerade am Pad sieht" hidden><div class="us-pv-stand muted klein-text"><span class="us-pv-punkt"></span><span class="us-pv-text">Pad wird verbunden …</span></div></div>' : '')
-                . '<div class="aktionen">' . self::aktionen($v, $csrfFeld, $darfVorgang, true) . '</div></div>';
+                . '<div class="vg-fuss"><span class="vg-aktionen">' . self::aktionen($v, $csrfFeld, $darfVorgang, true) . '</span></div></div>';
         }
-        $links .= '</aside>';
+        $links .= '</div><p class="vg-leer" id="vg-links-leer"' . ($zahl['offen'] ? ' hidden' : '') . '>' . ($offene ? 'Keine Vorgänge in dieser Ansicht.' : 'Keine Vorgänge in den letzten Tagen. Rechts einen neuen anlegen.') . '</p>'
+            . '<p class="muted klein-text">Vorgänge der letzten 7 Tage. Ältere und die Suche über alles stehen unter <a href="' . $h(sg_basis()) . '/vorgaenge">Vorgänge</a>.</p></aside>';
         // Patient aus T2med oder der Kasse: Kasten oben rechts (JS blendet ihn ein und das Patientenfeld im Formular aus).
         $rechts = '';
         // Patientenkarte (Entwurf B3, Bauteil der Basis, docs/MODUL-GESTALTUNG.md): ohne Patient mit Namensfeld, sonst Name groß,
@@ -209,8 +234,8 @@ final class Ansicht {
         return $o . '</tbody></table><p class="muted" id="vg-leer" hidden>Kein Vorgang passt zu Suche und Filtern.</p></section>';
     }
 
-    private static function symbolKnopf(string $csrfFeld, string $aktion, int $id, string $symbol, string $titel, string $frage, bool $rot = false): string {
-        return '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . $id . '"><button class="ib' . ($rot ? ' rot' : '') . '" type="submit" title="' . sg_h($titel) . '" aria-label="' . sg_h($titel) . '"'
+    private static function symbolKnopf(string $csrfFeld, string $aktion, int $id, string $symbol, string $titel, string $frage, bool $rot = false, bool $haupt = false): string {
+        return '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . $id . '"><button class="ib' . ($rot ? ' rot' : '') . ($haupt ? ' haupt' : '') . '" type="submit" title="' . sg_h($titel) . '" aria-label="' . sg_h($titel) . '"'
             . ($frage !== '' ? ($rot ? ' data-loeschen="Wirklich löschen?"' : ' data-bestaetigen="' . sg_h($frage) . '"') : '') . '>' . $symbol . '</button></form> ';
     }
 
@@ -317,6 +342,13 @@ final class Ansicht {
     private const LISTE = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>';
     private const ZAHNRAD = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>';
     private const STIFT = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
+    /** Kurze Statuswörter für die schmale Vorgangsspalte. */
+    private const STATUS_KURZ = ['wartet' => 'Wartet', 'am_pad' => 'Am Pad', 'unterschrieben' => 'Unterschrieben', 'uebertragen' => 'Abgelegt', 'fehler' => 'Fehler', 'abgebrochen' => 'Abgebrochen'];
+    private const AUGE = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+    private const SENDEN = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>';
+    private const ZURUECK = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14l-5-5 5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>';
+    private const KREUZ = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    private const DREH = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 01-15.5 6.2M3 12A9 9 0 0118.5 5.8"/><path d="M18 2v4h-4M6 22v-4h4"/></svg>';
     private const ARCHIV = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg>';
     private const EDITOR = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
     private const HERUNTER = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';

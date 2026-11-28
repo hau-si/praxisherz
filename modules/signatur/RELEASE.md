@@ -1,9 +1,13 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.56
+
+- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): `GET /signatur/hinweise` liefert mit dem Recht „vorgaenge“ die Zahl der Vorgänge, die auf die Unterschrift warten, und der Vorgänge mit Fehler. Daraus entstehen die Karte „Mein Überblick“, der Zähler neben „Signatur“ in der Seitenleiste und die Zahl im Titel des Browser-Tabs. Nur Zahlen, keine Patientennamen. Braucht Basis 0.22.0-beta.73.
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.55
 
-- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): `GET /signatur/hinweise` liefert mit dem Recht „vorgaenge“ die Zahl der Vorgänge, die auf die Unterschrift warten, und der Vorgänge mit Fehler. Daraus entstehen die Karte „Mein Überblick“, der Zähler neben „Signatur“ in der Seitenleiste und die Zahl im Titel des Browser-Tabs. Nur Zahlen, keine Patientennamen. Braucht Basis 0.22.0-beta.72.
-- Mit Tests geprüft, nicht auf der VM.
+- **Vorgangsspalte der Startseite neu (wie in der Kasse, Wahl des Nutzers):** 380 px breit; Reiter Offen | Erledigt | Archiv | Alle mit Anzahl, Suche nach Name oder Dokument, Chips nach Dokumentart, Drehpfeil. Jede Zeile hat einen farbigen Seitenstreifen (gelb wartet, blau am Pad, grün unterschrieben/abgelegt, rot Fehler, grau abgebrochen). Alle Aktionen sind runde Symbolknöpfe im selben Stil: Ansehen, **Zum Pad senden** (grün hervorgehoben), Vom Pad nehmen, **Abbrechen** (am Pad), Archivieren bzw. Zurückholen, Löschen mit Rückfrage. Archivierte Vorgänge der letzten 7 Tage stehen im Reiter „Archiv“. Braucht Basis 0.22.0-beta.72. Mit Tests und im Vorschau-Browser geprüft, nicht auf der VM und nicht mit Pad.
 
 ## 0.1.0-beta.54
 
