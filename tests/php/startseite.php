@@ -48,7 +48,7 @@ function test_startseite_kacheln_und_guthaben(): void {
     check(str_contains($p, 'Letzte Sicherung') && str_contains($p, 'in Ordnung') && str_contains($p, 'href="/verwaltung/sicherung"'), 'Sicherungs-Kachel');
     check(str_contains($p, '12,50 €') && str_contains($p, 'Guthaben Letterxpress') && str_contains($p, 'Guthaben seven.io') && str_contains($p, '3,20 €') && str_contains($p, '<div class="tile warn">'), 'Guthaben (unter 5 € = gelb)');
     check(substr_count($p, 'title="Guthaben jetzt abfragen"') === 2 && str_contains($p, 'name="zurueck" value="start"') && str_contains($p, 'name="id" value="sms"'), 'Aktualisieren-Knöpfe');
-    check(substr_count($p, "class=\"h-ico\"") === 3, "Symbole vor den Überschriften: " . substr_count($p, "class=\"h-ico\""));
+    check(substr_count($p, "class=\"h-ico\"") === 4, "Symbole vor den Überschriften: " . substr_count($p, "class=\"h-ico\""));
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 'guthaben', 'id' => 'sms', 'zurueck' => 'start']);
     check($r->status === 303 && $r->header('Location') === '/' && req_v($env) === ['action' => 'pruefen', 'art' => 'guthaben', 'id' => 'sms'], 'Abfrage des seven.io-Guthabens mit Rücksprung zur Startseite');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 'guthaben', 'id' => '']);
@@ -112,7 +112,7 @@ function test_was_ist_neu(): void {
     check((new \Kienzle\Core\Neuigkeiten($datei . '.fehlt'))->stand() === '', 'fehlende Datei ist kein Fehler');
     // Die mitgelieferte Datei ist gültig und gehört zur aktuellen Version der Basis.
     $echt = new \Kienzle\Core\Neuigkeiten(dirname(__DIR__, 2) . '/core/neuigkeiten.json');
-    check($echt->stand() !== '' && version_compare($echt->stand(), trim((string)file_get_contents(dirname(__DIR__, 2) . '/core/VERSION')), '<=') && count($echt->seit(null, [], false)) >= 1, 'core/neuigkeiten.json lesbar, nicht neuer als core/VERSION');
+    check($echt->stand() !== '' && version_compare($echt->stand(), trim((string)file_get_contents(dirname(__DIR__, 2) . '/core/VERSION')), '<=') && count($echt->seit(null, ['tasks', 'kasse', 'fax'], true)) >= 1, 'core/neuigkeiten.json lesbar, nicht neuer als core/VERSION');
 
     $env = new Env();
     [$bert] = $env->user('bert');
