@@ -64,8 +64,47 @@ class Zeiten(unittest.TestCase):
             {'id': 'e2', 'art': 'fortbildung', 'titel': 'Fortbildung', 'von': T[5], 'bis': T[5], 'telefon': False, 'ansage': 'x'},
             {'id': 'e3', 'art': 'urlaub', 'titel': 'Alt', 'von': '2000-01-01', 'bis': '2000-01-02', 'telefon': True, 'ansage': 'alt'},
         ])))
-        self.assertIn('2 Ansagen', self.lauf())
         kzf = self.t / 'daten' / 'kienzlefon'
+        # Piper nicht eingerichtet: nichts versuchen (sonst legte jeder Lauf einen Vorgang „Technischer Fehler“ an), Wochenzeiten trotzdem.
+        bereit = self.t / 'daten' / 'piper' / 'bereit.json'
+        bereit.unlink()
+        aus = self.lauf()
+        self.assertIn('Piper ist nicht eingerichtet', aus)
+        self.assertIn('Wochenzeiten übernommen', aus)
+        self.assertEqual([d.name for d in (kzf / 'ansagen-master' / 'sonderansagen').iterdir()], [])
+        self.assertEqual(list((kzf / 'spool' / 'error').glob('*')) if (kzf / 'spool' / 'error').is_dir() else [], [])
+        self.assertFalse((kzf / 'zeiten-stand.json').exists())
+        # Google-Schlüssel gespeichert und Piper nicht eingerichtet: Google spricht; mit Piper gilt wieder die Auswahl. (Kein Aufruf bei Google.)
+        code = ('import sys, json\nfrom importlib.machinery import SourceFileLoader\n'
+                f'z = SourceFileLoader("zeiten_abgleich", {str(MODUL / "lib/zeiten-abgleich")!r}).load_module()\n'
+                'lade = z.anlage._kienzlefon()[2]\n'
+                'print(z.sprachausgabe_abgleichen(lade(z.anlage.KZF_CONFIG), lade).tts.engine)\n')
+
+        def wirksam() -> str:
+            r = subprocess.run([sys.executable, '-B', '-c', code], capture_output=True, text=True, env={**self.env, 'KIENZLE_PIPER_UMGEBUNG': '1'})
+            self.assertEqual(r.returncode, 0, r.stderr[-800:])
+            return r.stdout.strip()
+
+        (self.t / 'daten' / 'anlage.json').write_text(json.dumps({'kienzlefon': {'tts': 'piper'}}))
+        self.assertEqual(wirksam(), 'piper')
+        (kzf / 'google-tts.conf').write_text('API_KEY=nurtest\n')
+        self.assertEqual(wirksam(), 'google')
+        self.assertEqual(tomllib.loads((kzf / 'kienzlefon.toml').read_text())['tts']['engine'], 'google')
+        bereit.write_text('{}')
+        self.assertEqual(wirksam(), 'piper')
+        self.assertEqual(tomllib.loads((kzf / 'kienzlefon.toml').read_text())['tts']['engine'], 'piper')
+        (kzf / 'google-tts.conf').unlink()
+        # Erzeugung scheitert: Fehler einmal, danach eine Stunde Pause für denselben Stand (die Verbindungsdatei löst oft aus).
+        haupt = self.t / 'fake' / 'piper' / '__main__.py'
+        haupt.write_text('import sys\nsys.exit("kaputt")\n')
+        r = subprocess.run([sys.executable, '-B', str(MODUL / 'lib/zeiten-abgleich')], capture_output=True, text=True, env=self.env, timeout=900)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('wartet', self.lauf())
+        haupt.write_text(FAKE_PIPER)
+        st = json.loads((kzf / 'zeiten-stand.json').read_text())
+        st['fehler']['zeit'] -= 2 * 3600
+        (kzf / 'zeiten-stand.json').write_text(json.dumps(st))
+        self.assertIn('2 Ansagen', self.lauf())
         toml = tomllib.loads((kzf / 'kienzlefon.toml').read_text())
         self.assertEqual(toml['oeffnungszeiten']['montag'], ['08:00-12:00', '14:00-18:00'])
         self.assertEqual(toml['telefonzeiten']['montag'], ['08:00-11:30'])

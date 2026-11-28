@@ -324,9 +324,14 @@ final class Anlage {
 
     public static function googleBereit(): bool { return is_file(self::$data . '/kienzlefon/google-tts.conf'); }
 
-    /** Ist die gewählte Sprachausgabe einsatzbereit (Piper/Kokoro geladen, Google mit Schlüssel)? */
+    /** Piper gewählt, aber nicht eingerichtet, und ein Google-Schlüssel gespeichert: Google spricht (lib/anlage.py, sprachausgabe_wirksam). */
+    public static function googleErsatz(): bool {
+        return (self::laden()['kienzlefon']['tts'] ?? 'piper') === 'piper' && !self::piperBereit() && self::googleBereit();
+    }
+
+    /** Ist die gewählte Sprachausgabe einsatzbereit (Piper/Kokoro geladen, Google mit Schlüssel; statt fehlendem Piper auch Google)? */
     public static function ttsBereit(): bool {
-        return match (self::laden()['kienzlefon']['tts'] ?? 'piper') { 'google' => self::googleBereit(), 'kokoro' => self::kokoroBereit(), default => self::piperBereit() };
+        return match (self::laden()['kienzlefon']['tts'] ?? 'piper') { 'google' => self::googleBereit(), 'kokoro' => self::kokoroBereit(), default => self::piperBereit() || self::googleBereit() };
     }
 
     public static function ansagenAnzahl(): int { return count(glob(self::$data . '/kienzlefon/ansagen/*.g722') ?: []); }
