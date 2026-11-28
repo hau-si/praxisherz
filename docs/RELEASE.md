@@ -1,11 +1,18 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.68
+## 0.22.0-beta.69
 
 - **Einheitliche Knöpfe (Entwurf A, Wahl des Nutzers am 28.11.2026):** neues Bauteil `.ib` in `core.css` (runder Symbolknopf, 34 px; `.ib.rot` für Löschen, `.ib.klein`) und **Löschen mit doppelter Absicherung** in `core.js`: Ein Knopf mit `data-loeschen="Frage"` zeigt beim ersten Klick an der Stelle „Wirklich löschen?“ mit ✓ und ✕; erst ✓ führt die Aktion aus (Formulare und Knöpfe mit eigenem Skript, auch per Tastatur, Esc bricht ab). Gilt für alle Module über den Rahmen der Basis.
 - Basis-Seiten: Entfernen/Trennen bei Verbindungen, Diensten, Druckern, Arbeitsplätzen und Passkeys fragen jetzt so nach.
 - Regeln in `docs/MODUL-GESTALTUNG.md` (Abschnitt „Knöpfe für Aktionen“).
 - Mit Tests geprüft; die Rückfrage selbst (JavaScript) im Vorschau-Browser, **nicht auf der VM**.
+
+## 0.22.0-beta.68
+
+- **Praxis → Öffnungszeiten → Regelmäßige Zeiten (Entwurf A, Wahl des Nutzers):** Zeiten dürfen frei getippt werden, z. B. „8-12, 13-16 uhr“, „8 bis 12 Uhr und 14.30–18 h“ oder „8-12/14-18“; beim Verlassen des Feldes schreibt die Seite sie einheitlich um („✓ umgeschrieben zu 08:00-12:00, 13:00-16:00“), Unlesbares wird sofort rot angemerkt. Der Server versteht dieselben Schreibweisen (auch ohne JavaScript).
+- Je Tag ein Knopf **„Kopieren“**: Zieltage anklicken, wahlweise mit Telefonzeiten, „Übertragen“; die übernommenen Zeilen sind markiert und werden mit „Speichern“ gespeichert.
+- Gleiche Regeln in `core.js` und `Zeiten::fenster` (Test `tests/core/test_zeiten_js.py`). `core.css`/`core.js` mit neuer Versionsnummer.
+- Mit Tests und in Chromium (Tippen, Umschreiben, Kopieren) geprüft, **nicht auf der VM**.
 
 ## 0.22.0-beta.67
 

@@ -174,15 +174,27 @@ final class ZeitenSeite {
 
     // ---- Regelmäßige Zeiten -----------------------------------------------------------------------------------------
 
+    /**
+     * Regelmäßige Zeiten (Entwurf A, Wahl des Nutzers): freie Eingabe wie „8-12, 13-16 uhr“, beim Verlassen des Feldes einheitlich
+     * umgeschrieben (core.js, data-zeiten); je Tag „Kopieren“ auf andere Tage, wahlweise mit Telefonzeiten. Ohne JavaScript prüft der Server.
+     */
     public function wocheSeite(?string $fehler, ?array $eingabe): string {
         $w = $eingabe ?? $this->z->woche();
-        $t = '<table class="zt-tab"><tr><th>Tag</th><th>Sprechzeiten</th><th>Telefonzeiten</th></tr>';
+        $kurz = ['mo' => 'Mo', 'di' => 'Di', 'mi' => 'Mi', 'do' => 'Do', 'fr' => 'Fr', 'sa' => 'Sa', 'so' => 'So'];
+        $feld = fn(string $art, string $k, string $name, string $leer) => '<input name="' . $art . '[' . $k . ']" value="' . V::h($w[$art][$k] ?? '') . '" placeholder="' . $leer
+            . '" aria-label="' . V::h(($art === 'sprech' ? 'Sprechzeiten ' : 'Telefonzeiten ') . $name) . '" data-zeiten data-tag="' . $k . '" data-art="' . $art . '"><span class="zt-hinweis" aria-live="polite"></span>';
+        $t = '<table class="zt-tab zt-woche"><tr><th>Tag</th><th>Sprechzeiten</th><th>Telefonzeiten</th><th><span class="sr-only">Kopieren</span></th></tr>';
         foreach (Zeiten::TAGE as $k => $name) {
-            $t .= '<tr><th scope="row">' . V::h($name) . '</th><td><input name="sprech[' . $k . ']" value="' . V::h($w['sprech'][$k] ?? '') . '" placeholder="geschlossen" aria-label="Sprechzeiten ' . V::h($name) . '"></td>'
-                . '<td><input name="telefon[' . $k . ']" value="' . V::h($w['telefon'][$k] ?? '') . '" placeholder="wie Sprechzeiten" aria-label="Telefonzeiten ' . V::h($name) . '"></td></tr>';
+            $ziele = '';
+            foreach ($kurz as $z => $kz) if ($z !== $k) $ziele .= '<label class="zt-chip"><input type="checkbox" value="' . $z . '" data-kopie-ziel> ' . $kz . '</label>';
+            $t .= '<tr><th scope="row">' . V::h($name) . '</th><td>' . $feld('sprech', $k, $name, 'geschlossen') . '</td><td>' . $feld('telefon', $k, $name, 'wie Sprechzeiten') . '</td>'
+                . '<td><details class="zt-kopie" data-kopie="' . $k . '"><summary>⧉ Kopieren</summary><div class="zt-kopie-fenster"><strong>' . V::h($name) . ' übertragen auf</strong>'
+                . '<div class="zt-chips">' . $ziele . '</div><label class="check"><input type="checkbox" data-kopie-telefon checked> mit Telefonzeiten</label>'
+                . '<p class="zt-kopie-knoepfe"><button type="button" data-kopie-los>Übertragen</button> <button type="button" class="secondary" data-kopie-zu>Abbrechen</button></p></div></details></td></tr>';
         }
         $t .= '</table>';
-        return $this->kopf('woche') . V::error($fehler) . '<section class="card"><h2>Regelmäßige Zeiten</h2><p class="muted">Mehrere Zeiträume mit Komma trennen, z. B. 08:00-12:00, 14:00-18:00. '
+        return $this->kopf('woche') . V::error($fehler) . '<section class="card"><h2>Regelmäßige Zeiten</h2><p class="muted">Einfach tippen, z. B. <strong>8-12, 13-16 Uhr</strong> – '
+            . 'Praxisherz schreibt es beim Verlassen des Feldes einheitlich um. Mit „Kopieren“ übernimmt man die Zeiten eines Tages auf andere Tage; gespeichert wird erst mit „Speichern“. '
             . 'Sprechzeiten leer = geschlossen. Telefonzeiten leer = wie Sprechzeiten; außerhalb der Telefonzeiten nimmt das Sprachmenü nur Anliegen auf.</p>'
             . $this->form('woche', $t . '<p><button>Speichern</button></p>') . '</section>';
     }

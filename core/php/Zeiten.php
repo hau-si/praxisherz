@@ -112,8 +112,10 @@ final class Zeiten {
     public static function fenster(string $text, string $was): array {
         $out = [];
         $letztes = -1;
-        foreach (preg_split('/[,;]+/', $text) ?: [] as $teil) {
-            $teil = str_replace(['–', '—', ' ', 'Uhr', 'bis'], ['-', '-', '', '', '-'], trim($teil));
+        // Freie Schreibweisen: „8-12, 13-16 uhr“, „8 bis 12 Uhr und 14.30–18 h“ (gleiche Regeln in core.js, zeitenNormal)
+        foreach (preg_split('/[,;\/]+|\bund\b/u', mb_strtolower($text)) ?: [] as $teil) {
+            $teil = str_replace(['–', '—', 'bis'], '-', trim($teil));
+            $teil = preg_replace('/uhr|h\b|\s+/u', '', $teil) ?? '';
             if ($teil === '') continue;
             if (!preg_match('/^(\d{1,2})(?:[:.](\d{2}))?-(\d{1,2})(?:[:.](\d{2}))?$/D', $teil, $m)) throw new Problem($was . ': bitte so eingeben: 08:00-12:00, 14:00-18:00.', 422);
             $a = (int)$m[1] * 60 + (int)($m[2] ?? 0); $b = (int)$m[3] * 60 + (int)($m[4] ?? 0);
