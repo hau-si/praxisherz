@@ -47,7 +47,8 @@ class Vorlage(unittest.TestCase):
         # Port 80 leitet nur weiter: keine Inhalte, keine Module, unbekannte Namen ohne Antwort.
         port80 = self.conf.split('listen 443 ssl default_server;')[0]
         self.assertIn('    listen 80 default_server;\n    listen [::]:80 default_server;\n    server_tokens off;\n    access_log off;\n    return 444;\n}', port80)
-        self.assertIn('    listen 80;\n    listen [::]:80;\n    server_name kienzle.example.org 192.0.2.5;\n    server_tokens off;\n    access_log off;\n    return 301 https://$host$request_uri;\n}', port80)
+        self.assertIn('    listen 80;\n    listen [::]:80;\n    server_name kienzle.example.org 192.0.2.5;\n    server_tokens off;\n    access_log off;\n'
+                      '    return 301 https://$host$request_uri;\n}', port80)
         self.assertNotIn('location', port80)
         self.assertNotIn('fastcgi_pass', port80)
         self.assertEqual(self.conf.count('listen 80'), 2)
@@ -214,7 +215,8 @@ class EchtesNginx(unittest.TestCase):
                             '-days', '1', '-subj', '/CN=kienzle.example.org'], check=True, capture_output=True)
             conf = nginx.render(HOSTS, manifest.check_all(ROOT / 'modules')).replace(nginx.CA_DIR + '/', tmp + '/')
             # Nur für die Prüfung: hoher Port ohne IPv6 (Testumgebung), http2-Schalter erst ab nginx 1.25
-            conf = re.sub(r'\n\s*listen \[::\]:(443|80)[^\n]*', '', conf).replace('listen 443', 'listen 127.0.0.1:18443').replace('listen 80', 'listen 127.0.0.1:18080').replace('    http2 on;\n', '')
+            conf = re.sub(r'\n\s*listen \[::\]:(443|80)[^\n]*', '', conf).replace('listen 443', 'listen 127.0.0.1:18443')
+            conf = conf.replace('listen 80', 'listen 127.0.0.1:18080').replace('    http2 on;\n', '')
             (t / 'site.conf').write_text(conf.replace('include fastcgi_params;', 'include /etc/nginx/fastcgi_params;'))
             (t / 'nginx.conf').write_text(f'pid {tmp}/nginx.pid; error_log stderr; events {{}} http {{ access_log off; client_body_temp_path {tmp}; '
                                           f'fastcgi_temp_path {tmp}; proxy_temp_path {tmp}; include /etc/nginx/mime.types; include {tmp}/site.conf; }}\n')
