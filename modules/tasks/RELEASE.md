@@ -1,5 +1,13 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.6
+
+- **Pinnwand im Team** (Wahl des Nutzers: Entwurf C): Im Reiter „Team“ hat jeder Arbeitsplatz eine Pinnwand für Notizen an die nächste Person („+ Notiz“). Eine Notiz bleibt hängen, bis jemand sie abhakt; die Notizen des eigenen Arbeitsplatzes stehen auch oben auf „Meine Aufgaben“. Abgehaktes wird nach 30 Tagen gelöscht. Bitte keine Patientennamen eintragen.
+- **Geräteakte** (Wahl des Nutzers: Entwurf A): Jedes Gerät hat eine eigene Seite mit den Reitern Stammdaten, Dokumente und Wartungen. Unter „Dokumente“ lassen sich PDF ablegen (Bedienungsanleitung, Prüfprotokoll, Einweisungsnachweis; je Datei höchstens 7 MB, 30 je Gerät) – per Hineinziehen oder Auswahl. Lesen dürfen alle mit Zugang, ändern nur mit dem Recht „Gerätebuch pflegen“.
+- **QR-Etikett:** „Etikett drucken“ in der Geräteakte erzeugt ein Etikett mit Name, Standort, Seriennummer, nächster Wartung und einem QR-Code, der nach der Anmeldung die Geräteakte öffnet.
+- Datenbank Version 3 (Tabellen `notizen`, `dokumente`); die Dokumente liegen im Datenordner des Moduls und sind in der Sicherung enthalten.
+- Mit Tests und im Browser der lokalen Vorschau geprüft (Hochladen, Etikett). **Nicht auf der VM**: Hochladen hinter echtem nginx, Scannen des Etiketts mit einem Handy, Ausdruck.
+
 ## 0.1.0-beta.5
 
 - **Rechte-Vorlage:** Die Rechte für die tägliche Arbeit sind als Vorschlag für die Gruppe MFA gekennzeichnet (`mfa = true`, Basis ab 0.22.0-beta.78). An bestehenden Rechten ändert sich nichts.

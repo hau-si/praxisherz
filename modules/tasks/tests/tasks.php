@@ -168,16 +168,46 @@ check($erg['neu'] + $erg['vorhanden'] === 3 && $erg['neu'] >= 2 && $mt && (int)$
 check(KienzleTasks\Muster::uebernehmen('impfstoffe', "funktion:$impf") === ['neu' => 0, 'vorhanden' => 3] && KienzleTasks\Muster::uebernehmen('impfstoffe', 'alle')['neu'] === 3, 'Muster: am selben Ort nicht doppelt, an anderem Ort neu');
 foreach (KienzleTasks\Muster::VORLAGEN as $mk => $mv) foreach ($mv['aufgaben'] as $m) check(isset(Aufgaben::INTERVALLE[$m[1]]) && mb_strlen($m[0]) <= 120 && $m[1] !== 'tage' && $m[1] !== 'einmal', "Muster $mk: gültige Aufgabe " . $m[0]);
 
-// Umstellung einer Datenbank von Version 1 (beta.1 bis beta.3) auf Version 2: Spalten für Messwert und Notiz, Tabelle Einstellungen
+// Pinnwand: Notizen je Arbeitsplatz, bleiben bis zum Abhaken
+check(fehler(fn() => KienzleTasks\Notizen::anlegen(999, 'x', $anna), 'Arbeitsplatz') && fehler(fn() => KienzleTasks\Notizen::anlegen($empfang, '  ', $anna), 'fehlt'), 'Notiz: Arbeitsplatz und Text nötig');
+$n1 = KienzleTasks\Notizen::anlegen($empfang, 'Toner fast leer, Ersatz bestellt.', $anna, time() - 3600);
+$n2 = KienzleTasks\Notizen::anlegen($empfang, 'Schlüssel liegt im Fach.', $anna);
+$of = KienzleTasks\Notizen::offen();
+check(array_column($of[$empfang], 'id') == [$n1, $n2] && !isset($of[$labor]) && KienzleTasks\Notizen::anzahl() === 2, 'offene Notizen je Arbeitsplatz, älteste zuerst');
+KienzleTasks\Notizen::erledigen($n1, ['login' => 'ben', 'name' => 'Ben Beispiel']);
+check(fehler(fn() => KienzleTasks\Notizen::erledigen($n1, $anna), 'schon abgehakt') && KienzleTasks\Notizen::anzahl() === 1 && KienzleTasks\Notizen::erledigt()[0]['erledigt_name'] === 'Ben Beispiel', 'abgehakt: verschwindet, bleibt im Verlauf');
+Speicher::pdo()->exec('UPDATE notizen SET erledigt = ' . (time() - 40 * 86400) . " WHERE id = $n1");
+KienzleTasks\Notizen::anlegen($labor, 'Techniker kommt Donnerstag.', $anna);
+check((int)Speicher::pdo()->query("SELECT COUNT(*) FROM notizen WHERE id = $n1")->fetchColumn() === 0, 'alte abgehakte Notizen werden gelöscht');
+
+// Geräteakte: PDF-Dokumente
+$pdf = "%PDF-1.4\n% erfundenes Beispiel\n";
+check(fehler(fn() => Geraete::dokumentSpeichern($steri, 'x.pdf', 'kein PDF', $anna), 'Nur PDF') && fehler(fn() => Geraete::dokumentSpeichern($steri, 'x.pdf', '', $anna), 'leer')
+    && fehler(fn() => Geraete::dokumentSpeichern(99999, 'x.pdf', $pdf, $anna), 'gibt es nicht') && fehler(fn() => Geraete::dokumentSpeichern($steri, 'x.pdf', '%PDF-' . str_repeat('a', Geraete::DOK_MAX), $anna), 'zu groß'), 'Dokument: nur PDF, nicht leer, Gerät vorhanden, Größe');
+$d1 = Geraete::dokumentSpeichern($steri, 'C:\\Ablage\\Bedienungs<anleitung>.PDF', $pdf, $anna);
+$liste = Geraete::dokumente($steri);
+$dd = Geraete::dokument($d1);
+check(count($liste) === 1 && $liste[0]['titel'] === 'Bedienungs<anleitung>' && (int)$liste[0]['groesse'] === strlen($pdf) && $dd && file_get_contents($dd['pfad']) === $pdf && preg_match('#/dokumente/[0-9a-f]{64}\.pdf$#', $dd['pfad']) === 1
+    && (fileperms($dd['pfad']) & 0777) === 0600, 'Dokument gespeichert: Titel ohne Pfad und Endung, Datei unter Prüfsumme, nur für das Modul lesbar');
+$d2 = Geraete::dokumentSpeichern($steri, 'Kopie.pdf', $pdf, $anna);
+check(Geraete::dokumentLoeschen($d1) === $steri && is_file($dd['pfad']) && Geraete::dokument($d1) === null, 'gleiche Datei zweimal: beim ersten Löschen bleibt sie');
+Geraete::dokumentLoeschen($d2);
+check(!is_file($dd['pfad']) && Geraete::dokumente($steri) === [] && fehler(fn() => Geraete::dokumentLoeschen($d2), 'gibt es nicht'), 'letzter Verweis gelöscht: Datei weg');
+$q = KienzleTasks\Qr::matrix('https://praxis.example.org/tasks/geraete?geraet=1');
+check(count($q) >= 21 && count($q) === count($q[0]) && $q[0][0] === true && str_starts_with(KienzleTasks\Qr::svg('x'), '<svg'), 'QR-Code für das Etikett');
+
+// Umstellung einer Datenbank von Version 1 (beta.1 bis beta.3) auf die aktuelle Version: Spalten für Messwert und Notiz, Tabelle Einstellungen
 $alt = Speicher::pdo();
 foreach (['aufgaben' => ['mess', 'einheit', 'soll_min', 'soll_max'], 'erledigt' => ['wert', 'abweichung', 'notiz']] as $tab => $spalten) foreach ($spalten as $sp) $alt->exec("ALTER TABLE $tab DROP COLUMN $sp");
 $alt->exec('DROP TABLE einstellungen');
+$alt->exec('DROP TABLE notizen');
+$alt->exec('DROP TABLE dokumente');
 $alt->exec('PRAGMA user_version = 1');
 $vorher = (int)$alt->query('SELECT COUNT(*) FROM erledigt')->fetchColumn();
 unset($alt);
 Speicher::zuruecksetzen();
 $neu = Speicher::pdo();
-check((int)$neu->query('PRAGMA user_version')->fetchColumn() === 2 && (int)$neu->query('SELECT COUNT(*) FROM erledigt WHERE wert IS NULL AND abweichung = 0 AND notiz = \'\'')->fetchColumn() === $vorher
+check((int)$neu->query('PRAGMA user_version')->fetchColumn() === 3 && (int)$neu->query('SELECT COUNT(*) FROM notizen')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM dokumente')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM erledigt WHERE wert IS NULL AND abweichung = 0 AND notiz = \'\'')->fetchColumn() === $vorher
     && (int)$neu->query('SELECT COUNT(*) FROM aufgaben WHERE mess = 0')->fetchColumn() > 0 && Aufgaben::meldeAdressen() === [], 'Datenbank von Version 1 umgestellt, Einträge bleiben');
 
 // Einrichtungs-Überblick

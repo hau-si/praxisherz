@@ -90,6 +90,60 @@ final class Geraete {
         $p->commit();
     }
 
+    // ---- Geräteakte: Dokumente (PDF) ---------------------------------------------------------------------------------
+
+    public const DOK_MAX = 7 * 1024 * 1024;
+    public const DOK_JE_GERAET = 30;
+
+    private static function dokOrdner(): string { return Speicher::$data . '/dokumente'; }
+
+    /** @return list<array> Dokumente eines Geräts, neueste zuerst */
+    public static function dokumente(int $geraet): array {
+        $st = self::pdo()->prepare('SELECT id, geraet, titel, groesse, name, zeit FROM dokumente WHERE geraet = ? ORDER BY zeit DESC, id DESC');
+        $st->execute([$geraet]);
+        return $st->fetchAll();
+    }
+
+    /** PDF zu einem Gerät ablegen. $inhalt = rohe Bytes; geprüft werden Größe und der Dateianfang „%PDF-“. */
+    public static function dokumentSpeichern(int $geraet, mixed $titel, string $inhalt, array $wer, ?int $zeit = null): int {
+        if (!self::geraet($geraet)) throw new InvalidArgumentException('Dieses Gerät gibt es nicht mehr.');
+        $titel = Aufgaben::zeile(preg_replace('/\.pdf$/i', '', is_string($titel) ? basename(str_replace('\\', '/', $titel)) : ''), 'Titel des Dokuments', 100);
+        if ($inhalt === '') throw new InvalidArgumentException('Die Datei ist leer.');
+        if (strlen($inhalt) > self::DOK_MAX) throw new InvalidArgumentException('Die Datei ist zu groß (höchstens 7 MB).');
+        if (!str_starts_with($inhalt, '%PDF-')) throw new InvalidArgumentException('Nur PDF-Dateien. Andere Dokumente bitte zuerst als PDF speichern.');
+        if (count(self::dokumente($geraet)) >= self::DOK_JE_GERAET) throw new InvalidArgumentException('Höchstens ' . self::DOK_JE_GERAET . ' Dokumente je Gerät.');
+        $dir = self::dokOrdner();
+        if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) throw new \RuntimeException('Ablage nicht anlegbar.');
+        $datei = hash('sha256', $inhalt) . '.pdf';
+        if (file_put_contents($dir . '/' . $datei, $inhalt, LOCK_EX) !== strlen($inhalt)) throw new \RuntimeException('Datei nicht speicherbar.');
+        @chmod($dir . '/' . $datei, 0600);
+        $p = self::pdo();
+        $p->prepare('INSERT INTO dokumente (geraet, titel, datei, groesse, login, name, zeit) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$geraet, $titel, $datei, strlen($inhalt), $wer['login'], $wer['name'], $zeit ?? time()]);
+        return (int)$p->lastInsertId();
+    }
+
+    /** @return array{titel:string,pfad:string,geraet:int}|null Dokument eines noch vorhandenen Geräts */
+    public static function dokument(int $id): ?array {
+        $st = self::pdo()->prepare('SELECT d.titel, d.datei, d.geraet FROM dokumente d JOIN geraete g ON g.id = d.geraet AND g.aktiv = 1 WHERE d.id = ?');
+        $st->execute([$id]);
+        $d = $st->fetch();
+        if (!$d || !preg_match('/^[0-9a-f]{64}\.pdf$/D', (string)$d['datei']) || !is_file(self::dokOrdner() . '/' . $d['datei'])) return null;
+        return ['titel' => (string)$d['titel'], 'pfad' => self::dokOrdner() . '/' . $d['datei'], 'geraet' => (int)$d['geraet']];
+    }
+
+    public static function dokumentLoeschen(int $id): int {
+        $st = self::pdo()->prepare('SELECT geraet, datei FROM dokumente WHERE id = ?');
+        $st->execute([$id]);
+        $d = $st->fetch();
+        if (!$d) throw new InvalidArgumentException('Dieses Dokument gibt es nicht mehr.');
+        self::pdo()->prepare('DELETE FROM dokumente WHERE id = ?')->execute([$id]);
+        // Dieselbe Datei kann an mehreren Geräten hängen (gleicher Inhalt): erst löschen, wenn niemand mehr darauf zeigt.
+        $rest = self::pdo()->prepare('SELECT COUNT(*) FROM dokumente WHERE datei = ?');
+        $rest->execute([$d['datei']]);
+        if ((int)$rest->fetchColumn() === 0 && preg_match('/^[0-9a-f]{64}\.pdf$/D', (string)$d['datei'])) @unlink(self::dokOrdner() . '/' . $d['datei']);
+        return (int)$d['geraet'];
+    }
+
     /** Gerät aus dem Buch nehmen; die Wartungen bleiben in der Datenbank. */
     public static function loeschen(int $id): void { self::pdo()->prepare('UPDATE geraete SET aktiv = 0 WHERE id = ?')->execute([$id]); }
 

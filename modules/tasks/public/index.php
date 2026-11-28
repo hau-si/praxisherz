@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTasks\{Ansicht, Aufgaben, Geraete, Muster};
+use KienzleTasks\{Ansicht, Aufgaben, Geraete, Muster, Notizen};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -68,6 +68,52 @@ try {
         // Karte „Team heute“ der Startseite: nur auf Nachfrage und nur für die Praxisleitung (Recht „listen“).
         if (($_GET['team'] ?? '') === '1' && $r['listen']) $antwort['team'] = Ansicht::teamKacheln($personen);
         echo json_encode($antwort, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
+    // ---- Geräteakte: PDF hochladen (roh per fetch, nie als Formular), öffnen, Etikett ------------------------------------
+    $json = static function (array $d, int $code = 200): never {
+        http_response_code($code);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    };
+    if ($rel === '/geraete/hochladen') {
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$r['geraete']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > Geraete::DOK_MAX) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
+        $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, Geraete::DOK_MAX + 1);
+        try {
+            $name = rawurldecode((string)($_SERVER['HTTP_X_TASKS_DATEI'] ?? ''));
+            Geraete::dokumentSpeichern((int)($_GET['geraet'] ?? 0), mb_check_encoding($name, 'UTF-8') ? $name : '', $roh, $wer);
+        } catch (InvalidArgumentException $e) {
+            $json(['error' => $e->getMessage()], 422);
+        }
+        $json(['ok' => true]);
+    }
+    if (preg_match('#^/geraete/(dokument|etikett)/([0-9]{1,9})$#D', $rel, $m)) {
+        if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
+        header('Cache-Control: no-store');
+        if ($m[1] === 'dokument') {
+            $d = Geraete::dokument((int)$m[2]);
+            if (!$d) { http_response_code(404); echo 'Dokument nicht gefunden.'; exit; }
+            header('Content-Type: application/pdf');
+            header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
+            header('Content-Disposition: inline; filename="' . preg_replace('/[^A-Za-z0-9 ._-]/', '_', $d['titel']) . '.pdf"');
+            header('Content-Length: ' . filesize($d['pfad']));
+            readfile($d['pfad']);
+            exit;
+        }
+        $g = Geraete::geraet((int)$m[2]);
+        if (!$g) { http_response_code(404); echo 'Gerät nicht gefunden.'; exit; }
+        // Adresse der Geräteakte für den QR-Code: nur der eigene, geprüfte Servername.
+        $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+        if (!preg_match('/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$/D', $host)) { http_response_code(400); echo 'Servername unbekannt.'; exit; }
+        header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+        header('Content-Type: text/html; charset=utf-8');
+        echo Ansicht::etikett($g, 'https://' . $host . $base . '/geraete?geraet=' . (int)$g['id'], (string)($k->praxis()['name'] ?? ''));
         exit;
     }
 
@@ -142,6 +188,16 @@ try {
                         tk_weiter($base . '/listen' . ($id > 0 ? '?aufgabe=' . $id : ''), '', $e->getMessage());
                     }
                     tk_weiter($base . '/listen', 'aufgabe');
+                case 'notiz-neu':
+                    Notizen::anlegen((int)($_POST['platz'] ?? 0), $_POST['text'] ?? '', $wer);
+                    tk_weiter($hier, 'pin');
+                case 'notiz-erledigt':
+                    Notizen::erledigen($id, $wer);
+                    tk_weiter($hier, 'pin-weg');
+                case 'dokument-loeschen':
+                    $darf($r['geraete']);
+                    $gid = Geraete::dokumentLoeschen($id);
+                    tk_weiter($base . '/geraete?geraet=' . $gid . '&reiter=dokumente', 'dok-weg');
                 case 'muster':
                     $darf($r['listen']);
                     $erg = Muster::uebernehmen((string)($_POST['vorlage'] ?? ''), (string)($_POST['ziel'] ?? ''));
@@ -177,7 +233,7 @@ try {
                 case 'wartung':
                     $darf($r['geraete']);
                     Geraete::wartung($id, (string)($_POST['datum'] ?? ''), (string)($_POST['notiz'] ?? ''), $wer);
-                    tk_weiter($base . '/geraete?geraet=' . $id, 'wartung');
+                    tk_weiter($base . '/geraete?geraet=' . $id . '&reiter=wartungen', 'wartung');
                 case 'geraet-loeschen':
                     $darf($r['geraete']);
                     Geraete::loeschen($id);

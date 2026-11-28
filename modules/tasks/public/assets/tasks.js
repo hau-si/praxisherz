@@ -2,6 +2,33 @@
 (() => {
   'use strict';
 
+  // Geräteakte: PDF roh hochladen (Klick, Tastatur oder Hineinziehen); danach die Seite mit Meldung neu laden
+  document.querySelectorAll('[data-hochladen]').forEach((feld) => {
+    const wahl = feld.querySelector('input[type="file"]');
+    const stand = feld.querySelector('.tk-ablage-stand');
+    const csrf = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+    const sagen = (text, fehler) => { stand.hidden = false; stand.textContent = text; stand.classList.toggle('fehler', !!fehler); };
+    const senden = (datei) => {
+      if (!datei) return;
+      if (datei.size > 7 * 1024 * 1024) { sagen('Die Datei ist zu groß (höchstens 7 MB).', true); return; }
+      sagen('„' + datei.name + '“ wird hochgeladen …');
+      fetch(feld.dataset.hochladen, { method: 'POST', credentials: 'same-origin', body: datei,
+        headers: { 'Content-Type': 'application/octet-stream', 'X-Kienzle-Csrf': csrf, 'X-Tasks-Datei': encodeURIComponent(datei.name) } })
+        .then((r) => r.json().catch(() => ({ error: 'Hochladen nicht möglich.' })).then((d) => ({ ok: r.ok, d })))
+        .then(({ ok, d }) => {
+          if (!ok || d.error) { sagen(d.error || 'Hochladen nicht möglich.', true); return; }
+          window.location.href = feld.dataset.weiter + (feld.dataset.weiter.includes('?') ? '&' : '?') + 'ok=dok';
+        })
+        .catch(() => sagen('Hochladen nicht möglich. Bitte die Verbindung prüfen.', true));
+    };
+    feld.addEventListener('click', (e) => { if (e.target !== wahl) wahl.click(); });
+    feld.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); wahl.click(); } });
+    wahl.addEventListener('change', () => senden(wahl.files[0]));
+    ['dragenter', 'dragover'].forEach((n) => feld.addEventListener(n, (e) => { e.preventDefault(); feld.classList.add('ziel'); }));
+    ['dragleave', 'drop'].forEach((n) => feld.addEventListener(n, (e) => { e.preventDefault(); feld.classList.remove('ziel'); }));
+    feld.addEventListener('drop', (e) => senden(e.dataTransfer.files[0]));
+  });
+
   // Druckansicht der Listen
   document.addEventListener('click', (e) => { if (e.target.closest('[data-drucken]')) window.print(); });
 
