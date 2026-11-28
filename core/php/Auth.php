@@ -155,8 +155,11 @@ final class Auth {
     }
 
     // ---- Sitzungen ------------------------------------------------------------------------------------------------
-    /** Sitzung zum Cookie-Wert oder null. Verlängert gleitend; $stage = verlangte Stufe (null = jede). */
-    public function session(?string $token, ?string $stage = 'full'): ?array {
+    /**
+     * Sitzung zum Cookie-Wert oder null. Verlängert gleitend; $stage = verlangte Stufe (null = jede). $verlaengern = false nur für
+     * Abfragen im Hintergrund (Zähler der Seitenleiste, Restzeit): Sie dürfen die Abmeldung bei Untätigkeit nicht hinausschieben.
+     */
+    public function session(?string $token, ?string $stage = 'full', bool $verlaengern = true): ?array {
         if (!$token || !preg_match('/^[A-Za-z0-9_-]{43}$/D', $token)) return null;
         $now = self::time();
         $row = $this->db->one('SELECT s.*, u.login, u.display, u.admin AS user_admin, u.active FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?',
@@ -170,11 +173,17 @@ final class Auth {
             $this->db->query('DELETE FROM sessions WHERE token_hash=?', [$row['token_hash']]);
             return null;
         }
-        if ($row['stage'] === 'full') {
+        if ($row['stage'] === 'full' && $verlaengern) {
             $expires = min($now + ($remember ? self::REMEMBER_IDLE : $this->idleSeconds()), (int)$row['created_at'] + $max);
             $this->db->query('UPDATE sessions SET expires_at=?, last_used=? WHERE token_hash=?', [$expires, $now, $row['token_hash']]);
         }
         return $row;
+    }
+
+    /** Restzeit der vollständigen Sitzung in Sekunden, ohne sie zu verlängern; null = nicht (mehr) angemeldet. */
+    public function rest(?string $token): ?int {
+        $row = $this->session($token, 'full', false);
+        return $row ? max(0, (int)$row['expires_at'] - self::time()) : null;
     }
 
     public function logout(?string $token): void {

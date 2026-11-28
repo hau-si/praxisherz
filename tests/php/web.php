@@ -544,4 +544,81 @@ function test_personenliste_nur_fuer_module_die_sie_anfordern(): void {
         === [['login' => 'eva', 'name' => 'eva', 'gruppen' => ['MFA'], 'admin' => false, 'rechte' => []]], 'Personenliste wird nicht geprüft');
 }
 
+function test_benutzer_wechseln_und_personen_dieses_pcs(): void {
+    $env = new Env();
+    [$bert] = $env->user('bert');
+    $env->db->query('UPDATE users SET display=? WHERE id=?', ['Ben Beispiel', $bert]);
+    $env->user('carla');
+    $b = new Browser($env);
+    check(!str_contains($b->get('/anmelden')->body, 'pk-reihe') && str_contains($b->last->body, '<h1>Anmelden</h1>'), 'ohne frühere Anmeldung keine Kacheln');
+    $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check(isset($b->weitere['ph_personen']) && str_contains(implode('|', array_map(fn($h) => $h[1], $b->last->headers)), 'ph_personen=') , 'Anmeldung merkt die Person an diesem PC');
+    check(str_contains(implode('|', array_map(fn($h) => $h[1], $b->last->headers)), 'Path=/anmelden; Secure; HttpOnly; SameSite=Strict'), 'Cookie nur für die Anmeldeseite, nicht für Skripte');
+    $html = $b->get('/konto')->body;
+    check(str_contains($html, '<a class="button secondary mit-icon wechsel" href="/wechseln?weiter=%2Fkonto"') && str_contains($html, 'Benutzer wechseln</a>'), 'Knopf unten in der Seitenleiste');
+    check(preg_match('/<body[^>]* data-sitzung="1800"/', $html) === 1, 'Seite kennt die Zeit bis zur Abmeldung');
+    $alt = $b->cookie;
+    $r = $b->get('/wechseln?weiter=/konto');
+    check($r->status === 303 && $r->header('Location') === '/anmelden?wechsel=1&weiter=%2Fkonto' && $b->cookie === null, 'Wechseln meldet ab: ' . $r->header('Location'));
+    check($env->db->one('SELECT COUNT(*) AS n FROM sessions')['n'] == 0, 'Sitzung auf dem Server beendet');
+    $html = $b->follow()->body;
+    check(str_contains($html, '<h1>Wer arbeitet jetzt?</h1>') && str_contains($html, 'href="/anmelden?weiter=%2Fkonto&amp;als=bert"') && str_contains($html, '<strong>Ben Beispiel</strong>')
+        && str_contains($html, 'Jetzt kann sich die nächste Person anmelden') && str_contains($html, 'name="login"'), 'Anmeldeseite mit Kachel und normalem Formular');
+    $html = $b->get('/anmelden?weiter=/konto&als=bert')->body;
+    check(str_contains($html, '<input type="hidden" name="login" value="bert">') && str_contains($html, 'Passwort für Ben Beispiel') && str_contains($html, 'class="card pk gew" aria-current="true"')
+        && str_contains($html, '>Andere Person</a>'), 'gewählte Person: nur noch das Passwort');
+    check(!str_contains($b->get('/anmelden?als=carla')->body, 'Passwort für'), 'nur Personen dieses PCs lassen sich vorwählen');
+    $r = $b->post('/anmelden?weiter=/konto&als=bert', ['login' => 'bert', 'password' => 'falsch']);
+    check($r->status === 401 && str_contains($r->body, 'Passwort für Ben Beispiel'), 'falsches Passwort: Person bleibt gewählt');
+    $r = $b->post('/anmelden?weiter=/konto&als=bert', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check($r->header('Location') === '/konto' && $b->cookie !== null && $b->cookie !== $alt, 'nach der Anmeldung zurück an dieselbe Stelle, neue Sitzung');
+    // Zweite Person am selben PC: neueste zuerst
+    $b->get('/wechseln');
+    $b->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $b->get('/wechseln');
+    $html = $b->get('/anmelden')->body;
+    check(strpos($html, 'als=carla') !== false && strpos($html, 'als=carla') < strpos($html, 'als=bert'), 'zuletzt angemeldete Person steht vorn');
+    // Unterschrift: ein gefälschtes Cookie verrät keine Namen
+    $echt = $b->weitere['ph_personen'];
+    $b->weitere['ph_personen'] = rtrim(strtr(base64_encode('["bert","carla"]'), '+/', '-_'), '=') . '.' . str_repeat('0', 64);
+    check(!str_contains($b->get('/anmelden')->body, 'Ben Beispiel'), 'Cookie ohne gültige Unterschrift wird ignoriert');
+    $b->weitere['ph_personen'] = $echt;
+    // Gesperrtes Konto verschwindet, „nicht mehr zeigen“ löscht die Liste
+    $env->db->query('UPDATE users SET active=0 WHERE id=?', [$bert]);
+    check(!str_contains($b->get('/anmelden')->body, 'Ben Beispiel') && str_contains($b->last->body, 'als=carla'), 'gesperrte Konten erscheinen nicht');
+    $b->get('/anmelden?vergessen=1');
+    check(!isset($b->weitere['ph_personen']) && !str_contains($b->get('/anmelden')->body, 'pk-reihe'), 'Namen an diesem PC nicht mehr zeigen');
+    // Abschaltbar durch den Admin
+    $env->db->store('login_personen', '0');
+    $b->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check(!isset($b->weitere['ph_personen']), 'ausgeschaltet: nichts wird gemerkt');
+    check($b->get('/wechseln')->status === 303 && (new Browser($env))->get('/wechseln?weiter=//boese.example.org')->header('Location') === '/anmelden?wechsel=1', 'Wechseln ohne Anmeldung und mit fremdem Ziel');
+}
+
+function test_restzeit_der_sitzung_und_hintergrundabfragen(): void {
+    $env = new Env();
+    [$bert] = $env->user('bert');
+    $env->users->setAccess($bert, 'kasse', false, ['paid']);
+    $b = new Browser($env);
+    check($b->get('/sitzung/stand')->status === 401, 'ohne Anmeldung keine Restzeit');
+    $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $ablauf = fn(): int => (int)$env->db->one('SELECT expires_at FROM sessions')['expires_at'];
+    Auth::$now = time() + 600;
+    $vorher = $ablauf();
+    $j = json_decode($b->get('/sitzung/stand')->body, true);
+    check($b->last->status === 200 && $j['rest'] >= 1190 && $j['rest'] <= 1200 && $ablauf() === $vorher, 'Restzeit fragen verlängert die Sitzung nicht: ' . $b->last->body);
+    check($b->get('/_auth/kasse', ['X-Praxisherz-Hintergrund' => '1'])->status === 204 && $ablauf() === $vorher, 'Zähler der Seitenleiste halten die Sitzung nicht am Leben');
+    check($b->get('/_auth/kasse')->status === 204 && $ablauf() > $vorher, 'echte Anfragen an ein Modul verlängern');
+    Auth::$now = time() + 1200;
+    $vorher = $ablauf();
+    $j = json_decode($b->get('/sitzung/stand?bleiben=1')->body, true);
+    check($j['rest'] >= 1795 && $ablauf() > $vorher, '„Angemeldet bleiben“ verlängert: ' . $b->last->body);
+    check(str_contains((string)$b->get('/_auth/kasse')->header('X-Kienzle-Menue'), rawurlencode('"sitzung":1800')), 'Modulseiten erfahren die Zeit bis zur Abmeldung');
+    Auth::$now = time() + 1200 + 1801;
+    check($b->get('/sitzung/stand')->status === 401, 'nach Ablauf: abgemeldet');
+    Auth::$now = null;
+    $js = (string)file_get_contents(dirname(__DIR__, 2) . '/core/public/assets/core.js');
+    check(str_contains($js, "'X-Praxisherz-Hintergrund': '1'") && str_contains($js, "fetch('/sitzung/stand'") && str_contains($js, 'Angemeldet bleiben'), 'core.js: Hintergrund-Kennung und Leiste');
+}
+
 run_tests();

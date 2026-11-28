@@ -205,6 +205,8 @@ Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichne
   nur in der Karte.
 - Die Abfrage läuft auf jeder Seite (Basis und Module im Rahmen), höchstens alle 45 Sekunden je Tab, im Modul selbst und auf der Startseite immer
   frisch, dazu jede Minute, solange der Tab sichtbar ist.
+- Die Abfrage trägt die Kopfzeile `X-Praxisherz-Hintergrund: 1`; die Basis verlängert die Sitzung dafür nicht (ab 0.22.0-beta.74). Eigene Abfragen eines
+  Moduls, die ohne Zutun der Person laufen, sollten dieselbe Kopfzeile setzen, damit die Abmeldung bei Untätigkeit wirkt.
 - Nur melden, was die Person selbst betrifft und sehen darf; Rechte im Modul prüfen. **Keine Patientendaten**, möglichst nur Zahlen.
 - Leere Liste = nichts steht an. Antwortet kein Modul, bleibt die Karte verborgen. Texte werden nie als HTML eingesetzt.
 - Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in QM (`Dokumente::hinweise`), Tasks (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`) und Signatur (`Seite::hinweise`).

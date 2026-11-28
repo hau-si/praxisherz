@@ -77,6 +77,7 @@ final class Web {
         elseif ($r->method !== 'GET' && $r->method !== 'HEAD') throw new Problem('Methode nicht erlaubt.', 405);
 
         $this->token = $r->cookie(Auth::COOKIE);
+        if ($r->path === '/sitzung/stand' && $r->method === 'GET') return $this->sessionState($r);
         $this->session = $this->auth->session($this->token, null);
         $stage = $this->session['stage'] ?? null;
         $get = $r->method !== 'POST';
@@ -89,6 +90,7 @@ final class Web {
             case '/passwort-vergessen': return $get ? $this->forgotPage() : $this->forgot($r);
             case '/einrichten': return $get ? $this->setupPage($r->get('t', 60)) : $this->setup($r);
             case '/abmelden': if (!$get) return $this->logout($r); break;
+            case '/wechseln': if ($get) return $this->switchUser($r); break;
             case '/hilfe/arbeitsplatz': if ($get) return $this->workstationHelp(); break;
             case '/uhrzeit/korrigieren': if (!$get && $this->session) return $this->clockFix($r); break;
             case '/oidc/authorize': if ($get && $this->oidc && $stage !== 'full') return Response::redirect('/anmelden?weiter=/oidc/fortsetzen/' . $this->oidc->park($r->query)); break;
@@ -670,7 +672,8 @@ final class Web {
     /** auth_request: 204 mit Benutzer und Rechten für das Modul, 401 ohne Anmeldung, 403 ohne Zugang. */
     private function forward(Request $r, string $module): Response {
         if (!$this->modules->has($module)) return new Response(404);
-        $session = $this->auth->session($r->cookie(Auth::COOKIE), 'full');
+        // Zähler der Seitenleiste (core.js, Kopfzeile X-Praxisherz-Hintergrund) halten die Sitzung nicht am Leben.
+        $session = $this->auth->session($r->cookie(Auth::COOKIE), 'full', $r->header('x-praxisherz-hintergrund') !== '1');
         if (!$session) return new Response(401);
         $this->claimFirstAdmin((int)$session['user_id']);
         $access = $this->users->access((int)$session['user_id'])[$module] ?? null;
@@ -685,7 +688,7 @@ final class Web {
             ->with('X-Kienzle-Csrf', self::moduleCsrf($session['csrf'], $module))
             ->with('X-Kienzle-Bestaetigt', (string)(int)$session['confirmed_at'])
             ->with('X-Kienzle-Drucker', rawurlencode(json_encode($this->printerRoles() + ['bonbreite' => $this->bonWidth()], JSON_UNESCAPED_UNICODE)))
-            ->with('X-Kienzle-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login']))
+            ->with('X-Kienzle-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds()))
             ->with('X-Kienzle-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master(), JSON_UNESCAPED_UNICODE)))
             ->with('X-Kienzle-Arbeitsplatz', $this->arbeitsplatzKopf($r));
     }
@@ -727,14 +730,15 @@ final class Web {
      * Menü für die Seitenleiste in Modulseiten: Anwendungen des Benutzers, für Admins zusätzlich die Zähler (Updates, Module, Sicherung, Einrichtung) und
      * die offenen Einstellungen wie in der Basis. Die Zähler werden 30 Sekunden zwischengespeichert, damit die Prüfung jeder Modul-Anfrage schnell bleibt.
      */
-    private function moduleMenu(int $uid, bool $admin, string $login): string {
+    private function moduleMenu(int $uid, bool $admin, string $login, int $sitzung = 0): string {
         $apps = $meta = [];
         foreach ($this->users->access($uid) as $id => $_) {
             if (($p = $this->modules->webPath($id)) === null) continue;
             $apps[$p . '/'] = $this->modules->name($id);
             $meta[$p . '/'] = $id;
         }
-        $out = ['apps' => $apps, 'ids' => $meta, 'admin' => $admin, 'login' => $login];
+        // sitzung: Sekunden bis zur Abmeldung ohne Aktion (0 = gemerktes Gerät), für die Warnung in core.js.
+        $out = ['apps' => $apps, 'ids' => $meta, 'admin' => $admin, 'login' => $login, 'sitzung' => $sitzung];
         // Module, die melden, was ansteht (`[web] hinweise`): core.js setzt ihre Zähler in die Seitenleiste.
         $out['hinweise'] = array_keys(array_filter($meta, fn($id) => $this->modules->wantsHints($id)));
         if ($admin) {
@@ -778,18 +782,92 @@ final class Web {
     private function loginPage(?string $error = null, string $login = ''): Response {
         if (($this->session['stage'] ?? '') === 'full') return Response::redirect($this->next($this->req?->get('weiter') ?? ''));
         $weiter = $this->next($this->req?->get('weiter') ?? '');
-        $body = V::error($error)
-            . '<form method="post" action="/anmelden?weiter=' . V::h(rawurlencode($weiter)) . '" class="box">'
-            . V::input('login', 'Anmeldename', 'text', $login, 'autocomplete="username" autocapitalize="none" required autofocus')
-            . V::input('password', 'Passwort', 'password', '', 'autocomplete="current-password" required')
+        $q = '?weiter=' . rawurlencode($weiter);
+        if (($this->req?->get('vergessen') ?? '') === '1') return Response::redirect('/anmelden' . $q)->with('Set-Cookie', self::PERSONEN_COOKIE . '=; Path=/anmelden; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
+        // Entwurf A (28.11.2026): Kacheln der Personen, die zuletzt an diesem PC angemeldet waren – ein Klick, dann nur noch das Passwort.
+        $personen = $this->req ? $this->loginPersons($this->req) : [];
+        $als = $login !== '' ? $login : ($this->req?->get('als', 64) ?? '');
+        $wahl = null;
+        foreach ($personen as $p) if ($p['login'] === $als) $wahl = $p;
+        $kacheln = '';
+        if ($personen) {
+            $kacheln = '<div class="pk-reihe" role="list">';
+            foreach ($personen as $p) {
+                $kacheln .= '<a role="listitem" class="card pk' . ($wahl && $wahl['login'] === $p['login'] ? ' gew" aria-current="true' : '') . '" href="/anmelden' . V::h($q . '&als=' . rawurlencode($p['login'])) . '">'
+                    . V::avatar($p['name'], []) . '<strong>' . V::h($p['name']) . '</strong></a>';
+            }
+            $kacheln .= '</div>';
+        }
+        $body = V::error($error) . (($this->req?->get('wechsel') ?? '') === '1' && !$error ? V::notice('Abgemeldet. Jetzt kann sich die nächste Person anmelden.') : '')
+            . ($personen ? '<p class="muted">Zuletzt an diesem PC angemeldet. Ein Klick, dann das Passwort.</p>' . $kacheln : '')
+            . '<form method="post" action="/anmelden' . V::h($q . ($wahl ? '&als=' . rawurlencode($wahl['login']) : '')) . '" class="box">'
+            . ($wahl ? '<input type="hidden" name="login" value="' . V::h($wahl['login']) . '">'
+                : V::input('login', 'Anmeldename', 'text', $login, 'autocomplete="username" autocapitalize="none" required autofocus'))
+            . V::input('password', $wahl ? 'Passwort für ' . $wahl['name'] : 'Passwort', 'password', '', 'autocomplete="current-password" required' . ($wahl ? ' autofocus' : ''))
             . V::checkbox('remember', '1', 'Dieses Gerät merken (bis zu 6 Monate, nur aus diesem Netz)', false)
-            . '<button>Anmelden</button></form>'
+            . '<button>Anmelden</button>' . ($wahl ? ' <a class="button secondary" href="/anmelden' . V::h($q . '&als=-') . '">Andere Person</a>' : '') . '</form>'
             . ($this->passkeys ? '<div class="box" data-passkey-login data-next="' . V::h($weiter) . '"><p>Oder ohne Passwort:</p>'
                 . '<button type="button">Mit Passkey anmelden</button><p class="error" hidden></p></div>' : '')
             . ($this->mailReady() ? '<p class="muted"><a href="/passwort-vergessen">Passwort vergessen?</a> Ein Link zum Neusetzen kommt per E-Mail, wenn im Konto eine Adresse bestätigt ist.</p>' : '')
             . '<p class="muted">Warnt der Browser („Nicht sicher“) oder lässt sich die Adresse nicht öffnen? Dieser PC muss einmal eingerichtet werden (Zertifikat und Name): '
             . '<a href="/hilfe/arbeitsplatz">Arbeitsplatz einrichten</a>.</p>';
-        return Response::html(V::page('Anmelden', $body, null, $this->config->practice), $error ? 401 : 200);
+        if ($personen) $body .= '<p class="muted"><a href="/anmelden' . V::h($q . '&vergessen=1') . '">Diese Namen an diesem PC nicht mehr zeigen</a></p>';
+        return Response::html(V::page($personen ? 'Wer arbeitet jetzt?' : 'Anmelden', $body, null, $this->config->practice), $error ? 401 : 200);
+    }
+
+    // ---- Benutzer wechseln und Personen dieses PCs ----------------------------------------------------------------
+    private const PERSONEN_COOKIE = 'ph_personen';
+    private const PERSONEN_MAX = 6;
+
+    /** Schlüssel, mit dem die Liste der Personen dieses PCs unterschrieben wird (sonst ließen sich über das Cookie Namen erfragen). */
+    private function personenKey(): string {
+        $k = (string)($this->db->setting('personen.key') ?? '');
+        if (!preg_match('/^[0-9a-f]{64}$/D', $k)) { $k = bin2hex(random_bytes(32)); $this->db->store('personen.key', $k); }
+        return $k;
+    }
+
+    /** Anmeldenamen aus dem Cookie dieses Browsers, nur mit gültiger Unterschrift. @return list<string> */
+    private function personenLesen(Request $r): array {
+        $teile = explode('.', (string)$r->cookie(self::PERSONEN_COOKIE), 2);
+        if (count($teile) !== 2 || !hash_equals(hash_hmac('sha256', $teile[0], $this->personenKey()), $teile[1])) return [];
+        $liste = json_decode((string)base64_decode(strtr($teile[0], '-_', '+/'), true), true);
+        return array_values(array_filter(is_array($liste) ? $liste : [], fn($l) => is_string($l) && preg_match('/^[a-z0-9][a-z0-9._-]{0,63}$/D', $l)));
+    }
+
+    /** Cookie, das sich die Person an diesem PC merkt (neueste zuerst, höchstens sechs; nur für die Anmeldeseite, 6 Monate). Leer = Funktion aus. */
+    private function personenMerken(Request $r, string $login): string {
+        if (($this->db->setting('login_personen') ?? '1') !== '1') return '';
+        $liste = array_slice(array_values(array_unique([...[$login], ...$this->personenLesen($r)])), 0, self::PERSONEN_MAX);
+        $wert = rtrim(strtr(base64_encode((string)json_encode($liste)), '+/', '-_'), '=');
+        return self::PERSONEN_COOKIE . '=' . $wert . '.' . hash_hmac('sha256', $wert, $this->personenKey()) . '; Path=/anmelden; Secure; HttpOnly; SameSite=Strict; Max-Age=15552000';
+    }
+
+    /** Aktive Personen, die zuletzt an diesem PC angemeldet waren (für die Kacheln der Anmeldeseite). @return list<array{login:string,name:string}> */
+    private function loginPersons(Request $r): array {
+        if (($this->db->setting('login_personen') ?? '1') !== '1') return [];
+        $out = [];
+        foreach ($this->personenLesen($r) as $l) {
+            $u = $this->users->byLogin($l);
+            if ($u && (int)$u['active'] === 1) $out[] = ['login' => (string)$u['login'], 'name' => (string)($u['display'] !== '' ? $u['display'] : $u['login'])];
+        }
+        return $out;
+    }
+
+    /** „Benutzer wechseln“ in der Seitenleiste: abmelden und zur Anmeldeseite, danach zurück an dieselbe Stelle. Das Sitzungs-Cookie ist SameSite=Strict, fremde Seiten können das nicht auslösen. */
+    private function switchUser(Request $r): Response {
+        $weiter = $this->next($r->get('weiter'));
+        if ($this->session) {
+            if ($this->session['stage'] === 'full') $this->audit->write((string)$this->session['login'], 'abgemeldet', 'benutzer wechseln');
+            $this->auth->logout($this->token);
+        }
+        return Response::redirect('/anmelden?wechsel=1' . ($weiter !== '/' ? '&weiter=' . rawurlencode($weiter) : ''))->with('Set-Cookie', Auth::clearCookie());
+    }
+
+    /** Restzeit der Sitzung für die Warnung vor der Abmeldung (core.js). Fragt, ohne zu verlängern; „bleiben=1“ verlängert. */
+    private function sessionState(Request $r): Response {
+        if ($r->get('bleiben', 1) === '1') $this->auth->session($this->token, 'full');
+        $rest = $this->auth->rest($this->token);
+        return $rest === null ? Response::json(['rest' => 0], 401) : Response::json(['rest' => $rest]);
     }
 
     private function login(Request $r): Response {
@@ -809,7 +887,9 @@ final class Web {
             $this->db->store('next:' . hash('sha256', $result['token']), $next);
         }
         $remember = $this->auth->session($result['token'], null);
-        return Response::redirect($target)->with('Set-Cookie', Auth::cookie($result['token'], $remember ? $this->auth->cookieTtl($remember) : null));
+        $res = Response::redirect($target)->with('Set-Cookie', Auth::cookie($result['token'], $remember ? $this->auth->cookieTtl($remember) : null));
+        $merken = $remember && $result['stage'] === 'full' && $this->req ? $this->personenMerken($this->req, (string)$remember['login']) : '';
+        return $merken !== '' ? $res->with('Set-Cookie', $merken) : $res;
     }
 
     /** Angebot, die Uhr des Servers zu stellen (nur nach einem Code, der zu einer anderen Uhrzeit passt). */
@@ -870,7 +950,9 @@ final class Web {
             return $this->codePage($e->getMessage(), $e);
         }
         $next = $this->takeNext($this->token);
-        return Response::redirect($next)->with('Set-Cookie', Auth::cookie($token, $this->auth->cookieTtl($this->session)));
+        $res = Response::redirect($next)->with('Set-Cookie', Auth::cookie($token, $this->auth->cookieTtl($this->session)));
+        $merken = $this->personenMerken($r, (string)$this->session['login']);
+        return $merken !== '' ? $res->with('Set-Cookie', $merken) : $res;
     }
 
     private function logout(Request $r): Response {
@@ -1670,6 +1752,8 @@ final class Web {
         return V::error($error) . V::notice($notice) . '<form method="post" action="/verwaltung/zugang">' . V::csrf($this->session['csrf'])
             . $this->durationField('idle', 'Abmelden nach … ohne Aktion (5 Minuten bis 1 Jahr)', $this->auth->idleSeconds(), ['min', 'h', 'd'])
             . $this->durationField('max', 'Höchstdauer einer Sitzung (1 Stunde bis 1 Jahr)', $this->auth->maxSeconds(), ['h', 'd'])
+            . V::checkbox('personen', '1', 'Auf der Anmeldeseite die Personen zeigen, die zuletzt an diesem PC angemeldet waren (nur Namen, je PC im Browser gemerkt)', ($this->db->setting('login_personen') ?? '1') === '1')
+            . '<p class="muted">Zwei Minuten vor der Abmeldung erscheint oben eine Leiste mit „Angemeldet bleiben“. Unten in der Seitenleiste steht „Benutzer wechseln“.</p>'
             . '<p>Gemerkte Geräte bleiben bis zu 30 Tage ohne Nutzung und höchstens 6 Monate angemeldet, nur aus dem Netz der Anmeldung.</p><button>Speichern</button></form>';
     }
 
@@ -1684,6 +1768,7 @@ final class Web {
             $idle = self::seconds($r, 'idle', 60); $max = self::seconds($r, 'max', 3600);
             if ($idle % 60 !== 0 || $max % 3600 !== 0) throw new Problem('Die Höchstdauer einer Sitzung gibt es nur in ganzen Stunden oder Tagen.', 422);
             $this->auth->saveTimes(intdiv($idle, 60), intdiv($max, 3600));
+            $this->db->store('login_personen', $r->field('personen') === '1' ? '1' : '0');
         } catch (Problem $e) {
             return $this->securityPage($e->getMessage(), null, 'zugang');
         }
@@ -3382,6 +3467,7 @@ final class Web {
         $offen = $admin ? $this->openPaths() : [];
         foreach ($meta as $k => $m) $meta[$k]['todo'] = $m['settings'] !== null ? count(array_keys($offen, $m['settings'], true)) : 0;
         return ['apps' => $apps, 'appmeta' => $meta, 'settings' => $settings, 'login' => $this->session['login'], 'admin' => $admin, 'csrf' => $this->session['csrf'],
+            'sitzung' => (int)$this->session['remember'] === 1 ? 0 : $this->auth->idleSeconds(),
             'basis' => $this->users->basisRechte((int)$this->session['user_id']),
             'updates' => $admin && $this->updates ? $this->updates->count() : 0, 'module' => $admin && $this->store ? $this->store->count() : 0, 'sicherung' => $admin && $this->backup ? $this->backup->count() : 0,
             'pfad' => $this->req?->path ?? '', 'einrichtung' => $admin ? $this->openSteps() : 0, 'offenLogo' => $admin && $this->openSteps() > 0, 'offen' => $admin ? $this->openPaths() : []];

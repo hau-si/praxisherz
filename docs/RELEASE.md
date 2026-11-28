@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.74
+
+- **„Benutzer wechseln“** (Wunsch des Nutzers, Entwurf A): fester Knopf unten in der Seitenleiste, auf allen Seiten der Basis und der Module. Er meldet ab und führt nach der nächsten Anmeldung an dieselbe Stelle zurück.
+- **Anmeldeseite mit Personen-Kacheln:** „Wer arbeitet jetzt?“ zeigt die Personen, die zuletzt an diesem PC angemeldet waren (höchstens sechs, neueste zuerst). Ein Klick wählt die Person, dann genügt das Passwort; „Andere Person“ zeigt das normale Formular. Die Liste liegt nur im Browser dieses PCs (unterschriebenes Cookie nur für die Anmeldeseite, 6 Monate), gesperrte Konten erscheinen nicht, „Diese Namen an diesem PC nicht mehr zeigen“ löscht sie. Abschaltbar unter Einrichtung → Sicherheit → Zugang.
+- **Warnung vor der Abmeldung:** Zwei Minuten vorher erscheint oben eine gelbe Leiste mit „Angemeldet bleiben“. Die Restzeit kommt vom Server (`GET /sitzung/stand`, verlängert nicht), damit Arbeit in eingebetteten Ansichten und anderen Tabs mitzählt. Gemerkte Geräte bekommen keine Warnung.
+- Die Zähler der Seitenleiste (seit beta.73) halten die Sitzung nicht mehr am Leben: Ihre Abfragen tragen `X-Praxisherz-Hintergrund: 1`, die Anmelde-Prüfung der Module verlängert dann nicht.
+- Seiten in Modulen, die selbst laufend nachladen (z. B. Kasse-Startseite, Telefon → Anrufe), verlängern die Sitzung weiterhin; dort erscheint die Warnung deshalb nicht.
+- Mit Tests und im Browser mit nachgestellten Antworten geprüft, **nicht auf der VM und nicht hinter echtem nginx** (Weitergabe der Kopfzeile an die Anmelde-Prüfung).
+
 ## 0.22.0-beta.73
 
 - **Zähler in der Seitenleiste** (Wunsch des Nutzers): Neben jedem Modul steht auf jeder Seite, wie viel dort ansteht, z. B. neue Faxe, neue Anliegen, offene Rechnungen, offene Aufgaben. Rot, wenn etwas überfällig oder fehlgeschlagen ist, sonst gedeckt.
