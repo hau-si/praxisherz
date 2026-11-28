@@ -108,7 +108,10 @@ try {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if ($methode !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
-        echo json_encode(['hinweise' => Dokumente::hinweise($wer['login'], $r, $base)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $antwort = ['hinweise' => Dokumente::hinweise($wer['login'], $r, $base)];
+        // Karte „Team heute“ der Startseite: nur auf Nachfrage und nur mit dem Recht „vorlegen“ (sieht den Lesestand ohnehin).
+        if (($_GET['team'] ?? '') === '1' && $r['vorlegen']) $antwort['team'] = Dokumente::teamKacheln($base);
+        echo json_encode($antwort, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
 

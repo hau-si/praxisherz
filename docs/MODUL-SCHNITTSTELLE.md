@@ -211,6 +211,22 @@ Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichne
 - Leere Liste = nichts steht an. Antwortet kein Modul, bleibt die Karte verborgen. Texte werden nie als HTML eingesetzt.
 - Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in QM (`Dokumente::hinweise`), Tasks (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`) und Signatur (`Seite::hinweise`).
 
+### Kacheln für „Team heute“ (ab Basis 0.22.0-beta.75)
+
+Auf der Startseite fragt die Basis mit `?team=1`. Ein Modul darf dann zusätzlich das Feld `team` liefern – nur an Personen, die den Überblick
+über das Team haben sollen (eigene Rechteprüfung im Modul), sonst lässt es das Feld weg:
+
+```json
+{"hinweise": [], "team": [{"titel": "Aufgaben heute", "wert": "7 von 16", "text": "Labor hängt: 2 von 6", "stufe": "warn", "link": "/tasks/team",
+  "zeilen": [{"titel": "Labor", "text": "Carla Muster", "marke": "2 von 6", "stufe": "warn", "anteil": [2, 6]},
+             {"titel": "Hygieneplan, Version 4", "text": "Frist 30.11.", "marke": "2 von 5 offen", "stufe": "warn", "personen": ["Emil Muster"], "link": "/qm/dokument/4"}]}]}
+```
+
+- Je Modul höchstens 4 Kacheln mit `titel` (bis 40 Zeichen), `wert`, `text`, `stufe`, `link` und bis zu 20 `zeilen`.
+- Eine Zeile zeigt entweder einen Balken (`anteil` = erledigt, gesamt) oder Namen (`personen`, höchstens 12); `link` der Zeile ist freiwillig.
+- Nur Namen von Mitarbeitenden, **keine Patientendaten**. Die Basis legt diese Daten nicht im Browser ab.
+- Umgesetzt in Tasks (`Ansicht::teamKacheln`) und QM (`Dokumente::teamKacheln`).
+
 ## Patientenübergabe zwischen Modulen
 
 Ein Patient, der in einem Modul aus T2med geöffnet wurde (mit T2med-Kontext und Zugriffstoken), lässt sich an ein anderes Modul

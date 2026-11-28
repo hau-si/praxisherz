@@ -412,6 +412,68 @@ final class Ansicht {
         return $o . '</details></section></div>';
     }
 
+    /**
+     * Kacheln für „Team heute“ auf der Startseite der Basis (nur Praxisleitung): Besetzung der Arbeitsplätze, Aufgaben je Arbeitsplatz
+     * und Funktion, Geräte. Format in docs/MODUL-SCHNITTSTELLE.md. Keine Patientendaten, nur Namen der Mitarbeitenden.
+     * @param list<array{login:string,name:string,gruppen:list<string>}> $personen @return list<array>
+     */
+    public static function teamKacheln(array $personen): array {
+        $alle = array_values(array_filter(Aufgaben::anstehend(), fn($a) => $a['gruppe'] !== 'spaeter' || $a['rest'] <= 7));
+        $besetzung = Aufgaben::besetzung($personen);
+        $plaetze = Aufgaben::plaetze();
+        $zaehlen = static fn(array $teil): array => [count(array_filter($teil, fn($a) => $a['erledigt'])), count($teil)];
+        $stufe = static fn(int $a, int $b, bool $leer = false): string => $b === 0 || $a === $b ? 'ok' : ($a === 0 || $leer ? 'err' : 'warn');
+
+        // Besetzung: unbesetzt ist nur dann rot, wenn dort heute Aufgaben anstehen.
+        $zeilenB = [];
+        $besetzt = 0;
+        $fehlt = [];
+        $zeilenA = [];
+        $fertig = $gesamt = 0;
+        $haengt = null;
+        foreach ($plaetze as $p) {
+            $wer = $besetzung[(int)$p['id']] ?? [];
+            $teil = array_values(array_filter($alle, fn($a) => $a['art'] === 'platz' && (int)$a['ziel'] === (int)$p['id']));
+            [$a, $b] = $zaehlen($teil);
+            if ($wer) $besetzt++;
+            elseif ($b > 0) $fehlt[] = $p['name'];
+            $zeilenB[] = ['titel' => $p['name'], 'text' => $wer ? implode(', ', $wer) : 'heute niemand eingetragen', 'marke' => $wer ? 'besetzt' : 'unbesetzt', 'stufe' => $wer ? 'ok' : ($b > 0 ? 'err' : '')];
+            if ($b === 0) continue;
+            $fertig += $a; $gesamt += $b;
+            $zeilenA[] = ['titel' => $p['name'], 'text' => $wer ? implode(', ', $wer) : 'heute niemand eingetragen', 'marke' => $a . ' von ' . $b, 'stufe' => $stufe($a, $b, !$wer), 'anteil' => [$a, $b]];
+            if ($a < $b && ($haengt === null || $a / $b < $haengt[1] / $haengt[2])) $haengt = [$p['name'], $a, $b];
+        }
+        $rest = [['Alle', array_values(array_filter($alle, fn($a) => $a['art'] === 'alle')), 'gilt für das ganze Team']];
+        foreach (Aufgaben::funktionen() as $f) {
+            $namen = array_column(array_filter($personen, fn($p) => in_array($p['login'], $f['personen'], true) || ($f['gruppe'] !== '' && in_array($f['gruppe'], $p['gruppen'], true))), 'name');
+            $rest[] = [$f['name'], array_values(array_filter($alle, fn($a) => $a['art'] === 'funktion' && (int)$a['ziel'] === (int)$f['id'])), $namen ? implode(', ', $namen) : 'noch niemandem zugeordnet'];
+        }
+        foreach ($rest as [$name, $teil, $wer]) {
+            [$a, $b] = $zaehlen($teil);
+            if ($b === 0) continue;
+            $fertig += $a; $gesamt += $b;
+            $zeilenA[] = ['titel' => $name, 'text' => $wer, 'marke' => $a . ' von ' . $b, 'stufe' => $stufe($a, $b), 'anteil' => [$a, $b]];
+            if ($a < $b && ($haengt === null || $a / $b < $haengt[1] / $haengt[2])) $haengt = [$name, $a, $b];
+        }
+        $out = [];
+        if ($plaetze) {
+            $out[] = ['titel' => 'Besetzung', 'wert' => $besetzt . ' von ' . count($plaetze) . (count($plaetze) === 1 ? ' Platz' : ' Plätzen'),
+                'text' => $fehlt ? implode(', ', $fehlt) . ': niemand' : ($besetzt === count($plaetze) ? 'alle Arbeitsplätze besetzt' : 'ohne Aufgaben unbesetzt'), 'stufe' => $fehlt ? 'err' : 'ok', 'link' => self::u('/team'), 'zeilen' => $zeilenB];
+        }
+        if ($gesamt > 0) {
+            $out[] = ['titel' => 'Aufgaben heute', 'wert' => $fertig . ' von ' . $gesamt, 'text' => $haengt ? $haengt[0] . ' hängt: ' . $haengt[1] . ' von ' . $haengt[2] : 'alles erledigt',
+                'stufe' => $fertig === $gesamt ? 'ok' : 'warn', 'link' => self::u('/team'), 'zeilen' => $zeilenA];
+        }
+        $faellig = array_values(array_filter(Geraete::liste(), fn($g) => in_array($g['stufe'], ['err', 'warn'], true)));
+        $rot = count(array_filter($faellig, fn($g) => $g['stufe'] === 'err'));
+        if (Geraete::liste()) {
+            $out[] = ['titel' => 'Geräte', 'wert' => $rot > 0 ? $rot . ' überfällig' : ($faellig ? count($faellig) . ' bald fällig' : 'in Ordnung'), 'text' => $faellig ? (string)$faellig[0]['name'] : 'keine Wartung fällig',
+                'stufe' => $rot > 0 ? 'err' : ($faellig ? 'warn' : 'ok'), 'link' => self::u('/geraete'),
+                'zeilen' => array_map(fn($g) => ['titel' => (string)$g['name'], 'text' => 'Wartung fällig am ' . self::d((string)$g['naechste']), 'marke' => (string)$g['stufe_text'], 'stufe' => (string)$g['stufe']], array_slice($faellig, 0, 12))];
+        }
+        return $out;
+    }
+
     // ---- Hinweise für die Startseite der Basis ----------------------------------------------------------------------
 
     /** Was für die angemeldete Person ansteht (GET /tasks/hinweise). Keine Patientendaten. @param list<string> $gruppen @return list<array> */

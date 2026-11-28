@@ -120,6 +120,21 @@ $h = hinweise(aufruf($dir, '/tasks/hinweise', 'erika', '', 'admin'));
 check($h[0]['titel'] === 'Arbeitsplatz für heute wählen', 'Hinweis ohne Arbeitsplatz');
 check(str_contains(aufruf($dir, '/tasks/hinweise', 'anna', ''), '#CODE=403') && str_contains(aufruf($dir, '/tasks/hinweise', 'anna', 'abhaken', 'mitarbeiter', $post([])), '#CODE=405'), 'Hinweise nur mit Zugang und nur lesend');
 
+// „Team heute“ für die Startseite der Basis: nur auf Nachfrage und nur für die Praxisleitung
+$voll = static fn(string $o): array => json_decode(trim(explode("\n#CODE", $o)[0]), true) ?? [];
+check(!array_key_exists('team', $voll(aufruf($dir, '/tasks/hinweise', 'erika', '', 'admin'))), 'ohne ?team=1 keine Kacheln');
+check(!array_key_exists('team', $voll(aufruf($dir, '/tasks/hinweise?team=1', 'anna', 'abhaken'))), 'Kacheln nicht für die MFA');
+$team = $voll(aufruf($dir, '/tasks/hinweise?team=1', 'erika', '', 'admin'))['team'] ?? null;
+check(is_array($team) && array_column($team, 'titel') === ['Besetzung', 'Aufgaben heute', 'Geräte'], 'drei Kacheln: ' . json_encode($team, JSON_UNESCAPED_UNICODE));
+$bes = $team[0];
+check($bes['wert'] === '2 von 4 Plätzen' && $bes['stufe'] === 'ok' && $bes['zeilen'][0] === ['titel' => 'Empfang', 'text' => 'Ben Beispiel', 'marke' => 'besetzt', 'stufe' => 'ok']
+    && $bes['zeilen'][2]['marke'] === 'unbesetzt' && $bes['zeilen'][2]['stufe'] === '', 'Besetzung; unbesetzt ohne Aufgaben ist nicht rot: ' . json_encode($bes, JSON_UNESCAPED_UNICODE));
+$auf = $team[1];
+$labor = array_values(array_filter($auf['zeilen'], fn($z) => $z['titel'] === 'Labor'))[0] ?? [];
+check($auf['wert'] === '1 von 3' && $auf['stufe'] === 'warn' && $auf['link'] === '/tasks/team' && $labor === ['titel' => 'Labor', 'text' => 'Anna Muster', 'marke' => '1 von 1', 'stufe' => 'ok', 'anteil' => [1, 1]]
+    && str_contains($auf['text'], 'hängt: 0 von 1'), 'Aufgaben je Arbeitsplatz und Funktion mit Anteil: ' . json_encode($auf, JSON_UNESCAPED_UNICODE));
+check($team[2]['wert'] === '1 überfällig' && $team[2]['stufe'] === 'err' && $team[2]['zeilen'][0]['titel'] === 'Sterilisator „Steri 1“', 'Geräte-Kachel: ' . json_encode($team[2], JSON_UNESCAPED_UNICODE));
+
 // Versäumtes: Aufgaben, die es gestern schon gab und die niemand abgehakt hat
 $gestern = strtotime('yesterday 12:00');
 db($dir)->exec('UPDATE aufgaben SET erstellt = ' . ($gestern - 5 * 86400));

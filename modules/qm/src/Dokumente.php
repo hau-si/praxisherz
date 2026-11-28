@@ -565,6 +565,37 @@ final class Dokumente {
         return $out;
     }
 
+    /**
+     * Kachel „QM gelesen“ für „Team heute“ auf der Startseite der Basis (nur mit dem Recht „vorlegen“): je gültigem Dokument, wer es
+     * noch nicht gelesen hat. Format in docs/MODUL-SCHNITTSTELLE.md. @return list<array>
+     */
+    public static function teamKacheln(string $base, ?string $heute = null): array {
+        $heute ??= date('Y-m-d');
+        $offen = self::alle('SELECT d.id, d.titel, v.nummer, l.name, l.frist, (SELECT COUNT(*) FROM lesepflicht x WHERE x.version = l.version) AS alle
+            FROM lesepflicht l JOIN dokumente d ON d.gueltig = l.version JOIN versionen v ON v.id = l.version WHERE l.gelesen = 0 AND d.archiviert = 0 ORDER BY l.frist = \'\', l.frist, d.titel, l.name');
+        $vorgelegt = (int)self::pdo()->query('SELECT COUNT(*) FROM lesepflicht l JOIN dokumente d ON d.gueltig = l.version WHERE d.archiviert = 0')->fetchColumn();
+        if ($vorgelegt === 0) return [];
+        $dok = [];
+        $jePerson = [];
+        foreach ($offen as $z) {
+            $dok[$z['id']] ??= ['titel' => $z['titel'] . ', Version ' . (int)$z['nummer'], 'frist' => (string)$z['frist'], 'alle' => (int)$z['alle'], 'personen' => [], 'id' => (int)$z['id']];
+            $dok[$z['id']]['personen'][] = (string)$z['name'];
+            $jePerson[(string)$z['name']] = ($jePerson[(string)$z['name']] ?? 0) + 1;
+        }
+        arsort($jePerson);
+        $spaet = count(array_filter($dok, fn($d) => $d['frist'] !== '' && $d['frist'] < $heute));
+        $zeilen = [];
+        foreach (array_slice($dok, 0, 12) as $d) {
+            $ueber = $d['frist'] !== '' && $d['frist'] < $heute;
+            $zeilen[] = ['titel' => $d['titel'], 'text' => $d['frist'] !== '' ? 'Frist ' . date('d.m.', (int)strtotime($d['frist'])) : 'ohne Frist', 'personen' => array_slice($d['personen'], 0, 12),
+                'marke' => $ueber ? 'überfällig' : count($d['personen']) . ' von ' . $d['alle'] . ' offen', 'stufe' => $ueber ? 'err' : 'warn', 'link' => $base . '/dokument/' . $d['id']];
+        }
+        $namen = [];
+        foreach (array_slice($jePerson, 0, 3, true) as $n => $k) $namen[] = $n . ': ' . $k;
+        return [['titel' => 'QM gelesen', 'wert' => $offen ? count($offen) . ' offen' : 'alles gelesen', 'text' => $offen ? implode(' · ', $namen) : 'Alle vorgelegten Dokumente sind bestätigt.',
+            'stufe' => $spaet > 0 ? 'err' : ($offen ? 'warn' : 'ok'), 'link' => $base . '/handbuch', 'zeilen' => $zeilen]];
+    }
+
     /** Einrichtungs-Überblick der Basis (alles optional). */
     public static function ueberblick(): array {
         $gueltig = (int)self::pdo()->query('SELECT COUNT(*) FROM dokumente WHERE gueltig IS NOT NULL AND archiviert = 0')->fetchColumn();
