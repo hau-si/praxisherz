@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.55
+
+- **Vorgangsspalte der Startseite neu (wie in der Kasse, Wahl des Nutzers):** 380 px breit; Reiter Offen | Erledigt | Archiv | Alle mit Anzahl, Suche nach Name oder Dokument, Chips nach Dokumentart, Drehpfeil. Jede Zeile hat einen farbigen Seitenstreifen (gelb wartet, blau am Pad, grün unterschrieben/abgelegt, rot Fehler, grau abgebrochen). Alle Aktionen sind runde Symbolknöpfe im selben Stil: Ansehen, **Zum Pad senden** (grün hervorgehoben), Vom Pad nehmen, **Abbrechen** (am Pad), Archivieren bzw. Zurückholen, Löschen mit Rückfrage. Archivierte Vorgänge der letzten 7 Tage stehen im Reiter „Archiv“. Braucht Basis 0.22.0-beta.72. Mit Tests und im Vorschau-Browser geprüft, nicht auf der VM und nicht mit Pad.
+
 ## 0.1.0-beta.54
 
 - Menüwege in Hinweisen und Hilfetexten nach der neuen Seitenleiste der Basis (0.22.0-beta.71): „Einrichtung → Praxisdaten/Server/Arbeitsplätze/T2med/Verbindungen/Dienste/Sicherung/Updates/Module/Sicherheit“ statt „Praxis → …“ bzw. „Betrieb → …“. Die Suche der Seitenleiste springt mit `?suche=` in die Vorgangsliste (auch Archiv). Mit Tests geprüft, nicht auf der VM.

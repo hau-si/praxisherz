@@ -12,15 +12,15 @@ main.modul { max-width: 1400px; }
 .start-left-kopf { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .start-refresh { border: 1px solid #d9e3df; background: #fff; border-radius: 8px; width: 28px; height: 28px; line-height: 1; font-size: 16px; cursor: pointer; color: inherit; padding: 0; }
 .start-refresh:hover { background: #eaf4f0; }
-.start-grid { display: grid; grid-template-columns: minmax(290px, 350px) minmax(0, 1fr); gap: 14px; align-items: start; }
-.start-left { background: #fff; border: 1px solid #d9e3df; border-radius: 12px; padding: 10px 12px; height: calc(100vh - 190px); min-height: 520px; display: flex; flex-direction: column; box-sizing: border-box; }
+.start-grid { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 14px; align-items: start; }
+.start-left { height: calc(100vh - 190px); min-height: 520px; display: flex; flex-direction: column; box-sizing: border-box; }
 .start-right { min-width: 0; }
 .work-frame { width: 100%; height: calc(100vh - 190px); min-height: 520px; border: 0; background: transparent; display: block; }
 .start-tabs { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 8px; }
 .start-tab { border: 1px solid #d9e3df; background: #fff; border-radius: 14px; padding: 2px 6px; font-size: 12px; cursor: pointer; color: inherit; }
 .start-tab.on { background: #1f6f5c; border-color: #1f6f5c; color: #fff; }
-.inv-search { width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 8px 10px; }
-.free-entry { width: 100%; text-align: left; border: 1px dashed #b9cbc4; background: transparent; border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; cursor: pointer; color: inherit; font: inherit; }
+
+.free-entry { width: 100%; text-align: left; border: 1px dashed #b9cbc4; background: transparent; border-radius: 10px; padding: 8px 10px; margin-bottom: 0; cursor: pointer; color: inherit; font: inherit; }
 .free-entry.aktiv { border-style: solid; border-color: #1f6f5c; background: #eaf4f0; }
 .inbox-list { overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: thin; }
 .start-inv { border: 1px solid #d9e3df; border-radius: 10px; padding: 6px 8px; margin-bottom: 6px; background: #fff; }
