@@ -1,0 +1,104 @@
+<?php
+declare(strict_types=1);
+namespace KienzleTasks;
+
+/** SQLite-Datenbank des Moduls (Arbeitsplätze, Funktionen, Aufgaben, Abhak-Einträge, Wochenplan, Gerätebuch); Schema über user_version. */
+final class Speicher {
+    public static string $data = '/var/lib/kienzle/tasks';
+    private static ?\PDO $pdo = null;
+    private static string $pfad = '';
+    public const VERSION = 1;
+
+    /** Arbeitsplätze und Funktionen beim ersten Start (frei änderbar). */
+    public const PLAETZE = ['Empfang', 'Labor', 'Telefon', 'Eingriffsraum'];
+    public const FUNKTIONEN = ['Impfmanagement', 'Praxismanagement', 'Abrechnungsmanagement'];
+
+    public static function pdo(): \PDO {
+        $datei = self::$data . '/tasks.db';
+        if (self::$pdo && self::$pfad === $datei) return self::$pdo;
+        if (!is_dir(self::$data) && !mkdir(self::$data, 0700, true) && !is_dir(self::$data)) throw new \RuntimeException('Datenordner nicht anlegbar.');
+        $pdo = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
+        @chmod($datei, 0600);
+        $pdo->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000');
+        self::migrieren($pdo);
+        self::$pdo = $pdo;
+        self::$pfad = $datei;
+        return $pdo;
+    }
+
+    /** Für Tests: Verbindung schließen, damit ein anderer Datenordner gilt. */
+    public static function zuruecksetzen(): void { self::$pdo = null; self::$pfad = ''; }
+
+    private static function migrieren(\PDO $pdo): void {
+        $v = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
+        if ($v >= self::VERSION) return;
+        $pdo->beginTransaction();
+        if ($v < 1) {
+            $pdo->exec('CREATE TABLE plaetze (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, pos INTEGER NOT NULL DEFAULT 0, aktiv INTEGER NOT NULL DEFAULT 1)');
+            // gruppe: Name einer Gruppe der Basis (alle Mitglieder haben die Funktion); zusätzlich einzelne Personen in funktion_personen.
+            $pdo->exec('CREATE TABLE funktionen (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, gruppe TEXT NOT NULL DEFAULT \'\', pos INTEGER NOT NULL DEFAULT 0, aktiv INTEGER NOT NULL DEFAULT 1)');
+            $pdo->exec('CREATE TABLE funktion_personen (funktion INTEGER NOT NULL REFERENCES funktionen(id) ON DELETE CASCADE, login TEXT NOT NULL, PRIMARY KEY (funktion, login))');
+            // art: alle | platz | funktion (ziel = id); intervall: tag | woche | monat | quartal | halbjahr | jahr | tage (alle n Tage ab start)
+            $pdo->exec('CREATE TABLE aufgaben (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                titel TEXT NOT NULL,
+                hinweis TEXT NOT NULL DEFAULT \'\',
+                art TEXT NOT NULL,
+                ziel INTEGER NOT NULL DEFAULT 0,
+                intervall TEXT NOT NULL,
+                n INTEGER NOT NULL DEFAULT 0,
+                start TEXT NOT NULL DEFAULT \'\',
+                wochentage TEXT NOT NULL DEFAULT \'12345\',
+                qm_dok INTEGER NOT NULL DEFAULT 0,
+                pos INTEGER NOT NULL DEFAULT 0,
+                aktiv INTEGER NOT NULL DEFAULT 1,
+                erstellt INTEGER NOT NULL
+            )');
+            $pdo->exec('CREATE TABLE erledigt (
+                aufgabe INTEGER NOT NULL REFERENCES aufgaben(id) ON DELETE CASCADE,
+                periode TEXT NOT NULL,
+                login TEXT NOT NULL,
+                name TEXT NOT NULL,
+                kuerzel TEXT NOT NULL,
+                zeit INTEGER NOT NULL,
+                PRIMARY KEY (aufgabe, periode)
+            )');
+            $pdo->exec('CREATE INDEX erledigt_zeit ON erledigt (zeit)');
+            // Wochenplan (wochentag 1 = Montag … 7 = Sonntag) und eigene Wahl für einen Tag; die Wahl geht vor.
+            $pdo->exec('CREATE TABLE plan (login TEXT NOT NULL, wochentag INTEGER NOT NULL, platz INTEGER NOT NULL REFERENCES plaetze(id) ON DELETE CASCADE, PRIMARY KEY (login, wochentag))');
+            $pdo->exec('CREATE TABLE wahl (login TEXT NOT NULL, datum TEXT NOT NULL, platz INTEGER NOT NULL REFERENCES plaetze(id) ON DELETE CASCADE, PRIMARY KEY (login, datum))');
+            $pdo->exec('CREATE TABLE geraete (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                standort TEXT NOT NULL DEFAULT \'\',
+                seriennr TEXT NOT NULL DEFAULT \'\',
+                art TEXT NOT NULL DEFAULT \'\',
+                monate INTEGER NOT NULL DEFAULT 0,
+                letzte TEXT NOT NULL DEFAULT \'\',
+                naechste TEXT NOT NULL DEFAULT \'\',
+                firma TEXT NOT NULL DEFAULT \'\',
+                kontakt TEXT NOT NULL DEFAULT \'\',
+                telefon TEXT NOT NULL DEFAULT \'\',
+                email TEXT NOT NULL DEFAULT \'\',
+                notiz TEXT NOT NULL DEFAULT \'\',
+                qm_dok INTEGER NOT NULL DEFAULT 0,
+                aktiv INTEGER NOT NULL DEFAULT 1
+            )');
+            $pdo->exec('CREATE TABLE wartungen (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                geraet INTEGER NOT NULL REFERENCES geraete(id) ON DELETE CASCADE,
+                datum TEXT NOT NULL,
+                notiz TEXT NOT NULL DEFAULT \'\',
+                login TEXT NOT NULL,
+                name TEXT NOT NULL,
+                zeit INTEGER NOT NULL
+            )');
+            $st = $pdo->prepare('INSERT INTO plaetze (name, pos) VALUES (?, ?)');
+            foreach (self::PLAETZE as $i => $n) $st->execute([$n, $i]);
+            $st = $pdo->prepare('INSERT INTO funktionen (name, pos) VALUES (?, ?)');
+            foreach (self::FUNKTIONEN as $i => $n) $st->execute([$n, $i]);
+        }
+        $pdo->exec('PRAGMA user_version = ' . self::VERSION);
+        $pdo->commit();
+    }
+}

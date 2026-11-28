@@ -1,0 +1,62 @@
+/* Tasks – im Stil der Basis (core.css); nur Ergänzungen. Keine Inline-Stile (CSP). */
+main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/MODUL-GESTALTUNG.md */
+@media (max-width: 900px) { main.modul { padding: 20px 16px 40px; } }
+.tk .seitenkopf { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.tk .seitenkopf h1 { margin: 6px 0 0; }
+.tk .start-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.tk h2 { font-size: 17px; }
+.tk h3 { font-size: 15px; margin: 18px 0 6px; }
+.tk .tag.ok { background: #e3f3ea; color: #16503f; }
+.tk .tag.err { background: #f9e4df; color: #993d2b; }
+.tk-klein { font-size: 13px; margin: 6px 0 0; }
+.tk-unsichtbar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.tk-rechts { text-align: right; white-space: nowrap; }
+.tk-breit { overflow-x: auto; }
+.tk-filter { margin: 0 0 12px; }
+
+/* Arbeitsplatz für heute */
+.tk-platzwahl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tk-platzwahl form.inline { margin: 0; }
+.tk-funktionen { margin: 12px 0 0; }
+.tk-platz progress.progress { margin-top: 14px; }
+
+/* Abhaklisten */
+ul.tk-liste { list-style: none; margin: 0; padding: 0; }
+ul.tk-liste li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #edf0ee; scroll-margin-top: 80px; }
+ul.tk-liste li:last-child { border-bottom: 0; }
+ul.tk-liste li:target { background: #f4faf7; }
+form.tk-haken { margin: 0; flex: none; }
+button.tk-box { width: 28px; height: 28px; min-width: 0; padding: 0; border: 2px solid #9fb3ae; border-radius: 8px; background: #fff; color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+button.tk-box:hover { border-color: var(--teal); background: #eef6f3; }
+button.tk-box.an, button.tk-box.an:hover { background: var(--teal); border-color: var(--teal); }
+button.tk-box svg { width: 16px; height: 16px; }
+.tk-text { flex: 1; min-width: 0; }
+.tk-text strong { display: block; font-weight: 600; }
+.tk-text small { display: block; }
+li.fertig .tk-text strong { color: #71837e; font-weight: 400; text-decoration: line-through; }
+.tk-wer { font-size: 12px; color: #4f635e; background: #e9f0ee; border-radius: 8px; padding: 2px 8px; white-space: nowrap; }
+
+/* Team-Tafel */
+.tk-abschnitt { margin: 20px 0 10px; }
+.tk-tafel { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; align-items: start; }
+.tk-tafel > .card { margin: 0; padding: 16px; }
+.tk-spalte h2 { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin: 0; }
+.tk-spalte h2 > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.tk-spalte h2 .tag { flex: none; }
+.tk-spalte progress.progress { margin: 10px 0 4px; }
+ul.tk-liste.eng li { padding: 8px 0; gap: 10px; flex-wrap: wrap; }
+ul.tk-liste.eng .tk-text { flex-basis: 60%; }
+
+/* Formulare */
+.tk-felder { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px 16px; }
+.tk-felder label { margin: 0; }
+fieldset.tk-tage { border: 0; padding: 0; margin: 14px 0 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+fieldset.tk-tage legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+fieldset.tk-tage label.check { margin: 0; }
+.tk-reihe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.tk-reihe form.inline { display: flex; flex-wrap: nowrap; gap: 8px; align-items: center; margin: 0; }
+.tk-reihe form.inline > input[type=text] { width: 280px; max-width: 60vw; }
+details.tk-innen { border-top: 1px solid #edf0ee; padding: 8px 0; }
+details.tk-innen > summary { cursor: pointer; font-weight: 600; }
+table.tk-plan select { min-width: 110px; }
+[hidden] { display: none !important; }

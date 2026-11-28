@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.68
+
+- **Startseite: Karte „Mein Überblick“** (Wunsch des Nutzers, Entwurf A): Jede Person sieht nach der Anmeldung, was für sie ansteht, z. B. Dokumente im QM zu lesen oder zu vidieren, offene Aufgaben, überfällige Gerätewartungen. Rotes steht oben; ein Klick führt an die Stelle im Modul.
+- Dafür der neue Schalter `[web] hinweise = true` in `module.toml` (core_api 2): Die Startseite fragt solche Module im Browser mit `GET <pfad>/hinweise` ab (Format in `docs/MODUL-SCHNITTSTELLE.md`). Die Basis liest keine Daten der Module; Texte werden nie als HTML eingesetzt, Links nur in das meldende Modul. Module ohne den Schalter bleiben unverändert.
+- Mitgeliefert: neues Modul Tasks 0.1.0-beta.1 (Aufgabenlisten, Team-Tafel, Gerätebuch) und QM 0.1.0-beta.3 (meldet Hinweise). Symbol für Tasks in der Seitenleiste, lokale Vorschau und Bildschirmfotos um Tasks erweitert.
+- Urlaub erscheint noch nicht im Überblick (dafür gibt es noch keine Daten in Praxisherz).
+- Mit Tests und im Browser mit nachgestellten Modulantworten geprüft, **nicht auf der VM**.
+
 ## 0.22.0-beta.67
 
 - **Ärztlicher Bereitschaftsdienst jetzt unter Praxis → Öffnungszeiten** (neuer Reiter „Bereitschaftsdienst“, Wunsch des Nutzers): Einträge jede Woche gleich, an Feiertagen oder an einem Datum (ersetzt an diesem Tag alle anderen), „Bis“ früher als „Von“ = über Nacht; Praxis aus den Vertretungspraxen; Hinweis unter der Karte (Vorgabe „Ärztlicher Bereitschaftsdienst: 116 117“, leer = keiner). Dienste an vergangenen Tagen fallen nach einer Woche weg. Eine Praxis, die beim Bereitschaftsdienst steht, lässt sich nicht löschen.

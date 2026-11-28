@@ -1,0 +1,327 @@
+<?php
+declare(strict_types=1);
+namespace KienzleTasks;
+
+use InvalidArgumentException;
+
+/**
+ * Fachlogik: Arbeitsplätze, Funktionen, Aufgaben mit Intervallen, Abhaken je Zeitraum, Wochenplan und Tageswahl des Arbeitsplatzes.
+ * Aufgaben enthalten keine Patientendaten; gespeichert wird nur, wer wann abgehakt hat.
+ */
+final class Aufgaben {
+    public const INTERVALLE = ['tag' => 'täglich', 'woche' => 'wöchentlich', 'monat' => 'monatlich', 'quartal' => 'quartalsweise', 'halbjahr' => 'halbjährlich', 'jahr' => 'jährlich', 'tage' => 'alle … Tage'];
+    public const TAGE = [1 => 'Mo', 2 => 'Di', 3 => 'Mi', 4 => 'Do', 5 => 'Fr', 6 => 'Sa', 7 => 'So'];
+
+    private static function pdo(): \PDO { return Speicher::pdo(); }
+    /** @return list<array> */
+    private static function alle(string $sql, array $p = []): array { $st = self::pdo()->prepare($sql); $st->execute($p); return $st->fetchAll(); }
+    private static function eins(string $sql, array $p = []): ?array { $st = self::pdo()->prepare($sql); $st->execute($p); return $st->fetch() ?: null; }
+
+    /** Einzeiliger Text aus einem Formular: ohne Steuerzeichen, gekürzt geprüft. */
+    public static function zeile(mixed $wert, string $feld, int $max, bool $pflicht = true): string {
+        $t = trim((string)preg_replace('/[\x00-\x1F\x7F]+/u', ' ', is_string($wert) ? $wert : ''));
+        if ($pflicht && $t === '') throw new InvalidArgumentException($feld . ' fehlt.');
+        if (mb_strlen($t) > $max) throw new InvalidArgumentException($feld . ' ist zu lang (höchstens ' . $max . ' Zeichen).');
+        return $t;
+    }
+
+    /** Datum JJJJ-MM-TT oder leer; sonst Fehler. */
+    public static function datum(mixed $wert, string $feld, bool $pflicht = false): string {
+        $t = is_string($wert) ? trim($wert) : '';
+        if ($t === '' && !$pflicht) return '';
+        $d = \DateTimeImmutable::createFromFormat('!Y-m-d', $t);
+        if (!$d || $d->format('Y-m-d') !== $t || $t < '2000-01-01' || $t > '2100-12-31') throw new InvalidArgumentException($feld . ': bitte ein gültiges Datum wählen.');
+        return $t;
+    }
+
+    /** Kürzel aus dem Namen: Anfangsbuchstaben ohne Titel („Dr. med. Erika Beispiel“ → „EB“). */
+    public static function kuerzel(string $name): string {
+        $k = '';
+        foreach (preg_split('/[\s,]+/u', $name) ?: [] as $w) {
+            if ($w === '' || preg_match('/^(dr|med|prof|dipl|univ|habil|pd|mba|mfa)\.?$/iu', $w) || str_ends_with($w, '.')) continue;
+            $k .= mb_strtoupper(mb_substr($w, 0, 1));
+        }
+        return mb_substr($k !== '' ? $k : mb_strtoupper(mb_substr(trim($name), 0, 2)), 0, 4);
+    }
+
+    // ---- Arbeitsplätze und Funktionen -------------------------------------------------------------------------------
+
+    /** @return list<array{id:int,name:string}> */
+    public static function plaetze(): array { return self::alle('SELECT id, name FROM plaetze WHERE aktiv = 1 ORDER BY pos, id'); }
+
+    /** @return list<array{id:int,name:string,gruppe:string,personen:list<string>}> */
+    public static function funktionen(): array {
+        $out = self::alle('SELECT id, name, gruppe FROM funktionen WHERE aktiv = 1 ORDER BY pos, id');
+        foreach ($out as &$f) $f['personen'] = array_column(self::alle('SELECT login FROM funktion_personen WHERE funktion = ? ORDER BY login', [$f['id']]), 'login');
+        return $out;
+    }
+
+    public static function platzSpeichern(int $id, string $name): int {
+        $name = self::zeile($name, 'Name des Arbeitsplatzes', 40);
+        if (self::eins('SELECT id FROM plaetze WHERE aktiv = 1 AND name = ? COLLATE NOCASE AND id <> ?', [$name, $id])) throw new InvalidArgumentException('Diesen Arbeitsplatz gibt es schon.');
+        if ($id > 0) { self::pdo()->prepare('UPDATE plaetze SET name = ? WHERE id = ? AND aktiv = 1')->execute([$name, $id]); return $id; }
+        if (count(self::plaetze()) >= 20) throw new InvalidArgumentException('Höchstens 20 Arbeitsplätze.');
+        self::pdo()->prepare('INSERT INTO plaetze (name, pos) VALUES (?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM plaetze))')->execute([$name]);
+        return (int)self::pdo()->lastInsertId();
+    }
+
+    /** Arbeitsplatz entfernen; nur ohne aktive Aufgaben (sonst gingen Listen still verloren). */
+    public static function platzLoeschen(int $id): void {
+        if (self::eins('SELECT id FROM aufgaben WHERE aktiv = 1 AND art = \'platz\' AND ziel = ?', [$id])) throw new InvalidArgumentException('Zu diesem Arbeitsplatz gibt es noch Aufgaben. Bitte zuerst die Aufgaben löschen oder umhängen.');
+        $p = self::pdo();
+        $p->prepare('UPDATE plaetze SET aktiv = 0 WHERE id = ?')->execute([$id]);
+        $p->prepare('DELETE FROM plan WHERE platz = ?')->execute([$id]);
+        $p->prepare('DELETE FROM wahl WHERE platz = ? AND datum >= ?')->execute([$id, date('Y-m-d')]);
+    }
+
+    /** @param list<string> $logins @param list<string> $erlaubt Anmeldenamen mit Zugang zum Modul */
+    public static function funktionSpeichern(int $id, string $name, string $gruppe, array $logins, array $erlaubt): int {
+        $name = self::zeile($name, 'Name der Funktion', 40);
+        $gruppe = self::zeile($gruppe, 'Gruppe', 60, false);
+        if (self::eins('SELECT id FROM funktionen WHERE aktiv = 1 AND name = ? COLLATE NOCASE AND id <> ?', [$name, $id])) throw new InvalidArgumentException('Diese Funktion gibt es schon.');
+        $p = self::pdo();
+        $p->beginTransaction();
+        if ($id > 0) $p->prepare('UPDATE funktionen SET name = ?, gruppe = ? WHERE id = ? AND aktiv = 1')->execute([$name, $gruppe, $id]);
+        else {
+            if (count(self::funktionen()) >= 30) { $p->rollBack(); throw new InvalidArgumentException('Höchstens 30 Funktionen.'); }
+            $p->prepare('INSERT INTO funktionen (name, gruppe, pos) VALUES (?, ?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM funktionen))')->execute([$name, $gruppe]);
+            $id = (int)$p->lastInsertId();
+        }
+        $p->prepare('DELETE FROM funktion_personen WHERE funktion = ?')->execute([$id]);
+        $st = $p->prepare('INSERT OR IGNORE INTO funktion_personen (funktion, login) VALUES (?, ?)');
+        foreach (array_intersect($erlaubt, array_filter($logins, 'is_string')) as $l) $st->execute([$id, $l]);
+        $p->commit();
+        return $id;
+    }
+
+    public static function funktionLoeschen(int $id): void {
+        if (self::eins('SELECT id FROM aufgaben WHERE aktiv = 1 AND art = \'funktion\' AND ziel = ?', [$id])) throw new InvalidArgumentException('Zu dieser Funktion gibt es noch Aufgaben. Bitte zuerst die Aufgaben löschen oder umhängen.');
+        self::pdo()->prepare('UPDATE funktionen SET aktiv = 0 WHERE id = ?')->execute([$id]);
+        self::pdo()->prepare('DELETE FROM funktion_personen WHERE funktion = ?')->execute([$id]);
+    }
+
+    /** Funktionen einer Person (einzeln eingetragen oder über eine Gruppe der Basis). @param list<string> $gruppen @return list<int> */
+    public static function funktionenVon(string $login, array $gruppen): array {
+        $ids = [];
+        foreach (self::funktionen() as $f) {
+            if (in_array($login, $f['personen'], true) || ($f['gruppe'] !== '' && in_array($f['gruppe'], $gruppen, true))) $ids[] = (int)$f['id'];
+        }
+        return $ids;
+    }
+
+    // ---- Arbeitsplatz heute: eigene Wahl vor Wochenplan -------------------------------------------------------------
+
+    /** @return array{platz:int,quelle:string} platz 0 = keiner; quelle: wahl | plan | '' */
+    public static function platzVon(string $login, ?string $tag = null): array {
+        $tag ??= date('Y-m-d');
+        $w = self::eins('SELECT w.platz FROM wahl w JOIN plaetze p ON p.id = w.platz AND p.aktiv = 1 WHERE w.login = ? AND w.datum = ?', [$login, $tag]);
+        if ($w) return ['platz' => (int)$w['platz'], 'quelle' => 'wahl'];
+        $p = self::eins('SELECT pl.platz FROM plan pl JOIN plaetze p ON p.id = pl.platz AND p.aktiv = 1 WHERE pl.login = ? AND pl.wochentag = ?', [$login, (int)date('N', (int)strtotime($tag))]);
+        return $p ? ['platz' => (int)$p['platz'], 'quelle' => 'plan'] : ['platz' => 0, 'quelle' => ''];
+    }
+
+    /** Eigene Wahl für einen Tag; platz 0 nimmt die Wahl zurück (dann gilt wieder der Wochenplan). */
+    public static function platzWaehlen(string $login, int $platz, ?string $tag = null): void {
+        $tag ??= date('Y-m-d');
+        self::pdo()->prepare('DELETE FROM wahl WHERE login = ? AND datum = ?')->execute([$login, $tag]);
+        if ($platz === 0) return;
+        if (!in_array($platz, array_map('intval', array_column(self::plaetze(), 'id')), true)) throw new InvalidArgumentException('Diesen Arbeitsplatz gibt es nicht.');
+        self::pdo()->prepare('INSERT INTO wahl (login, datum, platz) VALUES (?, ?, ?)')->execute([$login, $tag, $platz]);
+    }
+
+    /** @return array<string,array<int,int>> Anmeldename → Wochentag → Arbeitsplatz */
+    public static function plan(): array {
+        $out = [];
+        foreach (self::alle('SELECT pl.login, pl.wochentag, pl.platz FROM plan pl JOIN plaetze p ON p.id = pl.platz AND p.aktiv = 1') as $z) $out[$z['login']][(int)$z['wochentag']] = (int)$z['platz'];
+        return $out;
+    }
+
+    /** Wochenplan ganz ersetzen. @param array<string,array<int|string,mixed>> $plan @param list<string> $erlaubt */
+    public static function planSpeichern(array $plan, array $erlaubt): void {
+        $plaetze = array_map('intval', array_column(self::plaetze(), 'id'));
+        $p = self::pdo();
+        $p->beginTransaction();
+        $p->exec('DELETE FROM plan');
+        $st = $p->prepare('INSERT INTO plan (login, wochentag, platz) VALUES (?, ?, ?)');
+        foreach ($plan as $login => $tage) {
+            if (!in_array((string)$login, $erlaubt, true) || !is_array($tage)) continue;
+            foreach ($tage as $tag => $platz) {
+                if (isset(self::TAGE[(int)$tag]) && in_array((int)$platz, $plaetze, true)) $st->execute([(string)$login, (int)$tag, (int)$platz]);
+            }
+        }
+        $p->commit();
+    }
+
+    /** Wer ist heute an welchem Arbeitsplatz? @param list<array{login:string,name:string}> $personen @return array<int,list<string>> Platz → Namen */
+    public static function besetzung(array $personen, ?string $tag = null): array {
+        $out = [];
+        foreach ($personen as $p) {
+            $pl = self::platzVon($p['login'], $tag)['platz'];
+            if ($pl > 0) $out[$pl][] = $p['name'];
+        }
+        return $out;
+    }
+
+    // ---- Aufgaben ---------------------------------------------------------------------------------------------------
+
+    public static function aufgabe(int $id): ?array { return self::eins('SELECT * FROM aufgaben WHERE id = ? AND aktiv = 1', [$id]); }
+
+    /** @return list<array> alle aktiven Aufgaben in der Reihenfolge der Listen */
+    public static function liste(): array { return self::alle('SELECT * FROM aufgaben WHERE aktiv = 1 ORDER BY art, ziel, pos, id'); }
+
+    /** Aufgabe anlegen ($id 0) oder ändern. $ziel aus dem Formular: „alle“, „platz:<id>“ oder „funktion:<id>“. */
+    public static function speichern(int $id, array $d, ?int $zeit = null): int {
+        $titel = self::zeile($d['titel'] ?? '', 'Titel', 120);
+        $hinweis = self::zeile($d['hinweis'] ?? '', 'Hinweis', 200, false);
+        $ziel = (string)($d['ziel'] ?? '');
+        if ($ziel === 'alle') [$art, $zid] = ['alle', 0];
+        elseif (preg_match('/^(platz|funktion):([0-9]{1,9})$/D', $ziel, $m)) {
+            [$art, $zid] = [$m[1], (int)$m[2]];
+            $gibt = $art === 'platz' ? self::plaetze() : self::funktionen();
+            if (!in_array($zid, array_map('intval', array_column($gibt, 'id')), true)) throw new InvalidArgumentException('„Gilt für“: bitte einen Arbeitsplatz oder eine Funktion wählen.');
+        } else throw new InvalidArgumentException('„Gilt für“: bitte einen Arbeitsplatz oder eine Funktion wählen.');
+        $intervall = (string)($d['intervall'] ?? '');
+        if (!isset(self::INTERVALLE[$intervall])) throw new InvalidArgumentException('Bitte ein Intervall wählen.');
+        $n = 0;
+        $start = '';
+        if ($intervall === 'tage') {
+            $n = (int)($d['n'] ?? 0);
+            if ($n < 2 || $n > 730) throw new InvalidArgumentException('„Alle … Tage“: bitte eine Zahl von 2 bis 730.');
+            $start = self::datum($d['start'] ?? '', 'Beginn') ?: date('Y-m-d', $zeit ?? time());
+        }
+        $tage = '';
+        foreach (array_keys(self::TAGE) as $t) if (in_array((string)$t, array_map('strval', is_array($d['wochentage'] ?? null) ? $d['wochentage'] : []), true)) $tage .= $t;
+        if ($intervall === 'tag' && $tage === '') throw new InvalidArgumentException('Tägliche Aufgabe: bitte mindestens einen Wochentag wählen.');
+        if ($intervall !== 'tag') $tage = '12345';
+        $qm = max(0, min(999999999, (int)($d['qm_dok'] ?? 0)));
+        $p = self::pdo();
+        if ($id > 0) {
+            if (!self::aufgabe($id)) throw new InvalidArgumentException('Diese Aufgabe gibt es nicht mehr.');
+            $p->prepare('UPDATE aufgaben SET titel = ?, hinweis = ?, art = ?, ziel = ?, intervall = ?, n = ?, start = ?, wochentage = ?, qm_dok = ? WHERE id = ?')
+                ->execute([$titel, $hinweis, $art, $zid, $intervall, $n, $start, $tage, $qm, $id]);
+            return $id;
+        }
+        if ((int)$p->query('SELECT COUNT(*) FROM aufgaben WHERE aktiv = 1')->fetchColumn() >= 500) throw new InvalidArgumentException('Höchstens 500 Aufgaben.');
+        $p->prepare('INSERT INTO aufgaben (titel, hinweis, art, ziel, intervall, n, start, wochentage, qm_dok, pos, erstellt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM aufgaben), ?)')
+            ->execute([$titel, $hinweis, $art, $zid, $intervall, $n, $start, $tage, $qm, $zeit ?? time()]);
+        return (int)$p->lastInsertId();
+    }
+
+    /** Aufgabe aus den Listen nehmen; der Verlauf bleibt erhalten. */
+    public static function loeschen(int $id): void { self::pdo()->prepare('UPDATE aufgaben SET aktiv = 0 WHERE id = ?')->execute([$id]); }
+
+    /**
+     * Zeitraum, in dem die Aufgabe am Tag $tag einmal zu erledigen ist: schluessel (eindeutig je Zeitraum), von, bis – oder null,
+     * wenn an diesem Tag nichts ansteht (täglich nur an den gewählten Wochentagen, „alle n Tage“ erst ab Beginn).
+     * @return array{schluessel:string,von:string,bis:string}|null
+     */
+    public static function zeitraum(array $a, ?string $tag = null): ?array {
+        $d = new \DateTimeImmutable($tag ?? date('Y-m-d'));
+        $j = (int)$d->format('Y');
+        $m = (int)$d->format('n');
+        $f = static fn(\DateTimeImmutable $x): string => $x->format('Y-m-d');
+        switch ($a['intervall']) {
+            case 'tag':
+                return str_contains((string)$a['wochentage'], $d->format('N')) ? ['schluessel' => $f($d), 'von' => $f($d), 'bis' => $f($d)] : null;
+            case 'woche':
+                $mo = $d->modify('monday this week');
+                return ['schluessel' => $d->format('o-\WW'), 'von' => $f($mo), 'bis' => $f($mo->modify('+6 days'))];
+            case 'monat':
+                return ['schluessel' => $d->format('Y-m'), 'von' => $d->format('Y-m-01'), 'bis' => $d->format('Y-m-t')];
+            case 'quartal':
+            case 'halbjahr':
+                $laenge = $a['intervall'] === 'quartal' ? 3 : 6;
+                $nr = intdiv($m - 1, $laenge);
+                $von = new \DateTimeImmutable(sprintf('%04d-%02d-01', $j, $nr * $laenge + 1));
+                return ['schluessel' => $j . ($laenge === 3 ? '-Q' : '-H') . ($nr + 1), 'von' => $f($von), 'bis' => $von->modify('+' . $laenge . ' months -1 day')->format('Y-m-d')];
+            case 'jahr':
+                return ['schluessel' => (string)$j, 'von' => "$j-01-01", 'bis' => "$j-12-31"];
+            case 'tage':
+                $n = max(2, (int)$a['n']);
+                $start = \DateTimeImmutable::createFromFormat('!Y-m-d', (string)$a['start']);
+                if (!$start || $d < $start) return null;
+                $nr = intdiv((int)$start->diff($d)->days, $n);
+                $von = $start->modify('+' . ($nr * $n) . ' days');
+                return ['schluessel' => 'T' . $nr, 'von' => $f($von), 'bis' => $f($von->modify('+' . ($n - 1) . ' days'))];
+        }
+        return null;
+    }
+
+    public static function intervallText(array $a): string {
+        if ($a['intervall'] === 'tage') return 'alle ' . (int)$a['n'] . ' Tage';
+        if ($a['intervall'] === 'tag' && $a['wochentage'] !== '12345' && $a['wochentage'] !== '1234567') {
+            return implode(', ', array_map(fn($t) => self::TAGE[(int)$t], str_split((string)$a['wochentage'])));
+        }
+        return self::INTERVALLE[$a['intervall']] ?? '';
+    }
+
+    /**
+     * Aufgaben, die am Tag $tag anstehen, mit Zeitraum und Abhak-Stand. $filter: null = alle (Team-Tafel), sonst
+     * ['platz' => int, 'funktionen' => list<int>] = was eine Person sieht (ihr Arbeitsplatz heute, ihre Funktionen, „alle“).
+     * @return list<array> Aufgabe + zeitraum, erledigt (Eintrag oder null), gruppe (heute|woche|spaeter), rest (Tage bis Ende)
+     */
+    public static function anstehend(?array $filter = null, ?string $tag = null): array {
+        $tag ??= date('Y-m-d');
+        $out = [];
+        $st = self::pdo()->prepare('SELECT login, name, kuerzel, zeit FROM erledigt WHERE aufgabe = ? AND periode = ?');
+        foreach (self::liste() as $a) {
+            if ($filter !== null && !($a['art'] === 'alle' || ($a['art'] === 'platz' && (int)$a['ziel'] === (int)$filter['platz']) || ($a['art'] === 'funktion' && in_array((int)$a['ziel'], $filter['funktionen'], true)))) continue;
+            $z = self::zeitraum($a, $tag);
+            if (!$z) continue;
+            $st->execute([$a['id'], $z['schluessel']]);
+            $a['zeitraum'] = $z;
+            $a['erledigt'] = $st->fetch() ?: null;
+            $a['gruppe'] = $a['intervall'] === 'tag' ? 'heute' : ($a['intervall'] === 'woche' ? 'woche' : 'spaeter');
+            $a['rest'] = (int)(new \DateTimeImmutable($tag))->diff(new \DateTimeImmutable($z['bis']))->days;
+            $out[] = $a;
+        }
+        return $out;
+    }
+
+    /** Abhaken für den laufenden Zeitraum (einmal je Zeitraum; wer zuerst abhakt, steht drin). */
+    public static function abhaken(int $id, array $wer, ?int $zeit = null): void {
+        $zeit ??= time();
+        $a = self::aufgabe($id);
+        $z = $a ? self::zeitraum($a, date('Y-m-d', $zeit)) : null;
+        if (!$z) throw new InvalidArgumentException('Diese Aufgabe steht heute nicht an.');
+        self::pdo()->prepare('INSERT OR IGNORE INTO erledigt (aufgabe, periode, login, name, kuerzel, zeit) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$id, $z['schluessel'], $wer['login'], $wer['name'], self::kuerzel($wer['name']), $zeit]);
+    }
+
+    /** Haken im laufenden Zeitraum zurücknehmen: nur den eigenen, mit $alle (Recht „listen“) auch fremde. */
+    public static function zuruecknehmen(int $id, array $wer, bool $alle, ?int $zeit = null): void {
+        $a = self::aufgabe($id);
+        $z = $a ? self::zeitraum($a, date('Y-m-d', $zeit ?? time())) : null;
+        if (!$z) throw new InvalidArgumentException('Diese Aufgabe steht heute nicht an.');
+        $e = self::eins('SELECT login FROM erledigt WHERE aufgabe = ? AND periode = ?', [$id, $z['schluessel']]);
+        if ($e && !$alle && $e['login'] !== $wer['login']) throw new InvalidArgumentException('Diesen Haken hat jemand anderes gesetzt; zurücknehmen kann ihn nur diese Person oder die Praxisleitung.');
+        self::pdo()->prepare('DELETE FROM erledigt WHERE aufgabe = ? AND periode = ?')->execute([$id, $z['schluessel']]);
+    }
+
+    /** @return array{offen:int,gesamt:int} Zählung für „Heute“ und „Diese Woche“ einer Person */
+    public static function stand(array $anstehend): array {
+        $nah = array_filter($anstehend, fn($a) => $a['gruppe'] !== 'spaeter' || $a['rest'] <= 7);
+        return ['offen' => count(array_filter($nah, fn($a) => !$a['erledigt'])), 'gesamt' => count($nah)];
+    }
+
+    /** @return list<array> letzte Abhak-Einträge (auch gelöschter Aufgaben) */
+    public static function verlauf(int $tage = 30, int $max = 500): array {
+        return self::alle('SELECT e.zeit, e.name, e.kuerzel, e.periode, a.titel, a.art, a.ziel, a.intervall, a.n, a.wochentage, a.aktiv FROM erledigt e JOIN aufgaben a ON a.id = e.aufgabe
+            WHERE e.zeit >= ? ORDER BY e.zeit DESC LIMIT ' . max(1, min(2000, $max)), [time() - max(1, min(1100, $tage)) * 86400]);
+    }
+
+    /** Einrichtungs-Überblick der Basis (alles optional). */
+    public static function ueberblick(): array {
+        $n = (int)self::pdo()->query('SELECT COUNT(*) FROM aufgaben WHERE aktiv = 1')->fetchColumn();
+        $g = (int)self::pdo()->query('SELECT COUNT(*) FROM geraete WHERE aktiv = 1')->fetchColumn();
+        $ue = count(array_filter(Geraete::liste(), fn($x) => $x['stufe'] === 'err'));
+        return [
+            ['title' => 'Erste Aufgabenliste angelegt', 'optional' => true, 'state' => $n > 0 ? 'done' : 'open',
+             'hint' => $n > 0 ? $n . ' Aufgaben in den Listen.' : 'Unter „Listen“ Aufgaben für Arbeitsplätze und Funktionen anlegen.', 'link' => '/tasks/listen'],
+            ['title' => 'Geräte im Gerätebuch', 'optional' => true, 'state' => $g > 0 ? 'done' : 'open',
+             'hint' => $g > 0 ? $g . ' Geräte eingetragen.' : 'Geräte mit Wartungsintervall und Ansprechpartner eintragen.', 'link' => '/tasks/geraete'],
+            ['title' => 'Wartungen', 'optional' => true, 'state' => $ue > 0 ? 'open' : 'done',
+             'hint' => $ue > 0 ? $ue . ' Geräte mit überfälliger Wartung.' : 'Keine Wartung überfällig.', 'link' => '/tasks/geraete'],
+        ];
+    }
+}

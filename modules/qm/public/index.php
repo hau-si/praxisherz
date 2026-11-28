@@ -103,6 +103,15 @@ try {
         }
     }
 
+    if ($rel === '/hinweise') {
+        // Für die Karte „Mein Überblick“ auf der Startseite der Basis (docs/MODUL-SCHNITTSTELLE.md); nur lesend, nur Zahlen und Fristen.
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if ($methode !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
+        echo json_encode(['hinweise' => Dokumente::hinweise($wer['login'], $r, $base)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
     if ($rel === '') $rel = '/';
     $dokId = preg_match('#^/(dokument|druck)/([0-9]{1,9})$#D', $rel, $m) ? (int)$m[2] : 0;
     $seite = $dokId ? $m[1] : $rel;

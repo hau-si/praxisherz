@@ -1,5 +1,10 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.3
+
+- **Meldung an die Startseite von Praxisherz** (Wunsch des Nutzers: Überblick für die MFA): `GET /qm/hinweise` liefert der Karte „Mein Überblick“, wie viele Dokumente die angemeldete Person lesen muss (überfällige Fristen rot), mit dem Recht „vidieren“ die zu vidierenden und mit „vidieren“ oder „schreiben“ die zur Wiedervorlage fälligen. Nur Zahlen, keine Dokumenttitel. Braucht Basis 0.22.0-beta.68 (`[web] hinweise = true`).
+- Mit Tests und in der lokalen Vorschau geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.2
 
 - Sichtbarer Name jetzt „QM“ (Wunsch des Nutzers): Seitenleiste, Modulverwaltung, Seitentitel und Kopfzeile der Seiten. Webpfad `/qm` und Rechte bleiben gleich. Mit Tests geprüft, nicht auf der VM.
