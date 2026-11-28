@@ -97,7 +97,7 @@ $nurVorgang = Ansicht::seite('/', 'tok', [], [], true, false, null, null);
 check(str_contains($nurVorgang, 'keine aktive Vorlage'), 'ohne aktive Vorlage Hinweis');
 check(!str_contains($start, 'Leistung oder Thema') && !str_contains($start, 'Betrag in Euro') && str_contains($start, 'type="hidden" id="n-leistung"'), 'Formular ohne Leistung/Betrag (kommen aus der Kasse)');
 // Archiv: aus der linken Spalte nehmen, bleibt in der Liste (Filter „Archiv“), zurückholen; Kopf mit Reitern und Zahnrad
-check(str_contains($start, 'title="Archivieren (bleibt unter „Vorgänge“)"') && str_contains($start, 'class="us-symbol rot"') && str_contains($start, 'aria-label="Einstellungen"') && str_contains($start, '/editor"'), 'Start: Symbole Archivieren/Löschen, Reiter Editor, Zahnrad');
+check(str_contains($start, 'title="Archivieren (bleibt unter „Vorgänge“)"') && str_contains($start, 'class="ib rot"') && str_contains($start, 'data-loeschen="Wirklich löschen?"') && str_contains($start, 'aria-label="Einstellungen"') && str_contains($start, '/editor"'), 'Start: Symbole Archivieren/Löschen, Reiter Editor, Zahnrad');
 Seite::archivieren((int)$xss['id']);
 $startA = Ansicht::seite('/', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null);
 $listeA = Ansicht::seite('/vorgaenge', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null);

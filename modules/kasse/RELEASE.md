@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.69
+
+- Knöpfe einheitlich (Entwurf A, `docs/MODUL-GESTALTUNG.md`): Löschen ist ein runder roter Mülleimer und fragt beim ersten Klick an der Stelle nach („Wirklich löschen?“ mit ✓ und ✕) statt in einem Browserfenster. Mit Tests geprüft, nicht auf der VM. Gilt für Leistungen und Kombinationen in den Einstellungen; die Kassenansicht selbst folgt mit der neuen Vorgangsspalte.
+
 ## 2.3.4-beta.68
 
 - Menüwege wie in der Basis ab beta.57: „Praxis → Arbeitsplätze“ statt „Einrichten → Arbeitsplätze“; die T2med-Verbindung und die Aufrufadressen stehen unter „Praxis → T2med“ (Link der Einstellungen „Zahlung & T2med“ führt dorthin). Mit Tests geprüft, nicht auf der VM.

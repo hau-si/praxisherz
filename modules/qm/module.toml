@@ -4,7 +4,7 @@
 [module]
 id = "qm"
 name = "QM"
-version = "0.1.0-beta.3"
+version = "0.1.0-beta.4"
 core_api = "2"
 description = "QM-Handbuch: Dokumente schreiben, vidieren, den Mitarbeitenden zur Kenntnis vorlegen und das Lesen bestätigen lassen. Ordner, Tags, Suche, Wiedervorlage, Import von Word-Dateien (QEP)."
 
@@ -20,7 +20,7 @@ protocol = "fastcgi"
 entry = "public/index.php"
 # Personen mit Zugang samt Gruppen (zum Vorlegen an „MFA“ usw.); gibt es ab Basis 0.22.0-beta.46.
 personen = true
-# Meldet der Startseite der Basis, was für die angemeldete Person ansteht (GET /qm/hinweise); ab Basis 0.22.0-beta.68.
+# Meldet der Startseite der Basis, was für die angemeldete Person ansteht (GET /qm/hinweise); ab Basis 0.22.0-beta.70.
 hinweise = true
 
 [[rights]]

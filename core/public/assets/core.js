@@ -299,6 +299,88 @@ document.addEventListener('change', function (e) {
   });
 })();
 
+// Löschen doppelt absichern (Entwurf A, 28.11.2026): Ein Knopf mit data-loeschen="Frage" fragt beim ersten Klick an der Stelle nach
+// („Wirklich löschen?“ mit ✓ und ✕). Erst ✓ löst den ursprünglichen Klick aus – für Formulare wie für Knöpfe mit eigenem Skript.
+(function () {
+  'use strict';
+  var SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  function schliessen(frage) { var k = frage && frage.previousElementSibling; if (k) k.hidden = false; if (frage) frage.remove(); }
+  document.addEventListener('click', function (e) {
+    var knopf = e.target.closest ? e.target.closest('[data-loeschen]') : null;
+    if (!knopf || knopf.disabled) return;
+    if (knopf.getAttribute('data-ok') === '1') { knopf.removeAttribute('data-ok'); return; }   // bestätigt: Klick durchlassen
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    var frage = document.createElement('span');
+    frage.className = 'loeschen-frage';
+    frage.setAttribute('role', 'group');
+    var text = document.createElement('span');
+    text.textContent = knopf.getAttribute('data-loeschen') || 'Wirklich löschen?';
+    var ja = document.createElement('button');
+    ja.type = 'button'; ja.className = 'ib rot'; ja.title = 'Ja, löschen'; ja.setAttribute('aria-label', 'Ja, löschen');
+    ja.innerHTML = SVG + '<path d="M5 12l5 5 9-10"/></svg>';
+    var nein = document.createElement('button');
+    nein.type = 'button'; nein.className = 'ib'; nein.title = 'Abbrechen'; nein.setAttribute('aria-label', 'Abbrechen');
+    nein.innerHTML = SVG + '<path d="M6 6l12 12M18 6L6 18"/></svg>';
+    frage.appendChild(text); frage.appendChild(ja); frage.appendChild(nein);
+    knopf.hidden = true;
+    knopf.insertAdjacentElement('afterend', frage);
+    nein.focus();
+    ja.addEventListener('click', function (x) { x.preventDefault(); x.stopPropagation(); schliessen(frage); knopf.setAttribute('data-ok', '1'); knopf.click(); });
+    nein.addEventListener('click', function (x) { x.preventDefault(); x.stopPropagation(); schliessen(frage); knopf.focus(); });
+    frage.addEventListener('keydown', function (x) { if (x.key === 'Escape') { schliessen(frage); knopf.focus(); } });
+  }, true);
+})();
+// Praxis → Öffnungszeiten, Regelmäßige Zeiten: freie Eingabe („8-12, 13-16 uhr“) einheitlich umschreiben und Zeiten auf andere Tage kopieren.
+// Gleiche Regeln wie Zeiten::fenster (PHP); der Server prüft beim Speichern noch einmal.
+function zeitenNormal(text) {
+  var teile = String(text).toLowerCase().split(/[,;\/]+|\bund\b/), out = [], letztes = -1;
+  for (var i = 0; i < teile.length; i++) {
+    var t = teile[i].trim().replace(/[–—]|bis/g, '-').replace(/uhr|h\b|\s+/g, '');
+    if (t === '') continue;
+    var m = /^(\d{1,2})(?:[:.](\d{2}))?-(\d{1,2})(?:[:.](\d{2}))?$/.exec(t);
+    if (!m) return null;
+    var a = +m[1] * 60 + +(m[2] || 0), b = +m[3] * 60 + +(m[4] || 0);
+    if (+m[1] > 23 || +m[3] > 24 || +(m[2] || 0) > 59 || +(m[4] || 0) > 59 || b > 1440 || a >= b || a < letztes) return null;
+    letztes = b;
+    var hm = function (x) { return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
+    out.push(hm(a) + '-' + hm(b));
+  }
+  return out.length > 4 ? null : out.join(', ');
+}
+document.querySelectorAll('input[data-zeiten]').forEach(function (feld) {
+  var hinweis = feld.nextElementSibling;
+  feld.addEventListener('change', function () {
+    var neu = zeitenNormal(feld.value);
+    if (!hinweis) return;
+    if (neu === null) { hinweis.className = 'zt-hinweis fehler'; hinweis.textContent = 'Bitte so eingeben: 8-12, 14-18 Uhr'; return; }
+    hinweis.className = 'zt-hinweis' + (neu !== feld.value.trim() && neu !== '' ? ' ok' : '');
+    hinweis.textContent = neu !== feld.value.trim() && neu !== '' ? '✓ umgeschrieben zu ' + neu : '';
+    feld.value = neu;
+  });
+});
+document.querySelectorAll('details.zt-kopie').forEach(function (d) {
+  var von = d.getAttribute('data-kopie'), form = d.closest('form');
+  var zu = function () { d.open = false; d.querySelectorAll('[data-kopie-ziel]').forEach(function (c) { c.checked = false; }); };
+  d.querySelector('[data-kopie-zu]').addEventListener('click', zu);
+  d.querySelector('[data-kopie-los]').addEventListener('click', function () {
+    var mitTelefon = d.querySelector('[data-kopie-telefon]').checked;
+    d.querySelectorAll('[data-kopie-ziel]:checked').forEach(function (c) {
+      ['sprech'].concat(mitTelefon ? ['telefon'] : []).forEach(function (art) {
+        var q = form.querySelector('input[data-art="' + art + '"][data-tag="' + von + '"]'), z = form.querySelector('input[data-art="' + art + '"][data-tag="' + c.value + '"]');
+        if (q && z) z.value = q.value;
+      });
+      var zeile = form.querySelector('input[data-tag="' + c.value + '"]');
+      var tr = zeile && zeile.closest('tr');
+      if (tr) {
+        tr.classList.add('zt-neu');
+        var h = tr.querySelector('.zt-hinweis');
+        if (h) { h.className = 'zt-hinweis ok'; h.textContent = '✓ übernommen – noch speichern'; }
+      }
+    });
+    zu();
+  });
+});
 /* Startseite „Mein Überblick“: Module mit [web] hinweise = true sagen, was für die angemeldete Person ansteht (GET <pfad>/hinweise). */
 (function () {
   var karte = document.getElementById('ueberblick');

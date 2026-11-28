@@ -20,7 +20,7 @@ protocol = "fastcgi"
 entry = "public/index.php"
 # Personen mit Zugang samt Gruppen (für Funktionen und den Wochenplan).
 personen = true
-# Meldet der Startseite der Basis, was für die angemeldete Person ansteht (GET /tasks/hinweise); ab Basis 0.22.0-beta.68.
+# Meldet der Startseite der Basis, was für die angemeldete Person ansteht (GET /tasks/hinweise); ab Basis 0.22.0-beta.70.
 hinweise = true
 
 [[rights]]

@@ -1,5 +1,9 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.7
+
+- Knöpfe einheitlich (Entwurf A, `docs/MODUL-GESTALTUNG.md`): Löschen ist ein runder roter Mülleimer und fragt beim ersten Klick an der Stelle nach („Wirklich löschen?“ mit ✓ und ✕) statt in einem Browserfenster. Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.6
 
 - **Bereitschaftsdienst wird in der Basis gepflegt** (Praxis → Öffnungszeiten → Bereitschaftsdienst, Wunsch des Nutzers). Die Seite „Öffnungszeiten“ im Modul zeigt die Dienste und den Hinweis nur noch zur Übersicht, mit „Ändern“ zur Basis; die Öffnungszeiten-Karte auf der Homepage bekommt sie wie bisher.
