@@ -496,7 +496,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       // Im Modul selbst und auf der Startseite immer frisch, sonst reicht die letzte Antwort dieses Tabs.
       var alt = frisch || karte || hier.indexOf(pfad + '/') === 0 ? null : lesen(pfad);
       if (alt) { stand[pfad] = { ok: true, zeilen: alt }; offen--; return; }
-      fetch(pfad + '/hinweise', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      fetch(pfad + '/hinweise', { credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Praxisherz-Hintergrund': '1' } })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
           var zeilen = pruefen(pfad, d);
@@ -590,4 +590,64 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   }
   window.addEventListener('hashchange', oeffnen);
   oeffnen();
+})();
+
+/*
+ * Warnung vor der Abmeldung (Entwurf A, 28.11.2026): Zwei Minuten vorher erscheint oben eine Leiste mit „Angemeldet bleiben“.
+ * Die Restzeit kommt vom Server (GET /sitzung/stand, verlängert nicht), denn Arbeit in eingebetteten Ansichten oder in einem
+ * anderen Tab zählt dort mit. Gemerkte Geräte (data-sitzung fehlt) bekommen keine Warnung.
+ */
+(function () {
+  var grenze = parseInt(document.body.getAttribute('data-sitzung') || '0', 10);
+  if (!grenze || !window.fetch) return;
+  var VORHER = 120;
+  var leiste = null;
+  var ende = 0;          // Zeitpunkt der Abmeldung laut Server (ms)
+  var uhr = null;
+  function zur_anmeldung() { location.href = '/anmelden?weiter=' + encodeURIComponent(location.pathname); }
+  function weg() { if (leiste) { leiste.remove(); leiste = null; } if (uhr) { clearInterval(uhr); uhr = null; } }
+  function zeigen() {
+    if (!leiste) {
+      leiste = document.createElement('div');
+      leiste.className = 'sitzung-leiste';
+      leiste.setAttribute('role', 'alert');
+      var text = document.createElement('span');
+      text.className = 'sl-text';
+      var knopf = document.createElement('button');
+      knopf.type = 'button';
+      knopf.className = 'primary small';
+      knopf.textContent = 'Angemeldet bleiben';
+      knopf.addEventListener('click', function () { fragen(true); });
+      leiste.appendChild(text); leiste.appendChild(knopf);
+      document.body.appendChild(leiste);
+      knopf.focus();
+    }
+    var t = leiste.querySelector('.sl-text');
+    function schreiben() {
+      var rest = Math.max(0, Math.round((ende - Date.now()) / 1000));
+      if (rest <= 0) { zur_anmeldung(); return; }
+      var wann = rest > 90 ? 'In 2 Minuten' : (rest > 45 ? 'In einer Minute' : 'In ' + rest + ' Sekunden');
+      t.textContent = '';
+      var stark = document.createElement('strong');
+      stark.textContent = wann + ' werden Sie abgemeldet.';
+      t.appendChild(stark);
+      t.appendChild(document.createTextNode(' Sie haben eine Weile nichts angeklickt.'));
+    }
+    schreiben();
+    if (!uhr) uhr = setInterval(schreiben, 1000);
+  }
+  function planen(rest) {
+    ende = Date.now() + rest * 1000;
+    if (rest <= VORHER) zeigen(); else weg();
+    // Nächste Nachfrage kurz vor der Warnzeit, sonst alle 20 Sekunden, solange die Leiste steht.
+    setTimeout(function () { fragen(false); }, Math.max(15, rest <= VORHER ? 20 : rest - VORHER - 5) * 1000);
+  }
+  function fragen(bleiben) {
+    fetch('/sitzung/stand' + (bleiben ? '?bleiben=1' : ''), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) { if (r.status === 401) { zur_anmeldung(); return null; } return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && typeof d.rest === 'number') planen(d.rest); else if (d !== null) setTimeout(function () { fragen(false); }, 60000); })
+      .catch(function () { setTimeout(function () { fragen(false); }, 60000); });
+  }
+  // Nach dem Laden der Seite ist die Sitzung frisch: erst kurz vor der Warnzeit nachfragen.
+  setTimeout(function () { fragen(false); }, Math.max(15, grenze - VORHER - 5) * 1000);
 })();

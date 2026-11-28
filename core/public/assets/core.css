@@ -698,3 +698,15 @@ form.inline > button.ib.klein { width: 28px; height: 28px; }
 /* Zähler der Module in der Seitenleiste (core.js, aus den Hinweisen der Module): rot bei Überfälligem, sonst gedeckt. */
 nav.menu .menu-app a .badge { margin-left: auto; }
 .badge.leise { background: #8a6100; }
+/* Benutzer wechseln (Entwurf A, 28.11.2026): Knopf unten in der Seitenleiste, Kacheln auf der Anmeldeseite, Leiste vor der Abmeldung. */
+.side-foot a.wechsel { display: flex; justify-content: center; margin: 8px 0 14px; font-size: 14px; }
+.side-foot a.wechsel .ico { width: 18px; height: 18px; }
+.pk-reihe { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin: 12px 0 16px; }
+a.card.pk { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 8px; margin: 0; text-align: center; text-decoration: none; color: inherit; font-size: 14px; overflow-wrap: anywhere; }
+a.card.pk:hover { border-color: var(--teal); }
+a.card.pk.gew { border-color: var(--teal); box-shadow: 0 0 0 2px var(--teal) inset; }
+.sitzung-leiste { position: fixed; z-index: 50; top: 12px; left: 50%; transform: translateX(-50%); width: min(760px, calc(100vw - 32px)); box-sizing: border-box; display: flex; align-items: center; gap: 12px;
+  background: #fdf0cf; border: 1px solid #ecd28a; color: #5b4300; border-radius: 12px; padding: 10px 14px; box-shadow: 0 8px 28px rgba(20, 50, 45, .18); }
+.sitzung-leiste .sl-text { flex: 1; }
+.sitzung-leiste button { margin: 0; flex: none; }
+@media print { .sitzung-leiste { display: none; } }
