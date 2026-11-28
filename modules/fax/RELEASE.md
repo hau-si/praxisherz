@@ -1,9 +1,13 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.21
+
+- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): `GET /fax/hinweise` liefert die Zahl ungelesener Faxe (Recht „eingang“) und nicht gesendeter Faxe (Recht „senden“). Daraus entstehen die Karte „Mein Überblick“, der Zähler neben „Fax“ in der Seitenleiste und die Zahl im Titel des Browser-Tabs. Nur Zahlen, keine Absender. Braucht Basis 0.22.0-beta.72.
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.20
 
-- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): `GET /fax/hinweise` liefert die Zahl ungelesener Faxe (Recht „eingang“) und nicht gesendeter Faxe (Recht „senden“). Daraus entstehen die Karte „Mein Überblick“, der Zähler neben „Fax“ in der Seitenleiste und die Zahl im Titel des Browser-Tabs. Nur Zahlen, keine Absender. Braucht Basis 0.22.0-beta.71.
-- Mit Tests geprüft, nicht auf der VM.
+- Menüwege in Hinweisen und Hilfetexten nach der neuen Seitenleiste der Basis (0.22.0-beta.71): „Einrichtung → Praxisdaten/Server/Arbeitsplätze/T2med/Verbindungen/Dienste/Sicherung/Updates/Module/Sicherheit“ statt „Praxis → …“ bzw. „Betrieb → …“. Mit Tests geprüft, nicht auf der VM.
 
 ## 0.1.0-beta.19
 

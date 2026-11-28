@@ -94,7 +94,7 @@ dazu die folgenden Abschnitte.
 
 ## Zentrale Verbindungen
 
-Angemeldet in `[[connections]]` (`docs/MODULE-TOML.md`), eingetragen vom Admin unter **Praxis → Verbindungen**.
+Angemeldet in `[[connections]]` (`docs/MODULE-TOML.md`), eingetragen vom Admin unter **Einrichtung → Verbindungen**.
 Die Basis schreibt sie nach `/etc/kienzle/verbindungen/module/<id>.json` (root:ks-<id>, 0640), nur mit den angemeldeten
 Verbindungen. Ändert der Admin etwas, wird die Datei neu geschrieben; Module lesen sie bei Bedarf neu.
 
@@ -200,7 +200,7 @@ Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichne
 
 - `titel` (Pflicht, bis 80 Zeichen), `text` (bis 160), `marke` (kurzes Etikett rechts, bis 30), `stufe` = `ok`, `warn`, `err` oder leer,
   `link` = Adresse **im eigenen Modul** (sonst führt die Zeile zur Startseite des Moduls). Höchstens 6 Zeilen je Modul.
-- `zahl` (ganze Zahl, ab Basis 0.22.0-beta.71): wie viele Dinge offen sind. Die Zahlen aller Hinweise mit `warn` oder `err` ergeben den Zähler neben dem
+- `zahl` (ganze Zahl, ab Basis 0.22.0-beta.72): wie viele Dinge offen sind. Die Zahlen aller Hinweise mit `warn` oder `err` ergeben den Zähler neben dem
   Modul in der Seitenleiste (rot, sobald ein Hinweis `err` ist) und die Zahl im Titel des Browser-Tabs. Ohne `zahl` oder mit 0 erscheint der Hinweis
   nur in der Karte.
 - Die Abfrage läuft auf jeder Seite (Basis und Module im Rahmen), höchstens alle 45 Sekunden je Tab, im Modul selbst und auf der Startseite immer

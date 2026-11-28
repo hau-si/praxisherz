@@ -1,13 +1,21 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.71
+## 0.22.0-beta.72
 
 - **Zähler in der Seitenleiste** (Wunsch des Nutzers): Neben jedem Modul steht auf jeder Seite, wie viel dort ansteht, z. B. neue Faxe, neue Anliegen, offene Rechnungen, offene Aufgaben. Rot, wenn etwas überfällig oder fehlgeschlagen ist, sonst gedeckt.
 - **Zahl im Titel des Browser-Tabs:** „(3) Start – Praxisherz“, solange etwas offen ist. Aktualisiert sich jede Minute und beim Zurückkehren in den Tab.
 - **„Mein Überblick“ mit allen Modulen:** Jetzt melden auch Kasse, Fax, Telefon und Signatur (bisher nur QM und Tasks). Karte, Zähler und Titel entstehen aus derselben Abfrage `GET <pfad>/hinweise`; neu ist das Feld `zahl` je Hinweis (`docs/MODUL-SCHNITTSTELLE.md`). Beim Wechsel zwischen Seiten gilt eine Antwort 45 Sekunden im Tab weiter, damit nicht jede Seite alle Module neu fragt.
 - Das Menü für Modulseiten (`X-Kienzle-Menue`) nennt dazu die meldenden Module (`hinweise`); `KienzleModul::menue()` und `rahmen()` geben sie weiter.
-- Mitgeliefert: Kasse 2.3.4-beta.70, Fax 0.1.0-beta.20, Telefon 0.1.0-beta.36, Signatur 0.1.0-beta.54, QM 0.1.0-beta.5, Tasks 0.1.0-beta.2 (Versäumtes im Verlauf).
+- Mitgeliefert: Kasse 2.3.4-beta.71, Fax 0.1.0-beta.21, Telefon 0.1.0-beta.37, Signatur 0.1.0-beta.55, QM 0.1.0-beta.5, Tasks 0.1.0-beta.2 (Versäumtes im Verlauf).
 - Mit Tests und im Browser mit nachgestellten Modulantworten geprüft, **nicht auf der VM**.
+
+## 0.22.0-beta.71
+
+- **Seitenleiste neu gruppiert (Gruppierung C, Wahl des Nutzers):** „Praxis“ enthält das Tägliche (Öffnungszeiten, Benutzer und Gruppen, Drucker). Alles selten Gebrauchte steht unter „Einrichtung“ mit Zwischenüberschriften: Praxis und Geräte (Praxisdaten, Arbeitsplätze, Server), Anbindungen (T2med, Verbindungen, Dienste), System (Sicherung, Updates, Module, Sicherheit). Die Gruppe „Betrieb“ entfällt, die Seite „Praxis“ heißt „Praxisdaten“. Menüwege in allen Hinweistexten angepasst. Sortieren per Ziehen bleibt je Abschnitt.
+- **Suche in der Seitenleiste (Entwurf A):** Feld oben (Strg + K), Ergebnisse darunter in drei Gruppen: Seiten, Einstellungen (auch Reiter und einzelne Einstellungen, z. B. „Papierbreite Bondrucker“, „IBAN“, „Passwortregeln“) und Vorgänge. Für Vorgänge führt der Treffer in die Suche des jeweiligen Moduls (Kasse, Signatur, Fax, QM) – die Basis selbst kennt keine Patientendaten und durchsucht deshalb keine Vorgänge. Pfeiltasten wählen, Enter öffnet, Esc schließt.
+- **Offene Einrichtungspunkte nachvollziehbar (Entwurf A mit Zahl):** Statt des blauen Punkts steht in der Seitenleiste die **Anzahl** der offenen Punkte. Auf der betroffenen Seite nennt ein Kasten „Auf dieser Seite noch offen (N)“ jeden Punkt mit Erklärung; „Zeigen“ springt an die Stelle (richtiger Reiter, Abschnitt klappt auf und ist blau umrandet), „Erledigt“ bestätigt Handpunkte direkt dort und führt auf die Seite zurück. Ziele einiger Punkte genauer (Netzwerkspeicher → Verbindungen/Netzwerkspeicher, Schlüsselblatt und NAS-Schnappschüsse → Abschnitt der Sicherung).
+  - Gilt für die Seiten der Basis. Bei Modulen zeigt die Zahl am Modulnamen, wie viele Punkte in dessen Einstellungen offen sind; den Kasten gibt es dort noch nicht.
+- Mit Tests und im Browser der Vorschau (erfundene Daten) geprüft, **nicht auf der VM**.
 
 ## 0.22.0-beta.70
 

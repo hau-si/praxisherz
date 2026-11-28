@@ -1,9 +1,13 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.37
+
+- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): `GET /telefon/hinweise` liefert mit dem Recht „vorgaenge“ die Zahl neuer Anliegen. Daraus entstehen die Karte „Mein Überblick“, der Zähler neben „Telefon“ in der Seitenleiste und die Zahl im Titel des Browser-Tabs. Nur Zahlen, keine Inhalte. Braucht Basis 0.22.0-beta.72.
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.36
 
-- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): `GET /telefon/hinweise` liefert mit dem Recht „vorgaenge“ die Zahl neuer Anliegen. Daraus entstehen die Karte „Mein Überblick“, der Zähler neben „Telefon“ in der Seitenleiste und die Zahl im Titel des Browser-Tabs. Nur Zahlen, keine Inhalte. Braucht Basis 0.22.0-beta.71.
-- Mit Tests geprüft, nicht auf der VM.
+- Menüwege in Hinweisen und Hilfetexten nach der neuen Seitenleiste der Basis (0.22.0-beta.71): „Einrichtung → Praxisdaten/Server/Arbeitsplätze/T2med/Verbindungen/Dienste/Sicherung/Updates/Module/Sicherheit“ statt „Praxis → …“ bzw. „Betrieb → …“. Mit Tests geprüft, nicht auf der VM.
 
 ## 0.1.0-beta.35
 

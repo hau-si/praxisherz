@@ -174,7 +174,7 @@ cmp -s "$T/ansicht/etc/kienzle/ca/ca.crt" /etc/kienzle/ca/ca.crt || fail 'CA feh
 sicher '{"action":"blatt-gedruckt"}'
 [ ! -e /var/lib/kienzle/sicherung/blatt.html ] || fail 'Blatt nicht gelöscht'
 
-echo '== Servername ändern (Praxis → Server)'
+echo '== Servername ändern (Einrichtung → Server)'
 [ -f /etc/systemd/system/kienzle-servername.path ] || fail 'kienzle-servername.path fehlt'
 c -b "$T/dora" -H "Origin: https://$host" "https://$host/verwaltung/server" | grep -- 'Name des Servers' >/dev/null || fail 'Seite Server'
 runuser -u ks-core -- sh -c "umask 077; printf '%s' '{\"namen\":[\"$host\",\"kienzle.praxis.internal\",\"10.11.12.13\"],\"praxis\":\"Praxis Test\"}' > /var/lib/kienzle/core/anfragen/servername.json"

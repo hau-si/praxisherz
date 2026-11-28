@@ -1,9 +1,13 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.55
+
+- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): `GET /signatur/hinweise` liefert mit dem Recht „vorgaenge“ die Zahl der Vorgänge, die auf die Unterschrift warten, und der Vorgänge mit Fehler. Daraus entstehen die Karte „Mein Überblick“, der Zähler neben „Signatur“ in der Seitenleiste und die Zahl im Titel des Browser-Tabs. Nur Zahlen, keine Patientennamen. Braucht Basis 0.22.0-beta.72.
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.54
 
-- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): `GET /signatur/hinweise` liefert mit dem Recht „vorgaenge“ die Zahl der Vorgänge, die auf die Unterschrift warten, und der Vorgänge mit Fehler. Daraus entstehen die Karte „Mein Überblick“, der Zähler neben „Signatur“ in der Seitenleiste und die Zahl im Titel des Browser-Tabs. Nur Zahlen, keine Patientennamen. Braucht Basis 0.22.0-beta.71.
-- Mit Tests geprüft, nicht auf der VM.
+- Menüwege in Hinweisen und Hilfetexten nach der neuen Seitenleiste der Basis (0.22.0-beta.71): „Einrichtung → Praxisdaten/Server/Arbeitsplätze/T2med/Verbindungen/Dienste/Sicherung/Updates/Module/Sicherheit“ statt „Praxis → …“ bzw. „Betrieb → …“. Die Suche der Seitenleiste springt mit `?suche=` in die Vorgangsliste (auch Archiv). Mit Tests geprüft, nicht auf der VM.
 
 ## 0.1.0-beta.53
 

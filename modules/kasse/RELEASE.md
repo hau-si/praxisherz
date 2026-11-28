@@ -1,9 +1,13 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.71
+
+- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): `GET /kasse/hinweise` liefert mit dem Recht „kassieren“ die Zahl offener Rechnungen im Eingang (ohne zurückgestellte und überwiesene). Daraus entstehen die Karte „Mein Überblick“, der Zähler neben „Kasse“ in der Seitenleiste und die Zahl im Titel des Browser-Tabs. Nur Zahlen, keine Patientennamen. Braucht Basis 0.22.0-beta.72.
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 2.3.4-beta.70
 
-- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): `GET /kasse/hinweise` liefert mit dem Recht „kassieren“ die Zahl offener Rechnungen im Eingang (ohne zurückgestellte und überwiesene). Daraus entstehen die Karte „Mein Überblick“, der Zähler neben „Kasse“ in der Seitenleiste und die Zahl im Titel des Browser-Tabs. Nur Zahlen, keine Patientennamen. Braucht Basis 0.22.0-beta.71.
-- Mit Tests geprüft, nicht auf der VM.
+- Menüwege in Hinweisen und Hilfetexten nach der neuen Seitenleiste der Basis (0.22.0-beta.71): „Einrichtung → Praxisdaten/Server/Arbeitsplätze/T2med/Verbindungen/Dienste/Sicherung/Updates/Module/Sicherheit“ statt „Praxis → …“ bzw. „Betrieb → …“. Die Suche der Seitenleiste springt mit `?suche=` in die Namenssuche der Startseite. Mit Tests geprüft, nicht auf der VM.
 
 ## 2.3.4-beta.69
 
