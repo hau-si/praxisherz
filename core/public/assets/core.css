@@ -648,6 +648,27 @@ nav.menu a.menu-treffer-zeile.an, nav.menu a.menu-treffer-zeile:hover { backgrou
 .menu-untertitel { margin: 8px 10px 2px; font-size: 10.5px; font-weight: 800; letter-spacing: 1px; color: #9aa9a5; text-transform: uppercase; }
 @media (max-width: 760px) { .menu-suche { flex: 1 1 100%; } .menu-untertitel { display: none; } .menu-unter { flex-direction: row; flex-wrap: wrap; } }
 
+/* Einrichtungsassistent (Entwurf A „Schritt für Schritt“) */
+ol.as-schritte { list-style: none; display: flex; gap: 6px; margin: 0 0 14px; padding: 0; flex-wrap: wrap; }
+ol.as-schritte li { flex: 1; min-width: 130px; }
+ol.as-schritte a { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 12px; background: #e6edeb; color: #5d716c; font-weight: 600; font-size: 14px; text-decoration: none; }
+ol.as-schritte b { width: 24px; height: 24px; border-radius: 50%; background: #fff; display: inline-grid; place-items: center; font-size: 12px; flex: none; }
+ol.as-schritte li.fertig a { background: #d5ebe4; color: var(--teal); }
+ol.as-schritte li.jetzt a { background: var(--teal); color: #fff; }
+ol.as-schritte li.jetzt b { color: var(--teal); }
+.as-karte h2 { margin-top: 0; }
+.as-felder { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.as-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin: 12px 0 0; }
+.as-wahl { display: flex; gap: 12px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 0; background: #fff; cursor: pointer; }
+.as-wahl.an, .as-wahl:has(input:checked) { border-color: var(--teal); background: #f3faf7; }
+.as-wahl input { width: 20px; height: 20px; margin: 0; flex: none; }
+.as-wahl small { display: block; color: #5d716c; font-weight: 400; }
+.as-box { width: 22px; height: 22px; border-radius: 6px; background: var(--teal); color: #fff; display: inline-grid; place-items: center; font-weight: 800; font-size: 13px; flex: none; }
+.as-fuss { display: flex; gap: 8px; align-items: center; margin: 18px 0 0; flex-wrap: wrap; }
+.as-fuell { flex: 1; }
+#assistent-start { margin-bottom: 14px; }
+#assistent-start h2 { margin: 0; }
+#assistent-start p { margin: 4px 0 0; }
 #erste-schritte { margin-bottom: 14px; }
 ul.es-liste { list-style: none; margin: 8px 0 0; padding: 0; }
 ul.es-liste li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid #edf0ee; }

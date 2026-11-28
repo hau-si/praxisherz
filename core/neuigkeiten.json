@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.22.0-beta.79",
+    "punkte": [
+      {"titel": "Pinnwand im Team", "text": "Unter Aufgaben → Team hat jeder Arbeitsplatz eine Pinnwand für Notizen an die nächste Person. Eine Notiz bleibt, bis jemand sie abhakt.", "link": "/tasks/team#pinnwand", "modul": "tasks"},
+      {"titel": "Geräteakte mit Dokumenten", "text": "Jedes Gerät im Gerätebuch hat jetzt eine eigene Seite: Bedienungsanleitung und Prüfprotokolle als PDF ablegen, QR-Etikett zum Aufkleben drucken.", "link": "/tasks/geraete", "modul": "tasks"},
+      {"titel": "Einrichtungsassistent", "text": "Fünf Schritte für den Anfang: Praxisname, erstes Konto, Module, erster PC, Datensicherung.", "link": "/verwaltung/assistent", "modul": "admin"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.78",
     "punkte": [
       {"titel": "Einmalige Aufgaben", "text": "Unter Aufgaben → Listen gibt es das Intervall „einmalig“ mit Fälligkeitstag, z. B. „Toner bestellen“. Die Aufgabe bleibt stehen, bis jemand sie abhakt.", "link": "/tasks/listen", "modul": "tasks"},

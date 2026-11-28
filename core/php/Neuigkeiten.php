@@ -32,15 +32,17 @@ final class Neuigkeiten {
     public function stand(): string { return $this->liste[0]['version'] ?? ''; }
 
     /**
-     * Hinweise, die nach $gelesen dazukamen (ohne Angabe nur die der neuesten Version), höchstens $max. $module: Modul-IDs, auf die das Konto
+     * Hinweise, die nach $gelesen dazukamen (ohne Angabe nur die der jüngsten Version mit passenden Hinweisen), höchstens $max. $module: Modul-IDs, auf die das Konto
      * Zugriff hat; Punkte mit modul = „admin“ sieht nur die Verwaltung, Punkte ohne Modul alle.
      * @param list<string> $module
      * @return list<array{titel:string,text:string,link:string,modul:string}>
      */
     public function seit(?string $gelesen, array $module, bool $admin, int $max = 8): array {
         $out = [];
-        foreach ($this->liste as $i => $e) {
-            if ($gelesen === null || $gelesen === '' ? $i > 0 : version_compare($e['version'], $gelesen, '<=')) break;
+        $ohne = $gelesen === null || $gelesen === '';
+        foreach ($this->liste as $e) {
+            // Ohne Merker: die jüngste Version, die für dieses Konto überhaupt etwas enthält (nicht die ganze Geschichte).
+            if ($ohne ? $out !== [] : version_compare($e['version'], $gelesen, '<=')) break;
             foreach ($e['punkte'] as $p) {
                 if ($p['modul'] === 'admin' ? !$admin : ($p['modul'] !== '' && !in_array($p['modul'], $module, true))) continue;
                 $out[] = $p;

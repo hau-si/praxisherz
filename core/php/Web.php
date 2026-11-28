@@ -1095,8 +1095,13 @@ final class Web {
                     . '<p class="muted">' . $sum['done'] . ' von ' . $sum['total'] . ' nötigen Schritten erledigt.'
                     . ($sum['next'] !== '' ? ' Als Nächstes: <strong>' . V::h($sum['next']) . '</strong>.' : '') . '</p></a>';
             } catch (\Throwable) { /* ohne Überblick keine Karte */ }
+            $assistent = '';
+            if ($this->db->setting('assistent.fertig') !== '1' && in_array(false, $this->assistentStand(), true)) {
+                $assistent = '<section class="card" id="assistent-start"><div class="neu-kopf"><div><h2>Neu hier? Einrichtung in fünf Schritten</h2><p class="muted">Praxisname, erstes Konto, Module, erster PC und Datensicherung – je Bildschirm eine Frage.</p></div>'
+                    . '<a class="button primary" href="/verwaltung/assistent">Assistent starten</a></div></section>';
+            }
             // Entwurf A (28.11.2026): Einrichtung und Server-Zustand oben nebeneinander, Module darunter.
-            $body = ($setup !== '' || $server !== '' ? '<div class="start-oben">' . $setup . $server . '</div>' : '') . $body;
+            $body = $assistent . ($setup !== '' || $server !== '' ? '<div class="start-oben">' . $setup . $server . '</div>' : '') . $body;
         }
         $vorname = preg_split('/\s+/u', trim((string)($this->session['display'] ?: $this->session['login'])))[0] ?? '';
         $response = Response::html(V::page($vorname !== '' ? 'Guten Tag, ' . $vorname : 'Start', $body, $this->nav(), $this->config->practice, '', ['breit' => true]));
@@ -1552,6 +1557,7 @@ final class Web {
             if (!$get && $action === '/link') return $this->userLink($id, $admin);
             if (!$get && $action === '/loeschen') return $this->userDelete($id, $admin);
         }
+        if ($r->path === '/verwaltung/assistent') return $get ? $this->assistentPage() : $this->assistentAction($r, $admin);
         if ($r->path === '/verwaltung/sicherheit') return $this->securityPage();
         if ($r->path === '/verwaltung/sicherheit/diagnose.txt' && $get) {
             $this->audit->write($admin, 'diagnose-paket-geladen');
@@ -1972,6 +1978,142 @@ final class Web {
         $response = Response::html(V::page('Sicherheit', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]), $error ? 422 : 200);
         if ($refresh !== null) $response->with('Refresh', $refresh);
         return $response;
+    }
+
+    // ---- Einrichtungsassistent (Entwurf A „Schritt für Schritt“, Wahl des Nutzers 29.11.2026) -----------------------------
+
+    private const ASSISTENT = [1 => 'Praxis', 2 => 'Erstes Konto', 3 => 'Module', 4 => 'Arbeitsplatz', 5 => 'Sicherung'];
+
+    /** @return array<int,bool> Schritt → erledigt (aus dem tatsächlichen Zustand, nicht aus Klicks) */
+    private function assistentStand(): array {
+        $plaetze = false;
+        try { $plaetze = (bool)$this->ap()->liste(); } catch (\Throwable) { /* ohne Agent-Verwaltung offen */ }
+        return [1 => $this->config->practice !== '', 2 => count($this->users->all()) > 1, 3 => (bool)$this->modules->all(), 4 => $plaetze,
+            5 => $this->backup !== null && $this->backup->status()['eingerichtet']];
+    }
+
+    /** Noch zu installierende Module aus Schritt 3 (die Modulverwaltung nimmt immer nur einen Auftrag an). @return list<string> */
+    private function assistentWarteschlange(): array {
+        $q = json_decode((string)$this->db->setting('assistent.module'), true);
+        return is_array($q) ? array_values(array_filter($q, fn($x) => is_string($x) && preg_match('/^[a-z][a-z0-9-]{1,28}$/D', $x))) : [];
+    }
+
+    /** Nächstes Modul der Warteschlange beauftragen, sobald die Modulverwaltung frei ist. @return list<string> was noch aussteht */
+    private function assistentWeiterInstallieren(): array {
+        $q = $this->assistentWarteschlange();
+        if (!$q || !$this->store) return [];
+        $st = $this->store->status();
+        $da = array_column($st['installed'], 'id');
+        $verfuegbar = array_column($st['available'], 'id');
+        $q = array_values(array_filter($q, fn($id) => !in_array($id, $da, true) && in_array($id, $verfuegbar, true)));
+        if ($q && !$st['pending'] && !$st['running']) {
+            try { $this->store->install($q[0]); } catch (Problem) { /* beim nächsten Aufruf erneut */ }
+        }
+        $this->db->store('assistent.module', json_encode($q));
+        return $q;
+    }
+
+    private function assistentPage(?string $error = null, ?string $link = null, ?int $schritt = null): Response {
+        $stand = $this->assistentStand();
+        $schritt ??= (int)($this->req?->query['schritt'] ?? 0);
+        if ($schritt < 1 || $schritt > 6) { $schritt = 6; foreach ($stand as $n => $ok) if (!$ok) { $schritt = $n; break; } }
+        $csrf = V::csrf($this->session['csrf']);
+        $leiste = '<ol class="as-schritte">';
+        foreach (self::ASSISTENT as $n => $name) {
+            $leiste .= '<li class="' . ($n === $schritt ? 'jetzt' : ($stand[$n] ? 'fertig' : '')) . '"><a href="/verwaltung/assistent?schritt=' . $n . '"' . ($n === $schritt ? ' aria-current="step"' : '') . '><b>' . ($stand[$n] ? '✓' : $n) . '</b>' . $name . '</a></li>';
+        }
+        $leiste .= '</ol>';
+        $form = fn(string $aktion, string $inhalt) => '<form method="post" action="/verwaltung/assistent" class="as-form">' . $csrf . '<input type="hidden" name="aktion" value="' . $aktion . '">' . $inhalt . '</form>';
+        $fuss = fn(string $haupt) => '<p class="as-fuss">' . ($schritt > 1 ? '<a class="button secondary" href="/verwaltung/assistent?schritt=' . ($schritt - 1) . '">Zurück</a>' : '') . '<span class="as-fuell"></span>'
+            . '<a class="button secondary" href="/verwaltung/assistent?schritt=' . ($schritt + 1) . '">' . ($stand[$schritt] ?? false ? 'Weiter' : 'Später') . '</a> ' . $haupt . '</p>';
+        $erledigt = fn(string $text) => '<p class="notice">✓ ' . $text . '</p>';
+        $refresh = null;
+        if ($schritt === 1) {
+            $inhalt = '<h2>Schritt 1 von 5: Wie heißt Ihre Praxis?</h2><p class="muted">Der Name steht oben links, auf Belegen und Terminzetteln. Anschrift und Bankverbindung tragen Sie später unter Einrichtung → Praxisdaten ein.</p>'
+                . $form('praxis', V::input('praxis', 'Name der Praxis', 'text', $this->config->practice, 'maxlength="80" required placeholder="z. B. Praxis Dr. med. Erika Beispiel"') . $fuss('<button class="primary">Speichern und weiter</button>'));
+        } elseif ($schritt === 2) {
+            $gruppen = '';
+            foreach (['MFA' => 'Medizinische Fachangestellte', 'Arzt' => 'Ärztin oder Arzt'] as $g => $t) $gruppen .= '<option value="' . $g . '">' . $t . ' (Gruppe ' . $g . ')</option>';
+            $inhalt = '<h2>Schritt 2 von 5: Wer arbeitet außer Ihnen mit Praxisherz?</h2><p class="muted">Legen Sie das erste Konto an; weitere folgen unter Praxis → Benutzer und Gruppen. Das Passwort wählt die Person selbst über einen einmaligen Link.</p>'
+                . ($stand[2] ? $erledigt(count($this->users->all()) - 1 . ' weitere Konten sind angelegt.') : '')
+                . ($link ? '<div class="notice"><p><strong>Einmaliger Einrichtungslink</strong> (3 Tage gültig, wird nur jetzt angezeigt). Bitte der Person weitergeben, nicht per unverschlüsselter E-Mail:</p><p><code class="secret">' . V::h($link) . '</code></p></div>' : '')
+                . $form('konto', '<div class="as-felder">' . V::input('login', 'Anmeldename (klein, ohne Leerzeichen)', 'text', '', 'autocapitalize="none" maxlength="64" required') . V::input('display', 'Vor- und Nachname', 'text', '', 'maxlength="80" required')
+                    . '<label>Aufgabe in der Praxis<select name="gruppe">' . $gruppen . '</select></label></div>' . $fuss('<button class="primary">Konto anlegen</button>'));
+        } elseif ($schritt === 3) {
+            $wartet = $this->assistentWeiterInstallieren();
+            $st = $this->store ? $this->store->status() : ['installed' => [], 'available' => [], 'running' => null, 'pending' => false, 'service' => false];
+            $karten = '';
+            foreach ($st['installed'] as $m) $karten .= '<div class="as-wahl an"><span class="as-box an">✓</span><span><strong>' . V::h($m['name']) . '</strong><small>installiert</small></span></div>';
+            foreach ($st['available'] as $m) {
+                $laeuft = in_array($m['id'], $wartet, true);
+                $karten .= '<label class="as-wahl' . ($laeuft ? ' an' : '') . '"><input type="checkbox" name="modul[]" value="' . V::h($m['id']) . '"' . ($laeuft ? ' checked disabled' : '') . '><span><strong>' . V::h($m['name']) . '</strong><small>'
+                    . V::h($laeuft ? 'wird installiert …' : mb_substr((string)$m['description'], 0, 90)) . '</small></span></label>';
+            }
+            if ($wartet) $refresh = '5; url=/verwaltung/assistent?schritt=3';
+            $inhalt = '<h2>Schritt 3 von 5: Welche Module möchten Sie nutzen?</h2><p class="muted">Sie können später jederzeit weitere hinzufügen oder entfernen (Einrichtung → Module).</p>'
+                . ($wartet ? '<p class="notice" role="status">Es wird installiert: noch ' . count($wartet) . (count($wartet) === 1 ? ' Modul' : ' Module') . '. Die Seite lädt von selbst neu; Sie können schon weitergehen.</p>' : '')
+                . (!$st['service'] ? '<p class="error">Die Modulverwaltung ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '')
+                . ($karten === '' ? '<p class="muted">Keine Module gefunden. Unter Einrichtung → Module lässt sich nach Modulen suchen.</p>' : $form('module', '<div class="as-raster">' . $karten . '</div>' . $fuss($st['available'] && !$wartet ? '<button class="primary">Gewählte installieren</button>' : '')));
+        } elseif ($schritt === 4) {
+            $inhalt = '<h2>Schritt 4 von 5: Den ersten Praxis-PC einrichten</h2><p class="muted">Der Praxisherz-Agent richtet auf einem PC alles in einem Schritt ein: Zertifikat, Drucker und den Aufruf aus T2med. Laden Sie das Paket an dem PC herunter, an dem Sie gerade sitzen, und führen Sie es einmal aus.</p>'
+                . ($stand[4] ? $erledigt('Mindestens ein Arbeitsplatz ist verbunden.') : '')
+                . '<p class="actions"><a class="button primary mit-icon" href="/hilfe/arbeitsplatz?einrichten=1">' . V::icon('st:herunter') . 'Paket und Anleitung öffnen</a></p>' . $fuss('');
+        } elseif ($schritt === 5) {
+            $inhalt = '<h2>Schritt 5 von 5: Datensicherung</h2><p class="muted">Ohne Sicherung sind bei einem Defekt alle Daten verloren. Sie wählen ein Ziel (z. B. ein Netzlaufwerk) und drucken das Passwortblatt aus; danach sichert Praxisherz jede Nacht von selbst.</p>'
+                . ($stand[5] ? $erledigt('Die Datensicherung ist eingerichtet.') : '')
+                . '<p class="actions"><a class="button primary mit-icon" href="/verwaltung/sicherung">' . V::icon('st:backup') . 'Sicherung einrichten</a></p>' . $fuss('');
+        } else {
+            $offen = array_keys(array_filter($stand, fn($ok) => !$ok));
+            $this->db->store('assistent.fertig', '1');
+            $inhalt = '<h2>' . ($offen ? 'Fast geschafft' : 'Geschafft ✓') . '</h2><p>' . ($offen ? 'Noch offen: ' . V::h(implode(', ', array_map(fn($n) => self::ASSISTENT[$n], $offen))) . '. Sie können jederzeit hierher zurückkehren.'
+                : 'Die fünf Grundschritte sind erledigt.') . ' Alles Weitere – T2med, Kartenleser, Drucker – zeigt die Liste unter Startseite → Einrichtung, das Wichtigste zuerst.</p>'
+                . '<p class="as-fuss"><a class="button secondary" href="/verwaltung/assistent?schritt=5">Zurück</a><span class="as-fuell"></span><a class="button primary" href="/verwaltung/einrichtung">Zur Einrichtungsliste</a> <a class="button secondary" href="/">Zur Startseite</a></p>';
+        }
+        $response = Response::html(V::page('Einrichtungsassistent', V::error($error) . $leiste . '<section class="card as-karte">' . $inhalt . '</section>', $this->nav(), $this->config->practice, 'Einrichtung'), $error ? 422 : 200);
+        return $refresh !== null ? $response->with('Refresh', $refresh) : $response;
+    }
+
+    private function assistentAction(Request $r, string $admin): Response {
+        $aktion = $r->field('aktion', 20);
+        try {
+            if ($aktion === 'praxis') {
+                $name = trim($r->field('praxis', 200));
+                if ($name === '') throw new Problem('Bitte den Namen der Praxis eintragen.', 422);
+                $this->srv()->save(implode("\n", $this->config->hostnames), $name, false);
+                $this->audit->write($admin, 'praxisname', $name);
+                $this->flash('Der Name wird übernommen und erscheint gleich überall.');
+                return Response::redirect('/verwaltung/assistent?schritt=2');
+            }
+            if ($aktion === 'konto') {
+                $gruppe = in_array($r->field('gruppe', 30), ['MFA', 'Arzt'], true) ? $r->field('gruppe', 30) : 'MFA';
+                $id = $this->users->create($r->field('login', 64), $r->field('display', 80), false);
+                $this->users->setRoles($id, [$gruppe]);
+                $this->audit->write($admin, 'benutzer-angelegt', $this->users->find($id)['login'] . ' assistent ' . $gruppe);
+                return $this->assistentPage(null, 'https://' . $this->config->hostnames[0] . '/einrichten?t=' . $this->users->setupToken($id), 2);
+            }
+            if ($aktion === 'module') {
+                if (!$this->store) throw new Problem('Die Modulverwaltung ist nicht eingerichtet.', 503);
+                $verfuegbar = array_column($this->store->status()['available'], null, 'id');
+                $wahl = array_values(array_intersect(array_keys($verfuegbar), array_map('strval', $r->list('modul'))));
+                if (!$wahl) throw new Problem('Bitte mindestens ein Modul anhaken oder mit „Später“ weitergehen.', 422);
+                // Voraussetzungen zuerst (z. B. braucht Fax das Modul Telefon); fehlende werden ergänzt.
+                $reihe = [];
+                $dazu = function (string $id) use (&$dazu, &$reihe, $verfuegbar): void {
+                    if (in_array($id, $reihe, true) || !isset($verfuegbar[$id])) return;
+                    foreach ($verfuegbar[$id]['requires'] as $vor) $dazu($vor);
+                    $reihe[] = $id;
+                };
+                foreach ($wahl as $id) $dazu($id);
+                $this->db->store('assistent.module', json_encode($reihe));
+                $this->audit->write($admin, 'assistent-module', implode(' ', $reihe));
+                $this->assistentWeiterInstallieren();
+                $this->flash(count($reihe) === 1 ? 'Das Modul wird installiert.' : count($reihe) . ' Module werden nacheinander installiert.');
+                return Response::redirect('/verwaltung/assistent?schritt=3');
+            }
+            throw new Problem('Unbekannte Aktion.', 400);
+        } catch (Problem $e) {
+            return $this->assistentPage($e->getMessage(), null, ['praxis' => 1, 'konto' => 2, 'module' => 3][$aktion] ?? null);
+        }
     }
 
     private function diagnoseText(): string {

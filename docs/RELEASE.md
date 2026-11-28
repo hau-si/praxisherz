@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.79
+
+- **Einrichtungsassistent** (Wahl des Nutzers: Entwurf A „Schritt für Schritt“): Einrichtung → Assistent führt in fünf Bildschirmen durch den Anfang – Praxisname, erstes Konto (mit Gruppe MFA oder Arzt und einmaligem Einrichtungslink), Module auswählen und installieren, ersten Praxis-PC einrichten, Datensicherung. „Später“ überspringt einen Schritt; die Häkchen in der Leiste zeigen den tatsächlichen Stand. Gewählte Module werden nacheinander installiert, Voraussetzungen zuerst (z. B. Telefon vor Fax). Die Startseite bietet den Assistenten an, bis er einmal durchlaufen ist; er steht auch in der Suche.
+- Mitgeliefert: Aufgaben 0.1.0-beta.6 (Pinnwand im Team, Geräteakte mit PDF-Dokumenten und QR-Etikett).
+- Mit Tests geprüft, Seiten im Browser aus der Testumgebung angesehen. **Nicht auf der VM**: echte Modulinstallation aus dem Assistenten, Übernahme des Praxisnamens durch den Root-Dienst.
+
 ## 0.22.0-beta.78
 
 - **„Neu in Praxisherz“ auf der Startseite:** Nach einem Update zeigt eine Karte in wenigen Sätzen, was sich geändert hat – nur zu den Modulen, die das Konto nutzt. Mit „Gelesen“ verschwindet sie bis zum nächsten Update. Die Texte stehen in `core/neuigkeiten.json` (von Hand in Alltagssprache, nicht die Release-Notizen).
