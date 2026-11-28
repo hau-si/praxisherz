@@ -143,7 +143,7 @@ $ein = Fax::eingang();
 check(count($ein) === 1 && $ein[0]['seiten'] === 3 && !$ein[0]['gelesen'] && Fax::ungelesen() === 1, 'Faxeingang');
 // Hinweise für Seitenleiste und Startseite der Basis: nur Zahlen, je nach Recht
 $hin = Fax::hinweise(['eingang' => true, 'senden' => true], '/fax');
-check(in_array(['titel' => '1 neues Fax', 'text' => 'Im Eingang, noch nicht gelesen', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/fax/eingang'], $hin, true), 'Hinweis „neues Fax“: ' . json_encode($hin));
+check(in_array(['titel' => '1 neues Fax', 'text' => 'Im Eingang, noch nicht gelesen', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => 1, 'ton' => true, 'link' => '/fax/eingang'], $hin, true), 'Hinweis „neues Fax“: ' . json_encode($hin));
 check(!array_filter(Fax::hinweise(['eingang' => false, 'senden' => true], '/fax'), fn($x) => $x['marke'] === 'neu'), 'ohne das Recht „eingang“ kein Hinweis auf neue Faxe');
 Fax::kontaktSpeichern(0, 'Klinik Beispiel', '030 1234500', '');
 check(Fax::eingang()[0]['kontakt'] === 'Klinik Beispiel', 'Absender aus dem Telefonbuch');

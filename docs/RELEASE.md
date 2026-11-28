@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.78
+
+- **„Neu in Praxisherz“ auf der Startseite:** Nach einem Update zeigt eine Karte in wenigen Sätzen, was sich geändert hat – nur zu den Modulen, die das Konto nutzt. Mit „Gelesen“ verschwindet sie bis zum nächsten Update. Die Texte stehen in `core/neuigkeiten.json` (von Hand in Alltagssprache, nicht die Release-Notizen).
+- **Ton bei Neuem:** Kommt ein Fax, ein Anliegen am Telefon oder eine Rechnung neu an, ertönt in geöffneten Praxisherz-Seiten ein kurzer Zweiklang (einmal je Browser, auch bei mehreren Tabs). Je Person abschaltbar unter Mein Konto → Hinweise, dort auch „Probe hören“. Module kennzeichnen solche Hinweise mit `ton` (`docs/MODUL-SCHNITTSTELLE.md`).
+- Mitgeliefert: Aufgaben 0.1.0-beta.5 (einmalige Aufgaben, Mustervorlagen, Listen drucken), Kasse 2.3.4-beta.75, Fax 0.1.0-beta.24, Telefon 0.1.0-beta.41.
+- Mit Tests geprüft, der Ton zusätzlich im Browser mit nachgestellter Seite. **Nicht auf der VM.** Der Browser spielt den Ton erst nach einer Eingabe auf der Seite; nach dem bloßen Öffnen eines Tabs bleibt er still.
+
 ## 0.22.0-beta.77
 
 - **Adresse ohne „https://“ führt jetzt zum Ziel:** Port 80 leitet auf die sichere Adresse weiter (vorher blieb der Browser hängen). Die Firewall öffnet Port 80 für dieselben Netze wie 443; Anfragen ohne passenden Servernamen werden geschlossen. Module dürfen Port 80 nicht belegen.

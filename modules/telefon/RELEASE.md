@@ -1,5 +1,10 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.41
+
+- **Ton bei Neuem:** Der Hinweis für ein neues Anliegen trägt die Kennung `ton`; die Basis (ab 0.22.0-beta.78) spielt dann in geöffneten Praxisherz-Seiten einen kurzen Ton. Abschalten je Person: Mein Konto → Hinweise.
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.40
 
 - **Anrede „Sie“** in allen Texten (Wunsch des Nutzers). Sonst keine Änderung.

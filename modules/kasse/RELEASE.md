@@ -1,5 +1,10 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.75
+
+- **Ton bei Neuem:** Der Hinweis für eine neue Rechnung im Eingang trägt die Kennung `ton`; die Basis (ab 0.22.0-beta.78) spielt dann in geöffneten Praxisherz-Seiten einen kurzen Ton. Abschalten je Person: Mein Konto → Hinweise.
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 2.3.4-beta.74
 
 - **Fehlermeldungen an der Stelle statt als Meldefenster:** Startseite, Vorgänge und Kassenansicht zeigen Meldungen in einem Kasten auf der Seite (zum Wegklicken). Technische Angaben wie „HTTP 502“ stehen nicht mehr im Text, sondern hinter „Details“.

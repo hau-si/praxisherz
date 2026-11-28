@@ -1,5 +1,10 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.24
+
+- **Ton bei Neuem:** Der Hinweis für ein neues Fax im Eingang trägt die Kennung `ton`; die Basis (ab 0.22.0-beta.78) spielt dann in geöffneten Praxisherz-Seiten einen kurzen Ton. Abschalten je Person: Mein Konto → Hinweise.
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.23
 
 - **Papierkorb im Faxeingang** (Wunsch des Nutzers): „Löschen“ legt ein Fax in den Papierkorb; dort bleibt es 7 Tage und lässt sich wiederherstellen oder endgültig löschen (Eingang → Knopf „Papierkorb“). Der Lesestand bleibt beim Wiederherstellen erhalten.

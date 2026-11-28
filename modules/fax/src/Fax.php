@@ -656,7 +656,7 @@ final class Fax {
     public static function hinweise(array $rechte, string $base): array {
         $out = [];
         $neu = !empty($rechte['eingang']) ? self::ungelesen() : 0;
-        if ($neu > 0) $out[] = ['titel' => $neu === 1 ? '1 neues Fax' : $neu . ' neue Faxe', 'text' => 'Im Eingang, noch nicht gelesen', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $neu, 'link' => $base . '/eingang'];
+        if ($neu > 0) $out[] = ['titel' => $neu === 1 ? '1 neues Fax' : $neu . ' neue Faxe', 'text' => 'Im Eingang, noch nicht gelesen', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $neu, 'ton' => true, 'link' => $base . '/eingang'];
         $fehler = !empty($rechte['senden']) ? count(self::berichte('fehler')) : 0;
         if ($fehler > 0) $out[] = ['titel' => $fehler === 1 ? '1 Fax nicht gesendet' : $fehler . ' Faxe nicht gesendet', 'text' => 'Fehlerberichte ansehen und erneut senden', 'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => $fehler, 'link' => $base . '/fehler'];
         return $out;

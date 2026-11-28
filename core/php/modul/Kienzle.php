@@ -45,7 +45,7 @@ final class KienzleModul {
         $hin = [];
         foreach (is_array($d['hinweise'] ?? null) ? $d['hinweise'] : [] as $p) if (is_string($p) && isset($apps[$p])) $hin[] = $p;
         $sitzung = is_array($d) && is_int($d['sitzung'] ?? null) ? max(0, min(31536000, $d['sitzung'])) : 0;
-        return ['apps' => $apps, 'ids' => $ids, 'todo' => $todo, 'hinweise' => $hin, 'sitzung' => $sitzung, 'zaehler' => $z, 'offen' => $offen, 'admin' => is_array($d) && ($d['admin'] ?? false) === true, 'login' => is_array($d) && is_string($d['login'] ?? null) ? $d['login'] : $this->benutzer()];
+        return ['apps' => $apps, 'ids' => $ids, 'todo' => $todo, 'hinweise' => $hin, 'sitzung' => $sitzung, 'ton' => is_array($d) && ($d['ton'] ?? false) === true, 'zaehler' => $z, 'offen' => $offen, 'admin' => is_array($d) && ($d['admin'] ?? false) === true, 'login' => is_array($d) && is_string($d['login'] ?? null) ? $d['login'] : $this->benutzer()];
     }
 
     /**
@@ -74,7 +74,7 @@ final class KienzleModul {
         require_once $file;
         $m = $this->menue();
         $nav = ['apps' => $m['apps'], 'appmeta' => array_map(fn($id) => ['id' => $id, 'todo' => false], $m['ids']), 'settings' => [], 'login' => $m['login'], 'admin' => $m['admin'],
-            'csrf' => '', 'sitzung' => $m['sitzung'], 'updates' => $m['zaehler']['updates'], 'module' => $m['zaehler']['module'], 'sicherung' => $m['zaehler']['sicherung'], 'einrichtung' => $m['zaehler']['einrichtung'],
+            'csrf' => '', 'sitzung' => $m['sitzung'], 'ton' => $m['ton'], 'updates' => $m['zaehler']['updates'], 'module' => $m['zaehler']['module'], 'sicherung' => $m['zaehler']['sicherung'], 'einrichtung' => $m['zaehler']['einrichtung'],
             'offenLogo' => $m['admin'] && $m['zaehler']['einrichtung'] > 0, 'offen' => $m['offen'],
             'pfad' => (string)parse_url((string)($this->server['REQUEST_URI'] ?? '/'), PHP_URL_PATH)];
         foreach ($nav['appmeta'] as $href => $meta) $nav['appmeta'][$href] = ['todo' => count(array_keys($m['todo'], $href, true)), 'hinweise' => in_array($href, $m['hinweise'], true)] + $meta;
