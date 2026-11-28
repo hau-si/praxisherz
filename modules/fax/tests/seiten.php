@@ -71,6 +71,7 @@ $o = aufruf($dir, '/fax/telefonbuch', 'telefonbuch,senden', 'benutzer', ['aktion
 check(str_contains($o, 'Eintrag gespeichert') && str_contains($o, 'class="fx-stern an"'), 'Favorit beim Speichern');
 $o = aufruf($dir, '/fax/telefonbuch', 'telefonbuch', 'benutzer', ['aktion' => 'kontakt-favorit', 'kienzle-csrf' => $csrf, 'id' => '1', 'an' => '0']);
 check(str_contains($o, 'Kein Favorit mehr') && !str_contains($o, 'class="fx-stern an"'), 'Favorit per Stern entfernen');
+check(str_contains(aufruf($dir, '/fax/telefonbuch', 'telefonbuch'), 'class="ib rot" type="submit" title="Eintrag löschen" aria-label="Eintrag löschen" data-loeschen='), 'Löschen als runder Knopf mit Rückfrage (Knöpfe A)');
 check(str_contains(aufruf($dir, '/fax/telefonbuch', 'senden', 'benutzer', ['aktion' => 'kontakt-favorit', 'kienzle-csrf' => $csrf, 'id' => '1', 'an' => '1']), 'Dafür fehlt das Recht'), 'Stern braucht Recht Telefonbuch');
 $o = aufruf($dir, '/fax/', 'senden');
 check(str_contains($o, '⟲ Labor Beispiel') && str_contains($o, '&quot;name&quot;:&quot;Klinik Beispiel&quot;'), 'Zuletzt und Telefonbuch für die Suche');

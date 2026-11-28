@@ -589,6 +589,37 @@ a.card.verb-kachel.fehler { border-color: #e7b9ad; }
 .start-oben { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 16px; align-items: start; margin-bottom: 14px; }
 .start-oben > .card { margin: 0; }
 @media (max-width: 1100px) { .start-oben { grid-template-columns: 1fr; } }
+/* Symbolknöpfe (Entwurf A, 28.11.2026; docs/MODUL-GESTALTUNG.md): rund, 34 px, Symbol 18 px; Löschen rot mit Rückfrage an der Stelle (core.js, data-loeschen) */
+button.ib, a.ib, .ib { width: 34px; height: 34px; min-height: 0; padding: 0; display: inline-grid; place-items: center; flex: none; border-radius: 50%; background: #fff; border: 1px solid var(--line); color: #315f53; cursor: pointer; text-decoration: none; }
+.ib svg { width: 18px; height: 18px; }
+.ib:hover { background: var(--soft); }
+.ib.rot { color: #993d2b; }
+.ib.rot:hover { background: #fbeeea; border-color: #e7b9ad; }
+.ib.klein { width: 28px; height: 28px; } .ib.klein svg { width: 15px; height: 15px; }
+.ib[disabled] { opacity: .45; cursor: default; }
+.loeschen-frage { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 12px; border-radius: 999px; background: #fbeeea; color: #993d2b; font-weight: 700; font-size: 13px; white-space: nowrap; }
+.loeschen-frage .ib { width: 28px; height: 28px; } .loeschen-frage .ib svg { width: 15px; height: 15px; }
+[data-loeschen][hidden] { display: none !important; }
+/* Regelmäßige Zeiten (Entwurf A): Hinweis beim Umschreiben, „Kopieren“ je Tag */
+table.zt-woche td { vertical-align: top; }
+table.zt-woche th[scope=row] { padding-top: 15px; }
+.zt-hinweis { display: block; font-size: 12px; min-height: 0; }
+.zt-hinweis.ok { color: #16503f; margin-top: 4px; }
+.zt-hinweis.fehler { color: #993d2b; margin-top: 4px; }
+details.zt-kopie { position: relative; }
+details.zt-kopie > summary { list-style: none; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; min-height: 34px; padding: 4px 12px; border-radius: 9px; background: var(--soft); color: #315f53; font-weight: 650; font-size: 13px; }
+details.zt-kopie[open] > summary { background: var(--teal); color: #fff; }
+.zt-kopie-fenster label.check { margin: 4px 0; }
+.zt-kopie-fenster label.check input, table.zt-tab .zt-kopie-fenster input[type=checkbox] { width: 18px; height: 18px; flex: none; }
+.zt-kopie-fenster button { min-height: 36px; padding: 6px 14px; }
+details.zt-kopie > summary::-webkit-details-marker { display: none; }
+.zt-kopie-fenster { position: absolute; right: 0; z-index: 5; margin-top: 6px; width: 290px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: 0 8px 24px #24463d22; font-size: 14px; }
+.zt-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+label.zt-chip { display: inline-flex; align-items: center; gap: 4px; margin: 0; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer; }
+label.zt-chip input { margin: 0; width: 15px; height: 15px; accent-color: var(--teal); }
+label.zt-chip:has(input:checked) { background: var(--soft); border-color: var(--teal); }
+.zt-kopie-knoepfe { display: flex; gap: 8px; margin: 6px 0 0; }
+tr.zt-neu td { background: #f3fbf8; }
 
 /* Startseite „Mein Überblick“ (Entwurf A, 28.11.2026): Zeilen der Module mit Symbol, Text und Marke. */
 #ueberblick { margin-bottom: 14px; }

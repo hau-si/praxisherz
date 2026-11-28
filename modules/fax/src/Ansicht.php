@@ -21,6 +21,14 @@ final class Ansicht {
     private static function csrf(string $csrf): string { return '<input type="hidden" name="kienzle-csrf" value="' . fx_h($csrf) . '">'; }
 
     private const SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
+    private const MUELL = '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>';
+    private const AUGE = '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
+    private const STIFT = '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>';
+
+    /** Runder Löschknopf (docs/MODUL-GESTALTUNG.md, Knöpfe A): fragt beim ersten Klick an der Stelle nach (core.js, data-loeschen). */
+    private static function loeschKnopf(string $titel, string $frage = 'Wirklich löschen?'): string {
+        return '<button class="ib rot" type="submit" title="' . fx_h($titel) . '" aria-label="' . fx_h($titel) . '" data-loeschen="' . fx_h($frage) . '">' . self::SVG . self::MUELL . '</svg></button>';
+    }
 
     /** Symbole der Menüpunkte (dieselbe Strichstärke und Größe wie in den Modulen Signatur und Kasse). */
     public static function symbol(string $route): string {
@@ -193,7 +201,7 @@ final class Ansicht {
                 . ($r['original'] ? '<form method="post" data-confirm="Fax an ' . fx_h($r['name'] !== '' ? $r['name'] : Fax::anzeige($r['nummer'])) . ' erneut senden?">' . self::csrf($d['csrf'])
                     . '<input type="hidden" name="aktion" value="bericht-erneut-senden"><input type="hidden" name="art" value="' . $art . '"><input type="hidden" name="json" value="' . fx_h($r['json']) . '"><button class="small primary" type="submit">Erneut senden</button></form>' : '')
                 . ($art === 'fehler' ? '<form method="post">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="fehler-uebernehmen"><input type="hidden" name="json" value="' . fx_h($r['json']) . '"><button class="small" type="submit" title="Als erledigt ins Sendeprotokoll">Erledigt</button></form>' : '')
-                . '<form method="post" data-confirm="Diesen Bericht löschen?">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="bericht-loeschen"><input type="hidden" name="art" value="' . $art . '"><input type="hidden" name="json" value="' . fx_h($r['json']) . '"><button class="small danger" type="submit">Löschen</button></form></td></tr>';
+                . '<form method="post">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="bericht-loeschen"><input type="hidden" name="art" value="' . $art . '"><input type="hidden" name="json" value="' . fx_h($r['json']) . '">' . self::loeschKnopf('Bericht löschen') . '</form></td></tr>';
         }
         return $o . '</table></section>';
     }
@@ -224,8 +232,8 @@ final class Ansicht {
             elseif ($ocr && !($e['erkannt'] ?? true)) $abs .= '<div class="muted klein">Text wird erkannt …</div>';
             $o .= '<tr class="' . ($e['gelesen'] ? '' : 'fx-neu') . '" data-vorschau="' . $b . '/vorschau?art=eingang&amp;datei=' . fx_h($e['name']) . '.pdf"><td>' . self::zeit($e['zeit']) . ($e['gelesen'] ? '' : ' ' . self::tag('ok', 'neu')) . '</td><td>' . $abs . '</td><td>'
                 . fx_h((string)($e['seiten'] ?? '')) . ($e['status'] !== '' && $e['status'] !== 'SUCCESS' ? ' ' . self::tag('warn', 'unvollständig') : '') . '</td><td class="fx-knoepfe">'
-                . '<a class="button small primary" href="' . $b . '/pdf?art=eingang&amp;datei=' . fx_h($e['name']) . '.pdf" target="_blank" rel="noopener">Öffnen</a>'
-                . '<form method="post" data-confirm="Dieses Fax endgültig löschen?">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="eingang-loeschen"><input type="hidden" name="name" value="' . fx_h($e['name']) . '"><button class="small danger" type="submit">Löschen</button></form></td></tr>';
+                . '<a class="button small primary mit-icon" href="' . $b . '/pdf?art=eingang&amp;datei=' . fx_h($e['name']) . '.pdf" target="_blank" rel="noopener">' . self::SVG . self::AUGE . '</svg>Öffnen</a>'
+                . '<form method="post">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="eingang-loeschen"><input type="hidden" name="name" value="' . fx_h($e['name']) . '">' . self::loeschKnopf('Fax löschen', 'Fax endgültig löschen?') . '</form></td></tr>';
         }
         return $o . '</table><p class="muted klein">' . ((int)$d['einstellungen']['eingang_tage'] > 0 ? 'Empfangene Faxe werden nach ' . (int)$d['einstellungen']['eingang_tage'] . ' Tagen gelöscht.' : 'Empfangene Faxe werden unbegrenzt aufbewahrt.')
             . ($d['einstellungen']['export']['ziel'] !== '' ? ' Neue Faxe werden zusätzlich auf das NAS exportiert.' : '') . '</p></section>';
@@ -250,8 +258,8 @@ final class Ansicht {
                 . '<input type="hidden" name="an" value="' . ($fav ? '0' : '1') . '"><button type="submit" class="fx-stern' . ($fav ? ' an' : '') . '" title="' . ($fav ? 'Favorit entfernen' : 'Als Favorit markieren') . '" aria-pressed="' . ($fav ? 'true' : 'false') . '">' . ($fav ? '★' : '☆') . '</button></form>'
                 : ($fav ? '<span class="fx-stern an">★</span>' : '');
             $o .= '<tr data-text="' . fx_h(mb_strtolower($k['name'] . ' ' . $k['nummer'] . ' ' . $k['notiz'])) . '"><td>' . $stern . '</td><td>' . fx_h($k['name']) . '</td><td>' . fx_h(Fax::anzeige($k['nummer'])) . '</td><td>' . fx_h($k['notiz']) . '</td><td class="fx-knoepfe">'
-                . ($edit ? '<a class="button small secondary" href="' . fx_h(fx_basis()) . '/telefonbuch?kontakt=' . (int)$k['id'] . '">Bearbeiten</a><form method="post" data-confirm="Eintrag löschen?">' . self::csrf($d['csrf'])
-                    . '<input type="hidden" name="aktion" value="kontakt-loeschen"><input type="hidden" name="id" value="' . (int)$k['id'] . '"><button class="small danger" type="submit">Löschen</button></form>' : '') . '</td></tr>';
+                . ($edit ? '<a class="ib" href="' . fx_h(fx_basis()) . '/telefonbuch?kontakt=' . (int)$k['id'] . '" title="Bearbeiten" aria-label="Bearbeiten">' . self::SVG . self::STIFT . '</svg></a><form method="post">' . self::csrf($d['csrf'])
+                    . '<input type="hidden" name="aktion" value="kontakt-loeschen"><input type="hidden" name="id" value="' . (int)$k['id'] . '">' . self::loeschKnopf('Eintrag löschen') . '</form>' : '') . '</td></tr>';
         }
         return $o . '</table></section>';
     }

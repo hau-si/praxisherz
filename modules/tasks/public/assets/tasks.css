@@ -60,3 +60,5 @@ details.tk-innen { border-top: 1px solid #edf0ee; padding: 8px 0; }
 details.tk-innen > summary { cursor: pointer; font-weight: 600; }
 table.tk-plan select { min-width: 110px; }
 [hidden] { display: none !important; }
+.tk-rechts .ib, .tk-rechts form.inline { vertical-align: middle; }
+.tk .ib .ico { width: 18px; height: 18px; }

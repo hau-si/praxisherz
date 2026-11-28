@@ -190,7 +190,7 @@ Schlanke Seiten (z. B. die in die Kasse-Startseite eingebettete Kassenansicht) b
 
 ## Hinweise für die Startseite („Mein Überblick“)
 
-Mit `[web] hinweise = true` (core_api 2, Basis ab 0.22.0-beta.68) zeigt die Startseite der Basis, was in dem Modul für die angemeldete Person
+Mit `[web] hinweise = true` (core_api 2, Basis ab 0.22.0-beta.70) zeigt die Startseite der Basis, was in dem Modul für die angemeldete Person
 ansteht. Die Basis liest dafür keine Daten des Moduls: Die Startseite ruft im Browser `GET <path>/hinweise` auf (mit der Sitzung des
 Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichnet die Antworten als Zeilen.
 

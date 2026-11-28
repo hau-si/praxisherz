@@ -1,12 +1,6 @@
-// Tasks: Rückfragen, Formularfelder je Intervall, Team-Tafel frisch halten. Ohne fremde Bibliotheken (CSP: nur eigene Skripte).
+// Tasks: Formularfelder je Intervall (Rückfragen beim Löschen macht core.js über data-loeschen), Team-Tafel frisch halten. Ohne fremde Bibliotheken (CSP: nur eigene Skripte).
 (() => {
   'use strict';
-
-  // Rückfragen vor dem Löschen
-  document.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-frage]');
-    if (b && !window.confirm(b.dataset.frage)) e.preventDefault();
-  });
 
   // Aufgabe: Felder „alle n Tage“ und Wochentage nur beim passenden Intervall zeigen
   document.querySelectorAll('select[data-intervall]').forEach((wahl) => {

@@ -10,6 +10,6 @@
 - **Gerätebuch:** Geräte mit Standort, Seriennummer, Wartungsintervall, nächster Fälligkeit und Ansprechpartner (Firma, Name, Telefon, E-Mail); „Wartung eintragen“ berechnet die nächste Fälligkeit. Überfälliges rot, in den nächsten 30 Tagen Fälliges gelb; fällige Geräte erscheinen bei Personen mit dem Recht „geraete“ auch auf der Startseite des Moduls.
 - **Verlauf:** wer hat wann was abgehakt (7 Tage bis 1 Jahr) und die eingetragenen Wartungen.
 - Aufgaben und Geräte können freiwillig auf ein QM-Dokument verweisen (Nummer aus `/qm/dokument/…`).
-- Meldet der Startseite von Praxisherz, was ansteht (`GET /tasks/hinweise`, braucht Basis 0.22.0-beta.68).
+- Meldet der Startseite von Praxisherz, was ansteht (`GET /tasks/hinweise`, braucht Basis 0.22.0-beta.70).
 - Urlaub und Abwesenheiten sind bewusst noch nicht enthalten. Ein versäumter Zeitraum wird nicht nachgetragen: eine nicht abgehakte tägliche Aufgabe ist am nächsten Tag wieder neu offen.
 - Mit Tests und in der lokalen Vorschau geprüft, **nicht auf der VM**.

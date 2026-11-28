@@ -47,6 +47,7 @@ $o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin');
 check(str_contains($o, 'href="/tasks/listen" aria-current="page"') && str_contains($o, 'Neue Aufgabe') && str_contains($o, 'Wochenplan der Arbeitsplätze') && str_contains($o, 'name="plan[anna][1]"')
     && str_contains($o, '<option value="MFA"') && str_contains($o, 'Impfmanagement'), 'Seite Listen');
 check(!str_contains($o, ' style="'), 'keine Inline-Stile (CSP)');
+check(str_contains($o, 'class="ib rot" type="submit" title="Arbeitsplatz „Empfang“ löschen"') && str_contains($o, 'data-loeschen="Arbeitsplatz löschen?"') && !str_contains($o, 'data-frage'), 'Löschen als runder Knopf mit Rückfrage an der Stelle');
 
 // CSRF und fremde Seite
 check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin', ['aktion' => 'platz-speichern', 'id' => '0', 'name' => 'X']), '#CODE=403'), 'POST ohne CSRF');

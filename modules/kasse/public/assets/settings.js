@@ -1,4 +1,5 @@
 'use strict';
+const MUELL = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg>';
 const $ = id => document.getElementById(id);
 // Webpfad des Moduls in Praxisherz (z. B. /kasse/). Anmeldung und Rechte kommen von Praxisherz.
 const BASE = document.body.dataset.base || '/';
@@ -462,8 +463,10 @@ function renderCatalog(data) {
       tr.append(name, el('td', sv.goae_code || '–'), el('td', factor), el('td', eur(sv.price_cents)), el('td', sv.vat ? 'ja' : '–'), el('td', sv.signature ? 'ja' : '–'));
       const actions = el('td'); const edit = el('button', 'Bearbeiten', 'secondary small-button', {type: 'button'});
       edit.onclick = () => fillCatalogForm(sv);
-      const del = el('button', 'Löschen', 'secondary small-button', {type: 'button'});
-      del.onclick = () => { if (!confirm('„' + sv.label + '“ aus der Auswahl löschen? Frühere Zahlungen bleiben erhalten.')) return; busy(del, async () => apply(await api('catalog_service_delete', {id: sv.id}))); };
+      // Knöpfe A (docs/MODUL-GESTALTUNG.md): runder Mülleimer, core.js fragt an der Stelle nach (data-loeschen)
+      const del = el('button', '', 'ib rot', {type: 'button', title: 'Aus der Auswahl löschen (frühere Zahlungen bleiben erhalten)', 'aria-label': '„' + sv.label + '“ löschen', 'data-loeschen': 'Wirklich löschen?'});
+      del.innerHTML = MUELL;
+      del.onclick = () => busy(del, async () => apply(await api('catalog_service_delete', {id: sv.id})));
       actions.append(edit, ' ', del); tr.append(actions); table.append(tr);
     }
     box.append(table);
@@ -556,8 +559,9 @@ function renderCatalog(data) {
     const row = el('div', null, 'manage-row');
     row.append(el('span', g.label + ' · ' + eur(sum) + ' (' + data.services.filter(s => g.services.includes(s.id)).map(s => s.label).join(', ') + ')'));
     const edit = el('button', 'Bearbeiten', 'secondary small-button', {type: 'button'});
-    const del = el('button', 'Löschen', 'secondary small-button', {type: 'button'});
-    del.onclick = () => { if (!confirm('Kombination „' + g.label + '“ löschen? Die Einzelleistungen bleiben erhalten.')) return; busy(del, async () => apply(await api('catalog_group_delete', {id: g.id}))); };
+    const del = el('button', '', 'ib rot', {type: 'button', title: 'Kombination löschen (die Einzelleistungen bleiben erhalten)', 'aria-label': 'Kombination „' + g.label + '“ löschen', 'data-loeschen': 'Wirklich löschen?'});
+    del.innerHTML = MUELL;
+    del.onclick = () => busy(del, async () => apply(await api('catalog_group_delete', {id: g.id})));
     edit.onclick = () => { gid.value = g.id; glabel.value = g.label; members.querySelectorAll('input').forEach(c => { c.checked = g.services.includes(c.value); }); gsave.textContent = 'Kombination speichern'; greset.hidden = false; glabel.focus(); };
     row.append(edit, ' ', del); box.append(row);
   }

@@ -21,6 +21,7 @@ final class Ansicht {
         'geraet' => '<path d="M14.5 6.5a4 4 0 005 5L11 20a2.1 2.1 0 01-3-3z"/><path d="M14.5 6.5L17 4"/>',
         'uhr' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
         'liste' => '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+        'muell' => '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>',
         'stift' => '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
     ];
 
@@ -52,6 +53,11 @@ final class Ansicht {
         $o = '<form method="post"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . ($ziel !== '' ? ' action="' . tk_h($ziel) . '"' : '') . '>' . self::csrfFeld() . '<input type="hidden" name="aktion" value="' . tk_h($aktion) . '">';
         foreach ($felder as $k => $w) $o .= '<input type="hidden" name="' . tk_h((string)$k) . '" value="' . tk_h((string)$w) . '">';
         return $o;
+    }
+
+    /** Runder roter Mülleimer; core.js fragt an der Stelle nach („Frage ✓ ✕“). */
+    private static function muell(string $titel, string $frage): string {
+        return '<button class="ib rot" type="submit" title="' . tk_h($titel) . '" aria-label="' . tk_h($titel) . '" data-loeschen="' . tk_h($frage) . '">' . self::ico('muell') . '</button>';
     }
 
     private static function tag(string $text, string $art = ''): string { return '<span class="tag' . ($art !== '' ? ' ' . $art : '') . '">' . tk_h($text) . '</span>'; }
@@ -225,7 +231,7 @@ final class Ansicht {
                 $o .= '</table>';
             }
             $o .= '<p class="actions"><a class="button secondary" href="' . tk_h(self::u('/geraete')) . '">Zurück zur Liste</a>' . self::form('geraet-loeschen', ['id' => $g['id']], 'inline', self::u('/geraete'))
-                . '<button class="danger" data-frage="Das Gerät „' . tk_h($g['name']) . '“ aus dem Gerätebuch nehmen?">Gerät löschen</button></form></p></section>';
+                . self::muell('Gerät „' . $g['name'] . '“ aus dem Gerätebuch nehmen', 'Gerät löschen?') . '</form></p></section>';
         }
         $o .= '<section class="card"><h2>Geräte</h2>';
         if (!$liste) $o .= '<p class="muted">Noch keine Geräte eingetragen.' . ($darf ? ' Unten das erste Gerät hinzufügen.' : '') . '</p>';
@@ -240,7 +246,7 @@ final class Ansicht {
                     . '<td>' . ($x['naechste'] !== '' ? self::d($x['naechste']) . ' ' : '') . self::tag($x['stufe_text'], $x['stufe']) . ($x['letzte'] !== '' ? '<br><small>zuletzt ' . self::d($x['letzte']) . '</small>' : '') . '</td>'
                     . '<td>' . tk_h($x['firma']) . ($kontakt ? '<br><small>' . tk_h(implode(' · ', $kontakt)) . '</small>' : '')
                     . ($x['email'] !== '' ? '<br><small><a href="mailto:' . tk_h($x['email']) . '">' . tk_h($x['email']) . '</a></small>' : '') . '</td>';
-                if ($darf) $o .= '<td class="tk-rechts"><a class="button secondary small mit-icon" href="' . tk_h(self::u('/geraete', ['geraet' => $x['id']])) . '">' . self::ico('stift') . 'Öffnen</a></td>';
+                if ($darf) $o .= '<td class="tk-rechts"><a class="button primary small mit-icon" href="' . tk_h(self::u('/geraete', ['geraet' => $x['id']])) . '">' . self::ico('stift') . 'Öffnen</a></td>';
                 $o .= '</tr>';
             }
             $o .= '</table></div>';
@@ -329,8 +335,8 @@ final class Ansicht {
                 $gruppe = $g;
             }
             $o .= '<tr><td>' . tk_h($x['titel']) . ($x['hinweis'] !== '' ? '<br><small>' . tk_h($x['hinweis']) . '</small>' : '') . '</td><td>' . tk_h(Aufgaben::intervallText($x)) . '</td><td class="tk-rechts">'
-                . '<a class="button secondary small mit-icon" href="' . tk_h(self::u('/listen', ['aufgabe' => $x['id']])) . '#aufgaben">' . self::ico('stift') . 'Bearbeiten</a> '
-                . self::form('aufgabe-loeschen', ['id' => $x['id']], 'inline', $hier) . '<button class="small danger" data-frage="Die Aufgabe „' . tk_h($x['titel']) . '“ löschen?">Löschen</button></form></td></tr>';
+                . '<a class="ib" href="' . tk_h(self::u('/listen', ['aufgabe' => $x['id']])) . '#aufgaben" title="Aufgabe bearbeiten" aria-label="' . tk_h('Aufgabe „' . $x['titel'] . '“ bearbeiten') . '">' . self::ico('stift') . '</a> '
+                . self::form('aufgabe-loeschen', ['id' => $x['id']], 'inline', $hier) . self::muell('Aufgabe „' . $x['titel'] . '“ löschen (der Verlauf bleibt)', 'Aufgabe löschen?') . '</form></td></tr>';
         }
         if ($gruppe !== null) $o .= '</table></div>';
         $o .= '</section>';
@@ -338,7 +344,7 @@ final class Ansicht {
         $o .= '<section class="card"><details class="fold"><summary><h2>Arbeitsplätze</h2></summary><p class="muted">Arbeitsplätze sind Orte wie Empfang oder Labor. Wer heute dort arbeitet, sieht deren Aufgaben.</p>';
         foreach ($plaetze as $id => $n) {
             $o .= '<div class="tk-reihe">' . self::form('platz-speichern', ['id' => $id], 'inline', $hier) . '<input type="text" name="name" value="' . tk_h($n) . '" maxlength="40" required aria-label="Name des Arbeitsplatzes"><button class="small secondary">Umbenennen</button></form>'
-                . self::form('platz-loeschen', ['id' => $id], 'inline', $hier) . '<button class="small danger" data-frage="Den Arbeitsplatz „' . tk_h($n) . '“ löschen?">Löschen</button></form></div>';
+                . self::form('platz-loeschen', ['id' => $id], 'inline', $hier) . self::muell('Arbeitsplatz „' . $n . '“ löschen', 'Arbeitsplatz löschen?') . '</form></div>';
         }
         $o .= '<div class="tk-reihe">' . self::form('platz-speichern', ['id' => 0], 'inline', $hier) . '<input type="text" name="name" maxlength="40" required placeholder="Neuer Arbeitsplatz, z. B. Sprechzimmer 1" aria-label="Neuer Arbeitsplatz"><button class="small primary">Hinzufügen</button></form></div></details>';
 
@@ -359,7 +365,7 @@ final class Ansicht {
         $o .= '<details class="fold"><summary><h2>Funktionen</h2></summary><p class="muted">Funktionen sind Zuständigkeiten wie Impf- oder Abrechnungsmanagement. Ihre Aufgaben sieht, wer hier eingetragen ist, unabhängig vom Arbeitsplatz.</p>';
         foreach ($fl as $f) {
             $o .= '<details class="fold tk-innen"><summary>' . tk_h($f['name']) . ' <span class="muted">· ' . (count($f['personen']) === 1 ? '1 Person' : count($f['personen']) . ' Personen') . ($f['gruppe'] !== '' ? ' und Gruppe ' . tk_h($f['gruppe']) : '') . '</span></summary>' . $fform($f)
-                . self::form('funktion-loeschen', ['id' => $f['id']], 'inline', $hier) . '<button class="small danger" data-frage="Die Funktion „' . tk_h($f['name']) . '“ löschen?">Funktion löschen</button></form></details>';
+                . self::form('funktion-loeschen', ['id' => $f['id']], 'inline', $hier) . self::muell('Funktion „' . $f['name'] . '“ löschen', 'Funktion löschen?') . '</form></details>';
         }
         $o .= '<details class="fold tk-innen"><summary>Neue Funktion</summary>' . $fform(null) . '</details></details>';
 
