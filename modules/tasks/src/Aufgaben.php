@@ -9,7 +9,9 @@ use InvalidArgumentException;
  * Aufgaben enthalten keine Patientendaten; gespeichert wird nur, wer wann abgehakt hat.
  */
 final class Aufgaben {
-    public const INTERVALLE = ['tag' => 'täglich', 'woche' => 'wöchentlich', 'monat' => 'monatlich', 'quartal' => 'quartalsweise', 'halbjahr' => 'halbjährlich', 'jahr' => 'jährlich', 'tage' => 'alle … Tage'];
+    public const INTERVALLE = ['tag' => 'täglich', 'woche' => 'wöchentlich', 'monat' => 'monatlich', 'quartal' => 'quartalsweise', 'halbjahr' => 'halbjährlich', 'jahr' => 'jährlich', 'tage' => 'alle … Tage', 'einmal' => 'einmalig'];
+    /** Erledigte einmalige Aufgaben verschwinden nach so vielen Tagen aus den Listen (der Verlauf bleibt). */
+    public const EINMAL_TAGE = 7;
     public const TAGE = [1 => 'Mo', 2 => 'Di', 3 => 'Mi', 4 => 'Do', 5 => 'Fr', 6 => 'Sa', 7 => 'So'];
 
     private static function pdo(): \PDO { return Speicher::pdo(); }
@@ -212,6 +214,10 @@ final class Aufgaben {
             if ($n < 2 || $n > 730) throw new InvalidArgumentException('„Alle … Tage“: bitte eine Zahl von 2 bis 730.');
             $start = self::datum($d['start'] ?? '', 'Beginn') ?: date('Y-m-d', $zeit ?? time());
         }
+        if ($intervall === 'einmal') {
+            $start = self::datum($d['faellig'] ?? '', 'Fällig am') ?: date('Y-m-d', $zeit ?? time());
+            if ($id === 0 && $start < date('Y-m-d', $zeit ?? time())) throw new InvalidArgumentException('„Fällig am“ liegt in der Vergangenheit.');
+        }
         $tage = '';
         foreach (array_keys(self::TAGE) as $t) if (in_array((string)$t, array_map('strval', is_array($d['wochentage'] ?? null) ? $d['wochentage'] : []), true)) $tage .= $t;
         if ($intervall === 'tag' && $tage === '') throw new InvalidArgumentException('Tägliche Aufgabe: bitte mindestens einen Wochentag wählen.');
@@ -234,6 +240,17 @@ final class Aufgaben {
         $p->prepare('INSERT INTO aufgaben (titel, hinweis, art, ziel, intervall, n, start, wochentage, qm_dok, mess, einheit, soll_min, soll_max, pos, erstellt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM aufgaben), ?)')
             ->execute([$titel, $hinweis, $art, $zid, $intervall, $n, $start, $tage, $qm, $mess, $einheit, $min, $max, $zeit ?? time()]);
         return (int)$p->lastInsertId();
+    }
+
+    /** Erledigte einmalige Aufgaben nach EINMAL_TAGE aus den Listen nehmen (der Verlauf bleibt). */
+    public static function einmaligeAufraeumen(?int $zeit = null): void {
+        self::pdo()->prepare("UPDATE aufgaben SET aktiv = 0 WHERE aktiv = 1 AND intervall = 'einmal' AND id IN (SELECT aufgabe FROM erledigt WHERE periode = 'einmal' AND zeit < ?)")
+            ->execute([($zeit ?? time()) - self::EINMAL_TAGE * 86400]);
+    }
+
+    /** @return array<int,int> Zeitpunkt des Abhakens je erledigter einmaliger Aufgabe (für die Listen) */
+    public static function einmaligeErledigt(): array {
+        return array_map('intval', array_column(self::alle("SELECT aufgabe, zeit FROM erledigt WHERE periode = 'einmal'"), 'zeit', 'aufgabe'));
     }
 
     /** Aufgabe aus den Listen nehmen; der Verlauf bleibt erhalten. */
@@ -272,12 +289,17 @@ final class Aufgaben {
                 $nr = intdiv((int)$start->diff($d)->days, $n);
                 $von = $start->modify('+' . ($nr * $n) . ' days');
                 return ['schluessel' => 'T' . $nr, 'von' => $f($von), 'bis' => $f($von->modify('+' . ($n - 1) . ' days'))];
+            case 'einmal':
+                // Ein einziger Zeitraum vom Anlegen bis zum Fälligkeitstag; danach bleibt die Aufgabe als überfällig stehen, bis jemand abhakt.
+                $von = date('Y-m-d', (int)$a['erstellt']);
+                return $f($d) >= $von ? ['schluessel' => 'einmal', 'von' => $von, 'bis' => max($von, (string)$a['start'])] : null;
         }
         return null;
     }
 
     public static function intervallText(array $a): string {
         if ($a['intervall'] === 'tage') return 'alle ' . (int)$a['n'] . ' Tage';
+        if ($a['intervall'] === 'einmal') return 'einmalig';
         if ($a['intervall'] === 'tag' && $a['wochentage'] !== '12345' && $a['wochentage'] !== '1234567') {
             return implode(', ', array_map(fn($t) => self::TAGE[(int)$t], str_split((string)$a['wochentage'])));
         }
@@ -287,10 +309,12 @@ final class Aufgaben {
     /**
      * Aufgaben, die am Tag $tag anstehen, mit Zeitraum und Abhak-Stand. $filter: null = alle (Team-Tafel), sonst
      * ['platz' => int, 'funktionen' => list<int>] = was eine Person sieht (ihr Arbeitsplatz heute, ihre Funktionen, „alle“).
-     * @return list<array> Aufgabe + zeitraum, erledigt (Eintrag oder null), gruppe (heute|woche|spaeter), rest (Tage bis Ende)
+     * Einmalige Aufgaben stehen bis zum Abhaken da (nach dem Fälligkeitstag mit ueberfaellig = true) und am Tag des Abhakens noch mit Haken.
+     * @return list<array> Aufgabe + zeitraum, erledigt (Eintrag oder null), gruppe (heute|woche|spaeter), rest (Tage bis Ende), ueberfaellig
      */
     public static function anstehend(?array $filter = null, ?string $tag = null): array {
         $tag ??= date('Y-m-d');
+        self::einmaligeAufraeumen((int)strtotime($tag . ' 00:00:00'));
         $out = [];
         $st = self::pdo()->prepare('SELECT login, name, kuerzel, zeit, wert, abweichung, notiz FROM erledigt WHERE aufgabe = ? AND periode = ?');
         foreach (self::liste() as $a) {
@@ -301,7 +325,13 @@ final class Aufgaben {
             $a['zeitraum'] = $z;
             $a['erledigt'] = $st->fetch() ?: null;
             $a['gruppe'] = $a['intervall'] === 'tag' ? 'heute' : ($a['intervall'] === 'woche' ? 'woche' : 'spaeter');
-            $a['rest'] = (int)(new \DateTimeImmutable($tag))->diff(new \DateTimeImmutable($z['bis']))->days;
+            $a['ueberfaellig'] = false;
+            if ($a['intervall'] === 'einmal') {
+                if ($a['erledigt'] && date('Y-m-d', (int)$a['erledigt']['zeit']) < $tag) continue;
+                $a['ueberfaellig'] = !$a['erledigt'] && $z['bis'] < $tag;
+                $a['gruppe'] = $z['bis'] <= $tag ? 'heute' : ($z['bis'] <= (new \DateTimeImmutable($tag))->modify('sunday this week')->format('Y-m-d') ? 'woche' : 'spaeter');
+            }
+            $a['rest'] = $z['bis'] < $tag ? 0 : (int)(new \DateTimeImmutable($tag))->diff(new \DateTimeImmutable($z['bis']))->days;
             $out[] = $a;
         }
         return $out;
@@ -418,6 +448,7 @@ final class Aufgaben {
             for ($i = $tage; $i >= 1; $i--) {
                 $z = self::zeitraum($a, date('Y-m-d', (int)strtotime($heute . ' -' . $i . ' days')));
                 if (!$z || isset($gesehen[$z['schluessel']]) || $z['bis'] >= $heute || $z['von'] < $ab) continue;
+                if ($a['intervall'] === 'einmal' && $z['bis'] < date('Y-m-d', (int)strtotime($heute . ' -' . $tage . ' days'))) continue;
                 $gesehen[$z['schluessel']] = true;
                 $st->execute([$a['id'], $z['schluessel']]);
                 $fertig = (bool)$st->fetchColumn();

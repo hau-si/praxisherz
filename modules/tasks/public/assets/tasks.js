@@ -2,6 +2,9 @@
 (() => {
   'use strict';
 
+  // Druckansicht der Listen
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-drucken]')) window.print(); });
+
   // Feld für Messwert und Notiz auf- und zuklappen (ohne Skript lädt der Link die Seite mit ?offen=<id>)
   document.addEventListener('click', (e) => {
     const auf = e.target.closest('a[data-panel]');

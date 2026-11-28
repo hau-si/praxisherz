@@ -140,6 +140,34 @@ check(Geraete::geraet($steri)['letzte'] === date('Y-m-d') && count(Geraete::wart
 Geraete::loeschen($ekg);
 check(Geraete::geraet($ekg) === null && count(Geraete::liste()) === 1, 'Gerät gelöscht');
 
+// Einmalige Aufgaben: stehen bis zum Abhaken da, danach überfällig; am Tag des Abhakens mit Haken, später nicht mehr; nach 7 Tagen aus den Listen
+$t0 = (int)strtotime('2026-11-23 09:00:00');
+check(fehler(fn() => Aufgaben::speichern(0, ['titel' => 'Zu spät', 'ziel' => 'alle', 'intervall' => 'einmal', 'faellig' => '2026-11-20'], $t0), 'Vergangenheit'), 'einmalig: Fälligkeit nicht in der Vergangenheit');
+$ein = Aufgaben::speichern(0, ['titel' => 'Toner bestellen', 'ziel' => 'alle', 'intervall' => 'einmal', 'faellig' => '2026-11-25'], $t0);
+$ea = Aufgaben::aufgabe($ein);
+check($ea['start'] === '2026-11-25' && Aufgaben::intervallText($ea) === 'einmalig' && Aufgaben::zeitraum($ea, '2026-11-22') === null
+    && Aufgaben::zeitraum($ea, '2026-11-30') === ['schluessel' => 'einmal', 'von' => '2026-11-23', 'bis' => '2026-11-25'], 'einmalig: ein Zeitraum vom Anlegen bis zur Fälligkeit');
+$finde = static fn(string $tag) => array_values(array_filter(Aufgaben::anstehend(null, $tag), fn($x) => (int)$x['id'] === $ein))[0] ?? null;
+check($finde('2026-11-23')['gruppe'] === 'woche' && $finde('2026-11-23')['rest'] === 2 && !$finde('2026-11-23')['ueberfaellig'], 'einmalig: vor der Fälligkeit unter „Diese Woche“');
+check($finde('2026-11-25')['gruppe'] === 'heute' && !$finde('2026-11-25')['ueberfaellig'], 'einmalig: am Fälligkeitstag unter „Heute“');
+check($finde('2026-11-27')['gruppe'] === 'heute' && $finde('2026-11-27')['ueberfaellig'] && $finde('2026-11-27')['rest'] === 0, 'einmalig: danach überfällig, bleibt stehen');
+$v = Aufgaben::versaeumt(7, '2026-11-27');
+check(count(array_filter($v['liste'], fn($x) => (int)$x['id'] === $ein)) === 1 && !array_filter(Aufgaben::versaeumt(7, '2026-12-20')['liste'], fn($x) => (int)$x['id'] === $ein), 'einmalig: im Versäumten nur im Fenster um die Fälligkeit');
+$t1 = (int)strtotime('2026-11-27 10:00:00');
+check(Aufgaben::abhaken($ein, $anna, $t1)['neu'] && $finde('2026-11-27')['erledigt']['login'] === 'anna' && !$finde('2026-11-27')['ueberfaellig'], 'einmalig: abgehakt, am selben Tag mit Haken');
+check($finde('2026-11-28') === null && Aufgaben::einmaligeErledigt()[$ein] === $t1 && Aufgaben::aufgabe($ein) !== null, 'einmalig: am nächsten Tag nicht mehr in „Mein Tag“, in den Listen noch da');
+Aufgaben::anstehend(null, '2026-12-05');
+check(Aufgaben::aufgabe($ein) === null && count(array_filter(Aufgaben::verlauf(3000), fn($x) => $x['titel'] === 'Toner bestellen')) === 1, 'einmalig: nach 7 Tagen aus den Listen, Verlauf bleibt');
+
+// Mustervorlagen: übernehmen, nichts doppelt, Messwert-Aufgaben mit Sollbereich
+$vor = count(Aufgaben::liste());
+check(fehler(fn() => KienzleTasks\Muster::uebernehmen('gibtsnicht', 'alle'), 'gibt es nicht') && fehler(fn() => KienzleTasks\Muster::uebernehmen('labor', 'platz:999'), 'Gilt für') && count(Aufgaben::liste()) === $vor, 'Muster: falsche Angaben legen nichts an');
+$erg = KienzleTasks\Muster::uebernehmen('impfstoffe', "funktion:$impf");
+$mt = array_values(array_filter(Aufgaben::liste(), fn($x) => $x['titel'] === 'Kühlschrank Impfstoffe: Temperatur ablesen'))[0] ?? null;
+check($erg['neu'] + $erg['vorhanden'] === 3 && $erg['neu'] >= 2 && $mt && (int)$mt['mess'] === 1 && $mt['einheit'] === '°C' && (float)$mt['soll_min'] === 2.0 && (float)$mt['soll_max'] === 8.0 && $mt['art'] === 'funktion', 'Muster übernommen, Messwert mit Sollbereich');
+check(KienzleTasks\Muster::uebernehmen('impfstoffe', "funktion:$impf") === ['neu' => 0, 'vorhanden' => 3] && KienzleTasks\Muster::uebernehmen('impfstoffe', 'alle')['neu'] === 3, 'Muster: am selben Ort nicht doppelt, an anderem Ort neu');
+foreach (KienzleTasks\Muster::VORLAGEN as $mk => $mv) foreach ($mv['aufgaben'] as $m) check(isset(Aufgaben::INTERVALLE[$m[1]]) && mb_strlen($m[0]) <= 120 && $m[1] !== 'tage' && $m[1] !== 'einmal', "Muster $mk: gültige Aufgabe " . $m[0]);
+
 // Umstellung einer Datenbank von Version 1 (beta.1 bis beta.3) auf Version 2: Spalten für Messwert und Notiz, Tabelle Einstellungen
 $alt = Speicher::pdo();
 foreach (['aufgaben' => ['mess', 'einheit', 'soll_min', 'soll_max'], 'erledigt' => ['wert', 'abweichung', 'notiz']] as $tab => $spalten) foreach ($spalten as $sp) $alt->exec("ALTER TABLE $tab DROP COLUMN $sp");

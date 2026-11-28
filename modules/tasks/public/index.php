@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTasks\{Ansicht, Aufgaben, Geraete};
+use KienzleTasks\{Ansicht, Aufgaben, Geraete, Muster};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -71,6 +71,16 @@ try {
         exit;
     }
 
+    if ($rel === '/druck') {
+        // Listen zum Ausdrucken: eigene Seite ohne Rahmen, nur lesend.
+        if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
+        header('Cache-Control: no-store');
+        header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+        header('Content-Type: text/html; charset=utf-8');
+        echo Ansicht::druck((string)($k->praxis()['name'] ?? ''));
+        exit;
+    }
+
     if ($rel === '') $rel = '/';
     if (!isset(Ansicht::SEITEN[$rel])) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
     if (!$r[Ansicht::SEITEN[$rel][3]]) $k->verweigern();
@@ -132,6 +142,10 @@ try {
                         tk_weiter($base . '/listen' . ($id > 0 ? '?aufgabe=' . $id : ''), '', $e->getMessage());
                     }
                     tk_weiter($base . '/listen', 'aufgabe');
+                case 'muster':
+                    $darf($r['listen']);
+                    $erg = Muster::uebernehmen((string)($_POST['vorlage'] ?? ''), (string)($_POST['ziel'] ?? ''));
+                    tk_weiter($base . '/listen', $erg['neu'] > 0 ? 'muster' : 'muster-da');
                 case 'aufgabe-loeschen':
                     $darf($r['listen']);
                     Aufgaben::loeschen($id);
