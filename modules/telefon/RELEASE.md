@@ -1,5 +1,13 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.38
+
+- **Fehler behoben: jede Minute ein neuer Vorgang „Technischer Fehler“.** Stürzt der Whisper-Dienst beim Start ab, startet er alle 30 Sekunden neu und legte jedes Mal einen Vorgang an. Derselbe Fehler wird jetzt höchstens alle 6 Stunden gemeldet (`lib/kzf_anpassung.py`, `fehlerbremse`; der Code von Kienzlefon bleibt unverändert).
+- Schon vorhandene gleiche Meldungen werden beim Öffnen von „Vorgänge → Neu“ zu einer Karte zusammengefasst („n-mal gemeldet“); die älteren liegen 7 Tage im Papierkorb.
+- Die Karte nennt die Ursache (Meldung, Fehlercode, Phase) und heißt bei Fehlern ohne Anruf „Meldung der Telefonanlage“ statt „Name nicht verstanden“; dort gibt es keine SMS an den Anrufer.
+- Die eigentliche Ursache des Absturzes behebt das nicht; sie steht jetzt auf der Karte und im Protokoll (`journalctl -u kienzle-telefon-whisper`).
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.37
 
 - **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): `GET /telefon/hinweise` liefert mit dem Recht „vorgaenge“ die Zahl neuer Anliegen. Daraus entstehen die Karte „Mein Überblick“, der Zähler neben „Telefon“ in der Seitenleiste und die Zahl im Titel des Browser-Tabs. Nur Zahlen, keine Inhalte. Braucht Basis 0.22.0-beta.73.

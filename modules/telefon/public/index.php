@@ -321,6 +321,7 @@ try {
         $bereich = isset(Vorgaenge::BEREICHE[(string)($_GET['bereich'] ?? '')]) ? (string)$_GET['bereich'] : 'neu';
         try {
             $liste = Vorgaenge::liste($k, $bereich);
+            if ($bereich === 'neu') $liste = Vorgaenge::fehlerZusammenfassen($liste);
         } catch (RuntimeException $e) {
             $liste = [];
             $fehler ??= $e->getMessage();
