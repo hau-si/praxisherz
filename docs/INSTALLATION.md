@@ -65,11 +65,12 @@ davon starten.
   (2,7 GB) und im Arbeitsspeicher gehalten. Eine feste Adresse für den Download: Menüeintrag mit „e“ bearbeiten (Hinweis steht in der Menüdatei).
 - **Eingaben:** Nur drei Ubuntu-Bildschirme bleiben: **Netzwerk** (DHCP oder feste Adresse), **Datenträger** (Platte und Größe, Rest bleibt frei)
   und **Benutzer/Passwort** (Servername `praxisherz` und Benutzer `praxisadmin` vorbelegt). Sprache, Tastatur (de), Zeitzone, SSH-Server und Sicherheitsupdates laufen ohne Rückfrage.
-- **Startmenü:** *stabil (signiert)*, *Beta (unsignierte Vorabversionen erlaubt)*, *Zweig main* oder *Zweig beta* (nur wenn es kein Release gibt).
+- **Startmenü:** Vorgabe ist *Beta (unsignierte Vorabversionen erlaubt)*, solange es keine signierte Endversion gibt; dazu *stabil (signiert)*, *Zweig main* oder *Zweig beta* (nur wenn es kein Release gibt).
   Unsignierte Stände gibt es nur durch ausdrückliche Menüwahl; bei Releases schützt dann noch die Prüfsumme des Manifests, beim Zweig nichts.
 - **Danach** holt `kienzle-holen` beim ersten Start das neueste Release des Kanals, prüft die Ed25519-Signatur mit den Schlüsseln aus
   `installer/release-keys` (in der ISO eingebettet), packt es nach `/opt/kienzle-installer` und startet `install.sh`. Schlägt etwas fehl, bleibt das
   System bestehen und der Dienst versucht es nach 2 Minuten erneut (`sudo journalctl -u kienzle-erstinstallation`).
+- **Adresse des Servers:** Der Anmeldebildschirm am Server zeigt von Anfang an `https://<Adresse>` für die Einrichtung im Browser (Datei `/etc/issue.d/praxisherz.issue`).
 - **Bauen:** `bash iso/bauen.sh` (Linux, braucht `xorriso`, `gpgv`): lädt die Ubuntu-ISO, prüft sie gegen `SHA256SUMS` mit GPG-Signatur (fester
   Fingerabdruck der Ubuntu-CD-Schlüssel), entfernt das große Dateisystem und ergänzt Menü und Autoinstall (Bezeichnung `CIDATA`).
 - **Stand:** Download, Signaturprüfung, Seed und Menü sind mit `iso/tests` getestet. **Der Start von der ISO ist noch nicht auf einer VM geprüft**

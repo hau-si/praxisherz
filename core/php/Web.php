@@ -109,6 +109,7 @@ final class Web {
             'GET /konto' => fn() => $this->account(),
             'POST /neu/gelesen' => fn() => $this->neuGelesen(),
             'POST /konto/hinweise' => fn() => $this->saveTon($r),
+            'POST /erste-schritte/ausblenden' => fn() => $this->ersteSchritteAus(),
             'POST /konto/passwort' => fn() => $this->changePassword($r),
             'GET /konto/otp' => fn() => $this->enrollPage(),
             'POST /konto/otp' => fn() => $this->enroll($r),
@@ -1078,7 +1079,7 @@ final class Web {
         // nur der Praxisleitung (Tasks: Recht „listen“, QM: Recht „vorlegen“). Ohne Kacheln bleibt die Karte verborgen.
         if ($meldet) $body = '<section class="card" id="ueberblick" hidden><h2>Mein Überblick</h2><ul class="ueberblick" aria-live="polite"></ul></section>'
             . '<section class="card" id="team-heute" hidden><h2>Team heute <span class="tag">für die Praxisleitung</span></h2><div class="tiles th-kacheln"></div><div class="th-einzel"></div></section>' . $body;
-        $body = $this->neuKarte() . $body;
+        $body = $this->neuKarte() . $this->ersteSchritte() . $body;
         if ((int)$this->session['user_admin'] === 1) {
             $server = '';
             try {
@@ -1120,6 +1121,44 @@ final class Web {
                 . ($p['link'] !== '' ? ' <a href="' . V::h($p['link']) . '">Ansehen</a>' : '') . '</li>';
         }
         return $o . '</ul></section>';
+    }
+
+    /**
+     * Einarbeitungs-Checkliste für neue Konten (Wunsch des Nutzers, 28.11.2026): wenige Schritte, die die Basis selbst prüfen kann, dazu zwei
+     * Tipps. Die Karte verschwindet, wenn alles erledigt ist oder die Person sie ausblendet.
+     * @return list<array{titel:string,text:string,link:string,fertig:bool}>
+     */
+    private function ersteSchrittePunkte(): array {
+        $uid = (int)$this->session['user_id'];
+        $user = $this->users->find($uid);
+        $p = [['titel' => 'Ihren Namen prüfen', 'text' => 'So stehen Sie in Listen und an abgehakten Aufgaben.', 'link' => '/konto', 'fertig' => trim((string)($user['display'] ?? '')) !== ''],
+            ['titel' => 'E-Mail-Adresse hinterlegen', 'text' => 'Damit können Sie ein vergessenes Passwort selbst neu setzen.', 'link' => '/konto', 'fertig' => $this->users->email($uid) !== '']];
+        try {
+            if ($this->ap()->liste()) $p[] = ['titel' => 'Diesen PC als Arbeitsplatz erkennen lassen', 'text' => 'Dann öffnet „Akte“ die Patientenakte am richtigen Bildschirm.', 'link' => '/konto#arbeitsplatz',
+                'fertig' => (bool)$this->ap()->fuerBrowser($this->req?->remote ?? '', (string)($this->req?->cookie(Arbeitsplaetze::COOKIE) ?? ''))];
+        } catch (\Throwable) { /* ohne Arbeitsplätze kein Punkt */ }
+        return $p;
+    }
+
+    private function ersteSchritte(): string {
+        $uid = (int)$this->session['user_id'];
+        if ($this->db->setting('einarbeitung.aus.' . $uid) === '1') return '';
+        $punkte = $this->ersteSchrittePunkte();
+        $offen = count(array_filter($punkte, fn($x) => !$x['fertig']));
+        if ($offen === 0) return '';
+        $o = '<section class="card" id="erste-schritte"><div class="neu-kopf"><h2>Erste Schritte <span class="tag">' . (count($punkte) - $offen) . ' von ' . count($punkte) . '</span></h2>'
+            . '<form method="post" action="/erste-schritte/ausblenden">' . V::csrf($this->session['csrf']) . '<button class="secondary small">Ausblenden</button></form></div><ul class="es-liste">';
+        foreach ($punkte as $x) {
+            $o .= '<li class="' . ($x['fertig'] ? 'fertig' : 'offen') . '"><span class="es-box" aria-hidden="true">' . ($x['fertig'] ? '✓' : '') . '</span><span><strong>' . V::h($x['titel']) . '</strong> <small class="muted">' . V::h($x['text']) . '</small></span>'
+                . ($x['fertig'] ? '<span class="tag ok">erledigt</span>' : '<a class="button small" href="' . V::h($x['link']) . '">Öffnen</a>') . '</li>';
+        }
+        return $o . '</ul><p class="muted es-tipps">Gut zu wissen: <kbd>Strg</kbd> + <kbd>K</kbd> sucht in allen Seiten. „Benutzer wechseln“ unten links übergibt den PC an die nächste Person, ohne etwas zu schließen.</p></section>';
+    }
+
+    private function ersteSchritteAus(): Response {
+        $this->db->store('einarbeitung.aus.' . (int)$this->session['user_id'], '1');
+        $this->flash('Ausgeblendet. Alles davon finden Sie weiter unter „Mein Konto“.');
+        return Response::redirect('/');
     }
 
     private function neuGelesen(): Response {

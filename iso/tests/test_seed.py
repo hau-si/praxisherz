@@ -57,6 +57,18 @@ class Seed(unittest.TestCase):
         self.assertIn('kienzle.kanal=beta', t)
         self.assertEqual(t.count('url=@@ISO_URL@@'), 4)
         self.assertEqual(t.count('ip=dhcp url='), 4)
+        # Vorgabe (erster Eintrag, default=0) ist Beta: Ohne signierte Endversion fände „stabil“ nichts.
+        self.assertIn('set default=0', t)
+        erster = t[t.index('menuentry'):t.index('menuentry', t.index('menuentry') + 1)]
+        self.assertIn('kienzle.kanal=beta kienzle.unsigniert=1 ---', erster)
+        self.assertNotIn('kienzle.zweig', erster)
+
+    def test_adresse_auf_dem_anmeldebildschirm(self):
+        a = yaml.safe_load((ISO / 'seed' / 'autoinstall.yaml').read_text())['autoinstall']
+        issue = next(c for c in a['late-commands'] if isinstance(c, str) and 'praxisherz.issue' in c)
+        self.assertIn('https://\\4\n', issue)          # agetty ersetzt \4 durch die IPv4-Adresse
+        self.assertIn('Name des Servers: \\n.', issue)
+        self.assertLess(a['late-commands'].index('mkdir -p /target/etc/issue.d'), a['late-commands'].index(issue))
 
 
 if __name__ == '__main__':
