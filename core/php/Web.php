@@ -973,6 +973,20 @@ final class Web {
                 . ((int)$this->session['user_admin'] === 1 ? ' Zugang zu Modulen vergeben Sie unter <a href="/verwaltung/benutzer">Benutzer</a>, auch für sich selbst.' : ' Bitte den Admin fragen.') . '</p>');
         $pending = false;
         $body = '<section class="card">' . $body . '</section>';
+        // „Mein Überblick“ (Entwurf A, 28.11.2026): Module mit `[web] hinweise = true` melden, was für diese Person ansteht. Die Seite fragt sie
+        // selbst ab (core.js: GET <pfad>/hinweise mit der Sitzung des Browsers); die Basis liest dafür keine Daten der Module.
+        $quellen = [];
+        $symbole = '';
+        foreach ($this->users->access($uid) as $module => $a) {
+            $path = $this->modules->webPath($module);
+            if ($path === null || !$this->modules->wantsHints($module)) continue;
+            $quellen[] = ['pfad' => $path, 'name' => $this->modules->name($module)];
+            $symbole .= '<template data-symbol="' . V::h($path) . '">' . V::icon('modul:' . $module) . '</template>';
+        }
+        if ($quellen) {
+            $body = '<section class="card" id="ueberblick" data-hinweise="' . V::h((string)json_encode($quellen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '" hidden><h2>Mein Überblick</h2>'
+                . '<ul class="ueberblick" aria-live="polite"></ul>' . $symbole . '</section>' . $body;
+        }
         if ((int)$this->session['user_admin'] === 1) {
             $server = '';
             try {

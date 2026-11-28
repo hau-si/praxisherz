@@ -1,0 +1,164 @@
+<?php
+declare(strict_types=1);
+/**
+ * Einstieg des Moduls „Tasks“ (nginx → php-fpm als ks-tasks). Die Basis hat die Anmeldung vorher geprüft (auth_request)
+ * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
+ */
+require_once dirname(__DIR__) . '/src/bootstrap.php';
+use KienzleTasks\{Ansicht, Aufgaben, Geraete};
+
+header('X-Frame-Options: DENY');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: same-origin');
+header_remove('X-Powered-By');
+$root = dirname(__DIR__);
+$base = tk_basis();
+$path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+$rel = str_starts_with($path, $base . '/') ? substr($path, strlen($base)) : '/';
+$methode = (string)($_SERVER['REQUEST_METHOD'] ?? 'GET');
+
+function tk_zeichen(string $text): string { return substr(hash_hmac('sha256', 'meldung:' . $text, tk_modul()->csrf()), 0, 32); }
+
+/** Weiterleitung nach einer Aktion (POST → GET) mit Meldung. */
+function tk_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
+    $fehler = mb_substr($fehler, 0, 300);
+    [$ziel, $anker] = array_pad(explode('#', $ziel, 2), 2, '');
+    // Fehlertext nur mit Unterschrift der Sitzung anzeigen, damit fremde Links keine Meldungen in die Seite schreiben.
+    $q = array_filter(['ok' => $ok, 'fehler' => $fehler, 's' => $fehler !== '' ? tk_zeichen($fehler) : '']);
+    $ziel = rtrim(preg_replace('/([?&])(ok|fehler|s)=[^&]*&?/', '$1', $ziel) ?? $ziel, '?&');
+    $ort = $ziel . ($q ? (str_contains($ziel, '?') ? '&' : '?') . http_build_query($q) : '') . ($anker !== '' && $fehler === '' ? '#' . $anker : '');
+    $GLOBALS['tk_ort'] = $ort;   // für die Seitentests: PHP auf der Kommandozeile merkt sich keine Kopfzeilen
+    header('Location: ' . $ort, true, 303);
+    exit;
+}
+
+try {
+    $k = tk_modul();
+    $r = ['listen' => $k->recht('listen'), 'geraete' => $k->recht('geraete')];
+    $r['abhaken'] = $k->recht('abhaken') || $r['listen'] || $r['geraete'];
+    if (!$r['abhaken']) $k->verweigern();
+    $wer = ['login' => $k->benutzer(), 'name' => $k->name() !== '' ? $k->name() : $k->benutzer()];
+    if ($wer['login'] === '') $k->verweigern();
+    Ansicht::$r = $r;
+    Ansicht::$csrf = $k->csrf();
+    Ansicht::$login = $wer['login'];
+    Ansicht::$name = $wer['name'];
+    $personen = $k->personen();
+    $gruppen = [];
+    foreach ($personen as $p) if ($p['login'] === $wer['login']) $gruppen = $p['gruppen'];
+    // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
+    $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
+
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
+        $types = ['css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8'];
+        $ext = strtolower(pathinfo($m[1], PATHINFO_EXTENSION));
+        $file = $root . '/public/assets/' . $m[1];
+        if (!isset($types[$ext]) || !is_file($file)) { http_response_code(404); exit; }
+        header('Content-Type: ' . $types[$ext]);
+        header('Cache-Control: private, max-age=3600');
+        readfile($file);
+        exit;
+    }
+    if ($rel === '/hinweise') {
+        // Für die Karte „Mein Überblick“ auf der Startseite der Basis (docs/MODUL-SCHNITTSTELLE.md); nur lesend.
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if ($methode !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
+        echo json_encode(['hinweise' => Ansicht::hinweise($gruppen)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
+    if ($rel === '') $rel = '/';
+    if (!isset(Ansicht::SEITEN[$rel])) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
+    if (!$r[Ansicht::SEITEN[$rel][3]]) $k->verweigern();
+
+    if ($methode === 'POST') {
+        if ($fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
+        $aktion = (string)($_POST['aktion'] ?? '');
+        $hier = (string)($_SERVER['REQUEST_URI'] ?? $base . '/');
+        $hier = str_starts_with($hier, $base . '/') ? $hier : $base . '/';
+        $id = (int)($_POST['id'] ?? 0);
+        $logins = array_column($personen, 'login');
+        try {
+            $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht.');
+            switch ($aktion) {
+                case 'platz':
+                    Aufgaben::platzWaehlen($wer['login'], (int)($_POST['platz'] ?? 0));
+                    tk_weiter($base . '/', 'platz');
+                case 'abhaken':
+                    Aufgaben::abhaken((int)($_POST['aufgabe'] ?? 0), $wer);
+                    tk_weiter($hier . '#a' . (int)($_POST['aufgabe'] ?? 0));
+                case 'zurueck':
+                    Aufgaben::zuruecknehmen((int)($_POST['aufgabe'] ?? 0), $wer, $r['listen']);
+                    tk_weiter($hier . '#a' . (int)($_POST['aufgabe'] ?? 0));
+                case 'aufgabe-speichern':
+                    $darf($r['listen']);
+                    try {
+                        Aufgaben::speichern($id, $_POST);
+                    } catch (InvalidArgumentException $e) {
+                        tk_weiter($base . '/listen' . ($id > 0 ? '?aufgabe=' . $id : ''), '', $e->getMessage());
+                    }
+                    tk_weiter($base . '/listen', 'aufgabe');
+                case 'aufgabe-loeschen':
+                    $darf($r['listen']);
+                    Aufgaben::loeschen($id);
+                    tk_weiter($base . '/listen', 'aufgabe-weg');
+                case 'platz-speichern':
+                    $darf($r['listen']);
+                    Aufgaben::platzSpeichern($id, (string)($_POST['name'] ?? ''));
+                    tk_weiter($base . '/listen', 'platz-neu');
+                case 'platz-loeschen':
+                    $darf($r['listen']);
+                    Aufgaben::platzLoeschen($id);
+                    tk_weiter($base . '/listen', 'platz-weg');
+                case 'funktion-speichern':
+                    $darf($r['listen']);
+                    Aufgaben::funktionSpeichern($id, (string)($_POST['name'] ?? ''), (string)($_POST['gruppe'] ?? ''), is_array($_POST['personen'] ?? null) ? array_values($_POST['personen']) : [], $logins);
+                    tk_weiter($base . '/listen', 'funktion');
+                case 'funktion-loeschen':
+                    $darf($r['listen']);
+                    Aufgaben::funktionLoeschen($id);
+                    tk_weiter($base . '/listen', 'funktion-weg');
+                case 'plan-speichern':
+                    $darf($r['listen']);
+                    Aufgaben::planSpeichern(is_array($_POST['plan'] ?? null) ? $_POST['plan'] : [], $logins);
+                    tk_weiter($base . '/listen', 'plan');
+                case 'geraet-speichern':
+                    $darf($r['geraete']);
+                    $neu = Geraete::speichern($id, $_POST);
+                    tk_weiter($base . '/geraete' . ($id > 0 ? '?geraet=' . $neu : ''), 'geraet');
+                case 'wartung':
+                    $darf($r['geraete']);
+                    Geraete::wartung($id, (string)($_POST['datum'] ?? ''), (string)($_POST['notiz'] ?? ''), $wer);
+                    tk_weiter($base . '/geraete?geraet=' . $id, 'wartung');
+                case 'geraet-loeschen':
+                    $darf($r['geraete']);
+                    Geraete::loeschen($id);
+                    tk_weiter($base . '/geraete', 'geraet-weg');
+                default:
+                    throw new InvalidArgumentException('Unbekannte Aktion.');
+            }
+        } catch (InvalidArgumentException $e) {
+            tk_weiter($hier, '', $e->getMessage());
+        }
+    }
+
+    header('Cache-Control: no-store');
+    header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    header('Content-Type: text/html; charset=utf-8');
+    $ok = is_string($_GET['ok'] ?? null) ? $_GET['ok'] : null;
+    $fehler = is_string($_GET['fehler'] ?? null) && is_string($_GET['s'] ?? null) && hash_equals(tk_zeichen($_GET['fehler']), $_GET['s']) ? $_GET['fehler'] : null;
+    $meldung = Ansicht::meldung($ok, $fehler);
+    $inhalt = match ($rel) {
+        '/' => Ansicht::start($meldung, $gruppen),
+        '/team' => Ansicht::team($meldung, $personen, $gruppen),
+        '/geraete' => Ansicht::geraete($meldung, $_GET, $gruppen),
+        '/verlauf' => Ansicht::verlauf($_GET, $gruppen),
+        '/listen' => Ansicht::listen($meldung, $_GET, $personen, $gruppen),
+    };
+    echo $k->rahmen('Tasks', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);
+} catch (Throwable $e) {
+    error_log('tasks: ' . get_class($e) . ': ' . $e->getMessage());
+    http_response_code(500);
+    echo 'Die Aufgaben sind gerade nicht erreichbar.';
+}
