@@ -136,11 +136,9 @@ Alle Bilder zeigen erfundene Beispieldaten (Praxis Beispiel, example.org); neu e
 
 ![Faxeingang](docs/screenshots/fax-eingang.png)
 
-**Homepage:** Mitteilungen auf die WordPress-Homepage der Praxis schicken: Vertretung (mehrere Praxen aus einer Liste, mit Anschrift und Telefon), Impfstoff lieferbar, Sonderöffnungszeiten oder freier Text. Jede Mitteilung lässt sich ein- und ausschalten, hat einen Zeitraum und erscheint wahlweise als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle eines Kurzcodes. Vorschau beim Tippen; in WordPress zeigt das mitgelieferte Plugin „Praxisherz-Hinweise“ die Mitteilungen an.
+**Homepage:** Mitteilungen auf die WordPress-Homepage der Praxis schicken: Impfstoff lieferbar oder freier Text. Urlaub mit Vertretung, Feiertage und Sonderöffnungen kommen von selbst aus Praxis → Öffnungszeiten (die Vertretungspraxen stehen nur dort). Jede Mitteilung lässt sich ein- und ausschalten, hat einen Zeitraum und erscheint wahlweise als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle eines Kurzcodes. Vorschau beim Tippen; in WordPress zeigt das mitgelieferte Plugin „Praxisherz-Hinweise“ die Mitteilungen an.
 
 ![Homepage-Mitteilungen](docs/screenshots/homepage-mitteilungen.png)
-
-![Homepage-Vertretungspraxen](docs/screenshots/homepage-praxen.png)
 
 **Homepage – Öffnungszeiten:** Eine Karte für die Homepage (`[praxisherz_oeffnungszeiten]`) zeigt immer die Sprechzeiten aus Praxis → Öffnungszeiten und darüber, ob die Praxis gerade geöffnet hat, Mittagspause macht oder wann sie wieder öffnet. Außerhalb der Sprechzeiten steht der gerade zuständige ärztliche Bereitschaftsdienst (jede Woche gleich, an Feiertagen oder einzelnen Tagen abweichend), bei Urlaub die Vertretung.
 

@@ -1,5 +1,13 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.5
+
+- **Keine eigene Liste der Vertretungspraxen mehr** (Wunsch des Nutzers): Seite und Knopf „Vertretungspraxen“ und das Recht `praxen` entfallen. Die Praxen kommen aus **Praxis → Öffnungszeiten → Vertretungspraxen** der Basis; der Bereitschaftsdienst wählt daraus (Link dorthin im Formular). Steht eine Praxis dort nicht mehr, zeigt die Liste der Dienste „nicht mehr in der Liste“.
+- **Mitteilungsarten „Vertretung“ und „Sonderöffnungszeiten“ entfallen:** Urlaub mit Vertretung, Feiertage und Sonderöffnungen trägt man unter Praxis → Öffnungszeiten ein; sie erscheinen von selbst auf der Homepage (automatische Mitteilungen), am Telefon und bei Google. Selbst anlegen lassen sich „Impfstoff lieferbar“ und „Freier Text“.
+- Text der automatischen Mitteilung: Punkt vor „Vertretung: …“.
+- Datenbank Schema 4: Tabelle `praxen` entfernt, Bereitschaftsdienste mit der Kennung der Basis (Text). Plugin unverändert (0.3.0).
+- Braucht Basis 0.22.0-beta.65. Geprüft mit Tests und in der lokalen Vorschau; **nicht mit echtem WordPress und nicht auf der VM geprüft.**
+
 ## 0.1.0-beta.4
 
 - **Neue Seite „Öffnungszeiten“** (Entwurf A, Wahl des Nutzers) mit der **Öffnungszeiten-Karte für die Homepage** (Entwurf B): Kurzcode `[praxisherz_oeffnungszeiten]` in einer WordPress-Seite oder einem Widget.

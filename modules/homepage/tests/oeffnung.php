@@ -25,16 +25,19 @@ Mitteilungen::$heute = '2026-12-20';
 Zeiten::$paket = null;
 check(Oeffnung::woche(null) === null && Oeffnung::fuerHomepage(null) === null, 'ohne Daten keine Karte');
 
-$a = Praxen::speichern(0, ['name' => 'Praxis Dr. med. Erika Beispiel', 'strasse' => 'Musterstraße 1', 'ort' => '12345 Musterstadt', 'telefon' => '01234 56789']);
-$b = Praxen::speichern(0, ['name' => 'Hausarztpraxis Max <Mustermann>', 'telefon' => '01234 98765']);
-$c = Praxen::speichern(0, ['name' => 'Bereitschaftspraxis am Klinikum', 'ort' => '12345 Musterstadt', 'telefon' => '116117']);
+// Vertretungspraxen kommen nur aus der Basis (Paket „zeiten“, Feld praxen)
+[$a, $b, $c] = ['aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb', '0123456789012345'];   // auch reine Ziffern bleiben Text
+$PRAXEN = [['id' => $a, 'name' => 'Praxis Dr. med. Erika Beispiel', 'strasse' => 'Musterstraße 1', 'ort' => '12345 Musterstadt', 'telefon' => '01234 56789', 'zusatz' => ''],
+    ['id' => $b, 'name' => 'Hausarztpraxis Max <Mustermann>', 'strasse' => '', 'ort' => '', 'telefon' => '01234 98765', 'zusatz' => ''],
+    ['id' => $c, 'name' => 'Bereitschaftspraxis am Klinikum', 'strasse' => '', 'ort' => '12345 Musterstadt', 'telefon' => '116117', 'zusatz' => '']];
+Zeiten::$paket = ['format' => 1, 'stand' => str_repeat('a', 32), 'ereignisse' => [], 'praxen' => $PRAXEN];
 
 // ---- Bereitschaftsdienst: Prüfung ----
 wirft(fn() => Oeffnung::dienstSpeichern(0, ['wann' => 'xx', 'von' => '13:00', 'bis' => '19:00', 'praxis' => $a]), 'Wann Pflicht', 'wann');
 wirft(fn() => Oeffnung::dienstSpeichern(0, ['wann' => 'datum', 'datum' => '', 'von' => '13:00', 'bis' => '19:00', 'praxis' => $a]), 'Datum Pflicht', 'Datum');
 wirft(fn() => Oeffnung::dienstSpeichern(0, ['wann' => 'mi', 'von' => '25:00', 'bis' => '19:00', 'praxis' => $a]), 'Uhrzeit', 'Uhrzeit');
 wirft(fn() => Oeffnung::dienstSpeichern(0, ['wann' => 'mi', 'von' => '13:00', 'bis' => '13:00', 'praxis' => $a]), 'gleich', 'gleich');
-wirft(fn() => Oeffnung::dienstSpeichern(0, ['wann' => 'mi', 'von' => '13:00', 'bis' => '19:00', 'praxis' => 999]), 'Praxis Pflicht', 'Praxis');
+wirft(fn() => Oeffnung::dienstSpeichern(0, ['wann' => 'mi', 'von' => '13:00', 'bis' => '19:00', 'praxis' => 'cccccccccccccccc']), 'Praxis Pflicht', 'Praxis');
 $mi = Oeffnung::dienstSpeichern(0, ['wann' => 'mi', 'von' => '13', 'bis' => '19.00', 'praxis' => $a]);
 $fr = Oeffnung::dienstSpeichern(0, ['wann' => 'fr', 'von' => '18:00', 'bis' => '08:00', 'praxis' => $b]);
 $ft = Oeffnung::dienstSpeichern(0, ['wann' => 'feiertag', 'von' => '08:00', 'bis' => '20:00', 'praxis' => $c]);
@@ -43,7 +46,7 @@ $alt = Oeffnung::dienstSpeichern(0, ['wann' => 'datum', 'datum' => '2026-11-01',
 check(Oeffnung::dienst($mi)['von'] === '13:00' && Oeffnung::dienst($mi)['bis'] === '19:00', 'Uhrzeiten vereinheitlicht');
 check(array_column(Oeffnung::dienste(), 'id') === [$mi, $fr, $ft, $alt, $hl], 'Reihenfolge: Wochentage, Feiertage, Daten');
 check(Oeffnung::wannText('mi') === 'jeden Mittwoch' && Oeffnung::wannText('feiertag') === 'an Feiertagen' && Oeffnung::wannText('datum', '2026-12-24') === 'Do, 24.12.2026', 'Texte');
-wirft(fn() => Praxen::loeschen($a), 'Praxis im Dienst nicht löschbar', 'Bereitschaftsdienst');
+check(Oeffnung::dienst($hl)['praxis'] === $c, 'Kennung aus Ziffern bleibt Text');
 Oeffnung::aufraeumen();
 check(Oeffnung::dienst($alt) === null && Oeffnung::dienst($hl) !== null, 'alte Tage aufgeräumt');
 Oeffnung::dienstSpeichern($fr, ['wann' => 'fr', 'von' => '18:00', 'bis' => '08:00', 'praxis' => $b]);
@@ -56,7 +59,7 @@ $d = Oeffnung::fuerHomepage(null);
 check($d !== null && $d['woche']['mo'] === [] && count($d['dienste']['woche']) === 2, 'Karte nur mit Diensten');
 
 // ---- Mit Öffnungszeiten aus der Basis ----
-Zeiten::$paket = ['format' => 1, 'stand' => str_repeat('b', 32), 'woche' => ['sprech' => ['mo' => ['08:00-12:00', '14:00-18:00'], 'di' => ['08:00-12:00', '14:00-18:00'],
+Zeiten::$paket = ['format' => 1, 'stand' => str_repeat('b', 32), 'praxen' => $PRAXEN, 'woche' => ['sprech' => ['mo' => ['08:00-12:00', '14:00-18:00'], 'di' => ['08:00-12:00', '14:00-18:00'],
     'mi' => ['08:00-12:00'], 'do' => ['08:00-12:00', '14:00-18:00'], 'fr' => ['08:00-13:00'], 'sa' => [], 'so' => [], 'xx' => ['01:00-02:00']], 'telefon' => []],
     'ereignisse' => [
         ['id' => 'u1', 'art' => 'urlaub', 'titel' => 'Urlaub', 'von' => '2026-12-28', 'bis' => '2026-12-30', 'zeiten' => [],
