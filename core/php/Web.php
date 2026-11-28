@@ -107,6 +107,8 @@ final class Web {
         $routes = [
             'GET /' => fn() => $this->start(),
             'GET /konto' => fn() => $this->account(),
+            'POST /neu/gelesen' => fn() => $this->neuGelesen(),
+            'POST /konto/hinweise' => fn() => $this->saveTon($r),
             'POST /konto/passwort' => fn() => $this->changePassword($r),
             'GET /konto/otp' => fn() => $this->enrollPage(),
             'POST /konto/otp' => fn() => $this->enroll($r),
@@ -730,6 +732,16 @@ final class Web {
      * Menü für die Seitenleiste in Modulseiten: Anwendungen des Benutzers, für Admins zusätzlich die Zähler (Updates, Module, Sicherung, Einrichtung) und
      * die offenen Einstellungen wie in der Basis. Die Zähler werden 30 Sekunden zwischengespeichert, damit die Prüfung jeder Modul-Anfrage schnell bleibt.
      */
+    /** Ton bei Neuem (Fax, Anliegen, Rechnung): je Konto abschaltbar unter Mein Konto → Hinweise; Vorgabe an. */
+    private function tonAn(int $uid): bool { return ($this->db->setting('ton.' . $uid) ?? '1') === '1'; }
+
+    private function saveTon(Request $r): Response {
+        $an = $r->field('ton', 5) === '1';
+        $this->db->store('ton.' . (int)$this->session['user_id'], $an ? '1' : '0');
+        $this->flash($an ? 'Gespeichert: Bei Neuem ertönt ein kurzer Ton.' : 'Gespeichert: kein Ton mehr bei Neuem.');
+        return Response::redirect('/konto#hinweise');
+    }
+
     private function moduleMenu(int $uid, bool $admin, string $login, int $sitzung = 0): string {
         $apps = $meta = [];
         foreach ($this->users->access($uid) as $id => $_) {
@@ -738,7 +750,7 @@ final class Web {
             $meta[$p . '/'] = $id;
         }
         // sitzung: Sekunden bis zur Abmeldung ohne Aktion (0 = gemerktes Gerät), für die Warnung in core.js.
-        $out = ['apps' => $apps, 'ids' => $meta, 'admin' => $admin, 'login' => $login, 'sitzung' => $sitzung];
+        $out = ['apps' => $apps, 'ids' => $meta, 'admin' => $admin, 'login' => $login, 'sitzung' => $sitzung, 'ton' => $this->tonAn($uid)];
         // Module, die melden, was ansteht (`[web] hinweise`): core.js setzt ihre Zähler in die Seitenleiste.
         $out['hinweise'] = array_keys(array_filter($meta, fn($id) => $this->modules->wantsHints($id)));
         if ($admin) {
@@ -1066,6 +1078,7 @@ final class Web {
         // nur der Praxisleitung (Tasks: Recht „listen“, QM: Recht „vorlegen“). Ohne Kacheln bleibt die Karte verborgen.
         if ($meldet) $body = '<section class="card" id="ueberblick" hidden><h2>Mein Überblick</h2><ul class="ueberblick" aria-live="polite"></ul></section>'
             . '<section class="card" id="team-heute" hidden><h2>Team heute <span class="tag">für die Praxisleitung</span></h2><div class="tiles th-kacheln"></div><div class="th-einzel"></div></section>' . $body;
+        $body = $this->neuKarte() . $body;
         if ((int)$this->session['user_admin'] === 1) {
             $server = '';
             try {
@@ -1088,6 +1101,32 @@ final class Web {
         $response = Response::html(V::page($vorname !== '' ? 'Guten Tag, ' . $vorname : 'Start', $body, $this->nav(), $this->config->practice, '', ['breit' => true]));
         // Wird gerade ein Guthaben abgefragt, nach kurzer Zeit neu laden, damit der neue Wert erscheint.
         return $pending ? $response->with('Refresh', '3; url=/') : $response;
+    }
+
+    /**
+     * Karte „Neu in Praxisherz“ nach einem Update: Hinweise aus core/neuigkeiten.json, die dieses Konto noch nicht als gelesen bestätigt hat
+     * (nur zu Modulen, auf die es Zugriff hat). Verschwindet mit „Gelesen“.
+     */
+    private function neuKarte(): string {
+        $uid = (int)$this->session['user_id'];
+        $neu = new Neuigkeiten($this->config->root . '/neuigkeiten.json');
+        if ($neu->stand() === '') return '';
+        $punkte = $neu->seit($this->db->setting('neu.gelesen.' . $uid), array_map('strval', array_keys($this->users->access($uid))), (int)$this->session['user_admin'] === 1);
+        if (!$punkte) return '';
+        $o = '<section class="card" id="was-neu"><div class="neu-kopf"><h2>Neu in Praxisherz</h2><form method="post" action="/neu/gelesen">' . V::csrf($this->session['csrf'])
+            . '<button class="secondary small">Gelesen</button></form></div><ul class="neu-liste">';
+        foreach ($punkte as $p) {
+            $o .= '<li><strong>' . V::h($p['titel']) . '</strong>' . ($p['text'] !== '' ? ' <span>' . V::h($p['text']) . '</span>' : '')
+                . ($p['link'] !== '' ? ' <a href="' . V::h($p['link']) . '">Ansehen</a>' : '') . '</li>';
+        }
+        return $o . '</ul></section>';
+    }
+
+    private function neuGelesen(): Response {
+        $stand = (new Neuigkeiten($this->config->root . '/neuigkeiten.json'))->stand();
+        if ($stand !== '') $this->db->store('neu.gelesen.' . (int)$this->session['user_id'], $stand);
+        $this->flash('Als gelesen gemerkt. Die Hinweise erscheinen erst nach dem nächsten Update wieder.');
+        return Response::redirect('/');
     }
 
     private function tile(string $icon, string $label, string $value, string $sub = '', string $level = 'ok', ?int $percent = null, string $extra = '', string $href = ''): string {
@@ -1303,6 +1342,10 @@ final class Web {
             $devices !== '' ? '<table><tr><th>Gerät</th><th>Zuletzt</th><th></th></tr>' . $devices . '</table><form method="post" action="/konto/geraete">' . $csrf . '<input type="hidden" name="id" value="all"><button class="link">Alle abmelden</button></form>' : '<p>Keine.</p>');
         // Entwurf B (28.11.2026): links Profil und Arbeitsplatz, rechts die Anmeldewege; Abmelden oben rechts.
         $platz = $this->arbeitsplatzFold($fold, $csrf);
+        $ton = $this->tonAn($uid);
+        $platz .= '<div id="hinweise">' . $fold('Hinweise', '<span class="tag fold-status' . ($ton ? ' ok' : '') . '">' . ($ton ? 'Ton an' : 'Ton aus') . '</span>',
+            '<p class="muted">Kommt ein Fax, ein Anliegen am Telefon oder eine Rechnung neu an, ertönt in geöffneten Praxisherz-Seiten ein kurzer Ton. Der Browser spielt ihn erst, nachdem Sie auf der Seite einmal geklickt oder getippt haben.</p>'
+            . '<form method="post" action="/konto/hinweise">' . $csrf . V::checkbox('ton', '1', 'Ton bei Neuem', $ton) . '<p class="actions"><button>Speichern</button> <button type="button" class="secondary" data-ton-probe>Probe hören</button></p></form>') . '</div>';
         $body = V::error($error) . V::notice($notice) . '<div class="konto-raster"><div>' . $profil . ($platz !== '' ? '<section class="card konto">' . $platz . '</section>' : '') . '</div>'
             . '<section class="card konto">' . $folds . '</section></div>';
         V::$status = [];
@@ -3470,7 +3513,7 @@ final class Web {
         $offen = $admin ? $this->openPaths() : [];
         foreach ($meta as $k => $m) $meta[$k]['todo'] = $m['settings'] !== null ? count(array_keys($offen, $m['settings'], true)) : 0;
         return ['apps' => $apps, 'appmeta' => $meta, 'settings' => $settings, 'login' => $this->session['login'], 'admin' => $admin, 'csrf' => $this->session['csrf'],
-            'sitzung' => (int)$this->session['remember'] === 1 ? 0 : $this->auth->idleSeconds(),
+            'sitzung' => (int)$this->session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), 'ton' => $this->tonAn((int)$this->session['user_id']),
             'basis' => $this->users->basisRechte((int)$this->session['user_id']),
             'updates' => $admin && $this->updates ? $this->updates->count() : 0, 'module' => $admin && $this->store ? $this->store->count() : 0, 'sicherung' => $admin && $this->backup ? $this->backup->count() : 0,
             'pfad' => $this->req?->path ?? '', 'einrichtung' => $admin ? $this->openSteps() : 0, 'offenLogo' => $admin && $this->openSteps() > 0, 'offen' => $admin ? $this->openPaths() : []];

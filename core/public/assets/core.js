@@ -419,7 +419,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       if (link.indexOf(pfad + '/') !== 0 || /[\s"'<>\\]/.test(link)) link = pfad + '/';
       var stufe = ['ok', 'warn', 'err'].indexOf(h.stufe) >= 0 ? h.stufe : '';
       var zahl = typeof h.zahl === 'number' && isFinite(h.zahl) ? Math.max(0, Math.min(999, Math.floor(h.zahl))) : 0;
-      zeilen.push({ titel: text(h.titel, 80), text: text(h.text, 160), marke: text(h.marke, 30), stufe: stufe, link: link, zahl: zahl });
+      zeilen.push({ titel: text(h.titel, 80), text: text(h.text, 160), marke: text(h.marke, 30), stufe: stufe, link: link, zahl: zahl, ton: h.ton === true });
     });
     return zeilen;
   }
@@ -502,7 +502,43 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     });
     team.hidden = false;
   }
+  /** Kurzer Zweiklang ohne Tondatei (Web Audio). Der Browser erlaubt ihn erst nach einer Eingabe auf der Seite; sonst bleibt es still. */
+  function tonSpielen() {
+    try {
+      var K = window.AudioContext || window.webkitAudioContext;
+      if (!K) return;
+      var k = tonSpielen.k || (tonSpielen.k = new K());
+      if (k.state === 'suspended') k.resume();
+      [[880, 0], [1175, 0.16]].forEach(function (t) {
+        var o = k.createOscillator(), g = k.createGain(), ab = k.currentTime + t[1];
+        o.type = 'sine'; o.frequency.value = t[0];
+        g.gain.setValueAtTime(0.0001, ab); g.gain.exponentialRampToValueAtTime(0.18, ab + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ab + 0.3);
+        o.connect(g); g.connect(k.destination); o.start(ab); o.stop(ab + 0.32);
+      });
+    } catch (e) { /* ohne Ton geht es auch */ }
+  }
+  var probe = document.querySelector('[data-ton-probe]');
+  if (probe) probe.addEventListener('click', tonSpielen);
+  /**
+   * Ton bei Neuem: Hinweise mit ton = true (neues Fax, neues Anliegen, neue Rechnung) werden je Modul gezählt. Steigt die Zahl gegenüber dem
+   * zuletzt gemerkten Stand, ertönt der Ton – einmal je Browser (localStorage), auch wenn mehrere Tabs offen sind.
+   */
+  function tonPruefen() {
+    var an = document.body.getAttribute('data-ton') === '1', laut = false;
+    eintraege.forEach(function (e) {
+      var pfad = e.getAttribute('data-hinweise'), s = stand[pfad], n = 0;
+      if (!s || !s.ok) return;
+      s.zeilen.forEach(function (z) { if (z.ton) n += z.zahl; });
+      try {
+        var k = 'ph-ton:' + wer + ':' + pfad, alt = localStorage.getItem(k);
+        if (alt !== null && n > (parseInt(alt, 10) || 0)) laut = true;
+        if (alt === null || String(n) !== alt) localStorage.setItem(k, String(n));
+      } catch (x) { /* ohne Speicher kein Ton */ }
+    });
+    if (laut && an) tonSpielen();
+  }
   function zeichnen() {
+    tonPruefen();
     var summe = 0;
     var alle = [];
     var geantwortet = 0;

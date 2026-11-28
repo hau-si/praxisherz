@@ -229,7 +229,7 @@ final class App {
         $offen = array_filter($this->openInbox(), static fn($i) => empty($i['parked']) && empty($i['transfer']));
         $n = count($offen);
         if ($n === 0) return [];
-        return [['titel' => $n === 1 ? '1 offene Rechnung' : $n . ' offene Rechnungen', 'text' => 'Im Rechnungseingang aus T2med', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'link' => $base . '/']];
+        return [['titel' => $n === 1 ? '1 offene Rechnung' : $n . ' offene Rechnungen', 'text' => 'Im Rechnungseingang aus T2med', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'ton' => true, 'link' => $base . '/']];
     }
 
     public function openInbox(): array {

@@ -33,7 +33,7 @@ $open = $app->openInbox();
 check(count($open) === 1 && isset($open[0]['id']) && $open[0]['patient'] === 'Erika Musterfrau', 'Offene Rechnung fehlt in der Liste');
 // Hinweise für Seitenleiste und Startseite der Basis: nur die Zahl, kein Name.
 $hin = $app->hinweise('/kasse');
-check($hin === [['titel' => '1 offene Rechnung', 'text' => 'Im Rechnungseingang aus T2med', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/kasse/']] && !str_contains(json_encode($hin), 'Musterfrau'), 'Hinweis „offene Rechnung“: ' . json_encode($hin));
+check($hin === [['titel' => '1 offene Rechnung', 'text' => 'Im Rechnungseingang aus T2med', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => 1, 'ton' => true, 'link' => '/kasse/']] && !str_contains(json_encode($hin), 'Musterfrau'), 'Hinweis „offene Rechnung“: ' . json_encode($hin));
 rejects(fn() => $app->inboxVisit('nicht-hex'), 'Ungültige Rechnungsnummer akzeptiert');
 rejects(fn() => $app->inboxVisit(str_repeat('0', 32)), 'Unbekannte Rechnung akzeptiert');
 [$iv, $ib] = enter($app, $app->inboxVisit($open[0]['id'])['url']);

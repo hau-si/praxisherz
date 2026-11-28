@@ -96,6 +96,62 @@ function test_mein_ueberblick_fragt_nur_module_mit_hinweisen(): void {
         'core.js: nur eigene Adressen des Moduls, Texte nie als HTML, Zahl im Titel');
 }
 
+function test_was_ist_neu(): void {
+    // Hinweise nach einem Update: nur zu eigenen Modulen, verschwinden mit „Gelesen“, kommen bei einer neueren Version wieder.
+    $datei = tmpdir() . '/neu.json';
+    file_put_contents($datei, json_encode([
+        ['version' => '0.22.0-beta.5', 'punkte' => [['titel' => 'Alt', 'text' => 'früher', 'link' => '/konto', 'modul' => '']]],
+        ['version' => '0.22.0-beta.12', 'punkte' => [['titel' => 'Für alle', 'text' => 'Text <b>', 'link' => '/konto#x', 'modul' => ''], ['titel' => 'Nur Kasse', 'text' => '', 'link' => 'https://example.org/', 'modul' => 'kasse'],
+            ['titel' => 'Nur Verwaltung', 'text' => '', 'link' => '//example.org', 'modul' => 'admin'], ['titel' => '', 'text' => 'ohne Titel']]],
+        ['version' => 'kaputt', 'punkte' => [['titel' => 'Nie']]], 'Unsinn']));
+    $n = new \Kienzle\Core\Neuigkeiten($datei);
+    check($n->stand() === '0.22.0-beta.12', 'neueste Version (beta.12 nach beta.5): ' . $n->stand());
+    check(array_column($n->seit(null, [], false), 'titel') === ['Für alle'] && array_column($n->seit(null, ['kasse'], true), 'titel') === ['Für alle', 'Nur Kasse', 'Nur Verwaltung'], 'ohne Merker nur die neueste Version, nach Zugriff gefiltert');
+    check($n->seit(null, ['kasse'], true)[1]['link'] === '' && $n->seit(null, ['kasse'], true)[2]['link'] === '' && $n->seit(null, [], false)[0]['link'] === '/konto#x', 'nur Adressen dieses Servers als Link');
+    check($n->seit('0.22.0-beta.12', ['kasse'], true) === [] && array_column($n->seit('0.22.0-beta.4', [], false), 'titel') === ['Für alle', 'Alt'] && count($n->seit('0.22.0-beta.4', [], false, 1)) === 1, 'nur Neueres als das Gelesene, begrenzt');
+    check((new \Kienzle\Core\Neuigkeiten($datei . '.fehlt'))->stand() === '', 'fehlende Datei ist kein Fehler');
+    // Die mitgelieferte Datei ist gültig und gehört zur aktuellen Version der Basis.
+    $echt = new \Kienzle\Core\Neuigkeiten(dirname(__DIR__, 2) . '/core/neuigkeiten.json');
+    check($echt->stand() !== '' && version_compare($echt->stand(), trim((string)file_get_contents(dirname(__DIR__, 2) . '/core/VERSION')), '<=') && count($echt->seit(null, [], false)) >= 1, 'core/neuigkeiten.json lesbar, nicht neuer als core/VERSION');
+
+    $env = new Env();
+    [$bert] = $env->user('bert');
+    $b = new Browser($env);
+    $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $html = $b->get('/')->body;
+    check(str_contains($html, '<section class="card" id="was-neu">') && str_contains($html, '<form method="post" action="/neu/gelesen">') && strpos($html, 'id="was-neu"') < strpos($html, 'Ihre Module'), 'Karte „Neu in Praxisherz“ oben auf der Startseite');
+    check(!str_contains($html, 'Adresse ohne „https://“ genügt'), 'Hinweise für die Verwaltung sieht nur die Verwaltung');
+    $r = $b->post('/neu/gelesen', []);
+    check($r->status === 303 || $r->status === 302, 'Gelesen leitet zurück: ' . $r->status);
+    $danach = $b->get('/')->body;
+    check(!str_contains($danach, 'id="was-neu"') && str_contains($danach, 'Als gelesen gemerkt.') && $env->db->setting('neu.gelesen.' . $bert) === $echt->stand(), 'nach „Gelesen“ keine Karte mehr, Stand gemerkt');
+    $env->db->store('neu.gelesen.' . $bert, '0.1.0');
+    check(str_contains($b->get('/')->body, 'id="was-neu"'), 'nach einem Update mit neuen Hinweisen erscheint die Karte wieder');
+}
+
+function test_ton_bei_neuem(): void {
+    // Je Konto abschaltbar (Mein Konto → Hinweise); Vorgabe an. Die Seiten tragen data-ton, Modulseiten erfahren es über das Menü.
+    $env = new Env();
+    [$bert] = $env->user('bert');
+    $env->users->setAccess($bert, 'kasse', false, ['paid']);
+    $b = new Browser($env);
+    $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check(str_contains($b->get('/')->body, ' data-ton="1"'), 'Vorgabe: Ton an');
+    $k = $b->get('/konto')->body;
+    check(str_contains($k, '<div id="hinweise"><details class="fold"><summary><h2>Hinweise</h2><span class="tag fold-status ok">Ton an</span>') && str_contains($k, 'action="/konto/hinweise"') && str_contains($k, 'data-ton-probe'), 'Mein Konto: Schalter und Probe');
+    $menue = fn() => (new KienzleModul('kasse', ['KIENZLE_MENUE' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Menue'), 'REQUEST_URI' => '/kasse/']));
+    check($menue()->menue()['ton'] === true && str_contains($menue()->rahmen('Kasse', '<p>x</p>'), ' data-ton="1"'), 'Modulseiten tragen data-ton');
+    $r = $b->post('/konto/hinweise', []);
+    check((string)$r->header('Location') === '/konto#hinweise' && $env->db->setting('ton.' . $bert) === '0', 'abgeschaltet gespeichert');
+    $k = $b->get('/konto')->body;
+    check(!str_contains($k, ' data-ton="1"') && str_contains($k, 'Ton aus</span>') && str_contains($k, 'kein Ton mehr'), 'ohne Ton: Seite ohne Marke, Rückmeldung');
+    check($menue()->menue()['ton'] === false && !str_contains($menue()->rahmen('Kasse', '<p>x</p>'), 'data-ton'), 'Modulseiten ohne data-ton');
+    $b->post('/konto/hinweise', ['ton' => '1']);
+    check($env->db->setting('ton.' . $bert) === '1', 'wieder eingeschaltet');
+    $js = (string)file_get_contents(dirname(__DIR__, 2) . '/core/public/assets/core.js');
+    check(str_contains($js, "ton: h.ton === true") && str_contains($js, "document.body.getAttribute('data-ton') === '1'") && str_contains($js, "alt !== null && n > (parseInt(alt, 10) || 0)"), 'core.js: Ton nur bei Zuwachs gekennzeichneter Hinweise');
+}
+
 function test_logo_im_tab(): void {
     $svg = (string)file_get_contents(dirname(__DIR__, 2) . '/core/public/assets/favicon.svg');
     check(str_starts_with($svg, '<svg') && !str_contains($svg, '<script') && simplexml_load_string($svg) !== false, 'favicon.svg ungültig');

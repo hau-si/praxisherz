@@ -1,0 +1,13 @@
+[
+  {
+    "version": "0.22.0-beta.78",
+    "punkte": [
+      {"titel": "Einmalige Aufgaben", "text": "Unter Aufgaben → Listen gibt es das Intervall „einmalig“ mit Fälligkeitstag, z. B. „Toner bestellen“. Die Aufgabe bleibt stehen, bis jemand sie abhakt.", "link": "/tasks/listen", "modul": "tasks"},
+      {"titel": "Mustervorlagen und Listen drucken", "text": "Fertige Aufgabenlisten (Empfang, Labor, Hygiene, Notfall …) lassen sich mit einem Klick übernehmen. „Listen drucken“ erzeugt Blätter zum Abhaken auf Papier.", "link": "/tasks/listen#muster", "modul": "tasks"},
+      {"titel": "Papierkorb im Faxeingang", "text": "Gelöschte Faxe liegen noch 7 Tage im Papierkorb und lassen sich von dort zurückholen.", "link": "/fax/", "modul": "fax"},
+      {"titel": "Ton bei Neuem", "text": "Kommt ein Fax, ein Anliegen am Telefon oder eine Rechnung an, ertönt ein kurzer Ton. Abschalten: Mein Konto → Hinweise.", "link": "/konto#hinweise", "modul": ""},
+      {"titel": "Meldungen der Kasse an der Stelle", "text": "Fehler erscheinen nicht mehr als Fenster zum Wegklicken, sondern als Kasten auf der Seite.", "link": "", "modul": "kasse"},
+      {"titel": "Adresse ohne „https://“ genügt", "text": "Wer nur den Servernamen eintippt, wird jetzt auf die sichere Seite weitergeleitet.", "link": "", "modul": "admin"}
+    ]
+  }
+]

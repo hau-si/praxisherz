@@ -648,6 +648,14 @@ nav.menu a.menu-treffer-zeile.an, nav.menu a.menu-treffer-zeile:hover { backgrou
 .menu-untertitel { margin: 8px 10px 2px; font-size: 10.5px; font-weight: 800; letter-spacing: 1px; color: #9aa9a5; text-transform: uppercase; }
 @media (max-width: 760px) { .menu-suche { flex: 1 1 100%; } .menu-untertitel { display: none; } .menu-unter { flex-direction: row; flex-wrap: wrap; } }
 
+/* Startseite „Neu in Praxisherz“ nach einem Update */
+#was-neu { margin-bottom: 14px; border-left: 4px solid var(--teal); }
+.neu-kopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.neu-kopf h2 { margin: 0; }
+.neu-kopf form { margin: 0; }
+ul.neu-liste { margin: 8px 0 0; padding-left: 20px; }
+ul.neu-liste li { margin: 5px 0; }
+ul.neu-liste li span { color: #55706a; }
 /* Startseite „Mein Überblick“ (Entwurf A, 28.11.2026): Zeilen der Module mit Symbol, Text und Marke. */
 #ueberblick { margin-bottom: 14px; }
 ul.ueberblick { list-style: none; margin: 0; padding: 0; }
