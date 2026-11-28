@@ -37,7 +37,7 @@ final class Ansicht {
     private static function knopf(string $aktion, array $felder, string $text, string $klasse = '', string $frage = '', string $ziel = ''): string {
         $o = '<form method="post" class="inline"' . ($ziel !== '' ? ' action="' . qm_h($ziel) . '"' : '') . '>' . self::csrfFeld() . '<input type="hidden" name="aktion" value="' . qm_h($aktion) . '">';
         foreach ($felder as $k => $w) $o .= '<input type="hidden" name="' . qm_h($k) . '" value="' . qm_h((string)$w) . '">';
-        return $o . '<button' . ($klasse !== '' ? ' class="' . qm_h($klasse) . '"' : '') . ($frage !== '' ? ' data-frage="' . qm_h($frage) . '"' : '') . '>' . qm_h($text) . '</button></form>';
+        return $o . '<button' . ($klasse !== '' ? ' class="' . qm_h($klasse) . '"' : '') . ($frage !== '' ? (str_ends_with($aktion, 'loeschen') ? ' title="' . qm_h($frage) . '" data-loeschen="Wirklich löschen?"' : ' data-frage="' . qm_h($frage) . '"') : '') . '>' . qm_h($text) . '</button></form>';
     }
 
     private static function tag(string $text, string $art = ''): string { return '<span class="tag' . ($art !== '' ? ' ' . $art : '') . '">' . qm_h($text) . '</span>'; }

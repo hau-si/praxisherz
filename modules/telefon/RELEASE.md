@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.35
+
+- Knöpfe einheitlich (Entwurf A, `docs/MODUL-GESTALTUNG.md`): Löschen ist ein runder roter Mülleimer und fragt beim ersten Klick an der Stelle nach („Wirklich löschen?“ mit ✓ und ✕) statt in einem Browserfenster. Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.34
 
 - Hinweise im Telefonverzeichnis verweisen auf „Praxis → T2med“ bzw. „Praxis → T2med → Funktionsleiste“ (neue Seite der Basis ab beta.57) und „Praxis → Arbeitsplätze“. Mit Tests geprüft.

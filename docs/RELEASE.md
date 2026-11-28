@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.68
+
+- **Einheitliche Knöpfe (Entwurf A, Wahl des Nutzers am 28.11.2026):** neues Bauteil `.ib` in `core.css` (runder Symbolknopf, 34 px; `.ib.rot` für Löschen, `.ib.klein`) und **Löschen mit doppelter Absicherung** in `core.js`: Ein Knopf mit `data-loeschen="Frage"` zeigt beim ersten Klick an der Stelle „Wirklich löschen?“ mit ✓ und ✕; erst ✓ führt die Aktion aus (Formulare und Knöpfe mit eigenem Skript, auch per Tastatur, Esc bricht ab). Gilt für alle Module über den Rahmen der Basis.
+- Basis-Seiten: Entfernen/Trennen bei Verbindungen, Diensten, Druckern, Arbeitsplätzen und Passkeys fragen jetzt so nach.
+- Regeln in `docs/MODUL-GESTALTUNG.md` (Abschnitt „Knöpfe für Aktionen“).
+- Mit Tests geprüft; die Rückfrage selbst (JavaScript) im Vorschau-Browser, **nicht auf der VM**.
+
 ## 0.22.0-beta.67
 
 - **Ärztlicher Bereitschaftsdienst jetzt unter Praxis → Öffnungszeiten** (neuer Reiter „Bereitschaftsdienst“, Wunsch des Nutzers): Einträge jede Woche gleich, an Feiertagen oder an einem Datum (ersetzt an diesem Tag alle anderen), „Bis“ früher als „Von“ = über Nacht; Praxis aus den Vertretungspraxen; Hinweis unter der Karte (Vorgabe „Ärztlicher Bereitschaftsdienst: 116 117“, leer = keiner). Dienste an vergangenen Tagen fallen nach einer Woche weg. Eine Praxis, die beim Bereitschaftsdienst steht, lässt sich nicht löschen.

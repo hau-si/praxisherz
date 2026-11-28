@@ -220,7 +220,7 @@ final class Ansicht {
         $o .= '</div></fieldset>';
         if ($neu) $o .= '<label class="check"><input type="checkbox" name="sofort" value="1" checked> Gleich einschalten</label>';
         $o .= '<div class="row-buttons"><button name="aktion" value="' . ($neu ? 'anlegen' : 'speichern') . '">' . ($neu ? 'Anlegen' : 'Speichern') . '</button>';
-        if (!$neu) $o .= '<button name="aktion" value="loeschen" class="danger" formnovalidate data-frage="Diese Mitteilung löschen?">Löschen</button>';
+        if (!$neu) $o .= '<button name="aktion" value="loeschen" class="ib rot" formnovalidate title="Mitteilung löschen" aria-label="Mitteilung löschen" data-loeschen="Mitteilung löschen?"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg></button>';
         return $o . '</div></form>';
     }
 

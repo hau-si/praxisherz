@@ -95,3 +95,7 @@ tr[data-vorschau] { cursor: default; }
 .fx-suchzeile { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .fx-suchzeile input[type=search] { flex: 1 1 280px; max-width: 480px; }
 .fx-treffer { margin-top: 4px; padding: 4px 8px; border-radius: 6px; background: var(--soft); color: #315f53; max-width: 520px; }
+
+.button.primary .fx-zahl { background: #fff; color: var(--teal); }
+.fx-knoepfe { display: flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.fx-knoepfe form { margin: 0; }
