@@ -16,10 +16,11 @@ let printTouched = false;
 function message(text='', ok=false) { $('message').textContent = text; $('message').hidden = !text; $('message').classList.toggle('ok', !!ok); }
 // Einfache Symbole der Zahlungsarten (Linien wie die übrigen Symbole von Praxisherz).
 const SYMBOL = {card: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/></svg>', cash: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/></svg>', later: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>', transfer: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>', post: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></svg>'};
-async function api(action, data={}) {
+// leise: Abfrage ohne Zutun der Person (trägt X-Praxisherz-Hintergrund, verlängert die Sitzung nicht).
+async function api(action, data={}, leise=false) {
   const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 75000);
   try {
-    const response = await fetch(BASE+'api.php', {method:'POST', credentials:'same-origin', cache:'no-store', headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,'X-Kienzle-Csrf':SUITE_CSRF}, body:JSON.stringify({action, visit_id:visitId, ...data}), signal:controller.signal});
+    const response = await fetch(BASE+'api.php', {method:'POST', credentials:'same-origin', cache:'no-store', headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,'X-Kienzle-Csrf':SUITE_CSRF, ...(leise ? {'X-Praxisherz-Hintergrund': '1'} : {})}, body:JSON.stringify({action, visit_id:visitId, ...data}), signal:controller.signal});
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Anfrage fehlgeschlagen.');
     return result;
@@ -221,7 +222,7 @@ const chosenMethod = new Map();   // Rechnungs-ID → von Hand gewählte Zahlart
 setInterval(async () => {
   if (busy || document.hidden || !$('payment').hidden || !state?.patient) return;
   // Nur neu zeichnen, wenn sich die Rechnungen wirklich geändert haben: sonst verliert eine gerade gewählte Zahlart (und der Fokus) ihren Platz.
-  try { const s = await api('state'); if (invoiceSignature(s.invoices) === renderedInvoices) return; state.invoices = s.invoices; renderInvoices(); } catch {}
+  try { const s = await api('state', {}, true); if (invoiceSignature(s.invoices) === renderedInvoices) return; state.invoices = s.invoices; renderInvoices(); } catch {}
 }, 10000);
 function selectedIds() {
   const ids=new Set(selected);

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 /**
- * Einstieg des Moduls „Tasks“ (nginx → php-fpm als ks-tasks). Die Basis hat die Anmeldung vorher geprüft (auth_request)
+ * Einstieg des Moduls „Aufgaben“ (ID tasks) (nginx → php-fpm als ks-tasks). Die Basis hat die Anmeldung vorher geprüft (auth_request)
  * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
@@ -81,6 +81,7 @@ try {
         $hier = (string)($_SERVER['REQUEST_URI'] ?? $base . '/');
         $hier = str_starts_with($hier, $base . '/') ? $hier : $base . '/';
         $id = (int)($_POST['id'] ?? 0);
+        $seite = $base . $rel;   // aktuelle Seite ohne Parameter
         $logins = array_column($personen, 'login');
         try {
             $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht.');
@@ -89,11 +90,40 @@ try {
                     Aufgaben::platzWaehlen($wer['login'], (int)($_POST['platz'] ?? 0));
                     tk_weiter($base . '/', 'platz');
                 case 'abhaken':
-                    Aufgaben::abhaken((int)($_POST['aufgabe'] ?? 0), $wer);
-                    tk_weiter($hier . '#a' . (int)($_POST['aufgabe'] ?? 0));
+                    $aid = (int)($_POST['aufgabe'] ?? 0);
+                    try {
+                        $erg = Aufgaben::abhaken($aid, $wer, null, $_POST['wert'] ?? null, $_POST['notiz'] ?? '');
+                    } catch (InvalidArgumentException $e) {
+                        // Feld wieder aufklappen, den eingetippten Wert behalten
+                        $w = is_string($_POST['wert'] ?? null) ? mb_substr($_POST['wert'], 0, 12) : '';
+                        tk_weiter($seite . '?offen=' . $aid . ($w !== '' ? '&wert=' . rawurlencode($w) : ''), '', $e->getMessage());
+                    }
+                    $ok = '';
+                    if ($erg['abweichung'] && $erg['neu']) {
+                        // Abweichung: Praxisleitung per E-Mail benachrichtigen (über die Basis, ohne Patientendaten). Ein Fehler dabei hält das Abhaken nicht auf.
+                        $ok = 'abweichung';
+                        $an = Aufgaben::meldeAdressen();
+                        if ($an && $k->nachrichtenBereit()['mail']) {
+                            try {
+                                [$betreff, $text] = Aufgaben::abweichungMail($erg, Ansicht::zielText($erg['aufgabe'], array_column(Aufgaben::plaetze(), 'name', 'id'), array_column(Aufgaben::funktionen(), 'name', 'id')), $wer, $k->praxis()['name']);
+                                $k->mailSenden($an, $betreff, $text);
+                                $ok = 'abweichung-mail';
+                            } catch (Throwable $e) {
+                                error_log('tasks abweichung: ' . get_class($e));
+                            }
+                        }
+                    }
+                    tk_weiter($seite . '#a' . $aid, $ok);
+                case 'notiz':
+                    Aufgaben::notizSetzen((int)($_POST['aufgabe'] ?? 0), $wer, $r['listen'], $_POST['notiz'] ?? '');
+                    tk_weiter($seite . '#a' . (int)($_POST['aufgabe'] ?? 0), 'notiz');
                 case 'zurueck':
                     Aufgaben::zuruecknehmen((int)($_POST['aufgabe'] ?? 0), $wer, $r['listen']);
-                    tk_weiter($hier . '#a' . (int)($_POST['aufgabe'] ?? 0));
+                    tk_weiter($seite . '#a' . (int)($_POST['aufgabe'] ?? 0));
+                case 'meldung-speichern':
+                    $darf($r['listen']);
+                    Aufgaben::meldeAdressenSpeichern($_POST['adressen'] ?? '');
+                    tk_weiter($base . '/listen#benachrichtigung', 'meldung');
                 case 'aufgabe-speichern':
                     $darf($r['listen']);
                     try {
@@ -152,6 +182,9 @@ try {
     $ok = is_string($_GET['ok'] ?? null) ? $_GET['ok'] : null;
     $fehler = is_string($_GET['fehler'] ?? null) && is_string($_GET['s'] ?? null) && hash_equals(tk_zeichen($_GET['fehler']), $_GET['s']) ? $_GET['fehler'] : null;
     $meldung = Ansicht::meldung($ok, $fehler);
+    Ansicht::$offen = (int)($_GET['offen'] ?? 0);
+    Ansicht::$wertVor = is_string($_GET['wert'] ?? null) ? mb_substr($_GET['wert'], 0, 12) : '';
+    Ansicht::$mailBereit = $rel === '/listen' && $k->nachrichtenBereit()['mail'];
     $inhalt = match ($rel) {
         '/' => Ansicht::start($meldung, $gruppen),
         '/team' => Ansicht::team($meldung, $personen, $gruppen),
@@ -159,7 +192,7 @@ try {
         '/verlauf' => Ansicht::verlauf($_GET, $gruppen),
         '/listen' => Ansicht::listen($meldung, $_GET, $personen, $gruppen),
     };
-    echo $k->rahmen('Tasks', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);
+    echo $k->rahmen('Aufgaben', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);
 } catch (Throwable $e) {
     error_log('tasks: ' . get_class($e) . ': ' . $e->getMessage());
     http_response_code(500);

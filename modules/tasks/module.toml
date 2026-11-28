@@ -1,10 +1,10 @@
-# Tasks: wiederkehrende Aufgaben der Praxis als Abhaklisten (je Arbeitsplatz oder Funktion, täglich bis jährlich),
+# Aufgaben (ID tasks): wiederkehrende Aufgaben der Praxis als Abhaklisten (je Arbeitsplatz oder Funktion, täglich bis jährlich),
 # Team-Tafel, Wochenplan der Arbeitsplätze und Gerätebuch mit Wartungsintervallen und Ansprechpartnern.
 
 [module]
 id = "tasks"
-name = "Tasks"
-version = "0.1.0-beta.3"
+name = "Aufgaben"
+version = "0.1.0-beta.4"
 core_api = "2"
 description = "Aufgabenlisten für Arbeitsplätze (Labor, Empfang …) und Funktionen (Impfmanagerin …) zum Abhaken, Team-Tafel, Wochenplan und Gerätebuch mit Wartungsintervallen und Ansprechpartnern."
 
@@ -25,15 +25,20 @@ hinweise = true
 
 [[rights]]
 id = "abhaken"
-label = "Tasks: eigene Aufgaben und die Team-Tafel sehen und abhaken, Gerätebuch lesen"
+label = "Aufgaben: eigene Aufgaben und die Team-Tafel sehen und abhaken, Gerätebuch lesen"
 
 [[rights]]
 id = "listen"
-label = "Tasks: Aufgabenlisten, Arbeitsplätze, Funktionen und Wochenplan pflegen"
+label = "Aufgaben: Aufgabenlisten, Arbeitsplätze, Funktionen und Wochenplan pflegen"
 
 [[rights]]
 id = "geraete"
-label = "Tasks: Gerätebuch pflegen und Wartungen eintragen"
+label = "Aufgaben: Gerätebuch pflegen und Wartungen eintragen"
+
+[[connections]]
+id = "nachrichten"
+purpose = "E-Mail an die Praxisleitung, wenn ein Messwert außerhalb des Sollbereichs liegt (ohne Patientendaten)"
+required = false
 
 [backup]
 paths = ["/var/lib/kienzle/tasks"]

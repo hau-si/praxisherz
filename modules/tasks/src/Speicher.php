@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/tasks';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 1;
+    public const VERSION = 2;
 
     /** Arbeitsplätze und Funktionen beim ersten Start (frei änderbar). */
     public const PLAETZE = ['Empfang', 'Labor', 'Telefon', 'Eingriffsraum'];
@@ -97,6 +97,17 @@ final class Speicher {
             foreach (self::PLAETZE as $i => $n) $st->execute([$n, $i]);
             $st = $pdo->prepare('INSERT INTO funktionen (name, pos) VALUES (?, ?)');
             foreach (self::FUNKTIONEN as $i => $n) $st->execute([$n, $i]);
+        }
+        if ($v < 2) {
+            // Messwerte und Notizen beim Abhaken (Entwurf B, 28.11.2026); Einstellungen des Moduls (z. B. E-Mail bei Abweichung).
+            $pdo->exec('ALTER TABLE aufgaben ADD COLUMN mess INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('ALTER TABLE aufgaben ADD COLUMN einheit TEXT NOT NULL DEFAULT \'\'');
+            $pdo->exec('ALTER TABLE aufgaben ADD COLUMN soll_min REAL');
+            $pdo->exec('ALTER TABLE aufgaben ADD COLUMN soll_max REAL');
+            $pdo->exec('ALTER TABLE erledigt ADD COLUMN wert REAL');
+            $pdo->exec('ALTER TABLE erledigt ADD COLUMN abweichung INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('ALTER TABLE erledigt ADD COLUMN notiz TEXT NOT NULL DEFAULT \'\'');
+            $pdo->exec('CREATE TABLE einstellungen (name TEXT PRIMARY KEY, wert TEXT NOT NULL)');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

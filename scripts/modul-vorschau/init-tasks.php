@@ -48,6 +48,12 @@ $a::planSpeichern(['carla' => $woche($p['Labor']), 'ben' => $woche($p['Empfang']
 foreach ([['kasse', $ben, '07:30'], ['lueften', $ben, '07:35'], ['post', $carla, '09:10'], ['kuehl', $carla, '07:42'], ['zentri', $carla, '07:55'], ['ab', $dana, '07:20'], ['rueck', $dana, '10:05'],
     ['flaechen', $ben, '07:50'], ['bestand', $carla, '08:15']] as [$k, $wer, $uhr]) $a::abhaken($id[$k], $wer, min(time(), $frueh($uhr)));
 
+// Messwert-Aufgabe mit den Werten der letzten sechs Tage; heute ist sie noch offen.
+$temp = $a::speichern(0, ['titel' => 'Kühlschrank Impfstoffe: Temperatur', 'ziel' => 'platz:' . $p['Labor'], 'intervall' => 'tag', 'wochentage' => $alle, 'mess' => '1', 'einheit' => '°C', 'soll_min' => '2', 'soll_max' => '8'], time() - 10 * 86400);
+foreach ([6 => '5,1', 5 => '4,8', 4 => '5,4', 3 => '6,0', 2 => '8,6', 1 => '5,2'] as $vor => $wert) {
+    $a::abhaken($temp, $carla, (int)strtotime(date('Y-m-d', time() - $vor * 86400) . ' 07:40'), $wert, $vor === 2 ? 'Tür stand offen, nach 30 Minuten wieder 5 °C' : '');
+}
+
 $tag = static fn(int $t): string => date('Y-m-d', time() + $t * 86400);
 $g::speichern(0, ['name' => 'Sterilisator „Steri 1“', 'standort' => 'Eingriffsraum', 'seriennr' => '4711-0001', 'art' => 'Wartung und Validierung', 'monate' => '12', 'naechste' => $tag(-16),
     'firma' => 'Medizintechnik Beispiel GmbH', 'kontakt' => 'Herr Muster', 'telefon' => '030 555 0101', 'email' => 'service@example.org', 'qm_dok' => '1']);

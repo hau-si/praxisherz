@@ -41,7 +41,7 @@ document.addEventListener('submit', (e) => {
     } catch (e) { /* Ton ist nur eine Hilfe */ }
   };
   setInterval(() => {
-    fetch(seite.dataset.anzahl, {credentials: 'same-origin', cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(d => {
+    fetch(seite.dataset.anzahl, {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1'}}).then(r => r.ok ? r.json() : null).then(d => {
       if (!d || typeof d.neu !== 'number') return;
       if (d.neu > neu && hinweis) { hinweis.hidden = false; piep(); document.title = '(' + d.neu + ') ' + document.title.replace(/^\(\d+\) /, ''); }
       neu = d.neu;
@@ -54,7 +54,7 @@ document.addEventListener('submit', (e) => {
   if (!live || !window.fetch) return;
   setInterval(() => {
     if (document.hidden) return;
-    fetch(live.dataset.quelle, {credentials: 'same-origin', cache: 'no-store'}).then(r => r.ok ? r.text() : null).then(t => { if (t !== null) live.innerHTML = t; }).catch(() => {});
+    fetch(live.dataset.quelle, {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1'}}).then(r => r.ok ? r.text() : null).then(t => { if (t !== null) live.innerHTML = t; }).catch(() => {});
   }, 3000);
 })();
 // Zeitschemata: Zeiten der Praxis (Öffnungszeiten) mit einem Klick in ein anderes Schema kopieren; gespeichert wird erst mit „Speichern“.

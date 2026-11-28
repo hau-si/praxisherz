@@ -1,5 +1,5 @@
 <?php
-// Terminzettel, Signatur, QM, Tasks, Fax, Telefon und Homepage lokal ansehen (nur für Bildschirmfotos, erfundene Daten): php -S 127.0.0.1:8098 scripts/modul-vorschau/router.php
+// Terminzettel, Signatur, QM, Aufgaben (tasks), Fax, Telefon und Homepage lokal ansehen (nur für Bildschirmfotos, erfundene Daten): php -S 127.0.0.1:8098 scripts/modul-vorschau/router.php
 // Daten je Modul in $VORSCHAU_DATEN/<modul> (Standard /tmp/modul-vorschau), angelegt mit scripts/modul-vorschau/init.php.
 $root = dirname(__DIR__, 2);
 $daten = rtrim(getenv('VORSCHAU_DATEN') ?: '/tmp/modul-vorschau', '/');
@@ -10,13 +10,13 @@ if (str_starts_with($path, '/assets/')) {
 }
 if (!preg_match('#^/(terminzettel|signatur|qm|tasks|fax|telefon|homepage)(/|$)#', $path, $m)) { http_response_code(404); echo 'nur /terminzettel, /signatur, /qm, /tasks, /fax, /telefon und /homepage'; return true; }
 $modul = $m[1];
-$menu = rawurlencode(json_encode(['apps' => ['/kasse/' => 'Kasse', '/terminzettel/' => 'Terminzettel', '/signatur/' => 'Signatur', '/qm/' => 'QM', '/tasks/' => 'Tasks', '/fax/' => 'Fax', '/telefon/' => 'Telefon', '/homepage/' => 'Homepage'],
+$menu = rawurlencode(json_encode(['apps' => ['/kasse/' => 'Kasse', '/terminzettel/' => 'Terminzettel', '/signatur/' => 'Signatur', '/qm/' => 'QM', '/tasks/' => 'Aufgaben', '/fax/' => 'Fax', '/telefon/' => 'Telefon', '/homepage/' => 'Homepage'],
     'ids' => ['/kasse/' => 'kasse', '/terminzettel/' => 'terminzettel', '/signatur/' => 'signatur', '/qm/' => 'qm', '/tasks/' => 'tasks', '/fax/' => 'fax', '/telefon/' => 'telefon', '/homepage/' => 'homepage'], 'admin' => true, 'login' => 'anna']));
 // Erfundene Personen für „Vorlegen“ (QM); Anmeldung als „anna“ bzw. mit ?als=carla als MFA ohne Schreibrechte.
 $_SERVER['KIENZLE_PERSONEN'] = rawurlencode(json_encode([['l' => 'anna', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Arzt'], 'a' => true, 'r' => []],
     ['l' => 'ben', 'n' => 'Ben Beispiel', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen', 'schreiben']], ['l' => 'carla', 'n' => 'Carla Muster', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen']],
     ['l' => 'dana', 'n' => 'Dana Beispiel', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen']], ['l' => 'emil', 'n' => 'Emil Muster', 'g' => ['Auszubildende'], 'a' => false, 'r' => ['lesen']]]));
-// Tasks: mit ?als=carla als MFA (abhaken und Gerätebuch pflegen), sonst als Admin des Moduls.
+// Aufgaben (tasks): mit ?als=carla als MFA (abhaken und Gerätebuch pflegen), sonst als Admin des Moduls.
 if ($m[1] === 'tasks' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['KIENZLE_BENUTZER' => 'carla', 'KIENZLE_NAME' => 'Carla%20Muster', 'KIENZLE_ROLLE' => 'mitarbeiter', 'KIENZLE_RECHTE' => 'abhaken,geraete'];
 if ($m[1] === 'qm' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['KIENZLE_BENUTZER' => 'carla', 'KIENZLE_NAME' => 'Carla%20Muster', 'KIENZLE_ROLLE' => 'mitarbeiter', 'KIENZLE_RECHTE' => 'lesen'];
 $_SERVER += ['KIENZLE_BENUTZER' => 'anna', 'KIENZLE_NAME' => $modul === 'qm' ? 'Dr.%20med.%20Erika%20Beispiel' : 'Anna Beispiel', 'KIENZLE_ROLLE' => 'admin', 'KIENZLE_RECHTE' => '', 'KIENZLE_CSRF' => 'x', 'KIENZLE_PFAD' => '/' . $modul,

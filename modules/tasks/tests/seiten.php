@@ -36,7 +36,7 @@ $post = static fn(array $d) => $d + ['kienzle-csrf' => str_repeat('b', 64)];
 
 // Zugang und Knopfleiste
 $o = aufruf($dir, '/tasks/', 'anna', 'abhaken');
-check(str_contains($o, '#CODE=200') && str_contains($o, '<aside class="side">') && str_contains($o, '<p class="eyebrow">Tasks</p><h1>Meine Aufgaben</h1>') && str_contains($o, 'Heute bin ich:'), 'Startseite im Rahmen');
+check(str_contains($o, '#CODE=200') && str_contains($o, '<aside class="side">') && str_contains($o, '<p class="eyebrow">Aufgaben</p><h1>Meine Aufgaben</h1>') && str_contains($o, 'Heute bin ich:'), 'Startseite im Rahmen');
 check(str_contains($o, 'href="/tasks/" aria-current="page"><svg') && str_contains($o, 'href="/tasks/team"') && str_contains($o, 'href="/tasks/geraete"') && str_contains($o, 'href="/tasks/verlauf"')
     && !str_contains($o, 'href="/tasks/listen"'), 'Knopfleiste mit Symbolen, ohne „Listen“ für die MFA');
 check(str_contains($o, 'Bitte oben den Arbeitsplatz für heute wählen'), 'Hinweis ohne Arbeitsplatz');
@@ -134,6 +134,58 @@ $labor = array_values(array_filter($auf['zeilen'], fn($z) => $z['titel'] === 'La
 check($auf['wert'] === '1 von 3' && $auf['stufe'] === 'warn' && $auf['link'] === '/tasks/team' && $labor === ['titel' => 'Labor', 'text' => 'Anna Muster', 'marke' => '1 von 1', 'stufe' => 'ok', 'anteil' => [1, 1]]
     && str_contains($auf['text'], 'hängt: 0 von 1'), 'Aufgaben je Arbeitsplatz und Funktion mit Anteil: ' . json_encode($auf, JSON_UNESCAPED_UNICODE));
 check($team[2]['wert'] === '1 überfällig' && $team[2]['stufe'] === 'err' && $team[2]['zeilen'][0]['titel'] === 'Sterilisator „Steri 1“', 'Geräte-Kachel: ' . json_encode($team[2], JSON_UNESCAPED_UNICODE));
+
+// Messwert und Notiz beim Abhaken (Entwurf B)
+$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'Kühlschrank Impfstoffe', 'ziel' => 'platz:2', 'intervall' => 'tag', 'wochentage' => $tage,
+    'mess' => '1', 'einheit' => '°C', 'soll_min' => '2', 'soll_max' => '8,0']));
+$mid = (int)db($dir)->query("SELECT id FROM aufgaben WHERE titel = 'Kühlschrank Impfstoffe'")->fetchColumn();
+check(str_contains($o, 'ok=aufgabe') && $mid > 0 && db($dir)->query("SELECT mess || '|' || einheit || '|' || soll_min || '|' || soll_max FROM aufgaben WHERE id = $mid")->fetchColumn() === '1|°C|2.0|8.0', 'Messwert-Aufgabe gespeichert');
+check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'X', 'ziel' => 'alle', 'intervall' => 'woche', 'mess' => '1', 'soll_min' => '9', 'soll_max' => '2'])), 'fehler='), 'Sollbereich geprüft');
+$o = aufruf($dir, '/tasks/', 'anna', 'abhaken');
+check(str_contains($o, '<a class="tk-box" href="/tasks/?offen=' . $mid . '#a' . $mid . '" data-panel="p' . $mid . '" role="button" aria-expanded="false" title="Messwert eintragen"') && str_contains($o, 'Soll 2 bis 8 °C')
+    && str_contains($o, '<div class="tk-panel" id="p' . $mid . '" hidden>') && str_contains($o, 'name="wert" inputmode="decimal"') && str_contains($o, '<span class="tk-einheit">°C</span>'), 'Messwert-Zeile mit zugeklapptem Feld');
+check(str_contains(aufruf($dir, '/tasks/?offen=' . $mid, 'anna', 'abhaken'), '<div class="tk-panel" id="p' . $mid . '">'), 'ohne Skript: Feld über ?offen aufgeklappt');
+$o = aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'abhaken', 'aufgabe' => (string)$mid]));
+check(str_contains($o, '#ORT=/tasks/?offen=' . $mid . '&fehler=') && (int)db($dir)->query("SELECT COUNT(*) FROM erledigt WHERE aufgabe = $mid")->fetchColumn() === 0, 'ohne Messwert kein Haken: ' . substr($o, -120));
+$o = aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'abhaken', 'aufgabe' => (string)$mid, 'wert' => '9,2', 'notiz' => '']));
+check(str_contains($o, '#ORT=/tasks/?offen=' . $mid . '&wert=9%2C2&fehler=') && preg_match('/#ORT=(\S+)/', $o, $m) === 1, 'Abweichung ohne Notiz abgelehnt, Wert bleibt: ' . substr($o, -160));
+$o = aufruf($dir, $m[1], 'anna', 'abhaken');
+check(str_contains($o, 'außerhalb des Sollbereichs (2 bis 8 °C)') && str_contains($o, 'name="wert" inputmode="decimal" autocomplete="off" required maxlength="12" value="9,2"'), 'Fehlermeldung und Wert wieder im Feld');
+$o = aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'abhaken', 'aufgabe' => (string)$mid, 'wert' => '9,2', 'notiz' => 'Tür stand offen, Techniker <angerufen>']));
+check(str_contains($o, '#ORT=/tasks/?ok=abweichung#a' . $mid), 'Abweichung mit Notiz eingetragen (ohne E-Mail-Verbindung): ' . substr($o, -80));
+$o = aufruf($dir, '/tasks/?ok=abweichung', 'anna', 'abhaken');
+check(str_contains($o, '<span class="tk-wert rot">9,2 °C</span><span class="tag err">außerhalb</span>') && str_contains($o, '„Tür stand offen, Techniker &lt;angerufen&gt;“') && str_contains($o, 'die Praxisleitung sieht das im Überblick')
+    && str_contains($o, 'title="Notiz ändern"'), 'abgehakte Messwert-Zeile mit Wert, Marke und Notiz');
+check(!str_contains(aufruf($dir, '/tasks/team', 'ben', 'abhaken'), 'aria-label="Notiz ändern: Kühlschrank Impfstoffe"'), 'fremde Notiz nicht änderbar');
+check(str_contains(aufruf($dir, '/tasks/team', 'ben', 'abhaken', 'mitarbeiter', $post(['aktion' => 'notiz', 'aufgabe' => (string)$mid, 'notiz' => 'x'])), 'fehler='), 'fremde Notiz auch per POST nicht');
+check(str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'notiz', 'aufgabe' => (string)$mid, 'notiz' => ''])), 'fehler='), 'Notiz bei Abweichung bleibt Pflicht');
+// einfache Aufgabe: mit Notiz abhaken, Notiz ändern
+aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'zurueck', 'aufgabe' => '1']));
+$o = aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'abhaken', 'aufgabe' => '1', 'notiz' => 'Thermometer getauscht']));
+check(str_contains($o, '#ORT=/tasks/#a1') && db($dir)->query('SELECT notiz FROM erledigt WHERE aufgabe = 1')->fetchColumn() === 'Thermometer getauscht', 'einfache Aufgabe mit Notiz abgehakt');
+check(str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'notiz', 'aufgabe' => '1', 'notiz' => 'Thermometer neu'])), 'ok=notiz')
+    && db($dir)->query('SELECT notiz FROM erledigt WHERE aufgabe = 1')->fetchColumn() === 'Thermometer neu', 'Notiz geändert');
+// Verlauf, Überblick und „Team heute“ zeigen die Abweichung
+$o = aufruf($dir, '/tasks/verlauf', 'anna', 'abhaken');
+check(str_contains($o, '<section class="card" id="messwerte"><h2>Messwerte</h2>') && str_contains($o, '<span class="tk-mw rot"') && str_contains($o, '<th>Wert</th><th>Notiz</th>') && str_contains($o, 'Thermometer neu'), 'Verlauf mit Messwerten und Notizen');
+$h = hinweise(aufruf($dir, '/tasks/hinweise', 'erika', '', 'admin'));
+$rot = array_values(array_filter($h, fn($x) => $x['marke'] === 'außerhalb'));
+check(count($rot) === 1 && $rot[0]['stufe'] === 'err' && $rot[0]['zahl'] === 1 && $rot[0]['text'] === 'Kühlschrank Impfstoffe: 9,2 °C' && $rot[0]['link'] === '/tasks/verlauf?tage=7#messwerte', 'Hinweis für die Praxisleitung: ' . json_encode($rot, JSON_UNESCAPED_UNICODE));
+check(!array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'ben', 'abhaken')), fn($x) => $x['marke'] === 'außerhalb'), 'Abweichung nicht im Überblick der MFA');
+// Benachrichtigung
+$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin');
+check(str_contains($o, 'Benachrichtigung bei Abweichung') && str_contains($o, 'E-Mail ist in der Basis für dieses Modul noch nicht eingerichtet'), 'Listen: Benachrichtigung mit Hinweis auf fehlende E-Mail');
+check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'meldung-speichern', 'adressen' => 'keine adresse'])), 'fehler='), 'ungültige Adresse abgelehnt');
+check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'meldung-speichern', 'adressen' => 'leitung@example.org; praxis@example.org'])), 'ok=meldung#benachrichtigung')
+    && db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'abweichung_mail'")->fetchColumn() === 'leitung@example.org,praxis@example.org', 'Adressen gespeichert');
+check(str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'meldung-speichern', 'adressen' => 'x@example.org'])), 'fehler='), 'Benachrichtigung nur mit „listen“');
+// Reihenfolge der Daten für die folgenden Prüfungen wiederherstellen: Aufgabe 1 ohne Notiz, Messwert-Aufgabe entfernt
+db($dir)->exec("UPDATE erledigt SET notiz = '' WHERE aufgabe = 1");
+db($dir)->exec("DELETE FROM erledigt WHERE aufgabe = $mid");
+db($dir)->exec("UPDATE aufgaben SET aktiv = 0 WHERE id = $mid");
+
+// „Team heute“ für die Startseite der Basis: nur auf Nachfrage und nur für die Praxisleitung
+// (weiter unten)
 
 // Versäumtes: Aufgaben, die es gestern schon gab und die niemand abgehakt hat
 $gestern = strtotime('yesterday 12:00');
