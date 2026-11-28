@@ -1,9 +1,17 @@
 # Release-Notizen Telefon
 
-## 0.1.0-beta.38
+## 0.1.0-beta.39
 
 - **Abmeldung bei Untätigkeit wirkt jetzt auch hier** (Wunsch des Nutzers): Abfragen, die die Seite von selbst wiederholt (Live-Ansicht der Anrufe, Zähler neuer Anliegen), tragen die Kennung `X-Praxisherz-Hintergrund` und verlängern die Sitzung nicht mehr. Zwei Minuten vor der Abmeldung erscheint die gelbe Leiste der Basis mit „Angemeldet bleiben“.
 - Mit Tests geprüft, nicht auf der VM und nicht hinter echtem nginx.
+
+## 0.1.0-beta.38
+
+- **Fehler behoben: jede Minute ein neuer Vorgang „Technischer Fehler“.** Stürzt der Whisper-Dienst beim Start ab, startet er alle 30 Sekunden neu und legte jedes Mal einen Vorgang an. Derselbe Fehler wird jetzt höchstens alle 6 Stunden gemeldet (`lib/kzf_anpassung.py`, `fehlerbremse`; der Code von Kienzlefon bleibt unverändert).
+- Schon vorhandene gleiche Meldungen werden beim Öffnen von „Vorgänge → Neu“ zu einer Karte zusammengefasst („n-mal gemeldet“); die älteren liegen 7 Tage im Papierkorb.
+- Die Karte nennt die Ursache (Meldung, Fehlercode, Phase) und heißt bei Fehlern ohne Anruf „Meldung der Telefonanlage“ statt „Name nicht verstanden“; dort gibt es keine SMS an den Anrufer.
+- Die eigentliche Ursache des Absturzes behebt das nicht; sie steht jetzt auf der Karte und im Protokoll (`journalctl -u kienzle-telefon-whisper`).
+- Mit Tests geprüft, nicht auf der VM.
 
 ## 0.1.0-beta.37
 

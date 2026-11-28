@@ -471,7 +471,7 @@ final class Ansicht {
             $knoepfe .= $formular('vorgang-loeschen', $v['id'], $bereich === 'papierkorb' ? self::loeschKnopf('Endgültig löschen', 'Endgültig löschen?') : self::loeschKnopf('In den Papierkorb', 'In den Papierkorb?'));
             $o .= '<section class="card tf-vorgang' . ($st['dringend'] ? ' tf-dringend' : '') . '"><header><div>' . ($st['dringend'] ? self::tag('err', 'dringend') . ' ' : '')
                 . '<span class="tag ' . ($v['typ'] === 'kienzlefon_error' || isset($v['fehler']) ? 'err' : 'ok') . '">' . $h($typ) . '</span> <strong>'
-                . $h($name !== '' ? $name : 'Name nicht verstanden') . '</strong><div class="muted">' . $h($uhr((string)$v['zeit']))
+                . $h($name !== '' ? $name : (Vorgaenge::systemfehler($v) ? 'Meldung der Telefonanlage' : 'Name nicht verstanden')) . '</strong><div class="muted">' . $h($uhr((string)$v['zeit']))
                 . (self::wert($d['id'] ?? '') !== '' && self::wert($d['id']) !== 'unbekannt' ? ' · Anruf von ' . $h(self::wert($d['id'])) : '') . '</div>'
                 . ($st['status'] === 'bearbeitung' && $offen ? '<div class="tf-bearbeiter">In Bearbeitung von <strong>' . $h($st['name']) . '</strong> seit ' . $h($uhr($st['seit']))
                     . ' ' . $knopf('vorgang-freigeben', $v['id'], 'zurück zu „Neu“', 'link') . '</div>' : '')
@@ -489,9 +489,17 @@ final class Ansicht {
                     $felder .= '<dt>' . $haken . ' ' . $h((string)($i + 1) . '. ' . (Vorgaenge::TYPEN[(string)($a['typ'] ?? '')] ?? 'Anliegen')) . '</dt><dd' . ($ab ? ' class="tf-abgehakt"' : '') . '><dl class="tf-dl">' . self::felder($a) . '</dl>'
                         . ($ab ? '<small class="muted">Erledigt von ' . $h((string)($ab['von'] ?? '')) . ', ' . $h($uhr((int)($ab['zeit'] ?? 0))) . '</small>' : '') . '</dd>';
                 }
-                if ($v['typ'] === 'kienzlefon_error') $felder .= '<dt>Hinweis</dt><dd>Die Aufnahme ließ sich nicht vollständig verarbeiten. Bitte zurückrufen.</dd>';
+                if ($v['typ'] === 'kienzlefon_error') {
+                    $system = Vorgaenge::systemfehler($v);
+                    $felder .= '<dt>Hinweis</dt><dd>' . ($system ? 'Ein Dienst des Telefons meldet einen Fehler; es geht nicht um einen bestimmten Anruf. Bitte der Betreuung der Anlage melden.'
+                        : 'Die Aufnahme ließ sich nicht vollständig verarbeiten. Bitte zurückrufen.') . '</dd>';
+                    $ursache = mb_substr(self::wert($d['fehlermeldung'] ?? ''), 0, 500);
+                    $wo = trim(self::wert($d['fehlercode'] ?? '') . ' · ' . self::wert($d['fehlerphase'] ?? ''), ' ·');
+                    if ($ursache !== '' || $wo !== '') $felder .= '<dt>Ursache</dt><dd>' . $h($ursache) . ($wo !== '' ? ' <small class="muted">(' . $h($wo) . ')</small>' : '') . '</dd>';
+                    if (($st['mal'] ?? 1) > 1) $felder .= '<dt>Häufigkeit</dt><dd>' . (int)$st['mal'] . '-mal gemeldet; gleiche Meldungen sind hier zusammengefasst.</dd>';
+                }
                 $o .= $felder !== '' ? '<dl class="tf-dl">' . $felder . '</dl>' : '<p class="muted">Nichts verstanden. Bitte zurückrufen.</p>';
-                $o .= self::smsTeil($v, $bereich, $csrf, $sms);
+                if (!Vorgaenge::systemfehler($v)) $o .= self::smsTeil($v, $bereich, $csrf, $sms);
                 $ton = Vorgaenge::aufnahmen($v);
                 if ($ton) {
                     $o .= '<details class="how tf-ton"><summary>Aufnahmen anhören (' . count($ton) . ')</summary><ul>';
