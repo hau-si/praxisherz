@@ -51,6 +51,12 @@ function test_server(): void {
     $mitKasse = (new Browser($env))->get('/hilfe/arbeitsplatz')->body;
     check(str_contains($mitKasse, 'id="paket"') && str_contains($mitKasse, 'Als Admin anmelden'), 'Hilfe Arbeitsplätze: Paketabschnitt für die Kasse fehlt');
     check(!str_contains($b->get('/verwaltung/server')->body, 'Name, Anschrift, Konto und Steuer der Praxis'), 'Server: Verweis auf Praxis noch da');
+    // Entwurf B: Reiter Name | Zustand | Neustart
+    $sv = $b->get('/verwaltung/server')->body;
+    check(str_contains($sv, 'href="/verwaltung/server" aria-current="page"') && str_contains($sv, 'href="/verwaltung/server?bereich=zustand"') && str_contains($sv, 'href="/verwaltung/server?bereich=neustart"'), 'Server: Reiter fehlen');
+    $ns = $b->get('/verwaltung/server?bereich=neustart')->body;
+    check(str_contains($ns, 'name="art" value="dienste"') && str_contains($ns, 'name="art" value="server"') && !str_contains($ns, 'name="kurzname"'), 'Server: Reiter Neustart');
+    check($b->get('/verwaltung/server?bereich=zustand')->status === 200, 'Server: Reiter Zustand');
     $env->user('bert');
     $m = new Browser($env);
     $m->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);

@@ -1,5 +1,9 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.27
+
+- Seite 1400 px breit wie alle anderen Seiten (`docs/MODUL-GESTALTUNG.md`). Mit Tests geprüft, nicht auf der VM.
+
 ## 1.3.0-beta.26
 
 - Menüweg in Hinweisen: „Praxis → Arbeitsplätze“ statt „Einrichten → Arbeitsplätze“ (Basis ab beta.57). Mit Tests geprüft.

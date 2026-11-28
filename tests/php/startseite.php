@@ -87,6 +87,7 @@ function test_seitenleiste_und_konto_einklappbar(): void {
     check(substr_count($p, '<span class="menu-title">Einstellungen</span>') === 0 && str_contains($p, '<details class="menu-group menu-fold" data-menu="anwendungen" open><summary class="menu-title">Anwendungen</summary>'), 'Seitenleiste: eine Gruppe Anwendungen, einklappbar');
     check(str_contains($p, '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>') && str_contains($p, '<details class="menu-group menu-fold" data-menu="betrieb" open><summary class="menu-title">Betrieb</summary>'), 'Seitenleiste: Praxis und Betrieb einklappbar');
     check(substr_count($p, 'class="menu-app" draggable="true"') >= 2 && !str_contains($p, 'data-richtung') && !str_contains($p, 'data-sortieren'), 'Seitenleiste: Anwendungen per Ziehen sortierbar, keine Pfeile/Knöpfe');
+    check(str_contains($p, '<div class="menu-app" draggable="true" data-app="/verwaltung/drucker"><a draggable="false"') && str_contains($p, 'data-app="/verwaltung/sicherung"'), 'Seitenleiste: Praxis und Betrieb ebenfalls sortierbar');
     check(preg_match('#<a href="/[a-z]+/"[^>]*><span><svg class="ico"#', $p) === 1, 'Symbol vor dem Modul in der Seitenleiste');
     $k = $b->get('/konto')->body;
     check(str_contains($p, 'class="menu-konto"') && str_contains($p, '<small>') && !str_contains($p, 'Abmelden (') && !str_contains($p, 'action="/abmelden"'), 'Seitenleiste: Anmeldename bei Mein Konto, kein Abmelden unten');

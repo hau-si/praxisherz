@@ -204,69 +204,74 @@ document.addEventListener('change', function (e) {
   document.addEventListener('click', on);
 })();
 
-// Seitenleiste: Gruppen (Anwendungen, Praxis, Betrieb) einklappen und die Anwendungen per Ziehen sortieren (oder Alt + Pfeil nach oben/unten).
+// Seitenleiste: Gruppen (Anwendungen, Praxis, Betrieb) einklappen und die Einträge jeder Gruppe per Ziehen sortieren (oder Alt + Pfeil nach oben/unten).
 // Beides wird im Browser gemerkt (localStorage, je Browser); die Gruppe mit der aktuellen Seite bleibt offen.
 (function () {
   'use strict';
-  var ZU = 'kienzle.menu.zu', REIHE = 'kienzle.menu.apps';
+  var ZU = 'kienzle.menu.zu';
   function lies(k) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
   function merke(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* Speicher gesperrt: Einstellung gilt nur für diese Seite */ } }
   var gruppen = [].slice.call(document.querySelectorAll('nav.menu details[data-menu]'));
-  var apps = document.querySelector('nav.menu details[data-menu="anwendungen"]');
   var schmal = window.matchMedia && window.matchMedia('(max-width: 760px)').matches;   // dort sind die Überschriften ausgeblendet: nichts einklappen
   var bereit = false;
-  function zeilen() { return [].slice.call(apps.querySelectorAll('.menu-app')); }
-  function speichereReihe() { merke(REIHE, zeilen().map(function (e) { return e.getAttribute('data-app'); })); }
 
-  if (apps) {
-    // gemerkte Reihenfolge zuerst, neue Anwendungen hinten in der Reihenfolge des Servers
+  // Jede Gruppe (Anwendungen, Praxis, Betrieb) ist für sich sortierbar; die Reihenfolge wird je Gruppe gemerkt.
+  function sortierbar(gruppe) {
+    var name = gruppe.getAttribute('data-menu');
+    var REIHE = name === 'anwendungen' ? 'kienzle.menu.apps' : 'kienzle.menu.reihe.' + name;
+    function zeilen() { return [].slice.call(gruppe.querySelectorAll(':scope > .menu-app')); }
+    if (!zeilen().length) return;
+    function speichereReihe() { merke(REIHE, zeilen().map(function (e) { return e.getAttribute('data-app'); })); }
+    // gemerkte Reihenfolge zuerst, neue Einträge hinten in der Reihenfolge des Servers
     var reihe = lies(REIHE), alle = zeilen();
     var rang = function (e) { var i = reihe.indexOf(e.getAttribute('data-app')); return i < 0 ? 1e6 : i; };
     alle.map(function (e, i) { return { e: e, r: rang(e), i: i }; }).sort(function (a, b) { return a.r - b.r || a.i - b.i; })
-      .forEach(function (x) { apps.appendChild(x.e); });
+      .forEach(function (x) { gruppe.appendChild(x.e); });
 
     var gezogen = null;
+    function zeile(e) { var z = e.target.closest ? e.target.closest('.menu-app') : null; return z && z.parentNode === gruppe ? z : null; }
     function marke() { zeilen().forEach(function (z) { z.classList.remove('davor', 'danach'); }); }
-    apps.addEventListener('dragstart', function (e) {
-      var z = e.target.closest ? e.target.closest('.menu-app') : null;
+    gruppe.addEventListener('dragstart', function (e) {
+      var z = zeile(e);
       if (!z) return;
       gezogen = z;
       z.classList.add('zieht');
       if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', z.getAttribute('data-app')); } catch (x) { /* ältere Browser */ } }
     });
-    apps.addEventListener('dragover', function (e) {
-      var z = e.target.closest ? e.target.closest('.menu-app') : null;
-      if (!gezogen || !z) return;
+    gruppe.addEventListener('dragover', function (e) {
+      var z = zeile(e);
+      if (!gezogen || !z) return;   // nur innerhalb derselben Gruppe
       e.preventDefault();
       marke();
       if (z === gezogen) return;
       var r = z.getBoundingClientRect();
       z.classList.add(e.clientY < r.top + r.height / 2 ? 'davor' : 'danach');
     });
-    apps.addEventListener('drop', function (e) {
-      var z = e.target.closest ? e.target.closest('.menu-app') : null;
+    gruppe.addEventListener('drop', function (e) {
+      var z = zeile(e);
       if (!gezogen || !z) return;
       e.preventDefault();
       if (z !== gezogen) {
         var r = z.getBoundingClientRect();
-        if (e.clientY < r.top + r.height / 2) apps.insertBefore(gezogen, z); else apps.insertBefore(gezogen, z.nextSibling);
+        if (e.clientY < r.top + r.height / 2) gruppe.insertBefore(gezogen, z); else gruppe.insertBefore(gezogen, z.nextSibling);
         speichereReihe();
       }
     });
-    apps.addEventListener('dragend', function () { if (gezogen) gezogen.classList.remove('zieht'); gezogen = null; marke(); });
-    // Tastatur: Alt + Pfeil nach oben/unten verschiebt die fokussierte Anwendung
-    apps.addEventListener('keydown', function (e) {
+    gruppe.addEventListener('dragend', function () { if (gezogen) gezogen.classList.remove('zieht'); gezogen = null; marke(); });
+    // Tastatur: Alt + Pfeil nach oben/unten verschiebt den fokussierten Eintrag
+    gruppe.addEventListener('keydown', function (e) {
       if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
-      var z = e.target.closest ? e.target.closest('.menu-app') : null;
+      var z = zeile(e);
       if (!z) return;
       var nachbar = e.key === 'ArrowUp' ? z.previousElementSibling : z.nextElementSibling;
       if (!nachbar || !nachbar.classList.contains('menu-app')) return;
       e.preventDefault();
-      if (e.key === 'ArrowUp') apps.insertBefore(z, nachbar); else apps.insertBefore(nachbar, z);
+      if (e.key === 'ArrowUp') gruppe.insertBefore(z, nachbar); else gruppe.insertBefore(nachbar, z);
       speichereReihe();
       var a = z.querySelector('a'); if (a) a.focus();
     });
   }
+  gruppen.forEach(sortierbar);
 
   // Gruppen: zugeklappte merken; die Gruppe mit der aktuellen Seite wird nie zugeklappt.
   if (!schmal) {
