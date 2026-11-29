@@ -77,6 +77,7 @@ def laden(url: str, ziel: Path) -> str:
 def piper_einrichten() -> str:
     if sys.version_info[:2] != (3, 14):
         raise RuntimeError(f'Die Paketliste ist für Python 3.14 (Ubuntu 26.04); hier läuft {sys.version_info[0]}.{sys.version_info[1]}.')
+    BEREIT.unlink(missing_ok=True)             # erst nach vollständiger Einrichtung wieder „bereit“
     shutil.rmtree(VENV, ignore_errors=True)
     PIPER.mkdir(mode=0o700, exist_ok=True)
     laufen([sys.executable, '-m', 'venv', '--system-site-packages', str(VENV)], 300)

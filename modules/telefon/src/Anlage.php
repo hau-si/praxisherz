@@ -318,7 +318,8 @@ final class Anlage {
         return is_file($f) && (int)@filemtime($f) > time() - 30;
     }
 
-    public static function piperBereit(): bool { return is_file(self::$data . '/piper/bereit.json'); }
+    /** Marke und Umgebung (wie lib/anlage.py piper_bereit); der Ordner statt der Datei „python“, weil die ein Verweis nach außerhalb von open_basedir ist. */
+    public static function piperBereit(): bool { return is_file(self::$data . '/piper/bereit.json') && is_dir(self::$data . '/piper/venv/bin'); }
 
     public static function kokoroBereit(): bool { return is_file(self::$data . '/kienzlefon/kokoro/kienzlefon-kokoro-tts-generate'); }
 
