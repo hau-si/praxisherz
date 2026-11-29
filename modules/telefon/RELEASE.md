@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.42
+
+- **Ursache der minütlichen Vorgänge „Technischer Fehler“ behoben** (Meldung „piper-Erzeugung fehlgeschlagen … No module named piper“): Der Abgleich der Öffnungszeiten wollte Ansagen für Schließungen und Feiertage erzeugen, obwohl die Sprachausgabe Piper nicht eingerichtet ist, und versuchte es bei jeder Änderung der Verbindungsdatei erneut. Ohne eingerichtetes Piper wird jetzt nichts mehr versucht; die Wochenzeiten werden trotzdem übernommen, die Ansagen folgen von selbst, sobald Piper eingerichtet ist (Telefon → Sprachmenü).
+- **Google spricht, wenn Piper fehlt** (Wunsch des Nutzers): Ist Piper gewählt, aber nicht eingerichtet, und ein Google-Schlüssel gespeichert, erzeugt Google die Ansagen – auch die aus den Öffnungszeiten. Die Einstellungen zeigen das an; sobald Piper eingerichtet ist, gilt wieder die Auswahl. Wie bisher gehen nur die festen Ansagetexte an Google. Nicht mit echtem Google-Zugang geprüft.
+- Scheitert die Erzeugung aus einem anderen Grund, wird derselbe Stand frühestens nach einer Stunde erneut versucht.
+- Mit Tests geprüft (Ersatz-Piper), nicht auf der VM. Warum die Verbindungsdatei dort etwa jede Minute neu geschrieben wird, ist noch offen; es richtet jetzt keinen Schaden mehr an.
+
 ## 0.1.0-beta.41
 
 - **Rechte-Vorlage:** Die Rechte für die tägliche Arbeit sind als Vorschlag für die Gruppe MFA gekennzeichnet (`mfa = true`, Basis ab 0.22.0-beta.78). An bestehenden Rechten ändert sich nichts.

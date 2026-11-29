@@ -914,6 +914,11 @@ def toml_set(text: str, section: str, key: str, value) -> str:
     return text[:header.end()] + body + text[end:]
 
 
+def sprachausgabe_wirksam(gewaehlt: str, google: bool) -> str:
+    """Piper ist gewählt, aber nicht eingerichtet, und ein Google-Schlüssel ist gespeichert: dann spricht Google (Wunsch des Nutzers)."""
+    return 'google' if gewaehlt == 'piper' and google and not (DATA / 'piper' / 'bereit.json').is_file() else gewaehlt
+
+
 def kienzlefon_toml(c: dict) -> str:
     """kienzlefon.toml: die gespeicherte Fassung (später aus den Seiten des Moduls) bzw. die Vorlage von Kienzlefon, mit den Ordnern
     des Moduls und den Angaben der Anlage. Geheimnisse (rotes Telefon) werden einmal erzeugt und bleiben."""
@@ -936,7 +941,7 @@ def kienzlefon_toml(c: dict) -> str:
         ('whisper', 'modell_standard', 'large-v3-turbo'), ('whisper', 'modell_medikamente', 'large-v3-turbo'),
         ('whisper', 'modell_namen', 'large-v3' if c['kienzlefon'].get('whisper_genau') else 'large-v3-turbo'),
         ('whisper', 'geraet', 'cpu'), ('whisper', 'compute_type', 'int8'),
-        ('tts', 'engine', c['kienzlefon']['tts']), ('tts', 'kokoro_generator', str(d / 'kokoro' / 'kienzlefon-kokoro-tts-generate')),
+        ('tts', 'engine', sprachausgabe_wirksam(c['kienzlefon']['tts'], bool(c['kienzlefon']['google']['schluessel']))), ('tts', 'kokoro_generator', str(d / 'kokoro' / 'kienzlefon-kokoro-tts-generate')),
         ('tts', 'kokoro_modellverzeichnis', str(d / 'kokoro-thorsten')), ('tts', 'qwen_generator', str(KZF_BIN / 'kienzlefon-qwen3-tts-generate')),
         ('tts', 'google_generator', str(KZF_BIN / 'kienzlefon-google-tts-generate')), ('tts', 'google_konfig', str(d / 'google-tts.conf')),
         ('tts', 'stimmenverzeichnis', str(d / 'piper-voices')), ('tts', 'uploadverzeichnis', str(d / 'upload')),
