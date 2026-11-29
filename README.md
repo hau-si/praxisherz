@@ -4,22 +4,22 @@ Praxis-Appliance für Hausarztpraxen mit T2med: **eine Basis**, einmal auf einer
 einzeln dazukommen. Verwaltung komplett im Webinterface; Anmeldung, Benutzer und Rechte, Firewall, Admin-Zugang mit OTP,
 Updates, verschlüsselte Sicherung und die Verbindungen zu T2med, E-Mail, SMS und Netzwerkspeicher gibt es nur einmal, in der Basis.
 
-Stand (28.11.2026, Zweig `beta`): **Basis 0.22.0-beta.85** mit den Modulen
+Stand (29.11.2026, Zweig `beta`): **Basis 0.22.0-beta.88** mit den Modulen (jedes Modul hat ein eigenes README mit Bildern, Voraussetzungen und Rechten)
 
 | Modul | Version | Was es kann |
 |---|---|---|
-| **Kasse** | 2.3.4-beta.75 | Kartenzahlung am SumUp-Terminal, bar oder per Überweisung mit QR-Code. Rechnungen aus T2med kommen über den Drucker „vKasse“ an und werden gelesen (auch per Texterkennung, mit Nachbearbeitung nicht erkannter Rechnungen). IGeL und GOÄ ohne T2med-Rechnung, Storno, Vorgänge mit Excel-Export, Post per Letterxpress, PDF-Ablage im Netzwerkordner. |
-| **Terminzettel** | 1.3.0-beta.30 | Termine aus T2med groß und lesbar auf dem Bondrucker, mit Praxislogo, Kalender-QR je Termin und Absage-QR (vorbereitete E-Mail). |
-| **Signatur** | 0.1.0-beta.58 | IGeL-Verträge, Aufklärungen und Datenschutzerklärungen am signotec-Pad unterschreiben lassen, mit Live-Ansicht des Pads. Eigene Dokumente im Baustein-Editor (Text, Patientendaten, Ankreuzfelder, Auswahl, Bilder). Patient aus T2med, Übergabe an die Kasse, unterschriebenes PDF zurück in die Akte. |
-| **Qualitätsmanagement** | 0.1.0-beta.6 | QM-Handbuch mit Ordnern, Tags und Suche; Dokumente schreiben oder aus Word übernehmen (z. B. QEP-Muster der KBV), vidieren, zur Kenntnis vorlegen, Lesebestätigung und Wiedervorlage. |
-| **Aufgaben** (`tasks`) | 0.1.0-beta.7 | Wiederkehrende Aufgaben als Abhaklisten: je Arbeitsplatz (Empfang, Labor …) oder Funktion (Impfmanagement …), täglich bis jährlich. Arbeitsplatz für heute selbst wählen oder aus dem Wochenplan, Team-Tafel, Verlauf. Gerätebuch mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern. |
-| **Telefon** | 0.1.0-beta.43 | Eigene Telefonanlage (Asterisk) mit Leitungen, Telefonen und Warteschlange. Sprachmenü mit Ansagen und Wartemusik; aufgesprochene Anliegen (Rezept, Termin, Überweisung, Rückruf) werden als Text erkannt und als Vorgänge abgearbeitet, mit Rückruf und SMS. Rufgruppen, Anrufübersicht, Anrufstatistik ohne Nummern und Namen. |
-| **Fax** | 0.1.0-beta.24 | Papierloses Fax über die Leitung des Moduls Telefon: auf einen Faxdrucker drucken oder Dateien hineinziehen, mehrere Dokumente zu einem Fax, Telefonbuch mit Favoriten, Sendeprotokoll und Fehlerberichte, Faxeingang mit Texterkennung und Benachrichtigung per E-Mail. |
-| **Homepage** | 0.1.0-beta.9 | Mitteilungen auf die WordPress-Homepage: Vertretung (mehrere Praxen aus einer Liste), Impfstoff lieferbar, Sonderöffnungszeiten oder freier Text; je Mitteilung ein- und ausschaltbar, mit Zeitraum und Ort (Leiste, Kasten, Fenster, Kurzcode). Dazu eine Öffnungszeiten-Karte (geöffnet/Mittagspause/geschlossen, Bereitschaftsdienst). Plugin „Praxisherz-Hinweise“ für WordPress liegt bei. |
+| [**Kasse**](modules/kasse/README.md) | 2.3.4-beta.78 | Kartenzahlung am SumUp-Terminal, bar oder per Überweisung mit QR-Code. Rechnungen aus T2med kommen über den Drucker „vKasse“ an und werden gelesen (auch per Texterkennung, mit Nachbearbeitung nicht erkannter Rechnungen). IGeL und GOÄ ohne T2med-Rechnung, Storno, Vorgänge mit Excel-Export, Post per Letterxpress, PDF-Ablage im Netzwerkordner. |
+| [**Terminzettel**](modules/terminzettel/README.md) | 1.3.0-beta.31 | Termine aus T2med groß und lesbar auf dem Bondrucker, mit Praxislogo, Kalender-QR je Termin und Absage-QR (vorbereitete E-Mail). |
+| [**Signatur**](modules/signatur/README.md) | 0.1.0-beta.59 | IGeL-Verträge, Aufklärungen und Datenschutzerklärungen am signotec-Pad unterschreiben lassen, mit Live-Ansicht des Pads. Eigene Dokumente im Baustein-Editor (Text, Patientendaten, Ankreuzfelder, Auswahl, Bilder). Patient aus T2med, Übergabe an die Kasse, unterschriebenes PDF zurück in die Akte. |
+| [**Qualitätsmanagement**](modules/qm/README.md) | 0.1.0-beta.8 | QM-Handbuch mit Ordnern, Tags und Suche; Dokumente schreiben oder aus Word übernehmen (z. B. QEP-Muster der KBV), vidieren, zur Kenntnis vorlegen, Lesebestätigung und Wiedervorlage. |
+| [**Aufgaben**](modules/tasks/README.md) | 0.1.0-beta.8 | Wiederkehrende Aufgaben als Abhaklisten: je Arbeitsplatz (Empfang, Labor …) oder Funktion (Impfmanagement …), täglich bis jährlich. Arbeitsplatz für heute selbst wählen oder aus dem Wochenplan, Team-Tafel, Verlauf. Gerätebuch mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern. |
+| [**Telefon**](modules/telefon/README.md) | 0.1.0-beta.46 | Eigene Telefonanlage (Asterisk) mit Leitungen, Telefonen und Warteschlange. Sprachmenü mit Ansagen und Wartemusik; aufgesprochene Anliegen (Rezept, Termin, Überweisung, Rückruf) werden als Text erkannt und als Vorgänge abgearbeitet, mit Rückruf und SMS. Rufgruppen, Anrufübersicht, Anrufstatistik ohne Nummern und Namen. |
+| [**Fax**](modules/fax/README.md) | 0.1.0-beta.25 | Papierloses Fax über die Leitung des Moduls Telefon: auf einen Faxdrucker drucken oder Dateien hineinziehen, mehrere Dokumente zu einem Fax, Telefonbuch mit Favoriten, Sendeprotokoll und Fehlerberichte, Faxeingang mit Texterkennung und Benachrichtigung per E-Mail. |
+| [**Homepage**](modules/homepage/README.md) | 0.1.0-beta.10 | Mitteilungen auf die WordPress-Homepage: Vertretung (mehrere Praxen aus einer Liste), Impfstoff lieferbar, Sonderöffnungszeiten oder freier Text; je Mitteilung ein- und ausschaltbar, mit Zeitraum und Ort (Leiste, Kasten, Fenster, Kurzcode). Dazu eine Öffnungszeiten-Karte (geöffnet/Mittagspause/geschlossen, Bereitschaftsdienst). Plugin „Praxisherz-Hinweise“ für WordPress liegt bei. |
 
 Installierbar nur auf einer Test-VM ([docs/VM-TEST.md](docs/VM-TEST.md)); was noch geplant ist, steht in [docs/PLAN.md](docs/PLAN.md).
 
-![Basis und Module](docs/architektur-whiteboard.png)
+![Praxisherz: Basis und Module](docs/screenshots/architektur.png)
 
 ## So sieht es aus
 
@@ -137,7 +137,7 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 
 ![Telefon-Statistik](docs/screenshots/telefon-statistik.png)
 
-**Telefon – Anlage:** Leitungen der Anbieter und Telefone der Praxis (mit automatischer Einrichtung für Snom-Telefone), Warteschlange, Rufgruppen, Sprachmenü mit Ansagen (Sprachausgabe auf dem Server) und Wartemusik. Mit T2med lassen sich Patienten suchen und ihre Akte am Arbeitsplatz öffnen (die Namensanzeige beim Anruf wird gerade an die Vorgaben von T2med angepasst).
+**Telefon – Anlage:** Zustand der Anlage, Leitungen der Anbieter und Telefone der Praxis (mit automatischer Einrichtung für Snom-Telefone), Warteschlange, Rufgruppen, Sprachmenü mit Ansagen (Sprachausgabe auf dem Server) und Wartemusik. Mit T2med lassen sich Patienten suchen und ihre Akte am Arbeitsplatz öffnen (die Namensanzeige beim Anruf wird gerade an die Vorgaben von T2med angepasst).
 
 ![Telefonanlage](docs/screenshots/telefon-anlage.png)
 
@@ -157,7 +157,7 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 
 ![Homepage-Öffnungszeiten](docs/screenshots/homepage-oeffnungszeiten.png)
 
-**Updater:** Updates je Modul und Basis aus signierten Releases (Kanal stabil oder beta), Sicherung vor dem Update, automatischer Rücksprung bei einem Fehler. Kein Update, solange z. B. eine Kartenzahlung läuft.
+**Updater:** Updates je Modul und Basis aus signierten Releases (Kanal stabil oder beta), Sicherung vor dem Update, automatischer Rücksprung bei einem Fehler. Kein Update, solange z. B. eine Kartenzahlung läuft. Updates gibt es nur mit gültigem Lizenzschlüssel; der Lizenzserver prüft ihn monatlich (Telefon und Fax laufen auch ohne Lizenz weiter).
 
 ![Updates](docs/screenshots/updates.png)
 
@@ -166,15 +166,15 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 - Umsetzungsplan Schritt 1: [docs/PLAN.md](docs/PLAN.md)
 - Schnittstelle für Module: [docs/MODUL-SCHNITTSTELLE.md](docs/MODUL-SCHNITTSTELLE.md), Format [docs/MODULE-TOML.md](docs/MODULE-TOML.md)
 - Arbeitsregeln und Stand für Agenten (auch Claude Code): [AGENTS.md](AGENTS.md); Beispielrechnung aus T2med (erfunden): [modules/kasse/tests/fixtures](modules/kasse/tests/fixtures/README.md)
-- Grundlage: [hau-si/kienzle-suite-beta](https://github.com/hau-si/kienzle-suite-beta), Fork von
-  [thomaskien/t2med-sumup](https://github.com/thomaskien/t2med-sumup)
+- Lizenzen, Abonnement und Lizenzserver: [docs/LIZENZ.md](docs/LIZENZ.md), [docs/ABO.md](docs/ABO.md), [lizenzserver/README.md](lizenzserver/README.md)
+- Hervorgegangen aus der SumUp-Anbindung für T2med ([thomaskien/t2med-sumup](https://github.com/thomaskien/t2med-sumup), MIT)
 
 Plattform: Ubuntu Server 26.04 LTS (aktuelles Abbild, derzeit 26.04.1), VM mit mindestens 2 Kernen und 100 GB Speicher.
 
 Lizenz: [Nutzungslizenz von Praxisherz](LICENSE) – Nutzung nur mit gültigem Lizenzschlüssel (Testlizenz, kostenpflichtiges Abonnement oder Zuteilung).
-Kienzlefon (`modules/telefon/kienzlefon`) bleibt unter MIT. Bis Basis 0.22.0-beta.82 galt MIT, von beta.83 bis beta.85 eine kostenfreie Fassung mit Beschränkung auf kleinere Praxen.
+Der übernommene Sprachmenü-Teil des Moduls Telefon bleibt unter MIT (Lizenztext in seinem Ordner). Bis Basis 0.22.0-beta.82 galt MIT, von beta.83 bis beta.85 eine kostenfreie Fassung mit Beschränkung auf kleinere Praxen.
 
 Release-Schlüssel (Fingerabdruck SHA-256, siehe [docs/RELEASE-ABLAUF.md](docs/RELEASE-ABLAUF.md)):
 
-- Hauptschlüssel `kienzle-release-2026`: `06dcb35f70c31d6fa5cab0bf983e4b929bd4513715650cb5834bd6a550646c0f`
-- Reserve `kienzle-reserve-2026`: `ddacb5541655b3aafe816d18ea19612f7ef186d0bb7a704cf8dd7796470361af`
+- Hauptschlüssel (2026): `06dcb35f70c31d6fa5cab0bf983e4b929bd4513715650cb5834bd6a550646c0f`
+- Reserveschlüssel (2026): `ddacb5541655b3aafe816d18ea19612f7ef186d0bb7a704cf8dd7796470361af`

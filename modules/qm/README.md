@@ -1,0 +1,47 @@
+# Qualitätsmanagement – Modul von Praxisherz
+
+QM-Handbuch der Praxis: Dokumente schreiben oder aus Word übernehmen, vidieren, den Mitarbeitenden zur Kenntnis vorlegen und das Lesen bestätigen lassen.
+
+Version 0.1.0-beta.8 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
+
+![qm-lesemappe](../../docs/screenshots/qm-lesemappe.png)
+
+![qm-handbuch](../../docs/screenshots/qm-handbuch.png)
+
+![qm-dokument](../../docs/screenshots/qm-dokument.png)
+
+![qm-editor](../../docs/screenshots/qm-editor.png)
+
+![qm-import](../../docs/screenshots/qm-import.png)
+
+## Was es kann
+
+- **Meine Lesemappe:** was mir vorgelegt wurde (mit Frist), was ich vidieren soll, was fällig ist, meine Entwürfe.
+- **Handbuch:** Ordnerbaum, Tags, Sofortsuche nach Namensschnipseln und Volltextsuche, Vorschau rechts; Lesestand je Dokument.
+- **Dokument:** gültige Fassung und Entwurf getrennt; Änderungen der neuen Fassung sind markiert; „gelesen und verstanden“ bestätigen; Druck.
+- **Editor:** Überschriften, Listen, Checklisten, Tabellen, Bilder; Gerüste für häufige Dokumente (Notfallplan, Hygiene, Datenschutz …).
+- **Import:** Word-Dateien (.docx) oder ein ZIP samt Ordnern als Entwürfe übernehmen, z. B. die QEP-Muster der KBV (nicht mitgeliefert).
+- **Wiedervorlage:** Prüffrist je Dokument; Fälliges erscheint in der Lesemappe.
+
+## Was man braucht
+
+- Nichts außer der Basis. Zum Vorlegen nutzt das Modul die Benutzer und Gruppen der Basis (z. B. „MFA“).
+
+## Einrichten
+
+1. Unter Betrieb → Module das Qualitätsmanagement installieren.
+2. Rechte unter Praxis → Benutzer und Gruppen vergeben (lesen, schreiben, vidieren, vorlegen).
+3. Dokumente anlegen oder unter „Import“ übernehmen, vidieren und vorlegen.
+
+## Rechte
+
+Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
+
+- **Handbuch lesen und Lesebestätigungen abgeben** (`lesen`)
+- **Dokumente anlegen und bearbeiten, Ordner, Import** (`schreiben`)
+- **Dokumente prüfen und vidieren (freigeben), archivieren** (`vidieren`)
+- **Dokumente zur Kenntnis vorlegen und den Lesestand sehen** (`vorlegen`)
+
+## Stand
+
+Vorabversion im Zweig `beta`. Was schon auf echter Hardware geprüft ist und was noch nicht, steht in den [Release-Notizen](RELEASE.md). Alle Bilder zeigen erfundene Beispieldaten.

@@ -35,6 +35,8 @@ $env->user('dora');
 function seite(string $name, string $html, string $out, string $css): void {
     $html = preg_replace('#<link rel="stylesheet" href="/assets/core.css[^"]*">#', '<style>' . $css . '</style>', $html);
     $html = preg_replace('#<script[^>]*></script>#', '', (string)$html);
+    // Die Testumgebung heißt intern kienzle.example.org; auf den Bildern steht der Servername von Praxisherz.
+    $html = str_replace('kienzle.example.org', 'praxisherz.example.org', (string)$html);
     file_put_contents($out . '/' . $name . '.html', $html);
 }
 $cases = ['start' => '/', 'benutzer' => '/verwaltung/benutzer', 'gruppen' => '/verwaltung/gruppen', 'konto' => '/konto', 'einrichtung' => '/verwaltung/einrichtung',
@@ -56,7 +58,7 @@ $up = new Updates($env->db, $env->config); $admin->web = fn() => $admin->default
 $r = $admin->get('/verwaltung/updates'); echo str_pad('updates', 14) . $r->status . "\n"; if ($r->status === 200) seite('updates', $r->body, $out, $css);
 // Arbeitsplatz-Starter: Startkontexte kommen aus den echten Modulen (Kasse, Signatur, Telefon); ein Zertifikat der erfundenen Suite.
 $crt = $env->dir . '/server.crt';
-exec('openssl req -x509 -newkey rsa:2048 -nodes -keyout ' . escapeshellarg($env->dir . '/k.key') . ' -out ' . escapeshellarg($crt) . ' -subj /CN=kienzle.example.org -days 2 2>/dev/null');
+exec('openssl req -x509 -newkey rsa:2048 -nodes -keyout ' . escapeshellarg($env->dir . '/k.key') . ' -out ' . escapeshellarg($crt) . ' -subj /CN=praxisherz.example.org -days 2 2>/dev/null');
 $st = new Starter($env->db, $env->secrets, $env->config, dirname(__DIR__) . '/core', $crt);
 $admin->web = fn() => new Web($env->config, $env->db, $env->users, new Kienzle\Core\Auth($env->db, $env->users, $env->audit, $admin->ip), $env->passkeys, $env->modules, $env->audit,
     static fn(string $uri) => '<svg/>', null, null, null, null, null, null, null, null, null, $st);

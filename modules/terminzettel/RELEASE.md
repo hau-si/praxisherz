@@ -1,5 +1,9 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.31
+
+- Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.
+
 ## 1.3.0-beta.30
 
 - **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): Wurde der letzte Terminzettel nicht gedruckt, steht das rot in „Mein Überblick“ und als Zähler neben „Terminzettel“ (höchstens drei Tage; der nächste gelungene Druck räumt den Hinweis weg). Dafür `core_api = "2"` und `[web] hinweise = true`.

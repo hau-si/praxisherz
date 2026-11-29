@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.88
+
+- **README neu gefasst, alter Name entfernt:** Haupt-README mit aktuellem Stand und Verweisen auf die neuen READMEs der Module (Kasse, Terminzettel, Signatur, Qualitätsmanagement, Aufgaben, Telefon, Fax, Homepage), Lizenzserver und Lizenz verlinkt; keine Erwähnung des alten Namens mehr (Verweis auf das alte Repository und Schlüsselnamen entfernt).
+- **Neues Schaubild „Basis und Module“** (`docs/screenshots/architektur.png`, vom Bildskript gezeichnet) ersetzt das alte Bild mit dem früheren Namen und veralteten Modulen.
+- **Alle Bilder neu erzeugt.** Das Bildskript bricht ab, wenn auf einer Seite „Kienzle“ sichtbar ist; die Basis-Seiten zeigen `praxisherz.example.org`, die Telefon-Vorschau eine laufende Anlage (Ersatzprogramm `scripts/modul-vorschau/asterisk-vorschau`, erfundene Zustände) statt eines Prüfbefehls mit internem Dienstnamen.
+- Nur Dokumentation und Bildwerkzeuge, keine Änderung am Server. Bilder in der lokalen Vorschau erzeugt, nicht auf der VM.
+
 ## 0.22.0-beta.87
 
 - **Neu: Abonnement auf der Lizenzseite** (Einrichtung → Updates → Reiter „Lizenz“; Entwurf C, Plan `docs/ABO.md`). Oben der Zustand („Abo aktiv – … im Monat“), darunter drei Kacheln

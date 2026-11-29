@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 28.11.2026)
 
-**Stand:** Basis 0.22.0-beta.87, Lizenzserver 0.1.0-beta.5, Kasse (`kasse`) 2.3.4-beta.77, Terminzettel 1.3.0-beta.30, Signatur 0.1.0-beta.58, Telefon 0.1.0-beta.45, Fax 0.1.0-beta.24, QM (`qm`) 0.1.0-beta.7, Aufgaben (`tasks`) 0.1.0-beta.7, Homepage (`homepage`) 0.1.0-beta.9, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.88, Lizenzserver 0.1.0-beta.5, Kasse (`kasse`) 2.3.4-beta.78, Terminzettel 1.3.0-beta.31, Signatur 0.1.0-beta.59, Telefon 0.1.0-beta.46, Fax 0.1.0-beta.25, QM (`qm`) 0.1.0-beta.8, Aufgaben (`tasks`) 0.1.0-beta.8, Homepage (`homepage`) 0.1.0-beta.10, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -84,6 +84,7 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 
 - `bash scripts/bildschirmfotos.sh` erzeugt alle Bilder in `docs/screenshots` (Details: `docs/screenshots/README.md`); `python3 scripts/video-bauen.py` baut daraus das Erklärvideo; das fertige Video (etwa 6 MB) liegt bewusst nicht im Repository, damit es klein bleibt; bei Bedarf neu bauen. Bei neuen Funktionen: Bild ergänzen, README „So sieht es aus“ und die Szenenliste in `scripts/video-bauen.py` anpassen. Nur erfundene Daten.
 - Bildschirmfotos (Basis beta.48): Basis-Seiten mit den echten Modul-Manifesten; Modul-Vorschau auf Port 8098 kann Terminzettel, Signatur, QM, Fax und Telefon (Beispieldaten in `scripts/modul-vorschau/init-fax-telefon.php`, braucht `gs` und GD). Neues Modul ⇒ in `router.php`/`init.php` und in `shots` von `scripts/bildschirmfotos-seiten.py` eintragen.
+- Seit Basis beta.88: jedes Modul hat ein `README.md` (Was es kann, Was man braucht, Einrichten, Rechte, Stand) – bei neuen Funktionen mitpflegen. Das Bildskript bricht ab, wenn „Kienzle“ auf einer Seite sichtbar ist; das Schaubild oben im README zeichnet `architektur_html` in `scripts/bildschirmfotos-seiten.py`.
 - Neu seit beta.59/60: Klicksperre von 30 s für Update-Abfragen (`Web::pruefSperre`, GitHub-Limit 60/h/IP); der virtuelle Drucker „vKasse“ (ippeveprinter-Unit je Modul, `ProtectSystem=strict`) darf den Ablage-Spool beschreiben (`ABLAGE_SPOOL` in `drucker.py`), sonst wird nichts in den Netzwerkordner abgelegt. Ein Knopf „Ablegen“ in den Vorgängen wurde bewusst verworfen.
 
 ### Aufbau, den man kennen muss

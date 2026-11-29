@@ -25,7 +25,7 @@ putenv('KIENZLE_DATEN=' . $daten . '/' . $modul);
 putenv('KIENZLE_SUITE_HILFE=' . $root . '/core/php/modul/Kienzle.php');
 // Fax und Telefon: gemeinsamer Austauschordner, Telefon ohne laufendes Asterisk und mit eigenem Modulschlüssel (nur Vorschau).
 putenv('KIENZLE_AUSTAUSCH=' . $daten . '/austausch');
-putenv('KIENZLE_ASTERISK=/bin/false');
+putenv('KIENZLE_ASTERISK=' . $root . '/scripts/modul-vorschau/asterisk-vorschau');   // Ersatz: meldet eine laufende Anlage (erfunden)
 putenv('KIENZLE_PROGRAMM=' . $root . '/modules/telefon');
 if ($modul === 'telefon') {
     require_once $root . '/core/php/modul/Kienzle.php';

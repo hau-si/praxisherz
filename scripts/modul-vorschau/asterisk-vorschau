@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""Ersatz für asterisk -rx in der Vorschau (nur Bildschirmfotos): meldet eine laufende Anlage mit erfundenen Zuständen.
+Liest Leitungen und Telefone aus <KIENZLE_DATEN>/anlage.json; Adressen nur aus 192.0.2.0/24."""
+import json
+import os
+import sys
+
+befehl = sys.argv[sys.argv.index('-rx') + 1] if '-rx' in sys.argv else ''
+try:
+    with open(os.path.join(os.environ.get('KIENZLE_DATEN', ''), 'anlage.json'), encoding='utf-8') as f:
+        cfg = json.load(f)
+except (OSError, ValueError):
+    cfg = {}
+if befehl == 'core show version':
+    print('Asterisk 22.5.0 (Vorschau)')
+elif befehl == 'pjsip show registrations':
+    for leitung in cfg.get('leitungen', []):
+        print(f"kfx-leitung-{leitung['id']}-registration/sip:sip.example.invalid  kfx-leitung-{leitung['id']}-auth  Registered")
+elif befehl == 'pjsip show contacts':
+    for i, n in enumerate(cfg.get('nebenstellen', [])[:3]):
+        print(f"  Contact:  {n['nummer']}/sip:{n['nummer']}@192.0.2.{21 + i}:5060  a1b2c3  Avail  12.0")
+elif befehl == 'core show channels count':
+    print('1 active call')
+elif befehl == 'queue show praxis':
+    print('praxis has 0 calls (max unlimited)')
