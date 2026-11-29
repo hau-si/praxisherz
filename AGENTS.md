@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 28.11.2026)
 
-**Stand:** Basis 0.22.0-beta.84, Lizenzserver 0.1.0-beta.3, Kasse (`kasse`) 2.3.4-beta.76, Terminzettel 1.3.0-beta.30, Signatur 0.1.0-beta.58, Telefon 0.1.0-beta.44, Fax 0.1.0-beta.24, QM (`qm`) 0.1.0-beta.7, Aufgaben (`tasks`) 0.1.0-beta.6, Homepage (`homepage`) 0.1.0-beta.9, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.85, Lizenzserver 0.1.0-beta.3, Kasse (`kasse`) 2.3.4-beta.76, Terminzettel 1.3.0-beta.30, Signatur 0.1.0-beta.58, Telefon 0.1.0-beta.44, Fax 0.1.0-beta.24, QM (`qm`) 0.1.0-beta.7, Aufgaben (`tasks`) 0.1.0-beta.7, Homepage (`homepage`) 0.1.0-beta.9, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -170,6 +170,7 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 
 ### Neu am 28.11.2026 nachts (Basis beta.77, Auswahl des Nutzers)
 
+- **Mobile Ansicht (Basis beta.85, Wahl des Nutzers 29.11.2026: Entwurf B „Leiste unten“):** ein Block `@media (max-width: 760px)` in `core.css` gilt für Basis und alle Module (Module laden ihr CSS danach, deshalb dort teils `!important`); `View::page` hängt `nav.mnav` an (Start, drei Anwendungen `a[data-mnav-app]`, Knopf `data-mnav-mehr`; geöffnete Anwendung nimmt den dritten Platz), „Mehr“ = `body.menu-auf` zeigt `aside#seitenleiste` als ganze Seite; `core.js` (letzter Block) gleicht Reihenfolge und Zähler mit der Seitenleiste ab (MutationObserver) und schaltet per `localStorage` `ph-ansicht=pc` den Viewport auf `width=1280` (Knopf `[data-ansicht]`). **Neue Seiten bei 390 px prüfen:** Kopfleisten als `.start-tools` (wischen von selbst), breite Tabellen in einen Behälter mit `overflow-x: auto; position: relative`, keine festen Mindestbreiten. Einrichtungsseiten bewusst nur lesbar, nicht eigens gestaltet.
 - **Anrede überall „Sie“** (Basis, Kasse, Telefon; auch E-Mails). Neue Texte nie duzen.
 - **Kasse (beta.74):** kein `alert()` mehr; `meldung(text, ok)` in `start.js`/`vorgaenge.js` (Kasten `#ks-meldung`, „(HTTP n)“ hinter „Details“), `message()` in `app.js`.
 - **Fax (beta.23):** Löschen im Eingang verschiebt nach `<daten>/papierkorb` (`Fax::PAPIERKORB_TAGE` = 7, `eingangWiederherstellen`, `papierkorbLoeschen`, Ansicht `?papierkorb=1`).

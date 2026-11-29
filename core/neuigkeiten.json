@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.85",
+    "punkte": [
+      {"titel": "Praxisherz am Handy", "text": "Auf dem Handy erscheint jetzt eine eigene Ansicht mit einer Leiste unten (Start, drei Anwendungen, Mehr). Unter „Mehr“ lässt sich auf die PC-Ansicht umschalten.", "link": "", "modul": ""}
+    ]
+  },
+  {
     "version": "0.22.0-beta.81",
     "punkte": [
       {"titel": "Lizenzschlüssel eintragen", "text": "Praxisherz prüft jetzt einmal im Monat die Lizenz. Bitte tragen Sie Ihren Lizenzschlüssel unter Einrichtung → Updates → Lizenz ein. Ohne Schlüssel bleiben 21 Tage Zeit; Updates gibt es nur mit Schlüssel.", "link": "/verwaltung/lizenz", "modul": "admin"}

@@ -36,13 +36,48 @@ progress.progress::-moz-progress-bar { background: var(--teal); border-radius: 4
 .name-row select { flex: 0 1 16rem; margin: 0 !important; }
 ol.steps { padding-left: 22px; } ol.steps li { margin: 6px 0; }
 .lead { color: #6c817b; font-size: 14px; margin: -10px 0 14px; }
+/* ---- Mobile Ansicht (Entwurf B „Leiste unten“, 29.11.2026): bis 760 px Breite. Am PC unsichtbar. -------------------------------------- */
+.mnav, .ansicht-wahl { display: none; }
+.ansicht-wahl:not([hidden]) { display: block; margin: 10px 0 0; padding: 8px 4px; color: #5d716c; font-size: 13px; text-align: left; }
 @media (max-width: 760px) {
-  aside.side { position: static; height: auto; overflow: visible; max-width: none; flex-basis: 100%; border-right: 0; border-bottom: 1px solid var(--line); padding: 16px; gap: 12px; }
-  nav.menu { flex-direction: row; flex-wrap: wrap; gap: 10px; }
-  nav.menu .menu-group { flex-direction: row; flex-wrap: wrap; }
-  nav.menu .menu-title { display: none; }
-  .side-foot { margin-top: 0; }
-  main { padding: 20px 16px 40px; }
+  html { -webkit-text-size-adjust: 100%; }
+  .layout { display: block; }
+  aside.side { display: none; }
+  main, main.breit, main.modul { padding: 14px 12px calc(84px + env(safe-area-inset-bottom)); max-width: none; min-width: 0; }
+  .mnav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; background: #fff; border-top: 1px solid var(--line); padding: 4px 2px calc(6px + env(safe-area-inset-bottom)); }
+  .mnav a, .mnav button { flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; position: relative; border: 0; border-radius: 12px; background: none;
+    color: #7b8f89; text-decoration: none; padding: 4px 2px; font: inherit; cursor: pointer; }
+  .mnav .ico, .mnav svg { width: 24px; height: 24px; }
+  .mnav small { font-size: 11px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mnav .an { color: var(--teal); }
+  .mnav .badge { position: absolute; top: 2px; left: 54%; margin: 0; min-width: 17px; height: 17px; line-height: 17px; font-size: 10.5px; padding: 0 4px; }
+  /* „Mehr“: die Seitenleiste als ganze Seite über dem Inhalt */
+  body.menu-auf { overflow: hidden; }
+  body.menu-auf aside.side { display: flex; position: fixed; inset: 0 0 calc(62px + env(safe-area-inset-bottom)) 0; z-index: 55; width: auto; max-width: none; height: auto; overflow-y: auto; border: 0; padding: 16px 14px 20px; gap: 10px; background: var(--bg, #f1f5f4); }
+  body.menu-auf aside.side nav.menu a, body.menu-auf aside.side .side-foot a { min-height: 46px; font-size: 16px; }
+  body.menu-auf aside.side .menu-suche kbd { display: none; }
+  /* Seitenkopf: Titel oben, Knopfleiste darunter zum Wischen */
+  h1 { font-size: 22px; margin: 2px 0 10px; }
+  header.seitenkopf, header.hp-kopf, header.qm-kopf, main .seitenkopf { display: block !important; margin-bottom: 10px; }
+  main .start-tools, .hp-werkzeuge, .qm-werkzeuge { display: flex !important; flex-wrap: nowrap !important; justify-content: flex-start !important; gap: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    margin: 0 -12px !important; padding: 2px 12px 6px; }
+  main .start-tools::-webkit-scrollbar, .hp-werkzeuge::-webkit-scrollbar, .qm-werkzeuge::-webkit-scrollbar { display: none; }
+  main .start-tools > *, .hp-werkzeuge > *, .qm-werkzeuge > * { flex: none; white-space: nowrap; }
+  /* Inhalte: eine Spalte, breite Tabellen wischen in ihrer Karte, Bedienelemente fingergroß */
+  .card { padding: 14px 14px; border-radius: 16px; }
+  /* Tabellen wischen in sich selbst (position: relative hält unsichtbare Hilfstexte im Rahmen, sonst wird die ganze Seite breiter) */
+  main table { display: block; overflow-x: auto; max-width: 100%; position: relative; -webkit-overflow-scrolling: touch; }
+  main.modul { padding: 14px 12px calc(84px + env(safe-area-inset-bottom)) !important; }
+  input, select, textarea { font-size: 16px; max-width: 100%; }
+  button, .button, a.button { min-height: 42px; }
+  button.small, .button.small { min-height: 38px; }
+  .ib { width: 40px; height: 40px; }
+  .tiles { grid-template-columns: 1fr 1fr; }
+  .start-oben, .konto-raster, .gruppen-raster { grid-template-columns: 1fr; }
+  .neu-kopf { flex-wrap: wrap; }
+  ul.es-liste li, ul.rv-liste li { flex-wrap: wrap; }
+  ol.as-schritte li { min-width: 0; flex: 1 1 30%; } ol.as-schritte a { padding: 8px; font-size: 12.5px; }
+  .sitzung-leiste { bottom: calc(66px + env(safe-area-inset-bottom)); }
 }
 
 h1 { font-size: 27px; letter-spacing: -.7px; margin: 6px 0 18px; }

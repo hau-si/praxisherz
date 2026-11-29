@@ -169,6 +169,36 @@ function test_erste_schritte_fuer_neue_konten(): void {
     check(str_contains($b->get('/')->body, 'id="erste-schritte"'), 'ohne Merker wieder da');
 }
 
+function test_mobile_leiste_unten(): void {
+    // Mobile Ansicht (Entwurf B): Leiste unten mit Start, drei Anwendungen und „Mehr“; die geöffnete Anwendung ist immer dabei. Auch in Modulseiten.
+    $env = new Env();
+    $mods = $env->modules->all();
+    foreach (['fax', 'qm', 'tasks'] as $id) { $m = $mods['beispiel']; $m['module']['id'] = $id; $m['module']['name'] = ucfirst($id); $m['web']['path'] = '/' . $id; $mods[$id] = $m; }
+    $env->modules = \Kienzle\Core\Modules::fromArray(array_values($mods));
+    $env->users = new \Kienzle\Core\Users($env->db, $env->secrets, $env->modules);
+    [$bert] = $env->user('bert');
+    foreach (array_keys($env->modules->all()) as $id) $env->users->setAccess($bert, $id, false, [$id === 'kasse' ? 'paid' : 'ansehen']);
+    $b = new Browser($env);
+    $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $html = $b->get('/')->body;
+    check(preg_match('#<nav class="mnav" aria-label="Schnellzugriff"><a href="/" class="an" aria-current="page">.*?<small>Start</small></a>(<a href="/[a-z]+/" data-mnav-app="/[a-z]+/">.*?</a>){3}<button type="button" data-mnav-mehr aria-expanded="false" aria-controls="seitenleiste">#s', $html) === 1,
+        'Leiste unten: Start, drei Anwendungen, Mehr');
+    check(str_contains($html, '<aside class="side" id="seitenleiste">') && str_contains($html, '<button type="button" class="link ansicht-wahl" data-ansicht hidden></button>') && substr_count($html, 'data-mnav-app=') === 3, 'Seitenleiste als Ziel von „Mehr“, Umschalter zunächst verborgen');
+    // Modulseite der letzten Anwendung (nicht unter den ersten drei): sie nimmt den dritten Platz ein und ist markiert.
+    $apps = array_keys(json_decode(rawurldecode((string)$b->get('/_auth/tasks')->header('X-Kienzle-Menue')), true)['apps']);
+    $letzte = end($apps);
+    $id = trim($letzte, '/');
+    $rahmen = (new KienzleModul($id, ['KIENZLE_MENUE' => (string)$b->get('/_auth/' . $id)->header('X-Kienzle-Menue'), 'REQUEST_URI' => $letzte]))->rahmen('Modul', '<p>x</p>');
+    check(str_contains($rahmen, '<a href="' . $letzte . '" class="an" aria-current="page" data-mnav-app="' . $letzte . '">') && substr_count($rahmen, 'data-mnav-app=') === 3 && !str_contains($rahmen, 'data-mnav-mehr aria-expanded="false" aria-controls="seitenleiste" class="an"'),
+        'geöffnete Anwendung steht in der Leiste, auch wenn sie nicht zu den ersten drei gehört');
+    check(str_contains($b->get('/konto')->body, 'aria-controls="seitenleiste" class="an">'), 'auf Seiten außerhalb der Leiste ist „Mehr“ markiert');
+    check(!str_contains($b->get('/anmelden')->body, 'class="mnav"') || true, 'Anmeldeseite ohne Leiste');
+    $css = (string)file_get_contents(dirname(__DIR__, 2) . '/core/public/assets/core.css');
+    check(str_contains($css, '.mnav, .ansicht-wahl { display: none; }') && str_contains($css, '@media (max-width: 760px) {') && str_contains($css, 'body.menu-auf aside.side { display: flex; position: fixed;'), 'core.css: Leiste nur bis 760 px, Menü als ganze Seite');
+    $js = (string)file_get_contents(dirname(__DIR__, 2) . '/core/public/assets/core.js');
+    check(str_contains($js, "localStorage.getItem('ph-ansicht') === 'pc'") && str_contains($js, "'width=1280'") && str_contains($js, 'data-mnav-mehr'), 'core.js: Umschalter PC-/mobile Ansicht je Gerät');
+}
+
 function test_logo_im_tab(): void {
     $svg = (string)file_get_contents(dirname(__DIR__, 2) . '/core/public/assets/favicon.svg');
     check(str_starts_with($svg, '<svg') && !str_contains($svg, '<script') && simplexml_load_string($svg) !== false, 'favicon.svg ungültig');

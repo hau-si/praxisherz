@@ -768,3 +768,76 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   // Nach dem Laden der Seite ist die Sitzung frisch: erst kurz vor der Warnzeit nachfragen.
   setTimeout(function () { fragen(false); }, Math.max(15, grenze - VORHER - 5) * 1000);
 })();
+
+// Mobile Ansicht (Entwurf B „Leiste unten“, 29.11.2026): Die Leiste unten zeigt Start, die ersten drei Anwendungen in der Reihenfolge der
+// Seitenleiste und „Mehr“ (= Seitenleiste als ganze Seite). Erkennung: Bildschirmbreite (CSS, bis 760 px). Wer am Handy oder Tablet lieber die
+// PC-Ansicht möchte, schaltet unter „Mehr“ um; das wird je Gerät im Browser gemerkt.
+(function () {
+  'use strict';
+  var leiste = document.querySelector('nav.mnav'), seite = document.getElementById('seitenleiste');
+  if (!leiste || !seite) return;
+  var meta = document.querySelector('meta[name="viewport"]');
+  var schalter = seite.querySelector('[data-ansicht]');
+  var KLEIN = 760;
+  function pc() { try { return localStorage.getItem('ph-ansicht') === 'pc'; } catch (e) { return false; } }
+  function kleinesGeraet() { return Math.min(window.screen.width, window.screen.height) <= KLEIN || window.matchMedia('(max-width: ' + KLEIN + 'px)').matches; }
+  function anwenden() {
+    // PC-Ansicht auf einem kleinen Gerät: Seite in fester Breite zeichnen, der Browser verkleinert sie (zoombar).
+    if (meta) meta.setAttribute('content', pc() ? 'width=1280' : 'width=device-width, initial-scale=1');
+    if (!schalter) return;
+    schalter.hidden = !(pc() || kleinesGeraet());
+    schalter.textContent = pc() ? 'Mobile Ansicht verwenden' : 'PC-Ansicht verwenden';
+  }
+  if (schalter) schalter.addEventListener('click', function () {
+    try { if (pc()) localStorage.removeItem('ph-ansicht'); else localStorage.setItem('ph-ansicht', 'pc'); } catch (e) { /* ohne Speicher bleibt es bei der Erkennung */ }
+    document.body.classList.remove('menu-auf');
+    anwenden();
+  });
+  anwenden();
+
+  // „Mehr“ öffnet und schließt die Seitenleiste; Esc und ein Klick auf einen Eintrag schließen sie.
+  var mehr = leiste.querySelector('[data-mnav-mehr]');
+  function menue(auf) {
+    document.body.classList.toggle('menu-auf', auf);
+    mehr.setAttribute('aria-expanded', auf ? 'true' : 'false');
+    if (auf) seite.scrollTop = 0;
+  }
+  mehr.addEventListener('click', function () { menue(!document.body.classList.contains('menu-auf')); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') menue(false); });
+  window.addEventListener('resize', function () { if (window.innerWidth > KLEIN) menue(false); });
+
+  // Reihenfolge und Zähler aus der Seitenleiste übernehmen (dort sortiert jede Person selbst; Zähler setzt die Hinweis-Abfrage).
+  var plaetze = [].slice.call(leiste.querySelectorAll('a[data-mnav-app]'));
+  function abgleichen() {
+    var alle = [].slice.call(seite.querySelectorAll('details[data-menu="anwendungen"] .menu-app > a'));
+    var apps = alle.slice(0, plaetze.length);
+    var hier = location.pathname;
+    // Ist die gerade geöffnete Anwendung nicht unter den ersten, nimmt sie den letzten Platz ein (man sieht, wo man ist).
+    var offen = alle.filter(function (a) { var h = a.getAttribute('href'); return hier === h.replace(/\/$/, '') || hier.indexOf(h) === 0; })[0];
+    if (offen && apps.indexOf(offen) < 0 && apps.length) apps[apps.length - 1] = offen;
+    plaetze.forEach(function (ziel, i) {
+      var quelle = apps[i];
+      if (!quelle) { ziel.hidden = true; return; }
+      var href = quelle.getAttribute('href');
+      ziel.hidden = false;
+      if (ziel.getAttribute('href') !== href) {
+        ziel.setAttribute('href', href);
+        var altes = ziel.querySelector('svg'), neues = quelle.querySelector('svg');
+        if (altes && neues) ziel.replaceChild(neues.cloneNode(true), altes);
+        var name = quelle.querySelector('span');
+        ziel.querySelector('small').textContent = name ? name.textContent : '';
+      }
+      var an = hier === href.replace(/\/$/, '') || hier.indexOf(href) === 0;
+      ziel.classList.toggle('an', an);
+      if (an) ziel.setAttribute('aria-current', 'page'); else ziel.removeAttribute('aria-current');
+      var alt = ziel.querySelector('.badge'), marke = quelle.querySelector('.badge');
+      if (alt) ziel.removeChild(alt);
+      if (marke) ziel.appendChild(marke.cloneNode(true));
+    });
+    var irgendeine = plaetze.some(function (z) { return !z.hidden && z.classList.contains('an'); });
+    mehr.classList.toggle('an', !irgendeine && hier !== '/');
+  }
+  abgleichen();
+  // Zähler und Reihenfolge ändern sich nachträglich (Hinweis-Abfrage, Ziehen): Seitenleiste beobachten.
+  if (window.MutationObserver) new MutationObserver(abgleichen).observe(seite.querySelector('nav.menu') || seite, { childList: true, subtree: true });
+})();

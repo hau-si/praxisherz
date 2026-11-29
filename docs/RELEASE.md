@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.85
+
+- **Mobile Ansicht für Handy und schmale Fenster** (Wahl des Nutzers: Entwurf B „Leiste unten“). Bis 760 px Breite schaltet Praxisherz von selbst um – in der Basis und in allen Modulen:
+  - **Leiste unten** mit Start, drei Anwendungen und „Mehr“. Welche drei dort stehen, bestimmt die Reihenfolge Ihrer Seitenleiste; die gerade geöffnete Anwendung ist immer dabei. Zähler sitzen an den Symbolen.
+  - **„Mehr“** zeigt das ganze Menü samt Suche als eigene Seite.
+  - Die Knopfleisten der Seiten (z. B. Start, Team, Gerätebuch) laufen in einer Zeile zum Wischen; Inhalte stehen einspaltig, breite Tabellen wischen in sich, Knöpfe und Felder sind fingergroß.
+  - **Erkennung und Umschalter:** Maßgeblich ist die Bildschirmbreite. Unter „Mehr“ steht ganz unten „PC-Ansicht verwenden“ (und dort wieder „Mobile Ansicht verwenden“); die Wahl wird je Gerät im Browser gemerkt – gedacht vor allem für Tablets.
+- Am PC ändert sich nichts. Die Einrichtungsseiten sind am Handy lesbar und bedienbar, aber nicht eigens gestaltet.
+- Mit Tests und in Chromium mit Handy-Nachbildung geprüft (alle Module, 32 Seiten ohne seitliches Überlaufen). **Nicht auf echten Handys oder Tablets** (Safari auf dem iPhone, Chrome auf Android) und nicht auf der VM.
+
 ## 0.22.0-beta.84
 
 - **Fehler behoben: Modul „teilweise gestoppt“, obwohl alles läuft** (Einrichtung → Module, z. B. Telefon). Dienste eines freiwilligen Teils, der nicht eingerichtet ist (im Telefon etwa Whisper oder die Rufgruppen), zählten als gestoppt. Solche Dienste warten auf eine Datei (`ConditionPathExists`) und werden jetzt weder mitgezählt noch stündlich vergeblich gestartet.
