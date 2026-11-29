@@ -20,7 +20,16 @@ final class Einrichtung {
     public function code(): ?string {
         $datei = $this->daten . '/' . self::DATEI;
         if (!is_file($datei) || is_link($datei) || filesize($datei) > 1024) return null;
-        return trim((string)file_get_contents($datei));
+        $roh = (string)file_get_contents($datei);
+        // Windows-Editoren speichern je nach Version mit unsichtbarer Kennung am Anfang (BOM) oder als UTF-16; beides würde nie zur Eingabe passen.
+        if (str_starts_with($roh, "\xFF\xFE") || str_starts_with($roh, "\xFE\xFF")) $roh = (string)mb_convert_encoding($roh, 'UTF-8', 'UTF-16');
+        elseif (!mb_check_encoding($roh, 'UTF-8')) $roh = (string)mb_convert_encoding($roh, 'UTF-8', 'Windows-1252');
+        return self::normal($roh);
+    }
+
+    /** Code für den Vergleich: ohne BOM, ohne unsichtbare Zeichen und Leerraum am Rand (auch geschützte Leerzeichen). */
+    public static function normal(string $s): string {
+        return (string)preg_replace('/^[\s\x{FEFF}\x{200B}\x{00A0}]+|[\s\x{FEFF}\x{200B}\x{00A0}]+$/u', '', $s);
     }
 
     /**
@@ -86,7 +95,7 @@ final class Einrichtung {
         }
         if ($methode === 'POST') {
             try {
-                if (!hash_equals($code, trim((string)($_POST['code'] ?? '')))) {
+                if (!hash_equals($code, self::normal((string)($_POST['code'] ?? '')))) {
                     $zaehler = $this->daten . '/einrichtung.versuche';
                     $n = (int)@file_get_contents($zaehler) + 1;
                     if ($n >= 10) {
@@ -95,7 +104,7 @@ final class Einrichtung {
                         throw new Fehler('Zu viele falsche Codes. Die Datei mit dem Einrichtungscode wurde gelöscht; bitte mit einem neuen Code erneut hochladen.');
                     }
                     file_put_contents($zaehler, (string)$n);
-                    throw new Fehler('Der Einrichtungscode stimmt nicht.');
+                    throw new Fehler('Der Einrichtungscode stimmt nicht (Versuch ' . $n . ' von 10; danach wird die Datei gelöscht). Die Datei enthält ' . mb_strlen($code) . ' Zeichen. Tipp: einen Code nur aus Buchstaben ohne Umlaute und Ziffern verwenden.');
                 }
                 if ((string)($_POST['passwort'] ?? '') !== (string)($_POST['passwort2'] ?? '')) throw new Fehler('Die beiden Passwörter stimmen nicht überein.');
                 $neu = $this->speichern($config ?? [], (string)($_POST['passwort'] ?? ''), trim((string)($_POST['repo'] ?? '')), trim((string)($_POST['token'] ?? '')), trim((string)($_POST['adresse'] ?? '')));
