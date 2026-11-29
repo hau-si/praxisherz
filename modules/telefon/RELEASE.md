@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.43
+
+- Nur Quelltext: eine zu lange Zeile in `lib/anlage.py` umbrochen (die Stilprüfung brach den Testlauf ab). Am Verhalten ändert sich nichts.
+
 ## 0.1.0-beta.42
 
 - **Ursache der minütlichen Vorgänge „Technischer Fehler“ behoben** (Meldung „piper-Erzeugung fehlgeschlagen … No module named piper“): Der Abgleich der Öffnungszeiten wollte Ansagen für Schließungen und Feiertage erzeugen, obwohl die Sprachausgabe Piper nicht eingerichtet ist, und versuchte es bei jeder Änderung der Verbindungsdatei erneut. Ohne eingerichtetes Piper wird jetzt nichts mehr versucht; die Wochenzeiten werden trotzdem übernommen, die Ansagen folgen von selbst, sobald Piper eingerichtet ist (Telefon → Sprachmenü).
