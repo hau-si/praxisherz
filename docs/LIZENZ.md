@@ -1,6 +1,6 @@
 # Lizenzprüfung und Updates über den Lizenzserver
 
-Stand: Basis 0.22.0-beta.79 (28.11.2026). Entscheidungen des Nutzers: Repository privat, eigener Lizenzserver auf Webspace,
+Stand: Basis 0.22.0-beta.81 (29.11.2026) – **eingeschaltet**: Schlüssel `installer/lizenz/keys/praxisherz-lizenz-2026.pub.pem`, Lizenzserver `lizenz.praxisherz.de`. Entscheidungen des Nutzers: Repository privat, eigener Lizenzserver auf Webspace,
 Demo-Schlüssel mit frei wählbarem Ablaufdatum, monatliche Prüfung, 21 Tage Frist, danach Sperre – **Telefon und Fax laufen weiter**.
 
 ## Überblick

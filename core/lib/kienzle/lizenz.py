@@ -277,7 +277,7 @@ class Quelle:
 
     def __init__(self):
         if not schluessel():
-            raise Fehler('Kein Lizenzschlüssel eingetragen (Einrichtung → Lizenz). Ohne Schlüssel gibt es keine Updates.')
+            raise Fehler('Kein Lizenzschlüssel eingetragen (Einrichtung → Updates → Reiter „Lizenz“). Ohne Schlüssel gibt es keine Updates.')
 
     def releases(self) -> list[dict]:
         data = json.loads(_anfrage('/v1/releases', None, 4 * 1024 * 1024))
