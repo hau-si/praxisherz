@@ -1,0 +1,82 @@
+Nutzungslizenz von Praxisherz
+
+Copyright (c) 2026 Dr. Simon Hauck
+
+1. Berechtigte Nutzer
+
+Nutzung, Veränderung und Weitergabe dieser Software sind kostenfrei erlaubt für
+
+- ärztliche Einzelpraxen,
+- Berufsausübungsgemeinschaften (Gemeinschaftspraxen) und
+- Praxisgemeinschaften
+
+mit insgesamt höchstens 20 Ärztinnen und Ärzten (gezählt nach Personen, einschließlich angestellter Ärztinnen und
+Ärzte). Ärztinnen und Ärzte in Weiterbildung werden nicht mitgezählt. Bei Praxisgemeinschaften gilt die Grenze für
+die Praxisgemeinschaft als Ganzes.
+
+2. Ausschluss
+
+Ausdrücklich nicht erlaubt ist jede Nutzung, Veränderung, Weiterverarbeitung oder Weitergabe durch oder für
+
+- Medizinische Versorgungszentren (MVZ) im Sinne von § 95 SGB V sowie
+- investorengeführte Praxen, das heißt Praxen, an denen Finanzinvestoren oder andere Personen oder Gesellschaften,
+  die nicht selbst ärztlich in der Praxis tätig sind, unmittelbar oder mittelbar beteiligt sind.
+
+Der Ausschluss gilt auch, wenn eine berechtigte Praxis später zu einem MVZ wird oder ein solcher Investor beteiligt
+wird; die Nutzung ist dann einzustellen.
+
+3. Weitergabe
+
+Weitergegebene oder veränderte Fassungen müssen diesen Lizenztext unverändert enthalten und dürfen nur an berechtigte
+Nutzer nach Abschnitt 1 weitergegeben werden.
+
+4. Kostenfreiheit und Änderungsvorbehalt
+
+Die Nutzung nach Abschnitt 1 ist derzeit kostenfrei. Die Rechte nach dieser Lizenz gelten unbefristet für die
+jeweils erhaltene Fassung der Software.
+
+Die Rechteinhaber behalten sich vor, künftige Fassungen (Updates, neue Module, neue Versionen) unter anderen
+Lizenzbedingungen bereitzustellen, insbesondere gegen Entgelt. Ein Anspruch auf künftige Fassungen, Updates,
+Wartung oder Unterstützung besteht nicht.
+
+Bei einem Verstoß gegen diese Lizenz, insbesondere gegen Abschnitt 2, erlöschen alle Rechte daraus sofort und
+ohne Kündigung.
+
+5. Fremde und übernommene Bestandteile
+
+Mitgelieferte oder nachgeladene Bestandteile Dritter (z. B. PHPMailer, Asterisk, Sprachmodelle) behalten ihre
+eigenen Lizenzen.
+
+Der Ordner modules/telefon/kienzlefon (Kienzlefon von Thomas Kienzle, Wartemusik von Johannes Plachetka) bleibt
+unter der MIT-Lizenz; maßgeblich sind die Dateien LICENSE und THIRD_PARTY_NOTICES.md in diesem Ordner.
+
+Teile dieser Software wurden aus Programmen von Dr. Thomas Kienzle übernommen (SumUp-Suite, Kienzlefax), die unter
+der MIT-Lizenz veröffentlicht wurden. Für diese übernommenen Teile bleibt der Hinweis im Anhang erhalten.
+
+6. Haftung
+
+Die Software wird ohne Gewähr bereitgestellt, so wie sie ist. Eine Haftung der Urheber ist ausgeschlossen, soweit
+gesetzlich zulässig.
+
+
+Anhang: Hinweis zu den aus der SumUp-Suite und Kienzlefax übernommenen Teilen
+
+Copyright (c) 2026 Dr. Thomas Kienzle und Mitwirkende
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

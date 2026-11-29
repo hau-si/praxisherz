@@ -1,5 +1,10 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.76
+
+- **Neue Lizenz:** `LICENSE` des Moduls ist jetzt die „Nutzungslizenz von Praxisherz“ (wie die Basis ab 0.22.0-beta.83) statt MIT: kostenfrei für Einzelpraxen,
+  Gemeinschaftspraxen und Praxisgemeinschaften bis 20 Ärztinnen und Ärzte, nicht für MVZ und investorengeführte Praxen. Kein Programmteil geändert.
+
 ## 2.3.4-beta.75
 
 - **Rechte-Vorlage:** Die Rechte für die tägliche Arbeit sind als Vorschlag für die Gruppe MFA gekennzeichnet (`mfa = true`, Basis ab 0.22.0-beta.78). An bestehenden Rechten ändert sich nichts.
