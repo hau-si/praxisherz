@@ -123,7 +123,9 @@ final class Verwaltung {
         }
         $out .= '<section class="karte"><h2>Ausgestellte Schlüssel</h2>' . ($zeilen !== '' ? '<table><thead><tr><th>Praxis</th><th>Art</th><th>Stand</th><th>Server</th><th>Aktionen</th></tr></thead><tbody>' . $zeilen . '</tbody></table>'
             : '<p>Noch keine Schlüssel.</p>') . '</section>';
-        $out .= '<section class="karte"><h2>Verbindung</h2><p>Quelle: ' . self::h((string)$this->config['quelle']) . '</p><div class="knoepfe">'
+        $out .= '<section class="karte"><h2>Verbindung</h2><p>Quelle: ' . self::h((string)$this->config['quelle']) . '</p>'
+            . '<p>Öffentlicher Schlüssel dieses Lizenzservers (nicht geheim; gehört nach installer/lizenz/keys im Repository):</p>'
+            . '<pre class="schluessel klein">' . self::h(Einrichtung::oeffentlich($this->config)) . '</pre><div class="knoepfe">'
             . '<form method="post" action="' . $this->ziel() . '">' . $this->csrf() . '<input type="hidden" name="aktion" value="quelle"><button class="klein">GitHub-Zugang prüfen</button></form>'
             . '<form method="post" action="' . $this->ziel() . '">' . $this->csrf() . '<input type="hidden" name="aktion" value="abmelden"><button class="klein">Abmelden</button></form></div></section>';
         return $out;

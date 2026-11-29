@@ -17,24 +17,32 @@ Wie die Praxisserver damit umgehen (Frist 21 Tage, Sperre, Telefon und Fax laufe
 4. **GitHub-Zugang anlegen** (damit der Lizenzserver die Updates aus dem privaten Repository holen kann):
    GitHub → Profilbild → **Settings** → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** →
    **Generate new token**. „Repository access“: **Only select repositories** → das Repository wählen. „Permissions“ →
-   „Repository permissions“ → **Contents: Read-only**. Token kopieren (wird nur einmal gezeigt). Läuft er ab, im Schritt 5 neu eintragen.
-5. **Per SSH einrichten:**
+   „Repository permissions“ → **Contents: Read-only**. Token kopieren (wird nur einmal gezeigt). Läuft er ab, wie in Schritt 5 beschrieben neu eintragen.
+5. **Einrichten – ohne SSH (im Browser):**
+   1. Auf dem eigenen PC eine Textdatei `einrichtung.txt` anlegen. Inhalt: ein selbst gewählter Einrichtungscode, mindestens 12 Zeichen
+      (z. B. drei Wörter und eine Zahl). Sonst nichts.
+   2. Die Datei per FTP in den Ordner `lizenzserver/daten` hochladen.
+   3. `https://lizenz.example.org/einrichten` öffnen. Einrichtungscode, Passwort für die Verwaltung (mindestens 12 Zeichen, zweimal),
+      Repository, GitHub-Token und Adresse eintragen, **Einrichten** anklicken.
+   4. Die Seite zeigt den **öffentlichen Schlüssel** (beginnt mit `-----BEGIN PUBLIC KEY-----`). Dieser Text ist nicht geheim; er kommt als
+      Datei nach `installer/lizenz/keys/` ins Repository. Er steht später auch in der Verwaltung unter „Verbindung“.
 
-   ```bash
-   cd ~/lizenzserver
-   ```
+   Die Datei `einrichtung.txt` wird danach von selbst gelöscht; ohne sie gibt es die Seite `/einrichten` nicht.
+   Passwort oder Token später ändern: Datei mit neuem Code erneut hochladen, Seite erneut öffnen, nur die zu ändernden Felder ausfüllen.
 
-   ```bash
-   php einrichten.php
-   ```
-
-   Das Programm fragt nach einem Passwort für die Verwaltung (mindestens 12 Zeichen), dem Repository, dem GitHub-Token und der
-   Adresse (`https://lizenz.example.org`). Am Ende zeigt es den **öffentlichen Schlüssel** (beginnt mit `-----BEGIN PUBLIC KEY-----`).
-   Dieser Text ist nicht geheim; er kommt als Datei nach `installer/lizenz/keys/` ins Repository.
+   **Mit SSH** geht es stattdessen so: im Ordner `lizenzserver` `php einrichten.php` ausführen (fragt dasselbe ab);
+   `php einrichten.php --schluessel` zeigt den öffentlichen Schlüssel erneut.
 6. **Prüfen:** `https://lizenz.example.org/verwaltung` öffnen, anmelden, „GitHub-Zugang prüfen“ anklicken.
 
-Später noch einmal `php einrichten.php` ändert Passwort oder Token; das Schlüsselpaar bleibt.
-`php einrichten.php --schluessel` zeigt den öffentlichen Schlüssel erneut.
+Zeigt der Webspace bei `/einrichten` oder `/verwaltung` „nicht gefunden“, wertet er die mitgelieferte `.htaccess` nicht aus. Dann
+`/index.php/einrichten` bzw. `/index.php/verwaltung` verwenden und als Adresse `https://lizenz.example.org/index.php` eintragen.
+
+### Dateien per Git statt FTP (Plesk „Git“)
+
+Repository als entferntes Repository einbinden (Zweig `beta`), Bereitstellung in einen Ordner außerhalb des Zielordners der Subdomain, und den
+Zielordner der Subdomain auf `<dieser Ordner>/lizenzserver/public` stellen. Der Ordner `lizenzserver/daten` (Einstellungen, Lizenzen, Cache) ist nicht
+im Repository; nach der ersten Bereitstellung prüfen, dass er eine weitere Bereitstellung übersteht, und ihn regelmäßig sichern.
+Sobald das Repository privat ist, braucht auch dieser Abruf einen Zugang (Deploy-Schlüssel oder Token).
 
 ## Wichtig
 
