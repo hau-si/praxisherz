@@ -1,5 +1,12 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.6
+
+- **Bezahlung in der Verwaltung umschalten** (Wunsch des Nutzers): Bereich „Bezahlung (Abonnement)“ mit Auswahl aus/Testmodus. Umschalten verlangt das Verwaltungspasswort
+  erneut, weil der Testmodus jeder Praxis kostenlose Verlängerungen erlaubt; solange er an ist, steht ein roter Hinweis da. Der Umweg über `einrichtung.txt` und `/einrichten`
+  ist dafür nicht mehr nötig. Mit Tests geprüft, nicht auf dem echten Webspace.
+- Fehler behoben: Erneutes Einrichten mit leerem Feld „Repository“ übernahm die bisherige Quelle nicht sauber; jetzt bleibt sie unverändert.
+
 ## 0.1.0-beta.5
 
 - **Abonnement (ohne echten Zahlungsdienst):** `src/Abos.php` hält je Lizenz Stellen, Zahlweise, Stand, bezahlten Zeitraum und einen Empfehlungscode; eine gemeldete Zahlung
