@@ -278,7 +278,7 @@ final class View {
         $brand = '<a class="brand" href="/" title="Start"><span class="mark" aria-hidden="true"><svg class="mark-herz" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 57C10 41 5 29 5 20 5 12 11 6 19 6c5 0 10 3 13 8 3-5 8-8 13-8 8 0 14 6 14 14 0 9-5 21-27 37z" fill="#fff"/><path d="M13 31h11l4-8 7 16 4-8h12" fill="none" stroke="#12695d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>' . (!empty($nav['offenLogo']) ? '<span class="logo-dot" title="Die Einrichtung ist noch nicht abgeschlossen"></span>' : '') . '</span><span><strong>Praxisherz</strong>'
             . '<span class="sub">' . self::h($practice !== '' ? $practice : 'Praxis') . '</span></span></a>';
         $head = '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=60"><script src="/assets/core.js?v=17" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
+            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=61"><script src="/assets/core.js?v=18" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
             . (self::$starterMap ? ' data-starter-map="' . self::h((string)json_encode(self::$starterMap)) . '"' : '') . (!empty($nav['sitzung']) ? ' data-sitzung="' . (int)$nav['sitzung'] . '"' : '') . (!empty($nav['ton']) ? ' data-ton="1"' : '') . ($extra['body'] ?? '') . '>';
         if (!$nav) {
             return $head . '<div class="solo">' . $brand . '<main><h1>' . self::h($title) . '</h1>' . self::cards($body) . '</main></div></body></html>';
@@ -349,7 +349,26 @@ final class View {
         $titel = ($eyebrow ? '<p class="eyebrow">' . self::h($eyebrow) . '</p>' : '') . '<h1>' . self::h($title) . '</h1>';
         $inner = !empty($extra['roh']) ? $body : ($werkzeuge !== '' ? '<header class="seitenkopf"><div>' . $titel . '</div><nav class="start-tools" aria-label="' . self::h($title) . '">' . $werkzeuge . '</nav></header>' : $titel) . self::cards($body);
         $klasse = !empty($extra['roh']) ? ' class="modul"' : ($werkzeuge !== '' || !empty($extra['breit']) ? ' class="breit"' : '');
-        return $head . '<div class="layout"><aside class="side">' . $brand . $menu . $foot . '</aside><main' . $klasse . '>' . $inner . '</main></div></body></html>';
+        // Mobile Ansicht (Entwurf B „Leiste unten“, Wahl des Nutzers 29.11.2026): Start, die ersten drei Anwendungen und „Mehr“. core.js setzt die
+        // Reihenfolge und die Zähler aus der Seitenleiste; „Mehr“ zeigt die Seitenleiste als ganze Seite. Am PC ist die Leiste unsichtbar (core.css).
+        $mpunkt = fn(string $href, string $icon, string $label, bool $an, string $attr = '') => '<a href="' . self::h($href) . '"' . ($an ? ' class="an" aria-current="page"' : '') . $attr . '>' . $icon . '<small>' . self::h($label) . '</small></a>';
+        $mnav = $mpunkt('/', self::icon('/'), 'Start', $path === '/');
+        $inApp = false;
+        // Die ersten drei Anwendungen; ist die gerade geöffnete nicht darunter, nimmt sie den dritten Platz ein (man sieht, wo man ist).
+        $alleApps = (array)($nav['apps'] ?? []);
+        $drei = array_slice($alleApps, 0, 3, true);
+        foreach ($alleApps as $href => $label) {
+            if (($path === rtrim((string)$href, '/') || str_starts_with($path, (string)$href)) && !isset($drei[$href])) $drei = array_slice($drei, 0, 2, true) + [$href => $label];
+        }
+        foreach ($drei as $href => $label) {
+            $an = $path === rtrim((string)$href, '/') || str_starts_with($path, (string)$href);
+            $inApp = $inApp || $an;
+            $mnav .= $mpunkt((string)$href, self::icon('modul:' . (string)(($nav['appmeta'][$href] ?? [])['id'] ?? ''), 'app'), (string)$label, $an, ' data-mnav-app="' . self::h((string)$href) . '"');
+        }
+        $mnav = '<nav class="mnav" aria-label="Schnellzugriff">' . $mnav . '<button type="button" data-mnav-mehr aria-expanded="false" aria-controls="seitenleiste"' . ($path !== '/' && !$inApp ? ' class="an"' : '') . '>'
+            . self::icon('st:mehr') . '<small>Mehr</small></button></nav>';
+        $ansicht = '<button type="button" class="link ansicht-wahl" data-ansicht hidden></button>';
+        return $head . '<div class="layout"><aside class="side" id="seitenleiste">' . $brand . $menu . $foot . $ansicht . '</aside><main' . $klasse . '>' . $inner . '</main>' . $mnav . '</div></body></html>';
     }
 
     /** Inhalt in Karten aufteilen: Jede Überschrift h2 beginnt eine neue Karte; Meldungen am Anfang bleiben darüber. */

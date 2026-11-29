@@ -11,7 +11,7 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/
 .tk-klein { font-size: 13px; margin: 6px 0 0; }
 .tk-unsichtbar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .tk-rechts { text-align: right; white-space: nowrap; }
-.tk-breit { overflow-x: auto; }
+.tk-breit { overflow-x: auto; position: relative; }
 .tk-filter { margin: 0 0 12px; }
 
 /* Arbeitsplatz für heute */

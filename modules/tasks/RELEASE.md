@@ -1,5 +1,9 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.7
+
+- **Mobile Ansicht:** Die Tabelle im Gerätebuch verbreiterte am Handy die ganze Seite (ein unsichtbarer Hilfstext ragte hinaus); sie wischt jetzt in ihrer Karte. Sonst übernimmt das Modul die mobile Ansicht der Basis (ab 0.22.0-beta.85).
+
 ## 0.1.0-beta.6
 
 - **Pinnwand im Team** (Wahl des Nutzers: Entwurf C): Im Reiter „Team“ hat jeder Arbeitsplatz eine Pinnwand für Notizen an die nächste Person („+ Notiz“). Eine Notiz bleibt hängen, bis jemand sie abhakt; die Notizen des eigenen Arbeitsplatzes stehen auch oben auf „Meine Aufgaben“. Abgehaktes wird nach 30 Tagen gelöscht. Bitte keine Patientennamen eintragen.
