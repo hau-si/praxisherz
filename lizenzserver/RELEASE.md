@@ -1,5 +1,10 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.4
+
+- **Vorbereitung des Abonnements:** Preisberechnung `src/Preis.php` (39,00 € im Monat mit der ersten Arztstelle, jede weitere Stelle 19,00 € anteilig, Weiterbildung
+  kostenlos, Jahresabo 15 % günstiger; gerechnet in Cent und Viertelstellen). Noch ohne Wirkung: Bezahlung, Verlängerung und Oberfläche folgen (`docs/ABO.md`).
+
 ## 0.1.0-beta.3
 
 - **Fehler behoben (Nutzer-Meldung „Der Einrichtungscode stimmt nicht“):** Die Datei `einrichtung.txt` wird jetzt auch richtig gelesen, wenn der Windows-Editor

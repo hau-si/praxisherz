@@ -58,9 +58,12 @@ class Vorlagen(unittest.TestCase):
         text = (ROOT / 'LICENSE').read_text(encoding='utf-8')
         for p in ('core/LICENSE', 'modules/kasse/LICENSE'):
             self.assertEqual((ROOT / p).read_text(encoding='utf-8'), text, p)
-        for teil in ('Nutzungslizenz von Praxisherz', 'höchstens 20 Ärztinnen und Ärzten', 'Praxisgemeinschaften', 'Medizinische Versorgungszentren', 'investorengeführte Praxen',
-                     'modules/telefon/kienzlefon', 'Copyright (c) 2026 Dr. Thomas Kienzle und Mitwirkende', 'Permission is hereby granted'):
+        for teil in ('Nutzungslizenz von Praxisherz', 'Copyright (c) 2026 Dr. Simon Hauck', 'nur mit einem gültigen Lizenzschlüssel', 'kostenpflichtigen Abonnement',
+                     'Ärzte in Weiterbildung zählen nicht', 'modules/telefon/kienzlefon', 'Copyright (c) 2026 Dr. Thomas Kienzle und Mitwirkende', 'Permission is hereby granted'):
             self.assertIn(teil, text)
+        # Entscheidung vom 29.11.2026: keine Beschränkung auf Praxisformen oder Arztzahl mehr.
+        for weg in ('Medizinische Versorgungszentren', 'investorengeführte', 'höchstens 20', 'kostenfrei erlaubt'):
+            self.assertNotIn(weg, text)
         self.assertFalse(text.startswith('MIT License'))
         self.assertTrue((ROOT / 'modules/telefon/kienzlefon/LICENSE').read_text(encoding='utf-8').startswith('MIT License'), 'Kienzlefon bleibt MIT')
 

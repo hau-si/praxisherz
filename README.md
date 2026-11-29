@@ -171,8 +171,8 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 
 Plattform: Ubuntu Server 26.04 LTS (aktuelles Abbild, derzeit 26.04.1), VM mit mindestens 2 Kernen und 100 GB Speicher.
 
-Lizenz: [Nutzungslizenz von Praxisherz](LICENSE) – kostenfrei für Einzelpraxen, Gemeinschaftspraxen und Praxisgemeinschaften mit höchstens 20 Ärztinnen und Ärzten;
-nicht für Medizinische Versorgungszentren und investorengeführte Praxen. Kienzlefon (`modules/telefon/kienzlefon`) bleibt unter MIT. Bis Basis 0.22.0-beta.82 galt MIT.
+Lizenz: [Nutzungslizenz von Praxisherz](LICENSE) – Nutzung nur mit gültigem Lizenzschlüssel (Testlizenz, kostenpflichtiges Abonnement oder Zuteilung).
+Kienzlefon (`modules/telefon/kienzlefon`) bleibt unter MIT. Bis Basis 0.22.0-beta.82 galt MIT, von beta.83 bis beta.85 eine kostenfreie Fassung mit Beschränkung auf kleinere Praxen.
 
 Release-Schlüssel (Fingerabdruck SHA-256, siehe [docs/RELEASE-ABLAUF.md](docs/RELEASE-ABLAUF.md)):
 

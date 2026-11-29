@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 28.11.2026)
 
-**Stand:** Basis 0.22.0-beta.85, Lizenzserver 0.1.0-beta.3, Kasse (`kasse`) 2.3.4-beta.76, Terminzettel 1.3.0-beta.30, Signatur 0.1.0-beta.58, Telefon 0.1.0-beta.44, Fax 0.1.0-beta.24, QM (`qm`) 0.1.0-beta.7, Aufgaben (`tasks`) 0.1.0-beta.7, Homepage (`homepage`) 0.1.0-beta.9, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.86, Lizenzserver 0.1.0-beta.4, Kasse (`kasse`) 2.3.4-beta.77, Terminzettel 1.3.0-beta.30, Signatur 0.1.0-beta.58, Telefon 0.1.0-beta.44, Fax 0.1.0-beta.24, QM (`qm`) 0.1.0-beta.7, Aufgaben (`tasks`) 0.1.0-beta.7, Homepage (`homepage`) 0.1.0-beta.9, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -56,7 +56,9 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 - **Lizenztext seit Basis beta.83/Kasse beta.76 (29.11.2026):** „Nutzungslizenz von Praxisherz“ statt MIT, Rechteinhaber Dr. Simon Hauck (Wunsch des Nutzers; Zustimmung von Thomas liegt laut Nutzer vor),
   drei gleichlautende Dateien `LICENSE`, `core/LICENSE`, `modules/kasse/LICENSE` (Test hält sie gleich); Grenze 20 Ärzte, Praxisgemeinschaften erlaubt, keine MVZ/investorengeführten Praxen,
   derzeit kostenfrei mit Änderungsvorbehalt; Kienzlefon bleibt MIT, MIT-Hinweis der übernommenen Teile im Anhang (nicht entfernen). Nicht anwaltlich geprüft. README-Untertitel ohne „freie“.
-- **Offen:** Neuinstallation aus privatem Repo (ISO, autoinstall, `git clone` auf der VM), Abo mit Stripe und automatischer Verlängerung (nur Konzept besprochen).
+- **Lizenztext seit Basis beta.86/Kasse beta.77 (29.11.2026, ersetzt die Fassung von beta.83): kostenpflichtig**, Nutzung nur mit gültigem Schlüssel (Test, Abo, Zuteilung), **keine** Beschränkung auf Praxisformen oder Arztzahl mehr (MVZ und Investoren erlaubt), Weitergabe nur mit Zustimmung.
+- **Abo (Plan `docs/ABO.md`, Entscheidungen vom 29.11.2026):** Oberfläche Entwurf C (Zustand oben, Kacheln, Rechner aus A zum Aufklappen); 39 € im Monat inkl. erster Arztstelle, jede weitere Stelle 19 € anteilig (¾, ½), Weiterbildung kostenlos; Jahresabo −15 %; Test 1 Monat; Praxis wirbt Praxis: beide 1 Gratismonat nach 3 bezahlten Monaten der geworbenen; Pause = sofort gesperrt, Daten bleiben; Verkäufer vorerst Dr. Simon Hauck privat (Gewerbe folgt); Zahlungsdienst empfohlen, aber noch kein Konto. Gebaut: nur `lizenzserver/src/Preis.php`. Entwurfsbilder wurden im Chat gezeigt (nicht im Repo).
+- **Offen:** Neuinstallation aus privatem Repo (ISO, autoinstall, `git clone` auf der VM), Abo Schritte 2–4 aus `docs/ABO.md`.
   Neuinstallation: Entscheidung des Nutzers = der neue Server fragt beim ersten Start am Bildschirm nach dem Lizenzschlüssel und lädt dann über den Lizenzserver (noch nicht gebaut).
   Reihenfolge: VM aktualisieren und Schlüssel eintragen → GitHub-Token am Lizenzserver → erst dann Repository privat (private Actions-Minuten beachten).
 

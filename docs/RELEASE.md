@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.86
+
+- **Lizenz geändert (Entscheidung des Nutzers vom 29.11.2026): kostenpflichtig, ohne Beschränkung auf Praxisformen.** Die „Nutzungslizenz von Praxisherz“
+  (`LICENSE`, `core/LICENSE`, `modules/kasse/LICENSE`) erlaubt die Nutzung jetzt nur mit gültigem Lizenzschlüssel: Testlizenz, kostenpflichtiges Abonnement nach
+  Arztstellen (Teilzeit anteilig, Weiterbildung zählt nicht) oder Zuteilung durch den Rechteinhaber. Die Grenze von 20 Ärztinnen und Ärzten und der Ausschluss von
+  Medizinischen Versorgungszentren und investorengeführten Praxen entfallen. Weitergabe nur noch mit Zustimmung. Kienzlefon bleibt MIT, der MIT-Hinweis der
+  übernommenen Teile bleibt im Anhang. **Der Text ist nicht anwaltlich geprüft.**
+- Plan für das Abonnement im Programm: `docs/ABO.md` (Preise, Ablauf, Reihenfolge). Gebaut ist davon erst die Preisberechnung auf dem Lizenzserver.
+- Kein Programmteil der Basis geändert. Mit Tests geprüft.
+
 ## 0.22.0-beta.85
 
 - **Mobile Ansicht für Handy und schmale Fenster** (Wahl des Nutzers: Entwurf B „Leiste unten“). Bis 760 px Breite schaltet Praxisherz von selbst um – in der Basis und in allen Modulen:
