@@ -1,5 +1,10 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.44
+
+- **Fehler behoben: weiterhin Vorgang „Technischer Fehler“ mit „No module named piper“.** Seit beta.42 ließ sich „Ansagen erzeugen“ auch mit gewähltem, aber nicht eingerichtetem Piper starten, sobald ein Google-Schlüssel gespeichert war; erzeugt wurde dann trotzdem mit Piper. Jetzt prüft das Startprogramm der Ansagen selbst, für jeden Aufrufer (Knopf, Speichern im Sprachmenü, Öffnungszeiten): Mit Google-Schlüssel spricht Google, ohne jede Sprachausgabe bricht es mit einer klaren Meldung ab und legt keinen Vorgang mehr an.
+- Mit Tests geprüft, nicht auf der VM und nicht mit echtem Google-Zugang.
+
 ## 0.1.0-beta.43
 
 - Nur Quelltext: eine zu lange Zeile in `lib/anlage.py` umbrochen (die Stilprüfung brach den Testlauf ab). Am Verhalten ändert sich nichts.

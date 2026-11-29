@@ -11,6 +11,12 @@ if _venv.is_file() and not os.environ.get('KIENZLE_PIPER_UMGEBUNG'):
     os.environ['KIENZLE_PIPER_UMGEBUNG'] = '1'
     os.execv(str(_venv), [str(_venv), '-B', *sys.argv])
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'kienzlefon'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from kienzlefon.cli import prompts_main  # noqa: E402
+import kzf_anpassung  # noqa: E402
+
+_grund = kzf_anpassung.ansagen_vorbereiten(sys.argv)
+if _grund:
+    sys.exit(_grund)
 
 sys.exit(prompts_main())
