@@ -136,7 +136,7 @@ try {
         exit;
     }
     if ($pfad === '/' || str_starts_with($pfad, '/verwaltung')) {
-        (new Verwaltung($lizenzen, $quelle, $config, $basisPfad, $ip))->ausgeben($pfad, $methode);
+        (new Verwaltung($lizenzen, $quelle, $config, $basisPfad, $ip, new Einrichtung($daten)))->ausgeben($pfad, $methode);
         exit;
     }
     json(404, ['fehler' => 'Unbekannte Adresse.']);
