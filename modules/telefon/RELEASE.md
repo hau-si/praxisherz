@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.46
+
+- Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.
+
 ## 0.1.0-beta.45
 
 - **Fehler behoben: weiterhin einzelne Vorgänge „Technischer Fehler“ mit „No module named piper“.** Piper galt als eingerichtet, sobald seine Marke vorhanden war – auch wenn die zugehörige Python-Umgebung fehlte (etwa nach einem abgebrochenen „Piper einrichten“). Jetzt zählt Piper nur mit Marke **und** Umgebung als eingerichtet (Einstellungen, Öffnungszeiten-Abgleich, Startprogramm der Ansagen); „Piper einrichten“ setzt die Marke erst nach vollständiger Einrichtung.

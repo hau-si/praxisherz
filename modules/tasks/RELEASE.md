@@ -1,5 +1,9 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.8
+
+- Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.
+
 ## 0.1.0-beta.7
 
 - **Mobile Ansicht:** Die Tabelle im Gerätebuch verbreiterte am Handy die ganze Seite (ein unsichtbarer Hilfstext ragte hinaus); sie wischt jetzt in ihrer Karte. Sonst übernimmt das Modul die mobile Ansicht der Basis (ab 0.22.0-beta.85).
