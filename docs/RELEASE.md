@@ -1,5 +1,16 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.81
+
+- **Lizenzprüfung eingeschaltet:** Der öffentliche Schlüssel des Lizenzservers (`installer/lizenz/keys/praxisherz-lizenz-2026.pub.pem`, Fingerabdruck SHA-256
+  `76135ed0ae05e730709d223423883f135f8a5bf775799524f40c5a7143d98287`) liegt jetzt bei. Nach diesem Update gilt auf jedem Server (Beschreibung: `docs/LIZENZ.md`):
+  - Unter **Einrichtung → Updates → Reiter „Lizenz“** den Lizenzschlüssel eintragen. Ohne Schlüssel beginnt mit dem Update eine **Frist von 21 Tagen**
+    (roter Hinweis für Admins); danach sind die Module außer Telefon und Fax gesperrt, bis ein gültiger Schlüssel eingetragen ist.
+  - **Updates der Basis und der Module kommen nur noch über den Lizenzserver** (`lizenz.praxisherz.de`, ersatzweise `lizenz.praxis-reichenhall.de`) und nur mit gültigem Schlüssel.
+- Hinweis in „Neu in Praxisherz“ für Admins.
+- Nur mit Tests geprüft. **Nicht auf der VM und nicht gegen den echten Lizenzserver** (die Entwicklungsumgebung erreicht ihn nicht): Schlüssel eintragen, Prüfung,
+  Update über den Lizenzserver bitte zuerst auf der Test-VM ausprobieren. Notweg, solange das Repository öffentlich ist: `git pull` und `sudo bash installer/install.sh`.
+
 ## 0.22.0-beta.80
 
 - **Einrichtungsassistent** (Wahl des Nutzers: Entwurf A „Schritt für Schritt“): Einrichtung → Assistent führt in fünf Bildschirmen durch den Anfang – Praxisname, erstes Konto (mit Gruppe MFA oder Arzt und einmaligem Einrichtungslink), Module auswählen und installieren, ersten Praxis-PC einrichten, Datensicherung. „Später“ überspringt einen Schritt; die Häkchen in der Leiste zeigen den tatsächlichen Stand. Gewählte Module werden nacheinander installiert, Voraussetzungen zuerst (z. B. Telefon vor Fax). Die Startseite bietet den Assistenten an, bis er einmal durchlaufen ist; er steht auch in der Suche.
