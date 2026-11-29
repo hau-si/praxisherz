@@ -21,8 +21,8 @@ shots = [
   ('qm-editor', M+'/qm/dokument/2?bearbeiten=1', 1280, 1100), ('qm-import', M+'/qm/import', 1280, 860),
   ('tasks-start', M+'/tasks/?als=carla', 1280, 900), ('tasks-team', M+'/tasks/team', 1440, 900), ('tasks-geraete', M+'/tasks/geraete', 1280, 700),
   ('fax-senden', M+'/fax/', 1280, 980), ('fax-eingang', M+'/fax/eingang', 1280, 560),
-  ('telefon-vorgaenge', M+'/telefon/vorgaenge', 1280, 1000), ('telefon-statistik', M+'/telefon/statistik', 1280, 1130),
-  ('telefon-anlage', M+'/telefon/', 1280, 860),
+  ('telefon-vorgaenge', M+'/telefon/', 1280, 1000), ('telefon-statistik', M+'/telefon/statistik', 1280, 1130),
+  ('telefon-anlage', M+'/telefon/anlage', 1280, 860),
   ('homepage-mitteilungen', M+'/homepage/', 1440, 900), ('homepage-oeffnungszeiten', M+'/homepage/oeffnungszeiten', 1440, 1100),
 ]
 

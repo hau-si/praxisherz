@@ -61,7 +61,8 @@ try {
     $darfWaehlen = $k->recht('waehlen');
     $darfPatienten = $k->recht('patienten');
     $darfStatistik = $k->recht('statistik');
-    if (!$darfStatus && !$darfNebenstellen && !$darfSprachmenue && !$darfVorgaenge && !$darfRufgruppen && !$darfAnrufe && !$darfWaehlen && !$darfPatienten && !$darfStatistik) $k->verweigern();
+    $darfRuecksprache = $k->recht('ruecksprache');
+    if (!$darfStatus && !$darfNebenstellen && !$darfSprachmenue && !$darfVorgaenge && !$darfRufgruppen && !$darfAnrufe && !$darfWaehlen && !$darfPatienten && !$darfStatistik && !$darfRuecksprache) $k->verweigern();
     Ansicht::$patienten = $darfPatienten;
     Ansicht::$statistik = $darfStatistik;
     Ansicht::$waehlen = $darfWaehlen;
@@ -168,7 +169,14 @@ try {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
-        echo json_encode(['hinweise' => $darfVorgaenge ? Vorgaenge::hinweise(tf_basis()) : []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo json_encode(['hinweise' => $darfVorgaenge || $darfRuecksprache ? Vorgaenge::hinweise(tf_basis(), $k->benutzer(), $darfVorgaenge, $darfRuecksprache) : []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+    if ($rel === '/leiste') {
+        // Live-Leiste der Startseite (alle 10 s): nur Zustand, Zahl der Gespräche und der Wartenden, keine Nummern.
+        header('Content-Type: text/html; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo Ansicht::leisteStand(Anlage::status());
         exit;
     }
     if ($rel === '/vorgaenge/anzahl') {
@@ -179,14 +187,16 @@ try {
         echo json_encode(Vorgaenge::anzahl());
         exit;
     }
-    if (!in_array($rel, ['/', '/einstellungen', '/sprachmenue', '/vorgaenge', '/rufgruppen', '/anrufe', '/statistik'], true)) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
+    if (!in_array($rel, ['/', '/anlage', '/einstellungen', '/sprachmenue', '/vorgaenge', '/rufgruppen', '/anrufe', '/statistik'], true)) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
+    $startseite = $darfVorgaenge || $darfRuecksprache;   // Startseite = Anliegen; sonst zeigt „/“ den Zustand der Anlage
+    if ($rel === '/anlage' && !$darfStatus && !$darfNebenstellen && !$admin) $k->verweigern();
     if ($rel === '/statistik' && !$darfStatistik) $k->verweigern();
     if ($rel === '/rufgruppen' && !$darfRufgruppen) $k->verweigern();
     if ($rel === '/anrufe' && !$darfAnrufe) $k->verweigern();
-    if ($rel === '/vorgaenge' && !$darfVorgaenge) $k->verweigern();
+    if ($rel === '/vorgaenge' && !$startseite) $k->verweigern();
     if ($rel === '/einstellungen' && !$darfNebenstellen) $k->verweigern();
     if ($rel === '/sprachmenue' && !$darfSprachmenue) $k->verweigern();
-    if ($rel === '/' && !$darfStatus && !$darfNebenstellen && !$darfSprachmenue && !$darfVorgaenge && !$darfRufgruppen && !$darfAnrufe && !$darfPatienten && !$darfStatistik) $k->verweigern();
+    if ($rel === '/' && !$darfStatus && !$darfNebenstellen && !$darfSprachmenue && !$startseite && !$darfRufgruppen && !$darfAnrufe && !$darfPatienten && !$darfStatistik) $k->verweigern();
     header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 
     $meldung = $fehler = null;
@@ -196,20 +206,27 @@ try {
         if (!$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
         try {
             $aktion = (string)($_POST['aktion'] ?? '');
-            $vorgang = in_array($aktion, ['vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen'], true);
-            $nur = ['nebenstelle-speichern', 'sprachmenue-texte', 'wartemusik', 'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen', 'rufgruppe-schalten', 'anrufen', 'mein-telefon'];
+            $vorgaengeAktionen = ['vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen',
+                'vorgang-ruecksprache', 'vorgang-zurueck'];
+            $vorgang = in_array($aktion, $vorgaengeAktionen, true);
+            $nur = ['nebenstelle-speichern', 'sprachmenue-texte', 'wartemusik', ...$vorgaengeAktionen, 'rufgruppe-schalten', 'anrufen', 'mein-telefon'];
+            // Wer nur Rücksprachen bekommt (Recht „ruecksprache“ ohne „vorgaenge“), darf nur antworten und kommentieren – und nur bei Anliegen zur Rücksprache.
+            $rsStatus = $vorgang ? Vorgaenge::stand((string)($_POST['id'] ?? ''))['status'] : '';
+            $vorgangErlaubt = $darfVorgaenge ? ($aktion !== 'vorgang-zurueck' || $darfRuecksprache || $admin)
+                : ($darfRuecksprache && in_array($aktion, ['vorgang-zurueck', 'vorgang-kommentar'], true) && $rsStatus === 'ruecksprache');
             if (!$admin && !in_array($aktion, $nur, true)) throw new InvalidArgumentException('Das dürfen nur Admins.');
             $erlaubt = match (true) {
-                $vorgang => $darfVorgaenge && $rel === '/vorgaenge',
+                $vorgang => $vorgangErlaubt && in_array($rel, ['/', '/vorgaenge'], true),
                 $aktion === 'rufgruppe-schalten', $aktion === 'rufgruppen-speichern' => $darfRufgruppen && $rel === '/rufgruppen',
-                $aktion === 'anrufen' => $darfWaehlen && in_array($rel, ['/anrufe', '/vorgaenge'], true),
+                $aktion === 'anrufen' => $darfWaehlen && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
                 $aktion === 'mein-telefon' => ($darfWaehlen || $darfAnrufe) && $rel === '/anrufe',
                 in_array($aktion, ['sprachmenue-texte', 'wartemusik'], true) => $darfSprachmenue && $rel === '/sprachmenue',
                 default => $darfNebenstellen,
             };
             if (!$erlaubt) throw new InvalidArgumentException('Dafür fehlt das Recht.');
             $neu = match ($aktion) {
-                'sprachmenue-texte', 'wartemusik', 'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen', 'rufgruppe-schalten', 'rufgruppen-speichern', 'anrufen', 'mein-telefon' => null,
+                'sprachmenue-texte', 'wartemusik', 'rufgruppe-schalten', 'rufgruppen-speichern', 'anrufen', 'mein-telefon' => null,
+                'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen', 'vorgang-ruecksprache', 'vorgang-zurueck' => null,
                 'whisper-einrichten' => Anlage::whisperWahl($cfg, $_POST),
                 'leitung-speichern' => Anlage::leitungSpeichern($cfg, $_POST, $k),
                 'leitung-loeschen' => Anlage::leitungLoeschen($cfg, (string)($_POST['id'] ?? '')),
@@ -240,17 +257,19 @@ try {
             } elseif ($vorgang) {
                 $id = (string)($_POST['id'] ?? '');
                 $meldung = match ($aktion) {
-                    'vorgang-erledigt' => (function () use ($id) { Vorgaenge::verschieben($id, 'erledigt'); return 'Als erledigt markiert. Erledigte Vorgänge werden nach 7 Tagen gelöscht.'; })(),
+                    'vorgang-erledigt' => (function () use ($id) { Vorgaenge::verschieben($id, 'erledigt'); return 'Als erledigt markiert. Erledigte Anliegen werden nach 7 Tagen gelöscht.'; })(),
+                    'vorgang-ruecksprache' => 'Zur Rücksprache an ' . Vorgaenge::ruecksprache($k, $id, (string)($_POST['an'] ?? ''), $k->personen(), (string)($_POST['frage'] ?? '')) . ' geschickt.',
+                    'vorgang-zurueck' => 'Zurück zur Bearbeitung an ' . Vorgaenge::zurueckschicken($k, $id, (string)($_POST['antwort'] ?? '')) . '.',
                     'vorgang-offen' => (function () use ($id) { Vorgaenge::verschieben($id, 'offen'); return 'Wieder offen.'; })(),
-                    'vorgang-loeschen' => Vorgaenge::loeschen($id) ? 'Vorgang endgültig gelöscht.' : 'In den Papierkorb gelegt (wird nach 7 Tagen gelöscht, bis dahin wiederherstellbar).',
+                    'vorgang-loeschen' => Vorgaenge::loeschen($id) ? 'Anliegen endgültig gelöscht.' : 'In den Papierkorb gelegt (wird nach 7 Tagen gelöscht, bis dahin wiederherstellbar).',
                     'vorgang-sms' => (function () use ($k, $id) { Vorgaenge::smsSenden($k, $id, (string)($_POST['an'] ?? ''), (string)($_POST['text'] ?? '')); return 'SMS wird verschickt (innerhalb einer Minute). Der Stand steht an der Karte.'; })(),
-                    'vorgang-uebernehmen' => (function () use ($k, $id) { Vorgaenge::uebernehmen($k, $id); return 'Übernommen. Der Vorgang steht jetzt unter „In Bearbeitung“.'; })(),
+                    'vorgang-uebernehmen' => (function () use ($k, $id) { Vorgaenge::uebernehmen($k, $id); return 'Übernommen. Das Anliegen steht jetzt unter „In Bearbeitung“.'; })(),
                     'vorgang-freigeben' => (function () use ($id) { Vorgaenge::freigeben($id); return 'Zurück zu „Neu“.'; })(),
                     'vorgang-dringend' => (function () use ($id) { Vorgaenge::dringend($id, ($_POST['an'] ?? '') === '1'); return ($_POST['an'] ?? '') === '1' ? 'Als dringend markiert.' : 'Nicht mehr dringend.'; })(),
                     'vorgang-kommentar' => (function () use ($k, $id) { Vorgaenge::kommentieren($k, $id, (string)($_POST['text'] ?? '')); return 'Kommentar gespeichert.'; })(),
                     default => (function () use ($k, $id) { Vorgaenge::anliegenAbhaken($k, $id, (int)($_POST['nr'] ?? -1), ($_POST['an'] ?? '') === '1'); return 'Gespeichert.'; })(),
                 };
-                if ($aktion === 'vorgang-sms' && !empty($_POST['erledigt'])) { Vorgaenge::verschieben($id); $meldung .= ' Vorgang als erledigt markiert.'; }
+                if ($aktion === 'vorgang-sms' && !empty($_POST['erledigt'])) { Vorgaenge::verschieben($id); $meldung .= ' Anliegen als erledigt markiert.'; }
             } elseif ($aktion === 'whisper-einrichten') {
                 Anlage::speichern($neu, $k);
                 $cfg = $neu;
@@ -302,8 +321,9 @@ try {
     Ansicht::$sprachmenue = $darfSprachmenue && (bool)($cfg['kienzlefon']['aktiv'] ?? false);
     Ansicht::$anrufe = $darfAnrufe;
     Ansicht::$rufgruppen = $darfRufgruppen && (bool)($cfg['kienzlefon']['rufgruppen'] ?? false);
-    Ansicht::$vorgaenge = $darfVorgaenge && (bool)($cfg['kienzlefon']['aktiv'] ?? false) ? Vorgaenge::anzahlOffen() : null;
+    Ansicht::$vorgaenge = $darfVorgaenge ? Vorgaenge::anzahlOffen() : ($darfRuecksprache ? Vorgaenge::meine($k->benutzer())['ruecksprache'] : null);
     Ansicht::$einstellungen = $darfNebenstellen;
+    Ansicht::$anlage = $darfStatus || $darfNebenstellen || $admin;
     if ($rel === '/statistik') {
         $zeitraum = isset(Statistik::ZEITRAUM[(string)($_GET['zeitraum'] ?? '')]) ? (string)$_GET['zeitraum'] : 'woche';
         $inhalt = Ansicht::statistik(Statistik::auswerten($zeitraum), $zeitraum);
@@ -317,22 +337,40 @@ try {
             $fehler ??= $e->getMessage();
         }
         $inhalt = Ansicht::rufgruppen($daten, $k->csrf(), $admin, $meldung, $fehler);
-    } elseif ($rel === '/vorgaenge') {
-        $bereich = isset(Vorgaenge::BEREICHE[(string)($_GET['bereich'] ?? '')]) ? (string)$_GET['bereich'] : 'neu';
+    } elseif ($startseite && in_array($rel, ['/', '/vorgaenge'], true)) {
+        $nurRs = !$darfVorgaenge;
+        $bereich = isset(Vorgaenge::BEREICHE[(string)($_GET['bereich'] ?? '')]) ? (string)$_GET['bereich'] : ($nurRs ? 'ruecksprache' : 'neu');
+        if ($nurRs) $bereich = 'ruecksprache';
         try {
             $liste = Vorgaenge::liste($k, $bereich);
             if ($bereich === 'neu') $liste = Vorgaenge::fehlerZusammenfassen($liste);
+            if ($nurRs && !$admin) $liste = array_values(array_filter($liste, fn($v) => ($v['stand']['rs']['an'] ?? '') === $k->benutzer()));
         } catch (RuntimeException $e) {
             $liste = [];
             $fehler ??= $e->getMessage();
         }
+        $auswahl = null;
+        foreach ($liste as $v) if ($v['id'] === (string)($_GET['id'] ?? '')) $auswahl = $v;
+        $auswahl ??= $liste[0] ?? null;
+        if ($auswahl !== null) Vorgaenge::antwortGesehen($k->benutzer(), (string)$auswahl['id']);
         $stand = [];
         foreach (Vorgaenge::smsListe() as $vid => $jobs) {
             $letzte = is_array($jobs) ? end($jobs) : null;
             if (is_array($letzte)) $stand[(string)$vid] = $k->nachricht((string)($letzte['job'] ?? '')) + ['zeit' => (int)($letzte['zeit'] ?? 0)];
         }
-        $sms = ['bereit' => $k->nachrichtenBereit()['sms'], 'praxis' => trim((string)($k->praxis()['name'] ?? '')), 'stand' => $stand];
-        $inhalt = Ansicht::vorgaenge($liste, $bereich, Vorgaenge::anzahl(), $k->csrf(), $meldung, $fehler, $sms + ['ich' => $k->benutzer(), 'waehlen' => $darfWaehlen]);
+        $mein = $darfWaehlen ? Anrufe::meinTelefon($k, $cfg) : '';
+        $meinName = $mein;
+        foreach ($cfg['nebenstellen'] ?? [] as $n) if ((string)$n['nummer'] === $mein && trim((string)$n['name']) !== '') $meinName = $mein . ' ' . $n['name'];
+        $patienten = null;
+        if ($darfPatienten && $auswahl !== null && !isset($auswahl['fehler'])) {
+            $d = $auswahl['daten'];
+            $patienten = Verzeichnis::passende([(string)($d['telefon'] ?? ''), (string)($d['id'] ?? '')], (string)($d['vorname'] ?? ''), (string)($d['nachname'] ?? ''), (string)($d['geburtsdatum'] ?? ''));
+        }
+        $inhalt = Ansicht::start($liste, $bereich, Vorgaenge::anzahl(), $auswahl, ['csrf' => $k->csrf(), 'ich' => $k->benutzer(), 'admin' => $admin, 'ruecksprache' => $darfRuecksprache,
+            'waehlen' => $darfWaehlen, 'mein' => $mein, 'mein_name' => $meinName, 'status' => $status, 'nur_ruecksprache' => $nurRs, 'suche' => mb_substr((string)($_GET['suche'] ?? ''), 0, 100),
+            'aerzte' => $darfVorgaenge ? Vorgaenge::aerzte($k->personen(), $k->benutzer()) : [], 'verzeichnis' => $darfPatienten && Verzeichnis::stand()['anzahl'] > 0,
+            'sms' => ['bereit' => $k->nachrichtenBereit()['sms'], 'praxis' => trim((string)($k->praxis()['name'] ?? '')), 'stand' => $stand]]
+            + ($darfPatienten ? ['patienten' => $patienten ?? []] : []), $meldung, $fehler);
     } elseif ($rel === '/sprachmenue') {
         try {
             $daten = Anlage::sprachmenueLesen();
@@ -350,7 +388,7 @@ try {
         Ansicht::$t2med = ['eingerichtet' => trim((string)($tv['base_url'] ?? '')) !== '', 'ohne_schluessel' => trim((string)($tv['base_url'] ?? '')) !== '' && trim((string)($tv['api_key'] ?? '')) === ''];
         $inhalt = Ansicht::einstellungen($cfg, $status, $k->csrf(), $admin, $leitung, $zugang, (string)$server, $meldung, $fehler);
     } else {
-        $inhalt = Ansicht::uebersicht($cfg, $status, $darfNebenstellen, tf_fax_bereit(), $meldung, $fehler);
+        $inhalt = Ansicht::uebersicht($cfg, $status, $darfNebenstellen, tf_fax_bereit(), $meldung, $fehler, $rel === '/anlage' ? '/anlage' : '/');
     }
     echo $k->rahmen('Telefon', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base) . '<script src="' . tf_h($base) . '/assets/app.js" defer></script>']);
 } catch (Throwable $e) {

@@ -99,6 +99,17 @@ if (!is_file("$ziel/telefon/anlage.json")) {
         "$ziel/telefon/kienzlefon/vorgaenge", json_encode($nutz, JSON_UNESCAPED_UNICODE)])) . ' 2>&1', $aus, $rc);
     if ($rc !== 0) fwrite(STDERR, "Vorgänge nicht angelegt: " . implode("\n", $aus) . "\n");
     else { Vorgaenge::uebernehmen($tk, $heute . '_091400_000003'); Vorgaenge::dringend($heute . '_084500_000002', true); }
+    // Telefonverzeichnis (erfunden, Aufbau wie Verzeichnis::schritt): Max über Nummer und Name, Erika mit gemeinsamer Festnetznummer.
+    @mkdir("$ziel/telefon/t2med", 0700, true);
+    $vz = new PDO('sqlite:' . "$ziel/telefon/t2med/patienten.sqlite");
+    $vz->exec('CREATE TABLE IF NOT EXISTS patienten (rid INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, nummer TEXT NOT NULL, vorname TEXT NOT NULL, nachname TEXT NOT NULL, geburt TEXT NOT NULL, suchname TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS telefone (rid INTEGER NOT NULL, original TEXT NOT NULL, schluessel TEXT NOT NULL); CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);');
+    \KienzleTelefon\Verzeichnis::einfuegen($vz, [
+        ['id' => 'v1', 'nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '1970-04-01', 'telefone' => ['030 1234580']],
+        ['id' => 'v2', 'nummer' => '4712', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '1985-05-12', 'telefone' => ['0170 1234567', '030 1234590']],
+        ['id' => 'v3', 'nummer' => '4713', 'vorname' => 'Erik', 'nachname' => 'Musterfrau', 'geburt' => '1983-09-30', 'telefone' => ['030 1234590']]], '030');
+    $vz->exec("INSERT OR REPLACE INTO meta VALUES ('anzahl', '3'), ('stand', '" . time() . "')");
+    $vz = null;
     // Anrufstatistik (gleiches Schema wie lib/telefon-ereignisse): zufällige, aber feste Anrufe der letzten 30 Tage
     if (!is_dir("$ziel/telefon/statistik")) mkdir("$ziel/telefon/statistik", 0700, true);
     $db = new PDO('sqlite:' . "$ziel/telefon/statistik/statistik.sqlite");

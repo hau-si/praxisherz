@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.22.0-beta.89",
+    "punkte": [
+      {"titel": "Telefon: neue Startseite", "text": "Links die Anliegen der Anrufer, rechts das gewählte Anliegen mit Zurückrufen, Erledigt und dem passenden Patienten aus T2med (über Telefonnummer, Name und Geburtsdatum). Oben sehen Sie, ob die Anlage läuft und wer wartet.", "link": "/telefon/", "modul": "telefon"},
+      {"titel": "Rücksprache mit dem Arzt", "text": "Ein Anliegen lässt sich mit einer Frage an eine Ärztin oder einen Arzt schicken; die Antwort kommt zurück zur Bearbeitung. Ärztinnen und Ärzte brauchen dafür das Recht „Telefon: Anliegen zur Rücksprache bekommen“.", "link": "/telefon/?bereich=ruecksprache", "modul": "telefon"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.87",
     "punkte": [
       {"titel": "Abo auf der Lizenzseite", "text": "Unter Einrichtung → Updates → Lizenz sehen Sie den Stand Ihres Abos, ändern die Zahl der Arztstellen und pausieren es. Sichtbar, sobald der Herausgeber die Bezahlung eingerichtet hat.", "link": "/verwaltung/lizenz", "modul": "admin"}
