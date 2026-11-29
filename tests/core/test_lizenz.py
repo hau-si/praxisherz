@@ -340,6 +340,17 @@ class EinrichtungImBrowser(unittest.TestCase):
         self.assertIn('github_pat_A1b2', config)
         self.assertIn('https://lizenz.example.org', config)
 
+    def test_code_aus_windows_editor(self):
+        """Datei mit BOM, als UTF-16 oder in Windows-1252 gespeichert, Leerzeichen am Rand: Der eingetippte Code passt trotzdem."""
+        felder = {'passwort': PASSWORT, 'passwort2': PASSWORT, 'repo': '', 'token': '', 'adresse': ''}
+        for inhalt, eingabe in ((b'\xef\xbb\xbfMein-Einrichtungscode-2026\r\n', 'Mein-Einrichtungscode-2026'),
+                                ('Schlüssel-für-Lizenz-7\r\n'.encode('utf-16'), ' Schlüssel-für-Lizenz-7 '),
+                                ('Schlüssel-für-Lizenz-7'.encode('cp1252'), 'Schlüssel-für-Lizenz-7')):
+            (self.t / 'einrichtung.txt').write_bytes(inhalt)
+            self.assertIn('ist eingerichtet', self.anfrage('/einrichten', {**felder, 'code': eingabe})[1], inhalt)
+        (self.t / 'einrichtung.txt').write_text('Mein-Einrichtungscode-2026')
+        self.assertIn('Versuch 1 von 10', self.anfrage('/einrichten', {**felder, 'code': 'Falscher-Code-123456'})[1])
+
     def test_zu_viele_falsche_codes_loeschen_die_datei(self):
         (self.t / 'einrichtung.txt').write_text('Mein-Einrichtungscode-2026\n')
         for _ in range(9):

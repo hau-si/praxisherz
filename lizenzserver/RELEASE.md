@@ -1,5 +1,11 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.3
+
+- **Fehler behoben (Nutzer-Meldung „Der Einrichtungscode stimmt nicht“):** Die Datei `einrichtung.txt` wird jetzt auch richtig gelesen, wenn der Windows-Editor
+  sie mit unsichtbarer Kennung am Anfang (BOM), als UTF-16 oder in der alten Windows-Kodierung gespeichert hat; Leerzeichen am Rand zählen nicht.
+  Die Fehlermeldung nennt den Versuch (nach 10 wird die Datei gelöscht) und die Zeichenzahl der Datei. Mit Tests geprüft, nicht auf dem echten Webspace.
+
 ## 0.1.0-beta.2
 
 - **Einrichtung im Browser für Webspace ohne SSH:** Seite `/einrichten`. Es gibt sie nur, solange per FTP die Datei `daten/einrichtung.txt` mit einem selbst
