@@ -38,7 +38,81 @@ final class Web {
                 ? Response::json(['error' => $e->getMessage()], $e->http)
                 : Response::html(V::page('Hinweis', V::error($e->getMessage()) . '<p><a href="/">Zur Startseite</a></p>', $this->nav(), $this->config->practice), $e->http);
         }
-        return self::secure($this->applyFlash($req, $this->offenKasten($req, $response)));
+        return self::secure($this->applyFlash($req, $this->lizenzHinweis($req, $this->offenKasten($req, $response))));
+    }
+
+    private ?Lizenz $lizenz = null;
+
+    private function liz(): Lizenz { return $this->lizenz ??= new Lizenz($this->db); }
+
+    /** Läuft die Lizenz ab oder ist sie abgelaufen, sehen Basis-Admins das oben auf jeder Seite der Basis (außer auf der Lizenzseite selbst). */
+    private function lizenzHinweis(Request $req, Response $response): Response {
+        if ($req->method !== 'GET' || $response->status !== 200 || $req->path === '/verwaltung/lizenz' || ($this->session['stage'] ?? '') !== 'full' || (int)($this->session['user_admin'] ?? 0) !== 1
+            || !str_starts_with((string)$response->header('Content-Type'), 'text/html')) return $response;
+        $text = $this->liz()->hinweis();
+        if ($text === '') return $response;
+        $kasten = '<p class="error lizenz-hinweis" role="alert">' . V::h($text) . ' <a href="/verwaltung/lizenz">Zur Lizenz</a></p>';
+        $response->body = (string)preg_replace_callback('#<main\b[^>]*>(?:<header class="seitenkopf">.*?</header>)?#s', static fn(array $m): string => $m[0] . $kasten, $response->body, 1);
+        return $response;
+    }
+
+    /** Ziel der Weiterleitung von nginx, wenn ein Modul wegen der Lizenz gesperrt ist. */
+    private function gesperrtSeite(): Response {
+        $s = $this->liz()->stand();
+        if ($s['zustand'] !== 'gesperrt') return Response::redirect('/');
+        $admin = (int)$this->session['user_admin'] === 1;
+        $body = '<section class="card"><h2>Diese Anwendung ist gesperrt</h2><p>' . V::h($s['grund']) . ' Die Frist von 21 Tagen ist abgelaufen. Telefon und Fax laufen weiter; die Daten bleiben erhalten.</p>'
+            . '<p>' . ($admin ? '<a class="button" href="/verwaltung/lizenz">Lizenzschlüssel eintragen oder prüfen</a>' : 'Bitte wenden Sie sich an die Praxisleitung bzw. den Administrator.') . '</p></section>';
+        return Response::html(V::page('Gesperrt', $body, $this->nav(), $this->config->practice));
+    }
+
+    private function lizenzPage(?string $error = null): Response {
+        $l = $this->liz();
+        $s = $l->stand();
+        $csrf = V::csrf($this->session['csrf']);
+        $opts = ['werkzeuge' => V::reiter('/verwaltung/updates', 'Updates', 'st:hoch', false) . V::reiter('/verwaltung/lizenz', 'Lizenz', '/verwaltung/sicherheit', true)];
+        if ($s['zustand'] === 'aus') {
+            $body = V::error($error) . '<section class="card"><p>Auf diesem Server ist keine Lizenzprüfung eingerichtet. Es ist nichts zu tun.</p></section>';
+            return Response::html(V::page('Lizenz', $body, $this->nav(), $this->config->practice, null, $opts), $error ? 409 : 200);
+        }
+        $kind = ['ok' => 'ok', 'frist' => 'new', 'gesperrt' => 'err'][$s['zustand']];
+        $kopf = ['ok' => 'Lizenz gültig', 'frist' => 'Lizenz nicht gültig – Frist läuft', 'gesperrt' => 'Lizenz nicht gültig – Module gesperrt'][$s['zustand']];
+        $zeilen = [];
+        if ($s['praxis'] !== '') $zeilen[] = 'Ausgestellt für: ' . V::h($s['praxis']);
+        if ($s['typ'] !== '') $zeilen[] = 'Art: ' . ($s['typ'] === 'demo' ? 'Demo' : 'Vollschlüssel');
+        if ($s['schluessel'] !== '') $zeilen[] = 'Schlüssel: ' . V::h($s['schluessel']);
+        if ($s['status'] === 'gueltig') $zeilen[] = 'Gültig bis: ' . ($s['gueltig_bis'] ? date('d.m.Y', $s['gueltig_bis']) : 'unbefristet');
+        $zeilen[] = 'Zuletzt geprüft: ' . ($s['geprueft'] ? V::date($s['geprueft']) : 'noch nie');
+        $body = ($s['wartet'] ? '<div class="working" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><div><strong>Die Lizenz wird geprüft …</strong><p>Die Seite lädt sich gleich selbst neu.</p></div></div>' : '')
+            . V::error($error)
+            . (!$s['service'] ? '<p class="error">Der Lizenz-Dienst ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '')
+            . '<section class="card"><div class="update-state ' . $kind . '"><span class="big" aria-hidden="true">' . ($s['zustand'] === 'ok' ? '✓' : '!') . '</span><div><strong>' . $kopf . '</strong>'
+            . '<span class="muted">' . implode(' · ', $zeilen) . '</span></div></div>'
+            . ($s['zustand'] !== 'ok' ? '<p class="error">' . V::h($l->hinweis()) . '</p>' : ($s['bald'] ? '<p class="error">' . V::h($l->hinweis()) . '</p>' : ''))
+            . ($s['fehler'] !== '' ? '<p class="muted">Letzte Meldung der Prüfung: ' . V::h($s['fehler']) . '</p>' : '')
+            . '<p class="muted">Die Lizenz wird einmal im Monat beim Herausgeber geprüft. Dabei werden nur der Schlüssel, eine zufällige Kennung dieses Servers und die Version übertragen, keine Praxis- oder Patientendaten. '
+            . 'Gelingt die Prüfung nicht oder läuft die Lizenz ab, bleiben 21 Tage Zeit; danach sind die Module außer Telefon und Fax gesperrt. Updates gibt es nur mit gültiger Lizenz.</p>'
+            . '<form method="post" action="/verwaltung/lizenz">' . $csrf . '<input type="hidden" name="aktion" value="pruefen"><button class="secondary"' . ($s['wartet'] ? ' disabled' : '') . '>Jetzt prüfen</button></form></section>'
+            . '<details class="fold"' . ($s['status'] === 'gueltig' ? '' : ' open') . '><summary><h2>Lizenzschlüssel ' . ($s['schluessel'] !== '' ? 'ändern' : 'eintragen') . '</h2></summary>'
+            . '<form method="post" action="/verwaltung/lizenz" class="box">' . $csrf . '<input type="hidden" name="aktion" value="schluessel">'
+            . V::input('schluessel', 'Lizenzschlüssel', 'text', '', 'required autocomplete="off" spellcheck="false" maxlength="40" placeholder="PH-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"')
+            . '<p class="muted">Den Schlüssel erhalten Sie vom Herausgeber. Er gilt für genau einen Server.</p><button' . ($s['wartet'] ? ' disabled' : '') . '>Schlüssel speichern und prüfen</button></form></details>';
+        $response = Response::html(V::page('Lizenz', $body, $this->nav(), $this->config->practice, null, $opts), $error ? 409 : 200);
+        return $s['wartet'] ? $response->with('Refresh', '3') : $response;
+    }
+
+    private function lizenzAction(Request $r, string $admin): Response {
+        try {
+            switch ($r->field('aktion', 20)) {
+                case 'pruefen': $this->liz()->check(); $this->audit->write($admin, 'lizenz-pruefen'); break;
+                case 'schluessel': $this->liz()->setKey($r->field('schluessel', 60)); $this->audit->write($admin, 'lizenz-schluessel'); break;   // Schlüssel nie protokollieren
+                default: throw new Problem('Unbekannte Aktion.', 422);
+            }
+        } catch (Problem $e) {
+            return $this->lizenzPage($e->getMessage());
+        }
+        $this->flash($r->field('aktion', 20) === 'schluessel' ? 'Schlüssel gespeichert. Die Lizenz wird jetzt geprüft.' : 'Die Lizenz wird jetzt geprüft.');
+        return Response::redirect('/verwaltung/lizenz');
     }
 
     /**
@@ -110,6 +184,7 @@ final class Web {
             'POST /neu/gelesen' => fn() => $this->neuGelesen(),
             'POST /konto/hinweise' => fn() => $this->saveTon($r),
             'POST /erste-schritte/ausblenden' => fn() => $this->ersteSchritteAus(),
+            'GET /gesperrt' => fn() => $this->gesperrtSeite(),
             'POST /konto/passwort' => fn() => $this->changePassword($r),
             'GET /konto/otp' => fn() => $this->enrollPage(),
             'POST /konto/otp' => fn() => $this->enroll($r),
@@ -681,6 +756,8 @@ final class Web {
         $this->claimFirstAdmin((int)$session['user_id']);
         $access = $this->users->access((int)$session['user_id'])[$module] ?? null;
         if (!$access) return new Response(403);
+        // Lizenz abgelaufen und Frist vorbei: Module außer Telefon und Fax sind gesperrt; nginx leitet dann auf /gesperrt (Kopfzeile X-Kienzle-Gesperrt).
+        if ($this->liz()->gesperrt($module)) return (new Response(403))->with('X-Kienzle-Gesperrt', 'lizenz');
         $res = new Response(204);
         if ($this->modules->wantsPersons($module)) $res = $res->with('X-Kienzle-Personen', $this->modulePersons($module));
         return $res
@@ -1570,6 +1647,7 @@ final class Web {
         if ($r->path === '/verwaltung/firewall') return $get ? $this->firewallPage() : $this->firewallApply($r, $admin);
         if ($r->path === '/verwaltung/firewall/bestaetigen' && !$get) return $this->firewallConfirm($admin);
         if ($r->path === '/verwaltung/firewall/aus' && !$get) return $this->firewallOff($admin);
+        if ($r->path === '/verwaltung/lizenz') return $get ? $this->lizenzPage() : $this->lizenzAction($r, $admin);
         if ($r->path === '/verwaltung/updates') return $get ? $this->updatesPage(null, null, $r) : $this->updatesAction($r, $admin);
         if ($r->path === '/verwaltung/module') return $get ? $this->modulesPage(null, $r) : $this->modulesAction($r, $admin);
         if ($r->path === '/verwaltung/verbindungen') return $get ? $this->connectionsPage() : $this->connectionsAction($r, $admin);
@@ -2366,6 +2444,7 @@ final class Web {
         $protokoll = ($req?->query['ansicht'] ?? '') === 'protokoll';
         $werkzeuge = V::reiter('/verwaltung/updates', 'Updates', 'st:hoch', !$protokoll, count($st['available']))
             . V::reiter('/verwaltung/updates?ansicht=protokoll', 'Protokoll', 'st:liste', $protokoll)
+            . ($this->liz()->aktiv() ? V::reiter('/verwaltung/lizenz', 'Lizenz', '/verwaltung/sicherheit', false) : '')
             . V::drehpfeil('/verwaltung/updates', 'pruefen', 'Jetzt nach Updates sehen', $csrf, $busy);
         $labels = ['idle' => 'bereit', 'requested' => 'Auftrag wird übernommen …', 'running' => 'Aktualisierung läuft (' . $st['step'] . ') …', 'done' => 'fertig', 'failed' => 'nicht erfolgreich'];
         $working = $busy ? '<div class="working" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><div><strong>Update läuft – bitte nicht erneut starten und nichts anderes anklicken.</strong>'

@@ -1,0 +1,49 @@
+# Lizenzprüfung und Updates über den Lizenzserver
+
+Stand: Basis 0.22.0-beta.79 (28.11.2026). Entscheidungen des Nutzers: Repository privat, eigener Lizenzserver auf Webspace,
+Demo-Schlüssel mit frei wählbarem Ablaufdatum, monatliche Prüfung, 21 Tage Frist, danach Sperre – **Telefon und Fax laufen weiter**.
+
+## Überblick
+
+```
+Praxisserver (Basis)  ── Schlüssel + Server-Kennung ──▶  Lizenzserver (lizenzserver/, Webspace)  ── Token ──▶  GitHub (privat)
+   kienzle-lizenz (root)  ◀── signierte Antwort ───────    Verwaltung: Schlüssel ausstellen/sperren
+   kienzle-update (root)  ◀── Release-Liste, Archive ──
+```
+
+- **Aus, solange nichts eingerichtet ist:** Die Prüfung ist nur aktiv, wenn `installer/lizenz/server.json` eine Adresse nennt **und** in
+  `installer/lizenz/keys/` ein öffentlicher Schlüssel des Lizenzservers liegt. Sonst bleibt alles wie bisher (Updates direkt von GitHub).
+- **Schlüssel:** `PH-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`. Ein Admin trägt ihn unter **Updates → Reiter „Lizenz“** (`/verwaltung/lizenz`) ein.
+  Er liegt danach nur in `/etc/kienzle/lizenz/schluessel` (root, 0600), nie im Protokoll, nie im Status.
+- **Prüfung:** `kienzle-lizenz.timer` sieht täglich nach, gefragt wird der Lizenzserver aber nur, wenn die letzte gültige Antwort 30 Tage alt
+  ist, die Lizenz nicht gültig war oder ihr Ablauf bevorsteht. Übertragen werden Schlüssel, eine zufällige Server-Kennung
+  (`/etc/kienzle/lizenz/server-id`) und die Version der Basis – keine Praxis- oder Patientendaten.
+- **Antwort:** JSON mit Status (`gueltig`, `abgelaufen`, `gesperrt`, `anderer-server`, `unbekannt`), Praxis, Art, Ablaufdatum, dazu die
+  Zufallszahl der Anfrage und die Server-Kennung; signiert mit Ed25519. Die Basis glaubt nur Antworten, die zu einem Schlüssel aus
+  `/etc/kienzle/lizenz/keys` passen. Ein gefälschter Lizenzserver kann also weder freischalten noch sperren.
+- **Frist und Sperre:** `ablauf` in `/var/lib/kienzle/lizenz/status.json` ist der Zeitpunkt, ab dem die Lizenz nicht mehr zählt:
+  Ablaufdatum der Lizenz, letzte gültige Prüfung + 31 Tage, erste negative Antwort oder – ohne Schlüssel – der Tag, an dem die
+  Lizenzprüfung auf diesem Server aktiv wurde. Danach 21 Tage Frist (roter Hinweis für Admins auf jeder Seite, Punkt im Überblick).
+  Nach der Frist lehnt die Basis in `/_auth/<modul>` alle Module außer `telefon` und `fax` ab (`Lizenz::FREI`); nginx leitet auf
+  die Erklärseite `/gesperrt`. Verwaltung, Sicherung und Lizenzseite bleiben erreichbar, Daten und Dienste der Module bleiben unberührt.
+- **Updates:** Mit aktiver Lizenzprüfung holen `update.py` und `module.py` Liste und Archive nur noch vom Lizenzserver
+  (`/v1/releases`, `/v1/datei/<tag>/<name>`). Ohne gültigen Schlüssel gibt es keine Updates. Signatur und Prüfsummen der Releases
+  werden wie bisher geprüft.
+
+## Reihenfolge der Umstellung
+
+1. Lizenzserver einrichten (`lizenzserver/README.md`), öffentlichen Schlüssel nach `installer/lizenz/keys/<name>.pub.pem` legen, Adresse in
+   `installer/lizenz/server.json` prüfen, als Beta veröffentlichen.
+2. Auf jedem vorhandenen Server das Update einspielen (noch aus dem öffentlichen Repository) und den Schlüssel eintragen.
+3. Erst dann das Repository auf privat stellen.
+
+## Grenzen
+
+- Der Programmcode liegt auf dem Praxisserver lesbar vor; wer root ist, kann die Prüfung entfernen. Die Prüfung ist eine Hürde und
+  eine Erinnerung, der eigentliche Schutz ist die Lizenz (rechtlich).
+- Gesperrt wird die Weboberfläche der Module. Hintergrunddienste (z. B. der virtuelle Drucker der Kasse) laufen weiter, damit nichts verloren geht.
+- **Neuinstallation** aus einem privaten Repository (Start-ISO `iso/holen.py`, `installer/autoinstall.yaml`, `git clone` auf dem Server)
+  ist noch nicht umgestellt: Sie lädt weiter direkt von GitHub und braucht nach der Umstellung den Weg über den Lizenzserver (offen).
+- Wer den Lizenzserver übernimmt, kann Praxisservern veränderte Archive anbieten. Dagegen hilft die Signaturprüfung der Releases
+  (Updates → Kanal und Signaturprüfung → „Immer prüfen“), sobald Releases signiert werden.
+- Nicht auf der VM, nicht mit echtem nginx-Durchlauf (`/gesperrt`-Weiterleitung) und nicht mit dem echten Webspace geprüft.
