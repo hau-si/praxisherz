@@ -365,10 +365,10 @@ final class View {
             $inApp = $inApp || $an;
             $mnav .= $mpunkt((string)$href, self::icon('modul:' . (string)(($nav['appmeta'][$href] ?? [])['id'] ?? ''), 'app'), (string)$label, $an, ' data-mnav-app="' . self::h((string)$href) . '"');
         }
-        $mnav = '<nav class="mnav" aria-label="Schnellzugriff">' . $mnav . '<button type="button" data-mnav-mehr aria-expanded="false" aria-controls="seitenleiste"' . ($path !== '/' && !$inApp ? ' class="an"' : '') . '>'
+        $mnav = '<nav class="mnav" aria-label="Schnellzugriff">' . $mnav . '<button type="button" data-mnav-mehr aria-expanded="false"' . ($path !== '/' && !$inApp ? ' class="an"' : '') . '>'
             . self::icon('st:mehr') . '<small>Mehr</small></button></nav>';
         $ansicht = '<button type="button" class="link ansicht-wahl" data-ansicht hidden></button>';
-        return $head . '<div class="layout"><aside class="side" id="seitenleiste">' . $brand . $menu . $foot . $ansicht . '</aside><main' . $klasse . '>' . $inner . '</main>' . $mnav . '</div></body></html>';
+        return $head . '<div class="layout"><aside class="side">' . $brand . $menu . $foot . $ansicht . '</aside><main' . $klasse . '>' . $inner . '</main>' . $mnav . '</div></body></html>';
     }
 
     /** Inhalt in Karten aufteilen: Jede Überschrift h2 beginnt eine neue Karte; Meldungen am Anfang bleiben darüber. */

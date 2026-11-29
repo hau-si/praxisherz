@@ -774,7 +774,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
 // PC-Ansicht möchte, schaltet unter „Mehr“ um; das wird je Gerät im Browser gemerkt.
 (function () {
   'use strict';
-  var leiste = document.querySelector('nav.mnav'), seite = document.getElementById('seitenleiste');
+  var leiste = document.querySelector('nav.mnav'), seite = document.querySelector('aside.side');
   if (!leiste || !seite) return;
   var meta = document.querySelector('meta[name="viewport"]');
   var schalter = seite.querySelector('[data-ansicht]');
