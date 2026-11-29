@@ -6,6 +6,7 @@ declare(strict_types=1);
  *   GET  /v1/releases            Release-Liste für lizenzierte Server
  *   GET  /v1/datei/<tag>/<name>  Datei eines Releases
  *   /verwaltung                  Schlüssel ausstellen und sperren (mit Passwort)
+ *   /einrichten                  Einrichtung im Browser, nur solange daten/einrichtung.txt abgelegt ist (Webspace ohne SSH)
  * Der Lizenzschlüssel steht in der Kopfzeile X-Praxisherz-Lizenz, die Server-Kennung in X-Praxisherz-Server.
  * Ohne Umschreiberegeln des Webservers geht auch /index.php/v1/… .
  */
@@ -17,6 +18,7 @@ if (PHP_SAPI === 'cli-server' && is_file(__DIR__ . (string)parse_url($_SERVER['R
 require __DIR__ . '/../src/Lizenzen.php';
 require __DIR__ . '/../src/Quelle.php';
 require __DIR__ . '/../src/Verwaltung.php';
+require __DIR__ . '/../src/Einrichtung.php';
 
 $daten = getenv('LIZENZSERVER_DATEN') ?: dirname(__DIR__) . '/daten';
 header('X-Content-Type-Options: nosniff');
@@ -31,7 +33,7 @@ function json(int $code, array $daten): never {
 }
 
 $config = is_file($daten . '/config.php') ? require $daten . '/config.php' : null;
-if (!is_array($config)) json(503, ['fehler' => 'Der Lizenzserver ist noch nicht eingerichtet (php einrichten.php ausführen).']);
+if (!is_array($config)) $config = null;
 
 $pfad = (string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 $skript = (string)($_SERVER['SCRIPT_NAME'] ?? '/index.php');
@@ -41,6 +43,19 @@ $pfad = '/' . ltrim(substr($pfad, strlen($basisPfad)), '/');
 $methode = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $https = ($_SERVER['HTTPS'] ?? '') === 'on' || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
 if (!$https && !getenv('LIZENZSERVER_TEST')) json(400, ['fehler' => 'Nur über HTTPS.']);
+// Einrichtung im Browser: nur mit abgelegtem Einrichtungscode, sonst gibt es die Adresse nicht.
+if ($pfad === '/einrichten') {
+    $einrichtung = new Einrichtung($daten);
+    if ($einrichtung->code() === null) json(404, ['fehler' => 'Unbekannte Adresse.']);
+    try {
+        $einrichtung->ausgeben($config, $basisPfad, $methode, 'https://' . preg_replace('/[^A-Za-z0-9.:-]/', '', (string)($_SERVER['HTTP_HOST'] ?? '')) . (str_ends_with($basisPfad, '.php') ? '' : $basisPfad));
+    } catch (\Throwable $e) {
+        error_log('Lizenzserver-Einrichtung: ' . $e->getMessage());
+        json(500, ['fehler' => 'Interner Fehler.']);
+    }
+    exit;
+}
+if ($config === null) json(503, ['fehler' => 'Der Lizenzserver ist noch nicht eingerichtet.']);
 $basis = rtrim((string)($config['adresse'] ?? ''), '/') ?: (($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . $basisPfad);
 $ip = substr(hash('sha256', ($config['salz'] ?? '') . ($_SERVER['REMOTE_ADDR'] ?? '')), 0, 16);   // Adressen nur gekürzt und gehasht merken
 

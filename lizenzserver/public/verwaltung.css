@@ -4,7 +4,7 @@ body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#f4f5f7;color:#1c243
 main{max-width:70rem;margin:0 auto;padding:1.5rem 1rem 4rem}
 h1{font-size:1.5rem}h2{font-size:1.1rem;margin:0 0 .8rem}
 .karte{background:#fff;border:1px solid #dfe3e8;border-radius:10px;padding:1.2rem;margin:0 0 1rem}
-.karte.schmal{max-width:24rem}.karte.neu{border-color:#2a8a4a;background:#f0faf3}
+.karte.schmal{max-width:28rem}.karte.neu{border-color:#2a8a4a;background:#f0faf3}
 .schluessel{font:600 1.3rem/1.4 ui-monospace,monospace;letter-spacing:.04em;user-select:all;overflow-wrap:anywhere}
 label{display:block;font-weight:600;margin:0 0 .8rem}
 input,select{display:block;width:100%;font:inherit;padding:.5rem .6rem;border:1px solid #b9c1cb;border-radius:6px;margin-top:.2rem;background:#fff}
@@ -22,3 +22,5 @@ th{border-top:0;font-size:.85rem;color:#5b6675}
 .marke.gruen{background:#e3f5e8;color:#1d6b37}.marke.gelb{background:#fff3d6;color:#7a5200}.marke.rot{background:#fbe9e7;color:#a12a1c}
 .fehler,.ok{padding:.7rem 1rem;border-radius:8px;font-weight:600}.fehler{background:#fbe9e7;color:#a12a1c}.ok{background:#e3f5e8;color:#1d6b37}
 @media(max-width:50rem){table,thead,tbody,tr,td,th{display:block}thead{display:none}tr{border-top:1px solid #e6e9ee;padding:.5rem 0}td{border:0;padding:.2rem 0}}
+pre.schluessel.klein{font-size:.85rem;font-weight:400;letter-spacing:0;white-space:pre-wrap;background:#f4f5f7;padding:.7rem;border-radius:6px;margin:0 0 1rem}
+a{color:#1f5fbf}

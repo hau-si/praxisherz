@@ -10,6 +10,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 import urllib.error
@@ -269,6 +270,83 @@ class Lizenz(test_update.Umgebung):
         self.assertNotIn(key, seite, 'der Schlüssel darf nur einmal angezeigt werden')
         self.assertEqual(self.liz.pruefen(erzwingen=True)['status'], 'gesperrt')
         self.assertIn('2 Releases', anfrage('/verwaltung', {'csrf': csrf(seite), 'aktion': 'quelle'}, opener=browser)[1].replace('0 Releases', '2 Releases'))
+
+
+@unittest.skipUnless(PHP, 'php nicht installiert')
+class EinrichtungImBrowser(unittest.TestCase):
+    """Webspace ohne SSH: Einrichtung über /einrichten, nur mit per FTP abgelegtem Einrichtungscode."""
+
+    def setUp(self):
+        self.t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.t)
+        with socket.socket() as s:
+            s.bind(('127.0.0.1', 0))
+            self.port = s.getsockname()[1]
+        self.url = f'http://127.0.0.1:{self.port}'
+        self.server = subprocess.Popen([PHP, '-S', f'127.0.0.1:{self.port}', '-t', str(ROOT / 'lizenzserver' / 'public'), str(ROOT / 'lizenzserver' / 'public' / 'index.php')],
+                                       env={**os.environ, 'LIZENZSERVER_DATEN': str(self.t), 'LIZENZSERVER_TEST': '1'}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(self.server.wait)
+        self.addCleanup(self.server.terminate)
+        for _ in range(100):
+            try:
+                socket.create_connection(('127.0.0.1', self.port), timeout=0.2).close()
+                break
+            except OSError:
+                time.sleep(0.05)
+
+    def anfrage(self, pfad, daten=None):
+        req = urllib.request.Request(self.url + pfad, data=urllib.parse.urlencode(daten).encode() if daten is not None else None)
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode()
+
+    def test_einrichten_nur_mit_code(self):
+        felder = {'code': 'Mein-Einrichtungscode-2026', 'passwort': PASSWORT, 'passwort2': PASSWORT, 'repo': 'hau-si/praxisherz', 'token': '',
+                  'adresse': 'https://lizenz.example.org'}
+        # Ohne abgelegte Datei gibt es die Seite nicht – auch nicht zum Absenden; der Rest meldet „nicht eingerichtet“.
+        self.assertEqual(self.anfrage('/einrichten')[0], 404)
+        self.assertEqual(self.anfrage('/einrichten', felder)[0], 404)
+        self.assertEqual(self.anfrage('/verwaltung')[0], 503)
+        self.assertFalse((self.t / 'config.php').exists())
+        (self.t / 'einrichtung.txt').write_text('kurz\n')
+        self.assertIn('zu kurz', self.anfrage('/einrichten')[1])
+        self.assertIn('zu kurz', self.anfrage('/einrichten', {**felder, 'code': 'kurz'})[1])
+        (self.t / 'einrichtung.txt').write_text('Mein-Einrichtungscode-2026\n')
+        code, seite = self.anfrage('/einrichten')
+        self.assertEqual(code, 200)
+        self.assertIn('name="code"', seite)
+        self.assertNotIn('Mein-Einrichtungscode-2026', seite)
+        for falsch, text in (({'code': 'Falscher-Code-123456'}, 'stimmt nicht'), ({'passwort2': 'anders'}, 'stimmen nicht überein'),
+                             ({'passwort': 'kurz', 'passwort2': 'kurz'}, 'mindestens 12'),
+                             ({'repo': 'kein repo'}, 'Repository ungültig'), ({'adresse': 'http://x'}, 'Adresse ungültig'), ({'token': 'mit leerzeichen und <b>'}, 'Token')):
+            self.assertIn(text, self.anfrage('/einrichten', {**felder, **falsch})[1], falsch)
+            self.assertFalse((self.t / 'config.php').exists(), falsch)
+        code, seite = self.anfrage('/einrichten', felder)
+        self.assertIn('ist eingerichtet', seite)
+        pem = re.search(r'-----BEGIN PUBLIC KEY-----\s+[A-Za-z0-9+/=]+\s+-----END PUBLIC KEY-----', seite).group(0)
+        self.assertFalse((self.t / 'einrichtung.txt').exists(), 'Datei mit dem Code muss danach weg sein')
+        self.assertEqual((self.t / 'config.php').stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.anfrage('/einrichten')[0], 404)
+        self.assertIn('name="passwort"', self.anfrage('/verwaltung')[1])
+        # Erneut einrichten (neuer Code): leere Felder bleiben, das Schlüsselpaar bleibt gleich.
+        (self.t / 'einrichtung.txt').write_text('Zweiter-Einrichtungscode\n')
+        zweite = {'code': 'Zweiter-Einrichtungscode', 'passwort': '', 'passwort2': '', 'repo': '', 'token': 'github_pat_' + 'A1b2' * 10, 'adresse': ''}
+        code, seite = self.anfrage('/einrichten', zweite)
+        self.assertIn('ist eingerichtet', seite)
+        self.assertIn(pem.split()[3], seite, 'Schlüsselpaar darf sich nicht ändern')
+        config = (self.t / 'config.php').read_text()
+        self.assertIn('github_pat_A1b2', config)
+        self.assertIn('https://lizenz.example.org', config)
+
+    def test_zu_viele_falsche_codes_loeschen_die_datei(self):
+        (self.t / 'einrichtung.txt').write_text('Mein-Einrichtungscode-2026\n')
+        for _ in range(9):
+            self.assertIn('stimmt nicht', self.anfrage('/einrichten', {'code': 'Falscher-Code-123456'})[1])
+        self.assertIn('Zu viele falsche Codes', self.anfrage('/einrichten', {'code': 'Falscher-Code-123456'})[1])
+        self.assertFalse((self.t / 'einrichtung.txt').exists())
+        self.assertEqual(self.anfrage('/einrichten')[0], 404)
 
 
 if __name__ == '__main__':

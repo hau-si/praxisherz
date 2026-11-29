@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 28.11.2026)
 
-**Stand:** Basis 0.22.0-beta.80, Lizenzserver 0.1.0-beta.1, Kasse (`kasse`) 2.3.4-beta.75, Terminzettel 1.3.0-beta.30, Signatur 0.1.0-beta.58, Telefon 0.1.0-beta.43, Fax 0.1.0-beta.24, QM (`qm`) 0.1.0-beta.7, Aufgaben (`tasks`) 0.1.0-beta.6, Homepage (`homepage`) 0.1.0-beta.9, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.80, Lizenzserver 0.1.0-beta.2, Kasse (`kasse`) 2.3.4-beta.75, Terminzettel 1.3.0-beta.30, Signatur 0.1.0-beta.58, Telefon 0.1.0-beta.43, Fax 0.1.0-beta.24, QM (`qm`) 0.1.0-beta.7, Aufgaben (`tasks`) 0.1.0-beta.6, Homepage (`homepage`) 0.1.0-beta.9, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -48,7 +48,7 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
   `lizenz.praxis-reichenhall.de`, später `lizenz.praxisherz.de`); Demo-Schlüssel mit frei wählbarem Ablaufdatum; monatliche Prüfung; 21 Tage Frist, danach
   Module gesperrt, **Telefon und Fax laufen weiter**. Monetarisierung ist angedacht (mit den Rechten von Thomas Kienzle, Vertrag offen).
 - **Gebaut (Basis beta.79, noch ausgeschaltet):** `lizenzserver/` (eigene `VERSION`/`RELEASE.md`; `src/Lizenzen.php`, `Quelle.php` GitHub-Proxy mit Cache,
-  `Verwaltung.php`, `einrichten.php` per SSH; `daten/` nie ins Repo), Basis `core/lib/kienzle/lizenz.py` + `core/bin/kienzle-lizenz`, `core/php/Lizenz.php`,
+  `Verwaltung.php`, `Einrichtung.php` = Seite `/einrichten` nur mit per FTP abgelegtem `daten/einrichtung.txt`, weil der Webspace kein SSH erlaubt (nur Git und FTP); `daten/` nie ins Repo), Basis `core/lib/kienzle/lizenz.py` + `core/bin/kienzle-lizenz`, `core/php/Lizenz.php`,
   Seite `/verwaltung/lizenz` (Reiter auf der Update-Seite), Sperre in `Web::forward` (`X-Kienzle-Gesperrt` → nginx `@verboten` → `/gesperrt`),
   `update.source()` nimmt den Lizenzserver, sobald `installer/lizenz/server.json` **und** `installer/lizenz/keys/*.pem` vorhanden sind.
 - **Offen:** öffentlichen Schlüssel des Lizenzservers ins Repo legen (schaltet die Prüfung ein; der Nutzer schickt die Ausgabe von `php einrichten.php`),
