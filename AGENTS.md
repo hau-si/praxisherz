@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 28.11.2026)
 
-**Stand:** Basis 0.22.0-beta.81, Lizenzserver 0.1.0-beta.3, Kasse (`kasse`) 2.3.4-beta.75, Terminzettel 1.3.0-beta.30, Signatur 0.1.0-beta.58, Telefon 0.1.0-beta.43, Fax 0.1.0-beta.24, QM (`qm`) 0.1.0-beta.7, Aufgaben (`tasks`) 0.1.0-beta.6, Homepage (`homepage`) 0.1.0-beta.9, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.82, Lizenzserver 0.1.0-beta.3, Kasse (`kasse`) 2.3.4-beta.75, Terminzettel 1.3.0-beta.30, Signatur 0.1.0-beta.58, Telefon 0.1.0-beta.43, Fax 0.1.0-beta.24, QM (`qm`) 0.1.0-beta.7, Aufgaben (`tasks`) 0.1.0-beta.6, Homepage (`homepage`) 0.1.0-beta.9, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -184,6 +184,8 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 - **Port 80 (Basis beta.77):** `nginx.py` leitet auf https weiter (ohne Servernamen `return 444`), `firewall.py` `UMLEITUNG_PORT = 80` für dieselben Netze wie 443, `manifest.py` `RESERVED_PORTS`. `install.sh`: `trap abbruch ERR` mit `schritt=…` je Abschnitt (neuer Abschnitt ⇒ `schritt` setzen), `netz_pruefen` vor apt. Nicht auf der VM geprüft.
 
 ### Fallen aus der Praxis (nicht wieder hineintappen)
+
+- **shellcheck muss lokal installiert sein** (`apt-get install shellcheck`), sonst überspringt `tests/run-all.sh` den Schritt und GitHub scheitert erst nach dem Push (Basis beta.77–81: typografische Anführungszeichen in `install.sh`, SC1111 → keine Vorabversion). In Shell-Skripten keine „…“ innerhalb doppelter Anführungszeichen. **Nach jedem Push auf `beta` die Workflows „Prüfung“ und „Beta-Release“ ansehen**; und vor dem Push das Ergebnis des Testlaufs wirklich lesen (`ENDE exit=0`), nicht im selben Befehl pushen.
 
 - **`open_basedir` der Basis** (`installer/vorlagen/php-fpm-core.conf`): Jeder neue Lesezugriff der Basis-Seiten (z. B. `/proc`, `/sys`, Ordner) muss dort eingetragen sein. Die Tests laufen mit Testordnern und merken es nicht; so fehlten die Server-Kacheln der Startseite auf der VM. Nach einer Änderung muss der Nutzer einmal `sudo bash installer/install.sh` ausführen. Ein Test (`tests/core/test_installer.py`) prüft jetzt die Vorlage.
 - **Module-PHP hat `file_uploads = off` und `post_max_size = 8M`** (`core/lib/kienzle/module.py`): Dateien in Modulen roh per `fetch` mit `application/octet-stream` senden (`php://input`), nicht als Formular (`$_FILES`). Ein Formular-Upload (`multipart`) im Terminzettel hing auf der VM ohne Meldung (Chrome drehte ewig); seit Terminzettel beta.10 sendet das Logo roh per `fetch` an `/terminzettel/logo` (wie die Pad-Software der Signatur), das hat bei der Signatur auf der VM funktioniert. Der Schalter `[web] uploads = true` in `module.toml` (Basis beta.51) erlaubt `$_FILES`; das Modul Fax nutzte ihn mit `multipart` per `fetch` – das hing auf der VM ebenso („Hochladen nicht möglich“ nach langer Zeit). Seit Fax 0.1.0-beta.6 sendet auch Fax jede Datei roh (`XMLHttpRequest` mit Fortschritt an `/fax/hochladen`). **Neue Uploads in Modulen nie als multipart.**

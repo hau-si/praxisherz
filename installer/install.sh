@@ -22,7 +22,7 @@ abbruch() {
   trap - ERR
   {
     echo
-    echo "ABGEBROCHEN im Schritt „$schritt“ (Zeile $zeile, Fehler $code)."
+    echo "ABGEBROCHEN im Schritt: $schritt (Zeile $zeile, Fehler $code)."
     echo 'Die Meldungen direkt darüber nennen die Ursache. Häufig sind es: keine Internetverbindung, Paketquelle nicht erreichbar,'
     echo 'zu wenig Speicherplatz oder ein gleichzeitig laufender Paketvorgang.'
     echo 'Nach dem Beheben einfach erneut starten; Vorhandenes bleibt erhalten:  sudo bash installer/install.sh'
