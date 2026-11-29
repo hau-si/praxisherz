@@ -1,4 +1,4 @@
-# Praxisherz – freie Software für die Arztpraxis
+# Praxisherz – Software für die Arztpraxis
 
 Praxis-Appliance für Hausarztpraxen mit T2med: **eine Basis**, einmal auf einer VM installiert, und **Module**, die
 einzeln dazukommen. Verwaltung komplett im Webinterface; Anmeldung, Benutzer und Rechte, Firewall, Admin-Zugang mit OTP,
@@ -171,7 +171,8 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 
 Plattform: Ubuntu Server 26.04 LTS (aktuelles Abbild, derzeit 26.04.1), VM mit mindestens 2 Kernen und 100 GB Speicher.
 
-Lizenz: [MIT](LICENSE), wie die SumUp-Suite, aus der die Basis hervorgeht.
+Lizenz: [Nutzungslizenz von Praxisherz](LICENSE) – kostenfrei für Einzelpraxen, Gemeinschaftspraxen und Praxisgemeinschaften mit höchstens 20 Ärztinnen und Ärzten;
+nicht für Medizinische Versorgungszentren und investorengeführte Praxen. Kienzlefon (`modules/telefon/kienzlefon`) bleibt unter MIT. Bis Basis 0.22.0-beta.82 galt MIT.
 
 Release-Schlüssel (Fingerabdruck SHA-256, siehe [docs/RELEASE-ABLAUF.md](docs/RELEASE-ABLAUF.md)):
 

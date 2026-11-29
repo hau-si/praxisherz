@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.83
+
+- **Neue Lizenz (Entscheidung des Nutzers, mit Zustimmung von Dr. Thomas Kienzle laut Nutzer):** Statt MIT gilt ab dieser Version die „Nutzungslizenz von Praxisherz“
+  (`LICENSE`, gleichlautend `core/LICENSE` und `modules/kasse/LICENSE`), Rechteinhaber Dr. Simon Hauck: kostenfrei für Einzelpraxen, Gemeinschaftspraxen und
+  Praxisgemeinschaften mit höchstens 20 Ärztinnen und Ärzten (ohne Ärztinnen und Ärzte in Weiterbildung); **nicht** für Medizinische Versorgungszentren und
+  investorengeführte Praxen; künftige Fassungen können anderen Bedingungen unterliegen. Kienzlefon bleibt unter MIT; der MIT-Hinweis für die aus der SumUp-Suite und
+  Kienzlefax übernommenen Teile steht im Anhang. Früher veröffentlichte Stände bleiben unter MIT. **Der Text ist nicht anwaltlich geprüft.**
+- Die Lizenz liegt jetzt auch im Update-Archiv der Basis (`core/LICENSE`). Untertitel im README: „Praxisherz – Software für die Arztpraxis“.
+- Kein Programmteil geändert. Mit Tests geprüft.
+
 ## 0.22.0-beta.82
 
 - **Behoben: Seit beta.77 wurde keine Vorabversion mehr veröffentlicht.** Die Abbruchmeldung in `installer/install.sh` enthielt typografische Anführungszeichen; die Shell-Prüfung auf GitHub (shellcheck, SC1111) wertete das als Fehler, deshalb schlug jede Prüfung fehl und Server im Beta-Kanal sahen kein Update. Die Meldung lautet jetzt „ABGEBROCHEN im Schritt: …“. In der Entwicklungsumgebung war shellcheck nicht installiert, dort wurde der Schritt übersprungen.

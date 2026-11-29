@@ -8,8 +8,8 @@ noch nicht. Die Tests `tests/firewall.php`, `tests/updater.php`, `tests/security
 `tests/firewall-apply.sh` dieses Stands laufen grün (PHP 8.3, geprüft am 22.11.2026).
 Dateipfade unten ohne Präfix beziehen sich auf diesen Stand.
 
-Der Code steht unter MIT (© Dr. Thomas Kienzle und Mitwirkende). Praxisherz 2.0 übernimmt diese Lizenz (`LICENSE`),
-übernommene Dateien bleiben damit unter demselben Hinweis.
+Der übernommene Code stand unter MIT (© Dr. Thomas Kienzle und Mitwirkende). Praxisherz hat seit Basis 0.22.0-beta.83 eine eigene Nutzungslizenz (`LICENSE`);
+der MIT-Hinweis für die übernommenen Teile steht in deren Anhang.
 
 ## Grundentscheidungen
 

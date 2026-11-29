@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 28.11.2026)
 
-**Stand:** Basis 0.22.0-beta.82, Lizenzserver 0.1.0-beta.3, Kasse (`kasse`) 2.3.4-beta.75, Terminzettel 1.3.0-beta.30, Signatur 0.1.0-beta.58, Telefon 0.1.0-beta.43, Fax 0.1.0-beta.24, QM (`qm`) 0.1.0-beta.7, Aufgaben (`tasks`) 0.1.0-beta.6, Homepage (`homepage`) 0.1.0-beta.9, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.83, Lizenzserver 0.1.0-beta.3, Kasse (`kasse`) 2.3.4-beta.76, Terminzettel 1.3.0-beta.30, Signatur 0.1.0-beta.58, Telefon 0.1.0-beta.43, Fax 0.1.0-beta.24, QM (`qm`) 0.1.0-beta.7, Aufgaben (`tasks`) 0.1.0-beta.6, Homepage (`homepage`) 0.1.0-beta.9, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -53,8 +53,10 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
   `update.source()` nimmt den Lizenzserver, sobald `installer/lizenz/server.json` **und** `installer/lizenz/keys/*.pem` vorhanden sind.
 - **Eingeschaltet seit Basis beta.81 (29.11.2026):** Der Lizenzserver läuft unter `lizenz.praxisherz.de` (vom Nutzer per `/einrichten` eingerichtet), sein öffentlicher
   Schlüssel liegt in `installer/lizenz/keys/praxisherz-lizenz-2026.pub.pem`. Die Sitzung erreicht den Lizenzserver nicht (Netzregel), der Nutzer prüft dort selbst.
-- **Offen:** Neuinstallation aus privatem Repo (ISO, autoinstall, `git clone` auf der VM), neuer Lizenztext (`LICENSE` ist noch MIT; Entwurf mit Grenze 20 Ärzte,
-  Praxisgemeinschaften erlaubt, keine MVZ/investorengeführten Praxen, kostenlos mit Änderungsvorbehalt – **erst nach Zustimmung von Thomas einbauen**).
+- **Lizenztext seit Basis beta.83/Kasse beta.76 (29.11.2026):** „Nutzungslizenz von Praxisherz“ statt MIT, Rechteinhaber Dr. Simon Hauck (Wunsch des Nutzers; Zustimmung von Thomas liegt laut Nutzer vor),
+  drei gleichlautende Dateien `LICENSE`, `core/LICENSE`, `modules/kasse/LICENSE` (Test hält sie gleich); Grenze 20 Ärzte, Praxisgemeinschaften erlaubt, keine MVZ/investorengeführten Praxen,
+  derzeit kostenfrei mit Änderungsvorbehalt; Kienzlefon bleibt MIT, MIT-Hinweis der übernommenen Teile im Anhang (nicht entfernen). Nicht anwaltlich geprüft. README-Untertitel ohne „freie“.
+- **Offen:** Neuinstallation aus privatem Repo (ISO, autoinstall, `git clone` auf der VM), Abo mit Stripe und automatischer Verlängerung (nur Konzept besprochen).
   Neuinstallation: Entscheidung des Nutzers = der neue Server fragt beim ersten Start am Bildschirm nach dem Lizenzschlüssel und lädt dann über den Lizenzserver (noch nicht gebaut).
   Reihenfolge: VM aktualisieren und Schlüssel eintragen → GitHub-Token am Lizenzserver → erst dann Repository privat (private Actions-Minuten beachten).
 

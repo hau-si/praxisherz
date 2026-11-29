@@ -53,6 +53,17 @@ class Vorlagen(unittest.TestCase):
         text = (VORLAGEN / 'php-fpm-core.conf').read_text()
         self.assertIn('/var/lib/kienzle/lizenz/', text)
 
+    def test_lizenztext_ueberall_gleich(self):
+        # Die Lizenz liegt dreimal vor (Repository, Update-Archiv der Basis, Modul Kasse) und muss überall dieselbe sein.
+        text = (ROOT / 'LICENSE').read_text(encoding='utf-8')
+        for p in ('core/LICENSE', 'modules/kasse/LICENSE'):
+            self.assertEqual((ROOT / p).read_text(encoding='utf-8'), text, p)
+        for teil in ('Nutzungslizenz von Praxisherz', 'höchstens 20 Ärztinnen und Ärzten', 'Praxisgemeinschaften', 'Medizinische Versorgungszentren', 'investorengeführte Praxen',
+                     'modules/telefon/kienzlefon', 'Copyright (c) 2026 Dr. Thomas Kienzle und Mitwirkende', 'Permission is hereby granted'):
+            self.assertIn(teil, text)
+        self.assertFalse(text.startswith('MIT License'))
+        self.assertTrue((ROOT / 'modules/telefon/kienzlefon/LICENSE').read_text(encoding='utf-8').startswith('MIT License'), 'Kienzlefon bleibt MIT')
+
     def test_php_darf_status_lesen(self):
         text = (VORLAGEN / 'php-fpm-core.conf').read_text()
         basedir = re.search(r'^php_admin_value\[open_basedir\] = (.*)$', text, re.M).group(1).split(':')
