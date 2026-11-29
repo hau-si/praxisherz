@@ -31,7 +31,7 @@ EINRICHTEN = r'''<?php
 require $argv[1] . '/src/Lizenzen.php';
 $paar = sodium_crypto_sign_keypair();
 file_put_contents($argv[2] . '/config.php', "<?php\nreturn " . var_export(['signierschluessel' => base64_encode(sodium_crypto_sign_secretkey($paar)), 'salz' => 'test',
-    'passwort_hash' => password_hash($argv[4], PASSWORD_DEFAULT), 'quelle' => 'ordner:' . $argv[3], 'github_token' => ''], true) . ";\n");
+    'passwort_hash' => password_hash($argv[4], PASSWORD_DEFAULT), 'quelle' => 'ordner:' . $argv[3], 'github_token' => '', 'zahlung' => 'test'], true) . ";\n");
 echo Praxisherz\Lizenzserver\Lizenzen::pem(sodium_crypto_sign_publickey($paar));
 '''
 AUSSTELLEN = r'''<?php
@@ -229,6 +229,54 @@ class Lizenz(test_update.Umgebung):
             self.up.source().releases()
         with self.assertRaises(self.up.Fehler):
             self.up.source().fetch(f'{self.url}/v1/datei/core-v0.4.0/{release.names("core", "0.4.0")["archive"]}', 10 ** 7)
+
+    def test_abo_von_ende_zu_ende(self):
+        """Abo abschließen, auf der nachgestellten Bezahlseite bezahlen, Lizenz verlängert sich; Stellen ändern, pausieren (sofort „pausiert“), fortsetzen."""
+        bis = int(time.time()) + 5 * 86400
+        self.schluessel('demo', bis)
+        self.assertEqual(self.liz.pruefen()['abo']['stand'], '')
+        stellen = {'voll': 2, 'dreiviertel': 1, 'halb': 1, 'weiterbildung': 1}
+        req = self.t / 'daten' / 'anfragen' / 'lizenz.json'
+        req.write_text(json.dumps({'action': 'abo', 'art': 'start', 'daten': {'stellen': stellen, 'zahlweise': 'monat', 'code': '', 'zurueck': 'https://kienzle.example.org/verwaltung/lizenz'}}))
+        self.liz.handle()
+        ergebnis = json.loads((self.t / 'lstate' / 'abo.json').read_text())
+        self.assertTrue(ergebnis['ok'], ergebnis)
+        self.assertTrue(ergebnis['url'].startswith(self.url + '/zahlung/test?l='), ergebnis)
+        self.assertEqual(self.lstatus()['abo']['stand'], 'offen')
+        # Bezahlseite: zeigt den Preis, „Zahlung bestätigen“ verbucht; mit falschem Prüfwert geht nichts.
+        with urllib.request.urlopen(ergebnis['url'], timeout=10) as r:
+            seite = r.read().decode()
+        self.assertIn('81,75 € im Monat', seite)
+        self.assertIn('kein Geld abgebucht', seite)
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(ergebnis['url']).query)
+        with self.assertRaises(urllib.error.HTTPError):
+            urllib.request.urlopen(urllib.request.Request(self.url + '/zahlung/test', data=urllib.parse.urlencode({'l': q['l'][0], 'p': 'f' * 32}).encode()), timeout=10)
+        with urllib.request.urlopen(urllib.request.Request(self.url + '/zahlung/test', data=urllib.parse.urlencode({'l': q['l'][0], 'p': q['p'][0]}).encode()), timeout=10) as r:
+            self.assertIn('Zahlung verbucht', r.read().decode())
+        s = self.liz.pruefen(erzwingen=True)
+        self.assertEqual((s['status'], s['typ'], s['abo']['stand'], s['abo']['preis_cent'], s['abo']['stellen']), ('gueltig', 'voll', 'aktiv', 8175, stellen))
+        self.assertGreater(s['gueltig_bis'], bis + 20 * 86400, 'die Lizenz muss über das Ende des Testschlüssels hinaus verlängert sein')
+        self.assertRegex(s['abo']['code'], r'^[A-Z0-9]{8}$')
+        # Stellen ändern
+        self.assertTrue(self.liz.abo('aendern', {'stellen': {'voll': 1, 'dreiviertel': 0, 'halb': 0, 'weiterbildung': 0}})['ok'])
+        self.assertEqual(self.lstatus()['abo']['preis_cent'], 3900)
+        # Pause: Status „pausiert“ (die Basis sperrt sofort), Updates gibt es dann nicht; Fortsetzen hebt es auf.
+        self.assertTrue(self.liz.abo('pause', {'pause': True})['ok'])
+        self.assertEqual((self.lstatus()['status'], self.lstatus()['abo']['stand']), ('pausiert', 'pausiert'))
+        with self.assertRaises(self.up.Fehler):
+            self.up.source().releases()
+        self.assertTrue(self.liz.abo('pause', {'pause': False})['ok'])
+        self.assertEqual(self.lstatus()['status'], 'gueltig')
+        # Kundenportal und Fehler des Lizenzservers kommen als Ergebnis an (nicht als Absturz).
+        self.assertIn('art=portal', self.liz.abo('portal', {'zurueck': 'https://kienzle.example.org/verwaltung/lizenz'})['url'])
+        fehler = self.liz.abo('start', {'stellen': stellen, 'zahlweise': 'monat'})
+        self.assertFalse(fehler['ok'])
+        self.assertIn('läuft schon ein Abo', fehler['fehler'])
+        self.assertIn('mindestens eine', self.liz.abo('aendern', {'stellen': {'weiterbildung': 2}})['fehler'])
+        for bad in ({'action': 'abo', 'art': 'loeschen', 'daten': {}}, {'action': 'abo', 'art': 'start', 'daten': 'x'}):
+            req.write_text(json.dumps(bad))
+            self.liz.handle()
+            self.assertFalse(req.exists())
 
     def test_api_ohne_schluessel_und_verwaltung(self):
         def anfrage(pfad, daten=None, kopf=None, opener=None):

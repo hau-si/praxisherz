@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
-"""Praxisherz: holt die Basis aus GitHub und startet den Installer (läuft beim ersten Start des neuen Systems).
+"""Praxisherz: holt die Basis und startet den Installer (läuft beim ersten Start des neuen Systems).
 
   holen.py --kanal stabil|beta [--unsigniert-erlauben] [--zweig main|beta] [--ziel /opt/kienzle-installer] [--name SERVER] [--praxis NAME]
+           [--lizenz PH-…] [--lizenz-server ADRESSE] [--ohne-lizenz]
+
+Mit Lizenzserver (Datei /usr/share/kienzle-iso/lizenz/server.json von der Start-ISO oder --lizenz-server): Das Repository ist privat,
+die Programmdateien gibt es nur mit gültigem Lizenzschlüssel über den Lizenzserver. Der Schlüssel wird am Bildschirm abgefragt
+(oder mit --lizenz übergeben) und zusammen mit einer zufälligen Server-Kennung nach /etc/kienzle/lizenz gelegt; die Basis übernimmt
+beides, damit der Schlüssel an genau diesen Server gebunden bleibt. Ohne Lizenzserver (--ohne-lizenz oder keine Adresse) wie bisher von GitHub.
 
 Reihenfolge: Neuestes Release des Kanals (Archiv, Manifest, Signatur). Die Signatur wird mit den Schlüsseln aus
 /usr/share/kienzle-iso/release-keys (oder --schluessel) geprüft. Ein Release ohne Signatur (Beta-Vorabversionen) wird nur mit
@@ -16,6 +22,7 @@ import io
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import tarfile
@@ -28,6 +35,9 @@ REPO = os.environ.get('KIENZLE_REPO', 'hau-si/praxisherz')
 API = os.environ.get('KIENZLE_API', 'https://api.github.com')
 OPENSSL = os.environ.get('KIENZLE_OPENSSL', '/usr/bin/openssl')
 SCHLUESSEL = Path('/usr/share/kienzle-iso/release-keys')
+LIZENZ_SERVER = Path(os.environ.get('KIENZLE_ISO_LIZENZ', '/usr/share/kienzle-iso/lizenz/server.json'))
+LIZENZ_ETC = Path(os.environ.get('KIENZLE_LIZENZ_ETC', '/etc/kienzle/lizenz'))
+LIZENZ_MUSTER = re.compile(r'PH(-[A-HJ-NP-Z2-9]{5}){5}')
 MAX_ARCHIV = 100 * 1024 * 1024
 TAG = re.compile(r'^core-v(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:-([0-9A-Za-z.]+))?$')
 
@@ -125,11 +135,146 @@ def auspacken(archiv: bytes, ziel: Path, abschneiden: int = 0) -> int:
     return n
 
 
-def release_holen(kanal: str, unsigniert: bool, schluessel: Path, ziel: Path) -> str:
+# ---- Lizenzserver (privates Repository) ---------------------------------------------------------------------------
+def lizenz_adressen(datei: Path = LIZENZ_SERVER) -> list[str]:
+    """Adressen des Lizenzservers von der Start-ISO (gleiche Datei wie installer/lizenz/server.json)."""
+    try:
+        d = json.loads(datei.read_text(encoding='utf-8'))
+        roh = d.get('adressen') or [d.get('adresse', '')]
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [a.rstrip('/') for a in roh if isinstance(a, str) and adresse_gueltig(a)][:5]
+
+
+def adresse_gueltig(a: str) -> bool:
+    if re.fullmatch(r'https://[A-Za-z0-9.-]+(:\d{1,5})?(/[A-Za-z0-9._/-]*)?', a):
+        return True
+    return bool(os.environ.get('KIENZLE_TEST_HTTP')) and a.startswith('http://127.0.0.1:')
+
+
+def server_kennung(ordner: Path = LIZENZ_ETC) -> str:
+    """Zufällige Kennung dieses Servers; dieselbe Datei liest später die Basis (core/lib/kienzle/lizenz.py)."""
+    p = ordner / 'server-id'
+    try:
+        s = p.read_text(encoding='ascii').strip()
+        if re.fullmatch(r'[0-9a-f]{32}', s):
+            return s
+    except (OSError, ValueError):
+        pass
+    s = secrets.token_hex(16)
+    geheim_schreiben(p, s + '\n')
+    return s
+
+
+def geheim_schreiben(p: Path, text: str) -> None:
+    p.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w', encoding='ascii') as f:
+        f.write(text)
+    os.chmod(p, 0o600)
+
+
+class Lizenzserver:
+    """Liste und Dateien der Releases über den Lizenzserver. Ist eine Adresse nicht erreichbar, wird die nächste versucht."""
+
+    def __init__(self, adressen: list[str], schluessel: str, kennung: str):
+        self.adressen, self.schluessel, self.kennung = adressen, schluessel, kennung
+
+    def get(self, pfad: str, grenze: int) -> bytes:
+        fehler = Fehler('Kein Lizenzserver eingetragen.')
+        for basis in self.adressen:
+            req = urllib.request.Request(basis + pfad, headers={'User-Agent': 'praxisherz-iso', 'X-Praxisherz-Lizenz': self.schluessel, 'X-Praxisherz-Server': self.kennung})
+            try:
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    daten = r.read(grenze + 1)
+            except urllib.error.HTTPError as e:
+                try:
+                    text = str(json.loads(e.read(2000)).get('fehler', ''))[:200]
+                except (ValueError, AttributeError, OSError):
+                    text = ''
+                if e.code in (502, 503, 504) or (e.code == 404 and not text):
+                    fehler = Fehler(f'Lizenzserver meldet {e.code}.')
+                    continue
+                raise Fehler(text or f'Lizenzserver meldet {e.code}.') from None
+            except (urllib.error.URLError, OSError) as e:
+                fehler = Fehler(f'Lizenzserver nicht erreichbar: {str(e)[:120]}')
+                continue
+            if len(daten) > grenze:
+                raise Fehler('Download zu groß.')
+            return daten
+        raise fehler
+
+    def releases(self) -> list:
+        """Liste des Lizenzservers in der Form, die release_holen erwartet (wie GitHub: tag_name, prerelease, assets)."""
+        try:
+            liste = json.loads(self.get('/v1/releases', 5 * 1024 * 1024))
+        except ValueError:
+            raise Fehler('Antwort des Lizenzservers nicht lesbar.') from None
+        out = []
+        for r in liste if isinstance(liste, list) else []:
+            if isinstance(r, dict) and isinstance(r.get('assets'), dict):
+                out.append({'tag_name': f"{r.get('part')}-v{r.get('version')}", 'prerelease': bool(r.get('prerelease')), 'draft': False,
+                            'assets': [{'name': n, 'browser_download_url': u} for n, u in r['assets'].items()]})
+        return out
+
+    def datei(self, url: str, grenze: int = MAX_ARCHIV) -> bytes:
+        """Von der Adresse aus der Liste zählt nur der Pfad; geladen wird immer von einem der eingetragenen Lizenzserver."""
+        m = re.search(r'/v1/datei/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$', str(url))
+        if not m:
+            raise Fehler('Datei liegt nicht beim Lizenzserver.')
+        return self.get(m.group(0), grenze)
+
+
+def schluessel_fragen(adressen: list[str], vorgabe: str = '', eingabe=input, ausgabe=print, ordner: Path = LIZENZ_ETC, versuche: int = 0) -> Lizenzserver:
+    """Lizenzschlüssel holen (übergeben, schon gespeichert oder am Bildschirm erfragt), beim Lizenzserver prüfen und ablegen.
+    Am Bildschirm wird so lange gefragt, bis ein Schlüssel passt (versuche = 0); mit --lizenz oder ohne Bildschirm gibt es einen Versuch."""
+    kennung = server_kennung(ordner)
+    gespeichert = ''
+    try:
+        gespeichert = (ordner / 'schluessel').read_text(encoding='ascii').strip()
+    except (OSError, ValueError):
+        pass
+    kandidat = vorgabe or (gespeichert if LIZENZ_MUSTER.fullmatch(gespeichert) else '')
+    n = 0
+    while True:
+        n += 1
+        if not kandidat:
+            ausgabe('')
+            ausgabe('Praxisherz braucht einen Lizenzschlüssel (Form PH-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX).')
+            ausgabe('Sie erhalten ihn vom Herausgeber; auch ein Testschlüssel genügt. Groß- und Kleinschreibung ist egal.')
+            try:
+                kandidat = eingabe('Lizenzschlüssel: ')
+            except EOFError:
+                raise Fehler('Kein Lizenzschlüssel: Eingabe am Bildschirm nicht möglich. Schlüssel mit --lizenz übergeben.') from None
+        kandidat = re.sub(r'\s+', '', kandidat).upper()
+        try:
+            if not LIZENZ_MUSTER.fullmatch(kandidat):
+                raise Fehler('Der Schlüssel hat nicht die richtige Form.')
+            quelle = Lizenzserver(adressen, kandidat, kennung)
+            quelle.liste = quelle.releases()          # prüft den Schlüssel: ohne gültige Lizenz antwortet der Lizenzserver mit 403
+            geheim_schreiben(ordner / 'schluessel', kandidat + '\n')
+            return quelle
+        except Fehler as e:
+            if vorgabe or (versuche and n >= versuche):
+                raise
+            ausgabe(f'Das hat nicht geklappt: {e}')
+            ausgabe('Bitte erneut eingeben (bei „nicht erreichbar“ zuerst die Netzwerkverbindung prüfen).')
+            kandidat = ''
+
+
+def release_holen(kanal: str, unsigniert: bool, schluessel: Path, ziel: Path, quelle: Lizenzserver | None = None) -> str:
+    """quelle: Lizenzserver (privates Repository) oder None = öffentlich von GitHub."""
+    if quelle is not None:
+        releases = getattr(quelle, 'liste', None) or quelle.releases()
+        return _release_holen(releases, quelle.datei, kanal, unsigniert, schluessel, ziel) + ', über den Lizenzserver'
     try:
         releases = json.loads(holen(f'{API}/repos/{REPO}/releases?per_page=100', 5 * 1024 * 1024))
     except ValueError:
         raise Fehler('Antwort von GitHub nicht lesbar.') from None
+    return _release_holen(releases, holen, kanal, unsigniert, schluessel, ziel)
+
+
+def _release_holen(releases, holen, kanal: str, unsigniert: bool, schluessel: Path, ziel: Path) -> str:
     rel = neuestes_release(releases if isinstance(releases, list) else [], kanal)
     if rel is None:
         raise Fehler(f'Kein Release im Kanal „{kanal}“ gefunden.')
@@ -176,9 +321,22 @@ def main(argv: list[str]) -> int:
     p.add_argument('--name', default='praxisherz')
     p.add_argument('--praxis', default='')
     p.add_argument('--ohne-installer', action='store_true', help='nur holen (Tests)')
+    p.add_argument('--lizenz', default='', help='Lizenzschlüssel (sonst Abfrage am Bildschirm)')
+    p.add_argument('--lizenz-server', default='', help='Adresse des Lizenzservers (sonst aus der Datei der Start-ISO)')
+    p.add_argument('--ohne-lizenz', action='store_true', help='öffentlich von GitHub laden (nur solange das Repository öffentlich ist)')
     a = p.parse_args(argv)
     ziel = Path(a.ziel)
+    adressen = [] if a.ohne_lizenz else ([a.lizenz_server.rstrip('/')] if a.lizenz_server and adresse_gueltig(a.lizenz_server) else lizenz_adressen())
+    if a.lizenz_server and not adressen and not a.ohne_lizenz:
+        print('FEHLER: Adresse des Lizenzservers ungültig (muss mit https:// beginnen).', file=sys.stderr)
+        return 1
     try:
+        if adressen:
+            # Privates Repository: nur Releases, kein Zweig. Am Bildschirm wird gefragt, bis ein Schlüssel passt.
+            quelle = schluessel_fragen(adressen, a.lizenz, versuche=0 if sys.stdin.isatty() else 1)
+            info = release_holen(a.kanal, a.unsigniert_erlauben, Path(a.schluessel), ziel, quelle)
+            print('Geholt:', info)
+            return 0 if a.ohne_installer else installer_starten(ziel, a.name, a.praxis)
         try:
             info = release_holen(a.kanal, a.unsigniert_erlauben, Path(a.schluessel), ziel)
         except Fehler as e:
@@ -192,13 +350,17 @@ def main(argv: list[str]) -> int:
     print('Geholt:', info)
     if a.ohne_installer:
         return 0
+    return installer_starten(ziel, a.name, a.praxis)
+
+
+def installer_starten(ziel: Path, name: str, praxis: str) -> int:
     install = ziel / 'installer' / 'install.sh'
     if not install.is_file():
         print('FEHLER: installer/install.sh fehlt im Archiv.', file=sys.stderr)
         return 1
-    cmd = ['bash', str(install), '--name', a.name]
-    if a.praxis:
-        cmd += ['--praxis', a.praxis]
+    cmd = ['bash', str(install), '--name', name]
+    if praxis:
+        cmd += ['--praxis', praxis]
     return subprocess.call(cmd)
 
 

@@ -57,6 +57,11 @@ Prüfliste für die Test-VM: `docs/VM-TEST.md`.
 
 ## Start-ISO (iso/): einfachster Weg
 
+**Lizenzschlüssel:** Seit Basis 0.22.0-beta.87 fragt der Server beim ersten Start am Bildschirm nach dem Lizenzschlüssel
+(`PH-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`, ein Testschlüssel genügt) und lädt Praxisherz erst dann über den Lizenzserver. Ohne gültigen Schlüssel
+wird nichts installiert; die Abfrage wiederholt sich, bis ein Schlüssel passt. Der Schlüssel ist danach schon eingetragen
+(Einrichtung → Updates → Lizenz). Noch nicht an einem echten Rechner ausprobiert.
+
 Die kleine Start-ISO (rund 100–150 MB) liegt als Download im GitHub-Release **„start-iso“** (GitHub → Releases → „Start-ISO (neueste)“); sie wird
 von `.github/workflows/iso.yml` gebaut. Auf Windows reicht: Datei laden, mit Rufus oder balenaEtcher auf einen USB-Stick schreiben (oder an die VM hängen),
 davon starten.

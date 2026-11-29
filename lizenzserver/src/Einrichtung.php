@@ -36,7 +36,7 @@ final class Einrichtung {
      * Einstellungen prüfen und daten/config.php schreiben. $alt: bisherige Einstellungen (leer bei der ersten Einrichtung).
      * Leere Felder für Passwort und Token lassen den bisherigen Wert stehen. Liefert die neuen Einstellungen.
      */
-    public function speichern(array $alt, string $passwort, string $repo, string $token, string $adresse): array {
+    public function speichern(array $alt, string $passwort, string $repo, string $token, string $adresse, ?string $zahlung = null): array {
         $fehlt = array_filter(self::ERWEITERUNGEN, static fn($e) => !extension_loaded($e));
         if ($fehlt) throw new Fehler('Diese PHP-Erweiterungen fehlen: ' . implode(', ', $fehlt) . '. Bitte im Kundenmenü des Webspace einschalten.');
         $config = $alt;
@@ -59,6 +59,11 @@ final class Einrichtung {
         if ($adresse !== '') {
             if (!preg_match('#^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._/-]*)?$#D', $adresse)) throw new Fehler('Adresse ungültig (muss mit https:// beginnen).');
             $config['adresse'] = rtrim($adresse, '/');
+        }
+        // Bezahlung: '' = aus, 'test' = nachgestellter Zahlungsdienst zum Ausprobieren (bucht kein Geld). Ein echter Zahlungsdienst folgt (docs/ABO.md).
+        if ($zahlung !== null) {
+            if (!in_array($zahlung, ['', 'test'], true)) throw new Fehler('Unbekannte Einstellung für die Bezahlung.');
+            $config['zahlung'] = $zahlung;
         }
         if (!is_dir($this->daten) && !mkdir($this->daten, 0700, true)) throw new Fehler('Der Ordner „daten“ lässt sich nicht anlegen.');
         $datei = $this->daten . '/config.php';
@@ -107,7 +112,8 @@ final class Einrichtung {
                     throw new Fehler('Der Einrichtungscode stimmt nicht (Versuch ' . $n . ' von 10; danach wird die Datei gelöscht). Die Datei enthält ' . mb_strlen($code) . ' Zeichen. Tipp: einen Code nur aus Buchstaben ohne Umlaute und Ziffern verwenden.');
                 }
                 if ((string)($_POST['passwort'] ?? '') !== (string)($_POST['passwort2'] ?? '')) throw new Fehler('Die beiden Passwörter stimmen nicht überein.');
-                $neu = $this->speichern($config ?? [], (string)($_POST['passwort'] ?? ''), trim((string)($_POST['repo'] ?? '')), trim((string)($_POST['token'] ?? '')), trim((string)($_POST['adresse'] ?? '')));
+                $neu = $this->speichern($config ?? [], (string)($_POST['passwort'] ?? ''), trim((string)($_POST['repo'] ?? '')), trim((string)($_POST['token'] ?? '')), trim((string)($_POST['adresse'] ?? '')),
+                    isset($_POST['zahlung']) ? (string)$_POST['zahlung'] : null);
                 @unlink($this->daten . '/' . self::DATEI);
                 @unlink($this->daten . '/einrichtung.versuche');
                 echo $kopf . '<p class="ok" role="status">Der Lizenzserver ist eingerichtet. Die Datei mit dem Einrichtungscode wurde gelöscht.</p>'
@@ -130,6 +136,9 @@ final class Einrichtung {
             . '<label>GitHub-Repository <input name="repo" value="' . $wert('repo', isset($config['quelle']) ? substr((string)$config['quelle'], 7) : 'hau-si/praxisherz') . '"></label>'
             . '<label>GitHub-Zugang (Token) <input type="password" name="token" autocomplete="off"><small>Nur Lesen. Leer lassen, solange das Repository öffentlich ist' . ($erst ? '' : ' oder der Token bleiben soll') . '.</small></label>'
             . '<label>Adresse dieses Lizenzservers <input name="adresse" value="' . $wert('adresse', (string)($config['adresse'] ?? $vorschlag)) . '"></label>'
+            . '<label>Bezahlung (Abonnement) <select name="zahlung"><option value=""' . (($config['zahlung'] ?? '') === '' ? ' selected' : '') . '>aus – Schlüssel nur von Hand ausstellen</option>'
+            . '<option value="test"' . (($config['zahlung'] ?? '') === 'test' ? ' selected' : '') . '>Testmodus – nachgestellte Bezahlseite, es wird kein Geld abgebucht</option></select>'
+            . '<small>Ein echter Zahlungsdienst wird später angebunden.</small></label>'
             . '<button>Einrichten</button></form></main></body></html>';
     }
 }

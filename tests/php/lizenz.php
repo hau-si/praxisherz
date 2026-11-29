@@ -114,4 +114,98 @@ function test_ueberblick(): void {
     check(str_contains($b->get('/verwaltung/einrichtung')->body, 'Lizenz gültig'), 'Punkt im Einrichtungs-Überblick fehlt');
 }
 
+function test_preis_wie_auf_dem_lizenzserver(): void {
+    // Die Seite rechnet nur zur Anzeige; verbindlich ist der Lizenzserver. Beide Formeln müssen übereinstimmen.
+    require_once dirname(__DIR__, 2) . '/lizenzserver/src/Lizenzen.php';
+    require_once dirname(__DIR__, 2) . '/lizenzserver/src/Preis.php';
+    $P = 'Praxisherz\\Lizenzserver\\Preis';
+    check(Lizenz::GRUND_CENT === $P::GRUND_CENT && Lizenz::VIERTEL_CENT === $P::VIERTEL_CENT && Lizenz::JAHR_NACHLASS_PROZENT === $P::JAHR_NACHLASS_PROZENT, 'Preise weichen vom Lizenzserver ab');
+    check(array_map(fn($a) => $a[0], Lizenz::ANTEILE) === $P::ANTEILE, 'Stellenanteile weichen vom Lizenzserver ab');
+    foreach ([['voll' => 1], ['halb' => 1], ['voll' => 2, 'dreiviertel' => 1, 'halb' => 1, 'weiterbildung' => 1], ['dreiviertel' => 3, 'weiterbildung' => 9], ['voll' => 20, 'halb' => 7]] as $st) {
+        $voll = $st + ['voll' => 0, 'dreiviertel' => 0, 'halb' => 0, 'weiterbildung' => 0];
+        check(Lizenz::preisCent($voll) === $P::monat($st) && Lizenz::preisCent($voll, 'jahr') === $P::jahr($st), 'Preis weicht ab für ' . json_encode($st));
+        check(Lizenz::stellenText($voll) === $P::text($st), 'Text weicht ab: ' . Lizenz::stellenText($voll) . ' / ' . $P::text($st));
+    }
+    check(Lizenz::preisCent(['voll' => 2, 'dreiviertel' => 1, 'halb' => 1, 'weiterbildung' => 1]) === 8175 && Lizenz::euro(8175) === '81,75 €', 'Beispielpraxis kostet nicht 81,75 €');
+    problem(fn() => Lizenz::stellen(['weiterbildung' => '2']), 422, 'nur Weiterbildung angenommen');
+    problem(fn() => Lizenz::stellen(['voll' => '1x']), 422, 'keine Zahl angenommen');
+    check(Lizenz::stellen(['voll' => '2', 'halb' => '']) === ['voll' => 2, 'dreiviertel' => 0, 'halb' => 0, 'weiterbildung' => 0], 'Formularwerte');
+}
+
+function abo_stand(string $stand, array $mehr = []): array {
+    return gueltig(['typ' => 'voll', 'gueltig_bis' => time() + 35 * 86400, 'abo' => ['stand' => $stand, 'bezahlung' => true, 'stellen' => ['voll' => 2, 'dreiviertel' => 1, 'halb' => 1, 'weiterbildung' => 1],
+        'zahlweise' => 'monat', 'bezahlt_bis' => time() + 30 * 86400, 'preis_cent' => 8175, 'code' => 'ABCD2345', 'gutschrift_monate' => 1]] + $mehr);
+}
+
+function test_abo_seite_und_auftraege(): void {
+    // Ohne Abo: Formular zum Abschließen mit Rechner; Auftrag „start“ mit Stellen, Zahlweise, Code und Rücksprungadresse.
+    // Hat der Herausgeber keine Bezahlung eingerichtet, erscheint kein Formular (es bliebe ohne Wirkung).
+    [$b0] = admin_browser(liz_env(gueltig(['typ' => 'demo', 'gueltig_bis' => time() + 20 * 86400])));
+    check(!str_contains($b0->get('/verwaltung/lizenz')->body, 'Abo abschließen'), 'Abo-Formular ohne eingerichtete Bezahlung');
+    $env = liz_env(gueltig(['typ' => 'demo', 'gueltig_bis' => time() + 20 * 86400, 'abo' => ['stand' => '', 'bezahlung' => true]]));
+    [$b] = admin_browser($env);
+    $seite = $b->get('/verwaltung/lizenz')->body;
+    check(str_contains($seite, 'Abo abschließen') && str_contains($seite, 'data-abo-rechner') && str_contains($seite, 'name="voll"') && str_contains($seite, '39,00 € im Monat')
+        && str_contains($seite, 'Jährlich zahlen – 15 % günstiger') && str_contains($seite, 'in Weiterbildung kostenlos'), 'Formular „Abo abschließen“ unvollständig');
+    $felder = ['aktion' => 'abo-start', 'voll' => '2', 'dreiviertel' => '1', 'halb' => '1', 'weiterbildung' => '1', 'zahlweise' => 'jahr', 'code' => ' abcd2345 '];
+    check(str_contains($b->post('/verwaltung/lizenz', $felder)->body, 'bestätigen Sie') && !is_file($env->dir . '/anfragen/lizenz.json'), 'Abschluss ohne Bestätigung der Stellen');
+    check(str_contains($b->post('/verwaltung/lizenz', ['weiterbildung' => '3', 'voll' => '0', 'dreiviertel' => '0', 'halb' => '0', 'bestaetigt' => '1'] + $felder)->body, 'mindestens eine Ärztin'), 'nur Weiterbildung angenommen');
+    check(str_contains($b->post('/verwaltung/lizenz', ['code' => 'x y', 'bestaetigt' => '1'] + $felder)->body, 'Empfehlungscode'), 'ungültiger Empfehlungscode angenommen');
+    $r = $b->post('/verwaltung/lizenz', $felder + ['bestaetigt' => '1']);
+    $req = json_decode((string)file_get_contents($env->dir . '/anfragen/lizenz.json'), true);
+    check($r->status === 303 && $req === ['action' => 'abo', 'art' => 'start', 'daten' => ['stellen' => ['voll' => 2, 'dreiviertel' => 1, 'halb' => 1, 'weiterbildung' => 1], 'zahlweise' => 'jahr',
+        'code' => 'ABCD2345', 'zurueck' => 'https://kienzle.example.org/verwaltung/lizenz']], 'Auftrag „start“ falsch: ' . json_encode($req));
+    check(str_contains(implode("\n", $env->audit->recent()), 'lizenz-abo-start'), 'nicht protokolliert');
+    unlink($env->dir . '/anfragen/lizenz.json');
+    // Ergebnis des Dienstes: Knopf zur Bezahlseite (nur https), Fehlermeldung
+    file_put_contents(Lizenz::$state . '/abo.json', json_encode(['art' => 'start', 'zeit' => time(), 'ok' => true, 'url' => 'https://lizenz.example.org/zahlung/test?l=1&p=abc', 'fehler' => '']));
+    $seite = $b->get('/verwaltung/lizenz')->body;
+    check(str_contains($seite, 'href="https://lizenz.example.org/zahlung/test?l=1&amp;p=abc" target="_blank" rel="noopener noreferrer"') && str_contains($seite, 'Zur Bezahlseite'), 'Knopf zur Bezahlseite fehlt');
+    foreach (['javascript:alert(1)', 'http://unsicher.example.org/x', 'https://x.example.org/"><script>'] as $boese) {
+        file_put_contents(Lizenz::$state . '/abo.json', json_encode(['art' => 'start', 'zeit' => time(), 'ok' => true, 'url' => $boese, 'fehler' => '']));
+        check(!str_contains($b->get('/verwaltung/lizenz')->body, 'Zur Bezahlseite'), 'unsichere Adresse als Knopf gezeigt: ' . $boese);
+    }
+    file_put_contents(Lizenz::$state . '/abo.json', json_encode(['art' => 'start', 'zeit' => time(), 'ok' => false, 'url' => '', 'fehler' => 'Der Empfehlungscode ist nicht bekannt.']));
+    check(str_contains($b->get('/verwaltung/lizenz')->body, 'Der Empfehlungscode ist nicht bekannt.'), 'Fehlermeldung des Lizenzservers fehlt');
+    file_put_contents(Lizenz::$state . '/abo.json', json_encode(['art' => 'start', 'zeit' => time() - 3600, 'ok' => false, 'url' => '', 'fehler' => 'alt']));
+    check(!str_contains($b->get('/verwaltung/lizenz')->body, 'role="alert">alt<'), 'altes Ergebnis wird noch gezeigt');
+
+    // Laufendes Abo (Entwurf C): Zustand oben, drei Kacheln, Rechner zum Aufklappen, Empfehlungscode, Gratismonat.
+    file_put_contents(Lizenz::$state . '/status.json', json_encode(abo_stand('aktiv')));
+    @unlink(Lizenz::$state . '/abo.json');
+    $seite = $b->get('/verwaltung/lizenz')->body;
+    foreach (['Abo aktiv – 81,75 € im Monat', '3,25 Stellen (2 Vollzeit, 1 Dreiviertel, 1 Halbtags, 1 in Weiterbildung kostenlos)', 'class="abo-kacheln"', 'Abo pausieren', 'Zahlung und Rechnungen',
+              'id="abo-stellen"', 'ABCD2345', '1 Gratismonat gutgeschrieben', 'value="abo-pause"', 'value="abo-portal"', 'value="abo-aendern"'] as $teil) {
+        check(str_contains($seite, $teil), 'Abo-Seite ohne „' . $teil . '“');
+    }
+    check(!str_contains($seite, 'Abo abschließen') && !str_contains($seite, 'lizenz-hinweis'), 'laufendes Abo zeigt das Abschlussformular oder einen Hinweis');
+    $b->post('/verwaltung/lizenz', ['aktion' => 'abo-aendern', 'voll' => '3', 'dreiviertel' => '0', 'halb' => '0', 'weiterbildung' => '0', 'bestaetigt' => '1']);
+    check(json_decode((string)file_get_contents($env->dir . '/anfragen/lizenz.json'), true) === ['action' => 'abo', 'art' => 'aendern', 'daten' => ['stellen' => ['voll' => 3, 'dreiviertel' => 0, 'halb' => 0, 'weiterbildung' => 0]]], 'Auftrag „ändern“');
+    unlink($env->dir . '/anfragen/lizenz.json');
+    $b->post('/verwaltung/lizenz', ['aktion' => 'abo-pause']);
+    check(json_decode((string)file_get_contents($env->dir . '/anfragen/lizenz.json'), true) === ['action' => 'abo', 'art' => 'pause', 'daten' => ['pause' => true]], 'Auftrag „Pause“');
+    unlink($env->dir . '/anfragen/lizenz.json');
+    $b->post('/verwaltung/lizenz', ['aktion' => 'abo-portal']);
+    check(json_decode((string)file_get_contents($env->dir . '/anfragen/lizenz.json'), true)['daten'] === ['zurueck' => 'https://kienzle.example.org/verwaltung/lizenz'], 'Auftrag „Portal“');
+    unlink($env->dir . '/anfragen/lizenz.json');
+}
+
+function test_pausiertes_abo_sperrt_sofort(): void {
+    // Lizenz dem Datum nach gültig, Abo pausiert: sofort gesperrt (ohne 21 Tage Frist), Telefon und Fax frei, Fortsetzen angeboten.
+    $env = liz_env(abo_stand('pausiert', ['status' => 'pausiert']));
+    $l = new Lizenz($env->db);
+    check($l->stand()['zustand'] === 'gesperrt' && $l->gesperrt('kasse') && !$l->gesperrt('telefon') && !$l->gesperrt('fax') && str_contains($l->hinweis(), 'bis das Abo fortgesetzt wird'), 'Pause sperrt nicht sofort');
+    [$b] = admin_browser($env);
+    check($b->get('/_auth/kasse')->status === 403, 'Modul trotz Pause erreichbar');
+    $seite = $b->get('/verwaltung/lizenz')->body;
+    check(str_contains($seite, 'Abo pausiert – Module gesperrt') && str_contains($seite, 'value="abo-fortsetzen"') && str_contains($seite, 'Abo fortsetzen') && !str_contains($seite, 'value="abo-pause"'), 'Seite im pausierten Zustand');
+    check(str_contains($b->get('/gesperrt')->body, 'Solange es pausiert ist'), 'Erklärseite bei Pause');
+    $b->post('/verwaltung/lizenz', ['aktion' => 'abo-fortsetzen']);
+    check(json_decode((string)file_get_contents($env->dir . '/anfragen/lizenz.json'), true) === ['action' => 'abo', 'art' => 'pause', 'daten' => ['pause' => false]], 'Auftrag „Fortsetzen“');
+    // Ohne Schlüssel kein Abo
+    $env2 = liz_env(['eingerichtet' => true, 'status' => 'keiner', 'ablauf' => time() - 60, 'schluessel' => '']);
+    [$b2] = admin_browser($env2);
+    check(str_contains($b2->post('/verwaltung/lizenz', ['aktion' => 'abo-start', 'voll' => '1', 'dreiviertel' => '0', 'halb' => '0', 'weiterbildung' => '0', 'bestaetigt' => '1'])->body, 'zuerst einen Lizenzschlüssel'), 'Abo ohne Schlüssel');
+}
+
 run_tests();

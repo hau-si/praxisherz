@@ -1,5 +1,15 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.5
+
+- **Abonnement (ohne echten Zahlungsdienst):** `src/Abos.php` hält je Lizenz Stellen, Zahlweise, Stand, bezahlten Zeitraum und einen Empfehlungscode; eine gemeldete Zahlung
+  verlängert die Lizenz bis zum bezahlten Ende plus 5 Tage (ein Testschlüssel wird dabei zum Vollschlüssel). Stellen ändern, Pausieren (die Lizenz meldet dann „pausiert“),
+  Fortsetzen, Kündigung. Praxis wirbt Praxis: nach drei bezahlten Monaten der geworbenen Praxis bekommen beide einen Gratismonat gutgeschrieben, je geworbener Praxis einmal.
+- Anfragen der Praxisserver: `POST /v1/abo/start|aendern|pause|portal` (auch mit abgelaufener oder pausierter Lizenz). Die signierte Antwort der Lizenzprüfung enthält die Abo-Auskunft.
+- **Testmodus der Bezahlung** (`/einrichten` → „Bezahlung“): nachgestellte Bezahlseite `/zahlung/test`, bucht kein Geld; jeder Klick auf „Zahlung bestätigen“ zählt als bezahlte Rechnung.
+  Ein echter Zahlungsdienst ist noch nicht angebunden (`src/Zahlung.php` ist die Schnittstelle dafür). Die Verwaltung zeigt je Schlüssel den Abo-Stand.
+- Mit Tests geprüft, nicht auf dem echten Webspace.
+
 ## 0.1.0-beta.4
 
 - **Vorbereitung des Abonnements:** Preisberechnung `src/Preis.php` (39,00 € im Monat mit der ersten Arztstelle, jede weitere Stelle 19,00 € anteilig, Weiterbildung

@@ -1,7 +1,8 @@
 # Abonnement im Programm – Plan
 
-Stand 29.11.2026. Entscheidungen des Nutzers. **Gebaut ist davon bisher nur die Preisberechnung** (`lizenzserver/src/Preis.php`) und der
-Lizenztext; der Rest ist geplant und braucht ein Konto beim Zahlungsdienst.
+Stand 29.11.2026. Entscheidungen des Nutzers. **Gebaut (Basis 0.22.0-beta.87, Lizenzserver 0.1.0-beta.5):** Preisberechnung, Abo-Daten und
+-Abläufe auf dem Lizenzserver, die Abo-Seite nach Entwurf C, Pause, Empfehlung – alles mit einem **nachgestellten Zahlungsdienst** (Testmodus, bucht kein Geld).
+**Es fehlt** die Anbindung eines echten Zahlungsdienstes; sie braucht ein Konto dort.
 
 ## Entscheidungen
 
@@ -40,10 +41,10 @@ Praxisserver (Seite Lizenz)        Lizenzserver                       Zahlungsdi
 ## Bausteine und Reihenfolge
 
 1. **Erledigt:** Preisberechnung `lizenzserver/src/Preis.php` (in Cent und Viertelstellen, mit Tests), Lizenztext „kostenpflichtig“.
-2. Lizenzserver: Abo-Daten je Lizenz (Stellen, Zahlweise, Status, Empfehlungscode, Kundennummer beim Zahlungsdienst), Anbindung des Zahlungsdienstes
+2. **Erledigt bis auf den echten Zahlungsdienst** (`Abos.php`, `Zahlung.php` mit `ZahlungTest`). Lizenzserver: Abo-Daten je Lizenz (Stellen, Zahlweise, Status, Empfehlungscode, Kundennummer beim Zahlungsdienst), Anbindung des Zahlungsdienstes
    (Bezahlvorgang anlegen, Meldungen mit geprüfter Signatur annehmen, Kundenportal, Pause, Stückzahl ändern, Gutschrift), Abo-Stand in der signierten Antwort.
    Zugangsdaten des Zahlungsdienstes über `/einrichten`. Tests mit nachgestelltem Zahlungsdienst.
-3. Basis: Seite nach Entwurf C, Rechner (dieselbe Formel wie `Preis.php`; ein Test hält beide gleich), Aufträge über den Dienst `kienzle-lizenz`
+3. **Erledigt.** Basis: Seite nach Entwurf C, Rechner (dieselbe Formel wie `Preis.php`; ein Test hält beide gleich), Aufträge über den Dienst `kienzle-lizenz`
    (die Weboberfläche selbst hat kein Netz), Status `pausiert`.
 4. Internetseite für Bestellung und Testschlüssel, Neuinstallation mit Schlüsseleingabe am Bildschirm.
 

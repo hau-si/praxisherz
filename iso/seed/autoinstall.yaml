@@ -33,6 +33,8 @@ autoinstall:
     - mkdir -p /target/usr/share/kienzle-iso/release-keys /target/usr/local/sbin
     - echo '@@SCHLUESSEL_B64@@' | base64 -d | tar -xz -C /target/usr/share/kienzle-iso/release-keys
     - echo '@@HOLEN_B64@@' | base64 -d > /target/usr/local/sbin/kienzle-holen
+    - mkdir -p /target/usr/share/kienzle-iso/lizenz
+    - echo '@@LIZENZ_B64@@' | base64 -d > /target/usr/share/kienzle-iso/lizenz/server.json
     - chmod 0755 /target/usr/local/sbin/kienzle-holen
     - |
       set -e
@@ -48,6 +50,8 @@ autoinstall:
       Description=Praxisherz: Erstinstallation (Download und Installer der Basis)
       After=network-online.target
       Wants=network-online.target
+      # Fragt am Bildschirm (erste Konsole) nach dem Lizenzschlüssel; die Anmeldung dort erscheint erst danach.
+      Before=getty@tty1.service
       ConditionPathExists=!/var/lib/kienzle/core/core.sqlite
 
       [Service]
@@ -56,8 +60,12 @@ autoinstall:
       ExecStart=/bin/sh -c 'exec /usr/bin/python3 /usr/local/sbin/kienzle-holen $KIENZLE_OPTIONEN --name "$(hostname)"'
       Restart=on-failure
       RestartSec=120
-      StandardOutput=journal+console
-      TimeoutStartSec=3600
+      StandardInput=tty
+      StandardOutput=tty
+      StandardError=journal+console
+      TTYPath=/dev/tty1
+      TTYReset=yes
+      TimeoutStartSec=infinity
 
       [Install]
       WantedBy=multi-user.target

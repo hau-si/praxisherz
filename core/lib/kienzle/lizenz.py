@@ -33,7 +33,9 @@ REQUEST = Path(E('KIENZLE_LIZENZ_REQUEST', '/var/lib/kienzle/core/anfragen/lizen
 VERSION_FILE = Path(E('KIENZLE_LIZENZ_VERSION', '/opt/kienzle/core/current/VERSION'))
 FORMAT = 'praxisherz-lizenz-1'
 MUSTER = re.compile(r'PH(-[A-HJ-NP-Z2-9]{5}){5}')
-STATUS = ('gueltig', 'abgelaufen', 'gesperrt', 'anderer-server', 'unbekannt')
+STATUS = ('gueltig', 'abgelaufen', 'gesperrt', 'anderer-server', 'unbekannt', 'pausiert')
+ABO_ARTEN = ('start', 'aendern', 'pause', 'portal')
+ANTEILE = ('voll', 'dreiviertel', 'halb', 'weiterbildung')
 TAG = 86400
 GUELTIGKEIT = 31 * TAG      # so lange zählt eine gültige Antwort
 ABSTAND = 30 * TAG          # so oft wird im Normalfall geprüft
@@ -170,7 +172,22 @@ def abfragen() -> dict:
     if abs(d['geprueft'] - time.time()) > 2 * TAG:
         raise Fehler('Uhrzeit dieses Servers weicht stark von der des Lizenzservers ab.')
     typ = d.get('typ') if d.get('typ') in ('demo', 'voll') else ''
-    return {'status': d['status'], 'praxis': str(d.get('praxis', ''))[:120], 'typ': typ, 'gueltig_bis': max(0, d['gueltig_bis'])}
+    return {'status': d['status'], 'praxis': str(d.get('praxis', ''))[:120], 'typ': typ, 'gueltig_bis': max(0, d['gueltig_bis']), 'abo': _abo(d.get('abo'))}
+
+
+def _abo(a) -> dict:
+    """Abo-Auskunft aus der signierten Antwort, auf bekannte Felder und Formen beschränkt (docs/ABO.md)."""
+    if not isinstance(a, dict):
+        return {}
+    stellen = a.get('stellen') if isinstance(a.get('stellen'), dict) else {}
+
+    def zahl(v, hoch):
+        return v if isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= hoch else 0
+    return {'stand': a.get('stand') if a.get('stand') in ('offen', 'aktiv', 'pausiert', 'gekuendigt') else '', 'bezahlung': a.get('bezahlung') is True,
+            'stellen': {k: zahl(stellen.get(k), 99) for k in ANTEILE} if stellen else {},
+            'zahlweise': 'jahr' if a.get('zahlweise') == 'jahr' else 'monat', 'bezahlt_bis': zahl(a.get('bezahlt_bis'), 2 ** 40), 'preis_cent': zahl(a.get('preis_cent'), 10 ** 8),
+            'code': a.get('code') if isinstance(a.get('code'), str) and re.fullmatch(r'[A-Z0-9]{4,16}', a['code']) else '',
+            'gutschrift_monate': zahl(a.get('gutschrift_monate'), 999)}
 
 
 def _ablauf(s: dict) -> int:
@@ -189,13 +206,13 @@ def pruefen(erzwingen: bool = False) -> dict:
         s = {'eingerichtet': False, 'zeit': now}
         _schreiben(STATE / 'status.json', json.dumps(s), 0o644)
         return s
-    s = {k: alt[k] for k in ('status', 'praxis', 'typ', 'gueltig_bis', 'geprueft', 'seit', 'beginn', 'versucht', 'fehler') if k in alt}
+    s = {k: alt[k] for k in ('status', 'praxis', 'typ', 'gueltig_bis', 'geprueft', 'seit', 'beginn', 'versucht', 'fehler', 'abo') if k in alt}
     s.update(eingerichtet=True, frist_tage=FRIST // TAG)
     s.setdefault('beginn', now)          # ab hier läuft die Frist, solange kein Schlüssel eingetragen ist
     key = schluessel()
     s['schluessel'] = 'PH-…-' + key[-5:] if key else ''
     if not key:
-        for k in ('status', 'praxis', 'typ', 'gueltig_bis', 'geprueft', 'seit', 'fehler'):
+        for k in ('status', 'praxis', 'typ', 'gueltig_bis', 'geprueft', 'seit', 'fehler', 'abo'):
             s.pop(k, None)
         s['status'] = 'keiner'
     else:
@@ -270,6 +287,29 @@ def handle() -> None:
             pruefen(erzwingen=True)
         elif req.get('action') == 'pruefen':
             pruefen(erzwingen=True)
+        elif req.get('action') == 'abo' and req.get('art') in ABO_ARTEN and isinstance(req.get('daten'), dict):
+            abo(req['art'], req['daten'])
+
+
+def abo(art: str, daten: dict) -> dict:
+    """Abo-Auftrag der Lizenzseite an den Lizenzserver geben (docs/ABO.md): start | aendern | pause | portal. Das Ergebnis (bei start und portal die
+    Adresse der Bezahlseite bzw. des Kundenportals, sonst nur ok oder die Fehlermeldung) steht danach in abo.json; anschließend wird die Lizenz neu geprüft."""
+    ergebnis = {'art': art, 'zeit': int(time.time()), 'ok': False, 'url': '', 'fehler': ''}
+    try:
+        if not eingerichtet() or not schluessel():
+            raise Fehler('Kein Lizenzschlüssel eingetragen.')
+        antwort = json.loads(_anfrage(f'/v1/abo/{art}', json.dumps(daten).encode(), 16384))
+        url = antwort.get('url', '') if isinstance(antwort, dict) else ''
+        # Nur https-Adressen des Lizenzservers oder eines Zahlungsdienstes weiterreichen; die Seite zeigt sie als Link.
+        test = bool(E('KIENZLE_LIZENZ_TEST_HTTP')) and isinstance(url, str) and url.startswith('http://127.0.0.1:')
+        if url and not (isinstance(url, str) and len(url) < 2000 and (url.startswith('https://') or test)):
+            raise Fehler('Der Lizenzserver hat eine ungültige Adresse geliefert.')
+        ergebnis.update(ok=True, url=url or '')
+    except (Fehler, ValueError) as e:
+        ergebnis['fehler'] = str(e)[:300] if isinstance(e, Fehler) else 'Antwort des Lizenzservers nicht lesbar.'
+    _schreiben(STATE / 'abo.json', json.dumps(ergebnis, ensure_ascii=False), 0o644)
+    pruefen(erzwingen=True)
+    return ergebnis
 
 
 class Quelle:

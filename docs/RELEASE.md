@@ -1,5 +1,20 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.87
+
+- **Neu: Abonnement auf der Lizenzseite** (Einrichtung → Updates → Reiter „Lizenz“; Entwurf C, Plan `docs/ABO.md`). Oben der Zustand („Abo aktiv – … im Monat“), darunter drei Kacheln
+  **Stellen ändern**, **Abo pausieren/fortsetzen**, **Zahlung und Rechnungen**; der Rechner (je Stellenanteil − und +, Preis läuft mit) klappt auf. Ohne Abo: „Abo abschließen“ mit
+  Rechner, Zahlweise (monatlich oder jährlich mit 15 % Nachlass), Empfehlungscode und Bestätigung der Stellen. Preis: 39,00 € im Monat mit der ersten Arztstelle, jede weitere Stelle
+  19,00 € (Teilzeit anteilig), in Weiterbildung kostenlos. Verbindlich rechnet der Lizenzserver; die Seite zeigt den Knopf zur Bezahlseite des Zahlungsdienstes.
+  Das Formular erscheint nur, wenn auf dem Lizenzserver eine Bezahlung eingerichtet ist (derzeit nur der **Testmodus ohne echtes Geld**).
+- **Pausiertes Abo sperrt sofort** (ohne 21 Tage Frist): Module gesperrt, Telefon, Fax und Verwaltung laufen, Daten bleiben; „Fortsetzen“ schaltet wieder frei.
+- **Neuinstallation mit Lizenzschlüssel am Bildschirm:** Die Start-ISO bringt die Adressen des Lizenzservers mit; beim ersten Start fragt der Server auf der ersten Konsole nach dem
+  Lizenzschlüssel (so lange, bis einer passt), legt ihn mit der Server-Kennung nach `/etc/kienzle/lizenz` und lädt Praxisherz über den Lizenzserver (`iso/holen.py`, Optionen
+  `--lizenz`, `--lizenz-server`, `--ohne-lizenz`). Damit geht die Installation auch aus dem privaten Repository.
+- Dienst `kienzle-lizenz`: Abo-Aufträge (start, aendern, pause, portal) an den Lizenzserver, Ergebnis in `abo.json`; Abo-Auskunft aus der signierten Antwort in `status.json`.
+- Mit Tests geprüft (auch von Ende zu Ende: Lizenzserver ↔ Dienst ↔ nachgestellte Bezahlseite; Rechner und Seite im Browser bei 1360 und 390 px). **Nicht geprüft:** auf der VM,
+  mit dem echten Lizenzserver, mit einem echten Zahlungsdienst; die Schlüsselabfrage der Start-ISO wurde **nicht gebootet**.
+
 ## 0.22.0-beta.86
 
 - **Lizenz geändert (Entscheidung des Nutzers vom 29.11.2026): kostenpflichtig, ohne Beschränkung auf Praxisformen.** Die „Nutzungslizenz von Praxisherz“

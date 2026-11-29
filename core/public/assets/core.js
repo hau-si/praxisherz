@@ -841,3 +841,42 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   // Zähler und Reihenfolge ändern sich nachträglich (Hinweis-Abfrage, Ziehen): Seitenleiste beobachten.
   if (window.MutationObserver) new MutationObserver(abgleichen).observe(seite.querySelector('nav.menu') || seite, { childList: true, subtree: true });
 })();
+
+// Abo-Rechner auf der Lizenzseite: − und + je Stellenanteil, Preis und Stellen laufen mit (dieselbe Formel wie Lizenz::preisCent).
+(function () {
+  function euro(cent) { return (cent / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' €'; }
+  document.querySelectorAll('[data-abo-rechner]').forEach(function (r) {
+    var form = r.closest('form'), felder = r.querySelectorAll('input[type=number]');
+    var grund = +r.dataset.grund, viertelPreis = +r.dataset.viertel, nachlass = +r.dataset.nachlass;
+    function rechnen() {
+      var viertel = 0, teile = [];
+      felder.forEach(function (f) {
+        var n = Math.max(0, Math.min(99, parseInt(f.value, 10) || 0));
+        viertel += n * (+f.dataset.je);
+        var name = (r.querySelector('label[for="' + f.id + '"] strong') || {}).textContent || '';
+        if (n > 0) teile.push(n + ' ' + (+f.dataset.je === 0 ? 'in Weiterbildung kostenlos' : name));
+      });
+      var jahr = form && form.querySelector('input[name=zahlweise][value=jahr]:checked, input[type=hidden][name=zahlweise][value=jahr]');
+      var weitere = Math.max(0, viertel - 4);
+      var j = function (c) { return Math.floor(c * 12 * (100 - nachlass) / 100); };
+      var cent = jahr ? j(grund) + weitere * j(viertelPreis) : grund + weitere * viertelPreis;
+      var p = r.querySelector('[data-abo-preis]'), s = r.querySelector('[data-abo-stellen]');
+      if (p) p.textContent = euro(cent) + (jahr ? ' im Jahr' : ' im Monat');
+      var zahl = (viertel / 4).toFixed(2).replace('.', ',').replace(/,?0+$/, '');
+      if (s) s.textContent = zahl + (viertel === 4 ? ' Stelle' : ' Stellen') + (teile.length ? ' (' + teile.join(', ') + ')' : '');
+    }
+    r.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-abo-minus], [data-abo-plus]');
+      if (!b) return;
+      var f = b.parentNode.querySelector('input');
+      f.value = Math.max(0, Math.min(99, (parseInt(f.value, 10) || 0) + (b.hasAttribute('data-abo-plus') ? 1 : -1)));
+      rechnen();
+    });
+    r.addEventListener('input', rechnen);
+    if (form) form.querySelectorAll('[data-abo-zahlweise]').forEach(function (z) { z.addEventListener('change', rechnen); });
+  });
+  // Sprung von der Kachel „Stellen ändern“: den Rechner aufklappen.
+  document.querySelectorAll('a[href="#abo-stellen"]').forEach(function (a) {
+    a.addEventListener('click', function () { var d = document.getElementById('abo-stellen'); if (d) d.open = true; });
+  });
+})();

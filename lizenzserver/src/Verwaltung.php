@@ -93,6 +93,16 @@ final class Verwaltung {
             . '<button class="klein ' . $klasse . '">' . self::h($text) . '</button></form>';
     }
 
+    /** Abo-Angaben zu einer Lizenz (nur wenn eines begonnen wurde): Stand, Stellen, Preis, Empfehlungscode. */
+    private function aboZeile(int $id): string {
+        $a = $this->lizenzen->abo ? ($this->lizenzen->abo)($id) : null;
+        if (!$a || $a['stand'] === '') return '';
+        $namen = ['offen' => 'Abo begonnen', 'aktiv' => 'Abo aktiv', 'pausiert' => 'Abo pausiert', 'gekuendigt' => 'Abo gekündigt'];
+        $stellen = (array)$a['stellen'];
+        return '<br><small>' . self::h($namen[$a['stand']] ?? $a['stand']) . ($stellen ? ' · ' . self::h(Preis::text($stellen)) . ' · ' . self::h(Preis::euro((int)$a['preis_cent'])) . ($a['zahlweise'] === 'jahr' ? ' im Jahr' : ' im Monat') : '')
+            . ' · Code ' . self::h((string)$a['code']) . ($a['gutschrift_monate'] > 0 ? ' · ' . (int)$a['gutschrift_monate'] . ' Gratismonat(e) offen' : '') . '</small>';
+    }
+
     private function uebersicht(string $neu): string {
         $out = '';
         if ($neu !== '') {
@@ -112,7 +122,7 @@ final class Verwaltung {
             $stand = (int)$l['gesperrt'] ? '<span class="marke rot">gesperrt</span>' : ($abgelaufen ? '<span class="marke gelb">abgelaufen</span>' : '<span class="marke gruen">gültig</span>');
             $zeilen .= '<tr><td><strong>' . self::h($l['praxis']) . '</strong>' . ($l['notiz'] !== '' ? '<br><small>' . self::h($l['notiz']) . '</small>' : '') . '</td>'
                 . '<td>' . ($l['typ'] === 'demo' ? 'Demo' : 'Voll') . '<br><small>…-' . self::h($l['kurz']) . '</small></td>'
-                . '<td>' . $stand . '<br><small>bis ' . ((int)$l['gueltig_bis'] ? self::datum((int)$l['gueltig_bis']) : 'unbefristet') . '</small></td>'
+                . '<td>' . $stand . '<br><small>bis ' . ((int)$l['gueltig_bis'] ? self::datum((int)$l['gueltig_bis']) : 'unbefristet') . '</small>' . $this->aboZeile($id) . '</td>'
                 . '<td><small>' . ($l['server'] !== '' ? 'Server ' . self::h(substr($l['server'], 0, 8)) . '…<br>zuletzt ' . self::datum((int)$l['zuletzt']) . ($l['version'] !== '' ? ', Basis ' . self::h($l['version']) : '') : 'noch nicht benutzt') . '</small></td>'
                 . '<td class="knoepfe"><form method="post" action="' . $this->ziel() . '">' . $this->csrf() . '<input type="hidden" name="aktion" value="verlaengern"><input type="hidden" name="id" value="' . $id . '">'
                 . '<input type="date" name="bis" aria-label="Gültig bis" value="' . ((int)$l['gueltig_bis'] ? (new \DateTimeImmutable('@' . $l['gueltig_bis']))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('Y-m-d') : '') . '"><button class="klein">Datum setzen</button></form>'
