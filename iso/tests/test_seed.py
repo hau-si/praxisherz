@@ -27,6 +27,17 @@ class Seed(unittest.TestCase):
             if isinstance(c, str) and '\n' in c:
                 self.assertEqual(subprocess.run(['bash', '-n'], input=c, text=True, capture_output=True).returncode, 0)
 
+    def test_lizenzabfrage_am_bildschirm(self):
+        """Die Erstinstallation fragt auf der ersten Konsole nach dem Lizenzschlüssel; die Adressen des Lizenzservers kommen mit auf das System."""
+        text = (ISO / 'seed' / 'autoinstall.yaml').read_text()
+        for teil in ('Before=getty@tty1.service', 'StandardInput=tty', 'TTYPath=/dev/tty1', 'TimeoutStartSec=infinity', '/target/usr/share/kienzle-iso/lizenz/server.json'):
+            self.assertIn(teil, text)
+        with tempfile.TemporaryDirectory() as t:
+            erzeugen_seed.erzeugen(Path(t))
+            daten = (Path(t) / 'user-data').read_text()
+        zeile = next(z for z in daten.splitlines() if 'kienzle-iso/lizenz/server.json' in z and 'base64 -d' in z)
+        self.assertIn('lizenz.praxisherz.de', base64.b64decode(zeile.split("'")[1]).decode())
+
     def test_startzeile_wird_in_optionen_uebersetzt(self):
         a = yaml.safe_load((ISO / 'seed' / 'autoinstall.yaml').read_text())['autoinstall']
         skript = next(c for c in a['late-commands'] if isinstance(c, str) and c.startswith('set -e'))

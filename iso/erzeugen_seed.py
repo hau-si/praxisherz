@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Erzeugt user-data und meta-data für die Start-ISO: Vorlage seed/autoinstall.yaml mit eingebettetem holen.py und den Release-Schlüsseln.
+"""Erzeugt user-data und meta-data für die Start-ISO: Vorlage seed/autoinstall.yaml mit eingebettetem holen.py, den Release-Schlüsseln
+und den Adressen des Lizenzservers (installer/lizenz/server.json).
 
   erzeugen_seed.py AUSGABEORDNER
 """
@@ -32,6 +33,8 @@ def erzeugen(ziel: Path) -> None:
     text = (HIER / 'seed' / 'autoinstall.yaml').read_text(encoding='utf-8')
     b64 = lambda b: base64.b64encode(b).decode('ascii')  # noqa: E731
     text = text.replace('@@HOLEN_B64@@', b64((HIER / 'holen.py').read_bytes())).replace('@@SCHLUESSEL_B64@@', b64(schluessel_tgz()))
+    # Adressen des Lizenzservers: Mit ihnen fragt die Erstinstallation am Bildschirm nach dem Lizenzschlüssel und lädt über den Lizenzserver.
+    text = text.replace('@@LIZENZ_B64@@', b64((HIER.parent / 'installer' / 'lizenz' / 'server.json').read_bytes()))
     if '@@' in text:
         raise SystemExit('Platzhalter in der Vorlage nicht ersetzt.')
     ziel.mkdir(parents=True, exist_ok=True)

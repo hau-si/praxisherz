@@ -31,8 +31,17 @@ def archiv(dateien: dict, prefix: str = '') -> bytes:
 
 class Schein(http.server.BaseHTTPRequestHandler):
     routen: dict = {}
+    lizenz: dict = {}       # gültiger Schlüssel -> gebundene Server-Kennung ('' = noch frei)
 
     def do_GET(self):
+        if self.path.startswith('/v1/'):       # nachgestellter Lizenzserver: nur mit gültigem Schlüssel und derselben Server-Kennung
+            key, sid = self.headers.get('X-Praxisherz-Lizenz', ''), self.headers.get('X-Praxisherz-Server', '')
+            if key not in self.lizenz or self.lizenz[key] not in ('', sid):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(json.dumps({'fehler': 'Lizenz nicht gültig (unbekannt).'}).encode())
+                return
+            self.lizenz[key] = sid
         d = self.routen.get(self.path.split('?')[0])
         self.send_response(200 if d is not None else 404)
         self.end_headers()
@@ -143,6 +152,74 @@ class Holen(unittest.TestCase):
             holen.holen = orig
         self.assertEqual(rc, 0)
         self.assertTrue((ziel / 'installer' / 'install.sh').is_file())
+
+    def test_lizenzserver_mit_schluessel_am_bildschirm(self):
+        """Privates Repository: Abfrage am Bildschirm, bis der Schlüssel passt; Schlüssel und Server-Kennung landen in /etc/kienzle/lizenz."""
+        gut, falsch = 'PH-ABCDE-FGHJK-LMNPQ-RSTUV-WXYZ2', 'PH-AAAAA-AAAAA-AAAAA-AAAAA-AAAAA'
+        Schein.lizenz = {gut: ''}
+        rel = self.release('1.5.0', signiert=True)
+        liste = [{'part': 'core', 'version': '1.5.0', 'prerelease': False, 'assets': {a['name']: 'https://lizenz.example.org/v1/datei/core-v1.5.0/' + a['name'] for a in rel['assets']}},
+                 {'part': 'kasse', 'version': '9.9.9', 'prerelease': False, 'assets': {}}]
+        Schein.routen['/v1/releases'] = json.dumps(liste).encode()
+        for a in rel['assets']:
+            Schein.routen['/v1/datei/core-v1.5.0/' + a['name']] = Schein.routen['/dl/' + a['name']]
+        etc = Path(self.tmp.name) / 'etc-lizenz'
+        eingaben, meldungen = iter(['unsinn', falsch, ' ph-abcde-fghjk-lmnpq-rstuv-wxyz2 ']), []
+        quelle = holen.schluessel_fragen([self.base], eingabe=lambda _: next(eingaben), ausgabe=meldungen.append, ordner=etc)
+        self.assertEqual(quelle.schluessel, gut)
+        self.assertIn('nicht die richtige Form', ' '.join(meldungen))
+        self.assertIn('Lizenz nicht gültig', ' '.join(meldungen))
+        self.assertEqual((etc / 'schluessel').read_text().strip(), gut)
+        self.assertEqual((etc / 'schluessel').stat().st_mode & 0o777, 0o600)
+        kennung = (etc / 'server-id').read_text().strip()
+        self.assertRegex(kennung, r'^[0-9a-f]{32}$')
+        self.assertEqual(Schein.lizenz[gut], kennung, 'der Schlüssel muss an diese Server-Kennung gebunden sein')
+        ziel = Path(self.tmp.name) / 'lz'
+        info = holen.release_holen('stabil', False, self.keys, ziel, quelle)
+        self.assertIn('Basis 1.5.0, signiert, über den Lizenzserver', info)
+        self.assertEqual((ziel / 'core' / 'VERSION').read_text(), '1.5.0')
+        # Zweiter Start: Schlüssel ist gespeichert, keine Frage mehr; Kennung bleibt dieselbe.
+        q2 = holen.schluessel_fragen([self.base], eingabe=lambda _: self.fail('darf nicht fragen'), ausgabe=meldungen.append, ordner=etc)
+        self.assertEqual((q2.schluessel, q2.kennung), (gut, kennung))
+        # Fremde Adresse in der Liste führt nirgendwo anders hin; Adressen außerhalb des Musters werden abgelehnt.
+        with self.assertRaises(holen.Fehler):
+            quelle.datei('https://example.org/etc/passwd')
+        # Erste Adresse nicht erreichbar: die zweite antwortet.
+        self.assertEqual(len(holen.Lizenzserver(['http://127.0.0.1:9', self.base], gut, kennung).releases()), 2)
+        # Mit --lizenz (ohne Bildschirm) gibt es genau einen Versuch.
+        with self.assertRaises(holen.Fehler):
+            holen.schluessel_fragen([self.base], falsch, ordner=Path(self.tmp.name) / 'etc2')
+        with self.assertRaises(holen.Fehler):
+            holen.schluessel_fragen([self.base], eingabe=lambda _: (_ for _ in ()).throw(EOFError()), ausgabe=meldungen.append, ordner=Path(self.tmp.name) / 'etc3')
+
+    def test_lizenzserver_ueber_die_befehlszeile(self):
+        gut = 'PH-BBBBB-CCCCC-DDDDD-EEEEE-FFFFF'
+        Schein.lizenz = {gut: ''}
+        rel = self.release('1.6.0', signiert=False, vorab=True)
+        Schein.routen['/v1/releases'] = json.dumps([{'part': 'core', 'version': '1.6.0', 'prerelease': True, 'assets': {a['name']: self.base + '/v1/datei/core-v1.6.0/' + a['name'] for a in rel['assets']}}]).encode()
+        for a in rel['assets']:
+            Schein.routen['/v1/datei/core-v1.6.0/' + a['name']] = Schein.routen['/dl/' + a['name']]
+        etc = Path(self.tmp.name) / 'etc-cli'
+        alt, holen.LIZENZ_ETC = holen.LIZENZ_ETC, etc
+        try:
+            # holen.schluessel_fragen nimmt den Ordner als Vorgabe beim Laden des Moduls; für den Aufruf über main() zeitweise ersetzen.
+            fragen = holen.schluessel_fragen
+            holen.schluessel_fragen = lambda adressen, vorgabe='', **kw: fragen(adressen, vorgabe, ordner=etc, **{k: v for k, v in kw.items() if k != 'ordner'})
+            rc, ziel = self.lauf('--kanal', 'beta', '--unsigniert-erlauben', '--lizenz-server', self.base, '--lizenz', gut)
+            self.assertEqual(rc, 0)
+            self.assertEqual((ziel / 'core' / 'VERSION').read_text(), '1.6.0')
+            self.assertEqual(self.lauf('--kanal', 'beta', '--unsigniert-erlauben', '--lizenz-server', self.base, '--lizenz', 'PH-FALSCH')[0], 1)
+            self.assertEqual(self.lauf('--lizenz-server', 'ftp://x', '--lizenz', gut)[0], 1)
+        finally:
+            holen.schluessel_fragen, holen.LIZENZ_ETC = fragen, alt
+
+    def test_adressen_des_lizenzservers(self):
+        d = Path(self.tmp.name) / 'server.json'
+        d.write_text(json.dumps({'adressen': ['https://lizenz.example.org/', 'http://unsicher.example.org', 'https://b.example.org/pfad', 5]}))
+        self.assertEqual(holen.lizenz_adressen(d), ['https://lizenz.example.org', 'https://b.example.org/pfad'])
+        self.assertEqual(holen.lizenz_adressen(Path(self.tmp.name) / 'fehlt.json'), [])
+        echte = holen.lizenz_adressen(Path(__file__).resolve().parents[2] / 'installer' / 'lizenz' / 'server.json')
+        self.assertIn('https://lizenz.praxisherz.de', echte)
 
     def test_nur_https(self):
         os.environ.pop('KIENZLE_TEST_HTTP')

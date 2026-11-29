@@ -7,6 +7,8 @@ require __DIR__ . '/../src/Lizenzen.php';
 require __DIR__ . '/../src/Quelle.php';
 require __DIR__ . '/../src/Verwaltung.php';
 require __DIR__ . '/../src/Preis.php';
+require __DIR__ . '/../src/Abos.php';
+require __DIR__ . '/../src/Zahlung.php';
 
 $fehler = 0;
 function pruefe(bool $ok, string $text): void {
@@ -115,6 +117,61 @@ pruefe(Preis::euro(8175) === '81,75 €' && Preis::text($bsp) === '3,25 Stellen 
 pruefe(Preis::pruefen(['voll' => '3']) === ['voll' => 3, 'dreiviertel' => 0, 'halb' => 0, 'weiterbildung' => 0], 'Zahlen aus dem Formular');
 foreach ([[], ['weiterbildung' => 2], ['voll' => -1], ['voll' => 100], ['voll' => 1.5], ['voll' => '1x'], ['voll' => 1, 'viertel' => 1]] as $falsch) {
     try { Preis::monat($falsch); pruefe(false, 'ungültige Angabe angenommen: ' . json_encode($falsch)); } catch (Fehler) {}
+}
+
+// Abonnement mit nachgestelltem Zahlungsdienst: beginnen, bezahlen (Lizenz wird verlängert), ändern, pausieren, Praxis wirbt Praxis.
+$da = ordner();
+$la = new Lizenzen($da . '/l.sqlite', sodium_crypto_sign_secretkey($paar));
+$abos = new Abos($da . '/l.sqlite', $la);
+$la->abo = static fn(int $nr): array => $abos->auskunft($nr);
+$dienst = new AboDienst($abos, new ZahlungTest('https://lizenz.example.org', 'salz'));
+$kA = $la->ausstellen('Praxis Dr. med. Erika Beispiel', 'demo', time() + 5 * 86400);
+$kB = $la->ausstellen('Praxis Max Mustermann', 'demo', time() + 5 * 86400);
+$idA = (int)array_values(array_filter($la->liste(), fn($x) => $x['praxis'] === 'Praxis Dr. med. Erika Beispiel'))[0]['id'];
+$idB = (int)array_values(array_filter($la->liste(), fn($x) => $x['praxis'] === 'Praxis Max Mustermann'))[0]['id'];
+$codeA = $abos->von($idA)['code'];
+pruefe(preg_match('/^[A-HJ-NP-Z2-9]{8}$/', $codeA) === 1 && $abos->von($idA)['code'] === $codeA && $abos->von($idB)['code'] !== $codeA, 'Empfehlungscode je Lizenz fest und verschieden');
+pruefe($abos->auskunft($idA)['stand'] === '' && $abos->auskunft($idA)['preis_cent'] === 0, 'ohne Abo kein Stand');
+// A schließt ab (monatlich)
+$r = $dienst->start(['id' => $idA, 'praxis' => 'x'], ['stellen' => $bsp, 'zahlweise' => 'monat', 'zurueck' => 'https://praxisherz.example.org/verwaltung/lizenz']);
+pruefe(str_starts_with($r['url'], 'https://lizenz.example.org/zahlung/test?l=' . $idA . '&p=') && str_contains($r['url'], 'zurueck=https%3A%2F%2Fpraxisherz.example.org'), 'Adresse der Bezahlseite: ' . $r['url']);
+pruefe($abos->von($idA)['stand'] === 'offen' && $la->stand($kA, SERVER_A)['status'] === 'gueltig', 'vor der Zahlung noch nichts verlängert');
+$vorher = (int)$la->eine($idA)['gueltig_bis'];
+$dienst->bezahlt($idA);
+$a = $abos->auskunft($idA);
+pruefe($a['stand'] === 'aktiv' && $a['preis_cent'] === 8175 && abs($a['bezahlt_bis'] - strtotime('+1 month')) < 5, 'nach der Zahlung nicht aktiv: ' . json_encode($a));
+pruefe((int)$la->eine($idA)['gueltig_bis'] === $a['bezahlt_bis'] + 5 * 86400 && (int)$la->eine($idA)['gueltig_bis'] > $vorher && $la->eine($idA)['typ'] === 'voll', 'Lizenz nicht bis zum bezahlten Ende plus Puffer verlängert');
+$dienst->bezahlt($idA);
+pruefe(abs($abos->von($idA)['bezahlt_bis'] - strtotime('+2 months')) < 5 && $abos->von($idA)['monate'] === 2, 'zweite Zahlung hängt nicht an');
+// signierte Antwort enthält die Abo-Auskunft, aber keine Kundennummer
+$j = json_decode(base64_decode($la->antwort($kA, SERVER_A, str_repeat('cd', 16))['daten']), true);
+pruefe($j['status'] === 'gueltig' && $j['abo']['stand'] === 'aktiv' && $j['abo']['stellen'] === $bsp && $j['abo']['code'] === $codeA && !isset($j['abo']['kunde']) && !isset($j['nr']), 'Abo in der Antwort: ' . json_encode($j));
+// Stellen ändern, pausieren (Lizenz meldet „pausiert“), fortsetzen
+$dienst->aendern(['id' => $idA], ['stellen' => ['voll' => 1]]);
+pruefe($abos->auskunft($idA)['preis_cent'] === 3900, 'Stellen ändern');
+$dienst->pause(['id' => $idA], ['pause' => true]);
+pruefe($la->stand($kA, SERVER_A)['status'] === 'pausiert' && $abos->von($idA)['stand'] === 'pausiert', 'Pause wirkt nicht');
+try { $dienst->pause(['id' => $idA], ['pause' => true]); pruefe(false, 'zweimal pausiert'); } catch (Fehler) {}
+$dienst->pause(['id' => $idA], ['pause' => false]);
+pruefe($la->stand($kA, SERVER_A)['status'] === 'gueltig', 'Fortsetzen wirkt nicht');
+pruefe(str_contains($dienst->portal(['id' => $idA], ['zurueck' => 'javascript:alert(1)'])['url'], 'art=portal') && !str_contains($dienst->portal(['id' => $idA], ['zurueck' => 'javascript:alert(1)'])['url'], 'javascript'), 'Portal bzw. Rücksprung nicht geprüft');
+// B wird von A geworben (Jahresabo zählt zwölf Monate): beide bekommen einen Gratismonat, genau einmal
+try { $dienst->start(['id' => $idB], ['stellen' => ['voll' => 1], 'code' => 'FALSCH99']); pruefe(false, 'unbekannter Empfehlungscode'); } catch (Fehler) {}
+try { $dienst->start(['id' => $idA], ['stellen' => ['voll' => 1]]); pruefe(false, 'zweites Abo für dieselbe Lizenz'); } catch (Fehler) {}
+$dienst->start(['id' => $idB], ['stellen' => ['voll' => 1], 'zahlweise' => 'monat', 'code' => strtolower($codeA)]);
+$dienst->bezahlt($idB); $dienst->bezahlt($idB);
+pruefe($abos->von($idA)['gutschrift_monate'] === 0 && $abos->von($idB)['gutschrift_monate'] === 0, 'Gutschrift vor dem dritten bezahlten Monat');
+$dienst->bezahlt($idB);
+pruefe($abos->von($idA)['gutschrift_monate'] === 1 && $abos->von($idB)['gutschrift_monate'] === 1, 'nach drei bezahlten Monaten bekommen beide einen Gratismonat');
+$dienst->bezahlt($idB);
+pruefe($abos->von($idA)['gutschrift_monate'] === 1 && $abos->gutschriftEinloesen($idA) && !$abos->gutschriftEinloesen($idA), 'Gutschrift nur einmal');
+// Kündigung: nichts wird mehr verlängert, die Lizenz läuft zum bezahlten Ende aus
+$abos->beenden($idB);
+pruefe($abos->von($idB)['stand'] === 'gekuendigt' && $la->stand($kB, SERVER_B)['status'] === 'gueltig', 'Kündigung');
+// ohne eingerichtete Bezahlung
+try { (new AboDienst($abos, null))->start(['id' => $idB], ['stellen' => ['voll' => 1]]); pruefe(false, 'Abo ohne Zahlungsdienst'); } catch (Fehler $e) { pruefe($e->getCode() === 503, 'Fehlercode ohne Zahlungsdienst'); }
+foreach (['https://praxisherz/verwaltung/lizenz' => true, 'https://192.0.2.5:8443/verwaltung/lizenz' => true, 'http://praxisherz/x' => false, 'https://a@b/x' => false, 'https://x/?a=<b>' => false] as $adr => $ok) {
+    pruefe((AboDienst::zurueck($adr) !== '') === $ok, 'Rücksprungadresse falsch bewertet: ' . $adr);
 }
 
 echo $fehler === 0 ? "Lizenzserver: alle Tests grün\n" : "Lizenzserver: $fehler Fehler\n";

@@ -61,7 +61,8 @@ final class Web {
         $s = $this->liz()->stand();
         if ($s['zustand'] !== 'gesperrt') return Response::redirect('/');
         $admin = (int)$this->session['user_admin'] === 1;
-        $body = '<section class="card"><h2>Diese Anwendung ist gesperrt</h2><p>' . V::h($s['grund']) . ' Die Frist von 21 Tagen ist abgelaufen. Telefon und Fax laufen weiter; die Daten bleiben erhalten.</p>'
+        $body = '<section class="card"><h2>Diese Anwendung ist gesperrt</h2><p>' . V::h($s['grund']) . ($s['status'] === 'pausiert' ? ' Solange es pausiert ist, sind die Module gesperrt.' : ' Die Frist von 21 Tagen ist abgelaufen.')
+            . ' Telefon und Fax laufen weiter; die Daten bleiben erhalten.</p>'
             . '<p>' . ($admin ? '<a class="button" href="/verwaltung/lizenz">Lizenzschlüssel eintragen oder prüfen</a>' : 'Bitte wenden Sie sich an die Praxisleitung bzw. den Administrator.') . '</p></section>';
         return Response::html(V::page('Gesperrt', $body, $this->nav(), $this->config->practice));
     }
@@ -76,7 +77,8 @@ final class Web {
             return Response::html(V::page('Lizenz', $body, $this->nav(), $this->config->practice, null, $opts), $error ? 409 : 200);
         }
         $kind = ['ok' => 'ok', 'frist' => 'new', 'gesperrt' => 'err'][$s['zustand']];
-        $kopf = ['ok' => 'Lizenz gültig', 'frist' => 'Lizenz nicht gültig – Frist läuft', 'gesperrt' => 'Lizenz nicht gültig – Module gesperrt'][$s['zustand']];
+        $kopf = ['ok' => 'Lizenz gültig', 'frist' => 'Lizenz nicht gültig – Frist läuft', 'gesperrt' => $s['status'] === 'pausiert' ? 'Abo pausiert – Module gesperrt' : 'Lizenz nicht gültig – Module gesperrt'][$s['zustand']];
+        if ($s['zustand'] === 'ok' && $s['abo']['stand'] === 'aktiv') $kopf = 'Abo aktiv – ' . Lizenz::euro($s['abo']['preis_cent']) . ($s['abo']['zahlweise'] === 'jahr' ? ' im Jahr' : ' im Monat');
         $zeilen = [];
         if ($s['praxis'] !== '') $zeilen[] = 'Ausgestellt für: ' . V::h($s['praxis']);
         if ($s['typ'] !== '') $zeilen[] = 'Art: ' . ($s['typ'] === 'demo' ? 'Demo' : 'Vollschlüssel');
@@ -93,7 +95,8 @@ final class Web {
             . '<p class="muted">Die Lizenz wird einmal im Monat beim Herausgeber geprüft. Dabei werden nur der Schlüssel, eine zufällige Kennung dieses Servers und die Version übertragen, keine Praxis- oder Patientendaten. '
             . 'Gelingt die Prüfung nicht oder läuft die Lizenz ab, bleiben 21 Tage Zeit; danach sind die Module außer Telefon und Fax gesperrt. Updates gibt es nur mit gültiger Lizenz.</p>'
             . '<form method="post" action="/verwaltung/lizenz">' . $csrf . '<input type="hidden" name="aktion" value="pruefen"><button class="secondary"' . ($s['wartet'] ? ' disabled' : '') . '>Jetzt prüfen</button></form></section>'
-            . '<details class="fold"' . ($s['status'] === 'gueltig' ? '' : ' open') . '><summary><h2>Lizenzschlüssel ' . ($s['schluessel'] !== '' ? 'ändern' : 'eintragen') . '</h2></summary>'
+            . $this->aboBereich($s, $csrf)
+            . '<details class="fold"' . (in_array($s['status'], ['gueltig', 'pausiert'], true) ? '' : ' open') . '><summary><h2>Lizenzschlüssel ' . ($s['schluessel'] !== '' ? 'ändern' : 'eintragen') . '</h2></summary>'
             . '<form method="post" action="/verwaltung/lizenz" class="box">' . $csrf . '<input type="hidden" name="aktion" value="schluessel">'
             . V::input('schluessel', 'Lizenzschlüssel', 'text', '', 'required autocomplete="off" spellcheck="false" maxlength="40" placeholder="PH-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"')
             . '<p class="muted">Den Schlüssel erhalten Sie vom Herausgeber. Er gilt für genau einen Server.</p><button' . ($s['wartet'] ? ' disabled' : '') . '>Schlüssel speichern und prüfen</button></form></details>';
@@ -101,9 +104,82 @@ final class Web {
         return $s['wartet'] ? $response->with('Refresh', '3') : $response;
     }
 
+    /** Rechner: je Stellenanteil eine Zahl mit − und +; core.js rechnet den Preis mit (ohne Skript rechnet der Server beim Absenden). */
+    private function aboRechner(array $stellen, string $zahlweise): string {
+        $out = '<div class="abo-rechner" data-abo-rechner data-grund="' . Lizenz::GRUND_CENT . '" data-viertel="' . Lizenz::VIERTEL_CENT . '" data-nachlass="' . Lizenz::JAHR_NACHLASS_PROZENT . '">';
+        foreach (Lizenz::ANTEILE as $art => [$je, $name]) {
+            $preis = $je === 0 ? '<span class="abo-gratis">kostenlos</span>' : ($je === 4 ? '1,0 Stelle' : ($je === 3 ? '0,75 Stelle' : '0,5 Stelle'));
+            $out .= '<div class="abo-zeile"><label for="abo-' . $art . '"><strong>' . $name . '</strong><small>' . $preis . '</small></label><div class="abo-zahl">'
+                . '<button type="button" class="ib" data-abo-minus title="Eine weniger" aria-label="' . $name . ': eine weniger">−</button>'
+                . '<input type="number" id="abo-' . $art . '" name="' . $art . '" min="0" max="99" step="1" value="' . (int)($stellen[$art] ?? 0) . '" data-je="' . $je . '" inputmode="numeric">'
+                . '<button type="button" class="ib" data-abo-plus title="Eine mehr" aria-label="' . $name . ': eine mehr">+</button></div></div>';
+        }
+        return $out . '<p class="abo-summe"><strong data-abo-preis>' . Lizenz::euro(Lizenz::preisCent($stellen, $zahlweise)) . ($zahlweise === 'jahr' ? ' im Jahr' : ' im Monat') . '</strong> '
+            . '<span class="muted" data-abo-stellen>' . V::h(Lizenz::stellenText($stellen)) . '</span><br><span class="muted">39,00 € im Monat mit der ersten Arztstelle, jede weitere Stelle 19,00 € (Teilzeit anteilig), '
+            . 'in Weiterbildung kostenlos. Preise zuzüglich Umsatzsteuer, soweit sie anfällt.</span></p></div>';
+    }
+
+    /** Abo auf der Lizenzseite (Entwurf C, docs/ABO.md): Zustand, drei Kacheln, Rechner zum Aufklappen; ohne Abo das Formular zum Abschließen. */
+    private function aboBereich(array $s, string $csrf): string {
+        $a = $s['abo'];
+        $form = static fn(string $aktion, string $inhalt, string $klasse = ''): string => '<form method="post" action="/verwaltung/lizenz"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . '>' . $csrf
+            . '<input type="hidden" name="aktion" value="' . $aktion . '">' . $inhalt . '</form>';
+        $aus = $s['wartet'] ? ' disabled' : '';
+        $out = '';
+        $e = $s['ergebnis'];
+        if ($e && $e['fehler'] !== '') $out .= '<p class="error" role="alert">' . V::h($e['fehler']) . '</p>';
+        elseif ($e && $e['url'] !== '') {
+            $out .= '<section class="card abo-weiter"><h2>' . ($e['art'] === 'portal' ? 'Zahlung und Rechnungen' : 'Weiter zur Bezahlung') . '</h2><p>Die Seite des Zahlungsdienstes öffnet sich in einem neuen Fenster. '
+                . 'Zahlungsdaten geben Sie nur dort ein; Praxisherz sieht sie nicht. Kommen Sie danach hierher zurück und klicken Sie auf „Jetzt prüfen“.</p>'
+                . '<p><a class="button primary" href="' . V::h($e['url']) . '" target="_blank" rel="noopener noreferrer">' . ($e['art'] === 'portal' ? 'Kundenportal öffnen' : 'Zur Bezahlseite') . '</a></p></section>';
+        }
+        if ($a['stand'] === 'aktiv' || $a['stand'] === 'pausiert') {
+            $pausiert = $a['stand'] === 'pausiert';
+            $out .= '<section class="card" id="abo"><h2>Ihr Abo</h2><p>' . V::h(Lizenz::stellenText($a['stellen'])) . ' · ' . Lizenz::euro($a['preis_cent']) . ($a['zahlweise'] === 'jahr' ? ' im Jahr' : ' im Monat')
+                . ($a['bezahlt_bis'] ? ' · bezahlt bis ' . date('d.m.Y', $a['bezahlt_bis']) : '') . ($a['gutschrift_monate'] > 0 ? ' · <span class="tag ok">' . $a['gutschrift_monate'] . ($a['gutschrift_monate'] === 1 ? ' Gratismonat' : ' Gratismonate') . ' gutgeschrieben</span>' : '') . '</p>'
+                . '<div class="abo-kacheln">'
+                . '<div class="abo-kachel"><strong>Stellen ändern</strong><small>Neue Kollegin, weniger Stunden, Weiterbildung: Die Abbuchung passt sich anteilig an.</small><a class="button ' . ($pausiert ? 'secondary' : 'primary') . '" href="#abo-stellen">Stellen ändern</a></div>'
+                . '<div class="abo-kachel"><strong>' . ($pausiert ? 'Abo fortsetzen' : 'Abo pausieren') . '</strong><small>' . ($pausiert ? 'Die Module werden sofort wieder freigeschaltet, die Abbuchung läuft weiter.'
+                    : 'Zum Beispiel bei längerer Schließung. In der Pause wird nichts abgebucht; die Module sind solange gesperrt, Telefon und Fax laufen weiter, die Daten bleiben.') . '</small>'
+                . $form($pausiert ? 'abo-fortsetzen' : 'abo-pause', $pausiert ? '<button class="primary"' . $aus . '>Fortsetzen</button>' : '<button class="secondary" data-loeschen="Abo wirklich pausieren? Die Module werden sofort gesperrt."' . $aus . '>Pausieren</button>') . '</div>'
+                . '<div class="abo-kachel"><strong>Zahlung und Rechnungen</strong><small>Zahlungsart ändern, Rechnungen laden oder kündigen – auf der Seite des Zahlungsdienstes.</small>'
+                . $form('abo-portal', '<button class="secondary"' . $aus . '>Öffnen</button>') . '</div></div>'
+                . ($a['code'] !== '' ? '<p class="muted">Ihr Empfehlungscode: <strong>' . V::h($a['code']) . '</strong> – gibt eine andere Praxis ihn beim Abschluss an und bleibt drei Monate dabei, bekommen Sie beide einen Monat gratis.</p>' : '')
+                . '</section><details class="fold" id="abo-stellen"><summary><h2>Stellen ändern</h2></summary>'
+                . $form('abo-aendern', $this->aboRechner($a['stellen'], $a['zahlweise']) . '<input type="hidden" name="zahlweise" value="' . $a['zahlweise'] . '">'
+                    . '<label class="check"><input type="checkbox" name="bestaetigt" value="1" required> Die Angaben entsprechen den ärztlichen Stellen der Praxis.</label><button' . $aus . '>Änderung übernehmen</button>', 'box') . '</details>';
+            return $out;
+        }
+        // Solange der Herausgeber keine Bezahlung eingerichtet hat, gibt es Schlüssel nur von ihm; das Formular bliebe ohne Wirkung.
+        if (!$a['bezahlung']) return $out;
+        $vorgabe = array_sum($a['stellen']) > 0 ? $a['stellen'] : ['voll' => 1, 'dreiviertel' => 0, 'halb' => 0, 'weiterbildung' => 0];
+        return $out . '<details class="fold" id="abo"' . ($s['status'] === 'gueltig' && !$s['bald'] && $s['typ'] !== 'demo' ? '' : ' open') . '><summary><h2>Abo abschließen</h2></summary>'
+            . $form('abo-start', '<p>Mit einem Abo verlängert sich die Lizenz von selbst. Tragen Sie ein, wie viele Ärztinnen und Ärzte mit welchem Stellenanteil in der Praxis arbeiten.</p>'
+                . $this->aboRechner($vorgabe, $a['zahlweise'])
+                . '<label class="check"><input type="radio" name="zahlweise" value="monat"' . ($a['zahlweise'] === 'jahr' ? '' : ' checked') . ' data-abo-zahlweise> Monatlich zahlen, monatlich kündbar</label>'
+                . '<label class="check"><input type="radio" name="zahlweise" value="jahr"' . ($a['zahlweise'] === 'jahr' ? ' checked' : '') . ' data-abo-zahlweise> Jährlich zahlen – 15 % günstiger</label>'
+                . V::input('code', 'Empfehlungscode einer anderen Praxis (freiwillig)', 'text', '', 'maxlength="16" autocomplete="off" spellcheck="false"')
+                . '<label class="check"><input type="checkbox" name="bestaetigt" value="1" required> Die Angaben entsprechen den ärztlichen Stellen der Praxis.</label>'
+                . '<button class="primary"' . $aus . '>Weiter zur Bezahlung</button>', 'box') . '</details>';
+    }
+
     private function lizenzAction(Request $r, string $admin): Response {
         try {
+            $stellen = fn(): array => Lizenz::stellen(['voll' => $r->field('voll', 3), 'dreiviertel' => $r->field('dreiviertel', 3), 'halb' => $r->field('halb', 3), 'weiterbildung' => $r->field('weiterbildung', 3)]);
+            $bestaetigt = function () use ($r): void { if ($r->field('bestaetigt', 2) !== '1') throw new Problem('Bitte bestätigen Sie, dass die Angaben den ärztlichen Stellen der Praxis entsprechen.', 422); };
+            $zurueck = 'https://' . ($this->config->hostnames[0] ?? '') . '/verwaltung/lizenz';
             switch ($r->field('aktion', 20)) {
+                case 'abo-start':
+                    $bestaetigt();
+                    $code = strtoupper(trim($r->field('code', 16)));
+                    if ($code !== '' && !preg_match('/^[A-Z0-9]{4,16}$/D', $code)) throw new Problem('Der Empfehlungscode besteht nur aus Buchstaben und Ziffern.', 422);
+                    $this->liz()->aboAuftrag('start', ['stellen' => $stellen(), 'zahlweise' => $r->field('zahlweise', 5) === 'jahr' ? 'jahr' : 'monat', 'code' => $code, 'zurueck' => $zurueck]);
+                    $this->audit->write($admin, 'lizenz-abo-start');
+                    break;
+                case 'abo-aendern': $bestaetigt(); $this->liz()->aboAuftrag('aendern', ['stellen' => $stellen()]); $this->audit->write($admin, 'lizenz-abo-aendern'); break;
+                case 'abo-pause': $this->liz()->aboAuftrag('pause', ['pause' => true]); $this->audit->write($admin, 'lizenz-abo-pause'); break;
+                case 'abo-fortsetzen': $this->liz()->aboAuftrag('pause', ['pause' => false]); $this->audit->write($admin, 'lizenz-abo-fortsetzen'); break;
+                case 'abo-portal': $this->liz()->aboAuftrag('portal', ['zurueck' => $zurueck]); $this->audit->write($admin, 'lizenz-abo-portal'); break;
                 case 'pruefen': $this->liz()->check(); $this->audit->write($admin, 'lizenz-pruefen'); break;
                 case 'schluessel': $this->liz()->setKey($r->field('schluessel', 60)); $this->audit->write($admin, 'lizenz-schluessel'); break;   // Schlüssel nie protokollieren
                 default: throw new Problem('Unbekannte Aktion.', 422);
@@ -111,7 +187,13 @@ final class Web {
         } catch (Problem $e) {
             return $this->lizenzPage($e->getMessage());
         }
-        $this->flash($r->field('aktion', 20) === 'schluessel' ? 'Schlüssel gespeichert. Die Lizenz wird jetzt geprüft.' : 'Die Lizenz wird jetzt geprüft.');
+        $this->flash(match ($r->field('aktion', 20)) {
+            'schluessel' => 'Schlüssel gespeichert. Die Lizenz wird jetzt geprüft.',
+            'abo-start' => 'Die Bezahlung wird vorbereitet. Gleich erscheint hier der Knopf zur Bezahlseite.',
+            'abo-aendern' => 'Die Änderung wird übernommen.', 'abo-pause' => 'Das Abo wird pausiert.', 'abo-fortsetzen' => 'Das Abo wird fortgesetzt.',
+            'abo-portal' => 'Das Kundenportal wird vorbereitet. Gleich erscheint hier der Knopf.',
+            default => 'Die Lizenz wird jetzt geprüft.',
+        });
         return Response::redirect('/verwaltung/lizenz');
     }
 

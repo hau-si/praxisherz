@@ -6,6 +6,7 @@ declare(strict_types=1);
  *   GET  /v1/releases            Release-Liste für lizenzierte Server
  *   GET  /v1/datei/<tag>/<name>  Datei eines Releases
  *   /verwaltung                  Schlüssel ausstellen und sperren (mit Passwort)
+ *   POST /v1/abo/start|aendern|pause|portal   Abonnement (docs/ABO.md); /zahlung/test = nachgestellte Bezahlseite (nur mit zahlung = 'test')
  *   /einrichten                  Einrichtung im Browser, nur solange daten/einrichtung.txt abgelegt ist (Webspace ohne SSH)
  * Der Lizenzschlüssel steht in der Kopfzeile X-Praxisherz-Lizenz, die Server-Kennung in X-Praxisherz-Server.
  * Ohne Umschreiberegeln des Webservers geht auch /index.php/v1/… .
@@ -19,6 +20,9 @@ require __DIR__ . '/../src/Lizenzen.php';
 require __DIR__ . '/../src/Quelle.php';
 require __DIR__ . '/../src/Verwaltung.php';
 require __DIR__ . '/../src/Einrichtung.php';
+require __DIR__ . '/../src/Preis.php';
+require __DIR__ . '/../src/Abos.php';
+require __DIR__ . '/../src/Zahlung.php';
 
 $daten = getenv('LIZENZSERVER_DATEN') ?: dirname(__DIR__) . '/daten';
 header('X-Content-Type-Options: nosniff');
@@ -62,6 +66,11 @@ $ip = substr(hash('sha256', ($config['salz'] ?? '') . ($_SERVER['REMOTE_ADDR'] ?
 try {
     $lizenzen = new Lizenzen($daten . '/lizenzen.sqlite', base64_decode((string)$config['signierschluessel']));
     $quelle = new Quelle((string)$config['quelle'], (string)($config['github_token'] ?? ''), $daten . '/cache');
+    $abos = new Abos($daten . '/lizenzen.sqlite', $lizenzen);
+    $zahlung = ($config['zahlung'] ?? '') === 'test' ? new ZahlungTest($basis, (string)($config['salz'] ?? '')) : null;
+    // „bezahlung“ sagt dem Praxisserver, ob hier überhaupt ein Abo abgeschlossen werden kann (sonst zeigt er das Formular nicht).
+    $lizenzen->abo = static fn(int $nr): array => $abos->auskunft($nr) + ['bezahlung' => $zahlung !== null];
+    $aboDienst = new AboDienst($abos, $zahlung);
 
     if (str_starts_with($pfad, '/v1/')) {
         $schluessel = (string)($_SERVER['HTTP_X_PRAXISHERZ_LIZENZ'] ?? '');
@@ -78,6 +87,15 @@ try {
             json(200, $antwort);
         }
         $stand = $lizenzen->stand($schluessel, $server);
+        // Abonnement: auch mit abgelaufener oder pausierter Lizenz erreichbar (sonst ließe sich nichts verlängern oder fortsetzen).
+        if ($methode === 'POST' && preg_match('#^/v1/abo/(start|aendern|pause|portal)$#D', $pfad, $m)) {
+            if (!in_array($stand['status'], ['gueltig', 'abgelaufen', 'pausiert'], true)) {
+                $lizenzen->merken('api:' . $ip);
+                json(403, ['fehler' => 'Lizenz nicht gültig (' . $stand['status'] . ').']);
+            }
+            $anfrage = json_decode((string)file_get_contents('php://input', false, null, 0, 4096), true);
+            json(200, $aboDienst->{$m[1]}(['id' => (int)$stand['nr'], 'praxis' => $stand['praxis']], is_array($anfrage) ? $anfrage : []));
+        }
         if ($stand['status'] !== 'gueltig') {
             $lizenzen->merken('api:' . $ip);
             json(403, ['fehler' => 'Lizenz nicht gültig (' . $stand['status'] . ').']);
@@ -92,6 +110,30 @@ try {
             exit;
         }
         json(404, ['fehler' => 'Unbekannte Adresse.']);
+    }
+    // Nachgestellte Bezahlseite: nur wenn in den Einstellungen zahlung = 'test' steht. Bucht kein Geld.
+    if ($pfad === '/zahlung/test' && $zahlung instanceof ZahlungTest) {
+        $nr = (int)($_REQUEST['l'] ?? 0);
+        if (!hash_equals($zahlung->pruefwert($nr), (string)($_REQUEST['p'] ?? '')) || !$lizenzen->eine($nr)) json(403, ['fehler' => 'Adresse ungültig.']);
+        $zurueck = AboDienst::zurueck((string)($_REQUEST['zurueck'] ?? ''));
+        $h = static fn(string $t): string => htmlspecialchars($t, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $meldung = '';
+        if ($methode === 'POST') {
+            $aboDienst->bezahlt($nr);
+            $meldung = '<p class="ok" role="status">Zahlung verbucht (Test). Die Lizenz ist verlängert.</p>';
+        }
+        $a = $abos->auskunft($nr);
+        header("Content-Security-Policy: default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+        header('Content-Type: text/html; charset=utf-8');
+        $css = $h(str_ends_with($basisPfad, '.php') ? rtrim(dirname($basisPfad), '/') : $basisPfad) . '/verwaltung.css';
+        echo '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
+            . '<title>Praxisherz – Testzahlung</title><link rel="stylesheet" href="' . $css . '"></head><body><main><h1>Testzahlung</h1>' . $meldung
+            . '<section class="karte schmal"><p><strong>Dies ist eine nachgestellte Bezahlseite.</strong> Es wird kein Geld abgebucht.</p>'
+            . '<p>' . $h(Preis::text((array)$a['stellen'])) . '<br><strong>' . $h(Preis::euro((int)$a['preis_cent'])) . ($a['zahlweise'] === 'jahr' ? ' im Jahr' : ' im Monat') . '</strong> (netto)</p>'
+            . '<form method="post" action="' . $h($basisPfad . '/zahlung/test') . '"><input type="hidden" name="l" value="' . $nr . '"><input type="hidden" name="p" value="' . $h((string)$_REQUEST['p']) . '">'
+            . '<input type="hidden" name="zurueck" value="' . $h($zurueck) . '"><button>Zahlung bestätigen</button></form>'
+            . ($zurueck !== '' ? '<p><a href="' . $h($zurueck) . '">Zurück zu Praxisherz</a></p>' : '') . '</section></main></body></html>';
+        exit;
     }
     if ($pfad === '/' || str_starts_with($pfad, '/verwaltung')) {
         (new Verwaltung($lizenzen, $quelle, $config, $basisPfad, $ip))->ausgeben($pfad, $methode);

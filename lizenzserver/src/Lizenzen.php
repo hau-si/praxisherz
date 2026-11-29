@@ -11,6 +11,8 @@ final class Lizenzen {
     public const MUSTER = '/^PH(-[A-HJ-NP-Z2-9]{5}){5}$/D';
     private const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     private \PDO $db;
+    /** Liefert zu einer Lizenz-Nummer die Abo-Auskunft (Abos::auskunft); gesetzt von public/index.php. Ohne sie gibt es keine Abo-Angaben. */
+    public ?\Closure $abo = null;
 
     public function __construct(string $datei, private string $signierschluessel) {
         $this->db = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
@@ -74,18 +76,29 @@ final class Lizenzen {
         $l = $q->fetch();
         if (!$l) return $leer;
         $out = ['praxis' => $l['praxis'], 'typ' => $l['typ'], 'gueltig_bis' => (int)$l['gueltig_bis']];
+        $out['nr'] = (int)$l['id'];
         if ((int)$l['gesperrt'] === 1) return ['status' => 'gesperrt'] + $out;
         if ((int)$l['gueltig_bis'] !== 0 && time() > (int)$l['gueltig_bis']) return ['status' => 'abgelaufen'] + $out;
         if ($l['server'] !== '' && !hash_equals($l['server'], $server)) return ['status' => 'anderer-server'] + $out;
         $this->db->prepare('UPDATE lizenzen SET server=?, zuletzt=?, version=? WHERE id=?')
             ->execute([$server, time(), preg_match('/^[0-9A-Za-z.-]{1,40}$/D', $version) ? $version : $l['version'], $l['id']]);
+        // Abo pausiert: Die Lizenz ist dem Datum nach gültig, die Praxis hat die Nutzung aber ausgesetzt (die Basis sperrt sofort, ohne Frist).
+        if ($this->abo && (($this->abo)((int)$l['id'])['stand'] ?? '') === 'pausiert') return ['status' => 'pausiert'] + $out;
         return ['status' => 'gueltig'] + $out;
+    }
+
+    /** Vom Abo: Laufzeit der Lizenz auf das bezahlte Ende (mit Puffer) setzen; ein Demo-Schlüssel wird dabei zum Vollschlüssel. Nie verkürzen. */
+    public function laufzeit(int $id, int $bis): void {
+        $this->db->prepare("UPDATE lizenzen SET typ='voll', gueltig_bis=MAX(gueltig_bis, ?) WHERE id=? AND gueltig_bis<>0")->execute([$bis, $id]);
     }
 
     /** Signierte Antwort für den Praxisserver: {daten: Base64 des JSON-Texts, signatur: Base64 der Ed25519-Signatur über genau diesen Text}. */
     public function antwort(string $schluessel, string $server, string $nonce, string $version = ''): array {
-        $daten = json_encode(['format' => self::FORMAT, 'server' => $server, 'nonce' => $nonce, 'geprueft' => time()] + $this->stand($schluessel, $server, $version),
-            JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $stand = $this->stand($schluessel, $server, $version);
+        $nr = (int)($stand['nr'] ?? 0);
+        unset($stand['nr']);
+        if ($nr > 0 && $this->abo) $stand['abo'] = ($this->abo)($nr);
+        $daten = json_encode(['format' => self::FORMAT, 'server' => $server, 'nonce' => $nonce, 'geprueft' => time()] + $stand, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         return ['daten' => base64_encode($daten), 'signatur' => base64_encode(sodium_crypto_sign_detached($daten, $this->signierschluessel))];
     }
 

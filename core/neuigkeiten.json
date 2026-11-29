@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.87",
+    "punkte": [
+      {"titel": "Abo auf der Lizenzseite", "text": "Unter Einrichtung → Updates → Lizenz sehen Sie den Stand Ihres Abos, ändern die Zahl der Arztstellen und pausieren es. Sichtbar, sobald der Herausgeber die Bezahlung eingerichtet hat.", "link": "/verwaltung/lizenz", "modul": "admin"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.85",
     "punkte": [
       {"titel": "Praxisherz am Handy", "text": "Auf dem Handy erscheint jetzt eine eigene Ansicht mit einer Leiste unten (Start, drei Anwendungen, Mehr). Unter „Mehr“ lässt sich auf die PC-Ansicht umschalten.", "link": "", "modul": ""}

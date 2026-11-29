@@ -804,3 +804,23 @@ ul.th-zeilen li:last-child { border-bottom: 0; }
 a.th-mehr { display: inline-block; margin: 6px 0 10px; font-size: 13px; }
 #team-heute .tag.err { background: #f9e4df; color: #993d2b; }
 @media (max-width: 700px) { ul.th-zeilen li { grid-template-columns: 1fr auto; } .th-mitte { grid-column: 1 / -1; order: 3; } }
+
+/* Abonnement auf der Lizenzseite (Entwurf C, docs/ABO.md): Kacheln und Rechner */
+.abo-kacheln { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0 6px; }
+.abo-kachel { border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: #fff; display: flex; flex-direction: column; gap: 6px; }
+.abo-kachel strong { font-size: 17px; }
+.abo-kachel small { color: var(--muted); flex: 1; line-height: 1.4; }
+.abo-kachel form, .abo-kachel .button { margin-top: 4px; align-self: flex-start; }
+.abo-zeile { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
+.abo-zeile:first-child { border-top: 0; }
+.abo-zeile label { flex: 1; margin: 0; }
+.abo-zeile label small { display: block; color: var(--muted); font-weight: 400; }
+.abo-zahl { display: flex; align-items: center; gap: 6px; }
+.abo-zahl input { width: 64px; min-height: 40px; margin: 0; text-align: center; font-size: 18px; font-weight: 700; }
+.abo-zahl .ib { font-size: 20px; line-height: 1; }
+.abo-gratis { color: #16503f; font-weight: 700; }
+.abo-summe { margin: 12px 0; padding: 12px 14px; border-radius: 12px; background: #f3f8f6; border: 1px solid #cfe3db; }
+.abo-summe strong { font-size: 24px; color: #16503f; }
+.abo-weiter { border-color: #2f8f72; }
+@media (max-width: 760px) { .abo-kacheln { grid-template-columns: 1fr; } }
+#abo .tag { white-space: nowrap; }
