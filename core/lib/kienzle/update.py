@@ -188,9 +188,33 @@ class Folder:
         return p.read_bytes()
 
 
+class _Lizenzquelle:
+    """Lizenzserver als Quelle (lizenz.Quelle); dessen Fehler werden zu Fehlern des Updaters, damit die Meldung im Webinterface ankommt."""
+
+    def __init__(self, lizenz):
+        self.lizenz = lizenz
+        self.quelle = self._tun(lizenz.Quelle)
+
+    def _tun(self, f, *args):
+        try:
+            return f(*args)
+        except self.lizenz.Fehler as e:
+            raise Fehler(str(e)) from None
+
+    def releases(self) -> list[dict]:
+        return self._tun(self.quelle.releases)
+
+    def fetch(self, url: str, limit: int) -> bytes:
+        return self._tun(self.quelle.fetch, url, limit)
+
+
 def source():
     kind, _, value = E('KIENZLE_UPDATE_QUELLE', SOURCE).partition(':')
     if kind == 'github':
+        # Mit Lizenzprüfung (installer/lizenz) kommen Updates nur noch über den Lizenzserver: Das Repository ist dann privat.
+        from . import lizenz
+        if lizenz.eingerichtet():
+            return _Lizenzquelle(lizenz)
         return GitHub(value)
     if kind == 'ordner':
         return Folder(value)

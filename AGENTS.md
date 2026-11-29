@@ -38,9 +38,23 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 28.11.2026)
 
-**Stand:** Basis 0.22.0-beta.79, Kasse (`kasse`) 2.3.4-beta.75, Terminzettel 1.3.0-beta.30, Signatur 0.1.0-beta.58, Telefon 0.1.0-beta.42, Fax 0.1.0-beta.24, QM (`qm`) 0.1.0-beta.7, Aufgaben (`tasks`) 0.1.0-beta.6, Homepage (`homepage`) 0.1.0-beta.9, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.80, Lizenzserver 0.1.0-beta.1, Kasse (`kasse`) 2.3.4-beta.75, Terminzettel 1.3.0-beta.30, Signatur 0.1.0-beta.58, Telefon 0.1.0-beta.42, Fax 0.1.0-beta.24, QM (`qm`) 0.1.0-beta.7, Aufgaben (`tasks`) 0.1.0-beta.6, Homepage (`homepage`) 0.1.0-beta.9, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Lizenz und Lizenzserver (seit 28.11.2026, Beschreibung `docs/LIZENZ.md`)
+
+- **Entscheidungen des Nutzers:** Repository soll privat werden; eigener Lizenzserver (PHP, Webspace bitpalast Business Booster, PHP 8.4; vorläufig
+  `lizenz.praxis-reichenhall.de`, später `lizenz.praxisherz.de`); Demo-Schlüssel mit frei wählbarem Ablaufdatum; monatliche Prüfung; 21 Tage Frist, danach
+  Module gesperrt, **Telefon und Fax laufen weiter**. Monetarisierung ist angedacht (mit den Rechten von Thomas Kienzle, Vertrag offen).
+- **Gebaut (Basis beta.79, noch ausgeschaltet):** `lizenzserver/` (eigene `VERSION`/`RELEASE.md`; `src/Lizenzen.php`, `Quelle.php` GitHub-Proxy mit Cache,
+  `Verwaltung.php`, `einrichten.php` per SSH; `daten/` nie ins Repo), Basis `core/lib/kienzle/lizenz.py` + `core/bin/kienzle-lizenz`, `core/php/Lizenz.php`,
+  Seite `/verwaltung/lizenz` (Reiter auf der Update-Seite), Sperre in `Web::forward` (`X-Kienzle-Gesperrt` → nginx `@verboten` → `/gesperrt`),
+  `update.source()` nimmt den Lizenzserver, sobald `installer/lizenz/server.json` **und** `installer/lizenz/keys/*.pem` vorhanden sind.
+- **Offen:** öffentlichen Schlüssel des Lizenzservers ins Repo legen (schaltet die Prüfung ein; der Nutzer schickt die Ausgabe von `php einrichten.php`),
+  Neuinstallation aus privatem Repo (ISO, autoinstall, `git clone` auf der VM), neuer Lizenztext (`LICENSE` ist noch MIT; Entwurf mit Grenze 20 Ärzte,
+  Praxisgemeinschaften erlaubt, keine MVZ/investorengeführten Praxen, kostenlos mit Änderungsvorbehalt – **erst nach Zustimmung von Thomas einbauen**).
+  Reihenfolge: Schlüssel ins Repo → Beta → VM aktualisieren und Schlüssel eintragen → erst dann Repository privat (private Actions-Minuten beachten).
 
 ### Feste Regeln des Nutzers (haben Vorrang vor Vorschlägen von Werkzeugen)
 
@@ -162,7 +176,7 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 - **Ton bei Neuem (Basis beta.78):** Hinweise mit `ton: true` (Fax neu, Telefon neues Anliegen, Kasse offene Rechnung); `core.js` `tonPruefen`/`tonSpielen` (Web Audio, Stand je Browser in `localStorage` `ph-ton:<login>:<pfad>`), Schalter `settings` `ton.<uid>` (`Web::tonAn`, `POST /konto/hinweise`), `body[data-ton]`, Menü-Kopf `ton`.
 - **Diagnose-Paket (Basis beta.78):** `core/php/Diagnose.php` (`text`, `sauber` macht Adressen/E-Mail/Rechnernamen unkenntlich), Reiter `?bereich=diagnose` unter Sicherheit, Download `/verwaltung/sicherheit/diagnose.txt`. Nie Benutzernamen, Audit-Protokoll oder Moduldaten hineinnehmen.
 - **Rechte-Vorlagen (Basis beta.78):** `[[rights]] mfa = true` in `module.toml` (nur Alltagsrechte); `Groups::defaults` gibt sie der MFA, `Groups::vorschlaege|vorschlagErledigen` für angepasste Gruppen (Ablehnungen in `benutzer.gruppen.abgelehnt`), Kasten `#rechte-vorschlag` auf „Benutzer und Gruppen“ (`Web::rechteVorschlaege`). Neues Modul ⇒ Alltagsrechte so kennzeichnen.
-- **Einrichtungsassistent (Basis beta.79, Wahl des Nutzers 29.11.2026: Entwurf A):** `/verwaltung/assistent?schritt=1…6` (`Web::assistentPage|assistentAction|assistentStand`), Schritte Praxis, Erstes Konto, Module, Arbeitsplatz, Sicherung; Stand aus dem echten Zustand; Module über Warteschlange `settings` `assistent.module` (`assistentWeiterInstallieren`, je Aufruf höchstens ein Auftrag an die Modulverwaltung, Seite lädt per `Refresh` neu); `assistent.fertig` blendet die Karte `#assistent-start` der Startseite aus.
+- **Einrichtungsassistent (Basis beta.80, Wahl des Nutzers 29.11.2026: Entwurf A):** `/verwaltung/assistent?schritt=1…6` (`Web::assistentPage|assistentAction|assistentStand`), Schritte Praxis, Erstes Konto, Module, Arbeitsplatz, Sicherung; Stand aus dem echten Zustand; Module über Warteschlange `settings` `assistent.module` (`assistentWeiterInstallieren`, je Aufruf höchstens ein Auftrag an die Modulverwaltung, Seite lädt per `Refresh` neu); `assistent.fertig` blendet die Karte `#assistent-start` der Startseite aus.
 - **„Erste Schritte“ (Basis beta.78):** Karte `#erste-schritte` der Startseite (`Web::ersteSchrittePunkte|ersteSchritte`, `POST /erste-schritte/ausblenden`, Merker `einarbeitung.aus.<uid>`); nur Punkte, die die Basis selbst prüfen kann.
 - **Start-ISO (Basis beta.78):** erster Menüeintrag = Beta (Vorgabe); `/etc/issue.d/praxisherz.issue` zeigt die Adresse am Anmeldebildschirm (agetty `\\4`). Weiter nicht gebootet.
 - **Port 80 (Basis beta.77):** `nginx.py` leitet auf https weiter (ohne Servernamen `return 444`), `firewall.py` `UMLEITUNG_PORT = 80` für dieselben Netze wie 443, `manifest.py` `RESERVED_PORTS`. `install.sh`: `trap abbruch ERR` mit `schritt=…` je Abschnitt (neuer Abschnitt ⇒ `schritt` setzen), `netz_pruefen` vor apt. Nicht auf der VM geprüft.

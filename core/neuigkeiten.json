@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.22.0-beta.79",
+    "version": "0.22.0-beta.80",
     "punkte": [
       {"titel": "Pinnwand im Team", "text": "Unter Aufgaben → Team hat jeder Arbeitsplatz eine Pinnwand für Notizen an die nächste Person. Eine Notiz bleibt, bis jemand sie abhakt.", "link": "/tasks/team#pinnwand", "modul": "tasks"},
       {"titel": "Geräteakte mit Dokumenten", "text": "Jedes Gerät im Gerätebuch hat jetzt eine eigene Seite: Bedienungsanleitung und Prüfprotokolle als PDF ablegen, QR-Etikett zum Aufkleben drucken.", "link": "/tasks/geraete", "modul": "tasks"},

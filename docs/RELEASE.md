@@ -1,10 +1,25 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.79
+## 0.22.0-beta.80
 
 - **Einrichtungsassistent** (Wahl des Nutzers: Entwurf A „Schritt für Schritt“): Einrichtung → Assistent führt in fünf Bildschirmen durch den Anfang – Praxisname, erstes Konto (mit Gruppe MFA oder Arzt und einmaligem Einrichtungslink), Module auswählen und installieren, ersten Praxis-PC einrichten, Datensicherung. „Später“ überspringt einen Schritt; die Häkchen in der Leiste zeigen den tatsächlichen Stand. Gewählte Module werden nacheinander installiert, Voraussetzungen zuerst (z. B. Telefon vor Fax). Die Startseite bietet den Assistenten an, bis er einmal durchlaufen ist; er steht auch in der Suche.
 - Mitgeliefert: Aufgaben 0.1.0-beta.6 (Pinnwand im Team, Geräteakte mit PDF-Dokumenten und QR-Etikett).
 - Mit Tests geprüft, Seiten im Browser aus der Testumgebung angesehen. **Nicht auf der VM**: echte Modulinstallation aus dem Assistenten, Übernahme des Praxisnamens durch den Root-Dienst.
+
+## 0.22.0-beta.79
+
+- **Neu (vorbereitet, noch ausgeschaltet): Lizenzprüfung und Updates über einen Lizenzserver** (Beschreibung: `docs/LIZENZ.md`). Hintergrund: Das Repository soll
+  privat werden; Praxisserver bekommen Updates dann nur noch mit einem Lizenzschlüssel über den Lizenzserver des Herausgebers (neuer Ordner `lizenzserver/`).
+  - Seite **Updates → Reiter „Lizenz“** (`/verwaltung/lizenz`): Schlüssel eintragen, Stand sehen, „Jetzt prüfen“.
+  - Geprüft wird monatlich (Dienst `kienzle-lizenz`, signierte Antwort). Demo-Schlüssel laufen zum eingetragenen Datum ab.
+  - Läuft die Lizenz ab, wird sie gesperrt oder gelingt die Prüfung nicht mehr, bleiben **21 Tage Frist** (roter Hinweis für Admins, Punkt im Überblick).
+    Danach sind die Module gesperrt (Erklärseite) – **Telefon, Fax und die Verwaltung laufen weiter**, Daten bleiben erhalten.
+  - **Aktiv wird das erst**, wenn der öffentliche Schlüssel des Lizenzservers in `installer/lizenz/keys/` liegt. Bis dahin ändert sich nichts:
+    keine Prüfung, Updates wie bisher direkt von GitHub.
+- nginx: Lehnt die Basis ein Modul wegen der Lizenz ab, leitet nginx auf `/gesperrt` (sonst bleibt es bei 403). Die Konfiguration wird beim Update neu erzeugt.
+- Installer: Ordner `/etc/kienzle/lizenz` und `/var/lib/kienzle/lizenz`, Dienste `kienzle-lizenz.path`/`.timer`, Eintrag in `open_basedir` der Basis.
+- Noch offen: Neuinstallation (Start-ISO, `git clone`) aus einem privaten Repository. Nicht auf der VM und nicht mit dem echten Lizenzserver geprüft, nur mit Tests
+  (darunter ein Durchlauf Lizenzserver ↔ Prüfdienst ↔ Updater und `nginx -t`).
 
 ## 0.22.0-beta.78
 

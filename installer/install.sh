@@ -151,7 +151,7 @@ id ks-nachrichten >/dev/null 2>&1 || useradd --system --home-dir /var/lib/kienzl
 install -d -m 0755 -o root -g root /etc/kienzle /var/lib/kienzle /opt/kienzle /opt/kienzle/core /opt/kienzle/core/releases
 install -d -m 0750 -o root -g ks-core /etc/kienzle/core
 install -d -m 0700 -o ks-core -g ks-core /var/lib/kienzle/core /var/lib/kienzle/core/anfragen
-install -d -m 0755 -o root -g root /var/lib/kienzle/firewall /var/lib/kienzle/update /var/lib/kienzle/verbindungen
+install -d -m 0755 -o root -g root /var/lib/kienzle/firewall /var/lib/kienzle/update /var/lib/kienzle/lizenz /var/lib/kienzle/verbindungen
 install -d -m 0755 -o root -g root /etc/kienzle/verbindungen /etc/kienzle/verbindungen/module /etc/kienzle/schluessel /var/spool/kienzle /var/spool/kienzle/ablage
 install -d -m 0755 -o ks-ablage -g ks-ablage /var/lib/kienzle/ablage
 install -d -m 0755 -o root -g root /var/spool/kienzle/nachrichten
@@ -225,6 +225,13 @@ install -d -m 0755 -o root -g root /etc/kienzle/release-keys
 find /etc/kienzle/release-keys -maxdepth 1 -name '*.pem' -delete
 for key in "$here"/installer/release-keys/*.pem; do [ -f "$key" ] && install -m 0644 -o root -g root "$key" /etc/kienzle/release-keys/; done
 
+# Lizenzprüfung (docs/LIZENZ.md): Adresse des Lizenzservers und dessen öffentliche Schlüssel. Ohne beides ist die Prüfung aus.
+# Der eingetragene Lizenzschlüssel (schluessel) und die Server-Kennung (server-id) bleiben erhalten.
+install -d -m 0755 -o root -g root /etc/kienzle/lizenz /etc/kienzle/lizenz/keys
+find /etc/kienzle/lizenz/keys -maxdepth 1 -name '*.pem' -delete
+for key in "$here"/installer/lizenz/keys/*.pem; do [ -f "$key" ] && install -m 0644 -o root -g root "$key" /etc/kienzle/lizenz/keys/; done
+if [ -f "$here/installer/lizenz/server.json" ]; then install -m 0644 -o root -g root "$here/installer/lizenz/server.json" /etc/kienzle/lizenz/server.json; fi
+
 schritt='Zertifikat'; echo '== Zertifikat'
 /opt/kienzle/core/current/bin/kienzle-zertifikat einrichten
 
@@ -297,6 +304,7 @@ install -m 0644 "$vorlagen/kienzle-zertifikat.service" "$vorlagen/kienzle-zertif
   "$vorlagen/kienzle-firewall.path" "$vorlagen/kienzle-firewall-anwenden.service" "$vorlagen/kienzle-firewall.service" \
   "$vorlagen/kienzle-update.path" "$vorlagen/kienzle-update-anwenden.service" "$vorlagen/kienzle-update-pruefen.service" \
   "$vorlagen/kienzle-update-pruefen.timer" "$vorlagen/kienzle-update-start.service" \
+  "$vorlagen/kienzle-lizenz.path" "$vorlagen/kienzle-lizenz-anwenden.service" "$vorlagen/kienzle-lizenz.service" "$vorlagen/kienzle-lizenz.timer" \
   "$vorlagen/kienzle-verbindungen.path" "$vorlagen/kienzle-verbindungen-anwenden.service" "$vorlagen/kienzle-ablage.service" "$vorlagen/kienzle-ablage.timer" "$vorlagen/kienzle-ablage-lauschen.service" "$vorlagen/kienzle-ablage-lauschen.timer" \
   "$vorlagen/kienzle-nachrichten.service" "$vorlagen/kienzle-nachrichten.timer" \
   "$vorlagen/kienzle-sicherung.path" "$vorlagen/kienzle-sicherung-anwenden.service" "$vorlagen/kienzle-sicherung.service" "$vorlagen/kienzle-sicherung.timer" \
@@ -314,13 +322,15 @@ fi
 # Modulverzeichnis aus den installierten Modulen (ohne Module: nur die Basis).
 KIENZLE_NGINX_RELOAD="" /opt/kienzle/core/current/bin/kienzle-web module || KIENZLE_NGINX_RELOAD="" /opt/kienzle/core/current/bin/kienzle-web neu
 /opt/kienzle/core/current/bin/kienzle-verbindungen verteilen
+# Stand der Lizenz für das Webinterface ablegen (ohne Lizenzserver: „nicht eingerichtet“). Ein Fehler hält die Installation nicht auf.
+/opt/kienzle/core/current/bin/kienzle-lizenz pruefen || true
 if [ -z "$nosystemd" ]; then
   systemctl daemon-reload
   # Der php-fpm-Dienst der Distribution (Pool www-data) wird nicht gebraucht.
   systemctl disable --now "php$phpv-fpm.service" >/dev/null 2>&1 || true
   systemctl enable --now kienzle-core-php.service kienzle-zertifikat.timer kienzle-firewall.path
   systemctl enable kienzle-firewall.service kienzle-update-start.service
-  systemctl enable --now kienzle-update.path kienzle-update-pruefen.timer kienzle-verbindungen.path kienzle-ablage.timer kienzle-ablage-lauschen.timer kienzle-nachrichten.timer kienzle-sicherung.path kienzle-sicherung.timer kienzle-ueberblick.path kienzle-ueberblick.timer kienzle-drucker.path kienzle-drucker.timer kienzle-servername.path kienzle-neustart.path kienzle-module.path kienzle-module-pruefen.timer
+  systemctl enable --now kienzle-update.path kienzle-update-pruefen.timer kienzle-lizenz.path kienzle-lizenz.timer kienzle-verbindungen.path kienzle-ablage.timer kienzle-ablage-lauschen.timer kienzle-nachrichten.timer kienzle-sicherung.path kienzle-sicherung.timer kienzle-ueberblick.path kienzle-ueberblick.timer kienzle-drucker.path kienzle-drucker.timer kienzle-servername.path kienzle-neustart.path kienzle-module.path kienzle-module-pruefen.timer
   # Druckserver: CUPS und smbd; nmbd (NetBIOS) und der AD-Dienst werden nicht gebraucht.
   systemctl disable --now nmbd.service samba-ad-dc.service >/dev/null 2>&1 || true
   systemctl enable avahi-daemon.service cups.service smbd.service >/dev/null 2>&1 || true

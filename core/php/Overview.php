@@ -180,6 +180,10 @@ final class Overview {
             $out[] = self::item('Firewall eingeschaltet und bestätigt', $fw === 'active' ? 'done' : ($fw === 'failed' ? 'error' : 'open'),
                 ['active' => 'aktiv', 'off' => 'aus', 'pending' => 'wartet auf Bestätigung', 'reverted' => 'zurückgenommen', 'failed' => 'Fehler', 'requested' => 'wird übernommen'][$fw] ?? $fw, '/verwaltung/sicherheit?bereich=firewall');
         }
+        $liz = (new Lizenz($this->db))->stand();
+        if ($liz['zustand'] !== 'aus') {
+            $out[] = self::item('Lizenz gültig', $liz['zustand'] === 'ok' && !$liz['bald'] ? 'done' : 'error', (new Lizenz($this->db))->hinweis(), '/verwaltung/lizenz');
+        }
         if ($this->updates) {
             $u = $this->updates->status();
             $out[] = self::item('Updates: Signaturprüfung (optional)', $u['signatur'] === 'pflicht' ? 'done' : 'info',
