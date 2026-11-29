@@ -575,6 +575,8 @@ def ensure_running() -> list[str]:
                     continue
             elif not n.endswith(('.timer', '.path', '.socket')):
                 continue
+            if n.endswith('.service') and _bedingung_offen(n):
+                continue
             enabled, active = _systemctl('is-enabled', n), _systemctl('is-active', n)
             if enabled is None or active is None or enabled.returncode != 0 or active.returncode == 0:
                 continue
@@ -584,12 +586,30 @@ def ensure_running() -> list[str]:
     return started
 
 
+def _bedingung_offen(n: str) -> bool:
+    """Wartet der Dienst auf eine Datei (ConditionPathExists=…), die es noch nicht gibt? Dann ist ein freiwilliger Teil des Moduls
+    nicht eingerichtet (z. B. Whisper im Telefon): Der Dienst soll gar nicht laufen und zählt nicht als gestoppt."""
+    try:
+        text = (UNITS / n).read_text(encoding='utf-8')
+    except OSError:
+        return False
+    for zeile in text.splitlines():
+        if zeile.startswith('ConditionPathExists='):
+            pfad = zeile.split('=', 1)[1].strip().lstrip('|')
+            if pfad.startswith('!'):
+                if Path(pfad[1:]).exists():
+                    return True
+            elif pfad and not Path(pfad).exists():
+                return True
+    return False
+
+
 def _long_running(n: str) -> bool:
-    """Dauerdienst des Moduls (nicht Type=oneshot)."""
+    """Dauerdienst des Moduls (nicht Type=oneshot), der laufen soll (Bedingung des Dienstes erfüllt)."""
     if not n.endswith('.service'):
         return False
     try:
-        return 'Type=oneshot' not in (UNITS / n).read_text(encoding='utf-8')
+        return 'Type=oneshot' not in (UNITS / n).read_text(encoding='utf-8') and not _bedingung_offen(n)
     except OSError:
         return False
 

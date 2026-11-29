@@ -49,6 +49,20 @@ class Wiederstart(unittest.TestCase):
             with self.assertRaises(m.Fehler):
                 m.service_action('unbekannt', restart=False)
 
+    def test_dienst_mit_offener_bedingung_zaehlt_nicht(self):
+        """Freiwilliger Teil nicht eingerichtet (ConditionPathExists fehlt): kein „teilweise gestoppt“, kein Startversuch."""
+        marke = self.t / 'bereit.json'
+        (self.t / 'kienzle-demo-zusatz.service').write_text(f'[Unit]\nConditionPathExists={marke}\n[Service]\nType=simple\n')
+        with mock.patch.object(m, 'UNITS', self.t), mock.patch.object(m, 'installed', return_value={'demo': {}}), \
+                mock.patch.object(m, '_systemctl', side_effect=self.systemctl):
+            self.assertEqual([d['name'] for d in m.service_states()['demo']], ['kienzle-demo-php.service'])
+        self.assertEqual(self.lauf(), ['kienzle-demo-php.service'])
+        self.assertNotIn(('start', 'kienzle-demo-zusatz.service'), self.calls)
+        marke.write_text('{}')
+        with mock.patch.object(m, 'UNITS', self.t), mock.patch.object(m, 'installed', return_value={'demo': {}}), \
+                mock.patch.object(m, '_systemctl', side_effect=self.systemctl):
+            self.assertEqual(len(m.service_states()['demo']), 2)
+
     def test_nichts_waehrend_update(self):
         self.assertEqual(self.lauf({'action': 'aktualisieren', 'id': 'demo'}), [])
         self.assertEqual(self.calls, [])

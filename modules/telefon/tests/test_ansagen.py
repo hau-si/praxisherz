@@ -146,6 +146,37 @@ class Whisper(unittest.TestCase):
                            env={'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t)}, capture_output=True, text=True)
         self.assertEqual(r.stdout.strip(), f'ersatz 1 -B {MODUL}/lib/kzf-bin/kienzlefon-worker --config x.toml')
 
+    def test_ansagen_ohne_sprachausgabe_legen_keinen_fehlervorgang_an(self):
+        """Piper gewählt, aber nicht eingerichtet: Das Startskript bricht ab, bevor Kienzlefon scheitert (sonst: Vorgang „Technischer Fehler“).
+        Mit gespeichertem Google-Schlüssel wird stattdessen Google eingetragen."""
+        t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, t, True)
+        kzf = t / 'kienzlefon'
+        kzf.mkdir()
+        toml = kzf / 'kienzlefon.toml'
+        toml.write_text(f'[tts]\nengine = "piper"\ngoogle_konfig = "{kzf}/google-tts.conf"\n')
+        (t / 'anlage.json').write_text('{"kienzlefon": {"tts": "piper"}}')
+        env = {'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t)}
+        r = subprocess.run([sys.executable, '-B', str(MODUL / 'lib/kzf-bin/kienzlefon-ansagen'), '--config', str(toml)], env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('Piper ist nicht eingerichtet', r.stderr)
+        self.assertFalse((kzf / 'spool').exists())
+        code = (f'import sys\nsys.path[:0] = [{str(MODUL / "lib")!r}, {str(MODUL / "kienzlefon")!r}]\nimport kzf_anpassung\n'
+                'print(kzf_anpassung.ansagen_vorbereiten(sys.argv))\n')
+
+        def vorbereiten() -> str:
+            r = subprocess.run([sys.executable, '-B', '-c', code, '--config', str(toml)], env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return r.stdout.strip()
+
+        (kzf / 'google-tts.conf').write_text('API_KEY=nurtest\n')
+        self.assertEqual(vorbereiten(), 'None')
+        self.assertIn('engine = "google"', toml.read_text())
+        (t / 'piper').mkdir()
+        (t / 'piper' / 'bereit.json').write_text('{}')
+        self.assertEqual(vorbereiten(), 'None')
+        self.assertIn('engine = "piper"', toml.read_text())
+
     def test_fehlerbremse_meldet_gleichen_fehler_nur_einmal(self):
         """Ein Worker, der beim Start abstürzt, wird alle 30 s neu gestartet; derselbe Fehler darf nur einen Vorgang anlegen."""
         t = Path(tempfile.mkdtemp())

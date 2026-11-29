@@ -77,3 +77,33 @@ def fehlerbremse() -> None:
         return original(config, code=code, phase=phase, message=message, caller_id=caller_id)
 
     worker.record_system_error = gebremst
+
+
+def ansagen_vorbereiten(argv: list[str]) -> str | None:
+    """Vor prompts_main (Startskript kienzlefon-ansagen, also für jeden Aufrufer): wirksame Sprachausgabe in kienzlefon.toml
+    nachziehen (Google, solange Piper gewählt, aber nicht eingerichtet ist und ein Google-Schlüssel gespeichert ist; sonst die
+    Auswahl der Einstellungen). Liefert einen Text, wenn gar nicht erzeugt werden kann – dann bricht das Startskript ab, bevor
+    Kienzlefon scheitert und einen Vorgang „Technischer Fehler“ anlegt."""
+    import tomllib
+    try:
+        toml = Path(argv[argv.index('--config') + 1])
+        tts = tomllib.loads(toml.read_text(encoding='utf-8')).get('tts', {})
+    except (ValueError, IndexError, OSError):
+        return None                                   # ohne lesbare Konfiguration meldet Kienzlefon selbst
+    ist = str(tts.get('engine', ''))
+    try:
+        gewaehlt = str(json.loads((DATA / 'anlage.json').read_text(encoding='utf-8'))['kienzlefon']['tts'])
+    except (OSError, ValueError, KeyError, TypeError):
+        gewaehlt = ist
+    piper = (DATA / 'piper' / 'bereit.json').is_file()
+    google = bool(tts.get('google_konfig')) and Path(str(tts['google_konfig'])).is_file()
+    wirksam = 'google' if gewaehlt == 'piper' and google and not piper else gewaehlt
+    if wirksam != ist and wirksam in ('piper', 'google', 'kokoro'):
+        from kienzlefon.migration import set_string
+        try:
+            set_string(toml, 'tts', 'engine', wirksam)
+        except (OSError, ValueError):
+            wirksam = ist
+    if wirksam == 'piper' and not piper:
+        return 'Piper ist nicht eingerichtet und kein Google-Schlüssel gespeichert (Telefon → Einstellungen); keine Ansagen erzeugt.'
+    return None

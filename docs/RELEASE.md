@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.84
+
+- **Fehler behoben: Modul „teilweise gestoppt“, obwohl alles läuft** (Einrichtung → Module, z. B. Telefon). Dienste eines freiwilligen Teils, der nicht eingerichtet ist (im Telefon etwa Whisper oder die Rufgruppen), zählten als gestoppt. Solche Dienste warten auf eine Datei (`ConditionPathExists`) und werden jetzt weder mitgezählt noch stündlich vergeblich gestartet.
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.0-beta.83
 
 - **Neue Lizenz (Entscheidung des Nutzers, mit Zustimmung von Dr. Thomas Kienzle laut Nutzer):** Statt MIT gilt ab dieser Version die „Nutzungslizenz von Praxisherz“
