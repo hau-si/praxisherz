@@ -6,12 +6,100 @@ namespace Kienzle\Core;
 final class View {
     public static function h(string|int|null $s): string { return htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 
-    /** Menü der Seitenleiste: Gruppe => [Pfad => Bezeichnung]. Nur Admins sehen die Gruppen ab „Einrichten“. */
+    /**
+     * Menü der Seitenleiste (Gruppierung C, Wahl des Nutzers am 28.11.2026): Gruppe => [Zwischenüberschrift => [Pfad => Bezeichnung]].
+     * „Praxis“ = was täglich gebraucht wird, „Einrichtung“ = selten Gebrauchtes mit Zwischenüberschriften. Nur Admins sehen beides ganz.
+     */
     public const MENU = [
-        'Einrichten' => ['/verwaltung/server' => 'Server', '/hilfe/arbeitsplatz' => 'Arbeitsplätze'],
-        'Praxis' => ['/verwaltung/praxis' => 'Praxis', '/verwaltung/benutzer' => 'Benutzer und Gruppen', '/verwaltung/drucker' => 'Drucker', '/verwaltung/verbindungen' => 'Verbindungen', '/verwaltung/sso' => 'Dienste'],
-        'Betrieb' => ['/verwaltung/sicherung' => 'Sicherung', '/verwaltung/updates' => 'Updates', '/verwaltung/module' => 'Module', '/verwaltung/sicherheit' => 'Sicherheit'],
+        'Praxis' => ['' => ['/verwaltung/zeiten' => 'Öffnungszeiten', '/verwaltung/benutzer' => 'Benutzer und Gruppen', '/verwaltung/drucker' => 'Drucker']],
+        'Einrichtung' => [
+            'Praxis und Geräte' => ['/verwaltung/praxis' => 'Praxisdaten', '/hilfe/arbeitsplatz' => 'Arbeitsplätze', '/verwaltung/server' => 'Server'],
+            'Anbindungen' => ['/verwaltung/t2med' => 'T2med', '/verwaltung/verbindungen' => 'Verbindungen', '/verwaltung/sso' => 'Dienste'],
+            'System' => ['/verwaltung/sicherung' => 'Sicherung', '/verwaltung/updates' => 'Updates', '/verwaltung/module' => 'Module', '/verwaltung/sicherheit' => 'Sicherheit'],
+        ],
     ];
+
+    /** Suche der Seitenleiste: weitere Ziele der Basis (Reiter, Einstellungen) als [Titel, Pfad, Ort, Suchwörter]; nur für Basis-Admins. */
+    private const SUCHE_BASIS = [
+        ['Startseite', '/', '', 'start übersicht server-zustand'],
+        ['Einrichtung (offene Punkte)', '/verwaltung/einrichtung', 'Startseite', 'einrichtung offene punkte überblick checkliste'],
+        ['Regelmäßige Zeiten', '/verwaltung/zeiten?ansicht=woche', 'Öffnungszeiten', 'sprechzeiten telefonzeiten wochentage'],
+        ['Feiertage', '/verwaltung/zeiten?ansicht=feiertage', 'Öffnungszeiten', 'feiertag bundesland brückentag'],
+        ['Vertretungspraxen', '/verwaltung/zeiten?ansicht=praxen', 'Öffnungszeiten', 'vertretung urlaub'],
+        ['Bereitschaftsdienst', '/verwaltung/zeiten?ansicht=dienst', 'Öffnungszeiten', 'notdienst bereitschaft'],
+        ['Schließung eintragen (Urlaub, Fortbildung)', '/verwaltung/zeiten?neu=1', 'Öffnungszeiten', 'urlaub geschlossen sonderöffnung'],
+        ['Benutzer anlegen', '/verwaltung/benutzer/neu', 'Benutzer und Gruppen', 'mitarbeiter konto neu'],
+        ['Gruppe hinzufügen', '/verwaltung/gruppen?neu=1', 'Benutzer und Gruppen', 'rolle rechte mfa arzt'],
+        ['Virtuelle Drucker', '/verwaltung/drucker?bereich=virtuell', 'Drucker', 'vkasse vtermine vfax ipp'],
+        ['Wofür welcher Drucker? Papierbreite Bondrucker', '/verwaltung/drucker?bereich=zuordnung', 'Drucker', 'zuordnung bon beleg papier 58 80'],
+        ['Druckaufträge', '/verwaltung/drucker?bereich=auftraege', 'Drucker', 'warteschlange abbrechen'],
+        ['Kontodaten, IBAN', '/verwaltung/praxis?bereich=konto', 'Praxisdaten', 'bank überweisung bic kontoinhaber'],
+        ['Steuernummer, Kleinunternehmer', '/verwaltung/praxis?bereich=steuer', 'Praxisdaten', 'ust umsatzsteuer'],
+        ['Name und Anschrift der Praxis', '/verwaltung/praxis', 'Praxisdaten', 'adresse praxisname'],
+        ['Arbeitsplatz einrichten (Paket, Agent)', '/hilfe/arbeitsplatz?einrichten=1', 'Arbeitsplätze', 'starter setup zertifikat windows pc'],
+        ['Servername', '/verwaltung/server', 'Server', 'name adresse dns router'],
+        ['Server-Zustand (Prozessor, Speicher, Festplatte)', '/verwaltung/server?bereich=zustand', 'Server', 'auslastung platte ram'],
+        ['Neu starten (Dienste, Server)', '/verwaltung/server?bereich=neustart', 'Server', 'neustart reboot'],
+        ['T2med: FHIR-Verbindung, Schlüssel', '/verwaltung/t2med', 'T2med', 'api key schlüssel fhir'],
+        ['T2med: GDT, Akte öffnen', '/verwaltung/t2med?reiter=gdt', 'T2med', 'gdt akte'],
+        ['T2med: Funktionsleiste, Aufrufadressen', '/verwaltung/t2med?reiter=funktionsleiste', 'T2med', 'aufruf knopf adresse'],
+        ['E-Mail-Versand (SMTP, Gmail)', '/verwaltung/verbindungen?v=mail', 'Verbindungen', 'mail smtp gmail absender'],
+        ['SMS (seven.io)', '/verwaltung/verbindungen?v=sms', 'Verbindungen', 'sms guthaben'],
+        ['Letterxpress (Briefversand)', '/verwaltung/verbindungen?v=letterxpress', 'Verbindungen', 'post brief'],
+        ['Übersetzung (DeepL)', '/verwaltung/verbindungen?v=uebersetzung', 'Verbindungen', 'deepl sprache'],
+        ['Netzwerkspeicher (NAS)', '/verwaltung/verbindungen?v=ablage', 'Verbindungen', 'nas sftp smb ablage'],
+        ['Google-Unternehmensprofil', '/verwaltung/verbindungen?v=google', 'Verbindungen', 'google maps öffnungszeiten'],
+        ['Dienst hinzufügen (Anmeldung über Praxisherz)', '/verwaltung/sso?neu=1', 'Dienste', 'oidc sso openid'],
+        ['Sicherung: Protokoll', '/verwaltung/sicherung?ansicht=protokoll', 'Sicherung', 'backup protokoll'],
+        ['Sicherung: Zeitplan, Wiederherstellen, Schlüsselblatt', '/verwaltung/sicherung', 'Sicherung', 'backup restic wiederherstellung export einstellungen'],
+        ['Updates: Kanal (Beta/Stabil), Signaturprüfung', '/verwaltung/updates', 'Updates', 'beta stabil version'],
+        ['Updates: Protokoll', '/verwaltung/updates?ansicht=protokoll', 'Updates', 'protokoll'],
+        ['Module: Protokoll', '/verwaltung/module?ansicht=protokoll', 'Module', 'protokoll installieren'],
+        ['Firewall', '/verwaltung/sicherheit', 'Sicherheit', 'netze ports 631'],
+        ['Zugang, Abmeldezeiten', '/verwaltung/sicherheit?bereich=zugang', 'Sicherheit', 'sitzung abmelden zeit'],
+        ['Einrichtungsassistent', '/verwaltung/assistent', 'Einrichtung', 'assistent erste schritte einrichten wizard anfang'],
+        ['Diagnose-Paket', '/verwaltung/sicherheit?bereich=diagnose', 'Sicherheit', 'diagnose fehler hilfe support stoerung protokoll'],
+        ['Passwortregeln', '/verwaltung/sicherheit?bereich=passwoerter', 'Sicherheit', 'passwort mindestlänge stärke'],
+        ['Protokoll (Anmeldungen und Änderungen)', '/verwaltung/sicherheit?bereich=protokoll', 'Sicherheit', 'audit log'],
+    ];
+
+    /**
+     * Suche der Seitenleiste: Unterseiten der Module je Modul-ID als [Titel, Unterpfad, Suchwörter] und – wo es eine Suche im Modul gibt –
+     * 'vorgaenge' => [Bezeichnung, Unterpfad mit %s für den Suchtext]. Die Basis kennt keine Patientendaten: Vorgänge sucht das Modul selbst.
+     */
+    private const SUCHE_MODULE = [
+        'kasse' => ['seiten' => [['Vorgänge (Tag, Woche, Monat)', 'vorgaenge', 'zahlungen storno export excel'], ['IGeL und Leistungen', 'igel', 'leistung katalog goä preis'], ['Einstellungen', 'einstellungen', 'sumup kartenleser beleg bondrucker rechnungsnummer']],
+            'vorgaenge' => ['Rechnungen in der Kasse', '?suche=%s']],
+        'signatur' => ['seiten' => [['Vorgänge', 'vorgaenge', 'unterschrift dokument archiv'], ['Editor (Vorlagen)', 'editor', 'vorlage baustein platzhalter'], ['Einstellungen', 'einstellungen', 'pad signotec einwilligung']],
+            'vorgaenge' => ['Vorgänge der Signatur', 'vorgaenge?suche=%s']],
+        'fax' => ['seiten' => [['Faxeingang', 'eingang', 'empfangen'], ['Sendeprotokoll', 'protokoll', 'gesendet bericht'], ['Fehlerberichte', 'fehler', 'fehlgeschlagen'], ['Telefonbuch', 'telefonbuch', 'kontakt nummer favorit'], ['Einstellungen', 'einstellungen', 'texterkennung aufbewahrung export']],
+            'vorgaenge' => ['Faxeingang (Absender und Text)', 'eingang?suche=%s']],
+        'telefon' => ['seiten' => [['Anrufe', 'anrufe', 'wählen live'], ['Vorgänge', 'vorgaenge', 'rückruf rezept termin'], ['Rufgruppen', 'rufgruppen', 'warteschlange'], ['Sprachmenü', 'sprachmenue', 'ansage wartemusik'], ['Statistik', 'statistik', 'auswertung'], ['Einstellungen', 'einstellungen', 'leitung nebenstelle telefon sip']]],
+        'qm' => ['seiten' => [['Handbuch', 'handbuch', 'dokument ordner qep'], ['Neues Dokument', 'neu', 'anlegen'], ['Import', 'import', 'word docx']],
+            'vorgaenge' => ['QM-Handbuch (Volltext)', 'handbuch?text=1&q=%s']],
+        'homepage' => ['seiten' => [['Öffnungszeiten-Karte', 'oeffnungszeiten', 'karte'], ['Einrichtung', 'einrichtung', 'wordpress plugin schlüssel']]],
+        'terminzettel' => ['seiten' => []],
+        'tasks' => ['seiten' => [['Team', 'team', 'aufgaben kollegen tafel tasks'], ['Geräte', 'geraete', 'wartung prüfung fällig'], ['Verlauf', 'verlauf', 'erledigt'], ['Listen', 'listen', 'vorlage checkliste']]],
+    ];
+
+    /** Suchindex der Seitenleiste als JSON: Seiten, Einstellungen und Sprungziele in die Suche der Module. */
+    private static function suchIndex(array $nav): string {
+        $seiten = $einst = $vorg = [];
+        $seiten[] = ['Mein Konto', '/konto', '', 'passwort e-mail authenticator passkey abmelden'];
+        foreach ((array)($nav['apps'] ?? []) as $href => $name) {
+            $id = (string)(((array)($nav['appmeta'][$href] ?? []))['id'] ?? '');
+            $seiten[] = [(string)$name, (string)$href, 'Anwendung', ''];
+            foreach ((self::SUCHE_MODULE[$id]['seiten'] ?? []) as [$t, $unter, $w]) $einst[] = [$name . ': ' . $t, $href . $unter, (string)$name, $w];
+            if (isset(self::SUCHE_MODULE[$id]['vorgaenge'])) $vorg[] = [self::SUCHE_MODULE[$id]['vorgaenge'][0], $href . self::SUCHE_MODULE[$id]['vorgaenge'][1]];
+        }
+        if (!empty($nav['admin'])) {
+            foreach (self::MENU as $gruppe => $teile) foreach ($teile as $items) foreach ($items as $href => $label) $seiten[] = [$label, $href, $gruppe, ''];
+            foreach (self::SUCHE_BASIS as $e) $einst[] = $e;
+        } elseif (in_array('zeiten', (array)($nav['basis'] ?? []), true)) {
+            $seiten[] = ['Öffnungszeiten', '/verwaltung/zeiten', 'Praxis', 'urlaub feiertage vertretung'];
+        }
+        return (string)json_encode(['seiten' => $seiten, 'einstellungen' => $einst, 'vorgaenge' => $vorg], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP);
+    }
 
     /** Abschnitte, die auf langen Seiten eingeklappt erscheinen, weil man sie selten braucht. */
     public const COLLAPSED = ['Drucker suchen', 'Drucker von Hand eintragen', 'Wer nutzt was', 'Danach', 'Zeitplan', 'Benachrichtigung bei Fehlern', 'Aufbewahrung',
@@ -29,9 +117,10 @@ final class View {
         'app' => '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
         'settings' => '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
         '/verwaltung/server' => '<rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/>',
-        '/verwaltung/arbeitsplaetze' => '<rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4M10 8l4 2-4 2z"/>',
         '/hilfe/arbeitsplatz' => '<rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/>',
+        '/verwaltung/t2med' => '<path d="M19.5 12.6L12 20l-7.5-7.4A5 5 0 1112 6a5 5 0 117.5 6.6z"/>',
         '/verwaltung/praxis' => '<path d="M4 21V5l8-2 8 2v16"/><path d="M9 21v-5h6v5M9 9h.01M15 9h.01M9 13h.01M15 13h.01"/>',
+        '/verwaltung/zeiten' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
         '/verwaltung/benutzer' => '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14.5c2.5.6 4 2.3 4 5.5"/>',
         '/verwaltung/drucker' => '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="1"/><path d="M7 14h10v7H7z"/>',
         '/verwaltung/verbindungen' => '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
@@ -47,6 +136,9 @@ final class View {
         'modul:terminzettel' => '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
         'modul:fax' => '<rect x="8" y="9" width="13" height="11" rx="1"/><path d="M11 9V4h7v5"/><path d="M3 9a2 2 0 012-2h1a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M12 13h2M16 13h2M12 16h2M16 16h2"/>',
         'modul:telefon' => '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2"/>',
+        'modul:qm' => '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 12l2 2 4-4M9 17h6"/>',
+        'modul:tasks' => '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/>',
+        'modul:homepage' => '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/>',
         'modul:signatur' => '<path d="M3 17c3-4 4-8 6-8s0 6 2 6 2-4 4-4 1 3 3 3 3-1 3-1"/><path d="M3 21h18"/>',
         'st:disk' => '<rect x="3" y="14" width="18" height="6" rx="1"/><path d="M5 14l3-9h8l3 9M7 17h.01"/>',
         'st:ram' => '<rect x="3" y="8" width="18" height="8" rx="1"/><path d="M7 16v3M11 16v3M15 16v3M7 8V5M11 8V5M15 8V5"/>',
@@ -55,6 +147,7 @@ final class View {
         'st:zeit' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
         'st:backup' => '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
         'st:post' => '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>',
+        'st:dienst' => '<path d="M12 21s-7-4.4-9-8.6A4.8 4.8 0 0112 7a4.8 4.8 0 019 4.4C19 15.6 12 20 12 20z"/><path d="M12 10v5M9.5 12.5h5"/>',
         'st:sms' => '<path d="M21 12a8 8 0 01-11.6 7.1L3 21l1.9-5.4A8 8 0 1121 12z"/>',
         'st:aktualisieren' => '<path d="M21 12a9 9 0 01-15.5 6.2M3 12A9 9 0 0118.5 5.8"/><path d="M18 2v4h-4M6 22v-4h4"/>',
         'st:oeffnen' => '<path d="M7 17L17 7M8 7h9v9"/>',
@@ -62,6 +155,18 @@ final class View {
         'st:start' => '<path d="M7 4l13 8-13 8z"/>',
         'st:mehr' => '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
         'st:papierkorb' => '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>',
+        'st:mauer' => '<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M3 10h18M3 15h18M9 5v5M15 10v5M9 15v4"/>',
+        'st:schloss' => '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
+        'st:plus' => '<path d="M12 5v14M5 12h14"/>',
+        'st:wolke' => '<path d="M7 18h10a4 4 0 000-8 6 6 0 00-11.6 1.5A3.5 3.5 0 007 18z"/>',
+        'st:link' => '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
+        'st:euro' => '<path d="M17 6a7 7 0 100 12M4 10h9M4 14h9"/>',
+        'st:abmelden' => '<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>',
+        'st:kalender' => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+        'st:stern' => '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+        'st:haken' => '<path d="M5 12l5 5 9-10"/>',
+        'st:liste' => '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+        'st:hoch' => '<path d="M12 19V5M5 12l7-7 7 7"/>',
         'st:herunter' => '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
         'st:server' => '<rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/>',
     ];
@@ -90,6 +195,7 @@ final class View {
         'Benachrichtigung' => '<path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/>',
         'SMS' => '<path d="M21 12a8 8 0 01-11.6 7.1L3 21l1.9-5.4A8 8 0 1121 12z"/>',
         'Letterxpress' => '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>',
+        'Google-Unternehmensprofil' => '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0119 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
         'Netzwerkspeicher' => '<rect x="3" y="14" width="18" height="6" rx="1"/><path d="M5 14l3-9h8l3 9M7 17h.01"/>',
         'Vorhandene Sicherungen' => '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
         'Aufbewahrung' => '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11h14V8M10 12h4"/>',
@@ -135,6 +241,24 @@ final class View {
         return '<svg class="h-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($paths[$name] ?? '') . '</svg>';
     }
 
+    /** Blaue Zahl in der Seitenleiste: so viele Einrichtungspunkte sind auf dieser Seite noch offen (was genau, steht oben auf der Seite). */
+    public static function offenZahl(int $n, bool $modul = false): string {
+        $t = $n . ($n === 1 ? ' Punkt' : ' Punkte') . ' noch offen – ' . ($modul ? 'steht in den Einstellungen des Moduls' : 'steht oben auf der Seite');
+        return '<span class="todo-dot todo-zahl" title="' . self::h($t) . '">' . $n . '</span>';
+    }
+
+    /** Knopf der Knopfleiste im Seitenkopf: Symbol und Text, die aktuelle Seite hervorgehoben, Zähler rot. */
+    public static function reiter(string $href, string $label, string $icon, bool $aktuell, int $zaehler = 0): string {
+        return '<a class="button ' . ($aktuell ? 'primary' : 'secondary') . ' mit-icon" href="' . self::h($href) . '"' . ($aktuell ? ' aria-current="page"' : '') . '>' . self::icon($icon) . self::h($label)
+            . ($zaehler > 0 ? '<span class="zaehler">' . $zaehler . '</span>' : '') . '</a>';
+    }
+
+    /** Runder Drehpfeil im Seitenkopf (POST mit Aktion); $csrf ist das fertige Feld aus csrf(). */
+    public static function drehpfeil(string $action, string $aktion, string $titel, string $csrf, bool $aus = false): string {
+        return '<form method="post" action="' . self::h($action) . '" class="inline">' . $csrf . '<input type="hidden" name="aktion" value="' . self::h($aktion) . '">'
+            . '<button class="secondary dreh" title="' . self::h($titel) . '" aria-label="' . self::h($titel) . '"' . ($aus ? ' disabled' : '') . '>' . self::icon('st:aktualisieren') . '</button></form>';
+    }
+
     public static function icon(string $href, string $fallback = 'app'): string {
         $key = strtok($href, '?#') ?: $href;
         $svg = self::ICONS[$key] ?? self::ICONS[$fallback];
@@ -142,22 +266,20 @@ final class View {
     }
 
     /** Webpfad des Moduls mit Arbeitsplatz-Starter (web.starter), z. B. „/kasse“: core.js leitet „#launch=…“ dorthin weiter. */
-    public static string $starter = '';
     /** Modul-ID → Webpfad der Module mit Startkontexten ([[starters]]); leer, wenn es keine gibt. */
     public static array $starterMap = [];
 
     /** Ganze Seite. $nav: null = ohne Menü (Anmeldung), sonst ['login', 'admin' => bool, 'csrf', 'pfad', Zähler]. $eyebrow: Gruppe über dem Titel. */
     /**
-     * $extra für Modulseiten im Rahmen der Suite: 'kopf' = zusätzliche Tags im Kopf (Stylesheets, Skripte des Moduls), 'roh' = Inhalt unverändert
+     * $extra für Modulseiten im Rahmen von Praxisherz: 'kopf' = zusätzliche Tags im Kopf (Stylesheets, Skripte des Moduls), 'roh' = Inhalt unverändert
      * (ohne Überschrift und Karten), 'body' = zusätzliche Attribute am body.
      */
     public static function page(string $title, string $body, ?array $nav = null, string $practice = '', ?string $eyebrow = null, array $extra = []): string {
-        $brand = '<a class="brand" href="/" title="Start"><span class="mark" aria-hidden="true">K' . (!empty($nav['offenLogo']) ? '<span class="logo-dot" title="Die Einrichtung ist noch nicht abgeschlossen"></span>' : '') . '</span><span><strong>Kienzle-Suite</strong>'
+        $brand = '<a class="brand" href="/" title="Start"><span class="mark" aria-hidden="true"><svg class="mark-herz" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 57C10 41 5 29 5 20 5 12 11 6 19 6c5 0 10 3 13 8 3-5 8-8 13-8 8 0 14 6 14 14 0 9-5 21-27 37z" fill="#fff"/><path d="M13 31h11l4-8 7 16 4-8h12" fill="none" stroke="#12695d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>' . (!empty($nav['offenLogo']) ? '<span class="logo-dot" title="Die Einrichtung ist noch nicht abgeschlossen"></span>' : '') . '</span><span><strong>Praxisherz</strong>'
             . '<span class="sub">' . self::h($practice !== '' ? $practice : 'Praxis') . '</span></span></a>';
         $head = '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            . '<title>' . self::h($title) . ' – Kienzle-Suite</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=37"><script src="/assets/core.js?v=7" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
-            . (self::$starter !== '' ? ' data-starter="' . self::h(self::$starter) . '"' : '')
-            . (self::$starterMap ? ' data-starter-map="' . self::h((string)json_encode(self::$starterMap)) . '"' : '') . ($extra['body'] ?? '') . '>';
+            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=62"><script src="/assets/core.js?v=19" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
+            . (self::$starterMap ? ' data-starter-map="' . self::h((string)json_encode(self::$starterMap)) . '"' : '') . (!empty($nav['sitzung']) ? ' data-sitzung="' . (int)$nav['sitzung'] . '"' : '') . (!empty($nav['ton']) ? ' data-ton="1"' : '') . ($extra['body'] ?? '') . '>';
         if (!$nav) {
             return $head . '<div class="solo">' . $brand . '<main><h1>' . self::h($title) . '</h1>' . self::cards($body) . '</main></div></body></html>';
         }
@@ -167,12 +289,16 @@ final class View {
         $link = function (string $href, string $label, ?string $icon = null, string $sub = '') use ($path, $badges, $nav): string {
             $current = $path === $href || ($href !== '/' && str_starts_with($path, $href . '/'));
             [$n, $hint] = $badges[$href] ?? [0, ''];
-            $todo = in_array(strtok($href, '?#') ?: $href, (array)($nav['offen'] ?? []), true);
+            $todo = count(array_keys((array)($nav['offen'] ?? []), strtok($href, '?#') ?: $href, true));
             return '<a href="' . $href . '"' . ($current ? ' class="current" aria-current="page"' : '') . '><span>' . ($icon ?? self::icon($href)) . ($sub !== '' ? '<span class="menu-konto">' . self::h($label) . '<small>' . self::h($sub) . '</small></span>' : self::h($label)) . '</span>'
                 . ($n > 0 ? '<span class="badge" title="' . self::h($hint) . '">' . $n . '</span>' : '')
-                . ($todo ? '<span class="todo-dot" title="Hier muss noch etwas eingegeben oder bestätigt werden (siehe Einrichtung auf der Startseite)"></span>' : '') . '</a>';
+                . ($todo ? self::offenZahl($todo) : '') . '</a>';
         };
-        $menu = '<nav class="menu" aria-label="Menü"><div class="menu-group">' . $link('/konto', 'Mein Konto', null, (string)($nav['login'] ?? '')) . '</div>';
+        // Suche (Entwurf A): Seiten, Einstellungen und Sprung in die Suche der Module; Ergebnisliste klappt darunter auf (core.js).
+        $suche = '<div class="menu-suche" role="search"><input type="search" id="menu-suche" placeholder="Suchen …" autocomplete="off" aria-label="Seiten, Einstellungen und Vorgänge suchen" aria-controls="menu-treffer">'
+            . '<kbd>Strg K</kbd><div id="menu-treffer" class="menu-treffer" role="listbox" hidden></div>'
+            . '<script type="application/json" id="menu-suchindex">' . self::suchIndex($nav) . '</script></div>';
+        $menu = '<nav class="menu" aria-label="Menü">' . $suche . '<div class="menu-group">' . $link('/konto', 'Mein Konto', null, (string)($nav['login'] ?? '')) . '</div>';
         // Anwendungen: nur noch ein Eintrag je Modul (mit Symbol des Moduls); der Punkt zeigt offene Einstellungen. Einklappbar, weil weitere Module dazukommen.
         if (!empty($nav['apps'])) {
             $links = '';
@@ -181,20 +307,30 @@ final class View {
                 $meta = (array)($nav['appmeta'][$href] ?? []);
                 $current = $path === rtrim($href, '/') || str_starts_with($path, $href);
                 $open = $open || $current;
-                $links .= '<div class="menu-app" draggable="true" data-app="' . self::h($href) . '"><a href="' . self::h($href) . '"' . ($current ? ' class="current" aria-current="page"' : '') . ' draggable="false" title="Zum Sortieren ziehen oder Alt + Pfeil nach oben/unten"><span>' . self::icon('modul:' . (string)($meta['id'] ?? ''), 'app') . self::h($label) . '</span>'
-                    . (!empty($meta['todo']) ? '<span class="todo-dot" title="Hier muss noch etwas eingegeben oder bestätigt werden (siehe Einrichtung auf der Startseite)"></span>' : '') . '</a></div>';
+                $links .= '<div class="menu-app" draggable="true" data-app="' . self::h($href) . '"' . (!empty($meta['hinweise']) ? ' data-hinweise="' . self::h(rtrim($href, '/')) . '" data-name="' . self::h($label) . '"' : '') . '><a href="' . self::h($href) . '"' . ($current ? ' class="current" aria-current="page"' : '') . ' draggable="false" title="Zum Sortieren ziehen oder Alt + Pfeil nach oben/unten"><span>' . self::icon('modul:' . (string)($meta['id'] ?? ''), 'app') . self::h($label) . '</span>'
+                    . (!empty($meta['todo']) ? self::offenZahl((int)$meta['todo'], true) : '') . '</a></div>';
             }
             // Reihenfolge wählt jeder selbst: per Ziehen (oder Alt + Pfeiltaste), im Browser gemerkt, siehe core.js.
             $menu .= '<details class="menu-group menu-fold" data-menu="anwendungen" open><summary class="menu-title">Anwendungen</summary>' . $links . '</details>';
         }
         $group = null;
         if ($nav['admin']) {
-            foreach (self::MENU as $title2 => $items) {
-                if (isset($items[$path]) || array_filter(array_keys($items), fn($h) => str_starts_with($path, $h . '/'))) $group = $title2;
+            foreach (self::MENU as $title2 => $teile) {
                 $menu .= '<details class="menu-group menu-fold" data-menu="' . self::h(strtolower($title2)) . '" open><summary class="menu-title">' . self::h($title2) . '</summary>';
-                foreach ($items as $href => $label) $menu .= $link($href, $label);
+                foreach ($teile as $unter => $items) {
+                    if (isset($items[$path]) || array_filter(array_keys($items), fn($h) => str_starts_with($path, $h . '/'))) $group = $title2;
+                    // Je Abschnitt wie bei den Anwendungen per Ziehen oder Alt + Pfeil sortierbar (Reihenfolge im Browser, core.js).
+                    $zeilen = '';
+                    foreach ($items as $href => $label) $zeilen .= '<div class="menu-app" draggable="true" data-app="' . self::h($href) . '">'
+                        . preg_replace('/^<a /', '<a draggable="false" title="Zum Sortieren ziehen oder Alt + Pfeil nach oben/unten" ', $link($href, $label), 1) . '</div>';
+                    $menu .= $unter === '' ? $zeilen : '<div class="menu-unter" data-menu-teil="' . self::h(strtolower(preg_replace('/[^A-Za-z]/', '', $unter))) . '"><p class="menu-untertitel">' . self::h($unter) . '</p>' . $zeilen . '</div>';
+                }
                 $menu .= '</details>';
             }
+        }
+        elseif (in_array('zeiten', (array)($nav['basis'] ?? []), true)) {
+            // Ohne Basis-Admin: nur die Seiten der Basis, für die ein Recht besteht (z. B. MFA: Öffnungszeiten).
+            $menu .= '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>' . $link('/verwaltung/zeiten', 'Öffnungszeiten') . '</details>';
         }
         $menu .= '</nav>';
         $restart = '';
@@ -203,10 +339,36 @@ final class View {
                 . $link('/verwaltung/neustart?art=dienste', 'Dienste neu starten') . $link('/verwaltung/neustart?art=server', 'Server neu starten') . '</details>';
         }
         // Anmeldename steht bei „Mein Konto“, Abmelden auf der Seite „Mein Konto“.
-        $foot = '<div class="side-foot">' . $restart . '</div>';
+        // Entwurf A (28.11.2026): „Benutzer wechseln“ fest unten – meldet ab und führt nach der Anmeldung an dieselbe Stelle zurück.
+        $wechsel = '<a class="button secondary mit-icon wechsel" href="/wechseln?weiter=' . self::h(rawurlencode($path)) . '" title="Abmelden, damit sich die nächste Person an diesem PC anmelden kann">'
+            . '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3l4 4-4 4M20 7H8M8 21l-4-4 4-4M4 17h12"/></svg>Benutzer wechseln</a>';
+        $foot = '<div class="side-foot">' . $restart . $wechsel . '</div>';
         $eyebrow ??= $group;
-        $inner = !empty($extra['roh']) ? $body : ($eyebrow ? '<p class="eyebrow">' . self::h($eyebrow) . '</p>' : '') . '<h1>' . self::h($title) . '</h1>' . self::cards($body);
-        return $head . '<div class="layout"><aside class="side">' . $brand . $menu . $foot . '</aside><main' . (!empty($extra['roh']) ? ' class="modul"' : '') . '>' . $inner . '</main></div></body></html>';
+        // 'werkzeuge': Knopfleiste rechts im Seitenkopf (docs/MODUL-GESTALTUNG.md); solche Seiten sind breit wie die Module.
+        $werkzeuge = (string)($extra['werkzeuge'] ?? '');
+        $titel = ($eyebrow ? '<p class="eyebrow">' . self::h($eyebrow) . '</p>' : '') . '<h1>' . self::h($title) . '</h1>';
+        $inner = !empty($extra['roh']) ? $body : ($werkzeuge !== '' ? '<header class="seitenkopf"><div>' . $titel . '</div><nav class="start-tools" aria-label="' . self::h($title) . '">' . $werkzeuge . '</nav></header>' : $titel) . self::cards($body);
+        $klasse = !empty($extra['roh']) ? ' class="modul"' : ($werkzeuge !== '' || !empty($extra['breit']) ? ' class="breit"' : '');
+        // Mobile Ansicht (Entwurf B „Leiste unten“, Wahl des Nutzers 29.11.2026): Start, die ersten drei Anwendungen und „Mehr“. core.js setzt die
+        // Reihenfolge und die Zähler aus der Seitenleiste; „Mehr“ zeigt die Seitenleiste als ganze Seite. Am PC ist die Leiste unsichtbar (core.css).
+        $mpunkt = fn(string $href, string $icon, string $label, bool $an, string $attr = '') => '<a href="' . self::h($href) . '"' . ($an ? ' class="an" aria-current="page"' : '') . $attr . '>' . $icon . '<small>' . self::h($label) . '</small></a>';
+        $mnav = $mpunkt('/', self::icon('/'), 'Start', $path === '/');
+        $inApp = false;
+        // Die ersten drei Anwendungen; ist die gerade geöffnete nicht darunter, nimmt sie den dritten Platz ein (man sieht, wo man ist).
+        $alleApps = (array)($nav['apps'] ?? []);
+        $drei = array_slice($alleApps, 0, 3, true);
+        foreach ($alleApps as $href => $label) {
+            if (($path === rtrim((string)$href, '/') || str_starts_with($path, (string)$href)) && !isset($drei[$href])) $drei = array_slice($drei, 0, 2, true) + [$href => $label];
+        }
+        foreach ($drei as $href => $label) {
+            $an = $path === rtrim((string)$href, '/') || str_starts_with($path, (string)$href);
+            $inApp = $inApp || $an;
+            $mnav .= $mpunkt((string)$href, self::icon('modul:' . (string)(($nav['appmeta'][$href] ?? [])['id'] ?? ''), 'app'), (string)$label, $an, ' data-mnav-app="' . self::h((string)$href) . '"');
+        }
+        $mnav = '<nav class="mnav" aria-label="Schnellzugriff">' . $mnav . '<button type="button" data-mnav-mehr aria-expanded="false"' . ($path !== '/' && !$inApp ? ' class="an"' : '') . '>'
+            . self::icon('st:mehr') . '<small>Mehr</small></button></nav>';
+        $ansicht = '<button type="button" class="link ansicht-wahl" data-ansicht hidden></button>';
+        return $head . '<div class="layout"><aside class="side">' . $brand . $menu . $foot . $ansicht . '</aside><main' . $klasse . '>' . $inner . '</main>' . $mnav . '</div></body></html>';
     }
 
     /** Inhalt in Karten aufteilen: Jede Überschrift h2 beginnt eine neue Karte; Meldungen am Anfang bleiben darüber. */

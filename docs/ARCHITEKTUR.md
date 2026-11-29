@@ -1,4 +1,4 @@
-# Kienzle-Suite 2.0 – Architektur
+# Praxisherz 2.0 – Architektur
 
 Stand: Konzept; Umsetzung läuft nach `docs/PLAN.md`. Entscheidungen vom 22.11.2026 eingearbeitet (nginx, Updates, Zertifikat, Drucken, Backup-Ziele). Übersicht als Whiteboard:
 https://claude.ai/artifact/EGTAPzMGVFBYbxCBUzGjsh (nur mit Freigabe sichtbar)
@@ -31,11 +31,15 @@ Code dafür entsteht.
 ## Aufbau
 
 ```
-kienzlesuite-2.0/
+praxisherz/
   core/                 Basis: Webinterface, Benutzer, Firewall, Updates, Backup, Netzwerkspeicher, Zertifikate
   modules/
     kasse/              Kasse (Kartenzahlung, Rechnungseingang); ab Basis 0.16.0 mitgeliefert, Webpfad /kasse
     terminzettel/
+    signatur/
+    qm/                 Qualitätsmanagement
+    tasks/              Aufgabenlisten je Arbeitsplatz und Funktion, Team-Tafel, Gerätebuch
+    homepage/           Mitteilungen auf die WordPress-Homepage (mit Plugin „Praxisherz-Hinweise“)
     fax/
     telefon/
     kienzlezeit/
@@ -53,12 +57,12 @@ die Basis eine API-Version, gegen die Module geprüft werden.
 | Webinterface und Anmeldung | eine Anmeldung für alle Module, Menü aus den installierten Modulen |
 | Benutzer, Rollen, Rechte | Admin und Mitarbeiter; Rechte kommen aus den Modulen (Kästchen) |
 | Admin-Zugang | Passwort **und** OTP (TOTP, RFC 6238), Wiederherstellungscodes |
-| Arbeitsplätze (PCs) | CA-Zertifikat zum Herunterladen; Starter-Paket und Drucker-Einrichtung je Arbeitsplatz kommen aus dem SumUp-Modul |
+| Arbeitsplätze (PCs) | CA-Zertifikat zum Herunterladen; ein Paket je PC aus der Basis (Einrichtung → Arbeitsplätze) richtet den Praxisherz-Agent ein: Starter für alle Module, Zertifikat, virtuelle Drucker; von Hand als Notweg |
 | Firewall und Netzwerk | nftables, nur Praxisnetz/VPN; Ports kommen aus den Modulen |
 | Zertifikat und Zugang | lokale Zertifizierungsstelle auf dem Server (siehe unten), ein Zugang über Port 443 (nginx) mit Pfaden je Modul |
 | Einrichtungs-Überblick | eigener Überblick der Basis, darunter die Überblicke der Module |
 | Updates | je Modul, Kanal stabil/beta, Sicherung vor dem Update, Rücksprung |
-| Module | installieren, aktualisieren, entfernen über Verwaltung → Module (root-Dienst `kienzle-module`, Basis 0.16.0) |
+| Module | installieren, aktualisieren, entfernen über Einrichtung → Module (root-Dienst `kienzle-module`, Basis 0.16.0) |
 | Netzwerkspeicher | gemeinsamer Dienst für SMB-Ziele (aus der Rechnungsablage der SumUp-Suite) |
 | Backup | verschlüsselte Sicherung aller Module auf den Netzwerkspeicher; Export aller Einstellungen als passwortverschlüsselte Datei |
 | CUPS, Samba, Protokolle | gemeinsame Dienste; Basis installiert und verwaltet Drucker, Module drucken darauf und melden eigene virtuelle Drucker an |
@@ -91,7 +95,7 @@ entry = "public/index.php"
 
 [[rights]]
 id = "paid"
-label = "Bezahlt-Liste abhaken"
+label = "Kasse: T2med-Rechnungen in den Vorgängen abhaken"
 
 [backup]
 paths = ["/var/lib/kienzle/kasse"]
@@ -147,7 +151,7 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
 
 ## Zugang, Zertifikat und Drucken
 
-- **nginx** auf Port 443 vor allen Modulen. Jede Anfrage wird per `auth_request` von der Basis geprüft; die Basis
+- **nginx** auf Port 443 vor allen Modulen; Port 80 leitet nur auf `https://` weiter (ohne Servernamen in der Anfrage wird die Verbindung geschlossen). Jede Anfrage wird per `auth_request` von der Basis geprüft; die Basis
   reicht Benutzer und Rechte als Kopfzeilen `X-Kienzle-*` an das Modul (Unix-Socket) weiter. Gleichnamige Kopfzeilen
   von außen verwirft nginx immer.
 - **Lokale Zertifizierungsstelle** ohne externe Stelle:
@@ -155,7 +159,7 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
   - Die CA hat eine **Namensbeschränkung** auf die Namen und privaten Netze der Praxis; selbst mit gestohlenem Schlüssel
     lassen sich keine Zertifikate für fremde Seiten ausstellen.
   - Das Server-Zertifikat gilt höchstens 825 Tage (Vorgabe von macOS/iOS) und wird automatisch erneuert.
-  - Arbeitsplätze vertrauen der CA einmal (Download mit Fingerabdruck, später über den Starter). Starter pinnen die
+  - Arbeitsplätze vertrauen der CA einmal (über das Paket des Praxisherz-Agent oder von Hand per Download mit Fingerabdruck). Starter pinnen die
     CA statt des Server-Zertifikats.
   - Die CA ist Teil der Sicherung.
 - **Drucken:** CUPS und Samba installiert und konfiguriert die Basis aus festen Vorlagen. Samba nur als Druckserver,
@@ -190,7 +194,7 @@ Ablauf für den Herausgeber: `docs/RELEASE-ABLAUF.md`.
 
 ## Sicherheitskonzept
 
-Die Suite verarbeitet Gesundheitsdaten (Art. 9 DSGVO): Namen, Geburtsdaten, Rechnungen mit Leistungen, Faxe,
+Praxisherz verarbeitet Gesundheitsdaten (Art. 9 DSGVO): Namen, Geburtsdaten, Rechnungen mit Leistungen, Faxe,
 Anrufe und Transkripte, dazu Zugangsdaten zu Zahlungs- und Postdiensten. Kienzlezeit verarbeitet Beschäftigtendaten
 (Arbeitszeiten, Urlaub, Krankheit, Auslagen mit Bankverbindung für GiroCodes); diese sind nur für Admins von Kienzlezeit
 sichtbar, nicht für Admins anderer Module.
@@ -201,7 +205,7 @@ Grundsatz: **so wenig Daten wie möglich, so wenig Rechte wie möglich, nichts a
 - Kein Dienst aus dem Internet erreichbar. Zugriff nur aus dem Praxisnetz und optional aus dem VPN.
 - Firewall standardmäßig zu; Module melden ihre Ports an, der Admin schaltet sie frei. Schutz vor Aussperren
   (das anfragende Gerät muss freigegeben sein).
-- Geräte im Praxisnetz, die die Suite ansprechen (RFID-Terminals von Kienzlezeit, Drucker), bekommen nur ihren
+- Geräte im Praxisnetz, die Praxisherz ansprechen (RFID-Terminals von Kienzlezeit, Drucker), bekommen nur ihren
   Endpunkt frei; Terminals sprechen HTTPS mit Zertifikatsprüfung, HTTP nur als bewusst gewählte Ausnahme.
 - Ausgehend nur, was ein Modul braucht (SumUp-API, Letterxpress, Paketquellen); optional als Freigabeliste.
 - TLS für alles, auch intern. Die Starter auf den Arbeitsplätzen prüfen das Zertifikat fest (kein Vertrauen auf Zuruf).
@@ -216,7 +220,7 @@ Grundsatz: **so wenig Daten wie möglich, so wenig Rechte wie möglich, nichts a
 - Mitarbeiter mit eigenen Konten und Rechten je Modul, ohne Zugriff auf Schlüssel und Einstellungen.
 - **Eine Anmeldung (SSO) für alle Module:** Module haben keine eigene Anmeldung; Schnittstelle in `docs/MODUL-SCHNITTSTELLE.md`.
   Dienste mit eigener Anmeldung (Telefonanlage, NAS, …) melden über die Basis als **OpenID-Connect-Anbieter** an
-  (seit Basis 0.11.0, Verwaltung → Dienste): Code-Ablauf mit PKCE, ID-Token ES256, nur eingetragene Dienste und
+  (seit Basis 0.11.0, Einrichtung → Dienste): Code-Ablauf mit PKCE, ID-Token ES256, nur eingetragene Dienste und
   Weiterleitungsadressen, Zugang je Dienst auf Admins oder auf Benutzer eines Moduls beschränkbar.
 - Admin-Rechte je Modul: wer die Kasse verwaltet, sieht nicht automatisch Arbeitszeiten und umgekehrt.
 - Kienzlezeit kennt den passwortlosen Mitarbeiter-Login per RFID-Karte am Terminal. Dieser bleibt auf
@@ -270,7 +274,7 @@ Grundsatz: **so wenig Daten wie möglich, so wenig Rechte wie möglich, nichts a
   `--read-data`) erkennt Beschädigung oder Manipulation. Seit 0.16.4 prüft restic Daten zusätzlich vor dem Hochladen.
 - Inkrementell mit Deduplizierung und Kompression: viele Versionen bei wenig Platz.
 - Seit Jahren verbreitet, quelloffen, reproduzierbare Programmdateien, in Ubuntu enthalten, auch für Windows und
-  macOS verfügbar (Notfall-Wiederherstellung ohne die Suite).
+  macOS verfügbar (Notfall-Wiederherstellung ohne Praxisherz).
 - Es gibt kein formales Sicherheitsaudit; eine Durchsicht der Kryptografie durch Filippo Valsorda (2017) fand
   das Design gut, mit der Anmerkung, dass die Kombination AES-CTR + Poly1305-AES ungewöhnlich ist.
 
@@ -314,12 +318,12 @@ Löschen der Sicherung durch einen Angreifer wird durch die NAS-Schnappschüsse 
    Zertifikat, Firewall, Updater, Netzwerkspeicher aus der Rechnungsablage, Backup neu, Installer mit CUPS und Samba,
    Druckerverwaltung, Einrichtungs-Überblick der Basis. Meilensteine: `docs/PLAN.md`.
 2. SumUp und Terminzettel als erste Module umstellen (`module.toml`, eigener Benutzer, eigener Datenordner,
-   Einrichtungs-Überblick je Modul, Arbeitsplatz-Starter im SumUp-Modul). Übernahme bestehender Installationen per Migration.
+   Einrichtungs-Überblick je Modul; der Arbeitsplatz-Starter war zuerst im SumUp-Modul geplant und ist heute zentral in der Basis). Übernahme bestehender Installationen per Migration.
 3. Fax, Telefon und Kienzlezeit als Module aufnehmen – nach Abstimmung mit Thomas.
 
 ## Hinweise zur Integration von Kienzlezeit
 
-- Kienzlezeit richtet heute Apache mit `mod_php` und einen eigenen HTTPS-VirtualHost auf Port 443 ein. In der Suite
+- Kienzlezeit richtet heute Apache mit `mod_php` und einen eigenen HTTPS-VirtualHost auf Port 443 ein. In Praxisherz
   gehört Port 443 der Basis; Kienzlezeit läuft dahinter als Modul (eigener Pfad, PHP-FPM, eigener Systembenutzer).
 - Die M5Dial-Terminals brauchen einen festen, erreichbaren Endpunkt (`rfid-scan.php`); der Pfad muss beim Umzug
   gleich bleiben oder die Firmware-Einstellung angepasst werden.
@@ -328,8 +332,10 @@ Löschen der Sicherung durch einen Angreifer wird durch die NAS-Schnappschüsse 
 
 ## Lizenz
 
-MIT (`LICENSE`), übernommen aus der SumUp-Suite, für Basis und Module dieses Repositorys.
-Aus der Beta übernommener Code behält damit seinen Lizenzhinweis.
+Seit Basis 0.22.0-beta.86 (29.11.2026): Nutzungslizenz von Praxisherz (`LICENSE`, gleichlautend in `core/LICENSE` und `modules/kasse/LICENSE`) – Nutzung nur mit
+gültigem Lizenzschlüssel (Testlizenz, kostenpflichtiges Abonnement nach Arztstellen oder Zuteilung), keine Beschränkung auf bestimmte Praxisformen. beta.83–85: kostenfreie
+Fassung mit Grenze 20 Ärzte; davor MIT (aus der SumUp-Suite übernommen); der MIT-Hinweis für übernommene Teile steht im Anhang der Lizenz. Kienzlefon (`modules/telefon/kienzlefon`) bleibt MIT.
+Preise und Ablauf des Abonnements: `docs/ABO.md`.
 
 ## Offene Fragen
 

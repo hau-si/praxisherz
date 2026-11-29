@@ -1,17 +1,17 @@
 # Telefon: Telefonanlage (Asterisk) mit Leitungen, Nebenstellen, Warteschlange und Faxkanal für das Modul fax.
-# Auf Grundlage von Kienzlefax 3.5.0 und Kienzlefon 2.7 von Dr. Thomas Kienzle, für die Kienzle-Suite 2.0 als Modul umgebaut.
+# Auf Grundlage von Kienzlefax 3.5.0 und Kienzlefon 2.7 von Dr. Thomas Kienzle, für Praxisherz als Modul umgebaut.
 # Stufe 1: Anlage aus Kienzlefax. Sprachmenü, Transkription, Ansagen und KI aus Kienzlefon folgen (docs/PLAN-FAX-TELEFON.md).
 
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.0-beta.20"
+version = "0.1.0-beta.46"
 core_api = "2"
-description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü (Kienzlefon) und Kanalgrenze. Stellt auch die Faxleitung für das Modul Fax bereit; Fax lässt sich erst danach installieren."
+description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung für das Modul Fax bereit; Fax lässt sich erst danach installieren."
 
 [system]
 packages = ["asterisk", "asterisk-modules", "asterisk-prompt-de", "php-fpm", "php-cli", "php-mbstring", "php-curl", "php-sqlite3", "python3", "python3-reportlab", "python3-pypdf", "python3-cryptography", "ghostscript", "qpdf", "libtiff-tools", "acl", "ffmpeg", "python3-venv", "espeak-ng", "libsndfile1", "libgomp1", "git"]
-services = ["kienzle-telefon-asterisk.service", "kienzle-telefon-fax.service", "kienzle-telefon-pflege.service", "kienzle-telefon-pflege.timer", "kienzle-telefon-ansagen.service", "kienzle-telefon-ansagen.path", "kienzle-telefon-whisper.service", "kienzle-telefon-whisper.path", "kienzle-telefon-steuerung.service", "kienzle-telefon-steuerung.path", "kienzle-telefon-prov.service", "kienzle-telefon-ereignisse.service"]
+services = ["kienzle-telefon-asterisk.service", "kienzle-telefon-fax.service", "kienzle-telefon-pflege.service", "kienzle-telefon-pflege.timer", "kienzle-telefon-ansagen.service", "kienzle-telefon-ansagen.path", "kienzle-telefon-whisper.service", "kienzle-telefon-whisper.path", "kienzle-telefon-steuerung.service", "kienzle-telefon-steuerung.path", "kienzle-telefon-prov.service", "kienzle-telefon-ereignisse.service", "kienzle-telefon-zeiten.service", "kienzle-telefon-zeiten.path", "kienzle-telefon-zeiten.timer"]
 disables = ["asterisk.service"]
 user = "ks-telefon"
 data = "/var/lib/kienzle/telefon"
@@ -22,6 +22,8 @@ upstream = "unix:/run/kienzle/telefon/web.sock"
 protocol = "fastcgi"
 entry = "public/index.php"
 einstellungen = "/einstellungen"
+# Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET <pfad>/hinweise); ab Basis 0.22.0-beta.70.
+hinweise = true
 
 [[firewall]]
 name = "Telefon: Telefone der Praxis (SIP)"
@@ -56,18 +58,22 @@ label = "Telefon: Namen der Telefone und Warteschlange ändern"
 [[rights]]
 id = "vorgaenge"
 label = "Telefon: aufgesprochene Anliegen (Rezept, Termin, Rückruf …) lesen und erledigen"
+mfa = true
 
 [[rights]]
 id = "anrufe"
 label = "Telefon: Live-Übersicht der Anrufe sehen (wer wartet, wer telefoniert)"
+mfa = true
 
 [[rights]]
 id = "waehlen"
 label = "Telefon: per Klick wählen und zurückrufen (eigenes Telefon klingelt zuerst)"
+mfa = true
 
 [[rights]]
 id = "rufgruppen"
 label = "Telefon: Telefone in den Rufgruppen Normal und ROT an- und abmelden"
+mfa = true
 
 [[rights]]
 id = "sprachmenue"
@@ -76,14 +82,20 @@ label = "Telefon: Zeiten, Ansagetexte und Menütasten des Sprachmenüs ändern"
 [[rights]]
 id = "patienten"
 label = "Telefon: Patienten im T2med-Telefonverzeichnis suchen und Akte in T2med öffnen"
+mfa = true
 
 [[rights]]
 id = "statistik"
 label = "Telefon: Anrufstatistik sehen (ohne Nummern und Namen)"
 
 [[starters]]
-schema = "kienzle-telefonverzeichnis"
+schema = "praxisherz-telefonverzeichnis"
 label = "Telefonverzeichnis aus T2med laden"
+
+[[connections]]
+id = "zeiten"
+purpose = "Öffnungs- und Telefonzeiten sowie Ansagen bei Urlaub, Feiertagen und Vertretung aus Praxis → Öffnungszeiten"
+required = false
 
 [[connections]]
 id = "t2med"
@@ -112,3 +124,5 @@ update = "bin/update"
 remove = "bin/remove"
 busy = "bin/busy"
 health = "bin/health"
+# Faxversand: gs (PDF → TIFF) und qpdf (Bericht + Dokument) arbeiten im Austauschordner; Ubuntu 26.04 sperrt sie sonst per AppArmor.
+apparmor = ["gs", "qpdf"]

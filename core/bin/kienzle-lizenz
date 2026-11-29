@@ -1,0 +1,19 @@
+#!/usr/bin/python3 -IB
+"""Lizenzprüfung Praxisherz (nur root, gestartet von systemd).
+
+  kienzle-lizenz anwenden    Anfrage des Webinterfaces verarbeiten (kienzle-lizenz.path)
+  kienzle-lizenz pruefen     Lizenz prüfen, falls fällig (kienzle-lizenz.timer, täglich; geprüft wird monatlich)
+  kienzle-lizenz jetzt       Lizenz sofort prüfen
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+from kienzle import lizenz  # noqa: E402
+
+if __name__ == '__main__':
+    actions = {'anwenden': lizenz.handle, 'pruefen': lizenz.pruefen, 'jetzt': lambda: lizenz.pruefen(erzwingen=True)}
+    if len(sys.argv) != 2 or sys.argv[1] not in actions:
+        print(__doc__.strip(), file=sys.stderr)
+        sys.exit(2)
+    actions[sys.argv[1]]()

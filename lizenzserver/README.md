@@ -1,0 +1,65 @@
+# Praxisherz-Lizenzserver
+
+Kleines PHP-Programm für einen Webspace (PHP ab 8.1 mit `sodium`, `pdo_sqlite`, `curl`, `mbstring`). Es
+
+- stellt **Lizenzschlüssel** aus (Demo mit Ablaufdatum oder Vollschlüssel) und sperrt sie,
+- beantwortet die **monatliche Lizenzprüfung** der Praxisserver (Antwort signiert, nicht fälschbar),
+- reicht **Updates** aus dem privaten GitHub-Repository nur an Server mit gültigem Schlüssel weiter.
+
+Wie die Praxisserver damit umgehen (Frist 21 Tage, Sperre, Telefon und Fax laufen weiter): `docs/LIZENZ.md`.
+
+## Einrichten (einmalig)
+
+1. **Subdomain anlegen**, z. B. `lizenz.example.org`, mit SSL-Zertifikat (Let's Encrypt) und „immer HTTPS“.
+2. **Ordner `lizenzserver` hochladen** (SFTP), z. B. nach `~/lizenzserver`.
+3. **Zielordner der Subdomain** auf `lizenzserver/public` stellen. Nur dieser Ordner darf aus dem Internet erreichbar sein.
+   (Geht das nicht: Die Ordner `src`, `daten`, `tests` und der Hauptordner sperren sich per `.htaccess` selbst.)
+4. **GitHub-Zugang anlegen** (damit der Lizenzserver die Updates aus dem privaten Repository holen kann):
+   GitHub → Profilbild → **Settings** → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** →
+   **Generate new token**. „Repository access“: **Only select repositories** → das Repository wählen. „Permissions“ →
+   „Repository permissions“ → **Contents: Read-only**. Token kopieren (wird nur einmal gezeigt). Läuft er ab, wie in Schritt 5 beschrieben neu eintragen.
+5. **Einrichten – ohne SSH (im Browser):**
+   1. Auf dem eigenen PC eine Textdatei `einrichtung.txt` anlegen. Inhalt: ein selbst gewählter Einrichtungscode, mindestens 12 Zeichen
+      (z. B. drei Wörter und eine Zahl). Sonst nichts.
+   2. Die Datei per FTP in den Ordner `lizenzserver/daten` hochladen.
+   3. `https://lizenz.example.org/einrichten` öffnen. Einrichtungscode, Passwort für die Verwaltung (mindestens 12 Zeichen, zweimal),
+      Repository, GitHub-Token und Adresse eintragen, **Einrichten** anklicken.
+   4. Die Seite zeigt den **öffentlichen Schlüssel** (beginnt mit `-----BEGIN PUBLIC KEY-----`). Dieser Text ist nicht geheim; er kommt als
+      Datei nach `installer/lizenz/keys/` ins Repository. Er steht später auch in der Verwaltung unter „Verbindung“.
+
+   Die Datei `einrichtung.txt` wird danach von selbst gelöscht; ohne sie gibt es die Seite `/einrichten` nicht.
+   Passwort oder Token später ändern: Datei mit neuem Code erneut hochladen, Seite erneut öffnen, nur die zu ändernden Felder ausfüllen.
+
+   **Mit SSH** geht es stattdessen so: im Ordner `lizenzserver` `php einrichten.php` ausführen (fragt dasselbe ab);
+   `php einrichten.php --schluessel` zeigt den öffentlichen Schlüssel erneut.
+6. **Prüfen:** `https://lizenz.example.org/verwaltung` öffnen, anmelden, „GitHub-Zugang prüfen“ anklicken.
+
+Zeigt der Webspace bei `/einrichten` oder `/verwaltung` „nicht gefunden“, wertet er die mitgelieferte `.htaccess` nicht aus. Dann
+`/index.php/einrichten` bzw. `/index.php/verwaltung` verwenden und als Adresse `https://lizenz.example.org/index.php` eintragen.
+
+### Dateien per Git statt FTP (Plesk „Git“)
+
+Repository als entferntes Repository einbinden (Zweig `beta`), Bereitstellung in einen Ordner außerhalb des Zielordners der Subdomain, und den
+Zielordner der Subdomain auf `<dieser Ordner>/lizenzserver/public` stellen. Der Ordner `lizenzserver/daten` (Einstellungen, Lizenzen, Cache) ist nicht
+im Repository; nach der ersten Bereitstellung prüfen, dass er eine weitere Bereitstellung übersteht, und ihn regelmäßig sichern.
+Sobald das Repository privat ist, braucht auch dieser Abruf einen Zugang (Deploy-Schlüssel oder Token).
+
+## Wichtig
+
+- `daten/config.php` enthält den **geheimen Signierschlüssel** und den GitHub-Token. Nie weitergeben, nie ins Repository.
+  **Sichern** (zusammen mit `daten/lizenzen.sqlite`): Geht der Signierschlüssel verloren, braucht jeder Praxisserver ein Update mit dem neuen
+  öffentlichen Schlüssel – das er dann nicht mehr bekommt.
+- Der Schlüssel einer Praxis wird nur **einmal** angezeigt (gespeichert wird nur sein Prüfwert). Verloren? Neuen ausstellen, alten sperren.
+- Ein Schlüssel gilt für **einen** Server. Setzt die Praxis ihren Server neu auf: in der Verwaltung „Server lösen“.
+- Gespeichert werden je Schlüssel: Praxisname, Notiz, Server-Kennung (Zufallswert), letzte Prüfung, Version der Basis. Keine Patientendaten.
+  Der Webspace protokolliert wie üblich die IP-Adressen der anfragenden Praxisserver.
+- Umzug auf eine andere Adresse: Lizenzserver unter der neuen Adresse zusätzlich einrichten (Ordner `daten` mitnehmen), neue Adresse in
+  `installer/lizenz/server.json` ergänzen, die alte erst abschalten, wenn alle Praxisserver das Update haben.
+
+## Tests
+
+```bash
+php lizenzserver/tests/lizenzserver.php
+```
+
+Von Ende zu Ende mit dem Prüfdienst der Basis: `tests/core/test_lizenz.py`.

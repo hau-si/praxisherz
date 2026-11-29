@@ -321,7 +321,7 @@ def account(mid: str) -> None:
         shutil.chown(data, user, user)
     (TMPFILES).mkdir(parents=True, exist_ok=True)
     web_group = 'www-data' if not OWNER else user
-    _write(TMPFILES / f'kienzle-{mid}.conf', f'# Kienzle-Suite, Modul {mid}: Socket-Ordner (nur das Modul und nginx).\nd {RUN}/{mid} 0750 {user} {web_group} -\n', 0o644)
+    _write(TMPFILES / f'kienzle-{mid}.conf', f'# Praxisherz, Modul {mid}: Socket-Ordner (nur das Modul und nginx).\nd {RUN}/{mid} 0750 {user} {web_group} -\n', 0o644)
     run = RUN / mid
     run.mkdir(mode=0o750, parents=True, exist_ok=True)
     os.chmod(run, 0o750)
@@ -402,7 +402,7 @@ def fpm_conf(m: dict) -> str:
                 f'/var/spool/kienzle/nachrichten/{mid}/',
                 '/etc/kienzle/ca/ca.crt', '/etc/kienzle/ca/server.crt', '/tmp/', '/usr/bin/', '/usr/share/fonts/', '/usr/share/fonts-dejavu-core/']
     return '\n'.join([
-        f'; Kienzle-Suite, Modul {mid}: eigene php-fpm-Instanz als ks-{mid}. Von der Modulverwaltung geschrieben; Änderungen gehen verloren.',
+        f'; Praxisherz, Modul {mid}: eigene php-fpm-Instanz als ks-{mid}. Von der Modulverwaltung geschrieben; Änderungen gehen verloren.',
         '[global]', 'error_log = syslog', f'syslog.ident = kienzle-{mid}-php', 'log_level = notice', 'daemonize = no', '',
         f'[{mid}]', f'listen = /run/kienzle/{mid}/web.sock',
         f'; Der Ordner /run/kienzle/{mid} (0750, ks-{mid}:www-data) lässt nur das Modul und nginx hinein.', 'listen.mode = 0666',
@@ -422,8 +422,8 @@ def fpm_conf(m: dict) -> str:
 def fpm_unit(m: dict, binary: str) -> str:
     mid = m['module']['id']
     return '\n'.join([
-        f'# Kienzle-Suite, Modul {mid}: Weboberfläche (php-fpm als ks-{mid}). Von der Modulverwaltung geschrieben.',
-        '[Unit]', f'Description=Kienzle-Suite Modul {mid} (Weboberfläche)', 'After=network.target', '', '[Service]', 'Type=notify',
+        f'# Praxisherz, Modul {mid}: Weboberfläche (php-fpm als ks-{mid}). Von der Modulverwaltung geschrieben.',
+        '[Unit]', f'Description=Praxisherz Modul {mid} (Weboberfläche)', 'After=network.target', '', '[Service]', 'Type=notify',
         f'User=ks-{mid}', f'Group=ks-{mid}', f'ExecStart={binary} --nodaemonize --fpm-config {ETC}/{mid}/php-fpm.conf',
         'ExecReload=/bin/kill -USR2 $MAINPID', 'Restart=on-failure', 'UMask=0077',
         '# Härtung wie die Basis; das Modul darf ins Netz (z. B. Zahlungsdienst, T2med) und nur in seine eigenen Ordner schreiben.',
@@ -575,6 +575,8 @@ def ensure_running() -> list[str]:
                     continue
             elif not n.endswith(('.timer', '.path', '.socket')):
                 continue
+            if n.endswith('.service') and _bedingung_offen(n):
+                continue
             enabled, active = _systemctl('is-enabled', n), _systemctl('is-active', n)
             if enabled is None or active is None or enabled.returncode != 0 or active.returncode == 0:
                 continue
@@ -584,12 +586,30 @@ def ensure_running() -> list[str]:
     return started
 
 
+def _bedingung_offen(n: str) -> bool:
+    """Wartet der Dienst auf eine Datei (ConditionPathExists=…), die es noch nicht gibt? Dann ist ein freiwilliger Teil des Moduls
+    nicht eingerichtet (z. B. Whisper im Telefon): Der Dienst soll gar nicht laufen und zählt nicht als gestoppt."""
+    try:
+        text = (UNITS / n).read_text(encoding='utf-8')
+    except OSError:
+        return False
+    for zeile in text.splitlines():
+        if zeile.startswith('ConditionPathExists='):
+            pfad = zeile.split('=', 1)[1].strip().lstrip('|')
+            if pfad.startswith('!'):
+                if Path(pfad[1:]).exists():
+                    return True
+            elif pfad and not Path(pfad).exists():
+                return True
+    return False
+
+
 def _long_running(n: str) -> bool:
-    """Dauerdienst des Moduls (nicht Type=oneshot)."""
+    """Dauerdienst des Moduls (nicht Type=oneshot), der laufen soll (Bedingung des Dienstes erfüllt)."""
     if not n.endswith('.service'):
         return False
     try:
-        return 'Type=oneshot' not in (UNITS / n).read_text(encoding='utf-8')
+        return 'Type=oneshot' not in (UNITS / n).read_text(encoding='utf-8') and not _bedingung_offen(n)
     except OSError:
         return False
 
@@ -729,7 +749,7 @@ def install(mid: str, version: str | None = None) -> str:
         shutil.rmtree(work, ignore_errors=True)
     cleanup(mid)
     log(f'{mid}: {new} {"aktualisiert" if have else "installiert"}.')
-    return f'{m["module"]["name"]} {new} ' + ('aktualisiert, Dienste neu gestartet.' if have else 'installiert. Rechte vergeben unter Verwaltung → Benutzer.')
+    return f'{m["module"]["name"]} {new} ' + ('aktualisiert, Dienste neu gestartet.' if have else 'installiert. Rechte vergeben unter Praxis → Benutzer und Gruppen.')
 
 
 def _remove(mid: str, m: dict | None, delete_data: bool, run_hook: bool = True) -> None:
@@ -803,7 +823,8 @@ def dispatch(req: dict) -> str:
     action = req.get('action')
     if action == 'pruefen':
         check()
-        return 'Angebot aktualisiert.'
+        refresh_states()   # der Drehpfeil der Modulseite erneuert beides
+        return 'Angebot und Zustand der Dienste aktualisiert.'
     if action == 'status':
         refresh_states()
         return 'Status der Module aktualisiert.'

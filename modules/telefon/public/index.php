@@ -27,7 +27,7 @@ function tf_t2med(KienzleModul $k): T2med {
 }
 
 if (($_SERVER['KIENZLE_OEFFENTLICH'] ?? '') === 'starter') {
-    // POST /starter/telefon: Aufruf „kienzle-telefonverzeichnis://…“ aus T2med über den Starter (Schlüssel prüft die Basis).
+    // POST /starter/telefon: Aufruf „praxisherz-telefonverzeichnis://…“ aus T2med über den Starter (Schlüssel prüft die Basis).
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     header('Referrer-Policy: no-referrer');
@@ -163,6 +163,14 @@ try {
         echo Ansicht::anrufeStand(Anrufe::stand(Anlage::laden()), $k->csrf(), $darfWaehlen);
         exit;
     }
+    if ($rel === '/hinweise') {
+        // Für Seitenleiste und „Mein Überblick“ der Basis: nur die Zahl neuer Anliegen, keine Inhalte.
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
+        echo json_encode(['hinweise' => $darfVorgaenge ? Vorgaenge::hinweise(tf_basis()) : []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
     if ($rel === '/vorgaenge/anzahl') {
         // Für den Hinweis „neuer Vorgang“ auf der Seite (nur Zahlen, keine Inhalte).
         if (!$darfVorgaenge) $k->verweigern();
@@ -290,7 +298,12 @@ try {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     if ($rel === '/einstellungen' && in_array(Anlage::auftragStatus()['stand'] ?? '', ['laeuft', 'wartet'], true)) header('Refresh: 5');
+    // Knöpfe im Seitenkopf: auf jeder Seite dieselben (docs/MODUL-GESTALTUNG.md).
     Ansicht::$sprachmenue = $darfSprachmenue && (bool)($cfg['kienzlefon']['aktiv'] ?? false);
+    Ansicht::$anrufe = $darfAnrufe;
+    Ansicht::$rufgruppen = $darfRufgruppen && (bool)($cfg['kienzlefon']['rufgruppen'] ?? false);
+    Ansicht::$vorgaenge = $darfVorgaenge && (bool)($cfg['kienzlefon']['aktiv'] ?? false) ? Vorgaenge::anzahlOffen() : null;
+    Ansicht::$einstellungen = $darfNebenstellen;
     if ($rel === '/statistik') {
         $zeitraum = isset(Statistik::ZEITRAUM[(string)($_GET['zeitraum'] ?? '')]) ? (string)$_GET['zeitraum'] : 'woche';
         $inhalt = Ansicht::statistik(Statistik::auswerten($zeitraum), $zeitraum);
@@ -308,6 +321,7 @@ try {
         $bereich = isset(Vorgaenge::BEREICHE[(string)($_GET['bereich'] ?? '')]) ? (string)$_GET['bereich'] : 'neu';
         try {
             $liste = Vorgaenge::liste($k, $bereich);
+            if ($bereich === 'neu') $liste = Vorgaenge::fehlerZusammenfassen($liste);
         } catch (RuntimeException $e) {
             $liste = [];
             $fehler ??= $e->getMessage();
@@ -327,16 +341,15 @@ try {
             $fehler ??= $e->getMessage();
         }
         if ($meldung === null && isset($_GET['hochgeladen'])) $meldung = 'Eigene Wartemusik eingerichtet und eingeschaltet.';
+        Ansicht::$zeitenZentral = $k->verbindung('zeiten') !== null;
         $inhalt = Ansicht::sprachmenue($daten, $k->csrf(), $meldung, $fehler, (string)($cfg['kienzlefon']['wartemusik'] ?? 'klingelzeichen'));
     } elseif ($rel === '/einstellungen') {
         $leitung = $admin && preg_match('/^[a-z0-9]{1,12}$/D', (string)($_GET['leitung'] ?? '')) ? (string)$_GET['leitung'] : null;
         $server = preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')) ?: 'Adresse des Servers';
-        Ansicht::$t2med = ['eingerichtet' => trim((string)(($k->verbindung('t2med') ?? [])['base_url'] ?? '')) !== ''];
+        $tv = $k->verbindung('t2med') ?? [];
+        Ansicht::$t2med = ['eingerichtet' => trim((string)($tv['base_url'] ?? '')) !== '', 'ohne_schluessel' => trim((string)($tv['base_url'] ?? '')) !== '' && trim((string)($tv['api_key'] ?? '')) === ''];
         $inhalt = Ansicht::einstellungen($cfg, $status, $k->csrf(), $admin, $leitung, $zugang, (string)$server, $meldung, $fehler);
     } else {
-        Ansicht::$anrufe = $darfAnrufe;
-        Ansicht::$rufgruppen = $darfRufgruppen && (bool)($cfg['kienzlefon']['rufgruppen'] ?? false);
-        Ansicht::$vorgaenge = $darfVorgaenge && (bool)($cfg['kienzlefon']['aktiv'] ?? false) ? Vorgaenge::anzahlOffen() : null;
         $inhalt = Ansicht::uebersicht($cfg, $status, $darfNebenstellen, tf_fax_bereit(), $meldung, $fehler);
     }
     echo $k->rahmen('Telefon', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base) . '<script src="' . tf_h($base) . '/assets/app.js" defer></script>']);

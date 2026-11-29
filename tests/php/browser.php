@@ -7,6 +7,8 @@ use Kienzle\Core\{Auth, Backup, Connections, Oidc, Printers, Firewall, Request, 
 /** Browser-Nachbildung: hält das Cookie, sendet Host und Origin, liest CSRF-Marken aus Seiten. */
 final class Browser {
     public ?string $cookie = null; public string $csrf = ''; public ?Response $last = null; public string $host = 'kienzle.example.org';
+    /** @var array<string,string> weitere Cookies dieses Browsers (z. B. die Personen dieses PCs für die Anmeldeseite) */
+    public array $weitere = [];
     /** @var ?Closure(): Web eigene Zusammenstellung (z. B. mit Firewall) */
     public ?Closure $web = null;
     public function __construct(public Env $env, public string $ip = '192.0.2.10') {}
@@ -20,7 +22,10 @@ final class Browser {
         $path = (string)parse_url($uri, PHP_URL_PATH); parse_str((string)parse_url($uri, PHP_URL_QUERY), $query);
         $h = ['host' => $this->host, 'user-agent' => 'Mozilla/5.0 (Windows NT 10.0) Chrome/130.0'] + ($method === 'POST' ? ['origin' => 'https://' . $this->host] : []);
         foreach ($headers as $k => $v) { if ($v === null) unset($h[strtolower($k)]); else $h[strtolower($k)] = $v; }
-        $r = $this->make()->handle(new Request($method, $path, $query, $post, $this->cookie ? [Auth::COOKIE => $this->cookie] : [], $h, $this->ip));
+        $r = $this->make()->handle(new Request($method, $path, $query, $post, ($this->cookie ? [Auth::COOKIE => $this->cookie] : []) + $this->weitere, $h, $this->ip));
+        foreach ($r->headers as [$k, $v]) {
+            if (strcasecmp($k, 'Set-Cookie') === 0 && preg_match('/^(ph_[a-z]+)=([^;]*)/', $v, $m)) { if ($m[2] === '') unset($this->weitere[$m[1]]); else $this->weitere[$m[1]] = $m[2]; }
+        }
         $set = $r->header('Set-Cookie');
         if ($set !== null && preg_match('/^' . Auth::COOKIE . '=([^;]*)/', $set, $m)) $this->cookie = $m[1] !== '' ? $m[1] : null;
         if (preg_match('/name="csrf" value="([a-f0-9]+)"/', $r->body, $m)) $this->csrf = $m[1];

@@ -1,0 +1,216 @@
+<?php
+declare(strict_types=1);
+// Modul tasks: Fachlogik (Zeiträume, Abhaken, Arbeitsplatz heute, Funktionen, Gerätebuch). Nur erfundene Daten.
+require dirname(__DIR__) . '/src/bootstrap.php';
+use KienzleTasks\{Aufgaben, Geraete, Speicher};
+
+function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
+$dir = sys_get_temp_dir() . '/tasks-test-' . bin2hex(random_bytes(4));
+mkdir($dir, 0700, true);
+register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
+Speicher::$data = $dir;
+$anna = ['login' => 'anna', 'name' => 'Anna Muster'];
+$ben = ['login' => 'ben', 'name' => 'Ben Beispiel'];
+
+// Grundausstattung
+check(array_column(Aufgaben::plaetze(), 'name') === Speicher::PLAETZE && count(Aufgaben::funktionen()) === 3, 'Arbeitsplätze und Funktionen beim ersten Start');
+check(substr(sprintf('%o', fileperms("$dir/tasks.db")), -3) === '600', 'Datenbank nur für das Modul lesbar');
+check(Aufgaben::kuerzel('Dr. med. Erika Beispiel') === 'EB' && Aufgaben::kuerzel('anna') === 'A', 'Kürzel');
+
+// Zeiträume (28.11.2026 ist ein Samstag, 27.11. ein Freitag)
+$z = static fn(array $a, string $tag) => Aufgaben::zeitraum($a + ['n' => 0, 'start' => '', 'wochentage' => '12345'], $tag);
+check($z(['intervall' => 'tag'], '2026-11-27') === ['schluessel' => '2026-11-27', 'von' => '2026-11-27', 'bis' => '2026-11-27'], 'täglich am Freitag');
+check($z(['intervall' => 'tag'], '2026-11-28') === null, 'täglich (Mo–Fr) nicht am Samstag');
+check($z(['intervall' => 'tag', 'wochentage' => '6'], '2026-11-28') !== null, 'täglich mit Samstag');
+check($z(['intervall' => 'woche'], '2026-11-28') === ['schluessel' => '2026-W48', 'von' => '2026-11-23', 'bis' => '2026-11-29'], 'Woche');
+check($z(['intervall' => 'woche'], '2027-01-01')['schluessel'] === '2026-W53', 'Kalenderwoche über den Jahreswechsel');
+check($z(['intervall' => 'monat'], '2026-02-10') === ['schluessel' => '2026-02', 'von' => '2026-02-01', 'bis' => '2026-02-28'], 'Monat');
+check($z(['intervall' => 'quartal'], '2026-11-28') === ['schluessel' => '2026-Q4', 'von' => '2026-10-01', 'bis' => '2026-12-31'], 'Quartal');
+check($z(['intervall' => 'halbjahr'], '2026-06-30') === ['schluessel' => '2026-H1', 'von' => '2026-01-01', 'bis' => '2026-06-30'], 'Halbjahr');
+check($z(['intervall' => 'jahr'], '2026-11-28') === ['schluessel' => '2026', 'von' => '2026-01-01', 'bis' => '2026-12-31'], 'Jahr');
+$t = ['intervall' => 'tage', 'n' => 14, 'start' => '2026-11-02'];
+check($z($t, '2026-11-01') === null && $z($t, '2026-11-15')['schluessel'] === 'T0' && $z($t, '2026-11-16') === ['schluessel' => 'T1', 'von' => '2026-11-16', 'bis' => '2026-11-29'], 'alle 14 Tage ab Beginn');
+
+// Aufgaben anlegen und prüfen
+[$empfang, $labor] = array_column(Aufgaben::plaetze(), 'id');
+$impf = (int)Aufgaben::funktionen()[0]['id'];
+$alleTage = ['1', '2', '3', '4', '5', '6', '7'];
+$kuehl = Aufgaben::speichern(0, ['titel' => 'Kühlschrank-Temperatur ablesen', 'ziel' => "platz:$labor", 'intervall' => 'tag', 'wochentage' => $alleTage, 'qm_dok' => '7']);
+$kasse = Aufgaben::speichern(0, ['titel' => 'Kasse zählen', 'ziel' => "platz:$empfang", 'intervall' => 'tag', 'wochentage' => $alleTage]);
+$bestand = Aufgaben::speichern(0, ['titel' => 'Impfstoffbestand zählen', 'ziel' => "funktion:$impf", 'intervall' => 'woche']);
+$quartal = Aufgaben::speichern(0, ['titel' => 'Impfdokumentation prüfen', 'ziel' => "funktion:$impf", 'intervall' => 'quartal']);
+$fenster = Aufgaben::speichern(0, ['titel' => 'Fenster schließen', 'hinweis' => 'abends', 'ziel' => 'alle', 'intervall' => 'tag', 'wochentage' => $alleTage]);
+check(fehler(fn() => Aufgaben::speichern(0, ['titel' => '', 'ziel' => 'alle', 'intervall' => 'tag', 'wochentage' => ['1']]), 'Titel fehlt'), 'Titel ist Pflicht');
+check(fehler(fn() => Aufgaben::speichern(0, ['titel' => 'X', 'ziel' => 'platz:999', 'intervall' => 'tag', 'wochentage' => ['1']]), 'Gilt für'), 'unbekannter Arbeitsplatz');
+check(fehler(fn() => Aufgaben::speichern(0, ['titel' => 'X', 'ziel' => 'alle', 'intervall' => 'stunde']), 'Intervall'), 'unbekanntes Intervall');
+check(fehler(fn() => Aufgaben::speichern(0, ['titel' => 'X', 'ziel' => 'alle', 'intervall' => 'tag']), 'Wochentag'), 'täglich ohne Wochentag');
+check(fehler(fn() => Aufgaben::speichern(0, ['titel' => 'X', 'ziel' => 'alle', 'intervall' => 'tage', 'n' => '1']), '2 bis 730'), 'alle n Tage: Grenzen');
+check(Aufgaben::intervallText(Aufgaben::aufgabe($bestand)) === 'wöchentlich' && Aufgaben::intervallText(['intervall' => 'tag', 'wochentage' => '135', 'n' => 0]) === 'Mo, Mi, Fr', 'Intervalltext');
+
+// Arbeitsplatz heute: eigene Wahl vor Wochenplan
+$heute = date('Y-m-d');
+check(Aufgaben::platzVon('anna') === ['platz' => 0, 'quelle' => ''], 'ohne Plan und Wahl kein Arbeitsplatz');
+Aufgaben::planSpeichern(['anna' => array_fill_keys(range(1, 7), $labor), 'fremd' => [1 => $labor], 'ben' => [1 => 999]], ['anna', 'ben']);
+check(Aufgaben::platzVon('anna') === ['platz' => $labor, 'quelle' => 'plan'] && Aufgaben::plan() === ['anna' => array_fill_keys(range(1, 7), $labor)], 'Wochenplan (nur bekannte Personen und Arbeitsplätze)');
+Aufgaben::platzWaehlen('anna', $empfang);
+check(Aufgaben::platzVon('anna') === ['platz' => $empfang, 'quelle' => 'wahl'], 'eigene Wahl geht vor');
+Aufgaben::platzWaehlen('anna', 0);
+check(Aufgaben::platzVon('anna')['quelle'] === 'plan', 'Wahl zurückgenommen');
+check(fehler(fn() => Aufgaben::platzWaehlen('anna', 999), 'gibt es nicht'), 'unbekannter Arbeitsplatz bei der Wahl');
+check(Aufgaben::besetzung([$anna, $ben]) === [$labor => ['Anna Muster']], 'Besetzung heute');
+
+// Funktionen: einzelne Personen und Gruppe der Basis
+Aufgaben::funktionSpeichern($impf, 'Impfmanagement', 'Ärzte', ['anna', 'fremd'], ['anna', 'ben']);
+check(Aufgaben::funktionenVon('anna', ['MFA']) === [$impf] && Aufgaben::funktionenVon('ben', ['MFA']) === [] && Aufgaben::funktionenVon('ben', ['Ärzte']) === [$impf], 'Funktion über Person oder Gruppe');
+check(fehler(fn() => Aufgaben::funktionSpeichern(0, 'impfmanagement', '', [], []), 'gibt es schon'), 'doppelte Funktion');
+check(fehler(fn() => Aufgaben::funktionLoeschen($impf), 'noch Aufgaben') && fehler(fn() => Aufgaben::platzLoeschen($labor), 'noch Aufgaben'), 'Löschen nur ohne Aufgaben');
+
+// Was sieht wer?
+$sicht = static fn(string $login, array $gruppen) => array_map('intval', array_column(Aufgaben::anstehend(['platz' => Aufgaben::platzVon($login)['platz'], 'funktionen' => Aufgaben::funktionenVon($login, $gruppen)]), 'id'));
+check($sicht('anna', []) === [$fenster, $bestand, $quartal, $kuehl], 'Anna: alle, Impfmanagement, Labor – nicht Empfang: ' . json_encode($sicht('anna', [])));
+check($sicht('ben', []) === [$fenster], 'Ben ohne Arbeitsplatz: nur Aufgaben für alle');
+check(count(Aufgaben::anstehend()) === 5, 'Team sieht alles');
+
+// Abhaken und Zurücknehmen
+Aufgaben::abhaken($kuehl, $anna);
+Aufgaben::abhaken($kuehl, $ben);
+$a = array_values(array_filter(Aufgaben::anstehend(), fn($x) => (int)$x['id'] === $kuehl))[0];
+check($a['erledigt']['login'] === 'anna' && $a['erledigt']['kuerzel'] === 'AM' && $a['gruppe'] === 'heute', 'wer zuerst abhakt, steht drin');
+check(fehler(fn() => Aufgaben::zuruecknehmen($kuehl, $ben, false), 'jemand anderes'), 'fremden Haken nicht zurücknehmen');
+Aufgaben::zuruecknehmen($kuehl, $ben, true);
+$st = Aufgaben::stand(Aufgaben::anstehend(['platz' => $labor, 'funktionen' => [$impf]], '2026-11-25'));
+check($st === ['offen' => 3, 'gesamt' => 3], 'Zählung: heute und diese Woche, das Quartal erst in den letzten 7 Tagen: ' . json_encode($st));
+check(Aufgaben::stand(Aufgaben::anstehend(['platz' => $labor, 'funktionen' => [$impf]], '2026-12-28'))['gesamt'] === 4, 'Quartalsaufgabe zählt kurz vor dem Ende mit');
+Aufgaben::abhaken($kuehl, $anna, strtotime('yesterday 08:00'));
+check(array_values(array_filter(Aufgaben::anstehend(), fn($x) => (int)$x['id'] === $kuehl))[0]['erledigt'] === null, 'Haken von gestern gilt heute nicht');
+Aufgaben::abhaken($bestand, $anna);
+check(count(Aufgaben::verlauf(7)) === 2, 'Verlauf');
+Aufgaben::loeschen($bestand);
+check(Aufgaben::aufgabe($bestand) === null && count(Aufgaben::verlauf(7)) === 2 && fehler(fn() => Aufgaben::abhaken($bestand, $anna), 'steht heute nicht an'), 'gelöschte Aufgabe: Verlauf bleibt, kein Abhaken');
+
+// Versäumtes: abgelaufene Zeiträume ohne Haken, erst ab dem Anlegen der Aufgabe; Quote je „Gilt für“
+Speicher::pdo()->exec('UPDATE aufgaben SET erstellt = ' . strtotime('-3 days 00:00'));
+$v = Aufgaben::versaeumt(2);
+$titel = array_map(fn($x) => $x['titel'] . '@' . $x['zeitraum']['bis'], $v['liste']);
+$g1 = date('Y-m-d', strtotime('-1 day'));
+$g2 = date('Y-m-d', strtotime('-2 days'));
+check(in_array("Kasse zählen@$g1", $titel, true) && in_array("Kasse zählen@$g2", $titel, true) && in_array("Kühlschrank-Temperatur ablesen@$g2", $titel, true)
+    && !in_array("Kühlschrank-Temperatur ablesen@$g1", $titel, true), 'gestern abgehakt zählt nicht als versäumt: ' . json_encode($titel, JSON_UNESCAPED_UNICODE));
+check(!array_filter($v['liste'], fn($x) => $x['zeitraum']['bis'] >= date('Y-m-d')) && !array_filter($v['liste'], fn($x) => $x['titel'] === 'Impfstoffbestand zählen'), 'laufende Zeiträume und gelöschte Aufgaben nicht');
+check($v['quoten']["platz:$labor"] === ['art' => 'platz', 'ziel' => $labor, 'faellig' => 2, 'erledigt' => 1] && $v['quoten']["platz:$empfang"]['erledigt'] === 0, 'Quote je Arbeitsplatz: ' . json_encode($v['quoten']));
+Speicher::pdo()->exec('UPDATE aufgaben SET erstellt = ' . time());
+check(Aufgaben::versaeumt(7) === ['liste' => [], 'quoten' => []], 'vor dem Anlegen der Aufgabe ist nichts versäumt');
+
+// Messwerte und Notizen (Entwurf B): Zahl mit Komma, Sollbereich, Notiz bei Abweichung Pflicht, E-Mail-Text
+check(Aufgaben::zahl('9,25', 'x') === 9.25 && Aufgaben::zahl(' -3 ', 'x') === -3.0 && Aufgaben::zahl('', 'x') === null && fehler(fn() => Aufgaben::zahl('warm', 'x'), 'Zahl') && Aufgaben::zahlText(8.0) === '8' && Aufgaben::zahlText(5.4) === '5,4', 'Zahlen lesen und zeigen');
+$temp = Aufgaben::speichern(0, ['titel' => 'Kühlschrank Impfstoffe', 'ziel' => "platz:$labor", 'intervall' => 'tag', 'wochentage' => $alleTage, 'mess' => '1', 'einheit' => '°C', 'soll_min' => '2', 'soll_max' => '8']);
+check(Aufgaben::sollText(Aufgaben::aufgabe($temp)) === '2 bis 8 °C' && Aufgaben::sollText(['einheit' => 'bar', 'soll_min' => 1.5, 'soll_max' => null]) === 'mindestens 1,5 bar' && Aufgaben::sollText(['einheit' => '', 'soll_min' => null, 'soll_max' => null]) === '', 'Sollbereich als Text');
+check(fehler(fn() => Aufgaben::abhaken($temp, $anna), 'Messwert eintragen') && fehler(fn() => Aufgaben::abhaken($temp, $anna, null, '9,2'), 'außerhalb des Sollbereichs') && fehler(fn() => Aufgaben::abhaken($temp, $anna, null, 'kalt'), 'Zahl'), 'Messwert Pflicht, Abweichung nur mit Notiz');
+$erg = Aufgaben::abhaken($temp, $anna, null, '9,2', 'Tür stand offen');
+check($erg['neu'] && $erg['abweichung'] && $erg['wert'] === 9.2 && count(Aufgaben::abweichungenHeute()) === 1 && Aufgaben::abhaken($temp, $ben, null, '5', '')['neu'] === false, 'Abweichung eingetragen; zweites Abhaken zählt nicht');
+[$betreff, $text] = Aufgaben::abweichungMail($erg, 'Labor', $anna, 'Praxis Dr. med. Erika Beispiel');
+check(str_contains($betreff, 'Kühlschrank Impfstoffe') && str_contains($text, 'Messwert: 9,2 °C') && str_contains($text, 'Sollbereich: 2 bis 8 °C') && str_contains($text, 'Notiz: Tür stand offen') && str_contains($text, 'Anna Muster'), 'Text der E-Mail');
+check(fehler(fn() => Aufgaben::notizSetzen($temp, $ben, false, 'x'), 'wer abgehakt hat') && fehler(fn() => Aufgaben::notizSetzen($temp, $anna, false, ''), 'muss die Notiz bleiben'), 'Notiz ändern: nur eigene, bei Abweichung nicht leeren');
+Aufgaben::notizSetzen($temp, $ben, true, 'Techniker war da');
+check(Aufgaben::messreihen()[0]['werte'][0]['wert'] == 9.2 && (int)Aufgaben::messreihen()[0]['werte'][0]['abweichung'] === 1 && Aufgaben::verlauf(1)[0]['notiz'] === 'Techniker war da', 'Messreihe und Verlauf');
+Aufgaben::zuruecknehmen($temp, $anna, false);
+check(Aufgaben::abhaken($temp, $anna, null, '5,4')['abweichung'] === false && Aufgaben::abweichungenHeute() === [], 'Wert im Sollbereich ohne Notiz');
+check(fehler(fn() => Aufgaben::meldeAdressenSpeichern('a@example.org, falsch'), 'gültige') && fehler(fn() => Aufgaben::meldeAdressenSpeichern(implode(',', array_map(fn($i) => "p$i@example.org", range(1, 6)))), 'Höchstens fünf'), 'Adressen geprüft');
+Aufgaben::meldeAdressenSpeichern(" leitung@example.org;\npraxis@example.org ");
+check(Aufgaben::meldeAdressen() === ['leitung@example.org', 'praxis@example.org'], 'Adressen gespeichert');
+Aufgaben::loeschen($temp);
+Speicher::pdo()->exec("DELETE FROM erledigt WHERE aufgabe = $temp");
+
+// Gerätebuch
+check(Geraete::faelligkeit('2026-11-12', '2026-11-28') === ['err', 'überfällig seit 16 Tagen'] && Geraete::faelligkeit('2026-12-14', '2026-11-28') === ['warn', 'in 16 Tagen']
+    && Geraete::faelligkeit('2027-06-03', '2026-11-28')[0] === 'ok' && Geraete::faelligkeit('', '2026-11-28')[0] === '' && Geraete::faelligkeit('2026-11-28', '2026-11-28') === ['warn', 'heute fällig'], 'Fälligkeit');
+$steri = Geraete::speichern(0, ['name' => 'Sterilisator „Steri 1“', 'standort' => 'Eingriffsraum', 'seriennr' => '4711-0001', 'monate' => '12', 'naechste' => date('Y-m-d', time() - 16 * 86400),
+    'firma' => 'Medizintechnik Beispiel GmbH', 'kontakt' => 'Herr Muster', 'telefon' => '030 555 0101', 'email' => 'service@example.org']);
+$ekg = Geraete::speichern(0, ['name' => 'EKG-Gerät', 'monate' => '24', 'naechste' => date('Y-m-d', time() + 200 * 86400)]);
+check(fehler(fn() => Geraete::speichern(0, ['name' => 'X', 'email' => 'keine-adresse']), 'E-Mail') && fehler(fn() => Geraete::speichern(0, ['name' => 'X', 'telefon' => '<b>']), 'Telefon')
+    && fehler(fn() => Geraete::speichern(0, ['name' => 'X', 'monate' => '999']), 'Intervall') && fehler(fn() => Geraete::speichern(0, ['name' => 'X', 'naechste' => '31.12.2026']), 'Datum'), 'Eingaben im Gerätebuch geprüft');
+check(Geraete::zaehlung() === ['ueberfaellig' => 1, 'bald' => 0] && (int)Geraete::liste()[0]['id'] === $steri, 'Überfälliges zuerst');
+check(fehler(fn() => Geraete::wartung($steri, date('Y-m-d', time() + 5 * 86400), '', $anna), 'Zukunft'), 'Wartung nicht in der Zukunft');
+Geraete::wartung($steri, date('Y-m-d'), 'Prüfung ohne Befund', $anna);
+$g = Geraete::geraet($steri);
+check($g['letzte'] === date('Y-m-d') && $g['naechste'] === date('Y-m-d', strtotime('+12 months')) && $g['stufe'] === 'ok' && Geraete::zaehlung()['ueberfaellig'] === 0, 'Wartung berechnet die nächste Fälligkeit');
+Geraete::wartung($steri, date('Y-m-d', time() - 400 * 86400), 'nachgetragen', $anna);
+check(Geraete::geraet($steri)['letzte'] === date('Y-m-d') && count(Geraete::wartungen($steri)) === 2 && count(Geraete::verlauf()) === 2, 'nachgetragene alte Wartung ändert die Fälligkeit nicht');
+Geraete::loeschen($ekg);
+check(Geraete::geraet($ekg) === null && count(Geraete::liste()) === 1, 'Gerät gelöscht');
+
+// Einmalige Aufgaben: stehen bis zum Abhaken da, danach überfällig; am Tag des Abhakens mit Haken, später nicht mehr; nach 7 Tagen aus den Listen
+$t0 = (int)strtotime('2026-11-23 09:00:00');
+check(fehler(fn() => Aufgaben::speichern(0, ['titel' => 'Zu spät', 'ziel' => 'alle', 'intervall' => 'einmal', 'faellig' => '2026-11-20'], $t0), 'Vergangenheit'), 'einmalig: Fälligkeit nicht in der Vergangenheit');
+$ein = Aufgaben::speichern(0, ['titel' => 'Toner bestellen', 'ziel' => 'alle', 'intervall' => 'einmal', 'faellig' => '2026-11-25'], $t0);
+$ea = Aufgaben::aufgabe($ein);
+check($ea['start'] === '2026-11-25' && Aufgaben::intervallText($ea) === 'einmalig' && Aufgaben::zeitraum($ea, '2026-11-22') === null
+    && Aufgaben::zeitraum($ea, '2026-11-30') === ['schluessel' => 'einmal', 'von' => '2026-11-23', 'bis' => '2026-11-25'], 'einmalig: ein Zeitraum vom Anlegen bis zur Fälligkeit');
+$finde = static fn(string $tag) => array_values(array_filter(Aufgaben::anstehend(null, $tag), fn($x) => (int)$x['id'] === $ein))[0] ?? null;
+check($finde('2026-11-23')['gruppe'] === 'woche' && $finde('2026-11-23')['rest'] === 2 && !$finde('2026-11-23')['ueberfaellig'], 'einmalig: vor der Fälligkeit unter „Diese Woche“');
+check($finde('2026-11-25')['gruppe'] === 'heute' && !$finde('2026-11-25')['ueberfaellig'], 'einmalig: am Fälligkeitstag unter „Heute“');
+check($finde('2026-11-27')['gruppe'] === 'heute' && $finde('2026-11-27')['ueberfaellig'] && $finde('2026-11-27')['rest'] === 0, 'einmalig: danach überfällig, bleibt stehen');
+$v = Aufgaben::versaeumt(7, '2026-11-27');
+check(count(array_filter($v['liste'], fn($x) => (int)$x['id'] === $ein)) === 1 && !array_filter(Aufgaben::versaeumt(7, '2026-12-20')['liste'], fn($x) => (int)$x['id'] === $ein), 'einmalig: im Versäumten nur im Fenster um die Fälligkeit');
+$t1 = (int)strtotime('2026-11-27 10:00:00');
+check(Aufgaben::abhaken($ein, $anna, $t1)['neu'] && $finde('2026-11-27')['erledigt']['login'] === 'anna' && !$finde('2026-11-27')['ueberfaellig'], 'einmalig: abgehakt, am selben Tag mit Haken');
+check($finde('2026-11-28') === null && Aufgaben::einmaligeErledigt()[$ein] === $t1 && Aufgaben::aufgabe($ein) !== null, 'einmalig: am nächsten Tag nicht mehr in „Mein Tag“, in den Listen noch da');
+Aufgaben::anstehend(null, '2026-12-05');
+check(Aufgaben::aufgabe($ein) === null && count(array_filter(Aufgaben::verlauf(3000), fn($x) => $x['titel'] === 'Toner bestellen')) === 1, 'einmalig: nach 7 Tagen aus den Listen, Verlauf bleibt');
+
+// Mustervorlagen: übernehmen, nichts doppelt, Messwert-Aufgaben mit Sollbereich
+$vor = count(Aufgaben::liste());
+check(fehler(fn() => KienzleTasks\Muster::uebernehmen('gibtsnicht', 'alle'), 'gibt es nicht') && fehler(fn() => KienzleTasks\Muster::uebernehmen('labor', 'platz:999'), 'Gilt für') && count(Aufgaben::liste()) === $vor, 'Muster: falsche Angaben legen nichts an');
+$erg = KienzleTasks\Muster::uebernehmen('impfstoffe', "funktion:$impf");
+$mt = array_values(array_filter(Aufgaben::liste(), fn($x) => $x['titel'] === 'Kühlschrank Impfstoffe: Temperatur ablesen'))[0] ?? null;
+check($erg['neu'] + $erg['vorhanden'] === 3 && $erg['neu'] >= 2 && $mt && (int)$mt['mess'] === 1 && $mt['einheit'] === '°C' && (float)$mt['soll_min'] === 2.0 && (float)$mt['soll_max'] === 8.0 && $mt['art'] === 'funktion', 'Muster übernommen, Messwert mit Sollbereich');
+check(KienzleTasks\Muster::uebernehmen('impfstoffe', "funktion:$impf") === ['neu' => 0, 'vorhanden' => 3] && KienzleTasks\Muster::uebernehmen('impfstoffe', 'alle')['neu'] === 3, 'Muster: am selben Ort nicht doppelt, an anderem Ort neu');
+foreach (KienzleTasks\Muster::VORLAGEN as $mk => $mv) foreach ($mv['aufgaben'] as $m) check(isset(Aufgaben::INTERVALLE[$m[1]]) && mb_strlen($m[0]) <= 120 && $m[1] !== 'tage' && $m[1] !== 'einmal', "Muster $mk: gültige Aufgabe " . $m[0]);
+
+// Pinnwand: Notizen je Arbeitsplatz, bleiben bis zum Abhaken
+check(fehler(fn() => KienzleTasks\Notizen::anlegen(999, 'x', $anna), 'Arbeitsplatz') && fehler(fn() => KienzleTasks\Notizen::anlegen($empfang, '  ', $anna), 'fehlt'), 'Notiz: Arbeitsplatz und Text nötig');
+$n1 = KienzleTasks\Notizen::anlegen($empfang, 'Toner fast leer, Ersatz bestellt.', $anna, time() - 3600);
+$n2 = KienzleTasks\Notizen::anlegen($empfang, 'Schlüssel liegt im Fach.', $anna);
+$of = KienzleTasks\Notizen::offen();
+check(array_column($of[$empfang], 'id') == [$n1, $n2] && !isset($of[$labor]) && KienzleTasks\Notizen::anzahl() === 2, 'offene Notizen je Arbeitsplatz, älteste zuerst');
+KienzleTasks\Notizen::erledigen($n1, ['login' => 'ben', 'name' => 'Ben Beispiel']);
+check(fehler(fn() => KienzleTasks\Notizen::erledigen($n1, $anna), 'schon abgehakt') && KienzleTasks\Notizen::anzahl() === 1 && KienzleTasks\Notizen::erledigt()[0]['erledigt_name'] === 'Ben Beispiel', 'abgehakt: verschwindet, bleibt im Verlauf');
+Speicher::pdo()->exec('UPDATE notizen SET erledigt = ' . (time() - 40 * 86400) . " WHERE id = $n1");
+KienzleTasks\Notizen::anlegen($labor, 'Techniker kommt Donnerstag.', $anna);
+check((int)Speicher::pdo()->query("SELECT COUNT(*) FROM notizen WHERE id = $n1")->fetchColumn() === 0, 'alte abgehakte Notizen werden gelöscht');
+
+// Geräteakte: PDF-Dokumente
+$pdf = "%PDF-1.4\n% erfundenes Beispiel\n";
+check(fehler(fn() => Geraete::dokumentSpeichern($steri, 'x.pdf', 'kein PDF', $anna), 'Nur PDF') && fehler(fn() => Geraete::dokumentSpeichern($steri, 'x.pdf', '', $anna), 'leer')
+    && fehler(fn() => Geraete::dokumentSpeichern(99999, 'x.pdf', $pdf, $anna), 'gibt es nicht') && fehler(fn() => Geraete::dokumentSpeichern($steri, 'x.pdf', '%PDF-' . str_repeat('a', Geraete::DOK_MAX), $anna), 'zu groß'), 'Dokument: nur PDF, nicht leer, Gerät vorhanden, Größe');
+$d1 = Geraete::dokumentSpeichern($steri, 'C:\\Ablage\\Bedienungs<anleitung>.PDF', $pdf, $anna);
+$liste = Geraete::dokumente($steri);
+$dd = Geraete::dokument($d1);
+check(count($liste) === 1 && $liste[0]['titel'] === 'Bedienungs<anleitung>' && (int)$liste[0]['groesse'] === strlen($pdf) && $dd && file_get_contents($dd['pfad']) === $pdf && preg_match('#/dokumente/[0-9a-f]{64}\.pdf$#', $dd['pfad']) === 1
+    && (fileperms($dd['pfad']) & 0777) === 0600, 'Dokument gespeichert: Titel ohne Pfad und Endung, Datei unter Prüfsumme, nur für das Modul lesbar');
+$d2 = Geraete::dokumentSpeichern($steri, 'Kopie.pdf', $pdf, $anna);
+check(Geraete::dokumentLoeschen($d1) === $steri && is_file($dd['pfad']) && Geraete::dokument($d1) === null, 'gleiche Datei zweimal: beim ersten Löschen bleibt sie');
+Geraete::dokumentLoeschen($d2);
+check(!is_file($dd['pfad']) && Geraete::dokumente($steri) === [] && fehler(fn() => Geraete::dokumentLoeschen($d2), 'gibt es nicht'), 'letzter Verweis gelöscht: Datei weg');
+$q = KienzleTasks\Qr::matrix('https://praxis.example.org/tasks/geraete?geraet=1');
+check(count($q) >= 21 && count($q) === count($q[0]) && $q[0][0] === true && str_starts_with(KienzleTasks\Qr::svg('x'), '<svg'), 'QR-Code für das Etikett');
+
+// Umstellung einer Datenbank von Version 1 (beta.1 bis beta.3) auf die aktuelle Version: Spalten für Messwert und Notiz, Tabelle Einstellungen
+$alt = Speicher::pdo();
+foreach (['aufgaben' => ['mess', 'einheit', 'soll_min', 'soll_max'], 'erledigt' => ['wert', 'abweichung', 'notiz']] as $tab => $spalten) foreach ($spalten as $sp) $alt->exec("ALTER TABLE $tab DROP COLUMN $sp");
+$alt->exec('DROP TABLE einstellungen');
+$alt->exec('DROP TABLE notizen');
+$alt->exec('DROP TABLE dokumente');
+$alt->exec('PRAGMA user_version = 1');
+$vorher = (int)$alt->query('SELECT COUNT(*) FROM erledigt')->fetchColumn();
+unset($alt);
+Speicher::zuruecksetzen();
+$neu = Speicher::pdo();
+check((int)$neu->query('PRAGMA user_version')->fetchColumn() === 3 && (int)$neu->query('SELECT COUNT(*) FROM notizen')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM dokumente')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM erledigt WHERE wert IS NULL AND abweichung = 0 AND notiz = \'\'')->fetchColumn() === $vorher
+    && (int)$neu->query('SELECT COUNT(*) FROM aufgaben WHERE mess = 0')->fetchColumn() > 0 && Aufgaben::meldeAdressen() === [], 'Datenbank von Version 1 umgestellt, Einträge bleiben');
+
+// Einrichtungs-Überblick
+$u = Aufgaben::ueberblick();
+check(count($u) === 3 && $u[0]['state'] === 'done' && $u[2]['state'] === 'done' && !array_filter($u, fn($x) => empty($x['optional'])), 'Überblick: alles optional');
+echo "tasks: in Ordnung\n";

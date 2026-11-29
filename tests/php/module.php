@@ -76,8 +76,14 @@ function test_seite_menue_und_rechte(): void {
     $b = module_browser($env, $m);
     $page = $b->get('/verwaltung/module');
     check($page->status === 200 && str_contains($page->body, 'Neue Version <strong>2.1.0</strong> (GitHub, nicht signiert)') && str_contains($page->body, 'Telefon &lt;b&gt;'), 'Seite unvollständig oder nicht maskiert');
-    check(str_contains($page->body, 'class="mod-grid"') && str_contains($page->body, 'mod-tile available') && str_contains($page->body, '<span class="tag">verfügbar</span>') && str_contains($page->body, 'class="mod-remove"')
-        && str_contains($page->body, '<button class="danger">') && str_contains($page->body, 'Auf 2.1.0 aktualisieren') && str_contains($page->body, ' Installieren</button>'), 'Modulkacheln: installiert, verfügbar, Update, rotes Entfernen');
+    check(str_contains($page->body, 'class="card mod-liste"') && str_contains($page->body, 'mod-zeile available') && str_contains($page->body, '<span class="tag">verfügbar</span>') && str_contains($page->body, 'class="mod-remove"')
+        && str_contains($page->body, '<button class="danger">') && str_contains($page->body, 'Auf 2.1.0 aktualisieren') && str_contains($page->body, ' Installieren</button>'), 'Modulliste: installiert, verfügbar, Update, rotes Entfernen');
+    // Entwurf B: Seitenkopf mit Reitern und Drehpfeil, Hinweis auf Updates, Protokoll als eigener Reiter, Schalter für automatische Updates.
+    check(str_contains($page->body, '<header class="seitenkopf">') && str_contains($page->body, '<main class="breit">') && str_contains($page->body, 'href="/verwaltung/module" aria-current="page"')
+        && str_contains($page->body, 'Module<span class="zaehler">1</span>') && str_contains($page->body, 'href="/verwaltung/module?ansicht=protokoll"') && str_contains($page->body, 'class="secondary dreh"'), 'Seitenkopf der Modulseite');
+    check(str_contains($page->body, '1 Update verfügbar') && str_contains($page->body, 'button class="schalter') && !str_contains($page->body, 'Nach Modulen sehen') && !str_contains($page->body, 'Protokoll</h2>'), 'Banner, Schalter, keine Knöpfe unten');
+    $prot = $b->get('/verwaltung/module?ansicht=protokoll')->body;
+    check(str_contains($prot, 'Protokoll</h2>') && str_contains($prot, 'href="/verwaltung/module?ansicht=protokoll" aria-current="page"') && !str_contains($prot, 'mod-liste'), 'Reiter Protokoll');
     check(str_contains($b->get('/')->body, 'title="Neue Modulversion verfügbar">1</span>'), 'Hinweis im Menü fehlt');
     $r = $b->post('/verwaltung/module', ['aktion' => 'installieren', 'id' => 'telefon']);
     check($r->status === 303 && mreq($env)['id'] === 'telefon', 'Installieren über die Seite');
@@ -124,12 +130,60 @@ function test_modulsymbole_vorhanden(): void {
 function test_starter_weiterleitung_im_seitenkopf(): void {
     [$env, $m] = mod_env();
     $b = module_browser($env, $m);
-    check(!str_contains($b->get('/')->body, 'data-starter='), 'Starter ohne Modul angekündigt');
+    check(!str_contains($b->get('/')->body, 'data-starter-map='), 'Starter ohne Modul angekündigt');
     $mods = $env->modules->all();
-    $mods['kasse']['starters'] = [['schema' => 'kienzle-kasse', 'label' => 'Kasse']];
+    $mods['kasse']['starters'] = [['schema' => 'praxisherz-kasse', 'label' => 'Kasse']];
     $env->modules = Kienzle\Core\Modules::fromArray(array_values($mods));
-    check(str_contains($b->get('/')->body, '<body data-starter="/kasse"'), 'Starter-Ziel fehlt im Seitenkopf');
-    check(str_contains($b->get('/anmelden')->body, 'data-starter="/kasse"') || $b->get('/anmelden')->status === 303, 'Anmeldeseite ohne Starter-Ziel');
+    $seite = $b->get('/')->body;
+    check(str_contains($seite, 'data-starter-map=') && str_contains($seite, '/kasse'), 'Starter-Ziel fehlt im Seitenkopf');
+    check(!str_contains($seite, 'data-starter="'), 'alte Weiterleitung ohne Modulangabe noch da');
+}
+
+function test_einrichtungsassistent(): void {
+    // Entwurf A „Schritt für Schritt“: fünf Schritte, Zustand aus dem tatsächlichen Stand; Module werden nacheinander beauftragt.
+    [$env, $store] = mod_env(['installed' => [], 'available' => [
+        ['id' => 'fax', 'name' => 'Fax', 'version' => '1.0.0', 'description' => 'Papierloses Fax', 'path' => '/fax', 'source' => 'mitgeliefert', 'signed' => null, 'requires' => ['telefon']],
+        ['id' => 'telefon', 'name' => 'Telefon', 'version' => '1.0.0', 'description' => 'Anlage', 'path' => '/telefon', 'source' => 'mitgeliefert', 'signed' => null],
+        ['id' => 'qm', 'name' => 'QM <b>', 'version' => '1.0.0', 'description' => 'Handbuch', 'path' => '/qm', 'source' => 'mitgeliefert', 'signed' => null]]]);
+    $b = module_browser($env, $store);
+    $start = $b->get('/')->body;
+    check(str_contains($start, '<section class="card" id="assistent-start">') && str_contains($start, 'href="/verwaltung/assistent"'), 'Startseite bietet den Assistenten an');
+    $s = $b->get('/verwaltung/assistent?schritt=1')->body;
+    check(str_contains($s, '<ol class="as-schritte">') && substr_count($s, '<li class="') === 5 && str_contains($s, 'aria-current="step"><b>') && str_contains($s, 'Schritt 1 von 5') && str_contains($s, 'name="aktion" value="praxis"'), 'Schritt 1 mit Leiste');
+    check($b->post('/verwaltung/assistent', ['aktion' => 'praxis', 'praxis' => ' '])->status === 422, 'leerer Praxisname abgelehnt');
+    // Schritt 2: Konto mit Gruppe, Einrichtungslink wird einmal gezeigt
+    $r = $b->post('/verwaltung/assistent', ['aktion' => 'konto', 'login' => 'carla', 'display' => 'Carla Muster', 'gruppe' => 'MFA']);
+    $carla = $env->db->one('SELECT id FROM users WHERE login = ?', ['carla']);
+    check($r->status === 200 && $carla && $env->users->roles((int)$carla['id']) === ['MFA'] && preg_match('#<code class="secret">https://[^<]+/einrichten\?t=[A-Za-z0-9_-]{20,}</code>#', $r->body) === 1 && str_contains($r->body, 'Schritt 2 von 5'), 'Konto angelegt, Link gezeigt');
+    check($b->post('/verwaltung/assistent', ['aktion' => 'konto', 'login' => 'carla', 'display' => 'Doppelt', 'gruppe' => 'MFA'])->status === 422, 'doppelter Anmeldename: Fehler auf dem Schritt');
+    // Schritt 3: Auswahl, Voraussetzungen zuerst, immer nur ein Auftrag
+    $s = $b->get('/verwaltung/assistent?schritt=3')->body;
+    check(str_contains($s, 'name="modul[]" value="fax"') && str_contains($s, 'QM &lt;b&gt;') && !str_contains($s, 'QM <b>') && str_contains($s, 'Gewählte installieren'), 'Schritt 3 zeigt verfügbare Module');
+    check($b->post('/verwaltung/assistent', ['aktion' => 'module'])->status === 422 && $b->post('/verwaltung/assistent', ['aktion' => 'module', 'modul' => ['gibtsnicht']])->status === 422, 'ohne gültige Wahl kein Auftrag');
+    $r = $b->post('/verwaltung/assistent', ['aktion' => 'module', 'modul' => ['fax', 'qm']]);
+    check((string)$r->header('Location') === '/verwaltung/assistent?schritt=3' && json_decode((string)$env->db->setting('assistent.module'), true) === ['telefon', 'fax', 'qm'], 'Warteschlange: Telefon vor Fax ergänzt: ' . $env->db->setting('assistent.module'));
+    check(mreq($env) === ['action' => 'installieren', 'id' => 'telefon', 'version' => '1.0.0'], 'erster Auftrag: ' . json_encode(mreq($env)));
+    $r = $b->get('/verwaltung/assistent?schritt=3');
+    check(str_contains((string)$r->header('Refresh'), 'schritt=3') && str_contains($r->body, 'noch 3 Module') && str_contains($r->body, 'wird installiert …') && mreq($env)['id'] === 'telefon', 'solange ein Auftrag läuft, kein zweiter; Seite lädt neu');
+    // Der root-Dienst hat Telefon installiert: Status ändert sich, Auftrag ist abgeholt → nächstes Modul
+    unlink($env->dir . '/anfragen/module.json');
+    $st = json_decode((string)file_get_contents(ModuleAdmin::$state . '/status.json'), true);
+    $st['installed'][] = array_shift($st['available']) ?: [];
+    $tel = array_values(array_filter($st['available'], fn($m) => $m['id'] === 'telefon'))[0];
+    $st['available'] = array_values(array_filter($st['available'], fn($m) => $m['id'] !== 'telefon'));
+    $st['installed'] = [$tel + ['update' => null]];
+    $st['available'][] = ['id' => 'fax', 'name' => 'Fax', 'version' => '1.0.0', 'description' => 'Papierloses Fax', 'path' => '/fax', 'source' => 'mitgeliefert', 'signed' => null, 'requires' => ['telefon']];
+    file_put_contents(ModuleAdmin::$state . '/status.json', json_encode($st));
+    $b->get('/verwaltung/assistent?schritt=3');
+    check(in_array(mreq($env)['id'], ['fax', 'qm'], true) && !in_array('telefon', json_decode((string)$env->db->setting('assistent.module'), true), true), 'nach Telefon folgt das nächste Modul: ' . json_encode(mreq($env)));
+    // Abschluss: merkt sich „durchlaufen“, Startseite bietet den Assistenten nicht mehr an
+    $ende = $b->get('/verwaltung/assistent?schritt=6')->body;
+    check(str_contains($ende, 'Fast geschafft') && str_contains($ende, 'Noch offen: ') && str_contains($ende, 'href="/verwaltung/einrichtung"') && $env->db->setting('assistent.fertig') === '1', 'Abschlussseite nennt Offenes');
+    check(!str_contains($b->get('/')->body, 'id="assistent-start"'), 'nach dem Durchlauf kein Hinweis mehr auf der Startseite');
+    [$bert] = $env->user('bert');
+    $c = new Browser($env);
+    $c->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check($c->get('/verwaltung/assistent')->status !== 200, 'Assistent nur für die Verwaltung');
 }
 
 run_tests();

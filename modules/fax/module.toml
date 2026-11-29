@@ -1,11 +1,11 @@
 # Fax: Faxe senden über virtuelle Faxdrucker, Telefonbuch, Sendeprotokoll, Fehlerberichte und Faxeingang.
-# Auf Grundlage von Kienzlefax 3.5.0 (kienzlefax.php) von Dr. Thomas Kienzle, für die Kienzle-Suite 2.0 als Modul umgebaut.
+# Auf Grundlage von Kienzlefax 3.5.0 (kienzlefax.php) von Dr. Thomas Kienzle, für Praxisherz als Modul umgebaut.
 # Gesendet und empfangen wird über die Telefonanlage des Moduls telefon (gemeinsamer Austauschordner).
 
 [module]
 id = "fax"
 name = "Fax"
-version = "0.1.0-beta.12"
+version = "0.1.0-beta.25"
 core_api = "2"
 description = "Papierloses Fax: am PC auf einen Faxdrucker drucken, Empfänger wählen, senden; Sendeprotokoll, Fehlerberichte, Faxeingang. Braucht das Modul Telefon (Telefonanlage); eine Praxis nur mit Fax richtet dort nur die Faxleitung ein."
 requires = ["telefon"]
@@ -23,8 +23,10 @@ protocol = "fastcgi"
 entry = "public/index.php"
 einstellungen = "/einstellungen"
 uploads = true
+# Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET <pfad>/hinweise); ab Basis 0.22.0-beta.70.
+hinweise = true
 
-# Ordner „ablage“ als Windows-Freigabe „Fax-Ausgang“ (aus, bis ein Admin sie unter Verwaltung → Drucker einschaltet): Dateien dort hineinziehen,
+# Ordner „ablage“ als Windows-Freigabe „Fax-Ausgang“ (aus, bis ein Admin sie unter Praxis → Drucker einschaltet): Dateien dort hineinziehen,
 # das Modul übernimmt sie sofort in „Fax senden“ (Quelle NAS).
 [[fileshare]]
 id = "ablage"
@@ -35,17 +37,20 @@ path = "ablage"
 [[rights]]
 id = "senden"
 label = "Fax: Faxe senden, Sendeprotokoll und Fehlerberichte"
+mfa = true
 
 [[rights]]
 id = "eingang"
 label = "Fax: Faxeingang lesen und löschen"
+mfa = true
 
 [[rights]]
 id = "telefonbuch"
 label = "Fax: Telefonbuch bearbeiten"
+mfa = true
 
 # Faxdrucker: ein Drucker „vFax“; weitere (vFax2, vFaxLabor …) trägt der Admin in den Einstellungen des Moduls ein. Das Modul schreibt die
-# Namen nach drucker.json, die Basis legt sie beim Abgleichen an (Verwaltung → Drucker → „Virtuelle Drucker der Module abgleichen“).
+# Namen nach drucker.json, die Basis legt sie beim Abgleichen an (Praxis → Drucker → „Virtuelle Drucker der Module abgleichen“).
 [printer_list]
 prefix = "vFax"
 default = ["vFax"]

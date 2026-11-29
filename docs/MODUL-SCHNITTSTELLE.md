@@ -27,9 +27,10 @@ und für dieses Modul Admin ist oder mindestens ein Recht hat. Ein Basis-Admin h
 | `X-Kienzle-Csrf` | `KIENZLE_CSRF` | CSRF-Marke dieser Sitzung für dieses Modul (64 Hexzeichen) |
 | `X-Kienzle-Bestaetigt` | `KIENZLE_BESTAETIGT` | Unix-Zeit der letzten Bestätigung mit Passwort+OTP oder Passkey |
 | `X-Kienzle-Menue` | `KIENZLE_MENUE` | Menü der Seitenleiste (URL-kodiertes JSON: apps, ids, admin, login), nur Anwendungen mit Zugang, ohne Zähler und ohne Sitzungs-Marke; im PHP-Helfer `menue()` bzw. `rahmen()` |
-| `X-Kienzle-Drucker` | `KIENZLE_DRUCKER` | Zuordnung der Drucker aus Verwaltung → Drucker (URL-kodiertes JSON: buero, bon); im PHP-Helfer `druckerRollen()` |
+| `X-Kienzle-Drucker` | `KIENZLE_DRUCKER` | Zuordnung der Drucker aus Praxis → Drucker (URL-kodiertes JSON: buero, bon); im PHP-Helfer `druckerRollen()` |
 | `X-Kienzle-Praxis` | `KIENZLE_PRAXIS` | Praxisname und Anschrift (URL-kodiertes JSON: name, street, city, contact); im PHP-Helfer `praxis()` |
 | `X-Kienzle-Pfad` | `KIENZLE_PFAD` | Webpfad des Moduls, z. B. `/kasse` |
+| `X-Kienzle-Personen` | `KIENZLE_PERSONEN` | nur mit `[web] personen = true` (core_api 2): aktive Konten mit Zugang zu diesem Modul (URL-kodiertes JSON: `l` Anmeldename, `n` Name, `g` Gruppen, `a` Modul-Admin, `r` Rechte im Modul); im PHP-Helfer `personen()`, 30 Sekunden zwischengespeichert |
 
 **Fälschungssicher:** Bei HTTP-Modulen ersetzt nginx gleichnamige Kopfzeilen des Browsers. Bei FastCGI tragen die
 Werte keine `HTTP_`-Vorsilbe; Kopfzeilen eines Browsers kommen in PHP immer als `HTTP_…` an und können
@@ -58,9 +59,9 @@ Der Starter öffnet nach dem Aufruf `https://<server>/#launch=<64 Hexzeichen>&m=
 Die Basis gibt diesen Teil nach der Anmeldung an `<web.path>/#launch=…` weiter (core.js, über `sessionStorage` im selben Tab,
 falls erst angemeldet werden muss). Der Code verlässt den Browser dabei nicht.
 
-## Arbeitsplatz und „Akte öffnen“ (Kienzle-Agent)
+## Arbeitsplatz und „Akte öffnen“ (Praxisherz-Agent)
 
-Die Basis weiß, an welchem PC der Browser sitzt, wenn dort der Kienzle-Agent läuft (gleiche Adresse oder unter Mein Konto gewählt).
+Die Basis weiß, an welchem PC der Browser sitzt, wenn dort der Praxisherz-Agent läuft (gleiche Adresse oder unter Mein Konto gewählt).
 PHP: `$k->arbeitsplatz()` liefert `['id', 'name', 'online']` oder `null`.
 
 Den Patienten in T2med öffnen (GDT-Satz 6301 an den Agent des PCs): aus der Modulseite per JavaScript
@@ -93,7 +94,7 @@ dazu die folgenden Abschnitte.
 
 ## Zentrale Verbindungen
 
-Angemeldet in `[[connections]]` (`docs/MODULE-TOML.md`), eingetragen vom Admin unter **Verwaltung → Verbindungen**.
+Angemeldet in `[[connections]]` (`docs/MODULE-TOML.md`), eingetragen vom Admin unter **Einrichtung → Verbindungen**.
 Die Basis schreibt sie nach `/etc/kienzle/verbindungen/module/<id>.json` (root:ks-<id>, 0640), nur mit den angemeldeten
 Verbindungen. Ändert der Admin etwas, wird die Datei neu geschrieben; Module lesen sie bei Bedarf neu.
 
@@ -102,6 +103,7 @@ Verbindungen. Ändert der Admin etwas, wird die Datei neu geschrieben; Module le
 | `t2med` | `base_url`, `launch_urls` (Liste), `api_key`, `ca_pem` (leer = Zertifikate des Systems), `pin` (nur genau dieses Zertifikat) |
 | `mail` | `host`, `port`, `sicherheit` (`starttls`/`smtps`), `benutzer`, `passwort`, `absender` |
 | `ablage` | `ausgang` (Ordner für Aufträge), `ziele` (Liste mit `id` und `name`, **ohne** Zugangsdaten) |
+| `zeiten` | Öffnungszeiten aus Praxis → Öffnungszeiten (keine Geheimnisse): `format` (1), `stand` (Prüfsumme, ändert sich mit jedem Inhalt), `praxis`, `woche` (`sprech`/`telefon` je Tag `mo`…`so` als Liste „08:00-12:00“; Telefonzeiten schon aufgelöst), `ereignisse` (kommende Schließungen, Sonderöffnungen und gewählte Feiertage der nächsten drei Jahre: `id`, `art` = `urlaub`/`fortbildung`/`geschlossen`/`sonder`/`feiertag`, `titel`, `von`, `bis`, `zeiten`, `homepage`, `telefon`, `google` (soll dort erscheinen), `satz` (Text für die Homepage), `hinweis`, `ansage` (Text zum Vorlesen), `vertretung` (Liste mit `von`, `bis`, `praxen` mit `name`, `strasse`, `ort`, `telefon`, `zusatz`)), `praxen` (alle Vertretungspraxen aus Praxis → Öffnungszeiten mit `id`, `name`, `strasse`, `ort`, `telefon`, `zusatz`; Module pflegen keine eigene Liste). Die Basis schreibt die Datei nach jeder Änderung und spätestens beim nächsten Öffnen der Seite an einem neuen Tag neu; Module vergleichen `stand` und reagieren z. B. mit einer `.path`-Einheit auf die Datei |
 
 ```php
 $fhir = $k->verbindung('t2med');      // null, wenn nicht eingerichtet
@@ -149,7 +151,7 @@ $apiKey = $k->entschluesseln($gespeichert, 'letterxpress');
 
 ## Drucken
 
-Drucker richtet nur die Basis ein (Verwaltung → Drucker, root-Dienst `kienzle-drucker`); kein Modul ist Mitglied der
+Drucker richtet nur die Basis ein (Praxis → Drucker, root-Dienst `kienzle-drucker`); kein Modul ist Mitglied der
 Gruppe `lpadmin`. Die eingerichteten Warteschlangen stehen in `/var/lib/kienzle/drucker/status.json` (für alle lesbar).
 
 ```php
@@ -177,11 +179,70 @@ ein (leeres Ziel schaltet aus). `ks-ablage` holt neue Dateien mit den genannten 
 `$k->lauschenEingang()`, prüft sie durch zweites Lesen und löscht sie erst danach auf dem NAS. Das Modul liest und löscht die Dateien dort
 selbst. Dateien mit gleichem Namen werden nicht überschrieben (Vorsatz `1-`, `2-` …).
 
-## Seiten im Rahmen der Suite
+## Seiten im Rahmen von Praxisherz
 
-Ein PHP-Modul kann eine Seite in den Rahmen der Suite setzen (Seitenleiste, Kopf, Praxisname): Inhalt mit `ob_start()` sammeln und
+Ein PHP-Modul kann eine Seite in den Rahmen von Praxisherz setzen (Seitenleiste, Kopf, Praxisname): Inhalt mit `ob_start()` sammeln und
 `echo $k->rahmen('Titel', $inhalt, ['roh' => true, 'kopf' => '<link …><script …>', 'body' => ' data-x="…"']);` ausgeben.
 `roh` lässt den Inhalt unverändert (sonst setzt die Basis Überschrift und Karten), `kopf` hängt Stylesheets und Skripte des Moduls an
 (Inhalt der Seite bekommt `<main class="modul">`). Das Menü kommt mit der ohnehin laufenden Anmelde-Prüfung (Kopfzeile `X-Kienzle-Menue`),
 es entsteht also keine zusätzliche Anfrage. Die Sitzungs-Marke der Basis erhält das Modul nicht: Abmelden führt deshalb über „Mein Konto“.
-Schlanke Seiten (z. B. die Kassieren-Ansicht in T2med) bleiben ohne Rahmen.
+Schlanke Seiten (z. B. die in die Kasse-Startseite eingebettete Kassenansicht) bleiben ohne Rahmen.
+
+## Hinweise: „Mein Überblick“, Zähler in der Seitenleiste, Zahl im Tab-Titel
+
+Mit `[web] hinweise = true` (core_api 2, Basis ab 0.22.0-beta.70) zeigt die Startseite der Basis, was in dem Modul für die angemeldete Person
+ansteht. Die Basis liest dafür keine Daten des Moduls: Die Startseite ruft im Browser `GET <path>/hinweise` auf (mit der Sitzung des
+Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichnet die Antworten als Zeilen.
+
+```json
+{"hinweise": [{"titel": "2 Dokumente zu lesen", "text": "Zur Kenntnisnahme vorgelegt", "marke": "1 überfällig", "stufe": "err", "zahl": 2, "link": "/qm/#mappe"}]}
+```
+
+- `titel` (Pflicht, bis 80 Zeichen), `text` (bis 160), `marke` (kurzes Etikett rechts, bis 30), `stufe` = `ok`, `warn`, `err` oder leer,
+  `link` = Adresse **im eigenen Modul** (sonst führt die Zeile zur Startseite des Moduls). Höchstens 6 Zeilen je Modul.
+- `zahl` (ganze Zahl, ab Basis 0.22.0-beta.73): wie viele Dinge offen sind. Die Zahlen aller Hinweise mit `warn` oder `err` ergeben den Zähler neben dem
+  Modul in der Seitenleiste (rot, sobald ein Hinweis `err` ist) und die Zahl im Titel des Browser-Tabs. Ohne `zahl` oder mit 0 erscheint der Hinweis
+  nur in der Karte.
+- Die Abfrage läuft auf jeder Seite (Basis und Module im Rahmen), höchstens alle 45 Sekunden je Tab, im Modul selbst und auf der Startseite immer
+  frisch, dazu jede Minute, solange der Tab sichtbar ist.
+- Die Abfrage trägt die Kopfzeile `X-Praxisherz-Hintergrund: 1`; die Basis verlängert die Sitzung dafür nicht (ab 0.22.0-beta.74). Eigene Abfragen eines
+  Moduls, die ohne Zutun der Person laufen, sollten dieselbe Kopfzeile setzen, damit die Abmeldung bei Untätigkeit wirkt.
+- Nur melden, was die Person selbst betrifft und sehen darf; Rechte im Modul prüfen. **Keine Patientendaten**, möglichst nur Zahlen.
+- Leere Liste = nichts steht an. Antwortet kein Modul, bleibt die Karte verborgen. Texte werden nie als HTML eingesetzt.
+- `ton` (freiwillig, `true`, Basis ab 0.22.0-beta.78): Der Hinweis zählt etwas, das neu **ankommt** (neues Fax, neues Anliegen, neue Rechnung). Steigt `zahl` solcher Hinweise, spielt die Basis einen kurzen Ton – je Konto abschaltbar unter Mein Konto → Hinweise. Nicht für Fälligkeiten oder Störungen setzen.
+- Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in QM (`Dokumente::hinweise`), Tasks (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`) und Signatur (`Seite::hinweise`).
+
+### Kacheln für „Team heute“ (ab Basis 0.22.0-beta.75)
+
+Auf der Startseite fragt die Basis mit `?team=1`. Ein Modul darf dann zusätzlich das Feld `team` liefern – nur an Personen, die den Überblick
+über das Team haben sollen (eigene Rechteprüfung im Modul), sonst lässt es das Feld weg:
+
+```json
+{"hinweise": [], "team": [{"titel": "Aufgaben heute", "wert": "7 von 16", "text": "Labor hängt: 2 von 6", "stufe": "warn", "link": "/tasks/team",
+  "zeilen": [{"titel": "Labor", "text": "Carla Muster", "marke": "2 von 6", "stufe": "warn", "anteil": [2, 6]},
+             {"titel": "Hygieneplan, Version 4", "text": "Frist 30.11.", "marke": "2 von 5 offen", "stufe": "warn", "personen": ["Emil Muster"], "link": "/qm/dokument/4"}]}]}
+```
+
+- Je Modul höchstens 4 Kacheln mit `titel` (bis 40 Zeichen), `wert`, `text`, `stufe`, `link` und bis zu 20 `zeilen`.
+- Eine Zeile zeigt entweder einen Balken (`anteil` = erledigt, gesamt) oder Namen (`personen`, höchstens 12); `link` der Zeile ist freiwillig.
+- Nur Namen von Mitarbeitenden, **keine Patientendaten**. Die Basis legt diese Daten nicht im Browser ab.
+- Umgesetzt in Tasks (`Ansicht::teamKacheln`) und QM (`Dokumente::teamKacheln`).
+
+## Patientenübergabe zwischen Modulen
+
+Ein Patient, der in einem Modul aus T2med geöffnet wurde (mit T2med-Kontext und Zugriffstoken), lässt sich an ein anderes Modul
+weitergeben, damit dieses ebenfalls in die Akte schreiben kann (z. B. Signatur → Kasse: Zahlung dokumentieren). Weg und Regeln:
+
+- **Gemeinsamer Austauschordner** beider Module (`[[exchange]]` in beiden `module.toml`, z. B. `/var/spool/kienzle/austausch/kasse_signatur`).
+  Nur die beiden Modulbenutzer haben Zugriff (ACL der Basis).
+- Das abgebende Modul schreibt `uebergabe-<ziel>/<code>.json` mit `code` = 32 Hex-Zeichen (zufällig), Inhalt
+  `{"kontext", "token", "bis", "zeit", "von"}`, Dateirechte 0660 (das Ziel muss lesen und löschen), erst unter einem Punktnamen schreiben,
+  dann umbenennen. Alte Übergaben (älter als 5 Minuten) räumt es selbst weg.
+- Der Browser geht **im selben Tab** zu `/<ziel>/#uebergabe=<code>` (Fragment, geht nicht an den Server und nicht ins Protokoll).
+- Das Zielmodul löst einmalig ein: Datei lesen und sofort löschen, nur annehmen, wenn `zeit` höchstens 5 Minuten alt ist, dann wie beim
+  Aufruf aus T2med den Patienten über FHIR lesen (prüft Kontext und Token) und einen eigenen Vorgang anlegen. Der Zugang endet spätestens
+  zu `bis` (ursprünglicher Aufruf plus 4 Stunden).
+- Ohne T2med-Zugang (Patient von Hand) gibt es keine Übergabe mit Token; dann reicht die Übergabe der Angaben (z. B. Kasse → Signatur mit
+  `#uebergabe=<base64url-JSON>`).
+
+Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Signatur `src/Uebergabe.php`, Kasse `App::uebergabeEinloesen`).

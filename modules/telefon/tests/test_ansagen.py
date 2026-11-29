@@ -79,13 +79,27 @@ class Kokoro(unittest.TestCase):
         t = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, t, True)
         fake = t / 'install.py'
-        fake.write_text('import json, os\nfrom pathlib import Path\nINSTALL_ROOT = Path("/opt/kienzlefon/kokoro")\n'
+        (t / 'model_manifest.json').write_text('{"modell": "test"}')
+        fake.write_text('import json, os\nfrom pathlib import Path\nINSTALL_ROOT = Path("/opt/kienzlefon/kokoro")\nSOURCE = Path(__file__).resolve().parent\n'
                         'def install(config):\n    if os.geteuid() != 0:\n        raise RuntimeError("root")\n'
-                        '    Path(os.environ["ERGEBNIS"]).write_text(json.dumps([str(INSTALL_ROOT), str(config)]))\n')
+                        '    pakete = (SOURCE / "requirements-cpu.lock.txt").read_text()\n'
+                        '    Path(os.environ["ERGEBNIS"]).write_text(json.dumps([str(INSTALL_ROOT), str(config), "transformers==4.57.6" in pakete,'
+                        ' (SOURCE / "model_manifest.json").read_text()]))\n')
         env = {'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t / 'daten'), 'KIENZLE_KOKORO_INSTALLER': str(fake), 'ERGEBNIS': str(t / 'ergebnis.json')}
         r = subprocess.run([sys.executable, '-B', str(MODUL / 'lib/kokoro-einrichten')], env=env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(json.loads((t / 'ergebnis.json').read_text()), [str(t / 'daten' / 'kokoro'), str(t / 'daten' / 'kienzlefon' / 'kienzlefon.toml')])
+        self.assertEqual(json.loads((t / 'ergebnis.json').read_text()), [str(t / 'daten' / 'kokoro'), str(t / 'daten' / 'kienzlefon' / 'kienzlefon.toml'),
+                                                                         True, '{"modell": "test"}'], 'Paketliste des Moduls, Modellliste von Kienzlefon')
+
+    def test_paketliste(self):
+        """Die Paketliste des Moduls weicht von Kienzlefon nur in den Sicherheitsupdates ab."""
+        def pakete(p):
+            return dict(z.split('==', 1) for z in p.read_text().splitlines() if '==' in z and not z.startswith('#'))
+        alt = pakete(MODUL / 'kienzlefon/scripts/kokoro/requirements-cpu.lock.txt')
+        neu = pakete(MODUL / 'lib/kokoro/requirements-cpu.lock.txt')
+        self.assertEqual(set(alt), set(neu))
+        self.assertEqual({k: v for k, v in neu.items() if alt[k] != v},
+                         {'certifi': '2026.10.18', 'filelock': '4.2.1', 'setuptools': '84.1.0', 'tokenizers': '0.22.2', 'transformers': '4.57.6'})
 
     def test_entfernen(self):
         t = Path(tempfile.mkdtemp())
@@ -131,6 +145,82 @@ class Whisper(unittest.TestCase):
         r = subprocess.run([sys.executable, '-B', str(MODUL / 'lib/kzf-bin/kienzlefon-worker'), '--config', 'x.toml'],
                            env={'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t)}, capture_output=True, text=True)
         self.assertEqual(r.stdout.strip(), f'ersatz 1 -B {MODUL}/lib/kzf-bin/kienzlefon-worker --config x.toml')
+
+    def test_ansagen_ohne_sprachausgabe_legen_keinen_fehlervorgang_an(self):
+        """Piper gewählt, aber nicht eingerichtet: Das Startskript bricht ab, bevor Kienzlefon scheitert (sonst: Vorgang „Technischer Fehler“).
+        Mit gespeichertem Google-Schlüssel wird stattdessen Google eingetragen."""
+        t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, t, True)
+        kzf = t / 'kienzlefon'
+        kzf.mkdir()
+        toml = kzf / 'kienzlefon.toml'
+        toml.write_text(f'[tts]\nengine = "piper"\ngoogle_konfig = "{kzf}/google-tts.conf"\n')
+        (t / 'anlage.json').write_text('{"kienzlefon": {"tts": "piper"}}')
+        env = {'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t)}
+        r = subprocess.run([sys.executable, '-B', str(MODUL / 'lib/kzf-bin/kienzlefon-ansagen'), '--config', str(toml)], env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('Piper ist nicht eingerichtet', r.stderr)
+        self.assertFalse((kzf / 'spool').exists())
+        code = (f'import sys\nsys.path[:0] = [{str(MODUL / "lib")!r}, {str(MODUL / "kienzlefon")!r}]\nimport kzf_anpassung\n'
+                'print(kzf_anpassung.ansagen_vorbereiten(sys.argv))\n')
+
+        def vorbereiten() -> str:
+            r = subprocess.run([sys.executable, '-B', '-c', code, '--config', str(toml)], env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return r.stdout.strip()
+
+        (kzf / 'google-tts.conf').write_text('API_KEY=nurtest\n')
+        self.assertEqual(vorbereiten(), 'None')
+        self.assertIn('engine = "google"', toml.read_text())
+        # Marke ohne Umgebung (abgebrochene Einrichtung) zählt nicht als eingerichtet: weiter Google, ohne Google Abbruch.
+        (t / 'piper').mkdir()
+        (t / 'piper' / 'bereit.json').write_text('{}')
+        self.assertEqual(vorbereiten(), 'None')
+        self.assertIn('engine = "google"', toml.read_text())
+        (kzf / 'google-tts.conf').unlink()
+        self.assertIn('Piper ist nicht eingerichtet', vorbereiten())
+        (kzf / 'google-tts.conf').write_text('API_KEY=nurtest\n')
+        # Mit Umgebung gilt wieder die Auswahl; kennt das laufende Python das Paket nicht, wird trotzdem nicht erzeugt.
+        (t / 'piper' / 'venv' / 'bin').mkdir(parents=True)
+        (t / 'piper' / 'venv' / 'bin' / 'python').write_text('')
+        # (Auf manchen Rechnern gibt es ein fremdes Paket „piper“; der Test stellt deshalb „Paket fehlt“ selbst her.)
+        r = subprocess.run([sys.executable, '-B', '-c', 'import importlib.util\nimportlib.util.find_spec = lambda name: None\n' + code, '--config', str(toml)],
+                           env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('unvollständig eingerichtet', r.stdout)
+        self.assertIn('engine = "piper"', toml.read_text())
+
+    def test_fehlerbremse_meldet_gleichen_fehler_nur_einmal(self):
+        """Ein Worker, der beim Start abstürzt, wird alle 30 s neu gestartet; derselbe Fehler darf nur einen Vorgang anlegen."""
+        t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, t, True)
+        (t / 'kienzlefon').mkdir()
+        code = (
+            'import sys, types\n'
+            f'sys.path[:0] = [{str(MODUL / "lib")!r}, {str(MODUL / "kienzlefon")!r}]\n'
+            'import kzf_anpassung, kienzlefon.worker as w\n'
+            'rufe = []\n'
+            'w.record_system_error = lambda config, **kw: rufe.append(kw["message"])\n'
+            'kzf_anpassung.fehlerbremse()\n'
+            'for m in sys.argv[1:]:\n'
+            '    w.record_system_error(None, code="WORKER_FATAL", phase="worker", message=m)\n'
+            'print(",".join(rufe))\n'
+        )
+
+        def lauf(*meldungen):
+            r = subprocess.run([sys.executable, '-B', '-c', code, *meldungen], env={'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t)}, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return r.stdout.strip()
+
+        self.assertEqual(lauf('a', 'a'), 'a')          # zweiter gleicher Fehler: kein Vorgang
+        self.assertEqual(lauf('a'), '')                # auch nach einem Neustart nicht
+        self.assertEqual(lauf('b', 'a'), 'b,a')        # ein anderer Fehler wird gemeldet, danach zählt der alte wieder als neu
+        marke = t / 'kienzlefon' / 'fehlerbremse.json'
+        d = json.loads(marke.read_text())
+        self.assertNotIn('a', d['schluessel'][:0] + str(d.get('meldung', '')))   # nur Prüfsumme, keine Meldung im Klartext
+        d['zeit'] -= 7 * 3600
+        marke.write_text(json.dumps(d))
+        self.assertEqual(lauf('a'), 'a')               # nach 6 Stunden wieder
 
 
 if __name__ == '__main__':

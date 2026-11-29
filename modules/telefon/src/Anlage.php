@@ -197,7 +197,10 @@ final class Anlage {
 
     /** Speichern; danach Anlage neu anwenden (Tasten stehen auch im Wählplan) und Ansagen erzeugen, wenn eine Sprachausgabe bereitsteht. */
     public static function sprachmenueSchreiben(array $p, \KienzleModul $k): string {
-        $r = self::python('sprachmenue-schreiben', self::sprachmenueAuftrag($p));
+        $job = self::sprachmenueAuftrag($p);
+        // Öffnungs- und Telefonzeiten kommen aus Praxis → Öffnungszeiten der Basis (lib/zeiten-abgleich); hier nicht überschreiben.
+        if ($k->verbindung('zeiten') !== null) unset($job['zeiten']['oeffnungszeiten'], $job['zeiten']['telefonzeiten']);
+        $r = self::python('sprachmenue-schreiben', $job);
         if (($r['ok'] ?? false) !== true) throw new \InvalidArgumentException((string)($r['fehler'] ?? 'Die Angaben sind ungültig.'));
         if (!($r['geaendert'] ?? false)) return 'Keine Änderung.';
         self::anwenden($k);
@@ -208,6 +211,12 @@ final class Anlage {
         } catch (\InvalidArgumentException) {
             return 'Gespeichert. Ein anderer Auftrag läuft noch; danach bitte „Geänderte Ansagen erzeugen“ wählen.';
         }
+    }
+
+    /** Stand des Abgleichs mit Praxis → Öffnungszeiten (lib/zeiten-abgleich), ohne Inhalte. */
+    public static function zeitenStand(): ?array {
+        $d = json_decode((string)@file_get_contents(self::$data . '/kienzlefon/zeiten-stand.json'), true);
+        return is_array($d) ? $d : null;
     }
 
     /** Pfad einer erzeugten Ansage zum Anhören (WAV aus ansagen-master), sonst null. */
@@ -309,15 +318,21 @@ final class Anlage {
         return is_file($f) && (int)@filemtime($f) > time() - 30;
     }
 
-    public static function piperBereit(): bool { return is_file(self::$data . '/piper/bereit.json'); }
+    /** Marke und Umgebung (wie lib/anlage.py piper_bereit); der Ordner statt der Datei „python“, weil die ein Verweis nach außerhalb von open_basedir ist. */
+    public static function piperBereit(): bool { return is_file(self::$data . '/piper/bereit.json') && is_dir(self::$data . '/piper/venv/bin'); }
 
     public static function kokoroBereit(): bool { return is_file(self::$data . '/kienzlefon/kokoro/kienzlefon-kokoro-tts-generate'); }
 
     public static function googleBereit(): bool { return is_file(self::$data . '/kienzlefon/google-tts.conf'); }
 
-    /** Ist die gewählte Sprachausgabe einsatzbereit (Piper/Kokoro geladen, Google mit Schlüssel)? */
+    /** Piper gewählt, aber nicht eingerichtet, und ein Google-Schlüssel gespeichert: Google spricht (lib/anlage.py, sprachausgabe_wirksam). */
+    public static function googleErsatz(): bool {
+        return (self::laden()['kienzlefon']['tts'] ?? 'piper') === 'piper' && !self::piperBereit() && self::googleBereit();
+    }
+
+    /** Ist die gewählte Sprachausgabe einsatzbereit (Piper/Kokoro geladen, Google mit Schlüssel; statt fehlendem Piper auch Google)? */
     public static function ttsBereit(): bool {
-        return match (self::laden()['kienzlefon']['tts'] ?? 'piper') { 'google' => self::googleBereit(), 'kokoro' => self::kokoroBereit(), default => self::piperBereit() };
+        return match (self::laden()['kienzlefon']['tts'] ?? 'piper') { 'google' => self::googleBereit(), 'kokoro' => self::kokoroBereit(), default => self::piperBereit() || self::googleBereit() };
     }
 
     public static function ansagenAnzahl(): int { return count(glob(self::$data . '/kienzlefon/ansagen/*.g722') ?: []); }

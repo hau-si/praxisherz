@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace Kienzle\Core;
 
 /**
- * Einrichtungs-Überblick (Verwaltung → Einrichtung): zuerst die Punkte der Basis, darunter die der Module.
+ * Einrichtungs-Überblick (Startseite → Einrichtung): zuerst die Punkte der Basis, darunter die der Module.
  * Die Überblicke der Module sammelt der root-Dienst kienzle-ueberblick (Haken laufen als Modul-Benutzer);
  * hier werden nur deren geprüfte Ergebnisse gelesen. Punkte, die sich nicht prüfen lassen, bestätigt ein Admin von Hand.
  */
@@ -11,14 +11,14 @@ final class Overview {
     public static string $state = '/var/lib/kienzle/ueberblick';
     public const MANUAL = ['ca' => 'Zertifizierungsstelle auf allen Arbeitsplätzen eingerichtet', 'codes' => 'Wiederherstellungscodes der Admins ausgedruckt und verwahrt',
         'name' => 'Servername auf den Arbeitsplätzen bekannt (Router/DNS oder hosts-Datei)',
-        'anmeldung' => 'Suite unter dem neuen Namen geöffnet und neu angemeldet', 'passkeys' => 'Passkeys unter dem neuen Namen neu angelegt (oder keine vorhanden)',
-        'drucker' => 'Virtuelle Drucker der Module auf den Arbeitsplätzen eingerichtet',
-        'starter' => 'Arbeitsplatz-Starter der Module auf den Arbeitsplätzen neu installiert (Verknüpfungen enthalten den Servernamen)',
-        'dienste' => 'Dienste mit Anmeldung über die Suite (OIDC) auf den neuen Namen umgestellt'];
+        'anmeldung' => 'Praxisherz unter dem neuen Namen geöffnet und neu angemeldet', 'passkeys' => 'Passkeys unter dem neuen Namen neu angelegt (oder keine vorhanden)',
+        // Ein Punkt für das Paket je PC: Der Praxisherz-Agent richtet Starter, Zertifikat und virtuelle Drucker ein (früher drei Handpunkte).
+        'starter' => 'Praxisherz-Agent auf allen Arbeitsplätzen installiert (Starter, Zertifikat, Drucker)',
+        'dienste' => 'Dienste mit Anmeldung über Praxisherz (OIDC) auf den neuen Namen umgestellt'];
     /** Gruppen der Basis-Liste in der Reihenfolge der Anzeige. */
     public const GROUPS = ['zugang' => 'Zugang und Konten', 'name' => 'Servername und Arbeitsplätze', 'sicherung' => 'Datensicherung', 'betrieb' => 'Schutz und Updates'];
     private const AGAIN = 'ueberblick_erneut';
-    /** Wo ein Punkt erledigt wird (wie im Einrichtungs-Überblick von kienzle-sumup). */
+    /** Wo ein Punkt erledigt wird. */
     public const PLACES = ['web' => ['In diesem Webfenster', 'Einstellungen dieses Servers'], 'pc' => ['Auf den Arbeitsplätzen', 'jeder PC der Praxis'],
         'nas' => ['Am NAS und im Router', 'Geräte im Praxisnetz']];
     private const KEY = 'ueberblick_manuell';
@@ -61,10 +61,11 @@ final class Overview {
 
     /**
      * Servername (oder Adresse) wurde geändert: Alles, was an den Namen gebunden ist, gilt wieder als offen und wird rot angezeigt,
-     * bis es erneut bestätigt ist. Bei einer neuen Zertifizierungsstelle muss sie auch auf den Arbeitsplätzen neu eingespielt werden.
+     * bis es erneut bestätigt ist. Bei einer neuen Zertifizierungsstelle muss sie auch auf den Arbeitsplätzen neu eingespielt werden
+     * (ohne Module von Hand; mit Paket über den Punkt „Praxisherz-Agent“, der ohnehin wieder offen ist).
      */
     public function nameChanged(bool $newCa): void {
-        $keys = ['name', 'anmeldung', 'passkeys', 'drucker', 'starter', 'dienste'] + ($newCa ? [9 => 'ca'] : []);
+        $keys = ['name', 'anmeldung', 'passkeys', 'starter', 'dienste'] + ($newCa ? [9 => 'ca'] : []);
         $m = $this->manual();
         $a = $this->again();
         foreach ($keys as $k) { unset($m[$k]); $a[$k] = time(); }
@@ -107,11 +108,10 @@ final class Overview {
         'Wiederherstellungscodes der Admins ausgedruckt' => ['web', false, 'zugang'],
         'Servername festgelegt' => ['web', false, 'name'],
         'Servername auf den Arbeitsplätzen' => ['pc', false, 'name'],
-        'Zertifizierungsstelle auf allen Arbeitsplätzen' => ['pc', false, 'name'],
-        'Suite unter dem neuen Namen' => ['pc', false, 'name'],
+        'Praxisherz unter dem neuen Namen' => ['pc', false, 'name'],
         'Passkeys unter dem neuen Namen' => ['pc', true, 'name'],
-        'Virtuelle Drucker der Module' => ['pc', false, 'name'],
-        'Arbeitsplatz-Starter' => ['pc', false, 'name'],
+        'Zertifizierungsstelle auf allen Arbeitsplätzen' => ['pc', false, 'name'],
+        'Praxisherz-Agent auf allen Arbeitsplätzen' => ['pc', false, 'name'],
         'Dienste mit Anmeldung' => ['web', false, 'name'],
         'Netzwerkspeicher eingetragen' => ['web', true, 'sicherung'],
         'Datensicherung eingerichtet' => ['web', false, 'sicherung'],
@@ -159,17 +159,18 @@ final class Overview {
         $out[] = self::item('Mindestens zwei Admins (Vertretung)', count($admins) >= 2 ? 'done' : 'open', 'Fällt ein Admin aus, kommt sonst nur noch die Konsole weiter.', '/verwaltung/benutzer');
         $out[] = self::item('Wiederherstellungscodes für jeden Admin', $admins && count($codes) === count($admins) ? 'done' : 'open', 'Unter „Mein Konto“ neu erzeugen', '/konto');
         $out[] = self::item(self::MANUAL['codes'], isset($manual['codes']) ? 'done' : 'open', 'Auf Papier ausdrucken und sicher verwahren; danach hier bestätigen', '/verwaltung/einrichtung', 'codes');
-        $out[] = ['ort' => 'pc'] + self::item(self::MANUAL['ca'], isset($manual['ca']) ? 'done' : 'open', 'Datei ca.crt als vertrauenswürdige Stammzertifizierungsstelle eintragen – Anleitung für Windows, Mac, iPhone und Android', '/hilfe/arbeitsplatz#zertifikat', 'ca');
-        $out[] = self::item(self::MANUAL['anmeldung'], isset($manual['anmeldung']) ? 'done' : 'open', 'Suite unter dem Namen aus „Server“ öffnen, dort neu anmelden', '/verwaltung/server', 'anmeldung');
+        $out[] = self::item(self::MANUAL['anmeldung'], isset($manual['anmeldung']) ? 'done' : 'open', 'Praxisherz unter dem Namen aus „Server“ öffnen, dort neu anmelden', '/verwaltung/server', 'anmeldung');
         $out[] = self::item(self::MANUAL['passkeys'], isset($manual['passkeys']) ? 'done' : 'open', 'Unter „Mein Konto“ neu anlegen; sie gelten nur für den Namen, unter dem sie angelegt wurden', '/konto', 'passkeys');
         $out[] = ['ort' => 'pc'] + self::item(self::MANUAL['name'], isset($manual['name']) ? 'done' : 'open', 'Einmal im Router bzw. DNS eintragen – oder auf jedem PC in der Datei hosts', '/hilfe/arbeitsplatz#name', 'name');
-        if (array_filter($this->modules->all(), fn($m) => !empty($m['printers']))) {
-            $out[] = ['ort' => 'pc'] + self::item(self::MANUAL['drucker'], isset($manual['drucker']) ? 'done' : 'open', 'Auf jedem PC, von dem T2med druckt, die virtuellen Drucker (z. B. Terminzettel, vKasse) hinzufügen – Anleitung unter „Arbeitsplatz einrichten“', '/hilfe/arbeitsplatz#drucker', 'drucker');
-        }
-        $starterId = array_key_first(array_filter($this->modules->all(), fn($m) => !empty($m['starters'])));
-        if ($starterId !== null) {
-            $starterLink = '/hilfe/arbeitsplatz#paket';
-            $out[] = ['ort' => 'pc'] + self::item(self::MANUAL['starter'], isset($manual['starter']) ? 'done' : 'open', 'Unter Verwaltung → Arbeitsplätze das Paket neu laden und auf jedem Arbeitsplatz ausführen', $starterLink, 'starter');
+        // Mit Modulen, die aus T2med starten, bringt das Paket je PC (Praxisherz-Agent) Zertifikat, Starter und Drucker mit; sonst bleibt nur das Zertifikat von Hand.
+        // Die Zahl der angemeldeten Agenten hilft beim Bestätigen.
+        if (!$this->modules->starters()) {
+            $out[] = ['ort' => 'pc'] + self::item(self::MANUAL['ca'], isset($manual['ca']) ? 'done' : 'open', 'Datei ca.crt als vertrauenswürdige Stammzertifizierungsstelle eintragen – Anleitung für Windows, Mac, iPhone und Android', '/hilfe/arbeitsplatz#zertifikat', 'ca');
+        } else {
+            try { $agenten = (int)($this->db->one('SELECT COUNT(*) AS n FROM arbeitsplaetze')['n'] ?? 0); } catch (\Throwable) { $agenten = 0; }
+            $out[] = ['ort' => 'pc'] + self::item(self::MANUAL['starter'], isset($manual['starter']) ? 'done' : 'open',
+                'Unter Einrichtung → Arbeitsplätze das Paket laden und auf jedem PC einmal ausführen' . ($agenten ? ' – angemeldet: ' . $agenten . ' Arbeitsplatz' . ($agenten === 1 ? '' : 'e') : '')
+                . '. Ohne Agent (Mac, Linux, Tablet) stehen Zertifikat und Drucker dort unter „Von Hand einrichten“', '/hilfe/arbeitsplatz#paket', 'starter');
         }
         if ((int)($this->db->one('SELECT COUNT(*) AS n FROM oidc_clients')['n'] ?? 0) > 0) {
             $out[] = self::item(self::MANUAL['dienste'], isset($manual['dienste']) ? 'done' : 'open', 'Die Anmelde-Adresse (Issuer) heißt jetzt https://' . ($this->config?->hostnames[0] ?? '') . '; in den angebundenen Diensten (Modulen) ändern', '/verwaltung/module', 'dienste');
@@ -178,6 +179,10 @@ final class Overview {
             $fw = $this->firewall->status()['state'];
             $out[] = self::item('Firewall eingeschaltet und bestätigt', $fw === 'active' ? 'done' : ($fw === 'failed' ? 'error' : 'open'),
                 ['active' => 'aktiv', 'off' => 'aus', 'pending' => 'wartet auf Bestätigung', 'reverted' => 'zurückgenommen', 'failed' => 'Fehler', 'requested' => 'wird übernommen'][$fw] ?? $fw, '/verwaltung/sicherheit?bereich=firewall');
+        }
+        $liz = (new Lizenz($this->db))->stand();
+        if ($liz['zustand'] !== 'aus') {
+            $out[] = self::item('Lizenz gültig', $liz['zustand'] === 'ok' && !$liz['bald'] ? 'done' : 'error', (new Lizenz($this->db))->hinweis(), '/verwaltung/lizenz');
         }
         if ($this->updates) {
             $u = $this->updates->status();
@@ -188,17 +193,17 @@ final class Overview {
         }
         if ($this->connections) {
             $c = $this->connections->status();
-            $out[] = self::item('Netzwerkspeicher eingetragen', $c['ablage'] ? 'done' : 'open', count($c['ablage']) . ' Ziel(e)', '/verwaltung/verbindungen');
+            $out[] = self::item('Netzwerkspeicher eingetragen', $c['ablage'] ? 'done' : 'open', count($c['ablage']) . ' Ziel(e)', '/verwaltung/verbindungen?v=ablage');
         }
         if ($this->backup) {
             $b = $this->backup->status();
             $last = $b['letzte_sicherung'];
             $out[] = self::item('Datensicherung eingerichtet', $b['eingerichtet'] ? 'done' : 'open', '', '/verwaltung/sicherung');
-            $out[] = self::item('Schlüsselblatt gedruckt', $b['eingerichtet'] && !$b['blatt'] ? 'done' : 'open', '', '/verwaltung/sicherung');
+            $out[] = self::item('Schlüsselblatt gedruckt', $b['eingerichtet'] && !$b['blatt'] ? 'done' : 'open', 'Blatt drucken und in den Tresor legen, dann „vom Server löschen“', '/verwaltung/sicherung#blatt');
             $out[] = self::item('Letzte Sicherung erfolgreich (höchstens 36 Stunden alt)', $last && ($last['ok'] ?? false) && (int)($last['zeit'] ?? 0) > time() - 36 * 3600 ? 'done' : ($last && !($last['ok'] ?? false) ? 'error' : 'open'),
                 $last ? View::date((int)($last['zeit'] ?? 0)) : 'Noch keine', '/verwaltung/sicherung');
             $snap = !in_array('Schreibgeschützte Schnappschüsse am NAS sind nicht als eingerichtet bestätigt (Schutz vor Erpressungstrojanern).', $b['warnungen'], true) && $b['eingerichtet'];
-            $out[] = ['ort' => 'nas'] + self::item('Schreibgeschützte Schnappschüsse am NAS', $snap ? 'done' : 'open', 'Am NAS einrichten, dann auf der Seite Sicherung bestätigen', '/verwaltung/sicherung');
+            $out[] = ['ort' => 'nas'] + self::item('Schreibgeschützte Schnappschüsse am NAS', $snap ? 'done' : 'open', 'Am NAS einrichten, dann auf der Seite Sicherung bestätigen', '/verwaltung/sicherung#schutz');
             $probe = $b['letzte_probe'];
             $out[] = self::item('Probe-Wiederherstellung erfolgreich', $probe && ($probe['ok'] ?? false) ? 'done' : ($probe ? 'error' : 'open'),
                 $probe ? View::date((int)($probe['zeit'] ?? 0)) : 'Noch keine – auf der Seite Sicherung starten', '/verwaltung/sicherung');
@@ -243,6 +248,20 @@ final class Overview {
             $out[] = strtok($i['link'], '?#') ?: $i['link'];
         }
         return array_values(array_unique($out));
+    }
+
+    /** Wie openPaths(), aber ein Eintrag je offenem Punkt (für die Zahl in der Seitenleiste). */
+    public function openList(): array {
+        $items = $this->core();
+        foreach ($this->modules() as $m) foreach ($m['items'] as $i) $items[] = $i;
+        $out = [];
+        foreach ($items as $i) if (self::needed($i) && $i['link'] !== '') $out[] = strtok($i['link'], '?#') ?: $i['link'];
+        return $out;
+    }
+
+    /** Offene, nötige Punkte der Basis, die auf der Seite $pfad erledigt werden (für den Kasten „Auf dieser Seite noch offen“). */
+    public function openOn(string $pfad): array {
+        return array_values(array_filter($this->core(), fn($i) => self::needed($i) && $i['link'] !== '' && (strtok($i['link'], '?#') ?: $i['link']) === $pfad));
     }
 
     /** Kurzstand für die Startseite: erledigte und alle nötigen Schritte (ohne optionale) und der nächste offene. */

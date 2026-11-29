@@ -19,6 +19,14 @@ try {
     $k = fx_modul();
     $rechte = ['admin' => $k->istAdmin(), 'senden' => $k->recht('senden'), 'eingang' => $k->recht('eingang'), 'telefonbuch' => $k->recht('telefonbuch')];
     if (!$rechte['senden'] && !$rechte['eingang'] && !$rechte['telefonbuch']) $k->verweigern();
+    if ($rel === '/hinweise') {
+        // Für Seitenleiste und „Mein Überblick“ der Basis (docs/MODUL-SCHNITTSTELLE.md): nur Zahlen, keine Absender.
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
+        echo json_encode(['hinweise' => Fax::hinweise($rechte, $base)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
         $types = ['css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8'];
         $ext = strtolower(pathinfo($m[1], PATHINFO_EXTENSION));
@@ -90,8 +98,8 @@ try {
         try {
             $aktion = (string)($_POST['aktion'] ?? '');
             $braucht = match ($aktion) {
-                'senden', 'hochladen', 'quelle-loeschen', 'abbrechen', 'bericht-loeschen', 'fehler-uebernehmen' => 'senden',
-                'eingang-loeschen' => 'eingang', 'kontakt-speichern', 'kontakt-loeschen', 'kontakt-favorit' => 'telefonbuch',
+                'senden', 'hochladen', 'quelle-loeschen', 'abbrechen', 'bericht-loeschen', 'fehler-uebernehmen', 'bericht-erneut-senden' => 'senden',
+                'eingang-loeschen', 'eingang-wiederherstellen', 'papierkorb-loeschen' => 'eingang', 'kontakt-speichern', 'kontakt-loeschen', 'kontakt-favorit' => 'telefonbuch',
                 'einstellungen-speichern', 'aufbewahrung-speichern', 'drucker-speichern', 'nas-speichern', 'benachrichtigung-speichern', 'ocr-speichern' => 'admin',
                 default => throw new InvalidArgumentException('Unbekannte Aktion.'),
             };
@@ -115,12 +123,15 @@ try {
                 'abbrechen' => (function () { Fax::abbrechen((string)($_POST['id'] ?? '')); return 'Abbruch angefordert.'; })(),
                 'bericht-loeschen' => (function () { Fax::berichtLoeschen((string)($_POST['art'] ?? ''), (string)($_POST['json'] ?? '')); return 'Bericht gelöscht.'; })(),
                 'fehler-uebernehmen' => (function () { Fax::fehlerUebernehmen((string)($_POST['json'] ?? '')); return 'Ins Sendeprotokoll übernommen.'; })(),
-                'eingang-loeschen' => (function () { Fax::eingangLoeschen((string)($_POST['name'] ?? '')); return 'Fax gelöscht.'; })(),
+                'bericht-erneut-senden' => (function () use ($k) { Fax::berichtErneutSenden((string)($_POST['art'] ?? ''), (string)($_POST['json'] ?? ''), $k->benutzer()); return 'Fax erneut beauftragt. Der Stand steht unter „Fax senden“ bei „Laufende Aufträge“.'; })(),
+                'eingang-loeschen' => (function () { Fax::eingangLoeschen((string)($_POST['name'] ?? '')); return 'Fax in den Papierkorb gelegt. Dort bleibt es ' . Fax::PAPIERKORB_TAGE . ' Tage und lässt sich wiederherstellen.'; })(),
+                'eingang-wiederherstellen' => (function () { Fax::eingangWiederherstellen((string)($_POST['name'] ?? '')); return 'Fax wiederhergestellt. Es liegt wieder im Eingang.'; })(),
+                'papierkorb-loeschen' => (function () { Fax::papierkorbLoeschen((string)($_POST['name'] ?? '')); return 'Fax endgültig gelöscht.'; })(),
                 'kontakt-speichern' => (function () { Fax::kontaktSpeichern((int)($_POST['id'] ?? 0), (string)($_POST['name'] ?? ''), (string)($_POST['nummer'] ?? ''), (string)($_POST['notiz'] ?? ''), !empty($_POST['favorit'])); return 'Eintrag gespeichert.'; })(),
                 'kontakt-favorit' => (function () { $an = !empty($_POST['an']); Fax::kontaktFavorit((int)($_POST['id'] ?? 0), $an); return $an ? 'Als Favorit markiert.' : 'Kein Favorit mehr.'; })(),
                 'kontakt-loeschen' => (function () { Fax::kontaktLoeschen((int)($_POST['id'] ?? 0)); return 'Eintrag gelöscht.'; })(),
                 'einstellungen-speichern', 'aufbewahrung-speichern' => (function () { Fax::aufbewahrungSpeichern($_POST); return 'Aufbewahrung gespeichert.'; })(),
-                'drucker-speichern' => (function () { Fax::druckerSpeichern((array)($_POST['drucker'] ?? [])); return 'Druckerliste gespeichert. Jetzt unter Verwaltung → Drucker „Virtuelle Drucker der Module abgleichen“ wählen (oder das Modul Fax neu installieren), damit neue Drucker erscheinen und entfernte verschwinden.'; })(),
+                'drucker-speichern' => (function () { Fax::druckerSpeichern((array)($_POST['drucker'] ?? [])); return 'Druckerliste gespeichert. Jetzt unter Praxis → Drucker „Virtuelle Drucker der Module abgleichen“ wählen (oder das Modul Fax neu installieren), damit neue Drucker erscheinen und entfernte verschwinden.'; })(),
                 'benachrichtigung-speichern' => (function () { Fax::benachrichtigungSpeichern($_POST); return 'Benachrichtigung gespeichert.'; })(),
                 'ocr-speichern' => (function () { Fax::ocrSpeichern(!empty($_POST['ocr'])); return !empty($_POST['ocr']) ? 'Texterkennung ist an. Neue Faxe werden in den nächsten Minuten gelesen.' : 'Texterkennung ist aus; erkannte Texte wurden gelöscht.'; })(),
                 'nas-speichern' => (function () use ($k) { Fax::nasSpeichern($k, $_POST); return 'NAS-Einstellungen gespeichert.'; })(),
@@ -158,7 +169,9 @@ try {
         $d += ['nasZiele' => Fax::nasZiele($k), 'praxisname' => $k->praxis()['name']];
     } elseif ($rel === '/eingang') {
         $d['suche'] = mb_substr(trim((string)($_GET['suche'] ?? '')), 0, 100);
-        $d['eingang'] = Fax::eingangSuchen(Fax::eingang(), $d['suche']);
+        $d['papierkorb'] = ($_GET['papierkorb'] ?? '') === '1';
+        $d['papierkorbAnzahl'] = Fax::papierkorbAnzahl();
+        $d['eingang'] = $d['papierkorb'] ? Fax::eingang('papierkorb') : Fax::eingangSuchen(Fax::eingang(), $d['suche']);
     } elseif ($rel === '/telefonbuch') {
         $d['kontakte'] = Fax::kontakte();
         $d['kontaktBearbeiten'] = $rechte['telefonbuch'] && (int)($_GET['kontakt'] ?? 0) > 0 ? Fax::kontakt((int)$_GET['kontakt']) : null;

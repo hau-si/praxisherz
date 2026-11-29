@@ -1,0 +1,45 @@
+# Signatur – Modul von Praxisherz
+
+Verträge, Aufklärungen und Datenschutzerklärungen am Unterschriftenpad unterschreiben lassen – das unterschriebene PDF kommt in die Akte in T2med.
+
+Version 0.1.0-beta.59 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
+
+![signatur-vorgaenge](../../docs/screenshots/signatur-vorgaenge.png)
+
+![signatur-editor](../../docs/screenshots/signatur-editor.png)
+
+![signatur-pads](../../docs/screenshots/signatur-pads.png)
+
+![signatur-software](../../docs/screenshots/signatur-software.png)
+
+## Was es kann
+
+- **Vorgang anlegen:** Patient (aus T2med oder per Namen), Dokument wählen, an das Pad am Arbeitsplatz senden; die Live-Ansicht zeigt, was der Patient gerade sieht.
+  Dokumente lassen sich vor und nach der Unterschrift drucken.
+- **Editor:** Dokumente aus Bausteinen – Text mit Platzhaltern (`{{patient}}`, `{{geburtsdatum}}`, `{{leistungen}}` …), Patientendaten, Ankreuzfeld,
+  Einzel- und Mehrfachauswahl, Aufzählung, Bild, Trennlinie, Seitenumbruch; Vorschau wie am Pad. Favoriten, Gruppen, Export und Import von Vorlagen.
+- **Mehr:** zweite Unterschrift (z. B. Ärztin), Sprachfassungen mit Übersetzung, Einwilligungen mit Gültigkeit, Vorlage je IGeL-Leistung aus der Kasse.
+- **Ablage:** PDF und auf Wunsch ein Akteneintrag in T2med; Start aus der Kasse gibt das Dokument an die Kasse zurück, die es ablegt.
+
+## Was man braucht
+
+- Unterschriftenpad signotec Delta (oder Alpha) mit Netzwerkanschluss (Ethernet/PoE), ein Pad je Arbeitsplatz.
+- Die Pad-Software von signotec (signoPAD-API für Linux) lädt ein Admin selbst als ZIP hoch; sie wird nicht mitgeliefert.
+- Verbindung T2med (Praxis → Verbindungen), für Übersetzungen die Verbindung „Übersetzung“.
+
+## Einrichten
+
+1. Unter Betrieb → Module die Signatur installieren.
+2. Signatur → Einstellungen: Pad-Software hochladen, Pads eintragen (Suche im Netzwerk, Anleitung für das Servicemenü des Pads).
+3. Eigene Dokumente im Editor anlegen oder die Mustervorlagen anpassen.
+
+## Rechte
+
+Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
+
+- **Vorgänge anlegen, ansehen und abbrechen** (`vorgaenge`)
+- **Vorlagen und Vertragstexte ändern** (`vorlagen`)
+
+## Stand
+
+Vorabversion im Zweig `beta`. Was schon auf echter Hardware geprüft ist und was noch nicht, steht in den [Release-Notizen](RELEASE.md). Alle Bilder zeigen erfundene Beispieldaten.

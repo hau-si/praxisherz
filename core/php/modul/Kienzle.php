@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 /**
- * Hilfen für PHP-Module der Kienzle-Suite (docs/MODUL-SCHNITTSTELLE.md). Ein Modul bindet diese Datei ein:
+ * Hilfen für PHP-Module Praxisherz (docs/MODUL-SCHNITTSTELLE.md). Ein Modul bindet diese Datei ein:
  *   require '/opt/kienzle/core/current/php/modul/Kienzle.php';
  *   $k = new KienzleModul('kasse');
  *   $k->recht('paid') or $k->verweigern();
@@ -27,7 +27,7 @@ final class KienzleModul {
     /** @return list<string> */
     public function rechte(): array { return array_values(array_filter(explode(',', (string)($this->server['KIENZLE_RECHTE'] ?? '')))); }
     public function recht(string $recht): bool { return $this->istAdmin() || in_array($recht, $this->rechte(), true); }
-    /** Menü der Suite für die Seitenleiste: apps (Pfad => Name), ids (Pfad => Modul-ID), admin (Basis-Admin), login. Leer, wenn die Basis nichts mitgeliefert hat. */
+    /** Menü von Praxisherz für die Seitenleiste: apps (Pfad => Name), ids (Pfad => Modul-ID), hinweise (Pfade der Module, die der Seitenleiste Zähler melden), admin (Basis-Admin), login. Leer, wenn die Basis nichts mitgeliefert hat. */
     public function menue(): array {
         $d = json_decode(rawurldecode((string)($this->server['KIENZLE_MENUE'] ?? '')), true);
         $apps = [];
@@ -42,11 +42,30 @@ final class KienzleModul {
         foreach (is_array($d['offen'] ?? null) ? $d['offen'] : [] as $p) if (is_string($p) && preg_match('#^/[A-Za-z0-9/_?=&.-]{1,120}$#D', $p)) $offen[] = $p;
         $todo = [];
         foreach (is_array($d['todo'] ?? null) ? $d['todo'] : [] as $p) if (is_string($p) && isset($apps[$p])) $todo[] = $p;
-        return ['apps' => $apps, 'ids' => $ids, 'todo' => $todo, 'zaehler' => $z, 'offen' => $offen, 'admin' => is_array($d) && ($d['admin'] ?? false) === true, 'login' => is_array($d) && is_string($d['login'] ?? null) ? $d['login'] : $this->benutzer()];
+        $hin = [];
+        foreach (is_array($d['hinweise'] ?? null) ? $d['hinweise'] : [] as $p) if (is_string($p) && isset($apps[$p])) $hin[] = $p;
+        $sitzung = is_array($d) && is_int($d['sitzung'] ?? null) ? max(0, min(31536000, $d['sitzung'])) : 0;
+        return ['apps' => $apps, 'ids' => $ids, 'todo' => $todo, 'hinweise' => $hin, 'sitzung' => $sitzung, 'ton' => is_array($d) && ($d['ton'] ?? false) === true, 'zaehler' => $z, 'offen' => $offen, 'admin' => is_array($d) && ($d['admin'] ?? false) === true, 'login' => is_array($d) && is_string($d['login'] ?? null) ? $d['login'] : $this->benutzer()];
     }
 
     /**
-     * Seite im Rahmen der Suite (Seitenleiste, Kopf, Praxisname) mit dem Inhalt des Moduls. $extra: 'kopf' (Stylesheets/Skripte des Moduls),
+     * Personen mit Zugang zu diesem Modul (nur mit `[web] personen = true` in module.toml, core_api 2), z. B. zum Vorlegen an eine Gruppe.
+     * @return list<array{login:string, name:string, gruppen:list<string>, admin:bool, rechte:list<string>}> leer, wenn die Basis nichts mitgeliefert hat
+     */
+    public function personen(): array {
+        $d = json_decode(rawurldecode((string)($this->server['KIENZLE_PERSONEN'] ?? '')), true);
+        $out = [];
+        foreach (is_array($d) ? $d : [] as $p) {
+            if (!is_array($p) || !is_string($p['l'] ?? null) || !preg_match('/^[a-z0-9][a-z0-9._-]{0,63}$/D', $p['l'])) continue;
+            $txt = static fn($v): array => array_values(array_filter(is_array($v) ? $v : [], fn($x) => is_string($x) && $x !== '' && mb_strlen($x) <= 60));
+            $out[] = ['login' => $p['l'], 'name' => mb_substr(is_string($p['n'] ?? null) && $p['n'] !== '' ? $p['n'] : $p['l'], 0, 100),
+                'gruppen' => $txt($p['g'] ?? []), 'admin' => ($p['a'] ?? false) === true, 'rechte' => $txt($p['r'] ?? [])];
+        }
+        return $out;
+    }
+
+    /**
+     * Seite im Rahmen von Praxisherz (Seitenleiste, Kopf, Praxisname) mit dem Inhalt des Moduls. $extra: 'kopf' (Stylesheets/Skripte des Moduls),
      * 'roh' (Inhalt unverändert statt Überschrift und Karten). Ohne die Basis-Klasse gibt es nur den Inhalt zurück.
      */
     public function rahmen(string $titel, string $inhalt, array $extra = []): string {
@@ -55,14 +74,14 @@ final class KienzleModul {
         require_once $file;
         $m = $this->menue();
         $nav = ['apps' => $m['apps'], 'appmeta' => array_map(fn($id) => ['id' => $id, 'todo' => false], $m['ids']), 'settings' => [], 'login' => $m['login'], 'admin' => $m['admin'],
-            'csrf' => '', 'updates' => $m['zaehler']['updates'], 'module' => $m['zaehler']['module'], 'sicherung' => $m['zaehler']['sicherung'], 'einrichtung' => $m['zaehler']['einrichtung'],
+            'csrf' => '', 'sitzung' => $m['sitzung'], 'ton' => $m['ton'], 'updates' => $m['zaehler']['updates'], 'module' => $m['zaehler']['module'], 'sicherung' => $m['zaehler']['sicherung'], 'einrichtung' => $m['zaehler']['einrichtung'],
             'offenLogo' => $m['admin'] && $m['zaehler']['einrichtung'] > 0, 'offen' => $m['offen'],
             'pfad' => (string)parse_url((string)($this->server['REQUEST_URI'] ?? '/'), PHP_URL_PATH)];
-        foreach ($nav['appmeta'] as $href => $meta) $nav['appmeta'][$href]['todo'] = in_array($href, $m['todo'], true);
+        foreach ($nav['appmeta'] as $href => $meta) $nav['appmeta'][$href] = ['todo' => count(array_keys($m['todo'], $href, true)), 'hinweise' => in_array($href, $m['hinweise'], true)] + $meta;
         return \Kienzle\Core\View::page($titel, $inhalt, $nav, $this->praxis()['name'], null, $extra);
     }
 
-    /** Praxisdaten der Basis (Verwaltung → Praxis): name, street, city, contact; leer, wenn keine mitgeliefert wurden. */
+    /** Praxisdaten der Basis (Einrichtung → Praxisdaten): name, street, city, contact; leer, wenn keine mitgeliefert wurden. */
     public function praxis(): array {
         $d = json_decode(rawurldecode((string)($this->server['KIENZLE_PRAXIS'] ?? '')), true);
         $out = [];
@@ -71,7 +90,7 @@ final class KienzleModul {
     }
 
     /**
-     * Arbeitsplatz (PC mit Kienzle-Agent), an dem der Browser gerade sitzt: ['id', 'name', 'online'] oder null, wenn die Basis ihn nicht
+     * Arbeitsplatz (PC mit Praxisherz-Agent), an dem der Browser gerade sitzt: ['id', 'name', 'online'] oder null, wenn die Basis ihn nicht
      * kennt. „Akte öffnen“ in T2med: die Seite schickt per fetch POST /arbeitsplatz/akte {modul, csrf, patientennummer} an die Basis
      * (csrf = die CSRF-Marke dieses Moduls); die Basis baut den GDT-Aufruf und gibt ihn an den Agent dieses PCs.
      */
@@ -80,7 +99,7 @@ final class KienzleModul {
         return is_array($d) && is_string($d['id'] ?? null) && is_string($d['name'] ?? null) ? ['id' => $d['id'], 'name' => $d['name'], 'online' => ($d['online'] ?? false) === true] : null;
     }
 
-    /** Kontodaten und Steuerangaben der Basis (Verwaltung → Praxis): holder, iban, bic, bank_name, tax_id, small_business. */
+    /** Kontodaten und Steuerangaben der Basis (Einrichtung → Praxisdaten): holder, iban, bic, bank_name, tax_id, small_business. */
     public function stammdaten(): array {
         $d = json_decode(rawurldecode((string)($this->server['KIENZLE_PRAXIS'] ?? '')), true);
         $out = [];
@@ -89,7 +108,7 @@ final class KienzleModul {
         return $out;
     }
 
-    /** Zuordnung der Drucker (Verwaltung → Drucker): buero = Praxisdrucker (A4), bon = Bondrucker; leer = nicht zugeordnet. */
+    /** Zuordnung der Drucker (Praxis → Drucker): buero = Praxisdrucker (A4), bon = Bondrucker; leer = nicht zugeordnet. */
     public function druckerRollen(): array {
         $d = json_decode(rawurldecode((string)($this->server['KIENZLE_DRUCKER'] ?? '')), true);
         $out = [];
@@ -97,7 +116,7 @@ final class KienzleModul {
         return $out;
     }
 
-    /** Papierbreite des Bondruckers in Millimetern (58 oder 80), zentral unter Verwaltung → Drucker eingestellt. */
+    /** Papierbreite des Bondruckers in Millimetern (58 oder 80), zentral unter Praxis → Drucker eingestellt. */
     public function bonBreite(): int {
         $d = json_decode(rawurldecode((string)($this->server['KIENZLE_DRUCKER'] ?? '')), true);
         return is_array($d) && ($d['bonbreite'] ?? null) === 80 ? 80 : 58;
@@ -167,8 +186,8 @@ final class KienzleModul {
     private function nachrichtAblegen(array $auftrag): string {
         $n = $this->verbindung('nachrichten');
         if (!$n || !is_dir((string)($n['ausgang'] ?? ''))) throw new RuntimeException('Der Nachrichten-Ausgang der Basis ist für dieses Modul nicht eingerichtet.');
-        if (!($n[$auftrag['art']] ?? false)) throw new RuntimeException($auftrag['art'] === 'sms' ? 'SMS ist in der Basis nicht eingerichtet (Verwaltung → Verbindungen).'
-            : 'E-Mail ist in der Basis nicht eingerichtet (Verwaltung → Verbindungen).');
+        if (!($n[$auftrag['art']] ?? false)) throw new RuntimeException($auftrag['art'] === 'sms' ? 'SMS ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).'
+            : 'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).');
         $job = date('Ymd-His') . '-' . bin2hex(random_bytes(6));
         $dir = (string)$n['ausgang'];
         $json = (string)json_encode($auftrag, JSON_UNESCAPED_UNICODE);
@@ -239,9 +258,9 @@ final class KienzleModul {
         return sodium_crypto_generichash('modul:' . $this->id . ':' . $zweck, sodium_hex2bin($hex), SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
     }
 
-    // ---- Drucken (Druckerverwaltung der Basis, Verwaltung → Drucker) ------------------------------------------------
+    // ---- Drucken (Druckerverwaltung der Basis, Praxis → Drucker) ------------------------------------------------
 
-    /** Warteschlangen der Suite zur Auswahl im Modul: Liste aus name, description, state. */
+    /** Warteschlangen von Praxisherz zur Auswahl im Modul: Liste aus name, description, state. */
     public function drucker(): array {
         $s = json_decode((string)@file_get_contents($this->drucker), true);
         $out = [];
@@ -257,8 +276,8 @@ final class KienzleModul {
      * $optionen: CUPS-Optionen „name=wert“ (z. B. media=A4, sides=two-sided-long-edge, raw).
      */
     public function drucken(string $drucker, string $daten, string $titel, array $optionen = []): string {
-        if (!in_array($drucker, array_column($this->drucker(), 'name'), true)) throw new RuntimeException('Drucker „' . $drucker . '“ ist in der Suite nicht eingerichtet.');
-        $args = ['/usr/bin/lp', '-d', $drucker, '-t', mb_substr((string)preg_replace('/[^A-Za-z0-9 ._\/-]/', '', $titel), 0, 60) ?: 'Kienzle-Suite'];
+        if (!in_array($drucker, array_column($this->drucker(), 'name'), true)) throw new RuntimeException('Drucker „' . $drucker . '“ ist in Praxisherz nicht eingerichtet.');
+        $args = ['/usr/bin/lp', '-d', $drucker, '-t', mb_substr((string)preg_replace('/[^A-Za-z0-9 ._\/-]/', '', $titel), 0, 60) ?: 'Praxisherz'];
         foreach ($optionen as $o) {
             if (!is_string($o) || !preg_match('/^[a-z][a-z0-9-]{0,40}(=[A-Za-z0-9_.,-]{1,60})?$/D', $o)) throw new RuntimeException('Druckoption ungültig.');
             array_push($args, '-o', $o);

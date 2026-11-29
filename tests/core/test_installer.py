@@ -38,6 +38,35 @@ class Vorlagen(unittest.TestCase):
         self.assertRegex(policy, r'<Limit CUPS-Add-Modify-Printer[^>]*>\s*AuthType Default\s*Require user @SYSTEM')
         self.assertRegex(policy, r'<Limit All>\s*Order deny,allow\s*</Limit>')
 
+    def test_lizenzschluessel_ist_eingecheckt(self):
+        # *.pem steht in .gitignore; ohne Ausnahme käme der öffentliche Schlüssel des Lizenzservers nie ins Release und die Lizenzprüfung bliebe aus.
+        import subprocess
+        keys = sorted((ROOT / 'installer' / 'lizenz' / 'keys').glob('*.pub.pem'))
+        self.assertTrue(keys, 'kein Schlüssel des Lizenzservers')
+        if (ROOT / '.git').exists():
+            listed = subprocess.run(['git', 'ls-files', 'installer/lizenz'], cwd=ROOT, capture_output=True, text=True).stdout.split()
+            for k in keys:
+                self.assertIn(str(k.relative_to(ROOT)), listed)
+        for k in keys:
+            self.assertEqual(subprocess.run(['openssl', 'pkey', '-pubin', '-in', str(k), '-noout'], capture_output=True).returncode, 0, k.name)
+        self.assertIn('lizenz.praxisherz.de', (ROOT / 'installer' / 'lizenz' / 'server.json').read_text())
+        text = (VORLAGEN / 'php-fpm-core.conf').read_text()
+        self.assertIn('/var/lib/kienzle/lizenz/', text)
+
+    def test_lizenztext_ueberall_gleich(self):
+        # Die Lizenz liegt dreimal vor (Repository, Update-Archiv der Basis, Modul Kasse) und muss überall dieselbe sein.
+        text = (ROOT / 'LICENSE').read_text(encoding='utf-8')
+        for p in ('core/LICENSE', 'modules/kasse/LICENSE'):
+            self.assertEqual((ROOT / p).read_text(encoding='utf-8'), text, p)
+        for teil in ('Nutzungslizenz von Praxisherz', 'Copyright (c) 2026 Dr. Simon Hauck', 'nur mit einem gültigen Lizenzschlüssel', 'kostenpflichtigen Abonnement',
+                     'Ärzte in Weiterbildung zählen nicht', 'modules/telefon/kienzlefon', 'Copyright (c) 2026 Dr. Thomas Kienzle und Mitwirkende', 'Permission is hereby granted'):
+            self.assertIn(teil, text)
+        # Entscheidung vom 29.11.2026: keine Beschränkung auf Praxisformen oder Arztzahl mehr.
+        for weg in ('Medizinische Versorgungszentren', 'investorengeführte', 'höchstens 20', 'kostenfrei erlaubt'):
+            self.assertNotIn(weg, text)
+        self.assertFalse(text.startswith('MIT License'))
+        self.assertTrue((ROOT / 'modules/telefon/kienzlefon/LICENSE').read_text(encoding='utf-8').startswith('MIT License'), 'Kienzlefon bleibt MIT')
+
     def test_php_darf_status_lesen(self):
         text = (VORLAGEN / 'php-fpm-core.conf').read_text()
         basedir = re.search(r'^php_admin_value\[open_basedir\] = (.*)$', text, re.M).group(1).split(':')

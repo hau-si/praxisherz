@@ -1,6 +1,6 @@
 """Tests für die erzeugte nginx-Konfiguration (core/lib/kienzle/nginx.py) und den Befehl kienzle-web.
 
-Die Konfiguration mit echtem nginx prüft tests/integration/nginx.sh (GitHub Actions, Ubuntu 26.04).
+Die Konfiguration mit echtem nginx prüfen `EchtesNginx` (nginx -t, wenn installiert) und tests/integration/nginx.sh (GitHub Actions, Ubuntu 26.04).
 """
 import copy
 import json
@@ -44,7 +44,14 @@ class Vorlage(unittest.TestCase):
         self.assertIn('error_page 500 502 503 504 @wartung;', self.conf)   # auch in den Modulpfaden
 
     def test_nur_443_und_eigene_namen(self):
-        self.assertNotIn('listen 80', self.conf)
+        # Port 80 leitet nur weiter: keine Inhalte, keine Module, unbekannte Namen ohne Antwort.
+        port80 = self.conf.split('listen 443 ssl default_server;')[0]
+        self.assertIn('    listen 80 default_server;\n    listen [::]:80 default_server;\n    server_tokens off;\n    access_log off;\n    return 444;\n}', port80)
+        self.assertIn('    listen 80;\n    listen [::]:80;\n    server_name kienzle.example.org 192.0.2.5;\n    server_tokens off;\n    access_log off;\n'
+                      '    return 301 https://$host$request_uri;\n}', port80)
+        self.assertNotIn('location', port80)
+        self.assertNotIn('fastcgi_pass', port80)
+        self.assertEqual(self.conf.count('listen 80'), 2)
         self.assertIn('server_name kienzle.example.org 192.0.2.5;', self.conf)
         self.assertNotIn('ssl_reject_handshake', self.conf)       # sonst ginge der Aufruf über die IP (ohne SNI) nicht
         self.assertIn('    return 421;\n}', self.conf)              # fremde Namen: keine Seite
@@ -52,7 +59,7 @@ class Vorlage(unittest.TestCase):
         self.assertIn('access_log off;', self.conf)
         # Ubuntu 26.04 setzt server_tokens schon in nginx.conf (http-Ebene); hier nur in den server-Blöcken.
         self.assertFalse(re.search(r'^server_tokens', self.conf, re.M))
-        self.assertEqual(self.conf.count('    server_tokens off;'), 2)
+        self.assertEqual(self.conf.count('    server_tokens off;'), 4)   # zwei Server auf 443, zwei auf 80
 
     def test_jedes_modul_wird_geprueft(self):
         for mid, path in (('beispiel', '/beispiel'), ('kasse', '/kasse')):
@@ -69,6 +76,7 @@ class Vorlage(unittest.TestCase):
     def test_fastcgi_modul_ohne_http_vorsilbe(self):
         b = block(self.conf, 'location ^~ /kasse/ {')
         self.assertIn('fastcgi_param KIENZLE_BENUTZER $kienzle_benutzer;', b)
+        self.assertIn('fastcgi_param KIENZLE_PERSONEN $kienzle_personen;', b)
         self.assertIn('fastcgi_param SCRIPT_FILENAME /opt/kienzle/kasse/current/public/index.php;', b)
         self.assertNotIn('HTTP_X_KIENZLE', self.conf)
 
@@ -77,7 +85,7 @@ class Vorlage(unittest.TestCase):
 
     def test_startkontexte_pruefung_durch_die_basis(self):
         reg = registry()
-        reg['modules'][1]['starters'] = [{'schema': 'kienzle-kasse', 'label': 'Kasse'}]
+        reg['modules'][1]['starters'] = [{'schema': 'praxisherz-kasse', 'label': 'Kasse'}]
         conf = nginx.render(HOSTS, reg)
         b = block(conf, 'location = /starter/kasse {')
         self.assertIn('auth_request /_starter-pruefen;', b)
@@ -89,7 +97,7 @@ class Vorlage(unittest.TestCase):
         self.assertIn('internal;', p)
         self.assertIn('fastcgi_param REQUEST_URI /_starter-pruefen;', p)
         self.assertNotIn('location = /starter/', nginx.render(HOSTS, registry()))      # ohne Startkontexte kein Ort
-        reg['modules'][0]['starters'] = [{'schema': 'kienzle-b', 'label': 'B'}]   # HTTP-Modul
+        reg['modules'][0]['starters'] = [{'schema': 'praxisherz-b', 'label': 'B'}]   # HTTP-Modul
         with self.assertRaises(nginx.Fehler):
             nginx.render(HOSTS, reg)
 
@@ -97,6 +105,8 @@ class Vorlage(unittest.TestCase):
         auth = block(self.conf, 'location ^~ /_auth/ {')
         self.assertIn('client_max_body_size 25m;', auth)  # sonst 413 schon bei der Anmeldeprüfung großer Uploads
         self.assertIn('internal;', auth)
+        self.assertIn('fastcgi_buffer_size 32k;', auth)  # Menü und Personenliste passen sonst nicht in die Kopfzeilen der Prüfung
+        self.assertIn('fastcgi_buffers 8 32k;', auth)  # ohne passende Puffer: nginx -t scheitert an fastcgi_busy_buffers_size
         self.assertGreater(auth.index('fastcgi_param REQUEST_URI $uri;'), auth.index('include fastcgi_params;'))   # überschreibt den Vorgabewert
         h = block(self.conf, 'location = /_health {')
         self.assertIn('allow 127.0.0.1;', h)
@@ -124,7 +134,11 @@ class Vorlage(unittest.TestCase):
             b = block(self.conf, f'location ^~ {path}/ {{')
             defined = set(re.findall(r'auth_request_set (\$kienzle_[a-z]+) ', b))
             used = set(re.findall(r'(\$kienzle_[a-z]+);', b))
-            self.assertEqual(used, defined, path)
+            # $kienzle_gesperrt wird nicht an das Modul gereicht, sondern in @verboten ausgewertet (Lizenz abgelaufen: Erklärseite statt 403).
+            self.assertEqual(used | {'$kienzle_gesperrt'}, defined, path)
+            self.assertIn('error_page 403 = @verboten;', b)
+        self.assertIn('set $kienzle_gesperrt "";', self.conf)
+        self.assertIn('if ($kienzle_gesperrt) { return 303 /gesperrt; }', block(self.conf, 'location @verboten {'))
 
 
 class Befehl(unittest.TestCase):
@@ -144,7 +158,7 @@ class Befehl(unittest.TestCase):
             r = self.run_cli(tmp, 'schreiben', str(ROOT / 'modules'))
             self.assertEqual(r.returncode, 0, r.stderr)
             reg = json.loads((Path(tmp) / 'modules.json').read_text())
-            self.assertEqual([m['module']['id'] for m in reg['modules']], ['beispiel', 'fax', 'kasse', 'signatur', 'telefon', 'terminzettel'])
+            self.assertEqual([m['module']['id'] for m in reg['modules']], ['beispiel', 'fax', 'homepage', 'kasse', 'qm', 'signatur', 'tasks', 'telefon', 'terminzettel'])
             self.assertIn('/_auth/beispiel', (Path(tmp) / 'kienzle.conf').read_text())
             self.assertEqual(oct((Path(tmp) / 'modules.json').stat().st_mode & 0o777), '0o640')
 
@@ -192,3 +206,23 @@ class Befehl(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+@unittest.skipUnless(Path('/usr/sbin/nginx').exists() and Path('/etc/nginx/fastcgi_params').exists(), 'nginx nicht installiert')
+class EchtesNginx(unittest.TestCase):
+    """Die erzeugte Konfiguration aller Module im Repository mit `nginx -t` (fing z. B. zu kleine fastcgi_buffers ab, beta.47)."""
+
+    def test_nginx_nimmt_die_konfiguration_an(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', str(t / 'server.key'), '-out', str(t / 'server.crt'),
+                            '-days', '1', '-subj', '/CN=kienzle.example.org'], check=True, capture_output=True)
+            conf = nginx.render(HOSTS, manifest.check_all(ROOT / 'modules')).replace(nginx.CA_DIR + '/', tmp + '/')
+            # Nur für die Prüfung: hoher Port ohne IPv6 (Testumgebung), http2-Schalter erst ab nginx 1.25
+            conf = re.sub(r'\n\s*listen \[::\]:(443|80)[^\n]*', '', conf).replace('listen 443', 'listen 127.0.0.1:18443')
+            conf = conf.replace('listen 80', 'listen 127.0.0.1:18080').replace('    http2 on;\n', '')
+            (t / 'site.conf').write_text(conf.replace('include fastcgi_params;', 'include /etc/nginx/fastcgi_params;'))
+            (t / 'nginx.conf').write_text(f'pid {tmp}/nginx.pid; error_log stderr; events {{}} http {{ access_log off; client_body_temp_path {tmp}; '
+                                          f'fastcgi_temp_path {tmp}; proxy_temp_path {tmp}; include /etc/nginx/mime.types; include {tmp}/site.conf; }}\n')
+            r = subprocess.run(['/usr/sbin/nginx', '-t', '-q', '-p', tmp, '-c', str(t / 'nginx.conf')], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)

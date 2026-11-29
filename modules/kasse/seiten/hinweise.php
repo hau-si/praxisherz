@@ -1,0 +1,18 @@
+<?php
+declare(strict_types=1);
+// Was ansteht, für Seitenleiste und „Mein Überblick“ der Basis (docs/MODUL-SCHNITTSTELLE.md): offene Rechnungen im Eingang.
+// Nur lesend und nur Zahlen, keine Patientennamen. Ohne das Recht „kassieren“ eine leere Liste.
+use KienzleKasse\Suite;
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
+if (Suite::modul()->benutzer() === '') { http_response_code(403); echo '{"error":"Keine Anmeldung."}'; exit; }
+try {
+    echo json_encode(['hinweise' => Suite::can('kassieren') ? ks_app()->hinweise(Suite::base()) : []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+} catch (Throwable $e) {
+    error_log('kasse hinweise: ' . get_class($e));
+    http_response_code(500);
+    echo '{"error":"Nicht erreichbar."}';
+}

@@ -1,0 +1,82 @@
+Nutzungslizenz von Praxisherz
+
+Copyright (c) 2026 Dr. Simon Hauck
+
+1. Nutzung nur mit gültiger Lizenz
+
+Diese Software darf nur mit einem gültigen Lizenzschlüssel genutzt werden. Einen Lizenzschlüssel gibt es
+
+- als kostenlose Testlizenz für einen begrenzten Zeitraum,
+- mit einem kostenpflichtigen Abonnement oder
+- durch ausdrückliche Zuteilung des Rechteinhabers.
+
+Ohne gültigen Lizenzschlüssel ist die Nutzung nicht gestattet. Übergangsfristen, die die Software aus technischen
+Gründen einräumt (zum Beispiel bei einer fehlgeschlagenen Lizenzprüfung), begründen kein Nutzungsrecht.
+
+2. Entgelt
+
+Das Entgelt für ein Abonnement richtet sich nach der bei Abschluss gültigen Preisliste des Rechteinhabers. Es bemisst
+sich nach der Zahl der ärztlichen Stellen der Praxis oder Einrichtung; Teilzeitstellen zählen anteilig, Ärztinnen und
+Ärzte in Weiterbildung zählen nicht. Die Nutzerin oder der Nutzer gibt die Stellen wahrheitsgemäß an und passt die
+Angabe bei Änderungen unverzüglich an.
+
+3. Umfang der Nutzung
+
+Ein Lizenzschlüssel berechtigt zur Nutzung auf einem Server für den eigenen Praxis- oder Einrichtungsbetrieb.
+Veränderungen der Software für den eigenen Gebrauch sind erlaubt. Nicht gestattet sind ohne schriftliche Zustimmung
+des Rechteinhabers
+
+- die Weitergabe, Vermietung oder Veröffentlichung der Software oder veränderter Fassungen,
+- das Bereitstellen der Software für Dritte sowie
+- das Umgehen oder Entfernen der Lizenzprüfung.
+
+4. Ende und Ruhen der Nutzung
+
+Mit Ablauf, Kündigung oder Pausieren der Lizenz endet oder ruht das Nutzungsrecht. Die in der Software gespeicherten
+Daten bleiben Eigentum der Nutzerin oder des Nutzers und bleiben erhalten. Bei einem Verstoß gegen diese Lizenz
+erlöschen alle Rechte daraus sofort und ohne Kündigung.
+
+5. Änderungen
+
+Der Rechteinhaber kann künftige Fassungen der Software (Updates, neue Module, neue Versionen) unter geänderten
+Lizenzbedingungen und Preisen bereitstellen. Ein Anspruch auf künftige Fassungen besteht nur im Rahmen eines
+laufenden Abonnements.
+
+6. Fremde und übernommene Bestandteile
+
+Mitgelieferte oder nachgeladene Bestandteile Dritter (z. B. PHPMailer, Asterisk, Sprachmodelle) behalten ihre
+eigenen Lizenzen.
+
+Der Ordner modules/telefon/kienzlefon (Kienzlefon von Thomas Kienzle, Wartemusik von Johannes Plachetka) bleibt
+unter der MIT-Lizenz; maßgeblich sind die Dateien LICENSE und THIRD_PARTY_NOTICES.md in diesem Ordner.
+
+Teile dieser Software wurden aus Programmen von Dr. Thomas Kienzle übernommen (SumUp-Suite, Kienzlefax), die unter
+der MIT-Lizenz veröffentlicht wurden. Für diese übernommenen Teile bleibt der Hinweis im Anhang erhalten.
+
+7. Haftung
+
+Die Software wird so bereitgestellt, wie sie ist. Die Haftung des Rechteinhabers ist auf Vorsatz und grobe
+Fahrlässigkeit beschränkt, soweit gesetzlich zulässig.
+
+
+Anhang: Hinweis zu den aus der SumUp-Suite und Kienzlefax übernommenen Teilen
+
+Copyright (c) 2026 Dr. Thomas Kienzle und Mitwirkende
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -75,7 +75,8 @@ def load() -> dict:
         data = json.loads((ETC / 'konfiguration.json').read_text(encoding='utf-8'))
     except FileNotFoundError:
         data = {}
-    return {'t2med': data.get('t2med'), 'mail': data.get('mail'), 'sms': data.get('sms'), 'letterxpress': data.get('letterxpress'), 'ablage': data.get('ablage', [])}
+    return {'t2med': data.get('t2med'), 'mail': data.get('mail'), 'sms': data.get('sms'), 'letterxpress': data.get('letterxpress'), 'uebersetzung': data.get('uebersetzung'),
+            'ablage': data.get('ablage', []), 'zeiten': data.get('zeiten'), 'google': data.get('google')}
 
 
 def save(config: dict) -> None:
@@ -195,6 +196,49 @@ def set_letterxpress(config: dict, d: dict) -> None:
     config['letterxpress'] = {'username': _text(d.get('username', ''), 'Benutzername', 200), 'api_key': key, 'modus': mode}
 
 
+DEEPL_FREE = 'https://api-free.deepl.com/v2'
+DEEPL_PRO = 'https://api.deepl.com/v2'
+
+
+def deepl_url(key: str) -> str:
+    """DeepL API Free: Schlüssel enden auf „:fx“ und gehen an api-free.deepl.com, sonst an die Pro-Adresse."""
+    return DEEPL_FREE if key.endswith(':fx') else DEEPL_PRO
+
+
+def set_uebersetzung(config: dict, d: dict) -> None:
+    """Übersetzung (DeepL API Free oder Pro): nur der Schlüssel; ein leerer Schlüssel behält den gespeicherten."""
+    old = config.get('uebersetzung') or {}
+    key = d.get('api_key', '')
+    if not isinstance(key, str) or len(key) > 200 or CONTROL.search(key) or ' ' in key.strip():
+        raise Fehler('DeepL-Schlüssel ungültig.')
+    key = key.strip() or old.get('api_key', '')
+    if not key:
+        raise Fehler('Bitte den Authentifizierungsschlüssel von DeepL eingeben.')
+    if not re.fullmatch(r'[A-Za-z0-9-]{8,100}(:fx)?', key):
+        raise Fehler('Der DeepL-Schlüssel hat ein unerwartetes Format (Buchstaben, Ziffern und Bindestriche, bei der Gratis-API mit „:fx“ am Ende).')
+    config['uebersetzung'] = {'anbieter': 'deepl', 'api_key': key}
+
+
+def test_uebersetzung(c: dict | None) -> str:
+    """Schlüssel prüfen über die Nutzungsabfrage (es wird nichts übersetzt)."""
+    if not c:
+        raise Fehler('Die Übersetzung ist nicht eingerichtet.')
+    import urllib.request
+    req = urllib.request.Request(deepl_url(c['api_key']) + '/usage', method='GET', headers={'Authorization': 'DeepL-Auth-Key ' + c['api_key'], 'Accept': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:  # noqa: S310 (feste https-Adresse)
+            out = json.loads(r.read(20000).decode('utf-8', 'replace'))
+    except OSError as e:
+        raise Fehler(f'DeepL nicht erreichbar oder Schlüssel abgelehnt: {str(e)[:100]}') from None
+    except ValueError:
+        raise Fehler('DeepL hat unlesbar geantwortet.') from None
+    n, grenze = out.get('character_count'), out.get('character_limit')
+    tarif = 'DeepL API Free' if c['api_key'].endswith(':fx') else 'DeepL API Pro'
+    if isinstance(n, int) and isinstance(grenze, int) and grenze > 0:
+        return f'Verbunden ({tarif}). Diesen Monat {n:,} von {grenze:,} Zeichen genutzt.'.replace(',', '.')
+    return f'Verbunden ({tarif}).'
+
+
 def letterxpress_balance(c: dict | None) -> float | None:
     """Guthaben bei Letterxpress abfragen (nichts wird gedruckt oder verschickt); None, wenn die Antwort keinen Betrag enthält."""
     if not c:
@@ -244,7 +288,7 @@ def _sms_call(c: dict, path: str, payload: dict | None) -> dict:
     import urllib.request
     data = json.dumps(payload).encode() if payload is not None else None
     req = urllib.request.Request(SMS_URL + path, data=data, method='POST' if payload is not None else 'GET',
-                                 headers={'X-Api-Key': c['api_key'], 'Accept': 'application/json', 'Content-Type': 'application/json', 'SentWith': 'Kienzle-Suite'})
+                                 headers={'X-Api-Key': c['api_key'], 'Accept': 'application/json', 'Content-Type': 'application/json', 'SentWith': 'Praxisherz'})
     try:
         with urllib.request.urlopen(req, timeout=15) as r:  # noqa: S310 (feste https-Adresse)
             body = r.read(20000).decode('utf-8', 'replace')
@@ -310,8 +354,28 @@ def send_sms(c: dict | None, to: str, text: str) -> None:
 
 
 def test_sms_send(c: dict | None, to: str) -> str:
-    send_sms(c, to, 'Kienzle-Suite: Testnachricht. Es ist nichts weiter zu tun.')
+    send_sms(c, to, 'Praxisherz: Testnachricht. Es ist nichts weiter zu tun.')
     return f'Test-SMS an {to} verschickt.'
+
+
+ZEITEN_MAX = 60_000
+ZEITEN_FELDER = {'format', 'stand', 'praxis', 'woche', 'ereignisse', 'praxen', 'dienste', 'notdienst', 'notruf'}
+
+
+def set_zeiten(config: dict, d: dict) -> None:
+    """Öffnungszeiten, Schließungen und Feiertage aus Praxis → Öffnungszeiten (keine Geheimnisse, keine Patientendaten).
+    Das Webinterface rechnet alles aus; hier wird nur der Aufbau geprüft und die Größe begrenzt, dann an die Module verteilt."""
+    if not isinstance(d, dict) or set(d) - ZEITEN_FELDER or d.get('format') != 1:
+        raise Fehler('Öffnungszeiten: Aufbau ungültig.')
+    if not isinstance(d.get('stand'), str) or not re.fullmatch(r'[0-9a-f]{16,64}', d['stand']):
+        raise Fehler('Öffnungszeiten: Stand ungültig.')
+    if not isinstance(d.get('woche'), dict) or not isinstance(d.get('ereignisse'), list) or len(d['ereignisse']) > 150:
+        raise Fehler('Öffnungszeiten: Aufbau ungültig.')
+    if any(not isinstance(e, dict) for e in d['ereignisse']):
+        raise Fehler('Öffnungszeiten: Aufbau ungültig.')
+    if len(json.dumps(d, ensure_ascii=False)) > ZEITEN_MAX:
+        raise Fehler('Öffnungszeiten: zu viele Einträge.')
+    config['zeiten'] = d
 
 
 def set_target(config: dict, d: dict) -> None:
@@ -377,6 +441,10 @@ def distribute(config: dict) -> list[str]:
             out['mail'] = config['mail']
         if 'letterxpress' in ids and config.get('letterxpress'):
             out['letterxpress'] = config['letterxpress']
+        if 'uebersetzung' in ids and config.get('uebersetzung'):
+            out['uebersetzung'] = {**config['uebersetzung'], 'url': deepl_url(config['uebersetzung']['api_key'])}
+        if 'zeiten' in ids and config.get('zeiten'):
+            out['zeiten'] = config['zeiten']
         if 'ablage' in ids:
             spool = SPOOL / mid
             spool.mkdir(mode=0o2770, parents=True, exist_ok=True)
@@ -453,7 +521,7 @@ def test_t2med(c: dict) -> str:
                     break
                 data += chunk
     except (OSError, ssl.SSLError) as e:
-        hint = ' Das Zertifikat lässt sich unter Verbindungen → T2med abrufen und nach Prüfung des Fingerabdrucks übernehmen.' if 'CERTIFICATE_VERIFY_FAILED' in str(e) else ''
+        hint = ' Das Zertifikat lässt sich unter Einrichtung → T2med abrufen und nach Prüfung des Fingerabdrucks übernehmen.' if 'CERTIFICATE_VERIFY_FAILED' in str(e) else ''
         raise Fehler(f'T2med nicht erreichbar: {str(e)[:120]}.{hint}') from None
     head, _, body = data.partition(b'\r\n\r\n')
     status = head.split(b' ', 2)[1:2]
@@ -547,6 +615,181 @@ def set_gmail(config: dict, d: dict) -> None:
     config['mail'] = {'art': 'gmail', 'client_id': cid, 'client_secret': secret, 'refresh_token': refresh, 'absender': sender}
 
 
+# ---- Google-Unternehmensprofil (Öffnungszeiten und Schließtage aus Praxis → Öffnungszeiten) ------------------------
+# Eigener Google-Client der Praxis (Desktop-App), Bereich business.manage. Die Business-Profile-Schnittstellen muss die Praxis bei Google
+# beantragen (Profil seit über 60 Tagen bestätigt, Antrag „Application for Basic API Access“). Übertragen werden nur Öffnungszeiten
+# (regularHours) und Sonderzeiten (specialHours: geschlossene Tage, Sonderöffnungen); Vertretungen kennt das Profil nicht.
+GBP_SCOPE = 'https://www.googleapis.com/auth/business.manage'
+GBP_KONTEN = 'https://mybusinessaccountmanagement.googleapis.com/v1/accounts'
+GBP_INFO = 'https://mybusinessbusinessinformation.googleapis.com/v1/'
+GBP_ORT = re.compile(r'^locations/[0-9]{1,30}$')
+GBP_KONTO = re.compile(r'^accounts/[0-9]{1,30}$')
+GBP_TAGE = {'mo': 'MONDAY', 'di': 'TUESDAY', 'mi': 'WEDNESDAY', 'do': 'THURSDAY', 'fr': 'FRIDAY', 'sa': 'SATURDAY', 'so': 'SUNDAY'}
+GBP_VORAUS = 400            # Sondertage so viele Tage im Voraus
+
+
+def _google_json(method: str, url: str, token: str, body: dict | None = None) -> dict:
+    """GET/PATCH an die Business-Profile-Schnittstellen; Fehler mit kurzer Begründung, ohne Token."""
+    import urllib.error
+    import urllib.request
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method, headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/json',
+                                                                       **({'Content-Type': 'application/json'} if data else {})})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310 (feste https-Adressen)
+            out = json.loads(r.read(2_000_000).decode('utf-8', 'replace') or '{}')
+    except urllib.error.HTTPError as e:
+        try:
+            err = json.loads(e.read(20000).decode('utf-8', 'replace')).get('error', {})
+        except (ValueError, AttributeError):
+            err = {}
+        why = err.get('message', '') if isinstance(err, dict) else ''
+        if e.code == 403 and ('disabled' in why or 'has not been used' in why or 'quota' in why.lower()):
+            why = 'Schnittstelle nicht freigeschaltet – Zugang bei Google beantragen und die Business-Profile-Schnittstellen im Projekt aktivieren'
+        raise Fehler(f'Google lehnt ab (HTTP {e.code})' + (f': {CONTROL.sub(" ", str(why))[:200]}' if why else '') + '.') from None
+    except (OSError, ValueError) as e:
+        raise Fehler(f'Google nicht erreichbar: {str(e)[:100]}') from None
+    return out if isinstance(out, dict) else {}
+
+
+def set_google(config: dict, d: dict) -> None:
+    """Anmeldung abschließen: Code gegen ein Dauer-Token tauschen, danach die Standorte des Kontos laden (Auswahl auf der Seite)."""
+    cid = _text(d.get('client_id'), 'Client-ID', 200)
+    if not CLIENT_ID.match(cid):
+        raise Fehler('Client-ID ungültig (sie endet meist auf .apps.googleusercontent.com).')
+    secret, code = d.get('client_secret', ''), d.get('code', '')
+    for wert, name in ((secret, 'Client-Secret'), (code, 'Code')):
+        if not isinstance(wert, str) or not wert or len(wert) > 500 or CONTROL.search(wert) or ' ' in wert:
+            raise Fehler(f'{name} ungültig.')
+    data = urllib.parse.urlencode({'code': code, 'client_id': cid, 'client_secret': secret, 'redirect_uri': GOOGLE_REDIRECT, 'grant_type': 'authorization_code'}).encode()
+    out = _google_post(GOOGLE_TOKEN, data, {'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json'})
+    refresh = out.get('refresh_token', '')
+    if not refresh:
+        raise Fehler('Google hat kein Dauer-Token geliefert. Bitte die Anmeldung wiederholen und den Zugriff bestätigen.')
+    alt = config.get('google') or {}
+    config['google'] = {'client_id': cid, 'client_secret': secret, 'refresh_token': refresh, 'ort': '', 'titel': '', 'orte': [],
+                        'regular': alt.get('regular', True), 'special': alt.get('special', True), 'letzte': None}
+    google_orte(config)
+
+
+def _google_access(g: dict) -> str:
+    return _gmail_access(g)
+
+
+def google_orte(config: dict) -> None:
+    """Standorte aller Konten lesen (Name, Anschrift) und merken; ohne Freigabe der Schnittstellen meldet Google 403."""
+    g = config.get('google')
+    if not g:
+        raise Fehler('Google-Unternehmensprofil ist nicht verbunden.')
+    token = _google_access(g)
+    orte = []
+    for konto in _google_json('GET', GBP_KONTEN, token).get('accounts', [])[:20]:
+        kname = str(konto.get('name', ''))
+        if not GBP_KONTO.match(kname):
+            continue
+        url = GBP_INFO + kname + '/locations?' + urllib.parse.urlencode({'readMask': 'name,title,storefrontAddress', 'pageSize': 100})
+        for o in _google_json('GET', url, token).get('locations', [])[:100]:
+            if not GBP_ORT.match(str(o.get('name', ''))):
+                continue
+            adr = o.get('storefrontAddress') or {}
+            zeilen = [*(adr.get('addressLines') or [])[:2], ' '.join(x for x in (adr.get('postalCode', ''), adr.get('locality', '')) if x)]
+            orte.append({'name': o['name'], 'titel': CONTROL.sub(' ', str(o.get('title', '')))[:120], 'adresse': CONTROL.sub(' ', ', '.join(z for z in zeilen if z))[:200]})
+    if not orte:
+        raise Fehler('Im Google-Konto wurde kein Unternehmensprofil gefunden. Bitte mit dem Konto anmelden, das das Profil verwaltet.')
+    g['orte'] = orte
+    if len(orte) == 1 and not g.get('ort'):
+        g['ort'], g['titel'] = orte[0]['name'], orte[0]['titel']
+
+
+def set_google_ort(config: dict, d: dict) -> None:
+    g = config.get('google')
+    if not g:
+        raise Fehler('Google-Unternehmensprofil ist nicht verbunden.')
+    ort = next((o for o in g.get('orte', []) if o['name'] == d.get('ort')), None)
+    if not ort:
+        raise Fehler('Bitte einen Standort aus der Liste wählen.')
+    g['ort'], g['titel'] = ort['name'], ort['titel']
+    g['regular'], g['special'] = d.get('regular') is True, d.get('special') is True
+
+
+def _zeit(hm: str) -> dict:
+    h, m = (int(x) for x in hm.split(':'))
+    return {'hours': h} if not m else {'hours': h, 'minutes': m}
+
+
+def _datum(d) -> dict:
+    return {'year': d.year, 'month': d.month, 'day': d.day}
+
+
+def google_inhalt(zeiten: dict, heute=None) -> dict:
+    """regularHours aus den Sprechzeiten, specialHours aus Schließungen/Feiertagen (geschlossen) und Sonderöffnungen (Zeiten) mit Haken „Google“."""
+    from datetime import date, timedelta
+    heute = heute or date.today()
+    perioden = []
+    for kurz, tag in GBP_TAGE.items():
+        for f in (zeiten.get('woche', {}).get('sprech', {}) or {}).get(kurz, []) or []:
+            if isinstance(f, str) and re.fullmatch(r'\d{2}:\d{2}-\d{2}:\d{2}', f):
+                a, b = f.split('-')
+                perioden.append({'openDay': tag, 'openTime': _zeit(a), 'closeDay': tag, 'closeTime': _zeit(b)})
+    sonder, belegt = [], {}
+    for e in zeiten.get('ereignisse', []):
+        if not isinstance(e, dict) or e.get('google') is not True:
+            continue
+        try:
+            von, bis = date.fromisoformat(str(e.get('von'))), date.fromisoformat(str(e.get('bis')))
+        except ValueError:
+            continue
+        tag = max(von, heute)
+        while tag <= min(bis, heute + timedelta(days=GBP_VORAUS)):
+            offen = e.get('art') == 'sonder'
+            if not offen or tag not in belegt:          # Schließung geht vor Sonderöffnung am selben Tag
+                belegt[tag] = 'sonder' if offen else 'zu'
+                sonder = [s for s in sonder if s['_tag'] != tag]
+                if offen:
+                    for f in [x for x in e.get('zeiten', []) if isinstance(x, str) and re.fullmatch(r'\d{2}:\d{2}-\d{2}:\d{2}', x)][:4]:
+                        a, b = f.split('-')
+                        sonder.append({'_tag': tag, 'startDate': _datum(tag), 'openTime': _zeit(a), 'endDate': _datum(tag), 'closeTime': _zeit(b)})
+                else:
+                    sonder.append({'_tag': tag, 'startDate': _datum(tag), 'endDate': _datum(tag), 'closed': True})
+            tag += timedelta(days=1)
+    sonder.sort(key=lambda s: s['_tag'])
+    return {'regularHours': {'periods': perioden}, 'specialHours': {'specialHourPeriods': [{k: v for k, v in s.items() if k != '_tag'} for s in sonder]}}
+
+
+def google_sync(config: dict) -> str:
+    """Öffnungszeiten an den gewählten Standort schicken; Ergebnis (ohne Inhalte) in config['google']['letzte']."""
+    g = config.get('google')
+    if not g or not g.get('ort'):
+        raise Fehler('Google-Unternehmensprofil: noch kein Standort gewählt.')
+    z = config.get('zeiten')
+    if not z:
+        raise Fehler('Noch keine Öffnungszeiten gespeichert (Praxis → Öffnungszeiten).')
+    inhalt = google_inhalt(z)
+    maske = []
+    if g.get('regular') and inhalt['regularHours']['periods']:   # leere Woche nie schicken (würde alle Zeiten bei Google löschen)
+        maske.append('regularHours')
+    if g.get('special'):
+        maske.append('specialHours')
+    if not maske:
+        return 'Nichts zu übertragen.'
+    try:
+        _google_json('PATCH', GBP_INFO + g['ort'] + '?' + urllib.parse.urlencode({'updateMask': ','.join(maske)}), _google_access(g), {k: inhalt[k] for k in maske})
+    except Fehler as e:
+        g['letzte'] = {'ok': False, 'meldung': str(e)[:300], 'zeit': int(time.time()), 'stand': z.get('stand', '')}
+        raise
+    n = len(inhalt['specialHours']['specialHourPeriods'])
+    g['letzte'] = {'ok': True, 'meldung': ('Öffnungszeiten' if 'regularHours' in maske else '') + (' und ' if len(maske) == 2 else '')
+                   + (f'{n} Sondertage' if 'specialHours' in maske else '') + ' übertragen.', 'zeit': int(time.time()), 'stand': z.get('stand', '')}
+    return 'Google: ' + g['letzte']['meldung']
+
+
+def _google_status(g: dict | None) -> dict | None:
+    if not g:
+        return None
+    return {'ort': g.get('ort', ''), 'titel': g.get('titel', ''), 'orte': g.get('orte', []), 'regular': g.get('regular', True), 'special': g.get('special', True),
+            'letzte': g.get('letzte')}
+
+
 def _gmail_access(c: dict) -> str:
     data = urllib.parse.urlencode({'client_id': c['client_id'], 'client_secret': c['client_secret'], 'refresh_token': c['refresh_token'], 'grant_type': 'refresh_token'}).encode()
     out = _google_post(GOOGLE_TOKEN, data, {'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json'})
@@ -570,7 +813,7 @@ def test_mail(c: dict) -> str:
 
 
 def send_mail(c: dict | None, to: list[str], subject: str, body: str) -> None:  # noqa: C901
-    """Nachricht der Suite über die zentrale E-Mail-Verbindung (nur Text, keine Patientendaten)."""
+    """Nachricht von Praxisherz über die zentrale E-Mail-Verbindung (nur Text, keine Patientendaten)."""
     from email.message import EmailMessage
     if not c:
         raise Fehler('E-Mail ist nicht eingerichtet.')
@@ -596,7 +839,7 @@ def send_mail(c: dict | None, to: list[str], subject: str, body: str) -> None:  
 def test_mail_send(c: dict | None, to: str) -> str:
     if not isinstance(to, str) or not EMAIL.match(to):
         raise Fehler('Bitte eine gültige Empfängeradresse eingeben.')
-    send_mail(c, [to], 'Kienzle-Suite: Testnachricht', 'Diese Nachricht wurde von der Kienzle-Suite verschickt, um die E-Mail-Verbindung zu prüfen.\n'
+    send_mail(c, [to], 'Praxisherz: Testnachricht', 'Diese Nachricht wurde von Praxisherz verschickt, um die E-Mail-Verbindung zu prüfen.\n'
               'Es ist nichts weiter zu tun.\n')
     return f'Testnachricht an {to} verschickt.'
 
@@ -619,6 +862,7 @@ def view(config: dict, extra: dict | None = None) -> dict:
     mail = config['mail']
     sms = config.get('sms')
     lxp = config.get('letterxpress')
+    ueb = config.get('uebersetzung')
     ca_fp = ''
     if t2 and t2.get('ca_pem'):
         ca_fp = hashlib.sha256(ssl.PEM_cert_to_DER_cert(t2['ca_pem'])).hexdigest()
@@ -635,8 +879,12 @@ def view(config: dict, extra: dict | None = None) -> dict:
            'mail': _mail_status(mail) if mail else None,
            'sms': {'anbieter': sms['anbieter'], 'absender': sms.get('absender', ''), 'schluessel_gesetzt': bool(sms.get('api_key'))} if sms else None,
            'letterxpress': {'username': lxp['username'], 'modus': lxp.get('modus', 'test'), 'schluessel_gesetzt': bool(lxp.get('api_key'))} if lxp else None,
+           'uebersetzung': {'anbieter': ueb.get('anbieter', 'deepl'), 'gratis': ueb.get('api_key', '').endswith(':fx'),
+                            'schluessel_gesetzt': bool(ueb.get('api_key'))} if ueb else None,
            'ablage': [{**{k: v for k, v in t.items() if k != 'passwort'}, 'passwort_gesetzt': bool(t.get('passwort')),
                        'fingerprint': ablage.fingerprint(t['hostkey']) if t.get('hostkey') else ''} for t in config['ablage']],
+           'zeiten': {'stand': config['zeiten'].get('stand', '')} if config.get('zeiten') else None,
+           'google': _google_status(config.get('google')),
            'nutzung': usage, 'sftp_schluessel': ABLAGE_PUB.read_text(encoding='utf-8').strip() if ABLAGE_PUB.is_file() else ''}
     out.update(extra or {})
     _write(STATE / 'status.json', out, 0o644)
@@ -723,6 +971,56 @@ def dispatch(config: dict, req: dict) -> str:
         save(config)
         view(config, {'hinweise': distribute(config)})
         return 'Letterxpress gespeichert und an die Module verteilt.' if config.get('letterxpress') else 'Letterxpress entfernt.'
+    if action == 'uebersetzung':
+        if req.get('loeschen') is True:
+            config['uebersetzung'] = None
+        else:
+            set_uebersetzung(config, d)
+        save(config)
+        view(config, {'hinweise': distribute(config)})
+        return 'Übersetzung (DeepL) gespeichert und an die Module verteilt.' if config.get('uebersetzung') else 'Übersetzung entfernt.'
+    if action == 'zeiten':
+        set_zeiten(config, d)
+        save(config)
+        meldung = 'Öffnungszeiten an die Module verteilt.'
+        if (config.get('google') or {}).get('ort'):
+            try:
+                meldung += ' ' + google_sync(config)
+            except Fehler as e:
+                meldung += f' Google: {e}'
+            save(config)
+        view(config, {'hinweise': distribute(config)})
+        return meldung
+    if action == 'google':
+        if req.get('loeschen') is True:
+            config['google'] = None
+            save(config)
+            view(config)
+            return 'Google-Unternehmensprofil getrennt.'
+        set_google(config, d)
+        save(config)
+        view(config)
+        return 'Mit Google verbunden.' + (' Bitte den Standort wählen.' if not config['google']['ort'] else '')
+    if action == 'google-ort':
+        set_google_ort(config, d)
+        save(config)
+        try:
+            meldung = google_sync(config) if config.get('zeiten') else 'Standort gespeichert.'
+        finally:
+            save(config)
+            view(config)
+        return meldung
+    if action == 'google-sync':
+        if req.get('orte') is True:
+            google_orte(config)
+            save(config)
+            view(config)
+            return 'Standorte neu geladen.'
+        try:
+            return google_sync(config)
+        finally:
+            save(config)
+            view(config)
     if action == 'sms-senden':
         send_sms(config.get('sms'), req.get('an'), req.get('text'))
         return 'SMS verschickt.'
@@ -758,6 +1056,8 @@ def dispatch(config: dict, req: dict) -> str:
                 msg = test_sms(config.get('sms'))
             elif art == 'letterxpress':
                 msg = test_letterxpress(config.get('letterxpress'))
+            elif art == 'uebersetzung':
+                msg = test_uebersetzung(config.get('uebersetzung'))
             elif art == 'guthaben' and tid == 'sms':
                 key = 'guthaben'
                 msg = balance_sms(config.get('sms'))

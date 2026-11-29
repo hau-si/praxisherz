@@ -1,7 +1,7 @@
-"""Updater der Kienzle-Suite (root-Dienst, Aufruf über core/bin/kienzle-update). Konzept: docs/ARCHITEKTUR.md, „Updates“.
+"""Updater Praxisherz (root-Dienst, Aufruf über core/bin/kienzle-update). Konzept: docs/ARCHITEKTUR.md, „Updates“.
 
 Ablauf einer Aktualisierung der Basis:
- 1. Release-Liste der Quelle lesen (GitHub-Releases von hau-si/kienzlesuite-2.0), nur Kanal stabil bzw. beta.
+ 1. Release-Liste der Quelle lesen (GitHub-Releases von hau-si/praxisherz), nur Kanal stabil bzw. beta.
  2. Manifest, Signatur und Archiv laden; Signatur, Manifest und Archiv prüfen; nur neuere Versionen.
  3. Archiv in einen Arbeitsordner auspacken und jede Datei gegen das Manifest prüfen.
  4. Kein Update, solange ein Modul „beschäftigt“ meldet (hooks.busy).
@@ -40,7 +40,7 @@ CORE = Path(E('KIENZLE_UPDATE_CORE', '/opt/kienzle/core'))
 DATA = Path(E('KIENZLE_UPDATE_DATA', '/var/lib/kienzle/core'))
 SETTINGS = Path(E('KIENZLE_UPDATE_SETTINGS', '/etc/kienzle/core'))
 MODULES = Path(E('KIENZLE_UPDATE_MODULES', '/var/lib/kienzle/core/modules.json'))
-SOURCE = E('KIENZLE_UPDATE_QUELLE', 'github:hau-si/kienzlesuite-2.0')
+SOURCE = E('KIENZLE_UPDATE_QUELLE', 'github:hau-si/praxisherz')
 STOP = E('KIENZLE_UPDATE_STOP', 'systemctl stop kienzle-core-php.service')
 START = E('KIENZLE_UPDATE_START', 'systemctl restart kienzle-core-php.service nginx.service')
 HEALTH = E('KIENZLE_UPDATE_HEALTH', '')            # leer = /_health über den ersten Servernamen
@@ -188,9 +188,33 @@ class Folder:
         return p.read_bytes()
 
 
+class _Lizenzquelle:
+    """Lizenzserver als Quelle (lizenz.Quelle); dessen Fehler werden zu Fehlern des Updaters, damit die Meldung im Webinterface ankommt."""
+
+    def __init__(self, lizenz):
+        self.lizenz = lizenz
+        self.quelle = self._tun(lizenz.Quelle)
+
+    def _tun(self, f, *args):
+        try:
+            return f(*args)
+        except self.lizenz.Fehler as e:
+            raise Fehler(str(e)) from None
+
+    def releases(self) -> list[dict]:
+        return self._tun(self.quelle.releases)
+
+    def fetch(self, url: str, limit: int) -> bytes:
+        return self._tun(self.quelle.fetch, url, limit)
+
+
 def source():
     kind, _, value = E('KIENZLE_UPDATE_QUELLE', SOURCE).partition(':')
     if kind == 'github':
+        # Mit Lizenzprüfung (installer/lizenz) kommen Updates nur noch über den Lizenzserver: Das Repository ist dann privat.
+        from . import lizenz
+        if lizenz.eingerichtet():
+            return _Lizenzquelle(lizenz)
         return GitHub(value)
     if kind == 'ordner':
         return Folder(value)
@@ -265,7 +289,7 @@ def fetch_release(part: str, version: str, current: str | None, work: Path) -> b
     elif allow_unsigned(entry['prerelease']):
         signed = False
     else:
-        raise Fehler('Release ist nicht signiert. Unsignierte Versionen nur nach ausdrücklicher Freigabe (Verwaltung → Updates → Signaturprüfung).')
+        raise Fehler('Release ist nicht signiert. Unsignierte Versionen nur nach ausdrücklicher Freigabe (Einrichtung → Updates → Signaturprüfung).')
     manifest = release.parse_manifest(manifest_raw, part)
     if manifest['version'] != version or (manifest['channel'] == 'beta' and channel() != 'beta'):
         raise Fehler('Manifest passt nicht zur angeforderten Version bzw. zum Kanal.')
