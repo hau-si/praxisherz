@@ -115,7 +115,10 @@ check($rc === 0, 'Kienzlefon verschlüsselt: ' . implode("\n", $aus));
 check(!str_contains((string)file_get_contents("$dir/daten/kienzlefon/vorgaenge/20261126_091400_000001.json.enc"), 'Mustermann'), 'Vorgang verschlüsselt abgelegt');
 $l = Vorgaenge::liste($k);
 check(count($l) === 2 && $l[0]['id'] === '20261126_101500_000002' && $l[1]['daten']['nachname'] === 'Mustermann' && $l[1]['typ'] === 'rezeptbestellung', 'Vorgänge entschlüsselt');
-$html = Ansicht::vorgaenge($l, 'offen', 2, $k->csrf(), null, null);
+// Startseite (Entwurf A) zeigt rechts ein Anliegen; für die Tests jedes Anliegen einzeln darstellen und zusammensetzen.
+$alle = static fn(array $l, string $bereich, string $csrf, array $sms = []) => implode('', array_map(fn($v) => Ansicht::start($l, $bereich, ['neu' => 0, 'bearbeitung' => 0], $v,
+    ['csrf' => $csrf, 'sms' => $sms, 'ich' => 'admin', 'waehlen' => false], null, null), $l ?: [null]));
+$html = $alle($l, 'neu', $k->csrf());
 check(str_contains($html, 'Max Mustermann') && str_contains($html, 'Ibuprofen 400<br />') && str_contains($html, 'Rezept') && str_contains($html, '26.11.2026, 09:14 Uhr')
     && str_contains($html, 'Anruf von +4930123456') && str_contains($html, '1. Termin') && str_contains($html, 'Kontrolle') && str_contains($html, 'Name nicht verstanden'), 'Vorgänge-Seite');
 Vorgaenge::verschieben('20261126_091400_000001');
@@ -149,7 +152,7 @@ check(count($fehler) === 4 && $vorher['neu'] - $nach['neu'] === 2 && $nach['papi
 $neueste = array_values(array_filter($fehler, fn($v) => str_starts_with($v['id'], '20261128_225400_')))[0] ?? null;
 check($neueste !== null && $neueste['stand']['mal'] === 3 && Vorgaenge::stand($neueste['id'])['mal'] === 3, 'Neueste Karte zählt mit');
 check(count(Vorgaenge::fehlerZusammenfassen(Vorgaenge::liste($k, 'neu'))) === count($l) && Vorgaenge::stand($neueste['id'])['mal'] === 3, 'Zweiter Lauf ändert nichts');
-$html = Ansicht::vorgaenge($l, 'neu', $nach, $k->csrf(), null, null, ['bereit' => true]);
+$html = $alle($l, 'neu', $k->csrf(), ['bereit' => true]);
 check(str_contains($html, 'Meldung der Telefonanlage') && str_contains($html, 'Modell fehlt') && str_contains($html, 'WORKER_FATAL · worker') && str_contains($html, '3-mal gemeldet')
     && str_contains($html, 'Bitte zurückrufen') && substr_count($html, 'vorgang-sms') === 2, 'Ursache und Häufigkeit auf der Karte, SMS nur beim Anruf');
 foreach ($l as $v) if ($v['typ'] === 'kienzlefon_error') { Vorgaenge::loeschen($v['id']); }
@@ -171,9 +174,9 @@ check(count($liste['20261126_091400_000001']) === 1 && !str_contains((string)fil
 wirft(fn() => Vorgaenge::smsSenden($ks, 'gibtsnicht', '+491701234567', 'x'), 'SMS zu unbekanntem Vorgang');
 $sms = ['bereit' => true, 'praxis' => 'Praxis Beispiel', 'stand' => ['20261126_091400_000001' => ['stand' => 'gesendet', 'meldung' => '', 'zeit' => time()]]];
 $v = Vorgaenge::liste($k);
-$html = Ansicht::vorgaenge($v, 'offen', 2, $k->csrf(), null, null, $sms);
+$html = $alle($v, 'neu', $k->csrf(), $sms);
 check(str_contains($html, 'SMS verschickt') && str_contains($html, 'value="+4930123456"') === false && str_contains($html, 'name="aktion" value="vorgang-sms"'), 'SMS-Formular und Stand');
-check(!str_contains(Ansicht::vorgaenge($v, 'offen', 2, $k->csrf(), null, null, ['bereit' => false]), 'vorgang-sms'), 'ohne SMS-Zugang kein Formular');
+check(!str_contains($alle($v, 'neu', $k->csrf(), ['bereit' => false]), 'vorgang-sms'), 'ohne SMS-Zugang kein Formular');
 // Rufgruppen-Seite (Entwurf C) mit erfundenem Stand.
 $rg = ['bereit' => true, 'bestaetigt' => true, 'stand' => str_repeat('a', 64), 'revision' => 'r1:e:3', 'telefone' => [
     ['nummer' => '201', 'name' => 'Empfang', 'normal' => ['zugelassen' => true, 'standard' => true, 'stufe' => 0, 'jetzt' => true], 'specialist' => ['zugelassen' => true, 'standard' => true, 'stufe' => 0, 'jetzt' => false]],
@@ -188,8 +191,8 @@ $stand = Vorgaenge::stand('20261126_091400_000001');
 check(isset($stand['anliegen']['1']['von']) && $stand['status'] === 'neu', 'Teilanliegen abgehakt');
 $v = ['id' => '20261126_091400_000001', 'zeit' => '2026-11-26T09:14:00+01:00', 'typ' => 'mehrere_anliegen', 'ort' => 'offen', 'stand' => $stand, 'kommentare' => [],
     'daten' => ['vorname' => 'Max', 'nachname' => 'Mustermann', 'anliegen_liste' => [['typ' => 'rezeptbestellung', 'medikamente' => 'Ibuprofen 400'], ['typ' => 'termin', 'grund' => 'Kontrolle']]]];
-$html = Ansicht::vorgaenge([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0, 'erledigt' => 0, 'papierkorb' => 0], 'x', null, null, ['bereit' => false]);
-check(substr_count($html, 'class="tf-haken"') === 1 && substr_count($html, 'class="tf-haken an"') === 1 && str_contains($html, 'tf-abgehakt') && str_contains($html, '>Übernehmen<'), 'Teilanliegen in der Karte');
+$html = $alle([$v], 'neu', 'x', ['bereit' => false]);
+check(substr_count($html, 'class="tf-haken"') === 1 && substr_count($html, 'class="tf-haken an"') === 1 && str_contains($html, 'tf-abgehakt') && str_contains($html, 'title="Übernehmen"'), 'Teilanliegen in der Karte');
 Vorgaenge::anliegenAbhaken($k, '20261126_091400_000001', 1, false);
 check(Vorgaenge::stand('20261126_091400_000001')['anliegen'] === [], 'Haken entfernt');
 wirft(fn() => Vorgaenge::kommentieren($k, '20261126_091400_000001', ' '), 'Leerer Kommentar');

@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.89
+
+- **Suche der Seitenleiste für Telefon angepasst:** Einträge „Anliegen“, „Zustand der Anlage“, „Leitungen und Telefone“ und ein Sprung in die Suche der Telefon-Anliegen (`/telefon/?suche=…`), passend zur neuen Startseite von Telefon 0.1.0-beta.47.
+- „Neu in Praxisherz“: Einträge zur neuen Telefon-Startseite und zur Rücksprache mit dem Arzt.
+- Bildskript: Telefon-Bilder zeigen die neue Startseite und den Zustand der Anlage unter `/telefon/anlage`; Vorschau mit erfundenem Telefonverzeichnis.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.0-beta.88
 
 - **README neu gefasst, alter Name entfernt:** Haupt-README mit aktuellem Stand und Verweisen auf die neuen READMEs der Module (Kasse, Terminzettel, Signatur, Qualitätsmanagement, Aufgaben, Telefon, Fax, Homepage), Lizenzserver und Lizenz verlinkt; keine Erwähnung des alten Namens mehr (Verweis auf das alte Repository und Schlüsselnamen entfernt).

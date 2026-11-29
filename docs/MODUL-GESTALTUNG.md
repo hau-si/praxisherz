@@ -35,6 +35,9 @@ Gemeinsame Regeln für die Oberfläche aller Module Praxisherz. Sie gelten zusä
   - Zähler (offene Vorgänge, ungelesene Faxe, rote Einrichtungspunkte) als `<span class="zaehler">N</span>` im Knopf, rot; kein
     „(N)“ im Text. Bei 0 kein Zähler.
   - Knöpfe für Unterseiten, die der Benutzer nicht darf oder die ausgeschaltet sind, fehlen ganz (nicht ausgegraut).
+  - **Höchstens vier bis fünf Knöpfe.** Was man selten braucht (Einrichtung, Zustand, Sprachmenü …), steht hinter „Einstellungen“ als
+    Reiterzeile direkt unter dem Seitenkopf (`nav.tf-reiter.tf-unter` im Telefon: `Ansicht::EINRICHTUNG`); „Einstellungen“ führt zur
+    ersten erlaubten Unterseite und bleibt auf allen hervorgehoben.
 - Ein Suchfeld des Moduls (z. B. Patientensuche im Telefon) steht rechts hinter der Knopfleiste.
 - Weitere Angaben (Tageswerte der Kasse, Testmodus) stehen vor den Knöpfen in derselben Leiste.
 - Eine Funktion `kopfzeile(string $route)` je Modul baut den Kopf aus **einer** Tabelle der Seiten (Pfad → Titel), damit Titel, Knöpfe
@@ -102,7 +105,8 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 
 ### Vorgangsspalte links (gewählt am 28.11.2026, Bauteil `vg-*` in `core.css`)
 
-Gilt für Arbeitsseiten mit einer Liste von Vorgängen links (Kasse: Rechnungen, Signatur: Unterschriften) und für künftige Module.
+Gilt für Arbeitsseiten mit einer Liste von Vorgängen links (Kasse: Rechnungen, Signatur: Unterschriften, Telefon: Anliegen) und für künftige Module.
+Die Zeilen dürfen Links sein (`a.vg-zeile`, Auswahl über `?id=`, so im Telefon), wenn die Liste serverseitig je Reiter geladen wird.
 
 - **Breite 380 px**, rechts die Arbeitsfläche (`grid-template-columns: 380px minmax(0, 1fr)`).
 - **Aufbau von oben nach unten:** Überschrift „Vorgänge“ mit rundem Drehpfeil (aktualisieren) · Reiter mit Anzahl (zuerst „Offen“, dann

@@ -146,3 +146,40 @@ ol.tf-zeilen li > span:first-child { margin-right: auto; }
 .tf-muster { width: auto; }
 .tf-muster tr > th:first-child { width: 28px; text-align: left; }
 .tf-muster td, .tf-muster th { border: 0; padding: 0; }
+/* Startseite „Anliegen“ (Entwurf A, Telefon beta.47): Live-Leiste, links die Vorgangsspalte (vg-* aus core.css), rechts das Anliegen */
+.tf-unter { margin: 4px 0 14px; }
+.tf-leiste-live { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin: 6px 0 14px; }
+#tf-leiste-stand { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+.tf-l-teil { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.tf-l-teil.rot { color: #b8322a; }
+.tf-l-teil svg { width: 15px; height: 15px; }
+.tf-punkt.an { background: #2e9a6b; } .tf-punkt.aus { background: #b8322a; }
+.tf-leiste-live .tf-waehlfeld { flex: 0 1 340px; margin-left: auto; }
+.tf-l-mein { font-size: 13px; color: var(--muted); }
+.tf-arbeit { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 16px; align-items: start; }
+.tf-spalte { position: sticky; top: 12px; max-height: calc(100vh - 40px); }
+a.vg-zeile { display: block; color: inherit; text-decoration: none; }
+a.vg-zeile:hover { background: #f1f7f5; }
+a.vg-zeile.aktiv:hover { background: #e3f1ec; }
+.tf-detail .card { margin: 0 0 12px; }
+.tf-name { margin: 4px 0 2px; font-size: 20px; }
+.tf-marken { display: flex; gap: 6px; flex-wrap: wrap; }
+.tf-knoepfe { align-items: center; }
+.tf-rs-box { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0 0; padding: 10px 14px; border-radius: 10px; background: #e8f1fb; color: #17406b; }
+.tf-rs-box > svg { flex: none; margin-top: 2px; }
+.tf-rs-box > div { flex: 1; min-width: 0; }
+.tf-rs-box blockquote { margin: 8px 0; padding: 6px 10px; border-left: 3px solid #1b6fc4; background: #fff; border-radius: 6px; color: #10283f; }
+.tf-rs-box .tf-form { margin: 6px 0 0; }
+.tf-rs { margin-top: 12px; }
+.tf-patient { margin: 14px 0 4px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: #f7fbfa; }
+.tf-patient h3 { margin: 0 0 4px; font-size: 15px; }
+.tf-patient p { margin: 2px 0 6px; }
+.tf-kandidaten { list-style: none; margin: 0 0 6px; padding: 0; }
+.tf-kandidaten li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.tf-kandidaten li:last-child { border-bottom: 0; }
+.tf-kandidaten li > span { display: flex; flex-direction: column; min-width: 0; }
+.tf-k-frage, .tf-k-antwort { background: #e8f1fb; border-radius: 6px; padding: 2px 6px; list-style-position: inside; }
+@media (max-width: 1000px) { .tf-arbeit { grid-template-columns: 1fr; } .tf-spalte { position: static; max-height: none; } .tf-leiste-live .tf-waehlfeld { margin-left: 0; flex: 1 1 100%; } }
+.tf button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
+.tf-spalte .vg-reiter { gap: 12px; }
+.tf-spalte .vg-tab svg { width: 15px; height: 15px; vertical-align: -3px; }

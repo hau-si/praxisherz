@@ -174,3 +174,36 @@ document.addEventListener('click', (e) => {
     schritt();
   }
 })();
+// Startseite „Anliegen“: Liste links nach Text und Art filtern (nur im Browser), Live-Leiste alle 10 Sekunden neu.
+(() => {
+  const liste = document.getElementById('tf-liste');
+  if (!liste) return;
+  const feld = document.getElementById('tf-filter');
+  const leer = document.getElementById('tf-filter-leer');
+  let art = '';
+  const filtern = () => {
+    const q = (feld ? feld.value : '').trim().toLowerCase();
+    const ziffern = q.replace(/\D/g, '');
+    let n = 0; let alle = 0;
+    liste.querySelectorAll('.vg-zeile').forEach((z) => {
+      alle++;
+      const text = z.dataset.suche || '';
+      const passt = (!art || z.dataset.art === art) && (!q || text.includes(q) || (ziffern.length >= 3 && text.includes(ziffern)));
+      z.hidden = !passt;
+      if (passt) n++;
+    });
+    if (leer) leer.hidden = !alle || n > 0;
+  };
+  if (feld) feld.addEventListener('input', filtern);
+  document.querySelectorAll('.tf-spalte .vg-chip').forEach((c) => c.addEventListener('click', () => {
+    art = c.dataset.art || '';
+    document.querySelectorAll('.tf-spalte .vg-chip').forEach((x) => x.classList.toggle('on', x === c));
+    filtern();
+  }));
+  filtern();
+  const stand = document.getElementById('tf-leiste-stand');
+  if (stand && window.fetch) setInterval(() => {
+    if (document.hidden) return;
+    fetch(stand.dataset.quelle, {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1'}}).then(r => r.ok ? r.text() : null).then(t => { if (t !== null) stand.innerHTML = t; }).catch(() => {});
+  }, 10000);
+})();

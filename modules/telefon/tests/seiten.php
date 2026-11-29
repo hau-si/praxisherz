@@ -9,8 +9,8 @@ file_put_contents("$dir/schluessel/telefon.key", bin2hex(random_bytes(32)));
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 $csrf = str_repeat('a', 32);
 
-function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'benutzer', array $post = [], int $bestaetigt = 0): string {
-    $server = ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post ? 'POST' : 'GET', 'KIENZLE_PFAD' => '/telefon', 'KIENZLE_BENUTZER' => 'admin', 'KIENZLE_ROLLE' => $rolle,
+function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'benutzer', array $post = [], int $bestaetigt = 0, array $extra = []): string {
+    $server = $extra + ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post ? 'POST' : 'GET', 'KIENZLE_PFAD' => '/telefon', 'KIENZLE_BENUTZER' => 'admin', 'KIENZLE_ROLLE' => $rolle,
         'KIENZLE_RECHTE' => $rechte, 'KIENZLE_CSRF' => str_repeat('a', 32), 'HTTP_HOST' => 'kienzle.praxis.example.org', 'KIENZLE_BESTAETIGT' => (string)$bestaetigt];
     $get = [];
     parse_str((string)parse_url($uri, PHP_URL_QUERY), $get);
@@ -132,26 +132,32 @@ check(str_contains($o, 'Wartemusik gelöscht') && !is_dir("$dir/daten/kienzlefon
 // Vorgänge: eigenes Recht; Schlüsselpaar entsteht beim Anwenden mit Sprachmenü.
 check(is_file("$dir/daten/vorgaenge-schluessel") && is_file("$dir/daten/kienzlefon/telepraxis-public.pem"), 'Schlüsselpaar beim Anwenden angelegt');
 check(str_contains(aufruf($dir, '/telefon/vorgaenge', 'sprachmenue'), '#CODE=403'), 'Vorgänge ohne Recht');
-check(str_contains(aufruf($dir, '/telefon/vorgaenge', 'vorgaenge'), 'Keine neuen Vorgänge'), 'Vorgänge leer');
+check(str_contains(aufruf($dir, '/telefon/vorgaenge', 'vorgaenge'), 'Keine neuen Anliegen'), 'Anliegen leer');
 $o = aufruf($dir, '/telefon/', 'vorgaenge');
-check(str_contains($o, 'class="button secondary mit-icon" href="/telefon/vorgaenge"><svg') && str_contains($o, '</svg>Vorgänge</a>'), 'Knopf Vorgänge mit Symbol in der Übersicht');
-check(str_contains($o, 'class="button primary mit-icon" href="/telefon/" aria-current="page"><svg') && !str_contains($o, '← Übersicht'), 'Übersicht hervorgehoben');
-$o = aufruf($dir, '/telefon/vorgaenge', 'vorgaenge');
-check(str_contains($o, 'href="/telefon/"><svg') && str_contains($o, 'href="/telefon/vorgaenge" aria-current="page"') && str_contains($o, '<h1>Vorgänge</h1>'), 'Gleiche Knöpfe auf der Unterseite');
-check(!str_contains(aufruf($dir, '/telefon/', 'vorgaenge'), 'href="/telefon/einstellungen"'), 'Kein Knopf Einstellungen ohne Recht');
+check(str_contains($o, 'class="button primary mit-icon" href="/telefon/" aria-current="page"><svg') && str_contains($o, '</svg>Start</a>') && str_contains($o, '<h1>Anliegen</h1>'), 'Start = Anliegen, hervorgehoben');
+check(str_contains($o, 'class="vg-spalte tf-spalte"') && str_contains($o, 'id="tf-leiste-stand"') && str_contains($o, 'Anlage läuft nicht'), 'Vorgangsspalte und Live-Leiste');
+check(!str_contains($o, 'href="/telefon/einstellungen"') && !str_contains($o, 'href="/telefon/anlage"'), 'Kein Knopf Einstellungen ohne Recht');
+$o = aufruf($dir, '/telefon/', 'status');
+check(str_contains($o, '<h1>Telefonanlage</h1>') && str_contains($o, 'href="/telefon/anlage"><svg') && str_contains($o, '</svg>Einstellungen</a>'), 'Ohne Anliegen-Recht: Zustand der Anlage, Einstellungen führt zum Zustand');
+$o = aufruf($dir, '/telefon/anlage', 'status,nebenstellen');
+check(str_contains($o, 'class="tf-reiter tf-unter"') && str_contains($o, 'href="/telefon/anlage" aria-current="page"') && str_contains($o, 'href="/telefon/einstellungen">Leitungen und Telefone')
+    && str_contains($o, 'href="/telefon/anlage" aria-current="page"><svg'), 'Unterreiter der Einstellungen');
+check(str_contains(aufruf($dir, '/telefon/anlage', 'vorgaenge'), '#CODE=403'), 'Zustand der Anlage nur mit Recht');
+check(str_contains(aufruf($dir, '/telefon/leiste', 'vorgaenge'), 'Anlage läuft nicht'), 'Live-Leiste einzeln');
 $py = 'import sys; from pathlib import Path; from zoneinfo import ZoneInfo; sys.path.insert(0, sys.argv[1]); from kienzlefon.crypto import TelepraxisEncryptor;'
     . ' TelepraxisEncryptor(Path(sys.argv[2]), Path(sys.argv[3]), ZoneInfo("Europe/Berlin")).write_payload({"typ": "termin", "id": "+4930123456", "telefon": "+4930123456",'
     . ' "vorname": "Max", "nachname": "Mustermann", "grund": "Impfung", "_kienzlefon": {"erstellt_am": "2026-11-26T09:14:00+01:00"}}, "20261126_091400_000001")';
 exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py, dirname(__DIR__) . '/kienzlefon', "$dir/daten/kienzlefon/telepraxis-public.pem", "$dir/daten/kienzlefon/vorgaenge"])), $aus, $rc);
 $o = aufruf($dir, '/telefon/vorgaenge', 'vorgaenge');
-check($rc === 0 && str_contains($o, 'Max Mustermann') && str_contains($o, 'Impfung') && str_contains($o, 'Neu (1)') && str_contains($o, 'data-anzahl='), 'Vorgang auf der Seite');
-check(str_contains(aufruf($dir, '/telefon/', 'vorgaenge'), 'Vorgänge<span class="zaehler">1</span></a>'), 'Zähler in der Übersicht');
-check(str_contains(aufruf($dir, '/telefon/anrufe', 'anrufe'), 'Vorgänge<span class="zaehler">') === false, 'Ohne Recht kein Vorgänge-Knopf');
+check($rc === 0 && str_contains($o, 'Max Mustermann') && str_contains($o, 'Impfung') && str_contains($o, 'Neu<span class="n">1</span>') && str_contains($o, 'data-anzahl='), 'Anliegen auf der Seite');
+check(str_contains($o, 'class="vg-zeile gruen aktiv"') && str_contains($o, 'href="/telefon/?bereich=neu&amp;id=20261126_091400_000001"'), 'Zeile links, erstes Anliegen gewählt');
+check(str_contains(aufruf($dir, '/telefon/', 'vorgaenge'), 'Start<span class="zaehler">1</span></a>'), 'Zähler am Knopf Start');
+check(str_contains(aufruf($dir, '/telefon/anrufe', 'anrufe'), 'Start<span class="zaehler">') === false, 'Ohne Recht kein Zähler');
 check(str_contains(aufruf($dir, '/telefon/vorgaenge', 'sprachmenue', 'benutzer', ['aktion' => 'vorgang-erledigt', 'kienzle-csrf' => $csrf, 'id' => '20261126_091400_000001']), '#CODE=403'), 'Erledigen ohne Recht');
 $o = aufruf($dir, '/telefon/vorgaenge', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-erledigt', 'kienzle-csrf' => $csrf, 'id' => '20261126_091400_000001']);
-check(str_contains($o, 'Als erledigt markiert') && str_contains($o, 'Neu (0)'), 'Erledigt');
+check(str_contains($o, 'Als erledigt markiert') && str_contains($o, 'Neu<span class="n">0</span>'), 'Erledigt');
 check(str_contains(aufruf($dir, '/telefon/vorgaenge?bereich=erledigt', 'vorgaenge'), 'Max Mustermann'), 'Reiter Erledigt');
-check(str_contains(aufruf($dir, '/telefon/sprachmenue', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-loeschen', 'kienzle-csrf' => $csrf, 'id' => '20261126_091400_000001']), 'fehlt das Recht'), 'Löschen nur auf der Vorgangsseite');
+check(str_contains(aufruf($dir, '/telefon/sprachmenue', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-loeschen', 'kienzle-csrf' => $csrf, 'id' => '20261126_091400_000001']), 'fehlt das Recht'), 'Löschen nur auf der Startseite');
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=erledigt', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-loeschen', 'kienzle-csrf' => $csrf, 'id' => '20261126_091400_000001']);
 check(str_contains($o, 'In den Papierkorb gelegt') && !glob("$dir/daten/kienzlefon/vorgaenge/erledigt/*.enc"), 'In den Papierkorb');
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=papierkorb', 'vorgaenge');
@@ -164,13 +170,13 @@ check(json_decode(aufruf($dir, '/telefon/vorgaenge/anzahl', 'vorgaenge') ? strst
 check(str_contains(aufruf($dir, '/telefon/vorgaenge/anzahl', 'sprachmenue'), '#CODE=403'), 'Zähler nur mit Recht');
 // Hinweise für Seitenleiste und Startseite der Basis: nur die Zahl, kein Inhalt des Anliegens.
 $hin = json_decode((string)strstr(aufruf($dir, '/telefon/hinweise', 'vorgaenge'), "\n#CODE", true), true);
-check(($hin['hinweise'][0] ?? []) === ['titel' => '1 neues Anliegen', 'text' => 'Von Anrufern aufgesprochen', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => 1, 'ton' => true, 'link' => '/telefon/vorgaenge'] && !str_contains(json_encode($hin), 'Mustermann'), 'Hinweis „neues Anliegen“: ' . json_encode($hin));
+check(($hin['hinweise'][0] ?? []) === ['titel' => '1 neues Anliegen', 'text' => 'Von Anrufern aufgesprochen', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => 1, 'ton' => true, 'link' => '/telefon/'] && !str_contains(json_encode($hin), 'Mustermann'), 'Hinweis „neues Anliegen“: ' . json_encode($hin));
 check(json_decode((string)strstr(aufruf($dir, '/telefon/hinweise', 'sprachmenue'), "\n#CODE", true), true) === ['hinweise' => []], 'ohne das Recht „vorgaenge“ keine Hinweise');
 check(str_contains(aufruf($dir, '/telefon/hinweise', 'vorgaenge', 'benutzer', ['x' => '1']), '#CODE=405'), 'Hinweise nur lesend');
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=neu', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-uebernehmen', 'kienzle-csrf' => $csrf, 'id' => '20261126_091400_000001']);
-check(str_contains($o, 'Übernommen') && str_contains($o, 'In Bearbeitung (1)'), 'Übernommen');
+check(str_contains($o, 'Übernommen') && str_contains($o, 'In Bearbeitung<span class="n">1</span>'), 'Übernommen');
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge');
-check(str_contains($o, 'In Bearbeitung von <strong>admin</strong>') && !str_contains($o, '>Übernehmen<'), 'Bearbeiter sichtbar, eigener Vorgang ohne Übernehmen');
+check(str_contains($o, 'In Bearbeitung von <strong>admin</strong>') && !str_contains($o, 'title="Übernehmen"') && str_contains($o, '>ich</span>'), 'Bearbeiter sichtbar, eigenes Anliegen ohne Übernehmen');
 aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-dringend', 'kienzle-csrf' => $csrf, 'id' => '20261126_091400_000001', 'an' => '1']);
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-kommentar', 'kienzle-csrf' => $csrf, 'id' => '20261126_091400_000001', 'text' => 'Rezept liegt am Empfang']);
 check(str_contains($o, 'Kommentar gespeichert') && str_contains($o, 'Rezept liegt am Empfang') && str_contains($o, 'tf-dringend'), 'Kommentar und dringend');
@@ -273,4 +279,40 @@ $o = aufruf($dir, '/telefon/statistik', 'statistik');
 check(str_contains($o, '#CODE=200') && !str_contains($o, 'nicht erreichbar'), 'Statistik mit Datenbank unter open_basedir');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin');
 check(str_contains($o, '#CODE=200') && str_contains($o, 'T2med-Telefonverzeichnis'), 'Einstellungen mit Verzeichnis unter open_basedir');
+// Rücksprache mit dem Arzt und Patient in T2med (Startseite, Entwurf A)
+$vz = new PDO("sqlite:$dir/daten/t2med/patienten.sqlite");
+$vz->exec("INSERT INTO patienten VALUES (1, 'p1', '4711', 'Max', 'Mustermann', '1970-01-01', 'max mustermann'), (2, 'p2', '4712', 'Maria', 'Mustermann', '1975-03-12', 'maria mustermann');
+    INSERT INTO telefone VALUES (1, '030 123456', '4930123456'), (2, '030 123456', '4930123456'); INSERT INTO meta VALUES ('anzahl', '2'), ('stand', '1');");
+$vz = null;
+foreach (glob("$dir/daten/kienzlefon/vorgaenge/{,erledigt/,papierkorb/}*", GLOB_BRACE) ?: [] as $f) if (is_file($f)) unlink($f);
+exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py, dirname(__DIR__) . '/kienzlefon', "$dir/daten/kienzlefon/telepraxis-public.pem", "$dir/daten/kienzlefon/vorgaenge"])), $aus, $rc);
+$personen = ['KIENZLE_PERSONEN' => rawurlencode(json_encode([['l' => 'admin', 'n' => 'Clara Beispiel', 'r' => ['vorgaenge']], ['l' => 'drbeispiel', 'n' => 'Dr. med. Erika Beispiel', 'r' => ['ruecksprache']],
+    ['l' => 'mfa2', 'n' => 'Anja Muster', 'r' => ['vorgaenge']]]))];
+$arzt = ['KIENZLE_BENUTZER' => 'drbeispiel'] + $personen;
+$id = '20261126_091400_000001';
+$o = aufruf($dir, '/telefon/', 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
+check($rc === 0 && str_contains($o, 'Rücksprache mit Arzt') && str_contains($o, '<option value="drbeispiel" selected>Dr. med. Erika Beispiel</option>') && !str_contains($o, 'value="mfa2"'), 'Rücksprache: nur Ärzte zur Wahl');
+check(str_contains($o, 'class="tf-patient"') && str_contains($o, 'Mustermann, Max') && str_contains($o, 'data-akte="4711"') && !str_contains($o, 'Mustermann, Maria') && str_contains($o, 'Telefonnummer, Name'), 'Patient über Nummer und Name eindeutig');
+check(!str_contains(aufruf($dir, '/telefon/', 'vorgaenge', 'benutzer', [], 0, $personen), 'class="tf-patient"'), 'Patientenkasten nur mit Recht patienten');
+$o = aufruf($dir, '/telefon/', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-ruecksprache', 'kienzle-csrf' => $csrf, 'id' => $id, 'an' => 'mfa2', 'frage' => 'x'], 0, $personen);
+check(str_contains($o, 'Bitte auswählen, an wen'), 'Rücksprache nur an Ärzte');
+$o = aufruf($dir, '/telefon/?bereich=neu&id=' . $id, 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-ruecksprache', 'kienzle-csrf' => $csrf, 'id' => $id, 'an' => 'drbeispiel', 'frage' => 'Impfung ohne Termin möglich?'], 0, $personen);
+check(str_contains($o, 'Zur Rücksprache an Dr. med. Erika Beispiel geschickt') && str_contains($o, 'Rücksprache<span class="n">1</span>'), 'Zur Rücksprache geschickt');
+$roh = (string)file_get_contents("$dir/daten/kienzlefon/vorgaenge/$id.stand.json") . (string)file_get_contents("$dir/daten/kienzlefon/vorgaenge/$id.kommentare");
+check(!str_contains($roh, 'Impfung') && str_contains($roh, '"ruecksprache"'), 'Frage nur verschlüsselt');
+$hin = json_decode((string)strstr(aufruf($dir, '/telefon/hinweise', 'ruecksprache', 'benutzer', [], 0, $arzt), "\n#CODE", true), true);
+check(($hin['hinweise'][0]['titel'] ?? '') === '1 Anliegen zur Rücksprache' && count($hin['hinweise']) === 1, 'Hinweis für den Arzt: ' . json_encode($hin));
+$o = aufruf($dir, '/telefon/', 'ruecksprache', 'benutzer', [], 0, $arzt);
+check(str_contains($o, 'Impfung ohne Termin möglich?') && str_contains($o, 'Zurück zur Bearbeitung') && !str_contains($o, '>Erledigt</button>') && !str_contains($o, '?bereich=neu"')
+    && str_contains($o, 'Start<span class="zaehler">1</span>'), 'Arzt sieht nur die Rücksprache');
+check(str_contains(aufruf($dir, '/telefon/', 'ruecksprache', 'benutzer', ['aktion' => 'vorgang-erledigt', 'kienzle-csrf' => $csrf, 'id' => $id], 0, $arzt), 'fehlt das Recht'), 'Arzt erledigt nicht selbst');
+$o = aufruf($dir, '/telefon/', 'ruecksprache', 'benutzer', ['aktion' => 'vorgang-zurueck', 'kienzle-csrf' => $csrf, 'id' => $id, 'antwort' => 'Ja, gern vormittags'], 0, $arzt);
+check(str_contains($o, 'Zurück zur Bearbeitung an admin.') && str_contains($o, 'Keine Anliegen zur Rücksprache'), 'Zurückgeschickt');
+check(str_contains(aufruf($dir, '/telefon/', 'ruecksprache', 'benutzer', ['aktion' => 'vorgang-zurueck', 'kienzle-csrf' => $csrf, 'id' => $id, 'antwort' => 'x'], 0, $arzt), 'fehlt das Recht'), 'Nur Anliegen zur Rücksprache');
+$hin = json_decode((string)strstr(aufruf($dir, '/telefon/hinweise', 'vorgaenge', 'benutzer', [], 0, $personen), "\n#CODE", true), true);
+check(($hin['hinweise'][0]['titel'] ?? '') === '1 Antwort auf eine Rücksprache', 'Hinweis „Antwort“ für die fragende Person');
+$o = aufruf($dir, '/telefon/?bereich=bearbeitung', 'vorgaenge', 'benutzer', [], 0, $personen);
+check(str_contains($o, '<strong>Antwort: </strong>Ja, gern vormittags') && str_contains($o, 'zurück zur Bearbeitung') && str_contains($o, '<strong>Rücksprache: </strong>Impfung ohne Termin'), 'Frage und Antwort in den Kommentaren');
+$hin = json_decode((string)strstr(aufruf($dir, '/telefon/hinweise', 'vorgaenge', 'benutzer', [], 0, $personen), "\n#CODE", true), true);
+check($hin === ['hinweise' => []], 'Antwort gesehen');
 echo "seiten.php (telefon): alles in Ordnung\n";

@@ -1,5 +1,13 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.47
+
+- **Neue Startseite „Anliegen“ (Entwurf A, Wahl des Nutzers):** oben eine Leiste mit Zustand der Anlage, Gesprächen, Warteschlange (alle 10 Sekunden neu) und „Nummer wählen“; links die Anliegen als Liste im Stil von Kasse und Signatur (Reiter Neu, In Bearbeitung, Rücksprache, Erledigt, Papierkorb; Suche nach Name oder Nummer; Filter nach Art), rechts das gewählte Anliegen mit „Zurückrufen“, „Erledigt“ und runden Knöpfen (Übernehmen, Dringend, Löschen mit Rückfrage). `/telefon/vorgaenge` zeigt dieselbe Seite.
+- **Weniger Knöpfe oben:** Start | Anrufe | Statistik | Einstellungen. Unter „Einstellungen“ stehen als Reiter Zustand der Anlage (neue Seite `/telefon/anlage`, früher die Startseite), Leitungen und Telefone, Rufgruppen und Sprachmenü. Wer keine Anliegen sehen darf, bekommt auf `/telefon/` weiter den Zustand der Anlage.
+- **Rücksprache mit dem Arzt:** „Rücksprache mit Arzt“ schickt ein Anliegen mit einer Frage an eine Person mit dem neuen Recht `ruecksprache` (oder einen Admin; Personenliste der Basis, `[web] personen = true`). Dort erscheint es im Reiter „Rücksprache“ und als Hinweis in der Seitenleiste; „Zurück zur Bearbeitung“ (mit freiwilliger Antwort) gibt es an die fragende Person zurück („Antwort“-Hinweis, bis sie es öffnet). Frage und Antwort stehen nur verschlüsselt in den Kommentaren, der Klartext-Stand enthält nur Anmeldenamen. Wer nur das Recht `ruecksprache` hat, sieht nur die an sich gerichteten Anliegen und darf nur antworten und kommentieren.
+- **Patient in T2med am Anliegen** (nach dem Vorbild der Middleware Kienzlefon-T2med von Thomas Kienzle): Treffer aus dem Telefonverzeichnis über Rückruf- und Anrufernummer (gemeinsame Nummern: alle Patienten), Vor-/Nachname und Geburtsdatum (auch „12. Mai 1985“); passen zwei Merkmale, wird der Patient als gefunden gezeigt, sonst alle Kandidaten zur Wahl; „Akte öffnen“ wie in der Suche. Es wird nur das lokale Verzeichnis gelesen, keine neue Abfrage an T2med (`Verzeichnis::passende`, `alleNachNummer`, `datum`). **Hinweis:** Das Verzeichnis selbst wird weiterhin per `GET /Patient` mit Seiten geladen; das ist laut T2med nicht dokumentiert und muss noch ersetzt werden.
+- Mit Tests und in der lokalen Vorschau (Chromium) geprüft, nicht auf der VM, nicht mit echtem T2med.
+
 ## 0.1.0-beta.46
 
 - Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.
