@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.45
+
+- **Fehler behoben: weiterhin einzelne Vorgänge „Technischer Fehler“ mit „No module named piper“.** Piper galt als eingerichtet, sobald seine Marke vorhanden war – auch wenn die zugehörige Python-Umgebung fehlte (etwa nach einem abgebrochenen „Piper einrichten“). Jetzt zählt Piper nur mit Marke **und** Umgebung als eingerichtet (Einstellungen, Öffnungszeiten-Abgleich, Startprogramm der Ansagen); „Piper einrichten“ setzt die Marke erst nach vollständiger Einrichtung.
+- Letzte Sicherung im Startprogramm der Ansagen: Kennt das Python, mit dem Piper gestartet würde, das Paket nicht, wird nichts erzeugt und kein Vorgang angelegt; die Meldung nennt „Piper einrichten“.
+- Zeigen die Einstellungen danach „Piper nicht geladen“, bitte „Piper einrichten“ erneut ausführen (oder einen Google-Schlüssel speichern, dann spricht Google).
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.44
 
 - **Fehler behoben: weiterhin Vorgang „Technischer Fehler“ mit „No module named piper“.** Seit beta.42 ließ sich „Ansagen erzeugen“ auch mit gewähltem, aber nicht eingerichtetem Piper starten, sobald ein Google-Schlüssel gespeichert war; erzeugt wurde dann trotzdem mit Piper. Jetzt prüft das Startprogramm der Ansagen selbst, für jeden Aufrufer (Knopf, Speichern im Sprachmenü, Öffnungszeiten): Mit Google-Schlüssel spricht Google, ohne jede Sprachausgabe bricht es mit einer klaren Meldung ab und legt keinen Vorgang mehr an.

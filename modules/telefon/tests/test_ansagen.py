@@ -172,9 +172,18 @@ class Whisper(unittest.TestCase):
         (kzf / 'google-tts.conf').write_text('API_KEY=nurtest\n')
         self.assertEqual(vorbereiten(), 'None')
         self.assertIn('engine = "google"', toml.read_text())
+        # Marke ohne Umgebung (abgebrochene Einrichtung) zählt nicht als eingerichtet: weiter Google, ohne Google Abbruch.
         (t / 'piper').mkdir()
         (t / 'piper' / 'bereit.json').write_text('{}')
         self.assertEqual(vorbereiten(), 'None')
+        self.assertIn('engine = "google"', toml.read_text())
+        (kzf / 'google-tts.conf').unlink()
+        self.assertIn('Piper ist nicht eingerichtet', vorbereiten())
+        (kzf / 'google-tts.conf').write_text('API_KEY=nurtest\n')
+        # Mit Umgebung gilt wieder die Auswahl; kennt das laufende Python das Paket nicht, wird trotzdem nicht erzeugt.
+        (t / 'piper' / 'venv' / 'bin').mkdir(parents=True)
+        (t / 'piper' / 'venv' / 'bin' / 'python').write_text('')
+        self.assertIn('unvollständig eingerichtet', vorbereiten())
         self.assertIn('engine = "piper"', toml.read_text())
 
     def test_fehlerbremse_meldet_gleichen_fehler_nur_einmal(self):

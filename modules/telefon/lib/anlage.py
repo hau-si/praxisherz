@@ -914,9 +914,15 @@ def toml_set(text: str, section: str, key: str, value) -> str:
     return text[:header.end()] + body + text[end:]
 
 
+def piper_bereit() -> bool:
+    """Piper eingerichtet **und** seine Python-Umgebung vorhanden. Die Marke allein genügt nicht: Fehlt die Umgebung (z. B. nach einem
+    abgebrochenen „Piper einrichten“), startet Kienzlefon Piper mit dem Python des Systems und scheitert („No module named piper“)."""
+    return (DATA / 'piper' / 'bereit.json').is_file() and (DATA / 'piper' / 'venv' / 'bin' / 'python').exists()
+
+
 def sprachausgabe_wirksam(gewaehlt: str, google: bool) -> str:
     """Piper ist gewählt, aber nicht eingerichtet, und ein Google-Schlüssel ist gespeichert: dann spricht Google (Wunsch des Nutzers)."""
-    return 'google' if gewaehlt == 'piper' and google and not (DATA / 'piper' / 'bereit.json').is_file() else gewaehlt
+    return 'google' if gewaehlt == 'piper' and google and not piper_bereit() else gewaehlt
 
 
 def kienzlefon_toml(c: dict) -> str:

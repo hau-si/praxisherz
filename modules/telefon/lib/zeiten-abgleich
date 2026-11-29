@@ -140,7 +140,7 @@ def sprachausgabe_abgleichen(config, load_config):
 
 def sprachausgabe_bereit(config) -> bool:
     """Piper wird erst auf Wunsch nachgeladen; ohne es scheitert jede Erzeugung („No module named piper“)."""
-    return config.tts.engine != 'piper' or (DATA / 'piper' / 'bereit.json').is_file()
+    return config.tts.engine != 'piper' or anlage.piper_bereit()
 
 
 def abgleich(heute: date | None = None) -> str:

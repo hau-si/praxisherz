@@ -95,7 +95,8 @@ def ansagen_vorbereiten(argv: list[str]) -> str | None:
         gewaehlt = str(json.loads((DATA / 'anlage.json').read_text(encoding='utf-8'))['kienzlefon']['tts'])
     except (OSError, ValueError, KeyError, TypeError):
         gewaehlt = ist
-    piper = (DATA / 'piper' / 'bereit.json').is_file()
+    # Marke und Umgebung (wie anlage.piper_bereit): die Marke allein kann von einer abgebrochenen Einrichtung stammen.
+    piper = (DATA / 'piper' / 'bereit.json').is_file() and (DATA / 'piper' / 'venv' / 'bin' / 'python').exists()
     google = bool(tts.get('google_konfig')) and Path(str(tts['google_konfig'])).is_file()
     wirksam = 'google' if gewaehlt == 'piper' and google and not piper else gewaehlt
     if wirksam != ist and wirksam in ('piper', 'google', 'kokoro'):
@@ -106,4 +107,9 @@ def ansagen_vorbereiten(argv: list[str]) -> str | None:
             wirksam = ist
     if wirksam == 'piper' and not piper:
         return 'Piper ist nicht eingerichtet und kein Google-Schlüssel gespeichert (Telefon → Einstellungen); keine Ansagen erzeugt.'
+    if wirksam == 'piper':
+        # Letzte Sicherung: Kienzlefon ruft Piper als „<dieses Python> -m piper“ auf. Kennt dieses Python das Paket nicht, gar nicht anfangen.
+        import importlib.util
+        if importlib.util.find_spec('piper') is None:
+            return 'Piper ist unvollständig eingerichtet (Paket fehlt). Bitte unter Telefon → Einstellungen „Piper einrichten“ erneut ausführen; keine Ansagen erzeugt.'
     return None
