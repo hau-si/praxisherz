@@ -183,7 +183,11 @@ class Whisper(unittest.TestCase):
         # Mit Umgebung gilt wieder die Auswahl; kennt das laufende Python das Paket nicht, wird trotzdem nicht erzeugt.
         (t / 'piper' / 'venv' / 'bin').mkdir(parents=True)
         (t / 'piper' / 'venv' / 'bin' / 'python').write_text('')
-        self.assertIn('unvollständig eingerichtet', vorbereiten())
+        # (Auf manchen Rechnern gibt es ein fremdes Paket „piper“; der Test stellt deshalb „Paket fehlt“ selbst her.)
+        r = subprocess.run([sys.executable, '-B', '-c', 'import importlib.util\nimportlib.util.find_spec = lambda name: None\n' + code, '--config', str(toml)],
+                           env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('unvollständig eingerichtet', r.stdout)
         self.assertIn('engine = "piper"', toml.read_text())
 
     def test_fehlerbremse_meldet_gleichen_fehler_nur_einmal(self):
