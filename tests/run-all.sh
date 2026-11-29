@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Alle Tests der Kienzle-Suite. Muss vor jedem Commit grün sein (AGENTS.md).
+# Alle Tests Praxisherz. Muss vor jedem Commit grün sein (AGENTS.md).
 #   bash tests/run-all.sh
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
@@ -21,7 +21,7 @@ for t in iso/tests/test_*.py; do python3 -B "$t"; done
 bash -n iso/bauen.sh
 
 step 'Python: Syntax und Stil'
-python_bins=(core/bin/kienzle-module core/bin/kienzle-modul-pruefen core/bin/kienzle-zertifikat core/bin/kienzle-web core/bin/kienzle-firewall core/bin/kienzle-update core/bin/kienzle-verbindungen core/bin/kienzle-ablage core/bin/kienzle-sicherung core/bin/kienzle-ueberblick core/bin/kienzle-drucker core/bin/kienzle-servername scripts/release-bauen scripts/release-signieren)
+python_bins=(core/bin/kienzle-module core/bin/kienzle-modul-pruefen core/bin/kienzle-zertifikat core/bin/kienzle-web core/bin/kienzle-firewall core/bin/kienzle-update core/bin/kienzle-lizenz core/bin/kienzle-verbindungen core/bin/kienzle-ablage core/bin/kienzle-sicherung core/bin/kienzle-ueberblick core/bin/kienzle-drucker core/bin/kienzle-servername scripts/release-bauen scripts/release-signieren)
 python3 -B -m py_compile core/lib/kienzle/*.py "${python_bins[@]}" tests/core/*.py tests/integration/*.py
 if command -v ruff >/dev/null; then
   ruff check --no-cache --select E,F,W,B --line-length 180 core tests "${python_bins[@]}"
@@ -30,7 +30,7 @@ else
 fi
 
 step 'PHP: Syntax'
-for f in core/php/*.php core/php/modul/*.php core/public/*.php core/bin/kienzle-admin core/bin/kienzle-tresor tests/php/*.php \
+for f in core/php/*.php core/php/modul/*.php core/public/*.php lizenzserver/*.php lizenzserver/src/*.php lizenzserver/public/*.php lizenzserver/tests/*.php core/bin/kienzle-admin core/bin/kienzle-tresor tests/php/*.php \
          modules/*/src/*.php modules/*/seiten/*.php modules/*/public/*.php modules/*/tests/*.php modules/*/lib/*.php; do
   [ -f "$f" ] || continue
   php -l "$f" >/dev/null || { php -l "$f"; exit 1; }
@@ -58,10 +58,14 @@ if command -v node >/dev/null; then
 fi
 
 step 'PHP: Basis (tests/php)'
-for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/firewall.php tests/php/updates.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php; do echo "-- $t"; php "$t"; done
+for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/zeiten.php; do echo "-- $t"; php "$t"; done
+
+step 'Lizenzserver (lizenzserver/tests)'
+php lizenzserver/tests/lizenzserver.php
+grep -Eq "^## $(cat lizenzserver/VERSION)\$" lizenzserver/RELEASE.md || { echo 'lizenzserver/RELEASE.md: Abschnitt für die Version fehlt'; exit 1; }
 
 step 'Modul Kasse (modules/kasse/tests)'
-for t in critical reader-cancel invoice t2med-invoice letterxpress letterdrucker auto-print settings tax goae-t2med cash transfer print-format mail-mime suite fhir-error startseite review discard goae-verzeichnis; do
+for t in critical reader-cancel invoice t2med-invoice letterxpress letterdrucker auto-print settings tax goae-t2med cash transfer print-format mail-mime suite fhir-error startseite review discard goae-verzeichnis signatur-ablage; do
   echo "-- $t"; php "modules/kasse/tests/$t.php"
 done
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/kasse/module.toml | head -1)" modules/kasse/VERSION || { echo 'modules/kasse/VERSION passt nicht zu module.toml'; exit 1; }
@@ -80,8 +84,8 @@ for h in modules/signatur/bin/*; do sh -n "$h"; done
 
 step 'Modul Telefon (modules/telefon/tests)'
 python3 -B -m py_compile modules/telefon/lib/anlage.py modules/telefon/lib/anrufername.agi modules/telefon/lib/telefon-ereignisse modules/telefon/lib/kfx/fax-dienst modules/telefon/lib/kfx/fax-empfangen \
-  modules/telefon/lib/kfx/kienzlefax-worker.py modules/telefon/lib/kfx/kfx_update_status.agi
-if command -v ruff >/dev/null; then ruff check --no-cache --select E,F,W,B --line-length 180 modules/telefon/lib/anlage.py modules/telefon/lib/anrufername.agi modules/telefon/lib/telefon-ereignisse modules/telefon/tests; fi
+  modules/telefon/lib/kfx/kienzlefax-worker.py modules/telefon/lib/kfx/kfx_update_status.agi modules/telefon/lib/zeiten-abgleich
+if command -v ruff >/dev/null; then ruff check --no-cache --select E,F,W,B --line-length 180 modules/telefon/lib/anlage.py modules/telefon/lib/zeiten-abgleich modules/telefon/lib/anrufername.agi modules/telefon/lib/telefon-ereignisse modules/telefon/tests; fi
 php modules/telefon/tests/telefon.php
 php modules/telefon/tests/seiten.php
 php modules/telefon/tests/t2med.php
@@ -103,6 +107,26 @@ php modules/fax/tests/fax.php
 php modules/fax/tests/seiten.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/fax/module.toml | head -1)" modules/fax/VERSION || { echo 'modules/fax/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/fax/bin/* modules/fax/printer/*; do sh -n "$h"; done
+
+step 'Modul Qualitätsmanagement (modules/qm/tests)'
+php modules/qm/tests/qm.php
+php modules/qm/tests/seiten.php
+grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/qm/module.toml | head -1)" modules/qm/VERSION || { echo 'modules/qm/VERSION passt nicht zu module.toml'; exit 1; }
+for h in modules/qm/bin/*; do sh -n "$h"; done
+
+step 'Modul Tasks (modules/tasks/tests)'
+php modules/tasks/tests/tasks.php
+php modules/tasks/tests/seiten.php
+grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/tasks/module.toml | head -1)" modules/tasks/VERSION || { echo 'modules/tasks/VERSION passt nicht zu module.toml'; exit 1; }
+for h in modules/tasks/bin/*; do sh -n "$h"; done
+
+step 'Modul Homepage (modules/homepage/tests)'
+php modules/homepage/tests/homepage.php
+php modules/homepage/tests/seiten.php
+php modules/homepage/tests/oeffnung.php
+php -l modules/homepage/wordpress/praxisherz-hinweise/praxisherz-hinweise.php >/dev/null
+grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/homepage/module.toml | head -1)" modules/homepage/VERSION || { echo 'modules/homepage/VERSION passt nicht zu module.toml'; exit 1; }
+for h in modules/homepage/bin/*; do sh -n "$h"; done
 
 step 'Arbeitsplatz-Starter (core/client/starter)'
 if command -v go >/dev/null; then (cd core/client/starter && go vet ./... && go test ./...); else echo 'go nicht installiert – Starter-Tests übersprungen.'; fi

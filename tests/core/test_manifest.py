@@ -125,6 +125,14 @@ class Grundregeln(Fehler):
         self.invalid(replace('label = "Beispiel-Liste ansehen"', 'label = "Beispiel-Liste ansehen"\nstufe = 2'),
                      'rights', 'unbekannter Schlüssel „stufe“')
 
+    def test_rechte_vorlage_mfa(self):
+        ok = manifest.check_text(replace('label = "Beispiel-Liste ansehen"', 'label = "Beispiel-Liste ansehen"\nmfa = true'))
+        self.assertEqual([(r['id'], r['mfa']) for r in ok['rights']], [('ansehen', True), ('bearbeiten', False)])
+        self.invalid(replace('label = "Beispiel-Liste ansehen"', 'label = "Beispiel-Liste ansehen"\nmfa = "ja"'), 'rights[1].mfa', 'true oder false')
+        for mid, soll in (('tasks', ['abhaken']), ('qm', ['lesen']), ('fax', ['senden', 'eingang', 'telefonbuch'])):
+            m = manifest.check_folder(ROOT / 'modules' / mid)
+            self.assertEqual([r['id'] for r in m['rights'] if r['mfa']], soll, mid)
+
     def test_pflichtabschnitte(self):
         self.invalid(drop_section('module'), 'module.toml', 'Abschnitt [module] fehlt')
         self.invalid(drop_section('system'), 'module.toml', 'Abschnitt [system] fehlt')
@@ -270,12 +278,21 @@ class Web(Fehler):
         up = 'upstream = "unix:/run/kienzle/beispiel/web.sock"'
         m = manifest.check_text(replace(up, up + '\nprotocol = "fastcgi"\nentry = "public/index.php"'))
         self.assertEqual(m['web'], {'path': '/beispiel', 'upstream': 'unix:/run/kienzle/beispiel/web.sock', 'protocol': 'fastcgi', 'entry': 'public/index.php',
-                          'einstellungen': None, 'uploads': False})
+                          'einstellungen': None, 'uploads': False, 'personen': False, 'hinweise': False})
         self.assertEqual(manifest.check_text(BEISPIEL)['web']['protocol'], 'http')
         self.invalid(replace(up, up + '\nprotocol = "fastcgi"'), 'web', '„entry“ fehlt')
         self.invalid(replace(up, up + '\nprotocol = "uwsgi"'), 'web.protocol')
         self.invalid(replace(up, up + '\nentry = "public/index.php"'), 'web.entry', 'nur mit')
         self.invalid(replace(up, up + '\nprotocol = "fastcgi"\nentry = "../x.php"'), 'web.entry')
+
+    def test_hinweise_fuer_die_startseite(self):
+        # [web] hinweise = true: Das Modul meldet der Startseite, was ansteht (GET <pfad>/hinweise); erst mit core_api 2.
+        up = 'upstream = "unix:/run/kienzle/beispiel/web.sock"'
+        self.assertFalse(manifest.check_text(BEISPIEL)['web']['hinweise'])
+        zwei = replace('core_api = "1"', 'core_api = "2"')
+        self.assertTrue(manifest.check_text(zwei.replace(up, up + '\nhinweise = true'))['web']['hinweise'])
+        self.invalid(replace(up, up + '\nhinweise = true'), 'web.hinweise', 'core_api')
+        self.invalid(zwei.replace(up, up + '\nhinweise = "ja"'), 'web.hinweise', 'true oder false')
 
     def test_alter_schluessel_web_starter_wird_angenommen(self):
         # Bereits installierte Module (z. B. Kasse vor der Umbenennung) tragen noch „starter = true“; die Basis darf sie deshalb nicht ablehnen.
@@ -285,14 +302,17 @@ class Web(Fehler):
 
     def test_startkontexte(self):
         fcgi = replace('upstream = "unix:/run/kienzle/beispiel/web.sock"\n', 'upstream = "unix:/run/kienzle/beispiel/web.sock"\nprotocol = "fastcgi"\nentry = "public/index.php"\n')
-        m = manifest.check_text(fcgi + '\n[[starters]]\nschema = "kienzle-beispiel"\nlabel = "Beispiel"\n')
-        self.assertEqual(m['starters'], [{'schema': 'kienzle-beispiel', 'label': 'Beispiel'}])
+        m = manifest.check_text(fcgi + '\n[[starters]]\nschema = "praxisherz-beispiel"\nlabel = "Beispiel"\n')
+        self.assertEqual(m['starters'], [{'schema': 'praxisherz-beispiel', 'label': 'Beispiel'}])
         self.assertEqual(manifest.check_text(BEISPIEL)['starters'], [])
-        self.invalid(fcgi + '\n[[starters]]\nschema = "Fremd"\nlabel = "x"\n', 'starters[1].schema', 'kienzle-')
-        self.invalid(fcgi + '\n[[starters]]\nschema = "kienzle-a"\nlabel = "x"\n[[starters]]\nschema = "kienzle-a"\nlabel = "y"\n', 'starters[2].schema', 'doppelt')
-        self.invalid(fcgi + '\n[[starters]]\nschema = "kienzle-a"\n', 'starters[1]', 'label')
-        self.invalid(BEISPIEL + '\n[[starters]]\nschema = "kienzle-a"\nlabel = "x"\n', 'starters', 'fastcgi')
-        self.invalid(drop_section('web', BEISPIEL) + '\n[[starters]]\nschema = "kienzle-a"\nlabel = "x"\n', 'starters', 'fastcgi')
+        m = manifest.check_text(fcgi + '\n[[starters]]\nschema = "praxisherz-beispiel"\nlabel = "Beispiel"\n')
+        self.assertEqual(m['starters'], [{'schema': 'praxisherz-beispiel', 'label': 'Beispiel'}])
+        self.invalid(fcgi + '\n[[starters]]\nschema = "Fremd"\nlabel = "x"\n', 'starters[1].schema', 'praxisherz-')
+        self.invalid(fcgi + '\n[[starters]]\nschema = "kienzle-a"\nlabel = "x"\n', 'starters[1].schema', 'praxisherz-')
+        self.invalid(fcgi + '\n[[starters]]\nschema = "praxisherz-a"\nlabel = "x"\n[[starters]]\nschema = "praxisherz-a"\nlabel = "y"\n', 'starters[2].schema', 'doppelt')
+        self.invalid(fcgi + '\n[[starters]]\nschema = "praxisherz-a"\n', 'starters[1]', 'label')
+        self.invalid(BEISPIEL + '\n[[starters]]\nschema = "praxisherz-a"\nlabel = "x"\n', 'starters', 'fastcgi')
+        self.invalid(drop_section('web', BEISPIEL) + '\n[[starters]]\nschema = "praxisherz-a"\nlabel = "x"\n', 'starters', 'fastcgi')
 
 
 class Firewall(Fehler):

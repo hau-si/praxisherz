@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+// Datumsangaben wie die Kasse (Zeitzone Europe/Berlin); sonst scheitert der Test zwischen 23 und 24 Uhr UTC.
+date_default_timezone_set('Europe/Berlin');
 // Startseite der Kasse: freie Eingabe ohne Patientenakte, Vorgang für eine Rechnung aus dem Eingang, Tageswerte, offene Rechnungen.
 require dirname(__DIR__) . '/src/bootstrap.php';
 use KienzleKasse\{App, Config, DocNumbers, Problem, Vorgaenge};
@@ -11,7 +13,7 @@ function rejects(callable $fn, string $message): void {
 }
 $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
 $v['app']['state_dir'] = sys_get_temp_dir() . '/ks-start-' . bin2hex(random_bytes(6));
-$v['app']['launcher_key'] = str_repeat('a', 64); $v['app']['encryption_key'] = str_repeat('b', 64);
+$v['app']['encryption_key'] = str_repeat('b', 64);
 $v['invoice_inbox'] = ['enabled' => true, 'key' => str_repeat('c', 64), 'max_age_days' => 14];
 $app = new App(new Config($v)); $app->db->migrate();
 function enter(App $app, string $url): array {
@@ -29,6 +31,9 @@ check($app->openInbox() === [], 'Eingang nicht leer');
 $stored = $app->storeInvoice(['number' => 'RE2026-0042', 'invoice_date' => date('Y-m-d'), 'amount_cents' => 4250, 'patient_name' => 'Erika Musterfrau', 'patient_birthdate' => '1980-04-12']);
 $open = $app->openInbox();
 check(count($open) === 1 && isset($open[0]['id']) && $open[0]['patient'] === 'Erika Musterfrau', 'Offene Rechnung fehlt in der Liste');
+// Hinweise für Seitenleiste und Startseite der Basis: nur die Zahl, kein Name.
+$hin = $app->hinweise('/kasse');
+check($hin === [['titel' => '1 offene Rechnung', 'text' => 'Im Rechnungseingang aus T2med', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => 1, 'ton' => true, 'link' => '/kasse/']] && !str_contains(json_encode($hin), 'Musterfrau'), 'Hinweis „offene Rechnung“: ' . json_encode($hin));
 rejects(fn() => $app->inboxVisit('nicht-hex'), 'Ungültige Rechnungsnummer akzeptiert');
 rejects(fn() => $app->inboxVisit(str_repeat('0', 32)), 'Unbekannte Rechnung akzeptiert');
 [$iv, $ib] = enter($app, $app->inboxVisit($open[0]['id'])['url']);
@@ -40,6 +45,8 @@ check($o['parked'] === false && $o['transfer'] === false && $o['received_at'] > 
 // Marken: zurückgestellt und überwiesen bleiben im Eingang, lassen sich setzen und wieder löschen.
 $app->inboxTag($open[0]['id'], 'parked', true);
 check($app->openInbox()[0]['parked'] === true && count($app->openInbox()) === 1, 'Zurückgestellte Rechnung verschwindet aus dem Eingang');
+check($app->hinweise('/kasse') === [], 'Zurückgestellte Rechnung zählt nicht als offen');
+check(str_contains((string)file_get_contents(dirname(__DIR__) . '/public/index.php'), "'/hinweise' => 'hinweise.php'") && str_contains((string)file_get_contents(dirname(__DIR__) . '/seiten/hinweise.php'), "Suite::can('kassieren')"), 'Adresse /kasse/hinweise nur mit dem Recht „kassieren“');
 $app->inboxTag($open[0]['id'], 'parked', false);
 check($app->openInbox()[0]['parked'] === false, 'Marke „zurückgestellt“ nicht löschbar');
 rejects(fn() => $app->inboxTag($open[0]['id'], 'unsinn', true), 'Unbekannte Marke akzeptiert');
@@ -160,4 +167,10 @@ check(str_starts_with($xlsx, 'PK') && strlen($xlsx) > 1000, 'Excel-Liste ungült
 check(str_starts_with($vg->workbook('tag', date('Y-m-d'), 'igel', 'cash'), 'PK') && str_starts_with($vg->workbook('tag', date('Y-m-d'), 't2med', 'card'), 'PK'), 'Excel mit Filter Zahlungsart fehlerhaft');
 check(isset($byNum['RE2026-0050']['net_cents'], $byNum['RE2026-0050']['vat_cents']), 'Netto/MwSt. fehlen in den Vorgängen');
 check($vg->filename('monat', '2026-03-05') === 'Vorgaenge-2026-03.xlsx', 'Dateiname falsch');
+// Meldungen erscheinen an der Stelle, nicht als Browser-Fenster; technische Angaben stehen hinter „Details“.
+foreach (['start.js', 'vorgaenge.js'] as $js) {
+    $quelle = (string)file_get_contents(dirname(__DIR__) . '/public/assets/' . $js);
+    check(!preg_match('/\\balert\\(/', $quelle) && str_contains($quelle, 'function meldung(text, ok = false)') && str_contains($quelle, "s.textContent = 'Details'"), "$js: Meldung an der Stelle statt alert()");
+}
+check(!preg_match('/\\balert\\(/', (string)file_get_contents(dirname(__DIR__) . '/public/assets/app.js')), 'app.js ohne alert()');
 echo "Startseite der Kasse: ok\n";

@@ -1,0 +1,14 @@
+# Praxisherz: Lizenz beim Lizenzserver prüfen (geprüft wird monatlich; der Dienst sieht täglich nach, ob es fällig ist).
+[Unit]
+Description=Praxisherz Lizenz prüfen
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/kienzle/core/current/bin/kienzle-lizenz pruefen
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/kienzle/lizenz /etc/kienzle/lizenz

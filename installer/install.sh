@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Kienzle-Suite: Installer der Basis für Ubuntu Server 26.04 LTS.
+# Praxisherz: Installer der Basis für Ubuntu Server 26.04 LTS.
 #
 #   sudo bash installer/install.sh                         (Erstinstallation; Name und Praxis danach im Webinterface)
-#   sudo bash installer/install.sh --name kienzle.praxis.internal [--name 192.0.2.10] [--praxis "Praxis Dr. Muster"]
+#   sudo bash installer/install.sh --name praxisherz [--name 192.0.2.10] [--praxis "Praxis Dr. Muster"]
 #   sudo bash installer/install.sh --wiederherstellen     (neue VM nach Totalausfall: alles aus der Sicherung holen)
 #   sudo bash installer/install.sh --admin-reset NAME     (Admin-Zugang an der Konsole zurücksetzen, wie kienzle-admin)
 #   sudo bash installer/install.sh --kanal beta           (Update-Kanal festlegen: stabil oder beta)
@@ -11,7 +11,25 @@
 # Richtet ein: Anmeldung, Zertifizierungsstelle, nginx/php-fpm, Firewall, Updater, Verbindungen, Sicherung, CUPS und Samba
 # als Druckserver, automatische Sicherheitsupdates, AppArmor-Ergänzungen der Module, Einrichtungs-Überblick.
 # Anleitung: docs/INSTALLATION.md. Für eine unbeaufsichtigte Installation: installer/autoinstall.yaml.
-set -euo pipefail
+set -Eeuo pipefail
+
+# Bricht ein Schritt ab, sagt das Skript, wo und was als Nächstes zu tun ist (statt nur die Meldung des gescheiterten Befehls zu zeigen).
+schritt='Vorbereitung'
+abbruch() {
+  local code=$? zeile=$1
+  # Nur im Hauptskript melden: In Befehlsersetzungen ($(…), <(…)) bleibt alles wie ohne diese Meldung.
+  [ "$BASHPID" = "$$" ] || return 0
+  trap - ERR
+  {
+    echo
+    echo "ABGEBROCHEN im Schritt: $schritt (Zeile $zeile, Fehler $code)."
+    echo 'Die Meldungen direkt darüber nennen die Ursache. Häufig sind es: keine Internetverbindung, Paketquelle nicht erreichbar,'
+    echo 'zu wenig Speicherplatz oder ein gleichzeitig laufender Paketvorgang.'
+    echo 'Nach dem Beheben einfach erneut starten; Vorhandenes bleibt erhalten:  sudo bash installer/install.sh'
+  } >&2
+  exit "$code"
+}
+trap 'abbruch $LINENO' ERR
 
 here=$(cd -- "$(dirname -- "$0")/.." && pwd)
 # Aus dem Repository: Programm in core/. Aus einem installierten Versionsordner (Rücksprung): Programm direkt in $here.
@@ -38,7 +56,7 @@ done
 [ "$EUID" -eq 0 ] || { echo 'Bitte mit sudo ausführen.'; exit 1; }
 . /etc/os-release
 if [ "${ID:-}" != ubuntu ] || [ "${VERSION_ID:-}" != 26.04 ]; then
-  echo "Die Kienzle-Suite unterstützt nur Ubuntu Server 26.04 LTS (gefunden: ${PRETTY_NAME:-unbekannt})."; exit 1
+  echo "Praxisherz unterstützt nur Ubuntu Server 26.04 LTS (gefunden: ${PRETTY_NAME:-unbekannt})."; exit 1
 fi
 [ -n "$nosystemd" ] || command -v systemctl >/dev/null || { echo 'systemd wird benötigt.'; exit 1; }
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$ ]] || { echo 'core/VERSION ungültig.'; exit 1; }
@@ -57,14 +75,14 @@ fi
 
 conf=/etc/kienzle/core/core.json
 if [ -n "$restore" ] && [ -f /var/lib/kienzle/core/core.sqlite ]; then
-  echo 'Auf diesem Server ist die Suite schon eingerichtet. Wiederherstellen nur auf einer frischen VM.'; exit 2
+  echo 'Auf diesem Server ist Praxisherz schon eingerichtet. Wiederherstellen nur auf einer frischen VM.'; exit 2
 fi
 if [ ${#names[@]} -eq 0 ] && [ -z "$restore" ]; then
   if [ -f "$conf" ]; then
     mapfile -t names < <(python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))["hostnames"]))' "$conf")
   else
     # Erstinstallation ohne Angaben: Rechnername und alle IPv4-Adressen der VM. Den endgültigen Namen legt ein Admin
-    # danach unter Verwaltung → Server fest (dort auch Praxisname); das Zertifikat wird dann neu ausgestellt.
+    # danach unter Einrichtung → Server fest (dort auch Praxisname); das Zertifikat wird dann neu ausgestellt.
     # Zuerst die IP-Adressen: Unter ihnen erreichen die Arbeitsplätze den Server sicher schon jetzt (Einrichtungslink).
     for ip in $(hostname -I 2>/dev/null); do
       if [[ $ip =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] && [[ ! $ip =~ ^127\. ]]; then names+=("$ip"); fi
@@ -91,7 +109,20 @@ wait_apt() {
   done
   echo 'Paketsperre nach 10 Minuten noch belegt.'; return 1
 }
-echo "== Kienzle-Suite Basis $version"
+schritt="Praxisherz Basis $version"; echo "== Praxisherz Basis $version"
+# Vorab: Erreicht der Server die Paketquellen? Ohne Internet scheitern die nächsten Schritte mit schwer lesbaren Meldungen.
+netz_pruefen() {
+  local host
+  for host in archive.ubuntu.com security.ubuntu.com; do
+    if timeout 8 bash -c "exec 3<>/dev/tcp/$host/80" 2>/dev/null; then return 0; fi
+  done
+  return 1
+}
+if ! netz_pruefen; then
+  echo 'Hinweis: Die Paketquellen von Ubuntu sind von diesem Server aus nicht erreichbar.'
+  echo '  Bitte prüfen: Netzwerkkabel, Adresse per DHCP (ip -br a), Namensauflösung (resolvectl status), Proxy oder Firewall der Praxis.'
+  echo '  Die Installation versucht es trotzdem; fehlen Pakete, bricht sie gleich mit einer Meldung ab.'
+fi
 wait_apt
 DEBIAN_FRONTEND=noninteractive apt-get update -q
 wait_apt
@@ -104,23 +135,23 @@ phpfpm=/usr/sbin/php-fpm$phpv
 [ -x "$phpfpm" ] || { echo "php-fpm für PHP $phpv fehlt."; exit 1; }
 php -r 'exit(function_exists("sodium_crypto_secretbox") && defined("PASSWORD_ARGON2ID") ? 0 : 1);' || { echo 'PHP ohne libsodium/Argon2.'; exit 1; }
 
-echo '== Uhrzeit'
+schritt='Uhrzeit'; echo '== Uhrzeit'
 # Authenticator-Codes brauchen die richtige Uhrzeit. Zeitsynchronisation an, Zeitzone der Praxis (falls noch UTC).
 if [ -z "$nosystemd" ] && command -v timedatectl >/dev/null; then
   case "$(timedatectl show -p Timezone --value 2>/dev/null)" in Etc/UTC|UTC|'') timedatectl set-timezone Europe/Berlin || true ;; esac
   timedatectl set-ntp true >/dev/null 2>&1 || true
   for _ in $(seq 1 20); do [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = yes ] && break; sleep 1; done
   if [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = yes ]; then echo "Uhrzeit synchronisiert: $(date '+%d.%m.%Y %H:%M:%S')"
-  else echo "Hinweis: Uhrzeit nicht synchronisiert (Server: $(date '+%d.%m.%Y %H:%M:%S')). Bei der Einrichtung der Authenticator-App bietet die Suite an, die Uhr zu stellen."; fi
+  else echo "Hinweis: Uhrzeit nicht synchronisiert (Server: $(date '+%d.%m.%Y %H:%M:%S')). Bei der Einrichtung der Authenticator-App bietet Praxisherz an, die Uhr zu stellen."; fi
 fi
-echo '== Benutzer und Ordner'
+schritt='Benutzer und Ordner'; echo '== Benutzer und Ordner'
 id ks-core >/dev/null 2>&1 || useradd --system --home-dir /var/lib/kienzle/core --no-create-home --shell /usr/sbin/nologin ks-core
 id ks-ablage >/dev/null 2>&1 || useradd --system --home-dir /var/lib/kienzle/ablage --no-create-home --shell /usr/sbin/nologin ks-ablage
 id ks-nachrichten >/dev/null 2>&1 || useradd --system --home-dir /var/lib/kienzle/nachrichten --no-create-home --shell /usr/sbin/nologin ks-nachrichten
 install -d -m 0755 -o root -g root /etc/kienzle /var/lib/kienzle /opt/kienzle /opt/kienzle/core /opt/kienzle/core/releases
 install -d -m 0750 -o root -g ks-core /etc/kienzle/core
 install -d -m 0700 -o ks-core -g ks-core /var/lib/kienzle/core /var/lib/kienzle/core/anfragen
-install -d -m 0755 -o root -g root /var/lib/kienzle/firewall /var/lib/kienzle/update /var/lib/kienzle/verbindungen
+install -d -m 0755 -o root -g root /var/lib/kienzle/firewall /var/lib/kienzle/update /var/lib/kienzle/lizenz /var/lib/kienzle/verbindungen
 install -d -m 0755 -o root -g root /etc/kienzle/verbindungen /etc/kienzle/verbindungen/module /etc/kienzle/schluessel /var/spool/kienzle /var/spool/kienzle/ablage
 install -d -m 0755 -o ks-ablage -g ks-ablage /var/lib/kienzle/ablage
 install -d -m 0755 -o root -g root /var/spool/kienzle/nachrichten
@@ -128,7 +159,7 @@ install -d -m 0700 -o ks-nachrichten -g ks-nachrichten /var/lib/kienzle/nachrich
 install -d -m 0700 -o root -g root /etc/kienzle/sicherung /var/cache/kienzle-sicherung
 install -d -m 0755 -o root -g root /var/lib/kienzle/sicherung /var/lib/kienzle/ueberblick /var/lib/kienzle/servername /var/lib/kienzle/module /etc/kienzle/module
 install -d -m 0700 -o ks-ablage -g ks-ablage /var/lib/kienzle/ablage/.ssh
-# Eigener SSH-Schlüssel des Netzwerkspeicher-Dienstes (für SFTP-Ziele; der öffentliche Teil steht unter Verwaltung → Verbindungen).
+# Eigener SSH-Schlüssel des Netzwerkspeicher-Dienstes (für SFTP-Ziele; der öffentliche Teil steht unter Einrichtung → Verbindungen).
 if [ ! -f /var/lib/kienzle/ablage/.ssh/id_ed25519 ] && command -v ssh-keygen >/dev/null; then
   runuser -u ks-ablage -- ssh-keygen -q -t ed25519 -N '' -C "ks-ablage@$(hostname)" -f /var/lib/kienzle/ablage/.ssh/id_ed25519
 fi
@@ -139,7 +170,7 @@ tmp=$(mktemp -d /opt/kienzle/core/releases/.neu.XXXXXX)
 cp -r -- "$src/." "$tmp/"
 # Installer mit ablegen: Damit kann der Updater später auf genau diese Version zurückspringen.
 rm -rf -- "$tmp/installer"; mkdir "$tmp/installer"; cp -r -- "$here/installer/." "$tmp/installer/"
-# Mitgelieferte Module (ohne Beispielmodul): installierbar über Verwaltung → Module.
+# Mitgelieferte Module (ohne Beispielmodul): installierbar über Einrichtung → Module.
 if [ "$src" != "$here" ] && [ -d "$here/modules" ]; then
   rm -rf -- "$tmp/modules"; mkdir "$tmp/modules"
   for m in "$here"/modules/*/; do
@@ -168,7 +199,7 @@ if [ -n "$restore" ]; then
   chown -R ks-core:ks-core /var/lib/kienzle/core
 fi
 
-echo '== Einstellungen und Schlüssel'
+schritt='Einstellungen und Schlüssel'; echo '== Einstellungen und Schlüssel'
 python3 - "$conf" "$practice" "${names[@]}" <<'PY'
 import json, os, sys
 path, practice, names = sys.argv[1], sys.argv[2], sys.argv[3:]
@@ -194,11 +225,18 @@ install -d -m 0755 -o root -g root /etc/kienzle/release-keys
 find /etc/kienzle/release-keys -maxdepth 1 -name '*.pem' -delete
 for key in "$here"/installer/release-keys/*.pem; do [ -f "$key" ] && install -m 0644 -o root -g root "$key" /etc/kienzle/release-keys/; done
 
-echo '== Zertifikat'
+# Lizenzprüfung (docs/LIZENZ.md): Adresse des Lizenzservers und dessen öffentliche Schlüssel. Ohne beides ist die Prüfung aus.
+# Der eingetragene Lizenzschlüssel (schluessel) und die Server-Kennung (server-id) bleiben erhalten.
+install -d -m 0755 -o root -g root /etc/kienzle/lizenz /etc/kienzle/lizenz/keys
+find /etc/kienzle/lizenz/keys -maxdepth 1 -name '*.pem' -delete
+for key in "$here"/installer/lizenz/keys/*.pem; do [ -f "$key" ] && install -m 0644 -o root -g root "$key" /etc/kienzle/lizenz/keys/; done
+if [ -f "$here/installer/lizenz/server.json" ]; then install -m 0644 -o root -g root "$here/installer/lizenz/server.json" /etc/kienzle/lizenz/server.json; fi
+
+schritt='Zertifikat'; echo '== Zertifikat'
 /opt/kienzle/core/current/bin/kienzle-zertifikat einrichten
 
 vorlagen=/opt/kienzle/core/current/installer/vorlagen
-echo '== Drucken: CUPS und Samba'
+schritt='Drucken: CUPS und Samba'; echo '== Drucken: CUPS und Samba'
 # Feste Vorlagen der Basis. Erst prüfen (cupsd -t, testparm), dann die bisherige Datei einmalig sichern und ersetzen;
 # startet der Dienst danach nicht, kommt die vorige Datei zurück. (Vorgehen aus terminzettel/install.py.)
 install -d -m 0700 -o root -g root /etc/kienzle/original
@@ -227,12 +265,12 @@ put_conf "$vorlagen/smb.conf" /etc/samba/smb.conf smbd.service testparm -s --sup
 install -d -m 1777 /var/spool/samba
 if [ -n "$nosystemd" ]; then for e in "${conf_changed[@]}"; do rm -f -- "${e#*:}.kienzle-vorher"; done; fi
 
-echo '== Automatische Sicherheitsupdates'
+schritt='Automatische Sicherheitsupdates'; echo '== Automatische Sicherheitsupdates'
 # Nur die Sicherheitsquelle der Distribution, kein automatischer Neustart (übernommen aus kienzle-suite-beta).
 if ! grep -rqs 'APT::Periodic::Unattended-Upgrade' /etc/apt/apt.conf.d/; then
   printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > /etc/apt/apt.conf.d/20auto-upgrades
 fi
-printf '// Kienzle-Suite: Neustarts plant die Praxis selbst.\nUnattended-Upgrade::Automatic-Reboot "false";\n' > /etc/apt/apt.conf.d/52kienzle-unattended
+printf '// Praxisherz: Neustarts plant die Praxis selbst.\nUnattended-Upgrade::Automatic-Reboot "false";\n' > /etc/apt/apt.conf.d/52kienzle-unattended
 
 if [ -n "$kanal" ]; then
   python3 - "$kanal" <<'PY'
@@ -252,7 +290,7 @@ PY
   echo "Update-Kanal: $kanal"
 fi
 
-echo '== Dienste'
+schritt='Dienste'; echo '== Dienste'
 vorlagen=/opt/kienzle/core/current/installer/vorlagen
 install -m 0644 "$vorlagen/tmpfiles-kienzle.conf" /etc/tmpfiles.d/kienzle.conf
 if [ -n "$nosystemd" ]; then
@@ -266,6 +304,7 @@ install -m 0644 "$vorlagen/kienzle-zertifikat.service" "$vorlagen/kienzle-zertif
   "$vorlagen/kienzle-firewall.path" "$vorlagen/kienzle-firewall-anwenden.service" "$vorlagen/kienzle-firewall.service" \
   "$vorlagen/kienzle-update.path" "$vorlagen/kienzle-update-anwenden.service" "$vorlagen/kienzle-update-pruefen.service" \
   "$vorlagen/kienzle-update-pruefen.timer" "$vorlagen/kienzle-update-start.service" \
+  "$vorlagen/kienzle-lizenz.path" "$vorlagen/kienzle-lizenz-anwenden.service" "$vorlagen/kienzle-lizenz.service" "$vorlagen/kienzle-lizenz.timer" \
   "$vorlagen/kienzle-verbindungen.path" "$vorlagen/kienzle-verbindungen-anwenden.service" "$vorlagen/kienzle-ablage.service" "$vorlagen/kienzle-ablage.timer" "$vorlagen/kienzle-ablage-lauschen.service" "$vorlagen/kienzle-ablage-lauschen.timer" \
   "$vorlagen/kienzle-nachrichten.service" "$vorlagen/kienzle-nachrichten.timer" \
   "$vorlagen/kienzle-sicherung.path" "$vorlagen/kienzle-sicherung-anwenden.service" "$vorlagen/kienzle-sicherung.service" "$vorlagen/kienzle-sicherung.timer" \
@@ -276,20 +315,22 @@ install -m 0644 "$vorlagen/kienzle-zertifikat.service" "$vorlagen/kienzle-zertif
   /etc/systemd/system/
 chmod 0644 /etc/systemd/system/kienzle-core-php.service
 
-# nginx: nur die Suite. Die Beispielseite der Distribution wird abgeschaltet (nur der mitgelieferte Verweis).
+# nginx: nur Praxisherz. Die Beispielseite der Distribution wird abgeschaltet (nur der mitgelieferte Verweis).
 if [ -L /etc/nginx/sites-enabled/default ] && [ "$(readlink /etc/nginx/sites-enabled/default)" = /etc/nginx/sites-available/default ]; then
   rm -f /etc/nginx/sites-enabled/default
 fi
 # Modulverzeichnis aus den installierten Modulen (ohne Module: nur die Basis).
 KIENZLE_NGINX_RELOAD="" /opt/kienzle/core/current/bin/kienzle-web module || KIENZLE_NGINX_RELOAD="" /opt/kienzle/core/current/bin/kienzle-web neu
 /opt/kienzle/core/current/bin/kienzle-verbindungen verteilen
+# Stand der Lizenz für das Webinterface ablegen (ohne Lizenzserver: „nicht eingerichtet“). Ein Fehler hält die Installation nicht auf.
+/opt/kienzle/core/current/bin/kienzle-lizenz pruefen || true
 if [ -z "$nosystemd" ]; then
   systemctl daemon-reload
   # Der php-fpm-Dienst der Distribution (Pool www-data) wird nicht gebraucht.
   systemctl disable --now "php$phpv-fpm.service" >/dev/null 2>&1 || true
   systemctl enable --now kienzle-core-php.service kienzle-zertifikat.timer kienzle-firewall.path
   systemctl enable kienzle-firewall.service kienzle-update-start.service
-  systemctl enable --now kienzle-update.path kienzle-update-pruefen.timer kienzle-verbindungen.path kienzle-ablage.timer kienzle-ablage-lauschen.timer kienzle-nachrichten.timer kienzle-sicherung.path kienzle-sicherung.timer kienzle-ueberblick.path kienzle-ueberblick.timer kienzle-drucker.path kienzle-drucker.timer kienzle-servername.path kienzle-neustart.path kienzle-module.path kienzle-module-pruefen.timer
+  systemctl enable --now kienzle-update.path kienzle-update-pruefen.timer kienzle-lizenz.path kienzle-lizenz.timer kienzle-verbindungen.path kienzle-ablage.timer kienzle-ablage-lauschen.timer kienzle-nachrichten.timer kienzle-sicherung.path kienzle-sicherung.timer kienzle-ueberblick.path kienzle-ueberblick.timer kienzle-drucker.path kienzle-drucker.timer kienzle-servername.path kienzle-neustart.path kienzle-module.path kienzle-module-pruefen.timer
   # Druckserver: CUPS und smbd; nmbd (NetBIOS) und der AD-Dienst werden nicht gebraucht.
   systemctl disable --now nmbd.service samba-ad-dc.service >/dev/null 2>&1 || true
   systemctl enable avahi-daemon.service cups.service smbd.service >/dev/null 2>&1 || true
@@ -303,7 +344,7 @@ if [ -z "$nosystemd" ]; then
   done
   systemctl start avahi-daemon.service cups.service smbd.service >/dev/null 2>&1 || true
   if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q 'Status: active'; then
-    echo 'Hinweis: ufw ist aktiv. Die Firewall der Suite (Verwaltung → Firewall) arbeitet unabhängig davon; bitte nur eine von beiden verwenden.'
+    echo 'Hinweis: ufw ist aktiv. Die Firewall von Praxisherz (Einrichtung → Sicherheit → Firewall) arbeitet unabhängig davon; bitte nur eine von beiden verwenden.'
   fi
   systemctl restart kienzle-core-php.service
   # Modul-Dienste (php-fpm) neu starten, sonst liefern sie nach einem Basis-Update noch den alten Rahmen (Seitenleiste) aus dem Zwischenspeicher.
@@ -320,16 +361,17 @@ if [ -z "$nosystemd" ]; then
 fi
 
 echo
-echo "Kienzle-Suite Basis $version ist installiert: https://${names[0]}/"
+echo "Praxisherz Basis $version ist installiert: https://${names[0]}/"
+echo 'Arbeitsplätze einrichten (Paket je PC, Zertifikat von Hand): https://'"${names[0]}"'/hilfe/arbeitsplatz'
 echo 'Zertifizierungsstelle für die Arbeitsplätze: https://'"${names[0]}"'/ca.crt'
 echo "Einrichtungs-Überblick: https://${names[0]}/verwaltung/einrichtung"
 echo "Fingerabdruck zum Vergleich: $(/opt/kienzle/core/current/bin/kienzle-zertifikat status | sed -n 's/^CA (SHA-256): //p')"
 if [ -n "$auto_names" ]; then
   echo "Erreichbar unter: ${names[*]}. Den endgültigen Namen (für Passkeys nötig) und den Praxisnamen bitte unter"
-  echo "Verwaltung → Server festlegen."
+  echo "Einrichtung → Server festlegen."
 fi
 /opt/kienzle/core/current/bin/kienzle-ueberblick sammeln >/dev/null || echo 'Hinweis: Einrichtungs-Überblicke der Module nicht lesbar.'
-/opt/kienzle/core/current/bin/kienzle-module pruefen --sofort >/dev/null 2>&1 || true   # Angebot für Verwaltung → Module (GitHub darf fehlen)
+/opt/kienzle/core/current/bin/kienzle-module pruefen --sofort >/dev/null 2>&1 || true   # Angebot für Einrichtung → Module (GitHub darf fehlen)
 if [ -n "$admin_reset" ]; then /opt/kienzle/core/current/bin/kienzle-admin zuruecksetzen "$admin_reset"; fi
 if [ -n "$nosystemd" ] || [ -n "$update" ]; then exit 0; fi
 if ! /opt/kienzle/core/current/bin/kienzle-admin benutzer 2>/dev/null | grep -q 'Basis-Admin'; then

@@ -181,10 +181,18 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
     check($b->get('/verwaltung/benutzer')->status === 200, 'Verwaltung direkt nach Anmeldung nicht erreichbar');
     $page = $b->get('/verwaltung/benutzer')->body;
     check(str_contains($page, 'Gruppen</h2>') && str_contains($page, 'Benutzer</h2>'), 'Benutzer und Gruppen nicht auf einer Seite');
-    check(str_contains($b->get('/verwaltung/praxis')->body, 'Kontodaten für Überweisungen'), 'Seite Praxis fehlt');
+    // Entwurf C: Benutzerliste, Gruppen als Kacheln darunter, „Benutzer anlegen“ und „Gruppe hinzufügen“ oben rechts.
+    check(str_contains($page, 'class="benutzer-zeile" href="/verwaltung/benutzer/') && str_contains($page, 'class="card gruppen-kachel" href="/verwaltung/gruppen?name=MFA"')
+        && str_contains($page, 'href="/verwaltung/benutzer/neu">') && str_contains($page, 'href="/verwaltung/gruppen?neu=1">'), 'Benutzer und Gruppen: Liste, Kacheln oder Knöpfe oben fehlen');
+    $g1 = $b->get('/verwaltung/gruppen?name=MFA')->body;
+    check(str_contains($g1, ' MFA</h2>') && !str_contains($g1, ' Arzt</h2>') && !str_contains($g1, 'Neue Gruppe</h2>'), 'Einzelne Gruppe');
+    $g2 = $b->get('/verwaltung/gruppen?neu=1')->body;
+    check(str_contains($g2, 'Neue Gruppe</h2>') && !str_contains($g2, ' MFA</h2>'), 'Gruppe hinzufügen');
+    check(str_contains($b->get('/verwaltung/praxis?bereich=konto')->body, 'Kontodaten für Überweisungen'), 'Seite Praxis fehlt');
+    check(str_contains($b->get('/verwaltung/praxis')->body, 'href="/verwaltung/praxis?bereich=konto"') && str_contains($b->get('/verwaltung/praxis')->body, 'href="/verwaltung/praxis" aria-current="page"'), 'Praxis: Reiter fehlen');
     check($b->post('/verwaltung/praxis', ['aktion' => 'konto', 'holder' => 'Praxis Beispiel', 'iban' => 'DE02 1203 0000 0000 2020 52'])->status === 422, 'falsche IBAN angenommen');
-    check($b->post('/verwaltung/praxis', ['aktion' => 'konto', 'holder' => 'Praxis Beispiel', 'iban' => 'DE02 1203 0000 0000 2020 51'])->status === 200 && str_contains($b->get('/verwaltung/praxis')->body, 'DE02 1203 0000 0000 2020 51'), 'Kontodaten nicht gespeichert');
-    check($b->post('/verwaltung/praxis', ['aktion' => 'steuer', 'tax_id' => '12/345/67890', 'small_business' => '1'])->status === 200 && str_contains($b->get('/verwaltung/praxis')->body, '12/345/67890'), 'Steuerangaben nicht gespeichert');
+    check($b->post('/verwaltung/praxis', ['aktion' => 'konto', 'holder' => 'Praxis Beispiel', 'iban' => 'DE02 1203 0000 0000 2020 51'])->status === 200 && str_contains($b->get('/verwaltung/praxis?bereich=konto')->body, 'DE02 1203 0000 0000 2020 51'), 'Kontodaten nicht gespeichert');
+    check($b->post('/verwaltung/praxis', ['aktion' => 'steuer', 'tax_id' => '12/345/67890', 'small_business' => '1'])->status === 200 && str_contains($b->get('/verwaltung/praxis?bereich=steuer')->body, '12/345/67890'), 'Steuerangaben nicht gespeichert');
     check(Connections::phone('0151 123 456 78') === '+4915112345678' && Connections::phone('0049 151 12345678') === '+4915112345678' && Connections::phone('+43 660 1234567') === '+436601234567', 'Handynummer nicht normalisiert');
     try { Connections::phone('12345'); check(false, 'zu kurze Nummer angenommen'); } catch (\Kienzle\Core\Problem $e) { }
     $fake = ['token_hash' => 'sms-test'];
@@ -204,6 +212,15 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
     check(substr_count($upd, '<div') === substr_count($upd, '</div') && substr_count($upd, '<section') === substr_count($upd, '</section'), 'Updates-Seite: ungleich viele öffnende und schließende Tags');
     $home = $b->get('/')->body;
     check(str_contains($home, 'todo-dot'), 'Keine blaue Markierung für offene Schritte im Menü');
+    // Offene Punkte (Entwurf A mit Zahl): Zahl in der Seitenleiste, Kasten auf der Seite mit Erklärung und „Erledigt“ an Ort und Stelle.
+    check(preg_match('#<span class="todo-dot todo-zahl" title="\\d+ Punkte? noch offen[^"]*">\\d+</span>#', $home) === 1, 'Seitenleiste: Anzahl offener Punkte fehlt');
+    $ap = $b->get('/hilfe/arbeitsplatz')->body;
+    check(str_contains($ap, 'class="offen-kasten"') && str_contains($ap, 'Auf dieser Seite noch offen (') && str_contains($ap, 'name="punkt" value="name"') && str_contains($ap, 'name="zurueck" value="/hilfe/arbeitsplatz"')
+        && str_contains($ap, 'href="/hilfe/arbeitsplatz#name">Zeigen</a>'), 'Kasten „Auf dieser Seite noch offen“ fehlt oder ohne Erledigt/Zeigen');
+    $r = $b->post('/verwaltung/einrichtung', ['aktion' => 'bestaetigen', 'punkt' => 'name', 'erledigt' => '1', 'zurueck' => '/hilfe/arbeitsplatz']);
+    check($r->header('Location') === '/hilfe/arbeitsplatz' && !str_contains($b->get('/hilfe/arbeitsplatz')->body, 'name="punkt" value="name"'), 'Erledigt im Kasten: zurück auf die Seite, Punkt verschwindet');
+    check($b->post('/verwaltung/einrichtung', ['aktion' => 'bestaetigen', 'punkt' => 'name', 'erledigt' => '0', 'zurueck' => 'https://example.org/'])->header('Location') === '/verwaltung/einrichtung', 'Fremdes Rücksprungziel abgelehnt');
+    check(!str_contains($b->get('/verwaltung/einrichtung')->body, 'offen-kasten'), 'Kein Kasten auf der Einrichtungsseite selbst');
     check(str_contains($b->get('/verwaltung/drucker')->body, '<summary><h2>Drucker suchen</h2></summary>') || !str_contains($b->get('/verwaltung/drucker')->body, 'Drucker suchen'), 'Drucker suchen nicht eingeklappt');
     check(str_contains($home, 'setup-card') && str_contains($home, 'nötigen Schritten erledigt') && !str_contains($home, 'href="/verwaltung/einrichtung"><span>'), 'Einrichtungskarte auf der Startseite fehlt oder Menüpunkt noch da');
     check(str_contains($home, '<svg class="ico"'), 'Menüsymbole fehlen');
@@ -220,15 +237,19 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
     $b->post('/verwaltung/einrichtung', ['aktion' => 'ignorieren', 'punkt' => $mi[1], 'an' => '0']);
     preg_match('/(\\d+) von (\\d+) nötigen/', $b->get('/')->body, $c2);
     check($c2[2] === $c0[2], 'Wieder beachten wirkt nicht');
-    $prax = $b->get('/verwaltung/praxis')->body;
+    $prax = $b->get('/verwaltung/praxis')->body . $b->get('/verwaltung/praxis?bereich=konto')->body;
     check(str_contains($prax, 'class="h-ico"') && str_contains($prax, 'Anschrift <span class="tag opt">nicht ausgefüllt</span>') && str_contains($prax, 'Kontodaten für Überweisungen <span class="tag ok">✓ ausgefüllt</span>'), 'Praxis und Daten: Symbole oder Statusschilder fehlen');
     check(str_contains($b->get('/konto')->body, 'Authenticator-App</h2><span class="tag ok fold-status">eingerichtet</span>'), 'Konto: Statusschild der Authenticator-App fehlt');
+    // Sicherheit (Entwurf A): Reiter Firewall | Zugang | Passwörter | Protokoll, je Reiter ein Bereich.
     $page = $b->get('/verwaltung/sicherheit')->body;
-    check(str_contains($page, 'Firewall <span class="tag') && str_contains($page, 'Zugang (Abmeldezeiten)') && str_contains($page, 'Protokoll</h2>') && str_contains($page, 'name="idle_einheit"'), 'Sicherheit unvollständig');
+    check(str_contains($page, '<header class="seitenkopf">') && str_contains($page, 'href="/verwaltung/sicherheit" aria-current="page"') && str_contains($page, 'href="/verwaltung/sicherheit?bereich=zugang"')
+        && str_contains($page, 'href="/verwaltung/sicherheit?bereich=passwoerter"') && str_contains($page, 'href="/verwaltung/sicherheit?bereich=protokoll"') && str_contains($page, 'Firewall <span class="tag'), 'Sicherheit: Reiter oder Firewall fehlen');
+    check(str_contains($b->get('/verwaltung/sicherheit?bereich=zugang')->body, 'name="idle_einheit"') && str_contains($b->get('/verwaltung/sicherheit?bereich=protokoll')->body, 'class="log"'), 'Sicherheit: Zugang oder Protokoll fehlen');
+    $page = $b->get('/verwaltung/sicherheit?bereich=passwoerter')->body;
     check(str_contains($page, 'id="passwoerter"') && str_contains($page, 'name="staerke"') && str_contains($page, 'Mindestlänge'), 'Sicherheit: Abschnitt Passwörter fehlt');
     check($b->post('/verwaltung/passwortregeln', ['min' => '4', 'klassen' => '1', 'staerke' => '0'])->status === 422, 'Mindestlänge 4 angenommen');
     $pr = $b->post('/verwaltung/passwortregeln', ['min' => '6', 'klassen' => '1', 'staerke' => '0']);
-    check($pr->status === 200 && str_contains($pr->body, 'Warnung:') && str_contains($pr->body, 'tag warn">Warnung'), 'Zu lockere Regeln ohne Warnung');
+    check($pr->status === 200 && str_contains($pr->body, 'Warnung:') && str_contains($pr->body, 'Passwörter<span class="zaehler">1</span>'), 'Zu lockere Regeln ohne Warnung');
     check($b->post('/verwaltung/passwortregeln', ['min' => '14', 'klassen' => '2', 'staerke' => '2', 'schwach' => '1', 'login' => '1'])->status === 200 && PasswordPolicy::load($env->db)['min'] === 14, 'Passwortregeln nicht gespeichert');
     check(str_contains($b->get('/konto')->body, 'data-staerke="1"') && str_contains($b->get('/konto')->body, 'data-min="14"'), 'Konto: Stärkebalken fehlt');
     check($b->post('/verwaltung/passwortregeln', ['min' => '10', 'klassen' => '1', 'staerke' => '0', 'schwach' => '1', 'login' => '1'])->status === 200, 'Regeln zurücksetzen');
@@ -254,7 +275,7 @@ function test_rollen_matrix_speichern(): void {
     $b->post('/verwaltung/benutzer', ['login' => 'dora', 'display' => 'Dora']);
     $id = (int)$env->users->byLogin('dora')['id'];
     // Rolle MFA, aber „paid“ einzeln abgewählt und „catalog“ einzeln dazu
-    $b->post('/verwaltung/benutzer/' . $id, ['display' => 'Dora', 'active' => '1', 'rollen_gesendet' => '1', 'rolle' => ['MFA'], 'recht' => ['kasse:catalog']]);
+    $b->post('/verwaltung/benutzer/' . $id, ['display' => 'Dora', 'active' => '1', 'rollen_gesendet' => '1', 'rolle' => ['MFA'], 'recht' => ['core:zeiten', 'kasse:catalog']]);
     check($env->users->roles($id) === ['MFA'], 'Rolle nicht gespeichert');
     check($env->users->overrides($id) === ['kasse:catalog' => true, 'kasse:paid' => false], 'Einzeländerungen falsch: ' . json_encode($env->users->overrides($id)));
     $b->get('/verwaltung/benutzer/' . $id);
@@ -493,6 +514,178 @@ function test_keine_geheimnisse_in_seiten_und_protokoll(): void {
     $stored = $env->users->find($id)['totp_secret'];
     check(str_starts_with($stored, 'v1:') && !str_contains($stored, $secret), 'OTP-Geheimnis unverschlüsselt gespeichert');
     check(substr(sprintf('%o', fileperms($env->audit->path())), -3) === '600', 'Protokoll nicht 0600');
+}
+
+function test_personenliste_nur_fuer_module_die_sie_anfordern(): void {
+    $env = new Env();
+    $mods = $env->modules->all();
+    $mods['kasse']['web']['personen'] = true;
+    $env->modules = \Kienzle\Core\Modules::fromArray(array_values($mods));
+    $env->users = new \Kienzle\Core\Users($env->db, $env->secrets, $env->modules);
+    [$bert] = $env->user('bert');
+    $env->users->setAccess($bert, 'kasse', false, ['paid']);
+    [$carla] = $env->user('carla');
+    $env->users->setAccess($carla, 'kasse', true, []);
+    [$dora] = $env->user('dora');
+    $env->users->setAccess($dora, 'beispiel', true, []);
+    $b = new Browser($env);
+    $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $auth = $b->get('/_auth/kasse');
+    $k = new KienzleModul('kasse', ['KIENZLE_PERSONEN' => (string)$auth->header('X-Kienzle-Personen')]);
+    $p = $k->personen();
+    check(array_column($p, 'login') === ['bert', 'carla'] && $p[0]['rechte'] === ['paid'] && $p[1]['admin'] === true && $p[0]['name'] === 'Bert', 'Personenliste für das Modul falsch');
+    check($b->get('/_auth/beispiel')->status === 403 && (string)$auth->header('X-Kienzle-Personen') !== '', 'Personenliste fehlt');
+    $env->users->setAccess($dora, 'beispiel', false, []);
+    $env->users->setAccess($dora, 'kasse', false, ['paid']);
+    check(count((new KienzleModul('kasse', ['KIENZLE_PERSONEN' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Personen')]))->personen()) === 2, 'Liste wird kurz zwischengespeichert');
+    $env->users->setAccess($bert, 'beispiel', true, []);
+    check((string)$b->get('/_auth/beispiel')->header('X-Kienzle-Personen') === '', 'Personenliste an ein Modul ohne [web] personen');
+    check((new KienzleModul('kasse', ['KIENZLE_PERSONEN' => rawurlencode('[{"l":"../x","n":"X"},{"l":"eva","n":"","g":[1,"MFA"]}]')]))->personen()
+        === [['login' => 'eva', 'name' => 'eva', 'gruppen' => ['MFA'], 'admin' => false, 'rechte' => []]], 'Personenliste wird nicht geprüft');
+}
+
+function test_benutzer_wechseln_und_personen_dieses_pcs(): void {
+    $env = new Env();
+    [$bert] = $env->user('bert');
+    $env->db->query('UPDATE users SET display=? WHERE id=?', ['Ben Beispiel', $bert]);
+    $env->user('carla');
+    $b = new Browser($env);
+    check(!str_contains($b->get('/anmelden')->body, 'pk-reihe') && str_contains($b->last->body, '<h1>Anmelden</h1>'), 'ohne frühere Anmeldung keine Kacheln');
+    $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check(isset($b->weitere['ph_personen']) && str_contains(implode('|', array_map(fn($h) => $h[1], $b->last->headers)), 'ph_personen=') , 'Anmeldung merkt die Person an diesem PC');
+    check(str_contains(implode('|', array_map(fn($h) => $h[1], $b->last->headers)), 'Path=/anmelden; Secure; HttpOnly; SameSite=Strict'), 'Cookie nur für die Anmeldeseite, nicht für Skripte');
+    $html = $b->get('/konto')->body;
+    check(str_contains($html, '<a class="button secondary mit-icon wechsel" href="/wechseln?weiter=%2Fkonto"') && str_contains($html, 'Benutzer wechseln</a>'), 'Knopf unten in der Seitenleiste');
+    check(preg_match('/<body[^>]* data-sitzung="1800"/', $html) === 1, 'Seite kennt die Zeit bis zur Abmeldung');
+    $alt = $b->cookie;
+    $r = $b->get('/wechseln?weiter=/konto');
+    check($r->status === 303 && $r->header('Location') === '/anmelden?wechsel=1&weiter=%2Fkonto' && $b->cookie === null, 'Wechseln meldet ab: ' . $r->header('Location'));
+    check($env->db->one('SELECT COUNT(*) AS n FROM sessions')['n'] == 0, 'Sitzung auf dem Server beendet');
+    $html = $b->follow()->body;
+    check(str_contains($html, '<h1>Wer arbeitet jetzt?</h1>') && str_contains($html, 'href="/anmelden?weiter=%2Fkonto&amp;als=bert"') && str_contains($html, '<strong>Ben Beispiel</strong>')
+        && str_contains($html, 'Jetzt kann sich die nächste Person anmelden') && str_contains($html, 'name="login"'), 'Anmeldeseite mit Kachel und normalem Formular');
+    $html = $b->get('/anmelden?weiter=/konto&als=bert')->body;
+    check(str_contains($html, '<input type="hidden" name="login" value="bert">') && str_contains($html, 'Passwort für Ben Beispiel') && str_contains($html, 'class="card pk gew" aria-current="true"')
+        && str_contains($html, '>Andere Person</a>'), 'gewählte Person: nur noch das Passwort');
+    check(!str_contains($b->get('/anmelden?als=carla')->body, 'Passwort für'), 'nur Personen dieses PCs lassen sich vorwählen');
+    $r = $b->post('/anmelden?weiter=/konto&als=bert', ['login' => 'bert', 'password' => 'falsch']);
+    check($r->status === 401 && str_contains($r->body, 'Passwort für Ben Beispiel'), 'falsches Passwort: Person bleibt gewählt');
+    $r = $b->post('/anmelden?weiter=/konto&als=bert', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check($r->header('Location') === '/konto' && $b->cookie !== null && $b->cookie !== $alt, 'nach der Anmeldung zurück an dieselbe Stelle, neue Sitzung');
+    // Zweite Person am selben PC: neueste zuerst
+    $b->get('/wechseln');
+    $b->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $b->get('/wechseln');
+    $html = $b->get('/anmelden')->body;
+    check(strpos($html, 'als=carla') !== false && strpos($html, 'als=carla') < strpos($html, 'als=bert'), 'zuletzt angemeldete Person steht vorn');
+    // Unterschrift: ein gefälschtes Cookie verrät keine Namen
+    $echt = $b->weitere['ph_personen'];
+    $b->weitere['ph_personen'] = rtrim(strtr(base64_encode('["bert","carla"]'), '+/', '-_'), '=') . '.' . str_repeat('0', 64);
+    check(!str_contains($b->get('/anmelden')->body, 'Ben Beispiel'), 'Cookie ohne gültige Unterschrift wird ignoriert');
+    $b->weitere['ph_personen'] = $echt;
+    // Gesperrtes Konto verschwindet, „nicht mehr zeigen“ löscht die Liste
+    $env->db->query('UPDATE users SET active=0 WHERE id=?', [$bert]);
+    check(!str_contains($b->get('/anmelden')->body, 'Ben Beispiel') && str_contains($b->last->body, 'als=carla'), 'gesperrte Konten erscheinen nicht');
+    $b->get('/anmelden?vergessen=1');
+    check(!isset($b->weitere['ph_personen']) && !str_contains($b->get('/anmelden')->body, 'pk-reihe'), 'Namen an diesem PC nicht mehr zeigen');
+    // Abschaltbar durch den Admin
+    $env->db->store('login_personen', '0');
+    $b->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check(!isset($b->weitere['ph_personen']), 'ausgeschaltet: nichts wird gemerkt');
+    check($b->get('/wechseln')->status === 303 && (new Browser($env))->get('/wechseln?weiter=//boese.example.org')->header('Location') === '/anmelden?wechsel=1', 'Wechseln ohne Anmeldung und mit fremdem Ziel');
+}
+
+function test_restzeit_der_sitzung_und_hintergrundabfragen(): void {
+    $env = new Env();
+    [$bert] = $env->user('bert');
+    $env->users->setAccess($bert, 'kasse', false, ['paid']);
+    $b = new Browser($env);
+    check($b->get('/sitzung/stand')->status === 401, 'ohne Anmeldung keine Restzeit');
+    $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $ablauf = fn(): int => (int)$env->db->one('SELECT expires_at FROM sessions')['expires_at'];
+    Auth::$now = time() + 600;
+    $vorher = $ablauf();
+    $j = json_decode($b->get('/sitzung/stand')->body, true);
+    check($b->last->status === 200 && $j['rest'] >= 1190 && $j['rest'] <= 1200 && $ablauf() === $vorher, 'Restzeit fragen verlängert die Sitzung nicht: ' . $b->last->body);
+    check($b->get('/_auth/kasse', ['X-Praxisherz-Hintergrund' => '1'])->status === 204 && $ablauf() === $vorher, 'Zähler der Seitenleiste halten die Sitzung nicht am Leben');
+    check($b->get('/_auth/kasse')->status === 204 && $ablauf() > $vorher, 'echte Anfragen an ein Modul verlängern');
+    Auth::$now = time() + 1200;
+    $vorher = $ablauf();
+    $j = json_decode($b->get('/sitzung/stand?bleiben=1')->body, true);
+    check($j['rest'] >= 1795 && $ablauf() > $vorher, '„Angemeldet bleiben“ verlängert: ' . $b->last->body);
+    check(str_contains((string)$b->get('/_auth/kasse')->header('X-Kienzle-Menue'), rawurlencode('"sitzung":1800')), 'Modulseiten erfahren die Zeit bis zur Abmeldung');
+    Auth::$now = time() + 1200 + 1801;
+    check($b->get('/sitzung/stand')->status === 401, 'nach Ablauf: abgemeldet');
+    Auth::$now = null;
+    $js = (string)file_get_contents(dirname(__DIR__, 2) . '/core/public/assets/core.js');
+    check(str_contains($js, "'X-Praxisherz-Hintergrund': '1'") && str_contains($js, "fetch('/sitzung/stand'") && str_contains($js, 'Angemeldet bleiben'), 'core.js: Hintergrund-Kennung und Leiste');
+}
+
+function test_diagnose_paket(): void {
+    // Diagnose-Paket: nur Technik; Adressen, E-Mail-Adressen und Rechnernamen aus freiem Text werden unkenntlich.
+    check(\Kienzle\Core\Diagnose::sauber("Fehler bei 192.0.2.17:443 und 2001:db8:0:1::5, max@example.org, kienzle.praxis.internal, core-0.22.0.tar.gz\x07") === 'Fehler bei [Adresse]:443 und [Adresse], [E-Mail], [Name], core-0.22.0.tar.gz' && \Kienzle\Core\Diagnose::sauber('um 12:30:45 Uhr') === 'um 12:30:45 Uhr',
+        'Unkenntlich: ' . \Kienzle\Core\Diagnose::sauber('Fehler bei 192.0.2.17:443 und 2001:db8:0:1::5, max@example.org, kienzle.praxis.internal, core-0.22.0.tar.gz'));
+    $t = \Kienzle\Core\Diagnose::text('0.22.0-beta.78', ['kasse' => ['module' => ['version' => '2.3.4-beta.75', 'core_api' => '2']]], ['ram' => ['frei' => 6.0 * 1073741824, 'gesamt' => 8.0 * 1073741824], 'cpu' => ['prozent' => 12, 'kerne' => 4, 'last' => 0.5], 'laufzeit' => 7300],
+        [['title' => 'Sicherung eingerichtet', 'state' => 'done'], ['title' => 'Mail an chef@example.org', 'state' => 'error'], ['title' => 'Logo', 'state' => 'open', 'optional' => true]],
+        ['channel' => 'beta', 'state' => 'idle', 'step' => '', 'message' => '', 'available' => [['version' => '0.22.0-beta.79']], 'log' => ['Lade von 192.0.2.9']], ['eingerichtet' => true, 'letzte_sicherung' => ['zeit' => 1795000000, 'ok' => false], 'warnungen' => ['Ziel nas.praxis.internal nicht erreichbar']], 'active', 1795000000);
+    foreach (['Basis: 0.22.0-beta.78', 'Modul kasse: 2.3.4-beta.75 (core_api 2)', 'Arbeitsspeicher: 6,0 GB frei von 8,0 GB', 'Prozessor: 12 % Last, 4 Kerne', 'Temperatur: kein Sensor', '1 von 3 Punkten erledigt.', '- FEHLER: Mail an [E-Mail]', '- offen (freiwillig): Logo',
+        'Verfügbar: 0.22.0-beta.79', '  Lade von [Adresse]', '(fehlgeschlagen)', '- Warnung: Ziel [Name] nicht erreichbar', 'Firewall: active'] as $teil) check(str_contains($t, $teil), 'Diagnose enthält „' . $teil . '“: ' . $t);
+    check(!str_contains($t, '192.0.2') && !str_contains($t, 'example.org') && !str_contains($t, php_uname('n') . ' '), 'keine Adressen, kein Rechnername');
+
+    $env = new Env();
+    [$b] = admin_browser($env);
+    $seite = $b->get('/verwaltung/sicherheit?bereich=diagnose')->body;
+    check(str_contains($seite, '<h2>Diagnose-Paket</h2>') && str_contains($seite, 'href="/verwaltung/sicherheit/diagnose.txt" download') && str_contains($seite, '<pre class="diagnose"') && str_contains($seite, 'Praxisherz – Diagnose-Paket'), 'Reiter Diagnose zeigt den Inhalt vorab');
+    $r = $b->get('/verwaltung/sicherheit/diagnose.txt');
+    check($r->status === 200 && str_starts_with((string)$r->header('Content-Type'), 'text/plain') && str_contains((string)$r->header('Content-Disposition'), 'praxisherz-diagnose-' . date('Y-m-d') . '.txt')
+        && str_contains($r->body, '== Versionen ==') && !str_contains($r->body, 'admin'), 'Download als Textdatei, ohne Anmeldenamen');
+    check(str_contains(implode("\n", $env->audit->recent(5)), 'diagnose-paket-geladen'), 'Download steht im Protokoll');
+    [$bert] = $env->user('bert');
+    $c = new Browser($env);
+    $c->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check($c->get('/verwaltung/sicherheit/diagnose.txt')->status !== 200, 'ohne Verwaltungsrecht kein Diagnose-Paket');
+}
+
+function test_rechte_vorlagen_fuer_neue_module(): void {
+    // Module schlagen mit „mfa = true“ vor, was die MFA braucht. Unveränderte Gruppen enthalten es von selbst; für angepasste Gruppen
+    // fragt die Basis nach dem Installieren nach (übernehmen oder ablehnen).
+    $env = new Env();
+    $g = new Kienzle\Core\Groups($env->db, $env->modules);
+    check($g->vorschlaege() === [], 'ohne angepasste Gruppen kein Vorschlag');
+    $g->set('MFA', [], $g->get('MFA')['rechte']);       // Admin hat die Gruppe einmal gespeichert
+    $mods = $env->modules->all();
+    $neu = $mods['beispiel'];
+    $neu['module']['id'] = 'aufgaben'; $neu['module']['name'] = 'Aufgaben'; $neu['web']['path'] = '/aufgaben';
+    $neu['rights'] = [['id' => 'abhaken', 'label' => 'Aufgaben: abhaken', 'mfa' => true], ['id' => 'listen', 'label' => 'Aufgaben: Listen pflegen', 'mfa' => false]];
+    $mods['aufgaben'] = $neu;
+    $env->modules = Kienzle\Core\Modules::fromArray(array_values($mods));
+    $g = new Kienzle\Core\Groups($env->db, $env->modules);
+    check(in_array('aufgaben:abhaken', $g->defaults()['MFA']['rechte'], true) && !in_array('aufgaben:listen', $g->defaults()['MFA']['rechte'], true) && in_array('aufgaben:listen', $g->defaults()['Arzt']['rechte'], true), 'Vorgabe: MFA bekommt das vorgeschlagene Recht, Arzt alle');
+    check(!array_filter($g->get('MFA')['rechte'], fn($r) => str_starts_with($r, 'aufgaben:')), 'angepasste Gruppe bekommt neue Module nicht von selbst');
+    $v = $g->vorschlaege();
+    check(count($v) === 1 && $v[0]['gruppe'] === 'MFA' && $v[0]['modul'] === 'aufgaben' && $v[0]['rechte'] === ['aufgaben:abhaken'] && $v[0]['texte'] === ['Aufgaben: abhaken'] && !$v[0]['admin'], 'Vorschlag: ' . json_encode($v));
+    $threw = false;
+    try { $g->vorschlagErledigen('MFA', 'kasse', true); } catch (Kienzle\Core\Problem) { $threw = true; }
+    check($threw, 'unbekannter Vorschlag abgelehnt');
+    $g->vorschlagErledigen('MFA', 'aufgaben', true);
+    check(in_array('aufgaben:abhaken', $g->get('MFA')['rechte'], true) && in_array('kasse:paid', $g->get('MFA')['rechte'], true) && $g->vorschlaege() === [], 'angenommen: Recht ergänzt, Vorhandenes bleibt');
+    // Ablehnen: nicht mehr fragen
+    $g->set('Arzt', [], ['kasse:paid']);
+    $v = $g->vorschlaege();
+    check(array_column($v, 'modul') === ['aufgaben', 'beispiel'] || array_column($v, 'modul') === ['beispiel', 'aufgaben'], 'Arzt angepasst: Vorschläge für die übrigen Module: ' . json_encode(array_column($v, 'modul')));
+    $g->vorschlagErledigen('Arzt', 'aufgaben', false);
+    $g->vorschlagErledigen('Arzt', 'beispiel', false);
+    check($g->vorschlaege() === [] && $g->get('Arzt')['rechte'] === ['kasse:paid'], 'abgelehnt: keine Frage mehr, Gruppe unverändert');
+
+    // Seite „Benutzer und Gruppen“: Kasten mit beiden Knöpfen
+    $g->set('Admin', ['kasse'], []);
+    [$b] = admin_browser($env);
+    $seite = $b->get('/verwaltung/benutzer')->body;
+    check(str_contains($seite, '<section class="card" id="rechte-vorschlag">') && str_contains($seite, 'Aufgaben → Gruppe Admin') && str_contains($seite, 'value="vorschlag-ja"') && str_contains($seite, 'value="vorschlag-nein"'), 'Kasten auf der Benutzerseite');
+    $b->post('/verwaltung/gruppen', ['aktion' => 'vorschlag-ja', 'name' => 'Admin', 'modul' => 'aufgaben']);
+    check((string)$b->last->header('Location') === '/verwaltung/benutzer' && in_array('aufgaben', (new Kienzle\Core\Groups($env->db, $env->modules))->get('Admin')['admin'], true), 'Annahme über die Seite: Admin des Moduls');
+    $b->post('/verwaltung/gruppen', ['aktion' => 'vorschlag-nein', 'name' => 'Admin', 'modul' => 'beispiel']);
+    check(!str_contains($b->get('/verwaltung/benutzer')->body, 'id="rechte-vorschlag"'), 'nach Annahme und Ablehnung kein Kasten mehr');
 }
 
 run_tests();

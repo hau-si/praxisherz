@@ -1,4 +1,4 @@
-/* Kienzle-Suite, Basis. Gestaltung wie kienzle-sumup (Beta, Zweig rechnungseingang): ruhiges Petrol, Karten, klare Knöpfe. */
+/* Praxisherz, Basis: ruhiges Petrol, Karten, klare Knöpfe. */
 :root { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #203c43; background: #f1f5f4; font-synthesis: none;
   --teal: #12695d; --line: #dce5e2; --soft: #eef4f1; --muted: #71837e; --error: #993d2b; --ok: #16503f; }
 * { box-sizing: border-box; }
@@ -10,6 +10,7 @@ a { color: var(--teal); }
 aside.side { flex: 1 1 240px; max-width: 260px; position: sticky; top: 0; height: 100vh; overflow-y: auto; box-sizing: border-box; background: #fff; border-right: 1px solid var(--line); padding: 24px 16px; display: flex; flex-direction: column; gap: 22px; }
 .brand { display: flex; align-items: center; gap: 12px; padding: 0 8px; text-decoration: none; color: inherit; }
 .mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; background: var(--teal); color: #fff; font-size: 21px; font-weight: 700; flex: none; }
+.mark-herz { width: 26px; height: 26px; display: block; }
 .brand strong { display: block; font-size: 17px; letter-spacing: -.4px; }
 .brand span.sub { display: block; font-size: 12px; color: var(--muted); }
 nav.menu { display: flex; flex-direction: column; gap: 18px; }
@@ -21,7 +22,7 @@ nav.menu a.current { background: #e5f3ed; color: #16503f; font-weight: 650; }
 .side-foot { margin-top: auto; padding: 0 10px; }
 .side-foot button.link { color: var(--muted); font-weight: 500; text-decoration: none; font-size: 13px; }
 .side-foot button.link:hover { color: var(--teal); text-decoration: underline; }
-main { flex: 999 1 560px; min-width: 0; max-width: 940px; padding: 32px 40px 48px; }
+main { flex: 999 1 560px; min-width: 0; max-width: 1400px; padding: 32px 40px 48px; }
 .solo { max-width: 560px; margin: 0 auto; padding: 40px 24px; }
 .solo .brand { padding: 0; margin-bottom: 26px; }
 .solo main { padding: 0; max-width: none; }
@@ -35,13 +36,48 @@ progress.progress::-moz-progress-bar { background: var(--teal); border-radius: 4
 .name-row select { flex: 0 1 16rem; margin: 0 !important; }
 ol.steps { padding-left: 22px; } ol.steps li { margin: 6px 0; }
 .lead { color: #6c817b; font-size: 14px; margin: -10px 0 14px; }
+/* ---- Mobile Ansicht (Entwurf B „Leiste unten“, 29.11.2026): bis 760 px Breite. Am PC unsichtbar. -------------------------------------- */
+.mnav, .ansicht-wahl { display: none; }
+.ansicht-wahl:not([hidden]) { display: block; margin: 10px 0 0; padding: 8px 4px; color: #5d716c; font-size: 13px; text-align: left; }
 @media (max-width: 760px) {
-  aside.side { position: static; height: auto; overflow: visible; max-width: none; flex-basis: 100%; border-right: 0; border-bottom: 1px solid var(--line); padding: 16px; gap: 12px; }
-  nav.menu { flex-direction: row; flex-wrap: wrap; gap: 10px; }
-  nav.menu .menu-group { flex-direction: row; flex-wrap: wrap; }
-  nav.menu .menu-title { display: none; }
-  .side-foot { margin-top: 0; }
-  main { padding: 20px 16px 40px; }
+  html { -webkit-text-size-adjust: 100%; }
+  .layout { display: block; }
+  aside.side { display: none; }
+  main, main.breit, main.modul { padding: 14px 12px calc(84px + env(safe-area-inset-bottom)); max-width: none; min-width: 0; }
+  .mnav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; background: #fff; border-top: 1px solid var(--line); padding: 4px 2px calc(6px + env(safe-area-inset-bottom)); }
+  .mnav a, .mnav button { flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; position: relative; border: 0; border-radius: 12px; background: none;
+    color: #7b8f89; text-decoration: none; padding: 4px 2px; font: inherit; cursor: pointer; }
+  .mnav .ico, .mnav svg { width: 24px; height: 24px; }
+  .mnav small { font-size: 11px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mnav .an { color: var(--teal); }
+  .mnav .badge { position: absolute; top: 2px; left: 54%; margin: 0; min-width: 17px; height: 17px; line-height: 17px; font-size: 10.5px; padding: 0 4px; }
+  /* „Mehr“: die Seitenleiste als ganze Seite über dem Inhalt */
+  body.menu-auf { overflow: hidden; }
+  body.menu-auf aside.side { display: flex; position: fixed; inset: 0 0 calc(62px + env(safe-area-inset-bottom)) 0; z-index: 55; width: auto; max-width: none; height: auto; overflow-y: auto; border: 0; padding: 16px 14px 20px; gap: 10px; background: var(--bg, #f1f5f4); }
+  body.menu-auf aside.side nav.menu a, body.menu-auf aside.side .side-foot a { min-height: 46px; font-size: 16px; }
+  body.menu-auf aside.side .menu-suche kbd { display: none; }
+  /* Seitenkopf: Titel oben, Knopfleiste darunter zum Wischen */
+  h1 { font-size: 22px; margin: 2px 0 10px; }
+  header.seitenkopf, header.hp-kopf, header.qm-kopf, main .seitenkopf { display: block !important; margin-bottom: 10px; }
+  main .start-tools, .hp-werkzeuge, .qm-werkzeuge { display: flex !important; flex-wrap: nowrap !important; justify-content: flex-start !important; gap: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    margin: 0 -12px !important; padding: 2px 12px 6px; }
+  main .start-tools::-webkit-scrollbar, .hp-werkzeuge::-webkit-scrollbar, .qm-werkzeuge::-webkit-scrollbar { display: none; }
+  main .start-tools > *, .hp-werkzeuge > *, .qm-werkzeuge > * { flex: none; white-space: nowrap; }
+  /* Inhalte: eine Spalte, breite Tabellen wischen in ihrer Karte, Bedienelemente fingergroß */
+  .card { padding: 14px 14px; border-radius: 16px; }
+  /* Tabellen wischen in sich selbst (position: relative hält unsichtbare Hilfstexte im Rahmen, sonst wird die ganze Seite breiter) */
+  main table { display: block; overflow-x: auto; max-width: 100%; position: relative; -webkit-overflow-scrolling: touch; }
+  main.modul { padding: 14px 12px calc(84px + env(safe-area-inset-bottom)) !important; }
+  input, select, textarea { font-size: 16px; max-width: 100%; }
+  button, .button, a.button { min-height: 42px; }
+  button.small, .button.small { min-height: 38px; }
+  .ib { width: 40px; height: 40px; }
+  .tiles { grid-template-columns: 1fr 1fr; }
+  .start-oben, .konto-raster, .gruppen-raster { grid-template-columns: 1fr; }
+  .neu-kopf { flex-wrap: wrap; }
+  ul.es-liste li, ul.rv-liste li { flex-wrap: wrap; }
+  ol.as-schritte li { min-width: 0; flex: 1 1 30%; } ol.as-schritte a { padding: 8px; font-size: 12.5px; }
+  .sitzung-leiste { bottom: calc(66px + env(safe-area-inset-bottom)); }
 }
 
 h1 { font-size: 27px; letter-spacing: -.7px; margin: 6px 0 18px; }
@@ -113,7 +149,7 @@ ul.modules { list-style: none; padding: 0; display: grid; grid-template-columns:
 ul.modules li { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
 ul.modules li a { font-weight: 650; }
 
-/* Einrichtungs-Überblick (wie kienzle-sumup) */
+/* Einrichtungs-Überblick */
 .check-group { margin: 18px 0 2px; font-size: 15px; }
 .check-group:first-child { margin-top: 0; }
 .check-group small { font-weight: 400; color: #8a9b96; }
@@ -391,9 +427,7 @@ ol.checklist li:last-child { border-bottom: 1px solid transparent; }
 .tag.rollentag .rolle { color: #1f4f82; margin: 0; }
 .tag.rollentag .ico { width: 14px; height: 14px; }
 
-/* Abmelden-Link in Modulseiten (dort gibt es keine Sitzungs-Marke für ein Formular) */
-.side-foot a.link { display: block; padding: 8px 6px; font-size: 13px; font-weight: 600; text-decoration: none; color: var(--teal); }
-main.modul { max-width: 940px; }
+main.modul { max-width: 1400px; }
 
 /* Mein Konto: Profil mit änderbarem Namen, Sicherheit als Ausklappzeilen mit Statusmarke */
 .konto .profil { padding: 0; align-items: flex-start; }
@@ -457,3 +491,336 @@ main.modul { max-width: 940px; }
 .warnliste { list-style: none; margin: 0 0 14px; padding: 0; }
 .warnliste li { padding: 9px 12px; border-radius: 10px; margin-bottom: 6px; background: #fff0ca; color: #6b4d00; }
 .warnliste li.rot { background: #fff3ed; color: #8a2d06; border: 1px solid #f3d8cc; }
+
+/* Patientenkarte für Module (Entwurf B3, Gestaltungsregel docs/MODUL-GESTALTUNG.md): Etikett links (Herz + „T2med“ bei Patienten aus
+   T2med, sonst neutral), Name groß, Knöpfe rechts („Zum Patienten“, „Entfernen“). Markup siehe Gestaltungsregel. */
+.patient-karte { display: flex; align-items: stretch; background: #fff; border: 1px solid #d9e3df; border-radius: 14px; overflow: hidden; margin-bottom: 10px; }
+.pk-marke { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 84px; background: #fdecea; color: #c0392b; padding: 10px 16px; font-weight: 750; font-size: 13px; }
+.pk-marke span { color: #9b2c20; }
+.pk-marke.neutral { background: #e8f1ee; color: #12695d; }
+.pk-marke.neutral span { color: #315f53; }
+.pk-marke .pk-herz, .pk-marke.neutral .pk-person { display: block; }
+.pk-marke .pk-person, .pk-marke.neutral .pk-herz { display: none; }
+.pk-text { display: flex; flex-direction: column; justify-content: center; padding: 10px 16px; flex: 1; min-width: 0; }
+.pk-text strong { font-size: 24px; letter-spacing: -.4px; color: #1d3b36; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-text span { font-size: 13px; color: #6c817b; }
+.pk-knoepfe { display: flex; align-items: center; gap: 8px; padding: 10px 14px; flex-wrap: wrap; justify-content: flex-end; }
+.pk-knopf, a.button.pk-knopf { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 8px 13px; border-radius: 9px; font-size: 14px; }
+.pk-weg { background: #fff; border: 1px solid #e6cfc6; color: #99412b; }
+.patient-karte [hidden] { display: none !important; }
+@media (max-width: 640px) { .patient-karte { flex-wrap: wrap; } .pk-knoepfe { width: 100%; justify-content: flex-start; } }
+/* Praxis → Öffnungszeiten (Basis beta.55, Entwurf B mit Feiertagsteil aus A) */
+.zt-kopf { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.zt-kopf a.button:last-child { margin-left: auto; }
+.zt-grid { display: grid; grid-template-columns: minmax(280px, 340px) 1fr; gap: 18px; align-items: start; }
+.zt-grid.zt-breit { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+.zt-monat { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.zt-monat h2 { flex: 1; text-align: center; margin: 0; }
+.zt-monat a.button.small { min-height: 32px; padding: 4px 12px; }
+.zt-kal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; font-size: 13px; }
+.zt-kal .h { color: var(--muted); font-size: 11px; font-weight: 600; padding: 4px 0; }
+.zt-kal a.t { display: block; padding: 8px 0; border-radius: 8px; background: #f7faf9; color: #203c43; text-decoration: none; }
+.zt-kal a.t:hover { outline: 1px solid var(--teal); }
+.zt-kal a.we { background: transparent; color: #a5b3af; }
+.zt-kal a.u { background: #fbe9e4; color: #993d2b; font-weight: 700; }
+.zt-kal a.f { background: #fff0ca; color: #886100; font-weight: 700; }
+.zt-kal a.s { background: #e6eefb; color: #1d4f91; font-weight: 700; }
+.zt-kal a.heute { box-shadow: inset 0 -3px 0 var(--teal); }
+.zt-kal a.sel { outline: 2px solid var(--teal); }
+.zt-leg { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin: 10px 0 0; }
+.zt-leg i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 5px; }
+.zt-leg i.u { background: #fbe9e4; } .zt-leg i.f { background: #fff0ca; } .zt-leg i.s { background: #e6eefb; }
+.tag.zt-zu { background: #fbe9e4; color: #993d2b; } .tag.zt-sonder { background: #e6eefb; color: #1d4f91; }
+ul.zt-liste { list-style: none; margin: 0; padding: 0; }
+ul.zt-liste li { padding: 8px 0; border-bottom: 1px solid #edf0ee; font-size: 14px; }
+ul.zt-liste li:last-child { border-bottom: 0; }
+.zt-titel { display: flex; align-items: center; gap: 10px; }
+.zt-titel h2 { margin: 0; }
+.zt-reihe { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+table.zt-tab { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.zt-tab th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+table.zt-tab th[scope=row] { color: #203c43; font-size: 14px; width: 110px; }
+table.zt-tab td { padding: 6px 8px; border-bottom: 1px solid #edf0ee; }
+table.zt-tab input, table.zt-tab select { margin: 0; width: 100%; min-width: 0; }
+.zt-vzeile { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid #edf0ee; }
+.zt-vzeile label { margin: 0; font-size: 12px; color: var(--muted); font-weight: 600; }
+.zt-vzeile label.zt-vp { grid-column: 1 / -1; }
+.zt-vzeile input, .zt-vzeile select { margin: 2px 0 0; }
+blockquote.zt-ansage { margin: 0 0 12px; background: #f7faf9; border-left: 4px solid var(--teal); padding: 12px 14px; border-radius: 8px; font-size: 14px; line-height: 1.5; }
+ul.zt-feiertage { list-style: none; margin: 8px 0 12px; padding: 0; columns: 2; column-gap: 28px; }
+ul.zt-feiertage li { break-inside: avoid; border-bottom: 1px solid #edf0ee; }
+ul.zt-feiertage label.check { margin: 6px 0; }
+ul.zt-feiertage .d { color: var(--muted); min-width: 88px; display: inline-block; }
+ul.zt-feiertage li.aus .n { color: #8a9b96; text-decoration: line-through; }
+.zt-jahre { display: flex; gap: 8px; }
+@media (max-width: 900px) { .zt-grid, .zt-reihe { grid-template-columns: 1fr; } ul.zt-feiertage { columns: 1; } .zt-kopf a.button:last-child { margin-left: 0; } }
+/* Seitenkopf mit Knopfleiste (docs/MODUL-GESTALTUNG.md) – für Basis-Seiten mit V::page(…, ['werkzeuge' => …]); Module haben dieselben Klassen. */
+main.breit { max-width: 1400px; }
+main > .seitenkopf { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+main > .seitenkopf h1 { margin: 6px 0 0; }
+main > .seitenkopf .start-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+main > .seitenkopf .start-tools form.inline { margin: 0; }
+.button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
+.button.mit-icon .ico { width: 18px; height: 18px; }
+.zaehler { display: inline-block; min-width: 18px; padding: 0 6px; border-radius: 9px; background: #c0392b; color: #fff; font-size: 12px; text-align: center; }
+button.dreh, form.inline > button.dreh { width: 42px; height: 42px; min-height: 0; padding: 0; display: inline-grid; place-items: center; border-radius: 50%; background: #fff; border: 1px solid var(--line); color: #315f53; }
+button.dreh:hover { background: #e0efe8; }
+button.dreh .ico { width: 20px; height: 20px; }
+/* Module (Entwurf B, 28.11.2026): eine Liste, Update und „aktuell“ als eine Pille */
+.autozeile { display: flex; gap: 12px; align-items: center; margin: 0 0 14px; flex-wrap: wrap; }
+.autozeile form { margin: 0; }
+button.schalter { position: relative; width: 44px; height: 24px; min-height: 0; padding: 0; border-radius: 99px; background: #b9c7c3; }
+button.schalter.an { background: var(--teal); }
+button.schalter::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .15s; }
+button.schalter.an::after { left: 23px; }
+.upd-banner { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 12px 16px; border-radius: 12px; background: #eef5fc; border: 1px solid #cfe1f3; margin: 0 0 14px; }
+.card.mod-liste { padding: 6px 18px; }
+.mod-zeile { display: grid; grid-template-columns: 38px minmax(0, 1fr) 130px 150px 280px 32px; gap: 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid #edf0ee; }
+.mod-zeile:last-child { border-bottom: 0; }
+.mod-zeile .t-ico { position: relative; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--soft); color: var(--teal); }
+.mod-zeile .t-ico .ico { width: 20px; height: 20px; }
+.mod-zeile .mod-name { margin: 0; font-weight: 700; }
+.mod-zeile .mod-desc, .mod-zeile .mod-ver, .mod-zeile .mod-zustand { margin: 0; font-size: 13px; }
+.mod-zeile .mod-more { margin-left: 0; }
+.mod-zeile .mod-rechts { justify-self: end; display: flex; gap: 8px; align-items: center; }
+.mod-zeile form { margin: 0; }
+.mod-zeile.available .t-ico { color: var(--muted); }
+.pkt { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #9aa9a5; }
+.pkt.an { background: #2f9e6f; } .pkt.aus { background: #c0392b; }
+.pille { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; border: 1px solid; }
+.pille .ico { width: 15px; height: 15px; }
+.pille.ok { background: #e5f3ed; color: #16503f; border-color: #c7e3d7; }
+.pille.neu { background: #e5f0fb; color: #1b4f86; border-color: #b7d3ef; }
+@media (max-width: 900px) { .mod-zeile { grid-template-columns: 38px minmax(0, 1fr) 32px; } .mod-zeile .mod-ver, .mod-zeile .mod-zustand { display: none; } .mod-zeile .mod-rechts { grid-column: 2 / 4; justify-self: start; } }
+.mod-zeile .mod-menu { bottom: auto; top: 38px; }
+main.breit > details.fold { margin: 0 0 12px; }
+
+.mod-zeile.dienst-zeile { grid-template-columns: 38px minmax(0, 1fr) 200px 200px 0 32px; }
+/* Benutzer und Gruppen (Entwurf C) */
+.card.benutzer-liste { padding-bottom: 8px; }
+a.benutzer-zeile { display: grid; grid-template-columns: 34px minmax(140px, 1fr) minmax(0, 2fr) minmax(120px, auto) 140px 16px; gap: 12px; align-items: center; padding: 10px 6px; border-top: 1px solid #edf0ee; color: inherit; text-decoration: none; border-radius: 8px; }
+a.benutzer-zeile:hover { background: var(--soft); }
+a.benutzer-zeile > span:nth-child(2) { display: grid; }
+a.benutzer-zeile .bz-zugang { font-size: 13px; }
+.gruppen-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-bottom: 12px; }
+a.card.gruppen-kachel { display: grid; gap: 6px; margin: 0; color: inherit; text-decoration: none; font-size: 13px; }
+a.card.gruppen-kachel:hover { border-color: var(--teal); }
+.gk-kopf { display: flex; gap: 8px; align-items: center; font-size: 15px; }
+@media (max-width: 900px) { a.benutzer-zeile { grid-template-columns: 34px 1fr 16px; } a.benutzer-zeile > span:nth-child(n+3):not(:last-child) { display: none; } }
+/* Verbindungen (Entwurf A): Kacheln */
+a.card.verb-kachel { display: grid; gap: 8px; align-content: start; margin: 0; color: inherit; text-decoration: none; font-size: 13px; }
+a.card.verb-kachel:hover { border-color: var(--teal); }
+a.card.verb-kachel .tag { justify-self: start; }
+a.card.verb-kachel.fehler { border-color: #e7b9ad; }
+.verb-kachel .t-ico { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--soft); color: var(--teal); }
+.verb-kachel .t-ico .ico { width: 20px; height: 20px; }
+.mod-zeile.platz-zeile { grid-template-columns: 38px minmax(0, 1fr) 130px 190px 120px 32px; }
+.mod-menu label { display: grid; gap: 4px; }
+/* Mein Konto (Entwurf B): Profil links, Anmeldewege rechts */
+.konto-raster { display: grid; grid-template-columns: minmax(260px, 380px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.konto-raster > div > .card { margin-bottom: 14px; }
+@media (max-width: 1000px) { .konto-raster { grid-template-columns: 1fr; } }
+/* Startseite (Entwurf A): Einrichtung und Server-Zustand nebeneinander, Module darunter */
+.start-oben { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 16px; align-items: start; margin-bottom: 14px; }
+.start-oben > .card { margin: 0; }
+@media (max-width: 1100px) { .start-oben { grid-template-columns: 1fr; } }
+/* Symbolknöpfe (Entwurf A, 28.11.2026; docs/MODUL-GESTALTUNG.md): rund, 34 px, Symbol 18 px; Löschen rot mit Rückfrage an der Stelle (core.js, data-loeschen) */
+button.ib, a.ib, .ib { width: 34px; height: 34px; min-height: 0; padding: 0; display: inline-grid; place-items: center; flex: none; border-radius: 50%; background: #fff; border: 1px solid var(--line); color: #315f53; cursor: pointer; text-decoration: none; }
+.ib svg { width: 18px; height: 18px; }
+.ib:hover { background: var(--soft); }
+.ib.rot { color: #993d2b; }
+.ib.rot:hover { background: #fbeeea; border-color: #e7b9ad; }
+.ib.klein { width: 28px; height: 28px; } .ib.klein svg { width: 15px; height: 15px; }
+.ib[disabled] { opacity: .45; cursor: default; }
+.loeschen-frage { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 12px; border-radius: 999px; background: #fbeeea; color: #993d2b; font-weight: 700; font-size: 13px; white-space: nowrap; }
+.loeschen-frage .ib { width: 28px; height: 28px; } .loeschen-frage .ib svg { width: 15px; height: 15px; }
+[data-loeschen][hidden] { display: none !important; }
+/* Regelmäßige Zeiten (Entwurf A): Hinweis beim Umschreiben, „Kopieren“ je Tag */
+table.zt-woche td { vertical-align: top; }
+table.zt-woche th[scope=row] { padding-top: 15px; }
+.zt-hinweis { display: block; font-size: 12px; min-height: 0; }
+.zt-hinweis.ok { color: #16503f; margin-top: 4px; }
+.zt-hinweis.fehler { color: #993d2b; margin-top: 4px; }
+details.zt-kopie { position: relative; }
+details.zt-kopie > summary { list-style: none; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; min-height: 34px; padding: 4px 12px; border-radius: 9px; background: var(--soft); color: #315f53; font-weight: 650; font-size: 13px; }
+details.zt-kopie[open] > summary { background: var(--teal); color: #fff; }
+.zt-kopie-fenster label.check { margin: 4px 0; }
+.zt-kopie-fenster label.check input, table.zt-tab .zt-kopie-fenster input[type=checkbox] { width: 18px; height: 18px; flex: none; }
+.zt-kopie-fenster button { min-height: 36px; padding: 6px 14px; }
+details.zt-kopie > summary::-webkit-details-marker { display: none; }
+.zt-kopie-fenster { position: absolute; right: 0; z-index: 5; margin-top: 6px; width: 290px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: 0 8px 24px #24463d22; font-size: 14px; }
+.zt-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+label.zt-chip { display: inline-flex; align-items: center; gap: 4px; margin: 0; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer; }
+label.zt-chip input { margin: 0; width: 15px; height: 15px; accent-color: var(--teal); }
+label.zt-chip:has(input:checked) { background: var(--soft); border-color: var(--teal); }
+.zt-kopie-knoepfe { display: flex; gap: 8px; margin: 6px 0 0; }
+tr.zt-neu td { background: #f3fbf8; }
+/* Offene Einrichtungspunkte (Entwurf A mit Zahl, 28.11.2026): Zahl in der Seitenleiste, Kasten oben auf der Seite, Ziel blau umrandet */
+.todo-dot.todo-zahl { width: auto; height: auto; min-width: 18px; padding: 0 6px; border-radius: 9px; background: #3b82f6; color: #fff; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; box-shadow: none; }
+.offen-kasten { border: 1px solid #bfdbfe; background: #eff6ff; border-radius: 14px; padding: 12px 16px; margin: 0 0 14px; }
+.offen-kasten h2 { margin: 0 0 6px; font-size: 14px; color: #1e40af; display: flex; gap: 8px; align-items: center; }
+.offen-zeile { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid #dbeafe; }
+.offen-zeile small { display: block; color: #5b6b7a; }
+.offen-knoepfe { display: flex; gap: 8px; align-items: center; }
+.offen-kasten form.inline { margin: 0; }
+.offen-kasten a.button.small { background: #fff; border: 1px solid #bfdbfe; color: #1e40af; }
+.offen-kasten form.inline button.offen-ok { background: #3b82f6; color: #fff; display: inline-flex; align-items: center; gap: 6px; }
+.offen-kasten button.offen-ok .ico { width: 15px; height: 15px; }
+.offen-kasten > p { margin: 8px 0 0; }
+main :target { box-shadow: 0 0 0 2px #3b82f6; border-radius: 12px; scroll-margin-top: 16px; }
+/* Seitenleiste: Suche (Entwurf A) und Zwischenüberschriften der Gruppe „Einrichtung“ (Gruppierung C) */
+.menu-suche { position: relative; }
+.menu-suche input { width: 100%; padding: 8px 58px 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: #f7faf9; font-size: 13.5px; }
+.menu-suche input:focus { background: #fff; border-color: var(--teal); outline: none; }
+.menu-suche kbd { position: absolute; right: 8px; top: 8px; font: 11px/1.6 inherit; color: #7b8f89; border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; background: #fff; pointer-events: none; }
+.menu-treffer { position: fixed; z-index: 40; width: min(430px, 90vw); max-height: 70vh; overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 14px 40px #24463d33; padding: 8px; }
+.menu-treffer p { margin: 8px 8px 4px; font-size: 11px; font-weight: 800; letter-spacing: 1px; color: #7b8f89; text-transform: uppercase; }
+.menu-treffer p.leer { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 13px; }
+nav.menu a.menu-treffer-zeile { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; padding: 7px 8px; border-radius: 8px; font-size: 13px; font-weight: 600; color: #2f4b44; text-decoration: none; background: none; }
+nav.menu a.menu-treffer-zeile.an, nav.menu a.menu-treffer-zeile:hover { background: #e3f1ec; }
+.menu-treffer-zeile small { color: #7b8f89; font-weight: 400; white-space: nowrap; }
+.menu-unter { display: flex; flex-direction: column; gap: 2px; }
+.menu-untertitel { margin: 8px 10px 2px; font-size: 10.5px; font-weight: 800; letter-spacing: 1px; color: #9aa9a5; text-transform: uppercase; }
+@media (max-width: 760px) { .menu-suche { flex: 1 1 100%; } .menu-untertitel { display: none; } .menu-unter { flex-direction: row; flex-wrap: wrap; } }
+
+/* Einrichtungsassistent (Entwurf A „Schritt für Schritt“) */
+ol.as-schritte { list-style: none; display: flex; gap: 6px; margin: 0 0 14px; padding: 0; flex-wrap: wrap; }
+ol.as-schritte li { flex: 1; min-width: 130px; }
+ol.as-schritte a { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 12px; background: #e6edeb; color: #5d716c; font-weight: 600; font-size: 14px; text-decoration: none; }
+ol.as-schritte b { width: 24px; height: 24px; border-radius: 50%; background: #fff; display: inline-grid; place-items: center; font-size: 12px; flex: none; }
+ol.as-schritte li.fertig a { background: #d5ebe4; color: var(--teal); }
+ol.as-schritte li.jetzt a { background: var(--teal); color: #fff; }
+ol.as-schritte li.jetzt b { color: var(--teal); }
+.as-karte h2 { margin-top: 0; }
+.as-felder { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.as-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin: 12px 0 0; }
+.as-wahl { display: flex; gap: 12px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 0; background: #fff; cursor: pointer; }
+.as-wahl.an, .as-wahl:has(input:checked) { border-color: var(--teal); background: #f3faf7; }
+.as-wahl input { width: 20px; height: 20px; margin: 0; flex: none; }
+.as-wahl small { display: block; color: #5d716c; font-weight: 400; }
+.as-box { width: 22px; height: 22px; border-radius: 6px; background: var(--teal); color: #fff; display: inline-grid; place-items: center; font-weight: 800; font-size: 13px; flex: none; }
+.as-fuss { display: flex; gap: 8px; align-items: center; margin: 18px 0 0; flex-wrap: wrap; }
+.as-fuell { flex: 1; }
+#assistent-start { margin-bottom: 14px; }
+#assistent-start h2 { margin: 0; }
+#assistent-start p { margin: 4px 0 0; }
+#erste-schritte { margin-bottom: 14px; }
+ul.es-liste { list-style: none; margin: 8px 0 0; padding: 0; }
+ul.es-liste li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid #edf0ee; }
+ul.es-liste li > span:nth-child(2) { flex: 1; min-width: 0; }
+ul.es-liste .es-box { flex: none; width: 22px; height: 22px; border: 2px solid #b9c7c3; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; }
+ul.es-liste li.fertig .es-box { background: var(--teal); border-color: var(--teal); color: #fff; }
+ul.es-liste li.fertig strong { color: #7b8f89; }
+.es-tipps { margin: 10px 0 0; }
+ul.rv-liste { list-style: none; margin: 0; padding: 0; }
+ul.rv-liste li { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid #edf0ee; }
+ul.rv-liste li div { flex: 1; min-width: 260px; }
+ul.rv-liste small { display: block; }
+.rv-knoepfe { white-space: nowrap; }
+pre.diagnose { max-height: 420px; overflow: auto; background: #f4f7f6; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 12.5px; white-space: pre-wrap; }
+/* Startseite „Neu in Praxisherz“ nach einem Update */
+#was-neu { margin-bottom: 14px; border-left: 4px solid var(--teal); }
+.neu-kopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.neu-kopf h2 { margin: 0; }
+.neu-kopf form { margin: 0; }
+ul.neu-liste { margin: 8px 0 0; padding-left: 20px; }
+ul.neu-liste li { margin: 5px 0; }
+ul.neu-liste li span { color: #55706a; }
+/* Startseite „Mein Überblick“ (Entwurf A, 28.11.2026): Zeilen der Module mit Symbol, Text und Marke. */
+#ueberblick { margin-bottom: 14px; }
+ul.ueberblick { list-style: none; margin: 0; padding: 0; }
+ul.ueberblick li { border-bottom: 1px solid #edf0ee; }
+ul.ueberblick li:last-child { border-bottom: 0; }
+ul.ueberblick li.muted { padding: 8px 0; }
+ul.ueberblick a { display: flex; align-items: center; gap: 12px; padding: 10px 6px; margin: 0 -6px; border-radius: 10px; text-decoration: none; color: inherit; }
+ul.ueberblick a:hover { background: var(--soft); }
+ul.ueberblick .u-ico { flex: none; display: inline-flex; width: 36px; height: 36px; border-radius: 10px; align-items: center; justify-content: center; background: #e3efec; color: var(--teal); }
+ul.ueberblick .u-ico .ico { width: 20px; height: 20px; }
+ul.ueberblick .u-ico.warn { background: #fdf0cf; color: #8a6100; }
+ul.ueberblick .u-ico.err { background: #f9e4df; color: #993d2b; }
+ul.ueberblick .u-text { flex: 1; min-width: 0; }
+ul.ueberblick .u-text strong { display: block; font-weight: 650; }
+ul.ueberblick .u-text small { display: block; }
+ul.ueberblick .tag.err { background: #f9e4df; color: #993d2b; }
+/* Vorgangsspalte (Wahl des Nutzers 28.11.2026: Liste mit Seitenstreifen wie A, Reiter/Suche/Chips und runde Knöpfe wie B) – gleich in Kasse und Signatur */
+.vg-spalte { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.vg-kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.vg-kopf strong, .vg-kopf h2 { margin: 0; font-size: 16px; }
+.vg-reiter { display: flex; gap: 14px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.vg-reiter .vg-tab { min-height: 0; padding: 6px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: #7b8f89; font-size: 13px; font-weight: 700; cursor: pointer; margin-bottom: -1px; text-decoration: none; }
+.vg-reiter .vg-tab.on { color: var(--teal); border-bottom-color: var(--teal); }
+.vg-reiter .vg-tab .n { font-weight: 600; margin-left: 4px; }
+.vg-spalte input[type="search"] { width: 100%; margin: 0; padding: 8px 10px; box-sizing: border-box; }
+.vg-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.vg-chips .vg-chip { min-height: 0; padding: 3px 10px; border-radius: 999px; border: 0; background: var(--soft); color: #315f53; font-size: 12px; font-weight: 700; cursor: pointer; }
+.vg-chips .vg-chip.on { background: var(--teal); color: #fff; }
+.vg-liste { display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; }
+.vg-zeile { border-left: 4px solid #b9c7c3; border-radius: 6px 10px 10px 6px; padding: 8px 8px 8px 10px; }
+.vg-zeile.gruen { border-left-color: #12695d; } .vg-zeile.gelb { border-left-color: #d99a00; } .vg-zeile.blau { border-left-color: #1b6fc4; }
+.vg-zeile.rot { border-left-color: #b3412c; } .vg-zeile.grau { border-left-color: #b9c7c3; }
+.vg-zeile.aktiv { background: #e3f1ec; }
+.vg-zeile-kopf { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; width: 100%; min-height: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.vg-zeile-kopf > span:first-child { display: flex; flex-direction: column; min-width: 0; }
+.vg-zeile-kopf strong { overflow: hidden; text-overflow: ellipsis; }
+.vg-zeile-kopf small, .vg-zeile small { color: #7b8f89; font-size: 12.5px; font-weight: 400; }
+.vg-wert { font-weight: 800; white-space: nowrap; }
+.vg-fuss { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.vg-marken { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.vg-aktionen { display: flex; gap: 6px; align-items: center; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.vg-aktionen form { margin: 0; display: inline-flex; }
+.vg-leer { color: var(--muted); font-size: 13px; margin: 4px 0; }
+form.inline > button.ib, .vg-aktionen form > button.ib { width: 34px; height: 34px; min-height: 0; padding: 0; background: #fff; color: #315f53; border: 1px solid var(--line); }
+form.inline > button.ib.rot, .vg-aktionen form > button.ib.rot { color: #993d2b; }
+form.inline > button.ib.klein { width: 28px; height: 28px; }
+.ib.haupt, form.inline > button.ib.haupt, .vg-aktionen form > button.ib.haupt { background: var(--teal); border-color: var(--teal); color: #fff; }
+/* Zähler der Module in der Seitenleiste (core.js, aus den Hinweisen der Module): rot bei Überfälligem, sonst gedeckt. */
+nav.menu .menu-app a .badge { margin-left: auto; }
+.badge.leise { background: #8a6100; }
+/* Benutzer wechseln (Entwurf A, 28.11.2026): Knopf unten in der Seitenleiste, Kacheln auf der Anmeldeseite, Leiste vor der Abmeldung. */
+.side-foot a.wechsel { display: flex; justify-content: center; margin: 8px 0 14px; font-size: 14px; }
+.side-foot a.wechsel .ico { width: 18px; height: 18px; }
+.pk-reihe { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin: 12px 0 16px; }
+a.card.pk { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 8px; margin: 0; text-align: center; text-decoration: none; color: inherit; font-size: 14px; overflow-wrap: anywhere; }
+a.card.pk:hover { border-color: var(--teal); }
+a.card.pk.gew { border-color: var(--teal); box-shadow: 0 0 0 2px var(--teal) inset; }
+.sitzung-leiste { position: fixed; z-index: 50; top: 12px; left: 50%; transform: translateX(-50%); width: min(760px, calc(100vw - 32px)); box-sizing: border-box; display: flex; align-items: center; gap: 12px;
+  background: #fdf0cf; border: 1px solid #ecd28a; color: #5b4300; border-radius: 12px; padding: 10px 14px; box-shadow: 0 8px 28px rgba(20, 50, 45, .18); }
+.sitzung-leiste .sl-text { flex: 1; }
+.sitzung-leiste button { margin: 0; flex: none; }
+@media print { .sitzung-leiste { display: none; } }
+/* Startseite „Team heute“ (Entwurf C mit den Balken aus A, 28.11.2026): Kacheln der Module, Einzelheiten klappen darunter auf. */
+#team-heute { margin-bottom: 14px; }
+#team-heute .th-kacheln { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); margin-bottom: 8px; }
+button.tile.th-kachel { text-align: left; font: inherit; color: inherit; cursor: pointer; width: 100%; margin: 0; min-height: 0; }
+button.tile.th-kachel:hover { border-color: var(--teal); }
+ul.th-zeilen { list-style: none; margin: 0; padding: 0; }
+ul.th-zeilen li { display: grid; grid-template-columns: minmax(160px, 260px) 1fr auto; gap: 16px; align-items: center; padding: 9px 0; border-bottom: 1px solid #edf0ee; }
+ul.th-zeilen li.muted { display: block; }
+ul.th-zeilen li:last-child { border-bottom: 0; }
+.th-name strong, .th-name a { display: block; font-weight: 600; }
+.th-name small { display: block; }
+.th-mitte { color: #4f635e; font-size: 14px; }
+.th-mitte progress.progress { margin: 0; }
+a.th-mehr { display: inline-block; margin: 6px 0 10px; font-size: 13px; }
+#team-heute .tag.err { background: #f9e4df; color: #993d2b; }
+@media (max-width: 700px) { ul.th-zeilen li { grid-template-columns: 1fr auto; } .th-mitte { grid-column: 1 / -1; order: 3; } }
+
+/* Abonnement auf der Lizenzseite (Entwurf C, docs/ABO.md): Kacheln und Rechner */
+.abo-kacheln { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0 6px; }
+.abo-kachel { border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: #fff; display: flex; flex-direction: column; gap: 6px; }
+.abo-kachel strong { font-size: 17px; }
+.abo-kachel small { color: var(--muted); flex: 1; line-height: 1.4; }
+.abo-kachel form, .abo-kachel .button { margin-top: 4px; align-self: flex-start; }
+.abo-zeile { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
+.abo-zeile:first-child { border-top: 0; }
+.abo-zeile label { flex: 1; margin: 0; }
+.abo-zeile label small { display: block; color: var(--muted); font-weight: 400; }
+.abo-zahl { display: flex; align-items: center; gap: 6px; }
+.abo-zahl input { width: 64px; min-height: 40px; margin: 0; text-align: center; font-size: 18px; font-weight: 700; }
+.abo-zahl .ib { font-size: 20px; line-height: 1; }
+.abo-gratis { color: #16503f; font-weight: 700; }
+.abo-summe { margin: 12px 0; padding: 12px 14px; border-radius: 12px; background: #f3f8f6; border: 1px solid #cfe3db; }
+.abo-summe strong { font-size: 24px; color: #16503f; }
+.abo-weiter { border-color: #2f8f72; }
+@media (max-width: 760px) { .abo-kacheln { grid-template-columns: 1fr; } }
+#abo .tag { white-space: nowrap; }

@@ -1,0 +1,62 @@
+# Release-Notizen Aufgaben (Modul `tasks`)
+
+## 0.1.0-beta.8
+
+- Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.
+
+## 0.1.0-beta.7
+
+- **Mobile Ansicht:** Die Tabelle im Gerätebuch verbreiterte am Handy die ganze Seite (ein unsichtbarer Hilfstext ragte hinaus); sie wischt jetzt in ihrer Karte. Sonst übernimmt das Modul die mobile Ansicht der Basis (ab 0.22.0-beta.85).
+
+## 0.1.0-beta.6
+
+- **Pinnwand im Team** (Wahl des Nutzers: Entwurf C): Im Reiter „Team“ hat jeder Arbeitsplatz eine Pinnwand für Notizen an die nächste Person („+ Notiz“). Eine Notiz bleibt hängen, bis jemand sie abhakt; die Notizen des eigenen Arbeitsplatzes stehen auch oben auf „Meine Aufgaben“. Abgehaktes wird nach 30 Tagen gelöscht. Bitte keine Patientennamen eintragen.
+- **Geräteakte** (Wahl des Nutzers: Entwurf A): Jedes Gerät hat eine eigene Seite mit den Reitern Stammdaten, Dokumente und Wartungen. Unter „Dokumente“ lassen sich PDF ablegen (Bedienungsanleitung, Prüfprotokoll, Einweisungsnachweis; je Datei höchstens 7 MB, 30 je Gerät) – per Hineinziehen oder Auswahl. Lesen dürfen alle mit Zugang, ändern nur mit dem Recht „Gerätebuch pflegen“.
+- **QR-Etikett:** „Etikett drucken“ in der Geräteakte erzeugt ein Etikett mit Name, Standort, Seriennummer, nächster Wartung und einem QR-Code, der nach der Anmeldung die Geräteakte öffnet.
+- Datenbank Version 3 (Tabellen `notizen`, `dokumente`); die Dokumente liegen im Datenordner des Moduls und sind in der Sicherung enthalten.
+- Mit Tests und im Browser der lokalen Vorschau geprüft (Hochladen, Etikett). **Nicht auf der VM**: Hochladen hinter echtem nginx, Scannen des Etiketts mit einem Handy, Ausdruck.
+
+## 0.1.0-beta.5
+
+- **Rechte-Vorlage:** Die Rechte für die tägliche Arbeit sind als Vorschlag für die Gruppe MFA gekennzeichnet (`mfa = true`, Basis ab 0.22.0-beta.78). An bestehenden Rechten ändert sich nichts.
+- **Einmalige Aufgaben** (Wunsch des Nutzers): Intervall „einmalig“ mit „Fällig am“. Die Aufgabe steht bis zum Abhaken in „Meine Aufgaben“ und auf der Team-Tafel, nach dem Fälligkeitstag rot als „überfällig“. Abgehakt verschwindet sie am nächsten Tag aus der Tagesansicht und nach 7 Tagen aus den Listen; der Verlauf bleibt.
+- **Mustervorlagen** unter Listen: sechs fertige Listen (Empfang, Labor, Impfstoffe, Hygiene, Notfallausstattung, Praxisorganisation) zum Übernehmen für einen Arbeitsplatz, eine Funktion oder alle. Vorhandenes wird nicht doppelt angelegt. Es sind Vorschläge zum Anpassen, keine vollständige Pflichtenliste.
+- **Listen drucken:** Knopf unter Listen öffnet eine Druckansicht, je Arbeitsplatz und Funktion ein Blatt mit Kästchen je Wochentag (tägliche Aufgaben) bzw. Feld für Datum und Kürzel.
+- Mit Tests und im Browser der lokalen Vorschau geprüft; nicht auf der VM, nicht auf Papier gedruckt.
+
+## 0.1.0-beta.4
+
+- **Sichtbarer Name jetzt „Aufgaben“** (Wunsch des Nutzers): Seitenleiste, Modulverwaltung, Seitentitel und Rechte-Bezeichnungen. Die Adresse `/tasks`, die Modul-ID und alle Daten bleiben.
+- **Messwert beim Abhaken** (Entwurf B): Eine Aufgabe kann einen Messwert verlangen, mit Einheit und Sollbereich (z. B. Kühlschrank 2 bis 8 °C). Ein Klick auf das Kästchen klappt das Feld auf. Liegt der Wert außerhalb, lässt sich nur mit einer Notiz abhaken; die Zeile zeigt den Wert rot mit „außerhalb“.
+- **Notiz beim Abhaken:** Über das Sprechblasen-Symbol lässt sich jede Aufgabe mit einer Notiz abhaken („nicht möglich, weil …“); die eigene Notiz kann man danach ändern, die Praxisleitung auch fremde.
+- **Bei Abweichung erfährt es die Praxisleitung:** rot in „Mein Überblick“ und „Team heute“ (Kachel „Messwerte“) und, wenn unter Listen → „Benachrichtigung bei Abweichung“ Adressen eingetragen sind, per E-Mail über die Basis (Aufgabe, Wert, Sollbereich, Notiz; keine Patientendaten). Dafür meldet das Modul die Verbindung `nachrichten` an.
+- **Verlauf:** Spalten „Wert“ und „Notiz“, dazu die Karte „Messwerte“ mit den letzten sieben Werten je Messwert-Aufgabe (Abweichungen rot).
+- Die Team-Tafel frischt sich jetzt auf, ohne die Seite neu zu laden, und hält die Sitzung nicht mehr am Leben (Kennung `X-Praxisherz-Hintergrund`).
+- Datenbank Version 2 (neue Spalten, Tabelle `einstellungen`); bestehende Einträge bleiben.
+- Mit Tests und im Browser in der lokalen Vorschau geprüft, **nicht auf der VM**; der E-Mail-Versand nur bis zur Übergabe an die Basis.
+
+## 0.1.0-beta.3
+
+- **Kacheln für „Team heute“ auf der Startseite von Praxisherz** (Wunsch des Nutzers): Mit dem Recht „listen“ liefert das Modul Besetzung der Arbeitsplätze (unbesetzt ist rot, wenn dort heute Aufgaben anstehen), Aufgaben heute mit Balken je Arbeitsplatz und Funktion sowie die Geräte mit fälliger Wartung (`GET /tasks/hinweise?team=1`, Basis 0.22.0-beta.75).
+- Mit Tests und in der lokalen Vorschau geprüft, **nicht auf der VM**.
+
+## 0.1.0-beta.2
+
+- **Versäumtes wird sichtbar** (Wunsch des Nutzers): Der Verlauf beginnt mit „Nicht erledigt“ – jede Aufgabe, deren Zeitraum abgelaufen ist, ohne dass jemand abgehakt hat (7 Tage bis 1 Jahr). Gezählt wird erst ab dem Anlegen der Aufgabe.
+- Mit dem Recht „listen“ zeigt der Verlauf zusätzlich **„Erledigt je Arbeitsplatz und Funktion“** (erledigt von fällig, Anteil in Prozent), und „Mein Überblick“ auf der Startseite meldet, wie viele Aufgaben gestern offen blieben.
+- Die Hinweise an Praxisherz tragen jetzt eine Zahl: offene Aufgaben und überfällige Geräte erscheinen als Zähler neben „Tasks“ in der Seitenleiste und im Titel des Browser-Tabs (Basis 0.22.0-beta.73).
+- Mit Tests und in der lokalen Vorschau geprüft, **nicht auf der VM**.
+
+## 0.1.0-beta.1
+
+- **Neues Modul „Tasks“** (Wunsch des Nutzers, Entwurf A „Mein Tag“ mit der Tafel aus Entwurf B als Reiter „Team“), Webpfad `/tasks`.
+- **Start – Meine Aufgaben:** eine Abhakliste je Person: die Aufgaben des heutigen Arbeitsplatzes, der eigenen Funktionen und die Aufgaben für alle, gegliedert in „Heute“, „Diese Woche“ und „Diesen Monat und später“. Beim Abhaken stehen Kürzel und Uhrzeit dabei; den eigenen Haken kann man zurücknehmen.
+- **Arbeitsplatz für heute:** entweder selbst wählen („Heute bin ich: Labor“) oder aus dem Wochenplan der Praxisleitung; die eigene Wahl gilt für den Tag und geht vor.
+- **Team:** Tafel mit einer Spalte je Arbeitsplatz (wer ist heute dort, Fortschritt), darunter die Funktionen. Jede Person mit Zugang darf überall abhaken. Die Seite lädt jede Minute neu.
+- **Listen** (Recht „listen“): Aufgaben anlegen für alle, einen Arbeitsplatz oder eine Funktion; Intervalle täglich (mit Wochentagen), wöchentlich, monatlich, quartalsweise, halbjährlich, jährlich oder alle n Tage; Arbeitsplätze und Funktionen pflegen (Funktion = einzelne Personen und/oder eine Gruppe der Basis); Wochenplan Montag bis Samstag. Mitgeliefert: Empfang, Labor, Telefon, Eingriffsraum sowie Impf-, Praxis- und Abrechnungsmanagement.
+- **Gerätebuch:** Geräte mit Standort, Seriennummer, Wartungsintervall, nächster Fälligkeit und Ansprechpartner (Firma, Name, Telefon, E-Mail); „Wartung eintragen“ berechnet die nächste Fälligkeit. Überfälliges rot, in den nächsten 30 Tagen Fälliges gelb; fällige Geräte erscheinen bei Personen mit dem Recht „geraete“ auch auf der Startseite des Moduls.
+- **Verlauf:** wer hat wann was abgehakt (7 Tage bis 1 Jahr) und die eingetragenen Wartungen.
+- Aufgaben und Geräte können freiwillig auf ein QM-Dokument verweisen (Nummer aus `/qm/dokument/…`).
+- Meldet der Startseite von Praxisherz, was ansteht (`GET /tasks/hinweise`, braucht Basis 0.22.0-beta.70).
+- Urlaub und Abwesenheiten sind bewusst noch nicht enthalten. Ein versäumter Zeitraum wird nicht nachgetragen: eine nicht abgehakte tägliche Aufgabe ist am nächsten Tag wieder neu offen.
+- Mit Tests und in der lokalen Vorschau geprüft, **nicht auf der VM**.

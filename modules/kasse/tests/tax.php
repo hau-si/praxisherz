@@ -13,7 +13,7 @@ function problem(callable $fn, string $message, int $http): Problem {
 function config(string $state, array $tax = []): Config {
     $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
     $v['app']['state_dir'] = $state;
-    $v['app']['launcher_key'] = str_repeat('a', 64); $v['app']['encryption_key'] = str_repeat('b', 64);
+    $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['sumup'] = ['mode' => 'mock']; $v['fhir'] = ['mode' => 'mock', 'entry_code' => 'ZAHLUNG'];
     $v['practice'] = ['name' => 'Praxis Beispiel', 'street' => 'Musterstraße 1', 'city' => '12345 Musterstadt'];
     if ($tax) $v['tax'] = $tax;
@@ -49,7 +49,7 @@ try {
     $state = sys_get_temp_dir() . '/ks-tax-' . bin2hex(random_bytes(6)); $dirs[] = $state; mkdir($state, 0700);
     $app = new App(config($state, ['rate' => 1900, 'tax_id' => '12/345/67890', 'exempt_note' => 'Umsatzsteuerfreie Heilbehandlung.']));
     $app->db->migrate();
-    check((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 22, 'Datenbank nicht auf Version 22');
+    check((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 24, 'Datenbank nicht auf Version 24');
     [$v] = (function () use ($app) {
         $launch = $app->launch(['context_id' => 'setup', 'oauth_token' => '', 'fhir_base_url' => '']);
         parse_str(parse_url($launch['url'], PHP_URL_FRAGMENT), $f); $e = $app->exchange($f['launch'], null);

@@ -4,15 +4,22 @@
 - Prozesskennung von Asterisk: Kienzlefon fragt systemd nach asterisk.service; das Modul betreibt eine eigene Instanz
   (kienzle-telefon-asterisk) mit -C <daten>/asterisk/etc/asterisk.conf. Gesucht wird deshalb der Asterisk-Prozess mit genau
   dieser Konfiguration (ohne Konsolenaufrufe mit -r/-rx). Das Format bleibt „<boot-id>:<pid>:<startzeit>“ wie bei Kienzlefon.
+- Fehlerbremse des Whisper-Workers: Stürzt er beim Start ab, startet systemd ihn alle 30 Sekunden neu, und Kienzlefon legt jedes Mal
+  einen Vorgang „Technischer Fehler“ an (etwa einer je Minute). Derselbe Fehler wird deshalb höchstens alle 6 Stunden gemeldet.
 """
 from __future__ import annotations
 
+import hashlib
+import json
+import logging
 import os
 import re
+import time
 from pathlib import Path
 
 DATA = Path(os.environ.get('KIENZLE_DATEN', '/var/lib/kienzle/telefon'))
 KONSOLE = {'-r', '-R', '-rx', '-x'}
+BREMSE_SEKUNDEN = 6 * 3600
 
 
 def asterisk_prozess(conf: Path | None = None) -> str:
@@ -44,3 +51,65 @@ def anpassen() -> None:
     import kienzlefon.telephony_ami as telephony_ami
     control_api.STATE_DIR = DATA / 'kienzlefon' / 'control'
     telephony_ami.process_key = asterisk_prozess
+
+
+def fehlerbremse() -> None:
+    """Vor worker_main aufrufen: denselben Systemfehler des Workers (Code und Meldung) höchstens alle 6 Stunden als Vorgang melden."""
+    import kienzlefon.worker as worker
+    original = worker.record_system_error
+    marke = DATA / 'kienzlefon' / 'fehlerbremse.json'
+
+    def gebremst(config, *, code, phase, message, caller_id=None):
+        schluessel = hashlib.sha256(f'{code}\n{message}'.encode()).hexdigest()
+        try:
+            alt = json.loads(marke.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            alt = {}
+        if isinstance(alt, dict) and alt.get('schluessel') == schluessel and 0 <= time.time() - float(alt.get('zeit') or 0) < BREMSE_SEKUNDEN:
+            logging.getLogger('kienzlefon.worker').error('%s [%s]: %s (bereits gemeldet, kein neuer Vorgang)', code, phase, message)
+            return None
+        try:
+            tmp = marke.with_name('.fehlerbremse.neu')
+            tmp.write_text(json.dumps({'schluessel': schluessel, 'zeit': int(time.time())}) + '\n', encoding='utf-8')
+            os.replace(tmp, marke)
+        except OSError:
+            pass
+        return original(config, code=code, phase=phase, message=message, caller_id=caller_id)
+
+    worker.record_system_error = gebremst
+
+
+def ansagen_vorbereiten(argv: list[str]) -> str | None:
+    """Vor prompts_main (Startskript kienzlefon-ansagen, also für jeden Aufrufer): wirksame Sprachausgabe in kienzlefon.toml
+    nachziehen (Google, solange Piper gewählt, aber nicht eingerichtet ist und ein Google-Schlüssel gespeichert ist; sonst die
+    Auswahl der Einstellungen). Liefert einen Text, wenn gar nicht erzeugt werden kann – dann bricht das Startskript ab, bevor
+    Kienzlefon scheitert und einen Vorgang „Technischer Fehler“ anlegt."""
+    import tomllib
+    try:
+        toml = Path(argv[argv.index('--config') + 1])
+        tts = tomllib.loads(toml.read_text(encoding='utf-8')).get('tts', {})
+    except (ValueError, IndexError, OSError):
+        return None                                   # ohne lesbare Konfiguration meldet Kienzlefon selbst
+    ist = str(tts.get('engine', ''))
+    try:
+        gewaehlt = str(json.loads((DATA / 'anlage.json').read_text(encoding='utf-8'))['kienzlefon']['tts'])
+    except (OSError, ValueError, KeyError, TypeError):
+        gewaehlt = ist
+    # Marke und Umgebung (wie anlage.piper_bereit): die Marke allein kann von einer abgebrochenen Einrichtung stammen.
+    piper = (DATA / 'piper' / 'bereit.json').is_file() and (DATA / 'piper' / 'venv' / 'bin' / 'python').exists()
+    google = bool(tts.get('google_konfig')) and Path(str(tts['google_konfig'])).is_file()
+    wirksam = 'google' if gewaehlt == 'piper' and google and not piper else gewaehlt
+    if wirksam != ist and wirksam in ('piper', 'google', 'kokoro'):
+        from kienzlefon.migration import set_string
+        try:
+            set_string(toml, 'tts', 'engine', wirksam)
+        except (OSError, ValueError):
+            wirksam = ist
+    if wirksam == 'piper' and not piper:
+        return 'Piper ist nicht eingerichtet und kein Google-Schlüssel gespeichert (Telefon → Einstellungen); keine Ansagen erzeugt.'
+    if wirksam == 'piper':
+        # Letzte Sicherung: Kienzlefon ruft Piper als „<dieses Python> -m piper“ auf. Kennt dieses Python das Paket nicht, gar nicht anfangen.
+        import importlib.util
+        if importlib.util.find_spec('piper') is None:
+            return 'Piper ist unvollständig eingerichtet (Paket fehlt). Bitte unter Telefon → Einstellungen „Piper einrichten“ erneut ausführen; keine Ansagen erzeugt.'
+    return None

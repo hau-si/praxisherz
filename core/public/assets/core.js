@@ -1,4 +1,4 @@
-// Kienzle-Suite, Basis: Passkeys (WebAuthn) und Drucken. Keine Fremdbibliotheken, kein Inline-Skript.
+// Praxisherz, Basis: Passkeys (WebAuthn) und Drucken. Keine Fremdbibliotheken, kein Inline-Skript.
 'use strict';
 (function () {
   const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -114,13 +114,12 @@
 
   // Arbeitsplatz-Starter (T2med → Modul): Der Starter öffnet https://<server>/#launch=<einmaliger Code>[&m=<Modul>].
   // Ohne Anmeldung den Code bis nach der Anmeldung im Tab merken, danach an das Modul weitergeben
-  // (data-starter-map: Modul → Pfad; ohne &m der Kassen-Starter data-starter).
+  // (data-starter-map: Modul → Pfad).
   (function starter() {
-    const alt = document.body && document.body.dataset.starter;
     let karte = {};
     try { karte = JSON.parse((document.body && document.body.dataset.starterMap) || '{}') || {}; } catch (e) { karte = {}; }
-    if (!alt && !Object.keys(karte).length) return;
-    const gueltig = h => /^#launch=[0-9a-f]{64}(&m=[a-z][a-z0-9-]{1,28})?$/.test(h);
+    if (!Object.keys(karte).length) return;
+    const gueltig = h => /^#launch=[0-9a-f]{64}&m=[a-z][a-z0-9-]{1,28}$/.test(h);
     let hash = gueltig(location.hash) ? location.hash : '';
     if (hash) history.replaceState(null, '', location.pathname + location.search);
     const login = location.pathname === '/anmelden' || location.pathname.startsWith('/anmelden/') || location.pathname === '/konto/otp';
@@ -131,7 +130,7 @@
     } catch (e) { /* ohne sessionStorage: nur direkte Weitergabe */ }
     if (!gueltig(hash)) return;
     const teile = hash.split('&m=');
-    const ziel = teile[1] ? (Object.prototype.hasOwnProperty.call(karte, teile[1]) ? karte[teile[1]] : '') : alt;
+    const ziel = Object.prototype.hasOwnProperty.call(karte, teile[1]) ? karte[teile[1]] : '';
     if (ziel) location.replace(ziel + '/' + teile[0]);
   })();
 })();
@@ -205,69 +204,75 @@ document.addEventListener('change', function (e) {
   document.addEventListener('click', on);
 })();
 
-// Seitenleiste: Gruppen (Anwendungen, Praxis, Betrieb) einklappen und die Anwendungen per Ziehen sortieren (oder Alt + Pfeil nach oben/unten).
+// Seitenleiste: Gruppen (Anwendungen, Praxis, Betrieb) einklappen und die Einträge jeder Gruppe per Ziehen sortieren (oder Alt + Pfeil nach oben/unten).
 // Beides wird im Browser gemerkt (localStorage, je Browser); die Gruppe mit der aktuellen Seite bleibt offen.
 (function () {
   'use strict';
-  var ZU = 'kienzle.menu.zu', REIHE = 'kienzle.menu.apps';
+  var ZU = 'kienzle.menu.zu';
   function lies(k) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
   function merke(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* Speicher gesperrt: Einstellung gilt nur für diese Seite */ } }
   var gruppen = [].slice.call(document.querySelectorAll('nav.menu details[data-menu]'));
-  var apps = document.querySelector('nav.menu details[data-menu="anwendungen"]');
   var schmal = window.matchMedia && window.matchMedia('(max-width: 760px)').matches;   // dort sind die Überschriften ausgeblendet: nichts einklappen
   var bereit = false;
-  function zeilen() { return [].slice.call(apps.querySelectorAll('.menu-app')); }
-  function speichereReihe() { merke(REIHE, zeilen().map(function (e) { return e.getAttribute('data-app'); })); }
 
-  if (apps) {
-    // gemerkte Reihenfolge zuerst, neue Anwendungen hinten in der Reihenfolge des Servers
+  // Jede Gruppe (Anwendungen, Praxis, Betrieb) ist für sich sortierbar; die Reihenfolge wird je Gruppe gemerkt.
+  function sortierbar(gruppe) {
+    var name = gruppe.getAttribute('data-menu') || ('teil.' + gruppe.getAttribute('data-menu-teil'));
+    var REIHE = name === 'anwendungen' ? 'kienzle.menu.apps' : 'kienzle.menu.reihe.' + name;
+    function zeilen() { return [].slice.call(gruppe.querySelectorAll(':scope > .menu-app')); }
+    if (!zeilen().length) return;
+    function speichereReihe() { merke(REIHE, zeilen().map(function (e) { return e.getAttribute('data-app'); })); }
+    // gemerkte Reihenfolge zuerst, neue Einträge hinten in der Reihenfolge des Servers
     var reihe = lies(REIHE), alle = zeilen();
     var rang = function (e) { var i = reihe.indexOf(e.getAttribute('data-app')); return i < 0 ? 1e6 : i; };
     alle.map(function (e, i) { return { e: e, r: rang(e), i: i }; }).sort(function (a, b) { return a.r - b.r || a.i - b.i; })
-      .forEach(function (x) { apps.appendChild(x.e); });
+      .forEach(function (x) { gruppe.appendChild(x.e); });
 
     var gezogen = null;
+    function zeile(e) { var z = e.target.closest ? e.target.closest('.menu-app') : null; return z && z.parentNode === gruppe ? z : null; }
     function marke() { zeilen().forEach(function (z) { z.classList.remove('davor', 'danach'); }); }
-    apps.addEventListener('dragstart', function (e) {
-      var z = e.target.closest ? e.target.closest('.menu-app') : null;
+    gruppe.addEventListener('dragstart', function (e) {
+      var z = zeile(e);
       if (!z) return;
       gezogen = z;
       z.classList.add('zieht');
       if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', z.getAttribute('data-app')); } catch (x) { /* ältere Browser */ } }
     });
-    apps.addEventListener('dragover', function (e) {
-      var z = e.target.closest ? e.target.closest('.menu-app') : null;
-      if (!gezogen || !z) return;
+    gruppe.addEventListener('dragover', function (e) {
+      var z = zeile(e);
+      if (!gezogen || !z) return;   // nur innerhalb derselben Gruppe
       e.preventDefault();
       marke();
       if (z === gezogen) return;
       var r = z.getBoundingClientRect();
       z.classList.add(e.clientY < r.top + r.height / 2 ? 'davor' : 'danach');
     });
-    apps.addEventListener('drop', function (e) {
-      var z = e.target.closest ? e.target.closest('.menu-app') : null;
+    gruppe.addEventListener('drop', function (e) {
+      var z = zeile(e);
       if (!gezogen || !z) return;
       e.preventDefault();
       if (z !== gezogen) {
         var r = z.getBoundingClientRect();
-        if (e.clientY < r.top + r.height / 2) apps.insertBefore(gezogen, z); else apps.insertBefore(gezogen, z.nextSibling);
+        if (e.clientY < r.top + r.height / 2) gruppe.insertBefore(gezogen, z); else gruppe.insertBefore(gezogen, z.nextSibling);
         speichereReihe();
       }
     });
-    apps.addEventListener('dragend', function () { if (gezogen) gezogen.classList.remove('zieht'); gezogen = null; marke(); });
-    // Tastatur: Alt + Pfeil nach oben/unten verschiebt die fokussierte Anwendung
-    apps.addEventListener('keydown', function (e) {
+    gruppe.addEventListener('dragend', function () { if (gezogen) gezogen.classList.remove('zieht'); gezogen = null; marke(); });
+    // Tastatur: Alt + Pfeil nach oben/unten verschiebt den fokussierten Eintrag
+    gruppe.addEventListener('keydown', function (e) {
       if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
-      var z = e.target.closest ? e.target.closest('.menu-app') : null;
+      var z = zeile(e);
       if (!z) return;
       var nachbar = e.key === 'ArrowUp' ? z.previousElementSibling : z.nextElementSibling;
       if (!nachbar || !nachbar.classList.contains('menu-app')) return;
       e.preventDefault();
-      if (e.key === 'ArrowUp') apps.insertBefore(z, nachbar); else apps.insertBefore(nachbar, z);
+      if (e.key === 'ArrowUp') gruppe.insertBefore(z, nachbar); else gruppe.insertBefore(nachbar, z);
       speichereReihe();
       var a = z.querySelector('a'); if (a) a.focus();
     });
   }
+  gruppen.forEach(sortierbar);
+  [].slice.call(document.querySelectorAll('nav.menu .menu-unter')).forEach(sortierbar);
 
   // Gruppen: zugeklappte merken; die Gruppe mit der aktuellen Seite wird nie zugeklappt.
   if (!schmal) {
@@ -292,5 +297,586 @@ document.addEventListener('change', function (e) {
   document.querySelectorAll('[data-breite]').forEach(function (e) {
     e.style.width = (parseFloat(e.getAttribute('data-breite')) || 0) + '%';
     if (e.hasAttribute('data-links')) e.style.left = (parseFloat(e.getAttribute('data-links')) || 0) + '%';
+  });
+})();
+
+// Löschen doppelt absichern (Entwurf A, 28.11.2026): Ein Knopf mit data-loeschen="Frage" fragt beim ersten Klick an der Stelle nach
+// („Wirklich löschen?“ mit ✓ und ✕). Erst ✓ löst den ursprünglichen Klick aus – für Formulare wie für Knöpfe mit eigenem Skript.
+(function () {
+  'use strict';
+  var SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  function schliessen(frage) { var k = frage && frage.previousElementSibling; if (k) k.hidden = false; if (frage) frage.remove(); }
+  document.addEventListener('click', function (e) {
+    var knopf = e.target.closest ? e.target.closest('[data-loeschen]') : null;
+    if (!knopf || knopf.disabled) return;
+    if (knopf.getAttribute('data-ok') === '1') { knopf.removeAttribute('data-ok'); return; }   // bestätigt: Klick durchlassen
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    var frage = document.createElement('span');
+    frage.className = 'loeschen-frage';
+    frage.setAttribute('role', 'group');
+    var text = document.createElement('span');
+    text.textContent = knopf.getAttribute('data-loeschen') || 'Wirklich löschen?';
+    var ja = document.createElement('button');
+    ja.type = 'button'; ja.className = 'ib rot'; ja.title = 'Ja, löschen'; ja.setAttribute('aria-label', 'Ja, löschen');
+    ja.innerHTML = SVG + '<path d="M5 12l5 5 9-10"/></svg>';
+    var nein = document.createElement('button');
+    nein.type = 'button'; nein.className = 'ib'; nein.title = 'Abbrechen'; nein.setAttribute('aria-label', 'Abbrechen');
+    nein.innerHTML = SVG + '<path d="M6 6l12 12M18 6L6 18"/></svg>';
+    frage.appendChild(text); frage.appendChild(ja); frage.appendChild(nein);
+    knopf.hidden = true;
+    knopf.insertAdjacentElement('afterend', frage);
+    nein.focus();
+    ja.addEventListener('click', function (x) { x.preventDefault(); x.stopPropagation(); schliessen(frage); knopf.setAttribute('data-ok', '1'); knopf.click(); });
+    nein.addEventListener('click', function (x) { x.preventDefault(); x.stopPropagation(); schliessen(frage); knopf.focus(); });
+    frage.addEventListener('keydown', function (x) { if (x.key === 'Escape') { schliessen(frage); knopf.focus(); } });
+  }, true);
+})();
+// Praxis → Öffnungszeiten, Regelmäßige Zeiten: freie Eingabe („8-12, 13-16 uhr“) einheitlich umschreiben und Zeiten auf andere Tage kopieren.
+// Gleiche Regeln wie Zeiten::fenster (PHP); der Server prüft beim Speichern noch einmal.
+function zeitenNormal(text) {
+  var teile = String(text).toLowerCase().split(/[,;\/]+|\bund\b/), out = [], letztes = -1;
+  for (var i = 0; i < teile.length; i++) {
+    var t = teile[i].trim().replace(/[–—]|bis/g, '-').replace(/uhr|h\b|\s+/g, '');
+    if (t === '') continue;
+    var m = /^(\d{1,2})(?:[:.](\d{2}))?-(\d{1,2})(?:[:.](\d{2}))?$/.exec(t);
+    if (!m) return null;
+    var a = +m[1] * 60 + +(m[2] || 0), b = +m[3] * 60 + +(m[4] || 0);
+    if (+m[1] > 23 || +m[3] > 24 || +(m[2] || 0) > 59 || +(m[4] || 0) > 59 || b > 1440 || a >= b || a < letztes) return null;
+    letztes = b;
+    var hm = function (x) { return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
+    out.push(hm(a) + '-' + hm(b));
+  }
+  return out.length > 4 ? null : out.join(', ');
+}
+document.querySelectorAll('input[data-zeiten]').forEach(function (feld) {
+  var hinweis = feld.nextElementSibling;
+  feld.addEventListener('change', function () {
+    var neu = zeitenNormal(feld.value);
+    if (!hinweis) return;
+    if (neu === null) { hinweis.className = 'zt-hinweis fehler'; hinweis.textContent = 'Bitte so eingeben: 8-12, 14-18 Uhr'; return; }
+    hinweis.className = 'zt-hinweis' + (neu !== feld.value.trim() && neu !== '' ? ' ok' : '');
+    hinweis.textContent = neu !== feld.value.trim() && neu !== '' ? '✓ umgeschrieben zu ' + neu : '';
+    feld.value = neu;
+  });
+});
+document.querySelectorAll('details.zt-kopie').forEach(function (d) {
+  var von = d.getAttribute('data-kopie'), form = d.closest('form');
+  var zu = function () { d.open = false; d.querySelectorAll('[data-kopie-ziel]').forEach(function (c) { c.checked = false; }); };
+  d.querySelector('[data-kopie-zu]').addEventListener('click', zu);
+  d.querySelector('[data-kopie-los]').addEventListener('click', function () {
+    var mitTelefon = d.querySelector('[data-kopie-telefon]').checked;
+    d.querySelectorAll('[data-kopie-ziel]:checked').forEach(function (c) {
+      ['sprech'].concat(mitTelefon ? ['telefon'] : []).forEach(function (art) {
+        var q = form.querySelector('input[data-art="' + art + '"][data-tag="' + von + '"]'), z = form.querySelector('input[data-art="' + art + '"][data-tag="' + c.value + '"]');
+        if (q && z) z.value = q.value;
+      });
+      var zeile = form.querySelector('input[data-tag="' + c.value + '"]');
+      var tr = zeile && zeile.closest('tr');
+      if (tr) {
+        tr.classList.add('zt-neu');
+        var h = tr.querySelector('.zt-hinweis');
+        if (h) { h.className = 'zt-hinweis ok'; h.textContent = '✓ übernommen – noch speichern'; }
+      }
+    });
+    zu();
+  });
+});
+/*
+ * Was ansteht: Module mit [web] hinweise = true melden es über GET <pfad>/hinweise (docs/MODUL-SCHNITTSTELLE.md). Daraus entstehen
+ * die Zähler in der Seitenleiste, die Zahl im Titel des Browser-Tabs und auf der Startseite die Karte „Mein Überblick“.
+ */
+(function () {
+  var eintraege = Array.prototype.slice.call(document.querySelectorAll('.menu-app[data-hinweise]'));
+  if (!eintraege.length || !window.fetch) return;
+  var karte = document.getElementById('ueberblick');
+  var team = document.getElementById('team-heute');
+  var liste = karte ? karte.querySelector('ul.ueberblick') : null;
+  var konto = document.querySelector('.menu-konto small');
+  var wer = konto ? konto.textContent : '';
+  var titel = document.title.replace(/^\(\d+\+?\) /, '');
+  var rang = { err: 0, warn: 1, ok: 2, '': 3 };
+  var FRISCH = 45000;   // so lange gilt eine Antwort beim Wechsel zwischen Seiten desselben Tabs (sessionStorage)
+  var stand = {};       // Pfad → { ok: Modul hat geantwortet, zeilen: [...] }
+
+  function text(v, max) { return typeof v === 'string' ? v.slice(0, max) : ''; }
+  function lesen(pfad) {
+    try {
+      var d = JSON.parse(sessionStorage.getItem('ph-hinweise:' + pfad) || 'null');
+      return d && d.wer === wer && Date.now() - d.zeit < FRISCH && Array.isArray(d.zeilen) ? d.zeilen : null;
+    } catch (e) { return null; }
+  }
+  function merken(pfad, zeilen) {
+    try { sessionStorage.setItem('ph-hinweise:' + pfad, JSON.stringify({ wer: wer, zeit: Date.now(), zeilen: zeilen })); } catch (e) { /* ohne Speicher eben jedes Mal neu */ }
+  }
+  /** Antwort eines Moduls prüfen: nur Texte, Links nur in dieses Modul. */
+  function pruefen(pfad, d) {
+    var zeilen = [];
+    if (!d || !Array.isArray(d.hinweise)) return null;
+    d.hinweise.slice(0, 6).forEach(function (h) {
+      if (!h || typeof h !== 'object' || !text(h.titel, 80)) return;
+      var link = text(h.link, 200);
+      if (link.indexOf(pfad + '/') !== 0 || /[\s"'<>\\]/.test(link)) link = pfad + '/';
+      var stufe = ['ok', 'warn', 'err'].indexOf(h.stufe) >= 0 ? h.stufe : '';
+      var zahl = typeof h.zahl === 'number' && isFinite(h.zahl) ? Math.max(0, Math.min(999, Math.floor(h.zahl))) : 0;
+      zeilen.push({ titel: text(h.titel, 80), text: text(h.text, 160), marke: text(h.marke, 30), stufe: stufe, link: link, zahl: zahl, ton: h.ton === true });
+    });
+    return zeilen;
+  }
+  /** Kacheln für „Team heute“ prüfen (nur Texte, Zahlen und Links in das meldende Modul). */
+  function teamPruefen(pfad, d) {
+    var out = [];
+    if (!d || !Array.isArray(d.team)) return out;
+    var st = function (v) { return ['ok', 'warn', 'err'].indexOf(v) >= 0 ? v : ''; };
+    var ln = function (v) { var l = text(v, 200); return l.indexOf(pfad + '/') !== 0 || /[\s"'<>\\]/.test(l) ? pfad + '/' : l; };
+    d.team.slice(0, 4).forEach(function (k) {
+      if (!k || typeof k !== 'object' || !text(k.titel, 40)) return;
+      var zeilen = [];
+      (Array.isArray(k.zeilen) ? k.zeilen : []).slice(0, 20).forEach(function (z) {
+        if (!z || typeof z !== 'object' || !text(z.titel, 120)) return;
+        var a = Array.isArray(z.anteil) && z.anteil.length === 2 && z.anteil.every(function (n) { return typeof n === 'number' && isFinite(n) && n >= 0; }) ? [Math.floor(z.anteil[0]), Math.floor(z.anteil[1])] : null;
+        var p = (Array.isArray(z.personen) ? z.personen : []).slice(0, 12).map(function (n) { return text(n, 80); }).filter(Boolean);
+        zeilen.push({ titel: text(z.titel, 120), text: text(z.text, 160), marke: text(z.marke, 30), stufe: st(z.stufe), anteil: a, personen: p, link: z.link ? ln(z.link) : '' });
+      });
+      out.push({ pfad: pfad, titel: text(k.titel, 40), wert: text(k.wert, 40), text: text(k.text, 120), stufe: st(k.stufe), link: ln(k.link), zeilen: zeilen });
+    });
+    return out;
+  }
+  function el(tag, klasse, inhalt) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (inhalt) e.textContent = inhalt; return e; }
+  function teamZeichnen() {
+    if (!team) return;
+    var kacheln = [];
+    eintraege.forEach(function (e) { var s = stand[e.getAttribute('data-hinweise')]; if (s && s.team) kacheln = kacheln.concat(s.team); });
+    if (!kacheln.length) { team.hidden = true; return; }
+    var offen = {};
+    team.querySelectorAll('details[open]').forEach(function (d) { offen[d.getAttribute('data-titel')] = true; });
+    var oben = team.querySelector('.th-kacheln');
+    var unten = team.querySelector('.th-einzel');
+    oben.textContent = ''; unten.textContent = '';
+    kacheln.forEach(function (k) {
+      var einzel = el('details', 'fold');
+      einzel.setAttribute('data-titel', k.titel);
+      if (offen[k.titel]) einzel.open = true;
+      // Kachel: ein Klick klappt die Einzelheiten darunter auf.
+      var kachel = el('button', 'tile th-kachel' + (k.stufe === 'err' ? ' bad' : (k.stufe === 'warn' ? ' warn' : '')));
+      kachel.type = 'button';
+      kachel.setAttribute('aria-label', k.titel + ': ' + k.wert + '. Einzelheiten zeigen');
+      var ico = el('span', 't-ico');
+      var symbol = document.querySelector('.menu-app[data-hinweise="' + k.pfad + '"] svg.ico');
+      if (symbol) ico.appendChild(symbol.cloneNode(true));
+      var koerper = el('div', 't-body');
+      koerper.appendChild(el('span', 't-label', k.titel));
+      koerper.appendChild(el('strong', 't-val', k.wert));
+      if (k.text) koerper.appendChild(el('small', '', k.text));
+      kachel.appendChild(ico); kachel.appendChild(koerper);
+      kachel.addEventListener('click', function () { einzel.open = !einzel.open; if (einzel.open) einzel.scrollIntoView({ block: 'nearest' }); });
+      oben.appendChild(kachel);
+      var kopf = el('summary');
+      kopf.appendChild(el('h3', '', k.titel));
+      einzel.appendChild(kopf);
+      var liste = el('ul', 'th-zeilen');
+      k.zeilen.forEach(function (z) {
+        var li = el('li');
+        var links = el('span', 'th-name');
+        var name = z.link ? el('a', '', z.titel) : el('strong', '', z.titel);
+        if (z.link) name.href = z.link;
+        links.appendChild(name);
+        if (z.text) links.appendChild(el('small', '', z.text));
+        var mitte = el('span', 'th-mitte');
+        if (z.anteil) {
+          var balken = el('progress', 'progress');
+          balken.max = Math.max(1, z.anteil[1]); balken.value = Math.min(z.anteil[0], z.anteil[1]);
+          balken.setAttribute('aria-label', z.anteil[0] + ' von ' + z.anteil[1] + ' erledigt');
+          mitte.appendChild(balken);
+        } else if (z.personen.length) mitte.textContent = z.personen.join(', ');
+        li.appendChild(links); li.appendChild(mitte);
+        if (z.marke) li.appendChild(el('span', 'tag' + (z.stufe ? ' ' + z.stufe : ''), z.marke));
+        liste.appendChild(li);
+      });
+      if (!k.zeilen.length) liste.appendChild(el('li', 'muted', 'Nichts offen. ✓'));
+      einzel.appendChild(liste);
+      var mehr = el('a', 'muted th-mehr', 'Im Modul ansehen');
+      mehr.href = k.link;
+      einzel.appendChild(mehr);
+      unten.appendChild(einzel);
+    });
+    team.hidden = false;
+  }
+  /** Kurzer Zweiklang ohne Tondatei (Web Audio). Der Browser erlaubt ihn erst nach einer Eingabe auf der Seite; sonst bleibt es still. */
+  function tonSpielen() {
+    try {
+      var K = window.AudioContext || window.webkitAudioContext;
+      if (!K) return;
+      var k = tonSpielen.k || (tonSpielen.k = new K());
+      if (k.state === 'suspended') k.resume();
+      [[880, 0], [1175, 0.16]].forEach(function (t) {
+        var o = k.createOscillator(), g = k.createGain(), ab = k.currentTime + t[1];
+        o.type = 'sine'; o.frequency.value = t[0];
+        g.gain.setValueAtTime(0.0001, ab); g.gain.exponentialRampToValueAtTime(0.18, ab + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ab + 0.3);
+        o.connect(g); g.connect(k.destination); o.start(ab); o.stop(ab + 0.32);
+      });
+    } catch (e) { /* ohne Ton geht es auch */ }
+  }
+  var probe = document.querySelector('[data-ton-probe]');
+  if (probe) probe.addEventListener('click', tonSpielen);
+  /**
+   * Ton bei Neuem: Hinweise mit ton = true (neues Fax, neues Anliegen, neue Rechnung) werden je Modul gezählt. Steigt die Zahl gegenüber dem
+   * zuletzt gemerkten Stand, ertönt der Ton – einmal je Browser (localStorage), auch wenn mehrere Tabs offen sind.
+   */
+  function tonPruefen() {
+    var an = document.body.getAttribute('data-ton') === '1', laut = false;
+    eintraege.forEach(function (e) {
+      var pfad = e.getAttribute('data-hinweise'), s = stand[pfad], n = 0;
+      if (!s || !s.ok) return;
+      s.zeilen.forEach(function (z) { if (z.ton) n += z.zahl; });
+      try {
+        var k = 'ph-ton:' + wer + ':' + pfad, alt = localStorage.getItem(k);
+        if (alt !== null && n > (parseInt(alt, 10) || 0)) laut = true;
+        if (alt === null || String(n) !== alt) localStorage.setItem(k, String(n));
+      } catch (x) { /* ohne Speicher kein Ton */ }
+    });
+    if (laut && an) tonSpielen();
+  }
+  function zeichnen() {
+    tonPruefen();
+    var summe = 0;
+    var alle = [];
+    var geantwortet = 0;
+    eintraege.forEach(function (e) {
+      var pfad = e.getAttribute('data-hinweise');
+      var s = stand[pfad];
+      var n = 0;
+      var rot = false;
+      if (s && s.ok) {
+        geantwortet++;
+        s.zeilen.forEach(function (z) {
+          if (z.stufe === 'warn' || z.stufe === 'err') n += z.zahl;
+          rot = rot || z.stufe === 'err';
+          alle.push({ pfad: pfad, name: e.getAttribute('data-name') || '', z: z });
+        });
+      }
+      summe += n;
+      var a = e.querySelector('a');
+      var marke = a.querySelector('.badge');
+      if (n > 0) {
+        if (!marke) { marke = document.createElement('span'); marke.className = 'badge'; a.appendChild(marke); }
+        marke.textContent = n > 99 ? '99+' : String(n);
+        marke.className = 'badge' + (rot ? '' : ' leise');
+        marke.title = n === 1 ? '1 offener Punkt' : n + ' offene Punkte';
+      } else if (marke) a.removeChild(marke);
+    });
+    teamZeichnen();
+    document.title = (summe > 0 ? '(' + (summe > 99 ? '99+' : summe) + ') ' : '') + titel;
+    if (!liste || !geantwortet) return;                       // kein Modul erreichbar: Karte bleibt verborgen
+    alle.sort(function (x, y) { return rang[x.z.stufe] - rang[y.z.stufe]; });
+    liste.textContent = '';
+    alle.forEach(function (e) {
+      var z = e.z;
+      var li = document.createElement('li');
+      var a = document.createElement('a');
+      a.href = z.link;
+      var ico = document.createElement('span');
+      ico.className = 'u-ico' + (z.stufe ? ' ' + z.stufe : '');
+      var symbol = document.querySelector('.menu-app[data-hinweise="' + e.pfad + '"] svg.ico');
+      if (symbol) ico.appendChild(symbol.cloneNode(true));
+      var mitte = document.createElement('span');
+      mitte.className = 'u-text';
+      var stark = document.createElement('strong');
+      stark.textContent = z.titel;
+      var klein = document.createElement('small');
+      klein.textContent = e.name + (z.text ? ' · ' + z.text : '');
+      mitte.appendChild(stark); mitte.appendChild(klein);
+      a.appendChild(ico); a.appendChild(mitte);
+      if (z.marke) {
+        var marke = document.createElement('span');
+        marke.className = 'tag' + (z.stufe ? ' ' + z.stufe : '');
+        marke.textContent = z.marke;
+        a.appendChild(marke);
+      }
+      li.appendChild(a);
+      liste.appendChild(li);
+    });
+    if (!alle.length) {
+      var leer = document.createElement('li');
+      leer.className = 'muted';
+      leer.textContent = 'Im Moment steht nichts an. ✓';
+      liste.appendChild(leer);
+    }
+    karte.hidden = false;
+  }
+  function laden(frisch) {
+    var hier = location.pathname;
+    var offen = eintraege.length;
+    eintraege.forEach(function (e) {
+      var pfad = e.getAttribute('data-hinweise');
+      if (!/^\/[a-z0-9-]{1,31}$/.test(pfad)) { offen--; return; }
+      // Im Modul selbst und auf der Startseite immer frisch, sonst reicht die letzte Antwort dieses Tabs.
+      var alt = frisch || karte || hier.indexOf(pfad + '/') === 0 ? null : lesen(pfad);
+      if (alt) { stand[pfad] = { ok: true, zeilen: alt }; offen--; return; }
+      fetch(pfad + '/hinweise' + (team ? '?team=1' : ''), { credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Praxisherz-Hintergrund': '1' } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          var zeilen = pruefen(pfad, d);
+          if (zeilen) { stand[pfad] = { ok: true, zeilen: zeilen, team: teamPruefen(pfad, d) }; merken(pfad, zeilen); }
+          else if (!stand[pfad]) stand[pfad] = { ok: false, zeilen: [] };
+        })
+        .catch(function () { if (!stand[pfad]) stand[pfad] = { ok: false, zeilen: [] }; })
+        .then(function () { offen--; if (offen <= 0) zeichnen(); });
+    });
+    if (offen <= 0) zeichnen();
+  }
+  laden(false);
+  // Jede Minute nachsehen, solange der Tab sichtbar ist; beim Zurückkommen sofort.
+  setInterval(function () { if (!document.hidden) laden(true); }, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) laden(false); });
+})();
+
+// Suche in der Seitenleiste (Entwurf A, 28.11.2026): Seiten und Einstellungen aus dem mitgelieferten Index; für Vorgänge führt ein
+// Treffer in die Suche des jeweiligen Moduls (die Basis kennt keine Patientendaten). Strg/⌘ + K setzt den Cursor ins Feld,
+// Pfeiltasten wählen, Enter öffnet, Esc schließt.
+(function () {
+  'use strict';
+  var feld = document.getElementById('menu-suche'), liste = document.getElementById('menu-treffer'), roh = document.getElementById('menu-suchindex');
+  if (!feld || !liste || !roh) return;
+  var index;
+  try { index = JSON.parse(roh.textContent || '{}'); } catch (e) { return; }
+  var aktiv = -1;
+  function norm(t) { return String(t).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss'); }
+  function passt(e, worte) { var text = norm(e[0] + ' ' + (e[2] || '') + ' ' + (e[3] || '')); return worte.every(function (w) { return text.indexOf(w) >= 0; }); }
+  function zeile(titel, ort, href) {
+    var a = document.createElement('a');
+    a.href = href; a.className = 'menu-treffer-zeile'; a.setAttribute('role', 'option');
+    var t = document.createElement('span'); t.textContent = titel; a.appendChild(t);
+    if (ort) { var o = document.createElement('small'); o.textContent = ort; a.appendChild(o); }
+    return a;
+  }
+  function titel(text) { var p = document.createElement('p'); p.textContent = text; return p; }
+  function zeigen() {
+    var q = feld.value.trim(), worte = norm(q).split(/\s+/).filter(Boolean);
+    liste.textContent = ''; aktiv = -1;
+    if (!worte.length) { liste.hidden = true; return; }
+    var seiten = (index.seiten || []).filter(function (e) { return passt(e, worte); }).slice(0, 6);
+    var einst = (index.einstellungen || []).filter(function (e) { return passt(e, worte); }).slice(0, 8);
+    if (seiten.length) { liste.appendChild(titel('Seiten')); seiten.forEach(function (e) { liste.appendChild(zeile(e[0], e[2], e[1])); }); }
+    if (einst.length) { liste.appendChild(titel('Einstellungen')); einst.forEach(function (e) { liste.appendChild(zeile(e[0], e[2], e[1])); }); }
+    if (q.length >= 2 && (index.vorgaenge || []).length) {
+      liste.appendChild(titel('Vorgänge'));
+      index.vorgaenge.forEach(function (v) { liste.appendChild(zeile('„' + q + '“ suchen', v[0], v[1].replace('%s', encodeURIComponent(q)))); });
+    }
+    if (!liste.children.length) { var leer = document.createElement('p'); leer.className = 'leer'; leer.textContent = 'Nichts gefunden.'; liste.appendChild(leer); }
+    // Die Seitenleiste schneidet Überstehendes ab: Liste fest am Bildschirm unter dem Feld ausrichten.
+    var r = feld.getBoundingClientRect();
+    liste.style.left = Math.max(8, r.left) + 'px';
+    liste.style.top = (r.bottom + 6) + 'px';
+    liste.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 20) + 'px';
+    liste.hidden = false;
+    markieren(0);
+  }
+  function zeilen() { return [].slice.call(liste.querySelectorAll('a')); }
+  function markieren(i) {
+    var z = zeilen();
+    if (!z.length) { aktiv = -1; return; }
+    aktiv = (i + z.length) % z.length;
+    z.forEach(function (a, n) { a.classList.toggle('an', n === aktiv); a.setAttribute('aria-selected', n === aktiv ? 'true' : 'false'); });
+    var l = z[aktiv];
+    if (l.offsetTop < liste.scrollTop) liste.scrollTop = l.offsetTop; else if (l.offsetTop + l.offsetHeight > liste.scrollTop + liste.clientHeight) liste.scrollTop = l.offsetTop + l.offsetHeight - liste.clientHeight;
+  }
+  feld.addEventListener('input', zeigen);
+  feld.addEventListener('focus', function () { if (feld.value.trim()) zeigen(); });
+  feld.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); markieren(aktiv + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); markieren(aktiv - 1); }
+    else if (e.key === 'Enter') { var z = zeilen(); if (z[aktiv]) { e.preventDefault(); window.location.href = z[aktiv].href; } }
+    else if (e.key === 'Escape') { feld.value = ''; liste.hidden = true; feld.blur(); }
+  });
+  document.addEventListener('click', function (e) { if (!e.target.closest || !e.target.closest('.menu-suche')) liste.hidden = true; });
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); feld.focus(); feld.select(); }
+  });
+})();
+
+// Sprungziel (#anker, z. B. aus „Zeigen“ im Kasten „Auf dieser Seite noch offen“): eingeklappte Abschnitte öffnen.
+(function () {
+  'use strict';
+  function oeffnen() {
+    var id = decodeURIComponent((window.location.hash || '').slice(1));
+    if (!id || !/^[A-Za-z][\w-]*$/.test(id)) return;
+    var ziel = document.getElementById(id);
+    for (var e = ziel; e; e = e.parentElement) if (e.tagName === 'DETAILS') e.open = true;
+    if (ziel) ziel.scrollIntoView({ block: 'start' });
+  }
+  window.addEventListener('hashchange', oeffnen);
+  oeffnen();
+})();
+
+/*
+ * Warnung vor der Abmeldung (Entwurf A, 28.11.2026): Zwei Minuten vorher erscheint oben eine Leiste mit „Angemeldet bleiben“.
+ * Die Restzeit kommt vom Server (GET /sitzung/stand, verlängert nicht), denn Arbeit in eingebetteten Ansichten oder in einem
+ * anderen Tab zählt dort mit. Gemerkte Geräte (data-sitzung fehlt) bekommen keine Warnung.
+ */
+(function () {
+  var grenze = parseInt(document.body.getAttribute('data-sitzung') || '0', 10);
+  if (!grenze || !window.fetch) return;
+  var VORHER = 120;
+  var leiste = null;
+  var ende = 0;          // Zeitpunkt der Abmeldung laut Server (ms)
+  var uhr = null;
+  function zur_anmeldung() { location.href = '/anmelden?weiter=' + encodeURIComponent(location.pathname); }
+  function weg() { if (leiste) { leiste.remove(); leiste = null; } if (uhr) { clearInterval(uhr); uhr = null; } }
+  function zeigen() {
+    if (!leiste) {
+      leiste = document.createElement('div');
+      leiste.className = 'sitzung-leiste';
+      leiste.setAttribute('role', 'alert');
+      var text = document.createElement('span');
+      text.className = 'sl-text';
+      var knopf = document.createElement('button');
+      knopf.type = 'button';
+      knopf.className = 'primary small';
+      knopf.textContent = 'Angemeldet bleiben';
+      knopf.addEventListener('click', function () { fragen(true); });
+      leiste.appendChild(text); leiste.appendChild(knopf);
+      document.body.appendChild(leiste);
+      knopf.focus();
+    }
+    var t = leiste.querySelector('.sl-text');
+    function schreiben() {
+      var rest = Math.max(0, Math.round((ende - Date.now()) / 1000));
+      if (rest <= 0) { zur_anmeldung(); return; }
+      var wann = rest > 90 ? 'In 2 Minuten' : (rest > 45 ? 'In einer Minute' : 'In ' + rest + ' Sekunden');
+      t.textContent = '';
+      var stark = document.createElement('strong');
+      stark.textContent = wann + ' werden Sie abgemeldet.';
+      t.appendChild(stark);
+      t.appendChild(document.createTextNode(' Sie haben eine Weile nichts angeklickt.'));
+    }
+    schreiben();
+    if (!uhr) uhr = setInterval(schreiben, 1000);
+  }
+  function planen(rest) {
+    ende = Date.now() + rest * 1000;
+    if (rest <= VORHER) zeigen(); else weg();
+    // Nächste Nachfrage kurz vor der Warnzeit, sonst alle 20 Sekunden, solange die Leiste steht.
+    setTimeout(function () { fragen(false); }, Math.max(15, rest <= VORHER ? 20 : rest - VORHER - 5) * 1000);
+  }
+  function fragen(bleiben) {
+    fetch('/sitzung/stand' + (bleiben ? '?bleiben=1' : ''), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) { if (r.status === 401) { zur_anmeldung(); return null; } return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && typeof d.rest === 'number') planen(d.rest); else if (d !== null) setTimeout(function () { fragen(false); }, 60000); })
+      .catch(function () { setTimeout(function () { fragen(false); }, 60000); });
+  }
+  // Nach dem Laden der Seite ist die Sitzung frisch: erst kurz vor der Warnzeit nachfragen.
+  setTimeout(function () { fragen(false); }, Math.max(15, grenze - VORHER - 5) * 1000);
+})();
+
+// Mobile Ansicht (Entwurf B „Leiste unten“, 29.11.2026): Die Leiste unten zeigt Start, die ersten drei Anwendungen in der Reihenfolge der
+// Seitenleiste und „Mehr“ (= Seitenleiste als ganze Seite). Erkennung: Bildschirmbreite (CSS, bis 760 px). Wer am Handy oder Tablet lieber die
+// PC-Ansicht möchte, schaltet unter „Mehr“ um; das wird je Gerät im Browser gemerkt.
+(function () {
+  'use strict';
+  var leiste = document.querySelector('nav.mnav'), seite = document.querySelector('aside.side');
+  if (!leiste || !seite) return;
+  var meta = document.querySelector('meta[name="viewport"]');
+  var schalter = seite.querySelector('[data-ansicht]');
+  var KLEIN = 760;
+  function pc() { try { return localStorage.getItem('ph-ansicht') === 'pc'; } catch (e) { return false; } }
+  function kleinesGeraet() { return Math.min(window.screen.width, window.screen.height) <= KLEIN || window.matchMedia('(max-width: ' + KLEIN + 'px)').matches; }
+  function anwenden() {
+    // PC-Ansicht auf einem kleinen Gerät: Seite in fester Breite zeichnen, der Browser verkleinert sie (zoombar).
+    if (meta) meta.setAttribute('content', pc() ? 'width=1280' : 'width=device-width, initial-scale=1');
+    if (!schalter) return;
+    schalter.hidden = !(pc() || kleinesGeraet());
+    schalter.textContent = pc() ? 'Mobile Ansicht verwenden' : 'PC-Ansicht verwenden';
+  }
+  if (schalter) schalter.addEventListener('click', function () {
+    try { if (pc()) localStorage.removeItem('ph-ansicht'); else localStorage.setItem('ph-ansicht', 'pc'); } catch (e) { /* ohne Speicher bleibt es bei der Erkennung */ }
+    document.body.classList.remove('menu-auf');
+    anwenden();
+  });
+  anwenden();
+
+  // „Mehr“ öffnet und schließt die Seitenleiste; Esc und ein Klick auf einen Eintrag schließen sie.
+  var mehr = leiste.querySelector('[data-mnav-mehr]');
+  function menue(auf) {
+    document.body.classList.toggle('menu-auf', auf);
+    mehr.setAttribute('aria-expanded', auf ? 'true' : 'false');
+    if (auf) seite.scrollTop = 0;
+  }
+  mehr.addEventListener('click', function () { menue(!document.body.classList.contains('menu-auf')); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') menue(false); });
+  window.addEventListener('resize', function () { if (window.innerWidth > KLEIN) menue(false); });
+
+  // Reihenfolge und Zähler aus der Seitenleiste übernehmen (dort sortiert jede Person selbst; Zähler setzt die Hinweis-Abfrage).
+  var plaetze = [].slice.call(leiste.querySelectorAll('a[data-mnav-app]'));
+  function abgleichen() {
+    var alle = [].slice.call(seite.querySelectorAll('details[data-menu="anwendungen"] .menu-app > a'));
+    var apps = alle.slice(0, plaetze.length);
+    var hier = location.pathname;
+    // Ist die gerade geöffnete Anwendung nicht unter den ersten, nimmt sie den letzten Platz ein (man sieht, wo man ist).
+    var offen = alle.filter(function (a) { var h = a.getAttribute('href'); return hier === h.replace(/\/$/, '') || hier.indexOf(h) === 0; })[0];
+    if (offen && apps.indexOf(offen) < 0 && apps.length) apps[apps.length - 1] = offen;
+    plaetze.forEach(function (ziel, i) {
+      var quelle = apps[i];
+      if (!quelle) { ziel.hidden = true; return; }
+      var href = quelle.getAttribute('href');
+      ziel.hidden = false;
+      if (ziel.getAttribute('href') !== href) {
+        ziel.setAttribute('href', href);
+        var altes = ziel.querySelector('svg'), neues = quelle.querySelector('svg');
+        if (altes && neues) ziel.replaceChild(neues.cloneNode(true), altes);
+        var name = quelle.querySelector('span');
+        ziel.querySelector('small').textContent = name ? name.textContent : '';
+      }
+      var an = hier === href.replace(/\/$/, '') || hier.indexOf(href) === 0;
+      ziel.classList.toggle('an', an);
+      if (an) ziel.setAttribute('aria-current', 'page'); else ziel.removeAttribute('aria-current');
+      var alt = ziel.querySelector('.badge'), marke = quelle.querySelector('.badge');
+      if (alt) ziel.removeChild(alt);
+      if (marke) ziel.appendChild(marke.cloneNode(true));
+    });
+    var irgendeine = plaetze.some(function (z) { return !z.hidden && z.classList.contains('an'); });
+    mehr.classList.toggle('an', !irgendeine && hier !== '/');
+  }
+  abgleichen();
+  // Zähler und Reihenfolge ändern sich nachträglich (Hinweis-Abfrage, Ziehen): Seitenleiste beobachten.
+  if (window.MutationObserver) new MutationObserver(abgleichen).observe(seite.querySelector('nav.menu') || seite, { childList: true, subtree: true });
+})();
+
+// Abo-Rechner auf der Lizenzseite: − und + je Stellenanteil, Preis und Stellen laufen mit (dieselbe Formel wie Lizenz::preisCent).
+(function () {
+  function euro(cent) { return (cent / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' €'; }
+  document.querySelectorAll('[data-abo-rechner]').forEach(function (r) {
+    var form = r.closest('form'), felder = r.querySelectorAll('input[type=number]');
+    var grund = +r.dataset.grund, viertelPreis = +r.dataset.viertel, nachlass = +r.dataset.nachlass;
+    function rechnen() {
+      var viertel = 0, teile = [];
+      felder.forEach(function (f) {
+        var n = Math.max(0, Math.min(99, parseInt(f.value, 10) || 0));
+        viertel += n * (+f.dataset.je);
+        var name = (r.querySelector('label[for="' + f.id + '"] strong') || {}).textContent || '';
+        if (n > 0) teile.push(n + ' ' + (+f.dataset.je === 0 ? 'in Weiterbildung kostenlos' : name));
+      });
+      var jahr = form && form.querySelector('input[name=zahlweise][value=jahr]:checked, input[type=hidden][name=zahlweise][value=jahr]');
+      var weitere = Math.max(0, viertel - 4);
+      var j = function (c) { return Math.floor(c * 12 * (100 - nachlass) / 100); };
+      var cent = jahr ? j(grund) + weitere * j(viertelPreis) : grund + weitere * viertelPreis;
+      var p = r.querySelector('[data-abo-preis]'), s = r.querySelector('[data-abo-stellen]');
+      if (p) p.textContent = euro(cent) + (jahr ? ' im Jahr' : ' im Monat');
+      var zahl = (viertel / 4).toFixed(2).replace('.', ',').replace(/,?0+$/, '');
+      if (s) s.textContent = zahl + (viertel === 4 ? ' Stelle' : ' Stellen') + (teile.length ? ' (' + teile.join(', ') + ')' : '');
+    }
+    r.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-abo-minus], [data-abo-plus]');
+      if (!b) return;
+      var f = b.parentNode.querySelector('input');
+      f.value = Math.max(0, Math.min(99, (parseInt(f.value, 10) || 0) + (b.hasAttribute('data-abo-plus') ? 1 : -1)));
+      rechnen();
+    });
+    r.addEventListener('input', rechnen);
+    if (form) form.querySelectorAll('[data-abo-zahlweise]').forEach(function (z) { z.addEventListener('change', rechnen); });
+  });
+  // Sprung von der Kachel „Stellen ändern“: den Rechner aufklappen.
+  document.querySelectorAll('a[href="#abo-stellen"]').forEach(function (a) {
+    a.addEventListener('click', function () { var d = document.getElementById('abo-stellen'); if (d) d.open = true; });
   });
 })();

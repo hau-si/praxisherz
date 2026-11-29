@@ -5,7 +5,7 @@ namespace KienzleTerminzettel;
 /**
  * Einstellungsseite des Moduls terminzettel: Layout des Bons mit Vorschau. Anmeldung, Rolle und Rechte kommen von der
  * Basis (KienzleModul). Gespeichert werden die Formularwerte (werte.json) und das daraus gebildete Layout für den
- * Druckdienst (layout.json); der Bondrucker kommt aus Verwaltung → Drucker und wird als basis.json abgelegt.
+ * Druckdienst (layout.json); der Bondrucker kommt aus Praxis → Drucker und wird als basis.json abgelegt.
  */
 final class Seite {
     public static string $data = '/var/lib/kienzle/terminzettel';
@@ -155,6 +155,22 @@ final class Seite {
         return ['letzter' => $out, 'frueher' => array_slice(array_slice($all, 0, $start), -$frueher)];
     }
 
+    /**
+     * Was ansteht, für Seitenleiste und Startseite der Basis: Der letzte Terminzettel wurde nicht gedruckt (höchstens drei Tage alt;
+     * der nächste gelungene Druck räumt den Hinweis weg). Gelesen wird nur das Druckprotokoll, es enthält keine Patientendaten.
+     * @return list<array{titel:string,text:string,marke:string,stufe:string,zahl:int,link:string}>
+     */
+    public static function hinweise(string $base, ?int $jetzt = null): array {
+        $jetzt ??= time();
+        $fehler = null;
+        foreach (self::letzterAuftrag() as $l) if (str_contains($l, 'Fehler:')) $fehler = $l;
+        if ($fehler === null || !preg_match('/^(\d{2})\.(\d{2})\.(\d{4}) (\d{2}:\d{2})/', $fehler, $m)) return [];
+        $zeit = (int)strtotime("$m[3]-$m[2]-$m[1] $m[4]");
+        if ($zeit < $jetzt - 3 * 86400) return [];
+        if (!preg_match('#^/[a-z0-9-]{1,31}$#D', $base)) $base = '/terminzettel';
+        return [['titel' => 'Letzter Terminzettel nicht gedruckt', 'text' => 'Am ' . "$m[1].$m[2]. um $m[4]" . ' Uhr; Ursache im Auftragsprotokoll', 'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/']];
+    }
+
     /** Die letzten Zeilen des Druckprotokolls (Zeit, Art des Auftrags, Ergebnis; keine Patientendaten). */
     public static function protokoll(int $zeilen = 12): array {
         $text = (string)@file_get_contents(self::$data . '/druckprotokoll.txt', false, null, 0, 20000);
@@ -163,7 +179,7 @@ final class Seite {
     }
 
     /**
-     * Einrichtungs-Überblick für die Suite (docs/MODULE-TOML.md, [setup] overview). Gelesen werden nur die abgelegten Dateien:
+     * Einrichtungs-Überblick für Praxisherz (docs/MODULE-TOML.md, [setup] overview). Gelesen werden nur die abgelegten Dateien:
      * basis.json (Bondrucker, Praxisdaten) und das Druckprotokoll (ein Terminzettel aus T2med ist angekommen).
      * @return list<array{title:string,state:string,hint:string,link:string,optional?:bool}>
      */
@@ -177,16 +193,16 @@ final class Seite {
             ['title' => 'Benötigte Hardware: Bondrucker', 'optional' => true, 'state' => 'open',
                 'hint' => 'Empfohlen: Epson TM-m30III (Bondrucker für Terminliste und Kasse).', 'link' => ''],
             ['title' => 'Bondrucker für den Terminzettel zugeordnet', 'optional' => true, 'state' => $bon !== '' ? 'done' : 'open',
-                'hint' => 'Verwaltung → Drucker → „Wofür welcher Drucker?“ (Bondrucker wählen)', 'link' => '/terminzettel/'],
+                'hint' => 'Praxis → Drucker → „Wofür welcher Drucker?“ (Bondrucker wählen)', 'link' => '/terminzettel/'],
             ['title' => 'Terminzettel: Praxisname im Kopf', 'state' => $name ? 'done' : 'open', 'optional' => true,
                 'hint' => 'Einstellungen → Kopf: Praxisname, Adresse und Logo für den Bon', 'link' => '/terminzettel/#kopf'],
             ['title' => 'Terminzettel aus T2med am Bondrucker angekommen', 'optional' => true, 'state' => $angekommen ? 'done' : 'open',
-                'hint' => 'Am Arbeitsplatz den Drucker „vTermine“ einrichten (Anleitung: Arbeitsplatz einrichten → Virtuelle Drucker) und in T2med unter Einstellungen → Kalender → Terminliste (DIN A6) wählen; dann einen Terminzettel drucken',
+                'hint' => 'Praxisherz-Agent auf den PCs installieren (Einrichtung → Arbeitsplätze), er richtet „vTermine“ ein; in T2med unter Einstellungen → Kalender → Terminliste (DIN A6) wählen; dann einen Terminzettel drucken',
                 'link' => '/terminzettel/#drucker'],
         ];
     }
 
-    /** Papierbreite des Bondruckers in mm (58 oder 80) laut Basis (Verwaltung → Drucker), aus basis.json. */
+    /** Papierbreite des Bondruckers in mm (58 oder 80) laut Basis (Praxis → Drucker), aus basis.json. */
     public static function bonBreite(): int {
         $d = json_decode((string)@file_get_contents(self::$data . '/basis.json'), true);
         return is_array($d) && ($d['bonbreite'] ?? null) === 80 ? 80 : 58;
@@ -325,7 +341,7 @@ final class Seite {
     /** Testdruck mit Beispieldaten auf den zugeordneten Bondrucker. */
     public static function testdruck(\KienzleModul $k, array $values): string {
         $queue = $k->druckerRollen()['bon'];
-        if ($queue === '') throw new \InvalidArgumentException('Kein Bondrucker zugeordnet: Verwaltung → Drucker → „Wofür welcher Drucker?“.');
+        if ($queue === '') throw new \InvalidArgumentException('Kein Bondrucker zugeordnet: Praxis → Drucker → „Wofür welcher Drucker?“.');
         $bytes = self::beispiel(self::overlay($values), 'escpos')['data'];
         return $k->drucken($queue, $bytes, 'Terminzettel Test', ['raw']);
     }

@@ -1,7 +1,7 @@
 # T2med einrichten: Button „Kartenzahlung“ in der Funktionsleiste
 
 Einmalige Einrichtung in T2med. Die Bilder sind nachgezeichnet, mit Beispieldaten und Platzhalter-Adresse.
-Die Aufruf-Adresse steht in der Kasse unter *Einstellungen → Zahlung & T2med* und in der Basis unter *Verwaltung → Verbindungen → T2med* (zum Kopieren).
+Die Aufruf-Adresse steht in der Kasse unter *Einstellungen → Zahlung & T2med* und gesammelt mit den Adressen der anderen Module in Praxisherz unter *Einrichtung → T2med* (zum Kopieren).
 
 ## 1. Drittanbieter-Zugriff anlegen
 
@@ -17,8 +17,9 @@ Die Aufruf-Adresse steht in der Kasse unter *Einstellungen → Zahlung & T2med* 
 3. Unter „Neue URL hinzufügen“ die **Adresse** (genau so, mit den Platzhaltern)
 
    ```text
-   kienzle-kasse://?kontextId=${kontextId}&fhirBasisUrl=${fhirBasisUrl}&oAuthToken=${oAuthToken}
+   praxisherz-kasse://?kontextId=${kontextId}&fhirBasisUrl=${fhirBasisUrl}&oAuthToken=${oAuthToken}
    ```
+
 
    und eine **Bezeichnung** (z. B. „Kartenzahlung“) eintragen, auf **Plus** klicken, dann oben rechts mit dem **Häkchen** speichern.
    Danach in der Liste davor die **Aktualisieren-Pfeile** anklicken.
@@ -39,13 +40,14 @@ Die Aufruf-Adresse steht in der Kasse unter *Einstellungen → Zahlung & T2med* 
 
    ![Aktion](screenshots/t2med-6-aktion.png)
 
-Jetzt erscheint die Schaltfläche beim Patienten. Ein Klick schickt die Patientendaten per FHIR an die Suite.
-Der Starter-Aufruf funktioniert erst, wenn auf dem Arbeitsplatz das Starter-Paket installiert ist (Suite: Verwaltung → Arbeitsplätze). Die FHIR-Adresse, die T2med mitgibt, muss in der Suite unter *Verwaltung → Verbindungen → T2med* bei „Erlaubte fhirBasisUrl aus T2med“ stehen; bei einer Fehlermeldung zeigt die Seite die tatsächlichen Werte.
+Jetzt erscheint die Schaltfläche beim Patienten. Ein Klick schickt die Patientendaten per FHIR an Praxisherz.
+Der Starter-Aufruf funktioniert erst, wenn auf dem Arbeitsplatz der Praxisherz-Agent installiert ist (Praxisherz: *Einrichtung → Arbeitsplätze*). Die FHIR-Adresse, die T2med mitgibt, muss in Praxisherz unter *Einrichtung → T2med* bei „Erlaubte fhirBasisUrl aus T2med“ stehen; bei einer Fehlermeldung zeigt die Seite die tatsächlichen Werte.
 
 ## 3. Drucker „vKasse“
 
 7. In den T2med-Einstellungen unter **Privatabrechnung → Drucker und Schacht** den Drucker **„vKasse“** eintragen
-   (Papier A4; der Drucker muss am Arbeitsplatz installiert sein, siehe Kasse → Einstellungen, Karte „Drucker vKasse“).
+   (Papier A4). Den Drucker richtet der Praxisherz-Agent auf jedem Windows-PC selbst ein (*Einrichtung → Arbeitsplätze*);
+   ohne Agent steht der Weg von Hand dort und in der Kasse unter *Einstellungen*, beim Drucker „vKasse“ („Von Hand einrichten“).
 
    ![Privatrechnung-Drucker](screenshots/t2med-7-privatrechnung-drucker.png)
 

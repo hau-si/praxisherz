@@ -3,8 +3,8 @@ declare(strict_types=1);
 /**
  * Einstieg des Moduls „Kasse“ (nginx → php-fpm als ks-kasse). Alle Adressen unter /kasse/ kommen hier an;
  * die Basis hat die Anmeldung vorher geprüft (auth_request) und Benutzer, Rolle und Rechte als KIENZLE_* übergeben.
- * Ausnahme: POST /api.php des Arbeitsplatz-Starters (KIENZLE_OEFFENTLICH=starter), ohne Anmeldung der Suite;
- * der Starter weist sich mit dem Starter-Schlüssel aus.
+ * Ausnahme: POST /starter/kasse des Arbeitsplatz-Starters (KIENZLE_OEFFENTLICH=starter), ohne Anmeldung von Praxisherz;
+ * den Starter-Schlüssel prüft die Basis vorher (Einrichtung → Arbeitsplätze).
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 use KienzleKasse\Suite;
@@ -42,7 +42,7 @@ if (preg_match('#^/hilfe/bilder/([a-z0-9-]{1,60}\.png)$#D', $rel, $m) && is_file
 
 $pages = ['/' => 'start.php', '/index.php' => 'start.php', '/kassieren' => 'index.php', '/api.php' => 'api.php', '/settings.php' => 'settings.php', '/einstellungen' => 'settings.php',
     '/settings-api.php' => 'settings-api.php', '/receipt.php' => 'receipt.php', '/beleg.php' => 'beleg.php', '/vorgaenge' => 'vorgaenge.php', '/igel' => 'igel.php', '/vorgaenge-export.php' => 'vorgaenge-export.php',
-    '/hilfe/t2med' => 'hilfe-t2med.php'];
+    '/hilfe/t2med' => 'hilfe-t2med.php', '/hinweise' => 'hinweise.php'];
 if (!isset($pages[$rel])) {
     http_response_code(404);
     header('Content-Type: text/plain; charset=utf-8');

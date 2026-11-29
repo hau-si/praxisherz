@@ -1,5 +1,67 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.25
+
+- Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.
+
+## 0.1.0-beta.24
+
+- **Rechte-Vorlage:** Die Rechte für die tägliche Arbeit sind als Vorschlag für die Gruppe MFA gekennzeichnet (`mfa = true`, Basis ab 0.22.0-beta.78). An bestehenden Rechten ändert sich nichts.
+- **Ton bei Neuem:** Der Hinweis für ein neues Fax im Eingang trägt die Kennung `ton`; die Basis (ab 0.22.0-beta.78) spielt dann in geöffneten Praxisherz-Seiten einen kurzen Ton. Abschalten je Person: Mein Konto → Hinweise.
+- Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.23
+
+- **Papierkorb im Faxeingang** (Wunsch des Nutzers): „Löschen“ legt ein Fax in den Papierkorb; dort bleibt es 7 Tage und lässt sich wiederherstellen oder endgültig löschen (Eingang → Knopf „Papierkorb“). Der Lesestand bleibt beim Wiederherstellen erhalten.
+- Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.22
+
+- **Abmeldung bei Untätigkeit wirkt jetzt auch hier** (Wunsch des Nutzers): Abfragen, die die Seite von selbst wiederholt (Stand laufender Faxe), tragen die Kennung `X-Praxisherz-Hintergrund` und verlängern die Sitzung nicht mehr. Zwei Minuten vor der Abmeldung erscheint die gelbe Leiste der Basis mit „Angemeldet bleiben“.
+- Mit Tests geprüft, nicht auf der VM und nicht hinter echtem nginx.
+
+## 0.1.0-beta.21
+
+- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): `GET /fax/hinweise` liefert die Zahl ungelesener Faxe (Recht „eingang“) und nicht gesendeter Faxe (Recht „senden“). Daraus entstehen die Karte „Mein Überblick“, der Zähler neben „Fax“ in der Seitenleiste und die Zahl im Titel des Browser-Tabs. Nur Zahlen, keine Absender. Braucht Basis 0.22.0-beta.73.
+- Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.20
+
+- Menüwege in Hinweisen und Hilfetexten nach der neuen Seitenleiste der Basis (0.22.0-beta.71): „Einrichtung → Praxisdaten/Server/Arbeitsplätze/T2med/Verbindungen/Dienste/Sicherung/Updates/Module/Sicherheit“ statt „Praxis → …“ bzw. „Betrieb → …“. Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.19
+
+- Knöpfe einheitlich (Entwurf A, `docs/MODUL-GESTALTUNG.md`): Löschen ist ein runder roter Mülleimer und fragt beim ersten Klick an der Stelle nach („Wirklich löschen?“ mit ✓ und ✕) statt in einem Browserfenster. Mit Tests geprüft, nicht auf der VM. Im Faxeingang „Öffnen“ mit Symbol, im Telefonbuch Bearbeiten als Stift.
+
+## 0.1.0-beta.18
+
+- Seiten 1400 px breit wie alle anderen Seiten (`docs/MODUL-GESTALTUNG.md`). Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.17
+
+- Menüweg in Hinweisen: „Praxis → Arbeitsplätze“ statt „Einrichten → Arbeitsplätze“ (die Basis hat die Gruppe „Einrichten“ ab beta.57 unter „Praxis“ eingeordnet). Mit Tests geprüft.
+
+## 0.1.0-beta.16
+
+- Faxdrucker: Der Hinweis nennt jetzt den Praxisherz-Agenten (Einrichten → Arbeitsplätze), der die Faxdrucker auf jedem Windows-PC selbst einrichtet und neue Drucker selbst übernimmt; die Handeinrichtung steht als Notweg eingeklappt darunter. Nach einer Änderung der Druckerliste bleibt der Abgleich unter Praxis → Drucker nötig.
+- Menüwege nach der neuen Seitenleiste (Praxis → Drucker/Verbindungen/Praxis, Betrieb → Module), ungenutzte Stilregeln entfernt. Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.15
+
+- Texte: „die Suite“/„der Suite“ heißt jetzt überall „Praxisherz“. Nur Texte geändert, mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.14
+
+- **Neuer Name: „Praxisherz – freie Software für die Arztpraxis“** (vorher Kienzle-Suite) in Texten, Hinweisen und Dienstbeschreibungen. Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.13
+
+- **„Erneut senden“ direkt in Sendeprotokoll und Fehlerberichte:** Statt wie bisher über die Dokumentliste von „Fax senden“ (Quelle „Sendefehler“) gibt es jetzt einen Knopf **„Erneut senden“** direkt an jedem Eintrag, mit Rückfrage; er sendet an denselben Empfänger mit denselben Einstellungen (Auflösung, ECM) erneut. Der Knopf erscheint nur, solange das Original noch vorliegt.
+- **Original auch bei erfolgreich gesendeten Faxen aufbewahrt:** Der Fax-Worker (Modul Telefon, ab 1.3.20) legt das Original jetzt auch bei Erfolg zusätzlich ab (`sendeberichte/eingang/`, analog zum bisherigen Verhalten bei Fehlern). Das Modul Fax hebt es **7 Tage** auf (`Fax::PROTOKOLL_ORIGINAL_TAGE`, fest, unabhängig von der Aufbewahrungsfrist des Sendeprotokolls selbst); danach bleibt nur noch der Bericht, das Original wird beim Aufräumen gelöscht.
+- Hover-Vorschau im Faxeingang vergrößert (360px → 480px Breite).
+- Drag-and-Drop-Bereich auf „Fax senden“ vergrößert (mehr Innenabstand, Mindesthöhe).
+- Braucht Modul Telefon ≥ 0.1.0-beta.21 (Worker-Änderung); mit einer älteren Version fehlt nur der Resend-Knopf im Sendeprotokoll, sonst unverändert nutzbar.
+
 ## 0.1.0-beta.12
 
 - **Windows-Freigabe „Fax-Ausgang“ für sofortige Faxübernahme:** Das Modul bietet den Ordner `ablage` als Freigabe an (`[[fileshare]]`, Basis 0.22.0-beta.13). Ein Admin schaltet sie unter Verwaltung → Drucker ein; danach genügt es, ein PDF oder Bild auf `\\<Server>\Fax-Ausgang` zu ziehen. Die Pfad-Einheit `kienzle-fax-lauschen.path` überwacht den Ordner, die Datei erscheint in „Fax senden“ (Quelle NAS) nach etwa ein bis zwei Sekunden. Dateien, die noch kopiert werden, werden erst übernommen, wenn sie sich eine Sekunde nicht mehr ändern.

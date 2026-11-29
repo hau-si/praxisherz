@@ -148,12 +148,22 @@ check(str_contains($html, '<details class="fold">') && !str_contains($html, '<de
 check(Seite::pruefen(array_map(static fn($f) => $f[0] === 'choice' ? array_key_first($f[3]) : '', Seite::schema()))['enabled'] === true, 'Bondruck immer aktiv');
 $k = new KienzleModul('terminzettel', ['KIENZLE_MENUE' => rawurlencode('{"apps":{"/terminzettel/":"Terminzettel"},"ids":{"/terminzettel/":"terminzettel"},"admin":true,"login":"anna"}'), 'REQUEST_URI' => '/terminzettel/']);
 $seite = $k->rahmen('Terminzettel', $html, ['roh' => true, 'kopf' => $kopf]);
-check(str_contains($seite, '<aside class="side">') && str_contains($seite, 'href="/terminzettel/"') && str_contains($seite, 'assets/app.js?v=') && str_contains($seite, 'Bon-1'), 'Seite im Rahmen der Suite mit Seitenleiste');
+check(str_contains($seite, '<aside class="side">') && str_contains($seite, 'href="/terminzettel/"') && str_contains($seite, 'assets/app.js?v=') && str_contains($seite, 'Bon-1'), 'Seite im Rahmen von Praxisherz mit Seitenleiste');
 check(preg_match('#assets/style\.css\?v=[0-9a-f]{8}"#', $kopf) === 1 && preg_match('#assets/app\.js\?v=[0-9a-f]{8}"#', $kopf) === 1, 'Skript und Stil ohne Versionsanhang: Zwischenspeicher zeigt nach einem Update alte Dateien');
 // Neuer Standardtext der Absage-Mail; alte Standardtexte werden ersetzt.
 $alt = ['cancel_body' => "Guten Tag,\n\nich kann meinen Termin leider nicht wahrnehmen und sage ihn hiermit ab:\n{{termine}}\n\nMit freundlichen Grüßen\n{{patient}}", 'cancel_subject' => 'Terminabsage'];
 file_put_contents(Seite::$data . '/werte.json', json_encode($alt));
 $neu = Seite::werte();
 check(str_contains($neu['cancel_body'], "leider muss ich meinen Termin am\n\n{{termine}}\n\nabsagen.") && str_ends_with($neu['cancel_body'], "Viele Grüße,\n{{patient}}") && $neu['cancel_subject'] === 'Terminabsage {{patient}}', 'Neuer Standardtext der Absage-Mail');
+
+// Hinweis für Seitenleiste und Startseite der Basis: nur, wenn der letzte Auftrag gescheitert ist und nicht älter als drei Tage
+$t = strtotime('2026-11-28 12:00:00');
+file_put_contents(Seite::$data . '/druckprotokoll.txt', "28.11.2026 10:00:00  Auftrag erhalten: PDF, 100 Bytes\n28.11.2026 10:00:02  Fehler: Bondrucker nicht erreichbar (nach 2,0 s)\n");
+$h = Seite::hinweise('/terminzettel', $t);
+check($h === [['titel' => 'Letzter Terminzettel nicht gedruckt', 'text' => 'Am 28.11. um 10:00 Uhr; Ursache im Auftragsprotokoll', 'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1, 'link' => '/terminzettel/']], 'Hinweis bei gescheitertem Druck: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
+check(Seite::hinweise('/terminzettel', $t + 4 * 86400) === [], 'nach drei Tagen kein Hinweis mehr');
+file_put_contents(Seite::$data . '/druckprotokoll.txt', "28.11.2026 10:00:00  Auftrag erhalten: PDF, 100 Bytes\n28.11.2026 10:00:02  Fehler: Bondrucker nicht erreichbar\n28.11.2026 10:05:00  Auftrag erhalten: PDF, 100 Bytes\n28.11.2026 10:05:01  Bon übergeben\n", LOCK_EX);
+check(Seite::hinweise('/terminzettel', $t) === [], 'der nächste gelungene Druck räumt den Hinweis weg');
+check(str_contains((string)file_get_contents(dirname(__DIR__) . '/public/index.php'), "\$rel === '/hinweise'"), 'Adresse /terminzettel/hinweise');
 
 echo "OK: Terminzettel-Einstellungen, Layout, Ablage und Vorschau.\n";

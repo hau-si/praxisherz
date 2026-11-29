@@ -1,0 +1,48 @@
+# Release-Notizen QM
+
+## 0.1.0-beta.8
+
+- Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.
+
+## 0.1.0-beta.7
+
+- **Rechte-Vorlage:** Die Rechte für die tägliche Arbeit sind als Vorschlag für die Gruppe MFA gekennzeichnet (`mfa = true`, Basis ab 0.22.0-beta.78). An bestehenden Rechten ändert sich nichts.
+
+## 0.1.0-beta.6
+
+- **Kachel „QM gelesen“ für „Team heute“ auf der Startseite von Praxisherz** (Wunsch des Nutzers, mit Namen): Mit dem Recht „vorlegen“ liefert das Modul je gültigem Dokument, wer es noch nicht gelesen hat, mit Frist; überfällige Fristen rot (`GET /qm/hinweise?team=1`, Basis 0.22.0-beta.75).
+- Mit Tests und in der lokalen Vorschau geprüft, nicht auf der VM.
+
+## 0.1.0-beta.5
+
+- Die Hinweise an Praxisherz tragen jetzt eine Zahl (`zahl`): Sie erscheint als Zähler neben „QM“ in der Seitenleiste und im Titel des Browser-Tabs (Basis 0.22.0-beta.73).
+- Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.4
+
+- **Meldung an die Startseite von Praxisherz** (Wunsch des Nutzers: Überblick für die MFA): `GET /qm/hinweise` liefert der Karte „Mein Überblick“, wie viele Dokumente die angemeldete Person lesen muss (überfällige Fristen rot), mit dem Recht „vidieren“ die zu vidierenden und mit „vidieren“ oder „schreiben“ die zur Wiedervorlage fälligen. Nur Zahlen, keine Dokumenttitel. Braucht Basis 0.22.0-beta.70 (`[web] hinweise = true`).
+- Mit Tests und in der lokalen Vorschau geprüft, nicht auf der VM.
+
+## 0.1.0-beta.3
+
+- Knöpfe einheitlich (Entwurf A, `docs/MODUL-GESTALTUNG.md`): Löschen ist ein runder roter Mülleimer und fragt beim ersten Klick an der Stelle nach („Wirklich löschen?“ mit ✓ und ✕) statt in einem Browserfenster. Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.2
+
+- Sichtbarer Name jetzt „QM“ (Wunsch des Nutzers): Seitenleiste, Modulverwaltung, Seitentitel und Kopfzeile der Seiten. Webpfad `/qm` und Rechte bleiben gleich. Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.1
+
+Erste Fassung des Moduls `qm` (Webpfad `/qm`), Entwurf „Lesemappe zuerst + Handbuch + Dokumentseite“ (Vorschläge B, A und C vom 28.11.2026).
+
+- **Meine Lesemappe (Startseite):** Zähler „Für mich zu lesen“, „Von mir zu vidieren“, „Prüfung fällig“, Suche mit Tags; Listen der vorgelegten Dokumente (mit Frist, überfällig rot), zu vidierender Entwürfe, fälliger Prüfungen und eigener Entwürfe; zuletzt freigegebene Dokumente.
+- **Handbuch:** Ordnerbaum (Vorgabe: acht eigene Kapitel, frei änderbar, Unterordner), Tags, Suche nach **Namensschnipseln** im Titel und in den Tags (sofort beim Tippen) und auf Wunsch im Text der Dokumente, Filter Entwurf/Zur Prüfung/Freigegeben/Prüfung fällig/Archiv, Vorschau rechts mit Freigabe und Lesestand. „Alle Dokumente dieser Auswahl vorlegen“ (z. B. Tag „Einarbeitung“ an eine neue MFA).
+- **Dokument:** Freigabeweg als Schritte (Entwurf → zur Prüfung → vidiert → vorgelegt → gelesen → Wiedervorlage). **Vidieren** mit Kürzel (aus dem Namen vorgeschlagen, z. B. „EB“); Änderungen nach der Freigabe entstehen als neuer Entwurf, die gültige Fassung bleibt gültig, bis der Entwurf vidiert ist. Zurückweisen mit Grund, Entwurf verwerfen, „Geprüft, bleibt unverändert gültig“ (Wiedervorlage nach 6/12/24/36 Monaten), Archivieren. Versionen und Verlauf bleiben erhalten.
+- **Vorlegen und Lesebestätigung:** an Gruppen (z. B. „MFA“) oder einzelne Personen mit Frist; die MFA bestätigt „gelesen und verstanden“. Bei einer neuen Fassung sind die Änderungen gegenüber der Vorversion markiert, und auf Wunsch wird sie allen erneut vorgelegt. Lesestand je Person (gelesen, offen, überfällig).
+- **Editor:** Absatz, Überschriften, fett, kursiv, unterstrichen, durchgestrichen, Listen, Checklisten, Tabellen (Zeile/Spalte einfügen), Links, Bilder (Knopf, Einfügen mit Strg+V oder Hineinziehen; PNG, JPEG, GIF, WebP bis 5 MB, roh per `fetch` hochgeladen). Der Server reinigt jedes HTML (feste Liste von Elementen, keine Skripte, keine Stile, keine fremden Bilder).
+- **Import (QEP der KBV und andere Word-Dateien):** einzelne .docx, ein ZIP (bis 7,5 MB) oder ein ganzer entpackter Ordner (Dateien einzeln übertragen); Unterordner werden QM-Ordner, Dateien werden Entwürfe mit Tag (Vorgabe „QEP“). Übernommen werden Überschriften, Absätze, fett/kursiv/unterstrichen, Listen (auch über Formatvorlagen), Tabellen, Links und Bilder; Titel aus dem QEP-Kopf „PRAXISINTERNES QM-Dokument: …“, der ersten Überschrift oder dem Dateinamen. Kopf-/Fußzeilen und EMF-Grafiken entfallen (Hinweis). Gleiche Datei wird nicht zweimal übernommen. Die Muster selbst liegen nicht bei (Rechte der KBV); die Importseite verweist auf QEP und den Musterhygieneplan der KVen.
+- **Gerüste:** neun eigene, frei verwendbare Gliederungen (Verfahrensanweisung, Checkliste, Verantwortlichkeiten, Notfallplan, Hygieneplan, Medizinprodukt, Einarbeitung, Rückmeldungen/Beschwerden, Datenschutz am Empfang).
+- **Drucken / PDF:** Druckansicht mit Kopf (Praxis, Ordner, Version, Freigabe, nächste Prüfung) und Fußzeile.
+- Rechte: `lesen`, `schreiben`, `vidieren`, `vorlegen`. Benötigt Basis 0.22.0-beta.46 (Personenliste, `core_api = "2"`).
+- Sicherheit: CSRF (Formulare und Kopfzeile) plus Prüfung von `Sec-Fetch-Site`, Fehlermeldungen in Adressen nur mit Unterschrift der Sitzung, CSP ohne Inline-Skripte/-Stile, Bilder nur über die eigene Adresse mit Prüfsumme als Namen (0600), Word-Dateien ohne DOCTYPE/Entitäten und mit Größengrenzen. Keine Patientendaten vorgesehen; der Verlauf enthält nur Namen der Mitarbeitenden und Aktionen.
+- Geprüft mit Tests (Logik, HTML-Reinigung, Word-Import mit erfundenen Dateien, alle Seiten) und im Browser (Chromium, lokale Vorschau mit erfundenen Daten: Editor, Tabelle, Bild, Speichern, Vidieren, Vorlegen an MFA, Lesebestätigung). Der Import wurde nur mit selbst erzeugten Word-Dateien (python-docx, LibreOffice) geprüft, **nicht mit echten QEP-Musterdokumenten** und nicht mit Microsoft Word. **Nicht auf der VM geprüft.**

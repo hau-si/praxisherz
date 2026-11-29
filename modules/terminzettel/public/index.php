@@ -26,6 +26,14 @@ function tz_json(array $data, int $status = 200): never {
 try {
     $k = tz_modul();
     if (!$k->recht('layout')) $k->verweigern();
+    if ($rel === '/hinweise') {
+        // Für Seitenleiste und „Mein Überblick“ der Basis: nur, ob der letzte Druck gescheitert ist (keine Patientendaten).
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
+        echo json_encode(['hinweise' => Seite::hinweise((string)($_SERVER['KIENZLE_PFAD'] ?? '/terminzettel'))], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
         $types = ['css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8', 'ppd' => 'application/vnd.cups-ppd'];
         $ext = strtolower(pathinfo($m[1], PATHINFO_EXTENSION));

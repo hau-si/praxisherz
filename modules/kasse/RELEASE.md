@@ -1,5 +1,151 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.78
+
+- Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.
+
+## 2.3.4-beta.77
+
+- **Lizenz geändert:** `LICENSE` des Moduls wie die Basis ab 0.22.0-beta.86 – Nutzung nur mit gültigem Lizenzschlüssel (Testlizenz, kostenpflichtiges Abonnement
+  oder Zuteilung), keine Beschränkung auf Praxisformen mehr. Kein Programmteil geändert.
+
+## 2.3.4-beta.76
+
+- **Neue Lizenz:** `LICENSE` des Moduls ist jetzt die „Nutzungslizenz von Praxisherz“ (wie die Basis ab 0.22.0-beta.83) statt MIT: kostenfrei für Einzelpraxen,
+  Gemeinschaftspraxen und Praxisgemeinschaften bis 20 Ärztinnen und Ärzte, nicht für MVZ und investorengeführte Praxen. Kein Programmteil geändert.
+
+## 2.3.4-beta.75
+
+- **Rechte-Vorlage:** Die Rechte für die tägliche Arbeit sind als Vorschlag für die Gruppe MFA gekennzeichnet (`mfa = true`, Basis ab 0.22.0-beta.78). An bestehenden Rechten ändert sich nichts.
+- **Ton bei Neuem:** Der Hinweis für eine neue Rechnung im Eingang trägt die Kennung `ton`; die Basis (ab 0.22.0-beta.78) spielt dann in geöffneten Praxisherz-Seiten einen kurzen Ton. Abschalten je Person: Mein Konto → Hinweise.
+- Mit Tests geprüft, nicht auf der VM.
+
+## 2.3.4-beta.74
+
+- **Fehlermeldungen an der Stelle statt als Meldefenster:** Startseite, Vorgänge und Kassenansicht zeigen Meldungen in einem Kasten auf der Seite (zum Wegklicken). Technische Angaben wie „HTTP 502“ stehen nicht mehr im Text, sondern hinter „Details“.
+- **Anrede „Sie“** in allen Texten und Hilfen (Wunsch des Nutzers).
+- Mit Tests geprüft, nicht auf der VM und nicht im Browser am Kartenleser.
+
+## 2.3.4-beta.73
+
+- **Abmeldung bei Untätigkeit wirkt jetzt auch hier** (Wunsch des Nutzers): Abfragen, die die Seite von selbst wiederholt (Rechnungsliste und Tageswerte der Startseite, neue Rechnungen in der Kassenansicht); Abfragen während einer laufenden Zahlung zählen weiter als Arbeit, tragen die Kennung `X-Praxisherz-Hintergrund` und verlängern die Sitzung nicht mehr. Zwei Minuten vor der Abmeldung erscheint die gelbe Leiste der Basis mit „Angemeldet bleiben“.
+- Mit Tests geprüft, nicht auf der VM und nicht hinter echtem nginx.
+
+## 2.3.4-beta.72
+
+- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): `GET /kasse/hinweise` liefert mit dem Recht „kassieren“ die Zahl offener Rechnungen im Eingang (ohne zurückgestellte und überwiesene). Daraus entstehen die Karte „Mein Überblick“, der Zähler neben „Kasse“ in der Seitenleiste und die Zahl im Titel des Browser-Tabs. Nur Zahlen, keine Patientennamen. Braucht Basis 0.22.0-beta.73.
+- Mit Tests geprüft, nicht auf der VM.
+
+## 2.3.4-beta.71
+
+- **Vorgangsspalte der Startseite neu (wie in der Signatur, Wahl des Nutzers):** 380 px breit; oben „Vorgänge“ mit Drehpfeil, Reiter Offen | Bezahlt | Zurückgestellt | Alle mit Anzahl, Suche nach Name oder Rechnungsnummer, Chips Alle | T2med | IGeL. Jede Rechnung ist eine Zeile mit farbigem Seitenstreifen (grün offen, gelb zurückgestellt/Überweisung offen, blau überwiesen, grau bezahlt, rot storniert). Zurückstellen, Überwiesen und Löschen sind runde Symbolknöpfe; Löschen fragt an der Stelle nach („Rechnung löschen?“ ✓/✕). Braucht Basis 0.22.0-beta.72. Mit Tests und im Vorschau-Browser geprüft, nicht auf der VM.
+
+## 2.3.4-beta.70
+
+- Menüwege in Hinweisen und Hilfetexten nach der neuen Seitenleiste der Basis (0.22.0-beta.71): „Einrichtung → Praxisdaten/Server/Arbeitsplätze/T2med/Verbindungen/Dienste/Sicherung/Updates/Module/Sicherheit“ statt „Praxis → …“ bzw. „Betrieb → …“. Die Suche der Seitenleiste springt mit `?suche=` in die Namenssuche der Startseite. Mit Tests geprüft, nicht auf der VM.
+
+## 2.3.4-beta.69
+
+- Knöpfe einheitlich (Entwurf A, `docs/MODUL-GESTALTUNG.md`): Löschen ist ein runder roter Mülleimer und fragt beim ersten Klick an der Stelle nach („Wirklich löschen?“ mit ✓ und ✕) statt in einem Browserfenster. Mit Tests geprüft, nicht auf der VM. Gilt für Leistungen und Kombinationen in den Einstellungen; die Kassenansicht selbst folgt mit der neuen Vorgangsspalte.
+
+## 2.3.4-beta.68
+
+- Menüwege wie in der Basis ab beta.57: „Praxis → Arbeitsplätze“ statt „Einrichten → Arbeitsplätze“; die T2med-Verbindung und die Aufrufadressen stehen unter „Praxis → T2med“ (Link der Einstellungen „Zahlung & T2med“ führt dorthin). Mit Tests geprüft, nicht auf der VM.
+
+## 2.3.4-beta.67
+
+- **Einrichtung über den Praxisherz-Agent:** Der Einrichtungs-Überblick nennt statt der früheren Einzelschritte (Zertifikat, Starter, Drucker „vKasse“/„vBriefversand“ am PC) nur noch einen Punkt: Praxisherz-Agent auf den Kassen-PCs installieren (Einrichten → Arbeitsplätze); er richtet Starter, Zertifikat und die Drucker selbst ein. Ob die Drucker auf dem Server bereitstehen, zeigt der Überblick weiter.
+- Karten „Drucker vKasse“ und „Drucker vBriefversand“: ein Satz zum Agent, die Anleitung für Windows (IPP, PowerShell), Mac und Fehlerfälle steht als Notweg eingeklappt unter „Von Hand einrichten“ (Stil von Praxisherz). Die Karte „Arbeitsplätze“ und die T2med-Anleitung nennen den Agent; die T2med-Anleitung verweist auf die gesammelten Aufrufadressen unter Praxis → Verbindungen → T2med.
+- Menüwege in allen Hinweisen und Fehlermeldungen wie in Praxisherz heute (Praxis → Praxis/Drucker/Verbindungen/Benutzer und Gruppen, Betrieb → Module, Einrichten → Arbeitsplätze); Praxisname, Anschrift, Kontodaten und Umsatzsteuer verweisen auf Praxis → Praxis. Rechte heißen in Meldungen wie in der Rechte-Übersicht.
+- Aufgeräumt: der nicht mehr genutzte eigene Starter-Schlüssel der Kasse (`launcher_key`; vorhandene Grundwerte damit laden weiter), ungenutzte Hilfetexte und Stilregeln aus der alten Gestaltung. Mit Tests geprüft, nicht auf der VM und nicht im Browser.
+
+## 2.3.4-beta.66
+
+- Hinweise auf die frühere Aufrufadresse `kienzle-kasse://` und die alte Einrichtung entfernt. Mit Tests geprüft.
+
+## 2.3.4-beta.65
+
+- Neu veröffentlicht nach dem Bereinigen der Git-Geschichte (gleicher Inhalt wie die vorige Vorabversion). Die vorigen Vorabversionen bitte auf GitHub löschen.
+
+## 2.3.4-beta.64
+
+- Ablage aus Signatur: Enthält der Auftrag einen Akteneintrag (Text und Kürzel aus der Signaturvorlage), schreibt die Kasse ihn nach dem PDF als Freitext in die T2med-Akte. Scheitert nur der Eintrag, meldet sie einen Hinweis; das PDF bleibt abgelegt. Mit Tests geprüft, nicht mit T2med.
+
+## 2.3.4-beta.63
+
+- Drucker und Excel tragen „Praxisherz“ statt „Kienzle-SumUp“ (Druckauftrag, Belegdruck, Dateieigenschaften, Druckermodell vKasse/vBriefversand). Mit Tests geprüft, nicht auf der VM.
+
+## 2.3.4-beta.62
+
+- Texte: „die Suite“/„der Suite“ heißt jetzt überall „Praxisherz“. Nur Texte geändert, mit Tests geprüft, nicht auf der VM.
+
+## 2.3.4-beta.61
+
+- Testdatei beim Verbindungstest der Ablage heißt jetzt `praxisherz-kasse-verbindungstest.txt`. Mit Tests geprüft, nicht auf der VM.
+
+## 2.3.4-beta.60
+
+- **Neue Aufrufadresse aus T2med: `praxisherz-kasse://…`** (Einstellungen, Anleitung). Die frühere Adresse `kienzle-kasse://…` funktioniert weiter. Braucht Basis 0.22.0-beta.32. Mit Tests geprüft, nicht auf der VM und nicht mit T2med.
+
+## 2.3.4-beta.59
+
+- **Neuer Name: „Praxisherz – freie Software für die Arztpraxis“** (vorher Kienzle-Suite; Wunsch von T2med nach einem unterscheidbaren Namen).
+- Nur Texte geändert, in der Kassenansicht das Herz-Symbol oben links. Ersetzt 2.3.4-beta.58 (Zwischenstand mit anderem Namen, bitte nicht verwenden).
+- Mit Tests geprüft, nicht auf der VM.
+
+## 2.3.4-beta.57
+
+- **Kein Demo-Schlüssel mehr (Vorgabe von T2med).** Fehlt der T2med-API-Schlüssel unter Verwaltung → Verbindungen → T2med, verbindet sich die Kasse nicht mit T2med und meldet das klar. Live-Betrieb lässt sich ohne Schlüssel nicht einschalten.
+- **Nur noch dokumentierte T2med-Funktionen.** Die Kasse fragt nicht mehr `GET /metadata` ab, sucht nicht mehr nach vorhandenen Zahlungseinträgen (`GET /Observation`) und legt nicht mehr bedingt an (`ifNoneExist`).
+- Ist ein Schreibversuch in die Akte ungeklärt (z. B. Antwort verloren), schreibt die Kasse erst nach Rückfrage erneut: „Akte geprüft – erneut schreiben“. Vorher bitte in der T2med-Akte nachsehen, ob der Zahlungseintrag schon da ist.
+- Mit Tests geprüft. **Nicht auf der VM und nicht mit echtem T2med geprüft.**
+
+## 2.3.4-beta.56
+
+- **Neu: Patientenübergabe aus Signatur.** Wurde ein Patient direkt aus T2med in der Signatur geöffnet, führt dort „Zur Kasse“ in die Kasse. Die Kasse übernimmt den T2med-Zugang der Signatur, legt einen Besuch an wie beim Aufruf aus T2med (Patientenkarte oben, Aktenaufruf) und schreibt die Zahlung in die Akte. Der Zugang endet spätestens 4 Stunden nach dem ursprünglichen Aufruf.
+- Die Übergabe gilt einmal und höchstens 5 Minuten (`/kasse/#uebergabe=<code>`, Datei im gemeinsamen Ordner mit Signatur, wird beim Einlösen gelöscht).
+- Mit Tests und in der Vorschau geprüft. **Nicht auf der VM und nicht mit echtem T2med geprüft.**
+
+## 2.3.4-beta.55
+
+- **„T2m-Rechnung“ und „IGeL“ oben in der Patientenkarte.** Liegt für den Patienten eine offene T2med-Rechnung vor, ist „T2m-Rechnung“ vorgewählt: Die Rechnung steht in der Mitte, wo sonst die IGeL-Liste steht. „IGeL“ zeigt dort wieder die Leistungsliste. Das gilt für Patienten aus T2med und für Rechnungen aus dem Eingang.
+- **Das Bezahlfeld steht immer rechts an derselben Stelle**, auch bei Rechnungen (Zahlart mit Symbolen, darunter der große Knopf).
+- **Akte öffnen:** Ein Klick auf den Namen oder das T2med-Etikett (Herz) öffnet die Patientenakte in T2med am eigenen PC. Das läuft über den GDT-Aufruf der Basis und den Kienzle-Agent, wie im Telefon. Dafür merkt sich die Kasse die T2med-Patientennummer (Datenbank Version 24); bei Rechnungen aus dem Eingang gibt es keinen Aktenaufruf.
+- „Entfernen“ ist nur noch eine Mülltonne, der Name hat Vorrang: Er wird nicht gekürzt, die Knöpfe rücken notfalls in eine zweite Zeile. Bei einer Rechnung eines anderen Patienten zeigt die Karte diesen, „Zum Patienten“ führt zum gemerkten Patienten zurück.
+- In der Vorschau mit erfundenen Daten geprüft (Wechsel der Knöpfe, Aktenaufruf mit nachgestellter Antwort der Basis). **Nicht auf der VM und nicht mit echtem T2med geprüft.**
+
+## 2.3.4-beta.54
+
+- **Wechsel zu Signatur im selben Tab:** „Zur Unterschrift“ öffnet Signatur jetzt im selben Tab statt in einem neuen. Der Patient bleibt oben erhalten, und Signatur springt nach der Unterschrift hierher zurück zum Bezahlen. Die gewählten Leistungen stehen dann noch da.
+- Die Patientenkarte nutzt das neue Bauteil der Basis (ab Basis 0.22.0-beta.22, `docs/MODUL-GESTALTUNG.md`).
+- **Nicht auf der VM geprüft.**
+
+## 2.3.4-beta.53
+
+- **Neu: Patient aus T2med bleibt oben (Entwurf B3).** Über der Kasse steht eine Karte mit großem Herz-Etikett „T2med“, dem Namen und dem Geburtsdatum. Sie bleibt stehen, auch wenn man eine Rechnung aus der Liste öffnet, zur freien Eingabe, zu „IGeL“, „Vorgänge“ oder „Einstellungen“ wechselt und zurückkommt; sie gilt für diesen Browser-Tab.
+  - **„Zum Patienten“** holt ihn wieder in die Kasse.
+  - **„Entfernen“** nimmt ihn heraus.
+  - Läuft der T2med-Zugang ab (4 Stunden), verschwindet die Karte von selbst. Die doppelte Namenszeile in der Kasse entfällt.
+- **Einfache Symbole auf den Zahlungsknöpfen** (Karte, Bar, Überweisung, Per Post) in der freien Eingabe und bei Rechnungen, als Linien wie die übrigen Symbole der Suite statt Emojis.
+- **Alle Seiten der Kasse sind gleich breit** wie die Startseite. „IGeL“ und „Einstellungen“ waren schmaler.
+- In der Vorschau mit erfundenen Daten geprüft (Ablauf: Patient kommt, Wechsel zu IGeL und zurück, Rechnung, „Zum Patienten“, „Entfernen“). **Nicht auf der VM geprüft.**
+
+## 2.3.4-beta.52
+
+- **Fehler behoben: Leistungen ließen sich nicht auswählen, die Zahlungsknöpfe lagen falsch,** wenn ein Patient aus T2med kam und für ihn eine offene T2med-Rechnung vorlag. Die Rechnung rutschte dann in die linke Spalte, die Leistungsliste in die schmale rechte und die Zahlung darunter. Jetzt steht die offene Rechnung in einer eigenen Zeile über „Leistungen | Zahlung“.
+- In der Vorschau mit erfundenen Daten geprüft. **Nicht auf der VM geprüft.**
+
+## 2.3.4-beta.51
+
+- **Neu: Unterschriebene Dokumente aus Signatur in die T2med-Akte.** Bei „Zur Unterschrift“ merkt sich die Kasse den T2med-Zugang dieses Besuchs. Nach der Unterschrift legt Signatur das PDF in den gemeinsamen Austauschordner (`/var/spool/kienzle/austausch/kasse_signatur`). Der neue Dienst `kienzle-kasse-signatur` (ausgelöst über `.path`) schreibt es als `DocumentReference` (Profil „Anhang“) in die Akte und meldet das Ergebnis an Signatur zurück.
+- Der T2med-Zugang bleibt dafür nach dem Kassieren erhalten, solange eine Unterschrift offen ist, höchstens bis zum Ablauf nach 4 Stunden. Danach und nach dem Ablegen wird er gelöscht. Ist er abgelaufen, nimmt die Kasse einen anderen noch gültigen Aufruf desselben Patienten.
+- Neu als Voraussetzung: `core_api = "2"` (Basis ab 0.22.0), Datenbank Version 23 (Spalte `visits.signatur_offen`).
+- Geprüft mit Tests (`tests/signatur-ablage.php`). **Nicht gegen echtes T2med und nicht auf der VM geprüft: bitte zuerst mit einem Testpatienten.**
+
+## 2.3.4-beta.50
+
+- Nur Tests: Startseite-, vBriefversand- und Letterxpress-Test rechnen das Datum in der Zeitzone der Kasse (Europe/Berlin) (scheiterte sonst zwischen 23 und 24 Uhr UTC). Keine Änderung am Programm.
+
 ## 2.3.4-beta.49
 
 - **Hinweis zur Versandart:** „Nur Inland“ ist als empfohlen gekennzeichnet, „Automatisch“ als fehleranfällig (Letterxpress erkennt die Anschrift im PDF nicht immer); die Fehlermeldung „keine lesbare Anschrift“ empfiehlt dasselbe.

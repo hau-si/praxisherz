@@ -21,6 +21,14 @@ final class Ansicht {
     private static function csrf(string $csrf): string { return '<input type="hidden" name="kienzle-csrf" value="' . fx_h($csrf) . '">'; }
 
     private const SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
+    private const MUELL = '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>';
+    private const AUGE = '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
+    private const STIFT = '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>';
+
+    /** Runder Löschknopf (docs/MODUL-GESTALTUNG.md, Knöpfe A): fragt beim ersten Klick an der Stelle nach (core.js, data-loeschen). */
+    private static function loeschKnopf(string $titel, string $frage = 'Wirklich löschen?'): string {
+        return '<button class="ib rot" type="submit" title="' . fx_h($titel) . '" aria-label="' . fx_h($titel) . '" data-loeschen="' . fx_h($frage) . '">' . self::SVG . self::MUELL . '</svg></button>';
+    }
 
     /** Symbole der Menüpunkte (dieselbe Strichstärke und Größe wie in den Modulen Signatur und Kasse). */
     public static function symbol(string $route): string {
@@ -59,7 +67,7 @@ final class Ansicht {
         if ($d['meldung']) $o .= '<p class="ok" role="status">' . fx_h($d['meldung']) . '</p>';
         if ($d['fehler']) $o .= '<p class="fehler" role="alert">' . fx_h($d['fehler']) . '</p>';
         if (!$d['telefon'] && in_array($route, ['/', '/eingang'], true)) {
-            $o .= '<p class="fehler">Das Modul <strong>Telefon</strong> fehlt oder ist noch nicht verbunden. Ohne es kann die Suite keine Faxe senden oder empfangen (Verwaltung → Module).</p>';
+            $o .= '<p class="fehler">Das Modul <strong>Telefon</strong> fehlt oder ist noch nicht verbunden. Ohne es kann Praxisherz keine Faxe senden oder empfangen (Einrichtung → Module).</p>';
         }
         return $o . match ($route) {
             '/' => self::senden($d), '/eingang' => self::eingang($d), '/protokoll' => self::berichte($d, 'protokoll'), '/fehler' => self::berichte($d, 'fehler'),
@@ -183,15 +191,17 @@ final class Ansicht {
         $b = fx_h(fx_basis());
         $liste = $d['berichte'];
         if (!$liste) return '<section class="card"><p class="muted">' . ($art === 'fehler' ? 'Keine Fehlerberichte.' : 'Noch keine gesendeten Faxe.') . '</p></section>';
-        $o = '<section class="card">' . ($art === 'fehler' ? '<p class="muted">Das Original eines fehlgeschlagenen Faxes steht unter „Fax senden“ in der Dokumentliste (Quelle „Sendefehler“) und lässt sich dort erneut senden.</p>' : '')
+        $o = '<section class="card">' . ($art === 'protokoll' ? '<p class="muted klein">Das Original eines erfolgreich gesendeten Faxes lässt sich hier ' . Fax::PROTOKOLL_ORIGINAL_TAGE . ' Tage lang erneut senden, danach bleibt nur noch der Bericht.</p>' : '')
             . '<table class="fx-tabelle"><tr><th>Zeit</th><th>Empfänger</th><th>Dokument</th><th>Seiten</th><th>' . ($art === 'fehler' ? 'Grund' : '') . '</th><th></th></tr>';
         foreach ($liste as $r) {
             $grund = $r['abgebrochen'] ? self::tag('warn', 'abgebrochen') : ($art === 'fehler' ? fx_h(self::grund($r['grund'])) : self::tag('ok', 'gesendet'));
             $o .= '<tr><td>' . self::zeit($r['zeit']) . '</td><td>' . fx_h($r['name']) . '<div class="muted klein">' . fx_h(Fax::anzeige($r['nummer'])) . '</div></td><td>' . fx_h($r['datei'])
                 . '</td><td>' . fx_h($r['seiten']) . '</td><td>' . $grund . ($r['versuche'] > 1 ? '<div class="muted klein">' . $r['versuche'] . ' Versuche</div>' : '') . '</td><td class="fx-knoepfe">'
                 . ($r['pdf'] !== '' ? '<a class="button small secondary" href="' . $b . '/pdf?art=' . $art . '&amp;datei=' . fx_h($r['pdf']) . '" target="_blank" rel="noopener">Bericht</a>' : '')
+                . ($r['original'] ? '<form method="post" data-confirm="Fax an ' . fx_h($r['name'] !== '' ? $r['name'] : Fax::anzeige($r['nummer'])) . ' erneut senden?">' . self::csrf($d['csrf'])
+                    . '<input type="hidden" name="aktion" value="bericht-erneut-senden"><input type="hidden" name="art" value="' . $art . '"><input type="hidden" name="json" value="' . fx_h($r['json']) . '"><button class="small primary" type="submit">Erneut senden</button></form>' : '')
                 . ($art === 'fehler' ? '<form method="post">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="fehler-uebernehmen"><input type="hidden" name="json" value="' . fx_h($r['json']) . '"><button class="small" type="submit" title="Als erledigt ins Sendeprotokoll">Erledigt</button></form>' : '')
-                . '<form method="post" data-confirm="Diesen Bericht löschen?">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="bericht-loeschen"><input type="hidden" name="art" value="' . $art . '"><input type="hidden" name="json" value="' . fx_h($r['json']) . '"><button class="small danger" type="submit">Löschen</button></form></td></tr>';
+                . '<form method="post">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="bericht-loeschen"><input type="hidden" name="art" value="' . $art . '"><input type="hidden" name="json" value="' . fx_h($r['json']) . '">' . self::loeschKnopf('Bericht löschen') . '</form></td></tr>';
         }
         return $o . '</table></section>';
     }
@@ -207,11 +217,28 @@ final class Ansicht {
 
     private static function eingang(array $d): string {
         $b = fx_h(fx_basis());
+        $korb = (int)($d['papierkorbAnzahl'] ?? 0);
+        if (!empty($d['papierkorb'])) {
+            // Papierkorb: gelöschte Faxe, PAPIERKORB_TAGE lang wiederherstellbar (ohne Vorschau und Öffnen)
+            $o = '<section class="card"><h2>Papierkorb</h2><p class="muted">Gelöschte Faxe bleiben ' . Fax::PAPIERKORB_TAGE . ' Tage hier und werden danach endgültig entfernt. '
+                . '<a href="' . $b . '/eingang">Zurück zum Eingang</a></p>';
+            if (!$d['eingang']) return $o . '<p class="muted">Der Papierkorb ist leer.</p></section>';
+            $o .= '<table class="fx-tabelle"><tr><th>Empfangen</th><th>Absender</th><th>Seiten</th><th>Gelöscht</th><th></th></tr>';
+            foreach ($d['eingang'] as $e) {
+                $abs = $e['kontakt'] !== '' ? fx_h($e['kontakt']) : ($e['absender'] !== '' ? fx_h(Fax::anzeige(Fax::nummer($e['absender']) ?: $e['absender'])) : '<span class="muted">unbekannt</span>');
+                $rest = max(0, Fax::PAPIERKORB_TAGE - intdiv(time() - (int)$e['geloescht'], 86400));
+                $o .= '<tr><td>' . self::zeit($e['zeit']) . '</td><td>' . $abs . '</td><td>' . fx_h((string)($e['seiten'] ?? '')) . '</td><td>' . self::zeit((int)$e['geloescht']) . '<div class="muted klein">noch ' . $rest . ($rest === 1 ? ' Tag' : ' Tage') . '</div></td><td class="fx-knoepfe">'
+                    . '<form method="post" action="' . $b . '/eingang?papierkorb=1">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="eingang-wiederherstellen"><input type="hidden" name="name" value="' . fx_h($e['name']) . '"><button class="small primary" type="submit">Wiederherstellen</button></form>'
+                    . '<form method="post" action="' . $b . '/eingang?papierkorb=1">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="papierkorb-loeschen"><input type="hidden" name="name" value="' . fx_h($e['name']) . '">' . self::loeschKnopf('Fax endgültig löschen', 'Endgültig löschen?') . '</form></td></tr>';
+            }
+            return $o . '</table></section>';
+        }
+        $korbLink = $korb > 0 ? '<a class="button secondary" href="' . $b . '/eingang?papierkorb=1">Papierkorb<span class="zaehler fx-grau">' . $korb . '</span></a>' : '';
         $suche = (string)($d['suche'] ?? '');
         $ocr = (bool)($d['einstellungen']['ocr'] ?? false);
         $kopf = '<form method="get" class="fx-suchzeile" role="search"><input type="search" name="suche" value="' . fx_h($suche) . '" maxlength="100" placeholder="'
             . ($ocr ? 'Suchen in Absender und Faxtext …' : 'Suchen nach Absender …') . '" aria-label="Faxe durchsuchen"><button class="secondary" type="submit">Suchen</button>'
-            . ($suche !== '' ? '<a class="button secondary" href="' . $b . '/eingang">Alle zeigen</a>' : '') . '</form>';
+            . ($suche !== '' ? '<a class="button secondary" href="' . $b . '/eingang">Alle zeigen</a>' : '') . $korbLink . '</form>';
         if (!$d['eingang']) return '<section class="card">' . $kopf . '<p class="muted">' . ($suche !== '' ? 'Kein Fax gefunden.' : 'Noch keine Faxe empfangen.') . '</p></section>';
         $o = '<section class="card">' . $kopf . ($suche !== '' ? '<p class="muted klein">' . count($d['eingang']) . ' Treffer</p>' : '')
             . '<table class="fx-tabelle"><tr><th>Empfangen</th><th>Absender</th><th>Seiten</th><th></th></tr>';
@@ -222,10 +249,10 @@ final class Ansicht {
             elseif ($ocr && !($e['erkannt'] ?? true)) $abs .= '<div class="muted klein">Text wird erkannt …</div>';
             $o .= '<tr class="' . ($e['gelesen'] ? '' : 'fx-neu') . '" data-vorschau="' . $b . '/vorschau?art=eingang&amp;datei=' . fx_h($e['name']) . '.pdf"><td>' . self::zeit($e['zeit']) . ($e['gelesen'] ? '' : ' ' . self::tag('ok', 'neu')) . '</td><td>' . $abs . '</td><td>'
                 . fx_h((string)($e['seiten'] ?? '')) . ($e['status'] !== '' && $e['status'] !== 'SUCCESS' ? ' ' . self::tag('warn', 'unvollständig') : '') . '</td><td class="fx-knoepfe">'
-                . '<a class="button small primary" href="' . $b . '/pdf?art=eingang&amp;datei=' . fx_h($e['name']) . '.pdf" target="_blank" rel="noopener">Öffnen</a>'
-                . '<form method="post" data-confirm="Dieses Fax endgültig löschen?">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="eingang-loeschen"><input type="hidden" name="name" value="' . fx_h($e['name']) . '"><button class="small danger" type="submit">Löschen</button></form></td></tr>';
+                . '<a class="button small primary mit-icon" href="' . $b . '/pdf?art=eingang&amp;datei=' . fx_h($e['name']) . '.pdf" target="_blank" rel="noopener">' . self::SVG . self::AUGE . '</svg>Öffnen</a>'
+                . '<form method="post">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="eingang-loeschen"><input type="hidden" name="name" value="' . fx_h($e['name']) . '">' . self::loeschKnopf('Fax in den Papierkorb legen', 'In den Papierkorb?') . '</form></td></tr>';
         }
-        return $o . '</table><p class="muted klein">' . ((int)$d['einstellungen']['eingang_tage'] > 0 ? 'Empfangene Faxe werden nach ' . (int)$d['einstellungen']['eingang_tage'] . ' Tagen gelöscht.' : 'Empfangene Faxe werden unbegrenzt aufbewahrt.')
+        return $o . '</table><p class="muted klein">Gelöschte Faxe liegen ' . Fax::PAPIERKORB_TAGE . ' Tage im Papierkorb. ' . ((int)$d['einstellungen']['eingang_tage'] > 0 ? 'Empfangene Faxe werden nach ' . (int)$d['einstellungen']['eingang_tage'] . ' Tagen gelöscht.' : 'Empfangene Faxe werden unbegrenzt aufbewahrt.')
             . ($d['einstellungen']['export']['ziel'] !== '' ? ' Neue Faxe werden zusätzlich auf das NAS exportiert.' : '') . '</p></section>';
     }
 
@@ -248,8 +275,8 @@ final class Ansicht {
                 . '<input type="hidden" name="an" value="' . ($fav ? '0' : '1') . '"><button type="submit" class="fx-stern' . ($fav ? ' an' : '') . '" title="' . ($fav ? 'Favorit entfernen' : 'Als Favorit markieren') . '" aria-pressed="' . ($fav ? 'true' : 'false') . '">' . ($fav ? '★' : '☆') . '</button></form>'
                 : ($fav ? '<span class="fx-stern an">★</span>' : '');
             $o .= '<tr data-text="' . fx_h(mb_strtolower($k['name'] . ' ' . $k['nummer'] . ' ' . $k['notiz'])) . '"><td>' . $stern . '</td><td>' . fx_h($k['name']) . '</td><td>' . fx_h(Fax::anzeige($k['nummer'])) . '</td><td>' . fx_h($k['notiz']) . '</td><td class="fx-knoepfe">'
-                . ($edit ? '<a class="button small secondary" href="' . fx_h(fx_basis()) . '/telefonbuch?kontakt=' . (int)$k['id'] . '">Bearbeiten</a><form method="post" data-confirm="Eintrag löschen?">' . self::csrf($d['csrf'])
-                    . '<input type="hidden" name="aktion" value="kontakt-loeschen"><input type="hidden" name="id" value="' . (int)$k['id'] . '"><button class="small danger" type="submit">Löschen</button></form>' : '') . '</td></tr>';
+                . ($edit ? '<a class="ib" href="' . fx_h(fx_basis()) . '/telefonbuch?kontakt=' . (int)$k['id'] . '" title="Bearbeiten" aria-label="Bearbeiten">' . self::SVG . self::STIFT . '</svg></a><form method="post">' . self::csrf($d['csrf'])
+                    . '<input type="hidden" name="aktion" value="kontakt-loeschen"><input type="hidden" name="id" value="' . (int)$k['id'] . '">' . self::loeschKnopf('Eintrag löschen') . '</form>' : '') . '</td></tr>';
         }
         return $o . '</table></section>';
     }
@@ -260,7 +287,9 @@ final class Ansicht {
             return '<div class="fx-tage"><label>' . fx_h($l) . '<input type="number" name="' . $n . '" min="1" max="3650" value="' . ($v > 0 ? $v : 90) . '"' . ($v === 0 ? ' disabled' : '') . '></label>'
                 . '<label class="check"><input type="checkbox" name="' . $n . '_unbegrenzt" value="1" data-schalter="' . $n . '"' . ($v === 0 ? ' checked' : '') . '> unbegrenzt</label></div>';
         };
-        $o = '<section class="card"><h2>Faxdrucker</h2><p class="muted">An den PCs einmal einrichten (Verwaltung → Drucker zeigt die Adresse). Jeder Drucker kann eine <strong>feste Faxnummer</strong> bekommen: '
+        $o = '<section class="card"><h2>Faxdrucker</h2><p>Diese Drucker richtet der Praxisherz-Agent auf jedem Windows-PC selbst ein (<a href="/hilfe/arbeitsplatz">Einrichtung → Arbeitsplätze</a>).</p>'
+            . '<details class="how"><summary>Von Hand einrichten (ohne Agent, Mac/Linux oder wenn etwas schiefgeht)</summary><p>Die Adresse jedes Faxdruckers steht unter <a href="/verwaltung/drucker">Praxis → Drucker</a>. Am PC einen Drucker über diese Adresse hinzufügen (Windows: „Freigegebenen Drucker über den Namen auswählen“, Treiber „Microsoft IPP Class Driver“). Voraussetzung: Die Firewall (Einrichtung → Sicherheit) lässt Drucken (IPP, Port 631) aus dem Praxisnetz zu.</p></details>'
+            . '<p class="muted">Jeder Drucker kann eine <strong>feste Faxnummer</strong> bekommen: '
             . 'Dokumente von diesem Drucker tragen die Nummer schon als Empfänger ein; mit „sofort senden“ gehen sie ohne Rückfrage hinaus. Namen beginnen mit <code>' . fx_h(Fax::VORSATZ) . '</code>.</p>'
             . '<form method="post" class="fx-form">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="drucker-speichern"><table class="fx-tabelle fx-drucker"><tr><th>Name</th><th>Bezeichnung</th><th>Feste Faxnummer</th><th>Sofort senden</th></tr>';
         $zeilen = $d['drucker'];
@@ -272,13 +301,13 @@ final class Ansicht {
                 . '<td><input type="checkbox" name="drucker[' . $i . '][sofort]" value="1"' . ($x['sofort'] ? ' checked' : '') . ' aria-label="Sofort senden"></td></tr>';
         }
         $o .= '</table><p class="muted klein">Einen Drucker entfernen: Namen löschen. Zum Hinzufügen eine leere Zeile ausfüllen (höchstens ' . Fax::MAX_DRUCKER . ').</p>'
-            . '<p class="fx-hinweis"><strong>Nach jeder Änderung der Druckerliste:</strong> Verwaltung → Drucker → „Virtuelle Drucker der Module abgleichen“ (oder das Modul Fax unter Verwaltung → Module neu installieren bzw. aktualisieren). '
-            . 'Erst danach erscheinen neue Drucker, und entfernte verschwinden. Am PC neue Drucker einmal hinzufügen.</p>'
+            . '<p class="fx-hinweis"><strong>Nach jeder Änderung der Druckerliste:</strong> <a href="/verwaltung/drucker">Praxis → Drucker</a> → „Virtuelle Drucker der Module abgleichen“ (oder das Modul Fax unter Einrichtung → Module neu installieren bzw. aktualisieren). '
+            . 'Erst danach erscheinen neue Drucker, und entfernte verschwinden. Der Praxisherz-Agent übernimmt neue Drucker an den PCs selbst.</p>'
             . '<button class="primary" type="submit">Druckerliste speichern</button></form></section>';
 
         $o .= '<section class="card"><h2>Netzwerkspeicher (NAS)</h2>';
         if (!$d['nasZiele']) {
-            $o .= '<p class="muted">Dafür braucht die Suite einen Netzwerkspeicher: Verwaltung → Verbindungen → Netzwerkspeicher einrichten und für das Modul Fax freigeben. Danach lässt sich hier der Export und ein Lauschordner einstellen.</p></section>';
+            $o .= '<p class="muted">Dafür braucht Praxisherz einen Netzwerkspeicher: Einrichtung → Verbindungen → Netzwerkspeicher einrichten und für das Modul Fax freigeben. Danach lässt sich hier der Export und ein Lauschordner einstellen.</p></section>';
         } else {
             $opt = static function (array $ziele, string $gewaehlt): string {
                 $r = '<option value="">– aus –</option>';
@@ -300,7 +329,7 @@ final class Ansicht {
         $bereit = (bool)($d['nachrichten']['mail'] ?? false);
         $o .= '<section class="card"><h2>Benachrichtigung bei Faxeingang</h2><p class="muted">Bei neuen Faxen eine kurze E-Mail an diese Adressen schicken (höchstens fünf, durch Komma getrennt; leer = aus). '
             . 'Die E-Mail nennt nur Anzahl und Seiten, nie Absender oder Inhalt, und geht über die E-Mail-Verbindung der Basis.</p>'
-            . ($bereit ? '' : '<p class="fx-hinweis">Dafür muss unter Verwaltung → Verbindungen → E-Mail-Versand eingerichtet sein.</p>')
+            . ($bereit ? '' : '<p class="fx-hinweis">Dafür muss unter Einrichtung → Verbindungen → E-Mail-Versand eingerichtet sein.</p>')
             . '<form method="post" class="fx-form fx-schmal">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="benachrichtigung-speichern">'
             . '<label>E-Mail-Adressen<input name="mail_eingang" maxlength="400" value="' . fx_h(implode(', ', $e['mail_eingang'])) . '" placeholder="empfang@example.org"></label>'
             . '<button class="primary" type="submit">Speichern</button></form></section>';
@@ -317,7 +346,7 @@ final class Ansicht {
             . $tage('drucker_tage', 'Gedruckte, nicht gesendete Dokumente (Tage)', $e['drucker_tage']) . '<button class="primary" type="submit">Speichern</button></form></section>';
 
         $o .= '<section class="card"><h2>Faxleitung und Absenderkennung</h2><p>Leitung, Faxnummer und die <strong>Faxkennung</strong> (Name im Kopf jeder gesendeten Faxseite, beim Empfänger zu sehen) stellt das Modul '
-            . '<a href="/telefon/einstellungen#rufnummern">Telefon</a> ein: Einstellungen → Rufnummern → Fax. Bleibt die Faxkennung dort leer, gilt der Praxisname aus Verwaltung → Praxis'
+            . '<a href="/telefon/einstellungen#rufnummern">Telefon</a> ein: Einstellungen → Rufnummern → Fax. Bleibt die Faxkennung dort leer, gilt der Praxisname aus Einrichtung → Praxisdaten'
             . ($d['praxisname'] !== '' ? ' (aktuell „' . fx_h($d['praxisname']) . '“)' : '') . ', gekürzt auf 20 Zeichen ohne Umlaute.</p></section>';
         return $o;
     }

@@ -1,7 +1,7 @@
 import asyncio, pathlib, sys
 from playwright.async_api import async_playwright
 # Bildschirmfotos aller Seiten mit erfundenen Daten (Aufruf durch scripts/bildschirmfotos.sh): python3 scripts/bildschirmfotos-seiten.py <Zielordner> <Ordner der Basis-Seiten> [Name …]
-# Benötigt Playwright für Python und Chrome/Chromium. Kasse läuft auf Port 8099, Terminzettel und Signatur auf 8098 (Vorschau-Server des Skripts).
+# Benötigt Playwright für Python und Chrome/Chromium. Kasse läuft auf Port 8099, Terminzettel, Signatur, QM, Tasks, Fax, Telefon und Homepage auf 8098 (Vorschau-Server des Skripts).
 import os
 OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'docs/screenshots')
 B = 'file://' + (sys.argv[2] if len(sys.argv) > 2 else '/tmp/basis').rstrip('/') + '/'
@@ -11,10 +11,19 @@ shots = [
   ('anmelden', B+'anmelden.html', 1200, 640), ('start', B+'start.html', 1200, 760), ('einrichtung', B+'einrichtung.html', 1200, 1150),
   ('starter', B+'starter.html', 1200, 1000), ('verbindungen', B+'verbindungen.html', 1200, 1250), ('updates', B+'updates.html', 1200, 700),
   ('benutzer', B+'benutzer.html', 1200, 760), ('gruppen', B+'gruppen.html', 1200, 1250), ('konto', B+'konto.html', 1200, 1200),
+  ('zeiten', B+'zeiten.html', 1280, 1250), ('feiertage', B+'feiertage.html', 1280, 900), ('bereitschaftsdienst', B+'bereitschaftsdienst.html', 1280, 900),
   ('kasse-start', K+'/kasse/', 1280, 860), ('kasse-vorgaenge', K+'/kasse/vorgaenge', 1280, 760), ('kasse-einstellungen', K+'/kasse/einstellungen', 1280, 1100),
   ('kasse-ablage', K+'/kasse/einstellungen#praxis', 1100, 900),
-  ('kasse-igel', K+'/kasse/', 1280, 1000), ('kasse-goae', K+'/kasse/', 1280, 1000), ('weg-der-rechnung', None, 1200, 790),
+  ('kasse-igel', K+'/kasse/', 1280, 1000), ('kasse-goae', K+'/kasse/', 1280, 1000), ('weg-der-rechnung', None, 1200, 790), ('architektur', None, 1600, 900),
   ('terminzettel', M+'/terminzettel/', 1280, 1720), ('signatur-vorgaenge', M+'/signatur/', 1280, 900), ('signatur-pads', M+'/signatur/einstellungen', 1280, 1250), ('signatur-software', M+'/signatur/einstellungen', 1280, 1150),
+  ('signatur-editor', M+'/signatur/editor', 1440, 1000),
+  ('qm-lesemappe', M+'/qm/?als=carla', 1280, 820), ('qm-handbuch', M+'/qm/handbuch?d=2', 1440, 1000), ('qm-dokument', M+'/qm/dokument/2?als=carla', 1280, 900),
+  ('qm-editor', M+'/qm/dokument/2?bearbeiten=1', 1280, 1100), ('qm-import', M+'/qm/import', 1280, 860),
+  ('tasks-start', M+'/tasks/?als=carla', 1280, 900), ('tasks-team', M+'/tasks/team', 1440, 900), ('tasks-geraete', M+'/tasks/geraete', 1280, 700),
+  ('fax-senden', M+'/fax/', 1280, 980), ('fax-eingang', M+'/fax/eingang', 1280, 560),
+  ('telefon-vorgaenge', M+'/telefon/vorgaenge', 1280, 1000), ('telefon-statistik', M+'/telefon/statistik', 1280, 1130),
+  ('telefon-anlage', M+'/telefon/', 1280, 860),
+  ('homepage-mitteilungen', M+'/homepage/', 1440, 900), ('homepage-oeffnungszeiten', M+'/homepage/oeffnungszeiten', 1440, 1100),
 ]
 
 # Schaubild „Weg der Rechnung“: drei Wege (T2med-Verbindungsklick, Rechnung drucken, IGeL-Modul) → Kassieren → Netzwerkordner
@@ -43,11 +52,44 @@ def wege_html():
     svg += pfeil(567, 310, 567, 346) + kasten(502, 348, 130, 56, 'g', 'Netzwerkordner', ['Rechnungen/Jahr'])
     svg += '<text x="484" y="380" text-anchor="end" font-size="12" fill="#5F5E5A">PDF landet im Ordner</text>'
     return f'<html><body style="margin:0;background:#fff;font-family:Inter,sans-serif"><svg xmlns="http://www.w3.org/2000/svg" width="1200" viewBox="0 0 680 420" style="display:block">{svg}</svg></body></html>'
+
+# Schaubild „Basis und Module“ (README oben): Module, Basis, Arbeitsplätze, Updates und Lizenz. Farben wie core.css.
+MODULE = [('Kasse', 'Karte, bar, Überweisung, Rechnungen aus T2med, IGeL/GOÄ'), ('Terminzettel', 'Termine aus T2med auf dem Bondrucker'),
+          ('Signatur', 'Unterschriften am Pad, PDF in die Akte'), ('Qualitätsmanagement', 'QM-Handbuch, vidieren, Lesebestätigung'),
+          ('Aufgaben', 'Abhaklisten, Team-Tafel, Gerätebuch'), ('Telefon', 'Telefonanlage, Sprachmenü, Anliegen als Text'),
+          ('Fax', 'Faxdrucker, Telefonbuch, Faxeingang'), ('Homepage', 'Mitteilungen und Öffnungszeiten auf die Homepage')]
+BASIS = ['Eine Anmeldung, Passkeys, OTP für Admins', 'Benutzer, Gruppen, Rechte je Modul', 'Firewall und Netzwerk', 'Verbindungen: T2med, E-Mail, SMS, NAS',
+         'Öffnungszeiten, Feiertage, Bereitschaftsdienst', 'Drucker und virtuelle Drucker', 'Verschlüsselte Sicherung auf dem NAS', 'Updates je Teil, stabil oder beta']
+def architektur_html():
+    kachel = lambda t, z, k: f'<div class="k {k}"><b>{t}</b><span>{z}</span></div>' if z else f'<div class="k {k}"><span>{t}</span></div>'
+    mod = ''.join(kachel(t, z, 'm') for t, z in MODULE)
+    bas = ''.join(kachel(t, '', 'b') for t in BASIS)
+    return ('<html><head><meta charset="utf-8"><style>body{margin:0;background:#f4f7f6;font-family:Inter,"DejaVu Sans",sans-serif;color:#1f2d2a}'
+            '.w{padding:44px 52px}h1{margin:0;font-size:40px;color:#14524a}p.u{margin:6px 0 30px;font-size:19px;color:#5b6b67}'
+            '.grid{display:grid;grid-template-columns:2fr 1fr;gap:28px}.box{background:#fff;border:1px solid #dfe7e4;border-radius:18px;padding:20px 22px}'
+            'h2{margin:0 0 14px;font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:#5b6b67}'
+            '.ks{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.k{border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.35}'
+            '.k b{display:block;font-size:16px;margin-bottom:3px}.m{background:#e1f5ee;border:1px solid #9fd3c0;color:#0b4a3c}'
+            '.b{background:#eef2f1;border:1px solid #d3dcd9}.p{background:#fff7e6;border:1px solid #f0d9a4}.pfeil{text-align:center;color:#5b6b67;font-size:14px;margin:10px 0}'
+            '.stack{display:flex;flex-direction:column;gap:12px}.vm{margin-top:18px;text-align:center;border:1px solid #c9d4d0;border-radius:40px;padding:12px;background:#fff;font-size:15px}'
+            '</style></head><body><div class="w"><h1>Praxisherz: Basis und Module</h1><p class="u">Ein Server für die Praxis: die Basis einmal, die Module einzeln dazu – alles im Browser.</p>'
+            f'<div class="grid"><div><div class="box"><h2>Module (einzeln installierbar)</h2><div class="ks">{mod}</div></div>'
+            '<div class="pfeil">↓ melden Rechte, Drucker, Dienste und Verbindungen selbst an</div>'
+            f'<div class="box"><h2>Basis (einmal für alle Module)</h2><div class="ks">{bas}</div></div>'
+            '<div class="vm">Praxisserver: virtuelle Maschine mit Ubuntu Server 26.04 LTS, 2 Kerne, 100 GB</div></div>'
+            '<div class="stack"><div class="box"><h2>Arbeitsplätze</h2><div class="stack">'
+            + kachel('Praxisherz-Agent', 'ein Programm je PC: Starter für T2med, Zertifikat, virtuelle Drucker, „Akte öffnen“', 'p')
+            + kachel('T2med', 'startet Kasse, Signatur und Telefon mit dem aktuellen Patienten', 'p')
+            + '</div></div><div class="box"><h2>Updates und Lizenz</h2><div class="stack">'
+            + kachel('Signierte Releases', 'Sicherung vor jedem Update, Rücksprung bei Fehlern', 'b')
+            + kachel('Lizenzserver', 'Lizenzschlüssel, monatliche Prüfung, Updates nur mit gültigem Schlüssel', 'b')
+            + '</div></div></div></div></div></body></html>')
 JS = {
   'terminzettel': "document.querySelectorAll('main p.fehler').forEach(e=>{if(/Bondrucker/.test(e.textContent))e.remove()});document.querySelectorAll('details.fold').forEach((d,i)=>{if(i<2)d.open=true})",
   'signatur-pads': "document.querySelectorAll('main details').forEach(d=>{d.open=/Unterschriftenpads/.test(d.querySelector('summary').textContent)})",
   'signatur-software': "document.querySelectorAll('main details').forEach(d=>{d.open=/Pad-Software/.test(d.querySelector('summary').textContent)})",
 }
+alt_name = []
 async def main():
     only = sys.argv[3:]
     OUT.mkdir(parents=True, exist_ok=True)
@@ -56,8 +98,9 @@ async def main():
         for name, url, w, h in shots:
             if only and name not in only: continue
             pg = await b.new_page(viewport={'width': w, 'height': h})
-            if name == 'weg-der-rechnung':
-                await pg.set_content(wege_html()); await pg.wait_for_timeout(500); await pg.screenshot(path=str(OUT / (name + '.png')), full_page=True); await pg.close(); print(name); continue
+            if name in ('weg-der-rechnung', 'architektur'):
+                await pg.set_content(wege_html() if name == 'weg-der-rechnung' else architektur_html()); await pg.wait_for_timeout(500)
+                await pg.screenshot(path=str(OUT / (name + '.png')), full_page=True); await pg.close(); print(name); continue
             await pg.goto(url, wait_until='networkidle'); await pg.wait_for_timeout(1500)
             if name in ('kasse-igel', 'kasse-goae'):
                 await pg.click('#free-entry'); await pg.wait_for_timeout(1500)
@@ -73,6 +116,11 @@ async def main():
                     await f.evaluate("document.getElementById('service-base').scrollIntoView({block:'start'})")
                 await pg.wait_for_timeout(700)
             if name in JS: await pg.evaluate(JS[name]); await pg.wait_for_timeout(1200)
+            # Kein alter Name auf den Bildern: sichtbarer Text aller Rahmen der Seite prüfen.
+            for fr in pg.frames:
+                text = await fr.evaluate('document.body ? document.body.innerText : ""')
+                for zeile in text.splitlines():
+                    if 'kienzle' in zeile.lower(): alt_name.append(f'{name}: {zeile.strip()[:120]}')
             if name == 'kasse-ablage':
                 await pg.evaluate("document.querySelectorAll('details').forEach(d=>{if(d.querySelector('#s-invoice_export')||d.id==='s-invoice_export')d.open=true})")
                 await pg.evaluate("(()=>{const c=document.querySelector('#s-invoice_export input[type=checkbox]'); if(c&&!c.checked){c.click();}})()"); await pg.evaluate("(()=>{const s=document.querySelector('#s-invoice_export select[name=when]'); if(s){s.value='received'; s.dispatchEvent(new Event('change',{bubbles:true}));}})()"); await pg.wait_for_timeout(600)
@@ -81,4 +129,7 @@ async def main():
                 await pg.screenshot(path=str(OUT / (name + '.png')), full_page=False)
             await pg.close(); print(name)
         await b.close()
+    if alt_name:
+        print('FEHLER: „Kienzle“ ist auf Bildern sichtbar:', *alt_name, sep='\n  ')
+        sys.exit(1)
 asyncio.run(main())

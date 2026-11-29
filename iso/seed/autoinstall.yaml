@@ -1,6 +1,6 @@
 #cloud-config
-# Kienzle-Suite: Autoinstall für die Installations-ISO (iso/bauen.sh). Nur drei Bildschirme bleiben interaktiv:
-# Netzwerk (DHCP oder feste Adresse), Datenträger (Platte und Größe) und Benutzer/Passwort mit vorbelegtem Namen „suite“.
+# Praxisherz: Autoinstall für die Installations-ISO (iso/bauen.sh). Nur drei Bildschirme bleiben interaktiv:
+# Netzwerk (DHCP oder feste Adresse), Datenträger (Platte und Größe) und Benutzer/Passwort mit vorbelegtem Servernamen „praxisherz“.
 # Alles andere läuft ohne Rückfrage. Diese Datei ist die Vorlage für `user-data` der Start-ISO (iso/bauen.sh setzt holen.py und die
 # Release-Schlüssel an den Platzhalterstellen ein; cloud-init liest die ISO über ihre Bezeichnung CIDATA).
 autoinstall:
@@ -16,7 +16,7 @@ autoinstall:
   source:
     id: ubuntu-server
   identity:
-    hostname: suite
+    hostname: praxisherz
     username: praxisadmin
   ssh:
     install-server: true
@@ -33,6 +33,8 @@ autoinstall:
     - mkdir -p /target/usr/share/kienzle-iso/release-keys /target/usr/local/sbin
     - echo '@@SCHLUESSEL_B64@@' | base64 -d | tar -xz -C /target/usr/share/kienzle-iso/release-keys
     - echo '@@HOLEN_B64@@' | base64 -d > /target/usr/local/sbin/kienzle-holen
+    - mkdir -p /target/usr/share/kienzle-iso/lizenz
+    - echo '@@LIZENZ_B64@@' | base64 -d > /target/usr/share/kienzle-iso/lizenz/server.json
     - chmod 0755 /target/usr/local/sbin/kienzle-holen
     - |
       set -e
@@ -45,9 +47,11 @@ autoinstall:
     - |
       cat > /target/etc/systemd/system/kienzle-erstinstallation.service <<'UNIT'
       [Unit]
-      Description=Kienzle-Suite: Erstinstallation (Download und Installer der Basis)
+      Description=Praxisherz: Erstinstallation (Download und Installer der Basis)
       After=network-online.target
       Wants=network-online.target
+      # Fragt am Bildschirm (erste Konsole) nach dem Lizenzschlüssel; die Anmeldung dort erscheint erst danach.
+      Before=getty@tty1.service
       ConditionPathExists=!/var/lib/kienzle/core/core.sqlite
 
       [Service]
@@ -56,10 +60,25 @@ autoinstall:
       ExecStart=/bin/sh -c 'exec /usr/bin/python3 /usr/local/sbin/kienzle-holen $KIENZLE_OPTIONEN --name "$(hostname)"'
       Restart=on-failure
       RestartSec=120
-      StandardOutput=journal+console
-      TimeoutStartSec=3600
+      StandardInput=tty
+      StandardOutput=tty
+      StandardError=journal+console
+      TTYPath=/dev/tty1
+      TTYReset=yes
+      TimeoutStartSec=infinity
 
       [Install]
       WantedBy=multi-user.target
       UNIT
+    # Adresse von Anfang an: Der Anmeldebildschirm der Konsole zeigt, unter welcher Adresse Praxisherz im Browser erreichbar ist
+    # (agetty setzt \\4 = IPv4-Adresse und \\n = Rechnername selbst ein; ändert sich die Adresse, stimmt die Anzeige weiter).
+    - mkdir -p /target/etc/issue.d
+    - |
+      cat > /target/etc/issue.d/praxisherz.issue <<'ISSUE'
+
+      Praxisherz – Einrichtung im Browser eines Praxis-PCs:   https://\4
+      (Name des Servers: \n. Direkt nach der Installation dauert es einige Minuten, bis die Seite antwortet.
+       Fortschritt hier ansehen:  journalctl -fu kienzle-erstinstallation)
+
+      ISSUE
     - curtin in-target -- systemctl enable kienzle-erstinstallation.service

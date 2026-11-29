@@ -31,6 +31,10 @@ function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'benut
 $o = aufruf($dir, '/fax/', 'senden,eingang');
 check(str_contains($o, '#CODE=200') && str_contains($o, 'Fax senden') && str_contains($o, '20260101-120000-abcdef.pdf'), 'Startseite');
 check(str_contains(aufruf($dir, '/fax/eingang', 'eingang'), 'Noch keine Faxe empfangen'), 'Eingang');
+check(str_contains(aufruf($dir, '/fax/eingang?papierkorb=1', 'eingang'), 'Der Papierkorb ist leer.') && str_contains(aufruf($dir, '/fax/eingang?papierkorb=1', 'senden'), '#CODE=403'), 'Papierkorb des Eingangs, nur mit Recht');
+check(str_contains(aufruf($dir, '/fax/eingang', 'senden', 'benutzer', ['aktion' => 'eingang-wiederherstellen', 'kienzle-csrf' => $csrf, 'name' => '20260101-100000_ab_1']), '#CODE=403'), 'Wiederherstellen nur mit dem Recht „eingang“');
+check(str_starts_with(aufruf($dir, '/fax/hinweise', 'eingang'), '{"hinweise":[]}') && str_contains(aufruf($dir, '/fax/hinweise', ''), '#CODE=403')
+    && str_contains(aufruf($dir, '/fax/hinweise', 'eingang', 'benutzer', ['x' => '1']), '#CODE=405'), 'Hinweise für die Basis: leer, nur mit Zugang, nur lesend');
 check(str_contains(aufruf($dir, '/fax/', 'eingang'), '#CODE=403'), 'Senden ohne Recht');
 check(str_contains(aufruf($dir, '/fax/einstellungen', 'senden'), '#CODE=403'), 'Einstellungen nur Admin');
 $o = aufruf($dir, '/fax/einstellungen', '', 'admin');
@@ -71,6 +75,7 @@ $o = aufruf($dir, '/fax/telefonbuch', 'telefonbuch,senden', 'benutzer', ['aktion
 check(str_contains($o, 'Eintrag gespeichert') && str_contains($o, 'class="fx-stern an"'), 'Favorit beim Speichern');
 $o = aufruf($dir, '/fax/telefonbuch', 'telefonbuch', 'benutzer', ['aktion' => 'kontakt-favorit', 'kienzle-csrf' => $csrf, 'id' => '1', 'an' => '0']);
 check(str_contains($o, 'Kein Favorit mehr') && !str_contains($o, 'class="fx-stern an"'), 'Favorit per Stern entfernen');
+check(str_contains(aufruf($dir, '/fax/telefonbuch', 'telefonbuch'), 'class="ib rot" type="submit" title="Eintrag löschen" aria-label="Eintrag löschen" data-loeschen='), 'Löschen als runder Knopf mit Rückfrage (Knöpfe A)');
 check(str_contains(aufruf($dir, '/fax/telefonbuch', 'senden', 'benutzer', ['aktion' => 'kontakt-favorit', 'kienzle-csrf' => $csrf, 'id' => '1', 'an' => '1']), 'Dafür fehlt das Recht'), 'Stern braucht Recht Telefonbuch');
 $o = aufruf($dir, '/fax/', 'senden');
 check(str_contains($o, '⟲ Labor Beispiel') && str_contains($o, '&quot;name&quot;:&quot;Klinik Beispiel&quot;'), 'Zuletzt und Telefonbuch für die Suche');

@@ -1,5 +1,53 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.31
+
+- Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.
+
+## 1.3.0-beta.30
+
+- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): Wurde der letzte Terminzettel nicht gedruckt, steht das rot in „Mein Überblick“ und als Zähler neben „Terminzettel“ (höchstens drei Tage; der nächste gelungene Druck räumt den Hinweis weg). Dafür `core_api = "2"` und `[web] hinweise = true`.
+- Mit Tests geprüft, nicht auf der VM.
+
+## 1.3.0-beta.29
+
+- Menüwege in Hinweisen und Hilfetexten nach der neuen Seitenleiste der Basis (0.22.0-beta.71): „Einrichtung → Praxisdaten/Server/Arbeitsplätze/T2med/Verbindungen/Dienste/Sicherung/Updates/Module/Sicherheit“ statt „Praxis → …“ bzw. „Betrieb → …“. Mit Tests geprüft, nicht auf der VM.
+
+## 1.3.0-beta.28
+
+- Knöpfe einheitlich (Entwurf A, `docs/MODUL-GESTALTUNG.md`): Löschen ist ein runder roter Mülleimer und fragt beim ersten Klick an der Stelle nach („Wirklich löschen?“ mit ✓ und ✕) statt in einem Browserfenster. Mit Tests geprüft, nicht auf der VM.
+
+## 1.3.0-beta.27
+
+- Seite 1400 px breit wie alle anderen Seiten (`docs/MODUL-GESTALTUNG.md`). Mit Tests geprüft, nicht auf der VM.
+
+## 1.3.0-beta.26
+
+- Menüweg in Hinweisen: „Praxis → Arbeitsplätze“ statt „Einrichten → Arbeitsplätze“ (Basis ab beta.57). Mit Tests geprüft.
+
+## 1.3.0-beta.25
+
+- Drucker „vTermine“: Der Hinweis nennt jetzt den Praxisherz-Agenten (Einrichten → Arbeitsplätze), der den Drucker auf jedem Windows-PC selbst einrichtet; die Handanleitung (Windows, PowerShell, Mac) steht als Notweg eingeklappt darunter. Der Verweis auf den entfallenen Schritt „Virtuelle Drucker“ ist weg. Ohne angekommenen Auftrag verweist der Hinweis auf „Drucker prüfen“ im Praxisherz-Symbol der Taskleiste.
+- Menüwege nach der neuen Seitenleiste (Praxis → Drucker, Betrieb → Sicherheit), Herstellerzeile der PPD „Praxisherz“, ungenutzte Stilregel entfernt. Mit Tests geprüft, nicht auf der VM.
+
+## 1.3.0-beta.24
+
+- Alte Bezeichnung in einem Test entfernt (keine Änderung der Funktion).
+
+## 1.3.0-beta.23
+
+- Druckermodell vTermine heißt „Praxisherz vTermine PDF“. Nicht auf der VM geprüft.
+
+## 1.3.0-beta.22
+
+- Texte: „die Suite“/„der Suite“ heißt jetzt überall „Praxisherz“. Nur Texte geändert, mit Tests geprüft, nicht auf der VM.
+
+## 1.3.0-beta.21
+
+- **Neuer Name: „Praxisherz – freie Software für die Arztpraxis“** (vorher Kienzle-Suite; Wunsch von T2med nach einem unterscheidbaren Namen).
+- Nur Texte geändert. Ersetzt 1.3.0-beta.20 (Zwischenstand mit anderem Namen, bitte nicht verwenden).
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 1.3.0-beta.19
 
 - **Neuer Standardtext der Absage-Mail:** „Guten Tag, leider muss ich meinen Termin am {{termine}} absagen. Viele Grüße, {{patient}}“, Betreff „Terminabsage {{patient}}“. Die bisherigen Standardtexte werden beim Öffnen der Einstellungen durch den neuen ersetzt; selbst geänderte Texte bleiben unverändert. Nicht auf der VM geprüft.

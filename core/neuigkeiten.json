@@ -1,0 +1,41 @@
+[
+  {
+    "version": "0.22.0-beta.87",
+    "punkte": [
+      {"titel": "Abo auf der Lizenzseite", "text": "Unter Einrichtung → Updates → Lizenz sehen Sie den Stand Ihres Abos, ändern die Zahl der Arztstellen und pausieren es. Sichtbar, sobald der Herausgeber die Bezahlung eingerichtet hat.", "link": "/verwaltung/lizenz", "modul": "admin"}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.85",
+    "punkte": [
+      {"titel": "Praxisherz am Handy", "text": "Auf dem Handy erscheint jetzt eine eigene Ansicht mit einer Leiste unten (Start, drei Anwendungen, Mehr). Unter „Mehr“ lässt sich auf die PC-Ansicht umschalten.", "link": "", "modul": ""}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.81",
+    "punkte": [
+      {"titel": "Lizenzschlüssel eintragen", "text": "Praxisherz prüft jetzt einmal im Monat die Lizenz. Bitte tragen Sie Ihren Lizenzschlüssel unter Einrichtung → Updates → Lizenz ein. Ohne Schlüssel bleiben 21 Tage Zeit; Updates gibt es nur mit Schlüssel.", "link": "/verwaltung/lizenz", "modul": "admin"}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.80",
+    "punkte": [
+      {"titel": "Pinnwand im Team", "text": "Unter Aufgaben → Team hat jeder Arbeitsplatz eine Pinnwand für Notizen an die nächste Person. Eine Notiz bleibt, bis jemand sie abhakt.", "link": "/tasks/team#pinnwand", "modul": "tasks"},
+      {"titel": "Geräteakte mit Dokumenten", "text": "Jedes Gerät im Gerätebuch hat jetzt eine eigene Seite: Bedienungsanleitung und Prüfprotokolle als PDF ablegen, QR-Etikett zum Aufkleben drucken.", "link": "/tasks/geraete", "modul": "tasks"},
+      {"titel": "Einrichtungsassistent", "text": "Fünf Schritte für den Anfang: Praxisname, erstes Konto, Module, erster PC, Datensicherung.", "link": "/verwaltung/assistent", "modul": "admin"}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.78",
+    "punkte": [
+      {"titel": "Einmalige Aufgaben", "text": "Unter Aufgaben → Listen gibt es das Intervall „einmalig“ mit Fälligkeitstag, z. B. „Toner bestellen“. Die Aufgabe bleibt stehen, bis jemand sie abhakt.", "link": "/tasks/listen", "modul": "tasks"},
+      {"titel": "Mustervorlagen und Listen drucken", "text": "Fertige Aufgabenlisten (Empfang, Labor, Hygiene, Notfall …) lassen sich mit einem Klick übernehmen. „Listen drucken“ erzeugt Blätter zum Abhaken auf Papier.", "link": "/tasks/listen#muster", "modul": "tasks"},
+      {"titel": "Papierkorb im Faxeingang", "text": "Gelöschte Faxe liegen noch 7 Tage im Papierkorb und lassen sich von dort zurückholen.", "link": "/fax/", "modul": "fax"},
+      {"titel": "Ton bei Neuem", "text": "Kommt ein Fax, ein Anliegen am Telefon oder eine Rechnung an, ertönt ein kurzer Ton. Abschalten: Mein Konto → Hinweise.", "link": "/konto#hinweise", "modul": ""},
+      {"titel": "Meldungen der Kasse an der Stelle", "text": "Fehler erscheinen nicht mehr als Fenster zum Wegklicken, sondern als Kasten auf der Seite.", "link": "", "modul": "kasse"},
+      {"titel": "Diagnose-Paket", "text": "Bei einer Störung erzeugt Einrichtung → Sicherheit → Diagnose eine Datei für die Fehlersuche, ohne Patientendaten.", "link": "/verwaltung/sicherheit?bereich=diagnose", "modul": "admin"},
+      {"titel": "Rechte für neue Module", "text": "Nach dem Installieren eines Moduls schlägt „Benutzer und Gruppen“ vor, welche Rechte die Gruppen bekommen sollten.", "link": "/verwaltung/benutzer", "modul": "admin"},
+      {"titel": "Adresse ohne „https://“ genügt", "text": "Wer nur den Servernamen eintippt, wird jetzt auf die sichere Seite weitergeleitet.", "link": "", "modul": "admin"}
+    ]
+  }
+]

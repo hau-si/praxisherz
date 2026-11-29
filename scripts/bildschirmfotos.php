@@ -13,14 +13,30 @@ if (!is_dir($out)) mkdir($out, 0755, true);
 $css = (string)file_get_contents(dirname(__DIR__) . '/core/public/assets/core.css');
 
 $env = new Env();
-[$admin] = admin_browser($env, 'anna');
+// Alle echten Module aus modules/ (ohne Beispielmodul), damit Menü, Rechte und Einrichtung wie auf einem Server mit allen Modulen aussehen.
+$alle = json_decode((string)shell_exec(escapeshellarg(dirname(__DIR__) . '/core/bin/kienzle-modul-pruefen') . ' --alle --json ' . escapeshellarg(dirname(__DIR__) . '/modules')), true);
+$reihe = ['kasse', 'terminzettel', 'signatur', 'qm', 'telefon', 'fax', 'homepage'];
+$echte = array_values(array_filter($alle['modules'] ?? [], fn($m) => in_array($m['module']['id'], $reihe, true)));
+usort($echte, fn($a, $b) => array_search($a['module']['id'], $reihe, true) <=> array_search($b['module']['id'], $reihe, true));
+if (count($echte) === count($reihe)) {
+    $env->modules = Modules::fromArray($echte);
+    $env->users = new Kienzle\Core\Users($env->db, $env->secrets, $env->modules);
+    $env->auth = new Kienzle\Core\Auth($env->db, $env->users, $env->audit, '192.0.2.10');
+}
+[$admin, $annaId] = admin_browser($env, 'anna');
+foreach (array_keys($env->modules->all()) as $id) $env->users->setAccess($annaId, $id, true, []);   // Admin sieht alle Module im Menü
 [$bert] = $env->user('bert'); $env->users->setRoles($bert, ['Arzt']);
 [$clara] = $env->user('clara'); $env->users->setRoles($clara, ['MFA']);
+// Erfundene Zugänge: Arzt alle Module, MFA die Module am Empfang
+foreach (['kasse', 'signatur', 'qm', 'telefon', 'fax', 'terminzettel', 'homepage'] as $id) if ($env->modules->has($id)) $env->users->setAccess($bert, $id, false, $env->modules->rightIds($id));
+foreach (['kasse', 'signatur', 'telefon', 'fax'] as $id) if ($env->modules->has($id)) $env->users->setAccess($clara, $id, false, $env->modules->rightIds($id));
 $env->user('dora');
 
 function seite(string $name, string $html, string $out, string $css): void {
     $html = preg_replace('#<link rel="stylesheet" href="/assets/core.css[^"]*">#', '<style>' . $css . '</style>', $html);
     $html = preg_replace('#<script[^>]*></script>#', '', (string)$html);
+    // Die Testumgebung heißt intern kienzle.example.org; auf den Bildern steht der Servername von Praxisherz.
+    $html = str_replace('kienzle.example.org', 'praxisherz.example.org', (string)$html);
     file_put_contents($out . '/' . $name . '.html', $html);
 }
 $cases = ['start' => '/', 'benutzer' => '/verwaltung/benutzer', 'gruppen' => '/verwaltung/gruppen', 'konto' => '/konto', 'einrichtung' => '/verwaltung/einrichtung',
@@ -40,24 +56,32 @@ file_put_contents(Updates::$state . '/status.json', json_encode(['state' => 'don
     'available' => ['core' => [['version' => '99.0.0-beta.1', 'prerelease' => true, 'notes' => "Beispiel für eine Versionsmitteilung (erfundene Daten).", 'published' => '2026-11-24', 'signed' => true]]]]));
 $up = new Updates($env->db, $env->config); $admin->web = fn() => $admin->defaultWeb(null, $up);
 $r = $admin->get('/verwaltung/updates'); echo str_pad('updates', 14) . $r->status . "\n"; if ($r->status === 200) seite('updates', $r->body, $out, $css);
-// Arbeitsplatz-Starter: Startkontexte der Module (Kasse, Signatur) und ein Zertifikat der erfundenen Suite.
-$mods = [];
-foreach ($env->modules->all() as $id => $m) {
-    if ($id === 'kasse') $m['starters'] = [['schema' => 'kienzle-kasse', 'label' => 'Kasse']];
-    $mods[] = $m;
-}
-foreach ([['terminzettel', 'Terminzettel', '/terminzettel', []], ['signatur', 'Signatur', '/signatur', [['schema' => 'kienzle-signatur', 'label' => 'Signatur']]]] as [$id, $name, $path, $starters]) {
-    $m = $env->modules->all()['kasse'];
-    $m['module']['id'] = $id; $m['module']['name'] = $name; $m['web']['path'] = $path; $m['starters'] = $starters; $m['rights'] = [];
-    $mods[] = $m;
-}
-$env->modules = Modules::fromArray($mods);
+// Arbeitsplatz-Starter: Startkontexte kommen aus den echten Modulen (Kasse, Signatur, Telefon); ein Zertifikat der erfundenen Suite.
 $crt = $env->dir . '/server.crt';
-exec('openssl req -x509 -newkey rsa:2048 -nodes -keyout ' . escapeshellarg($env->dir . '/k.key') . ' -out ' . escapeshellarg($crt) . ' -subj /CN=kienzle.example.org -days 2 2>/dev/null');
+exec('openssl req -x509 -newkey rsa:2048 -nodes -keyout ' . escapeshellarg($env->dir . '/k.key') . ' -out ' . escapeshellarg($crt) . ' -subj /CN=praxisherz.example.org -days 2 2>/dev/null');
 $st = new Starter($env->db, $env->secrets, $env->config, dirname(__DIR__) . '/core', $crt);
 $admin->web = fn() => new Web($env->config, $env->db, $env->users, new Kienzle\Core\Auth($env->db, $env->users, $env->audit, $admin->ip), $env->passkeys, $env->modules, $env->audit,
     static fn(string $uri) => '<svg/>', null, null, null, null, null, null, null, null, null, $st);
 $r = $admin->get('/hilfe/arbeitsplatz'); echo str_pad('starter', 14) . $r->status . "\n"; if ($r->status === 200) seite('starter', $r->body, $out, $css);
+// Öffnungszeiten: erfundene Vertretungspraxen, Weihnachtsurlaub mit zwei Vertretungen, Feiertage Baden-Württemberg
+Kienzle\Core\Zeiten::$heute = '2026-12-01';
+$zt = new Kienzle\Core\Zeiten($env->db);
+$zt->wocheSpeichern(['mo' => '08:00-12:00, 14:00-18:00', 'di' => '08:00-12:00, 14:00-18:00', 'mi' => '08:00-12:00', 'do' => '08:00-12:00, 14:00-19:00', 'fr' => '08:00-13:00'],
+    ['mo' => '08:00-11:30, 14:00-17:00', 'di' => '08:00-11:30, 14:00-17:00', 'mi' => '08:00-11:30', 'do' => '08:00-11:30, 14:00-18:00', 'fr' => '08:00-12:00']);
+$pa = $zt->praxisSpeichern(['name' => 'Praxis Dr. med. Erika Beispiel', 'strasse' => 'Musterstraße 1', 'ort' => '12345 Musterstadt', 'telefon' => '01234 56789']);
+$pb = $zt->praxisSpeichern(['name' => 'Hausarztpraxis Max Mustermann', 'strasse' => 'Beispielweg 7', 'ort' => '12345 Musterstadt', 'telefon' => '01234 98765']);
+$zid = $zt->ereignisSpeichern(['art' => 'urlaub', 'titel' => 'Weihnachtsurlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03', 'homepage' => '1', 'telefon' => '1',
+    'v_von' => ['2026-12-23', '2027-01-02'], 'v_bis' => ['2026-12-31', '2027-01-03'], 'v_praxis' => [$pa, $pb]]);
+$zt->ereignisSpeichern(['art' => 'fortbildung', 'titel' => 'Fortbildung Dr. Beispiel', 'von' => '2026-12-11', 'homepage' => '1', 'telefon' => '1', 'v_praxis' => [$pb]]);
+$zt->feiertageSpeichern('BW', [], [], true, true);
+$pc = $zt->praxisSpeichern(['name' => 'Bereitschaftspraxis am Klinikum', 'ort' => '12345 Musterstadt', 'telefon' => '116117']);
+$zt->dienstSpeichern(['wann' => 'mi', 'von' => '13:00', 'bis' => '19:00', 'praxis' => $pc]);
+$zt->dienstSpeichern(['wann' => 'fr', 'von' => '14:00', 'bis' => '19:00', 'praxis' => $pa]);
+$zt->dienstSpeichern(['wann' => 'feiertag', 'von' => '08:00', 'bis' => '20:00', 'praxis' => $pc]);
+$admin->web = null;
+$r = $admin->get('/verwaltung/zeiten?e=' . $zid); echo str_pad('zeiten', 14) . $r->status . "\n"; if ($r->status === 200) seite('zeiten', $r->body, $out, $css);
+$r = $admin->get('/verwaltung/zeiten?ansicht=dienst'); echo str_pad('bereitschaft', 14) . $r->status . "\n"; if ($r->status === 200) seite('bereitschaftsdienst', $r->body, $out, $css);
+$r = $admin->get('/verwaltung/zeiten?ansicht=feiertage&jahr=2027'); echo str_pad('feiertage', 14) . $r->status . "\n"; if ($r->status === 200) seite('feiertage', $r->body, $out, $css);
 $anon = new Browser($env);
 seite('anmelden', $anon->get('/anmelden')->body, $out, $css);
 echo "Seiten in $out\n";

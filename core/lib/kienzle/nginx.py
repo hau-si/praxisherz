@@ -1,8 +1,9 @@
-"""nginx-Konfiguration der Suite aus festen Vorlagen erzeugen.
+"""nginx-Konfiguration von Praxisherz aus festen Vorlagen erzeugen.
 
 Eingaben sind nur geprüfte Werte: Servernamen (wie im Zertifikat) und das Modulverzeichnis aus manifest.check_all.
 Grundsätze:
-- Ein Zugang über Port 443; kein Port 80.
+- Ein Zugang über Port 443. Port 80 leitet nur weiter (wer die Adresse ohne „https://“ eintippt, landet sonst im Leeren):
+  keine Inhalte, keine Module, unbekannte Namen werden ohne Antwort getrennt.
 - Jede Anfrage an ein Modul wird vorher per auth_request von der Basis geprüft (/_auth/<id>).
 - Benutzer und Rechte gehen nur aus der Antwort der Basis an das Modul. Kopfzeilen gleichen Namens vom Browser werden
   bei HTTP durch proxy_set_header ersetzt; bei FastCGI heißen die Werte KIENZLE_* (ohne HTTP_-Vorsilbe), die ein
@@ -20,7 +21,8 @@ CORE_SOCKET = '/run/kienzle/core/web.sock'
 CA_DIR = '/etc/kienzle/ca'
 HOST = re.compile(r'^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$')
 FORWARD = (('benutzer', 'Benutzer'), ('name', 'Name'), ('rolle', 'Rolle'), ('rechte', 'Rechte'), ('csrf', 'Csrf'), ('bestaetigt', 'Bestaetigt'),
-           ('praxis', 'Praxis'), ('drucker', 'Drucker'), ('menue', 'Menue'), ('arbeitsplatz', 'Arbeitsplatz'))
+           ('praxis', 'Praxis'), ('drucker', 'Drucker'), ('menue', 'Menue'), ('arbeitsplatz', 'Arbeitsplatz'),
+           ('personen', 'Personen'))
 SAFE = re.compile(r'^[A-Za-z0-9_./:-]+$')
 
 
@@ -57,7 +59,7 @@ def _fastcgi_common() -> list[str]:
 WARTUNG = ("'<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"3\">"
            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Einen Moment bitte</title></head>"
            "<body style=\"font-family:sans-serif;max-width:32em;margin:4em auto;padding:0 1em\"><h1>Einen Moment bitte</h1>"
-           "<p>Die Kienzle-Suite wird gerade aktualisiert oder neu gestartet. Diese Seite lädt sich automatisch neu.</p></body></html>'")
+           "<p>Praxisherz wird gerade aktualisiert oder neu gestartet. Diese Seite lädt sich automatisch neu.</p></body></html>'")
 
 
 def _module(m: dict) -> list[str]:
@@ -71,7 +73,8 @@ def _module(m: dict) -> list[str]:
              f'        auth_request /_auth/{mid};']
     for var, _ in FORWARD:
         lines.append(f'        auth_request_set $kienzle_{var} $upstream_http_x_kienzle_{var};')
-    lines += ['        error_page 401 = @anmelden;', '        error_page 500 502 503 504 @wartung;', '        client_max_body_size 25m;']
+    lines.append('        auth_request_set $kienzle_gesperrt $upstream_http_x_kienzle_gesperrt;')
+    lines += ['        error_page 401 = @anmelden;', '        error_page 403 = @verboten;', '        error_page 500 502 503 504 @wartung;', '        client_max_body_size 25m;']
     if web['protocol'] == 'fastcgi':
         entry = _safe(web['entry'])
         lines += _fastcgi_common()
@@ -110,7 +113,11 @@ def _starter_kontext(m: dict) -> list[str]:
 
 def render(hostnames: list[str], registry: dict) -> str:
     names = server_names(hostnames)
-    out = ['# Kienzle-Suite – erzeugt von kienzle-web. Nicht von Hand ändern: Änderungen gehen beim nächsten Erzeugen verloren.',
+    out = ['# Praxisherz – erzeugt von kienzle-web. Nicht von Hand ändern: Änderungen gehen beim nächsten Erzeugen verloren.',
+           '', '# Port 80: nur Weiterleitung auf https (keine Inhalte). Unbekannte Namen: Verbindung ohne Antwort schließen.',
+           'server {', '    listen 80 default_server;', '    listen [::]:80 default_server;', '    server_tokens off;', '    access_log off;', '    return 444;', '}', '',
+           'server {', '    listen 80;', '    listen [::]:80;', '    server_name ' + ' '.join(names) + ';', '    server_tokens off;', '    access_log off;',
+           '    return 301 https://$host$request_uri;', '}',
            '', 'server {', '    listen 443 ssl default_server;', '    listen [::]:443 ssl default_server;', '    server_tokens off;',
            f'    ssl_certificate {CA_DIR}/server.crt;', f'    ssl_certificate_key {CA_DIR}/server.key;',
            '    # Unbekannte Namen: keine Seite. Den Handshake nicht abweisen – ohne SNI (Aufruf über die IP) bräche sonst jede',
@@ -122,12 +129,17 @@ def render(hostnames: list[str], registry: dict) -> str:
            '    client_max_body_size 1m;', '    access_log off;  # keine Adressen mit Vorgangs- oder Patientenbezug protokollieren',
            '    add_header Strict-Transport-Security "max-age=31536000" always;', '',
            '    location @anmelden { return 303 /anmelden?weiter=$uri; }', '',
+           '    # Modul wegen abgelaufener Lizenz gesperrt (Kopfzeile X-Kienzle-Gesperrt der Prüfung): Erklärseite der Basis; sonst bleibt es bei 403.',
+           '    set $kienzle_gesperrt "";', '    location @verboten {', '        if ($kienzle_gesperrt) { return 303 /gesperrt; }', '        return 403;', '    }', '',
            '    # Kurze Pause beim Update oder Neustart: statt „502 Bad Gateway“ eine Seite, die sich selbst neu lädt', '    error_page 502 503 504 @wartung;',
            '    location @wartung {', '        default_type text/html;', f'        return 503 {WARTUNG};', '    }', '',
            '    # Prüfung für Module (nur intern über auth_request)', '    location ^~ /_auth/ {', '        internal;',
            '        # Der Körper der Anfrage geht nicht an die Prüfung, nginx prüft aber auch hier die Größe: ohne diese Zeile gälte das Limit',
            '        # des Servers (1m) und Uploads in Modulen (bis 25m) scheiterten schon an der Anmeldeprüfung mit 413.',
-           '        client_max_body_size 25m;', '        fastcgi_pass_request_body off;', '        fastcgi_param CONTENT_LENGTH "";'] + _fastcgi_common() + [
+           '        client_max_body_size 25m;', '        fastcgi_pass_request_body off;', '        fastcgi_param CONTENT_LENGTH "";',
+           '        # Platz für die Kopfzeilen der Prüfung (Menü, Personenliste für Module mit [web] personen); fastcgi_buffers muss',
+           '        # mitwachsen, sonst lehnt nginx die Konfiguration ab (fastcgi_busy_buffers_size > Summe der Puffer).',
+           '        fastcgi_buffer_size 32k;', '        fastcgi_buffers 8 32k;'] + _fastcgi_common() + [
            '        fastcgi_param REQUEST_URI $uri;  # sonst stünde hier die ursprüngliche Adresse',
            f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;', f'        fastcgi_pass unix:{CORE_SOCKET};', '    }', '',
            '    # Prüfung des Starter-Schlüssels für /starter/<modul> (nur intern über auth_request; der Schlüssel steht im Kopf Authorization)',
@@ -137,7 +149,7 @@ def render(hostnames: list[str], registry: dict) -> str:
            '    location = /_health {', '        allow 127.0.0.1;', '        allow ::1;', '        deny all;'] + _fastcgi_common() + [
            f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;', f'        fastcgi_pass unix:{CORE_SOCKET};', '    }', '',
            '    location = /ca.crt {', f'        alias {CA_DIR}/ca.crt;', '        default_type application/x-x509-ca-cert;',
-           '        add_header Content-Disposition "attachment; filename=kienzle-suite-ca.crt" always;', '    }', '',
+           '        add_header Content-Disposition "attachment; filename=praxisherz-ca.crt" always;', '    }', '',
            '    location ^~ /assets/ {', f'        alias {CORE_ROOT}/public/assets/;', '        add_header X-Content-Type-Options nosniff always;', '    }', '']
     for m in registry.get('modules', []):
         if m.get('web'):

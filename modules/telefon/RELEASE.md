@@ -1,5 +1,140 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.46
+
+- Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.
+
+## 0.1.0-beta.45
+
+- **Fehler behoben: weiterhin einzelne Vorgänge „Technischer Fehler“ mit „No module named piper“.** Piper galt als eingerichtet, sobald seine Marke vorhanden war – auch wenn die zugehörige Python-Umgebung fehlte (etwa nach einem abgebrochenen „Piper einrichten“). Jetzt zählt Piper nur mit Marke **und** Umgebung als eingerichtet (Einstellungen, Öffnungszeiten-Abgleich, Startprogramm der Ansagen); „Piper einrichten“ setzt die Marke erst nach vollständiger Einrichtung.
+- Letzte Sicherung im Startprogramm der Ansagen: Kennt das Python, mit dem Piper gestartet würde, das Paket nicht, wird nichts erzeugt und kein Vorgang angelegt; die Meldung nennt „Piper einrichten“.
+- Zeigen die Einstellungen danach „Piper nicht geladen“, bitte „Piper einrichten“ erneut ausführen (oder einen Google-Schlüssel speichern, dann spricht Google).
+- Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.44
+
+- **Fehler behoben: weiterhin Vorgang „Technischer Fehler“ mit „No module named piper“.** Seit beta.42 ließ sich „Ansagen erzeugen“ auch mit gewähltem, aber nicht eingerichtetem Piper starten, sobald ein Google-Schlüssel gespeichert war; erzeugt wurde dann trotzdem mit Piper. Jetzt prüft das Startprogramm der Ansagen selbst, für jeden Aufrufer (Knopf, Speichern im Sprachmenü, Öffnungszeiten): Mit Google-Schlüssel spricht Google, ohne jede Sprachausgabe bricht es mit einer klaren Meldung ab und legt keinen Vorgang mehr an.
+- Mit Tests geprüft, nicht auf der VM und nicht mit echtem Google-Zugang.
+
+## 0.1.0-beta.43
+
+- Nur Quelltext: eine zu lange Zeile in `lib/anlage.py` umbrochen (die Stilprüfung brach den Testlauf ab). Am Verhalten ändert sich nichts.
+
+## 0.1.0-beta.42
+
+- **Ursache der minütlichen Vorgänge „Technischer Fehler“ behoben** (Meldung „piper-Erzeugung fehlgeschlagen … No module named piper“): Der Abgleich der Öffnungszeiten wollte Ansagen für Schließungen und Feiertage erzeugen, obwohl die Sprachausgabe Piper nicht eingerichtet ist, und versuchte es bei jeder Änderung der Verbindungsdatei erneut. Ohne eingerichtetes Piper wird jetzt nichts mehr versucht; die Wochenzeiten werden trotzdem übernommen, die Ansagen folgen von selbst, sobald Piper eingerichtet ist (Telefon → Sprachmenü).
+- **Google spricht, wenn Piper fehlt** (Wunsch des Nutzers): Ist Piper gewählt, aber nicht eingerichtet, und ein Google-Schlüssel gespeichert, erzeugt Google die Ansagen – auch die aus den Öffnungszeiten. Die Einstellungen zeigen das an; sobald Piper eingerichtet ist, gilt wieder die Auswahl. Wie bisher gehen nur die festen Ansagetexte an Google. Nicht mit echtem Google-Zugang geprüft.
+- Scheitert die Erzeugung aus einem anderen Grund, wird derselbe Stand frühestens nach einer Stunde erneut versucht.
+- Mit Tests geprüft (Ersatz-Piper), nicht auf der VM. Warum die Verbindungsdatei dort etwa jede Minute neu geschrieben wird, ist noch offen; es richtet jetzt keinen Schaden mehr an.
+
+## 0.1.0-beta.41
+
+- **Rechte-Vorlage:** Die Rechte für die tägliche Arbeit sind als Vorschlag für die Gruppe MFA gekennzeichnet (`mfa = true`, Basis ab 0.22.0-beta.78). An bestehenden Rechten ändert sich nichts.
+- **Ton bei Neuem:** Der Hinweis für ein neues Anliegen trägt die Kennung `ton`; die Basis (ab 0.22.0-beta.78) spielt dann in geöffneten Praxisherz-Seiten einen kurzen Ton. Abschalten je Person: Mein Konto → Hinweise.
+- Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.40
+
+- **Anrede „Sie“** in allen Texten (Wunsch des Nutzers). Sonst keine Änderung.
+
+## 0.1.0-beta.39
+
+- **Abmeldung bei Untätigkeit wirkt jetzt auch hier** (Wunsch des Nutzers): Abfragen, die die Seite von selbst wiederholt (Live-Ansicht der Anrufe, Zähler neuer Anliegen), tragen die Kennung `X-Praxisherz-Hintergrund` und verlängern die Sitzung nicht mehr. Zwei Minuten vor der Abmeldung erscheint die gelbe Leiste der Basis mit „Angemeldet bleiben“.
+- Mit Tests geprüft, nicht auf der VM und nicht hinter echtem nginx.
+
+## 0.1.0-beta.38
+
+- **Fehler behoben: jede Minute ein neuer Vorgang „Technischer Fehler“.** Stürzt der Whisper-Dienst beim Start ab, startet er alle 30 Sekunden neu und legte jedes Mal einen Vorgang an. Derselbe Fehler wird jetzt höchstens alle 6 Stunden gemeldet (`lib/kzf_anpassung.py`, `fehlerbremse`; der Code von Kienzlefon bleibt unverändert).
+- Schon vorhandene gleiche Meldungen werden beim Öffnen von „Vorgänge → Neu“ zu einer Karte zusammengefasst („n-mal gemeldet“); die älteren liegen 7 Tage im Papierkorb.
+- Die Karte nennt die Ursache (Meldung, Fehlercode, Phase) und heißt bei Fehlern ohne Anruf „Meldung der Telefonanlage“ statt „Name nicht verstanden“; dort gibt es keine SMS an den Anrufer.
+- Die eigentliche Ursache des Absturzes behebt das nicht; sie steht jetzt auf der Karte und im Protokoll (`journalctl -u kienzle-telefon-whisper`).
+- Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.37
+
+- **Meldet an die Startseite und die Seitenleiste von Praxisherz** (Wunsch des Nutzers): `GET /telefon/hinweise` liefert mit dem Recht „vorgaenge“ die Zahl neuer Anliegen. Daraus entstehen die Karte „Mein Überblick“, der Zähler neben „Telefon“ in der Seitenleiste und die Zahl im Titel des Browser-Tabs. Nur Zahlen, keine Inhalte. Braucht Basis 0.22.0-beta.73.
+- Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.36
+
+- Menüwege in Hinweisen und Hilfetexten nach der neuen Seitenleiste der Basis (0.22.0-beta.71): „Einrichtung → Praxisdaten/Server/Arbeitsplätze/T2med/Verbindungen/Dienste/Sicherung/Updates/Module/Sicherheit“ statt „Praxis → …“ bzw. „Betrieb → …“. Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.35
+
+- Knöpfe einheitlich (Entwurf A, `docs/MODUL-GESTALTUNG.md`): Löschen ist ein runder roter Mülleimer und fragt beim ersten Klick an der Stelle nach („Wirklich löschen?“ mit ✓ und ✕) statt in einem Browserfenster. Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.34
+
+- Hinweise im Telefonverzeichnis verweisen auf „Praxis → T2med“ bzw. „Praxis → T2med → Funktionsleiste“ (neue Seite der Basis ab beta.57) und „Praxis → Arbeitsplätze“. Mit Tests geprüft.
+
+## 0.1.0-beta.33
+
+- Gestaltung wie Kasse, Signatur und Fax (`docs/MODUL-GESTALTUNG.md`): Seiten 1400 px breit; im Seitenkopf auf jeder Seite dieselben Knöpfe mit Symbol (Übersicht, Anrufe, Vorgänge, Rufgruppen, Sprachmenü, Statistik, Einstellungen), die aktuelle Seite ist hervorgehoben; „← Übersicht“ entfällt. Offene Vorgänge als roter Zähler am Knopf. Mit Tests und im Browser der Vorschau geprüft, nicht auf der VM.
+
+## 0.1.0-beta.32
+
+- **Öffnungszeiten aus der Basis im Sprachmenü** (Verbindung `zeiten`, Praxis → Öffnungszeiten): Öffnungs- und Telefonzeiten kommen von dort und sind auf der Seite „Sprachmenü“ nur noch zu sehen (Link zur Basis); Speichern überschreibt sie nicht.
+- **Ansagen bei Urlaub, Feiertagen und Sonderöffnungen** mit Vertretung: Für jede kommende Schließung bzw. jeden gewählten Feiertag mit Haken „Telefonansage“ legt `lib/zeiten-abgleich` eine geplante Sonderansage von Kienzlefon an (statt Begrüßung, Anrufer werden nicht durchgestellt; Sonderöffnung vor der Begrüßung), erzeugt den Ton mit der eingestellten Sprachausgabe und schaltet sie erst nach dem Erzeugen ein. Urlaub hat Vorrang vor einem Feiertag darin; belegte Prioritäten eigener Sonderansagen werden ausgelassen, andere Sonderansagen bleiben unberührt.
+- Neue Dienste `kienzle-telefon-zeiten` (.path auf die Verbindungsdatei, dazu täglich um 00:07). Ohne Sprachmenü passiert nichts.
+- Braucht Basis 0.22.0-beta.55. Geprüft mit Tests (Ersatz-Piper, echtes ffmpeg, Kienzlefon lädt die Konfiguration); **nicht mit echter Telefonanlage und nicht auf der VM geprüft.**
+
+## 0.1.0-beta.31
+
+- T2med-Telefonverzeichnis: Verweis auf die gesammelten Aufrufadressen (Praxis → Verbindungen → T2med), die Adresse für den Eintrag steht eingeklappt darunter; nur noch der Praxisherz-Agent als Voraussetzung am PC (ohne alten Starter-Hinweis).
+- Menüwege nach der neuen Seitenleiste (Praxis → Verbindungen/Praxis, Betrieb → Module, Betrieb → Sicherheit → Firewall), ungenutzte Stilregel entfernt. Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.30
+
+- Texte ohne „Kienzle“ (Modulbeschreibung, Sprachmenü-Hinweis, Kennung der Telefon-Einrichtung). Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.29
+
+- Texte: „die Suite“/„der Suite“ heißt jetzt überall „Praxisherz“. Nur Texte geändert, mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.28
+
+- **Neue Aufrufadresse aus T2med: `praxisherz-telefonverzeichnis://…`** (Einstellungen). Die frühere Adresse `kienzle-telefonverzeichnis://…` funktioniert weiter. Braucht Basis 0.22.0-beta.32. Mit Tests geprüft, nicht auf der VM und nicht mit T2med.
+
+## 0.1.0-beta.27
+
+- **Neuer Name: „Praxisherz – freie Software für die Arztpraxis“** (vorher Kienzle-Suite) in Texten, Hinweisen und Dienstbeschreibungen; der Agent heißt „Praxisherz-Agent“. Programmteile von Thomas Kienzle (Kienzlefon) unverändert. Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.26
+
+- **Kein Demo-Schlüssel mehr (Vorgabe von T2med).** Ohne T2med-API-Schlüssel in der Basis lädt das Telefonverzeichnis nicht und meldet das klar; die Begrenzung für den Demo-Schlüssel entfällt.
+- Mit Tests geprüft. **Nicht auf der VM und nicht mit echtem T2med geprüft.**
+
+## 0.1.0-beta.25
+
+- **Fehler behoben: „Einstellungen“ und „Statistik“ ließen sich nicht öffnen** („Die Telefon-Seite ist gerade nicht erreichbar“). Statistik und Telefonverzeichnis öffneten ihre Datenbanken über eine `file:…?mode=ro`-Adresse. Die Schutzeinstellung `open_basedir` der Module lehnt solche Adressen ab, sobald die Datenbank existiert. Jetzt wird die Datei normal geöffnet und nur lesend gekennzeichnet (`SQLITE_OPEN_READONLY`).
+- Die Seitentests laufen jetzt mit `open_basedir` wie auf dem Server und mit vorhandenen Datenbanken; so wäre der Fehler aufgefallen.
+- **Nicht auf der VM geprüft.**
+
+## 0.1.0-beta.24
+
+- **Fax-Worker (`kienzlefax-worker.py`) auf 1.3.20:** Bei erfolgreich gesendeten Faxen wird das Original jetzt zusätzlich nach `sendeberichte/eingang/` kopiert (`copy_original_to_ok_in`, analog zum bestehenden `copy_original_to_fail_in` bei Fehlern), damit das Modul Fax erfolgreich gesendete Faxe für begrenzte Zeit erneut senden kann (Wunsch des Nutzers). Einzige bewusste Abweichung vom unveränderten Original-Worker von Dr. Thomas Kienzle, siehe Kommentar im Dateikopf. Zugleich trägt der Dateiname eines zum erneuten Senden aufbewahrten Originals (Erfolg wie Fehler) jetzt immer die Auftrags-ID, nicht nur bei einer Namenskollision, damit das Modul Fax das richtige Original eindeutig findet.
+- Format des Austauschordners entsprechend ergänzt (`modules/telefon/docs/AUSTAUSCH-FAX.md`).
+
+## 0.1.0-beta.23
+
+- **Sicherheitsupdates für die optionale Sprachausgabe Kokoro** (GitHub-Sicherheitswarnungen): Das Modul lädt Kokoro jetzt mit einer eigenen Paketliste `lib/kokoro/requirements-cpu.lock.txt` – die Liste von Kienzlefon mit neueren Fassungen von `certifi` (2026.10.18), `filelock` (4.2.1), `setuptools` (84.1.0), `transformers` (4.57.6) und dazu `tokenizers` (0.22.2). Die Liste von Thomas bleibt unverändert (übernommener Code); die Modellliste mit den Prüfsummen kommt weiter von dort.
+- Verbleibende Hinweise zu `transformers` betreffen nur das Laden fremder, manipulierter Modelle oder Konfigurationen; Kokoro lädt ausschließlich feste Modelle mit geprüften Prüfsummen. Ein Wechsel auf `transformers` 5 würde sie beheben, ist aber ein großer Versionssprung und erst nach einem echten Test sinnvoll.
+- Wer Kokoro schon eingerichtet hat: unter „Sprachmenü“ Kokoro einmal neu laden, dann entsteht eine neue Umgebung mit den aktualisierten Paketen. Piper (Standard) und Whisper waren nicht betroffen.
+- Geprüft mit Tests (Paketliste, Aufruf des Installers mit der Liste des Moduls) und einer Abhängigkeitsprüfung mit pip (Auflösung ohne Konflikt). **Nicht geprüft:** echte Kokoro-Installation und Ansagen mit den neuen Paketen (PyTorch-Quelle aus der Sitzung nicht erreichbar), VM.
+
+## 0.1.0-beta.22
+
+- **Schutz des T2med-Demo-Schlüssels:** Ist in der Basis kein eigener T2med-API-Schlüssel hinterlegt (öffentlicher Demo-Schlüssel), lädt das Telefonverzeichnis je Aufruf höchstens 3 Seiten, also höchstens 3 Anfragen an T2med. So wird der Demo-Schlüssel nicht wegen zu vieler Anfragen gesperrt. Die Einstellungen und die Meldung nach dem Laden weisen darauf hin; mit eigenem Schlüssel wird wie bisher alles geladen.
+- Geprüft mit Tests (nachgestelltes T2med mit 6 Seiten: Demo 3 Anfragen, eigener Schlüssel alle). **Nicht mit echtem T2med geprüft.**
+
+## 0.1.0-beta.21
+
+- **Fehler behoben: Anrufe auf die Telefonnummer landeten beim Fax (Faxton).** Melden sich Telefon- und Faxleitung beim selben Anbieter-Server an (z. B. zwei voip2gsm-Leitungen), kann Asterisk einen eingehenden Anruf nicht sicher der richtigen Leitung zuordnen und nahm die Faxleitung. Jetzt kennt jede Leitung alle eingetragenen Rufnummern; die gewählte Nummer entscheidet, ob der Anruf zum Telefon, zum Fax oder in den Überlauf geht.
+- **Fehler behoben: Mit Sprachmenü (Kienzlefon) ging kein Anruf nach draußen über voip2gsm** („Everyone is busy/congested“). Kienzlefon wählte die Nummer als „49…“; voip2gsm nimmt nur „0…“ bzw. „00…“ an. Die Anlage setzt dafür jetzt `sip_zielformate` (Format `national`) für jede voip2gsm-Leitung in `kienzlefon.toml`.
+- **Fehler behoben: Faxversand mit „Permission denied“** (Ghostscript/qpdf unter AppArmor): Das Modul meldet `gs` und `qpdf` jetzt bei der Basis an (`apparmor = ["gs", "qpdf"]`); zusammen mit Basis 0.22.0-beta.14 dürfen beide im Austauschordner arbeiten.
+- Nach dem Update werden die Dateien der Anlage automatisch neu erzeugt; nichts neu einzustellen.
+- Geprüft mit Tests (Dialplan, Zielformat über die Wahlprüfung von Kienzlefon). **Nicht geprüft:** echte Anrufe über voip2gsm auf der VM.
+
 ## 0.1.0-beta.20
 
 - **Telefonverzeichnis aus T2med** (Einstellungen → „T2med-Telefonverzeichnis“): In T2med einen Drittanbieter-Eintrag `kienzle-telefonverzeichnis://?kontextId=${kontextId}&fhirBasisUrl=${fhirBasisUrl}&oAuthToken=${oAuthToken}` anlegen und aufrufen. Die Suite lädt dann alle Patienten (Name, Geburtsdatum, Telefonnummern, Patientennummer) Schritt für Schritt mit Fortschritt oben auf der Seite; die alte Fassung bleibt bis zum Ende gültig. Nur die in der Basis freigegebene FHIR-Adresse wird angefragt; das Token liegt nur verschlüsselt und höchstens 4 Stunden auf dem Server. Datei `<daten>/t2med/patienten.sqlite` (0600). Einstellbar: Ortsvorwahl (für Nummern ohne Vorwahl), Anrufername an/aus, Verzeichnis löschen.

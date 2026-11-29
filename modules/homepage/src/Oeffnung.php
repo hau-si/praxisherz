@@ -1,0 +1,134 @@
+<?php
+declare(strict_types=1);
+namespace KienzleHomepage;
+
+/**
+ * Öffnungszeiten-Karte für die Homepage (Kurzcode [praxisherz_oeffnungszeiten]): reguläre Sprechzeiten, Feiertage, Schließungen und
+ * Sonderöffnungen und der ärztliche Bereitschaftsdienst (jede Woche gleich, an Feiertagen oder an einzelnen Tagen) kommen aus
+ * Praxis → Öffnungszeiten der Basis (Verbindung „zeiten“); hier wird nichts davon gepflegt.
+ * Ob gerade geöffnet ist, rechnet das Skript im Browser des Besuchers (oeffnung.js), damit es auch bei Seitencache stimmt.
+ */
+final class Oeffnung {
+    public const TAGE = ['mo' => 'Montag', 'di' => 'Dienstag', 'mi' => 'Mittwoch', 'do' => 'Donnerstag', 'fr' => 'Freitag', 'sa' => 'Samstag', 'so' => 'Sonntag'];
+    public const KURZ = ['mo' => 'Mo', 'di' => 'Di', 'mi' => 'Mi', 'do' => 'Do', 'fr' => 'Fr', 'sa' => 'Sa', 'so' => 'So'];
+    public const NOTDIENST = 'Ärztlicher Bereitschaftsdienst: 116 117';
+    /** So weit im Voraus gehen Schließungen, Feiertage und Dienste an einzelnen Tagen an die Homepage. */
+    public const TAGE_VORAUS = 400;
+
+    public static function wannText(string $wann, string $datum = ''): string {
+        if (isset(self::TAGE[$wann])) return 'jeden ' . self::TAGE[$wann];
+        if ($wann === 'feiertag') return 'an Feiertagen';
+        return $datum !== '' ? Mitteilungen::datumDeutsch($datum, true) : 'an einem Datum';
+    }
+
+    /**
+     * Bereitschaftsdienste aus Praxis → Öffnungszeiten der Basis (Paket „zeiten“, Feld dienste): wann (mo…so, feiertag, datum), datum, von, bis,
+     * praxis (Kennung aus praxen). Gepflegt wird nur in der Basis.
+     * @return list<array{wann:string,datum:string,von:string,bis:string,praxis:string}>
+     */
+    public static function dienste(?\KienzleModul $k): array {
+        $out = [];
+        foreach ((Zeiten::paket($k)['dienste'] ?? []) as $d) {
+            if (!is_array($d)) continue;
+            $wann = (string)($d['wann'] ?? '');
+            if (!isset(self::TAGE[$wann]) && !in_array($wann, ['feiertag', 'datum'], true)) continue;
+            $datum = (string)($d['datum'] ?? '');
+            if ($wann === 'datum' && !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $datum)) continue;
+            $von = (string)($d['von'] ?? ''); $bis = (string)($d['bis'] ?? '');
+            if (!preg_match('/^\d{2}:\d{2}$/D', $von) || !preg_match('/^\d{2}:\d{2}$/D', $bis)) continue;
+            $out[] = ['wann' => $wann, 'datum' => $wann === 'datum' ? $datum : '', 'von' => $von, 'bis' => $bis, 'praxis' => (string)($d['praxis'] ?? '')];
+        }
+        return $out;
+    }
+
+    /** Hinweis unter der Karte aus der Basis (leer = keiner); ohne Basis die Vorgabe. */
+    public static function notdienst(?\KienzleModul $k): string {
+        $p = Zeiten::paket($k);
+        return is_string($p['notdienst'] ?? null) ? mb_substr($p['notdienst'], 0, 160) : self::NOTDIENST;
+    }
+
+    public static function plus(string $datum, int $tage): string {
+        return (new \DateTimeImmutable($datum . ' 12:00'))->modify(($tage >= 0 ? '+' : '') . $tage . ' days')->format('Y-m-d');
+    }
+
+    /** „08:00-12:00“ → ['08:00', '12:00'] (ungültige Angaben fallen weg). */
+    private static function fenster(array $liste): array {
+        $out = [];
+        foreach ($liste as $f) if (is_string($f) && preg_match('/^(\d{2}:\d{2})-(\d{2}:\d{2})$/D', $f, $m)) $out[] = [$m[1], $m[2]];
+        return $out;
+    }
+
+    /** Wochenzeiten aus der Basis (Montag … Sonntag) oder null, wenn die Basis keine Öffnungszeiten liefert. */
+    public static function woche(?\KienzleModul $k): ?array {
+        $p = Zeiten::paket($k);
+        if (!$p || !is_array($p['woche']['sprech'] ?? null)) return null;
+        $w = [];
+        foreach (self::TAGE as $t => $_) $w[$t] = self::fenster(is_array($p['woche']['sprech'][$t] ?? null) ? $p['woche']['sprech'][$t] : []);
+        return $w;
+    }
+
+    /**
+     * Wochentabelle: gleiche Zeiten zusammengefasst („Mo, Di, Do“), in der Reihenfolge des ersten Tages.
+     * @return list<array{tage:list<string>, label:string, text:string}>
+     */
+    public static function gruppen(array $woche): array {
+        $gruppen = [];
+        foreach (self::TAGE as $t => $_) {
+            $z = $woche[$t] ?? [];
+            $text = $z ? implode(', ', array_map(fn($f) => $f[0] . '–' . $f[1], $z)) . ' Uhr' : 'geschlossen';
+            $gruppen[$text][] = $t;
+        }
+        $out = [];
+        foreach ($gruppen as $text => $tage) $out[] = ['tage' => $tage, 'label' => implode(', ', array_map(fn($t) => self::KURZ[$t], $tage)), 'text' => $text];
+        return $out;
+    }
+
+    private static function praxisDaten(?array $p): ?array {
+        return $p ? ['name' => $p['name'], 'strasse' => $p['strasse'], 'ort' => $p['ort'], 'telefon' => $p['telefon'], 'zusatz' => $p['zusatz']] : null;
+    }
+
+    /**
+     * Alles für die Karte auf der Homepage; null ohne Sprechzeiten aus der Basis und ohne Dienste.
+     * tage: Abweichungen je Datum (Schließung, Feiertag, Sonderöffnung) mit Grund und Vertretung; dienste: Regeln und einzelne Tage.
+     */
+    public static function fuerHomepage(?\KienzleModul $k): ?array {
+        $woche = self::woche($k);
+        $dienste = self::dienste($k);
+        if ($woche === null && !$dienste) return null;
+        $heute = Mitteilungen::heute();
+        $ende = self::plus($heute, self::TAGE_VORAUS);
+        $tage = [];
+        foreach ((Zeiten::paket($k)['ereignisse'] ?? []) as $e) {
+            if (!is_array($e) || !is_string($e['von'] ?? null) || !is_string($e['bis'] ?? null) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $e['von']) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $e['bis'])) continue;
+            $sonder = ($e['art'] ?? '') === 'sonder';
+            $zeiten = $sonder ? self::fenster(is_array($e['zeiten'] ?? null) ? $e['zeiten'] : []) : [];
+            $grund = (string)($e['titel'] ?? '');
+            for ($d = max($e['von'], self::plus($heute, -1)); $d <= $e['bis'] && $d <= $ende; $d = self::plus($d, 1)) {
+                if (isset($tage[$d]) && !$sonder) continue;   // Schließung zuerst; ein Feiertag darin ändert nichts
+                $vertretung = [];
+                foreach (is_array($e['vertretung'] ?? null) ? $e['vertretung'] : [] as $v) {
+                    if (!is_array($v) || ($v['von'] ?? '') > $d || ($v['bis'] ?? '') < $d) continue;
+                    foreach (is_array($v['praxen'] ?? null) ? $v['praxen'] : [] as $p) {
+                        if (is_array($p)) $vertretung[] = ['name' => (string)($p['name'] ?? ''), 'strasse' => (string)($p['strasse'] ?? ''), 'ort' => (string)($p['ort'] ?? ''),
+                            'telefon' => (string)($p['telefon'] ?? ''), 'zusatz' => (string)($p['zusatz'] ?? '')];
+                    }
+                }
+                $tage[$d] = ['zeiten' => $zeiten, 'grund' => $grund, 'feiertag' => ($e['art'] ?? '') === 'feiertag', 'vertretung' => $vertretung];
+            }
+        }
+        ksort($tage);
+        $praxen = Praxen::nachId();
+        $regeln = ['woche' => [], 'feiertag' => [], 'tage' => []];
+        foreach ($dienste as $d) {
+            $p = self::praxisDaten($praxen[$d['praxis']] ?? null);
+            if (!$p) continue;
+            $eintrag = ['von' => $d['von'], 'bis' => $d['bis'], 'praxis' => $p];
+            if (isset(self::TAGE[$d['wann']])) $regeln['woche'][] = ['tag' => $d['wann']] + $eintrag;
+            elseif ($d['wann'] === 'feiertag') $regeln['feiertag'][] = $eintrag;
+            elseif ($d['datum'] >= self::plus($heute, -1) && $d['datum'] <= $ende) $regeln['tage'][$d['datum']][] = $eintrag;
+        }
+        ksort($regeln['tage']);
+        return ['woche' => $woche ?? array_fill_keys(array_keys(self::TAGE), []), 'tage' => (object)$tage, 'dienste' => ['woche' => $regeln['woche'], 'feiertag' => $regeln['feiertag'],
+            'tage' => (object)$regeln['tage']], 'notdienst' => self::notdienst($k)];
+    }
+}

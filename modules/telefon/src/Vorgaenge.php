@@ -67,7 +67,7 @@ final class Vorgaenge {
         $d = json_decode((string)@file_get_contents(self::pfad($id, $ort, '.stand.json')), true);
         $d = is_array($d) ? $d : [];
         return ['status' => ($d['status'] ?? '') === 'bearbeitung' ? 'bearbeitung' : 'neu', 'bearbeiter' => (string)($d['bearbeiter'] ?? ''), 'name' => (string)($d['name'] ?? ''),
-            'seit' => (int)($d['seit'] ?? 0), 'dringend' => (bool)($d['dringend'] ?? false), 'anliegen' => is_array($d['anliegen'] ?? null) ? $d['anliegen'] : []];
+            'seit' => (int)($d['seit'] ?? 0), 'dringend' => (bool)($d['dringend'] ?? false), 'anliegen' => is_array($d['anliegen'] ?? null) ? $d['anliegen'] : [], 'mal' => max(1, (int)($d['mal'] ?? 1))];
     }
 
     private static function standSchreiben(string $id, string $ort, array $stand): void {
@@ -114,11 +114,53 @@ final class Vorgaenge {
         return $out;
     }
 
+    /** Systemfehler ohne Anruf (z. B. ein Dienst, der beim Start abstürzt)? Fehler zu einem Anruf tragen dessen Art in „ursprungstyp“. */
+    public static function systemfehler(array $v): bool {
+        return ($v['typ'] ?? '') === 'kienzlefon_error' && ($v['daten']['ursprungstyp'] ?? '') === 'kienzlefon_error';
+    }
+
+    /**
+     * Gleiche Systemfehler (Code und Meldung) unter „Neu“ zu einer Karte zusammenfassen: die neueste bleibt und zählt mit („mal“),
+     * die älteren gehen in den Papierkorb. Ein abstürzender Dienst füllte sonst die Liste. Angefasste Karten (dringend, kommentiert) bleiben.
+     */
+    public static function fehlerZusammenfassen(array $liste): array {
+        $erste = [];
+        $out = [];
+        foreach ($liste as $v) {
+            $st = $v['stand'] ?? [];
+            if (!self::systemfehler($v) || ($v['ort'] ?? '') !== 'offen' || ($st['status'] ?? '') !== 'neu' || ($st['dringend'] ?? false) || ($v['kommentare'] ?? [])) { $out[] = $v; continue; }
+            $key = (string)($v['daten']['fehlercode'] ?? '') . "\n" . (string)($v['daten']['fehlermeldung'] ?? '');
+            if (!isset($erste[$key])) { $erste[$key] = count($out); $out[] = $v; continue; }
+            try {
+                self::verschieben((string)$v['id'], 'papierkorb');
+                $out[$erste[$key]]['stand']['mal'] += max(1, (int)($st['mal'] ?? 1));
+                $out[$erste[$key]]['geaendert_mal'] = true;
+            } catch (\Throwable) {
+                $out[] = $v;
+            }
+        }
+        foreach ($out as &$v) {
+            if (!($v['geaendert_mal'] ?? false)) continue;
+            unset($v['geaendert_mal']);
+            self::standSchreiben((string)$v['id'], 'offen', $v['stand']);
+        }
+        return $out;
+    }
+
     /** Anzahl je Bereich (ohne Schlüssel, nur aus dem Bearbeitungsstand). */
     public static function anzahl(): array {
         $n = ['neu' => 0, 'bearbeitung' => 0, 'erledigt' => count(glob(self::ordner() . '/erledigt/*.json.enc') ?: []), 'papierkorb' => count(glob(self::ordner() . '/papierkorb/*.json.enc') ?: [])];
         foreach (glob(self::ordner() . '/*.json.enc') ?: [] as $f) $n[self::stand(substr(basename($f), 0, -strlen('.json.enc')), 'offen')['status']]++;
         return $n;
+    }
+
+    /** Was ansteht, für Seitenleiste und Startseite der Basis: neue, noch nicht begonnene Anliegen. Nur Zahlen. @return list<array> */
+    public static function hinweise(string $base): array {
+        $n = self::anzahl();
+        $out = [];
+        if ($n['neu'] > 0) $out[] = ['titel' => $n['neu'] === 1 ? '1 neues Anliegen' : $n['neu'] . ' neue Anliegen', 'text' => 'Von Anrufern aufgesprochen' . ($n['bearbeitung'] > 0 ? ' · ' . $n['bearbeitung'] . ' in Bearbeitung' : ''),
+            'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $n['neu'], 'ton' => true, 'link' => $base . '/vorgaenge'];
+        return $out;
     }
 
     public static function anzahlOffen(): int { return count(glob(self::ordner() . '/*.json.enc') ?: []); }

@@ -21,11 +21,22 @@ class Seed(unittest.TestCase):
         self.assertEqual(a['version'], 1)
         self.assertEqual(sorted(a['interactive-sections']), ['identity', 'network', 'storage'])
         self.assertEqual(a['keyboard']['layout'], 'de')
-        self.assertEqual(a['identity']['hostname'], 'suite')
+        self.assertEqual(a['identity']['hostname'], 'praxisherz')
         self.assertTrue(a['ssh']['install-server'])
         for c in a['late-commands']:
             if isinstance(c, str) and '\n' in c:
                 self.assertEqual(subprocess.run(['bash', '-n'], input=c, text=True, capture_output=True).returncode, 0)
+
+    def test_lizenzabfrage_am_bildschirm(self):
+        """Die Erstinstallation fragt auf der ersten Konsole nach dem Lizenzschlüssel; die Adressen des Lizenzservers kommen mit auf das System."""
+        text = (ISO / 'seed' / 'autoinstall.yaml').read_text()
+        for teil in ('Before=getty@tty1.service', 'StandardInput=tty', 'TTYPath=/dev/tty1', 'TimeoutStartSec=infinity', '/target/usr/share/kienzle-iso/lizenz/server.json'):
+            self.assertIn(teil, text)
+        with tempfile.TemporaryDirectory() as t:
+            erzeugen_seed.erzeugen(Path(t))
+            daten = (Path(t) / 'user-data').read_text()
+        zeile = next(z for z in daten.splitlines() if 'kienzle-iso/lizenz/server.json' in z and 'base64 -d' in z)
+        self.assertIn('lizenz.praxisherz.de', base64.b64decode(zeile.split("'")[1]).decode())
 
     def test_startzeile_wird_in_optionen_uebersetzt(self):
         a = yaml.safe_load((ISO / 'seed' / 'autoinstall.yaml').read_text())['autoinstall']
@@ -57,6 +68,18 @@ class Seed(unittest.TestCase):
         self.assertIn('kienzle.kanal=beta', t)
         self.assertEqual(t.count('url=@@ISO_URL@@'), 4)
         self.assertEqual(t.count('ip=dhcp url='), 4)
+        # Vorgabe (erster Eintrag, default=0) ist Beta: Ohne signierte Endversion fände „stabil“ nichts.
+        self.assertIn('set default=0', t)
+        erster = t[t.index('menuentry'):t.index('menuentry', t.index('menuentry') + 1)]
+        self.assertIn('kienzle.kanal=beta kienzle.unsigniert=1 ---', erster)
+        self.assertNotIn('kienzle.zweig', erster)
+
+    def test_adresse_auf_dem_anmeldebildschirm(self):
+        a = yaml.safe_load((ISO / 'seed' / 'autoinstall.yaml').read_text())['autoinstall']
+        issue = next(c for c in a['late-commands'] if isinstance(c, str) and 'praxisherz.issue' in c)
+        self.assertIn('https://\\4\n', issue)          # agetty ersetzt \4 durch die IPv4-Adresse
+        self.assertIn('Name des Servers: \\n.', issue)
+        self.assertLess(a['late-commands'].index('mkdir -p /target/etc/issue.d'), a['late-commands'].index(issue))
 
 
 if __name__ == '__main__':

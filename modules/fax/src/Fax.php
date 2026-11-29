@@ -26,7 +26,8 @@ final class Fax {
     // ---- Ordner ------------------------------------------------------------------------------------------------
     public static function ordner(string $name): string {
         $map = ['drucker' => self::$data . '/drucker', 'protokoll' => self::$data . '/protokoll', 'fehler' => self::$data . '/fehler',
-            'fehler-original' => self::$data . '/fehler/original', 'eingang' => self::$data . '/eingang'];
+            'fehler-original' => self::$data . '/fehler/original', 'protokoll-original' => self::$data . '/protokoll/original', 'eingang' => self::$data . '/eingang',
+            'eingang-papierkorb' => self::$data . '/papierkorb'];
         $d = $map[$name] ?? throw new \InvalidArgumentException('Ordner unbekannt.');
         if (!is_dir($d)) @mkdir($d, 0700, true);
         return $d;
@@ -142,10 +143,11 @@ final class Fax {
         return $n;
     }
 
-    /** Pfad einer Quelldatei (Faxdrucker oder Original eines Sendefehlers), streng geprüft. */
+    /** Pfad einer Quelldatei (Faxdrucker oder Original eines Sendefehlers/erfolgreich gesendeten Faxes), streng geprüft. */
     public static function quellPfad(string $quelle, string $datei): array {
         if (!self::dateiname($datei) || !str_ends_with($datei, '.pdf')) throw new \InvalidArgumentException('Datei ungültig.');
-        $dir = $quelle === 'sendefehler' ? self::ordner('fehler-original') : (in_array($quelle, self::quellen(), true) ? self::ordner('drucker') . '/' . $quelle : null);
+        $dir = $quelle === 'sendefehler' ? self::ordner('fehler-original') : ($quelle === 'sendeprotokoll' ? self::ordner('protokoll-original')
+            : (in_array($quelle, self::quellen(), true) ? self::ordner('drucker') . '/' . $quelle : null));
         if ($dir === null) throw new \InvalidArgumentException('Quelle unbekannt.');
         $pfad = $dir . '/' . $datei;
         if (!is_file($pfad) || is_link($pfad)) throw new \InvalidArgumentException('Datei nicht gefunden: ' . $datei);
@@ -167,7 +169,7 @@ final class Fax {
         $quelle = substr($schluessel, 0, $p);
         $datei = substr($schluessel, $p + 1);
         [$pfad] = self::quellPfad($quelle, $datei);
-        $titel = $quelle === 'sendefehler' ? (string)preg_replace('/(__JOB-.*)?\.pdf$/', '', $datei) : (self::metaTitel($pfad) ?: 'Dokument');
+        $titel = in_array($quelle, ['sendefehler', 'sendeprotokoll'], true) ? (string)preg_replace('/(__JOB-.*)?\.pdf$/', '', $datei) : (self::metaTitel($pfad) ?: 'Dokument');
         return ['pfad' => $pfad, 'quelle' => $quelle, 'datei' => $datei, 'titel' => $titel];
     }
 
@@ -177,7 +179,7 @@ final class Fax {
      * erst in staging/ und gehen dann atomar nach queue/. Danach werden die Quelldateien gelöscht. Liefert die Anzahl der Aufträge.
      */
     public static function sendenAuswahl(array $schluessel, array $empfaenger, string $aufloesung, bool $ecm, bool $einzeln, string $benutzer): int {
-        if (!self::austauschBereit()) throw new \RuntimeException('Das Modul Telefon fehlt oder ist noch nicht verbunden (Verwaltung → Module).');
+        if (!self::austauschBereit()) throw new \RuntimeException('Das Modul Telefon fehlt oder ist noch nicht verbunden (Einrichtung → Module).');
         $schluessel = array_values(array_unique(array_filter(array_map('strval', $schluessel), fn($x) => $x !== '')));
         if (!$schluessel) throw new \InvalidArgumentException('Bitte mindestens ein Dokument auswählen.');
         if (count($schluessel) > self::MAX_DOKUMENTE) throw new \InvalidArgumentException('Höchstens ' . self::MAX_DOKUMENTE . ' Dokumente auf einmal.');
@@ -422,7 +424,7 @@ final class Fax {
         if (!self::austauschBereit()) return 0;
         $n = 0;
         $neu = [];
-        foreach (['sendeberichte' => 'protokoll', 'sendefehler/berichte' => 'fehler', 'sendefehler/eingang' => 'fehler-original', 'empfang' => 'eingang'] as $von => $nach) {
+        foreach (['sendeberichte' => 'protokoll', 'sendeberichte/eingang' => 'protokoll-original', 'sendefehler/berichte' => 'fehler', 'sendefehler/eingang' => 'fehler-original', 'empfang' => 'eingang'] as $von => $nach) {
             $dir = self::ax($von);
             // Beim Eingang ist ein Fax erst mit seiner JSON-Datei vollständig (fax-empfangen schreibt sie zuletzt): PDF und JSON als Paar holen.
             $dateien = $von === 'empfang' ? array_merge(...array_map(fn($j) => is_file(substr($j, 0, -5) . '.pdf') ? [substr($j, 0, -5) . '.pdf', $j] : [], glob($dir . '/*.json') ?: []))
@@ -471,7 +473,7 @@ final class Fax {
         $anzahl = count($namen);
         $praxis = trim((string)($k->praxis()['name'] ?? ''));
         $text = ($anzahl === 1 ? 'Ein neues Fax ist eingegangen' : "$anzahl neue Faxe sind eingegangen") . ($seiten > 0 ? " ($seiten " . ($seiten === 1 ? 'Seite' : 'Seiten') . ')' : '') . ".\n\n"
-            . "Öffnen: Kienzle-Suite → Fax → Eingang.\n\nDiese Nachricht enthält aus Datenschutzgründen weder Absender noch Inhalt.\n"
+            . "Öffnen: Praxisherz → Fax → Eingang.\n\nDiese Nachricht enthält aus Datenschutzgründen weder Absender noch Inhalt.\n"
             . ($praxis !== '' ? "\n$praxis\n" : '');
         try {
             $k->mailSenden($an, $anzahl === 1 ? 'Neues Fax eingegangen' : "$anzahl neue Faxe eingegangen", $text);
@@ -503,6 +505,7 @@ final class Fax {
     /** Berichte (Protokoll oder Fehler): je JSON des Workers ein Eintrag, neueste zuerst. */
     public static function berichte(string $art, int $max = 200): array {
         $dir = self::ordner($art === 'fehler' ? 'fehler' : 'protokoll');
+        $originalDir = self::ordner($art === 'fehler' ? 'fehler-original' : 'protokoll-original');
         $out = [];
         foreach (glob($dir . '/*.json') ?: [] as $f) {
             $b = basename($f);
@@ -512,10 +515,12 @@ final class Fax {
             $pdf = substr($b, 0, -5) . ($art === 'fehler' ? '__FAILED.pdf' : '__OK.pdf');
             $ende = (string)($j['finalized_at'] ?? $j['end_time'] ?? $j['created_at'] ?? '');
             $grund = (string)($j['result']['reason'] ?? '');
+            $jobId = (string)($j['job_id'] ?? '');
             $out[] = ['json' => $b, 'pdf' => is_file($dir . '/' . $pdf) ? $pdf : '', 'zeit' => strtotime($ende) ?: (int)filemtime($f),
                 'name' => (string)($j['recipient']['name'] ?? ''), 'nummer' => (string)($j['recipient']['number'] ?? ''),
                 'datei' => (string)($j['source']['filename_original'] ?? ''), 'seiten' => self::seiten($j), 'grund' => $grund,
-                'abgebrochen' => $grund === 'cancelled' || !empty($j['cancel']['requested']), 'versuche' => (int)($j['attempt']['current'] ?? 0)];
+                'abgebrochen' => $grund === 'cancelled' || !empty($j['cancel']['requested']), 'versuche' => (int)($j['attempt']['current'] ?? 0),
+                'original' => self::jobId($jobId) && (bool)glob($originalDir . '/*__' . $jobId . '.pdf')];
         }
         usort($out, fn($a, $b) => $b['zeit'] <=> $a['zeit']);
         return array_slice($out, 0, $max);
@@ -546,9 +551,36 @@ final class Fax {
         if (is_file("$von/$pdf")) rename("$von/$pdf", "$nach/" . substr($json, 0, -5) . '__OK.pdf');
     }
 
+    /** Tage, die das Original eines erfolgreich gesendeten Faxes zum erneuten Senden aufbewahrt wird (danach bleibt nur der Bericht). */
+    public const PROTOKOLL_ORIGINAL_TAGE = 7;
+
+    /**
+     * Bericht (Fehlerbericht oder Sendeprotokoll) mit dem damaligen Empfänger und den damaligen Einstellungen erneut senden,
+     * solange das Original noch vorliegt (bei Sendeprotokoll höchstens PROTOKOLL_ORIGINAL_TAGE Tage, siehe aufraeumen()).
+     */
+    public static function berichtErneutSenden(string $art, string $json, string $benutzer): int {
+        if (!self::dateiname($json) || !str_ends_with($json, '.json')) throw new \InvalidArgumentException('Bericht ungültig.');
+        $dir = self::ordner($art === 'fehler' ? 'fehler' : 'protokoll');
+        if (!is_file("$dir/$json")) throw new \InvalidArgumentException('Bericht nicht gefunden.');
+        $j = json_decode((string)file_get_contents("$dir/$json"), true);
+        if (!is_array($j)) throw new \RuntimeException('Bericht nicht lesbar.');
+        $jobId = (string)($j['job_id'] ?? '');
+        if (!self::jobId($jobId)) throw new \RuntimeException('Bericht ohne gültige Auftrags-ID.');
+        $nummer = (string)($j['recipient']['number'] ?? '');
+        if ($nummer === '') throw new \RuntimeException('Bericht ohne Empfängernummer.');
+        $originalDir = self::ordner($art === 'fehler' ? 'fehler-original' : 'protokoll-original');
+        $treffer = glob($originalDir . '/*__' . $jobId . '.pdf') ?: [];
+        if (!$treffer) throw new \RuntimeException('Das Original liegt nicht mehr vor (' . ($art === 'fehler'
+            ? 'vermutlich schon erneut gesendet oder gelöscht' : 'erfolgreich gesendete Faxe werden nach ' . self::PROTOKOLL_ORIGINAL_TAGE . ' Tagen entfernt') . ').');
+        $empfaenger = [['name' => (string)($j['recipient']['name'] ?? ''), 'nummer' => $nummer, 'merken' => false]];
+        return self::senden($art === 'fehler' ? 'sendefehler' : 'sendeprotokoll', [basename($treffer[0])], $empfaenger,
+            (string)($j['options']['resolution'] ?? 'fine'), (bool)($j['options']['ecm'] ?? true), $benutzer);
+    }
+
     // ---- Eingang -------------------------------------------------------------------------------------------------
-    public static function eingang(): array {
-        $dir = self::ordner('eingang');
+    /** Empfangene Faxe, neueste zuerst. $ort: „eingang“ oder „papierkorb“ (gelöschte Faxe, PAPIERKORB_TAGE lang wiederherstellbar). */
+    public static function eingang(string $ort = 'eingang'): array {
+        $dir = self::ordner($ort === 'papierkorb' ? 'eingang-papierkorb' : 'eingang');
         $gelesen = self::gelesen();
         $namen = [];
         foreach (self::kontakte() as $k) $namen[$k['nummer']] = $k['name'];
@@ -562,7 +594,7 @@ final class Fax {
             $norm = self::nummer($abs);
             $out[] = ['name' => $b, 'zeit' => strtotime((string)($m['empfangen'] ?? '')) ?: (int)filemtime($f), 'absender' => $abs,
                 'kontakt' => $namen[$norm] ?? ($namen[$abs] ?? ''), 'seiten' => $m['seiten'] ?? null, 'status' => (string)($m['status'] ?? ''),
-                'gelesen' => isset($gelesen[$b]), 'erkannt' => is_file("$dir/$b.txt")];
+                'gelesen' => isset($gelesen[$b]), 'erkannt' => is_file("$dir/$b.txt"), 'geloescht' => $ort === 'papierkorb' ? (int)filemtime($f) : 0];
         }
         usort($out, fn($a, $b) => $b['zeit'] <=> $a['zeit']);
         return $out;
@@ -582,16 +614,53 @@ final class Fax {
 
     public static function eingangLoeschen(string $name): void {
         if (!preg_match('/^[0-9]{8}-[0-9]{6}_[0-9a-z]{1,32}_[0-9]{1,40}$/D', $name)) throw new \InvalidArgumentException('Fax ungültig.');
-        $dir = self::ordner('eingang');
-        @unlink("$dir/$name.pdf");
-        @unlink("$dir/$name.json");
-        @unlink("$dir/$name.txt");
+        // Nicht endgültig: Das Fax wandert in den Papierkorb und lässt sich PAPIERKORB_TAGE lang wiederherstellen (Wunsch des Nutzers).
+        self::eingangVerschieben($name, self::ordner('eingang'), self::ordner('eingang-papierkorb'));
+    }
+
+    public const PAPIERKORB_TAGE = 7;
+
+    private static function eingangVerschieben(string $name, string $von, string $nach): void {
+        if (!is_file("$von/$name.pdf") || !is_file("$von/$name.json")) throw new \InvalidArgumentException('Dieses Fax gibt es nicht mehr.');
+        foreach (['pdf', 'json', 'txt'] as $e) {
+            if (!is_file("$von/$name.$e")) continue;
+            if (!@rename("$von/$name.$e", "$nach/$name.$e")) throw new \RuntimeException('Fax konnte nicht verschoben werden.');
+            @touch("$nach/$name.$e");   // Frist des Papierkorbs bzw. der Aufbewahrung zählt ab jetzt
+        }
+    }
+
+    /** Fax aus dem Papierkorb zurück in den Eingang legen (Lesestand bleibt). */
+    public static function eingangWiederherstellen(string $name): void {
+        if (!preg_match('/^[0-9]{8}-[0-9]{6}_[0-9a-z]{1,32}_[0-9]{1,40}$/D', $name)) throw new \InvalidArgumentException('Fax ungültig.');
+        self::eingangVerschieben($name, self::ordner('eingang-papierkorb'), self::ordner('eingang'));
+    }
+
+    /** Fax im Papierkorb endgültig löschen. */
+    public static function papierkorbLoeschen(string $name): void {
+        if (!preg_match('/^[0-9]{8}-[0-9]{6}_[0-9a-z]{1,32}_[0-9]{1,40}$/D', $name)) throw new \InvalidArgumentException('Fax ungültig.');
+        $dir = self::ordner('eingang-papierkorb');
+        foreach (['pdf', 'json', 'txt'] as $e) @unlink("$dir/$name.$e");
         $g = self::gelesen();
         unset($g[$name]);
         file_put_contents(self::$data . '/gelesen.json', (string)json_encode($g));
     }
 
+    public static function papierkorbAnzahl(): int { return count(glob(self::ordner('eingang-papierkorb') . '/*.json') ?: []); }
+
     public static function ungelesen(): int { return count(array_filter(self::eingang(), fn($e) => !$e['gelesen'])); }
+
+    /**
+     * Was ansteht, für Seitenleiste und Startseite der Basis: ungelesene Faxe (Recht „eingang“) und nicht gesendete Faxe (Recht „senden“).
+     * Nur Zahlen, keine Absender oder Empfänger. @return list<array{titel:string,text:string,marke:string,stufe:string,zahl:int,link:string}>
+     */
+    public static function hinweise(array $rechte, string $base): array {
+        $out = [];
+        $neu = !empty($rechte['eingang']) ? self::ungelesen() : 0;
+        if ($neu > 0) $out[] = ['titel' => $neu === 1 ? '1 neues Fax' : $neu . ' neue Faxe', 'text' => 'Im Eingang, noch nicht gelesen', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $neu, 'ton' => true, 'link' => $base . '/eingang'];
+        $fehler = !empty($rechte['senden']) ? count(self::berichte('fehler')) : 0;
+        if ($fehler > 0) $out[] = ['titel' => $fehler === 1 ? '1 Fax nicht gesendet' : $fehler . ' Faxe nicht gesendet', 'text' => 'Fehlerberichte ansehen und erneut senden', 'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => $fehler, 'link' => $base . '/fehler'];
+        return $out;
+    }
 
     /** Pfad einer PDF zum Anzeigen (Eingang, Protokoll, Fehler, Quelle), streng geprüft. */
     public static function pdfPfad(string $art, string $datei, string $quelle = ''): string {
@@ -1120,8 +1189,8 @@ final class Fax {
         $jetzt ??= time();
         $e = self::einstellungen();
         $n = 0;
-        $ordner = [[self::ordner('eingang'), $e['eingang_tage']], [self::ordner('protokoll'), $e['protokoll_tage']], [self::ordner('fehler'), $e['protokoll_tage']],
-            [self::ordner('fehler-original'), $e['protokoll_tage']]];
+        $ordner = [[self::ordner('eingang'), $e['eingang_tage']], [self::ordner('eingang-papierkorb'), self::PAPIERKORB_TAGE], [self::ordner('protokoll'), $e['protokoll_tage']], [self::ordner('fehler'), $e['protokoll_tage']],
+            [self::ordner('fehler-original'), $e['protokoll_tage']], [self::ordner('protokoll-original'), self::PROTOKOLL_ORIGINAL_TAGE]];
         foreach (glob(self::ordner('drucker') . '/*', GLOB_ONLYDIR) ?: [] as $d) $ordner[] = [$d, $e['drucker_tage']];   // auch Ordner entfernter Drucker
         foreach (glob(self::$data . '/vorschau/*.png') ?: [] as $f) if (filemtime($f) < $jetzt - 86400 && @unlink($f)) $n++;
         foreach (glob(self::$data . '/.zusammen-*.pdf') ?: [] as $f) if (filemtime($f) < $jetzt - 3600) @unlink($f);
@@ -1144,7 +1213,7 @@ final class Fax {
             ['title' => 'Modul Telefon verbunden (Faxleitung)', 'state' => $telefonDa ? 'done' : 'error',
                 'hint' => $telefonDa ? '' : 'Das Modul Telefon installieren und dort unter Einstellungen → Rufnummern die Faxleitung wählen.', 'link' => '/fax/'],
             ['title' => 'Faxdrucker an den Arbeitsplätzen eingerichtet', 'state' => is_file(self::$data . '/.drucker-genutzt') ? 'done' : 'open',
-                'hint' => 'Verwaltung → Drucker: den Faxdrucker (Name vFax) an den PCs einrichten und einmal etwas darauf drucken.', 'link' => '/fax/'],
+                'hint' => 'Der Praxisherz-Agent an den PCs (Einrichtung → Arbeitsplätze) richtet die Faxdrucker ein; danach einmal etwas auf einen Faxdrucker (z. B. vFax) drucken.', 'link' => '/fax/'],
         ];
     }
 }

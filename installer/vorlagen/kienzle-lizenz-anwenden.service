@@ -1,0 +1,14 @@
+# Praxisherz: Lizenzschlüssel übernehmen bzw. Lizenz sofort prüfen (Anfrage aus Einrichtung → Lizenz).
+[Unit]
+Description=Praxisherz Lizenz-Anfrage anwenden
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/kienzle/core/current/bin/kienzle-lizenz anwenden
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/kienzle/lizenz /etc/kienzle/lizenz /var/lib/kienzle/core/anfragen

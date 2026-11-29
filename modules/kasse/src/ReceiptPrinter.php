@@ -5,7 +5,7 @@ namespace KienzleKasse;
 class ReceiptPrinter {
     public function __construct(private Config $config) {}
     public function prepare(string $source): string {
-        if (!extension_loaded('gd')) throw new Problem('Druckaufbereitung fehlt. Bitte das Modul unter Verwaltung → Module neu installieren (Paket php-gd).', 503);
+        if (!extension_loaded('gd')) throw new Problem('Druckaufbereitung fehlt. Bitte das Modul unter Einrichtung → Module neu installieren (Paket php-gd).', 503);
         return self::escpos(ReceiptPdf::raster($source, $this->width()), $this->config->get('printing', 'cut', true));
     }
     /** Epson GS ( L: Grafik in Streifen speichern (112) und drucken (50). */
@@ -54,7 +54,7 @@ class ReceiptPrinter {
             if ($this->config->get('printing', 'transport', 'samba') === 'cups') {
                 // RAW-Warteschlange (z. B. TM-m30III per LAN): ESC/POS unverändert durchreichen.
                 Cups::submit($this->config->get('printing', 'cups_server', ''), $this->config->get('printing', 'queue'),
-                    'Kienzle-SumUp Beleg', ['-o', 'raw'], $data, fn(array $args, string $input) => $this->cups($args, $input));
+                    'Praxisherz Beleg', ['-o', 'raw'], $data, fn(array $args, string $input) => $this->cups($args, $input));
                 return;
             }
             $result = $this->transfer($data);

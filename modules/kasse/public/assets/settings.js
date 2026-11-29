@@ -1,6 +1,7 @@
 'use strict';
+const MUELL = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg>';
 const $ = id => document.getElementById(id);
-// Webpfad des Moduls in der Kienzle-Suite (z. B. /kasse/). Anmeldung und Rechte kommen von der Suite.
+// Webpfad des Moduls in Praxisherz (z. B. /kasse/). Anmeldung und Rechte kommen von Praxisherz.
 const BASE = document.body.dataset.base || '/';
 let csrf = '';
 const TESTS = {sumup: ['sumup', 'Verbindung zu SumUp prüfen'], printing: ['receipt_printer', 'Testbon drucken'],
@@ -61,7 +62,7 @@ async function rawApi(action, data = {}) {
   const response = await fetch(BASE + 'settings-api.php', {method: 'POST', credentials: 'same-origin',
     headers: {'Content-Type': 'application/json', 'X-Kienzle-Csrf': csrf}, body: JSON.stringify({action, ...data})});
   const result = await response.json().catch(() => ({}));
-  // Heikle Änderung: erst mit Passwort und Code bei der Suite bestätigen, danach kommt der Browser hierher zurück.
+  // Heikle Änderung: erst mit Passwort und Code bei Praxisherz bestätigen, danach kommt der Browser hierher zurück.
   if (response.status === 403 && result.bestaetigen) { location.href = result.bestaetigen; throw new Error(result.error); }
   if (response.status === 401) { location.href = '/anmelden?weiter=' + encodeURIComponent(location.pathname); throw new Error(result.error || 'Bitte anmelden.'); }
   if (!response.ok) throw new Error(result.error || 'Fehler ' + response.status);
@@ -149,10 +150,10 @@ function render(data) {
     }
     form.append(buttons);
     if (section.id === 'fhir') {
-      // Die T2med-Verbindung gehört der Suite: Stand zeigen und direkt zur Einrichtung verlinken.
+      // Die T2med-Verbindung gehört von Praxisherz: Stand zeigen und direkt zur Einrichtung verlinken.
       const ok = !!(data.connections && data.connections.t2med);
-      const note = el('p', ok ? 'Die T2med-Verbindung der Suite ist eingerichtet. ' : 'Die T2med-Verbindung der Suite ist noch nicht eingerichtet. ', ok ? 'notice' : 'inline-error');
-      note.append(el('a', ok ? 'Verbindung prüfen (Verwaltung → Verbindungen)' : 'Jetzt in der Suite einrichten (Verwaltung → Verbindungen)', null, {href: '/verwaltung/verbindungen'}));
+      const note = el('p', ok ? 'Die T2med-Verbindung von Praxisherz ist eingerichtet. ' : 'Die T2med-Verbindung von Praxisherz ist noch nicht eingerichtet. ', ok ? 'notice' : 'inline-error');
+      note.append(el('a', ok ? 'Verbindung prüfen (Einrichtung → T2med)' : 'Jetzt in Praxisherz einrichten (Einrichtung → T2med)', null, {href: '/verwaltung/t2med'}));
       form.prepend(note);
       form.append(t2medSetupHelp());
     }
@@ -171,7 +172,7 @@ function render(data) {
   layoutTabs(data);
 }
 
-// ---- Virtuelle Drucker „vKasse“ und „vBriefversand“ (legt die Suite aus module.toml an) ---------------
+// ---- Virtuelle Drucker „vKasse“ und „vBriefversand“ (legt Praxisherz aus module.toml an) ---------------
 const PRINTERS = {
   invoice: {box: 'invoice-printer', queue: 'vKasse', ppd: 'vKasse-PDF.ppd', use: 'In T2med die Rechnung auf diesen Drucker drucken – sie erscheint dann beim Patienten zum Kassieren.'},
   letter: {box: 'letter-printer', queue: 'vBriefversand', ppd: 'vBriefversand-PDF.ppd', use: 'Für den Sammelversand in T2med vorübergehend den Rechnungsdrucker auf diesen Drucker umstellen: jede gedruckte Rechnung geht sofort per Post an Letterxpress (und erscheint unter Vorgänge). Danach wieder zurückstellen.'},
@@ -184,11 +185,13 @@ function renderPrinterHelp(cfg, info) {
   if (!info.enabled) return;
   printerFold(cfg.box, !!(info.queue && info.queue.ours));
   if (!info.queue) {
-    box.append(el('p', 'Der Drucker „' + cfg.queue + '“ fehlt in der Suite. Unter Verwaltung → Drucker „Virtuelle Drucker abgleichen“ wählen; legt die Suite ihn dann nicht an, das Modul unter Verwaltung → Module neu installieren.', 'inline-error'));
+    box.append(el('p', 'Der Drucker „' + cfg.queue + '“ fehlt in Praxisherz. Unter Praxis → Drucker „Virtuelle Drucker abgleichen“ wählen; legt Praxisherz ihn dann nicht an, das Modul unter Einrichtung → Module neu installieren.', 'inline-error'));
     return;
   }
   if (!info.queue.ours) { box.append(el('p', 'Ein anderer Drucker heißt bereits „' + cfg.queue + '“. Bitte diesen umbenennen oder entfernen.', 'inline-error')); return; }
   box.append(el('p', 'Eingerichtet (' + info.queue.state + '), per IPP freigegeben. ' + cfg.use, 'notice'));
+  box.append(agentNote('Diesen Drucker richtet der Praxisherz-Agent auf jedem Windows-PC selbst ein'));
+  const how = handweg();
   const ol = el('ol', null, 'steps');
   ol.append(el('li', 'Windows: Drucker hinzufügen → „Freigegebenen Drucker über den Namen auswählen“: ' + info.url + ' – Treiber „Microsoft IPP Class Driver“, Papier A4. ' + ippIpNote(info.url, info.ips)));
   const driver = el('li', 'Windows 11: Fehlt der Treiber „Microsoft IPP Class Driver“ oder akzeptiert Windows die Adresse nicht, PowerShell als Administrator öffnen und ausführen:');
@@ -196,7 +199,20 @@ function renderPrinterHelp(cfg, info) {
   ol.append(driver);
   ol.append(el('li', 'Druckereigenschaften lassen sich nicht öffnen („Das Handle ist ungültig“) oder der Druck bleibt aus: Die Windows-Einrichtung ist veraltet, z. B. nach Neueinrichtung des Servers. Drucker entfernen und mit dem PowerShell-Skript oben neu einrichten (es startet den Druckspooler neu und entfernt den alten Drucker). Eine Meldung beim Löschen alter Anschlüsse („Anschluss unbekannt“) ist harmlos. Möglichst die IP-Adresse statt des Namens verwenden.'));
   const mac = el('li'); mac.append(document.createTextNode('Mac: „' + cfg.queue + '“ hinzufügen, als Treiber die Datei '), el('a', cfg.ppd, null, {href: BASE + 'assets/' + cfg.ppd, download: cfg.ppd}), document.createTextNode(' wählen.'));
-  ol.append(mac); box.append(ol);
+  ol.append(mac); how.append(ol); box.append(how);
+}
+
+// Ein Satz zum Praxisherz-Agent mit Verweis auf Einrichtung → Arbeitsplätze von Praxisherz.
+function agentNote(text) {
+  const p = el('p', text + ' (');
+  p.append(el('a', 'Einrichtung → Arbeitsplätze', null, {href: '/hilfe/arbeitsplatz', target: '_top'}), ').');
+  return p;
+}
+// Notweg ohne Agent: dezent eingeklappt (details.how aus dem Stil von Praxisherz).
+function handweg() {
+  const d = el('details', null, 'how');
+  d.append(el('summary', 'Von Hand einrichten (ohne Agent, Mac/Linux oder wenn etwas schiefgeht)'));
+  return d;
 }
 
 // Karte als Ausklappzeile (nur wo das HTML sie so anlegt, z. B. „vBriefversand“): fertig = zugeklappt mit „erledigt“, sonst offen mit „fehlt“.
@@ -302,16 +318,18 @@ function badge(tab, count) { const b = $('badge-' + tab); if (!b) return; b.hidd
 const GUIDE_URL = BASE + 'hilfe/t2med';
 /** Anleitung für T2med: Drittanbieter-Zugriff mit Menüleisten-Button (Aufruf-Adresse zum Kopieren). */
 function t2medSetupHelp() {
-  const d = el('details', null, 'tz-how'); d.append(el('summary', 'In T2med einrichten: Button „Kartenzahlung“ in der Funktionsleiste'));
+  const d = el('details', null, 'how'); d.append(el('summary', 'In T2med einrichten: Button „Kartenzahlung“ in der Funktionsleiste'));
   const ol = el('ol');
   ol.append(el('li', 'In T2med in der Suche „Drittanbieter-Zugriffe verwalten“ öffnen (fehlt die Funktion, muss ein Admin sie für den Benutzer erst freischalten) und den Eintrag mit dem Stift bearbeiten.'));
-  const li = el('li', 'Als Adresse eintragen (genau so, mit den Platzhaltern) und eine Bezeichnung vergeben, z. B. „Kartenzahlung“:'); li.append(el('br'), el('code', 'kienzle-kasse://?kontextId=${kontextId}&fhirBasisUrl=${fhirBasisUrl}&oAuthToken=${oAuthToken}', 'code-copy')); ol.append(li);
+  const li = el('li', 'Als Adresse eintragen (genau so, mit den Platzhaltern) und eine Bezeichnung vergeben, z. B. „Kartenzahlung“:'); li.append(el('br'), el('code', 'praxisherz-kasse://?kontextId=${kontextId}&fhirBasisUrl=${fhirBasisUrl}&oAuthToken=${oAuthToken}', 'code-copy')); ol.append(li);
   ol.append(el('li', 'Auf Plus klicken, oben rechts mit dem Häkchen speichern und in der Liste davor auf „aktualisieren“ (Pfeile) klicken.'));
   ol.append(el('li', 'Dann „Funktionsleisten verwalten“: Konfiguration anlegen oder bearbeiten (Name, Benutzer, Benutzergruppe, Station), „Aktion hinzufügen“, die Aktion unter der vergebenen Bezeichnung suchen, Farbe und Kürzel oder Icon wählen und bestätigen.'));
-  ol.append(el('li', 'Der Starter-Aufruf funktioniert erst, wenn auf dem Arbeitsplatz das Starter-Paket installiert ist (Suite: Verwaltung → Arbeitsplätze).'));
-  ol.append(el('li', 'Die FHIR-Adresse, die T2med beim Aufruf mitgibt, muss in der Suite unter Verwaltung → Verbindungen → T2med bei „Erlaubte fhirBasisUrl aus T2med“ stehen (die Adresse des FHIR-Servers gilt immer als erlaubt). Bei einer Fehlermeldung zeigt die Seite die tatsächlichen Werte.'));
+  ol.append(el('li', 'Der Starter-Aufruf funktioniert erst, wenn auf dem Arbeitsplatz der Praxisherz-Agent installiert ist (Einrichtung → Arbeitsplätze).'));
+  ol.append(el('li', 'Die FHIR-Adresse, die T2med beim Aufruf mitgibt, muss in Praxisherz unter Einrichtung → T2med bei „Erlaubte fhirBasisUrl aus T2med“ stehen (die Adresse des FHIR-Servers gilt immer als erlaubt). Bei einer Fehlermeldung zeigt die Seite die tatsächlichen Werte.'));
   const guide = el('li'); guide.append('Mit Bildern: ', el('a', 'Anleitung „T2med einrichten“', null, {href: GUIDE_URL, target: '_blank', rel: 'noopener'})); ol.append(guide);
-  d.append(ol); return d;
+  d.append(ol);
+  d.append(el('p', 'Alle Aufrufadressen stehen gesammelt unter Einrichtung → T2med.', 'muted'));
+  return d;
 }
 
 /** Überblick der einmaligen Schritte in der Reihenfolge, in der sie nötig sind (wie die Einrichtung der Basis); liefert die Zahl offener Pflichtpunkte. */
@@ -319,18 +337,16 @@ const PLACES = {web: 'In diesem Webfenster', pc: 'Auf den Kassen-PCs', t2med: 'I
 function renderChecklist(data) {
   const invoiceQueue = !!(data.invoice_printer && data.invoice_printer.queue);
   const letterQueue = !!(data.letter_printer && data.letter_printer.queue && data.letter_printer.enabled);
-  // Punkte der Kasse kommen vom Server (dieselben wie im Einrichtungs-Überblick der Suite), schon in der nötigen Reihenfolge.
+  // Punkte der Kasse kommen vom Server (dieselben wie im Einrichtungs-Überblick von Praxisherz), schon in der nötigen Reihenfolge.
+  const agentPrinters = [...(invoiceQueue ? ['vKasse'] : []), ...(letterQueue ? ['vBriefversand'] : [])];
   const own = (data.setup || []).map(i => ({optional: !!i.optional, ort: /Starter/.test(i.title) ? 'pc' : 'web', done: i.state === 'done', error: i.state === 'error', label: i.title, card: (i.link || '').split('#')[1] || 's-checklist', detail: i.hint}));
   const web = own.filter(i => i.ort === 'web'), pc = own.filter(i => i.ort === 'pc');
   const items = [
     ...web,
-    {ort: 'pc', info: true, label: 'Zertifikat der Suite einrichten (einmal je PC, siehe Arbeitsplatz einrichten der Suite)', card: 's-clients', href: '/hilfe/arbeitsplatz', hrefLabel: 'Anleitung'},
-    {ort: 'pc', info: true, label: 'Starter auf den Kassen-PCs installieren (ein Paket für alle Module)', card: 's-clients', href: '/hilfe/arbeitsplatz#paket', hrefLabel: 'Seite „Arbeitsplätze“ der Suite'},
+    {ort: 'pc', info: true, label: 'Praxisherz-Agent auf den Kassen-PCs installieren (Einrichtung → Arbeitsplätze) – richtet Starter, Zertifikat' + (agentPrinters.length ? ' und ' + (agentPrinters.length > 1 ? 'die Drucker ' : 'den Drucker ') + agentPrinters.join('/') : '') + ' ein', card: 's-clients', href: '/hilfe/arbeitsplatz#paket', hrefLabel: 'Seite öffnen', note: 'Ohne Agent (Mac/Linux oder wenn etwas schiefgeht): „Von Hand einrichten“ bei den Druckerkarten und auf der Seite Arbeitsplätze.'},
     ...pc,
-    ...(invoiceQueue ? [{ort: 'pc', info: true, label: 'Drucker „vKasse“ am Arbeitsplatz installieren (Windows: IPP-Drucker hinzufügen, Papier A4)', card: 'invoice-printer-help', detail: (data.invoice_printer && data.invoice_printer.url) || ''}] : []),
-    ...(letterQueue ? [{ort: 'pc', info: true, label: 'Drucker „vBriefversand“ am Arbeitsplatz installieren (für den Sammelversand per Post; wie „vKasse“, Papier A4)', card: 'letter-printer-help', detail: (data.letter_printer && data.letter_printer.url) || ''}] : []),
     {ort: 't2med', info: true, label: 'Drittanbieter-Zugriff mit Funktionsleisten-Button „Kartenzahlung“ anlegen (Aufruf-Adresse steht bei der T2med-Anbindung)', card: 's-fhir', href: GUIDE_URL, hrefLabel: 'Anleitung mit Bildern'},
-    ...(invoiceQueue ? [{ort: 't2med', info: true, label: 'Rechnungen in T2med auf den zuvor installierten Drucker „vKasse“ drucken', card: 'invoice-printer-help'}] : []),
+    ...(invoiceQueue ? [{ort: 't2med', info: true, label: 'Rechnungen in T2med auf den Drucker „vKasse“ drucken (richtet der Agent am PC ein)', card: 'invoice-printer-help'}] : []),
   ];
   const list = $('checklist'); list.replaceChildren();
   const required = items.filter(i => !i.optional && !i.info);
@@ -347,6 +363,7 @@ function renderChecklist(data) {
     text.append(' ', el('span', PLACES[item.ort], 'tag'));
     if (item.optional) text.append(' ', el('span', 'optional', 'tag opt'));
     if (item.detail) { text.append(el('br'), el('small', item.detail, 'mono')); }
+    if (item.note) text.append(el('br'), el('small', item.note, 'muted'));
     li.append(text);
     ol.append(li);
   }
@@ -446,8 +463,10 @@ function renderCatalog(data) {
       tr.append(name, el('td', sv.goae_code || '–'), el('td', factor), el('td', eur(sv.price_cents)), el('td', sv.vat ? 'ja' : '–'), el('td', sv.signature ? 'ja' : '–'));
       const actions = el('td'); const edit = el('button', 'Bearbeiten', 'secondary small-button', {type: 'button'});
       edit.onclick = () => fillCatalogForm(sv);
-      const del = el('button', 'Löschen', 'secondary small-button', {type: 'button'});
-      del.onclick = () => { if (!confirm('„' + sv.label + '“ aus der Auswahl löschen? Frühere Zahlungen bleiben erhalten.')) return; busy(del, async () => apply(await api('catalog_service_delete', {id: sv.id}))); };
+      // Knöpfe A (docs/MODUL-GESTALTUNG.md): runder Mülleimer, core.js fragt an der Stelle nach (data-loeschen)
+      const del = el('button', '', 'ib rot', {type: 'button', title: 'Aus der Auswahl löschen (frühere Zahlungen bleiben erhalten)', 'aria-label': '„' + sv.label + '“ löschen', 'data-loeschen': 'Wirklich löschen?'});
+      del.innerHTML = MUELL;
+      del.onclick = () => busy(del, async () => apply(await api('catalog_service_delete', {id: sv.id})));
       actions.append(edit, ' ', del); tr.append(actions); table.append(tr);
     }
     box.append(table);
@@ -540,8 +559,9 @@ function renderCatalog(data) {
     const row = el('div', null, 'manage-row');
     row.append(el('span', g.label + ' · ' + eur(sum) + ' (' + data.services.filter(s => g.services.includes(s.id)).map(s => s.label).join(', ') + ')'));
     const edit = el('button', 'Bearbeiten', 'secondary small-button', {type: 'button'});
-    const del = el('button', 'Löschen', 'secondary small-button', {type: 'button'});
-    del.onclick = () => { if (!confirm('Kombination „' + g.label + '“ löschen? Die Einzelleistungen bleiben erhalten.')) return; busy(del, async () => apply(await api('catalog_group_delete', {id: g.id}))); };
+    const del = el('button', '', 'ib rot', {type: 'button', title: 'Kombination löschen (die Einzelleistungen bleiben erhalten)', 'aria-label': 'Kombination „' + g.label + '“ löschen', 'data-loeschen': 'Wirklich löschen?'});
+    del.innerHTML = MUELL;
+    del.onclick = () => busy(del, async () => apply(await api('catalog_group_delete', {id: g.id})));
     edit.onclick = () => { gid.value = g.id; glabel.value = g.label; members.querySelectorAll('input').forEach(c => { c.checked = g.services.includes(c.value); }); gsave.textContent = 'Kombination speichern'; greset.hidden = false; glabel.focus(); };
     row.append(edit, ' ', del); box.append(row);
   }

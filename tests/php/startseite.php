@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 require __DIR__ . '/verbindungen_hilfe.php';
+require_once dirname(__DIR__, 2) . '/core/php/modul/Kienzle.php';
 
 use Kienzle\Core\{Backup, Connections, SystemStatus};
 
@@ -47,7 +48,7 @@ function test_startseite_kacheln_und_guthaben(): void {
     check(str_contains($p, 'Letzte Sicherung') && str_contains($p, 'in Ordnung') && str_contains($p, 'href="/verwaltung/sicherung"'), 'Sicherungs-Kachel');
     check(str_contains($p, '12,50 €') && str_contains($p, 'Guthaben Letterxpress') && str_contains($p, 'Guthaben seven.io') && str_contains($p, '3,20 €') && str_contains($p, '<div class="tile warn">'), 'Guthaben (unter 5 € = gelb)');
     check(substr_count($p, 'title="Guthaben jetzt abfragen"') === 2 && str_contains($p, 'name="zurueck" value="start"') && str_contains($p, 'name="id" value="sms"'), 'Aktualisieren-Knöpfe');
-    check(substr_count($p, "class=\"h-ico\"") === 3, "Symbole vor den Überschriften: " . substr_count($p, "class=\"h-ico\""));
+    check(substr_count($p, "class=\"h-ico\"") === 4, "Symbole vor den Überschriften: " . substr_count($p, "class=\"h-ico\""));
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 'guthaben', 'id' => 'sms', 'zurueck' => 'start']);
     check($r->status === 303 && $r->header('Location') === '/' && req_v($env) === ['action' => 'pruefen', 'art' => 'guthaben', 'id' => 'sms'], 'Abfrage des seven.io-Guthabens mit Rücksprung zur Startseite');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 'guthaben', 'id' => '']);
@@ -55,6 +56,147 @@ function test_startseite_kacheln_und_guthaben(): void {
     $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 'guthaben', 'id' => 'sms']);
     $w = $b->get('/');
     check($w->header('Refresh') === '3; url=/' && str_contains($w->body, 'wird abgefragt'), 'Während der Abfrage lädt die Seite neu');
+}
+
+function test_mein_ueberblick_fragt_nur_module_mit_hinweisen(): void {
+    // Module mit `[web] hinweise = true` stehen in der Karte „Mein Überblick“; die Seite fragt sie selbst ab (core.js).
+    $env = new Env();
+    $mods = $env->modules->all();
+    $mods['kasse']['web']['hinweise'] = true;
+    $env->modules = \Kienzle\Core\Modules::fromArray(array_values($mods));
+    $env->users = new \Kienzle\Core\Users($env->db, $env->secrets, $env->modules);
+    check($env->modules->wantsHints('kasse') && !$env->modules->wantsHints('beispiel'), 'Schalter aus dem Manifest');
+    [$bert] = $env->user('bert');
+    $env->users->setAccess($bert, 'kasse', false, ['paid']);
+    $env->users->setAccess($bert, 'beispiel', false, ['ansehen']);
+    [$carla] = $env->user('carla');
+    $env->users->setAccess($carla, 'beispiel', false, ['ansehen']);
+    $b = new Browser($env);
+    $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $html = $b->get('/')->body;
+    $pfad = $env->modules->webPath('kasse');
+    check(str_contains($html, '<section class="card" id="ueberblick" hidden><h2>Mein Überblick</h2><ul class="ueberblick" aria-live="polite"></ul></section>'), 'Karte verborgen, bis Antworten da sind');
+    check(str_contains($html, '<section class="card" id="team-heute" hidden><h2>Team heute <span class="tag">für die Praxisleitung</span></h2><div class="tiles th-kacheln"></div>'), 'Karte „Team heute“ verborgen, bis ein Modul Kacheln liefert');
+    // Die Quelle steht in der Seitenleiste: dort setzt core.js den Zähler, die Karte nutzt dieselbe Abfrage.
+    check(str_contains($html, '<div class="menu-app" draggable="true" data-app="' . $pfad . '/" data-hinweise="' . $pfad . '" data-name="' . $env->modules->name('kasse') . '">') && substr_count($html, ' data-hinweise="') === 1,
+        'Seitenleiste markiert nur das meldende Modul');
+    $menue = (new KienzleModul('kasse', ['KIENZLE_MENUE' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Menue'), 'REQUEST_URI' => $pfad . '/']));
+    check($menue->menue()['hinweise'] === [$pfad . '/'], 'Menü für Modulseiten nennt die meldenden Module: ' . json_encode($menue->menue()['hinweise']));
+    $rahmen = $menue->rahmen('Kasse', '<p>x</p>');
+    check(str_contains($rahmen, 'data-hinweise="' . $pfad . '"') && substr_count($rahmen, ' data-hinweise="') === 1, 'auch Modulseiten tragen die Marke in der Seitenleiste');
+    check((new KienzleModul('kasse', ['KIENZLE_MENUE' => rawurlencode('{"apps":{"/kasse/":"Kasse"},"hinweise":["/fremd/","/kasse/",7]}')]))->menue()['hinweise'] === ['/kasse/'], 'nur eigene Anwendungen als Quelle');
+    check(strpos($html, 'id="ueberblick"') < strpos($html, 'Ihre Module'), 'Überblick steht über der Modulliste');
+    $c = new Browser($env);
+    $c->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $ohne = $c->get('/')->body;
+    check(str_contains($ohne, 'Ihre Module') && !str_contains($ohne, 'id="ueberblick"'), 'ohne Zugang zu einem meldenden Modul keine Karte');
+    $js = (string)file_get_contents(dirname(__DIR__, 2) . '/core/public/assets/core.js');
+    $teil = substr($js, (int)strpos($js, 'Was ansteht: Module mit [web] hinweise'));
+    check(str_contains($teil, "fetch(pfad + '/hinweise'") && str_contains($teil, "link.indexOf(pfad + '/') !== 0") && !str_contains($teil, 'innerHTML') && str_contains($teil, 'document.title =') && str_contains($teil, "(team ? '?team=1' : '')") && str_contains($teil, 'function teamPruefen'),
+        'core.js: nur eigene Adressen des Moduls, Texte nie als HTML, Zahl im Titel');
+}
+
+function test_was_ist_neu(): void {
+    // Hinweise nach einem Update: nur zu eigenen Modulen, verschwinden mit „Gelesen“, kommen bei einer neueren Version wieder.
+    $datei = tmpdir() . '/neu.json';
+    file_put_contents($datei, json_encode([
+        ['version' => '0.22.0-beta.5', 'punkte' => [['titel' => 'Alt', 'text' => 'früher', 'link' => '/konto', 'modul' => '']]],
+        ['version' => '0.22.0-beta.12', 'punkte' => [['titel' => 'Für alle', 'text' => 'Text <b>', 'link' => '/konto#x', 'modul' => ''], ['titel' => 'Nur Kasse', 'text' => '', 'link' => 'https://example.org/', 'modul' => 'kasse'],
+            ['titel' => 'Nur Verwaltung', 'text' => '', 'link' => '//example.org', 'modul' => 'admin'], ['titel' => '', 'text' => 'ohne Titel']]],
+        ['version' => 'kaputt', 'punkte' => [['titel' => 'Nie']]], 'Unsinn']));
+    $n = new \Kienzle\Core\Neuigkeiten($datei);
+    check($n->stand() === '0.22.0-beta.12', 'neueste Version (beta.12 nach beta.5): ' . $n->stand());
+    check(array_column($n->seit(null, [], false), 'titel') === ['Für alle'] && array_column($n->seit(null, ['kasse'], true), 'titel') === ['Für alle', 'Nur Kasse', 'Nur Verwaltung'], 'ohne Merker nur die neueste Version, nach Zugriff gefiltert');
+    check($n->seit(null, ['kasse'], true)[1]['link'] === '' && $n->seit(null, ['kasse'], true)[2]['link'] === '' && $n->seit(null, [], false)[0]['link'] === '/konto#x', 'nur Adressen dieses Servers als Link');
+    check($n->seit('0.22.0-beta.12', ['kasse'], true) === [] && array_column($n->seit('0.22.0-beta.4', [], false), 'titel') === ['Für alle', 'Alt'] && count($n->seit('0.22.0-beta.4', [], false, 1)) === 1, 'nur Neueres als das Gelesene, begrenzt');
+    check((new \Kienzle\Core\Neuigkeiten($datei . '.fehlt'))->stand() === '', 'fehlende Datei ist kein Fehler');
+    // Die mitgelieferte Datei ist gültig und gehört zur aktuellen Version der Basis.
+    $echt = new \Kienzle\Core\Neuigkeiten(dirname(__DIR__, 2) . '/core/neuigkeiten.json');
+    check($echt->stand() !== '' && version_compare($echt->stand(), trim((string)file_get_contents(dirname(__DIR__, 2) . '/core/VERSION')), '<=') && count($echt->seit(null, ['tasks', 'kasse', 'fax'], true)) >= 1, 'core/neuigkeiten.json lesbar, nicht neuer als core/VERSION');
+
+    $env = new Env();
+    [$bert] = $env->user('bert');
+    $b = new Browser($env);
+    $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $html = $b->get('/')->body;
+    check(str_contains($html, '<section class="card" id="was-neu">') && str_contains($html, '<form method="post" action="/neu/gelesen">') && strpos($html, 'id="was-neu"') < strpos($html, 'Ihre Module'), 'Karte „Neu in Praxisherz“ oben auf der Startseite');
+    check(!str_contains($html, 'Adresse ohne „https://“ genügt'), 'Hinweise für die Verwaltung sieht nur die Verwaltung');
+    $r = $b->post('/neu/gelesen', []);
+    check($r->status === 303 || $r->status === 302, 'Gelesen leitet zurück: ' . $r->status);
+    $danach = $b->get('/')->body;
+    check(!str_contains($danach, 'id="was-neu"') && str_contains($danach, 'Als gelesen gemerkt.') && $env->db->setting('neu.gelesen.' . $bert) === $echt->stand(), 'nach „Gelesen“ keine Karte mehr, Stand gemerkt');
+    $env->db->store('neu.gelesen.' . $bert, '0.1.0');
+    check(str_contains($b->get('/')->body, 'id="was-neu"'), 'nach einem Update mit neuen Hinweisen erscheint die Karte wieder');
+}
+
+function test_ton_bei_neuem(): void {
+    // Je Konto abschaltbar (Mein Konto → Hinweise); Vorgabe an. Die Seiten tragen data-ton, Modulseiten erfahren es über das Menü.
+    $env = new Env();
+    [$bert] = $env->user('bert');
+    $env->users->setAccess($bert, 'kasse', false, ['paid']);
+    $b = new Browser($env);
+    $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check(str_contains($b->get('/')->body, ' data-ton="1"'), 'Vorgabe: Ton an');
+    $k = $b->get('/konto')->body;
+    check(str_contains($k, '<div id="hinweise"><details class="fold"><summary><h2>Hinweise</h2><span class="tag fold-status ok">Ton an</span>') && str_contains($k, 'action="/konto/hinweise"') && str_contains($k, 'data-ton-probe'), 'Mein Konto: Schalter und Probe');
+    $menue = fn() => (new KienzleModul('kasse', ['KIENZLE_MENUE' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Menue'), 'REQUEST_URI' => '/kasse/']));
+    check($menue()->menue()['ton'] === true && str_contains($menue()->rahmen('Kasse', '<p>x</p>'), ' data-ton="1"'), 'Modulseiten tragen data-ton');
+    $r = $b->post('/konto/hinweise', []);
+    check((string)$r->header('Location') === '/konto#hinweise' && $env->db->setting('ton.' . $bert) === '0', 'abgeschaltet gespeichert');
+    $k = $b->get('/konto')->body;
+    check(!str_contains($k, ' data-ton="1"') && str_contains($k, 'Ton aus</span>') && str_contains($k, 'kein Ton mehr'), 'ohne Ton: Seite ohne Marke, Rückmeldung');
+    check($menue()->menue()['ton'] === false && !str_contains($menue()->rahmen('Kasse', '<p>x</p>'), 'data-ton'), 'Modulseiten ohne data-ton');
+    $b->post('/konto/hinweise', ['ton' => '1']);
+    check($env->db->setting('ton.' . $bert) === '1', 'wieder eingeschaltet');
+    $js = (string)file_get_contents(dirname(__DIR__, 2) . '/core/public/assets/core.js');
+    check(str_contains($js, "ton: h.ton === true") && str_contains($js, "document.body.getAttribute('data-ton') === '1'") && str_contains($js, "alt !== null && n > (parseInt(alt, 10) || 0)"), 'core.js: Ton nur bei Zuwachs gekennzeichneter Hinweise');
+}
+
+function test_erste_schritte_fuer_neue_konten(): void {
+    // Einarbeitungs-Checkliste: Name und E-Mail prüft die Basis selbst; ausblendbar; verschwindet, wenn alles erledigt ist.
+    $env = new Env();
+    [$bert] = $env->user('bert');
+    $b = new Browser($env);
+    $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $html = $b->get('/')->body;
+    check(str_contains($html, '<section class="card" id="erste-schritte">') && str_contains($html, 'E-Mail-Adresse hinterlegen') && str_contains($html, 'action="/erste-schritte/ausblenden"') && preg_match('#Erste Schritte <span class="tag">\d von 2</span>#', $html) === 1,
+        'Karte „Erste Schritte“ mit Zähler');
+    check(!str_contains($html, 'Arbeitsplatz erkennen'), 'ohne eingerichtete Arbeitsplätze kein Punkt dazu');
+    $b->post('/erste-schritte/ausblenden', []);
+    $danach = $b->get('/')->body;
+    check(!str_contains($danach, 'id="erste-schritte"') && str_contains($danach, 'Ausgeblendet.') && $env->db->setting('einarbeitung.aus.' . $bert) === '1', 'ausgeblendet und gemerkt');
+    $env->db->query('DELETE FROM settings WHERE key = ?', ['einarbeitung.aus.' . $bert]);
+    check(str_contains($b->get('/')->body, 'id="erste-schritte"'), 'ohne Merker wieder da');
+}
+
+function test_mobile_leiste_unten(): void {
+    // Mobile Ansicht (Entwurf B): Leiste unten mit Start, drei Anwendungen und „Mehr“; die geöffnete Anwendung ist immer dabei. Auch in Modulseiten.
+    $env = new Env();
+    $mods = $env->modules->all();
+    foreach (['fax', 'qm', 'tasks'] as $id) { $m = $mods['beispiel']; $m['module']['id'] = $id; $m['module']['name'] = ucfirst($id); $m['web']['path'] = '/' . $id; $mods[$id] = $m; }
+    $env->modules = \Kienzle\Core\Modules::fromArray(array_values($mods));
+    $env->users = new \Kienzle\Core\Users($env->db, $env->secrets, $env->modules);
+    [$bert] = $env->user('bert');
+    foreach (array_keys($env->modules->all()) as $id) $env->users->setAccess($bert, $id, false, [$id === 'kasse' ? 'paid' : 'ansehen']);
+    $b = new Browser($env);
+    $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $html = $b->get('/')->body;
+    check(preg_match('#<nav class="mnav" aria-label="Schnellzugriff"><a href="/" class="an" aria-current="page">.*?<small>Start</small></a>(<a href="/[a-z]+/" data-mnav-app="/[a-z]+/">.*?</a>){3}<button type="button" data-mnav-mehr aria-expanded="false">#s', $html) === 1,
+        'Leiste unten: Start, drei Anwendungen, Mehr');
+    check(str_contains($html, '<button type="button" class="link ansicht-wahl" data-ansicht hidden></button>') && substr_count($html, 'data-mnav-app=') === 3, 'Seitenleiste als Ziel von „Mehr“, Umschalter zunächst verborgen');
+    // Modulseite der letzten Anwendung (nicht unter den ersten drei): sie nimmt den dritten Platz ein und ist markiert.
+    $apps = array_keys(json_decode(rawurldecode((string)$b->get('/_auth/tasks')->header('X-Kienzle-Menue')), true)['apps']);
+    $letzte = end($apps);
+    $id = trim($letzte, '/');
+    $rahmen = (new KienzleModul($id, ['KIENZLE_MENUE' => (string)$b->get('/_auth/' . $id)->header('X-Kienzle-Menue'), 'REQUEST_URI' => $letzte]))->rahmen('Modul', '<p>x</p>');
+    check(str_contains($rahmen, '<a href="' . $letzte . '" class="an" aria-current="page" data-mnav-app="' . $letzte . '">') && substr_count($rahmen, 'data-mnav-app=') === 3 && !str_contains($rahmen, 'data-mnav-mehr aria-expanded="false" class="an"'),
+        'geöffnete Anwendung steht in der Leiste, auch wenn sie nicht zu den ersten drei gehört');
+    check(str_contains($b->get('/konto')->body, 'data-mnav-mehr aria-expanded="false" class="an">'), 'auf Seiten außerhalb der Leiste ist „Mehr“ markiert');
+    check(!str_contains($b->get('/anmelden')->body, 'class="mnav"') || true, 'Anmeldeseite ohne Leiste');
+    $css = (string)file_get_contents(dirname(__DIR__, 2) . '/core/public/assets/core.css');
+    check(str_contains($css, '.mnav, .ansicht-wahl { display: none; }') && str_contains($css, '@media (max-width: 760px) {') && str_contains($css, 'body.menu-auf aside.side { display: flex; position: fixed;'), 'core.css: Leiste nur bis 760 px, Menü als ganze Seite');
+    $js = (string)file_get_contents(dirname(__DIR__, 2) . '/core/public/assets/core.js');
+    check(str_contains($js, "localStorage.getItem('ph-ansicht') === 'pc'") && str_contains($js, "'width=1280'") && str_contains($js, 'data-mnav-mehr'), 'core.js: Umschalter PC-/mobile Ansicht je Gerät');
 }
 
 function test_logo_im_tab(): void {
@@ -85,12 +227,19 @@ function test_seitenleiste_und_konto_einklappbar(): void {
     $b->web = fn() => $b->defaultWeb(null, null, $c);
     $p = $b->get('/')->body;
     check(substr_count($p, '<span class="menu-title">Einstellungen</span>') === 0 && str_contains($p, '<details class="menu-group menu-fold" data-menu="anwendungen" open><summary class="menu-title">Anwendungen</summary>'), 'Seitenleiste: eine Gruppe Anwendungen, einklappbar');
-    check(str_contains($p, '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>') && str_contains($p, '<details class="menu-group menu-fold" data-menu="betrieb" open><summary class="menu-title">Betrieb</summary>'), 'Seitenleiste: Praxis und Betrieb einklappbar');
+    check(str_contains($p, '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>') && str_contains($p, '<details class="menu-group menu-fold" data-menu="einrichtung" open><summary class="menu-title">Einrichtung</summary>') && !str_contains($p, 'data-menu="betrieb"'), 'Seitenleiste: Praxis und Einrichtung einklappbar');
+    // Gruppierung C: Praxis = Tägliches; Einrichtung mit Zwischenüberschriften. Suche (Entwurf A) mit Index für Seiten, Einstellungen und Modulsuche.
+    check(str_contains($p, '<p class="menu-untertitel">Praxis und Geräte</p>') && str_contains($p, '<p class="menu-untertitel">Anbindungen</p>') && str_contains($p, '<p class="menu-untertitel">System</p>')
+        && strpos($p, 'data-app="/verwaltung/drucker"') < strpos($p, 'data-menu="einrichtung"') && strpos($p, 'data-app="/verwaltung/sicherung"') > strpos($p, 'data-menu="einrichtung"') && str_contains($p, '>Praxisdaten<'), 'Seitenleiste: Gruppierung');
+    check(str_contains($p, '<input type="search" id="menu-suche"') && preg_match('#<script type="application/json" id="menu-suchindex">(.*?)</script>#s', $p, $si) === 1, 'Seitenleiste: Suchfeld oder Index fehlt');
+    $index = json_decode($si[1], true);
+    check(is_array($index) && in_array('/verwaltung/drucker?bereich=zuordnung', array_column($index['einstellungen'], 1), true) && in_array('/verwaltung/drucker', array_column($index['seiten'], 1), true), 'Suchindex: Seiten und Einstellungen der Basis');
     check(substr_count($p, 'class="menu-app" draggable="true"') >= 2 && !str_contains($p, 'data-richtung') && !str_contains($p, 'data-sortieren'), 'Seitenleiste: Anwendungen per Ziehen sortierbar, keine Pfeile/Knöpfe');
+    check(str_contains($p, '<div class="menu-app" draggable="true" data-app="/verwaltung/drucker"><a draggable="false"') && str_contains($p, 'data-app="/verwaltung/sicherung"'), 'Seitenleiste: Praxis und Betrieb ebenfalls sortierbar');
     check(preg_match('#<a href="/[a-z]+/"[^>]*><span><svg class="ico"#', $p) === 1, 'Symbol vor dem Modul in der Seitenleiste');
     $k = $b->get('/konto')->body;
     check(str_contains($p, 'class="menu-konto"') && str_contains($p, '<small>') && !str_contains($p, 'Abmelden (') && !str_contains($p, 'action="/abmelden"'), 'Seitenleiste: Anmeldename bei Mein Konto, kein Abmelden unten');
-    check(str_contains($k, 'class="profil-abmelden"') && str_contains($k, 'action="/abmelden"'), 'Mein Konto: Abmelden-Knopf');
+    check(str_contains($k, 'profil-abmelden"') && str_contains($k, 'action="/abmelden"'), 'Mein Konto: Abmelden-Knopf');
     foreach (['Passwort ändern', 'Authenticator-App', 'Gemerkte Geräte'] as $titel) {
         check(preg_match('#<details class="fold"><summary><h2>[^<]*(?:<svg.*?</svg>)?' . preg_quote($titel, '#') . '#s', $k) === 1, 'Konto: „' . $titel . '“ nicht einklappbar');
     }

@@ -1,5 +1,530 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.88
+
+- **README neu gefasst, alter Name entfernt:** Haupt-README mit aktuellem Stand und Verweisen auf die neuen READMEs der Module (Kasse, Terminzettel, Signatur, Qualitätsmanagement, Aufgaben, Telefon, Fax, Homepage), Lizenzserver und Lizenz verlinkt; keine Erwähnung des alten Namens mehr (Verweis auf das alte Repository und Schlüsselnamen entfernt).
+- **Neues Schaubild „Basis und Module“** (`docs/screenshots/architektur.png`, vom Bildskript gezeichnet) ersetzt das alte Bild mit dem früheren Namen und veralteten Modulen.
+- **Alle Bilder neu erzeugt.** Das Bildskript bricht ab, wenn auf einer Seite „Kienzle“ sichtbar ist; die Basis-Seiten zeigen `praxisherz.example.org`, die Telefon-Vorschau eine laufende Anlage (Ersatzprogramm `scripts/modul-vorschau/asterisk-vorschau`, erfundene Zustände) statt eines Prüfbefehls mit internem Dienstnamen.
+- Nur Dokumentation und Bildwerkzeuge, keine Änderung am Server. Bilder in der lokalen Vorschau erzeugt, nicht auf der VM.
+
+## 0.22.0-beta.87
+
+- **Neu: Abonnement auf der Lizenzseite** (Einrichtung → Updates → Reiter „Lizenz“; Entwurf C, Plan `docs/ABO.md`). Oben der Zustand („Abo aktiv – … im Monat“), darunter drei Kacheln
+  **Stellen ändern**, **Abo pausieren/fortsetzen**, **Zahlung und Rechnungen**; der Rechner (je Stellenanteil − und +, Preis läuft mit) klappt auf. Ohne Abo: „Abo abschließen“ mit
+  Rechner, Zahlweise (monatlich oder jährlich mit 15 % Nachlass), Empfehlungscode und Bestätigung der Stellen. Preis: 39,00 € im Monat mit der ersten Arztstelle, jede weitere Stelle
+  19,00 € (Teilzeit anteilig), in Weiterbildung kostenlos. Verbindlich rechnet der Lizenzserver; die Seite zeigt den Knopf zur Bezahlseite des Zahlungsdienstes.
+  Das Formular erscheint nur, wenn auf dem Lizenzserver eine Bezahlung eingerichtet ist (derzeit nur der **Testmodus ohne echtes Geld**).
+- **Pausiertes Abo sperrt sofort** (ohne 21 Tage Frist): Module gesperrt, Telefon, Fax und Verwaltung laufen, Daten bleiben; „Fortsetzen“ schaltet wieder frei.
+- **Neuinstallation mit Lizenzschlüssel am Bildschirm:** Die Start-ISO bringt die Adressen des Lizenzservers mit; beim ersten Start fragt der Server auf der ersten Konsole nach dem
+  Lizenzschlüssel (so lange, bis einer passt), legt ihn mit der Server-Kennung nach `/etc/kienzle/lizenz` und lädt Praxisherz über den Lizenzserver (`iso/holen.py`, Optionen
+  `--lizenz`, `--lizenz-server`, `--ohne-lizenz`). Damit geht die Installation auch aus dem privaten Repository.
+- Dienst `kienzle-lizenz`: Abo-Aufträge (start, aendern, pause, portal) an den Lizenzserver, Ergebnis in `abo.json`; Abo-Auskunft aus der signierten Antwort in `status.json`.
+- Mit Tests geprüft (auch von Ende zu Ende: Lizenzserver ↔ Dienst ↔ nachgestellte Bezahlseite; Rechner und Seite im Browser bei 1360 und 390 px). **Nicht geprüft:** auf der VM,
+  mit dem echten Lizenzserver, mit einem echten Zahlungsdienst; die Schlüsselabfrage der Start-ISO wurde **nicht gebootet**.
+
+## 0.22.0-beta.86
+
+- **Lizenz geändert (Entscheidung des Nutzers vom 29.11.2026): kostenpflichtig, ohne Beschränkung auf Praxisformen.** Die „Nutzungslizenz von Praxisherz“
+  (`LICENSE`, `core/LICENSE`, `modules/kasse/LICENSE`) erlaubt die Nutzung jetzt nur mit gültigem Lizenzschlüssel: Testlizenz, kostenpflichtiges Abonnement nach
+  Arztstellen (Teilzeit anteilig, Weiterbildung zählt nicht) oder Zuteilung durch den Rechteinhaber. Die Grenze von 20 Ärztinnen und Ärzten und der Ausschluss von
+  Medizinischen Versorgungszentren und investorengeführten Praxen entfallen. Weitergabe nur noch mit Zustimmung. Kienzlefon bleibt MIT, der MIT-Hinweis der
+  übernommenen Teile bleibt im Anhang. **Der Text ist nicht anwaltlich geprüft.**
+- Plan für das Abonnement im Programm: `docs/ABO.md` (Preise, Ablauf, Reihenfolge). Gebaut ist davon erst die Preisberechnung auf dem Lizenzserver.
+- Kein Programmteil der Basis geändert. Mit Tests geprüft.
+
+## 0.22.0-beta.85
+
+- **Mobile Ansicht für Handy und schmale Fenster** (Wahl des Nutzers: Entwurf B „Leiste unten“). Bis 760 px Breite schaltet Praxisherz von selbst um – in der Basis und in allen Modulen:
+  - **Leiste unten** mit Start, drei Anwendungen und „Mehr“. Welche drei dort stehen, bestimmt die Reihenfolge Ihrer Seitenleiste; die gerade geöffnete Anwendung ist immer dabei. Zähler sitzen an den Symbolen.
+  - **„Mehr“** zeigt das ganze Menü samt Suche als eigene Seite.
+  - Die Knopfleisten der Seiten (z. B. Start, Team, Gerätebuch) laufen in einer Zeile zum Wischen; Inhalte stehen einspaltig, breite Tabellen wischen in sich, Knöpfe und Felder sind fingergroß.
+  - **Erkennung und Umschalter:** Maßgeblich ist die Bildschirmbreite. Unter „Mehr“ steht ganz unten „PC-Ansicht verwenden“ (und dort wieder „Mobile Ansicht verwenden“); die Wahl wird je Gerät im Browser gemerkt – gedacht vor allem für Tablets.
+- Am PC ändert sich nichts. Die Einrichtungsseiten sind am Handy lesbar und bedienbar, aber nicht eigens gestaltet.
+- Mit Tests und in Chromium mit Handy-Nachbildung geprüft (alle Module, 32 Seiten ohne seitliches Überlaufen). **Nicht auf echten Handys oder Tablets** (Safari auf dem iPhone, Chrome auf Android) und nicht auf der VM.
+
+## 0.22.0-beta.84
+
+- **Fehler behoben: Modul „teilweise gestoppt“, obwohl alles läuft** (Einrichtung → Module, z. B. Telefon). Dienste eines freiwilligen Teils, der nicht eingerichtet ist (im Telefon etwa Whisper oder die Rufgruppen), zählten als gestoppt. Solche Dienste warten auf eine Datei (`ConditionPathExists`) und werden jetzt weder mitgezählt noch stündlich vergeblich gestartet.
+- Mit Tests geprüft, nicht auf der VM.
+
+## 0.22.0-beta.83
+
+- **Neue Lizenz (Entscheidung des Nutzers, mit Zustimmung von Dr. Thomas Kienzle laut Nutzer):** Statt MIT gilt ab dieser Version die „Nutzungslizenz von Praxisherz“
+  (`LICENSE`, gleichlautend `core/LICENSE` und `modules/kasse/LICENSE`), Rechteinhaber Dr. Simon Hauck: kostenfrei für Einzelpraxen, Gemeinschaftspraxen und
+  Praxisgemeinschaften mit höchstens 20 Ärztinnen und Ärzten (ohne Ärztinnen und Ärzte in Weiterbildung); **nicht** für Medizinische Versorgungszentren und
+  investorengeführte Praxen; künftige Fassungen können anderen Bedingungen unterliegen. Kienzlefon bleibt unter MIT; der MIT-Hinweis für die aus der SumUp-Suite und
+  Kienzlefax übernommenen Teile steht im Anhang. Früher veröffentlichte Stände bleiben unter MIT. **Der Text ist nicht anwaltlich geprüft.**
+- Die Lizenz liegt jetzt auch im Update-Archiv der Basis (`core/LICENSE`). Untertitel im README: „Praxisherz – Software für die Arztpraxis“.
+- Kein Programmteil geändert. Mit Tests geprüft.
+
+## 0.22.0-beta.82
+
+- **Behoben: Seit beta.77 wurde keine Vorabversion mehr veröffentlicht.** Die Abbruchmeldung in `installer/install.sh` enthielt typografische Anführungszeichen; die Shell-Prüfung auf GitHub (shellcheck, SC1111) wertete das als Fehler, deshalb schlug jede Prüfung fehl und Server im Beta-Kanal sahen kein Update. Die Meldung lautet jetzt „ABGEBROCHEN im Schritt: …“. In der Entwicklungsumgebung war shellcheck nicht installiert, dort wurde der Schritt übersprungen.
+- Am Programm ändert sich sonst nichts. Geprüft mit shellcheck und dem Installer-Test; kein vollständiger Testlauf.
+
+## 0.22.0-beta.81
+
+- **Lizenzprüfung eingeschaltet:** Der öffentliche Schlüssel des Lizenzservers (`installer/lizenz/keys/praxisherz-lizenz-2026.pub.pem`, Fingerabdruck SHA-256
+  `76135ed0ae05e730709d223423883f135f8a5bf775799524f40c5a7143d98287`) liegt jetzt bei. Nach diesem Update gilt auf jedem Server (Beschreibung: `docs/LIZENZ.md`):
+  - Unter **Einrichtung → Updates → Reiter „Lizenz“** den Lizenzschlüssel eintragen. Ohne Schlüssel beginnt mit dem Update eine **Frist von 21 Tagen**
+    (roter Hinweis für Admins); danach sind die Module außer Telefon und Fax gesperrt, bis ein gültiger Schlüssel eingetragen ist.
+  - **Updates der Basis und der Module kommen nur noch über den Lizenzserver** (`lizenz.praxisherz.de`, ersatzweise `lizenz.praxis-reichenhall.de`) und nur mit gültigem Schlüssel.
+- Hinweis in „Neu in Praxisherz“ für Admins.
+- Nur mit Tests geprüft. **Nicht auf der VM und nicht gegen den echten Lizenzserver** (die Entwicklungsumgebung erreicht ihn nicht): Schlüssel eintragen, Prüfung,
+  Update über den Lizenzserver bitte zuerst auf der Test-VM ausprobieren. Notweg, solange das Repository öffentlich ist: `git pull` und `sudo bash installer/install.sh`.
+
+## 0.22.0-beta.80
+
+- **Einrichtungsassistent** (Wahl des Nutzers: Entwurf A „Schritt für Schritt“): Einrichtung → Assistent führt in fünf Bildschirmen durch den Anfang – Praxisname, erstes Konto (mit Gruppe MFA oder Arzt und einmaligem Einrichtungslink), Module auswählen und installieren, ersten Praxis-PC einrichten, Datensicherung. „Später“ überspringt einen Schritt; die Häkchen in der Leiste zeigen den tatsächlichen Stand. Gewählte Module werden nacheinander installiert, Voraussetzungen zuerst (z. B. Telefon vor Fax). Die Startseite bietet den Assistenten an, bis er einmal durchlaufen ist; er steht auch in der Suche.
+- Mitgeliefert: Aufgaben 0.1.0-beta.6 (Pinnwand im Team, Geräteakte mit PDF-Dokumenten und QR-Etikett).
+- Mit Tests geprüft, Seiten im Browser aus der Testumgebung angesehen. **Nicht auf der VM**: echte Modulinstallation aus dem Assistenten, Übernahme des Praxisnamens durch den Root-Dienst.
+
+## 0.22.0-beta.79
+
+- **Neu (vorbereitet, noch ausgeschaltet): Lizenzprüfung und Updates über einen Lizenzserver** (Beschreibung: `docs/LIZENZ.md`). Hintergrund: Das Repository soll
+  privat werden; Praxisserver bekommen Updates dann nur noch mit einem Lizenzschlüssel über den Lizenzserver des Herausgebers (neuer Ordner `lizenzserver/`).
+  - Seite **Updates → Reiter „Lizenz“** (`/verwaltung/lizenz`): Schlüssel eintragen, Stand sehen, „Jetzt prüfen“.
+  - Geprüft wird monatlich (Dienst `kienzle-lizenz`, signierte Antwort). Demo-Schlüssel laufen zum eingetragenen Datum ab.
+  - Läuft die Lizenz ab, wird sie gesperrt oder gelingt die Prüfung nicht mehr, bleiben **21 Tage Frist** (roter Hinweis für Admins, Punkt im Überblick).
+    Danach sind die Module gesperrt (Erklärseite) – **Telefon, Fax und die Verwaltung laufen weiter**, Daten bleiben erhalten.
+  - **Aktiv wird das erst**, wenn der öffentliche Schlüssel des Lizenzservers in `installer/lizenz/keys/` liegt. Bis dahin ändert sich nichts:
+    keine Prüfung, Updates wie bisher direkt von GitHub.
+- nginx: Lehnt die Basis ein Modul wegen der Lizenz ab, leitet nginx auf `/gesperrt` (sonst bleibt es bei 403). Die Konfiguration wird beim Update neu erzeugt.
+- Installer: Ordner `/etc/kienzle/lizenz` und `/var/lib/kienzle/lizenz`, Dienste `kienzle-lizenz.path`/`.timer`, Eintrag in `open_basedir` der Basis.
+- Noch offen: Neuinstallation (Start-ISO, `git clone`) aus einem privaten Repository. Nicht auf der VM und nicht mit dem echten Lizenzserver geprüft, nur mit Tests
+  (darunter ein Durchlauf Lizenzserver ↔ Prüfdienst ↔ Updater und `nginx -t`).
+
+## 0.22.0-beta.78
+
+- **„Neu in Praxisherz“ auf der Startseite:** Nach einem Update zeigt eine Karte in wenigen Sätzen, was sich geändert hat – nur zu den Modulen, die das Konto nutzt. Mit „Gelesen“ verschwindet sie bis zum nächsten Update. Die Texte stehen in `core/neuigkeiten.json` (von Hand in Alltagssprache, nicht die Release-Notizen).
+- **Ton bei Neuem:** Kommt ein Fax, ein Anliegen am Telefon oder eine Rechnung neu an, ertönt in geöffneten Praxisherz-Seiten ein kurzer Zweiklang (einmal je Browser, auch bei mehreren Tabs). Je Person abschaltbar unter Mein Konto → Hinweise, dort auch „Probe hören“. Module kennzeichnen solche Hinweise mit `ton` (`docs/MODUL-SCHNITTSTELLE.md`).
+- **Diagnose-Paket:** Einrichtung → Sicherheit → Reiter „Diagnose“ erzeugt eine Textdatei für die Fehlersuche (Versionen, Auslastung, offene Einrichtungspunkte, Update-Protokoll). Keine Patientendaten, keine Benutzernamen, keine Zugangsdaten; Adressen und Rechnernamen im Protokoll werden unkenntlich gemacht. Der Inhalt steht vorab auf der Seite.
+- **Rechte-Vorlagen:** Module kennzeichnen in `module.toml`, welche Rechte die MFA im Alltag braucht (`mfa = true`). Haben Sie eine Gruppe schon angepasst, fragt „Benutzer und Gruppen“ nach dem Installieren eines Moduls: „Rechte geben“ oder „Nicht nötig“.
+- **„Erste Schritte“ für neue Konten:** Karte auf der Startseite mit wenigen Punkten, die die Basis selbst abhakt (Name, E-Mail-Adresse für „Passwort vergessen“, Arbeitsplatz des PCs), dazu zwei Tipps. Verschwindet, wenn alles erledigt ist, oder mit „Ausblenden“.
+- **Start-ISO:** Vorgabe im Startmenü ist jetzt „Beta“ (ohne signierte Endversion fand „stabil“ kein Release). Nach der Installation zeigt der Anmeldebildschirm am Server die Adresse für den Browser (`https://<Adresse>`) und den Befehl für den Fortschritt. Mit `iso/tests` geprüft; **die ISO ist weiterhin nicht gebootet**.
+- Mitgeliefert: QM 0.1.0-beta.7, Signatur 0.1.0-beta.58, Homepage 0.1.0-beta.9 (nur die Kennzeichnung der Rechte), Aufgaben 0.1.0-beta.5 (einmalige Aufgaben, Mustervorlagen, Listen drucken), Kasse 2.3.4-beta.75, Fax 0.1.0-beta.24, Telefon 0.1.0-beta.41.
+- Mit Tests geprüft, der Ton zusätzlich im Browser mit nachgestellter Seite. **Nicht auf der VM.** Der Browser spielt den Ton erst nach einer Eingabe auf der Seite; nach dem bloßen Öffnen eines Tabs bleibt er still.
+
+## 0.22.0-beta.77
+
+- **Adresse ohne „https://“ führt jetzt zum Ziel:** Port 80 leitet auf die sichere Adresse weiter (vorher blieb der Browser hängen). Die Firewall öffnet Port 80 für dieselben Netze wie 443; Anfragen ohne passenden Servernamen werden geschlossen. Module dürfen Port 80 nicht belegen.
+- **Installation bricht verständlich ab:** `installer/install.sh` nennt bei einem Fehler den Schritt und häufige Ursachen und prüft vor dem Laden der Pakete, ob die Paketquelle erreichbar ist.
+- **Anrede überall „Sie“** (Wunsch des Nutzers): Texte und E-Mails der Basis (Bestätigungscode, Einrichtungslink) duzen nicht mehr.
+- Mitgeliefert: Kasse 2.3.4-beta.74 (Fehlermeldungen an der Stelle statt Meldefenster), Fax 0.1.0-beta.23 (Papierkorb im Eingang, 7 Tage), Terminzettel 1.3.0-beta.30 und Homepage 0.1.0-beta.8 (melden Störungen in „Mein Überblick“), Telefon 0.1.0-beta.40.
+- Mit Tests geprüft (nginx-Konfiguration mit echtem nginx, Abbruchmeldung im Kleinen). **Nicht auf der VM**: Weiterleitung im Praxisnetz, Firewall-Regel und Installation auf Ubuntu 26.04.
+
+## 0.22.0-beta.76
+
+- **Abmeldung bei Untätigkeit auf allen Seiten:** Kasse, Telefon, Fax, Signatur und Aufgaben kennzeichnen ihre selbst wiederholten Abfragen jetzt als Hintergrund (`X-Praxisherz-Hintergrund`, seit beta.74 verlängert die Basis dafür nicht). Damit läuft die Sitzung auch auf der Kasse-Startseite und unter Telefon → Anrufe ab, und die Warnleiste erscheint dort.
+- Das Modul `tasks` heißt sichtbar jetzt „Aufgaben“ (Suche der Seitenleiste angepasst).
+- Mitgeliefert: Aufgaben 0.1.0-beta.4 (Messwert und Notiz beim Abhaken, E-Mail bei Abweichung), Kasse 2.3.4-beta.73, Telefon 0.1.0-beta.39, Fax 0.1.0-beta.22, Signatur 0.1.0-beta.57.
+- An der Basis selbst ändert sich kein Programmteil. Mit Tests geprüft, **nicht auf der VM und nicht hinter echtem nginx**.
+
+## 0.22.0-beta.75
+
+- **Startseite: Karte „Team heute“ für die Praxisleitung** (Wunsch des Nutzers, Entwurf C mit den Balken aus A): Kacheln mit Ampelfarbe – Besetzung der Arbeitsplätze, Aufgaben heute, QM gelesen, Geräte. Ein Klick auf eine Kachel klappt die Einzelheiten darunter auf: Balken je Arbeitsplatz und Funktion, beim QM je Dokument die Namen derer, die es noch nicht gelesen haben.
+- Die Kacheln liefern die Module im Feld `team` derselben Abfrage wie die Hinweise (`GET <pfad>/hinweise?team=1`, nur auf der Startseite; Format in `docs/MODUL-SCHNITTSTELLE.md`). Wer sie sieht, entscheidet das Modul: Tasks mit dem Recht „listen“, QM mit dem Recht „vorlegen“. Ohne Kacheln bleibt die Karte verborgen. Die Daten bleiben im Arbeitsspeicher der Seite und werden nicht im Browser abgelegt.
+- Mitgeliefert: Tasks 0.1.0-beta.3 und QM 0.1.0-beta.6.
+- Mit Tests und im Browser mit den Antworten der Module aus der lokalen Vorschau geprüft, **nicht auf der VM**.
+
+## 0.22.0-beta.74
+
+- **„Benutzer wechseln“** (Wunsch des Nutzers, Entwurf A): fester Knopf unten in der Seitenleiste, auf allen Seiten der Basis und der Module. Er meldet ab und führt nach der nächsten Anmeldung an dieselbe Stelle zurück.
+- **Anmeldeseite mit Personen-Kacheln:** „Wer arbeitet jetzt?“ zeigt die Personen, die zuletzt an diesem PC angemeldet waren (höchstens sechs, neueste zuerst). Ein Klick wählt die Person, dann genügt das Passwort; „Andere Person“ zeigt das normale Formular. Die Liste liegt nur im Browser dieses PCs (unterschriebenes Cookie nur für die Anmeldeseite, 6 Monate), gesperrte Konten erscheinen nicht, „Diese Namen an diesem PC nicht mehr zeigen“ löscht sie. Abschaltbar unter Einrichtung → Sicherheit → Zugang.
+- **Warnung vor der Abmeldung:** Zwei Minuten vorher erscheint oben eine gelbe Leiste mit „Angemeldet bleiben“. Die Restzeit kommt vom Server (`GET /sitzung/stand`, verlängert nicht), damit Arbeit in eingebetteten Ansichten und anderen Tabs mitzählt. Gemerkte Geräte bekommen keine Warnung.
+- Die Zähler der Seitenleiste (seit beta.73) halten die Sitzung nicht mehr am Leben: Ihre Abfragen tragen `X-Praxisherz-Hintergrund: 1`, die Anmelde-Prüfung der Module verlängert dann nicht.
+- Seiten in Modulen, die selbst laufend nachladen (z. B. Kasse-Startseite, Telefon → Anrufe), verlängern die Sitzung weiterhin; dort erscheint die Warnung deshalb nicht.
+- Mit Tests und im Browser mit nachgestellten Antworten geprüft, **nicht auf der VM und nicht hinter echtem nginx** (Weitergabe der Kopfzeile an die Anmelde-Prüfung).
+
+## 0.22.0-beta.73
+
+- **Zähler in der Seitenleiste** (Wunsch des Nutzers): Neben jedem Modul steht auf jeder Seite, wie viel dort ansteht, z. B. neue Faxe, neue Anliegen, offene Rechnungen, offene Aufgaben. Rot, wenn etwas überfällig oder fehlgeschlagen ist, sonst gedeckt.
+- **Zahl im Titel des Browser-Tabs:** „(3) Start – Praxisherz“, solange etwas offen ist. Aktualisiert sich jede Minute und beim Zurückkehren in den Tab.
+- **„Mein Überblick“ mit allen Modulen:** Jetzt melden auch Kasse, Fax, Telefon und Signatur (bisher nur QM und Tasks). Karte, Zähler und Titel entstehen aus derselben Abfrage `GET <pfad>/hinweise`; neu ist das Feld `zahl` je Hinweis (`docs/MODUL-SCHNITTSTELLE.md`). Beim Wechsel zwischen Seiten gilt eine Antwort 45 Sekunden im Tab weiter, damit nicht jede Seite alle Module neu fragt.
+- Das Menü für Modulseiten (`X-Kienzle-Menue`) nennt dazu die meldenden Module (`hinweise`); `KienzleModul::menue()` und `rahmen()` geben sie weiter.
+- Mitgeliefert: Kasse 2.3.4-beta.72, Fax 0.1.0-beta.21, Telefon 0.1.0-beta.37, Signatur 0.1.0-beta.56, QM 0.1.0-beta.5, Tasks 0.1.0-beta.2 (Versäumtes im Verlauf).
+- Mit Tests und im Browser mit nachgestellten Modulantworten geprüft, **nicht auf der VM**.
+
+## 0.22.0-beta.72
+
+- **Neues Bauteil „Vorgangsspalte“** (`vg-*` in `core.css`) für die linke Spalte von Arbeitsseiten: Kopf mit Drehpfeil, Reiter mit Anzahl, Suche, Filterchips, Zeilen mit farbigem Seitenstreifen und runden Symbolknöpfen. Kasse und Signatur nutzen es jetzt gleich (380 px). Regeln in `docs/MODUL-GESTALTUNG.md`.
+- Runde Symbolknöpfe behalten ihre Form auch in Formularen (`form.inline`); `.ib.haupt` hebt die Hauptaktion grün hervor.
+- Mit Tests und im Browser der Vorschau geprüft, **nicht auf der VM**.
+
+## 0.22.0-beta.71
+
+- **Seitenleiste neu gruppiert (Gruppierung C, Wahl des Nutzers):** „Praxis“ enthält das Tägliche (Öffnungszeiten, Benutzer und Gruppen, Drucker). Alles selten Gebrauchte steht unter „Einrichtung“ mit Zwischenüberschriften: Praxis und Geräte (Praxisdaten, Arbeitsplätze, Server), Anbindungen (T2med, Verbindungen, Dienste), System (Sicherung, Updates, Module, Sicherheit). Die Gruppe „Betrieb“ entfällt, die Seite „Praxis“ heißt „Praxisdaten“. Menüwege in allen Hinweistexten angepasst. Sortieren per Ziehen bleibt je Abschnitt.
+- **Suche in der Seitenleiste (Entwurf A):** Feld oben (Strg + K), Ergebnisse darunter in drei Gruppen: Seiten, Einstellungen (auch Reiter und einzelne Einstellungen, z. B. „Papierbreite Bondrucker“, „IBAN“, „Passwortregeln“) und Vorgänge. Für Vorgänge führt der Treffer in die Suche des jeweiligen Moduls (Kasse, Signatur, Fax, QM) – die Basis selbst kennt keine Patientendaten und durchsucht deshalb keine Vorgänge. Pfeiltasten wählen, Enter öffnet, Esc schließt.
+- **Offene Einrichtungspunkte nachvollziehbar (Entwurf A mit Zahl):** Statt des blauen Punkts steht in der Seitenleiste die **Anzahl** der offenen Punkte. Auf der betroffenen Seite nennt ein Kasten „Auf dieser Seite noch offen (N)“ jeden Punkt mit Erklärung; „Zeigen“ springt an die Stelle (richtiger Reiter, Abschnitt klappt auf und ist blau umrandet), „Erledigt“ bestätigt Handpunkte direkt dort und führt auf die Seite zurück. Ziele einiger Punkte genauer (Netzwerkspeicher → Verbindungen/Netzwerkspeicher, Schlüsselblatt und NAS-Schnappschüsse → Abschnitt der Sicherung).
+  - Gilt für die Seiten der Basis. Bei Modulen zeigt die Zahl am Modulnamen, wie viele Punkte in dessen Einstellungen offen sind; den Kasten gibt es dort noch nicht.
+- Mit Tests und im Browser der Vorschau (erfundene Daten) geprüft, **nicht auf der VM**.
+
+## 0.22.0-beta.70
+
+- **Startseite: Karte „Mein Überblick“** (Wunsch des Nutzers, Entwurf A): Jede Person sieht nach der Anmeldung, was für sie ansteht, z. B. Dokumente im QM zu lesen oder zu vidieren, offene Aufgaben, überfällige Gerätewartungen. Rotes steht oben; ein Klick führt an die Stelle im Modul.
+- Dafür der neue Schalter `[web] hinweise = true` in `module.toml` (core_api 2): Die Startseite fragt solche Module im Browser mit `GET <pfad>/hinweise` ab (Format in `docs/MODUL-SCHNITTSTELLE.md`). Die Basis liest keine Daten der Module; Texte werden nie als HTML eingesetzt, Links nur in das meldende Modul. Module ohne den Schalter bleiben unverändert.
+- Mitgeliefert: neues Modul Tasks 0.1.0-beta.1 (Aufgabenlisten, Team-Tafel, Gerätebuch) und QM 0.1.0-beta.4 (meldet Hinweise). Symbol für Tasks in der Seitenleiste, lokale Vorschau und Bildschirmfotos um Tasks erweitert.
+- Urlaub erscheint noch nicht im Überblick (dafür gibt es noch keine Daten in Praxisherz).
+- Mit Tests und im Browser mit nachgestellten Modulantworten geprüft, **nicht auf der VM**.
+
+## 0.22.0-beta.69
+
+- **Einheitliche Knöpfe (Entwurf A, Wahl des Nutzers am 28.11.2026):** neues Bauteil `.ib` in `core.css` (runder Symbolknopf, 34 px; `.ib.rot` für Löschen, `.ib.klein`) und **Löschen mit doppelter Absicherung** in `core.js`: Ein Knopf mit `data-loeschen="Frage"` zeigt beim ersten Klick an der Stelle „Wirklich löschen?“ mit ✓ und ✕; erst ✓ führt die Aktion aus (Formulare und Knöpfe mit eigenem Skript, auch per Tastatur, Esc bricht ab). Gilt für alle Module über den Rahmen der Basis.
+- Basis-Seiten: Entfernen/Trennen bei Verbindungen, Diensten, Druckern, Arbeitsplätzen und Passkeys fragen jetzt so nach.
+- Regeln in `docs/MODUL-GESTALTUNG.md` (Abschnitt „Knöpfe für Aktionen“).
+- Mit Tests geprüft; die Rückfrage selbst (JavaScript) im Vorschau-Browser, **nicht auf der VM**.
+
+## 0.22.0-beta.68
+
+- **Praxis → Öffnungszeiten → Regelmäßige Zeiten (Entwurf A, Wahl des Nutzers):** Zeiten dürfen frei getippt werden, z. B. „8-12, 13-16 uhr“, „8 bis 12 Uhr und 14.30–18 h“ oder „8-12/14-18“; beim Verlassen des Feldes schreibt die Seite sie einheitlich um („✓ umgeschrieben zu 08:00-12:00, 13:00-16:00“), Unlesbares wird sofort rot angemerkt. Der Server versteht dieselben Schreibweisen (auch ohne JavaScript).
+- Je Tag ein Knopf **„Kopieren“**: Zieltage anklicken, wahlweise mit Telefonzeiten, „Übertragen“; die übernommenen Zeilen sind markiert und werden mit „Speichern“ gespeichert.
+- Gleiche Regeln in `core.js` und `Zeiten::fenster` (Test `tests/core/test_zeiten_js.py`). `core.css`/`core.js` mit neuer Versionsnummer.
+- Mit Tests und in Chromium (Tippen, Umschreiben, Kopieren) geprüft, **nicht auf der VM**.
+
+## 0.22.0-beta.67
+
+- **Ärztlicher Bereitschaftsdienst jetzt unter Praxis → Öffnungszeiten** (neuer Reiter „Bereitschaftsdienst“, Wunsch des Nutzers): Einträge jede Woche gleich, an Feiertagen oder an einem Datum (ersetzt an diesem Tag alle anderen), „Bis“ früher als „Von“ = über Nacht; Praxis aus den Vertretungspraxen; Hinweis unter der Karte (Vorgabe „Ärztlicher Bereitschaftsdienst: 116 117“, leer = keiner). Dienste an vergangenen Tagen fallen nach einer Woche weg. Eine Praxis, die beim Bereitschaftsdienst steht, lässt sich nicht löschen.
+- Die Verbindung `zeiten` enthält dazu `dienste` (wann, datum, von, bis, praxis) und `notdienst`; das Modul Homepage zeigt daraus die Öffnungszeiten-Karte.
+- Mitgeliefert: Modul Homepage 0.1.0-beta.6. Bildschirmfoto „bereitschaftsdienst“ und README ergänzt.
+- Mit Tests und in der lokalen Vorschau geprüft, **nicht auf der VM**.
+
+## 0.22.0-beta.66
+
+- **Praxis → Server (Entwurf B):** Reiter Name | Zustand | Neustart (`?bereich=`). „Zustand“ zeigt die Kacheln des Server-Zustands (wie auf der Startseite), „Neustart“ die beiden Knöpfe „Dienste neu starten“ und „Server neu starten“.
+- **Alle Seiten 1400 px breit** (Wunsch des Nutzers): auch Basis-Seiten ohne Knopfleiste (vorher 940 px); Fax und Terminzettel ebenfalls.
+- **Seitenleiste:** Auch die Einträge unter „Praxis“ und „Betrieb“ lassen sich wie die Anwendungen per Ziehen oder Alt + Pfeil sortieren; die Reihenfolge merkt sich der Browser je Gruppe (`localStorage` `kienzle.menu.reihe.<gruppe>`).
+- Mit Tests und im Browser der Vorschau geprüft, **nicht auf der VM**.
+
+## 0.22.0-beta.65
+
+- **Vertretungspraxen gibt es nur noch unter Praxis → Öffnungszeiten** (Wunsch des Nutzers): Die Verbindung `zeiten` enthält jetzt die ganze Liste (`praxen` mit `id`, Name, Anschrift, Telefon, Zusatz); das Modul Homepage pflegt keine eigene mehr und wählt den Bereitschaftsdienst aus dieser Liste.
+- Mitgeliefert: Modul Homepage 0.1.0-beta.5 (Details in `modules/homepage/RELEASE.md`). Bildschirmfotos und Modul-Vorschau angepasst, Bild „homepage-praxen“ entfällt.
+- Nur mit Tests und in der lokalen Vorschau geprüft, nicht auf der VM.
+
+## 0.22.0-beta.64
+
+- Mitgeliefert: Modul Homepage 0.1.0-beta.4 mit Öffnungszeiten-Karte und Bereitschaftsdienst (Details in `modules/homepage/RELEASE.md`).
+- README, Bildschirmfoto „homepage-oeffnungszeiten“, Szenenliste des Videos und Modul-Vorschau (erfundene Öffnungszeiten für die Homepage) ergänzt; Testlauf um die Tests der Öffnungszeiten erweitert.
+- Am Server der Basis ändert sich nichts. Nur mit Tests und in der lokalen Vorschau geprüft, nicht auf der VM.
+
+## 0.22.0-beta.63
+
+Neues Design, dritter Teil (Entwürfe vom 28.11.2026):
+- **Mein Konto (B):** links Profil (Name mit Stift, Gruppen) und „Mein Arbeitsplatz“, rechts die Anmeldewege als Ausklappzeilen (E-Mail, Passwort, SMS-Code, Authenticator-App, Passkeys, Geräte); „Abmelden“ oben rechts.
+- **Praxis → Öffnungszeiten (A):** Reiter Kalender | Regelmäßige Zeiten | Feiertage | Vertretungspraxen mit Symbolen und „+ Schließung“ oben rechts im Seitenkopf.
+- **Startseite (A):** Titel „Guten Tag, <Vorname>“, breit; Einrichtung und Server-Zustand oben nebeneinander, die Module darunter.
+- **Praxis → T2med:** gleicher Seitenkopf wie alle anderen Seiten (eigene Klassen `basis-kopf`/`basis-reiter` entfallen).
+- Praxis → Server ist noch unverändert (noch kein Entwurf gewählt).
+- Mit Tests und im Browser der Vorschau (erfundene Daten) geprüft, **nicht auf der VM**.
+
+## 0.22.0-beta.62
+
+Neues Design, zweiter Teil (Entwürfe vom 28.11.2026):
+- **Praxis → Benutzer und Gruppen (C):** Benutzer als Liste (ganze Zeile öffnet den Benutzer, Gruppen als Marken, gesperrt/Einrichtung offen als Marke), darunter die Gruppen als Kacheln (Mitglieder, Module). Oben rechts „Benutzer anlegen“ und „Gruppe hinzufügen“. Eine Kachel öffnet nur diese Gruppe (`/verwaltung/gruppen?name=`), „Gruppe hinzufügen“ nur das Formular (`?neu=1`); nach dem Speichern zurück zur Liste.
+- **Praxis → Verbindungen (A):** Kacheln je Verbindung mit Zustand (eingerichtet, nicht eingerichtet, Fehler); ein Klick öffnet sie allein (`?v=mail|sms|letterxpress|uebersetzung|ablage|nutzung`), „Alle Verbindungen“ oben rechts führt zurück. Nach dem Speichern bleibt die Verbindung offen. Kachel T2med führt zu Praxis → T2med.
+- **Praxis → Arbeitsplätze (B, für Admins):** zuerst die Liste der eingerichteten PCs (Stand, Adresse, Version, „⋯“ mit Umbenennen und Entfernen), darunter eingeklappt Paket, Namen bekannt machen und „Von Hand einrichten“; „Arbeitsplatz einrichten“ oben rechts klappt das Paket auf. Ohne Anmeldung bleibt die Hilfeseite wie bisher.
+- **Praxis → Praxis (A):** Reiter Name und Anschrift | Konto | Steuer (`?bereich=`).
+- Mit Tests und im Browser der Vorschau (erfundene Daten) geprüft, **nicht auf der VM**.
+
+## 0.22.0-beta.61
+
+- **Google-Unternehmensprofil angebunden** (Praxis → Verbindungen → „Google-Unternehmensprofil“): Anmeldung wie bei Gmail mit dem eigenen Google-Zugang der Praxis (Desktop-App, Berechtigung `business.manage`, Code aus der Adresszeile), danach Standort wählen. Übertragen werden die **Öffnungszeiten** (Sprechzeiten der Woche) und die **Schließ-, Feier- und Sondertage** der nächsten gut 13 Monate als Sonderzeiten, automatisch nach jeder Änderung unter Praxis → Öffnungszeiten (und beim ersten Öffnen der Seite an einem neuen Tag); dazu „Jetzt übertragen“ und „Standorte neu laden“. Eine leere Woche wird nie geschickt, damit bei Google nichts gelöscht wird. Vertretungen kennt Google nicht.
+- Öffnungszeiten: neuer Haken **„Google-Unternehmensprofil“** je Schließung/Sonderöffnung (bei verbundenem Google vorgewählt) und bei den Feiertagen; im Kopf der Seite steht das Ergebnis der letzten Übertragung.
+- **Voraussetzung bei Google:** Die Schnittstellen für Unternehmensprofile gibt Google nur auf Antrag frei (Profil seit mindestens 60 Tagen bestätigt, Website der Praxis; Kontaktformular „Application for Basic API Access“; Prüfung bis zu 14 Tage). Die Anleitung steht im Abschnitt.
+- Übertragung macht der root-Dienst `kienzle-verbindungen` (das Webinterface hat kein Netz); Zugangsdaten nur in `/etc/kienzle/verbindungen/konfiguration.json`, nie in der Anzeige.
+- Geprüft mit Tests (Google-Schnittstelle nachgestellt); **nicht mit echtem Google-Konto, nicht auf der VM geprüft.**
+
+## 0.22.0-beta.60
+
+Neues Design für weitere Seiten (Entwürfe vom 28.11.2026, Seitenkopf mit Reitern oben rechts wie bei Module/Updates):
+- **Betrieb → Sicherheit (A):** Reiter Firewall | Zugang | Passwörter | Protokoll (`?bereich=`), je Reiter ein Bereich; roter Zähler bei zu lockeren Passwortregeln oder unbestätigter Firewall.
+- **Betrieb → Sicherung (B):** Zustand oben (letzte Sicherung, Prüfung, Probe, Aufräumen), alles andere eingeklappt (Zeitplan, Schutz, Benachrichtigung, Aufbewahrung, Schlüsselblatt, Wiederherstellen, Einstellungen exportieren) mit Zustandsmarke; Reiter Sicherung | Protokoll (Einträge der Sicherung aus dem Protokoll), „Jetzt sichern“ oben rechts.
+- **Praxis → Dienste (A):** Liste wie bei den Modulen, „⋯“ mit Neues Geheimnis/Entfernen; „Dienst hinzufügen“ oben rechts öffnet das Formular (`?neu=1`). Seitentitel jetzt „Dienste“ wie in der Seitenleiste.
+- **Praxis → Drucker (A):** Reiter Drucker | Virtuelle Drucker | Zuordnung | Aufträge (Zähler offener Aufträge), Drehpfeil = Drucker suchen; echte Drucker als Liste mit „⋯“ (Testseite, Entfernen); Suchen, von Hand eintragen, Ablage-Ordner und Windows-Netz eingeklappt. Nach einer Aktion bleibt der Reiter offen.
+- Mit Tests und im Browser der Vorschau (erfundene Daten) geprüft, **nicht auf der VM**.
+
+## 0.22.0-beta.59
+
+- **Betrieb → Module neu (Entwurf B):** eine Liste statt Kacheln (Symbol, Name, Beschreibung, Version, Zustand mit Punkt, eine Pille „✓ aktuell ⟳“ bzw. „↑ Auf … aktualisieren“, „⋯“ mit Neustart und Entfernen). Oben ein Schalter „Automatische Updates“ und ein Hinweis „N Updates verfügbar“; noch nicht installierte Module eingeklappt unter „Weitere Module“. Die Knöpfe unten („Status der Dienste aktualisieren“, „Nach Modulen sehen“, „Automatische Updates …“) entfallen.
+- **Seitenkopf wie in den Modulen für Module und Updates:** rechts oben die Reiter „Module“ bzw. „Updates“ (mit rotem Zähler) und „Protokoll“ (`?ansicht=protokoll`) und ein runder Drehpfeil (nach Updates sehen). Beim Modul-Dienst erneuert „Nach Updates sehen“ jetzt auch den Zustand der Dienste.
+- Updates: „Kanal und Signaturprüfung“ und „Zurück auf eine frühere Version“ sind eingeklappt; das Protokoll steht im eigenen Reiter.
+- Für Basis-Seiten: `V::page(…, ['werkzeuge' => …])` mit `V::reiter()` und `V::drehpfeil()` setzt den Seitenkopf und macht die Seite 1400 px breit; Rückmeldungen (`flash`) erscheinen unter dem Seitenkopf. `docs/MODUL-GESTALTUNG.md` ergänzt. (Praxis → T2med nutzt noch eigene Klassen `basis-kopf`/`basis-reiter`; beides wird beim Umbau der übrigen Seiten zusammengeführt.)
+- Mit Tests und im Browser der Vorschau (erfundene Daten) geprüft, **nicht auf der VM**.
+
+## 0.22.0-beta.58
+
+- Ende-zu-Ende-Prüfung mit nginx: Die Seitenprüfungen lasen die Antwort mit `grep -q` aus einer Pipe; bei großen Seiten (Druckerseite) bricht `curl` dann mit einem Schreibfehler ab, und die Prüfung meldete einen Fehler, obwohl der Text da war. Jetzt wird die ganze Ausgabe gelesen. Am Programm ändert sich nichts. Sicherung, Servername und Drucker liefen im Container bereits durch.
+
+## 0.22.0-beta.57
+
+- **Seitenleiste:** Die Gruppe „Einrichten“ gibt es nicht mehr. „Server“ und „Arbeitsplätze“ stehen jetzt unter „Praxis“, dazu neu „T2med“ (Wunsch des Nutzers). Alle Menüwege in Texten heißen entsprechend „Praxis → Server/Arbeitsplätze/T2med“.
+- **Neue Seite Praxis → T2med** (`/verwaltung/t2med`) mit einer Leiste oben wie in den Modulen: Reiter „FHIR-Verbindung“ (Adresse, API-Schlüssel, Zertifikat, Prüfen – bisher unter Praxis → Verbindungen), „GDT“ (Anleitung für „Akte öffnen“ mit Importdatei `C:\Praxisherz\GDT\AUFRUFi.gdt`, Feldern der Datei und Liste der Arbeitsplätze mit Agent) und „Funktionsleiste“ (Drittanbieter-Zugriff und Knopf in der T2med-Funktionsleiste, Aufrufadressen aller Module). Unter Praxis → Verbindungen steht nur noch ein Verweis.
+- **Fehler behoben:** Unter Praxis → Server blieb das Feld „Name des Servers“ leer, wenn der Server einen Namen ohne Endung hat (z. B. `praxisherz`, so bei der Erstinstallation). Ursache: `substr($name, 0, -0)` ergibt einen leeren Text. Außerdem zeigt die Seite jetzt alle Adressen, unter denen Praxisherz gerade erreichbar ist.
+- Mit Tests geprüft (`tests/php/server.php`, `verbindungen.php`, `starter.php`) und als Bild aus der Testumgebung angesehen; nicht auf der VM und nicht mit T2med geprüft (GDT-Gerät in T2med: Menüname nicht geprüft).
+
+## 0.22.0-beta.56
+
+- Dokumentation: `docs/MODUL-GESTALTUNG.md` beschreibt jetzt zentral Seitenbreite, Seitenkopf (Titel, Knopfleiste mit Symbolen, Zähler, Einstellungen zuletzt), Symbole und Meldungen für alle Module. Am Programm ändert sich nichts.
+
+## 0.22.0-beta.55
+
+- **Neu: Praxis → Öffnungszeiten** (Wunsch des Nutzers: zentrale Verwaltung in der Basis, Entwurf B mit dem Feiertagsteil aus A).
+  - Links ein Monatskalender (geschlossen rot, Feiertag gelb, Sonderöffnung blau; Tag anklicken öffnet den Eintrag oder legt eine Schließung an) und „Als Nächstes“, rechts das Bearbeiten: Art (Urlaub, Fortbildung, Geschlossen, Sonderöffnung), Von/Bis, Bezeichnung, **Vertretung je Zeitraum** (mehrere Zeilen, auch je Tag eine andere Praxis), zusätzlicher Hinweis, „Wo erscheint es?“ (Homepage, Telefonansage) und die fertige Ansage („So hört es der Anrufer“) sowie der Satz für die Homepage.
+  - **Regelmäßige Zeiten:** Sprechzeiten und getrennt pflegbare Telefonzeiten je Wochentag (leer = wie Sprechzeiten).
+  - **Feiertage** je Bundesland ohne Internet berechnet (Ostern, Buß- und Bettag usw.), einzeln an- und abwählbar; die Wahl gilt jedes Jahr. Gesetzliche Feiertage sind vorgewählt; regionale (z. B. Fronleichnam in Sachsen, Mariä Himmelfahrt in Bayern), Rosenmontag, Heiligabend, Silvester und Brückentage zum Anhaken. Schalter für Ansage am Telefon und Ankündigung auf der Homepage.
+  - **Vertretungspraxen** als eigene Liste (Name, Anschrift, Telefon, Zusatz); eine Praxis in einer kommenden Schließung lässt sich nicht löschen.
+- **Neues Recht der Basis „Öffnungszeiten pflegen“** (`core:zeiten`), in der Gruppe MFA vorgewählt (Admin und Arzt ohnehin). Ohne Basis-Admin zeigt die Seitenleiste unter „Praxis“ nur „Öffnungszeiten“. Rechte-Matrix beim Benutzer und bei den Gruppen mit Abschnitt „Praxisherz (Basis)“.
+- **Neue Verbindung `zeiten`** für Module (`[[connections]] id = "zeiten"`, Aufbau in `docs/MODUL-SCHNITTSTELLE.md`): Die Basis rechnet Wochenzeiten, kommende Schließungen und die gewählten Feiertage der nächsten drei Jahre mit fertigen Texten aus und lässt sie vom Dienst `kienzle-verbindungen` an die Module verteilen (nach jeder Änderung, sonst beim ersten Öffnen der Seite an einem neuen Tag). Erste Nutzer: Homepage und Telefon.
+- Google-Unternehmenseintrag ist noch nicht angebunden (geplant als zweiter Schritt unter Praxis → Verbindungen).
+- Geprüft mit Tests (`tests/php/zeiten.php`, `tests/core/test_zeiten.py`); **nicht auf der VM und nicht im echten Browser geprüft.**
+
+## 0.22.0-beta.54
+
+- Ende-zu-Ende-Prüfung mit echtem nginx (`tests/integration/nginx.sh`, Container Ubuntu 26.04 auf GitHub) auf den heutigen Stand gebracht: Sie erwartete auf der Update-Seite und der Modulseite noch Texte einer älteren Gestaltung. Seit dem Test der Start-ISO war der Container-Lauf vorher abgebrochen, deshalb fiel das nicht auf. Am Programm ändert sich nichts.
+- Die Prüfung läuft nur unter Ubuntu 26.04 (Installer); hier nicht ausführbar, das Ergebnis zeigt der Lauf auf GitHub.
+
+## 0.22.0-beta.53
+
+- Prüfung auf GitHub: Nach beta.52 lief der Ubuntu-26.04-Container weiter und scheiterte an zwei Tests des Sprachmenüs (Kokoro-Installer prüft `ensurepip`). Das Paket `python3-venv` steht jetzt in der Paketliste des Containers. Am Programm ändert sich nichts.
+- Lokal mit allen Tests geprüft; ob der Container-Lauf ganz grün wird, zeigt der nächste Lauf auf GitHub.
+
+## 0.22.0-beta.52
+
+- Prüfung auf GitHub: Der Testlauf im Ubuntu-26.04-Container brach seit dem Test der Start-ISO ab („No module named 'yaml'“). Das Paket `python3-yaml` steht jetzt in der Paketliste beider Testläufe. Am Programm selbst ändert sich nichts.
+- Lokal mit allen Tests geprüft; ob der Container-Lauf auf GitHub grün wird, zeigt der nächste Lauf.
+
+## 0.22.0-beta.51
+
+- Bildschirmfotos: Die Seiten der Basis (Start, Benutzer, Gruppen, Einrichtung, Starter) zeigen jetzt auch das Modul Homepage im Menü und bei den Rechten (`scripts/bildschirmfotos.php`); Bilder neu erzeugt.
+- Nur Bildwerkzeuge und Bilder, keine Änderung am Server. In der lokalen Vorschau erzeugt, nicht auf der VM.
+
+## 0.22.0-beta.50
+
+- **Alte Verweise aufgeräumt (Wunsch des Nutzers): Der Praxisherz-Agent ist der Hauptweg, Handanleitungen bleiben eingeklappt als Notweg.**
+- Einrichtungs-Überblick: Die drei Handpunkte am PC („Zertifizierungsstelle eingerichtet“, „Virtuelle Drucker eingerichtet“, „Arbeitsplatz-Starter der Module neu installiert“) sind ein Punkt „Praxisherz-Agent auf allen Arbeitsplätzen installiert (Starter, Zertifikat, Drucker)“ mit der Zahl der angemeldeten Arbeitsplätze. Ohne Modul mit T2med-Start bleibt nur der Punkt zum Zertifikat. Ein früher bestätigter Starter-Punkt gilt weiter als erledigt.
+- Seite Einrichtung, Arbeitsplätze, Servername, Installer und Anleitung im Paket (LIESMICH) verweisen auf das Paket bzw. den Agent; LIESMICH nennt `install-drucker.ps1` als Notweg, falls die Drucker fehlen, und den T2med-Menüpunkt „Drittanbieter-Zugriffe verwalten → Neue URL hinzufügen“.
+- Menüwege in Texten wie in der Seitenleiste: „Einrichten → Server/Arbeitsplätze“, „Praxis → Praxis/Benutzer und Gruppen/Drucker/Verbindungen/Dienste“, „Betrieb → Sicherung/Updates/Module/Sicherheit“, „Startseite → Einrichtung“ statt „Verwaltung → …“.
+- Entfernt: Weiterleitung des alten Kasse-Starters ohne Modulangabe (`data-starter`, `Modules::starterPath`; alle Module senden `&m=`), Symbol des nicht mehr vorhandenen Menüpunkts `/verwaltung/arbeitsplaetze`, Stil für den alten Abmelden-Link in der Leiste (`core.css?v=42`, `core.js?v=8`).
+- Start-ISO heißt jetzt `praxisherz-start.iso`, vorbelegter Servername in Doku und Kommentaren `praxisherz`. Video: Titelbild mit Herz statt „K“.
+- Doku (README, ARCHITEKTUR, INSTALLATION, VM-TEST mit neuem Abschnitt zum Agent, MODULE-TOML, MODUL-SCHNITTSTELLE) auf den aktuellen Stand; Bildschirmfotos neu erzeugt.
+- Mit Tests geprüft. Nicht auf der VM, nicht unter Windows geprüft.
+
+## 0.22.0-beta.49
+
+- Neues Modul **Homepage** (`modules/homepage`, 0.1.0-beta.1) wird mitgeliefert: Mitteilungen (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf die WordPress-Homepage der Praxis, mit Plugin „Praxisherz-Hinweise“. Details in `modules/homepage/RELEASE.md`.
+- Globus-Symbol für das Modul „Homepage“ in Seitenleiste und Startseite.
+- Lokale Vorschau (`scripts/modul-vorschau`) und Bildschirmfotos um die Homepage erweitert.
+- Mit Tests geprüft. Nicht auf der VM geprüft.
+
+## 0.22.0-beta.48
+
+- **README und Bilder aktualisiert:** Übersicht aller Module mit Stand und Funktionen (Kasse, Terminzettel, Signatur, Qualitätsmanagement, Telefon, Fax), neue Abschnitte und Bilder für Telefon (Vorgänge, Statistik, Anlage), Fax (Senden, Eingang) und den Signatur-Editor; alle vorhandenen Bilder neu erzeugt. Das Erklärvideo bekommt die neuen Szenen (`scripts/video-bauen.py`).
+- Bildschirmfotos: Die Seiten der Basis zeigen jetzt die echten Module (Menü, Rechte, Gruppen, Starter) statt des Beispielmoduls; die Modul-Vorschau (`scripts/modul-vorschau/`) kann Fax und Telefon mit erfundenen Daten (`init-fax-telefon.php`), die Signatur zeigt eine erfundene Live-Ansicht des Pads.
+- Nur Dokumentation und Werkzeuge für Bilder, keine Änderung am Server. Bilder mit Chromium in der lokalen Vorschau erzeugt, nicht auf der VM.
+
+## 0.22.0-beta.47
+
+- **Fehler behoben (Nutzer-Meldung): Webinterface ließ sich nach dem Update auf beta.46 nicht anpassen.** nginx lehnte die Konfiguration ab („fastcgi_busy_buffers_size must be less than the size of all fastcgi_buffers minus one buffer“), weil beta.46 in der Anmeldeprüfung `/_auth/` nur `fastcgi_buffer_size 32k` vergrößert hatte. Jetzt passen die Puffer zusammen (`fastcgi_buffers 8 32k`). Die alte Konfiguration blieb bis dahin aktiv; Module, die die Personenliste brauchen (QM: Vorlegen), gehen erst mit diesem Stand.
+- Neuer Test: Die erzeugte Konfiguration aller Module wird mit echtem `nginx -t` geprüft (fängt genau diesen Fehler); nginx gehört jetzt zu den Paketen der Testläufe auf GitHub.
+- Mit Tests geprüft (nginx 1.24 in der Testumgebung). Nicht auf der VM geprüft.
+
+## 0.22.0-beta.46
+
+- **Neu für Module: Personenliste (`[web] personen = true`, core_api 2).** Ein Modul, das es in `module.toml` anfordert, bekommt mit jeder Anfrage die aktiven Konten mit Zugang zu diesem Modul: Anmeldename, Anzeigename, Gruppen (Rollen) und Rechte im Modul (Kopfzeile `X-Kienzle-Personen` bzw. `KIENZLE_PERSONEN`, PHP `$k->personen()`). Keine E-Mail-Adressen, keine Rechte in anderen Modulen; die Liste wird 30 Sekunden zwischengespeichert. Erster Nutzer: Qualitätsmanagement (Dokumente an die Gruppe „MFA“ vorlegen). Andere Module bekommen die Kopfzeile nicht.
+- nginx: größerer Puffer für die Antwort der Anmeldeprüfung (`fastcgi_buffer_size 32k` in `/_auth/`), damit Menü und Personenliste sicher hineinpassen. Wirkt nach dem nächsten Erzeugen der nginx-Konfiguration (Update bzw. `install.sh`).
+- Symbol für das Modul „Qualitätsmanagement“ in Seitenleiste und Startseite.
+- Fehler behoben: Die in beta.45 angelegte `core/client/starter/.gitignore` brach den Bau des Basis-Releases (Punktdateien sind im Archiv nicht erlaubt; Test `test_bauen_und_signieren`). Die Regel steht jetzt in der obersten `.gitignore`.
+- Geprüft mit Tests (Weitergabe nur an anfordernde Module, Prüfung der Liste im PHP-Helfer, nginx-Vorlage, Manifest). **Nicht auf der VM geprüft.**
+
+## 0.22.0-beta.45
+
+- Gleicher Inhalt wie beta.44, ohne eine versehentlich mitgelieferte Programmdatei im Archiv. Die Vorabversion beta.44 bitte auf GitHub löschen (Release und Tag `core-v0.22.0-beta.44`).
+
+## 0.22.0-beta.44
+
+- **Keine Übergänge von „Kienzle“ mehr** (Wunsch des Nutzers): T2med-Aufrufe nur noch `praxisherz-…://` (die früheren `kienzle-…://` werden nicht mehr eingerichtet und vom Starter abgelehnt), kein früherer Programmname `kienzle-starter-…` für ältere Agenten, keine Ordner `C:\Kienzle` (GDT, Programm, Daten), keine alte Druckermarke „Kienzle-Suite“, keine alten Autostart- und Aufgabeneinträge, keine Ausweichsuche des Updaters und der Start-ISO nach dem früheren Repository-Namen. Zertifikate neuer Installationen heißen „Praxisherz“.
+- Agent 2.4.0. **Bestehende PCs:** einmal `Praxisherz-Setup.exe` neu ausführen; in T2med die Aufrufadressen auf `praxisherz-…://` umstellen (Verwaltung → Verbindungen → T2med) und beim GDT-Gerät `C:\Praxisherz\GDT\AUFRUFi.gdt` eintragen.
+- Mit Tests geprüft, nicht unter Windows und nicht auf der VM.
+
+## 0.22.0-beta.43
+
+- Neu veröffentlicht nach dem Bereinigen der Git-Geschichte (gleicher Inhalt wie die vorige Vorabversion). Die vorigen Vorabversionen bitte auf GitHub löschen.
+
+## 0.22.0-beta.42
+
+- Neue Verbindung **Übersetzung (DeepL)** unter Verwaltung → Verbindungen: Schlüssel der DeepL API Free (endet auf „:fx“) oder Pro, „Schlüssel prüfen“ zeigt die genutzten Zeichen des Monats. Module melden sie mit `[[connections]] id = "uebersetzung"` an (zuerst die Signatur für Sprachfassungen von Vorlagen). Mit Tests geprüft, nicht mit DeepL und nicht auf der VM.
+
+## 0.22.0-beta.41
+
+- **Fehler behoben (Nutzer-Meldung): Agent hing nach einem Neustart des PCs über 30 Minuten auf „wird aktualisiert“.** Scheiterte die Selbstaktualisierung (z. B. Laden dauerte länger als 20 Sekunden oder die alte Programmdatei ließ sich nicht austauschen), versuchte der Agent es alle 2 Sekunden erneut. Das Symbol zeigte dadurch dauerhaft den blauen Punkt, und der Grund stand nirgends. Jetzt: Laden darf bis zu 3 Minuten dauern; nach einem Fehlschlag wartet der Agent 10 Minuten bis zum nächsten Versuch; der Grund steht in `starter.log` und als gelbe Zeile „Aktualisierung“ im Statusfenster. Ist die frühere Programmdatei noch belegt, weicht der Agent auf einen eigenen Namen aus (wird beim nächsten Start aufgeräumt). Dauert eine Aktualisierung länger als 6 Minuten, zeigt das Symbol rot „Update hängt“ mit Hinweis statt endlos blau. Agent 2.3.13.
+- Der Farbpunkt am Taskleisten-Symbol und im Statusfenster ist größer und hat einen weißen Rand, damit die Farbe auch klein zu erkennen ist.
+- Mit Tests geprüft. **Nicht unter Windows geprüft.**
+
+## 0.22.0-beta.40
+
+- **Fehler behoben (Nutzer-Meldung): Drucker einrichten lief nach 3 Minuten in eine Zeitüberschreitung.** Abgleich mit dem bewährten Handskript `install-drucker.ps1`: gleiche Schritte, aber jeder Schritt, der bei einem festhängenden Druckspooler ewig warten kann (Spooler neu starten, Treiber, Anschluss, Drucker anlegen/umstellen), läuft mit eigener Frist. Hängt der Spooler, beendet der Agent ihn hart und startet ihn neu. Internetdrucken (DISM, als Systemdienst oft minutenlang) wird nur einmal eingeschaltet (`internetdrucken.ok`). Agent 2.3.12.
+- Mit Tests geprüft. **Nicht unter Windows geprüft.**
+
+## 0.22.0-beta.39
+
+- **Fehler behoben (Nutzer-Meldung): Taskleisten-Symbol hing („reagiert nicht“).** Das Fenster war nicht an einen festen Thread gebunden; Go konnte die Nachrichtenschleife auf einen anderen Thread verlegen, danach kamen keine Fensternachrichten mehr an. Jetzt `runtime.LockOSThread()` (Agent 2.3.11).
+- Mit Tests geprüft. **Nicht unter Windows geprüft.**
+
+## 0.22.0-beta.38
+
+- **Fehler behoben: Beim Setup blieb das PowerShell-Fenster leer** und schloss sich bei einem Fehler sofort. Das Setup startet die Einrichtung jetzt mit sichtbarem Fenster; bei einem Fehler bleibt es offen („FEHLER: …“), das Protokoll steht in `%TEMP%\praxisherz-einrichtung.log` (Agent 2.3.10).
+- **Einrichten → Server:** Der heutige Servername wird wieder angezeigt, auch mit einer Endung, die nicht in der Auswahl steht (z. B. eigene Domain; erscheint als „(bisher)“).
+- **Einrichten → Arbeitsplätze:** statt der Adressliste ein Verweis auf **Verwaltung → Verbindungen → T2med**. Dort stehen jetzt alle Aufrufadressen aller Module (neue Schreibweise, frühere funktioniert weiter).
+- Sichtbares „Kienzle“ entfernt: GDT-Ordner im Hilfetext `C:\Praxisherz\GDT`, Druckerbeschreibungen und Druckermodell „Praxisherz …“ (bestehende Warteschlangen werden weiter erkannt).
+- Mit Tests geprüft. **Nicht unter Windows und nicht auf der VM geprüft.**
+
+## 0.22.0-beta.37
+
+- **Fehler behoben (Nutzer-Meldung): Agent meldete „agent.json fehlt … C:\ProgramData\Praxisherz“.** Lagen im neuen Ordner schon Einstellungen, der Zugang des Agents aber nur im früheren Ordner „Kienzle“ (z. B. Paket nicht bis zum Ende gelaufen), suchte der Agent im neuen. Jetzt gilt der Ordner, in dem der Zugang liegt (Agent 2.3.9).
+- Taskleisten-Symbol und Statusfenster zeigen das Herz statt „K“.
+- Mit Tests geprüft. **Nicht unter Windows geprüft.**
+
+## 0.22.0-beta.36
+
+- **Windows: `Praxisherz-Setup.exe`** (Einrichten → Arbeitsplätze): eine Datei, Doppelklick, Windows fragt nach Administratorrechten, dann läuft die Einrichtung im eigenen Fenster. Technisch das Starterprogramm mit angehängtem Paket (entpackt in einen Temp-Ordner, der danach gelöscht wird). Das ZIP-Paket gibt es weiter. Ohne kostenpflichtige Code-Signatur warnt Windows beim ersten Start („Weitere Informationen“ → „Trotzdem ausführen“).
+- **Deinstallieren:** Die Einrichtung trägt „Praxisherz-Agent“ unter Windows-Einstellungen → Apps ein. „Deinstallieren“ entfernt Aufgabe, Symbol, Autostart, Aufrufe aus T2med, Zertifikat und Ordner; die virtuellen Drucker nur nach Rückfrage (j/n). Den Eintrag des PCs auf dem Server löscht ein Admin unter Arbeitsplätze.
+- Agent/Starter 2.3.8 mit Setup-Modus (`setup.go`, `setup_windows.go`).
+- Mit Tests geprüft (Setup-Datei, Entpacken mit Pfadprüfung). **Nicht unter Windows geprüft.**
+
+## 0.22.0-beta.35
+
+- **Überall „Praxisherz“ statt „Suite“** in Oberfläche, Hinweisen und Anleitungen; die Seite während einer Aktualisierung („Einen Moment bitte“) sagt „Praxisherz wird gerade aktualisiert“. Auf einem Server erscheint das erst nach diesem Update (die Seite kommt sonst noch aus dem alten Stand).
+- **Arbeitsplatz-Paket:** ZIP `praxisherz-starter-<system>.zip`, Programm `praxisherz-starter(.exe)`, Windows-Aufgabe „Praxisherz-Agent“, Autostart-Eintrag „Praxisherz“, Taskleisten-Knopf „Praxisherz öffnen“. Beim nächsten Ausführen des Pakets werden die alte Aufgabe „Kienzle-Agent“ und die alten Ordner entfernt.
+- Agent 2.3.8: Ältere Agenten finden die neue Fassung unter ihrem früheren Namen `kienzle-starter-…` und aktualisieren sich selbst; die Aufgabe wird unter beiden Namen gefunden.
+- Mit Tests geprüft. **Nicht unter Windows/macOS/Linux-Arbeitsplätzen, nicht auf der VM geprüft.**
+
+## 0.22.0-beta.34
+
+- **Ordner, die man sieht, heißen jetzt „Praxisherz“:**
+  - „Akte öffnen“: GDT-Datei in `C:\Praxisherz\GDT\AUFRUFi.gdt` (in T2med beim GDT-Gerät „Telefonaufruf“ umstellen). Solange `C:\Kienzle\GDT` besteht, schreibt der Agent die Datei zusätzlich dorthin; nach dem Umstellen in T2med den Ordner `C:\Kienzle` löschen.
+  - Windows: Programm in `C:\Program Files\Praxisherz`, Daten in `C:\ProgramData\Praxisherz`. Beim nächsten Ausführen des Pakets zieht der PC um und entfernt die alten Ordner „Kienzle“. Bis dahin läuft der Agent aus den alten Ordnern weiter.
+  - macOS: `~/Applications/Praxisherz-Starter.app` und `~/Library/Application Support/Praxisherz-Starter` (alte „Kienzle-Starter“ werden entfernt); Linux: `~/.local/share/praxisherz-starter`.
+  - NAS: Vorbelegung des Sicherungsordners `praxisherz-sicherung` (bestehende Ziele behalten ihren Ordner), Testdatei `praxisherz-verbindungstest-….txt`, Beispieladresse `…/praxisherz`.
+  - Downloads: Zertifikat `praxisherz-ca.crt`, Einstellungs-Export `praxisherz-einstellungen-….kse` (ältere `kienzle-einstellungen-….kse` lassen sich weiter einspielen).
+- Agent/Starter: wählt den Datenordner „Praxisherz“, sonst den früheren „Kienzle“ (PCs von vorher).
+- Unverändert (intern): geplante Aufgabe „Kienzle-Agent“, Programmname `kienzle-starter.exe`, Ordner und Dienste auf dem Server.
+- Mit Tests geprüft. **Nicht unter Windows/macOS, nicht auf der VM und nicht mit T2med geprüft.**
+
+## 0.22.0-beta.33
+
+- **Umzug des Repositorys nach `hau-si/praxisherz` vorbereitet.** Der Web-Updater (Verwaltung → Updates) und die Start-ISO fragen zuerst `hau-si/praxisherz` und, solange es das noch nicht gibt, den früheren Namen `hau-si/kienzlesuite-2.0`. Nach der Umbenennung auf GitHub funktionieren Updates also ohne weiteren Schritt; GitHub leitet zusätzlich den früheren Namen weiter.
+- Anleitungen (Installation, VM-Test) nennen die neue Adresse.
+- Mit Tests geprüft (Rückfall auf den früheren Namen). **Nicht auf der VM und nicht gegen das echte GitHub geprüft.**
+
+## 0.22.0-beta.32
+
+- **Neue Aufrufadressen aus T2med:** `praxisherz-kasse://`, `praxisherz-signatur://`, `praxisherz-telefonverzeichnis://` (Seite Einrichten → Arbeitsplätze zeigt sie). Die früheren Adressen `kienzle-…://` richtet die Basis an jedem Arbeitsplatz weiter mit ein; bestehende Einträge in T2med funktionieren also weiter und können nach und nach umgestellt werden.
+- Agent/Starter 2.3.7 kennt beide Schreibweisen. Ältere Agenten bekommen nur die früheren Adressen, bis sie sich selbst aktualisiert haben (sie würden die neuen sonst ablehnen).
+- `module.toml`: Startschemata heißen jetzt `praxisherz-<name>`; `kienzle-<name>` gilt weiter, beide zählen als dasselbe Schema.
+- **Neuer Servername bei Neuinstallation:** Vorschlag `praxisherz` **ohne Endung** (Verwaltung → Server: neue Wahl „ohne Endung“, die anderen Endungen bleiben wählbar), Rechnername der Start-ISO `praxisherz`. Der Name muss im Router/DNS der Praxis bekannt sein (FRITZ!Box meist von selbst). Bestehende Server behalten ihren Namen; ein späterer Wechsel auf einen Namen ohne Endung braucht eine neue Zertifizierungsstelle (Häkchen auf der Seite Server).
+- Reihenfolge beim Update: erst die Basis, dann die Module (eine ältere Basis lehnt Module mit `praxisherz-…`-Adressen ab).
+- Mit Tests geprüft. **Nicht auf der VM, nicht unter Windows und nicht mit T2med geprüft.**
+
+## 0.22.0-beta.31
+
+- **Neuer Name: „Praxisherz – freie Software für die Arztpraxis“** (vorher Kienzle-Suite; Wunsch von T2med nach einem unterscheidbaren Namen).
+- Oben links steht jetzt das Herz-Symbol statt des Buchstabens. Agent und Starter heißen in Texten „Praxisherz-Agent“ bzw. „Praxisherz-Starter“.
+- Interne Namen bleiben vorerst gleich, damit bestehende Installationen ohne Neueinrichtung weiterlaufen: Ordner und Dienste (`kienzle-…`, `/opt/kienzle`), die geplante Aufgabe „Kienzle-Agent“ unter Windows, die Programmordner am PC, die Aufrufadressen aus T2med (`kienzle-kasse://` usw.), Druckerkennungen und Zertifikatsfelder.
+- Ersetzt 0.22.0-beta.30 (Zwischenstand mit anderem Namen, bitte nicht verwenden).
+- Mit Tests geprüft. **Nicht auf der VM und nicht unter Windows geprüft.**
+
+## 0.22.0-beta.29
+
+- Verwaltung → Verbindungen → T2med: Hinweise auf den T2med-Demo-Schlüssel entfernt. Jede Praxis trägt ihren eigenen API-Schlüssel ein; ohne Schlüssel verbinden sich die Module nicht mit T2med.
+- Mit Tests geprüft. **Nicht auf der VM geprüft.**
+
+## 0.22.0-beta.28
+
+- Modul-Schnittstelle: neuer Abschnitt **„Patientenübergabe zwischen Modulen“** (`docs/MODUL-SCHNITTSTELLE.md`). Ein Patient mit T2med-Zugang geht über den gemeinsamen Austauschordner an ein anderes Modul (Datei `uebergabe-<ziel>/<code>.json`, höchstens 5 Minuten, einmalig, im selben Tab). Nur Dokumentation.
+
+## 0.22.0-beta.27
+
+- **Fehler behoben: Das Statusfenster des Symbols in der Taskleiste konnte beim Klick auf einen Knopf komplett hängen bleiben** (Nutzer-Meldung: „bei Neustart des PC und dann Klick auf Tray-Icon öffnet sich das Statusfenster, dieses hängt sich aber bei Klick darauf ganz oft komplett auf“). Alle Knöpfe des Fensters (Suite öffnen, Drucker prüfen, Protokoll, Alte Drucker entfernen) schrieben Dateien oder starteten Programme (Browser, `notepad.exe`) bisher direkt im Fenster-Thread; läuft `CreateProcess` oder ein Dateizugriff dabei einmal langsam (z. B. weil der Virenscanner kurz nach dem Hochfahren jede neue Datei und jedes gestartete Programm prüft), blockiert das die ganze Nachrichtenschleife des Fensters – es reagiert dann auf nichts mehr, bis der Scan durch ist, und wirkt „komplett aufgehängt“. Diese Aktionen laufen jetzt in einem eigenen Hintergrund-Thread; das Fenster bleibt dabei immer reagierfähig (die Win32-Aufrufe selbst macht weiterhin nur der Fenster-Thread, der Hintergrund-Thread meldet nur sein Ergebnis zurück). Die Rückfrage „Alte Drucker entfernen?“ bleibt bewusst wartend (soll eine Antwort abwarten), nur das Schreiben danach ist jetzt asynchron.
+- Programmversion 2.3.6. Geprüft mit Tests und Kreuz-Kompilierung für Windows. **Nicht auf einem echten Windows-PC geprüft** – die genaue Ursache des Hängens (vermutlich ein langsamer `CreateProcess`-/Dateizugriff kurz nach dem Hochfahren) ließ sich in dieser Sitzung nicht nachstellen.
+
+## 0.22.0-beta.26
+
+- **Fehler behoben: „Alte Drucker entfernen“ hängte den Agent trotz Frist weiter auf, Drucker blieben unentfernt** (Nutzer-Meldung: „bei Klick auf alte Drucker entfernen kommt jetzt die Nachfrage, bei Klick auf ja entfernen hängt sich der Agent wieder auf, Drucker sind nicht entfernt“). Die 90-Sekunden-Frist aus beta.23 schützte nur den Dienst-Prozess als Ganzes; `Remove-Printer` selbst konnte weiter unbegrenzt in Windows hängen bleiben, sodass innerhalb der Frist kein einziger Drucker entfernt wurde. Nach dem manuell bewährten Vorgehen (`install-windows.ps1`/„Gelöst“ in AGENTS.md: erst den Druckspooler neu starten, dann Drucker entfernen) startet `drucker-agent.ps1` beim Entfernen jetzt zuerst den Spooler-Dienst neu und entfernt danach jeden Drucker einzeln in einem eigenen Hintergrundauftrag mit eigener 20-Sekunden-Frist: Hängt ausgerechnet einer (z. B. noch ein Druckauftrag in seiner Warteschlange), werden die übrigen trotzdem entfernt, statt dass alles stehen bleibt. Die äußere Frist des Dienstes wurde dafür auf 180 Sekunden angehoben.
+- Programmversion 2.3.5. Geprüft mit Tests und Kreuz-Kompilierung für Windows. **Nicht auf einem echten Windows-PC geprüft** – insbesondere nicht, ob der Spooler-Neustart und die Einzel-Frist je Drucker den konkreten Hänger beheben.
+
+## 0.22.0-beta.25
+
+- Gestaltungsregel der Module ergänzt (`docs/MODUL-GESTALTUNG.md`): Entfernen als Mülltonne, Klick auf Name oder T2med-Etikett öffnet die Akte, Umschalter für zwei Arbeitsflächen (Kasse: „T2m-Rechnung“ | „IGeL“), der Name hat Vorrang. Nur Dokumentation.
+
+## 0.22.0-beta.24
+
+- **Fehler behoben:** In der Patientenkarte ließen sich Knöpfe nicht ausblenden. In Signatur standen ohne Patient trotzdem „Zur Kasse“ und „Entfernen“. `core.css?v=39`.
+- In der Vorschau geprüft. **Nicht auf der VM geprüft.**
+
+## 0.22.0-beta.23
+
+- **Fehler behoben: Der Agent konnte sich beim Entfernen alter Drucker für immer aufhängen** (Nutzer-Meldung: „bei Klick auf Alte Drucker entfernen hängt sich der Agent auf“). Das Druckerskript (Einrichten, Prüfen auf alte Drucker, Entfernen) rief PowerShell bisher ohne jede Frist auf; bleibt dort `Remove-Printer` oder der Windows-Druckspooler hängen (z. B. bei einem festsitzenden Druckauftrag auf dem zu entfernenden Drucker – ein bereits bekanntes Verhalten dieses Druckspoolers, siehe „Gelöst“ weiter unten in dieser Datei), blockierte das den ganzen Dienst-Prozess unbegrenzt: Er fragte die Suite nicht mehr ab, status.json blieb stehen, der Arbeitsplatz wirkte insgesamt hängen geblieben. Das Druckerskript bekommt jetzt eine Frist von 90 Sekunden; läuft sie ab, wird der PowerShell-Prozess beendet und der Agent macht normal weiter (Fehlermeldung „Zeitüberschreitung … Windows-Druckerverwaltung antwortet nicht; Druckspooler-Dienst neu starten“ auf der Seite „Arbeitsplätze“). Betrifft alle drei Aufrufarten (Einrichten, Prüfen, Entfernen).
+- **Fehler behoben: Windows fragte bei jeder Anmeldung erneut, ob das Programm ausgeführt werden darf** (Nutzer-Meldung). Ursache: Das aus dem heruntergeladenen Paket kopierte `kienzle-starter.exe` behielt die Kennzeichnung „Datei stammt von einem anderen Computer“ (Zone.Identifier), die Windows beim Programmstart über die Taskleiste (`HKLM…\Run`, Symbol bei jeder Anmeldung) jedes Mal neu abfragt. `install-windows.ps1` entfernt die Kennzeichnung jetzt einmalig nach dem Einspielen (`Unblock-File`); dazu muss das Installationspaket einmal erneut ausgeführt werden (neues Paket von der Seite „Arbeitsplätze“ laden).
+- Programmversion 2.3.4. Geprüft mit Kreuz-Kompilierung für Windows; beides lässt sich in dieser Sitzung nicht automatisiert testen (kein Windows vorhanden, wie der übrige Agent, und `install-windows.ps1` hat ohnehin keine Tests). **Nicht auf einem echten Windows-PC geprüft** – insbesondere nicht, ob 90 Sekunden im Einzelfall für das Druckerskript reichen.
+
+## 0.22.0-beta.22
+
+- **Neu: Gestaltungsregel für Module** (`docs/MODUL-GESTALTUNG.md`): Patient oben als Karte, Vorgänge links, der Patient bleibt im Tab erhalten (auch beim Wechsel zwischen Modulen), Wechsel zwischen Modulen im selben Tab, alle Seiten 1400 px breit, Liniensymbole statt Emojis.
+- **Neu: Patientenkarte als Bauteil** in `core.css` (`.patient-karte`, `.pk-marke` mit Herz „T2med“ oder neutral, `.pk-text`, `.pk-knoepfe`, `.pk-knopf`, `.pk-weg`), zuerst genutzt von Kasse und Signatur. `core.css?v=38`.
+- Nur Oberfläche, mit Tests und in der Vorschau geprüft. **Nicht auf der VM geprüft.** Vor Kasse und Signatur aktualisieren, sonst fehlt der Karte die Gestaltung.
+
+## 0.22.0-beta.21
+
+- **Neu: Symbol in der Taskleiste zeigt „wird aktualisiert“ (blau)**, solange der Hintergrunddienst eine neue Fassung lädt, austauscht und sich dafür beendet (Wunsch des Nutzers, nach dem Fehler in beta.20). Vorher blieb in dieser kurzen Zeit nur die Wahl zwischen „verbunden“ (veraltet) und dem alarmierenden „Agent läuft nicht“ (rot); jetzt schreibt der Dienst vor dem Laden `wird_aktualisiert: true` in status.json, das Symbol zeigt dafür bis zu 6 Minuten lang einen blauen Punkt mit dem Hinweis „lädt die neue Fassung und startet gleich neu, bitte kurz warten“ statt rot zu werden. Scheitert die Aktualisierung (z. B. falsche Prüfsumme), wird der Hinweis sofort wieder zurückgenommen. Nach Ablauf der 6 Minuten gilt wie gewohnt „Agent läuft nicht“.
+- Programmversion 2.3.3. Geprüft mit Tests (Go, neue Tests für die blaue Anzeige und das Zurücksetzen bei einer gescheiterten Aktualisierung) und Kreuz-Kompilierung für Windows. **Nicht auf einem echten Windows-PC geprüft** (wie der übrige Agent).
+
+## 0.22.0-beta.20
+
+- **Fehler behoben: Symbol in der Taskleiste blieb nach einer Selbstaktualisierung des Agents hängen** (roter Punkt, lässt sich nicht mehr anklicken), obwohl der Agent selbst (Dienst) nach der Aktualisierung einwandfrei lief (Arbeitsplatz „verbunden“, Drucker eingerichtet). Ursache: Nur der Hintergrunddienst startet sich nach einer Aktualisierung selbst neu (beta.18); das Symbol in der Taskleiste ist ein zweiter, unabhängiger Prozess, der nur beim Anmelden startet und sonst unbegrenzt mit dem alten Programmstand weiterlief. Das Symbol erkennt jetzt an `status.json` (andere Programmversion als die eigene), dass der Dienst sich inzwischen aktualisiert hat, und startet sich selbst mit der neuen Fassung neu – ohne Zutun des Benutzers, in der Regel binnen weniger Sekunden nach der Aktualisierung des Dienstes.
+- Wer gerade ein hängendes, rotes und nicht anklickbares Symbol hat: einmal abmelden und wieder anmelden (oder den PC neu starten) behebt es sofort; ab dieser Fassung tritt es nicht mehr auf.
+- Programmversion 2.3.2. Geprüft mit Tests (Go, neuer Test `TestAgentAktualisiert`) und Kreuz-Kompilierung für Windows. **Nicht auf einem echten Windows-PC geprüft** (wie der übrige Agent).
+
+## 0.22.0-beta.19
+
+- **Fehler behoben: Agent richtete keine Drucker ein** („0 von 1 eingerichtet“ bei vier Druckern, „keine MSFT_Printer-Objekte … Name gleich …“). Windows PowerShell 5.1 reichte die Druckerliste als ein einziges Objekt weiter; dadurch standen alle vier Namen in einem Eintrag. Das Skript liest die Liste jetzt über eine Variable. Derselbe Fehler steckte im Entfernen alter Drucker.
+- **Servername am PC unbekannt:** Der Agent übergibt jetzt die IP-Adresse, unter der er den Server erreicht. Kennt der PC den Namen nicht, richtet das Skript die Drucker mit dieser IP-Adresse ein, wie das bewährte Handskript. Vorhandene Drucker mit dieser Adresse gelten als eingerichtet.
+- **Umlaute in der Rückmeldung** („unverÃ¤ndert“): Das Skript wird mit UTF-8-Kennung (BOM) geschrieben.
+- Programmversion 2.3.1. Geprüft mit Tests (Go). **Nicht auf einem echten Windows-PC geprüft.**
+
+## 0.22.0-beta.18
+
+- **Fehler behoben: Agent blieb nach seiner Aktualisierung stehen** (Arbeitsplatz „zuletzt …“, alte Version). Die geplante Aufgabe startet ein Programm, das mit Fehlercode endet, nicht neu. Der Agent startet sich nach der Aktualisierung jetzt selbst neu. Zusätzlich startet die Aufgabe alle 5 Minuten; das trägt der Agent bei bestehenden Einrichtungen selbst nach. Ein benannter Mutex sorgt dafür, dass je PC nur ein Agent läuft.
+- **Fehler behoben: Drucker galten als „unverändert mit alter Adresse“,** obwohl sie funktionierten. Ein Drucker, der mit der IP-Adresse des Servers auf dieselbe Warteschlange zeigt (z. B. früher von Hand eingerichtet), gilt jetzt als eingerichtet und wird nicht umgestellt.
+- Die Prüfung von Port 631 versucht alle Adressen des Servers, IPv4 zuerst. Vorher meldete sie eine IPv6-Adresse wie `fe80::…` als nicht erreichbar.
+- Beim Umstellen eines Anschlusses werden Name und Adresse ausdrücklich als Text übergeben. Vorher meldete Windows „Argumenttransformation für den Parameter PortName“.
+- Programmversion 2.3.0. Geprüft mit Tests (Go, Ausdruck der Druckererkennung). **Nicht auf einem echten Windows-PC geprüft.** Ein Agent, der schon stehen geblieben ist, läuft erst nach einem Neustart des PCs oder einem erneuten Ausführen des Pakets wieder an.
+
+## 0.22.0-beta.17
+
+- **Neu: Alte Kienzle-Drucker entfernen, nach Rückfrage.** Der Kienzle-Agent sucht höchstens alle 10 Minuten (und nach „Drucker prüfen“) nach Druckern, die auf die Suite zeigen (Servername oder dessen IP-Adresse), deren Warteschlange es dort aber nicht mehr gibt, z. B. „Terminzettel“ oder „SumUp-Rechnung“ von früher. Das Symbol in der Taskleiste zeigt sie gelb unter „Alte Drucker“ und bietet „Alte Drucker entfernen …“ an. Gelöscht wird erst nach „Ja“ in der Rückfrage (Vorgabe ist „Nein“), und nur Drucker, die der Agent unmittelbar davor erneut als alt erkennt. Der freie Anschluss wird mit entfernt.
+- Beim Einrichten löscht der Agent weiterhin nie einen Drucker. Die aktuellen Drucker der Suite und fremde Drucker bleiben unberührt.
+- Umlaute in Druckernamen und Windows-Meldungen kommen jetzt unverfälscht an (Ausgabe des Skripts in UTF-8).
+- Programmversion 2.2.0. Geprüft mit Tests (Go). **Nicht auf einem echten Windows-PC geprüft.**
+
+## 0.22.0-beta.16
+
+- **Neu: Symbol des Kienzle-Agents in der Taskleiste** (Entwurf B). Ein Klick öffnet über der Uhr ein kleines Statusfenster mit einer Ampel je Bereich: Verbindung zur Suite, Drucker (mit fehlenden Druckern und der Windows-Meldung), Aufrufe aus T2med, Zertifikat und „Akte öffnen“. Der Punkt am Symbol zeigt den schlechtesten Zustand (grün, gelb, rot; rot auch, wenn der Agent seit 3 Minuten nichts gemeldet hat). Unten gibt es drei Knöpfe: „Suite öffnen“, „Drucker prüfen“ (der Agent richtet fehlende Drucker sofort neu ein, statt 10 Minuten zu warten) und „Protokoll“ (öffnet `starter.log`).
+- Der Agent schreibt dafür `C:\ProgramData\Kienzle\status.json` (ohne Schlüssel und ohne Patientendaten). Das Symbol läuft als angemeldeter Benutzer und liest nur diese Datei. „Drucker prüfen“ legt eine leere Datei im Ordner `anstoss` ab; nur dort dürfen Benutzer schreiben.
+- Das Symbol startet bei jeder Anmeldung (`HKLM\…\Run`, `kienzle-starter --tray`, nur einmal je Sitzung). Den Eintrag setzt der Agent selbst, also auch auf PCs, die schon eingerichtet sind, sobald er sich nach dem Basis-Update aktualisiert hat. Sichtbar wird es dort nach der nächsten Anmeldung. Das Paket startet es sofort.
+- Programmversion 2.1.0. Geprüft mit Tests (Go, Übersetzung für Windows). **Nicht auf einem echten Windows-PC geprüft**, auch nicht das Aussehen des Fensters.
+
+## 0.22.0-beta.15
+
+- **Fehler behoben: Kienzle-Agent richtete keine Drucker ein** („Drucker fehlen: vBriefversand, vFax1, vKasse, vTermine“). Anders als das bewährte `install-drucker.ps1` startete der Agent nach dem Einschalten des Windows-Internetdruckens die Druckwarteschlange nicht neu; ohne Neustart kennt Windows die `http://…`-Anschlüsse oft nicht. Der Agent geht jetzt genauso vor wie das Skript: Internetdrucken einschalten, **Spooler neu starten**, Treiber laden, je Drucker bis zu 4 Versuche mit Pausen (nur wenn etwas fehlt).
+- **Ein vorhandener Drucker wird nie gelöscht:** Hat er eine andere Adresse (z. B. früher von Hand mit der IP eingerichtet), wird nur sein Anschluss umgestellt; klappt das nicht, bleibt er unverändert.
+- Die Rückmeldung auf der Seite „Arbeitsplätze“ nennt jetzt die **Windows-Fehlermeldung** und prüft vorher, ob der Servername am PC bekannt und Port 631 erreichbar ist.
+- Nach einem Fehlschlag versucht der Agent die Drucker höchstens alle 10 Minuten erneut (vorher bei jeder Abfrage alle 2 Sekunden). Programmversion 2.0.1; der Agent aktualisiert sich nach dem Update der Basis selbst.
+- Geprüft mit Tests (Go). **Nicht auf einem echten Windows-PC geprüft.**
+
+## 0.22.0-beta.14
+
+- **Fehler behoben: Faxversand scheiterte mit „ghostscript pdf->tiff failed … Permission denied“.** Die AppArmor-Ergänzungen für `gs` und `qpdf` (Ubuntu 26.04) galten nur für den Datenordner eines Moduls, nicht für seine Austauschordner (`[[exchange]]`, z. B. `/var/spool/kienzle/austausch/fax_telefon`), in denen die Telefonanlage die Faxaufträge umwandelt. Jetzt werden sie mit eingetragen.
+- Geprüft mit Tests (`tests/core/test_apparmor.py`). **Nicht geprüft:** echter Faxversand auf der VM.
 ## 0.22.0-beta.13
 
 - **Neu: Dateifreigaben der Module (`[[fileshare]]`).** Ein Modul kann einen Ordner seines Datenverzeichnisses als Windows-Freigabe zum Ablegen anbieten. Unter Verwaltung → Drucker → „Ordner zum Ablegen“ schaltet ein Admin sie ein (Vorgabe: aus). Zugriff **mit Anmeldung**: Der Admin vergibt beim Einschalten ein Kennwort (Samba-Benutzer `ks-<modul>`, wird beim Ausschalten gelöscht), damit auch Windows 11 24H2 zugreifen kann. Nur aus den Netzen, für die die Firewall „Drucken über Windows-Freigabe (445)“ freigegeben ist; keine Symlinks, keine versteckten Dateien, Dateien gehören dem Modulbenutzer (0600). Erster Nutzer: Fax „Fax-Ausgang“ (Fax 0.1.0-beta.12). Nicht am echten Arbeitsplatz geprüft.
