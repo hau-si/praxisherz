@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.82
+
+- **Behoben: Seit beta.77 wurde keine Vorabversion mehr veröffentlicht.** Die Abbruchmeldung in `installer/install.sh` enthielt typografische Anführungszeichen; die Shell-Prüfung auf GitHub (shellcheck, SC1111) wertete das als Fehler, deshalb schlug jede Prüfung fehl und Server im Beta-Kanal sahen kein Update. Die Meldung lautet jetzt „ABGEBROCHEN im Schritt: …“. In der Entwicklungsumgebung war shellcheck nicht installiert, dort wurde der Schritt übersprungen.
+- Am Programm ändert sich sonst nichts. Geprüft mit shellcheck und dem Installer-Test; kein vollständiger Testlauf.
+
 ## 0.22.0-beta.81
 
 - **Lizenzprüfung eingeschaltet:** Der öffentliche Schlüssel des Lizenzservers (`installer/lizenz/keys/praxisherz-lizenz-2026.pub.pem`, Fingerabdruck SHA-256
