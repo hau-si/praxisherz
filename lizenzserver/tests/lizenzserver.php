@@ -6,6 +6,7 @@ namespace Praxisherz\Lizenzserver;
 require __DIR__ . '/../src/Lizenzen.php';
 require __DIR__ . '/../src/Quelle.php';
 require __DIR__ . '/../src/Verwaltung.php';
+require __DIR__ . '/../src/Preis.php';
 
 $fehler = 0;
 function pruefe(bool $ok, string $text): void {
@@ -100,6 +101,21 @@ foreach ([['core-v1.2.3', 'anderes.tar.gz'], ['core-v1.2.3', '../lizenzen.sqlite
     try { $quelle->datei($tag, $name); pruefe(false, "fremde Datei geliefert: $tag/$name"); } catch (Fehler $e) { pruefe($e->getCode() === 404, 'falscher Fehlercode'); }
 }
 pruefe(str_contains($quelle->pruefen(), '2 Releases'), 'Zugangsprüfung');
+
+// Preis des Abonnements: 39 € enthalten die erste Stelle, jede weitere Stelle 19 € anteilig, Weiterbildung kostenlos, Jahresabo 15 % günstiger.
+$bsp = ['voll' => 2, 'dreiviertel' => 1, 'halb' => 1, 'weiterbildung' => 1];
+pruefe(Preis::viertel($bsp) === 13 && Preis::weitere($bsp) === 9 && Preis::monat($bsp) === 8175, 'Beispielpraxis mit 3,25 Stellen kostet nicht 81,75 €: ' . Preis::monat($bsp));
+foreach ([[['voll' => 1], 3900], [['halb' => 1], 3900], [['dreiviertel' => 1, 'weiterbildung' => 3], 3900], [['voll' => 2], 5800], [['voll' => 1, 'halb' => 1], 4850],
+          [['voll' => 1, 'dreiviertel' => 1], 5325], [['halb' => 2], 3900], [['halb' => 3], 4850], [['voll' => 20], 3900 + 19 * 1900]] as [$st, $cent]) {
+    pruefe(Preis::monat($st) === $cent, 'Monatspreis falsch für ' . json_encode($st) . ': ' . Preis::monat($st));
+}
+pruefe(Preis::jahr(['voll' => 1]) === 39780 && Preis::jahrStueck(Preis::VIERTEL_CENT) === 4845 && Preis::jahr($bsp) === 39780 + 9 * 4845, 'Jahrespreis falsch');
+pruefe(Preis::jahr($bsp) === (int)round(Preis::monat($bsp) * 12 * 0.85), 'Jahrespreis ist nicht zwölf Monate abzüglich 15 %');
+pruefe(Preis::euro(8175) === '81,75 €' && Preis::text($bsp) === '3,25 Stellen (2 Vollzeit, 1 Dreiviertel, 1 Halbtags, 1 in Weiterbildung kostenlos)' && Preis::text(['voll' => 1]) === '1 Stelle (1 Vollzeit)', 'Texte falsch: ' . Preis::text($bsp));
+pruefe(Preis::pruefen(['voll' => '3']) === ['voll' => 3, 'dreiviertel' => 0, 'halb' => 0, 'weiterbildung' => 0], 'Zahlen aus dem Formular');
+foreach ([[], ['weiterbildung' => 2], ['voll' => -1], ['voll' => 100], ['voll' => 1.5], ['voll' => '1x'], ['voll' => 1, 'viertel' => 1]] as $falsch) {
+    try { Preis::monat($falsch); pruefe(false, 'ungültige Angabe angenommen: ' . json_encode($falsch)); } catch (Fehler) {}
+}
 
 echo $fehler === 0 ? "Lizenzserver: alle Tests grün\n" : "Lizenzserver: $fehler Fehler\n";
 exit($fehler === 0 ? 0 : 1);

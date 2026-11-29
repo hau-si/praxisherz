@@ -1,5 +1,10 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.77
+
+- **Lizenz geändert:** `LICENSE` des Moduls wie die Basis ab 0.22.0-beta.86 – Nutzung nur mit gültigem Lizenzschlüssel (Testlizenz, kostenpflichtiges Abonnement
+  oder Zuteilung), keine Beschränkung auf Praxisformen mehr. Kein Programmteil geändert.
+
 ## 2.3.4-beta.76
 
 - **Neue Lizenz:** `LICENSE` des Moduls ist jetzt die „Nutzungslizenz von Praxisherz“ (wie die Basis ab 0.22.0-beta.83) statt MIT: kostenfrei für Einzelpraxen,
