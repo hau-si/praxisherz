@@ -1064,16 +1064,16 @@ final class Fax {
         return (string)@file_get_contents(self::textPfad($name));
     }
 
-    /** Programm ohne Shell starten (nur Pipes, siehe gs()); liefert [Rückgabewert, Ausgabe]. */
+    /** Programm ohne Shell starten (nur Pipes, siehe gs()); liefert [Rückgabewert, Ausgabe, Fehlerausgabe]. */
     private static function programm(array $befehl, int $zeit = 120): array {
         $p = @proc_open($befehl, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         if (!is_resource($p)) return [127, ''];
         fclose($pipes[0]);
         stream_set_timeout($pipes[1], $zeit);
         $out = (string)stream_get_contents($pipes[1]);
-        stream_get_contents($pipes[2]);
+        $err = (string)stream_get_contents($pipes[2]);
         fclose($pipes[1]); fclose($pipes[2]);
-        return [proc_close($p), $out];
+        return [proc_close($p), $out, $err];
     }
 
     /** Mindestsicherheit der Richtungserkennung (Tesseract „Orientation confidence“); darunter bleibt die Seite, wie sie ist. */
@@ -1101,9 +1101,12 @@ final class Fax {
         foreach ($drehen as $seite => $grad) $args[] = '--rotate=+' . (int)$grad . ':' . (int)$seite;
         $args[] = $neu;
         try {
-            [$c] = self::programm($args);
+            [$c, , $err] = self::programm($args);
             // qpdf: 0 = gut, 3 = gut mit Warnungen (z. B. leicht beschädigte Faxdatei)
-            if (($c !== 0 && $c !== 3) || !is_file($neu) || !str_starts_with((string)file_get_contents($neu, false, null, 0, 5), '%PDF-')) return false;
+            if (($c !== 0 && $c !== 3) || !is_file($neu) || !str_starts_with((string)file_get_contents($neu, false, null, 0, 5), '%PDF-')) {
+                error_log('fax: Drehen nicht möglich (qpdf ' . $c . '): ' . mb_substr(trim((string)preg_replace('/\s+/', ' ', str_replace($pdf, 'fax.pdf', $err))), 0, 300));
+                return false;
+            }
             $zeit = (int)filemtime($pdf);
             chmod($neu, fileperms($pdf) & 0777);
             touch($neu, $zeit);
@@ -1128,6 +1131,7 @@ final class Fax {
             if ($drehen) {
                 $falsch = [];
                 foreach ($seiten as $i => $bild) if ($grad = self::richtung($bild)) $falsch[$i + 1] = $grad;
+                if ($falsch) error_log('fax: Richtung erkannt: ' . implode(', ', array_map(fn($nr, $g) => "Seite {$nr} um {$g}°", array_keys($falsch), $falsch)));
                 if ($falsch && self::seitenDrehen($pdf, $falsch)) {
                     foreach ($falsch as $nr => $grad) {          // gedrehte Seiten neu als Bild für die Texterkennung
                         $ziel = sprintf('%s/s%03d.png', $tmp, $nr);
