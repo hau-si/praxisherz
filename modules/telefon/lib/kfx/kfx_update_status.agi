@@ -74,6 +74,9 @@ RETRY_RULES = {
     "CHANUNAVAIL": {"delay": 20, "max": 30},
     "FAXFAIL":     {"delay": 20, "max": 30},
     "NOFAX":       {"delay": 20, "max": 3},
+    # Praxisherz: alle übrigen Fehlschläge (Abbruch der Leitung, unbekannter Status) nicht sofort aufgeben,
+    # sondern insgesamt drei Versuche mit 60 s Abstand (Wunsch des Nutzers: manche Faxe gehen erst beim zweiten Mal durch).
+    "OTHER":       {"delay": 60, "max": 3},
 }
 
 def now_iso() -> str:
@@ -246,16 +249,14 @@ def decide_from_send_end(dialstatus: str, hangupcause: str, faxstatus: str, faxe
     if dialstatus in ("BUSY", "NOANSWER", "CONGESTION", "CHANUNAVAIL"):
         return "RETRY", dialstatus
 
-    return "FAILED", faxstatus or dialstatus or "unknown"
+    return "RETRY", "OTHER"
 
 def decide_from_dial_end(dialstatus: str):
     if dialstatus == "ANSWER":
         return None, None
     if dialstatus in ("BUSY", "NOANSWER", "CONGESTION", "CHANUNAVAIL"):
         return "RETRY", dialstatus
-    if dialstatus == "CANCEL":
-        return "FAILED", "CANCEL"
-    return "FAILED", dialstatus or "unknown"
+    return "RETRY", "OTHER"
 
 def main() -> int:
     agi_env = agi_read_env()
@@ -464,9 +465,9 @@ def main() -> int:
                 pass
             return finish()
 
-        if was_cancelled or dialstatus == "CANCEL":
+        if was_cancelled:
             job["status"] = "FAILED"
-            res["reason"] = "cancelled" if was_cancelled else "CANCEL"
+            res["reason"] = "cancelled"
             set_attempt_meta(job, ended=True, reason=res["reason"], mx=(job.get("retry") or {}).get("max"))
             job["finalized_at"] = job.get("finalized_at") or now_iso()
         else:

@@ -1,5 +1,10 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.48
+
+- **Faxe werden bei jedem Fehlschlag erneut versucht** (Wunsch des Nutzers: manche Faxe gehen erst beim zweiten Mal durch). Bisher gab der Faxversand bei einem Abbruch der Leitung, einem unbekannten Status oder wenn die Telefonanlage den Anruf nicht annahm sofort auf. Jetzt gibt es in diesen Fällen insgesamt drei Versuche mit 60 Sekunden Abstand. Die übrigen Regeln bleiben: besetzt bis 15 Versuche, keine Antwort und kein Faxgerät 3 Versuche, gestörte Übertragung bis 30 Versuche. Ein von Hand abgebrochenes Fax wird nicht wiederholt; ebenso nicht ein Fax, das schon angenommen wurde, dessen Ende aber fehlt (sonst ginge es womöglich doppelt hinaus).
+- Mit Tests geprüft (neuer Test `tests/test_fax_wiederholen.py`), nicht auf der VM und nicht mit echter Leitung.
+
 ## 0.1.0-beta.47
 
 - **Neue Startseite „Anliegen“ (Entwurf A, Wahl des Nutzers):** oben eine Leiste mit Zustand der Anlage, Gesprächen, Warteschlange (alle 10 Sekunden neu) und „Nummer wählen“; links die Anliegen als Liste im Stil von Kasse und Signatur (Reiter Neu, In Bearbeitung, Rücksprache, Erledigt, Papierkorb; Suche nach Name oder Nummer; Filter nach Art), rechts das gewählte Anliegen mit „Zurückrufen“, „Erledigt“ und runden Knöpfen (Übernehmen, Dringend, Löschen mit Rückfrage). `/telefon/vorgaenge` zeigt dieselbe Seite.
