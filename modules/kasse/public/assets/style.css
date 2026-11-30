@@ -112,3 +112,5 @@ details.how li{margin:6px 0;overflow-wrap:anywhere}
 .vl-werte dt { font-weight: 600; }
 .vl-werte dd { margin: 0; }
 @media (max-width: 900px) { .vl-editor { grid-template-columns: 1fr; } }
+.vl-buehne.liest { cursor: progress; opacity: .75; }
+.vl-status { min-height: 1.2em; }

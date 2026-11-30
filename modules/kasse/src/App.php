@@ -550,6 +550,9 @@ final class App {
     /** Vom Druckserver: T2med-Rechnung (PDF) als offene Rechnung ablegen. */
     public function inboxReceive(string $pdf): array {
         if (!$this->config->get('invoice_inbox', 'enabled', false)) throw new Problem('Rechnungseingang ist deaktiviert.', 404);
+        // Texterkennung merken, falls die Rechnung nicht erkannt wird: Vorlage anlegen und „Testen“ brauchen sie dann nicht erneut.
+        $log = new InboxLog($this->config->get('app', 'state_dir'));
+        if (is_dir($log->ordner()) || @mkdir($log->ordner(), 0700, true)) T2medInvoice::$ocrCacheOrdner = $log->ordner();
         try {
             $invoice = $this->rechnungLesen($pdf);
         } catch (Problem $e) {
@@ -559,6 +562,7 @@ final class App {
             throw $e;
         }
         T2medInvoice::$lastText = '';
+        @unlink($log->ordner() . '/cache-' . hash('sha256', $pdf) . '-ocr.txt');   // erkannt: nichts aufheben
         try {
             return $this->storeInvoice($invoice, $pdf);
         } catch (Problem $e) {

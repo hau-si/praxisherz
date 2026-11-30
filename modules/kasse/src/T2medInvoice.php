@@ -12,6 +12,11 @@ final class T2medInvoice {
     /** Zuletzt gelesener Text (nur für die Fehlerübersicht; nie in Antworten oder Protokolle ausgeben). */
     public static string $lastText = '';
     public static string $lastSource = '';
+    /**
+     * Ordner für den Zwischenspeicher der Texterkennung (nur in den Einstellungen gesetzt: Ordner der nicht erkannten Rechnungen,
+     * Rechte 0700, gleiche Frist). Ohne Ordner wird nichts gespeichert.
+     */
+    public static ?string $ocrCacheOrdner = null;
     /** Kennung der Vorlage der zuletzt gelesenen Rechnung ('' = eingebaute T2med-Liquidation). */
     public static string $lastVorlage = '';
 
@@ -152,8 +157,15 @@ final class T2medInvoice {
         return $out;
     }
 
-    /** Texterkennung der ersten Seiten; null, wenn die Werkzeuge fehlen. */
+    /** Texterkennung der ersten Seiten (mit Zwischenspeicher, falls eingestellt); null, wenn die Werkzeuge fehlen. */
     private static function ocr(string $pdf): ?string {
+        $cache = self::$ocrCacheOrdner !== null && is_dir(self::$ocrCacheOrdner) ? self::$ocrCacheOrdner . '/cache-' . hash('sha256', $pdf) . '-ocr.txt' : null;
+        if ($cache !== null && is_file($cache)) return (string)file_get_contents($cache);
+        $text = self::ocrLesen($pdf);
+        if ($cache !== null && $text !== null && @file_put_contents($cache, $text, LOCK_EX) !== false) @chmod($cache, 0600);
+        return $text;
+    }
+    private static function ocrLesen(string $pdf): ?string {
         $tools = [];
         foreach (['pdftoppm' => '/usr/bin/pdftoppm', 'tesseract' => '/usr/bin/tesseract'] as $name => $default) {
             foreach ([$default, '/usr/local/bin/' . $name, '/opt/homebrew/bin/' . $name] as $path) {

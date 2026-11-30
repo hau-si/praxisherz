@@ -92,10 +92,15 @@ final class Rechnungsvorlagen {
      * die gerade bearbeitete Rechnung; bei den übrigen nur ja/nein, damit keine fremden Patientendaten angezeigt werden).
      * @param array<string,string> $dateien Kennung => Pfad
      */
-    public static function probe(array $vorlage, array $dateien, int $maxCents, array $labels = []): array {
+    public static function probe(array $vorlage, array $dateien, int $maxCents, array $labels = [], float $sekunden = 0): array {
         $v = ['id' => 'probe', 'name' => $vorlage['name'], 'merkmal' => $vorlage['merkmal'], 'labels' => $vorlage['labels']];
         $out = [];
+        $ende = $sekunden > 0 ? microtime(true) + $sekunden : null;
+        $erste = true;
         foreach ($dateien as $id => $datei) {
+            // Zeitgrenze (Texterkennung ist auf dem Server langsam): die erste Rechnung immer, weitere nur, solange Zeit ist.
+            if (!$erste && $ende !== null && microtime(true) > $ende) { $out[$id] = ['ok' => false, 'fehler' => 'nicht geprüft', 'offen' => true]; continue; }
+            $erste = false;
             $pdf = (string)@file_get_contents($datei);
             try {
                 $r = T2medInvoice::fromPdf($pdf, $maxCents, $labels, [$v]);
@@ -112,14 +117,13 @@ final class Rechnungsvorlagen {
      * Rechteck auf der Seitenvorschau (Pixel bei DPI) → gelesener Wert und vorgeschlagene Beschriftung.
      * @return array{wert:string,beschriftung:string,quelle:string}
      */
-    public static function auswahl(string $datei, int $seite, float $x0, float $y0, float $x1, float $y1): array {
+    public static function auswahl(string $datei, int $seite, float $x0, float $y0, float $x1, float $y1, ?string $cacheOrdner = null): array {
         if ($seite < 1 || $seite > 4) throw new Problem('Diese Seite gibt es nicht.', 422);
         $k = 72 / self::DPI;
         [$x0, $x1] = [min($x0, $x1) * $k, max($x0, $x1) * $k];
         [$y0, $y1] = [min($y0, $y1) * $k, max($y0, $y1) * $k];
         if ($x1 - $x0 < 3 || $y1 - $y0 < 3) throw new Problem('Bitte ein Rechteck um den Wert ziehen.', 422);
-        [$woerter, $quelle] = self::woerter($datei);
-        $auf = array_values(array_filter($woerter, fn($w) => $w['page'] === $seite));
+        [$auf, $quelle] = self::woerter($datei, $seite, $cacheOrdner);
         $drin = array_values(array_filter($auf, function ($w) use ($x0, $y0, $x1, $y1) {
             $cx = ($w['x0'] + $w['x1']) / 2; $cy = ($w['y0'] + $w['y1']) / 2;
             return $cx >= $x0 && $cx <= $x1 && $cy >= $y0 && $cy <= $y1;
@@ -165,25 +169,35 @@ final class Rechnungsvorlagen {
         return null;
     }
 
-    /** Wörter mit Lage in Punkt: Textebene, sonst Texterkennung. @return array{0:list<array>,1:string} */
-    public static function woerter(string $datei): array {
-        $w = self::ausText($datei);
-        if ($w) return [$w, 'Textebene'];
-        $o = self::ausTexterkennung($datei);
-        if ($o === null) throw new Problem('Die Rechnung enthält keinen Text, und die Texterkennung ist nicht eingerichtet.', 503);
-        return [$o, 'Texterkennung'];
+    /**
+     * Wörter einer Seite mit Lage in Punkt: Textebene, sonst Texterkennung nur dieser Seite. Mit $cacheOrdner wird das Ergebnis je Rechnung
+     * und Seite gemerkt (cache-<sha256>-w<seite>.json, 0600): Die Texterkennung dauert auf dem Server oft eine halbe Minute je Seite,
+     * jedes weitere Rechteck auf derselben Seite ist dann sofort da. @return array{0:list<array>,1:string}
+     */
+    public static function woerter(string $datei, int $seite = 1, ?string $cacheOrdner = null): array {
+        $cache = $cacheOrdner !== null && is_dir($cacheOrdner) ? $cacheOrdner . '/cache-' . hash_file('sha256', $datei) . '-w' . $seite . '.json' : null;
+        if ($cache !== null && is_file($cache)) {
+            $d = json_decode((string)file_get_contents($cache), true);
+            if (is_array($d) && isset($d['woerter'], $d['quelle'])) return [$d['woerter'], (string)$d['quelle']];
+        }
+        $w = self::ausText($datei, $seite); $quelle = 'Textebene';
+        if (!$w) {
+            $w = self::ausTexterkennung($datei, $seite); $quelle = 'Texterkennung';
+            if ($w === null) throw new Problem('Die Rechnung enthält keinen Text, und die Texterkennung ist nicht eingerichtet.', 503);
+        }
+        if ($cache !== null && @file_put_contents($cache, (string)json_encode(['woerter' => $w, 'quelle' => $quelle], JSON_UNESCAPED_UNICODE), LOCK_EX) !== false) @chmod($cache, 0600);
+        return [$w, $quelle];
     }
 
-    private static function ausText(string $datei): array {
+    private static function ausText(string $datei, int $seite): array {
         $bin = self::tool('pdftotext');
         if (!$bin) return [];
-        $run = Command::run([$bin, '-bbox', '-l', '4', '-enc', 'UTF-8', $datei, '-'], '', 30, 8 * 1024 * 1024);
+        $run = Command::run([$bin, '-bbox', '-f', (string)$seite, '-l', (string)$seite, '-enc', 'UTF-8', $datei, '-'], '', 30, 8 * 1024 * 1024);
         if ($run['code'] !== 0 || $run['output'] === '') return [];
         $dom = new \DOMDocument();
         if (!@$dom->loadHTML('<?xml encoding="UTF-8">' . $run['output'], LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) return [];
-        $out = []; $seite = 0;
+        $out = [];
         foreach ($dom->getElementsByTagName('page') as $p) {
-            $seite++;
             foreach ($p->getElementsByTagName('word') as $n) {
                 $t = trim($n->textContent);
                 if ($t === '') continue;
@@ -193,23 +207,22 @@ final class Rechnungsvorlagen {
         return $out;
     }
 
-    private static function ausTexterkennung(string $datei): ?array {
+    private static function ausTexterkennung(string $datei, int $seite): ?array {
         $pdftoppm = self::tool('pdftoppm'); $tesseract = self::tool('tesseract');
         if (!$pdftoppm || !$tesseract) return null;
         $dir = sys_get_temp_dir() . '/ks-vorlage-' . bin2hex(random_bytes(8));
         if (!mkdir($dir, 0700)) return null;
         try {
-            if (Command::run([$pdftoppm, '-r', '300', '-gray', '-png', '-l', '4', $datei, $dir . '/p'], '', 90, 65536)['code'] !== 0) return null;
-            $seiten = glob($dir . '/p-*.png') ?: []; sort($seiten);
+            if (Command::run([$pdftoppm, '-r', '300', '-gray', '-png', '-f', (string)$seite, '-l', (string)$seite, '-singlefile', $datei, $dir . '/p'], '', 60, 65536)['code'] !== 0) return null;
             $out = []; $f = 72 / 300;
-            foreach (array_slice($seiten, 0, 4) as $i => $bild) {
-                $r = Command::run([$tesseract, $bild, 'stdout', '-l', 'deu', '--psm', '6', 'tsv'], '', 120, 8 * 1024 * 1024);
+            foreach (is_file($dir . '/p.png') ? [$dir . '/p.png'] : [] as $bild) {
+                $r = Command::run([$tesseract, $bild, 'stdout', '-l', 'deu', '--psm', '6', 'tsv'], '', 90, 8 * 1024 * 1024);
                 if ($r['code'] !== 0) return null;
                 foreach (explode("\n", $r['output']) as $zeile) {
                     $c = explode("\t", $zeile);
                     if (count($c) < 12 || $c[0] !== '5' || trim($c[11]) === '') continue;
                     $x = (float)$c[6]; $y = (float)$c[7];
-                    $out[] = ['page' => $i + 1, 'text' => trim($c[11]), 'x0' => $x * $f, 'y0' => $y * $f, 'x1' => ($x + (float)$c[8]) * $f, 'y1' => ($y + (float)$c[9]) * $f];
+                    $out[] = ['page' => $seite, 'text' => trim($c[11]), 'x0' => $x * $f, 'y0' => $y * $f, 'x1' => ($x + (float)$c[8]) * $f, 'y1' => ($y + (float)$c[9]) * $f];
                 }
             }
             return $out;

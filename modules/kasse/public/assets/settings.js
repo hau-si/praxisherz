@@ -684,17 +684,24 @@ function vorlageEditor(panel, vorlage, rid, data) {
     const blaettern = el('div', null, 'row-buttons'); blaettern.append(zur, wahlSeite, vor);
     links.append(buehne, blaettern);
     laden(1);
-    let start = null;
+    let start = null, laeuft = false;
+    const status = el('p', '', 'muted small vl-status', {role: 'status'});
+    links.insertBefore(status, buehne);
     const punkt = e => { const r = bild.getBoundingClientRect(); return {x: Math.max(0, Math.min(r.width, e.clientX - r.left)), y: Math.max(0, Math.min(r.height, e.clientY - r.top))}; };
-    buehne.addEventListener('pointerdown', e => { if (!bild.naturalWidth) return; e.preventDefault(); start = punkt(e); buehne.setPointerCapture(e.pointerId); rahmen.hidden = false; zeichnen(rahmen, start, start); });
+    buehne.addEventListener('pointerdown', e => { if (!bild.naturalWidth) return; e.preventDefault();
+      if (laeuft) { status.textContent = 'Bitte warten – der vorige Bereich wird noch gelesen.'; return; } start = punkt(e); buehne.setPointerCapture(e.pointerId); rahmen.hidden = false; zeichnen(rahmen, start, start); });
     buehne.addEventListener('pointermove', e => { if (start) zeichnen(rahmen, start, punkt(e)); });
     buehne.addEventListener('pointerup', async e => {
       if (!start) return;
       const ende = punkt(e), a = start; start = null; rahmen.hidden = true;
       const k = bild.naturalWidth / bild.getBoundingClientRect().width;
       const feld = wahl.feld;
+      // Nacheinander, nie gleichzeitig: Beim ersten Rechteck einer Seite ohne Textebene läuft die Texterkennung (bis zu einer Minute).
+      laeuft = true; buehne.classList.add('liest');
+      status.textContent = 'Wird gelesen … (beim ersten Mal mit Texterkennung bis zu einer Minute)';
       try {
         const {auswahl} = await api('vorlage_bereich', {id: rid, page: seite, x0: a.x * k, y0: a.y * k, x1: ende.x * k, y1: ende.y * k});
+        status.textContent = 'Gelesen per ' + auswahl.quelle + '. Nächstes Feld markieren.';
         const box = buehne.querySelector('.vl-box[data-feld="' + feld + '"]') || el('div', null, 'vl-box', {'data-feld': feld});
         box.style.borderColor = VORLAGE_FARBE[feld]; box.style.background = VORLAGE_FARBE[feld] + '22';
         box.replaceChildren(el('span', felder[feld], 'vl-box-name')); box.firstChild.style.background = VORLAGE_FARBE[feld];
@@ -706,7 +713,9 @@ function vorlageEditor(panel, vorlage, rid, data) {
           if (!auswahl.beschriftung) message('Links neben oder über dem Wert steht keine Beschriftung. Bitte die Beschriftung von Hand eintragen.');
         }
         naechstes(feld);
-      } catch (err) { message(err.message); }
+      } catch (err) {
+        status.textContent = /50[234]/.test(err.message) ? 'Der Server hat zu lange gebraucht. Bitte das Rechteck noch einmal ziehen – die Texterkennung ist dann meist fertig.' : err.message;
+      } finally { laeuft = false; buehne.classList.remove('liest'); }
     });
   } else {
     links.append(el('p', 'Ohne nicht erkannte Rechnung gibt es keine Vorschau. Die Beschriftungen lassen sich rechts von Hand eintragen; zum Markieren auf der Rechnung erst eine Rechnung dieser Art über „vKasse“ drucken.', 'muted small'));
@@ -742,6 +751,7 @@ function vorlageEditor(panel, vorlage, rid, data) {
     return {id: vorlage ? vorlage.id : '', name: name.value, merkmal: eingabe.merkmal.value, labels: l};
   };
   testen.onclick = () => busy(testen, async () => {
+    ergebnis.replaceChildren(el('p', 'Wird getestet … (mit Texterkennung kann das eine Minute dauern)', 'muted small'));
     const {probe} = await api('vorlage_probe', {id: rid || '', vorlage: daten()});
     ergebnis.replaceChildren();
     if (rid) {
@@ -753,6 +763,7 @@ function vorlageEditor(panel, vorlage, rid, data) {
       } else ergebnis.append(el('p', 'Noch nicht erkannt: ' + probe.fehler, 'vl-fehler'));
     }
     if (probe.weitere) ergebnis.append(el('p', probe.passend + ' von ' + probe.weitere + ' weiteren nicht erkannten Rechnungen passen.', 'muted small'));
+    if (probe.nicht_geprueft) ergebnis.append(el('p', probe.nicht_geprueft + ' weitere aus Zeitgründen nicht geprüft.', 'muted small'));
   });
   speichern.onclick = () => busy(speichern, async () => { const r = await api('vorlage_speichern', {vorlage: daten()}); renderInbox(r); message(r.message); });
   abbrechen.onclick = () => { panel.hidden = true; panel.replaceChildren(); };
