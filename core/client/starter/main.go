@@ -7,6 +7,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -44,6 +45,9 @@ func main() {
 			// Dauerbetrieb (geplante Aufgabe „Praxisherz-Agent“ mit Systemrechten). Nur ein Agent je PC: ein zweiter Start wartet
 			// höchstens eine Minute, bis der erste endet (nach einer Aktualisierung), sonst beendet er sich.
 			if !einzigerDienst() {
+				// Nicht stumm beenden: Sonst sieht niemand, warum die Aktualisierung „hängt“ (z. B. läuft noch eine frühere Fassung
+				// aus einem alten Ordner; das Installationsprogramm entfernt sie).
+				logError(datenOrdner(), errors.New("ein anderer Agent läuft noch und gibt nicht frei; bitte das Paket von der Seite „Arbeitsplätze“ neu installieren"))
 				return
 			}
 			exe, _ := os.Executable()
