@@ -174,7 +174,7 @@ check(json_decode(aufruf($dir, '/telefon/vorgaenge/anzahl', 'vorgaenge') ? strst
 check(str_contains(aufruf($dir, '/telefon/vorgaenge/anzahl', 'sprachmenue'), '#CODE=403'), 'Zähler nur mit Recht');
 // Hinweise für Seitenleiste und Startseite der Basis: nur die Zahl, kein Inhalt des Anliegens.
 $hin = json_decode((string)strstr(aufruf($dir, '/telefon/hinweise', 'vorgaenge'), "\n#CODE", true), true);
-check(($hin['hinweise'][0] ?? []) === ['titel' => '1 neues Anliegen', 'text' => 'Von Anrufern aufgesprochen', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => 1, 'ton' => true, 'link' => '/telefon/'] && !str_contains(json_encode($hin), 'Mustermann'), 'Hinweis „neues Anliegen“: ' . json_encode($hin));
+check(($hin['hinweise'][0] ?? []) === ['titel' => '1 neues Anliegen', 'text' => 'Vom Anrufbeantworter oder von der Homepage', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => 1, 'ton' => true, 'link' => '/telefon/'] && !str_contains(json_encode($hin), 'Mustermann'), 'Hinweis „neues Anliegen“: ' . json_encode($hin));
 check(json_decode((string)strstr(aufruf($dir, '/telefon/hinweise', 'sprachmenue'), "\n#CODE", true), true) === ['hinweise' => []], 'ohne das Recht „vorgaenge“ keine Hinweise');
 check(str_contains(aufruf($dir, '/telefon/hinweise', 'vorgaenge', 'benutzer', ['x' => '1']), '#CODE=405'), 'Hinweise nur lesend');
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=neu', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-uebernehmen', 'kienzle-csrf' => $csrf, 'id' => '20261126_091400_000001']);

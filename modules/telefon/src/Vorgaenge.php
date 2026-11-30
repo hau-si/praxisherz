@@ -15,11 +15,48 @@ final class Vorgaenge {
     public const TYPEN = ['rezeptbestellung' => 'Rezept', 'ueb_req' => 'Überweisung', 'termin' => 'Termin', 'rueckruf_details' => 'Rückruf',
         'rueckruf_tel_grund' => 'Rückruf', 'sonstiges' => 'Sonstiges', 'mehrere_anliegen' => 'Mehrere Anliegen', 'kienzlefon_error' => 'Technischer Fehler'];
     public const FELDER = ['vorname' => 'Vorname', 'nachname' => 'Nachname', 'geburtsdatum' => 'Geburtsdatum', 'telefon' => 'Rückrufnummer',
-        'medikamente' => 'Medikamente', 'fachrichtung' => 'Fachrichtung', 'grund' => 'Grund', 'anliegen' => 'Anliegen'];
+        'medikamente' => 'Medikamente', 'fachrichtung' => 'Fachrichtung', 'grund' => 'Grund', 'anliegen' => 'Anliegen', 'abgabe' => 'Abgabe'];
     private const ID = '/^[A-Za-z0-9_-]{1,80}$/D';
     private const MAX_DATEI = 2 * 1024 * 1024;
 
     private static function ordner(): string { return Anlage::$data . '/kienzlefon/vorgaenge'; }
+
+    /** Austauschordner mit dem Modul Homepage (Online-Anfragen von der WordPress-Homepage). */
+    public static string $austauschHomepage = '/var/spool/kienzle/austausch/homepage_telefon';
+
+    /** Art zur Anzeige; Anfragen von der Homepage tragen „Homepage · “ davor. */
+    public static function typText(array $v): string {
+        $t = self::TYPEN[$v['typ'] ?? ''] ?? (($v['typ'] ?? '') !== '' ? (string)$v['typ'] : 'Anliegen');
+        return (($v['daten']['quelle'] ?? '') === 'homepage' ? 'Homepage · ' : '') . $t;
+    }
+
+    /**
+     * Online-Anfragen aus dem Modul Homepage übernehmen: Es legt sie verschlüsselt (öffentlicher Schlüssel dieses Moduls, Format 2) in
+     * homepage_telefon/anfragen/ ab; hier werden sie unverändert in den eigenen Ordner verschoben. Den öffentlichen Schlüssel stellt
+     * diese Funktion dort bereit. Liefert die Zahl der übernommenen Anfragen.
+     */
+    public static function einsammeln(): int {
+        $ax = self::$austauschHomepage;
+        if (!@is_dir($ax) || is_link($ax)) return 0;   // ohne Modul Homepage fehlt der Ordner (und steht dann nicht in open_basedir)
+        $pub = @file_get_contents(self::oeffentlich());
+        if (is_string($pub) && str_contains($pub, 'BEGIN PUBLIC KEY') && @file_get_contents($ax . '/telefon-schluessel.pem') !== $pub) {
+            try { self::schreiben($ax . '/telefon-schluessel.pem', $pub, 0660); } catch (\Throwable) { return 0; }
+        }
+        $n = 0;
+        foreach (glob($ax . '/anfragen/*.json.enc') ?: [] as $f) {
+            $id = substr(basename($f), 0, -strlen('.json.enc'));
+            if (!preg_match(self::ID, $id) || is_link($f) || filesize($f) > self::MAX_DATEI) { @unlink($f); continue; }
+            if (self::ort($id) === null) {
+                $inhalt = @file_get_contents($f);
+                if (!is_string($inhalt)) continue;
+                if (!is_dir(self::ordner())) mkdir(self::ordner(), 0700, true);
+                self::schreiben(self::pfad($id, 'offen'), $inhalt, 0600);
+                $n++;
+            }
+            @unlink($f);
+        }
+        return $n;
+    }
     private static function oeffentlich(): string { return Anlage::$data . '/kienzlefon/telepraxis-public.pem'; }
     private static function geheim(): string { return Anlage::$data . '/vorgaenge-schluessel'; }
 
@@ -98,6 +135,7 @@ final class Vorgaenge {
 
     /** Vorgänge eines Bereichs (neu, bearbeitung, erledigt, papierkorb; „offen“ = neu und bearbeitung), dringende zuerst, sonst neueste zuerst. */
     public static function liste(\KienzleModul $k, string $bereich = 'neu'): array {
+        self::einsammeln();
         $ort = in_array($bereich, ['erledigt', 'papierkorb'], true) ? $bereich : 'offen';
         $dateien = glob(self::ordner() . self::ORTE[$ort] . '/*.json.enc') ?: [];
         if (!$dateien) return [];
@@ -158,6 +196,7 @@ final class Vorgaenge {
 
     /** Anzahl je Bereich (ohne Schlüssel, nur aus dem Bearbeitungsstand). */
     public static function anzahl(): array {
+        self::einsammeln();
         $n = ['neu' => 0, 'bearbeitung' => 0, 'ruecksprache' => 0, 'erledigt' => count(glob(self::ordner() . '/erledigt/*.json.enc') ?: []), 'papierkorb' => count(glob(self::ordner() . '/papierkorb/*.json.enc') ?: [])];
         foreach (glob(self::ordner() . '/*.json.enc') ?: [] as $f) $n[self::stand(substr(basename($f), 0, -strlen('.json.enc')), 'offen')['status']]++;
         return $n;
@@ -188,12 +227,12 @@ final class Vorgaenge {
         if (!$vorgaenge) return $out;
         if ($m['antworten'] > 0) $out[] = ['titel' => $m['antworten'] === 1 ? '1 Antwort auf eine Rücksprache' : $m['antworten'] . ' Antworten auf Rücksprachen',
             'text' => 'Zurück zur Bearbeitung', 'marke' => 'antwort', 'stufe' => 'warn', 'zahl' => $m['antworten'], 'ton' => true, 'link' => $base . '/?bereich=bearbeitung'];
-        if ($n['neu'] > 0) $out[] = ['titel' => $n['neu'] === 1 ? '1 neues Anliegen' : $n['neu'] . ' neue Anliegen', 'text' => 'Von Anrufern aufgesprochen' . ($n['bearbeitung'] > 0 ? ' · ' . $n['bearbeitung'] . ' in Bearbeitung' : ''),
+        if ($n['neu'] > 0) $out[] = ['titel' => $n['neu'] === 1 ? '1 neues Anliegen' : $n['neu'] . ' neue Anliegen', 'text' => 'Vom Anrufbeantworter oder von der Homepage' . ($n['bearbeitung'] > 0 ? ' · ' . $n['bearbeitung'] . ' in Bearbeitung' : ''),
             'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $n['neu'], 'ton' => true, 'link' => $base . '/'];
         return $out;
     }
 
-    public static function anzahlOffen(): int { return count(glob(self::ordner() . '/*.json.enc') ?: []); }
+    public static function anzahlOffen(): int { self::einsammeln(); return count(glob(self::ordner() . '/*.json.enc') ?: []); }
 
     /** Vorgang samt Stand und Kommentaren an einen anderen Ort legen (offen, erledigt, papierkorb). */
     public static function verschieben(string $id, string|bool $nach = 'erledigt'): void {
@@ -352,9 +391,22 @@ final class Vorgaenge {
         return $key;
     }
 
-    /** Format von kienzlefon/crypto.py (TelepraxisEncryptor.encrypt): {v:1, cipher:AES-256-CBC, sha256, ek, iv, ct}. */
+    /**
+     * Format 1 von kienzlefon/crypto.py (TelepraxisEncryptor.encrypt): {v:1, cipher:AES-256-CBC, sha256, ek, iv, ct}.
+     * Format 2 (Online-Anfragen aus dem Modul Homepage): {v:2, cipher:AES-256-GCM, ek (RSA-OAEP), iv (12 Byte), ct, tag}.
+     */
     public static function entschluesseln(string $json, \OpenSSLAsymmetricKey $geheim): array {
         $w = json_decode($json, true);
+        if (is_array($w) && ($w['v'] ?? null) === 2) {
+            $teil = static fn(string $f): string|false => base64_decode((string)($w[$f] ?? ''), true);
+            [$ek, $iv, $ct, $tag] = [$teil('ek'), $teil('iv'), $teil('ct'), $teil('tag')];
+            if (($w['cipher'] ?? '') !== 'AES-256-GCM' || $ek === false || $iv === false || $ct === false || $tag === false || strlen($iv) !== 12 || strlen($tag) !== 16) throw new \RuntimeException('Unbekanntes Format.');
+            if (!openssl_private_decrypt($ek, $schluessel, $geheim, OPENSSL_PKCS1_OAEP_PADDING) || strlen($schluessel) !== 32) throw new \RuntimeException('Schlüssel passt nicht.');
+            $plain = openssl_decrypt($ct, 'aes-256-gcm', $schluessel, OPENSSL_RAW_DATA, $iv, $tag, 'praxisherz-vorgang-v2');
+            $r = $plain === false ? null : json_decode($plain, true);
+            if (!is_array($r)) throw new \RuntimeException('Inhalt beschädigt.');
+            return $r;
+        }
         if (!is_array($w) || ($w['v'] ?? null) !== 1 || ($w['cipher'] ?? '') !== 'AES-256-CBC') throw new \RuntimeException('Unbekanntes Format.');
         $ek = base64_decode((string)($w['ek'] ?? ''), true);
         $iv = base64_decode((string)($w['iv'] ?? ''), true);

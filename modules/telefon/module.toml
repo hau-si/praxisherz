@@ -5,7 +5,7 @@
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.0-beta.49"
+version = "0.1.0-beta.50"
 core_api = "2"
 description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung für das Modul Fax bereit; Fax lässt sich erst danach installieren."
 
@@ -116,6 +116,10 @@ required = false
 [[exchange]]
 module = "fax"
 purpose = "Faxaufträge senden und empfangene Faxe übergeben (Format aus Kienzlefax)"
+
+[[exchange]]
+module = "homepage"
+purpose = "Online-Anfragen von der Homepage (Rezept, Überweisung, Sonstiges) verschlüsselt als Anliegen übernehmen"
 
 [backup]
 paths = ["/var/lib/kienzle/telefon/anlage.json", "/var/lib/kienzle/telefon/ami.json"]
