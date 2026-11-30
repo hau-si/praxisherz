@@ -1,5 +1,15 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.80
+
+- **Fehler behoben: Im Vorlagen-Editor ließ sich nur das erste Rechteck setzen, danach oft „Fehler 504“.** Bei Rechnungen ohne Textebene startete jedes Rechteck eine neue Texterkennung über bis zu vier Seiten; das dauerte auf dem Server länger als die 120 Sekunden, die er auf eine Antwort wartet, und mehrere Rechtecke liefen gleichzeitig. Jetzt:
+  - Texterkennung nur für die gezeigte Seite; das Ergebnis wird je Rechnung und Seite gemerkt, jedes weitere Rechteck ist sofort da.
+  - Die Texterkennung beim Eingang über „vKasse“ bleibt für nicht erkannte Rechnungen gemerkt, „Testen“ muss nicht neu erkennen. Bei erkannten Rechnungen wird sie sofort gelöscht.
+  - Rechtecke werden nacheinander geschickt; solange eines gelesen wird, zeigt die Vorschau „Wird gelesen …“. Bei einer Zeitüberschreitung steht dort, dass es beim nächsten Versuch meist klappt.
+  - „Testen“ und „Speichern“ prüfen weitere nicht erkannte Rechnungen höchstens 45 Sekunden lang und sagen, wie viele offen geblieben sind.
+- Der Zwischenspeicher liegt im Ordner der nicht erkannten Rechnungen (Rechte 0700/0600) und wird mit der Rechnung gelöscht (Übernahme, Löschen, Liste leeren, spätestens nach 7 Tagen).
+- Mit Tests (auch Bild-PDF mit Texterkennung) geprüft, **nicht auf der VM**.
+
 ## 2.3.4-beta.79
 
 - **Neu: Rechnungsvorlagen** (Wahl des Nutzers: Liste aus Entwurf C, Rechteck ziehen aus A, Probe aus B). Es kann mehrere Rechnungsformate aus T2med geben. Unter Einstellungen → Rechnungseingang stehen die Vorlagen: die eingebaute „T2med-Liquidation“ und eigene, jede mit Bearbeiten und Löschen (mit Rückfrage an der Stelle) und der Zahl erkannter Rechnungen.

@@ -59,7 +59,7 @@ final class SettingsPage {
             'inbox_review_apply' => $this->reviewApply($input),
             'inbox_review_drop' => $this->reviewDrop(App::string($input, 'id', 32)),
             'vorlage_bereich' => ['auswahl' => Rechnungsvorlagen::auswahl($this->rejectedPdf(App::string($input, 'id', 32)), (int)($input['page'] ?? 1),
-                (float)($input['x0'] ?? 0), (float)($input['y0'] ?? 0), (float)($input['x1'] ?? 0), (float)($input['y1'] ?? 0))],
+                (float)($input['x0'] ?? 0), (float)($input['y0'] ?? 0), (float)($input['x1'] ?? 0), (float)($input['y1'] ?? 0), $this->log()->ordner())],
             'vorlage_probe' => $this->vorlageProbe($input),
             'vorlage_speichern' => $this->vorlageSpeichern($input),
             'vorlage_loeschen' => (function () use ($input) { (new Rechnungsvorlagen($this->db))->loeschen(App::string($input, 'id', 16));
@@ -199,6 +199,9 @@ final class SettingsPage {
         $this->log()->remove($id);
         return InboxOverview::build($this->db, $config) + ['message' => 'Rechnung ' . $invoice['number'] . ' übernommen. ' . $result['message']];
     }
+    /** Höchstdauer (Sekunden) für Probe und Übernahme beim Speichern; der Server bricht Anfragen nach 120 s ab, Texterkennung ist langsam. */
+    private const ZEIT = 45.0;
+
     /** Abgelehnte Rechnungen mit PDF: Kennung => Pfad (die gewählte zuerst). */
     private function abgelehnte(string $zuerst = ''): array {
         $out = [];
@@ -217,7 +220,9 @@ final class SettingsPage {
         $v = Rechnungsvorlagen::pruefen(is_array($input['vorlage'] ?? null) ? $input['vorlage'] : []);
         $id = (string)($input['id'] ?? '');
         $app = new App($this->config(), $this->http);
-        $r = Rechnungsvorlagen::probe($v, $this->abgelehnte($id), (int)$this->config()->get('app', 'max_amount_cents'), $app->inboxLabels());
+        T2medInvoice::$ocrCacheOrdner = $this->log()->ordner();
+        $r = Rechnungsvorlagen::probe($v, $this->abgelehnte($id), (int)$this->config()->get('app', 'max_amount_cents'), $app->inboxLabels(), self::ZEIT);
+        $offen = count(array_filter($r, fn($x) => !empty($x['offen'])));
         $erste = $id !== '' ? ($r[$id] ?? null) : null;
         unset($r[$id]);
         $werte = null;
@@ -227,7 +232,7 @@ final class SettingsPage {
                 'patient' => $w['patient_name'] . ', ' . date('d.m.Y', (int)strtotime($w['patient_birthdate']))];
         }
         return ['probe' => ['ok' => (bool)($erste['ok'] ?? false), 'fehler' => $erste && !$erste['ok'] ? $erste['fehler'] : '', 'werte' => $werte,
-            'weitere' => count($r), 'passend' => count(array_filter($r, fn($x) => $x['ok']))]];
+            'weitere' => count($r) - $offen, 'passend' => count(array_filter($r, fn($x) => $x['ok'])), 'nicht_geprueft' => $offen]];
     }
     /** Vorlage speichern; danach alle nicht erkannten Rechnungen erneut lesen und passende in den Eingang übernehmen. */
     private function vorlageSpeichern(array $input): array {
@@ -235,9 +240,12 @@ final class SettingsPage {
         $vorlagen->speichern((is_array($input['vorlage'] ?? null) ? $input['vorlage'] : []) + ['id' => (string)($input['vorlage']['id'] ?? '')]);
         $config = $this->config();
         $app = new App($config, $this->http);
-        $uebernommen = 0;
+        $uebernommen = 0; $offen = 0;
+        T2medInvoice::$ocrCacheOrdner = $this->log()->ordner();
+        $ende = microtime(true) + self::ZEIT;
         if ($config->get('invoice_inbox', 'enabled', false)) {
             foreach ($this->abgelehnte() as $rid => $datei) {
+                if (microtime(true) > $ende) { $offen++; continue; }   // Rest beim nächsten Speichern oder von Hand
                 try {
                     $pdf = (string)file_get_contents($datei);
                     $app->storeInvoice($app->rechnungLesen($pdf), $pdf);
@@ -249,7 +257,8 @@ final class SettingsPage {
             }
         }
         T2medInvoice::$lastText = '';
-        return InboxOverview::build($this->db, $config) + ['message' => 'Rechnungsvorlage gespeichert.' . ($uebernommen ? ' ' . $uebernommen . ($uebernommen === 1 ? ' nicht erkannte Rechnung damit übernommen.' : ' nicht erkannte Rechnungen damit übernommen.') : '')];
+        return InboxOverview::build($this->db, $config) + ['message' => 'Rechnungsvorlage gespeichert.' . ($uebernommen ? ' ' . $uebernommen . ($uebernommen === 1 ? ' nicht erkannte Rechnung damit übernommen.' : ' nicht erkannte Rechnungen damit übernommen.') : '')
+            . ($offen ? ' ' . $offen . ' weitere aus Zeitgründen noch nicht geprüft (bitte erneut speichern).' : '')];
     }
     private function reviewDrop(string $id): array {
         if (!preg_match('/^[a-f0-9]{32}$/D', $id)) throw new Problem('Ungültige Auswahl.', 422);

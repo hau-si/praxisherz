@@ -50,6 +50,16 @@ check($g['wert'] === '01.04.1970' && $g['beschriftung'] === 'Geburtstag:', 'Gebu
 $m = Rechnungsvorlagen::auswahl("$dir/r.pdf", 1, $px(325), $px(842 - 754), $px(440), $px(842 - 734));
 check($m['wert'] === 'Privatrechnung', 'Rechteck um das Merkmal');
 problem(fn() => Rechnungsvorlagen::auswahl("$dir/r.pdf", 1, 10, 10, 11, 11), 'Zu kleines Rechteck');
+// Zwischenspeicher je Rechnung und Seite: zweites Rechteck liest nicht neu (Texterkennung dauert auf dem Server lange).
+mkdir("$dir/cache", 0700);
+$c1 = Rechnungsvorlagen::auswahl("$dir/r.pdf", 1, $px(415), $px(108), $px(500), $px(128), "$dir/cache");
+$cdatei = "$dir/cache/cache-" . hash_file('sha256', "$dir/r.pdf") . '-w1.json';
+check($c1['wert'] === 'PR-2026-0815' && is_file($cdatei) && (fileperms($cdatei) & 0777) === 0600, 'Zwischenspeicher angelegt');
+$roh = json_decode((string)file_get_contents($cdatei), true);
+foreach ($roh['woerter'] as &$w) if ($w['text'] === 'PR-2026-0815') $w['text'] = 'AUS-DEM-SPEICHER';
+unset($w);
+file_put_contents($cdatei, json_encode($roh));
+check(Rechnungsvorlagen::auswahl("$dir/r.pdf", 1, $px(415), $px(108), $px(500), $px(128), "$dir/cache")['wert'] === 'AUS-DEM-SPEICHER', 'Zweites Rechteck aus dem Zwischenspeicher');
 problem(fn() => Rechnungsvorlagen::auswahl("$dir/r.pdf", 9, 0, 0, 100, 100), 'Seite 9');
 
 // --- Ganzer Weg über die Einstellungen ------------------------------------------------------------------------------------------
@@ -69,10 +79,14 @@ check(!str_contains(json_encode($probe), '0816'), 'Probe zeigt keine Werte ander
 $schlecht = $page->handle('vorlage_probe', ['id' => $rid, 'vorlage' => ['labels' => ['total' => ['Summe:']] + $gut['labels']] + $gut], TEST_CSRF)['probe'];
 check(!$schlecht['ok'] && str_contains($schlecht['fehler'], 'Gesamtsumme') && $schlecht['passend'] === 0, 'Probe mit falscher Beschriftung: ' . json_encode($schlecht));
 check($page->handle('vorlage_bereich', ['id' => $rid, 'page' => 1, 'x0' => $px(415), 'y0' => $px(108), 'x1' => $px(500), 'y1' => $px(128)], TEST_CSRF)['auswahl']['beschriftung'] === 'Beleg-Nr.', 'Rechteck über die Einstellungen');
+// Löschen einer Rechnung entfernt auch ihren Zwischenspeicher.
+$ordner = (new InboxLog(Settings::effective(Suite::baseConfig())->get('app', 'state_dir')))->ordner();
+check(glob("$ordner/cache-*-w1.json") !== [], 'Zwischenspeicher der Rechnung im Ordner der nicht erkannten Rechnungen');
 $gespeichert = $page->handle('vorlage_speichern', ['vorlage' => $gut], TEST_CSRF);
 check(str_contains($gespeichert['message'], '2 nicht erkannte Rechnungen damit übernommen') && $gespeichert['rejected'] === [] && count($gespeichert['vorlagen']) === 1, 'Speichern übernimmt passende: ' . $gespeichert['message']);
 $v = $gespeichert['vorlagen'][0];
 check($v['treffer'] === 2 && $v['zuletzt'] !== null && $v['labels']['birth'] === ['Geburtstag:'], 'Treffer gezählt');
+check(glob("$ordner/cache-*") === [], 'Zwischenspeicher nach der Übernahme gelöscht');
 $db = new KienzleKasse\Database(Settings::effective(Suite::baseConfig())->get('app', 'state_dir'));
 check(!str_contains((string)json_encode($db->query('SELECT * FROM invoice_templates')->fetchAll()), 'Mustermann'), 'Keine Patientendaten in der Vorlage');
 // Neue Rechnung derselben Art wird jetzt direkt erkannt.
