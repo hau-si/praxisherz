@@ -2,6 +2,7 @@
 
 ## 0.1.0-beta.27
 
+- Drehen falsch herum empfangener Seiten (beta.26) funktioniert jetzt auch unter Ubuntu 26.04: Die Zwischendatei von qpdf endet auf `.pdf`, sonst verweigert der AppArmor-Schutz von qpdf das Schreiben. Meldungen im Protokoll nennen die erkannte Richtung bzw. den Grund, wenn das Drehen scheitert.
 - Fehlerbericht nennt die Gründe der neuen Wiederholungen im Modul Telefon (ab 0.1.0-beta.48): „Verbindung abgebrochen“ und „Übertragung gestört“. Mit Tests geprüft, nicht auf der VM.
 
 ## 0.1.0-beta.26

@@ -1096,7 +1096,9 @@ final class Fax {
      */
     public static function seitenDrehen(string $pdf, array $drehen): bool {
         if (!$drehen) return true;
-        $neu = dirname($pdf) . '/.' . basename($pdf) . '.drehen-' . bin2hex(random_bytes(4));
+        // Endung .pdf und kein Punkt vorne: Unter Ubuntu 26.04 darf qpdf (AppArmor) außerhalb freigegebener Ordner nur PDF-Dateien schreiben.
+        // Der Eingang listet nur Faxe mit .json, die Zwischendatei erscheint dort also nicht.
+        $neu = dirname($pdf) . '/drehen-' . bin2hex(random_bytes(4)) . '-' . basename($pdf);
         $args = ['/usr/bin/qpdf', $pdf];
         foreach ($drehen as $seite => $grad) $args[] = '--rotate=+' . (int)$grad . ':' . (int)$seite;
         $args[] = $neu;
