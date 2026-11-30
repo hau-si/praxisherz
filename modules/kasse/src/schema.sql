@@ -86,3 +86,8 @@ CREATE TABLE IF NOT EXISTS stornos (
     note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, patient_name TEXT NOT NULL DEFAULT '', invoice_json TEXT
 );
 CREATE INDEX IF NOT EXISTS stornos_payment ON stornos(payment_id);
+-- Eigene Rechnungsvorlagen (Rechnungsvorlagen.php): Erkennungsmerkmal und Beschriftungen je Feld, keine Patientendaten.
+CREATE TABLE IF NOT EXISTS invoice_templates (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, marker TEXT NOT NULL, labels TEXT NOT NULL DEFAULT '{}',
+  hits INTEGER NOT NULL DEFAULT 0, last_hit INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);

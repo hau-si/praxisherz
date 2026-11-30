@@ -1,5 +1,14 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.79
+
+- **Neu: Rechnungsvorlagen** (Wahl des Nutzers: Liste aus Entwurf C, Rechteck ziehen aus A, Probe aus B). Es kann mehrere Rechnungsformate aus T2med geben. Unter Einstellungen → Rechnungseingang stehen die Vorlagen: die eingebaute „T2med-Liquidation“ und eigene, jede mit Bearbeiten und Löschen (mit Rückfrage an der Stelle) und der Zahl erkannter Rechnungen.
+- **Nicht erkannte Rechnung** (über „vKasse“, kein Format passte): „Als neue Vorlage“, „Nur diese Rechnung von Hand“ oder Löschen. Im Editor wählt man ein Feld und zieht auf der Seitenvorschau ein Rechteck um den Wert; Praxisherz liest den Text darin (Textebene, sonst Texterkennung) und schlägt die Beschriftung links davon bzw. darüber vor (änderbar). Felder: Erkennungsmerkmal (Text, der nur auf dieser Rechnungsart steht), Rechnungsnummer, Rechnungsdatum, Gesamtbetrag, Patient, freiwillig Geburtsdatum (wenn getrennt vom Namen) und Zahlbetrag (Gegenprobe).
+- **„Testen“** liest die Rechnung nur mit der neuen Vorlage und zeigt die Werte; dazu, wie viele der übrigen nicht erkannten Rechnungen passen (nur die Zahl, keine fremden Patientendaten). **„Speichern“** übernimmt danach alle passenden nicht erkannten Rechnungen in den Eingang.
+- Erkennung: Steht das Merkmal einer Vorlage auf der Rechnung, wird zuerst nur mit ihren Beschriftungen gelesen, danach wie bisher mit der eingebauten; gleiche Prüfungen (eindeutige Werte, Betrag im erlaubten Bereich, bei Texterkennung mit Zahlbetrag die Gegenprobe). Die Vorlage speichert nur Name, Merkmal und Beschriftungen (Tabelle `invoice_templates`, Datenbank 25), nie Werte oder die Rechnung.
+- „Patient, *TT.MM.JJJJ“ (Sternchen vor dem Geburtsdatum) wird jetzt auch bei der eingebauten Vorlage gelesen.
+- Mit Tests (erfundene „Privatrechnung“) und im Browser der lokalen Vorschau geprüft, **nicht mit echten T2med-Rechnungen und nicht auf der VM**.
+
 ## 2.3.4-beta.78
 
 - Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.

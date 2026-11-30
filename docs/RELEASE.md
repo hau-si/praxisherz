@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.95
+
+- „Neu in Praxisherz“: Eintrag zu den Rechnungsvorlagen der Kasse (Kasse 2.3.4-beta.79). Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.94
 
 - **Praxisherz-Agent für macOS** (Wunsch des Nutzers: gleiche Funktionen wie unter Windows), Agent 2.4.4:

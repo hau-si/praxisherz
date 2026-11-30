@@ -25,6 +25,8 @@ Version 2.3.4-beta.78 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
   Aus T2med öffnet sich dieselbe Seite mit dem Patienten in der Patientenkarte.
 - **Rechnungseingang:** In T2med auf den Drucker „vKasse“ drucken – die Kasse liest Nummer, Datum, Betrag und Patient (auch per Texterkennung).
   Nicht erkannte Rechnungen lassen sich anhand von Bildausschnitten nachbearbeiten.
+- **Rechnungsvorlagen:** Für weitere Rechnungsformate aus nicht erkannten Rechnungen eine Vorlage anlegen – auf der Seitenvorschau ein Rechteck um
+  jeden Wert ziehen, testen, speichern. Vorlagen lassen sich ändern und löschen.
 - **Bezahlen:** Karte (SumUp), bar, Überweisung mit EPC-QR-Code, „Patient zahlt später“; Beleg per Bondrucker, E-Mail oder Post (Letterxpress, Drucker „vBriefversand“).
 - **IGeL und GOÄ:** Leistungskatalog mit Gruppen, Suche nach Ziffer oder Namen im amtlichen GOÄ-Verzeichnis; beim Anlegen genügt der Endpreis,
   der Faktor wird nach § 5 GOÄ errechnet. Leistungen mit „Unterschrift erforderlich“ führen per Knopf zur Signatur.
@@ -49,7 +51,7 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 
 - **Kartenzahlung und Barzahlung aus T2med** (`kassieren`)
 - **T2med-Rechnungen in den Vorgängen abhaken** (`paid`)
-- **Rechnungseingang, Nachbearbeitung und Löschen von Rechnungen** (`inbox`)
+- **Rechnungseingang, Nachbearbeitung, Rechnungsvorlagen und Löschen von Rechnungen** (`inbox`)
 - **Rechnungen per Post (Letterxpress) senden** (`letter`)
 - **Leistungen und GOÄ-Positionen bearbeiten** (`catalog`)
 - **Excel-Export der Vorgänge** (`export`)

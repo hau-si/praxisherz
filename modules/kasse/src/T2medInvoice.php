@@ -12,6 +12,11 @@ final class T2medInvoice {
     /** Zuletzt gelesener Text (nur für die Fehlerübersicht; nie in Antworten oder Protokolle ausgeben). */
     public static string $lastText = '';
     public static string $lastSource = '';
+    /** Kennung der Vorlage der zuletzt gelesenen Rechnung ('' = eingebaute T2med-Liquidation). */
+    public static string $lastVorlage = '';
+
+    /** Merkt die Vorlage und ergänzt nichts (damit das Ergebnis von fromPdf gleich bleibt). */
+    private static function merken(string $vorlage): array { self::$lastVorlage = $vorlage; return []; }
 
     /** Eingebaute Beschriftungen (Regex, mit Doppelpunkt) je Feld. Eigene Textschnipsel kommen dazu. */
     private const BUILTIN = [
@@ -20,13 +25,21 @@ final class T2medInvoice {
         'total' => ['Gesamtsumme:', 'Gesamtbetrag:', 'Rechnungsbetrag:'],
         'transfer' => ['Betrag von', 'Zahlbetrag:'],
         'patient' => ['Patientin:', 'Patient:'],
+        'birth' => [],
     ];
-    public const LABEL_KEYS = ['number' => 'label_number', 'date' => 'label_date', 'total' => 'label_total', 'transfer' => 'label_transfer', 'patient' => 'label_patient', 'prefix' => 'number_prefix'];
+    public const LABEL_KEYS = ['number' => 'label_number', 'date' => 'label_date', 'total' => 'label_total', 'transfer' => 'label_transfer', 'patient' => 'label_patient',
+        'birth' => 'label_birth', 'prefix' => 'number_prefix'];
+    /** In $labels: nur die eigenen Beschriftungen gelten (Rechnungsvorlagen), nicht die eingebauten der T2med-Liquidation. */
+    public const NUR_EIGENE = '_nur_eigene';
 
-    public static function fromPdf(string $pdf, int $maxCents, array $labels = []): array {
+    /**
+     * $vorlagen: eigene Rechnungsvorlagen [{id, merkmal, labels}] (Rechnungsvorlagen::fuerErkennung). Steht das Merkmal einer Vorlage im Text,
+     * wird zuerst mit ihren Beschriftungen gelesen, danach wie bisher mit den eingebauten. Die gefundene Vorlage steht danach in $lastVorlage ('' = eingebaut).
+     */
+    public static function fromPdf(string $pdf, int $maxCents, array $labels = [], array $vorlagen = []): array {
         if (strlen($pdf) > self::MAX_PDF) throw new Problem('Die Rechnung ist zu groß.', 413);
         if (!str_starts_with($pdf, '%PDF-')) throw new Problem('Bitte die Rechnung als PDF übergeben.', 415);
-        self::$lastText = ''; self::$lastSource = '';
+        self::$lastText = ''; self::$lastSource = ''; self::$lastVorlage = '';
         $binary = null;
         foreach (['/usr/bin/pdftotext', '/usr/local/bin/pdftotext', '/opt/homebrew/bin/pdftotext'] as $path) {
             if (is_executable($path)) { $binary = $path; break; }
@@ -39,22 +52,41 @@ final class T2medInvoice {
             if ($result['code'] !== 0) throw new Problem('Die Rechnung konnte nicht gelesen werden.', 422);
             $text = $result['output'];
             if ($first === null) { $first = $text; self::$lastText = $text; self::$lastSource = 'Textebene'; }
+            foreach (self::passendeVorlagen($text, $vorlagen) as $v) {
+                try {
+                    return self::parse($text, $maxCents, false, self::vorlagenLabels($v, $labels), $source === 'raw') + self::merken((string)$v['id']);
+                } catch (Problem $e) {
+                    $vorlagenFehler ??= new Problem('Vorlage „' . $v['name'] . '“: ' . $e->getMessage(), $e->http);
+                }
+            }
             try {
-                return self::parse($text, $maxCents, false, $labels, $source === 'raw');
+                return self::parse($text, $maxCents, false, $labels, $source === 'raw') + self::merken('');
             } catch (Problem $e) {
                 $error ??= $e;
             }
         }
-        if (!self::needsOcr($first, $labels)) throw $error;
+        // Passte das Merkmal einer eigenen Vorlage, ist deren Meldung die hilfreichere.
+        if (isset($vorlagenFehler)) $error = $vorlagenFehler;
+        if (!self::needsOcr($first, $labels) && !isset($vorlagenFehler)) throw $error;
         $ocr = self::ocr($pdf);
         if ($ocr === null) {
             if (trim($first) === '') throw new Problem('Die Rechnung enthält keinen Text und die Texterkennung ist nicht eingerichtet. Bitte das Modul unter Einrichtung → Module neu installieren (Pakete tesseract-ocr, tesseract-ocr-deu).', 422);
             throw $error;
         }
         self::$lastText = $ocr; self::$lastSource = 'Texterkennung';
+        foreach (self::passendeVorlagen($ocr, $vorlagen) as $v) {
+            $vl = self::vorlagenLabels($v, $labels);
+            try {
+                // Mit Zahlbetrag in der Vorlage ist die Gegenprobe Pflicht (wie bei der eingebauten Vorlage), sonst prüft das Format allein.
+                return self::parse($ocr, $maxCents, (array)($vl[self::LABEL_KEYS['transfer']] ?? []) !== [], $vl, true, true) + self::merken((string)$v['id']);
+            } catch (Problem $e) {
+                $vorlagenFehler = new Problem('Vorlage „' . $v['name'] . '“: ' . $e->getMessage() . ' (Texterkennung)', $e->http);
+            }
+        }
+        if (isset($vorlagenFehler) && self::passendeVorlagen($ocr, $vorlagen)) throw $vorlagenFehler;
         try {
             // Erkannter Text ist fehleranfälliger: Zahlbetrag-Gegenprobe ist hier Pflicht.
-            return self::parse($ocr, $maxCents, true, $labels, true, true);
+            return self::parse($ocr, $maxCents, true, $labels, true, true) + self::merken('');
         } catch (Problem $e) {
             throw new Problem($e->getMessage() . ' (Texterkennung)', $e->http);
         }
@@ -65,15 +97,36 @@ final class T2medInvoice {
         return trim($text) === '' || !self::all('number', $labels, '', $text) || !self::all('total', $labels, '', $text);
     }
 
+    /** Vorlagen, deren Merkmal im Text steht (Groß-/Kleinschreibung und Leerraum egal), in gespeicherter Reihenfolge. */
+    public static function passendeVorlagen(string $text, array $vorlagen): array {
+        $flach = mb_strtolower((string)preg_replace('/\s+/u', ' ', $text));
+        return array_values(array_filter($vorlagen, function ($v) use ($flach) {
+            $m = mb_strtolower(trim((string)preg_replace('/\s+/u', ' ', (string)($v['merkmal'] ?? ''))));
+            return $m !== '' && str_contains($flach, $m);
+        }));
+    }
+
+    /** Beschriftungen einer Vorlage für parse(): nur ihre eigenen, dazu die Kürzel der Rechnungsnummern aus den Einstellungen. */
+    public static function vorlagenLabels(array $vorlage, array $labels = []): array {
+        $out = [self::NUR_EIGENE => true, self::LABEL_KEYS['prefix'] => (array)($labels[self::LABEL_KEYS['prefix']] ?? [])];
+        foreach (self::LABEL_KEYS as $field => $key) if ($field !== 'prefix') $out[$key] = array_values((array)($vorlage['labels'][$field] ?? []));
+        return $out;
+    }
+
     /** Alternativen für ein Feld: eingebaute plus eigene Textschnipsel (wörtlich, Leerraum flexibel, Doppelpunkt optional). */
     private static function labelRegex(string $field, array $labels, string $glue = '|'): string {
-        $parts = self::BUILTIN[$field];
+        $parts = self::parts($field, $labels);
+        return $parts ? '/(?:' . implode($glue, $parts) . ')/u' : '/(?!)/u';
+    }
+    /** @return list<string> Regex-Teile der Beschriftungen eines Felds (ohne Begrenzer). */
+    private static function parts(string $field, array $labels): array {
+        $parts = empty($labels[self::NUR_EIGENE]) ? self::BUILTIN[$field] : [];
         foreach ((array)($labels[self::LABEL_KEYS[$field]] ?? []) as $custom) {
             $custom = trim(rtrim(trim((string)$custom), ':'));
             if ($custom === '' || mb_strlen($custom) > 60) continue;
             $parts[] = implode('[ \t]+', array_map(fn($w) => preg_quote($w, '/'), preg_split('/\s+/u', $custom))) . ':?';
         }
-        return '/(?:' . implode($glue, $parts) . ')/u';
+        return $parts;
     }
     /** Beschriftungen eines Felds als fertige Ausdrücke (für die Nachbearbeitung abgelehnter Rechnungen). */
     public static function labelPatterns(string $field, array $labels): array {
@@ -81,7 +134,7 @@ final class T2medInvoice {
     }
     /** Beschriftungen eines Felds einzeln (eingebaute und eigene), als Regex-Teile ohne Begrenzer. */
     private static function labelParts(string $field, array $labels): array {
-        return explode("\x00", substr(self::labelRegex($field, $labels, "\x00"), 4, -3));
+        return self::parts($field, $labels);
     }
 
     /**
@@ -154,9 +207,16 @@ final class T2medInvoice {
         if ($total < 1 || $total > $maxCents) throw new Problem('Der Rechnungsbetrag liegt außerhalb des erlaubten Bereichs.', 422);
 
         // Erste Seite: „Patient: Vorname Nachname , TT.MM.JJJJ“ (auch „(geb. TT.MM.JJJJ)“). Folgeseiten ohne Geburtsdatum.
-        $p = self::all('patient', $labels, '[ \t]*([^\n,;(]{1,160}?)[ \t]*[,;(][ \t]*(?:geb(?:oren)?\.?[ \t]*(?:am)?[ \t]*)?(\d{2}\.\d{2}\.\d{4})', $text, PREG_SET_ORDER);
         $patients = [];
-        foreach ($p as $match) $patients[self::name($match[1]) . '|' . $match[2]] = [trim($match[1]), $match[2]];
+        if (self::parts('birth', $labels)) {
+            // Vorlage mit eigener Beschriftung für das Geburtsdatum: Name bis Zeilenende oder Komma, Datum an eigener Stelle.
+            $namen = array_unique(array_map(fn($n) => trim($n), self::all('patient', $labels, $gap . '([^\n,;(]{1,160}?)[ \t]*(?=[,;(\n]|$)', $text)));
+            $daten = array_unique(self::all('birth', $labels, $gap . '\*?[ \t]*(\d{2}\.\d{2}\.\d{4})', $text));
+            if (count($daten) === 1) foreach ($namen as $n) $patients[self::name($n) . '|' . $daten[0]] = [$n, array_values($daten)[0]];
+        } else {
+            $p = self::all('patient', $labels, '[ \t]*([^\n,;(]{1,160}?)[ \t]*[,;(][ \t]*(?:geb(?:oren)?\.?[ \t]*(?:am)?[ \t]*)?\*?[ \t]*(\d{2}\.\d{2}\.\d{4})', $text, PREG_SET_ORDER);
+            foreach ($p as $match) $patients[self::name($match[1]) . '|' . $match[2]] = [trim($match[1]), $match[2]];
+        }
         if (count($patients) !== 1) throw new Problem('Patient und Geburtsdatum der Rechnung sind nicht eindeutig.', 422);
         [$name, $birth] = array_values($patients)[0];
         if (self::name($name) === '') throw new Problem('Der Patientenname der Rechnung fehlt.', 422);

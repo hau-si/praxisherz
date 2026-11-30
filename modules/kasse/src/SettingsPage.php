@@ -13,7 +13,8 @@ final class SettingsPage {
 
     /** Rechte der Mitarbeiter und die Aktionen, die sie erlauben. */
     public const RIGHTS = [
-        'inbox' => ['Rechnungseingang ansehen, nicht erkannte Rechnungen nachbearbeiten, Rechnungen löschen', ['inbox_overview', 'inbox_delete', 'inbox_delete_many', 'inbox_clear', 'inbox_review', 'inbox_review_page', 'inbox_review_apply', 'inbox_review_drop']],
+        'inbox' => ['Rechnungseingang ansehen, nicht erkannte Rechnungen nachbearbeiten, Rechnungen löschen', ['inbox_overview', 'inbox_delete', 'inbox_delete_many', 'inbox_clear', 'inbox_review', 'inbox_review_page', 'inbox_review_apply', 'inbox_review_drop',
+            'vorlage_bereich', 'vorlage_probe', 'vorlage_speichern', 'vorlage_loeschen']],
         'letter' => ['Rechnungen per Post (Letterxpress) senden', ['inbox_overview', 'inbox_letter', 'inbox_letter_many']],
         'catalog' => ['Leistungen und GOÄ-Positionen bearbeiten', ['catalog', 'catalog_service_save', 'catalog_service_delete', 'catalog_group_save', 'catalog_group_delete']],
     ];
@@ -57,6 +58,12 @@ final class SettingsPage {
             'inbox_review_page' => ['image' => InvoiceReview::page($this->rejectedPdf(App::string($input, 'id', 32)), (int)($input['page'] ?? 1))],
             'inbox_review_apply' => $this->reviewApply($input),
             'inbox_review_drop' => $this->reviewDrop(App::string($input, 'id', 32)),
+            'vorlage_bereich' => ['auswahl' => Rechnungsvorlagen::auswahl($this->rejectedPdf(App::string($input, 'id', 32)), (int)($input['page'] ?? 1),
+                (float)($input['x0'] ?? 0), (float)($input['y0'] ?? 0), (float)($input['x1'] ?? 0), (float)($input['y1'] ?? 0))],
+            'vorlage_probe' => $this->vorlageProbe($input),
+            'vorlage_speichern' => $this->vorlageSpeichern($input),
+            'vorlage_loeschen' => (function () use ($input) { (new Rechnungsvorlagen($this->db))->loeschen(App::string($input, 'id', 16));
+                return InboxOverview::build($this->db, $this->config()) + ['message' => 'Rechnungsvorlage gelöscht.']; })(),
             'inbox_delete' => $this->inboxDelete($input),
             'inbox_letter' => $this->inboxLetter($input),
             'inbox_letter_many' => $this->inboxMany($input, 'letter'),
@@ -191,6 +198,58 @@ final class SettingsPage {
         $result = $app->storeInvoice($invoice, (string)file_get_contents($file));
         $this->log()->remove($id);
         return InboxOverview::build($this->db, $config) + ['message' => 'Rechnung ' . $invoice['number'] . ' übernommen. ' . $result['message']];
+    }
+    /** Abgelehnte Rechnungen mit PDF: Kennung => Pfad (die gewählte zuerst). */
+    private function abgelehnte(string $zuerst = ''): array {
+        $out = [];
+        if ($zuerst !== '') $out[$zuerst] = $this->rejectedPdf($zuerst);
+        foreach ($this->log()->recent(30) as $e) {
+            $id = (string)($e['id'] ?? '');
+            if (!empty($e['pdf']) && !isset($out[$id]) && ($f = $this->log()->pdfPath($id)) !== null) $out[$id] = $f;
+        }
+        return $out;
+    }
+    /**
+     * Probe einer (noch ungespeicherten) Vorlage: Werte der gewählten Rechnung und wie viele der übrigen nicht erkannten Rechnungen passen.
+     * Von den übrigen nur ja/nein (keine fremden Patientendaten).
+     */
+    private function vorlageProbe(array $input): array {
+        $v = Rechnungsvorlagen::pruefen(is_array($input['vorlage'] ?? null) ? $input['vorlage'] : []);
+        $id = (string)($input['id'] ?? '');
+        $app = new App($this->config(), $this->http);
+        $r = Rechnungsvorlagen::probe($v, $this->abgelehnte($id), (int)$this->config()->get('app', 'max_amount_cents'), $app->inboxLabels());
+        $erste = $id !== '' ? ($r[$id] ?? null) : null;
+        unset($r[$id]);
+        $werte = null;
+        if ($erste && $erste['ok']) {
+            $w = $erste['werte'];
+            $werte = ['number' => $w['number'], 'date' => date('d.m.Y', (int)strtotime($w['invoice_date'])), 'total' => number_format($w['amount_cents'] / 100, 2, ',', '.') . ' €',
+                'patient' => $w['patient_name'] . ', ' . date('d.m.Y', (int)strtotime($w['patient_birthdate']))];
+        }
+        return ['probe' => ['ok' => (bool)($erste['ok'] ?? false), 'fehler' => $erste && !$erste['ok'] ? $erste['fehler'] : '', 'werte' => $werte,
+            'weitere' => count($r), 'passend' => count(array_filter($r, fn($x) => $x['ok']))]];
+    }
+    /** Vorlage speichern; danach alle nicht erkannten Rechnungen erneut lesen und passende in den Eingang übernehmen. */
+    private function vorlageSpeichern(array $input): array {
+        $vorlagen = new Rechnungsvorlagen($this->db);
+        $vorlagen->speichern((is_array($input['vorlage'] ?? null) ? $input['vorlage'] : []) + ['id' => (string)($input['vorlage']['id'] ?? '')]);
+        $config = $this->config();
+        $app = new App($config, $this->http);
+        $uebernommen = 0;
+        if ($config->get('invoice_inbox', 'enabled', false)) {
+            foreach ($this->abgelehnte() as $rid => $datei) {
+                try {
+                    $pdf = (string)file_get_contents($datei);
+                    $app->storeInvoice($app->rechnungLesen($pdf), $pdf);
+                    $this->log()->remove($rid);
+                    $uebernommen++;
+                } catch (Problem) {
+                    // passt nicht (oder Doppelzahlungsschutz): bleibt zur Nachbearbeitung
+                }
+            }
+        }
+        T2medInvoice::$lastText = '';
+        return InboxOverview::build($this->db, $config) + ['message' => 'Rechnungsvorlage gespeichert.' . ($uebernommen ? ' ' . $uebernommen . ($uebernommen === 1 ? ' nicht erkannte Rechnung damit übernommen.' : ' nicht erkannte Rechnungen damit übernommen.') : '')];
     }
     private function reviewDrop(string $id): array {
         if (!preg_match('/^[a-f0-9]{32}$/D', $id)) throw new Problem('Ungültige Auswahl.', 422);
