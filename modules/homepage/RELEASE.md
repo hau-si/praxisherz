@@ -1,5 +1,12 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.12
+
+- **Automatische Aktualisierung des WordPress-Plugins** (Wunsch des Nutzers): Bei jeder Übertragung meldet das Plugin seine Version. Ist sie älter als die mitgelieferte und in WordPress die automatische Aktualisierung eingeschaltet (Vorgabe: an, unter Einstellungen → Praxisherz-Hinweise abschaltbar), schickt Praxisherz die Dateien des Plugins über die unterschriebene Verbindung (`POST /?rest_route=/praxisherz/v1/plugin`). Das Plugin nimmt nur seine eigenen Dateinamen, nur eine höhere Version mit passendem Kopf, schreibt erst alle neben die alten und benennt dann um. WordPress muss den Praxisserver dafür nicht erreichen; der Lizenzserver wird nicht gebraucht.
+- Einrichtung zeigt die Version des Plugins in WordPress (aktuell, veraltet, Aktualisierung fehlgeschlagen).
+- **Plugin „Praxisherz-Hinweise“ 0.5.0** – einmal von Hand ersetzen; danach aktualisiert es sich selbst.
+- Geprüft mit Tests (Kopie des Plugins in nachgebautem WordPress, echte Übertragung); **nicht mit echtem WordPress** (Schreibrechte im Plugin-Ordner des Webspace), nicht auf der VM.
+
 ## 0.1.0-beta.11
 
 - **Online-Anfrage für Rezept, Überweisung und Sonstiges** (Wunsch des Nutzers; Entwurf C mit dem Formular aus A): schwebender Knopf „Rezept · Überweisung · Anfrage“ auf jeder Seite (Fenster, am Handy ganze Seite) und Kurzcode `[praxisherz_anfrage]`. Rezept mit Feldern je Medikament (Name, Stärke, Packung) und E-Rezept auf die Karte oder Abholen; Überweisung mit Fachrichtung, Grund, Abholen oder Post; Sonstiges mit Nachricht. Einwilligung und Hinweis „Kein Notfallkontakt“.

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.4.0
+ * Version: 0.5.0
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -18,11 +18,17 @@
  * öffentlichen Schlüssel des Praxisservers (ECDH P-256, HKDF-SHA-256, AES-256-GCM). Das Plugin speichert nur diesen Geheimtext, bis der
  * Praxisserver ihn abholt (POST /?rest_route=/praxisherz/v1/anfragen, unterschrieben wie oben), höchstens 7 Tage. Spamschutz ohne
  * Fremddienst: Fangfeld, einmal gültiges Ticket mit Mindestzeit, Rechenaufgabe im Browser, Grenzen je Anschluss (nur als Prüfsumme).
+ *
+ * Automatische Aktualisierung (ab 0.5.0, abschaltbar unter Einstellungen → Praxisherz-Hinweise): Der Praxisserver schickt eine neuere
+ * Fassung dieses Plugins (POST /?rest_route=/praxisherz/v1/plugin, unterschrieben wie oben). Ersetzt werden nur die eigenen Dateien
+ * aus PRAXISHERZ_HINWEISE_DATEIEN und nur durch eine höhere Version.
  */
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.4.0');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.5.0');
+/** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
+define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
 define('PRAXISHERZ_HINWEISE_ORTE', ['leiste', 'kasten', 'fenster', 'kurzcode']);
 define('PRAXISHERZ_HINWEISE_MAX_KOERPER', 262144);
@@ -60,7 +66,7 @@ register_uninstall_hook(__FILE__, 'praxisherz_hinweise_entfernen');
 
 function praxisherz_hinweise_entfernen(): void {
     foreach (['praxisherz_hinweise_schluessel', 'praxisherz_hinweise', 'praxisherz_hinweise_zuletzt', 'praxisherz_hinweise_kasten_ziel', 'praxisherz_hinweise_kasten_lage', 'praxisherz_oeffnung',
-        'praxisherz_anfrage', 'praxisherz_anfrage_geheim', 'praxisherz_anfragen'] as $o) delete_option($o);
+        'praxisherz_anfrage', 'praxisherz_anfrage_geheim', 'praxisherz_anfragen', 'praxisherz_hinweise_auto', 'praxisherz_hinweise_aktualisiert'] as $o) delete_option($o);
 }
 
 // ---- Empfang ------------------------------------------------------------------------------------------------------------
@@ -76,6 +82,7 @@ add_action('rest_api_init', function () {
     register_rest_route('praxisherz/v1', '/anfrage/ticket', ['methods' => 'GET', 'callback' => 'praxisherz_anfrage_ticket_route', 'permission_callback' => '__return_true']);
     register_rest_route('praxisherz/v1', '/anfrage', ['methods' => 'POST', 'callback' => 'praxisherz_anfrage_empfangen', 'permission_callback' => '__return_true']);
     register_rest_route('praxisherz/v1', '/anfragen', ['methods' => 'POST', 'callback' => 'praxisherz_anfragen_abgeben', 'permission_callback' => '__return_true']);
+    register_rest_route('praxisherz/v1', '/plugin', ['methods' => 'POST', 'callback' => 'praxisherz_hinweise_plugin_route', 'permission_callback' => '__return_true']);
 });
 
 /** Unterschrift und Zeit prüfen; liefert null oder den Grund der Ablehnung. */
@@ -226,7 +233,8 @@ function praxisherz_hinweise_empfangen($anfrage) {
     if ($anfrage) update_option('praxisherz_anfrage', $anfrage, true); else delete_option('praxisherz_anfrage');
     update_option('praxisherz_hinweise_zuletzt', (int)$daten['zeit'], false);
     praxisherz_hinweise_cache_leeren();
-    return new WP_REST_Response(['ok' => true, 'anzahl' => count($hinweise)], 200);
+    // Version und Schalter der automatischen Aktualisierung: danach schickt der Praxisserver bei Bedarf eine neuere Fassung.
+    return new WP_REST_Response(['ok' => true, 'anzahl' => count($hinweise), 'plugin' => PRAXISHERZ_HINWEISE_VERSION, 'auto' => praxisherz_hinweise_auto()], 200);
 }
 
 /** Seitencache gängiger Plugins leeren, damit die Änderung sofort sichtbar ist. */
@@ -362,6 +370,14 @@ add_action('admin_post_praxisherz_hinweise_neuer_schluessel', function () {
     exit;
 });
 
+add_action('admin_post_praxisherz_hinweise_auto', function () {
+    if (!current_user_can('manage_options')) wp_die('Keine Berechtigung.');
+    check_admin_referer('praxisherz_hinweise_auto');
+    update_option('praxisherz_hinweise_auto', empty($_POST['auto']) ? '0' : '1', false);
+    wp_safe_redirect(admin_url('options-general.php?page=praxisherz-hinweise&auto=1'));
+    exit;
+});
+
 add_action('admin_post_praxisherz_hinweise_stelle', function () {
     if (!current_user_can('manage_options')) wp_die('Keine Berechtigung.');
     check_admin_referer('praxisherz_hinweise_stelle');
@@ -382,12 +398,21 @@ function praxisherz_hinweise_seite(): void {
     $orte = ['leiste' => 'Leiste oben', 'kasten' => 'Kasten Startseite', 'fenster' => 'Fenster', 'kurzcode' => 'Kurzcode'];
     echo '<div class="wrap"><h1>Praxisherz-Hinweise</h1>';
     if (!empty($_GET['stelle'])) echo '<div class="notice notice-success"><p>Stelle für den Kasten gespeichert.</p></div>';
+    if (!empty($_GET['auto'])) echo '<div class="notice notice-success"><p>Einstellung zur automatischen Aktualisierung gespeichert.</p></div>';
     if (!empty($_GET['neu'])) echo '<div class="notice notice-warning"><p>Neuer Schlüssel erzeugt. Bitte in Praxisherz unter Homepage → Einrichtung neu eintragen.</p></div>';
     echo '<h2>Schlüssel für Praxisherz</h2><p>In Praxisherz unter <strong>Homepage → Einrichtung</strong> zusammen mit der Adresse dieser Homepage eintragen.</p>'
         . '<p><input type="text" class="large-text code" readonly value="' . esc_attr(praxisherz_hinweise_schluessel()) . '" onfocus="this.select()"></p>'
         . '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="praxisherz_hinweise_neuer_schluessel">';
     wp_nonce_field('praxisherz_hinweise_neuer_schluessel');
     submit_button('Neuen Schlüssel erzeugen', 'secondary', 'submit', false, ['onclick' => "return confirm('Der alte Schlüssel gilt dann nicht mehr. Fortfahren?')"]);
+    echo '</form><h2>Aktualisierung</h2><p>Version ' . esc_html(PRAXISHERZ_HINWEISE_VERSION) . '.';
+    $zuletzt = get_option('praxisherz_hinweise_aktualisiert', []);
+    if (is_array($zuletzt) && !empty($zuletzt['zeit'])) echo ' Zuletzt automatisch aktualisiert am ' . esc_html(wp_date('d.m.Y H:i', (int)$zuletzt['zeit'])) . ' (von ' . esc_html((string)$zuletzt['von']) . ').';
+    echo '</p><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="praxisherz_hinweise_auto">';
+    wp_nonce_field('praxisherz_hinweise_auto');
+    echo '<p><label><input type="checkbox" name="auto" value="1"' . (praxisherz_hinweise_auto() ? ' checked' : '') . '> Neue Versionen dieses Plugins von Praxisherz automatisch installieren</label></p>'
+        . '<p class="description">Praxisherz schickt neue Versionen selbst (unterschrieben mit dem Schlüssel oben). Ersetzt werden nur die Dateien dieses Plugins. Ausgeschaltet: neue Versionen in Praxisherz unter Homepage → Einrichtung herunterladen und hier hochladen.</p>';
+    submit_button('Speichern', 'secondary', 'submit', false);
     echo '</form><h2>Zuletzt empfangen</h2>';
     if (empty($d['empfangen'])) echo '<p>Noch nichts empfangen.</p>';
     else {
@@ -647,4 +672,55 @@ function praxisherz_anfrage_knopf(): string {
     return '<button type="button" class="ph-af-knopf" aria-haspopup="dialog">' . esc_html($text) . '</button>'
         . '<dialog class="ph-af-fenster" aria-labelledby="ph-af-fenster-titel"><div class="ph-af-kopf"><h2 id="ph-af-fenster-titel">Anfrage an die Praxis</h2>'
         . '<button type="button" class="ph-af-zu" aria-label="Schließen">&times;</button></div>' . praxisherz_anfrage_formular('ph-af-f') . '</dialog>';
+}
+
+// ---- Automatische Aktualisierung (ab 0.5.0) -----------------------------------------------------------------------------
+
+function praxisherz_hinweise_auto(): bool { return get_option('praxisherz_hinweise_auto', '1') !== '0'; }
+
+/**
+ * Neue Fassung prüfen und einspielen. $d = ['version' => '0.5.1', 'dateien' => [Name => Base64]]. Liefert null oder den Grund der Ablehnung.
+ * Nur bekannte Dateinamen, nur eine höhere Version, Kopf der Hauptdatei muss passen; erst alle neben die alten schreiben, dann umbenennen.
+ */
+function praxisherz_hinweise_plugin_einspielen($d, string $ordner, string $jetzig): ?string {
+    if (!is_array($d) || !is_string($d['version'] ?? null) || !preg_match('/^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$/D', $d['version'])) return 'Version fehlt';
+    if (version_compare($d['version'], $jetzig, '<=')) return 'nicht neuer';
+    $dateien = is_array($d['dateien'] ?? null) ? $d['dateien'] : [];
+    if (array_diff(array_keys($dateien), PRAXISHERZ_HINWEISE_DATEIEN) || !isset($dateien['praxisherz-hinweise.php'])) return 'unbekannte Dateien';
+    $inhalt = [];
+    foreach ($dateien as $name => $b64) {
+        $roh = is_string($b64) ? base64_decode($b64, true) : false;
+        if ($roh === false || strlen($roh) > 524288) return 'Datei ' . $name . ' ungültig';
+        $inhalt[$name] = $roh;
+    }
+    $kopf = substr($inhalt['praxisherz-hinweise.php'], 0, 2000);
+    if (strpos($kopf, '<?php') !== 0 || !preg_match('/Plugin Name: Praxisherz-Hinweise/', $kopf) || !preg_match('/\*\s*Version:\s*' . preg_quote($d['version'], '/') . '\s*$/m', $kopf)) return 'Kopf der Hauptdatei passt nicht';
+    if (!is_dir($ordner) || !is_writable($ordner)) return 'Plugin-Ordner nicht beschreibbar (bitte von Hand aktualisieren)';
+    $neu = [];
+    foreach ($inhalt as $name => $roh) {
+        $tmp = $ordner . '/.' . $name . '.neu';
+        if (file_put_contents($tmp, $roh) !== strlen($roh)) { foreach ($neu as $t) @unlink($t); @unlink($tmp); return 'Schreiben fehlgeschlagen'; }
+        $neu[$name] = $tmp;
+    }
+    foreach ($neu as $name => $tmp) {
+        rename($tmp, $ordner . '/' . $name);
+        if (function_exists('opcache_invalidate')) @opcache_invalidate($ordner . '/' . $name, true);
+    }
+    return null;
+}
+
+function praxisherz_hinweise_plugin_route($anfrage) {
+    $koerper = (string)$anfrage->get_body();
+    if (strlen($koerper) > 4194304) return new WP_REST_Response(['ok' => false, 'message' => 'zu groß'], 413);
+    $grund = praxisherz_hinweise_pruefen($koerper, (string)$anfrage->get_header('x_praxisherz_zeit'), strtolower((string)$anfrage->get_header('x_praxisherz_signatur')),
+        praxisherz_hinweise_schluessel(), 0, time());
+    if ($grund !== null) return new WP_REST_Response(['ok' => false, 'message' => $grund], 403);
+    if (!praxisherz_hinweise_auto()) return new WP_REST_Response(['ok' => false, 'message' => 'Automatische Aktualisierung ist in WordPress ausgeschaltet.'], 409);
+    $d = json_decode($koerper, true);
+    $grund = praxisherz_hinweise_plugin_einspielen($d, __DIR__, PRAXISHERZ_HINWEISE_VERSION);
+    if ($grund === 'nicht neuer') return new WP_REST_Response(['ok' => true, 'plugin' => PRAXISHERZ_HINWEISE_VERSION, 'unveraendert' => true], 200);
+    if ($grund !== null) return new WP_REST_Response(['ok' => false, 'message' => $grund], 422);
+    update_option('praxisherz_hinweise_aktualisiert', ['zeit' => time(), 'von' => PRAXISHERZ_HINWEISE_VERSION, 'nach' => $d['version']], false);
+    praxisherz_hinweise_cache_leeren();
+    return new WP_REST_Response(['ok' => true, 'plugin' => $d['version']], 200);
 }

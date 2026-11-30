@@ -282,8 +282,24 @@ final class Ansicht {
             . '<li><b>Leiste oben:</b> auf allen Seiten ganz oben.</li><li><b>Kasten auf der Startseite:</b> über dem Inhalt der Startseite.</li>'
             . '<li><b>Fenster beim Öffnen:</b> erscheint einmal je Besuch und lässt sich schließen.</li>'
             . '<li><b>Kurzcode-Stelle:</b> dort, wo in WordPress <code>[praxisherz_hinweise]</code> in einer Seite oder einem Widget steht.</li></ul>'
-            . '<p class="muted hp-klein">Neue Versionen des Plugins kommen mit Praxisherz; dann erneut herunterladen und in WordPress hochladen („Ersetzen“).</p></section></div>';
+            . self::pluginZeile() . '</section></div>';
         return $o . self::anfrageKarte() . '</div>';
+    }
+
+    /** Stand des Plugins in WordPress: automatisch aktuell, veraltet (von Hand ersetzen) oder unbekannt. */
+    private static function pluginZeile(): string {
+        $neu = Homepage::pluginVersion();
+        $p = Homepage::pluginStand();
+        if ($p === null || ($p['version'] ?? '') === '') {
+            return '<p class="muted hp-klein">Neue Versionen des Plugins kommen mit Praxisherz. Ab Plugin 0.5.0 spielt Praxisherz sie selbst in WordPress ein '
+                . '(in WordPress abschaltbar); ältere Fassungen bitte einmal von Hand ersetzen (erneut hochladen, „Ersetzen“).</p>';
+        }
+        $wp = (string)$p['version'];
+        if (!($p['ok'] ?? true)) return '<p class="error">Plugin in WordPress: Version ' . self::h($wp) . '; automatische Aktualisierung auf ' . self::h($neu) . ' fehlgeschlagen: ' . self::h((string)$p['meldung']) . ' Bitte von Hand ersetzen.</p>';
+        if (version_compare($wp, $neu, '<')) return '<p class="error">Plugin in WordPress: Version ' . self::h($wp) . ', neu ist ' . self::h($neu) . '. '
+            . (($p['auto'] ?? false) ? 'Wird bei der nächsten Übertragung eingespielt.' : 'Automatische Aktualisierung ist in WordPress ausgeschaltet – bitte von Hand ersetzen.') . '</p>';
+        return '<p class="muted hp-klein">Plugin in WordPress: Version ' . self::h($wp) . ' (aktuell)' . (isset($p['aktualisiert']) ? ', automatisch aktualisiert am ' . self::h(date('d.m.Y, H:i', (int)$p['aktualisiert'])) . ' Uhr' : '')
+            . (($p['auto'] ?? false) ? '. Neue Versionen spielt Praxisherz selbst ein.' : '. Automatische Aktualisierung ist in WordPress ausgeschaltet.') . '</p>';
     }
 
     /** Einrichtung der Online-Anfrage (Rezept, Überweisung, Sonstiges); die Anfragen erscheinen im Modul Telefon unter „Anliegen“. */

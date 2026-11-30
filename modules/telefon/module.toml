@@ -5,7 +5,7 @@
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.0-beta.50"
+version = "0.1.0-beta.51"
 core_api = "2"
 description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung für das Modul Fax bereit; Fax lässt sich erst danach installieren."
 
@@ -97,6 +97,10 @@ label = "Telefon: Anrufstatistik sehen (ohne Nummern und Namen)"
 [[starters]]
 schema = "praxisherz-telefonverzeichnis"
 label = "Telefonverzeichnis aus T2med laden"
+
+[[starters]]
+schema = "praxisherz-telefon"
+label = "Akteneintrag aus Telefon"
 
 [[connections]]
 id = "zeiten"

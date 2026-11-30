@@ -31,12 +31,15 @@ final class Ansicht {
 
     /** Recht „nebenstellen“: Knopf „Einstellungen“ im Seitenkopf. */
     public static bool $einstellungen = false;
+    /** Recht „vorgaenge“: Reiter „Antworttexte“ unter Einstellungen. */
+    public static bool $antworttexte = false;
 
     /** Knöpfe im Seitenkopf (Entwurf A, 29.11.2026): Tägliches vorn, alles zum Einrichten hinter „Einstellungen“. */
     public const SEITEN = ['/' => 'Start', '/anrufe' => 'Anrufe', '/statistik' => 'Statistik', '/einstellungen' => 'Einstellungen'];
     /** Unterseiten hinter „Einstellungen“ (Reiter unter dem Seitenkopf). */
-    public const EINRICHTUNG = ['/anlage' => 'Zustand der Anlage', '/einstellungen' => 'Leitungen und Telefone', '/rufgruppen' => 'Rufgruppen', '/sprachmenue' => 'Sprachmenü'];
-    private const TITEL = ['/' => 'Anliegen', '/anlage' => 'Telefonanlage', '/anrufe' => 'Anrufe', '/rufgruppen' => 'Rufgruppen', '/sprachmenue' => 'Sprachmenü',
+    public const EINRICHTUNG = ['/anlage' => 'Zustand der Anlage', '/einstellungen' => 'Leitungen und Telefone', '/rufgruppen' => 'Rufgruppen', '/sprachmenue' => 'Sprachmenü',
+        '/antworttexte' => 'Antworttexte'];
+    private const TITEL = ['/' => 'Anliegen', '/anlage' => 'Telefonanlage', '/anrufe' => 'Anrufe', '/rufgruppen' => 'Rufgruppen', '/sprachmenue' => 'Sprachmenü', '/antworttexte' => 'Antworttexte',
         '/statistik' => 'Statistik', '/einstellungen' => 'Einstellungen', '/vorgaenge' => 'Anliegen'];
     /** Recht „status“ (oder Einstellungen/Admin): Reiter „Zustand der Anlage“. */
     public static bool $anlage = false;
@@ -78,7 +81,7 @@ final class Ansicht {
         return match ($route) {
             '/' => true, '/anrufe' => self::$anrufe, '/rufgruppen' => self::$rufgruppen, '/anlage' => self::$anlage,
             '/sprachmenue' => self::$sprachmenue, '/statistik' => self::$statistik,
-            '/einstellungen' => self::$einstellungen, default => false,
+            '/einstellungen' => self::$einstellungen, '/antworttexte' => self::$antworttexte, default => false,
         };
     }
 
@@ -459,14 +462,47 @@ final class Ansicht {
         $d = $v['daten'];
         $nr = Vorgaenge::handynummer(self::wert($d['telefon'] ?? '')) ?: Vorgaenge::handynummer(self::wert($d['id'] ?? ''));
         $b = $h(tf_basis());
-        return $o . '<details class="how tf-sms"><summary>SMS an den Anrufer</summary><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
+        // Antworttexte (Telefon → Einstellungen → Antworttexte): passende als Knöpfe, ein Klick setzt den Text ein (app.js, data-sms-text).
+        $texte = Antworttexte::fuer($v, (array)($sms['praxis_daten'] ?? ['name' => (string)($sms['praxis'] ?? '')]), $sms['antworttexte'] ?? null);
+        $erster = $texte[0]['text'] ?? Vorgaenge::smsVorlage((string)$v['typ'], (string)($sms['praxis'] ?? ''));
+        $chips = '';
+        foreach ($texte as $i => $t) $chips .= '<button type="button" class="vg-chip' . ($i === 0 ? ' on' : '') . '" data-sms-text="' . $h($t['text']) . '" title="' . $h($t['text']) . '">' . $h($t['titel']) . '</button>';
+        $offen = in_array($bereich, ['neu', 'bearbeitung', 'offen'], true);
+        return $o . '<details class="how tf-sms"' . (($d['quelle'] ?? '') === 'homepage' ? ' open' : '') . '><summary>Antwort per SMS</summary><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
             . '<input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="vorgang-sms"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '">'
+            . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
+            . '<label>Text<textarea name="text" rows="3" maxlength="' . Antworttexte::MAX_TEXT . '" required>' . $h($erster) . '</textarea></label>'
             . '<label>Handynummer<input name="an" value="' . $h($nr) . '" inputmode="tel" maxlength="20" required placeholder="+491701234567"></label>'
-            . ($nr === '' ? '<small class="muted">Die Anrufernummer ist keine Handynummer oder unbekannt; bitte die Nummer aus der Akte eintragen.</small>' : '')
-            . '<label>Text<textarea name="text" rows="2" maxlength="320" required>' . $h(Vorgaenge::smsVorlage((string)$v['typ'], (string)($sms['praxis'] ?? ''))) . '</textarea></label>'
-            . '<small class="muted">Keine Befunde oder Diagnosen in SMS schreiben. Höchstens 320 Zeichen.</small>'
-            . (in_array($bereich, ['neu', 'bearbeitung', 'offen'], true) ? self::haken('erledigt', 'Danach als erledigt markieren', true) : '')
-            . '<button class="primary" type="submit">SMS senden</button></form></details>';
+            . ($nr === '' ? '<small class="muted">Die Rückrufnummer ist keine Handynummer oder unbekannt; bitte die Nummer aus der Akte eintragen.</small>' : '')
+            . '<small class="muted">SMS sind nicht verschlüsselt: keine Befunde oder Diagnosen. Höchstens ' . Antworttexte::MAX_TEXT . ' Zeichen. Texte ändern unter Einstellungen → Antworttexte.</small>'
+            . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true) : '')
+            . '<button class="primary" type="submit">' . ($offen ? 'SMS senden und erledigt' : 'SMS senden') . '</button></form></details>';
+    }
+
+    /** Einstellungen → Antworttexte: Vorlagen für SMS mit Platzhaltern je Art, dazu das Kürzel für Akteneinträge. */
+    public static function antworttexte(array $daten, string $csrf, ?string $meldung, ?string $fehler): string {
+        $h = 'tf_h';
+        $o = '<div class="tf">' . self::kopfzeile('/antworttexte') . self::meldungen($meldung, $fehler)
+            . '<section class="card"><h2>Antworttexte für SMS</h2><p class="muted">An jedem Anliegen stehen die Texte seiner Art und die für „Alle Anliegen“ als Knöpfe. '
+            . 'Platzhalter werden beim Einsetzen ausgefüllt; leere Werte fallen weg. SMS sind nicht verschlüsselt – Medikamente oder Fachrichtung nur einsetzen, wenn die Praxis das so will.</p>'
+            . '<p class="tf-platzhalter">';
+        foreach (Antworttexte::PLATZHALTER as $p => $was) $o .= '<button type="button" class="vg-chip" data-platzhalter="{{' . $p . '}}" title="' . $h($was) . '">{{' . $p . '}}</button> ';
+        $o .= '</p><form method="post" class="tf-form tf-antworttexte"><input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="antworttexte-speichern">';
+        $zeile = static function (array $t, bool $neu) use ($h): string {
+            $arten = '';
+            foreach (Antworttexte::ARTEN as $k => $l) $arten .= '<option value="' . $k . '"' . ($t['art'] === $k ? ' selected' : '') . '>' . $h($l) . '</option>';
+            return '<fieldset class="tf-antwort' . ($neu ? ' tf-antwort-neu' : '') . '"><legend>' . ($neu ? 'Neuer Text' : $h($t['titel'])) . '</legend><input type="hidden" name="id[]" value="' . $h($t['id']) . '">'
+                . '<div class="tf-reihe"><label>Name<input name="titel[]" maxlength="60" value="' . $h($t['titel']) . '"' . ($neu ? ' placeholder="z. B. Rezept liegt bereit"' : ' required') . '></label>'
+                . '<label>Art<select name="art[]">' . $arten . '</select></label></div>'
+                . '<label>Text<textarea name="text[]" rows="2" maxlength="' . Antworttexte::MAX_TEXT . '"' . ($neu ? '' : ' required') . '>' . $h($t['text']) . '</textarea></label>'
+                . ($neu ? '' : '<label class="check"><input type="checkbox" name="weg[]" value="' . $h($t['id']) . '"> Diesen Text löschen</label>') . '</fieldset>';
+        };
+        foreach ($daten['texte'] as $t) $o .= $zeile($t, false);
+        $o .= $zeile(['id' => '', 'titel' => '', 'art' => 'alle', 'text' => ''], true);
+        $o .= '<h3>Akteneintrag in T2med</h3><label>Kürzel für Akteneinträge<input name="kuerzel" maxlength="8" value="' . $h($daten['kuerzel']) . '" pattern="[A-Za-z0-9]{1,8}" required></label>'
+            . '<small class="muted">Mit diesem Kürzel steht der Eintrag in der T2med-Akte (z. B. TEL).</small>'
+            . '<button class="primary" type="submit">Speichern</button></form></section></div>';
+        return $o;
     }
 
     /** Live-Leiste oben auf der Startseite: Zustand der Anlage, Gespräche, Warteschlange (alle 10 s neu über /leiste). */
@@ -664,6 +700,7 @@ final class Ansicht {
             $o .= '</details>';
         }
         if (array_key_exists('patienten', $c) && $c['patienten'] !== null && !Vorgaenge::systemfehler($v)) $o .= self::patientKasten($v, (array)$c['patienten'], (bool)($c['verzeichnis'] ?? false));
+        if (($c['akte'] ?? null) !== null && !$nur && !Vorgaenge::systemfehler($v) && !isset($v['fehler'])) $o .= self::akteTeil($v, (array)$c['akte'], $formular, (bool)($c['akte_neu'] ?? false));
         if (isset($v['fehler'])) {
             $o .= '<p class="fehler">' . $h($v['fehler']) . '</p>';
         } else {
@@ -706,6 +743,35 @@ final class Ansicht {
             . $formular('vorgang-kommentar', '<textarea name="text" rows="2" maxlength="2000" required placeholder="z. B. „Rezept liegt am Empfang“"></textarea><button class="small secondary" type="submit">Kommentar speichern</button>', 'tf-form tf-breit')
             . '</details></section>';
         return $o;
+    }
+
+    /**
+     * Akteneintrag in T2med: ohne aufgerufenen Patienten die Anleitung (Akte öffnen, in T2med „Akteneintrag aus Telefon“), mit passendem
+     * Patienten das Textfeld mit Vorschlag und „In die Akte schreiben“, bei einem anderen Patienten eine Warnung.
+     */
+    private static function akteTeil(array $v, array $akte, \Closure $formular, bool $neu): string {
+        $h = 'tf_h';
+        $st = $v['stand'];
+        $o = '<details class="how tf-akte"' . ($neu || isset($akte['patient']) ? ' open' : '') . '><summary>Akteneintrag in T2med'
+            . (is_array($st['akte'] ?? null) ? ' ' . self::tag('ok', 'geschrieben') : '') . '</summary>';
+        if (is_array($st['akte'] ?? null)) {
+            $o .= '<p class="muted">Geschrieben von ' . $h((string)($st['akte']['name'] ?? '')) . ', ' . $h(self::uhr((int)($st['akte']['zeit'] ?? 0))) . '.</p>';
+        }
+        $p = $akte['patient'] ?? null;
+        if (!is_array($p)) {
+            return $o . '<ol class="steps"><li>Oben bei „Patient in T2med“ auf <b>Akte</b> klicken (oder die Akte in T2med selbst öffnen).</li>'
+                . '<li>In T2med in der Funktionsleiste <b>„Akteneintrag aus Telefon“</b> klicken.</li><li>Hier erscheint dann der Eintrag zum Schreiben.</li></ol>'
+                . '<small class="muted">Den Knopf in T2med richtet ein Admin unter Einrichtung → T2med → Funktionsleiste ein.</small></details>';
+        }
+        $wer = trim($p['vorname'] . ' ' . $p['nachname']) . ($p['geburt'] !== '' ? ', geb. ' . date('d.m.Y', (int)strtotime($p['geburt'])) : '');
+        if (!Akte::passt($v, $p)) {
+            return $o . '<p class="tf-akte-warnung">' . self::tag('warn', 'anderer Patient') . ' In T2med ist <b>' . $h($wer) . '</b> geöffnet – das passt nicht zu diesem Anliegen. '
+                . 'Bitte die richtige Akte öffnen und in T2med erneut „Akteneintrag aus Telefon“ klicken.</p>'
+                . $formular('akte-vergessen', '<button type="submit" class="link">Patienten aus T2med vergessen</button>', 'tf-inline') . '</details>';
+        }
+        return $o . '<p>' . self::tag('ok', 'passt') . ' In T2med geöffnet: <b>' . $h($wer) . '</b></p>'
+            . $formular('vorgang-akte', '<label>Eintrag<textarea name="text" rows="3" maxlength="2000" required>' . $h(Akte::text($v)) . '</textarea></label>'
+                . '<button class="primary" type="submit">In die Akte schreiben</button>', 'tf-form tf-breit') . '</details>';
     }
 
     /**

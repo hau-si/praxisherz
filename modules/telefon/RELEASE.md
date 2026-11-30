@@ -1,5 +1,11 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.51
+
+- **Antworttexte für SMS** (Wunsch des Nutzers): neue Seite Einstellungen → **Antworttexte** (Recht „Anliegen“). Je Text Name, Art (Rezept, Überweisung, Termin, Rückruf, Sonstiges oder alle) und Text mit Platzhaltern `{{anrede}}`, `{{vorname}}`, `{{nachname}}`, `{{medikamente}}`, `{{fachrichtung}}`, `{{praxis}}`, `{{praxis_telefon}}`, `{{datum}}` (Knöpfe fügen sie ein). Am Anliegen stehen unter „Antwort per SMS“ die passenden Texte als Knöpfe (erst die der eigenen Art, dann „alle“); ein Klick setzt den Text ein, „SMS senden und erledigt“ schickt und erledigt. Muster für den Anfang; gilt auch für Anrufe.
+- **Akteneintrag in T2med** zum Anliegen: „Akte öffnen“, dann in T2med in der Funktionsleiste **„Akteneintrag aus Telefon“** (neue Aufrufadresse `praxisherz-telefon://`, unter Einrichtung → T2med → Funktionsleiste). Praxisherz liest den Patienten zur geöffneten Akte und zeigt am passenden Anliegen den Vorschlag (änderbar) mit „In die Akte schreiben“ – nur wenn Name und Geburtsdatum passen, sonst eine Warnung. Eintrag als Freitext mit Kürzel (einstellbar, Vorgabe TEL), vermerkt am Anliegen. Token und Patient nur verschlüsselt, höchstens 3 Stunden, je Person. Braucht den Praxisherz-Agent 2.4.5 (Basis 0.22.0-beta.98).
+- Mit Tests geprüft (T2med nachgestellt); **nicht mit echtem T2med**, nicht auf der VM.
+
 ## 0.1.0-beta.50
 
 - **Online-Anfragen von der Homepage** (Modul Homepage 0.1.0-beta.11): Rezeptwünsche, Überweisungen und sonstige Anliegen aus dem Formular der Homepage erscheinen unter **Anliegen** als „Homepage · Rezept“ usw., mit Medikamenten, Abgabeweg und Patientenkasten wie bei Anrufen. Übernahme über den neuen Austauschordner `homepage_telefon` (`Vorgaenge::einsammeln`, beim Öffnen der Seite und bei der Abfrage der Hinweise); dort stellt das Modul seinen öffentlichen Schlüssel bereit. Neues Format 2 der Anliegen (RSA-OAEP + AES-256-GCM) neben dem bisherigen.

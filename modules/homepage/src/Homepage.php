@@ -101,6 +101,7 @@ final class Homepage {
         $j = json_decode($antwort, true);
         if ($code === 200 && is_array($j) && ($j['ok'] ?? false) === true) {
             Speicher::setzen('ausstehend', '0');
+            self::pluginPruefen($k, $j);
             return self::festhalten(true, '', count($hinweise));
         }
         return self::festhalten(false, self::fehlerText($code, $j, $fehler, $weiter), 0);
@@ -189,13 +190,41 @@ final class Homepage {
         try {
             $z = new \ZipArchive();
             if ($z->open($tmp, \ZipArchive::OVERWRITE) !== true) throw new \RuntimeException('ZIP nicht anlegbar.');
-            foreach (['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt'] as $f) $z->addFile($quelle . '/' . $f, self::PLUGIN . '/' . $f);
+            foreach (self::PLUGIN_DATEIEN as $f) $z->addFile($quelle . '/' . $f, self::PLUGIN . '/' . $f);
             $z->close();
             return (string)file_get_contents($tmp);
         } finally {
             @unlink($tmp);
         }
     }
+
+    /**
+     * Plugin in WordPress aktuell halten (ab Plugin 0.5.0): meldet WordPress eine ältere Version und ist die automatische Aktualisierung dort
+     * eingeschaltet, die eigenen Dateien des Plugins schicken (unterschrieben). Ältere Plugins melden keine Version (einmal von Hand ersetzen).
+     */
+    public static function pluginPruefen(\KienzleModul $k, array $antwort): void {
+        $wp = is_string($antwort['plugin'] ?? null) && preg_match('/^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$/D', $antwort['plugin']) ? $antwort['plugin'] : '';
+        $auto = ($antwort['auto'] ?? false) === true;
+        $neu = self::pluginVersion();
+        $stand = ['zeit' => time(), 'version' => $wp, 'auto' => $auto, 'ok' => true, 'meldung' => ''];
+        if ($wp !== '' && $auto && version_compare($wp, $neu, '<')) {
+            $dateien = [];
+            foreach (self::PLUGIN_DATEIEN as $f) $dateien[$f] = base64_encode((string)file_get_contents(dirname(__DIR__) . '/wordpress/' . self::PLUGIN . '/' . $f));
+            [$ok, $a, $meldung] = self::rest($k, '/?rest_route=/praxisherz/v1/plugin', ['version' => $neu, 'dateien' => $dateien]);
+            $stand = $ok ? ['version' => (string)($a['plugin'] ?? $neu), 'aktualisiert' => time(), 'von' => $wp] + $stand : ['ok' => false, 'meldung' => $meldung] + $stand;
+            if (!$ok) error_log('homepage: Plugin-Aktualisierung fehlgeschlagen');
+        }
+        Speicher::setzen('plugin_wp', (string)json_encode($stand, JSON_UNESCAPED_UNICODE));
+    }
+
+    /** Plugin in WordPress laut letzter Übertragung: ['version', 'auto', 'ok', 'meldung', 'aktualisiert'?] oder null. */
+    public static function pluginStand(): ?array {
+        $s = json_decode(Speicher::wert('plugin_wp'), true);
+        return is_array($s) && isset($s['zeit']) ? $s : null;
+    }
+
+    /** Dateien des Plugins (wie PRAXISHERZ_HINWEISE_DATEIEN im Plugin; Test prüft beides). */
+    public const PLUGIN_DATEIEN = ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt'];
 
     /** Version des mitgelieferten Plugins (aus dessen Kopf). */
     public static function pluginVersion(): string {

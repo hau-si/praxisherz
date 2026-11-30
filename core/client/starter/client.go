@@ -252,7 +252,8 @@ func run(cfg *Config, raw string, client *http.Client) (string, error) {
 	if client == nil {
 		client = pinnedClient(cfg)
 	}
-	body := map[string]any{"action": "launch", "context_id": l.Context, "fhir_base_url": l.FHIRURL, "oauth_token": l.Token}
+	// schema: welche Aufrufadresse aus T2med (ein Modul kann mehrere haben, z. B. Telefon: Verzeichnis und Akteneintrag).
+	body := map[string]any{"action": "launch", "schema": l.Scheme, "context_id": l.Context, "fhir_base_url": l.FHIRURL, "oauth_token": l.Token}
 	if len(l.Extra) > 0 {
 		body["extra"] = l.Extra
 	}
