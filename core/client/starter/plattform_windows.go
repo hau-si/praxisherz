@@ -224,3 +224,13 @@ func aufgabeSichern() error {
 	}
 	return nil
 }
+
+// protokollZeigen öffnet das Protokoll im Editor (Aufruf „--protokoll“; das Statusfenster hat dafür einen eigenen Knopf).
+func protokollZeigen(ordner string) string {
+	datei := protokollDatei(ordner)
+	if datei == "" {
+		return "Es gibt noch kein Protokoll."
+	}
+	_ = exec.Command("notepad.exe", datei).Start()
+	return ""
+}
