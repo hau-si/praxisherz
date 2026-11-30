@@ -36,6 +36,15 @@ final class Gerueste {
                 'inhalt' => '<h2>Erster Tag</h2><ul class="checkliste"><li>Begrüßung, Rundgang, Vorstellung im Team</li><li>Zugänge (Praxissoftware, Praxisherz) eingerichtet</li><li>Schweigepflicht und Datenschutz unterschrieben</li></ul>'
                     . '<h2>Erste Woche</h2><ul class="checkliste"><li>Hygieneplan gelesen</li><li>Notfallplan gelesen, Notfallausstattung gezeigt</li><li>Einweisung in Geräte</li></ul>'
                     . '<h2>Pate/Patin</h2><p>[Name]</p><p>Tipp: Alle Dokumente mit dem Tag „Einarbeitung“ lassen sich im Handbuch gesammelt vorlegen.</p>'],
+            'teambesprechung' => ['titel' => 'Teambesprechung am [Datum]', 'ordner' => '1 Praxisführung und Organisation', 'tags' => 'Teambesprechung',
+                'inhalt' => '<table><tbody><tr><th>Datum und Uhrzeit</th><td>[TT.MM.JJJJ, von – bis]</td></tr><tr><th>Leitung</th><td>[Name]</td></tr><tr><th>Protokoll</th><td>[Name]</td></tr>'
+                    . '<tr><th>Anwesend</th><td>[Namen]</td></tr><tr><th>Entschuldigt</th><td>[Namen]</td></tr></tbody></table>'
+                    . '<h2>Offene Punkte aus der letzten Besprechung</h2><ul class="checkliste"><li>[Punkt]</li></ul>'
+                    . '<h2>Tagesordnung</h2><ol><li>[Thema]</li><li>[Thema]</li><li>Rückmeldungen, Beschwerden und Fehler (ohne Patientennamen)</li><li>Verschiedenes</li></ol>'
+                    . '<h2>Ergebnisse und Beschlüsse</h2><p>[Was wurde besprochen und entschieden?]</p>'
+                    . '<h2>Aufgaben</h2><table><tbody><tr><th>Was</th><th>Wer</th><th>Bis wann</th><th>Erledigt</th></tr><tr><td>[Aufgabe]</td><td>[Name]</td><td>[Datum]</td><td></td></tr>'
+                    . '<tr><td>[Aufgabe]</td><td>[Name]</td><td>[Datum]</td><td></td></tr></tbody></table>'
+                    . '<h2>Nächste Besprechung</h2><p>[Datum, Uhrzeit]</p><p>Tipp: Nach dem Vidieren über „Vorlegen“ allen zur Kenntnis geben, die nicht dabei waren.</p>'],
             'beschwerde' => ['titel' => 'Umgang mit Rückmeldungen und Beschwerden', 'ordner' => '1 Praxisführung und Organisation', 'tags' => 'Patientensicherheit',
                 'inhalt' => '<h2>Annahme</h2><p>[Wer nimmt Rückmeldungen entgegen, wie werden sie festgehalten?]</p><h2>Bearbeitung</h2><ol><li>[Bestätigung an die Person]</li><li>[Klärung im Team]</li><li>[Antwort und Maßnahme]</li></ol>'
                     . '<h2>Auswertung</h2><p>[z. B. Teambesprechung einmal im Quartal]</p>'],

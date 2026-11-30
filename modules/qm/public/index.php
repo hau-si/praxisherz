@@ -103,6 +103,27 @@ try {
         }
     }
 
+    if (($rel === '/import/teil' || $rel === '/import/schritt') && $methode === 'POST') {
+        // Große ZIP-Dateien (z. B. Export eines Confluence-Bereichs): in Teilen hochladen, dann schrittweise übernehmen.
+        if (!$r['schreiben']) qm_json(['error' => 'Kein Recht, Dokumente anzulegen.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) qm_json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $upload = (string)($_SERVER['HTTP_X_QM_UPLOAD'] ?? '');
+        try {
+            if ($rel === '/import/teil') {
+                qm_json(Import::teil(qm_eingabe(Import::MAX_UPLOAD + 1), $upload, (int)($_SERVER['HTTP_X_QM_AB'] ?? -1), (int)($_SERVER['HTTP_X_QM_GROESSE'] ?? 0), $wer['login']));
+            }
+            @set_time_limit(60);
+            qm_json(Import::schritt($upload, $wer['login'], rawurldecode((string)($_SERVER['HTTP_X_QM_PFAD'] ?? '')), max(0, (int)($_SERVER['HTTP_X_QM_AB'] ?? 0)),
+                (int)($_SERVER['HTTP_X_QM_ORDNER'] ?? 0) ?: null, Dokumente::tagsLesen(rawurldecode((string)($_SERVER['HTTP_X_QM_TAGS'] ?? ''))), $wer,
+                ($_SERVER['HTTP_X_QM_STRUKTUR'] ?? '1') === '1'));
+        } catch (InvalidArgumentException $e) {
+            qm_json(['error' => $e->getMessage()], 422);
+        } catch (Throwable $e) {
+            error_log('qm import: ' . get_class($e));
+            qm_json(['error' => 'Die Datei konnte nicht übernommen werden.'], 500);
+        }
+    }
+
     if ($rel === '/hinweise') {
         // Für die Karte „Mein Überblick“ auf der Startseite der Basis (docs/MODUL-SCHNITTSTELLE.md); nur lesend, nur Zahlen und Fristen.
         header('Content-Type: application/json; charset=utf-8');
