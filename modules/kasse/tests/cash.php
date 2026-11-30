@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 // Barzahlung im Rechnungstool: ohne Terminal, eigene Rechnungsnummer, Kennzeichnung in Beleg, Akte und Export.
+date_default_timezone_set('Europe/Berlin');   // wie der Server; sonst liegen Zahlung und Monat am Monatsende kurz vor Mitternacht UTC in verschiedenen Monaten
 require dirname(__DIR__) . '/src/bootstrap.php';
 use KienzleKasse\{App, Config, FhirClient, HttpClient, InvoiceReceipt, Problem, TaxExport};
 

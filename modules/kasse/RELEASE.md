@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.81
+
+- Test `tests/cash.php` rechnet in der Zeitzone der Praxis (Europe/Berlin); am Monatsletzten kurz vor Mitternacht UTC schlug er sonst fehl. Keine Änderung am Programm.
+
 ## 2.3.4-beta.80
 
 - **Fehler behoben: Im Vorlagen-Editor ließ sich nur das erste Rechteck setzen, danach oft „Fehler 504“.** Bei Rechnungen ohne Textebene startete jedes Rechteck eine neue Texterkennung über bis zu vier Seiten; das dauerte auf dem Server länger als die 120 Sekunden, die er auf eine Antwort wartet, und mehrere Rechtecke liefen gleichzeitig. Jetzt:
