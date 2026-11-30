@@ -129,7 +129,11 @@ func (w *windowsPlattform) druckerSkript(liste []Drucker, extra ...string) (stri
 	}
 	args := append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", skript, "-Liste", datei}, extra...)
 	if cfg, err := loadConfig(filepath.Join(w.ordner, "client.json")); err == nil {
-		if ip := serverIPv4(cfg.ServerURL); ip != "" {
+		ip := serverIPv4(cfg.ServerURL)
+		if ip == "" && len(cfg.ServerIPs) > 0 {
+			ip = cfg.ServerIPs[0] // Servername an diesem PC unbekannt: Adresse aus Praxisherz
+		}
+		if ip != "" {
 			args = append(args, "-ServerIp", ip)
 		}
 	}

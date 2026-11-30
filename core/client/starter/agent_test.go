@@ -418,7 +418,8 @@ func TestAlteDruckerNurNachBestaetigung(t *testing.T) {
 	if strings.Join(p.entfernt, ",") != "Terminzettel" {
 		t.Fatalf("nur bestätigte und als alt erkannte Drucker entfernen: %v", p.entfernt)
 	}
-	if strings.Join(a.status.AltDrucker, ",") != "SumUp-Rechnung" || !strings.Contains(a.status.AltText, "Terminzettel") || p.altAbfragen != 2 {
+	// 3 Abfragen: erste Suche, erneute Suche wegen des unbekannten Namens „vKasse“ in der Bestätigung, Suche nach dem Entfernen.
+	if strings.Join(a.status.AltDrucker, ",") != "SumUp-Rechnung" || !strings.Contains(a.status.AltText, "Terminzettel") || p.altAbfragen != 3 {
 		t.Fatalf("nach dem Entfernen neu prüfen: %v %q", a.status.AltDrucker, a.status.AltText)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "anstoss", "drucker-entfernen")); err == nil {

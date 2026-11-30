@@ -55,14 +55,18 @@ if ($Modus -eq 'alt') {
     exit 0
 }
 if ($Modus -eq 'entfernen') {
-    $wunschRoh = Get-Content -Raw $Entfernen | ConvertFrom-Json
+    # UTF-8 ausdrücklich: Windows PowerShell 5.1 liest Dateien ohne BOM sonst als ANSI, dann passen Namen mit Umlauten nicht.
+    $wunschRoh = Get-Content -Raw -Encoding UTF8 $Entfernen | ConvertFrom-Json
     $wunsch = @($wunschRoh)
     $ziel = @(Alte | Where-Object { $wunsch -contains $_ })
     $weg = @(); $nicht = @(); $grund = ''
     if ($ziel.Count) {
         # Wie install-drucker.ps1 (manuell bewährt, siehe auch „Gelöst“ in AGENTS.md): Spooler vorher neu starten, sonst
         # hängt das Entfernen oft bei einem feststeckenden Druckauftrag oder ungültigen Handle ("Das Handle ist ungültig").
-        Restart-Service Spooler -Force -ErrorAction SilentlyContinue
+        # Mit Frist: Ein hängender Druckspooler darf das Entfernen nicht endlos aufhalten (dann den Dienstprozess beenden).
+        $neu = Start-Job -ScriptBlock { Restart-Service Spooler -Force -ErrorAction Stop }
+        if (!(Wait-Job $neu -Timeout 40)) { Stop-Job $neu -ErrorAction SilentlyContinue; Stop-Process -Name spoolsv -Force -ErrorAction SilentlyContinue; Start-Sleep 2; Start-Service Spooler -ErrorAction SilentlyContinue }
+        Remove-Job $neu -Force -ErrorAction SilentlyContinue
         try { (Get-Service Spooler).WaitForStatus('Running', '00:00:30') } catch { }
         Start-Sleep 3
     }
@@ -70,10 +74,13 @@ if ($Modus -eq 'entfernen') {
         $port = (Get-Printer -Name $name -ErrorAction SilentlyContinue).PortName
         # Je Drucker in einem eigenen Hintergrundauftrag mit eigener Frist: Hängt ausgerechnet dieser eine (z. B. noch ein
         # Druckauftrag in seiner Warteschlange), sollen die übrigen trotzdem entfernt werden, statt dass alles stehen bleibt.
-        $job = Start-Job -ScriptBlock { param($n) Remove-Printer -Name $n -ErrorAction Stop } -ArgumentList $name
+        # Erst wartende Druckaufträge löschen (sonst lehnt Windows das Entfernen oft ab); die Meldung von Windows kommt zurück.
+        $job = Start-Job -ScriptBlock { param($n)
+            Get-PrintJob -PrinterName $n -ErrorAction SilentlyContinue | Remove-PrintJob -ErrorAction SilentlyContinue
+            try { Remove-Printer -Name $n -ErrorAction Stop; '' } catch { $_.Exception.Message } } -ArgumentList $name
         if (Wait-Job $job -Timeout 20) {
-            Receive-Job $job -ErrorAction SilentlyContinue | Out-Null
-            if (!(Get-Printer -Name $name -ErrorAction SilentlyContinue)) { $weg += $name } else { $nicht += $name; if (!$grund) { $grund = 'ließ sich nicht entfernen' } }
+            $meldung = [string](@(Receive-Job $job -ErrorAction SilentlyContinue) -join ' ')
+            if (!(Get-Printer -Name $name -ErrorAction SilentlyContinue)) { $weg += $name } else { $nicht += $name; if (!$grund) { $grund = $(if ($meldung.Trim()) { $meldung } else { 'ließ sich nicht entfernen' }) } }
         } else {
             Stop-Job $job -ErrorAction SilentlyContinue
             $nicht += $name

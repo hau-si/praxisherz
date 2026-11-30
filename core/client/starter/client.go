@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -27,6 +28,9 @@ type Config struct {
 	LauncherKey string            `json:"launcher_key"`
 	CertSHA256  string            `json:"certificate_sha256"`
 	Contexts    map[string]string `json:"kontexte"`
+	// ServerIPs: IPv4-Adressen des Servers. Kennt der PC den Servernamen nicht (kein Eintrag im Router oder in der hosts-Datei),
+	// verbinden Agent und Starter über diese Adressen; das Zertifikat wird weiter auf den Servernamen geprüft.
+	ServerIPs []string `json:"server_ips,omitempty"`
 	// CA ist die Zertifizierungsstelle von Praxisherz (ca.crt neben client.json). Mit ihr bleibt die Verbindung auch nach einem neuen
 	// Serverzertifikat (z. B. anderer Servername) gültig; der Fingerabdruck oben gilt weiter für ältere Pakete.
 	CA *x509.Certificate `json:"-"`
@@ -70,6 +74,7 @@ func loadConfig(file string) (*Config, error) {
 		}
 	}
 	c.CertSHA256 = strings.ToLower(c.CertSHA256)
+	c.ServerIPs = nurIPv4(c.ServerIPs)
 	if pem, err := os.ReadFile(filepath.Join(filepath.Dir(file), "ca.crt")); err == nil {
 		c.CA = parseCA(pem)
 	}
@@ -121,6 +126,44 @@ func parseLaunch(raw string, cfg *Config) (*Launch, string, error) {
 	return l, path, nil
 }
 
+// nurIPv4: gültige IPv4-Adressen (höchstens 5), alles andere fällt weg.
+func nurIPv4(liste []string) []string {
+	var out []string
+	for _, s := range liste {
+		if ip := net.ParseIP(strings.TrimSpace(s)); ip != nil && ip.To4() != nil && len(out) < 5 {
+			out = append(out, ip.To4().String())
+		}
+	}
+	return out
+}
+
+// nameUnbekannt: Der PC kann den Namen nicht auflösen (Fehler der Namensauflösung, nicht etwa eine abgewiesene Verbindung).
+func nameUnbekannt(err error) bool {
+	var dns *net.DNSError
+	return errors.As(err, &dns)
+}
+
+// LookupHost ist austauschbar (Tests).
+var LookupHost = net.LookupHost
+
+// browserAdresse: Kennt der PC den Servernamen nicht, öffnet der Browser die Seite über die IP-Adresse des Servers (sie steht
+// im Zertifikat). Sonst bleibt die Adresse unverändert.
+func browserAdresse(link string, cfg *Config) string {
+	u, err := url.Parse(link)
+	if err != nil || len(cfg.ServerIPs) == 0 || net.ParseIP(u.Hostname()) != nil {
+		return link
+	}
+	if _, err := LookupHost(u.Hostname()); err == nil {
+		return link
+	}
+	if u.Port() != "" {
+		u.Host = net.JoinHostPort(cfg.ServerIPs[0], u.Port())
+	} else {
+		u.Host = cfg.ServerIPs[0]
+	}
+	return u.String()
+}
+
 // pinnedClient prüft das Serverzertifikat über den Fingerabdruck (und Gültigkeit und Name), nicht über Zertifizierungsstellen.
 func pinnedClient(cfg *Config) *http.Client {
 	host := hostOnly(cfg.ServerURL)
@@ -159,6 +202,21 @@ func pinnedClient(cfg *Config) *http.Client {
 			},
 		},
 		DisableKeepAlives: true,
+		// Servername unbekannt: dieselbe Anfrage über die IP-Adressen des Servers (Host-Kopf und Zertifikatsprüfung bleiben beim Namen).
+		DialContext: func(ctx context.Context, netz, adresse string) (net.Conn, error) {
+			d := &net.Dialer{Timeout: 10 * time.Second}
+			conn, err := d.DialContext(ctx, netz, adresse)
+			if err == nil || !nameUnbekannt(err) {
+				return conn, err
+			}
+			_, port, _ := net.SplitHostPort(adresse)
+			for _, ip := range cfg.ServerIPs {
+				if c, e := d.DialContext(ctx, netz, net.JoinHostPort(ip, port)); e == nil {
+					return c, nil
+				}
+			}
+			return nil, err
+		},
 	}
 	return &http.Client{Transport: tr, Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }

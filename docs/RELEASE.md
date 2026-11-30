@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.91
+
+- **Fehler behoben: Agent bleibt mit „agent.json fehlt“ stehen, wenn der PC den Servernamen nicht kennt** (kein Eintrag im Router oder in der hosts-Datei). Das Anmelden bei der Einrichtung scheiterte dann, und ohne Anmeldung tat der Agent nichts (keine Drucker, kein Entfernen alter Drucker). Jetzt:
+  - Das Paket (Einrichtung → Arbeitsplätze) und der Sollzustand nennen die IPv4-Adressen des Servers (`server_ips`, aus den Namen unter Einrichtung → Server). Kennt der PC den Namen nicht, verbinden Agent und Starter über die IP-Adresse; das Zertifikat wird weiter auf den Servernamen geprüft. Der Browser öffnet die Seite dann über die IP-Adresse, die Drucker werden mit ihr eingerichtet.
+  - Agent 2.4.2: Fehlt `agent.json`, meldet er sich selbst mit dem Starter-Schlüssel an (höchstens alle 10 Minuten; der Server erkennt den PC an Rechnername und Adresse wieder).
+- **Protokoll im Symbol der Taskleiste:** Es gab die Datei `starter.log` nur nach einem Fehler, daher „Datei nicht gefunden“. Der Agent schreibt jetzt Start, Anmeldung, Ergebnis der Druckereinrichtung, gefundene und entfernte alte Drucker hinein (ohne Zugangsdaten, höchstens 512 KB, danach `starter.log.1`). Fehlt es noch, zeigt das Symbol einen Hinweis statt Notepad. Darf ein Benutzer im Datenordner nicht schreiben (Starter aus T2med), landet sein Eintrag in `%LOCALAPPDATA%\Praxisherz\starter.log`.
+- **„Alte Drucker entfernen“ ging verloren**, wenn der Agent inzwischen neu gestartet war (z. B. nach einer Aktualisierung): Er kannte die alten Drucker noch nicht und verwarf die Bestätigung stumm. Jetzt sucht er erst neu und meldet auch „nicht mehr als alt erkannt“. Das Druckerskript liest die Namen als UTF-8 (Umlaute), löscht wartende Druckaufträge vor dem Entfernen, startet den Druckspooler mit Frist neu und gibt die Meldung von Windows weiter.
+- **Bitte das Paket auf den betroffenen PCs einmal neu herunterladen und ausführen** (Einrichtung → Arbeitsplätze); das alte Paket kennt die IP-Adresse noch nicht.
+- Mit Tests geprüft (Go: Verbindung über die IP-Adresse mit eigenem Zertifikat, Selbst-Anmeldung, Entfernen nach Neustart, Protokoll; PHP: Paket und Sollzustand). **Nicht auf einem Windows-PC geprüft.**
+
 ## 0.22.0-beta.90
 
 - **Fehler behoben: Praxisherz-Agent „hängt“ und lässt sich nicht auf die neue Fassung bringen, auch nicht durch Neuinstallation.** Seit beta.44 entfernten Installation und Deinstallation die frühere Fassung des Agents aus der Zeit vor der Umbenennung (eigene geplante Aufgabe, eigener Programmordner) nicht mehr. Lief sie noch, hielt sie die Sperre „nur ein Agent je PC“; der neu installierte Agent wartete eine Minute und beendete sich wieder. Nach einer Änderung des Servernamens erreichte die alte Fassung den Server zudem nicht mehr und konnte sich auch selbst nicht aktualisieren. Jetzt halten beide Skripte die frühere Fassung an und entfernen Aufgabe, Autostart und Ordner.

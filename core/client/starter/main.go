@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 func main() {
@@ -81,7 +82,7 @@ func main() {
 		var link string
 		link, err = run(cfg, arg, nil)
 		if err == nil {
-			err = openBrowser(link)
+			err = openBrowser(browserAdresse(link, cfg))
 		}
 	}
 	if err != nil {
@@ -125,12 +126,64 @@ func openBrowser(link string) error {
 	return cmd.Start()
 }
 
-// logError schreibt den Fehler (ohne Zugangsdaten) in starter.log neben das Programm.
-func logError(dir string, err error) {
-	f, e := os.OpenFile(filepath.Join(dir, "starter.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if e != nil {
-		return
+// logError schreibt den Fehler (ohne Zugangsdaten) ins Protokoll starter.log.
+func logError(dir string, err error) { protokoll(dir, "Fehler: %v", err) }
+
+// ProtokollGroesse: wird starter.log größer, beginnt es neu (die vorige Fassung bleibt als starter.log.1).
+const ProtokollGroesse = 512 * 1024
+
+// protokoll schreibt eine Zeile (ohne Zugangsdaten und Patientendaten) nach starter.log im Ordner dir. Darf der Benutzer dort nicht
+// schreiben (Datenordner des Agents, nur für das System beschreibbar), landet die Zeile im eigenen Ordner des Benutzers.
+func protokoll(dir, format string, args ...any) {
+	zeile := fmt.Sprintf("%s %s\n", nowString(), strings.TrimSpace(fmt.Sprintf(format, args...)))
+	for i, d := range []string{dir, ""} {
+		if i == 1 {
+			d = benutzerOrdner() // erst, wenn der Datenordner nicht beschreibbar ist
+		}
+		if d == "" {
+			continue
+		}
+		datei := filepath.Join(d, "starter.log")
+		if st, err := os.Stat(datei); err == nil && st.Size() > ProtokollGroesse {
+			_ = os.Rename(datei, datei+".1")
+		}
+		f, err := os.OpenFile(datei, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err != nil {
+			continue
+		}
+		_, err = f.WriteString(zeile)
+		f.Close()
+		if err == nil {
+			return
+		}
 	}
-	defer f.Close()
-	fmt.Fprintf(f, "%s %v\n", nowString(), err)
+}
+
+// protokollDatei: starter.log des Agents im Datenordner, sonst das des Benutzers; "" wenn es keins gibt.
+func protokollDatei(ordner string) string {
+	for i, d := range []string{ordner, ""} {
+		if i == 1 {
+			d = benutzerOrdner()
+		}
+		if d == "" {
+			continue
+		}
+		if st, err := os.Stat(filepath.Join(d, "starter.log")); err == nil && st.Mode().IsRegular() {
+			return filepath.Join(d, "starter.log")
+		}
+	}
+	return ""
+}
+
+// benutzerOrdner: eigener Ordner des angemeldeten Benutzers für das Protokoll (%LOCALAPPDATA%\Praxisherz), "" wenn unbekannt.
+func benutzerOrdner() string {
+	d, err := os.UserCacheDir()
+	if err != nil || d == "" {
+		return ""
+	}
+	d = filepath.Join(d, "Praxisherz")
+	if os.MkdirAll(d, 0o700) != nil {
+		return ""
+	}
+	return d
 }
