@@ -92,7 +92,13 @@ final class Verwaltung {
         return '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
             . '<title>Praxisherz – Lizenzen</title><link rel="stylesheet" href="' . self::h(str_ends_with($this->basisPfad, '.php') ? rtrim(dirname($this->basisPfad), '/') : $this->basisPfad) . '/verwaltung.css"></head><body><main><h1>Praxisherz – Lizenzen</h1>'
             . ($fehler !== '' ? '<p class="fehler" role="alert">' . self::h($fehler) . '</p>' : '') . ($meldung !== '' ? '<p class="ok" role="status">' . self::h($meldung) . '</p>' : '')
-            . $inhalt . '</main></body></html>';
+            . $inhalt . '<p class="fuss"><small>Lizenzserver ' . self::h(self::version()) . '</small></p></main></body></html>';
+    }
+
+    /** Fassung aus lizenzserver/VERSION (zeigt, ob die hochgeladenen Dateien wirklich laufen). */
+    public static function version(): string {
+        $v = trim((string)@file_get_contents(dirname(__DIR__) . '/VERSION'));
+        return preg_match('/^[0-9A-Za-z.+-]{1,40}$/D', $v) ? $v : 'unbekannt';
     }
 
     private function anmeldung(): string {
