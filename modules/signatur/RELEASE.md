@@ -1,5 +1,11 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.60
+
+- **Aus der Kasse direkt ans Pad** (Wunsch des Nutzers): Ist für eine der übergebenen IGeL-Leistungen eine Vorlage hinterlegt (GOÄ-Ziffer oder Name unter „IGeL-Leistungen“ der Vorlage), legt Signatur den Vorgang sofort an und schickt ihn ans Pad – ohne Klick auf „Vorgang anlegen und ans Pad senden“. Passen mehrere Vorlagen, erscheint oben der Kasten „Für diese Leistungen sind mehrere Vorlagen hinterlegt“ mit je einem Knopf; ein Klick schickt die gewählte ans Pad. Ohne hinterlegte Vorlage bleibt es wie bisher beim vorgewählten IGeL-Vertrag zum Bestätigen.
+- **Pad-Vorwahl bei mehreren Pads:** das Pad, dessen Arbeitsplatz wie der PC heißt (Praxisherz-Agent), sonst das in diesem Browser zuletzt gewählte. Ist keines bekannt, bittet die Seite einmal um die Wahl.
+- Mit Tests und in der lokalen Vorschau mit Chromium geprüft, nicht auf der VM und nicht am Pad.
+
 ## 0.1.0-beta.59
 
 - Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.

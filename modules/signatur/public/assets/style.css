@@ -212,3 +212,7 @@ button.us-symbol svg, a.us-symbol svg { width: 18px; height: 18px; }
 .vg-spalte .vg-zeile-kopf { cursor: default; }
 .ib.haupt { background: var(--teal); border-color: var(--teal); color: #fff; }
 .ib.haupt:hover { background: #0f5a50; }
+/* Mehrere Vorlagen für die Leistungen aus der Kasse: Auswahl, ein Klick schickt ans Pad */
+.us-wahl { border: 1px solid var(--teal); border-radius: 10px; padding: 12px 14px; margin: 10px 0; background: var(--soft); }
+.us-wahl p { margin: 0 0 8px; }
+.us-wahl-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; }
