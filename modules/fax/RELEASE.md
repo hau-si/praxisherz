@@ -1,5 +1,9 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.27
+
+- Fehlerbericht nennt die Gründe der neuen Wiederholungen im Modul Telefon (ab 0.1.0-beta.48): „Verbindung abgebrochen“ und „Übertragung gestört“. Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.26
 
 - **Falsch herum empfangene Seiten werden gedreht** (Wunsch des Nutzers): Die Texterkennung prüft jede Seite eines empfangenen Faxes auf ihre Richtung (Tesseract-Richtungserkennung) und dreht quer oder kopfüber liegende Seiten in der Fax-PDF selbst richtig herum (qpdf). Danach wird der Text der gedrehten Seiten gelesen. Seiten ohne genug Text oder mit unsicherer Erkennung bleiben, wie sie sind. Aufbewahrungsfrist und Dateirechte ändern sich nicht.

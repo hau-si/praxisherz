@@ -427,6 +427,8 @@ $html = Ansicht::seite('/eingang', $basis + ['eingang' => Fax::eingang()]);
 check(!Fax::eingang() || str_contains($html, 'data-vorschau="/fax/vorschau?art=eingang&amp;datei='), 'Eingang mit Vorschau beim Überfahren');
 $html = Ansicht::seite('/protokoll', $basis + ['berichte' => Fax::berichte('protokoll')]);
 check(str_contains($html, 'Labor Beispiel') && str_contains($html, '030 9876543') === false && str_contains($html, '0309876543'), 'Protokoll-Seite');
+$grund = (new ReflectionMethod(Ansicht::class, 'grund'))->getClosure(null);
+check($grund('OTHER') === 'Verbindung abgebrochen' && $grund('FAXFAIL') === 'Übertragung gestört' && $grund('OTHER (max attempts reached: 3)') === 'zu viele Versuche', 'Fehlergründe der Wiederholungen');
 $html = Ansicht::seite('/telefonbuch', $basis + ['kontakte' => Fax::kontakte(), 'kontaktBearbeiten' => null]);
 check(str_contains($html, 'Klinik Beispiel') && !str_contains($html, 'kontakt-loeschen'), 'Telefonbuch nur lesen ohne Recht');
 check(!Ansicht::darf('/einstellungen', $r) && Ansicht::darf('/eingang', $r), 'Rechte je Seite');
