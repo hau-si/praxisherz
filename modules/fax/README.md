@@ -13,7 +13,7 @@ Version 0.1.0-beta.25 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
 - **Senden:** Faxdrucker vFax1 … (auch mit fester Nummer, z. B. „Labor“), Hochladen per Ziehen; mehrere Dokumente in der Reihenfolge des Anhakens als ein Fax
   oder je Dokument ein Fax; Vorschau der ersten Seite; Empfänger aus Telefonbuch, Favoriten und „zuletzt“.
 - **Sendeprotokoll und Fehlerberichte**, erneut senden.
-- **Faxeingang:** Absender aus dem Telefonbuch, Texterkennung (die Suche findet Wörter im Faxtext; quer oder kopfüber empfangene Seiten werden dabei richtig herum gedreht), E-Mail bei neuem Fax, Ablage im Netzwerkordner.
+- **Faxeingang:** Absender aus dem Telefonbuch, Texterkennung (die Suche findet Wörter im Faxtext; quer oder kopfüber empfangene Seiten werden dabei richtig herum gedreht; der Text liegt unsichtbar in der PDF und lässt sich markieren), E-Mail bei neuem Fax, Ablage im Netzwerkordner (erst wenn Drehen und Texterkennung fertig sind).
 - **Telefonbuch** mit Favoriten.
 
 ## Was man braucht
