@@ -1,6 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
+# Aus dem Browser geladene Dateien tragen die Kennzeichnung „aus dem Internet“ (Quarantäne). Ohne Apple-Signatur verweigert macOS
+# dann den Start des Starterprogramms („… kann nicht geöffnet werden, da Apple darin nicht nach Schadsoftware suchen kann“).
+# Die Prüfsumme unten stellt sicher, dass das Programm unverändert vom eigenen Server stammt.
+xattr -dr com.apple.quarantine . 2>/dev/null || true
 case "$(uname -m)" in arm64) arch=arm64;; x86_64) arch=amd64;; *) echo 'Nicht unterstützte Architektur.'; exit 1;; esac
 test -f client.json && test -f server.crt && test -f schemas.txt || { echo 'client.json, schemas.txt und server.crt aus dem Paket fehlen.'; exit 1; }
 asset="praxisherz-starter-darwin-$arch"
@@ -20,6 +24,8 @@ place() { # Quelle Ziel Modus Beschriftung
   printf '%-13s %s\n' "$([ $had = yes ] && echo aktualisiert || echo neu)" "$4"
 }
 place "$asset" "$target/praxisherz-starter" 700 Starterprogramm
+xattr -d com.apple.quarantine "$target/praxisherz-starter" 2>/dev/null || true
+codesign --force --sign - "$target/praxisherz-starter" 2>/dev/null || true   # eigene (lokale) Signatur, sonst startet es auf Apple-Chips nicht
 place client.json "$target/client.json" 600 'Einstellungen und Schlüssel'
 place server.crt "$target/server.crt" 644 'Zertifikat (Datei)'
 source_file=$(mktemp -t praxisherz-starter)
@@ -46,6 +52,7 @@ done < schemas.txt
 test "$i" -gt 0 || { echo 'schemas.txt enthält keine Einträge.'; exit 1; }
 /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier de.praxisherz.starter' "$plist" 2>/dev/null || /usr/libexec/PlistBuddy -c 'Add :CFBundleIdentifier string de.praxisherz.starter' "$plist"
 /usr/libexec/PlistBuddy -c 'Add :LSUIElement bool true' "$plist" 2>/dev/null || true
+xattr -dr com.apple.quarantine "$app" 2>/dev/null || true
 codesign --force --deep --sign - "$app"
 '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister' -f "$app"
 security add-trusted-cert -r trustRoot -k "$HOME/Library/Keychains/login.keychain-db" "$target/server.crt"
