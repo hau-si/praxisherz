@@ -18,7 +18,7 @@ Version 0.1.0-beta.59 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
   Dokumente lassen sich vor und nach der Unterschrift drucken.
 - **Editor:** Dokumente aus Bausteinen – Text mit Platzhaltern (`{{patient}}`, `{{geburtsdatum}}`, `{{leistungen}}` …), Patientendaten, Ankreuzfeld,
   Einzel- und Mehrfachauswahl, Aufzählung, Bild, Trennlinie, Seitenumbruch; Vorschau wie am Pad. Favoriten, Gruppen, Export und Import von Vorlagen.
-- **Mehr:** zweite Unterschrift (z. B. Ärztin), Sprachfassungen mit Übersetzung, Einwilligungen mit Gültigkeit, Vorlage je IGeL-Leistung aus der Kasse.
+- **Mehr:** zweite Unterschrift (z. B. Ärztin), Sprachfassungen mit Übersetzung, Einwilligungen mit Gültigkeit, Vorlage je IGeL-Leistung aus der Kasse (ist eine hinterlegt, geht sie ohne weiteren Klick ans Pad; passen mehrere, stehen sie zur Wahl).
 - **Ablage:** PDF und auf Wunsch ein Akteneintrag in T2med; Start aus der Kasse gibt das Dokument an die Kasse zurück, die es ablegt.
 
 ## Was man braucht
