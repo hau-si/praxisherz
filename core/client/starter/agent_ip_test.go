@@ -91,7 +91,7 @@ func TestAgentMeldetSichSelbstAn(t *testing.T) {
 	close(stop)
 	<-fertig
 	log, _ := os.ReadFile(filepath.Join(dir, "starter.log"))
-	if !strings.Contains(string(log), "Agent 2.4.2 gestartet") || !strings.Contains(string(log), "Neu bei Praxisherz angemeldet als Arbeitsplatz Empfang") {
+	if !strings.Contains(string(log), "Agent "+version+" gestartet") || !strings.Contains(string(log), "Neu bei Praxisherz angemeldet als Arbeitsplatz Empfang") {
 		t.Fatalf("Protokoll: %s", log)
 	}
 }
