@@ -39,7 +39,7 @@ var UpdatePause = 10 * time.Minute
 var DownloadFrist = 3 * time.Minute
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.4.2"
+const version = "2.4.3"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -83,7 +83,7 @@ type Plattform interface {
 	Zertifizierungsstelle(pem []byte) error
 	GDTOrdner() string
 	Symbol(programm string) error // Symbol in der Taskleiste beim Anmelden starten
-	// AlteDrucker: Drucker, die auf diesen Server zeigen, deren Warteschlange es nicht mehr gibt.
+	// AlteDrucker: Drucker von Praxisherz, die nicht mehr gebraucht werden (Warteschlange weg, Kopie unter anderem Namen, frühere Adresse).
 	AlteDrucker(liste []Drucker) ([]string, error)
 	// DruckerEntfernen löscht nur Drucker, die (erneut geprüft) alt sind und am PC bestätigt wurden.
 	DruckerEntfernen(liste []Drucker, namen []string) (string, error)
@@ -249,7 +249,7 @@ func (a *Agent) altSetzen(alt []string) {
 		}
 	}
 	if len(a.status.AltDrucker) > 0 && !alleEnthalten(vorher, a.status.AltDrucker) {
-		protokoll(a.Ordner, "Alte Drucker gefunden (zeigen auf Praxisherz, gibt es dort nicht mehr): %s", strings.Join(a.status.AltDrucker, ", "))
+		protokoll(a.Ordner, "Alte oder doppelte Drucker gefunden (zum Entfernen im Symbol angeboten): %s", strings.Join(a.status.AltDrucker, ", "))
 	}
 }
 
@@ -540,7 +540,11 @@ func (a *Agent) angleichen(s *Soll) error {
 			text, err := a.Plattform.Drucker(drucker)
 			if err != nil {
 				a.druckerText, a.druckerFehlerH = err.Error(), h
-				protokoll(a.Ordner, "Drucker: %s", err.Error())
+				if strings.HasPrefix(err.Error(), "Drucker: ") {
+					protokoll(a.Ordner, "%s", err.Error())
+				} else {
+					protokoll(a.Ordner, "Drucker: %s", err.Error())
+				}
 			} else {
 				a.druckerText, a.druckerH, a.druckerFehlerH = text, h, ""
 				if text != "" {

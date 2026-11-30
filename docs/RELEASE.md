@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.93
+
+- **Drucker am PC wie mit dem manuellen Skript (Agent 2.4.3):** Hat ein vorhandener Drucker (z. B. vKasse) eine alte Adresse und lässt er sich nicht umstellen, löscht der Agent ihn jetzt und legt ihn neu an – so wie `install-drucker.ps1`, das bei Ihnen funktionierte (Entscheidung des Nutzers vom 30.11.2026). Das geschieht nur, wenn der Server unter der neuen Adresse antwortet; sonst bleibt der Drucker, wie er ist. Wartende Druckaufträge dieses Druckers gehen dabei verloren. Neu angelegte Drucker stehen im Protokoll („neu angelegt (alte Fassung entfernt)“).
+- **Alte und doppelte Drucker werden wieder zum Löschen angeboten** (Wunsch des Nutzers): Das Symbol in der Taskleiste bietet jetzt außer Druckern mit nicht mehr vorhandener Warteschlange auch Kopien der Praxisherz-Drucker unter anderem Namen (z. B. „vKasse (Kopie 1)“ oder früher von Hand mit der IP-Adresse angelegt) und Drucker auf eine frühere Adresse des Servers (Anschluss 631 mit einer Warteschlange von Praxisherz) an. Die eingerichteten Drucker selbst werden nie angeboten; gelöscht wird nur nach Bestätigung am PC.
+- Fehlermeldungen von Windows nennen jetzt den Fehlercode (z. B. `HRESULT 0x8007007b`) ohne den Nachsatz „Weitere Informationen …“; das Protokoll schreibt nicht mehr „Drucker: Drucker: …“.
+- Mit Tests geprüft (Go, Prüfung der Skripttexte). **Nicht unter Windows geprüft.**
+
 ## 0.22.0-beta.92
 
 - **Fehler behoben: Praxisherz-Starter ließ sich am Mac nicht öffnen** („… kann nicht geöffnet werden, da Apple darin nicht nach Schadsoftware suchen kann“). Das Programm hat keine Apple-Signatur, und aus dem Browser geladene Dateien tragen die Kennzeichnung „aus dem Internet“. `install-macos.command` entfernt diese Kennzeichnung jetzt (nach der Prüfsumme) und versieht Starterprogramm und Hilfs-App mit einer lokalen Signatur.

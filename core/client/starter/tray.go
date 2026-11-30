@@ -102,7 +102,7 @@ func AnsichtBauen(s Status, vorhanden bool, jetzt time.Time) Ansicht {
 			v.Zeilen = append(v.Zeilen, Zeile{"Drucker", kuerzen(t, 110), Gelb})
 		}
 		if len(s.AltDrucker) > 0 {
-			wert := strings.Join(s.AltDrucker, ", ") + " – gibt es in Praxisherz nicht mehr"
+			wert := strings.Join(s.AltDrucker, ", ") + " – alt oder doppelt, zum Entfernen anklicken"
 			if s.AltText != "" {
 				wert += " (" + s.AltText + ")"
 			}

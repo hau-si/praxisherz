@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.93",
+    "punkte": [
+      {"titel": "Drucker am PC: alte und doppelte Drucker entfernen", "text": "Das Praxisherz-Symbol in der Taskleiste bietet alte oder doppelte Drucker von Praxisherz wieder zum Entfernen an. Drucker mit veralteter Adresse richtet der Agent neu ein.", "link": "/hilfe/arbeitsplatz", "modul": "admin"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.89",
     "punkte": [
       {"titel": "Telefon: neue Startseite", "text": "Links die Anliegen der Anrufer, rechts das gewählte Anliegen mit Zurückrufen, Erledigt und dem passenden Patienten aus T2med (über Telefonnummer, Name und Geburtsdatum). Oben sehen Sie, ob die Anlage läuft und wer wartet.", "link": "/telefon/", "modul": "telefon"},

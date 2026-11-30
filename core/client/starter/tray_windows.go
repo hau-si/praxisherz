@@ -419,8 +419,8 @@ func (t *trayZustand) knopfGedrueckt(i int) {
 		if len(namen) == 0 {
 			return
 		}
-		frage := "Diese Drucker zeigen auf Praxisherz, dort gibt es sie aber nicht mehr:\n\n• " + strings.Join(namen, "\n• ") +
-			"\n\nAusdrucke darauf kommen nirgends an. Jetzt von diesem PC entfernen?\n\nDie aktuellen Drucker von Praxisherz bleiben unverändert."
+		frage := "Diese Drucker stammen von Praxisherz, sind aber alt (frühere Adresse oder Warteschlange) oder doppelt:\n\n• " + strings.Join(namen, "\n• ") +
+			"\n\nSie werden nicht mehr gebraucht. Jetzt von diesem PC entfernen?\n\nDie aktuellen Drucker von Praxisherz bleiben unverändert."
 		t.frage = true
 		antwort, _, _ := pMessageBoxW.Call(t.hwnd, uintptr(unsafe.Pointer(w16(frage))), uintptr(unsafe.Pointer(w16("Alte Drucker entfernen"))),
 			0x4|0x20|0x100|0x10000|0x40000) // MB_YESNO, MB_ICONQUESTION, MB_DEFBUTTON2, MB_SETFOREGROUND, MB_TOPMOST
