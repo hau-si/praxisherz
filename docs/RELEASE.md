@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.92
+
+- **Fehler behoben: Praxisherz-Starter ließ sich am Mac nicht öffnen** („… kann nicht geöffnet werden, da Apple darin nicht nach Schadsoftware suchen kann“). Das Programm hat keine Apple-Signatur, und aus dem Browser geladene Dateien tragen die Kennzeichnung „aus dem Internet“. `install-macos.command` entfernt diese Kennzeichnung jetzt (nach der Prüfsumme) und versieht Starterprogramm und Hilfs-App mit einer lokalen Signatur.
+- Die Anleitung im Mac-Paket (LIESMICH) erklärt den Start über das Terminal (`bash ` und die Datei hineinziehen) und den Weg „Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen“; Rechtsklick → „Öffnen“ wirkt seit macOS 15 nicht mehr.
+- Mit Tests geprüft (Prüfung der Texte). **Nicht auf einem Mac geprüft.** Ganz ohne Rückfrage ginge es nur mit einer Signatur über ein Apple-Entwicklerkonto.
+
 ## 0.22.0-beta.91
 
 - **Fehler behoben: Agent bleibt mit „agent.json fehlt“ stehen, wenn der PC den Servernamen nicht kennt** (kein Eintrag im Router oder in der hosts-Datei). Das Anmelden bei der Einrichtung scheiterte dann, und ohne Anmeldung tat der Agent nichts (keine Drucker, kein Entfernen alter Drucker). Jetzt:
