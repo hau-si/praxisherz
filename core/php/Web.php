@@ -448,8 +448,11 @@ final class Web {
             . '<li>„Alle Zertifikate in folgendem Speicher speichern“ → Durchsuchen → <strong>Vertrauenswürdige Stammzertifizierungsstellen</strong> → OK → Weiter → Fertig stellen.</li>'
             . '<li>Browser ganz schließen und neu öffnen.</li></ol>'
             . '<p class="muted">Schneller für IT: PowerShell als Administrator: <code>Import-Certificate -FilePath "$HOME\Downloads\praxisherz-ca.crt" -CertStoreLocation Cert:\LocalMachine\Root</code></p></details>'
-            . '<details class="how"><summary>Mac</summary><ol class="steps"><li>Datei doppelklicken – die Schlüsselbundverwaltung öffnet sich, Schlüsselbund <strong>System</strong> wählen.</li>'
-            . '<li>Das Zertifikat „Praxisherz …“ doppelklicken → Vertrauen → „Bei Verwendung dieses Zertifikats“: <strong>Immer vertrauen</strong>.</li></ol></details>'
+            . '<details class="how"><summary>Mac</summary><p>Das Mac-Paket unter „Arbeitsplätze“ trägt das Zertifikat selbst ein. Von Hand (ein Doppelklick auf die Datei scheitert oft mit Fehler -25294):</p><ol class="steps">'
+            . '<li>Programm „Terminal“ öffnen (Finder → Programme → Dienstprogramme).</li>'
+            . '<li>Eingeben (mit Leerzeichen am Ende, noch ohne Eingabetaste): <code>sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain </code></li>'
+            . '<li>Die geladene Datei <code>praxisherz-ca.crt</code> ins Terminal-Fenster ziehen, Eingabetaste drücken und das Mac-Passwort eingeben.</li>'
+            . '<li>Browser ganz schließen und neu öffnen (Firefox hat einen eigenen Zertifikatsspeicher).</li></ol></details>'
             . '<details class="how"><summary>iPhone und iPad</summary><ol class="steps"><li>Diese Seite in Safari öffnen und das Zertifikat laden → „Zulassen“.</li>'
             . '<li>Einstellungen → Profil geladen → Installieren.</li><li>Einstellungen → Allgemein → Info → Zertifikatsvertrauenseinstellungen → „Praxisherz …“ einschalten.</li></ol></details>'
             . '<details class="how"><summary>Android</summary><ol class="steps"><li>Zertifikat laden.</li><li>Einstellungen → Sicherheit → Weitere Einstellungen → Verschlüsselung und Anmeldedaten → '
@@ -3168,9 +3171,9 @@ final class Web {
         $st = $this->st();
         $list = $this->modules->starters();
         $body = V::error($error) . ($notice ? '<p class="notice">' . V::h($notice) . '</p>' : '')
-            . '<p>Ein Paket pro Arbeitsplatz richtet den <strong>Praxisherz-Agent</strong> ein: ein Programm, das Module direkt aus T2med öffnet (aktueller Patient wird mitgegeben) und unter Windows als Dienst mit Systemrechten läuft. '
-            . 'Der Agent fragt Praxisherz alle paar Sekunden und hält Starter, Aufrufe, Zertifikat und virtuelle Drucker selbst aktuell; „Akte öffnen“ legt er als GDT-Datei in <code>C:\Praxisherz\GDT</code> ab '
-            . '(in T2med beim GDT-Gerät „Telefonaufruf“ als Importdatei <code>C:\Praxisherz\GDT\AUFRUFi.gdt</code> eintragen). Er führt keine Befehle von Praxisherz aus, nur diese festen Aufgaben. macOS und Linux bekommen vorerst nur den Starter (ohne Dienst).</p>';
+            . '<p>Ein Paket pro Arbeitsplatz richtet den <strong>Praxisherz-Agent</strong> ein: ein Programm, das Module direkt aus T2med öffnet (aktueller Patient wird mitgegeben) und unter Windows und macOS als Dienst mit Systemrechten läuft (Symbol in der Taskleiste bzw. Menüleiste). '
+            . 'Der Agent fragt Praxisherz alle paar Sekunden und hält Starter, Aufrufe, Zertifikat und virtuelle Drucker selbst aktuell; „Akte öffnen“ legt er als GDT-Datei in <code>C:\Praxisherz\GDT</code> (Mac: <code>/Users/Shared/Praxisherz/GDT</code>) ab '
+            . '(in T2med beim GDT-Gerät „Telefonaufruf“ als Importdatei <code>C:\Praxisherz\GDT\AUFRUFi.gdt</code> eintragen). Er führt keine Befehle von Praxisherz aus, nur diese festen Aufgaben. Linux bekommt vorerst nur den Starter (ohne Dienst).</p>';
         if ($list) $body .= '<h3>Aufrufe aus T2med</h3><p>Die Adressen für die Einträge in T2med (je Modul) stehen unter '
             . '<a href="/verwaltung/t2med?reiter=funktionsleiste">Einrichtung → T2med → Funktionsleiste</a>.</p>';
         $body .= '<h3>Paket laden</h3><p>Das Paket enthält Starterprogramm, Zertifikat, Starter-Schlüssel, die virtuellen Drucker der Module und das Einrichtungsskript. Schlägt etwas fehl, steht jeder Schritt unten unter „Von Hand einrichten“. Nur für Admins, nach der Einrichtung löschen.</p><p class="row-buttons">';

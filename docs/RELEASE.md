@@ -1,5 +1,18 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.94
+
+- **Praxisherz-Agent für macOS** (Wunsch des Nutzers: gleiche Funktionen wie unter Windows), Agent 2.4.4:
+  - Hintergrunddienst `de.praxisherz.agent` (LaunchDaemon, root, startet mit dem Mac und nach jedem Ende neu; Aktualisierung wie unter Windows). Daten in `/Library/Application Support/Praxisherz`.
+  - Drucker über CUPS (`lpadmin`, IPP Everywhere): fehlende anlegen, Drucker mit alter Adresse umstellen, alte oder doppelte nach Bestätigung im Symbol entfernen; kennt der Mac den Servernamen nicht, mit der IP (Regeln in `cups.go`, unter Linux getestet).
+  - Zertifizierungsstelle im Systemschlüsselbund (bei der Einrichtung; der Dienst prüft sie und meldet, wenn macOS das Passwort verlangt).
+  - Aufrufe aus T2med über die Hilfs-App `/Applications/Praxisherz-Starter.app`, die der Agent bei neuen Modulen nachträgt.
+  - Herz-Symbol in der Menüleiste (`de.praxisherz.symbol`, JavaScript for Automation über `osascript`, ohne Zusatzprogramme) mit denselben Zeilen und Knöpfen wie das Statusfenster unter Windows: Praxisherz öffnen, Drucker prüfen, Alte Drucker entfernen, Protokoll.
+  - „Akte öffnen“ legt die GDT-Datei in `/Users/Shared/Praxisherz/GDT` ab.
+  - `install-macos.command` richtet alles ein (fragt einmal nach dem Mac-Passwort), entfernt die frühere Einrichtung nur für einen Benutzer; neu `deinstallieren-macos.command`.
+- Handanleitung „Mac“ für das Zertifikat (Seite „Zertifikat“): Eintragen über das Terminal statt Doppelklick (der scheiterte mit Fehler -25294).
+- Mit Tests geprüft (Go-Tests auch für macOS übersetzt, Prüfung der Skripte). **Nicht auf einem Mac geprüft** – insbesondere Menüleisten-Symbol, launchd, Schlüsselbund und CUPS.
+
 ## 0.22.0-beta.93
 
 - **Drucker am PC wie mit dem manuellen Skript (Agent 2.4.3):** Hat ein vorhandener Drucker (z. B. vKasse) eine alte Adresse und lässt er sich nicht umstellen, löscht der Agent ihn jetzt und legt ihn neu an – so wie `install-drucker.ps1`, das bei Ihnen funktionierte (Entscheidung des Nutzers vom 30.11.2026). Das geschieht nur, wenn der Server unter der neuen Adresse antwortet; sonst bleibt der Drucker, wie er ist. Wartende Druckaufträge dieses Druckers gehen dabei verloren. Neu angelegte Drucker stehen im Protokoll („neu angelegt (alte Fassung entfernt)“).

@@ -7,19 +7,43 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
+	"time"
 )
 
 func main() {
 	// Praxisherz-Setup.exe (Programm mit angehängtem Paket) per Doppelklick: PC einrichten.
 	if len(os.Args) == 1 && setupStart() {
 		return
+	}
+	// Für das Symbol in der Menüleiste (macOS, symbol-macos.js): Zustand als JSON, Knöpfe als eigene Aufrufe.
+	if len(os.Args) >= 2 {
+		switch os.Args[1] {
+		case "--ansicht":
+			fmt.Println(ansichtJSON(datenOrdner(), time.Now()))
+			return
+		case "--oeffnen":
+			if cfg, err := loadConfig(filepath.Join(datenOrdner(), "client.json")); err == nil {
+				_ = openBrowser(browserAdresse(cfg.ServerURL+"/", cfg))
+			}
+			return
+		case "--protokoll":
+			fmt.Print(protokollZeigen(datenOrdner()))
+			return
+		case "--anstoss":
+			if err := anstossSchreiben(datenOrdner(), os.Args[2:]); err != nil {
+				fmt.Println("Nicht möglich: " + err.Error() + " (Paket erneut installieren)")
+			}
+			return
+		}
 	}
 	if len(os.Args) == 2 {
 		switch os.Args[1] {
@@ -186,4 +210,35 @@ func benutzerOrdner() string {
 		return ""
 	}
 	return d
+}
+
+// ansichtJSON: Inhalt des Symbols (wie das Statusfenster unter Windows) und ob sich der Agent inzwischen aktualisiert hat.
+func ansichtJSON(ordner string, jetzt time.Time) string {
+	s, ok := StatusLesen(ordner)
+	data, _ := json.Marshal(struct {
+		Ansicht
+		Neustart bool
+	}{AnsichtBauen(s, ok, jetzt), AgentAktualisiert(s, ok, version)})
+	return string(data)
+}
+
+var anstossName = regexp.MustCompile(`^[^\n\r/\\]{1,80}$`)
+
+// anstossSchreiben: „drucker-pruefen“ (leer) oder „drucker-entfernen“ mit den bestätigten Namen; der Agent liest die Datei.
+func anstossSchreiben(ordner string, args []string) error {
+	if len(args) == 0 || (args[0] != "drucker-pruefen" && args[0] != "drucker-entfernen") {
+		return errors.New("unbekannter Anstoß")
+	}
+	namen := args[1:]
+	if args[0] == "drucker-pruefen" {
+		namen = nil
+	} else if len(namen) == 0 || len(namen) > 20 {
+		return errors.New("keine Drucker gewählt")
+	}
+	for _, n := range namen {
+		if !anstossName.MatchString(n) {
+			return errors.New("ungültiger Druckername")
+		}
+	}
+	return os.WriteFile(filepath.Join(ordner, "anstoss", args[0]), []byte(strings.Join(namen, "\n")), 0o666)
 }
