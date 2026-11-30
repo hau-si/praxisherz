@@ -8,6 +8,7 @@ declare(strict_types=1);
  *   /verwaltung                  Schlüssel ausstellen und sperren (mit Passwort)
  *   POST /v1/abo/start|aendern|pause|portal   Abonnement (docs/ABO.md); /zahlung/test = nachgestellte Bezahlseite (nur mit zahlung = 'test')
  *   /einrichten                  Einrichtung im Browser, nur solange daten/einrichtung.txt abgelegt ist (Webspace ohne SSH)
+ *   Download-Seite               auf der Subdomain download.… unter / (sonst unter /download): Start-ISO ohne Lizenzschlüssel
  * Der Lizenzschlüssel steht in der Kopfzeile X-Praxisherz-Lizenz, die Server-Kennung in X-Praxisherz-Server.
  * Ohne Umschreiberegeln des Webservers geht auch /index.php/v1/… .
  */
@@ -23,6 +24,7 @@ require __DIR__ . '/../src/Einrichtung.php';
 require __DIR__ . '/../src/Preis.php';
 require __DIR__ . '/../src/Abos.php';
 require __DIR__ . '/../src/Zahlung.php';
+require __DIR__ . '/../src/Download.php';
 
 $daten = getenv('LIZENZSERVER_DATEN') ?: dirname(__DIR__) . '/daten';
 header('X-Content-Type-Options: nosniff');
@@ -71,6 +73,42 @@ try {
     // „bezahlung“ sagt dem Praxisserver, ob hier überhaupt ein Abo abgeschlossen werden kann (sonst zeigt er das Formular nicht).
     $lizenzen->abo = static fn(int $nr): array => $abos->auskunft($nr) + ['bezahlung' => $zahlung !== null];
     $aboDienst = new AboDienst($abos, $zahlung);
+
+    // Download-Seite: eigene Subdomain (download.praxisherz.de, Zielordner ebenfalls public/) oder /download auf dem Lizenzserver.
+    $host = strtolower((string)preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
+    $dlBasis = str_starts_with($host, 'download.') ? $basisPfad : ($pfad === '/download' || str_starts_with($pfad, '/download/') ? $basisPfad . '/download' : null);
+    if ($dlBasis !== null) {
+        $dl = str_starts_with($host, 'download.') ? $pfad : (string)substr($pfad, strlen('/download'));
+        if ($dl === '' || $dl === '/') {
+            $iso = null; $meldung = '';
+            try { $iso = $quelle->startIso(); } catch (\Throwable $e) { error_log('Download-Seite: ' . $e->getMessage()); }
+            header("Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'");
+            header('Content-Type: text/html; charset=utf-8');
+            header('Cache-Control: public, max-age=300');
+            echo Download::seite($iso, rtrim(str_ends_with($dlBasis, '.php') ? $dlBasis : rtrim($dlBasis, '/'), '/'), $meldung);
+            exit;
+        }
+        if ($dl === '/' . Quelle::ISO_NAME && in_array($methode, ['GET', 'HEAD'], true)) {
+            // Bremse gegen Dauerschleifen: höchstens 10 Downloads je Adresse und Stunde (Adresse nur gehasht).
+            if (!$lizenzen->erlaubt('dl:' . $ip, 10, 3600)) json(429, ['fehler' => 'Zu viele Downloads. Bitte in einer Stunde erneut versuchen.']);
+            @set_time_limit(0);
+            $datei = $quelle->startIsoDatei();
+            if ($methode === 'GET') $lizenzen->merken('dl:' . $ip);
+            header('Content-Type: application/x-iso9660-image');
+            header('Content-Disposition: attachment; filename="' . Quelle::ISO_NAME . '"');
+            header('Content-Length: ' . filesize($datei));
+            header('Cache-Control: no-store');
+            if ($methode === 'GET') readfile($datei);
+            exit;
+        }
+        if ($dl === '/download.css') {
+            header('Content-Type: text/css; charset=utf-8');
+            header('Cache-Control: public, max-age=3600');
+            readfile(__DIR__ . '/download.css');
+            exit;
+        }
+        json(404, ['fehler' => 'Unbekannte Adresse.']);
+    }
 
     if (str_starts_with($pfad, '/v1/')) {
         $schluessel = (string)($_SERVER['HTTP_X_PRAXISHERZ_LIZENZ'] ?? '');

@@ -44,6 +44,18 @@ Zielordner der Subdomain auf `<dieser Ordner>/lizenzserver/public` stellen. Der 
 im Repository; nach der ersten Bereitstellung prüfen, dass er eine weitere Bereitstellung übersteht, und ihn regelmäßig sichern.
 Sobald das Repository privat ist, braucht auch dieser Abruf einen Zugang (Deploy-Schlüssel oder Token).
 
+## Download-Seite (download.praxisherz.de)
+
+Dieselben Dateien liefern auch die öffentliche Download-Seite der Start-ISO aus (ohne Lizenzschlüssel; Anleitung je VM-Programm, Prüfsumme).
+Die ISO holt der Lizenzserver mit seinem GitHub-Zugang aus dem Release „start-iso“ und hebt sie im Ordner `daten/cache` auf; eine neu gebaute ISO lädt er von selbst neu.
+
+1. Im Webspace eine **Subdomain** `download.praxisherz.de` anlegen, mit SSL-Zertifikat (Let's Encrypt) und „immer HTTPS“.
+2. Als **Zielordner** denselben Ordner wie beim Lizenzserver angeben: `lizenzserver/public`. Kein zweites Einrichten nötig.
+3. `https://download.praxisherz.de` öffnen. Der **erste** Download dauert etwas länger (der Lizenzserver lädt die ISO, rund 130 MB, einmal von GitHub).
+   Ob die ISO gefunden wird, zeigt auch die Verwaltung unter „Verbindung“ → Zugang prüfen („Start-ISO vorhanden“).
+
+Ohne Subdomain ist die Seite unter `https://lizenz.praxisherz.de/download` erreichbar. Je Adresse sind höchstens 10 Downloads in der Stunde möglich.
+
 ## Wichtig
 
 - `daten/config.php` enthält den **geheimen Signierschlüssel** und den GitHub-Token. Nie weitergeben, nie ins Repository.
@@ -60,6 +72,7 @@ Sobald das Repository privat ist, braucht auch dieser Abruf einen Zugang (Deploy
 
 ```bash
 php lizenzserver/tests/lizenzserver.php
+php lizenzserver/tests/download.php
 ```
 
 Von Ende zu Ende mit dem Prüfdienst der Basis: `tests/core/test_lizenz.py`.

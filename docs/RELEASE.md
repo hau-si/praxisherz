@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.99
+
+- **Neue Voraussetzungen** (Angabe des Nutzers): mindestens 2 Kerne, 4 GB Arbeitsspeicher, 50 GB Festplatte; empfohlen 4 Kerne, 8 GB, 200 GB. Der Installer
+  (`install.sh`) warnt jetzt erst unter 50 GB statt unter 100 GB; README, `docs/INSTALLATION.md` und Schaubild angepasst.
+- **Start-ISO braucht zum Installieren 8 GB Arbeitsspeicher**, nachgeprüft in einer Test-VM: mit 4 GB bricht der Ubuntu-Download bei 43 %, mit 6 GB bei 76 % ab
+  („No space left on device“, danach „Unable to find a live file system“). Menüdatei und Release-Text nennen das jetzt. Danach genügen 4 GB.
+- Download der Start-ISO über **https://download.praxisherz.de** (Lizenzserver 0.1.0-beta.8), weil das Repository privat ist.
+- Nur Texte und Hinweise; die Start-ISO wird wegen der geänderten Menüdatei neu gebaut, ihr Verhalten ändert sich nicht.
+
 ## 0.22.0-beta.98
 
 - **Praxisherz-Agent 2.4.5:** schickt beim Aufruf aus T2med die Aufrufadresse mit (`schema`), damit ein Modul mehrere Aufrufe unterscheiden kann (Telefon: Telefonverzeichnis und „Akteneintrag aus Telefon“). Ältere Agents gelten weiter als Telefonverzeichnis; die Agents aktualisieren sich selbst.

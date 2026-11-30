@@ -10,6 +10,9 @@ namespace Praxisherz\Lizenzserver;
 final class Quelle {
     private const TAG = '/^(core|[a-z][a-z0-9-]{1,28})-v(\d[0-9A-Za-z.-]*)$/D';
     private const NAME = '/^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/D';
+    /** Release der Start-ISO (Workflow iso.yml): kein Teil für den Updater, nur für die Download-Seite. */
+    public const ISO_TAG = 'start-iso';
+    public const ISO_NAME = 'praxisherz-start.iso';
     public const MAX = 300 * 1024 * 1024;
 
     public function __construct(private string $quelle, private string $token, private string $cache) {
@@ -31,7 +34,9 @@ final class Quelle {
         if (!is_array($liste)) throw new Fehler('Release-Liste nicht lesbar.');
         $out = [];
         foreach ($liste as $r) {
-            if (!is_array($r) || ($r['draft'] ?? false) || !preg_match(self::TAG, (string)($r['tag_name'] ?? ''))) continue;
+            if (!is_array($r) || ($r['draft'] ?? false)) continue;
+            $tag = (string)($r['tag_name'] ?? '');
+            if (!preg_match(self::TAG, $tag) && $tag !== self::ISO_TAG) continue;
             $assets = [];
             foreach ((array)($r['assets'] ?? []) as $a) {
                 if (is_array($a) && preg_match(self::NAME, (string)($a['name'] ?? '')) && (int)($a['size'] ?? 0) <= self::MAX) $assets[$a['name']] = ['id' => (int)($a['id'] ?? 0), 'size' => (int)($a['size'] ?? 0)];
@@ -53,7 +58,7 @@ final class Quelle {
     public function releases(string $basis): array {
         $out = [];
         foreach ($this->roh() as $r) {
-            preg_match(self::TAG, $r['tag'], $m);
+            if (!preg_match(self::TAG, $r['tag'], $m)) continue;   // start-iso gehört nicht zum Updater
             $assets = [];
             foreach ($r['assets'] as $name => $_) $assets[$name] = $basis . '/v1/datei/' . $r['tag'] . '/' . $name;
             $out[] = ['part' => $m[1], 'version' => $m[2], 'prerelease' => $r['prerelease'], 'notes' => $r['notes'], 'published' => $r['published'], 'assets' => $assets];
@@ -67,7 +72,11 @@ final class Quelle {
         $asset = null;
         foreach ($this->roh() as $r) if ($r['tag'] === $tag) $asset = $r['assets'][$name] ?? null;
         if (!$asset) throw new Fehler('Datei nicht gefunden.', 404);
-        $ziel = $this->cache . '/' . $tag . '__' . $name;
+        return $this->holen($asset, $name, $this->cache . '/' . $tag . '__' . $name);
+    }
+
+    /** Lädt eine Datei des Releases in den Cache (einmal), prüft die Größe. */
+    private function holen(array $asset, string $name, string $ziel): string {
         if (is_file($ziel) && filesize($ziel) === $asset['size']) { @touch($ziel); return $ziel; }
         $tmp = $ziel . '.' . bin2hex(random_bytes(4));
         try {
@@ -85,6 +94,30 @@ final class Quelle {
         return $ziel;
     }
 
+    /**
+     * Angaben zur aktuellen Start-ISO für die Download-Seite (null, wenn es keine gibt): Größe, Datum, SHA-256 und Stand aus den Notizen des Workflows.
+     * @return array{groesse:int, datum:string, sha256:string, stand:string}|null
+     */
+    public function startIso(): ?array {
+        foreach ($this->roh() as $r) {
+            if ($r['tag'] !== self::ISO_TAG || !isset($r['assets'][self::ISO_NAME])) continue;
+            preg_match('/SHA-256:\s*([0-9a-f]{64})/', $r['notes'], $sha);
+            preg_match('/Stand:\s*([0-9a-f]{7,40})/', $r['notes'], $stand);
+            return ['groesse' => $r['assets'][self::ISO_NAME]['size'], 'datum' => $r['published'], 'sha256' => $sha[1] ?? '', 'stand' => substr($stand[1] ?? '', 0, 7)];
+        }
+        return null;
+    }
+
+    /** Pfad der Start-ISO im Cache. Der Name enthält die Kennung bei GitHub: eine neu gebaute ISO wird neu geladen, die alte gelöscht. */
+    public function startIsoDatei(): string {
+        $asset = null;
+        foreach ($this->roh() as $r) if ($r['tag'] === self::ISO_TAG) $asset = $r['assets'][self::ISO_NAME] ?? null;
+        if (!$asset) throw new Fehler('Die Start-ISO ist gerade nicht verfügbar.', 404);
+        $ziel = $this->cache . '/' . self::ISO_TAG . '-' . (int)$asset['id'] . '__' . self::ISO_NAME;
+        foreach (glob($this->cache . '/' . self::ISO_TAG . '-*__' . self::ISO_NAME) ?: [] as $alt) if ($alt !== $ziel) @unlink($alt);
+        return $this->holen($asset, self::ISO_NAME, $ziel);
+    }
+
     private function aufraeumen(): void {
         foreach (glob($this->cache . '/*__*') ?: [] as $f) if (is_file($f) && filemtime($f) < time() - 60 * 86400) @unlink($f);
     }
@@ -93,7 +126,8 @@ final class Quelle {
     public function pruefen(): string {
         @unlink($this->cache . '/releases.json');
         try {
-            return count($this->roh()) . ' Releases gefunden';
+            $teile = array_filter($this->roh(), fn($r) => $r['tag'] !== self::ISO_TAG);
+            return count($teile) . ' Releases gefunden' . ($this->startIso() ? ', Start-ISO vorhanden' : '');
         } catch (\Throwable $e) {
             return 'Fehler: ' . $e->getMessage();
         }
