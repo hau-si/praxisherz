@@ -3135,6 +3135,15 @@ final class Web {
         return 'https://' . $name;
     }
 
+    /**
+     * IPv4-Adressen des Servers aus dem Zertifikat (Einrichtung → Server). Kennt ein PC den Servernamen nicht (kein Eintrag im Router
+     * oder in der hosts-Datei), verbinden Agent und Starter über diese Adressen; geprüft wird das Zertifikat weiter auf den Namen.
+     * @return list<string>
+     */
+    private function serverIps(): array {
+        return array_values(array_slice(array_filter($this->config->hostnames, fn($n) => filter_var($n, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false), 0, 5));
+    }
+
     /** @return array<string,string> Schema (praxisherz-…) → Pfad auf dem Server. */
     private function starterKontexte(): array {
         $out = [];
@@ -3205,7 +3214,7 @@ final class Web {
 
     /** Sollzustand für die Agents: Programme, Startkontexte, Drucker, Zertifizierungsstelle, Ablage der GDT-Datei. */
     private function agentSoll(): array {
-        return ['server_url' => $this->serverUrl(), 'launcher_key' => $this->st()->key(), 'programme' => $this->agentProgramme(), 'kontexte' => $this->starterKontexte(), 'drucker' => $this->starterDrucker(),
+        return ['server_url' => $this->serverUrl(), 'server_ips' => $this->serverIps(), 'launcher_key' => $this->st()->key(), 'programme' => $this->agentProgramme(), 'kontexte' => $this->starterKontexte(), 'drucker' => $this->starterDrucker(),
             'ca' => (string)@file_get_contents(self::$caFile), 'gdt' => ['ordner' => 'C:\\Praxisherz\\GDT']];
     }
 
@@ -3353,7 +3362,7 @@ final class Web {
     private function starterSetup(string $admin): Response {
         $exe = $this->clientDist() . '/' . self::SETUP_PROGRAMM;
         if (!is_file($exe)) return Response::html(V::page('Arbeitsplätze einrichten', V::error('Auf dem Server liegen keine Starterprogramme für Windows. Bitte das ZIP-Paket nehmen.'), $this->nav()), 404);
-        $files = $this->st()->files('windows', $this->starterKontexte(), $this->serverUrl(), $this->starterDrucker());
+        $files = $this->st()->files('windows', $this->starterKontexte(), $this->serverUrl(), $this->starterDrucker(), $this->serverIps());
         $out = (string)file_get_contents($exe);
         Starter::zip($files, function (string $b) use (&$out) { $out .= $b; });
         $this->audit->write($admin, 'starter-paket-geladen', 'windows-setup');
@@ -3362,7 +3371,7 @@ final class Web {
     }
 
     private function starterPaket(string $system, string $admin): Response {
-        $files = $this->st()->files($system, $this->starterKontexte(), $this->serverUrl(), $this->starterDrucker());
+        $files = $this->st()->files($system, $this->starterKontexte(), $this->serverUrl(), $this->starterDrucker(), $this->serverIps());
         $out = '';
         Starter::zip($files, function (string $b) use (&$out) { $out .= $b; });
         $this->audit->write($admin, 'starter-paket-geladen', $system);
