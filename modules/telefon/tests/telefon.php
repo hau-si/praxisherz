@@ -229,4 +229,11 @@ check(str_contains(Anrufe::waehlen($k, $cfgA, '+49 30 1234567'), 'Telefon 203 kl
 check($gesendet[0][0] === 'Originate' && $gesendet[0][1]['Channel'] === 'PJSIP/203' && $gesendet[0][1]['Exten'] === '0301234567' && $gesendet[0][1]['Context'] === 'kfx-phone-local', 'Originate-Auftrag');
 wirft(fn() => Anrufe::waehlen($k, $cfgA, '0301234567;Hangup'), 'Ungültige Nummer');
 Anrufe::$ami = null;
+// Seite „Telefonanlage“ für Admins: offene Kanäle (ohne Rufnummern) und Knopf mit Rückfrage.
+$html = Ansicht::uebersicht(Anlage::laden(), ['laeuft' => true, 'gespraeche' => 2], true, false, null, null, '/anlage',
+    [['kanal' => 'PJSIP/l2-0000000a', 'kontext' => 'kfx-trunk-in', 'zustand' => 'Up', 'dauer' => 5400]], $k->csrf());
+check(str_contains($html, 'Offene Kanäle (1)') && str_contains($html, 'PJSIP/l2-0000000a') && str_contains($html, '1 Std. 30 Min.') && str_contains($html, 'value="kanaele-beenden"')
+    && str_contains($html, 'data-loeschen="Alle offenen Gespräche und Faxe beenden?"'), 'Offene Kanäle mit Knopf');
+check(!str_contains(Ansicht::uebersicht(Anlage::laden(), ['laeuft' => true], true, false, null, null, '/anlage'), 'kanaele-beenden'), 'Ohne Admin kein Knopf');
+check(str_contains(Ansicht::uebersicht(Anlage::laden(), ['laeuft' => true], true, false, null, null, '/anlage', [], $k->csrf()), 'Keine offenen Kanäle.'), 'Keine offenen Kanäle');
 echo "telefon.php: alles in Ordnung\n";

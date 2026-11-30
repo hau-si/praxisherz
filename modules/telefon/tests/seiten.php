@@ -143,6 +143,10 @@ $o = aufruf($dir, '/telefon/anlage', 'status,nebenstellen');
 check(str_contains($o, 'class="tf-reiter tf-unter"') && str_contains($o, 'href="/telefon/anlage" aria-current="page"') && str_contains($o, 'href="/telefon/einstellungen">Leitungen und Telefone')
     && str_contains($o, 'href="/telefon/anlage" aria-current="page"><svg'), 'Unterreiter der Einstellungen');
 check(str_contains(aufruf($dir, '/telefon/anlage', 'vorgaenge'), '#CODE=403'), 'Zustand der Anlage nur mit Recht');
+// Offene Gespräche beenden: nur Admins, nur auf der Seite „Telefonanlage“; läuft die Anlage nicht, kommt eine klare Meldung.
+check(str_contains(aufruf($dir, '/telefon/anlage', 'status,nebenstellen', 'benutzer', ['aktion' => 'kanaele-beenden', 'kienzle-csrf' => $csrf]), 'Das dürfen nur Admins'), 'Kanäle beenden nur für Admins');
+check(str_contains(aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'kanaele-beenden', 'kienzle-csrf' => $csrf]), 'Nur auf der Seite'), 'Kanäle beenden nur auf der Seite „Telefonanlage“');
+check(str_contains(aufruf($dir, '/telefon/anlage', '', 'admin', ['aktion' => 'kanaele-beenden', 'kienzle-csrf' => $csrf]), 'Die Telefonanlage läuft nicht.'), 'Kanäle beenden ohne laufende Anlage');
 check(str_contains(aufruf($dir, '/telefon/leiste', 'vorgaenge'), 'Anlage läuft nicht'), 'Live-Leiste einzeln');
 $py = 'import sys; from pathlib import Path; from zoneinfo import ZoneInfo; sys.path.insert(0, sys.argv[1]); from kienzlefon.crypto import TelepraxisEncryptor;'
     . ' TelepraxisEncryptor(Path(sys.argv[2]), Path(sys.argv[3]), ZoneInfo("Europe/Berlin")).write_payload({"typ": "termin", "id": "+4930123456", "telefon": "+4930123456",'

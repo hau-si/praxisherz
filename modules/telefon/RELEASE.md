@@ -1,5 +1,10 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.49
+
+- **Neu: „Offene Gespräche beenden“** (Wunsch des Nutzers) unter Einstellungen → Telefonanlage, nur für Admins. Die Seite zeigt die offenen Kanäle der Anlage (Kanal, Bereich, Zustand, wie lange offen; ohne Rufnummern). Der Knopf legt nach einer Rückfrage alle auf. Gedacht für Gespräche, deren Ende bei der Anlage nicht angekommen ist (die Leiste zeigt dann „2 Gespräche“, obwohl niemand telefoniert). Er beendet auch echte Gespräche und laufende Faxe.
+- Mit Tests geprüft (Ersatz-Asterisk). **Nicht auf der VM und nicht mit echter Anlage geprüft.**
+
 ## 0.1.0-beta.48
 
 - **Faxe werden bei jedem Fehlschlag erneut versucht** (Wunsch des Nutzers: manche Faxe gehen erst beim zweiten Mal durch). Bisher gab der Faxversand bei einem Abbruch der Leitung, einem unbekannten Status oder wenn die Telefonanlage den Anruf nicht annahm sofort auf. Jetzt gibt es in diesen Fällen insgesamt drei Versuche mit 60 Sekunden Abstand. Die übrigen Regeln bleiben: besetzt bis 15 Versuche, keine Antwort und kein Faxgerät 3 Versuche, gestörte Übertragung bis 30 Versuche. Ein von Hand abgebrochenes Fax wird nicht wiederholt; ebenso nicht ein Fax, das schon angenommen wurde, dessen Ende aber fehlt (sonst ginge es womöglich doppelt hinaus).

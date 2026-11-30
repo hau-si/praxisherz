@@ -145,13 +145,31 @@ final class Ansicht {
         };
     }
 
-    public static function uebersicht(array $cfg, array $status, bool $einstellungen, bool $faxBereit, ?string $meldung, ?string $fehler, string $route = '/anlage'): string {
+    /** Offene Kanäle der Anlage mit Knopf zum Beenden (nur Admins, Seite „Telefonanlage“): räumt hängengebliebene Gespräche auf. */
+    private static function kanaeleTeil(array $kanaele, string $csrf): string {
+        $h = 'tf_h';
+        if (!$kanaele) return '<p class="muted">Keine offenen Kanäle.</p>';
+        $o = '<details class="how"><summary>Offene Kanäle (' . count($kanaele) . ')</summary><table class="tf-tabelle"><tr><th>Kanal</th><th>Bereich</th><th>Zustand</th><th>Offen seit</th></tr>';
+        foreach ($kanaele as $c) {
+            $d = max(0, (int)($c['dauer'] ?? 0));
+            $o .= '<tr><td><code>' . $h((string)($c['kanal'] ?? '')) . '</code></td><td>' . $h((string)($c['kontext'] ?? '')) . '</td><td>' . $h((string)($c['zustand'] ?? ''))
+                . '</td><td>' . ($d >= 3600 ? intdiv($d, 3600) . ' Std. ' : '') . intdiv($d % 3600, 60) . ' Min.</td></tr>';
+        }
+        return $o . '</table></details>'
+            . '<form method="post" class="tf-form"><input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="kanaele-beenden">'
+            . '<p class="muted small">Zeigt die Anlage Gespräche an, obwohl niemand telefoniert und kein Fax läuft, ist das Ende eines Gesprächs nicht angekommen. '
+            . 'Der Knopf beendet <strong>alle</strong> offenen Kanäle – auch echte Gespräche und laufende Faxe.</p>'
+            . '<button class="danger" type="submit" data-loeschen="Alle offenen Gespräche und Faxe beenden?">Offene Gespräche beenden</button></form>';
+    }
+
+    public static function uebersicht(array $cfg, array $status, bool $einstellungen, bool $faxBereit, ?string $meldung, ?string $fehler, string $route = '/anlage', ?array $kanaele = null, string $csrf = ''): string {
         $h = 'tf_h';
         $o = '<div class="tf">' . self::kopfzeile($route, 'Telefonanlage') . self::meldungen($meldung, $fehler);
         $laeuft = (bool)($status['laeuft'] ?? false);
         $o .= '<section class="card"><h2>Anlage</h2><p>' . ($laeuft ? self::tag('ok', 'läuft') : self::tag('err', 'läuft nicht'))
             . ($laeuft ? ' <span class="muted">Gespräche gerade: ' . (int)($status['gespraeche'] ?? 0) . ' · in der Warteschlange: ' . (int)($status['wartend'] ?? 0) . '</span>' : '')
-            . '</p>' . ($laeuft ? '' : '<p class="muted">Prüfen auf dem Server: <code>sudo journalctl -u kienzle-telefon-asterisk -n 30 --no-pager</code></p>') . '</section>';
+            . '</p>' . ($laeuft ? '' : '<p class="muted">Prüfen auf dem Server: <code>sudo journalctl -u kienzle-telefon-asterisk -n 30 --no-pager</code></p>')
+            . ($kanaele !== null ? self::kanaeleTeil($kanaele, $csrf) : '') . '</section>';
         $o .= '<section class="card"><h2>Leitungen</h2>';
         if (!$cfg['leitungen']) {
             $o .= '<p class="muted">Noch keine Leitung eingetragen.' . ($einstellungen ? ' <a href="' . $h(tf_basis()) . '/einstellungen#leitungen">Jetzt eintragen</a>' : '') . '</p>';
