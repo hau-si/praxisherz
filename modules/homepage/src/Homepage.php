@@ -90,7 +90,9 @@ final class Homepage {
         $hinweise = array_merge(Mitteilungen::fuerHomepage(), Zeiten::fuerHomepage($k));   // eigene und automatische aus Praxis → Öffnungszeiten
         $zeit = time();
         // Öffnungszeiten-Karte (Kurzcode [praxisherz_oeffnungszeiten]); fehlt sie, bleibt die Karte auf der Homepage leer.
-        $koerper = (string)json_encode(['format' => 1, 'zeit' => $zeit, 'hinweise' => $hinweise, 'oeffnung' => Oeffnung::fuerHomepage($k)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        // Online-Anfrage (Formular und schwebender Knopf): öffentlicher Schlüssel und Einstellungen; fehlt der Eintrag, ist das Formular aus.
+        $koerper = (string)json_encode(['format' => 1, 'zeit' => $zeit, 'hinweise' => $hinweise, 'oeffnung' => Oeffnung::fuerHomepage($k), 'anfrage' => Anfragen::fuerHomepage($k)],
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         [$code, $antwort, $fehler, $weiter] = self::senden(self::adresse() . self::ROUTE, $koerper, [
             'Content-Type: application/json; charset=utf-8',
             'X-Praxisherz-Zeit: ' . $zeit,
@@ -101,14 +103,38 @@ final class Homepage {
             Speicher::setzen('ausstehend', '0');
             return self::festhalten(true, '', count($hinweise));
         }
-        $meldung = match (true) {
+        return self::festhalten(false, self::fehlerText($code, $j, $fehler, $weiter), 0);
+    }
+
+    /**
+     * Unterschriebene Anfrage an eine weitere Route des Plugins (z. B. Online-Anfragen abholen); gleiche Unterschrift wie die Mitteilungen.
+     * @return array{0:bool,1:array,2:string} Erfolg, Antwort, Meldung bei Fehler
+     */
+    public static function rest(\KienzleModul $k, string $route, array $daten): array {
+        if (!self::eingerichtet()) return [false, [], 'Die Homepage ist noch nicht eingerichtet.'];
+        try {
+            $geheim = $k->entschluesseln(Speicher::wert('schluessel'), 'wordpress');
+        } catch (\Throwable) {
+            return [false, [], 'Der gespeicherte Schlüssel ist nicht lesbar. Bitte unter „Einrichtung“ neu eintragen.'];
+        }
+        $zeit = time();
+        $koerper = (string)json_encode(['zeit' => $zeit] + $daten, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        [$code, $antwort, $fehler, $weiter] = self::senden(self::adresse() . $route, $koerper, [
+            'Content-Type: application/json; charset=utf-8', 'X-Praxisherz-Zeit: ' . $zeit, 'X-Praxisherz-Signatur: ' . self::signatur($geheim, $zeit, $koerper),
+        ], 4 * 1024 * 1024);
+        $j = json_decode($antwort, true);
+        if ($code === 200 && is_array($j) && ($j['ok'] ?? false) === true) return [true, $j, ''];
+        return [false, [], $code === 404 ? 'Auf der Homepage fehlt das Plugin „Praxisherz-Hinweise“ ab Version 0.4.0 (bitte ersetzen).' : self::fehlerText($code, $j, $fehler, $weiter)];
+    }
+
+    private static function fehlerText(int $code, mixed $j, string $fehler, string $weiter): string {
+        return match (true) {
             $code === 0 => 'Die Homepage ist nicht erreichbar' . ($fehler !== '' ? ' (' . $fehler . ')' : '') . '.',
             $code >= 300 && $code < 400 => 'Die Homepage leitet weiter' . ($weiter !== '' ? ' auf ' . $weiter : '') . '. Bitte unter „Einrichtung“ die genaue Adresse eintragen.',
             $code === 401 || $code === 403 => 'Die Homepage hat die Mitteilungen abgelehnt: ' . (is_array($j) && is_string($j['message'] ?? null) ? mb_substr($j['message'], 0, 160) : 'Schlüssel stimmt nicht') . '.',
             $code === 404 => 'Auf der Homepage fehlt das Plugin „Praxisherz-Hinweise“ (installiert und aktiviert?).',
             default => 'Die Homepage antwortete mit Fehler ' . $code . '.',
         };
-        return self::festhalten(false, $meldung, 0);
     }
 
     /** Unterschrift wie im Plugin: HMAC-SHA256 über „Zeit\nKörper“ mit dem Schlüssel (64 Hexzeichen) als Text. */
@@ -124,15 +150,15 @@ final class Homepage {
     }
 
     /** @return array{0:int,1:string,2:string,3:string} HTTP-Code (0 = keine Verbindung), Antwort (höchstens 64 KB), Fehlertext, Weiterleitungsziel */
-    private static function senden(string $url, string $koerper, array $kopf): array {
+    private static function senden(string $url, string $koerper, array $kopf, int $max = 65536): array {
         $c = curl_init($url);
         $antwort = '';
         curl_setopt_array($c, [
             CURLOPT_POST => true, CURLOPT_POSTFIELDS => $koerper, CURLOPT_HTTPHEADER => $kopf,
-            CURLOPT_FOLLOWLOCATION => false, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 15,
+            CURLOPT_FOLLOWLOCATION => false, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => $max > 65536 ? 40 : 15,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | CURLPROTO_HTTP, CURLOPT_USERAGENT => 'Praxisherz-Homepage/1',
-            CURLOPT_WRITEFUNCTION => static function ($c, string $teil) use (&$antwort): int {
-                if (strlen($antwort) + strlen($teil) > 65536) return 0;
+            CURLOPT_WRITEFUNCTION => static function ($c, string $teil) use (&$antwort, $max): int {
+                if (strlen($antwort) + strlen($teil) > $max) return 0;
                 $antwort .= $teil;
                 return strlen($teil);
             },
@@ -163,7 +189,7 @@ final class Homepage {
         try {
             $z = new \ZipArchive();
             if ($z->open($tmp, \ZipArchive::OVERWRITE) !== true) throw new \RuntimeException('ZIP nicht anlegbar.');
-            foreach (['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'readme.txt'] as $f) $z->addFile($quelle . '/' . $f, self::PLUGIN . '/' . $f);
+            foreach (['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt'] as $f) $z->addFile($quelle . '/' . $f, self::PLUGIN . '/' . $f);
             $z->close();
             return (string)file_get_contents($tmp);
         } finally {

@@ -13,6 +13,7 @@ final class Ansicht {
         'angelegt' => 'Mitteilung angelegt.', 'gespeichert' => 'Gespeichert.', 'zeiten' => 'Einstellungen für die automatischen Mitteilungen gespeichert.', 'an' => 'Eingeschaltet.', 'aus' => 'Ausgeschaltet.', 'geloescht' => 'Mitteilung gelöscht.',
         'uebertragen' => 'An die Homepage übertragen.',
         'eingerichtet' => 'Verbindung gespeichert.', 'getrennt' => 'Verbindung zur Homepage getrennt.',
+        'anfrage' => 'Online-Anfrage gespeichert und an die Homepage übertragen.',
     ];
     private const TAG = ['vertretung' => 'hp-vert', 'impfstoff' => 'hp-impf', 'oeffnungszeiten' => 'hp-zeit', 'frei' => ''];
     private const SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
@@ -282,7 +283,35 @@ final class Ansicht {
             . '<li><b>Fenster beim Öffnen:</b> erscheint einmal je Besuch und lässt sich schließen.</li>'
             . '<li><b>Kurzcode-Stelle:</b> dort, wo in WordPress <code>[praxisherz_hinweise]</code> in einer Seite oder einem Widget steht.</li></ul>'
             . '<p class="muted hp-klein">Neue Versionen des Plugins kommen mit Praxisherz; dann erneut herunterladen und in WordPress hochladen („Ersetzen“).</p></section></div>';
-        return $o . '</div>';
+        return $o . self::anfrageKarte() . '</div>';
+    }
+
+    /** Einrichtung der Online-Anfrage (Rezept, Überweisung, Sonstiges); die Anfragen erscheinen im Modul Telefon unter „Anliegen“. */
+    private static function anfrageKarte(): string {
+        $e = Anfragen::einstellungen();
+        $s = Anfragen::stand();
+        $telefon = Anfragen::telefonSchluessel() !== null;
+        $o = '<section class="card" id="anfrage"><h2>Online-Anfrage: Rezept, Überweisung, Sonstiges</h2>'
+            . '<p>Patientinnen und Patienten schicken über die Homepage einen Rezeptwunsch, eine Überweisung oder ein sonstiges Anliegen. Die Anfrage erscheint im Modul <b>Telefon</b> unter <b>Anliegen</b> '
+            . '(„Homepage · Rezept“ usw.) und wird dort wie ein Anruf bearbeitet.</p>'
+            . '<ul class="hp-orte"><li><b>Verschlüsselt im Browser</b> (ECDH P-256, AES-256-GCM): WordPress und der Hoster sehen nur Geheimtext.</li>'
+            . '<li><b>Kein offener Zugang zum Praxisserver:</b> er holt die Anfragen jede Minute selbst ab; danach löscht WordPress sie. Nicht abgeholte löscht WordPress nach 7 Tagen.</li>'
+            . '<li><b>Spamschutz ohne Fremddienst:</b> verstecktes Fangfeld, Mindestzeit, Rechenaufgabe im Browser, Grenzen je Anschluss und Tag, Prüfung der Angaben.</li></ul>';
+        if (!$telefon) $o .= '<p class="error">Das Modul Telefon fehlt oder ist noch nicht verbunden. Ohne Telefon bleiben Anfragen verschlüsselt auf der Homepage liegen.</p>';
+        $o .= '<form method="post" action="' . self::h(self::u('/einrichtung')) . '">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="anfrage">'
+            . '<label class="check"><input type="checkbox" name="aktiv" value="1"' . ($e['aktiv'] ? ' checked' : '') . '> Online-Anfrage auf der Homepage anbieten</label>'
+            . '<label class="check"><input type="checkbox" name="knopf" value="1"' . ($e['knopf'] ? ' checked' : '') . '> Schwebender Knopf „Rezept · Überweisung · Anfrage“ unten rechts auf jeder Seite</label>'
+            . '<fieldset class="hp-arten"><legend>Angebotene Arten</legend>';
+        foreach (Anfragen::ARTEN as $k => $t) $o .= '<label class="check"><input type="checkbox" name="arten[]" value="' . $k . '"' . (in_array($k, $e['arten'], true) ? ' checked' : '') . '> ' . self::h($t) . '</label>';
+        $o .= '</fieldset><div class="row-buttons"><button>Speichern und übertragen</button></div></form>'
+            . '<p class="muted hp-klein">Zusätzlich lässt sich das Formular mit dem Kurzcode <code>[praxisherz_anfrage]</code> auf eine eigene Seite setzen. '
+            . 'Bitte die Datenschutzerklärung der Homepage um die Online-Anfrage ergänzen. Plugin ab Version 0.4.0.</p>';
+        if ($s) {
+            $o .= '<p class="' . ($s['ok'] ? 'muted' : 'error') . '">Zuletzt abgeholt: ' . self::h(date('d.m.Y, H:i', (int)$s['zeit'])) . ' Uhr'
+                . ($s['ok'] ? '' : ' – ' . self::h((string)$s['meldung']))
+                . ((int)($s['zuletzt_neu'] ?? 0) > 0 ? ' · letzte neue Anfrage ' . self::h(date('d.m.Y, H:i', (int)$s['zuletzt_neu'])) . ' Uhr' : '') . '</p>';
+        }
+        return $o . '</section>';
     }
     // ---- Öffnungszeiten-Karte und Bereitschaftsdienst (Entwurf A, Karte aus Entwurf B) ---------------------------------
 

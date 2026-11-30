@@ -562,7 +562,7 @@ final class Ansicht {
         $o .= '</nav><input type="search" id="tf-filter" placeholder="Name oder Nummer suchen" aria-label="Anliegen durchsuchen" value="' . $h((string)($c['suche'] ?? '')) . '">';
         $arten = [];
         foreach ($liste as $v) {
-            $t = Vorgaenge::TYPEN[$v['typ']] ?? '';
+            $t = isset(Vorgaenge::TYPEN[$v['typ']]) ? Vorgaenge::typText($v) : '';
             if ($t !== '' && $v['typ'] !== 'kienzlefon_error') $arten[$t] = true;
         }
         if (count($arten) > 1) {
@@ -575,7 +575,7 @@ final class Ansicht {
             'erledigt' => 'Keine erledigten Anliegen.', 'papierkorb' => 'Der Papierkorb ist leer.'][$bereich] ?? 'Keine Anliegen.') . '</p>';
         foreach ($liste as $v) {
             [$farbe, $marke, $text] = self::zeilenArt($v, (string)($c['ich'] ?? ''));
-            $typ = Vorgaenge::TYPEN[$v['typ']] ?? ($v['typ'] !== '' ? $v['typ'] : 'Anliegen');
+            $typ = Vorgaenge::typText($v);
             $name = self::anzeigename($v);
             $nummer = self::wert($v['daten']['telefon'] ?? '') ?: self::wert($v['daten']['id'] ?? '');
             $suche = mb_strtolower($name . ' ' . $nummer . ' ' . preg_replace('/\D/', '', $nummer) . ' ' . $typ);
@@ -610,7 +610,7 @@ final class Ansicht {
             '<button class="' . $art . ' mit-icon" type="submit">' . self::symbol($symbol) . $h($text) . '</button>', '', $extra);
         $rund = static fn(string $aktion, string $symbol, string $titel, string $klasse = '', array $extra = []) => $formular($aktion,
             '<button class="ib' . ($klasse !== '' ? ' ' . $klasse : '') . '" type="submit" title="' . $h($titel) . '" aria-label="' . $h($titel) . '">' . self::symbol($symbol) . '</button>', 'inline', $extra);
-        $typ = Vorgaenge::TYPEN[$v['typ']] ?? ($v['typ'] !== '' ? $v['typ'] : 'Anliegen');
+        $typ = Vorgaenge::typText($v);
         $anrufer = self::wert($d['id'] ?? '');
         $kopf = '<div><div class="tf-marken">' . ($st['dringend'] ? self::tag('err', 'dringend') . ' ' : '')
             . '<span class="tag ' . ($v['typ'] === 'kienzlefon_error' || isset($v['fehler']) ? 'err' : 'ok') . '">' . $h($typ) . '</span></div><h2 class="tf-name">' . $h(self::anzeigename($v)) . '</h2>'

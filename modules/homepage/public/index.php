@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle und Rechte als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleHomepage\{Oeffnung, Ansicht, Homepage, Mitteilungen, Zeiten};
+use KienzleHomepage\{Anfragen, Oeffnung, Ansicht, Homepage, Mitteilungen, Zeiten};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -49,7 +49,7 @@ try {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
-        echo json_encode(['hinweise' => Homepage::hinweise(hp_basis())], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo json_encode(['hinweise' => array_merge(Homepage::hinweise(hp_basis()), $r['admin'] ? Anfragen::hinweise(hp_basis()) : [])], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
@@ -146,6 +146,12 @@ try {
                     Homepage::einrichten($k, (string)($_POST['url'] ?? ''), (string)($_POST['schluessel'] ?? ''));
                     $s = Homepage::uebertragen($k);
                     hp_weiter($base . '/einrichtung', $s['ok'] ? 'eingerichtet' : '', $s['ok'] ? '' : $s['meldung']);
+                case 'anfrage':
+                    // Online-Anfrage (Rezept, Überweisung, Sonstiges): Einstellungen speichern und mit dem Schlüssel an die Homepage übertragen.
+                    $darf($r['admin']);
+                    Anfragen::speichern($k, !empty($_POST['aktiv']), !empty($_POST['knopf']), is_array($_POST['arten'] ?? null) ? $_POST['arten'] : []);
+                    $s = Homepage::eingerichtet() ? Homepage::uebertragen($k) : ['ok' => true];
+                    hp_weiter($base . '/einrichtung', $s['ok'] ? 'anfrage' : '', $s['ok'] ? '' : $s['meldung'], '#anfrage');
                 case 'trennen':
                     $darf($r['admin']);
                     Homepage::trennen();

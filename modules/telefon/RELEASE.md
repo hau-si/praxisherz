@@ -1,5 +1,11 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.50
+
+- **Online-Anfragen von der Homepage** (Modul Homepage 0.1.0-beta.11): Rezeptwünsche, Überweisungen und sonstige Anliegen aus dem Formular der Homepage erscheinen unter **Anliegen** als „Homepage · Rezept“ usw., mit Medikamenten, Abgabeweg und Patientenkasten wie bei Anrufen. Übernahme über den neuen Austauschordner `homepage_telefon` (`Vorgaenge::einsammeln`, beim Öffnen der Seite und bei der Abfrage der Hinweise); dort stellt das Modul seinen öffentlichen Schlüssel bereit. Neues Format 2 der Anliegen (RSA-OAEP + AES-256-GCM) neben dem bisherigen.
+- Hinweistext „Vom Anrufbeantworter oder von der Homepage“.
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.49
 
 - **Neu: „Offene Gespräche beenden“** (Wunsch des Nutzers) unter Einstellungen → Telefonanlage, nur für Admins. Die Seite zeigt die offenen Kanäle der Anlage (Kanal, Bereich, Zustand, wie lange offen; ohne Rufnummern). Der Knopf legt nach einer Rückfrage alle auf. Gedacht für Gespräche, deren Ende bei der Anlage nicht angekommen ist (die Leiste zeigt dann „2 Gespräche“, obwohl niemand telefoniert). Er beendet auch echte Gespräche und laufende Faxe.

@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.96
+
+- „Neu in Praxisherz“: Eintrag zur Online-Anfrage über die Homepage (Homepage 0.1.0-beta.11, Telefon 0.1.0-beta.50). Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.95
 
 - „Neu in Praxisherz“: Eintrag zu den Rechnungsvorlagen der Kasse (Kasse 2.3.4-beta.79). Sonst keine Änderung an der Basis.
