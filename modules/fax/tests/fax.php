@@ -376,6 +376,41 @@ if (is_executable('/usr/bin/tesseract')) {
     check(!Fax::einstellungen()['ocr'] && !is_file(Fax::textPfad($nameOcr)) && Fax::ocrLauf() === 0, 'aus: Texte gelöscht, nichts erkannt');
     Fax::ocrSpeichern(true);
     Fax::eingangLoeschen($nameOcr);
+
+    // Falsch herum empfangene Seiten: Seite 2 kopfüber, Seite 3 quer; nach der Texterkennung stehen alle richtig (erfundener Text)
+    if (is_executable('/usr/bin/qpdf')) {
+        $zeilen = '/zeilen { 0 1 14 { /i exch def 72 720 i 30 mul sub moveto (Befund Mustermann Laborwerte unauffaellig Kontrolle) show } for } def ';
+        $ps = "%!PS\n/Helvetica findfont 20 scalefont setfont $zeilen zeilen showpage gsave 612 792 translate 180 rotate zeilen grestore showpage "
+            . "gsave 612 0 translate 90 rotate 0 -100 translate zeilen grestore showpage\n";
+        $nameDreh = '20261126-101700_ab14_0301112225';
+        $psDatei = "$dir/dreh.ps";
+        file_put_contents($psDatei, $ps);
+        exec('gs -q -dSAFER -dBATCH -dNOPAUSE -dAutoRotatePages=/None -sDEVICE=pdfwrite -o ' . escapeshellarg("$ein/$nameDreh.pdf") . ' ' . escapeshellarg($psDatei));
+        file_put_contents("$ein/$nameDreh.json", json_encode(['empfangen' => '2026-11-26T10:17:00+01:00', 'absender' => '0301112225', 'seiten' => 3, 'status' => 'SUCCESS']));
+        chmod("$ein/$nameDreh.pdf", 0640);
+        touch("$ein/$nameDreh.pdf", 1764000000);
+        $richtungen = function (string $pdf) use ($dir): array {
+            @mkdir("$dir/richtung", 0700);
+            foreach (glob("$dir/richtung/*") ?: [] as $f) unlink($f);
+            exec('gs -q -dSAFER -dBATCH -dNOPAUSE -sDEVICE=pnggray -r150 -o ' . escapeshellarg("$dir/richtung/s%d.png") . ' ' . escapeshellarg($pdf));
+            return array_map(fn($i) => Fax::richtung("$dir/richtung/s$i.png"), [1, 2, 3]);
+        };
+        check($richtungen("$ein/$nameDreh.pdf") === [0, 180, 90], 'Richtung je Seite erkannt');
+        Fax::ocrSpeichern(true, false);
+        $vorher = md5_file("$ein/$nameDreh.pdf");
+        Fax::ocrLauf();
+        check(md5_file("$ein/$nameDreh.pdf") === $vorher, 'Drehen aus: Fax bleibt unverändert');
+        unlink(Fax::textPfad($nameDreh));
+        Fax::ocrSpeichern(true, true);
+        check(Fax::einstellungen()['drehen'], 'Drehen wieder an');
+        Fax::ocrLauf();
+        check($richtungen("$ein/$nameDreh.pdf") === [0, 0, 0], 'alle Seiten richtig herum');
+        check(substr_count(Fax::text($nameDreh), 'Mustermann') >= 30, 'Text auch der gedrehten Seiten erkannt');
+        check((fileperms("$ein/$nameDreh.pdf") & 0777) === 0640 && filemtime("$ein/$nameDreh.pdf") === 1764000000, 'Rechte und Zeit (Aufbewahrung) bleiben');
+        check(glob("$ein/.*drehen-*") === [], 'keine Reste');
+        check(!Fax::seitenDrehen("$dir/gibtsnicht.pdf", [1 => 90]) && Fax::seitenDrehen("$ein/$nameDreh.pdf", []), 'Drehen ohne Datei scheitert sauber');
+        Fax::eingangLoeschen($nameDreh);
+    }
 }
 
 // Seiten

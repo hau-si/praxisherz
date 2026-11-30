@@ -1,5 +1,13 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.26
+
+- **Falsch herum empfangene Seiten werden gedreht** (Wunsch des Nutzers): Die Texterkennung prüft jede Seite eines empfangenen Faxes auf ihre Richtung (Tesseract-Richtungserkennung) und dreht quer oder kopfüber liegende Seiten in der Fax-PDF selbst richtig herum (qpdf). Danach wird der Text der gedrehten Seiten gelesen. Seiten ohne genug Text oder mit unsicherer Erkennung bleiben, wie sie sind. Aufbewahrungsfrist und Dateirechte ändern sich nicht.
+- Schalter unter Einstellungen → Texterkennung („Quer oder kopfüber empfangene Seiten dabei richtig herum drehen“, an als Vorgabe).
+- Die Ablage im Netzwerkordner wartet bis zu 15 Minuten auf die Texterkennung, damit dort schon die gedrehte Fassung landet.
+- Neue Pakete `tesseract-ocr-osd` und `qpdf` (AppArmor-Ergänzung für `qpdf`).
+- Mit Tests geprüft (echtes Ghostscript, Tesseract und qpdf, erfundenes Fax), nicht auf der VM und nicht mit echten Faxen.
+
 ## 0.1.0-beta.25
 
 - Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.
