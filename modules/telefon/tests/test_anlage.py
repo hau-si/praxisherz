@@ -717,3 +717,38 @@ class ProvDienst(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class OffeneKanaele(unittest.TestCase):
+    """Knopf „Offene Gespräche beenden“: Kanäle aus „core show channels concise“ lesen und einzeln auflegen (Ersatz-Asterisk)."""
+
+    def test_lesen_und_beenden(self):
+        t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, t, True)
+        protokoll = t / 'aufrufe.txt'
+        ersatz = t / 'asterisk'
+        ersatz.write_text('#!/bin/sh\n'
+                          f'echo "$4" >> {protokoll}\n'
+                          'case "$4" in\n'
+                          '  "core show version") echo "Asterisk 22.5.0" ;;\n'
+                          '  "core show channels concise")\n'
+                          '    echo "PJSIP/l2-0000000a!kfx-trunk-in!s!3!Up!Queue!praxis!+4930123456!!!3!5400!!1700000000.10"\n'
+                          '    echo "Local/s@fax-out-00000001;1!fax-out!s!1!Up!SendFAX!x!!!!3!7200!!1700000000.11"\n'
+                          '    echo "kaputt ohne Trenner" ;;\n'
+                          'esac\n')
+        ersatz.chmod(0o755)
+        mod = load(t)
+        mod.ASTERISK = str(ersatz)
+        k = mod.kanaele()
+        self.assertEqual([x['kanal'] for x in k], ['PJSIP/l2-0000000a', 'Local/s@fax-out-00000001;1'])
+        self.assertEqual(k[0], {'kanal': 'PJSIP/l2-0000000a', 'kontext': 'kfx-trunk-in', 'zustand': 'Up', 'dauer': 5400})
+        self.assertNotIn('+4930123456', json.dumps(k))                       # keine Rufnummern auf der Seite
+        self.assertEqual(mod.kanaele_beenden(), {'ok': True, 'beendet': 2})
+        aufrufe = protokoll.read_text().splitlines()
+        self.assertIn('channel request hangup PJSIP/l2-0000000a', aufrufe)
+        self.assertIn('channel request hangup Local/s@fax-out-00000001;1', aufrufe)
+        self.assertFalse(any('kaputt' in a for a in aufrufe))
+        mod.ASTERISK = '/bin/false'
+        self.assertEqual(mod.kanaele(), [])
+        with self.assertRaises(mod.Fehler):
+            mod.kanaele_beenden()
