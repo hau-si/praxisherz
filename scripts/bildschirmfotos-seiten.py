@@ -76,7 +76,7 @@ def architektur_html():
             f'<div class="grid"><div><div class="box"><h2>Module (einzeln installierbar)</h2><div class="ks">{mod}</div></div>'
             '<div class="pfeil">↓ melden Rechte, Drucker, Dienste und Verbindungen selbst an</div>'
             f'<div class="box"><h2>Basis (einmal für alle Module)</h2><div class="ks">{bas}</div></div>'
-            '<div class="vm">Praxisserver: virtuelle Maschine mit Ubuntu Server 26.04 LTS, 2 Kerne, 100 GB</div></div>'
+            '<div class="vm">Praxisserver: virtuelle Maschine mit Ubuntu Server 26.04 LTS – mindestens 2 Kerne, 4 GB, 50 GB; empfohlen 4 Kerne, 8 GB, 200 GB</div></div>'
             '<div class="stack"><div class="box"><h2>Arbeitsplätze</h2><div class="stack">'
             + kachel('Praxisherz-Agent', 'ein Programm je PC: Starter für T2med, Zertifikat, virtuelle Drucker, „Akte öffnen“', 'p')
             + kachel('T2med', 'startet Kasse, Signatur und Telefon mit dem aktuellen Patienten', 'p')
