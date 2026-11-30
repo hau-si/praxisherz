@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.90
+
+- **Fehler behoben: Praxisherz-Agent „hängt“ und lässt sich nicht auf die neue Fassung bringen, auch nicht durch Neuinstallation.** Seit beta.44 entfernten Installation und Deinstallation die frühere Fassung des Agents aus der Zeit vor der Umbenennung (eigene geplante Aufgabe, eigener Programmordner) nicht mehr. Lief sie noch, hielt sie die Sperre „nur ein Agent je PC“; der neu installierte Agent wartete eine Minute und beendete sich wieder. Nach einer Änderung des Servernamens erreichte die alte Fassung den Server zudem nicht mehr und konnte sich auch selbst nicht aktualisieren. Jetzt halten beide Skripte die frühere Fassung an und entfernen Aufgabe, Autostart und Ordner.
+- Agent 2.4.1: Wird er durch einen anderen laufenden Agent blockiert, steht das jetzt im Protokoll (`starter.log`), statt dass er sich stumm beendet.
+- Mit Tests geprüft (Go-Tests, Prüfung des Skripttextes). **Nicht auf einem Windows-PC geprüft.**
+
 ## 0.22.0-beta.89
 
 - **Suche der Seitenleiste für Telefon angepasst:** Einträge „Anliegen“, „Zustand der Anlage“, „Leitungen und Telefone“ und ein Sprung in die Suche der Telefon-Anliegen (`/telefon/?suche=…`), passend zur neuen Startseite von Telefon 0.1.0-beta.47.

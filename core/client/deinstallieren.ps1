@@ -45,6 +45,31 @@ if ($drucker.Count) {
     Write-Host ''
 }
 
+# Frühere Fassung des Agents (vor der Umbenennung, eigene Aufgabe, eigener Ordner) vollständig entfernen. Läuft sie noch, hält sie
+# die Einzelstart-Sperre des Agents, und der neue Agent beendet sich nach einer Minute wieder (Aktualisierung „hängt“).
+function FruehereFassungEntfernen {
+    $alt = 'Kienzle-Agent'
+    if (Get-ScheduledTask -TaskName $alt -ErrorAction SilentlyContinue) {
+        Stop-ScheduledTask -TaskName $alt -ErrorAction SilentlyContinue
+        Unregister-ScheduledTask -TaskName $alt -Confirm:$false -ErrorAction SilentlyContinue
+        Say 'entfernt' 'Aufgabe der früheren Fassung'
+    }
+    Get-Process kienzle-starter -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    foreach ($v in @('KienzleSuite', 'Kienzle')) {
+        if (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name $v -ErrorAction SilentlyContinue) {
+            Remove-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name $v -ErrorAction SilentlyContinue
+            Say 'entfernt' 'Autostart der früheren Fassung'
+        }
+    }
+    Remove-Item -Recurse -Force 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Kienzle-Agent' -ErrorAction SilentlyContinue
+    foreach ($o in @((Join-Path $env:ProgramFiles 'Kienzle'), (Join-Path $env:ProgramData 'Kienzle'), (Join-Path $env:LOCALAPPDATA 'Kienzle-Starter'))) {
+        if (Test-Path $o) {
+            Remove-Item -Recurse -Force $o -ErrorAction SilentlyContinue
+            if (Test-Path $o) { Say 'Hinweis' "$o ließ sich nicht ganz entfernen (bitte nach einem Neustart von Hand löschen)" } else { Say 'entfernt' 'Ordner der früheren Fassung' }
+        }
+    }
+}
+
 # Agent und Symbol anhalten, Aufgabe entfernen.
 $t = 'Praxisherz-Agent'
 if (Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue) {
@@ -53,6 +78,7 @@ if (Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue) {
     Say 'entfernt' "Aufgabe $t"
 }
 Get-Process praxisherz-starter -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+FruehereFassungEntfernen
 if (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Praxisherz' -ErrorAction SilentlyContinue) {
     Remove-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Praxisherz' -ErrorAction SilentlyContinue
     Say 'entfernt' 'Symbol in der Taskleiste (Autostart)'

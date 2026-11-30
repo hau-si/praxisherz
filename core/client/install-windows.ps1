@@ -36,10 +36,36 @@ if (!(Test-Path $asset) -or !(Test-Path SHA256SUMS)) { throw "$asset oder SHA256
 $line = Get-Content SHA256SUMS | Where-Object { ($_ -split '\s+')[1] -eq $asset }
 if (!$line -or ((Get-FileHash $asset -Algorithm SHA256).Hash.ToLowerInvariant() -ne ($line -split '\s+')[0])) { throw 'Prüfsumme stimmt nicht.' }
 
+# Frühere Fassung des Agents (vor der Umbenennung, eigene Aufgabe, eigener Ordner) vollständig entfernen. Läuft sie noch, hält sie
+# die Einzelstart-Sperre des Agents, und der neue Agent beendet sich nach einer Minute wieder (Aktualisierung „hängt“).
+function FruehereFassungEntfernen {
+    $alt = 'Kienzle-Agent'
+    if (Get-ScheduledTask -TaskName $alt -ErrorAction SilentlyContinue) {
+        Stop-ScheduledTask -TaskName $alt -ErrorAction SilentlyContinue
+        Unregister-ScheduledTask -TaskName $alt -Confirm:$false -ErrorAction SilentlyContinue
+        Say 'entfernt' 'Aufgabe der früheren Fassung'
+    }
+    Get-Process kienzle-starter -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    foreach ($v in @('KienzleSuite', 'Kienzle')) {
+        if (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name $v -ErrorAction SilentlyContinue) {
+            Remove-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name $v -ErrorAction SilentlyContinue
+            Say 'entfernt' 'Autostart der früheren Fassung'
+        }
+    }
+    Remove-Item -Recurse -Force 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Kienzle-Agent' -ErrorAction SilentlyContinue
+    foreach ($o in @((Join-Path $env:ProgramFiles 'Kienzle'), (Join-Path $env:ProgramData 'Kienzle'), (Join-Path $env:LOCALAPPDATA 'Kienzle-Starter'))) {
+        if (Test-Path $o) {
+            Remove-Item -Recurse -Force $o -ErrorAction SilentlyContinue
+            if (Test-Path $o) { Say 'Hinweis' "$o ließ sich nicht ganz entfernen (bitte nach einem Neustart von Hand löschen)" } else { Say 'entfernt' 'Ordner der früheren Fassung' }
+        }
+    }
+}
+
 # Laufenden Agent anhalten, damit das Programm ersetzt werden kann.
 $task = 'Praxisherz-Agent'
 if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) { Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue }
 Get-Process praxisherz-starter -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+FruehereFassungEntfernen
 
 # Programm: C:\Program Files\Praxisherz (nur Administratoren dürfen ändern).
 $prog = Join-Path $env:ProgramFiles 'Praxisherz'

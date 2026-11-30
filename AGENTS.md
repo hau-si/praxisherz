@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 28.11.2026)
 
-**Stand:** Basis 0.22.0-beta.89, Lizenzserver 0.1.0-beta.6, Kasse (`kasse`) 2.3.4-beta.78, Terminzettel 1.3.0-beta.31, Signatur 0.1.0-beta.59, Telefon 0.1.0-beta.47, Fax 0.1.0-beta.25, QM (`qm`) 0.1.0-beta.8, Aufgaben (`tasks`) 0.1.0-beta.8, Homepage (`homepage`) 0.1.0-beta.10, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.90, Lizenzserver 0.1.0-beta.6, Kasse (`kasse`) 2.3.4-beta.78, Terminzettel 1.3.0-beta.31, Signatur 0.1.0-beta.59, Telefon 0.1.0-beta.47, Fax 0.1.0-beta.25, QM (`qm`) 0.1.0-beta.8, Aufgaben (`tasks`) 0.1.0-beta.8, Homepage (`homepage`) 0.1.0-beta.10, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -202,6 +202,7 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 - **Mitgelieferte Module:** Die Basis bringt `modules/` mit (`/opt/kienzle/core/current/modules`); ein dort liegendes Modul erscheint unter Verwaltung → Module auch nach dem Entfernen als „verfügbar“, bis die Basis aktualisiert ist.
 - **Installer auf der VM:** liegt im Klon `~/praxisherz` (Repository `hau-si/praxisherz`); vorher `git pull` auf `beta`, sonst wird der alte Stand wieder installiert.
 - **Windows-Drucker per IPP:** Port 631 muss in Verwaltung → Firewall für das Netz des PCs offen sein (Server und PC können in verschiedenen Netzen liegen, z. B. 192.168.111.x und 192.168.1.x). Ist er zu, scheitern `Add-PrinterPort` (0x8007007b) und der Rest, und `SilentlyContinue` verbarg das; das Skript meldet seit beta.47 den Grund. `Add-Printer -ConnectionName` funktioniert dafür nicht (0x80070032); Anschluss plus `-PortName` mit der Adresse als Anschlussname klappt.
+- **Frühere Fassung des Agents nicht vergessen** (Basis beta.90): Aufgabe `Kienzle-Agent`, Prozess `kienzle-starter`, Ordner `Program Files\Kienzle`/`ProgramData\Kienzle` müssen `install-windows.ps1` und `deinstallieren.ps1` weiter entfernen (`FruehereFassungEntfernen`, Test `tests/core/test_windows_skripte.py`); sonst hält der alte Agent den Mutex `Global\KienzleAgentDienst` und der neue beendet sich (beta.44–89: „Agent hängt bei 2.3.6, Neuinstallation hilft nicht“). Das ist kein sichtbarer Übergang, sondern Aufräumen; Meldungen nennen den alten Namen nicht.
 - **Win32-Fenster in Go nur mit `runtime.LockOSThread()`** (Basis beta.39): Sonst wandert die Nachrichtenschleife auf einen anderen Thread, und das Fenster „reagiert nicht“. Kindprozesse mit sichtbarem Fenster nicht per `exec.Command` (Ein-/Ausgabe nach NUL), sondern per `ShellExecuteExW`.
 - **signotec-Pad braucht `AF_NETLINK`** (Signatur beta.30): Mit `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6` kamen Tasten, aber keine Stiftpunkte an (Fehler -17). Am Pad per `systemd-run` mit den Schutzeinstellungen eingegrenzt.
 - **Keine Namen fremder Produkte als Vorbild** in Code, Doku oder Release-Notizen nennen (Wunsch des Nutzers, 28.11.2026).
