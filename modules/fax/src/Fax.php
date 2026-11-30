@@ -484,10 +484,11 @@ final class Fax {
         return $anzahl;
     }
 
-    /** Texterkennung empfangener Faxe ein/aus; aus löscht die erkannten Texte. */
-    public static function ocrSpeichern(bool $an): void {
+    /** Texterkennung empfangener Faxe ein/aus (mit Drehen falsch herum empfangener Seiten); aus löscht die erkannten Texte. */
+    public static function ocrSpeichern(bool $an, ?bool $drehen = null): void {
         $d = self::roh();
         $d['ocr'] = $an;
+        if ($drehen !== null) $d['drehen'] = $drehen;
         self::rohSchreiben($d);
         if (!$an) foreach (glob(self::ordner('eingang') . '/*.txt') ?: [] as $f) @unlink($f);
     }
@@ -742,7 +743,7 @@ final class Fax {
             'export' => ['ziel' => (string)($ex['ziel'] ?? ''), 'ordner' => (string)($ex['ordner'] ?? 'Fax-Eingang'), 'jahresordner' => (bool)($ex['jahresordner'] ?? true)],
             'lausch' => ['ziel' => (string)($la['ziel'] ?? ''), 'ordner' => (string)($la['ordner'] ?? 'Fax-Ausgang')],
             'mail_eingang' => array_values(array_filter((array)($d['mail_eingang'] ?? []), fn($a) => is_string($a) && filter_var($a, FILTER_VALIDATE_EMAIL))),
-            'ocr' => (bool)($d['ocr'] ?? true)];
+            'ocr' => (bool)($d['ocr'] ?? true), 'drehen' => (bool)($d['drehen'] ?? true)];
     }
 
     public static function aufbewahrungSpeichern(array $p): void {
@@ -882,8 +883,11 @@ final class Fax {
         if ($e['ziel'] === '' || !isset(self::nasZiele($k)[$e['ziel']])) return 0;
         $schon = self::exportiert();
         $n = 0;
+        $warten = self::einstellungen()['ocr'] && self::einstellungen()['drehen'] && is_executable('/usr/bin/tesseract');
         foreach (array_reverse(self::eingang()) as $f) {
             if (isset($schon[$f['name']])) continue;
+            // Erst nach der Texterkennung ablegen (dann sind falsch herum empfangene Seiten schon gedreht), höchstens 15 Minuten warten.
+            if ($warten && !is_file(self::textPfad($f['name'])) && $f['zeit'] > time() - 900) continue;
             $pdf = (string)@file_get_contents(self::ordner('eingang') . '/' . $f['name'] . '.pdf');
             if ($pdf === '') continue;
             $von = self::dateiTitel($f['kontakt'] !== '' ? $f['kontakt'] : ($f['absender'] !== '' ? self::nummer($f['absender']) ?: $f['absender'] : 'unbekannt'));
@@ -1072,15 +1076,66 @@ final class Fax {
         return [proc_close($p), $out];
     }
 
-    /** Text einer PDF erkennen: Seiten mit Ghostscript als Bild (300 dpi, Graustufen), dann Tesseract (Deutsch). */
-    public static function erkennen(string $pdf): string {
+    /** Mindestsicherheit der Richtungserkennung (Tesseract „Orientation confidence“); darunter bleibt die Seite, wie sie ist. */
+    public const DREHEN_SICHERHEIT = 2.0;
+
+    /**
+     * Richtung einer Seite (Bild) erkennen: Grad im Uhrzeigersinn, um die die Seite gedreht werden muss (0, 90, 180, 270).
+     * 0 bei leeren Seiten, zu wenig Text oder unsicherer Erkennung.
+     */
+    public static function richtung(string $bild): int {
+        [$c, $out] = self::programm(['/usr/bin/tesseract', $bild, 'stdout', '--psm', '0']);
+        if ($c !== 0 || !preg_match('/^Rotate:\s*(\d+)/m', $out, $r) || !preg_match('/^Orientation confidence:\s*([0-9.]+)/m', $out, $s)) return 0;
+        $grad = (int)$r[1];
+        return in_array($grad, [90, 180, 270], true) && (float)$s[1] >= self::DREHEN_SICHERHEIT ? $grad : 0;
+    }
+
+    /**
+     * Seiten einer PDF drehen ([Seite => Grad im Uhrzeigersinn]) und die Datei sicher ersetzen (erst prüfen, dann umbenennen;
+     * Rechte und Änderungszeit bleiben, damit die Aufbewahrungsfrist gleich bleibt). Liefert false, wenn es nicht ging.
+     */
+    public static function seitenDrehen(string $pdf, array $drehen): bool {
+        if (!$drehen) return true;
+        $neu = dirname($pdf) . '/.' . basename($pdf) . '.drehen-' . bin2hex(random_bytes(4));
+        $args = ['/usr/bin/qpdf', $pdf];
+        foreach ($drehen as $seite => $grad) $args[] = '--rotate=+' . (int)$grad . ':' . (int)$seite;
+        $args[] = $neu;
+        try {
+            [$c] = self::programm($args);
+            // qpdf: 0 = gut, 3 = gut mit Warnungen (z. B. leicht beschädigte Faxdatei)
+            if (($c !== 0 && $c !== 3) || !is_file($neu) || !str_starts_with((string)file_get_contents($neu, false, null, 0, 5), '%PDF-')) return false;
+            $zeit = (int)filemtime($pdf);
+            chmod($neu, fileperms($pdf) & 0777);
+            touch($neu, $zeit);
+            return rename($neu, $pdf);
+        } finally { if (is_file($neu)) @unlink($neu); }
+    }
+
+    /**
+     * Text einer PDF erkennen: Seiten mit Ghostscript als Bild (300 dpi, Graustufen), dann Tesseract (Deutsch). Mit $drehen
+     * werden quer oder kopfüber empfangene Seiten vorher erkannt und in der PDF selbst richtig herum gedreht.
+     */
+    public static function erkennen(string $pdf, bool $drehen = false): string {
         $tmp = self::$data . '/.ocr-' . bin2hex(random_bytes(4));
         mkdir($tmp, 0700);
+        $bilder = fn(int $von, int $bis, string $muster) => self::gs(['-dSAFER', '-dBATCH', '-dNOPAUSE', '-sDEVICE=pnggray', '-r300',
+            '-dFirstPage=' . $von, '-dLastPage=' . $bis, '-o', $tmp . '/' . $muster, $pdf])[0];
         try {
-            [$code] = self::gs(['-dSAFER', '-dBATCH', '-dNOPAUSE', '-sDEVICE=pnggray', '-r300', '-dFirstPage=1', '-dLastPage=' . self::OCR_MAX_SEITEN, '-o', $tmp . '/s%03d.png', $pdf]);
+            $code = $bilder(1, self::OCR_MAX_SEITEN, 's%03d.png');
             $seiten = glob($tmp . '/s*.png') ?: [];
             if ($code !== 0 || !$seiten) throw new \RuntimeException('Fax ließ sich nicht in Bilder umwandeln.');
             sort($seiten);
+            if ($drehen) {
+                $falsch = [];
+                foreach ($seiten as $i => $bild) if ($grad = self::richtung($bild)) $falsch[$i + 1] = $grad;
+                if ($falsch && self::seitenDrehen($pdf, $falsch)) {
+                    foreach ($falsch as $nr => $grad) {          // gedrehte Seiten neu als Bild für die Texterkennung
+                        $ziel = sprintf('%s/s%03d.png', $tmp, $nr);
+                        if ($bilder($nr, $nr, 'd.png') === 0 && is_file($tmp . '/d.png')) rename($tmp . '/d.png', $ziel);
+                    }
+                    error_log('fax: Seiten gedreht: ' . implode(', ', array_keys($falsch)));
+                }
+            }
             $text = [];
             foreach ($seiten as $bild) {
                 [$c, $out] = self::programm(['/usr/bin/tesseract', $bild, 'stdout', '-l', 'deu', '--psm', '3']);
@@ -1110,7 +1165,7 @@ final class Fax {
                 $ziel = self::textPfad($f['name']);
                 if (is_file($ziel)) continue;
                 try {
-                    $text = self::erkennen(self::ordner('eingang') . '/' . $f['name'] . '.pdf');
+                    $text = self::erkennen(self::ordner('eingang') . '/' . $f['name'] . '.pdf', self::einstellungen()['drehen']);
                 } catch (\Throwable $e) {
                     error_log('fax: Texterkennung ' . $f['name'] . ': ' . $e->getMessage());
                     $text = '';
