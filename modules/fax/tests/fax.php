@@ -258,6 +258,16 @@ $meta = json_decode((string)file_get_contents($auftrag[0]), true);
 check(count($auftrag) === 1 && $meta['ziel'] === 'steuerbuero' && $meta['ordner'] === 'Fax-Eingang/{jahr}/{monat}' && $meta['jahr'] === '2026' && $meta['monat'] === '03'
     && preg_match('/^2026-03-01_\d\d-\d\d_Klinik_Beispiel_2S_\d{6}\.pdf$/', $meta['name']) === 1, 'Exportauftrag mit Datum, Absender und Ordner: ' . $meta['name']);
 check(Fax::exportieren($km) === 0, 'jedes Fax nur einmal exportiert');
+// Frisch empfangenes Fax: erst nach der Texterkennung (Textdatei = fertig gedreht und durchsuchbar) in den Ausgangsordner
+if (Fax::einstellungen()['ocr'] && is_executable('/usr/bin/tesseract')) {
+    $frisch = date('Ymd-His') . '_49301234501_' . time() . '001';
+    file_put_contents("$dir/daten/eingang/$frisch.pdf", $pdf);
+    file_put_contents("$dir/daten/eingang/$frisch.json", json_encode(['empfangen' => date('c'), 'absender' => '49301234501', 'seiten' => 1, 'status' => 'SUCCESS']));
+    check(Fax::exportieren($km) === 0, 'frisches Fax wartet auf die Texterkennung');
+    file_put_contents(Fax::textPfad($frisch), 'erkannt');
+    check(Fax::exportieren($km) === 1, 'nach der Texterkennung abgelegt');
+    Fax::eingangLoeschen($frisch);
+}
 Fax::nasSpeichern($km, ['export_ziel' => '', 'lausch_ziel' => '']);
 check(!is_file("$dir/ausgang/lauschen.anfrage") && Fax::exportieren($km) === 0, 'Lauschordner und Export wieder aus');
 Fax::nasSpeichern($km, ['export_ziel' => 'steuerbuero', 'export_ordner' => 'Fax-Eingang', 'lausch_ziel' => 'steuerbuero', 'lausch_ordner' => 'Fax-Ausgang']);
@@ -355,6 +365,12 @@ if (is_executable('/usr/bin/tesseract')) {
     check(!$x['erkannt'], 'vor der Texterkennung');
     check(Fax::ocrLauf() >= 1, 'Texterkennung läuft');
     check(str_contains(Fax::text($nameOcr), 'Mustermann') && (fileperms(Fax::textPfad($nameOcr)) & 0777) === 0600, 'Text erkannt, Datei privat');
+    if (is_executable('/usr/bin/qpdf') && is_executable('/usr/bin/pdftotext')) {
+        check(str_contains((string)shell_exec('pdftotext ' . escapeshellarg("$ein/$nameOcr.pdf") . ' - 2>/dev/null'), 'Mustermann'), 'Textebene: Text in der PDF markierbar');
+        check(glob("$ein/textebene-*") === [] && glob("$ein/ocr-*") === [], 'Textebene: keine Reste');
+        $vorher = md5_file("$ein/$nameOcr.pdf");
+        check(!Fax::textebeneEinfuegen("$ein/$nameOcr.pdf", ["$ein/$nameOcr.pdf"]) && md5_file("$ein/$nameOcr.pdf") === $vorher, 'Textebene nicht doppelt');
+    }
     check(Fax::ocrLauf() === 0, 'nicht doppelt');
     $t = Fax::eingangSuchen(Fax::eingang(), 'mustermann LABORWERTE');
     check(count($t) === 1 && $t[0]['name'] === $nameOcr && str_contains($t[0]['treffer'], 'Mustermann'), 'Suche im Text mit Ausschnitt');
@@ -397,9 +413,8 @@ if (is_executable('/usr/bin/tesseract')) {
         };
         check($richtungen("$ein/$nameDreh.pdf") === [0, 180, 90], 'Richtung je Seite erkannt');
         Fax::ocrSpeichern(true, false);
-        $vorher = md5_file("$ein/$nameDreh.pdf");
         Fax::ocrLauf();
-        check(md5_file("$ein/$nameDreh.pdf") === $vorher, 'Drehen aus: Fax bleibt unverändert');
+        check($richtungen("$ein/$nameDreh.pdf") === [0, 180, 90], 'Drehen aus: Seiten bleiben, wie sie sind (nur die Textebene kommt dazu)');
         unlink(Fax::textPfad($nameDreh));
         Fax::ocrSpeichern(true, true);
         check(Fax::einstellungen()['drehen'], 'Drehen wieder an');

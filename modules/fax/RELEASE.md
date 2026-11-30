@@ -1,5 +1,12 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.28
+
+- **Text im Fax markierbar** (Wunsch des Nutzers): Die Texterkennung legt die erkannte Schrift jetzt unsichtbar über die Seiten (durchsuchbare PDF). Das Fax sieht unverändert aus; Text lässt sich markieren, kopieren und mit Strg+F suchen. Ein Lauf je Seite liefert Text und Textebene (Tesseract `textonly_pdf`), qpdf legt sie über das Fax (`Fax::textebeneEinfuegen`); hat die PDF schon Text, kommt keine zweite Ebene dazu. Gilt für neu empfangene Faxe.
+- **Ablage im Netzwerkordner erst, wenn alles fertig ist** (Wunsch des Nutzers): Ist die Texterkennung an, legt das Modul ein Fax erst ab, wenn Drehen und Texterkennung abgeschlossen sind – auch wenn das Drehen ausgeschaltet ist. Hängt die Erkennung, nach 2 Stunden trotzdem (mit Eintrag im Protokoll; bisher nach 15 Minuten). Die Ablage selbst schreibt wie bisher erst unter einem Zwischennamen (`.part`) und benennt danach um.
+- Neues Paket `poppler-utils` (Prüfung auf vorhandenen Text).
+- Mit Tests geprüft (echtes Ghostscript, Tesseract, qpdf und pdftotext, erfundenes Fax). **Nicht auf der VM und nicht mit echten Faxen geprüft.**
+
 ## 0.1.0-beta.27
 
 - Drehen falsch herum empfangener Seiten (beta.26) funktioniert jetzt auch unter Ubuntu 26.04: Die Zwischendatei von qpdf endet auf `.pdf`, sonst verweigert der AppArmor-Schutz von qpdf das Schreiben. Meldungen im Protokoll nennen die erkannte Richtung bzw. den Grund, wenn das Drehen scheitert.

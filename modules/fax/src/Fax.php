@@ -877,17 +877,24 @@ final class Fax {
         return is_array($d) ? $d : [];
     }
 
+    /** Höchstens so lange wartet die Ablage auf dem NAS auf die Texterkennung (danach legt sie das Fax ohne ab). */
+    public const EXPORT_WARTEN = 2 * 3600;
+
     /** Neue Faxe des Eingangs auf das NAS legen lassen (ks-ablage überträgt und wiederholt bei Fehlern). Liefert die Anzahl. */
     public static function exportieren(\KienzleModul $k): int {
         $e = self::einstellungen()['export'];
         if ($e['ziel'] === '' || !isset(self::nasZiele($k)[$e['ziel']])) return 0;
         $schon = self::exportiert();
         $n = 0;
-        $warten = self::einstellungen()['ocr'] && self::einstellungen()['drehen'] && is_executable('/usr/bin/tesseract');
+        $warten = self::einstellungen()['ocr'] && is_executable('/usr/bin/tesseract');
         foreach (array_reverse(self::eingang()) as $f) {
             if (isset($schon[$f['name']])) continue;
-            // Erst nach der Texterkennung ablegen (dann sind falsch herum empfangene Seiten schon gedreht), höchstens 15 Minuten warten.
-            if ($warten && !is_file(self::textPfad($f['name'])) && $f['zeit'] > time() - 900) continue;
+            // Erst ablegen, wenn die Texterkennung fertig ist (Seiten gedreht, Textebene eingefügt): Ein Programm, das den Ordner abholt,
+            // soll nie die unfertige Fassung bekommen. Nur wenn die Erkennung hängt, nach EXPORT_WARTEN trotzdem (mit Eintrag im Protokoll).
+            if ($warten && !is_file(self::textPfad($f['name']))) {
+                if ($f['zeit'] > time() - self::EXPORT_WARTEN) continue;
+                error_log('fax: Export ohne Texterkennung (nach ' . intdiv(self::EXPORT_WARTEN, 60) . ' Minuten nicht fertig): ' . $f['name']);
+            }
             $pdf = (string)@file_get_contents(self::ordner('eingang') . '/' . $f['name'] . '.pdf');
             if ($pdf === '') continue;
             $von = self::dateiTitel($f['kontakt'] !== '' ? $f['kontakt'] : ($f['absender'] !== '' ? self::nummer($f['absender']) ?: $f['absender'] : 'unbekannt'));
@@ -1103,22 +1110,65 @@ final class Fax {
         foreach ($drehen as $seite => $grad) $args[] = '--rotate=+' . (int)$grad . ':' . (int)$seite;
         $args[] = $neu;
         try {
-            [$c, , $err] = self::programm($args);
-            // qpdf: 0 = gut, 3 = gut mit Warnungen (z. B. leicht beschädigte Faxdatei)
-            if (($c !== 0 && $c !== 3) || !is_file($neu) || !str_starts_with((string)file_get_contents($neu, false, null, 0, 5), '%PDF-')) {
-                error_log('fax: Drehen nicht möglich (qpdf ' . $c . '): ' . mb_substr(trim((string)preg_replace('/\s+/', ' ', str_replace($pdf, 'fax.pdf', $err))), 0, 300));
-                return false;
-            }
-            $zeit = (int)filemtime($pdf);
-            chmod($neu, fileperms($pdf) & 0777);
-            touch($neu, $zeit);
-            return rename($neu, $pdf);
+            return self::qpdfErsetzen($pdf, $neu, $args, 'Drehen');
         } finally { if (is_file($neu)) @unlink($neu); }
     }
 
     /**
+     * qpdf ausführen ($args schreibt nach $neu) und die PDF dann sicher ersetzen: erst prüfen, dann umbenennen; Rechte und
+     * Änderungszeit bleiben (Aufbewahrungsfrist). Endung .pdf und kein Punkt vorne: Unter Ubuntu 26.04 darf qpdf (AppArmor)
+     * nur solche Dateien schreiben.
+     */
+    private static function qpdfErsetzen(string $pdf, string $neu, array $args, string $was): bool {
+        [$c, , $err] = self::programm($args);
+        // qpdf: 0 = gut, 3 = gut mit Warnungen (z. B. leicht beschädigte Faxdatei)
+        if (($c !== 0 && $c !== 3) || !is_file($neu) || !str_starts_with((string)file_get_contents($neu, false, null, 0, 5), '%PDF-')) {
+            error_log('fax: ' . $was . ' nicht möglich (qpdf ' . $c . '): ' . mb_substr(trim((string)preg_replace('/\s+/', ' ', str_replace($pdf, 'fax.pdf', (string)$err))), 0, 300));
+            return false;
+        }
+        $zeit = (int)filemtime($pdf);
+        chmod($neu, fileperms($pdf) & 0777);
+        touch($neu, $zeit);
+        return rename($neu, $pdf);
+    }
+
+    /**
+     * Erkannte Schrift unsichtbar über die Seiten legen (durchsuchbare PDF: Text lässt sich markieren und kopieren, das Fax sieht
+     * unverändert aus). $seiten = Textebenen je Seite von Tesseract (textonly_pdf), in Seitenreihenfolge.
+     */
+    public static function textebeneEinfuegen(string $pdf, array $seiten): bool {
+        if (!$seiten || !is_executable('/usr/bin/qpdf')) return false;
+        // Hat die PDF schon Text (Textebene aus einem früheren Lauf), keine zweite darüberlegen.
+        if (is_executable('/usr/bin/pdftotext')) {
+            [$c, $vorhanden] = self::programm(['/usr/bin/pdftotext', '-l', '3', $pdf, '-']);
+            if ($c === 0 && trim((string)$vorhanden) !== '') return false;
+        }
+        $ordner = dirname($pdf);
+        $kennung = bin2hex(random_bytes(4));
+        $kopien = [];
+        $ganz = "$ordner/textebene-$kennung.pdf";
+        $neu = "$ordner/ocr-$kennung-" . basename($pdf);
+        try {
+            foreach (array_values($seiten) as $i => $s) {     // Kopien neben dem Fax: dort darf qpdf lesen und schreiben
+                $ziel = sprintf('%s/textebene-%s-%03d.pdf', $ordner, $kennung, $i + 1);
+                if (!copy($s, $ziel)) return false;
+                $kopien[] = $ziel;
+            }
+            [$c, , $err] = self::programm(['/usr/bin/qpdf', '--empty', '--pages', ...$kopien, '--', $ganz]);
+            if (($c !== 0 && $c !== 3) || !is_file($ganz)) {
+                error_log('fax: Textebene nicht möglich (qpdf ' . $c . '): ' . mb_substr(trim((string)preg_replace('/\s+/', ' ', (string)$err)), 0, 300));
+                return false;
+            }
+            return self::qpdfErsetzen($pdf, $neu, ['/usr/bin/qpdf', $pdf, '--overlay', $ganz, '--', $neu], 'Textebene');
+        } finally {
+            foreach ([...$kopien, $ganz, $neu] as $f) if (is_file($f)) @unlink($f);
+        }
+    }
+
+    /**
      * Text einer PDF erkennen: Seiten mit Ghostscript als Bild (300 dpi, Graustufen), dann Tesseract (Deutsch). Mit $drehen
-     * werden quer oder kopfüber empfangene Seiten vorher erkannt und in der PDF selbst richtig herum gedreht.
+     * werden quer oder kopfüber empfangene Seiten vorher erkannt und in der PDF selbst richtig herum gedreht. Danach liegt die
+     * erkannte Schrift unsichtbar in der PDF (markierbar, durchsuchbar).
      */
     public static function erkennen(string $pdf, bool $drehen = false): string {
         $tmp = self::$data . '/.ocr-' . bin2hex(random_bytes(4));
@@ -1142,12 +1192,16 @@ final class Fax {
                     error_log('fax: Seiten gedreht: ' . implode(', ', array_keys($falsch)));
                 }
             }
-            $text = [];
-            foreach ($seiten as $bild) {
-                [$c, $out] = self::programm(['/usr/bin/tesseract', $bild, 'stdout', '-l', 'deu', '--psm', '3']);
-                if ($c !== 0) throw new \RuntimeException('Tesseract meldet Fehler ' . $c . '.');
-                $text[] = trim(str_replace("\f", '', $out));
+            // Je Seite ein Lauf: Text (für die Suche) und unsichtbare Textebene (zum Markieren in der PDF).
+            $text = $ebenen = [];
+            foreach ($seiten as $i => $bild) {
+                $basis = sprintf('%s/t%03d', $tmp, $i + 1);
+                [$c] = self::programm(['/usr/bin/tesseract', $bild, $basis, '-l', 'deu', '--psm', '3', '-c', 'textonly_pdf=1', 'txt', 'pdf']);
+                if ($c !== 0 || !is_file("$basis.txt")) throw new \RuntimeException('Tesseract meldet Fehler ' . $c . '.');
+                $text[] = trim(str_replace("\f", '', (string)file_get_contents("$basis.txt")));
+                if (is_file("$basis.pdf")) $ebenen[] = "$basis.pdf";
             }
+            if (count($ebenen) === count($seiten) && self::textebeneEinfuegen($pdf, $ebenen)) error_log('fax: Textebene eingefügt (' . count($ebenen) . ' Seiten)');
             return implode("\n\f\n", $text);
         } finally {
             foreach (glob($tmp . '/*') ?: [] as $f) @unlink($f);
