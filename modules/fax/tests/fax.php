@@ -404,7 +404,8 @@ if (is_executable('/usr/bin/tesseract')) {
         Fax::ocrSpeichern(true, true);
         check(Fax::einstellungen()['drehen'], 'Drehen wieder an');
         Fax::ocrLauf();
-        check($richtungen("$ein/$nameDreh.pdf") === [0, 0, 0], 'alle Seiten richtig herum');
+        $nachher = $richtungen("$ein/$nameDreh.pdf");
+        check($nachher === [0, 0, 0], 'alle Seiten richtig herum: ' . implode(',', $nachher) . ' (qpdf ' . trim((string)shell_exec('qpdf --version 2>&1 | head -1')) . ')');
         check(substr_count(Fax::text($nameDreh), 'Mustermann') >= 30, 'Text auch der gedrehten Seiten erkannt');
         check((fileperms("$ein/$nameDreh.pdf") & 0777) === 0640 && filemtime("$ein/$nameDreh.pdf") === 1764000000, 'Rechte und Zeit (Aufbewahrung) bleiben');
         check(glob("$ein/.*drehen-*") === [], 'keine Reste');
