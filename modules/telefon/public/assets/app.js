@@ -155,15 +155,16 @@ document.addEventListener('click', (e) => {
     });
     document.addEventListener('click', (e) => { if (!box.contains(e.target)) liste.hidden = true; });
   }
-  // Aufruf „Telefonverzeichnis aus T2med laden“: Code aus #launch=…, Schritt für Schritt laden.
+  // Aufruf aus T2med: „Telefonverzeichnis laden“ (Schritt für Schritt) oder „Akteneintrag aus Telefon“ (Server antwortet mit akte/weiter).
   const m = location.hash.match(/launch=([0-9a-f]{64})/);
   if (m) {
     history.replaceState(null, '', location.pathname + location.search);
     const anzeige = document.getElementById('tf-laden');
     const zeige = (t, fehler) => { if (anzeige) { anzeige.hidden = false; anzeige.className = 'tf-laden' + (fehler ? ' fehler' : ''); anzeige.textContent = t; } };
-    zeige('Telefonverzeichnis wird aus T2med geladen …');
+    zeige('Aufruf aus T2med wird verarbeitet …');
     const schritt = () => post(basis + '/verzeichnis/schritt', {code: m[1]}, {'X-Kienzle-CSRF': csrf}).then((r) => {
       if (!r.ok) { zeige(r.j.fehler || ('Laden abgebrochen (HTTP ' + r.status + ').'), true); return; }
+      if (r.j.akte) { location.href = r.j.weiter; return; }
       if (r.j.fertig) {
         zeige('Fertig: ' + r.j.anzahl.toLocaleString('de-DE') + ' Patienten im Telefonverzeichnis.');
         return;
@@ -206,4 +207,26 @@ document.addEventListener('click', (e) => {
     if (document.hidden) return;
     fetch(stand.dataset.quelle, {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1'}}).then(r => r.ok ? r.text() : null).then(t => { if (t !== null) stand.innerHTML = t; }).catch(() => {});
   }, 10000);
+})();
+
+// Antworttexte: Knopf am Anliegen setzt den Text ein; auf der Einstellungsseite fügt ein Platzhalter-Knopf {{…}} ins zuletzt benutzte Textfeld ein.
+(() => {
+  document.querySelectorAll('.tf-sms').forEach((box) => {
+    const feld = box.querySelector('textarea[name="text"]');
+    box.querySelectorAll('[data-sms-text]').forEach((k) => k.addEventListener('click', () => {
+      feld.value = k.dataset.smsText;
+      box.querySelectorAll('[data-sms-text]').forEach((x) => x.classList.toggle('on', x === k));
+      feld.focus();
+    }));
+  });
+  let zuletzt = document.querySelector('.tf-antworttexte textarea');
+  document.querySelectorAll('.tf-antworttexte textarea').forEach((t) => t.addEventListener('focus', () => { zuletzt = t; }));
+  document.querySelectorAll('[data-platzhalter]').forEach((k) => k.addEventListener('click', () => {
+    if (!zuletzt) return;
+    const p = k.dataset.platzhalter;
+    const a = zuletzt.selectionStart ?? zuletzt.value.length;
+    zuletzt.value = zuletzt.value.slice(0, a) + p + zuletzt.value.slice(zuletzt.selectionEnd ?? a);
+    zuletzt.focus();
+    zuletzt.selectionStart = zuletzt.selectionEnd = a + p.length;
+  }));
 })();

@@ -1,0 +1,117 @@
+<?php
+declare(strict_types=1);
+// Modul telefon: Antworttexte (SMS mit Platzhaltern je Art) und Akteneintrag in T2med (Aufruf aus der Akte, Patient prüfen, Eintrag schreiben).
+// T2med ist nachgestellt. Nur erfundene Daten.
+require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require dirname(__DIR__) . '/src/bootstrap.php';
+use KienzleTelefon\{Akte, Anlage, Ansicht, Antworttexte, T2med, Vorgaenge};
+
+set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { if (!(error_reporting() & $no)) return false; throw new ErrorException($msg, 0, $no, $file, $line); });
+function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+function wirft(callable $f, string $msg, string $text = ''): void {
+    try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { if ($text === '' || str_contains($e->getMessage(), $text)) return; fwrite(STDERR, "FEHLER: $msg (Meldung: {$e->getMessage()})\n"); exit(1); }
+    fwrite(STDERR, "FEHLER: $msg\n"); exit(1);
+}
+
+$dir = sys_get_temp_dir() . '/tf-antworten-' . bin2hex(random_bytes(4));
+mkdir("$dir/daten", 0700, true);
+mkdir("$dir/schluessel", 0700);
+file_put_contents("$dir/schluessel/telefon.key", bin2hex(random_bytes(32)));
+register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
+Anlage::$data = "$dir/daten";
+$k = new KienzleModul('telefon', ['KIENZLE_BENUTZER' => 'mfa1', 'KIENZLE_NAME' => 'Anna%20Muster', 'KIENZLE_ROLLE' => 'benutzer', 'KIENZLE_CSRF' => str_repeat('c', 32)], "$dir/verbindungen", "$dir/schluessel");
+$praxis = ['name' => 'Praxis Dr. med. Erika Beispiel', 'contact' => 'Tel. 01234 56789 · praxis@example.org'];
+
+// ---- Antworttexte ----
+$d = Antworttexte::laden();
+check($d['kuerzel'] === 'TEL' && count($d['texte']) === 6, 'Muster beim ersten Öffnen');
+$rezept = ['id' => 'r1', 'typ' => 'rezeptbestellung', 'daten' => ['quelle' => 'homepage', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '01.02.1960',
+    'telefon' => '0170 1234567', 'medikamente' => "Ramipril – 5 mg N3\nMetformin – 1000 mg", 'abgabe' => 'E-Rezept auf die Versichertenkarte'], 'stand' => Vorgaenge::stand('r1')];
+$fuer = Antworttexte::fuer($rezept, $praxis);
+check(array_column($fuer, 'titel') === ['E-Rezept auf der Karte', 'Rezept zum Abholen', 'Bitte zurückrufen', 'Erledigt'], 'Rezept: eigene Art zuerst, dann alle: ' . json_encode(array_column($fuer, 'titel')));
+check($fuer[0]['text'] === 'Guten Tag Max Mustermann, Ihr E-Rezept liegt auf Ihrer Versichertenkarte und kann in jeder Apotheke eingelöst werden. Ihre Praxis Dr. med. Erika Beispiel', 'eingesetzt: ' . $fuer[0]['text']);
+check($fuer[2]['text'] === 'Guten Tag Max Mustermann, bitte rufen Sie uns wegen Ihres Anliegens zurück (01234 56789). Ihre Praxis Dr. med. Erika Beispiel', 'Telefon der Praxis: ' . $fuer[2]['text']);
+check(Antworttexte::einsetzen('{{anrede}}: {{medikamente}} am {{datum}} {{fachrichtung}}.', $rezept, $praxis, strtotime('2026-11-30 10:00')) === 'Guten Tag Max Mustermann: Ramipril – 5 mg N3, Metformin – 1000 mg am 30.11.2026.', 'Platzhalter, leere fallen weg');
+check(Antworttexte::einsetzen('{{anrede}}, x', ['typ' => 'termin', 'daten' => ['vorname' => 'unbekannt']], []) === 'Guten Tag, x', 'ohne Namen');
+check(Antworttexte::art('rueckruf_tel_grund') === 'rueckruf' && Antworttexte::art('ueb_req') === 'ueberweisung' && Antworttexte::art('mehrere_anliegen') === 'sonstiges', 'Arten');
+Antworttexte::speichern(['kuerzel' => 'WEB', 'id' => ['m0000001', 'm0000002', ''], 'titel' => ['Karte', 'Abholen', 'Überweisung da'], 'art' => ['rezept', 'rezept', 'ueberweisung'],
+    'text' => ['{{anrede}}, E-Rezept ist auf der Karte.', 'weg', 'Ihre Überweisung zur {{fachrichtung}} liegt bereit.'], 'weg' => ['m0000002']]);
+$d = Antworttexte::laden();
+check($d['kuerzel'] === 'WEB' && array_column($d['texte'], 'titel') === ['Karte', 'Überweisung da'] && $d['texte'][0]['id'] === 'm0000001' && preg_match('/^[0-9a-f]{8}$/', $d['texte'][1]['id']) === 1, 'gespeichert, gelöscht, neu');
+check(decoct(fileperms("$dir/daten/antworttexte.json") & 0777) === '600', 'Datei 0600');
+wirft(fn() => Antworttexte::speichern(['kuerzel' => 'TEL', 'titel' => ['X'], 'art' => ['alle'], 'text' => ['{{geheim}}'], 'id' => ['']]), 'unbekannter Platzhalter', 'Platzhalter');
+wirft(fn() => Antworttexte::speichern(['kuerzel' => 'TEL', 'titel' => ['X'], 'art' => ['alle'], 'text' => [str_repeat('a', 321)], 'id' => ['']]), 'zu lang', 'länger');
+wirft(fn() => Antworttexte::speichern(['kuerzel' => 'T E L', 'titel' => [], 'art' => [], 'text' => []]), 'Kürzel', 'Kürzel');
+wirft(fn() => Antworttexte::speichern(['kuerzel' => 'TEL', 'titel' => ['<b>'], 'art' => ['alle'], 'text' => ['x'], 'id' => ['']]), 'Zeichen', 'ungültige Zeichen');
+$html = Ansicht::antworttexte(Antworttexte::laden(), 'tok', null, null);
+check(str_contains($html, 'data-platzhalter="{{medikamente}}"') && str_contains($html, 'name="titel[]" maxlength="60" value="Karte"') && str_contains($html, 'Neuer Text') && str_contains($html, 'value="WEB"'), 'Seite Antworttexte');
+
+// ---- Akteneintrag: Aufruf aus T2med, Patient prüfen, Eintrag schreiben ----
+final class AkteT2med extends T2med {
+    public array $aufrufe = [];
+    public array $patient = ['resourceType' => 'Bundle', 'entry' => [['resource' => ['resourceType' => 'Patient', 'id' => 'p1', 'identifier' => [['system' => T2med::PATIENTENNUMMER, 'value' => '4711']],
+        'name' => [['use' => 'official', 'family' => 'Mustermann', 'given' => ['Max']]], 'birthDate' => '1960-02-01']]]];
+    public int $status = 200;
+    protected function senden(string $url, string $token, string $methode = 'GET', ?array $koerper = null, string $profil = ''): array {
+        $this->aufrufe[] = [$url, $token, $methode, $koerper];
+        if ($methode === 'GET') return ['status' => 200, 'body' => $this->patient];
+        return ['status' => $this->status, 'body' => ['resourceType' => 'Bundle', 'entry' => [['response' => ['status' => '201 Created']]]]];
+    }
+}
+$basis = 'https://t2med.example.org/aps/fhir/api/r4';
+$t = new AkteT2med(['base_url' => $basis, 'launch_urls' => [], 'api_key' => 'test-schluessel']);
+$ein = ['schema' => Akte::SCHEMA, 'context_id' => 'ctx-1', 'oauth_token' => 'token-1', 'fhir_base_url' => $basis];
+wirft(fn() => Akte::starten(['fhir_base_url' => 'https://fremd.example.org/fhir'] + $ein, $t, $k, 'praxisherz.example.org'), 'fremde FHIR-Adresse', 'nicht freigegeben');
+wirft(fn() => Akte::starten($ein, new AkteT2med(['base_url' => $basis]), $k, 'praxisherz.example.org'), 'ohne API-Schlüssel', 'API-Schlüssel');
+$r = Akte::starten($ein, $t, $k, 'praxisherz.example.org');
+check(preg_match('#^https://praxisherz\.example\.org/\#launch=([0-9a-f]{64})&m=telefon$#', $r['url'], $m) === 1, 'Link für den Browser: ' . $r['url']);
+$code = $m[1];
+check(Akte::istStart($code) && !Akte::istStart(str_repeat('0', 64)), 'Code erkannt');
+check(!str_contains((string)implode('', array_map('file_get_contents', glob("$dir/daten/akte/*.json"))), 'token-1'), 'Token nur verschlüsselt');
+check(Akte::aktuell($k) === null, 'vor dem Einlösen kein Patient');
+$p = Akte::einloesen($code, $t, $k);
+check($p['nachname'] === 'Mustermann' && $p['geburt'] === '1960-02-01' && $t->aufrufe[0][0] === "$basis/Patient?identifier=" . rawurlencode(T2med::KONTEXT . '|ctx-1'), 'Patient zum Kontext: ' . json_encode($t->aufrufe[0]));
+check(!Akte::istStart($code), 'Code nur einmal');
+wirft(fn() => Akte::einloesen($code, $t, $k), 'zweites Einlösen', 'abgelaufen');
+$k2 = new KienzleModul('telefon', ['KIENZLE_BENUTZER' => 'mfa2'], "$dir/verbindungen", "$dir/schluessel");
+check(Akte::aktuell($k)['patient']['nachname'] === 'Mustermann' && Akte::aktuell($k2) === null, 'nur für die Person, die aufgerufen hat');
+check(Akte::passt($rezept, $p) && !Akte::passt(['daten' => ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '02.02.1960']], $p)
+    && !Akte::passt(['daten' => ['vorname' => 'Moritz', 'nachname' => 'Mustermann']], $p) && Akte::passt(['daten' => ['nachname' => 'MUSTERMANN', 'geburtsdatum' => '1. Februar 1960']], $p)
+    && !Akte::passt(['daten' => ['nachname' => 'unbekannt']], $p), 'Patient passt nur bei gleichem Namen und Geburtsdatum');
+check(Akte::text($rezept) === 'Online-Anfrage über die Homepage – Rezept: Medikamente: Ramipril – 5 mg N3; Metformin – 1000 mg. Abgabe: E-Rezept auf die Versichertenkarte.', 'Vorschlag: ' . Akte::text($rezept));
+// Anliegen im Ordner anlegen (Format 2 wie von der Homepage) und Eintrag schreiben
+mkdir("$dir/daten/kienzlefon/vorgaenge", 0700, true);
+$k->verschluesseln('x', 'vorgaenge');
+Vorgaenge::schluesselSicherstellen($k);
+$pub = openssl_pkey_get_public((string)file_get_contents("$dir/daten/kienzlefon/telepraxis-public.pem"));
+$sk = random_bytes(32); $iv = random_bytes(12); $tag = '';
+$ct = openssl_encrypt((string)json_encode(['typ' => 'rezeptbestellung', 'payload' => $rezept['daten'] + ['_kienzlefon' => ['erstellt_am' => '2026-11-30T07:12:00+01:00']]]), 'aes-256-gcm', $sk, OPENSSL_RAW_DATA, $iv, $tag, 'praxisherz-vorgang-v2');
+openssl_public_encrypt($sk, $ek, $pub, OPENSSL_PKCS1_OAEP_PADDING);
+$id = '20261130_071200_web-0a1b2c3d4e5f';
+file_put_contents("$dir/daten/kienzlefon/vorgaenge/$id.json.enc", json_encode(['v' => 2, 'cipher' => 'AES-256-GCM', 'ek' => base64_encode($ek), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct), 'tag' => base64_encode($tag)]));
+$v = Vorgaenge::liste($k, 'offen')[0];
+wirft(fn() => Akte::schreiben($k2, $t, $id, $v, 'x', 'TEL'), 'ohne Aufruf aus T2med', 'Kein Patient');
+wirft(fn() => Akte::schreiben($k, $t, $id, ['daten' => ['vorname' => 'Erika', 'nachname' => 'Musterfrau']] + $v, 'x', 'TEL'), 'anderer Patient', 'anderer Patient');
+$t->status = 403;
+wirft(fn() => Akte::schreiben($k, $t, $id, $v, 'Eintrag', 'TEL'), 'T2med lehnt ab', 'lehnt den Akteneintrag ab');
+$t->status = 200;
+Akte::schreiben($k, $t, $id, $v, "Online-Anfrage: Rezept\nRamipril", 'WEB', strtotime('2026-11-30 08:05'));
+$post = end($t->aufrufe);
+$obs = $post[3]['entry'][0]['resource'];
+check($post[0] === $basis && $post[2] === 'POST' && $post[1] === 'token-1' && $obs['identifier'][0]['value'] === 'ctx-1' && $obs['extension'][0]['valueString'] === 'WEB'
+    && $obs['valueString'] === "Online-Anfrage: Rezept\nRamipril", 'Observation mit Kontext und Kürzel: ' . json_encode($post));
+$st = Vorgaenge::stand($id);
+check(($st['akte']['name'] ?? '') === 'Anna Muster' && str_contains(json_encode(Vorgaenge::kommentare($k, $id), JSON_UNESCAPED_UNICODE), 'Akteneintrag in T2med geschrieben'), 'am Anliegen vermerkt');
+// Anzeige am Anliegen
+$v = Vorgaenge::liste($k, 'offen')[0];
+$html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['patient' => $p], 'akte_neu' => true,
+    'sms' => ['bereit' => true, 'praxis' => $praxis['name'], 'praxis_daten' => $praxis, 'stand' => []]], null, null);
+check(str_contains($html, 'In die Akte schreiben') && str_contains($html, 'passt') && str_contains($html, 'geschrieben') && str_contains($html, 'Homepage · Rezept'), 'Akteneintrag am Anliegen');
+check(str_contains($html, 'data-sms-text="Guten Tag Max Mustermann, E-Rezept ist auf der Karte."') && str_contains($html, 'SMS senden und erledigt') && str_contains($html, 'value="+491701234567"'), 'SMS-Knöpfe: ' . substr($html, strpos($html, 'tf-sms'), 600));
+$html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => [], 'sms' => ['bereit' => false]], null, null);
+check(str_contains($html, 'Akteneintrag aus Telefon') && !str_contains($html, 'In die Akte schreiben'), 'ohne Aufruf: Anleitung');
+$html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['patient' => ['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '1971-03-04'] + $p], 'sms' => ['bereit' => false]], null, null);
+check(str_contains($html, 'anderer Patient') && str_contains($html, 'Erika Musterfrau') && !str_contains($html, 'In die Akte schreiben'), 'anderer Patient: Warnung');
+Akte::vergessen($k);
+check(Akte::aktuell($k) === null, 'vergessen');
+echo "antworten.php: alles in Ordnung\n";

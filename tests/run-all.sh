@@ -89,6 +89,7 @@ if command -v ruff >/dev/null; then ruff check --no-cache --select E,F,W,B --lin
 php modules/telefon/tests/telefon.php
 php modules/telefon/tests/seiten.php
 php modules/telefon/tests/t2med.php
+php modules/telefon/tests/antworten.php
 # Enthält einen durchgehenden Faxtest mit echtem Asterisk; ohne Asterisk wird er übersprungen.
 (cd modules/telefon/tests && python3 -B -m unittest discover -s . -p 'test_*.py')
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/telefon/module.toml | head -1)" modules/telefon/VERSION || { echo 'modules/telefon/VERSION passt nicht zu module.toml'; exit 1; }
@@ -125,6 +126,7 @@ php modules/homepage/tests/homepage.php
 php modules/homepage/tests/seiten.php
 php modules/homepage/tests/oeffnung.php
 php modules/homepage/tests/anfrage.php
+php modules/homepage/tests/aktualisierung.php
 node --check modules/homepage/wordpress/praxisherz-hinweise/anfrage.js
 php -l modules/homepage/wordpress/praxisherz-hinweise/praxisherz-hinweise.php >/dev/null
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/homepage/module.toml | head -1)" modules/homepage/VERSION || { echo 'modules/homepage/VERSION passt nicht zu module.toml'; exit 1; }

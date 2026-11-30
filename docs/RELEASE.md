@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.98
+
+- **Praxisherz-Agent 2.4.5:** schickt beim Aufruf aus T2med die Aufrufadresse mit (`schema`), damit ein Modul mehrere Aufrufe unterscheiden kann (Telefon: Telefonverzeichnis und „Akteneintrag aus Telefon“). Ältere Agents gelten weiter als Telefonverzeichnis; die Agents aktualisieren sich selbst.
+- Suche in der Seitenleiste: Telefon → Antworttexte. „Neu in Praxisherz“: Antworttexte, Akteneintrag, automatische Plugin-Aktualisierung.
+- Agent nur mit Tests geprüft, nicht unter Windows oder macOS.
+
 ## 0.22.0-beta.97
 
 - „Neu in Praxisherz“: Eintrag zur Online-Anfrage über die Homepage (Homepage 0.1.0-beta.11, Telefon 0.1.0-beta.50). Sonst keine Änderung an der Basis.

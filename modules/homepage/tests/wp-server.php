@@ -2,7 +2,8 @@
 declare(strict_types=1);
 // Router für „php -S“: nachgebautes WordPress mit dem Plugin; beantwortet nur die Routen /?rest_route=/praxisherz/v1/… (nur für Tests).
 require __DIR__ . '/wp-nachbau.php';
-require dirname(__DIR__) . '/wordpress/praxisherz-hinweise/praxisherz-hinweise.php';
+// WP_PLUGIN_DIR: Kopie des Plugins (Test der automatischen Aktualisierung), sonst das Plugin aus dem Repository.
+require (getenv('WP_PLUGIN_DIR') ?: dirname(__DIR__) . '/wordpress/praxisherz-hinweise') . '/praxisherz-hinweise.php';
 do_action('rest_api_init');
 $pfad = (string)parse_url((string)$_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $route = (string)($_GET['rest_route'] ?? '');

@@ -113,7 +113,8 @@ final class Vorgaenge {
         $status = in_array($d['status'] ?? '', self::STATUS, true) ? (string)$d['status'] : 'neu';
         if ($status === 'ruecksprache' && $rs === null) $status = 'bearbeitung';
         return ['status' => $status, 'rs' => $status === 'ruecksprache' ? $rs : null, 'antwort' => is_array($d['antwort'] ?? null) ? $d['antwort'] : null, 'bearbeiter' => (string)($d['bearbeiter'] ?? ''), 'name' => (string)($d['name'] ?? ''),
-            'seit' => (int)($d['seit'] ?? 0), 'dringend' => (bool)($d['dringend'] ?? false), 'anliegen' => is_array($d['anliegen'] ?? null) ? $d['anliegen'] : [], 'mal' => max(1, (int)($d['mal'] ?? 1))];
+            'seit' => (int)($d['seit'] ?? 0), 'dringend' => (bool)($d['dringend'] ?? false), 'anliegen' => is_array($d['anliegen'] ?? null) ? $d['anliegen'] : [], 'mal' => max(1, (int)($d['mal'] ?? 1)),
+            'akte' => is_array($d['akte'] ?? null) ? $d['akte'] : null];
     }
 
     private static function standSchreiben(string $id, string $ort, array $stand): void {
@@ -357,6 +358,13 @@ final class Vorgaenge {
         }
         usort($out, fn($a, $b) => strcasecmp($a['name'], $b['name']));
         return $out;
+    }
+
+    /** Akteneintrag in T2med geschrieben: im Stand (Zeit, wer) und als Kommentar festhalten. */
+    public static function akteVermerken(\KienzleModul $k, string $id, int $zeit): void {
+        $ort = self::ortOderFehler($id);
+        self::standSchreiben($id, $ort, ['akte' => ['zeit' => $zeit, 'name' => $k->name() ?: $k->benutzer()]] + self::stand($id, $ort));
+        self::kommentieren($k, $id, 'Akteneintrag in T2med geschrieben.');
     }
 
     public static function dringend(string $id, bool $an): void {

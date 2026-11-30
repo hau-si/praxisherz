@@ -183,3 +183,11 @@ a.vg-zeile.aktiv:hover { background: #e3f1ec; }
 .tf button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
 .tf-spalte .vg-reiter { gap: 12px; }
 .tf-spalte .vg-tab svg { width: 15px; height: 15px; vertical-align: -3px; }
+/* Antworttexte (SMS) */
+.tf-sms-texte { margin: 4px 0 8px; }
+.tf-platzhalter { display: flex; flex-wrap: wrap; gap: 6px; }
+.tf-antwort { border: 1px solid var(--line, #dce5e2); border-radius: 12px; padding: 10px 14px; margin: 0 0 10px; }
+.tf-antwort legend { font-weight: 650; padding: 0 4px; }
+.tf-antwort-neu { border-style: dashed; }
+.tf-antwort .tf-reihe { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+@media (max-width: 760px) { .tf-antwort .tf-reihe { grid-template-columns: 1fr; } }
