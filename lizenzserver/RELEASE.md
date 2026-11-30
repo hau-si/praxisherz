@@ -1,5 +1,9 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.7
+
+- Die Verwaltung zeigt unten die laufende Fassung („Lizenzserver 0.1.0-beta.7“). So lässt sich nach dem Hochladen prüfen, ob der Webspace die neuen Dateien wirklich verwendet. Mit Tests geprüft, nicht auf dem echten Webspace.
+
 ## 0.1.0-beta.6
 
 - **Bezahlung in der Verwaltung umschalten** (Wunsch des Nutzers): Bereich „Bezahlung (Abonnement)“ mit Auswahl aus/Testmodus. Umschalten verlangt das Verwaltungspasswort
