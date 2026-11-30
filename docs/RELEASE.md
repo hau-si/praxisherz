@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.96
+
+- **Fehler behoben: Start-ISO bleibt nach den Startmeldungen stehen** (beim Nutzer erstmals gestartet). Zwei Ursachen, beide in einer Test-VM nachgestellt und behoben:
+  - Das Startmenü lud Ubuntu mit dem Startparameter `url=`. Den liest auch cloud-init, lädt die ganze Ubuntu-ISO (rund 3 GB) noch einmal in den Arbeitsspeicher und wird vom Speicherwächter beendet; danach wartet das Installationsprogramm endlos. Jetzt `iso-url=` (versteht nur der Ubuntu-Start).
+  - Das Installationsprogramm lehnte den Abschnitt „identity“ ab („Malformed autoinstall in 'identity' section“), weil es dort immer auch ein Passwort verlangt. Der Abschnitt entfällt; Servername und Benutzer gibt man selbst ein (Vorschlag `praxisherz`).
+- Voraussetzungen für die Start-ISO jetzt 2 Prozessorkerne und 8 GB Arbeitsspeicher (Menüdatei, `docs/INSTALLATION.md`).
+- Geprüft in einer Test-VM (QEMU, Ubuntu 26.04.1) bis zur Installationsmaske; die Installation selbst und der erste Start mit Lizenzschlüssel noch nicht.
+
 ## 0.22.0-beta.95
 
 - „Neu in Praxisherz“: Eintrag zu den Rechnungsvorlagen der Kasse (Kasse 2.3.4-beta.79). Sonst keine Änderung an der Basis.

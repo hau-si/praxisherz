@@ -66,10 +66,10 @@ Die kleine Start-ISO (rund 100–150 MB) liegt als Download im GitHub-Release **
 von `.github/workflows/iso.yml` gebaut. Auf Windows reicht: Datei laden, mit Rufus oder balenaEtcher auf einen USB-Stick schreiben (oder an die VM hängen),
 davon starten.
 
-- **Voraussetzungen:** Internet per DHCP beim Start und rund **6 GB Arbeitsspeicher** oder mehr: Ubuntu Server 26.04.1 wird beim Start geladen
+- **Voraussetzungen:** Internet per DHCP beim Start, **2 Prozessorkerne** und **8 GB Arbeitsspeicher** oder mehr: Ubuntu Server 26.04.1 wird beim Start geladen
   (2,7 GB) und im Arbeitsspeicher gehalten. Eine feste Adresse für den Download: Menüeintrag mit „e“ bearbeiten (Hinweis steht in der Menüdatei).
 - **Eingaben:** Nur drei Ubuntu-Bildschirme bleiben: **Netzwerk** (DHCP oder feste Adresse), **Datenträger** (Platte und Größe, Rest bleibt frei)
-  und **Benutzer/Passwort** (Servername `praxisherz` und Benutzer `praxisadmin` vorbelegt). Sprache, Tastatur (de), Zeitzone, SSH-Server und Sicherheitsupdates laufen ohne Rückfrage.
+  und **Servername/Benutzer/Passwort** (Vorschlag: Servername `praxisherz`, Benutzer `praxisadmin`). Sprache, Tastatur (de), Zeitzone, SSH-Server und Sicherheitsupdates laufen ohne Rückfrage.
 - **Startmenü:** Vorgabe ist *Beta (unsignierte Vorabversionen erlaubt)*, solange es keine signierte Endversion gibt; dazu *stabil (signiert)*, *Zweig main* oder *Zweig beta* (nur wenn es kein Release gibt).
   Unsignierte Stände gibt es nur durch ausdrückliche Menüwahl; bei Releases schützt dann noch die Prüfsumme des Manifests, beim Zweig nichts.
 - **Danach** holt `kienzle-holen` beim ersten Start das neueste Release des Kanals, prüft die Ed25519-Signatur mit den Schlüsseln aus
