@@ -478,7 +478,7 @@ final class Ansicht {
 
     public static function import(string $meldung): string {
         $baum = Dokumente::ordnerBaum();
-        $o = '<div class="qm">' . self::seitenkopf('import', 'QM', 'Musterdokumente übernehmen') . $meldung
+        $o = '<div class="qm">' . self::seitenkopf('import', 'QM', 'Dokumente übernehmen') . $meldung
             . '<div class="qm-zwei"><section class="card"><h2>Word-Dateien übernehmen (z. B. QEP)</h2>'
             . '<p>Die Musterdokumente aus QEP („Qualität und Entwicklung in Praxen“ der KBV) und andere Word-Dateien (.docx) werden als <strong>Entwürfe</strong> angelegt: anpassen, dann vidieren. '
             . 'Überschriften, Listen, Tabellen, Fettdruck, Links und Bilder werden übernommen; Kopf- und Fußzeilen nicht.</p>'
@@ -487,6 +487,12 @@ final class Ansicht {
             . '<label class="check"><input type="checkbox" name="struktur" value="1" checked> Ordnerstruktur übernehmen</label>'
             . '<label>Ganzen Ordner wählen<input type="file" name="ordnerwahl" webkitdirectory multiple></label><label>oder einzelne Dateien (.docx, .zip)<input type="file" name="dateien" multiple accept=".docx,.zip,application/zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>'
             . '<button id="qm-import-los">Übernehmen</button> <span class="muted" id="qm-import-stand" role="status"></span></form><ul class="qm-ergebnis" id="qm-import-ergebnis"></ul></section>'
+            . '<section class="card"><h2>Aus Confluence (Atlassian) übernehmen</h2>'
+            . '<p>Ein ganzer Bereich aus Confluence wird übernommen: jede Seite ein Dokument (als <strong>Entwurf</strong>), Seiten mit Unterseiten werden Ordner. '
+            . 'Überschriften, Listen, Tabellen, Info-Kästen, Aufgabenlisten, Bilder und Links zwischen den Seiten bleiben erhalten. Angehängte Dateien (PDF, Word) nicht.</p>'
+            . '<ol class="steps"><li>In Confluence den Bereich öffnen, dann <strong>Bereichseinstellungen → Bereich exportieren</strong> (je nach Fassung unter „Bereich verwalten“).</li>'
+            . '<li><strong>HTML</strong> wählen, „Normaler Export“, exportieren und das ZIP herunterladen (nicht entpacken).</li>'
+            . '<li>Im linken Kasten bei „oder einzelne Dateien“ das ZIP wählen (bis 500 MB) und „Übernehmen“ klicken. Ein zweites Mal übernommene Seiten werden übersprungen.</li></ol></section>'
             . '<section class="card"><h2>Woher bekomme ich Muster?</h2><ul class="qm-quellen">';
         foreach (Gerueste::QUELLEN as $q) $o .= '<li><a href="' . qm_h($q['url']) . '" target="_blank" rel="noopener noreferrer">' . qm_h($q['titel']) . '</a><br><small class="muted">' . qm_h($q['hinweis']) . '</small></li>';
         return $o . '</ul><p class="muted">Frei verwendbare Vorlagen unter offener Lizenz gibt es für Arztpraxen kaum. Die Muster der KBV und der KVen dürfen Praxen für sich nutzen und anpassen; '

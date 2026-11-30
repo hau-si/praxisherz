@@ -284,6 +284,14 @@ final class Dokumente {
         });
     }
 
+    /** Import: Inhalt des ersten Entwurfs ersetzen (Links auf später übernommene Seiten), ohne Eintrag im Verlauf. */
+    public static function importEntwurfErsetzen(int $id, string $html): void {
+        $d = self::dokument($id);
+        if (!$d || $d['entwurf'] === null || $d['gueltig'] !== null) return;
+        $inhalt = Html::reinigen($html);
+        self::tun('UPDATE versionen SET inhalt = ?, text = ? WHERE id = ? AND status = ?', [$inhalt, Html::text($inhalt), (int)$d['entwurf'], 'entwurf']);
+    }
+
     public static function einreichen(int $id, array $wer): void {
         $d = self::dokument($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
         $v = $d['entwurf'] !== null ? self::version((int)$d['entwurf']) : null;

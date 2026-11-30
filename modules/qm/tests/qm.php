@@ -202,6 +202,66 @@ wirft(fn() => Import::datei('PK' . "\x03\x04" . 'x', 'a.pdf', null, [], $anna), 
 wirft(fn() => Import::datei('%PDF', 'a.docx', null, [], $anna), 'keine Word-Datei');
 check(glob("$dir/tmp/*") === [], 'Zwischendateien aufgeräumt');
 
+// ---- Confluence-Export (HTML, nachgebaut wie „Bereich exportieren → HTML“; erfundene Inhalte) ----
+function cf_seite(string $titel, array $krumen, string $inhalt): string {
+    $k = '<li class="first"><span><a href="index.html">Praxis-QM</a></span></li>';
+    foreach ($krumen as $datei => $t) $k .= '<li><span><a href="' . $datei . '">' . htmlspecialchars($t) . '</a></span></li>';
+    return '<!DOCTYPE html><html><head><title>Praxis-QM : ' . htmlspecialchars($titel) . '</title><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"></head><body>'
+        . '<div id="page"><div id="main-header"><div id="breadcrumb-section"><ol id="breadcrumbs">' . $k . '</ol></div><h1 id="title-heading" class="pagetitle"><span id="title-text"> Praxis-QM : '
+        . htmlspecialchars($titel) . ' </span></h1></div><div id="content" class="view"><div class="page-metadata">Erstellt von Anna Muster</div><div id="main-content" class="wiki-content group">'
+        . $inhalt . '</div><div class="pageSection group"><h2 id="attachments">Anhänge:</h2><a href="attachments/300/9.pdf">plan.pdf</a></div></div></div></body></html>';
+}
+$home = ['Praxis-QM-Startseite_100.html' => 'Praxis-QM Startseite'];
+$z = new ZipArchive();
+$z->open("$dir/confluence.zip", ZipArchive::CREATE | ZipArchive::OVERWRITE);
+$z->addFromString('PQM/index.html', '<html><body><h2>Verfügbare Seiten:</h2></body></html>');
+$z->addFromString('PQM/Praxis-QM-Startseite_100.html', cf_seite('Praxis-QM Startseite', [], '<p>Willkommen im QM der Praxis.</p><div class="toc-macro"><ul><li><a href="#x">Sprung</a></li></ul></div>'));
+$z->addFromString('PQM/Hygiene_200.html', cf_seite('Hygiene', $home, ''));
+$z->addFromString('PQM/Haendedesinfektion_300.html', cf_seite('Händedesinfektion', $home + ['Hygiene_200.html' => 'Hygiene'],
+    '<h1>Wann</h1><p>Vor jedem <a href="Flaechen_400.html">Flächen</a>-Kontakt, siehe <a href="https://example.org/krinko">KRINKO</a> und <a href="attachments/300/9.pdf">Plan</a>.</p>'
+    . '<div class="confluence-information-macro confluence-information-macro-warning"><span class="aui-icon confluence-information-macro-icon"></span><div class="confluence-information-macro-body"><p>Einwirkzeit beachten!</p></div></div>'
+    . '<ul class="inline-task-list"><li class="checked" data-inline-task-id="1">Spender gefüllt</li><li data-inline-task-id="2">Plan aushängen</li></ul>'
+    . '<p><span class="confluence-embedded-file-wrapper"><img class="confluence-embedded-image" src="attachments/300/7.png?width=400" data-image-src="attachments/300/7.png" alt="Bild"></span>'
+    . '<img src="images/icons/emoticons/smile.svg"> <a class="confluence-userlink user-mention" href="https://example.org/wiki/people/1">Anna Muster</a></p>'));
+$z->addFromString('PQM/Flaechen_400.html', cf_seite('Flächen/Böden', $home + ['Hygiene_200.html' => 'Hygiene'], '<table><tbody><tr><th>Was</th><td>Böden</td></tr></tbody></table><p>Zurück zu <a href="Haendedesinfektion_300.html">Hände</a>.</p>'));
+$z->addFromString('PQM/attachments/300/7.png', base64_decode(PNG));
+$z->addFromString('PQM/attachments/300/9.pdf', '%PDF');
+$z->addFromString('PQM/styles/site.css', 'body{}');
+$z->close();
+$roh = (string)file_get_contents("$dir/confluence.zip");
+$kennung = str_repeat('c', 32);
+wirft(fn() => Import::teil(substr($roh, 0, 100), $kennung, 50, strlen($roh), 'anna'), 'Teil an falscher Stelle');
+$teil = intdiv(strlen($roh), 2);
+check(Import::teil(substr($roh, 0, $teil), $kennung, 0, strlen($roh), 'anna') === ['fertig' => false], 'erster Teil');
+check(Import::teil(substr($roh, $teil), $kennung, $teil, strlen($roh), 'anna') === ['fertig' => true], 'letzter Teil');
+wirft(fn() => Import::schritt($kennung, 'ben', 'x.zip', 0, null, [], $anna, true), 'fremde Übertragung');
+$e = Import::schritt($kennung, 'anna', 'export.zip', 0, null, ['QM-Alt'], $anna, true);
+check($e['weiter'] === null && count($e['angelegt']) === 3, 'Confluence: drei Seiten mit Inhalt, „Hygiene“ nur Ordner: ' . json_encode($e, JSON_UNESCAPED_UNICODE));
+check(glob("$dir/tmp/upload-*") === [], 'Übertragung nach dem letzten Schritt gelöscht');
+$titel = array_column($e['angelegt'], 'id', 'titel');
+check(array_keys($titel) === ['Praxis-QM Startseite', 'Händedesinfektion', 'Flächen/Böden'], 'Titel ohne Bereichsnamen, Eltern zuerst: ' . implode('|', array_keys($titel)));
+check(Dokumente::dokument($titel['Praxis-QM Startseite'])['ordner'] === null, 'Startseite des Bereichs auf oberster Ebene');
+$hd = Dokumente::dokument($titel['Händedesinfektion']);
+check(Dokumente::ordner((int)$hd['ordner'])['name'] === 'Hygiene' && Dokumente::ordner((int)$hd['ordner'])['eltern'] === null && $hd['tags'] === ',QM-Alt,', 'Ordner aus den Elternseiten');
+$v = Dokumente::version((int)$hd['entwurf'])['inhalt'];
+check(str_contains($v, '<h2>Wann</h2>') && str_contains($v, '<a href="/qm/dokument/' . $titel['Flächen/Böden'] . '">Flächen</a>') && str_contains($v, 'href="https://example.org/krinko"'), 'Überschrift und Links (auch auf später übernommene Seite): ' . $v);
+check(str_contains($v, '<blockquote>') && str_contains($v, 'Einwirkzeit') && str_contains($v, '<ul class="checkliste"><li class="erledigt">Spender gefüllt</li><li>Plan aushängen</li></ul>'), 'Info-Kasten und Aufgabenliste: ' . $v);
+check(preg_match('#<img src="/qm/bild/[0-9a-f]{64}\.png" alt="Bild">#', $v) === 1 && !str_contains($v, 'smile') && !str_contains($v, 'people') && str_contains($v, 'Anna Muster') && !str_contains($v, '9.pdf') && str_contains($v, ' Plan'), 'Bilder, Smileys, Personen, Anhänge: ' . $v);
+check(str_contains(Dokumente::version((int)Dokumente::dokument($titel['Flächen/Böden'])['entwurf'])['inhalt'], '<a href="/qm/dokument/' . $titel['Händedesinfektion'] . '">Hände</a>'), 'Link auf frühere Seite');
+check(str_contains(implode(' ', $e['hinweise']), '1 Anhänge'), 'Hinweis auf Anhänge: ' . implode(' | ', $e['hinweise']));
+$e = Import::datei($roh, 'export.zip', $hyg, [], $anna);
+check($e['angelegt'] === [] && str_contains(implode(' ', $e['hinweise']), 'schon übernommen'), 'zweite Übernahme überspringt');
+// Schrittweise: ab Eintrag 1 weiter (Plan bleibt zwischen den Schritten)
+Speicher::pdo()->exec("DELETE FROM dokumente WHERE quelle LIKE 'confluence:%'");
+Import::teil($roh, $kennung, 0, strlen($roh), 'anna');
+$plan = null;
+$m = new ReflectionMethod(Import::class, 'bearbeiten');
+$a = $m->invokeArgs(null, [Speicher::ordner('tmp') . '/' . basename(glob("$dir/tmp/upload-*.zip")[0]), &$plan, [], 0, null, [], $anna, false, -1.0]);
+check($a['weiter'] === 1 && count($a['angelegt']) === 1 && $a['gesamt'] === 4, 'ein Eintrag je Schritt bei abgelaufener Frist: ' . json_encode($a, JSON_UNESCAPED_UNICODE));
+$a = $m->invokeArgs(null, [Speicher::ordner('tmp') . '/' . basename(glob("$dir/tmp/upload-*.zip")[0]), &$plan, [], 1, null, [], $anna, false, null]);
+check($a['weiter'] === null && count($a['angelegt']) === 2 && $a['gesamt'] === 5, 'Rest mit nachgetragenen Links: ' . json_encode($a, JSON_UNESCAPED_UNICODE));
+array_map('unlink', glob("$dir/tmp/upload-*"));
+
 // Gerüste, Überblick
 foreach (Gerueste::alle() as $k => $g) check(Html::reinigen($g['inhalt']) !== '' && in_array($g['ordner'], Speicher::ORDNER, true), "Gerüst $k");
 $u = Dokumente::ueberblick();

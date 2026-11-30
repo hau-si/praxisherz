@@ -120,6 +120,19 @@ $o = aufruf($dir, '/qm/import', 'ben', 'schreiben', 'mitarbeiter', null, (string
 $a = json_decode(trim(explode('#CODE', $o)[0]), true);
 check(($a['angelegt'][0]['titel'] ?? '') === 'Muster Beschwerde' && str_contains($o, '#CODE=200'), 'Import über die Seite: ' . $o);
 check(str_contains(aufruf($dir, '/qm/import', 'anna', 'lesen', 'mitarbeiter', null, 'x', ['HTTP_X_KIENZLE_CSRF' => $csrf]), '#CODE=403'), 'Import nur mit „schreiben“');
+// Großes ZIP in Teilen (Confluence-Export), dann Schritt
+$z = new ZipArchive();
+$z->open("$dir/cf.zip", ZipArchive::CREATE);
+$z->addFromString('Q/Ablauf_5.html', '<html><body><ol id="breadcrumbs"><li><a href="index.html">QM</a></li></ol><span id="title-text">QM : Ablauf Empfang</span><div id="main-content"><p>Begrüßen.</p></div></body></html>');
+$z->close();
+$zip = (string)file_get_contents("$dir/cf.zip");
+$u = ['HTTP_X_KIENZLE_CSRF' => $csrf, 'HTTP_X_QM_UPLOAD' => str_repeat('d', 32)];
+$o = aufruf($dir, '/qm/import/teil', 'ben', 'schreiben', 'mitarbeiter', null, $zip, $u + ['HTTP_X_QM_AB' => '0', 'HTTP_X_QM_GROESSE' => (string)strlen($zip)]);
+check(str_contains($o, '"fertig":true') && str_contains($o, '#CODE=200'), 'Teil hochgeladen: ' . $o);
+$o = aufruf($dir, '/qm/import/schritt', 'ben', 'schreiben', 'mitarbeiter', null, '', $u + ['HTTP_X_QM_AB' => '0', 'HTTP_X_QM_PFAD' => 'cf.zip']);
+check(str_contains($o, '"titel":"Ablauf Empfang"') && str_contains($o, '"weiter":null') && glob("$dir/daten/tmp/upload-*") === [], 'Schritt übernimmt die Seite: ' . $o);
+check(str_contains(aufruf($dir, '/qm/import/schritt', 'anna', 'lesen', 'mitarbeiter', null, '', $u), '#CODE=403'), 'Schritt nur mit „schreiben“');
+check(str_contains(aufruf($dir, '/qm/import/teil', 'ben', 'schreiben', 'mitarbeiter', null, 'x', ['HTTP_X_QM_UPLOAD' => str_repeat('d', 32)]), '#CODE=403'), 'Teil nur mit CSRF');
 check(str_contains(aufruf($dir, '/qm/import', 'ben', 'schreiben'), 'Woher bekomme ich Muster?'), 'Importseite');
 
 // Hinweise für die Startseite der Basis (Karte „Mein Überblick“): nur Zahlen, keine Titel
