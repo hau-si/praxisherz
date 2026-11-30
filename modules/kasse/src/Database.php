@@ -13,8 +13,8 @@ final class Database {
     }
     public function migrate(): void {
         $version = (int)$this->pdo->query('PRAGMA user_version')->fetchColumn();
-        if ($version > 24) throw new \RuntimeException('Datenbank ist neuer als die Anwendung.');
-        if ($version === 24) return;
+        if ($version > 25) throw new \RuntimeException('Datenbank ist neuer als die Anwendung.');
+        if ($version === 25) return;
         $this->transaction(function (): void {
             $this->pdo->exec((string)file_get_contents(__DIR__ . '/schema.sql'));
             foreach (['services' => ['category' => "TEXT NOT NULL DEFAULT ''", 'goae_code' => "TEXT NOT NULL DEFAULT ''", 'factor' => "TEXT NOT NULL DEFAULT ''", 'fee_type' => "TEXT NOT NULL DEFAULT 'standard'", 'on_request' => 'INTEGER NOT NULL DEFAULT 0', 'vat' => 'INTEGER NOT NULL DEFAULT 0', 'base_cents' => 'INTEGER NOT NULL DEFAULT 0', 'default_reason' => "TEXT NOT NULL DEFAULT ''", 'signature' => 'INTEGER NOT NULL DEFAULT 0'],
@@ -28,7 +28,7 @@ final class Database {
             }
             // Erst nach dem Ergänzen der Spalten: Index für bereits kassierte T2med-Rechnungen.
             $this->pdo->exec('CREATE INDEX IF NOT EXISTS payment_t2med_invoice ON payments(t2med_invoice)');
-            $this->pdo->exec('PRAGMA user_version=24');
+            $this->pdo->exec('PRAGMA user_version=25');
         });
     }
     public function query(string $sql, array $params = []): \PDOStatement {

@@ -18,7 +18,8 @@ final class InboxOverview {
                 'letter' => Letterxpress::state($row), 'postable' => $status === 'offen' && $row['pdf'] !== null];
         }
         return ['enabled' => (bool)$config->get('invoice_inbox', 'enabled', false), 'letter_enabled' => (bool)$config->get('letterxpress', 'enabled', false), 'letter_mode' => (string)$config->get('letterxpress', 'mode', 'test'), 'max_age_days' => $config->get('invoice_inbox', 'max_age_days', 14),
-            'items' => $items, 'rejected' => (new InboxLog($config->get('app', 'state_dir')))->recent(10)];
+            'items' => $items, 'rejected' => (new InboxLog($config->get('app', 'state_dir')))->recent(10), 'vorlagen' => (new Rechnungsvorlagen($db))->alle(),
+            'vorlage_felder' => Rechnungsvorlagen::FELDER, 'vorlage_pflicht' => Rechnungsvorlagen::PFLICHT];
     }
 
     /** Eingegangene Rechnung löschen. Bezahlte oder gerade kassierte Rechnungen bleiben erhalten. */
