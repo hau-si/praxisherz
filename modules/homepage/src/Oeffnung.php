@@ -98,13 +98,25 @@ final class Oeffnung {
         $heute = Mitteilungen::heute();
         $ende = self::plus($heute, self::TAGE_VORAUS);
         $tage = [];
+        $teilweise = [];   // Tage, die nur stundenweise geschlossen sind (eine ganze Schließung ersetzt sie)
         foreach ((Zeiten::paket($k)['ereignisse'] ?? []) as $e) {
             if (!is_array($e) || !is_string($e['von'] ?? null) || !is_string($e['bis'] ?? null) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $e['von']) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $e['bis'])) continue;
             $sonder = ($e['art'] ?? '') === 'sonder';
             $zeiten = $sonder ? self::fenster(is_array($e['zeiten'] ?? null) ? $e['zeiten'] : []) : [];
             $grund = (string)($e['titel'] ?? '');
+            // Stundenweise Schließung (Basis ab 0.22.0-beta.100): je Tag die verbleibenden Sprechzeiten wie bei einer Sonderöffnung.
+            $offen = !empty($e['stunden']) && is_array($e['offen'] ?? null) ? $e['offen'] : null;
             for ($d = max($e['von'], self::plus($heute, -1)); $d <= $e['bis'] && $d <= $ende; $d = self::plus($d, 1)) {
-                if (isset($tage[$d]) && !$sonder) continue;   // Schließung zuerst; ein Feiertag darin ändert nichts
+                if ($offen !== null) {
+                    if (!isset($offen[$d])) continue;
+                    if (isset($tage[$d]) && $tage[$d]['zeiten'] === [] && !$tage[$d]['feiertag']) continue;   // ganztags geschlossen geht vor
+                    $tage[$d] = ['zeiten' => self::fenster(is_array($offen[$d]) ? $offen[$d] : []), 'grund' => $grund, 'feiertag' => false, 'vertretung' => []];
+                    $teilweise[$d] = true;
+                    continue;
+                }
+                if (isset($tage[$d]) && !$sonder && !isset($teilweise[$d])) continue;   // Schließung zuerst; ein Feiertag darin ändert nichts
+                if (isset($teilweise[$d]) && $sonder) continue;
+                unset($teilweise[$d]);
                 $vertretung = [];
                 foreach (is_array($e['vertretung'] ?? null) ? $e['vertretung'] : [] as $v) {
                     if (!is_array($v) || ($v['von'] ?? '') > $d || ($v['bis'] ?? '') < $d) continue;

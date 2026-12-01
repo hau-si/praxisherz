@@ -740,7 +740,21 @@ def google_inhalt(zeiten: dict, heute=None) -> dict:
         except ValueError:
             continue
         tag = max(von, heute)
+        # Stundenweise Schließung: je Tag die verbleibenden Sprechzeiten (Feld „offen“ der Basis) wie eine Sonderöffnung.
+        teil = e.get('offen') if e.get('stunden') and isinstance(e.get('offen'), dict) else None
         while tag <= min(bis, heute + timedelta(days=GBP_VORAUS)):
+            if teil is not None:
+                rest = teil.get(tag.isoformat())
+                if isinstance(rest, list) and tag not in belegt:
+                    belegt[tag] = 'sonder'
+                    gueltig = [x for x in rest if isinstance(x, str) and re.fullmatch(r'\d{2}:\d{2}-\d{2}:\d{2}', x)][:4]
+                    for f in gueltig:
+                        a, b = f.split('-')
+                        sonder.append({'_tag': tag, 'startDate': _datum(tag), 'openTime': _zeit(a), 'endDate': _datum(tag), 'closeTime': _zeit(b)})
+                    if not gueltig:
+                        sonder.append({'_tag': tag, 'startDate': _datum(tag), 'endDate': _datum(tag), 'closed': True})
+                tag += timedelta(days=1)
+                continue
             offen = e.get('art') == 'sonder'
             if not offen or tag not in belegt:          # Schließung geht vor Sonderöffnung am selben Tag
                 belegt[tag] = 'sonder' if offen else 'zu'

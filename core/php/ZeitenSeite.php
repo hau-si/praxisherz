@@ -18,6 +18,11 @@ final class ZeitenSeite {
     /** @param ?bool $verteilt true = Module haben den aktuellen Stand, false = Verteilung läuft, null = unbekannt (kein Dienst) */
     public function __construct(private Zeiten $z, private string $csrf, private array $nutzer = [], private ?bool $verteilt = null, private bool $google = false, private ?array $googleStand = null) {}
 
+    /** Praxisaushang (Vorlage, automatischer Druck) und die Drucker der Praxis (Praxis → Drucker), von Web::zeitenSeite gesetzt. */
+    public ?Aushang $aushang = null;
+    /** @var list<string> */
+    public array $drucker = [];
+
     private function form(string $aktion, string $inhalt, string $klasse = ''): string {
         return '<form method="post" action="' . self::PFAD . '"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . '>' . V::csrf($this->csrf)
             . '<input type="hidden" name="aktion" value="' . V::h($aktion) . '">' . $inhalt . '</form>';
@@ -32,6 +37,7 @@ final class ZeitenSeite {
         return V::reiter(self::PFAD, 'Kalender', 'st:kalender', $ansicht === '') . V::reiter(self::PFAD . '?ansicht=woche', 'Regelmäßige Zeiten', 'st:zeit', $ansicht === 'woche')
             . V::reiter(self::PFAD . '?ansicht=feiertage', 'Feiertage', 'st:stern', $ansicht === 'feiertage') . V::reiter(self::PFAD . '?ansicht=dienst', 'Bereitschaftsdienst', 'st:dienst', $ansicht === 'dienst')
             . V::reiter(self::PFAD . '?ansicht=praxen', 'Vertretungspraxen', '/verwaltung/benutzer', $ansicht === 'praxen')
+            . V::reiter(self::PFAD . '?ansicht=aushang', 'Aushang', '/verwaltung/drucker', $ansicht === 'aushang')
             . '<a class="button mit-icon" href="' . self::PFAD . '?neu=1">' . V::icon('st:plus') . 'Schließung</a>';
     }
 
@@ -144,15 +150,66 @@ final class ZeitenSeite {
                 . '<div class="zt-reihe">' . $art . V::input('von', 'Von', 'date', $e['von'], 'required') . V::input('bis', 'Bis', 'date', $e['bis']) . '</div>'
                 . V::input('titel', 'Bezeichnung (optional, z. B. Weihnachtsurlaub)', 'text', $e['titel'], 'maxlength="80"')
                 . V::input('zeiten', 'Geöffnet (nur bei Sonderöffnung, z. B. 08:00-12:00)', 'text', $e['zeiten'], 'maxlength="60"')
+                . V::input('stunden', 'Nur stundenweise geschlossen (z. B. 14-18; leer = ganztags; gilt an jedem Tag des Zeitraums)', 'text', (string)($e['stunden'] ?? ''), 'maxlength="60" data-zeiten')
                 . '<h3>Vertretung</h3>' . $vt
                 . V::input('hinweis', 'Zusätzlicher Hinweis für Homepage und Ansage (optional)', 'text', $e['hinweis'], 'maxlength="200"')
-                . $wo . '<p><button>Speichern</button></p>');
+                . $wo . $this->aushangFeld($e, $neu) . '<p><button>Speichern</button></p>');
         if (!$neu) {
             $o .= '<h3>So hört es der Anrufer</h3><blockquote class="zt-ansage">„' . V::h($this->z->ansage($e, $praxen)) . '“</blockquote>'
                 . '<h3>So steht es auf der Homepage</h3><p><strong>' . V::h(Zeiten::titel($e)) . ':</strong> ' . V::h(Zeiten::satz($e)) . '</p>'
                 . $this->form('ereignis-loeschen', '<input type="hidden" name="id" value="' . V::h($e['id']) . '"><button class="danger">Eintrag löschen</button>', 'inline');
         }
         return $o . '</section>';
+    }
+
+    /** Am Eintrag: Knopf „Aushang (PDF)“, wann automatisch gedruckt wird, und der eigene Text für diesen Eintrag (leer = Vorlage). */
+    private function aushangFeld(array $e, bool $neu): string {
+        if ($this->aushang === null || $e['art'] === 'sonder') return '';
+        $s = $this->aushang->einstellungen();
+        $o = '<h3>Aushang</h3>';
+        if (!$neu) {
+            $o .= '<p><a class="button secondary mit-icon" href="' . self::PFAD . '/aushang.pdf?e=' . rawurlencode($e['id']) . '" target="_blank" rel="noopener">' . V::icon('/verwaltung/drucker') . 'Aushang (PDF)</a> ';
+            if ($s['tage'] > 0) {
+                $tag = $e['von'] > Zeiten::heute() ? $this->aushang->drucktag($e, $s['tage']) : null;
+                $gedruckt = isset($s['gedruckt'][$e['id']]);
+                $o .= '<span class="muted small">' . ($gedruckt ? 'Automatisch gedruckt.' : ($tag !== null ? 'Wird am ' . V::h(Zeiten::lang(max($tag, Zeiten::heute()))) . ' automatisch auf „' . V::h($s['drucker']) . '“ gedruckt.' : '')) . '</span>';
+            }
+            $o .= '</p>';
+        }
+        return $o . '<details class="how"' . (trim((string)($e['aushang'] ?? '')) !== '' ? ' open' : '') . '><summary>Eigener Text für diesen Aushang (leer = Vorlage unter „Aushang“)</summary>'
+            . '<textarea name="aushang" rows="8" maxlength="3000" data-platzhalter-ziel>' . V::h((string)($e['aushang'] ?? '')) . '</textarea>'
+            . '<p class="muted small">Platzhalter wie in der Vorlage, z. B. {{zeitraum}} oder {{vertretung}}.</p></details>';
+    }
+
+    /** Reiter „Aushang“: Vorlage mit Platzhaltern, Schriftgröße, automatischer Druck, Vorschau. */
+    public function aushangSeite(?string $fehler, ?array $eingabe): string {
+        if ($this->aushang === null) return '';
+        $s = $eingabe ?? $this->aushang->einstellungen();
+        $chips = '';
+        foreach (Aushang::PLATZHALTER as $p => $was) $chips .= '<button type="button" class="vg-chip" data-einfuegen="{{' . $p . '}}" title="' . V::h($was) . '">{{' . $p . '}}</button> ';
+        $tage = '<option value="0">aus</option>';
+        for ($i = 1; $i <= Aushang::MAX_TAGE; $i++) $tage .= '<option value="' . $i . '"' . ((int)$s['tage'] === $i ? ' selected' : '') . '>' . $i . ' Praxisöffnungstag' . ($i > 1 ? 'e' : '') . ' vorher</option>';
+        $dr = '<option value="">– Drucker wählen –</option>';
+        foreach ($this->drucker as $d) $dr .= '<option value="' . V::h($d) . '"' . ($s['drucker'] === $d ? ' selected' : '') . '>' . V::h($d) . '</option>';
+        $naechste = null;
+        foreach ($this->z->ereignisse() as $e) if (in_array($e['art'], Zeiten::SCHLIESSUNGEN, true) && $e['bis'] >= Zeiten::heute()) { $naechste = $e; break; }
+        return $this->kopf('aushang') . V::error($fehler) . '<div class="zt-grid"><section class="card"><h2>Vorlage für den Praxisaushang</h2>'
+            . '<p class="muted">Gilt für Urlaub, Fortbildung und Schließungen. Kopf mit Praxisname und der Notfallkasten (112, 116 117) stehen immer dabei. '
+            . 'Zeile mit „# “ = große Überschrift, „## “ = Zwischenüberschrift, **so** = fett; {{vertretung}} allein in einer Zeile ergibt Kästen je Vertretungspraxis. '
+            . 'Zeilen, deren Platzhalter leer bleiben, fallen weg.</p>'
+            . $this->form('aushang', '<p class="zt-chips">' . $chips . '</p><textarea name="vorlage" rows="14" maxlength="3000" data-platzhalter-ziel>' . V::h($s['vorlage']) . '</textarea>'
+                . V::checkbox('gross', '1', 'Große Schrift (gut lesbar aus der Ferne)', (bool)$s['gross'])
+                . '<h3>Automatisch drucken</h3><div class="zt-reihe"><label>Wann<select name="tage">' . $tage . '</select></label><label>Drucker<select name="drucker">' . $dr . '</select></label></div>'
+                . '<p class="muted small">Gezählt werden nur Tage mit Sprechzeiten (ohne Feiertage und Schließungen). Gedruckt wird morgens am Drucktag; ein später eingetragener Urlaub am nächsten Morgen. '
+                . 'Ändern sich Zeitraum oder Text, wird erneut gedruckt.' . ($this->drucker ? '' : ' <strong>Noch kein Drucker eingerichtet</strong> (Praxis → Drucker).') . '</p>'
+                . '<p><button>Speichern</button></p>')
+            . (($l = $this->aushang->letzte()) ? '<p class="muted small">Zuletzt automatisch: ' . ($l['ok'] ? '<span class="tag ok">✓</span> ' : '<span class="tag err">Fehler</span> ') . V::h($l['meldung']) . ' (' . V::h(V::date($l['zeit'])) . ')</p>' : '')
+            . '</section><section class="card"><h2>Vorschau</h2>'
+            . ($naechste ? '<p>Mit dem nächsten Eintrag: <strong>' . V::h(Zeiten::titel($naechste)) . '</strong> (' . V::h(Zeiten::spanne($naechste['von'], $naechste['bis'])) . ')</p>'
+                . '<p><a class="button mit-icon" href="' . self::PFAD . '/aushang.pdf?e=' . rawurlencode($naechste['id']) . '" target="_blank" rel="noopener">' . V::icon('/verwaltung/drucker') . 'Aushang (PDF)</a></p>'
+                : '<p class="muted">Noch kein Urlaub und keine Schließung eingetragen. Die Vorschau zeigt ein erfundenes Beispiel.</p>')
+            . '<p><a class="button secondary" href="' . self::PFAD . '/aushang.pdf?e=beispiel" target="_blank" rel="noopener">Beispiel ansehen</a></p>'
+            . '<p class="muted small">Gespeicherte Vorlage; vorher speichern, um Änderungen zu sehen.</p></section></div>';
     }
 
     public function kalenderSeite(array $q, ?string $fehler, ?array $eingabe): string {
@@ -164,7 +221,7 @@ final class ZeitenSeite {
         if (!$gewaehlt && ($tag !== '' || ($q['neu'] ?? '') === '1')) $neu = true;
         if (!$gewaehlt && !$neu) foreach ($this->z->ereignisse() as $e) if ($e['bis'] >= $heute) { $gewaehlt = $e; break; }
         if (!$gewaehlt) $neu = true;
-        $leer = ['id' => '', 'art' => 'urlaub', 'titel' => '', 'von' => $tag !== '' ? $tag : $heute, 'bis' => $tag !== '' ? $tag : '', 'zeiten' => '', 'hinweis' => '',
+        $leer = ['id' => '', 'art' => 'urlaub', 'titel' => '', 'von' => $tag !== '' ? $tag : $heute, 'bis' => $tag !== '' ? $tag : '', 'zeiten' => '', 'stunden' => '', 'aushang' => '', 'hinweis' => '',
             'homepage' => true, 'telefon' => true, 'google' => $this->google, 'vertretung' => []];
         $e = $eingabe ?? ($neu ? $leer : $gewaehlt);
         $monat = preg_match('/^\d{4}-\d{2}$/D', (string)($q['monat'] ?? '')) ? (string)$q['monat'] : substr($tag !== '' ? $tag : ($gewaehlt['von'] ?? $heute), 0, 7);

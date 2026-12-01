@@ -152,5 +152,27 @@ class Zeiten(unittest.TestCase):
         self.assertEqual(sorted(d.name for d in root.iterdir() if not d.name.startswith('.')), ['f' * 32])
 
 
+
+class Stundenweise(unittest.TestCase):
+    """Stundenweise Schließung: je Tag und Zeitraum eine Sonderansage nur in diesen Stunden (ohne Erzeugen der Ansagen)."""
+
+    def test_gewuenscht(self):
+        t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, t, True)
+        code = ('import sys, json\nfrom datetime import date\nfrom importlib.machinery import SourceFileLoader\n'
+                f'z = SourceFileLoader("zeiten_abgleich", {str(MODUL / "lib/zeiten-abgleich")!r}).load_module()\n'
+                'p = json.loads(sys.stdin.read())\n'
+                'print(json.dumps(z.gewuenscht(p, date(2027, 1, 4), {898})))\n')
+        e = {'id': 'e9', 'art': 'fortbildung', 'titel': 'Fortbildung', 'von': '2027-01-04', 'bis': '2027-01-05', 'stunden': ['12:00-18:00', 'kaputt'],
+             'telefon': True, 'ansage': 'Heute ab 12 Uhr geschlossen.'}
+        r = subprocess.run([sys.executable, '-B', '-c', code], input=json.dumps({'ereignisse': [e]}), capture_output=True, text=True,
+                           env={'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t), 'KIENZLE_PROGRAMM': str(MODUL), 'LANG': 'C.UTF-8', 'KIENZLE_PIPER_UMGEBUNG': '1'})
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        soll = sorted(json.loads(r.stdout).values(), key=lambda m: m['valid_from'])
+        self.assertEqual([(m['valid_from'], m['expires_at']) for m in soll],
+                         [('2027-01-04T12:00:00', '2027-01-04T18:00:00'), ('2027-01-05T12:00:00', '2027-01-05T18:00:00')])
+        self.assertTrue(all(m['block_phone_hours'] and m['quelle'] == 'praxisherz-zeiten' for m in soll))
+        self.assertEqual(sorted(m['priority'] for m in soll), [897, 899], 'belegte Priorität ausgelassen, eindeutig je Ansage')
+
 if __name__ == '__main__':
     unittest.main()

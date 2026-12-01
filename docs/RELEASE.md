@@ -1,5 +1,19 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.100
+
+- **Praxisaushang als PDF** (Wunsch des Nutzers, Entwurf B): Praxis → Öffnungszeiten → **Aushang**. Vorlage mit Platzhaltern `{{titel}}`, `{{zeitraum}}`, `{{von}}`, `{{bis}}`,
+  `{{wieder_da}}`, `{{grund}}`, `{{vertretung}}` (Kästen mit Anschrift und Telefon der Vertretungspraxen, je Zeitraum), `{{hinweis}}`, `{{praxis}}`; `#` = Überschrift, `**fett**`;
+  Knöpfe fügen die Platzhalter ein, Vorschau mit der nächsten Schließung. „Große Schrift“ wahlweise. Unten immer der Notfallkasten (112, 116 117). An jeder Schließung
+  „Aushang (PDF)“ und wahlweise ein eigener Text nur für diese Schließung. Eigener kleiner PDF-Schreiber (`core/php/Pdf.php`, Helvetica, ohne fremde Bibliotheken).
+- **Automatischer Druck:** 1 bis 14 **Praxisöffnungstage** vor der Schließung (nur Tage mit Sprechzeiten; Feiertage und andere Schließungen zählen nicht), auf einem
+  gewählten echten Drucker. Dienst `kienzle-aushang.timer` (täglich 07:05 und nach dem Start, als ks-core über `lp`), jede Schließung nur einmal; ändert sich der Zeitraum
+  oder Text, wird neu gedruckt. „Zuletzt automatisch“ zeigt das Ergebnis.
+- **Stundenweise Schließung:** neues Feld „Nur stundenweise geschlossen“ (z. B. `12-18`) bei Urlaub, Fortbildung und Geschlossen. Texte, Ansage und Aushang nennen die
+  Stunden („jeweils von 12:00 bis 18:00 Uhr“), „wieder da“ rechnet mit den verbleibenden Sprechzeiten. Das Paket `zeiten` enthält dazu `stunden` und `offen` (verbleibende
+  Sprechzeiten je Tag); Feiertage bleiben daneben bestehen. Google-Unternehmensprofil: solche Tage als Sonderzeiten mit den verbleibenden Sprechzeiten.
+- Nach dem Update einmal `sudo bash installer/install.sh` (neuer Timer). Nur mit Tests und nachgestelltem `lp` geprüft; **nicht mit echtem Drucker**, nicht auf der VM.
+
 ## 0.22.0-beta.99
 
 - **Neue Voraussetzungen** (Angabe des Nutzers): mindestens 2 Kerne, 4 GB Arbeitsspeicher, 50 GB Festplatte; empfohlen 4 Kerne, 8 GB, 200 GB. Der Installer
