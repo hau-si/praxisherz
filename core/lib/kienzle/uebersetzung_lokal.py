@@ -46,6 +46,11 @@ class Fehler(Exception):
     pass
 
 
+def _bin(name: str) -> str:
+    """Absoluter Pfad: Der Dienst hat nicht immer /usr/sbin im PATH (runuser, useradd, userdel liegen dort)."""
+    return next((f'{d}/{name}' for d in ('/usr/sbin', '/usr/bin', '/sbin', '/bin') if os.path.exists(f'{d}/{name}')), name)
+
+
 def _schreiben(pfad: Path, daten: dict | str, modus: int) -> None:
     pfad.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
     tmp = pfad.with_name('.' + pfad.name + '.neu')
@@ -85,29 +90,32 @@ def auftrag(d: dict) -> str:
         job = {'aktion': 'entfernen'}
     else:
         job = {'aktion': 'einrichten', 'sprachen': sprachen_pruefen(d.get('sprachen', []))}
-    if stand().get('zustand') == 'laeuft_einrichtung' and time.time() - stand().get('zeit', 0) < 3600:
+    if job['aktion'] == 'einrichten' and stand().get('zustand') == 'laeuft_einrichtung' and time.time() - stand().get('zeit', 0) < 3600:
         raise Fehler('Die lokale Übersetzung wird gerade eingerichtet. Bitte warten, bis das fertig ist.')
     _schreiben(AUFTRAG, job, 0o600)
     _stand_setzen(zustand='laeuft_einrichtung' if job['aktion'] == 'einrichten' else 'wird_entfernt', meldung='', sprachen_neu=job.get('sprachen', []))
     if not TROCKEN:
-        subprocess.run(['systemctl', 'start', '--no-block', 'kienzle-uebersetzung-lokal.service'], check=False, timeout=30)
+        subprocess.run([_bin('systemctl'), 'start', '--no-block', 'kienzle-uebersetzung-lokal.service'], check=False, timeout=30)
     return ('Die lokale Übersetzung wird eingerichtet. Das dauert einige Minuten (Programme und Sprachmodelle werden geladen).' if job['aktion'] == 'einrichten'
-            else 'Die lokale Übersetzung wird entfernt.')
+            else 'Die lokale Übersetzung wird deinstalliert (Dienst, Programme, Sprachmodelle und Schlüssel).')
 
 
 def _als_benutzer(befehl: list[str], zeit: int = 1800) -> None:
     if TROCKEN:
         return
     env = {'HOME': str(BASIS), 'PATH': '/usr/bin:/bin', 'PIP_NO_CACHE_DIR': '1', 'PIP_DISABLE_PIP_VERSION_CHECK': '1', 'LANG': 'C.UTF-8'}
-    r = subprocess.run(['runuser', '-u', BENUTZER, '--', *befehl], env=env, capture_output=True, text=True, timeout=zeit, check=False)
+    r = subprocess.run([_bin('runuser'), '-u', BENUTZER, '--', *befehl], env=env, capture_output=True, text=True, timeout=zeit, check=False)
     if r.returncode != 0:
         letzte = (r.stderr or r.stdout).strip().splitlines()[-1:] or ['ohne Meldung']
         raise Fehler(f'{befehl[0].rsplit("/", 1)[-1]} scheiterte: {letzte[0][:200]}')
 
 
-def _system(befehl: list[str]) -> None:
+def _system(befehl: list[str], zeit: int = 120) -> None:
     if not TROCKEN:
-        subprocess.run(befehl, check=True, timeout=120, capture_output=True)
+        r = subprocess.run([_bin(befehl[0]), *befehl[1:]], timeout=zeit, capture_output=True, text=True, check=False, env={**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'})
+        if r.returncode != 0:
+            letzte = (r.stderr or r.stdout).strip().splitlines()[-1:] or ['ohne Meldung']
+            raise Fehler(f'{befehl[0]} scheiterte: {letzte[0][:200]}')
 
 
 def _benutzer() -> None:
@@ -136,6 +144,8 @@ def einrichten(sprachen: list[str]) -> None:
     _benutzer()
     venv = BASIS / 'venv'
     if not (venv / 'bin' / 'python').exists():
+        if not TROCKEN and subprocess.run([PYTHON, '-c', 'import ensurepip'], capture_output=True, timeout=30, check=False).returncode != 0:
+            _system(['apt-get', 'install', '-y', '-q', '--no-install-recommends', 'python3-venv'], 900)   # Ubuntu: venv braucht das Paket
         _als_benutzer([PYTHON, '-m', 'venv', str(venv)], 300)
     _als_benutzer([str(venv / 'bin' / 'pip'), 'install', '--require-hashes', '--no-deps', '-r', str(LOCK)])
     # Sprachmodelle (Internet): fehlende werden geladen, vorhandene aktualisiert.
@@ -160,36 +170,66 @@ def einrichten(sprachen: list[str]) -> None:
 
 
 def entfernen() -> None:
-    _system(['systemctl', 'disable', '--now', DIENST])
-    for teil in ('venv', '.local', '.cache'):
-        p = BASIS / teil
-        if p.is_dir() and not TROCKEN:
-            shutil.rmtree(p)
+    """Deinstallieren: Dienst aus, Programme, Sprachmodelle, Schlüssel und Systembenutzer weg. Fehler einzelner Schritte halten
+    die übrigen nicht auf (auch eine halb fertige Einrichtung lässt sich so entfernen)."""
+    fehler = []
+    for befehl in (['systemctl', 'disable', '--now', DIENST], ['systemctl', 'reset-failed', DIENST]):
+        try:
+            _system(befehl)
+        except (Fehler, OSError, subprocess.SubprocessError) as e:
+            if befehl[1] == 'disable':
+                fehler.append(str(e))
+    if BASIS.is_dir() and not BASIS.is_symlink() and not TROCKEN:
+        shutil.rmtree(BASIS, ignore_errors=True)
+    elif TROCKEN:
+        for teil in ('venv', '.local', '.cache'):
+            if (BASIS / teil).is_dir():
+                shutil.rmtree(BASIS / teil)
     for p in (UMGEBUNG, SCHLUESSEL):
         p.unlink(missing_ok=True)
+    if not TROCKEN:
+        import pwd
+        try:
+            pwd.getpwnam(BENUTZER)
+            _system(['userdel', BENUTZER])
+        except KeyError:
+            pass
+        except (Fehler, OSError, subprocess.SubprocessError) as e:
+            fehler.append(str(e))
+    if fehler:
+        raise Fehler('Nicht ganz entfernt: ' + '; '.join(fehler)[:250])
 
 
 def ausfuehren() -> int:
     """kienzle-uebersetzung-lokal.service: Auftrag abarbeiten, Stand schreiben, Zugänge neu an die Module verteilen."""
+    for _ in range(5):          # ein während des Laufs abgelegter Auftrag (z. B. Deinstallieren) wird gleich mit erledigt
+        if not _auftrag_erledigen():
+            break
+    return 0
+
+
+def _auftrag_erledigen() -> bool:
     try:
         job = json.loads(AUFTRAG.read_text(encoding='utf-8'))
     except (OSError, ValueError):
-        return 0
+        return False
     AUFTRAG.unlink(missing_ok=True)
     try:
         if job.get('aktion') == 'entfernen':
             entfernen()
-            _stand_setzen(zustand='aus', meldung='Lokale Übersetzung entfernt.', sprachen=[], sprachen_neu=[])
+            _stand_setzen(zustand='aus', meldung='Lokale Übersetzung deinstalliert.', sprachen=[], sprachen_neu=[])
         else:
             sprachen = sprachen_pruefen([s for s in job.get('sprachen', []) if s not in IMMER])
             einrichten(sprachen)
+            if AUFTRAG.exists() and 'entfernen' in AUFTRAG.read_text(encoding='utf-8'):
+                return True     # inzwischen deinstallieren gewählt: nicht mehr als bereit melden
             _stand_setzen(zustand='bereit', meldung='Lokale Übersetzung bereit.', sprachen=sprachen, sprachen_neu=[])
     except (Fehler, OSError, subprocess.SubprocessError) as e:
         _stand_setzen(zustand='fehler', meldung=str(e)[:300])
     from . import verbindungen
     config = verbindungen.load()
     verbindungen.view(config, {'hinweise': verbindungen.distribute(config)})
-    return 0
+    return True
 
 
 def fuer_modul() -> dict | None:

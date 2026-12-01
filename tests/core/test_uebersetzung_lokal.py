@@ -74,6 +74,33 @@ class UebersetzungLokal(test_ablage.Verbindungen):
         self.assertEqual((st['zustand'], st['meldung']), ('fehler', 'pip scheiterte: keine Verbindung'))
         self.assertNotIn('uebersetzung_lokal', json.loads((self.t / 'etc/module/zeit.json').read_text()))
 
+    def test_deinstallieren_waehrend_der_einrichtung(self):
+        self.request({'action': 'uebersetzung_lokal', 'daten': {'sprachen': ['tr']}})
+        st = self.request({'action': 'uebersetzung_lokal', 'daten': {'entfernen': True}})
+        self.assertTrue(st['letzte']['ok'], 'Deinstallieren auch während der Einrichtung')
+        self.assertEqual(st['uebersetzung_lokal']['zustand'], 'wird_entfernt')
+        self.lt.ausfuehren()
+        self.assertEqual(json.loads((self.t / 'state-verb/status.json').read_text())['uebersetzung_lokal']['zustand'], 'aus')
+
+    def test_auftrag_waehrend_des_laufs_wird_mit_erledigt(self):
+        self.request({'action': 'uebersetzung_lokal', 'daten': {'sprachen': ['tr']}})
+        echt = self.lt.einrichten
+
+        def einrichten_und_abwaehlen(sprachen):
+            echt(sprachen)
+            self.lt.auftrag({'entfernen': True})
+        with mock.patch.object(self.lt, 'einrichten', side_effect=einrichten_und_abwaehlen):
+            self.lt.ausfuehren()
+        self.assertEqual(self.lt.stand()['zustand'], 'aus')
+        self.assertFalse((self.t / 'etc-lt.key').exists())
+
+    def test_systembefehle_mit_vollem_pfad(self):
+        with mock.patch.object(self.lt.os.path, 'exists', side_effect=lambda p: p == '/usr/sbin/runuser'):
+            self.assertEqual(self.lt._bin('runuser'), '/usr/sbin/runuser')
+        quelle = (ROOT / 'core/lib/kienzle/uebersetzung_lokal.py').read_text()
+        self.assertNotIn("['runuser'", quelle)
+        self.assertIn("_bin(befehl[0])", quelle)
+
     def test_manifest_kennt_die_verbindung(self):
         from kienzle import manifest
         self.assertIn('uebersetzung_lokal', manifest.CONNECTIONS)
