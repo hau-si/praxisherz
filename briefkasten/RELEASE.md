@@ -1,0 +1,8 @@
+# Briefkasten für Fragebögen – Release-Notizen
+
+## 0.1.0-beta.1
+
+- Erste Fassung für das Modul „Fragebogen“: Patientenseite (eine Frage je Bildschirm, Unterschrift, Prüfseite), Verschlüsselung im Browser,
+  Prüfung des Schlüsselabdrucks aus dem Link, SMS-Code (höchstens 5 Versuche), Spamschutz ohne fremde Dienste (Ticket, Mindestzeit, Rechenaufgabe, Fangfeld,
+  Bremse je Anschluss nur als Prüfwert), Abgleich mit dem Praxisserver (HMAC, jede Unterschrift nur einmal), Einrichtung im Browser über `daten/einrichtung.txt`.
+- Mit Tests geprüft (`php -S`, Node, Chromium); nicht auf einem echten Webspace.

@@ -107,3 +107,6 @@ file_put_contents("$ziel/verbindungen/homepage.json", json_encode($hpVerb, JSON_
 
 // Tasks: Aufgabenlisten, Wochenplan und Gerätebuch
 require __DIR__ . '/init-tasks.php';
+
+// Fragebogen: Einladungen in allen Zuständen
+require __DIR__ . '/init-fragebogen.php';

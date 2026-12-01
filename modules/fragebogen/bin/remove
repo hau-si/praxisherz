@@ -1,0 +1,3 @@
+#!/bin/sh
+# Haken „remove“ des Moduls fragebogen (läuft als ks-fragebogen).
+exec /usr/bin/php "$(dirname "$0")/../lib/haken.php" remove

@@ -1,0 +1,120 @@
+<?php
+declare(strict_types=1);
+// Modul Fragebogen: Einstieg public/index.php je Route in einem eigenen PHP-Prozess (Kopfzeilen der Basis nachgestellt, open_basedir wie im Betrieb).
+// Ohne Briefkasten; der Weg über den Briefkasten steht in tests/fragebogen.php. Nur erfundene Daten.
+function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+$dir = sys_get_temp_dir() . '/fragebogen-seiten-' . bin2hex(random_bytes(4));
+foreach (['daten', 'schluessel', 'verbindungen', 'ausgang'] as $d) mkdir("$dir/$d", 0700, true);
+register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
+file_put_contents("$dir/schluessel/fragebogen.key", bin2hex(random_bytes(32)));
+file_put_contents("$dir/verbindungen/fragebogen.json", json_encode(['nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => true, 'mail' => true]]));
+define('BASEDIR', implode(':', [realpath($dir) . '/', dirname(__DIR__, 3) . '/', '/usr/bin/', '/tmp/']));
+const CSRF = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+
+/** Ruft eine Seite auf; Ausgabe mit „#CODE=…“ und „#ORT=…“ (Weiterleitung) am Ende. */
+function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'mitarbeiter', ?array $post = null, array $kopf = [], ?string $roh = null): string {
+    $server = $kopf + ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post !== null || $roh !== null ? 'POST' : 'GET', 'KIENZLE_PFAD' => '/fragebogen', 'KIENZLE_BENUTZER' => 'anna',
+        'KIENZLE_NAME' => 'Anna%20Muster', 'KIENZLE_ROLLE' => $rolle, 'KIENZLE_RECHTE' => $rechte, 'KIENZLE_CSRF' => CSRF, 'HTTP_HOST' => 'praxis.example.org',
+        'KIENZLE_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))];
+    $get = [];
+    parse_str((string)parse_url($uri, PHP_URL_QUERY), $get);
+    $code = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', true) . '; $_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . ';'
+        . ' $GLOBALS["fb_test_modul"] = new KienzleModul("fragebogen", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
+        . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["fb_ort"] ?? ""); });'
+        . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
+    $env = ['KIENZLE_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin'];
+    $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
+    if ($roh !== null) fwrite($pipes[0], $roh);
+    fclose($pipes[0]);
+    $out = (string)stream_get_contents($pipes[1]);
+    $err = (string)stream_get_contents($pipes[2]);
+    proc_close($p);
+    check($err === '', "$uri: PHP-Meldung: $err");
+    return $out;
+}
+function db(string $dir): PDO { return new PDO('sqlite:' . $dir . '/daten/fragebogen.db', null, null, [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]); }
+function ort(string $o): string { return preg_match('/#ORT=(.*)$/', $o, $m) ? $m[1] : ''; }
+$post = static fn(array $d) => $d + ['kienzle-csrf' => CSRF];
+
+// Zugang
+check(str_contains(aufruf($dir, '/fragebogen/', ''), '#CODE=403'), 'ohne Recht kein Zugang');
+$o = aufruf($dir, '/fragebogen/', 'einladen,lesen');
+check(str_contains($o, '#CODE=200') && str_contains($o, '<h1>Fragebogen</h1>') && str_contains($o, 'Neuen Fragebogen schicken') && str_contains($o, 'Der Briefkasten ist noch nicht verbunden'), 'Startseite');
+check(str_contains($o, 'Aufnahmebogen') && !str_contains($o, 'CAT-Test (COPD)</b>') && !str_contains($o, 'href="/fragebogen/einstellungen"') && !str_contains($o, 'href="/fragebogen/vorlagen"'), 'Muster, CAT aus, keine Einstellungen/Vorlagen für die MFA');
+check(!str_contains($o, ' style="'), 'keine Inline-Stile (CSP)');
+check(str_contains(aufruf($dir, '/fragebogen/einstellungen', 'einladen,lesen'), '#CODE=403'), 'Einstellungen nur für Admins');
+check(str_contains(aufruf($dir, '/fragebogen/vorlagen', 'einladen,lesen'), '#CODE=403'), 'Vorlagen nur mit Recht');
+check(str_contains(aufruf($dir, '/fragebogen/', 'vorlagen'), '#CODE=303'), 'nur Vorlagen: weiter zu den Vorlagen');
+$o = aufruf($dir, '/fragebogen/', 'einladen');
+check(!str_contains($o, '>Ausgefüllt') && str_contains($o, '>Verschickt'), 'ohne „lesen“ keine Antworten');
+
+// Einladen (ohne Briefkasten: angelegt, aber nicht verschickt)
+$bogen = (int)db($dir)->query("SELECT id FROM boegen WHERE muster = 'aufnahme'")->fetchColumn();
+check(str_contains(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', ['aktion' => 'einladen', 'bogen' => (string)$bogen]), '#CODE=403'), 'POST ohne CSRF');
+check(str_contains(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$bogen]), ['HTTP_SEC_FETCH_SITE' => 'cross-site']), '#CODE=403'), 'POST von fremder Seite');
+$o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$bogen, 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01']));
+check(str_contains(ort($o), 'fehler=') && (int)db($dir)->query('SELECT COUNT(*) FROM einladungen')->fetchColumn() === 0, 'Einladen ohne Recht');
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$bogen, 'name' => 'Max Mustermann', 'geburtsdatum' => '', 'weg' => 'qr']));
+check(str_contains(urldecode(ort($o)), 'Geburtsdatum'), 'Geburtsdatum Pflicht');
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$bogen, 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'weg' => 'sms']));
+check(str_contains(urldecode(ort($o)), 'Handynummer'), 'SMS ohne Nummer');
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$bogen, 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'telefon' => '0170 1234567', 'weg' => 'qr']));
+$e = db($dir)->query('SELECT * FROM einladungen')->fetch();
+check($e && $e['status'] === 'neu' && $e['name'] === 'Max Mustermann' && str_contains(ort($o), 'reiter=verschickt&id=' . $e['id']) && str_contains(ort($o), 'ok=eingeladen'), 'Einladung angelegt');
+$o = aufruf($dir, '/fragebogen/?reiter=verschickt&id=' . $e['id'], 'einladen');
+check(str_contains($o, 'Max Mustermann') && str_contains($o, 'wird übertragen') && str_contains($o, 'Zurückziehen'), 'offene Einladung');
+check(str_contains(aufruf($dir, '/fragebogen/druck/' . $e['id'], 'einladen'), '#CODE=404'), 'Bon erst mit Briefkasten');
+check(str_contains(aufruf($dir, '/fragebogen/pdf/' . $e['id'], 'einladen'), '#CODE=403'), 'PDF nur mit „lesen“');
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'zurueckziehen', 'id' => $e['id']]));
+check(str_contains(ort($o), 'ok=zurueck') && db($dir)->query('SELECT status FROM einladungen')->fetchColumn() === 'zurueckgezogen', 'zurückgezogen');
+
+// Briefkasten eintragen (nicht erreichbar): gespeichert, Prüfung scheitert
+$o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'briefkasten', 'url' => 'https://192.0.2.1', 'schluessel' => 'zu-kurz']));
+check(str_contains(urldecode(ort($o)), 'Format'), 'Schlüssel geprüft');
+$o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'einstellungen', 'faktor' => 'waehlen', 'link_tage' => '10', 'behalten_tage' => '60', 'abgelaufen_tage' => '20']));
+check(str_contains(ort($o), 'ok=einst'), 'Einstellungen gespeichert');
+$o = aufruf($dir, '/fragebogen/', 'einladen,lesen');
+check(str_contains($o, 'Zusätzlich einen Code per SMS verlangen') && str_contains($o, 'Gültig 10 Tage'), 'Einstellungen wirken im Formular');
+
+// Vorlagen: speichern, Fehler, Export, Import, löschen
+$daten = json_encode(['bausteine' => [['id' => 'a', 'typ' => 'janein', 'frage' => 'Rauchen Sie?', 'pflicht' => true], ['id' => 'b', 'typ' => 'text', 'frage' => 'Wie viel?', 'wenn' => ['id' => 'a', 'wert' => 'ja']]]]);
+$o = aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-speichern', 'id' => '0', 'titel' => 'Raucherbogen', 'kurz' => '', 'aktiv' => '1', 'daten' => $daten, 'wertung' => '1', 'stufen' => "0: wenig\n5: viel"]));
+check(str_contains(ort($o), 'ok=bogen'), 'Bogen gespeichert');
+$neu = db($dir)->query("SELECT * FROM boegen WHERE titel = 'Raucherbogen'")->fetch();
+check($neu && json_decode($neu['daten'], true)['wertung']['stufen'][1] === ['ab' => 5, 'text' => 'viel'], 'Stufen übernommen');
+$o = aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-speichern', 'id' => '0', 'titel' => 'Leer', 'daten' => '{"bausteine":[]}']));
+check(str_contains(ort($o), 'neu=1') && str_contains(urldecode(ort($o)), 'mindestens einen'), 'leerer Bogen abgelehnt');
+$o = aufruf($dir, '/fragebogen/vorlagen?id=' . $neu['id'], 'vorlagen');
+check(str_contains($o, 'id="fb-daten"') && str_contains($o, 'Rauchen Sie?') && str_contains($o, 'value="Raucherbogen"'), 'Editor');
+$export = explode("\n#CODE", aufruf($dir, '/fragebogen/vorlagen/export?id=' . $neu['id'], 'vorlagen'))[0];
+check(json_decode($export, true)['format'] === 'praxisherz-fragebogen', 'Export');
+$o = aufruf($dir, '/fragebogen/vorlagen/import', 'vorlagen', 'mitarbeiter', null, ['HTTP_X_KIENZLE_CSRF' => CSRF], $export);
+check(str_contains($o, '"ok":true') && (int)db($dir)->query("SELECT COUNT(*) FROM boegen WHERE titel = 'Raucherbogen' AND aktiv = 0")->fetchColumn() === 1, 'Import (ausgeschaltet)');
+check(str_contains(aufruf($dir, '/fragebogen/vorlagen/import', 'vorlagen', 'mitarbeiter', null, ['HTTP_X_KIENZLE_CSRF' => CSRF], '{"x":1}'), '#CODE=422'), 'fremde Datei abgelehnt');
+check(str_contains(aufruf($dir, '/fragebogen/vorlagen/import', 'vorlagen', 'mitarbeiter', null, [], $export), '#CODE=403'), 'Import ohne CSRF');
+$o = aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-loeschen', 'id' => (string)$neu['id']]));
+check(str_contains(ort($o), 'ok=bogen-weg'), 'Bogen gelöscht');
+
+// Start aus T2med, Hinweise, Ablegen ohne T2med
+$pdo = db($dir);
+$pdo->prepare('INSERT INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute(['ctx1', json_encode(['pid' => 'p1', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'telefon' => '', 'email' => '']), 'v1:x', time() + 600]);
+$pdo->prepare('INSERT INTO starts (hash, kontext, bis) VALUES (?, ?, ?)')->execute([hash('sha256', str_repeat('a', 64)), 'ctx1', time() + 60]);
+$o = aufruf($dir, '/fragebogen/start-einloesen', 'einladen', 'mitarbeiter', $post(['code' => str_repeat('a', 64)]));
+check(str_contains($o, '"kontext":"ctx1"') && str_contains($o, 'Max Mustermann'), 'Startcode eingelöst');
+check(str_contains(aufruf($dir, '/fragebogen/start-einloesen', 'einladen', 'mitarbeiter', $post(['code' => str_repeat('a', 64)])), '#CODE=410'), 'nur einmal');
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$bogen, 'kontext' => 'ctx1', 'name' => 'Gefälscht', 'geburtsdatum' => '2000-01-01', 'weg' => 'qr']));
+check((string)$pdo->query("SELECT name || '|' || pid FROM einladungen WHERE status = 'neu'")->fetchColumn() === 'Max Mustermann|p1', 'Patient aus dem T2med-Kontext, nicht aus dem Formular');
+$id = (string)$pdo->query("SELECT id FROM einladungen WHERE status = 'neu'")->fetchColumn();
+$pdo->prepare("UPDATE einladungen SET status = 'ausgefuellt', ausgefuellt = ?, geb_ok = 0 WHERE id = ?")->execute([time(), $id]);
+$h = json_decode(explode("\n#CODE", aufruf($dir, '/fragebogen/hinweise', 'lesen'))[0], true)['hinweise'];
+check(count($h) === 1 && $h[0]['zahl'] === 1 && !str_contains(json_encode($h), 'Muster'), 'Hinweis ohne Namen');
+check(json_decode(explode("\n#CODE", aufruf($dir, '/fragebogen/hinweise', 'einladen'))[0], true)['hinweise'] === [], 'Hinweis nur mit „lesen“');
+$o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'ablegen', 'id' => $id, 'kontext' => 'ctx1']));
+check(str_contains(urldecode(ort($o)), 'Geburtsdatum passt nicht'), 'Ablegen gesperrt bei falschem Geburtsdatum');
+aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'freigeben', 'id' => $id]));
+$o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'ablegen', 'id' => $id, 'kontext' => 'gibtsnicht']));
+check(str_contains(urldecode(ort($o)), 'in T2med öffnen'), 'Ablegen nur mit T2med-Kontext');
+$o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $id, 'lesen');
+check(str_contains($o, 'Geburtsdatum geprüft') && str_contains($o, 'data-fb-ablegen data-pid="p1"'), 'Ansicht nach Freigabe');
+
+echo "Fragebogen-Seiten: alle Tests bestanden\n";

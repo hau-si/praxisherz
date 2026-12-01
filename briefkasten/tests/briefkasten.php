@@ -1,0 +1,86 @@
+<?php
+declare(strict_types=1);
+// Tests des Briefkastens ohne Webspace:  php briefkasten/tests/briefkasten.php
+// Der ganze Weg mit dem Modul (Einladung, Verschlüsselung im Browser, Abholen) steht in modules/fragebogen/tests/fragebogen.php.
+namespace Praxisherz\Briefkasten;
+
+require __DIR__ . '/../src/Briefkasten.php';
+require __DIR__ . '/../src/Einrichtung.php';
+
+function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+$dir = sys_get_temp_dir() . '/briefkasten-test-' . bin2hex(random_bytes(4));
+mkdir("$dir/daten", 0700, true);
+$server = null;
+register_shutdown_function(static function () use ($dir, &$server) { if (is_resource($server)) { proc_terminate($server); proc_close($server); } exec('rm -r ' . escapeshellarg($dir)); });
+
+// ---- Klasse direkt -----------------------------------------------------------------------------------------------------
+$config = ['geheim' => str_repeat('1', 64), 'ticket' => str_repeat('2', 64), 'salz' => str_repeat('3', 32)];
+$bk = new Briefkasten("$dir/daten/t.sqlite", $config);
+check((fileperms("$dir/daten/t.sqlite") & 0777) === 0600, 'Datenbank nur für den Eigentümer');
+$key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+$spki = base64_encode((string)base64_decode((string)preg_replace('/-----[A-Z ]+-----|\s+/', '', openssl_pkey_get_details($key)['key'])));
+$jetzt = time();
+$einl = static fn(string $id, int $ablauf, string $sms = '') => ['id' => $id, 'ablauf' => $ablauf, 'schluessel' => $spki, 'sms' => $sms, 'inhalt' => ['praxis' => 'Praxis Beispiel', 'titel' => 'Test', 'bogen' => ['bausteine' => []]]];
+$a = str_repeat('A', 22);
+$b = str_repeat('B', 22);
+foreach ([[['id' => 'kurz'] + $einl($a, $jetzt + 99)], [$einl($a, $jetzt - 1)], [$einl($a, $jetzt + 200 * 86400)], [['schluessel' => 'xyz'] + $einl($a, $jetzt + 99)], [$einl($a, $jetzt + 99, 'klartext')]] as $falsch) {
+    try { $bk->abgleich(['neu' => $falsch], $jetzt); check(false, 'ungültige Einladung angenommen: ' . json_encode($falsch)); } catch (Fehler) {}
+}
+$r = $bk->abgleich(['neu' => [$einl($a, $jetzt + 100), $einl($b, $jetzt + 100, password_hash('123456', PASSWORD_BCRYPT))]], $jetzt);
+check($r['offen'] === [$a, $b] && $r['antworten'] === [], 'zwei Einladungen offen');
+[$code, $j] = $bk->oeffnen($a, '', $jetzt);
+check($code === 200 && $j['titel'] === 'Test' && $j['bits'] === Briefkasten::BITS && str_contains($j['ticket'], ".$a."), 'öffnen ohne Code');
+[$code, $j] = $bk->oeffnen($b, '', $jetzt);
+check($code === 403 && $j['sms'] === true && !isset($j['bogen']), 'Code verlangt');
+for ($i = 0; $i < 4; $i++) $bk->oeffnen($b, '000000', $jetzt);
+[$code, $j] = $bk->oeffnen($b, '000001', $jetzt);
+check($code === 423, 'nach fünf falschen Codes gesperrt');
+[$code] = $bk->oeffnen($b, '123456', $jetzt);
+check($code === 423, 'auch der richtige Code hilft dann nicht mehr');
+[$code] = $bk->oeffnen(str_repeat('C', 22), '', $jetzt);
+check($code === 404, 'unbekannt');
+[$code] = $bk->oeffnen($a, '', $jetzt + 101);
+check($code === 404, 'abgelaufen');
+$bk->aufraeumen($jetzt + 101);
+check($bk->abgleich([], $jetzt + 101)['offen'] === [], 'abgelaufene gelöscht');
+check(Briefkasten::powOk('t', '0', 0) && !Briefkasten::powOk('t', 'x', 1), 'Rechenaufgabe');
+check(!$bk->erlaubt('n', 0, 10, $jetzt) && $bk->erlaubt('n', 1, 10, $jetzt), 'Bremse');
+check(strlen($bk->anschluss('192.0.2.10')) === 20 && $bk->anschluss('192.0.2.10') !== $bk->anschluss('192.0.2.11'), 'Anschluss nur als Prüfwert');
+
+// ---- Über den Webserver ----------------------------------------------------------------------------------------------------
+$port = random_int(20000, 45000);
+$server = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", dirname(__DIR__) . '/public/index.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $rohr, dirname(__DIR__) . '/public',
+    ['BRIEFKASTEN_DATEN' => "$dir/daten", 'BRIEFKASTEN_TEST' => '1', 'PATH' => '/usr/bin:/bin']);
+for ($i = 0; $i < 50; $i++) { if (@fsockopen('127.0.0.1', $port)) break; usleep(100000); }
+function holen(int $port, string $pfad, ?array $post = null, bool $json = true): array {
+    $c = curl_init("http://127.0.0.1:$port$pfad");
+    curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true] + ($post !== null ? [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $json ? json_encode($post) : http_build_query($post),
+        CURLOPT_HTTPHEADER => [$json ? 'Content-Type: application/json' : 'Content-Type: application/x-www-form-urlencoded']] : []));
+    $roh = (string)curl_exec($c);
+    $n = (int)curl_getinfo($c, CURLINFO_HEADER_SIZE);
+    return [(int)curl_getinfo($c, CURLINFO_RESPONSE_CODE), substr($roh, 0, $n), substr($roh, $n)];
+}
+[$code, , $body] = holen($port, '/');
+check($code === 503 && str_contains($body, 'noch nicht eingerichtet'), 'ohne Einrichtung');
+[$code] = holen($port, '/einrichten');
+check($code === 404, '/einrichten nur mit Datei');
+file_put_contents("$dir/daten/einrichtung.txt", "\xEF\xBB\xBFgeheimer-code-123\n");
+[$code, , $body] = holen($port, '/einrichten', ['code' => 'falsch'], false);
+check($code === 200 && str_contains($body, 'stimmt nicht (Versuch 1 von 10)'), 'falscher Einrichtungscode');
+[$code, , $body] = holen($port, '/einrichten', ['code' => 'geheimer-code-123'], false);
+check($code === 200 && preg_match('#<pre class="schluessel">([0-9a-f]{64})</pre>#', $body, $m) === 1 && !is_file("$dir/daten/einrichtung.txt"), 'eingerichtet, Schlüssel einmal angezeigt');
+$cfg = require "$dir/daten/config.php";
+check($cfg['geheim'] === $m[1] && (fileperms("$dir/daten/config.php") & 0777) === 0600, 'Einstellungen geschützt');
+[$code, $kopf, $body] = holen($port, '/');
+check($code === 200 && str_contains($body, 'Praxisherz-Briefkasten ' . trim((string)file_get_contents(dirname(__DIR__) . '/VERSION'))) && str_contains($kopf, 'Content-Security-Policy'), 'Startseite mit Fassung');
+[$code, $kopf, $body] = holen($port, '/f/' . str_repeat('D', 22));
+check($code === 200 && str_contains($kopf, "script-src 'self'") && str_contains($kopf, 'no-referrer') && str_contains($body, 'formular.js'), 'Formularseite mit strenger CSP');
+[$code] = holen($port, '/f/kurz');
+check($code === 404, 'ungültige Kennung');
+[$code] = holen($port, '/f/' . str_repeat('D', 22) . '/oeffnen', ['code' => ''], false);
+check($code === 415, 'nur JSON');
+[$code] = holen($port, '/v1/abgleich', ['zeit' => time()]);
+check($code === 403, 'Abgleich ohne Unterschrift');
+check(is_file(dirname(__DIR__) . '/daten/.htaccess') && is_file(dirname(__DIR__) . '/src/.htaccess') && str_contains((string)file_get_contents(dirname(__DIR__) . '/daten/.gitignore'), '*'), 'daten und src gesperrt');
+
+echo "Briefkasten: alle Tests bestanden\n";

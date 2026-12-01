@@ -34,7 +34,7 @@ else
 fi
 
 step 'PHP: Syntax'
-for f in core/php/*.php core/php/modul/*.php core/public/*.php lizenzserver/*.php lizenzserver/src/*.php lizenzserver/public/*.php lizenzserver/download/*.php lizenzserver/tests/*.php core/bin/kienzle-admin core/bin/kienzle-tresor core/bin/kienzle-aushang tests/php/*.php \
+for f in core/php/*.php core/php/modul/*.php core/public/*.php lizenzserver/*.php lizenzserver/src/*.php lizenzserver/public/*.php lizenzserver/download/*.php lizenzserver/tests/*.php briefkasten/src/*.php briefkasten/public/*.php briefkasten/tests/*.php core/bin/kienzle-admin core/bin/kienzle-tresor core/bin/kienzle-aushang tests/php/*.php \
          modules/*/src/*.php modules/*/seiten/*.php modules/*/public/*.php modules/*/tests/*.php modules/*/lib/*.php; do
   [ -f "$f" ] || continue
   php -l "$f" >/dev/null || { php -l "$f"; exit 1; }
@@ -57,7 +57,7 @@ python3 -B -m unittest discover -s tests/core
 
 if command -v node >/dev/null; then
   step 'JavaScript: Syntax'
-  for f in core/public/assets/core.js modules/*/public/assets/*.js; do node --check "$f"; done
+  for f in core/public/assets/core.js modules/*/public/assets/*.js briefkasten/public/*.js; do node --check "$f"; done
   echo 'in Ordnung'
 fi
 
@@ -119,6 +119,16 @@ php modules/qm/tests/qm.php
 php modules/qm/tests/seiten.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/qm/module.toml | head -1)" modules/qm/VERSION || { echo 'modules/qm/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/qm/bin/*; do sh -n "$h"; done
+
+step 'Briefkasten (briefkasten/tests)'
+php briefkasten/tests/briefkasten.php
+grep -Eq "^## $(cat briefkasten/VERSION)\$" briefkasten/RELEASE.md || { echo 'briefkasten/RELEASE.md: Abschnitt für die Version fehlt'; exit 1; }
+
+step 'Modul Fragebogen (modules/fragebogen/tests)'
+if command -v node >/dev/null; then php modules/fragebogen/tests/fragebogen.php; else echo 'node fehlt – Test mit Verschlüsselung im Browser übersprungen.'; fi
+php modules/fragebogen/tests/seiten.php
+grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/fragebogen/module.toml | head -1)" modules/fragebogen/VERSION || { echo 'modules/fragebogen/VERSION passt nicht zu module.toml'; exit 1; }
+for h in modules/fragebogen/bin/*; do sh -n "$h"; done
 
 step 'Modul Tasks (modules/tasks/tests)'
 php modules/tasks/tests/tasks.php

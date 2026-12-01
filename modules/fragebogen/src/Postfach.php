@@ -1,0 +1,105 @@
+<?php
+declare(strict_types=1);
+namespace KienzleFragebogen;
+
+/**
+ * Verbindung zum Briefkasten auf der Subdomain der Praxis (Ordner briefkasten/ im Repository). Der Praxisserver ruft nur hinaus
+ * (POST /v1/abgleich, HMAC-SHA256 über „Zeit\nKörper“ mit dem Verbindungsschlüssel); der Briefkasten erreicht den Server nie.
+ */
+final class Postfach {
+    public static function adresse(): string { return Speicher::wert('bk_url'); }
+    public static function eingerichtet(): bool { return self::adresse() !== '' && Speicher::wert('bk_schluessel') !== ''; }
+
+    /** https://name[:port][/pfad] ohne Zugangsdaten, Abfrage oder Anker (http nur für 127.0.0.1 in Tests). */
+    public static function adressePruefen(string $url): string {
+        $url = trim($url);
+        if ($url !== '' && !preg_match('#^[a-z]+://#i', $url)) $url = 'https://' . $url;
+        $t = parse_url($url);
+        $host = strtolower((string)($t['host'] ?? ''));
+        if (!is_array($t) || $host === '' || isset($t['user']) || isset($t['pass']) || isset($t['query']) || isset($t['fragment']) || strlen($url) > 200 || !preg_match('/^[a-z0-9.-]+$/', $host)) {
+            throw new \InvalidArgumentException('Bitte die Adresse des Briefkastens eintragen, z. B. https://fragebogen.praxis-beispiel.example.org');
+        }
+        $schema = strtolower((string)$t['scheme']);
+        if ($schema !== 'https' && !($schema === 'http' && $host === '127.0.0.1')) throw new \InvalidArgumentException('Der Briefkasten muss mit https:// erreichbar sein.');
+        $pfad = rtrim((string)($t['path'] ?? ''), '/');
+        if (!preg_match('#^[A-Za-z0-9/_.~-]*$#D', $pfad) || str_contains($pfad, '..')) throw new \InvalidArgumentException('Der Pfad der Adresse enthält ungültige Zeichen.');
+        return $schema . '://' . $host . (isset($t['port']) ? ':' . (int)$t['port'] : '') . $pfad;
+    }
+
+    public static function einrichten(\KienzleModul $k, string $url, string $schluessel): void {
+        $url = self::adressePruefen($url);
+        $schluessel = strtolower(trim($schluessel));
+        if ($schluessel !== '' && !preg_match('/^[0-9a-f]{64}$/D', $schluessel)) throw new \InvalidArgumentException('Der Verbindungsschlüssel hat nicht das richtige Format (64 Zeichen 0–9 und a–f).');
+        if ($schluessel === '' && Speicher::wert('bk_schluessel') === '') throw new \InvalidArgumentException('Bitte den Verbindungsschlüssel aus der Einrichtung des Briefkastens eintragen.');
+        Speicher::setzen('bk_url', $url);
+        if ($schluessel !== '') Speicher::setzen('bk_schluessel', $k->verschluesseln($schluessel, 'briefkasten'));
+    }
+
+    public static function trennen(): void {
+        Speicher::setzen('bk_url', '');
+        Speicher::setzen('bk_schluessel', '');
+    }
+
+    /**
+     * Ein Abgleich. @return array{0:bool,1:array,2:string} Erfolg, Antwort, Meldung (ohne Inhalte)
+     */
+    public static function abgleich(\KienzleModul $k, array $daten): array {
+        if (!self::eingerichtet()) return [false, [], 'Der Briefkasten ist noch nicht eingerichtet (Fragebogen → Einstellungen).'];
+        try {
+            $geheim = $k->entschluesseln(Speicher::wert('bk_schluessel'), 'briefkasten');
+        } catch (\Throwable) {
+            return [false, [], 'Der gespeicherte Verbindungsschlüssel ist nicht lesbar. Bitte unter Einstellungen neu eintragen.'];
+        }
+        $zeit = time();
+        // Zufallswert: zwei gleiche Abgleiche in derselben Sekunde ergeben verschiedene Unterschriften (der Briefkasten nimmt jede nur einmal an).
+        $koerper = (string)json_encode(['zeit' => $zeit, 'nonce' => bin2hex(random_bytes(8))] + $daten, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $roh = '';
+        $zuGross = false;
+        $c = curl_init(self::adresse() . '/v1/abgleich');
+        curl_setopt_array($c, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $koerper, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_TIMEOUT => 40, CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | CURLPROTO_HTTP, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2, CURLOPT_USERAGENT => 'Praxisherz-Fragebogen',
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8', 'X-Praxisherz-Zeit: ' . $zeit, 'X-Praxisherz-Signatur: ' . hash_hmac('sha256', $zeit . "\n" . $koerper, $geheim)],
+            CURLOPT_WRITEFUNCTION => static function ($ch, string $teil) use (&$roh, &$zuGross): int {
+                if (strlen($roh) + strlen($teil) > 16 * 1024 * 1024) { $zuGross = true; return 0; }
+                $roh .= $teil;
+                return strlen($teil);
+            }]);
+        curl_exec($c);
+        $code = (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE);
+        $fehler = curl_error($c);
+        $c = null;
+        $j = json_decode($roh, true);
+        if ($code === 200 && is_array($j) && ($j['ok'] ?? false) === true) return [true, $j, ''];
+        $grund = is_array($j) && is_string($j['fehler'] ?? null) ? mb_substr($j['fehler'], 0, 160) : '';
+        return [false, [], match (true) {
+            $zuGross => 'Die Antwort des Briefkastens war zu groß.',
+            $code === 0 => 'Der Briefkasten ist nicht erreichbar' . ($fehler !== '' ? ' (' . mb_substr($fehler, 0, 120) . ')' : '') . '.',
+            $code >= 300 && $code < 400 => 'Der Briefkasten leitet weiter. Bitte die genaue Adresse eintragen (mit https://, ggf. mit /index.php).',
+            $code === 403 => 'Der Briefkasten lehnt ab: ' . ($grund ?: 'Verbindungsschlüssel stimmt nicht') . '.',
+            $code === 404 => 'Unter dieser Adresse antwortet kein Briefkasten. Bitte die Adresse prüfen (ohne Umschreiberegeln: …/index.php).',
+            $code === 503 => 'Der Briefkasten ist noch nicht eingerichtet (Seite /einrichten).',
+            default => 'Der Briefkasten antwortete mit Fehler ' . $code . ($grund !== '' ? ': ' . $grund : '') . '.',
+        }];
+    }
+
+    /** Letzter Abgleich: ['zeit','ok','meldung'] oder null. */
+    public static function stand(): ?array {
+        $s = json_decode(Speicher::wert('bk_stand'), true);
+        return is_array($s) && isset($s['zeit'], $s['ok']) ? $s : null;
+    }
+
+    public static function festhalten(bool $ok, string $meldung, int $neu = 0): array {
+        $s = ['zeit' => time(), 'ok' => $ok, 'meldung' => $meldung, 'neu' => $neu];
+        Speicher::setzen('bk_stand', (string)json_encode($s, JSON_UNESCAPED_UNICODE));
+        return $s;
+    }
+
+    /** Einrichtungs-Überblick der Basis. */
+    public static function ueberblick(): array {
+        $s = self::stand();
+        $ok = self::eingerichtet() && $s && $s['ok'];
+        return [['title' => 'Briefkasten für Fragebögen verbunden', 'state' => $ok ? 'done' : (self::eingerichtet() ? 'error' : 'open'),
+            'hint' => $ok ? 'Einladungen gehen an ' . self::adresse() . '.' : (self::eingerichtet() ? (string)($s['meldung'] ?? 'Noch kein Abgleich.') : 'Briefkasten auf einer Subdomain der Praxis einrichten und hier verbinden.'),
+            'link' => '/fragebogen/einstellungen#briefkasten']];
+    }
+}
