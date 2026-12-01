@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.106
+
+- **Praxisherz-Agent 2.4.6:** Die geplante Aufgabe startet den Agent zur Sicherheit alle 5 Minuten; läuft er schon (Lebenszeichen in `status.json` jünger als
+  3 Minuten, keine laufende Aktualisierung), endet der zweite Start jetzt still. Bisher stand dann alle 5 Minuten fälschlich „ein anderer Agent läuft noch und gibt
+  nicht frei“ im Protokoll (`AndererAgentLebt`).
+- Selbstaktualisierung: Bricht die Übertragung ab („unexpected EOF“) oder ist sie unvollständig, versucht der Agent es sofort noch zweimal statt erst nach 10 Minuten.
+- Drucker: Scheitert der Anschluss `http://…` mit 0x80070002, fehlt meist das Internetdrucken von Windows; der Agent löscht dann seinen Merker und schaltet es
+  beim nächsten Versuch wieder ein. Die Meldung sagt das.
+- Mit Go-Tests geprüft; **nicht unter Windows**.
+
 ## 0.22.0-beta.105
 
 - Neues Modul **Fragebogen** (0.1.0-beta.1) und Briefkasten (`briefkasten/`, 0.1.0-beta.1): Symbol und Suchziele in der Seitenleiste, Eintrag unter „Neu in Praxisherz“.

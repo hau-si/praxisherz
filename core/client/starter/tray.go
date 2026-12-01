@@ -42,6 +42,13 @@ type Ansicht struct {
 	Entfernen []string
 }
 
+// AndererAgentLebt: Hat ein laufender Agent in den letzten 3 Minuten ein Lebenszeichen geschrieben (und aktualisiert sich nicht
+// gerade)? Dann ist ein zweiter Start (die geplante Aufgabe startet zur Sicherheit alle 5 Minuten) kein Fehler und endet still.
+func AndererAgentLebt(ordner string, jetzt time.Time) bool {
+	s, ok := StatusLesen(ordner)
+	return ok && !s.WirdAktualisiert && s.Zeit > 0 && jetzt.Unix()-s.Zeit <= 180
+}
+
 // StatusLesen liest status.json; ok=false, wenn es (noch) keine gibt.
 func StatusLesen(ordner string) (Status, bool) {
 	var s Status

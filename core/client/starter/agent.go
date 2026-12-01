@@ -39,7 +39,7 @@ var UpdatePause = 10 * time.Minute
 var DownloadFrist = 3 * time.Minute
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.4.5"
+const version = "2.4.6"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -582,19 +582,14 @@ func (a *Agent) aktualisieren(soll string) error {
 	// „wird aktualisiert“ zeigen, nicht „läuft nicht“, falls dieser Prozess sich beendet, bevor er wieder antwortet.
 	a.status.WirdAktualisiert, a.status.AktualisierungSeit = true, time.Now().Unix()
 	a.statusSchreiben(nil)
-	req, _ := http.NewRequest(http.MethodGet, a.cfg.ServerURL+"/agent/programm/"+assetName, nil)
-	req.Header.Set("Authorization", "Bearer "+a.ac.Token)
-	laden := *a.Client // gleiche Zertifikatsprüfung, aber längere Frist für die große Datei
-	laden.Timeout = DownloadFrist
-	resp, err := laden.Do(req)
-	if err != nil {
-		return fmt.Errorf("Laden fehlgeschlagen: %w", err)
+	// Abgebrochene Übertragung („unexpected EOF“, z. B. kurz gestörtes WLAN): gleich noch zweimal versuchen statt 10 Minuten zu warten.
+	var data []byte
+	var err error
+	for versuch := 0; versuch < 3; versuch++ {
+		if data, err = a.programmLaden(); err == nil {
+			break
+		}
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("Antwort %d", resp.StatusCode)
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	if err != nil {
 		return err
 	}
@@ -620,6 +615,30 @@ func (a *Agent) aktualisieren(soll string) error {
 		return err
 	}
 	return nil
+}
+
+// programmLaden holt das neue Programm vom Server (gleiche Zertifikatsprüfung, längere Frist für die große Datei).
+func (a *Agent) programmLaden() ([]byte, error) {
+	req, _ := http.NewRequest(http.MethodGet, a.cfg.ServerURL+"/agent/programm/"+assetName, nil)
+	req.Header.Set("Authorization", "Bearer "+a.ac.Token)
+	laden := *a.Client
+	laden.Timeout = DownloadFrist
+	resp, err := laden.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("Laden fehlgeschlagen: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("Antwort %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	if err != nil {
+		return nil, fmt.Errorf("Übertragung abgebrochen: %w", err)
+	}
+	if resp.ContentLength > 0 && int64(len(data)) != resp.ContentLength {
+		return nil, fmt.Errorf("Übertragung unvollständig (%d von %d Bytes)", len(data), resp.ContentLength)
+	}
+	return data, nil
 }
 
 func dateiHash(pfad string) (string, error) {
