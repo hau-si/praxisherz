@@ -18,6 +18,8 @@ final class InboxLog {
 
     public function path(): string { return rtrim($this->stateDir, '/') . '/invoice-rejected.json'; }
     private function folder(): string { return rtrim($this->stateDir, '/') . '/rejected'; }
+    /** Ordner der gemerkten PDFs; dort liegen auch die Zwischenspeicher der Texterkennung (cache-<sha256>-…, gleiche Frist und Rechte). */
+    public function ordner(): string { return $this->folder(); }
 
     /** Pfad der gemerkten PDF; null bei ungültiger Kennung oder fehlender Datei. */
     public function pdfPath(string $id): ?string {
@@ -58,7 +60,7 @@ final class InboxLog {
     }
 
     public function clear(): void {
-        foreach (glob($this->folder() . '/*.pdf') ?: [] as $file) @unlink($file);
+        foreach ([...(glob($this->folder() . '/*.pdf') ?: []), ...(glob($this->folder() . '/cache-*') ?: [])] as $file) @unlink($file);
         @unlink($this->path());
     }
 
@@ -70,8 +72,9 @@ final class InboxLog {
         if (count($keep) !== count($entries)) $this->write($keep);
         $ids = array_column($keep, 'id');
         foreach (glob($this->folder() . '/*.pdf') ?: [] as $file) {
-            if (!in_array(basename($file, '.pdf'), $ids, true) || (int)@filemtime($file) < $limit) @unlink($file);
+            if (!in_array(basename($file, '.pdf'), $ids, true) || (int)@filemtime($file) < $limit) $this->dropFile(basename($file, '.pdf'));
         }
+        foreach (glob($this->folder() . '/cache-*') ?: [] as $file) if ((int)@filemtime($file) < $limit) @unlink($file);
     }
 
     private function entries(): array {
@@ -84,6 +87,10 @@ final class InboxLog {
     }
     private function dropFile(string $id): void {
         $file = $this->pdfPath($id);
-        if ($file !== null) @unlink($file);
+        if ($file === null) return;
+        // Zwischenspeicher dieser Rechnung (Texterkennung, Wörter je Seite) gleich mit löschen.
+        $sha = (string)@hash_file('sha256', $file);
+        if ($sha !== '') foreach (glob($this->folder() . '/cache-' . $sha . '-*') ?: [] as $c) @unlink($c);
+        @unlink($file);
     }
 }

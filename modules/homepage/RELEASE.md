@@ -1,5 +1,22 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.12
+
+- **Automatische Aktualisierung des WordPress-Plugins** (Wunsch des Nutzers): Bei jeder Übertragung meldet das Plugin seine Version. Ist sie älter als die mitgelieferte und in WordPress die automatische Aktualisierung eingeschaltet (Vorgabe: an, unter Einstellungen → Praxisherz-Hinweise abschaltbar), schickt Praxisherz die Dateien des Plugins über die unterschriebene Verbindung (`POST /?rest_route=/praxisherz/v1/plugin`). Das Plugin nimmt nur seine eigenen Dateinamen, nur eine höhere Version mit passendem Kopf, schreibt erst alle neben die alten und benennt dann um. WordPress muss den Praxisserver dafür nicht erreichen; der Lizenzserver wird nicht gebraucht.
+- Einrichtung zeigt die Version des Plugins in WordPress (aktuell, veraltet, Aktualisierung fehlgeschlagen).
+- **Plugin „Praxisherz-Hinweise“ 0.5.0** – einmal von Hand ersetzen; danach aktualisiert es sich selbst.
+- Geprüft mit Tests (Kopie des Plugins in nachgebautem WordPress, echte Übertragung); **nicht mit echtem WordPress** (Schreibrechte im Plugin-Ordner des Webspace), nicht auf der VM.
+
+## 0.1.0-beta.11
+
+- **Online-Anfrage für Rezept, Überweisung und Sonstiges** (Wunsch des Nutzers; Entwurf C mit dem Formular aus A): schwebender Knopf „Rezept · Überweisung · Anfrage“ auf jeder Seite (Fenster, am Handy ganze Seite) und Kurzcode `[praxisherz_anfrage]`. Rezept mit Feldern je Medikament (Name, Stärke, Packung) und E-Rezept auf die Karte oder Abholen; Überweisung mit Fachrichtung, Grund, Abholen oder Post; Sonstiges mit Nachricht. Einwilligung und Hinweis „Kein Notfallkontakt“.
+- **Verschlüsselung:** Im Browser mit dem öffentlichen Schlüssel des Praxisservers (ECDH P-256, HKDF-SHA-256, AES-256-GCM über Web Crypto; `src/Anfragen.php`, `anfrage.js`). WordPress und der Hoster sehen nur Geheimtext. Der geheime Schlüssel liegt nur verschlüsselt mit dem Modulschlüssel der Basis vor.
+- **Kein offener Zugang zum Praxisserver:** Der Dienst `kienzle-homepage-anfragen` (Zeitgeber, jede Minute) holt die Anfragen ab (`POST /?rest_route=/praxisherz/v1/anfragen`, unterschrieben wie die Mitteilungen), prüft sie, legt sie für das Telefon verschlüsselt (RSA-OAEP + AES-256-GCM, dessen öffentlicher Schlüssel) in den neuen Austauschordner `homepage_telefon` und quittiert; WordPress löscht sie dann. Ohne Telefon bleiben sie verschlüsselt liegen; nicht abgeholte löscht WordPress nach 7 Tagen. Unlesbare oder unsinnige Anfragen werden verworfen.
+- **Spamschutz ohne Fremddienst:** verstecktes Fangfeld, einmal gültiges Ticket mit Mindestzeit (4 Sekunden, höchstens 2 Stunden), Rechenaufgabe im Browser (SHA-256 mit 16 führenden Null-Bits, läuft beim Ausfüllen), höchstens 5 Anfragen je Stunde und 10 je Tag und Anschluss (nur als Prüfsumme gespeichert), höchstens 300 offene Anfragen, Prüfung der Angaben auf dem Praxisserver (Namen, Geburtsdatum, Telefon, höchstens zwei Links).
+- **Einrichtung:** Homepage → Einrichtung → „Online-Anfrage“ (an/aus, Knopf, Arten, Zustand des Abholens); Hinweis in der Seitenleiste, wenn das Abholen gestört ist.
+- **Plugin „Praxisherz-Hinweise“ 0.4.0** (neue Dateien `anfrage.js`, `anfrage.css`) – bitte in WordPress ersetzen. Braucht das Modul Telefon ab 0.1.0-beta.50.
+- Geprüft mit Tests (Verschlüsselung im Browser unter Node, nachgebautes WordPress mit echter Übertragung) und mit Chromium (Formular, Fenster, Handy); **nicht mit echtem WordPress, nicht auf der VM.**
+
 ## 0.1.0-beta.10
 
 - Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.

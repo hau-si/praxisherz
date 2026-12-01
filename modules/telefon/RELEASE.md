@@ -1,5 +1,35 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.51
+
+- **Antworttexte für SMS** (Wunsch des Nutzers): neue Seite Einstellungen → **Antworttexte** (Recht „Anliegen“). Je Text Name, Art (Rezept, Überweisung, Termin, Rückruf, Sonstiges oder alle) und Text mit Platzhaltern `{{anrede}}`, `{{vorname}}`, `{{nachname}}`, `{{medikamente}}`, `{{fachrichtung}}`, `{{praxis}}`, `{{praxis_telefon}}`, `{{datum}}` (Knöpfe fügen sie ein). Am Anliegen stehen unter „Antwort per SMS“ die passenden Texte als Knöpfe (erst die der eigenen Art, dann „alle“); ein Klick setzt den Text ein, „SMS senden und erledigt“ schickt und erledigt. Muster für den Anfang; gilt auch für Anrufe.
+- **Akteneintrag in T2med** zum Anliegen: „Akte öffnen“, dann in T2med in der Funktionsleiste **„Akteneintrag aus Telefon“** (neue Aufrufadresse `praxisherz-telefon://`, unter Einrichtung → T2med → Funktionsleiste). Praxisherz liest den Patienten zur geöffneten Akte und zeigt am passenden Anliegen den Vorschlag (änderbar) mit „In die Akte schreiben“ – nur wenn Name und Geburtsdatum passen, sonst eine Warnung. Eintrag als Freitext mit Kürzel (einstellbar, Vorgabe TEL), vermerkt am Anliegen. Token und Patient nur verschlüsselt, höchstens 3 Stunden, je Person. Braucht den Praxisherz-Agent 2.4.5 (Basis 0.22.0-beta.98).
+- Mit Tests geprüft (T2med nachgestellt); **nicht mit echtem T2med**, nicht auf der VM.
+
+## 0.1.0-beta.50
+
+- **Online-Anfragen von der Homepage** (Modul Homepage 0.1.0-beta.11): Rezeptwünsche, Überweisungen und sonstige Anliegen aus dem Formular der Homepage erscheinen unter **Anliegen** als „Homepage · Rezept“ usw., mit Medikamenten, Abgabeweg und Patientenkasten wie bei Anrufen. Übernahme über den neuen Austauschordner `homepage_telefon` (`Vorgaenge::einsammeln`, beim Öffnen der Seite und bei der Abfrage der Hinweise); dort stellt das Modul seinen öffentlichen Schlüssel bereit. Neues Format 2 der Anliegen (RSA-OAEP + AES-256-GCM) neben dem bisherigen.
+- Hinweistext „Vom Anrufbeantworter oder von der Homepage“.
+- Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.49
+
+- **Neu: „Offene Gespräche beenden“** (Wunsch des Nutzers) unter Einstellungen → Telefonanlage, nur für Admins. Die Seite zeigt die offenen Kanäle der Anlage (Kanal, Bereich, Zustand, wie lange offen; ohne Rufnummern). Der Knopf legt nach einer Rückfrage alle auf. Gedacht für Gespräche, deren Ende bei der Anlage nicht angekommen ist (die Leiste zeigt dann „2 Gespräche“, obwohl niemand telefoniert). Er beendet auch echte Gespräche und laufende Faxe.
+- Mit Tests geprüft (Ersatz-Asterisk). **Nicht auf der VM und nicht mit echter Anlage geprüft.**
+
+## 0.1.0-beta.48
+
+- **Faxe werden bei jedem Fehlschlag erneut versucht** (Wunsch des Nutzers: manche Faxe gehen erst beim zweiten Mal durch). Bisher gab der Faxversand bei einem Abbruch der Leitung, einem unbekannten Status oder wenn die Telefonanlage den Anruf nicht annahm sofort auf. Jetzt gibt es in diesen Fällen insgesamt drei Versuche mit 60 Sekunden Abstand. Die übrigen Regeln bleiben: besetzt bis 15 Versuche, keine Antwort und kein Faxgerät 3 Versuche, gestörte Übertragung bis 30 Versuche. Ein von Hand abgebrochenes Fax wird nicht wiederholt; ebenso nicht ein Fax, das schon angenommen wurde, dessen Ende aber fehlt (sonst ginge es womöglich doppelt hinaus).
+- Mit Tests geprüft (neuer Test `tests/test_fax_wiederholen.py`), nicht auf der VM und nicht mit echter Leitung.
+
+## 0.1.0-beta.47
+
+- **Neue Startseite „Anliegen“ (Entwurf A, Wahl des Nutzers):** oben eine Leiste mit Zustand der Anlage, Gesprächen, Warteschlange (alle 10 Sekunden neu) und „Nummer wählen“; links die Anliegen als Liste im Stil von Kasse und Signatur (Reiter Neu, In Bearbeitung, Rücksprache, Erledigt, Papierkorb; Suche nach Name oder Nummer; Filter nach Art), rechts das gewählte Anliegen mit „Zurückrufen“, „Erledigt“ und runden Knöpfen (Übernehmen, Dringend, Löschen mit Rückfrage). `/telefon/vorgaenge` zeigt dieselbe Seite.
+- **Weniger Knöpfe oben:** Start | Anrufe | Statistik | Einstellungen. Unter „Einstellungen“ stehen als Reiter Zustand der Anlage (neue Seite `/telefon/anlage`, früher die Startseite), Leitungen und Telefone, Rufgruppen und Sprachmenü. Wer keine Anliegen sehen darf, bekommt auf `/telefon/` weiter den Zustand der Anlage.
+- **Rücksprache mit dem Arzt:** „Rücksprache mit Arzt“ schickt ein Anliegen mit einer Frage an eine Person mit dem neuen Recht `ruecksprache` (oder einen Admin; Personenliste der Basis, `[web] personen = true`). Dort erscheint es im Reiter „Rücksprache“ und als Hinweis in der Seitenleiste; „Zurück zur Bearbeitung“ (mit freiwilliger Antwort) gibt es an die fragende Person zurück („Antwort“-Hinweis, bis sie es öffnet). Frage und Antwort stehen nur verschlüsselt in den Kommentaren, der Klartext-Stand enthält nur Anmeldenamen. Wer nur das Recht `ruecksprache` hat, sieht nur die an sich gerichteten Anliegen und darf nur antworten und kommentieren.
+- **Patient in T2med am Anliegen** (nach dem Vorbild der Middleware Kienzlefon-T2med von Thomas Kienzle): Treffer aus dem Telefonverzeichnis über Rückruf- und Anrufernummer (gemeinsame Nummern: alle Patienten), Vor-/Nachname und Geburtsdatum (auch „12. Mai 1985“); passen zwei Merkmale, wird der Patient als gefunden gezeigt, sonst alle Kandidaten zur Wahl; „Akte öffnen“ wie in der Suche. Es wird nur das lokale Verzeichnis gelesen, keine neue Abfrage an T2med (`Verzeichnis::passende`, `alleNachNummer`, `datum`). **Hinweis:** Das Verzeichnis selbst wird weiterhin per `GET /Patient` mit Seiten geladen; das ist laut T2med nicht dokumentiert und muss noch ersetzt werden.
+- Mit Tests und in der lokalen Vorschau (Chromium) geprüft, nicht auf der VM, nicht mit echtem T2med.
+
 ## 0.1.0-beta.46
 
 - Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.

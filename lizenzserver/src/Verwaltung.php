@@ -4,7 +4,7 @@ namespace Praxisherz\Lizenzserver;
 
 /** Verwaltungsseite des Lizenzservers: anmelden, Schlüssel ausstellen (Demo mit Ablaufdatum oder Vollschlüssel), verlängern, sperren, löschen. */
 final class Verwaltung {
-    public function __construct(private Lizenzen $lizenzen, private Quelle $quelle, private array $config, private string $basisPfad, private string $ip) {}
+    public function __construct(private Lizenzen $lizenzen, private Quelle $quelle, private array $config, private string $basisPfad, private string $ip, private ?Einrichtung $einrichtung = null) {}
 
     private static function h(string $s): string { return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 
@@ -58,6 +58,18 @@ final class Verwaltung {
                         case 'server-loesen': $this->lizenzen->serverLoesen($id); $meldung = 'Bindung gelöst. Der nächste Server, der sich meldet, wird neu gebunden.'; break;
                         case 'loeschen': $this->lizenzen->loeschen($id); $meldung = 'Schlüssel gelöscht.'; break;
                         case 'quelle': $meldung = 'GitHub: ' . $this->quelle->pruefen(); break;
+                        case 'bezahlung':
+                            // Testmodus erlaubt jeder Praxis, ihre Lizenz ohne Geld zu verlängern: nur mit erneuter Eingabe des Passworts.
+                            if (!$this->einrichtung) throw new Fehler('Einstellungen lassen sich hier nicht speichern.');
+                            if (!$this->lizenzen->erlaubt('login:' . $this->ip, 8, 600)) throw new Fehler('Zu viele Fehlversuche. Bitte in 10 Minuten erneut versuchen.');
+                            if (!password_verify((string)($_POST['passwort'] ?? ''), (string)$this->config['passwort_hash'])) {
+                                $this->lizenzen->merken('login:' . $this->ip);
+                                throw new Fehler('Passwort falsch. Die Bezahlung wurde nicht umgestellt.');
+                            }
+                            $zahlung = (string)($_POST['zahlung'] ?? '');
+                            $this->config = $this->einrichtung->speichern($this->config, '', '', '', '', $zahlung);
+                            $meldung = $zahlung === 'test' ? 'Testmodus eingeschaltet: Praxen können ein Abo abschließen, es wird kein Geld abgebucht.' : 'Bezahlung ausgeschaltet.';
+                            break;
                         default: throw new Fehler('Unbekannte Aktion.');
                     }
                 }
@@ -80,7 +92,13 @@ final class Verwaltung {
         return '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
             . '<title>Praxisherz – Lizenzen</title><link rel="stylesheet" href="' . self::h(str_ends_with($this->basisPfad, '.php') ? rtrim(dirname($this->basisPfad), '/') : $this->basisPfad) . '/verwaltung.css"></head><body><main><h1>Praxisherz – Lizenzen</h1>'
             . ($fehler !== '' ? '<p class="fehler" role="alert">' . self::h($fehler) . '</p>' : '') . ($meldung !== '' ? '<p class="ok" role="status">' . self::h($meldung) . '</p>' : '')
-            . $inhalt . '</main></body></html>';
+            . $inhalt . '<p class="fuss"><small>Lizenzserver ' . self::h(self::version()) . '</small></p></main></body></html>';
+    }
+
+    /** Fassung aus lizenzserver/VERSION (zeigt, ob die hochgeladenen Dateien wirklich laufen). */
+    public static function version(): string {
+        $v = trim((string)@file_get_contents(dirname(__DIR__) . '/VERSION'));
+        return preg_match('/^[0-9A-Za-z.+-]{1,40}$/D', $v) ? $v : 'unbekannt';
     }
 
     private function anmeldung(): string {
@@ -133,6 +151,14 @@ final class Verwaltung {
         }
         $out .= '<section class="karte"><h2>Ausgestellte Schlüssel</h2>' . ($zeilen !== '' ? '<table><thead><tr><th>Praxis</th><th>Art</th><th>Stand</th><th>Server</th><th>Aktionen</th></tr></thead><tbody>' . $zeilen . '</tbody></table>'
             : '<p>Noch keine Schlüssel.</p>') . '</section>';
+        $test = ($this->config['zahlung'] ?? '') === 'test';
+        $out .= '<section class="karte" id="bezahlung"><h2>Bezahlung (Abonnement)</h2>'
+            . ($test ? '<p class="fehler">Testmodus ist eingeschaltet: Jede Praxis kann ein Abo abschließen und ihre Lizenz ohne Geld verlängern. Vor dem Einsatz bei echten Praxen ausschalten.</p>'
+                : '<p>Aus: Praxen sehen kein Formular „Abo abschließen“; Schlüssel stellen Sie hier von Hand aus.</p>')
+            . '<form method="post" action="' . $this->ziel() . '" class="raster">' . $this->csrf() . '<input type="hidden" name="aktion" value="bezahlung">'
+            . '<label>Bezahlung <select name="zahlung"><option value=""' . ($test ? '' : ' selected') . '>aus</option><option value="test"' . ($test ? ' selected' : '') . '>Testmodus – kein echtes Geld</option></select></label>'
+            . '<label>Passwort zur Bestätigung <input type="password" name="passwort" autocomplete="current-password" required></label><button>Speichern</button></form>'
+            . '<p><small>Ein echter Zahlungsdienst wird später angebunden.</small></p></section>';
         $out .= '<section class="karte"><h2>Verbindung</h2><p>Quelle: ' . self::h((string)$this->config['quelle']) . '</p>'
             . '<p>Öffentlicher Schlüssel dieses Lizenzservers (nicht geheim; gehört nach installer/lizenz/keys im Repository):</p>'
             . '<pre class="schluessel klein">' . self::h(Einrichtung::oeffentlich($this->config)) . '</pre><div class="knoepfe">'

@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && !darwin
 
 package main
 
@@ -31,3 +31,6 @@ func tray(string) error { return errors.New("Symbol in der Taskleiste nur unter 
 
 func einzigerDienst() bool { return true }
 func neuStarten(string)    {}
+
+// protokollZeigen: Pfad des Protokolls (für das Symbol unter macOS gibt es eine eigene Fassung).
+func protokollZeigen(ordner string) string { return protokollDatei(ordner) }

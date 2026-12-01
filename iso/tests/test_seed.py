@@ -21,7 +21,7 @@ class Seed(unittest.TestCase):
         self.assertEqual(a['version'], 1)
         self.assertEqual(sorted(a['interactive-sections']), ['identity', 'network', 'storage'])
         self.assertEqual(a['keyboard']['layout'], 'de')
-        self.assertEqual(a['identity']['hostname'], 'praxisherz')
+        self.assertNotIn('identity', a)   # verlangt sonst ein vorgegebenes Passwort (Abbruch des Installationsprogramms)
         self.assertTrue(a['ssh']['install-server'])
         for c in a['late-commands']:
             if isinstance(c, str) and '\n' in c:
@@ -66,8 +66,10 @@ class Seed(unittest.TestCase):
         t = (ISO / 'seed' / 'grub.cfg').read_text()
         self.assertEqual(t.count('menuentry'), 4)
         self.assertIn('kienzle.kanal=beta', t)
-        self.assertEqual(t.count('url=@@ISO_URL@@'), 4)
-        self.assertEqual(t.count('ip=dhcp url='), 4)
+        self.assertEqual(t.count('ip=dhcp iso-url=@@ISO_URL@@'), 4)
+        # Nie „url=“: cloud-init liest diesen Startparameter ebenfalls und lädt die ganze Ubuntu-ISO (3 GB) in den Speicher,
+        # wird dann vom Speicherwächter beendet, und die Installation bleibt stehen (beobachtet mit Ubuntu 26.04.1, 30.11.2026).
+        self.assertNotRegex(t, r'(?<![-\w])url=')
         # Vorgabe (erster Eintrag, default=0) ist Beta: Ohne signierte Endversion fände „stabil“ nichts.
         self.assertIn('set default=0', t)
         erster = t[t.index('menuentry'):t.index('menuentry', t.index('menuentry') + 1)]

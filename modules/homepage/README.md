@@ -3,7 +3,7 @@
 Mitteilungen und Öffnungszeiten auf die WordPress-Homepage der Praxis – Urlaub mit Vertretung, Feiertage und Sonderöffnungen kommen von selbst
 aus Praxis → Öffnungszeiten.
 
-Version 0.1.0-beta.10 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
+Version 0.1.0-beta.12 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
 
 ![homepage-mitteilungen](../../docs/screenshots/homepage-mitteilungen.png)
 
@@ -16,6 +16,13 @@ Version 0.1.0-beta.10 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
 - **Automatisch:** Urlaub mit Vertretungspraxen, Feiertage und Sonderöffnungen aus Praxis → Öffnungszeiten.
 - **Öffnungszeiten-Karte** (`[praxisherz_oeffnungszeiten]`): Sprechzeiten, „jetzt geöffnet / Mittagspause / geschlossen“, außerhalb der Sprechzeiten
   der ärztliche Bereitschaftsdienst.
+- **Online-Anfrage** (Rezept, Überweisung, Sonstiges): Formular über den schwebenden Knopf auf jeder Seite oder den Kurzcode `[praxisherz_anfrage]`.
+  Der Browser verschlüsselt die Anfrage (ECDH P-256, AES-256-GCM); WordPress speichert nur Geheimtext, der Praxisserver holt jede Minute ab
+  (kein offener Zugang zum Server) und gibt sie verschlüsselt an das Modul **Telefon** (Anliegen „Homepage · Rezept“ usw.). Spamschutz ohne
+  Fremddienst: Fangfeld, Mindestzeit mit einmal gültigem Ticket, Rechenaufgabe im Browser, Grenzen je Anschluss und Tag. Einschalten unter
+  Homepage → Einrichtung → Online-Anfrage.
+- **Automatische Aktualisierung des Plugins** (ab Plugin 0.5.0): Meldet WordPress eine ältere Fassung, schickt Praxisherz die neue mit
+  (unterschrieben); das Plugin ersetzt nur seine eigenen Dateien. In WordPress unter Einstellungen → Praxisherz-Hinweise abschaltbar.
 - Übertragung signiert (HMAC) an das WordPress-Plugin „Praxisherz-Hinweise“, das mitgeliefert wird.
 
 ## Was man braucht

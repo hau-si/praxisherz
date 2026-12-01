@@ -104,6 +104,20 @@ check(Verzeichnis::suchen('max')[0]['telefone'] === ['030 1234567', '0170 123456
 check(Verzeichnis::nachNummer('+491701234567')['vorname'] === 'Max', 'Handy eindeutig');
 check(Verzeichnis::nachNummer('0301234567') === null, 'zwei Patienten gleiche Nummer: kein Name');
 check(Verzeichnis::nachNummer('unbekannt') === null && Verzeichnis::nachNummer('201') === null, 'unbekannt und Nebenstelle');
+// Zuordnung eines Anliegens (wie die Middleware Kienzlefon-T2med): gemeinsame Nummer = alle, Name und Geburtsdatum entscheiden.
+check($namen(Verzeichnis::alleNachNummer('+49301234567')) === ['Groß, Jürgen', 'Mustermann, Maria', 'Mustermann, Max'], 'gemeinsame Nummer: alle Patienten');
+check(Verzeichnis::datum('12. Mai 1985') === '1985-05-12' && Verzeichnis::datum('01.01.1970') === '1970-01-01' && Verzeichnis::datum('1975-03-12') === '1975-03-12'
+    && Verzeichnis::datum('31.02.1990') === '' && Verzeichnis::datum('unbekannt') === '', 'Geburtsdatum aus der Spracherkennung');
+$pa = Verzeichnis::passende(['030 1234567'], 'Maria', 'Mustermann', '');
+check($namen($pa) === ['Mustermann, Maria'] && $pa[0]['sicher'] && $pa[0]['gruende'] === ['nummer', 'name'], 'gemeinsame Nummer + Name: eindeutig');
+$pa = Verzeichnis::passende(['030 1234567'], '', 'Mustermann', '');
+check($namen($pa) === ['Mustermann, Maria', 'Mustermann, Max'], 'nur Nachname: beide zur Wahl');
+$pa = Verzeichnis::passende(['+4930999999'], 'Max', 'Musterman', '1. Januar 1970');
+check($namen($pa) === ['Mustermann, Max'] && $pa[0]['gruende'] === ['name', 'geburt'] && $pa[0]['sicher'], 'Nachname falsch verstanden: Vorname + Geburtsdatum');
+$pa = Verzeichnis::passende(['030 1234567'], '', '', '');
+check(count($pa) === 3 && !$pa[0]['sicher'], 'nur Nummer: alle, nicht sicher');
+check(Verzeichnis::passende(['+4930999999'], 'Niemand', 'Unbekannt', '') === [], 'nichts gefunden');
+check($namen(Verzeichnis::passende(['040 9876543'], '', '', ''))[0] === 'Beispiel, Erika', 'eindeutige Nummer');
 wirft(fn() => Verzeichnis::einstellungenSpeichern(['ortsvorwahl' => '12']), 'Ortsvorwahl geprüft', 'Ortsvorwahl');
 
 // Statistik (Tabellen wie lib/telefon-ereignisse)

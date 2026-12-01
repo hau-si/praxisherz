@@ -1,8 +1,9 @@
 <?php
 declare(strict_types=1);
-// Haken des Moduls (laufen als ks-homepage, nie als root): install, update, remove, busy, health; dazu „zeiten“ für den Dienst kienzle-homepage-zeiten.
+// Haken des Moduls (laufen als ks-homepage, nie als root): install, update, remove, busy, health; dazu „zeiten“ (Dienst kienzle-homepage-zeiten)
+// und „anfragen“ (Dienst kienzle-homepage-anfragen).
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleHomepage\{Speicher, Zeiten};
+use KienzleHomepage\{Anfragen, Speicher, Zeiten};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -15,6 +16,13 @@ try {
         // Dienst kienzle-homepage-zeiten: Öffnungszeiten der Basis haben sich geändert → bei neuem Stand übertragen.
         Speicher::pdo();
         echo Zeiten::abgleich(hp_modul()) . "\n";
+        exit(0);
+    }
+    if ($haken === 'anfragen') {
+        // Dienst kienzle-homepage-anfragen (jede Minute): Online-Anfragen bei WordPress abholen und an das Telefon geben. Nur Zahlen ins Protokoll.
+        Speicher::pdo();
+        $s = Anfragen::abholen(hp_modul());
+        if ($s['neu'] > 0 || $s['verworfen'] > 0 || !$s['ok']) echo ($s['ok'] ? 'Online-Anfragen: ' . $s['neu'] . ' neu, ' . $s['verworfen'] . ' verworfen' : 'Online-Anfragen: ' . $s['meldung']) . "\n";
         exit(0);
     }
     if ($haken === 'remove' || $haken === 'busy') exit(0); // Daten bleiben erhalten

@@ -588,28 +588,195 @@ function renderInbox(data) {
   const euro = c => (c / 100).toLocaleString('de-DE', {style: 'currency', currency: 'EUR'});
   const link = el('a', 'Vorgänge öffnen', 'button secondary'); link.href = BASE + 'vorgaenge';
   box.append(el('p', 'Die Liste der eingegangenen, bezahlten und stornierten Rechnungen mit Excel-Export und Abhaken steht jetzt unter „Vorgänge“ (' + data.items.length + ' Rechnungen zuletzt im Eingang).', 'muted'), link);
+  renderVorlagen(data, box);
   if (data.rejected.length) {
-    box.append(el('h3', 'Abgelehnte Drucke'));
-    box.append(el('p', 'Diese Rechnungen kamen an, wurden aber nicht übernommen. Die Zeilenübersicht zeigt die erkannten Beschriftungen (Namen und Daten sind unkenntlich gemacht). Fehlt eine Beschriftung, trage sie unter „T2med-Rechnungen übernehmen“ als eigenen Textschnipsel ein.', 'muted small'));
+    box.append(el('h3', 'Nicht erkannte Rechnungen'));
+    box.append(el('p', 'Diese Rechnungen kamen über „vKasse“ an, aber keine Rechnungsvorlage passte. Ist es eine neue Rechnungsart aus T2med, legen Sie daraus eine Vorlage an; einzelne Rechnungen lassen sich auch von Hand übernehmen oder löschen.', 'muted small'));
     for (const r of data.rejected) {
       const details = el('details', null, 'inbox-reject');
       details.append(el('summary', when(r.at) + ' – ' + r.reason + (r.source ? ' [' + r.source + ']' : '')));
-      details.append(el('pre', r.lines.length ? r.lines.join('\n') : 'Keine Beschriftungszeilen erkannt.', 'audit-list'));
       if (r.pdf) {
-        const fix = el('button', 'Von Hand nachbearbeiten', 'secondary', {type: 'button'});
+        const knoepfe = el('div', null, 'row-buttons');
+        const neu = el('button', 'Als neue Vorlage', 'primary', {type: 'button'});
+        const fix = el('button', 'Nur diese Rechnung von Hand', 'secondary', {type: 'button'});
+        const weg = el('button', '', 'ib rot', {type: 'button', title: 'Rechnung löschen (PDF wird entfernt)', 'aria-label': 'Nicht erkannte Rechnung löschen', 'data-loeschen': 'Rechnung löschen?'});
+        weg.innerHTML = MUELL;
         const panel = el('div', null, 'review');
         panel.hidden = true;
-        fix.onclick = () => busy(fix, async () => { if (!panel.hidden) { panel.hidden = true; return; } await openReview(r.id, panel); panel.hidden = false; });
-        details.append(fix, panel);
+        neu.onclick = () => { panel.hidden = false; vorlageEditor(panel, null, r.id, data); };
+        fix.onclick = () => busy(fix, async () => { await openReview(r.id, panel); panel.hidden = false; });
+        weg.onclick = () => busy(weg, async () => { const x = await api('inbox_review_drop', {id: r.id}); renderInbox(x); message(x.message); });
+        knoepfe.append(neu, fix, weg);
+        details.append(knoepfe, panel);
       } else {
-        details.append(el('p', 'Die Rechnung liegt nicht mehr zur Nachbearbeitung vor (sie wird nach 7 Tagen gelöscht). Bitte in T2med erneut drucken.', 'muted small'));
+        details.append(el('p', 'Die Rechnung liegt nicht mehr vor (sie wird nach 7 Tagen gelöscht). Bitte in T2med erneut drucken.', 'muted small'));
       }
+      details.append(el('pre', r.lines.length ? r.lines.join('\n') : 'Keine Beschriftungszeilen erkannt.', 'audit-list'));
       box.append(details);
     }
-    const clear = el('button', 'Liste leeren', 'secondary', {type: 'button'});
+    const clear = el('button', 'Liste leeren', 'secondary', {type: 'button', 'data-loeschen': 'Alle nicht erkannten Rechnungen löschen?'});
     clear.onclick = () => busy(clear, async () => { const r = await api('inbox_clear'); renderInbox(r); message(r.message); });
     box.append(clear);
   }
+}
+
+// ---- Rechnungsvorlagen (Wahl des Nutzers 30.11.2026: Liste aus Entwurf C, Rechteck ziehen aus A, Probe aus B) -------------------
+const STIFT_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
+const VORLAGE_FARBE = {merkmal: '#5b6b67', number: '#1b6fc4', date: '#7a4fc2', total: '#12695d', patient: '#c2410c', birth: '#b45309', transfer: '#0e7490'};
+function renderVorlagen(data, box) {
+  const card = el('div', null, 'vl-liste');
+  const kopf = el('div', null, 'vl-kopf');
+  kopf.append(el('h3', 'Rechnungsvorlagen'));
+  const neu = el('button', '+ Neue Vorlage', 'secondary', {type: 'button'});
+  kopf.append(neu);
+  card.append(kopf);
+  const panel = el('div', null, 'review'); panel.hidden = true;
+  neu.onclick = () => { panel.hidden = false; vorlageEditor(panel, null, (data.rejected.find(r => r.pdf) || {}).id || '', data); };
+  const zeile = (name, text, info, knoepfe) => {
+    const z = el('div', null, 'vl-zeile');
+    const t = el('div', null, 'vl-text'); t.append(el('strong', name)); t.append(el('span', text, 'muted small'));
+    z.append(t, el('span', info, 'muted small'));
+    for (const k of knoepfe) z.append(k);
+    return z;
+  };
+  const eingebaut = zeile('T2med-Liquidation (eingebaut)', 'Re.-Nr., Re.-Datum, Gesamtsumme, Patient – eigene Ergänzungen unter „T2med-Rechnungen übernehmen“', 'immer aktiv', []);
+  card.append(eingebaut);
+  for (const v of data.vorlagen || []) {
+    const bearbeiten = el('button', '', 'ib', {type: 'button', title: 'Vorlage bearbeiten', 'aria-label': 'Vorlage „' + v.name + '“ bearbeiten'}); bearbeiten.innerHTML = STIFT_SVG;
+    const weg = el('button', '', 'ib rot', {type: 'button', title: 'Vorlage löschen', 'aria-label': 'Vorlage „' + v.name + '“ löschen', 'data-loeschen': 'Vorlage löschen?'}); weg.innerHTML = MUELL;
+    bearbeiten.onclick = () => { panel.hidden = false; vorlageEditor(panel, v, (data.rejected.find(r => r.pdf) || {}).id || '', data); };
+    weg.onclick = () => busy(weg, async () => { const r = await api('vorlage_loeschen', {id: v.id}); renderInbox(r); message(r.message); });
+    const beschr = ['number', 'date', 'total', 'patient'].map(f => (v.labels[f] || [])[0]).filter(Boolean).join(', ');
+    card.append(zeile(v.name, 'Merkmal „' + v.merkmal + '“ · ' + beschr, v.treffer ? v.treffer + ' erkannt' + (v.zuletzt ? ', zuletzt ' + when(v.zuletzt) : '') : 'noch keine erkannt', [bearbeiten, weg]));
+  }
+  card.append(panel);
+  box.append(card);
+}
+/**
+ * Editor einer Rechnungsvorlage. Mit einer nicht erkannten Rechnung (rid) links die Seitenvorschau: Feld wählen, Rechteck um den Wert ziehen;
+ * Praxisherz liest den Text und schlägt die Beschriftung davor vor. Rechts je Feld die Beschriftung (änderbar), „Testen“ und „Speichern“.
+ */
+function vorlageEditor(panel, vorlage, rid, data) {
+  panel.replaceChildren();
+  const felder = Object.assign({merkmal: 'Erkennungsmerkmal'}, data.vorlage_felder || {});
+  const pflicht = data.vorlage_pflicht || [];
+  const labels = (vorlage && vorlage.labels) || {};
+  const wahl = {feld: 'merkmal'};
+  const eingabe = {}, wert = {}, zeilen = {};
+  const raster = el('div', null, 'vl-editor');
+  const links = el('div', null, 'vl-seite');
+  const rechts = el('div', null, 'vl-felder');
+  // Seitenvorschau mit Rechteck
+  if (rid) {
+    const wahlSeite = el('p', null, 'muted small');
+    links.append(el('p', 'Feld rechts wählen, dann auf der Rechnung ein Rechteck um den Wert ziehen. Für das Erkennungsmerkmal ein Wort, das nur auf dieser Rechnungsart steht (z. B. die Überschrift).', 'muted small'));
+    const buehne = el('div', null, 'vl-buehne');
+    const bild = el('img', null, 'vl-bild', {alt: 'Seite der Rechnung'});
+    const rahmen = el('div', null, 'vl-rahmen'); rahmen.hidden = true;
+    buehne.append(bild, rahmen);
+    let seite = 1;
+    const laden = async n => {
+      try { const r = await api('inbox_review_page', {id: rid, page: n}); bild.src = r.image; seite = n; wahlSeite.textContent = 'Seite ' + n; buehne.querySelectorAll('.vl-box').forEach(b => b.remove()); }
+      catch (e) { message(e.message); }
+    };
+    const vor = el('button', 'Nächste Seite', 'secondary', {type: 'button'}); vor.onclick = () => laden(seite + 1);
+    const zur = el('button', 'Vorige Seite', 'secondary', {type: 'button'}); zur.onclick = () => { if (seite > 1) laden(seite - 1); };
+    const blaettern = el('div', null, 'row-buttons'); blaettern.append(zur, wahlSeite, vor);
+    links.append(buehne, blaettern);
+    laden(1);
+    let start = null, laeuft = false;
+    const status = el('p', '', 'muted small vl-status', {role: 'status'});
+    links.insertBefore(status, buehne);
+    const punkt = e => { const r = bild.getBoundingClientRect(); return {x: Math.max(0, Math.min(r.width, e.clientX - r.left)), y: Math.max(0, Math.min(r.height, e.clientY - r.top))}; };
+    buehne.addEventListener('pointerdown', e => { if (!bild.naturalWidth) return; e.preventDefault();
+      if (laeuft) { status.textContent = 'Bitte warten – der vorige Bereich wird noch gelesen.'; return; } start = punkt(e); buehne.setPointerCapture(e.pointerId); rahmen.hidden = false; zeichnen(rahmen, start, start); });
+    buehne.addEventListener('pointermove', e => { if (start) zeichnen(rahmen, start, punkt(e)); });
+    buehne.addEventListener('pointerup', async e => {
+      if (!start) return;
+      const ende = punkt(e), a = start; start = null; rahmen.hidden = true;
+      const k = bild.naturalWidth / bild.getBoundingClientRect().width;
+      const feld = wahl.feld;
+      // Nacheinander, nie gleichzeitig: Beim ersten Rechteck einer Seite ohne Textebene läuft die Texterkennung (bis zu einer Minute).
+      laeuft = true; buehne.classList.add('liest');
+      status.textContent = 'Wird gelesen … (beim ersten Mal mit Texterkennung bis zu einer Minute)';
+      try {
+        const {auswahl} = await api('vorlage_bereich', {id: rid, page: seite, x0: a.x * k, y0: a.y * k, x1: ende.x * k, y1: ende.y * k});
+        status.textContent = 'Gelesen per ' + auswahl.quelle + '. Nächstes Feld markieren.';
+        const box = buehne.querySelector('.vl-box[data-feld="' + feld + '"]') || el('div', null, 'vl-box', {'data-feld': feld});
+        box.style.borderColor = VORLAGE_FARBE[feld]; box.style.background = VORLAGE_FARBE[feld] + '22';
+        box.replaceChildren(el('span', felder[feld], 'vl-box-name')); box.firstChild.style.background = VORLAGE_FARBE[feld];
+        zeichnen(box, a, ende); buehne.append(box);
+        if (feld === 'merkmal') { eingabe.merkmal.value = auswahl.wert; wert.merkmal.textContent = auswahl.wert ? 'gelesen per ' + auswahl.quelle : 'Kein Text im Rechteck.'; }
+        else {
+          if (auswahl.beschriftung) eingabe[feld].value = auswahl.beschriftung;
+          wert[feld].textContent = auswahl.wert ? '→ ' + auswahl.wert : 'Kein Text im Rechteck.';
+          if (!auswahl.beschriftung) message('Links neben oder über dem Wert steht keine Beschriftung. Bitte die Beschriftung von Hand eintragen.');
+        }
+        naechstes(feld);
+      } catch (err) {
+        status.textContent = /50[234]/.test(err.message) ? 'Der Server hat zu lange gebraucht. Bitte das Rechteck noch einmal ziehen – die Texterkennung ist dann meist fertig.' : err.message;
+      } finally { laeuft = false; buehne.classList.remove('liest'); }
+    });
+  } else {
+    links.append(el('p', 'Ohne nicht erkannte Rechnung gibt es keine Vorschau. Die Beschriftungen lassen sich rechts von Hand eintragen; zum Markieren auf der Rechnung erst eine Rechnung dieser Art über „vKasse“ drucken.', 'muted small'));
+  }
+  // Felder
+  const name = el('input', null, null, {type: 'text', maxlength: '60', value: vorlage ? vorlage.name : '', placeholder: 'z. B. Privatrechnung', 'aria-label': 'Name der Vorlage'});
+  const lName = el('label', 'Name der Vorlage', 'vl-name'); lName.append(name);
+  rechts.append(lName);
+  for (const [f, titel] of Object.entries(felder)) {
+    const z = el('div', null, 'vl-feld');
+    z.style.borderLeftColor = VORLAGE_FARBE[f];
+    const kopf = el('button', titel + (pflicht.includes(f) || f === 'merkmal' ? '' : ' (freiwillig)'), 'vl-feld-name', {type: 'button'});
+    kopf.onclick = () => waehlen(f);
+    eingabe[f] = el('input', null, null, {type: 'text', maxlength: f === 'merkmal' ? '80' : '60', 'aria-label': titel,
+      placeholder: f === 'merkmal' ? 'Text, der nur auf dieser Rechnungsart steht' : 'Beschriftung vor dem Wert, z. B. „Beleg-Nr.“',
+      value: f === 'merkmal' ? (vorlage ? vorlage.merkmal : '') : ((labels[f] || []).join(' | '))});
+    eingabe[f].addEventListener('focus', () => waehlen(f));
+    wert[f] = el('span', '', 'muted small vl-wert');
+    z.append(kopf, eingabe[f], wert[f]);
+    zeilen[f] = z;
+    rechts.append(z);
+  }
+  rechts.append(el('p', 'Mehrere Beschriftungen für ein Feld mit „|“ trennen. Steht Name und Geburtsdatum zusammen („Max Mustermann, 01.04.1970“), reicht „Patient“; sonst auch „Geburtsdatum“ markieren.', 'muted small'));
+  const ergebnis = el('div', null, 'vl-ergebnis');
+  const testen = el('button', 'Testen', 'secondary', {type: 'button'});
+  const speichern = el('button', 'Speichern', 'primary', {type: 'button'});
+  const abbrechen = el('button', 'Abbrechen', 'secondary', {type: 'button'});
+  const knoepfe = el('div', null, 'row-buttons'); knoepfe.append(testen, speichern, abbrechen);
+  rechts.append(ergebnis, knoepfe);
+  const daten = () => {
+    const l = {};
+    for (const f of Object.keys(felder)) if (f !== 'merkmal') l[f] = eingabe[f].value.split('|').map(x => x.trim()).filter(Boolean);
+    return {id: vorlage ? vorlage.id : '', name: name.value, merkmal: eingabe.merkmal.value, labels: l};
+  };
+  testen.onclick = () => busy(testen, async () => {
+    ergebnis.replaceChildren(el('p', 'Wird getestet … (mit Texterkennung kann das eine Minute dauern)', 'muted small'));
+    const {probe} = await api('vorlage_probe', {id: rid || '', vorlage: daten()});
+    ergebnis.replaceChildren();
+    if (rid) {
+      if (probe.ok) {
+        ergebnis.append(el('p', 'Diese Rechnung wird erkannt:', 'vl-ok'));
+        const dl = el('dl', null, 'vl-werte');
+        for (const [k, t] of [['number', 'Rechnungsnummer'], ['date', 'Rechnungsdatum'], ['total', 'Gesamtbetrag'], ['patient', 'Patient']]) { dl.append(el('dt', t), el('dd', probe.werte[k])); }
+        ergebnis.append(dl);
+      } else ergebnis.append(el('p', 'Noch nicht erkannt: ' + probe.fehler, 'vl-fehler'));
+    }
+    if (probe.weitere) ergebnis.append(el('p', probe.passend + ' von ' + probe.weitere + ' weiteren nicht erkannten Rechnungen passen.', 'muted small'));
+    if (probe.nicht_geprueft) ergebnis.append(el('p', probe.nicht_geprueft + ' weitere aus Zeitgründen nicht geprüft.', 'muted small'));
+  });
+  speichern.onclick = () => busy(speichern, async () => { const r = await api('vorlage_speichern', {vorlage: daten()}); renderInbox(r); message(r.message); });
+  abbrechen.onclick = () => { panel.hidden = true; panel.replaceChildren(); };
+  const waehlen = f => { wahl.feld = f; for (const [k, z] of Object.entries(zeilen)) z.classList.toggle('aktiv', k === f); };
+  const naechstes = f => { const liste = Object.keys(felder); const i = liste.indexOf(f); for (const k of liste.slice(i + 1)) if (!eingabe[k].value) { waehlen(k); return; } };
+  waehlen(vorlage ? 'number' : 'merkmal');
+  raster.append(links, rechts);
+  panel.append(raster);
+  panel.scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+function zeichnen(node, a, b) {
+  node.style.left = Math.min(a.x, b.x) + 'px'; node.style.top = Math.min(a.y, b.y) + 'px';
+  node.style.width = Math.abs(a.x - b.x) + 'px'; node.style.height = Math.abs(a.y - b.y) + 'px';
 }
 // Nicht erkannte Rechnung von Hand zuordnen: je Feld Bildausschnitte der Rechnung, Vorschläge und Eingabefelder.
 async function openReview(id, panel) {
@@ -662,7 +829,8 @@ async function openReview(id, panel) {
     renderInbox(r); message(r.message);
   });
   const drop = el('button', 'Verwerfen', 'secondary', {type: 'button'});
-  drop.onclick = () => busy(drop, async () => { if (!confirm('Diese Rechnung aus der Nachbearbeitung entfernen? Die PDF wird gelöscht.')) return; const r = await api('inbox_review_drop', {id}); renderInbox(r); message(r.message); });
+  drop.setAttribute('data-loeschen', 'Rechnung löschen?');
+  drop.onclick = () => busy(drop, async () => { const r = await api('inbox_review_drop', {id}); renderInbox(r); message(r.message); });
   panel.append(pages, el('div', null, 'review-actions'));
   panel.lastChild.append(drop, apply);
 }

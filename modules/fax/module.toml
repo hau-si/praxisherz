@@ -5,13 +5,13 @@
 [module]
 id = "fax"
 name = "Fax"
-version = "0.1.0-beta.25"
+version = "0.1.0-beta.28"
 core_api = "2"
 description = "Papierloses Fax: am PC auf einen Faxdrucker drucken, Empfänger wählen, senden; Sendeprotokoll, Fehlerberichte, Faxeingang. Braucht das Modul Telefon (Telefonanlage); eine Praxis nur mit Fax richtet dort nur die Faxleitung ein."
 requires = ["telefon"]
 
 [system]
-packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "php-gd", "ghostscript", "tesseract-ocr", "tesseract-ocr-deu"]
+packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "php-gd", "ghostscript", "tesseract-ocr", "tesseract-ocr-deu", "tesseract-ocr-osd", "qpdf", "poppler-utils"]
 services = ["kienzle-fax-pflege.service", "kienzle-fax-pflege.timer", "kienzle-fax-ocr.service", "kienzle-fax-ocr.timer", "kienzle-fax-lauschen.path"]
 user = "ks-fax"
 data = "/var/lib/kienzle/fax"
@@ -89,4 +89,4 @@ update = "bin/update"
 remove = "bin/remove"
 busy = "bin/busy"
 health = "bin/health"
-apparmor = ["gs"]
+apparmor = ["gs", "qpdf"]

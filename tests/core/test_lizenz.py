@@ -318,6 +318,20 @@ class Lizenz(test_update.Umgebung):
         self.assertNotIn(key, seite, 'der Schlüssel darf nur einmal angezeigt werden')
         self.assertEqual(self.liz.pruefen(erzwingen=True)['status'], 'gesperrt')
         self.assertIn('2 Releases', anfrage('/verwaltung', {'csrf': csrf(seite), 'aktion': 'quelle'}, opener=browser)[1].replace('0 Releases', '2 Releases'))
+        # Bezahlung in der Verwaltung umschalten: nur mit Passwort; danach steht es in den Einstellungen.
+        code, seite = anfrage('/verwaltung', {'csrf': csrf(seite), 'aktion': 'bezahlung', 'zahlung': '', 'passwort': 'falsch'}, opener=browser)
+        self.assertIn('Passwort falsch', seite)
+        self.assertIn("'zahlung' => 'test'", (self.t / 'ls-daten' / 'config.php').read_text())
+        code, seite = anfrage('/verwaltung', {'csrf': csrf(seite), 'aktion': 'bezahlung', 'zahlung': '', 'passwort': PASSWORT}, opener=browser)
+        self.assertIn('Bezahlung ausgeschaltet', seite)
+        self.assertIn("'zahlung' => ''", (self.t / 'ls-daten' / 'config.php').read_text())
+        self.assertNotIn('Testmodus ist eingeschaltet', seite)
+        code, seite = anfrage('/verwaltung', {'csrf': csrf(seite), 'aktion': 'bezahlung', 'zahlung': 'test', 'passwort': PASSWORT}, opener=browser)
+        self.assertIn('Testmodus eingeschaltet', seite)
+        self.assertIn('Testmodus ist eingeschaltet', seite)
+        self.assertIn("'zahlung' => 'test'", (self.t / 'ls-daten' / 'config.php').read_text())
+        self.assertIn('Lizenzserver', anfrage('/verwaltung', {'csrf': csrf(seite), 'aktion': 'bezahlung', 'zahlung': 'echt', 'passwort': PASSWORT}, opener=browser)[1])
+        self.assertIn("'zahlung' => 'test'", (self.t / 'ls-daten' / 'config.php').read_text(), 'unbekannter Wert darf nichts ändern')
 
 
 @unittest.skipUnless(PHP, 'php nicht installiert')

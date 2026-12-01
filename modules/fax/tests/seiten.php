@@ -106,5 +106,7 @@ $o = aufruf($dir, '/fax/eingang?suche=Mustermann', 'eingang');
 check(str_contains($o, 'value="Mustermann"') && str_contains($o, 'Kein Fax gefunden'), 'Suche im Faxeingang');
 check(str_contains(aufruf($dir, '/fax/einstellungen', '', 'admin', ['aktion' => 'ocr-speichern', 'kienzle-csrf' => $csrf]), 'Texterkennung ist aus'), 'Texterkennung abschalten');
 check(str_contains(aufruf($dir, '/fax/einstellungen', '', 'admin'), 'name="ocr" value="1">'), 'Schalter aus gespeichert');
+check(str_contains(aufruf($dir, '/fax/einstellungen', '', 'admin', ['aktion' => 'ocr-speichern', 'kienzle-csrf' => $csrf, 'ocr' => '1', 'drehen' => '1']), 'Texterkennung ist an'), 'Texterkennung mit Drehen an');
+check(str_contains(aufruf($dir, '/fax/einstellungen', '', 'admin'), 'name="drehen" value="1" checked>'), 'Schalter Drehen gespeichert');
 check(str_contains(aufruf($dir, '/fax/einstellungen', 'senden', 'benutzer', ['aktion' => 'ocr-speichern', 'kienzle-csrf' => $csrf, 'ocr' => '1']), '#CODE=403'), 'Texterkennung nur Admin');
 echo "seiten.php (fax): alles in Ordnung\n";

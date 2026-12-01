@@ -38,6 +38,9 @@ func TestStartMitSchemaUndPfad(t *testing.T) {
 	if gotPath != "/starter/signatur" || gotAuth != "Bearer "+cfg.LauncherKey {
 		t.Fatalf("Pfad %q, Kopf %q", gotPath, gotAuth)
 	}
+	if gotBody["schema"] != "praxisherz-signatur" {
+		t.Fatalf("Schema fehlt im Aufruf: %v", gotBody)
+	}
 	if gotBody["context_id"] != "ctx-1" || gotBody["oauth_token"] != "tok" || gotBody["action"] != "launch" || gotBody["fhir_base_url"] != "https://t2.example.org/fhir" {
 		t.Fatalf("Inhalt: %v", gotBody)
 	}

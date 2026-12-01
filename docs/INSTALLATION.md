@@ -6,7 +6,7 @@ Prüfliste für die Test-VM: `docs/VM-TEST.md`.
 ## Voraussetzungen
 
 - VM mit **Ubuntu Server 26.04 LTS** (aktuelles Abbild, derzeit 26.04.1), frisch installiert.
-- Mindestens 2 CPU-Kerne, 4 GB Arbeitsspeicher, 100 GB Speicher (der Installer warnt, wenn weniger da ist).
+- Mindestens 2 CPU-Kerne, 4 GB Arbeitsspeicher, 50 GB Festplatte; empfohlen 4 Kerne, 8 GB Arbeitsspeicher, 200 GB Festplatte (der Installer warnt, wenn weniger als das Minimum da ist).
 - Feste IP-Adresse im Praxisnetz und ein Name im DNS der Praxis bzw. im Router, z. B. `praxisherz`.
   Passkeys funktionieren nur über einen Namen, nicht über eine IP-Adresse.
 - Internetzugang für Pakete und Updates.
@@ -62,14 +62,14 @@ Prüfliste für die Test-VM: `docs/VM-TEST.md`.
 wird nichts installiert; die Abfrage wiederholt sich, bis ein Schlüssel passt. Der Schlüssel ist danach schon eingetragen
 (Einrichtung → Updates → Lizenz). Noch nicht an einem echten Rechner ausprobiert.
 
-Die kleine Start-ISO (rund 100–150 MB) liegt als Download im GitHub-Release **„start-iso“** (GitHub → Releases → „Start-ISO (neueste)“); sie wird
-von `.github/workflows/iso.yml` gebaut. Auf Windows reicht: Datei laden, mit Rufus oder balenaEtcher auf einen USB-Stick schreiben (oder an die VM hängen),
+Die kleine Start-ISO (rund 100–150 MB) gibt es auf **https://download.praxisherz.de** (ohne Lizenzschlüssel, mit Prüfsumme und Anleitung je VM-Programm).
+Sie wird von `.github/workflows/iso.yml` als GitHub-Release **„start-iso“** gebaut; die Download-Seite reicht sie über den Lizenzserver weiter (das Repository ist privat). Auf Windows reicht: Datei laden, mit Rufus oder balenaEtcher auf einen USB-Stick schreiben (oder an die VM hängen),
 davon starten.
 
-- **Voraussetzungen:** Internet per DHCP beim Start und rund **6 GB Arbeitsspeicher** oder mehr: Ubuntu Server 26.04.1 wird beim Start geladen
-  (2,7 GB) und im Arbeitsspeicher gehalten. Eine feste Adresse für den Download: Menüeintrag mit „e“ bearbeiten (Hinweis steht in der Menüdatei).
+- **Voraussetzungen:** Internet per DHCP beim Start, mindestens 2 Prozessorkerne und 50 GB Festplatte (empfohlen 4 Kerne, 200 GB) und **zum Installieren 8 GB Arbeitsspeicher**: Ubuntu Server 26.04.1 wird beim Start geladen
+  (2,7 GB) und im Arbeitsspeicher gehalten; mit 4 oder 6 GB bricht der Start mit „Unable to find a live file system“ ab (getestet 30.11.2026). Nach der Installation genügen 4 GB. Eine feste Adresse für den Download: Menüeintrag mit „e“ bearbeiten (Hinweis steht in der Menüdatei).
 - **Eingaben:** Nur drei Ubuntu-Bildschirme bleiben: **Netzwerk** (DHCP oder feste Adresse), **Datenträger** (Platte und Größe, Rest bleibt frei)
-  und **Benutzer/Passwort** (Servername `praxisherz` und Benutzer `praxisadmin` vorbelegt). Sprache, Tastatur (de), Zeitzone, SSH-Server und Sicherheitsupdates laufen ohne Rückfrage.
+  und **Servername/Benutzer/Passwort** (Vorschlag: Servername `praxisherz`, Benutzer `praxisadmin`). Sprache, Tastatur (de), Zeitzone, SSH-Server und Sicherheitsupdates laufen ohne Rückfrage.
 - **Startmenü:** Vorgabe ist *Beta (unsignierte Vorabversionen erlaubt)*, solange es keine signierte Endversion gibt; dazu *stabil (signiert)*, *Zweig main* oder *Zweig beta* (nur wenn es kein Release gibt).
   Unsignierte Stände gibt es nur durch ausdrückliche Menüwahl; bei Releases schützt dann noch die Prüfsumme des Manifests, beim Zweig nichts.
 - **Danach** holt `kienzle-holen` beim ersten Start das neueste Release des Kanals, prüft die Ed25519-Signatur mit den Schlüsseln aus

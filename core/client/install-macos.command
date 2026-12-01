@@ -1,40 +1,63 @@
 #!/bin/bash
+# Praxisherz-Agent für macOS einrichten: Hintergrunddienst (Drucker, Zertifikat, Aufrufe aus T2med, Aktualisierung),
+# Symbol in der Menüleiste und Hilfs-App für die Aufrufe praxisherz-…:// aus T2med. Braucht einmal das Mac-Passwort (sudo).
+# Gleich mehrfach ausführbar: jede Zeile sagt „neu“, „aktualisiert“ oder „unverändert“. Nicht auf einem Mac geprüft.
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
+# Aus dem Browser geladene Dateien tragen die Kennzeichnung „aus dem Internet“ (Quarantäne). Ohne Apple-Signatur verweigert macOS
+# dann den Start des Starterprogramms („… kann nicht geöffnet werden, da Apple darin nicht nach Schadsoftware suchen kann“).
+# Die Prüfsumme unten stellt sicher, dass das Programm unverändert vom eigenen Server stammt.
+xattr -dr com.apple.quarantine . 2>/dev/null || true
 case "$(uname -m)" in arm64) arch=arm64;; x86_64) arch=amd64;; *) echo 'Nicht unterstützte Architektur.'; exit 1;; esac
-test -f client.json && test -f server.crt && test -f schemas.txt || { echo 'client.json, schemas.txt und server.crt aus dem Paket fehlen.'; exit 1; }
+for f in client.json ca.crt schemas.txt; do test -f "$f" || { echo "$f fehlt im Paket. Bitte das Paket auf dem Server neu laden."; exit 1; }; done
 asset="praxisherz-starter-darwin-$arch"
-test -f "$asset" && test -f SHA256SUMS || { echo "$asset oder SHA256SUMS fehlt im Paket. Bitte das Paket auf dem Server neu laden."; exit 1; }
+test -f "$asset" || { echo "$asset fehlt im Paket. Bitte das Paket auf dem Server neu laden."; exit 1; }
+test -f SHA256SUMS || { echo 'SHA256SUMS fehlt im Paket. Bitte das Paket auf dem Server neu laden.'; exit 1; }
 expected=$(awk -v name="$asset" '$2==name {print $1}' SHA256SUMS)
 actual=$(shasum -a 256 "$asset"); actual=${actual%% *}
-test -n "$expected" && test "$expected" = "$actual" || { echo 'Prüfsumme stimmt nicht.'; exit 1; }
-umask 077
-target="$HOME/Library/Application Support/Praxisherz-Starter"
-app="$HOME/Applications/Praxisherz-Starter.app"
-mkdir -p "$target" "$HOME/Applications"
-# Idempotent: jede Zeile sagt „neu“, „aktualisiert“ oder „unverändert“.
+if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then echo 'Prüfsumme stimmt nicht.'; exit 1; fi
+
+echo 'Für die Einrichtung fragt macOS jetzt nach dem Passwort dieses Mac-Benutzers (beim Tippen unsichtbar).'
+sudo -v
+
+daten='/Library/Application Support/Praxisherz'
+prog="$daten/praxisherz-starter"
+app='/Applications/Praxisherz-Starter.app'
+dienst='/Library/LaunchDaemons/de.praxisherz.agent.plist'
+symbol='/Library/LaunchAgents/de.praxisherz.symbol.plist'
 place() { # Quelle Ziel Modus Beschriftung
-  if [ -f "$2" ] && cmp -s "$1" "$2"; then printf '%-13s %s\n' unverändert "$4"; return; fi
-  had=no; [ -f "$2" ] && had=yes
-  install -m "$3" "$1" "$2"
+  if sudo test -f "$2" && sudo cmp -s "$1" "$2"; then printf '%-13s %s\n' unverändert "$4"; return; fi
+  had=no; sudo test -f "$2" && had=yes
+  sudo install -o root -g wheel -m "$3" "$1" "$2"
   printf '%-13s %s\n' "$([ $had = yes ] && echo aktualisiert || echo neu)" "$4"
 }
-place "$asset" "$target/praxisherz-starter" 700 Starterprogramm
-place client.json "$target/client.json" 600 'Einstellungen und Schlüssel'
-place server.crt "$target/server.crt" 644 'Zertifikat (Datei)'
+
+# Dienst anhalten, damit das Programm ersetzt werden kann.
+sudo launchctl bootout system/de.praxisherz.agent 2>/dev/null || true
+sudo install -d -o root -g wheel -m 755 "$daten"
+sudo install -d -o root -g wheel -m 1777 "$daten/anstoss"
+place "$asset" "$prog" 755 Starterprogramm
+sudo xattr -d com.apple.quarantine "$prog" 2>/dev/null || true
+sudo codesign --force --sign - "$prog" 2>/dev/null || true   # eigene (lokale) Signatur, sonst startet es auf Apple-Chips nicht
+# client.json enthält den Starter-Schlüssel; wie unter Windows für Benutzer lesbar (der Starter läuft beim Aufruf aus T2med als Benutzer).
+place client.json "$daten/client.json" 644 'Einstellungen und Schlüssel'
+place ca.crt "$daten/ca.crt" 644 'Zertifizierungsstelle (Datei)'
+place deinstallieren-macos.command "$daten/deinstallieren-macos.command" 755 'Deinstallation'
+
+# Hilfs-App: nimmt die Aufrufe praxisherz-…:// aus T2med an und gibt sie an das Starterprogramm weiter.
 source_file=$(mktemp -t praxisherz-starter)
-trap 'rm -f "$source_file"' EXIT
+neu_app=$(mktemp -d -t praxisherz-app)
+trap 'rm -rf "$source_file" "$neu_app"' EXIT
 cat > "$source_file" <<'APPLESCRIPT'
 on run
-    display dialog "Der Praxisherz-Starter wird aus T2med gestartet." buttons {"OK"} default button "OK"
+    display dialog "Der Praxisherz-Starter wird aus T2med gestartet. Den Zustand zeigt das Herz-Symbol in der Menüleiste." buttons {"OK"} default button "OK"
 end run
 on open location theURL
-    set starterPath to (POSIX path of (path to home folder)) & "Library/Application Support/Praxisherz-Starter/praxisherz-starter"
-    do shell script (quoted form of starterPath) & " --url " & (quoted form of theURL) & " >/dev/null 2>&1 &"
+    do shell script "'/Library/Application Support/Praxisherz/praxisherz-starter' --url " & (quoted form of theURL) & " >/dev/null 2>&1 &"
 end open location
 APPLESCRIPT
-osacompile -o "$app" "$source_file"
-plist="$app/Contents/Info.plist"
+osacompile -o "$neu_app/Praxisherz-Starter.app" "$source_file"
+plist="$neu_app/Praxisherz-Starter.app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c 'Delete :CFBundleURLTypes' "$plist" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c 'Add :CFBundleURLTypes array' "$plist"
 /usr/libexec/PlistBuddy -c 'Add :CFBundleURLTypes:0 dict' "$plist"
@@ -46,17 +69,70 @@ done < schemas.txt
 test "$i" -gt 0 || { echo 'schemas.txt enthält keine Einträge.'; exit 1; }
 /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier de.praxisherz.starter' "$plist" 2>/dev/null || /usr/libexec/PlistBuddy -c 'Add :CFBundleIdentifier string de.praxisherz.starter' "$plist"
 /usr/libexec/PlistBuddy -c 'Add :LSUIElement bool true' "$plist" 2>/dev/null || true
-codesign --force --deep --sign - "$app"
+sudo rm -rf "$app"
+sudo mv "$neu_app/Praxisherz-Starter.app" "$app"
+sudo xattr -dr com.apple.quarantine "$app" 2>/dev/null || true
+sudo codesign --force --deep --sign - "$app"
 '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister' -f "$app"
-security add-trusted-cert -r trustRoot -k "$HOME/Library/Keychains/login.keychain-db" "$target/server.crt"
-# Virtuelle Drucker (drucker.txt: Name|Adresse|Papier je Zeile) über CUPS einrichten
-if [ -f drucker.txt ] && grep -q '|' drucker.txt; then
-  while IFS='|' read -r name url _; do
-    [ -n "$name" ] || continue
-    cups="ipp://${url#http://}"
-    if lpstat -v "$name" 2>/dev/null | grep -qF "$cups"; then printf '%-13s %s\n' unverändert "Drucker $name"; continue; fi
-    if sudo lpadmin -p "$name" -E -v "$cups" -m everywhere; then printf '%-13s %s\n' neu "Drucker $name"
-    else echo "Drucker $name nicht eingerichtet (Anleitung: Seite „Arbeitsplätze“ von Praxisherz)."; fi
-  done < drucker.txt
+printf '%-13s %s\n' eingerichtet 'Hilfs-App für die Aufrufe aus T2med'
+
+# Frühere Einrichtung nur für diesen Benutzer entfernen (sonst gäbe es zwei Apps für dieselben Aufrufe).
+if [ -d "$HOME/Applications/Praxisherz-Starter.app" ] || [ -d "$HOME/Library/Application Support/Praxisherz-Starter" ]; then
+  '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister' -u "$HOME/Applications/Praxisherz-Starter.app" 2>/dev/null || true
+  rm -rf "$HOME/Applications/Praxisherz-Starter.app" "$HOME/Library/Application Support/Praxisherz-Starter"
+  printf '%-13s %s\n' entfernt 'frühere Einrichtung nur für diesen Benutzer'
 fi
-echo 'Arbeitsplatz eingerichtet. Das Paket kann gelöscht werden.'
+
+# Zertifizierungsstelle von Praxisherz für alle Benutzer vertrauenswürdig (macOS fragt dafür eventuell noch einmal nach dem Passwort).
+if security verify-cert -c "$daten/ca.crt" >/dev/null 2>&1; then
+  printf '%-13s %s\n' unverändert 'Zertifikat vertrauenswürdig'
+elif sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$daten/ca.crt"; then
+  printf '%-13s %s\n' neu 'Zertifikat vertrauenswürdig'
+else
+  echo 'Zertifikat nicht eingetragen (abgelehnt). Bitte das Skript erneut ausführen und die Rückfrage von macOS bestätigen.'
+fi
+
+# Beim Server anmelden (eigener Zugang dieses Macs, liegt nur für root lesbar im Datenordner).
+if sudo test -f "$daten/agent.json"; then
+  printf '%-13s %s\n' unverändert 'Anmeldung beim Server'
+elif sudo "$prog" --anmelden; then
+  printf '%-13s %s\n' neu 'Anmeldung beim Server'
+else
+  echo 'Anmeldung beim Server nicht möglich (siehe Meldung oben). Der Agent versucht es später selbst erneut.'
+fi
+
+# Hintergrunddienst (root, startet mit dem Mac und nach jedem Ende neu) und Symbol in der Menüleiste (jede Anmeldung).
+sudo tee "$dienst" >/dev/null <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>de.praxisherz.agent</string>
+<key>ProgramArguments</key><array><string>$prog</string><string>--dienst</string></array>
+<key>RunAtLoad</key><true/>
+<key>KeepAlive</key><true/>
+<key>ThrottleInterval</key><integer>10</integer>
+</dict></plist>
+PLIST
+sudo chown root:wheel "$dienst"; sudo chmod 644 "$dienst"
+sudo launchctl bootstrap system "$dienst"
+printf '%-13s %s\n' gestartet 'Praxisherz-Agent (Hintergrunddienst)'
+sudo tee "$symbol" >/dev/null <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>de.praxisherz.symbol</string>
+<key>ProgramArguments</key><array><string>$prog</string><string>--tray</string></array>
+<key>LimitLoadToSessionType</key><string>Aqua</string>
+<key>RunAtLoad</key><true/>
+<key>KeepAlive</key><true/>
+<key>ThrottleInterval</key><integer>30</integer>
+</dict></plist>
+PLIST
+sudo chown root:wheel "$symbol"; sudo chmod 644 "$symbol"
+launchctl bootout "gui/$(id -u)/de.praxisherz.symbol" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$symbol" 2>/dev/null || true
+printf '%-13s %s\n' gestartet 'Herz-Symbol in der Menüleiste'
+
+echo
+echo 'Praxisherz-Agent eingerichtet. Drucker, Zertifikat und Aufrufe hält der Agent ab jetzt selbst aktuell;'
+echo 'den Zustand zeigt das Herz-Symbol oben in der Menüleiste. Der Ordner mit dem Paket kann gelöscht werden.'

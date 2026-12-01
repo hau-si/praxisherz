@@ -4,15 +4,15 @@
 [module]
 id = "homepage"
 name = "Homepage"
-version = "0.1.0-beta.10"
+version = "0.1.0-beta.12"
 core_api = "2"
-description = "WordPress-Homepage der Praxis: eigene Mitteilungen (Impfstoff, freier Text) und automatisch Urlaub, Vertretung, Feiertage und Sonderöffnungen aus Praxis → Öffnungszeiten; Öffnungszeiten-Karte mit Bereitschaftsdienst. Je Mitteilung Zeitraum und Ort."
+description = "WordPress-Homepage der Praxis: eigene Mitteilungen (Impfstoff, freier Text) und automatisch Urlaub, Vertretung, Feiertage und Sonderöffnungen aus Praxis → Öffnungszeiten; Öffnungszeiten-Karte; Online-Anfrage (Rezept, Überweisung, Sonstiges) verschlüsselt an das Telefon."
 
 [system]
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-curl", "php-zip", "php-mbstring"]
 user = "ks-homepage"
 data = "/var/lib/kienzle/homepage"
-services = ["kienzle-homepage-zeiten.service", "kienzle-homepage-zeiten.path"]
+services = ["kienzle-homepage-zeiten.service", "kienzle-homepage-zeiten.path", "kienzle-homepage-anfragen.service", "kienzle-homepage-anfragen.timer"]
 
 [web]
 path = "/homepage"
@@ -26,6 +26,10 @@ hinweise = true
 id = "zeiten"
 purpose = "Schließungen, Feiertage und Vertretungen aus Praxis → Öffnungszeiten automatisch auf der Homepage zeigen"
 required = false
+
+[[exchange]]
+module = "telefon"
+purpose = "Online-Anfragen von der Homepage (Rezept, Überweisung, Sonstiges) verschlüsselt an „Anliegen“ im Telefon geben"
 
 [[rights]]
 id = "mitteilungen"

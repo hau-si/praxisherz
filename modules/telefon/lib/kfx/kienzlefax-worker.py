@@ -145,6 +145,9 @@ ORPHAN_CALL_TIMEOUT_SEC = float(os.environ.get("KFX_ORPHAN_CALL_TIMEOUT_SEC", "1
 
 # wichtig: Default 3600 wie im funktionierenden System
 AMI_ORIGINATE_WAIT_SEC = int(os.environ.get("KFX_AMI_ORIGINATE_WAIT_SEC", "3600"))
+# Praxisherz: Versuche, wenn die Anlage den Anruf nicht annimmt (AMI-Originate scheitert)
+ORIGINATE_RETRY_MAX = 3
+ORIGINATE_RETRY_DELAY_SEC = 60
 
 ASTERISK_BIN = os.environ.get("KFX_ASTERISK_BIN", "asterisk")
 TIFFINFO_BIN = os.environ.get("KFX_TIFFINFO_BIN", "tiffinfo")
@@ -1004,12 +1007,25 @@ def submit_job(jobdir: Path) -> None:
         log(f"submitted via AMI -> {jobdir.name} exten={number} next_attempt={prev + 1} wait={AMI_ORIGINATE_WAIT_SEC}s")
     except Exception as e:
         job = read_json(jp)
-        job["status"] = "FAILED"
+        # Praxisherz: Anlage kurz nicht erreichbar -> wie andere Fehlschläge insgesamt drei Versuche (60 s Abstand).
+        # Ohne Anruf gibt es kein dial_start, daher zählt der Worker den Versuch hier selbst.
+        a = job.setdefault("attempt", {})
+        a["current"] = prev + 1
+        a["max"] = ORIGINATE_RETRY_MAX
+        a["ended_at"] = now_iso()
+        a["last_reason"] = "AMI_ORIGINATE"
         job.setdefault("result", {})["reason"] = f"ami_originate_failed: {e}"
-        job["end_time"] = now_iso()
-        job["finalized_at"] = job.get("finalized_at") or job["end_time"]
+        if prev + 1 < ORIGINATE_RETRY_MAX:
+            job["status"] = "RETRY"
+            job["retry"] = {**(job.get("retry") or {}), "max": ORIGINATE_RETRY_MAX, "last_reason": "AMI_ORIGINATE",
+                            "suggested_delay_sec": ORIGINATE_RETRY_DELAY_SEC,
+                            "next_try_at": (datetime.now(timezone.utc) + timedelta(seconds=ORIGINATE_RETRY_DELAY_SEC)).replace(microsecond=0).isoformat()}
+        else:
+            job["status"] = "FAILED"
+            job["end_time"] = now_iso()
+            job["finalized_at"] = job.get("finalized_at") or job["end_time"]
         write_json(jp, job)
-        log(f"submit failed for {jobdir.name}: {e}")
+        log(f"submit failed for {jobdir.name} (attempt {prev + 1}/{ORIGINATE_RETRY_MAX}): {e}")
         _next_submit_ts = time.time() + POST_CALL_COOLDOWN_SEC
 
 def finalize_ok(jobdir: Path, job: Dict[str, Any]) -> None:

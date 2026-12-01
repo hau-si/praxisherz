@@ -19,8 +19,8 @@ Version 0.1.0-beta.8 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Bas
 - **Meine Lesemappe:** was mir vorgelegt wurde (mit Frist), was ich vidieren soll, was fällig ist, meine Entwürfe.
 - **Handbuch:** Ordnerbaum, Tags, Sofortsuche nach Namensschnipseln und Volltextsuche, Vorschau rechts; Lesestand je Dokument.
 - **Dokument:** gültige Fassung und Entwurf getrennt; Änderungen der neuen Fassung sind markiert; „gelesen und verstanden“ bestätigen; Druck.
-- **Editor:** Überschriften, Listen, Checklisten, Tabellen, Bilder; Gerüste für häufige Dokumente (Notfallplan, Hygiene, Datenschutz …).
-- **Import:** Word-Dateien (.docx) oder ein ZIP samt Ordnern als Entwürfe übernehmen, z. B. die QEP-Muster der KBV (nicht mitgeliefert).
+- **Editor:** Überschriften, Listen, Checklisten, Tabellen, Bilder; Gerüste für häufige Dokumente (Notfallplan, Hygiene, Datenschutz, Teambesprechung …).
+- **Import:** Word-Dateien (.docx) oder ein ZIP samt Ordnern als Entwürfe übernehmen, z. B. die QEP-Muster der KBV (nicht mitgeliefert), sowie einen ganzen Bereich aus Confluence (Atlassian, HTML-Export als ZIP bis 500 MB; Seiten werden Dokumente, Seiten mit Unterseiten Ordner).
 - **Wiedervorlage:** Prüffrist je Dokument; Fälliges erscheint in der Lesemappe.
 
 ## Was man braucht

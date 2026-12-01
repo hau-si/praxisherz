@@ -62,6 +62,20 @@ final class Anlage {
         return $r;
     }
 
+    /** Offene Kanäle der Anlage (Name, Kontext, Zustand, Dauer); leer, wenn sie nicht läuft oder nicht antwortet. */
+    public static function kanaele(): array {
+        try { $d = self::python('kanaele', null); } catch (\RuntimeException) { return []; }
+        return array_values(array_filter((array)($d['kanaele'] ?? []), 'is_array'));
+    }
+
+    /** Alle offenen Kanäle auflegen (hängengebliebene Gespräche). Liefert die Meldung für die Seite. */
+    public static function kanaeleBeenden(): string {
+        $d = self::python('kanaele-beenden', null);
+        if (!($d['ok'] ?? false)) throw new \RuntimeException((string)($d['fehler'] ?? 'Die Telefonanlage hat nicht geantwortet.'));
+        $n = (int)($d['beendet'] ?? 0);
+        return $n === 0 ? 'Es waren keine Gespräche offen.' : ($n === 1 ? '1 offener Kanal wurde beendet.' : $n . ' offene Kanäle wurden beendet.');
+    }
+
     public static function status(): array {
         try { return self::python('status', null); } catch (\RuntimeException) { return ['laeuft' => false]; }
     }

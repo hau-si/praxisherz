@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 // Barzahlung im Rechnungstool: ohne Terminal, eigene Rechnungsnummer, Kennzeichnung in Beleg, Akte und Export.
+date_default_timezone_set('Europe/Berlin');   // wie der Server; sonst liegen Zahlung und Monat am Monatsende kurz vor Mitternacht UTC in verschiedenen Monaten
 require dirname(__DIR__) . '/src/bootstrap.php';
 use KienzleKasse\{App, Config, FhirClient, HttpClient, InvoiceReceipt, Problem, TaxExport};
 
@@ -26,7 +27,7 @@ try {
     $state = sys_get_temp_dir() . '/ks-cash-' . bin2hex(random_bytes(6)); $dirs[] = $state; mkdir($state, 0700);
     $app = new App(config($state), new NoNetwork());
     $app->db->migrate();
-    check((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 24, 'Datenbank nicht auf Version 24');
+    check((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 25, 'Datenbank nicht auf Version 25');
     $visit = function () use ($app): array {
         $launch = $app->launch(['context_id' => 'ctx-' . bin2hex(random_bytes(4)), 'oauth_token' => '', 'fhir_base_url' => '']);
         parse_str(parse_url($launch['url'], PHP_URL_FRAGMENT), $f); $e = $app->exchange($f['launch'], null);

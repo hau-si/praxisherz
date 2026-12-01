@@ -48,9 +48,12 @@ final class Einrichtung {
             if (mb_strlen($passwort) < 12) throw new Fehler('Das Passwort für die Verwaltung braucht mindestens 12 Zeichen.');
             $config['passwort_hash'] = password_hash($passwort, PASSWORD_DEFAULT);
         }
-        if ($repo === '') $repo = isset($config['quelle']) ? substr((string)$config['quelle'], 7) : 'hau-si/praxisherz';
-        if (!preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#D', $repo)) throw new Fehler('Repository ungültig (Form: besitzer/name).');
-        $config['quelle'] = 'github:' . $repo;
+        // Leeres Feld: bisherige Quelle unverändert lassen (beim ersten Einrichten das Repository des Herausgebers).
+        if ($repo !== '' || !isset($config['quelle'])) {
+            if ($repo === '') $repo = 'hau-si/praxisherz';
+            if (!preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#D', $repo)) throw new Fehler('Repository ungültig (Form: besitzer/name).');
+            $config['quelle'] = 'github:' . $repo;
+        }
         if ($token !== '') {
             if (!preg_match('/^[A-Za-z0-9_]{20,255}$/D', $token)) throw new Fehler('Der GitHub-Token sieht nicht richtig aus (nur Buchstaben, Ziffern und Unterstrich).');
             $config['github_token'] = $token;

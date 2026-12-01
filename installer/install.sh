@@ -68,9 +68,10 @@ if [ -z "$update" ]; then
   cores=$(nproc 2>/dev/null || echo 1)
   mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)
   disk_kb=$(df -Pk / 2>/dev/null | awk 'NR==2 {print $2}')
-  [ "$cores" -ge 2 ] || echo "Hinweis: $cores CPU-Kern(e); empfohlen sind mindestens 2."
-  [ "${mem_kb:-0}" -ge 3800000 ] || echo "Hinweis: $(( ${mem_kb:-0} / 1024 )) MB Arbeitsspeicher; empfohlen sind mindestens 4 GB."
-  [ "${disk_kb:-0}" -ge 95000000 ] || echo "Hinweis: $(( ${disk_kb:-0} / 1048576 )) GB Speicher auf /; empfohlen sind mindestens 100 GB."
+  # Mindestens 2 Kerne, 4 GB, 50 GB; empfohlen 4 Kerne, 8 GB, 200 GB (gleiche Angaben auf download.praxisherz.de).
+  [ "$cores" -ge 2 ] || echo "Hinweis: $cores CPU-Kern(e); nötig sind mindestens 2, empfohlen 4."
+  [ "${mem_kb:-0}" -ge 3800000 ] || echo "Hinweis: $(( ${mem_kb:-0} / 1024 )) MB Arbeitsspeicher; nötig sind mindestens 4 GB, empfohlen 8 GB."
+  [ "${disk_kb:-0}" -ge 45000000 ] || echo "Hinweis: $(( ${disk_kb:-0} / 1048576 )) GB Speicher auf /; nötig sind mindestens 50 GB, empfohlen 200 GB."
 fi
 
 conf=/etc/kienzle/core/core.json

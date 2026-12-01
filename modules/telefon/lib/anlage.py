@@ -1245,6 +1245,38 @@ def parse_contacts(text: str) -> dict[str, str]:
     return out
 
 
+KANAL = re.compile(r'^[A-Za-z0-9_]{1,20}/[A-Za-z0-9_.@:;,+=~-]{1,120}$')
+
+
+def kanaele() -> list[dict]:
+    """Offene Kanäle der Anlage (für die Seite „Telefonanlage“): Name, Kontext, Zustand, Dauer in Sekunden. Ohne Rufnummern."""
+    if not running():
+        return []
+    _, out = rx('core show channels concise')
+    liste = []
+    for zeile in out.splitlines():
+        f = zeile.split('!')
+        if len(f) < 12 or not KANAL.match(f[0]):
+            continue
+        try:
+            dauer = int(f[11])
+        except ValueError:
+            dauer = 0
+        liste.append({'kanal': f[0], 'kontext': f[1][:60], 'zustand': f[4][:20], 'dauer': dauer})
+    return liste
+
+
+def kanaele_beenden() -> dict:
+    """Alle offenen Kanäle auflegen (Knopf „Offene Gespräche beenden“, nur Admins): räumt Kanäle auf, deren Ende nicht ankam."""
+    if not running():
+        raise Fehler('Die Telefonanlage läuft nicht.')
+    n = 0
+    for k in kanaele():
+        code, _ = rx(f'channel request hangup {k["kanal"]}')
+        n += code == 0
+    return {'ok': True, 'beendet': n}
+
+
 def status() -> dict:
     if not running():
         return {'laeuft': False}
@@ -1579,6 +1611,9 @@ def main(argv: list[str]) -> int:
             job = json.loads(raw) if raw.strip() else {}
             r = wartemusik_einrichten(job) if action == 'wartemusik' else wartemusik_entfernen() if action == 'wartemusik-entfernen' else wartemusik_stand()
             print(json.dumps(r, ensure_ascii=False))
+            return 0
+        if action in ('kanaele', 'kanaele-beenden'):
+            print(json.dumps({'kanaele': kanaele()} if action == 'kanaele' else kanaele_beenden(), ensure_ascii=False))
             return 0
         if action == 'status':
             print(json.dumps(status(), ensure_ascii=False))
