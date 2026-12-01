@@ -2,7 +2,7 @@
 """Praxisherz: holt die Basis und startet den Installer (läuft beim ersten Start des neuen Systems).
 
   holen.py --kanal stabil|beta [--unsigniert-erlauben] [--zweig main|beta] [--ziel /opt/kienzle-installer] [--name SERVER] [--praxis NAME]
-           [--lizenz PH-…] [--lizenz-server ADRESSE] [--ohne-lizenz]
+           [--lizenz PH-…] [--lizenz-server ADRESSE] [--ohne-lizenz] [--vorabversion-erlauben]
 
 Mit Lizenzserver (Datei /usr/share/kienzle-iso/lizenz/server.json von der Start-ISO oder --lizenz-server): Das Repository ist privat,
 die Programmdateien gibt es nur mit gültigem Lizenzschlüssel über den Lizenzserver. Der Schlüssel wird am Bildschirm abgefragt
@@ -11,7 +11,8 @@ beides, damit der Schlüssel an genau diesen Server gebunden bleibt. Ohne Lizenz
 
 Reihenfolge: Neuestes Release des Kanals (Archiv, Manifest, Signatur). Die Signatur wird mit den Schlüsseln aus
 /usr/share/kienzle-iso/release-keys (oder --schluessel) geprüft. Ein Release ohne Signatur (Beta-Vorabversionen) wird nur mit
---unsigniert-erlauben genommen und gilt dann nur nach Prüfsumme aus dem Manifest. Gibt es gar kein passendes Release, holt
+--unsigniert-erlauben genommen und gilt dann nur nach Prüfsumme aus dem Manifest; am Bildschirm erscheint eine Warnung mit Rückfrage.
+Mit --vorabversion-erlauben nimmt der Kanal stabil, solange es keine Endversion gibt, die neueste Vorabversion (ebenfalls mit Warnung). Gibt es gar kein passendes Release, holt
 --unsigniert-erlauben zuletzt den Stand des Zweigs. Alles andere bricht ab, ohne etwas zu installieren.
 """
 from __future__ import annotations
@@ -262,20 +263,43 @@ def schluessel_fragen(adressen: list[str], vorgabe: str = '', eingabe=input, aus
             kandidat = ''
 
 
-def release_holen(kanal: str, unsigniert: bool, schluessel: Path, ziel: Path, quelle: Lizenzserver | None = None) -> str:
-    """quelle: Lizenzserver (privates Repository) oder None = öffentlich von GitHub."""
+def warnen(text: str, bestaetigen=None) -> None:
+    """Deutliche Warnung am Bildschirm; mit bestaetigen (Abfrage am Bildschirm) muss die Praxis ausdrücklich zustimmen, sonst Abbruch."""
+    print('', file=sys.stderr)
+    print('!' * 72, file=sys.stderr)
+    print(f'WARNUNG: {text}', file=sys.stderr)
+    print('!' * 72, file=sys.stderr)
+    if bestaetigen is not None and not bestaetigen():
+        raise Fehler('Abgebrochen: Die nicht signierte Version wurde nicht bestätigt. In zwei Minuten wird erneut gefragt.')
+
+
+def am_bildschirm_bestaetigen(eingabe=input) -> bool:
+    try:
+        return eingabe('Trotzdem installieren? (j/n): ').strip().lower() in ('j', 'ja', 'y', 'yes')
+    except EOFError:
+        return False
+
+
+def release_holen(kanal: str, unsigniert: bool, schluessel: Path, ziel: Path, quelle: Lizenzserver | None = None,
+                  vorab: bool = False, bestaetigen=None) -> str:
+    """quelle: Lizenzserver (privates Repository) oder None = öffentlich von GitHub. vorab: im Kanal stabil ohne Endversion die neueste
+    Vorabversion nehmen; bestaetigen: Abfrage am Bildschirm vor einer nicht signierten Version (None = nur Warnung)."""
     if quelle is not None:
         releases = getattr(quelle, 'liste', None) or quelle.releases()
-        return _release_holen(releases, quelle.datei, kanal, unsigniert, schluessel, ziel) + ', über den Lizenzserver'
+        return _release_holen(releases, quelle.datei, kanal, unsigniert, schluessel, ziel, vorab, bestaetigen) + ', über den Lizenzserver'
     try:
         releases = json.loads(holen(f'{API}/repos/{REPO}/releases?per_page=100', 5 * 1024 * 1024))
     except ValueError:
         raise Fehler('Antwort von GitHub nicht lesbar.') from None
-    return _release_holen(releases, holen, kanal, unsigniert, schluessel, ziel)
+    return _release_holen(releases, holen, kanal, unsigniert, schluessel, ziel, vorab, bestaetigen)
 
 
-def _release_holen(releases, holen, kanal: str, unsigniert: bool, schluessel: Path, ziel: Path) -> str:
-    rel = neuestes_release(releases if isinstance(releases, list) else [], kanal)
+def _release_holen(releases, holen, kanal: str, unsigniert: bool, schluessel: Path, ziel: Path, vorab: bool = False, bestaetigen=None) -> str:
+    liste = releases if isinstance(releases, list) else []
+    rel = neuestes_release(liste, kanal)
+    ausweich = False
+    if rel is None and kanal == 'stabil' and vorab and unsigniert:
+        rel, ausweich = neuestes_release(liste, 'beta'), True
     if rel is None:
         raise Fehler(f'Kein Release im Kanal „{kanal}“ gefunden.')
     version = str(rel['tag_name'])[len('core-v'):]
@@ -289,6 +313,9 @@ def _release_holen(releases, holen, kanal: str, unsigniert: bool, schluessel: Pa
         stand = 'signiert'
     elif unsigniert:
         stand = 'UNSIGNIERT (nur Prüfsumme aus dem Manifest)'
+        warnen((f'Es gibt noch keine Endversion. Installiert würde die Vorabversion {version}. ' if ausweich else f'Version {version} ')
+               + 'ist nicht vom Herausgeber signiert; geprüft wird nur die Prüfsumme aus dem Manifest. Für den Praxisbetrieb ist eine signierte '
+               'Endversion gedacht. Eine Vorabversion kann Fehler haben.', bestaetigen)
     else:
         raise Fehler(f'Release {version} ist nicht signiert. Mit --unsigniert-erlauben ausdrücklich zulassen.')
     try:
@@ -306,6 +333,7 @@ def _release_holen(releases, holen, kanal: str, unsigniert: bool, schluessel: Pa
 def zweig_holen(zweig: str, ziel: Path) -> str:
     if zweig not in ('main', 'beta'):
         raise Fehler('Zweig muss main oder beta sein.')
+    warnen(f'Kein Release gefunden; geholt wird der Stand des Zweigs {zweig} ohne Signatur und ohne Prüfsumme (nur für Tests).')
     archiv = holen(f'https://github.com/{REPO}/archive/refs/heads/{zweig}.tar.gz')
     auspacken(archiv, ziel, abschneiden=1)
     return f'Zweig {zweig}, UNSIGNIERT (kein Release, keine Prüfsumme)'
@@ -314,7 +342,8 @@ def zweig_holen(zweig: str, ziel: Path) -> str:
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('--kanal', choices=('stabil', 'beta'), default='stabil')
-    p.add_argument('--unsigniert-erlauben', action='store_true')
+    p.add_argument('--unsigniert-erlauben', action='store_true', help='Release ohne Signatur nach einer Warnung zulassen (am Bildschirm mit Rückfrage)')
+    p.add_argument('--vorabversion-erlauben', action='store_true', help='Kanal stabil ohne Endversion: neueste Vorabversion nehmen (nur mit --unsigniert-erlauben)')
     p.add_argument('--zweig', choices=('main', 'beta'), default='')
     p.add_argument('--ziel', default='/opt/kienzle-installer')
     p.add_argument('--schluessel', default=str(SCHLUESSEL))
@@ -326,6 +355,8 @@ def main(argv: list[str]) -> int:
     p.add_argument('--ohne-lizenz', action='store_true', help='öffentlich von GitHub laden (nur solange das Repository öffentlich ist)')
     a = p.parse_args(argv)
     ziel = Path(a.ziel)
+    # Am Bildschirm muss eine nicht signierte Version ausdrücklich bestätigt werden; ohne Bildschirm (Tests, Automatik) bleibt es bei der Warnung.
+    bestaetigen = am_bildschirm_bestaetigen if sys.stdin.isatty() else None
     adressen = [] if a.ohne_lizenz else ([a.lizenz_server.rstrip('/')] if a.lizenz_server and adresse_gueltig(a.lizenz_server) else lizenz_adressen())
     if a.lizenz_server and not adressen and not a.ohne_lizenz:
         print('FEHLER: Adresse des Lizenzservers ungültig (muss mit https:// beginnen).', file=sys.stderr)
@@ -334,11 +365,11 @@ def main(argv: list[str]) -> int:
         if adressen:
             # Privates Repository: nur Releases, kein Zweig. Am Bildschirm wird gefragt, bis ein Schlüssel passt.
             quelle = schluessel_fragen(adressen, a.lizenz, versuche=0 if sys.stdin.isatty() else 1)
-            info = release_holen(a.kanal, a.unsigniert_erlauben, Path(a.schluessel), ziel, quelle)
+            info = release_holen(a.kanal, a.unsigniert_erlauben, Path(a.schluessel), ziel, quelle, a.vorabversion_erlauben, bestaetigen)
             print('Geholt:', info)
             return 0 if a.ohne_installer else installer_starten(ziel, a.name, a.praxis)
         try:
-            info = release_holen(a.kanal, a.unsigniert_erlauben, Path(a.schluessel), ziel)
+            info = release_holen(a.kanal, a.unsigniert_erlauben, Path(a.schluessel), ziel, None, a.vorabversion_erlauben, bestaetigen)
         except Fehler as e:
             if not (a.unsigniert_erlauben and a.zweig and 'Kein Release' in str(e)):
                 raise

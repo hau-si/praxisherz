@@ -57,6 +57,7 @@ final class Download {
     public const ERSTSTART = [
         'Am Bildschirm ein Passwort für den Wartungszugang wählen (Benutzer <code>praxisadmin</code>, zweimal eingeben, gut aufbewahren).',
         'Den <b>Lizenzschlüssel</b> eingeben. Der Server lädt Praxisherz und richtet es ein (einige Minuten). Eine vergrößerte Festplatte übernimmt er dabei von selbst.',
+        'Gibt es noch keine signierte Endversion, erscheint eine <b>Warnung</b>: Dann wird nach Ihrer Bestätigung (<code>j</code>) die neueste Vorabversion installiert, die nicht signiert ist.',
         'Die Adresse für den Browser steht danach am Bildschirm (<code>https://…</code>). Die weitere Einrichtung geschieht im Browser eines Praxis-PCs.',
     ];
 

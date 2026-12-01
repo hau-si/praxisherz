@@ -1,5 +1,9 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.10
+
+- Download-Seite: Hinweis beim ersten Start der fertigen VM, dass ohne signierte Endversion nach einer Warnung und Bestätigung die neueste Vorabversion installiert wird. Mit Tests geprüft, nicht auf dem echten Webspace.
+
 ## 0.1.0-beta.9
 
 - **Download-Seite mit beiden Wegen** (Wunsch des Nutzers): oben die **fertige VM** (empfohlen; `praxisherz-vm.ova` für VMware, VirtualBox, Proxmox ab 8.2 und

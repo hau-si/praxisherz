@@ -1,5 +1,17 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.101
+
+- **Nicht signierte Versionen mit Warnung zulassen** (Wunsch des Nutzers): Das Erststart-Programm (`iso/holen.py`, fertige VM und Start-ISO) zeigt vor einer nicht
+  signierten Version eine deutliche Warnung und fragt am Bildschirm „Trotzdem installieren? (j/n)“; bei „n“ wird nichts ausgepackt und nach zwei Minuten erneut gefragt.
+  Neue Option `--vorabversion-erlauben`: Der Kanal „stabil“ nimmt, solange es keine Endversion gibt, die neueste Vorabversion (nur zusammen mit `--unsigniert-erlauben`).
+- Die fertige VM startet mit `--kanal stabil --unsigniert-erlauben --vorabversion-erlauben`: Gibt es eine signierte Endversion, wird sie ohne Warnung genommen,
+  sonst die neueste Vorabversion nach Bestätigung. Download-Seite (Lizenzserver 0.1.0-beta.10) nennt das.
+- **Start-ISO wie die VM:** Vorgabe im Startmenü ist jetzt die Endversion aus `main` (Kanal „stabil“), nicht signiert oder ersatzweise die neueste Vorabversion nur
+  nach Warnung und Rückfrage (`kienzle.vorab=1`). Weitere Einträge: nur signierte Endversion, Beta-Vorabversionen. Die Einträge für die Zweige entfallen
+  (holen über den Lizenzserver kennt keine Zweige). Die Updates in der Weboberfläche erlauben nicht signierte Versionen schon bisher in beiden Kanälen (Vorgabe „Ohne Signaturprüfung“).
+- Mit Tests geprüft (Schein-GitHub-Server: Rückgriff, Warnung, Rückfrage; Startzeile der ISO); nicht auf einer echten VM.
+
 ## 0.22.0-beta.100
 
 - **Fertige VM zum Herunterladen** (Wunsch des Nutzers, zusätzlich zur Start-ISO): `vm/bauen.sh` baut aus dem offiziellen Ubuntu-Server-26.04-Cloud-Abbild

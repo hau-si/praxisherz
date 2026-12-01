@@ -62,7 +62,7 @@ pruefe(str_contains($neu, 'start-iso-42__') && !glob($d . '/cache/start-iso-41__
 $html = Download::seite($quelle->downloads(), '');
 foreach (['Fertige VM', 'Start-ISO', $sha, $shaOva, 'href="/praxisherz-vm.ova"', 'href="/praxisherz-vm-hyperv.zip"', 'href="/praxisherz-start.iso"', 'Stand 01.12.2026',
     '4 GB Arbeitsspeicher', '50 GB Festplatte', '8 GB Arbeitsspeicher', '200 GB Festplatte', '4 Prozessorkerne', '2 Prozessorkerne', 'Proxmox', 'Hyper-V', 'VMware', 'VirtualBox',
-    'Appliance importieren', 'Vorhandene virtuelle Festplatte verwenden', 'Unbeaufsichtigte Installation überspringen', 'praxisadmin', 'Lizenzschlüssel', 'href="/download.css"'] as $t) {
+    'Appliance importieren', 'Vorhandene virtuelle Festplatte verwenden', 'Unbeaufsichtigte Installation überspringen', 'praxisadmin', 'Lizenzschlüssel', 'Warnung', 'href="/download.css"'] as $t) {
     pruefe(str_contains($html, $t), "Seite enthält nicht: $t");
 }
 pruefe(!str_contains($html, '<script') && !str_contains($html, 'style="') && !preg_match('/kienzle/i', $html), 'Seite mit Skript, Inline-Stil oder altem Namen');
