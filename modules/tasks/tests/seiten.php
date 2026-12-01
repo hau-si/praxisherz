@@ -63,6 +63,10 @@ $o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'auf
 check(str_contains($o, '#ORT=/tasks/listen?ok=aufgabe'), 'Aufgabe angelegt: ' . substr($o, -80));
 aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'Kasse zählen', 'ziel' => 'platz:1', 'intervall' => 'tag', 'wochentage' => $tage]));
 aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'Impfstoffbestand zählen', 'ziel' => 'funktion:1', 'intervall' => 'woche']));
+$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin');
+check(str_contains($o, 'name="f_monat_quartal"') && str_contains($o, 'data-nur="monat quartal halbjahr jahr"') && str_contains($o, 'name="vorlauf"'), 'Formular: Fälligkeit im Zeitraum und Vorlauf');
+aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'Hygieneplan prüfen', 'ziel' => 'alle', 'intervall' => 'quartal', 'f_monat_quartal' => '2', 'f_tag' => '15', 'vorlauf' => '7']));
+check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin'), 'fällig 15. im 2. Monat des Quartals, sichtbar 1 Woche vorher'), 'Fälligkeit in der Liste');
 $o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => '', 'ziel' => 'alle', 'intervall' => 'woche']));
 check(preg_match('/#ORT=(\S+)/', $o, $m) === 1 && str_contains(aufruf($dir, $m[1], 'erika', '', 'admin'), 'role="alert">Titel fehlt.'), 'Fehlermeldung nach dem Speichern');
 check(!str_contains(aufruf($dir, '/tasks/listen?fehler=Boese&s=' . str_repeat('0', 32), 'erika', '', 'admin'), 'Boese'), 'Fehlertext ohne Unterschrift wird nicht gezeigt');

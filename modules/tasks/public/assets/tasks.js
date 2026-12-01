@@ -60,9 +60,9 @@
   document.querySelectorAll('select[data-intervall]').forEach((wahl) => {
     const zeigen = () => {
       wahl.form.querySelectorAll('[data-nur]').forEach((el) => {
-        const an = el.dataset.nur === wahl.value;
+        const an = el.dataset.nur.split(' ').includes(wahl.value);
         el.hidden = !an;
-        el.querySelectorAll('input').forEach((i) => { if (i.type !== 'checkbox') i.disabled = !an; });
+        el.querySelectorAll('input, select').forEach((i) => { if (i.type !== 'checkbox') i.disabled = !an; });
       });
     };
     wahl.addEventListener('change', zeigen);

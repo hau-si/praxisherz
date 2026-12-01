@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.103
+
+- „Neu in Praxisherz“: Eintrag zu Fälligkeit und Vorlauf der Aufgaben (Modul Aufgaben 0.1.0-beta.9). Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.102
 
 - **Nicht signierte Versionen mit Warnung zulassen** (Wunsch des Nutzers): Das Erststart-Programm (`iso/holen.py`, fertige VM und Start-ISO) zeigt vor einer nicht

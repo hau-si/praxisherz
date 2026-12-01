@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/tasks';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 3;
+    public const VERSION = 4;
 
     /** Arbeitsplätze und Funktionen beim ersten Start (frei änderbar). */
     public const PLAETZE = ['Empfang', 'Labor', 'Telefon', 'Eingriffsraum'];
@@ -115,6 +115,12 @@ final class Speicher {
                 login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL, erledigt INTEGER NOT NULL DEFAULT 0, erledigt_name TEXT NOT NULL DEFAULT \'\')');
             $pdo->exec('CREATE TABLE dokumente (id INTEGER PRIMARY KEY AUTOINCREMENT, geraet INTEGER NOT NULL REFERENCES geraete(id) ON DELETE CASCADE, titel TEXT NOT NULL,
                 datei TEXT NOT NULL, groesse INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL)');
+        }
+        if ($v < 4) {
+            // Fälligkeit im Zeitraum (Monat/Tag bzw. Wochentag, 0 = letzter) und Vorlauf in Tagen (0 = ab Beginn des Zeitraums), Wunsch des Nutzers 01.12.2026.
+            $pdo->exec('ALTER TABLE aufgaben ADD COLUMN f_monat INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('ALTER TABLE aufgaben ADD COLUMN f_tag INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('ALTER TABLE aufgaben ADD COLUMN vorlauf INTEGER NOT NULL DEFAULT 0');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

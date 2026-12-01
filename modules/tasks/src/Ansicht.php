@@ -112,7 +112,7 @@ final class Ansicht {
         $mess = (int)$a['mess'] === 1;
         $einheit = (string)$a['einheit'];
         $soll = $mess ? Aufgaben::sollText($a) : '';
-        $klein = array_filter([$quelle, Aufgaben::intervallText($a), $a['gruppe'] !== 'heute' ? 'bis ' . self::d($a['zeitraum']['bis']) : (!empty($a['ueberfaellig']) ? 'war fällig am ' . self::d($a['zeitraum']['bis']) : ''), $soll !== '' ? 'Soll ' . $soll : '', (string)$a['hinweis']], fn($t) => $t !== '');
+        $klein = array_filter([$quelle, Aufgaben::intervallText($a), !empty($a['ueberfaellig']) ? 'war fällig am ' . self::d($a['zeitraum']['bis']) : ($a['intervall'] !== 'tag' && $a['zeitraum']['bis'] > date('Y-m-d') ? 'fällig am ' . self::d($a['zeitraum']['bis']) : ''), $soll !== '' ? 'Soll ' . $soll : '', (string)$a['hinweis']], fn($t) => $t !== '');
         $auf = self::$offen === $id;
         $darfNotiz = $e && ($e['login'] === self::$login || self::$r['listen']);
         $panelLink = static fn(string $klasse, string $titel, string $inhalt): string => '<a class="' . $klasse . '" href="' . tk_h($zurueck . '?offen=' . $id . '#a' . $id) . '" data-panel="p' . $id . '" role="button" aria-expanded="' . ($auf ? 'true' : 'false')
@@ -131,7 +131,7 @@ final class Ansicht {
             . ((int)$e['abweichung'] === 1 ? self::tag('außerhalb', 'err') : '');
         if ($e) $o .= '<span class="tk-wer" title="' . tk_h($e['name'] . ', ' . date('d.m.Y H:i', (int)$e['zeit'])) . '">' . tk_h($e['kuerzel']) . ' ' . date(date('Y-m-d', (int)$e['zeit']) === date('Y-m-d') ? 'H:i' : 'd.m.', (int)$e['zeit']) . '</span>';
         elseif (!empty($a['ueberfaellig'])) $o .= self::tag('überfällig', 'err');
-        elseif ($a['gruppe'] !== 'heute') $o .= self::tag($a['rest'] === 0 ? 'heute fällig' : 'noch ' . $a['rest'] . ($a['rest'] === 1 ? ' Tag' : ' Tage'), $a['rest'] <= 2 ? 'warn' : '');
+        elseif ($a['intervall'] !== 'tag') $o .= self::tag($a['rest'] === 0 ? 'heute fällig' : 'noch ' . $a['rest'] . ($a['rest'] === 1 ? ' Tag' : ' Tage'), $a['rest'] <= 2 ? 'warn' : '');
         if ((!$e && !$mess) || $darfNotiz) $o .= $panelLink('ib klein', $e ? 'Notiz ändern' : 'Mit Notiz abhaken', self::ico('notiz'));
         // Feld für Messwert und Notiz
         if (!$e || $darfNotiz) {
@@ -457,6 +457,29 @@ final class Ansicht {
 
     // ---- Listen: Aufgaben, Arbeitsplätze, Funktionen, Wochenplan ----------------------------------------------------
 
+    /** Fälligkeit im Zeitraum und Vorlauf (Wunsch des Nutzers 01.12.2026): Felder je Intervall, das Skript zeigt nur die passenden. */
+    private static function faelligFelder(?array $a): string {
+        $iv = (string)($a['intervall'] ?? '');
+        $fm = (int)($a['f_monat'] ?? 0);
+        $ft = (int)($a['f_tag'] ?? 0);
+        $wahl = static function (string $name, array $optionen, int $wert): string {
+            $o = '<select name="' . $name . '">';
+            foreach ($optionen as $k => $n) $o .= '<option value="' . (int)$k . '"' . ($k === $wert ? ' selected' : '') . '>' . tk_h($n) . '</option>';
+            return $o . '</select>';
+        };
+        $o = '<label data-nur="woche">Fällig am' . $wahl('f_wochentag', [0 => 'Sonntag (Ende der Woche)', 1 => 'Montag', 2 => 'Dienstag', 3 => 'Mittwoch', 4 => 'Donnerstag', 5 => 'Freitag', 6 => 'Samstag'], $iv === 'woche' ? $ft : 0) . '</label>';
+        $monate = static fn(int $len): array => [0 => 'im letzten Monat'] + array_combine(range(1, $len), array_map(fn($m) => 'im ' . $m . '. Monat', range(1, $len)));
+        $o .= '<label data-nur="quartal">Fällig im Quartal' . $wahl('f_monat_quartal', $monate(3), $iv === 'quartal' ? $fm : 0) . '</label>';
+        $o .= '<label data-nur="halbjahr">Fällig im Halbjahr' . $wahl('f_monat_halbjahr', $monate(6), $iv === 'halbjahr' ? $fm : 0) . '</label>';
+        $o .= '<label data-nur="jahr">Fällig im' . $wahl('f_monat_jahr', [0 => 'Dezember (Ende des Jahres)'] + array_slice(Aufgaben::MONATSNAMEN, 0, 11, true), $iv === 'jahr' ? $fm : 0) . '</label>';
+        $tage = [0 => 'am letzten Tag'] + array_combine(range(1, 31), array_map(fn($t) => 'am ' . $t . '.', range(1, 31)));
+        $o .= '<label data-nur="monat quartal halbjahr jahr">Tag' . $wahl('f_tag', $tage, in_array($iv, ['monat', 'quartal', 'halbjahr', 'jahr'], true) ? $ft : 0) . '</label>';
+        $v = (int)($a['vorlauf'] ?? 0);
+        $o .= '<label data-nur="woche monat quartal halbjahr jahr tage einmal">Anzeigen ab … Tagen vor der Fälligkeit<input type="number" name="vorlauf" min="0" max="365" list="tk-vorlauf" placeholder="leer = ab Beginn des Zeitraums" value="' . ($v > 0 ? $v : '') . '">'
+            . '<datalist id="tk-vorlauf"><option value="1"><option value="3"><option value="7"><option value="14"><option value="30"><option value="60"></datalist></label>';
+        return $o;
+    }
+
     private static function aufgabeFormular(?array $a, array $plaetze, array $funktionen): string {
         $ziel = $a ? ($a['art'] === 'alle' ? 'alle' : $a['art'] . ':' . (int)$a['ziel']) : '';
         $iv = (string)($a['intervall'] ?? 'tag');
@@ -473,6 +496,7 @@ final class Ansicht {
             . '<label data-nur="tage">Alle wie viele Tage?<input type="number" name="n" min="2" max="730" value="' . (int)(($a['n'] ?? 0) ?: 14) . '"></label>'
             . '<label data-nur="tage">Beginn<input type="date" name="start" value="' . tk_h((string)(($a['start'] ?? '') ?: date('Y-m-d'))) . '"></label>'
             . '<label data-nur="einmal">Fällig am<input type="date" name="faellig" value="' . tk_h((string)(($a['start'] ?? '') ?: date('Y-m-d'))) . '"></label>'
+            . self::faelligFelder($a)
             . self::feld('QM-Dokument (Nummer aus der Adresse /qm/dokument/…, freiwillig)', 'qm_dok', (int)($a['qm_dok'] ?? 0) > 0 ? (string)(int)$a['qm_dok'] : '', 'number', ' min="1"') . '</div>'
             . '<fieldset class="tk-tage"><legend>Beim Abhaken</legend><label class="check"><input type="checkbox" name="mess" value="1" data-mess' . ((int)($a['mess'] ?? 0) === 1 ? ' checked' : '') . '> Messwert eintragen (z. B. Temperatur)</label></fieldset>'
             . '<div class="tk-felder tk-messfelder" data-mit-mess>' . self::feld('Einheit (z. B. °C)', 'einheit', (string)($a['einheit'] ?? ''), 'text', ' maxlength="12"')
@@ -574,7 +598,7 @@ final class Ansicht {
                 $o .= '<h3>' . tk_h($g) . ' <small class="muted">' . ($x['art'] === 'platz' ? 'Arbeitsplatz' : ($x['art'] === 'funktion' ? 'Funktion' : 'ganzes Team')) . '</small></h3><div class="tk-breit"><table><tr><th>Aufgabe</th><th>Intervall</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
                 $gruppe = $g;
             }
-            $o .= '<tr><td>' . tk_h($x['titel']) . ($x['hinweis'] !== '' ? '<br><small>' . tk_h($x['hinweis']) . '</small>' : '') . '</td><td>' . tk_h(Aufgaben::intervallText($x))
+            $o .= '<tr><td>' . tk_h($x['titel']) . ($x['hinweis'] !== '' ? '<br><small>' . tk_h($x['hinweis']) . '</small>' : '') . '</td><td>' . tk_h(Aufgaben::intervallText($x)) . (Aufgaben::faelligText($x) !== '' ? '<br><small>' . tk_h(Aufgaben::faelligText($x)) . '</small>' : '')
                 . ($x['intervall'] === 'einmal' ? '<br><small>' . (isset($einmal[(int)$x['id']]) ? 'erledigt am ' . date('d.m.Y', $einmal[(int)$x['id']]) . ', verschwindet nach ' . Aufgaben::EINMAL_TAGE . ' Tagen' : 'fällig am ' . self::d((string)$x['start'])) . '</small>' : '')
                 . ((int)$x['mess'] === 1 ? '<br><small>Messwert' . (Aufgaben::sollText($x) !== '' ? ', Soll ' . tk_h(Aufgaben::sollText($x)) : '') . '</small>' : '') . '</td><td class="tk-rechts">'
                 . '<a class="ib" href="' . tk_h(self::u('/listen', ['aufgabe' => $x['id']])) . '#aufgaben" title="Aufgabe bearbeiten" aria-label="' . tk_h('Aufgabe „' . $x['titel'] . '“ bearbeiten') . '">' . self::ico('stift') . '</a> '
