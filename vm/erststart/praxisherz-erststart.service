@@ -10,7 +10,7 @@ ConditionPathExists=!/var/lib/kienzle/core/core.sqlite
 [Service]
 Type=oneshot
 ExecStartPre=/usr/bin/python3 /usr/local/sbin/praxisherz-konto
-# Kanal je nach Bauzweig (vm/dateien.py schreibt die Datei): aus main „stabil“, nur signierte Endversionen.
+# Kanal je nach Bauzweig (vm/dateien.py schreibt die Datei): aus main „stabil“; nicht signierte Versionen nur nach Warnung und Rückfrage am Bildschirm.
 EnvironmentFile=/etc/praxisherz-erststart.env
 ExecStart=/usr/bin/python3 /usr/local/sbin/kienzle-holen $PRAXISHERZ_OPTIONEN --name praxisherz
 Restart=on-failure

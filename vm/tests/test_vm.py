@@ -28,7 +28,7 @@ class Dateien(unittest.TestCase):
             self.assertEqual((z / 'etc/netplan/01-praxisherz.yaml').stat().st_mode & 0o777, 0o600)
             self.assertTrue(list((z / 'usr/share/kienzle-iso/release-keys').glob('*.pem')))
             self.assertIn('usr/share/kienzle-iso/lizenz/server.json', liste)
-            self.assertEqual((z / 'etc/praxisherz-erststart.env').read_text(), 'PRAXISHERZ_OPTIONEN="--kanal stabil"\n')
+            self.assertEqual((z / 'etc/praxisherz-erststart.env').read_text(), 'PRAXISHERZ_OPTIONEN="--kanal stabil --unsigniert-erlauben --vorabversion-erlauben"\n')
         with tempfile.TemporaryDirectory() as d:
             dateien.erzeugen(Path(d), 'beta')
             self.assertIn('--unsigniert-erlauben', (Path(d) / 'etc/praxisherz-erststart.env').read_text())

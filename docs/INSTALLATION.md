@@ -61,7 +61,8 @@ Auf **https://download.praxisherz.de** gibt es Praxisherz als fertige virtuelle 
 und `praxisherz-vm-hyperv.zip` (Festplatte `praxisherz.vhdx` für Hyper-V Generation 2, Sicherheit: „Microsoft UEFI-Zertifizierungsstelle“). Die Seite zeigt die
 Schritte je Programm. Grundlage ist das offizielle Ubuntu-Server-26.04-Cloud-Abbild mit 50 GB Festplatte; wer sie vor dem ersten Start vergrößert (empfohlen 200 GB),
 bekommt den Platz beim Start von selbst. Gebaut wird nur aus `main` (`.github/workflows/vm.yml`, Release „vm-abbild“, monatlich neu); die VM installiert dann den
-Kanal „stabil“ (nur signierte Endversionen).
+Kanal „stabil“. Ist die gefundene Version nicht signiert oder gibt es noch keine Endversion (dann die neueste Vorabversion), erscheint am Bildschirm eine
+Warnung mit der Frage „Trotzdem installieren? (j/n)“; bei „n“ wird nach zwei Minuten erneut gefragt. Dasselbe gilt für nicht signierte Versionen der Start-ISO.
 
 Beim ersten Start fragt der Server auf der ersten Konsole: zuerst ein Passwort für den Wartungszugang `praxisadmin` (für Konsole und SSH), dann den
 Lizenzschlüssel. Danach lädt er Praxisherz über den Lizenzserver und installiert es (`praxisherz-erststart.service`, Fortschritt mit
@@ -83,8 +84,8 @@ davon starten.
   (2,7 GB) und im Arbeitsspeicher gehalten; mit 4 oder 6 GB bricht der Start mit „Unable to find a live file system“ ab (getestet 30.11.2026). Nach der Installation genügen 4 GB. Eine feste Adresse für den Download: Menüeintrag mit „e“ bearbeiten (Hinweis steht in der Menüdatei).
 - **Eingaben:** Nur drei Ubuntu-Bildschirme bleiben: **Netzwerk** (DHCP oder feste Adresse), **Datenträger** (Platte und Größe, Rest bleibt frei)
   und **Servername/Benutzer/Passwort** (Vorschlag: Servername `praxisherz`, Benutzer `praxisadmin`). Sprache, Tastatur (de), Zeitzone, SSH-Server und Sicherheitsupdates laufen ohne Rückfrage.
-- **Startmenü:** Vorgabe ist *Beta (unsignierte Vorabversionen erlaubt)*, solange es keine signierte Endversion gibt; dazu *stabil (signiert)*, *Zweig main* oder *Zweig beta* (nur wenn es kein Release gibt).
-  Unsignierte Stände gibt es nur durch ausdrückliche Menüwahl; bei Releases schützt dann noch die Prüfsumme des Manifests, beim Zweig nichts.
+- **Startmenü:** Vorgabe ist *Endversion*: die neueste Endversion aus `main`; ist sie nicht signiert oder gibt es noch keine (dann die neueste Vorabversion), erscheint am
+  Bildschirm eine Warnung mit Rückfrage (j/n). Dazu *nur signierte Endversion* und *Beta-Vorabversionen*. Die Einträge für die Zweige entfallen (Repository privat).
 - **Danach** holt `kienzle-holen` beim ersten Start das neueste Release des Kanals, prüft die Ed25519-Signatur mit den Schlüsseln aus
   `installer/release-keys` (in der ISO eingebettet), packt es nach `/opt/kienzle-installer` und startet `install.sh`. Schlägt etwas fehl, bleibt das
   System bestehen und der Dienst versucht es nach 2 Minuten erneut (`sudo journalctl -u kienzle-erstinstallation`).

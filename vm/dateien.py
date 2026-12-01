@@ -29,10 +29,11 @@ DATEIEN = {
 
 
 def optionen(kanal: str) -> str:
-    """Startoptionen des Erststart-Programms: stabil = nur signierte Endversionen (Abbilder aus main), beta = auch Vorabversionen."""
+    """Startoptionen des Erststart-Programms: stabil = Endversionen (Abbilder aus main), unsigniert oder ohne Endversion nur nach Warnung; beta = Vorabversionen."""
     if kanal not in ('stabil', 'beta'):
         raise SystemExit(f'Kanal unbekannt: {kanal}')
-    return '--kanal stabil' if kanal == 'stabil' else '--kanal beta --unsigniert-erlauben'
+    # Unsigniert nur nach Warnung und Rückfrage am Bildschirm (Wunsch des Nutzers); ohne Endversion nimmt stabil die neueste Vorabversion.
+    return '--kanal stabil --unsigniert-erlauben --vorabversion-erlauben' if kanal == 'stabil' else '--kanal beta --unsigniert-erlauben'
 
 
 def erzeugen(ziel: Path, kanal: str = 'stabil') -> list[str]:
