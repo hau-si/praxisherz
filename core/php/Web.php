@@ -2685,6 +2685,7 @@ final class Web {
         'SMS (seven.io)' => ['sms', 'st:sms', 'Einmalcodes und Nachrichten an Patienten'],
         'Letterxpress (Briefversand)' => ['letterxpress', '/verwaltung/drucker', 'Rechnungen und Briefe per Post'],
         'Übersetzung (DeepL)' => ['uebersetzung', 'st:link', 'Vorlagen in andere Sprachen übersetzen'],
+        'Übersetzung auf diesem Server' => ['lokal', 'st:server', 'Antworten von Patienten übersetzen, ohne dass Texte den Server verlassen'],
         'Netzwerkspeicher' => ['ablage', 'st:backup', 'Ablage und Datensicherung auf dem NAS'],
         'Google-Unternehmensprofil' => ['google', '/verwaltung/zeiten', 'Öffnungszeiten und Schließtage bei Google'],
         'Wer nutzt was' => ['nutzung', 'st:liste', 'Welches Modul welche Verbindung braucht']];
@@ -2699,6 +2700,7 @@ final class Web {
             $teil === 'guthaben' => $r->field('id', 40) === 'sms' ? 'sms' : 'letterxpress',
             $teil === 'letterxpress' => 'letterxpress',
             $teil === 'uebersetzung' => 'uebersetzung',
+            in_array($teil, ['uebersetzung-lokal', 'uebersetzung-lokal-weg'], true) => 'lokal',
             str_starts_with($teil, 'google') => 'google',
             in_array($teil, ['ziel', 'ziel-loeschen', 'hostkey-holen', 'hostkey-uebernehmen', 'ablage', 'smb', 'sftp'], true) => 'ablage',
             default => '',
@@ -2803,6 +2805,7 @@ final class Web {
                 . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'uebersetzung']) . '<button>Schlüssel prüfen</button></form> '
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'uebersetzung']) . '<button class="danger" data-loeschen="Wirklich entfernen?">Entfernen</button></form></div>' : '')
             . '</section>';
+        $body .= $this->uebersetzungLokalAbschnitt($st);
         // Netzwerkspeicher
         $body .= '<section><h2>Netzwerkspeicher</h2>';
         foreach ($st['ablage'] as $t) {
@@ -2849,13 +2852,14 @@ final class Web {
             . '</section>';
         // Nutzung
         $rows = '';
-        $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'zeiten' => 'Öffnungszeiten'];
+        $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'uebersetzung_lokal' => 'Übersetzung auf diesem Server', 'zeiten' => 'Öffnungszeiten'];
         foreach ($st['nutzung'] as $u) $rows .= '<tr><td>' . V::h((string)$u['name']) . '</td><td>' . V::h($art[(string)$u['verbindung']] ?? (string)$u['verbindung']) . '</td><td>' . V::h((string)$u['zweck']) . '</td><td>' . (($u['pflicht'] ?? false) ? 'ja' : 'nein') . '</td></tr>';
         $body .= '<section><h2>Wer nutzt was</h2>' . ($rows !== '' ? '<table><tr><th>Modul</th><th>Verbindung</th><th>Wofür</th><th>Nötig</th></tr>' . $rows . '</table>' : '<p>Kein installiertes Modul nutzt eine zentrale Verbindung.</p>') . '</section>';
         $body = preg_replace('#(<p>Zugänge, die mehrere Module brauchen.*?</p>)#s', '<section class="card">$1</section>', $body, 1);
         // Jeder Abschnitt klappt zu; eingerichtete tragen ein grünes „✓ eingerichtet“, offene und fehlerhafte bleiben aufgeklappt.
         $done = ['E-Mail-Versand' => $mail !== null && $mail !== [],
-            'SMS (seven.io)' => !empty($st['sms']), 'Letterxpress (Briefversand)' => !empty($st['letterxpress']), 'Übersetzung (DeepL)' => !empty($st['uebersetzung']), 'Netzwerkspeicher' => !empty($st['ablage'])];
+            'SMS (seven.io)' => !empty($st['sms']), 'Letterxpress (Briefversand)' => !empty($st['letterxpress']), 'Übersetzung (DeepL)' => !empty($st['uebersetzung']),
+            'Übersetzung auf diesem Server' => ($st['uebersetzung_lokal']['zustand'] ?? '') === 'bereit', 'Netzwerkspeicher' => !empty($st['ablage'])];
         foreach ($done as $title => $ok) V::$status[$title] = [$ok, 'eingerichtet', 'nicht eingerichtet'];
         // Kacheln: jede Verbindung mit Zustand; die gewählte (`?v=`) erscheint allein als Karte.
         preg_match_all('#<section><h2>([^<]*)</h2>(.*?)</section>#s', $body, $teile, PREG_SET_ORDER);
@@ -2881,6 +2885,29 @@ final class Web {
         }
         $response = Response::html(V::page('Verbindungen', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge !== '' ? $werkzeuge : ' ']), $error ? 422 : 200);
         return $st['pending'] ? $response->with('Refresh', '2') : $response;
+    }
+
+    /** Einrichtung → Verbindungen: lokale Übersetzung (LibreTranslate auf diesem Server, für Antworten von Patienten). */
+    private function uebersetzungLokalAbschnitt(array $st): string {
+        $l = $st['uebersetzung_lokal'];
+        $zustand = (string)($l['zustand'] ?? 'aus');
+        $an = array_map('strval', (array)($zustand === 'laeuft_einrichtung' ? ($l['sprachen_neu'] ?? []) : ($l['sprachen'] ?? [])));
+        $auswahl = (array)($l['auswahl'] ?? []);
+        $o = '<section><h2>Übersetzung auf diesem Server</h2>'
+            . ($zustand === 'fehler' ? '<p class="error">' . V::h((string)$l['meldung']) . '</p>' : '')
+            . '<p class="muted">Übersetzt Texte direkt auf dem Praxisserver (LibreTranslate), z. B. Antworten aus einem Fragebogen, den ein Patient auf Türkisch ausgefüllt hat. '
+            . 'Anders als bei DeepL verlassen die Texte den Server nicht. Die Übersetzung ist maschinell; für medizinische Entscheidungen bitte im Zweifel nachfragen.</p>'
+            . '<p class="muted">Beim Einrichten lädt der Server die Programme (etwa 400 MB) und je Sprache ein Sprachmodell (etwa 100 MB je Richtung) aus dem Internet; das dauert einige Minuten. '
+            . 'Danach braucht der Dienst rund 1 bis 2 GB Arbeitsspeicher. Deutsch und Englisch sind immer dabei.</p>';
+        if ($zustand === 'laeuft_einrichtung') $o .= '<p class="notice">Wird eingerichtet … Die Seite zeigt den Stand, sobald es fertig ist (bitte später neu laden).</p>';
+        elseif ($zustand === 'bereit') $o .= '<div class="status-ok">Bereit. Sprachen: ' . V::h(implode(', ', array_map(static fn($c) => $auswahl[$c] ?? strtoupper($c), array_diff($an, ['de', 'en'])) ?: ['nur Deutsch und Englisch'])) . '</div>';
+        if (!$auswahl) return $o . '<p class="error">Der Dienst für Verbindungen meldet noch keinen Stand. Bitte den Installer ausführen.</p></section>';
+        $o .= '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('uebersetzung-lokal') . '<fieldset><legend>Sprachen</legend><div class="sprach-raster">';
+        foreach ($auswahl as $code => $name) $o .= '<label class="check"><input type="checkbox" name="sprachen[]" value="' . V::h((string)$code) . '"' . (in_array($code, $an, true) ? ' checked' : '') . '> ' . V::h((string)$name) . '</label>';
+        $o .= '</div></fieldset><button' . ($zustand === 'laeuft_einrichtung' ? ' disabled' : '') . '>' . ($zustand === 'bereit' ? 'Sprachen übernehmen' : 'Einrichten') . '</button></form>';
+        if (in_array($zustand, ['bereit', 'fehler'], true)) $o .= '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('uebersetzung-lokal-weg')
+            . '<button class="danger" data-loeschen="Lokale Übersetzung entfernen? Programme und Sprachmodelle werden gelöscht.">Entfernen</button></form></div>';
+        return $o . '</section>';
     }
 
     /** Einrichtung → Verbindungen: Google-Unternehmensprofil (Öffnungszeiten und Schließtage aus Praxis → Öffnungszeiten). */
@@ -2951,6 +2978,10 @@ final class Web {
                 case 'sms': $c->saveSms(['api_key' => $f('api_key'), 'absender' => $f('absender', 20)]); $what = 'sms'; break;
                 case 'letterxpress': $c->saveLetterxpress(['username' => $f('username', 200), 'api_key' => $f('api_key', 200), 'modus' => $f('modus', 10)]); $what = 'letterxpress'; break;
                 case 'uebersetzung': $c->saveUebersetzung(['api_key' => $f('api_key', 200)]); $what = 'uebersetzung'; break;
+                case 'uebersetzung-lokal':
+                    $c->saveUebersetzungLokal(array_map('strval', array_slice(is_array($r->post['sprachen'] ?? null) ? $r->post['sprachen'] : [], 0, 20)));
+                    $what = 'uebersetzung-lokal'; break;
+                case 'uebersetzung-lokal-weg': $c->removeUebersetzungLokal(); $what = 'uebersetzung-lokal-weg'; break;
                 case 'gmail-start': $c->gmailStart($f('client_id', 200), $f('absender', 254)); $what = 'gmail-start'; break;
                 case 'gmail': $c->saveGmail($f('client_secret', 200), $f('adresse', 2000)); $what = 'gmail'; break;
                 case 'google-start': $c->googleStart($f('client_id', 200)); $what = 'google-start'; break;

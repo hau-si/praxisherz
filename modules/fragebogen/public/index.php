@@ -65,6 +65,8 @@ try {
     $wer = $k->name() !== '' ? $k->name() : $k->benutzer();
     Ansicht::$r = $r;
     Ansicht::$csrf = $k->csrf();
+    Ansicht::$lokal = fb_lokal()->bereit();
+    Ansicht::$deepl = fb_deepl()->bereit();
     $praxis = (string)($k->praxis()['name'] ?? '');
     if ($praxis !== '' && Speicher::wert('praxis') !== $praxis) Speicher::setzen('praxis', $praxis);   // für den Abgleich im Hintergrund
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
@@ -154,7 +156,8 @@ try {
                     $darf($r['einladen']);
                     $weg = in_array($_POST['weg'] ?? '', ['qr', 'sms', 'email'], true) ? (string)$_POST['weg'] : 'qr';
                     $t2 = Start::patient((string)($_POST['kontext'] ?? ''));
-                    $patient = $t2 ? ['pid' => $t2['pid'], 'name' => $t2['name'], 'geburtsdatum' => $t2['geburtsdatum']] : ['pid' => '', 'name' => (string)($_POST['name'] ?? ''), 'geburtsdatum' => (string)($_POST['geburtsdatum'] ?? '')];
+                    $patient = $t2 ? ['pid' => $t2['pid'], 'name' => $t2['name'], 'geburtsdatum' => $t2['geburtsdatum'], 'geschlecht' => (string)($t2['geschlecht'] ?? '')]
+                        : ['pid' => '', 'name' => (string)($_POST['name'] ?? ''), 'geburtsdatum' => (string)($_POST['geburtsdatum'] ?? ''), 'geschlecht' => (string)($_POST['geschlecht'] ?? '')];
                     $patient['telefon'] = trim((string)($_POST['telefon'] ?? '')) !== '' ? (string)$_POST['telefon'] : (string)($t2['telefon'] ?? '');
                     $patient['email'] = trim((string)($_POST['email'] ?? '')) !== '' ? (string)$_POST['email'] : (string)($t2['email'] ?? '');
                     if ($weg === 'sms' && Einladungen::handy((string)$patient['telefon']) === '') throw new InvalidArgumentException('Für den Versand per SMS fehlt eine gültige Handynummer.');
@@ -200,13 +203,48 @@ try {
                     $token = $p ? Start::token($k, $kontext) : null;
                     if (!$p || $token === null) throw new InvalidArgumentException('Bitte den Patienten in T2med öffnen und dort „Fragebogen“ klicken; danach hier erneut „In T2med ablegen“.');
                     if (!Start::passt($e, $p)) throw new InvalidArgumentException('Der in T2med geöffnete Patient (' . $p['name'] . ') passt nicht zu diesem Fragebogen.');
+                    $inhalt = Einladungen::antworten($k, $e);
+                    $fhir = fb_fhir();
                     try {
-                        fb_fhir()->dokumentAblegen($kontext, $token, Pdf::fragebogen($e, Einladungen::antworten($k, $e), $praxis), (string)$e['titel'], time());
+                        $fhir->dokumentAblegen($kontext, $token, Pdf::fragebogen($e, $inhalt, $praxis), (string)$e['titel'], time());
                     } catch (RuntimeException $x) {
                         throw new InvalidArgumentException($x->getMessage());
                     }
                     Einladungen::abgelegt($id, $wer, (string)$p['pid']);
-                    fb_weiter($base . '/?reiter=ausgefuellt', 'abgelegt');
+                    // Danach (ein Fehler hier nimmt das abgelegte PDF nicht zurück): Akteneintrag mit Kurztexten, geänderte Telefonnummer/E-Mail.
+                    $nicht = [];
+                    $extra = [];
+                    if (($_POST['akte'] ?? '') === '1' && ($e['bogen']['akte'] ?? true)) {
+                        try {
+                            $fhir->eintragAblegen($kontext, $token, (string)($e['bogen']['kuerzel'] ?? 'FB'), Boegen::akteText($e['bogen'], $inhalt, (string)$e['titel']), time());
+                            $extra[] = 'Akteneintrag geschrieben.';
+                        } catch (InvalidArgumentException | RuntimeException $x) {
+                            $nicht[] = 'Akteneintrag: ' . $x->getMessage();
+                        }
+                    }
+                    $kontakt = Einladungen::kontakt($e, $inhalt);
+                    $neuTel = ($_POST['kontakt_telefon'] ?? '') === '1' ? $kontakt['telefon'] : '';
+                    $neuMail = ($_POST['kontakt_email'] ?? '') === '1' ? $kontakt['email'] : '';
+                    if ($neuTel !== '' || $neuMail !== '') {
+                        try {
+                            $g = $fhir->kontaktSchreiben((string)$p['pid'], $token, $neuTel, $neuMail);
+                            if ($g['telefon'] || $g['email']) $extra[] = 'In T2med geändert: ' . implode(' und ', array_keys(array_filter(['Telefonnummer' => $g['telefon'], 'E-Mail-Adresse' => $g['email']]))) . '.';
+                        } catch (InvalidArgumentException | RuntimeException $x) {
+                            $nicht[] = 'Kontakt: ' . $x->getMessage();
+                        }
+                    }
+                    if ($nicht) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, '', 'Das PDF liegt in der Akte. ' . implode(' ', $extra) . ' Nicht geklappt – ' . implode(' ', $nicht));
+                    fb_weiter($base . '/?reiter=ausgefuellt', $extra ? 'abgelegt-mehr' : 'abgelegt');
+                case 'uebersetzen':
+                    $darf($r['lesen']);
+                    $e = Einladungen::eins($id);
+                    if (!$e || !in_array($e['status'], ['ausgefuellt', 'abgelegt'], true)) throw new InvalidArgumentException('Fragebogen nicht gefunden.');
+                    try {
+                        $n = Einladungen::uebersetzen($k, $e, fb_lokal());
+                    } catch (RuntimeException $x) {
+                        throw new InvalidArgumentException($x->getMessage());
+                    }
+                    fb_weiter($base . '/?id=' . $id, $n > 0 ? 'uebersetzt' : 'nichts-zu-uebersetzen');
                 case 'abgleich':
                     $s = Einladungen::abgleichen($k, $praxis);
                     $ziel = ($_POST['zurueck'] ?? '') === 'einstellungen' && $r['admin'] ? $base . '/einstellungen' : $base . '/';
@@ -223,11 +261,37 @@ try {
                     try {
                         $bid = Boegen::speichern($bid, (string)($_POST['titel'] ?? ''), (string)($_POST['kurz'] ?? ''), ($_POST['aktiv'] ?? '') === '1',
                             ['einleitung' => (string)($_POST['einleitung'] ?? ''), 'bausteine' => is_array($daten['bausteine'] ?? null) ? $daten['bausteine'] : [],
-                                'wertung' => ['aktiv' => ($_POST['wertung'] ?? '') === '1', 'stufen' => $stufen]], $wer);
+                                'wertung' => ['aktiv' => ($_POST['wertung'] ?? '') === '1', 'stufen' => $stufen], 'kuerzel' => (string)($_POST['kuerzel'] ?? 'FB'),
+                                'akte' => ($_POST['akte'] ?? '') === '1', 'sprachen' => $bid > 0 ? (Boegen::eins($bid)['daten']['sprachen'] ?? []) : []], $wer);
                     } catch (InvalidArgumentException $x) {
                         fb_weiter($base . '/vorlagen?' . ($bid > 0 ? 'id=' . $bid : 'neu=1'), '', $x->getMessage());
                     }
                     fb_weiter($base . '/vorlagen', 'bogen');
+                case 'muster-neu':
+                    $darf($r['vorlagen']);
+                    $n = Boegen::musterHinzufuegen($wer);
+                    fb_weiter($base . '/vorlagen', $n > 0 ? 'muster' : '');
+                case 'sprache-deepl':
+                    $darf($r['vorlagen']);
+                    $bid = (int)($_POST['id'] ?? 0);
+                    $sp = (string)($_POST['sprache'] ?? '');
+                    try {
+                        Boegen::spracheUebersetzen($bid, $sp, fb_deepl(), $wer);
+                    } catch (RuntimeException $x) {
+                        throw new InvalidArgumentException($x->getMessage());
+                    }
+                    fb_weiter($base . '/vorlagen?id=' . $bid . '&sprache=' . rawurlencode($sp), 'sprache-deepl');
+                case 'sprache-speichern':
+                    $darf($r['vorlagen']);
+                    $bid = (int)($_POST['id'] ?? 0);
+                    $sp = (string)($_POST['sprache'] ?? '');
+                    Boegen::spracheSpeichern($bid, $sp, is_array($_POST['t'] ?? null) ? $_POST['t'] : [], (string)($_POST['titel_sprache'] ?? ''), (string)($_POST['einleitung_sprache'] ?? ''), $wer);
+                    fb_weiter($base . '/vorlagen?id=' . $bid . '&sprache=' . rawurlencode($sp), 'sprache');
+                case 'sprache-loeschen':
+                    $darf($r['vorlagen']);
+                    $bid = (int)($_POST['id'] ?? 0);
+                    Boegen::spracheLoeschen($bid, (string)($_POST['sprache'] ?? ''), $wer);
+                    fb_weiter($base . '/vorlagen?id=' . $bid, 'sprache-weg');
                 case 'bogen-loeschen':
                     $darf($r['vorlagen']);
                     Boegen::loeschen((int)($_POST['id'] ?? 0));

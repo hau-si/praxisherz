@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
 // Modul Fragebogen: Einstieg public/index.php je Route in einem eigenen PHP-Prozess (Kopfzeilen der Basis nachgestellt, open_basedir wie im Betrieb).
 // Ohne Briefkasten; der Weg über den Briefkasten steht in tests/fragebogen.php. Nur erfundene Daten.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -116,5 +117,33 @@ $o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'ab
 check(str_contains(urldecode(ort($o)), 'in T2med öffnen'), 'Ablegen nur mit T2med-Kontext');
 $o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $id, 'lesen');
 check(str_contains($o, 'Geburtsdatum geprüft') && str_contains($o, 'data-fb-ablegen data-pid="p1"'), 'Ansicht nach Freigabe');
+
+
+// Fragebogen 2: Sprachfassungen, Muster, Geschlecht beim Einladen, Ansicht mit Übersetzen und Akteneintrag
+$aufId = (int)db($dir)->query("SELECT id FROM boegen WHERE muster = 'aufnahme'")->fetchColumn();
+$o = aufruf($dir, '/fragebogen/vorlagen?id=' . $aufId, 'vorlagen');
+check(str_contains($o, 'id="sprachen"') && str_contains($o, 'Türkisch') && str_contains($o, 'Übersetzung (DeepL)“ einrichten') && str_contains($o, 'name="kuerzel"'), 'Sprachfassungen und Kürzel im Editor');
+$o = aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'sprache-speichern', 'id' => (string)$aufId, 'sprache' => 'tr', 'titel_sprache' => 'Kayıt formu',
+    'einleitung_sprache' => 'Hoş geldiniz', 't' => ['grund' => ['frage' => 'Neden geldiniz?'], 'rauch' => ['optionen' => ['Hayır', 'Eskiden', 'Evet']]]]));
+check(str_contains(ort($o), 'ok=sprache'), 'Sprachfassung gespeichert');
+$d = json_decode((string)db($dir)->query("SELECT daten FROM boegen WHERE id = $aufId")->fetchColumn(), true);
+check($d['sprachen']['tr']['bausteine']['rauch']['optionen'] === ['Hayır', 'Eskiden', 'Evet'] && $d['sprachen']['tr']['titel'] === 'Kayıt formu', 'Sprachfassung in der Datenbank');
+$o = aufruf($dir, '/fragebogen/vorlagen?id=' . $aufId . '&sprache=tr', 'vorlagen');
+check(str_contains($o, 'value="Neden geldiniz?"') && str_contains($o, 'Weshalb kommen Sie zu uns?') && str_contains($o, 'lang="tr"'), 'Seite der Sprachfassung');
+check(str_contains(aufruf($dir, '/fragebogen/vorlagen?id=' . $aufId . '&sprache=ar', 'vorlagen'), 'dir="rtl"'), 'Arabisch von rechts');
+$vorher = (int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn();
+aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'muster-neu']));
+check((int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn() === $vorher + 4 && (int)db($dir)->query("SELECT COUNT(*) FROM boegen WHERE titel LIKE '%(neues Muster)' AND aktiv = 0")->fetchColumn() === 4, 'Muster neu hinzugefügt');
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$aufId, 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'geschlecht' => 'm', 'weg' => 'qr']));
+$e2 = db($dir)->query("SELECT * FROM einladungen WHERE geschlecht = 'm'")->fetch();
+check($e2 && !in_array('schw', array_column(json_decode($e2['bogen'], true)['bausteine'], 'id'), true), 'Geschlecht beim Einladen: Frage für Frauen fehlt');
+$fk = new KienzleModul('fragebogen', ['KIENZLE_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel");
+file_put_contents("$dir/verbindungen/fragebogen.json", json_encode(['nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => true, 'mail' => true],
+    'uebersetzung_lokal' => ['url' => 'http://127.0.0.1:5005', 'api_key' => 'x', 'sprachen' => ['de', 'en', 'tr']]]));
+db($dir)->prepare("UPDATE einladungen SET status = 'ausgefuellt', ausgefuellt = ?, geb_ok = 1, antworten = ? WHERE id = ?")->execute([time(),
+    $fk->verschluesseln(json_encode(['antworten' => ['grund' => 'Sırt ağrısı', 'med' => 'nein', 'all' => 'nein', 'groesse' => '180', 'gewicht' => '81', 'handy' => '+49 171 9999999'], 'sprache' => 'tr', 'geburtsdatum' => '1970-04-01']), 'antworten'), $e2['id']]);
+$o = aufruf($dir, '/fragebogen/?id=' . $e2['id'], 'lesen');
+check(str_contains($o, 'Ausgefüllt auf Türkisch') && str_contains($o, 'Freitexte übersetzen') && str_contains($o, 'Akteneintrag für T2med (Vorschau, Kürzel ANAM)')
+    && str_contains($o, 'BMI') && str_contains($o, 'Übergewicht') && str_contains($o, 'name="kontakt_telefon"') && str_contains($o, 'name="akte" value="1" checked'), 'Ansicht mit Übersetzen, Rechenfeld, Akte und Kontakt');
 
 echo "Fragebogen-Seiten: alle Tests bestanden\n";

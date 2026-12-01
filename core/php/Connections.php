@@ -19,6 +19,7 @@ final class Connections {
         return ['t2med' => is_array($s['t2med'] ?? null) ? $s['t2med'] : null, 'mail' => is_array($s['mail'] ?? null) ? $s['mail'] : null, 'sms' => is_array($s['sms'] ?? null) ? $s['sms'] : null,
             'letterxpress' => is_array($s['letterxpress'] ?? null) ? $s['letterxpress'] : null, 'uebersetzung' => is_array($s['uebersetzung'] ?? null) ? $s['uebersetzung'] : null,
             'zeiten' => is_array($s['zeiten'] ?? null) ? $s['zeiten'] : null,
+            'uebersetzung_lokal' => is_array($s['uebersetzung_lokal'] ?? null) ? $s['uebersetzung_lokal'] : ['zustand' => 'aus', 'meldung' => '', 'sprachen' => [], 'sprachen_neu' => [], 'auswahl' => []],
             'google' => is_array($s['google'] ?? null) ? $s['google'] : null,
             'ablage' => array_values(array_filter((array)($s['ablage'] ?? []), 'is_array')), 'tests' => (array)($s['tests'] ?? []), 'guthaben' => (array)($s['guthaben'] ?? []),
             'hostkeys' => (array)($s['hostkeys'] ?? []), 'zertifikate' => (array)($s['zertifikate'] ?? []), 'nutzung' => array_values(array_filter((array)($s['nutzung'] ?? []), 'is_array')),
@@ -42,6 +43,16 @@ final class Connections {
 
     public function saveUebersetzung(array $in): void {
         $this->write(['action' => 'uebersetzung', 'daten' => ['api_key' => trim((string)($in['api_key'] ?? ''))]]);
+    }
+
+    /** Lokale Übersetzung (LibreTranslate) einrichten bzw. Sprachen ändern; der root-Dienst lädt Programme und Modelle (einige Minuten). */
+    public function saveUebersetzungLokal(array $sprachen): void {
+        $sprachen = array_values(array_unique(array_filter(array_map('strval', $sprachen), static fn($s) => preg_match('/^[a-z]{2}$/D', $s) === 1)));
+        $this->write(['action' => 'uebersetzung_lokal', 'daten' => ['sprachen' => $sprachen]]);
+    }
+
+    public function removeUebersetzungLokal(): void {
+        $this->write(['action' => 'uebersetzung_lokal', 'daten' => ['entfernen' => true]]);
     }
 
     private const GMAIL_KEY = 'gmail_offen';

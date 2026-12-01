@@ -1,5 +1,22 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.2
+
+- **Sprachen** (Wunsch des Nutzers): Sprachfassungen je Fragebogen (Englisch, Türkisch, Arabisch, Russisch, Ukrainisch, Polnisch, Rumänisch, Französisch, Italienisch, Spanisch)
+  mit DeepL erzeugen (Verbindung `uebersetzung`, nur Texte der Vorlage) und von Hand verbessern (Vorlagen → Fragebogen → Sprachfassungen). Der Patient wählt die Sprache auf
+  der ersten Seite; Bedienwörter in allen diesen Sprachen, Arabisch von rechts nach links. Die Antworten zum Ankreuzen erscheinen in der Praxis auf Deutsch.
+- **Freitexte lokal übersetzen:** Knopf „Freitexte übersetzen“ an einem ausgefüllten Bogen (Verbindung `uebersetzung_lokal`, LibreTranslate auf dem Praxisserver, Basis
+  0.22.0-beta.107); die Übersetzung steht unter der Antwort, im PDF und im Akteneintrag.
+- **Nur für bestimmte Patienten:** je Frage Geschlecht und Alter; entschieden beim Einladen auf dem Praxisserver (Geschlecht und Geburtsdatum aus T2med oder von Hand),
+  der Briefkasten erfährt beides nie. Folgefragen („nur wenn …“) wie bisher.
+- **Rechenfelder:** Summe der Punkte gewählter Fragen (z. B. CAT-Wert) oder BMI aus Größe und Gewicht, mit Stufen; nur für die Praxis sichtbar.
+- **Akteneintrag:** Kurztexte je Frage und je Antwort („Text | Punkte | Kurztext“), Schalter „in den Akteneintrag“, Kürzel je Bogen; beim Ablegen schreibt Praxisherz nach dem PDF
+  einen Freitext-Eintrag (Observation mit Kürzel) mit Vorschau in der Ansicht.
+- **Telefonnummer und E-Mail:** neue Bausteine; weichen sie von T2med ab, schlägt die Ansicht vor, sie beim Ablegen zu übernehmen (`PUT /Patient` mit If-Match, nur `telecom`).
+- **Versand sichtbar:** an jeder Einladung der Stand jeder SMS/E-Mail („wird verschickt“, „verschickt“, „nicht verschickt“ mit Meldung des Versanddienstes).
+- Muster aktualisiert (Kurztexte, BMI, Schwangerschaft nur Frauen 12–55, Telefon/E-Mail, CAT-Wert als Rechenfeld); „Muster neu hinzufügen“ legt sie zusätzlich an. DB 3.
+- Geprüft mit Tests und Chromium; nicht mit echtem T2med (Akteneintrag, Kontakt), echtem DeepL oder echten Sprachmodellen.
+
 ## 0.1.0-beta.1
 
 - **Neues Modul** (Wunsch des Nutzers, 01.12.2026; Oberfläche Entwurf A, Patientenseite Entwurf B, eigener Briefkasten statt WordPress):

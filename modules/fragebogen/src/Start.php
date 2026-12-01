@@ -21,7 +21,8 @@ final class Start {
         if (!$fhir->erlaubt($url)) throw new \InvalidArgumentException('Die von T2med übergebene FHIR-Adresse ist in Praxisherz nicht freigegeben (Einrichtung → T2med).');
         if (!preg_match('/^[A-Za-z0-9.-]{1,100}(:\d{1,5})?$/D', $host)) throw new \InvalidArgumentException('Ungültiger Servername.');
         $p = $fhir->patient($kontext, $token);
-        $patient = ['pid' => $p['id'], 'name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum'], 'telefon' => $p['telefon'], 'email' => $p['email']];
+        $patient = ['pid' => $p['id'], 'name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum'], 'telefon' => $p['telefon'], 'email' => $p['email'],
+            'geschlecht' => Boegen::geschlecht((string)($p['geschlecht'] ?? ''))];
         $code = bin2hex(random_bytes(32));
         $pdo = Speicher::pdo();
         $pdo->prepare('DELETE FROM starts WHERE bis < ?')->execute([$jetzt]);

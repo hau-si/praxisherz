@@ -29,6 +29,7 @@ import urllib.parse
 from pathlib import Path
 
 from . import ablage
+from . import uebersetzung_lokal
 
 E = os.environ.get
 ETC = Path(E('KIENZLE_VERB_ETC', '/etc/kienzle/verbindungen'))
@@ -445,6 +446,8 @@ def distribute(config: dict) -> list[str]:
             out['uebersetzung'] = {**config['uebersetzung'], 'url': deepl_url(config['uebersetzung']['api_key'])}
         if 'zeiten' in ids and config.get('zeiten'):
             out['zeiten'] = config['zeiten']
+        if 'uebersetzung_lokal' in ids and (lokal := uebersetzung_lokal.fuer_modul()):
+            out['uebersetzung_lokal'] = lokal
         if 'ablage' in ids:
             spool = SPOOL / mid
             spool.mkdir(mode=0o2770, parents=True, exist_ok=True)
@@ -898,6 +901,7 @@ def view(config: dict, extra: dict | None = None) -> dict:
            'ablage': [{**{k: v for k, v in t.items() if k != 'passwort'}, 'passwort_gesetzt': bool(t.get('passwort')),
                        'fingerprint': ablage.fingerprint(t['hostkey']) if t.get('hostkey') else ''} for t in config['ablage']],
            'zeiten': {'stand': config['zeiten'].get('stand', '')} if config.get('zeiten') else None,
+           'uebersetzung_lokal': uebersetzung_lokal.fuer_ansicht(),
            'google': _google_status(config.get('google')),
            'nutzung': usage, 'sftp_schluessel': ABLAGE_PUB.read_text(encoding='utf-8').strip() if ABLAGE_PUB.is_file() else ''}
     out.update(extra or {})
@@ -993,6 +997,11 @@ def dispatch(config: dict, req: dict) -> str:
         save(config)
         view(config, {'hinweise': distribute(config)})
         return 'Übersetzung (DeepL) gespeichert und an die Module verteilt.' if config.get('uebersetzung') else 'Übersetzung entfernt.'
+    if action == 'uebersetzung_lokal':
+        try:
+            return uebersetzung_lokal.auftrag(d)
+        except uebersetzung_lokal.Fehler as e:
+            raise Fehler(str(e)) from None
     if action == 'zeiten':
         set_zeiten(config, d)
         save(config)

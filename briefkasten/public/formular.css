@@ -45,3 +45,8 @@ button.klein{margin-top:.6rem;font:inherit;font-size:.95rem;font-weight:650;back
 pre.schluessel{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f5f7;padding:.7rem;border-radius:6px;font:600 .95rem ui-monospace,monospace;user-select:all}
 body.verwaltung .fehler,body.verwaltung .ok{margin:0 1rem 1rem}
 @media(min-width:40rem){main{margin:2rem auto;min-height:0;border-radius:18px;overflow:hidden;box-shadow:0 10px 30px #1d3a3322}}
+.sprachen{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 1rem}
+.sprachen .sprache{font:inherit;font-size:.9rem;font-weight:600;padding:.35rem .8rem;border:1.5px solid var(--linie);border-radius:999px;background:#fff;color:inherit;cursor:pointer}
+.sprachen .sprache[aria-pressed=true]{border-color:var(--gruen);background:var(--sanft)}
+main[dir=rtl] .option{text-align:right}
+main[dir=rtl] .schloss::before{content:""}

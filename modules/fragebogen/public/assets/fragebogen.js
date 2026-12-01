@@ -49,11 +49,22 @@
     document.querySelectorAll('[data-fb-kontext]').forEach(function (i) { i.value = p ? p.kontext : ''; });
     document.querySelectorAll('[data-fb-feld]').forEach(function (i) {
       var f = i.getAttribute('data-fb-feld');
-      if (f === 'name' || f === 'geburtsdatum') {
+      if (f === 'geschlecht') {
+        if (p) i.value = p.geschlecht || '';
+      } else if (f === 'name' || f === 'geburtsdatum') {
         if (p) { i.value = p[f] || ''; i.readOnly = true; } else if (i.readOnly) { i.value = ''; i.readOnly = false; }
       } else if (p && !i.value && p[f]) {
         i.value = p[f];
       }
+    });
+    // Telefon/E-Mail aus dem Fragebogen: vorschlagen, wenn sie von T2med abweichen (Patient im Tab).
+    document.querySelectorAll('[data-fb-kontakt]').forEach(function (c) {
+      var art = c.getAttribute('data-fb-kontakt');
+      var neu = c.getAttribute('data-wert') || '';
+      var alt = p ? (p[art] || '') : null;
+      var gleich = alt !== null && (art === 'telefon' ? neu.replace(/\D/g, '').slice(-9) === alt.replace(/\D/g, '').slice(-9) : neu.toLowerCase() === alt.toLowerCase());
+      c.checked = alt !== null && !gleich;
+      c.closest('label').hidden = gleich;
     });
     var quelle = document.querySelector('[data-fb-quelle]');
     if (quelle) quelle.textContent = p ? '(aus T2med)' : '(von Hand – oder in T2med beim Patienten „Fragebogen“ klicken)';
@@ -148,12 +159,22 @@
       return b;
     };
 
-    function optionenText(b) { return (b.optionen || []).map(function (o) { return o.text + (o.punkte ? ' | ' + o.punkte : ''); }).join('\n'); }
+    function optionenText(b) {
+      return (b.optionen || []).map(function (o) { return o.text + (o.punkte || o.kurz ? ' | ' + (o.punkte || 0) : '') + (o.kurz ? ' | ' + o.kurz : ''); }).join('\n');
+    }
+    /** Je Zeile „Text“, „Text | Punkte“ oder „Text | Punkte | Kurztext für die Akte“. */
     function optionenLesen(t) {
       return t.split('\n').map(function (z) {
-        var m = z.match(/^(.*?)\s*\|\s*(-?\d{1,2})\s*$/);
-        return m ? {text: m[1].trim(), punkte: parseInt(m[2], 10)} : {text: z.trim(), punkte: 0};
+        var teile = z.split('|').map(function (x) { return x.trim(); });
+        var o = {text: teile[0], punkte: /^-?\d{1,2}$/.test(teile[1] || '') ? parseInt(teile[1], 10) : 0};
+        if (teile[2]) o.kurz = teile[2];
+        return o;
       }).filter(function (o) { return o.text; });
+    }
+    function stufenText(b) { return (b.stufen || []).map(function (x) { return x.ab + ': ' + x.text; }).join('\n'); }
+    function stufenLesen(t) {
+      return t.split('\n').map(function (z) { var m = z.match(/^\s*(-?\d+(?:[.,]\d+)?)\s*[:=]\s*(.+)$/); return m ? {ab: parseFloat(m[1].replace(',', '.')), text: m[2].trim()} : null; })
+        .filter(function (x) { return x; });
     }
     function bedingbar(b) { return ['janein', 'auswahl', 'mehrfach', 'skala'].indexOf(b.typ) >= 0; }
     function werte(b) {
@@ -170,10 +191,16 @@
         var typ = el('select');
         Object.keys(typen).forEach(function (t) { var o = el('option', '', typen[t]); o.value = t; o.selected = t === b.typ; typ.appendChild(o); });
         typ.setAttribute('aria-label', 'Art');
-        typ.addEventListener('change', function () { b.typ = typ.value; if ((b.typ === 'auswahl' || b.typ === 'mehrfach') && !b.optionen) b.optionen = [{text: 'Antwort 1', punkte: 0}, {text: 'Antwort 2', punkte: 0}]; if (b.typ === 'skala' && b.max === undefined) { b.min = 0; b.max = 5; } zeichnen(); });
+        typ.addEventListener('change', function () {
+          b.typ = typ.value;
+          if ((b.typ === 'auswahl' || b.typ === 'mehrfach') && !b.optionen) b.optionen = [{text: 'Antwort 1', punkte: 0}, {text: 'Antwort 2', punkte: 0}];
+          if (b.typ === 'skala' && b.max === undefined) { b.min = 0; b.max = 5; }
+          if (b.typ === 'ergebnis' && !b.rechnung) { b.rechnung = 'summe'; b.felder = []; b.stufen = []; }
+          zeichnen();
+        });
         var frage = input(b.frage, 300);
         frage.className = 'fb-bs-frage';
-        frage.placeholder = b.typ === 'info' ? 'Überschrift (freiwillig)' : 'Frage';
+        frage.placeholder = b.typ === 'info' ? 'Überschrift (freiwillig)' : (b.typ === 'ergebnis' ? 'Name des Rechenfelds, z. B. CAT-Wert' : 'Frage');
         frage.setAttribute('aria-label', 'Frage');
         frage.addEventListener('input', function () { b.frage = frage.value; });
         kopf.appendChild(typ);
@@ -193,22 +220,87 @@
         li.appendChild(kopf);
 
         var mehr = el('div', 'fb-bs-mehr');
+        var haken = function (text, an, setzen) {
+          var l = el('label', 'fb-check'); var c = el('input'); c.type = 'checkbox'; c.checked = !!an;
+          c.addEventListener('change', function () { setzen(c.checked); });
+          l.appendChild(c); l.appendChild(document.createTextNode(' ' + text));
+          return l;
+        };
         if (b.typ === 'info') {
           var text = el('textarea'); text.rows = 4; text.maxLength = 6000; text.value = b.text || '';
           text.addEventListener('input', function () { b.text = text.value; });
           mehr.appendChild(feld('Text (Absätze mit Leerzeile)', text, true));
-        } else {
+        } else if (b.typ !== 'ergebnis') {
           var hilfe = input(b.hilfe, 300); hilfe.addEventListener('input', function () { b.hilfe = hilfe.value; });
           mehr.appendChild(feld('Hinweis unter der Frage', hilfe));
-          var pf = el('label', 'fb-check'); var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!b.pflicht;
-          cb.addEventListener('change', function () { b.pflicht = cb.checked; });
-          pf.appendChild(cb); pf.appendChild(document.createTextNode(' Pflichtfrage'));
-          mehr.appendChild(pf);
+          mehr.appendChild(haken('Pflichtfrage', b.pflicht, function (v) { b.pflicht = v; }));
         }
+        // Selten gebraucht: eingeklappt (offen, sobald etwas eingestellt ist)
+        var extra = el('details', 'fb-extra breit');
+        var nurGesetzt = b.nur && (b.nur.geschlecht || b.nur.alter_min !== undefined || b.nur.alter_max !== undefined);
+        extra.open = !!nurGesetzt;
+        extra.appendChild(el('summary', '', b.typ === 'info' ? 'Nur für bestimmte Patienten' : 'Akteneintrag und nur für bestimmte Patienten'));
+        var extraInnen = el('div', 'fb-bs-mehr');
+        extra.appendChild(extraInnen);
+        if (b.typ !== 'info') {
+          var kurz = input(b.kurz, 60); kurz.placeholder = 'z. B. Allergien';
+          kurz.addEventListener('input', function () { b.kurz = kurz.value; });
+          extraInnen.appendChild(feld('Kurztext für die Akte', kurz));
+          if (b.typ !== 'unterschrift') extraInnen.appendChild(haken('in den Akteneintrag', b.akte !== false, function (v) { b.akte = v; }));
+        }
+        if (b.typ === 'ergebnis') {
+          var rech = el('select');
+          Object.keys(daten.rechnungen).forEach(function (r) { var o = el('option', '', daten.rechnungen[r]); o.value = r; o.selected = (b.rechnung || 'summe') === r; rech.appendChild(o); });
+          rech.addEventListener('change', function () { b.rechnung = rech.value; zeichnen(); });
+          mehr.appendChild(feld('Rechnung', rech));
+          var vorher = bausteine.slice(0, i);
+          if ((b.rechnung || 'summe') === 'summe') {
+            var kasten = el('div', 'fb-felder breit');
+            kasten.appendChild(el('span', 'fb-felder-titel', 'Punkte dieser Fragen zusammenzählen (Skala = Wert, Auswahl = Punkte der Antwort, Ja = 1, Zahl = Zahl):'));
+            vorher.filter(function (x) { return ['skala', 'auswahl', 'mehrfach', 'zahl', 'janein'].indexOf(x.typ) >= 0; }).forEach(function (x) {
+              kasten.appendChild(haken(x.frage || x.id, (b.felder || []).indexOf(x.id) >= 0, function (v) {
+                b.felder = (b.felder || []).filter(function (f) { return f !== x.id; });
+                if (v) b.felder.push(x.id);
+              }));
+            });
+            mehr.appendChild(kasten);
+          } else {
+            ['groesse', 'gewicht'].forEach(function (f) {
+              var w = el('select'); var leer = el('option', '', '– wählen –'); leer.value = ''; w.appendChild(leer);
+              vorher.filter(function (x) { return x.typ === 'zahl'; }).forEach(function (x) { var o = el('option', '', x.frage || x.id); o.value = x.id; o.selected = b[f] === x.id; w.appendChild(o); });
+              w.addEventListener('change', function () { b[f] = w.value; });
+              mehr.appendChild(feld(f === 'groesse' ? 'Größe in cm aus Frage' : 'Gewicht in kg aus Frage', w));
+            });
+          }
+          var st = el('textarea'); st.rows = 3; st.value = stufenText(b); st.placeholder = '0: gering\n10: mittel';
+          st.addEventListener('change', function () { b.stufen = stufenLesen(st.value); });
+          mehr.appendChild(feld('Stufen, je Zeile „ab Wert: Text“', st, true));
+        }
+        // Nur für bestimmte Patienten (Geschlecht und Alter kommen aus T2med; entschieden beim Einladen, der Patient sieht nichts davon).
+        var nur = b.nur || {};
+        var nurKasten = el('div', 'fb-nur breit');
+        nurKasten.appendChild(el('span', 'fb-felder-titel', 'Nur für:'));
+        Object.keys(daten.geschlechter).forEach(function (g) {
+          nurKasten.appendChild(haken(daten.geschlechter[g], !nur.geschlecht || nur.geschlecht.indexOf(g) >= 0, function (v) {
+            var liste = (b.nur && b.nur.geschlecht) ? b.nur.geschlecht.slice() : Object.keys(daten.geschlechter);
+            liste = liste.filter(function (x) { return x !== g; });
+            if (v) liste.push(g);
+            b.nur = b.nur || {};
+            b.nur.geschlecht = liste.length === 3 ? undefined : liste;
+          }));
+        });
+        ['alter_min', 'alter_max'].forEach(function (f) {
+          var a = input(nur[f], 3, 'number'); a.min = 0; a.max = 120; a.className = 'fb-alter';
+          a.addEventListener('change', function () { b.nur = b.nur || {}; if (a.value === '') delete b.nur[f]; else b.nur[f] = parseInt(a.value, 10); });
+          var l = el('label', 'fb-check'); l.appendChild(document.createTextNode(f === 'alter_min' ? ' Alter ab' : ' bis')); l.appendChild(a);
+          nurKasten.appendChild(l);
+        });
+        extraInnen.appendChild(nurKasten);
+        mehr.appendChild(extra);
         if (b.typ === 'auswahl' || b.typ === 'mehrfach') {
           var opt = el('textarea'); opt.rows = Math.min(8, Math.max(3, (b.optionen || []).length + 1)); opt.value = optionenText(b);
           opt.addEventListener('change', function () { b.optionen = optionenLesen(opt.value); zeichnen(); });
-          mehr.appendChild(feld('Antworten, je Zeile eine (Punkte: „Text | 2“)', opt, true));
+          mehr.appendChild(feld('Antworten, je Zeile eine („Text | Punkte | Kurztext für die Akte“, die Angaben nach | sind freiwillig)', opt, true));
         }
         if (b.typ === 'skala') {
           [['min', 'Von', 'number'], ['max', 'Bis', 'number'], ['links', 'Text bei der kleinsten Zahl'], ['rechts', 'Text bei der größten Zahl']].forEach(function (f) {
@@ -254,6 +346,7 @@
       if (t === 'auswahl' || t === 'mehrfach') b.optionen = [{text: 'Antwort 1', punkte: 0}, {text: 'Antwort 2', punkte: 0}];
       if (t === 'skala') { b.min = 0; b.max = 5; b.links = ''; b.rechts = ''; }
       if (t === 'info') b.text = '';
+      if (t === 'ergebnis') { b.rechnung = 'summe'; b.felder = []; b.stufen = []; }
       bausteine.push(b);
       zeichnen();
       var alle = liste.querySelectorAll('.fb-bs-frage');

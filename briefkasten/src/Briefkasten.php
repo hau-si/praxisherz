@@ -20,7 +20,7 @@ final class Briefkasten {
     public const TICKET_DAUER = 12 * 3600;
     public const SMS_VERSUCHE = 5;
     public const ANTWORT_MAX = 400000;      // Zeichen des Geheimtexts (Unterschriften als Bild)
-    public const BOGEN_MAX = 200000;
+    public const BOGEN_MAX = 600000;      // mit Sprachfassungen
     public const AUFBEWAHREN = 30 * 86400;  // nicht abgeholte Antworten
     public const EINLADUNGEN_MAX = 5000;
     private const SPKI_P256 = '3059301306072a8648ce3d020106082a8648ce3d030107034200';

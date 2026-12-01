@@ -314,6 +314,7 @@ install -m 0644 "$vorlagen/kienzle-zertifikat.service" "$vorlagen/kienzle-zertif
   "$vorlagen/kienzle-servername.path" "$vorlagen/kienzle-servername-anwenden.service" "$vorlagen/kienzle-neustart.path" "$vorlagen/kienzle-neustart-anwenden.service" \
   "$vorlagen/kienzle-module.path" "$vorlagen/kienzle-module-anwenden.service" "$vorlagen/kienzle-module-pruefen.service" "$vorlagen/kienzle-module-pruefen.timer" \
   "$vorlagen/kienzle-aushang.service" "$vorlagen/kienzle-aushang.timer" \
+  "$vorlagen/kienzle-uebersetzung-lokal.service" "$vorlagen/kienzle-libretranslate.service" \
   /etc/systemd/system/
 chmod 0644 /etc/systemd/system/kienzle-core-php.service
 
