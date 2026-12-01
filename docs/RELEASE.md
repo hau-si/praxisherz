@@ -1,5 +1,17 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.107
+
+- **Übersetzung auf diesem Server** (Wunsch des Nutzers): Einrichtung → Verbindungen → „Übersetzung auf diesem Server“. LibreTranslate 1.10 (ohne Torch) läuft als Dienst
+  `kienzle-libretranslate` nur auf 127.0.0.1:5005 und nur mit Schlüssel (Kopfzeile `X-Praxisherz-Schluessel`, eigene WSGI-Hülle `core/lib/kienzle/libretranslate_dienst.py`),
+  ohne Netz nach außen (`IPAddressDeny=any`), als Systembenutzer `ks-libretranslate`. Texte verlassen den Server nicht; Module dürfen damit Antworten von Patienten übersetzen.
+- Einrichten wählt die Sprachen (Deutsch und Englisch immer dabei); der Dienst `kienzle-uebersetzung-lokal.service` (angestoßen von `verbindungen.py`, Auftrag in
+  `/var/lib/kienzle/verbindungen/uebersetzung-lokal-auftrag.json`) legt die Python-Umgebung aus `core/lib/kienzle/libretranslate/requirements.lock` (mit Prüfsummen, Python 3.13 und 3.14)
+  an, lädt die Sprachmodelle (Internet) und erzeugt den Schlüssel `/etc/kienzle/libretranslate.key`. Entfernen löscht Programme und Modelle.
+- Neue Verbindung für Module: `uebersetzung_lokal` (Adresse, Schlüssel, Sprachen; `docs/MODULE-TOML.md`).
+- Mit Tests geprüft (Auftrag, Verteilung, Schlüsselprüfung, Paketliste mit Prüfsummen installiert); **echte Übersetzung nicht geprüft** (die Sprachmodelle liegen auf argos-net.com,
+  das aus der Testumgebung gesperrt ist), nicht auf Ubuntu 26.04.
+
 ## 0.22.0-beta.106
 
 - **Praxisherz-Agent 2.4.6:** Die geplante Aufgabe startet den Agent zur Sicherheit alle 5 Minuten; läuft er schon (Lebenszeichen in `status.json` jünger als

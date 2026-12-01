@@ -29,7 +29,8 @@ check(count(Boegen::alle()) === 3, 'gelöschte Muster kommen nicht wieder');
 $aufnahme = array_values(array_filter(Boegen::alle(), fn($b) => $b['muster'] === 'aufnahme'))[0] ?? null;
 if (!$aufnahme) { Speicher::setzen('muster', '0'); Boegen::musterAnlegen(); $aufnahme = array_values(array_filter(Boegen::alle(), fn($b) => $b['muster'] === 'aufnahme'))[0]; }
 $cat = array_values(array_filter(Boegen::alle(), fn($b) => $b['muster'] === 'cat'))[0];
-check($cat['daten']['wertung']['aktiv'] && Boegen::hoechstens($cat['daten']) === 40, 'CAT: Wertung bis 40 Punkte');
+$catE = Boegen::ergebnisse($cat['daten'], array_combine(array_map(fn($i) => 'c' . $i, range(1, 8)), [3, 2, 2, 4, 2, 1, 2, 2]));
+check(count($catE) === 1 && $catE[0]['wert'] == 18.0 && $catE[0]['stufe'] === 'mittlere Auswirkung' && $catE[0]['kurz'] === 'CAT', 'CAT: Rechenfeld 18 = mittlere Auswirkung');
 check(!str_contains(json_encode($cat), 'huste'), 'CAT ohne geschützten Wortlaut');
 
 foreach ([
@@ -130,7 +131,7 @@ check(str_starts_with($link, $url . '/f/' . $neu['id'] . '#') && !str_contains($
 [$code, $seite] = bk($url, '/f/' . $neu['id']);
 check($code === 200 && is_string($seite) && str_contains($seite, 'formular.js') && !str_contains($seite, 'Aufnahmebogen'), 'Seite für den Patienten (Inhalt erst per Skript)');
 [$code, $auf] = bk($url, '/f/' . $neu['id'] . '/oeffnen', ['code' => '']);
-check($code === 200 && $auf['titel'] === 'Aufnahmebogen' && $auf['praxis'] === 'Praxis Dr. med. Erika Beispiel' && count($auf['bogen']['bausteine']) === count($aufnahme['daten']['bausteine']), 'Fragebogen geöffnet');
+check($code === 200 && $auf['titel'] === 'Aufnahmebogen' && $auf['praxis'] === 'Praxis Dr. med. Erika Beispiel' && count($auf['bogen']['bausteine']) === count(Boegen::fuerBriefkasten(Boegen::fuerPatient($aufnahme['daten'], '', Boegen::alter('1970-04-01', time())))['bausteine']), 'Fragebogen geöffnet');
 $antworten = ['grund' => 'Kontrolle', 'med' => 'ja', 'medw' => 'Ramipril 5 mg', 'all' => 'nein', 'allw' => 'versteckt', 'erkr' => [0, 2], 'groesse' => '180', 'rauch' => 0];
 $b = browser($repo, $auf['ticket'], $auf['bits'], ['v' => 1, 'id' => $neu['id'], 'geburtsdatum' => '1970-04-01', 'antworten' => $antworten], $auf['schluessel'], $neu['id']);
 check($b['abdruck'] === explode('#', $link)[1], 'Schlüsselabdruck im Browser gleich wie im Link');
@@ -261,5 +262,92 @@ $o = json_decode((string)shell_exec('node -e ' . escapeshellarg($js) . ' ' . esc
 check($o[0] === 'j,s,a,m,u' && $o[1] === 'j,w,s,a,m,u', 'Folgefrage nur bei passender Antwort');
 check($o[2] !== '' && $o[3] !== '' && $o[4] === '', 'Prüfung im Browser');
 check($o[5] === '{"j":"nein","s":3}' && $o[6] === 'A, C', 'nur sichtbare Antworten gehen mit');
+
+
+// ---- Fragebogen 2: Patient, Rechenfelder, Akte, Sprachen, Übersetzung, Kontakt -------------------------------------------
+$auf = $aufnahme['daten'];
+$ids = static fn(array $b) => array_column($b['bausteine'], 'id');
+check(in_array('schw', $ids(Boegen::fuerPatient($auf, 'w', 30)), true) && !in_array('schw', $ids(Boegen::fuerPatient($auf, 'm', 30)), true)
+    && !in_array('schw', $ids(Boegen::fuerPatient($auf, 'w', 60)), true) && in_array('schw', $ids(Boegen::fuerPatient($auf, '', null)), true), 'Frage nur für Frauen von 12 bis 55');
+check(Boegen::geschlecht('female') === 'w' && Boegen::geschlecht('unknown') === '' && Boegen::alter('1970-04-01', strtotime('2026-12-01')) === 56, 'Geschlecht und Alter');
+$bk = Boegen::fuerBriefkasten(Boegen::fuerPatient($auf, 'm', 56));
+$bkJson = json_encode($bk);
+check(!in_array('bmi', $ids($bk), true) && !str_contains($bkJson, '"kurz"') && !str_contains($bkJson, '"nur"') && !str_contains($bkJson, 'alter_min'), 'Briefkasten ohne Rechenfelder, Akte-Angaben und Bedingungen');
+$ant = Boegen::antwortenPruefen($auf, ['grund' => 'Kontrolle', 'med' => 'ja', 'medw' => 'Ramipril', 'all' => 'nein', 'groesse' => '180', 'gewicht' => '81', 'op' => 'nein', 'handy' => '0170 1234567', 'mail' => 'max@example.org']);
+$er = Boegen::ergebnisse($auf, $ant);
+check($er[0]['titel'] === 'BMI' && $er[0]['text'] === '25' && $er[0]['stufe'] === 'Übergewicht', 'BMI 25 = Übergewicht');
+$akte = Boegen::akteText($auf, ['antworten' => $ant], 'Aufnahmebogen');
+check(str_starts_with($akte, 'Aufnahmebogen: Anlass: Kontrolle;') && str_contains($akte, 'Medikation: Ramipril') && str_contains($akte, 'BMI: 25 (Übergewicht)')
+    && !str_contains($akte, 'OPs') && !str_contains($akte, '0170') && !str_contains($akte, 'Weshalb'), 'Akteneintrag mit Kurztexten: ' . $akte);
+foreach ([['handy' => '12'], ['mail' => 'keine-mail']] as $falsch) {
+    try { Boegen::antwortenPruefen($auf, $falsch + ['grund' => 'x', 'med' => 'nein', 'all' => 'nein']); check(false, 'ungültiger Kontakt angenommen'); } catch (InvalidArgumentException) {}
+}
+try { Boegen::pruefen(['bausteine' => [['typ' => 'zahl', 'id' => 'a', 'frage' => 'x'], ['typ' => 'ergebnis', 'frage' => 'BMI', 'rechnung' => 'bmi', 'groesse' => 'a', 'gewicht' => 'b']]]); check(false, 'BMI ohne Gewicht'); } catch (InvalidArgumentException) {}
+try { Boegen::pruefen(['bausteine' => [['typ' => 'text', 'frage' => 'x', 'nur' => ['alter_min' => 50, 'alter_max' => 20]]]]); check(false, 'Alter verdreht'); } catch (InvalidArgumentException) {}
+
+// Sprachfassung mit (nachgestelltem) DeepL, von Hand verbessert; der Patient füllt auf Türkisch aus
+$deepl = new class(['api_key' => 'x', 'url' => 'https://deepl.example.org/v2']) extends KienzleFragebogen\Deepl {
+    public array $gesehen = [];
+    protected function anfrage(string $koerper): array {
+        parse_str(str_replace('&text=', '&text[]=', $koerper), $f);
+        $this->gesehen = array_merge($this->gesehen, $f['text']);
+        return ['status' => 200, 'body' => ['translations' => array_map(fn($t) => ['text' => 'TR:' . $t], $f['text'])]];
+    }
+};
+Boegen::spracheUebersetzen($aufnahme['id'], 'tr', $deepl, 'anna');
+$aufTr = Boegen::eins($aufnahme['id'])['daten'];
+check(str_starts_with($aufTr['sprachen']['tr']['bausteine']['grund']['frage'], 'TR:Weshalb') && str_starts_with($aufTr['sprachen']['tr']['bausteine']['rauch']['optionen'][1], 'TR:Früher')
+    && !in_array('BMI', $deepl->gesehen, true), 'DeepL: Fragen und Antworten übersetzt, Rechenfelder nicht');
+Boegen::spracheSpeichern($aufnahme['id'], 'tr', ['grund' => ['frage' => 'Neden geldiniz?']] + $aufTr['sprachen']['tr']['bausteine'], 'Kayıt formu', 'Hoş geldiniz', 'anna');
+$aufTr = Boegen::eins($aufnahme['id'])['daten'];
+check($aufTr['sprachen']['tr']['bausteine']['grund']['frage'] === 'Neden geldiniz?' && $aufTr['sprachen']['tr']['titel'] === 'Kayıt formu', 'Sprachfassung von Hand verbessert');
+$js = 'const f = require(process.argv[1]); const b = JSON.parse(process.argv[2]); f.sprachSetzen("tr"); const x = b.bausteine.find(y => y.id === "grund");'
+    . 'process.stdout.write(JSON.stringify([f.txt(b, x, "frage"), f.t("weiter"), f.antwortText(b.bausteine.find(y => y.id === "rauch"), 1, b), Object.keys(f.WOERTER).length]));';
+$o = json_decode((string)shell_exec('node -e ' . escapeshellarg($js) . ' ' . escapeshellarg($repo . '/briefkasten/public/formular.js') . ' ' . escapeshellarg(json_encode(Boegen::fuerBriefkasten($aufTr)))), true);
+check($o[0] === 'Neden geldiniz?' && $o[1] === 'İleri' && str_starts_with($o[2], 'TR:Früher') && $o[3] === 11, 'Patientenseite auf Türkisch: ' . json_encode($o));
+
+$tr = Einladungen::anlegen($k, $aufnahme['id'], ['geschlecht' => 'male'] + $patient, false, 'anna');
+Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+[, $auf2] = bk($url, '/f/' . $tr['id'] . '/oeffnen', ['code' => '']);
+check(!in_array('schw', array_column($auf2['bogen']['bausteine'], 'id'), true) && isset($auf2['bogen']['sprachen']['tr']) && !str_contains(json_encode($auf2), 'male'), 'Briefkasten: ohne Frage für Frauen, mit Sprachfassung, ohne Geschlecht');
+$b = browser($repo, $auf2['ticket'], $auf2['bits'], ['v' => 1, 'id' => $tr['id'], 'geburtsdatum' => '1970-04-01', 'sprache' => 'tr',
+    'antworten' => ['grund' => 'Sırt ağrısı', 'med' => 'nein', 'all' => 'nein', 'handy' => '+49 171 9999999', 'mail' => 'max.neu@example.org']], $auf2['schluessel'], $tr['id']);
+bk($url, '/f/' . $tr['id'] . '/senden', ['ticket' => $auf2['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']], time() + 20);
+Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+$e = Einladungen::eins($tr['id']);
+$inh = Einladungen::antworten($k, $e);
+check($e['status'] === 'ausgefuellt' && $e['geschlecht'] === 'm' && $inh['sprache'] === 'tr', 'Sprache gespeichert');
+check(Einladungen::kontakt($e, $inh) === ['telefon' => '+49 171 9999999', 'email' => 'max.neu@example.org'], 'Kontakt aus den Antworten');
+check(array_keys(Einladungen::freitexte($e, $inh)) === ['grund'], 'Freitexte');
+
+// Lokale Übersetzung: nachgestellter LibreTranslate-Dienst (prüft den Schlüssel in der Kopfzeile)
+file_put_contents("$dir/lt.php", '<?php if (($_SERVER["HTTP_X_PRAXISHERZ_SCHLUESSEL"] ?? "") !== "lt-schluessel-123") { http_response_code(403); echo "{\"error\":\"Schluessel\"}"; return; }'
+    . ' $d = json_decode(file_get_contents("php://input"), true); file_put_contents(' . var_export("$dir/lt-anfrage.json", true) . ', json_encode($d));'
+    . ' header("Content-Type: application/json"); echo json_encode(["translatedText" => array_map(fn($t) => "DE(" . $d["source"] . "): " . $t, $d["q"])]);');
+$ltPort = $port + 1;
+$lt = proc_open([PHP_BINARY, '-S', "127.0.0.1:$ltPort", "$dir/lt.php"], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $r2);
+register_shutdown_function(static function () use (&$lt) { if (is_resource($lt)) { proc_terminate($lt); proc_close($lt); } });
+for ($i = 0; $i < 50; $i++) { if (@fsockopen('127.0.0.1', $ltPort)) break; usleep(100000); }
+try { Einladungen::uebersetzen($k, $e, new KienzleFragebogen\Lokal(['url' => "http://127.0.0.1:$ltPort", 'api_key' => 'falsch'])); check(false, 'falscher Schlüssel'); } catch (RuntimeException $x) { check(str_contains($x->getMessage(), 'HTTP 403'), 'Meldung 403'); }
+check((new KienzleFragebogen\Lokal(['url' => 'http://192.0.2.1:5005']))->bereit() === false, 'nur 127.0.0.1');
+check(Einladungen::uebersetzen($k, $e, new KienzleFragebogen\Lokal(['url' => "http://127.0.0.1:$ltPort", 'api_key' => 'lt-schluessel-123', 'sprachen' => ['de', 'en', 'tr']])) === 1, 'übersetzt');
+$inh = Einladungen::antworten($k, Einladungen::eins($tr['id']));
+check($inh['uebersetzt'] === ['grund' => 'DE(tr): Sırt ağrısı'] && json_decode(file_get_contents("$dir/lt-anfrage.json"), true)['target'] === 'de', 'Übersetzung gespeichert');
+check(str_contains(Boegen::akteText(Einladungen::eins($tr['id'])['bogen'], $inh, 'Aufnahmebogen'), 'Anlass: Sırt ağrısı [Übersetzung: DE(tr): Sırt ağrısı]'), 'Übersetzung im Akteneintrag');
+$pdf2 = Pdf::fragebogen(Einladungen::eins($tr['id']), $inh, 'Praxis');
+$win = static fn(string $t) => (string)mb_convert_encoding($t, 'Windows-1252', 'UTF-8');
+check(str_contains($pdf2, $win('Ausgefüllt auf Türkisch')) && str_contains($pdf2, $win('Übersetzung \\(maschinell\\): DE\\(tr\\)')), 'PDF mit Sprache und Übersetzung');
+
+// Stand der verschickten Nachrichten (der Basis-Dienst schreibt <auftrag>.ergebnis)
+$m = Einladungen::anlegen($k, $aufnahme['id'], $patient, false, 'anna');
+Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+Einladungen::verschicken($k, Einladungen::eins($m['id']), ['email'], '', 'Praxis');
+$st = Einladungen::nachrichtenStand($k, Einladungen::eins($m['id']));
+check(count($st) === 1 && $st[0]['art'] === 'E-Mail' && $st[0]['stand'] === 'wartet', 'E-Mail wartet');
+$job = json_decode(Einladungen::eins($m['id'])['nachrichten'], true)[0]['job'];
+unlink("$dir/ausgang/$job.json");
+file_put_contents("$dir/ausgang/$job.ergebnis", json_encode(['stand' => 'fehler', 'meldung' => 'SMTP: Anmeldung abgelehnt', 'zeit' => time()]));
+$st = Einladungen::nachrichtenStand($k, Einladungen::eins($m['id']));
+check($st[0]['stand'] === 'fehler' && $st[0]['meldung'] === 'SMTP: Anmeldung abgelehnt', 'Fehler des Mailversands sichtbar');
 
 echo "Fragebogen: alle Tests bestanden\n";

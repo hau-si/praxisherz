@@ -91,6 +91,68 @@ class Fhir {
         self::antwortPruefen($a['status'], $a['body']);
     }
 
+    /**
+     * Telefon und/oder E-Mail eines Patienten in T2med ändern. Der Patient wird frisch gelesen, nur diese beiden Angaben werden
+     * ersetzt (leer = unverändert lassen, nie löschen), alles andere geht unverändert zurück; PUT mit If-Match auf die gelesene Version.
+     * @return array{telefon:bool,email:bool} was tatsächlich geändert wurde
+     */
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email): array {
+        if (!preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $patientId)) throw new \InvalidArgumentException('Ungültige Patienten-ID.');
+        $basis = rtrim((string)($this->v['base_url'] ?? ''), '/');
+        if ($basis === '') throw new \RuntimeException('T2med ist in der Basis nicht eingerichtet (Einrichtung → T2med).');
+        $url = $basis . '/Patient/' . rawurlencode($patientId);
+        $alt = $this->anfrage($url, $token);
+        if ($alt['status'] !== 200 || !is_array($alt['body']) || ($alt['body']['resourceType'] ?? '') !== 'Patient' || ($alt['body']['id'] ?? '') !== $patientId) {
+            throw new \RuntimeException('Der Patient konnte vor dem Ändern nicht aus T2med gelesen werden (HTTP ' . $alt['status'] . '). Bitte frisch aus der Patientenakte öffnen.');
+        }
+        $p = $alt['body'];
+        $version = (string)($p['meta']['versionId'] ?? '');
+        $teil = $version !== '' ? preg_replace('~^.*/_history/~', '', $version) : '';
+        $telecom = is_array($p['telecom'] ?? null) ? array_values($p['telecom']) : [];
+        $geaendert = ['telefon' => false, 'email' => false];
+        foreach (['telefon' => ['phone', $telefon], 'email' => ['email', $email]] as $art => [$system, $wert]) {
+            if ($wert === '') continue;
+            $stelle = null;
+            foreach ($telecom as $i => $c) if (is_array($c) && ($c['system'] ?? '') === $system && ($c['use'] ?? '') !== 'old') { $stelle = $i; break; }
+            if ($stelle === null) { $telecom[] = ['system' => $system, 'value' => $wert, 'use' => 'home']; $geaendert[$art] = true; }
+            elseif (($telecom[$stelle]['value'] ?? '') !== $wert) { $telecom[$stelle]['value'] = $wert; $geaendert[$art] = true; }
+        }
+        if (!$geaendert['telefon'] && !$geaendert['email']) return $geaendert;
+        $p['telecom'] = $telecom;
+        $p['meta']['profile'] = ['https://fhir.t2med.de/StructureDefinition/FhirApiPatient|1.0.0'];
+        $kopf = ['Content-Type: application/fhir+json'];
+        if ($teil !== '' && preg_match('/^\d{1,12}$/D', $teil)) $kopf[] = 'If-Match: W/"' . $teil . '"';
+        $neu = $this->anfrage($url, $token, 'PUT', $p, $kopf);
+        if ($neu['status'] === 409) throw new \RuntimeException('Der Patient wurde in T2med inzwischen geändert. Bitte frisch aus der Patientenakte öffnen und erneut übernehmen.');
+        if ($neu['status'] < 200 || $neu['status'] > 299) throw new \RuntimeException('T2med hat die Änderung abgelehnt (HTTP ' . $neu['status'] . ').');
+        return $geaendert;
+    }
+
+    /** Akteneintrag (Freitext mit Kürzel) als Transaktion – wie die Kasse ihre Zahlungen dokumentiert (nur dokumentierte Funktionen). */
+    public static function eintragRessource(string $kontext, string $kuerzel, string $text, int $zeit): array {
+        return ['resourceType' => 'Bundle', 'type' => 'transaction', 'entry' => [['request' => ['method' => 'POST', 'url' => 'Observation'], 'resource' => [
+            'resourceType' => 'Observation', 'meta' => ['profile' => ['https://fhir.t2med.de/StructureDefinition/FhirApiObservationFreitext|1.0.0']],
+            'identifier' => [['system' => self::KONTEXT, 'value' => $kontext]],
+            'extension' => [['url' => 'https://fhir.t2med.de/StructureDefinition/FhirApiFreitextKuerzel', 'valueString' => $kuerzel]],
+            'status' => 'final', 'effectiveDateTime' => date(DATE_ATOM, $zeit), 'valueString' => mb_substr($text, 0, 4000)]]]];
+    }
+
+    /** Schreibt den Akteneintrag des Vorgangs in die T2med-Akte. Wirft mit verständlicher Meldung. */
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void {
+        if (!preg_match('/^[A-Za-z0-9._-]{1,128}$/D', $kontext)) throw new \InvalidArgumentException('Ungültiger T2med-Kontext.');
+        $basis = rtrim((string)($this->v['base_url'] ?? ''), '/');
+        if ($basis === '') throw new \RuntimeException('T2med ist in der Basis nicht eingerichtet (Einrichtung → T2med).');
+        $a = $this->anfrage($basis, $token, 'POST', self::eintragRessource($kontext, $kuerzel, $text, $zeit), ['Content-Type: application/fhir+json'], '');
+        $body = $a['body'];
+        $antwort = is_array($body) && ($body['resourceType'] ?? '') === 'Bundle' ? ($body['entry'][0]['response'] ?? []) : null;
+        if ($a['status'] >= 200 && $a['status'] < 300 && is_array($antwort)) {
+            $status = (int)($antwort['status'] ?? 0);
+            self::antwortPruefen($status ?: 500, $antwort['outcome'] ?? null);
+            return;
+        }
+        self::antwortPruefen($a['status'] >= 200 && $a['status'] < 300 ? 502 : $a['status'], $body);
+    }
+
     /** 2xx ohne Fehler im OperationOutcome = abgelegt; sonst Ausnahme mit Grund (ohne Patientendaten, höchstens 160 Zeichen von T2med). */
     public static function antwortPruefen(int $status, mixed $body): void {
         $detail = '';

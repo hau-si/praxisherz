@@ -60,6 +60,118 @@
     throw new Error('Rechenaufgabe');
   }
 
+
+  // ---- Sprachen: Bedienwörter (Fragetexte kommen aus den Sprachfassungen der Praxis) --------------------------------------
+  var SPRACHEN = {de: 'Deutsch', en: 'English', tr: 'Türkçe', ar: 'العربية', ru: 'Русский', uk: 'Українська', pl: 'Polski', ro: 'Română', fr: 'Français', it: 'Italiano', es: 'Español'};
+  var WOERTER = {
+    de: {weiter: 'Weiter', zurueck: 'Zurück', beginnen: 'Beginnen', ueberspringen: 'Überspringen', absenden: 'Verschlüsselt absenden', ja: 'Ja', nein: 'Nein',
+      geb: 'Zur Sicherheit: Ihr Geburtsdatum', geb_fehlt: 'Bitte Ihr Geburtsdatum eingeben.', schloss: 'Ihre Angaben werden auf diesem Gerät verschlüsselt. Nur Ihre Praxis kann sie lesen.',
+      frage: 'Frage {n} von {m}', hinweis: 'Hinweis', fragen: '{n} Fragen', bis_zu: 'Bis zu {n} Fragen', gueltig: 'gültig bis {d}', pruefen: 'Bitte prüfen Sie Ihre Angaben', fast: 'Fast fertig',
+      sendet: 'Wird verschlüsselt und gesendet …', gesendet: 'Gesendet', danke: 'Vielen Dank!', danke_text: 'Ihre Angaben sind verschlüsselt bei Ihrer Praxis angekommen. Sie können dieses Fenster jetzt schließen.',
+      unterschrift: 'Unterschrift', neu_unterschreiben: 'Neu unterschreiben', unterschrieben: 'unterschrieben', pflicht: 'Bitte beantworten Sie diese Frage.', zahl: 'Bitte eine Zahl eingeben.',
+      klein: 'Die Zahl ist zu klein (mindestens {n}).', gross: 'Die Zahl ist zu groß (höchstens {n}).', datum: 'Bitte ein Datum wählen.', lang: 'Der Text ist zu lang.',
+      telefon: 'Bitte eine Telefonnummer eingeben (nur Ziffern, +, Leerzeichen).', email: 'Bitte eine gültige E-Mail-Adresse eingeben.', einleitung: 'Bitte beantworten Sie die folgenden Fragen. Sie können jederzeit zurückgehen.',
+      fehlgeschlagen: 'Senden fehlgeschlagen. Bitte erneut versuchen.', sprache: 'Sprache'},
+    en: {weiter: 'Next', zurueck: 'Back', beginnen: 'Start', ueberspringen: 'Skip', absenden: 'Send encrypted', ja: 'Yes', nein: 'No',
+      geb: 'For your security: your date of birth', geb_fehlt: 'Please enter your date of birth.', schloss: 'Your answers are encrypted on this device. Only your practice can read them.',
+      frage: 'Question {n} of {m}', hinweis: 'Note', fragen: '{n} questions', bis_zu: 'Up to {n} questions', gueltig: 'valid until {d}', pruefen: 'Please check your answers', fast: 'Almost done',
+      sendet: 'Encrypting and sending …', gesendet: 'Sent', danke: 'Thank you!', danke_text: 'Your answers have reached your practice in encrypted form. You can close this window now.',
+      unterschrift: 'Signature', neu_unterschreiben: 'Sign again', unterschrieben: 'signed', pflicht: 'Please answer this question.', zahl: 'Please enter a number.',
+      klein: 'The number is too small (at least {n}).', gross: 'The number is too large (at most {n}).', datum: 'Please choose a date.', lang: 'The text is too long.',
+      telefon: 'Please enter a phone number (digits, +, spaces).', email: 'Please enter a valid e-mail address.', einleitung: 'Please answer the following questions. You can go back at any time.',
+      fehlgeschlagen: 'Sending failed. Please try again.', sprache: 'Language'},
+    tr: {weiter: 'İleri', zurueck: 'Geri', beginnen: 'Başla', ueberspringen: 'Atla', absenden: 'Şifreli gönder', ja: 'Evet', nein: 'Hayır',
+      geb: 'Güvenliğiniz için: doğum tarihiniz', geb_fehlt: 'Lütfen doğum tarihinizi girin.', schloss: 'Bilgileriniz bu cihazda şifrelenir. Yalnızca muayenehaneniz okuyabilir.',
+      frage: 'Soru {n} / {m}', hinweis: 'Bilgi', fragen: '{n} soru', bis_zu: 'En fazla {n} soru', gueltig: '{d} tarihine kadar geçerli', pruefen: 'Lütfen bilgilerinizi kontrol edin', fast: 'Neredeyse bitti',
+      sendet: 'Şifreleniyor ve gönderiliyor …', gesendet: 'Gönderildi', danke: 'Teşekkür ederiz!', danke_text: 'Bilgileriniz şifreli olarak muayenehanenize ulaştı. Bu pencereyi şimdi kapatabilirsiniz.',
+      unterschrift: 'İmza', neu_unterschreiben: 'Yeniden imzala', unterschrieben: 'imzalandı', pflicht: 'Lütfen bu soruyu yanıtlayın.', zahl: 'Lütfen bir sayı girin.',
+      klein: 'Sayı çok küçük (en az {n}).', gross: 'Sayı çok büyük (en fazla {n}).', datum: 'Lütfen bir tarih seçin.', lang: 'Metin çok uzun.',
+      telefon: 'Lütfen bir telefon numarası girin.', email: 'Lütfen geçerli bir e-posta adresi girin.', einleitung: 'Lütfen aşağıdaki soruları yanıtlayın. İstediğiniz zaman geri dönebilirsiniz.',
+      fehlgeschlagen: 'Gönderilemedi. Lütfen tekrar deneyin.', sprache: 'Dil'},
+    ar: {weiter: 'التالي', zurueck: 'رجوع', beginnen: 'ابدأ', ueberspringen: 'تخطي', absenden: 'إرسال مشفّر', ja: 'نعم', nein: 'لا',
+      geb: 'للأمان: تاريخ ميلادك', geb_fehlt: 'يرجى إدخال تاريخ ميلادك.', schloss: 'يتم تشفير بياناتك على هذا الجهاز. لا تستطيع قراءتها إلا عيادتك.',
+      frage: 'السؤال {n} من {m}', hinweis: 'ملاحظة', fragen: '{n} أسئلة', bis_zu: 'حتى {n} أسئلة', gueltig: 'صالح حتى {d}', pruefen: 'يرجى التحقق من بياناتك', fast: 'اقتربت من النهاية',
+      sendet: 'جارٍ التشفير والإرسال …', gesendet: 'تم الإرسال', danke: 'شكرًا جزيلًا!', danke_text: 'وصلت بياناتك مشفّرة إلى عيادتك. يمكنك إغلاق هذه النافذة الآن.',
+      unterschrift: 'التوقيع', neu_unterschreiben: 'التوقيع من جديد', unterschrieben: 'تم التوقيع', pflicht: 'يرجى الإجابة على هذا السؤال.', zahl: 'يرجى إدخال رقم.',
+      klein: 'الرقم صغير جدًا (على الأقل {n}).', gross: 'الرقم كبير جدًا (على الأكثر {n}).', datum: 'يرجى اختيار تاريخ.', lang: 'النص طويل جدًا.',
+      telefon: 'يرجى إدخال رقم هاتف.', email: 'يرجى إدخال عنوان بريد إلكتروني صالح.', einleitung: 'يرجى الإجابة على الأسئلة التالية. يمكنك الرجوع في أي وقت.',
+      fehlgeschlagen: 'فشل الإرسال. يرجى المحاولة مرة أخرى.', sprache: 'اللغة'},
+    ru: {weiter: 'Далее', zurueck: 'Назад', beginnen: 'Начать', ueberspringen: 'Пропустить', absenden: 'Отправить зашифрованно', ja: 'Да', nein: 'Нет',
+      geb: 'Для безопасности: ваша дата рождения', geb_fehlt: 'Пожалуйста, введите дату рождения.', schloss: 'Ваши данные шифруются на этом устройстве. Прочитать их может только ваша практика.',
+      frage: 'Вопрос {n} из {m}', hinweis: 'Примечание', fragen: 'Вопросов: {n}', bis_zu: 'До {n} вопросов', gueltig: 'действительно до {d}', pruefen: 'Пожалуйста, проверьте свои ответы', fast: 'Почти готово',
+      sendet: 'Шифрование и отправка …', gesendet: 'Отправлено', danke: 'Спасибо!', danke_text: 'Ваши ответы в зашифрованном виде поступили в вашу практику. Теперь окно можно закрыть.',
+      unterschrift: 'Подпись', neu_unterschreiben: 'Подписать заново', unterschrieben: 'подписано', pflicht: 'Пожалуйста, ответьте на этот вопрос.', zahl: 'Пожалуйста, введите число.',
+      klein: 'Число слишком маленькое (не менее {n}).', gross: 'Число слишком большое (не более {n}).', datum: 'Пожалуйста, выберите дату.', lang: 'Текст слишком длинный.',
+      telefon: 'Пожалуйста, введите номер телефона.', email: 'Пожалуйста, введите действительный адрес эл. почты.', einleitung: 'Пожалуйста, ответьте на следующие вопросы. Вы можете вернуться назад в любой момент.',
+      fehlgeschlagen: 'Не удалось отправить. Пожалуйста, попробуйте ещё раз.', sprache: 'Язык'},
+    uk: {weiter: 'Далі', zurueck: 'Назад', beginnen: 'Почати', ueberspringen: 'Пропустити', absenden: 'Надіслати зашифровано', ja: 'Так', nein: 'Ні',
+      geb: 'Для безпеки: ваша дата народження', geb_fehlt: 'Будь ласка, введіть дату народження.', schloss: 'Ваші дані шифруються на цьому пристрої. Прочитати їх може лише ваша практика.',
+      frage: 'Питання {n} з {m}', hinweis: 'Примітка', fragen: 'Питань: {n}', bis_zu: 'До {n} питань', gueltig: 'дійсно до {d}', pruefen: 'Будь ласка, перевірте свої відповіді', fast: 'Майже готово',
+      sendet: 'Шифрування та надсилання …', gesendet: 'Надіслано', danke: 'Дякуємо!', danke_text: 'Ваші відповіді у зашифрованому вигляді надійшли до вашої практики. Тепер вікно можна закрити.',
+      unterschrift: 'Підпис', neu_unterschreiben: 'Підписати знову', unterschrieben: 'підписано', pflicht: 'Будь ласка, дайте відповідь на це питання.', zahl: 'Будь ласка, введіть число.',
+      klein: 'Число замале (щонайменше {n}).', gross: 'Число завелике (щонайбільше {n}).', datum: 'Будь ласка, виберіть дату.', lang: 'Текст задовгий.',
+      telefon: 'Будь ласка, введіть номер телефону.', email: 'Будь ласка, введіть дійсну адресу ел. пошти.', einleitung: 'Будь ласка, дайте відповіді на наступні питання. Ви можете повернутися назад будь-коли.',
+      fehlgeschlagen: 'Не вдалося надіслати. Спробуйте ще раз.', sprache: 'Мова'},
+    pl: {weiter: 'Dalej', zurueck: 'Wstecz', beginnen: 'Rozpocznij', ueberspringen: 'Pomiń', absenden: 'Wyślij zaszyfrowane', ja: 'Tak', nein: 'Nie',
+      geb: 'Dla bezpieczeństwa: Twoja data urodzenia', geb_fehlt: 'Proszę podać datę urodzenia.', schloss: 'Twoje dane są szyfrowane na tym urządzeniu. Tylko Twoja przychodnia może je odczytać.',
+      frage: 'Pytanie {n} z {m}', hinweis: 'Wskazówka', fragen: 'Pytań: {n}', bis_zu: 'Do {n} pytań', gueltig: 'ważne do {d}', pruefen: 'Proszę sprawdzić swoje odpowiedzi', fast: 'Prawie gotowe',
+      sendet: 'Szyfrowanie i wysyłanie …', gesendet: 'Wysłano', danke: 'Dziękujemy!', danke_text: 'Twoje odpowiedzi dotarły zaszyfrowane do przychodni. Możesz teraz zamknąć to okno.',
+      unterschrift: 'Podpis', neu_unterschreiben: 'Podpisz ponownie', unterschrieben: 'podpisano', pflicht: 'Proszę odpowiedzieć na to pytanie.', zahl: 'Proszę podać liczbę.',
+      klein: 'Liczba jest za mała (co najmniej {n}).', gross: 'Liczba jest za duża (najwyżej {n}).', datum: 'Proszę wybrać datę.', lang: 'Tekst jest za długi.',
+      telefon: 'Proszę podać numer telefonu.', email: 'Proszę podać prawidłowy adres e-mail.', einleitung: 'Proszę odpowiedzieć na poniższe pytania. W każdej chwili możesz wrócić.',
+      fehlgeschlagen: 'Wysyłanie nie powiodło się. Spróbuj ponownie.', sprache: 'Język'},
+    ro: {weiter: 'Înainte', zurueck: 'Înapoi', beginnen: 'Începe', ueberspringen: 'Sari peste', absenden: 'Trimite criptat', ja: 'Da', nein: 'Nu',
+      geb: 'Pentru siguranță: data nașterii', geb_fehlt: 'Vă rugăm să introduceți data nașterii.', schloss: 'Datele dvs. sunt criptate pe acest dispozitiv. Doar cabinetul dvs. le poate citi.',
+      frage: 'Întrebarea {n} din {m}', hinweis: 'Notă', fragen: '{n} întrebări', bis_zu: 'Până la {n} întrebări', gueltig: 'valabil până la {d}', pruefen: 'Vă rugăm să verificați răspunsurile', fast: 'Aproape gata',
+      sendet: 'Se criptează și se trimite …', gesendet: 'Trimis', danke: 'Vă mulțumim!', danke_text: 'Răspunsurile dvs. au ajuns criptate la cabinet. Acum puteți închide această fereastră.',
+      unterschrift: 'Semnătură', neu_unterschreiben: 'Semnați din nou', unterschrieben: 'semnat', pflicht: 'Vă rugăm să răspundeți la această întrebare.', zahl: 'Vă rugăm să introduceți un număr.',
+      klein: 'Numărul este prea mic (cel puțin {n}).', gross: 'Numărul este prea mare (cel mult {n}).', datum: 'Vă rugăm să alegeți o dată.', lang: 'Textul este prea lung.',
+      telefon: 'Vă rugăm să introduceți un număr de telefon.', email: 'Vă rugăm să introduceți o adresă de e-mail validă.', einleitung: 'Vă rugăm să răspundeți la următoarele întrebări. Puteți reveni oricând.',
+      fehlgeschlagen: 'Trimiterea a eșuat. Încercați din nou.', sprache: 'Limba'},
+    fr: {weiter: 'Suivant', zurueck: 'Retour', beginnen: 'Commencer', ueberspringen: 'Passer', absenden: 'Envoyer chiffré', ja: 'Oui', nein: 'Non',
+      geb: 'Pour votre sécurité : votre date de naissance', geb_fehlt: 'Veuillez saisir votre date de naissance.', schloss: 'Vos réponses sont chiffrées sur cet appareil. Seul votre cabinet peut les lire.',
+      frage: 'Question {n} sur {m}', hinweis: 'Remarque', fragen: '{n} questions', bis_zu: 'Jusqu’à {n} questions', gueltig: 'valable jusqu’au {d}', pruefen: 'Veuillez vérifier vos réponses', fast: 'Presque terminé',
+      sendet: 'Chiffrement et envoi …', gesendet: 'Envoyé', danke: 'Merci !', danke_text: 'Vos réponses sont arrivées chiffrées à votre cabinet. Vous pouvez fermer cette fenêtre.',
+      unterschrift: 'Signature', neu_unterschreiben: 'Signer à nouveau', unterschrieben: 'signé', pflicht: 'Veuillez répondre à cette question.', zahl: 'Veuillez saisir un nombre.',
+      klein: 'Le nombre est trop petit (au moins {n}).', gross: 'Le nombre est trop grand (au plus {n}).', datum: 'Veuillez choisir une date.', lang: 'Le texte est trop long.',
+      telefon: 'Veuillez saisir un numéro de téléphone.', email: 'Veuillez saisir une adresse e-mail valide.', einleitung: 'Veuillez répondre aux questions suivantes. Vous pouvez revenir en arrière à tout moment.',
+      fehlgeschlagen: 'L’envoi a échoué. Veuillez réessayer.', sprache: 'Langue'},
+    it: {weiter: 'Avanti', zurueck: 'Indietro', beginnen: 'Inizia', ueberspringen: 'Salta', absenden: 'Invia cifrato', ja: 'Sì', nein: 'No',
+      geb: 'Per sicurezza: la sua data di nascita', geb_fehlt: 'Inserisca la sua data di nascita.', schloss: 'I suoi dati vengono cifrati su questo dispositivo. Solo il suo studio può leggerli.',
+      frage: 'Domanda {n} di {m}', hinweis: 'Nota', fragen: '{n} domande', bis_zu: 'Fino a {n} domande', gueltig: 'valido fino al {d}', pruefen: 'Controlli le sue risposte', fast: 'Quasi finito',
+      sendet: 'Cifratura e invio …', gesendet: 'Inviato', danke: 'Grazie!', danke_text: 'Le sue risposte sono arrivate cifrate allo studio. Ora può chiudere questa finestra.',
+      unterschrift: 'Firma', neu_unterschreiben: 'Firma di nuovo', unterschrieben: 'firmato', pflicht: 'Risponda a questa domanda.', zahl: 'Inserisca un numero.',
+      klein: 'Il numero è troppo piccolo (almeno {n}).', gross: 'Il numero è troppo grande (al massimo {n}).', datum: 'Scelga una data.', lang: 'Il testo è troppo lungo.',
+      telefon: 'Inserisca un numero di telefono.', email: 'Inserisca un indirizzo e-mail valido.', einleitung: 'Risponda alle seguenti domande. Può tornare indietro in qualsiasi momento.',
+      fehlgeschlagen: 'Invio non riuscito. Riprovi.', sprache: 'Lingua'},
+    es: {weiter: 'Siguiente', zurueck: 'Atrás', beginnen: 'Empezar', ueberspringen: 'Omitir', absenden: 'Enviar cifrado', ja: 'Sí', nein: 'No',
+      geb: 'Por seguridad: su fecha de nacimiento', geb_fehlt: 'Introduzca su fecha de nacimiento.', schloss: 'Sus datos se cifran en este dispositivo. Solo su consulta puede leerlos.',
+      frage: 'Pregunta {n} de {m}', hinweis: 'Nota', fragen: '{n} preguntas', bis_zu: 'Hasta {n} preguntas', gueltig: 'válido hasta el {d}', pruefen: 'Revise sus respuestas', fast: 'Casi listo',
+      sendet: 'Cifrando y enviando …', gesendet: 'Enviado', danke: '¡Gracias!', danke_text: 'Sus respuestas han llegado cifradas a su consulta. Ya puede cerrar esta ventana.',
+      unterschrift: 'Firma', neu_unterschreiben: 'Firmar de nuevo', unterschrieben: 'firmado', pflicht: 'Responda a esta pregunta.', zahl: 'Introduzca un número.',
+      klein: 'El número es demasiado pequeño (al menos {n}).', gross: 'El número es demasiado grande (como máximo {n}).', datum: 'Elija una fecha.', lang: 'El texto es demasiado largo.',
+      telefon: 'Introduzca un número de teléfono.', email: 'Introduzca una dirección de correo válida.', einleitung: 'Responda a las siguientes preguntas. Puede volver atrás en cualquier momento.',
+      fehlgeschlagen: 'No se pudo enviar. Inténtelo de nuevo.', sprache: 'Idioma'}
+  };
+  var SP = 'de';
+  function t(k, werte) {
+    var s = (WOERTER[SP] || WOERTER.de)[k] || WOERTER.de[k] || k;
+    Object.keys(werte || {}).forEach(function (w) { s = s.split('{' + w + '}').join(werte[w]); });
+    return s;
+  }
+  function sprachSetzen(code) { SP = WOERTER[code] ? code : 'de'; }
+  /** Text eines Bausteins in der gewählten Sprache (Sprachfassung der Praxis), sonst Deutsch. */
+  function txt(bogen, b, feld) {
+    var sp = SP !== 'de' && bogen && bogen.sprachen && bogen.sprachen[SP];
+    var x = sp && sp.bausteine && sp.bausteine[b.id];
+    return (x && x[feld]) || b[feld] || '';
+  }
+  function optText(bogen, b, i) {
+    var sp = SP !== 'de' && bogen && bogen.sprachen && bogen.sprachen[SP];
+    var x = sp && sp.bausteine && sp.bausteine[b.id];
+    return (x && x.optionen && x.optionen[i]) || ((b.optionen || [])[i] || {}).text || '';
+  }
+
   // ---- Logik des Fragebogens (auch unter Node testbar) -------------------------------------------------------------------
 
   /** Ist der Baustein sichtbar? „wenn“: nur zeigen, wenn die Antwort auf einen früheren Baustein passt. */
@@ -86,16 +198,18 @@
   /** Fehlertext oder '' für die Antwort auf einen Baustein. */
   function pruefen(b, w) {
     if (b.typ === 'info') return '';
-    if (leer(b, w)) return b.pflicht ? 'Bitte beantworten Sie diese Frage.' : '';
+    if (leer(b, w)) return b.pflicht ? t('pflicht') : '';
     if (b.typ === 'zahl') {
       var z = String(w).replace(',', '.');
-      if (!/^-?\d{1,7}(\.\d{1,3})?$/.test(z)) return 'Bitte eine Zahl eingeben.';
+      if (!/^-?\d{1,7}(\.\d{1,3})?$/.test(z)) return t('zahl');
       var n = parseFloat(z);
-      if (typeof b.min === 'number' && n < b.min) return 'Die Zahl ist zu klein (mindestens ' + b.min + ').';
-      if (typeof b.max === 'number' && n > b.max) return 'Die Zahl ist zu groß (höchstens ' + b.max + ').';
+      if (typeof b.min === 'number' && n < b.min) return t('klein', {n: b.min});
+      if (typeof b.max === 'number' && n > b.max) return t('gross', {n: b.max});
     }
-    if (b.typ === 'datum' && !/^\d{4}-\d{2}-\d{2}$/.test(String(w))) return 'Bitte ein Datum wählen.';
-    if ((b.typ === 'text' && String(w).length > 300) || (b.typ === 'textlang' && String(w).length > 3000)) return 'Der Text ist zu lang.';
+    if (b.typ === 'datum' && !/^\d{4}-\d{2}-\d{2}$/.test(String(w))) return t('datum');
+    if ((b.typ === 'text' && String(w).length > 300) || (b.typ === 'textlang' && String(w).length > 3000)) return t('lang');
+    if (b.typ === 'telefon' && (!/^\+?[0-9 ()\/.-]{6,30}$/.test(String(w)) || String(w).replace(/\D/g, '').length < 6)) return t('telefon');
+    if (b.typ === 'email' && !/^[^\s@]{1,64}@[^\s@]{1,253}\.[A-Za-z]{2,63}$/.test(String(w))) return t('email');
     return '';
   }
 
@@ -106,13 +220,13 @@
     return o;
   }
 
-  function antwortText(b, w) {
+  function antwortText(b, w, bogen) {
     if (leer(b, w)) return '–';
-    if (b.typ === 'janein') return w === 'ja' ? 'Ja' : 'Nein';
-    if (b.typ === 'auswahl') return ((b.optionen || [])[w] || {}).text || '–';
-    if (b.typ === 'mehrfach') return w.map(function (i) { return ((b.optionen || [])[i] || {}).text || ''; }).join(', ');
-    if (b.typ === 'datum') { var t = String(w).split('-'); return t[2] + '.' + t[1] + '.' + t[0]; }
-    if (b.typ === 'unterschrift') return 'unterschrieben';
+    if (b.typ === 'janein') return w === 'ja' ? t('ja') : t('nein');
+    if (b.typ === 'auswahl') return optText(bogen, b, w) || '–';
+    if (b.typ === 'mehrfach') return w.map(function (i) { return optText(bogen, b, i); }).join(', ');
+    if (b.typ === 'datum') { var d = String(w).split('-'); return d[2] + '.' + d[1] + '.' + d[0]; }
+    if (b.typ === 'unterschrift') return t('unterschrieben');
     return String(w);
   }
 
@@ -163,11 +277,11 @@
       }
       main.appendChild(k);
     }
-    function schloss() { main.appendChild(el('p', 'schloss', 'Ihre Angaben werden auf diesem Gerät verschlüsselt. Nur Ihre Praxis kann sie lesen.')); }
+    function schloss() { main.appendChild(el('p', 'schloss', t('schloss'))); }
     function unten(zurueck, weiter, weiterText) {
       var u = el('nav', 'unten');
-      if (zurueck) u.appendChild(knopf('Zurück', 'zweit', zurueck));
-      if (weiter) u.appendChild(knopf(weiterText || 'Weiter', 'haupt', weiter));
+      if (zurueck) u.appendChild(knopf(t('zurueck'), 'zweit', zurueck));
+      if (weiter) u.appendChild(knopf(weiterText || t('weiter'), 'haupt', weiter));
       main.appendChild(u);
       return u;
     }
@@ -196,7 +310,7 @@
 
     function codeSeite(meldung) {
       leeren();
-      kopf('Fragebogen', 'Sicherheitscode');
+      kopf('Fragebogen', 'Code');
       var b = el('section', 'inhalt');
       b.appendChild(el('h2', '', 'Bitte geben Sie den Code aus der SMS ein'));
       b.appendChild(el('p', 'hinweis', 'Ihre Praxis hat Ihnen einen sechsstelligen Code per SMS geschickt.'));
@@ -216,18 +330,46 @@
       i.focus();
     }
 
+    function titel() {
+      var sp = SP !== 'de' && z.daten.bogen && z.daten.bogen.sprachen && z.daten.bogen.sprachen[SP];
+      return (sp && sp.titel) || z.daten.titel || 'Fragebogen';
+    }
+    function sprachAnzeigen() {
+      main.setAttribute('lang', SP);
+      main.setAttribute('dir', SP === 'ar' ? 'rtl' : 'ltr');
+    }
+
     function startSeite() {
       leeren();
+      sprachAnzeigen();
       var bogen = z.daten.bogen || {};
-      kopf(z.daten.titel || 'Fragebogen');
+      kopf(titel());
       var b = el('section', 'inhalt');
-      b.appendChild(el('h2', '', z.daten.titel || 'Fragebogen'));
-      b.appendChild(absaetze(bogen.einleitung || 'Bitte beantworten Sie die folgenden Fragen. Sie können jederzeit zurückgehen.'));
+      // Sprachwahl, wenn die Praxis Sprachfassungen angelegt hat
+      var codes = ['de'].concat(Object.keys(bogen.sprachen || {}).filter(function (c) { return SPRACHEN[c]; }));
+      if (codes.length > 1) {
+        var wahl = el('div', 'sprachen');
+        wahl.setAttribute('role', 'group');
+        wahl.setAttribute('aria-label', t('sprache'));
+        codes.forEach(function (c) {
+          var k = el('button', 'sprache', SPRACHEN[c]);
+          k.type = 'button';
+          k.setAttribute('lang', c);
+          k.setAttribute('aria-pressed', String(c === SP));
+          k.addEventListener('click', function () { sprachSetzen(c); startSeite(); });
+          wahl.appendChild(k);
+        });
+        b.appendChild(wahl);
+      }
+      var sp = SP !== 'de' && bogen.sprachen && bogen.sprachen[SP];
+      b.appendChild(el('h2', '', titel()));
+      b.appendChild(absaetze((sp && sp.einleitung) || bogen.einleitung || t('einleitung')));
       var anzahl = (bogen.bausteine || []).filter(function (x) { return x.typ !== 'info'; }).length;
       var bisZu = (bogen.bausteine || []).some(function (x) { return x.wenn; });
-      if (anzahl) b.appendChild(el('p', 'hinweis', (bisZu ? 'Bis zu ' : '') + anzahl + (anzahl === 1 ? ' Frage' : ' Fragen') + ' · gültig bis ' + new Date(z.daten.ablauf * 1000).toLocaleDateString('de-DE')));
+      var datum = new Date(z.daten.ablauf * 1000).toLocaleDateString(SP === 'de' ? 'de-DE' : SP);
+      if (anzahl) b.appendChild(el('p', 'hinweis', t(bisZu ? 'bis_zu' : 'fragen', {n: anzahl}) + ' · ' + t('gueltig', {d: datum})));
       var l = el('label', 'feld');
-      l.appendChild(el('span', '', 'Zur Sicherheit: Ihr Geburtsdatum'));
+      l.appendChild(el('span', '', t('geb')));
       var g = el('input');
       g.type = 'date';
       g.max = new Date().toISOString().slice(0, 10);
@@ -240,11 +382,11 @@
       main.appendChild(b);
       schloss();
       unten(null, function () {
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(g.value)) { meld.textContent = 'Bitte Ihr Geburtsdatum eingeben.'; meld.hidden = false; g.focus(); return; }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(g.value)) { meld.textContent = t('geb_fehlt'); meld.hidden = false; g.focus(); return; }
         z.geb = g.value;
         z.pos = 0;
         frage();
-      }, 'Beginnen');
+      }, t('beginnen'));
     }
 
     function weiterGehen() {
@@ -264,11 +406,12 @@
       var fragen = f.filter(function (x) { return x.typ !== 'info'; });
       var nr = fragen.indexOf(b) + 1;
       leeren();
-      kopf(z.daten.titel || 'Fragebogen', b.typ === 'info' ? 'Hinweis' : 'Frage ' + nr + ' von ' + fragen.length, f.length ? z.pos / f.length : 0);
+      var bg = z.daten.bogen;
+      kopf(titel(), b.typ === 'info' ? t('hinweis') : t('frage', {n: nr, m: fragen.length}), f.length ? z.pos / f.length : 0);
       var s = el('section', 'inhalt');
-      if (b.frage) s.appendChild(el('h2', '', b.frage));
-      if (b.typ === 'info') s.appendChild(absaetze(b.text));
-      if (b.hilfe) s.appendChild(el('p', 'hinweis', b.hilfe));
+      if (b.frage) s.appendChild(el('h2', '', txt(bg, b, 'frage')));
+      if (b.typ === 'info') s.appendChild(absaetze(txt(bg, b, 'text')));
+      if (b.hilfe) s.appendChild(el('p', 'hinweis', txt(bg, b, 'hilfe')));
       var meld = el('p', 'fehler');
       meld.hidden = true;
       var wert = z.antworten[b.id];
@@ -280,12 +423,12 @@
         sofort = true;
         var liste = el('div', 'wahl');
         var optionen = [];
-        if (b.typ === 'janein') optionen = [{w: 'ja', t: 'Ja'}, {w: 'nein', t: 'Nein'}];
-        else if (b.typ === 'auswahl') optionen = (b.optionen || []).map(function (o, i) { return {w: i, t: o.text}; });
+        if (b.typ === 'janein') optionen = [{w: 'ja', t: t('ja')}, {w: 'nein', t: t('nein')}];
+        else if (b.typ === 'auswahl') optionen = (b.optionen || []).map(function (o, i) { return {w: i, t: optText(bg, b, i)}; });
         else {
           var min = typeof b.min === 'number' ? b.min : 0;
           var max = typeof b.max === 'number' ? b.max : 5;
-          for (var n = min; n <= max; n++) optionen.push({w: n, t: n === min ? (b.links || '') : (n === max ? (b.rechts || '') : ''), zahl: String(n)});
+          for (var n = min; n <= max; n++) optionen.push({w: n, t: n === min ? txt(bg, b, 'links') : (n === max ? txt(bg, b, 'rechts') : ''), zahl: String(n)});
         }
         optionen.forEach(function (o) {
           var k = el('button', 'option' + (b.typ === 'janein' ? ' halb' : ''));
@@ -307,7 +450,7 @@
         var gewaehlt = Array.isArray(wert) ? wert.slice() : [];
         var ml = el('div', 'wahl');
         (b.optionen || []).forEach(function (o, i) {
-          var k = el('button', 'option mehr', o.text);
+          var k = el('button', 'option mehr', optText(bg, b, i));
           k.type = 'button';
           k.setAttribute('aria-pressed', String(gewaehlt.indexOf(i) >= 0));
           k.addEventListener('click', function () {
@@ -324,9 +467,9 @@
         var feld = el('div', 'unterschrift');
         var c = el('canvas');
         feld.appendChild(c);
-        feld.appendChild(el('span', 'linie', 'Unterschrift'));
+        feld.appendChild(el('span', 'linie', t('unterschrift')));
         s.appendChild(feld);
-        var loeschen = knopf('Neu unterschreiben', 'klein', function () { strich = false; ctx.clearRect(0, 0, c.width, c.height); delete z.antworten[b.id]; });
+        var loeschen = knopf(t('neu_unterschreiben'), 'klein', function () { strich = false; ctx.clearRect(0, 0, c.width, c.height); delete z.antworten[b.id]; });
         s.appendChild(loeschen);
         var ctx = null;
         var strich = !!wert;
@@ -371,12 +514,14 @@
         var eingabe = el(b.typ === 'textlang' ? 'textarea' : 'input', 'eingabe');
         if (b.typ === 'datum') eingabe.type = 'date';
         if (b.typ === 'zahl') { eingabe.inputMode = 'decimal'; eingabe.autocomplete = 'off'; }
+        if (b.typ === 'telefon') { eingabe.type = 'tel'; eingabe.autocomplete = 'tel'; eingabe.maxLength = 30; }
+        if (b.typ === 'email') { eingabe.type = 'email'; eingabe.autocomplete = 'email'; eingabe.maxLength = 254; }
         if (b.typ === 'text') eingabe.maxLength = 300;
         if (b.typ === 'textlang') { eingabe.maxLength = 3000; eingabe.rows = 5; }
         eingabe.value = wert === undefined ? '' : String(wert);
-        eingabe.setAttribute('aria-label', b.frage || 'Antwort');
+        eingabe.setAttribute('aria-label', txt(bg, b, 'frage') || 'Antwort');
         s.appendChild(eingabe);
-        if (b.einheit) s.appendChild(el('span', 'einheit', b.einheit));
+        if (b.einheit) s.appendChild(el('span', 'einheit', txt(bg, b, 'einheit')));
         lesen = function () { return eingabe.value.trim(); };
         setTimeout(function () { eingabe.focus(); }, 0);
         if (b.typ !== 'textlang') eingabe.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); weiter(); } });
@@ -390,24 +535,24 @@
         if (f2) { meld.textContent = f2; meld.hidden = false; return; }
         weiterGehen();
       };
-      unten(function () { if (lesen) setzen(lesen()); zurueckGehen(); }, weiter, sofort && !b.pflicht && leer(b, wert) ? 'Überspringen' : 'Weiter');
+      unten(function () { if (lesen) setzen(lesen()); zurueckGehen(); }, weiter, sofort && !b.pflicht && leer(b, wert) ? t('ueberspringen') : t('weiter'));
     }
 
     function uebersicht() {
       var f = folge(z.daten.bogen, z.antworten);
       z.pos = f.length;
       leeren();
-      kopf(z.daten.titel || 'Fragebogen', 'Fast fertig', 1);
+      kopf(titel(), t('fast'), 1);
       var s = el('section', 'inhalt');
-      s.appendChild(el('h2', '', 'Bitte prüfen Sie Ihre Angaben'));
+      s.appendChild(el('h2', '', t('pruefen')));
       var dl = el('ol', 'pruef');
       f.forEach(function (b, i) {
         if (b.typ === 'info') return;
         var li = el('li');
         var k = el('button', 'zeile');
         k.type = 'button';
-        k.appendChild(el('span', 'f', b.frage || ''));
-        k.appendChild(el('span', 'a', antwortText(b, z.antworten[b.id])));
+        k.appendChild(el('span', 'f', txt(z.daten.bogen, b, 'frage')));
+        k.appendChild(el('span', 'a', antwortText(b, z.antworten[b.id], z.daten.bogen)));
         k.addEventListener('click', function () { z.pos = i; frage(); });
         li.appendChild(k);
         dl.appendChild(li);
@@ -421,29 +566,29 @@
       var u = unten(function () { z.pos = f.length - 1; frage(); }, async function () {
         var k = u.querySelector('.haupt');
         k.disabled = true;
-        status.textContent = 'Wird verschlüsselt und gesendet …';
+        status.textContent = t('sendet');
         try {
           var zahl = await z.aufgabe;
-          var paket = await verschluesseln({v: 1, id: id, geburtsdatum: z.geb, antworten: auswahl(z.daten.bogen, z.antworten), gesendet: new Date().toISOString()}, z.daten.schluessel, id);
+          var paket = await verschluesseln({v: 1, id: id, geburtsdatum: z.geb, sprache: SP, antworten: auswahl(z.daten.bogen, z.antworten), gesendet: new Date().toISOString()}, z.daten.schluessel, id);
           var r = await fetch(basis + '/f/' + id + '/senden', {method: 'POST', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({ticket: z.daten.ticket, zahl: zahl, webseite: '', paket: paket})});
           var j = await r.json().catch(function () { return {}; });
-          if (!r.ok || !j.ok) throw new Error(j.fehler || 'Senden fehlgeschlagen. Bitte erneut versuchen.');
+          if (!r.ok || !j.ok) throw new Error(j.fehler || t('fehlgeschlagen'));
           z.fertig = true;
           fertig();
         } catch (e) {
-          status.textContent = e.message || 'Senden fehlgeschlagen. Bitte erneut versuchen.';
+          status.textContent = e.message || t('fehlgeschlagen');
           k.disabled = false;
         }
-      }, 'Verschlüsselt absenden');
+      }, t('absenden'));
     }
 
     function fertig() {
       leeren();
-      kopf(z.daten.titel || 'Fragebogen', 'Gesendet', 1);
+      kopf(titel(), t('gesendet'), 1);
       var s = el('section', 'inhalt fertig');
-      s.appendChild(el('h2', '', 'Vielen Dank!'));
-      s.appendChild(el('p', 'text', 'Ihre Angaben sind verschlüsselt bei Ihrer Praxis angekommen. Sie können dieses Fenster jetzt schließen.'));
+      s.appendChild(el('h2', '', t('danke')));
+      s.appendChild(el('p', 'text', t('danke_text')));
       main.appendChild(s);
     }
 
@@ -454,7 +599,7 @@
   }
 
   if (typeof module === 'object' && module.exports) {
-    module.exports = {verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, auswahl: auswahl, antwortText: antwortText};
+    module.exports = {verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, auswahl: auswahl, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER};
   }
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();

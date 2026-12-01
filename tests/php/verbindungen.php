@@ -11,7 +11,7 @@ use Kienzle\Core\Connections;
 /** Seit Basis beta.61 zeigt /verwaltung/verbindungen Kacheln; jede Verbindung steht unter ?v=… . Für die Prüfungen alles zusammen. */
 function verb_alle(Browser $b): string {
     $o = $b->get('/verwaltung/verbindungen')->body;
-    foreach (['mail', 'sms', 'letterxpress', 'uebersetzung', 'ablage', 'google', 'nutzung'] as $v) $o .= $b->get('/verwaltung/verbindungen?v=' . $v)->body;
+    foreach (['mail', 'sms', 'letterxpress', 'uebersetzung', 'lokal', 'ablage', 'google', 'nutzung'] as $v) $o .= $b->get('/verwaltung/verbindungen?v=' . $v)->body;
     return $o;
 }
 
@@ -181,6 +181,25 @@ function test_uebersetzung(): void {
     check(req_v($env) === ['action' => 'pruefen', 'art' => 'uebersetzung', 'id' => ''], 'DeepL: Prüf-Anfrage falsch');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'entfernen', 'was' => 'uebersetzung']);
     check(req_v($env) === ['action' => 'uebersetzung', 'loeschen' => true], 'DeepL: Entfernen-Anfrage falsch');
+}
+
+function test_uebersetzung_lokal(): void {
+    $auswahl = ['tr' => 'Türkisch', 'ar' => 'Arabisch', 'ru' => 'Russisch'];
+    [$env, $c] = con_env(['uebersetzung_lokal' => ['zustand' => 'aus', 'meldung' => '', 'sprachen' => [], 'sprachen_neu' => [], 'auswahl' => $auswahl]]);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $page = $b->get('/verwaltung/verbindungen?v=lokal')->body;
+    check(str_contains($page, 'Übersetzung auf diesem Server') && str_contains($page, 'value="tr"') && str_contains($page, '>Einrichten</button>') && !str_contains($page, 'Entfernen</button>'), 'Abschnitt lokale Übersetzung');
+    check(str_contains($b->get('/verwaltung/verbindungen')->body, '?v=lokal'), 'Kachel lokale Übersetzung');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'uebersetzung-lokal', 'sprachen' => ['tr', 'ar', '../x']]);
+    check($r->status === 303 && req_v($env) === ['action' => 'uebersetzung_lokal', 'daten' => ['sprachen' => ['tr', 'ar']]], 'Einrichten-Anfrage');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'uebersetzung-lokal-weg']);
+    check(req_v($env) === ['action' => 'uebersetzung_lokal', 'daten' => ['entfernen' => true]], 'Entfernen-Anfrage');
+    [$env2, $c2] = con_env(['uebersetzung_lokal' => ['zustand' => 'bereit', 'meldung' => '', 'sprachen' => ['de', 'en', 'tr'], 'sprachen_neu' => [], 'auswahl' => $auswahl]]);
+    [$b2] = admin_browser($env2);
+    $b2->web = fn() => $b2->defaultWeb(null, null, $c2);
+    $page = $b2->get('/verwaltung/verbindungen?v=lokal')->body;
+    check(str_contains($page, 'Bereit. Sprachen: Türkisch') && str_contains($page, 'value="tr" checked') && str_contains($page, 'Sprachen übernehmen') && str_contains($page, 'data-loeschen'), 'bereit');
 }
 
 function test_gmail(): void {

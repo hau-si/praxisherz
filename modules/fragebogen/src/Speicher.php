@@ -10,7 +10,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/fragebogen';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 1;
+    public const VERSION = 3;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/fragebogen.db';
@@ -88,6 +88,14 @@ final class Speicher {
             // Start aus T2med: Patient und Zugriffstoken (verschlüsselt) je Kontext, höchstens 4 Stunden; Startcodes einmalig, 5 Minuten
             $pdo->exec('CREATE TABLE kontexte (kontext TEXT PRIMARY KEY, patient TEXT NOT NULL, token TEXT NOT NULL, bis INTEGER NOT NULL)');
             $pdo->exec('CREATE TABLE starts (hash TEXT PRIMARY KEY, kontext TEXT NOT NULL, bis INTEGER NOT NULL)');
+        }
+        if ($v < 2) {
+            // Geschlecht des Patienten (w/m/d/''), für Fragen nur für bestimmte Patienten; geht nie in den Briefkasten.
+            $pdo->exec('ALTER TABLE einladungen ADD COLUMN geschlecht TEXT NOT NULL DEFAULT \'\'');
+        }
+        if ($v < 3) {
+            // Aufträge an den Nachrichten-Ausgang der Basis (art, job, zeit), damit der Stand jeder SMS/E-Mail sichtbar ist.
+            $pdo->exec('ALTER TABLE einladungen ADD COLUMN nachrichten TEXT NOT NULL DEFAULT \'[]\'');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

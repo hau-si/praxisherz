@@ -42,3 +42,6 @@ function fb_fhir(): KienzleFragebogen\Fhir {
     }
     return new KienzleFragebogen\Fhir($verbindung, $ca);
 }
+
+function fb_deepl(): KienzleFragebogen\Deepl { return new KienzleFragebogen\Deepl(fb_modul()->verbindung('uebersetzung') ?? []); }
+function fb_lokal(): KienzleFragebogen\Lokal { return new KienzleFragebogen\Lokal(fb_modul()->verbindung('uebersetzung_lokal') ?? []); }

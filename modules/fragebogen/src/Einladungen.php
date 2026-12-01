@@ -76,6 +76,7 @@ final class Einladungen {
         $mail = trim((string)($patient['email'] ?? ''));
         if ($mail !== '' && (strlen($mail) > 254 || !filter_var($mail, FILTER_VALIDATE_EMAIL))) throw new \InvalidArgumentException('Die E-Mail-Adresse ist ungültig.');
         if ($tel !== '' && !preg_match('/^[0-9 +()\/.-]{3,40}$/D', $tel)) throw new \InvalidArgumentException('Die Telefonnummer ist ungültig.');
+        $geschlecht = Boegen::geschlecht((string)($patient['geschlecht'] ?? ''));
         $pid = (string)($patient['pid'] ?? '');
         if ($pid !== '' && !preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $pid)) $pid = '';
         $faktor = self::einstellungen()['faktor'];
@@ -91,11 +92,12 @@ final class Einladungen {
         $der = base64_decode((string)preg_replace('/-----[A-Z ]+-----|\s+/', '', (string)(openssl_pkey_get_details($key)['key'] ?? '')), true);
         if ($der === false || strlen($der) !== 91 || !str_starts_with(bin2hex($der), self::SPKI_P256)) throw new \RuntimeException('Schlüssel ließ sich nicht erzeugen.');
         $id = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
-        $bogen = $b['daten'];
-        Speicher::pdo()->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, ablauf, erstellt, erstellt_von, geaendert)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$id, $b['id'], $b['titel'], (string)json_encode($bogen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        // Fragen nur für bestimmte Patienten (Geschlecht, Alter) schon hier auswählen: der Briefkasten erfährt beides nie.
+        $bogen = Boegen::fuerPatient($b['daten'], $geschlecht, Boegen::alter($geb, $jetzt));
+        Speicher::pdo()->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, ablauf, erstellt, erstellt_von, geaendert, geschlecht)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$id, $b['id'], $b['titel'], (string)json_encode($bogen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             $pid, $name, $geb, $tel, $mail, base64_encode($der), $k->verschluesseln($pem, 'einladung'), $code !== '' ? password_hash($code, PASSWORD_BCRYPT) : '', 'neu',
-            $jetzt + self::einstellungen()['link_tage'] * 86400, $jetzt, $wer, $jetzt]);
+            $jetzt + self::einstellungen()['link_tage'] * 86400, $jetzt, $wer, $jetzt, $geschlecht]);
         return ['id' => $id, 'code' => $code];
     }
 
@@ -108,21 +110,27 @@ final class Einladungen {
         $bis = date('d.m.Y', (int)$e['ablauf']);
         $link = self::link($e);
         $gesendet = [];
+        $jobs = [];
         if (in_array('sms', $wege, true)) {
             $nr = self::handy((string)$e['telefon']);
             if ($nr === '') throw new \InvalidArgumentException('Für die SMS fehlt eine gültige Handynummer.');
-            $k->smsSenden($nr, mb_substr($praxis, 0, 60) . ': Bitte füllen Sie vor Ihrem Termin den Fragebogen aus (gültig bis ' . $bis . '): ' . $link);
+            $jobs[] = ['art' => 'SMS', 'job' => $k->smsSenden($nr, mb_substr($praxis, 0, 60) . ': Bitte füllen Sie vor Ihrem Termin den Fragebogen aus (gültig bis ' . $bis . '): ' . $link), 'zeit' => time()];
             $gesendet[] = 'SMS';
         }
         if (in_array('email', $wege, true)) {
             if ((string)$e['email'] === '') throw new \InvalidArgumentException('Für die E-Mail fehlt die Adresse.');
-            $k->mailSenden((string)$e['email'], 'Fragebogen von ' . mb_substr($praxis, 0, 100), "Guten Tag,\n\nbitte füllen Sie vor Ihrem Termin den Fragebogen „" . $e['titel'] . "“ aus:\n\n" . $link
-                . "\n\nDer Link gilt bis zum " . $bis . " und nur einmal. Zur Sicherheit werden Sie nach Ihrem Geburtsdatum gefragt. Ihre Angaben werden auf Ihrem Gerät verschlüsselt; nur die Praxis kann sie lesen.\n\nMit freundlichen Grüßen\n" . $praxis);
+            $jobs[] = ['art' => 'E-Mail', 'zeit' => time(), 'job' => $k->mailSenden((string)$e['email'], 'Fragebogen von ' . mb_substr($praxis, 0, 100), "Guten Tag,\n\nbitte füllen Sie vor Ihrem Termin den Fragebogen „" . $e['titel'] . "“ aus:\n\n" . $link
+                . "\n\nDer Link gilt bis zum " . $bis . " und nur einmal. Zur Sicherheit werden Sie nach Ihrem Geburtsdatum gefragt. Ihre Angaben werden auf Ihrem Gerät verschlüsselt; nur die Praxis kann sie lesen.\n\nMit freundlichen Grüßen\n" . $praxis)];
             $gesendet[] = 'E-Mail';
         }
         if ($code !== '') {
-            $k->smsSenden(self::handy((string)$e['telefon']), mb_substr($praxis, 0, 60) . ': Ihr Code für den Fragebogen lautet ' . $code . '. Bitte nicht weitergeben.');
+            $jobs[] = ['art' => 'SMS-Code', 'zeit' => time(), 'job' => $k->smsSenden(self::handy((string)$e['telefon']), mb_substr($praxis, 0, 60) . ': Ihr Code für den Fragebogen lautet ' . $code . '. Bitte nicht weitergeben.')];
             $gesendet[] = 'SMS-Code';
+        }
+        if ($jobs) {
+            $alt = json_decode((string)(self::eins((string)$e['id'])['nachrichten'] ?? '[]'), true);
+            Speicher::pdo()->prepare('UPDATE einladungen SET nachrichten = ? WHERE id = ?')
+                ->execute([(string)json_encode(array_slice(array_merge(is_array($alt) ? $alt : [], $jobs), -10)), $e['id']]);
         }
         if ($wege) {
             $alt = array_filter(explode(',', (string)$e['wege']));
@@ -197,6 +205,60 @@ final class Einladungen {
         Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$id]);
     }
 
+    /** Antworten (mit Übersetzungen) wieder verschlüsselt speichern. */
+    public static function inhaltSpeichern(\KienzleModul $k, string $id, array $inhalt): void {
+        Speicher::pdo()->prepare('UPDATE einladungen SET antworten = ?, geaendert = ? WHERE id = ?')
+            ->execute([$k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), time(), $id]);
+    }
+
+    /** Telefonnummer und E-Mail-Adresse aus den Antworten (erste beantwortete Frage dieser Art), für „Kontakt in T2med übernehmen“. */
+    public static function kontakt(array $e, array $inhalt): array {
+        $o = ['telefon' => '', 'email' => ''];
+        foreach ($e['bogen']['bausteine'] as $b) {
+            $w = $inhalt['antworten'][$b['id']] ?? null;
+            if ($b['typ'] === 'telefon' && $o['telefon'] === '' && is_string($w)) $o['telefon'] = $w;
+            if ($b['typ'] === 'email' && $o['email'] === '' && is_string($w)) $o['email'] = $w;
+        }
+        return $o;
+    }
+
+    /** Stand der verschickten Nachrichten: [art, zeit, stand (wartet|gesendet|fehler|unbekannt), meldung]. */
+    public static function nachrichtenStand(\KienzleModul $k, array $e): array {
+        $o = [];
+        foreach ((array)json_decode((string)($e['nachrichten'] ?? '[]'), true) as $n) {
+            if (!is_array($n) || !is_string($n['job'] ?? null)) continue;
+            $st = $k->nachricht($n['job']);
+            $o[] = ['art' => (string)($n['art'] ?? ''), 'zeit' => (int)($n['zeit'] ?? 0), 'stand' => $st['stand'], 'meldung' => $st['meldung']];
+        }
+        return $o;
+    }
+
+    /** Freitexte (kurzer/langer Text), die übersetzt werden können: id → Text. */
+    public static function freitexte(array $e, array $inhalt): array {
+        $o = [];
+        foreach ($e['bogen']['bausteine'] as $b) {
+            $w = $inhalt['antworten'][$b['id']] ?? null;
+            if (in_array($b['typ'], ['text', 'textlang'], true) && is_string($w) && trim($w) !== '') $o[$b['id']] = $w;
+        }
+        return $o;
+    }
+
+    /**
+     * Freitexte mit der lokalen Übersetzung (LibreTranslate auf dem Praxisserver) ins Deutsche übersetzen und speichern.
+     * Ausgangssprache: die Sprache, in der der Patient den Bogen ausgefüllt hat, sonst automatisch erkannt. @return int Anzahl
+     */
+    public static function uebersetzen(\KienzleModul $k, array $e, Lokal $lokal): int {
+        $inhalt = self::antworten($k, $e);
+        $texte = self::freitexte($e, $inhalt);
+        if (!$texte) return 0;
+        $quelle = (string)($inhalt['sprache'] ?? 'de');
+        $neu = $lokal->texte(array_values($texte), $quelle === 'de' ? 'auto' : $quelle, 'de');
+        $inhalt['uebersetzt'] = array_combine(array_keys($texte), $neu);
+        $inhalt['uebersetzt_von'] = $quelle;
+        self::inhaltSpeichern($k, (string)$e['id'], $inhalt);
+        return count($texte);
+    }
+
     /** Geburtsdatum stimmte nicht: nach Prüfung durch die Praxis trotzdem freigeben. */
     public static function freigeben(string $id, string $wer): void {
         Speicher::pdo()->prepare('UPDATE einladungen SET geb_ok = 1, freigegeben_von = ?, geaendert = ? WHERE id = ? AND status = \'ausgefuellt\' AND geb_ok = 0')->execute([$wer, time(), $id]);
@@ -233,7 +295,9 @@ final class Einladungen {
         $antworten = Boegen::antwortenPruefen($e['bogen'], $d['antworten'] ?? null);
         $geb = (string)($d['geburtsdatum'] ?? '');
         $gebOk = $e['geburtsdatum'] === '' ? -1 : ($geb === $e['geburtsdatum'] ? 1 : 0);
-        $inhalt = ['antworten' => $antworten, 'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) ? $geb : ''];
+        $sprache = (string)($d['sprache'] ?? 'de');
+        $inhalt = ['antworten' => $antworten, 'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) ? $geb : '',
+            'sprache' => isset($e['bogen']['sprachen'][$sprache]) ? $sprache : 'de'];
         Speicher::pdo()->prepare('UPDATE einladungen SET status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?, geheim = \'\', sms_hash = \'\', geaendert = ? WHERE id = ?')
             ->execute([$zeit, $k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), $gebOk, Boegen::punkte($e['bogen'], $antworten), time(), $e['id']]);
     }
@@ -241,7 +305,7 @@ final class Einladungen {
     /** Inhalt einer Einladung für den Briefkasten (ohne Patientendaten). */
     private static function fuerBriefkasten(array $e, string $praxis): array {
         return ['id' => $e['id'], 'ablauf' => (int)$e['ablauf'], 'schluessel' => $e['schluessel'], 'sms' => $e['sms_hash'],
-            'inhalt' => ['praxis' => $praxis, 'titel' => $e['titel'], 'bogen' => $e['bogen']]];
+            'inhalt' => ['praxis' => $praxis, 'titel' => $e['titel'], 'bogen' => Boegen::fuerBriefkasten($e['bogen'])]];
     }
 
     /**

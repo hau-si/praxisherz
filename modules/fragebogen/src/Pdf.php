@@ -171,15 +171,22 @@ final class Pdf {
             $stufe = Boegen::stufe($bogen, (int)$e['punkte']);
             $p->text('Ergebnis: ' . (int)$e['punkte'] . ' von ' . Boegen::hoechstens($bogen) . ' Punkten' . ($stufe !== '' ? ' – ' . $stufe : ''), 11, true);
         }
+        foreach (Boegen::ergebnisse($bogen, $antworten) as $er) {
+            $p->text($er['titel'] . ': ' . $er['text'] . ($er['stufe'] !== '' ? ' – ' . $er['stufe'] : ''), 11, true);
+        }
+        $sprache = (string)($inhalt['sprache'] ?? 'de');
+        if ($sprache !== 'de') $p->text('Ausgefüllt auf ' . (Boegen::SPRACHEN_DE[$sprache] ?? $sprache) . '; Auswahlantworten hier auf Deutsch.', 10);
+        $uebersetzt = (array)($inhalt['uebersetzt'] ?? []);
         $p->linie();
         foreach ($bogen['bausteine'] ?? [] as $b) {
-            if ($b['typ'] === 'info') continue;
+            if ($b['typ'] === 'info' || $b['typ'] === 'ergebnis') continue;
             if (!array_key_exists($b['id'], $antworten) && isset($b['wenn'])) continue;     // ausgeblendete Folgefrage
             $p->abstand(3);
             $p->text((string)$b['frage'], 10, false, 0, '0.3 0.36 0.35');
             $w = $antworten[$b['id']] ?? null;
             if ($b['typ'] === 'unterschrift' && is_string($w) && ($png = Boegen::png($w)) !== null) $p->bild($png, 200, 8);
             else $p->text(Boegen::antwortText($b, $w), 11, true, 8);
+            if (isset($uebersetzt[$b['id']]) && is_string($uebersetzt[$b['id']])) $p->text('Übersetzung (maschinell): ' . $uebersetzt[$b['id']], 10, false, 8, '0.1 0.3 0.55');
         }
         return $p->ausgeben('Fragebogen „' . $e['titel'] . '“ · ' . $e['name'] . ' · Praxisherz');
     }

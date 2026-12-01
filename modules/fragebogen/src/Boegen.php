@@ -10,7 +10,14 @@ namespace KienzleFragebogen;
  */
 final class Boegen {
     public const TYPEN = ['info' => 'Hinweistext', 'janein' => 'Ja/Nein', 'auswahl' => 'Auswahl (eine)', 'mehrfach' => 'Mehrfachauswahl', 'skala' => 'Skala (Zahlen)',
-        'text' => 'Kurzer Text', 'textlang' => 'Langer Text', 'datum' => 'Datum', 'zahl' => 'Zahl', 'unterschrift' => 'Unterschrift'];
+        'text' => 'Kurzer Text', 'textlang' => 'Langer Text', 'datum' => 'Datum', 'zahl' => 'Zahl', 'telefon' => 'Telefonnummer', 'email' => 'E-Mail-Adresse',
+        'unterschrift' => 'Unterschrift', 'ergebnis' => 'Rechenfeld (nur für die Praxis)'];
+    /** Geschlecht für Bedingungen (aus T2med: female, male, other, unknown). */
+    public const GESCHLECHTER = ['w' => 'weiblich', 'm' => 'männlich', 'd' => 'divers'];
+    /** Rechenfelder: Summe der Punkte gewählter Fragen (z. B. CAT) oder BMI aus Größe (cm) und Gewicht (kg). */
+    public const RECHNUNGEN = ['summe' => 'Summe der Punkte', 'bmi' => 'BMI aus Größe und Gewicht'];
+    /** Felder, die übersetzt werden (Sprachfassungen). */
+    public const UEBERSETZBAR = ['frage', 'hilfe', 'text', 'links', 'rechts', 'einheit'];
     public const MAX_BAUSTEINE = 80;
 
     private static function text(mixed $w, int $max, bool $zeilen = false): string {
@@ -44,14 +51,28 @@ final class Boegen {
             }
             $hilfe = self::text($b['hilfe'] ?? '', 300);
             if ($hilfe !== '') $n['hilfe'] = $hilfe;
-            if ($typ !== 'info') $n['pflicht'] = ($b['pflicht'] ?? false) === true || ($b['pflicht'] ?? '') === '1';
+            if ($typ !== 'info' && $typ !== 'ergebnis') $n['pflicht'] = ($b['pflicht'] ?? false) === true || ($b['pflicht'] ?? '') === '1';
+            if ($typ !== 'info') {
+                // Akteneintrag: kurzer Text statt der Frage; „akte“ = false lässt die Antwort im Eintrag weg (Unterschriften nie).
+                $kurz = self::text($b['kurz'] ?? '', 60);
+                if ($kurz !== '') $n['kurz'] = $kurz;
+                $n['akte'] = $typ !== 'unterschrift' && ($b['akte'] ?? true) !== false && ($b['akte'] ?? '') !== '0';
+            }
+            // Nur für bestimmte Patienten (Geschlecht, Alter aus T2med): wird beim Einladen auf dem Praxisserver entschieden.
+            $nur = is_array($b['nur'] ?? null) ? $b['nur'] : [];
+            $g = array_values(array_intersect(array_keys(self::GESCHLECHTER), array_map('strval', is_array($nur['geschlecht'] ?? null) ? $nur['geschlecht'] : [])));
+            $amin = is_numeric($nur['alter_min'] ?? null) ? max(0, min(120, (int)$nur['alter_min'])) : null;
+            $amax = is_numeric($nur['alter_max'] ?? null) ? max(0, min(120, (int)$nur['alter_max'])) : null;
+            if ($amin !== null && $amax !== null && $amin > $amax) throw new \InvalidArgumentException($nr . ': Das Mindestalter ist größer als das Höchstalter.');
+            if ($g && count($g) < 3 || $amin !== null || $amax !== null) $n['nur'] = array_filter(['geschlecht' => $g ?: null, 'alter_min' => $amin, 'alter_max' => $amax], static fn($x) => $x !== null);
             if ($typ === 'auswahl' || $typ === 'mehrfach') {
                 $opt = [];
                 foreach (array_slice(is_array($b['optionen'] ?? null) ? $b['optionen'] : [], 0, 31) as $o) {
                     $t = self::text(is_array($o) ? ($o['text'] ?? '') : $o, 120);
                     if ($t === '') continue;
                     $p = is_array($o) && is_numeric($o['punkte'] ?? null) ? max(-99, min(99, (int)$o['punkte'])) : 0;
-                    $opt[] = ['text' => $t, 'punkte' => $p];
+                    $kurzOpt = is_array($o) ? self::text($o['kurz'] ?? '', 40) : '';
+                    $opt[] = ['text' => $t, 'punkte' => $p] + ($kurzOpt !== '' ? ['kurz' => $kurzOpt] : []);
                 }
                 if (count($opt) < ($typ === 'mehrfach' ? 1 : 2) || count($opt) > 30) throw new \InvalidArgumentException($nr . ': ' . ($typ === 'mehrfach' ? '1' : '2') . ' bis 30 Antwortmöglichkeiten nötig.');
                 $n['optionen'] = $opt;
@@ -61,6 +82,32 @@ final class Boegen {
                 $max = is_numeric($b['max'] ?? null) ? (int)$b['max'] : 5;
                 if ($min < 0 || $max > 10 || $max - $min < 1) throw new \InvalidArgumentException($nr . ': Skala von 0 bis höchstens 10.');
                 $n += ['min' => $min, 'max' => $max, 'links' => self::text($b['links'] ?? '', 80), 'rechts' => self::text($b['rechts'] ?? '', 80)];
+            }
+            if ($typ === 'ergebnis') {
+                $art = (string)($b['rechnung'] ?? 'summe');
+                if (!isset(self::RECHNUNGEN[$art])) throw new \InvalidArgumentException($nr . ': unbekannte Rechnung.');
+                $n['rechnung'] = $art;
+                $vorher = [];
+                foreach ($aus as $vor) $vorher[$vor['id']] = $vor;
+                if ($art === 'summe') {
+                    $ids = array_values(array_filter(array_map('strval', is_array($b['felder'] ?? null) ? $b['felder'] : []), static fn($x) => isset($vorher[$x]) && in_array($vorher[$x]['typ'], ['skala', 'auswahl', 'mehrfach', 'zahl', 'janein'], true)));
+                    if (!$ids) throw new \InvalidArgumentException($nr . ': Bitte die Fragen wählen, deren Punkte zusammengezählt werden.');
+                    $n['felder'] = $ids;
+                } else {
+                    foreach (['groesse', 'gewicht'] as $f) {
+                        $id = (string)($b[$f] ?? '');
+                        if (!isset($vorher[$id]) || $vorher[$id]['typ'] !== 'zahl') throw new \InvalidArgumentException($nr . ': Für den BMI bitte die Zahl-Fragen für Größe (cm) und Gewicht (kg) wählen.');
+                        $n[$f] = $id;
+                    }
+                }
+                $stufen = [];
+                foreach (array_slice(is_array($b['stufen'] ?? null) ? $b['stufen'] : [], 0, 10) as $st) {
+                    if (!is_array($st) || !is_numeric($st['ab'] ?? null)) continue;
+                    $t = self::text($st['text'] ?? '', 80);
+                    if ($t !== '') $stufen[] = ['ab' => (float)$st['ab'] == (int)$st['ab'] ? (int)$st['ab'] : (float)$st['ab'], 'text' => $t];
+                }
+                usort($stufen, static fn($x, $y) => $x['ab'] <=> $y['ab']);
+                $n['stufen'] = $stufen;
             }
             if ($typ === 'zahl') {
                 foreach (['min', 'max'] as $g) if (is_numeric($b[$g] ?? null) && ($b[$g] ?? '') !== '') $n[$g] = (float)$b[$g] == (int)$b[$g] ? (int)$b[$g] : (float)$b[$g];
@@ -97,7 +144,47 @@ final class Boegen {
         }
         usort($stufen, static fn($a, $b) => $a['ab'] <=> $b['ab']);
         $wertung = ($d['wertung']['aktiv'] ?? false) === true || ($d['wertung']['aktiv'] ?? '') === '1' ? ['aktiv' => true, 'stufen' => $stufen] : ['aktiv' => false, 'stufen' => $stufen];
-        return ['einleitung' => self::text($d['einleitung'] ?? '', 3000, true), 'bausteine' => $aus, 'wertung' => $wertung];
+        $kuerzel = strtoupper(self::text($d['kuerzel'] ?? 'FB', 10));
+        if (!preg_match('/^[A-Z0-9ÄÖÜ]{1,10}$/uD', $kuerzel)) throw new \InvalidArgumentException('Das Kürzel für die Akte: 1 bis 10 Buchstaben oder Ziffern.');
+        $bogen = ['einleitung' => self::text($d['einleitung'] ?? '', 3000, true), 'bausteine' => $aus, 'wertung' => $wertung, 'kuerzel' => $kuerzel,
+            'akte' => ($d['akte'] ?? true) !== false && ($d['akte'] ?? '') !== '0'];
+        $bogen['sprachen'] = self::sprachenPruefen(is_array($d['sprachen'] ?? null) ? $d['sprachen'] : [], $bogen);
+        return $bogen;
+    }
+
+    /** Sprachen der Sprachfassungen (Bedienwörter dazu stehen in formular.js). */
+    public const SPRACHEN = ['en' => 'English', 'tr' => 'Türkçe', 'ar' => 'العربية', 'ru' => 'Русский', 'uk' => 'Українська', 'pl' => 'Polski', 'ro' => 'Română',
+        'fr' => 'Français', 'it' => 'Italiano', 'es' => 'Español'];
+
+    public const SPRACHEN_DE = ['en' => 'Englisch', 'tr' => 'Türkisch', 'ar' => 'Arabisch', 'ru' => 'Russisch', 'uk' => 'Ukrainisch', 'pl' => 'Polnisch', 'ro' => 'Rumänisch',
+        'fr' => 'Französisch', 'it' => 'Italienisch', 'es' => 'Spanisch', 'de' => 'Deutsch'];
+
+    /**
+     * Sprachfassungen prüfen: je Sprache Einleitung und je Baustein die übersetzbaren Felder und Optionen; unbekannte Bausteine fallen weg.
+     * @return array<string, array{einleitung:string, bausteine:array<string,array>}>
+     */
+    public static function sprachenPruefen(array $roh, array $bogen): array {
+        $aus = [];
+        $ids = [];
+        foreach ($bogen['bausteine'] as $b) $ids[$b['id']] = $b;
+        foreach ($roh as $code => $sp) {
+            if (!isset(self::SPRACHEN[$code]) || !is_array($sp)) continue;
+            $bs = [];
+            foreach (is_array($sp['bausteine'] ?? null) ? $sp['bausteine'] : [] as $id => $t) {
+                if (!isset($ids[$id]) || !is_array($t)) continue;
+                $x = [];
+                foreach (self::UEBERSETZBAR as $f) {
+                    $w = self::text($t[$f] ?? '', $f === 'text' ? 6000 : 300, $f === 'text');
+                    if ($w !== '') $x[$f] = $w;
+                }
+                if (isset($ids[$id]['optionen']) && is_array($t['optionen'] ?? null)) {
+                    $x['optionen'] = array_map(static fn($o) => self::text($o, 120), array_slice(array_values($t['optionen']), 0, count($ids[$id]['optionen'])));
+                }
+                if ($x) $bs[$id] = $x;
+            }
+            $aus[$code] = ['titel' => self::text($sp['titel'] ?? '', 80), 'einleitung' => self::text($sp['einleitung'] ?? '', 3000, true), 'bausteine' => $bs];
+        }
+        return $aus;
     }
 
     // ---- Antworten -----------------------------------------------------------------------------------------------------------
@@ -117,7 +204,7 @@ final class Boegen {
         if (!is_array($roh)) throw new \InvalidArgumentException('Antworten fehlen.');
         $aus = [];
         foreach ($bogen['bausteine'] as $b) {
-            if ($b['typ'] === 'info' || !self::sichtbar($b, $aus)) continue;
+            if ($b['typ'] === 'info' || $b['typ'] === 'ergebnis' || !self::sichtbar($b, $aus)) continue;
             $w = $roh[$b['id']] ?? null;
             if ($w === null || $w === '' || $w === []) continue;
             $ok = match ($b['typ']) {
@@ -129,11 +216,13 @@ final class Boegen {
                 'textlang' => is_string($w) && mb_check_encoding($w, 'UTF-8') && mb_strlen($w) <= 3000,
                 'datum' => is_string($w) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $w) && checkdate((int)substr($w, 5, 2), (int)substr($w, 8, 2), (int)substr($w, 0, 4)),
                 'zahl' => is_string($w) && preg_match('/^-?\d{1,7}([.,]\d{1,3})?$/D', $w),
+                'telefon' => is_string($w) && preg_match('/^\+?[0-9 ()\/.-]{6,30}$/D', $w) && strlen((string)preg_replace('/\D/', '', $w)) >= 6,
+                'email' => is_string($w) && strlen($w) <= 254 && filter_var($w, FILTER_VALIDATE_EMAIL) !== false,
                 'unterschrift' => is_string($w) && strlen($w) <= 280000 && str_starts_with($w, 'data:image/png;base64,') && self::png($w) !== null,
                 default => false,
             };
             if (!$ok) throw new \InvalidArgumentException('Antwort auf „' . mb_substr($b['frage'], 0, 40) . '“ ist ungültig.');
-            if (is_string($w) && in_array($b['typ'], ['text', 'textlang'], true)) $w = trim((string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', ' ', $w));
+            if (is_string($w) && in_array($b['typ'], ['text', 'textlang', 'telefon', 'email'], true)) $w = trim((string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', ' ', $w));
             if ($b['typ'] === 'mehrfach') sort($w);
             $aus[$b['id']] = $w;
         }
@@ -196,6 +285,135 @@ final class Boegen {
         };
     }
 
+    // ---- Patient, Rechenfelder, Akteneintrag ----------------------------------------------------------------------------------
+
+    /** Geschlecht aus T2med (female/male/other/unknown) bzw. dem Formular in w/m/d/''. */
+    public static function geschlecht(string $g): string {
+        return ['female' => 'w', 'male' => 'm', 'other' => 'd', 'w' => 'w', 'm' => 'm', 'd' => 'd'][$g] ?? '';
+    }
+
+    public static function alter(string $geburtsdatum, int $jetzt): ?int {
+        $g = \DateTimeImmutable::createFromFormat('!Y-m-d', $geburtsdatum);
+        return $g ? (int)$g->diff((new \DateTimeImmutable('@' . $jetzt))->setTimezone(new \DateTimeZone('Europe/Berlin')))->y : null;
+    }
+
+    /**
+     * Fragebogen für diesen Patienten: Bausteine mit „nur“ (Geschlecht, Alter), die nicht passen, fallen weg, ebenso Folgefragen und
+     * Rechenfelder, die sich auf weggefallene beziehen. Unbekanntes Geschlecht bzw. Alter schließt nichts aus. Geschlecht und Alter selbst
+     * gehen so nie in den Briefkasten.
+     */
+    public static function fuerPatient(array $bogen, string $geschlecht, ?int $alter): array {
+        $weg = [];
+        $aus = [];
+        foreach ($bogen['bausteine'] as $b) {
+            $nur = $b['nur'] ?? [];
+            $passt = !(($geschlecht !== '' && isset($nur['geschlecht']) && !in_array($geschlecht, $nur['geschlecht'], true))
+                || ($alter !== null && isset($nur['alter_min']) && $alter < $nur['alter_min'])
+                || ($alter !== null && isset($nur['alter_max']) && $alter > $nur['alter_max'])
+                || (isset($b['wenn']) && isset($weg[$b['wenn']['id']]))
+                || ($b['typ'] === 'ergebnis' && array_intersect(array_merge($b['felder'] ?? [], [$b['groesse'] ?? '', $b['gewicht'] ?? '']), array_keys($weg)) && ($b['rechnung'] ?? '') === 'bmi'));
+            if (!$passt) { $weg[$b['id']] = true; continue; }
+            if ($b['typ'] === 'ergebnis' && isset($b['felder'])) $b['felder'] = array_values(array_diff($b['felder'], array_keys($weg)));
+            $aus[] = $b;
+        }
+        $bogen['bausteine'] = $aus;
+        foreach ($bogen['sprachen'] ?? [] as $code => $sp) $bogen['sprachen'][$code]['bausteine'] = array_diff_key($sp['bausteine'], $weg);
+        return $bogen;
+    }
+
+    /** Was der Briefkasten bekommt: ohne Rechenfelder, Akte-Angaben und Bedingungen nach Geschlecht/Alter (schon angewandt). */
+    public static function fuerBriefkasten(array $bogen): array {
+        $aus = [];
+        foreach ($bogen['bausteine'] as $b) {
+            if ($b['typ'] === 'ergebnis') continue;
+            unset($b['kurz'], $b['akte'], $b['nur']);
+            if (isset($b['optionen'])) $b['optionen'] = array_map(static fn($o) => ['text' => $o['text']], $b['optionen']);
+            $aus[] = $b;
+        }
+        return ['einleitung' => $bogen['einleitung'], 'bausteine' => $aus, 'sprachen' => $bogen['sprachen'] ?? []];
+    }
+
+    private static function zahl(mixed $w): ?float {
+        return is_string($w) && preg_match('/^-?\d{1,7}([.,]\d{1,3})?$/D', $w) ? (float)str_replace(',', '.', $w) : (is_int($w) ? (float)$w : null);
+    }
+
+    /** Punkte einer Antwort (Skala = Wert, Auswahl/Mehrfach = Punkte der Optionen, Zahl = Zahl, Ja = 1). */
+    private static function punkteVon(array $b, mixed $w): ?float {
+        if ($w === null) return null;
+        return match ($b['typ']) {
+            'skala' => (float)$w,
+            'auswahl' => (float)($b['optionen'][$w]['punkte'] ?? 0),
+            'mehrfach' => (float)array_sum(array_map(static fn($i) => $b['optionen'][$i]['punkte'] ?? 0, $w)),
+            'zahl' => self::zahl($w),
+            'janein' => $w === 'ja' ? 1.0 : 0.0,
+            default => null,
+        };
+    }
+
+    /**
+     * Rechenfelder auswerten. @return list<array{id:string, titel:string, kurz:string, wert:?float, text:string, stufe:string}>
+     * Fehlt eine nötige Antwort, ist der Wert null („nicht berechenbar“).
+     */
+    public static function ergebnisse(array $bogen, array $antworten): array {
+        $ids = [];
+        foreach ($bogen['bausteine'] as $b) $ids[$b['id']] = $b;
+        $o = [];
+        foreach ($bogen['bausteine'] as $b) {
+            if ($b['typ'] !== 'ergebnis') continue;
+            $wert = null;
+            if ($b['rechnung'] === 'summe') {
+                $summe = 0.0;
+                $teile = 0;
+                foreach ($b['felder'] as $f) {
+                    if (!isset($ids[$f])) continue;
+                    $p = self::punkteVon($ids[$f], $antworten[$f] ?? null);
+                    if ($p !== null) { $summe += $p; $teile++; }
+                }
+                $wert = $teile > 0 ? $summe : null;
+            } else {
+                $cm = self::zahl($antworten[$b['groesse']] ?? null);
+                $kg = self::zahl($antworten[$b['gewicht']] ?? null);
+                $wert = $cm !== null && $kg !== null && $cm >= 50 && $kg > 0 ? round($kg / (($cm / 100) ** 2), 1) : null;
+            }
+            $stufe = '';
+            if ($wert !== null) foreach ($b['stufen'] as $st) if ($wert >= $st['ab']) $stufe = $st['text'];
+            $text = $wert === null ? 'nicht berechenbar' : str_replace('.', ',', (string)($wert == (int)$wert ? (int)$wert : $wert));
+            $o[] = ['id' => $b['id'], 'titel' => $b['frage'], 'kurz' => $b['kurz'] ?? $b['frage'], 'wert' => $wert, 'text' => $text, 'stufe' => $stufe, 'akte' => $b['akte'] ?? true];
+        }
+        return $o;
+    }
+
+    /** Antwort kurz für die Akte: Kurztext der Option, sonst wie antwortText. */
+    public static function antwortKurz(array $b, mixed $w): string {
+        if ($b['typ'] === 'auswahl' && is_int($w)) return (string)($b['optionen'][$w]['kurz'] ?? $b['optionen'][$w]['text'] ?? '–');
+        if ($b['typ'] === 'mehrfach' && is_array($w)) return implode(', ', array_map(static fn($i) => (string)($b['optionen'][$i]['kurz'] ?? $b['optionen'][$i]['text'] ?? ''), $w));
+        return self::antwortText($b, $w);
+    }
+
+    /**
+     * Text für den Akteneintrag in T2med (Freitext mit Kürzel): „Titel: Kurz: Antwort; …; Rechenfeld: Wert (Stufe)“, höchstens 4000 Zeichen.
+     * Übersetzte Freitexte stehen in eckigen Klammern dahinter.
+     */
+    public static function akteText(array $bogen, array $inhalt, string $titel): string {
+        $antworten = (array)($inhalt['antworten'] ?? []);
+        $uebersetzt = (array)($inhalt['uebersetzt'] ?? []);
+        $teile = [];
+        foreach ($bogen['bausteine'] as $b) {
+            if (in_array($b['typ'], ['info', 'ergebnis', 'unterschrift'], true) || !($b['akte'] ?? true) || !array_key_exists($b['id'], $antworten)) continue;
+            $t = self::antwortKurz($b, $antworten[$b['id']]);
+            if (isset($uebersetzt[$b['id']]) && is_string($uebersetzt[$b['id']])) $t .= ' [Übersetzung: ' . $uebersetzt[$b['id']] . ']';
+            $teile[] = ($b['kurz'] ?? $b['frage']) . ': ' . str_replace("\n", ' / ', $t);
+        }
+        foreach (self::ergebnisse($bogen, $antworten) as $e) {
+            if ($e['akte']) $teile[] = $e['kurz'] . ': ' . $e['text'] . ($e['stufe'] !== '' ? ' (' . $e['stufe'] . ')' : '');
+        }
+        if (($bogen['wertung']['aktiv'] ?? false) && ($p = self::punkte($bogen, $antworten)) !== null) {
+            $st = self::stufe($bogen, $p);
+            $teile[] = 'Punkte: ' . $p . ' von ' . self::hoechstens($bogen) . ($st !== '' ? ' (' . $st . ')' : '');
+        }
+        return mb_substr($titel . ': ' . implode('; ', $teile), 0, 4000);
+    }
+
     // ---- Vorlagen in der Datenbank -------------------------------------------------------------------------------------------
 
     /** @return list<array{id:int,titel:string,kurz:string,aktiv:bool,muster:string,version:int,geaendert:int,daten:array}> */
@@ -234,6 +452,49 @@ final class Boegen {
 
     public static function loeschen(int $id): void {
         Speicher::pdo()->prepare('DELETE FROM boegen WHERE id = ?')->execute([$id]);   // verschickte Einladungen behalten ihre eigene Kopie
+    }
+
+    /** Mitgelieferte Muster (aktuelle Fassung) noch einmal hinzufügen, z. B. nach einem Update; vorhandene Bögen bleiben. @return int Anzahl */
+    public static function musterHinzufuegen(string $wer): int {
+        $n = 0;
+        foreach (Muster::alle() as $m) {
+            self::speichern(0, $m['titel'] . ' (neues Muster)', $m['kurz'], false, $m, $wer);
+            $n++;
+        }
+        return $n;
+    }
+
+    private static function datenSetzen(int $id, array $daten, string $wer): void {
+        $json = (string)json_encode(self::pruefen($daten), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (strlen($json) > 400000) throw new \InvalidArgumentException('Der Fragebogen ist mit den Sprachfassungen zu groß.');
+        Speicher::pdo()->prepare('UPDATE boegen SET daten = ?, version = version + 1, geaendert = ?, geaendert_von = ? WHERE id = ?')->execute([$json, time(), $wer, $id]);
+    }
+
+    /** Sprachfassung mit DeepL erzeugen (ersetzt eine vorhandene dieser Sprache). */
+    public static function spracheUebersetzen(int $id, string $sprache, Deepl $deepl, string $wer): void {
+        $b = self::eins($id);
+        if (!$b) throw new \InvalidArgumentException('Fragebogen nicht gefunden.');
+        if (!isset(self::SPRACHEN[$sprache], Deepl::ZIEL[$sprache])) throw new \InvalidArgumentException('Diese Sprache wird nicht angeboten.');
+        $daten = $b['daten'];
+        $daten['sprachen'][$sprache] = $deepl->bogen($daten, $b['titel'], $sprache);
+        self::datenSetzen($id, $daten, $wer);
+    }
+
+    /** Sprachfassung von Hand ändern ($t: Baustein-ID → Feld → Text, Optionen als Liste). */
+    public static function spracheSpeichern(int $id, string $sprache, array $t, string $titel, string $einleitung, string $wer): void {
+        $b = self::eins($id);
+        if (!$b || !isset(self::SPRACHEN[$sprache])) throw new \InvalidArgumentException('Fragebogen oder Sprache nicht gefunden.');
+        $daten = $b['daten'];
+        $daten['sprachen'][$sprache] = ['titel' => $titel, 'einleitung' => $einleitung, 'bausteine' => $t];
+        self::datenSetzen($id, $daten, $wer);
+    }
+
+    public static function spracheLoeschen(int $id, string $sprache, string $wer): void {
+        $b = self::eins($id);
+        if (!$b) return;
+        $daten = $b['daten'];
+        unset($daten['sprachen'][$sprache]);
+        self::datenSetzen($id, $daten, $wer);
     }
 
     /** Mitgelieferte Muster einmal anlegen (gelöschte Muster kommen nicht wieder). */

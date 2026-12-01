@@ -5,7 +5,7 @@
 [module]
 id = "fragebogen"
 name = "Fragebogen"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 core_api = "2"
 description = "Fragebögen per QR-Code, SMS oder E-Mail an Patienten schicken; die Antworten kommen Ende-zu-Ende-verschlüsselt zurück und gehen als PDF in die T2med-Akte."
 
@@ -50,6 +50,16 @@ purpose = "Patient aus T2med übernehmen und den ausgefüllten Fragebogen als PD
 [[connections]]
 id = "nachrichten"
 purpose = "Link und Sicherheitscode per SMS oder E-Mail an den Patienten schicken (über den Nachrichten-Ausgang der Basis)"
+required = false
+
+[[connections]]
+id = "uebersetzung"
+purpose = "Fragebögen mit DeepL in andere Sprachen übersetzen (nur Texte der Vorlage, nie Antworten)"
+required = false
+
+[[connections]]
+id = "uebersetzung_lokal"
+purpose = "Antworten in anderer Sprache auf dem Praxisserver ins Deutsche übersetzen (Texte verlassen den Server nicht)"
 required = false
 
 [backup]
