@@ -21,8 +21,8 @@ shots = [
   ('qm-editor', M+'/qm/dokument/2?bearbeiten=1', 1280, 1100), ('qm-import', M+'/qm/import', 1280, 860),
   ('tasks-start', M+'/tasks/?als=carla', 1280, 900), ('tasks-team', M+'/tasks/team', 1440, 900), ('tasks-geraete', M+'/tasks/geraete', 1280, 700),
   ('fax-senden', M+'/fax/', 1280, 980), ('fax-eingang', M+'/fax/eingang', 1280, 560),
-  ('telefon-vorgaenge', M+'/telefon/vorgaenge', 1280, 1000), ('telefon-statistik', M+'/telefon/statistik', 1280, 1130),
-  ('telefon-anlage', M+'/telefon/', 1280, 860),
+  ('telefon-vorgaenge', M+'/telefon/', 1280, 1000), ('telefon-statistik', M+'/telefon/statistik', 1280, 1130),
+  ('telefon-anlage', M+'/telefon/anlage', 1280, 860),
   ('homepage-mitteilungen', M+'/homepage/', 1440, 900), ('homepage-oeffnungszeiten', M+'/homepage/oeffnungszeiten', 1440, 1100),
 ]
 
@@ -76,7 +76,7 @@ def architektur_html():
             f'<div class="grid"><div><div class="box"><h2>Module (einzeln installierbar)</h2><div class="ks">{mod}</div></div>'
             '<div class="pfeil">↓ melden Rechte, Drucker, Dienste und Verbindungen selbst an</div>'
             f'<div class="box"><h2>Basis (einmal für alle Module)</h2><div class="ks">{bas}</div></div>'
-            '<div class="vm">Praxisserver: virtuelle Maschine mit Ubuntu Server 26.04 LTS, 2 Kerne, 100 GB</div></div>'
+            '<div class="vm">Praxisserver: virtuelle Maschine mit Ubuntu Server 26.04 LTS – mindestens 2 Kerne, 4 GB, 50 GB; empfohlen 4 Kerne, 8 GB, 200 GB</div></div>'
             '<div class="stack"><div class="box"><h2>Arbeitsplätze</h2><div class="stack">'
             + kachel('Praxisherz-Agent', 'ein Programm je PC: Starter für T2med, Zertifikat, virtuelle Drucker, „Akte öffnen“', 'p')
             + kachel('T2med', 'startet Kasse, Signatur und Telefon mit dem aktuellen Patienten', 'p')

@@ -334,8 +334,17 @@ func TestDruckerSkriptLoeschtNie(t *testing.T) {
 	txt := druckerSkriptText()
 	einrichten := txt[strings.Index(txt, "# Erreichbarkeit vorab"):]
 	entfernen := txt[strings.Index(txt, "if ($Modus -eq 'entfernen')"):strings.Index(txt, "# Erreichbarkeit vorab")]
-	if strings.Contains(einrichten, "Remove-Printer") || strings.Count(txt, "Remove-Printer ") != 1 || !strings.Contains(entfernen, "@(Alte | Where-Object { $wunsch -contains $_ })") {
-		t.Fatal("drucker-agent.ps1 darf beim Einrichten nie löschen; entfernen nur alte und bestätigte Drucker")
+	if strings.Count(txt, "Remove-Printer ") != 2 || !strings.Contains(entfernen, "@(Alte | Where-Object { $wunsch -contains $_ })") {
+		t.Fatal("drucker-agent.ps1: entfernen nur alte und bestätigte Drucker")
+	}
+	// Beim Einrichten nur ersetzen (löschen und neu anlegen wie install-drucker.ps1), wenn das Umstellen scheiterte und die neue
+	// Adresse antwortet (Entscheidung des Nutzers vom 30.11.2026).
+	i := strings.Index(einrichten, "Remove-Printer ")
+	if i < 0 || !strings.Contains(einrichten[:i], "if (!(Antwortet $d.url)) { $alt += $d.name;") || !strings.Contains(einrichten[i:], "if (Anlegen $d 4)") {
+		t.Fatal("drucker-agent.ps1: Ersetzen nur nach gescheitertem Umstellen und wenn die neue Adresse antwortet")
+	}
+	if !strings.Contains(txt, "function FehlerText") || !strings.Contains(txt, "HRESULT 0x") {
+		t.Fatal("Fehlercode von Windows fehlt in der Meldung")
 	}
 	if !strings.Contains(druckerSkriptText(), "Set-Printer -Name ([string]$n) -PortName ([string]$u)") || !strings.Contains(druckerSkriptText(), "Restart-Service Spooler") {
 		t.Fatal("vorhandene Drucker werden umgestellt, nicht neu angelegt")
@@ -351,6 +360,21 @@ func TestDruckerSkriptLoeschtNie(t *testing.T) {
 		if strings.Contains(txt, ohneFrist) {
 			t.Fatal("Einrichten startet den Spooler ohne Frist neu")
 		}
+	}
+}
+
+// Alte Drucker: auch Kopien eingerichteter Drucker und Drucker auf eine frühere Adresse (CUPS-Port 631, eigene Warteschlange) werden
+// angeboten (Wunsch des Nutzers vom 30.11.2026), die eingerichteten Drucker selbst nie.
+func TestAlteDruckerBreiter(t *testing.T) {
+	txt := druckerSkriptText()
+	alte := txt[strings.Index(txt, "function Alte {"):strings.Index(txt, "if ($Modus -eq 'alt')")]
+	for _, muss := range []string{"if ($namen -contains $_.Name.ToLower()) { return $false }", "if ($hosts -contains $h) { return $true }", "($port -eq ':631') -and ($queues -contains $q)"} {
+		if !strings.Contains(alte, muss) {
+			t.Fatalf("Alte: %q fehlt", muss)
+		}
+	}
+	if strings.Index(alte, "$namen -contains") > strings.Index(alte, "$hosts -contains $h") || !strings.Contains(txt, "$hosts += $ServerIp") {
+		t.Fatal("eingerichtete Drucker müssen zuerst ausgenommen werden; Server-IP gehört zu den Adressen")
 	}
 }
 
@@ -418,7 +442,8 @@ func TestAlteDruckerNurNachBestaetigung(t *testing.T) {
 	if strings.Join(p.entfernt, ",") != "Terminzettel" {
 		t.Fatalf("nur bestätigte und als alt erkannte Drucker entfernen: %v", p.entfernt)
 	}
-	if strings.Join(a.status.AltDrucker, ",") != "SumUp-Rechnung" || !strings.Contains(a.status.AltText, "Terminzettel") || p.altAbfragen != 2 {
+	// 3 Abfragen: erste Suche, erneute Suche wegen des unbekannten Namens „vKasse“ in der Bestätigung, Suche nach dem Entfernen.
+	if strings.Join(a.status.AltDrucker, ",") != "SumUp-Rechnung" || !strings.Contains(a.status.AltText, "Terminzettel") || p.altAbfragen != 3 {
 		t.Fatalf("nach dem Entfernen neu prüfen: %v %q", a.status.AltDrucker, a.status.AltText)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "anstoss", "drucker-entfernen")); err == nil {

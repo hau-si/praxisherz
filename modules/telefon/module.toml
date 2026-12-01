@@ -5,7 +5,7 @@
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.0-beta.46"
+version = "0.1.0-beta.51"
 core_api = "2"
 description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung für das Modul Fax bereit; Fax lässt sich erst danach installieren."
 
@@ -24,6 +24,8 @@ entry = "public/index.php"
 einstellungen = "/einstellungen"
 # Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET <pfad>/hinweise); ab Basis 0.22.0-beta.70.
 hinweise = true
+# Personenliste der Basis (an wen ein Anliegen zur Rücksprache gehen kann); ab Basis 0.22.0-beta.46.
+personen = true
 
 [[firewall]]
 name = "Telefon: Telefone der Praxis (SIP)"
@@ -61,6 +63,10 @@ label = "Telefon: aufgesprochene Anliegen (Rezept, Termin, Rückruf …) lesen u
 mfa = true
 
 [[rights]]
+id = "ruecksprache"
+label = "Telefon: Anliegen zur Rücksprache bekommen und zurückschicken (Ärzte)"
+
+[[rights]]
 id = "anrufe"
 label = "Telefon: Live-Übersicht der Anrufe sehen (wer wartet, wer telefoniert)"
 mfa = true
@@ -92,6 +98,10 @@ label = "Telefon: Anrufstatistik sehen (ohne Nummern und Namen)"
 schema = "praxisherz-telefonverzeichnis"
 label = "Telefonverzeichnis aus T2med laden"
 
+[[starters]]
+schema = "praxisherz-telefon"
+label = "Akteneintrag aus Telefon"
+
 [[connections]]
 id = "zeiten"
 purpose = "Öffnungs- und Telefonzeiten sowie Ansagen bei Urlaub, Feiertagen und Vertretung aus Praxis → Öffnungszeiten"
@@ -110,6 +120,10 @@ required = false
 [[exchange]]
 module = "fax"
 purpose = "Faxaufträge senden und empfangene Faxe übergeben (Format aus Kienzlefax)"
+
+[[exchange]]
+module = "homepage"
+purpose = "Online-Anfragen von der Homepage (Rezept, Überweisung, Sonstiges) verschlüsselt als Anliegen übernehmen"
 
 [backup]
 paths = ["/var/lib/kienzle/telefon/anlage.json", "/var/lib/kienzle/telefon/ami.json"]

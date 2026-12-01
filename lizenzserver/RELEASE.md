@@ -1,5 +1,26 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.8
+
+- **Download-Seite für die Start-ISO** (Wunsch des Nutzers, Entwurf C): auf der Subdomain `download.praxisherz.de` (Zielordner wie der Lizenzserver: `public`) bzw. unter `/download`.
+  Links die Start-ISO mit Stand, Größe, Prüfsumme (SHA-256) und den Voraussetzungen (mindestens 2 Kerne, 4 GB, 50 GB; empfohlen 4 Kerne, 8 GB, 200 GB; zum Installieren 8 GB),
+  rechts die Anleitung je VM-Programm (Proxmox, Hyper-V, VMware, VirtualBox) als Reiter ohne JavaScript und die Schritte nach dem Start. Auch am Handy lesbar.
+- Die ISO kommt aus dem GitHub-Release „start-iso“ des privaten Repositorys über den GitHub-Zugang des Lizenzservers (`Quelle::startIso|startIsoDatei`), einmal geladen und
+  im Zwischenspeicher gehalten; eine neu gebaute ISO (neue Kennung bei GitHub) ersetzt die alte. Kein Lizenzschlüssel nötig; höchstens 10 Downloads je Adresse und Stunde.
+  Die Start-ISO erscheint nicht in der Release-Liste für die Praxisserver.
+- Mit Tests geprüft (eingebauter PHP-Server, Subdomain und `/download`, Bremse); **nicht auf dem echten Webspace und nicht mit der echten ISO von GitHub**.
+
+## 0.1.0-beta.7
+
+- Die Verwaltung zeigt unten die laufende Fassung („Lizenzserver 0.1.0-beta.7“). So lässt sich nach dem Hochladen prüfen, ob der Webspace die neuen Dateien wirklich verwendet. Mit Tests geprüft, nicht auf dem echten Webspace.
+
+## 0.1.0-beta.6
+
+- **Bezahlung in der Verwaltung umschalten** (Wunsch des Nutzers): Bereich „Bezahlung (Abonnement)“ mit Auswahl aus/Testmodus. Umschalten verlangt das Verwaltungspasswort
+  erneut, weil der Testmodus jeder Praxis kostenlose Verlängerungen erlaubt; solange er an ist, steht ein roter Hinweis da. Der Umweg über `einrichtung.txt` und `/einrichten`
+  ist dafür nicht mehr nötig. Mit Tests geprüft, nicht auf dem echten Webspace.
+- Fehler behoben: Erneutes Einrichten mit leerem Feld „Repository“ übernahm die bisherige Quelle nicht sauber; jetzt bleibt sie unverändert.
+
 ## 0.1.0-beta.5
 
 - **Abonnement (ohne echten Zahlungsdienst):** `src/Abos.php` hält je Lizenz Stellen, Zahlweise, Stand, bezahlten Zeitraum und einen Empfehlungscode; eine gemeldete Zahlung

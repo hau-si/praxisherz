@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -102,7 +103,7 @@ func AnsichtBauen(s Status, vorhanden bool, jetzt time.Time) Ansicht {
 			v.Zeilen = append(v.Zeilen, Zeile{"Drucker", kuerzen(t, 110), Gelb})
 		}
 		if len(s.AltDrucker) > 0 {
-			wert := strings.Join(s.AltDrucker, ", ") + " – gibt es in Praxisherz nicht mehr"
+			wert := strings.Join(s.AltDrucker, ", ") + " – alt oder doppelt, zum Entfernen anklicken"
 			if s.AltText != "" {
 				wert += " (" + s.AltText + ")"
 			}
@@ -121,7 +122,7 @@ func AnsichtBauen(s Status, vorhanden bool, jetzt time.Time) Ansicht {
 		}
 		switch {
 		case s.AkteZeit == 0:
-			v.Zeilen = append(v.Zeilen, Zeile{"Akte öffnen", "bereit (C:\\Praxisherz\\GDT)", Gruen})
+			v.Zeilen = append(v.Zeilen, Zeile{"Akte öffnen", "bereit (" + gdtAnzeige() + ")", Gruen})
 		case s.AkteOk:
 			v.Zeilen = append(v.Zeilen, Zeile{"Akte öffnen", "zuletzt " + time.Unix(s.AkteZeit, 0).Format("15:04"), Gruen})
 		default:
@@ -211,4 +212,12 @@ func naheLinie(u, w, x1, y1, x2, y2, d float64) bool {
 	t := klemmen(((u-x1)*vx+(w-y1)*vy)/(vx*vx+vy*vy), 0, 1)
 	px, py := x1+t*vx-u, y1+t*vy-w
 	return px*px+py*py <= d*d
+}
+
+// gdtAnzeige: Ordner der GDT-Datei für „Akte öffnen“, wie er am Arbeitsplatz heißt.
+func gdtAnzeige() string {
+	if runtime.GOOS == "darwin" {
+		return "/Users/Shared/Praxisherz/GDT"
+	}
+	return `C:\Praxisherz\GDT`
 }

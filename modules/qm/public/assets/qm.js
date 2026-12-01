@@ -175,6 +175,10 @@
       e.preventDefault();
       const dateien = [...imp.ordnerwahl.files, ...imp.dateien.files].filter((d) => /\.(docx|zip)$/i.test(d.name) && !/^(~\$|\.)/.test(d.name));
       const andere = imp.ordnerwahl.files.length + imp.dateien.files.length - dateien.length;
+      if (!dateien.length && [...imp.ordnerwahl.files].some((d) => /\.html?$/i.test(d.name))) {
+        stand.textContent = 'Seiten aus Confluence bitte als ZIP wählen (die heruntergeladene Datei, nicht entpacken).';
+        return;
+      }
       if (!dateien.length) { stand.textContent = 'Bitte einen Ordner oder Dateien (.docx, .zip) wählen.'; return; }
       const knopf = document.getElementById('qm-import-los');
       knopf.disabled = true;
@@ -184,14 +188,37 @@
         const d = dateien[i];
         const pfad = d.webkitRelativePath || d.name;
         stand.textContent = (i + 1) + ' von ' + dateien.length + ': ' + d.name;
-        try {
-          const r = await fetch(basis + '/import', { method: 'POST', credentials: 'same-origin', body: d, headers: {
-            'Content-Type': 'application/octet-stream', 'X-Kienzle-Csrf': csrf, 'X-Qm-Pfad': encodeURIComponent(pfad), 'X-Qm-Ordner': imp.ordner.value,
-            'X-Qm-Tags': encodeURIComponent(imp.tags.value), 'X-Qm-Struktur': imp.struktur.checked ? '1' : '0' } });
+        const kopf = (mehr) => Object.assign({ 'Content-Type': 'application/octet-stream', 'X-Kienzle-Csrf': csrf, 'X-Qm-Pfad': encodeURIComponent(pfad),
+          'X-Qm-Ordner': imp.ordner.value, 'X-Qm-Tags': encodeURIComponent(imp.tags.value), 'X-Qm-Struktur': imp.struktur.checked ? '1' : '0' }, mehr);
+        const senden = async (pfadTeil, body, mehr) => {
+          const r = await fetch(basis + pfadTeil, { method: 'POST', credentials: 'same-origin', body, headers: kopf(mehr) });
           const a = await r.json().catch(() => ({ error: 'Antwort nicht lesbar (' + r.status + ').' }));
-          if (!r.ok) { zeile(esc(d.name) + ': ' + esc(a.error || 'Fehler'), 'fehler'); continue; }
+          if (!r.ok) throw new Error(a.error || 'Fehler');
+          return a;
+        };
+        const zeigen = (a) => {
           (a.angelegt || []).forEach((x) => { angelegt++; zeile('<a href="' + basis + '/dokument/' + Number(x.id) + '">' + esc(x.titel) + '</a>', 'ok'); });
           (a.hinweise || []).forEach((h) => zeile(esc(h), 'hinweis'));
+        };
+        try {
+          if (/\.zip$/i.test(d.name)) {
+            // ZIP in Teilen übertragen (Export eines Confluence-Bereichs ist oft größer als eine Anfrage), dann schrittweise übernehmen.
+            const kennung = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+            const TEIL = 7000000;
+            for (let ab = 0; ab < d.size; ab += TEIL) {
+              stand.textContent = (i + 1) + ' von ' + dateien.length + ': ' + d.name + ' – Übertragung ' + Math.round(100 * ab / d.size) + ' %';
+              await senden('/import/teil', d.slice(ab, ab + TEIL), { 'X-Qm-Upload': kennung, 'X-Qm-Ab': String(ab), 'X-Qm-Groesse': String(d.size) });
+            }
+            let weiter = 0;
+            while (weiter !== null) {
+              const a = await senden('/import/schritt', '', { 'X-Qm-Upload': kennung, 'X-Qm-Ab': String(weiter) });
+              zeigen(a);
+              weiter = a.weiter === null || a.weiter === undefined ? null : Number(a.weiter);
+              if (weiter !== null) stand.textContent = (i + 1) + ' von ' + dateien.length + ': ' + d.name + ' – ' + weiter + ' von ' + a.gesamt + ' übernommen';
+            }
+          } else {
+            zeigen(await senden('/import', d, {}));
+          }
         } catch (err) {
           zeile(esc(d.name) + ': ' + esc(err.message), 'fehler');
         }

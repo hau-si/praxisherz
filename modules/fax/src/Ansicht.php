@@ -211,6 +211,7 @@ final class Ansicht {
             $g === 'cancelled' => 'abgebrochen', str_contains($g, 'max attempts') => 'zu viele Versuche', str_starts_with($g, 'BUSY') => 'besetzt',
             str_starts_with($g, 'NOANSWER') => 'keine Antwort', str_starts_with($g, 'NOFAX') => 'kein Faxgerät', str_starts_with($g, 'CONGESTION') => 'Netz überlastet',
             str_starts_with($g, 'CHANUNAVAIL') => 'Leitung nicht verfügbar', str_starts_with($g, 'ami_originate_failed') => 'Telefonanlage nicht erreichbar',
+            str_starts_with($g, 'OTHER') => 'Verbindung abgebrochen', str_starts_with($g, 'FAXFAIL') => 'Übertragung gestört',
             $g === '' => 'fehlgeschlagen', default => mb_substr($g, 0, 60),
         };
     }
@@ -338,6 +339,7 @@ final class Ansicht {
             . 'Dann findet die Suche im Faxeingang auch Wörter im Fax, z. B. einen Patientennamen. Der Text liegt geschützt neben dem Fax und wird mit ihm gelöscht.</p>'
             . '<form method="post" class="fx-form fx-schmal">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="ocr-speichern">'
             . '<label class="check"><input type="checkbox" name="ocr" value="1"' . ($e['ocr'] ? ' checked' : '') . '> Texterkennung für empfangene Faxe</label>'
+            . '<label class="check"><input type="checkbox" name="drehen" value="1"' . ($e['drehen'] ? ' checked' : '') . '> Quer oder kopfüber empfangene Seiten dabei richtig herum drehen</label>'
             . '<button class="primary" type="submit">Speichern</button></form></section>';
 
         $o .= '<section class="card"><h2>Aufbewahrung</h2><p class="muted">Faxe enthalten Gesundheitsdaten. Ältere Dateien löscht das Modul selbst, es sei denn, „unbegrenzt“ ist gewählt (dann bleibt alles, bis es von Hand gelöscht wird).</p>'

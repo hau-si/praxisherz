@@ -1,0 +1,49 @@
+/* Praxisherz-Hinweise: Online-Anfrage. Zurückhaltend, damit es zu den meisten Themes passt; Farbe über --ph-af-farbe änderbar. */
+.ph-anfrage { --ph-af-farbe: #2f6f62; max-width: 640px; font-size: 16px; line-height: 1.45; }
+.ph-anfrage *, .ph-af-fenster * { box-sizing: border-box; }
+.ph-af-arten { display: flex; border: 1px solid var(--ph-af-farbe); border-radius: 10px; overflow: hidden; margin: 0 0 12px; }
+.ph-af-arten.ph-af-einzeln { display: none; }
+.ph-af-arten label { flex: 1; margin: 0; cursor: pointer; display: flex; }
+.ph-af-arten input { position: absolute; opacity: 0; pointer-events: none; }
+.ph-af-arten span { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 10px 6px; font-weight: 600; color: var(--ph-af-farbe); }
+.ph-af-arten input:checked + span { background: var(--ph-af-farbe); color: #fff; }
+.ph-af-arten input:focus-visible + span { outline: 3px solid #f2b84b; outline-offset: -3px; }
+.ph-af-reihe { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ph-af-feld { display: block; font-weight: 600; margin: 10px 0 4px; }
+.ph-anfrage input:not([type="radio"]):not([type="checkbox"]), .ph-anfrage textarea { width: 100%; padding: 9px 10px; border: 1px solid #b9b3a7; border-radius: 8px; font: inherit; background: #fff; color: #222; }
+.ph-anfrage input:focus, .ph-anfrage textarea:focus { outline: 2px solid var(--ph-af-farbe); outline-offset: 1px; }
+.ph-af-teil { border: 0; padding: 0; margin: 12px 0 0; min-width: 0; }
+.ph-af-teil[hidden] { display: none; }
+.ph-af-teil legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+.ph-af-med { display: grid; grid-template-columns: 2fr 1fr 1fr 32px; gap: 6px; margin-bottom: 6px; align-items: center; }
+.ph-af-weg { border: 0; background: none; color: #a33; font-size: 22px; cursor: pointer; padding: 0; }
+.ph-af-plus { border: 0; background: none; color: var(--ph-af-farbe); font-weight: 600; cursor: pointer; padding: 4px 0; }
+.ph-af-wahl { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; }
+.ph-af-wahl > span { flex-basis: 100%; font-weight: 600; }
+.ph-af-wahl label, .ph-af-check { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; cursor: pointer; }
+.ph-af-check { margin-top: 14px; font-size: 14px; }
+.ph-af-check input { margin-top: 3px; flex: none; }
+.ph-af-fang { position: absolute !important; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.ph-af-hinweis { background: #fff4e5; border: 1px solid #f0d2a7; border-radius: 8px; padding: 8px 10px; font-size: 14px; color: #5f420f; margin: 12px 0; }
+.ph-af-fuss { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.ph-af-senden, .ph-af-knopf, .ph-af-neu { background: var(--ph-af-farbe, #2f6f62); color: #fff; border: 0; border-radius: 9px; padding: 11px 20px; font: inherit; font-weight: 600; cursor: pointer; }
+.ph-af-senden[disabled] { opacity: .6; cursor: wait; }
+.ph-af-schloss { font-size: 13px; color: #5c6b67; }
+.ph-af-schloss::before { content: "\1F512\00a0"; }
+.ph-af-status { min-height: 1.4em; margin: 8px 0 0; color: #8a2a1d; font-weight: 600; }
+.ph-af-fertig { border: 1px solid #b9dccd; background: #eef7f2; border-radius: 10px; padding: 14px 16px; }
+.ph-af-fertig p { margin: 6px 0 12px; }
+/* Schwebender Knopf und Fenster */
+.ph-af-knopf { --ph-af-farbe: #2f6f62; position: fixed; right: 18px; bottom: 18px; z-index: 9998; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+.ph-af-fenster { box-sizing: border-box; border: 0; border-radius: 16px; padding: 18px 20px; width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 40px); overflow: auto; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+.ph-af-fenster::backdrop { background: rgba(0,0,0,.45); }
+.ph-af-kopf { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+.ph-af-kopf h2 { margin: 0; font-size: 20px; }
+.ph-af-zu { border: 0; background: none; font-size: 28px; line-height: 1; cursor: pointer; padding: 0 4px; }
+@media (max-width: 600px) {
+  .ph-af-reihe { grid-template-columns: 1fr; }
+  .ph-af-med { grid-template-columns: 1fr 1fr 32px; }
+  .ph-af-med input:first-child { grid-column: 1 / -1; }
+  .ph-af-fenster { width: 100vw; max-width: 100vw; height: 100%; max-height: 100%; margin: 0; border-radius: 0; }
+  .ph-af-knopf { right: 12px; bottom: 12px; padding: 10px 14px; }
+}

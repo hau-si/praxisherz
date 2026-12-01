@@ -16,9 +16,15 @@ Version 0.1.0-beta.46 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
 - **Anlage:** Leitungen der Anbieter, Telefone der Praxis (automatische Einrichtung für Snom-Telefone über die MAC-Adresse), Warteschlange, Rufgruppen,
   Kanalgrenze. Stellt auch die Faxleitung für das Modul Fax bereit.
 - **Sprachmenü:** Ansagen per Sprachausgabe auf dem Server (wahlweise nachladbar), Wartemusik, Zeiten und Vertretung aus Praxis → Öffnungszeiten.
-- **Vorgänge:** Anrufer sprechen ihr Anliegen auf; die Spracherkennung auf dem Server macht daraus eine Karte (Name, Geburtsdatum, Rückrufnummer, Anliegen).
-  Reiter Neu, In Bearbeitung, Erledigt, Papierkorb; Übernehmen, Dringend, Kommentare, Zurückrufen, SMS an den Anrufer, Tonaufnahme 14 Tage anhören.
-  Vorgänge liegen verschlüsselt auf dem Server.
+- **Anliegen (Startseite):** Anrufer sprechen ihr Anliegen auf; die Spracherkennung auf dem Server macht daraus ein Anliegen (Name, Geburtsdatum,
+  Rückrufnummer, Anliegen). Links die Liste (Reiter Neu, In Bearbeitung, Rücksprache, Erledigt, Papierkorb; Suche, Arten), rechts das gewählte Anliegen:
+  Zurückrufen, Erledigt, Übernehmen, Dringend, Kommentare, SMS an den Anrufer, Tonaufnahme 14 Tage anhören. Oben eine Leiste mit dem Zustand der Anlage,
+  Gesprächen, Warteschlange und „Nummer wählen“. Anliegen liegen verschlüsselt auf dem Server. Mit dem Modul Homepage kommen auch
+  Online-Anfragen (Rezept, Überweisung, Sonstiges) von der Homepage hierher („Homepage · Rezept“).
+- **Rücksprache mit dem Arzt:** Ein Anliegen geht mit einer Frage an eine Ärztin oder einen Arzt (Reiter „Rücksprache“, Hinweis in der Seitenleiste);
+  die Antwort schickt es zurück zur Bearbeitung an die Person, die gefragt hat.
+- **Patient in T2med:** Zu jedem Anliegen sucht das Modul im Telefonverzeichnis passende Patienten über Rückruf- und Anrufernummer (gemeinsame
+  Festnetznummern zeigen alle), Name und Geburtsdatum; „Akte öffnen“ öffnet die Akte am eigenen PC.
 - **Anrufe:** Live-Übersicht (wer wartet, wer telefoniert), per Klick wählen über das eigene Telefon.
 - **Statistik:** Anrufe je Tag, Anliegen, angenommene Anrufe, Wartezeit, Zeiten mit den meisten Anrufen – ohne Nummern und Namen.
 - **T2med:** Patienten suchen und die Akte am Arbeitsplatz öffnen.
@@ -32,7 +38,7 @@ Version 0.1.0-beta.46 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
 ## Einrichten
 
 1. Unter Betrieb → Module „Telefon“ installieren.
-2. Telefon → Einstellungen: Leitung eintragen, Telefone anlegen, Rufnummern zuordnen.
+2. Telefon → Einstellungen → Leitungen und Telefone: Leitung eintragen, Telefone anlegen, Rufnummern zuordnen.
 3. Optional: Sprachmenü, Ansagen, Wartemusik und Spracherkennung einschalten.
 
 ## Rechte
@@ -42,6 +48,7 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 - **Zustand der Anlage ansehen** (`status`)
 - **Namen der Telefone und Warteschlange ändern** (`nebenstellen`)
 - **aufgesprochene Anliegen (Rezept, Termin, Rückruf …) lesen und erledigen** (`vorgaenge`)
+- **Anliegen zur Rücksprache bekommen und zurückschicken (Ärzte)** (`ruecksprache`)
 - **Live-Übersicht der Anrufe sehen (wer wartet, wer telefoniert)** (`anrufe`)
 - **per Klick wählen und zurückrufen (eigenes Telefon klingelt zuerst)** (`waehlen`)
 - **Telefone in den Rufgruppen Normal und ROT an- und abmelden** (`rufgruppen`)

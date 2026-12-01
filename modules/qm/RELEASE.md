@@ -1,5 +1,12 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.9
+
+- **Import aus Confluence (Atlassian):** Unter „Import“ lässt sich der HTML-Export eines Confluence-Bereichs als ZIP übernehmen („Bereich exportieren → HTML“). Jede Seite wird ein Entwurf, Seiten mit Unterseiten werden Ordner, die Startseite des Bereichs liegt oben. Übernommen werden Überschriften, Listen, Tabellen, Info-Kästen (als Zitat), Aufgabenlisten (als Checkliste), Bilder und Links zwischen den Seiten (zeigen auf die neuen Dokumente); Inhaltsverzeichnisse, Smileys und Personenverweise entfallen, angehängte Dateien werden nur gezählt. Erneut übernommene Seiten werden übersprungen (`quelle = confluence:<Seiten-ID>`).
+- **Große ZIP-Dateien:** Der Browser sendet ein ZIP in Teilen von 7 MB (`POST /qm/import/teil`, bis 500 MB), danach übernimmt `POST /qm/import/schritt` die Einträge in Schritten von etwa 15 Sekunden. Abgebrochene Übertragungen löscht das Modul nach einem Tag. Gilt auch für ZIPs mit Word-Dateien.
+- **Neues Gerüst „Teambesprechung“** (Wunsch des Nutzers): Kopfdaten, offene Punkte, Tagesordnung, Beschlüsse, Aufgabentabelle, nächster Termin.
+- Mit Tests (nachgebauter Confluence-Export) und in der lokalen Vorschau mit Chromium geprüft; **nicht mit einem echten Confluence-Export**, nicht auf der VM.
+
 ## 0.1.0-beta.8
 
 - Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.

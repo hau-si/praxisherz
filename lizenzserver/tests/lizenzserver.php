@@ -83,6 +83,7 @@ pruefe(count($l->liste()) === 1 && $l->stand($demo, SERVER_A)['status'] === 'unb
 // Datum aus dem Formular
 pruefe(Verwaltung::bis('') === 0 && date('H:i:s', Verwaltung::bis('2027-01-31') + 0) !== '' && Verwaltung::bis('2027-01-31') > mktime(0, 0, 0, 1, 31, 2027) - 86400, 'Datum');
 try { Verwaltung::bis('31.01.2027'); pruefe(false, 'falsches Datumsformat angenommen'); } catch (Fehler) {}
+pruefe(Verwaltung::version() === trim((string)file_get_contents(__DIR__ . '/../VERSION')), 'Verwaltung zeigt die Fassung aus VERSION');
 
 // Quelle „ordner:“: Liste im Format des Updaters, Dateien nur aus der Liste, Entwürfe und fremde Tags fehlen.
 $q = ordner();

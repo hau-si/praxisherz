@@ -550,8 +550,11 @@ final class App {
     /** Vom Druckserver: T2med-Rechnung (PDF) als offene Rechnung ablegen. */
     public function inboxReceive(string $pdf): array {
         if (!$this->config->get('invoice_inbox', 'enabled', false)) throw new Problem('Rechnungseingang ist deaktiviert.', 404);
+        // Texterkennung merken, falls die Rechnung nicht erkannt wird: Vorlage anlegen und „Testen“ brauchen sie dann nicht erneut.
+        $log = new InboxLog($this->config->get('app', 'state_dir'));
+        if (is_dir($log->ordner()) || @mkdir($log->ordner(), 0700, true)) T2medInvoice::$ocrCacheOrdner = $log->ordner();
         try {
-            $invoice = T2medInvoice::fromPdf($pdf, $this->config->get('app', 'max_amount_cents'), $this->inboxLabels());
+            $invoice = $this->rechnungLesen($pdf);
         } catch (Problem $e) {
             // Grund und maskierte Beschriftungszeilen merken (ohne Namen, Daten, PDF), damit neue Vorlagen einstellbar sind.
             (new InboxLog($this->config->get('app', 'state_dir')))->add($e->getMessage(), T2medInvoice::$lastSource, T2medInvoice::overview(T2medInvoice::$lastText), $pdf);
@@ -559,12 +562,21 @@ final class App {
             throw $e;
         }
         T2medInvoice::$lastText = '';
+        @unlink($log->ordner() . '/cache-' . hash('sha256', $pdf) . '-ocr.txt');   // erkannt: nichts aufheben
         try {
             return $this->storeInvoice($invoice, $pdf);
         } catch (Problem $e) {
             (new InboxLog($this->config->get('app', 'state_dir')))->add($e->getMessage(), 'Rechnung ' . $invoice['number'], []);
             throw $e;
         }
+    }
+
+    /** T2med-Rechnung lesen: eigene Rechnungsvorlagen (Merkmal passt) zuerst, dann die eingebaute; zählt die Treffer der Vorlage. */
+    public function rechnungLesen(string $pdf): array {
+        $vorlagen = new Rechnungsvorlagen($this->db);
+        $invoice = T2medInvoice::fromPdf($pdf, $this->config->get('app', 'max_amount_cents'), $this->inboxLabels(), $vorlagen->fuerErkennung());
+        $vorlagen->treffer(T2medInvoice::$lastVorlage);
+        return $invoice;
     }
 
     /** Eigene Textschnipsel für die Rechnungserkennung. */
@@ -613,7 +625,7 @@ final class App {
         if (!$this->letter->enabled()) throw new Problem('Der Versand per Post ist ausgeschaltet (Kasse → Einstellungen → Letterxpress).', 409);
         [$pdf, $ocr] = PdfText::ensure($pdf);
         try {
-            $invoice = T2medInvoice::fromPdf($pdf, $this->config->get('app', 'max_amount_cents'), $this->inboxLabels());
+            $invoice = $this->rechnungLesen($pdf);
         } catch (Problem $e) {
             (new InboxLog($this->config->get('app', 'state_dir')))->add($e->getMessage(), 'Drucker vBriefversand', T2medInvoice::overview(T2medInvoice::$lastText));
             T2medInvoice::$lastText = '';

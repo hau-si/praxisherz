@@ -390,7 +390,7 @@ func (t *trayZustand) knopfGedrueckt(i int) {
 		hwnd, ordner := t.hwnd, t.ordner
 		go func() {
 			if cfg, err := loadConfig(filepath.Join(ordner, "client.json")); err == nil {
-				_ = openBrowser(cfg.ServerURL + "/")
+				_ = openBrowser(browserAdresse(cfg.ServerURL+"/", cfg))
 			}
 		}()
 		pShowWindow.Call(hwnd, swHide)
@@ -403,18 +403,24 @@ func (t *trayZustand) knopfGedrueckt(i int) {
 			err := os.WriteFile(filepath.Join(ordner, "anstoss", "drucker-pruefen"), nil, 0o664)
 			pPostMessageW.Call(hwnd, wmKnopfFertig, boolUintptr(err == nil), 1)
 		}()
-	case 2: // Protokoll
-		hwnd, ordner := t.hwnd, t.ordner
-		go func() { _ = exec.Command("notepad.exe", filepath.Join(ordner, "starter.log")).Start() }()
-		pShowWindow.Call(hwnd, swHide)
+	case 2: // Protokoll: das des Agents; fehlt es (Agent noch nie gelaufen), das eigene des Benutzers, sonst ein Hinweis.
+		datei := protokollDatei(t.ordner)
+		if datei == "" {
+			pMessageBoxW.Call(t.hwnd, uintptr(unsafe.Pointer(w16("Es gibt noch kein Protokoll. Der Praxisherz-Agent legt es an, sobald er läuft.\n\n"+
+				"Läuft er nicht, bitte das Paket von Praxisherz (Einrichtung → Arbeitsplätze) auf diesem PC erneut ausführen."))),
+				uintptr(unsafe.Pointer(w16("Protokoll"))), 0x40|0x10000|0x40000) // MB_ICONINFORMATION, MB_SETFOREGROUND, MB_TOPMOST
+			return
+		}
+		pShowWindow.Call(t.hwnd, swHide)
+		go func() { _ = exec.Command("notepad.exe", datei).Start() }()
 	case 3: // Alte Drucker entfernen – nur nach Rückfrage; der Agent prüft vor dem Löschen erneut, ob sie alt sind.
 		// Die Rückfrage selbst (MessageBox) ist bewusst modal: Das soll hier auf eine Antwort warten.
 		namen := t.ansicht.Entfernen
 		if len(namen) == 0 {
 			return
 		}
-		frage := "Diese Drucker zeigen auf Praxisherz, dort gibt es sie aber nicht mehr:\n\n• " + strings.Join(namen, "\n• ") +
-			"\n\nAusdrucke darauf kommen nirgends an. Jetzt von diesem PC entfernen?\n\nDie aktuellen Drucker von Praxisherz bleiben unverändert."
+		frage := "Diese Drucker stammen von Praxisherz, sind aber alt (frühere Adresse oder Warteschlange) oder doppelt:\n\n• " + strings.Join(namen, "\n• ") +
+			"\n\nSie werden nicht mehr gebraucht. Jetzt von diesem PC entfernen?\n\nDie aktuellen Drucker von Praxisherz bleiben unverändert."
 		t.frage = true
 		antwort, _, _ := pMessageBoxW.Call(t.hwnd, uintptr(unsafe.Pointer(w16(frage))), uintptr(unsafe.Pointer(w16("Alte Drucker entfernen"))),
 			0x4|0x20|0x100|0x10000|0x40000) // MB_YESNO, MB_ICONQUESTION, MB_DEFBUTTON2, MB_SETFOREGROUND, MB_TOPMOST

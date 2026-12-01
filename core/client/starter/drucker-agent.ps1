@@ -18,6 +18,7 @@ $hosts = @(); $ips = @(); $perIp = $false
 if ($list.Count) {
     $servername = ([Uri]$list[0].url).Host
     $hosts = @($servername.ToLower())
+    if ($servername -notmatch '^[\d.]+$' -and $servername.Contains('.')) { $hosts += $servername.Split('.')[0].ToLower() }   # Kurzname
     try { $ips = @([System.Net.Dns]::GetHostAddresses($servername) | Sort-Object { $_.AddressFamily -ne 'InterNetwork' }) } catch { }
     if (!$ips.Count -and $ServerIp -match '^\d{1,3}(\.\d{1,3}){3}$') {
         try { $ips = @([System.Net.IPAddress]::Parse($ServerIp)) } catch { }
@@ -27,6 +28,7 @@ if ($list.Count) {
         }
     }
     $hosts += @($ips | ForEach-Object { ($_.IPAddressToString -replace '%.*$', '').ToLower() })
+    if ($ServerIp -match '^\d{1,3}(\.\d{1,3}){3}$') { $hosts += $ServerIp }
 }
 # Passt: Der Anschluss zeigt auf dieselbe Warteschlange dieses Servers, mit Namen oder IP-Adresse (z. B. früher von Hand mit
 # http://<IP>:631/printers/vKasse eingerichtet). Solche Drucker funktionieren und bleiben unverändert.
@@ -44,7 +46,13 @@ function Alte {
     @(Get-Printer -ErrorAction SilentlyContinue | Where-Object {
         if ($_.PortName -notmatch '^(?i)(https?|ipp)://(?:\[([^\]]+)\]|([^/:\[]+))(:\d+)?/printers/([^/?#]+)') { return $false }
         $h = $(if ($Matches[2]) { $Matches[2] } else { $Matches[3] }).ToLower(); $q = [Uri]::UnescapeDataString($Matches[5]).ToLower()
-        ($hosts -contains $h) -and ($queues -notcontains $q) -and ($namen -notcontains $_.Name.ToLower())
+        $port = $Matches[4]
+        if ($namen -contains $_.Name.ToLower()) { return $false }   # die eingerichteten Drucker selbst nie
+        # Zeigt auf diesen Server (Name, Kurzname oder IP): Warteschlange gibt es nicht mehr, oder es ist eine Kopie eines
+        # eingerichteten Druckers unter anderem Namen (z. B. „vKasse (Kopie 1)“ oder früher von Hand mit der IP angelegt).
+        if ($hosts -contains $h) { return $true }
+        # Frühere Adresse des Servers (anderer Name oder andere IP): CUPS-Anschluss 631 mit einer Warteschlange von Praxisherz.
+        ($port -eq ':631') -and ($queues -contains $q)
     } | ForEach-Object { $_.Name })
 }
 
@@ -55,14 +63,18 @@ if ($Modus -eq 'alt') {
     exit 0
 }
 if ($Modus -eq 'entfernen') {
-    $wunschRoh = Get-Content -Raw $Entfernen | ConvertFrom-Json
+    # UTF-8 ausdrücklich: Windows PowerShell 5.1 liest Dateien ohne BOM sonst als ANSI, dann passen Namen mit Umlauten nicht.
+    $wunschRoh = Get-Content -Raw -Encoding UTF8 $Entfernen | ConvertFrom-Json
     $wunsch = @($wunschRoh)
     $ziel = @(Alte | Where-Object { $wunsch -contains $_ })
     $weg = @(); $nicht = @(); $grund = ''
     if ($ziel.Count) {
         # Wie install-drucker.ps1 (manuell bewährt, siehe auch „Gelöst“ in AGENTS.md): Spooler vorher neu starten, sonst
         # hängt das Entfernen oft bei einem feststeckenden Druckauftrag oder ungültigen Handle ("Das Handle ist ungültig").
-        Restart-Service Spooler -Force -ErrorAction SilentlyContinue
+        # Mit Frist: Ein hängender Druckspooler darf das Entfernen nicht endlos aufhalten (dann den Dienstprozess beenden).
+        $neu = Start-Job -ScriptBlock { Restart-Service Spooler -Force -ErrorAction Stop }
+        if (!(Wait-Job $neu -Timeout 40)) { Stop-Job $neu -ErrorAction SilentlyContinue; Stop-Process -Name spoolsv -Force -ErrorAction SilentlyContinue; Start-Sleep 2; Start-Service Spooler -ErrorAction SilentlyContinue }
+        Remove-Job $neu -Force -ErrorAction SilentlyContinue
         try { (Get-Service Spooler).WaitForStatus('Running', '00:00:30') } catch { }
         Start-Sleep 3
     }
@@ -70,10 +82,13 @@ if ($Modus -eq 'entfernen') {
         $port = (Get-Printer -Name $name -ErrorAction SilentlyContinue).PortName
         # Je Drucker in einem eigenen Hintergrundauftrag mit eigener Frist: Hängt ausgerechnet dieser eine (z. B. noch ein
         # Druckauftrag in seiner Warteschlange), sollen die übrigen trotzdem entfernt werden, statt dass alles stehen bleibt.
-        $job = Start-Job -ScriptBlock { param($n) Remove-Printer -Name $n -ErrorAction Stop } -ArgumentList $name
+        # Erst wartende Druckaufträge löschen (sonst lehnt Windows das Entfernen oft ab); die Meldung von Windows kommt zurück.
+        $job = Start-Job -ScriptBlock { param($n)
+            Get-PrintJob -PrinterName $n -ErrorAction SilentlyContinue | Remove-PrintJob -ErrorAction SilentlyContinue
+            try { Remove-Printer -Name $n -ErrorAction Stop; '' } catch { $_.Exception.Message } } -ArgumentList $name
         if (Wait-Job $job -Timeout 20) {
-            Receive-Job $job -ErrorAction SilentlyContinue | Out-Null
-            if (!(Get-Printer -Name $name -ErrorAction SilentlyContinue)) { $weg += $name } else { $nicht += $name; if (!$grund) { $grund = 'ließ sich nicht entfernen' } }
+            $meldung = [string](@(Receive-Job $job -ErrorAction SilentlyContinue) -join ' ')
+            if (!(Get-Printer -Name $name -ErrorAction SilentlyContinue)) { $weg += $name } else { $nicht += $name; if (!$grund) { $grund = $(if ($meldung.Trim()) { $meldung } else { 'ließ sich nicht entfernen' }) } }
         } else {
             Stop-Job $job -ErrorAction SilentlyContinue
             $nicht += $name
@@ -84,12 +99,12 @@ if ($Modus -eq 'entfernen') {
     }
     $text = 'Alte Drucker entfernt: ' + $(if ($weg.Count) { $weg -join ', ' } else { 'keine' })
     if ($nicht.Count) { $text += '; nicht entfernt: ' + ($nicht -join ', ') + '. Windows meldet: ' + (($grund -replace '\s+', ' ').Trim()) }
-    if ($text.Length -gt 280) { $text = $text.Substring(0, 280) }
+    if ($text.Length -gt 400) { $text = $text.Substring(0, 400) }
     Write-Output $text
     if ($nicht.Count) { exit 1 }
     exit 0
 }
-$fehlt = @(); $alt = @(); $ok = 0; $grund = ''
+$fehlt = @(); $alt = @(); $neu = @(); $ok = 0; $grund = ''
 # Erreichbarkeit vorab prüfen (als SYSTEM gelten dieselbe Namensauflösung und Firewall wie für alle Benutzer).
 $erreichbar = ''
 if ($list.Count) {
@@ -113,11 +128,17 @@ if ($list.Count) {
 # Anders als am Bildschirm hat der Agent nur 3 Minuten: Jeder Schritt, der bei einem festhängenden Druckspooler ewig warten
 # kann, läuft daher in einem eigenen Hintergrundauftrag mit Frist (MitFrist), und die Gesamtzeit ist begrenzt.
 $uhr = [Diagnostics.Stopwatch]::StartNew()
+# Meldung von Windows ohne den immer gleichen Nachsatz, dafür mit dem Fehlercode (z. B. HRESULT 0x8007007b), der den Grund genau nennt.
+function FehlerText($e) {
+    $m = ([string]$e.Exception.Message -replace '\s*(Weitere Informationen finden Sie in den Fehlerdetails|For more information, see the error details)\.?', '').Trim()
+    if ([string]$e.FullyQualifiedErrorId -match '(HRESULT 0x[0-9a-fA-F]{8})') { $m += ' (' + $Matches[1] + ')' }
+    $m
+}
 function MitFrist([scriptblock]$Block, [object[]]$Argumente = @(), [int]$Sekunden = 25) {
     $script:fristFehler = ''
     $job = if ($Argumente.Count) { Start-Job -ScriptBlock $Block -ArgumentList $Argumente } else { Start-Job -ScriptBlock $Block }
     if (Wait-Job $job -Timeout $Sekunden) {
-        try { $r = Receive-Job $job -ErrorAction Stop } catch { $script:fristFehler = $_.Exception.Message; $r = $null }
+        try { $r = Receive-Job $job -ErrorAction Stop } catch { $script:fristFehler = (FehlerText $_); $r = $null }
         Remove-Job $job -Force -ErrorAction SilentlyContinue
         return $r
     }
@@ -135,6 +156,26 @@ function SpoolerNeu {
     }
     try { (Get-Service Spooler).WaitForStatus('Running', '00:00:30') } catch { }
     Start-Sleep 3
+}
+# Antwortet der Druckserver unter dieser Adresse? Jede HTTP-Antwort zählt (auch ein Fehlerstatus), nur keine Verbindung nicht.
+function Antwortet([string]$url) {
+    try { Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop | Out-Null; return $true }
+    catch { return [bool]$_.Exception.Response }
+}
+# Drucker anlegen wie install-drucker.ps1: Anschluss (http://…), kurz warten, Drucker mit dem IPP-Klassentreiber; mehrere Versuche.
+function Anlegen($d, [int]$Versuche = 2) {
+    for ($i = 1; $i -le $Versuche -and !(Get-Printer -Name $d.name -ErrorAction SilentlyContinue); $i++) {
+        if ($i -gt 1 -and $uhr.Elapsed.TotalSeconds -gt 110) { break }   # Agent bricht nach 3 Minuten ab
+        if (!(Get-PrinterPort -Name $d.url -ErrorAction SilentlyContinue)) {
+            MitFrist { param($u) Add-PrinterPort -Name $u -ErrorAction Stop } @($d.url) | Out-Null
+            if ($script:fristFehler -and !$script:grund) { $script:grund = 'Anschluss: ' + $script:fristFehler }
+            Start-Sleep 3
+        }
+        MitFrist { param($n, $u) Add-Printer -Name $n -DriverName 'Microsoft IPP Class Driver' -PortName $u -ErrorAction Stop } @($d.name, $d.url) -Sekunden 40 | Out-Null
+        if ($script:fristFehler -and !$script:grund) { $script:grund = 'Drucker: ' + $script:fristFehler }
+        if ($script:fristFehler -like 'Zeitüberschreitung*') { SpoolerNeu }
+    }
+    [bool](Get-Printer -Name $d.name -ErrorAction SilentlyContinue)
 }
 $todo = @($list | Where-Object { $p = Get-Printer -Name $_.name -ErrorAction SilentlyContinue; !$p -or !(Passt $p.PortName $_) })
 $ok = $list.Count - $todo.Count
@@ -159,35 +200,36 @@ foreach ($d in $todo) {
     }
     $p = Get-Printer -Name $d.name -ErrorAction SilentlyContinue
     if ($p) {
-        # Vorhanden mit anderer Adresse (z. B. früher von Hand mit der IP eingerichtet): nur umstellen, nie löschen.
+        # Vorhanden mit anderer Adresse (z. B. früher von Hand mit der IP eingerichtet): zuerst nur umstellen.
         for ($i = 1; $i -le 2 -and !(Passt (Get-Printer -Name $d.name -ErrorAction SilentlyContinue).PortName $d); $i++) {
             MitFrist { param($n, $u) Set-Printer -Name ([string]$n) -PortName ([string]$u) -ErrorAction Stop } @($d.name, $d.url) | Out-Null
             if ($script:fristFehler -and !$grund) { $grund = 'Umstellen: ' + $script:fristFehler }
             if ($script:fristFehler -like 'Zeitüberschreitung*') { SpoolerNeu }
         }
-        if (Passt (Get-Printer -Name $d.name -ErrorAction SilentlyContinue).PortName $d) { $ok++ } else { $alt += $d.name }
+        if (Passt (Get-Printer -Name $d.name -ErrorAction SilentlyContinue).PortName $d) { $ok++; continue }
+        # Umstellen scheiterte: wie das manuelle Skript (install-drucker.ps1) löschen und neu anlegen (Entscheidung des Nutzers vom
+        # 30.11.2026), aber nur, wenn der Server unter der neuen Adresse antwortet; sonst bliebe am Ende gar kein Drucker.
+        if ($uhr.Elapsed.TotalSeconds -gt 110) { $alt += $d.name; if (!$grund) { $grund = 'Zeit reicht nicht für alle Drucker, nächster Versuch folgt' }; continue }
+        if (!(Antwortet $d.url)) { $alt += $d.name; if (!$grund) { $grund = 'Adresse ' + $d.url + ' antwortet nicht' }; continue }
+        MitFrist { param($n)
+            Get-PrintJob -PrinterName $n -ErrorAction SilentlyContinue | Remove-PrintJob -ErrorAction SilentlyContinue
+            Remove-Printer -Name $n -ErrorAction Stop } @($d.name) -Sekunden 30 | Out-Null
+        if (Get-Printer -Name $d.name -ErrorAction SilentlyContinue) { $alt += $d.name; if ($script:fristFehler -and !$grund) { $grund = 'Entfernen: ' + $script:fristFehler }; continue }
+        Start-Sleep 2
+        if (Anlegen $d 4) { $ok++; $neu += $d.name } else { $fehlt += $d.name }
         continue
     }
-    for ($i = 1; $i -le 2 -and !(Get-Printer -Name $d.name -ErrorAction SilentlyContinue); $i++) {
-        if (!(Get-PrinterPort -Name $d.url -ErrorAction SilentlyContinue)) {
-            MitFrist { param($u) Add-PrinterPort -Name $u -ErrorAction Stop } @($d.url) | Out-Null
-            if ($script:fristFehler -and !$grund) { $grund = 'Anschluss: ' + $script:fristFehler }
-            Start-Sleep 3
-        }
-        MitFrist { param($n, $u) Add-Printer -Name $n -DriverName 'Microsoft IPP Class Driver' -PortName $u -ErrorAction Stop } @($d.name, $d.url) -Sekunden 40 | Out-Null
-        if ($script:fristFehler -and !$grund) { $grund = 'Drucker: ' + $script:fristFehler }
-        if ($script:fristFehler -like 'Zeitüberschreitung*') { SpoolerNeu }
-    }
-    if (Get-Printer -Name $d.name -ErrorAction SilentlyContinue) { $ok++ } else { $fehlt += $d.name }
+    if (Anlegen $d) { $ok++ } else { $fehlt += $d.name }
 }
 $text = 'Drucker: ' + $ok + ' von ' + $list.Count + ' eingerichtet'
 if ($perIp) { $text += ' (Servername am PC unbekannt, Drucker über die IP-Adresse ' + $ServerIp + ')' }
+if ($neu.Count) { $text += '; neu angelegt (alte Fassung entfernt): ' + ($neu -join ', ') }
 if ($alt.Count) { $text += '; unverändert mit alter Adresse: ' + ($alt -join ', ') }
 if ($fehlt.Count -or $alt.Count) {
     if ($fehlt.Count) { $text += '; fehlen: ' + ($fehlt -join ', ') }
     if ($erreichbar) { $text += '. ' + $erreichbar }
     if ($grund) { $text += '. Windows meldet: ' + (($grund -replace '\s+', ' ').Trim()) }
-    if ($text.Length -gt 280) { $text = $text.Substring(0, 280) }
+    if ($text.Length -gt 400) { $text = $text.Substring(0, 400) }
     Write-Output $text
     if ($fehlt.Count) { exit 1 }
     exit 0

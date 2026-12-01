@@ -85,7 +85,7 @@ final class Ansicht {
         return $o . self::knopf($csrfFeld, 'vorgang-loeschen', (int)$v['id'], 'Löschen', 'danger small', 'Diesen Vorgang endgültig löschen?');
     }
 
-    public static function seite(string $route, string $csrf, array $vorgaenge, array $vorlagen, bool $darfVorgang, bool $darfVorlage, ?string $meldung, ?string $fehler, ?array $bearbeite = null, ?array $pad = null, array $pads = [], ?array $aktuell = null): string {
+    public static function seite(string $route, string $csrf, array $vorgaenge, array $vorlagen, bool $darfVorgang, bool $darfVorlage, ?string $meldung, ?string $fehler, ?array $bearbeite = null, ?array $pad = null, array $pads = [], ?array $aktuell = null, string $platz = ''): string {
         $h = 'sg_h';
         $csrfFeld = '<input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '">';
         $admin = $pad !== null;
@@ -184,8 +184,10 @@ final class Ansicht {
             $padOpt = '';
             $aktivePads = array_values(array_filter($pads, fn($p) => (int)$p['aktiv']));
             if (count($aktivePads) > 1) {
+                // Vorwahl: das Pad, dessen Arbeitsplatz wie dieser PC heißt (Praxisherz-Agent), sonst im Browser das zuletzt gewählte (app.js).
+                $hier = array_values(array_filter($aktivePads, fn($p) => $platz !== '' && mb_strtolower(trim((string)$p['arbeitsplatz'])) === mb_strtolower(trim($platz))));
                 $padOpt = '<label for="n-pad">Pad (Arbeitsplatz)</label><select id="n-pad" name="pad_id" required><option value="">Bitte wählen</option>';
-                foreach ($aktivePads as $p) $padOpt .= '<option value="' . (int)$p['id'] . '">' . $h($p['name'] . ($p['arbeitsplatz'] !== '' ? ' (' . $p['arbeitsplatz'] . ')' : '')) . '</option>';
+                foreach ($aktivePads as $p) $padOpt .= '<option value="' . (int)$p['id'] . '"' . (count($hier) === 1 && (int)$hier[0]['id'] === (int)$p['id'] ? ' selected' : '') . '>' . $h($p['name'] . ($p['arbeitsplatz'] !== '' ? ' (' . $p['arbeitsplatz'] . ')' : '')) . '</option>';
                 $padOpt .= '</select>';
             }
             $rechts .= '<section class="card"><h2>Dokument wählen</h2>';
@@ -193,6 +195,7 @@ final class Ansicht {
                 $rechts .= '<p class="muted">Es gibt keine aktive Vorlage. Bitte unter Einstellungen eine Vorlage anlegen oder aktivieren.</p>';
             } else {
                 $rechts .= '<form method="post" class="us-form" id="n-form" autocomplete="off">' . $csrfFeld . '<input type="hidden" name="aktion" value="neu"><input type="hidden" name="kontext" id="n-kontext" value=""><input type="hidden" name="leistungen_json" id="n-leistungen" value=""><input type="hidden" name="quelle" id="n-quelle" value=""><input type="hidden" name="quelle_ref" id="n-quelle-ref" value="">'
+                    . '<div id="n-wahl" class="us-wahl" hidden><p><strong>Für diese Leistungen sind mehrere Vorlagen hinterlegt.</strong> Welche soll ans Pad?</p><div class="us-wahl-knoepfe"></div></div>'
                     . $werkzeug . '<div class="us-dokliste" role="radiogroup" aria-label="Dokument">' . $opt . '</div><p class="muted" id="dok-leer" hidden>Keine passende Vorlage.</p>'
                     . $padOpt
                     . '<div id="n-liste" class="us-liste" hidden><strong>Leistungen aus der Kasse</strong><ul id="n-liste-eintraege"></ul><p class="muted" id="n-liste-summe"></p></div>'

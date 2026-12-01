@@ -1,5 +1,25 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.28
+
+- **Text im Fax markierbar** (Wunsch des Nutzers): Die Texterkennung legt die erkannte Schrift jetzt unsichtbar über die Seiten (durchsuchbare PDF). Das Fax sieht unverändert aus; Text lässt sich markieren, kopieren und mit Strg+F suchen. Ein Lauf je Seite liefert Text und Textebene (Tesseract `textonly_pdf`), qpdf legt sie über das Fax (`Fax::textebeneEinfuegen`); hat die PDF schon Text, kommt keine zweite Ebene dazu. Gilt für neu empfangene Faxe.
+- **Ablage im Netzwerkordner erst, wenn alles fertig ist** (Wunsch des Nutzers): Ist die Texterkennung an, legt das Modul ein Fax erst ab, wenn Drehen und Texterkennung abgeschlossen sind – auch wenn das Drehen ausgeschaltet ist. Hängt die Erkennung, nach 2 Stunden trotzdem (mit Eintrag im Protokoll; bisher nach 15 Minuten). Die Ablage selbst schreibt wie bisher erst unter einem Zwischennamen (`.part`) und benennt danach um.
+- Neues Paket `poppler-utils` (Prüfung auf vorhandenen Text).
+- Mit Tests geprüft (echtes Ghostscript, Tesseract, qpdf und pdftotext, erfundenes Fax). **Nicht auf der VM und nicht mit echten Faxen geprüft.**
+
+## 0.1.0-beta.27
+
+- Drehen falsch herum empfangener Seiten (beta.26) funktioniert jetzt auch unter Ubuntu 26.04: Die Zwischendatei von qpdf endet auf `.pdf`, sonst verweigert der AppArmor-Schutz von qpdf das Schreiben. Meldungen im Protokoll nennen die erkannte Richtung bzw. den Grund, wenn das Drehen scheitert.
+- Fehlerbericht nennt die Gründe der neuen Wiederholungen im Modul Telefon (ab 0.1.0-beta.48): „Verbindung abgebrochen“ und „Übertragung gestört“. Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.26
+
+- **Falsch herum empfangene Seiten werden gedreht** (Wunsch des Nutzers): Die Texterkennung prüft jede Seite eines empfangenen Faxes auf ihre Richtung (Tesseract-Richtungserkennung) und dreht quer oder kopfüber liegende Seiten in der Fax-PDF selbst richtig herum (qpdf). Danach wird der Text der gedrehten Seiten gelesen. Seiten ohne genug Text oder mit unsicherer Erkennung bleiben, wie sie sind. Aufbewahrungsfrist und Dateirechte ändern sich nicht.
+- Schalter unter Einstellungen → Texterkennung („Quer oder kopfüber empfangene Seiten dabei richtig herum drehen“, an als Vorgabe).
+- Die Ablage im Netzwerkordner wartet bis zu 15 Minuten auf die Texterkennung, damit dort schon die gedrehte Fassung landet.
+- Neue Pakete `tesseract-ocr-osd` und `qpdf` (AppArmor-Ergänzung für `qpdf`).
+- Mit Tests geprüft (echtes Ghostscript, Tesseract und qpdf, erfundenes Fax), nicht auf der VM und nicht mit echten Faxen.
+
 ## 0.1.0-beta.25
 
 - Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.

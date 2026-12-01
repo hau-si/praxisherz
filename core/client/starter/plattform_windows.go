@@ -129,7 +129,11 @@ func (w *windowsPlattform) druckerSkript(liste []Drucker, extra ...string) (stri
 	}
 	args := append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", skript, "-Liste", datei}, extra...)
 	if cfg, err := loadConfig(filepath.Join(w.ordner, "client.json")); err == nil {
-		if ip := serverIPv4(cfg.ServerURL); ip != "" {
+		ip := serverIPv4(cfg.ServerURL)
+		if ip == "" && len(cfg.ServerIPs) > 0 {
+			ip = cfg.ServerIPs[0] // Servername an diesem PC unbekannt: Adresse aus Praxisherz
+		}
+		if ip != "" {
 			args = append(args, "-ServerIp", ip)
 		}
 	}
@@ -219,4 +223,14 @@ func aufgabeSichern() error {
 		return fmt.Errorf("geplante Aufgabe: %v %s", err, strings.TrimSpace(strings.ToValidUTF8(string(out), "?")))
 	}
 	return nil
+}
+
+// protokollZeigen öffnet das Protokoll im Editor (Aufruf „--protokoll“; das Statusfenster hat dafür einen eigenen Knopf).
+func protokollZeigen(ordner string) string {
+	datei := protokollDatei(ordner)
+	if datei == "" {
+		return "Es gibt noch kein Protokoll."
+	}
+	_ = exec.Command("notepad.exe", datei).Start()
+	return ""
 }

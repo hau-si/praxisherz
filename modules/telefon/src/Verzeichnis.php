@@ -256,6 +256,61 @@ final class Verzeichnis {
         return count($z) === 1 ? self::mitTelefonen($z)[0] : null;
     }
 
+    /** Alle Patienten zu einer Nummer (gemeinsame Festnetznummern ergeben mehrere Treffer, wie in der Middleware von Kienzlefon-T2med). */
+    public static function alleNachNummer(string $nummer, int $max = 10): array {
+        $db = self::db();
+        $k = $db ? self::schluessel($nummer, self::einstellungen()['ortsvorwahl']) : null;
+        if ($k === null) return [];
+        $st = $db->prepare('SELECT DISTINCT p.* FROM patienten p JOIN telefone t ON t.rid = p.rid WHERE t.schluessel = ? ORDER BY p.nachname, p.vorname LIMIT ' . max(1, min(50, $max)));
+        $st->execute([$k]);
+        return self::mitTelefonen($st->fetchAll());
+    }
+
+    /** Geburtsdatum aus der Spracherkennung („12.05.1985“, „12. Mai 1985“, „1985-05-12“) als JJJJ-MM-TT, sonst ''. */
+    public static function datum(string $text): string {
+        $t = mb_strtolower(trim($text));
+        $monate = ['januar' => 1, 'jänner' => 1, 'februar' => 2, 'märz' => 3, 'maerz' => 3, 'april' => 4, 'mai' => 5, 'juni' => 6, 'juli' => 7, 'august' => 8,
+            'september' => 9, 'oktober' => 10, 'november' => 11, 'dezember' => 12];
+        if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})/', $t, $m)) [$j, $mo, $d] = [(int)$m[1], (int)$m[2], (int)$m[3]];
+        elseif (preg_match('/(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/', $t, $m)) [$d, $mo, $j] = [(int)$m[1], (int)$m[2], (int)$m[3]];
+        elseif (preg_match('/(\d{1,2})\.?\s+([a-zäöü]+)\s+(\d{4})/u', $t, $m) && isset($monate[$m[2]])) [$d, $mo, $j] = [(int)$m[1], $monate[$m[2]], (int)$m[3]];
+        else return '';
+        return checkdate($mo, $d, $j) ? sprintf('%04d-%02d-%02d', $j, $mo, $d) : '';
+    }
+
+    /**
+     * Passende Patienten zu einem Anliegen: über die Nummern (Rückruf- und Anrufernummer, alle Treffer) und über Vor-/Nachname,
+     * mit Geburtsdatum genauer. Nur das lokale Verzeichnis, keine Abfrage an T2med. Je Treffer `gruende` (nummer, name, geburt)
+     * und `sicher` (zwei Merkmale passen). Beste zuerst; reine Namenstreffer nur, wenn nichts Besseres da ist.
+     */
+    public static function passende(array $nummern, string $vorname, string $nachname, string $geburt, int $max = 8): array {
+        if (!self::db()) return [];
+        $treffer = [];
+        $merken = static function (array $p, string $grund) use (&$treffer): void {
+            $treffer[$p['rid']] ??= $p + ['gruende' => []];
+            $treffer[$p['rid']]['gruende'][$grund] = true;
+        };
+        foreach (array_unique(array_filter(array_map('trim', $nummern))) as $n) foreach (self::alleNachNummer($n) as $p) $merken($p, 'nummer');
+        $geb = self::datum($geburt);
+        $vorname = trim($vorname);
+        $nachname = trim($nachname);
+        // Namenstreffer: Vor- und Nachname; falsch verstandener Nachname: Vorname + Geburtsdatum.
+        if ($nachname !== '') foreach (self::suchen(trim("$vorname $nachname"), 30) as $p) $merken($p, 'name');
+        if ($geb !== '' && ($vorname !== '' || $nachname !== '')) foreach (self::suchen($vorname !== '' ? $vorname : $nachname, 50) as $p) if ($p['geburt'] === $geb) $merken($p, 'name');
+        foreach ($treffer as &$p) {
+            if ($geb !== '' && $p['geburt'] === $geb) $p['gruende']['geburt'] = true;
+            $g = $p['gruende'];
+            $p['punkte'] = (isset($g['nummer']) ? 2 : 0) + (isset($g['name']) ? 2 : 0) + (isset($g['geburt']) ? 3 : 0);
+            $p['sicher'] = count($g) >= 2;
+            $p['gruende'] = array_keys($g);
+        }
+        unset($p);
+        $liste = array_values($treffer);
+        usort($liste, fn($a, $b) => [$b['punkte'], $a['nachname'], $a['vorname']] <=> [$a['punkte'], $b['nachname'], $b['vorname']]);
+        if ($liste && $liste[0]['punkte'] > 2) $liste = array_values(array_filter($liste, fn($p) => $p['punkte'] > 2));
+        return array_slice($liste, 0, $max);
+    }
+
     /** Anzeigename „Nachname, Vorname“. */
     public static function name(array $p): string {
         return trim($p['nachname'] . ($p['vorname'] !== '' ? ', ' . $p['vorname'] : ''), ', ') ?: 'Patient';

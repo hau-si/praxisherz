@@ -1,0 +1,11 @@
+# Praxisherz, Modul homepage: jede Minute Online-Anfragen abholen (ohne eingeschaltete Online-Anfrage endet der Lauf sofort).
+[Unit]
+Description=Praxisherz Modul homepage (Online-Anfragen jede Minute abholen)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=60s
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

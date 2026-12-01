@@ -80,12 +80,62 @@ class T2med {
         return $a['body'];
     }
 
+    public const KONTEXT = 'https://fhir.t2med.de/identifier/kontext';
+
+    /**
+     * Patient zum Kontext eines Aufrufs aus T2med (Akte, aus der die Mitarbeiterin „Akteneintrag aus Telefon“ geklickt hat).
+     * @return array{id:string,nummer:string,vorname:string,nachname:string,geburt:string,telefone:list<string>}
+     */
+    public function patientZumKontext(string $basis, string $kontext, string $token): array {
+        if (!preg_match('/^[A-Za-z0-9._-]{1,128}$/D', $kontext)) throw new \InvalidArgumentException('Ungültiger T2med-Kontext.');
+        $a = $this->senden(rtrim($basis, '/') . '/Patient?' . http_build_query(['identifier' => self::KONTEXT . '|' . $kontext]), $token);
+        if ($a['status'] === 401 || $a['status'] === 403) throw new \RuntimeException('T2med lehnt den Zugriff ab (HTTP ' . $a['status'] . '). Bitte frisch aus der Patientenakte aufrufen; den API-Schlüssel unter Einrichtung → T2med prüfen.');
+        if ($a['status'] !== 200 || !is_array($a['body'])) throw new \RuntimeException('Der Patient ließ sich nicht aus T2med lesen (HTTP ' . $a['status'] . ').');
+        $b = $a['body'];
+        $liste = self::patienten(($b['resourceType'] ?? '') === 'Patient' ? ['entry' => [['resource' => $b]]] : $b);
+        if (count($liste) !== 1) throw new \RuntimeException('Der Patient in T2med ist nicht eindeutig. Bitte die Akte neu öffnen und erneut aufrufen.');
+        return $liste[0];
+    }
+
+    /** Akteneintrag als Freitext mit Kürzel (Transaktion mit Observation, wie Kasse und Signatur; nur dokumentierte Funktionen). */
+    public static function eintragRessource(string $kontext, string $kuerzel, string $text, int $zeit): array {
+        return ['resourceType' => 'Bundle', 'type' => 'transaction', 'entry' => [['request' => ['method' => 'POST', 'url' => 'Observation'], 'resource' => [
+            'resourceType' => 'Observation', 'meta' => ['profile' => ['https://fhir.t2med.de/StructureDefinition/FhirApiObservationFreitext|1.0.0']],
+            'identifier' => [['system' => self::KONTEXT, 'value' => $kontext]],
+            'extension' => [['url' => 'https://fhir.t2med.de/StructureDefinition/FhirApiFreitextKuerzel', 'valueString' => $kuerzel]],
+            'status' => 'final', 'effectiveDateTime' => date(DATE_ATOM, $zeit), 'valueString' => mb_substr($text, 0, 4000)]]]];
+    }
+
+    public function eintragSchreiben(string $basis, string $kontext, string $token, string $kuerzel, string $text, int $zeit): void {
+        $a = $this->senden(rtrim($basis, '/'), $token, 'POST', self::eintragRessource($kontext, $kuerzel, $text, $zeit), '');
+        $b = $a['body'];
+        $antwort = is_array($b) && ($b['resourceType'] ?? '') === 'Bundle' ? ($b['entry'][0]['response'] ?? null) : null;
+        $status = $a['status'] >= 200 && $a['status'] < 300 && is_array($antwort) ? (int)($antwort['status'] ?? 0) : $a['status'];
+        $outcome = is_array($antwort) ? ($antwort['outcome'] ?? null) : $b;
+        $fehler = '';
+        if (is_array($outcome) && ($outcome['resourceType'] ?? '') === 'OperationOutcome') {
+            foreach ((array)($outcome['issue'] ?? []) as $i) {
+                if (!is_array($i) || !in_array($i['severity'] ?? '', ['fatal', 'error'], true)) continue;
+                $fehler = mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', (string)($i['details']['text'] ?? $i['diagnostics'] ?? 'Fehler'))), 0, 160);
+                break;
+            }
+        }
+        if ($status >= 200 && $status < 300 && $fehler === '') return;
+        throw new \RuntimeException(match (true) {
+            $status === 401, $status === 403 => 'T2med lehnt den Akteneintrag ab (Aufruf älter als 4 Stunden oder API-Schlüssel falsch). Bitte die Akte frisch öffnen und erneut aufrufen.',
+            default => 'T2med hat den Akteneintrag nicht angenommen (HTTP ' . $status . ($fehler !== '' ? ': ' . $fehler : '') . ').',
+        });
+    }
+
     /** @return array{status:int,body:mixed} */
-    protected function anfrage(string $url, string $token): array {
+    protected function anfrage(string $url, string $token): array { return $this->senden($url, $token); }
+
+    /** @return array{status:int,body:mixed} */
+    protected function senden(string $url, string $token, string $methode = 'GET', ?array $koerper = null, string $profil = 'https://fhir.t2med.de/StructureDefinition/FhirApiPatient|1.0.0'): array {
         $key = (string)($this->v['api_key'] ?? '');
         if ($key === '') throw new \RuntimeException(self::OHNE_SCHLUESSEL);
-        $kopf = ['Accept: application/fhir+json', 'Authorization: Bearer ' . $token, 'X-API-Key: ' . $key, 'X-FHIR-Profile: https://fhir.t2med.de/StructureDefinition/FhirApiPatient|1.0.0',
-            'X-TreatWarningAsError: true', 'User-Agent: kienzle-telefon'];
+        $kopf = array_merge(['Accept: application/fhir+json', 'Authorization: Bearer ' . $token, 'X-API-Key: ' . $key], $profil !== '' ? ['X-FHIR-Profile: ' . $profil] : [],
+            ['X-TreatWarningAsError: true', 'User-Agent: kienzle-telefon'], $koerper !== null ? ['Content-Type: application/fhir+json', 'Prefer: return=OperationOutcome'] : []);
         $roh = ''; $zuGross = false;
         $curl = curl_init($url);
         $opt = [CURLOPT_HTTPHEADER => $kopf, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 30, CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
@@ -94,6 +144,7 @@ class T2med {
                 if (strlen($roh) + strlen($c) > 16 * 1024 * 1024) { $zuGross = true; return 0; }
                 $roh .= $c; return strlen($c);
             }];
+        if ($koerper !== null) $opt += [CURLOPT_CUSTOMREQUEST => $methode, CURLOPT_POSTFIELDS => (string)json_encode($koerper, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)];
         if ($this->caDatei !== '') $opt[CURLOPT_CAINFO] = $this->caDatei;
         if (!empty($this->v['pin']) && $this->caDatei !== '') {
             $opt[CURLOPT_PINNEDPUBLICKEY] = self::pin($this->caDatei);

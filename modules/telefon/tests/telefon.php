@@ -115,7 +115,10 @@ check($rc === 0, 'Kienzlefon verschlüsselt: ' . implode("\n", $aus));
 check(!str_contains((string)file_get_contents("$dir/daten/kienzlefon/vorgaenge/20261126_091400_000001.json.enc"), 'Mustermann'), 'Vorgang verschlüsselt abgelegt');
 $l = Vorgaenge::liste($k);
 check(count($l) === 2 && $l[0]['id'] === '20261126_101500_000002' && $l[1]['daten']['nachname'] === 'Mustermann' && $l[1]['typ'] === 'rezeptbestellung', 'Vorgänge entschlüsselt');
-$html = Ansicht::vorgaenge($l, 'offen', 2, $k->csrf(), null, null);
+// Startseite (Entwurf A) zeigt rechts ein Anliegen; für die Tests jedes Anliegen einzeln darstellen und zusammensetzen.
+$alle = static fn(array $l, string $bereich, string $csrf, array $sms = []) => implode('', array_map(fn($v) => Ansicht::start($l, $bereich, ['neu' => 0, 'bearbeitung' => 0], $v,
+    ['csrf' => $csrf, 'sms' => $sms, 'ich' => 'admin', 'waehlen' => false], null, null), $l ?: [null]));
+$html = $alle($l, 'neu', $k->csrf());
 check(str_contains($html, 'Max Mustermann') && str_contains($html, 'Ibuprofen 400<br />') && str_contains($html, 'Rezept') && str_contains($html, '26.11.2026, 09:14 Uhr')
     && str_contains($html, 'Anruf von +4930123456') && str_contains($html, '1. Termin') && str_contains($html, 'Kontrolle') && str_contains($html, 'Name nicht verstanden'), 'Vorgänge-Seite');
 Vorgaenge::verschieben('20261126_091400_000001');
@@ -130,6 +133,37 @@ wirft(fn() => Vorgaenge::loeschen('gibtsnicht'), 'Unbekannter Vorgang');
 file_put_contents("$dir/daten/kienzlefon/vorgaenge/20261126_120000_000003.json.enc", json_encode(['v' => 1, 'cipher' => 'AES-256-CBC', 'ek' => base64_encode(random_bytes(384)), 'iv' => base64_encode(random_bytes(16)), 'ct' => base64_encode(random_bytes(32)), 'sha256' => '']));
 $l = Vorgaenge::liste($k);
 check(count($l) === 2 && ($l[0]['fehler'] ?? '') !== '', 'Unlesbarer Vorgang als Fehler');
+// Online-Anfrage von der Homepage (Format 2: RSA-OAEP + AES-256-GCM) über den Austauschordner homepage_telefon
+Vorgaenge::$austauschHomepage = "$dir/austausch-hp";
+check(Vorgaenge::einsammeln() === 0, 'ohne Austauschordner nichts');
+mkdir("$dir/austausch-hp/anfragen", 0770, true);
+check(Vorgaenge::einsammeln() === 0 && file_get_contents("$dir/austausch-hp/telefon-schluessel.pem") === file_get_contents($pub), 'öffentlicher Schlüssel für die Homepage bereitgestellt');
+$hpId = '20261130_071200_web-0a1b2c3d';
+$roh = json_encode(['typ' => 'rezeptbestellung', 'received_at' => '2026-11-30T07:12:00+01:00', 'payload' => ['quelle' => 'homepage', 'vorname' => 'Max', 'nachname' => 'Mustermann',
+    'geburtsdatum' => '01.02.1960', 'telefon' => '0123 456789', 'medikamente' => "Ramipril 5 mg – N3\nMetformin 1000 mg – N3", 'abgabe' => 'E-Rezept auf die Versichertenkarte',
+    '_kienzlefon' => ['erstellt_am' => '2026-11-30T07:12:00+01:00']]]);
+$sk = random_bytes(32);
+$iv = random_bytes(12);
+openssl_public_encrypt($sk, $ek, openssl_pkey_get_public((string)file_get_contents($pub)), OPENSSL_PKCS1_OAEP_PADDING);
+$ct = openssl_encrypt($roh, 'aes-256-gcm', $sk, OPENSSL_RAW_DATA, $iv, $tag, 'praxisherz-vorgang-v2');
+$paket = ['v' => 2, 'cipher' => 'AES-256-GCM', 'ek' => base64_encode($ek), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct), 'tag' => base64_encode($tag)];
+file_put_contents("$dir/austausch-hp/anfragen/$hpId.json.enc", json_encode($paket));
+file_put_contents("$dir/austausch-hp/anfragen/..x.json.enc", 'x');
+$l = Vorgaenge::liste($k);
+$hp = array_values(array_filter($l, fn($v) => $v['id'] === $hpId));
+check(count($hp) === 1 && ($hp[0]['daten']['nachname'] ?? '') === 'Mustermann' && Vorgaenge::typText($hp[0]) === 'Homepage · Rezept' && glob("$dir/austausch-hp/anfragen/*") === []
+    && decoct(fileperms("$dir/daten/kienzlefon/vorgaenge/$hpId.json.enc") & 0777) === '600', 'Anfrage von der Homepage übernommen: ' . json_encode($hp));
+$html = $alle($hp, 'neu', $k->csrf());
+check(str_contains($html, 'Homepage · Rezept') && str_contains($html, 'Metformin 1000 mg') && str_contains($html, 'E-Rezept auf die Versichertenkarte') && !str_contains($html, 'Anruf von'), 'Anfrage auf der Seite');
+$falsch = $paket;
+$falsch['tag'] = base64_encode(random_bytes(16));
+try {
+    Vorgaenge::entschluesseln((string)json_encode($falsch), openssl_pkey_get_private($k->entschluesseln(trim((string)file_get_contents("$dir/daten/vorgaenge-schluessel")), 'vorgaenge')));
+    check(false, 'veränderte Anfrage abgelehnt');
+} catch (RuntimeException) {
+}
+Vorgaenge::loeschen($hpId);
+Vorgaenge::loeschen($hpId);
 // Systemfehler (z. B. abstürzender Whisper-Dienst): gleiche Meldungen werden zu einer Karte, die Ursache steht auf der Karte.
 $py = 'import sys; from pathlib import Path; from zoneinfo import ZoneInfo; sys.path.insert(0, sys.argv[1]);'
     . ' from kienzlefon.crypto import TelepraxisEncryptor;'
@@ -149,7 +183,7 @@ check(count($fehler) === 4 && $vorher['neu'] - $nach['neu'] === 2 && $nach['papi
 $neueste = array_values(array_filter($fehler, fn($v) => str_starts_with($v['id'], '20261128_225400_')))[0] ?? null;
 check($neueste !== null && $neueste['stand']['mal'] === 3 && Vorgaenge::stand($neueste['id'])['mal'] === 3, 'Neueste Karte zählt mit');
 check(count(Vorgaenge::fehlerZusammenfassen(Vorgaenge::liste($k, 'neu'))) === count($l) && Vorgaenge::stand($neueste['id'])['mal'] === 3, 'Zweiter Lauf ändert nichts');
-$html = Ansicht::vorgaenge($l, 'neu', $nach, $k->csrf(), null, null, ['bereit' => true]);
+$html = $alle($l, 'neu', $k->csrf(), ['bereit' => true]);
 check(str_contains($html, 'Meldung der Telefonanlage') && str_contains($html, 'Modell fehlt') && str_contains($html, 'WORKER_FATAL · worker') && str_contains($html, '3-mal gemeldet')
     && str_contains($html, 'Bitte zurückrufen') && substr_count($html, 'vorgang-sms') === 2, 'Ursache und Häufigkeit auf der Karte, SMS nur beim Anruf');
 foreach ($l as $v) if ($v['typ'] === 'kienzlefon_error') { Vorgaenge::loeschen($v['id']); }
@@ -171,9 +205,9 @@ check(count($liste['20261126_091400_000001']) === 1 && !str_contains((string)fil
 wirft(fn() => Vorgaenge::smsSenden($ks, 'gibtsnicht', '+491701234567', 'x'), 'SMS zu unbekanntem Vorgang');
 $sms = ['bereit' => true, 'praxis' => 'Praxis Beispiel', 'stand' => ['20261126_091400_000001' => ['stand' => 'gesendet', 'meldung' => '', 'zeit' => time()]]];
 $v = Vorgaenge::liste($k);
-$html = Ansicht::vorgaenge($v, 'offen', 2, $k->csrf(), null, null, $sms);
+$html = $alle($v, 'neu', $k->csrf(), $sms);
 check(str_contains($html, 'SMS verschickt') && str_contains($html, 'value="+4930123456"') === false && str_contains($html, 'name="aktion" value="vorgang-sms"'), 'SMS-Formular und Stand');
-check(!str_contains(Ansicht::vorgaenge($v, 'offen', 2, $k->csrf(), null, null, ['bereit' => false]), 'vorgang-sms'), 'ohne SMS-Zugang kein Formular');
+check(!str_contains($alle($v, 'neu', $k->csrf(), ['bereit' => false]), 'vorgang-sms'), 'ohne SMS-Zugang kein Formular');
 // Rufgruppen-Seite (Entwurf C) mit erfundenem Stand.
 $rg = ['bereit' => true, 'bestaetigt' => true, 'stand' => str_repeat('a', 64), 'revision' => 'r1:e:3', 'telefone' => [
     ['nummer' => '201', 'name' => 'Empfang', 'normal' => ['zugelassen' => true, 'standard' => true, 'stufe' => 0, 'jetzt' => true], 'specialist' => ['zugelassen' => true, 'standard' => true, 'stufe' => 0, 'jetzt' => false]],
@@ -188,8 +222,8 @@ $stand = Vorgaenge::stand('20261126_091400_000001');
 check(isset($stand['anliegen']['1']['von']) && $stand['status'] === 'neu', 'Teilanliegen abgehakt');
 $v = ['id' => '20261126_091400_000001', 'zeit' => '2026-11-26T09:14:00+01:00', 'typ' => 'mehrere_anliegen', 'ort' => 'offen', 'stand' => $stand, 'kommentare' => [],
     'daten' => ['vorname' => 'Max', 'nachname' => 'Mustermann', 'anliegen_liste' => [['typ' => 'rezeptbestellung', 'medikamente' => 'Ibuprofen 400'], ['typ' => 'termin', 'grund' => 'Kontrolle']]]];
-$html = Ansicht::vorgaenge([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0, 'erledigt' => 0, 'papierkorb' => 0], 'x', null, null, ['bereit' => false]);
-check(substr_count($html, 'class="tf-haken"') === 1 && substr_count($html, 'class="tf-haken an"') === 1 && str_contains($html, 'tf-abgehakt') && str_contains($html, '>Übernehmen<'), 'Teilanliegen in der Karte');
+$html = $alle([$v], 'neu', 'x', ['bereit' => false]);
+check(substr_count($html, 'class="tf-haken"') === 1 && substr_count($html, 'class="tf-haken an"') === 1 && str_contains($html, 'tf-abgehakt') && str_contains($html, 'title="Übernehmen"'), 'Teilanliegen in der Karte');
 Vorgaenge::anliegenAbhaken($k, '20261126_091400_000001', 1, false);
 check(Vorgaenge::stand('20261126_091400_000001')['anliegen'] === [], 'Haken entfernt');
 wirft(fn() => Vorgaenge::kommentieren($k, '20261126_091400_000001', ' '), 'Leerer Kommentar');
@@ -226,4 +260,11 @@ check(str_contains(Anrufe::waehlen($k, $cfgA, '+49 30 1234567'), 'Telefon 203 kl
 check($gesendet[0][0] === 'Originate' && $gesendet[0][1]['Channel'] === 'PJSIP/203' && $gesendet[0][1]['Exten'] === '0301234567' && $gesendet[0][1]['Context'] === 'kfx-phone-local', 'Originate-Auftrag');
 wirft(fn() => Anrufe::waehlen($k, $cfgA, '0301234567;Hangup'), 'Ungültige Nummer');
 Anrufe::$ami = null;
+// Seite „Telefonanlage“ für Admins: offene Kanäle (ohne Rufnummern) und Knopf mit Rückfrage.
+$html = Ansicht::uebersicht(Anlage::laden(), ['laeuft' => true, 'gespraeche' => 2], true, false, null, null, '/anlage',
+    [['kanal' => 'PJSIP/l2-0000000a', 'kontext' => 'kfx-trunk-in', 'zustand' => 'Up', 'dauer' => 5400]], $k->csrf());
+check(str_contains($html, 'Offene Kanäle (1)') && str_contains($html, 'PJSIP/l2-0000000a') && str_contains($html, '1 Std. 30 Min.') && str_contains($html, 'value="kanaele-beenden"')
+    && str_contains($html, 'data-loeschen="Alle offenen Gespräche und Faxe beenden?"'), 'Offene Kanäle mit Knopf');
+check(!str_contains(Ansicht::uebersicht(Anlage::laden(), ['laeuft' => true], true, false, null, null, '/anlage'), 'kanaele-beenden'), 'Ohne Admin kein Knopf');
+check(str_contains(Ansicht::uebersicht(Anlage::laden(), ['laeuft' => true], true, false, null, null, '/anlage', [], $k->csrf()), 'Keine offenen Kanäle.'), 'Keine offenen Kanäle');
 echo "telefon.php: alles in Ordnung\n";

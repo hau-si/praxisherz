@@ -187,6 +187,9 @@ check(!str_contains($html, 'Unterschriftenpads'), 'Pad-Verwaltung nur für Admin
 Seite::padSpeichern(['id' => $p2, 'name' => 'Pad Labor', 'adresse' => '192.0.2.11', 'aktiv' => '1']);
 $html = Ansicht::seite('/', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null, null, Pad::status(), Seite::pads()) . Ansicht::seite('/einstellungen', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null, null, Pad::status(), Seite::pads());
 check(str_contains($html, 'name="pad_id"') && str_contains($html, 'Pad Empfang (Anmeldung)') && str_contains($html, 'Unterschriftenpads'), 'Auswahl und Verwaltung sichtbar');
+check(!str_contains($html, '" selected>Pad Empfang') && str_contains($html, 'id="n-wahl"'), 'ohne Arbeitsplatz keine Vorwahl; Auswahlkasten für mehrere passende Vorlagen');
+$html = Ansicht::seite('/', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null, null, null, Seite::pads(), null, 'anmeldung ');
+check(str_contains($html, '" selected>Pad Empfang (Anmeldung)'), 'Pad des eigenen Arbeitsplatzes vorgewählt');
 Seite::padLoeschen($p1);
 check((int)Seite::vorgang($v1)['pad_id'] === 0 && (int)Seite::vorgang($v2)['pad_id'] === $p2, 'Löschen entzieht nur wartenden Vorgängen die Zuordnung dieses Pads');
 

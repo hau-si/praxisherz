@@ -258,6 +258,16 @@ $meta = json_decode((string)file_get_contents($auftrag[0]), true);
 check(count($auftrag) === 1 && $meta['ziel'] === 'steuerbuero' && $meta['ordner'] === 'Fax-Eingang/{jahr}/{monat}' && $meta['jahr'] === '2026' && $meta['monat'] === '03'
     && preg_match('/^2026-03-01_\d\d-\d\d_Klinik_Beispiel_2S_\d{6}\.pdf$/', $meta['name']) === 1, 'Exportauftrag mit Datum, Absender und Ordner: ' . $meta['name']);
 check(Fax::exportieren($km) === 0, 'jedes Fax nur einmal exportiert');
+// Frisch empfangenes Fax: erst nach der Texterkennung (Textdatei = fertig gedreht und durchsuchbar) in den Ausgangsordner
+if (Fax::einstellungen()['ocr'] && is_executable('/usr/bin/tesseract')) {
+    $frisch = date('Ymd-His') . '_49301234501_' . time() . '001';
+    file_put_contents("$dir/daten/eingang/$frisch.pdf", $pdf);
+    file_put_contents("$dir/daten/eingang/$frisch.json", json_encode(['empfangen' => date('c'), 'absender' => '49301234501', 'seiten' => 1, 'status' => 'SUCCESS']));
+    check(Fax::exportieren($km) === 0, 'frisches Fax wartet auf die Texterkennung');
+    file_put_contents(Fax::textPfad($frisch), 'erkannt');
+    check(Fax::exportieren($km) === 1, 'nach der Texterkennung abgelegt');
+    Fax::eingangLoeschen($frisch);
+}
 Fax::nasSpeichern($km, ['export_ziel' => '', 'lausch_ziel' => '']);
 check(!is_file("$dir/ausgang/lauschen.anfrage") && Fax::exportieren($km) === 0, 'Lauschordner und Export wieder aus');
 Fax::nasSpeichern($km, ['export_ziel' => 'steuerbuero', 'export_ordner' => 'Fax-Eingang', 'lausch_ziel' => 'steuerbuero', 'lausch_ordner' => 'Fax-Ausgang']);
@@ -355,6 +365,12 @@ if (is_executable('/usr/bin/tesseract')) {
     check(!$x['erkannt'], 'vor der Texterkennung');
     check(Fax::ocrLauf() >= 1, 'Texterkennung läuft');
     check(str_contains(Fax::text($nameOcr), 'Mustermann') && (fileperms(Fax::textPfad($nameOcr)) & 0777) === 0600, 'Text erkannt, Datei privat');
+    if (is_executable('/usr/bin/qpdf') && is_executable('/usr/bin/pdftotext')) {
+        check(str_contains((string)shell_exec('pdftotext ' . escapeshellarg("$ein/$nameOcr.pdf") . ' - 2>/dev/null'), 'Mustermann'), 'Textebene: Text in der PDF markierbar');
+        check(glob("$ein/textebene-*") === [] && glob("$ein/ocr-*") === [], 'Textebene: keine Reste');
+        $vorher = md5_file("$ein/$nameOcr.pdf");
+        check(!Fax::textebeneEinfuegen("$ein/$nameOcr.pdf", ["$ein/$nameOcr.pdf"]) && md5_file("$ein/$nameOcr.pdf") === $vorher, 'Textebene nicht doppelt');
+    }
     check(Fax::ocrLauf() === 0, 'nicht doppelt');
     $t = Fax::eingangSuchen(Fax::eingang(), 'mustermann LABORWERTE');
     check(count($t) === 1 && $t[0]['name'] === $nameOcr && str_contains($t[0]['treffer'], 'Mustermann'), 'Suche im Text mit Ausschnitt');
@@ -376,6 +392,41 @@ if (is_executable('/usr/bin/tesseract')) {
     check(!Fax::einstellungen()['ocr'] && !is_file(Fax::textPfad($nameOcr)) && Fax::ocrLauf() === 0, 'aus: Texte gelöscht, nichts erkannt');
     Fax::ocrSpeichern(true);
     Fax::eingangLoeschen($nameOcr);
+
+    // Falsch herum empfangene Seiten: Seite 2 kopfüber, Seite 3 quer; nach der Texterkennung stehen alle richtig (erfundener Text)
+    if (is_executable('/usr/bin/qpdf')) {
+        $zeilen = '/zeilen { 0 1 14 { /i exch def 72 720 i 30 mul sub moveto (Befund Mustermann Laborwerte unauffaellig Kontrolle) show } for } def ';
+        $ps = "%!PS\n/Helvetica findfont 20 scalefont setfont $zeilen zeilen showpage gsave 612 792 translate 180 rotate zeilen grestore showpage "
+            . "gsave 612 0 translate 90 rotate 0 -100 translate zeilen grestore showpage\n";
+        $nameDreh = '20261126-101700_ab14_0301112225';
+        $psDatei = "$dir/dreh.ps";
+        file_put_contents($psDatei, $ps);
+        exec('gs -q -dSAFER -dBATCH -dNOPAUSE -dAutoRotatePages=/None -sDEVICE=pdfwrite -o ' . escapeshellarg("$ein/$nameDreh.pdf") . ' ' . escapeshellarg($psDatei));
+        file_put_contents("$ein/$nameDreh.json", json_encode(['empfangen' => '2026-11-26T10:17:00+01:00', 'absender' => '0301112225', 'seiten' => 3, 'status' => 'SUCCESS']));
+        chmod("$ein/$nameDreh.pdf", 0640);
+        touch("$ein/$nameDreh.pdf", 1764000000);
+        $richtungen = function (string $pdf) use ($dir): array {
+            @mkdir("$dir/richtung", 0700);
+            foreach (glob("$dir/richtung/*") ?: [] as $f) unlink($f);
+            exec('gs -q -dSAFER -dBATCH -dNOPAUSE -sDEVICE=pnggray -r150 -o ' . escapeshellarg("$dir/richtung/s%d.png") . ' ' . escapeshellarg($pdf));
+            return array_map(fn($i) => Fax::richtung("$dir/richtung/s$i.png"), [1, 2, 3]);
+        };
+        check($richtungen("$ein/$nameDreh.pdf") === [0, 180, 90], 'Richtung je Seite erkannt');
+        Fax::ocrSpeichern(true, false);
+        Fax::ocrLauf();
+        check($richtungen("$ein/$nameDreh.pdf") === [0, 180, 90], 'Drehen aus: Seiten bleiben, wie sie sind (nur die Textebene kommt dazu)');
+        unlink(Fax::textPfad($nameDreh));
+        Fax::ocrSpeichern(true, true);
+        check(Fax::einstellungen()['drehen'], 'Drehen wieder an');
+        Fax::ocrLauf();
+        $nachher = $richtungen("$ein/$nameDreh.pdf");
+        check($nachher === [0, 0, 0], 'alle Seiten richtig herum: ' . implode(',', $nachher) . ' (qpdf ' . trim((string)shell_exec('qpdf --version 2>&1 | head -1')) . ')');
+        check(substr_count(Fax::text($nameDreh), 'Mustermann') >= 30, 'Text auch der gedrehten Seiten erkannt');
+        check((fileperms("$ein/$nameDreh.pdf") & 0777) === 0640 && filemtime("$ein/$nameDreh.pdf") === 1764000000, 'Rechte und Zeit (Aufbewahrung) bleiben');
+        check(glob("$ein/*drehen-*") === [] && glob("$ein/.*drehen*") === [], 'keine Reste');
+        check(!Fax::seitenDrehen("$dir/gibtsnicht.pdf", [1 => 90]) && Fax::seitenDrehen("$ein/$nameDreh.pdf", []), 'Drehen ohne Datei scheitert sauber');
+        Fax::eingangLoeschen($nameDreh);
+    }
 }
 
 // Seiten
@@ -392,6 +443,8 @@ $html = Ansicht::seite('/eingang', $basis + ['eingang' => Fax::eingang()]);
 check(!Fax::eingang() || str_contains($html, 'data-vorschau="/fax/vorschau?art=eingang&amp;datei='), 'Eingang mit Vorschau beim Überfahren');
 $html = Ansicht::seite('/protokoll', $basis + ['berichte' => Fax::berichte('protokoll')]);
 check(str_contains($html, 'Labor Beispiel') && str_contains($html, '030 9876543') === false && str_contains($html, '0309876543'), 'Protokoll-Seite');
+$grund = (new ReflectionMethod(Ansicht::class, 'grund'))->getClosure(null);
+check($grund('OTHER') === 'Verbindung abgebrochen' && $grund('FAXFAIL') === 'Übertragung gestört' && $grund('OTHER (max attempts reached: 3)') === 'zu viele Versuche', 'Fehlergründe der Wiederholungen');
 $html = Ansicht::seite('/telefonbuch', $basis + ['kontakte' => Fax::kontakte(), 'kontaktBearbeiten' => null]);
 check(str_contains($html, 'Klinik Beispiel') && !str_contains($html, 'kontakt-loeschen'), 'Telefonbuch nur lesen ohne Recht');
 check(!Ansicht::darf('/einstellungen', $r) && Ansicht::darf('/eingang', $r), 'Rechte je Seite');

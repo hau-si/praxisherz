@@ -193,16 +193,51 @@
     // Aus der Kasse (IGeL): die Vorlage, die für eine dieser Leistungen hinterlegt ist (GOÄ-Ziffer oder Name), sonst den Standard-IGeL-Vertrag.
     var schluessel = [];
     liste.forEach(function (z) { if (z.code) schluessel.push(z.code.toLowerCase()); schluessel.push(z.label.toLowerCase()); });
-    var wahl = null;
+    var treffer = [];
     document.querySelectorAll('input[name="vorlage_id"][data-leistungen]').forEach(function (r) {
-      if (wahl) return;
-      if (r.getAttribute('data-leistungen').split('|').some(function (e) { return e && schluessel.indexOf(e) >= 0; })) wahl = r;
+      if (r.getAttribute('data-leistungen').split('|').some(function (e) { return e && schluessel.indexOf(e) >= 0; })) treffer.push(r);
     });
-    wahl = wahl || document.querySelector('input[name="vorlage_id"][data-standard]') || document.querySelector('input[name="vorlage_id"][data-art="igel"]');
+    var wahl = treffer[0] || document.querySelector('input[name="vorlage_id"][data-standard]') || document.querySelector('input[name="vorlage_id"][data-art="igel"]');
     if (wahl) wahl.checked = true;
     patientZeigen('kasse', d);
+    return treffer;
+  }
+  // Übergabe aus der Kasse mit hinterlegter Vorlage: eine passende Vorlage geht ohne weiteren Klick ans Pad; passen mehrere,
+  // stehen sie als Knöpfe zur Wahl (ein Klick schickt). Ohne hinterlegte Vorlage bleibt es beim Standard-IGeL-Vertrag zum Bestätigen.
+  var PADWAHL = 'sg-pad';
+  function kasseDirekt(treffer, hinweis) {
+    var form = document.getElementById('n-form');
+    if (!form || !treffer.length) return false;
+    var pad = document.getElementById('n-pad');
+    if (pad && !pad.value) {
+      try { var p = localStorage.getItem(PADWAHL); if (p && pad.querySelector('option[value="' + parseInt(p, 10) + '"]')) pad.value = String(parseInt(p, 10)); } catch (e) { /* ohne localStorage */ }
+    }
+    var titel = function (r) { var t = r.closest('.us-dok').querySelector('strong'); return t ? t.textContent : 'Vorlage'; };
+    var senden = function (r) {
+      r.checked = true;
+      if (pad && !pad.value) { hinweis.textContent = 'Vorlage „' + titel(r) + '“ gewählt. Bitte das Pad wählen und „Vorgang anlegen und ans Pad senden“ klicken.'; pad.focus(); return; }
+      hinweis.textContent = 'Vorlage „' + titel(r) + '“ wird ans Pad geschickt …';
+      if (form.requestSubmit) form.requestSubmit(); else form.submit();
+    };
+    if (treffer.length === 1) { senden(treffer[0]); return true; }
+    var box = document.getElementById('n-wahl'), knoepfe = box && box.querySelector('.us-wahl-knoepfe');
+    if (!knoepfe) return false;
+    knoepfe.textContent = '';
+    treffer.forEach(function (r) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'primary'; b.textContent = titel(r);
+      b.addEventListener('click', function () { box.hidden = true; senden(r); });
+      knoepfe.appendChild(b);
+    });
+    box.hidden = false;
+    hinweis.textContent = 'Aus der Kasse übernommen: ' + document.getElementById('n-patient').value + '. Bitte die Vorlage wählen; sie geht dann gleich ans Pad.';
+    box.scrollIntoView({ block: 'nearest' });
     return true;
   }
+  (function () {
+    var form = document.getElementById('n-form'), pad = document.getElementById('n-pad');
+    if (form && pad) form.addEventListener('submit', function () { try { if (pad.value) localStorage.setItem(PADWAHL, pad.value); } catch (e) { /* ohne localStorage */ } });
+  })();
   // #uebergabe=<base64url-JSON> aus der Kasse. Das Fragment geht nie an den Server; geprüft wird die Liste beim Anlegen noch einmal.
   (function () {
     var m = /^#uebergabe=([A-Za-z0-9_-]{1,12000})$/.exec(location.hash || '');
@@ -214,15 +249,19 @@
       var b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
       var roh = atob(b64 + '==='.slice((b64.length + 3) % 4));
       d = JSON.parse(new TextDecoder().decode(Uint8Array.from(roh, function (c) { return c.charCodeAt(0); })));
-      if (!kasseUebernehmen(d)) throw new Error('leer');
+      var treffer = kasseUebernehmen(d);
+      if (!treffer) throw new Error('leer');
       merken('kasse', d);
       hinweis.className = 'notice';
       hinweis.textContent = 'Aus der Kasse übernommen: ' + feld.value + '. Bitte das Dokument wählen und den Vorgang anlegen; nach der Unterschrift geht es zurück zur Kasse zum Bezahlen.';
     } catch (e) {
       hinweis.className = 'error';
       hinweis.textContent = 'Die Übergabe aus der Kasse konnte nicht gelesen werden. Bitte in der Kasse erneut „Zur Unterschrift“ wählen.';
+      treffer = null;
     }
     feld.form.insertBefore(hinweis, feld.form.firstChild);
+    // Erst nach den übrigen Startschritten (Rückweg zur Kasse wird beim Absenden gemerkt).
+    if (treffer) setTimeout(function () { kasseDirekt(treffer, hinweis); }, 300);
   })();
   // Gemerkten Patienten wieder eintragen (ohne neuen Aufruf aus T2med oder der Kasse).
   (function () {

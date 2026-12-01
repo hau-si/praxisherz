@@ -39,7 +39,7 @@ var UpdatePause = 10 * time.Minute
 var DownloadFrist = 3 * time.Minute
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.4.0"
+const version = "2.4.5"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -51,6 +51,7 @@ type AgentConfig struct {
 // Soll ist der Sollzustand aus Praxisherz.
 type Soll struct {
 	ServerURL   string            `json:"server_url"`
+	ServerIPs   []string          `json:"server_ips"`
 	LauncherKey string            `json:"launcher_key"`
 	Programme   map[string]string `json:"programme"`
 	Kontexte    map[string]string `json:"kontexte"`
@@ -82,7 +83,7 @@ type Plattform interface {
 	Zertifizierungsstelle(pem []byte) error
 	GDTOrdner() string
 	Symbol(programm string) error // Symbol in der Taskleiste beim Anmelden starten
-	// AlteDrucker: Drucker, die auf diesen Server zeigen, deren Warteschlange es nicht mehr gibt.
+	// AlteDrucker: Drucker von Praxisherz, die nicht mehr gebraucht werden (Warteschlange weg, Kopie unter anderem Namen, frühere Adresse).
 	AlteDrucker(liste []Drucker) ([]string, error)
 	// DruckerEntfernen löscht nur Drucker, die (erneut geprüft) alt sind und am PC bestätigt wurden.
 	DruckerEntfernen(liste []Drucker, namen []string) (string, error)
@@ -194,20 +195,37 @@ func (a *Agent) alteDrucker() {
 			roh, _ = os.ReadFile(datei)
 		}
 		_ = os.Remove(datei)
+		var gewuenscht []string
+		for _, n := range strings.Split(strings.ReplaceAll(string(roh), "\r", ""), "\n") {
+			if n = strings.TrimSpace(strings.TrimPrefix(n, "\ufeff")); altNameRe.MatchString(n) && !enthaelt(gewuenscht, n) && len(gewuenscht) < 20 {
+				gewuenscht = append(gewuenscht, n)
+			}
+		}
+		// Nach einem Neustart des Agents (z. B. nach seiner Aktualisierung) kennt er die alten Drucker noch nicht: erst neu suchen,
+		// sonst ginge die Bestätigung aus dem Symbol stumm verloren.
+		if len(gewuenscht) > 0 && !alleEnthalten(a.status.AltDrucker, gewuenscht) {
+			if alt, err := a.Plattform.AlteDrucker(a.druckerSoll); err == nil {
+				a.altSetzen(alt)
+			}
+		}
 		var namen []string
-		for _, n := range strings.Split(string(roh), "\n") {
-			n = strings.TrimSpace(n)
-			if altNameRe.MatchString(n) && enthaelt(a.status.AltDrucker, n) && !enthaelt(namen, n) && len(namen) < 20 {
+		for _, n := range gewuenscht {
+			if enthaelt(a.status.AltDrucker, n) {
 				namen = append(namen, n)
 			}
 		}
 		if len(namen) > 0 {
+			protokoll(a.Ordner, "Alte Drucker entfernen (am PC bestätigt): %s", strings.Join(namen, ", "))
 			text, err := a.Plattform.DruckerEntfernen(a.druckerSoll, namen)
 			if err != nil {
 				text = err.Error()
 			}
+			protokoll(a.Ordner, "%s", text)
 			a.status.AltText = kuerzen(text, 280)
 			a.altPruefung = time.Time{}
+		} else if len(gewuenscht) > 0 {
+			a.status.AltText = "Die gewählten Drucker sind nicht mehr als alt erkannt (schon entfernt oder umgestellt)."
+			protokoll(a.Ordner, "Alte Drucker entfernen: %s nicht mehr als alt erkannt, nichts gelöscht", strings.Join(gewuenscht, ", "))
 		}
 	}
 	if !a.altPruefung.IsZero() && time.Since(a.altPruefung) < DruckerPause {
@@ -218,12 +236,30 @@ func (a *Agent) alteDrucker() {
 	if err != nil {
 		return
 	}
+	a.altSetzen(alt)
+}
+
+// altSetzen übernimmt die gefundenen alten Drucker (geprüfte Namen, höchstens 20) und schreibt neu Gefundene ins Protokoll.
+func (a *Agent) altSetzen(alt []string) {
+	vorher := append([]string(nil), a.status.AltDrucker...)
 	a.status.AltDrucker = a.status.AltDrucker[:0]
 	for _, n := range alt {
 		if altNameRe.MatchString(n) && len(a.status.AltDrucker) < 20 {
 			a.status.AltDrucker = append(a.status.AltDrucker, n)
 		}
 	}
+	if len(a.status.AltDrucker) > 0 && !alleEnthalten(vorher, a.status.AltDrucker) {
+		protokoll(a.Ordner, "Alte oder doppelte Drucker gefunden (zum Entfernen im Symbol angeboten): %s", strings.Join(a.status.AltDrucker, ", "))
+	}
+}
+
+func alleEnthalten(liste, teil []string) bool {
+	for _, n := range teil {
+		if !enthaelt(liste, n) {
+			return false
+		}
+	}
+	return true
 }
 
 func enthaelt(liste []string, s string) bool {
@@ -315,6 +351,14 @@ func anfrage(client *http.Client, method, adresse, auth string, body []byte, zie
 	return nil
 }
 
+// errKeinZugang: agent.json fehlt oder ist kaputt (z. B. Anmelden bei der Einrichtung gescheitert, Ordner von Hand geleert).
+// Der Agent meldet sich dann selbst mit dem Starter-Schlüssel aus client.json an (wie die Einrichtung; derselbe PC behält auf dem
+// Server seinen Eintrag, weil der Server ihn an Rechnername und Adresse wiedererkennt).
+var errKeinZugang = errors.New("dieser PC ist bei Praxisherz nicht angemeldet")
+
+// AnmeldenPause: so oft versucht der Agent höchstens, sich selbst neu anzumelden.
+var AnmeldenPause = 10 * time.Minute
+
 // Laden liest client.json und agent.json.
 func (a *Agent) Laden() error {
 	cfg, err := loadConfig(filepath.Join(a.Ordner, "client.json"))
@@ -323,11 +367,11 @@ func (a *Agent) Laden() error {
 	}
 	data, err := os.ReadFile(filepath.Join(a.Ordner, "agent.json"))
 	if err != nil {
-		return fmt.Errorf("agent.json fehlt (Paket erneut ausführen): %w", err)
+		return fmt.Errorf("%w: agent.json fehlt", errKeinZugang)
 	}
 	var ac AgentConfig
 	if json.Unmarshal(data, &ac) != nil || !idRe.MatchString(ac.ID) || !tokenRe.MatchString(ac.Token) {
-		return errors.New("agent.json ungültig (Paket erneut ausführen)")
+		return fmt.Errorf("%w: agent.json ungültig", errKeinZugang)
 	}
 	a.cfg, a.ac = cfg, ac
 	if a.Client == nil {
@@ -458,6 +502,14 @@ func (a *Agent) angleichen(s *Soll) error {
 		if s.ServerURL == "" {
 			neu["server_url"] = a.cfg.ServerURL
 		}
+		ips := nurIPv4(s.ServerIPs)
+		if len(ips) == 0 {
+			ips = a.cfg.ServerIPs // ältere Server schicken keine Adressen: bisherige behalten
+		}
+		if len(ips) > 0 {
+			neu["server_ips"] = ips
+			a.cfg.ServerIPs = ips // gilt sofort für die Verbindung (pinnedClient liest sie bei jedem Verbindungsaufbau)
+		}
 		data, _ := json.MarshalIndent(neu, "", "  ")
 		if alt, _ := os.ReadFile(filepath.Join(a.Ordner, "client.json")); !bytes.Equal(alt, data) {
 			if err := schreibeAtomar(filepath.Join(a.Ordner, "client.json"), data, 0o644); err != nil {
@@ -488,8 +540,16 @@ func (a *Agent) angleichen(s *Soll) error {
 			text, err := a.Plattform.Drucker(drucker)
 			if err != nil {
 				a.druckerText, a.druckerFehlerH = err.Error(), h
+				if strings.HasPrefix(err.Error(), "Drucker: ") {
+					protokoll(a.Ordner, "%s", err.Error())
+				} else {
+					protokoll(a.Ordner, "Drucker: %s", err.Error())
+				}
 			} else {
 				a.druckerText, a.druckerH, a.druckerFehlerH = text, h, ""
+				if text != "" {
+					protokoll(a.Ordner, "%s", text)
+				}
 			}
 		}
 		if h != a.druckerH {
@@ -591,13 +651,29 @@ func schreibeAtomar(pfad string, data []byte, mode os.FileMode) error {
 // Dienst: Endlosschleife. Kehrt nur zurück, wenn ein neues Programm eingespielt wurde (dann startet die Aufgabe neu).
 func (a *Agent) Dienst(stop <-chan struct{}) error {
 	pause := 2 * time.Second
+	protokoll(a.Ordner, "Agent %s gestartet", version)
 	if err := a.Plattform.Symbol(a.Programm); err != nil {
 		logError(a.Ordner, err)
 	}
+	var anmeldenVersuch time.Time
+	ladenFehler := ""
 	for {
 		if a.cfg == nil {
-			if err := a.Laden(); err != nil {
-				logError(a.Ordner, err)
+			err := a.Laden()
+			if errors.Is(err, errKeinZugang) && (anmeldenVersuch.IsZero() || time.Since(anmeldenVersuch) >= AnmeldenPause) {
+				anmeldenVersuch = time.Now()
+				if ac, e := Anmelden(a.Ordner, a.Client); e == nil {
+					protokoll(a.Ordner, "Neu bei Praxisherz angemeldet als Arbeitsplatz %s (agent.json fehlte)", ac.Name)
+					err = a.Laden()
+				} else {
+					err = fmt.Errorf("%w; selbst anmelden gescheitert: %v (Paket von Einrichtung → Arbeitsplätze erneut ausführen)", err, e)
+				}
+			}
+			if err != nil {
+				if err.Error() != ladenFehler { // gleicher Fehler nicht jede Minute erneut ins Protokoll
+					ladenFehler = err.Error()
+					logError(a.Ordner, err)
+				}
 				a.statusSchreiben(err)
 				pause = 60 * time.Second
 			}

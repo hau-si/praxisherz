@@ -1,0 +1,30 @@
+# Praxisherz, Modul homepage: Online-Anfragen (verschlüsselt) bei der WordPress-Homepage abholen und an das Modul Telefon geben.
+[Unit]
+Description=Praxisherz Modul homepage (Online-Anfragen abholen)
+
+[Service]
+Type=oneshot
+User=ks-homepage
+Environment=KIENZLE_DATEN=/var/lib/kienzle/homepage
+ExecStart=/usr/bin/php /opt/kienzle/homepage/current/lib/haken.php anfragen
+TimeoutStartSec=55
+UMask=0077
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/kienzle/homepage -/var/spool/kienzle/austausch/homepage_telefon

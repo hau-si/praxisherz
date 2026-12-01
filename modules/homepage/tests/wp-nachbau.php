@@ -49,9 +49,17 @@ function wp_unslash($w) { return $w; }
 function is_main_query() { return true; }
 function wp_enqueue_style(...$a) {}
 function wp_enqueue_script(...$a) {}
+const HOUR_IN_SECONDS = 3600;
+const DAY_IN_SECONDS = 86400;
+function home_url($pfad = '') { return 'https://www.example.org' . $pfad; }
+// Kurzlebige Werte wie WordPress (hier in den Optionen, mit Ablaufzeit).
+function get_transient($n) { $t = get_option('_transient_' . $n, null); return is_array($t) && $t[1] > time() ? $t[0] : false; }
+function set_transient($n, $w, $dauer = 0) { return update_option('_transient_' . $n, [$w, time() + ($dauer ?: 31536000)]); }
 
 class WP_REST_Response {
+    public array $kopf = [];
     public function __construct(public $data = null, public int $status = 200) {}
+    public function header($k, $v) { $this->kopf[$k] = $v; }
 }
 /** Wie WP_REST_Request: Kopfzeilen klein und mit „_“ statt „-“. */
 class WP_REST_Request {

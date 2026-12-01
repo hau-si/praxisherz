@@ -62,6 +62,8 @@ function test_seite_und_paket(): void {
     check(str_contains($zip->body, '"praxisherz-kasse": "/starter/kasse"') && !str_contains($zip->body, '"kienzle-kasse"'), 'Paket richtet nur die Adresse praxisherz-… ein');
     check(str_contains($zip->body, $st->key()) && str_contains($zip->body, '"server_url": "https://kienzle.example.org"'), 'client.json');
     check(str_contains($zip->body, 'ca.crt'), 'Paket enthält die Zertifizierungsstelle');
+    check(preg_match('/"server_ips": \[\s*"192\.0\.2\.5"\s*\]/', $zip->body) === 1, 'Paket nennt die IP-Adresse des Servers (falls der PC den Namen nicht kennt)');
+    check(!str_contains(json_encode($st->files('linux', ['praxisherz-kasse' => '/starter/kasse'], 'https://kienzle.example.org', [], ['x', '::1'])['client.json']), 'server_ips'), 'nur gültige IPv4-Adressen');
     check($b->get('/verwaltung/arbeitsplaetze/amiga.zip')->status === 404, 'unbekanntes System');
     $mitDrucker = $st->files('windows', ['praxisherz-kasse' => '/starter/kasse'], 'https://kienzle.example.org', [['name' => 'vKasse', 'url' => 'http://kienzle.example.org:631/printers/vKasse', 'papier' => 'A4']]);
     check(($mitDrucker['drucker.txt']['data'] ?? '') === "vKasse|http://kienzle.example.org:631/printers/vKasse|A4\n" && isset($mitDrucker['install-drucker.ps1']), 'Paket ohne Druckerliste');

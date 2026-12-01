@@ -169,7 +169,8 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 - Lizenzen, Abonnement und Lizenzserver: [docs/LIZENZ.md](docs/LIZENZ.md), [docs/ABO.md](docs/ABO.md), [lizenzserver/README.md](lizenzserver/README.md)
 - Hervorgegangen aus der SumUp-Anbindung für T2med ([thomaskien/t2med-sumup](https://github.com/thomaskien/t2med-sumup), MIT)
 
-Plattform: Ubuntu Server 26.04 LTS (aktuelles Abbild, derzeit 26.04.1), VM mit mindestens 2 Kernen und 100 GB Speicher.
+Plattform: Ubuntu Server 26.04 LTS (aktuelles Abbild, derzeit 26.04.1) in einer VM: mindestens 2 Kerne, 4 GB Arbeitsspeicher, 50 GB Festplatte;
+empfohlen 4 Kerne, 8 GB, 200 GB. Zum Installieren mit der Start-ISO sind 8 GB Arbeitsspeicher nötig. Download der Start-ISO: **https://download.praxisherz.de**.
 
 Lizenz: [Nutzungslizenz von Praxisherz](LICENSE) – Nutzung nur mit gültigem Lizenzschlüssel (Testlizenz, kostenpflichtiges Abonnement oder Zuteilung).
 Der übernommene Sprachmenü-Teil des Moduls Telefon bleibt unter MIT (Lizenztext in seinem Ordner). Bis Basis 0.22.0-beta.82 galt MIT, von beta.83 bis beta.85 eine kostenfreie Fassung mit Beschränkung auf kleinere Praxen.

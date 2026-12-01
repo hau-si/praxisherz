@@ -1,5 +1,85 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.99
+
+- **Neue Voraussetzungen** (Angabe des Nutzers): mindestens 2 Kerne, 4 GB Arbeitsspeicher, 50 GB Festplatte; empfohlen 4 Kerne, 8 GB, 200 GB. Der Installer
+  (`install.sh`) warnt jetzt erst unter 50 GB statt unter 100 GB; README, `docs/INSTALLATION.md` und Schaubild angepasst.
+- **Start-ISO braucht zum Installieren 8 GB Arbeitsspeicher**, nachgeprüft in einer Test-VM: mit 4 GB bricht der Ubuntu-Download bei 43 %, mit 6 GB bei 76 % ab
+  („No space left on device“, danach „Unable to find a live file system“). Menüdatei und Release-Text nennen das jetzt. Danach genügen 4 GB.
+- Download der Start-ISO über **https://download.praxisherz.de** (Lizenzserver 0.1.0-beta.8), weil das Repository privat ist.
+- Nur Texte und Hinweise; die Start-ISO wird wegen der geänderten Menüdatei neu gebaut, ihr Verhalten ändert sich nicht.
+
+## 0.22.0-beta.98
+
+- **Praxisherz-Agent 2.4.5:** schickt beim Aufruf aus T2med die Aufrufadresse mit (`schema`), damit ein Modul mehrere Aufrufe unterscheiden kann (Telefon: Telefonverzeichnis und „Akteneintrag aus Telefon“). Ältere Agents gelten weiter als Telefonverzeichnis; die Agents aktualisieren sich selbst.
+- Suche in der Seitenleiste: Telefon → Antworttexte. „Neu in Praxisherz“: Antworttexte, Akteneintrag, automatische Plugin-Aktualisierung.
+- Agent nur mit Tests geprüft, nicht unter Windows oder macOS.
+
+## 0.22.0-beta.97
+
+- „Neu in Praxisherz“: Eintrag zur Online-Anfrage über die Homepage (Homepage 0.1.0-beta.11, Telefon 0.1.0-beta.50). Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.96
+
+- **Fehler behoben: Start-ISO bleibt nach den Startmeldungen stehen** (beim Nutzer erstmals gestartet). Zwei Ursachen, beide in einer Test-VM nachgestellt und behoben:
+  - Das Startmenü lud Ubuntu mit dem Startparameter `url=`. Den liest auch cloud-init, lädt die ganze Ubuntu-ISO (rund 3 GB) noch einmal in den Arbeitsspeicher und wird vom Speicherwächter beendet; danach wartet das Installationsprogramm endlos. Jetzt `iso-url=` (versteht nur der Ubuntu-Start).
+  - Das Installationsprogramm lehnte den Abschnitt „identity“ ab („Malformed autoinstall in 'identity' section“), weil es dort immer auch ein Passwort verlangt. Der Abschnitt entfällt; Servername und Benutzer gibt man selbst ein (Vorschlag `praxisherz`).
+- Voraussetzungen für die Start-ISO jetzt 2 Prozessorkerne und 8 GB Arbeitsspeicher (Menüdatei, `docs/INSTALLATION.md`).
+- Geprüft in einer Test-VM (QEMU, Ubuntu 26.04.1) bis zur Installationsmaske; die Installation selbst und der erste Start mit Lizenzschlüssel noch nicht.
+
+## 0.22.0-beta.95
+
+- „Neu in Praxisherz“: Eintrag zu den Rechnungsvorlagen der Kasse (Kasse 2.3.4-beta.79). Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.94
+
+- **Praxisherz-Agent für macOS** (Wunsch des Nutzers: gleiche Funktionen wie unter Windows), Agent 2.4.4:
+  - Hintergrunddienst `de.praxisherz.agent` (LaunchDaemon, root, startet mit dem Mac und nach jedem Ende neu; Aktualisierung wie unter Windows). Daten in `/Library/Application Support/Praxisherz`.
+  - Drucker über CUPS (`lpadmin`, IPP Everywhere): fehlende anlegen, Drucker mit alter Adresse umstellen, alte oder doppelte nach Bestätigung im Symbol entfernen; kennt der Mac den Servernamen nicht, mit der IP (Regeln in `cups.go`, unter Linux getestet).
+  - Zertifizierungsstelle im Systemschlüsselbund (bei der Einrichtung; der Dienst prüft sie und meldet, wenn macOS das Passwort verlangt).
+  - Aufrufe aus T2med über die Hilfs-App `/Applications/Praxisherz-Starter.app`, die der Agent bei neuen Modulen nachträgt.
+  - Herz-Symbol in der Menüleiste (`de.praxisherz.symbol`, JavaScript for Automation über `osascript`, ohne Zusatzprogramme) mit denselben Zeilen und Knöpfen wie das Statusfenster unter Windows: Praxisherz öffnen, Drucker prüfen, Alte Drucker entfernen, Protokoll.
+  - „Akte öffnen“ legt die GDT-Datei in `/Users/Shared/Praxisherz/GDT` ab.
+  - `install-macos.command` richtet alles ein (fragt einmal nach dem Mac-Passwort), entfernt die frühere Einrichtung nur für einen Benutzer; neu `deinstallieren-macos.command`.
+- Handanleitung „Mac“ für das Zertifikat (Seite „Zertifikat“): Eintragen über das Terminal statt Doppelklick (der scheiterte mit Fehler -25294).
+- Mit Tests geprüft (Go-Tests auch für macOS übersetzt, Prüfung der Skripte). **Nicht auf einem Mac geprüft** – insbesondere Menüleisten-Symbol, launchd, Schlüsselbund und CUPS.
+
+## 0.22.0-beta.93
+
+- **Drucker am PC wie mit dem manuellen Skript (Agent 2.4.3):** Hat ein vorhandener Drucker (z. B. vKasse) eine alte Adresse und lässt er sich nicht umstellen, löscht der Agent ihn jetzt und legt ihn neu an – so wie `install-drucker.ps1`, das bei Ihnen funktionierte (Entscheidung des Nutzers vom 30.11.2026). Das geschieht nur, wenn der Server unter der neuen Adresse antwortet; sonst bleibt der Drucker, wie er ist. Wartende Druckaufträge dieses Druckers gehen dabei verloren. Neu angelegte Drucker stehen im Protokoll („neu angelegt (alte Fassung entfernt)“).
+- **Alte und doppelte Drucker werden wieder zum Löschen angeboten** (Wunsch des Nutzers): Das Symbol in der Taskleiste bietet jetzt außer Druckern mit nicht mehr vorhandener Warteschlange auch Kopien der Praxisherz-Drucker unter anderem Namen (z. B. „vKasse (Kopie 1)“ oder früher von Hand mit der IP-Adresse angelegt) und Drucker auf eine frühere Adresse des Servers (Anschluss 631 mit einer Warteschlange von Praxisherz) an. Die eingerichteten Drucker selbst werden nie angeboten; gelöscht wird nur nach Bestätigung am PC.
+- Fehlermeldungen von Windows nennen jetzt den Fehlercode (z. B. `HRESULT 0x8007007b`) ohne den Nachsatz „Weitere Informationen …“; das Protokoll schreibt nicht mehr „Drucker: Drucker: …“.
+- Mit Tests geprüft (Go, Prüfung der Skripttexte). **Nicht unter Windows geprüft.**
+
+## 0.22.0-beta.92
+
+- **Fehler behoben: Praxisherz-Starter ließ sich am Mac nicht öffnen** („… kann nicht geöffnet werden, da Apple darin nicht nach Schadsoftware suchen kann“). Das Programm hat keine Apple-Signatur, und aus dem Browser geladene Dateien tragen die Kennzeichnung „aus dem Internet“. `install-macos.command` entfernt diese Kennzeichnung jetzt (nach der Prüfsumme) und versieht Starterprogramm und Hilfs-App mit einer lokalen Signatur.
+- Die Anleitung im Mac-Paket (LIESMICH) erklärt den Start über das Terminal (`bash ` und die Datei hineinziehen) und den Weg „Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen“; Rechtsklick → „Öffnen“ wirkt seit macOS 15 nicht mehr.
+- Mit Tests geprüft (Prüfung der Texte). **Nicht auf einem Mac geprüft.** Ganz ohne Rückfrage ginge es nur mit einer Signatur über ein Apple-Entwicklerkonto.
+
+## 0.22.0-beta.91
+
+- **Fehler behoben: Agent bleibt mit „agent.json fehlt“ stehen, wenn der PC den Servernamen nicht kennt** (kein Eintrag im Router oder in der hosts-Datei). Das Anmelden bei der Einrichtung scheiterte dann, und ohne Anmeldung tat der Agent nichts (keine Drucker, kein Entfernen alter Drucker). Jetzt:
+  - Das Paket (Einrichtung → Arbeitsplätze) und der Sollzustand nennen die IPv4-Adressen des Servers (`server_ips`, aus den Namen unter Einrichtung → Server). Kennt der PC den Namen nicht, verbinden Agent und Starter über die IP-Adresse; das Zertifikat wird weiter auf den Servernamen geprüft. Der Browser öffnet die Seite dann über die IP-Adresse, die Drucker werden mit ihr eingerichtet.
+  - Agent 2.4.2: Fehlt `agent.json`, meldet er sich selbst mit dem Starter-Schlüssel an (höchstens alle 10 Minuten; der Server erkennt den PC an Rechnername und Adresse wieder).
+- **Protokoll im Symbol der Taskleiste:** Es gab die Datei `starter.log` nur nach einem Fehler, daher „Datei nicht gefunden“. Der Agent schreibt jetzt Start, Anmeldung, Ergebnis der Druckereinrichtung, gefundene und entfernte alte Drucker hinein (ohne Zugangsdaten, höchstens 512 KB, danach `starter.log.1`). Fehlt es noch, zeigt das Symbol einen Hinweis statt Notepad. Darf ein Benutzer im Datenordner nicht schreiben (Starter aus T2med), landet sein Eintrag in `%LOCALAPPDATA%\Praxisherz\starter.log`.
+- **„Alte Drucker entfernen“ ging verloren**, wenn der Agent inzwischen neu gestartet war (z. B. nach einer Aktualisierung): Er kannte die alten Drucker noch nicht und verwarf die Bestätigung stumm. Jetzt sucht er erst neu und meldet auch „nicht mehr als alt erkannt“. Das Druckerskript liest die Namen als UTF-8 (Umlaute), löscht wartende Druckaufträge vor dem Entfernen, startet den Druckspooler mit Frist neu und gibt die Meldung von Windows weiter.
+- **Bitte das Paket auf den betroffenen PCs einmal neu herunterladen und ausführen** (Einrichtung → Arbeitsplätze); das alte Paket kennt die IP-Adresse noch nicht.
+- Mit Tests geprüft (Go: Verbindung über die IP-Adresse mit eigenem Zertifikat, Selbst-Anmeldung, Entfernen nach Neustart, Protokoll; PHP: Paket und Sollzustand). **Nicht auf einem Windows-PC geprüft.**
+
+## 0.22.0-beta.90
+
+- **Fehler behoben: Praxisherz-Agent „hängt“ und lässt sich nicht auf die neue Fassung bringen, auch nicht durch Neuinstallation.** Seit beta.44 entfernten Installation und Deinstallation die frühere Fassung des Agents aus der Zeit vor der Umbenennung (eigene geplante Aufgabe, eigener Programmordner) nicht mehr. Lief sie noch, hielt sie die Sperre „nur ein Agent je PC“; der neu installierte Agent wartete eine Minute und beendete sich wieder. Nach einer Änderung des Servernamens erreichte die alte Fassung den Server zudem nicht mehr und konnte sich auch selbst nicht aktualisieren. Jetzt halten beide Skripte die frühere Fassung an und entfernen Aufgabe, Autostart und Ordner.
+- Agent 2.4.1: Wird er durch einen anderen laufenden Agent blockiert, steht das jetzt im Protokoll (`starter.log`), statt dass er sich stumm beendet.
+- Mit Tests geprüft (Go-Tests, Prüfung des Skripttextes). **Nicht auf einem Windows-PC geprüft.**
+
+## 0.22.0-beta.89
+
+- **Suche der Seitenleiste für Telefon angepasst:** Einträge „Anliegen“, „Zustand der Anlage“, „Leitungen und Telefone“ und ein Sprung in die Suche der Telefon-Anliegen (`/telefon/?suche=…`), passend zur neuen Startseite von Telefon 0.1.0-beta.47.
+- „Neu in Praxisherz“: Einträge zur neuen Telefon-Startseite und zur Rücksprache mit dem Arzt.
+- Bildskript: Telefon-Bilder zeigen die neue Startseite und den Zustand der Anlage unter `/telefon/anlage`; Vorschau mit erfundenem Telefonverzeichnis.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.0-beta.88
 
 - **README neu gefasst, alter Name entfernt:** Haupt-README mit aktuellem Stand und Verweisen auf die neuen READMEs der Module (Kasse, Terminzettel, Signatur, Qualitätsmanagement, Aufgaben, Telefon, Fax, Homepage), Lizenzserver und Lizenz verlinkt; keine Erwähnung des alten Namens mehr (Verweis auf das alte Repository und Schlüsselnamen entfernt).
