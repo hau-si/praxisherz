@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.105
+
+- Neues Modul **Fragebogen** (0.1.0-beta.1) und Briefkasten (`briefkasten/`, 0.1.0-beta.1): Symbol und Suchziele in der Seitenleiste, Eintrag unter „Neu in Praxisherz“.
+  Vorschau für Bildschirmfotos (`scripts/modul-vorschau`). Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.104
 
 - Suche in der Seitenleiste: Aufgaben → Bestellung. „Neu in Praxisherz“: Bestellliste mit QR-Etiketten (Aufgaben 0.1.0-beta.10). Sonst keine Änderung an der Basis.

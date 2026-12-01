@@ -1,0 +1,186 @@
+<?php
+declare(strict_types=1);
+namespace KienzleFragebogen;
+
+/**
+ * Kleiner PDF-Schreiber für den ausgefüllten Fragebogen (A4, Helvetica mit WinAnsi, Unterschriften als JPEG über GD).
+ * Ohne Fremdbibliothek; Zeichen außerhalb von Windows-1252 werden zu „?“.
+ */
+final class Pdf {
+    private const BREIT = 595.0;
+    private const HOCH = 842.0;
+    private const RAND = 56.0;
+    private const W = [' ' => 278, '!' => 278, '"' => 355, '#' => 556, '$' => 556, '%' => 889, '&' => 667, "'" => 191, '(' => 333, ')' => 333, '*' => 389, '+' => 584, ',' => 278, '-' => 333,
+        '.' => 278, '/' => 278, ':' => 278, ';' => 278, '<' => 584, '=' => 584, '>' => 584, '?' => 556, '@' => 1015, 'A' => 667, 'B' => 667, 'C' => 722, 'D' => 722, 'E' => 667, 'F' => 611,
+        'G' => 778, 'H' => 722, 'I' => 278, 'J' => 500, 'K' => 667, 'L' => 556, 'M' => 833, 'N' => 722, 'O' => 778, 'P' => 667, 'Q' => 778, 'R' => 722, 'S' => 667, 'T' => 611, 'U' => 722,
+        'V' => 667, 'W' => 944, 'X' => 667, 'Y' => 667, 'Z' => 611, '[' => 278, '\\' => 278, ']' => 278, '_' => 556, 'a' => 556, 'b' => 556, 'c' => 500, 'd' => 556, 'e' => 556, 'f' => 278,
+        'g' => 556, 'h' => 556, 'i' => 222, 'j' => 222, 'k' => 500, 'l' => 222, 'm' => 833, 'n' => 556, 'o' => 556, 'p' => 556, 'q' => 556, 'r' => 333, 's' => 500, 't' => 278, 'u' => 556,
+        'v' => 500, 'w' => 722, 'x' => 500, 'y' => 500, 'z' => 500, "\xC4" => 667, "\xD6" => 778, "\xDC" => 722, "\xDF" => 611, "\x84" => 333, "\x93" => 333, "\x96" => 556, "\xB7" => 278];
+
+    private array $seiten = [];
+    private string $inhalt = '';
+    private float $y = 0;
+    private array $bilder = [];
+
+    private static function ansi(string $s): string {
+        $s = (string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', ' ', $s);
+        $a = @mb_convert_encoding($s, 'Windows-1252', 'UTF-8');
+        return is_string($a) ? $a : (string)preg_replace('/[^\x20-\x7E\n]/', '?', $s);
+    }
+
+    private static function breite(string $ansi, float $gr, bool $fett): float {
+        $w = 0;
+        for ($i = 0, $n = strlen($ansi); $i < $n; $i++) {
+            $c = $ansi[$i];
+            $w += ctype_digit($c) ? 556 : (self::W[$c] ?? (self::W[strtolower($c)] ?? 556));
+        }
+        return $w * $gr / 1000 * ($fett ? 1.06 : 1.0);
+    }
+
+    /** @return list<string> Zeilen (Windows-1252) */
+    private static function umbrechen(string $text, float $gr, bool $fett, float $max): array {
+        $zeilen = [];
+        foreach (explode("\n", self::ansi($text)) as $absatz) {
+            $z = '';
+            foreach (preg_split('/ +/', $absatz) ?: [] as $wort) {
+                $versuch = $z === '' ? $wort : $z . ' ' . $wort;
+                if (self::breite($versuch, $gr, $fett) <= $max) { $z = $versuch; continue; }
+                if ($z !== '') $zeilen[] = $z;
+                while (self::breite($wort, $gr, $fett) > $max && strlen($wort) > 1) {      // sehr lange Wörter hart trennen
+                    $n = strlen($wort);
+                    while ($n > 1 && self::breite(substr($wort, 0, $n), $gr, $fett) > $max) $n--;
+                    $zeilen[] = substr($wort, 0, $n);
+                    $wort = substr($wort, $n);
+                }
+                $z = $wort;
+            }
+            $zeilen[] = $z;
+        }
+        return $zeilen;
+    }
+
+    private static function esc(string $s): string { return strtr($s, ['\\' => '\\\\', '(' => '\\(', ')' => '\\)']); }
+
+    private function neueSeite(): void {
+        if ($this->inhalt !== '') $this->seiten[] = $this->inhalt;
+        $this->inhalt = '';
+        $this->y = self::HOCH - self::RAND;
+    }
+
+    private function platz(float $hoehe): void { if ($this->y - $hoehe < self::RAND + 20) $this->neueSeite(); }
+
+    public function text(string $text, float $gr = 10.5, bool $fett = false, float $einzug = 0, string $farbe = '0 0 0'): void {
+        $max = self::BREIT - 2 * self::RAND - $einzug;
+        foreach (self::umbrechen($text, $gr, $fett, $max) as $z) {
+            $this->platz($gr * 1.35);
+            $this->y -= $gr * 1.35;
+            $this->inhalt .= sprintf("BT /%s %.1F Tf %s rg %.2F %.2F Td (%s) Tj ET\n", $fett ? 'F2' : 'F1', $gr, $farbe, self::RAND + $einzug, $this->y, self::esc($z));
+        }
+    }
+
+    public function abstand(float $h): void { $this->y -= $h; }
+
+    public function linie(): void {
+        $this->platz(8);
+        $this->y -= 6;
+        $this->inhalt .= sprintf("0.8 0.85 0.84 RG 0.6 w %.2F %.2F m %.2F %.2F l S\n", self::RAND, $this->y, self::BREIT - self::RAND, $this->y);
+        $this->y -= 4;
+    }
+
+    /** PNG (z. B. Unterschrift) einfügen; ohne GD nur ein Hinweis. */
+    public function bild(string $png, float $breite = 220, float $einzug = 0): void {
+        $jpeg = null;
+        $w = $h = 0;
+        if (function_exists('imagecreatefromstring')) {
+            $i = @imagecreatefromstring($png);
+            if ($i !== false) {
+                $w = imagesx($i);
+                $h = imagesy($i);
+                $weiss = imagecreatetruecolor($w, $h);
+                imagefill($weiss, 0, 0, imagecolorallocate($weiss, 255, 255, 255));
+                imagecopy($weiss, $i, 0, 0, 0, 0, $w, $h);
+                ob_start();
+                imagejpeg($weiss, null, 85);
+                $jpeg = (string)ob_get_clean();
+            }
+        }
+        if ($jpeg === null || $w < 1 || $h < 1) { $this->text('[Unterschrift liegt elektronisch vor]', 10, false, $einzug, '0.35 0.4 0.4'); return; }
+        $hoehe = $breite * $h / $w;
+        $this->platz($hoehe + 6);
+        $this->y -= $hoehe + 4;
+        $n = count($this->bilder);
+        $this->bilder[] = ['daten' => $jpeg, 'w' => $w, 'h' => $h];
+        $this->inhalt .= sprintf("q %.2F 0 0 %.2F %.2F %.2F cm /Im%d Do Q\n", $breite, $hoehe, self::RAND + $einzug, $this->y, $n);
+    }
+
+    public function __construct() { $this->neueSeite(); }
+
+    /** PDF als Text; $fuss steht unten auf jeder Seite (mit Seitenzahl). */
+    public function ausgeben(string $fuss): string {
+        $this->seiten[] = $this->inhalt;
+        $this->inhalt = '';
+        $obj = [];
+        $obj[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+        $obj[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+        $obj[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+        $nr = 5;
+        $bildRef = [];
+        foreach ($this->bilder as $i => $b) {
+            $obj[$nr] = "<< /Type /XObject /Subtype /Image /Width {$b['w']} /Height {$b['h']} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " . strlen($b['daten']) . " >>\nstream\n" . $b['daten'] . "\nendstream";
+            $bildRef[] = "/Im$i $nr 0 R";
+            $nr++;
+        }
+        $kinder = [];
+        $gesamt = count($this->seiten);
+        foreach ($this->seiten as $i => $s) {
+            $s .= sprintf("BT /F1 8 Tf 0.4 0.45 0.45 rg %.2F %.2F Td (%s) Tj ET\n", self::RAND, 30.0, self::esc(self::ansi($fuss . ' · Seite ' . ($i + 1) . ' von ' . $gesamt)));
+            $obj[$nr] = '<< /Length ' . strlen($s) . " >>\nstream\n" . $s . "endstream";
+            $obj[$nr + 1] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ' . $nr . ' 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >>'
+                . ($bildRef ? ' /XObject << ' . implode(' ', $bildRef) . ' >>' : '') . ' >> >>';
+            $kinder[] = ($nr + 1) . ' 0 R';
+            $nr += 2;
+        }
+        $obj[2] = '<< /Type /Pages /Kids [' . implode(' ', $kinder) . '] /Count ' . count($kinder) . ' >>';
+        ksort($obj);
+        $pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
+        $xref = [];
+        foreach ($obj as $n => $o) { $xref[$n] = strlen($pdf); $pdf .= "$n 0 obj\n$o\nendobj\n"; }
+        $start = strlen($pdf);
+        $pdf .= 'xref' . "\n0 " . (count($obj) + 1) . "\n0000000000 65535 f \n";
+        foreach ($xref as $off) $pdf .= sprintf("%010d 00000 n \n", $off);
+        return $pdf . 'trailer << /Size ' . (count($obj) + 1) . " /Root 1 0 R >>\nstartxref\n$start\n%%EOF\n";
+    }
+
+    /** Ausgefüllter Fragebogen als PDF. */
+    public static function fragebogen(array $e, array $inhalt, string $praxis): string {
+        $p = new self();
+        $bogen = $e['bogen'];
+        $antworten = (array)($inhalt['antworten'] ?? []);
+        if ($praxis !== '') $p->text($praxis, 9.5, false, 0, '0.35 0.4 0.4');
+        $p->text((string)$e['titel'], 17, true);
+        $p->abstand(4);
+        $p->text('Patient: ' . $e['name'] . ($e['geburtsdatum'] !== '' ? ', geb. ' . date('d.m.Y', (int)strtotime($e['geburtsdatum'])) : ''), 10.5, true);
+        $p->text('Online ausgefüllt am ' . date('d.m.Y \u\m H:i', (int)$e['ausgefuellt']) . ' Uhr', 10);
+        $geb = match ((int)$e['geb_ok']) {
+            1 => $e['freigegeben_von'] !== '' ? 'Geburtsdatum wich ab, von der Praxis geprüft und freigegeben (' . $e['freigegeben_von'] . ')' : 'Geburtsdatum vom Patienten richtig angegeben',
+            0 => 'Achtung: Das eingegebene Geburtsdatum passt nicht',
+            default => 'Geburtsdatum nicht geprüft',
+        };
+        $p->text($geb, 10);
+        if ($e['punkte'] !== null && $e['punkte'] !== '') {
+            $stufe = Boegen::stufe($bogen, (int)$e['punkte']);
+            $p->text('Ergebnis: ' . (int)$e['punkte'] . ' von ' . Boegen::hoechstens($bogen) . ' Punkten' . ($stufe !== '' ? ' – ' . $stufe : ''), 11, true);
+        }
+        $p->linie();
+        foreach ($bogen['bausteine'] ?? [] as $b) {
+            if ($b['typ'] === 'info') continue;
+            if (!array_key_exists($b['id'], $antworten) && isset($b['wenn'])) continue;     // ausgeblendete Folgefrage
+            $p->abstand(3);
+            $p->text((string)$b['frage'], 10, false, 0, '0.3 0.36 0.35');
+            $w = $antworten[$b['id']] ?? null;
+            if ($b['typ'] === 'unterschrift' && is_string($w) && ($png = Boegen::png($w)) !== null) $p->bild($png, 200, 8);
+            else $p->text(Boegen::antwortText($b, $w), 11, true, 8);
+        }
+        return $p->ausgeben('Fragebogen „' . $e['titel'] . '“ · ' . $e['name'] . ' · Praxisherz');
+    }
+}

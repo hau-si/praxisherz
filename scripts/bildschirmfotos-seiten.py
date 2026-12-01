@@ -23,6 +23,7 @@ shots = [
   ('fax-senden', M+'/fax/', 1280, 980), ('fax-eingang', M+'/fax/eingang', 1280, 560),
   ('telefon-vorgaenge', M+'/telefon/', 1280, 1000), ('telefon-statistik', M+'/telefon/statistik', 1280, 1130),
   ('telefon-anlage', M+'/telefon/anlage', 1280, 860),
+  ('fragebogen-start', M+'/fragebogen/', 1440, 1000), ('fragebogen-editor', M+'/fragebogen/vorlagen?id=1', 1440, 1000),
   ('homepage-mitteilungen', M+'/homepage/', 1440, 900), ('homepage-oeffnungszeiten', M+'/homepage/oeffnungszeiten', 1440, 1100),
 ]
 

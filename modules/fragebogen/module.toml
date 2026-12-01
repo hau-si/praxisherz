@@ -1,0 +1,66 @@
+# Fragebogen: Patienten füllen Fragebögen (Aufnahmebogen, Datenschutz mit Unterschrift, Vorsorge, Skalen mit Punkten) zu Hause aus.
+# Der Link führt zum Briefkasten auf einer Subdomain der Praxis (Ordner briefkasten/); die Antworten werden im Browser verschlüsselt
+# und nur von diesem Server gelesen. Ablage als PDF in T2med.
+
+[module]
+id = "fragebogen"
+name = "Fragebogen"
+version = "0.1.0-beta.1"
+core_api = "2"
+description = "Fragebögen per QR-Code, SMS oder E-Mail an Patienten schicken; die Antworten kommen Ende-zu-Ende-verschlüsselt zurück und gehen als PDF in die T2med-Akte."
+
+[system]
+packages = ["php-fpm", "php-cli", "php-sqlite3", "php-curl", "php-mbstring", "php-gd"]
+user = "ks-fragebogen"
+data = "/var/lib/kienzle/fragebogen"
+services = ["kienzle-fragebogen-abgleich.service", "kienzle-fragebogen-abgleich.timer"]
+
+[web]
+path = "/fragebogen"
+upstream = "unix:/run/kienzle/fragebogen/web.sock"
+protocol = "fastcgi"
+entry = "public/index.php"
+einstellungen = "/einstellungen"
+# Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET <pfad>/hinweise); ab Basis 0.22.0-beta.70.
+hinweise = true
+
+[[rights]]
+id = "einladen"
+label = "Fragebogen: Patienten einladen und Einladungen zurückziehen"
+mfa = true
+
+[[rights]]
+id = "lesen"
+label = "Fragebogen: Antworten ansehen und als PDF in T2med ablegen"
+mfa = true
+
+[[rights]]
+id = "vorlagen"
+label = "Fragebogen: Fragebögen anlegen und ändern"
+
+# Startkontext für den zentralen Arbeitsplatz-Starter der Basis (Einrichtung → Arbeitsplätze): POST https://<server>/starter/fragebogen
+[[starters]]
+schema = "praxisherz-fragebogen"
+label = "Fragebogen"
+
+[[connections]]
+id = "t2med"
+purpose = "Patient aus T2med übernehmen und den ausgefüllten Fragebogen als PDF in die Akte legen (FHIR)"
+
+[[connections]]
+id = "nachrichten"
+purpose = "Link und Sicherheitscode per SMS oder E-Mail an den Patienten schicken (über den Nachrichten-Ausgang der Basis)"
+required = false
+
+[backup]
+paths = ["/var/lib/kienzle/fragebogen"]
+
+[setup]
+overview = "bin/setup-overview"
+
+[hooks]
+install = "bin/install"
+update = "bin/update"
+remove = "bin/remove"
+busy = "bin/busy"
+health = "bin/health"

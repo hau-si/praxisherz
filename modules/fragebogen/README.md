@@ -1,0 +1,45 @@
+# Fragebogen – Modul von Praxisherz
+
+Patientinnen und Patienten füllen Fragebögen (Aufnahmebogen, Datenschutzerklärung mit Unterschrift, Vorsorge, Skalen mit Punkten) zu Hause am Handy aus.
+Die Antworten werden auf dem Handy verschlüsselt und kommen als PDF in die T2med-Akte.
+
+Version 0.1.0-beta.1 (Zweig `beta`). Teil von [Praxisherz](../../README.md).
+
+## Was es kann
+
+- **Einladen:** in T2med beim Patienten „Fragebogen“ klicken (oder Patient von Hand), Fragebogen wählen, Link als QR-Bon, SMS oder E-Mail. Gültigkeit einstellbar, jeder Link nur einmal.
+- **Ausfüllen:** eine Frage je Bildschirm mit großen Knöpfen, Folgefragen, Unterschrift mit dem Finger, Prüfseite vor dem Absenden.
+- **Ansehen und ablegen:** Antworten mit Punktzahl; „In T2med ablegen“ legt ein PDF in die Akte, sobald der passende Patient in T2med geöffnet ist.
+- **Vorlagen:** eigene Fragebögen aus Bausteinen, Export und Import als Datei.
+
+## Sicherheit
+
+- Im Link und im Briefkasten stehen keine Patientendaten. Jede Einladung hat ein eigenes Schlüsselpaar; lesen kann die Antworten nur dieser Praxisserver.
+- Zur Sicherheit fragt der Fragebogen nach dem Geburtsdatum (geprüft auf dem Praxisserver), wahlweise zusätzlich nach einem SMS-Code.
+- Der Praxisserver holt die Antworten selbst ab; aus dem Internet ist er nicht erreichbar. Danach löscht der Briefkasten sie.
+- Restrisiko: Wird der Webspace des Briefkastens übernommen, könnte ein Angreifer die Seite so verändern, dass künftige Eingaben abfließen. Darum liegt der Briefkasten
+  auf einer eigenen Subdomain ohne WordPress.
+
+## Was man braucht
+
+- Einen Webspace mit PHP ab 8.1 (`pdo_sqlite`, `mbstring`) und einer Subdomain mit HTTPS für den **Briefkasten** (Ordner [`briefkasten`](../../briefkasten/README.md)).
+- Für SMS und E-Mail die Verbindungen der Basis (Einrichtung → Verbindungen); für die Ablage die T2med-Verbindung (Einrichtung → T2med).
+
+## Einrichten
+
+1. Briefkasten auf der Subdomain einrichten (Anleitung in [`briefkasten/README.md`](../../briefkasten/README.md)).
+2. Unter Einrichtung → Module „Fragebogen“ installieren.
+3. Fragebogen → Einstellungen: Adresse und Verbindungsschlüssel des Briefkastens eintragen, zweiten Schutz und Zeiten wählen.
+4. In T2med die Funktionsleiste um „Fragebogen“ ergänzen (Einrichtung → T2med → Funktionsleiste).
+5. Unter Vorlagen die Muster prüfen und anpassen (z. B. Name der Praxis in der Datenschutzerklärung).
+
+## Rechte
+
+- **Einladen** (`einladen`): Patienten einladen, Einladungen zurückziehen.
+- **Antworten ansehen und ablegen** (`lesen`).
+- **Fragebögen anlegen und ändern** (`vorlagen`).
+- Einstellungen: nur Admins.
+
+## Stand
+
+Erste Vorabversion. Mit Tests und im Browser geprüft; nicht mit echtem T2med, echtem Webspace oder echtem SMS-Versand.

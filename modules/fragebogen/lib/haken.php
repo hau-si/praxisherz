@@ -1,0 +1,36 @@
+<?php
+declare(strict_types=1);
+// Haken des Moduls (laufen als ks-fragebogen, nie als root): install, update, remove, busy, health; dazu „abgleich“ (Dienst kienzle-fragebogen-abgleich, jede Minute).
+require_once dirname(__DIR__) . '/src/bootstrap.php';
+use KienzleFragebogen\{Boegen, Einladungen, Speicher};
+
+$haken = (string)($argv[1] ?? '');
+try {
+    if ($haken === 'install' || $haken === 'update') {
+        Speicher::pdo();
+        Boegen::musterAnlegen();
+        Einladungen::aufraeumen();
+        echo "Fragebogen bereit.\n";
+        exit(0);
+    }
+    if ($haken === 'abgleich') {
+        // Nur Zahlen ins Protokoll, nie Namen oder Inhalte.
+        Speicher::pdo();
+        $s = Einladungen::abgleichen(fb_modul(), Speicher::wert('praxis'));
+        if ($s['neu'] > 0 || $s['verworfen'] > 0 || !$s['ok']) echo ($s['ok'] ? 'Fragebögen: ' . $s['neu'] . ' neu, ' . $s['verworfen'] . ' verworfen' : 'Briefkasten: ' . $s['meldung']) . "\n";
+        exit(0);
+    }
+    if ($haken === 'remove' || $haken === 'busy') exit(0); // Daten bleiben erhalten
+    if ($haken === 'health') {
+        foreach (['pdo_sqlite', 'curl', 'mbstring', 'openssl', 'sodium'] as $ext) {
+            if (!extension_loaded($ext)) { echo "PHP-Erweiterung fehlt: $ext\n"; exit(1); }
+        }
+        Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen')->fetchColumn();
+        exit(0);
+    }
+    echo "Unbekannter Haken.\n";
+    exit(2);
+} catch (Throwable $e) {
+    echo 'Fehler: ' . get_class($e) . "\n";
+    exit(1);
+}

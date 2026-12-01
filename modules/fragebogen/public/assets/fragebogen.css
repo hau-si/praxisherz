@@ -1,0 +1,77 @@
+/* Modul Fragebogen (Entwurf A): Liste links, Antworten und Einladen rechts. Bauteile vg-*, patient-karte, tag, ib aus core.css. */
+.fb-zw { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 16px; align-items: start; }
+.fb-rechts { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.fb-rechts > .card { margin: 0; }
+.vg-kopf form.inline { margin: 0; }
+.vg-liste { max-height: calc(100vh - 290px); }
+.vg-zeile a.vg-zeile-kopf { text-decoration: none; }
+.vg-zeile[hidden] { display: none; }
+.pk-knoepfe { display: flex; align-items: center; gap: 8px; padding: 0 14px; }
+.fb-detail-kopf { display: flex; justify-content: space-between; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.fb-detail-kopf h2 { margin: 8px 0 2px; }
+.fb-detail-kopf p.muted { margin: 0 0 10px; }
+.fb-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.fb-wert { text-align: center; background: #fff4dc; border-radius: 14px; padding: 8px 18px; min-width: 120px; }
+.fb-wert b { display: block; font-size: 32px; line-height: 1.1; color: #8a5a00; }
+.fb-wert small { color: #6c5a33; }
+.fb-warnung { background: #fff4dc; border-radius: 12px; padding: 10px 14px; margin: 0 0 12px; color: #5c4300; }
+.fb-warnung p { margin: 0 0 8px; }
+.fb-warnung form { margin: 0; }
+table.fb-antworten { width: 100%; border-collapse: collapse; font-size: 14px; margin: 6px 0 12px; }
+table.fb-antworten td { border-top: 1px solid var(--line); padding: 8px 6px; vertical-align: top; }
+table.fb-antworten td:first-child { color: #4f625d; width: 45%; }
+table.fb-antworten td:first-child small { display: block; color: #8a9c97; font-size: 12px; }
+table.fb-antworten td:last-child { font-weight: 600; }
+table.fb-antworten td.leer { color: #9aaba6; font-weight: 400; }
+.fb-skala { white-space: nowrap; }
+.fb-punkt { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; margin: 0 2px; font-size: 12px; font-weight: 700; background: #eef3f1; color: #8aa; }
+.fb-punkt.an { background: #12695d; color: #fff; }
+img.fb-unterschrift { max-width: 260px; max-height: 110px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.fb-aktionen { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.fb-aktionen form { margin: 0; display: inline-flex; }
+.fb-aktionen form.rechts { margin-left: auto; }
+.fb-qr { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
+.fb-qr-bild { width: 190px; flex: none; }
+.fb-qr-bild svg { width: 190px; height: 190px; display: block; }
+.fb-qr > div:last-child { flex: 1; min-width: 240px; }
+.fb-link code { font-size: 12px; overflow-wrap: anywhere; user-select: all; }
+.fb-kacheln { border: 0; padding: 0; margin: 0 0 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.fb-kacheln legend, .fb-patient-felder legend { font-weight: 650; margin-bottom: 6px; padding: 0; }
+.fb-kachel { position: relative; display: block; border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; background: #fff; }
+.fb-kachel input { position: absolute; opacity: 0; pointer-events: none; }
+.fb-kachel b { display: block; font-size: 14px; }
+.fb-kachel small { color: #6c817b; }
+.fb-kachel:has(input:checked) { border-color: #12695d; background: #e3f1ec; }
+.fb-kachel:has(input:focus-visible) { outline: 3px solid #12695d55; }
+.fb-patient-felder { border: 0; padding: 0; margin: 0 0 6px; }
+.fb-patient-felder legend small { font-weight: 400; color: #7b8f89; }
+.fb-raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 12px; align-items: end; }
+.fb-raster label { display: block; font-weight: 600; }
+.fb-check { display: flex; gap: 8px; align-items: center; font-weight: 500; margin: 6px 0; }
+.fb-check input { width: auto; margin: 0; }
+p.klein, .klein { font-size: 12.5px; }
+.fb-werkzeuge { display: flex; gap: 8px; margin: 0 0 12px; flex-wrap: wrap; }
+.fb-import { cursor: pointer; }
+ul.fb-vorlagen { list-style: none; margin: 0; padding: 0; }
+ul.fb-vorlagen li { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+ul.fb-vorlagen li:first-child { border-top: 0; }
+ul.fb-vorlagen li > div { flex: 1; min-width: 0; }
+ul.fb-vorlagen small { display: block; color: #6c817b; }
+ul.fb-vorlagen form { margin: 0; }
+ol.fb-bausteine { list-style: none; margin: 0; padding: 0; counter-reset: bs; }
+ol.fb-bausteine > li { counter-increment: bs; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0 0 8px; background: #fbfcfb; }
+ol.fb-bausteine > li.info { background: #f4f7fb; }
+.fb-bs-kopf { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.fb-bs-kopf::before { content: counter(bs) "."; font-weight: 700; color: #7b8f89; min-width: 22px; }
+.fb-bs-kopf select { width: auto; margin: 0; }
+.fb-bs-kopf .fb-bs-frage { flex: 1; min-width: 220px; margin: 0; }
+.fb-bs-kopf .ib { flex: none; }
+.fb-bs-mehr { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0 10px; margin-top: 8px; }
+.fb-bs-mehr label { font-size: 13px; font-weight: 600; }
+.fb-bs-mehr .breit { grid-column: 1 / -1; }
+.fb-speichern { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 14px; }
+@media (max-width: 1100px) { .fb-zw { grid-template-columns: minmax(0, 1fr); } .vg-liste { max-height: none; } }
+@media (max-width: 760px) { .fb-qr-bild, .fb-qr-bild svg { width: 150px; height: 150px; } table.fb-antworten td:first-child { width: 50%; } }
+button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
+button.mit-icon .ico { width: 18px; height: 18px; flex: none; }
+.fb-aktionen .button, .fb-aktionen button { margin: 0; }
