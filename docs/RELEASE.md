@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.100
+## 0.22.0-beta.101
 
 - **Praxisaushang als PDF** (Wunsch des Nutzers, Entwurf B): Praxis → Öffnungszeiten → **Aushang**. Vorlage mit Platzhaltern `{{titel}}`, `{{zeitraum}}`, `{{von}}`, `{{bis}}`,
   `{{wieder_da}}`, `{{grund}}`, `{{vertretung}}` (Kästen mit Anschrift und Telefon der Vertretungspraxen, je Zeitraum), `{{hinweis}}`, `{{praxis}}`; `#` = Überschrift, `**fett**`;
@@ -13,6 +13,18 @@
   Stunden („jeweils von 12:00 bis 18:00 Uhr“), „wieder da“ rechnet mit den verbleibenden Sprechzeiten. Das Paket `zeiten` enthält dazu `stunden` und `offen` (verbleibende
   Sprechzeiten je Tag); Feiertage bleiben daneben bestehen. Google-Unternehmensprofil: solche Tage als Sonderzeiten mit den verbleibenden Sprechzeiten.
 - Nach dem Update einmal `sudo bash installer/install.sh` (neuer Timer). Nur mit Tests und nachgestelltem `lp` geprüft; **nicht mit echtem Drucker**, nicht auf der VM.
+
+## 0.22.0-beta.100
+
+- **Fertige VM zum Herunterladen** (Wunsch des Nutzers, zusätzlich zur Start-ISO): `vm/bauen.sh` baut aus dem offiziellen Ubuntu-Server-26.04-Cloud-Abbild
+  (Prüfsumme und Signatur geprüft) eine VM mit 50 GB Festplatte als `praxisherz-vm.ova` (VMware, VirtualBox, Proxmox ab 8.2; 4 Kerne, 8 GB vorgegeben) und
+  `praxisherz-vm-hyperv.zip` (VHDX, Hyper-V Generation 2). Darin nur das Erststart-Programm der Start-ISO (`iso/holen.py`), Release-Schlüssel, Adressen des
+  Lizenzservers und `vm/erststart` – kein Geheimnis, nichts Lizenzpflichtiges. Beim ersten Start: Passwort für den Wartungszugang `praxisadmin`
+  (`vm/erststart/konto.py`), Lizenzschlüssel, Installation; Netz per DHCP, Platte wächst mit, eigene Maschinen- und SSH-Kennungen je VM.
+- **Abbilder zum Herunterladen nur aus `main`** (Wunsch des Nutzers): Workflow `vm.yml` (neu, Release „vm-abbild“, auch monatlich) und `iso.yml` laufen nur noch auf `main`.
+  Die VM installiert den Kanal „stabil“; sie funktioniert also erst, wenn es eine signierte Endversion gibt.
+- Geprüft: Tests, Bau hier im Container (ohne Signaturprüfung, weil der Schlüsselserver von hier nicht erreichbar ist) und Start in QEMU (Passwortabfrage,
+  Anmeldung, Netz, Plattengröße). **Nicht** mit VMware, Hyper-V, VirtualBox oder Proxmox und nicht bis zum Ende der Installation (Lizenzserver von hier nicht erreichbar).
 
 ## 0.22.0-beta.99
 

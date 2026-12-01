@@ -19,40 +19,55 @@ mkdir($d . '/quelle', 0700);
 register_shutdown_function(static function () use ($d) { exec('rm -r ' . escapeshellarg($d)); });
 
 $iso = str_repeat('ISO-Testinhalt ', 1000);
-$sha = hash('sha256', $iso);
+$ova = str_repeat('OVA-Testinhalt ', 1200);
+$zip = str_repeat('ZIP-Testinhalt ', 900);
+$sha = hash('sha256', $iso); $shaOva = hash('sha256', $ova); $shaZip = hash('sha256', $zip);
 file_put_contents($d . '/quelle/praxisherz-start.iso', $iso);
+file_put_contents($d . '/quelle/praxisherz-vm.ova', $ova);
+file_put_contents($d . '/quelle/praxisherz-vm-hyperv.zip', $zip);
 file_put_contents($d . '/quelle/releases.json', json_encode([
     ['tag_name' => 'core-v1.2.3', 'prerelease' => false, 'body' => '', 'published_at' => '2026-11-28T10:00:00Z', 'assets' => []],
     ['tag_name' => 'start-iso', 'prerelease' => true, 'published_at' => '2026-11-30T19:47:31Z',
-        'body' => "Kleine Start-ISO Praxisherz.\n\nBauzweig: beta, Stand: 2b52df57d1d15f1b3a03bdfba7ba3d13dce80513\nSHA-256: $sha\n",
+        'body' => "Kleine Start-ISO Praxisherz.\n\nBauzweig: main, Stand: 2b52df57d1d15f1b3a03bdfba7ba3d13dce80513\nSHA-256: $sha\n",
         'assets' => [['name' => 'praxisherz-start.iso', 'id' => 41, 'size' => strlen($iso)]]],
+    ['tag_name' => 'vm-abbild', 'prerelease' => false, 'published_at' => '2026-12-01T08:00:00Z',
+        'body' => "Fertige VM.\n\nBauzweig: main, Stand: abcdef0123\nSHA-256 praxisherz-vm.ova: $shaOva\nSHA-256 praxisherz-vm-hyperv.zip: $shaZip\n",
+        'assets' => [['name' => 'praxisherz-vm.ova', 'id' => 51, 'size' => strlen($ova)], ['name' => 'praxisherz-vm-hyperv.zip', 'id' => 52, 'size' => strlen($zip)],
+            ['name' => 'fremd.bin', 'id' => 53, 'size' => 3]]],
 ]));
 
-// Quelle: die Start-ISO steht nicht in der Liste des Updaters, aber für die Download-Seite bereit.
+// Quelle: die Dateien der Download-Seite stehen nicht in der Liste des Updaters, aber für die Seite bereit.
 $quelle = new Quelle('ordner:' . $d . '/quelle', '', $d . '/cache');
 $liste = $quelle->releases('https://lizenz.example.org');
-pruefe(count($liste) === 1 && $liste[0]['part'] === 'core', 'Start-ISO darf nicht in der Liste des Updaters stehen: ' . json_encode($liste));
-$info = $quelle->startIso();
-pruefe($info === ['groesse' => strlen($iso), 'datum' => '2026-11-30T19:47:31Z', 'sha256' => $sha, 'stand' => '2b52df5'], 'Angaben zur Start-ISO falsch: ' . json_encode($info));
-pruefe(file_get_contents($quelle->startIsoDatei()) === $iso, 'Start-ISO nicht geliefert');
-pruefe(str_contains($quelle->pruefen(), '1 Releases') && str_contains($quelle->pruefen(), 'Start-ISO vorhanden'), 'Zugangsprüfung: ' . $quelle->pruefen());
+pruefe(count($liste) === 1 && $liste[0]['part'] === 'core', 'Download-Dateien dürfen nicht in der Liste des Updaters stehen: ' . json_encode($liste));
+$info = $quelle->downloads();
+pruefe(array_keys($info) === ['praxisherz-vm.ova', 'praxisherz-vm-hyperv.zip', 'praxisherz-start.iso'], 'Dateien der Download-Seite: ' . json_encode(array_keys($info)));
+pruefe($info['praxisherz-start.iso'] === ['groesse' => strlen($iso), 'datum' => '2026-11-30T19:47:31Z', 'sha256' => $sha, 'stand' => '2b52df5'], 'Angaben zur Start-ISO falsch: ' . json_encode($info['praxisherz-start.iso']));
+pruefe($info['praxisherz-vm.ova']['sha256'] === $shaOva && $info['praxisherz-vm-hyperv.zip']['sha256'] === $shaZip, 'Prüfsummen der VM falsch zugeordnet');
+pruefe(file_get_contents($quelle->downloadDatei('praxisherz-start.iso')) === $iso && file_get_contents($quelle->downloadDatei('praxisherz-vm.ova')) === $ova, 'Dateien nicht geliefert');
+pruefe(str_contains($quelle->pruefen(), '1 Releases') && str_contains($quelle->pruefen(), 'praxisherz-vm.ova'), 'Zugangsprüfung: ' . $quelle->pruefen());
 try { $quelle->datei('start-iso', 'praxisherz-start.iso'); pruefe(false, 'Start-ISO über den Updater-Weg geliefert'); } catch (Fehler $e) { pruefe($e->getCode() === 404, 'falscher Fehlercode'); }
+foreach (['fremd.bin', '../daten/config.php', 'core-1.2.3.tar.gz'] as $n) {
+    try { $quelle->downloadDatei($n); pruefe(false, "fremde Datei geliefert: $n"); } catch (Fehler $e) { pruefe($e->getCode() === 404, 'falscher Fehlercode'); }
+}
 // Neu gebaute ISO (neue Kennung bei GitHub): wird neu geladen, die alte Kopie verschwindet.
 $roh = json_decode((string)file_get_contents($d . '/quelle/releases.json'), true);
 $roh[1]['assets'][0]['id'] = 42;
 file_put_contents($d . '/quelle/releases.json', json_encode($roh));
 @unlink($d . '/cache/releases.json');
-$neu = $quelle->startIsoDatei();
-pruefe(str_contains($neu, 'start-iso-42__') && !glob($d . '/cache/start-iso-41__*'), 'alte ISO bleibt im Zwischenspeicher liegen');
+$neu = $quelle->downloadDatei('praxisherz-start.iso');
+pruefe(str_contains($neu, 'start-iso-42__') && !glob($d . '/cache/start-iso-41__*') && glob($d . '/cache/vm-abbild-51__*'), 'alte ISO bleibt liegen oder VM verschwindet');
 
-// Seite: Voraussetzungen, Prüfsumme, Reiter; ohne ISO ein Hinweis statt Knopf.
-$html = Download::seite($quelle->startIso(), '');
-foreach (['Start-ISO', $sha, 'href="/praxisherz-start.iso"', 'Stand 30.11.2026', '4 GB Arbeitsspeicher', '50 GB Festplatte', '8 GB Arbeitsspeicher', '200 GB Festplatte',
-    '4 Prozessorkerne', '2 Prozessorkerne', 'Proxmox', 'Hyper-V', 'VMware', 'VirtualBox', 'Unbeaufsichtigte Installation überspringen', 'Lizenzschlüssel', 'href="/download.css"'] as $t) {
+// Seite: beide Wege, Voraussetzungen, Prüfsummen, Reiter; fehlende Dateien als Hinweis.
+$html = Download::seite($quelle->downloads(), '');
+foreach (['Fertige VM', 'Start-ISO', $sha, $shaOva, 'href="/praxisherz-vm.ova"', 'href="/praxisherz-vm-hyperv.zip"', 'href="/praxisherz-start.iso"', 'Stand 01.12.2026',
+    '4 GB Arbeitsspeicher', '50 GB Festplatte', '8 GB Arbeitsspeicher', '200 GB Festplatte', '4 Prozessorkerne', '2 Prozessorkerne', 'Proxmox', 'Hyper-V', 'VMware', 'VirtualBox',
+    'Appliance importieren', 'Vorhandene virtuelle Festplatte verwenden', 'Unbeaufsichtigte Installation überspringen', 'praxisadmin', 'Lizenzschlüssel', 'href="/download.css"'] as $t) {
     pruefe(str_contains($html, $t), "Seite enthält nicht: $t");
 }
 pruefe(!str_contains($html, '<script') && !str_contains($html, 'style="') && !preg_match('/kienzle/i', $html), 'Seite mit Skript, Inline-Stil oder altem Namen');
-pruefe(str_contains(Download::seite(null, '/download'), 'gerade nicht verfügbar') && !str_contains(Download::seite(null, ''), 'praxisherz-start.iso" download'), 'Seite ohne ISO');
+$ohne = Download::seite(['praxisherz-start.iso' => $quelle->downloads()['praxisherz-start.iso']], '/download');
+pruefe(str_contains($ohne, 'gerade nicht verfügbar') && !str_contains($ohne, 'praxisherz-vm.ova" download') && str_contains($ohne, 'href="/download/praxisherz-start.iso"'), 'Seite ohne VM');
 
 // Echter Abruf: eingebauter PHP-Server, Kopfzeile Host wie bei der Subdomain bzw. /download auf dem Lizenzserver.
 $paar = sodium_crypto_sign_keypair();
@@ -77,6 +92,10 @@ pruefe($code === 200 && str_contains($body, $sha) && str_contains($kopf, "defaul
 pruefe($code === 200 && str_contains($body, '.reiter'), "Stylesheet: $code");
 [$code, $kopf, $body] = holen($port, '/praxisherz-start.iso', 'download.example.org');
 pruefe($code === 200 && $body === $iso && str_contains($kopf, 'attachment; filename="praxisherz-start.iso"'), "ISO auf der Subdomain: $code");
+[$code, $kopf, $body] = holen($port, '/praxisherz-vm-hyperv.zip', 'download.example.org');
+pruefe($code === 200 && $body === $zip && str_contains($kopf, 'application/zip'), "Hyper-V-Datei auf der Subdomain: $code");
+[$code] = holen($port, '/fremd.bin', 'download.example.org');
+pruefe($code === 404, "fremde Datei des Releases: $code");
 [$code, , $body] = holen($port, '/download', 'lizenz.example.org');
 pruefe($code === 200 && str_contains($body, 'href="/download/praxisherz-start.iso"'), "Seite unter /download: $code");
 [$code] = holen($port, '/v1/releases', 'download.example.org');
@@ -85,7 +104,7 @@ foreach (['/../daten/config.php', '/daten/config.php', '/index.php/../../daten/c
     [, , $body] = holen($port, $p, 'download.example.org');
     pruefe(!str_contains($body, 'signierschluessel') && !str_contains($body, 'testsalz'), "Einstellungen über $p lesbar");
 }
-for ($i = 0; $i < 9; $i++) holen($port, '/praxisherz-start.iso', 'download.example.org');
+for ($i = 0; $i < 8; $i++) holen($port, '/praxisherz-start.iso', 'download.example.org');
 [$code] = holen($port, '/praxisherz-start.iso', 'download.example.org');
 pruefe($code === 429, "Bremse nach 10 Downloads je Stunde fehlt: $code");
 

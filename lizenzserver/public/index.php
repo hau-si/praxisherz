@@ -8,7 +8,7 @@ declare(strict_types=1);
  *   /verwaltung                  Schlüssel ausstellen und sperren (mit Passwort)
  *   POST /v1/abo/start|aendern|pause|portal   Abonnement (docs/ABO.md); /zahlung/test = nachgestellte Bezahlseite (nur mit zahlung = 'test')
  *   /einrichten                  Einrichtung im Browser, nur solange daten/einrichtung.txt abgelegt ist (Webspace ohne SSH)
- *   Download-Seite               auf der Subdomain download.… unter / (sonst unter /download): Start-ISO ohne Lizenzschlüssel
+ *   Download-Seite               auf der Subdomain download.… unter / (sonst unter /download): fertige VM und Start-ISO ohne Lizenzschlüssel
  * Der Lizenzschlüssel steht in der Kopfzeile X-Praxisherz-Lizenz, die Server-Kennung in X-Praxisherz-Server.
  * Ohne Umschreiberegeln des Webservers geht auch /index.php/v1/… .
  */
@@ -80,22 +80,23 @@ try {
     if ($dlBasis !== null) {
         $dl = str_starts_with($host, 'download.') ? $pfad : (string)substr($pfad, strlen('/download'));
         if ($dl === '' || $dl === '/') {
-            $iso = null; $meldung = '';
-            try { $iso = $quelle->startIso(); } catch (\Throwable $e) { error_log('Download-Seite: ' . $e->getMessage()); }
+            $dateien = [];
+            try { $dateien = $quelle->downloads(); } catch (\Throwable $e) { error_log('Download-Seite: ' . $e->getMessage()); }
             header("Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'");
             header('Content-Type: text/html; charset=utf-8');
             header('Cache-Control: public, max-age=300');
-            echo Download::seite($iso, rtrim(str_ends_with($dlBasis, '.php') ? $dlBasis : rtrim($dlBasis, '/'), '/'), $meldung);
+            echo Download::seite($dateien, rtrim($dlBasis, '/'));
             exit;
         }
-        if ($dl === '/' . Quelle::ISO_NAME && in_array($methode, ['GET', 'HEAD'], true)) {
+        $name = ltrim($dl, '/');
+        if (isset(Quelle::DOWNLOADS[$name]) && in_array($methode, ['GET', 'HEAD'], true)) {
             // Bremse gegen Dauerschleifen: höchstens 10 Downloads je Adresse und Stunde (Adresse nur gehasht).
             if (!$lizenzen->erlaubt('dl:' . $ip, 10, 3600)) json(429, ['fehler' => 'Zu viele Downloads. Bitte in einer Stunde erneut versuchen.']);
             @set_time_limit(0);
-            $datei = $quelle->startIsoDatei();
+            $datei = $quelle->downloadDatei($name);
             if ($methode === 'GET') $lizenzen->merken('dl:' . $ip);
-            header('Content-Type: application/x-iso9660-image');
-            header('Content-Disposition: attachment; filename="' . Quelle::ISO_NAME . '"');
+            header('Content-Type: ' . (str_ends_with($name, '.iso') ? 'application/x-iso9660-image' : (str_ends_with($name, '.zip') ? 'application/zip' : 'application/octet-stream')));
+            header('Content-Disposition: attachment; filename="' . $name . '"');
             header('Content-Length: ' . filesize($datei));
             header('Cache-Control: no-store');
             if ($methode === 'GET') readfile($datei);

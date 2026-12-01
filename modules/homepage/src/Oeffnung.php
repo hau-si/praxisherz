@@ -104,7 +104,7 @@ final class Oeffnung {
             $sonder = ($e['art'] ?? '') === 'sonder';
             $zeiten = $sonder ? self::fenster(is_array($e['zeiten'] ?? null) ? $e['zeiten'] : []) : [];
             $grund = (string)($e['titel'] ?? '');
-            // Stundenweise Schließung (Basis ab 0.22.0-beta.100): je Tag die verbleibenden Sprechzeiten wie bei einer Sonderöffnung.
+            // Stundenweise Schließung (Basis ab 0.22.0-beta.101): je Tag die verbleibenden Sprechzeiten wie bei einer Sonderöffnung.
             $offen = !empty($e['stunden']) && is_array($e['offen'] ?? null) ? $e['offen'] : null;
             for ($d = max($e['von'], self::plus($heute, -1)); $d <= $e['bis'] && $d <= $ende; $d = self::plus($d, 1)) {
                 if ($offen !== null) {
