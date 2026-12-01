@@ -1,0 +1,217 @@
+<?php
+declare(strict_types=1);
+namespace KienzleTasks;
+
+use InvalidArgumentException;
+
+/**
+ * Bestellliste der Praxis (Wahl des Nutzers 01.12.2026: Kacheln zum Melden, Bestellliste je Lieferant als Blatt).
+ * Alle mit Zugang melden, was leer wird (Standardmenge, nochmal = mehr, eigene Menge möglich); wer das Recht „bestellen“ hat, pflegt
+ * Lieferanten und Artikel, erstellt die Bestellliste je Lieferant und hakt sie als bestellt ab. Keine Patientendaten.
+ */
+final class Bestellung {
+    public const MAX_MENGE = 9999;
+    public const MAX_ARTIKEL = 1000;
+    /** Bestelltes bleibt so lange im Reiter „Bestellt“ und wird danach gelöscht. */
+    public const AUFBEWAHREN = 180;
+    /** Wurde ein Artikel in so vielen Tagen bestellt, fragt das Melden nach (vermutlich noch unterwegs; Schutz gegen Doppelbestellung). */
+    public const UNTERWEGS_TAGE = 14;
+
+    // ---- Lieferanten -----------------------------------------------------------------------------------------------
+
+    /** @return list<array> aktive Lieferanten, nach Name */
+    public static function lieferanten(): array {
+        return Speicher::pdo()->query('SELECT * FROM lieferanten WHERE aktiv = 1 ORDER BY name COLLATE NOCASE, id')->fetchAll();
+    }
+
+    public static function lieferant(int $id): ?array {
+        $st = Speicher::pdo()->prepare('SELECT * FROM lieferanten WHERE id = ? AND aktiv = 1');
+        $st->execute([$id]);
+        return $st->fetch() ?: null;
+    }
+
+    public static function lieferantSpeichern(int $id, array $in): int {
+        $name = Aufgaben::zeile($in['name'] ?? '', 'Name des Lieferanten', 100);
+        $email = Aufgaben::zeile($in['email'] ?? '', 'E-Mail', 120, false);
+        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('Die E-Mail-Adresse des Lieferanten ist ungültig.');
+        $w = [$name, Aufgaben::zeile($in['kundennr'] ?? '', 'Kundennummer', 60, false), $email, Aufgaben::zeile($in['telefon'] ?? '', 'Telefon', 40, false), Aufgaben::zeile($in['notiz'] ?? '', 'Notiz', 300, false)];
+        $p = Speicher::pdo();
+        foreach (self::lieferanten() as $l) if ((int)$l['id'] !== $id && mb_strtolower($l['name']) === mb_strtolower($name)) throw new InvalidArgumentException('Diesen Lieferanten gibt es schon.');
+        if ($id > 0) {
+            if (!self::lieferant($id)) throw new InvalidArgumentException('Diesen Lieferanten gibt es nicht.');
+            $p->prepare('UPDATE lieferanten SET name = ?, kundennr = ?, email = ?, telefon = ?, notiz = ? WHERE id = ?')->execute([...$w, $id]);
+            return $id;
+        }
+        $p->prepare('INSERT INTO lieferanten (name, kundennr, email, telefon, notiz) VALUES (?, ?, ?, ?, ?)')->execute($w);
+        return (int)$p->lastInsertId();
+    }
+
+    /** Nur ohne Artikel; die Artikel vorher löschen oder einem anderen Lieferanten zuordnen. */
+    public static function lieferantLoeschen(int $id): void {
+        $st = Speicher::pdo()->prepare('SELECT COUNT(*) FROM artikel WHERE lieferant = ? AND aktiv = 1');
+        $st->execute([$id]);
+        if ((int)$st->fetchColumn() > 0) throw new InvalidArgumentException('Bei diesem Lieferanten stehen noch Artikel. Bitte diese zuerst löschen oder einem anderen Lieferanten zuordnen.');
+        Speicher::pdo()->prepare('UPDATE lieferanten SET aktiv = 0 WHERE id = ?')->execute([$id]);
+    }
+
+    // ---- Artikel ---------------------------------------------------------------------------------------------------
+
+    /** Standardmengen aus „1, 2, 5“: ganze Zahlen 1–9999, ohne Doppelte, aufsteigend, höchstens 5. @return list<int> */
+    public static function mengen(mixed $text): array {
+        $t = is_string($text) ? trim($text) : '';
+        if ($t === '') return [1];
+        $out = [];
+        foreach (preg_split('/[\s,;]+/', $t, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $teil) {
+            if (!preg_match('/^[0-9]{1,4}$/D', $teil) || (int)$teil < 1) throw new InvalidArgumentException('Standardmengen bitte als ganze Zahlen angeben, z. B. „1, 2, 5“.');
+            $out[(int)$teil] = (int)$teil;
+        }
+        if (count($out) > 5) throw new InvalidArgumentException('Höchstens 5 Standardmengen je Artikel.');
+        sort($out);
+        return array_values($out);
+    }
+
+    /** @return list<array> aktive Artikel mit Lieferant, offener Meldung (menge, name, zeit) und Standardmengen als Liste; nach Lieferant und Name */
+    public static function artikel(int $lieferant = 0): array {
+        $sql = 'SELECT a.*, l.name AS lieferant_name, b.id AS offen_id, b.menge AS offen_menge, b.name AS offen_name, b.zeit AS offen_zeit
+            FROM artikel a JOIN lieferanten l ON l.id = a.lieferant LEFT JOIN bestellungen b ON b.artikel = a.id AND b.bestellt = 0
+            WHERE a.aktiv = 1' . ($lieferant > 0 ? ' AND a.lieferant = ' . $lieferant : '') . ' ORDER BY l.name COLLATE NOCASE, a.name COLLATE NOCASE, a.id';
+        $out = Speicher::pdo()->query($sql)->fetchAll();
+        foreach ($out as &$a) $a['mengen_liste'] = self::mengen($a['mengen']);
+        return $out;
+    }
+
+    public static function einArtikel(int $id): ?array {
+        foreach (self::artikel() as $a) if ((int)$a['id'] === $id) return $a;
+        return null;
+    }
+
+    public static function artikelSpeichern(int $id, array $in): int {
+        $name = Aufgaben::zeile($in['name'] ?? '', 'Name des Artikels', 100);
+        $lief = (int)($in['lieferant'] ?? 0);
+        if (!self::lieferant($lief)) throw new InvalidArgumentException('Bitte einen Lieferanten wählen.');
+        $einheit = Aufgaben::zeile($in['einheit'] ?? '', 'Einheit', 30, false);
+        $w = [$name, $lief, Aufgaben::zeile($in['artnr'] ?? '', 'Artikelnummer', 60, false), $einheit !== '' ? $einheit : 'Stück',
+            Aufgaben::zeile($in['mehrzahl'] ?? '', 'Mehrzahl der Einheit', 30, false), implode(', ', self::mengen($in['mengen'] ?? '')), Aufgaben::zeile($in['notiz'] ?? '', 'Notiz', 300, false)];
+        $p = Speicher::pdo();
+        if ($id > 0) {
+            if (!self::einArtikel($id)) throw new InvalidArgumentException('Diesen Artikel gibt es nicht.');
+            $p->prepare('UPDATE artikel SET name = ?, lieferant = ?, artnr = ?, einheit = ?, mehrzahl = ?, mengen = ?, notiz = ? WHERE id = ?')->execute([...$w, $id]);
+            return $id;
+        }
+        if ((int)$p->query('SELECT COUNT(*) FROM artikel WHERE aktiv = 1')->fetchColumn() >= self::MAX_ARTIKEL) throw new InvalidArgumentException('Es sind schon ' . self::MAX_ARTIKEL . ' Artikel angelegt.');
+        $p->prepare('INSERT INTO artikel (name, lieferant, artnr, einheit, mehrzahl, mengen, notiz) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute($w);
+        return (int)$p->lastInsertId();
+    }
+
+    /** Artikel aus der Liste nehmen; eine offene Meldung dazu fällt weg, Bestelltes bleibt im Verlauf. */
+    public static function artikelLoeschen(int $id): void {
+        $p = Speicher::pdo();
+        $p->prepare('DELETE FROM bestellungen WHERE artikel = ? AND bestellt = 0')->execute([$id]);
+        $p->prepare('UPDATE artikel SET aktiv = 0 WHERE id = ?')->execute([$id]);
+    }
+
+    /** „2 Kartons“, „1 Karton“, „5 Stück“. */
+    public static function mengeText(int $menge, array $a): string {
+        $einheit = (string)($a['einheit'] ?? 'Stück');
+        return $menge . ' ' . ($menge !== 1 && (string)($a['mehrzahl'] ?? '') !== '' ? (string)$a['mehrzahl'] : $einheit);
+    }
+
+    // ---- Melden ----------------------------------------------------------------------------------------------------
+
+    /** Letzte Bestellung des Artikels in den letzten $tage Tagen (bestellt, bestellt_name, menge) oder null. */
+    public static function zuletztBestellt(int $artikel, int $tage = self::UNTERWEGS_TAGE, ?int $zeit = null): ?array {
+        $st = Speicher::pdo()->prepare('SELECT * FROM bestellungen WHERE artikel = ? AND bestellt >= ? ORDER BY bestellt DESC LIMIT 1');
+        $st->execute([$artikel, ($zeit ?? time()) - $tage * 86400]);
+        return $st->fetch() ?: null;
+    }
+
+    /**
+     * Meldet einen Artikel. $art: „melden“ = Standardmenge, nur wenn er noch nicht auf der Liste steht (Kachel, QR-Etikett) und – ohne
+     * $trotzdem – nicht in den letzten UNTERWEGS_TAGE Tagen bestellt wurde; „plus“ = Standardmenge (die kleinste) dazu, „minus“ = abziehen (bei 0 fällt die Meldung weg),
+     * „setzen“ = genau $menge (0 = Meldung entfernen). Liefert die neue Menge.
+     */
+    public static function melden(int $artikel, string $art, mixed $menge, array $wer, ?int $zeit = null, bool $trotzdem = false): int {
+        $a = self::einArtikel($artikel);
+        if (!$a) throw new InvalidArgumentException('Diesen Artikel gibt es nicht mehr.');
+        $schritt = $a['mengen_liste'][0] ?? 1;
+        $jetzt = (int)($a['offen_menge'] ?? 0);
+        if ($art === 'melden') {
+            if ($a['offen_id'] !== null) throw new InvalidArgumentException('„' . $a['name'] . '“ steht schon auf der Bestellliste (' . self::mengeText($jetzt, $a) . ', gemeldet von ' . $a['offen_name'] . '). Für mehr bitte „+“ antippen.');
+            $b = $trotzdem ? null : self::zuletztBestellt($artikel, self::UNTERWEGS_TAGE, $zeit);
+            if ($b) throw new InvalidArgumentException('„' . $a['name'] . '“ wurde am ' . date('d.m.Y', (int)$b['bestellt']) . ' bestellt und ist vermutlich unterwegs. Bitte bestätigen, wenn trotzdem nachbestellt werden soll.');
+        }
+        $neu = match ($art) {
+            'melden' => $schritt,
+            'plus' => $jetzt + $schritt,
+            'minus' => max(0, $jetzt - $schritt),
+            'setzen' => is_string($menge) && preg_match('/^\s*[0-9]{1,4}\s*$/D', $menge) ? (int)$menge : throw new InvalidArgumentException('Bitte eine ganze Zahl als Menge angeben.'),
+            default => throw new InvalidArgumentException('Unbekannte Aktion.'),
+        };
+        $neu = min(self::MAX_MENGE, $neu);
+        $p = Speicher::pdo();
+        if ($neu === 0) $p->prepare('DELETE FROM bestellungen WHERE artikel = ? AND bestellt = 0')->execute([$artikel]);
+        elseif ($a['offen_id'] !== null) $p->prepare('UPDATE bestellungen SET menge = ?, login = ?, name = ?, zeit = ? WHERE id = ?')->execute([$neu, $wer['login'], $wer['name'], $zeit ?? time(), (int)$a['offen_id']]);
+        else $p->prepare('INSERT INTO bestellungen (artikel, menge, login, name, zeit) VALUES (?, ?, ?, ?, ?)')->execute([$artikel, $neu, $wer['login'], $wer['name'], $zeit ?? time()]);
+        return $neu;
+    }
+
+    /** @return array<int,list<array>> offene Meldungen je Lieferant (Artikel mit offen_menge) */
+    public static function offen(): array {
+        $out = [];
+        foreach (self::artikel() as $a) if ($a['offen_id'] !== null) $out[(int)$a['lieferant']][] = $a;
+        return $out;
+    }
+
+    public static function anzahlOffen(): int {
+        return (int)Speicher::pdo()->query('SELECT COUNT(*) FROM bestellungen b JOIN artikel a ON a.id = b.artikel AND a.aktiv = 1 WHERE b.bestellt = 0')->fetchColumn();
+    }
+
+    // ---- Bestellen -------------------------------------------------------------------------------------------------
+
+    /** Alle offenen Meldungen eines Lieferanten als bestellt abhaken. Liefert die Zahl der Zeilen. */
+    public static function bestellt(int $lieferant, array $wer, ?int $zeit = null): int {
+        if (!self::lieferant($lieferant)) throw new InvalidArgumentException('Diesen Lieferanten gibt es nicht.');
+        $p = Speicher::pdo();
+        $zeit ??= time();
+        $p->prepare('DELETE FROM bestellungen WHERE bestellt > 0 AND bestellt < ?')->execute([$zeit - self::AUFBEWAHREN * 86400]);
+        $st = $p->prepare('UPDATE bestellungen SET bestellt = ?, bestellt_name = ? WHERE bestellt = 0 AND artikel IN (SELECT id FROM artikel WHERE lieferant = ? AND aktiv = 1)');
+        $st->execute([$zeit, $wer['name'], $lieferant]);
+        if ($st->rowCount() === 0) throw new InvalidArgumentException('Für diesen Lieferanten ist nichts zu bestellen.');
+        return $st->rowCount();
+    }
+
+    /** Eine bestellte Zeile wieder auf die Liste nehmen (z. B. versehentlich abgehakt); gibt es schon eine neue Meldung, wird die Menge addiert. */
+    public static function zuruecknehmen(int $id): void {
+        $p = Speicher::pdo();
+        $st = $p->prepare('SELECT * FROM bestellungen WHERE id = ? AND bestellt > 0');
+        $st->execute([$id]);
+        $b = $st->fetch();
+        if (!$b) throw new InvalidArgumentException('Diese Bestellung gibt es nicht mehr.');
+        $p->beginTransaction();
+        $st = $p->prepare('SELECT id FROM bestellungen WHERE artikel = ? AND bestellt = 0');
+        $st->execute([(int)$b['artikel']]);
+        $offen = $st->fetchColumn();
+        if ($offen !== false) {
+            $p->prepare('UPDATE bestellungen SET menge = MIN(?, menge + ?) WHERE id = ?')->execute([self::MAX_MENGE, (int)$b['menge'], (int)$offen]);
+            $p->prepare('DELETE FROM bestellungen WHERE id = ?')->execute([$id]);
+        } else {
+            $p->prepare('UPDATE bestellungen SET bestellt = 0, bestellt_name = \'\' WHERE id = ?')->execute([$id]);
+        }
+        $p->commit();
+    }
+
+    /** @return list<array> zuletzt Bestelltes, neueste zuerst */
+    public static function bestelltListe(int $tage = self::AUFBEWAHREN): array {
+        $st = Speicher::pdo()->prepare('SELECT b.*, a.name AS artikel_name, a.artnr, a.einheit, a.mehrzahl, l.name AS lieferant_name FROM bestellungen b JOIN artikel a ON a.id = b.artikel
+            JOIN lieferanten l ON l.id = a.lieferant WHERE b.bestellt >= ? ORDER BY b.bestellt DESC, l.name, a.name LIMIT 300');
+        $st->execute([time() - $tage * 86400]);
+        return $st->fetchAll();
+    }
+
+    /** Bestellung als Text (zum Kopieren oder für die E-Mail). @param list<array> $zeilen */
+    public static function text(array $lieferant, array $zeilen, string $praxis, ?int $zeit = null): string {
+        $t = 'Bestellung' . ($praxis !== '' ? ' – ' . $praxis : '') . "\n" . ($lieferant['kundennr'] !== '' ? 'Kundennummer: ' . $lieferant['kundennr'] . "\n" : '') . 'Datum: ' . date('d.m.Y', $zeit ?? time()) . "\n\n";
+        foreach ($zeilen as $a) $t .= '- ' . self::mengeText((int)$a['offen_menge'], $a) . '  ' . $a['name'] . ($a['artnr'] !== '' ? ' (Art.-Nr. ' . $a['artnr'] . ')' : '') . "\n";
+        return $t;
+    }
+}
