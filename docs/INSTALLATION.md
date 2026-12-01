@@ -55,7 +55,20 @@ Prüfliste für die Test-VM: `docs/VM-TEST.md`.
 4. Beim ersten Start läuft der Installer von Praxisherz von selbst. Den Einrichtungslink zeigt danach
    `sudo journalctl -u kienzle-erstinstallation` bzw. `sudo kienzle-admin einrichtungslink`.
 
-## Start-ISO (iso/): einfachster Weg
+## Fertige VM (vm/): einfachster Weg
+
+Auf **https://download.praxisherz.de** gibt es Praxisherz als fertige virtuelle Maschine: `praxisherz-vm.ova` für VMware, VirtualBox und Proxmox (Import ab 8.2)
+und `praxisherz-vm-hyperv.zip` (Festplatte `praxisherz.vhdx` für Hyper-V Generation 2, Sicherheit: „Microsoft UEFI-Zertifizierungsstelle“). Die Seite zeigt die
+Schritte je Programm. Grundlage ist das offizielle Ubuntu-Server-26.04-Cloud-Abbild mit 50 GB Festplatte; wer sie vor dem ersten Start vergrößert (empfohlen 200 GB),
+bekommt den Platz beim Start von selbst. Gebaut wird nur aus `main` (`.github/workflows/vm.yml`, Release „vm-abbild“, monatlich neu); die VM installiert dann den
+Kanal „stabil“ (nur signierte Endversionen).
+
+Beim ersten Start fragt der Server auf der ersten Konsole: zuerst ein Passwort für den Wartungszugang `praxisadmin` (für Konsole und SSH), dann den
+Lizenzschlüssel. Danach lädt er Praxisherz über den Lizenzserver und installiert es (`praxisherz-erststart.service`, Fortschritt mit
+`journalctl -fu praxisherz-erststart`). Netz per DHCP, Servername `praxisherz`, Tastatur deutsch, Zeitzone Berlin. Arbeitsspeicher wie im Betrieb (4 GB genügen).
+Geprüft in einer Test-VM (QEMU): Passwortabfrage, Anmeldung, Netz, Vergrößern der Platte; nicht mit VMware, Hyper-V, VirtualBox oder Proxmox selbst.
+
+## Start-ISO (iso/)
 
 **Lizenzschlüssel:** Seit Basis 0.22.0-beta.87 fragt der Server beim ersten Start am Bildschirm nach dem Lizenzschlüssel
 (`PH-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`, ein Testschlüssel genügt) und lädt Praxisherz erst dann über den Lizenzserver. Ohne gültigen Schlüssel

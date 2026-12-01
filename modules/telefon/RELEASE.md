@@ -2,7 +2,7 @@
 
 ## 0.1.0-beta.52
 
-- **Stundenweise Schließung** (Basis 0.22.0-beta.100): Für Schließungen mit Stunden legt der Abgleich je Tag und Zeitraum eine eigene Sonderansage an, die nur in diesen
+- **Stundenweise Schließung** (Basis 0.22.0-beta.101): Für Schließungen mit Stunden legt der Abgleich je Tag und Zeitraum eine eigene Sonderansage an, die nur in diesen
   Stunden gilt (mit Sperre der Telefonzeiten); davor und danach läuft das Sprachmenü normal. Ganze Schließungen wie bisher.
 - Nur mit Tests geprüft, nicht mit echter Anlage.
 

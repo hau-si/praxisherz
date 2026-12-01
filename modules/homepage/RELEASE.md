@@ -2,7 +2,7 @@
 
 ## 0.1.0-beta.13
 
-- **Stundenweise Schließung** (Basis 0.22.0-beta.100): Ist die Praxis nur einige Stunden geschlossen, zeigt die Öffnungszeiten-Karte an diesen Tagen die verbleibenden
+- **Stundenweise Schließung** (Basis 0.22.0-beta.101): Ist die Praxis nur einige Stunden geschlossen, zeigt die Öffnungszeiten-Karte an diesen Tagen die verbleibenden
   Sprechzeiten statt „geschlossen“. Eine ganze Schließung am selben Tag geht vor. Mit älterer Basis unverändert. Plugin unverändert (0.5.0).
 - Nur mit Tests geprüft, nicht mit echtem WordPress.
 
