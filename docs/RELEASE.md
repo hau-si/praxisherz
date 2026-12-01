@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.108
+
+- **Lokale Übersetzung ließ sich nicht einrichten** („[Errno 2] No such file or directory: 'runuser'“): Der Dienst `kienzle-uebersetzung-lokal` hat `/usr/sbin`
+  nicht im Suchpfad. Systembefehle (`runuser`, `useradd`, `userdel`, `systemctl`, `apt-get`) laufen jetzt mit vollem Pfad (`_bin`); Fehler eines Befehls stehen mit
+  seiner letzten Meldung auf der Seite. Fehlt `python3-venv`, installiert die Einrichtung es nach.
+- **Deinstallieren** (Wunsch des Nutzers): Knopf „Deinstallieren“ unter Einrichtung → Verbindungen → „Übersetzung auf diesem Server“ in jedem Zustand außer „aus“,
+  auch während oder nach einer gescheiterten Einrichtung. Entfernt Dienst, Programme, Sprachmodelle, Schlüssel und den Systembenutzer `ks-libretranslate`.
+  Ein während des Laufs abgelegter Auftrag wird im selben Lauf erledigt.
+- Mit Tests geprüft; nicht auf Ubuntu 26.04 (Sprachmodelle aus der Testumgebung nicht erreichbar).
+
 ## 0.22.0-beta.107
 
 - **Übersetzung auf diesem Server** (Wunsch des Nutzers): Einrichtung → Verbindungen → „Übersetzung auf diesem Server“. LibreTranslate 1.10 (ohne Torch) läuft als Dienst

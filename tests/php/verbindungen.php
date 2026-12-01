@@ -189,7 +189,7 @@ function test_uebersetzung_lokal(): void {
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, $c);
     $page = $b->get('/verwaltung/verbindungen?v=lokal')->body;
-    check(str_contains($page, 'Übersetzung auf diesem Server') && str_contains($page, 'value="tr"') && str_contains($page, '>Einrichten</button>') && !str_contains($page, 'Entfernen</button>'), 'Abschnitt lokale Übersetzung');
+    check(str_contains($page, 'Übersetzung auf diesem Server') && str_contains($page, 'value="tr"') && str_contains($page, '>Einrichten</button>') && !str_contains($page, 'Deinstallieren</button>'), 'Abschnitt lokale Übersetzung');
     check(str_contains($b->get('/verwaltung/verbindungen')->body, '?v=lokal'), 'Kachel lokale Übersetzung');
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'uebersetzung-lokal', 'sprachen' => ['tr', 'ar', '../x']]);
     check($r->status === 303 && req_v($env) === ['action' => 'uebersetzung_lokal', 'daten' => ['sprachen' => ['tr', 'ar']]], 'Einrichten-Anfrage');
@@ -199,7 +199,13 @@ function test_uebersetzung_lokal(): void {
     [$b2] = admin_browser($env2);
     $b2->web = fn() => $b2->defaultWeb(null, null, $c2);
     $page = $b2->get('/verwaltung/verbindungen?v=lokal')->body;
-    check(str_contains($page, 'Bereit. Sprachen: Türkisch') && str_contains($page, 'value="tr" checked') && str_contains($page, 'Sprachen übernehmen') && str_contains($page, 'data-loeschen'), 'bereit');
+    check(str_contains($page, 'Bereit. Sprachen: Türkisch') && str_contains($page, 'value="tr" checked') && str_contains($page, 'Sprachen übernehmen') && str_contains($page, 'Deinstallieren</button>'), 'bereit');
+    foreach (['laeuft_einrichtung' => true, 'fehler' => true, 'wird_entfernt' => false] as $zustand => $knopf) {
+        [$env3, $c3] = con_env(['uebersetzung_lokal' => ['zustand' => $zustand, 'meldung' => 'runuser fehlt', 'sprachen' => [], 'sprachen_neu' => ['de', 'en'], 'auswahl' => $auswahl]]);
+        [$b3] = admin_browser($env3);
+        $b3->web = fn() => $b3->defaultWeb(null, null, $c3);
+        check(str_contains($b3->get('/verwaltung/verbindungen?v=lokal')->body, 'Deinstallieren</button>') === $knopf, "Deinstallieren bei $zustand");
+    }
 }
 
 function test_gmail(): void {

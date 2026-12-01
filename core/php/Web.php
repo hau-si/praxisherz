@@ -2900,13 +2900,18 @@ final class Web {
             . '<p class="muted">Beim Einrichten lädt der Server die Programme (etwa 400 MB) und je Sprache ein Sprachmodell (etwa 100 MB je Richtung) aus dem Internet; das dauert einige Minuten. '
             . 'Danach braucht der Dienst rund 1 bis 2 GB Arbeitsspeicher. Deutsch und Englisch sind immer dabei.</p>';
         if ($zustand === 'laeuft_einrichtung') $o .= '<p class="notice">Wird eingerichtet … Die Seite zeigt den Stand, sobald es fertig ist (bitte später neu laden).</p>';
+        elseif ($zustand === 'wird_entfernt') $o .= '<p class="notice">Wird deinstalliert … (bitte später neu laden).</p>';
+        elseif ($zustand === 'aus' && (string)($l['meldung'] ?? '') !== '') $o .= '<p class="muted">' . V::h((string)$l['meldung']) . '</p>';
         elseif ($zustand === 'bereit') $o .= '<div class="status-ok">Bereit. Sprachen: ' . V::h(implode(', ', array_map(static fn($c) => $auswahl[$c] ?? strtoupper($c), array_diff($an, ['de', 'en'])) ?: ['nur Deutsch und Englisch'])) . '</div>';
         if (!$auswahl) return $o . '<p class="error">Der Dienst für Verbindungen meldet noch keinen Stand. Bitte den Installer ausführen.</p></section>';
         $o .= '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('uebersetzung-lokal') . '<fieldset><legend>Sprachen</legend><div class="sprach-raster">';
         foreach ($auswahl as $code => $name) $o .= '<label class="check"><input type="checkbox" name="sprachen[]" value="' . V::h((string)$code) . '"' . (in_array($code, $an, true) ? ' checked' : '') . '> ' . V::h((string)$name) . '</label>';
         $o .= '</div></fieldset><button' . ($zustand === 'laeuft_einrichtung' ? ' disabled' : '') . '>' . ($zustand === 'bereit' ? 'Sprachen übernehmen' : 'Einrichten') . '</button></form>';
-        if (in_array($zustand, ['bereit', 'fehler'], true)) $o .= '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('uebersetzung-lokal-weg')
-            . '<button class="danger" data-loeschen="Lokale Übersetzung entfernen? Programme und Sprachmodelle werden gelöscht.">Entfernen</button></form></div>';
+        // Deinstallieren in jedem Zustand außer „aus“ – auch während oder nach einer gescheiterten Einrichtung.
+        if (!in_array($zustand, ['aus', 'wird_entfernt'], true)) $o .= '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline" id="uebersetzung-lokal-weg">'
+            . $this->hidden('uebersetzung-lokal-weg')
+            . '<button class="danger" data-loeschen="Lokale Übersetzung deinstallieren? Dienst, Programme, Sprachmodelle und Schlüssel werden gelöscht.">Deinstallieren</button></form>'
+            . '<span class="muted"> Entfernt alles, was die lokale Übersetzung auf dem Server angelegt hat. Module übersetzen danach nicht mehr lokal.</span></div>';
         return $o . '</section>';
     }
 
