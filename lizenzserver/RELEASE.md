@@ -1,5 +1,12 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.9
+
+- **Download-Seite mit beiden Wegen** (Wunsch des Nutzers): oben die **fertige VM** (empfohlen; `praxisherz-vm.ova` für VMware, VirtualBox, Proxmox ab 8.2 und
+  `praxisherz-vm-hyperv.zip` für Hyper-V), darunter die **Start-ISO**. Je Programm die Schritte zum Importieren, die ISO-Anleitung eingeklappt; Prüfsummen zum Aufklappen.
+- `Quelle::downloads|downloadDatei` (ersetzt `startIso|startIsoDatei`): Dateien aus den Releases „vm-abbild“ und „start-iso“ (nur aus `main` gebaut), bis 2 GB je Datei.
+- Mit Tests geprüft; nicht auf dem echten Webspace und nicht mit den echten Dateien von GitHub.
+
 ## 0.1.0-beta.8
 
 - **Download-Seite für die Start-ISO** (Wunsch des Nutzers, Entwurf C): auf der Subdomain `download.praxisherz.de` (Zielordner wie der Lizenzserver: `public`) bzw. unter `/download`.
