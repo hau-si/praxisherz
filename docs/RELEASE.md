@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.101
+## 0.22.0-beta.102
 
 - **Nicht signierte Versionen mit Warnung zulassen** (Wunsch des Nutzers): Das Erststart-Programm (`iso/holen.py`, fertige VM und Start-ISO) zeigt vor einer nicht
   signierten Version eine deutliche Warnung und fragt am Bildschirm „Trotzdem installieren? (j/n)“; bei „n“ wird nichts ausgepackt und nach zwei Minuten erneut gefragt.
@@ -11,6 +11,20 @@
   nach Warnung und Rückfrage (`kienzle.vorab=1`). Weitere Einträge: nur signierte Endversion, Beta-Vorabversionen. Die Einträge für die Zweige entfallen
   (holen über den Lizenzserver kennt keine Zweige). Die Updates in der Weboberfläche erlauben nicht signierte Versionen schon bisher in beiden Kanälen (Vorgabe „Ohne Signaturprüfung“).
 - Mit Tests geprüft (Schein-GitHub-Server: Rückgriff, Warnung, Rückfrage; Startzeile der ISO); nicht auf einer echten VM.
+
+## 0.22.0-beta.101
+
+- **Praxisaushang als PDF** (Wunsch des Nutzers, Entwurf B): Praxis → Öffnungszeiten → **Aushang**. Vorlage mit Platzhaltern `{{titel}}`, `{{zeitraum}}`, `{{von}}`, `{{bis}}`,
+  `{{wieder_da}}`, `{{grund}}`, `{{vertretung}}` (Kästen mit Anschrift und Telefon der Vertretungspraxen, je Zeitraum), `{{hinweis}}`, `{{praxis}}`; `#` = Überschrift, `**fett**`;
+  Knöpfe fügen die Platzhalter ein, Vorschau mit der nächsten Schließung. „Große Schrift“ wahlweise. Unten immer der Notfallkasten (112, 116 117). An jeder Schließung
+  „Aushang (PDF)“ und wahlweise ein eigener Text nur für diese Schließung. Eigener kleiner PDF-Schreiber (`core/php/Pdf.php`, Helvetica, ohne fremde Bibliotheken).
+- **Automatischer Druck:** 1 bis 14 **Praxisöffnungstage** vor der Schließung (nur Tage mit Sprechzeiten; Feiertage und andere Schließungen zählen nicht), auf einem
+  gewählten echten Drucker. Dienst `kienzle-aushang.timer` (täglich 07:05 und nach dem Start, als ks-core über `lp`), jede Schließung nur einmal; ändert sich der Zeitraum
+  oder Text, wird neu gedruckt. „Zuletzt automatisch“ zeigt das Ergebnis.
+- **Stundenweise Schließung:** neues Feld „Nur stundenweise geschlossen“ (z. B. `12-18`) bei Urlaub, Fortbildung und Geschlossen. Texte, Ansage und Aushang nennen die
+  Stunden („jeweils von 12:00 bis 18:00 Uhr“), „wieder da“ rechnet mit den verbleibenden Sprechzeiten. Das Paket `zeiten` enthält dazu `stunden` und `offen` (verbleibende
+  Sprechzeiten je Tag); Feiertage bleiben daneben bestehen. Google-Unternehmensprofil: solche Tage als Sonderzeiten mit den verbleibenden Sprechzeiten.
+- Nach dem Update einmal `sudo bash installer/install.sh` (neuer Timer). Nur mit Tests und nachgestelltem `lp` geprüft; **nicht mit echtem Drucker**, nicht auf der VM.
 
 ## 0.22.0-beta.100
 

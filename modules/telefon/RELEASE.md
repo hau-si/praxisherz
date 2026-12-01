@@ -1,5 +1,11 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.52
+
+- **Stundenweise Schließung** (Basis 0.22.0-beta.101): Für Schließungen mit Stunden legt der Abgleich je Tag und Zeitraum eine eigene Sonderansage an, die nur in diesen
+  Stunden gilt (mit Sperre der Telefonzeiten); davor und danach läuft das Sprachmenü normal. Ganze Schließungen wie bisher.
+- Nur mit Tests geprüft, nicht mit echter Anlage.
+
 ## 0.1.0-beta.51
 
 - **Antworttexte für SMS** (Wunsch des Nutzers): neue Seite Einstellungen → **Antworttexte** (Recht „Anliegen“). Je Text Name, Art (Rezept, Überweisung, Termin, Rückruf, Sonstiges oder alle) und Text mit Platzhaltern `{{anrede}}`, `{{vorname}}`, `{{nachname}}`, `{{medikamente}}`, `{{fachrichtung}}`, `{{praxis}}`, `{{praxis_telefon}}`, `{{datum}}` (Knöpfe fügen sie ein). Am Anliegen stehen unter „Antwort per SMS“ die passenden Texte als Knöpfe (erst die der eigenen Art, dann „alle“); ein Klick setzt den Text ein, „SMS senden und erledigt“ schickt und erledigt. Muster für den Anfang; gilt auch für Anrufe.

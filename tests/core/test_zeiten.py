@@ -82,6 +82,19 @@ class Google(unittest.TestCase):
         self.assertTrue(tage[2]['closed'], 'Schließung geht vor Sonderöffnung am 24.12.')
         self.assertEqual(tage[4]['openTime'], {'hours': 8})
 
+    def test_inhalt_stundenweise(self):
+        z = {'woche': {'sprech': {'mo': ['08:00-12:00', '14:00-18:00']}},
+             'ereignisse': [{'id': 's', 'art': 'fortbildung', 'von': '2027-01-04', 'bis': '2027-01-05', 'stunden': ['12:00-18:00'], 'google': True,
+                             'offen': {'2027-01-04': ['08:00-12:00'], '2027-01-05': []}},
+                            {'id': 'z', 'art': 'urlaub', 'von': '2027-01-04', 'bis': '2027-01-04', 'google': True}]}
+        tage = v.google_inhalt(z, date(2027, 1, 1))['specialHours']['specialHourPeriods']
+        self.assertEqual(len(tage), 2, tage)
+        self.assertTrue(tage[0]['closed'], 'ganze Schließung geht vor stundenweiser')
+        self.assertEqual(tage[1], {'startDate': {'year': 2027, 'month': 1, 'day': 5}, 'endDate': {'year': 2027, 'month': 1, 'day': 5}, 'closed': True})
+        z['ereignisse'].pop()
+        tage = v.google_inhalt(z, date(2027, 1, 1))['specialHours']['specialHourPeriods']
+        self.assertEqual((tage[0]['openTime'], tage[0]['closeTime']), ({'hours': 8}, {'hours': 12}), 'verbleibende Sprechzeit')
+
     def test_verbinden_ort_und_uebertragen(self):
         tag = (date.today() + timedelta(days=10)).isoformat()
         c = {'t2med': None, 'mail': None, 'ablage': [], 'zeiten': PAKET | {'ereignisse': [{'id': 'f', 'art': 'feiertag', 'von': tag, 'bis': tag, 'google': True}]}}

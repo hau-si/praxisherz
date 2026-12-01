@@ -291,6 +291,7 @@ final class Web {
         if ($this->oidc && $get && preg_match('#^/oidc/fortsetzen/([0-9a-f]{32})$#D', $r->path, $m)) return Response::redirect($this->oidc->authorize($this->oidc->unpark($m[1]), $this->session));
         if ($this->oidc && $r->path === '/oidc/abmelden') return $get ? $this->oidcLogoutPage($r) : $this->oidcLogout($r);
         if ($r->path === '/verwaltung/zeiten') return $this->zeiten($r, $get);
+        if ($r->path === '/verwaltung/zeiten/aushang.pdf' && $get) return $this->aushangPdf($r);
         if (str_starts_with($r->path, '/verwaltung/')) return $this->admin($r, $get);
         throw new Problem('Seite nicht gefunden.', 404);
     }
@@ -358,12 +359,17 @@ final class Web {
                         $ziel .= '?ansicht=praxen';
                         $text = 'Vertretungspraxis gelöscht.';
                         break;
+                    case 'aushang':
+                        (new Aushang($this->db, $z))->speichern($r->post, $this->aushangDrucker());
+                        $ziel .= '?ansicht=aushang';
+                        $text = 'Aushang gespeichert.';
+                        break;
                     default:
                         throw new Problem('Unbekannte Aktion.', 400);
                 }
             } catch (Problem $e) {
                 if ($e->http >= 500 || $e->http === 400) throw $e;
-                $q = match ($aktion) { 'woche' => ['ansicht' => 'woche'], 'feiertage' => ['ansicht' => 'feiertage'], 'praxis', 'praxis-loeschen' => ['ansicht' => 'praxen', 'p' => $r->field('id', 40)],
+                $q = match ($aktion) { 'woche' => ['ansicht' => 'woche'], 'feiertage' => ['ansicht' => 'feiertage'], 'aushang' => ['ansicht' => 'aushang'], 'praxis', 'praxis-loeschen' => ['ansicht' => 'praxen', 'p' => $r->field('id', 40)],
                     'dienst', 'dienst-loeschen', 'notdienst' => ['ansicht' => 'dienst', 'd' => $r->field('id', 40)],
                     default => ['e' => $r->field('id', 40)] };
                 $ein = match ($aktion) {
@@ -371,8 +377,9 @@ final class Web {
                     'dienst' => ['id' => $r->field('id', 40), 'wann' => $r->field('wann', 20), 'datum' => $r->field('datum', 20), 'von' => $r->field('von', 10), 'bis' => $r->field('bis', 10), 'praxis' => $r->field('praxis', 40)],
                     'praxis' => ['id' => $r->field('id', 40), 'name' => $r->field('name', 120), 'strasse' => $r->field('strasse', 100), 'ort' => $r->field('ort', 100), 'telefon' => $r->field('telefon', 60), 'zusatz' => $r->field('zusatz', 150)],
                     'ereignis' => ['id' => $r->field('id', 40), 'art' => $r->field('art', 20), 'titel' => $r->field('titel', 100), 'von' => $r->field('von', 20), 'bis' => $r->field('bis', 20),
-                        'zeiten' => $r->field('zeiten', 80), 'hinweis' => $r->field('hinweis', 220), 'homepage' => $r->field('homepage') === '1', 'telefon' => $r->field('telefon') === '1',
+                        'zeiten' => $r->field('zeiten', 80), 'stunden' => $r->field('stunden', 80), 'aushang' => (string)($r->post['aushang'] ?? ''), 'hinweis' => $r->field('hinweis', 220), 'homepage' => $r->field('homepage') === '1', 'telefon' => $r->field('telefon') === '1',
                         'google' => $r->field('google') === '1', 'vertretung' => []],
+                    'aushang' => ['vorlage' => (string)($r->post['vorlage'] ?? ''), 'gross' => $r->field('gross') === '1', 'tage' => (int)$r->field('tage', 3), 'drucker' => $r->field('drucker', 40)],
                     default => null };
                 return $this->zeitenSeite($z, new Request('GET', $r->path, $q), $e->getMessage(), $ein);
             }
@@ -382,6 +389,23 @@ final class Web {
             return Response::redirect($ziel);
         }
         return $this->zeitenSeite($z, $r, $fehler, $eingabe);
+    }
+
+    /** Echte Drucker der Praxis (Praxis → Drucker), ohne die virtuellen Drucker der Module. @return list<string> */
+    private function aushangDrucker(): array {
+        if (!$this->printers) return [];
+        return array_values(array_map(fn($q) => $q['name'], array_filter($this->printers->status()['queues'], fn($q) => !$q['managed'])));
+    }
+
+    /** Praxisaushang als PDF (Eintrag oder erfundenes Beispiel); Recht wie die Öffnungszeiten. */
+    private function aushangPdf(Request $r): Response {
+        if (!in_array('zeiten', $this->users->basisRechte((int)$this->session['user_id']), true)) throw new Problem('Für die Öffnungszeiten fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
+        $z = new Zeiten($this->db);
+        $id = $r->get('e', 40);
+        $e = $id === 'beispiel' ? Aushang::beispiel($z) : $z->ereignis($id);
+        if (!$e || $e['art'] === 'sonder') throw new Problem('Eintrag nicht gefunden.', 404);
+        $pdf = (new Aushang($this->db, $z))->pdf($e, ['name' => $this->config->practice] + $this->address());
+        return new Response(200, $pdf, [['Content-Type', 'application/pdf'], ['Content-Disposition', 'inline; filename="aushang-' . $e['von'] . '.pdf"'], ['Cache-Control', 'no-store']]);
     }
 
     /** Request ordnet Listenfelder neu (sprech[mo] … sprech[so] kommen als Liste); die Felder stehen in der Reihenfolge der Wochentage. */
@@ -400,15 +424,18 @@ final class Web {
         }
         $g = $this->connections ? $this->connections->status()['google'] : null;
         $seite = new ZeitenSeite($z, (string)$this->session['csrf'], $this->zeitenNutzer(), $verteilt, is_array($g) && ($g['ort'] ?? '') !== '', is_array($g['letzte'] ?? null) ? $g['letzte'] : null);
+        $seite->aushang = new Aushang($this->db, $z);
+        $seite->drucker = $this->aushangDrucker();
         $ansicht = $r->get('ansicht', 20);
         $body = match ($ansicht) {
             'woche' => $seite->wocheSeite($fehler, $eingabe),
             'feiertage' => $seite->feiertageSeite($r->query, $fehler),
             'praxen' => $seite->praxenSeite($r->query, $fehler, $eingabe),
             'dienst' => $seite->dienstSeite($r->query, $fehler, $eingabe),
+            'aushang' => $seite->aushangSeite($fehler, $eingabe),
             default => $seite->kalenderSeite($r->query, $fehler, $eingabe),
         };
-        $reiter = in_array($ansicht, ['woche', 'feiertage', 'praxen', 'dienst'], true) ? $ansicht : '';
+        $reiter = in_array($ansicht, ['woche', 'feiertage', 'praxen', 'dienst', 'aushang'], true) ? $ansicht : '';
         return Response::html(V::page('Öffnungszeiten', $body, $this->nav(), $this->config->practice, 'Praxis', ['werkzeuge' => ZeitenSeite::werkzeuge($reiter)]), $fehler ? 422 : 200);
     }
 
