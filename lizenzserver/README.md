@@ -46,13 +46,15 @@ Sobald das Repository privat ist, braucht auch dieser Abruf einen Zugang (Deploy
 
 ## Download-Seite (download.praxisherz.de)
 
-Dieselben Dateien liefern auch die öffentliche Download-Seite der Start-ISO aus (ohne Lizenzschlüssel; Anleitung je VM-Programm, Prüfsumme).
-Die ISO holt der Lizenzserver mit seinem GitHub-Zugang aus dem Release „start-iso“ und hebt sie im Ordner `daten/cache` auf; eine neu gebaute ISO lädt er von selbst neu.
+Dieselben Dateien liefern auch die öffentliche Download-Seite aus (ohne Lizenzschlüssel; Anleitung je VM-Programm, Prüfsummen): die **fertige VM**
+(`praxisherz-vm.ova`, `praxisherz-vm-hyperv.zip`, Release „vm-abbild“) und die **Start-ISO** (Release „start-iso“). Beide werden nur aus `main` gebaut.
+Der Lizenzserver holt die Dateien mit seinem GitHub-Zugang und hebt sie im Ordner `daten/cache` auf (zusammen rund 1,8 GB Platz im Webspace); neu gebaute Dateien lädt er von selbst neu.
 
 1. Im Webspace eine **Subdomain** `download.praxisherz.de` anlegen, mit SSL-Zertifikat (Let's Encrypt) und „immer HTTPS“.
 2. Als **Zielordner** denselben Ordner wie beim Lizenzserver angeben: `lizenzserver/public`. Kein zweites Einrichten nötig.
-3. `https://download.praxisherz.de` öffnen. Der **erste** Download dauert etwas länger (der Lizenzserver lädt die ISO, rund 130 MB, einmal von GitHub).
-   Ob die ISO gefunden wird, zeigt auch die Verwaltung unter „Verbindung“ → Zugang prüfen („Start-ISO vorhanden“).
+3. `https://download.praxisherz.de` öffnen. Der **erste** Download einer Datei dauert länger (der Lizenzserver lädt sie einmal von GitHub, die VM rund 800 MB).
+   Welche Dateien gefunden werden, zeigt auch die Verwaltung unter „Verbindung“ → Zugang prüfen („zum Herunterladen: …“).
+   Die Dateien erscheinen erst, wenn die Workflows „Fertige VM“ und „Start-ISO“ auf `main` gelaufen sind.
 
 Ohne Subdomain ist die Seite unter `https://lizenz.praxisherz.de/download` erreichbar. Je Adresse sind höchstens 10 Downloads in der Stunde möglich.
 
