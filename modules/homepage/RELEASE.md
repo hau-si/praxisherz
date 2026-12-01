@@ -1,5 +1,11 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.13
+
+- **Stundenweise Schließung** (Basis 0.22.0-beta.100): Ist die Praxis nur einige Stunden geschlossen, zeigt die Öffnungszeiten-Karte an diesen Tagen die verbleibenden
+  Sprechzeiten statt „geschlossen“. Eine ganze Schließung am selben Tag geht vor. Mit älterer Basis unverändert. Plugin unverändert (0.5.0).
+- Nur mit Tests geprüft, nicht mit echtem WordPress.
+
 ## 0.1.0-beta.12
 
 - **Automatische Aktualisierung des WordPress-Plugins** (Wunsch des Nutzers): Bei jeder Übertragung meldet das Plugin seine Version. Ist sie älter als die mitgelieferte und in WordPress die automatische Aktualisierung eingeschaltet (Vorgabe: an, unter Einstellungen → Praxisherz-Hinweise abschaltbar), schickt Praxisherz die Dateien des Plugins über die unterschriebene Verbindung (`POST /?rest_route=/praxisherz/v1/plugin`). Das Plugin nimmt nur seine eigenen Dateinamen, nur eine höhere Version mit passendem Kopf, schreibt erst alle neben die alten und benennt dann um. WordPress muss den Praxisserver dafür nicht erreichen; der Lizenzserver wird nicht gebraucht.

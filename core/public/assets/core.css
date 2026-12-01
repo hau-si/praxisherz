@@ -824,3 +824,6 @@ a.th-mehr { display: inline-block; margin: 6px 0 10px; font-size: 13px; }
 .abo-weiter { border-color: #2f8f72; }
 @media (max-width: 760px) { .abo-kacheln { grid-template-columns: 1fr; } }
 #abo .tag { white-space: nowrap; }
+/* Öffnungszeiten → Aushang: Platzhalter-Knöpfe */
+.zt-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+.zt-grid textarea[data-platzhalter-ziel] { width: 100%; font: inherit; }

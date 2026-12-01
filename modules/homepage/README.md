@@ -13,7 +13,7 @@ Version 0.1.0-beta.12 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
 
 - **Mitteilungen:** Impfstoff lieferbar oder freier Text; je Mitteilung ein- und ausschaltbar, mit Zeitraum und Ort (Leiste oben, Kasten auf der Startseite,
   Fenster beim Öffnen, Kurzcode). Vorschau beim Tippen.
-- **Automatisch:** Urlaub mit Vertretungspraxen, Feiertage und Sonderöffnungen aus Praxis → Öffnungszeiten.
+- **Automatisch:** Urlaub mit Vertretungspraxen, Feiertage und Sonderöffnungen aus Praxis → Öffnungszeiten; bei stundenweiser Schließung zeigt die Karte die verbleibenden Sprechzeiten.
 - **Öffnungszeiten-Karte** (`[praxisherz_oeffnungszeiten]`): Sprechzeiten, „jetzt geöffnet / Mittagspause / geschlossen“, außerhalb der Sprechzeiten
   der ärztliche Bereitschaftsdienst.
 - **Online-Anfrage** (Rezept, Überweisung, Sonstiges): Formular über den schwebenden Knopf auf jeder Seite oder den Kurzcode `[praxisherz_anfrage]`.

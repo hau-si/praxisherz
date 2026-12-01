@@ -71,6 +71,20 @@ $dt = (array)$d['dienste']['tage'];
 check(count($d['dienste']['woche']) === 2 && $d['dienste']['woche'][1]['tag'] === 'fr' && $d['dienste']['woche'][1]['bis'] === '08:00' && $d['dienste']['feiertag'][0]['praxis']['name'] === 'Bereitschaftspraxis am Klinikum'
     && array_keys($dt) === ['2026-12-24'] && $d['notdienst'] === 'Ärztlicher Bereitschaftsdienst: 116 117', 'Dienste für die Homepage');
 
+// Stundenweise Schließung: verbleibende Sprechzeiten je Tag; eine ganze Schließung am selben Tag geht vor (in beiden Reihenfolgen)
+$teil = ['id' => 't1', 'art' => 'fortbildung', 'titel' => 'Fortbildung', 'von' => '2026-12-21', 'bis' => '2026-12-23', 'stunden' => ['12:00-18:00'], 'zeiten' => [], 'vertretung' => [],
+    'offen' => ['2026-12-21' => ['08:00-12:00'], '2026-12-22' => ['08:00-12:00'], '2026-12-23' => ['08:00-12:00']]];
+$ganz = ['id' => 'g1', 'art' => 'geschlossen', 'titel' => 'Geschlossen', 'von' => '2026-12-22', 'bis' => '2026-12-22', 'zeiten' => [], 'vertretung' => []];
+$basis = Zeiten::$paket;
+foreach ([[$teil, $ganz], [$ganz, $teil]] as $folge) {
+    Zeiten::$paket = $basis;
+    Zeiten::$paket['ereignisse'] = $folge;
+    $t = (array)Oeffnung::fuerHomepage(null)['tage'];
+    check($t['2026-12-21']['zeiten'] === [['08:00', '12:00']] && $t['2026-12-21']['grund'] === 'Fortbildung' && $t['2026-12-22']['zeiten'] === [] && $t['2026-12-22']['grund'] === 'Geschlossen',
+        'stundenweise Schließung: ' . json_encode($t));
+}
+Zeiten::$paket = $basis;
+
 // ---- Plugin: Bereinigung und gleiches Markup wie die Vorschau im Modul ----
 $roh = json_decode((string)json_encode($d), true);
 $p = praxisherz_oeffnung_bereinigen($roh);

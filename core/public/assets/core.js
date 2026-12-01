@@ -880,3 +880,19 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     a.addEventListener('click', function () { var d = document.getElementById('abo-stellen'); if (d) d.open = true; });
   });
 })();
+
+// Platzhalter-Knöpfe (Praxis → Öffnungszeiten → Aushang): {{…}} an der Schreibmarke ins zuletzt benutzte Textfeld einsetzen.
+(function () {
+  var ziel = document.querySelector('textarea[data-platzhalter-ziel]');
+  document.querySelectorAll('textarea[data-platzhalter-ziel]').forEach(function (t) { t.addEventListener('focus', function () { ziel = t; }); });
+  document.querySelectorAll('[data-einfuegen]').forEach(function (k) {
+    k.addEventListener('click', function () {
+      if (!ziel) return;
+      var p = k.getAttribute('data-einfuegen'), a = ziel.selectionStart, b = ziel.selectionEnd;
+      if (typeof a !== 'number') { a = b = ziel.value.length; }
+      ziel.value = ziel.value.slice(0, a) + p + ziel.value.slice(b);
+      ziel.focus();
+      ziel.selectionStart = ziel.selectionEnd = a + p.length;
+    });
+  });
+})();
