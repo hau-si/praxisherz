@@ -8,14 +8,14 @@ declare(strict_types=1);
  *   /verwaltung                  Schlüssel ausstellen und sperren (mit Passwort)
  *   POST /v1/abo/start|aendern|pause|portal   Abonnement (docs/ABO.md); /zahlung/test = nachgestellte Bezahlseite (nur mit zahlung = 'test')
  *   /einrichten                  Einrichtung im Browser, nur solange daten/einrichtung.txt abgelegt ist (Webspace ohne SSH)
- *   Download-Seite               auf der Subdomain download.… unter / (sonst unter /download): fertige VM und Start-ISO ohne Lizenzschlüssel
+ *   Download-Seite               eigener Zielordner ../download (download.praxisherz.de), sonst Subdomain download.… oder /download: fertige VM und Start-ISO ohne Lizenzschlüssel
  * Der Lizenzschlüssel steht in der Kopfzeile X-Praxisherz-Lizenz, die Server-Kennung in X-Praxisherz-Server.
  * Ohne Umschreiberegeln des Webservers geht auch /index.php/v1/… .
  */
 namespace Praxisherz\Lizenzserver;
 
 // Eingebauter PHP-Server (nur Tests und Vorschau): vorhandene Dateien wie verwaltung.css direkt ausliefern.
-if (PHP_SAPI === 'cli-server' && is_file(__DIR__ . (string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH))) return false;
+if (PHP_SAPI === 'cli-server' && !defined('PRAXISHERZ_DOWNLOAD_SEITE') && is_file(__DIR__ . (string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH))) return false;
 
 require __DIR__ . '/../src/Lizenzen.php';
 require __DIR__ . '/../src/Quelle.php';
@@ -74,11 +74,12 @@ try {
     $lizenzen->abo = static fn(int $nr): array => $abos->auskunft($nr) + ['bezahlung' => $zahlung !== null];
     $aboDienst = new AboDienst($abos, $zahlung);
 
-    // Download-Seite: eigene Subdomain (download.praxisherz.de, Zielordner ebenfalls public/) oder /download auf dem Lizenzserver.
+    // Download-Seite: eigener Zielordner ../download (sicherer Weg, unabhängig vom Namen in der Adresse), sonst Subdomain download.… oder /download.
     $host = strtolower((string)preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
-    $dlBasis = str_starts_with($host, 'download.') ? $basisPfad : ($pfad === '/download' || str_starts_with($pfad, '/download/') ? $basisPfad . '/download' : null);
+    $dlHost = defined('PRAXISHERZ_DOWNLOAD_SEITE') || str_starts_with($host, 'download.');
+    $dlBasis = $dlHost ? $basisPfad : ($pfad === '/download' || str_starts_with($pfad, '/download/') ? $basisPfad . '/download' : null);
     if ($dlBasis !== null) {
-        $dl = str_starts_with($host, 'download.') ? $pfad : (string)substr($pfad, strlen('/download'));
+        $dl = $dlHost ? $pfad : (string)substr($pfad, strlen('/download'));
         if ($dl === '' || $dl === '/') {
             $dateien = [];
             try { $dateien = $quelle->downloads(); } catch (\Throwable $e) { error_log('Download-Seite: ' . $e->getMessage()); }

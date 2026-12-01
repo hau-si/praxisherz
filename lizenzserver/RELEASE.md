@@ -1,5 +1,13 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.11
+
+- **Download-Seite mit eigenem Zielordner `lizenzserver/download`** (Meldung des Nutzers: `download.praxisherz.de` zeigte die Verwaltung, weil der Webspace den
+  Namen der Subdomain nicht an das Programm weitergibt). Die Subdomain zeigt jetzt auf `…/lizenzserver/download`; dort liegt nur eine kleine Startdatei, die das
+  gemeinsame Programm in die Download-Seite schickt – mit denselben Einstellungen (`daten`) und demselben GitHub-Zugang. In diesem Ordner gibt es keine Verwaltung
+  und keine Schnittstelle für Praxisserver. `/download` auf dem Lizenzserver bleibt.
+- Mit Tests geprüft (eigener PHP-Server auf dem neuen Ordner, beliebiger Name); nicht auf dem echten Webspace.
+
 ## 0.1.0-beta.10
 
 - Download-Seite: Hinweis beim ersten Start der fertigen VM, dass ohne signierte Endversion nach einer Warnung und Bestätigung die neueste Vorabversion installiert wird. Mit Tests geprüft, nicht auf dem echten Webspace.

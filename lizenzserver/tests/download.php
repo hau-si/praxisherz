@@ -104,7 +104,24 @@ foreach (['/../daten/config.php', '/daten/config.php', '/index.php/../../daten/c
     [, , $body] = holen($port, $p, 'download.example.org');
     pruefe(!str_contains($body, 'signierschluessel') && !str_contains($body, 'testsalz'), "Einstellungen über $p lesbar");
 }
-for ($i = 0; $i < 8; $i++) holen($port, '/praxisherz-start.iso', 'download.example.org');
+// Eigener Zielordner ../download (download.praxisherz.de): Download-Seite unabhängig vom Namen in der Adresse, sonst nichts.
+$port2 = $port + 1;
+$srv2 = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port2", __DIR__ . '/../download/index.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes2, __DIR__ . '/../download',
+    ['LIZENZSERVER_TEST' => '1', 'LIZENZSERVER_DATEN' => $d . '/daten', 'PATH' => getenv('PATH') ?: '/usr/bin:/bin']);
+register_shutdown_function(static function () use ($srv2) { proc_terminate($srv2); });
+for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port2); $i++) usleep(100000);
+[$code, , $body] = holen($port2, '/', 'irgendein-name.example.org');
+pruefe($code === 200 && str_contains($body, 'Fertige VM') && str_contains($body, 'href="/download.css"'), "eigener Ordner: Seite fehlt ($code)");
+[$code, , $body] = holen($port2, '/download.css', 'irgendein-name.example.org');
+pruefe($code === 200 && str_contains($body, '.reiter'), "eigener Ordner: Stylesheet ($code)");
+[$code, , $body] = holen($port2, '/praxisherz-vm.ova', 'irgendein-name.example.org');
+pruefe($code === 200 && $body === $ova, "eigener Ordner: OVA ($code)");
+foreach (['/verwaltung', '/v1/releases', '/einrichten', '/zahlung/test'] as $p) {
+    [$code, , $body] = holen($port2, $p, 'irgendein-name.example.org');
+    pruefe($code === 404 && !str_contains($body, 'Passwort'), "eigener Ordner liefert $p ($code)");
+}
+
+for ($i = 0; $i < 7; $i++) holen($port, '/praxisherz-start.iso', 'download.example.org');
 [$code] = holen($port, '/praxisherz-start.iso', 'download.example.org');
 pruefe($code === 429, "Bremse nach 10 Downloads je Stunde fehlt: $code");
 

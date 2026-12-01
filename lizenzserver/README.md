@@ -51,7 +51,8 @@ Dieselben Dateien liefern auch die öffentliche Download-Seite aus (ohne Lizenzs
 Der Lizenzserver holt die Dateien mit seinem GitHub-Zugang und hebt sie im Ordner `daten/cache` auf (zusammen rund 1,8 GB Platz im Webspace); neu gebaute Dateien lädt er von selbst neu.
 
 1. Im Webspace eine **Subdomain** `download.praxisherz.de` anlegen, mit SSL-Zertifikat (Let's Encrypt) und „immer HTTPS“.
-2. Als **Zielordner** denselben Ordner wie beim Lizenzserver angeben: `lizenzserver/public`. Kein zweites Einrichten nötig.
+2. Als **Zielordner** (Dokumentstammverzeichnis) den Ordner `lizenzserver/download` angeben – neben `lizenzserver/public` des Lizenzservers, z. B. `praxisherz/lizenzserver/download`.
+   Kein zweites Einrichten nötig: Er nutzt dieselben Einstellungen. (Mit `public` als Zielordner erschiene die Verwaltung, weil manche Webspaces den Namen der Subdomain nicht weitergeben.)
 3. `https://download.praxisherz.de` öffnen. Der **erste** Download einer Datei dauert länger (der Lizenzserver lädt sie einmal von GitHub, die VM rund 800 MB).
    Welche Dateien gefunden werden, zeigt auch die Verwaltung unter „Verbindung“ → Zugang prüfen („zum Herunterladen: …“).
    Die Dateien erscheinen erst, wenn die Workflows „Fertige VM“ und „Start-ISO“ auf `main` gelaufen sind.
