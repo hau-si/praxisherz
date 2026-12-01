@@ -14,6 +14,8 @@ Version 0.1.0-beta.8 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Bas
 ## Was es kann
 
 - **Meine Aufgaben:** was heute an meinem Arbeitsplatz und in meinen Funktionen ansteht; abhaken, auf Wunsch mit Messwert (z. B. Kühlschrank-Temperatur mit Sollbereich) und Notiz.
+- **Fälligkeit und Vorlauf je Aufgabe:** wöchentlich, monatlich, je Quartal, Halbjahr oder Jahr mit wählbarem Fälligkeitstag (z. B. 15. im 2. Monat des Quartals);
+  „Anzeigen ab … Tagen vor der Fälligkeit“ lässt die Aufgabe erst kurz vorher erscheinen. Nicht Abgehaktes bleibt als überfällig stehen.
 - **Arbeitsplatz für heute** selbst wählen oder aus dem Wochenplan übernehmen.
 - **Team-Tafel:** alle Arbeitsplätze auf einen Blick, Verlauf der erledigten Aufgaben.
 - **Gerätebuch:** Geräte mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern; Wartungen eintragen.

@@ -1,5 +1,15 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.9
+
+- **Fälligkeit und Anzeige wählbar** (Wunsch des Nutzers): Je Aufgabe lässt sich einstellen, **wann sie fällig ist** – bei wöchentlich der Wochentag,
+  bei monatlich der Tag, bei quartalsweise und halbjährlich der Monat im Zeitraum und der Tag (z. B. „15. im 2. Monat des Quartals“), bei jährlich Monat und Tag –
+  und **ab wann sie erscheint** („Anzeigen ab … Tagen vor der Fälligkeit“, z. B. 7). Ohne Angabe bleibt es wie bisher: sichtbar ab Beginn des Zeitraums, fällig am letzten Tag.
+- Mit Vorlauf kann eine Aufgabe schon im vorigen Zeitraum erscheinen (fällig am 1. Januar, 14 Tage vorher → ab 18. Dezember). Eine nicht abgehakte Aufgabe bleibt nach der
+  Fälligkeit als „überfällig“ stehen, bis der nächste Durchgang erscheint; erst dann zählt sie als versäumt. „Meine Aufgaben“ ordnet nach der Fälligkeit (Heute, Diese Woche, Später).
+- Der Vorlauf ist je Intervall begrenzt (z. B. monatlich höchstens 27 Tage), damit nie zwei Durchgänge gleichzeitig anstehen. Durchgänge, die vor dem Anlegen der Aufgabe fällig waren, erscheinen nicht.
+- Datenbank Version 4 (`aufgaben.f_monat`, `f_tag`, `vorlauf`); bestehende Aufgaben behalten ihr Verhalten. Nur mit Tests und Chromium in der lokalen Vorschau geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.8
 
 - Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.
