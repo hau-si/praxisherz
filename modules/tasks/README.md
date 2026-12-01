@@ -1,15 +1,17 @@
 # Aufgaben – Modul von Praxisherz
 
 Wiederkehrende Aufgaben der Praxis als Abhaklisten – je Arbeitsplatz (Empfang, Labor …) oder Funktion (Impfmanagement …), dazu Team-Tafel,
-Wochenplan und ein Gerätebuch mit Wartungsintervallen.
+Wochenplan, ein Gerätebuch mit Wartungsintervallen und eine Bestellliste je Lieferant.
 
-Version 0.1.0-beta.8 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
+Version 0.1.0-beta.10 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
 
 ![tasks-start](../../docs/screenshots/tasks-start.png)
 
 ![tasks-team](../../docs/screenshots/tasks-team.png)
 
 ![tasks-geraete](../../docs/screenshots/tasks-geraete.png)
+
+![tasks-bestellung](../../docs/screenshots/tasks-bestellung.png)
 
 ## Was es kann
 
@@ -19,6 +21,7 @@ Version 0.1.0-beta.8 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Bas
 - **Arbeitsplatz für heute** selbst wählen oder aus dem Wochenplan übernehmen.
 - **Team-Tafel:** alle Arbeitsplätze auf einen Blick, Verlauf der erledigten Aufgaben.
 - **Gerätebuch:** Geräte mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern; Wartungen eintragen.
+- **Bestellung:** Alle melden per Kachel oder QR-Etikett (Handy), was leer wird – mit Standardmenge und Schutz gegen Doppelbestellung; Suche nach Namensteilen. Daraus entsteht je Lieferant eine Bestellliste zum Drucken, Kopieren oder Mailen.
 - Auf der Startseite von Praxisherz fasst „Mein Überblick“ zusammen, was ansteht; Erinnerungen über den Nachrichten-Ausgang der Basis.
 
 ## Was man braucht
@@ -34,9 +37,10 @@ Version 0.1.0-beta.8 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Bas
 
 Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
 
-- **eigene Aufgaben und die Team-Tafel sehen und abhaken, Gerätebuch lesen** (`abhaken`)
+- **Aufgaben und Team-Tafel abhaken, Gerätebuch lesen, Leeres melden** (`abhaken`)
 - **Aufgabenlisten, Arbeitsplätze, Funktionen und Wochenplan pflegen** (`listen`)
 - **Gerätebuch pflegen und Wartungen eintragen** (`geraete`)
+- **Bestellungen aufgeben: Artikel und Lieferanten pflegen, Bestellliste erstellen und abhaken** (`bestellen`); melden dürfen alle mit `abhaken`
 
 ## Stand
 

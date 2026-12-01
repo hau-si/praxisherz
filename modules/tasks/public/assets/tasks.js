@@ -88,3 +88,36 @@
     }, sekunden * 1000);
   }
 })();
+
+// Bestellung: Suche nach Namensschnipseln („hand nitr“ findet „Handschuhe Nitril“) und Text der Bestellung kopieren
+(() => {
+  'use strict';
+  const suche = document.querySelector('input[data-artikel-suche]');
+  if (suche) {
+    const nichts = document.querySelector('[data-nichts]');
+    const filtern = () => {
+      const woerter = suche.value.toLowerCase().split(/\s+/).filter(Boolean);
+      let treffer = 0;
+      document.querySelectorAll('.tk-kachel[data-suche]').forEach((k) => {
+        const an = woerter.every((w) => k.dataset.suche.includes(w));
+        k.hidden = !an;
+        if (an) treffer += 1;
+      });
+      document.querySelectorAll('.tk-kachel.neu').forEach((k) => { k.hidden = woerter.length > 0; });
+      if (nichts) nichts.hidden = treffer > 0;
+    };
+    suche.addEventListener('input', filtern);
+    suche.form.addEventListener('submit', (e) => { e.preventDefault(); filtern(); });
+    filtern();
+  }
+  document.addEventListener('click', (e) => {
+    const knopf = e.target.closest('[data-kopieren]');
+    if (!knopf) return;
+    const feld = document.getElementById(knopf.dataset.kopieren);
+    if (!feld) return;
+    const fertig = () => { const alt = knopf.lastChild.textContent; knopf.lastChild.textContent = 'Kopiert'; setTimeout(() => { knopf.lastChild.textContent = alt; }, 1800); };
+    const notweg = () => { feld.removeAttribute('aria-hidden'); feld.select(); document.execCommand('copy'); feld.setAttribute('aria-hidden', 'true'); fertig(); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(feld.value).then(fertig, notweg);
+    else notweg();
+  });
+})();

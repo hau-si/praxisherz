@@ -1,5 +1,22 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.10
+
+- **Bestellung** (Wunsch des Nutzers; Wahl: Kacheln zum Melden, Bestellliste je Lieferant als Blatt, Suche nach Namensteilen): neuer Knopf „Bestellung“ mit den Reitern
+  Leer melden | Bestellliste | Bestellt | Artikel und Lieferanten.
+  - **Leer melden** (alle mit Zugang): Kachel je Artikel; Antippen setzt die Standardmenge auf die Liste, „+“/„−“ ändern, „Andere Menge“ für eine eigene Menge (0 = von der
+    Liste nehmen). Suchfeld findet Artikel über Namensteile („hand nitr“ findet „Handschuhe Nitril“, auch Artikelnummer und Lieferant), Filter je Lieferant.
+  - **Schutz gegen Doppelbestellung:** Ein Artikel steht höchstens einmal auf der Liste; erneutes Melden zeigt, wer ihn wann gemeldet hat. Wurde er in den letzten 14 Tagen
+    bestellt, fragt Praxisherz nach („vermutlich noch unterwegs“, „Trotzdem melden“).
+  - **QR-Etiketten:** je Artikel, Lieferant oder alle, als A4-Bogen oder für einen Etikettendrucker (ein Etikett je Seite, 62 × 29 mm, Druck über den Browser). Scannen mit dem
+    Handy öffnet nach der Anmeldung die Seite des Artikels; ein Tipp setzt die Standardmenge auf die Liste (mit demselben Schutz).
+  - **Bestellliste** je Lieferant als Blatt mit Praxis, Kundennummer und Datum: Drucken/PDF, Text kopieren, per E-Mail (öffnet das E-Mail-Programm), „Als bestellt abhaken“.
+    Bestelltes steht 180 Tage unter „Bestellt“ und lässt sich wieder auf die Liste nehmen.
+  - **Artikel und Lieferanten:** Lieferant mit Kundennummer, E-Mail, Telefon; Artikel mit Lieferant, Artikelnummer, Einheit (Einzahl/Mehrzahl) und bis zu 5 Standardmengen.
+  - Neues Recht **„Bestellungen aufgeben“** (`bestellen`): Artikel und Lieferanten pflegen, Bestellliste drucken und abhaken. Melden dürfen alle mit dem Recht „abhaken“.
+  - Hinweis „Bestellliste“ für Bestellende auf der Startseite und in der Seitenleiste; Zähler am Knopf „Bestellung“. Datenbank Version 5.
+- Nur mit Tests und Chromium in der lokalen Vorschau geprüft; **nicht auf der VM, nicht mit Handy-Kamera und nicht mit echtem Etikettendrucker.**
+
 ## 0.1.0-beta.9
 
 - **Fälligkeit und Anzeige wählbar** (Wunsch des Nutzers): Je Aufgabe lässt sich einstellen, **wann sie fällig ist** – bei wöchentlich der Wochentag,

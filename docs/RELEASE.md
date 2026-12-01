@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.104
+
+- Suche in der Seitenleiste: Aufgaben → Bestellung. „Neu in Praxisherz“: Bestellliste mit QR-Etiketten (Aufgaben 0.1.0-beta.10). Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.103
 
 - „Neu in Praxisherz“: Eintrag zu Fälligkeit und Vorlauf der Aufgaben (Modul Aufgaben 0.1.0-beta.9). Sonst keine Änderung an der Basis.
