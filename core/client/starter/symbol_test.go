@@ -53,3 +53,28 @@ func TestAnsichtJSONUndAnstoss(t *testing.T) {
 		t.Fatal(gdtAnzeige())
 	}
 }
+
+// Zweiter Start der geplanten Aufgabe: Läuft ein Agent mit frischem Lebenszeichen, ist das kein Fehler.
+func TestAndererAgentLebt(t *testing.T) {
+	ordner := t.TempDir()
+	jetzt := time.Unix(1_800_000_000, 0)
+	if AndererAgentLebt(ordner, jetzt) {
+		t.Fatal("ohne status.json")
+	}
+	schreib := func(s Status) {
+		data, _ := json.Marshal(s)
+		_ = os.WriteFile(filepath.Join(ordner, "status.json"), data, 0o644)
+	}
+	schreib(Status{Zeit: jetzt.Unix() - 60})
+	if !AndererAgentLebt(ordner, jetzt) {
+		t.Fatal("frisches Lebenszeichen")
+	}
+	schreib(Status{Zeit: jetzt.Unix() - 600})
+	if AndererAgentLebt(ordner, jetzt) {
+		t.Fatal("altes Lebenszeichen = hängt")
+	}
+	schreib(Status{Zeit: jetzt.Unix() - 30, WirdAktualisiert: true})
+	if AndererAgentLebt(ordner, jetzt) {
+		t.Fatal("während der Aktualisierung zählt es nicht")
+	}
+}
