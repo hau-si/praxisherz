@@ -332,7 +332,7 @@ check(str_contains($o, 'vermutlich noch unterwegs') && str_contains($o, 'name="t
 
 // Gruppen und SSB der Bestellartikel
 $o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen');
-check(str_contains($o, 'id="gruppen"') && str_contains($o, 'value="Medizinbedarf"') && str_contains($o, '<select name="gruppe">') && str_contains($o, 'name="ssb" value="1"'), 'Gruppen-Karte und Felder am Artikel');
+check(str_contains($o, 'id="gruppen"') && str_contains($o, 'value="Medizinbedarf"') && str_contains($o, '<select name="gruppe" data-suchwahl>') && str_contains($o, 'name="ssb" value="1"'), 'Gruppen-Karte und Felder am Artikel');
 check(str_contains(aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'gruppe-speichern', 'id' => '0', 'name' => 'Labor'])), 'fehler='), 'Gruppen nur für Bestellende');
 check(!str_contains(aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken'), 'data-kgruppe'), 'ohne zugeordnete Gruppe keine Untergruppen');
 aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'artikel-speichern', 'id' => '2', 'name' => 'Tupfer steril', 'lieferant' => '1', 'gruppe' => '2', 'ssb' => '1', 'einheit' => 'Packung', 'mengen' => '5']));
@@ -377,6 +377,9 @@ check(str_contains(aufruf($dir, '/tasks/vorrat?ort=1', 'anna', 'abhaken', 'mitar
 $o = aufruf($dir, '/tasks/vorrat', 'ben', 'vorrat');
 check(str_contains($o, 'auf der Bestellliste') && str_contains($o, 'nachbestellt am ' . date('d.m.')) && !str_contains($o, 'value="vorrat-nachbestellen"') && str_contains($o, 'class="ib haupt" href="/tasks/vorrat?ort=1&amp;ersetzt=1#formular"')
     && str_contains($o, 'value="vorrat-zurueck"'), 'Stand nach dem Nachbestellen');
+// Lange Auswahlfelder: Suche nach Namensschnipseln (tasks.js); die Auswahl des Bestellartikels trägt denselben Suchtext wie die Kacheln
+$o = aufruf($dir, '/tasks/vorrat?ort=1&neu=1', 'ben', 'vorrat');
+check(str_contains($o, '<select name="artikel" data-suchwahl>') && preg_match('/<option value="2" data-suche="[^"]+"/', $o) === 1 && str_contains($o, '<select name="ort" required data-suchwahl>'), 'Vorrat: Auswahlfelder mit Suche');
 // Ersetzt: neues Ablaufdatum
 check(str_contains(aufruf($dir, '/tasks/vorrat?ort=1&ersetzt=2', 'ben', 'vorrat'), 'Ersetzt: Adrenalin 1 mg/ml'), 'Formular „Ersetzt“');
 check(str_contains(aufruf($dir, '/tasks/vorrat?ort=1', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'vorrat-ersetzt', 'id' => '2', 'ablauf' => '2029-01-31'])), 'fehler='), 'Ersetzt nur mit Recht');

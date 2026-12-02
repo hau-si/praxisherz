@@ -123,3 +123,56 @@
     else notweg();
   });
 })();
+
+// Auswahlfelder mit vielen Einträgen: Suchfeld darüber, das die Liste nach Namensschnipseln eingrenzt („adre amp“ findet „Adrenalin Ampullen“).
+// Ohne Skript bleibt es ein gewöhnliches Auswahlfeld. Kurze Listen (bis SUCHWAHL_AB Einträge) bekommen kein Suchfeld.
+(() => {
+  'use strict';
+  const SUCHWAHL_AB = 8;
+  document.querySelectorAll('select[data-suchwahl]').forEach((wahl) => {
+    if (wahl.options.length < SUCHWAHL_AB) return;
+    const vorlage = Array.from(wahl.children).map((k) => k.cloneNode(true));
+    const text = (o) => (o.dataset.suche || '') + ' ' + o.textContent.toLowerCase();
+    const feld = document.createElement('input');
+    feld.type = 'search';
+    feld.className = 'tk-suchwahl';
+    feld.placeholder = 'Suchen …';
+    feld.autocomplete = 'off';
+    feld.setAttribute('aria-label', 'In der Liste suchen');
+    const stand = document.createElement('span');
+    stand.className = 'tk-suchwahl-stand';
+    stand.setAttribute('role', 'status');
+    wahl.before(feld);
+    wahl.after(stand);
+    const filtern = () => {
+      const woerter = feld.value.toLowerCase().split(/\s+/).filter(Boolean);
+      const gewaehlt = wahl.value;
+      let treffer = 0;
+      let erster = null;
+      const passt = (o) => {
+        if (o.value === '' || o.value === '0') return true; // „keiner“ bleibt immer wählbar
+        const an = woerter.every((w) => text(o).includes(w));
+        if (an) { treffer += 1; if (erster === null) erster = o.value; }
+        return an || o.value === gewaehlt;
+      };
+      const neu = [];
+      vorlage.forEach((k) => {
+        const kopie = k.cloneNode(true);
+        if (kopie.tagName === 'OPTGROUP') {
+          Array.from(kopie.children).forEach((o) => { if (!passt(o)) o.remove(); });
+          if (kopie.children.length) neu.push(kopie);
+        } else if (passt(kopie)) neu.push(kopie);
+      });
+      wahl.replaceChildren(...neu);
+      wahl.value = gewaehlt;
+      // Beim Tippen den ersten Treffer vorwählen, wenn die bisherige Wahl nicht passt
+      if (woerter.length && erster !== null) {
+        const jetzt = wahl.selectedOptions[0];
+        if (!jetzt || jetzt.value === '' || jetzt.value === '0' || !woerter.every((w) => text(jetzt).includes(w))) wahl.value = erster;
+      }
+      stand.textContent = woerter.length ? (treffer === 0 ? 'Nichts gefunden.' : treffer + (treffer === 1 ? ' Treffer' : ' Treffer – bitte in der Liste wählen')) : '';
+    };
+    feld.addEventListener('input', filtern);
+    feld.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); wahl.focus(); } });
+  });
+})();

@@ -208,3 +208,8 @@ table.tk-vorrat small { color: var(--muted); }
 .tk-vaktionen form.inline { margin: 0; }
 ul.tk-liste li form.inline { margin: 0; flex: none; }
 @media (max-width: 760px) { .tk-vkacheln { grid-template-columns: repeat(2, minmax(0, 1fr)); } table.tk-vorrat { min-width: 640px; } }
+
+/* Suchfeld über langen Auswahlfeldern (tasks.js, select[data-suchwahl]) */
+label input.tk-suchwahl { margin-bottom: 4px; }
+.tk-suchwahl-stand { display: block; min-height: 0; margin-top: 4px; font-size: 12px; font-weight: 400; color: #5c6e69; }
+.tk-suchwahl-stand:empty { display: none; }
