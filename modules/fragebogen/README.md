@@ -11,7 +11,7 @@ Version 0.1.0-beta.2 (Zweig `beta`). Teil von [Praxisherz](../../README.md).
   (ohne Druckdialog), QR-Code am Unterschriftenpad zeigen (Modul Signatur; „Vom Pad nehmen“ beendet die Anzeige), per SMS oder per E-Mail. Gültigkeit einstellbar, jeder Link nur einmal.
 - **Liste:** Reiter Ausgefüllt, Verschickt, Abgelegt, Abgelaufen und Archiv; archivieren und löschen direkt in der Liste.
 - **Ausfüllen:** eine Frage je Bildschirm mit großen Knöpfen, Folgefragen, Unterschrift mit dem Finger, Prüfseite vor dem Absenden.
-- **Ansehen und ablegen:** Antworten mit Punktzahl; „In T2med ablegen“ legt ein PDF in die Akte, sobald der passende Patient in T2med geöffnet ist.
+- **Ansehen und ablegen:** Antworten mit Punktzahl; ausgefüllte Bögen gehen automatisch als PDF mit Akteneintrag in T2med, sobald der Patient dort mit „Fragebogen“ geöffnet ist (abschaltbar; sonst „In T2med ablegen“). Andere Telefonnummer oder E-Mail: das Praxisteam entscheidet, ob T2med sie übernimmt oder nur ein Akteneintrag entsteht.
 - **Vorlagen:** eigene Fragebögen aus Bausteinen, Export und Import als Datei; Fragen nur für bestimmte Patienten (Geschlecht, Alter), Folgefragen, Rechenfelder (z. B. CAT-Wert, BMI).
 - **Sprachen:** Sprachfassungen mit DeepL erzeugen und verbessern; der Patient wählt seine Sprache. Freitexte lassen sich auf dem Praxisserver ins Deutsche übersetzen.
 - **Akte:** beim Ablegen zusätzlich ein Akteneintrag mit Kurztexten; geänderte Telefonnummer oder E-Mail-Adresse auf Wunsch in T2med übernehmen.

@@ -10,7 +10,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/fragebogen';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 5;
+    public const VERSION = 6;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/fragebogen.db';
@@ -104,6 +104,12 @@ final class Speicher {
         if ($v < 5) {
             // QR-Code am Unterschriftenpad: Kennung des letzten Auftrags, damit „Vom Pad nehmen“ ihn beenden kann.
             $pdo->exec('ALTER TABLE einladungen ADD COLUMN pad TEXT NOT NULL DEFAULT \'\'');
+        }
+        if ($v < 6) {
+            // Automatische Übertragung nach T2med: abweichende Kontaktdaten zur Entscheidung (JSON, verschlüsselt), letzter Fehler, letzter Versuch.
+            $pdo->exec('ALTER TABLE einladungen ADD COLUMN kontakt_offen TEXT NOT NULL DEFAULT \'\'');
+            $pdo->exec('ALTER TABLE einladungen ADD COLUMN auto_fehler TEXT NOT NULL DEFAULT \'\'');
+            $pdo->exec('ALTER TABLE einladungen ADD COLUMN auto_versuch INTEGER NOT NULL DEFAULT 0');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

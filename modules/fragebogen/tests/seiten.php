@@ -72,7 +72,7 @@ check(str_contains(ort($o), 'ok=zurueck') && db($dir)->query('SELECT status FROM
 // Briefkasten eintragen (nicht erreichbar): gespeichert, Prüfung scheitert
 $o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'briefkasten', 'url' => 'https://192.0.2.1', 'schluessel' => 'zu-kurz']));
 check(str_contains(urldecode(ort($o)), 'Format'), 'Schlüssel geprüft');
-$o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'einstellungen', 'faktor' => 'waehlen', 'link_tage' => '10', 'behalten_tage' => '60', 'abgelaufen_tage' => '20']));
+$o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'einstellungen', 'faktor' => 'waehlen', 'link_tage' => '10', 'behalten_tage' => '60', 'abgelaufen_tage' => '20', 'automatisch' => '1']));
 check(str_contains(ort($o), 'ok=einst'), 'Einstellungen gespeichert');
 $o = aufruf($dir, '/fragebogen/', 'einladen,lesen');
 check(str_contains($o, 'Zusätzlich einen Code per SMS verlangen') && str_contains($o, 'Gültig 10 Tage'), 'Einstellungen wirken im Formular');
@@ -144,7 +144,7 @@ db($dir)->prepare("UPDATE einladungen SET status = 'ausgefuellt', ausgefuellt = 
     $fk->verschluesseln(json_encode(['antworten' => ['grund' => 'Sırt ağrısı', 'med' => 'nein', 'all' => 'nein', 'groesse' => '180', 'gewicht' => '81', 'handy' => '+49 171 9999999'], 'sprache' => 'tr', 'geburtsdatum' => '1970-04-01']), 'antworten'), $e2['id']]);
 $o = aufruf($dir, '/fragebogen/?id=' . $e2['id'], 'lesen');
 check(str_contains($o, 'Ausgefüllt auf Türkisch') && str_contains($o, 'Freitexte übersetzen') && str_contains($o, 'Akteneintrag für T2med (Vorschau, Kürzel ANAM)')
-    && str_contains($o, 'BMI') && str_contains($o, 'Übergewicht') && str_contains($o, 'Für T2med vorgemerkt: Körpergröße 180 cm, Gewicht 81 kg') && str_contains($o, 'name="kontakt_telefon"') && str_contains($o, 'name="akte" value="1" checked'), 'Ansicht mit Übersetzen, Rechenfeld, Akte und Kontakt');
+    && str_contains($o, 'BMI') && str_contains($o, 'Übergewicht') && str_contains($o, 'Für T2med vorgemerkt: Körpergröße 180 cm, Gewicht 81 kg') && str_contains($o, 'Wird automatisch in T2med abgelegt') && str_contains($o, 'name="akte" value="1" checked'), 'Ansicht mit Übersetzen, Rechenfeld, Akte und automatischer Ablage');
 
 // Archiv: aus der Liste nehmen und zurückholen (Recht „lesen“)
 $o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'archivieren', 'id' => $e2['id'], 'reiter' => 'ausgefuellt']));
@@ -195,5 +195,13 @@ rename($neu, substr($neu, 0, -5) . '.laeuft');      // der Pad-Dienst hat ihn ü
 check(str_contains(aufruf($dir, '/fragebogen/?id=' . $e3['id'], 'einladen'), 'steht am Pad'), 'Stand „steht am Pad“');
 aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'pad-weg', 'id' => $e3['id']]));
 check(is_file(substr($neu, 0, -5) . '.weg') && !str_contains(aufruf($dir, '/fragebogen/?id=' . $e3['id'], 'einladen'), 'value="pad-weg"'), 'angezeigter Auftrag: Marke .weg, Knopf verschwindet');
+
+// Andere Kontaktdaten: Entscheidung im Fragebogen (ohne T2med-Zugang wird sie gemerkt)
+db($dir)->prepare("UPDATE einladungen SET status = 'abgelegt', abgelegt = ?, kontakt_offen = ? WHERE id = ?")->execute([time(),
+    $fk->verschluesseln(json_encode(['telefon' => '0171 5555555', 't2_telefon' => '0171 1111111', 't2_email' => '', 'wahl' => '']), 'antworten'), $e3['id']]);
+$o = aufruf($dir, '/fragebogen/?id=' . $e3['id'], 'lesen');
+check(str_contains($o, 'Der Patient hat andere Kontaktdaten angegeben') && str_contains($o, '0171 5555555') && str_contains($o, 'Ja, in T2med ersetzen') && str_contains($o, 'Kontakt prüfen'), 'Frage nach den Kontaktdaten');
+$o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'kontakt-wahl', 'id' => $e3['id'], 'wahl' => 'nein']));
+check(str_contains(ort($o), 'ok=kontakt-spaeter') && str_contains(aufruf($dir, '/fragebogen/?id=' . $e3['id'], 'lesen'), 'Gewählt: nur als Akteneintrag'), 'Wahl ohne T2med-Zugang gemerkt');
 
 echo "Fragebogen-Seiten: alle Tests bestanden\n";

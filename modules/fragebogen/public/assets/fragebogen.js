@@ -57,15 +57,6 @@
         i.value = p[f];
       }
     });
-    // Telefon/E-Mail aus dem Fragebogen: vorschlagen, wenn sie von T2med abweichen (Patient im Tab).
-    document.querySelectorAll('[data-fb-kontakt]').forEach(function (c) {
-      var art = c.getAttribute('data-fb-kontakt');
-      var neu = c.getAttribute('data-wert') || '';
-      var alt = p ? (p[art] || '') : null;
-      var gleich = alt !== null && (art === 'telefon' ? neu.replace(/\D/g, '').slice(-9) === alt.replace(/\D/g, '').slice(-9) : neu.toLowerCase() === alt.toLowerCase());
-      c.checked = alt !== null && !gleich;
-      c.closest('label').hidden = gleich;
-    });
     var quelle = document.querySelector('[data-fb-quelle]');
     if (quelle) { quelle.textContent = p ? '' : '(von Hand – oder in T2med beim Patienten „Fragebogen“ klicken)'; if (p && window.Praxisherz && window.Praxisherz.t2medMarke) quelle.appendChild(window.Praxisherz.t2medMarke()); else if (p) quelle.textContent = '(aus T2med)'; }
     document.querySelectorAll('[data-fb-ablegen]').forEach(function (k) {
