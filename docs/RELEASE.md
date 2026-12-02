@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.123
+
+- **Nachfrage zur Zeiterfassung:** Meldet ein Modul in seiner Hinweis-Antwort das Feld `stempel` (Personal ab 0.1.0-beta.2), fragt die Basis nach der Anmeldung einmal am Tag
+  „Arbeitsbeginn jetzt stempeln?“ und beim Abmelden unter „Mein Konto“ „Arbeitsende jetzt stempeln?“. Gestempelt wird nur auf Knopfdruck. „Benutzer wechseln“ fragt bewusst nicht.
+  Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`.
+- **Personenliste für Module:** `[web] personen = "alle"` liefert auch aktive Konten, die noch kein Recht im Modul haben (ohne Rechte in der Liste). Anlass: Beim Anlegen einer Personalakte
+  stand unter „Konto in Praxisherz“ nur das eigene Konto zur Wahl.
+- Suche der Seitenleiste findet die Zeiterfassung im Modul Personal.
+- Mit Tests und im Browser (nachgestellte Antworten) geprüft; nicht auf der VM.
+
 ## 0.22.0-beta.122
 
 - **Neues Modul „Personal“** (0.1.0-beta.1) wird mitgeliefert: Personalakte, Vertrag und Gehalt nach Tarif, Fortbildungen, Gespräche, Dokumente und Fristen (Einzelheiten: `modules/personal/RELEASE.md`).

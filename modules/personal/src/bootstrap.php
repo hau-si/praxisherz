@@ -8,6 +8,11 @@ spl_autoload_register(static function (string $class): void {
     }
 });
 
+// Arbeitszeiten gelten in der Zeit der Praxis (php-fpm setzt das ohnehin; Dienste und Tests auf der Kommandozeile nicht).
+date_default_timezone_set('Europe/Berlin');
+// Nur für Tests: fester Augenblick statt der Uhr.
+if (PHP_SAPI === 'cli' && preg_match('/^[0-9]{9,11}$/D', (string)getenv('KIENZLE_PERSONAL_JETZT'))) KienzlePersonal\Zeiten::$jetzt = (int)getenv('KIENZLE_PERSONAL_JETZT');
+
 $daten = (string)getenv('KIENZLE_DATEN');
 if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $daten) && !str_contains($daten, '..')) KienzlePersonal\Speicher::$data = $daten;
 

@@ -1,0 +1,483 @@
+<?php
+declare(strict_types=1);
+namespace KienzlePersonal;
+
+use InvalidArgumentException;
+
+/**
+ * Zeiterfassung: Kommen, Gehen und Pausen stempeln, Tagesrechnung mit Pflichtpause, Warnungen nach dem Arbeitszeitgesetz,
+ * Korrekturen nur mit Grund. Der Augenblick des Stempelns bleibt immer erhalten (kommt_roh/geht_roh), jede Änderung steht
+ * mit Fassung vorher und nachher in zeit_aenderungen.
+ *
+ * Regeln (Wahl des Nutzers 02.12.2026): Pausen werden gestempelt; fehlt die Pflichtpause, wird sie ergänzt und markiert.
+ * Umkleidezeit pauschal je Kommen und Gehen (Einstellung). Zeiten auf volle Minuten.
+ */
+final class Zeiten {
+    /** Nur für Tests: fester Augenblick. */
+    public static ?int $jetzt = null;
+    public const VORGABEN = ['zeit_an' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0', 'zeit_selbst' => '1'];
+    public const QUELLEN = ['klick' => 'Klick', 'anmeldung' => 'Nachfrage bei der Anmeldung', 'abmeldung' => 'Nachfrage bei der Abmeldung', 'chip' => 'Chip', 'nachtrag' => 'nachgetragen'];
+    /** Ein Eintrag ohne „Gehen“ gilt so lange als laufend; danach heißt er „Abmeldung fehlt“. */
+    public const OFFEN_MAX = 16 * 3600;
+    /** Längste Anwesenheit, die sich eintragen lässt. */
+    public const LAENGE_MAX = 16 * 3600;
+    public const UMKLEIDE_MAX = 30;
+    /** Ruhepausen zählen erst ab dieser Länge (§ 4 ArbZG). */
+    public const PAUSE_MIN = 15;
+    /** [Arbeitszeit über … Minuten, Pause mindestens … Minuten], höchste Schwelle zuerst: § 4 ArbZG und § 11 JArbSchG. */
+    public const PFLICHT = [[540, 45], [360, 30]];
+    public const PFLICHT_JUGEND = [[360, 60], [270, 30]];
+    public const RUHEZEIT = 11 * 60;
+    public const WOCHENTAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+    public const MONATE = [1 => 'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+
+    private static function pdo(): \PDO { return Speicher::pdo(); }
+
+    public static function jetzt(): int { return self::$jetzt ?? time(); }
+    public static function heute(): string { return date('Y-m-d', self::jetzt()); }
+    private static function minute(int $t): int { return $t - $t % 60; }
+
+    public static function einstellung(string $name): string { return Speicher::einstellung($name, self::VORGABEN[$name]); }
+    public static function an(): bool { return self::einstellung('zeit_an') === '1'; }
+
+    public static function einstellungenSpeichern(array $d): void {
+        foreach (['zeit_an', 'zeit_fragen_an', 'zeit_fragen_ab', 'zeit_selbst'] as $k) Speicher::einstellen($k, ($d[$k] ?? '') === '1' ? '1' : '0');
+        foreach (['zeit_um_kommt' => 'Umkleidezeit beim Kommen', 'zeit_um_geht' => 'Umkleidezeit beim Gehen'] as $k => $was) {
+            Speicher::einstellen($k, (string)(int)Personal::zahl($d[$k] ?? '0', $was, 0, self::UMKLEIDE_MAX));
+        }
+    }
+
+    /** Minuten als „7:45“. */
+    public static function hm(int $min): string { return ($min < 0 ? '−' : '') . intdiv(abs($min), 60) . ':' . str_pad((string)(abs($min) % 60), 2, '0', STR_PAD_LEFT); }
+    public static function uhr(int $t): string { return $t > 0 ? date('H:i', $t) : ''; }
+    public static function wochentag(string $tag): string { return self::WOCHENTAGE[(int)date('N', strtotime($tag . ' 12:00:00')) - 1]; }
+    public static function montag(string $tag): string { return date('Y-m-d', strtotime($tag . ' 12:00:00') - ((int)date('N', strtotime($tag . ' 12:00:00')) - 1) * 86400); }
+    public static function plus(string $tag, int $tage): string { return date('Y-m-d', strtotime($tag . ' 12:00:00') + $tage * 86400); }
+    public static function monat(mixed $w): string { return is_string($w) && preg_match('/^20[0-9]{2}-(0[1-9]|1[0-2])$/D', $w) ? $w : substr(self::heute(), 0, 7); }
+    public static function monatText(string $monat): string { return self::MONATE[(int)substr($monat, 5, 2)] . ' ' . substr($monat, 0, 4); }
+
+    /** Unter 18 Jahren am Stichtag (Jugendarbeitsschutz). */
+    public static function jugend(array $m, string $tag): bool {
+        return ($m['geburt'] ?? '') !== '' && date('Y-m-d', (int)strtotime($m['geburt'] . ' +18 years')) > $tag;
+    }
+
+    // ---- Lesen -----------------------------------------------------------------------------------------------------------
+
+    /** Einträge einer Person von Tag bis Tag, mit ihren Pausen. */
+    public static function eintraege(int $ma, string $von, string $bis, bool $mitGeloeschten = false): array {
+        $st = self::pdo()->prepare('SELECT * FROM zeiten WHERE mitarbeiter = ? AND tag >= ? AND tag <= ?' . ($mitGeloeschten ? '' : ' AND geloescht = 0') . ' ORDER BY kommt, id');
+        $st->execute([$ma, $von, $bis]);
+        $alle = $st->fetchAll();
+        $p = self::pdo()->prepare('SELECT * FROM pausen WHERE zeit = ? ORDER BY von, id');
+        foreach ($alle as &$e) {
+            $e = array_map(fn($w) => is_numeric($w) ? (int)$w : $w, $e);
+            $p->execute([$e['id']]);
+            $e['pausen'] = array_map(fn($x) => array_map('intval', $x), $p->fetchAll());
+        }
+        return $alle;
+    }
+
+    public static function eintrag(int $id): ?array {
+        $st = self::pdo()->prepare('SELECT mitarbeiter, tag FROM zeiten WHERE id = ?');
+        $st->execute([$id]);
+        $z = $st->fetch();
+        if (!$z) return null;
+        foreach (self::eintraege((int)$z['mitarbeiter'], (string)$z['tag'], (string)$z['tag'], true) as $e) if ($e['id'] === $id) return $e;
+        return null;
+    }
+
+    /** Der offene Eintrag einer Person (noch kein „Gehen“), auch ein vergessener. */
+    private static function offen(int $ma): ?array {
+        $st = self::pdo()->prepare('SELECT id FROM zeiten WHERE mitarbeiter = ? AND geht = 0 AND geloescht = 0 ORDER BY kommt DESC LIMIT 1');
+        $st->execute([$ma]);
+        $id = $st->fetchColumn();
+        return $id === false ? null : self::eintrag((int)$id);
+    }
+
+    /**
+     * Wo steht die Person gerade? stand: aus | an | pause; eintrag: der laufende Eintrag; seit: Beginn (Kommen bzw. Pause);
+     * vergessen: Eintrag, bei dem die Abmeldung fehlt (älter als OFFEN_MAX).
+     */
+    public static function stand(int $ma, ?int $jetzt = null): array {
+        $jetzt ??= self::jetzt();
+        $e = self::offen($ma);
+        if (!$e) return ['stand' => 'aus', 'eintrag' => null, 'seit' => 0, 'vergessen' => null];
+        if ($e['kommt'] < $jetzt - self::OFFEN_MAX) return ['stand' => 'aus', 'eintrag' => null, 'seit' => 0, 'vergessen' => $e];
+        foreach ($e['pausen'] as $p) if ($p['bis'] === 0) return ['stand' => 'pause', 'eintrag' => $e, 'seit' => $p['von'], 'vergessen' => null];
+        return ['stand' => 'an', 'eintrag' => $e, 'seit' => $e['kommt'], 'vergessen' => null];
+    }
+
+    // ---- Stempeln --------------------------------------------------------------------------------------------------------
+
+    /**
+     * $art: kommt | geht | pause | weiter (Pause beenden) | wechsel (Chip: je nach Stand). Liefert den neuen Stand mit „text“.
+     * Umkleidezeit: Kommen zählt um die eingestellten Minuten früher, Gehen später; der Augenblick des Stempelns bleibt in *_roh.
+     */
+    public static function stempeln(array $m, string $art, string $quelle = 'klick', ?int $jetzt = null): array {
+        if (!self::an()) throw new InvalidArgumentException('Die Zeiterfassung ist ausgeschaltet.');
+        if ((int)($m['zeit'] ?? 1) !== 1) throw new InvalidArgumentException('Für Sie ist keine Zeiterfassung eingerichtet.');
+        if (!isset(self::QUELLEN[$quelle]) || $quelle === 'nachtrag') throw new InvalidArgumentException('Unbekannte Quelle.');
+        $jetzt = self::minute($jetzt ?? self::jetzt());
+        $ma = (int)$m['id'];
+        $p = self::pdo();
+        $p->beginTransaction();
+        try {
+            $s = self::stand($ma, $jetzt);
+            if ($art === 'wechsel') $art = ['aus' => 'kommt', 'an' => 'geht', 'pause' => 'weiter'][$s['stand']];
+            $e = $s['eintrag'];
+            switch ($art) {
+                case 'kommt':
+                    if ($s['stand'] !== 'aus') throw new InvalidArgumentException('Sie sind schon eingestempelt.');
+                    $um = (int)self::einstellung('zeit_um_kommt');
+                    // Nicht vor das Ende der letzten Anwesenheit zurückrechnen.
+                    $st = $p->prepare('SELECT MAX(geht) FROM zeiten WHERE mitarbeiter = ? AND geloescht = 0 AND geht > 0');
+                    $st->execute([$ma]);
+                    $kommt = max($jetzt - $um * 60, (int)$st->fetchColumn());
+                    if ($kommt > $jetzt) $kommt = $jetzt;
+                    $p->prepare('INSERT INTO zeiten (mitarbeiter, tag, kommt, kommt_roh, um_kommt, quelle, erstellt) VALUES (?, ?, ?, ?, ?, ?, ?)')
+                        ->execute([$ma, date('Y-m-d', $kommt), $kommt, $jetzt, intdiv($jetzt - $kommt, 60), $quelle, self::jetzt()]);
+                    $text = 'Kommen um ' . self::uhr($jetzt) . ' Uhr gestempelt.';
+                    break;
+                case 'geht':
+                    if ($s['stand'] === 'aus') throw new InvalidArgumentException('Sie sind nicht eingestempelt.');
+                    $um = (int)self::einstellung('zeit_um_geht');
+                    // Eine laufende Pause endet mit dem Gehen.
+                    $p->prepare('UPDATE pausen SET bis = ? WHERE zeit = ? AND bis = 0')->execute([$jetzt, $e['id']]);
+                    $p->prepare('DELETE FROM pausen WHERE zeit = ? AND bis <= von')->execute([$e['id']]);
+                    $p->prepare('UPDATE zeiten SET geht = ?, geht_roh = ?, um_geht = ?, quelle_geht = ? WHERE id = ?')->execute([max($jetzt + $um * 60, $e['kommt'] + 60), $jetzt, $um, $quelle, $e['id']]);
+                    $text = 'Gehen um ' . self::uhr($jetzt) . ' Uhr gestempelt.';
+                    break;
+                case 'pause':
+                    if ($s['stand'] !== 'an') throw new InvalidArgumentException($s['stand'] === 'pause' ? 'Die Pause läuft schon.' : 'Sie sind nicht eingestempelt.');
+                    $p->prepare('INSERT INTO pausen (zeit, von) VALUES (?, ?)')->execute([$e['id'], max($jetzt, $e['kommt'])]);
+                    $text = 'Pause ab ' . self::uhr($jetzt) . ' Uhr.';
+                    break;
+                case 'weiter':
+                    if ($s['stand'] !== 'pause') throw new InvalidArgumentException('Es läuft keine Pause.');
+                    $p->prepare('UPDATE pausen SET bis = ? WHERE zeit = ? AND bis = 0')->execute([$jetzt, $e['id']]);
+                    $p->prepare('DELETE FROM pausen WHERE zeit = ? AND bis <= von')->execute([$e['id']]);
+                    $text = 'Pause beendet um ' . self::uhr($jetzt) . ' Uhr.';
+                    break;
+                default:
+                    throw new InvalidArgumentException('Unbekannte Aktion.');
+            }
+            $p->commit();
+        } catch (\Throwable $x) {
+            $p->rollBack();
+            throw $x;
+        }
+        return self::stand($ma, $jetzt) + ['text' => $text, 'art' => $art];
+    }
+
+    // ---- Chip (Lesegerät am Terminal) ----------------------------------------------------------------------------------------
+
+    private static function chipWert(mixed $nr): string {
+        $nr = is_string($nr) ? preg_replace('/\s+/', '', $nr) ?? '' : '';
+        if (!preg_match('/^[A-Za-z0-9:_-]{4,64}$/D', $nr)) throw new InvalidArgumentException('Chip-Nummer: 4 bis 64 Zeichen (Ziffern und Buchstaben).');
+        return hash('sha256', 'praxisherz-personal-chip:' . strtoupper($nr));
+    }
+
+    /** Chip einer Akte zuordnen ('' = entfernen). Gespeichert wird nur der Prüfwert. */
+    public static function chipSetzen(int $ma, mixed $nr, array $wer): void {
+        if (!Personal::mitarbeiter($ma)) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
+        $wert = is_string($nr) && trim($nr) === '' ? '' : self::chipWert($nr);
+        if ($wert !== '') {
+            $st = self::pdo()->prepare('SELECT id FROM mitarbeiter WHERE chip = ? AND id <> ?');
+            $st->execute([$wert, $ma]);
+            if ($st->fetchColumn() !== false) throw new InvalidArgumentException('Dieser Chip gehört schon zu einer anderen Akte.');
+        }
+        self::pdo()->prepare('UPDATE mitarbeiter SET chip = ? WHERE id = ?')->execute([$wert, $ma]);
+        Personal::merken($ma, $wer, $wert === '' ? 'Chip für die Zeiterfassung entfernt' : 'Chip für die Zeiterfassung zugeordnet');
+    }
+
+    /** Am Terminal: Chip gelesen → je nach Stand Kommen, Gehen oder Pause beenden. */
+    public static function chip(mixed $nr, ?int $jetzt = null): array {
+        try {
+            $wert = self::chipWert($nr);
+        } catch (InvalidArgumentException) {
+            throw new InvalidArgumentException('Chip nicht erkannt.');
+        }
+        $st = self::pdo()->prepare('SELECT id FROM mitarbeiter WHERE chip = ?');
+        $st->execute([$wert]);
+        $id = $st->fetchColumn();
+        $m = $id === false ? null : Personal::mitarbeiter((int)$id, date('Y-m-d', $jetzt ?? self::jetzt()));
+        if (!$m || !$m['aktiv']) throw new InvalidArgumentException('Chip nicht erkannt.');
+        return self::stempeln($m, 'wechsel', 'chip', $jetzt) + ['name' => $m['vorname']];
+    }
+
+    // ---- Rechnen ---------------------------------------------------------------------------------------------------------
+
+    /**
+     * Rechnet einen Tag aus seinen Einträgen (nach „kommt“ sortiert). Alles in Minuten.
+     * anwesend: Kommen bis Gehen; pause: gestempelte Pausen; unterbrechung: Lücken zwischen zwei Anwesenheiten (z. B. Mittag); zaehlt: Ruhepausen ab 15 Minuten aus beidem;
+     * ergaenzt: fehlende Pflichtpause, die abgezogen wird (nie unter die Schwelle, ab der sie nötig ist); netto: Arbeitszeit.
+     */
+    public static function rechnen(array $eintraege, bool $jugend, int $jetzt): array {
+        $anwesend = $pause = $zaehlt = $unterbrechung = 0;
+        $von = $bis = 0;
+        $laeuft = $vergessen = $frei = $geaendert = $nachtrag = false;
+        $letztes = 0;
+        foreach ($eintraege as $e) {
+            if ((int)($e['geloescht'] ?? 0) === 1) continue;
+            if ($e['geht'] === 0) {
+                if ($e['kommt'] < $jetzt - self::OFFEN_MAX) { $vergessen = true; $von = $von ?: $e['kommt']; continue; }
+                $laeuft = true;
+            }
+            $ende = $e['geht'] ?: max($jetzt, $e['kommt']);
+            if ($letztes > 0 && $e['kommt'] > $letztes) {
+                $luecke = intdiv($e['kommt'] - $letztes, 60);
+                // Die Lücke (z. B. Mittag zwischen zwei Anwesenheiten) ist keine Anwesenheit, zählt aber als Ruhepause.
+                if ($luecke >= self::PAUSE_MIN) { $zaehlt += $luecke; $unterbrechung += $luecke; }
+            }
+            $anwesend += intdiv($ende - $e['kommt'], 60);
+            foreach ($e['pausen'] as $p) {
+                $a = max($p['von'], $e['kommt']);
+                $b = min($p['bis'] ?: $ende, $ende);
+                if ($b <= $a) continue;
+                $min = intdiv($b - $a, 60);
+                $pause += $min;
+                if ($min >= self::PAUSE_MIN) $zaehlt += $min;
+            }
+            $von = $von ?: $e['kommt'];
+            $bis = max($bis, $ende);
+            $letztes = $ende;
+            $frei = $frei || $e['pause_frei'] === 1;
+            $geaendert = $geaendert || $e['geaendert'] > 0;
+            $nachtrag = $nachtrag || $e['quelle'] === 'nachtrag';
+        }
+        $brutto = max(0, $anwesend - $pause);
+        $netto = $brutto;
+        $ergaenzt = 0;
+        $pflicht = 0;
+        foreach ($jugend ? self::PFLICHT_JUGEND : self::PFLICHT as [$schwelle, $min]) {
+            if ($netto <= $schwelle) continue;
+            $pflicht = max($pflicht, $min);
+            if ($frei) continue;
+            $fehlt = max(0, $min - $zaehlt - $ergaenzt);
+            $neu = max($schwelle, $netto - $fehlt);
+            $ergaenzt += $netto - $neu;
+            $netto = $neu;
+        }
+        $warn = [];
+        if ($vergessen) $warn[] = ['err', 'Abmeldung fehlt'];
+        if ($ergaenzt > 0) $warn[] = ['warn', 'Pause ergänzt: ' . $ergaenzt . ' Min.'];
+        if ($frei && $pflicht > $zaehlt) $warn[] = ['warn', 'ohne Pflichtpause'];
+        if ($netto > 600) $warn[] = ['err', 'über 10 Stunden'];
+        elseif ($jugend && $netto > 480) $warn[] = ['err', 'über 8 Stunden (unter 18)'];
+        elseif ($netto > 480) $warn[] = ['opt', 'über 8 Stunden'];
+        if ($nachtrag) $warn[] = ['opt', 'nachgetragen'];
+        elseif ($geaendert) $warn[] = ['opt', 'geändert'];
+        return ['von' => $von, 'bis' => $laeuft || $vergessen ? 0 : $bis, 'ende' => $bis, 'anwesend' => $anwesend, 'pause' => $pause, 'unterbrechung' => $unterbrechung, 'zaehlt' => $zaehlt, 'pflicht' => $pflicht, 'ergaenzt' => $ergaenzt,
+            'netto' => $netto, 'laeuft' => $laeuft, 'vergessen' => $vergessen, 'warn' => $warn];
+    }
+
+    /**
+     * Tage einer Person mit Einträgen im Zeitraum: Tag → Rechnung (dazu „eintraege“ und die Ruhezeit zum Vortag).
+     * @return array<string,array>
+     */
+    public static function tage(array $m, string $von, string $bis, ?int $jetzt = null): array {
+        $jetzt ??= self::jetzt();
+        $je = [];
+        foreach (self::eintraege((int)$m['id'], $von, $bis) as $e) $je[$e['tag']][] = $e;
+        $st = self::pdo()->prepare('SELECT MAX(geht) FROM zeiten WHERE mitarbeiter = ? AND geloescht = 0 AND tag < ? AND geht > 0');
+        $out = [];
+        foreach ($je as $tag => $liste) {
+            $t = self::rechnen($liste, self::jugend($m, $tag), $jetzt);
+            $st->execute([$m['id'], $tag]);
+            $vorher = (int)$st->fetchColumn();
+            if ($vorher > 0 && $t['von'] > 0 && $t['von'] - $vorher < self::RUHEZEIT * 60) {
+                $t['warn'][] = ['warn', 'Ruhezeit nur ' . self::hm(intdiv($t['von'] - $vorher, 60)) . ' Std.'];
+            }
+            $out[$tag] = $t + ['tag' => $tag, 'eintraege' => $liste];
+        }
+        ksort($out);
+        return $out;
+    }
+
+    /** Woche ab Montag: Ist in Minuten, Soll aus dem Vertragsstand, Tage Mo–So (auch leere). */
+    public static function woche(array $m, string $montag, ?int $jetzt = null): array {
+        $sonntag = self::plus($montag, 6);
+        $tage = self::tage($m, $montag, $sonntag, $jetzt);
+        $v = Personal::vertrag((int)$m['id'], $sonntag);
+        $ist = array_sum(array_column($tage, 'netto'));
+        $reihe = [];
+        for ($i = 0; $i < 7; $i++) {
+            $tag = self::plus($montag, $i);
+            $reihe[$tag] = $tage[$tag] ?? null;
+        }
+        return ['montag' => $montag, 'ist' => $ist, 'soll' => $v ? (int)round((float)$v['stunden'] * 60) : 0, 'tage' => $reihe, 'ueber48' => $ist > 48 * 60];
+    }
+
+    /** Auffälligkeiten einer Person im Zeitraum, die jemand ansehen sollte (rot oder gelb). */
+    public static function auffaellig(array $tage): int {
+        $n = 0;
+        foreach ($tage as $t) foreach ($t['warn'] as [$stufe]) if ($stufe !== 'opt') { $n++; break; }
+        return $n;
+    }
+
+    // ---- Korrigieren und nachtragen (immer mit Grund) -----------------------------------------------------------------------
+
+    /** Eine Fassung als Text fürs Änderungsprotokoll: „07:55–16:30, Pause 12:00–12:30“. */
+    public static function fassung(array $e): string {
+        $o = self::uhr($e['kommt']) . '–' . ($e['geht'] > 0 ? self::uhr($e['geht']) : 'offen');
+        foreach ($e['pausen'] as $p) $o .= ', Pause ' . self::uhr($p['von']) . '–' . ($p['bis'] > 0 ? self::uhr($p['bis']) : 'offen');
+        return $o . ($e['pause_frei'] === 1 ? ', ohne Pflichtpause' : '');
+    }
+
+    private static function uhrzeit(mixed $w, string $tag, string $was, bool $leer = false): int {
+        $w = is_string($w) ? trim($w) : '';
+        if ($w === '' && $leer) return 0;
+        if (!preg_match('/^([01]?[0-9]|2[0-3])[:.]([0-5][0-9])$/D', $w, $x)) throw new InvalidArgumentException($was . ': bitte als Uhrzeit, z. B. 07:45.');
+        return (int)strtotime(sprintf('%s %02d:%02d:00', $tag, (int)$x[1], (int)$x[2]));
+    }
+
+    /** Darf die Person selbst diesen Tag ändern? Nur mit der Einstellung, nur den laufenden und den vorigen Monat. */
+    public static function selbstErlaubt(string $tag): bool {
+        return self::einstellung('zeit_selbst') === '1' && $tag >= date('Y-m-01', (int)strtotime(substr(self::heute(), 0, 7) . '-15 -1 month')) && $tag <= self::heute();
+    }
+
+    /** Prüft Kommen, Gehen und Pausen eines Tages; liefert [kommt, geht, pausen[[von,bis]]]. */
+    private static function pruefen(array $d, string $tag, bool $offenErlaubt): array {
+        $kommt = self::uhrzeit($d['kommt'] ?? '', $tag, 'Kommen');
+        $geht = self::uhrzeit($d['geht'] ?? '', $tag, 'Gehen', $offenErlaubt);
+        if ($geht > 0 && $geht <= $kommt) $geht += 86400;   // über Mitternacht
+        if ($geht > 0 && $geht - $kommt > self::LAENGE_MAX) throw new InvalidArgumentException('Zwischen Kommen und Gehen liegen mehr als 16 Stunden. Bitte die Uhrzeiten prüfen.');
+        if ($kommt > self::jetzt() + 60 || $geht > self::jetzt() + self::UMKLEIDE_MAX * 60 + 60) throw new InvalidArgumentException('Die Zeit liegt in der Zukunft.');
+        $pausen = [];
+        $text = is_string($d['pausen'] ?? null) ? trim($d['pausen']) : '';
+        if (mb_strlen($text) > 200) throw new InvalidArgumentException('Pausen: zu lang.');
+        foreach (array_filter(array_map('trim', preg_split('/[,;\n]+/', $text) ?: []), fn($t) => $t !== '') as $teil) {
+            if (!preg_match('/^(\d{1,2}[:.]\d{2})\s*(?:-|–|bis)\s*(\d{1,2}[:.]\d{2})$/uD', $teil, $x)) throw new InvalidArgumentException('Pausen: bitte so eintragen: 12:00-12:30 (mehrere mit Komma).');
+            $a = self::uhrzeit($x[1], $tag, 'Pause');
+            $b = self::uhrzeit($x[2], $tag, 'Pause');
+            if ($a < $kommt) { $a += 86400; $b += 86400; }
+            if ($b <= $a) $b += 86400;
+            if ($geht === 0) throw new InvalidArgumentException('Pausen lassen sich erst eintragen, wenn „Gehen“ feststeht.');
+            if ($a < $kommt || $b > $geht) throw new InvalidArgumentException('Die Pause ' . $x[1] . '–' . $x[2] . ' liegt nicht zwischen Kommen und Gehen.');
+            $pausen[] = [$a, $b];
+        }
+        usort($pausen, fn($x, $y) => $x[0] <=> $y[0]);
+        for ($i = 1; $i < count($pausen); $i++) if ($pausen[$i][0] < $pausen[$i - 1][1]) throw new InvalidArgumentException('Die Pausen überschneiden sich.');
+        return [$kommt, $geht, $pausen];
+    }
+
+    private static function grund(mixed $w): string {
+        $g = Personal::zeile($w, 'Grund', 200, true);
+        if (mb_strlen($g) < 3) throw new InvalidArgumentException('Bitte kurz den Grund angeben (wird im Protokoll gespeichert).');
+        return $g;
+    }
+
+    private static function frei(int $ma, int $kommt, int $geht, int $ausser): void {
+        $st = self::pdo()->prepare('SELECT COUNT(*) FROM zeiten WHERE mitarbeiter = ? AND geloescht = 0 AND id <> ? AND kommt < CAST(? AS INTEGER) AND (CASE WHEN geht = 0 THEN kommt + 60 ELSE geht END) > CAST(? AS INTEGER)');   // PDO bindet als Text: ohne CAST vergleicht SQLite den Ausdruck falsch
+        $st->execute([$ma, $ausser, $geht ?: $kommt + 60, $kommt]);
+        if ((int)$st->fetchColumn() > 0) throw new InvalidArgumentException('In dieser Zeit gibt es schon einen anderen Eintrag.');
+    }
+
+    private static function protokoll(int $eintrag, int $ma, string $tag, array $wer, string $art, string $grund, string $vorher, string $nachher): void {
+        self::pdo()->prepare('INSERT INTO zeit_aenderungen (eintrag, mitarbeiter, tag, wann, login, name, art, grund, vorher, nachher) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$eintrag, $ma, $tag, self::jetzt(), $wer['login'], $wer['name'], $art, $grund, $vorher, $nachher]);
+    }
+
+    private static function pausenSchreiben(int $id, array $pausen): void {
+        self::pdo()->prepare('DELETE FROM pausen WHERE zeit = ?')->execute([$id]);
+        $st = self::pdo()->prepare('INSERT INTO pausen (zeit, von, bis) VALUES (?, ?, ?)');
+        foreach ($pausen as [$a, $b]) $st->execute([$id, $a, $b]);
+    }
+
+    /**
+     * Eintrag korrigieren. $leitung: Recht „zeiten“; sonst nur der eigene Eintrag ($eigene = Akte der Person) im erlaubten Zeitraum.
+     * „Pflichtpause nicht ergänzen“ darf nur die Leitung setzen.
+     */
+    public static function aendern(int $id, array $d, array $wer, bool $leitung, int $eigene = 0): int {
+        $e = self::eintrag($id);
+        if (!$e || $e['geloescht'] === 1) throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
+        if (!$leitung && ($e['mitarbeiter'] !== $eigene || !self::selbstErlaubt($e['tag']))) throw new InvalidArgumentException('Diesen Eintrag dürfen Sie nicht ändern. Bitte an die Praxisleitung wenden.');
+        $grund = self::grund($d['grund'] ?? '');
+        $laeuft = $e['geht'] === 0 && $e['kommt'] >= self::jetzt() - self::OFFEN_MAX;
+        [$kommt, $geht, $pausen] = self::pruefen($d, $e['tag'], $laeuft);
+        self::frei($e['mitarbeiter'], $kommt, $geht, $id);
+        $frei = $leitung ? (($d['pause_frei'] ?? '') === '1' ? 1 : 0) : $e['pause_frei'];
+        $p = self::pdo();
+        $p->beginTransaction();
+        $p->prepare('UPDATE zeiten SET kommt = ?, geht = ?, pause_frei = ?, geaendert = geaendert + 1 WHERE id = ?')->execute([$kommt, $geht, $frei, $id]);
+        if ($geht > 0 || $pausen) self::pausenSchreiben($id, $pausen);
+        self::protokoll($id, $e['mitarbeiter'], $e['tag'], $wer, 'aendern', $grund, self::fassung($e), self::fassung((array)self::eintrag($id)));
+        $p->commit();
+        return $e['mitarbeiter'];
+    }
+
+    /** Vergessenen Tag nachtragen. */
+    public static function nachtragen(int $ma, array $d, array $wer, bool $leitung, int $eigene = 0): int {
+        $m = Personal::mitarbeiter($ma);
+        if (!$m) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
+        $tag = Personal::datum($d['tag'] ?? '', 'Tag', false);
+        if ($tag > self::heute()) throw new InvalidArgumentException('Der Tag liegt in der Zukunft.');
+        if (!$leitung && ($ma !== $eigene || !self::selbstErlaubt($tag))) throw new InvalidArgumentException('Für diesen Tag dürfen Sie nichts nachtragen. Bitte an die Praxisleitung wenden.');
+        $grund = self::grund($d['grund'] ?? '');
+        [$kommt, $geht, $pausen] = self::pruefen($d, $tag, false);
+        self::frei($ma, $kommt, $geht, 0);
+        $p = self::pdo();
+        $p->beginTransaction();
+        $p->prepare('INSERT INTO zeiten (mitarbeiter, tag, kommt, geht, quelle, quelle_geht, pause_frei, erstellt) VALUES (?, ?, ?, ?, \'nachtrag\', \'nachtrag\', ?, ?)')
+            ->execute([$ma, $tag, $kommt, $geht, $leitung && ($d['pause_frei'] ?? '') === '1' ? 1 : 0, self::jetzt()]);
+        $id = (int)$p->lastInsertId();
+        self::pausenSchreiben($id, $pausen);
+        self::protokoll($id, $ma, $tag, $wer, 'nachtrag', $grund, '', self::fassung((array)self::eintrag($id)));
+        $p->commit();
+        return $id;
+    }
+
+    /** Eintrag streichen: Er bleibt mit dem Grund im Protokoll, zählt aber nicht mehr. */
+    public static function loeschen(int $id, mixed $grund, array $wer, bool $leitung, int $eigene = 0): int {
+        $e = self::eintrag($id);
+        if (!$e || $e['geloescht'] === 1) throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
+        if (!$leitung && ($e['mitarbeiter'] !== $eigene || !self::selbstErlaubt($e['tag']))) throw new InvalidArgumentException('Diesen Eintrag dürfen Sie nicht löschen. Bitte an die Praxisleitung wenden.');
+        $grund = self::grund($grund);
+        $p = self::pdo();
+        $p->beginTransaction();
+        $p->prepare('UPDATE zeiten SET geloescht = 1 WHERE id = ?')->execute([$id]);
+        self::protokoll($id, $e['mitarbeiter'], $e['tag'], $wer, 'loeschen', $grund, self::fassung($e), '');
+        $p->commit();
+        return $e['mitarbeiter'];
+    }
+
+    /** Änderungsprotokoll einer Person im Zeitraum, neueste zuerst. */
+    public static function aenderungen(int $ma, string $von, string $bis): array {
+        $st = self::pdo()->prepare('SELECT * FROM zeit_aenderungen WHERE mitarbeiter = ? AND tag >= ? AND tag <= ? ORDER BY wann DESC, id DESC');
+        $st->execute([$ma, $von, $bis]);
+        return $st->fetchAll();
+    }
+
+    public static function teilnahme(int $ma, bool $an, array $wer): void {
+        $m = Personal::mitarbeiter($ma);
+        if (!$m) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
+        if (((int)$m['zeit'] === 1) === $an) return;
+        self::pdo()->prepare('UPDATE mitarbeiter SET zeit = ? WHERE id = ?')->execute([$an ? 1 : 0, $ma]);
+        Personal::merken($ma, $wer, $an ? 'Zeiterfassung eingeschaltet' : 'Zeiterfassung ausgeschaltet');
+    }
+
+    // ---- Auswertung fürs Lohnbüro --------------------------------------------------------------------------------------------
+
+    /** Monat als CSV (Semikolon, mit BOM für Tabellenprogramme). $nur: nur diese Akte. */
+    public static function csv(string $monat, ?int $nur = null): string {
+        $von = $monat . '-01';
+        $bis = date('Y-m-t', (int)strtotime($von . ' 12:00:00'));
+        $zelle = static function (string $t): string {
+            if ($t !== '' && str_contains('=+-@', $t[0]) && !preg_match('/^-?[0-9]+(,[0-9]+)?$/D', $t)) $t = "'" . $t;   // keine Formeln aus Namen oder Hinweisen
+            return '"' . str_replace('"', '""', $t) . '"';
+        };
+        $zeilen = [['Personalnummer', 'Name', 'Datum', 'Wochentag', 'Kommen', 'Gehen', 'Pause gestempelt (Min.)', 'Pause ergänzt (Min.)', 'Arbeitszeit (Std.:Min.)', 'Arbeitszeit (Stunden)', 'Hinweise']];
+        foreach (Personal::liste(null, $bis) as $m) {
+            if ($nur !== null && (int)$m['id'] !== $nur) continue;
+            $summe = 0;
+            $tage = self::tage($m, $von, $bis);
+            foreach ($tage as $tag => $t) {
+                $summe += $t['netto'];
+                $zeilen[] = [$m['personalnr'], $m['name'], Personal::d($tag), self::wochentag($tag), self::uhr($t['von']), self::uhr($t['bis']), (string)$t['pause'], (string)$t['ergaenzt'], self::hm($t['netto']),
+                    number_format($t['netto'] / 60, 2, ',', ''), implode(', ', array_column($t['warn'], 1))];
+            }
+            if ($tage) $zeilen[] = [$m['personalnr'], $m['name'], 'Summe ' . self::monatText($monat), '', '', '', '', '', self::hm($summe), number_format($summe / 60, 2, ',', ''), ''];
+        }
+        return "\xEF\xBB\xBF" . implode("\r\n", array_map(fn($z) => implode(';', array_map($zelle, $z)), $zeilen)) . "\r\n";
+    }
+}

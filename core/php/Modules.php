@@ -71,7 +71,9 @@ final class Modules {
     }
 
     /** Bekommt das Modul die Personenliste (`[web] personen = true`, core_api 2)? */
-    public function wantsPersons(string $id): bool { return ($this->modules[$id]['web']['personen'] ?? false) === true; }
+    public function wantsPersons(string $id): bool { return in_array($this->modules[$id]['web']['personen'] ?? false, [true, 'alle'], true); }
+    /** `personen = "alle"`: auch aktive Konten ohne Zugang zum Modul (ohne Rechte in der Liste). */
+    public function wantsAllPersons(string $id): bool { return ($this->modules[$id]['web']['personen'] ?? false) === 'alle'; }
 
     /** Meldet das Modul der Startseite, was ansteht (`[web] hinweise = true`, core_api 2: `GET <pfad>/hinweise`)? */
     public function wantsHints(string $id): bool { return ($this->modules[$id]['web']['hinweise'] ?? false) === true; }

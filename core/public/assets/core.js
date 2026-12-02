@@ -432,6 +432,79 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     return zeilen;
   }
   /** Kacheln für „Team heute“ prüfen (nur Texte, Zahlen und Links in das meldende Modul). */
+  /*
+   * Zeiterfassung: Ein Modul kann in seiner Antwort „stempel“ mitschicken (Stand der eigenen Arbeitszeit, docs/MODUL-SCHNITTSTELLE.md).
+   * Dann fragt die Basis nach der Anmeldung einmal am Tag „Arbeitsbeginn stempeln?“ und beim Abmelden „Arbeitsende stempeln?“.
+   * Gestempelt wird nur auf Knopfdruck, nur im meldenden Modul und nur mit dessen Marke für diese Sitzung.
+   */
+  var stempel = null;
+  var stempelLeiste = null;
+  var abmelden = document.querySelector('form.profil-abmelden');
+  function heuteText() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+  function gefragt() { try { return localStorage.getItem('ph-stempel:' + wer) === heuteText(); } catch (e) { return false; } }
+  function gefragtMerken() { try { localStorage.setItem('ph-stempel:' + wer, heuteText()); } catch (e) { /* dann fragt die nächste Seite noch einmal */ } }
+  function stempelWeg() { if (stempelLeiste) { stempelLeiste.remove(); stempelLeiste = null; } }
+  function stempelSenden(art) {
+    return fetch(stempel.ziel, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Praxisherz-Stempel': stempel.marke }, body: JSON.stringify({ art: art }) })
+      .then(function (r) { return r.json().catch(function () { return null; }).then(function (d) { return { ok: r.ok && d && d.ok === true, text: d ? text(d.text || d.error, 160) : '' }; }); })
+      .catch(function () { return { ok: false, text: '' }; });
+  }
+  /** art: „an“ nach der Anmeldung, „ab“ vor dem Abmelden (dann geht es mit dem Formular weiter). */
+  function stempelFragen(art, formular) {
+    if (stempelLeiste) return;
+    var leiste = document.createElement('div');
+    leiste.className = 'sitzung-leiste stempel-leiste';
+    leiste.setAttribute('role', 'alertdialog');
+    var t = document.createElement('span');
+    t.className = 'sl-text';
+    var stark = document.createElement('strong');
+    stark.textContent = art === 'an' ? 'Arbeitsbeginn jetzt stempeln?' : 'Arbeitsende jetzt stempeln?';
+    t.appendChild(stark);
+    t.appendChild(document.createTextNode(art === 'an' ? ' Sie sind noch nicht eingestempelt.' : ' Sie sind seit ' + stempel.seit + ' Uhr eingestempelt.'));
+    leiste.appendChild(t);
+    function knopf(textKnopf, klasse, tun) {
+      var k = document.createElement('button');
+      k.type = 'button';
+      k.className = klasse + ' small';
+      k.textContent = textKnopf;
+      k.addEventListener('click', tun);
+      leiste.appendChild(k);
+      return k;
+    }
+    function weiter() { stempelWeg(); if (formular) { formular.setAttribute('data-stempel-ok', '1'); formular.submit(); } }
+    var ja = knopf(art === 'an' ? 'Kommen stempeln' : 'Gehen stempeln und abmelden', 'primary', function () {
+      gefragtMerken();
+      Array.prototype.forEach.call(leiste.querySelectorAll('button'), function (k) { k.disabled = true; });
+      stempelSenden(art === 'an' ? 'kommt' : 'geht').then(function (e) {
+        if (e.ok) stempel.stand = art === 'an' ? 'an' : 'aus';
+        t.textContent = e.ok ? e.text : (e.text || 'Stempeln hat nicht geklappt.') + ' Bitte im Modul stempeln.';
+        // Beim Abmelden nur weitermachen, wenn gestempelt ist; sonst bleibt die Meldung stehen.
+        if (e.ok && formular) setTimeout(weiter, 900);
+        else setTimeout(stempelWeg, e.ok ? 4000 : 9000);
+      });
+    });
+    knopf(art === 'an' ? 'Nein' : 'Nur abmelden', 'secondary', function () { gefragtMerken(); weiter(); });
+    if (formular) knopf('Abbrechen', 'secondary', stempelWeg);
+    document.body.appendChild(leiste);
+    stempelLeiste = leiste;
+    ja.focus();
+  }
+  function stempelPruefen(pfad, d) {
+    var s = d && d.stempel;
+    if (!s || typeof s !== 'object') { if (stempel && stempel.pfad === pfad) stempel = null; return; }
+    var ziel = text(s.ziel, 80), marke = text(s.marke, 64), jetzt = text(s.stand, 10);
+    if (ziel.indexOf(pfad + '/') !== 0 || !/^[0-9a-f]{64}$/.test(marke) || ['aus', 'an', 'pause'].indexOf(jetzt) < 0) return;
+    stempel = { pfad: pfad, stand: jetzt, seit: /^\d\d:\d\d$/.test(s.seit) ? s.seit : '', ziel: ziel, marke: marke, an: s.fragen_an === true, ab: s.fragen_ab === true };
+    // Im Modul selbst steht die Stempeluhr; dort nicht zusätzlich fragen.
+    if (jetzt === 'aus' && stempel.an && !gefragt() && location.pathname.indexOf(pfad + '/') !== 0) stempelFragen('an');
+  }
+  if (abmelden) {
+    abmelden.addEventListener('submit', function (e) {
+      if (abmelden.getAttribute('data-stempel-ok') || !stempel || stempel.stand === 'aus' || !stempel.ab) return;
+      e.preventDefault();
+      stempelFragen('ab', abmelden);
+    });
+  }
   function teamPruefen(pfad, d) {
     var out = [];
     if (!d || !Array.isArray(d.team)) return out;
@@ -619,12 +692,13 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       var pfad = e.getAttribute('data-hinweise');
       if (!/^\/[a-z0-9-]{1,31}$/.test(pfad)) { offen--; return; }
       // Im Modul selbst und auf der Startseite immer frisch, sonst reicht die letzte Antwort dieses Tabs.
-      var alt = frisch || karte || hier.indexOf(pfad + '/') === 0 ? null : lesen(pfad);
+      var alt = frisch || karte || abmelden || hier.indexOf(pfad + '/') === 0 ? null : lesen(pfad);
       if (alt) { stand[pfad] = { ok: true, zeilen: alt }; offen--; return; }
       fetch(pfad + '/hinweise' + (team ? '?team=1' : ''), { credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Praxisherz-Hintergrund': '1' } })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
           var zeilen = pruefen(pfad, d);
+          stempelPruefen(pfad, d);
           if (zeilen) { stand[pfad] = { ok: true, zeilen: zeilen, team: teamPruefen(pfad, d) }; merken(pfad, zeilen); }
           else if (!stand[pfad]) stand[pfad] = { ok: false, zeilen: [] };
         })

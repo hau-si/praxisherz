@@ -54,3 +54,44 @@ KienzlePersonal\Fristen::anlegen($emil, ['titel' => 'Berufsschulzeugnis vorlegen
 KienzlePersonal\Fristen::anlegen($ben, ['titel' => 'Führungszeugnis nachreichen', 'datum' => $t('-3 days')], $wer);
 KienzlePersonal\Dokumente::speichern($carla, 'vertrag', 'Arbeitsvertrag.pdf', "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n", $wer);
 KienzlePersonal\Dokumente::speichern($carla, 'zertifikat', 'Zertifikat NäPA.pdf', "%PDF-1.4\n1 0 obj<</A 1>>endobj\ntrailer<<>>\n%%EOF\n", $wer);
+
+// Zeiterfassung: die letzten Wochen (direkt in die Datenbank, damit es wie gestempelt aussieht), heute Carla anwesend, Dana in der Pause, bei Ben fehlt die Abmeldung von gestern.
+$pdo = KienzlePersonal\Speicher::pdo();
+$ein = $pdo->prepare('INSERT INTO zeiten (mitarbeiter, tag, kommt, geht, kommt_roh, geht_roh, quelle, quelle_geht, erstellt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+$pau = $pdo->prepare('INSERT INTO pausen (zeit, von, bis) VALUES (?, ?, ?)');
+$z = static function (int $ma, string $tag, string $von, string $bis, array $pausen = [], string $quelle = 'klick') use ($pdo, $ein, $pau): int {
+    $a = strtotime("$tag $von");
+    $b = $bis === '' ? 0 : strtotime("$tag $bis");
+    $ein->execute([$ma, $tag, $a, $b, $a, $b, $quelle, $b > 0 ? 'klick' : '', $a]);
+    $id = (int)$pdo->lastInsertId();
+    foreach ($pausen as [$x, $y]) $pau->execute([$id, strtotime("$tag $x"), $y === '' ? 0 : strtotime("$tag $y")]);
+    return $id;
+};
+$heute = date('Y-m-d');
+for ($i = 24; $i >= 1; $i--) {
+    $tag = date('Y-m-d', strtotime("-$i days 12:00"));
+    $wt = (int)date('N', strtotime("$tag 12:00"));
+    if ($wt > 5) continue;
+    $min = static fn(int $basis) => sprintf('%02d', ($basis + $i * 7) % 12);
+    if ($wt <= 4) {
+        if ($i === 6) $z($carla, $tag, '07:50', '16:20');                                   // ohne gestempelte Pause: wird ergänzt
+        elseif ($wt === 2) { $z($carla, $tag, '07:5' . ($i % 5), '12:3' . ($i % 4)); $z($carla, $tag, '14:00', '18:0' . ($i % 6), [], 'anmeldung'); }
+        else $z($carla, $tag, '07:5' . ($i % 5), '15:4' . ($i % 7), [['12:00', '12:3' . ($i % 3)]], 'anmeldung');
+    }
+    if ($i > 1) $z($ben, $tag, '08:' . $min(0), '16:5' . ($i % 6), [['12:30', '13:0' . ($i % 5)]]);
+    $z($dana, $tag, '07:2' . ($i % 8), $wt === 5 ? '13:1' . ($i % 4) : '16:4' . ($i % 9), $wt === 5 ? [] : [['12:15', '13:00']]);
+    if ($wt !== 3) $z($emil, $tag, '08:00', '16:30', [['12:00', '12:45']]);
+}
+$gestern = date('Y-m-d', strtotime('-1 day 12:00'));
+$z($ben, $gestern, '08:02', '');
+$z($carla, $heute, '07:52', '', [['09:30', '09:45']], 'anmeldung');
+$z($dana, $heute, '07:24', '', [['11:25', '']]);
+// Eine Korrektur mit Grund (steht im Protokoll)
+$alt = (int)$pdo->query("SELECT id FROM zeiten WHERE mitarbeiter = $carla AND geht > 0 ORDER BY kommt DESC LIMIT 1 OFFSET 2")->fetchColumn();
+if ($alt > 0) {
+    KienzlePersonal\Zeiten::$jetzt = strtotime("$heute 11:40");
+    $e = KienzlePersonal\Zeiten::eintrag($alt);
+    KienzlePersonal\Zeiten::aendern($alt, ['kommt' => date('H:i', $e['kommt']), 'geht' => date('H:i', $e['geht'] + 1500), 'pausen' => '12:00-12:30', 'grund' => 'Abmeldung zu früh gestempelt, noch Blutentnahme'], ['login' => 'carla', 'name' => 'Carla Muster'], false, $carla);
+    KienzlePersonal\Zeiten::$jetzt = null;
+}
+

@@ -68,4 +68,23 @@
     ['dragleave', 'drop'].forEach((n) => feld.addEventListener(n, (e) => { e.preventDefault(); feld.classList.remove('ziel'); }));
     feld.addEventListener('drop', (e) => senden(e.dataTransfer.files[0]));
   });
+
+  // Zeiterfassung: Uhr der Stempelkarte läuft im Browser weiter
+  const uhren = document.querySelectorAll('[data-pe-uhr]');
+  if (uhren.length) {
+    const zwei = (n) => String(n).padStart(2, '0');
+    const ticken = () => { const d = new Date(); uhren.forEach((u) => { u.textContent = zwei(d.getHours()) + ':' + zwei(d.getMinutes()); }); };
+    ticken();
+    setInterval(ticken, 5000);
+  }
+
+  // Terminal: Das Feld für den Chip behält den Zeiger; die letzte Meldung verschwindet nach kurzer Zeit (der Nächste soll sie nicht für seine halten)
+  const chip = document.querySelector('[data-pe-chip]');
+  if (chip) {
+    chip.focus();
+    document.addEventListener('click', (e) => { if (!e.target.closest('a, button, input, summary')) chip.focus(); });
+    window.addEventListener('focus', () => chip.focus());
+    const meldung = document.querySelector('[data-pe-chip-meldung]');
+    if (meldung && meldung.textContent.trim() !== '') setTimeout(() => { meldung.textContent = ''; }, 8000);
+  }
 })();

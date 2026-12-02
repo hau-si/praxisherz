@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzlePersonal\{Ansicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Speicher, Tarif};
+use KienzlePersonal\{Ansicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Speicher, Tarif, ZeitAnsicht, Zeiten};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -20,12 +20,13 @@ $methode = (string)($_SERVER['REQUEST_METHOD'] ?? 'GET');
 function pe_zeichen(string $text): string { return substr(hash_hmac('sha256', 'meldung:' . $text, pe_modul()->csrf()), 0, 32); }
 
 /** Weiterleitung nach einer Aktion (POST → GET) mit Meldung. */
-function pe_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
+function pe_weiter(string $ziel, string $ok = '', string $fehler = '', string $info = ''): never {
     $fehler = mb_substr($fehler, 0, 300);
+    $info = mb_substr($info, 0, 200);
     [$ziel, $anker] = array_pad(explode('#', $ziel, 2), 2, '');
-    // Fehlertext nur mit Unterschrift der Sitzung anzeigen, damit fremde Links keine Meldungen in die Seite schreiben.
-    $q = array_filter(['ok' => $ok, 'fehler' => $fehler, 's' => $fehler !== '' ? pe_zeichen($fehler) : '']);
-    $ziel = rtrim(preg_replace('/([?&])(ok|fehler|s)=[^&]*&?/', '$1', $ziel) ?? $ziel, '?&');
+    // Freie Texte (Fehler, Stempel-Meldung) nur mit Unterschrift der Sitzung anzeigen, damit fremde Links keine Meldungen in die Seite schreiben.
+    $q = array_filter(['ok' => $ok, 'fehler' => $fehler, 's' => $fehler !== '' ? pe_zeichen($fehler) : '', 'info' => $info, 'si' => $info !== '' ? pe_zeichen('info:' . $info) : '']);
+    $ziel = rtrim(preg_replace('/([?&])(ok|fehler|s|info|si)=[^&]*&?/', '$1', $ziel) ?? $ziel, '?&');
     $ort = $ziel . ($q ? (str_contains($ziel, '?') ? '&' : '?') . http_build_query($q) : '') . ($anker !== '' && $fehler === '' ? '#' . $anker : '');
     $GLOBALS['pe_ort'] = $ort;   // für die Seitentests: PHP auf der Kommandozeile merkt sich keine Kopfzeilen
     header('Location: ' . $ort, true, 303);
@@ -34,10 +35,11 @@ function pe_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
 
 try {
     $k = pe_modul();
-    $r = ['akte' => $k->recht('akte'), 'gehalt' => $k->recht('gehalt'), 'gespraeche' => $k->recht('gespraeche'), 'fortbildungen' => $k->recht('fortbildungen')];
-    $r['leitung'] = $r['akte'] || $r['gehalt'] || $r['gespraeche'] || $r['fortbildungen'];
-    $r['einst'] = $r['akte'] || $r['gehalt'] || $r['fortbildungen'];
-    $r['eigenes'] = $k->recht('eigenes') || $r['leitung'];
+    $r = ['akte' => $k->recht('akte'), 'gehalt' => $k->recht('gehalt'), 'gespraeche' => $k->recht('gespraeche'), 'fortbildungen' => $k->recht('fortbildungen'), 'zeiten' => $k->recht('zeiten'),
+        'terminal' => $k->recht('terminal')];
+    $r['leitung'] = $r['akte'] || $r['gehalt'] || $r['gespraeche'] || $r['fortbildungen'] || $r['zeiten'];
+    $r['einst'] = $r['akte'] || $r['gehalt'] || $r['fortbildungen'] || $r['zeiten'];
+    $r['eigenes'] = $k->recht('eigenes') || $r['leitung'] || $r['terminal'];
     if (!$r['eigenes']) $k->verweigern();
     $wer = ['login' => $k->benutzer(), 'name' => $k->name() !== '' ? $k->name() : $k->benutzer()];
     if ($wer['login'] === '') $k->verweigern();
@@ -73,7 +75,37 @@ try {
         // Für die Karte „Mein Überblick“ auf der Startseite der Basis (docs/MODUL-SCHNITTSTELLE.md); nur lesend.
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         if ($r['akte']) Ansicht::$melden = $gemerkt();
-        $json(['hinweise' => Ansicht::hinweise()]);
+        // „stempel“: Stand der eigenen Zeiterfassung, damit die Basis nach der Anmeldung und beim Abmelden nachfragen kann.
+        $json(array_filter(['hinweise' => Ansicht::hinweise(), 'stempel' => ZeitAnsicht::stempelInfo(Personal::zumLogin($wer['login'], Zeiten::heute()), $k->csrf())], fn($w) => $w !== null));
+    }
+    // ---- Stempeln aus der Nachfrage der Basis (nach der Anmeldung, beim Abmelden): nur Kommen und Gehen, nur für sich selbst ----
+    if ($rel === '/stempeln') {
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        $marke = (string)($_SERVER['HTTP_X_PRAXISHERZ_STEMPEL'] ?? '');
+        if ($fremd || $k->csrf() === '' || !hash_equals(ZeitAnsicht::marke($k->csrf()), $marke)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $d = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 200), true);
+        $art = is_array($d) && in_array($d['art'] ?? '', ['kommt', 'geht'], true) ? $d['art'] : '';
+        $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+        if ($art === '' || !$ich || !$ich['aktiv']) $json(['error' => 'Stempeln nicht möglich.'], 422);
+        try {
+            $s = Zeiten::stempeln($ich, $art, $art === 'kommt' ? 'anmeldung' : 'abmeldung');
+        } catch (InvalidArgumentException $e) {
+            $json(['error' => $e->getMessage()], 422);
+        }
+        $json(['ok' => true, 'stand' => $s['stand'], 'text' => $s['text']]);
+    }
+    // ---- Auswertung als Tabelle (CSV): eigene Zeiten oder, mit dem Recht „zeiten“, alle -------------------------------------
+    if ($rel === '/zeiten.csv') {
+        if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
+        $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+        $nur = isset($_GET['ma']) && is_string($_GET['ma']) && ctype_digit($_GET['ma']) ? (int)$_GET['ma'] : null;
+        if (!$r['zeiten'] && (!$ich || $nur !== (int)$ich['id'])) $k->verweigern();
+        $monat = Zeiten::monat($_GET['monat'] ?? null);
+        header('Cache-Control: no-store');
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="arbeitszeiten-' . $monat . '.csv"');
+        echo Zeiten::csv($monat, $nur);
+        exit;
     }
 
     // ---- Dokumente der Akte: PDF roh hochladen (per fetch, nie als Formular) und öffnen; nur mit dem Recht „akte“ ------------
@@ -121,6 +153,40 @@ try {
         try {
             $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht.');
             switch ($aktion) {
+                case 'stempeln':
+                    $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+                    if (!$ich || !$ich['aktiv']) throw new InvalidArgumentException('Mit Ihrem Konto ist keine Personalakte verknüpft.');
+                    $art = (string)($_POST['art'] ?? '');
+                    if (!in_array($art, ['kommt', 'geht', 'pause', 'weiter'], true)) throw new InvalidArgumentException('Unbekannte Aktion.');
+                    pe_weiter($base . '/#uhr', '', '', Zeiten::stempeln($ich, $art)['text']);
+                case 'zeit-aendern':
+                case 'zeit-nachtragen':
+                case 'zeit-loeschen':
+                    $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+                    $eigene = $ich ? (int)$ich['id'] : 0;
+                    $zurueck = preg_replace('/([?&])(z|nachtrag)=[^&#]*&?/', '$1', $hier) ?? $hier;
+                    try {
+                        if ($aktion === 'zeit-aendern') Zeiten::aendern($id, $_POST, $wer, $r['zeiten'], $eigene);
+                        elseif ($aktion === 'zeit-nachtragen') Zeiten::nachtragen($ma, $_POST, $wer, $r['zeiten'], $eigene);
+                        else Zeiten::loeschen($id, $_POST['grund'] ?? '', $wer, $r['zeiten'], $eigene);
+                    } catch (InvalidArgumentException $e) {
+                        pe_weiter($hier, '', $e->getMessage());
+                    }
+                    pe_weiter(rtrim($zurueck, '?&') . '#zeiten', ['zeit-aendern' => 'zeit', 'zeit-nachtragen' => 'zeit-neu', 'zeit-loeschen' => 'zeit-weg'][$aktion]);
+                case 'zeit-akte':
+                    $darf($r['zeiten']);
+                    Zeiten::teilnahme($ma, ($_POST['zeit'] ?? '') === '1', $wer);
+                    if (($_POST['chip_weg'] ?? '') === '1') Zeiten::chipSetzen($ma, '', $wer);
+                    elseif (is_string($_POST['chip'] ?? null) && trim($_POST['chip']) !== '') Zeiten::chipSetzen($ma, $_POST['chip'], $wer);
+                    pe_weiter($akte($ma, 'zeiten'), 'zeit-akte');
+                case 'zeit-speichern':
+                    $darf($r['zeiten']);
+                    Zeiten::einstellungenSpeichern($_POST);
+                    pe_weiter($base . '/einstellungen#zeit', 'zeit-einst');
+                case 'chip':
+                    $darf($r['terminal']);
+                    $s = Zeiten::chip($_POST['chip'] ?? '');
+                    pe_weiter($base . '/terminal', '', '', ($s['art'] === 'kommt' ? 'Guten Tag, ' : ($s['art'] === 'geht' ? 'Auf Wiedersehen, ' : '')) . $s['name'] . ($s['art'] === 'weiter' ? ': ' : '. ') . $s['text']);
                 case 'ma-speichern':
                     $darf($r['akte']);
                     $neu = Personal::speichern($id, $_POST, array_column($personen, 'login'), $wer);
@@ -206,13 +272,15 @@ try {
     header('Content-Type: text/html; charset=utf-8');
     $ok = is_string($_GET['ok'] ?? null) ? $_GET['ok'] : null;
     $fehler = is_string($_GET['fehler'] ?? null) && is_string($_GET['s'] ?? null) && hash_equals(pe_zeichen($_GET['fehler']), $_GET['s']) ? $_GET['fehler'] : null;
-    $meldung = Ansicht::meldung($ok, $fehler);
+    $info = is_string($_GET['info'] ?? null) && is_string($_GET['si'] ?? null) && hash_equals(pe_zeichen('info:' . $_GET['info']), $_GET['si']) ? $_GET['info'] : null;
+    $meldung = Ansicht::meldung($ok, $fehler, $info);
     if ($rel === '/einstellungen') {
         Ansicht::$mailBereit = $k->nachrichtenBereit()['mail'];
         Ansicht::$melden = $gemerkt();
     }
     $inhalt = match ($rel) {
-        '/' => Ansicht::start($meldung),
+        '/' => Ansicht::start($meldung, $_GET),
+        '/terminal' => ZeitAnsicht::terminal($meldung),
         '/team' => Ansicht::team($meldung, $_GET, $personen),
         '/einstellungen' => Ansicht::einstellungen($meldung, $_GET),
     };

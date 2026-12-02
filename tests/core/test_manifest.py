@@ -285,6 +285,15 @@ class Web(Fehler):
         self.invalid(replace(up, up + '\nentry = "public/index.php"'), 'web.entry', 'nur mit')
         self.invalid(replace(up, up + '\nprotocol = "fastcgi"\nentry = "../x.php"'), 'web.entry')
 
+    def test_personen_alle(self):
+        # [web] personen = "alle": auch Konten ohne Zugang zum Modul (Personal: Akte mit einem Konto verknüpfen)
+        up = 'upstream = "unix:/run/kienzle/beispiel/web.sock"'
+        zwei = replace('core_api = "1"', 'core_api = "2"')
+        self.assertEqual(manifest.check_text(zwei.replace(up, up + '\npersonen = "alle"'))['web']['personen'], 'alle')
+        self.assertIs(manifest.check_text(zwei.replace(up, up + '\npersonen = true'))['web']['personen'], True)
+        self.invalid(zwei.replace(up, up + '\npersonen = "jeder"'), 'web.personen')
+        self.invalid(replace(up, up + '\npersonen = "alle"'), 'web.personen', 'core_api')
+
     def test_hinweise_fuer_die_startseite(self):
         # [web] hinweise = true: Das Modul meldet der Startseite, was ansteht (GET <pfad>/hinweise); erst mit core_api 2.
         up = 'upstream = "unix:/run/kienzle/beispiel/web.sock"'

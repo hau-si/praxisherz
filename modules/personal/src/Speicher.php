@@ -2,12 +2,12 @@
 declare(strict_types=1);
 namespace KienzlePersonal;
 
-/** SQLite-Datenbank des Moduls (Mitarbeiter, Verträge, Tarife, Nachweise, Gespräche, Dokumente, Fristen, Verlauf); Schema über user_version. */
+/** SQLite-Datenbank des Moduls (Mitarbeiter, Verträge, Tarife, Nachweise, Gespräche, Dokumente, Fristen, Verlauf, Arbeitszeiten); Schema über user_version. */
 final class Speicher {
     public static string $data = '/var/lib/kienzle/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 1;
+    public const VERSION = 2;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -135,6 +135,39 @@ final class Speicher {
             foreach (Nachweise::GRUNDAUSSTATTUNG as [$name, $bereich, $monate, $alle, $hinweis]) $st->execute([$name, $bereich, $monate, $alle, $hinweis]);
             $st = $pdo->prepare('INSERT INTO tarife (ab, daten, zeit) VALUES (?, ?, ?)');
             foreach (Tarif::FASSUNGEN as $ab => $daten) $st->execute([$ab, json_encode($daten, JSON_UNESCAPED_UNICODE), time()]);
+        }
+        if ($v < 2) {
+            // Zeiterfassung. zeit: nimmt an der Zeiterfassung teil; chip: SHA-256 der Chip-Nummer (die Nummer selbst wird nicht gespeichert).
+            $pdo->exec('ALTER TABLE mitarbeiter ADD COLUMN zeit INTEGER NOT NULL DEFAULT 1');
+            $pdo->exec('ALTER TABLE mitarbeiter ADD COLUMN chip TEXT NOT NULL DEFAULT \'\'');
+            $pdo->exec('CREATE UNIQUE INDEX mitarbeiter_chip ON mitarbeiter (chip) WHERE chip <> \'\'');
+            // Ein Eintrag = eine Anwesenheit (Kommen bis Gehen), Zeiten als Unix-Zeit auf volle Minuten. kommt/geht gelten (mit Umkleidezeit, nach Korrekturen),
+            // kommt_roh/geht_roh sind der Augenblick des Stempelns und werden nie geändert (0 = nachgetragen). geht = 0: noch anwesend.
+            // quelle: klick | anmeldung | chip | nachtrag; pause_frei: Pflichtpause an diesem Tag nicht ergänzen (nur Praxisleitung, mit Grund).
+            $pdo->exec('CREATE TABLE zeiten (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE,
+                tag TEXT NOT NULL,
+                kommt INTEGER NOT NULL,
+                geht INTEGER NOT NULL DEFAULT 0,
+                kommt_roh INTEGER NOT NULL DEFAULT 0,
+                geht_roh INTEGER NOT NULL DEFAULT 0,
+                um_kommt INTEGER NOT NULL DEFAULT 0,
+                um_geht INTEGER NOT NULL DEFAULT 0,
+                quelle TEXT NOT NULL DEFAULT \'klick\',
+                quelle_geht TEXT NOT NULL DEFAULT \'\',
+                pause_frei INTEGER NOT NULL DEFAULT 0,
+                geaendert INTEGER NOT NULL DEFAULT 0,
+                geloescht INTEGER NOT NULL DEFAULT 0,
+                erstellt INTEGER NOT NULL
+            )');
+            $pdo->exec('CREATE INDEX zeiten_ma ON zeiten (mitarbeiter, tag)');
+            $pdo->exec('CREATE TABLE pausen (id INTEGER PRIMARY KEY AUTOINCREMENT, zeit INTEGER NOT NULL REFERENCES zeiten(id) ON DELETE CASCADE, von INTEGER NOT NULL, bis INTEGER NOT NULL DEFAULT 0)');
+            $pdo->exec('CREATE INDEX pausen_zeit ON pausen (zeit)');
+            // Jede Korrektur, jeder Nachtrag und jedes Löschen: wer, wann, warum, Fassung vorher und nachher. Wird nie geändert.
+            $pdo->exec('CREATE TABLE zeit_aenderungen (id INTEGER PRIMARY KEY AUTOINCREMENT, eintrag INTEGER NOT NULL, mitarbeiter INTEGER NOT NULL, tag TEXT NOT NULL, wann INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL,
+                art TEXT NOT NULL, grund TEXT NOT NULL, vorher TEXT NOT NULL DEFAULT \'\', nachher TEXT NOT NULL DEFAULT \'\')');
+            $pdo->exec('CREATE INDEX zeit_aenderungen_ma ON zeit_aenderungen (mitarbeiter, tag)');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
