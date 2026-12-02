@@ -7,6 +7,7 @@ declare(strict_types=1);
  *   GET  /v1/datei/<tag>/<name>  Datei eines Releases
  *   /verwaltung                  Schlüssel ausstellen und sperren (mit Passwort)
  *   POST /v1/abo/start|aendern|pause|portal   Abonnement (docs/ABO.md); /zahlung/test = nachgestellte Bezahlseite (nur mit zahlung = 'test')
+ *   POST /zahlung/stripe         Meldungen von Stripe (Webhook, signiert); /zahlung/fertig = Seite nach der Bezahlung ohne Rücksprungadresse
  *   /einrichten                  Einrichtung im Browser, nur solange daten/einrichtung.txt abgelegt ist (Webspace ohne SSH)
  *   Download-Seite               eigener Zielordner ../download (download.praxisherz.de), sonst Subdomain download.… oder /download: fertige VM und Start-ISO ohne Lizenzschlüssel
  * Der Lizenzschlüssel steht in der Kopfzeile X-Praxisherz-Lizenz, die Server-Kennung in X-Praxisherz-Server.
@@ -25,6 +26,12 @@ require __DIR__ . '/../src/Preis.php';
 require __DIR__ . '/../src/Abos.php';
 require __DIR__ . '/../src/Zahlung.php';
 require __DIR__ . '/../src/Download.php';
+require __DIR__ . '/../src/Tarife.php';
+require __DIR__ . '/../src/Partner.php';
+require __DIR__ . '/../src/Protokoll.php';
+require __DIR__ . '/../src/Stripe.php';
+require __DIR__ . '/../src/Totp.php';
+require __DIR__ . '/../src/Qr.php';
 
 $daten = getenv('LIZENZSERVER_DATEN') ?: dirname(__DIR__) . '/daten';
 header('X-Content-Type-Options: nosniff');
@@ -69,7 +76,15 @@ try {
     $lizenzen = new Lizenzen($daten . '/lizenzen.sqlite', base64_decode((string)$config['signierschluessel']));
     $quelle = new Quelle((string)$config['quelle'], (string)($config['github_token'] ?? ''), $daten . '/cache');
     $abos = new Abos($daten . '/lizenzen.sqlite', $lizenzen);
-    $zahlung = ($config['zahlung'] ?? '') === 'test' ? new ZahlungTest($basis, (string)($config['salz'] ?? '')) : null;
+    $protokoll = new Protokoll($daten . '/lizenzen.sqlite');
+    // Stripe-Anbindung mit den jeweiligen Einstellungen (die Verwaltung ruft sie nach einer Änderung neu auf). Andere API-Adresse nur in Tests.
+    $stripeApi = static fn(array $c): StripeApi => new StripeApi((string)($c['stripe_geheim'] ?? ''), getenv('LIZENZSERVER_TEST') && getenv('LIZENZSERVER_STRIPE_API') ? (string)getenv('LIZENZSERVER_STRIPE_API') : 'https://api.stripe.com');
+    $stripe = static fn(array $c): ZahlungStripe => new ZahlungStripe($stripeApi($c), $abos, $protokoll, (int)($c['steuer'] ?? 19), $basis);
+    $zahlung = match ($config['zahlung'] ?? '') {
+        'test' => new ZahlungTest($basis, (string)($config['salz'] ?? '')),
+        'stripe' => !empty($config['stripe_geheim']) ? $stripe($config) : null,
+        default => null,
+    };
     // „bezahlung“ sagt dem Praxisserver, ob hier überhaupt ein Abo abgeschlossen werden kann (sonst zeigt er das Formular nicht).
     $lizenzen->abo = static fn(int $nr): array => $abos->auskunft($nr) + ['bezahlung' => $zahlung !== null];
     $aboDienst = new AboDienst($abos, $zahlung);
@@ -83,10 +98,13 @@ try {
         if ($dl === '' || $dl === '/') {
             $dateien = [];
             try { $dateien = $quelle->downloads(); } catch (\Throwable $e) { error_log('Download-Seite: ' . $e->getMessage()); }
+            // Link eines Vertriebspartners (…/download?ref=<code>): Code anzeigen, damit die Praxis ihn beim Abo angibt.
+            $ref = strtoupper((string)($_GET['ref'] ?? ''));
+            $empfehlung = preg_match(Partner::MUSTER, $ref) ? $abos->partner->zuCode($ref) : null;
             header("Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'");
             header('Content-Type: text/html; charset=utf-8');
-            header('Cache-Control: public, max-age=300');
-            echo Download::seite($dateien, rtrim($dlBasis, '/'));
+            header($empfehlung ? 'Cache-Control: no-store' : 'Cache-Control: public, max-age=300');
+            echo Download::seite($dateien, rtrim($dlBasis, '/'), $empfehlung ? ['name' => $empfehlung['name'], 'code' => $empfehlung['code']] : null);
             exit;
         }
         $name = ltrim($dl, '/');
@@ -151,6 +169,28 @@ try {
         }
         json(404, ['fehler' => 'Unbekannte Adresse.']);
     }
+    // Meldungen von Stripe: nur mit gültiger Signatur (Webhook-Geheimnis aus „Bei Stripe einrichten“). Antwort 200, damit Stripe nicht wiederholt.
+    if ($pfad === '/zahlung/stripe' && $methode === 'POST') {
+        if (empty($config['stripe_webhook'])) json(404, ['fehler' => 'Unbekannte Adresse.']);
+        if (!$lizenzen->erlaubt('stripe:' . $ip, 30, 600)) json(429, ['fehler' => 'Zu viele ungültige Meldungen.']);
+        $roh = (string)file_get_contents('php://input', false, null, 0, 1048576);
+        $meldungen = new StripeMeldungen((string)$config['stripe_webhook'], $abos, $aboDienst, $protokoll, !empty($config['stripe_geheim']) ? $stripeApi($config) : null);
+        try {
+            json(200, ['ok' => true, 'ergebnis' => $meldungen->verarbeiten($roh, (string)($_SERVER['HTTP_STRIPE_SIGNATURE'] ?? ''))]);
+        } catch (Fehler $e) {
+            if ($e->getCode() === 400) $lizenzen->merken('stripe:' . $ip);
+            throw $e;
+        }
+    }
+    if ($pfad === '/zahlung/fertig') {
+        header("Content-Security-Policy: default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'");
+        header('Content-Type: text/html; charset=utf-8');
+        $css = htmlspecialchars(str_ends_with($basisPfad, '.php') ? rtrim(dirname($basisPfad), '/') : $basisPfad, ENT_QUOTES) . '/verwaltung.css';
+        echo '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
+            . '<title>Praxisherz – Abo</title><link rel="stylesheet" href="' . $css . '"></head><body><main><h1>Vielen Dank</h1><section class="karte schmal">'
+            . '<p>Sie können dieses Fenster schließen. In Praxisherz unter „Einrichtung → Updates → Lizenz“ auf „Jetzt prüfen“ klicken, dann ist das Abo sichtbar.</p></section></main></body></html>';
+        exit;
+    }
     // Nachgestellte Bezahlseite: nur wenn in den Einstellungen zahlung = 'test' steht. Bucht kein Geld.
     if ($pfad === '/zahlung/test' && $zahlung instanceof ZahlungTest) {
         $nr = (int)($_REQUEST['l'] ?? 0);
@@ -176,7 +216,7 @@ try {
         exit;
     }
     if ($pfad === '/' || str_starts_with($pfad, '/verwaltung')) {
-        (new Verwaltung($lizenzen, $quelle, $config, $basisPfad, $ip, new Einrichtung($daten)))->ausgeben($pfad, $methode);
+        (new Verwaltung($lizenzen, $quelle, $config, $basisPfad, $ip, new Einrichtung($daten), $abos, $protokoll, $aboDienst, $stripe, $basis))->ausgeben($pfad, $methode);
         exit;
     }
     json(404, ['fehler' => 'Unbekannte Adresse.']);

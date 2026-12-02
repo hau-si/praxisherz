@@ -36,3 +36,4 @@ details.iso{border:1px solid #dce5e2;border-radius:10px;padding:8px 12px;margin:
 
 ol.schritte{padding-left:22px;margin:8px 0}ol.schritte li{margin:6px 0}
 @media(max-width:820px){.kopf{padding:14px 16px}main{padding:24px 16px 40px}.raster{grid-template-columns:1fr}.zwei{grid-template-columns:1fr}}
+.empfehlung{background:#e5f3ed;border:1px solid #b9dccd;border-radius:10px;padding:10px 14px;margin:0 0 18px}.empfehlung code{font-weight:700;font-size:15px}

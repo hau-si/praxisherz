@@ -59,9 +59,38 @@ Der Lizenzserver holt die Dateien mit seinem GitHub-Zugang und hebt sie im Ordne
 
 Ohne Subdomain ist die Seite unter `https://lizenz.praxisherz.de/download` erreichbar. Je Adresse sind höchstens 10 Downloads in der Stunde möglich.
 
+## Verwaltung (Adminpanel)
+
+`https://lizenz.praxisherz.de/verwaltung` – Reiter:
+
+- **Lizenzen:** Schlüssel ausstellen, Datum setzen, sperren, Server lösen; je Lizenz einen **Tarif** zuteilen (z. B. Sonderpreis).
+- **Tarife:** Grundpreis (mit der ersten Arztstelle), Preis je weiterer Stelle, Nachlass im Jahresabo. Neue Abos bekommen den Standardtarif.
+  Ein Preis wird nie nachträglich geändert: „Neue Fassung“ gilt für neue Abos, bestehende stellen Sie mit „Abos auf neue Fassung umstellen“ um (Stripe rechnet anteilig).
+- **Empfehlungen und Partner:** Übersicht „Praxis wirbt Praxis“; Vertriebspartner mit Code, Link `…/download?ref=<CODE>` und Provision, Abrechnung je Monat.
+- **Zahlungen:** bezahlte Rechnungen und Monatssummen (netto). Für die Buchhaltung zählen die Belege bei Stripe.
+- **Einstellungen:** Bezahlung (aus, Testmodus ohne Zahlungsdienst, Stripe), Stripe-Schlüssel, Zwei-Faktor-Anmeldung, GitHub-Zugang.
+- **Protokoll:** Änderungen in der Verwaltung und Meldungen von Stripe.
+
+### Stripe (vorerst nur Testmodus)
+
+1. Bei **stripe.com** anmelden, oben rechts **Testmodus** einschalten.
+2. **Entwickler → API-Schlüssel** → beim Geheimschlüssel „Testschlüssel anzeigen“, kopieren (`sk_test_…`).
+3. Verwaltung → **Einstellungen** → Stripe: Schlüssel und Umsatzsteuer eintragen, Passwort, **Speichern**.
+4. **Bei Stripe einrichten** anklicken. Das legt Produkt, Preise, Kundenportal und die Meldungen an `…/zahlung/stripe` an.
+5. Oben unter **Bezahlung** „Stripe“ wählen, Passwort, Speichern.
+6. Ausprobieren: In Praxisherz unter Einrichtung → Updates → Lizenz ein Abo abschließen, auf der Bezahlseite die Testkarte `4242 4242 4242 4242`
+   (beliebiges künftiges Datum, beliebige Prüfnummer) verwenden, danach „Jetzt prüfen“. Die Lizenz ist verlängert; Verwaltung → Zahlungen und Protokoll zeigen es.
+
+Echte Schlüssel (`sk_live_…`) nimmt diese Fassung nicht an. Vorher nötig: Firma, Geschäftskonto, AGB/Widerruf, Impressum, Rechnungsangaben bei Stripe.
+
+### Zwei-Faktor-Anmeldung
+
+Einstellungen → Zwei-Faktor-Anmeldung → **Einrichten**, QR-Code mit einer Authenticator-App scannen, Code und Passwort eintragen. Danach fragt die Anmeldung nach dem Code.
+Geht das Handy verloren: per FTP in `daten/config.php` die Zeile `'totp' => '…'` löschen.
+
 ## Wichtig
 
-- `daten/config.php` enthält den **geheimen Signierschlüssel** und den GitHub-Token. Nie weitergeben, nie ins Repository.
+- `daten/config.php` enthält den **geheimen Signierschlüssel**, den GitHub-Token, den Stripe-Schlüssel und das Webhook-Geheimnis. Nie weitergeben, nie ins Repository.
   **Sichern** (zusammen mit `daten/lizenzen.sqlite`): Geht der Signierschlüssel verloren, braucht jeder Praxisserver ein Update mit dem neuen
   öffentlichen Schlüssel – das er dann nicht mehr bekommt.
 - Der Schlüssel einer Praxis wird nur **einmal** angezeigt (gespeichert wird nur sein Prüfwert). Verloren? Neuen ausstellen, alten sperren.
@@ -76,6 +105,8 @@ Ohne Subdomain ist die Seite unter `https://lizenz.praxisherz.de/download` errei
 ```bash
 php lizenzserver/tests/lizenzserver.php
 php lizenzserver/tests/download.php
+php lizenzserver/tests/stripe.php       # Tarife, Partner, Stripe (nachgestellt: tests/stripe-nachbau.php)
+php lizenzserver/tests/verwaltung.php   # Adminpanel über den echten Eingang
 ```
 
 Von Ende zu Ende mit dem Prüfdienst der Basis: `tests/core/test_lizenz.py`.

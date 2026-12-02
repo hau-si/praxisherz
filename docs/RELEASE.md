@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.118
+
+- **Abo-Rechner mit den Preisen des Lizenzservers:** Die Lizenzprüfung liefert jetzt die Preisangaben des Tarifs mit (Grundpreis, Preis je weiterer Stelle,
+  Nachlass im Jahresabo; Lizenzserver 0.1.0-beta.12). Rechner, Preistext und „Jährlich zahlen – … % günstiger“ auf der Lizenzseite nutzen sie (`Lizenz::tarif`,
+  `Lizenz::preisCent(…, $tarif)`, `kienzle-lizenz` übernimmt das Feld `tarif` geprüft). Ohne Angabe (älterer Lizenzserver) gelten die bisherigen festen Preise.
+- Mit Tests geprüft (auch von Ende zu Ende mit dem echten Lizenzserver); nicht auf der VM.
+
 ## 0.22.0-beta.117
 
 - **Einheitlicher Leerzustand** (Paket 3): Hinweise wie „Noch keine …“ stehen überall in demselben ruhigen Kasten (`p.leerstand`); neu `KienzleModul::leer(symbol, text, knopf)` bzw. `Symbole::leer` mit Symbol und Knopf.
