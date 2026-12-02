@@ -70,6 +70,9 @@ final class Ansicht {
     /** Gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3): gleiche Bedeutung = gleiches Symbol in allen Modulen. */
     private static function sym(string $name): string { tf_modul(); return \KienzleModul::symbol($name); }
 
+    /** Hilfe-Knopf „?“ der Basis (KienzleModul::hilfe, core_api 3): lange Erklärung erst auf Klick. */
+    private static function hilfe(string $text): string { tf_modul(); return \KienzleModul::hilfe($text); }
+
     /** Symbole der Unterseiten und Knöpfe: eigener Name → Name in der gemeinsamen Tabelle. */
     public static function symbol(string $route): string {
         return self::sym(['/' => 'start', '/anrufe' => 'telefon', 'liste' => 'liste', '/anlage' => 'bildschirm', 'dreh' => 'aktualisieren', 'haken' => 'haken', 'person' => 'person', 'arzt' => 'arzt', 'zurueck' => 'rueckgaengig', 'flagge' => 'flagge',
@@ -270,7 +273,10 @@ final class Ansicht {
     }
 
     private static function feld(string $name, string $label, string $wert, string $hilfe = '', string $typ = 'text', string $extra = '', string $tipp = ''): string {
-        return '<label' . ($tipp !== '' ? ' title="' . tf_h($tipp) . '"' : '') . '>' . tf_h($label) . '<input type="' . $typ . '" name="' . $name . '" value="' . tf_h($wert) . '"' . $extra . '>'
+        // Lange Erklärungen stehen hinter dem „?“ (Hilfe-Knopf der Basis); „for“ hält das Feld als Ziel der Beschriftung, obwohl ein Knopf darin steht.
+        $id = 'tf-f-' . preg_replace('/[^a-z0-9]+/', '-', strtolower($name));
+        return '<label' . ($tipp !== '' ? ' for="' . $id . '"' : '') . '>' . ($tipp !== '' ? '<span>' . tf_h($label) . ' ' . self::hilfe($tipp) . '</span>' : tf_h($label))
+            . '<input type="' . $typ . '" name="' . $name . '" value="' . tf_h($wert) . '"' . ($tipp !== '' ? ' id="' . $id . '"' : '') . $extra . '>'
             . ($hilfe !== '' ? '<small class="muted">' . tf_h($hilfe) . '</small>' : '') . '</label>';
     }
 
@@ -286,7 +292,9 @@ final class Ansicht {
     }
 
     private static function haken(string $name, string $label, bool $an, string $tipp = ''): string {
-        return '<label class="check"' . ($tipp !== '' ? ' title="' . tf_h($tipp) . '"' : '') . '><input type="checkbox" name="' . $name . '" value="1"' . ($an ? ' checked' : '') . '> ' . tf_h($label) . '</label>';
+        $id = 'tf-h-' . preg_replace('/[^a-z0-9]+/', '-', strtolower($name));
+        return '<label class="check"' . ($tipp !== '' ? ' for="' . $id . '"' : '') . '><input type="checkbox" name="' . $name . '" value="1"' . ($tipp !== '' ? ' id="' . $id . '"' : '') . ($an ? ' checked' : '') . '> ' . tf_h($label)
+            . ($tipp !== '' ? ' ' . self::hilfe($tipp) : '') . '</label>';
     }
 
     private static function formular(string $csrf, string $aktion, string $inhalt, string $knopf, string $klasse = 'tf-form'): string {

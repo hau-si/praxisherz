@@ -1,5 +1,10 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.19
+
+- Unter „Listen“ stehen die Bereiche in der Leiste links linksbündig, die Karten sehen aus wie in den anderen Modulen.
+- Grauer Text ist dunkler und damit besser lesbar (Kontrast mindestens 4,5:1), abgerundete Ecken nutzen nur noch die festen Stufen der Basis. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.18
 
 - **Neue Seite „Vorrat“** (Wunsch des Nutzers, Wahl: Entwurf A – Liste nach Ablaufdatum): Je Lagerort ein Reiter. Vorgegeben sind **Notfallkoffer** und **Medikamentenvorrat**, weitere
