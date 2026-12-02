@@ -118,6 +118,18 @@ final class Auth {
         return ['token' => $this->open($userId, $stage, $remember, $agent), 'stage' => $stage, 'user' => $user];
     }
 
+    /**
+     * Anmelden mit Mitarbeiterkarte (bereits von Karten geprüft; die Karte liegt auf dem Leser des Arbeitsplatzes). Heikle Aktionen
+     * verlangen danach trotzdem Passwort (und Code): Die Sitzung gilt nicht als bestätigt.
+     * @return array{token:string, stage:string, user:array}
+     */
+    public function loginWithCard(int $userId, string $agent, string $wo): array {
+        $user = $this->users->find($userId);
+        if (!$user || (int)$user['active'] !== 1) throw new Problem('Dieses Konto ist nicht aktiv.', 401);
+        $this->audit->write($user['login'], 'karte-ok', 'angemeldet an ' . $wo);
+        return ['token' => $this->open($userId, 'full', false, $agent, false), 'stage' => 'full', 'user' => $user];
+    }
+
     /** Heikle Aktion mit Passkey bestätigen (bereits geprüft, für genau dieses Konto). */
     public function confirmWithPasskey(array $session): void {
         $this->db->query('UPDATE sessions SET confirmed_at=? WHERE token_hash=?', [self::time(), $session['token_hash']]);
@@ -168,6 +180,13 @@ final class Auth {
         if ($stage !== null && $row['stage'] !== $stage) return null;
         $remember = (int)$row['remember'] === 1;
         if ($remember && !hash_equals((string)$row['net'], self::net($this->client))) return null;   // gestohlenes Cookie nützt von außen nichts
+        // Sitzung an einer Mitarbeiterkarte: gilt nur, solange genau diese Karte geprüft auf dem Leser liegt und der Agent sich meldet.
+        $k = $this->db->one('SELECT ks.karte, l.karte AS liegt, l.gesehen FROM karten_sitzungen ks LEFT JOIN karten_lage l ON l.platz=ks.platz WHERE ks.token_hash=?', [$row['token_hash']]);
+        if ($k && ($k['liegt'] !== $k['karte'] || (int)$k['gesehen'] < $now - Karten::FRISCH)) {
+            $this->db->query('DELETE FROM sessions WHERE token_hash=?', [$row['token_hash']]);
+            return null;
+        }
+        $row['karte'] = $k ? 1 : 0;
         $max = $row['stage'] !== 'full' ? self::STEP_SECONDS : ($remember ? self::REMEMBER_MAX : $this->maxSeconds());
         if ((int)$row['created_at'] < $now - $max) {
             $this->db->query('DELETE FROM sessions WHERE token_hash=?', [$row['token_hash']]);
@@ -267,13 +286,13 @@ final class Auth {
         return $browser . ' auf ' . $system;
     }
 
-    private function open(int $userId, string $stage, bool $remember, string $agent): string {
+    private function open(int $userId, string $stage, bool $remember, string $agent, bool $bestaetigt = true): string {
         $now = self::time();
         $this->db->query('DELETE FROM sessions WHERE expires_at<?', [$now]);
         $token = self::token();
         $ttl = $stage !== 'full' ? self::STEP_SECONDS : ($remember ? self::REMEMBER_IDLE : $this->idleSeconds());
         $this->db->query('INSERT INTO sessions(token_hash,user_id,stage,csrf,created_at,expires_at,last_used,confirmed_at,remember,net,label) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-            [hash('sha256', $token), $userId, $stage, bin2hex(random_bytes(24)), $now, $now + $ttl, $now, $stage === 'full' ? $now : 0,
+            [hash('sha256', $token), $userId, $stage, bin2hex(random_bytes(24)), $now, $now + $ttl, $now, $stage === 'full' && $bestaetigt ? $now : 0,
              $remember ? 1 : 0, $remember ? self::net($this->client) : '', $remember ? self::describeAgent($agent) : '']);
         return $token;
     }

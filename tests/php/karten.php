@@ -1,0 +1,372 @@
+<?php
+declare(strict_types=1);
+// Anmeldung mit Mitarbeiterkarte: Rechenwege, Anlernen, Anmelden, Abnehmen, Passwort-Regeln, Seiten. Die Karte ist nachgebaut
+// (eigene Rechnung nach dem Ablauf der DESFire-Karte); keine echte Karte, kein echter Leser. Nur erfundene Daten.
+require __DIR__ . '/lib.php';
+require __DIR__ . '/browser.php';
+
+use Kienzle\Core\{Auth, Desfire, Karten, Request, Response, Starter, Web};
+
+/** Nachgebaute DESFire-Karte samt Leser: beantwortet die Befehle, die der Agent durchreicht. */
+final class Testkarte {
+    /** @var array<string,string> Anwendung → Schlüssel 0 */
+    public array $apps = [];
+    public string $gewaehlt = "\0\0\0";
+    public bool $frei = true;                  // Auslieferungszustand: Anwendungen ohne Hauptschlüssel anlegbar
+    private ?array $lauf = null;               // laufende Prüfung
+    private ?string $sitzung = null;
+    public string $atr = "\x3b\x81\x80\x01\x80\x80";
+    public function __construct(public string $uid) {}
+
+    private static function aes(bool $ver, string $k, string $d, string $iv): string {
+        $f = $ver ? 'openssl_encrypt' : 'openssl_decrypt';
+        return (string)$f($d, 'aes-128-cbc', $k, OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING, $iv);
+    }
+
+    public function senden(string $apdu): string {
+        if ($apdu === "\xff\xca\x00\x00\x00") return $this->uid . "\x90\x00";
+        if ($apdu[0] !== "\x90") return "\x6e\x00";
+        $cmd = ord($apdu[1]);
+        $daten = strlen($apdu) > 5 ? substr($apdu, 5, ord($apdu[4])) : '';
+        $null = str_repeat("\0", 16);
+        switch ($cmd) {
+            case 0x5a:
+                $this->lauf = $this->sitzung = null;
+                if ($daten !== "\0\0\0" && !isset($this->apps[$daten])) return "\x91\xa0";
+                $this->gewaehlt = $daten;
+                return "\x91\x00";
+            case 0xca:
+                if (!$this->frei) return "\x91\xae";
+                $aid = substr($daten, 0, 3);
+                if (isset($this->apps[$aid])) return "\x91\xde";
+                if ($daten[4] !== "\x81") return "\x91\x7e";
+                $this->apps[$aid] = $null;
+                return "\x91\x00";
+            case 0xaa:
+                if (!isset($this->apps[$this->gewaehlt])) return "\x91\xae";
+                $b = random_bytes(16);
+                $enc = self::aes(true, $this->apps[$this->gewaehlt], $b, $null);
+                $this->lauf = ['b' => $b, 'iv' => $enc];
+                $this->sitzung = null;
+                return $enc . "\x91\xaf";
+            case 0xaf:
+                if (!$this->lauf || strlen($daten) !== 32) return "\x91\xae";
+                $k = $this->apps[$this->gewaehlt];
+                $klar = self::aes(false, $k, $daten, $this->lauf['iv']);
+                $a = substr($klar, 0, 16);
+                $b = $this->lauf['b'];
+                $this->lauf = null;
+                if (!hash_equals(substr($b, 1) . $b[0], substr($klar, 16))) return "\x91\xae";
+                $this->sitzung = substr($a, 0, 4) . substr($b, 0, 4) . substr($a, 12, 4) . substr($b, 12, 4);
+                return self::aes(true, $k, substr($a, 1) . $a[0], substr($daten, 16)) . "\x91\x00";
+            case 0xc4:
+                if ($this->sitzung === null || $daten[0] !== "\x00" || strlen($daten) !== 33) return "\x91\xae";
+                $klar = self::aes(false, $this->sitzung, substr($daten, 1), $null);
+                $neu = substr($klar, 0, 16);
+                // Prüfsumme über Befehl, Schlüsselnummer, neuen Schlüssel und Fassung (CRC-32 ohne abschließendes Umdrehen)
+                if (substr($klar, 17, 4) !== pack('V', crc32("\xc4\x00" . substr($klar, 0, 17)) ^ 0xffffffff) || trim(substr($klar, 21), "\0") !== '') return "\x91\x1e";
+                $this->apps[$this->gewaehlt] = $neu;
+                $this->sitzung = null;
+                return "\x91\x00";
+        }
+        return "\x91\x1c";
+    }
+}
+
+function k_env(): array {
+    $env = new Env();
+    $crt = $env->dir . '/server.crt';
+    file_put_contents($crt, "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n");
+    $st = new Starter($env->db, $env->secrets, $env->config, dirname(__DIR__, 2) . '/core', $crt);
+    return [$env, $st];
+}
+
+function k_web(Env $env, Starter $st, Browser $b): void {
+    $b->web = fn() => new Web($env->config, $env->db, $env->users, new Auth($env->db, $env->users, $env->audit, $b->ip), $env->passkeys, $env->modules, $env->audit,
+        static fn(string $uri) => '<svg/>', null, null, null, null, null, null, null, null, null, $st);
+}
+
+function k_agent(Browser $b, string $path, array $json, string $token): array {
+    $h = ['host' => 'kienzle.example.org', 'accept' => 'application/json', 'authorization' => 'Bearer ' . $token];
+    $r = ($b->web)()->handle(new Request('POST', $path, [], [], [], $h, '192.0.2.50', (string)json_encode($json)));
+    check($r->status === 200, 'Agent ' . $path . ': ' . $r->status . ' ' . $r->body);
+    return json_decode($r->body, true);
+}
+
+/** Der Agent: Karte auflegen und die Befehle des Servers durchreichen, bis er fertig ist. */
+function k_auflegen(Browser $b, string $token, Testkarte $karte): array {
+    $a = k_agent($b, '/agent/karte', ['ereignis' => 'aufgelegt', 'atr' => bin2hex($karte->atr)], $token);
+    for ($i = 0; $i < 12 && !$a['fertig']; $i++) {
+        $antworten = [];
+        foreach ($a['apdus'] as $hex) $antworten[] = bin2hex($karte->senden((string)hex2bin($hex)));
+        $a = k_agent($b, '/agent/karte', ['ereignis' => 'antwort', 'vorgang' => $a['vorgang'], 'antworten' => $antworten], $token);
+    }
+    check($a['fertig'] === true, 'Vorgang endet nicht');
+    return $a;
+}
+
+function k_platz(Browser $b, Starter $st, string $rechner = 'EMPFANG-1'): array {
+    $r = ($b->web)()->handle(new Request('POST', '/agent/anmelden', [], [], [], ['host' => 'kienzle.example.org', 'authorization' => 'Bearer ' . $st->key()], '192.0.2.50', (string)json_encode(['rechner' => $rechner, 'system' => 'windows'])));
+    check($r->status === 200, 'Agent anmelden');
+    $a = json_decode($r->body, true);
+    k_agent($b, '/agent/abholen', ['version' => '2.5.0', 'stand' => ''], $a['token']);
+    return $a;
+}
+
+/** Umgebung mit Admin, eingeschalteter Kartenanmeldung, einem PC und einer für „carla“ angelernten Karte. */
+function k_fertig(string $passwort = 'nie'): array {
+    [$env, $st] = k_env();
+    [$admin] = admin_browser($env); k_web($env, $st, $admin);
+    [$uid] = $env->user('carla');
+    $platz = k_platz($admin, $st);
+    $admin->post('/verwaltung/karten', ['aktion' => 'speichern', 'an' => '1', 'sperren' => '1', 'passwort' => $passwort]);
+    check($admin->last->status === 303, 'Einstellungen speichern: ' . $admin->last->status);
+    $admin->post('/verwaltung/karten', ['aktion' => 'anlernen', 'person' => (string)$uid, 'platz' => $platz['id'], 'name' => 'Karte 1']);
+    $karte = new Testkarte("\x04\x11\x22\x33\x44\x55\x66");
+    $a = k_auflegen($admin, $platz['token'], $karte);
+    check($a['ok'] === true && ($a['angelernt'] ?? false) === true, 'Anlernen: ' . json_encode($a, JSON_UNESCAPED_UNICODE));
+    // Browser am Empfang: vom Admin einmal mit dem Leser verbunden
+    $admin->post('/verwaltung/karten', ['aktion' => 'browser-verbinden', 'platz' => $platz['id']]);
+    $pc = new Browser($env, '192.0.2.50'); k_web($env, $st, $pc);
+    $pc->weitere[Karten::COOKIE] = $admin->weitere[Karten::COOKIE];
+    unset($admin->weitere[Karten::COOKIE]);
+    return [$env, $st, $admin, $platz, $karte, $pc, $uid];
+}
+
+function k_frage(Browser $pc, array $mehr = []): array {
+    $r = $pc->req('POST', '/anmelden/karte', ['weiter' => '/konto'] + $mehr);
+    check($r->status === 200, 'Kartenabfrage: ' . $r->status);
+    return json_decode($r->body, true);
+}
+
+function test_rechenwege(): void {
+    check(bin2hex(Desfire::apdu(0x5a, Desfire::AID)) === '905a00000350485a00' && bin2hex(Desfire::apdu(0x6a)) === '906a000000', 'Befehl verpacken');
+    check(Desfire::teilen("\x01\x02\x91\x00") === ["\x01\x02", "\x91\x00"] && Desfire::teilen('x') === ['', ''], 'Antwort teilen');
+    // CRC-32 der Karte: bekannter Prüfwert für „123456789“ ist cbf43926, ohne das abschließende Umdrehen 340bc6d9 (niederwertiges Byte zuerst)
+    check(bin2hex(Desfire::crc('123456789')) === 'd9c60b34', 'Prüfsumme');
+    check(Desfire::kontaktlos("\x3b\x81\x80\x01\x80\x80") && !Desfire::kontaktlos("\x3b\xdd\x97\xff\x81\xb1\xfe\x45\x1f\x03") && !Desfire::kontaktlos(''), 'Nur kontaktlose Karten');
+    $h = str_repeat("\x07", 32);
+    $k1 = Desfire::schluessel($h, "\x04\x01\x02\x03\x04\x05\x06");
+    check(strlen($k1) === 16 && $k1 !== Desfire::schluessel($h, "\x04\x01\x02\x03\x04\x05\x07") && $k1 !== Desfire::schluessel(str_repeat("\x08", 32), "\x04\x01\x02\x03\x04\x05\x06"), 'Schlüssel je Karte und Praxis verschieden');
+    // Gegenseitige Prüfung gegen die nachgebaute Karte, mit richtigem und falschem Schlüssel
+    $karte = new Testkarte("\x04\x01\x02\x03\x04\x05\x06");
+    $karte->apps[Desfire::AID] = $k1;
+    foreach ([[$k1, true], [str_repeat("\x01", 16), false]] as [$k, $soll]) {
+        check($karte->senden(Desfire::apdu(0x5a, Desfire::AID)) === Desfire::OK, 'Anwendung wählen');
+        [$encB, $st] = Desfire::teilen($karte->senden(Desfire::apdu(0xaa, "\0")));
+        check($st === Desfire::WEITER, 'Prüfung beginnt');
+        $a = random_bytes(16);
+        $r = Desfire::antwort($k, $encB, $a);
+        [$d, $st] = Desfire::teilen($karte->senden(Desfire::apdu(0xaf, $r['daten'])));
+        check(($st === Desfire::OK && Desfire::bestaetigt($k, $d, $r['daten'], $a)) === $soll, 'Prüfung mit ' . ($soll ? 'richtigem' : 'falschem') . ' Schlüssel');
+    }
+}
+
+function test_anlernen_und_anmelden(): void {
+    [$env, $st, $admin, $platz, $karte, $pc] = k_fertig('nie');
+    $seite = $admin->get('/verwaltung/sicherheit?bereich=karte')->body;
+    check(str_contains($seite, 'Karte angelernt') && str_contains($seite, 'Karte 1') && str_contains($seite, 'Carla'), 'Karte steht in der Liste');
+    check(isset($karte->apps[Desfire::AID]) && $karte->apps[Desfire::AID] !== Desfire::NULL_SCHLUESSEL, 'Karte trägt einen eigenen Schlüssel');
+    $roh = (string)file_get_contents($env->dir . '/core.sqlite') . (string)@file_get_contents($env->dir . '/core.sqlite-wal');
+    check(!str_contains($roh, bin2hex($karte->uid)) && !str_contains($roh, $karte->uid) && !str_contains($roh, bin2hex($karte->apps[Desfire::AID])) && !str_contains($roh, $karte->apps[Desfire::AID]), 'Weder Kartennummer noch Schlüssel in der Datenbank');
+    // Sollzustand sagt dem Agent, dass er den Leser beobachten soll
+    $soll = k_agent($admin, '/agent/abholen', ['version' => '2.5.0', 'stand' => ''], $platz['token'])['soll'];
+    check($soll['karte'] === ['an' => true], 'Sollzustand mit Karte');
+
+    // Anmeldeseite am PC: Hinweis, noch keine Karte
+    $seite = $pc->get('/anmelden')->body;
+    check(str_contains($seite, 'data-karte-anmeldung') && str_contains($seite, 'data-stand="0||0"') && str_contains($seite, 'Karte auf den Leser legen'), 'Anmeldeseite zeigt den Kartenhinweis');
+    check(k_frage($pc) === ['an' => true, 'stand' => '0||0'], 'Ohne Karte keine Anmeldung');
+    // Ein fremder Browser (ohne Verbindung zum Leser) erfährt nichts und wird nicht angemeldet, auch wenn die Karte liegt
+    $a = k_auflegen($admin, $platz['token'], $karte);
+    check($a['ok'] === true && $a['meldung'] === 'Carla' && $a['sperren'] === true, 'Karte erkannt: ' . json_encode($a, JSON_UNESCAPED_UNICODE));
+    $fremd = new Browser($env, '192.0.2.50'); k_web($env, $st, $fremd);
+    check(k_frage($fremd) === ['an' => false] && $fremd->cookie === null && !str_contains($fremd->get('/anmelden')->body, 'data-karte-anmeldung'), 'Fremder Browser bleibt draußen');
+    $fremd->weitere[Karten::COOKIE] = str_repeat('A', 43);
+    check(k_frage($fremd) === ['an' => false], 'Erfundenes Cookie zählt nicht');
+    // Der verbundene Browser wird angemeldet
+    $d = k_frage($pc);
+    check(($d['ok'] ?? false) === true && $d['weiter'] === '/konto' && $pc->cookie !== null, 'Mit Karte angemeldet');
+    $konto = $pc->get('/konto');
+    check($konto->status === 200 && str_contains($konto->body, 'data-karte="1"') && str_contains($konto->body, 'Carla'), 'Sitzung trägt die Kartenmarke');
+    check(str_contains((string)file_get_contents($env->dir . '/audit.log'), 'karte-ok'), 'Anmeldung steht im Protokoll');
+    // Lebenszeichen des Agents hält die Karte, Module sehen die Marke im Menü
+    k_agent($admin, '/agent/abholen', ['version' => '2.5.0', 'stand' => '', 'karte' => true], $platz['token']);
+    check($pc->get('/sitzung/stand')->status === 200, 'Sitzung lebt');
+
+    // Karte abnehmen: Sitzung sofort beendet
+    $a = k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $platz['token']);
+    check($a['ok'] === true, 'Abnehmen gemeldet');
+    check($pc->get('/sitzung/stand')->status === 401, 'Sitzung nach dem Abnehmen beendet');
+    check($pc->get('/konto')->status === 303, 'Seite verlangt wieder die Anmeldung');
+    check(k_frage($pc)['stand'] === '0||0', 'Ohne Karte keine neue Anmeldung');
+
+    // Abnehmen ohne Meldung (Netz weg): das nächste Lebenszeichen ohne Karte beendet die Sitzung ebenfalls
+    k_auflegen($admin, $platz['token'], $karte);
+    check((k_frage($pc)['ok'] ?? false) === true, 'Erneut angemeldet');
+    k_agent($admin, '/agent/abholen', ['version' => '2.5.0', 'stand' => ''], $platz['token']);
+    check($pc->get('/sitzung/stand')->status === 401, 'Lebenszeichen ohne Karte beendet die Sitzung');
+
+    // Agent meldet sich gar nicht mehr: nach der Frist zählt die Karte nicht mehr
+    k_auflegen($admin, $platz['token'], $karte);
+    check((k_frage($pc)['ok'] ?? false) === true, 'Angemeldet vor dem Ausfall');
+    Auth::$now = time() + Karten::FRISCH + 5;
+    check($pc->get('/sitzung/stand')->status === 401 && k_frage($pc)['stand'] === '0||0', 'Ohne Lebenszeichen gilt die Karte als abgenommen');
+    Auth::$now = null;
+}
+
+function test_falsche_karten(): void {
+    [$env, $st, $admin, $platz, $karte, $pc] = k_fertig('nie');
+    // Kopie: gleiche Kartennummer, aber nicht der Schlüssel
+    $kopie = new Testkarte($karte->uid);
+    $kopie->apps[Desfire::AID] = Desfire::NULL_SCHLUESSEL;
+    $a = k_auflegen($admin, $platz['token'], $kopie);
+    check($a['ok'] === false && !isset($a['sperren']), 'Kopie abgelehnt');
+    check(k_frage($pc)['stand'] === '0||0', 'Kopie meldet niemanden an');
+    check(str_contains((string)file_get_contents($env->dir . '/audit.log'), 'karte-abgelehnt'), 'Ablehnung im Protokoll');
+    // Unbekannte Karte, leere Karte, Kontaktkarte (z. B. Praxisausweis im selben Leser)
+    $neu = new Testkarte("\x04\xaa\xbb\xcc\xdd\xee\xff");
+    check(k_auflegen($admin, $platz['token'], $neu)['ok'] === false && $neu->apps === [], 'Unbekannte Karte: nichts angelegt');
+    $r = k_agent($admin, '/agent/karte', ['ereignis' => 'aufgelegt', 'atr' => '3bdd97ff81b1fe451f03'], $platz['token']);
+    check($r['fertig'] === true && $r['ok'] === false && !isset($r['apdus']), 'Kontaktkarte bekommt keine Befehle');
+    // Erfundene oder alte Vorgänge, zu viele Antworten
+    $r = k_agent($admin, '/agent/karte', ['ereignis' => 'antwort', 'vorgang' => str_repeat('a', 16), 'antworten' => ['9100']], $platz['token']);
+    check($r['ok'] === false, 'Unbekannter Vorgang');
+    $r = k_agent($admin, '/agent/karte', ['ereignis' => 'aufgelegt', 'atr' => bin2hex($karte->atr)], $platz['token']);
+    $r = k_agent($admin, '/agent/karte', ['ereignis' => 'antwort', 'vorgang' => $r['vorgang'], 'antworten' => ['zz']], $platz['token']);
+    check($r['ok'] === false, 'Unlesbare Antwort');
+    // Ohne Zugang des Agents geht nichts
+    $ohne = ($admin->web)()->handle(new Request('POST', '/agent/karte', [], [], [], ['host' => 'kienzle.example.org', 'authorization' => 'Bearer ' . str_repeat('0', 64)], '192.0.2.50', '{"ereignis":"entfernt"}'));
+    check($ohne->status === 401, 'Kartenmeldung ohne Zugang abgelehnt');
+
+    // Anlernen: schon vergebene Karte, Karte eines anderen Servers, gesperrte Karte, unterbrochenes Anlernen
+    [$uid2] = $env->user('dora');
+    $lernen = function (Testkarte $k) use ($admin, $platz, $uid2): array {
+        $admin->post('/verwaltung/karten', ['aktion' => 'anlernen', 'person' => (string)$uid2, 'platz' => $platz['id'], 'name' => '']);
+        $a = k_auflegen($admin, $platz['token'], $k);
+        $admin->get('/verwaltung/sicherheit?bereich=karte');   // zeigt das Ergebnis und räumt es weg
+        return [$a, $admin->last->body];
+    };
+    [$a, $seite] = $lernen($karte);
+    check($a['ok'] === false && str_contains($a['meldung'], 'gehört schon zu') && str_contains($seite, 'Anlernen nicht gelungen'), 'Vergebene Karte nicht doppelt');
+    $fremd = new Testkarte("\x04\x77\x77\x77\x77\x77\x77");
+    $fremd->apps[Desfire::AID] = str_repeat("\x55", 16);
+    [$a] = $lernen($fremd);
+    check($a['ok'] === false && str_contains($a['meldung'], 'anderen Praxisherz-Server'), 'Karte eines anderen Servers: ' . $a['meldung']);
+    $zu = new Testkarte("\x04\x88\x88\x88\x88\x88\x88");
+    $zu->frei = false;
+    [$a] = $lernen($zu);
+    check($a['ok'] === false && str_contains($a['meldung'], 'Auslieferungszustand'), 'Gesperrte Karte: ' . $a['meldung']);
+    $halb = new Testkarte("\x04\x99\x99\x99\x99\x99\x99");
+    $halb->apps[Desfire::AID] = Desfire::NULL_SCHLUESSEL;      // Anwendung angelegt, Schlüssel noch nicht geschrieben
+    [$a, $seite] = $lernen($halb);
+    check($a['ok'] === true && $halb->apps[Desfire::AID] !== Desfire::NULL_SCHLUESSEL && str_contains($seite, 'Dora'), 'Unterbrochenes Anlernen wird fertig: ' . $a['meldung']);
+    // Karte entfernen und wieder anlernen (Schlüssel wird aus der Kartennummer berechnet)
+    preg_match_all('/name="id" value="([0-9a-f]{16})"/', $seite, $m);
+    check(count($m[1]) === 2, 'Zwei Karten in der Liste');
+    foreach ($m[1] as $id) $admin->post('/verwaltung/karten', ['aktion' => 'karte-loeschen', 'id' => $id]);
+    check(k_auflegen($admin, $platz['token'], $karte)['ok'] === false, 'Entfernte Karte meldet nicht mehr an');
+    [$a] = $lernen($karte);
+    check($a['ok'] === true, 'Entfernte Karte lässt sich wieder anlernen');
+    // Zufällige Kennung wird nicht angenommen
+    [$a] = $lernen(new Testkarte("\x08\x01\x02\x03"));
+    check($a['ok'] === false && str_contains($a['meldung'], 'zufällige Kennung'), 'Zufällige Kennung');
+}
+
+function test_passwort_regeln(): void {
+    // Einmal am Tag: Karte erkannt, Passwort verlangt; danach reicht am selben Tag die Karte.
+    [$env, $st, $admin, $platz, $karte, $pc] = k_fertig('taeglich');
+    k_auflegen($admin, $platz['token'], $karte);
+    $d = k_frage($pc);
+    check($d === ['an' => true, 'stand' => '1|carla|0'] && $pc->cookie === null, 'Passwort verlangt statt Anmeldung');
+    $seite = $pc->get('/anmelden')->body;
+    check(str_contains($seite, 'Karte erkannt: Carla') && str_contains($seite, 'name="login" value="carla"') && str_contains($seite, 'data-stand="1|carla|0"'), 'Person ist vorgewählt');
+    $pc->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check($pc->last->status === 303 && $pc->cookie !== null, 'Mit Passwort angemeldet');
+    check(str_contains($pc->get('/konto')->body, 'data-karte="1"'), 'Auch diese Sitzung hängt an der Karte');
+    k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $platz['token']);
+    check($pc->get('/sitzung/stand')->status === 401, 'Abnehmen beendet auch die Passwort-Sitzung');
+    $pc->cookie = null;
+    k_auflegen($admin, $platz['token'], $karte);
+    check((k_frage($pc)['ok'] ?? false) === true, 'Am selben Tag reicht die Karte');
+    // Von Hand abgemeldet, Karte liegt noch: nicht sofort wieder anmelden, erst auf Knopfdruck
+    $pc->get('/konto');
+    $pc->post('/abmelden');
+    check($pc->cookie === null && k_frage($pc)['stand'] === '1||1', 'Nach dem Abmelden keine Sofort-Anmeldung');
+    check(str_contains($pc->get('/anmelden')->body, 'data-karte-erneut'), 'Knopf „Mit dieser Karte anmelden“');
+    check((k_frage($pc, ['erneut' => '1'])['ok'] ?? false) === true, 'Auf Knopfdruck wieder angemeldet');
+    // Am nächsten Tag wieder mit Passwort
+    k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $platz['token']);
+    $pc->cookie = null;
+    Auth::$now = time() + 86400;
+    k_auflegen($admin, $platz['token'], $karte);
+    check(k_frage($pc)['stand'] === '1|carla|0', 'Am nächsten Tag wieder das Passwort');
+    Auth::$now = null;
+
+    // Immer mit Passwort
+    [$env, $st, $admin, $platz, $karte, $pc] = k_fertig('immer');
+    k_auflegen($admin, $platz['token'], $karte);
+    $pc->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $pc->post('/abmelden', []);
+    k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $platz['token']);
+    k_auflegen($admin, $platz['token'], $karte);
+    check(k_frage($pc)['stand'] === '1|carla|0', 'Immer: Karte allein genügt nie');
+}
+
+function test_admin_und_schalter(): void {
+    // Admin mit Karte: trotz „Karte allein genügt“ einmal am Tag Passwort und Code; Verwaltung verlangt danach die Bestätigung.
+    [$env, $st] = k_env();
+    [$admin, $aid, $secret] = admin_browser($env); k_web($env, $st, $admin);
+    $platz = k_platz($admin, $st);
+    $admin->post('/verwaltung/karten', ['aktion' => 'speichern', 'an' => '1', 'passwort' => 'nie']);
+    check(str_contains($admin->get('/verwaltung/sicherheit?bereich=karte')->body, 'id="anlernen"'), 'Anlernen angeboten');
+    $admin->post('/verwaltung/karten', ['aktion' => 'anlernen', 'person' => (string)$aid, 'platz' => $platz['id'], 'name' => 'Chef']);
+    check(str_contains($admin->get('/verwaltung/sicherheit?bereich=karte')->body, 'Jetzt die neue Karte auf den Leser') && $admin->last->header('Refresh') !== null, 'Seite wartet auf die Karte');
+    $karte = new Testkarte("\x04\x21\x22\x23\x24\x25\x26");
+    check(k_auflegen($admin, $platz['token'], $karte)['ok'] === true, 'Admin-Karte angelernt');
+    $admin->post('/verwaltung/karten', ['aktion' => 'browser-verbinden', 'platz' => $platz['id']]);
+    check(str_contains((string)$admin->last->header('Set-Cookie'), 'ph_leser=') && str_contains((string)$admin->last->header('Set-Cookie'), 'HttpOnly; SameSite=Strict'), 'Cookie des Lesers');
+    check(str_contains($admin->get('/verwaltung/sicherheit?bereich=karte')->body, 'Dieser Browser ist verbunden mit „EMPFANG-1“'), 'Verbindung angezeigt');
+    $pc = new Browser($env, '192.0.2.50'); k_web($env, $st, $pc);
+    $pc->weitere[Karten::COOKIE] = $admin->weitere[Karten::COOKIE];
+    k_auflegen($admin, $platz['token'], $karte);
+    // Der Admin war heute schon voll angemeldet (admin_browser) – aber vor dem Einschalten; deshalb zuerst Passwort und Code.
+    check(k_frage($pc)['stand'] === '1|anna|0', 'Admin: Karte allein genügt nicht');
+    $pc->post('/anmelden', ['login' => 'anna', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check($pc->last->header('Location') === '/anmelden/code', 'Admin braucht den Code');
+    $pc->follow();
+    Auth::$now = time() + 31;   // neuer Code-Schritt (der erste ist von admin_browser verbraucht)
+    $pc->post('/anmelden/code', ['code' => code_now($secret, 1)]);
+    Auth::$now = null;
+    check($pc->last->status === 303 && $pc->last->header('Location') !== '/anmelden/code', 'Admin mit Code angemeldet: ' . $pc->last->status . ' ' . $pc->last->body);
+    check(str_contains($pc->get('/konto')->body, 'data-karte="1"'), 'Sitzung hängt an der Karte (nach dem Code)');
+    k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $platz['token']);
+    $pc->cookie = null;
+    k_auflegen($admin, $platz['token'], $karte);
+    check((k_frage($pc)['ok'] ?? false) === true, 'Danach reicht dem Admin heute die Karte');
+    check($pc->get('/verwaltung/benutzer')->header('Location') === '/bestaetigen?weiter=' . rawurlencode('/verwaltung/benutzer'), 'Verwaltung verlangt nach der Kartenanmeldung die Bestätigung');
+
+    // Ausschalten meldet alle Kartensitzungen ab; der Agent bekommt „aus“ und die Karte wird nicht mehr geprüft
+    $admin->post('/verwaltung/karten', ['aktion' => 'speichern', 'passwort' => 'nie']);
+    check($pc->get('/sitzung/stand')->status === 401, 'Ausschalten beendet die Kartensitzungen');
+    check(k_agent($admin, '/agent/abholen', ['version' => '2.5.0', 'stand' => ''], $platz['token'])['soll']['karte'] === ['an' => false], 'Sollzustand: aus');
+    $r = k_agent($admin, '/agent/karte', ['ereignis' => 'aufgelegt', 'atr' => bin2hex($karte->atr)], $platz['token']);
+    check($r['fertig'] === true && $r['ok'] === false, 'Ausgeschaltet: keine Prüfung');
+    check(k_frage($pc) === ['an' => false], 'Ausgeschaltet: Anmeldeseite fragt nicht');
+    // Trennen und ungültige Eingaben
+    $admin->post('/verwaltung/karten', ['aktion' => 'browser-trennen', 'platz' => $platz['id']]);
+    check(!str_contains($admin->get('/verwaltung/sicherheit?bereich=karte')->body, 'Dieser Browser ist verbunden'), 'Getrennt');
+    $admin->post('/verwaltung/karten', ['aktion' => 'speichern', 'an' => '1', 'passwort' => 'egal']);
+    check($admin->last->status === 422, 'Unbekannte Passwort-Auswahl');
+    $admin->post('/verwaltung/karten', ['aktion' => 'anlernen', 'person' => '9999', 'platz' => $platz['id'], 'name' => '']);
+    check($admin->last->status === 422, 'Anlernen für unbekannte Person');
+    // Nur Basis-Admins verwalten Karten
+    [$uid] = $env->user('carla');
+    $c = new Browser($env); k_web($env, $st, $c);
+    $c->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $c->get('/konto');
+    $c->post('/verwaltung/karten', ['aktion' => 'browser-verbinden', 'platz' => $platz['id']]);
+    check($c->last->status === 403 && !isset($c->weitere[Karten::COOKIE]), 'Mitarbeiter können keinen Browser verbinden');
+}
+
+run_tests();

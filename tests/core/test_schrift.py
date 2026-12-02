@@ -23,6 +23,29 @@ class Schriftstufen(unittest.TestCase):
                     with self.subTest(datei=str(datei.relative_to(WURZEL)), zeile=nr):
                         self.assertIn(zahl, STUFEN, f'Schriftgröße {wert}px ist keine feste Stufe')
 
+    def test_radien(self):
+        """Einzelne Eckenradien nur in festen Stufen (4, 6, 8, 10, 12, 14, 16 px, 999 px = Pille, 50 % = Kreis)."""
+        for datei in [WURZEL / 'core/public/assets/core.css', *sorted(WURZEL.glob('modules/*/public/assets/*.css'))]:
+            if 'druck' in datei.name or 'etikett' in datei.name:
+                continue
+            for wert in set(re.findall(r'border-radius: ?([0-9.]+)px[;}]', datei.read_text(encoding='utf-8'))):
+                with self.subTest(datei=str(datei.relative_to(WURZEL)), wert=wert):
+                    self.assertIn(float(wert), {0, 2, 4, 6, 8, 10, 12, 14, 16, 999}, f'Radius {wert}px ist keine feste Stufe')
+
+    def test_kontrast_grauer_text(self):
+        """Grauer Text (--muted) hat auf Weiß und auf dem hellen Grund mindestens 4,5:1."""
+        css = (WURZEL / 'core/public/assets/core.css').read_text(encoding='utf-8')
+        farbe = re.search(r'--muted: (#[0-9a-f]{6});', css).group(1)
+
+        def hell(h):
+            teile = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            r, g, b = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in teile]
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+        for grund in ('#ffffff', '#eef4f1'):
+            oben, unten = sorted([hell(farbe), hell(grund)], reverse=True)
+            self.assertGreaterEqual((oben + 0.05) / (unten + 0.05), 4.5, f'{farbe} auf {grund}')
+
 
 if __name__ == '__main__':
     unittest.main()

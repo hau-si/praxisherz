@@ -261,7 +261,7 @@ function layoutTabs(data) {
   }
   for (const tab of TABS) {
     if (!tab.groups) { for (const id of tab.cards) { const card = $(id); if (card) $('panel-' + tab.id).append(card); } continue; }
-    const panel = $('panel-' + tab.id); const lead = $('s-checklist'); if (lead) panel.append(lead);
+    const feld = $('panel-' + tab.id); const panel = feld.querySelector(':scope > .einst-inhalt') || feld; const lead = $('s-checklist'); if (lead) panel.append(lead);
     for (const group of tab.groups) {
       let box = $('group-' + group.id);
       if (!box) { box = el('details', null, 'setup-group fold', {id: 'group-' + group.id}); const sum = el('summary'); sum.append(el('span', '○', 'mark-icon'), el('strong', group.label), el('span', '', 'tag', {id: 'tag-' + group.id})); box.append(sum); }
@@ -272,6 +272,8 @@ function layoutTabs(data) {
   }
   const open = renderChecklist(data);
   rankGroups();
+  // Einheitliche Einstellungen (Entwurf 3c): Bereiche links mit Zustandspunkt, Inhalt rechts – das Gerüst baut die Basis (core.js, Praxisherz.einst).
+  if (window.Praxisherz && window.Praxisherz.einst) window.Praxisherz.einst($('panel-einrichtung'));
   if (!activeTab) {
     for (const id of lastOpenCards) openGroupOf(id);
     openGroupOf(location.hash.slice(1));
@@ -283,7 +285,8 @@ function layoutTabs(data) {
 // Themenblöcke wie in der Basis: Rot (erneut nötig/Fehler) zuerst, dann Offenes, dann Fertiges; Rotes und Offenes ist aufgeklappt.
 let lastItems = [];
 function rankGroups() {
-  const panel = $('panel-einrichtung'); if (!panel) return;
+  const feld = $('panel-einrichtung'); if (!feld) return;
+  const panel = feld.querySelector(':scope > .einst-inhalt') || feld;
   const rows = [];
   for (const group of GROUPS) {
     const box = $('group-' + group.id); if (!box) continue;

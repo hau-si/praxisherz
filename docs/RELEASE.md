@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.123
+## 0.22.0-beta.125
 
 - **Nachfrage zur Zeiterfassung:** Meldet ein Modul in seiner Hinweis-Antwort das Feld `stempel` (Personal ab 0.1.0-beta.2), fragt die Basis nach der Anmeldung einmal am Tag
   „Arbeitsbeginn jetzt stempeln?“ und beim Abmelden unter „Mein Konto“ „Arbeitsende jetzt stempeln?“. Gestempelt wird nur auf Knopfdruck. „Benutzer wechseln“ fragt bewusst nicht.
@@ -10,6 +10,33 @@
 - Suche der Seitenleiste findet die Zeiterfassung im Modul Personal.
 - Mit Tests und im Browser (nachgestellte Antworten) geprüft; nicht auf der VM.
 
+## 0.22.0-beta.124
+
+- **Kontrast:** Grauer Text (`--muted` und die festen Grautöne) ist jetzt `#5c6e69` und erreicht auf Weiß und auf dem Seitenhintergrund mindestens 4,5:1 (vorher teils darunter). Test `test_kontrast_grauer_text`.
+- **Feste Stufen für abgerundete Ecken:** 0, 2, 4, 6, 8, 10, 12, 14, 16 px und 999 px (rund); Zwischenwerte in Basis und Modulen angeglichen. Test `test_radien`.
+- **Einstellungs-Gerüst nachträglich einrichten:** `Praxisherz.einst(kasten)` baut die Bereichsleiste auch für Inhalte, die ein Modul erst per Skript erzeugt (Kasse 2.3.4-beta.87); Zustand der Punkte auch aus `.mark-icon.error|open`.
+  Einträge der Leiste stehen immer linksbündig.
+- Im Browser geprüft (PC und 390 px), nicht auf der VM. Feste Stufen für Farben (Variablen statt Einzelwerten) stehen noch aus.
+- **Bilder und README neu:** Alle Bildschirmfotos in `docs/screenshots` sind mit dem aktuellen Stand neu erzeugt (nur erfundene Daten), dazu das neue Bild „Telefon – Einstellungen“; die Modultabelle im README nennt wieder die aktuellen Versionen, die Szenenliste des Erklärvideos ist ergänzt.
+
+
+## 0.22.0-beta.123
+
+- **Anmelden mit Mitarbeiterkarte** (Wunsch des Nutzers, 02.12.2026; Beschreibung `docs/KARTENANMELDUNG.md`): Karte auf den Leser am PC legen = angemeldet,
+  Karte abnehmen = abgemeldet; auf Wunsch sperrt der Agent dabei den Rechner (Windows-Sperrbildschirm). Karten: MIFARE DESFire EV2/EV3; die Karte wird bei jedem
+  Auflegen vom Server mit AES geprüft (`core/php/Desfire.php`), der Agent reicht nur Befehle durch (`POST /agent/karte`), am PC liegt kein Schlüssel. Der Schlüssel
+  je Karte wird aus einem Hauptschlüssel der Praxis und der Kartennummer berechnet; in der Datenbank stehen weder Kartennummern noch Kartenschlüssel.
+- **Einrichtung → Sicherheit → Karten:** einschalten, „Rechner sperren beim Abnehmen“, Passwort zusätzlich (einmal am Tag / nie / immer), Karten anlernen und
+  entfernen, Browser eines PCs mit seinem Leser verbinden (einmal je PC durch einen Admin; Cookie `ph_leser`). Konten mit Admin-Rechten brauchen immer mindestens
+  einmal am Tag die volle Anmeldung; nach einer Kartenanmeldung fragen Einstellungen und heikle Aktionen zusätzlich nach dem Passwort.
+- Sitzungen einer Karte enden sofort beim Abnehmen, beim Ausschalten und wenn sich der Agent 90 Sekunden nicht meldet. Seiten wechseln dann von selbst zur Anmeldung
+  (`body[data-karte]`, Abfrage alle 3 Sekunden; für Module im Menü-Kopf `karte`).
+- **Praxisherz-Agent 2.5.0:** beobachtet unter Windows den Kartenleser (PC/SC über `winscard.dll`, ohne Zusatzpakete), `karte.go`, `karte_windows.go`.
+  macOS und Linux: noch kein Kartenleser (der Agent bräuchte dort die Bibliotheken des Systems); die Einstellung „Rechner sperren“ ist vorbereitet.
+- Datenbank der Basis: Fassung 6 (Tabellen `karten`, `karten_lage`, `karten_browser`, `karten_sitzungen`, `karten_vorgaenge`).
+- **Nicht mit echter Karte, echtem Leser oder unter Windows geprüft:** Die Tests rechnen gegen eine nachgebaute Karte (`tests/php/karten.php`) und einen
+  nachgebauten Leser (`core/client/starter/karte_test.go`). Vor dem Einsatz bitte mit einem Leser und wenigen Karten ausprobieren. Anmeldung in T2med mit der
+  Karte ist nur geplant (siehe Beschreibung), nicht gebaut.
 ## 0.22.0-beta.122
 
 - **Neues Modul „Personal“** (0.1.0-beta.1) wird mitgeliefert: Personalakte, Vertrag und Gehalt nach Tarif, Fortbildungen, Gespräche, Dokumente und Fristen (Einzelheiten: `modules/personal/RELEASE.md`).

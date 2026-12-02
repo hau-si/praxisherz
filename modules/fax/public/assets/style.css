@@ -30,7 +30,7 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 .fx-drop .fx-datei { cursor: pointer; }
 .fx-drucker input { width: 100%; }
 .fx-tage { display: flex; gap: 14px; align-items: end; flex-wrap: wrap; }
-.fx-hinweis { background: #fff6e0; border-radius: 9px; padding: 8px 12px; }
+.fx-hinweis { background: #fff6e0; border-radius: 10px; padding: 8px 12px; }
 .fx h3 { margin: 14px 0 2px; }
 .fx-fortschritt { display: grid; gap: 4px; width: 100%; max-width: 520px; margin-top: 8px; }
 .fx-fortschritt progress { width: 100%; height: 14px; accent-color: #0f6b5f; }
@@ -57,7 +57,7 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 .fx-drop { grid-template-columns: 1fr; padding: 28px 20px; min-height: 110px; align-content: center; justify-items: center; text-align: center; }
 .fx-drop .fx-datei input[type=file] { display: none; }
 .fx-drop label.fx-datei { display: inline; color: var(--teal); text-decoration: underline; cursor: pointer; font-weight: 600; }
-.fx-summe { margin: 12px 0 0; padding: 9px 14px; border-radius: 9px; background: var(--soft); font-weight: 600; color: #315f53; }
+.fx-summe { margin: 12px 0 0; padding: 9px 14px; border-radius: 10px; background: var(--soft); font-weight: 600; color: #315f53; }
 .fx-summe:empty { display: none; }
 .card.fx-an { overflow: visible; }
 .fx-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px; }
@@ -72,7 +72,7 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 .fx-suchfeld { position: relative; }
 .fx-suchfeld input { width: 100%; }
 .fx-vorschlaege { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 2px); list-style: none; margin: 0; padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #24463d22; }
-.fx-vorschlaege li { padding: 7px 10px; border-radius: 7px; cursor: pointer; }
+.fx-vorschlaege li { padding: 7px 10px; border-radius: 8px; cursor: pointer; }
 .fx-vorschlaege li:hover, .fx-vorschlaege li.fx-aktiv-vorschlag { background: var(--soft); }
 .fx-plus { border: 1px dashed var(--teal); background: #fff; }
 .fx-plus[hidden] { display: none; }

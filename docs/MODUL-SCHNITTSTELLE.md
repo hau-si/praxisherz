@@ -230,7 +230,7 @@ Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichne
 - `ton` (freiwillig, `true`, Basis ab 0.22.0-beta.78): Der Hinweis zählt etwas, das neu **ankommt** (neues Fax, neues Anliegen, neue Rechnung). Steigt `zahl` solcher Hinweise, spielt die Basis einen kurzen Ton – je Konto abschaltbar unter Mein Konto → Hinweise. Nicht für Fälligkeiten oder Störungen setzen.
 - Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in QM (`Dokumente::hinweise`), Tasks (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`) und Signatur (`Seite::hinweise`).
 
-### Stand der Zeiterfassung: Feld `stempel` (ab Basis 0.22.0-beta.123)
+### Stand der Zeiterfassung: Feld `stempel` (ab Basis 0.22.0-beta.125)
 
 Ein Modul, in dem die angemeldete Person ihre Arbeitszeit stempelt (Personal), darf neben `hinweise` das Feld `stempel` liefern:
 

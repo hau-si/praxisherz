@@ -851,6 +851,52 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   setTimeout(function () { fragen(false); }, Math.max(15, grenze - VORHER - 5) * 1000);
 })();
 
+/*
+ * Anmeldung mit Mitarbeiterkarte (Karten.php).
+ * Anmeldeseite: fragt alle zwei Sekunden, ob auf dem Leser dieses PCs eine geprüfte Karte liegt; dann meldet der Server an.
+ * Angemeldet mit Karte (data-karte): fragt alle drei Sekunden die Sitzung ab; nach dem Abnehmen der Karte ist sie beendet,
+ * und die Seite wechselt sofort zur Anmeldung (keine Patientendaten bleiben stehen).
+ */
+(function () {
+  if (!window.fetch) return;
+  var kasten = document.querySelector('[data-karte-anmeldung]');
+  if (kasten) {
+    var erneut = false, fertig = false;
+    var knopf = kasten.querySelector('[data-karte-erneut]');
+    if (knopf) knopf.addEventListener('click', function () { erneut = true; knopf.disabled = true; fragen(); });
+    var fragen = function () {
+      if (fertig) return;
+      var daten = new URLSearchParams();
+      daten.set('weiter', kasten.getAttribute('data-weiter') || '/');
+      if (erneut) daten.set('erneut', '1');
+      fetch('/anmelden/karte', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: daten })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (!d || fertig) return;
+          if (d.ok) { fertig = true; location.href = d.weiter || '/'; return; }
+          // Karte aufgelegt, abgenommen oder Passwort nötig: Seite neu holen (als GET, auch nach einem falschen Passwort).
+          if (typeof d.stand === 'string' && d.stand !== kasten.getAttribute('data-stand')) { fertig = true; location.href = location.pathname + location.search; }
+        })
+        .catch(function () { /* Server kurz nicht erreichbar: nächster Versuch folgt */ });
+    };
+    setInterval(fragen, 2000);
+    fragen();
+    return;
+  }
+  if (document.body.getAttribute('data-karte') !== '1' || window.top !== window) return;
+  var weg = false;
+  setInterval(function () {
+    if (weg) return;
+    fetch('/sitzung/stand', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) {
+        if (r.status !== 401 || weg) return;
+        weg = true;
+        location.href = '/anmelden?wechsel=1&weiter=' + encodeURIComponent(location.pathname + location.search);
+      })
+      .catch(function () { /* Netz kurz weg: weiter fragen */ });
+  }, 3000);
+})();
+
 // Mobile Ansicht (Entwurf B „Leiste unten“, 29.11.2026): Die Leiste unten zeigt Start, die ersten drei Anwendungen in der Reihenfolge der
 // Seitenleiste und „Mehr“ (= Seitenleiste als ganze Seite). Erkennung: Bildschirmbreite (CSS, bis 760 px). Wer am Handy oder Tablet lieber die
 // PC-Ansicht möchte, schaltet unter „Mehr“ um; das wird je Gerät im Browser gemerkt.
@@ -1126,7 +1172,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
 // Der gewählte Bereich steht in der Adresse (#id), damit Links aus dem Einrichtungs-Überblick weiter stimmen.
 (function () {
   'use strict';
-  Array.prototype.forEach.call(document.querySelectorAll('[data-einst]'), function (kasten, nr) {
+  var einst = function (kasten, nr) {
     var zeilen = Array.prototype.filter.call(kasten.children, function (k) { return (k.tagName === 'DETAILS' && k.classList.contains('fold')) || (k.tagName === 'SECTION' && k.classList.contains('card') && k.querySelector('h2, h3')); });
     if (zeilen.length < 2) return;
     var nav = document.createElement('nav'), inhalt = document.createElement('div');
@@ -1140,8 +1186,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     };
     var stufe = function (z) {
       var s = z.querySelector(':scope > summary') || z.querySelector('h2, h3'); if (!s) return 0;
-      if (s.querySelector('.tag.err, .mark-icon.err, .mark-icon.bad') || z.classList.contains('err')) return 2;
-      if (s.querySelector('.tag.warn, .mark-icon.warn, .mark-icon.todo') || z.classList.contains('warn')) return 1;
+      if (s.querySelector('.tag.err, .mark-icon.err, .mark-icon.bad, .mark-icon.error') || z.classList.contains('err')) return 2;
+      if (s.querySelector('.tag.warn, .mark-icon.warn, .mark-icon.todo, .mark-icon.open') || z.classList.contains('warn')) return 1;
       return 0;
     };
     var merker = 'ph-einst:' + location.pathname + ':' + nr, knoepfe = [];
@@ -1172,5 +1218,9 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     waehlen(start, false);
     window.addEventListener('hashchange', function () { var a = location.hash.slice(1), el = a && document.getElementById(a); if (el) zeilen.forEach(function (z) { if (z === el || z.contains(el)) waehlen(z, false); }); });
     if (window.MutationObserver) new MutationObserver(ordnen).observe(inhalt, { subtree: true, attributes: true, attributeFilter: ['class'] });
-  });
+  };
+  Array.prototype.forEach.call(document.querySelectorAll('[data-einst]'), einst);
+  // Für Seiten, die ihre Bereiche erst im Browser aufbauen (Kasse): Praxisherz.einst(behälter) richtet das Gerüst nachträglich ein.
+  window.Praxisherz = window.Praxisherz || {};
+  window.Praxisherz.einst = function (kasten) { if (kasten && !kasten.classList.contains('einst-an')) einst(kasten, kasten.id || 'x'); };
 })();
