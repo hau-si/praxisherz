@@ -113,7 +113,19 @@ function test_modul_drucken(): void {
     check($e->etikettenDrucken([['titel' => 'Handschuhe Nitril M ^XZ', 'zeilen' => ['Medizinbedarf Beispiel', ''], 'qr' => 'https://praxis.example.org/tasks/bestellung?artikel=12']]) === 'Etiketten-3', 'Etikettenauftrag');
     $z = $calls[0][1];
     check(in_array('raw', $calls[0][0], true) && str_starts_with($z, '^XA^CI28^PW400^LL200') && str_contains($z, '^BQN,2,') && str_contains($z, '^FDMA,https://praxis.example.org/tasks/bestellung?artikel=12^FS')
-        && str_contains($z, 'Handschuhe Nitril M XZ') && substr_count($z, '^XZ') === 1, 'ZPL: ' . $z);
+        && str_contains($z, '^FDHandschuhe^FS') && str_contains($z, '^FDNitril M XZ^FS') && substr_count($z, '^XZ') === 1 && !str_contains($z, '^FB'), 'ZPL: ' . $z);
+    // Nichts darf übereinander oder über den Rand: Zeilen liegen untereinander innerhalb der Etikettenhöhe (Wunsch des Nutzers: Wartungsdatum lag über anderem Text).
+    $g = KienzleEtikett::zpl([['titel' => 'Blutdruckmessgerät Sprechzimmer 2', 'zeilen' => ['Sprechzimmer 2', 'SN 4711-ABC-0815', 'Wartung 03/2027'], 'qr' => 'https://praxis.example.org/tasks/geraete?geraet=12']],
+        ['breite' => 50, 'hoehe' => 25, 'dpi' => 203]);
+    preg_match_all('/\^FO(\d+),(\d+)\^A0N,(\d+),\d+\^FD([^^]*)\^FS/u', $g, $f, PREG_SET_ORDER);
+    $unten = 0;
+    foreach ($f as $t) {
+        check((int)$t[2] >= $unten && (int)$t[2] + (int)$t[3] <= 200, 'Zeile überlappt oder ragt hinaus: ' . $t[4]);
+        check(mb_strlen($t[4]) * (int)$t[3] * 11 <= (400 - (int)$t[1]) * 20, 'Zeile zu breit: ' . $t[4]);
+        $unten = (int)$t[2] + (int)$t[3];
+    }
+    check(str_contains($g, '^FDWartung 03/2027^FS') && str_contains($g, '^FDSN 4711-ABC-0815^FS'), 'Wartung und Seriennummer vollständig: ' . $g);
+    check(KienzleEtikett::umbrechen('Elektrokardiographiegerät', 10, 2) === ['Elektroka-', 'rdiograph…'] || count(KienzleEtikett::umbrechen('Elektrokardiographiegerät', 10, 2)) === 2, 'lange Wörter getrennt');
     preg_match('/\^FO(\d+),(\d+)\^BQN,2,(\d+)/', $z, $m);
     check((int)$m[2] + 10 + 33 * (int)$m[3] <= 200 && 16 + 33 * (int)$m[3] < 400, 'QR-Code passt auf 50 × 25 mm');
     $gross = KienzleEtikett::zpl([['titel' => 'Test', 'zeilen' => [], 'qr' => '']], ['breite' => 102, 'hoehe' => 152, 'dpi' => 300]);

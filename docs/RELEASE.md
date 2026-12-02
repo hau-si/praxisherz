@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.113
+
+- **Etiketten (Zebra): kein Text mehr übereinander** (Rückmeldung des Nutzers: Wartungsdatum lag auf dem Geräte-Etikett über anderem Text). Ursache: ZPL druckt Text, der nicht in
+  den Block (`^FB`) passt, über die letzte Zeile. `KienzleEtikett` bricht jetzt selbst um (`umbrechen`: nach Wörtern, lange Wörter mit Trennstrich, Rest mit „…“), jede Zeile mit eigenem
+  `^FO`; QR-Code höchstens 40 % der Breite, Titel höchstens zwei Zeilen, wenn mehrere Zeilen folgen. Mit Tests geprüft (Zeilen untereinander, innerhalb der Etikettenhöhe); nicht am echten Drucker.
+
 ## 0.22.0-beta.112
 
 - **Öffnungszeiten neu geordnet** (Wahl des Nutzers: Entwurf A): Reiter Kalender | Urlaube | Regelmäßige Zeiten | Aushang | Einstellungen. Unter „Einstellungen“

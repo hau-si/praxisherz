@@ -644,7 +644,7 @@ final class Ansicht {
     /** Inhalt des Geräte-Etiketts für den Etikettendrucker. */
     public static function geraetEtikettDaten(array $g, string $adresse): array {
         return ['titel' => (string)$g['name'], 'qr' => $adresse, 'zeilen' => array_values(array_filter([(string)$g['standort'], $g['seriennr'] !== '' ? 'SN ' . $g['seriennr'] : '',
-            $g['naechste'] !== '' ? 'Nächste Wartung: ' . date('m/Y', (int)strtotime((string)$g['naechste'])) : '']))];
+            $g['naechste'] !== '' ? 'Wartung ' . date('m/Y', (int)strtotime((string)$g['naechste'])) : '']))];
     }
 
     /** CSS für den Browserdruck: ein Etikett je Seite in der eingestellten Größe. */

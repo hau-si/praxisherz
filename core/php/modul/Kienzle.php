@@ -370,29 +370,60 @@ final class KienzleEtikett {
                 $version = 1;
                 while (self::QR_M[$version - 1] < strlen($qr)) $version++;
                 $module = 17 + 4 * $version;
-                $platz = min($h - 2 * $rand + 2 * $mm, intdiv($w, 2));       // ^BQ hat oben etwa 10 Punkte Vorlauf; Ruhezone nur innen
+                $platz = min($h - 2 * $rand + 2 * $mm, intdiv($w * 2, 5));   // höchstens 40 % der Breite, damit der Text Platz hat       // ^BQ hat oben etwa 10 Punkte Vorlauf; Ruhezone nur innen
                 $vergr = max(1, min(10, intdiv($platz, $module)));
                 $seite = $module * $vergr;
                 $o .= '^FO' . $rand . ',' . max(0, intdiv($h - $seite, 2) - 10) . '^BQN,2,' . $vergr . '^FDMA,' . str_replace(['^', '~'], '', $qr) . '^FS';
                 $x = $rand + $seite + 2 * $mm;
             }
             $bw = max(10 * $mm, $w - $x - $rand);
-            $groesseTitel = max(3 * $mm, min(5 * $mm, intdiv($h, 6)));
-            $groesseZeile = max(2 * $mm + intdiv($mm, 2), intdiv($groesseTitel * 3, 4));
+            $groesseTitel = max(3 * $mm, min(5 * $mm, intdiv($h, 7)));
+            $groesseZeile = max(2 * $mm + intdiv($mm, 2), intdiv($groesseTitel * 2, 3));
             $y = $rand;
-            $titelZeilen = max(1, min(3, intdiv($h - 2 * $rand - count($zeilen) * $groesseZeile, $groesseTitel) ));
-            if ($titel !== '') {
-                $o .= '^FO' . $x . ',' . $y . '^A0N,' . $groesseTitel . ',' . $groesseTitel . '^FB' . $bw . ',' . $titelZeilen . ',0,L^FD' . $titel . '^FS';
-                $y += $titelZeilen * $groesseTitel + intdiv($mm, 2);
+            $titelZeilen = max(1, min(count($zeilen) >= 2 ? 2 : 3, intdiv($h - 2 * $rand - count($zeilen) * ($groesseZeile + 2), $groesseTitel)));
+            // Selbst umbrechen und kürzen: Der Zebra druckt Text, der nicht in den Block passt, über die letzte Zeile (unlesbar).
+            foreach (self::umbrechen($titel, self::zeichen($bw, $groesseTitel), $titelZeilen) as $t) {
+                $o .= '^FO' . $x . ',' . $y . '^A0N,' . $groesseTitel . ',' . $groesseTitel . '^FD' . $t . '^FS';
+                $y += $groesseTitel;
             }
+            if ($titel !== '') $y += intdiv($mm, 2);
             foreach ($zeilen as $z) {
                 if ($y + $groesseZeile > $h - $rand + $mm) break;
-                $o .= '^FO' . $x . ',' . $y . '^A0N,' . $groesseZeile . ',' . $groesseZeile . '^FB' . $bw . ',1,0,L^FD' . $z . '^FS';
+                $o .= '^FO' . $x . ',' . $y . '^A0N,' . $groesseZeile . ',' . $groesseZeile . '^FD' . self::umbrechen($z, self::zeichen($bw, $groesseZeile), 1)[0] . '^FS';
                 $y += $groesseZeile + 2;
             }
             $o .= '^PQ1^XZ' . "\n";
         }
         return $o;
+    }
+
+    /** Zeichen je Zeile für Schrift 0 in dieser Höhe (vorsichtig geschätzt: Zeichen im Mittel etwa 0,55 × Höhe breit). */
+    private static function zeichen(int $breite, int $hoehe): int { return max(4, intdiv($breite * 20, max(1, $hoehe * 11))); }
+
+    /** Text in höchstens $max Zeilen zu je $zeichen Zeichen umbrechen; was nicht passt, endet mit „…“. @return list<string> */
+    public static function umbrechen(string $text, int $zeichen, int $max): array {
+        if ($text === '') return [];
+        $zeilen = [''];
+        foreach (preg_split('/ +/u', $text) as $wort) {
+            while (mb_strlen($wort) > $zeichen) {                 // überlange Wörter hart trennen
+                $rest = $zeichen - mb_strlen($zeilen[count($zeilen) - 1]) - ($zeilen[count($zeilen) - 1] === '' ? 0 : 1);
+                if ($rest < 3) { $zeilen[] = ''; continue; }
+                $zeilen[count($zeilen) - 1] .= ($zeilen[count($zeilen) - 1] === '' ? '' : ' ') . mb_substr($wort, 0, $rest - 1) . '-';
+                $wort = mb_substr($wort, $rest - 1);
+                $zeilen[] = '';
+            }
+            $akt = $zeilen[count($zeilen) - 1];
+            if ($akt === '') $zeilen[count($zeilen) - 1] = $wort;
+            elseif (mb_strlen($akt) + 1 + mb_strlen($wort) <= $zeichen) $zeilen[count($zeilen) - 1] .= ' ' . $wort;
+            else $zeilen[] = $wort;
+        }
+        $zeilen = array_values(array_filter($zeilen, static fn($z) => $z !== ''));
+        if (count($zeilen) > $max) {
+            $zeilen = array_slice($zeilen, 0, $max);
+            $letzte = $zeilen[$max - 1];
+            $zeilen[$max - 1] = mb_substr($letzte, 0, max(1, min(mb_strlen($letzte), $zeichen - 1))) . '…';
+        }
+        return $zeilen;
     }
 
     /** Steuerzeichen von ZPL (^ und ~) und Zeilenumbrüche entfernen, Länge begrenzen. */
