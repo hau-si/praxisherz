@@ -1,5 +1,12 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.84
+
+- **Neu: Höchstwerte der Laborziffern** (Wunsch des Nutzers). Laborleistungen mit der Kennung H1 bis H4 (z. B. „3562.H1“ Cholesterin) dürfen zusammen höchstens den Höchstwert ihrer Gruppe kosten (GOÄ Abschnitt M, Allgemeine Bestimmung 6: 3541.H = 480 Punkte, 3630.H = 870, 3631.H = 1400, 3633.H = 550). Ist die Summe höher, bleiben die Einzelleistungen auf der Rechnung (mit „Einzeln … €, im Höchstwert enthalten“ und 0,00 €), und die Kasse setzt die Höchstwert-Ziffer mit dem Höchstbetrag dazu. Sie rechnet mit dem niedrigsten Faktor der Gruppe, so wird nie zu viel berechnet. Das gilt in der Auswahl, auf Beleg und Rechnung, im Akteneintrag, in der Übergabe an Signatur und in der Buchhaltung.
+- **GOÄ-Verzeichnis ergänzt:** Die 63 Laborziffern mit H-Kennung und die 4 Höchstwert-Ziffern fehlten bisher (das Einleseprogramm erkannte „3562.H1“ nicht als Nummer). Die Suche findet sie auch ohne Kennung („3562“); vorhandene Einträge sind unverändert.
+- **Neu: Rückfrage bei fehlender Unterschrift** (Wunsch des Nutzers). Ist bei einer gewählten Leistung „Unterschrift erforderlich“ angehakt und aus Signatur noch kein unterschriebenes Dokument eingegangen, fragt die Kasse vor dem Kassieren an der Stelle nach („Ohne Unterschrift kassieren?“). Ohne Bestätigung lehnt auch der Server die Zahlung ab. Als unterschrieben gilt der Besuch, sobald das PDF aus Signatur bei der Kasse ankommt, bei Patienten aus T2med auch eine Unterschrift desselben Patienten aus den letzten 12 Stunden. Datenbank 27.
+- Mit Tests und in der lokalen Vorschau geprüft, **nicht auf der VM** und nicht mit echtem Signatur-Pad. Die Höchstwert-Regel bitte einmal an einer echten Laborrechnung mit der Abrechnungsstelle gegenprüfen.
+
 ## 2.3.4-beta.83
 
 - **Neu: Buchhaltung** (Wahl des Nutzers: Entwurf C mit den Monatskacheln aus B; Patientennamen standardmäßig aus, einstellbar). Unter Einstellungen → Buchhaltung (nur Admins):

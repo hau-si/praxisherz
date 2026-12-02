@@ -121,8 +121,10 @@ final class App {
         return ['visit_id' => $visit['id'], 'csrf' => $browser['csrf'], 'manual' => self::isManual($visit),
             'patient' => ['name' => $visit['patient_name'], 'birthdate' => $visit['patient_birthdate'], 'nummer' => (string)($visit['patient_nummer'] ?? '')],
             'completed' => $visit['completed_at'] !== null,
+            'signiert' => $this->signiert($visit),
             't2med' => !self::isManual($visit) && $visit['patient_id'] !== 'inbox' && $visit['oauth_cipher'] !== '',
-            'services' => array_map(static fn($s) => ['vat' => (bool)$s['vat'], 'signature' => (bool)$s['signature']] + $s, $this->db->query('SELECT id,label,category,price_cents,goae_code,factor,fee_type,on_request,vat,base_cents,default_reason,signature FROM services WHERE active=1 ORDER BY LENGTH(category)=0, category COLLATE NOCASE, label COLLATE NOCASE')->fetchAll()),
+            'services' => array_map(static fn($s) => ['vat' => (bool)$s['vat'], 'signature' => (bool)$s['signature'], 'hgruppe' => Hoechstwert::gruppe((string)$s['goae_code'])] + $s, $this->db->query('SELECT id,label,category,price_cents,goae_code,factor,fee_type,on_request,vat,base_cents,default_reason,signature FROM services WHERE active=1 ORDER BY LENGTH(category)=0, category COLLATE NOCASE, label COLLATE NOCASE')->fetchAll()),
+            'hoechstwerte' => Hoechstwert::ZIFFERN,
             'tax' => array_intersect_key(Tax::settings($this->config), ['small_business' => 1, 'rate' => 1, 'manual_vat' => 1]),
             'groups' => array_map(static fn($g) => ['id' => $g['id'], 'label' => $g['label'], 'services' => json_decode($g['service_ids_json'], true, 32, JSON_THROW_ON_ERROR)], $this->db->query('SELECT * FROM service_groups WHERE active=1 ORDER BY label COLLATE NOCASE')->fetchAll()),
             'local_receipts' => $this->config->practiceReady(), 'bank_ready' => $this->bank->ready(),
@@ -440,6 +442,14 @@ final class App {
                     $items[] = $service; $amount += $service['price_cents'];
                 }
                 usort($items, static fn($a, $b) => strnatcasecmp($a['goae_code'] ?: $a['label'], $b['goae_code'] ?: $b['label']));
+                // Höchstwerte der Laborziffern (H1–H4): Einzelleistungen bleiben aufgeführt, berechnet wird höchstens der Höchstwert.
+                $items = Hoechstwert::anwenden($items); $amount = Hoechstwert::summe($items);
+                // Leistungen mit „Unterschrift erforderlich“: ohne eingegangene Unterschrift nur nach Rückfrage und Bestätigung.
+                if ($ids && empty($input['ohne_unterschrift']) && !$this->signiert($visit)) {
+                    $platz = implode(',', array_fill(0, count($ids), '?'));
+                    $fehlt = array_column($this->db->query("SELECT label FROM services WHERE signature=1 AND id IN ($platz) ORDER BY label COLLATE NOCASE", $ids)->fetchAll(), 'label');
+                    if ($fehlt) throw new Problem('Für „' . implode('“, „', array_slice($fehlt, 0, 3)) . '“ ist eine Unterschrift erforderlich, sie liegt noch nicht vor. Bitte zuerst unterschreiben lassen oder die Zahlung ohne Unterschrift ausdrücklich bestätigen.', 409);
+                }
                 if ($manual !== '') {
                     $cents = Money::cents($manual, $max); $amount += $cents;
                     $items[] = ['id' => null, 'label' => self::string($input, 'manual_label', 80, false) ?: 'Sonstiger Betrag', 'price_cents' => $cents, 'vat_rate' => Tax::rateFor($tax, $tax['manual_vat'])];
@@ -957,6 +967,17 @@ final class App {
             default => 'Druckübergabe nicht bestätigt. Drucker und Warteschlange prüfen, bevor erneut gedruckt wird.',
         }];
     }
+    /**
+     * Liegt für diesen Besuch eine Unterschrift aus Signatur vor? Bei Patienten aus T2med zählt auch eine Unterschrift desselben
+     * Patienten aus einem anderen Aufruf der letzten 12 Stunden (T2med öffnet die Kasse nach der Unterschrift oft neu).
+     */
+    public function signiert(array $visit, ?int $jetzt = null): bool {
+        if ((int)($visit['signiert_at'] ?? 0) > 0) return true;
+        if (self::isManual($visit) || $visit['patient_id'] === 'inbox') return false;
+        return (bool)$this->db->one("SELECT 1 FROM visits WHERE patient_id=? AND signiert_at>? AND patient_id NOT IN ('manual','inbox') AND context_id NOT LIKE 'manual-%' AND context_id NOT LIKE 'inbox-%' LIMIT 1",
+            [$visit['patient_id'], ($jetzt ?? time()) - 12 * 3600]);
+    }
+
     /** Übergabe an Signatur: T2med-Zugang dieses Besuchs für die Ablage des unterschriebenen PDFs vormerken. */
     public function signaturOffen(array $visit): array {
         if (self::isManual($visit) || $visit['patient_id'] === 'inbox' || $visit['oauth_cipher'] === '') return ['ablage' => false];
@@ -993,6 +1014,8 @@ final class App {
                 if (!str_starts_with($pdf, '%PDF-')) throw new Problem('Das PDF fehlt oder ist zu groß.');
                 $visit = $this->db->one('SELECT * FROM visits WHERE id=?', [$a['ref']]);
                 if (!$visit) throw new Problem('Der Kassenvorgang ist nicht mehr vorhanden.');
+                // Unterschrift liegt vor (auch wenn die Ablage in T2med gleich scheitert): Die Kasse fragt dann vor der Zahlung nicht mehr nach.
+                $this->db->query('UPDATE visits SET signiert_at=? WHERE id=?', [$jetzt, $visit['id']]);
                 $zugang = $visit['oauth_cipher'] !== '' && (int)$visit['expires_at'] > $jetzt ? $visit
                     : $this->db->one("SELECT * FROM visits WHERE patient_id=? AND oauth_cipher<>'' AND expires_at>? AND patient_id NOT IN ('manual','inbox') AND context_id NOT LIKE 'manual-%' AND context_id NOT LIKE 'inbox-%' ORDER BY created_at DESC LIMIT 1", [$visit['patient_id'], $jetzt]);
                 if (!$zugang) throw new Problem('Der T2med-Zugang der Kasse ist abgelaufen (höchstens 4 Stunden). Bitte den Patienten frisch aus T2med in der Kasse öffnen und in Signatur „Erneut in T2med ablegen“ wählen.');

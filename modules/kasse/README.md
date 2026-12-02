@@ -29,7 +29,8 @@ Version 2.3.4-beta.78 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
   jeden Wert ziehen, testen, speichern. Vorlagen lassen sich ändern und löschen.
 - **Bezahlen:** Karte (SumUp), bar, Überweisung mit EPC-QR-Code, „Patient zahlt später“; Beleg per Bondrucker, E-Mail oder Post (Letterxpress, Drucker „vBriefversand“).
 - **IGeL und GOÄ:** Leistungskatalog mit Gruppen, Suche nach Ziffer oder Namen im amtlichen GOÄ-Verzeichnis; beim Anlegen genügt der Endpreis,
-  der Faktor wird nach § 5 GOÄ errechnet. Leistungen mit „Unterschrift erforderlich“ führen per Knopf zur Signatur.
+  der Faktor wird nach § 5 GOÄ errechnet. Laborziffern mit H1–H4 werden automatisch auf den Höchstwert (3541.H usw.) begrenzt.
+  Leistungen mit „Unterschrift erforderlich“ führen per Knopf zur Signatur; ohne eingegangene Unterschrift kassiert die Kasse nur nach Rückfrage.
 - **Vorgänge:** Tag, Woche, Monat, Jahr mit Filtern, Abhaken in T2med, Storno (eigene Stornonummer), Excel-Liste für die Steuerberatung.
 - **Ablage:** Rechnungen als PDF in einen Ordner auf dem Netzwerkspeicher (z. B. `Rechnungen/{jahr}/{monat}`).
 - **Buchhaltung:** am Monatsersten automatisch eine DATEV-Datei (Buchungsstapel für die Steuerkanzlei, auf Wunsch im Netzwerkspeicher), Lexware Office bekommt jede Zahlung sofort als Beleg (mit PDF, wenn gewünscht). Monatskacheln zeigen den Stand; Patientennamen werden nur mitgeschickt, wenn es eingeschaltet ist.
