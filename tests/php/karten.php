@@ -369,4 +369,106 @@ function test_admin_und_schalter(): void {
     check($c->last->status === 403 && !isset($c->weitere[Karten::COOKIE]), 'Mitarbeiter können keinen Browser verbinden');
 }
 
+function test_sperren_je_pc(): void {
+    // Sperren und Verzögerung: Vorgabe für alle PCs, je PC abweichend.
+    [$env, $st, $admin, $platz, $karte] = k_fertig();
+    $zweiter = k_platz($admin, $st, 'LABOR-1');
+    $auf = static function (array $p) use ($admin, $karte): array {
+        $a = k_auflegen($admin, $p['token'], $karte);
+        k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $p['token']);
+        return [$a['sperren'] ?? null, $a['sperren_nach'] ?? null];
+    };
+    check($auf($platz) === [true, 0], 'Vorgabe: sofort sperren');
+    $admin->post('/verwaltung/karten', ['aktion' => 'speichern', 'an' => '1', 'sperren' => '1', 'verzoegerung' => '20', 'passwort' => 'nie']);
+    check($auf($platz) === [true, 20] && $auf($zweiter) === [true, 20], 'Allgemeine Verzögerung gilt für alle PCs');
+    $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => $zweiter['id'], 'sperren' => 'nein', 'verzoegerung' => '']);
+    check($admin->last->status === 303 && $auf($zweiter) === [false, 20] && $auf($platz) === [true, 20], 'Ein PC sperrt nicht, der andere schon');
+    $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => $platz['id'], 'sperren' => '', 'verzoegerung' => '0']);
+    check($auf($platz) === [true, 0], 'Eigene Verzögerung 0 = sofort, obwohl allgemein 20');
+    // allgemein aus, ein PC trotzdem an
+    $admin->post('/verwaltung/karten', ['aktion' => 'speichern', 'an' => '1', 'verzoegerung' => '20', 'passwort' => 'nie']);
+    $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => $zweiter['id'], 'sperren' => 'ja', 'verzoegerung' => '45']);
+    check($auf($platz) === [false, 0] && $auf($zweiter) === [true, 45], 'Allgemein aus, ein PC sperrt nach 45 Sekunden');
+    $seite = $admin->get('/verwaltung/sicherheit?bereich=karte')->body;
+    check(str_contains($seite, 'sperrt nach 45 s') && str_contains($seite, 'sperrt nicht') && str_contains($seite, 'name="verzoegerung"'), 'Seite zeigt, was je PC gilt');
+    check(str_contains((string)file_get_contents($env->dir . '/audit.log'), 'karten-pc-einstellung'), 'Änderung steht im Protokoll');
+    // zurück auf „wie oben“ räumt den Eintrag weg
+    $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => $zweiter['id'], 'sperren' => '', 'verzoegerung' => '']);
+    check($auf($zweiter) === [false, 20] && $env->db->setting('karte.platz.' . $zweiter['id']) === null, 'Wie oben: kein eigener Eintrag mehr');
+    // ungültige Eingaben
+    foreach ([['sperren' => 'vielleicht', 'verzoegerung' => ''], ['sperren' => '', 'verzoegerung' => '1801'], ['sperren' => '', 'verzoegerung' => '-1'], ['sperren' => '', 'verzoegerung' => '1e2']] as $falsch) {
+        $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => $platz['id']] + $falsch);
+        check($admin->last->status === 422, 'Abgelehnt: ' . json_encode($falsch));
+    }
+    $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => 'ffffffffffffffff', 'sperren' => 'ja', 'verzoegerung' => '']);
+    check($admin->last->status >= 400 && $admin->last->status < 500, 'Unbekannter PC: ' . $admin->last->status);
+    foreach (['1801', 'abc'] as $falsch) {
+        $admin->post('/verwaltung/karten', ['aktion' => 'speichern', 'an' => '1', 'verzoegerung' => $falsch, 'passwort' => 'nie']);
+        check($admin->last->status === 422, 'Allgemeine Verzögerung abgelehnt: ' . $falsch);
+    }
+}
+
+/** Fenster des Sichtschutzes am PC: Anfrage ohne Zugang des Agents. @return array{0:int,1:array} */
+function k_schutz(Browser $b, array $json): array {
+    $h = ['host' => 'kienzle.example.org', 'accept' => 'application/json'];
+    $r = ($b->web)()->handle(new Request('POST', '/agent/sichtschutz', [], [], [], $h, '192.0.2.50', (string)json_encode($json)));
+    return [$r->status, (array)json_decode($r->body, true)];
+}
+
+function test_sichtschutz(): void {
+    [$env, $st, $admin, $platz, $karte] = k_fertig();
+    $pw = 'Wiesen-Blume-Fahrrad-7';
+    // Vorgabe: kein Sichtschutz
+    $a = k_auflegen($admin, $platz['token'], $karte);
+    check(!isset($a['schutz']), 'Ohne Einstellung kein Sichtschutz');
+    $admin->post('/verwaltung/karten', ['aktion' => 'speichern', 'an' => '1', 'sperren' => '1', 'verzoegerung' => '300', 'schutz' => '1', 'aussehen' => 'a', 'passwort' => 'nie']);
+    check($admin->last->status === 303, 'Sichtschutz einschalten: ' . $admin->last->status);
+    $a = k_auflegen($admin, $platz['token'], $karte);
+    check(($a['schutz']['aussehen'] ?? '') === 'a' && preg_match('/^[0-9a-f]{32}$/', (string)($a['schutz']['marke'] ?? '')) === 1 && $a['sperren'] === true && $a['sperren_nach'] === 300 && array_key_exists('praxis', $a['schutz']),
+        'Karte anerkannt: Sichtschutz mit Marke, Sperren nach 5 Minuten: ' . json_encode($a, JSON_UNESCAPED_UNICODE));
+    $marke = $a['schutz']['marke'];
+    $roh = (string)file_get_contents($env->dir . '/core.sqlite') . (string)@file_get_contents($env->dir . '/core.sqlite-wal');
+    check(!str_contains($roh, $marke), 'Marke steht nicht im Klartext in der Datenbank');
+    // je PC anderes Aussehen
+    $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => $platz['id'], 'sperren' => '', 'verzoegerung' => '', 'schutz' => '', 'aussehen' => 'c']);
+    $seite = $admin->get('/verwaltung/sicherheit?bereich=karte')->body;
+    check(str_contains($seite, 'Sichtschutz (Praxisfarbe), sperrt nach 300 s') && str_contains($seite, 'name="schutz"') && str_contains($seite, 'name="aussehen"'), 'Seite zeigt Sichtschutz je PC');
+    k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $platz['token']);
+    $a = k_auflegen($admin, $platz['token'], $karte);
+    check($a['schutz']['aussehen'] === 'c' && $a['schutz']['marke'] !== $marke, 'Aussehen je PC, neue Marke je Karte');
+    check(k_schutz($admin, ['marke' => $marke, 'login' => 'carla', 'passwort' => $pw])[0] === 403, 'Alte Marke gilt nicht mehr');
+    $marke = $a['schutz']['marke'];
+    k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $platz['token']);
+
+    // Zweiter Weg: Anmeldename und Passwort
+    $ab = static fn() => k_agent($admin, '/agent/abholen', ['version' => '2.6.0', 'stand' => ''], $platz['token']);
+    check(!isset($ab()['sichtschutz_offen']), 'Noch nicht aufgehoben');
+    check(k_schutz($admin, ['marke' => str_repeat('0', 32), 'login' => 'carla', 'passwort' => $pw])[0] === 403, 'Erfundene Marke');
+    check(k_schutz($admin, ['marke' => '../x', 'login' => 'carla', 'passwort' => $pw])[0] === 403, 'Unsinnige Marke');
+    [$status, $d] = k_schutz($admin, ['marke' => $marke, 'login' => 'carla', 'passwort' => 'falsch']);
+    check($status === 401 && str_contains((string)($d['error'] ?? ''), 'falsch') && !isset($ab()['sichtschutz_offen']), 'Falsches Passwort hebt nichts auf');
+    check(k_schutz($admin, ['marke' => $marke, 'login' => 'niemand', 'passwort' => $pw])[0] === 401, 'Unbekanntes Konto');
+    [$status, $d] = k_schutz($admin, ['marke' => $marke, 'login' => 'carla', 'passwort' => $pw]);
+    check($status === 200 && $d === ['ok' => true], 'Richtiges Passwort: ' . $status);
+    check(($ab()['sichtschutz_offen'] ?? false) === true && ($ab()['sichtschutz_offen'] ?? false) === true, 'Agent erfährt es bei jeder Abfrage, bis die nächste Karte kommt');
+    $audit = (string)file_get_contents($env->dir . '/audit.log');
+    check(str_contains($audit, 'sichtschutz-auf') && str_contains($audit, 'sichtschutz-fehlgeschlagen') && !str_contains($audit, $pw), 'Protokoll ohne Passwort');
+    // Nächste Karte: neuer Stand
+    k_auflegen($admin, $platz['token'], $karte);
+    check(!isset($ab()['sichtschutz_offen']), 'Nach der nächsten Karte wieder zu');
+    // Viele Fehlversuche: gebremst wie die Anmeldung
+    $letzter = 0;
+    $marke2 = k_auflegen($admin, $platz['token'], $karte)['schutz']['marke'];
+    for ($i = 0; $i < 6; $i++) $letzter = k_schutz($admin, ['marke' => $marke2, 'login' => 'carla', 'passwort' => 'falsch-' . $i])[0];
+    check($letzter === 429, 'Nach fünf Fehlversuchen gesperrt: ' . $letzter);
+    // Kartenanmeldung aus: kein zweiter Weg
+    $admin->post('/verwaltung/karten', ['aktion' => 'speichern', 'passwort' => 'nie']);
+    check(k_schutz($admin, ['marke' => $marke2, 'login' => 'carla', 'passwort' => $pw])[0] === 403, 'Ausgeschaltet');
+    // Ungültige Auswahl
+    $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => $platz['id'], 'sperren' => '', 'verzoegerung' => '', 'schutz' => 'x', 'aussehen' => '']);
+    check($admin->last->status === 422, 'Unbekannte Auswahl beim Sichtschutz');
+    $admin->post('/verwaltung/karten', ['aktion' => 'speichern', 'an' => '1', 'aussehen' => 'z', 'passwort' => 'nie']);
+    check($admin->last->status === 422, 'Unbekanntes Aussehen');
+}
+
 run_tests();

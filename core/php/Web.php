@@ -1102,6 +1102,8 @@ final class Web {
         $vorwahl = $hier ?? ($this->req ? ($this->ap()->fuerBrowser($this->req->remote, (string)$this->req->cookie(Arbeitsplaetze::COOKIE))['id'] ?? '') : '');
         $platzWahl = '';
         foreach ($plaetze as $p) $platzWahl .= '<option value="' . V::h($p['id']) . '"' . ($p['id'] === $vorwahl ? ' selected' : '') . '>' . V::h($p['name'] . ($p['online'] ? '' : ' (nicht verbunden)')) . '</option>';
+        $aussehenWahl = '';
+        foreach (Karten::AUSSEHEN as $id => $text) $aussehenWahl .= '<option value="' . $id . '"' . ($k->aussehen() === $id ? ' selected' : '') . '>' . V::h($text) . '</option>';
         $art = '';
         foreach (Karten::PASSWORT as $id => $text) $art .= '<option value="' . $id . '"' . ($k->passwort() === $id ? ' selected' : '') . '>' . V::h($text) . '</option>';
         $o = '<p>Jede Person bekommt eine Karte. Karte auf den Leser am PC legen: angemeldet. Karte abnehmen: abgemeldet, auf Wunsch wird der Rechner gesperrt. '
@@ -1109,7 +1111,14 @@ final class Web {
                 . 'Einfache Karten (125 kHz, MIFARE Classic) lassen sich kopieren und werden nicht angenommen. Die Karte wird bei jedem Auflegen vom Server mit einem geheimen Schlüssel geprüft; die Kartennummer allein genügt nicht.') . '</p>'
             . '<form method="post" action="/verwaltung/karten">' . $this->hidden('speichern')
             . V::checkbox('an', '1', 'Anmeldung mit Karte einschalten', $k->an())
-            . V::checkbox('sperren', '1', 'Rechner sperren, sobald die Karte abgenommen wird (Windows-Sperrbildschirm; entsperren wie gewohnt)', $k->sperren())
+            . V::checkbox('sperren', '1', 'Rechner sperren, wenn die Karte abgenommen wird (Windows-Sperrbildschirm; entsperren wie gewohnt)', $k->sperren())
+            . '<label>Sperren erst nach … Sekunden (0 = sofort, höchstens ' . Karten::VERZOEGERUNG_MAX . ') ' . V::hilfe('In dieser Zeit kann die nächste Person ihre Karte auflegen; dann wird nicht gesperrt. '
+                . 'Abgemeldet wird in Praxisherz immer sofort. Andere Programme auf dem Bildschirm (z. B. T2med) bleiben bis zum Sperren sichtbar. Je PC lässt sich das unten anders einstellen.')
+            . '<input type="number" name="verzoegerung" min="0" max="' . Karten::VERZOEGERUNG_MAX . '" value="' . $k->verzoegerung() . '" required></label>'
+            . V::checkbox('schutz', '1', 'Sichtschutz: Bildschirm abdecken, sobald die Karte abgenommen wird (Windows bleibt angemeldet)', $k->sichtschutz())
+            . '<label>Aussehen des Sichtschutzes ' . V::hilfe('Der Sichtschutz verdeckt alle Bildschirme des PCs und verschwindet, sobald eine Karte anerkannt ist – oder nach Anmeldename und Passwort (beliebige Taste drücken). '
+                . 'Er schützt vor Blicken und schnellem Zugriff, ersetzt aber nicht die Windows-Sperre: Mit Strg+Alt+Entf kommt man an ihm vorbei. Deshalb am besten zusätzlich „Rechner sperren“ nach einigen Minuten einstellen.')
+            . '<select name="aussehen">' . $aussehenWahl . '</select></label>'
             . '<label>Passwort zusätzlich zur Karte<select name="passwort">' . $art . '</select></label>'
             . '<p class="muted">Konten mit Admin-Rechten brauchen immer mindestens einmal am Tag die volle Anmeldung (Passwort und Code oder Passkey). '
             . 'Einstellungen und andere heikle Aktionen fragen nach einer Kartenanmeldung zusätzlich nach dem Passwort.</p><button>Speichern</button></form>';
@@ -1156,14 +1165,32 @@ final class Web {
         foreach ($plaetze as $p) if ($p['id'] === $hier) $hierName = (string)$p['name'];
         $o .= $hier !== null ? '<p><span class="tag ok">Dieser Browser ist verbunden mit „' . V::h($hierName) . '“</span></p>' : '<p><span class="tag warn">Dieser Browser ist mit keinem Leser verbunden</span></p>';
         $o .= '<form method="post" action="/verwaltung/karten" class="row">' . $this->hidden('browser-verbinden') . '<label>Dieser PC ist<select name="platz" required>' . $platzWahl . '</select></label><button>Diesen Browser verbinden</button></form>';
+        // Je PC: verbundene Browser, Sperren und Verzögerung (leer = wie oben eingestellt)
         $zeilen = '';
         foreach ($plaetze as $p) {
             $n = $zahl[$p['id']] ?? 0;
-            if ($n === 0) continue;
-            $zeilen .= '<tr><td>' . V::h($p['name']) . '</td><td>' . $n . ' Browser' . '</td><td><form method="post" action="/verwaltung/karten">' . $this->hidden('browser-trennen', ['platz' => (string)$p['id']])
-                . '<button class="ib rot" title="Verbindung trennen" aria-label="Verbindung trennen" data-loeschen="Alle Browser dieses PCs trennen?">' . V::icon('st:papierkorb') . '</button></form></td></tr>';
+            $regel = $k->platzRegel((string)$p['id']);
+            [$sp, $nach] = $k->sperrRegel((string)$p['id']);
+            $wahl = '';
+            foreach (['' => 'Wie oben', 'ja' => 'Sperren', 'nein' => 'Nicht sperren'] as $wert => $text) $wahl .= '<option value="' . $wert . '"' . ($regel['sperren'] === $wert ? ' selected' : '') . '>' . $text . '</option>';
+            [$schutz, $aus] = $k->schutzRegel((string)$p['id']);
+            $schutzWahl = '';
+            foreach (['' => 'Wie oben', 'ja' => 'Sichtschutz', 'nein' => 'Kein Sichtschutz'] as $wert => $text) $schutzWahl .= '<option value="' . $wert . '"' . ($regel['schutz'] === $wert ? ' selected' : '') . '>' . $text . '</option>';
+            $ausWahl = '';
+            foreach (['' => 'Wie oben'] + Karten::AUSSEHEN as $wert => $text) $ausWahl .= '<option value="' . $wert . '"' . ($regel['aussehen'] === (string)$wert ? ' selected' : '') . '>' . V::h($text) . '</option>';
+            $f = 'pr-' . V::h((string)$p['id']);
+            $zeilen .= '<tr><td>' . V::h($p['name']) . '<form method="post" action="/verwaltung/karten" id="' . $f . '">' . $this->hidden('platz-regel', ['platz' => (string)$p['id']]) . '</form></td>'
+                . '<td>' . ($n > 0 ? $n . ' Browser' : '<span class="muted">kein Browser</span>') . '</td>'
+                . '<td><select name="schutz" form="' . $f . '" aria-label="Sichtschutz an ' . V::h($p['name']) . '">' . $schutzWahl . '</select></td>'
+                . '<td><select name="aussehen" form="' . $f . '" aria-label="Aussehen des Sichtschutzes an ' . V::h($p['name']) . '">' . $ausWahl . '</select></td>'
+                . '<td><select name="sperren" form="' . $f . '" aria-label="Sperren an ' . V::h($p['name']) . '">' . $wahl . '</select></td>'
+                . '<td><input type="number" name="verzoegerung" form="' . $f . '" min="0" max="' . Karten::VERZOEGERUNG_MAX . '" value="' . ($regel['verzoegerung'] ?? '') . '" placeholder="wie oben" aria-label="Verzögerung in Sekunden an ' . V::h($p['name']) . '"></td>'
+                . '<td class="muted">' . ($schutz ? 'Sichtschutz (' . ($aus === 'c' ? 'Praxisfarbe' : 'schwarz') . '), ' : '') . ($sp ? ($nach > 0 ? 'sperrt nach ' . $nach . ' s' : 'sperrt sofort') : 'sperrt nicht') . '</td>'
+                . '<td><span class="row"><button class="small secondary" form="' . $f . '">Speichern</button>'
+                . ($n > 0 ? '<form method="post" action="/verwaltung/karten">' . $this->hidden('browser-trennen', ['platz' => (string)$p['id']])
+                    . '<button class="ib rot" title="Verbindung trennen" aria-label="Verbindung trennen" data-loeschen="Alle Browser dieses PCs trennen?">' . V::icon('st:papierkorb') . '</button></form>' : '') . '</span></td></tr>';
         }
-        if ($zeilen !== '') $o .= '<div class="tabelle-rahmen"><table><thead><tr><th>PC</th><th>Verbunden</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>';
+        $o .= '<div class="tabelle-rahmen"><table class="karten-pcs"><thead><tr><th>PC</th><th>Verbunden</th><th>Sichtschutz</th><th>Aussehen</th><th>Rechner</th><th>Nach … Sekunden</th><th>Gilt</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>';
         return $o;
     }
 
@@ -1174,7 +1201,9 @@ final class Web {
         try {
             switch ($r->field('aktion')) {
                 case 'speichern':
-                    $k->speichern($r->field('an') === '1', $r->field('sperren') === '1', $r->field('passwort', 10));
+                    $v = $r->field('verzoegerung', 6);
+                    if ($v !== '' && !ctype_digit($v)) throw new Problem('Verzögerung: bitte eine Zahl in Sekunden.', 422);
+                    $k->speichern($r->field('an') === '1', $r->field('sperren') === '1', $r->field('passwort', 10), (int)$v, $r->field('schutz') === '1', $r->field('aussehen', 3) ?: 'a');
                     $this->audit->write($admin, 'karten-einstellungen', ($k->an() ? 'an' : 'aus') . ', sperren ' . ($k->sperren() ? 'ja' : 'nein') . ', passwort ' . $k->passwort());
                     $this->flash('Gespeichert.');
                     break;
@@ -1190,6 +1219,12 @@ final class Web {
                     $c = $k->loeschen($r->field('id', 20)) ?? throw new Problem('Karte nicht gefunden.', 404);
                     $this->audit->write($admin, 'karte-entfernt', (string)$c['login']);
                     $this->flash('Karte entfernt. Sie meldet niemanden mehr an.');
+                    break;
+                case 'platz-regel':
+                    $p = $this->ap()->holen($r->field('platz', 20)) ?? throw new Problem('Arbeitsplatz nicht gefunden.', 404);
+                    $k->platzSpeichern($p['id'], $r->field('sperren', 5), $r->field('verzoegerung', 6), $r->field('schutz', 5), $r->field('aussehen', 3));
+                    $this->audit->write($admin, 'karten-pc-einstellung', (string)$p['name']);
+                    $this->flash('Gespeichert für „' . $p['name'] . '“. Gilt ab dem nächsten Auflegen einer Karte.');
                     break;
                 case 'browser-verbinden':
                     $p = $this->ap()->holen($r->field('platz', 20)) ?? throw new Problem('Arbeitsplatz nicht gefunden.', 404);
@@ -3511,6 +3546,21 @@ final class Web {
             $this->audit->write('agent', 'arbeitsplatz-angemeldet', $a['name']);
             return Response::json($a);
         }
+        // Sichtschutz am PC mit Anmeldename und Passwort aufheben: Das Fenster läuft als Benutzer des PCs und hat keinen Zugang
+        // des Agents; es weist sich mit der Marke aus, die der Agent zur letzten anerkannten Karte bekommen hat.
+        if ($r->path === '/agent/sichtschutz' && $r->method === 'POST') {
+            $ziel = $this->karten()->schutzPlatz((string)($json['marke'] ?? ''));
+            $p = $ziel !== null ? $this->ap()->holen($ziel) : null;
+            if (!$p || !$this->karten()->an()) return $fail(403, 'Hier nicht möglich. Bitte die Karte auflegen.');
+            try {
+                $user = $this->auth->passwortPruefen(mb_substr((string)($json['login'] ?? ''), 0, 100), mb_substr((string)($json['passwort'] ?? ''), 0, 300), 'sichtschutz');
+            } catch (Problem $e) {
+                return Response::json(['error' => $e->getMessage()], $e->http);
+            }
+            $this->karten()->schutzOeffnen($p['id']);
+            $this->audit->write((string)$user['login'], 'sichtschutz-auf', (string)$p['name']);
+            return Response::json(['ok' => true]);
+        }
         $platz = $this->ap()->pruefen($r->header('authorization'));
         if (!$platz) return $fail(401, 'Arbeitsplatz unbekannt oder entfernt. Bitte das Paket auf diesem PC neu einrichten.');
         if ($r->path === '/agent/abholen' && $r->method === 'POST') {
@@ -3522,12 +3572,14 @@ final class Web {
             $stand = hash('sha256', (string)json_encode($soll));
             $out = ['auftraege' => $auftraege, 'stand' => $stand, 'name' => $platz['name']];
             if (($json['stand'] ?? '') !== $stand) $out['soll'] = $soll;
+            if ($this->karten()->schutzOffen((string)$platz['id'])) $out['sichtschutz_offen'] = true;
             return Response::json($out);
         }
         if ($r->path === '/agent/karte' && $r->method === 'POST') {
             $out = $this->karten()->agent($platz, $json);
             if (isset($out['_protokoll'])) $this->audit->write('agent', (string)$out['_protokoll'][0], (string)$out['_protokoll'][1]);
             unset($out['_protokoll']);
+            if (isset($out['schutz'])) $out['schutz']['praxis'] = mb_substr((string)$this->config->practice, 0, 80);
             return Response::json($out);
         }
         if ($r->path === '/agent/ergebnis' && $r->method === 'POST') {

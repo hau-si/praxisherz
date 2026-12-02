@@ -222,6 +222,8 @@ func tray(ordner string) error {
 	tz.aktualisieren()
 	pShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&tz.nid)))
 	pSetTimer.Call(tz.hwnd, 1, 3000, 0)
+	schutzStarten(ordner, inst)
+	pSetTimer.Call(tz.hwnd, 2, 500, 0) // Sichtschutz: zweimal je Sekunde nachsehen
 	var m2 msg
 	for {
 		r, _, _ := pGetMessageW.Call(uintptr(unsafe.Pointer(&m2)), 0, 0, 0)
@@ -350,6 +352,10 @@ func trayProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 		}
 		return 0
 	case wmTimer:
+		if wparam == 2 {
+			schutzTakt()
+			return 0
+		}
 		t.aktualisieren()
 		return 0
 	case wmLButtonUp:

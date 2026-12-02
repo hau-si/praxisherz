@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.125
+## 0.22.0-beta.127
 
 - **Neuigkeiten:** Eintrag zu den Gesprächsvorlagen im Modul Personal (Personal 0.1.0-beta.3).
 - **Nachfrage zur Zeiterfassung:** Meldet ein Modul in seiner Hinweis-Antwort das Feld `stempel` (Personal ab 0.1.0-beta.2), fragt die Basis nach der Anmeldung einmal am Tag
@@ -10,6 +10,36 @@
   stand unter „Konto in Praxisherz“ nur das eigene Konto zur Wahl.
 - Suche der Seitenleiste findet die Zeiterfassung im Modul Personal.
 - Mit Tests und im Browser (nachgestellte Antworten) geprüft; nicht auf der VM.
+## 0.22.0-beta.126
+
+- **Sichtschutz statt Sperre** (Wunsch des Nutzers, 02.12.2026; Wahl: Entwurf A „schwarz mit Uhrzeit“ als Vorgabe, Entwurf C „Praxisfarbe mit Praxisname“ je PC
+  wählbar): Wird die Mitarbeiterkarte abgenommen, deckt der Agent alle Bildschirme des PCs mit einer ruhigen Seite ab. Windows bleibt angemeldet, die Programme
+  laufen weiter; legt jemand eine Karte auf und wird sie anerkannt, verschwindet die Seite und man arbeitet an derselben Stelle weiter.
+- **Zweiter Weg ohne Karte:** Eine beliebige Taste zeigt auf der Seite ein Feld für Anmeldename und Passwort. Geprüft wird am Server
+  (`POST /agent/sichtschutz`, `Auth::passwortPruefen`, dieselben Bremsen wie bei der Anmeldung); der PC weist sich mit einer Marke aus, die der Agent zur letzten
+  anerkannten Karte bekommen hat (in der Datenbank nur als Prüfsumme). Der Agent erfährt das Ergebnis bei seiner nächsten Abfrage (`sichtschutz_offen`) und
+  nimmt dann auch ein vorgemerktes Sperren zurück. In Praxisherz selbst meldet man sich danach wie gewohnt im Browser an.
+- **Einrichtung → Sicherheit → Karten:** „Sichtschutz“ und „Aussehen“ allgemein und je PC (Wie oben / Sichtschutz / Kein Sichtschutz); zusammen mit „Rechner
+  sperren“ und der Verzögerung ergibt das je PC: nichts, nur Sichtschutz, Sichtschutz und nach einigen Minuten die Windows-Sperre, oder sofort sperren.
+  Verzögerung jetzt bis 1800 Sekunden. `Karten::sichtschutz|aussehen|schutzRegel|schutzPlatz|schutzOeffnen|schutzOffen`.
+- **Praxisherz-Agent 2.6.0:** Der Dienst schreibt `sichtschutz.json` in den Datenordner (`schutz.go`); das Symbol-Programm (`--tray`) zeigt das Fenster über alle
+  Bildschirme (`schutz_windows.go`) und schluckt, solange es sichtbar ist, Windows-Tasten, Alt+Tab, Alt+Esc, Alt+F4, Alt+Leertaste und Strg+Esc.
+- **Grenzen:** Der Sichtschutz schützt vor Blicken und schnellem Zugriff, er ist keine Sperre: Strg+Alt+Entf lässt sich unter Windows nicht abfangen, und läuft
+  das Symbol-Programm nicht, erscheint keine Seite. Deshalb zusätzlich „Rechner sperren“ nach einigen Minuten einstellen. Nach dem Aufheben mit Passwort
+  liegt kein Sichtschutz mehr, bis wieder eine Karte aufgelegt und abgenommen wird.
+- **Nicht unter Windows geprüft** (auch nicht das Fenster selbst): Logik, Datei, Eingabefeld und Server sind getestet (`core/client/starter/schutz_test.go`,
+  `tests/php/karten.php`), das Programm ist für Windows übersetzt. Nur unter Windows; macOS und Linux haben noch keinen Kartenleser.
+
+## 0.22.0-beta.125
+
+- **Karten: „Rechner sperren“ je PC und mit Verzögerung** (Wunsch des Nutzers, 02.12.2026). Einrichtung → Sicherheit → Karten: allgemein „Sperren erst nach …
+  Sekunden“ (0 = sofort, höchstens 600); in der Liste „PCs mit Kartenleser“ je PC „Wie oben / Sperren / Nicht sperren“ und eine eigene Verzögerung
+  (`Karten::platzRegel|platzSpeichern|sperrRegel`, Einstellungen `karte.verzoegerung`, `karte.platz.<id>`, Aktion `platz-regel`). Die Spalte „Gilt“ zeigt, was am PC wirkt.
+- Abgemeldet wird in Praxisherz weiterhin sofort beim Abnehmen; die Verzögerung betrifft nur den Sperrbildschirm. Legt in dieser Zeit die nächste Person ihre
+  Karte auf und wird sie anerkannt, sperrt der Rechner nicht (Wechsel am Empfang). Andere Programme auf dem Bildschirm bleiben bis zum Sperren sichtbar.
+- **Praxisherz-Agent 2.5.1:** Antwort des Servers mit `sperren_nach` (Sekunden); der Agent merkt das Sperren vor und führt es nach der Frist aus (`karte.go`,
+  `sperrenWennFaellig`), nimmt höchstens 600 Sekunden an und vergisst die Vormerkung, wenn die Kartenanmeldung ausgeschaltet wird.
+- Nur mit Tests geprüft (nachgebaute Karte und nachgebauter Leser); nicht mit echter Karte, echtem Leser oder unter Windows.
 
 ## 0.22.0-beta.124
 

@@ -8,6 +8,9 @@ nachgebautem Leser in den Tests).
 - Karte auf den Leser am PC legen: Die Person ist in Praxisherz angemeldet.
 - Karte abnehmen: Die Person ist abgemeldet; offene Seiten wechseln innerhalb von etwa drei Sekunden zur Anmeldung. Auf Wunsch sperrt der Agent den
   Rechner (Windows-Sperrbildschirm). Entsperrt wird wie gewohnt (PIN oder Passwort des Windows-Kontos); mit der Karte geht das nicht.
+  Das Sperren ist je PC einstellbar (wie allgemein / sperren / nicht sperren) und auf Wunsch verzögert (0 bis 600 Sekunden): Abgemeldet wird sofort,
+  gesperrt erst nach der Frist – und gar nicht, wenn vorher die nächste Person ihre Karte auflegt. Bis dahin bleiben andere Programme (z. B. T2med) sichtbar;
+  am Empfang mit Patienten in Sichtweite deshalb kurz halten.
 - Je nach Einstellung verlangt Praxisherz zusätzlich das Passwort: einmal am Tag (Vorgabe), nie oder immer.
 
 ## Was man braucht
@@ -51,6 +54,25 @@ Karte verloren: in der Liste entfernen. Sie meldet dann niemanden mehr an.
   `WTSDisconnectSession`). Lebenszeichen `karte` in `/agent/abholen`; Sollzustand `karte.an`.
 - Anlernen: Anwendung `PHZ` (50 48 5A) mit einem AES-Schlüssel anlegen, mit dem Auslieferungsschlüssel prüfen, eigenen Schlüssel schreiben
   (0xC4), zur Kontrolle damit erneut prüfen.
+
+## Sichtschutz (seit Basis 0.22.0-beta.126, Agent 2.6.0)
+
+Statt Windows zu sperren, kann der PC beim Abnehmen der Karte eine ruhige Seite über alle Bildschirme legen. Windows bleibt angemeldet, die Programme
+(auch T2med) laufen darunter weiter.
+
+- **Einstellen:** Einrichtung → Sicherheit → Karten, allgemein und je PC: „Sichtschutz“ (ja/nein) und „Aussehen“ – schwarz mit Uhrzeit (Vorgabe) oder
+  Praxisfarbe mit Praxisname und dem Satz „Einen Moment bitte – wir sind gleich für Sie da.“ (für Plätze, auf die Patienten sehen). Namen von Mitarbeitern
+  zeigt die Seite nie.
+- **Aufheben:** Karte auflegen (etwa eine Sekunde), oder eine beliebige Taste drücken und Anmeldename und Passwort eingeben. Das Passwort prüft der Server;
+  am PC wird es nicht gespeichert. Fünf Fehlversuche sperren den PC für diesen Weg wie bei der Anmeldung. In Praxisherz selbst meldet man sich danach im
+  Browser an.
+- **Empfehlung:** Sichtschutz sofort **und** „Rechner sperren“ nach z. B. 300 Sekunden. Kommt in dieser Zeit niemand, greift die echte Windows-Sperre.
+- **Ablauf:** Mit jeder anerkannten Karte bekommt der Agent vom Server Aussehen, Praxisname und eine Marke für diesen PC. Beim Abnehmen schreibt der Dienst
+  `sichtschutz.json` in den Datenordner; das Symbol-Programm (läuft als angemeldeter Benutzer) zeigt das Fenster. Das Fenster schickt Anmeldename, Passwort
+  und Marke an `POST /agent/sichtschutz`; der Dienst erfährt das Ergebnis bei seiner nächsten Abfrage und räumt die Datei weg.
+- **Grenzen (wichtig):** Es ist ein Schutz vor Blicken und schnellem Zugriff, keine Sperre. Strg+Alt+Entf lässt Windows nicht abfangen; läuft das
+  Symbol-Programm nicht, erscheint keine Seite. Nach dem Aufheben mit Passwort liegt kein Sichtschutz, bis wieder eine Karte aufgelegt und abgenommen wird.
+  Nicht unter Windows geprüft.
 
 ## Offen
 
