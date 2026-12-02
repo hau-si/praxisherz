@@ -1,5 +1,16 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.124
+
+- **Karten: „Rechner sperren“ je PC und mit Verzögerung** (Wunsch des Nutzers, 02.12.2026). Einrichtung → Sicherheit → Karten: allgemein „Sperren erst nach …
+  Sekunden“ (0 = sofort, höchstens 600); in der Liste „PCs mit Kartenleser“ je PC „Wie oben / Sperren / Nicht sperren“ und eine eigene Verzögerung
+  (`Karten::platzRegel|platzSpeichern|sperrRegel`, Einstellungen `karte.verzoegerung`, `karte.platz.<id>`, Aktion `platz-regel`). Die Spalte „Gilt“ zeigt, was am PC wirkt.
+- Abgemeldet wird in Praxisherz weiterhin sofort beim Abnehmen; die Verzögerung betrifft nur den Sperrbildschirm. Legt in dieser Zeit die nächste Person ihre
+  Karte auf und wird sie anerkannt, sperrt der Rechner nicht (Wechsel am Empfang). Andere Programme auf dem Bildschirm bleiben bis zum Sperren sichtbar.
+- **Praxisherz-Agent 2.5.1:** Antwort des Servers mit `sperren_nach` (Sekunden); der Agent merkt das Sperren vor und führt es nach der Frist aus (`karte.go`,
+  `sperrenWennFaellig`), nimmt höchstens 600 Sekunden an und vergisst die Vormerkung, wenn die Kartenanmeldung ausgeschaltet wird.
+- Nur mit Tests geprüft (nachgebaute Karte und nachgebauter Leser); nicht mit echter Karte, echtem Leser oder unter Windows.
+
 ## 0.22.0-beta.123
 
 - **Anmelden mit Mitarbeiterkarte** (Wunsch des Nutzers, 02.12.2026; Beschreibung `docs/KARTENANMELDUNG.md`): Karte auf den Leser am PC legen = angemeldet,

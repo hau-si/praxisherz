@@ -17,6 +17,7 @@ namespace Kienzle\Core;
 final class Karten {
     public const COOKIE = 'ph_leser';
     public const FRISCH = 90;            // Sekunden ohne Lebenszeichen des Agents, bis eine aufliegende Karte nicht mehr zählt
+    public const VERZOEGERUNG_MAX = 600; // Sekunden: längste Zeit zwischen Abnehmen und Sperren
     public const ANLERN_FRIST = 180;     // so lange wartet „Karte anlernen“ auf die Karte
     public const PASSWORT = ['taeglich' => 'Einmal am Tag zusätzlich das Passwort', 'nie' => 'Die Karte allein genügt', 'immer' => 'Immer Karte und Passwort'];
     private const VORGANG_FRIST = 30;
@@ -38,8 +39,36 @@ final class Karten {
         return isset(self::PASSWORT[$p]) ? $p : 'taeglich';
     }
 
-    public function speichern(bool $an, bool $sperren, string $passwort): void {
+    /** Sekunden zwischen Abnehmen der Karte und Sperren des Rechners (Vorgabe für alle PCs). In dieser Zeit kann die nächste Person ihre Karte auflegen. */
+    public function verzoegerung(): int { return max(0, min(self::VERZOEGERUNG_MAX, (int)($this->db->setting('karte.verzoegerung') ?? 0))); }
+
+    /** Eigene Einstellung eines PCs: sperren '' (wie allgemein) | 'ja' | 'nein', verzoegerung null (wie allgemein) oder Sekunden. @return array{sperren:string, verzoegerung:?int} */
+    public function platzRegel(string $platz): array {
+        $d = json_decode((string)$this->db->setting('karte.platz.' . $platz), true);
+        $s = is_array($d) && in_array($d['sperren'] ?? '', ['ja', 'nein'], true) ? $d['sperren'] : '';
+        $v = is_array($d) && is_int($d['verzoegerung'] ?? null) ? max(0, min(self::VERZOEGERUNG_MAX, $d['verzoegerung'])) : null;
+        return ['sperren' => $s, 'verzoegerung' => $v];
+    }
+
+    public function platzSpeichern(string $platz, string $sperren, string $verzoegerung): void {
+        if (!$this->db->one('SELECT id FROM arbeitsplaetze WHERE id=?', [$platz])) throw new Problem('Arbeitsplatz nicht gefunden.', 404);
+        if (!in_array($sperren, ['', 'ja', 'nein'], true)) throw new Problem('Unbekannte Auswahl beim Sperren.', 422);
+        $verzoegerung = trim($verzoegerung);
+        if ($verzoegerung !== '' && (!ctype_digit($verzoegerung) || (int)$verzoegerung > self::VERZOEGERUNG_MAX)) throw new Problem('Verzögerung: 0 bis ' . self::VERZOEGERUNG_MAX . ' Sekunden (leer = wie allgemein).', 422);
+        if ($sperren === '' && $verzoegerung === '') { $this->db->query('DELETE FROM settings WHERE key=?', ['karte.platz.' . $platz]); return; }
+        $this->db->store('karte.platz.' . $platz, (string)json_encode(['sperren' => $sperren, 'verzoegerung' => $verzoegerung === '' ? null : (int)$verzoegerung]));
+    }
+
+    /** Was für diesen PC gilt. @return array{0:bool,1:int} sperren, Sekunden Verzögerung */
+    public function sperrRegel(string $platz): array {
+        $r = $this->platzRegel($platz);
+        return [$r['sperren'] === '' ? $this->sperren() : $r['sperren'] === 'ja', $r['verzoegerung'] ?? $this->verzoegerung()];
+    }
+
+    public function speichern(bool $an, bool $sperren, string $passwort, int $verzoegerung = 0): void {
         if (!isset(self::PASSWORT[$passwort])) throw new Problem('Unbekannte Auswahl beim Passwort.', 422);
+        if ($verzoegerung < 0 || $verzoegerung > self::VERZOEGERUNG_MAX) throw new Problem('Verzögerung: 0 bis ' . self::VERZOEGERUNG_MAX . ' Sekunden.', 422);
+        $this->db->store('karte.verzoegerung', (string)$verzoegerung);
         $this->db->store('karte.an', $an ? '1' : '0');
         $this->db->store('karte.sperren', $sperren ? '1' : '0');
         $this->db->store('karte.passwort', $passwort);
@@ -221,7 +250,8 @@ final class Karten {
             $this->db->query('UPDATE karten SET zuletzt=?, zuletzt_platz=? WHERE id=?', [$jetzt, $platz['id'], $z['karte']]);
         });
         $name = (string)($wer['display'] !== '' ? $wer['display'] : $wer['login']);
-        return $this->ende($id, $z, $platz, true, $name, ['sperren' => $this->sperren(), '_protokoll' => ['karte-aufgelegt', $wer['login'] . ' an ' . $platz['name']]]);
+        [$sperren, $nach] = $this->sperrRegel((string)$platz['id']);
+        return $this->ende($id, $z, $platz, true, $name, ['sperren' => $sperren, 'sperren_nach' => $nach, '_protokoll' => ['karte-aufgelegt', $wer['login'] . ' an ' . $platz['name']]]);
     }
 
     /**

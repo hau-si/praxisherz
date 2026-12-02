@@ -8,6 +8,9 @@ nachgebautem Leser in den Tests).
 - Karte auf den Leser am PC legen: Die Person ist in Praxisherz angemeldet.
 - Karte abnehmen: Die Person ist abgemeldet; offene Seiten wechseln innerhalb von etwa drei Sekunden zur Anmeldung. Auf Wunsch sperrt der Agent den
   Rechner (Windows-Sperrbildschirm). Entsperrt wird wie gewohnt (PIN oder Passwort des Windows-Kontos); mit der Karte geht das nicht.
+  Das Sperren ist je PC einstellbar (wie allgemein / sperren / nicht sperren) und auf Wunsch verzögert (0 bis 600 Sekunden): Abgemeldet wird sofort,
+  gesperrt erst nach der Frist – und gar nicht, wenn vorher die nächste Person ihre Karte auflegt. Bis dahin bleiben andere Programme (z. B. T2med) sichtbar;
+  am Empfang mit Patienten in Sichtweite deshalb kurz halten.
 - Je nach Einstellung verlangt Praxisherz zusätzlich das Passwort: einmal am Tag (Vorgabe), nie oder immer.
 
 ## Was man braucht
