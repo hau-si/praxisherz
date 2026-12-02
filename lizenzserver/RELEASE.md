@@ -1,5 +1,10 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.13
+
+- Fehlerbehebung: Lizenzen, Abos, Tarife, Partner und Protokoll nutzen eine gemeinsame Datenbankverbindung (`Lizenzen::verbindung`). Getrennte Verbindungen zur selben Datei
+  sperrten sich gelegentlich gegenseitig („database is locked“, aufgefallen im Test auf GitHub). Nicht auf dem Webspace geprüft.
+
 ## 0.1.0-beta.12
 
 - **Adminpanel mit Reitern** (Wunsch des Nutzers): Lizenzen | Tarife | Empfehlungen und Partner | Zahlungen | Einstellungen | Protokoll, Abmelden oben rechts.

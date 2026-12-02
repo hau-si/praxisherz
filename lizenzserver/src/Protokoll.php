@@ -10,8 +10,7 @@ final class Protokoll {
     private \PDO $db;
 
     public function __construct(string $datei) {
-        $this->db = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
-        $this->db->exec('PRAGMA busy_timeout=5000;');
+        $this->db = Lizenzen::verbindung($datei);
         $this->db->exec('CREATE TABLE IF NOT EXISTS protokoll (id INTEGER PRIMARY KEY, zeit INTEGER NOT NULL, wer TEXT NOT NULL, text TEXT NOT NULL)');
     }
 

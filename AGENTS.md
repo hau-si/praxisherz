@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 28.11.2026)
 
-**Stand:** Basis 0.22.0-beta.118 (Agent 2.4.6), Fragebogen (`fragebogen`) 0.1.0-beta.9, Briefkasten 0.1.0-beta.3, Lizenzserver 0.1.0-beta.12, Kasse (`kasse`) 2.3.4-beta.82, Terminzettel 1.3.0-beta.33, Signatur 0.1.0-beta.64, Telefon 0.1.0-beta.55, Fax 0.1.0-beta.32, QM (`qm`) 0.1.0-beta.11, Aufgaben (`tasks`) 0.1.0-beta.15, Homepage (`homepage`) 0.1.0-beta.17, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.118 (Agent 2.4.6), Fragebogen (`fragebogen`) 0.1.0-beta.9, Briefkasten 0.1.0-beta.3, Lizenzserver 0.1.0-beta.13, Kasse (`kasse`) 2.3.4-beta.82, Terminzettel 1.3.0-beta.33, Signatur 0.1.0-beta.64, Telefon 0.1.0-beta.55, Fax 0.1.0-beta.32, QM (`qm`) 0.1.0-beta.11, Aufgaben (`tasks`) 0.1.0-beta.15, Homepage (`homepage`) 0.1.0-beta.17, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
