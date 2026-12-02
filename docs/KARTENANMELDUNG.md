@@ -1,0 +1,85 @@
+# Anmelden mit Mitarbeiterkarte
+
+Stand: Basis 0.22.0-beta.123, Agent 2.5.0. **Nicht mit echter Karte, echtem Leser oder unter Windows geprüft** (nur mit nachgebauter Karte und
+nachgebautem Leser in den Tests).
+
+## Was es tut
+
+- Karte auf den Leser am PC legen: Die Person ist in Praxisherz angemeldet.
+- Karte abnehmen: Die Person ist abgemeldet; offene Seiten wechseln innerhalb von etwa drei Sekunden zur Anmeldung. Auf Wunsch sperrt der Agent den
+  Rechner (Windows-Sperrbildschirm). Entsperrt wird wie gewohnt (PIN oder Passwort des Windows-Kontos); mit der Karte geht das nicht.
+- Je nach Einstellung verlangt Praxisherz zusätzlich das Passwort: einmal am Tag (Vorgabe), nie oder immer.
+
+## Was man braucht
+
+| Teil | Empfehlung |
+|---|---|
+| Kartenleser je PC | USB, kontaktlos, PC/SC (z. B. ACS ACR1252U, Identiv uTrust 3700 F) |
+| Karte je Person | MIFARE DESFire EV2 oder EV3 (2K genügt), neu und unbeschrieben |
+| Am PC | Praxisherz-Agent ab 2.5.0 unter Windows |
+
+Nicht geeignet: 125-kHz-Karten und MIFARE Classic (lassen sich kopieren), Karten mit zufälliger Kennung („Random ID“).
+
+## Einrichten
+
+1. Einrichtung → Sicherheit → Karten: „Anmeldung mit Karte einschalten“, Sperren und Passwort wählen, speichern.
+2. An jedem PC mit Leser einmal als Admin anmelden und dort „Diesen Browser verbinden“ wählen (PC in der Liste auswählen).
+3. „Karte anlernen“: Person und PC wählen, „Anlernen“, dann die neue Karte auf den Leser legen. Fertig, wenn die Karte in der Liste steht.
+4. Karte abnehmen und zum Anmelden neu auflegen.
+
+Karte verloren: in der Liste entfernen. Sie meldet dann niemanden mehr an.
+
+## Wie es sicher ist
+
+- Die Karte wird bei jedem Auflegen vom **Server** geprüft (gegenseitige Prüfung mit AES-128, DESFire-Befehl 0xAA). Der Agent am PC reicht nur
+  Befehle und Antworten durch (`POST /agent/karte`); am PC liegt kein Schlüssel. Eine kopierte Kartennummer genügt nicht.
+- Jede Karte hat einen eigenen Schlüssel: berechnet aus dem Hauptschlüssel der Praxis (verschlüsselt in den Einstellungen der Basis) und der
+  Kartennummer. In der Datenbank stehen weder Kartennummern (nur ein Prüfwert) noch Kartenschlüssel. Der Hauptschlüssel ist Teil der Sicherung.
+- Welcher Browser an welchem Leser steht, legt ein Admin fest (Cookie `ph_leser`, zufällig, auf dem Server nur als SHA-256). Andere Geräte im Netz
+  werden nicht angemeldet, auch wenn irgendwo eine Karte aufliegt.
+- Sitzungen einer Karte enden beim Abnehmen, beim Ausschalten der Funktion und wenn sich der Agent 90 Sekunden nicht meldet.
+- Konten mit Admin-Rechten: mindestens einmal am Tag die volle Anmeldung (Passwort und Code oder Passkey). Nach einer Kartenanmeldung verlangen
+  Einstellungen und heikle Aktionen zusätzlich Passwort (und Code).
+- Kontaktkarten im selben Leser (z. B. ein Praxisausweis) fasst Praxisherz nicht an: Nur kontaktlose Karten bekommen Befehle.
+- Protokoll: `karte-ok`, `karte-aufgelegt`, `karte-abgenommen`, `karte-abgelehnt`, `karte-angelernt`, `karte-entfernt`.
+
+## Technik in Kürze
+
+- Server: `core/php/Desfire.php` (Rechenwege), `core/php/Karten.php` (Anlernen, Prüfen, aufliegende Karte, Browser, Einstellungen),
+  `Auth::loginWithCard`, Prüfung der Bindung in `Auth::session`, Seiten in `Web.php` (`kartenBody`, `kartenAction`, `kartenAnmeldung`).
+- Agent: `core/client/starter/karte.go` (Wächter, alle 0,5 s), `karte_windows.go` (PC/SC über `winscard.dll`, Sperren über
+  `WTSDisconnectSession`). Lebenszeichen `karte` in `/agent/abholen`; Sollzustand `karte.an`.
+- Anlernen: Anwendung `PHZ` (50 48 5A) mit einem AES-Schlüssel anlegen, mit dem Auslieferungsschlüssel prüfen, eigenen Schlüssel schreiben
+  (0xC4), zur Kontrolle damit erneut prüfen.
+
+## Offen
+
+- **Kartenleser unter macOS und Linux:** Der Agent wird ohne Systembibliotheken gebaut; PC/SC braucht dort eine eigene Fassung.
+- **Windows per Karte entsperren:** geht mit einem gemeinsamen lokalen Windows-Konto nicht ohne Zusatzsoftware oder Domäne.
+- **Terminalserver:** Der Leser muss am PC des Agents hängen; Sitzungen über Remotedesktop sind nicht bedacht.
+
+## Plan: Anmeldung in T2med mit der Karte (nicht gebaut)
+
+Ziel: Liegt die Karte auf, soll auch T2med mit dem passenden Benutzer arbeiten. Ist diese Person dort schon angemeldet, geschieht nichts; sonst
+wird der Benutzerwechsel angestoßen.
+
+Was feststeht:
+
+- Die dokumentierte FHIR-Schnittstelle von T2med kennt weder „wer ist am Client angemeldet“ noch „Benutzer wechseln“. Nach der Vorgabe von T2med
+  nutzt Praxisherz nur dokumentierte Funktionen.
+- Praxisherz kennt am PC bisher nur die GDT-Übergabe (Akte öffnen) und die Aufrufe aus der Funktionsleiste.
+
+Schritte:
+
+1. **Zuordnung:** Je Konto in Praxisherz das T2med-Benutzerkürzel hinterlegen (Benutzer und Gruppen). Braucht keinen Zugriff auf T2med.
+2. **Anfrage an T2med** (API@t2med.de): Gibt es einen unterstützten Weg, (a) den am Client angemeldeten Benutzer zu erfahren und (b) den
+   Benutzerwechsel von außen anzustoßen – etwa als Startparameter, Aufrufadresse oder GDT-Satz? Gibt es eine Anmeldung über einen fremden
+   Anmeldedienst (OpenID Connect; Praxisherz ist bereits Anbieter, Einrichtung → Dienste)?
+3. **Je nach Antwort:**
+   - *Aufruf oder Parameter vorhanden:* Der Agent stößt nach dem Auflegen den Wechsel an (neue Auftragsart neben `gdt`), T2med fragt selbst
+     nach dem Passwort. Kein T2med-Passwort in Praxisherz.
+   - *Anmeldung über OpenID Connect möglich:* T2med meldet über Praxisherz an; die Karte gilt dann für beide.
+   - *Nichts davon:* Praxisherz zeigt nach dem Auflegen nur einen Hinweis („In T2med ist vielleicht noch jemand anderes angemeldet“). Ein
+     Fernsteuern der T2med-Oberfläche (Tastatureingaben, gespeichertes Passwort am PC) wird **nicht** gebaut: unsicher und ohne Zusage von T2med.
+4. **Abnehmen der Karte:** Der gesperrte Windows-Bildschirm schützt auch T2med. Ein Abmelden in T2med selbst nur, wenn T2med dafür einen
+   Weg nennt.

@@ -881,3 +881,9 @@ button[aria-busy="true"]::after, .button[aria-busy="true"]::after { content: "";
 /* Einheitlicher Leerzustand (Paket 3): ein ruhiger Kasten mit Satz, auf Wunsch Symbol und Knopf (KienzleModul::leer). */
 p.leerstand { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 10px 0; padding: 18px 16px; border: 1px dashed #cfd8d4; border-radius: 12px; background: #fafcfb; text-align: center; }
 p.leerstand svg.ico { width: 22px; height: 22px; color: #8aa39b; }
+
+/* Anmeldung mit Mitarbeiterkarte: Kasten auf der Anmeldeseite, Tabellen der Kartenverwaltung */
+.karte-box { display: flex; align-items: center; gap: 14px; border-left: 4px solid var(--teal); }
+.karte-box svg.ico { flex: 0 0 34px; width: 34px; height: 34px; color: var(--teal); }
+.karte-box p { margin: 4px 0; }
+.tabelle-rahmen { position: relative; overflow-x: auto; }
