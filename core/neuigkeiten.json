@@ -1,4 +1,5 @@
 [
+  {"version": "0.22.0-beta.110", "punkte": [{"titel": "Fragebogen: drucken oder am Pad zeigen mit einem Klick", "text": "„QR-Code drucken“ legt die Einladung an und druckt den Bon sofort auf dem Bondrucker. Mit „Am Pad zeigen“ erscheint der QR-Code auf dem Unterschriftenpad, und der Patient scannt ihn mit dem Handy. Erledigte Fragebögen lassen sich in der Liste archivieren.", "link": "/fragebogen/", "modul": "fragebogen"}]},
   {
     "version": "0.22.0-beta.109",
     "punkte": [

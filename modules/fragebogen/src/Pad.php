@@ -1,0 +1,41 @@
+<?php
+declare(strict_types=1);
+namespace KienzleFragebogen;
+
+/**
+ * QR-Code auf dem Unterschriftenpad des Moduls Signatur zeigen (Austauschordner fragebogen_signatur, docs/MODUL-SCHNITTSTELLE.md).
+ * Signatur meldet in pads.json, welche Pads eingerichtet sind (nur Namen); Fragebogen legt je Anzeige eine Datei
+ * pad-qr/<kennung>.json ab (Praxis, Titel, Link, QR-Matrix, Frist). Der Pad-Dienst der Signatur zeigt sie auf dem ersten freien
+ * Pad und löscht sie. Keine Patientendaten im Austauschordner – der Link selbst enthält keine.
+ */
+final class Pad {
+    public static string $austausch = '/var/spool/kienzle/austausch/fragebogen_signatur';
+    /** So lange darf ein Auftrag auf ein freies Pad warten (Sekunden). */
+    public const FRIST = 300;
+
+    /** @return list<string> Namen der eingerichteten Pads (leer = keine bzw. Signatur nicht installiert). */
+    public static function pads(): array {
+        $d = json_decode((string)@file_get_contents(self::$austausch . '/pads.json'), true);
+        if (!is_array($d) || !is_array($d['pads'] ?? null) || time() - (int)($d['zeit'] ?? 0) > 86400) return [];
+        return array_values(array_filter(array_map(static fn($p) => is_string($p) ? mb_substr($p, 0, 60) : '', $d['pads']), static fn($p) => $p !== ''));
+    }
+
+    public static function bereit(): bool { return self::pads() !== []; }
+
+    /** Auftrag ablegen; liefert die Kennung. */
+    public static function zeigen(array $e, string $praxis, ?int $jetzt = null): string {
+        if (!self::bereit()) throw new \InvalidArgumentException('Kein Unterschriftenpad eingerichtet (Modul Signatur → Einstellungen).');
+        $ordner = self::$austausch . '/pad-qr';
+        if (!is_dir($ordner) && !@mkdir($ordner, 0770) && !is_dir($ordner)) throw new \RuntimeException('Der Austauschordner mit der Signatur ist nicht beschreibbar.');
+        $link = Einladungen::link($e);
+        $matrix = array_map(static fn(array $z) => implode('', array_map(static fn($b) => $b ? '1' : '0', $z)), Qr::matrix($link));
+        $kennung = bin2hex(random_bytes(8));
+        $auftrag = ['format' => 'praxisherz-pad-qr', 'version' => 1, 'praxis' => mb_substr($praxis, 0, 80), 'titel' => mb_substr((string)$e['titel'], 0, 80),
+            'host' => (string)parse_url($link, PHP_URL_HOST), 'bis' => ($jetzt ?? time()) + self::FRIST, 'qr' => $matrix];
+        $tmp = $ordner . '/.' . $kennung . '.neu';
+        if (@file_put_contents($tmp, (string)json_encode($auftrag, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) === false) throw new \RuntimeException('Der Auftrag für das Pad ließ sich nicht ablegen.');
+        @chmod($tmp, 0660);
+        rename($tmp, $ordner . '/' . $kennung . '.json');
+        return $kennung;
+    }
+}

@@ -350,4 +350,24 @@ file_put_contents("$dir/ausgang/$job.ergebnis", json_encode(['stand' => 'fehler'
 $st = Einladungen::nachrichtenStand($k, Einladungen::eins($m['id']));
 check($st[0]['stand'] === 'fehler' && $st[0]['meldung'] === 'SMTP: Anmeldung abgelehnt', 'Fehler des Mailversands sichtbar');
 
+// ---- QR-Bon für den Bondrucker (ESC/POS) ---------------------------------------------------------------------------------------
+$bonE = Einladungen::eins($c['id']);
+check($bonE !== null, 'Einladung für den Bon');
+foreach ([58 => 384, 80 => 576] as $papier => $punkte) {
+    $bon = \KienzleFragebogen\Bon::daten($bonE, 'Praxis Dr. med. Erika Beispiel', $papier);
+    check(str_starts_with($bon, "\x1b\x40\x1b\x74\x13") && str_ends_with($bon, "\x1d\x56\x42\x00"), "Bon $papier mm: Anfang und Schnitt");
+    check(str_contains($bon, "f\x81llen") && !str_contains($bon, 'ü'), "Bon $papier mm: Umlaute in Codepage 858");
+    check(!str_contains($bon, $bonE['name']) && !str_contains($bon, $bonE['geburtsdatum']), "Bon $papier mm: keine Patientendaten");
+    $pos = strpos($bon, "\x1d\x76\x30\x00");
+    $b = unpack('vbreite/vhoehe', substr($bon, $pos + 4, 4));
+    check($pos !== false && $b['breite'] * 8 <= $punkte && $b['hoehe'] > 100 && strlen($bon) > $pos + 8 + $b['breite'] * $b['hoehe'], "Bon $papier mm: QR-Rasterbild passt");
+}
+// Druckauftrag über die Basis (lp als Ersatz): Rohdaten an die zugeordnete Warteschlange
+file_put_contents("$dir/drucker-status.json", json_encode(['warteschlangen' => [['name' => 'Bon1', 'description' => 'Bondrucker', 'state' => 'bereit']]]));
+$lpAufrufe = [];
+$kd = new KienzleModul('fragebogen', ['KIENZLE_DRUCKER' => rawurlencode(json_encode(['bon' => 'Bon1', 'bonbreite' => 80]))], "$dir/verbindungen", "$dir/schluessel", "$dir/drucker-status.json",
+    function (array $args, string $daten) use (&$lpAufrufe) { $lpAufrufe[] = [$args, $daten]; return ['code' => 0, 'output' => 'request id is Bon1-7 (1 file(s))']; });
+check($kd->drucken($kd->druckerRollen()['bon'], \KienzleFragebogen\Bon::daten($bonE, '', $kd->bonBreite()), 'Fragebogen QR', ['raw']) === 'Bon1-7', 'Druckauftrag angenommen');
+check(in_array('raw', $lpAufrufe[0][0], true) && in_array('Bon1', $lpAufrufe[0][0], true) && str_contains($lpAufrufe[0][1], "\x1d\x76\x30\x00"), 'roh an den Bondrucker');
+
 echo "Fragebogen: alle Tests bestanden\n";

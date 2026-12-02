@@ -237,6 +237,13 @@ Auf der Startseite fragt die Basis mit `?team=1`. Ein Modul darf dann zusätzlic
 - Nur Namen von Mitarbeitenden, **keine Patientendaten**. Die Basis legt diese Daten nicht im Browser ab.
 - Umgesetzt in Tasks (`Ansicht::teamKacheln`) und QM (`Dokumente::teamKacheln`).
 
+## Anzeige am Unterschriftenpad (Fragebogen → Signatur)
+
+Das Pad gehört dem Modul Signatur. Andere Module zeigen dort etwas nur über den Austauschordner `fragebogen_signatur`:
+Signatur schreibt `pads.json` (`{"pads": [Namen], "zeit"}`, nur eingerichtete Pads); das Modul legt `pad-qr/<16 Hex>.json` ab
+(`{"format": "praxisherz-pad-qr", "version": 1, "praxis", "titel", "host", "bis", "qr": [Zeilen aus 0/1]}`, erst unter Punktnamen, dann umbenennen, 0660).
+Der Pad-Dienst zeigt den QR-Code auf dem ersten freien Pad und löscht den Auftrag; keine Patientendaten im Auftrag.
+
 ## Patientenübergabe zwischen Modulen
 
 Ein Patient, der in einem Modul aus T2med geöffnet wurde (mit T2med-Kontext und Zugriffstoken), lässt sich an ein anderes Modul

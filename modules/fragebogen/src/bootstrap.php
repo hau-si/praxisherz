@@ -10,6 +10,9 @@ spl_autoload_register(static function (string $class): void {
 
 $daten = (string)getenv('KIENZLE_DATEN');
 if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $daten) && !str_contains($daten, '..')) KienzleFragebogen\Speicher::$data = $daten;
+// Austauschordner mit der Signatur (Pad); nur Hintergrunddienste und Tests setzen ihn, sonst gilt der feste Pfad.
+$austausch = (string)getenv('KIENZLE_AUSTAUSCH_SIGNATUR');
+if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) KienzleFragebogen\Pad::$austausch = $austausch;
 
 /** Webpfad des Moduls (von der Basis in KIENZLE_PFAD übergeben). */
 function fb_basis(): string {

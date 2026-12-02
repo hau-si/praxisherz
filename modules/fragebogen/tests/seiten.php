@@ -23,7 +23,7 @@ function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'mitar
         . ' $GLOBALS["fb_test_modul"] = new KienzleModul("fragebogen", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["fb_ort"] ?? ""); });'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $env = ['KIENZLE_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin'];
+    $env = ['KIENZLE_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin', 'KIENZLE_AUSTAUSCH_SIGNATUR' => "$dir/austausch"];
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
@@ -145,5 +145,44 @@ db($dir)->prepare("UPDATE einladungen SET status = 'ausgefuellt', ausgefuellt = 
 $o = aufruf($dir, '/fragebogen/?id=' . $e2['id'], 'lesen');
 check(str_contains($o, 'Ausgefüllt auf Türkisch') && str_contains($o, 'Freitexte übersetzen') && str_contains($o, 'Akteneintrag für T2med (Vorschau, Kürzel ANAM)')
     && str_contains($o, 'BMI') && str_contains($o, 'Übergewicht') && str_contains($o, 'name="kontakt_telefon"') && str_contains($o, 'name="akte" value="1" checked'), 'Ansicht mit Übersetzen, Rechenfeld, Akte und Kontakt');
+
+// Archiv: aus der Liste nehmen und zurückholen (Recht „lesen“)
+$o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'archivieren', 'id' => $e2['id'], 'reiter' => 'ausgefuellt']));
+check(str_contains(ort($o), 'reiter=archiv') && str_contains(ort($o), 'ok=archiviert') && (int)db($dir)->query("SELECT archiviert FROM einladungen WHERE id = '" . $e2['id'] . "'")->fetchColumn() === 1, 'archiviert');
+$o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt', 'lesen');
+check(!str_contains($o, '?reiter=ausgefuellt&amp;id=' . $e2['id']) && str_contains($o, '>Archiv'), 'archiviert: nicht mehr unter „Ausgefüllt“');
+$o = aufruf($dir, '/fragebogen/?reiter=archiv', 'lesen');
+check(str_contains($o, 'reiter=archiv&amp;id=' . $e2['id']) && str_contains($o, 'Aus dem Archiv zurückholen') && !str_contains($o, 'data-loeschen="Fragebogen von'), 'Archiv-Reiter; ohne Recht „loeschen“ kein Mülleimer');
+check(str_contains(aufruf($dir, '/fragebogen/?reiter=archiv', 'lesen,loeschen'), 'data-loeschen="Fragebogen von Max Mustermann löschen?"'), 'Mülleimer mit Recht „loeschen“');
+check(!str_contains(aufruf($dir, '/fragebogen/?reiter=archiv', 'einladen'), '>Archiv<'), 'Archiv nur mit „lesen“');
+$o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'zurueckholen', 'id' => $e2['id']]));
+check(str_contains(ort($o), 'reiter=ausgefuellt') && (int)db($dir)->query("SELECT archiviert FROM einladungen WHERE id = '" . $e2['id'] . "'")->fetchColumn() === 0, 'zurückgeholt');
+// Löschen nur mit eigenem Recht
+$o = aufruf($dir, '/fragebogen/', 'lesen,einladen', 'mitarbeiter', $post(['aktion' => 'loeschen', 'id' => $e2['id']]));
+check(str_contains(urldecode(ort($o)), 'Recht') && (int)db($dir)->query("SELECT COUNT(*) FROM einladungen WHERE id = '" . $e2['id'] . "'")->fetchColumn() === 1, 'Löschen ohne Recht „loeschen“');
+$o = aufruf($dir, '/fragebogen/', 'lesen,loeschen', 'mitarbeiter', $post(['aktion' => 'loeschen', 'id' => $e2['id']]));
+check(str_contains(ort($o), 'ok=weg') && (int)db($dir)->query("SELECT COUNT(*) FROM einladungen WHERE id = '" . $e2['id'] . "'")->fetchColumn() === 0, 'gelöscht mit Recht „loeschen“');
+
+// Direkt drucken bzw. am Pad zeigen (offene Einladung)
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$bogen, 'name' => 'Moritz Probe', 'geburtsdatum' => '1980-02-03', 'weg' => 'qr']));
+$e3 = db($dir)->query("SELECT * FROM einladungen WHERE name = 'Moritz Probe'")->fetch();
+db($dir)->prepare("UPDATE einladungen SET status = 'offen' WHERE id = ?")->execute([$e3['id']]);
+$o = aufruf($dir, '/fragebogen/?id=' . $e3['id'], 'einladen');
+check(str_contains($o, 'Kein Bondrucker zugeordnet') && str_contains($o, 'Kein Unterschriftenpad eingerichtet'), 'ohne Bondrucker und Pad: Knöpfe gesperrt');
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'senden', 'id' => $e3['id'], 'weg' => 'druck']));
+check(str_contains(urldecode(ort($o)), 'Kein Bondrucker zugeordnet'), 'Drucken ohne Bondrucker');
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'senden', 'id' => $e3['id'], 'weg' => 'druck']), ['KIENZLE_DRUCKER' => rawurlencode(json_encode(['bon' => 'Bon1']))]);
+check(str_contains(urldecode(ort($o)), 'Bon1') && str_contains(urldecode(ort($o)), 'nicht eingerichtet'), 'Bondrucker zugeordnet, aber unbekannt: klare Meldung');
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'senden', 'id' => $e3['id'], 'weg' => 'pad']));
+check(str_contains(urldecode(ort($o)), 'Kein Unterschriftenpad'), 'Pad ohne Signatur');
+mkdir("$dir/austausch", 0770);
+file_put_contents("$dir/austausch/pads.json", json_encode(['pads' => ['Empfang'], 'zeit' => time()]));
+check(!str_contains(aufruf($dir, '/fragebogen/?id=' . $e3['id'], 'einladen'), 'Kein Unterschriftenpad eingerichtet'), 'mit Pad: Knopf frei');
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'senden', 'id' => $e3['id'], 'weg' => 'pad']));
+$auftraege = glob("$dir/austausch/pad-qr/*.json");
+check(str_contains(ort($o), 'ok=pad') && count($auftraege) === 1 && preg_match('#/[0-9a-f]{16}\.json$#', $auftraege[0]) === 1, 'Auftrag für das Pad abgelegt');
+$a = json_decode(file_get_contents($auftraege[0]), true);
+check($a['format'] === 'praxisherz-pad-qr' && $a['titel'] !== '' && count($a['qr']) >= 21 && strlen($a['qr'][0]) === count($a['qr']) && !str_contains(json_encode($a), 'Moritz') && !str_contains(json_encode($a), '1980'), 'Auftrag ohne Patientendaten');
+check(str_contains((string)db($dir)->query("SELECT wege FROM einladungen WHERE id = '" . $e3['id'] . "'")->fetchColumn(), 'pad'), 'Weg „Pad“ gemerkt');
 
 echo "Fragebogen-Seiten: alle Tests bestanden\n";
