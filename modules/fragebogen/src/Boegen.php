@@ -113,6 +113,10 @@ final class Boegen {
                 foreach (['min', 'max'] as $g) if (is_numeric($b[$g] ?? null) && ($b[$g] ?? '') !== '') $n[$g] = (float)$b[$g] == (int)$b[$g] ? (int)$b[$g] : (float)$b[$g];
                 $e = self::text($b['einheit'] ?? '', 20);
                 if ($e !== '') $n['einheit'] = $e;
+                // Bedeutung für T2med (Vorbereitung): Körpergröße in cm bzw. Gewicht in kg; später als Messwert übertragbar.
+                $t2 = (string)($b['t2med'] ?? '');
+                if ($t2 !== '' && !isset(self::T2MED[$t2])) throw new \InvalidArgumentException($nr . ': Unbekannte Angabe „In T2med als“.');
+                if ($t2 !== '') $n['t2med'] = $t2;
             }
             $wenn = $b['wenn'] ?? null;
             if (is_array($wenn) && (string)($wenn['id'] ?? '') !== '') {
@@ -322,11 +326,34 @@ final class Boegen {
     }
 
     /** Was der Briefkasten bekommt: ohne Rechenfelder, Akte-Angaben und Bedingungen nach Geschlecht/Alter (schon angewandt). */
+    /** Zahl-Fragen mit fester Bedeutung für T2med (Vorbereitung: T2med hat dafür noch keine dokumentierte Schnittstelle). */
+    public const T2MED = ['groesse' => ['Körpergröße', 'cm'], 'gewicht' => ['Gewicht', 'kg']];
+
+    /**
+     * Körpergröße (cm) und Gewicht (kg) aus den Antworten: Fragen mit „In T2med als“, sonst die Felder eines BMI-Rechenfelds.
+     * Größe in Metern (unter 3) wird in cm umgerechnet. @return array{groesse?:float,gewicht?:float}
+     */
+    public static function messwerte(array $bogen, array $antworten): array {
+        $zuordnung = [];
+        foreach ($bogen['bausteine'] ?? [] as $b) {
+            if (($b['typ'] ?? '') === 'zahl' && isset($b['t2med'])) $zuordnung[$b['t2med']] ??= $b['id'];
+            if (($b['typ'] ?? '') === 'ergebnis' && ($b['rechnung'] ?? '') === 'bmi') foreach (['groesse', 'gewicht'] as $f) if (isset($b[$f])) $zuordnung[$f] ??= $b[$f];
+        }
+        $o = [];
+        foreach ($zuordnung as $art => $id) {
+            $w = self::zahl($antworten[$id] ?? null);
+            if ($w === null || $w <= 0) continue;
+            if ($art === 'groesse' && $w < 3) $w *= 100;
+            $o[$art] = round($w, 1);
+        }
+        return $o;
+    }
+
     public static function fuerBriefkasten(array $bogen): array {
         $aus = [];
         foreach ($bogen['bausteine'] as $b) {
             if ($b['typ'] === 'ergebnis') continue;
-            unset($b['kurz'], $b['akte'], $b['nur']);
+            unset($b['kurz'], $b['akte'], $b['nur'], $b['t2med']);
             if (isset($b['optionen'])) $b['optionen'] = array_map(static fn($o) => ['text' => $o['text']], $b['optionen']);
             $aus[] = $b;
         }
@@ -398,8 +425,11 @@ final class Boegen {
         $antworten = (array)($inhalt['antworten'] ?? []);
         $uebersetzt = (array)($inhalt['uebersetzt'] ?? []);
         $teile = [];
+        $mess = self::messwerte($bogen, $antworten);
         foreach ($bogen['bausteine'] as $b) {
             if (in_array($b['typ'], ['info', 'ergebnis', 'unterschrift'], true) || !($b['akte'] ?? true) || !array_key_exists($b['id'], $antworten)) continue;
+            // Größe und Gewicht immer gleich benannt und in cm/kg (damit sie später als Messwert nach T2med passen).
+            if (isset($b['t2med'], $mess[$b['t2med']])) { $teile[] = self::T2MED[$b['t2med']][0] . ': ' . str_replace('.', ',', (string)$mess[$b['t2med']]) . ' ' . self::T2MED[$b['t2med']][1]; continue; }
             $t = self::antwortKurz($b, $antworten[$b['id']]);
             if (isset($uebersetzt[$b['id']]) && is_string($uebersetzt[$b['id']])) $t .= ' [Übersetzung: ' . $uebersetzt[$b['id']] . ']';
             $teile[] = ($b['kurz'] ?? $b['frage']) . ': ' . str_replace("\n", ' / ', $t);

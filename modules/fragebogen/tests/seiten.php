@@ -144,7 +144,7 @@ db($dir)->prepare("UPDATE einladungen SET status = 'ausgefuellt', ausgefuellt = 
     $fk->verschluesseln(json_encode(['antworten' => ['grund' => 'Sırt ağrısı', 'med' => 'nein', 'all' => 'nein', 'groesse' => '180', 'gewicht' => '81', 'handy' => '+49 171 9999999'], 'sprache' => 'tr', 'geburtsdatum' => '1970-04-01']), 'antworten'), $e2['id']]);
 $o = aufruf($dir, '/fragebogen/?id=' . $e2['id'], 'lesen');
 check(str_contains($o, 'Ausgefüllt auf Türkisch') && str_contains($o, 'Freitexte übersetzen') && str_contains($o, 'Akteneintrag für T2med (Vorschau, Kürzel ANAM)')
-    && str_contains($o, 'BMI') && str_contains($o, 'Übergewicht') && str_contains($o, 'name="kontakt_telefon"') && str_contains($o, 'name="akte" value="1" checked'), 'Ansicht mit Übersetzen, Rechenfeld, Akte und Kontakt');
+    && str_contains($o, 'BMI') && str_contains($o, 'Übergewicht') && str_contains($o, 'Für T2med vorgemerkt: Körpergröße 180 cm, Gewicht 81 kg') && str_contains($o, 'name="kontakt_telefon"') && str_contains($o, 'name="akte" value="1" checked'), 'Ansicht mit Übersetzen, Rechenfeld, Akte und Kontakt');
 
 // Archiv: aus der Liste nehmen und zurückholen (Recht „lesen“)
 $o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'archivieren', 'id' => $e2['id'], 'reiter' => 'ausgefuellt']));

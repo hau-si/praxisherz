@@ -103,6 +103,8 @@ final class View {
             foreach (self::SUCHE_BASIS as $e) $einst[] = $e;
         } elseif (in_array('zeiten', (array)($nav['basis'] ?? []), true)) {
             $seiten[] = ['Öffnungszeiten', '/verwaltung/zeiten', 'Praxis', 'urlaub feiertage vertretung'];
+        } elseif (isset($nav['basis'])) {
+            $seiten[] = ['Urlaube', '/verwaltung/zeiten?ansicht=urlaube', 'Praxis', 'urlaub schließung vertretung'];
         }
         return (string)json_encode(['seiten' => $seiten, 'einstellungen' => $einst, 'vorgaenge' => $vorg], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP);
     }
@@ -339,6 +341,9 @@ final class View {
         elseif (in_array('zeiten', (array)($nav['basis'] ?? []), true)) {
             // Ohne Basis-Admin: nur die Seiten der Basis, für die ein Recht besteht (z. B. MFA: Öffnungszeiten).
             $menu .= '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>' . $link('/verwaltung/zeiten', 'Öffnungszeiten') . '</details>';
+        } elseif (isset($nav['basis'])) {
+            // Alle Angemeldeten sehen wenigstens die Urlaube (nur lesen; Wunsch des Nutzers).
+            $menu .= '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>' . $link('/verwaltung/zeiten?ansicht=urlaube', 'Urlaube') . '</details>';
         }
         $menu .= '</nav>';
         $restart = '';

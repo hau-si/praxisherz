@@ -307,7 +307,12 @@ final class Web {
 
     private function zeiten(Request $r, bool $get, ?string $fehler = null, ?array $eingabe = null): Response {
         $uid = (int)$this->session['user_id'];
-        if (!in_array('zeiten', $this->users->basisRechte($uid), true)) throw new Problem('Für die Öffnungszeiten fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
+        if (!in_array('zeiten', $this->users->basisRechte($uid), true)) {
+            // Ohne Recht: nur die Liste der Urlaube ansehen (alle Angemeldeten), nichts ändern.
+            if (!$get || $r->get('ansicht', 20) !== 'urlaube') throw new Problem('Für die Öffnungszeiten fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
+            $seite = new ZeitenSeite(new Zeiten($this->db), (string)$this->session['csrf']);
+            return Response::html(V::page('Urlaube', $seite->urlaubeSeite(true), $this->nav(), $this->config->practice, 'Praxis', ['werkzeuge' => ' ']));
+        }
         $z = new Zeiten($this->db);
         if (!$get && $fehler === null) {
             $aktion = $r->field('aktion', 30);
@@ -941,7 +946,7 @@ final class Web {
             $meta[$p . '/'] = $id;
         }
         // sitzung: Sekunden bis zur Abmeldung ohne Aktion (0 = gemerktes Gerät), für die Warnung in core.js.
-        $out = ['apps' => $apps, 'ids' => $meta, 'admin' => $admin, 'login' => $login, 'sitzung' => $sitzung, 'ton' => $this->tonAn($uid)];
+        $out = ['apps' => $apps, 'ids' => $meta, 'admin' => $admin, 'login' => $login, 'sitzung' => $sitzung, 'ton' => $this->tonAn($uid), 'basis' => $this->users->basisRechte($uid)];
         // Module, die melden, was ansteht (`[web] hinweise`): core.js setzt ihre Zähler in die Seitenleiste.
         $out['hinweise'] = array_keys(array_filter($meta, fn($id) => $this->modules->wantsHints($id)));
         if ($admin) {

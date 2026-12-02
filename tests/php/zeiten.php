@@ -131,6 +131,11 @@ function test_seite_und_recht(): void {
     // Recht einzeln entziehen
     $env->users->setBasisRechte($cid, []);
     check($m->get('/verwaltung/zeiten')->status === 403, 'ohne Recht erreichbar');
+    // Ohne Recht: Urlaube nur ansehen (Wunsch des Nutzers), Menüpunkt „Urlaube“ statt „Öffnungszeiten“
+    $nur = $m->get('/verwaltung/zeiten?ansicht=urlaube');
+    check($nur->status === 200 && str_contains($nur->body, 'Weihnachtsurlaub') && !str_contains($nur->body, '?e=') && str_contains($nur->body, 'href="/verwaltung/zeiten?ansicht=urlaube"')
+        && !str_contains($nur->body, 'href="/verwaltung/zeiten"') && !str_contains($nur->body, '>Schließung</a>'), 'Urlaube ohne Recht nur lesen');
+    check($m->post('/verwaltung/zeiten?ansicht=urlaube', ['aktion' => 'ereignis-loeschen', 'id' => 'x'])->status === 403, 'ohne Recht nichts ändern');
     // Admin: Matrix zeigt das Basis-Recht, Speichern übernimmt es
     [$admin] = admin_browser($env);
     $admin->web = fn() => $admin->defaultWeb(null, null, $c);
