@@ -327,6 +327,12 @@ final class Ansicht {
                 . ($s['ok'] ? '' : ' – ' . self::h((string)$s['meldung']))
                 . ((int)($s['zuletzt_neu'] ?? 0) > 0 ? ' · letzte neue Anfrage ' . self::h(date('d.m.Y, H:i', (int)$s['zuletzt_neu'])) . ' Uhr' : '') . '</p>';
         }
+        $weg = Anfragen::verworfen();
+        if ($weg) {
+            $gruende = array_count_values(array_column($weg, 'grund'));
+            $o .= '<p class="hp-klein">Verworfen in den letzten 30 Tagen: <b>' . count($weg) . '</b> (' . self::h(implode(', ', array_map(static fn($g, $n) => $n . '× ' . $g, array_keys($gruende), $gruende)))
+                . '; zuletzt ' . self::h(date('d.m.Y, H:i', (int)end($weg)['zeit'])) . ' Uhr). Anfragen mit fehlerhaften Angaben werden nicht verworfen, sondern kommen im Telefon mit dem Hinweis „Bitte prüfen“ an.</p>';
+        }
         return $o . '</section>';
     }
     // ---- Öffnungszeiten-Karte und Bereitschaftsdienst (Entwurf A, Karte aus Entwurf B) ---------------------------------

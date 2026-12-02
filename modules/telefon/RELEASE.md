@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.53
+
+- Anliegen von der Homepage mit fehlerhaften Angaben zeigen oben den Hinweis „Achtung – Bitte prüfen: …“ (Feld `pruefen`, Homepage 0.1.0-beta.14).
+
 ## 0.1.0-beta.52
 
 - **Stundenweise Schließung** (Basis 0.22.0-beta.101): Für Schließungen mit Stunden legt der Abgleich je Tag und Zeitraum eine eigene Sonderansage an, die nur in diesen

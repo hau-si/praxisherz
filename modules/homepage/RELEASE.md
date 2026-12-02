@@ -1,5 +1,13 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.14
+
+- **Keine Online-Anfrage geht mehr unbemerkt verloren** (Wunsch des Nutzers): Anfragen mit fehlerhaften Angaben (Name mit Ziffern, Geburtsdatum ungültig, Telefonnummer,
+  kein Medikament, Abgabe fehlt, zu lang …) werden nicht mehr verworfen, sondern kommen im Telefon an, mit dem Feld `pruefen` („Bitte prüfen: …“). Verworfen wird nur noch,
+  was sicher kein Anliegen ist (fehlende Einwilligung, unbekannte Art, unlesbar, mehr als zwei Links). Diese Fälle merkt sich das Modul ohne Inhalt (Zeit und Grund,
+  30 Tage, `Anfragen::verworfen`) und zeigt sie unter Einrichtung → Online-Anfrage.
+- Mit Tests geprüft; nicht mit echtem WordPress.
+
 ## 0.1.0-beta.13
 
 - **Stundenweise Schließung** (Basis 0.22.0-beta.101): Ist die Praxis nur einige Stunden geschlossen, zeigt die Öffnungszeiten-Karte an diesen Tagen die verbleibenden

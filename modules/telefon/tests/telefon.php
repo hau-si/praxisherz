@@ -141,7 +141,7 @@ check(Vorgaenge::einsammeln() === 0 && file_get_contents("$dir/austausch-hp/tele
 $hpId = '20261130_071200_web-0a1b2c3d';
 $roh = json_encode(['typ' => 'rezeptbestellung', 'received_at' => '2026-11-30T07:12:00+01:00', 'payload' => ['quelle' => 'homepage', 'vorname' => 'Max', 'nachname' => 'Mustermann',
     'geburtsdatum' => '01.02.1960', 'telefon' => '0123 456789', 'medikamente' => "Ramipril 5 mg – N3\nMetformin 1000 mg – N3", 'abgabe' => 'E-Rezept auf die Versichertenkarte',
-    '_kienzlefon' => ['erstellt_am' => '2026-11-30T07:12:00+01:00']]]);
+    'pruefen' => 'Bitte prüfen: Geburtsdatum ungültig.', '_kienzlefon' => ['erstellt_am' => '2026-11-30T07:12:00+01:00']]]);
 $sk = random_bytes(32);
 $iv = random_bytes(12);
 openssl_public_encrypt($sk, $ek, openssl_pkey_get_public((string)file_get_contents($pub)), OPENSSL_PKCS1_OAEP_PADDING);
@@ -154,7 +154,8 @@ $hp = array_values(array_filter($l, fn($v) => $v['id'] === $hpId));
 check(count($hp) === 1 && ($hp[0]['daten']['nachname'] ?? '') === 'Mustermann' && Vorgaenge::typText($hp[0]) === 'Homepage · Rezept' && glob("$dir/austausch-hp/anfragen/*") === []
     && decoct(fileperms("$dir/daten/kienzlefon/vorgaenge/$hpId.json.enc") & 0777) === '600', 'Anfrage von der Homepage übernommen: ' . json_encode($hp));
 $html = $alle($hp, 'neu', $k->csrf());
-check(str_contains($html, 'Homepage · Rezept') && str_contains($html, 'Metformin 1000 mg') && str_contains($html, 'E-Rezept auf die Versichertenkarte') && !str_contains($html, 'Anruf von'), 'Anfrage auf der Seite');
+check(str_contains($html, 'Homepage · Rezept') && str_contains($html, 'Metformin 1000 mg') && str_contains($html, 'E-Rezept auf die Versichertenkarte') && !str_contains($html, 'Anruf von')
+    && str_contains($html, '<dd class="tf-pruefen">Bitte prüfen: Geburtsdatum ungültig.</dd>'), 'Anfrage auf der Seite (mit Hinweis „Bitte prüfen“)');
 $falsch = $paket;
 $falsch['tag'] = base64_encode(random_bytes(16));
 try {
