@@ -41,7 +41,7 @@ class Symbole(unittest.TestCase):
 
     def test_sammlung_fuer_skripte_ist_aktuell(self):
         self.assertEqual((ROOT / 'core/public/assets/symbole.svg').read_text(), self.php('echo Kienzle\\Core\\Symbole::sammlung();'),
-                         'core/public/assets/symbole.svg neu erzeugen: php -r \'require "core/php/bootstrap.php"; file_put_contents("core/public/assets/symbole.svg", Kienzle\\Core\\Symbole::sammlung());\'')
+                         'core/public/assets/symbole.svg neu erzeugen (Befehl in docs/MODUL-GESTALTUNG.md, Abschnitt Symbole)')
 
     def test_tabelle_ist_vollstaendig_und_sauber(self):
         text = (ROOT / 'core/php/Symbole.php').read_text()
