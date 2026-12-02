@@ -2726,7 +2726,10 @@ final class Web {
         $reconnect = $connected && !$pending;
         $lead = !$mail ? '' : ($gmail && !$connected ? '<p class="error">Gmail: ' . V::h((string)($mail['absender'] ?? '')) . ' – noch nicht angemeldet</p>'
             : '<div class="status-ok">' . ($gmail ? 'Mit Google verbunden: ' . V::h((string)($mail['absender'] ?? '')) : 'SMTP-Server: ' . V::h((string)($mail['host'] ?? '')) . ' (' . V::h((string)($mail['absender'] ?? '')) . ')') . '</div>');
-        $body .= '<section><h2>E-Mail-Versand</h2>' . $lead
+        $versand = $this->con()->versandFehler();
+        $fehlerZeile = fn(string $art) => isset($versand[$art]) ? '<p class="error">' . ($art === 'mail' ? 'E-Mails' : 'SMS') . ' der Module werden nicht verschickt'
+            . ($versand[$art]['seit'] ? ' (seit ' . V::h(V::date($versand[$art]['seit'])) . ')' : '') . ': ' . V::h($versand[$art]['meldung']) . '</p>' : '';
+        $body .= '<section><h2>E-Mail-Versand</h2>' . $fehlerZeile('mail') . $lead
             . '<details class="fold"' . (!$gmail ? ' open' : '') . '><summary><h3>SMTP-Server (eigener Mailserver, z. B. Praxis-Domain)' . ($mail && !$gmail ? ' <span class="tag ok">✓ eingerichtet</span>' : ' <span class="tag opt">nicht eingerichtet</span>') . '</h3></summary>'
             . 'form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('mail')
             . V::input('host', 'SMTP-Server', 'text', (string)($mail['host'] ?? ''), 'placeholder="smtp.example.org"')
@@ -2767,7 +2770,7 @@ final class Web {
             . '</section>' . $this->googleAbschnitt($st);
         // SMS
         $sms = $st['sms'] ?? [];
-        $body .= '<section><h2>SMS (seven.io)</h2><p class="muted">Für Einmalcodes als Ersatz bei der Admin-Anmeldung und später für Nachrichten der kienzlefon-App. Schlüssel unter seven.io → Entwickler → API-Schlüssel anlegen.</p>'
+        $body .= '<section><h2>SMS (seven.io)</h2>' . $fehlerZeile('sms') . '<p class="muted">Für Einmalcodes als Ersatz bei der Admin-Anmeldung und später für Nachrichten der kienzlefon-App. Schlüssel unter seven.io → Entwickler → API-Schlüssel anlegen.</p>'
             . '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('sms')
             . $this->tipInput('api_key', 'API-Schlüssel von seven.io', 'Bei seven.io unter Entwickler → API-Schlüssel → „API-Key anlegen“: Label z. B. „Praxisherz“, Umgebung Live (Sandbox verschickt nichts), Gültig bis Unbegrenzt, Zugriff auf Subaccounts aus. Berechtigungen nur „sms“ (Versand) und „balance“ (Schlüssel prüfen); alle anderen aus.', 'password', '', 'autocomplete="new-password" placeholder="' . V::h($set((bool)($sms['schluessel_gesetzt'] ?? false))) . '"')
             . $this->tipInput('absender', 'Absendername (optional, höchstens 11 Zeichen)', 'Erscheint beim Empfänger als Absender, z. B. „Praxis“. Nur Buchstaben und Ziffern, keine Leerzeichen; leer = Standard von seven.io.', 'text', (string)($sms['absender'] ?? ''), 'maxlength="16" placeholder="Praxis"')

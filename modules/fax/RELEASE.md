@@ -1,5 +1,10 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.29
+
+- **Rückmeldung zur E-Mail bei Faxeingang** (Wunsch des Nutzers): Einstellungen → Benachrichtigung zeigt, ob die letzte E-Mail verschickt wurde, noch wartet oder scheiterte (mit Grund, z. B. abgelaufene Google-Anmeldung). Scheiterte sie, bekommen Admins einen roten Hinweis im Überblick und an „Fax“ in der Seitenleiste. Braucht Basis 0.22.0-beta.109 (ältere Basis: nichts ändert sich).
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.28
 
 - **Text im Fax markierbar** (Wunsch des Nutzers): Die Texterkennung legt die erkannte Schrift jetzt unsichtbar über die Seiten (durchsuchbare PDF). Das Fax sieht unverändert aus; Text lässt sich markieren, kopieren und mit Strg+F suchen. Ein Lauf je Seite liefert Text und Textebene (Tesseract `textonly_pdf`), qpdf legt sie über das Fax (`Fax::textebeneEinfuegen`); hat die PDF schon Text, kommt keine zweite Ebene dazu. Gilt für neu empfangene Faxe.

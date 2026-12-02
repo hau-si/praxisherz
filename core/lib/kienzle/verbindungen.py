@@ -580,6 +580,11 @@ def _google_post(url: str, data: bytes, headers: dict) -> dict:
             err = {}
         fehler = err.get('error')
         why = err.get('error_description') or (fehler if isinstance(fehler, str) else '') or (fehler.get('message') if isinstance(fehler, dict) else '') or ''
+        if fehler == 'invalid_grant':
+            # Dauer-Token abgelaufen oder widerrufen; im Teststatus der Google-App nach 7 Tagen (Google Auth Platform → Zielgruppe).
+            raise Fehler('Die Anmeldung bei Google ist abgelaufen oder wurde widerrufen. Bitte unter Einrichtung → Verbindungen neu mit Google verbinden. '
+                         'Läuft sie nach einer Woche wieder ab, steht die App bei Google noch auf „Test“: Google Auth Platform → Zielgruppe → '
+                         '„App veröffentlichen“.') from None
         raise Fehler(f'Google lehnt ab (HTTP {e.code})' + (f': {CONTROL.sub(" ", str(why))[:160]}' if why else '') + '.') from None
     except (OSError, ValueError) as e:
         raise Fehler(f'Google nicht erreichbar: {str(e)[:100]}') from None

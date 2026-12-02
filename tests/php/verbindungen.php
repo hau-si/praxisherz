@@ -134,16 +134,44 @@ function test_nachrichten(): void {
     $job = $k->smsSenden('+491701234567', 'Ihr Rezept liegt bereit.');
     check(json_decode((string)file_get_contents("$dir/ausgang/$job.json"), true) === ['art' => 'sms', 'an' => '+491701234567', 'text' => 'Ihr Rezept liegt bereit.'], 'SMS-Auftrag');
     check(decoct(fileperms("$dir/ausgang/$job.json") & 0777) === '640' && !glob("$dir/ausgang/.*.neu"), 'Rechte oder halbfertiger Auftrag');
-    check($k->nachricht($job)['stand'] === 'wartet', 'wartet');
+    check($k->nachricht($job) === ['stand' => 'wartet', 'meldung' => 'Wird verschickt …'], 'wartet');
+    touch("$dir/ausgang/$job.json", time() - 300);
+    check(str_contains($k->nachricht($job)['meldung'], 'klappt gerade nicht'), 'wartet lange: Versand scheitert');
+    $k->nachrichtMerken("$dir/letzte.json", $job);
+    check($k->nachrichtGemerkt("$dir/letzte.json")['stand'] === 'wartet' && $k->nachrichtGemerkt("$dir/fehlt.json") === null, 'gemerkt: wartet');
+    $k->nachrichtMerken("$dir/letzte.json", '', 'E-Mail ist in der Basis nicht eingerichtet.');
+    $g = $k->nachrichtGemerkt("$dir/letzte.json");
+    check($g['stand'] === 'fehler' && $g['meldung'] === 'E-Mail ist in der Basis nicht eingerichtet.' && $g['zeit'] >= time() - 5 && (fileperms("$dir/letzte.json") & 0777) === 0600, 'gemerkt: Fehler');
+    $k->nachrichtMerken("$dir/letzte.json", $job);
     unlink("$dir/ausgang/$job.json");
     file_put_contents("$dir/ausgang/$job.ergebnis", json_encode(['stand' => 'gesendet', 'meldung' => 'SMS verschickt.', 'zeit' => 1]));
     check($k->nachricht($job) === ['stand' => 'gesendet', 'meldung' => 'SMS verschickt.'], 'Ergebnis');
+    check(array_intersect_key($k->nachrichtGemerkt("$dir/letzte.json"), ['stand' => 1, 'meldung' => 1]) === ['stand' => 'gesendet', 'meldung' => 'SMS verschickt.'], 'gemerkt: gesendet');
     check($k->nachricht('../x')['stand'] === 'unbekannt', 'Pfad im Auftrag');
     foreach ([fn() => $k->smsSenden('0170123', 'x'), fn() => $k->smsSenden('+491701234567', str_repeat('x', 321)), fn() => $k->mailSenden('keine', 'a', 'b')] as $f) {
         try { $f(); throw new LogicException('ungültig angenommen'); } catch (InvalidArgumentException) {}
     }
     try { $k->mailSenden('fax@example.org', 'Neues Fax', 'Text'); throw new LogicException('Mail ohne Zugang angenommen'); } catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'E-Mail ist in der Basis nicht eingerichtet'), 'Meldung'); }
     try { (new KienzleModul('fax', ['X' => '1'], $dir, $dir))->smsSenden('+491701234567', 'x'); throw new LogicException('ohne Verbindung angenommen'); } catch (RuntimeException) {}
+}
+
+// Scheitert der Versand für die Module (z. B. abgelaufene Google-Anmeldung), sieht man es sofort: rot unter Verbindungen und im Überblick.
+function test_versand_fehler(): void {
+    [$env, $c] = con_env(['mail' => ['art' => 'gmail', 'client_id' => '1234567890-abc.apps.googleusercontent.com', 'absender' => 'praxis@gmail.example', 'secret_gesetzt' => true, 'verbunden' => true]]);
+    check($c->versandFehler() === [], 'ohne Stand-Datei kein Fehler');
+    file_put_contents(Connections::$nachrichtenStand, json_encode(['mail' => ['ok' => false, 'meldung' => 'Die Anmeldung bei Google ist abgelaufen <b>.', 'seit' => 1764000000, 'zeit' => time()],
+        'sms' => ['ok' => true, 'meldung' => '', 'seit' => 0, 'zeit' => time()]]));
+    check(array_keys($c->versandFehler()) === ['mail'] && $c->versandFehler()['mail']['seit'] === 1764000000, 'nur Fehlschläge');
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $v = $b->get('/verwaltung/verbindungen?v=mail')->body;
+    check(str_contains($v, 'E-Mails der Module werden nicht verschickt (seit ') && str_contains($v, 'abgelaufen &lt;b&gt;.'), 'Fehler unter E-Mail-Versand');
+    check(str_contains($b->get('/verwaltung/verbindungen')->body, 'verb-kachel fehler" href="/verwaltung/verbindungen?v=mail"'), 'Kachel rot');
+    $o = new \Kienzle\Core\Overview($env->db, $env->users, $env->modules, null, null, $c);
+    $p = array_values(array_filter($o->core(), fn($i) => str_starts_with($i['title'], 'Versand von E-Mail und SMS')));
+    check(count($p) === 1 && $p[0]['state'] === 'error' && $p[0]['link'] === '/verwaltung/verbindungen?v=mail', 'Punkt im Überblick');
+    file_put_contents(Connections::$nachrichtenStand, json_encode(['mail' => ['ok' => true, 'meldung' => '', 'seit' => 0, 'zeit' => time()]]));
+    check(!array_filter($o->core(), fn($i) => str_starts_with($i['title'], 'Versand von E-Mail')), 'nach Erfolg kein Punkt');
 }
 
 function test_letterxpress(): void {

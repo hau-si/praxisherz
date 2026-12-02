@@ -206,6 +206,17 @@ final class Ansicht {
         return $o . '</table></section>';
     }
 
+    /** Ob die letzte E-Mail bei Faxeingang rausging (Stand aus dem Nachrichten-Ausgang der Basis). */
+    public static function meldenZeile(?array $m): string {
+        if (!$m || $m['stand'] === 'unbekannt') return '';
+        $wann = $m['zeit'] ? ' (' . date('d.m.Y H:i', (int)$m['zeit']) . ')' : '';
+        return match ($m['stand']) {
+            'gesendet' => '<p class="muted">Letzte Benachrichtigung' . $wann . ': verschickt.</p>',
+            'wartet' => '<p class="fx-hinweis">Letzte Benachrichtigung' . $wann . ': ' . fx_h($m['meldung']) . '</p>',
+            default => '<p class="fehler">Letzte Benachrichtigung' . $wann . ' nicht verschickt: ' . fx_h($m['meldung']) . '</p>',
+        };
+    }
+
     private static function grund(string $g): string {
         return match (true) {
             $g === 'cancelled' => 'abgebrochen', str_contains($g, 'max attempts') => 'zu viele Versuche', str_starts_with($g, 'BUSY') => 'besetzt',
@@ -331,6 +342,7 @@ final class Ansicht {
         $o .= '<section class="card"><h2>Benachrichtigung bei Faxeingang</h2><p class="muted">Bei neuen Faxen eine kurze E-Mail an diese Adressen schicken (höchstens fünf, durch Komma getrennt; leer = aus). '
             . 'Die E-Mail nennt nur Anzahl und Seiten, nie Absender oder Inhalt, und geht über die E-Mail-Verbindung der Basis.</p>'
             . ($bereit ? '' : '<p class="fx-hinweis">Dafür muss unter Einrichtung → Verbindungen → E-Mail-Versand eingerichtet sein.</p>')
+            . self::meldenZeile($d['melden'] ?? null)
             . '<form method="post" class="fx-form fx-schmal">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="benachrichtigung-speichern">'
             . '<label>E-Mail-Adressen<input name="mail_eingang" maxlength="400" value="' . fx_h(implode(', ', $e['mail_eingang'])) . '" placeholder="empfang@example.org"></label>'
             . '<button class="primary" type="submit">Speichern</button></form></section>';

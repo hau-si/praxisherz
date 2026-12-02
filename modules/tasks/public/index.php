@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTasks\{Ansicht, Aufgaben, Bestellung, Geraete, Muster, Notizen};
+use KienzleTasks\{Ansicht, Aufgaben, Bestellung, Geraete, Muster, Notizen, Speicher};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -64,6 +64,7 @@ try {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if ($methode !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
+        if ($r['listen'] && Aufgaben::meldeAdressen() && method_exists($k, 'nachrichtGemerkt')) Ansicht::$melden = $k->nachrichtGemerkt(Speicher::$data . '/melden-letzte.json');
         $antwort = ['hinweise' => Ansicht::hinweise($gruppen)];
         // Karte „Team heute“ der Startseite: nur auf Nachfrage und nur für die Praxisleitung (Recht „listen“).
         if (($_GET['team'] ?? '') === '1' && $r['listen']) $antwort['team'] = Ansicht::teamKacheln($personen);
@@ -177,13 +178,17 @@ try {
                         // Abweichung: Praxisleitung per E-Mail benachrichtigen (über die Basis, ohne Patientendaten). Ein Fehler dabei hält das Abhaken nicht auf.
                         $ok = 'abweichung';
                         $an = Aufgaben::meldeAdressen();
+                        // Ob die E-Mail rausging, merkt sich das Modul (Listen → Benachrichtigung, roter Hinweis für die Praxisleitung).
+                        $merken = static fn(string $job, string $fehler = '') => method_exists($k, 'nachrichtMerken') ? $k->nachrichtMerken(Speicher::$data . '/melden-letzte.json', $job, $fehler) : null;
+                        if ($an && !$k->nachrichtenBereit()['mail']) $merken('', 'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).');
                         if ($an && $k->nachrichtenBereit()['mail']) {
                             try {
                                 [$betreff, $text] = Aufgaben::abweichungMail($erg, Ansicht::zielText($erg['aufgabe'], array_column(Aufgaben::plaetze(), 'name', 'id'), array_column(Aufgaben::funktionen(), 'name', 'id')), $wer, $k->praxis()['name']);
-                                $k->mailSenden($an, $betreff, $text);
+                                $merken($k->mailSenden($an, $betreff, $text));
                                 $ok = 'abweichung-mail';
                             } catch (Throwable $e) {
                                 error_log('tasks abweichung: ' . get_class($e));
+                                $merken('', $e->getMessage());
                             }
                         }
                     }
@@ -307,6 +312,7 @@ try {
     Ansicht::$offen = (int)($_GET['offen'] ?? 0);
     Ansicht::$wertVor = is_string($_GET['wert'] ?? null) ? mb_substr($_GET['wert'], 0, 12) : '';
     Ansicht::$mailBereit = $rel === '/listen' && $k->nachrichtenBereit()['mail'];
+    if ($rel === '/listen' && method_exists($k, 'nachrichtGemerkt')) Ansicht::$melden = $k->nachrichtGemerkt(Speicher::$data . '/melden-letzte.json');
     $inhalt = match ($rel) {
         '/' => Ansicht::start($meldung, $gruppen),
         '/team' => Ansicht::team($meldung, $personen, $gruppen),
