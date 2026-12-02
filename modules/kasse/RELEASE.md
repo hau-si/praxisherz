@@ -1,5 +1,16 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.82
+
+- **Neu: Buchhaltung** (Wahl des Nutzers: Entwurf C mit den Monatskacheln aus B; Patientennamen standardmäßig aus, einstellbar). Unter Einstellungen → Buchhaltung (nur Admins):
+  - **DATEV-Datei:** am Ersten jedes Monats wird der Vormonat als Buchungsstapel (DATEV-Format EXTF 7.0, Windows-1252) erstellt und als ZIP mit den Rechnungs-PDFs bereitgestellt, auf Wunsch im Netzwerkspeicher abgelegt (Ordner `Buchhaltung/{jahr}`). Konten für SKR03/SKR04 mit Vorschlägen (Karte, bar, Überweisung, Erlöse steuerfrei/7 %/19 %), Berater- und Mandantennummer. Storno als Gegenbuchung. Jede Buchung steht in genau einer Datei; was später dazukommt, geht in einen Nachtrag. Gespeicherte Dateien bleiben unverändert herunterladbar.
+  - **Lexware Office:** jede Zahlung sofort als Beleg (Storno als Gutschrift), Sammelkontakt statt Patientenkontakt, auf Wunsch mit Rechnungs-PDF; bei Störungen bis zu 8 Versuche, Fehler erscheinen als Hinweis. „Erneut senden“ je Monat.
+  - **Monatskacheln** mit dem Stand je Monat (läuft, bereit, übertragen, Nachtrag), Knöpfe „DATEV-Datei jetzt erstellen“ und Herunterladen; Spalte „Buchhaltung“ in den Vorgängen.
+  - Erfasst wird erst ab dem Monat des Einschaltens; Zahlungen im Testmodus gehen nie an Lexware Office.
+  - Rechnungs-PDFs aus T2med bleiben höchstens 100 Tage, solange die Buchhaltung sie noch braucht.
+- Neuer Dienst `kienzle-kasse-buchhaltung.timer` (jede Minute, tut nichts, solange beides aus ist). Datenbank 26.
+- Mit Tests geprüft (auch ZIP und CSV-Aufbau, Lexware mit nachgestellter Schnittstelle). **Nicht geprüft:** Import der Datei in DATEV, echtes Lexware-Office-Konto (die Beschreibung der Schnittstelle war aus der Sitzung nicht erreichbar, der Aufbau folgt dem bekannten Stand), nicht auf der VM. Konten bitte mit der Steuerkanzlei abstimmen.
+
 ## 2.3.4-beta.81
 
 - Test `tests/cash.php` rechnet in der Zeitzone der Praxis (Europe/Berlin); am Monatsletzten kurz vor Mitternacht UTC schlug er sonst fehl. Keine Änderung am Programm.

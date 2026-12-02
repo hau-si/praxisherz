@@ -32,6 +32,7 @@ Version 2.3.4-beta.78 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
   der Faktor wird nach § 5 GOÄ errechnet. Leistungen mit „Unterschrift erforderlich“ führen per Knopf zur Signatur.
 - **Vorgänge:** Tag, Woche, Monat, Jahr mit Filtern, Abhaken in T2med, Storno (eigene Stornonummer), Excel-Liste für die Steuerberatung.
 - **Ablage:** Rechnungen als PDF in einen Ordner auf dem Netzwerkspeicher (z. B. `Rechnungen/{jahr}/{monat}`).
+- **Buchhaltung:** am Monatsersten automatisch eine DATEV-Datei (Buchungsstapel für die Steuerkanzlei, auf Wunsch im Netzwerkspeicher), Lexware Office bekommt jede Zahlung sofort als Beleg (mit PDF, wenn gewünscht). Monatskacheln zeigen den Stand; Patientennamen werden nur mitgeschickt, wenn es eingeschaltet ist.
 
 ## Was man braucht
 
@@ -54,7 +55,7 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 - **Rechnungseingang, Nachbearbeitung, Rechnungsvorlagen und Löschen von Rechnungen** (`inbox`)
 - **Rechnungen per Post (Letterxpress) senden** (`letter`)
 - **Leistungen und GOÄ-Positionen bearbeiten** (`catalog`)
-- **Excel-Export der Vorgänge** (`export`)
+- **Excel-Export der Vorgänge und DATEV-Dateien herunterladen** (`export`)
 - **Rechnungen stornieren** (`storno`)
 - **Monats- und Jahresansicht der Vorgänge** (`periods`)
 

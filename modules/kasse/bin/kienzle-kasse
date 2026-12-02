@@ -47,8 +47,19 @@ try {
             (new Database(Suite::$data))->migrate();
             foreach (ks_app()->signaturAblage($ordner) as $zeile) echo $zeile, "\n";
             exit(0);
+        case 'buchhaltung':
+            // DATEV-Datei am Monatsanfang, Zahlungen an Lexware Office (Dienst kienzle-kasse-buchhaltung, jede Minute). Ohne Einstellung sofort fertig.
+            if (!is_file(Suite::$data . '/payments.sqlite')) exit(0);
+            $app = ks_app();
+            $buch = $app->buchhaltung();
+            if (!$buch->datev() && !$buch->lexware()) exit(0);
+            $app->db->migrate();
+            $api = null;
+            if ($buch->lexware()) { try { $api = KienzleKasse\Lexware::ausConfig($app->config); } catch (KienzleKasse\LexwareFehler $e) { fwrite(STDERR, $e->getMessage() . "\n"); } }
+            foreach ($app->db->locked('buchhaltung-lauf', fn() => $buch->lauf(time(), $api)) as $zeile) echo $zeile, "\n";
+            exit(0);
         default:
-            fwrite(STDERR, "Aufruf: kienzle-kasse install|update|remove|busy|health|setup-overview|backup-snapshot|signatur-ablage\n");
+            fwrite(STDERR, "Aufruf: kienzle-kasse install|update|remove|busy|health|setup-overview|backup-snapshot|signatur-ablage|buchhaltung\n");
             exit(2);
     }
 } catch (\Throwable $e) {
