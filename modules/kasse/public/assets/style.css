@@ -132,3 +132,24 @@ svg.ico.gross { width: 30px; height: 30px; }
 .ks-frage .ks-frage-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 .ks-frage button.danger { background: #c0392b; color: #fff; border-color: #c0392b; }
 tr.ks-frage-zeile > td { padding: 0 8px; background: transparent; }
+/* Buchhaltung (Einstellungen, Entwurf C mit Monatskacheln aus B) */
+.bh .bh-kopf{display:flex;align-items:center;gap:10px}.bh .bh-kopf h2{margin:0}
+.bh-uebersicht{border:1px solid #dde7e3;border-radius:14px;padding:14px 16px;margin:12px 0 18px;background:#fbfcfb}
+.bh-monate{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:10px 0 14px}
+.bh-monat{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:10px 12px;border:1px solid #dde7e3;border-radius:12px;background:#fff;color:#203c43;min-height:0;font-weight:400}
+.bh-monat b{font-size:15px}.bh-monat.aktiv{border:2px solid var(--teal);background:#f3faf7}.bh-monat.leer{opacity:.55}
+.bh-detail h3{margin:6px 0 8px}.bh-zahlen{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.bh-zahlen div{flex:1;min-width:150px;background:#eef4f1;border-radius:12px;padding:10px 14px}.bh-zahlen b{display:block;font-size:18px}.bh-zahlen small{color:#5b6b66}
+.bh-stapel{list-style:none;margin:10px 0 0;padding:0}.bh-stapel li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-top:1px solid #edf0ee}
+.bh-stapel small,.bh-zeile small{display:block;color:#5b6b66;font-size:13px}
+.bh-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.bh-karte{border:1px solid #dde7e3;border-radius:14px;padding:14px 16px}.bh-karte-kopf{display:flex;justify-content:space-between;align-items:center}.bh-karte-kopf h3{margin:0}
+.bh-zeile{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:9px 0;border-top:1px solid #edf0ee}.bh-zeile:first-child{border-top:0}
+.bh-zeile>div{flex:1;min-width:0}.bh-zeile>select,.bh-zeile>input{max-width:300px;flex:0 1 300px}
+.bh-nummern{display:flex;gap:8px;flex:0 1 300px}.bh-nummern input{min-width:0}
+.bh-konten{max-width:820px}.bh-konten .bh-zeile>input{flex:0 1 160px}
+.bh-form h3{margin:22px 0 4px}
+@media (max-width:900px){.bh-grid{grid-template-columns:1fr}.bh-zeile{flex-wrap:wrap}.bh-zeile>select,.bh-zeile>input,.bh-nummern{flex:1 1 100%;max-width:none}}
+.bh-karte .bh-zeile{flex-direction:column;align-items:stretch;gap:6px}.bh-karte .bh-zeile>select,.bh-karte .bh-zeile>input,.bh-karte .bh-nummern{max-width:none;flex:1 1 auto}
+.bh-uebersicht>.bh-zeile>select{flex:0 0 110px;max-width:110px}
+.basket-line small.hw-hinweis{display:block}

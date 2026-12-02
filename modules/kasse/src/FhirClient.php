@@ -81,6 +81,7 @@ final class FhirClient {
         $services = json_decode($payment['services_json'], true, 32, JSON_THROW_ON_ERROR);
         $lines = array_map(static fn (array $s): string => (($s['goae_code'] ?? '') !== '' ? 'GOÄ ' . $s['goae_code'] . ', Faktor ' . str_replace('.', ',', $s['factor']) . ': ' : '') .
             $s['label'] . ' ' . Money::format($s['price_cents']) . (!empty($s['on_request']) ? ' (auf Verlangen)' : '') .
+            (($s['hoechstwert'] ?? '') !== '' ? ' (einzeln ' . Money::format((int)($s['einzeln_cents'] ?? 0)) . ', im Höchstwert ' . $s['hoechstwert'] . ')' : '') .
             (!empty($s['reason']) ? '; Begründung: ' . $s['reason'] : ''), $services);
         $kind = $payment['payment_method'] ?? 'card'; $cash = $kind === 'cash'; $transfer = $kind === 'transfer';
         $text = ($transfer ? 'Überweisung – ' : ($cash ? 'Barzahlung – ' : 'Kartenzahlung – ')) . Money::format($payment['amount_cents']) . "\n" . implode('; ', $lines) . "\n" .

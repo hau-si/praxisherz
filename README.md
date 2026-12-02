@@ -132,6 +132,8 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 
 ![Aufgaben-Bestellung](docs/screenshots/tasks-bestellung.png)
 
+![Aufgaben-Vorrat](docs/screenshots/tasks-vorrat.png)
+
 **Personal:** Je Person eine Akte mit Vertragsständen, Gehalt nach Tarif, Fortbildungen, Gesprächen und Dokumenten. Die Fristenliste zeigt, was ansteht; jede Person sieht unter „Mein Bereich“ nur ihre eigenen Daten.
 
 ![Personal-Team](docs/screenshots/personal-team.png)

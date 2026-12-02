@@ -15,7 +15,7 @@ try {
     check(count($rows) > 2700, 'Zu wenige Ziffern: ' . count($rows));
     check(count(array_unique(array_map(static fn($r) => strtolower($r[0]), $rows))) === count($rows), 'Ziffern doppelt');
     foreach ($rows as $r) {
-        check(count($r) === 7 && is_string($r[0]) && is_int($r[2]) && $r[2] > 0 && is_string($r[5]) && $r[5] !== '', 'Eintrag unvollständig: ' . json_encode($r, JSON_UNESCAPED_UNICODE));
+        check(count($r) === 8 && in_array($r[7], ['', 'H1', 'H2', 'H3', 'H4', '=H1', '=H2', '=H3', '=H4'], true) && is_string($r[0]) && is_int($r[2]) && $r[2] > 0 && is_string($r[5]) && $r[5] !== '', 'Eintrag unvollständig: ' . json_encode($r, JSON_UNESCAPED_UNICODE));
         check($r[3] === (int)round($r[2] * 5.82873), 'Einfachsatz falsch: ' . $r[0]);
         check(isset(ServiceCatalog::FEES[$r[4]]), 'Unbekannter Rahmen: ' . $r[0]);
     }
