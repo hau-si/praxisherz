@@ -23,7 +23,7 @@ shots = [
   ('personal-team', M+'/personal/team?id=1&reiter=vertrag', 1440, 1000), ('personal-fristen', M+'/personal/team?ansicht=fristen', 1280, 900), ('personal-start', M+'/personal/?als=carla', 1280, 900),
   ('fax-senden', M+'/fax/', 1280, 980), ('fax-eingang', M+'/fax/eingang', 1280, 560),
   ('telefon-vorgaenge', M+'/telefon/', 1280, 1000), ('telefon-statistik', M+'/telefon/statistik', 1280, 1130),
-  ('telefon-anlage', M+'/telefon/anlage', 1280, 860),
+  ('telefon-anlage', M+'/telefon/anlage', 1280, 860), ('telefon-einstellungen', M+'/telefon/einstellungen?b=rufnummern', 1280, 900),
   ('fragebogen-start', M+'/fragebogen/', 1440, 1000), ('fragebogen-editor', M+'/fragebogen/vorlagen?id=1', 1440, 1000),
   ('homepage-mitteilungen', M+'/homepage/', 1440, 900), ('homepage-oeffnungszeiten', M+'/homepage/oeffnungszeiten', 1440, 1100),
 ]
@@ -126,6 +126,7 @@ async def main():
             if name == 'kasse-ablage':
                 await pg.evaluate("document.querySelectorAll('details').forEach(d=>{if(d.querySelector('#s-invoice_export')||d.id==='s-invoice_export')d.open=true})")
                 await pg.evaluate("(()=>{const c=document.querySelector('#s-invoice_export input[type=checkbox]'); if(c&&!c.checked){c.click();}})()"); await pg.evaluate("(()=>{const s=document.querySelector('#s-invoice_export select[name=when]'); if(s){s.value='received'; s.dispatchEvent(new Event('change',{bubbles:true}));}})()"); await pg.wait_for_timeout(600)
+                await pg.evaluate("location.hash = 's-invoice_export'"); await pg.wait_for_timeout(300)
                 loc = pg.locator('#s-invoice_export'); await loc.scroll_into_view_if_needed(); await loc.screenshot(path=str(OUT / (name + '.png')))
             else:
                 await pg.screenshot(path=str(OUT / (name + '.png')), full_page=False)

@@ -43,11 +43,11 @@ img.fb-unterschrift { max-width: 260px; max-height: 110px; border: 1px solid var
 .fb-kachel { position: relative; display: block; border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; background: #fff; }
 .fb-kachel input { position: absolute; opacity: 0; pointer-events: none; }
 .fb-kachel b { display: block; font-size: 14px; }
-.fb-kachel small { color: #6c817b; }
+.fb-kachel small { color: #5c6e69; }
 .fb-kachel:has(input:checked) { border-color: #12695d; background: #e3f1ec; }
 .fb-kachel:has(input:focus-visible) { outline: 3px solid #12695d55; }
 .fb-patient-felder { border: 0; padding: 0; margin: 0 0 6px; }
-.fb-patient-felder legend small { font-weight: 400; color: #7b8f89; }
+.fb-patient-felder legend small { font-weight: 400; color: #5c6e69; }
 .fb-raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 12px; align-items: end; }
 .fb-raster label { display: block; font-weight: 600; }
 .fb-check { display: flex; gap: 8px; align-items: center; font-weight: 500; margin: 6px 0; }
@@ -59,13 +59,13 @@ ul.fb-vorlagen { list-style: none; margin: 0; padding: 0; }
 ul.fb-vorlagen li { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
 ul.fb-vorlagen li:first-child { border-top: 0; }
 ul.fb-vorlagen li > div { flex: 1; min-width: 0; }
-ul.fb-vorlagen small { display: block; color: #6c817b; }
+ul.fb-vorlagen small { display: block; color: #5c6e69; }
 ul.fb-vorlagen form { margin: 0; }
 ol.fb-bausteine { list-style: none; margin: 0; padding: 0; counter-reset: bs; }
 ol.fb-bausteine > li { counter-increment: bs; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0 0 8px; background: #fbfcfb; }
 ol.fb-bausteine > li.info { background: #f4f7fb; }
 .fb-bs-kopf { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.fb-bs-kopf::before { content: counter(bs) "."; font-weight: 700; color: #7b8f89; min-width: 22px; }
+.fb-bs-kopf::before { content: counter(bs) "."; font-weight: 700; color: #5c6e69; min-width: 22px; }
 .fb-bs-kopf select { width: auto; margin: 0; }
 .fb-bs-kopf .fb-bs-frage { flex: 1; min-width: 220px; margin: 0; }
 .fb-bs-kopf .ib { flex: none; }
@@ -97,7 +97,7 @@ ul.fb-sprachen li { display: flex; gap: 8px; align-items: center; border-top: 1p
 ul.fb-sprachen li b { min-width: 90px; }
 ul.fb-sprachen li form { margin: 0; }
 table.fb-sprachtabelle { width: 100%; border-collapse: collapse; font-size: 14px; }
-table.fb-sprachtabelle th { text-align: left; color: #7b8f89; font-size: 13px; padding: 4px 6px; }
+table.fb-sprachtabelle th { text-align: left; color: #5c6e69; font-size: 13px; padding: 4px 6px; }
 table.fb-sprachtabelle td { border-top: 1px solid var(--line); padding: 6px; vertical-align: top; width: 50%; }
 table.fb-sprachtabelle td input, table.fb-sprachtabelle td textarea { margin: 0; }
 table.fb-sprachtabelle tr.fb-opt td:first-child { padding-left: 22px; color: #4f625d; }
