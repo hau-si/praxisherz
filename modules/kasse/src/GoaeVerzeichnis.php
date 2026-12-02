@@ -22,7 +22,12 @@ final class GoaeVerzeichnis {
             $data = is_string($raw) ? json_decode($raw, true, 8) : null;
             foreach (is_array($data['eintraege'] ?? null) ? $data['eintraege'] : [] as $e) {
                 if (is_array($e) && count($e) >= 7) self::$eintraege[strtolower((string)$e[0])] = ['nummer' => (string)$e[0], 'abschnitt' => (string)$e[1],
-                    'punkte' => (int)$e[2], 'einfachsatz_cents' => (int)$e[3], 'rahmen' => (string)$e[4], 'text' => (string)$e[5], 'nur_einfach' => (bool)$e[6]];
+                    'punkte' => (int)$e[2], 'einfachsatz_cents' => (int)$e[3], 'rahmen' => (string)$e[4], 'text' => (string)$e[5], 'nur_einfach' => (bool)$e[6], 'hoechstwert' => (string)($e[7] ?? '')];
+            }
+            // Laborziffern mit Höchstwert-Kennung („3562.H1“) auch unter der Nummer allein finden („3562“).
+            foreach (self::$eintraege as $nummer => $e) {
+                $kurz = (string)preg_replace('/\.h[1-4]$/D', '', (string)$nummer);
+                if ($kurz !== $nummer && !isset(self::$eintraege[$kurz])) self::$eintraege[$kurz] = $e;
             }
         }
         return self::$eintraege[strtolower(str_replace(' ', '', trim($ziffer)))] ?? null;

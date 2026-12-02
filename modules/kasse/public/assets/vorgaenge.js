@@ -75,7 +75,7 @@ function kopfZeile() {
     b.onclick = () => { if (sortKey === th.dataset.key) sortDir = -sortDir; else { sortKey = th.dataset.key; sortDir = th.dataset.key === 'date' || th.dataset.key === 'invoice_cents' ? -1 : 1; } zeigen(); };
     th.replaceChildren(b);
   }
-  $('vg-th-post').hidden = !data.rights.letter; $('vg-th-storno').hidden = !data.rights.storno;
+  $('vg-th-post').hidden = !data.rights.letter; $('vg-th-storno').hidden = !data.rights.storno; $('vg-th-buch').hidden = !data.buchhaltung;
 }
 async function stornieren(r, zeile) {
   const hinweis = r.status === 'Überweisung offen' ? 'Es wurde noch nichts bezahlt; die offene Rechnung wird storniert.' : r.method === 'card' ? 'Die Kartenzahlung wird dabei NICHT automatisch erstattet (Rückzahlung am Terminal oder im SumUp-Konto).' : r.method === 'cash' ? 'Das Bargeld bitte dem Patienten zurückgeben.' : 'Eine Rückzahlung bitte selbst veranlassen.';
@@ -98,6 +98,14 @@ function sichtbar() {
   return sortieren(data.items).filter(r => (kind === 'alle' || (kind === 't2med') === (r.art === 'T2med')) && (pay === 'alle' || r.method === pay) && (status === 'alle' || gruppeStatus(r.status) === status)
     && q.every(t => (r.patient + ' ' + r.number).toLowerCase().includes(t)));
 }
+/** Stand der Buchhaltung je Zahlung: DATEV (in einer Datei) und Lexware Office (übertragen, wartet, Fehler). */
+function buchung(r) {
+  const td = el('td'), b = r.buchung, an = data.buchhaltung;
+  if (!b) return td;
+  if (an.datev) td.append(el('span', b.datev ? '✓ DATEV' : 'DATEV offen', b.datev ? 'tag ok' : 'muted small'), ' ');
+  if (an.lexware && b.lexware) td.append(el('span', b.lexware === 'ok' ? '✓ Lexware' : b.lexware === 'fehler' ? '! Lexware' : 'Lexware wartet', b.lexware === 'ok' ? 'tag ok' : b.lexware === 'fehler' ? 'tag err' : 'muted small'));
+  return td;
+}
 function zeigen() {
   chips($('vg-art'), ARTEN.filter(([id]) => data.rights.periods || (id !== 'monat' && id !== 'jahr')), art, id => { art = id; laden(); });
   chips($('vg-pay'), PAYS, pay, id => { pay = id; zeigen(); });
@@ -115,6 +123,7 @@ function zeigen() {
     const betrag = el('td', euro(r.invoice_cents), 'num');
     const ist = el('td'); if (r.art === 'T2med' && r.can_done) ist.append(el('span', r.done_date ? '✓ ' + r.done_date.split('-').reverse().join('.') : '–', r.done_date ? 'tag ok' : 'muted'));
     tr.append(c0, el('td', r.date.split('-').reverse().join('.') + ' ' + r.time), el('td', r.art, 'tag ' + (r.art === 'T2med' ? 'info' : 'ok')), el('td', r.number), el('td', r.patient || '–'), mitSymbol(el('td', ZAHLUNG[r.method] || ''), ZAHL_SYMBOL[r.method]), status_td, betrag, ist);
+    if (data.buchhaltung) tr.append(buchung(r));
     if (data.rights.letter) { const pk = el('td'); if (r.can_post) { const pb = el('button', 'Per Post senden', 'secondary small'); pb.type = 'button'; pb.setAttribute('aria-label', 'Rechnung ' + r.number + ' per Post senden'); pb.onclick = () => perPost(r, pb); pk.append(pb); } tr.append(pk); }
     if (data.rights.storno) { const sk = el('td'); if (r.can_storno) { const sb = el('button', 'Stornieren', 'secondary small'); sb.type = 'button'; sb.setAttribute('aria-label', 'Rechnung ' + r.number + ' stornieren'); sb.onclick = () => stornieren(r, sb.closest('tr')); sk.append(sb); } tr.append(sk); }
     body.append(tr);

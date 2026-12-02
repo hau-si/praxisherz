@@ -125,13 +125,13 @@ ol.tf-zeilen li > span:first-child { margin-right: auto; }
 .tf-bt { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 3px; }
 .tf-b { display: block; width: 100%; min-height: 2px; background: var(--teal); border-radius: 4px 4px 0 0; }
 .tf-bt.we .tf-b { background: #b9cfc9; }
-.tf-bz, .tf-bl { font-size: 11px; color: var(--muted); }
+.tf-bz, .tf-bl { font-size: 12px; color: var(--muted); }
 .tf-anliegen { width: 100%; border-collapse: collapse; }
 .tf-anliegen td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .tf-anliegen td:nth-child(2) { width: 55%; }
 .tf-rb { display: block; height: 10px; border-radius: 5px; background: var(--teal); }
 .tf-muster { border-collapse: separate; border-spacing: 3px; }
-.tf-muster th { font-size: 11px; color: var(--muted); font-weight: 600; padding: 0 4px; }
+.tf-muster th { font-size: 12px; color: var(--muted); font-weight: 600; padding: 0 4px; }
 .tf-muster td { width: 34px; height: 20px; border-radius: 4px; background: #eef4f2; }
 .tf-muster td.s1 { background: #cfe3df; } .tf-muster td.s2 { background: #8fbfb6; } .tf-muster td.s3 { background: #4f9a8f; } .tf-muster td.s4 { background: #0f6b5f; }
 .tf-schritte { margin: 8px 0 12px; padding-left: 22px; display: grid; gap: 4px; }

@@ -52,7 +52,7 @@ img.fb-unterschrift { max-width: 260px; max-height: 110px; border: 1px solid var
 .fb-raster label { display: block; font-weight: 600; }
 .fb-check { display: flex; gap: 8px; align-items: center; font-weight: 500; margin: 6px 0; }
 .fb-check input { width: auto; margin: 0; }
-p.klein, .klein { font-size: 12.5px; }
+p.klein, .klein { font-size: 13px; }
 .fb-werkzeuge { display: flex; gap: 8px; margin: 0 0 12px; flex-wrap: wrap; }
 .fb-import { cursor: pointer; }
 ul.fb-vorlagen { list-style: none; margin: 0; padding: 0; }
@@ -80,7 +80,7 @@ button.mit-icon .ico { width: 18px; height: 18px; flex: none; }
 .fb-aktionen .button, .fb-aktionen button { margin: 0; }
 /* Fragebogen 2: Rechenfelder, Übersetzung, Akteneintrag, Sprachfassungen, Editor */
 .fb-felder, .fb-nur { display: flex; flex-wrap: wrap; gap: 0 14px; align-items: center; border-top: 1px dashed var(--line); padding-top: 6px; margin-top: 4px; }
-.fb-felder-titel { width: 100%; font-size: 12.5px; font-weight: 650; color: #4f625d; }
+.fb-felder-titel { width: 100%; font-size: 13px; font-weight: 650; color: #4f625d; }
 .fb-nur .fb-felder-titel { width: auto; }
 input.fb-alter { width: 70px; margin: 0 0 0 6px; padding: 4px 6px; }
 small.fb-uebers { display: block; margin-top: 4px; font-weight: 500; color: #1b5f9c; }
@@ -97,15 +97,15 @@ ul.fb-sprachen li { display: flex; gap: 8px; align-items: center; border-top: 1p
 ul.fb-sprachen li b { min-width: 90px; }
 ul.fb-sprachen li form { margin: 0; }
 table.fb-sprachtabelle { width: 100%; border-collapse: collapse; font-size: 14px; }
-table.fb-sprachtabelle th { text-align: left; color: #7b8f89; font-size: 12.5px; padding: 4px 6px; }
+table.fb-sprachtabelle th { text-align: left; color: #7b8f89; font-size: 13px; padding: 4px 6px; }
 table.fb-sprachtabelle td { border-top: 1px solid var(--line); padding: 6px; vertical-align: top; width: 50%; }
 table.fb-sprachtabelle td input, table.fb-sprachtabelle td textarea { margin: 0; }
 table.fb-sprachtabelle tr.fb-opt td:first-child { padding-left: 22px; color: #4f625d; }
-ul.fb-nachrichten { list-style: none; margin: 0 0 10px; padding: 0; font-size: 13.5px; }
+ul.fb-nachrichten { list-style: none; margin: 0 0 10px; padding: 0; font-size: 14px; }
 ul.fb-nachrichten li { padding: 2px 0; }
 ul.fb-nachrichten small { color: #a12a1c; }
 details.fb-extra { margin-top: 6px; }
-details.fb-extra summary { cursor: pointer; font-size: 12.5px; font-weight: 650; color: #315f53; padding: 4px 0; }
+details.fb-extra summary { cursor: pointer; font-size: 13px; font-weight: 650; color: #315f53; padding: 4px 0; }
 .fb-nur input.fb-alter { width: 72px !important; min-width: 0; display: inline-block; }
 #fb-patient[hidden], .patient-karte[hidden] { display: none; }
 .fb-padstand { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 10px 0; padding: 10px 12px; background: #fff8e6; border-radius: 10px; }
