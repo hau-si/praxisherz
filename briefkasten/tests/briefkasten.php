@@ -48,10 +48,21 @@ check(!$bk->erlaubt('n', 0, 10, $jetzt) && $bk->erlaubt('n', 1, 10, $jetzt), 'Br
 check(strlen($bk->anschluss('192.0.2.10')) === 20 && $bk->anschluss('192.0.2.10') !== $bk->anschluss('192.0.2.11'), 'Anschluss nur als Prüfwert');
 
 // ---- Über den Webserver ----------------------------------------------------------------------------------------------------
-$port = random_int(20000, 45000);
-$server = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", dirname(__DIR__) . '/public/index.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $rohr, dirname(__DIR__) . '/public',
-    ['BRIEFKASTEN_DATEN' => "$dir/daten", 'BRIEFKASTEN_TEST' => '1', 'PATH' => '/usr/bin:/bin']);
-for ($i = 0; $i < 50; $i++) { if (@fsockopen('127.0.0.1', $port)) break; usleep(100000); }
+// Testserver auf einem freien Port: belegte Ports (Server endet sofort) oder fremde Dienste werden übersprungen; bis 15 s Anlauf (langsame CI).
+$server = null;
+for ($versuch = 0; $versuch < 5 && !$server; $versuch++) {
+    $port = random_int(20000, 45000);
+    if (@fsockopen('127.0.0.1', $port)) continue;   // schon belegt
+    $p = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", dirname(__DIR__) . '/public/index.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $rohr, dirname(__DIR__) . '/public',
+        ['BRIEFKASTEN_DATEN' => "$dir/daten", 'BRIEFKASTEN_TEST' => '1', 'PATH' => '/usr/bin:/bin']);
+    for ($i = 0; $i < 150; $i++) {
+        if (!proc_get_status($p)['running']) break;
+        if (@fsockopen('127.0.0.1', $port)) { $server = $p; break; }
+        usleep(100000);
+    }
+    if (!$server) { proc_terminate($p); proc_close($p); }
+}
+check($server !== null, 'Testserver startet nicht');
 function holen(int $port, string $pfad, ?array $post = null, bool $json = true): array {
     $c = curl_init("http://127.0.0.1:$port$pfad");
     curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true] + ($post !== null ? [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $json ? json_encode($post) : http_build_query($post),
@@ -61,7 +72,7 @@ function holen(int $port, string $pfad, ?array $post = null, bool $json = true):
     return [(int)curl_getinfo($c, CURLINFO_RESPONSE_CODE), substr($roh, 0, $n), substr($roh, $n)];
 }
 [$code, , $body] = holen($port, '/');
-check($code === 503 && str_contains($body, 'noch nicht eingerichtet'), 'ohne Einrichtung');
+check($code === 503 && str_contains($body, 'noch nicht eingerichtet'), 'ohne Einrichtung: ' . $code . ' ' . mb_substr($body, 0, 200));
 [$code] = holen($port, '/einrichten');
 check($code === 404, '/einrichten nur mit Datei');
 file_put_contents("$dir/daten/einrichtung.txt", "\xEF\xBB\xBFgeheimer-code-123\n");
