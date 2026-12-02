@@ -896,3 +896,89 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     });
   });
 })();
+
+// Gemeinsame Symbole und die Marke „T2med“ für Skripte der Module (gleiche Zeichnungen wie core/php/Symbole.php, aus /assets/symbole.svg).
+(function () {
+  'use strict';
+  var NS = 'http://www.w3.org/2000/svg';
+  window.Praxisherz = window.Praxisherz || {};
+  /** <svg class="ico"> mit dem Symbol; name nur Kleinbuchstaben, Ziffern und Bindestrich. */
+  window.Praxisherz.symbol = function (name, klasse) {
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', klasse || 'ico');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    var use = document.createElementNS(NS, 'use');
+    use.setAttribute('href', '/assets/symbole.svg#' + String(name).replace(/[^a-z0-9-]/g, ''));
+    svg.appendChild(use);
+    return svg;
+  };
+  /** Marke „T2med“ mit rotem Herz: Patient per FHIR aus T2med übergeben. */
+  window.Praxisherz.t2medMarke = function (titel) {
+    var m = document.createElement('span');
+    m.className = 'tag t2med';
+    m.title = titel || 'Patient aus T2med übergeben';
+    m.appendChild(window.Praxisherz.symbol('herz-voll'));
+    m.appendChild(document.createTextNode('T2med'));
+    return m;
+  };
+})();
+
+// Datumsfelder überall (Wunsch des Nutzers, 02.12.2026): h = heute, g = gestern, m = morgen; + und − springen einen Tag weiter bzw. zurück.
+// Gilt für alle <input type="date"> in Basis und Modulen (Module im Rahmen laden core.js); ohne Wert zählen + und − ab heute.
+(function () {
+  'use strict';
+  function iso(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function tag(verschiebung, ab) {
+    var d = ab ? new Date(ab + 'T12:00:00') : new Date();
+    if (isNaN(d.getTime())) d = new Date();
+    d.setDate(d.getDate() + verschiebung);
+    return iso(d);
+  }
+  document.addEventListener('keydown', function (e) {
+    var f = e.target;
+    if (!f || f.tagName !== 'INPUT' || f.type !== 'date' || f.readOnly || f.disabled || e.ctrlKey || e.metaKey || e.altKey) return;
+    var t = e.key.toLowerCase(), neu = null;
+    if (t === 'h') neu = tag(0);
+    else if (t === 'g') neu = tag(-1);
+    else if (t === 'm') neu = tag(1);
+    else if (t === '+') neu = tag(1, f.value);
+    else if (t === '-') neu = tag(-1, f.value);
+    if (neu === null) return;
+    e.preventDefault();
+    if ((f.min && neu < f.min) || (f.max && neu > f.max)) return;   // Grenzen des Feldes achten
+    f.value = neu;
+    f.dispatchEvent(new Event('input', { bubbles: true }));
+    f.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+})();
+
+// Schließungen: Vertretungspraxen per „+“ ergänzen (ohne zu speichern); Von/Bis jeder Zeile sind mit dem ganzen Zeitraum vorbelegt
+// und folgen dem Zeitraum oben, solange sie niemand von Hand geändert hat.
+(() => {
+  const liste = document.querySelector('[data-zt-vt]')
+  if (!liste) return
+  const form = liste.closest('form')
+  const von = form.querySelector('input[name="von"]'), bis = form.querySelector('input[name="bis"]')
+  const ziel = () => [von.value, bis.value || von.value]
+  const zeilen = () => Array.from(liste.querySelectorAll('.zt-vzeile'))
+  const belegen = (zeile, immer) => {
+    const [a, b] = ziel()
+    zeile.querySelectorAll('input[type="date"]').forEach((feld, i) => {
+      if (feld.value === '' || immer || feld.dataset.auto === '1') { feld.value = i === 0 ? a : b; feld.dataset.auto = '1' }
+    })
+  }
+  const merken = (zeile) => zeile.querySelectorAll('input[type="date"]').forEach(feld => feld.addEventListener('change', () => { feld.dataset.auto = '' }))
+  zeilen().forEach(zeile => { belegen(zeile, false); merken(zeile) })
+  ;[von, bis].forEach(feld => feld.addEventListener('change', () => zeilen().forEach(zeile => belegen(zeile, false))))
+  const plus = form.querySelector('[data-zt-plus]')
+  if (plus) plus.addEventListener('click', () => {
+    const alle = zeilen(), neu = alle[alle.length - 1].cloneNode(true)
+    neu.querySelectorAll('select').forEach(feld => { feld.value = '' })
+    neu.querySelectorAll('input').forEach(feld => { feld.value = ''; feld.dataset.auto = '' })
+    const marke = neu.querySelector('.zt-vp')
+    if (marke && marke.firstChild && marke.firstChild.nodeType === 3) marke.firstChild.textContent = 'Vertretungspraxis ' + (alle.length + 1)
+    liste.append(neu); belegen(neu, true); merken(neu)
+    const wahl = neu.querySelector('select'); if (wahl) wahl.focus()
+  })
+})()

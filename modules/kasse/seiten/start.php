@@ -21,7 +21,7 @@ ob_start();
 ?>
 <header class="seitenkopf"><div><p class="eyebrow">Kasse</p><h1>Kassieren</h1></div><?= \KienzleKasse\Kopf::knoepfe('start', $base, $igel, $einstellungen, '<span id="day-stats" class="muted small"></span>') ?></header>
 <div class="start-grid">
-<aside class="start-left vg-spalte" aria-label="Vorgänge"><div class="vg-kopf"><strong>Vorgänge</strong><button id="inv-refresh" class="ib" type="button" title="Liste aktualisieren" aria-label="Liste aktualisieren"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 01-15.5 6.2M3 12A9 9 0 0118.5 5.8"/><path d="M18 2v4h-4M6 22v-4h4"/></svg></button></div><div class="vg-reiter" id="tabs" role="tablist"></div>
+<aside class="start-left vg-spalte" aria-label="Vorgänge"><div class="vg-kopf"><strong>Vorgänge</strong><button id="inv-refresh" class="ib" type="button" title="Liste aktualisieren" aria-label="Liste aktualisieren"><?= \KienzleKasse\Kopf::symbol('aktualisieren') ?></button></div><div class="vg-reiter" id="tabs" role="tablist"></div>
 <input id="inv-search" class="inv-search" type="search" placeholder="Name oder Rechnungsnummer suchen" autocomplete="off" aria-label="Rechnungen nach Namen suchen">
 <div class="vg-chips" id="kinds" role="group" aria-label="Art"></div>
 <button id="free-entry" class="free-entry" type="button">Freie Eingabe (IGeL, GOÄ)</button>

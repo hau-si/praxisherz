@@ -1,0 +1,137 @@
+<?php
+declare(strict_types=1);
+namespace Kienzle\Core;
+
+/**
+ * Gemeinsame Symbole für die Basis und alle Module (Wunsch des Nutzers, 02.12.2026: gleiche Bedeutung = gleiches Symbol).
+ * Alle Symbole sind Linienzeichnungen im Raster 24 × 24 mit Strichstärke 2 und runden Enden; sie übernehmen die Textfarbe.
+ * Module holen sie über KienzleModul::symbol('<name>') (core/php/modul/Kienzle.php) und führen keine eigenen Tabellen.
+ * Neue Symbole hier ergänzen, mit einem deutschen Namen nach der Bedeutung (nicht nach dem Aussehen) – Übersicht: docs/MODUL-GESTALTUNG.md.
+ */
+final class Symbole {
+    /** Gruppen nur für die Übersicht in der Doku; die Namen sind über alle Gruppen eindeutig. */
+    public const GRUPPEN = [
+        'Allgemein' => ['start', 'liste', 'suche', 'einstellungen', 'mehr', 'hilfe', 'info', 'person', 'team', 'kalender', 'uhr', 'verlauf', 'statistik', 'flagge', 'arzt'],
+        'Aktionen' => ['plus', 'minus', 'bearbeiten', 'loeschen', 'haken', 'schliessen', 'ansehen', 'aktualisieren', 'zurueck', 'weiter', 'hoch', 'runter', 'herunter', 'oeffnen', 'kopieren', 'archiv', 'senden', 'drucken', 'export', 'import', 'rueckgaengig', 'sortieren', 'filter', 'griff'],
+        'Zahlung' => ['karte', 'bar', 'ueberweisung', 'euro', 'rechnung', 'storno', 'beleg'],
+        'Nachrichten' => ['telefon', 'anruf', 'sms', 'mail', 'brief', 'fax', 'eingang', 'adressbuch', 'notiz', 'glocke', 'sprache'],
+        'Dokumente und Geräte' => ['dokument', 'pdf', 'kopfzeile', 'fusszeile', 'checkliste', 'bild', 'ordner', 'tabelle', 'link', 'qr', 'etikett', 'geraet', 'bildschirm', 'pad', 'unterschrift', 'warenkorb', 'stern', 'stern-voll', 'herz', 'herz-voll', 'schloss', 'schluessel'],
+        'Zustand' => ['ok', 'warnung', 'fehler', 'wartet', 'pause'],
+    ];
+
+    public const ALLE = [
+        // Allgemein
+        'tabelle' => '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/>',
+        'link' => '<path d="M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1"/><path d="M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1"/>',
+        'start' => '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
+        'liste' => '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+        'suche' => '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
+        'einstellungen' => '<path d="M10.6 4.9L11.0 2.6L13.0 2.6L13.4 4.9L16.0 6.0L17.9 4.6L19.4 6.1L18.0 8.0L19.1 10.6L21.4 11.0L21.4 13.0L19.1 13.4L18.0 16.0L19.4 17.9L17.9 19.4L16.0 18.0L13.4 19.1L13.0 21.4L11.0 21.4L10.6 19.1L8.0 18.0L6.1 19.4L4.6 17.9L6.0 16.0L4.9 13.4L2.6 13.0L2.6 11.0L4.9 10.6L6.0 8.0L4.6 6.1L6.1 4.6L8.0 6.0z"/><circle cx="12" cy="12" r="3"/>',
+        'mehr' => '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+        'hilfe' => '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-.9.6-1.5 1.2-1.5 2.3M12 17h.01"/>',
+        'info' => '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
+        'person' => '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/>',
+        'team' => '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2"/><path d="M17 14c2 0 4 1 4 4"/>',
+        'kalender' => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+        'uhr' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+        'verlauf' => '<path d="M4 12a8 8 0 108-8 8 8 0 00-6.3 3.1"/><path d="M4 4v4h4M12 8v4l3 2"/>',
+        'statistik' => '<path d="M18 20V10M12 20V4M6 20v-6"/>',
+        'flagge' => '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+        'arzt' => '<path d="M6 3v6a4 4 0 008 0V3"/><path d="M5 3h2M13 3h2M10 13v2a4 4 0 008 0v-1"/><circle cx="18" cy="12" r="2"/>',
+        // Aktionen
+        'plus' => '<path d="M12 5v14M5 12h14"/>',
+        'minus' => '<path d="M5 12h14"/>',
+        'bearbeiten' => '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+        'loeschen' => '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>',
+        'haken' => '<path d="M5 12l5 5 9-10"/>',
+        'schliessen' => '<path d="M6 6l12 12M18 6L6 18"/>',
+        'ansehen' => '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+        'aktualisieren' => '<path d="M21 12a9 9 0 01-15.5 6.2M3 12a9 9 0 0115.5-6.2"/><path d="M19 2v4h-4M5 22v-4h4"/>',
+        'zurueck' => '<path d="M15 5l-7 7 7 7"/>',
+        'weiter' => '<path d="M9 5l7 7-7 7"/>',
+        'hoch' => '<path d="M12 19V5M5 12l7-7 7 7"/>',
+        'runter' => '<path d="M12 5v14M5 12l7 7 7-7"/>',
+        'herunter' => '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
+        'oeffnen' => '<path d="M7 17L17 7M8 7h9v9"/>',
+        'kopieren' => '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
+        'archiv' => '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 001 1h12a1 1 0 001-1V9M10 13h4"/>',
+        'senden' => '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>',
+        'drucken' => '<path d="M7 8V4h10v4M7 17H5a1 1 0 01-1-1v-6a1 1 0 011-1h14a1 1 0 011 1v6a1 1 0 01-1 1h-2"/><rect x="7" y="14" width="10" height="6"/>',
+        'export' => '<path d="M12 15V3M7 8l5-5 5 5M5 14v5a2 2 0 002 2h10a2 2 0 002-2v-5"/>',
+        'import' => '<path d="M12 3v12M7 10l5 5 5-5M5 14v5a2 2 0 002 2h10a2 2 0 002-2v-5"/>',
+        'rueckgaengig' => '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>',
+        'sortieren' => '<path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/>',
+        'filter' => '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
+        'griff' => '<path d="M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01"/>',
+        // Zahlung
+        'karte' => '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/>',
+        'bar' => '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v5M18 9.5v5"/>',
+        'ueberweisung' => '<path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
+        'euro' => '<path d="M17 6a7 7 0 100 12M4 10h9M4 14h9"/>',
+        'rechnung' => '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+        'storno' => '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+        'beleg' => '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+        // Nachrichten
+        'telefon' => '<path d="M5 4h4l2 5-3 2a12 12 0 006 6l2-3 5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2"/>',
+        'anruf' => '<path d="M5 4h4l2 5-3 2a12 12 0 006 6l2-3 5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2"/><path d="M15 3h6v6M21 3l-6 6"/>',
+        'sms' => '<path d="M21 12a8 8 0 01-11.6 7.1L3 21l1.9-6.4A8 8 0 1121 12z"/>',
+        'mail' => '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+        'brief' => '<path d="M3 9l9-6 9 6v10a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M3 9l9 6 9-6"/>',
+        'fax' => '<rect x="3" y="9" width="18" height="11" rx="2"/><path d="M7 9V4h10v5M7 14h3M14 14h3M14 17h3"/>',
+        'eingang' => '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.5-6.9A2 2 0 0016.8 4H7.2a2 2 0 00-1.7 1.1z"/>',
+        'adressbuch' => '<path d="M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5z"/><path d="M4 19.5A2.5 2.5 0 006.5 22H20v-5"/>',
+        'notiz' => '<path d="M4 5h16v11H9l-5 4z"/>',
+        'glocke' => '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 20a2 2 0 004 0"/>',
+        'sprache' => '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+        // Dokumente und Geräte
+        'dokument' => '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
+        'pdf' => '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 13h6M9 17h6"/>',
+        'kopfzeile' => '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16"/>',
+        'fusszeile' => '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 15h16"/>',
+        'checkliste' => '<rect x="4" y="4" width="7" height="7" rx="1"/><path d="M14 7h6M4 17l2 2 4-4M14 17h6"/>',
+        'bild' => '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5-5-8 8"/>',
+        'ordner' => '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
+        'qr' => '<rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18h2"/>',
+        'etikett' => '<path d="M3 12V4h8l10 10-8 8z"/><path d="M7.5 8h.01"/>',
+        'geraet' => '<path d="M14.5 6.5a4 4 0 005 5L11 20a2.1 2.1 0 01-3-3z"/><path d="M14.5 6.5L17 4"/>',
+        'bildschirm' => '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+        'pad' => '<rect x="3" y="5" width="18" height="13" rx="2"/><path d="M7 14c2-3 3-3 4-1s2 1 3-1 2 0 3 0"/>',
+        'unterschrift' => '<path d="M3 17c3-6 5-6 6-2s3 2 5-2 4 1 7 1M3 21h18"/>',
+        'warenkorb' => '<path d="M3 4h2l2.5 11h10l2-8H6.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
+        'stern' => '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+        'stern-voll' => '<path fill="currentColor" d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+        'herz' => '<path d="M12 20s-7-4.4-9-8.6A4.8 4.8 0 0112 6a4.8 4.8 0 019 5.4C19 15.6 12 20 12 20z"/>',
+        'herz-voll' => '<path fill="currentColor" d="M12 20s-7-4.4-9-8.6A4.8 4.8 0 0112 6a4.8 4.8 0 019 5.4C19 15.6 12 20 12 20z"/>',
+        'schloss' => '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+        'schluessel' => '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
+        // Zustand
+        'ok' => '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+        'warnung' => '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>',
+        'fehler' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5h.01"/>',
+        'wartet' => '<path d="M7 3h10M7 21h10M8 3v4l4 5 4-5V3M8 21v-4l4-5 4 5v4"/>',
+        'pause' => '<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',
+    ];
+
+    /** Symbol als SVG; unbekannte Namen ergeben ein leeres Symbol gleicher Größe (kein Fehler auf der Seite). */
+    public static function svg(string $name, string $klasse = 'ico'): string {
+        return '<svg class="' . htmlspecialchars($klasse, ENT_QUOTES) . '" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+            . (self::ALLE[$name] ?? '') . '</svg>';
+    }
+
+    public static function gibt(string $name): bool { return isset(self::ALLE[$name]); }
+
+    /**
+     * Einheitliche Marke „T2med“ mit rotem Herz (Wunsch des Nutzers, 02.12.2026): kennzeichnet in allen Modulen gleich einen Patienten,
+     * der per FHIR aus T2med übergeben wurde. Gestaltung in core.css (.tag.t2med); in Skripten: Praxisherz.t2medMarke().
+     */
+    public static function t2medMarke(string $titel = 'Patient aus T2med übergeben'): string {
+        return '<span class="tag t2med" title="' . htmlspecialchars($titel, ENT_QUOTES) . '">' . self::svg('herz-voll') . 'T2med</span>';
+    }
+
+    /** Alle Symbole als eine SVG-Datei mit <symbol id="…"> (core/public/assets/symbole.svg) – für Skripte: <svg class="ico"><use href="/assets/symbole.svg#name"/></svg>. */
+    public static function sammlung(): string {
+        $o = '<svg xmlns="http://www.w3.org/2000/svg">' . "\n";
+        foreach (self::ALLE as $name => $pfad) $o .= '<symbol id="' . $name . '" viewBox="0 0 24 24">' . $pfad . '</symbol>' . "\n";
+        return $o . '</svg>' . "\n";
+    }
+}

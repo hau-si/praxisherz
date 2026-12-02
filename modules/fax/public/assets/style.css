@@ -82,7 +82,8 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 .fx-erweitert { margin-top: 10px; }
 .fx-erweitert > div, .fx-erweitert > label { margin-bottom: 8px; }
 .fx-los { width: 100%; margin-top: 12px; padding: 13px 16px; font-size: 16px; }
-.fx-stern { background: none; border: 0; padding: 0 4px; font-size: 20px; line-height: 1; color: #9db3ad; cursor: pointer; }
+.fx-stern { background: none; border: 0; padding: 0 4px; line-height: 1; color: #9db3ad; cursor: pointer; display: inline-flex; }
+.fx-stern svg, .fx-fav svg { width: 18px; height: 18px; vertical-align: -3px; }
 .fx-stern.an { color: #c98a00; }
 .fx-stern-spalte { width: 32px; }
 .fx-tabelle td form { margin: 0; }

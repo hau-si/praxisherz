@@ -124,7 +124,7 @@ document.addEventListener('click', (e) => {
         const t = document.createElement('div'); t.className = 'tf-treffer-tel';
         p.telefone.forEach((tel) => {
           const k = document.createElement(box.dataset.waehlen ? 'button' : 'span');
-          if (box.dataset.waehlen) { k.type = 'button'; k.className = 'link tf-tel-waehlen'; k.dataset.nummer = tel; k.title = 'Anrufen (Ihr Telefon klingelt zuerst)'; k.textContent = '📞 ' + tel; } else { k.textContent = tel; }
+          if (box.dataset.waehlen) { k.type = 'button'; k.className = 'link tf-tel-waehlen'; k.dataset.nummer = tel; k.title = 'Anrufen (Ihr Telefon klingelt zuerst)'; k.textContent = ' ' + tel; if (window.Praxisherz && window.Praxisherz.symbol) k.insertBefore(window.Praxisherz.symbol('telefon'), k.firstChild); } else { k.textContent = tel; }
           t.appendChild(k);
         });
         n.appendChild(t);

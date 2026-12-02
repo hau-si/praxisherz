@@ -21,7 +21,7 @@ function message(text='', ok=false) {
   $('message').title = technik.length ? 'Technische Angabe für den Admin: ' + technik.join(', ') : '';
 }
 // Einfache Symbole der Zahlungsarten (Linien wie die übrigen Symbole von Praxisherz).
-const SYMBOL = {card: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/></svg>', cash: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/></svg>', later: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>', transfer: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>', post: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></svg>'};
+const SYMBOL = {card: 'karte', cash: 'bar', later: 'uhr', transfer: 'ueberweisung', post: 'brief'};   // Zahlungsart → gemeinsames Symbol
 // leise: Abfrage ohne Zutun der Person (trägt X-Praxisherz-Hintergrund, verlängert die Sitzung nicht).
 async function api(action, data={}, leise=false) {
   const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 75000);
@@ -41,6 +41,12 @@ async function run(fn) {
   try { await fn(); } catch(e) { message(e.message); }
   finally { busy = false; document.querySelectorAll('button').forEach(b => b.disabled = false); if(state) renderPayment(); updateTotal(); }
 }
+// Gemeinsame Symbole der Basis (gleiche Zeichnungen wie core/php/Symbole.php, aus /assets/symbole.svg) – auch in der eingebetteten Ansicht ohne core.js.
+const sym = (name, klasse = 'ico') => { const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), u = document.createElementNS(NS, 'use'); s.setAttribute('class', klasse); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '/assets/symbole.svg#' + name); s.append(u); return s; };
+// Einheitliche Marke „T2med“ mit rotem Herz: Patient per FHIR aus T2med übergeben (in allen Modulen gleich, core.css .tag.t2med).
+const t2medMarke = (titel) => { const m = document.createElement('span'); m.className = 'tag t2med'; m.title = titel || 'Patient aus T2med übergeben'; m.append(sym('herz-voll'), 'T2med'); return m; };
+const ZAHL_SYMBOL_NAME = {card: 'karte', cash: 'bar', transfer: 'ueberweisung'};
+const mitSymbol = (e, name) => { if (name) e.prepend(sym(name), ' '); return e; };
 function element(tag, text, className='') { const el = document.createElement(tag); el.textContent = text; if(className) el.className=className; return el; }
 function manualCents() {
   const value = $('manual').value.trim(); if (!value) return 0;
@@ -155,7 +161,7 @@ function renderInvoices() {
     for (const [value, text] of options) {
       const l = document.createElement('label'), r = document.createElement('input'); r.type = 'radio'; r.name = 'inv-method-' + invoice.id; r.value = value; r.checked = value === chosen;
       r.onchange = () => { chosenMethod.set(invoice.id, value); go.textContent = labels[value]; go.classList.toggle('cash', value !== 'card'); };
-      const span = element('span', ''); span.innerHTML = SYMBOL[value]; span.append(' ' + text);   // feste Symbole aus diesem Skript, Text als Text
+      const span = element('span', ''); if (SYMBOL[value]) span.append(sym(SYMBOL[value], 'pay-ico')); span.append(' ' + text);   // feste Symbole aus diesem Skript, Text als Text
       radios[value] = r; l.append(r, span); chips.append(l);
     }
     go.textContent = labels[chosen]; go.classList.toggle('cash', chosen !== 'card');
@@ -168,7 +174,7 @@ function renderInvoices() {
     const rechts = element('div', '', 'invoice-pay-box');
     rechts.append(element('div', 'Zahlungsart', 'muted small invoice-pay-head'), chips, go, card, cash, later);
     box.append(line, rechts);
-    if (invoice.printed_at) line.append(element('p', '🖨 Rechnung gedruckt am ' + new Date(invoice.printed_at * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}), 'muted invoice-letter-note'));
+    if (invoice.printed_at) line.append(element('p', 'Rechnung gedruckt am ' + new Date(invoice.printed_at * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}), 'muted invoice-letter-note'));
     if (state.letter?.enabled && invoice.letter?.postable) {
       const sent = invoice.letter || {};
       const when = sent.sent_at ? new Date(sent.sent_at * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}) : '';
@@ -176,7 +182,7 @@ function renderInvoices() {
         : sent.status === 'sent' ? (sent.mode === 'live' ? 'Per Post gesendet am ' : 'Testbrief an Letterxpress am ') + when : '';
       if (stamp) {
         const icon = element('p', '', 'invoice-letter-note post-icon ' + (sent.status === 'unknown' ? 'post-unknown' : sent.mode === 'live' ? 'post-sent' : 'post-test'));
-        icon.append(element('span', sent.status === 'unknown' ? '✉ ?' : '✉', 'post-glyph'), document.createTextNode(' ' + stamp));
+        const glyph = element('span', sent.status === 'unknown' ? ' ?' : '', 'post-glyph'); glyph.prepend(sym('brief')); icon.append(glyph, document.createTextNode(' ' + stamp));
         icon.title = stamp; line.append(icon);
       }
       if (!sent.locked) {
@@ -440,7 +446,7 @@ function renderPayment() {
     $('mock-fhir-label').hidden=!state.mock;
     $('mock-fhir-fail').checked=state.mock_document_fail;
   } else if(p.payment_status==='transfer_open') {
-    title='Überweisung offen'; symbol='🏦';
+    title='Überweisung offen'; symbol='ueberweisung';
     description='Der Patient überweist mit den Kontodaten oder dem QR-Code. Sobald das Geld eingegangen ist, den Zahlungseingang bestätigen. Bis dahin kann auf eine andere Zahlart gewechselt werden.';
     renderTransfer(p); $('confirm-transfer').hidden=false; $('switch-cash').hidden=false; $('cancel').hidden=false; $('cancel').textContent='Überweisung abbrechen';
   } else if(['failed','cancelled'].includes(p.payment_status)) {
@@ -452,7 +458,7 @@ function renderPayment() {
     $('cancel').hidden=false; $('cancel').textContent='Zahlung abbrechen'; $('mock-controls').hidden=!state.mock;
     timer=setTimeout(poll,2200);
   }
-  $('payment-title').textContent=title; $('payment-description').textContent=description; $('status-symbol').textContent=symbol;
+  $('payment-title').textContent=title; $('payment-description').textContent=description; if (symbol === 'ueberweisung') $('status-symbol').replaceChildren(sym(symbol, 'ico gross')); else $('status-symbol').textContent=symbol;
 }
 function renderTransfer(p) {
   const t = p.transfer; $('transfer-box').hidden = !t; if (!t) return;
