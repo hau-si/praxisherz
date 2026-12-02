@@ -1,5 +1,10 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.86
+
+- **Einstellungen mit Bereichen links:** Die Einrichtung der Kasse zeigt ihre Gruppen (Zahlung & T2med, Rechnungseingang, Praxis & Rechnungen, Drucker, Buchhaltung, Arbeitsplätze, Protokoll) jetzt wie die anderen Module in einer Leiste links, Rotes zuerst; rechts steht immer nur ein Bereich. Am Handy liegt die Leiste oben (braucht Basis 0.22.0-beta.121; mit älterer Basis wie bisher).
+- Grauer Text ist dunkler und damit besser lesbar (Kontrast mindestens 4,5:1), abgerundete Ecken nutzen nur noch die festen Stufen der Basis. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
 ## 2.3.4-beta.85
 
 - **Neu: Höchstwerte der Laborziffern** (Wunsch des Nutzers). Laborleistungen mit der Kennung H1 bis H4 (z. B. „3562.H1“ Cholesterin) dürfen zusammen höchstens den Höchstwert ihrer Gruppe kosten (GOÄ Abschnitt M, Allgemeine Bestimmung 6: 3541.H = 480 Punkte, 3630.H = 870, 3631.H = 1400, 3633.H = 550). Ist die Summe höher, bleiben die Einzelleistungen auf der Rechnung (mit „Einzeln … €, im Höchstwert enthalten“ und 0,00 €), und die Kasse setzt die Höchstwert-Ziffer mit dem Höchstbetrag dazu. Sie rechnet mit dem niedrigsten Faktor der Gruppe, so wird nie zu viel berechnet. Das gilt in der Auswahl, auf Beleg und Rechnung, im Akteneintrag, in der Übergabe an Signatur und in der Buchhaltung.
