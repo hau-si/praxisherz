@@ -91,3 +91,18 @@ CREATE TABLE IF NOT EXISTS invoice_templates (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, marker TEXT NOT NULL, labels TEXT NOT NULL DEFAULT '{}',
   hits INTEGER NOT NULL DEFAULT 0, last_hit INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
+-- Buchhaltung (Buchhaltung.php): DATEV-Buchungsstapel je Monat (CSV wird gespeichert, damit ein erneuter Download gleich bleibt)
+-- und Übertragung an Lexware Office. Posten = 'z:<Zahlung>' (Zahlungseingang) oder 's:<Storno>' (Gegenbuchung); keine Patientendaten.
+CREATE TABLE IF NOT EXISTS buch_stapel (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, monat TEXT NOT NULL, erstellt INTEGER NOT NULL, art TEXT NOT NULL DEFAULT 'hand',
+  anzahl INTEGER NOT NULL, summe_cents INTEGER NOT NULL, csv BLOB NOT NULL, ablage TEXT NOT NULL DEFAULT '', ablage_text TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS buch_stapel_monat ON buch_stapel(monat);
+CREATE TABLE IF NOT EXISTS buch_datev (
+  posten TEXT PRIMARY KEY, stapel INTEGER NOT NULL REFERENCES buch_stapel(id), monat TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS buch_lexware (
+  posten TEXT PRIMARY KEY, monat TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'offen', extern_id TEXT NOT NULL DEFAULT '',
+  fehler TEXT NOT NULL DEFAULT '', versuche INTEGER NOT NULL DEFAULT 0, naechster INTEGER NOT NULL DEFAULT 0, gesendet INTEGER
+);
+CREATE INDEX IF NOT EXISTS buch_lexware_status ON buch_lexware(status, naechster);

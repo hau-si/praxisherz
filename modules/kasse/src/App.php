@@ -316,6 +316,24 @@ final class App {
         if (!in_array($payment['payment_status'], ['successful', 'transfer_open'], true)) throw new Problem('Für diese Zahlung gibt es keinen Beleg.', 409);
         return ReceiptPdf::convert($this->receiptSource($payment));
     }
+    /** PDF zu einem Buchhaltungsposten ('z:<Zahlung>' Rechnung, 's:<Storno>' Stornobeleg); null, wenn keines (mehr) vorliegt. */
+    public function buchhaltungPdf(string $posten): ?string {
+        if (!preg_match('/^([zs]):([a-f0-9]{32})$/D', $posten, $m)) return null;
+        try {
+            if ($m[1] === 's') return $this->stornoPdf($m[2]);
+            $p = $this->db->one('SELECT inbox_id, invoice_json FROM payments WHERE id=?', [$m[2]]);
+            if (!$p) return null;
+            if ($p['inbox_id'] !== null) {
+                $pdf = $this->db->one('SELECT pdf FROM invoice_inbox WHERE id=?', [$p['inbox_id']])['pdf'] ?? null;
+                return is_string($pdf) && str_starts_with($pdf, '%PDF-') ? $pdf : null;
+            }
+            return $p['invoice_json'] ? $this->processedPdf($m[2]) : null;
+        } catch (\Throwable $e) {
+            error_log('kienzle-kasse: Beleg für die Buchhaltung: ' . get_class($e) . ': ' . $e->getMessage());
+            return null;
+        }
+    }
+    public function buchhaltung(): Buchhaltung { return new Buchhaltung($this->db, $this->config, fn(string $k): ?string => $this->buchhaltungPdf($k)); }
     public function stornoPdf(string $stornoId): string {
         if (!preg_match('/^[a-f0-9]{32}$/D', $stornoId)) throw new Problem('Ungültiger Stornobeleg.', 422);
         $s = $this->db->one('SELECT * FROM stornos WHERE id=?', [$stornoId]) ?? throw new Problem('Stornobeleg nicht gefunden.', 404);
@@ -736,7 +754,11 @@ final class App {
         $this->db->query("DELETE FROM invoice_inbox WHERE (received_at < ? OR superseded_at < ?) AND lxp_status='' AND id NOT IN (SELECT inbox_id FROM payments WHERE inbox_id IS NOT NULL)", [$limit, $limit]);
         $this->db->query("UPDATE invoice_inbox SET pdf=NULL WHERE pdf IS NOT NULL AND received_at < ? AND lxp_status<>''", [$limit]);
         // Bezahlte, aber nie abgeschlossene Vorgänge: Original-PDF nach Ablauf der Frist ebenfalls löschen.
-        $this->db->query("UPDATE invoice_inbox SET pdf=NULL WHERE pdf IS NOT NULL AND received_at < ? AND id IN (SELECT inbox_id FROM payments WHERE inbox_id IS NOT NULL AND payment_status='successful')", [$limit]);
+        // Ausnahme: Die Buchhaltung braucht die PDF noch (DATEV bzw. Lexware Office mit PDF, höchstens 100 Tage).
+        $buch = $this->buchhaltung();
+        foreach ($this->db->query("SELECT id FROM invoice_inbox WHERE pdf IS NOT NULL AND received_at < ? AND id IN (SELECT inbox_id FROM payments WHERE inbox_id IS NOT NULL AND payment_status='successful')", [$limit])->fetchAll() as $r) {
+            if (!$buch->pdfGebraucht($r['id'], time())) $this->db->query('UPDATE invoice_inbox SET pdf=NULL WHERE id=?', [$r['id']]);
+        }
     }
     /** Offene Rechnungen genau dieses Patienten (Name und Geburtsdatum aus dem T2med-Kontext). */
     private function openInvoices(array $visit): array {
@@ -1322,7 +1344,8 @@ final class App {
         if (!$row || !$paid) return;
         $exportDone = !$this->export->enabled() || $row['export_status'] === 'done';
         $printDone = !$paid['auto_print'] || in_array($paid['print_status'], ['done', 'simulated'], true);
-        if ($exportDone && $printDone) $this->db->query('UPDATE invoice_inbox SET pdf=NULL WHERE id=?', [$inboxId]);
+        // Für DATEV bzw. Lexware Office mit PDF bleibt die Rechnung bis zur Übertragung (höchstens 100 Tage).
+        if ($exportDone && $printDone && !$this->buchhaltung()->pdfGebraucht($inboxId, time())) $this->db->query('UPDATE invoice_inbox SET pdf=NULL WHERE id=?', [$inboxId]);
     }
     private function publicPayment(array $p): array {
         return array_intersect_key($p, array_flip(['id', 'amount_cents', 'currency', 'reference', 'payment_status', 'doc_status', 'paid_at', 'error_message'])) +
