@@ -1,5 +1,25 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.18
+
+- **Neue Seite „Vorrat“** (Wunsch des Nutzers, Wahl: Entwurf A – Liste nach Ablaufdatum): Je Lagerort ein Reiter. Vorgegeben sind **Notfallkoffer** und **Medikamentenvorrat**, weitere
+  (z. B. Kühlschrank, zweiter Koffer) legen Sie unter Vorrat → Einstellungen an. Jeder Artikel hat Menge, Fach, Charge, Art (Medikament/Medizinprodukt), das Kennzeichen **SSB**
+  (Sprechstundenbedarf) und ein Ablaufdatum – als Datum oder als Monat von der Packung (01/2027 = Monatsende). Oben stehen die Zahlen: abgelaufen, läuft bald ab, in Ordnung, nächster Ablauf.
+- **Nachbestellen rechtzeitig vor dem Ablauf:** Der Vorlauf ist einstellbar (Standard 2 Monate, je Artikel abweichend möglich). Ab dann steht der Artikel gelb in der Liste, als Aufgabe
+  „Vorrat: nachbestellen“ auf „Meine Aufgaben“ und in „Mein Überblick“ der Startseite; die Knopfleiste zeigt die Zahl. „Nachbestellen“ setzt den verknüpften Bestellartikel mit seiner
+  Standardmenge auf die Bestellliste (ohne Verknüpfung wird es nur gemerkt). Ist die neue Ware da, trägt der Haken „Ersetzt“ das neue Ablaufdatum ein. Abgelaufenes bleibt rot, bis es ersetzt ist.
+- **Auf Wunsch automatisch:** Unter Vorrat → Einstellungen lässt sich einschalten, dass Artikel mit Bestellartikel im Vorlauf von selbst auf die Bestellliste kommen (einmal je Ablaufdatum;
+  geprüft wird beim Öffnen des Moduls und der Startseite von Praxisherz, nicht nachts).
+- **Prüfliste drucken:** je Lagerort ein Blatt nach Fächern mit Kästchen, Menge und Ablaufdatum.
+- **Bestellung: Gruppen und SSB.** Bestellartikel haben eine Gruppe (vorgegeben Medikamente, Medizinbedarf, Büro; unter „Artikel und Lieferanten“ → Gruppen umbenennen, ergänzen, löschen) und
+  das Kennzeichen SSB. „Leer melden“ zeigt die Artikel unter Zwischenüberschriften je Gruppe, mit Filtern je Gruppe und „SSB“; die Suche findet auch Gruppe und „ssb“. SSB steht auch auf der
+  Bestellliste, im Ausdruck und im kopierten Text.
+- **Neues Recht** „Vorrat pflegen“ (`vorrat`, Vorschlag für die Gruppe MFA): Artikel, Ablaufdaten, Lagerorte und Einstellungen. Ansehen und „Nachbestellen“ dürfen alle mit Zugang.
+  **Nach dem Update bitte unter Praxis → Benutzer und Gruppen vergeben**, sonst sieht niemand außer den Admins die Aufgabe.
+- Datenbank Version 6 (Tabellen `vorrat`, `lagerorte`, `artikelgruppen`; Spalten `gruppe` und `ssb` an den Artikeln); Bestehendes bleibt. Das Symbol „Vorrat“ kommt mit Basis 0.22.0-beta.121,
+  mit älterer Basis erscheint ein Kasten.
+- Mit Tests und im Browser der lokalen Vorschau geprüft (auch 390 px). **Nicht auf der VM**, Prüfliste nicht auf Papier gedruckt.
+
 ## 0.1.0-beta.17
 
 - Schriftgrößen auf die festen Stufen der Basis gebracht (12, 13, 14, 15, 16, 18, 20, 24, 28 px; nichts mehr unter 12 px). Im Browser stichprobenartig geprüft, nicht auf der VM.

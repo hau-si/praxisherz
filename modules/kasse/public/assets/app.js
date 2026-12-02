@@ -67,7 +67,8 @@ function signaturKnopf(sum) {
   knopf.disabled = !(sum > 0) || busy;
 }
 function signaturListe() {
-  const ids = selectedIds(), liste = state.services.filter(s => ids.has(s.id)).map(s => ({code: s.goae_code || '', label: s.label, cent: s.price_cents}));
+  const rechnung = auswahlRechnung(selectedIds());
+  const liste = [...rechnung.posten, ...rechnung.zusatz].map(s => ({code: s.goae_code || '', label: s.label, cent: s.price_cents}));
   const manual = manualCents();
   if (Number.isFinite(manual) && manual > 0) liste.push({code: '', label: 'Sonstiger Betrag', cent: manual});
   return liste;
@@ -94,7 +95,7 @@ $('sign-send').addEventListener('click', signaturSenden);
 function updateTotal() {
   if (!state) return;
   const ids=selectedIds();
-  const sum = state.services.filter(s => ids.has(s.id)).reduce((total,s) => total+s.price_cents, 0) + manualCents();
+  const sum = auswahlRechnung(ids).summe + manualCents();
   $('total').textContent = Number.isFinite(sum) ? euro(sum) : '—';
   const method = payMethod(), cash = method === 'cash', transfer = method === 'transfer';
   $('pay-transfer-label').hidden = !state.bank_ready;
@@ -250,13 +251,20 @@ function serviceDescription(s) {
 // Für die Startseite: „in Arbeit“ (Auswahl, Betrag oder laufende Zahlung), damit sie nicht mitten im Vorgang auf eine neue Rechnung umschaltet.
 function markDirty() { document.body.dataset.dirty = (selected.size || selectedGroups.size || $('manual').value.trim() || (typeof state !== 'undefined' && state && state.payment)) ? '1' : ''; }
 $('manual').addEventListener('input', markDirty);
+// Gewählte Leistungen nach den Höchstwerten der Laborziffern (wie beim Kassieren auf dem Server).
+function auswahlRechnung(ids) {
+  const satz=s=>(!state.tax.small_business && s.vat) ? state.tax.rate : 0;
+  return hoechstwerte(state.services.filter(s=>ids.has(s.id)).map(s=>({...s,vat_rate:satz(s)})), state.hoechstwerte||{});
+}
 function renderBasket() {
   markDirty();
   const ids=selectedIds(); $('basket-lines').replaceChildren(); $('basket').hidden=!ids.size;
-  for(const s of state.services.filter(s=>ids.has(s.id))) {
+  const rechnung=auswahlRechnung(ids);
+  for(const s of rechnung.posten) {
     const row=element('div','','basket-line'), line=element('div','','position');
     line.append(element('span',s.label),element('strong',euro(s.price_cents))); row.append(line);
     if(serviceDescription(s)) row.append(element('small',serviceDescription(s),'muted'));
+    if(s.hoechstwert) row.append(element('small','Einzeln '+euro(s.einzeln_cents)+', im Höchstwert GOÄ '+s.hoechstwert+' enthalten','muted hw-hinweis'));
     const needsReason=s.goae_code && Math.round(Number(s.factor)*10000)>state.fee_types[s.fee_type].threshold*100;
     if(needsReason) {
       const label=element('label','Begründung für diese Abrechnung (erforderlich)');
@@ -264,6 +272,12 @@ function renderBasket() {
       const input=document.createElement('textarea'); input.maxLength=800; input.required=true; input.value=reasons[s.id] || '';
       input.oninput=()=>{reasons[s.id]=input.value;startRequest=null;}; label.append(input); row.append(label);
     }
+    $('basket-lines').append(row);
+  }
+  for(const h of rechnung.zusatz) {
+    const row=element('div','','basket-line hoechstwert'), line=element('div','','position');
+    line.append(element('span','GOÄ '+h.goae_code+' · Höchstwert'),element('strong',euro(h.price_cents))); row.append(line);
+    row.append(element('small',h.label+' (Faktor '+h.factor+'). Die '+h.anzahl+' Laborleistungen zusammen wären teurer, berechnet wird der Höchstwert.','muted'));
     $('basket-lines').append(row);
   }
   updateTotal();
@@ -560,9 +574,19 @@ $('pay').onclick=()=>run(async()=>{
   if(!$('service-date').reportValidity()) return;
   for(const input of $('basket').querySelectorAll('textarea')) if(!input.reportValidity()) return;
   const ids=selectedIds();
-  const data={services:[...selected].sort(),groups:[...selectedGroups].sort(),reasons:Object.fromEntries(Object.entries(reasons).filter(([id,value])=>ids.has(id) && value.trim())),service_date:$('service-date').value,manual_amount:$('manual').value.trim(),method:payMethod(),...(state.manual?{patient_name:$('free-name').value.trim(),patient_birthdate:$('free-birth').value}:{}),...printChoice()};
+  // Unterschrift erforderlich, aber (noch) nicht eingegangen: nur nach Rückfrage und Bestätigung kassieren.
+  let ohneUnterschrift=state.signiert ? [] : state.services.filter(s=>ids.has(s.id) && s.signature);
+  if(ohneUnterschrift.length) { try { const frisch=await api('state'); state.signiert=!!frisch.signiert; if(state.signiert) ohneUnterschrift=[]; } catch { /* dann gilt der bekannte Stand */ } }
+  if(ohneUnterschrift.length) {
+    const antwort=await window.ksRueckfrage($('pay'),{titel:'Ohne Unterschrift kassieren?',rot:true,ja:'Ja, ohne Unterschrift kassieren',
+      zeilen:[['Unterschrift fehlt für',ohneUnterschrift.map(s=>s.label).join(', ')],['Patient',state.manual?$('free-name').value.trim():(state.patient?.name||'')],['Betrag',$('total').textContent],
+        ['Hinweis','Aus Signatur ist für diesen Patienten noch kein unterschriebenes Dokument eingegangen (nach dem Unterschreiben kann es einige Sekunden dauern). '+(!$('sign-send').hidden?'Mit „Abbrechen“ und „Zur Unterschrift“ zuerst unterschreiben lassen.':'')]]});
+    if(!antwort) return;
+  }
+  const data={ohne_unterschrift:ohneUnterschrift.length>0,services:[...selected].sort(),groups:[...selectedGroups].sort(),reasons:Object.fromEntries(Object.entries(reasons).filter(([id,value])=>ids.has(id) && value.trim())),service_date:$('service-date').value,manual_amount:$('manual').value.trim(),method:payMethod(),...(state.manual?{patient_name:$('free-name').value.trim(),patient_birthdate:$('free-birth').value}:{}),...printChoice()};
   // Schlüssel und Anfrage vor dem Netzaufruf speichern; bei verlorener Antwort wiederverwenden.
   if(!startRequest) startRequest={...data,request_id:crypto.randomUUID()};
+  startRequest.ohne_unterschrift=data.ohne_unterschrift;
   sessionStorage.setItem('ks-start-'+visitId,JSON.stringify(startRequest));
   try { state.payment=await api('start',startRequest); }
   catch(error) { try { await load(); } catch {} throw error; }

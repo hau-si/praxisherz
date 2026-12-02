@@ -104,6 +104,8 @@
         if (an) treffer += 1;
       });
       document.querySelectorAll('.tk-kachel.neu').forEach((k) => { k.hidden = woerter.length > 0; });
+      // Untergruppen ohne Treffer ausblenden
+      document.querySelectorAll('[data-kgruppe]').forEach((g) => { g.hidden = !g.querySelector('.tk-kachel[data-suche]:not([hidden])'); });
       if (nichts) nichts.hidden = treffer > 0;
     };
     suche.addEventListener('input', filtern);

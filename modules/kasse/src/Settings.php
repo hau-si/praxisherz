@@ -85,6 +85,27 @@ final class Settings {
             'when' => ['type' => 'choice', 'label' => 'T2med-Rechnungen ablegen', 'choices' => ['paid' => 'nur per Karte bezahlte', 'received' => 'jede gedruckte']],
             'letter' => ['type' => 'bool', 'label' => 'Über den Drucker „vBriefversand“ verschickte Rechnungen ablegen'],
         ]],
+        // Buchhaltung (Buchhaltung.php, Lexware.php): Konten leer = Vorgabe des Kontenrahmens; Prüfung in Buchhaltung::pruefen.
+        'buchhaltung' => ['label' => 'Buchhaltung (DATEV und Lexware Office)', 'fields' => [
+            'datev' => ['type' => 'bool', 'label' => 'DATEV-Datei jeden Monat erstellen', 'default' => false],
+            'datev_ziel' => ['type' => 'target', 'label' => 'Ablage', 'optional' => true, 'help' => 'Ohne Ziel liegt die Datei nur zum Herunterladen bereit. Ziele: Einrichtung → Verbindungen → Netzwerkspeicher.'],
+            'datev_ordner' => ['type' => 'string', 'label' => 'Unterordner ({jahr} möglich)', 'default' => 'Buchhaltung/{jahr}', 'optional' => true],
+            'berater' => ['type' => 'string', 'label' => 'Beraternummer', 'optional' => true, 'help' => 'Von der Steuerkanzlei (4 bis 7 Ziffern).'],
+            'mandant' => ['type' => 'string', 'label' => 'Mandantennummer', 'optional' => true, 'help' => 'Von der Steuerkanzlei (1 bis 5 Ziffern).'],
+            'kontenrahmen' => ['type' => 'choice', 'label' => 'Kontenrahmen', 'default' => 'skr03', 'choices' => ['skr03' => 'SKR 03', 'skr04' => 'SKR 04']],
+            'konto_karte' => ['type' => 'string', 'label' => 'Kartenzahlung (SumUp)', 'optional' => true],
+            'konto_bar' => ['type' => 'string', 'label' => 'Barzahlung', 'optional' => true],
+            'konto_ueberweisung' => ['type' => 'string', 'label' => 'Überweisung', 'optional' => true],
+            'konto_frei' => ['type' => 'string', 'label' => 'Erlöse ohne Umsatzsteuer (Heilbehandlung)', 'optional' => true],
+            'konto_ust19' => ['type' => 'string', 'label' => 'Erlöse mit 19 % Umsatzsteuer', 'optional' => true],
+            'konto_ust7' => ['type' => 'string', 'label' => 'Erlöse mit 7 % Umsatzsteuer', 'optional' => true],
+            'lexware' => ['type' => 'bool', 'label' => 'Zahlungen sofort an Lexware Office senden', 'default' => false],
+            'lexware_key' => ['type' => 'secret', 'label' => 'API-Schlüssel von Lexware Office', 'help' => 'In Lexware Office: Einstellungen → Erweiterungen → Public API → Schlüssel erzeugen.'],
+            'lexware_frei' => ['type' => 'string', 'label' => 'Kategorie in Lexware Office für Erlöse ohne Umsatzsteuer', 'optional' => true],
+            'lexware_ust' => ['type' => 'string', 'label' => 'Kategorie in Lexware Office für Erlöse mit Umsatzsteuer', 'optional' => true],
+            'namen' => ['type' => 'bool', 'label' => 'Patientenname im Buchungstext', 'default' => false],
+            'pdf' => ['type' => 'bool', 'label' => 'Rechnungs-PDF mitschicken', 'default' => true],
+        ]],
     ];
 
     public static function read(Config $base): array {
@@ -133,6 +154,7 @@ final class Settings {
                 if ($field['type'] === 'queue' || $field['type'] === 'target') {
                     $field['choices'] = $field['type'] === 'queue' ? self::queues() : Suite::targets();
                     if (is_string($value) && $value !== '' && !isset($field['choices'][$value])) $field['choices'][$value] = $value . ' (nicht eingerichtet)';
+                    if ($field['type'] === 'target' && !empty($field['optional'])) $field['choices'] = ['' => 'Keine Ablage (nur herunterladen)'] + $field['choices'];
                     if (!$field['choices']) $field['choices'] = ['' => $field['type'] === 'queue' ? 'Noch kein Drucker in Praxisherz eingerichtet' : 'Noch kein Netzwerkspeicher eingerichtet'];
                     $field['type'] = 'choice';
                 }
@@ -162,7 +184,7 @@ final class Settings {
                 'money' => is_numeric($raw) && (int)$raw > 0 ? (int)round((float)$raw * 100) : throw new Problem($field['label'] . ': Betrag erwartet.', 422),
                 'choice' => isset($field['choices'][$raw]) ? $raw : throw new Problem($field['label'] . ': ungültige Auswahl.', 422),
                 'queue' => isset(self::queues()[$raw]) ? $raw : throw new Problem($field['label'] . ': Bitte einen Drucker aus Praxis → Drucker wählen.', 422),
-                'target' => isset(Suite::targets()[$raw]) ? $raw : throw new Problem($field['label'] . ': Bitte ein Ziel aus Einrichtung → Verbindungen wählen.', 422),
+                'target' => !empty($field['optional']) && $raw === '' ? '' : (isset(Suite::targets()[$raw]) ? $raw : throw new Problem($field['label'] . ': Bitte ein Ziel aus Einrichtung → Verbindungen wählen.', 422)),
                 'list' => array_values(array_filter(array_map(fn($line) => rtrim(trim($line), '/'), preg_split('/[\r\n,]+/', (string)$raw)))),
                 'secret' => trim((string)$raw) === '' ? $current->get($section, $key, '') : trim((string)$raw),
                 'text' => self::text($field['label'], $raw),
@@ -178,6 +200,7 @@ final class Settings {
         if ($section === 'mail' && ($values['enabled'] ?? false) && !Suite::connected('mail')) {
             throw new Problem('Für den E-Mail-Versand zuerst unter Einrichtung → Verbindungen den E-Mail-Versand einrichten.', 422);
         }
+        if ($section === 'buchhaltung') Buchhaltung::pruefen($values);
         $overrides[$section] = $values;
         // Abhängigkeiten, die sonst eine Speicherung blockieren würden.
         $merged = self::merge($base->values, $overrides);

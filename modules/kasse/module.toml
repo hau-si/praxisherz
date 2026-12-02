@@ -5,7 +5,7 @@
 [module]
 id = "kasse"
 name = "Kasse"
-version = "2.3.4-beta.83"
+version = "2.3.4-beta.86"
 core_api = "3"
 description = "Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang über den Drucker „vKasse“, GOÄ-Leistungen, Barzahlung, Belege per E-Mail, Druck und Post."
 
@@ -13,7 +13,7 @@ description = "Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang üb
 packages = ["php-fpm", "php-cli", "php-curl", "php-sqlite3", "php-mbstring", "php-gd", "librsvg2-bin", "qpdf", "fonts-dejavu-core", "poppler-utils", "tesseract-ocr", "tesseract-ocr-deu", "ghostscript", "cups-client"]
 user = "ks-kasse"
 data = "/var/lib/kienzle/kasse"
-services = ["kienzle-kasse-signatur.service", "kienzle-kasse-signatur.path"]
+services = ["kienzle-kasse-signatur.service", "kienzle-kasse-signatur.path", "kienzle-kasse-buchhaltung.service", "kienzle-kasse-buchhaltung.timer"]
 
 [web]
 path = "/kasse"
