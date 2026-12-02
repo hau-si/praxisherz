@@ -1002,4 +1002,25 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     liste.append(neu); belegen(neu, true); merken(neu)
     const wahl = neu.querySelector('select'); if (wahl) wahl.focus()
   })
-})()
+})();
+
+// Ladezustand nach dem Klick (Paket 2): Der Absendeknopf eines POST-Formulars zeigt „arbeitet“ und nimmt keinen zweiten Klick an,
+// bis die nächste Seite da ist. Formulare, die ein Skript selbst abschickt (preventDefault), und data-ohne-warten bleiben unberührt.
+(function () {
+  'use strict';
+  var frei = function (k) { k.removeAttribute('aria-busy'); k.removeAttribute('data-wartet'); };
+  document.addEventListener('click', function (e) {
+    var k = e.target.closest ? e.target.closest('button[data-wartet], input[data-wartet]') : null;
+    if (k) { e.preventDefault(); e.stopImmediatePropagation(); }   // zweiter Klick, während die Seite lädt
+  }, true);
+  document.addEventListener('submit', function (e) {
+    var form = e.target, k = e.submitter;
+    if (!(form instanceof HTMLFormElement) || !k || (form.method || '').toLowerCase() !== 'post' || form.hasAttribute('data-ohne-warten') || form.target === '_blank') return;
+    setTimeout(function () {
+      if (e.defaultPrevented) return;
+      k.setAttribute('aria-busy', 'true'); k.setAttribute('data-wartet', '1');
+      setTimeout(function () { frei(k); }, 8000);   // z. B. Download ohne Seitenwechsel
+    }, 0);
+  });
+  window.addEventListener('pageshow', function () { Array.prototype.forEach.call(document.querySelectorAll('[data-wartet]'), frei); });
+})();
