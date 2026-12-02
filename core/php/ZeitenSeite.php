@@ -112,7 +112,7 @@ final class ZeitenSeite {
     private function naechste(): string {
         $p = $this->z->paket();
         $o = '<section class="card"><h2>Als Nächstes</h2>';
-        if (!$p['ereignisse']) return $o . '<p class="muted">Keine Schließungen eingetragen.' . ($this->z->feiertage()['land'] === '' ? ' Für Feiertage unter „Feiertage“ das Bundesland wählen.' : '') . '</p></section>';
+        if (!$p['ereignisse']) return $o . '<p class="muted leerstand">Keine Schließungen eingetragen.' . ($this->z->feiertage()['land'] === '' ? ' Für Feiertage unter „Feiertage“ das Bundesland wählen.' : '') . '</p></section>';
         $o .= '<ul class="zt-liste">';
         foreach (array_slice($p['ereignisse'], 0, 8) as $e) {
             $href = $e['art'] === 'feiertag' ? self::PFAD . '?ansicht=feiertage' : self::PFAD . '?e=' . rawurlencode($e['id']);
@@ -216,7 +216,7 @@ final class ZeitenSeite {
             . '</section><section class="card"><h2>Vorschau</h2>'
             . ($naechste ? '<p>Mit dem nächsten Eintrag: <strong>' . V::h(Zeiten::titel($naechste)) . '</strong> (' . V::h(Zeiten::spanne($naechste['von'], $naechste['bis'])) . ')</p>'
                 . '<p><a class="button mit-icon" href="' . self::PFAD . '/aushang.pdf?e=' . rawurlencode($naechste['id']) . '" target="_blank" rel="noopener">' . V::icon('/verwaltung/drucker') . 'Aushang (PDF)</a></p>'
-                : '<p class="muted">Noch kein Urlaub und keine Schließung eingetragen. Die Vorschau zeigt ein erfundenes Beispiel.</p>')
+                : '<p class="muted leerstand">Noch kein Urlaub und keine Schließung eingetragen. Die Vorschau zeigt ein erfundenes Beispiel.</p>')
             . '<p><a class="button secondary" href="' . self::PFAD . '/aushang.pdf?e=beispiel" target="_blank" rel="noopener">Beispiel ansehen</a></p>'
             . '<p class="muted small">Gespeicherte Vorlage; vorher speichern, um Änderungen zu sehen.</p></section></div>';
     }
@@ -261,7 +261,7 @@ final class ZeitenSeite {
         $tabelle = static fn(array $liste): string => '<div class="tabelle-scroll"><table><tr><th>Art</th><th>Bezeichnung</th><th>Zeitraum</th><th>Dauer</th><th>Vertretung</th></tr>'
             . implode('', array_map($zeile, $liste)) . '</table></div>';
         $o = ($nurLesen ? '' : $this->kopf('urlaube')) . '<section class="card"><h2>Urlaube und Schließungen</h2>';
-        $o .= $kommend ? $tabelle($kommend) : '<p class="muted">Nichts geplant.' . ($nurLesen ? '' : ' Neue Einträge über „Schließung“ oben rechts oder einen Tag im Kalender.') . '</p>';
+        $o .= $kommend ? $tabelle($kommend) : '<p class="muted leerstand">Nichts geplant.' . ($nurLesen ? '' : ' Neue Einträge über „Schließung“ oben rechts oder einen Tag im Kalender.') . '</p>';
         $o .= '<p class="muted small">' . ($nurLesen ? 'Eintragen und ändern dürfen Mitarbeiter mit dem Recht „Öffnungszeiten“ (Praxis → Benutzer und Gruppen).'
             : 'Eintrag anklicken zum Ändern oder Löschen. Feiertage stehen unter „Einstellungen“.') . '</p></section>';
         if ($vorbei) $o .= '<details class="fold card"><summary>Vergangen (' . count($vorbei) . ')</summary>' . $tabelle(array_reverse($vorbei)) . '</details>';
@@ -340,7 +340,7 @@ final class ZeitenSeite {
             . '<p class="muted">Erscheint auf der Homepage außerhalb der Sprechzeiten (Öffnungszeiten-Karte). Jede Woche gleich; an Feiertagen oder einzelnen Tagen abweichend. '
             . 'Ein Eintrag mit Datum ersetzt an diesem Tag alle anderen.</p>';
         $liste = $this->z->dienste();
-        if (!$liste) $o .= '<p class="muted">Noch kein Bereitschaftsdienst eingetragen. Außerhalb der Sprechzeiten steht dann nur der Hinweis unten.</p>';
+        if (!$liste) $o .= '<p class="muted leerstand">Noch kein Bereitschaftsdienst eingetragen. Außerhalb der Sprechzeiten steht dann nur der Hinweis unten.</p>';
         else {
             $o .= '<table class="zt-tab"><tr><th>Wann</th><th>Zeit</th><th>Praxis</th><th></th></tr>';
             foreach ($liste as $x) {
@@ -377,7 +377,7 @@ final class ZeitenSeite {
         $neu = ($p['id'] ?? '') === '';
         $o = $this->kopf('praxen') . V::error($fehler) . '<div class="zt-grid"><div><section class="card"><h2>Vertretungspraxen</h2>';
         $alle = $this->z->praxen();
-        if (!$alle) $o .= '<p class="muted">Noch keine Praxis angelegt.</p>';
+        if (!$alle) $o .= '<p class="muted leerstand">Noch keine Praxis angelegt.</p>';
         else {
             $o .= '<ul class="zt-liste">';
             foreach ($alle as $x) $o .= '<li><a href="' . self::PFAD . '?ansicht=praxen&amp;p=' . rawurlencode($x['id']) . '">' . V::h($x['name']) . '</a> <span class="muted">' . V::h(implode(', ', array_filter([$x['ort'], $x['telefon']]))) . '</span></li>';

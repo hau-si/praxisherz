@@ -222,7 +222,7 @@ final class Ansicht {
             $fertig = count(array_filter($teil, fn($a) => $a['erledigt']));
             $s = '<section class="card tk-spalte"><h2><span>' . tk_h($titel) . '</span>' . ($teil ? self::tag($fertig . '/' . count($teil), $fertig === count($teil) ? 'ok' : 'warn') : '') . '</h2>'
                 . '<p class="muted tk-klein">' . ($wer !== '' ? tk_h($wer) : 'heute niemand eingetragen') . '</p>';
-            if (!$teil) return $s . '<p class="muted">Keine Aufgaben.</p></section>';
+            if (!$teil) return $s . '<p class="muted leerstand">Keine Aufgaben.</p></section>';
             $s .= self::balken($fertig, count($teil)) . '<ul class="tk-liste eng">';
             foreach ($teil as $a) $s .= self::zeile($a, '', $hier);
             return $s . '</ul></section>';
@@ -339,7 +339,7 @@ final class Ansicht {
                 $o .= '<h3>Bisherige Wartungen</h3><table><tr><th>Datum</th><th>Notiz</th><th>Eingetragen von</th></tr>';
                 foreach ($w as $z) $o .= '<tr><td>' . self::d($z['datum']) . '</td><td>' . tk_h($z['notiz']) . '</td><td>' . tk_h($z['name']) . '</td></tr>';
                 $o .= '</table>';
-            } else $o .= '<p class="muted">Noch keine Wartung eingetragen.</p>';
+            } else $o .= '<p class="muted leerstand">Noch keine Wartung eingetragen.</p>';
         }
         return $o . '</section>';
     }
@@ -366,7 +366,7 @@ final class Ansicht {
         $g = (int)($get['geraet'] ?? 0) > 0 ? Geraete::geraet((int)$get['geraet']) : null;
         if ($g) return $o . self::geraeteakte($g, (string)($get['reiter'] ?? ''), $darf) . '</div>';
         $o .= '<section class="card"><h2>Geräte</h2>';
-        if (!$liste) $o .= '<p class="muted">Noch keine Geräte eingetragen.' . ($darf ? ' Unten das erste Gerät hinzufügen.' : '') . '</p>';
+        if (!$liste) $o .= '<p class="muted leerstand">Noch keine Geräte eingetragen.' . ($darf ? ' Unten das erste Gerät hinzufügen.' : '') . '</p>';
         else {
             $o .= '<div class="tk-breit"><table class="tk-geraete"><tr><th>Gerät</th><th>Intervall</th><th>Nächste Fälligkeit</th><th>Ansprechpartner</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
             foreach ($liste as $x) {
@@ -476,7 +476,7 @@ final class Ansicht {
         $o .= '</div>';
         $artikel = array_values(array_filter(Bestellung::artikel($lief), fn($a) => self::passt($a, $suche)));
         if (!Bestellung::artikel()) {
-            return $o . '<section class="card"><p class="muted">Noch keine Artikel angelegt. ' . (self::$r['bestellen'] ? 'Unter <a href="' . tk_h(self::u('/bestellung', ['ansicht' => 'artikel'])) . '">Artikel und Lieferanten</a> zuerst einen Lieferanten und dann die Artikel eintragen.'
+            return $o . '<section class="card"><p class="muted leerstand">Noch keine Artikel angelegt. ' . (self::$r['bestellen'] ? 'Unter <a href="' . tk_h(self::u('/bestellung', ['ansicht' => 'artikel'])) . '">Artikel und Lieferanten</a> zuerst einen Lieferanten und dann die Artikel eintragen.'
                 : 'Die Artikel legt an, wer in der Praxis bestellt.') . '</p></section>';
         }
         $o .= '<ul class="tk-kacheln">';
@@ -526,7 +526,7 @@ final class Ansicht {
 
     private static function bestelltSeite(): string {
         $liste = Bestellung::bestelltListe();
-        if (!$liste) return '<section class="card"><p class="muted">Noch nichts bestellt. Bestelltes steht hier ' . Bestellung::AUFBEWAHREN . ' Tage lang.</p></section>';
+        if (!$liste) return '<section class="card"><p class="muted leerstand">Noch nichts bestellt. Bestelltes steht hier ' . Bestellung::AUFBEWAHREN . ' Tage lang.</p></section>';
         $o = '<section class="card"><div class="tk-breit"><table><tr><th>Bestellt</th><th>Lieferant</th><th>Menge</th><th>Artikel</th><th>Gemeldet von</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
         foreach ($liste as $b) {
             $o .= '<tr><td>' . date('d.m.Y', (int)$b['bestellt']) . '<br><small class="muted">' . tk_h($b['bestellt_name']) . '</small></td><td>' . tk_h($b['lieferant_name']) . '</td><td class="tk-menge-zahl">'
@@ -565,7 +565,7 @@ final class Ansicht {
         $artikel = Bestellung::artikel();
         $hier = self::u('/bestellung', ['ansicht' => 'artikel']);
         $o = '<section class="card" id="lieferanten"><h2>Lieferanten</h2>';
-        if (!$lieferanten) $o .= '<p class="muted">Noch keine Lieferanten. Zuerst einen Lieferanten anlegen, dann die Artikel.</p>';
+        if (!$lieferanten) $o .= '<p class="muted leerstand">Noch keine Lieferanten. Zuerst einen Lieferanten anlegen, dann die Artikel.</p>';
         foreach ($lieferanten as $l) {
             $zahl = count(array_filter($artikel, fn($a) => (int)$a['lieferant'] === (int)$l['id']));
             $o .= '<details class="tk-innen"><summary>' . tk_h($l['name']) . ' <small class="muted">' . ($zahl === 1 ? '1 Artikel' : $zahl . ' Artikel') . ($l['kundennr'] !== '' ? ' · Kundennr. ' . tk_h($l['kundennr']) : '') . '</small></summary>'
@@ -743,7 +743,7 @@ final class Ansicht {
         }
         $o .= '</section><section class="card"><h2>Wartungen</h2>';
         $w = Geraete::verlauf(max($tage, 365));
-        if (!$w) $o .= '<p class="muted">Noch keine Wartung eingetragen.</p>';
+        if (!$w) $o .= '<p class="muted leerstand">Noch keine Wartung eingetragen.</p>';
         else {
             $o .= '<div class="tk-breit"><table><tr><th>Datum</th><th>Gerät</th><th>Notiz</th><th>Eingetragen von</th></tr>';
             foreach ($w as $z) $o .= '<tr><td>' . self::d($z['datum']) . '</td><td>' . tk_h($z['geraet']) . '</td><td>' . tk_h($z['notiz']) . '</td><td>' . tk_h($z['name']) . '</td></tr>';
@@ -885,7 +885,7 @@ final class Ansicht {
 
         $o .= '<section class="card"><div class="tk-kartenkopf"><h2>Aufgaben</h2><a class="button secondary small" href="' . tk_h(self::u('/druck')) . '" target="_blank" rel="noopener">Listen drucken</a></div>';
         $liste = Aufgaben::liste();
-        if (!$liste) $o .= '<p class="muted">Noch keine Aufgaben. Oben die erste anlegen, z. B. „Kühlschrank-Temperatur ablesen“ für den Arbeitsplatz Labor, täglich.</p>';
+        if (!$liste) $o .= '<p class="muted leerstand">Noch keine Aufgaben. Oben die erste anlegen, z. B. „Kühlschrank-Temperatur ablesen“ für den Arbeitsplatz Labor, täglich.</p>';
         $gruppe = null;
         $einmal = Aufgaben::einmaligeErledigt();
         foreach ($liste as $x) {

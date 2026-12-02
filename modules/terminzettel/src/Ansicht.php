@@ -88,7 +88,7 @@ final class Ansicht {
                 $p = Seite::druckauftraege();
                 $inhalt = ($p['letzter'] ? '<h3>Letzter Auftrag</h3><pre>' . $h(implode("\n", $p['letzter'])) . '</pre>' : '')
                     . ($p['frueher'] ? '<h3>' . ($p['letzter'] ? 'Davor' : 'Protokoll') . '</h3><pre>' . $h(implode("\n", $p['frueher'])) . '</pre>' : '')
-                    ?: '<p class="muted">Noch kein Auftrag angekommen. Kommt nach dem Drucken aus T2med hier nichts an, erreicht der Auftrag den virtuellen Drucker „vTermine“ nicht (Arbeitsplatz, Treiber, Firewall). Am Windows-PC hilft im Praxisherz-Symbol der Taskleiste „Drucker prüfen“.</p>';
+                    ?: '<p class="muted leerstand">Noch kein Auftrag angekommen. Kommt nach dem Drucken aus T2med hier nichts an, erreicht der Auftrag den virtuellen Drucker „vTermine“ nicht (Arbeitsplatz, Treiber, Firewall). Am Windows-PC hilft im Praxisherz-Symbol der Taskleiste „Drucker prüfen“.</p>';
                 return '<details class="fold"><summary><h2>' . $iLog . ' Druckaufträge und Dauer der Schritte</h2></summary><div class="tz-body">' . $inhalt . '</div></details>';
             })()
             . '<details class="fold" id="drucker"><summary><h2>' . $iDrucker . ' Drucker „vTermine“ auf den Arbeitsplätzen einrichten</h2></summary><div class="tz-body">'

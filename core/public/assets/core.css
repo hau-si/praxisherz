@@ -872,3 +872,6 @@ button[aria-busy="true"]::after, .button[aria-busy="true"]::after { content: "";
   .einst-nav { position: static; flex-direction: row; overflow-x: auto; margin-bottom: 12px; scrollbar-width: none; }
   .einst-nav button { flex: none; white-space: nowrap; }
 }
+/* Einheitlicher Leerzustand (Paket 3): ein ruhiger Kasten mit Satz, auf Wunsch Symbol und Knopf (KienzleModul::leer). */
+p.leerstand { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 10px 0; padding: 18px 16px; border: 1px dashed #cfd8d4; border-radius: 12px; background: #fafcfb; text-align: center; }
+p.leerstand svg.ico { width: 22px; height: 22px; color: #8aa39b; }

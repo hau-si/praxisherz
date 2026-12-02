@@ -35,6 +35,12 @@ final class KienzleModul {
         return \Kienzle\Core\Symbole::t2medMarke($titel);
     }
 
+    /** Einheitlicher Leerzustand einer Liste: Symbol, ein Satz, auf Wunsch ein Knopf (fertiges HTML; core_api 3). */
+    public static function leer(string $symbol, string $text, string $knopf = ''): string {
+        require_once dirname(__DIR__) . '/Symbole.php';
+        return \Kienzle\Core\Symbole::leer($symbol, $text, $knopf);
+    }
+
     /** Hilfe an Ort und Stelle: runder „?“-Knopf, der Text erscheint beim Klick direkt darunter (core_api 3). */
     public static function hilfe(string $text): string {
         require_once dirname(__DIR__) . '/Symbole.php';

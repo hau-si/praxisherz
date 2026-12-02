@@ -117,7 +117,7 @@ final class Ansicht {
         $s = Zeiten::einstellung();
         $heute = Mitteilungen::heute();
         if (!$s['aktiv']) $o .= '<p class="muted">Ausgeschaltet – es erscheint nichts automatisch.</p>';
-        elseif (!self::$zeiten) $o .= '<p class="muted">Keine kommende Schließung mit Haken „Homepage“.</p>';
+        elseif (!self::$zeiten) $o .= '<p class="muted leerstand">Keine kommende Schließung mit Haken „Homepage“.</p>';
         foreach (self::$zeiten as $z) {
             $marke = $z['von'] > $heute ? '<span class="tag warn">ab ' . self::h(substr($z['von'], 8, 2) . '.' . substr($z['von'], 5, 2) . '.') . '</span>' : '<span class="tag ok">jetzt</span>';
             $o .= '<p class="hp-auto"><span class="hp-punkt hp-f-' . self::h($z['farbe']) . '">' . Mitteilungen::svg($z['symbol']) . '</span> <b>' . self::h($z['titel']) . '</b> ' . $marke
@@ -353,7 +353,7 @@ final class Ansicht {
         $o .= '<section class="card"><div class="hp-listenkopf"><div><h2>Reguläre Sprechzeiten</h2><p class="muted hp-klein">Gepflegt zentral unter Praxis → Öffnungszeiten, '
             . 'ebenso Feiertage, Urlaub und Sonderöffnungen.</p></div>' . (self::$r['admin'] || $woche !== null ? '<a class="button secondary" href="/verwaltung/zeiten">Ändern</a>' : '') . '</div>';
         if ($woche === null) {
-            $o .= '<p class="muted">Noch keine Sprechzeiten von Praxisherz erhalten. Bitte unter <b>Praxis → Öffnungszeiten</b> eintragen (Praxisherz ab Basis 0.22.0-beta.55).</p>';
+            $o .= '<p class="muted leerstand">Noch keine Sprechzeiten von Praxisherz erhalten. Bitte unter <b>Praxis → Öffnungszeiten</b> eintragen (Praxisherz ab Basis 0.22.0-beta.55).</p>';
         } else {
             $o .= '<table class="hp-tabelle hp-woche"><tbody>';
             foreach (Oeffnung::TAGE as $t => $name) {
@@ -369,7 +369,7 @@ final class Ansicht {
             . 'Praxis → Öffnungszeiten → Bereitschaftsdienst: jede Woche gleich, an Feiertagen oder einzelnen Tagen abweichend.</p></div>'
             . '<a class="button secondary" href="/verwaltung/zeiten?ansicht=dienst">Ändern</a></div>';
         $praxen = Praxen::nachId();
-        if (!$dienste) $o .= '<p class="muted">Noch kein Bereitschaftsdienst eingetragen. Außerhalb der Sprechzeiten steht dann nur der Hinweis.</p>';
+        if (!$dienste) $o .= '<p class="muted leerstand">Noch kein Bereitschaftsdienst eingetragen. Außerhalb der Sprechzeiten steht dann nur der Hinweis.</p>';
         else {
             $o .= '<table class="hp-tabelle"><thead><tr><th>Wann</th><th>Zeit</th><th>Praxis</th></tr></thead><tbody>';
             foreach ($dienste as $d) {
@@ -386,7 +386,7 @@ final class Ansicht {
             . '<p class="muted hp-klein">Andere Überschrift: <code>[praxisherz_oeffnungszeiten titel="Sprechzeiten"]</code>, ohne Überschrift: <code>titel=""</code>.</p></section>';
 
         $o .= '</div><aside class="card hp-vorschau-karte" aria-label="Vorschau"><h2>So sieht es auf der Homepage aus</h2>'
-            . ($daten ? self::karte($daten) : '<p class="muted">Noch nichts zu zeigen: Sprechzeiten unter Praxis → Öffnungszeiten eintragen.</p>')
+            . ($daten ? self::karte($daten) : '<p class="muted leerstand">Noch nichts zu zeigen: Sprechzeiten unter Praxis → Öffnungszeiten eintragen.</p>')
             . '<p class="muted hp-klein">Zustand jetzt. Auf der Homepage rechnet der Browser jede Minute neu: „Jetzt geöffnet“, „Mittagspause“ oder „Gerade geschlossen – öffnet in …“; '
             . 'außerhalb der Sprechzeiten erscheint der zuständige Bereitschaftsdienst, bei Urlaub die Vertretung.</p></aside></div></div>';
         return $o;

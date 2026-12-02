@@ -562,7 +562,7 @@ final class Web {
             $kacheln = '';
             $warten = false;
             try { [$kacheln, $warten] = $this->statusTiles(); } catch (\Throwable) { /* ohne Werte nur der Hinweis */ }
-            $r = Response::html(V::page('Server', '<section class="card" id="server-zustand"><h2>Server-Zustand</h2>' . ($kacheln !== '' ? $kacheln : '<p class="muted">Keine Werte verfügbar.</p>') . '</section>',
+            $r = Response::html(V::page('Server', '<section class="card" id="server-zustand"><h2>Server-Zustand</h2>' . ($kacheln !== '' ? $kacheln : '<p class="muted leerstand">Keine Werte verfügbar.</p>') . '</section>',
                 $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]));
             return $warten ? $r->with('Refresh', '3; url=/verwaltung/server?bereich=zustand') : $r;
         }
@@ -827,7 +827,7 @@ final class Web {
                 . V::checkbox('public', '1', 'öffentlicher Dienst ohne Geheimnis (App im Browser; nur mit PKCE)', false)
                 . '<button>Anlegen</button> <a class="button secondary" href="/verwaltung/sso">Abbrechen</a></form></section>';
         }
-        $body .= $zeilen !== '' ? '<section class="card mod-liste">' . $zeilen . '</section>' : '<section class="card"><p class="muted">Noch keine Dienste eingetragen.</p></section>';
+        $body .= $zeilen !== '' ? '<section class="card mod-liste">' . $zeilen . '</section>' : '<section class="card"><p class="muted leerstand">Noch keine Dienste eingetragen.</p></section>';
         $body .= '<p class="muted">Dienste mit eigener Anmeldung (z. B. Oberfläche der Telefonanlage, NAS) können Benutzer über Praxisherz anmelden '
             . '(OpenID Connect). Es gelten dieselben Konten, Authenticator-Apps und Passkeys. Die Arbeitsplätze müssen der '
             . '<a href="/ca.crt">Zertifizierungsstelle</a> vertrauen, der Dienst ebenfalls. Anbieter: <code>' . V::h($o->issuer()) . '</code></p>';
@@ -2249,7 +2249,7 @@ final class Web {
             $inhalt = '<h2>Schritt 3 von 5: Welche Module möchten Sie nutzen?</h2><p class="muted">Sie können später jederzeit weitere hinzufügen oder entfernen (Einrichtung → Module).</p>'
                 . ($wartet ? '<p class="notice" role="status">Es wird installiert: noch ' . count($wartet) . (count($wartet) === 1 ? ' Modul' : ' Module') . '. Die Seite lädt von selbst neu; Sie können schon weitergehen.</p>' : '')
                 . (!$st['service'] ? '<p class="error">Die Modulverwaltung ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '')
-                . ($karten === '' ? '<p class="muted">Keine Module gefunden. Unter Einrichtung → Module lässt sich nach Modulen suchen.</p>' : $form('module', '<div class="as-raster">' . $karten . '</div>' . $fuss($st['available'] && !$wartet ? '<button class="primary">Gewählte installieren</button>' : '')));
+                . ($karten === '' ? '<p class="muted leerstand">Keine Module gefunden. Unter Einrichtung → Module lässt sich nach Modulen suchen.</p>' : $form('module', '<div class="as-raster">' . $karten . '</div>' . $fuss($st['available'] && !$wartet ? '<button class="primary">Gewählte installieren</button>' : '')));
         } elseif ($schritt === 4) {
             $inhalt = '<h2>Schritt 4 von 5: Den ersten Praxis-PC einrichten</h2><p class="muted">Der Praxisherz-Agent richtet auf einem PC alles in einem Schritt ein: Zertifikat, Drucker und den Aufruf aus T2med. Laden Sie das Paket an dem PC herunter, an dem Sie gerade sitzen, und führen Sie es einmal aus.</p>'
                 . ($stand[4] ? $erledigt('Mindestens ein Arbeitsplatz ist verbunden.') : '')
@@ -2438,7 +2438,7 @@ final class Web {
         if (!$st['service']) $body .= '<p class="error">Die Modulverwaltung ist nicht eingerichtet. Bitte den Installer ausführen.</p>';
         $opts = ['werkzeuge' => $werkzeuge];
         if ($protokoll) {
-            $body .= '<section class="card"><h2>Protokoll</h2>' . ($st['log'] ? '<pre class="notes">' . V::h(implode("\n", $st['log'])) . '</pre>' : '<p class="muted">Noch keine Einträge.</p>') . '</section>';
+            $body .= '<section class="card"><h2>Protokoll</h2>' . ($st['log'] ? '<pre class="notes">' . V::h(implode("\n", $st['log'])) . '</pre>' : '<p class="muted leerstand">Noch keine Einträge.</p>') . '</section>';
             $response = Response::html(V::page('Module', $body, $this->nav(), $this->config->practice, 'Einrichtung', $opts), $error ? 409 : 200);
             return $busy ? $response->with('Refresh', '4') : $response;
         }
@@ -2571,7 +2571,7 @@ final class Web {
         $opts = ['werkzeuge' => $werkzeuge];
         if ($protokoll) {
             $body = $working . V::error($error) . V::notice($notice) . '<section class="card"><h2>Protokoll</h2>'
-                . ($st['log'] ? '<pre class="notes">' . V::h(implode("\n", $st['log'])) . '</pre>' : '<p class="muted">Noch keine Einträge.</p>') . '</section>';
+                . ($st['log'] ? '<pre class="notes">' . V::h(implode("\n", $st['log'])) . '</pre>' : '<p class="muted leerstand">Noch keine Einträge.</p>') . '</section>';
             $response = Response::html(V::page('Updates', $body, $this->nav(), $this->config->practice, null, $opts), $error ? 409 : 200);
             return $busy ? $response->with('Refresh', '5') : $response;
         }
@@ -3383,7 +3383,7 @@ final class Web {
     /** Eingerichtete Arbeitsplätze als Liste (Entwurf B): Name, Rechner, Adresse, Stand, Version, „⋯“ mit Umbenennen und Entfernen. */
     private function arbeitsplatzListe(): string {
         $liste = $this->ap()->liste();
-        if (!$liste) return '<section class="card" id="plaetze"><h2>Eingerichtete Arbeitsplätze</h2><p class="muted">Noch keiner. Oben rechts „Arbeitsplatz einrichten“ wählen; nach dem Ausführen des Pakets erscheint der PC hier mit seinem Rechnernamen.</p></section>';
+        if (!$liste) return '<section class="card" id="plaetze"><h2>Eingerichtete Arbeitsplätze</h2><p class="muted leerstand">Noch keiner. Oben rechts „Arbeitsplatz einrichten“ wählen; nach dem Ausführen des Pakets erscheint der PC hier mit seinem Rechnernamen.</p></section>';
         $o = '<section class="card mod-liste" id="plaetze">';
         foreach ($liste as $p) {
             $zuletzt = (int)$p['zuletzt'] > 0 ? date('d.m.Y H:i', (int)$p['zuletzt']) : '–';
@@ -3495,7 +3495,7 @@ final class Web {
                     . '<span class="muted mod-desc">' . ($q['managed'] ? 'von Praxisherz' : 'fremd') . '</span>'
                     . '<details class="mod-more"><summary class="icon-btn" title="Mehr" aria-label="Mehr zu ' . V::h($q['name']) . '">' . V::icon('st:mehr') . '</summary><div class="mod-menu">' . $menu . '</div></details></div>';
             }
-            $body .= ($zeilen !== '' ? '<section class="card mod-liste">' . $zeilen . '</section>' : '<section class="card"><p class="muted">Noch keine Drucker. Mit dem Drehpfeil oben das Netzwerk durchsuchen oder unten von Hand eintragen.</p></section>')
+            $body .= ($zeilen !== '' ? '<section class="card mod-liste">' . $zeilen . '</section>' : '<section class="card"><p class="muted leerstand">Noch keine Drucker. Mit dem Drehpfeil oben das Netzwerk durchsuchen oder unten von Hand eintragen.</p></section>')
                 . '<p class="muted">Echte Drucker und Bondrucker, die in der Praxis stehen. Einmal hier eingerichtet, können alle Module sie nutzen; sie brauchen keine Freigabe.</p>';
             $found = '';
             foreach ($st['found'] as $f) {
@@ -3779,7 +3779,7 @@ final class Web {
         if ($protokoll) {
             $zeilen = array_values(array_filter($this->audit->recent(500), fn($l) => str_contains($l, 'sicherung') || str_contains($l, 'einstellungen-export')));
             $body .= '<section class="card"><h2>Protokoll</h2><p class="muted">Aufträge an die Sicherung und Exporte, neueste zuerst.</p>'
-                . ($zeilen ? '<ol class="log">' . implode('', array_map(fn($l) => '<li><code>' . V::h($l) . '</code></li>', array_slice($zeilen, 0, 200))) . '</ol>' : '<p class="muted">Noch keine Einträge.</p>') . '</section>';
+                . ($zeilen ? '<ol class="log">' . implode('', array_map(fn($l) => '<li><code>' . V::h($l) . '</code></li>', array_slice($zeilen, 0, 200))) . '</ol>' : '<p class="muted leerstand">Noch keine Einträge.</p>') . '</section>';
             $response = Response::html(V::page('Sicherung', $body, $this->nav(), $this->config->practice, null, $opts), $error ? 422 : 200);
             return $busy ? $response->with('Refresh', '3') : $response;
         }

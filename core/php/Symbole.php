@@ -130,6 +130,11 @@ final class Symbole {
             . self::svg('hilfe') . '</button>';
     }
 
+    /** Einheitlicher Leerzustand: Symbol, ein Satz, auf Wunsch ein Knopf (fertiges HTML). */
+    public static function leer(string $symbol, string $text, string $knopf = ''): string {
+        return '<p class="muted leerstand">' . self::svg($symbol) . '<span>' . htmlspecialchars($text, ENT_QUOTES) . '</span>' . $knopf . '</p>';
+    }
+
     public static function t2medMarke(string $titel = 'Patient aus T2med übergeben'): string {
         return '<span class="tag t2med" title="' . htmlspecialchars($titel, ENT_QUOTES) . '">' . self::svg('herz-voll') . 'T2med</span>';
     }

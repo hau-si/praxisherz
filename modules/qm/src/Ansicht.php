@@ -103,7 +103,7 @@ final class Ansicht {
         $o .= '</div></form></div>';
 
         $o .= '<div class="qm-zwei"><section class="card"><h2 id="mappe">Zur Kenntnisnahme vorgelegt</h2>';
-        if (!$mappe) $o .= '<p class="muted">Nichts zu lesen. ✓</p>';
+        if (!$mappe) $o .= '<p class="muted leerstand">Nichts zu lesen. ✓</p>';
         foreach ($mappe as $m) {
             $spaet = $m['frist'] !== '' && $m['frist'] < $heute;
             $o .= '<div class="qm-eintrag"><div><a href="' . qm_h(self::u('/dokument/' . $m['id'])) . '"><strong>' . qm_h($m['titel']) . '</strong></a><br><span class="muted">Version ' . (int)$m['nummer']
@@ -113,7 +113,7 @@ final class Ansicht {
         }
         if (self::$r['vidieren']) {
             $o .= '<h2 id="vidieren" class="qm-abstand">Zum Vidieren</h2>';
-            if (!$vid) $o .= '<p class="muted">Nichts liegt zur Prüfung vor.</p>';
+            if (!$vid) $o .= '<p class="muted leerstand">Nichts liegt zur Prüfung vor.</p>';
             foreach ($vid as $v) $o .= '<div class="qm-eintrag"><div><strong>' . qm_h($v['titel']) . '</strong><br><span class="muted">Version ' . (int)$v['nummer'] . ' von ' . qm_h($v['autor_name'])
                 . ' · eingereicht am ' . self::d((int)$v['eingereicht']) . '</span></div><a class="button secondary" href="' . qm_h(self::u('/dokument/' . $v['id'], ['ansicht' => 'entwurf'])) . '">Prüfen</a></div>';
         }
@@ -130,7 +130,7 @@ final class Ansicht {
         }
         $o .= '</section><section class="card"><h2>Zuletzt freigegeben</h2>';
         $neu = Dokumente::zuletztFreigegeben();
-        if (!$neu) $o .= '<p class="muted">Noch keine vidierten Dokumente. ' . (self::$r['schreiben'] ? 'Legen Sie ein Dokument an oder übernehmen Sie Musterdokumente über „Import“.' : '') . '</p>';
+        if (!$neu) $o .= '<p class="muted leerstand">Noch keine vidierten Dokumente. ' . (self::$r['schreiben'] ? 'Legen Sie ein Dokument an oder übernehmen Sie Musterdokumente über „Import“.' : '') . '</p>';
         foreach ($neu as $n) $o .= '<div class="qm-eintrag"><div><a href="' . qm_h(self::u('/dokument/' . $n['id'])) . '">' . qm_h($n['titel']) . '</a><br><span class="muted">Version ' . (int)$n['nummer']
             . ' · ' . self::d((int)$n['vidiert_am']) . ' · ' . qm_h($n['vidiert_kuerzel']) . '</span></div></div>';
         return $o . '</section></div></div>';
@@ -179,7 +179,7 @@ final class Ansicht {
                 . self::zustandTag($d) . '</td>' . (self::$r['vorlegen'] ? '<td>' . ((int)$d['vorgelegt'] > 0 ? (int)$d['gelesen'] . ' / ' . (int)$d['vorgelegt'] : '–') . '</td>' : '') . '</tr>';
         }
         $o .= '</tbody></table>';
-        if (!$liste) $o .= '<p class="muted">Keine Dokumente gefunden.' . ($filter['q'] !== '' && !$filter['text'] ? ' Tipp: „auch im Text der Dokumente suchen“ einschalten.' : '') . '</p>';
+        if (!$liste) $o .= '<p class="muted leerstand">Keine Dokumente gefunden.' . ($filter['q'] !== '' && !$filter['text'] ? ' Tipp: „auch im Text der Dokumente suchen“ einschalten.' : '') . '</p>';
         $o .= '<p class="muted qm-leer" hidden>Keine Treffer in dieser Liste.</p>';
         $gueltige = array_values(array_filter($liste, fn($d) => $d['gueltig'] !== null && $d['zustand'] !== 'archiv'));
         if (self::$r['vorlegen'] && $gueltige && ($filter['tag'] !== '' || $filter['ordner'] !== '' || $filter['q'] !== '')) {
@@ -329,7 +329,7 @@ final class Ansicht {
             } elseif ($vorher && $v['status'] === 'freigegeben') {
                 $o .= '<p class="qm-rechts"><a href="' . qm_h(self::u('/dokument/' . $id, ['aenderungen' => 1])) . '">Änderungen zu Version ' . (int)$vorher['nummer'] . ' markieren</a></p>';
             }
-            $o .= '<article class="qm-text">' . ($inhalt !== '' ? $inhalt : '<p class="muted">Noch kein Inhalt.</p>') . '</article></section>';
+            $o .= '<article class="qm-text">' . ($inhalt !== '' ? $inhalt : '<p class="muted leerstand">Noch kein Inhalt.</p>') . '</article></section>';
         }
         $o .= '</div><div class="qm-seite">' . self::aktionen($dok, $v, $gueltig, $entwurf, $bearbeiten, $personen);
         if ($gueltig && (self::$r['vorlegen'] || self::$r['vidieren'])) $o .= self::lesestandKarte($gueltig);
