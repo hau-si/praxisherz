@@ -135,6 +135,7 @@ for h in modules/fragebogen/bin/*; do sh -n "$h"; done
 step 'Modul Tasks (modules/tasks/tests)'
 php modules/tasks/tests/tasks.php
 php modules/tasks/tests/bestellung.php
+php modules/tasks/tests/vorrat.php
 php modules/tasks/tests/seiten.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/tasks/module.toml | head -1)" modules/tasks/VERSION || { echo 'modules/tasks/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/tasks/bin/*; do sh -n "$h"; done

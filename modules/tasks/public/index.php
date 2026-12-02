@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTasks\{Ansicht, Aufgaben, Bestellung, Geraete, Muster, Notizen, Speicher};
+use KienzleTasks\{Ansicht, Aufgaben, Bestellung, Geraete, Muster, Notizen, Speicher, Vorrat};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -34,8 +34,8 @@ function tk_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
 
 try {
     $k = tk_modul();
-    $r = ['listen' => $k->recht('listen'), 'geraete' => $k->recht('geraete'), 'bestellen' => $k->recht('bestellen')];
-    $r['abhaken'] = $k->recht('abhaken') || $r['listen'] || $r['geraete'] || $r['bestellen'];
+    $r = ['listen' => $k->recht('listen'), 'geraete' => $k->recht('geraete'), 'bestellen' => $k->recht('bestellen'), 'vorrat' => $k->recht('vorrat')];
+    $r['abhaken'] = $k->recht('abhaken') || $r['listen'] || $r['geraete'] || $r['bestellen'] || $r['vorrat'];
     if (!$r['abhaken']) $k->verweigern();
     $wer = ['login' => $k->benutzer(), 'name' => $k->name() !== '' ? $k->name() : $k->benutzer()];
     if ($wer['login'] === '') $k->verweigern();
@@ -72,6 +72,7 @@ try {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if ($methode !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
+        Vorrat::automatik();   // nur wenn eingeschaltet: Ablaufendes mit Bestellartikel einmal auf die Bestellliste
         if ($r['listen'] && Aufgaben::meldeAdressen() && method_exists($k, 'nachrichtGemerkt')) Ansicht::$melden = $k->nachrichtGemerkt(Speicher::$data . '/melden-letzte.json');
         $antwort = ['hinweise' => Ansicht::hinweise($gruppen)];
         // Karte „Team heute“ der Startseite: nur auf Nachfrage und nur für die Praxisleitung (Recht „listen“).
@@ -148,6 +149,16 @@ try {
         $nur = (int)($_GET['artikel'] ?? 0);
         $liste = array_values(array_filter(Bestellung::artikel($lief), fn($a) => $nur === 0 || (int)$a['id'] === $nur));
         echo Ansicht::bestellEtiketten($liste, 'https://' . $host . $base . '/bestellung', ($_GET['format'] ?? '') === 'rolle' ? 'rolle' : 'bogen');
+        exit;
+    }
+
+    if ($rel === '/vorrat/druck') {
+        // Prüfliste eines Lagerorts zum Ausdrucken: eigene Seite ohne Rahmen, nur lesend.
+        if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
+        header('Cache-Control: no-store');
+        header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+        header('Content-Type: text/html; charset=utf-8');
+        echo Ansicht::vorratDruck((int)($_GET['ort'] ?? 0), (string)($k->praxis()['name'] ?? ''));
         exit;
     }
 
@@ -266,6 +277,56 @@ try {
                     $darf($r['bestellen']);
                     Bestellung::artikelLoeschen($id);
                     tk_weiter($base . '/bestellung?ansicht=artikel#artikel', 'artikel-weg');
+                case 'gruppe-speichern':
+                    $darf($r['bestellen']);
+                    Bestellung::gruppeSpeichern($id, $_POST['name'] ?? '');
+                    tk_weiter($base . '/bestellung?ansicht=artikel#gruppen', 'gruppe');
+                case 'gruppe-loeschen':
+                    $darf($r['bestellen']);
+                    Bestellung::gruppeLoeschen($id);
+                    tk_weiter($base . '/bestellung?ansicht=artikel#gruppen', 'gruppe-weg');
+                case 'vorrat-nachbestellen':
+                    // Wie das Melden: dürfen alle mit Zugang.
+                    $art = Vorrat::nachbestellen($id, $wer);
+                    tk_weiter($hier, $art === 'liste' ? 'vorrat-liste' : 'vorrat-gemerkt');
+                case 'vorrat-zurueck':
+                    $darf($r['vorrat']);
+                    Vorrat::nachbestelltZurueck($id);
+                    tk_weiter($hier, 'vorrat-zurueck');
+                case 'vorrat-speichern':
+                    $darf($r['vorrat']);
+                    try {
+                        $neu = Vorrat::speichern($id, $_POST);
+                    } catch (InvalidArgumentException $e) {
+                        tk_weiter($base . '/vorrat?ort=' . (int)($_POST['ort'] ?? 0) . ($id > 0 ? '&e=' . $id : '&neu=1'), '', $e->getMessage());
+                    }
+                    tk_weiter($base . '/vorrat?ort=' . (int)($_POST['ort'] ?? 0) . '#v' . $neu, 'vorrat');
+                case 'vorrat-ersetzt':
+                    $darf($r['vorrat']);
+                    $pos = Vorrat::position($id);
+                    try {
+                        Vorrat::ersetzt($id, $_POST['ablauf'] ?? '', $_POST['menge'] ?? null, $_POST['charge'] ?? null);
+                    } catch (InvalidArgumentException $e) {
+                        tk_weiter($base . '/vorrat?ort=' . (int)($pos['ort'] ?? 0) . '&ersetzt=' . $id, '', $e->getMessage());
+                    }
+                    tk_weiter($base . '/vorrat?ort=' . (int)($pos['ort'] ?? 0) . '#v' . $id, 'vorrat-ersetzt');
+                case 'vorrat-loeschen':
+                    $darf($r['vorrat']);
+                    $pos = Vorrat::position($id);
+                    Vorrat::loeschen($id);
+                    tk_weiter($base . '/vorrat?ort=' . (int)($pos['ort'] ?? 0), 'vorrat-weg');
+                case 'vorrat-einstellungen':
+                    $darf($r['vorrat']);
+                    Vorrat::einstellungenSpeichern($_POST['vorlauf'] ?? '', ($_POST['auto'] ?? '') === '1');
+                    tk_weiter($base . '/vorrat?ansicht=einstellungen', 'vorrat-einst');
+                case 'ort-speichern':
+                    $darf($r['vorrat']);
+                    Vorrat::ortSpeichern($id, $_POST['name'] ?? '');
+                    tk_weiter($base . '/vorrat?ansicht=einstellungen#orte', 'ort');
+                case 'ort-loeschen':
+                    $darf($r['vorrat']);
+                    Vorrat::ortLoeschen($id);
+                    tk_weiter($base . '/vorrat?ansicht=einstellungen#orte', 'ort-weg');
                 case 'dokument-loeschen':
                     $darf($r['geraete']);
                     $gid = Geraete::dokumentLoeschen($id);
@@ -350,11 +411,13 @@ try {
     Ansicht::$wertVor = is_string($_GET['wert'] ?? null) ? mb_substr($_GET['wert'], 0, 12) : '';
     Ansicht::$mailBereit = $rel === '/listen' && $k->nachrichtenBereit()['mail'];
     if ($rel === '/listen' && method_exists($k, 'nachrichtGemerkt')) Ansicht::$melden = $k->nachrichtGemerkt(Speicher::$data . '/melden-letzte.json');
+    Vorrat::automatik();
     $inhalt = match ($rel) {
         '/' => Ansicht::start($meldung, $gruppen),
         '/team' => Ansicht::team($meldung, $personen, $gruppen),
         '/geraete' => Ansicht::geraete($meldung, $_GET, $gruppen),
         '/bestellung' => Ansicht::bestellung($meldung, $_GET, $gruppen, (string)($k->praxis()['name'] ?? '')),
+        '/vorrat' => Ansicht::vorrat($meldung, $_GET, $gruppen),
         '/verlauf' => Ansicht::verlauf($_GET, $gruppen),
         '/listen' => Ansicht::listen($meldung, $_GET, $personen, $gruppen),
     };

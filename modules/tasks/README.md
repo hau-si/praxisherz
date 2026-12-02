@@ -1,9 +1,9 @@
 # Aufgaben – Modul von Praxisherz
 
 Wiederkehrende Aufgaben der Praxis als Abhaklisten – je Arbeitsplatz (Empfang, Labor …) oder Funktion (Impfmanagement …), dazu Team-Tafel,
-Wochenplan, ein Gerätebuch mit Wartungsintervallen und eine Bestellliste je Lieferant.
+Wochenplan, ein Gerätebuch mit Wartungsintervallen, eine Bestellliste je Lieferant und der Vorrat mit Ablaufdaten (Notfallkoffer, Medikamente).
 
-Version 0.1.0-beta.10 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
+Version 0.1.0-beta.16 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
 
 ![tasks-start](../../docs/screenshots/tasks-start.png)
 
@@ -12,6 +12,8 @@ Version 0.1.0-beta.10 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
 ![tasks-geraete](../../docs/screenshots/tasks-geraete.png)
 
 ![tasks-bestellung](../../docs/screenshots/tasks-bestellung.png)
+
+![tasks-vorrat](../../docs/screenshots/tasks-vorrat.png)
 
 ## Was es kann
 
@@ -22,6 +24,9 @@ Version 0.1.0-beta.10 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
 - **Team-Tafel:** alle Arbeitsplätze auf einen Blick, Verlauf der erledigten Aufgaben.
 - **Gerätebuch:** Geräte mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern; Wartungen eintragen.
 - **Bestellung:** Alle melden per Kachel oder QR-Etikett (Handy), was leer wird – mit Standardmenge und Schutz gegen Doppelbestellung; Suche nach Namensteilen. Daraus entsteht je Lieferant eine Bestellliste zum Drucken, Kopieren oder Mailen. QR-Etiketten druckt Praxisherz direkt auf dem Etikettendrucker (Praxis → Drucker, Größe dort einstellbar, z. B. 50 × 25 mm für den Zebra ZD411) oder im Browser.
+- **Gruppen und SSB:** Bestellartikel stehen unter Gruppen (Medikamente, Medizinbedarf, Büro, eigene) und lassen sich als Sprechstundenbedarf (SSB) kennzeichnen und danach filtern.
+- **Vorrat mit Ablaufdatum:** Inhalt von Notfallkoffer, Medikamentenvorrat und eigenen Lagerorten mit Menge, Charge und Ablaufdatum. Eine einstellbare Zeit vorher (Standard 2 Monate) erscheint die Aufgabe
+  „Nachbestellen“; ein Klick setzt den Artikel auf die Bestellliste (auf Wunsch von selbst). „Ersetzt“ trägt das neue Ablaufdatum ein. Prüfliste je Lagerort zum Ausdrucken.
 - Auf der Startseite von Praxisherz fasst „Mein Überblick“ zusammen, was ansteht; Erinnerungen über den Nachrichten-Ausgang der Basis.
 
 ## Was man braucht
@@ -30,8 +35,9 @@ Version 0.1.0-beta.10 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
 
 ## Einrichten
 
-1. Unter Betrieb → Module „Aufgaben“ installieren.
+1. Unter Einrichtung → Module „Aufgaben“ installieren.
 2. Arbeitsplätze, Funktionen und Aufgabenlisten anlegen, den Wochenplan füllen, Geräte eintragen.
+3. Unter Vorrat den Inhalt des Notfallkoffers und den Medikamentenvorrat mit Ablaufdaten eintragen; das Recht „Vorrat pflegen“ vergeben.
 
 ## Rechte
 
@@ -41,6 +47,7 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 - **Aufgabenlisten, Arbeitsplätze, Funktionen und Wochenplan pflegen** (`listen`)
 - **Gerätebuch pflegen und Wartungen eintragen** (`geraete`)
 - **Bestellungen aufgeben: Artikel und Lieferanten pflegen, Bestellliste erstellen und abhaken** (`bestellen`); melden dürfen alle mit `abhaken`
+- **Vorrat pflegen: Artikel, Ablaufdaten, Lagerorte, Einstellungen** (`vorrat`); ansehen und nachbestellen dürfen alle mit `abhaken`
 
 ## Stand
 
