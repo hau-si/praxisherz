@@ -8,14 +8,14 @@ Stand (29.11.2026, Zweig `beta`): **Basis 0.22.0-beta.88** mit den Modulen (jede
 
 | Modul | Version | Was es kann |
 |---|---|---|
-| [**Kasse**](modules/kasse/README.md) | 2.3.4-beta.78 | Kartenzahlung am SumUp-Terminal, bar oder per Überweisung mit QR-Code. Rechnungen aus T2med kommen über den Drucker „vKasse“ an und werden gelesen (auch per Texterkennung, mit Nachbearbeitung nicht erkannter Rechnungen). IGeL und GOÄ ohne T2med-Rechnung, Storno, Vorgänge mit Excel-Export, Post per Letterxpress, PDF-Ablage im Netzwerkordner. |
-| [**Terminzettel**](modules/terminzettel/README.md) | 1.3.0-beta.31 | Termine aus T2med groß und lesbar auf dem Bondrucker, mit Praxislogo, Kalender-QR je Termin und Absage-QR (vorbereitete E-Mail). |
-| [**Signatur**](modules/signatur/README.md) | 0.1.0-beta.59 | IGeL-Verträge, Aufklärungen und Datenschutzerklärungen am signotec-Pad unterschreiben lassen, mit Live-Ansicht des Pads. Eigene Dokumente im Baustein-Editor (Text, Patientendaten, Ankreuzfelder, Auswahl, Bilder). Patient aus T2med, Übergabe an die Kasse, unterschriebenes PDF zurück in die Akte. |
-| [**Qualitätsmanagement**](modules/qm/README.md) | 0.1.0-beta.8 | QM-Handbuch mit Ordnern, Tags und Suche; Dokumente schreiben oder aus Word übernehmen (z. B. QEP-Muster der KBV), vidieren, zur Kenntnis vorlegen, Lesebestätigung und Wiedervorlage. |
-| [**Aufgaben**](modules/tasks/README.md) | 0.1.0-beta.10 | Wiederkehrende Aufgaben als Abhaklisten: je Arbeitsplatz (Empfang, Labor …) oder Funktion (Impfmanagement …), täglich bis jährlich. Arbeitsplatz für heute selbst wählen oder aus dem Wochenplan, Team-Tafel, Verlauf. Gerätebuch mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern. Bestellliste je Lieferant mit QR-Etiketten. |
-| [**Telefon**](modules/telefon/README.md) | 0.1.0-beta.46 | Eigene Telefonanlage (Asterisk) mit Leitungen, Telefonen und Warteschlange. Sprachmenü mit Ansagen und Wartemusik; aufgesprochene Anliegen (Rezept, Termin, Überweisung, Rückruf) werden als Text erkannt und als Vorgänge abgearbeitet, mit Rückruf und SMS. Rufgruppen, Anrufübersicht, Anrufstatistik ohne Nummern und Namen. |
-| [**Fax**](modules/fax/README.md) | 0.1.0-beta.25 | Papierloses Fax über die Leitung des Moduls Telefon: auf einen Faxdrucker drucken oder Dateien hineinziehen, mehrere Dokumente zu einem Fax, Telefonbuch mit Favoriten, Sendeprotokoll und Fehlerberichte, Faxeingang mit Texterkennung und Benachrichtigung per E-Mail. |
-| [**Homepage**](modules/homepage/README.md) | 0.1.0-beta.10 | Mitteilungen auf die WordPress-Homepage: Vertretung (mehrere Praxen aus einer Liste), Impfstoff lieferbar, Sonderöffnungszeiten oder freier Text; je Mitteilung ein- und ausschaltbar, mit Zeitraum und Ort (Leiste, Kasten, Fenster, Kurzcode). Dazu eine Öffnungszeiten-Karte (geöffnet/Mittagspause/geschlossen, Bereitschaftsdienst). Plugin „Praxisherz-Hinweise“ für WordPress liegt bei. |
+| [**Kasse**](modules/kasse/README.md) | 2.3.4-beta.86 | Kartenzahlung am SumUp-Terminal, bar oder per Überweisung mit QR-Code. Rechnungen aus T2med kommen über den Drucker „vKasse“ an und werden gelesen (auch per Texterkennung, mit Nachbearbeitung nicht erkannter Rechnungen). IGeL und GOÄ ohne T2med-Rechnung, Storno, Vorgänge mit Excel-Export, Post per Letterxpress, PDF-Ablage im Netzwerkordner. |
+| [**Terminzettel**](modules/terminzettel/README.md) | 1.3.0-beta.34 | Termine aus T2med groß und lesbar auf dem Bondrucker, mit Praxislogo, Kalender-QR je Termin und Absage-QR (vorbereitete E-Mail). |
+| [**Signatur**](modules/signatur/README.md) | 0.1.0-beta.66 | IGeL-Verträge, Aufklärungen und Datenschutzerklärungen am signotec-Pad unterschreiben lassen, mit Live-Ansicht des Pads. Eigene Dokumente im Baustein-Editor (Text, Patientendaten, Ankreuzfelder, Auswahl, Bilder). Patient aus T2med, Übergabe an die Kasse, unterschriebenes PDF zurück in die Akte. |
+| [**Qualitätsmanagement**](modules/qm/README.md) | 0.1.0-beta.13 | QM-Handbuch mit Ordnern, Tags und Suche; Dokumente schreiben oder aus Word übernehmen (z. B. QEP-Muster der KBV), vidieren, zur Kenntnis vorlegen, Lesebestätigung und Wiedervorlage. |
+| [**Aufgaben**](modules/tasks/README.md) | 0.1.0-beta.18 | Wiederkehrende Aufgaben als Abhaklisten: je Arbeitsplatz (Empfang, Labor …) oder Funktion (Impfmanagement …), täglich bis jährlich. Arbeitsplatz für heute selbst wählen oder aus dem Wochenplan, Team-Tafel, Verlauf. Gerätebuch mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern. Bestellliste je Lieferant mit QR-Etiketten. |
+| [**Telefon**](modules/telefon/README.md) | 0.1.0-beta.58 | Eigene Telefonanlage (Asterisk) mit Leitungen, Telefonen und Warteschlange. Sprachmenü mit Ansagen und Wartemusik; aufgesprochene Anliegen (Rezept, Termin, Überweisung, Rückruf) werden als Text erkannt und als Vorgänge abgearbeitet, mit Rückruf und SMS. Rufgruppen, Anrufübersicht, Anrufstatistik ohne Nummern und Namen. |
+| [**Fax**](modules/fax/README.md) | 0.1.0-beta.34 | Papierloses Fax über die Leitung des Moduls Telefon: auf einen Faxdrucker drucken oder Dateien hineinziehen, mehrere Dokumente zu einem Fax, Telefonbuch mit Favoriten, Sendeprotokoll und Fehlerberichte, Faxeingang mit Texterkennung und Benachrichtigung per E-Mail. |
+| [**Homepage**](modules/homepage/README.md) | 0.1.0-beta.18 | Mitteilungen auf die WordPress-Homepage: Vertretung (mehrere Praxen aus einer Liste), Impfstoff lieferbar, Sonderöffnungszeiten oder freier Text; je Mitteilung ein- und ausschaltbar, mit Zeitraum und Ort (Leiste, Kasten, Fenster, Kurzcode). Dazu eine Öffnungszeiten-Karte (geöffnet/Mittagspause/geschlossen, Bereitschaftsdienst). Plugin „Praxisherz-Hinweise“ für WordPress liegt bei. |
 
 Installierbar nur auf einer Test-VM ([docs/VM-TEST.md](docs/VM-TEST.md)); was noch geplant ist, steht in [docs/PLAN.md](docs/PLAN.md).
 
@@ -69,7 +69,7 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 
 ![Kasse](docs/screenshots/kasse-start.png)
 
-**Kasse – Einstellungen:** Die Einrichtung steht als Ausklappzeilen im Stil von Praxisherz, Rotes zuerst; am Zahnrad der Startseite zeigt eine rote Zahl, wie viel noch offen ist.
+**Kasse – Einstellungen:** Die Einrichtung zeigt links ihre Bereiche, Rotes zuerst, rechts immer nur einen Bereich; am Zahnrad der Startseite zeigt eine rote Zahl, wie viel noch offen ist.
 
 ![Kasse-Einstellungen](docs/screenshots/kasse-einstellungen.png)
 
@@ -142,6 +142,10 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 **Telefon – Anlage:** Zustand der Anlage, Leitungen der Anbieter und Telefone der Praxis (mit automatischer Einrichtung für Snom-Telefone), Warteschlange, Rufgruppen, Sprachmenü mit Ansagen (Sprachausgabe auf dem Server) und Wartemusik. Mit T2med lassen sich Patienten suchen und ihre Akte am Arbeitsplatz öffnen (die Namensanzeige beim Anruf wird gerade an die Vorgaben von T2med angepasst).
 
 ![Telefonanlage](docs/screenshots/telefon-anlage.png)
+
+**Telefon – Einstellungen:** Links die Bereiche (Anschluss, Geräte, Ansage, Anliegen) mit farbigem Punkt für den Zustand, rechts immer nur ein Bereich. Der Sprachablauf zeigt den Weg eines Anrufs als Kette von Bausteinen.
+
+![Telefon-Einstellungen](docs/screenshots/telefon-einstellungen.png)
 
 **Fax senden:** Am PC auf einen Faxdrucker (vFax1 … vFax5, auch mit fester Nummer, z. B. „Labor“) drucken oder Dateien in die Seite ziehen; mehrere Dokumente werden in der Reihenfolge des Anhakens ein Fax. Empfänger aus Telefonbuch, Favoriten und „zuletzt“; Vorschau der ersten Seite.
 

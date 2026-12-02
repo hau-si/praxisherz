@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.122
+
+- **Bilder und README neu:** Alle Bildschirmfotos in `docs/screenshots` sind mit dem aktuellen Stand neu erzeugt (nur erfundene Daten), dazu das neue Bild „Telefon – Einstellungen“; die Modultabelle im README nennt wieder die aktuellen Versionen, die Szenenliste des Erklärvideos ist ergänzt.
+- Nur Dokumentation, keine Änderung am Programm.
+
 ## 0.22.0-beta.121
 
 - **Kontrast:** Grauer Text (`--muted` und die festen Grautöne) ist jetzt `#5c6e69` und erreicht auf Weiß und auf dem Seitenhintergrund mindestens 4,5:1 (vorher teils darunter). Test `test_kontrast_grauer_text`.
