@@ -1,0 +1,239 @@
+package main
+
+import (
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"sync/atomic"
+	"time"
+)
+
+// Anmeldung mit Mitarbeiterkarte: Der Agent beobachtet den Kartenleser des PCs. Liegt eine Karte auf, reicht er nur die
+// Befehle des Servers an die Karte durch und die Antworten zurück (/agent/karte); geprüft wird auf dem Server, hier liegt
+// kein Schlüssel. Wird eine anerkannte Karte abgenommen, meldet er das und sperrt auf Wunsch den Rechner.
+
+// KartenTakt: Abstand zwischen zwei Blicken auf den Leser.
+var KartenTakt = 500 * time.Millisecond
+
+// kartenWiederholung: Pause, bevor nach einem Fehler (Server nicht erreichbar) dieselbe Karte erneut gemeldet wird.
+var kartenWiederholung = 5 * time.Second
+
+const (
+	kartenRunden  = 12  // höchstens so viele Antworten an den Server je Auflegen
+	kartenBefehle = 8   // höchstens so viele Befehle je Runde
+	kartenLaenge  = 300 // Byte je Befehl
+)
+
+// Leserstand: ein Leser mit dem, was gerade in ihm steckt oder auf ihm liegt.
+type Leserstand struct {
+	Name  string
+	ATR   []byte
+	Karte bool
+}
+
+// Kartenverbindung zur Karte in einem Leser.
+type Kartenverbindung interface {
+	Senden(apdu []byte) ([]byte, error)
+	Schliessen()
+}
+
+// Kartenleser kapselt PC/SC (Windows: karte_windows.go; Tests: Ersatz).
+type Kartenleser interface {
+	Lesen() ([]Leserstand, error)
+	Verbinden(leser string) (Kartenverbindung, error)
+}
+
+// KartenAnfrage und KartenAntwort: Gespräch mit dem Server.
+type KartenAnfrage struct {
+	Ereignis  string   `json:"ereignis"`
+	ATR       string   `json:"atr,omitempty"`
+	Vorgang   string   `json:"vorgang,omitempty"`
+	Antworten []string `json:"antworten,omitempty"`
+}
+
+type KartenAntwort struct {
+	Vorgang string   `json:"vorgang"`
+	Apdus   []string `json:"apdus"`
+	Fertig  bool     `json:"fertig"`
+	Ok      bool     `json:"ok"`
+	Sperren bool     `json:"sperren"`
+	// Angelernt: Die Karte wurde gerade angelernt (Erfolg, aber keine Anmeldung).
+	Angelernt bool   `json:"angelernt"`
+	Meldung   string `json:"meldung"`
+}
+
+// Kartenwaechter hält den Zustand zwischen zwei Blicken auf den Leser.
+type Kartenwaechter struct {
+	Leser     Kartenleser
+	Server    func(KartenAnfrage) (KartenAntwort, error)
+	Sperren   func() error
+	Protokoll func(format string, args ...any)
+
+	leser    string // Leser mit der behandelten Karte ("" = keine)
+	atr      string
+	ok       bool // Server hat die Karte anerkannt
+	sperren  bool // beim Abnehmen den Rechner sperren
+	fehlt    int  // so oft nacheinander nicht gesehen (ein kurzer Aussetzer ist kein Abnehmen)
+	naechste time.Time
+	liegt    atomic.Bool
+}
+
+// Liegt: Eine vom Server anerkannte Karte liegt auf (Lebenszeichen für /agent/abholen).
+func (k *Kartenwaechter) Liegt() bool { return k.liegt.Load() }
+
+func (k *Kartenwaechter) log(format string, args ...any) {
+	if k.Protokoll != nil {
+		k.Protokoll(format, args...)
+	}
+}
+
+// Schritt: ein Blick auf die Leser.
+func (k *Kartenwaechter) Schritt() {
+	staende, _ := k.Leser.Lesen() // Fehler (kein Leser, Dienst aus) = nichts liegt auf
+	if k.leser != "" {
+		for _, s := range staende {
+			if s.Name == k.leser && s.Karte && hex.EncodeToString(s.ATR) == k.atr {
+				k.fehlt = 0
+				return
+			}
+		}
+		if k.fehlt++; k.fehlt < 2 {
+			return
+		}
+		k.abgenommen()
+		return
+	}
+	if time.Now().Before(k.naechste) {
+		return
+	}
+	for _, s := range staende {
+		if s.Karte && len(s.ATR) > 0 {
+			k.aufgelegt(s)
+			return
+		}
+	}
+}
+
+func (k *Kartenwaechter) abgenommen() {
+	war, sperren := k.ok, k.sperren
+	k.leser, k.atr, k.ok, k.sperren, k.fehlt = "", "", false, false, 0
+	k.liegt.Store(false)
+	if !war {
+		return
+	}
+	// Erst sperren, dann melden: Der Bildschirm soll auch ohne Netz sofort zu sein.
+	if sperren && k.Sperren != nil {
+		if err := k.Sperren(); err != nil {
+			k.log("Karte abgenommen, Rechner sperren gescheitert: %v", err)
+		}
+	}
+	if _, err := k.Server(KartenAnfrage{Ereignis: "entfernt"}); err != nil {
+		k.log("Karte abgenommen, Meldung an den Server gescheitert: %v", err) // das nächste Lebenszeichen holt es nach
+	} else {
+		k.log("Karte abgenommen: abgemeldet")
+	}
+}
+
+// Abmelden: Der Wächter hört auf (Funktion ausgeschaltet): aufliegende Karte gilt als abgenommen, ohne den Rechner zu sperren.
+func (k *Kartenwaechter) Abmelden() {
+	if k.leser == "" {
+		return
+	}
+	k.sperren = false
+	k.abgenommen()
+}
+
+func (k *Kartenwaechter) aufgelegt(s Leserstand) {
+	antwort, err := k.Server(KartenAnfrage{Ereignis: "aufgelegt", ATR: hex.EncodeToString(s.ATR)})
+	if err != nil {
+		k.naechste = time.Now().Add(kartenWiederholung)
+		k.log("Karte aufgelegt, Server nicht erreichbar: %v", err)
+		return
+	}
+	var v Kartenverbindung
+	defer func() {
+		if v != nil {
+			v.Schliessen()
+		}
+	}()
+	for runde := 0; !antwort.Fertig; runde++ {
+		if runde >= kartenRunden || len(antwort.Apdus) == 0 || len(antwort.Apdus) > kartenBefehle {
+			k.log("Karte: Gespräch mit dem Server abgebrochen")
+			antwort = KartenAntwort{Fertig: true}
+			break
+		}
+		if v == nil {
+			if v, err = k.Leser.Verbinden(s.Name); err != nil {
+				k.naechste = time.Now().Add(kartenWiederholung)
+				k.log("Karte nicht lesbar: %v", err)
+				return
+			}
+		}
+		antworten := make([]string, 0, len(antwort.Apdus))
+		for _, h := range antwort.Apdus {
+			apdu, e := hex.DecodeString(h)
+			if e != nil || len(apdu) < 4 || len(apdu) > kartenLaenge {
+				break
+			}
+			r, e := v.Senden(apdu)
+			if e != nil {
+				break // Karte weg oder Leserfehler: Der Server bekommt, was bis hierher kam, und bricht ab.
+			}
+			antworten = append(antworten, hex.EncodeToString(r))
+		}
+		if antwort, err = k.Server(KartenAnfrage{Ereignis: "antwort", Vorgang: antwort.Vorgang, Antworten: antworten}); err != nil {
+			k.naechste = time.Now().Add(kartenWiederholung)
+			k.log("Karte: Server nicht erreichbar: %v", err)
+			return
+		}
+	}
+	// Behandelt: Bis diese Karte abgenommen wird, fragt der Agent nicht erneut (auch nicht bei einer fremden Karte).
+	k.leser, k.atr, k.fehlt = s.Name, hex.EncodeToString(s.ATR), 0
+	// Beim Anlernen meldet der Server Erfolg, aber niemand ist angemeldet.
+	k.ok = antwort.Ok && !antwort.Angelernt
+	k.sperren = k.ok && antwort.Sperren
+	k.liegt.Store(k.ok)
+	switch {
+	case k.ok:
+		k.log("Karte anerkannt: %s", antwort.Meldung)
+	case antwort.Ok:
+		k.log("Karte: %s", antwort.Meldung)
+	default:
+		k.log("Karte nicht anerkannt: %s", antwort.Meldung)
+	}
+}
+
+// Schleife: läuft bis stop; an() sagt, ob die Kartenanmeldung eingeschaltet ist.
+func (k *Kartenwaechter) Schleife(stop <-chan struct{}, an func() bool) {
+	for {
+		if an() {
+			k.Schritt()
+		} else {
+			k.Abmelden()
+		}
+		select {
+		case <-stop:
+			return
+		case <-time.After(KartenTakt):
+		}
+	}
+}
+
+// kartenServer: Gespräch über /agent/karte mit dem Zugang des Agents.
+func kartenServer(client *http.Client, adresse, token string) func(KartenAnfrage) (KartenAntwort, error) {
+	return func(a KartenAnfrage) (KartenAntwort, error) {
+		var r KartenAntwort
+		body, err := json.Marshal(a)
+		if err != nil {
+			return r, err
+		}
+		if err := anfrage(client, http.MethodPost, adresse+"/agent/karte", "Bearer "+token, body, &r); err != nil {
+			return r, err
+		}
+		if !r.Fertig && r.Vorgang == "" {
+			return r, errors.New("Antwort des Servers unvollständig")
+		}
+		return r, nil
+	}
+}

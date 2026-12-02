@@ -242,6 +242,7 @@ final class Web {
         // Seiten ohne vollständige Anmeldung
         switch ($r->path) {
             case '/anmelden': return $get ? $this->loginPage() : $this->login($r);
+            case '/anmelden/karte': if (!$get) return $this->kartenAnmeldung($r); break;
             case '/anmelden/passkey/optionen': return $this->passkeyLoginOptions();
             case '/anmelden/passkey': return $this->passkeyLogin($r);
             case '/passwort-vergessen': return $get ? $this->forgotPage() : $this->forgot($r);
@@ -887,7 +888,7 @@ final class Web {
             ->with('X-Kienzle-Csrf', self::moduleCsrf($session['csrf'], $module))
             ->with('X-Kienzle-Bestaetigt', (string)(int)$session['confirmed_at'])
             ->with('X-Kienzle-Drucker', rawurlencode(json_encode($this->printerRoles() + ['bonbreite' => $this->bonWidth(), 'etikettformat' => $this->etikett()], JSON_UNESCAPED_UNICODE)))
-            ->with('X-Kienzle-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds()))
+            ->with('X-Kienzle-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), !empty($session['karte'])))
             ->with('X-Kienzle-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master(), JSON_UNESCAPED_UNICODE)))
             ->with('X-Kienzle-Arbeitsplatz', $this->arbeitsplatzKopf($r));
     }
@@ -939,7 +940,7 @@ final class Web {
         return Response::redirect('/konto#hinweise');
     }
 
-    private function moduleMenu(int $uid, bool $admin, string $login, int $sitzung = 0): string {
+    private function moduleMenu(int $uid, bool $admin, string $login, int $sitzung = 0, bool $karte = false): string {
         $apps = $meta = [];
         foreach ($this->users->access($uid) as $id => $_) {
             if (($p = $this->modules->webPath($id)) === null) continue;
@@ -947,7 +948,7 @@ final class Web {
             $meta[$p . '/'] = $id;
         }
         // sitzung: Sekunden bis zur Abmeldung ohne Aktion (0 = gemerktes Gerät), für die Warnung in core.js.
-        $out = ['apps' => $apps, 'ids' => $meta, 'admin' => $admin, 'login' => $login, 'sitzung' => $sitzung, 'ton' => $this->tonAn($uid), 'basis' => $this->users->basisRechte($uid)];
+        $out = ['apps' => $apps, 'ids' => $meta, 'admin' => $admin, 'login' => $login, 'sitzung' => $sitzung, 'karte' => $karte, 'ton' => $this->tonAn($uid), 'basis' => $this->users->basisRechte($uid)];
         // Module, die melden, was ansteht (`[web] hinweise`): core.js setzt ihre Zähler in die Seitenleiste.
         $out['hinweise'] = array_keys(array_filter($meta, fn($id) => $this->modules->wantsHints($id)));
         if ($admin) {
@@ -998,6 +999,9 @@ final class Web {
         $als = $login !== '' ? $login : ($this->req?->get('als', 64) ?? '');
         $wahl = null;
         foreach ($personen as $p) if ($p['login'] === $als) $wahl = $p;
+        // Mitarbeiterkarte: Liegt eine Karte auf dem Leser dieses PCs und fehlt nur noch das Passwort, ist die Person schon gewählt.
+        $karte = $this->req ? $this->kartenStand($this->req) : null;
+        if ($karte && $karte['passwort'] && $als === '') $wahl = ['login' => $karte['login'], 'name' => $karte['name']];
         $kacheln = '';
         if ($personen) {
             $kacheln = '<div class="pk-reihe" role="list">';
@@ -1008,6 +1012,7 @@ final class Web {
             $kacheln .= '</div>';
         }
         $body = V::error($error) . (($this->req?->get('wechsel') ?? '') === '1' && !$error ? V::notice('Abgemeldet. Jetzt kann sich die nächste Person anmelden.') : '')
+            . ($karte ? $this->kartenKasten($karte, $weiter) : '')
             . ($personen ? '<p class="muted">Zuletzt an diesem PC angemeldet. Ein Klick, dann das Passwort.</p>' . $kacheln : '')
             . '<form method="post" action="/anmelden' . V::h($q . ($wahl ? '&als=' . rawurlencode($wahl['login']) : '')) . '" class="box">'
             . ($wahl ? '<input type="hidden" name="login" value="' . V::h($wahl['login']) . '">'
@@ -1022,6 +1027,185 @@ final class Web {
             . '<a href="/hilfe/arbeitsplatz">Arbeitsplatz einrichten</a>.</p>';
         if ($personen) $body .= '<p class="muted"><a href="/anmelden' . V::h($q . '&vergessen=1') . '">Diese Namen an diesem PC nicht mehr zeigen</a></p>';
         return Response::html(V::page($personen ? 'Wer arbeitet jetzt?' : 'Anmelden', $body, null, $this->config->practice), $error ? 401 : 200);
+    }
+
+    // ---- Anmeldung mit Mitarbeiterkarte (Karten.php) ------------------------------------------------------------------
+    private ?Karten $karten = null;
+
+    private function karten(): Karten { return $this->karten ??= new Karten($this->db, $this->users->secrets()); }
+
+    /**
+     * Stand der Karte am Leser dieses Browsers; null, wenn die Kartenanmeldung aus ist oder der Browser mit keinem Leser verbunden wurde.
+     * @return ?array{platz:string, karte:bool, abgemeldet:bool, passwort:bool, login:string, name:string, lage:?array}
+     */
+    private function kartenStand(Request $r): ?array {
+        $k = $this->karten();
+        $platz = $k->an() ? $k->browserPlatz((string)$r->cookie(Karten::COOKIE)) : null;
+        if ($platz === null) return null;
+        $l = $k->lage($platz);
+        $user = $l ? $this->users->find((int)$l['user_id']) : null;
+        if (!$l || !$user) return ['platz' => $platz, 'karte' => false, 'abgemeldet' => false, 'passwort' => false, 'login' => '', 'name' => '', 'lage' => null];
+        $ab = (int)$l['abgemeldet'] === 1;
+        return ['platz' => $platz, 'karte' => true, 'abgemeldet' => $ab, 'passwort' => !$ab && !$k->ohnePasswort((int)$user['id'], $this->users->needsOtp($user)),
+            'login' => (string)$user['login'], 'name' => (string)($user['display'] !== '' ? $user['display'] : $user['login']), 'lage' => $l];
+    }
+
+    /** Kurzform des Stands: Ändert er sich, lädt die Anmeldeseite neu (core.js). */
+    private static function kartenMarke(array $k): string { return ($k['karte'] ? '1' : '0') . '|' . ($k['passwort'] ? $k['login'] : '') . '|' . ($k['abgemeldet'] ? '1' : '0'); }
+
+    private function kartenKasten(array $k, string $weiter): string {
+        if (!$k['karte']) $text = '<p><strong>Mit Karte anmelden:</strong> Karte auf den Leser legen.</p>';
+        elseif ($k['abgemeldet']) $text = '<p>Die Karte von <strong>' . V::h($k['name']) . '</strong> liegt noch auf dem Leser.</p><p><button type="button" class="secondary" data-karte-erneut>Mit dieser Karte anmelden</button></p>';
+        elseif ($k['passwort']) $text = '<p><strong>Karte erkannt: ' . V::h($k['name']) . '.</strong> Bitte zusätzlich das Passwort eingeben'
+            . ($this->karten()->passwort() === 'immer' ? '.' : ' (heute das erste Mal).') . '</p>';
+        else $text = '<p><strong>Karte erkannt: ' . V::h($k['name']) . '.</strong> Sie werden angemeldet …</p>';
+        return '<div class="box karte-box" data-karte-anmeldung data-stand="' . V::h(self::kartenMarke($k)) . '" data-weiter="' . V::h($weiter) . '" role="status">' . V::icon('karte') . '<div>' . $text . '</div></div>';
+    }
+
+    /** Abfrage der Anmeldeseite (alle zwei Sekunden): Liegt eine geprüfte Karte auf dem Leser dieses PCs, wird hier angemeldet. */
+    private function kartenAnmeldung(Request $r): Response {
+        $stand = $this->kartenStand($r);
+        if (!$stand) return Response::json(['an' => false]);
+        if ($stand['abgemeldet'] && $r->field('erneut', 1) === '1') {
+            $this->karten()->wiederAnmelden($stand['platz']);
+            $stand = $this->kartenStand($r) ?? $stand;
+        }
+        if (!$stand['karte'] || $stand['abgemeldet'] || $stand['passwort']) return Response::json(['an' => true, 'stand' => self::kartenMarke($stand)]);
+        $platz = $this->ap()->holen($stand['platz']);
+        $result = $this->auth->loginWithCard((int)$stand['lage']['user_id'], $r->header('user-agent'), (string)($platz['name'] ?? ''));
+        $this->karten()->sitzungBinden($result['token'], $stand['lage']);
+        $res = Response::json(['an' => true, 'ok' => true, 'weiter' => $this->next($r->field('weiter', 300))])->with('Set-Cookie', Auth::cookie($result['token'], null));
+        $merken = $this->personenMerken($r, $stand['login']);
+        return $merken !== '' ? $res->with('Set-Cookie', $merken) : $res;
+    }
+
+    /** Nach einer vollen Anmeldung (Passwort, bei Admins mit Code, oder Passkey): für „einmal am Tag“ merken und die Sitzung an die aufliegende Karte binden. */
+    private function kartenNachAnmeldung(string $token, int $uid): void {
+        $k = $this->karten();
+        if (!$k->an()) return;
+        $k->passwortGemerkt($uid);
+        $stand = $this->req ? $this->kartenStand($this->req) : null;
+        if (!$stand || !$stand['karte'] || (int)$stand['lage']['user_id'] !== $uid) return;
+        $k->wiederAnmelden($stand['platz']);
+        $k->sitzungBinden($token, $stand['lage']);
+    }
+
+    /** Einrichtung → Sicherheit → Karten: Einstellungen, angelernte Karten, Anlernen, Browser an den Lesern. */
+    private function kartenBody(): string {
+        $k = $this->karten();
+        $csrf = V::csrf($this->session['csrf']);
+        $plaetze = $this->ap()->liste();
+        $hier = $this->req ? $k->browserPlatz((string)$this->req->cookie(Karten::COOKIE)) : null;
+        $vorwahl = $hier ?? ($this->req ? ($this->ap()->fuerBrowser($this->req->remote, (string)$this->req->cookie(Arbeitsplaetze::COOKIE))['id'] ?? '') : '');
+        $platzWahl = '';
+        foreach ($plaetze as $p) $platzWahl .= '<option value="' . V::h($p['id']) . '"' . ($p['id'] === $vorwahl ? ' selected' : '') . '>' . V::h($p['name'] . ($p['online'] ? '' : ' (nicht verbunden)')) . '</option>';
+        $art = '';
+        foreach (Karten::PASSWORT as $id => $text) $art .= '<option value="' . $id . '"' . ($k->passwort() === $id ? ' selected' : '') . '>' . V::h($text) . '</option>';
+        $o = '<p>Jede Person bekommt eine Karte. Karte auf den Leser am PC legen: angemeldet. Karte abnehmen: abgemeldet, auf Wunsch wird der Rechner gesperrt. '
+            . V::hilfe('Gebraucht werden: der Praxisherz-Agent auf dem PC (Windows), ein USB-Kartenleser für kontaktlose Karten (PC/SC, z. B. ACS ACR1252U) und Karten vom Typ MIFARE DESFire EV2 oder EV3. '
+                . 'Einfache Karten (125 kHz, MIFARE Classic) lassen sich kopieren und werden nicht angenommen. Die Karte wird bei jedem Auflegen vom Server mit einem geheimen Schlüssel geprüft; die Kartennummer allein genügt nicht.') . '</p>'
+            . '<form method="post" action="/verwaltung/karten">' . $this->hidden('speichern')
+            . V::checkbox('an', '1', 'Anmeldung mit Karte einschalten', $k->an())
+            . V::checkbox('sperren', '1', 'Rechner sperren, sobald die Karte abgenommen wird (Windows-Sperrbildschirm; entsperren wie gewohnt)', $k->sperren())
+            . '<label>Passwort zusätzlich zur Karte<select name="passwort">' . $art . '</select></label>'
+            . '<p class="muted">Konten mit Admin-Rechten brauchen immer mindestens einmal am Tag die volle Anmeldung (Passwort und Code oder Passkey). '
+            . 'Einstellungen und andere heikle Aktionen fragen nach einer Kartenanmeldung zusätzlich nach dem Passwort.</p><button>Speichern</button></form>';
+        if (!$plaetze) return $o . '<p class="muted leerstand">Noch kein Arbeitsplatz mit Praxisherz-Agent. Zuerst unter Einrichtung → Arbeitsplätze einen PC einrichten.</p>';
+
+        // Angelernte Karten
+        $o .= '<h3 id="karten-liste">Karten</h3>';
+        $lernen = $k->anlernen();
+        if ($lernen && isset($lernen['ergebnis'])) {
+            $o .= $lernen['ergebnis']['ok'] ? V::notice((string)$lernen['ergebnis']['text']) : V::error('Anlernen nicht gelungen: ' . $lernen['ergebnis']['text']);
+            $k->anlernenBeenden();
+            $lernen = null;
+        }
+        $zeilen = '';
+        foreach ($k->liste() as $c) {
+            $zeilen .= '<tr><td>' . V::h($c['display'] !== '' ? $c['display'] : $c['login']) . ((int)$c['active'] === 1 ? '' : ' <span class="tag warn">Konto nicht aktiv</span>') . '</td><td>' . V::h($c['name']) . '</td>'
+                . '<td>' . date('d.m.Y', (int)$c['erstellt']) . '</td><td>' . ((int)$c['zuletzt'] > 0 ? date('d.m.Y H:i', (int)$c['zuletzt']) . ($c['platz'] !== '' ? ' · ' . V::h($c['platz']) : '') : '–') . '</td>'
+                . '<td><form method="post" action="/verwaltung/karten">' . $this->hidden('karte-loeschen', ['id' => (string)$c['id']])
+                . '<button class="ib rot" title="Karte entfernen" aria-label="Karte entfernen" data-loeschen="Karte entfernen?">' . V::icon('st:papierkorb') . '</button></form></td></tr>';
+        }
+        $o .= $zeilen !== '' ? '<div class="tabelle-rahmen"><table><thead><tr><th>Person</th><th>Bezeichnung</th><th>Angelernt</th><th>Zuletzt benutzt</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
+            : '<p class="muted leerstand">Noch keine Karte angelernt.</p>';
+        if ($lernen) {
+            $wer = $this->users->find((int)$lernen['user_id']);
+            $wo = $this->ap()->holen((string)$lernen['platz']);
+            $o .= '<div class="box notice" role="status"><p><strong>Jetzt die neue Karte auf den Leser von „' . V::h((string)($wo['name'] ?? '')) . '“ legen</strong> (für ' . V::h((string)($wer['display'] ?? '') !== '' ? $wer['display'] : (string)($wer['login'] ?? ''))
+                . '). Die Seite wartet noch ' . max(0, (int)$lernen['bis'] - time()) . ' Sekunden.</p>'
+                . '<form method="post" action="/verwaltung/karten">' . $this->hidden('anlernen-abbrechen') . '<button class="secondary">Abbrechen</button></form></div>';
+        } else {
+            $personen = '';
+            foreach ($this->users->all() as $u) if ((int)$u['active'] === 1) $personen .= '<option value="' . (int)$u['id'] . '">' . V::h($u['display'] !== '' ? $u['display'] . ' (' . $u['login'] . ')' : $u['login']) . '</option>';
+            $o .= '<details class="fold" id="anlernen"' . ($k->an() ? '' : ' hidden') . '><summary>Karte anlernen</summary><form method="post" action="/verwaltung/karten">' . $this->hidden('anlernen')
+                . '<label>Person<select name="person" required>' . $personen . '</select></label>'
+                . '<label>Am Leser von<select name="platz" required>' . $platzWahl . '</select></label>'
+                . V::input('name', 'Bezeichnung (freiwillig, z. B. „Ersatzkarte“)', 'text', '', 'maxlength="40"')
+                . '<p class="muted">Nur neue Karten nehmen. Nach „Anlernen“ haben Sie drei Minuten Zeit, die Karte aufzulegen.</p><button>Anlernen</button></form></details>';
+        }
+
+        // Browser an den Lesern
+        $zahl = $k->browserZahl();
+        $o .= '<h3 id="karten-leser">PCs mit Kartenleser</h3><p>An jedem PC mit Leser einmal hier anmelden und diesen Browser mit dem PC verbinden. Erst dann meldet die Karte dort an. '
+            . V::hilfe('So weiß Praxisherz sicher, welcher Browser an welchem Leser steht. Die Verbindung gilt nur für diesen Browser und dieses Windows-Konto (zwei Jahre) und lässt sich hier wieder trennen.') . '</p>';
+        $hierName = '';
+        foreach ($plaetze as $p) if ($p['id'] === $hier) $hierName = (string)$p['name'];
+        $o .= $hier !== null ? '<p><span class="tag ok">Dieser Browser ist verbunden mit „' . V::h($hierName) . '“</span></p>' : '<p><span class="tag warn">Dieser Browser ist mit keinem Leser verbunden</span></p>';
+        $o .= '<form method="post" action="/verwaltung/karten" class="row">' . $this->hidden('browser-verbinden') . '<label>Dieser PC ist<select name="platz" required>' . $platzWahl . '</select></label><button>Diesen Browser verbinden</button></form>';
+        $zeilen = '';
+        foreach ($plaetze as $p) {
+            $n = $zahl[$p['id']] ?? 0;
+            if ($n === 0) continue;
+            $zeilen .= '<tr><td>' . V::h($p['name']) . '</td><td>' . $n . ' Browser' . '</td><td><form method="post" action="/verwaltung/karten">' . $this->hidden('browser-trennen', ['platz' => (string)$p['id']])
+                . '<button class="ib rot" title="Verbindung trennen" aria-label="Verbindung trennen" data-loeschen="Alle Browser dieses PCs trennen?">' . V::icon('st:papierkorb') . '</button></form></td></tr>';
+        }
+        if ($zeilen !== '') $o .= '<div class="tabelle-rahmen"><table><thead><tr><th>PC</th><th>Verbunden</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>';
+        return $o;
+    }
+
+    private function kartenAction(Request $r, string $admin): Response {
+        $k = $this->karten();
+        $ziel = '/verwaltung/sicherheit?bereich=karte';
+        $res = Response::redirect($ziel);
+        try {
+            switch ($r->field('aktion')) {
+                case 'speichern':
+                    $k->speichern($r->field('an') === '1', $r->field('sperren') === '1', $r->field('passwort', 10));
+                    $this->audit->write($admin, 'karten-einstellungen', ($k->an() ? 'an' : 'aus') . ', sperren ' . ($k->sperren() ? 'ja' : 'nein') . ', passwort ' . $k->passwort());
+                    $this->flash('Gespeichert.');
+                    break;
+                case 'anlernen':
+                    if (!$k->an()) throw new Problem('Bitte zuerst die Anmeldung mit Karte einschalten.', 409);
+                    $k->anlernenStarten((int)$r->field('person', 9), $r->field('platz', 20), $r->field('name', 60));
+                    break;
+                case 'anlernen-abbrechen':
+                    $k->anlernenBeenden();
+                    $this->flash('Anlernen abgebrochen.');
+                    break;
+                case 'karte-loeschen':
+                    $c = $k->loeschen($r->field('id', 20)) ?? throw new Problem('Karte nicht gefunden.', 404);
+                    $this->audit->write($admin, 'karte-entfernt', (string)$c['login']);
+                    $this->flash('Karte entfernt. Sie meldet niemanden mehr an.');
+                    break;
+                case 'browser-verbinden':
+                    $p = $this->ap()->holen($r->field('platz', 20)) ?? throw new Problem('Arbeitsplatz nicht gefunden.', 404);
+                    $res = $res->with('Set-Cookie', Karten::cookie($k->browserVerbinden($p['id'])));
+                    $this->audit->write($admin, 'karten-browser-verbunden', (string)$p['name']);
+                    $this->flash('Dieser Browser ist jetzt mit dem Leser von „' . $p['name'] . '“ verbunden.');
+                    break;
+                case 'browser-trennen':
+                    $p = $this->ap()->holen($r->field('platz', 20)) ?? throw new Problem('Arbeitsplatz nicht gefunden.', 404);
+                    $k->browserTrennen($p['id']);
+                    $this->audit->write($admin, 'karten-browser-getrennt', (string)$p['name']);
+                    $this->flash('Getrennt. An „' . $p['name'] . '“ meldet die Karte erst wieder an, wenn dort ein Browser neu verbunden wird.');
+                    break;
+                default: throw new Problem('Unbekannte Aktion.', 400);
+            }
+        } catch (Problem $e) {
+            return $this->securityPage($e->getMessage(), null, 'karte');
+        }
+        return $res;
     }
 
     // ---- Benutzer wechseln und Personen dieses PCs ----------------------------------------------------------------
@@ -1067,6 +1251,7 @@ final class Web {
         $weiter = $this->next($r->get('weiter'));
         if ($this->session) {
             if ($this->session['stage'] === 'full') $this->audit->write((string)$this->session['login'], 'abgemeldet', 'benutzer wechseln');
+            $this->karten()->abgemeldet($this->token);
             $this->auth->logout($this->token);
         }
         return Response::redirect('/anmelden?wechsel=1' . ($weiter !== '/' ? '&weiter=' . rawurlencode($weiter) : ''))->with('Set-Cookie', Auth::clearCookie());
@@ -1095,6 +1280,7 @@ final class Web {
             $this->db->query("DELETE FROM settings WHERE key LIKE 'next:%' AND updated_at<?", [time() - Auth::STEP_SECONDS]);
             $this->db->store('next:' . hash('sha256', $result['token']), $next);
         }
+        if ($result['stage'] === 'full') $this->kartenNachAnmeldung($result['token'], (int)$result['user']['id']);
         $remember = $this->auth->session($result['token'], null);
         $res = Response::redirect($target)->with('Set-Cookie', Auth::cookie($result['token'], $remember ? $this->auth->cookieTtl($remember) : null));
         $merken = $remember && $result['stage'] === 'full' && $this->req ? $this->personenMerken($this->req, (string)$remember['login']) : '';
@@ -1159,6 +1345,7 @@ final class Web {
             return $this->codePage($e->getMessage(), $e);
         }
         $next = $this->takeNext($this->token);
+        $this->kartenNachAnmeldung($token, (int)$this->session['user_id']);
         $res = Response::redirect($next)->with('Set-Cookie', Auth::cookie($token, $this->auth->cookieTtl($this->session)));
         $merken = $this->personenMerken($r, (string)$this->session['login']);
         return $merken !== '' ? $res->with('Set-Cookie', $merken) : $res;
@@ -1167,6 +1354,7 @@ final class Web {
     private function logout(Request $r): Response {
         if ($this->session && ($this->session['stage'] === 'full')) $this->checkCsrf($r);
         if ($this->session) $this->audit->write((string)$this->session['login'], 'abgemeldet');
+        $this->karten()->abgemeldet($this->token);
         $this->auth->logout($this->token);
         return Response::redirect('/anmelden')->with('Set-Cookie', Auth::clearCookie());
     }
@@ -1761,6 +1949,7 @@ final class Web {
                 ->with('Content-Disposition', 'attachment; filename="praxisherz-diagnose-' . date('Y-m-d') . '.txt"')->with('Cache-Control', 'no-store');
         }
         if ($r->path === '/verwaltung/passwortregeln' && !$get) return $this->passwordRulesSave($r, $admin);
+        if ($r->path === '/verwaltung/karten' && !$get) return $this->kartenAction($r, $admin);
         if ($r->path === '/verwaltung/zugang') return $get ? $this->accessPage() : $this->accessSave($r, $admin);
         if ($r->path === '/verwaltung/protokoll' && $get) return $this->protocol();
         if ($r->path === '/verwaltung/firewall') return $get ? $this->firewallPage() : $this->firewallApply($r, $admin);
@@ -2133,7 +2322,7 @@ final class Web {
 
     /** Sicherheit (Entwurf A, 28.11.2026): Reiter Firewall | Zugang | Passwörter | Protokoll oben rechts (`?bereich=`). */
     private function securityPage(?string $error = null, ?string $notice = null, ?string $bereich = null): Response {
-        $bereiche = ['firewall' => ['Firewall', 'st:mauer'], 'zugang' => ['Zugang', 'st:zeit'], 'passwoerter' => ['Passwörter', 'st:schloss'], 'protokoll' => ['Protokoll', 'st:liste'], 'diagnose' => ['Diagnose', 'st:server']];
+        $bereiche = ['firewall' => ['Firewall', 'st:mauer'], 'zugang' => ['Zugang', 'st:zeit'], 'karte' => ['Karten', 'karte'], 'passwoerter' => ['Passwörter', 'st:schloss'], 'protokoll' => ['Protokoll', 'st:liste'], 'diagnose' => ['Diagnose', 'st:server']];
         $bereich ??= (string)($this->req?->query['bereich'] ?? '');
         if (!isset($bereiche[$bereich])) $bereich = 'firewall';
         try {
@@ -2159,6 +2348,9 @@ final class Web {
             $titel = 'Firewall';
         } elseif ($bereich === 'zugang') {
             [$titel, $inhalt] = ['Zugang (Abmeldezeiten)', $this->accessBody()];
+        } elseif ($bereich === 'karte') {
+            [$titel, $inhalt] = ['Anmeldung mit Mitarbeiterkarte', $this->kartenBody()];
+            if (($a = $this->karten()->anlernen()) && !isset($a['ergebnis'])) $refresh = '3; url=/verwaltung/sicherheit?bereich=karte';
         } elseif ($bereich === 'passwoerter') {
             [$titel, $inhalt] = ['Passwörter', $this->passwordRulesBody()];
         } elseif ($bereich === 'diagnose') {
@@ -3300,7 +3492,7 @@ final class Web {
     /** Sollzustand für die Agents: Programme, Startkontexte, Drucker, Zertifizierungsstelle, Ablage der GDT-Datei. */
     private function agentSoll(): array {
         return ['server_url' => $this->serverUrl(), 'server_ips' => $this->serverIps(), 'launcher_key' => $this->st()->key(), 'programme' => $this->agentProgramme(), 'kontexte' => $this->starterKontexte(), 'drucker' => $this->starterDrucker(),
-            'ca' => (string)@file_get_contents(self::$caFile), 'gdt' => ['ordner' => 'C:\\Praxisherz\\GDT']];
+            'ca' => (string)@file_get_contents(self::$caFile), 'gdt' => ['ordner' => 'C:\\Praxisherz\\GDT'], 'karte' => ['an' => $this->karten()->an()]];
     }
 
     /** Schnittstelle der Agents (ohne Sitzung; Starter-Schlüssel bzw. eigener Zugang je PC; Fehlversuche gebremst). */
@@ -3320,10 +3512,19 @@ final class Web {
         if (!$platz) return $fail(401, 'Arbeitsplatz unbekannt oder entfernt. Bitte das Paket auf diesem PC neu einrichten.');
         if ($r->path === '/agent/abholen' && $r->method === 'POST') {
             $auftraege = $this->ap()->abholen($platz, $r->remote, (string)($json['version'] ?? ''), (string)($json['zustand'] ?? ''));
+            // Lebenszeichen zur aufliegenden Karte: Meldet der Agent keine (mehr), enden die Sitzungen dieses Lesers.
+            $wer = $this->karten()->gesehen((string)$platz['id'], ($json['karte'] ?? false) === true);
+            if ($wer !== null) $this->audit->write('agent', 'karte-abgenommen', $wer . ' an ' . $platz['name']);
             $soll = $this->agentSoll();
             $stand = hash('sha256', (string)json_encode($soll));
             $out = ['auftraege' => $auftraege, 'stand' => $stand, 'name' => $platz['name']];
             if (($json['stand'] ?? '') !== $stand) $out['soll'] = $soll;
+            return Response::json($out);
+        }
+        if ($r->path === '/agent/karte' && $r->method === 'POST') {
+            $out = $this->karten()->agent($platz, $json);
+            if (isset($out['_protokoll'])) $this->audit->write('agent', (string)$out['_protokoll'][0], (string)$out['_protokoll'][1]);
+            unset($out['_protokoll']);
             return Response::json($out);
         }
         if ($r->path === '/agent/ergebnis' && $r->method === 'POST') {
@@ -4003,7 +4204,7 @@ final class Web {
         $offen = $admin ? $this->openPaths() : [];
         foreach ($meta as $k => $m) $meta[$k]['todo'] = $m['settings'] !== null ? count(array_keys($offen, $m['settings'], true)) : 0;
         return ['apps' => $apps, 'appmeta' => $meta, 'settings' => $settings, 'login' => $this->session['login'], 'admin' => $admin, 'csrf' => $this->session['csrf'],
-            'sitzung' => (int)$this->session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), 'ton' => $this->tonAn((int)$this->session['user_id']),
+            'sitzung' => (int)$this->session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), 'karte' => !empty($this->session['karte']), 'ton' => $this->tonAn((int)$this->session['user_id']),
             'basis' => $this->users->basisRechte((int)$this->session['user_id']),
             'updates' => $admin && $this->updates ? $this->updates->count() : 0, 'module' => $admin && $this->store ? $this->store->count() : 0, 'sicherung' => $admin && $this->backup ? $this->backup->count() : 0,
             'pfad' => $this->req?->path ?? '', 'einrichtung' => $admin ? $this->openSteps() : 0, 'offenLogo' => $admin && $this->openSteps() > 0, 'offen' => $admin ? $this->openPaths() : []];

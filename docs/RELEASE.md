@@ -1,5 +1,23 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.120
+
+- **Anmelden mit Mitarbeiterkarte** (Wunsch des Nutzers, 02.12.2026; Beschreibung `docs/KARTENANMELDUNG.md`): Karte auf den Leser am PC legen = angemeldet,
+  Karte abnehmen = abgemeldet; auf Wunsch sperrt der Agent dabei den Rechner (Windows-Sperrbildschirm). Karten: MIFARE DESFire EV2/EV3; die Karte wird bei jedem
+  Auflegen vom Server mit AES geprüft (`core/php/Desfire.php`), der Agent reicht nur Befehle durch (`POST /agent/karte`), am PC liegt kein Schlüssel. Der Schlüssel
+  je Karte wird aus einem Hauptschlüssel der Praxis und der Kartennummer berechnet; in der Datenbank stehen weder Kartennummern noch Kartenschlüssel.
+- **Einrichtung → Sicherheit → Karten:** einschalten, „Rechner sperren beim Abnehmen“, Passwort zusätzlich (einmal am Tag / nie / immer), Karten anlernen und
+  entfernen, Browser eines PCs mit seinem Leser verbinden (einmal je PC durch einen Admin; Cookie `ph_leser`). Konten mit Admin-Rechten brauchen immer mindestens
+  einmal am Tag die volle Anmeldung; nach einer Kartenanmeldung fragen Einstellungen und heikle Aktionen zusätzlich nach dem Passwort.
+- Sitzungen einer Karte enden sofort beim Abnehmen, beim Ausschalten und wenn sich der Agent 90 Sekunden nicht meldet. Seiten wechseln dann von selbst zur Anmeldung
+  (`body[data-karte]`, Abfrage alle 3 Sekunden; für Module im Menü-Kopf `karte`).
+- **Praxisherz-Agent 2.5.0:** beobachtet unter Windows den Kartenleser (PC/SC über `winscard.dll`, ohne Zusatzpakete), `karte.go`, `karte_windows.go`.
+  macOS und Linux: noch kein Kartenleser (der Agent bräuchte dort die Bibliotheken des Systems); die Einstellung „Rechner sperren“ ist vorbereitet.
+- Datenbank der Basis: Fassung 6 (Tabellen `karten`, `karten_lage`, `karten_browser`, `karten_sitzungen`, `karten_vorgaenge`).
+- **Nicht mit echter Karte, echtem Leser oder unter Windows geprüft:** Die Tests rechnen gegen eine nachgebaute Karte (`tests/php/karten.php`) und einen
+  nachgebauten Leser (`core/client/starter/karte_test.go`). Vor dem Einsatz bitte mit einem Leser und wenigen Karten ausprobieren. Anmeldung in T2med mit der
+  Karte ist nur geplant (siehe Beschreibung), nicht gebaut.
+
 ## 0.22.0-beta.119
 
 - **Einstellungs-Leiste auch vom Server gebaut:** Die Bereichsleiste links (`.einst-nav`) gibt es jetzt auch als Links mit Zwischenüberschriften (`.einst-gruppe`) und grauem Punkt für „ausgeschaltet“

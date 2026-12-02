@@ -159,3 +159,41 @@ CREATE TABLE IF NOT EXISTS arbeitsplatz_auftraege (
     ergebnis TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS arbeitsplatz_auftraege_platz ON arbeitsplatz_auftraege(platz, abgeholt);
+
+-- Anmeldung mit Mitarbeiterkarte (Basis 0.22.0-beta.120, core/php/Karten.php). Kartennummer nur als Prüfwert, kein Kartenschlüssel.
+CREATE TABLE IF NOT EXISTS karten (
+    id TEXT PRIMARY KEY,                           -- 16 Hex-Zeichen
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    uid_hash TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL DEFAULT '',
+    erstellt INTEGER NOT NULL,
+    zuletzt INTEGER NOT NULL DEFAULT 0,
+    zuletzt_platz TEXT NOT NULL DEFAULT ''
+);
+-- Laufende Prüfung einer Karte (höchstens 30 Sekunden; daten verschlüsselt, weil Kartennummer und Zufallszahlen darin stehen).
+CREATE TABLE IF NOT EXISTS karten_vorgaenge (
+    id TEXT PRIMARY KEY,
+    platz TEXT NOT NULL REFERENCES arbeitsplaetze(id) ON DELETE CASCADE,
+    daten TEXT NOT NULL,
+    erstellt INTEGER NOT NULL
+);
+-- Geprüfte Karte, die gerade auf dem Leser eines Arbeitsplatzes liegt.
+CREATE TABLE IF NOT EXISTS karten_lage (
+    platz TEXT PRIMARY KEY REFERENCES arbeitsplaetze(id) ON DELETE CASCADE,
+    karte TEXT NOT NULL REFERENCES karten(id) ON DELETE CASCADE,
+    seit INTEGER NOT NULL,
+    gesehen INTEGER NOT NULL,                      -- letztes Lebenszeichen des Agents
+    abgemeldet INTEGER NOT NULL DEFAULT 0          -- von Hand abgemeldet: nicht sofort wieder anmelden
+);
+-- Browser, die ein Admin mit dem Leser eines Arbeitsplatzes verbunden hat (Cookie ph_leser, hier nur SHA-256).
+CREATE TABLE IF NOT EXISTS karten_browser (
+    hash TEXT PRIMARY KEY,
+    platz TEXT NOT NULL REFERENCES arbeitsplaetze(id) ON DELETE CASCADE,
+    erstellt INTEGER NOT NULL
+);
+-- Sitzungen, die an einer aufliegenden Karte hängen (enden mit dem Abnehmen).
+CREATE TABLE IF NOT EXISTS karten_sitzungen (
+    token_hash TEXT PRIMARY KEY REFERENCES sessions(token_hash) ON DELETE CASCADE ON UPDATE CASCADE,
+    platz TEXT NOT NULL,
+    karte TEXT NOT NULL
+);
