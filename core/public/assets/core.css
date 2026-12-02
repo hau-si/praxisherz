@@ -858,9 +858,14 @@ button[aria-busy="true"]::after, .button[aria-busy="true"]::after { content: "";
 /* Einstellungen der Module einheitlich (Entwurf C): Bereiche links mit Zustandspunkt, Inhalt rechts (core.js baut es aus [data-einst] > details.fold). */
 .einst-an { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 18px; align-items: start; }
 .einst-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 12px; padding: 8px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
-.einst-nav button { display: flex; align-items: center; gap: 9px; min-height: 0; padding: 9px 10px; border: 0; border-radius: 9px; background: transparent; color: inherit; font-weight: 600; font-size: 14px; text-align: left; }
-.einst-nav button:hover { background: #f1f6f4; filter: none; }
-.einst-nav button.an { background: var(--soft); color: var(--teal); }
+.einst-nav button, .einst-nav a { display: flex; align-items: center; gap: 9px; min-height: 0; padding: 9px 10px; border: 0; border-radius: 9px; background: transparent; color: inherit; font-weight: 600; font-size: 14px; text-align: left; }
+.einst-nav button:hover, .einst-nav a:hover { background: #f1f6f4; filter: none; }
+.einst-nav button.an, .einst-nav a.an { background: var(--soft); color: var(--teal); }
+.einst-nav a { text-decoration: none; }
+/* Vom Server gebaute Leiste (Bereiche auf mehreren Seiten, z. B. Telefon): Zwischenüberschriften und grauer Punkt für „ausgeschaltet“. */
+.einst-gruppe { padding: 10px 10px 2px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.einst-gruppe:first-child { padding-top: 2px; }
+.einst-pkt.grau { background: #b7c4c0; }
 .einst-pkt { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #3a9a6b; }
 .einst-pkt.gelb { background: #d9a441; } .einst-pkt.rot { background: #c0392b; }
 .einst-inhalt > details.fold[hidden], .einst-inhalt > section.card[hidden] { display: none; }
@@ -870,7 +875,8 @@ button[aria-busy="true"]::after, .button[aria-busy="true"]::after { content: "";
 @media (max-width: 760px) {
   .einst-an { display: block; }
   .einst-nav { position: static; flex-direction: row; overflow-x: auto; margin-bottom: 12px; scrollbar-width: none; }
-  .einst-nav button { flex: none; white-space: nowrap; }
+  .einst-nav button, .einst-nav a, .einst-gruppe { flex: none; white-space: nowrap; }
+  .einst-gruppe { align-self: center; padding: 0 4px 0 10px; }
 }
 /* Einheitlicher Leerzustand (Paket 3): ein ruhiger Kasten mit Satz, auf Wunsch Symbol und Knopf (KienzleModul::leer). */
 p.leerstand { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 10px 0; padding: 18px 16px; border: 1px dashed #cfd8d4; border-radius: 12px; background: #fafcfb; text-align: center; }

@@ -297,7 +297,7 @@ try {
                 Anlage::speichern($neu, $k);
                 $cfg = $neu;
                 Anlage::auftrag('whisper-einrichten');
-                $meldung = 'Whisper wird geladen (' . (($neu['kienzlefon']['whisper_genau'] ?? false) ? 'etwa 5 GB' : 'etwa 2 GB') . ', je nach Leitung 10 bis 60 Minuten). Der Stand steht unter „Sprachmenü“.';
+                $meldung = 'Whisper wird geladen (' . (($neu['kienzlefon']['whisper_genau'] ?? false) ? 'etwa 5 GB' : 'etwa 2 GB') . ', je nach Leitung 10 bis 60 Minuten). Der Stand steht unter Einstellungen → Aufnahme.';
             } elseif ($aktion === 'whisper-entfernen') {
                 Anlage::auftrag('whisper-entfernen');
                 $meldung = 'Whisper wird entfernt.';
@@ -308,9 +308,9 @@ try {
                 $cfg = Anlage::laden();
             } elseif (in_array($aktion, ['piper-einrichten', 'piper-entfernen', 'kokoro-einrichten', 'kokoro-entfernen', 'ansagen-erzeugen'], true)) {
                 Anlage::auftrag($aktion === 'ansagen-erzeugen' ? 'erzeugen' : $aktion, !empty($_POST['alle']));
-                $meldung = ['piper-einrichten' => 'Piper wird geladen (etwa 200 MB, einige Minuten). Der Stand steht unter „Sprachmenü“.',
-                    'piper-entfernen' => 'Piper wird entfernt.', 'kokoro-einrichten' => 'Kokoro wird geladen (mehrere GB, kann lange dauern). Der Stand steht unter „Sprachmenü“.',
-                    'kokoro-entfernen' => 'Kokoro wird entfernt.', 'ansagen-erzeugen' => 'Ansagen werden erzeugt. Der Stand steht unter „Sprachmenü“.'][$aktion];
+                $meldung = ['piper-einrichten' => 'Piper wird geladen (etwa 200 MB, einige Minuten). Der Stand steht unter Einstellungen → Sprachmenü und Stimme.',
+                    'piper-entfernen' => 'Piper wird entfernt.', 'kokoro-einrichten' => 'Kokoro wird geladen (mehrere GB, kann lange dauern). Der Stand steht unter Einstellungen → Sprachmenü und Stimme.',
+                    'kokoro-entfernen' => 'Kokoro wird entfernt.', 'ansagen-erzeugen' => 'Ansagen werden erzeugt. Der Stand steht unter Einstellungen → Sprachmenü und Stimme.'][$aktion];
             } elseif ($aktion === 'kanaele-beenden') {
                 if ($rel !== '/anlage') throw new InvalidArgumentException('Nur auf der Seite „Telefonanlage“.');
                 $meldung = Anlage::kanaeleBeenden();
@@ -322,7 +322,7 @@ try {
                 $meldung = 'Telefonverzeichnis gelöscht.';
             } elseif ($aktion === 'zugang-zeigen') {
                 // Heikle Anzeige: Passwort eines Telefons nur nach frischer Bestätigung (Passwort+OTP oder Passkey).
-                if (!$k->frischBestaetigt(900)) { header('Location: ' . $k->bestaetigenAdresse($base . '/einstellungen#telefone'), true, 303); exit; }
+                if (!$k->frischBestaetigt(900)) { header('Location: ' . $k->bestaetigenAdresse($base . '/einstellungen?b=telefone'), true, 303); exit; }
                 $nr = (string)($_POST['nummer'] ?? '');
                 $zugang = ['nummer' => $nr, 'passwort' => Anlage::nebenstellePasswort($cfg, $nr, $k)];
             } else {
@@ -351,6 +351,14 @@ try {
     Ansicht::$einstellungen = $darfNebenstellen;
     Ansicht::$antworttexte = $darfVorgaenge;
     Ansicht::$anlage = $darfStatus || $darfNebenstellen || $admin;
+    // Einstellungen: Bereich aus der Adresse (?b=…), sonst der Bereich der gerade ausgeführten Aktion.
+    $b = (string)($_GET['b'] ?? '');
+    if (!preg_match('/^[a-z0-9-]{1,40}$/D', $b)) $b = '';
+    if ($b === '' && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') $b = Ansicht::BEREICH_ZUR_AKTION[(string)($_POST['aktion'] ?? '')] ?? '';
+    Ansicht::$bereich = $b;
+    Ansicht::$cfg = $cfg;
+    Ansicht::$laeuft = (bool)($status['laeuft'] ?? false);
+    Ansicht::$admin = $admin;
     if ($rel === '/antworttexte') {
         $inhalt = Ansicht::antworttexte(Antworttexte::laden(), $k->csrf(), $meldung, $fehler);
     } elseif ($rel === '/statistik') {
