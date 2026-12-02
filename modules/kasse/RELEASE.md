@@ -1,10 +1,13 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
-## 2.3.4-beta.86
+## 2.3.4-beta.87
 
 - **Einstellungen mit Bereichen links:** Die Einrichtung der Kasse zeigt ihre Gruppen (Zahlung & T2med, Rechnungseingang, Praxis & Rechnungen, Drucker, Buchhaltung, Arbeitsplätze, Protokoll) jetzt wie die anderen Module in einer Leiste links, Rotes zuerst; rechts steht immer nur ein Bereich. Am Handy liegt die Leiste oben (braucht Basis 0.22.0-beta.121; mit älterer Basis wie bisher).
-- Test der Höchstwerte läuft auch ohne Node (der Vergleich mit der Rechnung im Browser entfällt dann); die Prüfung auf GitHub scheiterte daran.
 - Grauer Text ist dunkler und damit besser lesbar (Kontrast mindestens 4,5:1), abgerundete Ecken nutzen nur noch die festen Stufen der Basis. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 2.3.4-beta.86
+
+- Test `tests/hoechstwert.php` vergleicht die Rechnung im Browser nur, wenn Node.js vorhanden ist (die Prüfung im Ubuntu-26.04-Container hat keins). Keine Änderung am Programm.
 
 ## 2.3.4-beta.85
 

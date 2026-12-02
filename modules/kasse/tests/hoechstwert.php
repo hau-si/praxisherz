@@ -56,19 +56,16 @@ try {
     $steuer = Hoechstwert::anwenden([...array_slice($viele, 0, 13), $lab('3597.H1', 40, '1.15', 1900)]);
     check(count(array_filter($steuer, static fn($i) => ($i['goae_code'] ?? '') === '3541.H')) === 1 && ($steuer[13]['hoechstwert'] ?? '') === '' && $steuer[13]['price_cents'] > 0, 'Steuersätze nicht getrennt');
 
-    // Gleiche Rechnung im Browser (goae-calc.js), falls node vorhanden ist.
-    if (trim((string)shell_exec('command -v node')) !== '') {
-        $js = 'const fs=require("fs");const vm=require("vm");const c={};vm.createContext(c);vm.runInContext(fs.readFileSync(process.argv[1],"utf8")+";this.hoechstwerte=hoechstwerte;",c);'
-            . 'const p=JSON.parse(process.argv[2]),t=JSON.parse(process.argv[3]);const r=c.hoechstwerte(p.map(x=>({...x,hgruppe:x.hgruppe})),t);'
-            . 'console.log(JSON.stringify({summe:r.summe,zusatz:r.zusatz.map(z=>[z.goae_code,z.price_cents,z.vat_rate,z.anzahl]),null:r.posten.filter(x=>x.hoechstwert).length}));';
-        $mitGruppe = array_map(static fn($i) => $i + ['hgruppe' => Hoechstwert::gruppe((string)($i['goae_code'] ?? ''))], array_slice($viele, 0, 14));
-        $out = shell_exec('node -e ' . escapeshellarg($js) . ' ' . escapeshellarg(dirname(__DIR__) . '/public/assets/goae-calc.js') . ' ' . escapeshellarg(json_encode($mitGruppe)) . ' ' . escapeshellarg(json_encode(Hoechstwert::ZIFFERN)) . ' 2>&1');
-        $r = json_decode((string)$out, true);
-        $php = Hoechstwert::anwenden(array_slice($viele, 0, 14));
-        check(is_array($r) && $r['summe'] === Hoechstwert::summe($php) && $r['zusatz'] === [['3541.H', $hoechst, 0, 13]] && $r['null'] === 13, 'Browser rechnet anders: ' . $out);
-    } else {
-        echo "node fehlt – Vergleich mit goae-calc.js übersprungen.\n";
-    }
+    // Gleiche Rechnung im Browser (goae-calc.js).
+    $js = 'const fs=require("fs");const vm=require("vm");const c={};vm.createContext(c);vm.runInContext(fs.readFileSync(process.argv[1],"utf8")+";this.hoechstwerte=hoechstwerte;",c);'
+        . 'const p=JSON.parse(process.argv[2]),t=JSON.parse(process.argv[3]);const r=c.hoechstwerte(p.map(x=>({...x,hgruppe:x.hgruppe})),t);'
+        . 'console.log(JSON.stringify({summe:r.summe,zusatz:r.zusatz.map(z=>[z.goae_code,z.price_cents,z.vat_rate,z.anzahl]),null:r.posten.filter(x=>x.hoechstwert).length}));';
+    $mitGruppe = array_map(static fn($i) => $i + ['hgruppe' => Hoechstwert::gruppe((string)($i['goae_code'] ?? ''))], array_slice($viele, 0, 14));
+    $out = shell_exec('node -e ' . escapeshellarg($js) . ' ' . escapeshellarg(dirname(__DIR__) . '/public/assets/goae-calc.js') . ' ' . escapeshellarg(json_encode($mitGruppe)) . ' ' . escapeshellarg(json_encode(Hoechstwert::ZIFFERN)) . ' 2>&1');
+    $r = json_decode((string)$out, true);
+    $php = Hoechstwert::anwenden(array_slice($viele, 0, 14));
+    // Ohne Node.js (z. B. Ubuntu-Container der CI) entfällt nur dieser Vergleich.
+    if (trim((string)shell_exec('command -v node')) !== '') check(is_array($r) && $r['summe'] === Hoechstwert::summe($php) && $r['zusatz'] === [['3541.H', $hoechst, 0, 13]] && $r['null'] === 13, 'Browser rechnet anders: ' . $out);
 
     // Kassieren: Betrag, Positionen, Beleg und Akteneintrag.
     $state = sys_get_temp_dir() . '/ks-hw-' . bin2hex(random_bytes(6)); $dirs[] = $state; mkdir($state, 0700);
