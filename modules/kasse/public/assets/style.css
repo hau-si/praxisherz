@@ -152,3 +152,4 @@ tr.ks-frage-zeile > td { padding: 0 8px; background: transparent; }
 @media (max-width:900px){.bh-grid{grid-template-columns:1fr}.bh-zeile{flex-wrap:wrap}.bh-zeile>select,.bh-zeile>input,.bh-nummern{flex:1 1 100%;max-width:none}}
 .bh-karte .bh-zeile{flex-direction:column;align-items:stretch;gap:6px}.bh-karte .bh-zeile>select,.bh-karte .bh-zeile>input,.bh-karte .bh-nummern{max-width:none;flex:1 1 auto}
 .bh-uebersicht>.bh-zeile>select{flex:0 0 110px;max-width:110px}
+.basket-line small.hw-hinweis{display:block}
