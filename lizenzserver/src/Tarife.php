@@ -14,8 +14,7 @@ final class Tarife {
     private \PDO $db;
 
     public function __construct(string $datei) {
-        $this->db = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
-        $this->db->exec('PRAGMA busy_timeout=5000;');
+        $this->db = Lizenzen::verbindung($datei);
         $this->db->exec('CREATE TABLE IF NOT EXISTS tarife (id INTEGER PRIMARY KEY, name TEXT NOT NULL, grund_cent INTEGER NOT NULL, viertel_cent INTEGER NOT NULL, nachlass INTEGER NOT NULL,
             standard INTEGER NOT NULL DEFAULT 0, abgeloest INTEGER NOT NULL DEFAULT 0, vorgaenger INTEGER NOT NULL DEFAULT 0, erstellt INTEGER NOT NULL, stripe TEXT NOT NULL DEFAULT \'{}\')');
         $this->db->exec('CREATE TABLE IF NOT EXISTS werte (schluessel TEXT PRIMARY KEY, wert TEXT NOT NULL)');

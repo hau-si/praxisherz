@@ -14,9 +14,22 @@ final class Lizenzen {
     /** Liefert zu einer Lizenz-Nummer die Abo-Auskunft (Abos::auskunft); gesetzt von public/index.php. Ohne sie gibt es keine Abo-Angaben. */
     public ?\Closure $abo = null;
 
+    /**
+     * Eine gemeinsame Verbindung je Datenbankdatei für alle Klassen des Lizenzservers (Lizenzen, Abos, Tarife, Partner, Protokoll).
+     * Getrennte Verbindungen zur selben Datei sperrten sich gegenseitig („database is locked“).
+     */
+    public static function verbindung(string $datei): \PDO {
+        static $offen = [];
+        if (!isset($offen[$datei])) {
+            $db = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
+            $db->exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
+            $offen[$datei] = $db;
+        }
+        return $offen[$datei];
+    }
+
     public function __construct(string $datei, private string $signierschluessel) {
-        $this->db = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
-        $this->db->exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
+        $this->db = self::verbindung($datei);
         $this->db->exec('CREATE TABLE IF NOT EXISTS lizenzen (id INTEGER PRIMARY KEY, hash TEXT NOT NULL UNIQUE, kurz TEXT NOT NULL, praxis TEXT NOT NULL, typ TEXT NOT NULL,
             gueltig_bis INTEGER NOT NULL DEFAULT 0, gesperrt INTEGER NOT NULL DEFAULT 0, notiz TEXT NOT NULL DEFAULT \'\', erstellt INTEGER NOT NULL,
             server TEXT NOT NULL DEFAULT \'\', zuletzt INTEGER NOT NULL DEFAULT 0, version TEXT NOT NULL DEFAULT \'\')');

@@ -19,8 +19,7 @@ final class Abos {
     public function __construct(string $datei, private Lizenzen $lizenzen, ?Tarife $tarife = null, ?Partner $partner = null) {
         $this->tarife = $tarife ?? new Tarife($datei);
         $this->partner = $partner ?? new Partner($datei);
-        $this->db = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
-        $this->db->exec('PRAGMA busy_timeout=5000;');
+        $this->db = Lizenzen::verbindung($datei);
         $this->db->exec('CREATE TABLE IF NOT EXISTS abos (lizenz INTEGER PRIMARY KEY, stand TEXT NOT NULL DEFAULT \'\', stellen TEXT NOT NULL DEFAULT \'{}\', zahlweise TEXT NOT NULL DEFAULT \'monat\',
             bezahlt_bis INTEGER NOT NULL DEFAULT 0, monate INTEGER NOT NULL DEFAULT 0, code TEXT NOT NULL UNIQUE, geworben_von INTEGER NOT NULL DEFAULT 0, werbung_erledigt INTEGER NOT NULL DEFAULT 0,
             gutschrift_monate INTEGER NOT NULL DEFAULT 0, kunde TEXT NOT NULL DEFAULT \'\', vertrag TEXT NOT NULL DEFAULT \'\', geaendert INTEGER NOT NULL DEFAULT 0)');

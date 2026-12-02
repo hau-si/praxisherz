@@ -13,8 +13,7 @@ final class Partner {
     private \PDO $db;
 
     public function __construct(string $datei) {
-        $this->db = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
-        $this->db->exec('PRAGMA busy_timeout=5000;');
+        $this->db = Lizenzen::verbindung($datei);
         $this->db->exec('CREATE TABLE IF NOT EXISTS partner (id INTEGER PRIMARY KEY, name TEXT NOT NULL, code TEXT NOT NULL UNIQUE, prozent INTEGER NOT NULL, notiz TEXT NOT NULL DEFAULT \'\',
             aktiv INTEGER NOT NULL DEFAULT 1, erstellt INTEGER NOT NULL)');
         $this->db->exec('CREATE TABLE IF NOT EXISTS partner_auszahlung (partner INTEGER NOT NULL, monat TEXT NOT NULL, cent INTEGER NOT NULL, zeit INTEGER NOT NULL, PRIMARY KEY (partner, monat))');
