@@ -1,5 +1,16 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.7
+
+- **Automatisch nach T2med** (Wunsch des Nutzers): Ausgefüllte Bögen mit passendem Geburtsdatum gehen als PDF samt Akteneintrag von selbst in die Akte, sobald ein gültiger
+  T2med-Zugang für diesen Patienten da ist (Start aus T2med mit „Fragebogen“, höchstens 4 Stunden alt; Prüfung jede Minute im Dienst `kienzle-fragebogen-abgleich`,
+  `src/Uebertragung.php`). Abgelegt von „automatisch“; Fehler stehen am Bogen und werden nach 10 Minuten erneut versucht. Einstellung „Ausgefüllte Fragebögen automatisch in
+  T2med ablegen“ (Vorgabe an). Der Knopf „In T2med ablegen“ bleibt.
+- **Andere Telefonnummer oder E-Mail:** nicht mehr per Häkchen, sondern als Frage am Bogen: „Ja, in T2med ersetzen“ (PUT Patient, nur telecom) oder „Nein, nur als Akteneintrag“
+  (eigener Eintrag mit den neuen Angaben). Ohne gültigen Zugang wird die Wahl gemerkt und beim nächsten Öffnen des Patienten ausgeführt. Offene Fragen als Hinweis
+  „Fragebogen: neue Kontaktdaten“ und Marke „Kontakt prüfen“ in der Liste. Spalten `kontakt_offen` (verschlüsselt), `auto_fehler`, `auto_versuch` (DB 6).
+- Mit Tests geprüft (nachgestellte T2med-Schnittstelle); nicht mit echtem T2med.
+
 ## 0.1.0-beta.6
 
 - **Größe und Gewicht für T2med vorbereitet** (Wunsch des Nutzers): Zahl-Fragen haben im Editor die Auswahl „In T2med als: Körpergröße (cm) / Gewicht (kg)“ (`t2med`, `Boegen::T2MED`).
