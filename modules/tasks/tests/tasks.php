@@ -234,13 +234,13 @@ foreach (['aufgaben' => ['mess', 'einheit', 'soll_min', 'soll_max', 'f_monat', '
 $alt->exec('DROP TABLE einstellungen');
 $alt->exec('DROP TABLE notizen');
 $alt->exec('DROP TABLE dokumente');
-foreach (['bestellungen', 'artikel', 'lieferanten'] as $t) $alt->exec("DROP TABLE $t");
+foreach (['bestellungen', 'vorrat', 'artikel', 'lieferanten', 'artikelgruppen', 'lagerorte'] as $t) $alt->exec("DROP TABLE $t");
 $alt->exec('PRAGMA user_version = 1');
 $vorher = (int)$alt->query('SELECT COUNT(*) FROM erledigt')->fetchColumn();
 unset($alt);
 Speicher::zuruecksetzen();
 $neu = Speicher::pdo();
-check((int)$neu->query('PRAGMA user_version')->fetchColumn() === 5 && (int)$neu->query('SELECT COUNT(*) FROM artikel')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM notizen')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM dokumente')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM erledigt WHERE wert IS NULL AND abweichung = 0 AND notiz = \'\'')->fetchColumn() === $vorher
+check((int)$neu->query('PRAGMA user_version')->fetchColumn() === 6 && (int)$neu->query('SELECT COUNT(*) FROM lagerorte')->fetchColumn() === 2 && (int)$neu->query('SELECT COUNT(*) FROM artikel')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM notizen')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM dokumente')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM erledigt WHERE wert IS NULL AND abweichung = 0 AND notiz = \'\'')->fetchColumn() === $vorher
     && (int)$neu->query('SELECT COUNT(*) FROM aufgaben WHERE mess = 0 AND vorlauf = 0 AND f_monat = 0')->fetchColumn() > 0 && Aufgaben::meldeAdressen() === [], 'Datenbank von Version 1 umgestellt, Einträge bleiben');
 
 // Einrichtungs-Überblick

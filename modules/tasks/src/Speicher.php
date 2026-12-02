@@ -7,7 +7,11 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/tasks';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 5;
+    public const VERSION = 6;
+
+    /** Gruppen der Bestellartikel und Lagerorte beim ersten Start (frei änderbar). */
+    public const ARTIKELGRUPPEN = ['Medikamente', 'Medizinbedarf', 'Büro'];
+    public const LAGERORTE = ['Notfallkoffer', 'Medikamentenvorrat'];
 
     /** Arbeitsplätze und Funktionen beim ersten Start (frei änderbar). */
     public const PLAETZE = ['Empfang', 'Labor', 'Telefon', 'Eingriffsraum'];
@@ -132,6 +136,23 @@ final class Speicher {
             $pdo->exec('CREATE TABLE bestellungen (id INTEGER PRIMARY KEY AUTOINCREMENT, artikel INTEGER NOT NULL REFERENCES artikel(id) ON DELETE CASCADE, menge INTEGER NOT NULL,
                 login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL, bestellt INTEGER NOT NULL DEFAULT 0, bestellt_name TEXT NOT NULL DEFAULT \'\')');
             $pdo->exec('CREATE UNIQUE INDEX bestellungen_offen ON bestellungen (artikel) WHERE bestellt = 0');
+        }
+        if ($v < 6) {
+            // Gruppen und Kennzeichen SSB (Sprechstundenbedarf) der Bestellartikel; Vorrat mit Ablaufdatum je Lagerort (Notfallkoffer, Medikamentenvorrat …),
+            // Wahl des Nutzers 02.12.2026: Entwurf A (Liste nach Ablaufdatum). vorlauf = Monate vor Ablauf (0 = Standard aus den Einstellungen);
+            // artikel = verknüpfter Bestellartikel (0 = keiner); nachbestellt = Zeit des Nachbestellens; auto = die Automatik hat diesen Ablauf schon gemeldet.
+            $pdo->exec('ALTER TABLE artikel ADD COLUMN gruppe INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('ALTER TABLE artikel ADD COLUMN ssb INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('CREATE TABLE artikelgruppen (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, pos INTEGER NOT NULL DEFAULT 0, aktiv INTEGER NOT NULL DEFAULT 1)');
+            $pdo->exec('CREATE TABLE lagerorte (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, pos INTEGER NOT NULL DEFAULT 0, aktiv INTEGER NOT NULL DEFAULT 1)');
+            $pdo->exec('CREATE TABLE vorrat (id INTEGER PRIMARY KEY AUTOINCREMENT, ort INTEGER NOT NULL REFERENCES lagerorte(id), name TEXT NOT NULL, fach TEXT NOT NULL DEFAULT \'\',
+                art TEXT NOT NULL DEFAULT \'\', ssb INTEGER NOT NULL DEFAULT 0, menge TEXT NOT NULL DEFAULT \'\', charge TEXT NOT NULL DEFAULT \'\', ablauf TEXT NOT NULL DEFAULT \'\',
+                vorlauf INTEGER NOT NULL DEFAULT 0, artikel INTEGER NOT NULL DEFAULT 0, notiz TEXT NOT NULL DEFAULT \'\', nachbestellt INTEGER NOT NULL DEFAULT 0,
+                nachbestellt_name TEXT NOT NULL DEFAULT \'\', auto INTEGER NOT NULL DEFAULT 0, aktiv INTEGER NOT NULL DEFAULT 1)');
+            $st = $pdo->prepare('INSERT INTO artikelgruppen (name, pos) VALUES (?, ?)');
+            foreach (self::ARTIKELGRUPPEN as $i => $n) $st->execute([$n, $i]);
+            $st = $pdo->prepare('INSERT INTO lagerorte (name, pos) VALUES (?, ?)');
+            foreach (self::LAGERORTE as $i => $n) $st->execute([$n, $i]);
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

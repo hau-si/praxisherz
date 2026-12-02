@@ -54,6 +54,50 @@ final class Bestellung {
         Speicher::pdo()->prepare('UPDATE lieferanten SET aktiv = 0 WHERE id = ?')->execute([$id]);
     }
 
+    // ---- Gruppen der Artikel (Medikamente, Medizinbedarf, Büro …; frei änderbar) -----------------------------------------
+
+    public const MAX_GRUPPEN = 20;
+
+    /** @return list<array> aktive Gruppen in ihrer Reihenfolge */
+    public static function gruppen(): array {
+        return Speicher::pdo()->query('SELECT * FROM artikelgruppen WHERE aktiv = 1 ORDER BY pos, id')->fetchAll();
+    }
+
+    public static function gruppeSpeichern(int $id, mixed $name): int {
+        $name = Aufgaben::zeile($name, 'Name der Gruppe', 40);
+        $alle = self::gruppen();
+        foreach ($alle as $g) if ((int)$g['id'] !== $id && mb_strtolower($g['name']) === mb_strtolower($name)) throw new InvalidArgumentException('Diese Gruppe gibt es schon.');
+        $p = Speicher::pdo();
+        if ($id > 0) {
+            if (!in_array($id, array_map('intval', array_column($alle, 'id')), true)) throw new InvalidArgumentException('Diese Gruppe gibt es nicht.');
+            $p->prepare('UPDATE artikelgruppen SET name = ? WHERE id = ?')->execute([$name, $id]);
+            return $id;
+        }
+        if (count($alle) >= self::MAX_GRUPPEN) throw new InvalidArgumentException('Höchstens ' . self::MAX_GRUPPEN . ' Gruppen.');
+        $p->prepare('INSERT INTO artikelgruppen (name, pos) VALUES (?, ?)')->execute([$name, (int)$p->query('SELECT COALESCE(MAX(pos), -1) + 1 FROM artikelgruppen')->fetchColumn()]);
+        return (int)$p->lastInsertId();
+    }
+
+    /** Gruppe löschen; ihre Artikel bleiben und stehen danach unter „Ohne Gruppe“. */
+    public static function gruppeLoeschen(int $id): void {
+        $p = Speicher::pdo();
+        $p->prepare('UPDATE artikel SET gruppe = 0 WHERE gruppe = ?')->execute([$id]);
+        $p->prepare('UPDATE artikelgruppen SET aktiv = 0 WHERE id = ?')->execute([$id]);
+    }
+
+    /**
+     * Artikel nach Gruppe geordnet (Reihenfolge der Gruppen, „Ohne Gruppe“ zuletzt). @param list<array> $artikel
+     * @return list<array{id:int,name:string,artikel:list<array>}> nur Gruppen mit Artikeln
+     */
+    public static function nachGruppen(array $artikel): array {
+        $out = [];
+        foreach ([...self::gruppen(), ['id' => 0, 'name' => 'Ohne Gruppe']] as $g) {
+            $teil = array_values(array_filter($artikel, fn($a) => (int)$a['gruppe'] === (int)$g['id']));
+            if ($teil) $out[] = ['id' => (int)$g['id'], 'name' => (string)$g['name'], 'artikel' => $teil];
+        }
+        return $out;
+    }
+
     // ---- Artikel ---------------------------------------------------------------------------------------------------
 
     /** Standardmengen aus „1, 2, 5“: ganze Zahlen 1–9999, ohne Doppelte, aufsteigend, höchstens 5. @return list<int> */
@@ -72,11 +116,14 @@ final class Bestellung {
 
     /** @return list<array> aktive Artikel mit Lieferant, offener Meldung (menge, name, zeit) und Standardmengen als Liste; nach Lieferant und Name */
     public static function artikel(int $lieferant = 0): array {
-        $sql = 'SELECT a.*, l.name AS lieferant_name, b.id AS offen_id, b.menge AS offen_menge, b.name AS offen_name, b.zeit AS offen_zeit
-            FROM artikel a JOIN lieferanten l ON l.id = a.lieferant LEFT JOIN bestellungen b ON b.artikel = a.id AND b.bestellt = 0
+        $sql = 'SELECT a.*, l.name AS lieferant_name, COALESCE(g.name, \'\') AS gruppe_name, b.id AS offen_id, b.menge AS offen_menge, b.name AS offen_name, b.zeit AS offen_zeit
+            FROM artikel a JOIN lieferanten l ON l.id = a.lieferant LEFT JOIN artikelgruppen g ON g.id = a.gruppe AND g.aktiv = 1 LEFT JOIN bestellungen b ON b.artikel = a.id AND b.bestellt = 0
             WHERE a.aktiv = 1' . ($lieferant > 0 ? ' AND a.lieferant = ' . $lieferant : '') . ' ORDER BY l.name COLLATE NOCASE, a.name COLLATE NOCASE, a.id';
         $out = Speicher::pdo()->query($sql)->fetchAll();
-        foreach ($out as &$a) $a['mengen_liste'] = self::mengen($a['mengen']);
+        foreach ($out as &$a) {
+            $a['mengen_liste'] = self::mengen($a['mengen']);
+            if ($a['gruppe_name'] === '') $a['gruppe'] = 0;   // gelöschte Gruppe
+        }
         return $out;
     }
 
@@ -90,16 +137,19 @@ final class Bestellung {
         $lief = (int)($in['lieferant'] ?? 0);
         if (!self::lieferant($lief)) throw new InvalidArgumentException('Bitte einen Lieferanten wählen.');
         $einheit = Aufgaben::zeile($in['einheit'] ?? '', 'Einheit', 30, false);
+        $gruppe = (int)($in['gruppe'] ?? 0);
+        if ($gruppe !== 0 && !in_array($gruppe, array_map('intval', array_column(self::gruppen(), 'id')), true)) throw new InvalidArgumentException('Diese Gruppe gibt es nicht.');
+        $ssb = in_array($in['ssb'] ?? '', ['1', 1, true, 'on'], true) ? 1 : 0;
         $w = [$name, $lief, Aufgaben::zeile($in['artnr'] ?? '', 'Artikelnummer', 60, false), $einheit !== '' ? $einheit : 'Stück',
-            Aufgaben::zeile($in['mehrzahl'] ?? '', 'Mehrzahl der Einheit', 30, false), implode(', ', self::mengen($in['mengen'] ?? '')), Aufgaben::zeile($in['notiz'] ?? '', 'Notiz', 300, false)];
+            Aufgaben::zeile($in['mehrzahl'] ?? '', 'Mehrzahl der Einheit', 30, false), implode(', ', self::mengen($in['mengen'] ?? '')), Aufgaben::zeile($in['notiz'] ?? '', 'Notiz', 300, false), $gruppe, $ssb];
         $p = Speicher::pdo();
         if ($id > 0) {
             if (!self::einArtikel($id)) throw new InvalidArgumentException('Diesen Artikel gibt es nicht.');
-            $p->prepare('UPDATE artikel SET name = ?, lieferant = ?, artnr = ?, einheit = ?, mehrzahl = ?, mengen = ?, notiz = ? WHERE id = ?')->execute([...$w, $id]);
+            $p->prepare('UPDATE artikel SET name = ?, lieferant = ?, artnr = ?, einheit = ?, mehrzahl = ?, mengen = ?, notiz = ?, gruppe = ?, ssb = ? WHERE id = ?')->execute([...$w, $id]);
             return $id;
         }
         if ((int)$p->query('SELECT COUNT(*) FROM artikel WHERE aktiv = 1')->fetchColumn() >= self::MAX_ARTIKEL) throw new InvalidArgumentException('Es sind schon ' . self::MAX_ARTIKEL . ' Artikel angelegt.');
-        $p->prepare('INSERT INTO artikel (name, lieferant, artnr, einheit, mehrzahl, mengen, notiz) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute($w);
+        $p->prepare('INSERT INTO artikel (name, lieferant, artnr, einheit, mehrzahl, mengen, notiz, gruppe, ssb) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute($w);
         return (int)$p->lastInsertId();
     }
 
@@ -108,6 +158,7 @@ final class Bestellung {
         $p = Speicher::pdo();
         $p->prepare('DELETE FROM bestellungen WHERE artikel = ? AND bestellt = 0')->execute([$id]);
         $p->prepare('UPDATE artikel SET aktiv = 0 WHERE id = ?')->execute([$id]);
+        $p->prepare('UPDATE vorrat SET artikel = 0 WHERE artikel = ?')->execute([$id]);
     }
 
     /** „2 Kartons“, „1 Karton“, „5 Stück“. */
@@ -202,7 +253,7 @@ final class Bestellung {
 
     /** @return list<array> zuletzt Bestelltes, neueste zuerst */
     public static function bestelltListe(int $tage = self::AUFBEWAHREN): array {
-        $st = Speicher::pdo()->prepare('SELECT b.*, a.name AS artikel_name, a.artnr, a.einheit, a.mehrzahl, l.name AS lieferant_name FROM bestellungen b JOIN artikel a ON a.id = b.artikel
+        $st = Speicher::pdo()->prepare('SELECT b.*, a.name AS artikel_name, a.artnr, a.einheit, a.mehrzahl, a.ssb, l.name AS lieferant_name FROM bestellungen b JOIN artikel a ON a.id = b.artikel
             JOIN lieferanten l ON l.id = a.lieferant WHERE b.bestellt >= ? ORDER BY b.bestellt DESC, l.name, a.name LIMIT 300');
         $st->execute([time() - $tage * 86400]);
         return $st->fetchAll();
@@ -211,7 +262,7 @@ final class Bestellung {
     /** Bestellung als Text (zum Kopieren oder für die E-Mail). @param list<array> $zeilen */
     public static function text(array $lieferant, array $zeilen, string $praxis, ?int $zeit = null): string {
         $t = 'Bestellung' . ($praxis !== '' ? ' – ' . $praxis : '') . "\n" . ($lieferant['kundennr'] !== '' ? 'Kundennummer: ' . $lieferant['kundennr'] . "\n" : '') . 'Datum: ' . date('d.m.Y', $zeit ?? time()) . "\n\n";
-        foreach ($zeilen as $a) $t .= '- ' . self::mengeText((int)$a['offen_menge'], $a) . '  ' . $a['name'] . ($a['artnr'] !== '' ? ' (Art.-Nr. ' . $a['artnr'] . ')' : '') . "\n";
+        foreach ($zeilen as $a) $t .= '- ' . self::mengeText((int)$a['offen_menge'], $a) . '  ' . $a['name'] . ($a['artnr'] !== '' ? ' (Art.-Nr. ' . $a['artnr'] . ')' : '') . ((int)($a['ssb'] ?? 0) === 1 ? ' [SSB]' : '') . "\n";
         return $t;
     }
 }

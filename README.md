@@ -131,6 +131,8 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 
 ![Aufgaben-Bestellung](docs/screenshots/tasks-bestellung.png)
 
+![Aufgaben-Vorrat](docs/screenshots/tasks-vorrat.png)
+
 **Telefon – Vorgänge:** Anrufer sprechen im Sprachmenü ihr Anliegen auf; die Spracherkennung (Whisper, auf dem Server) macht daraus eine Karte mit Name, Geburtsdatum, Rückrufnummer und Anliegen. Reiter Neu, In Bearbeitung, Erledigt und Papierkorb; „Übernehmen“, „Dringend“, Kommentare, Zurückrufen am eigenen Telefon und SMS an den Anrufer. Die Vorgänge liegen verschlüsselt auf dem Server, die Tonaufnahme lässt sich 14 Tage anhören.
 
 ![Telefon-Vorgänge](docs/screenshots/telefon-vorgaenge.png)
