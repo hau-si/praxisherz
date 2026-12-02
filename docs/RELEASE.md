@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.117
+
+- **Einheitlicher Leerzustand** (Paket 3): Hinweise wie „Noch keine …“ stehen überall in demselben ruhigen Kasten (`p.leerstand`); neu `KienzleModul::leer(symbol, text, knopf)` bzw. `Symbole::leer` mit Symbol und Knopf.
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.0-beta.116
 
 - **Einstellungen der Module einheitlich, zweiter Teil:** Das Gerüst `data-einst` versteht jetzt auch Seiten aus Karten (`section.card` mit Überschrift). Fax, Homepage und Fragebogen nutzen es.

@@ -262,8 +262,9 @@ try {
             } elseif ($aktion === 'anrufen') {
                 $meldung = Anrufe::waehlen($k, $cfg, (string)($_POST['nummer'] ?? ''));
             } elseif ($aktion === 'mein-telefon') {
-                Anrufe::meinTelefonSetzen($k, $cfg, (string)($_POST['nummer'] ?? ''));
-                $meldung = 'Gespeichert. Beim Wählen klingelt zuerst dieses Telefon.';
+                $fuerPlatz = ($_POST['platz'] ?? '') === '1';
+                Anrufe::meinTelefonSetzen($k, $cfg, (string)($_POST['nummer'] ?? ''), $fuerPlatz);
+                $meldung = $fuerPlatz ? 'Gespeichert. Wer an diesem Arbeitsplatz arbeitet, wählt von selbst mit diesem Telefon.' : 'Gespeichert. Beim Wählen klingelt zuerst dieses Telefon.';
             } elseif ($aktion === 'rufgruppe-schalten') {
                 $meldung = Anlage::rufgruppeSchalten($_POST);
             } elseif ($aktion === 'rufgruppen-speichern') {
@@ -356,7 +357,7 @@ try {
         $zeitraum = isset(Statistik::ZEITRAUM[(string)($_GET['zeitraum'] ?? '')]) ? (string)$_GET['zeitraum'] : 'woche';
         $inhalt = Ansicht::statistik(Statistik::auswerten($zeitraum), $zeitraum);
     } elseif ($rel === '/anrufe') {
-        $inhalt = Ansicht::anrufe(Anrufe::stand($cfg), $cfg, $k->csrf(), $darfWaehlen, Anrufe::meinTelefon($k, $cfg), $meldung, $fehler);
+        $inhalt = Ansicht::anrufe(Anrufe::stand($cfg), $cfg, $k->csrf(), $darfWaehlen, Anrufe::meinTelefon($k, $cfg), $meldung, $fehler, $k->arbeitsplatz(), Anrufe::platzTelefon($k, $cfg));
     } elseif ($rel === '/rufgruppen') {
         try {
             $daten = Anlage::rufgruppenLesen();
