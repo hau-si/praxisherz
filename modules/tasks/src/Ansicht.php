@@ -812,14 +812,14 @@ final class Ansicht {
         $wahl .= '</optgroup><optgroup label="Funktion">';
         foreach ($funktionen as $id => $n) $wahl .= '<option value="funktion:' . (int)$id . '">' . tk_h($n) . '</option>';
         $wahl .= '</optgroup>';
-        $o = '<section class="card" id="muster"><details class="fold tk-innen"><summary>Mustervorlagen <span class="muted">· fertige Listen zum Übernehmen und Anpassen</span></summary>'
+        $o = '<div id="muster"><details class="fold tk-innen"><summary>Mustervorlagen <span class="muted">· fertige Listen zum Übernehmen und Anpassen</span></summary>'
             . '<p class="muted">Vorschläge für den Anfang, keine vollständige Pflichtenliste: Bitte prüfen, was für Ihre Praxis gilt. Aufgaben, die es am gewählten Ort schon gibt, werden nicht doppelt angelegt.</p><div class="tk-muster">';
         foreach (Muster::VORLAGEN as $k => $v) {
             $o .= '<div class="tk-musterkarte"><h3>' . tk_h($v['name']) . '</h3><ul>';
             foreach ($v['aufgaben'] as $m) $o .= '<li>' . tk_h($m[0]) . ' <small class="muted">' . tk_h(Aufgaben::INTERVALLE[$m[1]] . (isset($m[3]) ? ', Messwert ' . $m[3][1] . ' bis ' . $m[3][2] . ' ' . $m[3][0] : '')) . '</small></li>';
             $o .= '</ul>' . self::form('muster', ['vorlage' => $k], 'tk-musterform', self::u('/listen')) . '<label>Übernehmen für<select name="ziel" required>' . $wahl . '</select></label><button class="secondary">Übernehmen</button></form></div>';
         }
-        return $o . '</div></details></section>';
+        return $o . '</div></details></div>';
     }
 
     /**
@@ -879,11 +879,9 @@ final class Ansicht {
         $o = '<div class="tk">' . self::kopfzeile('/listen', self::zaehler($gruppen)) . $meldung;
 
         $a = (int)($get['aufgabe'] ?? 0) > 0 ? Aufgaben::aufgabe((int)$get['aufgabe']) : null;
-        $o .= '<section class="card" id="aufgaben"><h2>' . ($a ? 'Aufgabe bearbeiten' : 'Neue Aufgabe') . '</h2>' . self::aufgabeFormular($a, $plaetze, $funktionen) . '</section>';
-
-        $o .= self::muster($plaetze, $funktionen);
-
-        $o .= '<section class="card"><div class="tk-kartenkopf"><h2>Aufgaben</h2><a class="button secondary small" href="' . tk_h(self::u('/druck')) . '" target="_blank" rel="noopener">Listen drucken</a></div>';
+        // Bereiche links, Inhalt rechts (Gerüst der Basis, core.js [data-einst]): Aufgaben | Arbeitsplätze | Funktionen | Wochenplan | Benachrichtigung.
+        $o .= '<div data-einst><section class="card" id="aufgaben"><div class="tk-kartenkopf"><h2>Aufgaben</h2><a class="button secondary small" href="' . tk_h(self::u('/druck')) . '" target="_blank" rel="noopener">Listen drucken</a></div>'
+            . '<h3>' . ($a ? 'Aufgabe bearbeiten' : 'Neue Aufgabe') . '</h3>' . self::aufgabeFormular($a, $plaetze, $funktionen) . self::muster($plaetze, $funktionen) . '<h3>Angelegte Aufgaben</h3>';
         $liste = Aufgaben::liste();
         if (!$liste) $o .= '<p class="muted leerstand">Noch keine Aufgaben. Oben die erste anlegen, z. B. „Kühlschrank-Temperatur ablesen“ für den Arbeitsplatz Labor, täglich.</p>';
         $gruppe = null;
@@ -904,7 +902,7 @@ final class Ansicht {
         if ($gruppe !== null) $o .= '</table></div>';
         $o .= '</section>';
 
-        $o .= '<section class="card"><details class="fold"><summary><h2>Arbeitsplätze</h2></summary><p class="muted">Arbeitsplätze sind Orte wie Empfang oder Labor. Wer heute dort arbeitet, sieht deren Aufgaben.</p>';
+        $o .= '<details class="fold" id="arbeitsplaetze"><summary><h2>Arbeitsplätze</h2></summary><p class="muted">Arbeitsplätze sind Orte wie Empfang oder Labor. Wer heute dort arbeitet, sieht deren Aufgaben.</p>';
         foreach ($plaetze as $id => $n) {
             $o .= '<div class="tk-reihe">' . self::form('platz-speichern', ['id' => $id], 'inline', $hier) . '<input type="text" name="name" value="' . tk_h($n) . '" maxlength="40" required aria-label="Name des Arbeitsplatzes"><button class="small secondary">Umbenennen</button></form>'
                 . self::form('platz-loeschen', ['id' => $id], 'inline', $hier) . self::muell('Arbeitsplatz „' . $n . '“ löschen', 'Arbeitsplatz löschen?') . '</form></div>';
@@ -925,7 +923,7 @@ final class Ansicht {
             if (!$personen) $s .= '<span class="muted">Noch hat niemand Zugang zu diesem Modul.</span>';
             return $s . '</fieldset><p class="actions"><button class="' . ($f ? 'secondary' : 'primary') . '">' . ($f ? 'Speichern' : 'Funktion hinzufügen') . '</button></p></form>';
         };
-        $o .= '<details class="fold"><summary><h2>Funktionen</h2></summary><p class="muted">Funktionen sind Zuständigkeiten wie Impf- oder Abrechnungsmanagement. Ihre Aufgaben sieht, wer hier eingetragen ist, unabhängig vom Arbeitsplatz.</p>';
+        $o .= '<details class="fold" id="funktionen"><summary><h2>Funktionen</h2></summary><p class="muted">Funktionen sind Zuständigkeiten wie Impf- oder Abrechnungsmanagement. Ihre Aufgaben sieht, wer hier eingetragen ist, unabhängig vom Arbeitsplatz.</p>';
         foreach ($fl as $f) {
             $o .= '<details class="fold tk-innen"><summary>' . tk_h($f['name']) . ' <span class="muted">· ' . (count($f['personen']) === 1 ? '1 Person' : count($f['personen']) . ' Personen') . ($f['gruppe'] !== '' ? ' und Gruppe ' . tk_h($f['gruppe']) : '') . '</span></summary>' . $fform($f)
                 . self::form('funktion-loeschen', ['id' => $f['id']], 'inline', $hier) . self::muell('Funktion „' . $f['name'] . '“ löschen', 'Funktion löschen?') . '</form></details>';
@@ -933,7 +931,7 @@ final class Ansicht {
         $o .= '<details class="fold tk-innen"><summary>Neue Funktion</summary>' . $fform(null) . '</details></details>';
 
         $plan = Aufgaben::plan();
-        $o .= '<details class="fold"><summary><h2>Wochenplan der Arbeitsplätze</h2></summary><p class="muted">Hier legt die Praxisleitung fest, wer an welchem Wochentag wo arbeitet. Jede Person kann ihren Arbeitsplatz für einen einzelnen Tag auf der Startseite selbst ändern.</p>';
+        $o .= '<details class="fold" id="wochenplan"><summary><h2>Wochenplan der Arbeitsplätze</h2></summary><p class="muted">Hier legt die Praxisleitung fest, wer an welchem Wochentag wo arbeitet. Jede Person kann ihren Arbeitsplatz für einen einzelnen Tag auf der Startseite selbst ändern.</p>';
         if (!$personen || !$plaetze) $o .= '<p class="muted">Dafür braucht es mindestens einen Arbeitsplatz und eine Person mit Zugang zu diesem Modul.</p>';
         else {
             $o .= self::form('plan-speichern', [], '', $hier) . '<div class="tk-breit"><table class="tk-plan"><tr><th>Person</th>';
@@ -956,7 +954,7 @@ final class Ansicht {
             . self::meldenZeile(self::$melden)
             . self::form('meldung-speichern', [], 'tk-form', $hier . '#benachrichtigung') . '<div class="tk-felder">' . self::feld('E-Mail-Adressen', 'adressen', implode(', ', Aufgaben::meldeAdressen()), 'text', ' maxlength="700" placeholder="praxisleitung@example.org"')
             . '</div><p class="actions"><button class="secondary">Speichern</button></p></form>';
-        return $o . '</details></section></div>';
+        return $o . '</details></div></div>';
     }
 
     /** Ob die letzte E-Mail bei Abweichung rausging. */
