@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.120
+
+- **Neues Symbol** `vorrat` (Paket) in der gemeinsamen Tabelle, für die Seite „Vorrat“ des Moduls Aufgaben (0.1.0-beta.16).
+- Suche der Seitenleiste findet „Vorrat“ (Notfallkoffer, Medikamente, Ablaufdatum, SSB) im Modul Aufgaben.
+- „Neu in Praxisherz“: Eintrag zu Vorrat, Gruppen und SSB.
+
 ## 0.22.0-beta.119
 
 - **Einstellungs-Leiste auch vom Server gebaut:** Die Bereichsleiste links (`.einst-nav`) gibt es jetzt auch als Links mit Zwischenüberschriften (`.einst-gruppe`) und grauem Punkt für „ausgeschaltet“

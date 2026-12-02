@@ -85,7 +85,7 @@ final class View {
         'homepage' => ['seiten' => [['Öffnungszeiten-Karte', 'oeffnungszeiten', 'karte'], ['Einrichtung', 'einrichtung', 'wordpress plugin schlüssel']]],
         'terminzettel' => ['seiten' => []],
         'fragebogen' => ['seiten' => [['Archiv', '?reiter=archiv', 'archivierte fragebögen'], ['Vorlagen', 'vorlagen', 'fragebogen anamnese aufnahmebogen datenschutz cat'], ['Einstellungen', 'einstellungen', 'briefkasten sms-code gültigkeit aufbewahrung']]],
-        'tasks' => ['seiten' => [['Team', 'team', 'aufgaben kollegen tafel tasks'], ['Geräte', 'geraete', 'wartung prüfung fällig'], ['Bestellung', 'bestellung', 'bestellen bestellliste nachbestellen lieferant artikel leer'], ['Verlauf', 'verlauf', 'erledigt'], ['Listen', 'listen', 'vorlage checkliste']]],
+        'tasks' => ['seiten' => [['Team', 'team', 'aufgaben kollegen tafel tasks'], ['Geräte', 'geraete', 'wartung prüfung fällig'], ['Bestellung', 'bestellung', 'bestellen bestellliste nachbestellen lieferant artikel leer gruppe ssb sprechstundenbedarf'], ['Vorrat', 'vorrat', 'notfallkoffer medikamente medikamentenvorrat ablaufdatum verfall abgelaufen lagerort ssb'], ['Verlauf', 'verlauf', 'erledigt'], ['Listen', 'listen', 'vorlage checkliste']]],
     ];
 
     /** Suchindex der Seitenleiste als JSON: Seiten, Einstellungen und Sprungziele in die Suche der Module. */

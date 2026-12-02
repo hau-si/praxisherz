@@ -175,3 +175,32 @@ table.tk-bestelltabelle td { vertical-align: middle; }
 .tk-scanform { margin: 12px 0; }
 button.tk-gross { width: 100%; justify-content: center; padding: 16px; font-size: 17px; }
 .tk button.mit-icon { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Gruppen und SSB der Bestellartikel */
+.tk .tag.tk-ssb { background: #e3ecfb; color: #1d4f9c; }
+.tk-kachel-kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tk-kgruppe { margin: 0 0 18px; }
+.tk-kgruppe > h3 { margin: 0 0 8px; }
+.tk-kgruppe > h3 small { font-weight: 500; }
+ul.tk-kneu { margin-top: 12px; }
+.tk-reihe > small { white-space: nowrap; }
+.tk-form label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; }
+
+/* Vorrat mit Ablaufdatum (Entwurf A) */
+.tk-vkacheln { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 14px; }
+.tk-vk { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }
+.tk-vk strong { display: block; font-size: 24px; line-height: 1.2; }
+.tk-vk span { color: var(--muted); font-size: 13.5px; }
+.tk-vk.rot { background: #fdecea; border-color: #f2b8b0; }
+.tk-vk.rot strong { color: #993d2b; }
+.tk-vk.gelb { background: #fff6e6; border-color: #f0c56b; }
+.tk-vk.gelb strong { color: #886100; }
+table.tk-vorrat { width: 100%; }
+table.tk-vorrat td { vertical-align: middle; }
+table.tk-vorrat tr { scroll-margin-top: 90px; }
+table.tk-vorrat tr:target td { background: #f4faf7; }
+table.tk-vorrat small { color: var(--muted); }
+.tk-vaktionen { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.tk-vaktionen form.inline { margin: 0; }
+ul.tk-liste li form.inline { margin: 0; flex: none; }
+@media (max-width: 760px) { .tk-vkacheln { grid-template-columns: repeat(2, minmax(0, 1fr)); } table.tk-vorrat { min-width: 640px; } }
