@@ -10,6 +10,7 @@
 - **Schließungen: Vertretungspraxen per „Weitere Vertretungspraxis“ ergänzen**, ohne vorher zu speichern; Von und Bis jeder Zeile sind mit dem ganzen Zeitraum vorbelegt und folgen ihm, solange sie niemand von Hand ändert.
 - Letzte Anrede in Du-Form berichtigt (Verbindungen).
 - Mit Tests und im Browser (Chromium) geprüft, nicht auf der VM.
+- **Rückfragen ohne Browser-Fenster** (Paket 2, erster Teil): `data-frage="…?"` an Knopf oder Formular fragt an Ort und Stelle mit ✓/✕ (wie `data-loeschen`, neutrale Farbe); `Praxisherz.meldung(text, ok, bei)` ersetzt `alert()`. Fax, Telefon, QM, Homepage und Signatur nutzen das; die Kasse folgt mit den Geld-Rückfragen.
 
 ## 0.22.0-beta.114
 

@@ -224,7 +224,7 @@ final class Ansicht {
             . '(nichts geht ins Internet) und zeigt sie unter „Vorgänge“. Ohne Whisper landen diese Anrufer in der Warteschlange. Braucht einen schnellen Prozessor und '
             . 'mindestens 8 GB Arbeitsspeicher; Whisper wird nur bei Bedarf geladen.</p><div class="tf-knoepfe tf-links">';
         if (!Anlage::whisperBereit()) {
-            $o .= '<form method="post" data-confirm="Whisper jetzt aus dem Internet laden? Das sind mehrere GB und kann lange dauern."><input type="hidden" name="kienzle-csrf" value="' . tf_h($csrf)
+            $o .= '<form method="post" data-frage="Whisper jetzt aus dem Internet laden? Das sind mehrere GB und kann lange dauern."><input type="hidden" name="kienzle-csrf" value="' . tf_h($csrf)
                 . '"><input type="hidden" name="aktion" value="whisper-einrichten"><label class="check"><input type="checkbox" name="genau" value="1"> Namen genauer erkennen (zusätzlich etwa 3 GB, langsamer)</label> '
                 . '<button class="primary" type="submit">Whisper einrichten</button></form>';
         } else {
@@ -241,7 +241,7 @@ final class Ansicht {
         $stand = match ($st['stand'] ?? '') {
             'laeuft', 'wartet' => self::tag('warn', 'läuft'), 'fertig' => self::tag('ok', 'fertig'), 'fehler' => self::tag('err', 'Fehler'), default => '',
         };
-        $knopf = static fn(string $aktion, string $text, string $klasse = '', string $frage = '', array $extra = []) => '<form method="post"' . ($frage !== '' ? ' data-confirm="' . tf_h($frage) . '"' : '')
+        $knopf = static fn(string $aktion, string $text, string $klasse = '', string $frage = '', array $extra = []) => '<form method="post"' . ($frage !== '' ? ' data-frage="' . tf_h($frage) . '"' : '')
             . '><input type="hidden" name="kienzle-csrf" value="' . tf_h($csrf) . '"><input type="hidden" name="aktion" value="' . $aktion . '">'
             . implode('', array_map(fn($k, $v) => '<input type="hidden" name="' . $k . '" value="' . tf_h($v) . '">', array_keys($extra), $extra))
             . '<button class="' . $klasse . '" type="submit">' . tf_h($text) . '</button></form>';
@@ -324,7 +324,7 @@ final class Ansicht {
             . '<strong>Nur Musik verwenden, für die die Praxis die Rechte hat</strong> (z. B. GEMA-freie Musik); urheberrechtlich geschützte Musik in der Warteschleife ist meldepflichtig.</p>'
             . '<div class="tf-ansage-zeile"><input type="file" id="wm-datei" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a"><button type="button" class="secondary" id="wm-los" data-ziel="' . $h(tf_basis()) . '/wartemusik" data-csrf="' . $h($csrf)
             . '" data-max="' . Anlage::WARTEMUSIK_MAX . '">Hochladen und einschalten</button></div><p class="muted" id="wm-status" role="status"></p>';
-        if ($w['bereit']) $o .= '<form method="post" data-confirm="Eingerichtete Wartemusik löschen? Danach hören Anrufer das Klingelzeichen."><input type="hidden" name="kienzle-csrf" value="' . $h($csrf)
+        if ($w['bereit']) $o .= '<form method="post" data-frage="Eingerichtete Wartemusik löschen? Danach hören Anrufer das Klingelzeichen."><input type="hidden" name="kienzle-csrf" value="' . $h($csrf)
             . '"><input type="hidden" name="aktion" value="wartemusik"><input type="hidden" name="wahl" value="entfernen"><button class="small danger" type="submit">Wartemusik löschen</button></form>';
         return self::fold('wartemusik', 'Wartemusik', $marke, $o);
     }
@@ -1080,7 +1080,7 @@ final class Ansicht {
                 . '<td>' . ($s === 'Avail' ? self::tag('ok', 'ja') : self::tag('warn', 'nein')) . '</td><td class="tf-knoepfe">';
             if ($admin) {
                 foreach ([['zugang-zeigen', 'Zugang', 'small secondary', ''], ['passwort-neu', 'Neues Passwort', 'small', 'Neues Passwort für ' . $n['nummer'] . '? Das Telefon muss danach neu eingerichtet werden.']] as [$a, $t, $kl, $frage]) {
-                    $liste .= '<form method="post"' . ($frage !== '' ? ' data-confirm="' . $h($frage) . '"' : '') . '><input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="' . $a . '">'
+                    $liste .= '<form method="post"' . ($frage !== '' ? ' data-frage="' . $h($frage) . '"' : '') . '><input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="' . $a . '">'
                         . '<input type="hidden" name="nummer" value="' . $h($n['nummer']) . '"><button class="' . $kl . '" type="submit">' . $t . '</button></form>';
                 }
                 $liste .= '<form method="post"><input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="nebenstelle-loeschen"><input type="hidden" name="nummer" value="' . $h($n['nummer']) . '">'
@@ -1115,7 +1115,7 @@ final class Ansicht {
                     . '<p class="muted">Im Webmenü des Telefons als Adresse der Einstellungsdatei eintragen (Snom: Setup → Erweitert → Update → „Einstellungs-URL“, je nach Firmware leicht anders), '
                     . 'oder im DHCP-Server als Option 66. <code>{mac}</code> ersetzt das Telefon selbst. Die Adresse enthält einen geheimen Schlüssel: nicht weitergeben. '
                     . ($mitMac === 0 ? 'Noch bei keinem Telefon ist eine MAC-Adresse eingetragen.' : $mitMac . ' Telefon(e) mit MAC-Adresse.') . '</p>'
-                    . '<form method="post" data-confirm="Neuen Schlüssel vergeben? Die bisherige Adresse gilt dann nicht mehr; alle Telefone brauchen die neue Adresse."><input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="prov-schluessel-neu"><button class="small secondary" type="submit">Neuen Schlüssel vergeben</button></form></div>';
+                    . '<form method="post" data-frage="Neuen Schlüssel vergeben? Die bisherige Adresse gilt dann nicht mehr; alle Telefone brauchen die neue Adresse."><input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="prov-schluessel-neu"><button class="small secondary" type="submit">Neuen Schlüssel vergeben</button></form></div>';
             }
             $o .= self::fold('einrichtung', 'Einrichtung der Telefone (Snom)', $pv['aktiv'] ? self::tag('ok', $mitMac . ' mit MAC') : self::tag('opt', 'aus'), $inhalt);
         }

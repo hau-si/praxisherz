@@ -265,7 +265,7 @@ final class Ansicht {
             . '<div class="row-buttons"><button name="aktion" value="einrichten">Speichern und prüfen</button>';
         if (Homepage::eingerichtet()) {
             $o .= '<button name="aktion" value="uebertragen" class="secondary" formnovalidate>Jetzt übertragen</button>'
-                . '<button name="aktion" value="trennen" class="danger" formnovalidate data-frage="Verbindung zur Homepage trennen? Die Mitteilungen bleiben hier gespeichert.">Verbindung trennen</button>';
+                . '<button name="aktion" value="trennen" class="danger" formnovalidate data-loeschen="Verbindung zur Homepage trennen? Die Mitteilungen bleiben hier gespeichert.">Verbindung trennen</button>';
         }
         $o .= '</div></form><p class="muted hp-klein">Der Praxisserver schickt die Mitteilungen an die Homepage (unterschrieben mit dem Schlüssel). Die Homepage muss den Praxisserver nicht erreichen. '
             . 'Der Schlüssel wird verschlüsselt gespeichert und nicht wieder angezeigt.</p></section>';

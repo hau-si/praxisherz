@@ -640,7 +640,9 @@ button.ib, a.ib, .ib { width: 34px; height: 34px; min-height: 0; padding: 0; dis
 .ib[disabled] { opacity: .45; cursor: default; }
 .loeschen-frage { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 12px; border-radius: 999px; background: #fbeeea; color: #993d2b; font-weight: 700; font-size: 13px; white-space: nowrap; }
 .loeschen-frage .ib { width: 28px; height: 28px; } .loeschen-frage .ib svg { width: 15px; height: 15px; }
-[data-loeschen][hidden] { display: none !important; }
+[data-loeschen][hidden], [data-frage][hidden], form[data-frage] button[hidden] { display: none !important; }
+.loeschen-frage.frage { background: #eef3f1; color: var(--ink, #1d2b27); white-space: normal; border-radius: 12px; max-width: 520px; text-align: left; font-weight: 600; }
+.loeschen-frage.frage .ib { flex: none; }
 /* Regelmäßige Zeiten (Entwurf A): Hinweis beim Umschreiben, „Kopieren“ je Tag */
 table.zt-woche td { vertical-align: top; }
 table.zt-woche th[scope=row] { padding-top: 15px; }

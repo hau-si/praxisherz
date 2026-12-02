@@ -302,23 +302,31 @@ document.addEventListener('change', function (e) {
 
 // Löschen doppelt absichern (Entwurf A, 28.11.2026): Ein Knopf mit data-loeschen="Frage" fragt beim ersten Klick an der Stelle nach
 // („Wirklich löschen?“ mit ✓ und ✕). Erst ✓ löst den ursprünglichen Klick aus – für Formulare wie für Knöpfe mit eigenem Skript.
+// Andere folgenreiche Knöpfe: data-frage="Frage?" am Knopf oder am Formular (neutrale Farbe). Kein window.confirm.
 (function () {
   'use strict';
   var SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
   function schliessen(frage) { var k = frage && frage.previousElementSibling; if (k) k.hidden = false; if (frage) frage.remove(); }
   document.addEventListener('click', function (e) {
-    var knopf = e.target.closest ? e.target.closest('[data-loeschen]') : null;
+    var knopf = e.target.closest ? e.target.closest('[data-loeschen], [data-frage]:not(form)') : null;
+    // Rückfrage am Formular (data-frage am <form>): gilt für dessen Absendeknöpfe.
+    if (!knopf && e.target.closest) {
+      var absenden = e.target.closest('button, input[type="submit"]');
+      if (absenden && absenden.form && absenden.form.hasAttribute('data-frage') && (absenden.type || 'submit') === 'submit') knopf = absenden;
+    }
     if (!knopf || knopf.disabled) return;
+    var rot = knopf.hasAttribute('data-loeschen');
+    var wortlaut = rot ? knopf.getAttribute('data-loeschen') : (knopf.getAttribute('data-frage') || (knopf.form && knopf.form.getAttribute('data-frage')));
     if (knopf.getAttribute('data-ok') === '1') { knopf.removeAttribute('data-ok'); return; }   // bestätigt: Klick durchlassen
     e.preventDefault();
     e.stopImmediatePropagation();
     var frage = document.createElement('span');
-    frage.className = 'loeschen-frage';
+    frage.className = rot ? 'loeschen-frage' : 'loeschen-frage frage';
     frage.setAttribute('role', 'group');
     var text = document.createElement('span');
-    text.textContent = knopf.getAttribute('data-loeschen') || 'Wirklich löschen?';
+    text.textContent = wortlaut || (rot ? 'Wirklich löschen?' : 'Wirklich ausführen?');
     var ja = document.createElement('button');
-    ja.type = 'button'; ja.className = 'ib rot'; ja.title = 'Ja, löschen'; ja.setAttribute('aria-label', 'Ja, löschen');
+    ja.type = 'button'; ja.className = rot ? 'ib rot' : 'ib haupt'; ja.title = rot ? 'Ja, löschen' : 'Ja'; ja.setAttribute('aria-label', ja.title);
     ja.innerHTML = SVG + '<path d="M5 12l5 5 9-10"/></svg>';
     var nein = document.createElement('button');
     nein.type = 'button'; nein.className = 'ib'; nein.title = 'Abbrechen'; nein.setAttribute('aria-label', 'Abbrechen');
@@ -914,6 +922,19 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     return svg;
   };
   /** Marke „T2med“ mit rotem Herz: Patient per FHIR aus T2med übergeben. */
+  // Meldung an Ort und Stelle statt window.alert: Praxisherz.meldung('Text', false, knopf). ok = true: grün, verschwindet nach 6 s.
+  window.Praxisherz.meldung = function (text, ok, bei) {
+    var alt = document.querySelector('p[data-ph-meldung]'); if (alt) alt.remove();
+    var m = document.createElement('p');
+    m.className = ok ? 'notice' : 'error'; m.setAttribute('role', ok ? 'status' : 'alert'); m.setAttribute('data-ph-meldung', '1');
+    m.textContent = String(text);
+    var ziel = bei && bei.closest ? (bei.closest('form, .card, section') || bei) : null;
+    if (ziel && ziel.parentNode) ziel.insertAdjacentElement(ziel === bei ? 'afterend' : 'beforeend', m);
+    else { var main = document.querySelector('main') || document.body; main.insertBefore(m, main.firstChild); }
+    if (m.scrollIntoView) m.scrollIntoView({ block: 'nearest' });
+    if (ok) setTimeout(function () { m.remove(); }, 6000);
+    return m;
+  };
   window.Praxisherz.t2medMarke = function (titel) {
     var m = document.createElement('span');
     m.className = 'tag t2med';
