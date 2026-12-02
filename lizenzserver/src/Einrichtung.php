@@ -72,13 +72,16 @@ final class Einrichtung {
     }
 
     /**
-     * Einzelne Einstellungen der Verwaltung setzen (Bezahlung, Stripe-Schlüssel, Webhook-Geheimnis, Umsatzsteuer, Zwei-Faktor-Geheimnis).
+     * Einzelne Einstellungen der Verwaltung setzen (Bezahlung, Stripe-Schlüssel, Webhook-Geheimnis, Umsatzsteuer, Zwei-Faktor-Geheimnis,
+     * SMS-Zugang und Handynummer für Anmeldecodes, Prüfwerte der Wiederherstellungscodes).
      * null als Wert entfernt den Eintrag. Andere Schlüssel sind nicht erlaubt.
      */
     public function setzen(array $config, array $werte): array {
         foreach ($werte as $k => $v) {
-            if (!in_array($k, ['zahlung', 'stripe_geheim', 'stripe_webhook', 'steuer', 'totp'], true)) throw new Fehler('Unbekannte Einstellung.');
+            if (!in_array($k, ['zahlung', 'stripe_geheim', 'stripe_webhook', 'steuer', 'totp', 'sms_schluessel', 'sms_absender', 'sms_nummer', 'wiederherstellung'], true)) throw new Fehler('Unbekannte Einstellung.');
             if ($k === 'zahlung' && !in_array($v, ['', 'test', 'stripe'], true)) throw new Fehler('Unbekannte Einstellung für die Bezahlung.');
+            if ($k === 'sms_nummer' && $v !== null && !preg_match('/^\+[1-9][0-9]{7,14}$/D', (string)$v)) throw new Fehler('Handynummer ungültig.');
+            if ($k === 'wiederherstellung' && $v !== null && (!is_array($v) || count($v) > 20 || array_filter($v, fn($w) => !is_string($w) || !preg_match('/^[0-9a-f]{64}$/D', $w)))) throw new Fehler('Wiederherstellungscodes ungültig.');
             if ($v === null) unset($config[$k]);
             else $config[$k] = $v;
         }

@@ -1,6 +1,6 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
-## 0.1.0-beta.16
+## 0.1.0-beta.18
 
 - **Neue Seite „Vorrat“** (Wunsch des Nutzers, Wahl: Entwurf A – Liste nach Ablaufdatum): Je Lagerort ein Reiter. Vorgegeben sind **Notfallkoffer** und **Medikamentenvorrat**, weitere
   (z. B. Kühlschrank, zweiter Koffer) legen Sie unter Vorrat → Einstellungen an. Jeder Artikel hat Menge, Fach, Charge, Art (Medikament/Medizinprodukt), das Kennzeichen **SSB**
@@ -16,9 +16,19 @@
   Bestellliste, im Ausdruck und im kopierten Text.
 - **Neues Recht** „Vorrat pflegen“ (`vorrat`, Vorschlag für die Gruppe MFA): Artikel, Ablaufdaten, Lagerorte und Einstellungen. Ansehen und „Nachbestellen“ dürfen alle mit Zugang.
   **Nach dem Update bitte unter Praxis → Benutzer und Gruppen vergeben**, sonst sieht niemand außer den Admins die Aufgabe.
-- Datenbank Version 6 (Tabellen `vorrat`, `lagerorte`, `artikelgruppen`; Spalten `gruppe` und `ssb` an den Artikeln); Bestehendes bleibt. Das Symbol „Vorrat“ kommt mit Basis 0.22.0-beta.120,
+- Datenbank Version 6 (Tabellen `vorrat`, `lagerorte`, `artikelgruppen`; Spalten `gruppe` und `ssb` an den Artikeln); Bestehendes bleibt. Das Symbol „Vorrat“ kommt mit Basis 0.22.0-beta.121,
   mit älterer Basis erscheint ein Kasten.
 - Mit Tests und im Browser der lokalen Vorschau geprüft (auch 390 px). **Nicht auf der VM**, Prüfliste nicht auf Papier gedruckt.
+
+## 0.1.0-beta.17
+
+- Schriftgrößen auf die festen Stufen der Basis gebracht (12, 13, 14, 15, 16, 18, 20, 24, 28 px; nichts mehr unter 12 px). Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 0.1.0-beta.16
+
+- **Seite „Listen“ mit Bereichen links** (einheitliche Einstellungen, Wahl des Nutzers: Entwurf 3c): Aufgaben | Arbeitsplätze | Funktionen | Wochenplan | Benachrichtigung bei Abweichung –
+  rechts steht jeweils ein Bereich (Gerüst der Basis, `[data-einst]`). Neue Aufgabe, Mustervorlagen und die angelegten Aufgaben stehen zusammen im Bereich „Aufgaben“. Ohne Skript bleiben es Ausklappzeilen.
+- Mit Tests und im Browser (lokale Vorschau) geprüft; nicht auf der VM.
 
 ## 0.1.0-beta.15
 

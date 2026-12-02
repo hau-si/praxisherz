@@ -67,7 +67,19 @@ final class Vorgaenge {
                 'method' => $post ? 'transfer' : '', 'status' => $status, 'post' => $post, 'can_post' => $this->config->get('letterxpress', 'enabled', false) && $i['lxp_status'] === '' && is_string($i['pdf']) && str_starts_with($i['pdf'], '%PDF-'), 'invoice_cents' => (int)$i['amount_cents'], 'vat_cents' => 0, 'net_cents' => 0, 'paid_cents' => 0, 'storno' => '', 'done_date' => '', 'can_done' => false, 'sort' => (int)$i['received_at']];
         }
         usort($out, static fn($a, $b) => $b['sort'] <=> $a['sort']);
-        return ['period' => ['art' => $art, 'label' => $p['label'], 'file' => $p['file'], 'from' => $p['from'], 'to' => $p['to']], 'items' => $out, 'now' => time()];
+        // Stand der Buchhaltung je Zahlung (nur wenn DATEV oder Lexware Office eingeschaltet ist).
+        $buch = new Buchhaltung($this->db, $this->config);
+        $buchAn = $buch->datev() || $buch->lexware();
+        if ($buchAn) {
+            $stand = $buch->stand(array_column(array_filter($out, static fn($r) => $r['source'] === 'payment'), 'id'));
+            foreach ($out as &$r) {
+                if ($r['source'] !== 'payment') continue;
+                $s = $stand[$r['id']] ?? [];
+                $r['buchung'] = ['datev' => !empty($s['datev']), 'lexware' => (string)($s['lexware'] ?? '')];
+            }
+            unset($r);
+        }
+        return ['buchhaltung' => $buchAn ? ['datev' => $buch->datev(), 'lexware' => $buch->lexware()] : null, 'period' => ['art' => $art, 'label' => $p['label'], 'file' => $p['file'], 'from' => $p['from'], 'to' => $p['to']], 'items' => $out, 'now' => time()];
     }
 
     public function filename(string $art, string $date): string { return 'Vorgaenge-' . $this->period($art, $date)['file'] . '.xlsx'; }

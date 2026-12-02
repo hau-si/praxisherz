@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.57
+
+- Schriftgrößen auf die festen Stufen der Basis gebracht (12, 13, 14, 15, 16, 18, 20, 24, 28 px; nichts mehr unter 12 px). Im Browser stichprobenartig geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.56
 
 - **Einstellungen übersichtlicher** (Wahl des Nutzers 02.12.2026: Entwurf A): Statt fünf Reitern und langer Ausklappliste gibt es links eine Leiste mit Bereichen unter Zwischenüberschriften –

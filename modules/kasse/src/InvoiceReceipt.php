@@ -65,6 +65,7 @@ final class InvoiceReceipt {
             if (($item['goae_code'] ?? '') !== '') $text('GOÄ '.$item['goae_code'], true);
             $text($item['label']);
             $amount(($item['factor'] ?? '') !== '' ? 'Faktor '.str_replace('.', ',', $item['factor']) : 'Betrag', $item['price_cents']);
+            if (($item['hoechstwert'] ?? '') !== '') $text('Einzeln ' . Money::format((int)($item['einzeln_cents'] ?? 0)) . ', im Höchstwert GOÄ ' . $item['hoechstwert'] . ' enthalten', false, 20);
             if (!empty($item['on_request'])) $text('Auf Verlangen', false, 20);
             if ((int)($item['vat_rate'] ?? 0) > 0) $text('inkl. ' . Tax::percent((int)$item['vat_rate']) . ' MwSt.', false, 20);
             if (!empty($item['reason'])) { $text('Begründung:', false, 20); $text($item['reason'], false, 20); }
