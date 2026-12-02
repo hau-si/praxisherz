@@ -175,3 +175,7 @@ table.tk-bestelltabelle td { vertical-align: middle; }
 .tk-scanform { margin: 12px 0; }
 button.tk-gross { width: 100%; justify-content: center; padding: 16px; font-size: 17px; }
 .tk button.mit-icon { display: inline-flex; align-items: center; gap: 6px; }
+/* Listen: Bereiche links, Inhalt rechts (Gerüst der Basis, [data-einst]) */
+.tk .einst-nav button { justify-content: flex-start; width: 100%; }
+.tk .einst-inhalt > details.fold { margin: 0 0 12px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.tk .einst-inhalt > details.fold > summary h2 { margin: 0 0 8px; }

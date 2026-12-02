@@ -1,5 +1,11 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.16
+
+- **Seite „Listen“ mit Bereichen links** (einheitliche Einstellungen, Wahl des Nutzers: Entwurf 3c): Aufgaben | Arbeitsplätze | Funktionen | Wochenplan | Benachrichtigung bei Abweichung –
+  rechts steht jeweils ein Bereich (Gerüst der Basis, `[data-einst]`). Neue Aufgabe, Mustervorlagen und die angelegten Aufgaben stehen zusammen im Bereich „Aufgaben“. Ohne Skript bleiben es Ausklappzeilen.
+- Mit Tests und im Browser (lokale Vorschau) geprüft; nicht auf der VM.
+
 ## 0.1.0-beta.15
 
 - Leere Listen zeigen ihren Hinweis im einheitlichen Kasten (braucht Basis 0.22.0-beta.117 für das Aussehen; ältere Basis: wie bisher).

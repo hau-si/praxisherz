@@ -186,7 +186,7 @@ db($dir)->exec("DELETE FROM erledigt WHERE aufgabe = $eid; UPDATE aufgaben SET a
 
 // Mustervorlagen und Druckansicht
 $o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin');
-check(str_contains($o, '<section class="card" id="muster"><details class="fold tk-innen">') && str_contains($o, '<input type="hidden" name="vorlage" value="notfall">') && str_contains($o, 'href="/tasks/druck" target="_blank"'), 'Listen: Mustervorlagen und Druck-Knopf');
+check(str_contains($o, '<div data-einst><section class="card" id="aufgaben">') && str_contains($o, '<div id="muster"><details class="fold tk-innen">') && str_contains($o, '<input type="hidden" name="vorlage" value="notfall">') && str_contains($o, 'href="/tasks/druck" target="_blank"'), 'Listen: Mustervorlagen und Druck-Knopf');
 $n0 = (int)db($dir)->query('SELECT COUNT(*) FROM aufgaben WHERE aktiv = 1')->fetchColumn();
 check(str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'muster', 'vorlage' => 'notfall', 'ziel' => 'alle'])), 'fehler=') && (int)db($dir)->query('SELECT COUNT(*) FROM aufgaben WHERE aktiv = 1')->fetchColumn() === $n0, 'Muster ohne Recht abgelehnt');
 $o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'muster', 'vorlage' => 'notfall', 'ziel' => 'platz:2']));
