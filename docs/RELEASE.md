@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.121
+
+- **Neues Modul „Personal“** (0.1.0-beta.1) wird mitgeliefert: Personalakte, Vertrag und Gehalt nach Tarif, Fortbildungen, Gespräche, Dokumente und Fristen (Einzelheiten: `modules/personal/RELEASE.md`).
+  Die Basis kennt dafür das Symbol in der Seitenleiste und die Seiten des Moduls in der Suche.
+- Mit Tests und im Browser (lokale Vorschau) geprüft; nicht auf der VM.
+
 ## 0.22.0-beta.120
 
 - **Feste Schriftstufen** (Paket 3, A8/B6): Basis und Module nutzen am Bildschirm nur noch 12, 13, 14, 15, 16, 18, 20, 24, 28 und 32 px; Zwischengrößen (12,5 · 13,5 · 17 · 21 …) sind angeglichen,

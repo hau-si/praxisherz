@@ -2,7 +2,7 @@
 // Legt erfundene Beispieldaten für die Vorschau von Terminzettel, Signatur, QM, Fax, Telefon und Homepage an: php scripts/modul-vorschau/init.php  (Ziel $VORSCHAU_DATEN, Standard /tmp/modul-vorschau)
 $root = dirname(__DIR__, 2);
 $ziel = rtrim(getenv('VORSCHAU_DATEN') ?: '/tmp/modul-vorschau', '/');
-foreach (['signatur', 'terminzettel', 'qm', 'tasks', 'fax', 'telefon', 'homepage', 'austausch', 'schluessel'] as $m) if (!is_dir("$ziel/$m")) mkdir("$ziel/$m", 0755, true);
+foreach (['signatur', 'terminzettel', 'qm', 'tasks', 'personal', 'fax', 'telefon', 'homepage', 'austausch', 'schluessel'] as $m) if (!is_dir("$ziel/$m")) mkdir("$ziel/$m", 0755, true);
 putenv("KIENZLE_DATEN=$ziel/signatur");
 require $root . '/modules/signatur/src/bootstrap.php';
 use KienzleSignatur\{Pad, Seite, Speicher};
@@ -107,6 +107,9 @@ file_put_contents("$ziel/verbindungen/homepage.json", json_encode($hpVerb, JSON_
 
 // Tasks: Aufgabenlisten, Wochenplan und Gerätebuch
 require __DIR__ . '/init-tasks.php';
+
+// Personal: Akten, Vertragsstände, Fortbildungen, Gespräche und Fristen
+require __DIR__ . '/init-personal.php';
 
 // Fragebogen: Einladungen in allen Zuständen
 require __DIR__ . '/init-fragebogen.php';

@@ -39,6 +39,8 @@ SZENEN = [
     ('qm-dokument', 'QM: Lesen und bestätigen', 'Neue Fassungen zeigen die Änderungen markiert; die MFA bestätigt „gelesen und verstanden“.', 8),
     ('qm-editor', 'QM: Einfacher Editor', 'Überschriften, Listen, Checklisten, Tabellen und Bilder. Gültig wird ein Dokument erst durch das Vidieren.', 8),
     ('qm-import', 'QM: Musterdokumente übernehmen', 'Word-Dateien, zum Beispiel die QEP-Muster der KBV, samt Ordnern als Entwürfe übernehmen.', 7),
+    ('personal-team', 'Personal: Akte und Gehalt', 'Je Person eine Akte: Vertragsstände, Gehalt nach Tarif mit nächster Stufe, Stundenlohn mit und ohne Urlaub, Sonderzahlung.', 8),
+    ('personal-fristen', 'Personal: Fristen', 'Probezeit, Befristung, Auffrischung von Fortbildungen, Unterweisungen und Gespräche – nach Datum, Überfälliges rot.', 7),
     ('tasks-start', 'Aufgaben: Mein Tag', 'Die Abhakliste für heute: Aufgaben des Arbeitsplatzes und der eigenen Funktionen, mit Kürzel und Uhrzeit.', 8),
     ('tasks-team', 'Aufgaben: Team-Tafel', 'Eine Spalte je Arbeitsplatz: Wer ist wo, was ist erledigt, wo hängt es?', 7),
     ('tasks-geraete', 'Aufgaben: Gerätebuch', 'Geräte mit Wartungsintervall, nächster Fälligkeit und Ansprechpartner; Überfälliges steht rot.', 7),

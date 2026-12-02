@@ -1,0 +1,65 @@
+# Personal (ID personal): Personalakten der Praxis mit Vertragsständen, Gehalt nach dem Tarifvertrag für Medizinische Fachangestellte,
+# Sonderzahlung, Stundenlohn mit und ohne Urlaub, Fortbildungen und Pflichtnachweisen mit Auffrischung, Gesprächen, Dokumenten und Fristen.
+
+[module]
+id = "personal"
+name = "Personal"
+version = "0.1.0-beta.1"
+core_api = "3"
+description = "Personalakte mit Vertragsständen, Gehalt nach Tarif (MFA) samt nächster Stufe und Sonderzahlung, Stundenlohn mit und ohne Urlaub, Kosten für die Praxis, Fortbildungen und Pflichtnachweise mit Auffrischung, Mitarbeitergespräche, Dokumente und Fristen mit Erinnerung."
+
+[system]
+packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring"]
+user = "ks-personal"
+data = "/var/lib/kienzle/personal"
+services = ["kienzle-personal-erinnern.service", "kienzle-personal-erinnern.timer"]
+
+[web]
+path = "/personal"
+upstream = "unix:/run/kienzle/personal/web.sock"
+protocol = "fastcgi"
+entry = "public/index.php"
+einstellungen = "/einstellungen"
+# Konten der Basis, damit eine Akte mit einem Konto verknüpft werden kann (die Person sieht dann ihren eigenen Bereich).
+personen = true
+# Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET /personal/hinweise).
+hinweise = true
+
+[[rights]]
+id = "eigenes"
+label = "Personal: eigenen Bereich sehen (Vertrag, Fortbildungen, Fristen)"
+mfa = true
+
+[[rights]]
+id = "akte"
+label = "Personal: Akten pflegen, Dokumente, Fristen und Erinnerungen"
+
+[[rights]]
+id = "gehalt"
+label = "Personal: Verträge, Gehalt, Tarif und Kosten sehen und ändern"
+
+[[rights]]
+id = "gespraeche"
+label = "Personal: Mitarbeitergespräche lesen und eintragen"
+
+[[rights]]
+id = "fortbildungen"
+label = "Personal: Fortbildungen, Unterweisungen und Nachweise aller eintragen"
+
+[[connections]]
+id = "nachrichten"
+purpose = "E-Mail an die Praxisleitung, wenn eine Frist näher rückt (ohne Gehalt und ohne Gesprächsinhalte)"
+required = false
+
+[backup]
+paths = ["/var/lib/kienzle/personal"]
+
+[setup]
+overview = "bin/setup-overview"
+
+[hooks]
+install = "bin/install"
+update = "bin/update"
+remove = "bin/remove"
+busy = "bin/busy"
+health = "bin/health"
