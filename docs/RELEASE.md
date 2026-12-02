@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.114
+
+- **Öffnungszeiten in der Seitenleiste auch auf Modulseiten** (Rückmeldung des Nutzers: Mitarbeiter mit dem Recht sahen den Eintrag nicht): `X-Kienzle-Menue` trägt jetzt die
+  Basis-Rechte (`basis`), `KienzleModul::menue()|rahmen()` geben sie an die Seitenleiste weiter.
+- **Urlaube für alle zum Ansehen** (Wunsch des Nutzers): Wer das Recht „Öffnungszeiten“ nicht hat, sieht unter Praxis den Eintrag „Urlaube“ und die Liste der Urlaube und
+  Schließungen nur lesend (`/verwaltung/zeiten?ansicht=urlaube`, `ZeitenSeite::urlaubeSeite(true)`); alles andere bleibt dem Recht vorbehalten. Eintragen dürfen weiter alle mit dem
+  Recht „Öffnungszeiten“ (bei der MFA vorgewählt). Mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.0-beta.113
 
 - **Etiketten (Zebra): kein Text mehr übereinander** (Rückmeldung des Nutzers: Wartungsdatum lag auf dem Geräte-Etikett über anderem Text). Ursache: ZPL druckt Text, der nicht in

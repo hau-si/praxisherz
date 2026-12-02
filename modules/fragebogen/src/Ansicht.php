@@ -216,6 +216,9 @@ final class Ansicht {
             } elseif ($freitexte && $sprache !== 'de') {
                 $o .= '<p class="muted klein">Freitexte übersetzen: Dafür unter Einrichtung → Verbindungen „Übersetzung auf diesem Server“ einrichten (Admin).</p>';
             }
+            $mess = Boegen::messwerte($e['bogen'], (array)($inhalt['antworten'] ?? []));
+            if ($mess) $o .= '<p class="muted klein fb-messwerte">Für T2med vorgemerkt: ' . fb_h(implode(', ', array_map(static fn($k, $v) => Boegen::T2MED[$k][0] . ' ' . str_replace('.', ',', (string)$v) . ' ' . Boegen::T2MED[$k][1], array_keys($mess), $mess)))
+                . '. Als Messwert überträgt Praxisherz das, sobald T2med es über die Schnittstelle erlaubt; bis dahin steht es im Akteneintrag.</p>';
             if ($e['bogen']['akte'] ?? true) $o .= '<details class="fold fb-akte"><summary>Akteneintrag für T2med (Vorschau, Kürzel ' . fb_h((string)($e['bogen']['kuerzel'] ?? 'FB')) . ')</summary><p class="fb-akte-text">'
                 . fb_h(Boegen::akteText($e['bogen'], $inhalt, (string)$e['titel'])) . '</p></details>';
             $o .= '<div class="fb-aktionen">';
