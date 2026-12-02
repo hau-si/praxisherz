@@ -2,16 +2,18 @@
 
 ## 0.22.0-beta.122
 
-- **Bilder und README neu:** Alle Bildschirmfotos in `docs/screenshots` sind mit dem aktuellen Stand neu erzeugt (nur erfundene Daten), dazu das neue Bild „Telefon – Einstellungen“; die Modultabelle im README nennt wieder die aktuellen Versionen, die Szenenliste des Erklärvideos ist ergänzt.
-- Nur Dokumentation, keine Änderung am Programm.
-
-## 0.22.0-beta.121
-
 - **Kontrast:** Grauer Text (`--muted` und die festen Grautöne) ist jetzt `#5c6e69` und erreicht auf Weiß und auf dem Seitenhintergrund mindestens 4,5:1 (vorher teils darunter). Test `test_kontrast_grauer_text`.
 - **Feste Stufen für abgerundete Ecken:** 0, 2, 4, 6, 8, 10, 12, 14, 16 px und 999 px (rund); Zwischenwerte in Basis und Modulen angeglichen. Test `test_radien`.
 - **Einstellungs-Gerüst nachträglich einrichten:** `Praxisherz.einst(kasten)` baut die Bereichsleiste auch für Inhalte, die ein Modul erst per Skript erzeugt (Kasse 2.3.4-beta.86); Zustand der Punkte auch aus `.mark-icon.error|open`.
   Einträge der Leiste stehen immer linksbündig.
 - Im Browser geprüft (PC und 390 px), nicht auf der VM. Feste Stufen für Farben (Variablen statt Einzelwerten) stehen noch aus.
+- **Bilder und README neu:** Alle Bildschirmfotos in `docs/screenshots` sind mit dem aktuellen Stand neu erzeugt (nur erfundene Daten), dazu das neue Bild „Telefon – Einstellungen“; die Modultabelle im README nennt wieder die aktuellen Versionen, die Szenenliste des Erklärvideos ist ergänzt.
+
+## 0.22.0-beta.121
+
+- **Neues Symbol** `vorrat` (Paket) in der gemeinsamen Tabelle, für die Seite „Vorrat“ des Moduls Aufgaben (0.1.0-beta.18).
+- Suche der Seitenleiste findet „Vorrat“ (Notfallkoffer, Medikamente, Ablaufdatum, SSB) im Modul Aufgaben.
+- „Neu in Praxisherz“: Eintrag zu Vorrat, Gruppen und SSB.
 
 ## 0.22.0-beta.120
 
