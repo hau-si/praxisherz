@@ -31,6 +31,7 @@ require __DIR__ . '/../src/Partner.php';
 require __DIR__ . '/../src/Protokoll.php';
 require __DIR__ . '/../src/Stripe.php';
 require __DIR__ . '/../src/Totp.php';
+require __DIR__ . '/../src/Sms.php';
 require __DIR__ . '/../src/Qr.php';
 
 $daten = getenv('LIZENZSERVER_DATEN') ?: dirname(__DIR__) . '/daten';
@@ -216,7 +217,8 @@ try {
         exit;
     }
     if ($pfad === '/' || str_starts_with($pfad, '/verwaltung')) {
-        (new Verwaltung($lizenzen, $quelle, $config, $basisPfad, $ip, new Einrichtung($daten), $abos, $protokoll, $aboDienst, $stripe, $basis))->ausgeben($pfad, $methode);
+        (new Verwaltung($lizenzen, $quelle, $config, $basisPfad, $ip, new Einrichtung($daten), $abos, $protokoll, $aboDienst, $stripe, $basis,
+            static fn(array $c): Sms => new Sms((string)($c['sms_schluessel'] ?? ''), (string)($c['sms_absender'] ?? ''), getenv('LIZENZSERVER_TEST') && getenv('LIZENZSERVER_SMS_API') ? (string)getenv('LIZENZSERVER_SMS_API') : 'https://gateway.seven.io/api/')))->ausgeben($pfad, $methode);
         exit;
     }
     json(404, ['fehler' => 'Unbekannte Adresse.']);
