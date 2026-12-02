@@ -14,10 +14,12 @@ final class Ansicht {
         'nachweis' => 'Eingetragen. Die nächste Fälligkeit ist berechnet.', 'nachweis-weg' => 'Eintrag gelöscht.', 'dok' => 'Dokument gespeichert.', 'dok-weg' => 'Dokument gelöscht.',
         'frist' => 'Frist eingetragen.', 'frist-weg' => 'Frist erledigt.', 'tarif' => 'Tarif gespeichert.', 'tarif-weg' => 'Fassung gelöscht.', 'rechner' => 'Rechner gespeichert.',
         'art' => 'Gespeichert.', 'art-weg' => 'Gelöscht.', 'art-aus' => 'Es gibt schon Einträge dazu; die Art ist deshalb nur ausgeschaltet.', 'erinnerung' => 'Erinnerungen gespeichert.',
-        'zeit' => 'Zeit gespeichert. Die Änderung steht mit Ihrem Grund im Protokoll.', 'zeit-neu' => 'Nachgetragen.', 'zeit-weg' => 'Eintrag gestrichen.', 'zeit-akte' => 'Gespeichert.', 'zeit-einst' => 'Zeiterfassung gespeichert.',
+        'zeit' => 'Zeit gespeichert. Die Änderung steht mit Ihrem Grund im Protokoll.', 'zeit-neu' => 'Nachgetragen.', 'zeit-weg' => 'Eintrag gestrichen.', 'urlaub-antrag' => 'Antrag gestellt. Die Praxisleitung entscheidet.', 'urlaub-ein' => 'Eingetragen.', 'urlaub-ja' => 'Genehmigt.', 'urlaub-nein' => 'Abgelehnt.', 'urlaub-zurueck' => 'Antrag zurückgezogen.',
+        'urlaub-weg' => 'Eintrag gestrichen.', 'urlaub-jahr' => 'Urlaubskonto gespeichert.', 'konto' => 'Gebucht.', 'konto-weg' => 'Buchung gelöscht.', 'urlaub-einst' => 'Gespeichert.',
+        'zeit-akte' => 'Gespeichert.', 'zeit-einst' => 'Zeiterfassung gespeichert.',
     ];
     /** Pfad → [Knopftext, Seitentitel, Symbol, nötiges Recht]; Einstellungen zuletzt. */
-    public const SEITEN = ['/' => ['Meine Zeit', 'Meine Zeit', 'uhr', 'eigenes'], '/team' => ['Team', 'Team', 'team', 'leitung'], '/terminal' => ['Terminal', 'Stempel-Terminal', 'bildschirm', 'terminal'],
+    public const SEITEN = ['/' => ['Meine Zeit', 'Meine Zeit', 'uhr', 'eigenes'], '/urlaub' => ['Urlaub', 'Urlaub', 'kalender', 'eigenes'], '/team' => ['Team', 'Team', 'team', 'leitung'], '/terminal' => ['Terminal', 'Stempel-Terminal', 'bildschirm', 'terminal'],
         '/einstellungen' => ['Einstellungen', 'Einstellungen', 'einstellungen', 'einst']];
     /** Ohne Zeiterfassung heißt die erste Seite wie bisher. */
     public const START_OHNE_ZEIT = ['Start', 'Mein Bereich', 'start', 'eigenes'];
@@ -25,8 +27,8 @@ final class Ansicht {
     public const REITER = ['stamm' => ['Stammdaten', 'akte'], 'vertrag' => ['Vertrag und Gehalt', 'gehalt'], 'zeiten' => ['Zeiten', 'zeiten'], 'gespraeche' => ['Gespräche', 'gespraeche'], 'fortbildungen' => ['Fortbildungen', 'fortbildungen'],
         'dokumente' => ['Dokumente', 'akte'], 'verlauf' => ['Verlauf', 'akte']];
 
-    /** @var array<string,bool> eigenes, akte, gehalt, gespraeche, fortbildungen, zeiten, terminal, leitung (eines der fünf Leitungsrechte), einst */
-    public static array $r = ['eigenes' => true, 'akte' => false, 'gehalt' => false, 'gespraeche' => false, 'fortbildungen' => false, 'zeiten' => false, 'terminal' => false, 'leitung' => false, 'einst' => false];
+    /** @var array<string,bool> eigenes, akte, gehalt, gespraeche, fortbildungen, zeiten, terminal, urlaub, leitung (eines der fünf Leitungsrechte), einst */
+    public static array $r = ['eigenes' => true, 'akte' => false, 'gehalt' => false, 'gespraeche' => false, 'fortbildungen' => false, 'zeiten' => false, 'terminal' => false, 'urlaub' => false, 'leitung' => false, 'einst' => false];
     public static string $csrf = '';
     public static string $login = '';
     public static string $heute = '';
@@ -100,6 +102,7 @@ final class Ansicht {
     /** Seitenkopf: links Modulname und Seitentitel, rechts auf jeder Seite dieselbe Knopfleiste. */
     public static function kopfzeile(string $route, string $titel = ''): string {
         $zaehler = self::$r['leitung'] ? ['/team' => self::dringend(Fristen::alle(self::fristRechte(), self::heute()))] : [];
+        if (self::$r['urlaub']) $zaehler['/urlaub'] = count(Urlaub::offene());
         $seiten = self::SEITEN;
         if (!Zeiten::an()) { $seiten['/'] = self::START_OHNE_ZEIT; unset($seiten['/terminal']); }
         $o = '<header class="seitenkopf"><div><p class="eyebrow">Personal</p><h1>' . pe_h($titel !== '' ? $titel : ($seiten[$route] ?? self::SEITEN[$route])[1]) . '</h1></div><nav class="start-tools" aria-label="Personal">';
@@ -164,7 +167,7 @@ final class Ansicht {
             $o .= '</ul>';
         } else $o .= '<p class="muted leerstand">Für Sie steht nichts an.</p>';
         $o .= '</section></div><section class="card"><h2>Meine Fortbildungen und Nachweise</h2>' . self::nachweisTabelle(Nachweise::liste($m['id']), false, 0)
-            . '</section><p class="pe-hin">Urlaub und Dienstplan kommen in den nächsten Fassungen dieses Moduls dazu.</p>';
+            . '</section><p class="pe-hin">Urlaub beantragen Sie unter „Urlaub“. Der Dienstplan kommt in der nächsten Fassung dieses Moduls dazu.</p>';
         return $o . '</div>';
     }
 
@@ -323,6 +326,9 @@ final class Ansicht {
             . '<div class="pe-felder">' . self::feld('Gültig ab', 'ab', $neu ? '' : $w('ab'), 'date', ' required')
             . self::feld('Wochenstunden', 'stunden', $v ? Personal::komma((float)$v['stunden']) : Personal::komma((float)$t['wochenstunden']), 'text', ' required inputmode="decimal" maxlength="5"')
             . self::feld('Arbeitstage je Woche', 'tage', $w('tage', '5'), 'number', ' min="1" max="7" required')
+            . '<fieldset class="pe-wt"><legend>Arbeitstage ' . self::hilfe('An diesen Wochentagen wird gearbeitet. Danach zählen Urlaubstage und das Soll im Stundenkonto (Wochenstunden geteilt durch die Arbeitstage). Die Zahl der Arbeitstage richtet sich nach den Haken.') . '</legend>'
+            . implode('', array_map(fn($n, $t) => '<label class="check"><input type="checkbox" name="wt[]" value="' . $n . '"' . (in_array($n, $v ? Urlaub::wochentage($v) : [1, 2, 3, 4, 5], true) ? ' checked' : '') . '> ' . $t . '</label>',
+                array_keys(Urlaub::WOCHENTAGE), Urlaub::WOCHENTAGE)) . '</fieldset>'
             . self::feld('Urlaubstage im Jahr ' . self::hilfe('Tarif: ' . (int)$t['urlaub'] . ' Tage bei 5 Arbeitstagen je Woche, ab dem Jahr des 55. Geburtstags ' . (int)$t['urlaub55'] . '. Bei weniger Arbeitstagen anteilig.'), 'urlaub', $w('urlaub', (string)(int)$t['urlaub']), 'number', ' min="0" max="60" required')
             . self::wahl('Gehalt', 'modus', Personal::MODI, $modus, ' data-pe-modus')
             . '<span data-pe-nur="tarif">' . self::wahl('Tätigkeitsgruppe', 'gruppe', $gruppen, $w('gruppe', '1')) . '</span>'
@@ -373,7 +379,7 @@ final class Ansicht {
             foreach ($alle as $x) {
                 $gx = Tarif::gehalt($m, $x, max((string)$x['ab'], $v && $x['id'] === $v['id'] ? $heute : (string)$x['ab']));
                 $o .= '<tr' . ($v && $x['id'] === $v['id'] ? ' class="pe-gilt"' : '') . '><td>' . Personal::d((string)$x['ab']) . ($v && $x['id'] === $v['id'] ? ' ' . self::tag('gilt', 'ok') : ((string)$x['ab'] > $heute ? ' ' . self::tag('künftig', 'opt') : '')) . '</td>'
-                    . '<td>' . Personal::komma((float)$x['stunden']) . ' Std. · ' . (int)$x['tage'] . ' Tage</td><td>' . ($x['modus'] === 'tarif' ? 'TG ' . Tarif::ROEMISCH[(int)$x['gruppe']] . ' · ' : ($x['modus'] === 'azubi' ? 'Ausbildung · ' : '')) . Personal::euro($gx['monat_cent'])
+                    . '<td>' . Personal::komma((float)$x['stunden']) . ' Std. · ' . (int)$x['tage'] . ' Tage (' . implode(' ', array_map(fn($n) => Urlaub::WOCHENTAGE[$n], Urlaub::wochentage($x))) . ')</td><td>' . ($x['modus'] === 'tarif' ? 'TG ' . Tarif::ROEMISCH[(int)$x['gruppe']] . ' · ' : ($x['modus'] === 'azubi' ? 'Ausbildung · ' : '')) . Personal::euro($gx['monat_cent'])
                     . ((int)$x['minijob'] === 1 ? ' · Minijob' : '') . '</td><td>' . (int)$x['urlaub'] . ' Tage</td><td>' . pe_h((string)$x['notiz']) . '</td><td class="pe-rechts"><span class="pe-knoepfe">'
                     . '<a class="ib" href="' . pe_h(self::u('/team', ['id' => $m['id'], 'reiter' => 'vertrag', 'stand' => (int)$x['id']])) . '#stand" title="Stand ändern" aria-label="Stand ändern">' . self::ico('bearbeiten') . '</a>'
                     . self::form('vertrag-loeschen', ['id' => (int)$x['id']], 'inline', $hier) . self::muell('Stand ab ' . Personal::d((string)$x['ab']) . ' löschen', 'Stand löschen?') . '</form></span></td></tr>';
@@ -528,6 +534,7 @@ final class Ansicht {
         $hier = self::u('/einstellungen');
         $betrag = static fn(int $c): string => number_format($c / 100, 2, ',', '.');
         if (self::$r['zeiten']) $o .= ZeitAnsicht::einstellungen($hier);
+        if (self::$r['urlaub']) $o .= UrlaubAnsicht::einstellungen();
         if (self::$r['gehalt']) {
             $alle = Tarif::fassungen();
             $fid = (int)($get['fassung'] ?? 0);
@@ -613,7 +620,8 @@ final class Ansicht {
     // ---- Hinweise für die Startseite der Basis und Einrichtungs-Überblick ----------------------------------------------------
 
     public static function hinweise(): array {
-        $out = ZeitAnsicht::hinweise(Personal::zumLogin(self::$login, self::heute()));
+        $ich = Personal::zumLogin(self::$login, self::heute());
+        $out = array_merge(ZeitAnsicht::hinweise($ich), UrlaubAnsicht::hinweise($ich));
         if (self::$r['leitung']) {
             $f = array_values(array_filter(Fristen::alle(self::fristRechte(), self::heute()), fn($x) => $x['art'] !== 'fehlt'));
             $rot = count(array_filter($f, fn($x) => $x['stufe'] === 'err'));

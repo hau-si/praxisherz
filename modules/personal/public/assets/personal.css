@@ -173,3 +173,51 @@ tr.pe-summenzeile td { border-top: 2px solid var(--line); font-weight: 700; }
 .pe-vorlage:hover, .pe-vorlage:focus-visible { border-color: var(--teal); background: var(--soft); }
 .pe-vorlage strong { font-size: 15px; }
 .pe-vorlage span { font-size: 13px; color: var(--muted); }
+
+/* Urlaub: Monatsplan, Jahreskalender, Anträge */
+.pe-urlaub-werte { margin-bottom: 20px; }
+.pe-plan-kopf { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.pe-plan-kopf h2 { margin: 0; }
+.pe-fuell { flex: 1; }
+.pe-klein { font-size: 13px; margin: 6px 0 0; }
+.pe-minus { color: var(--error); }
+table.pe-plan { border-collapse: collapse; width: 100%; }
+.pe-plan th, .pe-plan td { border: 1px solid var(--soft); padding: 0; height: 28px; min-width: 24px; text-align: center; font-size: 12px; font-weight: 600; }
+.pe-plan thead th span { display: block; font-weight: 400; color: var(--muted); }
+.pe-plan th.n { text-align: left; padding: 0 10px; min-width: 150px; font-size: 13px; white-space: nowrap; border-color: var(--line); position: sticky; left: 0; background: #fff; }
+.pe-plan th.heute { box-shadow: inset 0 -3px 0 var(--teal); }
+.pe-plan tr.ich th.n { background: var(--soft); }
+.pe-plan tr.da td, .pe-plan tr.da th { color: var(--muted); }
+.pe-plan td.knapp { color: var(--error); font-weight: 800; }
+.pe-plan .we, .pe-tage .we, .pe-legende i.we { background: #f1f3f2; }
+.pe-plan .u, .pe-tage .u, .pe-legende i.u { background: var(--teal); color: #fff; }
+.pe-plan .a, .pe-tage .a, .pe-legende i.a { background: repeating-linear-gradient(45deg, #f2c14e, #f2c14e 4px, #fdf0cf 4px, #fdf0cf 8px); }
+.pe-plan .k, .pe-tage .k, .pe-legende i.k, .pe-plan .x, .pe-legende i.x { background: #c9d3d0; }
+.pe-plan .f, .pe-tage .f, .pe-legende i.f { background: #6b8fd6; color: #fff; }
+.pe-plan .g, .pe-tage .g, .pe-legende i.g { background: #b9a2de; }
+.pe-plan .zu, .pe-tage .zu, .pe-legende i.zu { background: #f9e3e0; }
+.pe-plan .ft, .pe-tage .ft, .pe-legende i.ft { background: #e8def5; }
+.pe-plan td.halb { background-size: 50% 100%; background-repeat: no-repeat; }
+.pe-plan td.u.halb { background: linear-gradient(90deg, var(--teal) 50%, transparent 50%); }
+.pe-plan td.g.halb { background: linear-gradient(90deg, #b9a2de 50%, transparent 50%); }
+.pe-legende { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 12px 0 0; }
+.pe-legende i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 5px; }
+.pe-legende i.eng { background: var(--error); border-radius: 999px; width: 8px; height: 8px; vertical-align: 1px; }
+.pe-jahr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.pe-monat h3 { font-size: 14px; margin: 0 0 6px; }
+.pe-tage { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; font-size: 12px; }
+.pe-tage > * { height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 4px; position: relative; color: inherit; text-decoration: none; }
+.pe-tage a:hover, .pe-tage a:focus-visible { outline: 2px solid var(--teal); }
+.pe-tage .u { color: #fff; }
+.pe-tage .heute { box-shadow: inset 0 0 0 2px var(--teal); font-weight: 800; }
+.pe-tage .eng::after { content: ""; position: absolute; right: 2px; top: 2px; width: 6px; height: 6px; border-radius: 999px; background: var(--error); }
+.pe-tage .halb { opacity: .75; }
+.pe-antrag { border: 1px solid var(--line); border-left: 6px solid #f2c14e; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+.pe-antrag.knapp { border-left-color: var(--error); }
+.pe-antrag p { margin: 0 0 4px; }
+.pe-antrag-form { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.pe-antrag-form input[type=text] { flex: 1; min-width: 0; }
+fieldset.pe-wt { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+fieldset.pe-wt legend { font-size: 14px; font-weight: 600; padding: 0; margin-bottom: 4px; }
+@media (max-width: 1000px) { .pe-jahr { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .pe-jahr { grid-template-columns: minmax(0, 1fr); } }

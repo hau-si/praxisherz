@@ -1,0 +1,113 @@
+<?php
+declare(strict_types=1);
+namespace KienzlePersonal;
+
+use InvalidArgumentException;
+
+/**
+ * Stundenkonto: gestempelte Zeit gegen das Soll aus dem Vertragsstand, ab einem Stichtag (Einstellung „konto_ab“).
+ * Soll je Arbeitstag = Wochenstunden geteilt durch die Arbeitstage. Feiertage, Urlaub, Krankheit, Fortbildung und Berufsschule
+ * senken das Soll des Tages (halber Urlaubstag: um die Hälfte); ein Überstunden-Ausgleich lässt es stehen. Der laufende Tag zählt noch nicht.
+ * Startwerte, Auszahlungen und Korrekturen sind Buchungen mit Grund.
+ */
+final class Konto {
+    private static function pdo(): \PDO { return Speicher::pdo(); }
+
+    public static function ab(): string { return Speicher::einstellung('konto_ab', ''); }
+    public static function an(): bool { return Zeiten::an() && self::ab() !== ''; }
+    public static function fuer(array $m): bool { return self::an() && (int)$m['zeit'] === 1; }
+
+    /** „+12:30“, „-3,5“, „8“ → Minuten */
+    public static function minuten(mixed $w): int {
+        $t = is_string($w) ? str_replace(['−', ' '], ['-', ''], trim($w)) : '';
+        if (preg_match('/^([+-]?)([0-9]{1,3}):([0-5][0-9])$/D', $t, $m)) $min = (int)$m[2] * 60 + (int)$m[3];
+        elseif (preg_match('/^([+-]?)([0-9]{1,3})(?:[.,]([0-9]{1,2}))?$/D', $t, $m)) $min = (int)round((float)($m[2] . '.' . ($m[3] ?? '0')) * 60);
+        else throw new InvalidArgumentException('Stunden bitte als 12:30 oder 12,5 eintragen, mit Minus für einen Abzug.');
+        if ($min === 0) throw new InvalidArgumentException('Bitte Stunden eintragen.');
+        return $m[1] === '-' ? -$min : $min;
+    }
+
+    /** Vorzeichen immer zeigen: „+2:15“, „−0:30“, „0:00“ */
+    public static function text(int $min): string { return ($min > 0 ? '+' : '') . Zeiten::hm($min); }
+
+    /**
+     * Ein Monat: Soll, Ist und Saldo in Minuten, nur Tage ab dem Stichtag und vor heute.
+     * @return array{monat:string, soll:int, ist:int, saldo:int, tage:int}
+     */
+    public static function monat(array $m, string $monat, ?string $heute = null): array {
+        $heute ??= Zeiten::heute();
+        $von = max($monat . '-01', self::ab(), (string)$m['eintritt']);
+        $bis = min(date('Y-m-t', strtotime($monat . '-01 12:00:00')), Zeiten::plus($heute, -1), $m['austritt'] !== '' ? (string)$m['austritt'] : '9999-12-31');
+        $out = ['monat' => $monat, 'soll' => 0, 'ist' => 0, 'saldo' => 0, 'tage' => 0];
+        if (self::ab() === '' || $von > $bis) return $out;
+        $frei = [];
+        foreach (Urlaub::liste((int)$m['id'], $von, $bis, ['genehmigt']) as $a) {
+            if ($a['art'] === 'ausgleich') continue;
+            for ($d = max((string)$a['von'], $von), $i = 0; $d <= min((string)$a['bis'], $bis) && $i < 400; $d = Zeiten::plus($d, 1), $i++) $frei[$d] = $a['halb'] !== '' ? 0.5 : 1.0;
+        }
+        for ($d = $von, $i = 0; $d <= $bis && $i < 40; $d = Zeiten::plus($d, 1), $i++) {
+            $soll = Urlaub::soll($m, $d);
+            if ($soll > 0) { $out['soll'] += (int)round($soll * (1 - ($frei[$d] ?? 0.0))); $out['tage']++; }
+        }
+        foreach (Zeiten::tage($m, $von, $bis) as $t) $out['ist'] += (int)$t['netto'];
+        $out['saldo'] = $out['ist'] - $out['soll'];
+        return $out;
+    }
+
+    /** @return list<array> Buchungen einer Person, jüngste zuerst */
+    public static function buchungen(int $ma): array {
+        $st = self::pdo()->prepare('SELECT * FROM konto_buchungen WHERE mitarbeiter = ? ORDER BY datum DESC, id DESC');
+        $st->execute([$ma]);
+        return $st->fetchAll();
+    }
+
+    public static function buchen(int $ma, array $d, array $wer): void {
+        if (!Personal::mitarbeiter($ma)) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
+        $min = self::minuten($d['stunden'] ?? '');
+        $grund = Personal::zeile($d['grund'] ?? '', 'Grund', 200);
+        $datum = Personal::datum(($d['datum'] ?? '') !== '' ? $d['datum'] : Zeiten::heute(), 'Datum', false);
+        self::pdo()->prepare('INSERT INTO konto_buchungen (mitarbeiter, datum, minuten, grund, login, name, zeit) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$ma, $datum, $min, $grund, (string)$wer['login'], (string)$wer['name'], time()]);
+        Personal::merken($ma, $wer, 'Stundenkonto: Buchung ' . self::text($min) . ' Std. (' . $grund . ')');
+    }
+
+    public static function buchungLoeschen(int $id, array $wer): int {
+        $st = self::pdo()->prepare('SELECT * FROM konto_buchungen WHERE id = ?');
+        $st->execute([$id]);
+        $b = $st->fetch();
+        if (!$b) throw new InvalidArgumentException('Diese Buchung gibt es nicht mehr.');
+        self::pdo()->prepare('DELETE FROM konto_buchungen WHERE id = ?')->execute([$id]);
+        Personal::merken((int)$b['mitarbeiter'], $wer, 'Stundenkonto: Buchung ' . self::text((int)$b['minuten']) . ' Std. gelöscht');
+        return (int)$b['mitarbeiter'];
+    }
+
+    /**
+     * Verlauf seit dem Stichtag: je Monat Soll, Ist, Saldo und laufender Stand (Buchungen im Monat ihres Datums eingerechnet).
+     * @return array{stand:int, monate:list<array>, buchungen:list<array>}
+     */
+    public static function verlauf(array $m, ?string $heute = null): array {
+        $heute ??= Zeiten::heute();
+        $buchungen = self::buchungen((int)$m['id']);
+        $out = ['stand' => 0, 'monate' => [], 'buchungen' => $buchungen];
+        $ab = self::ab();
+        if ($ab === '') return $out;
+        $je = [];
+        $davor = 0;
+        foreach ($buchungen as $b) {
+            if (substr((string)$b['datum'], 0, 7) < substr($ab, 0, 7)) $davor += (int)$b['minuten']; else $je[substr((string)$b['datum'], 0, 7)] = ($je[substr((string)$b['datum'], 0, 7)] ?? 0) + (int)$b['minuten'];
+        }
+        $stand = $davor;
+        $ende = max(substr($heute, 0, 7), $je ? max(array_keys($je)) : '');
+        for ($mo = substr($ab, 0, 7), $i = 0; $mo <= $ende && $i < 240; $mo = date('Y-m', strtotime($mo . '-15 12:00:00 +1 month')), $i++) {
+            $x = self::monat($m, $mo, $heute);
+            $x['buchungen'] = $je[$mo] ?? 0;
+            $stand += $x['saldo'] + $x['buchungen'];
+            $x['stand'] = $stand;
+            $out['monate'][] = $x;
+        }
+        $out['stand'] = $stand;
+        return $out;
+    }
+
+    public static function stand(array $m, ?string $heute = null): int { return self::verlauf($m, $heute)['stand']; }
+}

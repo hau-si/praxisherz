@@ -2,12 +2,12 @@
 declare(strict_types=1);
 namespace KienzlePersonal;
 
-/** SQLite-Datenbank des Moduls (Mitarbeiter, Verträge, Tarife, Nachweise, Gespräche, Dokumente, Fristen, Verlauf, Arbeitszeiten); Schema über user_version. */
+/** SQLite-Datenbank des Moduls (Mitarbeiter, Verträge, Tarife, Nachweise, Gespräche, Dokumente, Fristen, Verlauf, Arbeitszeiten, Urlaub und Stundenkonto); Schema über user_version. */
 final class Speicher {
     public static string $data = '/var/lib/kienzle/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 2;
+    public const VERSION = 3;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -168,6 +168,40 @@ final class Speicher {
             $pdo->exec('CREATE TABLE zeit_aenderungen (id INTEGER PRIMARY KEY AUTOINCREMENT, eintrag INTEGER NOT NULL, mitarbeiter INTEGER NOT NULL, tag TEXT NOT NULL, wann INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL,
                 art TEXT NOT NULL, grund TEXT NOT NULL, vorher TEXT NOT NULL DEFAULT \'\', nachher TEXT NOT NULL DEFAULT \'\')');
             $pdo->exec('CREATE INDEX zeit_aenderungen_ma ON zeit_aenderungen (mitarbeiter, tag)');
+        }
+        if ($v < 3) {
+            // Urlaub und Abwesenheiten. art: urlaub | ausgleich | fortbildung | schule | krank (nie mit Grund); halb: '' | vm | nm (nur ein einzelner Tag);
+            // status: beantragt | genehmigt | abgelehnt | zurueck; e_*: wer entschieden hat; gesehen = 0: die Person hat die Entscheidung noch nicht gesehen.
+            $pdo->exec('CREATE TABLE abwesenheiten (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE,
+                art TEXT NOT NULL,
+                von TEXT NOT NULL,
+                bis TEXT NOT NULL,
+                halb TEXT NOT NULL DEFAULT \'\',
+                status TEXT NOT NULL DEFAULT \'beantragt\',
+                notiz TEXT NOT NULL DEFAULT \'\',
+                antwort TEXT NOT NULL DEFAULT \'\',
+                login TEXT NOT NULL,
+                name TEXT NOT NULL,
+                zeit INTEGER NOT NULL,
+                e_login TEXT NOT NULL DEFAULT \'\',
+                e_name TEXT NOT NULL DEFAULT \'\',
+                e_zeit INTEGER NOT NULL DEFAULT 0,
+                gesehen INTEGER NOT NULL DEFAULT 1
+            )');
+            $pdo->exec('CREATE INDEX abwesenheiten_ma ON abwesenheiten (mitarbeiter, von)');
+            // Urlaubskonto je Jahr: uebertrag NULL = Rest automatisch aus dem Vorjahr; zusatz = Korrektur in Tagen.
+            $pdo->exec('CREATE TABLE urlaub_jahr (mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE, jahr INTEGER NOT NULL, uebertrag REAL, zusatz REAL NOT NULL DEFAULT 0,
+                notiz TEXT NOT NULL DEFAULT \'\', PRIMARY KEY (mitarbeiter, jahr))');
+            // Feiertage und ganztägige Schließungen aus Praxis → Öffnungszeiten (art: feiertag | zu); vergangene Tage bleiben stehen.
+            $pdo->exec('CREATE TABLE praxistage (datum TEXT NOT NULL, art TEXT NOT NULL, name TEXT NOT NULL DEFAULT \'\', PRIMARY KEY (datum, art))');
+            // Stundenkonto: Startwert, Auszahlung, Korrektur (Minuten, mit Grund).
+            $pdo->exec('CREATE TABLE konto_buchungen (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE, datum TEXT NOT NULL, minuten INTEGER NOT NULL,
+                grund TEXT NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL)');
+            $pdo->exec('CREATE INDEX konto_buchungen_ma ON konto_buchungen (mitarbeiter, datum)');
+            // Arbeitstage des Vertragsstands als „1,2,4“ (1 = Montag); leer = die ersten „tage“ Tage ab Montag.
+            $pdo->exec('ALTER TABLE vertraege ADD COLUMN wochentage TEXT NOT NULL DEFAULT \'\'');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

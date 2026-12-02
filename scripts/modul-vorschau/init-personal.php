@@ -95,3 +95,31 @@ if ($alt > 0) {
     KienzlePersonal\Zeiten::$jetzt = null;
 }
 
+
+// Urlaub, Abwesenheiten und Stundenkonto: Feiertage und Schließtage direkt (sonst kommen sie aus Praxis → Öffnungszeiten), ein offener Antrag, Buchungen.
+$u = 'KienzlePersonal\Urlaub';
+$jahr = (int)date('Y');
+$tage = $pdo->prepare('INSERT OR REPLACE INTO praxistage (datum, art, name) VALUES (?, ?, ?)');
+foreach ([[($jahr) . '-12-25', 'feiertag', '1. Weihnachtstag'], [$jahr . '-12-26', 'feiertag', '2. Weihnachtstag'], [($jahr + 1) . '-01-01', 'feiertag', 'Neujahr'], [($jahr + 1) . '-01-06', 'feiertag', 'Heilige Drei Könige']] as $x) $tage->execute($x);
+for ($d = 27; $d <= 31; $d++) $tage->execute(["$jahr-12-$d", 'zu', 'Praxisurlaub']);
+$mo = static fn(int $wochen, int $tag = 0): string => date('Y-m-d', strtotime('monday this week 12:00 +' . ($wochen * 7 + $tag) . ' days'));
+KienzlePersonal\Speicher::einstellen('urlaub_start', (string)$jahr);
+KienzlePersonal\Speicher::einstellen('urlaub_mindest', '4');
+KienzlePersonal\Speicher::einstellen('konto_ab', date('Y-m-d', strtotime('-24 days 12:00')));
+$u::jahrSpeichern($carla, $jahr, ['uebertrag' => '3', 'zusatz' => '', 'notiz' => ''], $wer);
+$u::jahrSpeichern($dana, $jahr, ['uebertrag' => '5,5', 'zusatz' => '', 'notiz' => ''], $wer);
+$mm = static fn(int $id) => $p::mitarbeiter($id);
+$u::beantragen($mm($carla), ['art' => 'urlaub', 'von' => date('Y-m-d', strtotime('-5 months')), 'bis' => date('Y-m-d', strtotime('-5 months +11 days'))], $wer, true);
+$u::beantragen($mm($carla), ['art' => 'urlaub', 'von' => $mo(1), 'bis' => $mo(1, 4)], $wer, true);
+$u::beantragen($mm($dana), ['art' => 'urlaub', 'von' => $mo(1, 2), 'bis' => $mo(2, 4)], $wer, true);
+$u::beantragen($mm($emil), ['art' => 'schule', 'von' => $mo(0, 2), 'bis' => $mo(0, 2)], $wer, true);
+$u::beantragen($mm($emil), ['art' => 'schule', 'von' => $mo(1, 2), 'bis' => $mo(1, 2)], $wer, true);
+$u::beantragen($mm($frieda), ['art' => 'krank', 'von' => $mo(0, 3), 'bis' => $mo(0, 4)], $wer, true);
+$u::beantragen($mm($dana), ['art' => 'fortbildung', 'von' => $mo(0, 4), 'bis' => $mo(0, 4)], $wer, true);
+KienzlePersonal\Zeiten::$jetzt = strtotime(date('Y-m-d', strtotime('monday this week 12:00 -3 days')) . ' 10:00');
+$u::beantragen($mm($ben), ['art' => 'urlaub', 'von' => $mo(1, 3), 'bis' => $mo(1, 4), 'notiz' => 'Umzug'], ['login' => 'ben', 'name' => 'Ben Beispiel'], false);
+$u::beantragen($mm($carla), ['art' => 'urlaub', 'von' => $mo(5), 'halb' => 'nm'], ['login' => 'carla', 'name' => 'Carla Muster'], false);
+KienzlePersonal\Zeiten::$jetzt = null;
+KienzlePersonal\Konto::buchen($carla, ['datum' => date('Y-m-d', strtotime('-24 days')), 'stunden' => '14:30', 'grund' => 'Startwert'], $wer);
+KienzlePersonal\Konto::buchen($dana, ['datum' => date('Y-m-d', strtotime('-24 days')), 'stunden' => '32', 'grund' => 'Startwert'], $wer);
+KienzlePersonal\Konto::buchen($dana, ['datum' => date('Y-m-d', strtotime('-3 days')), 'stunden' => '-10', 'grund' => 'Auszahlung mit dem Gehalt'], $wer);

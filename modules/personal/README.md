@@ -24,6 +24,10 @@ Version 0.1.0-beta.1 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Bas
 - **Zeiterfassung:** Nachfrage beim An- und Abmelden, pauschale Umkleidezeit, Pflichtpausen werden ergänzt und markiert, Warnungen (10 Stunden, Ruhezeit, 48 Stunden je Woche, fehlende Abmeldung),
   Korrektur und Nachtrag nur mit Grund und Protokoll, Übersicht für die Praxisleitung, Monat als Tabelle (CSV) für das Lohnbüro, Terminal für einen Chip-Leser.
 
+- **Urlaub:** Monatsplan des Teams, „Mein Jahr“, Antrag und Genehmigung (auch halbe Tage), Krank, Fortbildung, Berufsschule und Überstunden-Ausgleich, Urlaubskonto je Jahr mit Rest und Verfall,
+  Mindestbesetzung. Feiertage und Schließtage kommen aus Praxis → Öffnungszeiten.
+- **Stundenkonto:** gestempelte Zeit gegen das Soll aus dem Vertrag, je Monat mit laufendem Stand; Startwert, Auszahlung und Korrektur als Buchung mit Grund.
+
 ## Was man braucht
 
 - Nichts außer der Basis (für die Zeiterfassung ab 0.22.0-beta.127); wer mit Chips stempeln möchte: ein Lesegerät, das sich wie eine Tastatur verhält, an einem Rechner am Eingang; für die Erinnerung per E-Mail die E-Mail-Verbindung der Basis (Einrichtung → Verbindungen).
@@ -36,6 +40,9 @@ Version 0.1.0-beta.1 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Bas
 4. Unter Personal → Team die Akten anlegen, jeweils das Konto in Praxisherz wählen und den ersten Vertragsstand eintragen.
 5. Auf Wunsch unter Einstellungen → Erinnerungen die E-Mail-Adresse der Praxisleitung eintragen.
 6. Unter Einstellungen → Zeiterfassung die Umkleidezeit und das Nachfragen einstellen. Stempeln kann, wer eine Akte mit verknüpftem Konto hat.
+7. Für den Urlaub: unter Praxis → Öffnungszeiten → Einstellungen → Feiertage das Bundesland wählen; im Vertragsstand jeder Person die Arbeitstage anhaken; unter Personal → Urlaub → Übersicht
+   bei jedem Namen den Rest aus dem Vorjahr eintragen. Unter Einstellungen → „Urlaub und Stundenkonto“ Verfallstag, Mindestbesetzung und – wenn gewünscht – den Stichtag des Stundenkontos setzen
+   und vorhandene Plus- oder Minusstunden je Person als Buchung „Startwert“ eintragen.
 
 ## Rechte
 
@@ -47,9 +54,10 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 - **Mitarbeitergespräche lesen und eintragen** (`gespraeche`)
 - **Fortbildungen, Unterweisungen und Nachweise aller eintragen** (`fortbildungen`)
 - **Arbeitszeiten aller sehen, korrigieren und auswerten** (`zeiten`)
+- **Urlaub genehmigen, Abwesenheiten und Stundenkonten führen** (`urlaub`)
 - **Stempel-Terminal bedienen** (`terminal`, für das Konto am Rechner mit dem Chip-Leser)
 
 ## Stand
 
-Stufe 2 von 4 (Akte und Gehalt, Zeiterfassung). Geplant: Urlaub und Urlaubsplaner mit Stundenkonto, Dienstplan mit den Arbeitsplätzen aus dem Modul Aufgaben.
-Nicht auf der VM geprüft, der Chip-Leser nicht mit einem echten Gerät. Die Regeln der Zeiterfassung sind nicht rechtlich geprüft. Die Tarifzahlen sind nicht am Vertragstext geprüft; der Rechner ersetzt nicht die Abrechnung des Lohnbüros.
+Stufe 3 von 4 (Akte und Gehalt, Zeiterfassung, Urlaub mit Stundenkonto). Geplant: Dienstplan mit den Arbeitsplätzen aus dem Modul Aufgaben.
+Nicht auf der VM geprüft, der Chip-Leser nicht mit einem echten Gerät. Die Regeln der Zeiterfassung, des Urlaubs und des Stundenkontos sind nicht rechtlich geprüft. Die Tarifzahlen sind nicht am Vertragstext geprüft; der Rechner ersetzt nicht die Abrechnung des Lohnbüros.

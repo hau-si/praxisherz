@@ -1,0 +1,173 @@
+<?php
+declare(strict_types=1);
+// Modul personal: Urlaub (Antrag, Genehmigung, Urlaubskonto mit Übertrag und Verfall, Feiertage aus der Basis), Abwesenheiten und Stundenkonto. Nur erfundene Daten.
+require dirname(__DIR__) . '/src/bootstrap.php';
+require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+use KienzlePersonal\{Konto, Personal, Speicher, Urlaub, Zeiten};
+
+function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
+$dir = sys_get_temp_dir() . '/personal-urlaub-' . bin2hex(random_bytes(4));
+mkdir($dir, 0700, true);
+register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
+Speicher::$data = "$dir/daten";
+$erika = ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel'];
+$annaWer = ['login' => 'anna', 'name' => 'Anna Muster'];
+$jetzt = static function (string $wann): void { Zeiten::$jetzt = (int)strtotime($wann); };
+$jetzt('2027-02-01 09:00');   // Montag
+
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 3, 'Schema 3');
+$a = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01'], ['anna', 'ben'], $erika);
+$b = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'mfa', 'login' => 'ben', 'geburt' => '1995-01-01', 'eintritt' => '2027-04-15', 'berufsjahre_ab' => '2018-01-01'], ['anna', 'ben'], $erika);
+Personal::vertragSpeichern($a, 0, ['ab' => '2020-03-01', 'stunden' => '30', 'tage' => '5', 'wt' => ['1', '2', '4', '5'], 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);
+Personal::vertragSpeichern($b, 0, ['ab' => '2027-04-15', 'stunden' => '40', 'tage' => '5', 'urlaub' => '30', 'modus' => 'tarif', 'gruppe' => '1', 'sonder' => 'tarif'], $erika);
+$anna = Personal::mitarbeiter($a, '2027-02-01');
+$ben = Personal::mitarbeiter($b, '2027-02-01');
+$v = Personal::vertrag($a, '2027-02-01');
+check($v['wochentage'] === '1,2,4,5' && (int)$v['tage'] === 4 && Urlaub::wochentage($v) === [1, 2, 4, 5], 'Arbeitstage als Wochentage, Zahl richtet sich danach');
+check(Urlaub::wochentage(['wochentage' => '', 'tage' => 3]) === [1, 2, 3] && Urlaub::wochentage(['wochentage' => '9,x', 'tage' => 6]) === [1, 2, 3, 4, 5, 6], 'ohne Auswahl die ersten Tage ab Montag');
+
+// Feiertage und Schließtage aus dem Paket der Basis; vergangene bleiben
+Urlaub::abgleich(['format' => 1, 'ereignisse' => [
+    ['id' => 'f1', 'art' => 'feiertag', 'titel' => 'Karfreitag', 'von' => '2027-03-26', 'bis' => '2027-03-26'],
+    ['id' => 'z1', 'art' => 'urlaub', 'titel' => 'Praxisurlaub', 'von' => '2027-08-02', 'bis' => '2027-08-06', 'stunden' => []],
+    ['id' => 'z2', 'art' => 'urlaub', 'titel' => 'Nachmittag zu', 'von' => '2027-05-03', 'bis' => '2027-05-03', 'stunden' => ['14:00–18:00']],
+    ['id' => 's1', 'art' => 'sonder', 'titel' => 'Samstag offen', 'von' => '2027-05-08', 'bis' => '2027-05-08'],
+    ['id' => 'x', 'art' => 'feiertag', 'von' => 'kaputt', 'bis' => '2027-01-01'], 'unsinn']]);
+$pt = Urlaub::praxistage();
+check($pt['feiertag'] === ['2027-03-26' => 'Karfreitag'] && array_keys($pt['zu']) === ['2027-08-02', '2027-08-03', '2027-08-04', '2027-08-05', '2027-08-06'], 'Feiertag und ganztägige Schließung übernommen, stundenweise und Sonderöffnung nicht');
+$jetzt('2027-03-29 09:00');
+Urlaub::abgleich(['format' => 1, 'ereignisse' => [['id' => 'f2', 'art' => 'feiertag', 'titel' => 'Tag der Arbeit', 'von' => '2027-05-01', 'bis' => '2027-05-01']]]);
+$pt = Urlaub::praxistage();
+check(isset($pt['feiertag']['2027-03-26']) && isset($pt['feiertag']['2027-05-01']) && $pt['zu'] === [], 'vergangener Feiertag bleibt, künftige werden ersetzt');
+Urlaub::abgleich(null);
+Urlaub::abgleich(['format' => 2, 'ereignisse' => []]);
+check(count(Urlaub::praxistage()['feiertag']) === 2, 'kein oder fremdes Paket ändert nichts');
+$jetzt('2027-02-01 09:00');
+
+// Soll und Arbeitstage: Anna arbeitet Mo, Di, Do, Fr je 7,5 Std.
+check(Urlaub::soll($anna, '2027-03-22') === 450 && Urlaub::soll($anna, '2027-03-24') === 0 && Urlaub::soll($anna, '2027-03-26') === 0 && Urlaub::soll($anna, '2027-03-27') === 0, 'Soll: Arbeitstag, freier Mittwoch, Feiertag, Samstag');
+check(Urlaub::soll($ben, '2027-04-14') === 0 && Urlaub::soll($ben, '2027-04-15') === 480, 'kein Soll vor dem Eintritt');
+check(Urlaub::tage($anna, '2027-03-22', '2027-03-28') === 3.0 && Urlaub::tage($anna, '2027-03-22', '2027-03-22', 'vm') === 0.5 && Urlaub::tage($anna, '2027-03-24', '2027-03-24') === 0.0, 'Urlaubstage zählen nur Arbeitstage ohne Feiertag');
+check(Urlaub::spanne('2027-07-05', '2027-07-16') === '05.–16.07.2027' && Urlaub::spanne('2027-11-02', '2027-11-02') === '02.11.2027' && Urlaub::spanne('2027-12-27', '2028-01-03') === '27.12.2027–03.01.2028'
+    && Urlaub::spanne('2027-06-28', '2027-07-02') === '28.06.–02.07.2027', 'Zeitraum als Text');
+
+// Anspruch: volle Monate, auf halbe Tage aufgerundet
+check(Urlaub::anspruch($anna, 2027) === 24.0 && Urlaub::anspruch($ben, 2027) === 20.0 && Urlaub::anspruch($ben, 2026) === 0.0, 'Anspruch: ganzes Jahr, Eintritt im April (8 volle Monate), vor dem Eintritt');
+Personal::vertragSpeichern($a, 0, ['ab' => '2027-07-01', 'stunden' => '20', 'tage' => '3', 'wt' => ['1', '2', '4'], 'urlaub' => '15', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);
+Urlaub::vergessen();
+check(Urlaub::anspruch($anna, 2027) === 19.5 && Urlaub::soll($anna, '2027-07-02') === 0 && Urlaub::soll($anna, '2027-07-01') === 400, 'Vertragswechsel im Jahr: anteilig, neue Arbeitstage ab dem Stichtag');
+
+// Antrag: Prüfungen
+check(Urlaub::startjahr() === 2027, 'Urlaubskonten ab dem laufenden Jahr (Beginn bis Ende März)');
+check(fehler(fn() => Urlaub::beantragen($anna, ['art' => 'krank', 'von' => '2027-02-08'], $annaWer, false), 'Praxisleitung'), 'krank trägt nur die Praxisleitung ein');
+check(fehler(fn() => Urlaub::beantragen($anna, ['art' => 'urlaub', 'von' => '2027-01-11'], $annaWer, false), 'Vergangene'), 'nichts Vergangenes beantragen');
+check(fehler(fn() => Urlaub::beantragen($anna, ['art' => 'urlaub', 'von' => '2027-02-12', 'bis' => '2027-02-08'], $annaWer, false), 'vor dem ersten'), 'Ende vor Beginn');
+check(fehler(fn() => Urlaub::beantragen($anna, ['art' => 'urlaub', 'von' => '2027-02-10'], $annaWer, false), 'kein Arbeitstag'), 'Urlaub nur an Arbeitstagen');
+check(fehler(fn() => Urlaub::beantragen($anna, ['art' => 'urlaub', 'von' => '2027-02-08', 'bis' => '2027-02-12', 'halb' => 'vm'], $annaWer, false), 'halber Tag'), 'halber Tag nur einzeln');
+check(fehler(fn() => Urlaub::beantragen($anna, ['art' => 'x', 'von' => '2027-02-08'], $annaWer, false), 'Art'), 'unbekannte Art');
+check(fehler(fn() => Urlaub::beantragen($anna, ['art' => 'urlaub', 'von' => '2027-02-08', 'bis' => '2027-04-30'], $annaWer, false), 'reichen'), 'mehr Tage als frei');
+$id1 = Urlaub::beantragen($anna, ['art' => 'urlaub', 'von' => '2027-02-08', 'bis' => '2027-02-12', 'notiz' => 'Skifahren'], $annaWer, false);
+check(Urlaub::eintrag($id1)['status'] === 'beantragt' && count(Urlaub::offene()) === 1, 'Antrag wartet');
+check(fehler(fn() => Urlaub::beantragen($anna, ['art' => 'fortbildung', 'von' => '2027-02-12'], $annaWer, false), 'schon etwas eingetragen'), 'keine Überschneidung');
+$k = Urlaub::konto($anna, 2027);
+check($k['anspruch'] === 19.5 && $k['beantragt'] === 4.0 && $k['frei'] === 15.5 && $k['genommen'] === 0.0 && $k['uebertrag'] === 0.0, 'Konto: Beantragtes ist abgezogen');
+check(fehler(fn() => Urlaub::zurueckziehen($id1, $b, ['login' => 'ben', 'name' => 'Ben Beispiel']), 'eigenen'), 'fremden Antrag nicht zurückziehen');
+check(Urlaub::ungesehen($a) === [], 'noch nichts entschieden');
+Urlaub::entscheiden($id1, true, 'Gute Erholung', $erika);
+check(Urlaub::eintrag($id1)['status'] === 'genehmigt' && Urlaub::offene() === [] && fehler(fn() => Urlaub::entscheiden($id1, false, '', $erika), 'schon entschieden'), 'genehmigt, nur einmal');
+check(count(Urlaub::ungesehen($a)) === 1 && count(Urlaub::ungesehen($a, true)) === 1 && Urlaub::ungesehen($a) === [], 'Entscheidung einmal als Hinweis');
+check(fehler(fn() => Urlaub::zurueckziehen($id1, $a, $annaWer), 'offenen'), 'Genehmigtes nicht selbst zurückziehen');
+$id2 = Urlaub::beantragen($anna, ['art' => 'urlaub', 'von' => '2027-03-01', 'halb' => 'nm'], $annaWer, false);
+Urlaub::zurueckziehen($id2, $a, $annaWer);
+check(Urlaub::eintrag($id2)['status'] === 'zurueck' && Urlaub::konto($anna, 2027)['beantragt'] === 0.0, 'zurückgezogen zählt nicht');
+$id3 = Urlaub::beantragen($anna, ['art' => 'urlaub', 'von' => '2027-03-04'], $annaWer, false);
+Urlaub::entscheiden($id3, false, 'Da ist Quartalsende', $erika);
+check(Urlaub::eintrag($id3)['status'] === 'abgelehnt' && Urlaub::konto($anna, 2027)['frei'] === 15.5 && Urlaub::belegung('2027-03-01', '2027-03-31') === [], 'abgelehnt belegt nichts');
+
+// Praxisleitung trägt ein: sofort genehmigt, krank ohne Grund und ohne Verlauf
+$kr = Urlaub::beantragen($anna, ['art' => 'krank', 'von' => '2027-01-18', 'bis' => '2027-01-19', 'notiz' => 'Grippe'], $erika, true);
+check(Urlaub::eintrag($kr)['status'] === 'genehmigt' && Urlaub::eintrag($kr)['notiz'] === '', 'krank: sofort gültig, Grund wird nicht gespeichert');
+check(!str_contains(json_encode(Personal::verlauf($a), JSON_UNESCAPED_UNICODE), 'Krank'), 'krank steht nicht im Verlauf der Akte');
+check(str_contains(json_encode(Personal::verlauf($a), JSON_UNESCAPED_UNICODE), 'Urlaub 08.–12.02.2027 genehmigt'), 'Urlaub steht im Verlauf');
+$bel = Urlaub::belegung('2027-02-01', '2027-02-28');
+check(array_keys($bel[$a]) === ['2027-02-08', '2027-02-09', '2027-02-10', '2027-02-11', '2027-02-12'], 'Belegung je Tag');
+$team = [$anna, $ben];
+check(Urlaub::besetzung($team, '2027-02-08', $bel) === ['da' => 0, 'soll' => 1, 'weg' => [$a]] && Urlaub::besetzung($team, '2027-02-15', $bel)['da'] === 1, 'Besetzung zählt nur, wer an dem Tag arbeitet');
+
+// Heute nach dem Urlaub: genommen statt geplant
+$jetzt('2027-02-10 09:00');
+$k = Urlaub::konto($anna, 2027);
+check($k['genommen'] === 2.0 && $k['geplant'] === 2.0 && $k['frei'] === 15.5, 'genommen bis heute, Rest geplant');
+
+// Übertrag: fest eingetragen, Verfall am 31.03.
+Urlaub::jahrSpeichern($a, 2027, ['uebertrag' => '6', 'zusatz' => '1,5', 'notiz' => 'Sonderurlaub Umzug'], $erika);
+$k = Urlaub::konto($anna, 2027);
+check($k['uebertrag'] === 6.0 && $k['uebertrag_fest'] && $k['zusatz'] === 1.5 && $k['verfaellt'] === 2.0 && $k['verfallen'] === 0.0 && $k['frei'] === 23.0 && $k['verfall'] === '2027-03-31', 'Rest aus dem Vorjahr: 4 genommen, 2 drohen zu verfallen');
+$jetzt('2027-04-01 09:00');
+$k = Urlaub::konto($anna, 2027);
+check($k['verfallen'] === 2.0 && $k['verfaellt'] === 0.0 && $k['frei'] === 21.0 && $k['gesamt'] === 25.0, 'nach dem Stichtag verfallen');
+Speicher::einstellen('urlaub_verfall', '');
+check(Urlaub::konto($anna, 2027)['frei'] === 23.0 && Urlaub::verfall(2027) === '', 'ohne Verfall bleibt der Rest');
+Speicher::einstellen('urlaub_verfall', '03-31');
+// Automatischer Übertrag ins Folgejahr
+$k28 = Urlaub::konto($anna, 2028);
+check($k28['uebertrag'] === 21.0 && !$k28['uebertrag_fest'] && $k28['anspruch'] === 15.0, 'Rest geht automatisch ins nächste Jahr');
+check(Urlaub::konto($ben, 2027)['uebertrag'] === 0.0 && Urlaub::konto($ben, 2028)['uebertrag'] === 20.0, 'kein Übertrag ins Eintrittsjahr');
+Urlaub::jahrSpeichern($a, 2028, ['uebertrag' => '', 'zusatz' => '-1'], $erika);
+check(Urlaub::konto($anna, 2028)['uebertrag'] === 21.0 && Urlaub::konto($anna, 2028)['zusatz'] === -1.0, 'leerer Übertrag bleibt automatisch, Abzug möglich');
+check(fehler(fn() => Urlaub::jahrSpeichern($a, 2028, ['uebertrag' => '-3'], $erika), 'Rest') && fehler(fn() => Urlaub::jahrSpeichern(999, 2028, [], $erika), 'Akte'), 'Übertrag geprüft');
+// Urlaub über den Jahreswechsel zählt je Jahr
+$jw = Urlaub::beantragen($anna, ['art' => 'urlaub', 'von' => '2027-12-27', 'bis' => '2028-01-04'], $erika, true);
+check(Urlaub::konto($anna, 2027)['geplant'] === 3.0 && Urlaub::konto($anna, 2028)['geplant'] === 2.0, 'Jahreswechsel: Tage je Jahr');
+Urlaub::loeschen($jw, $erika);
+check(Urlaub::eintrag($jw) === null && fehler(fn() => Urlaub::loeschen($jw, $erika), 'nicht mehr'), 'gestrichen');
+
+// Einstellungen
+Urlaub::einstellungenSpeichern(['urlaub_verfall' => '30.6.', 'urlaub_mindest' => '3', 'urlaub_mail' => '1', 'konto_ab' => '2027-03-01']);
+check(Urlaub::einstellung('urlaub_verfall') === '06-30' && Urlaub::einstellung('urlaub_mindest') === '3' && Konto::ab() === '2027-03-01', 'Einstellungen gespeichert');
+check(fehler(fn() => Urlaub::einstellungenSpeichern(['urlaub_verfall' => '31.02.']), 'Tag und Monat') && fehler(fn() => Urlaub::einstellungenSpeichern(['urlaub_verfall' => 'März']), 'Tag und Monat'), 'Verfallstag geprüft');
+Urlaub::einstellungenSpeichern(['urlaub_verfall' => '', 'urlaub_mindest' => '0', 'konto_ab' => '2027-03-01']);
+check(Urlaub::einstellung('urlaub_verfall') === '' && Urlaub::einstellung('urlaub_mail') === '0', 'leer = verfällt nie, E-Mail aus');
+
+// ---- Stundenkonto ----------------------------------------------------------------------------------------------------------
+check(Konto::minuten('12:30') === 750 && Konto::minuten('-3,5') === -210 && Konto::minuten('−8') === -480 && Konto::minuten('+0:45') === 45 && Konto::text(135) === '+2:15' && Konto::text(0) === '0:00', 'Stunden lesen und zeigen');
+check(fehler(fn() => Konto::minuten('viel'), '12:30') && fehler(fn() => Konto::minuten('0'), 'Stunden') && fehler(fn() => Konto::minuten(['1']), '12:30'), 'Stunden geprüft');
+check(Konto::an() && Konto::fuer($anna), 'Stundenkonto läuft');
+// März 2027 für Anna (Mo, Di, Do, Fr je 7:30): Arbeitstage ab 01.03. bis gestern (31.03.) = 18, davon Karfreitag (26.) frei → 17 Tage Soll
+$stempel = static function (int $ma, string $tag, string $von, string $bis) use ($erika): void {
+    Zeiten::nachtragen($ma, ['tag' => $tag, 'kommt' => $von, 'geht' => $bis, 'grund' => 'Test'], $erika, true);
+};
+$stempel($a, '2027-03-01', '08:00', '16:00');   // 8:00 anwesend, 30 Min. Pflichtpause → 7:30
+$stempel($a, '2027-03-02', '08:00', '17:00');   // 9:00 − 0:30 → 8:30
+Urlaub::beantragen($anna, ['art' => 'urlaub', 'von' => '2027-03-04', 'bis' => '2027-03-05'], $erika, true);           // 2 Tage: kein Soll
+Urlaub::beantragen($anna, ['art' => 'krank', 'von' => '2027-03-08', 'bis' => '2027-03-09'], $erika, true);            // 2 Tage: kein Soll
+Urlaub::beantragen($anna, ['art' => 'urlaub', 'von' => '2027-03-11', 'halb' => 'nm'], $erika, true);                  // halbes Soll
+Urlaub::beantragen($anna, ['art' => 'ausgleich', 'von' => '2027-03-12'], $erika, true);                               // Soll bleibt
+$offen = Urlaub::beantragen($anna, ['art' => 'urlaub', 'von' => '2027-03-15'], $annaWer, true);
+Speicher::pdo()->exec("UPDATE abwesenheiten SET status = 'beantragt' WHERE id = $offen");                             // nur Beantragtes: Soll bleibt
+$m = Konto::monat($anna, '2027-03');
+// 17 Solltage − 2 Urlaub − 2 krank = 13 volle (5850) − halber Tag (225) = 5625; Ist 7:30 + 8:30 = 960
+check($m['soll'] === 5625 && $m['ist'] === 960 && $m['saldo'] === -4665 && $m['tage'] === 17, 'Monat: Soll ohne Feiertag, Urlaub und krank, halber Tag halb, Ausgleich und Beantragtes zählen: ' . json_encode($m));
+check(Konto::monat($anna, '2027-02')['soll'] === 0 && Konto::monat($anna, '2027-04')['soll'] === 0, 'vor dem Stichtag und heute noch nichts');
+Konto::buchen($a, ['datum' => '2027-03-01', 'stunden' => '80', 'grund' => 'Startwert'], $erika);
+Konto::buchen($a, ['datum' => '2027-03-31', 'stunden' => '-2:15', 'grund' => 'Auszahlung'], $erika);
+check(fehler(fn() => Konto::buchen($a, ['stunden' => '5', 'grund' => ''], $erika), 'Grund') && fehler(fn() => Konto::buchen(999, ['stunden' => '5', 'grund' => 'x'], $erika), 'Akte'), 'Buchung braucht Grund und Akte');
+$v = Konto::verlauf($anna);
+check(count($v['monate']) === 2 && $v['monate'][0]['buchungen'] === 4665 && $v['monate'][0]['stand'] === 0 && $v['stand'] === 0 && Konto::stand($anna) === 0, 'Verlauf: Buchungen im Monat, laufender Stand: ' . json_encode($v['monate']));
+$bid = (int)$v['buchungen'][0]['id'];
+check(Konto::buchungLoeschen($bid, $erika) === $a && Konto::stand($anna) === 135, 'Buchung gelöscht');
+$jetzt('2027-04-06 09:00');
+$stempel($a, '2027-04-01', '08:00', '18:00');   // Do: 10:00 − 0:45 = 9:15, Soll 7:30
+$stempel($a, '2027-04-03', '09:00', '11:00');   // Sa: 2:00 ohne Soll
+check(Konto::monat($anna, '2027-04')['saldo'] === 555 + 120 - 3 * 450 && Konto::stand($anna) === 135 - 675, 'April: Samstag zählt voll, drei Solltage (Do, Fr, Mo), zwei davon ohne Stempel als Minus');
+// Wer nicht an der Zeiterfassung teilnimmt, hat kein Konto; ohne Stichtag gibt es keins
+Zeiten::teilnahme($b, false, $erika);
+check(!Konto::fuer(Personal::mitarbeiter($b)), 'ohne Zeiterfassung kein Stundenkonto');
+Speicher::einstellen('konto_ab', '');
+check(!Konto::an() && Konto::verlauf($anna)['monate'] === [] && Konto::monat($anna, '2027-03')['soll'] === 0, 'ohne Stichtag kein Stundenkonto');
+
+// Akte löschen nimmt alles mit
+Personal::loeschen($a);
+check((int)Speicher::pdo()->query('SELECT (SELECT COUNT(*) FROM abwesenheiten) + (SELECT COUNT(*) FROM urlaub_jahr) + (SELECT COUNT(*) FROM konto_buchungen)')->fetchColumn() === 0, 'mit der Akte gelöscht');
+echo "personal: Urlaub und Stundenkonto in Ordnung\n";

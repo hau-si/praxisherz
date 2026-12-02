@@ -1,0 +1,368 @@
+<?php
+declare(strict_types=1);
+namespace KienzlePersonal;
+
+use InvalidArgumentException;
+
+/**
+ * Urlaub und Abwesenheiten: Antrag und Genehmigung, Urlaubskonto je Jahr (Anspruch aus dem Vertragsstand, Rest aus dem Vorjahr mit Verfall),
+ * Feiertage und Schließtage aus Praxis → Öffnungszeiten der Basis (Verbindung „zeiten“, hier in „praxistage“ gemerkt, damit auch
+ * vergangene Tage bekannt bleiben). Bei „krank“ wird nie ein Grund gespeichert.
+ */
+final class Urlaub {
+    public const ARTEN = ['urlaub' => 'Urlaub', 'ausgleich' => 'Überstunden-Ausgleich', 'fortbildung' => 'Fortbildung', 'schule' => 'Berufsschule', 'krank' => 'Krank'];
+    /** Arten, die Mitarbeiter selbst beantragen; alles andere trägt die Praxisleitung ein. */
+    public const SELBST = ['urlaub', 'ausgleich', 'fortbildung'];
+    /** Arten, die Urlaubstage kosten bzw. nur an Arbeitstagen zählen. */
+    public const STATUS = ['beantragt' => 'beantragt', 'genehmigt' => 'genehmigt', 'abgelehnt' => 'abgelehnt', 'zurueck' => 'zurückgezogen'];
+    public const HALB = ['' => 'ganzer Tag', 'vm' => 'nur vormittags frei', 'nm' => 'nur nachmittags frei'];
+    public const VORGABEN = ['urlaub_verfall' => '03-31', 'urlaub_mindest' => '0', 'urlaub_mail' => '1', 'urlaub_start' => ''];
+    public const WOCHENTAGE = [1 => 'Mo', 2 => 'Di', 3 => 'Mi', 4 => 'Do', 5 => 'Fr', 6 => 'Sa', 7 => 'So'];
+    private const MAX_TAGE = 370;
+
+    /** @var array<int,list<array>> Vertragsstände je Person, aufsteigend (nur für diesen Aufruf gemerkt) */
+    private static array $staende = [];
+    /** @var array<string,array<string,string>>|null Feiertage und Schließtage: art → Datum → Name */
+    private static ?array $praxistage = null;
+
+    private static function pdo(): \PDO { return Speicher::pdo(); }
+    public static function heute(): string { return Zeiten::heute(); }
+    public static function einstellung(string $name): string { return Speicher::einstellung($name, self::VORGABEN[$name]); }
+    public static function vergessen(): void { self::$staende = []; self::$praxistage = null; }
+
+    public static function tageText(float $t): string { return Personal::komma($t, 1) . ($t === 1.0 ? ' Tag' : ' Tage'); }
+
+    /** „05.–16.07.2027“, „02.11.2027“, „27.12.2027–03.01.2028“ */
+    public static function spanne(string $von, string $bis): string {
+        if ($von === $bis) return Personal::d($von);
+        if (substr($von, 0, 7) === substr($bis, 0, 7)) return substr($von, 8, 2) . '.–' . Personal::d($bis);
+        if (substr($von, 0, 4) === substr($bis, 0, 4)) return substr($von, 8, 2) . '.' . substr($von, 5, 2) . '.–' . Personal::d($bis);
+        return Personal::d($von) . '–' . Personal::d($bis);
+    }
+
+    // ---- Einstellungen ------------------------------------------------------------------------------------------------------
+
+    /**
+     * Erstes Jahr, das vollständig in Praxisherz geführt wird: erst aus diesem Jahr geht der Rest automatisch ins nächste.
+     * Vorgabe: das laufende Jahr, wenn das Modul bis Ende März beginnt, sonst das nächste (das angebrochene Jahr ist unvollständig).
+     */
+    public static function startjahr(): int {
+        $j = self::einstellung('urlaub_start');
+        if ($j === '') { $j = (string)((int)substr(self::heute(), 0, 4) + ((int)substr(self::heute(), 5, 2) > 3 ? 1 : 0)); Speicher::einstellen('urlaub_start', $j); }
+        return (int)$j;
+    }
+
+    public static function einstellungenSpeichern(array $d): void {
+        $v = trim((string)($d['urlaub_verfall'] ?? ''));
+        if ($v !== '') {
+            if (!preg_match('/^([0-9]{1,2})\.\s?([0-9]{1,2})\.?$/D', $v, $m) || !checkdate((int)$m[2], (int)$m[1], 2027)) throw new InvalidArgumentException('Verfall des Resturlaubs bitte als Tag und Monat, zum Beispiel 31.03. (leer = verfällt nicht).');
+            $v = sprintf('%02d-%02d', (int)$m[2], (int)$m[1]);
+        }
+        $mind = (int)Personal::zahl($d['urlaub_mindest'] ?? '0', 'Mindestbesetzung', 0, 200);
+        $ab = Personal::datum($d['konto_ab'] ?? '', 'Stundenkonto führen ab');
+        if (($d['urlaub_start'] ?? '') !== '') Speicher::einstellen('urlaub_start', (string)(int)Personal::zahl($d['urlaub_start'], 'Erstes vollständiges Jahr', 2000, 2100));
+        Speicher::einstellen('urlaub_verfall', $v);
+        Speicher::einstellen('urlaub_mindest', (string)$mind);
+        Speicher::einstellen('urlaub_mail', ($d['urlaub_mail'] ?? '') === '1' ? '1' : '0');
+        Speicher::einstellen('konto_ab', $ab);
+    }
+
+    // ---- Feiertage und Schließtage der Praxis ---------------------------------------------------------------------------------
+
+    /**
+     * Übernimmt Feiertage und ganztägige Schließungen aus dem Paket „zeiten“ der Basis. Vergangene Tage bleiben stehen,
+     * heutige und künftige werden ersetzt. Schreibt nur, wenn sich das Paket oder der Tag geändert hat.
+     */
+    public static function abgleich(?array $paket): void {
+        if (!$paket || ($paket['format'] ?? 0) !== 1 || !is_array($paket['ereignisse'] ?? null)) return;
+        $heute = self::heute();
+        $neu = [];
+        foreach ($paket['ereignisse'] as $e) {
+            if (!is_array($e) || !is_string($e['von'] ?? null) || !is_string($e['bis'] ?? null) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $e['von']) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $e['bis'])) continue;
+            $art = ($e['art'] ?? '') === 'feiertag' ? 'feiertag' : (($e['art'] ?? '') === 'sonder' || !empty($e['stunden']) ? '' : 'zu');
+            if ($art === '') continue;
+            $name = mb_substr(is_string($e['titel'] ?? null) ? $e['titel'] : '', 0, 80);
+            for ($d = max($e['von'], $heute), $n = 0; $d <= $e['bis'] && $n < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $n++) $neu[$art . '|' . $d] = [$d, $art, $name];
+        }
+        ksort($neu);
+        $stand = $heute . ':' . sha1((string)json_encode(array_values($neu)));
+        if ($stand === Speicher::einstellung('praxistage_stand')) return;
+        $p = self::pdo();
+        $p->beginTransaction();
+        $p->prepare('DELETE FROM praxistage WHERE datum >= ?')->execute([$heute]);
+        $st = $p->prepare('INSERT OR REPLACE INTO praxistage (datum, art, name) VALUES (?, ?, ?)');
+        foreach ($neu as $z) $st->execute($z);
+        $p->commit();
+        Speicher::einstellen('praxistage_stand', $stand);
+        self::$praxistage = null;
+    }
+
+    /** @return array{feiertag:array<string,string>, zu:array<string,string>} */
+    public static function praxistage(): array {
+        if (self::$praxistage === null) {
+            self::$praxistage = ['feiertag' => [], 'zu' => []];
+            foreach (self::pdo()->query('SELECT datum, art, name FROM praxistage') as $z) self::$praxistage[$z['art']][$z['datum']] = (string)$z['name'];
+        }
+        return self::$praxistage;
+    }
+
+    public static function feiertag(string $tag): bool { return isset(self::praxistage()['feiertag'][$tag]); }
+
+    // ---- Arbeitstage und Soll -------------------------------------------------------------------------------------------------
+
+    /** Wochentage (1 = Mo … 7 = So) eines Vertragsstands; ohne Auswahl die ersten „tage“ Tage ab Montag. */
+    public static function wochentage(array $v): array {
+        $w = array_values(array_filter(array_map('intval', explode(',', (string)($v['wochentage'] ?? ''))), fn($t) => $t >= 1 && $t <= 7));
+        return $w ?: range(1, max(1, min(7, (int)$v['tage'])));
+    }
+
+    /** Vertragsstand, der an diesem Tag gilt (aus dem Zwischenspeicher dieses Aufrufs). */
+    public static function stand(int $ma, string $tag): ?array {
+        if (!isset(self::$staende[$ma])) {
+            $l = Personal::vertraege($ma);
+            usort($l, fn($a, $b) => strcmp((string)$a['ab'], (string)$b['ab']));
+            self::$staende[$ma] = $l;
+        }
+        $treffer = null;
+        foreach (self::$staende[$ma] as $v) if ($v['ab'] <= $tag) $treffer = $v;
+        return $treffer;
+    }
+
+    /** Soll-Minuten eines Tages aus dem Vertrag (0 = kein Arbeitstag, außerhalb der Beschäftigung oder Feiertag). */
+    public static function soll(array $m, string $tag): int {
+        if (($m['eintritt'] !== '' && $tag < $m['eintritt']) || ($m['austritt'] !== '' && $tag > $m['austritt'])) return 0;
+        $v = self::stand((int)$m['id'], $tag);
+        if (!$v || self::feiertag($tag)) return 0;
+        $w = self::wochentage($v);
+        return in_array((int)date('N', strtotime($tag . ' 12:00:00')), $w, true) ? (int)round((float)$v['stunden'] * 60 / count($w)) : 0;
+    }
+
+    /** Arbeitet die Person an diesem Tag? Ohne Vertragsstand gilt Montag bis Freitag (für Plan und Urlaubstage; ein Soll gibt es dann nicht). */
+    public static function arbeitstag(array $m, string $tag): bool {
+        if (self::stand((int)$m['id'], $tag)) return self::soll($m, $tag) > 0;
+        if (($m['eintritt'] !== '' && $tag < $m['eintritt']) || ($m['austritt'] !== '' && $tag > $m['austritt']) || self::feiertag($tag)) return false;
+        return (int)date('N', strtotime($tag . ' 12:00:00')) <= 5;
+    }
+
+    /** Arbeitstage einer Abwesenheit im Zeitraum (halber Tag = 0,5). */
+    public static function tage(array $m, string $von, string $bis, string $halb = '', ?string $ab = null, ?string $ende = null): float {
+        $n = 0.0;
+        $von = $ab !== null ? max($von, $ab) : $von;
+        $bis = $ende !== null ? min($bis, $ende) : $bis;
+        for ($d = $von, $i = 0; $d <= $bis && $i < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $i++) if (self::arbeitstag($m, $d)) $n += $halb !== '' ? 0.5 : 1.0;
+        return $n;
+    }
+
+    // ---- Abwesenheiten --------------------------------------------------------------------------------------------------------
+
+    /**
+     * @param list<string> $status
+     * @return list<array> Abwesenheiten, die den Zeitraum berühren, nach Beginn
+     */
+    public static function liste(?int $ma, string $von, string $bis, array $status = ['beantragt', 'genehmigt']): array {
+        $status = array_values(array_intersect(array_keys(self::STATUS), $status));
+        if (!$status) return [];
+        $sql = 'SELECT * FROM abwesenheiten WHERE von <= ? AND bis >= ? AND status IN (' . implode(',', array_fill(0, count($status), '?')) . ')' . ($ma !== null ? ' AND mitarbeiter = ?' : '') . ' ORDER BY von, id';
+        $st = self::pdo()->prepare($sql);
+        $st->execute(array_merge([$bis, $von], $status, $ma !== null ? [$ma] : []));
+        return $st->fetchAll();
+    }
+
+    public static function eintrag(int $id): ?array {
+        $st = self::pdo()->prepare('SELECT * FROM abwesenheiten WHERE id = ?');
+        $st->execute([$id]);
+        return $st->fetch() ?: null;
+    }
+
+    /** @return array<int,array<string,array>> Person → Tag → Abwesenheit (beantragt oder genehmigt) */
+    public static function belegung(string $von, string $bis): array {
+        $out = [];
+        foreach (self::liste(null, $von, $bis) as $a) {
+            for ($d = max($a['von'], $von), $i = 0; $d <= min($a['bis'], $bis) && $i < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $i++) $out[(int)$a['mitarbeiter']][$d] = $a;
+        }
+        return $out;
+    }
+
+    /**
+     * Antrag stellen (Mitarbeiter: Status „beantragt“) oder eintragen (Praxisleitung: sofort „genehmigt“).
+     * @param array{login:string,name:string} $wer
+     */
+    public static function beantragen(array $m, array $d, array $wer, bool $leitung): int {
+        $art = (string)($d['art'] ?? '');
+        if (!isset(self::ARTEN[$art])) throw new InvalidArgumentException('Bitte die Art wählen.');
+        if (!$leitung && !in_array($art, self::SELBST, true)) throw new InvalidArgumentException('Das trägt die Praxisleitung ein.');
+        if (!$m['aktiv'] && !$leitung) throw new InvalidArgumentException('Diese Akte ist nicht mehr aktiv.');
+        $von = Personal::datum($d['von'] ?? '', 'Erster Tag', false);
+        $bis = Personal::datum(($d['bis'] ?? '') !== '' ? $d['bis'] : $von, 'Letzter Tag', false);
+        if ($bis < $von) throw new InvalidArgumentException('Der letzte Tag liegt vor dem ersten.');
+        if ((strtotime($bis . ' 12:00:00') - strtotime($von . ' 12:00:00')) / 86400 > 365) throw new InvalidArgumentException('Höchstens ein Jahr am Stück.');
+        if (!$leitung && $von < self::heute()) throw new InvalidArgumentException('Vergangene Tage trägt die Praxisleitung ein.');
+        $halb = (string)($d['halb'] ?? '');
+        if (!isset(self::HALB[$halb])) $halb = '';
+        if ($halb !== '' && ($von !== $bis || !in_array($art, ['urlaub', 'ausgleich'], true))) throw new InvalidArgumentException('Ein halber Tag geht nur für einen einzelnen Urlaubs- oder Ausgleichstag.');
+        $notiz = $art === 'krank' ? '' : Personal::zeile($d['notiz'] ?? '', 'Notiz', 200, true);   // bei „krank“ nie ein Grund
+        $tage = self::tage($m, $von, $bis, $halb);
+        if (in_array($art, ['urlaub', 'ausgleich'], true) && $tage <= 0) throw new InvalidArgumentException('In diesem Zeitraum liegt kein Arbeitstag. Bitte den Vertragsstand (Arbeitstage) und die Daten prüfen.');
+        foreach (self::liste((int)$m['id'], $von, $bis) as $a) {
+            throw new InvalidArgumentException('In diesem Zeitraum ist schon etwas eingetragen: ' . self::ARTEN[$a['art']] . ' ' . self::spanne((string)$a['von'], (string)$a['bis']) . '.');
+        }
+        if ($art === 'urlaub' && !$leitung) {
+            for ($j = (int)substr($von, 0, 4); $j <= (int)substr($bis, 0, 4); $j++) {
+                $braucht = self::tage($m, $von, $bis, $halb, "$j-01-01", "$j-12-31");
+                $frei = self::konto($m, $j)['frei'];
+                if ($braucht > $frei + 0.001) throw new InvalidArgumentException('Dafür reichen Ihre Urlaubstage ' . $j . ' nicht: ' . self::tageText($braucht) . ' gebraucht, ' . self::tageText(max(0.0, $frei)) . ' frei.');
+            }
+        }
+        self::pdo()->prepare('INSERT INTO abwesenheiten (mitarbeiter, art, von, bis, halb, status, notiz, login, name, zeit, e_login, e_name, e_zeit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([(int)$m['id'], $art, $von, $bis, $halb, $leitung ? 'genehmigt' : 'beantragt', $notiz, (string)$wer['login'], (string)$wer['name'], time(),
+                $leitung ? (string)$wer['login'] : '', $leitung ? (string)$wer['name'] : '', $leitung ? time() : 0]);
+        $id = (int)self::pdo()->lastInsertId();
+        if ($art !== 'krank') Personal::merken((int)$m['id'], $wer, self::ARTEN[$art] . ' ' . self::spanne($von, $bis) . ($leitung ? ' eingetragen' : ' beantragt'));
+        return $id;
+    }
+
+    /** Genehmigen oder ablehnen (nur offene Anträge). Die Person sieht das Ergebnis als Hinweis, bis sie die Urlaubsseite öffnet. */
+    public static function entscheiden(int $id, bool $ja, mixed $antwort, array $wer): array {
+        $a = self::eintrag($id);
+        if (!$a || $a['status'] !== 'beantragt') throw new InvalidArgumentException('Diesen Antrag gibt es nicht mehr, oder er ist schon entschieden.');
+        $antwort = Personal::zeile($antwort, 'Antwort', 200, true);
+        self::pdo()->prepare('UPDATE abwesenheiten SET status = ?, antwort = ?, e_login = ?, e_name = ?, e_zeit = ?, gesehen = ? WHERE id = ? AND status = \'beantragt\'')
+            ->execute([$ja ? 'genehmigt' : 'abgelehnt', $antwort, (string)$wer['login'], (string)$wer['name'], time(), $a['login'] === $wer['login'] ? 1 : 0, $id]);
+        Personal::merken((int)$a['mitarbeiter'], $wer, self::ARTEN[$a['art']] . ' ' . self::spanne((string)$a['von'], (string)$a['bis']) . ($ja ? ' genehmigt' : ' abgelehnt'));
+        return $a;
+    }
+
+    /** Eigenen Antrag zurückziehen, solange er nicht entschieden ist. */
+    public static function zurueckziehen(int $id, int $eigene, array $wer): void {
+        $a = self::eintrag($id);
+        if (!$a || (int)$a['mitarbeiter'] !== $eigene || $a['status'] !== 'beantragt') throw new InvalidArgumentException('Zurückziehen geht nur bei eigenen, noch offenen Anträgen. Genehmigtes streicht die Praxisleitung.');
+        self::pdo()->prepare('UPDATE abwesenheiten SET status = \'zurueck\', e_zeit = ? WHERE id = ?')->execute([time(), $id]);
+        Personal::merken($eigene, $wer, self::ARTEN[$a['art']] . ' ' . self::spanne((string)$a['von'], (string)$a['bis']) . ' zurückgezogen');
+    }
+
+    /** Streichen durch die Praxisleitung (auch Genehmigtes). */
+    public static function loeschen(int $id, array $wer): array {
+        $a = self::eintrag($id);
+        if (!$a) throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
+        self::pdo()->prepare('DELETE FROM abwesenheiten WHERE id = ?')->execute([$id]);
+        if ($a['art'] !== 'krank') Personal::merken((int)$a['mitarbeiter'], $wer, self::ARTEN[$a['art']] . ' ' . self::spanne((string)$a['von'], (string)$a['bis']) . ' gestrichen');
+        return $a;
+    }
+
+    /** Entscheidungen, die die Person noch nicht gesehen hat; $merken = true hakt sie ab. */
+    public static function ungesehen(int $ma, bool $merken = false): array {
+        $st = self::pdo()->prepare('SELECT * FROM abwesenheiten WHERE mitarbeiter = ? AND gesehen = 0 AND status IN (\'genehmigt\', \'abgelehnt\') ORDER BY e_zeit DESC');
+        $st->execute([$ma]);
+        $l = $st->fetchAll();
+        if ($merken && $l) self::pdo()->prepare('UPDATE abwesenheiten SET gesehen = 1 WHERE mitarbeiter = ?')->execute([$ma]);
+        return $l;
+    }
+
+    /** @return list<array> offene Anträge aller, ältester zuerst */
+    public static function offene(): array {
+        return self::pdo()->query('SELECT * FROM abwesenheiten WHERE status = \'beantragt\' ORDER BY zeit, id')->fetchAll();
+    }
+
+    // ---- Urlaubskonto ---------------------------------------------------------------------------------------------------------
+
+    /** Anspruch im Jahr: je vollem Monat der Beschäftigung ein Zwölftel der Urlaubstage des dann geltenden Vertragsstands, auf halbe Tage aufgerundet. */
+    public static function anspruch(array $m, int $jahr): float {
+        $summe = 0.0;
+        for ($mo = 1; $mo <= 12; $mo++) {
+            $erster = sprintf('%04d-%02d-01', $jahr, $mo);
+            $letzter = date('Y-m-t', strtotime($erster . ' 12:00:00'));
+            if (($m['eintritt'] !== '' && $m['eintritt'] > $erster) || ($m['austritt'] !== '' && $m['austritt'] < $letzter)) continue;
+            $v = self::stand((int)$m['id'], $letzter);
+            if ($v) $summe += (int)$v['urlaub'] / 12;
+        }
+        return ceil(round($summe * 2, 6)) / 2;
+    }
+
+    private static function jahrZeile(int $ma, int $jahr): ?array {
+        $st = self::pdo()->prepare('SELECT * FROM urlaub_jahr WHERE mitarbeiter = ? AND jahr = ?');
+        $st->execute([$ma, $jahr]);
+        return $st->fetch() ?: null;
+    }
+
+    /** Übertrag und Korrektur eines Jahres festlegen (Übertrag leer = wieder automatisch aus dem Vorjahr). */
+    public static function jahrSpeichern(int $ma, int $jahr, array $d, array $wer): void {
+        if (!Personal::mitarbeiter($ma)) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
+        if ($jahr < 2000 || $jahr > 2100) throw new InvalidArgumentException('Bitte ein Jahr wählen.');
+        $u = trim((string)($d['uebertrag'] ?? ''));
+        $ueber = $u === '' ? null : round(Personal::zahl($u, 'Rest aus dem Vorjahr', 0, 200) * 2) / 2;
+        $z = is_string($d['zusatz'] ?? null) ? str_replace('−', '-', trim($d['zusatz'])) : '';
+        $minus = str_starts_with($z, '-');
+        $zusatz = $z === '' ? 0.0 : round(Personal::zahl(ltrim($z, '+-'), 'Korrektur', 0, 100) * 2) / 2 * ($minus ? -1 : 1);
+        $notiz = Personal::zeile($d['notiz'] ?? '', 'Notiz', 200, true);
+        self::pdo()->prepare('INSERT INTO urlaub_jahr (mitarbeiter, jahr, uebertrag, zusatz, notiz) VALUES (?, ?, ?, ?, ?) ON CONFLICT(mitarbeiter, jahr) DO UPDATE SET uebertrag = excluded.uebertrag, zusatz = excluded.zusatz, notiz = excluded.notiz')
+            ->execute([$ma, $jahr, $ueber, $zusatz, $notiz]);
+        Personal::merken($ma, $wer, 'Urlaubskonto ' . $jahr . ' geändert');
+    }
+
+    /** Verfallstag des Resturlaubs im Jahr ('' = verfällt nicht). */
+    public static function verfall(int $jahr): string {
+        $v = self::einstellung('urlaub_verfall');
+        return $v === '' ? '' : $jahr . '-' . $v;
+    }
+
+    /**
+     * Urlaubskonto eines Jahres.
+     * @return array{jahr:int, anspruch:float, uebertrag:float, uebertrag_fest:bool, zusatz:float, notiz:string, genommen:float, geplant:float, beantragt:float,
+     *   verfallen:float, verfaellt:float, verfall:string, gesamt:float, frei:float}
+     *   verfallen = schon verfallener Rest; verfaellt = Rest, der am Verfallstag wegfällt, wenn nichts mehr dazukommt (nur vor dem Verfallstag)
+     */
+    public static function konto(array $m, int $jahr, ?string $heute = null): array {
+        $heute ??= self::heute();
+        $ma = (int)$m['id'];
+        $z = self::jahrZeile($ma, $jahr);
+        $fest = $z !== null && $z['uebertrag'] !== null;
+        $ueber = $fest ? (float)$z['uebertrag'] : 0.0;
+        if (!$fest && $jahr > self::startjahr() && ($m['eintritt'] === '' || (int)substr((string)$m['eintritt'], 0, 4) < $jahr)) {
+            $vor = self::konto($m, $jahr - 1, $heute);
+            $ueber = max(0.0, $vor['frei'] + $vor['beantragt']);
+        }
+        $erster = "$jahr-01-01";
+        $letzter = "$jahr-12-31";
+        $verfall = self::verfall($jahr);
+        $genommen = $geplant = $beantragt = $bisVerfall = 0.0;
+        foreach (self::liste($ma, $erster, $letzter) as $a) {
+            if ($a['art'] !== 'urlaub') continue;
+            $t = self::tage($m, (string)$a['von'], (string)$a['bis'], (string)$a['halb'], $erster, $letzter);
+            if ($verfall !== '') $bisVerfall += self::tage($m, (string)$a['von'], (string)$a['bis'], (string)$a['halb'], $erster, $verfall);
+            if ($a['status'] === 'beantragt') $beantragt += $t;
+            else {
+                $vorbei = self::tage($m, (string)$a['von'], (string)$a['bis'], (string)$a['halb'], $erster, min($letzter, $heute));
+                $genommen += $vorbei;
+                $geplant += $t - $vorbei;
+            }
+        }
+        $rest = $verfall === '' ? 0.0 : max(0.0, $ueber - $bisVerfall);
+        $vorbei = $verfall !== '' && $heute > $verfall;
+        $anspruch = self::anspruch($m, $jahr);
+        $zusatz = $z ? (float)$z['zusatz'] : 0.0;
+        $gesamt = $anspruch + $ueber + $zusatz - ($vorbei ? $rest : 0.0);
+        return ['jahr' => $jahr, 'anspruch' => $anspruch, 'uebertrag' => $ueber, 'uebertrag_fest' => $fest, 'zusatz' => $zusatz, 'notiz' => $z ? (string)$z['notiz'] : '',
+            'genommen' => $genommen, 'geplant' => $geplant, 'beantragt' => $beantragt, 'verfallen' => $vorbei ? $rest : 0.0, 'verfaellt' => $vorbei ? 0.0 : $rest, 'verfall' => $verfall,
+            'gesamt' => $gesamt, 'frei' => $gesamt - $genommen - $geplant - $beantragt];
+    }
+
+    // ---- Besetzung ------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Wer ist an einem Tag da? Zählt aktive Personen, für die der Tag ein Arbeitstag ist und die nicht ganztägig abwesend sind
+     * (Beantragtes zählt als abwesend, damit die Vorschau beim Genehmigen stimmt).
+     * @param list<array> $team
+     * @return array{da:int, soll:int, weg:list<int>}
+     */
+    public static function besetzung(array $team, string $tag, array $belegung): array {
+        $da = $soll = 0;
+        $weg = [];
+        foreach ($team as $m) {
+            if (!self::arbeitstag($m, $tag)) continue;
+            $soll++;
+            $a = $belegung[(int)$m['id']][$tag] ?? null;
+            if ($a && $a['halb'] === '') $weg[] = (int)$m['id']; else $da++;
+        }
+        return ['da' => $da, 'soll' => $soll, 'weg' => $weg];
+    }
+}

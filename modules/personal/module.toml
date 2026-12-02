@@ -5,7 +5,7 @@
 [module]
 id = "personal"
 name = "Personal"
-version = "0.1.0-beta.3"
+version = "0.1.0-beta.4"
 core_api = "3"
 description = "Personalakte mit Vertragsständen, Gehalt nach Tarif (MFA) samt nächster Stufe und Sonderzahlung, Stundenlohn, Kosten, Fortbildungen und Nachweise mit Auffrischung, Gespräche, Dokumente, Fristen. Zeiterfassung mit Stempeluhr, Pausen, Warnungen und Auswertung."
 
@@ -52,8 +52,17 @@ id = "zeiten"
 label = "Personal: Arbeitszeiten aller sehen, korrigieren und auswerten"
 
 [[rights]]
+id = "urlaub"
+label = "Personal: Urlaub genehmigen, Abwesenheiten und Stundenkonten führen"
+
+[[rights]]
 id = "terminal"
 label = "Personal: Stempel-Terminal bedienen (Rechner mit Chip-Leser)"
+
+[[connections]]
+id = "zeiten"
+purpose = "Feiertage und Schließtage aus Praxis → Öffnungszeiten für Urlaubstage und Stundenkonto"
+required = false
 
 [[connections]]
 id = "nachrichten"
