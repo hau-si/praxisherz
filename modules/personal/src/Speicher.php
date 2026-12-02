@@ -1,0 +1,142 @@
+<?php
+declare(strict_types=1);
+namespace KienzlePersonal;
+
+/** SQLite-Datenbank des Moduls (Mitarbeiter, Verträge, Tarife, Nachweise, Gespräche, Dokumente, Fristen, Verlauf); Schema über user_version. */
+final class Speicher {
+    public static string $data = '/var/lib/kienzle/personal';
+    private static ?\PDO $pdo = null;
+    private static string $pfad = '';
+    public const VERSION = 1;
+
+    public static function pdo(): \PDO {
+        $datei = self::$data . '/personal.db';
+        if (self::$pdo && self::$pfad === $datei) return self::$pdo;
+        if (!is_dir(self::$data) && !mkdir(self::$data, 0700, true) && !is_dir(self::$data)) throw new \RuntimeException('Datenordner nicht anlegbar.');
+        $pdo = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
+        @chmod($datei, 0600);
+        $pdo->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000');
+        self::migrieren($pdo);
+        self::$pdo = $pdo;
+        self::$pfad = $datei;
+        return $pdo;
+    }
+
+    /** Für Tests: Verbindung schließen, damit ein anderer Datenordner gilt. */
+    public static function zuruecksetzen(): void { self::$pdo = null; self::$pfad = ''; }
+
+    public static function einstellung(string $name, string $vorgabe = ''): string {
+        $st = self::pdo()->prepare('SELECT wert FROM einstellungen WHERE name = ?');
+        $st->execute([$name]);
+        $w = $st->fetchColumn();
+        return $w === false ? $vorgabe : (string)$w;
+    }
+
+    public static function einstellen(string $name, string $wert): void {
+        self::pdo()->prepare('INSERT INTO einstellungen (name, wert) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert')->execute([$name, $wert]);
+    }
+
+    private static function migrieren(\PDO $pdo): void {
+        $v = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
+        if ($v >= self::VERSION) return;
+        $pdo->beginTransaction();
+        if ($v < 1) {
+            // login: Konto der Basis (leer = ohne Konto); art: mfa | azubi | arzt | sonst; berufsjahre_ab: Beginn des 1. Berufsjahrs (Tarifstufe).
+            $pdo->exec('CREATE TABLE mitarbeiter (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                login TEXT NOT NULL DEFAULT \'\',
+                vorname TEXT NOT NULL,
+                nachname TEXT NOT NULL,
+                art TEXT NOT NULL DEFAULT \'mfa\',
+                beruf TEXT NOT NULL DEFAULT \'\',
+                personalnr TEXT NOT NULL DEFAULT \'\',
+                geburt TEXT NOT NULL DEFAULT \'\',
+                eintritt TEXT NOT NULL DEFAULT \'\',
+                austritt TEXT NOT NULL DEFAULT \'\',
+                probezeit_bis TEXT NOT NULL DEFAULT \'\',
+                befristet_bis TEXT NOT NULL DEFAULT \'\',
+                berufsjahre_ab TEXT NOT NULL DEFAULT \'\',
+                strasse TEXT NOT NULL DEFAULT \'\',
+                ort TEXT NOT NULL DEFAULT \'\',
+                telefon TEXT NOT NULL DEFAULT \'\',
+                email TEXT NOT NULL DEFAULT \'\',
+                notfall TEXT NOT NULL DEFAULT \'\',
+                notiz TEXT NOT NULL DEFAULT \'\',
+                erstellt INTEGER NOT NULL
+            )');
+            $pdo->exec('CREATE UNIQUE INDEX mitarbeiter_login ON mitarbeiter (login) WHERE login <> \'\'');
+            // Vertragsstände mit „gültig ab“ (Stunden erhöhen oder senken, Gruppe wechseln): der jüngste Stand bis zum Stichtag gilt.
+            // modus: tarif (Gehalt aus der Tariftabelle) | azubi (Ausbildungsvergütung nach Tarif) | frei (eigenes Monatsgehalt bei den eingetragenen Stunden)
+            // sonder: tarif (Sonderzahlung nach Tarif) | keine | betrag (sonder_cent im Jahr)
+            $pdo->exec('CREATE TABLE vertraege (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE,
+                ab TEXT NOT NULL,
+                stunden REAL NOT NULL,
+                tage INTEGER NOT NULL DEFAULT 5,
+                urlaub INTEGER NOT NULL DEFAULT 0,
+                modus TEXT NOT NULL DEFAULT \'tarif\',
+                gruppe INTEGER NOT NULL DEFAULT 1,
+                gehalt_cent INTEGER NOT NULL DEFAULT 0,
+                zulage_cent INTEGER NOT NULL DEFAULT 0,
+                sonder TEXT NOT NULL DEFAULT \'tarif\',
+                sonder_cent INTEGER NOT NULL DEFAULT 0,
+                minijob INTEGER NOT NULL DEFAULT 0,
+                notiz TEXT NOT NULL DEFAULT \'\',
+                login TEXT NOT NULL DEFAULT \'\',
+                name TEXT NOT NULL DEFAULT \'\',
+                zeit INTEGER NOT NULL DEFAULT 0,
+                UNIQUE (mitarbeiter, ab)
+            )');
+            // Fassungen des Tarifs mit „gültig ab“; daten = JSON (Tarif::pruefen). Frühere Fassungen bleiben für Rückblicke erhalten.
+            $pdo->exec('CREATE TABLE tarife (id INTEGER PRIMARY KEY AUTOINCREMENT, ab TEXT NOT NULL UNIQUE, daten TEXT NOT NULL, zeit INTEGER NOT NULL)');
+            // bereich: fortbildung | unterweisung | nachweis; monate: Auffrischung alle n Monate (0 = einmalig); alle: für jede Person Pflicht
+            $pdo->exec('CREATE TABLE arten (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, bereich TEXT NOT NULL DEFAULT \'fortbildung\', monate INTEGER NOT NULL DEFAULT 0,
+                alle INTEGER NOT NULL DEFAULT 0, hinweis TEXT NOT NULL DEFAULT \'\', aktiv INTEGER NOT NULL DEFAULT 1)');
+            $pdo->exec('CREATE TABLE nachweise (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE,
+                art INTEGER NOT NULL REFERENCES arten(id),
+                datum TEXT NOT NULL,
+                bis TEXT NOT NULL DEFAULT \'\',
+                stunden REAL NOT NULL DEFAULT 0,
+                anbieter TEXT NOT NULL DEFAULT \'\',
+                kosten_cent INTEGER NOT NULL DEFAULT 0,
+                notiz TEXT NOT NULL DEFAULT \'\',
+                login TEXT NOT NULL,
+                name TEXT NOT NULL,
+                zeit INTEGER NOT NULL
+            )');
+            // inhalt und ziele sind mit dem Modulschlüssel verschlüsselt (Gespraeche).
+            $pdo->exec('CREATE TABLE gespraeche (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE,
+                datum TEXT NOT NULL,
+                art TEXT NOT NULL,
+                mit TEXT NOT NULL DEFAULT \'\',
+                inhalt TEXT NOT NULL DEFAULT \'\',
+                ziele TEXT NOT NULL DEFAULT \'\',
+                naechstes TEXT NOT NULL DEFAULT \'\',
+                login TEXT NOT NULL,
+                name TEXT NOT NULL,
+                zeit INTEGER NOT NULL
+            )');
+            $pdo->exec('CREATE TABLE dokumente (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE, kategorie TEXT NOT NULL,
+                titel TEXT NOT NULL, datei TEXT NOT NULL, groesse INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL)');
+            $pdo->exec('CREATE TABLE fristen (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE, titel TEXT NOT NULL, datum TEXT NOT NULL,
+                erledigt INTEGER NOT NULL DEFAULT 0, erledigt_name TEXT NOT NULL DEFAULT \'\', login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL)');
+            // Wer hat wann was an einer Akte geändert (ohne Inhalte wie Gehalt oder Gesprächstext).
+            $pdo->exec('CREATE TABLE verlauf (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL, zeit INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL)');
+            $pdo->exec('CREATE INDEX verlauf_ma ON verlauf (mitarbeiter, zeit)');
+            // Schon per E-Mail gemeldete Fristen (Schlüssel = Art, Person, Datum), damit jede nur einmal gemeldet wird.
+            $pdo->exec('CREATE TABLE gemeldet (schluessel TEXT PRIMARY KEY, zeit INTEGER NOT NULL)');
+            $pdo->exec('CREATE TABLE einstellungen (name TEXT PRIMARY KEY, wert TEXT NOT NULL)');
+            $st = $pdo->prepare('INSERT INTO arten (name, bereich, monate, alle, hinweis) VALUES (?, ?, ?, ?, ?)');
+            foreach (Nachweise::GRUNDAUSSTATTUNG as [$name, $bereich, $monate, $alle, $hinweis]) $st->execute([$name, $bereich, $monate, $alle, $hinweis]);
+            $st = $pdo->prepare('INSERT INTO tarife (ab, daten, zeit) VALUES (?, ?, ?)');
+            foreach (Tarif::FASSUNGEN as $ab => $daten) $st->execute([$ab, json_encode($daten, JSON_UNESCAPED_UNICODE), time()]);
+        }
+        $pdo->exec('PRAGMA user_version = ' . self::VERSION);
+        $pdo->commit();
+    }
+}

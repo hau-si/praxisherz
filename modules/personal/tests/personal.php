@@ -1,0 +1,199 @@
+<?php
+declare(strict_types=1);
+// Modul personal: Fachlogik (Akten, Vertragsstände, Tarif, Sonderzahlung, Rechner, Nachweise, Gespräche, Dokumente, Fristen, E-Mail). Nur erfundene Daten.
+require dirname(__DIR__) . '/src/bootstrap.php';
+require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+use KienzlePersonal\{Dokumente, Fristen, Gespraeche, Nachweise, Personal, Speicher, Tarif};
+
+function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
+$dir = sys_get_temp_dir() . '/personal-test-' . bin2hex(random_bytes(4));
+mkdir("$dir/schluessel", 0700, true);
+register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
+Speicher::$data = "$dir/daten";
+file_put_contents("$dir/schluessel/personal.key", bin2hex(random_bytes(32)));
+$k = new KienzleModul('personal', ['KIENZLE_BENUTZER' => 'erika'], "$dir/verbindungen", "$dir/schluessel");
+Gespraeche::$zu = static fn(string $t): string => $k->verschluesseln($t, 'gespraech');
+Gespraeche::$auf = static fn(string $t): string => $k->entschluesseln($t, 'gespraech');
+$erika = ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel'];
+$alle = ['akte' => true, 'gehalt' => true, 'fortbildungen' => true, 'gespraeche' => true];
+$heute = '2026-12-02';
+
+// Grundausstattung
+check(count(Nachweise::arten()) === count(Nachweise::GRUNDAUSSTATTUNG) && count(Tarif::fassungen()) === 1, 'Arten und Tarif beim ersten Start');
+check(substr(sprintf('%o', fileperms("$dir/daten/personal.db")), -3) === '600', 'Datenbank nur für das Modul lesbar');
+$t = Tarif::gueltig($heute);
+check($t['teiler'] === 167 && (float)$t['wochenstunden'] === 38.5 && count($t['stufen']) === 9 && count($t['tabelle']) === 6, 'Tarif: Aufbau');
+foreach ($t['tabelle'] as $zeile) for ($i = 1; $i < 9; $i++) check($zeile[$i] > $zeile[$i - 1], 'Tarif: Stufen steigen');
+for ($g = 2; $g <= 6; $g++) check($t['tabelle'][(string)$g][0] > $t['tabelle'][(string)($g - 1)][0], 'Tarif: Gruppen steigen');
+
+// Prüfer und Formatierer
+check(Personal::datum('01.02.2015', 'x') === '2015-02-01' && Personal::datum('', 'x') === '' && fehler(fn() => Personal::datum('31.02.2026', 'Datum'), 'gültiges Datum'), 'Datum');
+check(Personal::cent('2.540,00', 'x') === 254000 && Personal::cent('2540.5', 'x') === 254050 && Personal::cent('', 'x') === 0 && fehler(fn() => Personal::cent('abc', 'Betrag'), 'Betrag'), 'Betrag');
+check(Personal::euro(265791) === '2.657,91 €' && Personal::komma(38.5) === '38,5' && Personal::d('2026-12-01') === '01.12.2026', 'Formate');
+
+// Akten
+$logins = ['anna', 'ben', 'erika'];
+$anna = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01',
+    'email' => 'anna@example.org', 'notfall' => 'Max Mustermann, 0151 0000000'], $logins, $erika);
+check(Personal::mitarbeiter($anna)['name'] === 'Anna Muster' && Personal::zumLogin('anna')['id'] === $anna && Personal::zumLogin('ben') === null && Personal::kuerzel(Personal::mitarbeiter($anna)) === 'AM', 'Akte angelegt');
+check(fehler(fn() => Personal::speichern(0, ['vorname' => 'X', 'nachname' => 'Y', 'login' => 'anna'], $logins, $erika), 'schon mit einer anderen Akte'), 'Konto nur einmal verknüpfbar');
+check(fehler(fn() => Personal::speichern(0, ['vorname' => 'X', 'nachname' => 'Y', 'login' => 'fremd'], $logins, $erika), 'gibt es in Praxisherz nicht'), 'nur Konten der Basis');
+check(fehler(fn() => Personal::speichern(0, ['vorname' => '', 'nachname' => 'Y'], $logins, $erika), 'Vorname fehlt'), 'Vorname ist Pflicht');
+check(fehler(fn() => Personal::speichern(0, ['vorname' => 'X', 'nachname' => 'Y', 'eintritt' => '2026-01-01', 'austritt' => '2025-01-01'], $logins, $erika), 'vor dem Eintritt'), 'Austritt nach Eintritt');
+check(fehler(fn() => Personal::speichern(0, ['vorname' => 'X', 'nachname' => 'Y', 'email' => 'keine'], $logins, $erika), 'gültige Adresse'), 'E-Mail geprüft');
+$ben = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'azubi', 'eintritt' => '2026-08-01', 'probezeit_bis' => '2026-12-31'], $logins, $erika);
+$carla = Personal::speichern(0, ['vorname' => 'Carla', 'nachname' => 'Probe', 'art' => 'mfa', 'eintritt' => '2019-01-01', 'austritt' => '2026-06-30', 'berufsjahre_ab' => '2010-08-01'], $logins, $erika);
+check(array_column(Personal::liste(true, $heute), 'name') === ['Ben Beispiel', 'Anna Muster'] && count(Personal::liste(false, $heute)) === 1 && count(Personal::liste(null, $heute)) === 3, 'Liste: aktiv, ausgeschieden, alle');
+Personal::speichern($anna, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01', 'telefon' => '0151 1111111'], $logins, $erika);
+$v = array_column(Personal::verlauf($anna), 'text');
+check(count($v) === 2 && str_contains($v[0], 'Stammdaten geändert') && str_contains($v[0], 'telefon') && !str_contains($v[0], '0151'), 'Verlauf nennt Felder, keine Inhalte');
+
+// Vertragsstände
+check(fehler(fn() => Personal::vertragSpeichern($ben, 0, ['ab' => '2026-08-01', 'stunden' => '38,5', 'modus' => 'tarif'], $erika), 'Beginn der Berufsjahre'), 'Tarifgehalt braucht die Berufsjahre');
+check(fehler(fn() => Personal::vertragSpeichern($anna, 0, ['ab' => '2020-03-01', 'stunden' => '80', 'modus' => 'tarif'], $erika), 'Wochenstunden'), 'Stunden begrenzt');
+check(fehler(fn() => Personal::vertragSpeichern($anna, 0, ['ab' => '2020-03-01', 'stunden' => '30', 'modus' => 'frei'], $erika), 'Monatsgehalt'), 'eigenes Gehalt braucht einen Betrag');
+$v1 = Personal::vertragSpeichern($anna, 0, ['ab' => '2020-03-01', 'stunden' => '20', 'tage' => '3', 'urlaub' => '18', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);
+$v2 = Personal::vertragSpeichern($anna, 0, ['ab' => '2024-01-01', 'stunden' => '30', 'tage' => '4', 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '3', 'sonder' => 'tarif', 'notiz' => 'Aufstockung'], $erika);
+check(fehler(fn() => Personal::vertragSpeichern($anna, 0, ['ab' => '2024-01-01', 'stunden' => '25', 'modus' => 'tarif'], $erika), 'schon einen Stand'), 'ein Stand je Datum');
+check((float)Personal::vertrag($anna, '2023-12-31')['stunden'] === 20.0 && (float)Personal::vertrag($anna, $heute)['stunden'] === 30.0 && Personal::vertrag($anna, '2019-01-01') === null, 'Stand am Stichtag');
+$v3 = Personal::vertragSpeichern($anna, 0, ['ab' => '2027-03-01', 'stunden' => '25', 'tage' => '4', 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '3'], $erika);
+check((float)Personal::vertragKuenftig($anna, $heute)['stunden'] === 25.0 && (float)Personal::vertrag($anna, $heute)['stunden'] === 30.0 && count(Personal::vertraege($anna)) === 3, 'künftiger Stand (Stunden senken)');
+
+// Tarif: Berufsjahr, Stufe, Gehalt
+check(Tarif::berufsjahr('2015-02-01', '2026-01-31') === 11 && Tarif::berufsjahr('2015-02-01', '2026-02-01') === 12 && Tarif::berufsjahr('2015-02-01', '2015-02-01') === 1, 'Berufsjahr');
+check(Tarif::stufe($t, 1) === 0 && Tarif::stufe($t, 4) === 0 && Tarif::stufe($t, 5) === 1 && Tarif::stufe($t, 12) === 2 && Tarif::stufe($t, 13) === 3 && Tarif::stufe($t, 40) === 8, 'Stufe zum Berufsjahr');
+$m = Personal::mitarbeiter($anna, $heute);
+$g = Tarif::gehalt($m, Personal::vertrag($anna, $heute), $heute);
+check($g['berufsjahr'] === 12 && $g['stufe'] === 2 && $g['voll_cent'] === 341099 && $g['monat_cent'] === 265791 && $g['stunde_cent'] === 2043, 'Gehalt TG III, 30 Std., 12. Berufsjahr: ' . json_encode([$g['monat_cent'], $g['stunde_cent']]));
+$n = Tarif::naechsteStufe($m, Personal::vertrag($anna, $heute), $heute);
+check($n !== null && $n['datum'] === '2027-02-01' && $n['mehr_cent'] === 4623, 'nächste Stufe: ' . json_encode($n));
+// Vollzeit: Stundenlohn = 1/167 des Monatsgehalts
+$voll = ['stunden' => 38.5, 'tage' => 5, 'urlaub' => 29, 'modus' => 'tarif', 'gruppe' => 1, 'gehalt_cent' => 0, 'zulage_cent' => 0, 'sonder' => 'tarif', 'sonder_cent' => 0, 'minijob' => 0];
+$gv = Tarif::gehalt(['berufsjahre_ab' => '2026-08-01', 'eintritt' => '2026-08-01'], $voll, $heute);
+check($gv['monat_cent'] === 293959 && $gv['stunde_cent'] === (int)round(293959 / 167), 'Vollzeit, 1. Berufsjahr');
+check(Tarif::naechsteStufe(['berufsjahre_ab' => '1980-01-01', 'eintritt' => '2000-01-01'], $voll, $heute) === null, 'in der letzten Stufe gibt es keine nächste');
+
+// Ausbildung
+Personal::vertragSpeichern($ben, 0, ['ab' => '2026-08-01', 'stunden' => '38,5', 'tage' => '5', 'urlaub' => '29', 'modus' => 'azubi', 'sonder' => 'tarif'], $erika);
+$mb = Personal::mitarbeiter($ben, $heute);
+$gb = Tarif::gehalt($mb, Personal::vertrag($ben, $heute), $heute);
+check($gb['monat_cent'] === 105000 && $gb['stufe_text'] === '1. Ausbildungsjahr', 'Ausbildungsvergütung 1. Jahr');
+$nb = Tarif::naechsteStufe($mb, Personal::vertrag($ben, $heute), $heute);
+check($nb !== null && $nb['datum'] === '2027-08-01' && $nb['mehr_cent'] === 10000, 'nächstes Ausbildungsjahr');
+
+// Sonderzahlung
+$s = Tarif::sonderzahlung($m, 2026);
+check($s['prozent'] === 70 && $s['monate'] === 12 && $s['basis_cent'] === 265791 && $s['cent'] === 186054, 'Sonderzahlung 70 %: ' . json_encode($s));
+$s = Tarif::sonderzahlung($mb, 2026);
+check($s['cent'] === 0 && str_contains($s['grund'], 'Wartezeit'), 'Azubi seit August: Wartezeit nicht erfüllt');
+$s = Tarif::sonderzahlung($mb, 2027);
+check($s['prozent'] === 70 && $s['monate'] === 12 && $s['cent'] > 0, 'im zweiten Jahr 70 %');
+Personal::vertragSpeichern($carla, 0, ['ab' => '2019-01-01', 'stunden' => '38,5', 'modus' => 'tarif', 'gruppe' => '1', 'sonder' => 'tarif'], $erika);
+check(str_contains(Tarif::sonderzahlung(Personal::mitarbeiter($carla), 2026)['grund'], 'nicht beschäftigt'), 'ausgeschieden vor dem 1. Dezember: keine Sonderzahlung');
+$dora = Personal::speichern(0, ['vorname' => 'Dora', 'nachname' => 'Test', 'art' => 'mfa', 'eintritt' => '2026-04-01', 'berufsjahre_ab' => '2026-04-01'], $logins, $erika);
+Personal::vertragSpeichern($dora, 0, ['ab' => '2026-04-01', 'stunden' => '38,5', 'tage' => '5', 'urlaub' => '29', 'modus' => 'tarif', 'gruppe' => '1', 'sonder' => 'tarif'], $erika);
+$s = Tarif::sonderzahlung(Personal::mitarbeiter($dora), 2026);
+check($s['prozent'] === 50 && $s['monate'] === 9 && $s['cent'] === (int)round(293959 * 0.5 * 9 / 12), 'erstes Jahr: 50 %, anteilig 9 von 12 Monaten: ' . json_encode($s));
+$vd = Personal::vertrag($dora, $heute);
+Personal::vertragSpeichern($dora, (int)$vd['id'], ['ab' => '2026-04-01', 'stunden' => '38,5', 'tage' => '5', 'urlaub' => '29', 'modus' => 'frei', 'gehalt' => '3.000,00', 'sonder' => 'betrag', 'sonder_betrag' => '500'], $erika);
+check(Tarif::sonderzahlung(Personal::mitarbeiter($dora), 2026)['cent'] === 50000 && Tarif::gehalt(Personal::mitarbeiter($dora), Personal::vertrag($dora, $heute), $heute)['monat_cent'] === 300000, 'eigenes Gehalt und fester Betrag');
+Personal::vertragSpeichern($dora, (int)$vd['id'], ['ab' => '2026-04-01', 'stunden' => '38,5', 'modus' => 'frei', 'gehalt' => '3000', 'sonder' => 'keine'], $erika);
+check(Tarif::sonderzahlung(Personal::mitarbeiter($dora), 2026)['cent'] === 0, 'keine Sonderzahlung laut Vertrag');
+Personal::loeschen($dora);
+check(Personal::mitarbeiter($dora) === null && Personal::vertraege($dora) === [] && Personal::verlauf($dora) === [], 'Akte gelöscht samt Verträgen und Verlauf');
+
+// Rechner: Stundenlohn mit und ohne Urlaub, Kosten
+$r = Tarif::rechner($m, Personal::vertrag($anna, $heute), $heute);
+$bezahlt = 167 * 12 * 30 / 38.5;
+check(abs($r['bezahlt_std'] - $bezahlt) < 0.01 && $r['stunde_cent'] === (int)round(265791 * 12 / $bezahlt), 'Rechner: je bezahlter Stunde');
+check($r['ohne_urlaub_cent'] === (int)round(265791 * 12 / ($bezahlt - 24 * 30 / 4)) && $r['ohne_urlaub_cent'] > $r['stunde_cent'], 'Rechner: ohne Urlaub teurer');
+check($r['anwesend_cent'] > $r['ohne_urlaub_cent'] && $r['kosten_stunde_cent'] === (int)round($r['kosten_jahr_cent'] / $r['anwesend_std']) && $r['kosten_jahr_cent'] === (int)round((265791 * 12 + 186054) * 1.22), 'Rechner: Kosten mit Arbeitgeberanteil');
+Tarif::einstellungenSpeichern(['feiertage' => '12', 'ag_prozent' => '21,5', 'ag_minijob' => '31']);
+check(Tarif::rechner($m, Personal::vertrag($anna, $heute), $heute)['kosten_jahr_cent'] === (int)round((265791 * 12 + 186054) * 1.215), 'Rechner: eigene Sätze');
+check(fehler(fn() => Tarif::einstellungenSpeichern(['feiertage' => '99', 'ag_prozent' => '22', 'ag_minijob' => '31']), ''), 'Feiertage begrenzt');
+Tarif::einstellungenSpeichern(['feiertage' => '10', 'ag_prozent' => '22', 'ag_minijob' => '31']);
+
+// Neue Fassung des Tarifs: gilt erst ab ihrem Datum, die alte bleibt für Rückblicke
+$neu = ['name' => 'Tarifvertrag MFA', 'stufen' => '1, 5, 9, 13, 17, 21, 25, 29, 33', 'wochenstunden' => '38,5', 'teiler' => '167', 'urlaub' => '29', 'urlaub55' => '31', 'sonder_erstes' => '50', 'sonder_danach' => '70', 'sonder_monate' => '6',
+    'azubi' => ['1.060,50', '1.161,50', '1.262,50'], 't' => []];
+foreach ($t['tabelle'] as $gr => $zeile) foreach ($zeile as $i => $c) $neu['t'][$gr][$i] = number_format(round($c * 1.01) / 100, 2, ',', '.');
+Tarif::speichern('2027-01-01', $neu);
+check(count(Tarif::fassungen()) === 2 && Tarif::gueltig('2026-12-31')['tabelle']['3'][2] === 341099 && Tarif::gueltig('2027-01-01')['tabelle']['3'][2] === (int)round(341099 * 1.01), 'neue Fassung ab 2027');
+check(Tarif::gehalt($m, Personal::vertrag($anna, $heute), $heute)['monat_cent'] === 265791 && Tarif::gehalt($m, Personal::vertrag($anna, '2027-01-15'), '2027-01-15')['monat_cent'] > 265791, 'Gehalt folgt der Fassung');
+check(fehler(fn() => Tarif::speichern('2028-01-01', ['t' => []] + $neu), ''), 'unvollständige Tabelle abgelehnt');
+$f27 = array_values(array_filter(Tarif::fassungen(), fn($f) => $f['ab'] === '2027-01-01'))[0];
+Tarif::loeschen((int)$f27['id']);
+check(count(Tarif::fassungen()) === 1 && fehler(fn() => Tarif::loeschen((int)Tarif::fassungen()[0]['id']), ''), 'Fassung löschbar, die letzte nicht');
+
+// Fortbildungen und Nachweise
+$arten = array_column(Nachweise::arten(), null, 'name');
+$naepa = (int)array_values(array_filter(Nachweise::arten(), fn($a) => str_contains($a['name'], 'NäPA')))[0]['id'];
+$pflicht = array_values(array_filter(Nachweise::arten(), fn($a) => (int)$a['alle'] === 1 && (int)$a['monate'] > 0))[0];
+check(Nachweise::plusMonate('2024-01-31', 1) === '2024-02-29' && Nachweise::plusMonate('2023-11-15', 36) === '2026-11-15', 'Monate addieren');
+Nachweise::eintragen($anna, ['art' => (string)$naepa, 'datum' => '2024-02-10', 'stunden' => '16', 'anbieter' => 'Akademie Beispiel', 'kosten' => '240,00'], $erika);
+$st = array_column(Nachweise::stand($anna), null, 'art');
+check($st[$naepa]['bis'] === '2027-02-10' && !$st[$naepa]['fehlt'] && $st[(int)$pflicht['id']]['fehlt'], 'NäPA: Auffrischung nach 36 Monaten; Pflichtnachweis fehlt');
+Nachweise::eintragen($anna, ['art' => (string)$pflicht['id'], 'datum' => '2025-11-20'], $erika);
+$st = array_column(Nachweise::stand($anna), null, 'art');
+check($st[(int)$pflicht['id']]['bis'] === Nachweise::plusMonate('2025-11-20', (int)$pflicht['monate']) && !$st[(int)$pflicht['id']]['fehlt'], 'Pflichtnachweis eingetragen');
+check(fehler(fn() => Nachweise::eintragen($anna, ['art' => '9999', 'datum' => '2025-01-01'], $erika), '') && fehler(fn() => Nachweise::eintragen($anna, ['art' => (string)$naepa, 'datum' => ''], $erika), 'fehlt'), 'Nachweis geprüft');
+$eigen = Nachweise::artSpeichern(0, ['name' => 'Impfassistenz', 'bereich' => 'fortbildung', 'monate' => '24', 'alle' => '', 'hinweis' => '']);
+check(Nachweise::artLoeschen($eigen) === true && Nachweise::art($eigen) === null && Nachweise::artLoeschen($naepa) === false && (int)Nachweise::art($naepa)['aktiv'] === 0, 'Art ohne Einträge gelöscht, mit Einträgen nur ausgeschaltet');
+Nachweise::artSpeichern($naepa, ['aktiv' => '1'] + Nachweise::art($naepa));
+
+// Gespräche: Inhalt verschlüsselt
+$gid = Gespraeche::speichern($anna, 0, ['datum' => '2026-03-10', 'art' => 'jahr', 'mit' => 'Dr. med. Erika Beispiel', 'inhalt' => 'Geheimer Inhalt: möchte Impfmanagement übernehmen.', 'ziele' => 'Fortbildung bis Herbst', 'naechstes' => '2027-03-10'], $erika);
+$roh = Speicher::pdo()->query('SELECT inhalt, ziele FROM gespraeche')->fetch();
+check(str_starts_with($roh['inhalt'], 'v1:') && !str_contains($roh['inhalt'] . $roh['ziele'], 'Impfmanagement') && !str_contains((string)file_get_contents("$dir/daten/personal.db"), 'Geheimer Inhalt'), 'Gespräch liegt verschlüsselt in der Datenbank');
+check(Gespraeche::gespraech($gid)['inhalt'] === 'Geheimer Inhalt: möchte Impfmanagement übernehmen.' && Gespraeche::liste($anna, false)[0]['inhalt'] === '' && Gespraeche::stand($anna) === ['letztes' => '2026-03-10', 'naechstes' => '2027-03-10'], 'Gespräch lesen; Liste ohne Inhalt');
+check(!str_contains(implode(' ', array_column(Personal::verlauf($anna), 'text')), 'Impfmanagement'), 'Verlauf ohne Gesprächsinhalt');
+check(fehler(fn() => Gespraeche::speichern($anna, 0, ['datum' => '', 'art' => 'jahr'], $erika), 'fehlt'), 'Gespräch braucht ein Datum');
+
+// Dokumente
+$pdf = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n";
+$did = Dokumente::speichern($anna, 'vertrag', 'Arbeitsvertrag 2020.pdf', $pdf, $erika);
+$d = Dokumente::dokument($did);
+check($d['titel'] === 'Arbeitsvertrag 2020' && is_file($d['pfad']) && substr(sprintf('%o', fileperms($d['pfad'])), -3) === '600' && str_starts_with($d['pfad'], "$dir/daten/dokumente/"), 'Dokument abgelegt: ' . json_encode($d['titel']));
+check(fehler(fn() => Dokumente::speichern($anna, 'vertrag', 'x.pdf', '<html>', $erika), 'PDF') && fehler(fn() => Dokumente::speichern($anna, 'gibtsnicht', 'x.pdf', $pdf, $erika), '') && fehler(fn() => Dokumente::speichern(9999, 'vertrag', 'x.pdf', $pdf, $erika), ''), 'nur PDF, bekannte Art, vorhandene Akte');
+$did2 = Dokumente::speichern($carla, 'zeugnis', '../../boese name.pdf', $pdf, $erika);
+check(!str_contains(Dokumente::dokument($did2)['titel'], '/') && Dokumente::dokument($did2)['pfad'] === $d['pfad'], 'Titel bereinigt; gleicher Inhalt liegt nur einmal');
+Dokumente::loeschen($did2, $erika);
+check(is_file($d['pfad']), 'Datei bleibt, solange ein anderes Dokument sie nutzt');
+Dokumente::loeschen($did, $erika);
+check(!is_file($d['pfad']) && Dokumente::liste($anna) === [], 'Datei mit dem letzten Dokument gelöscht');
+
+// Fristen
+$fid = Fristen::anlegen($anna, ['titel' => 'Schlüssel zurückgeben', 'datum' => '2026-12-10'], $erika);
+$f = Fristen::alle($alle, $heute);
+$arten = array_column($f, 'art');
+check(in_array('probezeit', $arten, true) && in_array('stufe', $arten, true) && in_array('vertrag', $arten, true) && in_array('nachweis', $arten, true) && in_array('gespraech', $arten, true) && in_array('eigene', $arten, true) && in_array('fehlt', $arten, true), 'Fristen aller Arten: ' . implode(',', array_unique($arten)));
+check($f === array_values($f) && array_column($f, 'datum') === (function (array $d) { sort($d); return $d; })(array_column($f, 'datum')), 'Fristen nach Datum');
+check(!in_array($carla, array_column($f, 'mitarbeiter'), true), 'Ausgeschiedene ohne Fristen');
+$nurAkte = array_unique(array_column(Fristen::alle(['akte' => true], $heute), 'recht'));
+check($nurAkte === ['akte'] && Fristen::alle([], $heute) === [], 'Fristen nur nach Recht');
+$stufe = array_values(array_filter($f, fn($x) => $x['art'] === 'stufe' && $x['mitarbeiter'] === $anna))[0];
+check($stufe['datum'] === '2027-02-01' && str_contains($stufe['klein'], '46,23') && $stufe['recht'] === 'gehalt', 'Frist „nächste Stufe“ mit Betrag nur für das Recht Gehalt');
+check(count(Fristen::alle($alle, $heute, null, $ben)) > 0 && array_unique(array_column(Fristen::alle($alle, $heute, null, $ben), 'mitarbeiter')) === [$ben], 'Fristen einer Person');
+check(Fristen::wann(0) === 'heute' && str_contains(Fristen::wann(-3), '3') && str_contains(Fristen::wann(10), '10'), 'Wann-Text');
+// Überfällig
+$spaeter = Fristen::alle($alle, '2027-03-01');
+$nw = array_values(array_filter($spaeter, fn($x) => $x['art'] === 'nachweis' && $x['datum'] === '2027-02-10'));
+check($nw && $nw[0]['stufe'] === 'err' && $nw[0]['tage'] < 0, 'abgelaufene Auffrischung ist überfällig');
+
+// E-Mail: jede Frist einmal, ohne Gehalt und ohne Gesprächsinhalt
+check(Fristen::mailAdressen() === [] , 'ohne Adresse keine E-Mail');
+check(fehler(fn() => Fristen::einstellungenSpeichern(['mail_an' => 'keine-adresse'] + Fristen::VORGABEN), ''), 'E-Mail-Adresse geprüft');
+Fristen::einstellungenSpeichern(['mail_an' => 'leitung@example.org, praxis@example.org', 'geburtstage' => '1'] + Fristen::VORGABEN);
+check(Fristen::mailAdressen() === ['leitung@example.org', 'praxis@example.org'], 'Adressen gespeichert');
+$mail = Fristen::mail('Praxis Dr. med. Erika Beispiel', $heute);
+check($mail !== null && str_contains($mail['betreff'], 'Personal') && str_contains($mail['text'], 'Schlüssel zurückgeben') && str_contains($mail['text'], 'Anna Muster') && str_contains($mail['text'], 'Ende der Probezeit'), 'E-Mail mit den nahen Fristen');
+check(!str_contains($mail['text'], '€') && !str_contains($mail['text'], '46,23') && !str_contains($mail['text'], 'Impfmanagement'), 'E-Mail ohne Gehalt und ohne Gesprächsinhalt');
+check(Fristen::mail('Praxis', $heute) === null, 'jede Frist nur einmal');
+Fristen::erledigen($fid, $erika);
+check(!in_array('eigene', array_column(Fristen::alle($alle, $heute), 'art'), true), 'eigene Frist erledigt');
+$fid2 = Fristen::anlegen($ben, ['titel' => 'Berufsschulzeugnis vorlegen', 'datum' => '2026-12-05'], $erika);
+$mail = Fristen::mail('Praxis', $heute);
+check($mail !== null && str_contains($mail['text'], 'Berufsschulzeugnis') && !str_contains($mail['text'], 'Schlüssel zurückgeben'), 'nur die neue Frist wird nachgemeldet');
+check(fehler(fn() => Fristen::anlegen($anna, ['titel' => '', 'datum' => '2026-12-10'], $erika), 'fehlt') && fehler(fn() => Fristen::anlegen(9999, ['titel' => 'x', 'datum' => '2026-12-10'], $erika), ''), 'Frist geprüft');
+echo "personal: Fachlogik in Ordnung\n";

@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.122
+## 0.22.0-beta.123
 
 - **Kontrast:** Grauer Text (`--muted` und die festen Grautöne) ist jetzt `#5c6e69` und erreicht auf Weiß und auf dem Seitenhintergrund mindestens 4,5:1 (vorher teils darunter). Test `test_kontrast_grauer_text`.
 - **Feste Stufen für abgerundete Ecken:** 0, 2, 4, 6, 8, 10, 12, 14, 16 px und 999 px (rund); Zwischenwerte in Basis und Modulen angeglichen. Test `test_radien`.
@@ -8,6 +8,12 @@
   Einträge der Leiste stehen immer linksbündig.
 - Im Browser geprüft (PC und 390 px), nicht auf der VM. Feste Stufen für Farben (Variablen statt Einzelwerten) stehen noch aus.
 - **Bilder und README neu:** Alle Bildschirmfotos in `docs/screenshots` sind mit dem aktuellen Stand neu erzeugt (nur erfundene Daten), dazu das neue Bild „Telefon – Einstellungen“; die Modultabelle im README nennt wieder die aktuellen Versionen, die Szenenliste des Erklärvideos ist ergänzt.
+
+## 0.22.0-beta.122
+
+- **Neues Modul „Personal“** (0.1.0-beta.1) wird mitgeliefert: Personalakte, Vertrag und Gehalt nach Tarif, Fortbildungen, Gespräche, Dokumente und Fristen (Einzelheiten: `modules/personal/RELEASE.md`).
+  Die Basis kennt dafür das Symbol in der Seitenleiste und die Seiten des Moduls in der Suche.
+- Mit Tests und im Browser (lokale Vorschau) geprüft; nicht auf der VM.
 
 ## 0.22.0-beta.121
 

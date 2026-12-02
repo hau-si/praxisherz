@@ -1,0 +1,50 @@
+# Personal – Modul von Praxisherz
+
+Personalakten der Praxis: Vertrag und Gehalt nach Tarif, Fortbildungen und Pflichtnachweise mit Auffrischung, Mitarbeitergespräche, Dokumente und Fristen.
+
+Version 0.1.0-beta.1 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
+
+![personal-team](../../docs/screenshots/personal-team.png)
+
+![personal-fristen](../../docs/screenshots/personal-fristen.png)
+
+![personal-start](../../docs/screenshots/personal-start.png)
+
+## Was es kann
+
+- **Team:** je Person eine Akte mit Stammdaten, Notfallkontakt, Eintritt, Probezeit, Befristung und Austritt.
+- **Vertragsstände mit „gültig ab“:** Wochenstunden, Arbeitstage, Urlaubstage, Tätigkeitsgruppe; Erhöhen und Senken bleibt im Verlauf, künftige Stände lassen sich vorab eintragen.
+- **Gehalt nach Tarif** (Vorgabe: Tarifvertrag für Medizinische Fachangestellte): Berufsjahr, Stufe, Monatsgehalt bei Teilzeit, Datum und Betrag der nächsten Stufe; auch Ausbildungsvergütung oder frei vereinbartes Gehalt.
+- **Rechner:** Stundenlohn mit und ohne Urlaub, je anwesender Stunde, Sonderzahlung (Weihnachtsgeld) nach Tarif, Jahresgehalt, Kosten für die Praxis.
+- **Gehalt und Kosten:** Übersicht über alle Beschäftigten.
+- **Fortbildungen und Nachweise** mit Auffrischung (z. B. NäPA, Strahlenschutz, jährliche Unterweisungen); die Arten sind änderbar.
+- **Mitarbeitergespräche** (Inhalt verschlüsselt gespeichert) und **Dokumente** als PDF.
+- **Fristen** nach Datum, auf Wunsch einmal am Tag per E-Mail an die Praxisleitung; Hinweise auf der Startseite von Praxisherz.
+- **Mein Bereich:** Jede Person sieht den eigenen Vertrag, die eigenen Fortbildungen und was für sie ansteht.
+
+## Was man braucht
+
+- Nichts außer der Basis; für die Erinnerung per E-Mail die E-Mail-Verbindung der Basis (Einrichtung → Verbindungen).
+
+## Einrichten
+
+1. Unter Einrichtung → Module „Personal“ installieren.
+2. Unter Praxis → Benutzer und Gruppen die Rechte vergeben (siehe unten).
+3. Unter Personal → Einstellungen → Tarif die Tabelle einmal mit dem Tarifvertrag Ihrer Ärztekammer vergleichen.
+4. Unter Personal → Team die Akten anlegen, jeweils das Konto in Praxisherz wählen und den ersten Vertragsstand eintragen.
+5. Auf Wunsch unter Einstellungen → Erinnerungen die E-Mail-Adresse der Praxisleitung eintragen.
+
+## Rechte
+
+Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
+
+- **Den eigenen Bereich sehen** (`eigenes`, für die MFA vorgewählt)
+- **Personalakten anlegen und pflegen, Dokumente, Fristen und Erinnerungen** (`akte`)
+- **Verträge, Gehalt, Tarif und Kosten sehen und ändern** (`gehalt`)
+- **Mitarbeitergespräche lesen und eintragen** (`gespraeche`)
+- **Fortbildungen, Unterweisungen und Nachweise aller eintragen** (`fortbildungen`)
+
+## Stand
+
+Erste Fassung (Stufe 1 von 4). Geplant: Zeiterfassung (Stempeln, Pausen, Warnungen nach Arbeitszeitgesetz), Urlaub und Urlaubsplaner, Dienstplan mit den Arbeitsplätzen aus dem Modul Aufgaben.
+Nicht auf der VM geprüft. Die Tarifzahlen sind nicht am Vertragstext geprüft; der Rechner ersetzt nicht die Abrechnung des Lohnbüros.
