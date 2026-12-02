@@ -3,7 +3,7 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 .seitenkopf { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .seitenkopf h1 { margin: 6px 0 0; }
 .start-tools { display: flex; gap: 6px; flex-wrap: wrap; }
-.fx-zahl { display: inline-block; min-width: 19px; height: 19px; padding: 0 6px; border-radius: 10px; background: #e6efec; color: #315f53; font-size: 11px; font-weight: 700; line-height: 19px; text-align: center; }
+.fx-zahl { display: inline-block; min-width: 19px; height: 19px; padding: 0 6px; border-radius: 10px; background: #e6efec; color: #315f53; font-size: 12px; font-weight: 700; line-height: 19px; text-align: center; }
 .fx-zahl.fehler-zahl { background: #c0392b; color: #fff; }
 .fx-dateien, .fx-aktiv { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 4px; }
 .fx-dateien li, .fx-aktiv li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }

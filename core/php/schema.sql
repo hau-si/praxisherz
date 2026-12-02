@@ -160,7 +160,7 @@ CREATE TABLE IF NOT EXISTS arbeitsplatz_auftraege (
 );
 CREATE INDEX IF NOT EXISTS arbeitsplatz_auftraege_platz ON arbeitsplatz_auftraege(platz, abgeholt);
 
--- Anmeldung mit Mitarbeiterkarte (Basis 0.22.0-beta.120, core/php/Karten.php). Kartennummer nur als Prüfwert, kein Kartenschlüssel.
+-- Anmeldung mit Mitarbeiterkarte (Basis 0.22.0-beta.123, core/php/Karten.php). Kartennummer nur als Prüfwert, kein Kartenschlüssel.
 CREATE TABLE IF NOT EXISTS karten (
     id TEXT PRIMARY KEY,                           -- 16 Hex-Zeichen
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

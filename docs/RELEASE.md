@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.120
+## 0.22.0-beta.123
 
 - **Anmelden mit Mitarbeiterkarte** (Wunsch des Nutzers, 02.12.2026; Beschreibung `docs/KARTENANMELDUNG.md`): Karte auf den Leser am PC legen = angemeldet,
   Karte abnehmen = abgemeldet; auf Wunsch sperrt der Agent dabei den Rechner (Windows-Sperrbildschirm). Karten: MIFARE DESFire EV2/EV3; die Karte wird bei jedem
@@ -17,6 +17,23 @@
 - **Nicht mit echter Karte, echtem Leser oder unter Windows geprüft:** Die Tests rechnen gegen eine nachgebaute Karte (`tests/php/karten.php`) und einen
   nachgebauten Leser (`core/client/starter/karte_test.go`). Vor dem Einsatz bitte mit einem Leser und wenigen Karten ausprobieren. Anmeldung in T2med mit der
   Karte ist nur geplant (siehe Beschreibung), nicht gebaut.
+## 0.22.0-beta.122
+
+- **Neues Modul „Personal“** (0.1.0-beta.1) wird mitgeliefert: Personalakte, Vertrag und Gehalt nach Tarif, Fortbildungen, Gespräche, Dokumente und Fristen (Einzelheiten: `modules/personal/RELEASE.md`).
+  Die Basis kennt dafür das Symbol in der Seitenleiste und die Seiten des Moduls in der Suche.
+- Mit Tests und im Browser (lokale Vorschau) geprüft; nicht auf der VM.
+
+## 0.22.0-beta.121
+
+- **Neues Symbol** `vorrat` (Paket) in der gemeinsamen Tabelle, für die Seite „Vorrat“ des Moduls Aufgaben (0.1.0-beta.18).
+- Suche der Seitenleiste findet „Vorrat“ (Notfallkoffer, Medikamente, Ablaufdatum, SSB) im Modul Aufgaben.
+- „Neu in Praxisherz“: Eintrag zu Vorrat, Gruppen und SSB.
+
+## 0.22.0-beta.120
+
+- **Feste Schriftstufen** (Paket 3, A8/B6): Basis und Module nutzen am Bildschirm nur noch 12, 13, 14, 15, 16, 18, 20, 24, 28 und 32 px; Zwischengrößen (12,5 · 13,5 · 17 · 21 …) sind angeglichen,
+  nichts ist mehr kleiner als 12 px (Ausnahme: Beschriftung der Leiste unten am Handy). Test `tests/core/test_schrift.py` hält das fest; Druck- und Etikettenstile sind ausgenommen.
+- Stichproben im Browser (PC und 390 px); nicht auf der VM. Farbkontraste sind noch nicht einzeln nachgemessen.
 
 ## 0.22.0-beta.119
 

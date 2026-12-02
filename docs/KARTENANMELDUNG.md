@@ -1,6 +1,6 @@
 # Anmelden mit Mitarbeiterkarte
 
-Stand: Basis 0.22.0-beta.120, Agent 2.5.0. **Nicht mit echter Karte, echtem Leser oder unter Windows geprüft** (nur mit nachgebauter Karte und
+Stand: Basis 0.22.0-beta.123, Agent 2.5.0. **Nicht mit echter Karte, echtem Leser oder unter Windows geprüft** (nur mit nachgebauter Karte und
 nachgebautem Leser in den Tests).
 
 ## Was es tut

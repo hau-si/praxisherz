@@ -1,5 +1,33 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.86
+
+- Test `tests/hoechstwert.php` vergleicht die Rechnung im Browser nur, wenn Node.js vorhanden ist (die Prüfung im Ubuntu-26.04-Container hat keins). Keine Änderung am Programm.
+
+## 2.3.4-beta.85
+
+- **Neu: Höchstwerte der Laborziffern** (Wunsch des Nutzers). Laborleistungen mit der Kennung H1 bis H4 (z. B. „3562.H1“ Cholesterin) dürfen zusammen höchstens den Höchstwert ihrer Gruppe kosten (GOÄ Abschnitt M, Allgemeine Bestimmung 6: 3541.H = 480 Punkte, 3630.H = 870, 3631.H = 1400, 3633.H = 550). Ist die Summe höher, bleiben die Einzelleistungen auf der Rechnung (mit „Einzeln … €, im Höchstwert enthalten“ und 0,00 €), und die Kasse setzt die Höchstwert-Ziffer mit dem Höchstbetrag dazu. Sie rechnet mit dem niedrigsten Faktor der Gruppe, so wird nie zu viel berechnet. Das gilt in der Auswahl, auf Beleg und Rechnung, im Akteneintrag, in der Übergabe an Signatur und in der Buchhaltung.
+- **GOÄ-Verzeichnis ergänzt:** Die 63 Laborziffern mit H-Kennung und die 4 Höchstwert-Ziffern fehlten bisher (das Einleseprogramm erkannte „3562.H1“ nicht als Nummer). Die Suche findet sie auch ohne Kennung („3562“); vorhandene Einträge sind unverändert.
+- **Neu: Rückfrage bei fehlender Unterschrift** (Wunsch des Nutzers). Ist bei einer gewählten Leistung „Unterschrift erforderlich“ angehakt und aus Signatur noch kein unterschriebenes Dokument eingegangen, fragt die Kasse vor dem Kassieren an der Stelle nach („Ohne Unterschrift kassieren?“). Ohne Bestätigung lehnt auch der Server die Zahlung ab. Als unterschrieben gilt der Besuch, sobald das PDF aus Signatur bei der Kasse ankommt, bei Patienten aus T2med auch eine Unterschrift desselben Patienten aus den letzten 12 Stunden. Datenbank 27.
+- Mit Tests und in der lokalen Vorschau geprüft, **nicht auf der VM** und nicht mit echtem Signatur-Pad. Die Höchstwert-Regel bitte einmal an einer echten Laborrechnung mit der Abrechnungsstelle gegenprüfen.
+
+
+## 2.3.4-beta.84
+
+- **Neu: Buchhaltung** (Wahl des Nutzers: Entwurf C mit den Monatskacheln aus B; Patientennamen standardmäßig aus, einstellbar). Unter Einstellungen → Buchhaltung (nur Admins):
+  - **DATEV-Datei:** am Ersten jedes Monats wird der Vormonat als Buchungsstapel (DATEV-Format EXTF 7.0, Windows-1252) erstellt und als ZIP mit den Rechnungs-PDFs bereitgestellt, auf Wunsch im Netzwerkspeicher abgelegt (Ordner `Buchhaltung/{jahr}`). Konten für SKR03/SKR04 mit Vorschlägen (Karte, bar, Überweisung, Erlöse steuerfrei/7 %/19 %), Berater- und Mandantennummer. Storno als Gegenbuchung. Jede Buchung steht in genau einer Datei; was später dazukommt, geht in einen Nachtrag. Gespeicherte Dateien bleiben unverändert herunterladbar.
+  - **Lexware Office:** jede Zahlung sofort als Beleg (Storno als Gutschrift), Sammelkontakt statt Patientenkontakt, auf Wunsch mit Rechnungs-PDF; bei Störungen bis zu 8 Versuche, Fehler erscheinen als Hinweis. „Erneut senden“ je Monat.
+  - **Monatskacheln** mit dem Stand je Monat (läuft, bereit, übertragen, Nachtrag), Knöpfe „DATEV-Datei jetzt erstellen“ und Herunterladen; Spalte „Buchhaltung“ in den Vorgängen.
+  - Erfasst wird erst ab dem Monat des Einschaltens; Zahlungen im Testmodus gehen nie an Lexware Office.
+  - Rechnungs-PDFs aus T2med bleiben höchstens 100 Tage, solange die Buchhaltung sie noch braucht.
+- Neuer Dienst `kienzle-kasse-buchhaltung.timer` (jede Minute, tut nichts, solange beides aus ist). Datenbank 26.
+- Mit Tests geprüft (auch ZIP und CSV-Aufbau, Lexware mit nachgestellter Schnittstelle). **Nicht geprüft:** Import der Datei in DATEV, echtes Lexware-Office-Konto (die Beschreibung der Schnittstelle war aus der Sitzung nicht erreichbar, der Aufbau folgt dem bekannten Stand), nicht auf der VM. Konten bitte mit der Steuerkanzlei abstimmen.
+
+
+## 2.3.4-beta.83
+
+- Schriftgrößen auf die festen Stufen der Basis gebracht (12, 13, 14, 15, 16, 18, 20, 24, 28 px; nichts mehr unter 12 px). Im Browser stichprobenartig geprüft, nicht auf der VM.
+
 ## 2.3.4-beta.82
 
 - **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM. Zahlungsarten, Zahnrad und Druckhinweis mit gezeichneten Symbolen; Patienten aus T2med tragen die gemeinsame Marke mit rotem Herz und „T2med“.

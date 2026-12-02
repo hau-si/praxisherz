@@ -1,0 +1,11 @@
+# Praxisherz, Modul kasse: jede Minute die Buchhaltung anstoßen (ohne eingeschaltete Buchhaltung endet der Lauf sofort).
+[Unit]
+Description=Praxisherz Modul kasse (Buchhaltung jede Minute)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=60s
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
