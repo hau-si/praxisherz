@@ -98,46 +98,64 @@ final class Anfragen {
     }
 
     /**
-     * Inhalt prüfen und ins Format der Anliegen bringen (wirft bei Unsinn; solche Anfragen werden verworfen). Verlangt Einwilligung,
-     * gültige Namen, ein Geburtsdatum in der Vergangenheit, eine Telefonnummer und höchstens zwei Links (Spam).
+     * Inhalt prüfen und ins Format der Anliegen bringen. Verworfen (Ausnahme) wird nur, was sicher kein echtes Anliegen ist: unbekannte Art,
+     * fehlende Einwilligung, kaputte Zeichen oder mehr als zwei Links (Spam). Fehlerhafte Angaben (Name, Geburtsdatum, Telefon, Medikamente …)
+     * kommen trotzdem im Telefon an, mit dem Feld „pruefen“ (was nicht stimmt); die Eingabe bleibt so, wie sie geschickt wurde (gekürzt).
      */
     public static function pruefen(array $d, int $zeit): array {
         $art = (string)($d['art'] ?? '');
         if (!isset(self::ARTEN[$art])) throw new \InvalidArgumentException('Art');
         if (($d['einwilligung'] ?? false) !== true) throw new \InvalidArgumentException('Einwilligung');
+        $maengel = [];
+        // Text holen; zu lang oder leer (Pflicht) ist ein Mangel, kein Grund zum Verwerfen.
+        $feld = static function (mixed $w, int $max, string $name, bool $pflicht = false, bool $zeilen = false) use (&$maengel): string {
+            $t = self::text($w, 100000, false, $zeilen);
+            if (mb_strlen($t) > $max) { $maengel[] = $name . ' zu lang (gekürzt)'; $t = mb_substr($t, 0, $max); }
+            if ($pflicht && $t === '') $maengel[] = $name . ' fehlt';
+            return $t;
+        };
         $name = '/^[\p{L}][\p{L}\p{M} .\'-]{0,59}$/uD';
-        $vorname = self::text($d['vorname'] ?? '', 60, true);
-        $nachname = self::text($d['nachname'] ?? '', 60, true);
-        if (!preg_match($name, $vorname) || !preg_match($name, $nachname)) throw new \InvalidArgumentException('Name');
-        $geb = \DateTimeImmutable::createFromFormat('!Y-m-d', (string)($d['geburtsdatum'] ?? ''), new \DateTimeZone('Europe/Berlin'));
-        if (!$geb || $geb->format('Y-m-d') !== ($d['geburtsdatum'] ?? '') || (int)$geb->format('Y') < 1900 || $geb->getTimestamp() > $zeit) throw new \InvalidArgumentException('Geburtsdatum');
-        $telefon = self::text($d['telefon'] ?? '', 30, true);
-        if (!preg_match('/^\+?[0-9 ()\/-]{6,30}$/D', $telefon) || strlen((string)preg_replace('/\D/', '', $telefon)) < 6) throw new \InvalidArgumentException('Telefon');
-        $p = ['quelle' => 'homepage', 'vorname' => $vorname, 'nachname' => $nachname, 'geburtsdatum' => $geb->format('d.m.Y'), 'telefon' => $telefon];
+        $vorname = $feld($d['vorname'] ?? '', 60, 'Vorname', true);
+        $nachname = $feld($d['nachname'] ?? '', 60, 'Nachname', true);
+        if ($vorname !== '' && !preg_match($name, $vorname)) $maengel[] = 'Vorname enthält ungewöhnliche Zeichen';
+        if ($nachname !== '' && !preg_match($name, $nachname)) $maengel[] = 'Nachname enthält ungewöhnliche Zeichen';
+        $gebRoh = is_string($d['geburtsdatum'] ?? null) ? mb_substr(trim($d['geburtsdatum']), 0, 20) : '';
+        $geb = \DateTimeImmutable::createFromFormat('!Y-m-d', $gebRoh, new \DateTimeZone('Europe/Berlin'));
+        if ($geb && $geb->format('Y-m-d') === $gebRoh && (int)$geb->format('Y') >= 1900 && $geb->getTimestamp() <= $zeit) {
+            $gebText = $geb->format('d.m.Y');
+        } else {
+            $gebText = (string)preg_replace('/[^0-9.\/ -]/', '', $gebRoh);
+            $maengel[] = $gebRoh === '' ? 'Geburtsdatum fehlt' : 'Geburtsdatum ungültig';
+        }
+        $telefon = $feld($d['telefon'] ?? '', 30, 'Telefonnummer', true);
+        if ($telefon !== '' && (!preg_match('/^\+?[0-9 ()\/-]{6,30}$/D', $telefon) || strlen((string)preg_replace('/\D/', '', $telefon)) < 6)) $maengel[] = 'Telefonnummer ungültig';
+        $p = ['quelle' => 'homepage', 'vorname' => $vorname, 'nachname' => $nachname, 'geburtsdatum' => $gebText, 'telefon' => $telefon];
         if ($art === 'rezept') {
             $zeilen = [];
             foreach (array_slice(is_array($d['medikamente'] ?? null) ? $d['medikamente'] : [], 0, 11) as $m) {
                 if (!is_array($m)) continue;
-                $mn = self::text($m['name'] ?? '', 80);
+                $mn = $feld($m['name'] ?? '', 80, 'Medikament');
                 if ($mn === '') continue;
-                $zusatz = trim(self::text($m['staerke'] ?? '', 30) . ' ' . self::text($m['menge'] ?? '', 30));
+                $zusatz = trim($feld($m['staerke'] ?? '', 30, 'Stärke') . ' ' . $feld($m['menge'] ?? '', 30, 'Menge'));
                 $zeilen[] = $mn . ($zusatz !== '' ? ' – ' . $zusatz : '');
             }
-            if (!$zeilen || count($zeilen) > 10) throw new \InvalidArgumentException('Medikamente');
+            if (!$zeilen) $maengel[] = 'kein Medikament angegeben';
+            if (count($zeilen) > 10) { $maengel[] = 'mehr als 10 Medikamente (gekürzt)'; $zeilen = array_slice($zeilen, 0, 10); }
             $p['medikamente'] = implode("\n", $zeilen);
             $abgabe = (string)($d['abgabe'] ?? '');
-            if (!in_array($abgabe, ['karte', 'abholen'], true)) throw new \InvalidArgumentException('Abgabe');
-            $p['abgabe'] = self::ABGABE[$abgabe];
+            if (!in_array($abgabe, ['karte', 'abholen'], true)) $maengel[] = 'Abgabe nicht gewählt';
+            else $p['abgabe'] = self::ABGABE[$abgabe];
         } elseif ($art === 'ueberweisung') {
-            $p['fachrichtung'] = self::text($d['fachrichtung'] ?? '', 80, true);
-            $p['grund'] = self::text($d['grund'] ?? '', 500, false, true);
+            $p['fachrichtung'] = $feld($d['fachrichtung'] ?? '', 80, 'Fachrichtung', true);
+            $p['grund'] = $feld($d['grund'] ?? '', 500, 'Grund', false, true);
             $abgabe = (string)($d['abgabe'] ?? '');
-            if (!in_array($abgabe, ['abholen', 'post'], true)) throw new \InvalidArgumentException('Abgabe');
-            $p['abgabe'] = self::ABGABE[$abgabe];
+            if (!in_array($abgabe, ['abholen', 'post'], true)) $maengel[] = 'Abgabe nicht gewählt';
+            else $p['abgabe'] = self::ABGABE[$abgabe];
         } else {
-            $p['anliegen'] = self::text($d['nachricht'] ?? '', 1500, true, true);
+            $p['anliegen'] = $feld($d['nachricht'] ?? '', 1500, 'Anliegen', true, true);
         }
         if (preg_match_all('#https?://|www\.#i', implode(' ', $p)) > 2) throw new \InvalidArgumentException('Links');
+        if ($maengel) $p['pruefen'] = 'Bitte prüfen: ' . implode(', ', array_unique($maengel)) . '.';
         $p['_kienzlefon'] = ['erstellt_am' => date('c', $zeit)];
         return ['typ' => self::TYP[$art], 'received_at' => date('c', $zeit), 'payload' => $p];
     }
@@ -223,8 +241,9 @@ final class Anfragen {
                     $vorgang = self::pruefen(self::entschluesseln(is_array($a['paket'] ?? null) ? $a['paket'] : [], $geheim), $zeit);
                     self::anTelefon($vorgang, self::kennung($wpId, $zeit), $telefon);
                     $neu++;
-                } catch (\InvalidArgumentException) {
-                    $verworfen++;        // unlesbar oder unsinnig (Spam): löschen
+                } catch (\InvalidArgumentException $x) {
+                    $verworfen++;        // unlesbar oder sicher kein Anliegen (Spam): löschen, Grund merken (ohne Inhalt)
+                    self::verworfenMerken($x->getMessage(), $zeit);
                 } catch (\Throwable) {
                     continue;            // Austauschordner gerade nicht beschreibbar: liegen lassen, später erneut
                 }
@@ -233,6 +252,22 @@ final class Anfragen {
             }
         }
         return self::festhalten(true, '', $neu, $verworfen);
+    }
+
+    /** Gründe fürs Verwerfen in Alltagssprache (die Ausnahmen tragen nur Kurzwörter, nie Inhalte). */
+    public const VERWORFEN = ['Links' => 'mehr als zwei Links (Spam)', 'Einwilligung' => 'ohne Einwilligung', 'Art' => 'unbekannte Art', 'Zeichenkodierung' => 'unlesbare Zeichen'];
+
+    /** Verworfene Anfrage festhalten: nur Zeit und Grund, höchstens 50 Einträge, 30 Tage. */
+    private static function verworfenMerken(string $grund, int $zeit): void {
+        $l = self::verworfen();
+        $l[] = ['zeit' => $zeit, 'grund' => self::VERWORFEN[$grund] ?? 'nicht lesbar oder beschädigt'];
+        Speicher::setzen('anfrage_verworfen', (string)json_encode(array_slice($l, -50), JSON_UNESCAPED_UNICODE));
+    }
+
+    /** @return list<array{zeit:int,grund:string}> verworfene Anfragen der letzten 30 Tage */
+    public static function verworfen(): array {
+        $l = json_decode(Speicher::wert('anfrage_verworfen'), true);
+        return array_values(array_filter(is_array($l) ? $l : [], static fn($x) => is_array($x) && (int)($x['zeit'] ?? 0) > time() - 30 * 86400 && is_string($x['grund'] ?? null)));
     }
 
     /** Was ansteht, für Seitenleiste und Startseite: nur wenn das Abholen scheitert. */

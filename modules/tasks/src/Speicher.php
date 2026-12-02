@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/tasks';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 3;
+    public const VERSION = 5;
 
     /** Arbeitsplätze und Funktionen beim ersten Start (frei änderbar). */
     public const PLAETZE = ['Empfang', 'Labor', 'Telefon', 'Eingriffsraum'];
@@ -115,6 +115,23 @@ final class Speicher {
                 login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL, erledigt INTEGER NOT NULL DEFAULT 0, erledigt_name TEXT NOT NULL DEFAULT \'\')');
             $pdo->exec('CREATE TABLE dokumente (id INTEGER PRIMARY KEY AUTOINCREMENT, geraet INTEGER NOT NULL REFERENCES geraete(id) ON DELETE CASCADE, titel TEXT NOT NULL,
                 datei TEXT NOT NULL, groesse INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL)');
+        }
+        if ($v < 4) {
+            // Fälligkeit im Zeitraum (Monat/Tag bzw. Wochentag, 0 = letzter) und Vorlauf in Tagen (0 = ab Beginn des Zeitraums), Wunsch des Nutzers 01.12.2026.
+            $pdo->exec('ALTER TABLE aufgaben ADD COLUMN f_monat INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('ALTER TABLE aufgaben ADD COLUMN f_tag INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('ALTER TABLE aufgaben ADD COLUMN vorlauf INTEGER NOT NULL DEFAULT 0');
+        }
+        if ($v < 5) {
+            // Bestellliste (Wahl des Nutzers 01.12.2026: Kacheln zum Melden, Bestellliste je Lieferant). mengen = Standardmengen „1, 2, 5“;
+            // bestellungen: je Artikel höchstens eine offene Zeile (bestellt = 0), Bestelltes bleibt für den Verlauf.
+            $pdo->exec('CREATE TABLE lieferanten (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kundennr TEXT NOT NULL DEFAULT \'\', email TEXT NOT NULL DEFAULT \'\',
+                telefon TEXT NOT NULL DEFAULT \'\', notiz TEXT NOT NULL DEFAULT \'\', aktiv INTEGER NOT NULL DEFAULT 1)');
+            $pdo->exec('CREATE TABLE artikel (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, lieferant INTEGER NOT NULL REFERENCES lieferanten(id), artnr TEXT NOT NULL DEFAULT \'\',
+                einheit TEXT NOT NULL DEFAULT \'Stück\', mehrzahl TEXT NOT NULL DEFAULT \'\', mengen TEXT NOT NULL DEFAULT \'1\', notiz TEXT NOT NULL DEFAULT \'\', aktiv INTEGER NOT NULL DEFAULT 1)');
+            $pdo->exec('CREATE TABLE bestellungen (id INTEGER PRIMARY KEY AUTOINCREMENT, artikel INTEGER NOT NULL REFERENCES artikel(id) ON DELETE CASCADE, menge INTEGER NOT NULL,
+                login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL, bestellt INTEGER NOT NULL DEFAULT 0, bestellt_name TEXT NOT NULL DEFAULT \'\')');
+            $pdo->exec('CREATE UNIQUE INDEX bestellungen_offen ON bestellungen (artikel) WHERE bestellt = 0');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

@@ -93,6 +93,17 @@ class Praxisdrucker(Umgebung):
         with self.assertRaises(self.d.Fehler):
             self.d.set_share('Fremd', ['samba'])
 
+    def test_etikettendrucker(self):
+        self.assertIn('angelegt', self.d.add('zebra', '', '192.0.2.81', []))
+        q = self.cups()['queues']['Etiketten']
+        self.assertEqual(q['uri'], 'socket://192.0.2.81:9100')
+        call = next(c for c in self.cups()['calls'] if c[0] == 'lpadmin' and 'Etiketten' in c)
+        self.assertEqual(call[call.index('-m') + 1], 'raw')
+        self.assertIn('Praxisherz Etikettendrucker', call)
+        self.assertIn('Testseite', self.d.test_page('Etiketten'))
+        job = self.cups()['jobs'][-1]
+        self.assertIn('raw', job['args'])
+
     def test_suche_testseite_fehler(self):
         found = self.d.discover()
         self.assertEqual({f['kind'] for f in found[:3]}, {'tm-m30iii', 'tm-m10', 'office'})

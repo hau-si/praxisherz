@@ -1,5 +1,56 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.15
+
+- Leere Listen zeigen ihren Hinweis im einheitlichen Kasten (braucht Basis 0.22.0-beta.117 für das Aussehen; ältere Basis: wie bisher).
+
+## 0.1.0-beta.14
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.13
+
+- Geräte-Etikett auf dem Etikettendrucker: kürzere Zeile „Wartung MM/JJJJ“; Umbruch und Kürzen übernimmt die Basis (0.22.0-beta.113), damit nichts übereinander gedruckt wird.
+
+## 0.1.0-beta.12
+
+- **Etikettendrucker der Basis** (Wunsch des Nutzers): Ist unter Praxis → Drucker ein Etikettendrucker zugeordnet, druckt „Etikettendrucker“ (Bestellung) bzw. „Etikett drucken“
+  (Geräteakte) direkt dorthin, in der eingestellten Größe (`$k->etikettenDrucken`, Aktionen `etiketten-drucken`, `geraet-etikett`). Ohne Etikettendrucker druckt der Browser;
+  die Seitengröße kommt dann ebenfalls aus der Einstellung (`/tasks/etikett.css`, ersetzt `assets/etikett-rolle.css` mit festen 62 × 29 mm).
+- Mit Tests geprüft; nicht mit einem echten Etikettendrucker.
+
+## 0.1.0-beta.11
+
+- **Rückmeldung zur E-Mail bei Abweichung** (Wunsch des Nutzers): Listen → Benachrichtigung zeigt, ob die letzte E-Mail verschickt wurde, noch wartet oder scheiterte (mit Grund). Scheiterte sie, bekommt die Praxisleitung (Recht „listen“) einen roten Hinweis im Überblick. Braucht Basis 0.22.0-beta.109 (ältere Basis: nichts ändert sich).
+- Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.10
+
+- **Bestellung** (Wunsch des Nutzers; Wahl: Kacheln zum Melden, Bestellliste je Lieferant als Blatt, Suche nach Namensteilen): neuer Knopf „Bestellung“ mit den Reitern
+  Leer melden | Bestellliste | Bestellt | Artikel und Lieferanten.
+  - **Leer melden** (alle mit Zugang): Kachel je Artikel; Antippen setzt die Standardmenge auf die Liste, „+“/„−“ ändern, „Andere Menge“ für eine eigene Menge (0 = von der
+    Liste nehmen). Suchfeld findet Artikel über Namensteile („hand nitr“ findet „Handschuhe Nitril“, auch Artikelnummer und Lieferant), Filter je Lieferant.
+  - **Schutz gegen Doppelbestellung:** Ein Artikel steht höchstens einmal auf der Liste; erneutes Melden zeigt, wer ihn wann gemeldet hat. Wurde er in den letzten 14 Tagen
+    bestellt, fragt Praxisherz nach („vermutlich noch unterwegs“, „Trotzdem melden“).
+  - **QR-Etiketten:** je Artikel, Lieferant oder alle, als A4-Bogen oder für einen Etikettendrucker (ein Etikett je Seite, 62 × 29 mm, Druck über den Browser). Scannen mit dem
+    Handy öffnet nach der Anmeldung die Seite des Artikels; ein Tipp setzt die Standardmenge auf die Liste (mit demselben Schutz).
+  - **Bestellliste** je Lieferant als Blatt mit Praxis, Kundennummer und Datum: Drucken/PDF, Text kopieren, per E-Mail (öffnet das E-Mail-Programm), „Als bestellt abhaken“.
+    Bestelltes steht 180 Tage unter „Bestellt“ und lässt sich wieder auf die Liste nehmen.
+  - **Artikel und Lieferanten:** Lieferant mit Kundennummer, E-Mail, Telefon; Artikel mit Lieferant, Artikelnummer, Einheit (Einzahl/Mehrzahl) und bis zu 5 Standardmengen.
+  - Neues Recht **„Bestellungen aufgeben“** (`bestellen`): Artikel und Lieferanten pflegen, Bestellliste drucken und abhaken. Melden dürfen alle mit dem Recht „abhaken“.
+  - Hinweis „Bestellliste“ für Bestellende auf der Startseite und in der Seitenleiste; Zähler am Knopf „Bestellung“. Datenbank Version 5.
+- Nur mit Tests und Chromium in der lokalen Vorschau geprüft; **nicht auf der VM, nicht mit Handy-Kamera und nicht mit echtem Etikettendrucker.**
+
+## 0.1.0-beta.9
+
+- **Fälligkeit und Anzeige wählbar** (Wunsch des Nutzers): Je Aufgabe lässt sich einstellen, **wann sie fällig ist** – bei wöchentlich der Wochentag,
+  bei monatlich der Tag, bei quartalsweise und halbjährlich der Monat im Zeitraum und der Tag (z. B. „15. im 2. Monat des Quartals“), bei jährlich Monat und Tag –
+  und **ab wann sie erscheint** („Anzeigen ab … Tagen vor der Fälligkeit“, z. B. 7). Ohne Angabe bleibt es wie bisher: sichtbar ab Beginn des Zeitraums, fällig am letzten Tag.
+- Mit Vorlauf kann eine Aufgabe schon im vorigen Zeitraum erscheinen (fällig am 1. Januar, 14 Tage vorher → ab 18. Dezember). Eine nicht abgehakte Aufgabe bleibt nach der
+  Fälligkeit als „überfällig“ stehen, bis der nächste Durchgang erscheint; erst dann zählt sie als versäumt. „Meine Aufgaben“ ordnet nach der Fälligkeit (Heute, Diese Woche, Später).
+- Der Vorlauf ist je Intervall begrenzt (z. B. monatlich höchstens 27 Tage), damit nie zwei Durchgänge gleichzeitig anstehen. Durchgänge, die vor dem Anlegen der Aufgabe fällig waren, erscheinen nicht.
+- Datenbank Version 4 (`aufgaben.f_monat`, `f_tag`, `vorlauf`); bestehende Aufgaben behalten ihr Verhalten. Nur mit Tests und Chromium in der lokalen Vorschau geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.8
 
 - Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.

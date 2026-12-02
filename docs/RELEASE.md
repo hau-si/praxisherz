@@ -1,5 +1,175 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.119
+
+- **Einstellungs-Leiste auch vom Server gebaut:** Die Bereichsleiste links (`.einst-nav`) gibt es jetzt auch als Links mit Zwischenüberschriften (`.einst-gruppe`) und grauem Punkt für „ausgeschaltet“
+  (`.einst-pkt.grau`) – für Module, deren Einstellungen auf mehreren Seiten liegen (Telefon 0.1.0-beta.56).
+- **Drei neue Symbole** in der gemeinsamen Tabelle: `ansage` (Lautsprecher), `musik`, `tasten`.
+- Suche der Seitenleiste: Ziele des Telefons heißen wie die neuen Bereiche.
+- Mit Tests und im Browser (lokale Vorschau) geprüft; nicht auf der VM.
+
+## 0.22.0-beta.118
+
+- **Abo-Rechner mit den Preisen des Lizenzservers:** Die Lizenzprüfung liefert jetzt die Preisangaben des Tarifs mit (Grundpreis, Preis je weiterer Stelle,
+  Nachlass im Jahresabo; Lizenzserver 0.1.0-beta.12). Rechner, Preistext und „Jährlich zahlen – … % günstiger“ auf der Lizenzseite nutzen sie (`Lizenz::tarif`,
+  `Lizenz::preisCent(…, $tarif)`, `kienzle-lizenz` übernimmt das Feld `tarif` geprüft). Ohne Angabe (älterer Lizenzserver) gelten die bisherigen festen Preise.
+- Mit Tests geprüft (auch von Ende zu Ende mit dem echten Lizenzserver); nicht auf der VM.
+
+## 0.22.0-beta.117
+
+- **Einheitlicher Leerzustand** (Paket 3): Hinweise wie „Noch keine …“ stehen überall in demselben ruhigen Kasten (`p.leerstand`); neu `KienzleModul::leer(symbol, text, knopf)` bzw. `Symbole::leer` mit Symbol und Knopf.
+- Mit Tests geprüft, nicht auf der VM.
+
+## 0.22.0-beta.116
+
+- **Einstellungen der Module einheitlich, zweiter Teil:** Das Gerüst `data-einst` versteht jetzt auch Seiten aus Karten (`section.card` mit Überschrift). Fax, Homepage und Fragebogen nutzen es.
+- Mit Tests und im Browser geprüft, nicht auf der VM.
+
+## 0.22.0-beta.115
+
+- **Einheitliche Symbole in Basis und allen Modulen** (Wunsch des Nutzers, Paket 1 der Vereinheitlichung): eine Tabelle `core/php/Symbole.php` mit rund 85 Symbolen, Strichstärke überall 2.
+  Module holen sie mit `KienzleModul::symbol()` (neue Schnittstelle `core_api = "3"`, `core/API`), Skripte mit `Praxisherz.symbol()` bzw. aus `/assets/symbole.svg`. Emoji und Zeichen als Symbol
+  (Karte, Geld, Zahnrad, Herz, Brief, Hörer, Stern) sind durch gezeichnete Symbole ersetzt. Neuer Test `tests/core/test_symbole.py` lehnt eigene Zeichnungen, Emoji und andere Strichstärken in Modulen ab.
+- **Patient aus T2med überall gleich gekennzeichnet** (Wunsch des Nutzers): Marke mit rotem Herz und „T2med“ (`.tag.t2med`, `KienzleModul::t2medMarke()`, `Praxisherz.t2medMarke()`).
+- **Datumsfelder mit Tasten** (Wunsch des Nutzers): h = heute, g = gestern, m = morgen, + und − springen einen Tag; gilt auf allen Seiten der Basis und der Module im Rahmen.
+- **Schließungen: Vertretungspraxen per „Weitere Vertretungspraxis“ ergänzen**, ohne vorher zu speichern; Von und Bis jeder Zeile sind mit dem ganzen Zeitraum vorbelegt und folgen ihm, solange sie niemand von Hand ändert.
+- Letzte Anrede in Du-Form berichtigt (Verbindungen).
+- Mit Tests und im Browser (Chromium) geprüft, nicht auf der VM.
+- **Rückfragen ohne Browser-Fenster** (Paket 2, erster Teil): `data-frage="…?"` an Knopf oder Formular fragt an Ort und Stelle mit ✓/✕ (wie `data-loeschen`, neutrale Farbe); `Praxisherz.meldung(text, ok, bei)` ersetzt `alert()`. Fax, Telefon, QM, Homepage und Signatur nutzen das; die Kasse folgt mit den Geld-Rückfragen.
+- **Ein Zähler- und ein Meldungs-Stil** für Basis und Module (rot = jetzt handeln, grau = zur Kenntnis; grün/rot umrandete Meldungen), deutlicherer Fokusrahmen bei Tastaturbedienung.
+- **Ladezustand am Knopf:** Nach dem Absenden zeigt der Knopf, dass gearbeitet wird, und nimmt keinen zweiten Klick an (`aria-busy`, `data-ohne-warten` schaltet es ab).
+- **Hilfe an Ort und Stelle** (Wahl des Nutzers: Entwurf A): `V::hilfe()` / `KienzleModul::hilfe()` ergeben einen „?“-Knopf, die Erklärung klappt direkt darunter auf. Die bisherigen „i“-Tipps der Basis nutzen ihn; erster Einsatz bei Vertretung (Öffnungszeiten).
+- **Einstellungen der Module einheitlich** (Wahl des Nutzers: Entwurf C): Ein Behälter `data-einst` mit Ausklappzeilen wird zu „Bereiche links mit Zustandspunkt, Inhalt rechts“ (Rot zuerst; am Handy Leiste oben). Erstes Modul: Signatur; die übrigen folgen.
+
+## 0.22.0-beta.114
+
+- **Öffnungszeiten in der Seitenleiste auch auf Modulseiten** (Rückmeldung des Nutzers: Mitarbeiter mit dem Recht sahen den Eintrag nicht): `X-Kienzle-Menue` trägt jetzt die
+  Basis-Rechte (`basis`), `KienzleModul::menue()|rahmen()` geben sie an die Seitenleiste weiter.
+- **Urlaube für alle zum Ansehen** (Wunsch des Nutzers): Wer das Recht „Öffnungszeiten“ nicht hat, sieht unter Praxis den Eintrag „Urlaube“ und die Liste der Urlaube und
+  Schließungen nur lesend (`/verwaltung/zeiten?ansicht=urlaube`, `ZeitenSeite::urlaubeSeite(true)`); alles andere bleibt dem Recht vorbehalten. Eintragen dürfen weiter alle mit dem
+  Recht „Öffnungszeiten“ (bei der MFA vorgewählt). Mit Tests geprüft, nicht auf der VM.
+
+## 0.22.0-beta.113
+
+- **Etiketten (Zebra): kein Text mehr übereinander** (Rückmeldung des Nutzers: Wartungsdatum lag auf dem Geräte-Etikett über anderem Text). Ursache: ZPL druckt Text, der nicht in
+  den Block (`^FB`) passt, über die letzte Zeile. `KienzleEtikett` bricht jetzt selbst um (`umbrechen`: nach Wörtern, lange Wörter mit Trennstrich, Rest mit „…“), jede Zeile mit eigenem
+  `^FO`; QR-Code höchstens 40 % der Breite, Titel höchstens zwei Zeilen, wenn mehrere Zeilen folgen. Mit Tests geprüft (Zeilen untereinander, innerhalb der Etikettenhöhe); nicht am echten Drucker.
+
+## 0.22.0-beta.112
+
+- **Öffnungszeiten neu geordnet** (Wahl des Nutzers: Entwurf A): Reiter Kalender | Urlaube | Regelmäßige Zeiten | Aushang | Einstellungen. Unter „Einstellungen“
+  liegen Feiertage, Bereitschaftsdienst und Vertretungspraxen als Unterreiter (`ZeitenSeite::EINSTELLUNGEN`, `nav.zt-unter`); Adressen bleiben gleich (`?ansicht=feiertage|dienst|praxen`).
+  Symbol `st:zahnrad`, `core.css` v66. Mit Tests geprüft, nicht auf der VM.
+
+## 0.22.0-beta.111
+
+- **Etikettendrucker** (Wunsch des Nutzers, Zebra ZD411): neue Druckerart „Etikettendrucker Zebra (ZPL über Port 9100)“ unter Praxis → Drucker (`drucker.py` Art `zebra`,
+  RAW-Warteschlange, Beschreibung „Praxisherz Etikettendrucker“, Testetikett in ZPL). Unter „Wofür welcher Drucker?“ die Rolle **Etikettendrucker**, die **Etikettengröße**
+  (50 × 25 mm vorgewählt; 38 × 25, 57 × 32, 62 × 29, 76 × 51, 100 × 50, 102 × 76, 102 × 152 mm) und die Auflösung (203/300 dpi), Einstellungen `drucker.etikett`, `drucker.etikett_dpi`.
+- Für Module: `X-Kienzle-Drucker` mit `etikett` und `etikettformat`; `KienzleModul::etikett()` und `etikettenDrucken()` (Klasse `KienzleEtikett`: ZPL mit QR-Code links,
+  Titel und Zeilen rechts, Schriftgrößen nach Etikettenhöhe, Text umbrochen und gekürzt, `^` und `~` entfernt).
+- **Öffnungszeiten:** neuer Reiter **„Urlaube“** (Wunsch des Nutzers) mit allen Urlauben, Fortbildungen, Schließungen und Sonderöffnungen (Art, Zeitraum, stundenweise, Dauer,
+  Vertretung), vergangene eingeklappt; in der Suche der Seitenleiste. `core.css` v65 (`.tabelle-scroll`).
+- Doku `docs/MODUL-SCHNITTSTELLE.md`: Etiketten, „Vom Pad nehmen“ (Fragebogen ↔ Signatur).
+- Mit Tests geprüft; **nicht mit einem echten Zebra-Drucker** (ZPL-Ausgabe nur in Tests geprüft).
+
+## 0.22.0-beta.110
+
+- Doku: Anzeige am Unterschriftenpad über den Austauschordner Fragebogen ↔ Signatur (`docs/MODUL-SCHNITTSTELLE.md`); „Neu in Praxisherz“ für Fragebogen 0.1.0-beta.3
+  (QR-Code direkt auf den Bondrucker, am Pad zeigen, Archiv, eigenes Recht zum Löschen) und Signatur 0.1.0-beta.61.
+
+## 0.22.0-beta.109
+
+- **Fehlgeschlagener Versand fällt auf** (Wunsch des Nutzers: Gmail-Anmeldung lief nach einer Woche ab, und niemand merkte, dass die Module keine E-Mails mehr verschickten):
+  - Der Versanddienst der Module merkt sich je Art (E-Mail, SMS), ob der Versand klappt (`/var/lib/kienzle/nachrichten/stand.json`, ohne Empfänger und Inhalte). Ein Fehlschlag steht sofort beim ersten Versuch rot unter Einrichtung → Verbindungen (Kachel „Fehler“, Grund und seit wann) und als roter Punkt im Einrichtungs-Überblick der Startseite. Der nächste erfolgreiche Versand hebt das auf.
+  - Abgelaufene oder widerrufene Google-Anmeldung („invalid_grant“) wird verständlich erklärt: neu verbinden, und läuft sie nach einer Woche wieder ab, steht die App bei Google noch auf „Test“ (Google Auth Platform → Zielgruppe → „App veröffentlichen“).
+  - Für Module: `KienzleModul::nachrichtMerken|nachrichtGemerkt` (letzte Benachrichtigung eines Zwecks merken und anzeigen). `nachricht()` meldet bei einem Auftrag, der länger als zwei Minuten liegt, dass der Versand gerade scheitert. Regel in `docs/MODUL-SCHNITTSTELLE.md`.
+  - Der Ordner `/var/lib/kienzle/nachrichten` ist jetzt lesbar (0755; der Zähler darin bleibt 0600), die Basis liest nur `stand.json`.
+- Mit Tests geprüft (nachgestellter Versand und Google-Antwort); nicht mit echtem Gmail-Konto.
+
+## 0.22.0-beta.108
+
+- **Lokale Übersetzung ließ sich nicht einrichten** („[Errno 2] No such file or directory: 'runuser'“): Der Dienst `kienzle-uebersetzung-lokal` hat `/usr/sbin`
+  nicht im Suchpfad. Systembefehle (`runuser`, `useradd`, `userdel`, `systemctl`, `apt-get`) laufen jetzt mit vollem Pfad (`_bin`); Fehler eines Befehls stehen mit
+  seiner letzten Meldung auf der Seite. Fehlt `python3-venv`, installiert die Einrichtung es nach.
+- **Deinstallieren** (Wunsch des Nutzers): Knopf „Deinstallieren“ unter Einrichtung → Verbindungen → „Übersetzung auf diesem Server“ in jedem Zustand außer „aus“,
+  auch während oder nach einer gescheiterten Einrichtung. Entfernt Dienst, Programme, Sprachmodelle, Schlüssel und den Systembenutzer `ks-libretranslate`.
+  Ein während des Laufs abgelegter Auftrag wird im selben Lauf erledigt.
+- Mit Tests geprüft; nicht auf Ubuntu 26.04 (Sprachmodelle aus der Testumgebung nicht erreichbar).
+
+## 0.22.0-beta.107
+
+- **Übersetzung auf diesem Server** (Wunsch des Nutzers): Einrichtung → Verbindungen → „Übersetzung auf diesem Server“. LibreTranslate 1.10 (ohne Torch) läuft als Dienst
+  `kienzle-libretranslate` nur auf 127.0.0.1:5005 und nur mit Schlüssel (Kopfzeile `X-Praxisherz-Schluessel`, eigene WSGI-Hülle `core/lib/kienzle/libretranslate_dienst.py`),
+  ohne Netz nach außen (`IPAddressDeny=any`), als Systembenutzer `ks-libretranslate`. Texte verlassen den Server nicht; Module dürfen damit Antworten von Patienten übersetzen.
+- Einrichten wählt die Sprachen (Deutsch und Englisch immer dabei); der Dienst `kienzle-uebersetzung-lokal.service` (angestoßen von `verbindungen.py`, Auftrag in
+  `/var/lib/kienzle/verbindungen/uebersetzung-lokal-auftrag.json`) legt die Python-Umgebung aus `core/lib/kienzle/libretranslate/requirements.lock` (mit Prüfsummen, Python 3.13 und 3.14)
+  an, lädt die Sprachmodelle (Internet) und erzeugt den Schlüssel `/etc/kienzle/libretranslate.key`. Entfernen löscht Programme und Modelle.
+- Neue Verbindung für Module: `uebersetzung_lokal` (Adresse, Schlüssel, Sprachen; `docs/MODULE-TOML.md`).
+- Mit Tests geprüft (Auftrag, Verteilung, Schlüsselprüfung, Paketliste mit Prüfsummen installiert); **echte Übersetzung nicht geprüft** (die Sprachmodelle liegen auf argos-net.com,
+  das aus der Testumgebung gesperrt ist), nicht auf Ubuntu 26.04.
+
+## 0.22.0-beta.106
+
+- **Praxisherz-Agent 2.4.6:** Die geplante Aufgabe startet den Agent zur Sicherheit alle 5 Minuten; läuft er schon (Lebenszeichen in `status.json` jünger als
+  3 Minuten, keine laufende Aktualisierung), endet der zweite Start jetzt still. Bisher stand dann alle 5 Minuten fälschlich „ein anderer Agent läuft noch und gibt
+  nicht frei“ im Protokoll (`AndererAgentLebt`).
+- Selbstaktualisierung: Bricht die Übertragung ab („unexpected EOF“) oder ist sie unvollständig, versucht der Agent es sofort noch zweimal statt erst nach 10 Minuten.
+- Drucker: Scheitert der Anschluss `http://…` mit 0x80070002, fehlt meist das Internetdrucken von Windows; der Agent löscht dann seinen Merker und schaltet es
+  beim nächsten Versuch wieder ein. Die Meldung sagt das.
+- Mit Go-Tests geprüft; **nicht unter Windows**.
+
+## 0.22.0-beta.105
+
+- Neues Modul **Fragebogen** (0.1.0-beta.1) und Briefkasten (`briefkasten/`, 0.1.0-beta.1): Symbol und Suchziele in der Seitenleiste, Eintrag unter „Neu in Praxisherz“.
+  Vorschau für Bildschirmfotos (`scripts/modul-vorschau`). Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.104
+
+- Suche in der Seitenleiste: Aufgaben → Bestellung. „Neu in Praxisherz“: Bestellliste mit QR-Etiketten (Aufgaben 0.1.0-beta.10). Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.103
+
+- „Neu in Praxisherz“: Eintrag zu Fälligkeit und Vorlauf der Aufgaben (Modul Aufgaben 0.1.0-beta.9). Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.102
+
+- **Nicht signierte Versionen mit Warnung zulassen** (Wunsch des Nutzers): Das Erststart-Programm (`iso/holen.py`, fertige VM und Start-ISO) zeigt vor einer nicht
+  signierten Version eine deutliche Warnung und fragt am Bildschirm „Trotzdem installieren? (j/n)“; bei „n“ wird nichts ausgepackt und nach zwei Minuten erneut gefragt.
+  Neue Option `--vorabversion-erlauben`: Der Kanal „stabil“ nimmt, solange es keine Endversion gibt, die neueste Vorabversion (nur zusammen mit `--unsigniert-erlauben`).
+- Die fertige VM startet mit `--kanal stabil --unsigniert-erlauben --vorabversion-erlauben`: Gibt es eine signierte Endversion, wird sie ohne Warnung genommen,
+  sonst die neueste Vorabversion nach Bestätigung. Download-Seite (Lizenzserver 0.1.0-beta.10) nennt das.
+- **Start-ISO wie die VM:** Vorgabe im Startmenü ist jetzt die Endversion aus `main` (Kanal „stabil“), nicht signiert oder ersatzweise die neueste Vorabversion nur
+  nach Warnung und Rückfrage (`kienzle.vorab=1`). Weitere Einträge: nur signierte Endversion, Beta-Vorabversionen. Die Einträge für die Zweige entfallen
+  (holen über den Lizenzserver kennt keine Zweige). Die Updates in der Weboberfläche erlauben nicht signierte Versionen schon bisher in beiden Kanälen (Vorgabe „Ohne Signaturprüfung“).
+- Mit Tests geprüft (Schein-GitHub-Server: Rückgriff, Warnung, Rückfrage; Startzeile der ISO); nicht auf einer echten VM.
+
+## 0.22.0-beta.101
+
+- **Praxisaushang als PDF** (Wunsch des Nutzers, Entwurf B): Praxis → Öffnungszeiten → **Aushang**. Vorlage mit Platzhaltern `{{titel}}`, `{{zeitraum}}`, `{{von}}`, `{{bis}}`,
+  `{{wieder_da}}`, `{{grund}}`, `{{vertretung}}` (Kästen mit Anschrift und Telefon der Vertretungspraxen, je Zeitraum), `{{hinweis}}`, `{{praxis}}`; `#` = Überschrift, `**fett**`;
+  Knöpfe fügen die Platzhalter ein, Vorschau mit der nächsten Schließung. „Große Schrift“ wahlweise. Unten immer der Notfallkasten (112, 116 117). An jeder Schließung
+  „Aushang (PDF)“ und wahlweise ein eigener Text nur für diese Schließung. Eigener kleiner PDF-Schreiber (`core/php/Pdf.php`, Helvetica, ohne fremde Bibliotheken).
+- **Automatischer Druck:** 1 bis 14 **Praxisöffnungstage** vor der Schließung (nur Tage mit Sprechzeiten; Feiertage und andere Schließungen zählen nicht), auf einem
+  gewählten echten Drucker. Dienst `kienzle-aushang.timer` (täglich 07:05 und nach dem Start, als ks-core über `lp`), jede Schließung nur einmal; ändert sich der Zeitraum
+  oder Text, wird neu gedruckt. „Zuletzt automatisch“ zeigt das Ergebnis.
+- **Stundenweise Schließung:** neues Feld „Nur stundenweise geschlossen“ (z. B. `12-18`) bei Urlaub, Fortbildung und Geschlossen. Texte, Ansage und Aushang nennen die
+  Stunden („jeweils von 12:00 bis 18:00 Uhr“), „wieder da“ rechnet mit den verbleibenden Sprechzeiten. Das Paket `zeiten` enthält dazu `stunden` und `offen` (verbleibende
+  Sprechzeiten je Tag); Feiertage bleiben daneben bestehen. Google-Unternehmensprofil: solche Tage als Sonderzeiten mit den verbleibenden Sprechzeiten.
+- Nach dem Update einmal `sudo bash installer/install.sh` (neuer Timer). Nur mit Tests und nachgestelltem `lp` geprüft; **nicht mit echtem Drucker**, nicht auf der VM.
+
+## 0.22.0-beta.100
+
+- **Fertige VM zum Herunterladen** (Wunsch des Nutzers, zusätzlich zur Start-ISO): `vm/bauen.sh` baut aus dem offiziellen Ubuntu-Server-26.04-Cloud-Abbild
+  (Prüfsumme und Signatur geprüft) eine VM mit 50 GB Festplatte als `praxisherz-vm.ova` (VMware, VirtualBox, Proxmox ab 8.2; 4 Kerne, 8 GB vorgegeben) und
+  `praxisherz-vm-hyperv.zip` (VHDX, Hyper-V Generation 2). Darin nur das Erststart-Programm der Start-ISO (`iso/holen.py`), Release-Schlüssel, Adressen des
+  Lizenzservers und `vm/erststart` – kein Geheimnis, nichts Lizenzpflichtiges. Beim ersten Start: Passwort für den Wartungszugang `praxisadmin`
+  (`vm/erststart/konto.py`), Lizenzschlüssel, Installation; Netz per DHCP, Platte wächst mit, eigene Maschinen- und SSH-Kennungen je VM.
+- **Abbilder zum Herunterladen nur aus `main`** (Wunsch des Nutzers): Workflow `vm.yml` (neu, Release „vm-abbild“, auch monatlich) und `iso.yml` laufen nur noch auf `main`.
+  Die VM installiert den Kanal „stabil“; sie funktioniert also erst, wenn es eine signierte Endversion gibt.
+- Geprüft: Tests, Bau hier im Container (ohne Signaturprüfung, weil der Schlüsselserver von hier nicht erreichbar ist) und Start in QEMU (Passwortabfrage,
+  Anmeldung, Netz, Plattengröße). **Nicht** mit VMware, Hyper-V, VirtualBox oder Proxmox und nicht bis zum Ende der Installation (Lizenzserver von hier nicht erreichbar).
+
 ## 0.22.0-beta.99
 
 - **Neue Voraussetzungen** (Angabe des Nutzers): mindestens 2 Kerne, 4 GB Arbeitsspeicher, 50 GB Festplatte; empfohlen 4 Kerne, 8 GB, 200 GB. Der Installer

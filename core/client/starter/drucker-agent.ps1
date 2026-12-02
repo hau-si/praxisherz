@@ -162,6 +162,14 @@ function Antwortet([string]$url) {
     try { Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop | Out-Null; return $true }
     catch { return [bool]$_.Exception.Response }
 }
+# Anschluss „http://…“ scheitert mit 0x80070002 (Datei nicht gefunden), wenn Windows das Internetdrucken nicht (mehr) kennt, z. B. nach
+# einem Funktionsupdate: Merker löschen, damit der nächste Lauf es wieder einschaltet.
+function InternetdruckenPruefen {
+    if ($script:fristFehler -match '0x80070002' -and $script:merker) {
+        Remove-Item $script:merker -ErrorAction SilentlyContinue
+        if ($script:grund -notmatch 'Internetdrucken') { $script:grund += ' (Internetdrucken von Windows fehlt vermutlich; wird beim nächsten Versuch neu eingeschaltet)' }
+    }
+}
 # Drucker anlegen wie install-drucker.ps1: Anschluss (http://…), kurz warten, Drucker mit dem IPP-Klassentreiber; mehrere Versuche.
 function Anlegen($d, [int]$Versuche = 2) {
     for ($i = 1; $i -le $Versuche -and !(Get-Printer -Name $d.name -ErrorAction SilentlyContinue); $i++) {
@@ -169,6 +177,7 @@ function Anlegen($d, [int]$Versuche = 2) {
         if (!(Get-PrinterPort -Name $d.url -ErrorAction SilentlyContinue)) {
             MitFrist { param($u) Add-PrinterPort -Name $u -ErrorAction Stop } @($d.url) | Out-Null
             if ($script:fristFehler -and !$script:grund) { $script:grund = 'Anschluss: ' + $script:fristFehler }
+            InternetdruckenPruefen
             Start-Sleep 3
         }
         MitFrist { param($n, $u) Add-Printer -Name $n -DriverName 'Microsoft IPP Class Driver' -PortName $u -ErrorAction Stop } @($d.name, $d.url) -Sekunden 40 | Out-Null
@@ -181,7 +190,8 @@ $todo = @($list | Where-Object { $p = Get-Printer -Name $_.name -ErrorAction Sil
 $ok = $list.Count - $todo.Count
 if ($todo.Count) {
     # Internetdrucken nur einmal einschalten (DISM dauert als Systemdienst oft Minuten); danach merkt sich der Agent das.
-    $merker = Join-Path (Split-Path -Parent $Liste) 'internetdrucken.ok'
+    $script:merker = Join-Path (Split-Path -Parent $Liste) 'internetdrucken.ok'
+    $merker = $script:merker
     if (!(Test-Path $merker)) {
         $f = MitFrist { Enable-WindowsOptionalFeature -Online -FeatureName Printing-Foundation-InternetPrinting-Client -NoRestart -ErrorAction Stop } -Sekunden 100
         if ($f -and $f.RestartNeeded) { Write-Output 'Drucker: Windows muss einmal neu gestartet werden (Internetdrucken eingeschaltet)'; exit 1 }
@@ -196,6 +206,7 @@ foreach ($d in $todo) {
     if (!(Get-PrinterPort -Name $d.url -ErrorAction SilentlyContinue)) {
         MitFrist { param($u) Add-PrinterPort -Name $u -ErrorAction Stop } @($d.url) | Out-Null
         if ($script:fristFehler -and !$grund) { $grund = 'Anschluss: ' + $script:fristFehler }
+        InternetdruckenPruefen
         Start-Sleep 3
     }
     $p = Get-Printer -Name $d.name -ErrorAction SilentlyContinue

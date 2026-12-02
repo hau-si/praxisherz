@@ -1,0 +1,30 @@
+# Praxisherz, Modul fragebogen: Einladungen in den Briefkasten legen, ausgefüllte Fragebögen (verschlüsselt) abholen.
+[Unit]
+Description=Praxisherz Modul fragebogen (Briefkasten abgleichen)
+
+[Service]
+Type=oneshot
+User=ks-fragebogen
+Environment=KIENZLE_DATEN=/var/lib/kienzle/fragebogen
+ExecStart=/usr/bin/php /opt/kienzle/fragebogen/current/lib/haken.php abgleich
+TimeoutStartSec=55
+UMask=0077
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/kienzle/fragebogen

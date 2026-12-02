@@ -1,0 +1,11 @@
+# Praxisherz, Modul fragebogen: jede Minute mit dem Briefkasten abgleichen (ohne verbundenen Briefkasten endet der Lauf sofort).
+[Unit]
+Description=Praxisherz Modul fragebogen (Briefkasten jede Minute abgleichen)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=60s
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

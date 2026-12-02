@@ -1,8 +1,4 @@
-// Modul Telefon: Rückfrage vor Löschen und anderen folgenreichen Knöpfen (Formular mit data-confirm).
-document.addEventListener('submit', (e) => {
-  const f = e.target.closest('form[data-confirm]');
-  if (f && !window.confirm(f.getAttribute('data-confirm'))) e.preventDefault();
-});
+// Modul Telefon. Rückfragen vor folgenreichen Knöpfen stellt core.js (data-frage am Formular, data-loeschen am Knopf).
 // Eigene Wartemusik: Datei roh per fetch senden (Module haben keine Formular-Uploads), danach Seite neu laden.
 (() => {
   const los = document.getElementById('wm-los');
@@ -64,10 +60,13 @@ document.addEventListener('click', (e) => {
   const von = knopf.getAttribute('data-zeiten-von');
   const form = knopf.closest('form');
   let n = 0;
+  // Die Öffnungszeiten stehen seit dem Sprachablauf-Diagramm in einem anderen Bereich: Die Werte bringt der Knopf selbst mit.
+  let werte = {};
+  try { werte = JSON.parse(knopf.getAttribute('data-zeiten-werte') || '{}') || {}; } catch (err) { werte = {}; }
   form.querySelectorAll('input[name^="zeit["]').forEach((feld) => {
     const tag = feld.name.replace(/^zeit\[[^\]]*\]\[/, '').replace(/\]$/, '');
     const quelle = document.querySelector('input[name="zeit[' + von + '][' + tag + ']"]');
-    if (quelle) { feld.value = quelle.value; n++; }
+    if (quelle) { feld.value = quelle.value; n++; } else if (typeof werte[tag] === 'string') { feld.value = werte[tag]; n++; }
   });
   const status = form.querySelector('[data-zeiten-status]');
   if (status) status.textContent = n ? 'Übernommen – bitte unten auf „Speichern“ drücken.' : 'Keine Öffnungszeiten gefunden.';
@@ -124,7 +123,7 @@ document.addEventListener('click', (e) => {
         const t = document.createElement('div'); t.className = 'tf-treffer-tel';
         p.telefone.forEach((tel) => {
           const k = document.createElement(box.dataset.waehlen ? 'button' : 'span');
-          if (box.dataset.waehlen) { k.type = 'button'; k.className = 'link tf-tel-waehlen'; k.dataset.nummer = tel; k.title = 'Anrufen (Ihr Telefon klingelt zuerst)'; k.textContent = '📞 ' + tel; } else { k.textContent = tel; }
+          if (box.dataset.waehlen) { k.type = 'button'; k.className = 'link tf-tel-waehlen'; k.dataset.nummer = tel; k.title = 'Anrufen (Ihr Telefon klingelt zuerst)'; k.textContent = ' ' + tel; if (window.Praxisherz && window.Praxisherz.symbol) k.insertBefore(window.Praxisherz.symbol('telefon'), k.firstChild); } else { k.textContent = tel; }
           t.appendChild(k);
         });
         n.appendChild(t);
@@ -229,4 +228,12 @@ document.addEventListener('click', (e) => {
     zuletzt.focus();
     zuletzt.selectionStart = zuletzt.selectionEnd = a + p.length;
   }));
+})();
+
+// Einstellungen: Frühere Links mit Anker (…/einstellungen#leitungen) führen in den passenden Bereich der Leiste links.
+(() => {
+  const anker = location.hash.slice(1);
+  if (!anker || !/^[a-z0-9-]+$/.test(anker)) return;
+  const ziel = document.querySelector('.tf-einst .einst-nav a[data-b="' + anker + '"]');
+  if (ziel && !ziel.classList.contains('an') && ziel.pathname === location.pathname) location.replace(ziel.href);
 })();

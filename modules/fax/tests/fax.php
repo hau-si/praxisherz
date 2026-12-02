@@ -305,6 +305,17 @@ $mail = json_decode((string)file_get_contents($mails[0]), true);
 check(count($mails) === 1 && $mail['art'] === 'mail' && $mail['an'] === ['empfang@example.org', 'mfa@example.org'] && $mail['betreff'] === 'Neues Fax eingegangen'
     && str_contains($mail['text'], 'Ein neues Fax ist eingegangen (2 Seiten).') && !str_contains($mail['text'], '1234500'), 'Benachrichtigung ohne Absender');
 check(Fax::eingangMelden($km) === 0, 'nur einmal gemeldet');
+// Rückmeldung: wartet, verschickt oder (z. B. abgelaufene Google-Anmeldung) nicht verschickt – sichtbar in den Einstellungen und als roter Hinweis
+$job = basename($mails[0], '.json');
+check(Fax::meldenStand($km)['stand'] === 'wartet' && str_contains(Ansicht::meldenZeile(Fax::meldenStand($km)), 'Wird verschickt'), 'Benachrichtigung wartet');
+unlink($mails[0]);
+file_put_contents("$dir/nachrichten/$job.ergebnis", json_encode(['stand' => 'fehler', 'meldung' => 'Die Anmeldung bei Google ist abgelaufen.', 'zeit' => time()]));
+check(str_contains(Ansicht::meldenZeile(Fax::meldenStand($km)), 'nicht verschickt: Die Anmeldung bei Google ist abgelaufen.'), 'Fehlschlag in den Einstellungen');
+$rot = array_values(array_filter(Fax::hinweise(['admin' => true], '/fax', $km), fn($x) => $x['titel'] === 'E-Mail bei Faxeingang nicht verschickt'));
+check(count($rot) === 1 && $rot[0]['stufe'] === 'err' && $rot[0]['link'] === '/fax/einstellungen', 'roter Hinweis für Admins');
+check(!array_filter(Fax::hinweise(['admin' => false, 'eingang' => true], '/fax', $km), fn($x) => $x['marke'] === 'Fehler' && str_starts_with($x['titel'], 'E-Mail')), 'nicht für alle');
+file_put_contents("$dir/nachrichten/$job.ergebnis", json_encode(['stand' => 'gesendet', 'meldung' => 'E-Mail verschickt.', 'zeit' => time()]));
+check(str_contains(Ansicht::meldenZeile(Fax::meldenStand($km)), 'verschickt.') && !array_filter(Fax::hinweise(['admin' => true], '/fax', $km), fn($x) => $x['marke'] === 'Fehler'), 'nach Erfolg kein Hinweis');
 Fax::benachrichtigungSpeichern(['mail_eingang' => '']);
 check(Fax::einstellungen()['mail_eingang'] === [], 'Benachrichtigung aus');
 $r = Fax::pflege($km);
@@ -437,7 +448,7 @@ $html = Ansicht::seite('/', $basis + ['kontakte' => Fax::kontakte(), 'aktive' =>
 check(str_contains($html, 'Überweisung Max Mustermann') && str_contains($html, 'Fehler &lt;i&gt;') && str_contains($html, 'empfaenger[4][nummer]') && !str_contains($html, 'href="/fax/einstellungen"'), 'Senden-Seite');
 check(substr_count($html, '<form') === substr_count($html, '</form>'), 'Formulare geschlossen');
 check(substr_count($html, 'name="auswahl[]"') >= 2 && substr_count($html, ' checked><span class="fx-nr" aria-hidden="true">1</span>') === 1, 'neuestes Dokument vorgewählt');
-check(str_contains($html, '★ Labor Beispiel') && str_contains($html, '⟲ Klinik') && str_contains($html, '/fax/vorschau?dok='), 'Favoriten, Zuletzt, Vorschau');
+check(preg_match('#<svg class="ico"[^>]*>.*?</svg> Labor Beispiel#', $html) === 1 && preg_match('#</svg> Klinik#', $html) === 1 && !str_contains($html, '★') && str_contains($html, '/fax/vorschau?dok='), 'Favoriten, Zuletzt, Vorschau');
 check(substr_count($html, 'class="fx-empfaenger">') === 1 && substr_count($html, 'class="fx-empfaenger" hidden data-weitere') === 4, 'ein Empfänger, weitere über +');
 $html = Ansicht::seite('/eingang', $basis + ['eingang' => Fax::eingang()]);
 check(!Fax::eingang() || str_contains($html, 'data-vorschau="/fax/vorschau?art=eingang&amp;datei='), 'Eingang mit Vorschau beim Überfahren');

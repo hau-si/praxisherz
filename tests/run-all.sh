@@ -20,6 +20,10 @@ step 'Installations-ISO (iso/)'
 for t in iso/tests/test_*.py; do python3 -B "$t"; done
 bash -n iso/bauen.sh
 
+step 'Fertige VM (vm/)'
+python3 -B vm/tests/test_vm.py
+bash -n vm/bauen.sh
+
 step 'Python: Syntax und Stil'
 python_bins=(core/bin/kienzle-module core/bin/kienzle-modul-pruefen core/bin/kienzle-zertifikat core/bin/kienzle-web core/bin/kienzle-firewall core/bin/kienzle-update core/bin/kienzle-lizenz core/bin/kienzle-verbindungen core/bin/kienzle-ablage core/bin/kienzle-sicherung core/bin/kienzle-ueberblick core/bin/kienzle-drucker core/bin/kienzle-servername scripts/release-bauen scripts/release-signieren)
 python3 -B -m py_compile core/lib/kienzle/*.py "${python_bins[@]}" tests/core/*.py tests/integration/*.py
@@ -30,7 +34,7 @@ else
 fi
 
 step 'PHP: Syntax'
-for f in core/php/*.php core/php/modul/*.php core/public/*.php lizenzserver/*.php lizenzserver/src/*.php lizenzserver/public/*.php lizenzserver/tests/*.php core/bin/kienzle-admin core/bin/kienzle-tresor tests/php/*.php \
+for f in core/php/*.php core/php/modul/*.php core/public/*.php lizenzserver/*.php lizenzserver/src/*.php lizenzserver/public/*.php lizenzserver/download/*.php lizenzserver/tests/*.php briefkasten/src/*.php briefkasten/public/*.php briefkasten/tests/*.php core/bin/kienzle-admin core/bin/kienzle-tresor core/bin/kienzle-aushang tests/php/*.php \
          modules/*/src/*.php modules/*/seiten/*.php modules/*/public/*.php modules/*/tests/*.php modules/*/lib/*.php; do
   [ -f "$f" ] || continue
   php -l "$f" >/dev/null || { php -l "$f"; exit 1; }
@@ -53,16 +57,18 @@ python3 -B -m unittest discover -s tests/core
 
 if command -v node >/dev/null; then
   step 'JavaScript: Syntax'
-  for f in core/public/assets/core.js modules/*/public/assets/*.js; do node --check "$f"; done
+  for f in core/public/assets/core.js modules/*/public/assets/*.js briefkasten/public/*.js; do node --check "$f"; done
   echo 'in Ordnung'
 fi
 
 step 'PHP: Basis (tests/php)'
-for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/zeiten.php; do echo "-- $t"; php "$t"; done
+for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/zeiten.php tests/php/aushang.php; do echo "-- $t"; php "$t"; done
 
 step 'Lizenzserver (lizenzserver/tests)'
 php lizenzserver/tests/lizenzserver.php
 php lizenzserver/tests/download.php
+php lizenzserver/tests/stripe.php
+php lizenzserver/tests/verwaltung.php
 grep -Eq "^## $(cat lizenzserver/VERSION)\$" lizenzserver/RELEASE.md || { echo 'lizenzserver/RELEASE.md: Abschnitt für die Version fehlt'; exit 1; }
 
 step 'Modul Kasse (modules/kasse/tests)'
@@ -116,8 +122,19 @@ php modules/qm/tests/seiten.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/qm/module.toml | head -1)" modules/qm/VERSION || { echo 'modules/qm/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/qm/bin/*; do sh -n "$h"; done
 
+step 'Briefkasten (briefkasten/tests)'
+php briefkasten/tests/briefkasten.php
+grep -Eq "^## $(cat briefkasten/VERSION)\$" briefkasten/RELEASE.md || { echo 'briefkasten/RELEASE.md: Abschnitt für die Version fehlt'; exit 1; }
+
+step 'Modul Fragebogen (modules/fragebogen/tests)'
+if command -v node >/dev/null; then php modules/fragebogen/tests/fragebogen.php; else echo 'node fehlt – Test mit Verschlüsselung im Browser übersprungen.'; fi
+php modules/fragebogen/tests/seiten.php
+grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/fragebogen/module.toml | head -1)" modules/fragebogen/VERSION || { echo 'modules/fragebogen/VERSION passt nicht zu module.toml'; exit 1; }
+for h in modules/fragebogen/bin/*; do sh -n "$h"; done
+
 step 'Modul Tasks (modules/tasks/tests)'
 php modules/tasks/tests/tasks.php
+php modules/tasks/tests/bestellung.php
 php modules/tasks/tests/seiten.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/tasks/module.toml | head -1)" modules/tasks/VERSION || { echo 'modules/tasks/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/tasks/bin/*; do sh -n "$h"; done

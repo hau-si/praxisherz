@@ -302,23 +302,31 @@ document.addEventListener('change', function (e) {
 
 // Löschen doppelt absichern (Entwurf A, 28.11.2026): Ein Knopf mit data-loeschen="Frage" fragt beim ersten Klick an der Stelle nach
 // („Wirklich löschen?“ mit ✓ und ✕). Erst ✓ löst den ursprünglichen Klick aus – für Formulare wie für Knöpfe mit eigenem Skript.
+// Andere folgenreiche Knöpfe: data-frage="Frage?" am Knopf oder am Formular (neutrale Farbe). Kein window.confirm.
 (function () {
   'use strict';
   var SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
   function schliessen(frage) { var k = frage && frage.previousElementSibling; if (k) k.hidden = false; if (frage) frage.remove(); }
   document.addEventListener('click', function (e) {
-    var knopf = e.target.closest ? e.target.closest('[data-loeschen]') : null;
+    var knopf = e.target.closest ? e.target.closest('[data-loeschen], [data-frage]:not(form)') : null;
+    // Rückfrage am Formular (data-frage am <form>): gilt für dessen Absendeknöpfe.
+    if (!knopf && e.target.closest) {
+      var absenden = e.target.closest('button, input[type="submit"]');
+      if (absenden && absenden.form && absenden.form.hasAttribute('data-frage') && (absenden.type || 'submit') === 'submit') knopf = absenden;
+    }
     if (!knopf || knopf.disabled) return;
+    var rot = knopf.hasAttribute('data-loeschen');
+    var wortlaut = rot ? knopf.getAttribute('data-loeschen') : (knopf.getAttribute('data-frage') || (knopf.form && knopf.form.getAttribute('data-frage')));
     if (knopf.getAttribute('data-ok') === '1') { knopf.removeAttribute('data-ok'); return; }   // bestätigt: Klick durchlassen
     e.preventDefault();
     e.stopImmediatePropagation();
     var frage = document.createElement('span');
-    frage.className = 'loeschen-frage';
+    frage.className = rot ? 'loeschen-frage' : 'loeschen-frage frage';
     frage.setAttribute('role', 'group');
     var text = document.createElement('span');
-    text.textContent = knopf.getAttribute('data-loeschen') || 'Wirklich löschen?';
+    text.textContent = wortlaut || (rot ? 'Wirklich löschen?' : 'Wirklich ausführen?');
     var ja = document.createElement('button');
-    ja.type = 'button'; ja.className = 'ib rot'; ja.title = 'Ja, löschen'; ja.setAttribute('aria-label', 'Ja, löschen');
+    ja.type = 'button'; ja.className = rot ? 'ib rot' : 'ib haupt'; ja.title = rot ? 'Ja, löschen' : 'Ja'; ja.setAttribute('aria-label', ja.title);
     ja.innerHTML = SVG + '<path d="M5 12l5 5 9-10"/></svg>';
     var nein = document.createElement('button');
     nein.type = 'button'; nein.className = 'ib'; nein.title = 'Abbrechen'; nein.setAttribute('aria-label', 'Abbrechen');
@@ -878,5 +886,217 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   // Sprung von der Kachel „Stellen ändern“: den Rechner aufklappen.
   document.querySelectorAll('a[href="#abo-stellen"]').forEach(function (a) {
     a.addEventListener('click', function () { var d = document.getElementById('abo-stellen'); if (d) d.open = true; });
+  });
+})();
+
+// Platzhalter-Knöpfe (Praxis → Öffnungszeiten → Aushang): {{…}} an der Schreibmarke ins zuletzt benutzte Textfeld einsetzen.
+(function () {
+  var ziel = document.querySelector('textarea[data-platzhalter-ziel]');
+  document.querySelectorAll('textarea[data-platzhalter-ziel]').forEach(function (t) { t.addEventListener('focus', function () { ziel = t; }); });
+  document.querySelectorAll('[data-einfuegen]').forEach(function (k) {
+    k.addEventListener('click', function () {
+      if (!ziel) return;
+      var p = k.getAttribute('data-einfuegen'), a = ziel.selectionStart, b = ziel.selectionEnd;
+      if (typeof a !== 'number') { a = b = ziel.value.length; }
+      ziel.value = ziel.value.slice(0, a) + p + ziel.value.slice(b);
+      ziel.focus();
+      ziel.selectionStart = ziel.selectionEnd = a + p.length;
+    });
+  });
+})();
+
+// Gemeinsame Symbole und die Marke „T2med“ für Skripte der Module (gleiche Zeichnungen wie core/php/Symbole.php, aus /assets/symbole.svg).
+(function () {
+  'use strict';
+  var NS = 'http://www.w3.org/2000/svg';
+  window.Praxisherz = window.Praxisherz || {};
+  /** <svg class="ico"> mit dem Symbol; name nur Kleinbuchstaben, Ziffern und Bindestrich. */
+  window.Praxisherz.symbol = function (name, klasse) {
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', klasse || 'ico');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    var use = document.createElementNS(NS, 'use');
+    use.setAttribute('href', '/assets/symbole.svg#' + String(name).replace(/[^a-z0-9-]/g, ''));
+    svg.appendChild(use);
+    return svg;
+  };
+  /** Marke „T2med“ mit rotem Herz: Patient per FHIR aus T2med übergeben. */
+  // Meldung an Ort und Stelle statt window.alert: Praxisherz.meldung('Text', false, knopf). ok = true: grün, verschwindet nach 6 s.
+  window.Praxisherz.meldung = function (text, ok, bei) {
+    var alt = document.querySelector('p[data-ph-meldung]'); if (alt) alt.remove();
+    var m = document.createElement('p');
+    m.className = ok ? 'notice' : 'error'; m.setAttribute('role', ok ? 'status' : 'alert'); m.setAttribute('data-ph-meldung', '1');
+    m.textContent = String(text);
+    var ziel = bei && bei.closest ? (bei.closest('form, .card, section') || bei) : null;
+    if (ziel && ziel.parentNode) ziel.insertAdjacentElement(ziel === bei ? 'afterend' : 'beforeend', m);
+    else { var main = document.querySelector('main') || document.body; main.insertBefore(m, main.firstChild); }
+    if (m.scrollIntoView) m.scrollIntoView({ block: 'nearest' });
+    if (ok) setTimeout(function () { m.remove(); }, 6000);
+    return m;
+  };
+  window.Praxisherz.t2medMarke = function (titel) {
+    var m = document.createElement('span');
+    m.className = 'tag t2med';
+    m.title = titel || 'Patient aus T2med übergeben';
+    m.appendChild(window.Praxisherz.symbol('herz-voll'));
+    m.appendChild(document.createTextNode('T2med'));
+    return m;
+  };
+})();
+
+// Datumsfelder überall (Wunsch des Nutzers, 02.12.2026): h = heute, g = gestern, m = morgen; + und − springen einen Tag weiter bzw. zurück.
+// Gilt für alle <input type="date"> in Basis und Modulen (Module im Rahmen laden core.js); ohne Wert zählen + und − ab heute.
+(function () {
+  'use strict';
+  function iso(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function tag(verschiebung, ab) {
+    var d = ab ? new Date(ab + 'T12:00:00') : new Date();
+    if (isNaN(d.getTime())) d = new Date();
+    d.setDate(d.getDate() + verschiebung);
+    return iso(d);
+  }
+  document.addEventListener('keydown', function (e) {
+    var f = e.target;
+    if (!f || f.tagName !== 'INPUT' || f.type !== 'date' || f.readOnly || f.disabled || e.ctrlKey || e.metaKey || e.altKey) return;
+    var t = e.key.toLowerCase(), neu = null;
+    if (t === 'h') neu = tag(0);
+    else if (t === 'g') neu = tag(-1);
+    else if (t === 'm') neu = tag(1);
+    else if (t === '+') neu = tag(1, f.value);
+    else if (t === '-') neu = tag(-1, f.value);
+    if (neu === null) return;
+    e.preventDefault();
+    if ((f.min && neu < f.min) || (f.max && neu > f.max)) return;   // Grenzen des Feldes achten
+    f.value = neu;
+    f.dispatchEvent(new Event('input', { bubbles: true }));
+    f.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+})();
+
+// Schließungen: Vertretungspraxen per „+“ ergänzen (ohne zu speichern); Von/Bis jeder Zeile sind mit dem ganzen Zeitraum vorbelegt
+// und folgen dem Zeitraum oben, solange sie niemand von Hand geändert hat.
+(() => {
+  const liste = document.querySelector('[data-zt-vt]')
+  if (!liste) return
+  const form = liste.closest('form')
+  const von = form.querySelector('input[name="von"]'), bis = form.querySelector('input[name="bis"]')
+  const ziel = () => [von.value, bis.value || von.value]
+  const zeilen = () => Array.from(liste.querySelectorAll('.zt-vzeile'))
+  const belegen = (zeile, immer) => {
+    const [a, b] = ziel()
+    zeile.querySelectorAll('input[type="date"]').forEach((feld, i) => {
+      if (feld.value === '' || immer || feld.dataset.auto === '1') { feld.value = i === 0 ? a : b; feld.dataset.auto = '1' }
+    })
+  }
+  const merken = (zeile) => zeile.querySelectorAll('input[type="date"]').forEach(feld => feld.addEventListener('change', () => { feld.dataset.auto = '' }))
+  zeilen().forEach(zeile => { belegen(zeile, false); merken(zeile) })
+  ;[von, bis].forEach(feld => feld.addEventListener('change', () => zeilen().forEach(zeile => belegen(zeile, false))))
+  const plus = form.querySelector('[data-zt-plus]')
+  if (plus) plus.addEventListener('click', () => {
+    const alle = zeilen(), neu = alle[alle.length - 1].cloneNode(true)
+    neu.querySelectorAll('select').forEach(feld => { feld.value = '' })
+    neu.querySelectorAll('input').forEach(feld => { feld.value = ''; feld.dataset.auto = '' })
+    const marke = neu.querySelector('.zt-vp')
+    if (marke && marke.firstChild && marke.firstChild.nodeType === 3) marke.firstChild.textContent = 'Vertretungspraxis ' + (alle.length + 1)
+    liste.append(neu); belegen(neu, true); merken(neu)
+    const wahl = neu.querySelector('select'); if (wahl) wahl.focus()
+  })
+})();
+
+// Ladezustand nach dem Klick (Paket 2): Der Absendeknopf eines POST-Formulars zeigt „arbeitet“ und nimmt keinen zweiten Klick an,
+// bis die nächste Seite da ist. Formulare, die ein Skript selbst abschickt (preventDefault), und data-ohne-warten bleiben unberührt.
+(function () {
+  'use strict';
+  var frei = function (k) { k.removeAttribute('aria-busy'); k.removeAttribute('data-wartet'); };
+  document.addEventListener('click', function (e) {
+    var k = e.target.closest ? e.target.closest('button[data-wartet], input[data-wartet]') : null;
+    if (k) { e.preventDefault(); e.stopImmediatePropagation(); }   // zweiter Klick, während die Seite lädt
+  }, true);
+  document.addEventListener('submit', function (e) {
+    var form = e.target, k = e.submitter;
+    if (!(form instanceof HTMLFormElement) || !k || (form.method || '').toLowerCase() !== 'post' || form.hasAttribute('data-ohne-warten') || form.target === '_blank') return;
+    setTimeout(function () {
+      if (e.defaultPrevented) return;
+      k.setAttribute('aria-busy', 'true'); k.setAttribute('data-wartet', '1');
+      setTimeout(function () { frei(k); }, 8000);   // z. B. Download ohne Seitenwechsel
+    }, 0);
+  });
+  window.addEventListener('pageshow', function () { Array.prototype.forEach.call(document.querySelectorAll('[data-wartet]'), frei); });
+})();
+
+// Hilfe an Ort und Stelle (Entwurf A): Ein „?“-Knopf (data-hilfe="Text") zeigt die Erklärung direkt unter der Überschrift bzw. dem Feld;
+// ein zweiter Klick oder Esc schließt sie. Texte nur als textContent.
+(function () {
+  'use strict';
+  var zu = function (knopf) { var b = knopf._blase; if (b) b.remove(); knopf._blase = null; knopf.setAttribute('aria-expanded', 'false'); };
+  document.addEventListener('click', function (e) {
+    var knopf = e.target.closest ? e.target.closest('.hilfe-knopf[data-hilfe]') : null;
+    if (!knopf) return;
+    e.preventDefault(); e.stopPropagation();
+    if (knopf._blase) { zu(knopf); return; }
+    var blase = document.createElement('p');
+    blase.className = 'hilfe-blase'; blase.setAttribute('role', 'note'); blase.textContent = knopf.getAttribute('data-hilfe');
+    var bei = knopf.closest('h1, h2, h3, h4, legend, label, summary, p, th') || knopf;
+    if (bei.tagName === 'LEGEND' || bei.tagName === 'TH') bei.appendChild(blase); else bei.insertAdjacentElement('afterend', blase);
+    knopf._blase = blase; knopf.setAttribute('aria-expanded', 'true');
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    Array.prototype.forEach.call(document.querySelectorAll('.hilfe-knopf[aria-expanded="true"]'), zu);
+  });
+})();
+
+// Einstellungen der Module einheitlich (Entwurf C, Wahl des Nutzers 02.12.2026): Ein Behälter mit data-einst, dessen Kinder Ausklappzeilen
+// (details.fold) oder Karten (section.card mit Überschrift) sind, wird zu „Bereiche links mit Zustandspunkt, Inhalt rechts“. Rot zuerst, dann Gelb. Ohne Skript bleiben die Ausklappzeilen.
+// Der gewählte Bereich steht in der Adresse (#id), damit Links aus dem Einrichtungs-Überblick weiter stimmen.
+(function () {
+  'use strict';
+  Array.prototype.forEach.call(document.querySelectorAll('[data-einst]'), function (kasten, nr) {
+    var zeilen = Array.prototype.filter.call(kasten.children, function (k) { return (k.tagName === 'DETAILS' && k.classList.contains('fold')) || (k.tagName === 'SECTION' && k.classList.contains('card') && k.querySelector('h2, h3')); });
+    if (zeilen.length < 2) return;
+    var nav = document.createElement('nav'), inhalt = document.createElement('div');
+    nav.className = 'einst-nav'; nav.setAttribute('aria-label', 'Bereiche der Einstellungen'); inhalt.className = 'einst-inhalt';
+    var titel = function (z) {
+      var s = z.querySelector(':scope > summary');
+      if (!s) { s = z.querySelector('h2, h3'); if (!s) return 'Bereich'; s = s.cloneNode(true); Array.prototype.forEach.call(s.querySelectorAll('.tag, .zaehler, svg, small, button'), function (x) { x.remove(); }); return s.textContent.trim(); }
+      var t = s.querySelector('h2, h3, strong'); if (t) return t.textContent.trim();
+      var kopie = s.cloneNode(true); Array.prototype.forEach.call(kopie.querySelectorAll('.tag, .mark-icon, .zaehler, svg, small'), function (x) { x.remove(); });
+      return kopie.textContent.trim();
+    };
+    var stufe = function (z) {
+      var s = z.querySelector(':scope > summary') || z.querySelector('h2, h3'); if (!s) return 0;
+      if (s.querySelector('.tag.err, .mark-icon.err, .mark-icon.bad') || z.classList.contains('err')) return 2;
+      if (s.querySelector('.tag.warn, .mark-icon.warn, .mark-icon.todo') || z.classList.contains('warn')) return 1;
+      return 0;
+    };
+    var merker = 'ph-einst:' + location.pathname + ':' + nr, knoepfe = [];
+    var waehlen = function (z, merken) {
+      zeilen.forEach(function (x, i) { var an = x === z; x.hidden = !an; if (an && x.tagName === 'DETAILS') x.open = true; knoepfe[i].classList.toggle('an', an); if (an) knoepfe[i].setAttribute('aria-current', 'true'); else knoepfe[i].removeAttribute('aria-current'); });
+      if (merken) { try { sessionStorage.setItem(merker, String(zeilen.indexOf(z))); } catch (e) { /* ohne Merker */ } if (z.id && history.replaceState) history.replaceState(null, '', '#' + z.id); }
+    };
+    var ordnen = function () {
+      zeilen.map(function (z, i) { return [stufe(z), i]; }).sort(function (a, b) { return b[0] - a[0] || a[1] - b[1]; }).forEach(function (p) {
+        var k = knoepfe[p[1]]; k.firstChild.className = 'einst-pkt' + (p[0] === 2 ? ' rot' : p[0] === 1 ? ' gelb' : ''); nav.appendChild(k);
+      });
+    };
+    zeilen.forEach(function (z) {
+      var k = document.createElement('button'); k.type = 'button';
+      var p = document.createElement('i'); p.className = 'einst-pkt'; k.appendChild(p); k.appendChild(document.createTextNode(titel(z)));
+      k.addEventListener('click', function () { waehlen(z, true); });
+      knoepfe.push(k);
+    });
+    kasten.insertBefore(nav, zeilen[0]); kasten.insertBefore(inhalt, zeilen[0]);
+    zeilen.forEach(function (z) { inhalt.appendChild(z); });
+    Array.prototype.slice.call(kasten.children).forEach(function (k) { if (k !== nav && k !== inhalt) inhalt.appendChild(k); });   // übrige Hinweise unter den Bereich
+    kasten.classList.add('einst-an');
+    ordnen();
+    var start = null, anker = location.hash.slice(1);
+    if (anker) zeilen.forEach(function (z) { if (z.id === anker || (z.querySelector && document.getElementById(anker) && z.contains(document.getElementById(anker)))) start = z; });
+    if (!start) { try { var g = sessionStorage.getItem(merker); if (g !== null && zeilen[+g]) start = zeilen[+g]; } catch (e) { /* ohne Merker */ } }
+    if (!start) { var rot = zeilen.filter(function (z) { return stufe(z) === 2; })[0], gelb = zeilen.filter(function (z) { return stufe(z) === 1; })[0]; start = rot || gelb || zeilen[0]; }
+    waehlen(start, false);
+    window.addEventListener('hashchange', function () { var a = location.hash.slice(1), el = a && document.getElementById(a); if (el) zeilen.forEach(function (z) { if (z === el || z.contains(el)) waehlen(z, false); }); });
+    if (window.MutationObserver) new MutationObserver(ordnen).observe(inhalt, { subtree: true, attributes: true, attributeFilter: ['class'] });
   });
 })();

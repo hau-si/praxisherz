@@ -1,0 +1,26 @@
+# Praxisherz, Basis: Praxisaushang für Urlaub und Schließungen automatisch drucken (Praxis → Öffnungszeiten → Aushang).
+[Unit]
+Description=Praxisherz Praxisaushang drucken
+After=cups.service
+
+[Service]
+Type=oneshot
+User=ks-core
+Group=ks-core
+ExecStart=/opt/kienzle/core/current/bin/kienzle-aushang
+TimeoutStartSec=120
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/kienzle/core

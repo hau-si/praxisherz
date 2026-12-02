@@ -137,3 +137,4 @@ textarea[hidden], .qm [hidden] { display: none !important; }
 table.qm-liste td:nth-child(2), table.qm-liste td:nth-child(3), table.qm-liste .tag { white-space: nowrap; }
 .qm-zahlen { align-items: start; }
 .qm-leiste svg { width: 16px; height: 16px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.qm-leiste input.qm-linkfeld { width: 260px; min-height: 32px; margin: 0; padding: 3px 8px; font-size: 13px; }

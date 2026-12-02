@@ -105,8 +105,9 @@ final class Web {
     }
 
     /** Rechner: je Stellenanteil eine Zahl mit − und +; core.js rechnet den Preis mit (ohne Skript rechnet der Server beim Absenden). */
-    private function aboRechner(array $stellen, string $zahlweise): string {
-        $out = '<div class="abo-rechner" data-abo-rechner data-grund="' . Lizenz::GRUND_CENT . '" data-viertel="' . Lizenz::VIERTEL_CENT . '" data-nachlass="' . Lizenz::JAHR_NACHLASS_PROZENT . '">';
+    private function aboRechner(array $stellen, string $zahlweise, array $tarif): string {
+        $t = Lizenz::tarif($tarif);
+        $out = '<div class="abo-rechner" data-abo-rechner data-grund="' . $t['grund_cent'] . '" data-viertel="' . $t['viertel_cent'] . '" data-nachlass="' . $t['nachlass'] . '">';
         foreach (Lizenz::ANTEILE as $art => [$je, $name]) {
             $preis = $je === 0 ? '<span class="abo-gratis">kostenlos</span>' : ($je === 4 ? '1,0 Stelle' : ($je === 3 ? '0,75 Stelle' : '0,5 Stelle'));
             $out .= '<div class="abo-zeile"><label for="abo-' . $art . '"><strong>' . $name . '</strong><small>' . $preis . '</small></label><div class="abo-zahl">'
@@ -114,8 +115,8 @@ final class Web {
                 . '<input type="number" id="abo-' . $art . '" name="' . $art . '" min="0" max="99" step="1" value="' . (int)($stellen[$art] ?? 0) . '" data-je="' . $je . '" inputmode="numeric">'
                 . '<button type="button" class="ib" data-abo-plus title="Eine mehr" aria-label="' . $name . ': eine mehr">+</button></div></div>';
         }
-        return $out . '<p class="abo-summe"><strong data-abo-preis>' . Lizenz::euro(Lizenz::preisCent($stellen, $zahlweise)) . ($zahlweise === 'jahr' ? ' im Jahr' : ' im Monat') . '</strong> '
-            . '<span class="muted" data-abo-stellen>' . V::h(Lizenz::stellenText($stellen)) . '</span><br><span class="muted">39,00 € im Monat mit der ersten Arztstelle, jede weitere Stelle 19,00 € (Teilzeit anteilig), '
+        return $out . '<p class="abo-summe"><strong data-abo-preis>' . Lizenz::euro(Lizenz::preisCent($stellen, $zahlweise, $t)) . ($zahlweise === 'jahr' ? ' im Jahr' : ' im Monat') . '</strong> '
+            . '<span class="muted" data-abo-stellen>' . V::h(Lizenz::stellenText($stellen)) . '</span><br><span class="muted">' . Lizenz::euro($t['grund_cent']) . ' im Monat mit der ersten Arztstelle, jede weitere Stelle ' . Lizenz::euro($t['viertel_cent'] * 4) . ' (Teilzeit anteilig), '
             . 'in Weiterbildung kostenlos. Preise zuzüglich Umsatzsteuer, soweit sie anfällt.</span></p></div>';
     }
 
@@ -146,7 +147,7 @@ final class Web {
                 . $form('abo-portal', '<button class="secondary"' . $aus . '>Öffnen</button>') . '</div></div>'
                 . ($a['code'] !== '' ? '<p class="muted">Ihr Empfehlungscode: <strong>' . V::h($a['code']) . '</strong> – gibt eine andere Praxis ihn beim Abschluss an und bleibt drei Monate dabei, bekommen Sie beide einen Monat gratis.</p>' : '')
                 . '</section><details class="fold" id="abo-stellen"><summary><h2>Stellen ändern</h2></summary>'
-                . $form('abo-aendern', $this->aboRechner($a['stellen'], $a['zahlweise']) . '<input type="hidden" name="zahlweise" value="' . $a['zahlweise'] . '">'
+                . $form('abo-aendern', $this->aboRechner($a['stellen'], $a['zahlweise'], $a['tarif']) . '<input type="hidden" name="zahlweise" value="' . $a['zahlweise'] . '">'
                     . '<label class="check"><input type="checkbox" name="bestaetigt" value="1" required> Die Angaben entsprechen den ärztlichen Stellen der Praxis.</label><button' . $aus . '>Änderung übernehmen</button>', 'box') . '</details>';
             return $out;
         }
@@ -155,9 +156,9 @@ final class Web {
         $vorgabe = array_sum($a['stellen']) > 0 ? $a['stellen'] : ['voll' => 1, 'dreiviertel' => 0, 'halb' => 0, 'weiterbildung' => 0];
         return $out . '<details class="fold" id="abo"' . ($s['status'] === 'gueltig' && !$s['bald'] && $s['typ'] !== 'demo' ? '' : ' open') . '><summary><h2>Abo abschließen</h2></summary>'
             . $form('abo-start', '<p>Mit einem Abo verlängert sich die Lizenz von selbst. Tragen Sie ein, wie viele Ärztinnen und Ärzte mit welchem Stellenanteil in der Praxis arbeiten.</p>'
-                . $this->aboRechner($vorgabe, $a['zahlweise'])
+                . $this->aboRechner($vorgabe, $a['zahlweise'], $a['tarif'])
                 . '<label class="check"><input type="radio" name="zahlweise" value="monat"' . ($a['zahlweise'] === 'jahr' ? '' : ' checked') . ' data-abo-zahlweise> Monatlich zahlen, monatlich kündbar</label>'
-                . '<label class="check"><input type="radio" name="zahlweise" value="jahr"' . ($a['zahlweise'] === 'jahr' ? ' checked' : '') . ' data-abo-zahlweise> Jährlich zahlen – 15 % günstiger</label>'
+                . '<label class="check"><input type="radio" name="zahlweise" value="jahr"' . ($a['zahlweise'] === 'jahr' ? ' checked' : '') . ' data-abo-zahlweise> Jährlich zahlen' . ($a['tarif']['nachlass'] > 0 ? ' – ' . $a['tarif']['nachlass'] . ' % günstiger' : '') . '</label>'
                 . V::input('code', 'Empfehlungscode einer anderen Praxis (freiwillig)', 'text', '', 'maxlength="16" autocomplete="off" spellcheck="false"')
                 . '<label class="check"><input type="checkbox" name="bestaetigt" value="1" required> Die Angaben entsprechen den ärztlichen Stellen der Praxis.</label>'
                 . '<button class="primary"' . $aus . '>Weiter zur Bezahlung</button>', 'box') . '</details>';
@@ -291,6 +292,7 @@ final class Web {
         if ($this->oidc && $get && preg_match('#^/oidc/fortsetzen/([0-9a-f]{32})$#D', $r->path, $m)) return Response::redirect($this->oidc->authorize($this->oidc->unpark($m[1]), $this->session));
         if ($this->oidc && $r->path === '/oidc/abmelden') return $get ? $this->oidcLogoutPage($r) : $this->oidcLogout($r);
         if ($r->path === '/verwaltung/zeiten') return $this->zeiten($r, $get);
+        if ($r->path === '/verwaltung/zeiten/aushang.pdf' && $get) return $this->aushangPdf($r);
         if (str_starts_with($r->path, '/verwaltung/')) return $this->admin($r, $get);
         throw new Problem('Seite nicht gefunden.', 404);
     }
@@ -306,7 +308,12 @@ final class Web {
 
     private function zeiten(Request $r, bool $get, ?string $fehler = null, ?array $eingabe = null): Response {
         $uid = (int)$this->session['user_id'];
-        if (!in_array('zeiten', $this->users->basisRechte($uid), true)) throw new Problem('Für die Öffnungszeiten fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
+        if (!in_array('zeiten', $this->users->basisRechte($uid), true)) {
+            // Ohne Recht: nur die Liste der Urlaube ansehen (alle Angemeldeten), nichts ändern.
+            if (!$get || $r->get('ansicht', 20) !== 'urlaube') throw new Problem('Für die Öffnungszeiten fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
+            $seite = new ZeitenSeite(new Zeiten($this->db), (string)$this->session['csrf']);
+            return Response::html(V::page('Urlaube', $seite->urlaubeSeite(true), $this->nav(), $this->config->practice, 'Praxis', ['werkzeuge' => ' ']));
+        }
         $z = new Zeiten($this->db);
         if (!$get && $fehler === null) {
             $aktion = $r->field('aktion', 30);
@@ -358,12 +365,17 @@ final class Web {
                         $ziel .= '?ansicht=praxen';
                         $text = 'Vertretungspraxis gelöscht.';
                         break;
+                    case 'aushang':
+                        (new Aushang($this->db, $z))->speichern($r->post, $this->aushangDrucker());
+                        $ziel .= '?ansicht=aushang';
+                        $text = 'Aushang gespeichert.';
+                        break;
                     default:
                         throw new Problem('Unbekannte Aktion.', 400);
                 }
             } catch (Problem $e) {
                 if ($e->http >= 500 || $e->http === 400) throw $e;
-                $q = match ($aktion) { 'woche' => ['ansicht' => 'woche'], 'feiertage' => ['ansicht' => 'feiertage'], 'praxis', 'praxis-loeschen' => ['ansicht' => 'praxen', 'p' => $r->field('id', 40)],
+                $q = match ($aktion) { 'woche' => ['ansicht' => 'woche'], 'feiertage' => ['ansicht' => 'feiertage'], 'aushang' => ['ansicht' => 'aushang'], 'praxis', 'praxis-loeschen' => ['ansicht' => 'praxen', 'p' => $r->field('id', 40)],
                     'dienst', 'dienst-loeschen', 'notdienst' => ['ansicht' => 'dienst', 'd' => $r->field('id', 40)],
                     default => ['e' => $r->field('id', 40)] };
                 $ein = match ($aktion) {
@@ -371,8 +383,9 @@ final class Web {
                     'dienst' => ['id' => $r->field('id', 40), 'wann' => $r->field('wann', 20), 'datum' => $r->field('datum', 20), 'von' => $r->field('von', 10), 'bis' => $r->field('bis', 10), 'praxis' => $r->field('praxis', 40)],
                     'praxis' => ['id' => $r->field('id', 40), 'name' => $r->field('name', 120), 'strasse' => $r->field('strasse', 100), 'ort' => $r->field('ort', 100), 'telefon' => $r->field('telefon', 60), 'zusatz' => $r->field('zusatz', 150)],
                     'ereignis' => ['id' => $r->field('id', 40), 'art' => $r->field('art', 20), 'titel' => $r->field('titel', 100), 'von' => $r->field('von', 20), 'bis' => $r->field('bis', 20),
-                        'zeiten' => $r->field('zeiten', 80), 'hinweis' => $r->field('hinweis', 220), 'homepage' => $r->field('homepage') === '1', 'telefon' => $r->field('telefon') === '1',
+                        'zeiten' => $r->field('zeiten', 80), 'stunden' => $r->field('stunden', 80), 'aushang' => (string)($r->post['aushang'] ?? ''), 'hinweis' => $r->field('hinweis', 220), 'homepage' => $r->field('homepage') === '1', 'telefon' => $r->field('telefon') === '1',
                         'google' => $r->field('google') === '1', 'vertretung' => []],
+                    'aushang' => ['vorlage' => (string)($r->post['vorlage'] ?? ''), 'gross' => $r->field('gross') === '1', 'tage' => (int)$r->field('tage', 3), 'drucker' => $r->field('drucker', 40)],
                     default => null };
                 return $this->zeitenSeite($z, new Request('GET', $r->path, $q), $e->getMessage(), $ein);
             }
@@ -382,6 +395,23 @@ final class Web {
             return Response::redirect($ziel);
         }
         return $this->zeitenSeite($z, $r, $fehler, $eingabe);
+    }
+
+    /** Echte Drucker der Praxis (Praxis → Drucker), ohne die virtuellen Drucker der Module. @return list<string> */
+    private function aushangDrucker(): array {
+        if (!$this->printers) return [];
+        return array_values(array_map(fn($q) => $q['name'], array_filter($this->printers->status()['queues'], fn($q) => !$q['managed'])));
+    }
+
+    /** Praxisaushang als PDF (Eintrag oder erfundenes Beispiel); Recht wie die Öffnungszeiten. */
+    private function aushangPdf(Request $r): Response {
+        if (!in_array('zeiten', $this->users->basisRechte((int)$this->session['user_id']), true)) throw new Problem('Für die Öffnungszeiten fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
+        $z = new Zeiten($this->db);
+        $id = $r->get('e', 40);
+        $e = $id === 'beispiel' ? Aushang::beispiel($z) : $z->ereignis($id);
+        if (!$e || $e['art'] === 'sonder') throw new Problem('Eintrag nicht gefunden.', 404);
+        $pdf = (new Aushang($this->db, $z))->pdf($e, ['name' => $this->config->practice] + $this->address());
+        return new Response(200, $pdf, [['Content-Type', 'application/pdf'], ['Content-Disposition', 'inline; filename="aushang-' . $e['von'] . '.pdf"'], ['Cache-Control', 'no-store']]);
     }
 
     /** Request ordnet Listenfelder neu (sprech[mo] … sprech[so] kommen als Liste); die Felder stehen in der Reihenfolge der Wochentage. */
@@ -400,15 +430,19 @@ final class Web {
         }
         $g = $this->connections ? $this->connections->status()['google'] : null;
         $seite = new ZeitenSeite($z, (string)$this->session['csrf'], $this->zeitenNutzer(), $verteilt, is_array($g) && ($g['ort'] ?? '') !== '', is_array($g['letzte'] ?? null) ? $g['letzte'] : null);
+        $seite->aushang = new Aushang($this->db, $z);
+        $seite->drucker = $this->aushangDrucker();
         $ansicht = $r->get('ansicht', 20);
         $body = match ($ansicht) {
             'woche' => $seite->wocheSeite($fehler, $eingabe),
             'feiertage' => $seite->feiertageSeite($r->query, $fehler),
             'praxen' => $seite->praxenSeite($r->query, $fehler, $eingabe),
             'dienst' => $seite->dienstSeite($r->query, $fehler, $eingabe),
+            'aushang' => $seite->aushangSeite($fehler, $eingabe),
+            'urlaube' => $seite->urlaubeSeite(),
             default => $seite->kalenderSeite($r->query, $fehler, $eingabe),
         };
-        $reiter = in_array($ansicht, ['woche', 'feiertage', 'praxen', 'dienst'], true) ? $ansicht : '';
+        $reiter = in_array($ansicht, ['urlaube', 'woche', 'feiertage', 'praxen', 'dienst', 'aushang'], true) ? $ansicht : '';
         return Response::html(V::page('Öffnungszeiten', $body, $this->nav(), $this->config->practice, 'Praxis', ['werkzeuge' => ZeitenSeite::werkzeuge($reiter)]), $fehler ? 422 : 200);
     }
 
@@ -529,7 +563,7 @@ final class Web {
             $kacheln = '';
             $warten = false;
             try { [$kacheln, $warten] = $this->statusTiles(); } catch (\Throwable) { /* ohne Werte nur der Hinweis */ }
-            $r = Response::html(V::page('Server', '<section class="card" id="server-zustand"><h2>Server-Zustand</h2>' . ($kacheln !== '' ? $kacheln : '<p class="muted">Keine Werte verfügbar.</p>') . '</section>',
+            $r = Response::html(V::page('Server', '<section class="card" id="server-zustand"><h2>Server-Zustand</h2>' . ($kacheln !== '' ? $kacheln : '<p class="muted leerstand">Keine Werte verfügbar.</p>') . '</section>',
                 $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]));
             return $warten ? $r->with('Refresh', '3; url=/verwaltung/server?bereich=zustand') : $r;
         }
@@ -794,7 +828,7 @@ final class Web {
                 . V::checkbox('public', '1', 'öffentlicher Dienst ohne Geheimnis (App im Browser; nur mit PKCE)', false)
                 . '<button>Anlegen</button> <a class="button secondary" href="/verwaltung/sso">Abbrechen</a></form></section>';
         }
-        $body .= $zeilen !== '' ? '<section class="card mod-liste">' . $zeilen . '</section>' : '<section class="card"><p class="muted">Noch keine Dienste eingetragen.</p></section>';
+        $body .= $zeilen !== '' ? '<section class="card mod-liste">' . $zeilen . '</section>' : '<section class="card"><p class="muted leerstand">Noch keine Dienste eingetragen.</p></section>';
         $body .= '<p class="muted">Dienste mit eigener Anmeldung (z. B. Oberfläche der Telefonanlage, NAS) können Benutzer über Praxisherz anmelden '
             . '(OpenID Connect). Es gelten dieselben Konten, Authenticator-Apps und Passkeys. Die Arbeitsplätze müssen der '
             . '<a href="/ca.crt">Zertifizierungsstelle</a> vertrauen, der Dienst ebenfalls. Anbieter: <code>' . V::h($o->issuer()) . '</code></p>';
@@ -852,7 +886,7 @@ final class Web {
             ->with('X-Kienzle-Rechte', implode(',', $access['rights']))
             ->with('X-Kienzle-Csrf', self::moduleCsrf($session['csrf'], $module))
             ->with('X-Kienzle-Bestaetigt', (string)(int)$session['confirmed_at'])
-            ->with('X-Kienzle-Drucker', rawurlencode(json_encode($this->printerRoles() + ['bonbreite' => $this->bonWidth()], JSON_UNESCAPED_UNICODE)))
+            ->with('X-Kienzle-Drucker', rawurlencode(json_encode($this->printerRoles() + ['bonbreite' => $this->bonWidth(), 'etikettformat' => $this->etikett()], JSON_UNESCAPED_UNICODE)))
             ->with('X-Kienzle-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds()))
             ->with('X-Kienzle-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master(), JSON_UNESCAPED_UNICODE)))
             ->with('X-Kienzle-Arbeitsplatz', $this->arbeitsplatzKopf($r));
@@ -913,7 +947,7 @@ final class Web {
             $meta[$p . '/'] = $id;
         }
         // sitzung: Sekunden bis zur Abmeldung ohne Aktion (0 = gemerktes Gerät), für die Warnung in core.js.
-        $out = ['apps' => $apps, 'ids' => $meta, 'admin' => $admin, 'login' => $login, 'sitzung' => $sitzung, 'ton' => $this->tonAn($uid)];
+        $out = ['apps' => $apps, 'ids' => $meta, 'admin' => $admin, 'login' => $login, 'sitzung' => $sitzung, 'ton' => $this->tonAn($uid), 'basis' => $this->users->basisRechte($uid)];
         // Module, die melden, was ansteht (`[web] hinweise`): core.js setzt ihre Zähler in die Seitenleiste.
         $out['hinweise'] = array_keys(array_filter($meta, fn($id) => $this->modules->wantsHints($id)));
         if ($admin) {
@@ -2216,7 +2250,7 @@ final class Web {
             $inhalt = '<h2>Schritt 3 von 5: Welche Module möchten Sie nutzen?</h2><p class="muted">Sie können später jederzeit weitere hinzufügen oder entfernen (Einrichtung → Module).</p>'
                 . ($wartet ? '<p class="notice" role="status">Es wird installiert: noch ' . count($wartet) . (count($wartet) === 1 ? ' Modul' : ' Module') . '. Die Seite lädt von selbst neu; Sie können schon weitergehen.</p>' : '')
                 . (!$st['service'] ? '<p class="error">Die Modulverwaltung ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '')
-                . ($karten === '' ? '<p class="muted">Keine Module gefunden. Unter Einrichtung → Module lässt sich nach Modulen suchen.</p>' : $form('module', '<div class="as-raster">' . $karten . '</div>' . $fuss($st['available'] && !$wartet ? '<button class="primary">Gewählte installieren</button>' : '')));
+                . ($karten === '' ? '<p class="muted leerstand">Keine Module gefunden. Unter Einrichtung → Module lässt sich nach Modulen suchen.</p>' : $form('module', '<div class="as-raster">' . $karten . '</div>' . $fuss($st['available'] && !$wartet ? '<button class="primary">Gewählte installieren</button>' : '')));
         } elseif ($schritt === 4) {
             $inhalt = '<h2>Schritt 4 von 5: Den ersten Praxis-PC einrichten</h2><p class="muted">Der Praxisherz-Agent richtet auf einem PC alles in einem Schritt ein: Zertifikat, Drucker und den Aufruf aus T2med. Laden Sie das Paket an dem PC herunter, an dem Sie gerade sitzen, und führen Sie es einmal aus.</p>'
                 . ($stand[4] ? $erledigt('Mindestens ein Arbeitsplatz ist verbunden.') : '')
@@ -2405,7 +2439,7 @@ final class Web {
         if (!$st['service']) $body .= '<p class="error">Die Modulverwaltung ist nicht eingerichtet. Bitte den Installer ausführen.</p>';
         $opts = ['werkzeuge' => $werkzeuge];
         if ($protokoll) {
-            $body .= '<section class="card"><h2>Protokoll</h2>' . ($st['log'] ? '<pre class="notes">' . V::h(implode("\n", $st['log'])) . '</pre>' : '<p class="muted">Noch keine Einträge.</p>') . '</section>';
+            $body .= '<section class="card"><h2>Protokoll</h2>' . ($st['log'] ? '<pre class="notes">' . V::h(implode("\n", $st['log'])) . '</pre>' : '<p class="muted leerstand">Noch keine Einträge.</p>') . '</section>';
             $response = Response::html(V::page('Module', $body, $this->nav(), $this->config->practice, 'Einrichtung', $opts), $error ? 409 : 200);
             return $busy ? $response->with('Refresh', '4') : $response;
         }
@@ -2538,7 +2572,7 @@ final class Web {
         $opts = ['werkzeuge' => $werkzeuge];
         if ($protokoll) {
             $body = $working . V::error($error) . V::notice($notice) . '<section class="card"><h2>Protokoll</h2>'
-                . ($st['log'] ? '<pre class="notes">' . V::h(implode("\n", $st['log'])) . '</pre>' : '<p class="muted">Noch keine Einträge.</p>') . '</section>';
+                . ($st['log'] ? '<pre class="notes">' . V::h(implode("\n", $st['log'])) . '</pre>' : '<p class="muted leerstand">Noch keine Einträge.</p>') . '</section>';
             $response = Response::html(V::page('Updates', $body, $this->nav(), $this->config->practice, null, $opts), $error ? 409 : 200);
             return $busy ? $response->with('Refresh', '5') : $response;
         }
@@ -2645,7 +2679,7 @@ final class Web {
 
     /** Kleines „i“ mit Hilfetext (Tooltip bei Maus und Tastatur). */
     private function tip(string $text): string {
-        return ' <span class="hilfe" tabindex="0" role="note" aria-label="' . V::h($text) . '" data-tip="' . V::h($text) . '">i</span>';
+        return V::hilfe($text);
     }
 
     /** Eingabefeld mit Tooltip hinter der Beschriftung. */
@@ -2658,6 +2692,7 @@ final class Web {
         'SMS (seven.io)' => ['sms', 'st:sms', 'Einmalcodes und Nachrichten an Patienten'],
         'Letterxpress (Briefversand)' => ['letterxpress', '/verwaltung/drucker', 'Rechnungen und Briefe per Post'],
         'Übersetzung (DeepL)' => ['uebersetzung', 'st:link', 'Vorlagen in andere Sprachen übersetzen'],
+        'Übersetzung auf diesem Server' => ['lokal', 'st:server', 'Antworten von Patienten übersetzen, ohne dass Texte den Server verlassen'],
         'Netzwerkspeicher' => ['ablage', 'st:backup', 'Ablage und Datensicherung auf dem NAS'],
         'Google-Unternehmensprofil' => ['google', '/verwaltung/zeiten', 'Öffnungszeiten und Schließtage bei Google'],
         'Wer nutzt was' => ['nutzung', 'st:liste', 'Welches Modul welche Verbindung braucht']];
@@ -2672,6 +2707,7 @@ final class Web {
             $teil === 'guthaben' => $r->field('id', 40) === 'sms' ? 'sms' : 'letterxpress',
             $teil === 'letterxpress' => 'letterxpress',
             $teil === 'uebersetzung' => 'uebersetzung',
+            in_array($teil, ['uebersetzung-lokal', 'uebersetzung-lokal-weg'], true) => 'lokal',
             str_starts_with($teil, 'google') => 'google',
             in_array($teil, ['ziel', 'ziel-loeschen', 'hostkey-holen', 'hostkey-uebernehmen', 'ablage', 'smb', 'sftp'], true) => 'ablage',
             default => '',
@@ -2697,7 +2733,10 @@ final class Web {
         $reconnect = $connected && !$pending;
         $lead = !$mail ? '' : ($gmail && !$connected ? '<p class="error">Gmail: ' . V::h((string)($mail['absender'] ?? '')) . ' – noch nicht angemeldet</p>'
             : '<div class="status-ok">' . ($gmail ? 'Mit Google verbunden: ' . V::h((string)($mail['absender'] ?? '')) : 'SMTP-Server: ' . V::h((string)($mail['host'] ?? '')) . ' (' . V::h((string)($mail['absender'] ?? '')) . ')') . '</div>');
-        $body .= '<section><h2>E-Mail-Versand</h2>' . $lead
+        $versand = $this->con()->versandFehler();
+        $fehlerZeile = fn(string $art) => isset($versand[$art]) ? '<p class="error">' . ($art === 'mail' ? 'E-Mails' : 'SMS') . ' der Module werden nicht verschickt'
+            . ($versand[$art]['seit'] ? ' (seit ' . V::h(V::date($versand[$art]['seit'])) . ')' : '') . ': ' . V::h($versand[$art]['meldung']) . '</p>' : '';
+        $body .= '<section><h2>E-Mail-Versand</h2>' . $fehlerZeile('mail') . $lead
             . '<details class="fold"' . (!$gmail ? ' open' : '') . '><summary><h3>SMTP-Server (eigener Mailserver, z. B. Praxis-Domain)' . ($mail && !$gmail ? ' <span class="tag ok">✓ eingerichtet</span>' : ' <span class="tag opt">nicht eingerichtet</span>') . '</h3></summary>'
             . 'form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('mail')
             . V::input('host', 'SMTP-Server', 'text', (string)($mail['host'] ?? ''), 'placeholder="smtp.example.org"')
@@ -2738,7 +2777,7 @@ final class Web {
             . '</section>' . $this->googleAbschnitt($st);
         // SMS
         $sms = $st['sms'] ?? [];
-        $body .= '<section><h2>SMS (seven.io)</h2><p class="muted">Für Einmalcodes als Ersatz bei der Admin-Anmeldung und später für Nachrichten der kienzlefon-App. Schlüssel unter seven.io → Entwickler → API-Schlüssel anlegen.</p>'
+        $body .= '<section><h2>SMS (seven.io)</h2>' . $fehlerZeile('sms') . '<p class="muted">Für Einmalcodes als Ersatz bei der Admin-Anmeldung und später für Nachrichten der kienzlefon-App. Schlüssel unter seven.io → Entwickler → API-Schlüssel anlegen.</p>'
             . '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('sms')
             . $this->tipInput('api_key', 'API-Schlüssel von seven.io', 'Bei seven.io unter Entwickler → API-Schlüssel → „API-Key anlegen“: Label z. B. „Praxisherz“, Umgebung Live (Sandbox verschickt nichts), Gültig bis Unbegrenzt, Zugriff auf Subaccounts aus. Berechtigungen nur „sms“ (Versand) und „balance“ (Schlüssel prüfen); alle anderen aus.', 'password', '', 'autocomplete="new-password" placeholder="' . V::h($set((bool)($sms['schluessel_gesetzt'] ?? false))) . '"')
             . $this->tipInput('absender', 'Absendername (optional, höchstens 11 Zeichen)', 'Erscheint beim Empfänger als Absender, z. B. „Praxis“. Nur Buchstaben und Ziffern, keine Leerzeichen; leer = Standard von seven.io.', 'text', (string)($sms['absender'] ?? ''), 'maxlength="16" placeholder="Praxis"')
@@ -2776,6 +2815,7 @@ final class Web {
                 . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'uebersetzung']) . '<button>Schlüssel prüfen</button></form> '
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'uebersetzung']) . '<button class="danger" data-loeschen="Wirklich entfernen?">Entfernen</button></form></div>' : '')
             . '</section>';
+        $body .= $this->uebersetzungLokalAbschnitt($st);
         // Netzwerkspeicher
         $body .= '<section><h2>Netzwerkspeicher</h2>';
         foreach ($st['ablage'] as $t) {
@@ -2797,7 +2837,7 @@ final class Web {
         }
         // Feld mit Tooltip; $nur = nur bei dieser Art sichtbar (smb | sftp), leer = immer.
         $f = static fn(string $name, string $label, string $tip, string $type = 'text', string $value = '', string $extra = '', string $nur = '') => '<label' . ($nur !== '' ? ' data-nur="' . $nur . '"' : '') . '>'
-            . V::h($label) . ' <span class="hilfe" tabindex="0" role="note" aria-label="' . V::h($tip) . '" data-tip="' . V::h($tip) . '">i</span>'
+            . V::h($label) . V::hilfe($tip)
             . '<input type="' . $type . '" name="' . $name . '" value="' . V::h($value) . '" ' . $extra . '></label>';
         $body .= '<form method="post" action="/verwaltung/verbindungen" class="box wide" id="ziel-form"><h3>Ziel anlegen oder ändern</h3>' . $this->hidden('ziel')
             . '<p>Hier steht, wohin Module Dateien ablegen (z. B. Sicherungen, Export für das Steuerbüro). Beispiel: ein Synology-NAS. '
@@ -2805,7 +2845,7 @@ final class Web {
             . '<strong>SMB</strong> nimmt man, wenn das Gerät nur Windows-Freigaben kann.</p>'
             . '<p class="muted">Synology: SFTP unter Systemsteuerung → Dateidienste → FTP → „SFTP-Dienst aktivieren“ (Port 22), einen eigenen Benutzer mit Zugriff auf den Ordner anlegen und den öffentlichen Schlüssel von unten eintragen. '
             . 'Für SMB genügt die Freigabe unter Systemsteuerung → Gemeinsamer Ordner. Menünamen können je nach DSM-Version abweichen und sind nicht gegen Ihr Gerät geprüft.</p>'
-            . '<label>Art <span class="hilfe" tabindex="0" role="note" aria-label="SFTP: Anmeldung per Schlüssel, empfohlen. SMB: Windows-Freigabe mit Benutzer und Passwort." data-tip="SFTP: Anmeldung per Schlüssel, empfohlen. SMB: Windows-Freigabe mit Benutzer und Passwort.">i</span>'
+            . '<label>Art' . V::hilfe('SFTP: Anmeldung per Schlüssel, empfohlen. SMB: Windows-Freigabe mit Benutzer und Passwort.') . ''
             . '<select name="art"><option value="sftp">SFTP (empfohlen, z. B. Synology-NAS)</option><option value="smb">SMB (Windows-Freigabe)</option></select></label>'
             . $f('id', 'Kennung', 'Kurzer interner Name ohne Leerzeichen, nur kleine Buchstaben, Ziffern und Bindestrich, z. B. „steuerbuero“ oder „nas-sicherung“. Module merken sich das Ziel unter dieser Kennung. Mit gleicher Kennung ändert man ein vorhandenes Ziel (leeres Passwort = unverändert).', 'text', '', 'pattern="[a-z][a-z0-9-]{1,30}" required placeholder="nas-sicherung"')
             . $f('name', 'Bezeichnung', 'Anzeigename für Sie und die Mitarbeiter, frei wählbar, z. B. „Synology im Serverraum“. Erscheint in den Auswahllisten der Module.', 'text', '', 'required placeholder="Synology im Serverraum"')
@@ -2816,19 +2856,20 @@ final class Web {
             . $f('benutzer', 'Benutzer', 'Anmeldename am NAS. Besser ein eigener Benutzer nur für diese Ablage, der nur diesen Ordner schreiben darf.', 'text', '', 'autocomplete="off"')
             . $f('passwort', 'Passwort', 'Passwort des NAS-Benutzers für SMB. Wird nach dem Speichern nie wieder angezeigt; leer lassen = unverändert. SFTP braucht kein Passwort, sondern den Schlüssel unten.', 'password', '', 'autocomplete="new-password"', 'smb')
             . $f('domaene', 'Domäne (optional)', 'Nur bei einer Windows-Domäne nötig, sonst leer lassen.', 'text', '', '', 'smb')
-            . '<label class="check" data-nur="smb"><input type="checkbox" name="gast" value="1"> Gastzugang (nicht empfohlen) <span class="hilfe" tabindex="0" role="note" aria-label="Ohne Benutzer und Passwort, jeder im Netz kann dort schreiben." data-tip="Ohne Benutzer und Passwort, jeder im Netz kann dort schreiben. Nur für ein abgeschottetes Testgerät.">i</span></label>'
+            . '<label class="check" data-nur="smb"><input type="checkbox" name="gast" value="1"> Gastzugang (nicht empfohlen)' . V::hilfe('Ohne Benutzer und Passwort, jeder im Netz kann dort schreiben. Nur für ein abgeschottetes Testgerät.') . '</label>'
             . '<button>Ziel speichern</button></form>'
             . ($st['sftp_schluessel'] !== '' ? '<p>Für SFTP diesen öffentlichen Schlüssel beim NAS-Benutzer eintragen (z. B. <code>~/.ssh/authorized_keys</code>):</p><pre class="notes">' . V::h($st['sftp_schluessel']) . '</pre>' : '')
             . '</section>';
         // Nutzung
         $rows = '';
-        $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'zeiten' => 'Öffnungszeiten'];
+        $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'uebersetzung_lokal' => 'Übersetzung auf diesem Server', 'zeiten' => 'Öffnungszeiten'];
         foreach ($st['nutzung'] as $u) $rows .= '<tr><td>' . V::h((string)$u['name']) . '</td><td>' . V::h($art[(string)$u['verbindung']] ?? (string)$u['verbindung']) . '</td><td>' . V::h((string)$u['zweck']) . '</td><td>' . (($u['pflicht'] ?? false) ? 'ja' : 'nein') . '</td></tr>';
         $body .= '<section><h2>Wer nutzt was</h2>' . ($rows !== '' ? '<table><tr><th>Modul</th><th>Verbindung</th><th>Wofür</th><th>Nötig</th></tr>' . $rows . '</table>' : '<p>Kein installiertes Modul nutzt eine zentrale Verbindung.</p>') . '</section>';
         $body = preg_replace('#(<p>Zugänge, die mehrere Module brauchen.*?</p>)#s', '<section class="card">$1</section>', $body, 1);
         // Jeder Abschnitt klappt zu; eingerichtete tragen ein grünes „✓ eingerichtet“, offene und fehlerhafte bleiben aufgeklappt.
         $done = ['E-Mail-Versand' => $mail !== null && $mail !== [],
-            'SMS (seven.io)' => !empty($st['sms']), 'Letterxpress (Briefversand)' => !empty($st['letterxpress']), 'Übersetzung (DeepL)' => !empty($st['uebersetzung']), 'Netzwerkspeicher' => !empty($st['ablage'])];
+            'SMS (seven.io)' => !empty($st['sms']), 'Letterxpress (Briefversand)' => !empty($st['letterxpress']), 'Übersetzung (DeepL)' => !empty($st['uebersetzung']),
+            'Übersetzung auf diesem Server' => ($st['uebersetzung_lokal']['zustand'] ?? '') === 'bereit', 'Netzwerkspeicher' => !empty($st['ablage'])];
         foreach ($done as $title => $ok) V::$status[$title] = [$ok, 'eingerichtet', 'nicht eingerichtet'];
         // Kacheln: jede Verbindung mit Zustand; die gewählte (`?v=`) erscheint allein als Karte.
         preg_match_all('#<section><h2>([^<]*)</h2>(.*?)</section>#s', $body, $teile, PREG_SET_ORDER);
@@ -2854,6 +2895,34 @@ final class Web {
         }
         $response = Response::html(V::page('Verbindungen', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge !== '' ? $werkzeuge : ' ']), $error ? 422 : 200);
         return $st['pending'] ? $response->with('Refresh', '2') : $response;
+    }
+
+    /** Einrichtung → Verbindungen: lokale Übersetzung (LibreTranslate auf diesem Server, für Antworten von Patienten). */
+    private function uebersetzungLokalAbschnitt(array $st): string {
+        $l = $st['uebersetzung_lokal'];
+        $zustand = (string)($l['zustand'] ?? 'aus');
+        $an = array_map('strval', (array)($zustand === 'laeuft_einrichtung' ? ($l['sprachen_neu'] ?? []) : ($l['sprachen'] ?? [])));
+        $auswahl = (array)($l['auswahl'] ?? []);
+        $o = '<section><h2>Übersetzung auf diesem Server</h2>'
+            . ($zustand === 'fehler' ? '<p class="error">' . V::h((string)$l['meldung']) . '</p>' : '')
+            . '<p class="muted">Übersetzt Texte direkt auf dem Praxisserver (LibreTranslate), z. B. Antworten aus einem Fragebogen, den ein Patient auf Türkisch ausgefüllt hat. '
+            . 'Anders als bei DeepL verlassen die Texte den Server nicht. Die Übersetzung ist maschinell; für medizinische Entscheidungen bitte im Zweifel nachfragen.</p>'
+            . '<p class="muted">Beim Einrichten lädt der Server die Programme (etwa 400 MB) und je Sprache ein Sprachmodell (etwa 100 MB je Richtung) aus dem Internet; das dauert einige Minuten. '
+            . 'Danach braucht der Dienst rund 1 bis 2 GB Arbeitsspeicher. Deutsch und Englisch sind immer dabei.</p>';
+        if ($zustand === 'laeuft_einrichtung') $o .= '<p class="notice">Wird eingerichtet … Die Seite zeigt den Stand, sobald es fertig ist (bitte später neu laden).</p>';
+        elseif ($zustand === 'wird_entfernt') $o .= '<p class="notice">Wird deinstalliert … (bitte später neu laden).</p>';
+        elseif ($zustand === 'aus' && (string)($l['meldung'] ?? '') !== '') $o .= '<p class="muted">' . V::h((string)$l['meldung']) . '</p>';
+        elseif ($zustand === 'bereit') $o .= '<div class="status-ok">Bereit. Sprachen: ' . V::h(implode(', ', array_map(static fn($c) => $auswahl[$c] ?? strtoupper($c), array_diff($an, ['de', 'en'])) ?: ['nur Deutsch und Englisch'])) . '</div>';
+        if (!$auswahl) return $o . '<p class="error">Der Dienst für Verbindungen meldet noch keinen Stand. Bitte den Installer ausführen.</p></section>';
+        $o .= '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('uebersetzung-lokal') . '<fieldset><legend>Sprachen</legend><div class="sprach-raster">';
+        foreach ($auswahl as $code => $name) $o .= '<label class="check"><input type="checkbox" name="sprachen[]" value="' . V::h((string)$code) . '"' . (in_array($code, $an, true) ? ' checked' : '') . '> ' . V::h((string)$name) . '</label>';
+        $o .= '</div></fieldset><button' . ($zustand === 'laeuft_einrichtung' ? ' disabled' : '') . '>' . ($zustand === 'bereit' ? 'Sprachen übernehmen' : 'Einrichten') . '</button></form>';
+        // Deinstallieren in jedem Zustand außer „aus“ – auch während oder nach einer gescheiterten Einrichtung.
+        if (!in_array($zustand, ['aus', 'wird_entfernt'], true)) $o .= '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline" id="uebersetzung-lokal-weg">'
+            . $this->hidden('uebersetzung-lokal-weg')
+            . '<button class="danger" data-loeschen="Lokale Übersetzung deinstallieren? Dienst, Programme, Sprachmodelle und Schlüssel werden gelöscht.">Deinstallieren</button></form>'
+            . '<span class="muted"> Entfernt alles, was die lokale Übersetzung auf dem Server angelegt hat. Module übersetzen danach nicht mehr lokal.</span></div>';
+        return $o . '</section>';
     }
 
     /** Einrichtung → Verbindungen: Google-Unternehmensprofil (Öffnungszeiten und Schließtage aus Praxis → Öffnungszeiten). */
@@ -2924,6 +2993,10 @@ final class Web {
                 case 'sms': $c->saveSms(['api_key' => $f('api_key'), 'absender' => $f('absender', 20)]); $what = 'sms'; break;
                 case 'letterxpress': $c->saveLetterxpress(['username' => $f('username', 200), 'api_key' => $f('api_key', 200), 'modus' => $f('modus', 10)]); $what = 'letterxpress'; break;
                 case 'uebersetzung': $c->saveUebersetzung(['api_key' => $f('api_key', 200)]); $what = 'uebersetzung'; break;
+                case 'uebersetzung-lokal':
+                    $c->saveUebersetzungLokal(array_map('strval', array_slice(is_array($r->post['sprachen'] ?? null) ? $r->post['sprachen'] : [], 0, 20)));
+                    $what = 'uebersetzung-lokal'; break;
+                case 'uebersetzung-lokal-weg': $c->removeUebersetzungLokal(); $what = 'uebersetzung-lokal-weg'; break;
                 case 'gmail-start': $c->gmailStart($f('client_id', 200), $f('absender', 254)); $what = 'gmail-start'; break;
                 case 'gmail': $c->saveGmail($f('client_secret', 200), $f('adresse', 2000)); $what = 'gmail'; break;
                 case 'google-start': $c->googleStart($f('client_id', 200)); $what = 'google-start'; break;
@@ -3099,11 +3172,20 @@ final class Web {
             . '<div class="vp-fuss"><span class="muted small">Freigabe per IPP: immer an</span>'
             . '<form method="post" action="/verwaltung/drucker" class="inline vp-samba" data-auto>' . $this->hidden('freigabe', ['name' => $q['name']]) . '<input type="hidden" name="ipp" value="1">'
             . '<label><input type="checkbox" name="samba" value="1"' . ($samba ? ' checked' : '') . $dis . '> Windows-Freigabe (Samba, alt)</label>'
-            . '<span class="hilfe" tabindex="0" role="note" aria-label="' . V::h(self::SAMBA_HINT) . '" data-tip="' . V::h(self::SAMBA_HINT) . '">i</span><noscript><button' . $dis . '>Speichern</button></noscript></form>'
+            . V::hilfe(self::SAMBA_HINT) . '<noscript><button' . $dis . '>Speichern</button></noscript></form>'
             . '<form method="post" action="/verwaltung/drucker" class="inline">' . $this->hidden('testseite', ['name' => $q['name']]) . '<button class="secondary"' . $dis . '>Testseite</button></form></div></div>';
     }
 
-    public const PRINTER_ROLES = ['buero' => 'Praxisdrucker (A4, Rechnungen)', 'bon' => 'Bondrucker (Belege)'];
+    public const PRINTER_ROLES = ['buero' => 'Praxisdrucker (A4, Rechnungen)', 'bon' => 'Bondrucker (Belege)', 'etikett' => 'Etikettendrucker (QR-Etiketten)'];
+    /** Übliche Etikettengrößen (Breite × Höhe in mm); 50 × 25 passt zum Zebra ZD411 mit Standardetiketten. */
+    public const ETIKETTEN = ['50x25' => '50 × 25 mm', '38x25' => '38 × 25 mm', '57x32' => '57 × 32 mm', '62x29' => '62 × 29 mm', '76x51' => '76 × 51 mm',
+        '100x50' => '100 × 50 mm', '102x76' => '102 × 76 mm', '102x152' => '102 × 152 mm (Versand)'];
+
+    /** Etikettengröße und Auflösung des Etikettendruckers (für alle Module). */
+    private function etikett(): array {
+        $g = (string)$this->db->setting('drucker.etikett');
+        return ['groesse' => isset(self::ETIKETTEN[$g]) ? $g : '50x25', 'dpi' => (int)$this->db->setting('drucker.etikett_dpi') === 300 ? 300 : 203];
+    }
 
     /** Papierbreite des Bondruckers in mm (58 oder 80); gilt für alle Module. */
     private function bonWidth(): int { return (int)$this->db->setting('drucker.bonbreite') === 80 ? 80 : 58; }
@@ -3302,7 +3384,7 @@ final class Web {
     /** Eingerichtete Arbeitsplätze als Liste (Entwurf B): Name, Rechner, Adresse, Stand, Version, „⋯“ mit Umbenennen und Entfernen. */
     private function arbeitsplatzListe(): string {
         $liste = $this->ap()->liste();
-        if (!$liste) return '<section class="card" id="plaetze"><h2>Eingerichtete Arbeitsplätze</h2><p class="muted">Noch keiner. Oben rechts „Arbeitsplatz einrichten“ wählen; nach dem Ausführen des Pakets erscheint der PC hier mit seinem Rechnernamen.</p></section>';
+        if (!$liste) return '<section class="card" id="plaetze"><h2>Eingerichtete Arbeitsplätze</h2><p class="muted leerstand">Noch keiner. Oben rechts „Arbeitsplatz einrichten“ wählen; nach dem Ausführen des Pakets erscheint der PC hier mit seinem Rechnernamen.</p></section>';
         $o = '<section class="card mod-liste" id="plaetze">';
         foreach ($liste as $p) {
             $zuletzt = (int)$p['zuletzt'] > 0 ? date('d.m.Y H:i', (int)$p['zuletzt']) : '–';
@@ -3414,7 +3496,7 @@ final class Web {
                     . '<span class="muted mod-desc">' . ($q['managed'] ? 'von Praxisherz' : 'fremd') . '</span>'
                     . '<details class="mod-more"><summary class="icon-btn" title="Mehr" aria-label="Mehr zu ' . V::h($q['name']) . '">' . V::icon('st:mehr') . '</summary><div class="mod-menu">' . $menu . '</div></details></div>';
             }
-            $body .= ($zeilen !== '' ? '<section class="card mod-liste">' . $zeilen . '</section>' : '<section class="card"><p class="muted">Noch keine Drucker. Mit dem Drehpfeil oben das Netzwerk durchsuchen oder unten von Hand eintragen.</p></section>')
+            $body .= ($zeilen !== '' ? '<section class="card mod-liste">' . $zeilen . '</section>' : '<section class="card"><p class="muted leerstand">Noch keine Drucker. Mit dem Drehpfeil oben das Netzwerk durchsuchen oder unten von Hand eintragen.</p></section>')
                 . '<p class="muted">Echte Drucker und Bondrucker, die in der Praxis stehen. Einmal hier eingerichtet, können alle Module sie nutzen; sie brauchen keine Freigabe.</p>';
             $found = '';
             foreach ($st['found'] as $f) {
@@ -3472,7 +3554,12 @@ final class Web {
                 $pick .= '<label>' . V::h($label) . '<select name="' . $k . '">' . $opts . '</select></label>';
             }
             $width = $this->bonWidth();
-            $pick .= '<label>Papierbreite des Bondruckers <span class="hilfe" tabindex="0" role="note" aria-label="Gilt für alle Module (Kasse, Terminzettel)." data-tip="Gilt für alle Module, die Bons drucken (Kasse, Terminzettel). 58 mm: Epson TM-m10, 80 mm: Epson TM-m30III.">?</span><select name="bonbreite"><option value="58"' . ($width === 58 ? ' selected' : '') . '>58 mm (Epson TM-m10)</option><option value="80"' . ($width === 80 ? ' selected' : '') . '>80 mm (Epson TM-m30III)</option></select></label>';
+            $pick .= '<label>Papierbreite des Bondruckers' . V::hilfe('Gilt für alle Module, die Bons drucken (Kasse, Terminzettel). 58 mm: Epson TM-m10, 80 mm: Epson TM-m30III.') . '<select name="bonbreite"><option value="58"' . ($width === 58 ? ' selected' : '') . '>58 mm (Epson TM-m10)</option><option value="80"' . ($width === 80 ? ' selected' : '') . '>80 mm (Epson TM-m30III)</option></select></label>';
+            $et = $this->etikett();
+            $pick .= '<label>Etikettengröße' . V::hilfe('Gilt für alle Module, die Etiketten drucken (z. B. QR-Etiketten unter Aufgaben → Bestellung). Zebra ZD411: meist 50 × 25 mm.') . '<select name="etikettgroesse">'
+                . implode('', array_map(static fn($k, $l) => '<option value="' . V::h($k) . '"' . ($et['groesse'] === $k ? ' selected' : '') . '>' . V::h($l) . '</option>', array_keys(self::ETIKETTEN), self::ETIKETTEN)) . '</select></label>'
+                . '<label>Auflösung des Etikettendruckers<select name="etikett_dpi"><option value="203"' . ($et['dpi'] === 203 ? ' selected' : '') . '>203 dpi (8 Punkte je mm, z. B. ZD411d)</option>'
+                . '<option value="300"' . ($et['dpi'] === 300 ? ' selected' : '') . '>300 dpi (12 Punkte je mm)</option></select></label>';
             $body .= '<section class="card"><h2>Wofür welcher Drucker?</h2><p class="muted">Module drucken auf diese Zuordnung; in den Einstellungen der Module wird kein Drucker und keine Papierbreite mehr gewählt.</p>'
                 . '<form method="post" action="/verwaltung/drucker">' . $this->hidden('rollen') . $pick . '<button>Zuordnung speichern</button></form></section>';
         } else {
@@ -3547,6 +3634,12 @@ final class Web {
         $width = $r->field('bonbreite', 3);
         if ($width !== '' && !in_array($width, ['58', '80'], true)) throw new Problem('Bitte 58 mm oder 80 mm als Papierbreite wählen.', 422);
         if ($width !== '') $this->db->store('drucker.bonbreite', $width);
+        $groesse = $r->field('etikettgroesse', 10);
+        if ($groesse !== '' && !isset(self::ETIKETTEN[$groesse])) throw new Problem('Bitte eine Etikettengröße aus der Liste wählen.', 422);
+        if ($groesse !== '') $this->db->store('drucker.etikett', $groesse);
+        $dpi = $r->field('etikett_dpi', 3);
+        if ($dpi !== '' && !in_array($dpi, ['203', '300'], true)) throw new Problem('Bitte 203 oder 300 dpi wählen.', 422);
+        if ($dpi !== '') $this->db->store('drucker.etikett_dpi', $dpi);
     }
 
     private function printersAction(Request $r, string $admin): Response {
@@ -3687,7 +3780,7 @@ final class Web {
         if ($protokoll) {
             $zeilen = array_values(array_filter($this->audit->recent(500), fn($l) => str_contains($l, 'sicherung') || str_contains($l, 'einstellungen-export')));
             $body .= '<section class="card"><h2>Protokoll</h2><p class="muted">Aufträge an die Sicherung und Exporte, neueste zuerst.</p>'
-                . ($zeilen ? '<ol class="log">' . implode('', array_map(fn($l) => '<li><code>' . V::h($l) . '</code></li>', array_slice($zeilen, 0, 200))) . '</ol>' : '<p class="muted">Noch keine Einträge.</p>') . '</section>';
+                . ($zeilen ? '<ol class="log">' . implode('', array_map(fn($l) => '<li><code>' . V::h($l) . '</code></li>', array_slice($zeilen, 0, 200))) . '</ol>' : '<p class="muted leerstand">Noch keine Einträge.</p>') . '</section>';
             $response = Response::html(V::page('Sicherung', $body, $this->nav(), $this->config->practice, null, $opts), $error ? 422 : 200);
             return $busy ? $response->with('Refresh', '3') : $response;
         }

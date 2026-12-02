@@ -11,7 +11,7 @@ use Kienzle\Core\Connections;
 /** Seit Basis beta.61 zeigt /verwaltung/verbindungen Kacheln; jede Verbindung steht unter ?v=… . Für die Prüfungen alles zusammen. */
 function verb_alle(Browser $b): string {
     $o = $b->get('/verwaltung/verbindungen')->body;
-    foreach (['mail', 'sms', 'letterxpress', 'uebersetzung', 'ablage', 'google', 'nutzung'] as $v) $o .= $b->get('/verwaltung/verbindungen?v=' . $v)->body;
+    foreach (['mail', 'sms', 'letterxpress', 'uebersetzung', 'lokal', 'ablage', 'google', 'nutzung'] as $v) $o .= $b->get('/verwaltung/verbindungen?v=' . $v)->body;
     return $o;
 }
 
@@ -134,16 +134,44 @@ function test_nachrichten(): void {
     $job = $k->smsSenden('+491701234567', 'Ihr Rezept liegt bereit.');
     check(json_decode((string)file_get_contents("$dir/ausgang/$job.json"), true) === ['art' => 'sms', 'an' => '+491701234567', 'text' => 'Ihr Rezept liegt bereit.'], 'SMS-Auftrag');
     check(decoct(fileperms("$dir/ausgang/$job.json") & 0777) === '640' && !glob("$dir/ausgang/.*.neu"), 'Rechte oder halbfertiger Auftrag');
-    check($k->nachricht($job)['stand'] === 'wartet', 'wartet');
+    check($k->nachricht($job) === ['stand' => 'wartet', 'meldung' => 'Wird verschickt …'], 'wartet');
+    touch("$dir/ausgang/$job.json", time() - 300);
+    check(str_contains($k->nachricht($job)['meldung'], 'klappt gerade nicht'), 'wartet lange: Versand scheitert');
+    $k->nachrichtMerken("$dir/letzte.json", $job);
+    check($k->nachrichtGemerkt("$dir/letzte.json")['stand'] === 'wartet' && $k->nachrichtGemerkt("$dir/fehlt.json") === null, 'gemerkt: wartet');
+    $k->nachrichtMerken("$dir/letzte.json", '', 'E-Mail ist in der Basis nicht eingerichtet.');
+    $g = $k->nachrichtGemerkt("$dir/letzte.json");
+    check($g['stand'] === 'fehler' && $g['meldung'] === 'E-Mail ist in der Basis nicht eingerichtet.' && $g['zeit'] >= time() - 5 && (fileperms("$dir/letzte.json") & 0777) === 0600, 'gemerkt: Fehler');
+    $k->nachrichtMerken("$dir/letzte.json", $job);
     unlink("$dir/ausgang/$job.json");
     file_put_contents("$dir/ausgang/$job.ergebnis", json_encode(['stand' => 'gesendet', 'meldung' => 'SMS verschickt.', 'zeit' => 1]));
     check($k->nachricht($job) === ['stand' => 'gesendet', 'meldung' => 'SMS verschickt.'], 'Ergebnis');
+    check(array_intersect_key($k->nachrichtGemerkt("$dir/letzte.json"), ['stand' => 1, 'meldung' => 1]) === ['stand' => 'gesendet', 'meldung' => 'SMS verschickt.'], 'gemerkt: gesendet');
     check($k->nachricht('../x')['stand'] === 'unbekannt', 'Pfad im Auftrag');
     foreach ([fn() => $k->smsSenden('0170123', 'x'), fn() => $k->smsSenden('+491701234567', str_repeat('x', 321)), fn() => $k->mailSenden('keine', 'a', 'b')] as $f) {
         try { $f(); throw new LogicException('ungültig angenommen'); } catch (InvalidArgumentException) {}
     }
     try { $k->mailSenden('fax@example.org', 'Neues Fax', 'Text'); throw new LogicException('Mail ohne Zugang angenommen'); } catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'E-Mail ist in der Basis nicht eingerichtet'), 'Meldung'); }
     try { (new KienzleModul('fax', ['X' => '1'], $dir, $dir))->smsSenden('+491701234567', 'x'); throw new LogicException('ohne Verbindung angenommen'); } catch (RuntimeException) {}
+}
+
+// Scheitert der Versand für die Module (z. B. abgelaufene Google-Anmeldung), sieht man es sofort: rot unter Verbindungen und im Überblick.
+function test_versand_fehler(): void {
+    [$env, $c] = con_env(['mail' => ['art' => 'gmail', 'client_id' => '1234567890-abc.apps.googleusercontent.com', 'absender' => 'praxis@gmail.example', 'secret_gesetzt' => true, 'verbunden' => true]]);
+    check($c->versandFehler() === [], 'ohne Stand-Datei kein Fehler');
+    file_put_contents(Connections::$nachrichtenStand, json_encode(['mail' => ['ok' => false, 'meldung' => 'Die Anmeldung bei Google ist abgelaufen <b>.', 'seit' => 1764000000, 'zeit' => time()],
+        'sms' => ['ok' => true, 'meldung' => '', 'seit' => 0, 'zeit' => time()]]));
+    check(array_keys($c->versandFehler()) === ['mail'] && $c->versandFehler()['mail']['seit'] === 1764000000, 'nur Fehlschläge');
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $v = $b->get('/verwaltung/verbindungen?v=mail')->body;
+    check(str_contains($v, 'E-Mails der Module werden nicht verschickt (seit ') && str_contains($v, 'abgelaufen &lt;b&gt;.'), 'Fehler unter E-Mail-Versand');
+    check(str_contains($b->get('/verwaltung/verbindungen')->body, 'verb-kachel fehler" href="/verwaltung/verbindungen?v=mail"'), 'Kachel rot');
+    $o = new \Kienzle\Core\Overview($env->db, $env->users, $env->modules, null, null, $c);
+    $p = array_values(array_filter($o->core(), fn($i) => str_starts_with($i['title'], 'Versand von E-Mail und SMS')));
+    check(count($p) === 1 && $p[0]['state'] === 'error' && $p[0]['link'] === '/verwaltung/verbindungen?v=mail', 'Punkt im Überblick');
+    file_put_contents(Connections::$nachrichtenStand, json_encode(['mail' => ['ok' => true, 'meldung' => '', 'seit' => 0, 'zeit' => time()]]));
+    check(!array_filter($o->core(), fn($i) => str_starts_with($i['title'], 'Versand von E-Mail')), 'nach Erfolg kein Punkt');
 }
 
 function test_letterxpress(): void {
@@ -181,6 +209,31 @@ function test_uebersetzung(): void {
     check(req_v($env) === ['action' => 'pruefen', 'art' => 'uebersetzung', 'id' => ''], 'DeepL: Prüf-Anfrage falsch');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'entfernen', 'was' => 'uebersetzung']);
     check(req_v($env) === ['action' => 'uebersetzung', 'loeschen' => true], 'DeepL: Entfernen-Anfrage falsch');
+}
+
+function test_uebersetzung_lokal(): void {
+    $auswahl = ['tr' => 'Türkisch', 'ar' => 'Arabisch', 'ru' => 'Russisch'];
+    [$env, $c] = con_env(['uebersetzung_lokal' => ['zustand' => 'aus', 'meldung' => '', 'sprachen' => [], 'sprachen_neu' => [], 'auswahl' => $auswahl]]);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $page = $b->get('/verwaltung/verbindungen?v=lokal')->body;
+    check(str_contains($page, 'Übersetzung auf diesem Server') && str_contains($page, 'value="tr"') && str_contains($page, '>Einrichten</button>') && !str_contains($page, 'Deinstallieren</button>'), 'Abschnitt lokale Übersetzung');
+    check(str_contains($b->get('/verwaltung/verbindungen')->body, '?v=lokal'), 'Kachel lokale Übersetzung');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'uebersetzung-lokal', 'sprachen' => ['tr', 'ar', '../x']]);
+    check($r->status === 303 && req_v($env) === ['action' => 'uebersetzung_lokal', 'daten' => ['sprachen' => ['tr', 'ar']]], 'Einrichten-Anfrage');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'uebersetzung-lokal-weg']);
+    check(req_v($env) === ['action' => 'uebersetzung_lokal', 'daten' => ['entfernen' => true]], 'Entfernen-Anfrage');
+    [$env2, $c2] = con_env(['uebersetzung_lokal' => ['zustand' => 'bereit', 'meldung' => '', 'sprachen' => ['de', 'en', 'tr'], 'sprachen_neu' => [], 'auswahl' => $auswahl]]);
+    [$b2] = admin_browser($env2);
+    $b2->web = fn() => $b2->defaultWeb(null, null, $c2);
+    $page = $b2->get('/verwaltung/verbindungen?v=lokal')->body;
+    check(str_contains($page, 'Bereit. Sprachen: Türkisch') && str_contains($page, 'value="tr" checked') && str_contains($page, 'Sprachen übernehmen') && str_contains($page, 'Deinstallieren</button>'), 'bereit');
+    foreach (['laeuft_einrichtung' => true, 'fehler' => true, 'wird_entfernt' => false] as $zustand => $knopf) {
+        [$env3, $c3] = con_env(['uebersetzung_lokal' => ['zustand' => $zustand, 'meldung' => 'runuser fehlt', 'sprachen' => [], 'sprachen_neu' => ['de', 'en'], 'auswahl' => $auswahl]]);
+        [$b3] = admin_browser($env3);
+        $b3->web = fn() => $b3->defaultWeb(null, null, $c3);
+        check(str_contains($b3->get('/verwaltung/verbindungen?v=lokal')->body, 'Deinstallieren</button>') === $knopf, "Deinstallieren bei $zustand");
+    }
 }
 
 function test_gmail(): void {

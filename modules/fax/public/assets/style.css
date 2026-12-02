@@ -3,11 +3,8 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 .seitenkopf { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .seitenkopf h1 { margin: 6px 0 0; }
 .start-tools { display: flex; gap: 6px; flex-wrap: wrap; }
-.fx .ok, .fx .fehler { padding: 10px 14px; border-radius: 9px; font-weight: 600; }
-.fx .ok { background: #e5f3ed; }
-.fx .fehler { color: var(--error); background: #fbeeea; }
-.fx-zahl { display: inline-block; min-width: 1.4em; padding: 0 5px; border-radius: 999px; background: var(--soft); font-size: 12px; text-align: center; }
-.fx-zahl.fehler-zahl { background: var(--error); color: #fff; }
+.fx-zahl { display: inline-block; min-width: 19px; height: 19px; padding: 0 6px; border-radius: 10px; background: #e6efec; color: #315f53; font-size: 11px; font-weight: 700; line-height: 19px; text-align: center; }
+.fx-zahl.fehler-zahl { background: #c0392b; color: #fff; }
 .fx-dateien, .fx-aktiv { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 4px; }
 .fx-dateien li, .fx-aktiv li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .fx label { display: grid; gap: 3px; font-weight: 600; }
@@ -82,7 +79,8 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 .fx-erweitert { margin-top: 10px; }
 .fx-erweitert > div, .fx-erweitert > label { margin-bottom: 8px; }
 .fx-los { width: 100%; margin-top: 12px; padding: 13px 16px; font-size: 16px; }
-.fx-stern { background: none; border: 0; padding: 0 4px; font-size: 20px; line-height: 1; color: #9db3ad; cursor: pointer; }
+.fx-stern { background: none; border: 0; padding: 0 4px; line-height: 1; color: #9db3ad; cursor: pointer; display: inline-flex; }
+.fx-stern svg, .fx-fav svg { width: 18px; height: 18px; vertical-align: -3px; }
 .fx-stern.an { color: #c98a00; }
 .fx-stern-spalte { width: 32px; }
 .fx-tabelle td form { margin: 0; }
@@ -101,4 +99,4 @@ tr[data-vorschau] { cursor: default; }
 .fx-knoepfe form { margin: 0; }
 
 /* Papierkorb des Eingangs */
-.zaehler.fx-grau { background: #71837e; margin-left: 6px; }
+.zaehler.fx-grau { background: #e6efec; color: #315f53; }

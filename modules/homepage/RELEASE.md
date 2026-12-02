@@ -1,5 +1,33 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.17
+
+- Leere Listen zeigen ihren Hinweis im einheitlichen Kasten (braucht Basis 0.22.0-beta.117 für das Aussehen; ältere Basis: wie bisher).
+
+## 0.1.0-beta.16
+
+- **Einstellungen im neuen einheitlichen Aufbau** (Wahl des Nutzers: Entwurf C): Bereiche links mit Zustandspunkt, Inhalt rechts; am Handy als Leiste oben. Braucht Basis 0.22.0-beta.116. Im Browser geprüft, nicht auf der VM.
+
+## 0.1.0-beta.15
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM.
+- **Rückfragen an Ort und Stelle** statt Browser-Fenster (z. B. vor dem Löschen oder erneuten Senden): Frage mit ✓ und ✕ direkt am Knopf; Fehlermeldungen erscheinen auf der Seite.
+- Seitenkopf wie in den anderen Modulen.
+
+## 0.1.0-beta.14
+
+- **Keine Online-Anfrage geht mehr unbemerkt verloren** (Wunsch des Nutzers): Anfragen mit fehlerhaften Angaben (Name mit Ziffern, Geburtsdatum ungültig, Telefonnummer,
+  kein Medikament, Abgabe fehlt, zu lang …) werden nicht mehr verworfen, sondern kommen im Telefon an, mit dem Feld `pruefen` („Bitte prüfen: …“). Verworfen wird nur noch,
+  was sicher kein Anliegen ist (fehlende Einwilligung, unbekannte Art, unlesbar, mehr als zwei Links). Diese Fälle merkt sich das Modul ohne Inhalt (Zeit und Grund,
+  30 Tage, `Anfragen::verworfen`) und zeigt sie unter Einrichtung → Online-Anfrage.
+- Mit Tests geprüft; nicht mit echtem WordPress.
+
+## 0.1.0-beta.13
+
+- **Stundenweise Schließung** (Basis 0.22.0-beta.101): Ist die Praxis nur einige Stunden geschlossen, zeigt die Öffnungszeiten-Karte an diesen Tagen die verbleibenden
+  Sprechzeiten statt „geschlossen“. Eine ganze Schließung am selben Tag geht vor. Mit älterer Basis unverändert. Plugin unverändert (0.5.0).
+- Nur mit Tests geprüft, nicht mit echtem WordPress.
+
 ## 0.1.0-beta.12
 
 - **Automatische Aktualisierung des WordPress-Plugins** (Wunsch des Nutzers): Bei jeder Übertragung meldet das Plugin seine Version. Ist sie älter als die mitgelieferte und in WordPress die automatische Aktualisierung eingeschaltet (Vorgabe: an, unter Einstellungen → Praxisherz-Hinweise abschaltbar), schickt Praxisherz die Dateien des Plugins über die unterschriebene Verbindung (`POST /?rest_route=/praxisherz/v1/plugin`). Das Plugin nimmt nur seine eigenen Dateinamen, nur eine höhere Version mit passendem Kopf, schreibt erst alle neben die alten und benennt dann um. WordPress muss den Praxisserver dafür nicht erreichen; der Lizenzserver wird nicht gebraucht.

@@ -4,9 +4,9 @@
 [module]
 id = "tasks"
 name = "Aufgaben"
-version = "0.1.0-beta.8"
-core_api = "2"
-description = "Aufgabenlisten für Arbeitsplätze (Labor, Empfang …) und Funktionen (Impfmanagerin …) zum Abhaken, Team-Tafel, Wochenplan und Gerätebuch mit Wartungsintervallen und Ansprechpartnern."
+version = "0.1.0-beta.15"
+core_api = "3"
+description = "Aufgabenlisten für Arbeitsplätze (Labor, Empfang …) und Funktionen (Impfmanagerin …) zum Abhaken, Team-Tafel, Wochenplan, Gerätebuch mit Wartungsintervallen und Ansprechpartnern sowie Bestellliste je Lieferant mit QR-Etiketten."
 
 [system]
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring"]
@@ -25,12 +25,16 @@ hinweise = true
 
 [[rights]]
 id = "abhaken"
-label = "Aufgaben: eigene Aufgaben und die Team-Tafel sehen und abhaken, Gerätebuch lesen"
+label = "Aufgaben: Aufgaben und Team-Tafel abhaken, Gerätebuch lesen, Leeres melden"
 mfa = true
 
 [[rights]]
 id = "listen"
 label = "Aufgaben: Aufgabenlisten, Arbeitsplätze, Funktionen und Wochenplan pflegen"
+
+[[rights]]
+id = "bestellen"
+label = "Aufgaben: Bestellungen aufgeben, Artikel und Lieferanten pflegen"
 
 [[rights]]
 id = "geraete"

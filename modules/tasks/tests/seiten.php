@@ -63,6 +63,10 @@ $o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'auf
 check(str_contains($o, '#ORT=/tasks/listen?ok=aufgabe'), 'Aufgabe angelegt: ' . substr($o, -80));
 aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'Kasse zählen', 'ziel' => 'platz:1', 'intervall' => 'tag', 'wochentage' => $tage]));
 aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'Impfstoffbestand zählen', 'ziel' => 'funktion:1', 'intervall' => 'woche']));
+$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin');
+check(str_contains($o, 'name="f_monat_quartal"') && str_contains($o, 'data-nur="monat quartal halbjahr jahr"') && str_contains($o, 'name="vorlauf"'), 'Formular: Fälligkeit im Zeitraum und Vorlauf');
+aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'Hygieneplan prüfen', 'ziel' => 'alle', 'intervall' => 'quartal', 'f_monat_quartal' => '2', 'f_tag' => '15', 'vorlauf' => '7']));
+check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin'), 'fällig 15. im 2. Monat des Quartals, sichtbar 1 Woche vorher'), 'Fälligkeit in der Liste');
 $o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => '', 'ziel' => 'alle', 'intervall' => 'woche']));
 check(preg_match('/#ORT=(\S+)/', $o, $m) === 1 && str_contains(aufruf($dir, $m[1], 'erika', '', 'admin'), 'role="alert">Titel fehlt.'), 'Fehlermeldung nach dem Speichern');
 check(!str_contains(aufruf($dir, '/tasks/listen?fehler=Boese&s=' . str_repeat('0', 32), 'erika', '', 'admin'), 'Boese'), 'Fehlertext ohne Unterschrift wird nicht gezeigt');
@@ -238,6 +242,13 @@ check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['a
 check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'meldung-speichern', 'adressen' => 'leitung@example.org; praxis@example.org'])), 'ok=meldung#benachrichtigung')
     && db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'abweichung_mail'")->fetchColumn() === 'leitung@example.org,praxis@example.org', 'Adressen gespeichert');
 check(str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'meldung-speichern', 'adressen' => 'x@example.org'])), 'fehler='), 'Benachrichtigung nur mit „listen“');
+// Ging die E-Mail nicht raus (hier: E-Mail in der Basis nicht eingerichtet), sieht die Praxisleitung das unter Listen und rot im Überblick
+db($dir)->exec("DELETE FROM erledigt WHERE aufgabe = $mid");
+aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'abhaken', 'aufgabe' => (string)$mid, 'wert' => '9,5', 'notiz' => 'Tür offen']));
+check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin'), '<p class="error">Letzte E-Mail (') && str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin'), 'nicht verschickt: E-Mail ist in der Basis nicht eingerichtet'), 'Listen: letzte E-Mail nicht verschickt');
+$rot = array_values(array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'erika', '', 'admin')), fn($x) => $x['titel'] === 'E-Mail bei Abweichung nicht verschickt'));
+check(count($rot) === 1 && $rot[0]['stufe'] === 'err' && $rot[0]['link'] === '/tasks/listen#benachrichtigung', 'roter Hinweis für die Praxisleitung');
+check(!array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'ben', 'abhaken')), fn($x) => str_starts_with($x['titel'], 'E-Mail bei')), 'nicht für die MFA');
 // Reihenfolge der Daten für die folgenden Prüfungen wiederherstellen: Aufgabe 1 ohne Notiz, Messwert-Aufgabe entfernt
 db($dir)->exec("UPDATE erledigt SET notiz = '' WHERE aufgabe = 1");
 db($dir)->exec("DELETE FROM erledigt WHERE aufgabe = $mid");
@@ -267,6 +278,57 @@ $o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'pla
 check(str_contains($o, 'fehler=') && str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'platz-loeschen', 'id' => '2'])), 'ok=platz-weg'), 'Arbeitsplatz nur ohne Aufgaben löschbar');
 aufruf($dir, '/tasks/geraete', 'ben', 'abhaken,geraete', 'mitarbeiter', $post(['aktion' => 'geraet-loeschen', 'id' => '1']));
 check(str_contains(aufruf($dir, '/tasks/geraete', 'ben', 'abhaken,geraete'), 'Noch keine Geräte eingetragen.'), 'Gerät gelöscht');
+
+// Bestellung: Melden für alle, Pflege und Bestellen nur mit Recht „bestellen“
+$o = aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken');
+check(str_contains($o, '#CODE=200') && str_contains($o, 'href="/tasks/bestellung" aria-current="page"') && str_contains($o, 'Noch keine Artikel angelegt.') && !str_contains($o, 'Artikel und Lieferanten'), 'Bestellung für die MFA ohne Pflege');
+$o = aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'lieferant-speichern', 'id' => '0', 'name' => 'X']));
+check(str_contains($o, 'fehler=') && (int)db($dir)->query('SELECT COUNT(*) FROM lieferanten')->fetchColumn() === 0, 'Lieferant anlegen ohne Recht abgelehnt');
+$o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'lieferant-speichern', 'id' => '0', 'name' => 'Medizinbedarf <Beispiel>', 'kundennr' => '12345', 'email' => 'bestellung@example.org']));
+check(str_contains($o, '#ORT=/tasks/bestellung?ansicht=artikel&ok=lieferant#lieferanten'), 'Lieferant angelegt: ' . substr($o, -100));
+aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'artikel-speichern', 'id' => '0', 'name' => 'Handschuhe Nitril M', 'lieferant' => '1', 'artnr' => '4711', 'einheit' => 'Karton', 'mehrzahl' => 'Kartons', 'mengen' => '2']));
+aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'artikel-speichern', 'id' => '0', 'name' => 'Tupfer steril', 'lieferant' => '1', 'einheit' => 'Packung', 'mehrzahl' => 'Packungen', 'mengen' => '5']));
+$o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen');
+check(str_contains($o, 'Medizinbedarf &lt;Beispiel&gt;') && !str_contains($o, '<Beispiel>') && str_contains($o, 'Handschuhe Nitril M') && str_contains($o, '/tasks/bestellung/etiketten?lieferant=1&amp;format=rolle') && !str_contains($o, ' style="'), 'Artikelseite, maskiert, Etikett-Knöpfe, keine Inline-Stile');
+$o = aufruf($dir, '/tasks/bestellung?suche=hand', 'anna', 'abhaken');
+check(str_contains($o, 'data-suche="handschuhe nitril m 4711 medizinbedarf &lt;beispiel&gt;"') && !str_contains($o, 'Tupfer steril') && str_contains($o, 'data-artikel-suche'), 'Kacheln mit Suche (auch ohne Skript)');
+// Melden über die Kachel, doppeltes Melden führt auf die Seite des Artikels
+$o = aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'melden', 'artikel' => '1', 'art' => 'melden']));
+check(str_contains($o, '#ORT=/tasks/bestellung?ok=gemeldet#k1') && (int)db($dir)->query('SELECT menge FROM bestellungen')->fetchColumn() === 2, 'Kachel meldet Standardmenge');
+$o = aufruf($dir, '/tasks/bestellung', 'erika', 'abhaken', 'mitarbeiter', $post(['aktion' => 'melden', 'artikel' => '1', 'art' => 'melden']));
+check(preg_match('/#ORT=(\S+)/', $o, $m) === 1 && str_starts_with($m[1], '/tasks/bestellung?artikel=1&fehler=') && (int)db($dir)->query('SELECT menge FROM bestellungen')->fetchColumn() === 2, 'doppelt melden abgelehnt');
+$o = aufruf($dir, $m[1], 'erika', 'abhaken');
+check(str_contains($o, 'role="alert">„Handschuhe Nitril M“ steht schon auf der Bestellliste') && str_contains($o, 'Steht auf der Bestellliste: 2 Kartons') && str_contains($o, 'gemeldet von Anna Muster') && str_contains($o, 'Mehr bestellen'), 'Seite des Artikels (QR-Ziel) zeigt den Stand');
+check(!str_contains(aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken'), 'title="2 Kartons melden"') , 'gemeldete Kachel meldet nicht noch einmal');
+// Bestellliste, Druck, Etiketten
+$o = aufruf($dir, '/tasks/bestellung?ansicht=liste', 'anna', 'abhaken');
+check(str_contains($o, 'Handschuhe Nitril M') && !str_contains($o, 'Als bestellt abhaken') && str_contains($o, 'Bestellen und abhaken darf'), 'Bestellliste ohne Recht nur lesend');
+$o = aufruf($dir, '/tasks/bestellung?ansicht=liste', 'ben', 'abhaken,bestellen');
+check(str_contains($o, 'Kundennr. 12345') && str_contains($o, 'href="/tasks/bestellung/druck?lieferant=1"') && str_contains($o, 'data-kopieren="text1"') && str_contains($o, 'href="mailto:bestellung@example.org?subject=Bestellung') && str_contains($o, 'Als bestellt abhaken'), 'Bestellliste mit Drucken, Kopieren, E-Mail');
+check(str_contains(aufruf($dir, '/tasks/bestellung/druck?lieferant=1', 'anna', 'abhaken'), '#CODE=403'), 'Druck nur für Bestellende');
+$o = aufruf($dir, '/tasks/bestellung/druck?lieferant=1', 'ben', 'abhaken,bestellen');
+check(str_contains($o, '<h1>Bestellung bei Medizinbedarf &lt;Beispiel&gt;</h1>') && str_contains($o, '<td class="menge">2 Kartons</td><td>Handschuhe Nitril M</td><td class="nr">4711</td>') && str_contains($o, 'Praxis Dr. med. Erika Beispiel'), 'Druckseite');
+$o = aufruf($dir, '/tasks/bestellung/etiketten?format=rolle', 'ben', 'abhaken,bestellen');
+check(substr_count($o, 'class="tk-etikett"') === 2 && str_contains($o, '/tasks/etikett.css?g=50x25') && str_contains($o, 'Scannen = 2 Kartons bestellen') && str_contains($o, '<svg'), 'Etiketten für den Etikettendrucker (Browser)');
+// Etikettendrucker der Basis: Größe aus Praxis → Drucker, Direktdruck als Knopf
+$drucker = ['HTTP_X_UNUSED' => '', 'KIENZLE_DRUCKER' => rawurlencode(json_encode(['bon' => '', 'buero' => '', 'etikett' => 'Etiketten', 'etikettformat' => ['groesse' => '50x25', 'dpi' => 203]]))];
+$css = aufruf($dir, '/tasks/etikett.css', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $drucker);
+check(str_contains($css, '@page { size: 50mm 25mm; margin: 0; }'), 'CSS in der eingestellten Größe');
+$o = aufruf($dir, '/tasks/bestellung/etiketten?format=rolle', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $drucker);
+check(str_contains($o, 'etikett.css?g=50x25') && str_contains($o, '50 × 25 mm'), 'Browserdruck nennt die Größe');
+$o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $drucker);
+check(str_contains($o, 'name="aktion" value="etiketten-drucken"') && str_contains($o, 'Direkt auf dem Etikettendrucker (50 × 25 mm)'), 'Knopf für den Direktdruck');
+$o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'etiketten-drucken', 'artikel' => '2']), $drucker);
+check(str_contains(urldecode($o), 'Drucker „Etiketten“ ist in Praxisherz nicht eingerichtet'), 'Direktdruck: klare Meldung, wenn die Warteschlange fehlt');
+check(!str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen'), 'etiketten-drucken'), 'ohne Etikettendrucker kein Direktdruck');
+check(str_contains(aufruf($dir, '/tasks/bestellung/etiketten?artikel=2', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, ['HTTP_HOST' => 'böse"host']), '#CODE=400'), 'fremder Servername nicht im QR-Code');
+check(substr_count(aufruf($dir, '/tasks/bestellung/etiketten?artikel=2', 'ben', 'abhaken,bestellen'), 'class="tk-etikett"') === 1, 'ein einzelnes Etikett');
+$h = array_values(array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'ben', 'abhaken,bestellen')), fn($x) => $x['titel'] === 'Bestellliste'));
+check(count($h) === 1 && $h[0]['zahl'] === 1 && !array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'anna', 'abhaken')), fn($x) => $x['titel'] === 'Bestellliste'), 'Hinweis nur für Bestellende');
+$o = aufruf($dir, '/tasks/bestellung?ansicht=liste', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'bestellt', 'lieferant' => '1']));
+check(str_contains($o, 'ok=bestellt') && str_contains(aufruf($dir, '/tasks/bestellung?ansicht=bestellt', 'ben', 'abhaken,bestellen'), 'Wieder auf die Bestellliste'), 'als bestellt abgehakt');
+$o = aufruf($dir, '/tasks/bestellung?artikel=1', 'anna', 'abhaken');
+check(str_contains($o, 'vermutlich noch unterwegs') && str_contains($o, 'name="trotzdem" value="1"') && str_contains($o, 'Trotzdem melden: 2 Kartons'), 'kürzlich bestellt: Rückfrage auf der Artikelseite');
 
 // Haken des Moduls
 foreach (['install', 'health', 'update'] as $h) {

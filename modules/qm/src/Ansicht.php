@@ -64,11 +64,16 @@ final class Ansicht {
     }
 
     /** Seitenkopf mit Unterseiten. */
+    /** Gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3). */
+    private static function sym(string $name): string { qm_modul(); return \KienzleModul::symbol($name); }
+
     private static function seitenkopf(string $route, string $eyebrow, string $titel, string $extra = ''): string {
-        $link = static fn(string $ziel, string $text, string $r, string $klasse = 'secondary'): string => '<a class="button ' . ($route === $r ? 'primary' : $klasse) . '" href="' . qm_h(self::u($ziel)) . '"' . ($route === $r ? ' aria-current="page"' : '') . '>' . qm_h($text) . '</a>';
-        $o = '<header class="qm-kopf"><div><p class="eyebrow">' . $eyebrow . '</p><h1>' . qm_h($titel) . '</h1>' . $extra . '</div><nav class="qm-werkzeuge" aria-label="Qualitätsmanagement">'
-            . $link('/', 'Meine Lesemappe', 'start') . $link('/handbuch', 'Handbuch', 'handbuch');
-        if (self::$r['schreiben']) $o .= $link('/import', 'Import', 'import') . $link('/neu', '+ Neues Dokument', 'neu', 'primary');
+        // Gemeinsamer Seitenkopf (docs/MODUL-GESTALTUNG.md): auf jeder Seite dieselben Knöpfe mit Symbol, die aktuelle Seite ist „primary“.
+        $link = static fn(string $ziel, string $text, string $r, string $sym): string => '<a class="button ' . ($route === $r ? 'primary' : 'secondary') . ' mit-icon" href="' . qm_h(self::u($ziel)) . '"'
+            . ($route === $r ? ' aria-current="page"' : '') . '>' . self::sym($sym) . qm_h($text) . '</a>';
+        $o = '<header class="seitenkopf qm-kopf"><div><p class="eyebrow">' . $eyebrow . '</p><h1>' . qm_h($titel) . '</h1>' . $extra . '</div><nav class="start-tools qm-werkzeuge" aria-label="Qualitätsmanagement">'
+            . $link('/', 'Meine Lesemappe', 'start', 'eingang') . $link('/handbuch', 'Handbuch', 'handbuch', 'ordner');
+        if (self::$r['schreiben']) $o .= $link('/import', 'Import', 'import', 'import') . $link('/neu', 'Neues Dokument', 'neu', 'plus');
         return $o . '</nav></header>';
     }
 
@@ -98,7 +103,7 @@ final class Ansicht {
         $o .= '</div></form></div>';
 
         $o .= '<div class="qm-zwei"><section class="card"><h2 id="mappe">Zur Kenntnisnahme vorgelegt</h2>';
-        if (!$mappe) $o .= '<p class="muted">Nichts zu lesen. ✓</p>';
+        if (!$mappe) $o .= '<p class="muted leerstand">Nichts zu lesen. ✓</p>';
         foreach ($mappe as $m) {
             $spaet = $m['frist'] !== '' && $m['frist'] < $heute;
             $o .= '<div class="qm-eintrag"><div><a href="' . qm_h(self::u('/dokument/' . $m['id'])) . '"><strong>' . qm_h($m['titel']) . '</strong></a><br><span class="muted">Version ' . (int)$m['nummer']
@@ -108,7 +113,7 @@ final class Ansicht {
         }
         if (self::$r['vidieren']) {
             $o .= '<h2 id="vidieren" class="qm-abstand">Zum Vidieren</h2>';
-            if (!$vid) $o .= '<p class="muted">Nichts liegt zur Prüfung vor.</p>';
+            if (!$vid) $o .= '<p class="muted leerstand">Nichts liegt zur Prüfung vor.</p>';
             foreach ($vid as $v) $o .= '<div class="qm-eintrag"><div><strong>' . qm_h($v['titel']) . '</strong><br><span class="muted">Version ' . (int)$v['nummer'] . ' von ' . qm_h($v['autor_name'])
                 . ' · eingereicht am ' . self::d((int)$v['eingereicht']) . '</span></div><a class="button secondary" href="' . qm_h(self::u('/dokument/' . $v['id'], ['ansicht' => 'entwurf'])) . '">Prüfen</a></div>';
         }
@@ -125,7 +130,7 @@ final class Ansicht {
         }
         $o .= '</section><section class="card"><h2>Zuletzt freigegeben</h2>';
         $neu = Dokumente::zuletztFreigegeben();
-        if (!$neu) $o .= '<p class="muted">Noch keine vidierten Dokumente. ' . (self::$r['schreiben'] ? 'Legen Sie ein Dokument an oder übernehmen Sie Musterdokumente über „Import“.' : '') . '</p>';
+        if (!$neu) $o .= '<p class="muted leerstand">Noch keine vidierten Dokumente. ' . (self::$r['schreiben'] ? 'Legen Sie ein Dokument an oder übernehmen Sie Musterdokumente über „Import“.' : '') . '</p>';
         foreach ($neu as $n) $o .= '<div class="qm-eintrag"><div><a href="' . qm_h(self::u('/dokument/' . $n['id'])) . '">' . qm_h($n['titel']) . '</a><br><span class="muted">Version ' . (int)$n['nummer']
             . ' · ' . self::d((int)$n['vidiert_am']) . ' · ' . qm_h($n['vidiert_kuerzel']) . '</span></div></div>';
         return $o . '</section></div></div>';
@@ -174,7 +179,7 @@ final class Ansicht {
                 . self::zustandTag($d) . '</td>' . (self::$r['vorlegen'] ? '<td>' . ((int)$d['vorgelegt'] > 0 ? (int)$d['gelesen'] . ' / ' . (int)$d['vorgelegt'] : '–') . '</td>' : '') . '</tr>';
         }
         $o .= '</tbody></table>';
-        if (!$liste) $o .= '<p class="muted">Keine Dokumente gefunden.' . ($filter['q'] !== '' && !$filter['text'] ? ' Tipp: „auch im Text der Dokumente suchen“ einschalten.' : '') . '</p>';
+        if (!$liste) $o .= '<p class="muted leerstand">Keine Dokumente gefunden.' . ($filter['q'] !== '' && !$filter['text'] ? ' Tipp: „auch im Text der Dokumente suchen“ einschalten.' : '') . '</p>';
         $o .= '<p class="muted qm-leer" hidden>Keine Treffer in dieser Liste.</p>';
         $gueltige = array_values(array_filter($liste, fn($d) => $d['gueltig'] !== null && $d['zustand'] !== 'archiv'));
         if (self::$r['vorlegen'] && $gueltige && ($filter['tag'] !== '' || $filter['ordner'] !== '' || $filter['q'] !== '')) {
@@ -324,7 +329,7 @@ final class Ansicht {
             } elseif ($vorher && $v['status'] === 'freigegeben') {
                 $o .= '<p class="qm-rechts"><a href="' . qm_h(self::u('/dokument/' . $id, ['aenderungen' => 1])) . '">Änderungen zu Version ' . (int)$vorher['nummer'] . ' markieren</a></p>';
             }
-            $o .= '<article class="qm-text">' . ($inhalt !== '' ? $inhalt : '<p class="muted">Noch kein Inhalt.</p>') . '</article></section>';
+            $o .= '<article class="qm-text">' . ($inhalt !== '' ? $inhalt : '<p class="muted leerstand">Noch kein Inhalt.</p>') . '</article></section>';
         }
         $o .= '</div><div class="qm-seite">' . self::aktionen($dok, $v, $gueltig, $entwurf, $bearbeiten, $personen);
         if ($gueltig && (self::$r['vorlegen'] || self::$r['vidieren'])) $o .= self::lesestandKarte($gueltig);
@@ -383,9 +388,9 @@ final class Ansicht {
             . '<button type="button" data-befehl="bold" title="Fett (Strg+B)"><strong>F</strong></button><button type="button" data-befehl="italic" title="Kursiv (Strg+I)"><em>K</em></button>'
             . '<button type="button" data-befehl="underline" title="Unterstrichen (Strg+U)"><u>U</u></button><button type="button" data-befehl="strikeThrough" title="Durchgestrichen"><s>S</s></button><span class="qm-trenner"></span>'
             . '<button type="button" data-befehl="insertUnorderedList" title="Aufzählung">• Liste</button><button type="button" data-befehl="insertOrderedList" title="Nummerierung">1. Liste</button>'
-            . '<button type="button" data-befehl="checkliste" title="Checkliste"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><path d="M14 7h6M4 17l2 2 4-4M14 17h6"/></svg>Checkliste</button><button type="button" data-befehl="tabelle" title="Tabelle einfügen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></svg>Tabelle</button>'
+            . '<button type="button" data-befehl="checkliste" title="Checkliste">' . self::sym('checkliste') . 'Checkliste</button><button type="button" data-befehl="tabelle" title="Tabelle einfügen">' . self::sym('tabelle') . 'Tabelle</button>'
             . '<button type="button" data-befehl="zeile" title="Tabellenzeile unter der aktuellen einfügen">+ Zeile</button><button type="button" data-befehl="spalte" title="Spalte rechts einfügen">+ Spalte</button>'
-            . '<button type="button" data-befehl="bild" title="Bild einfügen (oder einfügen/ziehen)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg>Bild</button><button type="button" data-befehl="link" title="Link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1"/><path d="M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1"/></svg>Link</button>'
+            . '<button type="button" data-befehl="bild" title="Bild einfügen (oder einfügen/ziehen)">' . self::sym('bild') . 'Bild</button><button type="button" data-befehl="link" title="Link">' . self::sym('link') . 'Link</button>'
             . '<button type="button" data-befehl="removeFormat" title="Formatierung entfernen">Format löschen</button><span class="qm-trenner"></span>'
             . '<button type="button" data-befehl="undo" title="Rückgängig (Strg+Z)">↶</button><button type="button" data-befehl="redo" title="Wiederholen">↷</button>'
             . '<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden id="qm-bilddatei"></div>'

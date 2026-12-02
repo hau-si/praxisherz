@@ -1,5 +1,15 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.11
+
+- Leere Listen zeigen ihren Hinweis im einheitlichen Kasten (braucht Basis 0.22.0-beta.117 für das Aussehen; ältere Basis: wie bisher).
+
+## 0.1.0-beta.10
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM.
+- **Rückfragen an Ort und Stelle** statt Browser-Fenster (z. B. vor dem Löschen oder erneuten Senden): Frage mit ✓ und ✕ direkt am Knopf; Fehlermeldungen erscheinen auf der Seite.
+- Seitenkopf wie in den anderen Modulen (Knöpfe mit Symbol); die Adresse eines Links wird im Editor in einem Feld neben dem Knopf eingegeben.
+
 ## 0.1.0-beta.9
 
 - **Import aus Confluence (Atlassian):** Unter „Import“ lässt sich der HTML-Export eines Confluence-Bereichs als ZIP übernehmen („Bereich exportieren → HTML“). Jede Seite wird ein Entwurf, Seiten mit Unterseiten werden Ordner, die Startseite des Bereichs liegt oben. Übernommen werden Überschriften, Listen, Tabellen, Info-Kästen (als Zitat), Aufgabenlisten (als Checkliste), Bilder und Links zwischen den Seiten (zeigen auf die neuen Dokumente); Inhaltsverzeichnisse, Smileys und Personenverweise entfallen, angehängte Dateien werden nur gezählt. Erneut übernommene Seiten werden übersprungen (`quelle = confluence:<Seiten-ID>`).

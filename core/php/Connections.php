@@ -10,6 +10,8 @@ namespace Kienzle\Core;
 final class Connections {
     public static string $state = '/var/lib/kienzle/verbindungen';
     public static string $unit = '/etc/systemd/system/kienzle-verbindungen.path';
+    /** Stand des Nachrichten-Ausgangs der Module (core/lib/kienzle/nachrichten.py): je Art ok, Meldung, seit wann es scheitert. */
+    public static string $nachrichtenStand = '/var/lib/kienzle/nachrichten/stand.json';
 
     public function __construct(private Database $db) {}
 
@@ -19,11 +21,26 @@ final class Connections {
         return ['t2med' => is_array($s['t2med'] ?? null) ? $s['t2med'] : null, 'mail' => is_array($s['mail'] ?? null) ? $s['mail'] : null, 'sms' => is_array($s['sms'] ?? null) ? $s['sms'] : null,
             'letterxpress' => is_array($s['letterxpress'] ?? null) ? $s['letterxpress'] : null, 'uebersetzung' => is_array($s['uebersetzung'] ?? null) ? $s['uebersetzung'] : null,
             'zeiten' => is_array($s['zeiten'] ?? null) ? $s['zeiten'] : null,
+            'uebersetzung_lokal' => is_array($s['uebersetzung_lokal'] ?? null) ? $s['uebersetzung_lokal'] : ['zustand' => 'aus', 'meldung' => '', 'sprachen' => [], 'sprachen_neu' => [], 'auswahl' => []],
             'google' => is_array($s['google'] ?? null) ? $s['google'] : null,
             'ablage' => array_values(array_filter((array)($s['ablage'] ?? []), 'is_array')), 'tests' => (array)($s['tests'] ?? []), 'guthaben' => (array)($s['guthaben'] ?? []),
             'hostkeys' => (array)($s['hostkeys'] ?? []), 'zertifikate' => (array)($s['zertifikate'] ?? []), 'nutzung' => array_values(array_filter((array)($s['nutzung'] ?? []), 'is_array')),
             'hinweise' => array_values(array_filter((array)($s['hinweise'] ?? []), 'is_string')), 'letzte' => is_array($s['letzte'] ?? null) ? View::frisch($s['letzte']) : null,
             'sftp_schluessel' => (string)($s['sftp_schluessel'] ?? ''), 'pending' => is_file($this->request()), 'service' => is_file(self::$unit)];
+    }
+
+    /**
+     * Scheitert der Versand von E-Mail oder SMS für die Module gerade? Liefert je Art (mail, sms) nur die Fehlschläge:
+     * ['meldung' => …, 'seit' => Zeit des ersten Fehlschlags]. Ein späterer Erfolg löscht den Eintrag.
+     */
+    public function versandFehler(): array {
+        $d = json_decode((string)@file_get_contents(self::$nachrichtenStand), true);
+        $out = [];
+        foreach (['mail', 'sms'] as $art) {
+            $x = is_array($d) && is_array($d[$art] ?? null) ? $d[$art] : null;
+            if ($x && ($x['ok'] ?? true) === false) $out[$art] = ['meldung' => mb_substr((string)($x['meldung'] ?? ''), 0, 300), 'seit' => (int)($x['seit'] ?? 0)];
+        }
+        return $out;
     }
 
     public function saveT2med(array $in): void {
@@ -44,13 +61,23 @@ final class Connections {
         $this->write(['action' => 'uebersetzung', 'daten' => ['api_key' => trim((string)($in['api_key'] ?? ''))]]);
     }
 
+    /** Lokale Übersetzung (LibreTranslate) einrichten bzw. Sprachen ändern; der root-Dienst lädt Programme und Modelle (einige Minuten). */
+    public function saveUebersetzungLokal(array $sprachen): void {
+        $sprachen = array_values(array_unique(array_filter(array_map('strval', $sprachen), static fn($s) => preg_match('/^[a-z]{2}$/D', $s) === 1)));
+        $this->write(['action' => 'uebersetzung_lokal', 'daten' => ['sprachen' => $sprachen]]);
+    }
+
+    public function removeUebersetzungLokal(): void {
+        $this->write(['action' => 'uebersetzung_lokal', 'daten' => ['entfernen' => true]]);
+    }
+
     private const GMAIL_KEY = 'gmail_offen';
 
     /** Schritt 1 der Gmail-Anmeldung: Client-ID und Absender merken, Zustandswert für die Rückleitung erzeugen. */
     public function gmailStart(string $clientId, string $sender): void {
         $clientId = trim($clientId); $sender = trim($sender);
         if (!preg_match('/^[A-Za-z0-9._-]{10,200}$/D', $clientId)) throw new Problem('Client-ID ungültig (sie endet meist auf .apps.googleusercontent.com).', 422);
-        if (!filter_var($sender, FILTER_VALIDATE_EMAIL) || strlen($sender) > 254) throw new Problem('Absender: bitte die Gmail-Adresse eingeben, mit der du dich anmeldest.', 422);
+        if (!filter_var($sender, FILTER_VALIDATE_EMAIL) || strlen($sender) > 254) throw new Problem('Absender: bitte die Gmail-Adresse eingeben, mit der Sie sich anmelden.', 422);
         $this->db->store(self::GMAIL_KEY, json_encode(['client_id' => $clientId, 'absender' => $sender, 'state' => bin2hex(random_bytes(16)), 'bis' => time() + 1800], JSON_THROW_ON_ERROR));
     }
 

@@ -113,3 +113,34 @@ def hinweisseite(text: str) -> Image.Image:
     d = ImageDraw.Draw(bild)
     d.text((BREITE / 2, HOEHE / 2), t(text), font=schrift(44, True), fill=GRUEN, anchor='mm')
     return bild
+
+
+def qrseite(titel: str, praxis: str, matrix: list[str], host: str) -> dict:
+    """QR-Code eines Fragebogens (Modul Fragebogen) zum Scannen mit dem Handy; ein Knopf „Fertig“."""
+    bild = Image.new('RGB', (BREITE, HOEHE), 'white')
+    d = ImageDraw.Draw(bild)
+    kopfzeile(d, titel, praxis)
+    n = len(matrix)
+    groesse = max(4, (HOEHE - KOPF - FUSS - 40) // (n + 8))
+    seite = (n + 8) * groesse
+    links, oben = RAND + 10, KOPF + 4
+    d.rectangle((links, oben, links + seite, oben + seite), fill='white', outline=HELL)
+    for y, zeile in enumerate(matrix):
+        for x, wert in enumerate(zeile):
+            if wert == '1':
+                px, py = links + (x + 4) * groesse, oben + (y + 4) * groesse
+                d.rectangle((px, py, px + groesse - 1, py + groesse - 1), fill='black')
+    tx, ty = links + seite + 50, oben + 30
+    for z in umbrechen(t('Bitte scannen Sie den Code mit der Kamera Ihres Handys.'), schrift(36, True), BREITE - tx - RAND):
+        d.text((tx, ty), z, font=schrift(36, True), fill=GRUEN)
+        ty += 50
+    ty += 20
+    hinweis = t('Der Fragebogen öffnet sich dann auf Ihrem Handy. Ihre Angaben werden dort verschlüsselt; nur die Praxis kann sie lesen.')
+    for z in umbrechen(hinweis, schrift(28), BREITE - tx - RAND):
+        d.text((tx, ty), z, font=schrift(28), fill=DUNKEL)
+        ty += 40
+    if host:
+        d.text((tx, ty + 20), host, font=schrift(24), fill=GRAU)
+    rechtecke = {'Fertig': (BREITE - RAND - 360, HOEHE - FUSS + 14, 360, FUSS - 40)}
+    knopf(d, rechtecke['Fertig'], 'Fertig', True)
+    return {'bild': bild, 'knoepfe': rechtecke}

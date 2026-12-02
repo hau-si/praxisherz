@@ -235,6 +235,7 @@ class Lizenz(test_update.Umgebung):
         bis = int(time.time()) + 5 * 86400
         self.schluessel('demo', bis)
         self.assertEqual(self.liz.pruefen()['abo']['stand'], '')
+        self.assertEqual(self.lstatus()['abo']['tarif'], {'grund_cent': 3900, 'viertel_cent': 475, 'nachlass': 15}, 'Preisangaben des Standardtarifs fehlen')
         stellen = {'voll': 2, 'dreiviertel': 1, 'halb': 1, 'weiterbildung': 1}
         req = self.t / 'daten' / 'anfragen' / 'lizenz.json'
         req.write_text(json.dumps({'action': 'abo', 'art': 'start', 'daten': {'stellen': stellen, 'zahlweise': 'monat', 'code': '', 'zurueck': 'https://kienzle.example.org/verwaltung/lizenz'}}))

@@ -17,10 +17,10 @@ final class Ansicht {
         $link = static fn(string $ziel, string $text, string $r, string $icon = ''): string => '<a class="button ' . ($route === $r ? 'primary' : 'secondary') . ' mit-icon" href="' . sg_h(sg_basis()) . $ziel . '"' . ($route === $r ? ' aria-current="page"' : '') . '>' . $icon . $text . '</a>';
         $titel = ['/' => 'Unterschriften', '/vorgaenge' => 'Vorgänge', '/editor' => 'Editor', '/einstellungen' => 'Einstellungen'][$route];
         $o = '<header class="seitenkopf"><div><p class="eyebrow">Signatur</p><h1>' . $titel . '</h1></div><span class="start-tools">';
-        if ($darfVorgang) $o .= $link('/', 'Start', '/', self::HAUS) . $link('/vorgaenge', 'Vorgänge', '/vorgaenge', self::LISTE);
-        if ($darfVorlage) $o .= $link('/editor', 'Editor', '/editor', self::EDITOR);
+        if ($darfVorgang) $o .= $link('/', 'Start', '/', self::sym('start')) . $link('/vorgaenge', 'Vorgänge', '/vorgaenge', self::sym('liste'));
+        if ($darfVorlage) $o .= $link('/editor', 'Editor', '/editor', self::sym('bearbeiten'));
         if ($darfVorlage || $admin) $o .= '<a class="button ' . ($route === '/einstellungen' ? 'primary' : 'secondary') . ' us-zahnrad" href="' . sg_h(sg_basis()) . '/einstellungen" title="Einstellungen" aria-label="Einstellungen"'
-            . ($route === '/einstellungen' ? ' aria-current="page"' : '') . '>' . self::ZAHNRAD . '</a>';
+            . ($route === '/einstellungen' ? ' aria-current="page"' : '') . '>' . self::sym('einstellungen') . '</a>';
         return $o . '</span></header>';
     }
 
@@ -61,9 +61,9 @@ final class Ansicht {
         $pdf = in_array($v['status'], ['unterschrieben', 'uebertragen'], true);
         if ($links) {
             // Linke Spalte der Startseite (Vorgangsspalte, docs/MODUL-GESTALTUNG.md): alle Aktionen als runde Symbolknöpfe.
-            $o = '<a class="ib" href="' . sg_h(sg_basis() . '/ansehen/' . (int)$v['id']) . '" target="_blank" rel="noopener" title="' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '" aria-label="' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '">' . self::AUGE . '</a> ';
-            if (in_array($v['status'], ['wartet', 'fehler'], true) && (int)($v['pad_id'] ?? 0) > 0) $o .= self::symbolKnopf($csrfFeld, 'am-pad', (int)$v['id'], self::SENDEN, 'Zum Pad senden', '', false, true);
-            if ($v['status'] === 'am_pad') $o .= self::symbolKnopf($csrfFeld, 'vom-pad', (int)$v['id'], self::ZURUECK, 'Vom Pad nehmen (bleibt offen)', '');
+            $o = '<a class="ib" href="' . sg_h(sg_basis() . '/ansehen/' . (int)$v['id']) . '" target="_blank" rel="noopener" title="' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '" aria-label="' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '">' . self::sym('ansehen') . '</a> ';
+            if (in_array($v['status'], ['wartet', 'fehler'], true) && (int)($v['pad_id'] ?? 0) > 0) $o .= self::symbolKnopf($csrfFeld, 'am-pad', (int)$v['id'], self::sym('senden'), 'Zum Pad senden', '', false, true);
+            if ($v['status'] === 'am_pad') $o .= self::symbolKnopf($csrfFeld, 'vom-pad', (int)$v['id'], self::sym('rueckgaengig'), 'Vom Pad nehmen (bleibt offen)', '');
         } else {
             $o = '<a class="button secondary small" href="' . sg_h(sg_basis() . '/ansehen/' . (int)$v['id']) . '" target="_blank" rel="noopener">' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '</a> ';
             if (in_array($v['status'], ['wartet', 'fehler'], true) && (int)($v['pad_id'] ?? 0) > 0) $o .= self::knopf($csrfFeld, 'am-pad', (int)$v['id'], 'Zum Pad senden', 'primary small');
@@ -73,12 +73,12 @@ final class Ansicht {
         if ($v['status'] === 'unterschrieben' && (($v['ablage'] ?? '') === 'fehler' || (($v['ablage'] ?? '') === 'manuell' && ($v['quelle'] === 'kasse' || $v['kontext'] !== ''))))
             $o .= self::knopf($csrfFeld, 'ablage-erneut', (int)$v['id'], ($v['ablage'] === 'fehler' ? 'Erneut in T2med ablegen' : 'In T2med ablegen'), 'primary small');
         if ($v['status'] === 'abgebrochen') $o .= self::knopf($csrfFeld, 'wiederaufnehmen', (int)$v['id'], 'Wieder aufnehmen', 'primary small');
-        if ($v['status'] === 'am_pad') return $o . ($links ? self::symbolKnopf($csrfFeld, 'abbrechen', (int)$v['id'], self::KREUZ, 'Unterschrift abbrechen', '', true) : self::knopf($csrfFeld, 'abbrechen', (int)$v['id'], 'Abbrechen', 'danger small'));
+        if ($v['status'] === 'am_pad') return $o . ($links ? self::symbolKnopf($csrfFeld, 'abbrechen', (int)$v['id'], self::sym('schliessen'), 'Unterschrift abbrechen', '', true) : self::knopf($csrfFeld, 'abbrechen', (int)$v['id'], 'Abbrechen', 'danger small'));
         if ($links) {
             // Archivieren bzw. Zurückholen und Löschen (rot, mit Rückfrage).
-            return $o . ((int)($v['archiviert'] ?? 0) ? self::symbolKnopf($csrfFeld, 'zurueckholen', (int)$v['id'], self::ZURUECK, 'Aus dem Archiv zurückholen', '')
-                    : self::symbolKnopf($csrfFeld, 'archivieren', (int)$v['id'], self::ARCHIV, 'Archivieren (bleibt unter „Vorgänge“)', ''))
-                . self::symbolKnopf($csrfFeld, 'vorgang-loeschen', (int)$v['id'], self::MUELL, 'Löschen', 'Diesen Vorgang endgültig löschen?', true);
+            return $o . ((int)($v['archiviert'] ?? 0) ? self::symbolKnopf($csrfFeld, 'zurueckholen', (int)$v['id'], self::sym('rueckgaengig'), 'Aus dem Archiv zurückholen', '')
+                    : self::symbolKnopf($csrfFeld, 'archivieren', (int)$v['id'], self::sym('archiv'), 'Archivieren (bleibt unter „Vorgänge“)', ''))
+                . self::symbolKnopf($csrfFeld, 'vorgang-loeschen', (int)$v['id'], self::sym('loeschen'), 'Löschen', 'Diesen Vorgang endgültig löschen?', true);
         }
         if ((int)($v['archiviert'] ?? 0)) $o .= self::knopf($csrfFeld, 'zurueckholen', (int)$v['id'], 'Zurückholen', 'small');
         else $o .= self::knopf($csrfFeld, 'archivieren', (int)$v['id'], 'Archivieren', 'small');
@@ -98,9 +98,12 @@ final class Ansicht {
         if ($route === '/vorgaenge') return $o . self::vorgangsliste($csrfFeld, $vorgaenge, $padNamen, $darfVorgang) . '</div>';
         if ($route === '/editor') return $o . ($darfVorlage ? self::editor($csrfFeld, $vorlagen) : '') . '</div>';
         if ($route === '/einstellungen') {
-            if ($darfVorlage || $admin) $o .= self::einwilligungsZeit($csrfFeld);
+            // Einheitliche Einstellungen (Entwurf C): core.js macht aus den Ausklappzeilen „Bereiche links, Inhalt rechts“.
+            $o .= '<div data-einst>';
             if ($admin) $o .= self::pads($csrfFeld, $pads) . self::pad($csrfFeld, $pad);
-            else $o .= '<section class="card"><p class="muted">Vorlagen bearbeiten Sie unter „Editor“. Pads richtet ein Admin ein.</p></section>';
+            if ($darfVorlage || $admin) $o .= self::einwilligungsZeit($csrfFeld);
+            $o .= '</div>';
+            if (!$admin) $o .= '<section class="card"><p class="muted">Vorlagen bearbeiten Sie unter „Editor“. Pads richtet ein Admin ein.</p></section>';
             return $o . '</div>';
         }
 
@@ -115,7 +118,7 @@ final class Ansicht {
         $farbe = ['wartet' => 'gelb', 'am_pad' => 'blau', 'unterschrieben' => 'gruen', 'uebertragen' => 'gruen', 'fehler' => 'rot', 'abgebrochen' => 'grau'];
         $zahl = ['offen' => 0, 'erledigt' => 0, 'archiv' => 0];
         foreach ($offene as $v) $zahl[$gruppe($v)]++;
-        $links = '<aside class="vg-spalte us-links" id="vg-spalte"><div class="vg-kopf"><h2>Vorgänge</h2><a class="ib" href="' . $h(sg_basis()) . '/" title="Liste aktualisieren" aria-label="Liste aktualisieren">' . self::DREH . '</a></div>'
+        $links = '<aside class="vg-spalte us-links" id="vg-spalte"><div class="vg-kopf"><h2>Vorgänge</h2><a class="ib" href="' . $h(sg_basis()) . '/" title="Liste aktualisieren" aria-label="Liste aktualisieren">' . self::sym('aktualisieren') . '</a></div>'
             . '<div class="vg-reiter" role="tablist">';
         foreach (['offen' => 'Offen', 'erledigt' => 'Erledigt', 'archiv' => 'Archiv', 'alle' => 'Alle'] as $id => $text) {
             $links .= '<button type="button" class="vg-tab' . ($id === 'offen' ? ' on' : '') . '" role="tab" aria-selected="' . ($id === 'offen' ? 'true' : 'false') . '" data-vg-reiter="' . $id . '">' . $text
@@ -128,7 +131,7 @@ final class Ansicht {
         foreach ($offene as $v) {
             $links .= '<div class="vg-zeile us-vz ' . ($farbe[$v['status']] ?? 'grau') . ($v['status'] === 'am_pad' ? ' am-pad aktiv' : '') . '" data-status="' . $h($v['status']) . '" data-gruppe="' . $gruppe($v) . '" data-art="' . $h($v['art']) . '"'
                 . ' data-suche="' . $h(mb_strtolower($v['patient'] . ' ' . $v['titel'])) . '"' . ($gruppe($v) === 'offen' ? '' : ' hidden') . ($v['quelle'] === 'kasse' ? ' data-ref="' . $h((string)$v['quelle_ref']) . '"' : '') . '>'
-                . '<div class="vg-zeile-kopf"><span><strong>' . $h($v['patient']) . '</strong><small>' . $h($v['titel']) . ' · ' . $h(self::datum((int)$v['erstellt'])) . '</small></span>'
+                . '<div class="vg-zeile-kopf"><span><strong>' . $h($v['patient']) . '</strong><small>' . $h($v['titel']) . ' · ' . $h(self::datum((int)$v['erstellt'])) . '</small>' . (($v['kontext'] ?? '') !== '' ? ' ' . \KienzleModul::t2medMarke() : '') . '</span>'
                 . '<span class="us-status s-' . $h($v['status']) . '">' . $h(self::STATUS_KURZ[$v['status']] ?? (Seite::STATI[$v['status']] ?? $v['status'])) . '</span></div>'
                 . ($v['meldung'] !== '' ? '<small>' . $h($v['meldung']) . '</small>' : '')
                 // Live-Vorschau des Pads (Vorschlag A): app.js lädt Bild und Stand alle 1,5 s.
@@ -145,7 +148,7 @@ final class Ansicht {
         if ($darfVorgang) $rechts .= '<section class="patient-karte us-gewaehlt" id="n-gewaehlt"' . ($kasse !== null ? ' data-kasse="' . $h($kasse) . '"' : '') . '><div class="pk-marke neutral" id="n-gewaehlt-marke"><svg class="pk-herz" viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 5 6.4 5c2 0 3.4 1.1 4.1 2.3h3C14.2 6.1 15.6 5 17.6 5 21 5 23.1 8.4 21.6 11.8 19.5 16.4 12 21 12 21z"/></svg><svg class="pk-person" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg><span id="n-gewaehlt-quelle">Patient</span></div>'
             . '<div class="pk-text"><div id="n-gewaehlt-anzeige" class="us-pk-anzeige" hidden><strong id="n-gewaehlt-name"></strong><span id="n-gewaehlt-info"></span></div>'
             . '<div id="n-patient-feld"><label for="n-patient" class="sr-only">Patient</label><input id="n-patient" name="patient" form="n-form" maxlength="80" required placeholder="Name des Patienten, z. B. Max Mustermann"></div></div>'
-            . '<div class="pk-knoepfe"><a class="button primary pk-knopf" id="n-zur-kasse" href="#" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg> Zur Kasse</a><button type="button" class="pk-knopf pk-weg" id="n-gewaehlt-weg" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg> Entfernen</button></div></section>';
+            . '<div class="pk-knoepfe"><a class="button primary pk-knopf" id="n-zur-kasse" href="#" hidden>' . self::sym('weiter') . ' Zur Kasse</a><button type="button" class="pk-knopf pk-weg" id="n-gewaehlt-weg" hidden>' . self::sym('schliessen') . ' Entfernen</button></div></section>';
 
         $aktive = array_values(array_filter($vorlagen, fn($v) => (int)$v['aktiv']));
         if ($darfVorgang) {
@@ -169,12 +172,12 @@ final class Ansicht {
                     . ((string)$v['sprache'] !== 'de' ? ' · ' . $h(Seite::SPRACHEN[$v['sprache']] ?? $v['sprache']) : '') . '</span><span class="us-gueltig" hidden></span></span></label>'
                     . (isset($fassungen[(int)$v['id']]) ? '<select class="us-sprache" data-fuer="' . (int)$v['id'] . '" aria-label="Sprache: ' . $h($v['titel']) . '"><option value="' . (int)$v['id'] . '">Deutsch</option>'
                         . implode('', array_map(fn($f) => '<option value="' . (int)$f['id'] . '">' . $h(Seite::SPRACHEN[$f['sprache']] ?? $f['sprache']) . '</option>', $fassungen[(int)$v['id']])) . '</select>' : '')
-                    . '<button type="button" class="us-stern' . ($fav ? ' an' : '') . '" data-favorit="' . (int)$v['id'] . '" aria-pressed="' . ($fav ? 'true' : 'false') . '" title="' . ($fav ? 'Favorit entfernen' : 'Als Favorit oben anzeigen') . '" aria-label="Favorit: ' . $h($v['titel']) . '">' . self::STERN . '</button></div>';
+                    . '<button type="button" class="us-stern' . ($fav ? ' an' : '') . '" data-favorit="' . (int)$v['id'] . '" aria-pressed="' . ($fav ? 'true' : 'false') . '" title="' . ($fav ? 'Favorit entfernen' : 'Als Favorit oben anzeigen') . '" aria-label="Favorit: ' . $h($v['titel']) . '">' . self::sym('stern') . '</button></div>';
             }
             $namen = array_column($aktive, 'titel', 'id');
             $zl = '';
             foreach ($zuletzt as $zid) if (isset($namen[$zid])) $zl .= '<button type="button" class="us-chip" data-waehle="' . $zid . '">' . $h($namen[$zid]) . '</button>';
-            $chips = '<button type="button" class="us-chip an" data-filter="">Alle</button><button type="button" class="us-chip" data-filter="fav">★ Favoriten</button>';
+            $chips = '<button type="button" class="us-chip an" data-filter="">Alle</button><button type="button" class="us-chip" data-filter="fav">' . self::sym('stern-voll') . ' Favoriten</button>';
             $benutzt = [];
             foreach ($aktive as $v) foreach (Seite::gruppenVon($v) as $g) $benutzt[mb_strtolower($g)] ??= $g;
             foreach (Seite::alleGruppen($aktive) as $g) if (isset($benutzt[mb_strtolower($g)])) $chips .= '<button type="button" class="us-chip" data-filter="g:' . $h(mb_strtolower($g)) . '">' . $h($g) . '</button>';
@@ -231,19 +234,22 @@ final class Ansicht {
         $o .= '</select><select id="vg-status" aria-label="Status"><option value="">Alle Status</option>';
         foreach (Seite::STATI as $k => $l) $o .= '<option value="' . $h($k) . '">' . $h($l) . '</option>';
         $o .= '</select><select id="vg-archiv" aria-label="Archiv"><option value="0">Aktuell</option><option value="1">Archiv</option><option value="">Alle</option></select></div><p class="muted" id="vg-zahl" role="status" aria-live="polite"></p>';
-        if (!$vorgaenge) return $o . '<p class="muted">Noch keine Vorgänge.</p></section>';
+        if (!$vorgaenge) return $o . '<p class="muted leerstand">Noch keine Vorgänge.</p></section>';
         $o .= '<table class="us-tabelle" id="vg-tabelle"><thead><tr><th>Angelegt</th><th>Patient</th><th>Dokument</th><th>Pad</th><th>Status</th><th></th></tr></thead><tbody>';
         foreach ($vorgaenge as $v) $o .= self::zeile($v, $padNamen, $csrfFeld, $darfVorgang);
         return $o . '</tbody></table><p class="muted" id="vg-leer" hidden>Kein Vorgang passt zu Suche und Filtern.</p></section>';
     }
 
+    /** Gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3): gleiche Bedeutung = gleiches Symbol in allen Modulen. */
+    private static function sym(string $name): string { sg_modul(); return \KienzleModul::symbol($name); }
+
     private static function symbolKnopf(string $csrfFeld, string $aktion, int $id, string $symbol, string $titel, string $frage, bool $rot = false, bool $haupt = false): string {
         return '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . $id . '"><button class="ib' . ($rot ? ' rot' : '') . ($haupt ? ' haupt' : '') . '" type="submit" title="' . sg_h($titel) . '" aria-label="' . sg_h($titel) . '"'
-            . ($frage !== '' ? ($rot ? ' data-loeschen="Wirklich löschen?"' : ' data-bestaetigen="' . sg_h($frage) . '"') : '') . '>' . $symbol . '</button></form> ';
+            . ($frage !== '' ? ($rot ? ' data-loeschen="Wirklich löschen?"' : ' data-frage="' . sg_h($frage) . '"') : '') . '>' . $symbol . '</button></form> ';
     }
 
     private static function knopf(string $csrfFeld, string $aktion, int $id, string $text, string $klasse, string $frage = ''): string {
-        return '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . $id . '"><button class="' . $klasse . '" type="submit"' . ($frage !== '' ? ' data-bestaetigen="' . sg_h($frage) . '"' : '') . '>' . $text . '</button></form> ';
+        return '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . $id . '"><button class="' . $klasse . '" type="submit"' . ($frage !== '' ? ' data-frage="' . sg_h($frage) . '"' : '') . '>' . $text . '</button></form> ';
     }
 
     /** Gewählte Vorlage im Editor (?vorlage=<id> oder „neu“); von public/index.php gesetzt. */
@@ -294,7 +300,7 @@ final class Ansicht {
             foreach ($vs as $v) {
                 $an = $wahl && (int)$v['id'] === (int)$wahl['id'];
                 $liste .= '<a class="ed-vorlage' . ($an ? ' an' : '') . ((int)$v['aktiv'] ? '' : ' aus') . '" data-name="' . $h(mb_strtolower((string)$v['titel'])) . '" href="' . $h(sg_basis() . '/editor?vorlage=' . (int)$v['id']) . '"' . ($an ? ' aria-current="page"' : '') . '>'
-                    . '<span>' . ((int)$v['favorit'] ? '<span class="ed-fav" title="Favorit">★</span> ' : '') . $h($v['titel']) . '</span><small>' . $h(Seite::ARTEN[$v['art']] ?? $v['art']) . ((int)$v['aktiv'] ? '' : ' · aus') . '</small></a>';
+                    . '<span>' . ((int)$v['favorit'] ? '<span class="ed-fav" title="Favorit">' . self::sym('stern-voll') . '</span> ' : '') . $h($v['titel']) . '</span><small>' . $h(Seite::ARTEN[$v['art']] ?? $v['art']) . ((int)$v['aktiv'] ? '' : ' · aus') . '</small></a>';
             }
             $liste .= '</div>';
         }
@@ -304,11 +310,11 @@ final class Ansicht {
             . '<label class="button klein" for="ed-import">Importieren …</label><input type="file" id="ed-import" accept=".json,application/json" hidden></div>'
             . '<p class="muted klein-text" id="ed-import-stand" role="status" aria-live="polite"></p>';
         $palette = '';
-        foreach (Bausteine::TYPEN as $typ => $name) $palette .= '<button type="button" class="ed-baustein" draggable="true" data-typ="' . $h($typ) . '">' . self::GRIFF . $h($name) . '</button>';
-        $export = $wahl ? '<a class="us-symbol" href="' . $h(sg_basis() . '/editor/export?id=' . (int)$wahl['id']) . '" download title="Diese Vorlage exportieren (Datei)" aria-label="Diese Vorlage exportieren">' . self::HERUNTER . '</a>' : '';
+        foreach (Bausteine::TYPEN as $typ => $name) $palette .= '<button type="button" class="ed-baustein" draggable="true" data-typ="' . $h($typ) . '">' . self::sym('griff') . $h($name) . '</button>';
+        $export = $wahl ? '<a class="us-symbol" href="' . $h(sg_basis() . '/editor/export?id=' . (int)$wahl['id']) . '" download title="Diese Vorlage exportieren (Datei)" aria-label="Diese Vorlage exportieren">' . self::sym('herunter') . '</a>' : '';
         $loeschen = $wahl && (int)$wahl['id'] !== $fest
             ? '<form method="post" class="inline" action="' . $h(sg_basis() . '/editor') . '">' . $csrfFeld . '<input type="hidden" name="aktion" value="vorlage-loeschen"><input type="hidden" name="id" value="' . (int)$wahl['id'] . '">'
-                . '<button type="submit" class="ib rot" title="Vorlage löschen (bestehende Vorgänge behalten ihren Text)" aria-label="Vorlage löschen" data-loeschen="Vorlage löschen?">' . self::MUELL . '</button></form>'
+                . '<button type="submit" class="ib rot" title="Vorlage löschen (bestehende Vorgänge behalten ihren Text)" aria-label="Vorlage löschen" data-loeschen="Vorlage löschen?">' . self::sym('loeschen') . '</button></form>'
             : '';
         return '<script type="application/json" id="ed-daten">' . json_encode($daten, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . '</script>'
             . '<div class="ed-grid">'
@@ -335,28 +341,13 @@ final class Ansicht {
             . '</div>';
     }
 
-    private const GRIFF = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01"/></svg>';
 
     /** Ergebnis der Netzwerksuche (Adressen) und das Pad, das gerade bearbeitet wird (id); von public/index.php gesetzt. */
     public static ?array $padSuche = null;
     public static int $padBearbeiten = 0;
 
-    private const HAUS = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/></svg>';
-    private const LISTE = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>';
-    private const ZAHNRAD = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>';
-    private const STIFT = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
     /** Kurze Statuswörter für die schmale Vorgangsspalte. */
     private const STATUS_KURZ = ['wartet' => 'Wartet', 'am_pad' => 'Am Pad', 'unterschrieben' => 'Unterschrieben', 'uebertragen' => 'Abgelegt', 'fehler' => 'Fehler', 'abgebrochen' => 'Abgebrochen'];
-    private const AUGE = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
-    private const SENDEN = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>';
-    private const ZURUECK = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14l-5-5 5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>';
-    private const KREUZ = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-    private const DREH = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 01-15.5 6.2M3 12A9 9 0 0118.5 5.8"/><path d="M18 2v4h-4M6 22v-4h4"/></svg>';
-    private const ARCHIV = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg>';
-    private const EDITOR = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
-    private const HERUNTER = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
-    private const STERN = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></svg>';
-    private const MUELL = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 
     /** Bereich „Unterschriftenpads“ nur für Admins: eingerichtete Pads als feste Zeilen (Stift, Mülleimer), darunter Anlegen und Suche im Netz. */
     /** Zentrale Gültigkeit von Einwilligungen (für alle Vorlagen mit „Einwilligung mit Ablauf“). */
@@ -393,9 +384,9 @@ final class Ansicht {
             $o .= '<div class="us-pad-fest"><div><strong>' . $h($p['name']) . '</strong><div class="muted">' . ($p['arbeitsplatz'] !== '' ? $h($p['arbeitsplatz']) : 'kein Arbeitsplatz angegeben') . '</div></div>'
                 . '<div><code>' . $h($p['adresse']) . ':' . (int)$p['port'] . '</code></div>'
                 . '<div>' . ((int)$p['aktiv'] ? '<span class="tag ok">aktiv</span>' : '<span class="tag">pausiert</span>') . '</div>'
-                . '<div class="us-pad-aktion"><a class="icon-knopf" href="?pad=' . $i . '#pads" title="Bearbeiten" aria-label="Pad ' . $h($p['name']) . ' bearbeiten">' . self::STIFT . '</a>'
+                . '<div class="us-pad-aktion"><a class="icon-knopf" href="?pad=' . $i . '#pads" title="Bearbeiten" aria-label="Pad ' . $h($p['name']) . ' bearbeiten">' . self::sym('bearbeiten') . '</a>'
                 . '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="pad-loeschen"><input type="hidden" name="id" value="' . $i . '">'
-                . '<button class="ib rot" type="submit" title="Pad löschen" aria-label="Pad ' . $h($p['name']) . ' löschen" data-loeschen="Pad löschen?">' . self::MUELL . '</button></form></div></div>';
+                . '<button class="ib rot" type="submit" title="Pad löschen" aria-label="Pad ' . $h($p['name']) . ' löschen" data-loeschen="Pad löschen?">' . self::sym('loeschen') . '</button></form></div></div>';
         }
         $o .= '<h3>Neues Pad</h3>' . $feld([], 'Pad hinzufügen');
         $o .= '<h3>Pad im Netzwerk suchen</h3><p class="muted">Sucht in Ihrem Netz nach Geräten, die auf Port 1002 antworten (Ethernet-Modus von Delta und Alpha). Das gilt für feste Adressen und für DHCP. Gefunden wird, was gerade eingeschaltet ist; ob es ein Pad ist, zeigt erst der Verbindungstest.</p>';

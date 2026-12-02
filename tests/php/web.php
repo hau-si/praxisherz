@@ -117,6 +117,11 @@ function test_mitarbeiter_ohne_otp_und_rechte_je_modul(): void {
     $seite = $k->rahmen('Kasse', '<p id="inhalt">Hallo</p>', ['roh' => true, 'kopf' => '<link rel="stylesheet" href="/kasse/assets/x.css">']);
     check(str_contains($seite, '<aside class="side">') && str_contains($seite, 'href="/kasse/" class="current"') && str_contains($seite, '<p id="inhalt">Hallo</p>') && str_contains($seite, '/kasse/assets/x.css')
         && !str_contains($seite, '/verwaltung/server') && !str_contains($seite, 'action="/abmelden"') && str_contains($seite, 'class="modul"'), 'Rahmen für Modulseiten falsch');
+    check(str_contains($seite, 'href="/verwaltung/zeiten?ansicht=urlaube"') && !str_contains($seite, 'href="/verwaltung/zeiten"'), 'Modulseite ohne Recht: Menüpunkt „Urlaube“');
+    $env->users->setBasisRechte($id, ['zeiten']);
+    $mz = new KienzleModul('kasse', ['KIENZLE_MENUE' => $b->get('/_auth/kasse')->header('X-Kienzle-Menue'), 'KIENZLE_BENUTZER' => 'bert', 'REQUEST_URI' => '/kasse/']);
+    check(str_contains($mz->rahmen('Kasse', '<p>x</p>', ['roh' => true]), 'href="/verwaltung/zeiten">'), 'Modulseite mit Recht: Öffnungszeiten in der Seitenleiste');
+    $env->users->setBasisRechte($id, []);
     $start = $b->get('/')->body;
     check(str_contains($start, '<summary class="menu-title">Anwendungen</summary>') && str_contains($start, 'data-menu="anwendungen"') && !str_contains($start, '<span class="menu-title">Einstellungen</span>'), 'Anwendungen fehlen oder Einstellungen stehen doppelt in der Seitenleiste');
     check($b->get('/_auth/beispiel')->status === 403, 'Zugang zu nicht freigegebenem Modul');

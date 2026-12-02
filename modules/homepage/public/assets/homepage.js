@@ -79,8 +79,4 @@
     try { await navigator.clipboard.writeText(b.dataset.kopieren); b.textContent = 'Kopiert ✓'; } catch (e) { b.textContent = 'Bitte von Hand markieren'; }
   }));
 
-  document.addEventListener('click', e => {
-    const b = e.target.closest('[data-frage]');
-    if (b && !confirm(b.dataset.frage)) e.preventDefault();
-  });
 })();

@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTasks\{Ansicht, Aufgaben, Geraete, Muster, Notizen};
+use KienzleTasks\{Ansicht, Aufgaben, Bestellung, Geraete, Muster, Notizen, Speicher};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -34,8 +34,8 @@ function tk_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
 
 try {
     $k = tk_modul();
-    $r = ['listen' => $k->recht('listen'), 'geraete' => $k->recht('geraete')];
-    $r['abhaken'] = $k->recht('abhaken') || $r['listen'] || $r['geraete'];
+    $r = ['listen' => $k->recht('listen'), 'geraete' => $k->recht('geraete'), 'bestellen' => $k->recht('bestellen')];
+    $r['abhaken'] = $k->recht('abhaken') || $r['listen'] || $r['geraete'] || $r['bestellen'];
     if (!$r['abhaken']) $k->verweigern();
     $wer = ['login' => $k->benutzer(), 'name' => $k->name() !== '' ? $k->name() : $k->benutzer()];
     if ($wer['login'] === '') $k->verweigern();
@@ -43,6 +43,14 @@ try {
     Ansicht::$csrf = $k->csrf();
     Ansicht::$login = $wer['login'];
     Ansicht::$name = $wer['name'];
+    Ansicht::$etikettDrucker = method_exists($k, 'etikett') && ($k->druckerRollen()['etikett'] ?? '') !== '';
+    Ansicht::$etikett = method_exists($k, 'etikett') ? $k->etikett() : ['breite' => 62, 'hoehe' => 29, 'dpi' => 203, 'name' => '62x29'];
+    // Eigene Adresse für QR-Codes auf Etiketten: nur der geprüfte Servername.
+    $eigeneAdresse = static function () use (&$base): string {
+        $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+        if (!preg_match('/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$/D', $host)) throw new InvalidArgumentException('Servername unbekannt.');
+        return 'https://' . $host . $base;
+    };
     $personen = $k->personen();
     $gruppen = [];
     foreach ($personen as $p) if ($p['login'] === $wer['login']) $gruppen = $p['gruppen'];
@@ -64,6 +72,7 @@ try {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if ($methode !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
+        if ($r['listen'] && Aufgaben::meldeAdressen() && method_exists($k, 'nachrichtGemerkt')) Ansicht::$melden = $k->nachrichtGemerkt(Speicher::$data . '/melden-letzte.json');
         $antwort = ['hinweise' => Ansicht::hinweise($gruppen)];
         // Karte „Team heute“ der Startseite: nur auf Nachfrage und nur für die Praxisleitung (Recht „listen“).
         if (($_GET['team'] ?? '') === '1' && $r['listen']) $antwort['team'] = Ansicht::teamKacheln($personen);
@@ -117,6 +126,31 @@ try {
         exit;
     }
 
+    if ($rel === '/etikett.css') {
+        // Seitengröße für den Browserdruck auf Etiketten: die unter Praxis → Drucker eingestellte Größe.
+        header('Content-Type: text/css; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo Ansicht::etikettCss(Ansicht::$etikett);
+        exit;
+    }
+    if ($rel === '/bestellung/druck' || $rel === '/bestellung/etiketten') {
+        // Bestellliste und QR-Etiketten zum Drucken: eigene Seiten ohne Rahmen, nur lesend, nur für Bestellende.
+        if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
+        if (!$r['bestellen']) $k->verweigern();
+        header('Cache-Control: no-store');
+        header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+        header('Content-Type: text/html; charset=utf-8');
+        if ($rel === '/bestellung/druck') { echo Ansicht::bestellDruck((int)($_GET['lieferant'] ?? 0), (string)($k->praxis()['name'] ?? '')); exit; }
+        // Adresse im QR-Code: nur der eigene, geprüfte Servername (wie beim Geräte-Etikett).
+        $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+        if (!preg_match('/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$/D', $host)) { http_response_code(400); echo 'Servername unbekannt.'; exit; }
+        $lief = (int)($_GET['lieferant'] ?? 0);
+        $nur = (int)($_GET['artikel'] ?? 0);
+        $liste = array_values(array_filter(Bestellung::artikel($lief), fn($a) => $nur === 0 || (int)$a['id'] === $nur));
+        echo Ansicht::bestellEtiketten($liste, 'https://' . $host . $base . '/bestellung', ($_GET['format'] ?? '') === 'rolle' ? 'rolle' : 'bogen');
+        exit;
+    }
+
     if ($rel === '/druck') {
         // Listen zum Ausdrucken: eigene Seite ohne Rahmen, nur lesend.
         if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
@@ -159,13 +193,17 @@ try {
                         // Abweichung: Praxisleitung per E-Mail benachrichtigen (über die Basis, ohne Patientendaten). Ein Fehler dabei hält das Abhaken nicht auf.
                         $ok = 'abweichung';
                         $an = Aufgaben::meldeAdressen();
+                        // Ob die E-Mail rausging, merkt sich das Modul (Listen → Benachrichtigung, roter Hinweis für die Praxisleitung).
+                        $merken = static fn(string $job, string $fehler = '') => method_exists($k, 'nachrichtMerken') ? $k->nachrichtMerken(Speicher::$data . '/melden-letzte.json', $job, $fehler) : null;
+                        if ($an && !$k->nachrichtenBereit()['mail']) $merken('', 'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).');
                         if ($an && $k->nachrichtenBereit()['mail']) {
                             try {
                                 [$betreff, $text] = Aufgaben::abweichungMail($erg, Ansicht::zielText($erg['aufgabe'], array_column(Aufgaben::plaetze(), 'name', 'id'), array_column(Aufgaben::funktionen(), 'name', 'id')), $wer, $k->praxis()['name']);
-                                $k->mailSenden($an, $betreff, $text);
+                                $merken($k->mailSenden($an, $betreff, $text));
                                 $ok = 'abweichung-mail';
                             } catch (Throwable $e) {
                                 error_log('tasks abweichung: ' . get_class($e));
+                                $merken('', $e->getMessage());
                             }
                         }
                     }
@@ -194,6 +232,40 @@ try {
                 case 'notiz-erledigt':
                     Notizen::erledigen($id, $wer);
                     tk_weiter($hier, 'pin-weg');
+                case 'melden':
+                    $aid = (int)($_POST['artikel'] ?? 0);
+                    $art = (string)($_POST['art'] ?? '');
+                    try {
+                        $menge = Bestellung::melden($aid, $art, $_POST['menge'] ?? null, $wer, null, ($_POST['trotzdem'] ?? '') === '1');
+                    } catch (InvalidArgumentException $e) {
+                        // Schon auf der Liste oder kürzlich bestellt: auf die Seite des Artikels mit Stand und „Trotzdem melden“.
+                        tk_weiter($art === 'melden' ? $base . '/bestellung?artikel=' . $aid : $hier, '', $e->getMessage());
+                    }
+                    tk_weiter($hier . (str_contains($hier, 'artikel=') || str_contains($hier, 'ansicht=') ? '' : '#k' . $aid), $menge > 0 ? 'gemeldet' : 'weg');
+                case 'bestellt':
+                    $darf($r['bestellen']);
+                    Bestellung::bestellt((int)($_POST['lieferant'] ?? 0), $wer);
+                    tk_weiter($base . '/bestellung?ansicht=liste', 'bestellt');
+                case 'bestellung-zurueck':
+                    $darf($r['bestellen']);
+                    Bestellung::zuruecknehmen($id);
+                    tk_weiter($base . '/bestellung?ansicht=bestellt', 'zurueck-liste');
+                case 'lieferant-speichern':
+                    $darf($r['bestellen']);
+                    Bestellung::lieferantSpeichern($id, $_POST);
+                    tk_weiter($base . '/bestellung?ansicht=artikel#lieferanten', 'lieferant');
+                case 'lieferant-loeschen':
+                    $darf($r['bestellen']);
+                    Bestellung::lieferantLoeschen($id);
+                    tk_weiter($base . '/bestellung?ansicht=artikel#lieferanten', 'lieferant-weg');
+                case 'artikel-speichern':
+                    $darf($r['bestellen']);
+                    Bestellung::artikelSpeichern($id, $_POST);
+                    tk_weiter($base . '/bestellung?ansicht=artikel#artikel', 'artikel');
+                case 'artikel-loeschen':
+                    $darf($r['bestellen']);
+                    Bestellung::artikelLoeschen($id);
+                    tk_weiter($base . '/bestellung?ansicht=artikel#artikel', 'artikel-weg');
                 case 'dokument-loeschen':
                     $darf($r['geraete']);
                     $gid = Geraete::dokumentLoeschen($id);
@@ -234,6 +306,28 @@ try {
                     $darf($r['geraete']);
                     Geraete::wartung($id, (string)($_POST['datum'] ?? ''), (string)($_POST['notiz'] ?? ''), $wer);
                     tk_weiter($base . '/geraete?geraet=' . $id . '&reiter=wartungen', 'wartung');
+                case 'etiketten-drucken':
+                    // QR-Etiketten der Bestellung direkt auf den Etikettendrucker der Praxis (Größe aus Praxis → Drucker).
+                    $darf($r['bestellen']);
+                    $nur = (int)($_POST['artikel'] ?? 0);
+                    $liste = array_values(array_filter(Bestellung::artikel((int)($_POST['lieferant'] ?? 0)), fn($a) => $nur === 0 || (int)$a['id'] === $nur));
+                    if (!$liste) throw new InvalidArgumentException('Keine Artikel ausgewählt.');
+                    $adresse = $eigeneAdresse() . '/bestellung';
+                    try {
+                        $k->etikettenDrucken(array_map(fn($a) => Ansicht::bestellEtikettDaten($a, $adresse), $liste), 'Etiketten Bestellung');
+                    } catch (RuntimeException $e) {
+                        throw new InvalidArgumentException($e->getMessage());
+                    }
+                    tk_weiter($hier, count($liste) === 1 ? 'etikett' : 'etiketten');
+                case 'geraet-etikett':
+                    $g = Geraete::geraet($id);
+                    if (!$g) throw new InvalidArgumentException('Gerät nicht gefunden.');
+                    try {
+                        $k->etikettenDrucken([Ansicht::geraetEtikettDaten($g, $eigeneAdresse() . '/geraete?geraet=' . $id)], 'Etikett Gerät');
+                    } catch (RuntimeException $e) {
+                        throw new InvalidArgumentException($e->getMessage());
+                    }
+                    tk_weiter($hier, 'etikett');
                 case 'geraet-loeschen':
                     $darf($r['geraete']);
                     Geraete::loeschen($id);
@@ -255,10 +349,12 @@ try {
     Ansicht::$offen = (int)($_GET['offen'] ?? 0);
     Ansicht::$wertVor = is_string($_GET['wert'] ?? null) ? mb_substr($_GET['wert'], 0, 12) : '';
     Ansicht::$mailBereit = $rel === '/listen' && $k->nachrichtenBereit()['mail'];
+    if ($rel === '/listen' && method_exists($k, 'nachrichtGemerkt')) Ansicht::$melden = $k->nachrichtGemerkt(Speicher::$data . '/melden-letzte.json');
     $inhalt = match ($rel) {
         '/' => Ansicht::start($meldung, $gruppen),
         '/team' => Ansicht::team($meldung, $personen, $gruppen),
         '/geraete' => Ansicht::geraete($meldung, $_GET, $gruppen),
+        '/bestellung' => Ansicht::bestellung($meldung, $_GET, $gruppen, (string)($k->praxis()['name'] ?? '')),
         '/verlauf' => Ansicht::verlauf($_GET, $gruppen),
         '/listen' => Ansicht::listen($meldung, $_GET, $personen, $gruppen),
     };
