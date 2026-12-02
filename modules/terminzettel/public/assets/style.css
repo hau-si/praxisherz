@@ -2,7 +2,7 @@
 main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 .seitenkopf { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 .seitenkopf h1 { margin: 6px 0 0; }
-.tz code { word-break: break-all; background: var(--soft); padding: 1px 5px; border-radius: 5px; font-size: 13px; }
+.tz code { word-break: break-all; background: var(--soft); padding: 1px 5px; border-radius: 6px; font-size: 13px; }
 .tz ol li { margin: 6px 0; }
 .tz-gitter { display: grid; grid-template-columns: minmax(0, 860px) minmax(320px, 400px); gap: 14px; align-items: start; }
 .tz-links { min-width: 0; }
@@ -27,7 +27,7 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 
 .tz label { display: block; margin: 8px 0 2px; font-size: 13px; font-weight: 500; }
 .tz label.check { display: flex; gap: .5rem; align-items: center; margin: 0; font-size: 14px; }
-.tz input:not([type=checkbox]):not([type=radio]), .tz textarea { display: block; width: 100%; padding: 6px 9px; margin-top: 2px; font: inherit; color: inherit; background: #fff; border: 1px solid #c9d7d3; border-radius: 9px; }
+.tz input:not([type=checkbox]):not([type=radio]), .tz textarea { display: block; width: 100%; padding: 6px 9px; margin-top: 2px; font: inherit; color: inherit; background: #fff; border: 1px solid #c9d7d3; border-radius: 10px; }
 .tz input:focus, .tz textarea:focus { outline: 2px solid #a8d5c9; border-color: var(--teal); }
 .teil { padding: 8px 0; border-top: 1px solid var(--line); }
 .teil:first-of-type { border-top: 0; padding-top: 0; }
@@ -50,4 +50,4 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 button.klein { min-height: 32px; padding: 4px 12px; font-size: 13px; }
 .klein-text { font-size: 12px; margin: 6px 0 0; max-width: 34em; }
 .hilfe { position: relative; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 4px; border-radius: 50%; background: var(--soft); color: var(--teal); font-size: 12px; font-weight: 700; cursor: help; vertical-align: middle; }
-.hilfe:hover::after, .hilfe:focus::after { content: attr(data-tip); position: absolute; left: 50%; bottom: 150%; transform: translateX(calc(-50% + var(--tip-shift, 0px))); width: min(280px, calc(100vw - 24px)); padding: 9px 11px; border-radius: 9px; background: #203c43; color: #fff; font-size: 13px; font-weight: 400; line-height: 1.4; z-index: 5; text-align: left; }
+.hilfe:hover::after, .hilfe:focus::after { content: attr(data-tip); position: absolute; left: 50%; bottom: 150%; transform: translateX(calc(-50% + var(--tip-shift, 0px))); width: min(280px, calc(100vw - 24px)); padding: 9px 11px; border-radius: 10px; background: #203c43; color: #fff; font-size: 13px; font-weight: 400; line-height: 1.4; z-index: 5; text-align: left; }

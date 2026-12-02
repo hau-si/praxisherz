@@ -74,7 +74,7 @@ html:has(body.embed), body.embed { overflow-x: hidden; }
 .work-tab { display: inline-flex; align-items: center; gap: 7px; }
 .work-tab .tab-ico { flex: none; }
 .work-tab .tab-ico.heart { color: #c0392b; }
-.cat-head { margin: 10px 0 2px; padding: 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #738b85; }
+.cat-head { margin: 10px 0 2px; padding: 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #5c6e69; }
 .cat-head:first-child { margin-top: 0; }
 
 /* Schmale Ansicht (kleines Fenster): Spalten untereinander statt nebeneinander, damit nichts übersteht. */

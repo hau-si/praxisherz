@@ -1052,7 +1052,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
 // Der gewählte Bereich steht in der Adresse (#id), damit Links aus dem Einrichtungs-Überblick weiter stimmen.
 (function () {
   'use strict';
-  Array.prototype.forEach.call(document.querySelectorAll('[data-einst]'), function (kasten, nr) {
+  var einst = function (kasten, nr) {
     var zeilen = Array.prototype.filter.call(kasten.children, function (k) { return (k.tagName === 'DETAILS' && k.classList.contains('fold')) || (k.tagName === 'SECTION' && k.classList.contains('card') && k.querySelector('h2, h3')); });
     if (zeilen.length < 2) return;
     var nav = document.createElement('nav'), inhalt = document.createElement('div');
@@ -1066,8 +1066,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     };
     var stufe = function (z) {
       var s = z.querySelector(':scope > summary') || z.querySelector('h2, h3'); if (!s) return 0;
-      if (s.querySelector('.tag.err, .mark-icon.err, .mark-icon.bad') || z.classList.contains('err')) return 2;
-      if (s.querySelector('.tag.warn, .mark-icon.warn, .mark-icon.todo') || z.classList.contains('warn')) return 1;
+      if (s.querySelector('.tag.err, .mark-icon.err, .mark-icon.bad, .mark-icon.error') || z.classList.contains('err')) return 2;
+      if (s.querySelector('.tag.warn, .mark-icon.warn, .mark-icon.todo, .mark-icon.open') || z.classList.contains('warn')) return 1;
       return 0;
     };
     var merker = 'ph-einst:' + location.pathname + ':' + nr, knoepfe = [];
@@ -1098,5 +1098,9 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     waehlen(start, false);
     window.addEventListener('hashchange', function () { var a = location.hash.slice(1), el = a && document.getElementById(a); if (el) zeilen.forEach(function (z) { if (z === el || z.contains(el)) waehlen(z, false); }); });
     if (window.MutationObserver) new MutationObserver(ordnen).observe(inhalt, { subtree: true, attributes: true, attributeFilter: ['class'] });
-  });
+  };
+  Array.prototype.forEach.call(document.querySelectorAll('[data-einst]'), einst);
+  // Für Seiten, die ihre Bereiche erst im Browser aufbauen (Kasse): Praxisherz.einst(behälter) richtet das Gerüst nachträglich ein.
+  window.Praxisherz = window.Praxisherz || {};
+  window.Praxisherz.einst = function (kasten) { if (kasten && !kasten.classList.contains('einst-an')) einst(kasten, kasten.id || 'x'); };
 })();

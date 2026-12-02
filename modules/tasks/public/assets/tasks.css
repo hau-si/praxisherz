@@ -33,7 +33,7 @@ button.tk-box svg { width: 16px; height: 16px; stroke-width: 3; }
 .tk-text { flex: 1; min-width: 0; }
 .tk-text strong { display: block; font-weight: 600; }
 .tk-text small { display: block; }
-li.fertig .tk-text strong { color: #71837e; font-weight: 400; text-decoration: line-through; }
+li.fertig .tk-text strong { color: #5c6e69; font-weight: 400; text-decoration: line-through; }
 .tk-wer { font-size: 12px; color: #4f635e; background: #e9f0ee; border-radius: 8px; padding: 2px 8px; white-space: nowrap; }
 
 /* Team-Tafel */
@@ -83,7 +83,7 @@ li.fertig .tk-notiz { text-decoration: none; }
 .tk-wert { font-weight: 650; white-space: nowrap; }
 .tk-wert.rot { color: #993d2b; }
 .tk-reihe-mw { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.tk-mw { display: inline-block; min-width: 34px; padding: 2px 6px; border-radius: 7px; background: var(--soft); text-align: center; font-size: 13px; font-weight: 600; }
+.tk-mw { display: inline-block; min-width: 34px; padding: 2px 6px; border-radius: 8px; background: var(--soft); text-align: center; font-size: 13px; font-weight: 600; }
 .tk-mw.rot { background: #f9e4df; color: #993d2b; }
 .tk-messfelder { margin-top: 12px; }
 ul.tk-liste.eng .tk-panel { margin-left: 0; }
@@ -114,7 +114,7 @@ details.tk-pinneu textarea { width: 100%; box-sizing: border-box; }
 .tk-aktekopf h2 { margin: 0; font-size: 24px; }
 .tk-fuell { flex: 1; }
 .tk-aktereiter { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin: 0 0 12px; }
-.tk-aktereiter a { padding: 6px 0; color: #7b8f89; font-weight: 700; font-size: 14px; border-bottom: 2px solid transparent; text-decoration: none; }
+.tk-aktereiter a { padding: 6px 0; color: #5c6e69; font-weight: 700; font-size: 14px; border-bottom: 2px solid transparent; text-decoration: none; }
 .tk-aktereiter a.on { color: var(--teal); border-bottom-color: var(--teal); }
 .tk-aktereiter .n { font-weight: 600; margin-left: 3px; }
 .tk-pdf { width: 36px; height: 36px; border-radius: 10px; background: #f9e4df; color: #993d2b; display: inline-grid; place-items: center; flex: none; }
@@ -126,7 +126,7 @@ details.tk-pinneu textarea { width: 100%; box-sizing: border-box; }
 
 /* Bestellung (Kacheln zum Melden, Bestellliste je Lieferant) */
 .tk-bestellreiter { display: flex; gap: 22px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin: 0 0 14px; }
-.tk-bestellreiter a { padding: 6px 0; color: #7b8f89; font-weight: 700; font-size: 14px; border-bottom: 2px solid transparent; text-decoration: none; }
+.tk-bestellreiter a { padding: 6px 0; color: #5c6e69; font-weight: 700; font-size: 14px; border-bottom: 2px solid transparent; text-decoration: none; }
 .tk-bestellreiter a.on { color: var(--teal); border-bottom-color: var(--teal); }
 .tk-bestellreiter .n { font-weight: 600; margin-left: 3px; }
 .tk-bestellsuche { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 0 0 14px; }
