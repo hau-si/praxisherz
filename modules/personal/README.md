@@ -18,7 +18,7 @@ Version 0.1.0-beta.1 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Bas
 - **Rechner:** Stundenlohn mit und ohne Urlaub, je anwesender Stunde, Sonderzahlung (Weihnachtsgeld) nach Tarif, Jahresgehalt, Kosten für die Praxis.
 - **Gehalt und Kosten:** Übersicht über alle Beschäftigten.
 - **Fortbildungen und Nachweise** mit Auffrischung (z. B. NäPA, Strahlenschutz, jährliche Unterweisungen); die Arten sind änderbar.
-- **Mitarbeitergespräche** (Inhalt verschlüsselt gespeichert) und **Dokumente** als PDF.
+- **Mitarbeitergespräche** mit Vorlagen je Art (Leitfragen für Jahres-, Probezeit-, Feedback-, Gehalts-, Rückkehr-, Kritik- und Ausbildungsgespräch; Inhalt verschlüsselt gespeichert) und **Dokumente** als PDF.
 - **Fristen** nach Datum, auf Wunsch einmal am Tag per E-Mail an die Praxisleitung; Hinweise auf der Startseite von Praxisherz.
 - **Meine Zeit:** Stempeluhr (Kommen, Pause, Gehen), eigene Woche mit Ist und Soll, eigene Zeiten des Monats; dazu der eigene Vertrag, die eigenen Fortbildungen und was ansteht.
 - **Zeiterfassung:** Nachfrage beim An- und Abmelden, pauschale Umkleidezeit, Pflichtpausen werden ergänzt und markiert, Warnungen (10 Stunden, Ruhezeit, 48 Stunden je Woche, fehlende Abmeldung),

@@ -212,7 +212,7 @@ try {
                     try {
                         Gespraeche::speichern($ma, $id, $_POST, $wer);
                     } catch (InvalidArgumentException $e) {
-                        pe_weiter($akte($ma, 'gespraeche') . ($id > 0 ? '&g=' . $id : '&neu=1'), '', $e->getMessage());
+                        pe_weiter($akte($ma, 'gespraeche') . ($id > 0 ? '&g=' . $id : '&vorlage=' . (isset(Gespraeche::VORLAGEN[(string)($_POST['art'] ?? '')]) ? (string)$_POST['art'] : 'wahl')), '', $e->getMessage());
                     }
                     pe_weiter($akte($ma, 'gespraeche'), 'gespraech');
                 case 'gespraech-loeschen':
