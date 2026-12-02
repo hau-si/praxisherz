@@ -100,6 +100,15 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 - Andere Rückfragen (Stornieren, erneut senden) dürfen eine eigene Rückfrage behalten; neue bitte ebenfalls an der Stelle statt als
   Browserfenster.
 
+### Hilfe, Einstellungen, Zähler, Meldungen (seit Basis 0.22.0-beta.115)
+
+- **Hilfe an Ort und Stelle:** `KienzleModul::hilfe('Text')` (Basis `V::hilfe`) neben Überschrift oder Beschriftung; kein langer grauer Erklärtext über Formularen.
+- **Einstellungsseiten:** Bereiche als `details.fold` (mit `id`, Überschrift im `summary`, Zustand als `tag ok|warn|err`) in einem Behälter `<div data-einst>`. `core.js` zeigt sie als Liste links (Punkt grün/gelb/rot, Rot zuerst) und Inhalt rechts.
+- **Zähler:** `.zaehler` bzw. `.badge` (rot = jetzt handeln), `.zaehler.leise` (grau = zur Kenntnis). Keine eigenen Zähler-Stile im Modul.
+- **Meldungen:** `<p class="notice" role="status">` (erledigt) und `<p class="error" role="alert">` (Fehler); aus Skripten `Praxisherz.meldung(text, ok, bei)`.
+- **Ladezustand:** POST-Formulare bekommen ihn von selbst; eigene Abfragen setzen `aria-busy="true"` am Knopf.
+- **Geld-Rückfragen (Kasse):** Aufklappfeld unter der Zeile mit Patient, Betrag, Folge (`window.ksRueckfrage`).
+
 ### Vorgangsspalte links (gewählt am 28.11.2026, Bauteil `vg-*` in `core.css`)
 
 Gilt für Arbeitsseiten mit einer Liste von Vorgängen links (Kasse: Rechnungen, Signatur: Unterschriften, Telefon: Anliegen) und für künftige Module.

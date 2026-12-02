@@ -11,6 +11,10 @@
 - Letzte Anrede in Du-Form berichtigt (Verbindungen).
 - Mit Tests und im Browser (Chromium) geprüft, nicht auf der VM.
 - **Rückfragen ohne Browser-Fenster** (Paket 2, erster Teil): `data-frage="…?"` an Knopf oder Formular fragt an Ort und Stelle mit ✓/✕ (wie `data-loeschen`, neutrale Farbe); `Praxisherz.meldung(text, ok, bei)` ersetzt `alert()`. Fax, Telefon, QM, Homepage und Signatur nutzen das; die Kasse folgt mit den Geld-Rückfragen.
+- **Ein Zähler- und ein Meldungs-Stil** für Basis und Module (rot = jetzt handeln, grau = zur Kenntnis; grün/rot umrandete Meldungen), deutlicherer Fokusrahmen bei Tastaturbedienung.
+- **Ladezustand am Knopf:** Nach dem Absenden zeigt der Knopf, dass gearbeitet wird, und nimmt keinen zweiten Klick an (`aria-busy`, `data-ohne-warten` schaltet es ab).
+- **Hilfe an Ort und Stelle** (Wahl des Nutzers: Entwurf A): `V::hilfe()` / `KienzleModul::hilfe()` ergeben einen „?“-Knopf, die Erklärung klappt direkt darunter auf. Die bisherigen „i“-Tipps der Basis nutzen ihn; erster Einsatz bei Vertretung (Öffnungszeiten).
+- **Einstellungen der Module einheitlich** (Wahl des Nutzers: Entwurf C): Ein Behälter `data-einst` mit Ausklappzeilen wird zu „Bereiche links mit Zustandspunkt, Inhalt rechts“ (Rot zuerst; am Handy Leiste oben). Erstes Modul: Signatur; die übrigen folgen.
 
 ## 0.22.0-beta.114
 
