@@ -257,7 +257,7 @@ final class Ansicht {
         $url = Homepage::adresse();
         $hatSchluessel = Speicher::wert('schluessel') !== '';
         $o = '<div class="hp">' . self::seitenkopf('einrichtung', 'Einrichtung') . $meldung . self::status(false);
-        $o .= '<div class="hp-zwei hp-gleich"><section class="card"><h2>Verbindung zur Homepage</h2>'
+        $o .= '<div data-einst><section class="card"><h2>Verbindung zur Homepage</h2>'
             . '<form method="post" action="' . self::h(self::u('/einrichtung')) . '" autocomplete="off">' . self::csrfFeld()
             . '<label for="e-url">Adresse der Homepage</label><input id="e-url" name="url" inputmode="url" maxlength="200" value="' . self::h($url) . '" placeholder="https://www.praxis-beispiel.example.org" required>'
             . '<label for="e-schluessel">Schlüssel aus WordPress <span class="muted">(Einstellungen → Praxisherz-Hinweise)</span></label>'
@@ -278,8 +278,8 @@ final class Ansicht {
             . '<li><b>Leiste oben:</b> auf allen Seiten ganz oben.</li><li><b>Kasten auf der Startseite:</b> über dem Inhalt der Startseite.</li>'
             . '<li><b>Fenster beim Öffnen:</b> erscheint einmal je Besuch und lässt sich schließen.</li>'
             . '<li><b>Kurzcode-Stelle:</b> dort, wo in WordPress <code>[praxisherz_hinweise]</code> in einer Seite oder einem Widget steht.</li></ul>'
-            . self::pluginZeile() . '</section></div>';
-        return $o . self::anfrageKarte() . '</div>';
+            . self::pluginZeile() . '</section>';
+        return $o . self::anfrageKarte() . '</div></div>';
     }
 
     /** Stand des Plugins in WordPress: automatisch aktuell, veraltet (von Hand ersetzen) oder unbekannt. */

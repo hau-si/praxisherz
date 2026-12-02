@@ -443,7 +443,7 @@ final class Ansicht {
     public static function einstellungen(string $meldung): string {
         $e = Einladungen::einstellungen();
         $s = Postfach::stand();
-        $o = self::kopfzeile('/einstellungen', 0, 'Einstellungen') . $meldung . '<section class="card" id="briefkasten"><h2>Briefkasten</h2>';
+        $o = self::kopfzeile('/einstellungen', 0, 'Einstellungen') . $meldung . '<div data-einst><section class="card" id="briefkasten"><h2>Briefkasten</h2>';
         if (Postfach::eingerichtet()) {
             $o .= '<p>Verbunden mit <code>' . fb_h(Postfach::adresse()) . '</code>. ' . ($s ? ($s['ok'] ? self::tag('Abgleich ' . self::wann((int)$s['zeit']), 'ok') : self::tag('Fehler ' . self::wann((int)$s['zeit']), 'err') . ' ' . fb_h($s['meldung'])) : self::tag('noch kein Abgleich', 'warn')) . '</p>'
                 . '<div class="fb-aktionen">' . self::form('abgleich', ['zurueck' => 'einstellungen'], 'inline') . '<button class="secondary mit-icon">' . self::ico('dreh') . 'Verbindung prüfen</button></form>'
@@ -469,6 +469,6 @@ final class Ansicht {
             . '<label>Nach der Ablage in T2med behalten (Tage)<input type="number" name="behalten_tage" min="1" max="365" required value="' . $e['behalten_tage'] . '"></label>'
             . '<label>Abgelaufene Einladungen behalten (Tage)<input type="number" name="abgelaufen_tage" min="1" max="365" required value="' . $e['abgelaufen_tage'] . '"></label></div>'
             . '<p class="muted klein">Ausgefüllte, noch nicht abgelegte Fragebögen werden nie von selbst gelöscht.</p><button class="primary">Speichern</button></form></section>';
-        return $o;
+        return $o . '</div>';
     }
 }

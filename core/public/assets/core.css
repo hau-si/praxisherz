@@ -863,7 +863,7 @@ button[aria-busy="true"]::after, .button[aria-busy="true"]::after { content: "";
 .einst-nav button.an { background: var(--soft); color: var(--teal); }
 .einst-pkt { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #3a9a6b; }
 .einst-pkt.gelb { background: #d9a441; } .einst-pkt.rot { background: #c0392b; }
-.einst-inhalt > details.fold[hidden] { display: none; }
+.einst-inhalt > details.fold[hidden], .einst-inhalt > section.card[hidden] { display: none; }
 .einst-inhalt > details.fold > summary { pointer-events: none; list-style: none; }
 .einst-inhalt > details.fold > summary::-webkit-details-marker { display: none; }
 .einst-inhalt > details.fold > summary::before, .einst-inhalt > details.fold > summary::after { display: none !important; }
