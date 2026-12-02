@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.119
+
+- **Einstellungs-Leiste auch vom Server gebaut:** Die Bereichsleiste links (`.einst-nav`) gibt es jetzt auch als Links mit Zwischenüberschriften (`.einst-gruppe`) und grauem Punkt für „ausgeschaltet“
+  (`.einst-pkt.grau`) – für Module, deren Einstellungen auf mehreren Seiten liegen (Telefon 0.1.0-beta.56).
+- **Drei neue Symbole** in der gemeinsamen Tabelle: `ansage` (Lautsprecher), `musik`, `tasten`.
+- Suche der Seitenleiste: Ziele des Telefons heißen wie die neuen Bereiche.
+- Mit Tests und im Browser (lokale Vorschau) geprüft; nicht auf der VM.
+
 ## 0.22.0-beta.118
 
 - **Abo-Rechner mit den Preisen des Lizenzservers:** Die Lizenzprüfung liefert jetzt die Preisangaben des Tarifs mit (Grundpreis, Preis je weiterer Stelle,
