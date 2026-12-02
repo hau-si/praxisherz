@@ -143,7 +143,6 @@ ol.tf-zeilen li > span:first-child { margin-right: auto; }
 .tf-muster tr > th:first-child { width: 28px; text-align: left; }
 .tf-muster td, .tf-muster th { border: 0; padding: 0; }
 /* Startseite „Anliegen“ (Entwurf A, Telefon beta.47): Live-Leiste, links die Vorgangsspalte (vg-* aus core.css), rechts das Anliegen */
-.tf-unter { margin: 4px 0 14px; }
 .tf-leiste-live { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin: 6px 0 14px; }
 #tf-leiste-stand { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
 .tf-l-teil { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
@@ -191,3 +190,26 @@ a.vg-zeile.aktiv:hover { background: #e3f1ec; }
 /* Online-Anfrage mit fehlerhaften Angaben: Hinweis „Bitte prüfen“ (Homepage beta.14) */
 dt.tf-pruefen { color: #a8441c; }
 dd.tf-pruefen { color: #a8441c; font-weight: 600; background: #fff4ec; border-radius: 6px; padding: 2px 6px; }
+
+/* Einstellungen (Entwurf A, 02.12.2026): Bereiche links (einst-* aus core.css), rechts ein Bereich als Karte */
+.tf-bereich { margin: 0 0 12px; }
+.tf-bereich > h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 0; }
+/* Sprachablauf als Kette von oben nach unten: links die Bausteine, rechts der gewählte Bereich */
+.tf-ablauf-seite { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 16px; align-items: start; }
+.tf-ablauf { display: flex; flex-direction: column; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: #f6f9f8; }
+.tf-knoten { display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; border: 1px solid var(--line); border-left: 4px solid #c9d6d2; border-radius: 10px; background: #fff; color: inherit; text-decoration: none; }
+.tf-knoten > svg { flex: none; margin-top: 2px; }
+.tf-knoten > span { min-width: 0; }
+.tf-knoten strong { display: block; font-size: 14px; }
+.tf-knoten small { display: block; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.tf-knoten.gruen { border-left-color: #3a9a6b; } .tf-knoten.gelb { border-left-color: #d9a441; } .tf-knoten.rot { border-left-color: #c0392b; } .tf-knoten.blau { border-left-color: #2f6fb5; }
+a.tf-knoten:hover { background: #f1f7f5; }
+.tf-knoten.an { background: var(--soft); box-shadow: 0 0 0 2px var(--teal); }
+.tf-knoten.fest { background: #fbfcfc; }
+.tf-pfeil { display: flex; justify-content: center; padding: 2px 0; color: #8aa39c; }
+.tf-zweige { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
+.tf-zweig { display: flex; flex-direction: column; min-width: 0; }
+.tf-zweig em { padding: 6px 0 4px; font-style: normal; font-size: 12px; font-weight: 700; color: var(--muted); text-align: center; }
+.tf-ablauf-titel { margin: 14px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.tf-neben { display: grid; gap: 6px; }
+@media (max-width: 1150px) { .tf-ablauf-seite { grid-template-columns: 1fr; } }

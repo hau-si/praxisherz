@@ -38,8 +38,8 @@ Version 0.1.0-beta.46 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
 ## Einrichten
 
 1. Unter Betrieb → Module „Telefon“ installieren.
-2. Telefon → Einstellungen → Leitungen und Telefone: Leitung eintragen, Telefone anlegen, Rufnummern zuordnen.
-3. Optional: Sprachmenü, Ansagen, Wartemusik und Spracherkennung einschalten.
+2. Telefon → Einstellungen: links die Bereiche Leitungen, Rufnummern und Telefone (Rotes steht zuerst): Leitung eintragen, Rufnummern zuordnen, Telefone anlegen.
+3. Optional: unter „Sprachmenü und Stimme“ das Sprachmenü einschalten; der Bereich „Sprachablauf“ zeigt den Weg eines Anrufs als Kette von Bausteinen (Zeiten, Ansagen, Tasten, Wartemusik), „Aufnahme“ die Spracherkennung.
 
 ## Rechte
 

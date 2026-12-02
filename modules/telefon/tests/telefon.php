@@ -84,7 +84,19 @@ $cfg = Anlage::laden();
 $html = Ansicht::uebersicht($cfg, $status, true, false, 'Gespeichert.', null);
 check(str_contains($html, 'angemeldet') && str_contains($html, '1&amp;1 Hauptnummer') && str_contains($html, 'Gespräche gerade: 1'), 'Übersicht');
 $html = Ansicht::einstellungen($cfg, $status, $k->csrf(), true, $l['id'], ['nummer' => '202', 'passwort' => 'Testpasswort123456789012'], 'kienzle.praxis.example.org', null, 'Fehler <b>');
-check(str_contains($html, 'Leitung bearbeiten') && str_contains($html, 'Testpasswort123456789012') && str_contains($html, 'Fehler &lt;b&gt;'), 'Einstellungen mit Zugang');
+// Seit dem Umbau auf Bereiche (links die Leiste, rechts ein Bereich) zeigt die Seite genau einen Bereich: mit Zugang die Telefone, mit Leitung die Leitungen.
+check(str_contains($html, 'Testpasswort123456789012') && str_contains($html, 'Fehler &lt;b&gt;') && !str_contains($html, 'Leitung bearbeiten') && str_contains($html, 'id="telefone"'), 'Einstellungen mit Zugang');
+Ansicht::$admin = true;
+Ansicht::$einstellungen = true;
+$html = Ansicht::einstellungen($cfg, $status, $k->csrf(), true, $l['id'], null, 'kienzle.praxis.example.org', null, null);
+check(str_contains($html, 'Leitung bearbeiten') && str_contains($html, 'class="einst-nav"') && str_contains($html, '<small class="einst-gruppe">Anschluss</small>')
+    && str_contains($html, 'href="/telefon/einstellungen?b=leitungen" data-b="leitungen" class="an" aria-current="page"') && !str_contains($html, 'id="telefone"'), 'Einstellungen: Bereich Leitungen, Leiste links');
+Ansicht::$bereich = 'netz';
+$html = Ansicht::einstellungen($cfg, $status, $k->csrf(), true, null, null, 'kienzle.praxis.example.org', null, null);
+check(str_contains($html, 'id="netz"') && str_contains($html, 'name="lokal"') && !str_contains($html, 'id="leitungen"'), 'Einstellungen: gewählter Bereich');
+Ansicht::$bereich = 'gibt-es-nicht';
+check(str_contains(Ansicht::einstellungen($cfg, $status, $k->csrf(), false, null, null, 'kienzle.praxis.example.org', null, null), 'id="telefone"'), 'Ohne Admin nur die Telefone');
+Ansicht::$bereich = '';
 check(!str_contains($html, 'SIP;geheim') && !str_contains($html, $cfg['leitungen'][0]['passwort']), 'Leitungspasswort nie in der Seite');
 $html = Ansicht::einstellungen($cfg, ['laeuft' => false], $k->csrf(), false, null, null, 'x', null, null);
 check(!str_contains($html, 'id="leitungen"') && str_contains($html, 'id="telefone"') && !str_contains($html, 'zugang-zeigen'), 'Mitarbeiter sieht nur Telefone');
