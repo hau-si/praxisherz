@@ -219,3 +219,10 @@ im eingebetteten Teil.
 
 Am Bildschirm nur diese Stufen: 12 (Kleingedrucktes, Marken), 13 (Hinweise), 14 (Fließtext in Listen), 15/16 (Text, Felder), 18/20 (Überschriften in Karten), 24/28/32 (Seitentitel, große Zahlen).
 Nichts unter 12 px. Der Test `tests/core/test_schrift.py` prüft alle Stildateien außer Druck und Etikett.
+
+### Farben (seit Basis 0.22.0-beta.126)
+
+- Es gibt 46 feste Farben. Sie stehen oben in `core/public/assets/core.css` als Variablen: `--weiss`, `--grau-1` … `--grau-12`, `--gruen-1` … `--gruen-10`, `--rot-1` … `--rot-11`, `--gelb-1` … `--gelb-6`,
+  `--blau-1` … `--blau-6` (kleine Zahl = hell). Die Namen `--teal`, `--line`, `--soft`, `--muted`, `--error`, `--ok` verweisen darauf.
+- Die Basis schreibt Farben nur als `var(--stufe)`. Module schreiben den Hex-Wert der Stufe aus (ein Modul muss auch mit einer älteren Basis und in Seiten ohne `core.css` richtig aussehen).
+- Eine neue Farbe gibt es nur, wenn keine Stufe passt; dann zuerst die Liste in `core.css` ergänzen. Der Test `tests/core/test_schrift.py` (`test_farbstufen`) lehnt alles andere ab. Druck- und Etikettenstile sind ausgenommen.

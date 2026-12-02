@@ -42,6 +42,9 @@ final class Ansicht {
             . '<script src="' . fb_h($base) . '/assets/fragebogen.js' . $v('fragebogen.js') . '" defer></script>';
     }
 
+    /** Hilfe-Knopf „?“ der Basis (KienzleModul::hilfe, core_api 3): lange Erklärung erst auf Klick. */
+    private static function hilfe(string $text): string { fb_modul(); return \KienzleModul::hilfe($text); }
+
     public static function ico(string $name): string {
         fb_modul();
         return \KienzleModul::symbol(self::SYMBOLE[$name] ?? $name);
@@ -394,8 +397,7 @@ final class Ansicht {
     /** Sprachfassungen eines Bogens: vorhandene ansehen/ändern, neue mit DeepL erzeugen. */
     private static function sprachenKarte(array $b): string {
         $da = $b['daten']['sprachen'] ?? [];
-        $o = '<section class="card" id="sprachen"><h2>Sprachfassungen</h2><p class="muted">Der Patient wählt die Sprache auf der ersten Seite des Fragebogens. Antworten zum Ankreuzen erscheinen hier immer auf Deutsch; '
-            . 'Freitexte lassen sich mit der lokalen Übersetzung ins Deutsche übersetzen.</p><ul class="fb-sprachen">';
+        $o = '<section class="card" id="sprachen"><h2>Sprachfassungen' . self::hilfe('Der Patient wählt die Sprache auf der ersten Seite des Fragebogens. Antworten zum Ankreuzen erscheinen hier immer auf Deutsch; Freitexte lassen sich mit der lokalen Übersetzung ins Deutsche übersetzen.') . '</h2><ul class="fb-sprachen">';
         foreach (Boegen::SPRACHEN as $code => $name) {
             if ($code === 'de') continue;
             $vorhanden = isset($da[$code]);

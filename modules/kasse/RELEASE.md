@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.88
+
+- Farben nur noch aus den festen Stufen der Basis (rund 45 statt vieler Einzelwerte); einzelne Töne sind dadurch minimal angeglichen. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
 ## 2.3.4-beta.87
 
 - **Einstellungen mit Bereichen links:** Die Einrichtung der Kasse zeigt ihre Gruppen (Zahlung & T2med, Rechnungseingang, Praxis & Rechnungen, Drucker, Buchhaltung, Arbeitsplätze, Protokoll) jetzt wie die anderen Module in einer Leiste links, Rotes zuerst; rechts steht immer nur ein Bereich. Am Handy liegt die Leiste oben (braucht Basis 0.22.0-beta.124; mit älterer Basis wie bisher).

@@ -59,6 +59,9 @@ final class Ansicht {
         return tk_basis() . $pfad . ($q ? '?' . http_build_query($q) : '');
     }
 
+    /** Hilfe-Knopf „?“ der Basis (KienzleModul::hilfe, core_api 3): lange Erklärung erst auf Klick. */
+    private static function hilfe(string $text): string { tk_modul(); return \KienzleModul::hilfe($text); }
+
     private static function ico(string $name): string {
         tk_modul();
         $svg = \KienzleModul::symbol(self::SYMBOLE[$name] ?? $name);
@@ -626,7 +629,7 @@ final class Ansicht {
                 . self::lieferantFormular($l) . '<p class="actions">' . self::form('lieferant-loeschen', ['id' => (int)$l['id']], 'inline', $hier . '#lieferanten') . self::muell('Lieferant „' . $l['name'] . '“ löschen', 'Lieferant löschen?') . '</form></p></details>';
         }
         $o .= '<details class="fold"' . (!$lieferanten ? ' open' : '') . '><summary><h3>Lieferant hinzufügen</h3></summary>' . self::lieferantFormular(null) . '</details></section>';
-        $o .= '<section class="card" id="gruppen"><h2>Gruppen</h2><p class="muted">Untergruppen der Artikel beim Melden, z. B. Medikamente, Medizinbedarf, Büro. Die Gruppe wählen Sie am Artikel.</p>';
+        $o .= '<section class="card" id="gruppen"><h2>Gruppen' . self::hilfe('Untergruppen der Artikel beim Melden, z. B. Medikamente, Medizinbedarf, Büro. Die Gruppe wählen Sie am Artikel.') . '</h2>';
         foreach (Bestellung::gruppen() as $g) {
             $zahl = count(array_filter($artikel, fn($a) => (int)$a['gruppe'] === (int)$g['id']));
             $o .= '<div class="tk-reihe">' . self::form('gruppe-speichern', ['id' => (int)$g['id']], 'inline', $hier . '#gruppen') . '<input type="text" name="name" value="' . tk_h($g['name']) . '" maxlength="40" required aria-label="Name der Gruppe">'
@@ -1121,7 +1124,7 @@ final class Ansicht {
             if (!$personen) $s .= '<span class="muted">Noch hat niemand Zugang zu diesem Modul.</span>';
             return $s . '</fieldset><p class="actions"><button class="' . ($f ? 'secondary' : 'primary') . '">' . ($f ? 'Speichern' : 'Funktion hinzufügen') . '</button></p></form>';
         };
-        $o .= '<details class="fold" id="funktionen"><summary><h2>Funktionen</h2></summary><p class="muted">Funktionen sind Zuständigkeiten wie Impf- oder Abrechnungsmanagement. Ihre Aufgaben sieht, wer hier eingetragen ist, unabhängig vom Arbeitsplatz.</p>';
+        $o .= '<details class="fold" id="funktionen"><summary><h2>Funktionen' . self::hilfe('Funktionen sind Zuständigkeiten wie Impf- oder Abrechnungsmanagement. Ihre Aufgaben sieht, wer hier eingetragen ist, unabhängig vom Arbeitsplatz.') . '</h2></summary>';
         foreach ($fl as $f) {
             $o .= '<details class="fold tk-innen"><summary>' . tk_h($f['name']) . ' <span class="muted">· ' . (count($f['personen']) === 1 ? '1 Person' : count($f['personen']) . ' Personen') . ($f['gruppe'] !== '' ? ' und Gruppe ' . tk_h($f['gruppe']) : '') . '</span></summary>' . $fform($f)
                 . self::form('funktion-loeschen', ['id' => $f['id']], 'inline', $hier) . self::muell('Funktion „' . $f['name'] . '“ löschen', 'Funktion löschen?') . '</form></details>';
@@ -1129,7 +1132,7 @@ final class Ansicht {
         $o .= '<details class="fold tk-innen"><summary>Neue Funktion</summary>' . $fform(null) . '</details></details>';
 
         $plan = Aufgaben::plan();
-        $o .= '<details class="fold" id="wochenplan"><summary><h2>Wochenplan der Arbeitsplätze</h2></summary><p class="muted">Hier legt die Praxisleitung fest, wer an welchem Wochentag wo arbeitet. Jede Person kann ihren Arbeitsplatz für einen einzelnen Tag auf der Startseite selbst ändern.</p>';
+        $o .= '<details class="fold" id="wochenplan"><summary><h2>Wochenplan der Arbeitsplätze' . self::hilfe('Hier legt die Praxisleitung fest, wer an welchem Wochentag wo arbeitet. Jede Person kann ihren Arbeitsplatz für einen einzelnen Tag auf der Startseite selbst ändern.') . '</h2></summary>';
         if (!$personen || !$plaetze) $o .= '<p class="muted">Dafür braucht es mindestens einen Arbeitsplatz und eine Person mit Zugang zu diesem Modul.</p>';
         else {
             $o .= self::form('plan-speichern', [], '', $hier) . '<div class="tk-breit"><table class="tk-plan"><tr><th>Person</th>';
@@ -1146,8 +1149,7 @@ final class Ansicht {
             }
             $o .= '</table></div><p class="actions"><button class="primary">Wochenplan speichern</button></p></form>';
         }
-        $o .= '</details><details class="fold" id="benachrichtigung"><summary><h2>Benachrichtigung bei Abweichung</h2></summary><p class="muted">Liegt ein Messwert außerhalb des Sollbereichs, steht das rot im Überblick der Praxisleitung. '
-            . 'Zusätzlich geht eine kurze E-Mail an diese Adressen (höchstens fünf, mit Komma getrennt). Sie enthält Aufgabe, Wert, Sollbereich und die Notiz, keine Patientendaten.</p>'
+        $o .= '</details><details class="fold" id="benachrichtigung"><summary><h2>Benachrichtigung bei Abweichung' . self::hilfe('Liegt ein Messwert außerhalb des Sollbereichs, steht das rot im Überblick der Praxisleitung. Zusätzlich geht eine kurze E-Mail an diese Adressen (höchstens fünf, mit Komma getrennt). Sie enthält Aufgabe, Wert, Sollbereich und die Notiz, keine Patientendaten.') . '</h2></summary>'
             . (self::$mailBereit ? '' : '<p class="notice">E-Mail ist in der Basis für dieses Modul noch nicht eingerichtet (Einrichtung → Verbindungen → E-Mail). Bis dahin wird nichts verschickt.</p>')
             . self::meldenZeile(self::$melden)
             . self::form('meldung-speichern', [], 'tk-form', $hier . '#benachrichtigung') . '<div class="tk-felder">' . self::feld('E-Mail-Adressen', 'adressen', implode(', ', Aufgaben::meldeAdressen()), 'text', ' maxlength="700" placeholder="praxisleitung@example.org"')
