@@ -1,5 +1,9 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.3
+
+- Nur Tests: Der Testserver sucht sich einen freien Port und wartet bis 15 s auf den Start (die Prüfung auf GitHub unter Ubuntu 26.04 scheiterte einmal beim Anlauf). Keine Änderung am Briefkasten selbst.
+
 ## 0.1.0-beta.2
 
 - Sprachwahl auf der ersten Seite (Sprachfassungen der Praxis), Bedienwörter in elf Sprachen, Arabisch von rechts nach links; Felder für Telefonnummer und E-Mail;
