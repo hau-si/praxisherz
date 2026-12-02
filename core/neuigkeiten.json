@@ -1,4 +1,10 @@
 [
+  {
+    "version": "0.22.0-beta.109",
+    "punkte": [
+      {"titel": "Versand von E-Mail und SMS überwacht", "text": "Scheitert der Versand (zum Beispiel weil die Anmeldung bei Google abgelaufen ist), steht das jetzt sofort rot unter Einrichtung → Verbindungen und im Einrichtungs-Überblick. Fax und Aufgaben zeigen in ihren Einstellungen, ob die letzte Benachrichtigung rausging.", "link": "/verwaltung/verbindungen", "modul": "admin"}
+    ]
+  },
   {"version": "0.22.0-beta.108", "punkte": [{"titel": "Lokale Übersetzung: Einrichten repariert, Deinstallieren", "text": "Die Übersetzung auf diesem Server lässt sich jetzt einrichten. Mit „Deinstallieren“ entfernen Sie sie wieder ganz, auch nach einem Fehler.", "link": "/verwaltung/verbindungen?v=lokal", "modul": "admin"}]},
   {"version": "0.22.0-beta.107", "punkte": [{"titel": "Fragebögen in anderen Sprachen", "text": "Fragebögen lassen sich mit DeepL übersetzen; der Patient wählt seine Sprache. Freitexte übersetzt Praxisherz auf Wunsch direkt auf dem Server ins Deutsche, ohne dass sie den Server verlassen. Dazu unter Einrichtung → Verbindungen „Übersetzung auf diesem Server“ einrichten.", "link": "/fragebogen/vorlagen", "modul": "fragebogen"}, {"titel": "Fragebogen: Akteneintrag, Rechner und Kontaktdaten", "text": "Beim Ablegen schreibt Praxisherz eine Kurzfassung der Antworten als Akteneintrag; Rechenfelder (z. B. CAT-Wert, BMI) zählen selbst; geänderte Telefonnummer oder E-Mail-Adresse lassen sich in T2med übernehmen. Fragen können nur für bestimmte Patienten gelten (Geschlecht, Alter).", "link": "/fragebogen/", "modul": "fragebogen"}]},
   {"version": "0.22.0-beta.105", "punkte": [{"titel": "Neu: Fragebögen für Patienten", "text": "Mit dem Modul Fragebogen schicken Sie Aufnahmebogen, Datenschutzerklärung oder Vorsorge-Fragen per QR-Code, SMS oder E-Mail. Die Antworten kommen verschlüsselt zurück und gehen mit einem Klick als PDF in die T2med-Akte. Einrichten unter Einrichtung → Module.", "link": "/verwaltung/module", "modul": "admin"}]},

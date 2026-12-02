@@ -156,7 +156,7 @@ install -d -m 0755 -o root -g root /var/lib/kienzle/firewall /var/lib/kienzle/up
 install -d -m 0755 -o root -g root /etc/kienzle/verbindungen /etc/kienzle/verbindungen/module /etc/kienzle/schluessel /var/spool/kienzle /var/spool/kienzle/ablage
 install -d -m 0755 -o ks-ablage -g ks-ablage /var/lib/kienzle/ablage
 install -d -m 0755 -o root -g root /var/spool/kienzle/nachrichten
-install -d -m 0700 -o ks-nachrichten -g ks-nachrichten /var/lib/kienzle/nachrichten
+install -d -m 0755 -o ks-nachrichten -g ks-nachrichten /var/lib/kienzle/nachrichten
 install -d -m 0700 -o root -g root /etc/kienzle/sicherung /var/cache/kienzle-sicherung
 install -d -m 0755 -o root -g root /var/lib/kienzle/sicherung /var/lib/kienzle/ueberblick /var/lib/kienzle/servername /var/lib/kienzle/module /etc/kienzle/module
 install -d -m 0700 -o ks-ablage -g ks-ablage /var/lib/kienzle/ablage/.ssh

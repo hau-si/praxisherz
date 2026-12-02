@@ -65,5 +65,18 @@ class Gmail(unittest.TestCase):
         self.assertTrue(w.call_args[0][1]['mail']['verbunden'])
 
 
+    def test_abgelaufene_anmeldung_erklaert(self):
+        import io
+        import urllib.error
+
+        def abgelaufen(req, timeout=0):
+            raise urllib.error.HTTPError(req.full_url, 400, 'x', {}, io.BytesIO(b'{"error": "invalid_grant", "error_description": "Token has been expired or revoked."}'))
+        with mock.patch('urllib.request.urlopen', abgelaufen), self.assertRaises(v.Fehler) as f:
+            v._gmail_access(G)
+        self.assertIn('abgelaufen', str(f.exception))
+        self.assertIn('App veröffentlichen', str(f.exception))
+        self.assertNotIn('r-token', str(f.exception))
+
+
 if __name__ == '__main__':
     unittest.main()

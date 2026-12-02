@@ -1,5 +1,10 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.11
+
+- **Rückmeldung zur E-Mail bei Abweichung** (Wunsch des Nutzers): Listen → Benachrichtigung zeigt, ob die letzte E-Mail verschickt wurde, noch wartet oder scheiterte (mit Grund). Scheiterte sie, bekommt die Praxisleitung (Recht „listen“) einen roten Hinweis im Überblick. Braucht Basis 0.22.0-beta.109 (ältere Basis: nichts ändert sich).
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.10
 
 - **Bestellung** (Wunsch des Nutzers; Wahl: Kacheln zum Melden, Bestellliste je Lieferant als Blatt, Suche nach Namensteilen): neuer Knopf „Bestellung“ mit den Reitern

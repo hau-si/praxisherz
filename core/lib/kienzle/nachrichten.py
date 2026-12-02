@@ -9,6 +9,8 @@ Ein Modul legt in seinen Ausgang /var/spool/kienzle/nachrichten/<modul>/ (Besitz
                    {"art": "mail", "an": ["a@example.org"], "betreff": "…", "text": "…"}
 Der Dienst verschickt, löscht den Auftrag und schreibt <auftrag>.ergebnis ({"stand": "gesendet"|"fehler", "meldung", "zeit"}, 0644).
 Fehlschläge beim Versand werden 30 Minuten lang erneut versucht. Je Modul höchstens GRENZE Nachrichten je Stunde und Art.
+Ob der Versand je Art gerade funktioniert, steht in STATE/stand.json (0644, ohne Empfänger und Inhalte): Die Basis zeigt einen
+Fehlschlag (z. B. abgelaufene Google-Anmeldung) sofort rot unter Einrichtung → Verbindungen und im Einrichtungs-Überblick.
 Ins Protokoll kommen nie Empfänger oder Inhalte, nur Modul, Art und Ergebnis.
 """
 from __future__ import annotations
@@ -33,6 +35,8 @@ ERGEBNIS_TAGE = 7
 MAX_AUFTRAG = 64 * 1024
 SMS_TEXT = 320                          # wie send_sms der Basis (zwei SMS-Teile)
 MAIL_TEXT = 20000
+# Aus Fehlermeldungen für die Stand-Datei entfernen: E-Mail-Adressen und Telefonnummern (Empfänger stehen sonst womöglich darin).
+ADRESSE = re.compile(r'[^\s<>()"\']+@[^\s<>()"\']+|\+?\d[\d /-]{6,}\d')
 
 
 class Fehler(Exception):
@@ -104,6 +108,25 @@ def _ergebnis(ordner: Path, name: str, stand: str, meldung: str) -> None:
     _schreiben(ordner / f'{name}.ergebnis', {'stand': stand, 'meldung': meldung[:300], 'zeit': int(time.time())}, 0o644)
 
 
+def stand_merken(art: str, ok: bool, meldung: str = '', now: float | None = None) -> None:
+    """Zustand des Versands je Art für die Basis: ok, Meldung (ohne Adressen), seit wann es scheitert, letzte Prüfung."""
+    now = int(now or time.time())
+    try:
+        d = json.loads((STATE / 'stand.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        d = {}
+    d = d if isinstance(d, dict) else {}
+    alt = d.get(art) if isinstance(d.get(art), dict) else {}
+    if ok:
+        neu = {'ok': True, 'meldung': '', 'seit': 0, 'zeit': now}
+    else:
+        neu = {'ok': False, 'meldung': ADRESSE.sub('…', meldung)[:300], 'seit': int(alt.get('seit') or now) if alt.get('ok') is False else now, 'zeit': now}
+    if {k: v for k, v in alt.items() if k != 'zeit'} == {k: v for k, v in neu.items() if k != 'zeit'} and now - int(alt.get('zeit') or 0) < 3600:
+        return          # nichts Neues; die Datei nicht bei jedem Lauf neu schreiben
+    d[art] = neu
+    _schreiben(STATE / 'stand.json', d, 0o644)
+
+
 def _lesen(path: Path) -> dict:
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
     with os.fdopen(fd, 'rb') as f:
@@ -124,7 +147,7 @@ def abarbeiten(now: float | None = None, send=senden) -> dict:
         cfg = json.loads(CONFIG.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return out
-    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
     zaehler = _zaehler()
     for mid in cfg.get('module', []):
         ordner = SPOOL / str(mid)
@@ -162,6 +185,7 @@ def abarbeiten(now: float | None = None, send=senden) -> dict:
             try:
                 send(cfg, job)
             except Fehler as e:
+                stand_merken(job['art'], False, str(e), now)
                 if alter > WIEDERHOLEN:
                     _ergebnis(ordner, name, 'fehler', str(e))
                     p.unlink(missing_ok=True)
@@ -171,6 +195,7 @@ def abarbeiten(now: float | None = None, send=senden) -> dict:
                     out['wartet'] += 1
                     log(f'{mid}: {job["art"]} noch nicht verschickt, neuer Versuch folgt.')
                 continue
+            stand_merken(job['art'], True, now=now)
             zaehler['anzahl'][schluessel] = zaehler['anzahl'].get(schluessel, 0) + 1
             _schreiben(STATE / 'zaehler.json', zaehler, 0o600)
             _ergebnis(ordner, name, 'gesendet', 'SMS verschickt.' if job['art'] == 'sms' else 'E-Mail verschickt.')

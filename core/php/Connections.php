@@ -10,6 +10,8 @@ namespace Kienzle\Core;
 final class Connections {
     public static string $state = '/var/lib/kienzle/verbindungen';
     public static string $unit = '/etc/systemd/system/kienzle-verbindungen.path';
+    /** Stand des Nachrichten-Ausgangs der Module (core/lib/kienzle/nachrichten.py): je Art ok, Meldung, seit wann es scheitert. */
+    public static string $nachrichtenStand = '/var/lib/kienzle/nachrichten/stand.json';
 
     public function __construct(private Database $db) {}
 
@@ -25,6 +27,20 @@ final class Connections {
             'hostkeys' => (array)($s['hostkeys'] ?? []), 'zertifikate' => (array)($s['zertifikate'] ?? []), 'nutzung' => array_values(array_filter((array)($s['nutzung'] ?? []), 'is_array')),
             'hinweise' => array_values(array_filter((array)($s['hinweise'] ?? []), 'is_string')), 'letzte' => is_array($s['letzte'] ?? null) ? View::frisch($s['letzte']) : null,
             'sftp_schluessel' => (string)($s['sftp_schluessel'] ?? ''), 'pending' => is_file($this->request()), 'service' => is_file(self::$unit)];
+    }
+
+    /**
+     * Scheitert der Versand von E-Mail oder SMS für die Module gerade? Liefert je Art (mail, sms) nur die Fehlschläge:
+     * ['meldung' => …, 'seit' => Zeit des ersten Fehlschlags]. Ein späterer Erfolg löscht den Eintrag.
+     */
+    public function versandFehler(): array {
+        $d = json_decode((string)@file_get_contents(self::$nachrichtenStand), true);
+        $out = [];
+        foreach (['mail', 'sms'] as $art) {
+            $x = is_array($d) && is_array($d[$art] ?? null) ? $d[$art] : null;
+            if ($x && ($x['ok'] ?? true) === false) $out[$art] = ['meldung' => mb_substr((string)($x['meldung'] ?? ''), 0, 300), 'seit' => (int)($x['seit'] ?? 0)];
+        }
+        return $out;
     }
 
     public function saveT2med(array $in): void {

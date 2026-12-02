@@ -242,6 +242,13 @@ check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['a
 check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'meldung-speichern', 'adressen' => 'leitung@example.org; praxis@example.org'])), 'ok=meldung#benachrichtigung')
     && db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'abweichung_mail'")->fetchColumn() === 'leitung@example.org,praxis@example.org', 'Adressen gespeichert');
 check(str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'meldung-speichern', 'adressen' => 'x@example.org'])), 'fehler='), 'Benachrichtigung nur mit „listen“');
+// Ging die E-Mail nicht raus (hier: E-Mail in der Basis nicht eingerichtet), sieht die Praxisleitung das unter Listen und rot im Überblick
+db($dir)->exec("DELETE FROM erledigt WHERE aufgabe = $mid");
+aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'abhaken', 'aufgabe' => (string)$mid, 'wert' => '9,5', 'notiz' => 'Tür offen']));
+check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin'), '<p class="error">Letzte E-Mail (') && str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin'), 'nicht verschickt: E-Mail ist in der Basis nicht eingerichtet'), 'Listen: letzte E-Mail nicht verschickt');
+$rot = array_values(array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'erika', '', 'admin')), fn($x) => $x['titel'] === 'E-Mail bei Abweichung nicht verschickt'));
+check(count($rot) === 1 && $rot[0]['stufe'] === 'err' && $rot[0]['link'] === '/tasks/listen#benachrichtigung', 'roter Hinweis für die Praxisleitung');
+check(!array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'ben', 'abhaken')), fn($x) => str_starts_with($x['titel'], 'E-Mail bei')), 'nicht für die MFA');
 // Reihenfolge der Daten für die folgenden Prüfungen wiederherstellen: Aufgabe 1 ohne Notiz, Messwert-Aufgabe entfernt
 db($dir)->exec("UPDATE erledigt SET notiz = '' WHERE aufgabe = 1");
 db($dir)->exec("DELETE FROM erledigt WHERE aufgabe = $mid");

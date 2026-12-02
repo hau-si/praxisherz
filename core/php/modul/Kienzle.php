@@ -202,10 +202,33 @@ final class KienzleModul {
         $n = $this->verbindung('nachrichten');
         if (!$n || !preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job)) return ['stand' => 'unbekannt', 'meldung' => ''];
         $dir = (string)$n['ausgang'];
-        if (is_file("$dir/$job.json")) return ['stand' => 'wartet', 'meldung' => 'Wird verschickt …'];
+        clearstatcache();
+        // Der Dienst arbeitet alle 20 Sekunden; liegt ein Auftrag länger, ist der Versand gescheitert und wird bis zu 30 Minuten wiederholt.
+        if (is_file("$dir/$job.json")) return ['stand' => 'wartet', 'meldung' => (int)@filemtime("$dir/$job.json") < time() - 120
+            ? 'Noch nicht verschickt – der Versand klappt gerade nicht und wird bis zu 30 Minuten wiederholt (Grund unter Einrichtung → Verbindungen).' : 'Wird verschickt …'];
         $e = json_decode((string)@file_get_contents("$dir/$job.ergebnis"), true);
         return is_array($e) && in_array($e['stand'] ?? '', ['gesendet', 'fehler'], true) ? ['stand' => $e['stand'], 'meldung' => (string)($e['meldung'] ?? '')]
             : ['stand' => 'unbekannt', 'meldung' => ''];
+    }
+
+    /**
+     * Letzte Benachrichtigung eines Zwecks merken (z. B. „E-Mail bei Faxeingang“), damit das Modul anzeigen kann, ob sie
+     * rausging: $datei liegt im Datenordner des Moduls; $job aus smsSenden/mailSenden oder $fehler, wenn schon das Ablegen
+     * scheiterte (z. B. E-Mail nicht eingerichtet). Keine Empfänger, keine Inhalte.
+     */
+    public function nachrichtMerken(string $datei, string $job = '', string $fehler = ''): void {
+        $d = ['job' => preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job) ? $job : '', 'fehler' => mb_substr($fehler, 0, 300), 'zeit' => time()];
+        $tmp = $datei . '.neu';
+        if (@file_put_contents($tmp, (string)json_encode($d, JSON_UNESCAPED_UNICODE)) !== false) { @chmod($tmp, 0600); @rename($tmp, $datei); }
+    }
+
+    /** Stand der gemerkten Benachrichtigung: ['stand' => gesendet|wartet|fehler|unbekannt, 'meldung', 'zeit'] oder null (noch keine). */
+    public function nachrichtGemerkt(string $datei): ?array {
+        $d = json_decode((string)@file_get_contents($datei), true);
+        if (!is_array($d)) return null;
+        $zeit = (int)($d['zeit'] ?? 0);
+        if ((string)($d['fehler'] ?? '') !== '') return ['stand' => 'fehler', 'meldung' => (string)$d['fehler'], 'zeit' => $zeit];
+        return $this->nachricht((string)($d['job'] ?? '')) + ['zeit' => $zeit];
     }
 
     /**

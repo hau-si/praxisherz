@@ -464,7 +464,11 @@ final class Fax {
         @unlink($f);
         $an = self::einstellungen()['mail_eingang'];
         if (!$an) return 0;
-        if (!$k->nachrichtenBereit()['mail']) { error_log('fax: Benachrichtigung bei Faxeingang eingestellt, aber E-Mail ist in der Basis nicht eingerichtet.'); return 0; }
+        if (!$k->nachrichtenBereit()['mail']) {
+            error_log('fax: Benachrichtigung bei Faxeingang eingestellt, aber E-Mail ist in der Basis nicht eingerichtet.');
+            self::meldenMerken($k, '', 'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).');
+            return 0;
+        }
         $seiten = 0;
         foreach ($namen as $n) {
             $j = is_string($n) && self::dateiname($n . '.json') ? json_decode((string)@file_get_contents(self::ordner('eingang') . '/' . $n . '.json'), true) : null;
@@ -476,12 +480,23 @@ final class Fax {
             . "Öffnen: Praxisherz → Fax → Eingang.\n\nDiese Nachricht enthält aus Datenschutzgründen weder Absender noch Inhalt.\n"
             . ($praxis !== '' ? "\n$praxis\n" : '');
         try {
-            $k->mailSenden($an, $anzahl === 1 ? 'Neues Fax eingegangen' : "$anzahl neue Faxe eingegangen", $text);
+            self::meldenMerken($k, $k->mailSenden($an, $anzahl === 1 ? 'Neues Fax eingegangen' : "$anzahl neue Faxe eingegangen", $text));
         } catch (\Throwable $e) {
             error_log('fax: Benachrichtigung nicht abgelegt: ' . $e->getMessage());
+            self::meldenMerken($k, '', $e->getMessage());
             return 0;
         }
         return $anzahl;
+    }
+
+    /** Letzte E-Mail bei Faxeingang merken (nur Auftrag oder Fehler, keine Adressen), damit die Einstellungen zeigen, ob sie rausging. */
+    private static function meldenMerken(\KienzleModul $k, string $job, string $fehler = ''): void {
+        if (method_exists($k, 'nachrichtMerken')) $k->nachrichtMerken(self::$data . '/melden-letzte.json', $job, $fehler);
+    }
+
+    /** Stand der letzten E-Mail bei Faxeingang: ['stand' => gesendet|wartet|fehler|unbekannt, 'meldung', 'zeit'] oder null. */
+    public static function meldenStand(\KienzleModul $k): ?array {
+        return method_exists($k, 'nachrichtGemerkt') ? $k->nachrichtGemerkt(self::$data . '/melden-letzte.json') : null;
     }
 
     /** Texterkennung empfangener Faxe ein/aus (mit Drehen falsch herum empfangener Seiten); aus löscht die erkannten Texte. */
@@ -654,8 +669,13 @@ final class Fax {
      * Was ansteht, für Seitenleiste und Startseite der Basis: ungelesene Faxe (Recht „eingang“) und nicht gesendete Faxe (Recht „senden“).
      * Nur Zahlen, keine Absender oder Empfänger. @return list<array{titel:string,text:string,marke:string,stufe:string,zahl:int,link:string}>
      */
-    public static function hinweise(array $rechte, string $base): array {
+    public static function hinweise(array $rechte, string $base, ?\KienzleModul $k = null): array {
         $out = [];
+        // Ging die letzte E-Mail bei Faxeingang nicht raus (z. B. Google-Anmeldung abgelaufen), sieht es der Admin rot – sonst bliebe es unbemerkt.
+        $m = !empty($rechte['admin']) && $k && self::einstellungen()['mail_eingang'] ? self::meldenStand($k) : null;
+        if ($m && $m['stand'] === 'fehler' && $m['zeit'] > time() - 7 * 86400) {
+            $out[] = ['titel' => 'E-Mail bei Faxeingang nicht verschickt', 'text' => mb_substr($m['meldung'], 0, 160), 'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/einstellungen'];
+        }
         $neu = !empty($rechte['eingang']) ? self::ungelesen() : 0;
         if ($neu > 0) $out[] = ['titel' => $neu === 1 ? '1 neues Fax' : $neu . ' neue Faxe', 'text' => 'Im Eingang, noch nicht gelesen', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $neu, 'ton' => true, 'link' => $base . '/eingang'];
         $fehler = !empty($rechte['senden']) ? count(self::berichte('fehler')) : 0;

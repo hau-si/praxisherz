@@ -588,6 +588,27 @@ class Nachrichten(Verbindungen):
             r = self.na.abarbeiten(send=lambda cfg, job: None)
         self.assertEqual((r['gesendet'], r['wartet']), (self.na.GRENZE['sms'], 1))
 
+    def test_stand_fuer_die_basis(self):
+        """Ein Fehlschlag steht sofort (beim ersten Versuch) in stand.json, ohne Empfänger; ein Erfolg hebt ihn wieder auf."""
+        def abgelaufen(cfg, job):
+            raise self.na.Fehler('Die Anmeldung bei Google ist abgelaufen (an fax@example.org, Tel. +49 170 1234567).')
+        self.auftrag('20261126-0900-mail', {'art': 'mail', 'an': 'fax@example.org', 'betreff': 'Neues Fax', 'text': 'x'})
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.na.abarbeiten(now=1000, send=abgelaufen)
+            self.na.abarbeiten(now=2000, send=abgelaufen)
+        datei = self.t / 'state-nachrichten' / 'stand.json'
+        st = json.loads(datei.read_text())
+        self.assertEqual((st['mail']['ok'], st['mail']['seit']), (False, 1000), 'seit dem ersten Fehlschlag')
+        self.assertIn('abgelaufen', st['mail']['meldung'])
+        self.assertNotIn('fax@example.org', datei.read_text())
+        self.assertNotIn('1234567', datei.read_text())
+        self.assertEqual(oct(datei.stat().st_mode & 0o777), '0o644')
+        self.assertEqual(oct((self.t / 'state-nachrichten').stat().st_mode & 0o777), '0o755')
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.na.abarbeiten(now=3000, send=lambda cfg, job: None)
+        self.assertEqual(json.loads(datei.read_text())['mail'], {'ok': True, 'meldung': '', 'seit': 0, 'zeit': 3000})
+        self.assertNotIn('Mail-Passwort-1', datei.read_text())
+
     def test_ohne_sms_zugang(self):
         self.request({'action': 'sms', 'loeschen': True})
         self.assertFalse(json.loads((self.t / 'etc/module/zeit.json').read_text())['nachrichten']['sms'])

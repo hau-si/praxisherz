@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.109
+
+- **Fehlgeschlagener Versand fällt auf** (Wunsch des Nutzers: Gmail-Anmeldung lief nach einer Woche ab, und niemand merkte, dass die Module keine E-Mails mehr verschickten):
+  - Der Versanddienst der Module merkt sich je Art (E-Mail, SMS), ob der Versand klappt (`/var/lib/kienzle/nachrichten/stand.json`, ohne Empfänger und Inhalte). Ein Fehlschlag steht sofort beim ersten Versuch rot unter Einrichtung → Verbindungen (Kachel „Fehler“, Grund und seit wann) und als roter Punkt im Einrichtungs-Überblick der Startseite. Der nächste erfolgreiche Versand hebt das auf.
+  - Abgelaufene oder widerrufene Google-Anmeldung („invalid_grant“) wird verständlich erklärt: neu verbinden, und läuft sie nach einer Woche wieder ab, steht die App bei Google noch auf „Test“ (Google Auth Platform → Zielgruppe → „App veröffentlichen“).
+  - Für Module: `KienzleModul::nachrichtMerken|nachrichtGemerkt` (letzte Benachrichtigung eines Zwecks merken und anzeigen). `nachricht()` meldet bei einem Auftrag, der länger als zwei Minuten liegt, dass der Versand gerade scheitert. Regel in `docs/MODUL-SCHNITTSTELLE.md`.
+  - Der Ordner `/var/lib/kienzle/nachrichten` ist jetzt lesbar (0755; der Zähler darin bleibt 0600), die Basis liest nur `stand.json`.
+- Mit Tests geprüft (nachgestellter Versand und Google-Antwort); nicht mit echtem Gmail-Konto.
+
 ## 0.22.0-beta.108
 
 - **Lokale Übersetzung ließ sich nicht einrichten** („[Errno 2] No such file or directory: 'runuser'“): Der Dienst `kienzle-uebersetzung-lokal` hat `/usr/sbin`

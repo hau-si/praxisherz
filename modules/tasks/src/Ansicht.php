@@ -54,6 +54,8 @@ final class Ansicht {
     public static string $wertVor = '';
     /** Kann die Basis E-Mails für dieses Modul verschicken (Verbindung „nachrichten“)? */
     public static bool $mailBereit = false;
+    /** Stand der letzten E-Mail bei Abweichung (KienzleModul::nachrichtGemerkt) oder null. */
+    public static ?array $melden = null;
 
     public static function kopf(string $base, string $csrf): string {
         $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
@@ -933,9 +935,21 @@ final class Ansicht {
         $o .= '</details><details class="fold" id="benachrichtigung"><summary><h2>Benachrichtigung bei Abweichung</h2></summary><p class="muted">Liegt ein Messwert außerhalb des Sollbereichs, steht das rot im Überblick der Praxisleitung. '
             . 'Zusätzlich geht eine kurze E-Mail an diese Adressen (höchstens fünf, mit Komma getrennt). Sie enthält Aufgabe, Wert, Sollbereich und die Notiz, keine Patientendaten.</p>'
             . (self::$mailBereit ? '' : '<p class="notice">E-Mail ist in der Basis für dieses Modul noch nicht eingerichtet (Einrichtung → Verbindungen → E-Mail). Bis dahin wird nichts verschickt.</p>')
+            . self::meldenZeile(self::$melden)
             . self::form('meldung-speichern', [], 'tk-form', $hier . '#benachrichtigung') . '<div class="tk-felder">' . self::feld('E-Mail-Adressen', 'adressen', implode(', ', Aufgaben::meldeAdressen()), 'text', ' maxlength="700" placeholder="praxisleitung@example.org"')
             . '</div><p class="actions"><button class="secondary">Speichern</button></p></form>';
         return $o . '</details></section></div>';
+    }
+
+    /** Ob die letzte E-Mail bei Abweichung rausging. */
+    public static function meldenZeile(?array $m): string {
+        if (!$m || $m['stand'] === 'unbekannt') return '';
+        $wann = $m['zeit'] ? ' (' . date('d.m.Y H:i', (int)$m['zeit']) . ')' : '';
+        return match ($m['stand']) {
+            'gesendet' => '<p class="muted">Letzte E-Mail' . $wann . ': verschickt.</p>',
+            'wartet' => '<p class="notice">Letzte E-Mail' . $wann . ': ' . tk_h($m['meldung']) . '</p>',
+            default => '<p class="error">Letzte E-Mail' . $wann . ' nicht verschickt: ' . tk_h($m['meldung']) . '</p>',
+        };
     }
 
     /**
@@ -1029,6 +1043,11 @@ final class Ansicht {
             $ab = Aufgaben::abweichungenHeute();
             if ($ab) $out[] = ['titel' => count($ab) === 1 ? '1 Messwert außerhalb des Sollbereichs' : count($ab) . ' Messwerte außerhalb des Sollbereichs', 'text' => (string)$ab[0]['titel'] . ': ' . Aufgaben::zahlText((float)$ab[0]['wert'])
                 . ((string)$ab[0]['einheit'] !== '' ? ' ' . $ab[0]['einheit'] : ''), 'marke' => 'außerhalb', 'stufe' => 'err', 'zahl' => count($ab), 'link' => self::u('/verlauf', ['tage' => 7]) . '#messwerte'];
+            $m = self::$melden;
+            if ($m && $m['stand'] === 'fehler' && $m['zeit'] > time() - 7 * 86400) {
+                $out[] = ['titel' => 'E-Mail bei Abweichung nicht verschickt', 'text' => mb_substr($m['meldung'], 0, 160), 'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1,
+                    'link' => self::u('/listen') . '#benachrichtigung'];
+            }
             // Praxisleitung: Was blieb gestern liegen? (Zahl 0: steht im Überblick, zählt aber nicht in der Seitenleiste mit.)
             $n = count(Aufgaben::versaeumt(1)['liste']);
             if ($n > 0) $out[] = ['titel' => $n === 1 ? 'Gestern blieb 1 Aufgabe offen' : 'Gestern blieben ' . $n . ' Aufgaben offen', 'text' => 'Im Verlauf steht, welche', 'marke' => 'nicht erledigt', 'stufe' => 'warn', 'zahl' => 0,

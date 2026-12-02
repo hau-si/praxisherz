@@ -113,6 +113,7 @@ final class Overview {
         'Zertifizierungsstelle auf allen Arbeitsplätzen' => ['pc', false, 'name'],
         'Praxisherz-Agent auf allen Arbeitsplätzen' => ['pc', false, 'name'],
         'Dienste mit Anmeldung' => ['web', false, 'name'],
+        'Versand von E-Mail und SMS' => ['web', false, 'betrieb'],
         'Netzwerkspeicher eingetragen' => ['web', true, 'sicherung'],
         'Datensicherung eingerichtet' => ['web', false, 'sicherung'],
         'Schlüsselblatt gedruckt' => ['web', false, 'sicherung'],
@@ -193,6 +194,11 @@ final class Overview {
         }
         if ($this->connections) {
             $c = $this->connections->status();
+            // Nur bei einem Fehlschlag (z. B. abgelaufene Google-Anmeldung): sonst bliebe unbemerkt, dass Module nichts mehr verschicken.
+            foreach ($this->connections->versandFehler() as $art => $f) {
+                $out[] = self::item('Versand von E-Mail und SMS: ' . ($art === 'mail' ? 'E-Mail' : 'SMS') . ' scheitert', 'error',
+                    $f['meldung'] . ($f['seit'] ? ' (seit ' . View::date($f['seit']) . ')' : ''), '/verwaltung/verbindungen?v=' . $art);
+            }
             $out[] = self::item('Netzwerkspeicher eingetragen', $c['ablage'] ? 'done' : 'open', count($c['ablage']) . ' Ziel(e)', '/verwaltung/verbindungen?v=ablage');
         }
         if ($this->backup) {
