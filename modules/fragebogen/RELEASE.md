@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.5
+
+- **Akteneintrag in T2med: eine Zeile je Frage** (Wunsch des Nutzers): erst der Titel des Fragebogens, darunter jede Antwort, jedes Rechenfeld und die Punkte in einer eigenen Zeile (statt mit „;“ hintereinander). Die Vorschau in der Ansicht zeigt es genauso. Nicht mit echtem T2med geprüft.
+
 ## 0.1.0-beta.4
 
 - **Vom Pad nehmen** (Wunsch des Nutzers): Steht der QR-Code am Unterschriftenpad oder wartet er auf ein freies Pad, zeigt die Einladung das an, mit Knopf „Vom Pad nehmen“

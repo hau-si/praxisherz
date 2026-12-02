@@ -277,7 +277,7 @@ $ant = Boegen::antwortenPruefen($auf, ['grund' => 'Kontrolle', 'med' => 'ja', 'm
 $er = Boegen::ergebnisse($auf, $ant);
 check($er[0]['titel'] === 'BMI' && $er[0]['text'] === '25' && $er[0]['stufe'] === 'Übergewicht', 'BMI 25 = Übergewicht');
 $akte = Boegen::akteText($auf, ['antworten' => $ant], 'Aufnahmebogen');
-check(str_starts_with($akte, 'Aufnahmebogen: Anlass: Kontrolle;') && str_contains($akte, 'Medikation: Ramipril') && str_contains($akte, 'BMI: 25 (Übergewicht)')
+check(str_starts_with($akte, "Aufnahmebogen\nAnlass: Kontrolle\n") && str_contains($akte, "\nMedikation: Ramipril") && !str_contains($akte, '; ') && str_contains($akte, 'BMI: 25 (Übergewicht)')
     && !str_contains($akte, 'OPs') && !str_contains($akte, '0170') && !str_contains($akte, 'Weshalb'), 'Akteneintrag mit Kurztexten: ' . $akte);
 foreach ([['handy' => '12'], ['mail' => 'keine-mail']] as $falsch) {
     try { Boegen::antwortenPruefen($auf, $falsch + ['grund' => 'x', 'med' => 'nein', 'all' => 'nein']); check(false, 'ungültiger Kontakt angenommen'); } catch (InvalidArgumentException) {}

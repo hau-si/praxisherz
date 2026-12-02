@@ -411,7 +411,8 @@ final class Boegen {
             $st = self::stufe($bogen, $p);
             $teile[] = 'Punkte: ' . $p . ' von ' . self::hoechstens($bogen) . ($st !== '' ? ' (' . $st . ')' : '');
         }
-        return mb_substr($titel . ': ' . implode('; ', $teile), 0, 4000);
+        // Je Frage eine eigene Zeile (Wunsch des Nutzers); der Titel steht in der ersten Zeile.
+        return mb_substr($titel . "\n" . implode("\n", $teile), 0, 4000);
     }
 
     // ---- Vorlagen in der Datenbank -------------------------------------------------------------------------------------------
