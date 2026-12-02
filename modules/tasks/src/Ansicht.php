@@ -604,9 +604,9 @@ final class Ansicht {
         $id = (int)($a['id'] ?? 0);
         $sel = (int)($a['lieferant'] ?? $vorwahl);
         $o = self::form('artikel-speichern', ['id' => $id], 'tk-form', self::u('/bestellung', ['ansicht' => 'artikel']) . '#artikel') . '<div class="tk-felder">'
-            . self::feld('Artikel', 'name', $w('name'), 'text', ' maxlength="100" required') . '<label>Lieferant<select name="lieferant" required>';
+            . self::feld('Artikel', 'name', $w('name'), 'text', ' maxlength="100" required') . '<label>Lieferant<select name="lieferant" required data-suchwahl>';
         foreach ($lieferanten as $l) $o .= '<option value="' . (int)$l['id'] . '"' . ((int)$l['id'] === $sel ? ' selected' : '') . '>' . tk_h($l['name']) . '</option>';
-        $o .= '</select></label><label>Gruppe<select name="gruppe"><option value="0">– ohne Gruppe –</option>';
+        $o .= '</select></label><label>Gruppe<select name="gruppe" data-suchwahl><option value="0">– ohne Gruppe –</option>';
         foreach (Bestellung::gruppen() as $g) $o .= '<option value="' . (int)$g['id'] . '"' . ((int)$g['id'] === (int)($a['gruppe'] ?? 0) ? ' selected' : '') . '>' . tk_h($g['name']) . '</option>';
         return $o . '</select></label>' . self::feld('Artikelnummer', 'artnr', $w('artnr'), 'text', ' maxlength="60"')
             . self::feld('Einheit (z. B. Karton, Packung, Flasche)', 'einheit', $a ? $w('einheit') : 'Packung', 'text', ' maxlength="30"')
@@ -769,7 +769,7 @@ final class Ansicht {
         $id = (int)($p['id'] ?? 0);
         $sel = (int)($p['ort'] ?? $ort);
         $o = self::form('vorrat-speichern', ['id' => $id], 'tk-form', self::u('/vorrat', ['ort' => $sel])) . '<div class="tk-felder">'
-            . self::feld('Artikel', 'name', $w('name'), 'text', ' maxlength="100" required') . '<label>Lagerort<select name="ort" required>';
+            . self::feld('Artikel', 'name', $w('name'), 'text', ' maxlength="100" required') . '<label>Lagerort<select name="ort" required data-suchwahl>';
         foreach ($orte as $x) $o .= '<option value="' . (int)$x['id'] . '"' . ((int)$x['id'] === $sel ? ' selected' : '') . '>' . tk_h($x['name']) . '</option>';
         $o .= '</select></label>' . self::feld('Fach oder Platz (z. B. Fach Medikamente)', 'fach', $w('fach'), 'text', ' maxlength="60"') . '<label>Art<select name="art">';
         foreach (Vorrat::ARTEN as $k => $text) $o .= '<option value="' . $k . '"' . ($k === $w('art') ? ' selected' : '') . '>' . tk_h($k === '' ? '– ohne Angabe –' : $text) . '</option>';
@@ -777,8 +777,8 @@ final class Ansicht {
             . self::feld('Ablaufdatum (leer = kein Ablauf)', 'ablauf', $w('ablauf'), 'date')
             . self::feld('Charge', 'charge', $w('charge'), 'text', ' maxlength="40"')
             . self::feld('Vorlauf in Monaten (leer = Standard, ' . self::monateText(Vorrat::vorlauf()) . ')', 'vorlauf', (int)($p['vorlauf'] ?? 0) > 0 ? (string)(int)$p['vorlauf'] : '', 'number', ' min="1" max="' . Vorrat::MAX_VORLAUF . '"')
-            . '<label>Bestellartikel für „Nachbestellen“<select name="artikel"><option value="0">– keiner (nur merken) –</option>';
-        foreach (Bestellung::artikel() as $a) $o .= '<option value="' . (int)$a['id'] . '"' . ((int)$a['id'] === (int)($p['artikel'] ?? 0) ? ' selected' : '') . '>' . tk_h($a['name'] . ' (' . $a['lieferant_name'] . ')') . '</option>';
+            . '<label>Bestellartikel für „Nachbestellen“<select name="artikel" data-suchwahl><option value="0">– keiner (nur merken) –</option>';
+        foreach (Bestellung::artikel() as $a) $o .= '<option value="' . (int)$a['id'] . '" data-suche="' . tk_h(self::suchtext($a)) . '"' . ((int)$a['id'] === (int)($p['artikel'] ?? 0) ? ' selected' : '') . '>' . tk_h($a['name'] . ' (' . $a['lieferant_name'] . ')') . '</option>';
         return $o . '</select></label>' . self::feld('Notiz', 'notiz', $w('notiz'), 'text', ' maxlength="300"') . '</div>'
             . '<label class="check"><input type="checkbox" name="ssb" value="1"' . ((int)($p['ssb'] ?? 0) === 1 ? ' checked' : '') . '> SSB – wird als Sprechstundenbedarf bezogen</label>'
             . '<p class="actions"><button class="primary">' . ($p ? 'Speichern' : 'Artikel hinzufügen') . '</button> <a class="button secondary" href="' . tk_h(self::u('/vorrat', ['ort' => $sel])) . '">Abbrechen</a></p></form>';
@@ -984,7 +984,7 @@ final class Ansicht {
         $o = self::form('aufgabe-speichern', ['id' => (int)($a['id'] ?? 0)], 'tk-form', self::u('/listen')) . '<div class="tk-felder">'
             . self::feld('Aufgabe', 'titel', (string)($a['titel'] ?? ''), 'text', ' maxlength="120" required')
             . self::feld('Hinweis (freiwillig, z. B. „bis 11:30“)', 'hinweis', (string)($a['hinweis'] ?? ''), 'text', ' maxlength="200"')
-            . '<label>Gilt für<select name="ziel" required><option value="">bitte wählen</option><option value="alle"' . ($ziel === 'alle' ? ' selected' : '') . '>Alle</option><optgroup label="Arbeitsplatz">';
+            . '<label>Gilt für<select name="ziel" required data-suchwahl><option value="">bitte wählen</option><option value="alle"' . ($ziel === 'alle' ? ' selected' : '') . '>Alle</option><optgroup label="Arbeitsplatz">';
         foreach ($plaetze as $id => $n) $o .= '<option value="platz:' . (int)$id . '"' . ($ziel === 'platz:' . $id ? ' selected' : '') . '>' . tk_h($n) . '</option>';
         $o .= '</optgroup><optgroup label="Funktion">';
         foreach ($funktionen as $id => $n) $o .= '<option value="funktion:' . (int)$id . '"' . ($ziel === 'funktion:' . $id ? ' selected' : '') . '>' . tk_h($n) . '</option>';
@@ -1018,7 +1018,7 @@ final class Ansicht {
         foreach (Muster::VORLAGEN as $k => $v) {
             $o .= '<div class="tk-musterkarte"><h3>' . tk_h($v['name']) . '</h3><ul>';
             foreach ($v['aufgaben'] as $m) $o .= '<li>' . tk_h($m[0]) . ' <small class="muted">' . tk_h(Aufgaben::INTERVALLE[$m[1]] . (isset($m[3]) ? ', Messwert ' . $m[3][1] . ' bis ' . $m[3][2] . ' ' . $m[3][0] : '')) . '</small></li>';
-            $o .= '</ul>' . self::form('muster', ['vorlage' => $k], 'tk-musterform', self::u('/listen')) . '<label>Übernehmen für<select name="ziel" required>' . $wahl . '</select></label><button class="secondary">Übernehmen</button></form></div>';
+            $o .= '</ul>' . self::form('muster', ['vorlage' => $k], 'tk-musterform', self::u('/listen')) . '<label>Übernehmen für<select name="ziel" required data-suchwahl>' . $wahl . '</select></label><button class="secondary">Übernehmen</button></form></div>';
         }
         return $o . '</div></details></div>';
     }
@@ -1115,7 +1115,7 @@ final class Ansicht {
         ksort($alleGruppen);
         $fform = static function (?array $f) use ($personen, $alleGruppen, $hier): string {
             $s = self::form('funktion-speichern', ['id' => (int)($f['id'] ?? 0)], 'tk-form', $hier) . '<div class="tk-felder">' . self::feld('Name der Funktion', 'name', (string)($f['name'] ?? ''), 'text', ' maxlength="40" required')
-                . '<label>Alle aus dieser Gruppe (freiwillig)<select name="gruppe"><option value="">keine Gruppe</option>';
+                . '<label>Alle aus dieser Gruppe (freiwillig)<select name="gruppe" data-suchwahl><option value="">keine Gruppe</option>';
             $gruppenListe = array_keys($alleGruppen);
             if ($f && $f['gruppe'] !== '' && !isset($alleGruppen[$f['gruppe']])) $gruppenListe[] = $f['gruppe'];
             foreach ($gruppenListe as $g) $s .= '<option value="' . tk_h((string)$g) . '"' . (($f['gruppe'] ?? '') === (string)$g ? ' selected' : '') . '>' . tk_h((string)$g) . '</option>';

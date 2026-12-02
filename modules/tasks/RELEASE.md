@@ -1,5 +1,10 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.21
+
+- **Suche in langen Auswahlfeldern:** Über Auswahlfeldern mit vielen Einträgen steht jetzt ein Suchfeld. Es grenzt die Liste beim Tippen nach Namensschnipseln ein („hand nitr“ findet „Handschuhe Nitril“) und wählt den ersten Treffer vor. Beim Bestellartikel im Vorrat (z. B. Notfallkoffer) findet die Suche auch Artikelnummer, Lieferant und Gruppe. Dasselbe gilt für Lagerort, Lieferant und Gruppe am Bestellartikel, „Gilt für“ bei Aufgaben und Mustern sowie die Gruppe einer Funktion. Das Suchfeld erscheint erst ab acht Einträgen; ohne Skript bleibt es ein gewöhnliches Auswahlfeld.
+- Im Browser (Chromium, lokale Vorschau) geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.20
 
 - **Erklärungen hinter dem „?“:** Lange graue Erklärtexte unter Überschriften der Einstellungen erscheinen jetzt erst nach einem Klick auf das runde „?“ neben der Überschrift.
