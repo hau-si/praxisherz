@@ -2,6 +2,7 @@
 
 ## 0.22.0-beta.125
 
+- **Neuigkeiten:** Eintrag zu den Gesprächsvorlagen im Modul Personal (Personal 0.1.0-beta.3).
 - **Nachfrage zur Zeiterfassung:** Meldet ein Modul in seiner Hinweis-Antwort das Feld `stempel` (Personal ab 0.1.0-beta.2), fragt die Basis nach der Anmeldung einmal am Tag
   „Arbeitsbeginn jetzt stempeln?“ und beim Abmelden unter „Mein Konto“ „Arbeitsende jetzt stempeln?“. Gestempelt wird nur auf Knopfdruck. „Benutzer wechseln“ fragt bewusst nicht.
   Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`.

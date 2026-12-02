@@ -2,6 +2,7 @@
 declare(strict_types=1);
 // Modul personal: Einstieg public/index.php je Route in einem eigenen PHP-Prozess (Kopfzeilen der Basis nachgestellt, mit open_basedir). Nur erfundene Daten.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+date_default_timezone_set('Europe/Berlin');   // wie das Modul, sonst stimmen Datumsvergleiche zwischen 0 und 1 Uhr nicht
 $dir = sys_get_temp_dir() . '/personal-seiten-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schluessel', 'verbindungen'] as $d) mkdir("$dir/$d", 0700, true);
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
@@ -99,6 +100,18 @@ aufruf($dir, '/personal/team?id=1&reiter=gespraeche', 'erika', '', 'admin', $pos
 check(!str_contains((string)file_get_contents("$dir/daten/personal.db"), 'Streng vertraulicher'), 'Gespräch verschlüsselt gespeichert');
 $o = aufruf($dir, '/personal/team?id=1&reiter=gespraeche', 'erika', '', 'admin');
 check(str_contains($o, 'Streng vertraulicher Gesprächsinhalt') && str_contains($o, 'Ziel Hygienebeauftragte'), 'Gespräch für die Praxisleitung lesbar');
+// Neues Gespräch: erst Vorlage wählen, dann Formular mit Leitfragen – nie das Formular „Neue Akte“
+$o = aufruf($dir, '/personal/team?id=1&reiter=gespraeche', 'erika', '', 'admin');
+check(str_contains($o, 'reiter=gespraeche&amp;vorlage=wahl') && !str_contains($o, 'reiter=gespraeche&amp;neu=1'), 'Knopf „Neues Gespräch“ führt zur Vorlagenwahl');
+$o = aufruf($dir, '/personal/team?id=1&reiter=gespraeche&vorlage=wahl', 'erika', '', 'admin');
+check(str_contains($o, 'Vorlage wählen') && str_contains($o, 'vorlage=probezeit') && str_contains($o, 'vorlage=kritik') && substr_count($o, 'class="pe-vorlage"') === 8, 'Vorlagenwahl zeigt alle Gesprächsarten');
+$o = aufruf($dir, '/personal/team?id=1&reiter=gespraeche&vorlage=probezeit', 'erika', '', 'admin');
+check(str_contains($o, 'Neues Gespräch: Probezeitgespräch') && str_contains($o, 'Stand der Einarbeitung') && str_contains($o, 'value="gespraech-speichern"') && str_contains($o, 'value="probezeit" selected'), 'Vorlage füllt Art und Leitfragen');
+check(str_contains(aufruf($dir, '/personal/team?id=1&reiter=gespraeche&vorlage=jahr', 'erika', '', 'admin'), 'name="naechstes" value="' . $tag('+12 months') . '"'), 'Jahresgespräch schlägt das nächste in zwölf Monaten vor');
+$o = aufruf($dir, '/personal/team?id=1&reiter=gespraeche&neu=1', 'erika', '', 'admin');
+check(!str_contains($o, 'value="ma-speichern"') || str_contains($o, 'name="id" value="1"'), 'neu=1 in einer Akte öffnet keine neue Akte');
+check(str_contains(aufruf($dir, '/personal/team?id=1&reiter=gespraeche&vorlage=gibtsnicht', 'erika', '', 'admin'), 'Vorlage wählen'), 'Unbekannte Vorlage zeigt die Auswahl');
+check(!str_contains(aufruf($dir, '/personal/team?id=1&reiter=gespraeche&vorlage=jahr', 'ben', 'eigenes,akte,fortbildungen'), 'gespraech-speichern'), 'Vorlagen nur mit dem Recht „gespraeche“');
 $o = aufruf($dir, '/personal/team?id=1&reiter=gespraeche', 'ben', 'eigenes,akte,fortbildungen');
 check(!str_contains($o, 'Streng vertraulicher') && !str_contains($o, 'Ziel Hygienebeauftragte'), 'Gespräche nur mit dem Recht „gespraeche“');
 $o = aufruf($dir, '/personal/', 'anna', 'eigenes');

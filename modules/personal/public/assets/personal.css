@@ -166,3 +166,10 @@ tr.pe-summenzeile td { border-top: 2px solid var(--line); font-weight: 700; }
   .pe-woche li { grid-template-columns: 76px minmax(0, 1fr) 48px; gap: 8px; }
   .pe-rechts-auto { margin-left: 0; }
 }
+
+/* Gesprächsvorlagen */
+.pe-vorlagen { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin: 12px 0; }
+.pe-vorlage { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: inherit; text-decoration: none; }
+.pe-vorlage:hover, .pe-vorlage:focus-visible { border-color: var(--teal); background: var(--soft); }
+.pe-vorlage strong { font-size: 15px; }
+.pe-vorlage span { font-size: 13px; color: var(--muted); }

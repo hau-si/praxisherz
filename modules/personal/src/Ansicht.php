@@ -219,8 +219,8 @@ final class Ansicht {
         $aktiv = array_values(array_filter($alle, fn($m) => $m['aktiv']));
         $weg = array_values(array_filter($alle, fn($m) => !$m['aktiv']));
         $liste = $zeige === 'weg' ? $weg : ($zeige === 'alle' ? $alle : $aktiv);
-        $neu = ($get['neu'] ?? '') === '1' && self::$r['akte'];
         $id = (int)($get['id'] ?? 0);
+        $neu = $id === 0 && ($get['neu'] ?? '') === '1' && self::$r['akte'];
         $m = $neu ? null : ($id > 0 ? Personal::mitarbeiter($id, self::heute()) : ($liste[0] ?? null));
         // Je Person die dringendste Frist für Streifen und Marke
         $je = [];
@@ -393,19 +393,30 @@ final class Ansicht {
         $gid = (int)($get['g'] ?? 0);
         $g = null;
         foreach ($liste as $x) if ((int)$x['id'] === $gid) $g = $x;
-        $neu = ($get['neu'] ?? '') === '1';
+        $art = (string)($get['vorlage'] ?? '');
+        $v = Gespraeche::VORLAGEN[$art] ?? null;
         $o = '';
-        if ($g || $neu) {
+        if ($g || $v) {
             $w = static fn(string $k, string $vorgabe = ''): string => $g ? (string)$g[$k] : $vorgabe;
-            $o .= '<h3>' . ($g ? 'Gespräch vom ' . Personal::d((string)$g['datum']) . ' ändern' : 'Neues Gespräch') . '</h3>' . self::form('gespraech-speichern', ['ma' => $m['id'], 'id' => $g ? (int)$g['id'] : 0], 'pe-form', $hier)
-                . '<div class="pe-felder">' . self::feld('Datum', 'datum', $w('datum', self::heute()), 'date', ' required') . self::wahl('Art', 'art', Gespraeche::ARTEN, $w('art', 'jahr'))
-                . self::feld('Geführt von', 'mit', $w('mit'), 'text', ' maxlength="100"') . self::feld('Nächstes Gespräch am', 'naechstes', $w('naechstes'), 'date') . '</div>'
-                . '<label class="pe-voll">Inhalt<textarea name="inhalt" rows="10" maxlength="8000">' . pe_h($g ? (string)$g['inhalt'] : Gespraeche::LEITFADEN) . '</textarea></label>'
-                . '<label class="pe-voll">Vereinbarungen und Ziele<textarea name="ziele" rows="4" maxlength="4000">' . pe_h($w('ziele')) . '</textarea></label>'
+            $naechstes = $v && $v['monate'] > 0 ? date('Y-m-d', (int)strtotime(self::heute() . ' +' . $v['monate'] . ' months')) : '';
+            $o .= '<h3>' . ($g ? 'Gespräch vom ' . Personal::d((string)$g['datum']) . ' ändern' : 'Neues Gespräch: ' . pe_h(Gespraeche::ARTEN[$art])) . '</h3>'
+                . ($g ? '' : '<p class="muted">Die Leitfragen sind ein Vorschlag aus der Vorlage. Ändern oder löschen Sie, was nicht passt. <a href="' . pe_h(self::u('/team', ['id' => $m['id'], 'reiter' => 'gespraeche', 'vorlage' => 'wahl'])) . '">Andere Vorlage wählen</a></p>')
+                . self::form('gespraech-speichern', ['ma' => $m['id'], 'id' => $g ? (int)$g['id'] : 0], 'pe-form', $hier)
+                . '<div class="pe-felder">' . self::feld('Datum', 'datum', $w('datum', self::heute()), 'date', ' required') . self::wahl('Art', 'art', Gespraeche::ARTEN, $w('art', $art))
+                . self::feld('Geführt von', 'mit', $w('mit'), 'text', ' maxlength="100"') . self::feld('Nächstes Gespräch am', 'naechstes', $w('naechstes', $naechstes), 'date') . '</div>'
+                . '<label class="pe-voll">Inhalt<textarea name="inhalt" rows="14" maxlength="8000">' . pe_h($g ? (string)$g['inhalt'] : $v['inhalt']) . '</textarea></label>'
+                . '<label class="pe-voll">Vereinbarungen und Ziele<textarea name="ziele" rows="6" maxlength="4000">' . pe_h($g ? (string)$g['ziele'] : $v['ziele']) . '</textarea></label>'
                 . '<p class="actions"><button class="primary">Gespräch speichern</button> <a class="button secondary" href="' . pe_h($hier) . '">Abbrechen</a></p></form>';
             return $o;
         }
-        $o .= '<p class="actions"><a class="button primary mit-icon" href="' . pe_h(self::u('/team', ['id' => $m['id'], 'reiter' => 'gespraeche', 'neu' => 1])) . '">' . self::ico('plus') . 'Neues Gespräch</a></p>';
+        if ($art !== '') {   // Auswahl der Vorlage
+            $o .= '<h3>Neues Gespräch: Vorlage wählen</h3><p class="muted">Jede Vorlage bringt Leitfragen für diese Art von Gespräch mit. Der Text bleibt frei änderbar.</p><div class="pe-vorlagen">';
+            foreach (Gespraeche::VORLAGEN as $a => $x) {
+                $o .= '<a class="pe-vorlage" href="' . pe_h(self::u('/team', ['id' => $m['id'], 'reiter' => 'gespraeche', 'vorlage' => $a])) . '"><strong>' . pe_h(Gespraeche::ARTEN[$a]) . '</strong><span>' . pe_h($x['kurz']) . '</span></a>';
+            }
+            return $o . '</div><p class="actions"><a class="button secondary" href="' . pe_h($hier) . '">Abbrechen</a></p>';
+        }
+        $o .= '<p class="actions"><a class="button primary mit-icon" href="' . pe_h(self::u('/team', ['id' => $m['id'], 'reiter' => 'gespraeche', 'vorlage' => 'wahl'])) . '">' . self::ico('plus') . 'Neues Gespräch</a></p>';
         if (!$liste) return $o . '<p class="muted leerstand">Noch kein Gespräch eingetragen.</p>';
         foreach ($liste as $i => $x) {
             $o .= '<details class="fold pe-gespraech"' . ($i === 0 ? ' open' : '') . '><summary><strong>' . Personal::d((string)$x['datum']) . '</strong> ' . pe_h(Gespraeche::ARTEN[$x['art']] ?? 'Gespräch')

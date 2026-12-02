@@ -1,5 +1,13 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.3
+
+- **Fehler behoben:** „Neues Gespräch“ in einer Akte öffnete das Formular für eine neue Akte. Jetzt öffnet sich das Gespräch.
+- **Gesprächsvorlagen:** Nach „Neues Gespräch“ wählen Sie die Art (Jahres-, Probezeit-, Feedback-, Gehalts-, Rückkehr-, Kritik-, Ausbildungsgespräch oder leeres Blatt).
+  Jede Vorlage bringt Leitfragen für den Inhalt und ein Gerüst für die Vereinbarungen mit; Jahres- und Ausbildungsgespräch schlagen das Datum des nächsten Gesprächs vor.
+  Alles bleibt frei änderbar. Die Leitfragen sind Vorschläge, nicht arbeitsrechtlich geprüft.
+- Nur mit Tests und in der lokalen Vorschau geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.2
 
 Stufe 2 von 4: **Zeiterfassung**. Urlaub und Dienstplan folgen. Braucht die Basis ab 0.22.0-beta.125.
