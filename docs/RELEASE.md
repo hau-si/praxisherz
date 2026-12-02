@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.120
+
+- **Feste Schriftstufen** (Paket 3, A8/B6): Basis und Module nutzen am Bildschirm nur noch 12, 13, 14, 15, 16, 18, 20, 24, 28 und 32 px; Zwischengrößen (12,5 · 13,5 · 17 · 21 …) sind angeglichen,
+  nichts ist mehr kleiner als 12 px (Ausnahme: Beschriftung der Leiste unten am Handy). Test `tests/core/test_schrift.py` hält das fest; Druck- und Etikettenstile sind ausgenommen.
+- Stichproben im Browser (PC und 390 px); nicht auf der VM. Farbkontraste sind noch nicht einzeln nachgemessen.
+
 ## 0.22.0-beta.119
 
 - **Einstellungs-Leiste auch vom Server gebaut:** Die Bereichsleiste links (`.einst-nav`) gibt es jetzt auch als Links mit Zwischenüberschriften (`.einst-gruppe`) und grauem Punkt für „ausgeschaltet“

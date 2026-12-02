@@ -1,5 +1,14 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.14
+
+- **Zwei-Faktor-Anmeldung auch per SMS** (Wunsch des Nutzers): Anmeldung jetzt in zwei Schritten (erst Passwort, dann App-Code, SMS-Code oder Wiederherstellungscode, 5 Minuten Zeit).
+  SMS über seven.io (`src/Sms.php`, Schlüssel/Absender/Nummer in `daten/config.php`); die Nummer gilt erst nach Bestätigung per Code. Codes sechsstellig, 5 Minuten, 5 Versuche;
+  höchstens 3 SMS je 10 Minuten und Anschluss, 10 je Stunde. Eine SMS geht erst nach richtigem Passwort hinaus.
+- **Wiederherstellungscodes:** zehn Einmal-Codes beim ersten Einschalten (nur einmal angezeigt, gespeichert als SHA-256-Prüfwert), Anmeldung mit Code meldet die übrigen und steht im Protokoll;
+  „Neue Codes erzeugen“, „Neues Gerät einrichten“ für die App. Ohne zweiten Faktor werden die Codes entfernt. App entfernen verlangt nur noch das Passwort (die Sitzung ist bereits mit zweitem Schritt angemeldet).
+- Test mit nachgestelltem seven.io (`tests/sms-nachbau.php`). Nicht mit echtem seven.io und nicht auf dem Webspace geprüft.
+
 ## 0.1.0-beta.13
 
 - Fehlerbehebung: Lizenzen, Abos, Tarife, Partner und Protokoll nutzen eine gemeinsame Datenbankverbindung (`Lizenzen::verbindung`). Getrennte Verbindungen zur selben Datei

@@ -10,7 +10,8 @@ namespace Praxisherz\Lizenzserver;
  *   /verwaltung/zahlungen       bezahlte Rechnungen und Monatssummen
  *   /verwaltung/einstellungen   Bezahlung, Stripe, Zwei-Faktor-Anmeldung, Verbindung zu GitHub
  *   /verwaltung/protokoll       Änderungen und Meldungen des Zahlungsdienstes
- * Anmeldung mit Passwort und – wenn eingerichtet – Code aus einer Authenticator-App. Heikle Einstellungen verlangen das Passwort erneut.
+ * Anmeldung mit Passwort und – wenn eingerichtet – zweitem Schritt: Code aus einer Authenticator-App, Code per SMS (seven.io) oder einer der
+ * Wiederherstellungscodes (für verlorenes Handy). Heikle Einstellungen verlangen das Passwort erneut.
  */
 final class Verwaltung {
     private const SEITEN = ['' => 'Lizenzen', '/tarife' => 'Tarife', '/empfehlungen' => 'Empfehlungen und Partner', '/zahlungen' => 'Zahlungen',
@@ -22,7 +23,108 @@ final class Verwaltung {
      */
     public function __construct(private Lizenzen $lizenzen, private Quelle $quelle, private array $config, private string $basisPfad, private string $ip,
         private ?Einrichtung $einrichtung = null, private ?Abos $abos = null, private ?Protokoll $protokoll = null, private ?AboDienst $aboDienst = null,
-        private ?\Closure $stripe = null, private string $basis = '') {}
+        private ?\Closure $stripe = null, private string $basis = '', private ?\Closure $sms = null) {}
+
+    /** Zeit für den zweiten Schritt der Anmeldung und Gültigkeit eines SMS-Codes (Sekunden). */
+    private const SCHRITT2 = 300;
+
+    private function zweiFaktor(): bool { return !empty($this->config['totp']) || !empty($this->config['sms_nummer']); }
+
+    private function bremse(): void {
+        if (!$this->lizenzen->erlaubt('login:' . $this->ip, 8, 600)) throw new Fehler('Zu viele Fehlversuche. Bitte in 10 Minuten erneut versuchen.');
+    }
+
+    /** Sechsstelligen Code per SMS schicken; nur nach geprüftem Passwort bzw. in der Sitzung, gebremst je Anschluss und insgesamt. */
+    private function smsSenden(string $nummer, string $zweck, string $text): void {
+        if (!$this->sms || empty($this->config['sms_schluessel'])) throw new Fehler('SMS ist nicht eingerichtet.');
+        if (!$this->lizenzen->erlaubt('sms:' . $this->ip, 3, 600) || !$this->lizenzen->erlaubt('sms', 10, 3600)) {
+            throw new Fehler('Es wurden gerade zu viele SMS verschickt. Bitte in 10 Minuten erneut versuchen.');
+        }
+        $this->lizenzen->merken('sms:' . $this->ip);
+        $this->lizenzen->merken('sms');
+        $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        ($this->sms)($this->config)->senden($nummer, sprintf($text, $code));
+        $_SESSION['sms'] = ['wert' => hash('sha256', $zweck . '|' . $code), 'bis' => time() + self::SCHRITT2, 'versuche' => 0, 'zweck' => $zweck];
+    }
+
+    private function smsAktiv(string $zweck): bool {
+        $s = $_SESSION['sms'] ?? null;
+        return is_array($s) && $s['zweck'] === $zweck && $s['bis'] >= time();
+    }
+
+    /** SMS-Code prüfen: höchstens 5 Versuche, 5 Minuten gültig, danach neu anfordern. */
+    private function smsPruefen(string $zweck): void {
+        if (!$this->smsAktiv($zweck)) {
+            unset($_SESSION['sms']);
+            throw new Fehler('Kein gültiger SMS-Code mehr. Bitte einen neuen anfordern.');
+        }
+        $eingabe = preg_replace('/\s+/', '', (string)($_POST['code'] ?? '')) ?? '';
+        if (!preg_match('/^\d{6}$/D', $eingabe) || !hash_equals($_SESSION['sms']['wert'], hash('sha256', $zweck . '|' . $eingabe))) {
+            $this->lizenzen->merken('login:' . $this->ip);
+            if (++$_SESSION['sms']['versuche'] >= 5) unset($_SESSION['sms']);
+            throw new Fehler('Der Code aus der SMS stimmt nicht.');
+        }
+        unset($_SESSION['sms']);
+    }
+
+    private function angemeldet(): void {
+        session_regenerate_id(true);
+        $_SESSION = ['angemeldet' => time(), 'csrf' => bin2hex(random_bytes(16))];
+    }
+
+    /** Erster zweiter Faktor eingeschaltet: Wiederherstellungscodes anlegen ($neu = immer einen neuen Satz). */
+    private function codesAnlegen(bool $neu): void {
+        if (!$neu && !empty($this->config['wiederherstellung'])) return;
+        [$codes, $werte] = Wiederherstellung::erzeugen();
+        $this->speichern(['wiederherstellung' => $werte]);
+        $_SESSION['codes_zeigen'] = $codes;
+        $this->log('Neue Wiederherstellungscodes erzeugt.');
+    }
+
+    /** Nach dem Ausschalten eines Wegs: ohne zweiten Faktor gibt es auch keine Wiederherstellungscodes mehr. */
+    private function nachAus(): void {
+        if (!$this->zweiFaktor() && isset($this->config['wiederherstellung'])) $this->speichern(['wiederherstellung' => null]);
+    }
+
+    /** Zweiter Schritt der Anmeldung (nach richtigem Passwort, höchstens 5 Minuten). Liefert eine Meldung. */
+    private function zweiterSchritt(string $aktion): string {
+        if ($aktion === 'zweit-abbrechen') {
+            unset($_SESSION['schritt2'], $_SESSION['sms']);
+            return '';
+        }
+        if (empty($_SESSION['schritt2']) || time() - (int)$_SESSION['schritt2'] > self::SCHRITT2) {
+            unset($_SESSION['schritt2'], $_SESSION['sms']);
+            throw new Fehler('Die Zeit für den zweiten Schritt ist abgelaufen. Bitte erneut mit dem Passwort anmelden.');
+        }
+        $this->bremse();
+        switch ($aktion) {
+            case 'zweit-app':
+                if (empty($this->config['totp'])) throw new Fehler('Die Authenticator-App ist nicht eingerichtet.');
+                $this->codePruefen((string)$this->config['totp']);
+                $this->angemeldet();
+                return '';
+            case 'zweit-sms-senden':
+                if (empty($this->config['sms_nummer'])) throw new Fehler('Für die Anmeldung ist keine Handynummer eingerichtet.');
+                $this->smsSenden((string)$this->config['sms_nummer'], 'anmelden', 'Praxisherz-Lizenzserver: Ihr Anmeldecode lautet %s. Er gilt 5 Minuten. Bitte nicht weitergeben.');
+                return 'Code per SMS an ' . Sms::maskiert((string)$this->config['sms_nummer']) . ' geschickt.';
+            case 'zweit-sms':
+                $this->smsPruefen('anmelden');
+                $this->angemeldet();
+                return '';
+            case 'zweit-code':
+                $rest = Wiederherstellung::einloesen((array)($this->config['wiederherstellung'] ?? []), (string)($_POST['code'] ?? ''));
+                if ($rest === null) {
+                    $this->lizenzen->merken('login:' . $this->ip);
+                    throw new Fehler('Der Wiederherstellungscode stimmt nicht (oder wurde schon verwendet).');
+                }
+                $this->speichern(['wiederherstellung' => $rest]);
+                $this->log('Anmeldung mit einem Wiederherstellungscode (noch ' . count($rest) . ' übrig).');
+                $this->angemeldet();
+                return 'Angemeldet mit einem Wiederherstellungscode, noch ' . count($rest) . ' übrig. Richten Sie unter Einstellungen → Zwei-Faktor-Anmeldung die App bzw. die Handynummer neu ein'
+                    . ($rest === [] ? ' und erzeugen Sie neue Wiederherstellungscodes.' : '.');
+        }
+        throw new Fehler('Unbekannte Aktion.');
+    }
 
     private static function h(string $s): string { return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 
@@ -42,9 +144,9 @@ final class Verwaltung {
 
     private function feld(string $name, int $max = 500): string { return mb_substr(trim((string)($_POST[$name] ?? '')), 0, $max); }
 
-    /** Passwort (und, wenn eingerichtet, nichts weiter) erneut prüfen; mit Bremse gegen Durchprobieren. */
+    /** Passwort erneut prüfen; mit Bremse gegen Durchprobieren. */
     private function passwortPruefen(string $nein): void {
-        if (!$this->lizenzen->erlaubt('login:' . $this->ip, 8, 600)) throw new Fehler('Zu viele Fehlversuche. Bitte in 10 Minuten erneut versuchen.');
+        $this->bremse();
         if (!password_verify((string)($_POST['passwort'] ?? ''), (string)$this->config['passwort_hash'])) {
             $this->lizenzen->merken('login:' . $this->ip);
             throw new Fehler('Passwort falsch. ' . $nein);
@@ -85,10 +187,19 @@ final class Verwaltung {
                 $aktion = (string)($_POST['aktion'] ?? '');
                 if ($aktion === 'anmelden') {
                     $this->passwortPruefen('');
-                    if (!empty($this->config['totp'])) $this->codePruefen((string)$this->config['totp']);
-                    session_regenerate_id(true);
-                    $_SESSION['angemeldet'] = time();
-                    $_SESSION['csrf'] = bin2hex(random_bytes(16));
+                    if (!$this->zweiFaktor()) {
+                        $this->angemeldet();
+                    } elseif (!empty($this->config['totp']) && trim((string)($_POST['code'] ?? '')) !== '') {
+                        // Passwort und App-Code in einem Formular (z. B. vom Passwortmanager ausgefüllt)
+                        $this->codePruefen((string)$this->config['totp']);
+                        $this->angemeldet();
+                    } else {
+                        session_regenerate_id(true);
+                        unset($_SESSION['sms']);
+                        $_SESSION['schritt2'] = time();
+                    }
+                } elseif (str_starts_with($aktion, 'zweit-') && empty($_SESSION['angemeldet'])) {
+                    $meldung = $this->zweiterSchritt($aktion);
                 } elseif (empty($_SESSION['angemeldet'])) {
                     throw new Fehler('Bitte anmelden.');
                 } else {
@@ -99,6 +210,7 @@ final class Verwaltung {
             }
         }
         // Sitzung endet nach 30 Minuten ohne Anmeldung.
+        if (!empty($_SESSION['schritt2']) && time() - (int)$_SESSION['schritt2'] > self::SCHRITT2) unset($_SESSION['schritt2'], $_SESSION['sms']);
         if (!empty($_SESSION['angemeldet']) && time() - (int)$_SESSION['angemeldet'] > 1800) $_SESSION = ['csrf' => bin2hex(random_bytes(16))];
         elseif (!empty($_SESSION['angemeldet'])) $_SESSION['angemeldet'] = time();
         header('Content-Type: text/html; charset=utf-8');
@@ -229,22 +341,71 @@ final class Verwaltung {
             case 'totp-start':
                 $_SESSION['totp_neu'] = Totp::geheim();
                 return ['', ''];
+            case 'totp-abbrechen':
+                unset($_SESSION['totp_neu']);
+                return ['', ''];
             case 'totp-an':
                 $geheim = (string)($_SESSION['totp_neu'] ?? '');
                 if ($geheim === '') throw new Fehler('Bitte zuerst „Einrichten“ anklicken.');
-                $this->passwortPruefen('Die Zwei-Faktor-Anmeldung wurde nicht eingeschaltet.');
+                $this->passwortPruefen('Die App wurde nicht eingerichtet.');
                 $this->codePruefen($geheim);
+                $vorher = !empty($this->config['totp']);
                 $this->speichern(['totp' => $geheim]);
                 unset($_SESSION['totp_neu']);
-                $this->log('Zwei-Faktor-Anmeldung eingeschaltet.');
-                return ['Zwei-Faktor-Anmeldung eingeschaltet. Ab der nächsten Anmeldung brauchen Sie den Code aus der App.', ''];
+                $this->codesAnlegen(false);
+                $this->log($vorher ? 'Authenticator-App neu eingerichtet (altes Gerät gilt nicht mehr).' : 'Zwei-Faktor-Anmeldung mit Authenticator-App eingeschaltet.');
+                return [$vorher ? 'App neu eingerichtet. Codes des alten Geräts gelten nicht mehr.' : 'Authenticator-App eingerichtet. Ab der nächsten Anmeldung brauchen Sie nach dem Passwort einen zweiten Schritt.', ''];
             case 'totp-aus':
-                if (empty($this->config['totp'])) throw new Fehler('Die Zwei-Faktor-Anmeldung ist nicht eingeschaltet.');
-                $this->passwortPruefen('Die Zwei-Faktor-Anmeldung bleibt an.');
-                $this->codePruefen((string)$this->config['totp']);
+                if (empty($this->config['totp'])) throw new Fehler('Die Authenticator-App ist nicht eingerichtet.');
+                $this->passwortPruefen('Die App bleibt eingerichtet.');
                 $this->speichern(['totp' => null]);
-                $this->log('Zwei-Faktor-Anmeldung ausgeschaltet.');
-                return ['Zwei-Faktor-Anmeldung ausgeschaltet.', ''];
+                $this->nachAus();
+                $this->log('Authenticator-App für die Anmeldung entfernt.');
+                return ['Authenticator-App entfernt.' . ($this->zweiFaktor() ? '' : ' Die Anmeldung braucht jetzt nur noch das Passwort.'), ''];
+            // SMS als zweiter Weg
+            case 'sms-zugang':
+                $this->passwortPruefen('Nichts wurde gespeichert.');
+                $schluessel = $this->feld('schluessel', 120);
+                $absender = $this->feld('absender', 11);
+                $werte = ['sms_absender' => $absender !== '' ? $absender : null];
+                if ($schluessel !== '') $werte['sms_schluessel'] = $schluessel;
+                elseif (empty($this->config['sms_schluessel'])) throw new Fehler('Bitte den API-Schlüssel von seven.io eintragen.');
+                new Sms((string)($werte['sms_schluessel'] ?? $this->config['sms_schluessel']), $absender);
+                $this->speichern($werte);
+                $this->log('SMS-Zugang (seven.io) gespeichert.');
+                return ['SMS-Zugang gespeichert. Jetzt die Handynummer eintragen und bestätigen.', ''];
+            case 'sms-nummer':
+                $this->passwortPruefen('Es wurde keine SMS verschickt.');
+                $nummer = Sms::nummer($this->feld('nummer', 30));
+                $this->smsSenden($nummer, 'nummer:' . $nummer, 'Praxisherz-Lizenzserver: Ihr Bestätigungscode lautet %s. Er gilt 5 Minuten.');
+                $_SESSION['sms_neu'] = $nummer;
+                return ['Code an ' . Sms::maskiert($nummer) . ' geschickt. Bitte unten eintragen.', ''];
+            case 'sms-bestaetigen':
+                $nummer = (string)($_SESSION['sms_neu'] ?? '');
+                if ($nummer === '') throw new Fehler('Bitte zuerst die Handynummer eintragen.');
+                $this->bremse();
+                $this->smsPruefen('nummer:' . $nummer);
+                $vorher = !empty($this->config['sms_nummer']);
+                $this->speichern(['sms_nummer' => $nummer]);
+                unset($_SESSION['sms_neu']);
+                $this->codesAnlegen(false);
+                $this->log($vorher ? 'Handynummer für die Anmeldung geändert.' : 'Zwei-Faktor-Anmeldung per SMS eingeschaltet.');
+                return ['Handynummer ' . Sms::maskiert($nummer) . ' bestätigt. Bei der Anmeldung können Sie sich jetzt einen Code per SMS schicken lassen.', ''];
+            case 'sms-abbrechen':
+                unset($_SESSION['sms_neu'], $_SESSION['sms']);
+                return ['', ''];
+            case 'sms-aus':
+                if (empty($this->config['sms_nummer'])) throw new Fehler('SMS ist für die Anmeldung nicht eingerichtet.');
+                $this->passwortPruefen('SMS bleibt eingerichtet.');
+                $this->speichern(['sms_nummer' => null]);
+                $this->nachAus();
+                $this->log('SMS für die Anmeldung ausgeschaltet.');
+                return ['SMS für die Anmeldung ausgeschaltet.' . ($this->zweiFaktor() ? '' : ' Die Anmeldung braucht jetzt nur noch das Passwort.'), ''];
+            case 'codes-neu':
+                if (!$this->zweiFaktor()) throw new Fehler('Wiederherstellungscodes gibt es nur mit eingeschalteter Zwei-Faktor-Anmeldung.');
+                $this->passwortPruefen('Die bisherigen Codes gelten weiter.');
+                $this->codesAnlegen(true);
+                return ['Neue Wiederherstellungscodes erzeugt. Die bisherigen gelten nicht mehr.', ''];
         }
         throw new Fehler('Unbekannte Aktion.');
     }
@@ -288,10 +449,43 @@ final class Verwaltung {
     }
 
     private function anmeldung(): string {
+        if (!empty($_SESSION['schritt2']) && $this->zweiFaktor()) return $this->zweiteSeite();
         return '<form method="post" action="' . $this->ziel() . '" class="karte schmal">' . $this->csrf() . '<input type="hidden" name="aktion" value="anmelden">'
             . '<label>Passwort <input type="password" name="passwort" autocomplete="current-password" required autofocus></label>'
-            . (!empty($this->config['totp']) ? '<label>Code aus der Authenticator-App <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></label>' : '')
             . '<button>Anmelden</button></form>';
+    }
+
+    private function formular(string $aktion, string $inhalt, string $klasse = 'raster'): string {
+        return '<form method="post" action="' . $this->ziel() . '" class="' . $klasse . '">' . $this->csrf() . '<input type="hidden" name="aktion" value="' . $aktion . '">' . $inhalt . '</form>';
+    }
+
+    private static function codeFeld(string $titel, bool $fokus = false): string {
+        return '<label>' . $titel . ' <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required' . ($fokus ? ' autofocus' : '') . '></label>';
+    }
+
+    /** Zweiter Schritt der Anmeldung: App-Code, SMS-Code oder Wiederherstellungscode. */
+    private function zweiteSeite(): string {
+        $app = !empty($this->config['totp']);
+        $nummer = (string)($this->config['sms_nummer'] ?? '');
+        $out = '<section class="karte schmal"><h2>Zweiter Schritt</h2>';
+        if ($app) $out .= $this->formular('zweit-app', self::codeFeld('Code aus der Authenticator-App', !$this->smsAktiv('anmelden')) . '<button>Anmelden</button>');
+        if ($nummer !== '') {
+            $an = Sms::maskiert($nummer);
+            if ($this->smsAktiv('anmelden')) {
+                $out .= $this->formular('zweit-sms', self::codeFeld('Code aus der SMS an ' . self::h($an), true) . '<button>Anmelden</button>')
+                    . $this->formular('zweit-sms-senden', '<button class="klein">Neuen Code schicken</button>', 'knoepfe');
+            } else {
+                $out .= ($app ? '<p>Oder:</p>' : '') . $this->formular('zweit-sms-senden', '<button' . ($app ? ' class="klein"' : '') . '>Code per SMS an ' . self::h($an) . ' schicken</button>', 'knoepfe');
+            }
+        }
+        $out .= '<details><summary>Kein Zugriff auf App oder Handy?</summary>'
+            . (!empty($this->config['wiederherstellung'])
+                ? $this->formular('zweit-code', '<label>Wiederherstellungscode <input name="code" autocomplete="off" spellcheck="false" pattern="[A-Za-z2-9 -]{8,10}" maxlength="10" placeholder="ABCD-EFGH" required></label><button>Anmelden</button>')
+                    . '<p><small>Einer der zehn Codes, die beim Einrichten angezeigt wurden. Jeder Code gilt nur einmal.</small></p>'
+                : '<p>Es sind keine Wiederherstellungscodes mehr übrig.</p>')
+            . '<p><small>Notweg ohne Codes: per FTP in <code>daten/config.php</code> die Zeilen <code>\'totp\'</code> und <code>\'sms_nummer\'</code> löschen. Danach genügt das Passwort.</small></p></details>'
+            . $this->formular('zweit-abbrechen', '<button class="klein">Abbrechen</button>', 'knoepfe') . '</section>';
+        return $out;
     }
 
     private function inhalt(string $neu): string {
@@ -507,27 +701,74 @@ final class Verwaltung {
             . $pw . '<button>Speichern</button></form>'
             . ($hatStripe ? '<div class="knoepfe">' . $this->knopf(0, 'stripe-einrichten', $webhook ? 'Bei Stripe neu einrichten' : 'Bei Stripe einrichten') . $this->knopf(0, 'stripe-pruefen', 'Verbindung prüfen') . '</div>' : '')
             . '</section>';
-        $an = !empty($this->config['totp']);
-        $out .= '<section class="karte" id="zwei-faktor"><h2>Zwei-Faktor-Anmeldung</h2>';
-        if ($an) {
-            $out .= '<p><span class="marke gruen">eingeschaltet</span> Zur Anmeldung brauchen Sie Passwort und Code aus der Authenticator-App.</p>'
-                . '<details><summary>Ausschalten</summary><form method="post" action="' . $this->ziel() . '" class="raster">' . $this->csrf() . '<input type="hidden" name="aktion" value="totp-aus">'
-                . '<label>Code aus der App <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>' . $pw . '<button class="warn">Ausschalten</button></form></details>';
-        } elseif (!empty($_SESSION['totp_neu'])) {
+        $out .= $this->zweiFaktorBereich($pw);
+        return $out . '<section class="karte"><h2>Verbindung</h2><p>Quelle: ' . self::h((string)$this->config['quelle']) . '</p>'
+            . '<p>Öffentlicher Schlüssel dieses Lizenzservers (nicht geheim; gehört nach installer/lizenz/keys im Repository):</p>'
+            . '<pre class="schluessel klein">' . self::h(Einrichtung::oeffentlich($this->config)) . '</pre><div class="knoepfe">' . $this->knopf(0, 'quelle', 'GitHub-Zugang prüfen') . '</div></section>';
+    }
+
+    /** Einstellungen → Zwei-Faktor-Anmeldung: Authenticator-App, SMS, Wiederherstellungscodes. */
+    private function zweiFaktorBereich(string $pw): string {
+        $app = !empty($this->config['totp']);
+        $nummer = (string)($this->config['sms_nummer'] ?? '');
+        $codes = count((array)($this->config['wiederherstellung'] ?? []));
+        $marke = static fn(bool $an, string $ja = 'eingerichtet', string $nein = 'aus') => '<span class="marke ' . ($an ? 'gruen">' . $ja : 'gelb">' . $nein) . '</span>';
+        $out = '<section class="karte" id="zwei-faktor"><h2>Zwei-Faktor-Anmeldung</h2>';
+        $out .= $this->zweiFaktor()
+            ? '<p>Nach dem Passwort fragt die Anmeldung nach einem zweiten Schritt. Eingerichtet: ' . ($app ? 'Authenticator-App' : '') . ($app && $nummer !== '' ? ' und ' : '') . ($nummer !== '' ? 'SMS an ' . self::h(Sms::maskiert($nummer)) : '')
+                . ' · Wiederherstellungscodes: ' . ($codes > 0 ? $codes . ' übrig' : '<span class="marke rot">keine mehr</span>') . '</p>'
+            : '<p><span class="marke gelb">aus</span> Die Verwaltung steuert Lizenzen und Preise und ist aus dem Internet erreichbar. Mit einem zweiten Schritt genügt ein erratenes Passwort nicht. Richten Sie die App, SMS oder beides ein.</p>';
+        if (!empty($_SESSION['codes_zeigen'])) {
+            $liste = '';
+            foreach ((array)$_SESSION['codes_zeigen'] as $c) $liste .= '<li><code>' . self::h((string)$c) . '</code></li>';
+            unset($_SESSION['codes_zeigen']);
+            $out .= '<div class="karte neu"><h3>Ihre Wiederherstellungscodes</h3><p>Diese Codes werden <strong>nur jetzt</strong> angezeigt. Bitte ausdrucken oder im Passwortmanager speichern,'
+                . ' getrennt vom Handy. Jeder Code ersetzt einmal den zweiten Schritt, falls App oder Handy fehlen.</p><ol class="codes">' . $liste . '</ol></div>';
+        }
+        // Authenticator-App
+        $out .= '<h3>Authenticator-App ' . $marke($app) . '</h3>';
+        if (!empty($_SESSION['totp_neu'])) {
             $geheim = (string)$_SESSION['totp_neu'];
             $out .= '<p>1. In der Authenticator-App (z. B. Google Authenticator, Microsoft Authenticator) ein Konto hinzufügen und diesen Code scannen:</p>'
                 . '<div class="qr">' . Qr::svg(Totp::adresse($geheim, 'Verwaltung'), 'role="img" aria-label="QR-Code für die Authenticator-App"') . '</div>'
                 . '<p><small>Ohne Kamera: Schlüssel von Hand eingeben: <code>' . self::h(trim(chunk_split($geheim, 4, ' '))) . '</code></small></p>'
-                . '<p>2. Den Code eintragen, den die App jetzt zeigt:</p><form method="post" action="' . $this->ziel() . '" class="raster">' . $this->csrf() . '<input type="hidden" name="aktion" value="totp-an">'
-                . '<label>Code aus der App <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>' . $pw . '<button>Einschalten</button></form>';
+                . '<p>2. Den Code eintragen, den die App jetzt zeigt:</p>'
+                . $this->formular('totp-an', self::codeFeld('Code aus der App') . $pw . '<button>' . ($app ? 'Neues Gerät übernehmen' : 'Einschalten') . '</button>')
+                . $this->formular('totp-abbrechen', '<button class="klein">Abbrechen</button>', 'knoepfe');
+        } elseif ($app) {
+            $out .= '<p>Handy gewechselt oder App verloren? „Neues Gerät einrichten“ ersetzt die bisherige App.</p><div class="knoepfe">' . $this->knopf(0, 'totp-start', 'Neues Gerät einrichten') . '</div>'
+                . '<details><summary>App entfernen</summary>' . $this->formular('totp-aus', $pw . '<button class="warn">Entfernen</button>') . '</details>';
         } else {
-            $out .= '<p><span class="marke gelb">aus</span> Die Verwaltung steuert Lizenzen und Preise und ist aus dem Internet erreichbar. Mit einem zweiten Faktor genügt ein erratenes Passwort nicht.</p>'
-                . '<div class="knoepfe">' . $this->knopf(0, 'totp-start', 'Einrichten') . '</div>';
+            $out .= '<div class="knoepfe">' . $this->knopf(0, 'totp-start', 'Einrichten') . '</div>';
         }
-        $out .= '</section>';
-        return $out . '<section class="karte"><h2>Verbindung</h2><p>Quelle: ' . self::h((string)$this->config['quelle']) . '</p>'
-            . '<p>Öffentlicher Schlüssel dieses Lizenzservers (nicht geheim; gehört nach installer/lizenz/keys im Repository):</p>'
-            . '<pre class="schluessel klein">' . self::h(Einrichtung::oeffentlich($this->config)) . '</pre><div class="knoepfe">' . $this->knopf(0, 'quelle', 'GitHub-Zugang prüfen') . '</div></section>';
+        // SMS
+        $zugang = !empty($this->config['sms_schluessel']);
+        $out .= '<h3>Code per SMS ' . $marke($nummer !== '', 'an ' . self::h(Sms::maskiert($nummer))) . '</h3>'
+            . '<p>Bei der Anmeldung schickt der Lizenzserver einen sechsstelligen Code an Ihr Handy (über seven.io, je SMS wenige Cent). Geht ohne App, ist aber weniger sicher als die App.</p>'
+            . '<details' . ($zugang ? '' : ' open') . '><summary>Zugang zu seven.io' . ($zugang ? ' ändern' : '') . '</summary><ol>'
+            . '<li>Bei <strong>seven.io</strong> ein Konto anlegen und Guthaben aufladen (gleicher Anbieter wie die SMS-Verbindung in Praxisherz).</li>'
+            . '<li><strong>Entwickler → API-Schlüssel</strong> öffnen und einen Schlüssel kopieren.</li></ol>'
+            . $this->formular('sms-zugang', '<label>API-Schlüssel <input type="password" name="schluessel" autocomplete="off" spellcheck="false" placeholder="' . ($zugang ? 'leer = unverändert' : '') . '"></label>'
+                . '<label>Absender (optional, bis 11 Zeichen) <input name="absender" maxlength="11" value="' . self::h((string)($this->config['sms_absender'] ?? '')) . '" placeholder="Praxisherz"></label>' . $pw . '<button>Speichern</button>')
+            . '</details>';
+        if ($zugang) {
+            if (!empty($_SESSION['sms_neu']) && $this->smsAktiv('nummer:' . $_SESSION['sms_neu'])) {
+                $out .= $this->formular('sms-bestaetigen', self::codeFeld('Code aus der SMS an ' . self::h(Sms::maskiert((string)$_SESSION['sms_neu'])), true) . '<button>Bestätigen</button>')
+                    . $this->formular('sms-abbrechen', '<button class="klein">Abbrechen</button>', 'knoepfe');
+            } else {
+                $out .= '<details' . ($nummer === '' ? ' open' : '') . '><summary>' . ($nummer === '' ? 'Handynummer eintragen' : 'Andere Handynummer') . '</summary>'
+                    . $this->formular('sms-nummer', '<label>Handynummer <input name="nummer" type="tel" autocomplete="tel" placeholder="+49 170 1234567" required></label>' . $pw . '<button>Code schicken</button>')
+                    . '<p><small>Die Nummer gilt erst, wenn Sie den Code aus der SMS eingetragen haben.</small></p></details>';
+            }
+            if ($nummer !== '') $out .= '<details><summary>SMS für die Anmeldung ausschalten</summary>' . $this->formular('sms-aus', $pw . '<button class="warn">Ausschalten</button>') . '</details>';
+        }
+        // Wiederherstellungscodes
+        if ($this->zweiFaktor()) {
+            $out .= '<h3>Wiederherstellungscodes</h3><p>Zehn Einmal-Codes für den Fall, dass App und Handy fehlen. Nach der Anmeldung mit einem Code richten Sie die App bzw. die Nummer neu ein.</p>'
+                . '<details><summary>Neue Codes erzeugen</summary>' . $this->formular('codes-neu', $pw . '<button>Neue Codes erzeugen</button>')
+                . '<p><small>Die bisherigen Codes gelten danach nicht mehr.</small></p></details>';
+        }
+        return $out . '</section>';
     }
 
     private function protokollSeite(): string {
