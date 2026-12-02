@@ -58,8 +58,7 @@ final class Ansicht {
             . '<div class="fmt"><span class="sm">Position</span>' . $seg('qr_position', ['below' => ['Unter', 'Unter dem Termin (mittig)'], 'right' => ['Rechts', 'Rechts neben dem Termin'], 'left' => ['Links', 'Links neben dem Termin']], 'Position des QR-Codes')
             . '<span class="sm">Größe</span>' . $seg('qr_size', ['small' => 'Klein', 'medium' => 'Mittel', 'large' => 'Groß'], 'Größe des QR-Codes') . '</div>'
             . $text('qr_summary', 'Kalender-Titel (Präfix)') . '</div></details>'
-            . '<details class="fold"><summary><h2>' . $iQr . ' Absage per E-Mail</h2></summary><div class="tz-body">'
-            . '<p class="muted klein-text">Unten auf dem Bon steht ein QR-Code. Wer ihn mit dem Handy scannt, bekommt eine vorbereitete E-Mail an die Praxis (Empfänger, Betreff und Text wie unten) und kann den Termin damit absagen. Keine Patientendaten eintragen.</p>'
+            . '<details class="fold"><summary><h2>' . $iQr . ' Absage per E-Mail' . \KienzleModul::hilfe('Unten auf dem Bon steht ein QR-Code. Wer ihn mit dem Handy scannt, bekommt eine vorbereitete E-Mail an die Praxis (Empfänger, Betreff und Text wie unten) und kann den Termin damit absagen. Keine Patientendaten eintragen.') . '</h2></summary><div class="tz-body">'
             . $check('cancel_enabled', 'Absage-QR unten auf dem Bon drucken')
             . $text('cancel_to', 'Empfänger (E-Mail-Adresse der Praxis)') . $text('cancel_subject', 'Betreff', 100)
             . $area('cancel_body', 'Nachrichtentext (höchstens 400 Zeichen)', 5)

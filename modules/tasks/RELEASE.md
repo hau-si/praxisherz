@@ -1,5 +1,10 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.20
+
+- **Erklärungen hinter dem „?“:** Lange graue Erklärtexte unter Überschriften der Einstellungen erscheinen jetzt erst nach einem Klick auf das runde „?“ neben der Überschrift.
+- Farben nur noch aus den festen Stufen der Basis (rund 45 statt vieler Einzelwerte); einzelne Töne sind dadurch minimal angeglichen. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.19
 
 - Unter „Listen“ stehen die Bereiche in der Leiste links linksbündig, die Karten sehen aus wie in den anderen Modulen.

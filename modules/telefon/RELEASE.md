@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.59
+
+- Farben nur noch aus den festen Stufen der Basis (rund 45 statt vieler Einzelwerte); einzelne Töne sind dadurch minimal angeglichen. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.58
 
 - **Erklärungen hinter dem „?“:** Lange Hinweise an Feldern und Häkchen der Einstellungen erscheinen nicht mehr nur beim Überfahren mit der Maus, sondern nach einem Klick auf das runde „?“ direkt darunter (auch am Handy erreichbar).

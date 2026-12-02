@@ -35,7 +35,8 @@ class Schriftstufen(unittest.TestCase):
     def test_kontrast_grauer_text(self):
         """Grauer Text (--muted) hat auf Weiß und auf dem hellen Grund mindestens 4,5:1."""
         css = (WURZEL / 'core/public/assets/core.css').read_text(encoding='utf-8')
-        farbe = re.search(r'--muted: (#[0-9a-f]{6});', css).group(1)
+        self.assertIn('--muted: var(--grau-9);', css)
+        farbe = re.search(r'--grau-9: (#[0-9a-f]{6});', css).group(1)
 
         def hell(h):
             teile = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
@@ -45,6 +46,26 @@ class Schriftstufen(unittest.TestCase):
         for grund in ('#ffffff', '#eef4f1'):
             oben, unten = sorted([hell(farbe), hell(grund)], reverse=True)
             self.assertGreaterEqual((oben + 0.05) / (unten + 0.05), 4.5, f'{farbe} auf {grund}')
+
+    def test_farbstufen(self):
+        """Farben nur aus den festen Stufen: Die Basis nennt sie als Variablen (--grau-1 … --blau-6) und nutzt sonst keine Einzelwerte;
+        Module schreiben denselben Wert aus (sie müssen auch mit einer älteren Basis und ohne core.css richtig aussehen)."""
+        css = (WURZEL / 'core/public/assets/core.css').read_text(encoding='utf-8')
+        stufen = dict(re.findall(r'--((?:weiss|grau|gruen|rot|gelb|blau)(?:-\d+)?): (#[0-9a-f]{6});', css))
+        self.assertGreaterEqual(len(stufen), 40)
+        self.assertLessEqual(len(stufen), 50, 'Neue Farbe? Erst prüfen, ob eine vorhandene Stufe passt.')
+        self.assertEqual(len(set(stufen.values())), len(stufen), 'Zwei Stufen mit gleichem Wert')
+        farbe = re.compile(r'#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![0-9a-fA-F])')
+        ohne_palette = re.sub(r'--(?:weiss|grau|gruen|rot|gelb|blau)(?:-\d+)?: #[0-9a-f]{6};', '', css)
+        self.assertEqual(sorted(set(farbe.findall(ohne_palette))), [], 'core.css: Farbe als Einzelwert statt var(--stufe)')
+        for name in set(re.findall(r'var\(--((?:weiss|grau|gruen|rot|gelb|blau)(?:-\d+)?)\)', css)):
+            self.assertIn(name, stufen, f'var(--{name}) ist nicht festgelegt')
+        for datei in sorted(WURZEL.glob('modules/*/public/assets/*.css')):
+            if 'druck' in datei.name or 'etikett' in datei.name:
+                continue
+            fremd = sorted(set(farbe.findall(datei.read_text(encoding='utf-8'))) - set(stufen.values()))
+            with self.subTest(datei=str(datei.relative_to(WURZEL))):
+                self.assertEqual(fremd, [], 'Farbe ist keine feste Stufe (Liste oben in core.css)')
 
 
 if __name__ == '__main__':

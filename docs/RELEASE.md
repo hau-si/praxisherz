@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.127
+## 0.22.0-beta.128
 
 - **Suche und Neuigkeiten:** Seiten „Urlaub“ und „Stundenkonto“ des Moduls Personal (Personal 0.1.0-beta.4) in der Suche der Seitenleiste; Eintrag unter „Neu in Praxisherz“.
 - **Neuigkeiten:** Eintrag zu den Gesprächsvorlagen im Modul Personal (Personal 0.1.0-beta.3).
@@ -11,6 +11,14 @@
   stand unter „Konto in Praxisherz“ nur das eigene Konto zur Wahl.
 - Suche der Seitenleiste findet die Zeiterfassung im Modul Personal.
 - Mit Tests und im Browser (nachgestellte Antworten) geprüft; nicht auf der VM.
+
+## 0.22.0-beta.127
+
+- **Feste Farbstufen:** Die Basis legt ihre Farben oben in `core.css` als Variablen fest (`--weiss`, `--grau-1…12`, `--gruen-1…10`, `--rot-1…11`, `--gelb-1…6`, `--blau-1…6`; hell = kleine Zahl) und nutzt sonst keine
+  Einzelwerte mehr. Aus knapp 300 verschiedenen Farbwerten in Basis und Modulen sind 46 geworden; ähnliche Töne sind auf die nächste Stufe angeglichen. Die bisherigen Namen (`--teal`, `--line`, `--soft`, `--muted`,
+  `--error`, `--ok`) bleiben und verweisen auf die Stufen. Module schreiben denselben Wert aus (sie müssen auch mit einer älteren Basis richtig aussehen). Test `test_farbstufen`.
+- Im Browser geprüft (Bildschirmfotos neu), nicht auf der VM.
+
 ## 0.22.0-beta.126
 
 - **Sichtschutz statt Sperre** (Wunsch des Nutzers, 02.12.2026; Wahl: Entwurf A „schwarz mit Uhrzeit“ als Vorgabe, Entwurf C „Praxisfarbe mit Praxisname“ je PC
