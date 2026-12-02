@@ -893,7 +893,8 @@ final class Web {
     }
 
     /**
-     * Personenliste für Module mit `[web] personen = true` (z. B. QM: Dokumente an Gruppen vorlegen): aktive Konten mit Zugang zu diesem Modul,
+     * Personenliste für Module mit `[web] personen = true` (z. B. QM: Dokumente an Gruppen vorlegen): aktive Konten mit Zugang zu diesem Modul
+     * (mit `personen = "alle"` auch die ohne Zugang, dann ohne Rechte),
      * je Anmeldename, Anzeigename, Gruppen (Rollen) und Rechte im Modul. Keine E-Mail-Adressen, keine Basis-Rechte. 30 Sekunden zwischengespeichert.
      */
     private function modulePersons(string $module): string {
@@ -904,8 +905,10 @@ final class Web {
         } catch (\Throwable) {
         }
         $out = [];
+        $alle = $this->modules->wantsAllPersons($module);
         foreach ($this->db->query('SELECT id,login,display FROM users WHERE active=1 ORDER BY login')->fetchAll() as $u) {
             $a = $this->users->access((int)$u['id'])[$module] ?? null;
+            if (!$a && $alle) $a = ['admin' => false, 'rights' => []];
             if (!$a) continue;
             $out[] = ['l' => $u['login'], 'n' => $u['display'] !== '' ? $u['display'] : $u['login'], 'g' => $this->users->roles((int)$u['id']),
                 'a' => $a['admin'], 'r' => $a['rights']];

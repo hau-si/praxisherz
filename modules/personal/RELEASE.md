@@ -1,5 +1,29 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.2
+
+Stufe 2 von 4: **Zeiterfassung**. Urlaub und Dienstplan folgen. Braucht die Basis ab 0.22.0-beta.123.
+
+- **Meine Zeit** (neue Startseite, Entwurf A): große Stempeluhr mit Kommen, Pause, Pause beenden und Gehen; daneben „Heute“ und „Meine Woche“ mit Ist und Soll aus dem Vertragsstand;
+  darunter die eigenen Zeiten des Monats, der Vertrag und was ansteht.
+- **Nachfragen statt Automatik:** Nach der Anmeldung fragt Praxisherz „Arbeitsbeginn jetzt stempeln?“ (einmal am Tag), beim Abmelden „Arbeitsende jetzt stempeln?“. Beides ist abschaltbar.
+- **Umkleidezeit pauschal** für Kommen und Gehen einstellbar (0 bis 30 Minuten). Die gestempelte Uhrzeit bleibt zusätzlich gespeichert.
+- **Pausen** werden gestempelt. Fehlt die Pflichtpause (über 6 Stunden 30 Minuten, über 9 Stunden 45 Minuten; unter 18 Jahren 30 Minuten nach 4,5 und 60 Minuten nach 6 Stunden),
+  ergänzt Praxisherz sie und markiert den Tag – nie unter die Grenze, ab der die Pause nötig ist. Als Pause zählen nur Abschnitte ab 15 Minuten; die Mittagsunterbrechung zwischen zwei
+  Anwesenheiten zählt mit. Die Praxisleitung kann für einen Tag festhalten, dass durchgearbeitet wurde (bleibt markiert).
+- **Warnungen:** kurz vor und über 10 Stunden am Tag (unter 18: 8 Stunden), fällige Pause, Ruhezeit unter 11 Stunden, über 48 Stunden in der Woche, fehlende Abmeldung
+  (auch als Hinweis auf der Startseite von Praxisherz).
+- **Korrigieren und Nachtragen nur mit Grund:** Jede Änderung steht mit Fassung vorher und nachher, Name, Zeit und Grund im Protokoll; der Augenblick des Stempelns wird nie überschrieben,
+  gestrichene Einträge bleiben erhalten. Mitarbeiter dürfen eigene Zeiten des laufenden und des vorigen Monats ändern (abschaltbar), die Praxisleitung alle.
+- **Team → Zeiten** (neues Recht „Arbeitszeiten aller sehen, korrigieren und auswerten“): wer ist da, heute, Woche gegen Soll, Monat, Tage zum Prüfen; Reiter „Zeiten“ in der Akte.
+  **Monat als Tabelle (CSV)** für das Lohnbüro, auch für die eigenen Zeiten.
+- **Chip-Leser vorbereitet:** Seite „Terminal“ für einen Rechner am Eingang (neues Recht „Stempel-Terminal bedienen“); ein Lesegerät, das sich wie eine Tastatur verhält, stempelt je nach Stand
+  Kommen, Gehen oder Pause beenden. Chips ordnet man in der Akte zu; gespeichert wird nur ein Prüfwert.
+- **Behoben:** Unter „Konto in Praxisherz“ stehen jetzt alle aktiven Konten zur Wahl, nicht nur die mit einem Recht in diesem Modul (Konten ohne Recht sind gekennzeichnet).
+- Noch nicht enthalten: Stundenkonto/Saldo über Wochen (kommt mit Urlaub und Feiertagen in Stufe 3). Die Zeiten werden nicht automatisch gelöscht (das Arbeitszeitgesetz verlangt mindestens zwei Jahre).
+- Datenbank-Fassung 2. Mit Tests und im Browser (lokale Vorschau) geprüft; **nicht auf der VM und nicht mit einem echten Chip-Leser**. Die Regeln folgen dem Arbeitszeitgesetz und dem
+  Jugendarbeitsschutzgesetz nach bestem Wissen, sind aber nicht rechtlich geprüft.
+
 ## 0.1.0-beta.1
 
 Erste Fassung (Stufe 1 von 4: Akte und Gehalt). Zeiterfassung, Urlaub und Dienstplan folgen in den nächsten Fassungen.

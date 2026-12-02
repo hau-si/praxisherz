@@ -14,15 +14,19 @@ final class Ansicht {
         'nachweis' => 'Eingetragen. Die nächste Fälligkeit ist berechnet.', 'nachweis-weg' => 'Eintrag gelöscht.', 'dok' => 'Dokument gespeichert.', 'dok-weg' => 'Dokument gelöscht.',
         'frist' => 'Frist eingetragen.', 'frist-weg' => 'Frist erledigt.', 'tarif' => 'Tarif gespeichert.', 'tarif-weg' => 'Fassung gelöscht.', 'rechner' => 'Rechner gespeichert.',
         'art' => 'Gespeichert.', 'art-weg' => 'Gelöscht.', 'art-aus' => 'Es gibt schon Einträge dazu; die Art ist deshalb nur ausgeschaltet.', 'erinnerung' => 'Erinnerungen gespeichert.',
+        'zeit' => 'Zeit gespeichert. Die Änderung steht mit Ihrem Grund im Protokoll.', 'zeit-neu' => 'Nachgetragen.', 'zeit-weg' => 'Eintrag gestrichen.', 'zeit-akte' => 'Gespeichert.', 'zeit-einst' => 'Zeiterfassung gespeichert.',
     ];
     /** Pfad → [Knopftext, Seitentitel, Symbol, nötiges Recht]; Einstellungen zuletzt. */
-    public const SEITEN = ['/' => ['Start', 'Mein Bereich', 'start', 'eigenes'], '/team' => ['Team', 'Team', 'team', 'leitung'], '/einstellungen' => ['Einstellungen', 'Einstellungen', 'einstellungen', 'einst']];
+    public const SEITEN = ['/' => ['Meine Zeit', 'Meine Zeit', 'uhr', 'eigenes'], '/team' => ['Team', 'Team', 'team', 'leitung'], '/terminal' => ['Terminal', 'Stempel-Terminal', 'bildschirm', 'terminal'],
+        '/einstellungen' => ['Einstellungen', 'Einstellungen', 'einstellungen', 'einst']];
+    /** Ohne Zeiterfassung heißt die erste Seite wie bisher. */
+    public const START_OHNE_ZEIT = ['Start', 'Mein Bereich', 'start', 'eigenes'];
     /** Reiter der Akte → [Text, nötiges Recht] */
-    public const REITER = ['stamm' => ['Stammdaten', 'akte'], 'vertrag' => ['Vertrag und Gehalt', 'gehalt'], 'gespraeche' => ['Gespräche', 'gespraeche'], 'fortbildungen' => ['Fortbildungen', 'fortbildungen'],
+    public const REITER = ['stamm' => ['Stammdaten', 'akte'], 'vertrag' => ['Vertrag und Gehalt', 'gehalt'], 'zeiten' => ['Zeiten', 'zeiten'], 'gespraeche' => ['Gespräche', 'gespraeche'], 'fortbildungen' => ['Fortbildungen', 'fortbildungen'],
         'dokumente' => ['Dokumente', 'akte'], 'verlauf' => ['Verlauf', 'akte']];
 
-    /** @var array<string,bool> eigenes, akte, gehalt, gespraeche, fortbildungen, leitung (eines der vier), einst */
-    public static array $r = ['eigenes' => true, 'akte' => false, 'gehalt' => false, 'gespraeche' => false, 'fortbildungen' => false, 'leitung' => false, 'einst' => false];
+    /** @var array<string,bool> eigenes, akte, gehalt, gespraeche, fortbildungen, zeiten, terminal, leitung (eines der fünf Leitungsrechte), einst */
+    public static array $r = ['eigenes' => true, 'akte' => false, 'gehalt' => false, 'gespraeche' => false, 'fortbildungen' => false, 'zeiten' => false, 'terminal' => false, 'leitung' => false, 'einst' => false];
     public static string $csrf = '';
     public static string $login = '';
     public static string $heute = '';
@@ -36,24 +40,24 @@ final class Ansicht {
             . '<script src="' . pe_h($base) . '/assets/personal.js' . $v('personal.js') . '" defer></script>';
     }
 
-    private static function heute(): string { return self::$heute !== '' ? self::$heute : date('Y-m-d'); }
+    public static function heute(): string { return self::$heute !== '' ? self::$heute : Zeiten::heute(); }
 
     public static function u(string $pfad, array $q = []): string {
         $q = array_filter($q, fn($w) => $w !== '' && $w !== null && $w !== 0 && $w !== false);
         return pe_basis() . $pfad . ($q ? '?' . http_build_query($q) : '');
     }
 
-    private static function ico(string $name): string {
+    public static function ico(string $name): string {
         pe_modul();
         return \KienzleModul::symbol($name);
     }
 
-    private static function hilfe(string $text): string {
+    public static function hilfe(string $text): string {
         pe_modul();
         return \KienzleModul::hilfe($text);
     }
 
-    private static function form(string $aktion, array $felder = [], string $klasse = '', string $ziel = ''): string {
+    public static function form(string $aktion, array $felder = [], string $klasse = '', string $ziel = ''): string {
         $o = '<form method="post"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . ($ziel !== '' ? ' action="' . pe_h($ziel) . '"' : '') . '><input type="hidden" name="kienzle-csrf" value="' . pe_h(self::$csrf) . '">'
             . '<input type="hidden" name="aktion" value="' . pe_h($aktion) . '">';
         foreach ($felder as $k => $w) $o .= '<input type="hidden" name="' . pe_h((string)$k) . '" value="' . pe_h((string)$w) . '">';
@@ -61,27 +65,28 @@ final class Ansicht {
     }
 
     /** Runder roter Mülleimer; core.js fragt an der Stelle nach („Frage ✓ ✕“). */
-    private static function muell(string $titel, string $frage): string {
+    public static function muell(string $titel, string $frage): string {
         return '<button class="ib rot" type="submit" title="' . pe_h($titel) . '" aria-label="' . pe_h($titel) . '" data-loeschen="' . pe_h($frage) . '">' . self::ico('loeschen') . '</button>';
     }
 
-    private static function feld(string $text, string $name, string $wert, string $typ = 'text', string $mehr = ''): string {
+    public static function feld(string $text, string $name, string $wert, string $typ = 'text', string $mehr = ''): string {
         return '<label>' . $text . '<input type="' . $typ . '" name="' . pe_h($name) . '" value="' . pe_h($wert) . '"' . $mehr . '></label>';
     }
 
     /** @param array<string|int,string> $werte */
-    private static function wahl(string $text, string $name, array $werte, string $ist, string $mehr = ''): string {
+    public static function wahl(string $text, string $name, array $werte, string $ist, string $mehr = ''): string {
         $o = '<label>' . $text . '<select name="' . pe_h($name) . '"' . $mehr . '>';
         foreach ($werte as $k => $v) $o .= '<option value="' . pe_h((string)$k) . '"' . ((string)$k === $ist ? ' selected' : '') . '>' . pe_h($v) . '</option>';
         return $o . '</select></label>';
     }
 
-    private static function tag(string $text, string $stufe): string { return $text === '' ? '' : '<span class="tag ' . pe_h($stufe) . '">' . pe_h($text) . '</span>'; }
+    public static function tag(string $text, string $stufe): string { return $text === '' ? '' : '<span class="tag ' . pe_h($stufe) . '">' . pe_h($text) . '</span>'; }
 
-    private static function avatar(array $m, string $klasse = ''): string { return '<span class="pe-av' . ($klasse !== '' ? ' ' . $klasse : '') . '" aria-hidden="true">' . pe_h(Personal::kuerzel($m)) . '</span>'; }
+    public static function avatar(array $m, string $klasse = ''): string { return '<span class="pe-av' . ($klasse !== '' ? ' ' . $klasse : '') . '" aria-hidden="true">' . pe_h(Personal::kuerzel($m)) . '</span>'; }
 
-    public static function meldung(?string $ok, ?string $fehler): string {
+    public static function meldung(?string $ok, ?string $fehler, ?string $info = null): string {
         if ($fehler !== null && $fehler !== '') return '<p class="error" role="alert">' . pe_h($fehler) . '</p>';
+        if ($info !== null && $info !== '') return '<p class="notice" role="status">' . pe_h($info) . '</p>';
         return $ok !== null && isset(self::MELDUNGEN[$ok]) ? '<p class="notice" role="status">' . pe_h(self::MELDUNGEN[$ok]) . '</p>' : '';
     }
 
@@ -95,8 +100,10 @@ final class Ansicht {
     /** Seitenkopf: links Modulname und Seitentitel, rechts auf jeder Seite dieselbe Knopfleiste. */
     public static function kopfzeile(string $route, string $titel = ''): string {
         $zaehler = self::$r['leitung'] ? ['/team' => self::dringend(Fristen::alle(self::fristRechte(), self::heute()))] : [];
-        $o = '<header class="seitenkopf"><div><p class="eyebrow">Personal</p><h1>' . pe_h($titel !== '' ? $titel : self::SEITEN[$route][1]) . '</h1></div><nav class="start-tools" aria-label="Personal">';
-        foreach (self::SEITEN as $pfad => [$text, , $symbol, $recht]) {
+        $seiten = self::SEITEN;
+        if (!Zeiten::an()) { $seiten['/'] = self::START_OHNE_ZEIT; unset($seiten['/terminal']); }
+        $o = '<header class="seitenkopf"><div><p class="eyebrow">Personal</p><h1>' . pe_h($titel !== '' ? $titel : ($seiten[$route] ?? self::SEITEN[$route])[1]) . '</h1></div><nav class="start-tools" aria-label="Personal">';
+        foreach ($seiten as $pfad => [$text, , $symbol, $recht]) {
             if (!self::$r[$recht]) continue;
             $n = (int)($zaehler[$pfad] ?? 0);
             $o .= '<a class="button ' . ($pfad === $route ? 'primary' : 'secondary') . ' mit-icon" href="' . pe_h(self::u($pfad)) . '"' . ($pfad === $route ? ' aria-current="page"' : '') . '>' . self::ico($symbol) . pe_h($text)
@@ -105,12 +112,12 @@ final class Ansicht {
         return $o . '</nav></header>';
     }
 
-    private static function wert(string $klein, string $gross, string $unten = ''): string {
+    public static function wert(string $klein, string $gross, string $unten = ''): string {
         return '<div class="pe-wert"><small>' . pe_h($klein) . '</small><strong>' . pe_h($gross) . '</strong>' . ($unten !== '' ? '<em>' . pe_h($unten) . '</em>' : '') . '</div>';
     }
 
     /** Eine Zeile der Fristenliste. $mitName: Name der Person als Link in die Akte. */
-    private static function fristZeile(array $f, bool $mitName, string $zurueck = ''): string {
+    public static function fristZeile(array $f, bool $mitName, string $zurueck = ''): string {
         $wann = $f['art'] === 'fehlt' ? 'offen' : Personal::d($f['datum']);
         $klein = array_filter([$mitName ? '<a href="' . pe_h(self::u('/team', ['id' => $f['mitarbeiter'], 'reiter' => $f['reiter']])) . '">' . pe_h($f['name']) . '</a>' : '', pe_h($f['klein'])], fn($t) => $t !== '');
         $o = '<li class="pe-frist ' . pe_h($f['stufe']) . '"><span class="pe-wann">' . pe_h($wann) . '</span><span class="pe-was">' . pe_h($f['titel']) . ($klein ? '<small>' . implode(' · ', $klein) . '</small>' : '') . '</span>'
@@ -123,7 +130,7 @@ final class Ansicht {
 
     // ---- Start: Mein Bereich ---------------------------------------------------------------------------------------------
 
-    public static function start(string $meldung): string {
+    public static function start(string $meldung, array $get = []): string {
         $o = '<div class="pe">' . self::kopfzeile('/') . $meldung;
         $m = Personal::zumLogin(self::$login, self::heute());
         if (!$m) {
@@ -132,6 +139,9 @@ final class Ansicht {
                 self::$r['akte'] ? '<a class="button primary" href="' . pe_h(self::u('/team')) . '">Zum Team</a>' : '') . '</section></div>';
         }
         $v = Personal::vertrag($m['id'], self::heute());
+        if (Zeiten::an() && (int)$m['zeit'] === 1) {
+            $o .= '<div class="pe-zeit-oben">' . ZeitAnsicht::uhr($m) . ZeitAnsicht::woche($m) . '</div><section class="card"><h2>Meine Zeiten</h2>' . ZeitAnsicht::monat($m, $get, '/', [], false) . '</section>';
+        }
         $o .= '<div class="pe-zwei-gleich"><section class="card"><h2>Mein Vertrag</h2>';
         if ($v) {
             $g = Tarif::gehalt($m, $v, self::heute());
@@ -154,11 +164,11 @@ final class Ansicht {
             $o .= '</ul>';
         } else $o .= '<p class="muted leerstand">Für Sie steht nichts an.</p>';
         $o .= '</section></div><section class="card"><h2>Meine Fortbildungen und Nachweise</h2>' . self::nachweisTabelle(Nachweise::liste($m['id']), false, 0)
-            . '</section><p class="pe-hin">Zeiterfassung, Urlaub und Dienstplan kommen in den nächsten Fassungen dieses Moduls dazu.</p>';
+            . '</section><p class="pe-hin">Urlaub und Dienstplan kommen in den nächsten Fassungen dieses Moduls dazu.</p>';
         return $o . '</div>';
     }
 
-    private static function stufenLeiste(array $g): string {
+    public static function stufenLeiste(array $g): string {
         $t = $g['tarif'];
         $o = '<div class="pe-stufen" role="img" aria-label="Stufe ' . ($g['stufe'] + 1) . ' von ' . count($t['stufen']) . '">';
         foreach ($t['stufen'] as $i => $ab) {
@@ -167,7 +177,7 @@ final class Ansicht {
         return $o . '</div>';
     }
 
-    private static function nachweisTabelle(array $liste, bool $darf, int $ma): string {
+    public static function nachweisTabelle(array $liste, bool $darf, int $ma): string {
         if (!$liste) return '<p class="muted leerstand">Noch keine Einträge.</p>';
         $hier = self::u('/team', ['id' => $ma, 'reiter' => 'fortbildungen']);
         $o = '<div class="pe-breit"><table><tr><th>Datum</th><th>Was</th><th>Gültig bis</th><th>Stunden</th><th>Anbieter, Notiz</th>' . ($darf ? '<th>Kosten</th><th><span class="pe-unsichtbar">Aktionen</span></th>' : '') . '</tr>';
@@ -187,7 +197,7 @@ final class Ansicht {
     /** Unterzeile der Seite Team: Akten | Fristen | Gehalt und Kosten. */
     private static function teamReiter(string $ansicht, int $dringend): string {
         $o = '<nav class="pe-unter" aria-label="Ansichten">';
-        foreach (['' => ['Akten', true], 'fristen' => ['Fristen', true], 'gehalt' => ['Gehalt und Kosten', self::$r['gehalt']]] as $k => [$text, $darf]) {
+        foreach (['' => ['Akten', true], 'fristen' => ['Fristen', true], 'zeiten' => ['Zeiten', self::$r['zeiten']], 'gehalt' => ['Gehalt und Kosten', self::$r['gehalt']]] as $k => [$text, $darf]) {
             if (!$darf) continue;
             $o .= '<a href="' . pe_h(self::u('/team', ['ansicht' => $k])) . '"' . ($k === $ansicht ? ' class="on" aria-current="page"' : '') . '>' . $text . ($k === 'fristen' && $dringend > 0 ? ' <span class="zaehler">' . $dringend . '</span>' : '') . '</a>';
         }
@@ -196,12 +206,13 @@ final class Ansicht {
 
     /** @param list<array{login:string,name:string}> $personen Konten der Basis */
     public static function team(string $meldung, array $get, array $personen): string {
-        $ansicht = in_array($get['ansicht'] ?? '', ['fristen', 'gehalt'], true) ? (string)$get['ansicht'] : '';
-        if ($ansicht === 'gehalt' && !self::$r['gehalt']) $ansicht = '';
+        $ansicht = in_array($get['ansicht'] ?? '', ['fristen', 'gehalt', 'zeiten'], true) ? (string)$get['ansicht'] : '';
+        if ($ansicht !== '' && $ansicht !== 'fristen' && !self::$r[$ansicht]) $ansicht = '';
         $fristen = Fristen::alle(self::fristRechte(), self::heute());
         $o = '<div class="pe">' . self::kopfzeile('/team') . self::teamReiter($ansicht, self::dringend($fristen)) . $meldung;
         if ($ansicht === 'fristen') return $o . self::fristenSeite($fristen) . '</div>';
         if ($ansicht === 'gehalt') return $o . self::gehaltSeite() . '</div>';
+        if ($ansicht === 'zeiten') return $o . ZeitAnsicht::teamSeite($get) . '</div>';
 
         $zeige = in_array($get['zeige'] ?? '', ['weg', 'alle'], true) ? (string)$get['zeige'] : '';
         $alle = Personal::liste(null, self::heute());
@@ -254,6 +265,7 @@ final class Ansicht {
         $o .= match ($reiter) {
             'stamm' => self::reiterStamm($m, $personen, $fristen),
             'vertrag' => self::reiterVertrag($m, $get),
+            'zeiten' => ZeitAnsicht::reiter($m, $get),
             'gespraeche' => self::reiterGespraeche($m, $get),
             'fortbildungen' => self::reiterFortbildungen($m),
             'dokumente' => self::reiterDokumente($m),
@@ -265,13 +277,14 @@ final class Ansicht {
     private static function stammFormular(?array $m, array $personen): string {
         $w = static fn(string $k): string => (string)($m[$k] ?? '');
         $konten = ['' => '– kein Konto –'];
-        foreach ($personen as $p) $konten[$p['login']] = $p['name'] . ' (' . $p['login'] . ')';
+        // Die Basis liefert alle aktiven Konten; wer noch kein Recht in diesem Modul hat, ist so gekennzeichnet.
+        foreach ($personen as $p) $konten[$p['login']] = $p['name'] . ' (' . $p['login'] . ')' . (!$p['admin'] && !$p['rechte'] ? ' – noch ohne Recht für Personal' : '');
         if ($m && $m['login'] !== '' && !isset($konten[$m['login']])) $konten[$m['login']] = $m['login'];
         return self::form('ma-speichern', ['id' => $m['id'] ?? 0], 'pe-form', self::u('/team', $m ? ['id' => $m['id'], 'reiter' => 'stamm'] : ['neu' => 1]))
             . '<div class="pe-felder">' . self::feld('Vorname', 'vorname', $w('vorname'), 'text', ' required maxlength="60"') . self::feld('Nachname', 'nachname', $w('nachname'), 'text', ' required maxlength="60"')
             . self::wahl('Beschäftigt als', 'art', Personal::ARTEN, $m ? $w('art') : 'mfa') . self::feld('Tätigkeit (z. B. MFA, NäPA)', 'beruf', $w('beruf'), 'text', ' maxlength="80"')
             . self::feld('Geburtsdatum', 'geburt', $w('geburt'), 'date') . self::feld('Personalnummer', 'personalnr', $w('personalnr'), 'text', ' maxlength="20"')
-            . self::wahl('Konto in Praxisherz ' . self::hilfe('Mit dem Konto verknüpft, sieht die Person unter „Mein Bereich“ ihre eigenen Stunden, Fortbildungen und Fristen.'), 'login', $konten, $w('login')) . '</div>'
+            . self::wahl('Konto in Praxisherz ' . self::hilfe('Mit dem Konto verknüpft, sieht die Person unter „Meine Zeit“ ihre eigenen Stunden, Fortbildungen und Fristen und kann stempeln. Dafür braucht sie das Recht „eigenen Bereich sehen und Arbeitszeit stempeln“ (Praxis → Benutzer und Gruppen); die Gruppe MFA hat es als Vorgabe.'), 'login', $konten, $w('login')) . '</div>'
             . '<h3>Beschäftigung</h3><div class="pe-felder">' . self::feld('Eintritt', 'eintritt', $w('eintritt'), 'date') . self::feld('Ende der Probezeit', 'probezeit_bis', $w('probezeit_bis'), 'date')
             . self::feld('Befristet bis', 'befristet_bis', $w('befristet_bis'), 'date') . self::feld('Austritt (letzter Arbeitstag)', 'austritt', $w('austritt'), 'date')
             . self::feld('Beginn der Berufsjahre ' . self::hilfe('Für die Stufe im Tarif: der Erste des Monats, in dem die Abschlussprüfung bestanden wurde. Zählen Zeiten nur zur Hälfte (z. B. Elternzeit) oder gar nicht, das Datum entsprechend später setzen.'),
@@ -503,6 +516,7 @@ final class Ansicht {
         $o = '<div class="pe">' . self::kopfzeile('/einstellungen') . $meldung . '<div data-einst>';
         $hier = self::u('/einstellungen');
         $betrag = static fn(int $c): string => number_format($c / 100, 2, ',', '.');
+        if (self::$r['zeiten']) $o .= ZeitAnsicht::einstellungen($hier);
         if (self::$r['gehalt']) {
             $alle = Tarif::fassungen();
             $fid = (int)($get['fassung'] ?? 0);
@@ -588,7 +602,7 @@ final class Ansicht {
     // ---- Hinweise für die Startseite der Basis und Einrichtungs-Überblick ----------------------------------------------------
 
     public static function hinweise(): array {
-        $out = [];
+        $out = ZeitAnsicht::hinweise(Personal::zumLogin(self::$login, self::heute()));
         if (self::$r['leitung']) {
             $f = array_values(array_filter(Fristen::alle(self::fristRechte(), self::heute()), fn($x) => $x['art'] !== 'fehlt'));
             $rot = count(array_filter($f, fn($x) => $x['stufe'] === 'err'));
@@ -613,7 +627,7 @@ final class Ansicht {
         $ohne = 0;
         foreach (Personal::liste(true) as $m) if (!Personal::vertrag($m['id'])) $ohne++;
         return [
-            ['title' => 'Benötigte Hardware', 'optional' => true, 'state' => 'done', 'hint' => 'Keine. Ein Lesegerät für Zeiterfassungs-Chips wird erst mit der Zeiterfassung gebraucht (kommt später).', 'link' => '/personal/'],
+            ['title' => 'Benötigte Hardware', 'optional' => true, 'state' => 'done', 'hint' => 'Keine. Wer mit Chips stempeln möchte: ein Lesegerät, das sich wie eine Tastatur verhält, an einem Rechner am Eingang (Einstellungen → Zeiterfassung).', 'link' => '/personal/'],
             ['title' => 'Personalakten angelegt', 'optional' => true, 'state' => $n > 0 ? 'done' : 'open', 'hint' => $n > 0 ? $n . ' Akten.' : 'Unter „Team“ die erste Akte anlegen.', 'link' => '/personal/team'],
             ['title' => 'Vertragsstände eingetragen', 'optional' => true, 'state' => $n > 0 && $ohne === 0 ? 'done' : 'open', 'hint' => $ohne > 0 ? $ohne . ' Akten ohne Vertragsstand.' : 'Stunden und Gehalt je Person im Reiter „Vertrag und Gehalt“.', 'link' => '/personal/team'],
             ['title' => 'Tarif geprüft', 'optional' => true, 'state' => 'done', 'hint' => 'Die mitgelieferte Tabelle einmal mit dem Tarifvertrag der Ärztekammer vergleichen (Einstellungen → Tarif).', 'link' => '/personal/einstellungen'],

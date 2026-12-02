@@ -20,11 +20,13 @@ Version 0.1.0-beta.1 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Bas
 - **Fortbildungen und Nachweise** mit Auffrischung (z. B. NäPA, Strahlenschutz, jährliche Unterweisungen); die Arten sind änderbar.
 - **Mitarbeitergespräche** (Inhalt verschlüsselt gespeichert) und **Dokumente** als PDF.
 - **Fristen** nach Datum, auf Wunsch einmal am Tag per E-Mail an die Praxisleitung; Hinweise auf der Startseite von Praxisherz.
-- **Mein Bereich:** Jede Person sieht den eigenen Vertrag, die eigenen Fortbildungen und was für sie ansteht.
+- **Meine Zeit:** Stempeluhr (Kommen, Pause, Gehen), eigene Woche mit Ist und Soll, eigene Zeiten des Monats; dazu der eigene Vertrag, die eigenen Fortbildungen und was ansteht.
+- **Zeiterfassung:** Nachfrage beim An- und Abmelden, pauschale Umkleidezeit, Pflichtpausen werden ergänzt und markiert, Warnungen (10 Stunden, Ruhezeit, 48 Stunden je Woche, fehlende Abmeldung),
+  Korrektur und Nachtrag nur mit Grund und Protokoll, Übersicht für die Praxisleitung, Monat als Tabelle (CSV) für das Lohnbüro, Terminal für einen Chip-Leser.
 
 ## Was man braucht
 
-- Nichts außer der Basis; für die Erinnerung per E-Mail die E-Mail-Verbindung der Basis (Einrichtung → Verbindungen).
+- Nichts außer der Basis (für die Zeiterfassung ab 0.22.0-beta.123); wer mit Chips stempeln möchte: ein Lesegerät, das sich wie eine Tastatur verhält, an einem Rechner am Eingang; für die Erinnerung per E-Mail die E-Mail-Verbindung der Basis (Einrichtung → Verbindungen).
 
 ## Einrichten
 
@@ -33,18 +35,21 @@ Version 0.1.0-beta.1 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Bas
 3. Unter Personal → Einstellungen → Tarif die Tabelle einmal mit dem Tarifvertrag Ihrer Ärztekammer vergleichen.
 4. Unter Personal → Team die Akten anlegen, jeweils das Konto in Praxisherz wählen und den ersten Vertragsstand eintragen.
 5. Auf Wunsch unter Einstellungen → Erinnerungen die E-Mail-Adresse der Praxisleitung eintragen.
+6. Unter Einstellungen → Zeiterfassung die Umkleidezeit und das Nachfragen einstellen. Stempeln kann, wer eine Akte mit verknüpftem Konto hat.
 
 ## Rechte
 
 Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
 
-- **Den eigenen Bereich sehen** (`eigenes`, für die MFA vorgewählt)
+- **Den eigenen Bereich sehen und Arbeitszeit stempeln** (`eigenes`, für die MFA vorgewählt)
 - **Personalakten anlegen und pflegen, Dokumente, Fristen und Erinnerungen** (`akte`)
 - **Verträge, Gehalt, Tarif und Kosten sehen und ändern** (`gehalt`)
 - **Mitarbeitergespräche lesen und eintragen** (`gespraeche`)
 - **Fortbildungen, Unterweisungen und Nachweise aller eintragen** (`fortbildungen`)
+- **Arbeitszeiten aller sehen, korrigieren und auswerten** (`zeiten`)
+- **Stempel-Terminal bedienen** (`terminal`, für das Konto am Rechner mit dem Chip-Leser)
 
 ## Stand
 
-Erste Fassung (Stufe 1 von 4). Geplant: Zeiterfassung (Stempeln, Pausen, Warnungen nach Arbeitszeitgesetz), Urlaub und Urlaubsplaner, Dienstplan mit den Arbeitsplätzen aus dem Modul Aufgaben.
-Nicht auf der VM geprüft. Die Tarifzahlen sind nicht am Vertragstext geprüft; der Rechner ersetzt nicht die Abrechnung des Lohnbüros.
+Stufe 2 von 4 (Akte und Gehalt, Zeiterfassung). Geplant: Urlaub und Urlaubsplaner mit Stundenkonto, Dienstplan mit den Arbeitsplätzen aus dem Modul Aufgaben.
+Nicht auf der VM geprüft, der Chip-Leser nicht mit einem echten Gerät. Die Regeln der Zeiterfassung sind nicht rechtlich geprüft. Die Tarifzahlen sind nicht am Vertragstext geprüft; der Rechner ersetzt nicht die Abrechnung des Lohnbüros.

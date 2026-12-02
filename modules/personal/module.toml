@@ -1,12 +1,13 @@
 # Personal (ID personal): Personalakten der Praxis mit Vertragsständen, Gehalt nach dem Tarifvertrag für Medizinische Fachangestellte,
-# Sonderzahlung, Stundenlohn mit und ohne Urlaub, Fortbildungen und Pflichtnachweisen mit Auffrischung, Gesprächen, Dokumenten und Fristen.
+# Sonderzahlung, Stundenlohn mit und ohne Urlaub, Fortbildungen und Pflichtnachweisen mit Auffrischung, Gesprächen, Dokumenten und Fristen;
+# dazu die Zeiterfassung (Kommen, Gehen, Pausen, Warnungen nach dem Arbeitszeitgesetz, Korrekturen mit Grund).
 
 [module]
 id = "personal"
 name = "Personal"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 core_api = "3"
-description = "Personalakte mit Vertragsständen, Gehalt nach Tarif (MFA) samt nächster Stufe und Sonderzahlung, Stundenlohn mit und ohne Urlaub, Kosten für die Praxis, Fortbildungen und Pflichtnachweise mit Auffrischung, Mitarbeitergespräche, Dokumente und Fristen mit Erinnerung."
+description = "Personalakte mit Vertragsständen, Gehalt nach Tarif (MFA) samt nächster Stufe und Sonderzahlung, Stundenlohn, Kosten, Fortbildungen und Nachweise mit Auffrischung, Gespräche, Dokumente, Fristen. Zeiterfassung mit Stempeluhr, Pausen, Warnungen und Auswertung."
 
 [system]
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring"]
@@ -20,14 +21,14 @@ upstream = "unix:/run/kienzle/personal/web.sock"
 protocol = "fastcgi"
 entry = "public/index.php"
 einstellungen = "/einstellungen"
-# Konten der Basis, damit eine Akte mit einem Konto verknüpft werden kann (die Person sieht dann ihren eigenen Bereich).
-personen = true
+# Alle aktiven Konten der Basis (auch die noch ohne Recht in diesem Modul), damit eine Akte mit einem Konto verknüpft werden kann.
+personen = "alle"
 # Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET /personal/hinweise).
 hinweise = true
 
 [[rights]]
 id = "eigenes"
-label = "Personal: eigenen Bereich sehen (Vertrag, Fortbildungen, Fristen)"
+label = "Personal: eigenen Bereich sehen und Arbeitszeit stempeln"
 mfa = true
 
 [[rights]]
@@ -45,6 +46,14 @@ label = "Personal: Mitarbeitergespräche lesen und eintragen"
 [[rights]]
 id = "fortbildungen"
 label = "Personal: Fortbildungen, Unterweisungen und Nachweise aller eintragen"
+
+[[rights]]
+id = "zeiten"
+label = "Personal: Arbeitszeiten aller sehen, korrigieren und auswerten"
+
+[[rights]]
+id = "terminal"
+label = "Personal: Stempel-Terminal bedienen (Rechner mit Chip-Leser)"
 
 [[connections]]
 id = "nachrichten"

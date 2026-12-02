@@ -113,3 +113,56 @@ a.vg-zeile.aktiv:hover { background: #e3f1ec; }
 .pe-wer strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 td .pe-knoepfe { margin: 0; flex-wrap: nowrap; justify-content: flex-end; }
 td .pe-knoepfe form.inline { margin: 0; }
+
+/* ---- Zeiterfassung: Stempeluhr, Woche, Monatsliste ---- */
+.pe-zeit-oben { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); gap: 20px; align-items: stretch; margin-bottom: 20px; }
+.pe-zeit-oben > .card { margin: 0; }
+.pe-uhr { text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border-top: 4px solid var(--line); }
+.pe-uhr.an { border-top-color: #2f8f6b; }
+.pe-uhr.pause { border-top-color: #d9a441; }
+.pe-uhrzeit { font-size: 32px; font-weight: 800; letter-spacing: .04em; font-variant-numeric: tabular-nums; margin: 6px 0 0; line-height: 1.1; }
+.pe-datum { color: #5d716b; font-size: 14px; margin: 0; }
+.pe-stand { margin: 8px 0 4px; font-size: 15px; }
+.pe-stempel-reihe { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin: 6px 0; }
+.pe-stempel-reihe form.inline { margin: 0; }
+.pe-stempel { min-width: 150px; min-height: 52px; font-size: 16px; justify-content: center; }
+.pe-uhr .notice, .pe-uhr .error { text-align: left; margin: 8px 0 0; align-self: stretch; }
+.pe-werte.pe-drei { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 16px; }
+.pe-woche { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.pe-woche li { display: grid; grid-template-columns: 92px minmax(0, 1fr) 56px; gap: 12px; align-items: center; font-size: 14px; font-variant-numeric: tabular-nums; }
+.pe-woche li.heute span { font-weight: 700; color: var(--teal); }
+.pe-woche li strong { text-align: right; }
+.pe-woche progress, progress.pe-soll { width: 100%; height: 10px; appearance: none; -webkit-appearance: none; border: 0; border-radius: 6px; background: #e8eeec; overflow: hidden; }
+.pe-woche progress::-webkit-progress-bar, progress.pe-soll::-webkit-progress-bar { background: #e8eeec; }
+.pe-woche progress::-webkit-progress-value, progress.pe-soll::-webkit-progress-value { background: var(--teal); }
+.pe-woche progress::-moz-progress-bar, progress.pe-soll::-moz-progress-bar { background: var(--teal); }
+.pe-summe { margin: 14px 0 6px; font-size: 14px; }
+.pe-summe strong { font-size: 18px; }
+.pe-monatkopf { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
+.pe-monatkopf h2 { margin: 0; }
+.pe-monatkopf strong { font-size: 16px; min-width: 150px; text-align: center; }
+.pe-rechts-auto { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.pe-zeiten td, .pe-zeiten th { vertical-align: top; font-variant-numeric: tabular-nums; }
+.pe-zeiten .tag { margin: 0 4px 4px 0; }
+.pe-eintrag { display: flex; align-items: center; gap: 6px; white-space: nowrap; min-height: 28px; }
+.pe-klein { display: block; color: #5d716b; font-size: 13px; }
+.pe-eintrag em { font-style: normal; color: #993d2b; font-weight: 700; }
+.pe .ib.klein { width: 26px; height: 26px; }
+.pe .ib.klein svg { width: 14px; height: 14px; }
+tr.pe-neuewoche td { border-top: 2px solid var(--line); }
+tr.pe-summenzeile td { border-top: 2px solid var(--line); font-weight: 700; }
+.pe-kasten { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 0 0 16px; background: #f7faf9; }
+.pe-kasten h3 { margin-top: 0; }
+.pe-protokoll { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+.pe-protokoll small { display: block; color: #5d716b; font-size: 13px; }
+.pe-terminal { max-width: 520px; margin: 0 auto; padding-top: 28px; padding-bottom: 28px; }
+.pe-chip { display: flex; flex-direction: column; gap: 10px; align-items: stretch; width: min(320px, 100%); margin: 10px 0 0; }
+.pe-chip input { text-align: center; font-size: 18px; }
+@media (max-width: 1000px) { .pe-zeit-oben { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .pe-stempel { min-width: 0; flex: 1; }
+  .pe-stempel-reihe { align-self: stretch; }
+  .pe-stempel-reihe form.inline { flex: 1; display: flex; }
+  .pe-woche li { grid-template-columns: 76px minmax(0, 1fr) 48px; gap: 8px; }
+  .pe-rechts-auto { margin-left: 0; }
+}

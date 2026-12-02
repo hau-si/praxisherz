@@ -545,6 +545,15 @@ function test_personenliste_nur_fuer_module_die_sie_anfordern(): void {
     check(count((new KienzleModul('kasse', ['KIENZLE_PERSONEN' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Personen')]))->personen()) === 2, 'Liste wird kurz zwischengespeichert');
     $env->users->setAccess($bert, 'beispiel', true, []);
     check((string)$b->get('/_auth/beispiel')->header('X-Kienzle-Personen') === '', 'Personenliste an ein Modul ohne [web] personen');
+    // personen = "alle": auch Konten ohne Zugang zum Modul, dann ohne Rechte (z. B. Personal: Akte mit einem Konto verknüpfen)
+    $mods['kasse']['web']['personen'] = 'alle';
+    $env->modules = \Kienzle\Core\Modules::fromArray(array_values($mods));
+    $env->users = new \Kienzle\Core\Users($env->db, $env->secrets, $env->modules);
+    [$emil] = $env->user('emil');
+    $env->db->store('personen.kasse', '');
+    $p = (new KienzleModul('kasse', ['KIENZLE_PERSONEN' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Personen')]))->personen();
+    $e = array_values(array_filter($p, fn($x) => $x['login'] === 'emil'));
+    check(count($e) === 1 && $e[0]['rechte'] === [] && $e[0]['admin'] === false && in_array('bert', array_column($p, 'login'), true), 'personen = "alle" liefert auch Konten ohne Zugang: ' . json_encode(array_column($p, 'login')));
     check((new KienzleModul('kasse', ['KIENZLE_PERSONEN' => rawurlencode('[{"l":"../x","n":"X"},{"l":"eva","n":"","g":[1,"MFA"]}]')]))->personen()
         === [['login' => 'eva', 'name' => 'eva', 'gruppen' => ['MFA'], 'admin' => false, 'rechte' => []]], 'Personenliste wird nicht geprüft');
 }

@@ -48,5 +48,7 @@ if ($modul === 'fragebogen') {
 }
 // Die Terminzettel-Hilfe nimmt den Pfad von Praxisherz-Hilfe nur in der CLI aus der Umgebung: hier (php -S) von Hand setzen.
 require_once $root . '/modules/' . $modul . '/src/bootstrap.php';
+// Personal: fester Augenblick am Vormittag, damit Stempeluhr und Bilder zu jeder Tageszeit gleich aussehen.
+if ($modul === 'personal') KienzlePersonal\Zeiten::$jetzt = strtotime(date('Y-m-d') . ' 11:40:00');
 if ($modul === 'terminzettel') KienzleTerminzettel\Seite::$helper = $root . '/core/php/modul/Kienzle.php';
 require $root . '/modules/' . $modul . '/public/index.php';

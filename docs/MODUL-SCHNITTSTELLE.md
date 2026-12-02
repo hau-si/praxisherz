@@ -230,6 +230,21 @@ Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichne
 - `ton` (freiwillig, `true`, Basis ab 0.22.0-beta.78): Der Hinweis zählt etwas, das neu **ankommt** (neues Fax, neues Anliegen, neue Rechnung). Steigt `zahl` solcher Hinweise, spielt die Basis einen kurzen Ton – je Konto abschaltbar unter Mein Konto → Hinweise. Nicht für Fälligkeiten oder Störungen setzen.
 - Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in QM (`Dokumente::hinweise`), Tasks (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`) und Signatur (`Seite::hinweise`).
 
+### Stand der Zeiterfassung: Feld `stempel` (ab Basis 0.22.0-beta.123)
+
+Ein Modul, in dem die angemeldete Person ihre Arbeitszeit stempelt (Personal), darf neben `hinweise` das Feld `stempel` liefern:
+
+```json
+{"hinweise": [], "stempel": {"stand": "aus", "seit": "", "fragen_an": true, "fragen_ab": true, "ziel": "/personal/stempeln", "marke": "<64 Hex-Zeichen>"}}
+```
+
+- `stand`: `aus` | `an` | `pause`; `seit`: Uhrzeit `HH:MM` oder leer. `fragen_an`/`fragen_ab`: ob die Basis nachfragen soll (Einstellung des Moduls).
+- Bei `stand = aus` und `fragen_an` zeigt die Basis außerhalb des Moduls einmal am Tag je Browser die Leiste „Arbeitsbeginn jetzt stempeln?“. Bei `an`/`pause` und `fragen_ab`
+  fragt sie beim Abmelden unter „Mein Konto“ (`form.profil-abmelden`) „Arbeitsende jetzt stempeln?“. „Benutzer wechseln“ fragt nicht (am gemeinsamen PC wechselt man den ganzen Tag).
+- Auf Knopfdruck schickt die Basis `POST <ziel>` mit `{"art": "kommt"}` bzw. `{"art": "geht"}` und der Kopfzeile `X-Praxisherz-Stempel: <marke>`; Antwort `{"ok": true, "stand": …, "text": …}`.
+  `ziel` muss im meldenden Modul liegen. Die Marke leitet das Modul aus der CSRF-Marke der Sitzung ab (HMAC), sie gilt nur für diesen einen Zweck; das Modul prüft zusätzlich `Sec-Fetch-Site`.
+- Das Modul stempelt nur für die angemeldete Person und nur Kommen und Gehen.
+
 ### Kacheln für „Team heute“ (ab Basis 0.22.0-beta.75)
 
 Auf der Startseite fragt die Basis mit `?team=1`. Ein Modul darf dann zusätzlich das Feld `team` liefern – nur an Personen, die den Überblick

@@ -294,8 +294,9 @@ class _Checker:
             self.error('web.uploads', 'muss true oder false sein.')
             uploads = False
         personen = t.get('personen', False)
-        if not isinstance(personen, bool):
-            self.error('web.personen', 'muss true oder false sein.')
+        # "alle": auch Konten ohne Zugang zum Modul (z. B. Personal: eine Akte mit einem Konto verknüpfen)
+        if not isinstance(personen, bool) and personen != 'alle':
+            self.error('web.personen', 'muss true, false oder "alle" sein.')
             personen = False
         hinweise = t.get('hinweise', False)
         if not isinstance(hinweise, bool):

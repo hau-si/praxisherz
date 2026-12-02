@@ -1,0 +1,215 @@
+<?php
+declare(strict_types=1);
+// Modul personal: Zeiterfassung (Stempeln, Umkleidezeit, Pflichtpause ergänzen, Warnungen, Korrektur mit Grund, Chip, Auswertung). Nur erfundene Daten.
+require dirname(__DIR__) . '/src/bootstrap.php';
+require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+use KienzlePersonal\{Personal, Speicher, Zeiten};
+
+function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
+$dir = sys_get_temp_dir() . '/personal-zeit-' . bin2hex(random_bytes(4));
+mkdir($dir, 0700, true);
+register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
+Speicher::$data = "$dir/daten";
+$erika = ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel'];
+$anna = ['login' => 'anna', 'name' => 'Anna Muster'];
+$t = static fn(string $wann): int => (int)strtotime($wann);
+check(date_default_timezone_get() === 'Europe/Berlin', 'Zeit der Praxis');
+
+// Schema 2 auch aus Fassung 1 heraus
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 2, 'Schema 2');
+$id = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01', 'personalnr' => '7'], ['anna', 'ben'], $erika);
+$jung = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'azubi', 'login' => 'ben', 'geburt' => '2010-03-01', 'eintritt' => '2026-09-01'], ['anna', 'ben'], $erika);
+Personal::vertragSpeichern($id, 0, ['ab' => '2020-03-01', 'stunden' => '30', 'tage' => '4', 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);
+$m = Personal::mitarbeiter($id);
+$b = Personal::mitarbeiter($jung);
+check((int)$m['zeit'] === 1 && $m['chip'] === '', 'neue Akte nimmt an der Zeiterfassung teil');
+check(Zeiten::jugend($b, '2026-12-02') && !Zeiten::jugend($b, '2028-03-01') && !Zeiten::jugend($m, '2026-12-02'), 'unter 18');
+check(Zeiten::hm(465) === '7:45' && Zeiten::hm(5) === '0:05' && Zeiten::montag('2026-12-02') === '2026-11-30' && Zeiten::wochentag('2026-12-02') === 'Mi' && Zeiten::monatText('2026-12') === 'Dezember 2026', 'Formatierer');
+check(Zeiten::monat('2026-11') === '2026-11' && Zeiten::monat('2026-13') === substr(Zeiten::heute(), 0, 7) && Zeiten::monat(['x']) === substr(Zeiten::heute(), 0, 7), 'Monat prüfen');
+
+// ---- Reine Rechnung: Pflichtpause ergänzen, nie unter die Schwelle ---------------------------------------------------------
+$e = static fn(string $von, string $bis, array $pausen = [], array $mehr = []): array => $mehr + ['kommt' => $t("2026-12-01 $von"), 'geht' => $bis === '' ? 0 : $t("2026-12-01 $bis"), 'pause_frei' => 0, 'geaendert' => 0,
+    'quelle' => 'klick', 'geloescht' => 0, 'pausen' => array_map(fn($p) => ['von' => $t("2026-12-01 $p[0]"), 'bis' => $t("2026-12-01 $p[1]")], $pausen)];
+$jetzt = $t('2026-12-02 12:00');
+$r = Zeiten::rechnen([$e('08:00', '14:00')], false, $jetzt);
+check($r['netto'] === 360 && $r['ergaenzt'] === 0 && $r['warn'] === [], 'genau 6 Stunden: keine Pause nötig');
+$r = Zeiten::rechnen([$e('08:00', '14:10')], false, $jetzt);
+check($r['netto'] === 360 && $r['ergaenzt'] === 10 && $r['pflicht'] === 30, '6:10 ohne Pause: nur bis auf 6 Stunden gekürzt');
+$r = Zeiten::rechnen([$e('08:00', '16:30')], false, $jetzt);
+check($r['netto'] === 480 && $r['ergaenzt'] === 30 && $r['warn'][0] === ['warn', 'Pause ergänzt: 30 Min.'], '8:30 ohne Pause: 30 Minuten ergänzt');
+$r = Zeiten::rechnen([$e('08:00', '16:30', [['12:00', '12:30']])], false, $jetzt);
+check($r['netto'] === 480 && $r['ergaenzt'] === 0 && $r['pause'] === 30 && $r['anwesend'] === 510, '8:30 mit gestempelter Pause');
+$r = Zeiten::rechnen([$e('08:00', '16:30', [['10:00', '10:10'], ['12:00', '12:20']])], false, $jetzt);
+check($r['pause'] === 30 && $r['zaehlt'] === 20 && $r['ergaenzt'] === 10 && $r['netto'] === 470, 'Pausen unter 15 Minuten zählen nicht als Ruhepause');
+$r = Zeiten::rechnen([$e('07:00', '17:10')], false, $jetzt);
+check($r['ergaenzt'] === 45 && $r['netto'] === 565 && $r['pflicht'] === 45, 'über 9 Stunden: 45 Minuten');
+$r = Zeiten::rechnen([$e('07:00', '16:10')], false, $jetzt);
+check($r['ergaenzt'] === 30 && $r['netto'] === 520, '9:10 ohne Pause: 8:40 mit 30 Minuten (keine 45 nötig)');
+$r = Zeiten::rechnen([$e('07:00', '17:00', [['12:00', '12:30']])], false, $jetzt);
+check($r['ergaenzt'] === 15 && $r['netto'] === 555, '9:30 mit 30 Minuten Pause: 15 ergänzt');
+$r = Zeiten::rechnen([$e('07:00', '12:00'), $e('14:00', '18:30')], false, $jetzt);
+check($r['netto'] === 570 && $r['ergaenzt'] === 0 && $r['anwesend'] === 570 && $r['von'] === $t('2026-12-01 07:00') && $r['bis'] === $t('2026-12-01 18:30'), 'Mittag zwischen zwei Anwesenheiten zählt als Pause');
+$r = Zeiten::rechnen([$e('06:00', '17:30', [['12:00', '12:45']])], false, $jetzt);
+check($r['netto'] === 645 && in_array(['err', 'über 10 Stunden'], $r['warn'], true), 'über 10 Stunden: rot');
+$r = Zeiten::rechnen([$e('08:00', '17:00', [['12:00', '12:30']])], false, $jetzt);
+check($r['netto'] === 510 && in_array(['opt', 'über 8 Stunden'], $r['warn'], true), 'über 8 Stunden: nur Hinweis');
+$r = Zeiten::rechnen([$e('08:00', '13:00')], true, $jetzt);
+check($r['ergaenzt'] === 30 && $r['netto'] === 270, 'unter 18: nach 4,5 Stunden 30 Minuten');
+$r = Zeiten::rechnen([$e('08:00', '17:30', [['12:00', '12:30']])], true, $jetzt);
+check($r['ergaenzt'] === 30 && $r['netto'] === 510 && in_array(['err', 'über 8 Stunden (unter 18)'], $r['warn'], true), 'unter 18: 60 Minuten und höchstens 8 Stunden');
+$r = Zeiten::rechnen([$e('08:00', '16:30', [], ['pause_frei' => 1])], false, $jetzt);
+check($r['netto'] === 510 && $r['ergaenzt'] === 0 && in_array(['warn', 'ohne Pflichtpause'], $r['warn'], true), '„nicht ergänzen“ der Leitung');
+$r = Zeiten::rechnen([$e('08:00', '')], false, $jetzt);
+check($r['vergessen'] && $r['netto'] === 0 && $r['warn'][0] === ['err', 'Abmeldung fehlt'] && $r['bis'] === 0, 'Abmeldung fehlt: zählt nicht');
+$r = Zeiten::rechnen([$e('08:00', '')], false, $t('2026-12-01 11:30'));
+check($r['laeuft'] && $r['netto'] === 210 && $r['bis'] === 0, 'laufender Tag zählt bis jetzt');
+$r = Zeiten::rechnen([$e('08:00', '12:00', [], ['geloescht' => 1]), $e('13:00', '15:00', [], ['geaendert' => 1])], false, $jetzt);
+check($r['netto'] === 120 && in_array(['opt', 'geändert'], $r['warn'], true), 'gestrichene Einträge zählen nicht, Geändertes ist markiert');
+
+// ---- Stempeln ----------------------------------------------------------------------------------------------------------
+Zeiten::$jetzt = $t('2026-12-01 07:58:40');
+check(Zeiten::stand($id)['stand'] === 'aus', 'anfangs nicht eingestempelt');
+check(fehler(fn() => Zeiten::stempeln($m, 'geht'), 'nicht eingestempelt') && fehler(fn() => Zeiten::stempeln($m, 'pause'), 'nicht eingestempelt') && fehler(fn() => Zeiten::stempeln($m, 'tanzen'), 'Unbekannte'), 'falsche Reihenfolge');
+check(fehler(fn() => Zeiten::stempeln($m, 'kommt', 'nachtrag'), 'Quelle'), 'Quelle geprüft');
+$s = Zeiten::stempeln($m, 'kommt', 'anmeldung');
+check($s['stand'] === 'an' && $s['seit'] === $t('2026-12-01 07:58') && $s['text'] === 'Kommen um 07:58 Uhr gestempelt.', 'Kommen auf volle Minute');
+check(fehler(fn() => Zeiten::stempeln($m, 'kommt'), 'schon eingestempelt'), 'kein zweites Kommen');
+Zeiten::$jetzt = $t('2026-12-01 12:00');
+check(Zeiten::stempeln($m, 'pause')['stand'] === 'pause' && fehler(fn() => Zeiten::stempeln($m, 'pause'), 'läuft schon'), 'Pause');
+Zeiten::$jetzt = $t('2026-12-01 12:30');
+check(Zeiten::stempeln($m, 'weiter')['stand'] === 'an' && fehler(fn() => Zeiten::stempeln($m, 'weiter'), 'keine Pause'), 'Pause beendet');
+Zeiten::$jetzt = $t('2026-12-01 16:28');
+$s = Zeiten::stempeln($m, 'geht');
+check($s['stand'] === 'aus' && $s['art'] === 'geht', 'Gehen');
+$tage = Zeiten::tage($m, '2026-12-01', '2026-12-01');
+check(count($tage) === 1 && $tage['2026-12-01']['netto'] === 480 && $tage['2026-12-01']['pause'] === 30 && $tage['2026-12-01']['ergaenzt'] === 0 && $tage['2026-12-01']['warn'] === [], 'Tag gerechnet: ' . json_encode($tage['2026-12-01']['warn']));
+$z = $tage['2026-12-01']['eintraege'][0];
+check($z['quelle'] === 'anmeldung' && $z['quelle_geht'] === 'klick' && $z['kommt_roh'] === $z['kommt'] && $z['geht_roh'] === $z['geht'], 'Quelle und Urfassung');
+
+// Umkleidezeit: Kommen zählt früher, Gehen später; der Augenblick des Stempelns bleibt
+check(fehler(fn() => Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_um_kommt' => '45']), 'Umkleidezeit'), 'Umkleidezeit höchstens 30 Minuten');
+Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_selbst' => '1', 'zeit_um_kommt' => '5', 'zeit_um_geht' => '4']);
+check(Zeiten::einstellung('zeit_fragen_an') === '0' && Zeiten::einstellung('zeit_um_kommt') === '5', 'Einstellungen gespeichert');
+Zeiten::$jetzt = $t('2026-12-02 07:30');   // 15 Stunden nach dem Gehen
+Zeiten::stempeln($m, 'kommt');
+Zeiten::$jetzt = $t('2026-12-02 13:00');
+Zeiten::stempeln($m, 'pause');
+Zeiten::stempeln($m, 'geht');   // Pause ohne Dauer fällt weg
+$tage = Zeiten::tage($m, '2026-12-02', '2026-12-02');
+$z = $tage['2026-12-02']['eintraege'][0];
+check($z['kommt'] === $t('2026-12-02 07:25') && $z['kommt_roh'] === $t('2026-12-02 07:30') && $z['um_kommt'] === 5 && $z['geht'] === $t('2026-12-02 13:04') && $z['geht_roh'] === $t('2026-12-02 13:00') && $z['um_geht'] === 4, 'Umkleidezeit');
+check($z['pausen'] === [] && $tage['2026-12-02']['netto'] === 339 && $tage['2026-12-02']['warn'] === [], 'leere Pause entfernt, 5:39 ohne Pflichtpause');
+// Wieder Kommen kurz nach dem Gehen: nicht vor das letzte Gehen zurückrechnen
+Zeiten::$jetzt = $t('2026-12-02 13:06');
+Zeiten::stempeln($m, 'kommt');
+$z = Zeiten::stand($id)['eintrag'];
+check($z['kommt'] === $t('2026-12-02 13:04') && $z['um_kommt'] === 2, 'Umkleidezeit überschneidet nicht');
+Zeiten::$jetzt = $t('2026-12-02 18:00');
+Zeiten::stempeln($m, 'geht');
+Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_selbst' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1']);
+
+// Ruhezeit unter 11 Stunden
+Zeiten::$jetzt = $t('2026-12-03 04:30');
+Zeiten::stempeln($m, 'kommt');
+Zeiten::$jetzt = $t('2026-12-03 08:00');
+Zeiten::stempeln($m, 'geht');
+$tage = Zeiten::tage($m, '2026-12-03', '2026-12-03');
+check($tage['2026-12-03']['warn'] === [['warn', 'Ruhezeit nur 10:26 Std.']], 'Ruhezeit: ' . json_encode($tage['2026-12-03']['warn'], JSON_UNESCAPED_UNICODE));
+
+// Abmeldung vergessen: nach 16 Stunden wieder „aus“, neues Kommen möglich
+Zeiten::$jetzt = $t('2026-12-04 08:00');
+Zeiten::stempeln($m, 'kommt');
+Zeiten::$jetzt = $t('2026-12-04 23:59');
+check(Zeiten::stand($id)['stand'] === 'an', 'läuft noch');
+Zeiten::$jetzt = $t('2026-12-07 07:45');
+$s = Zeiten::stand($id);
+check($s['stand'] === 'aus' && $s['vergessen'] && $s['vergessen']['tag'] === '2026-12-04', 'Abmeldung fehlt erkannt');
+$vergessen = (int)$s['vergessen']['id'];
+Zeiten::stempeln($m, 'kommt');
+check(Zeiten::stand($id)['stand'] === 'an', 'trotz vergessener Abmeldung wieder eingestempelt');
+
+// ---- Korrigieren: nur mit Grund, Urfassung bleibt, Protokoll --------------------------------------------------------------
+Zeiten::$jetzt = $t('2026-12-07 12:00');
+check(fehler(fn() => Zeiten::aendern($vergessen, ['kommt' => '08:00', 'geht' => '16:30'], $anna, false, $id), 'Grund'), 'ohne Grund keine Korrektur');
+check(fehler(fn() => Zeiten::aendern($vergessen, ['kommt' => '08:00', 'geht' => '', 'grund' => 'vergessen'], $anna, false, $id), 'Gehen'), 'Gehen nötig, wenn der Eintrag nicht mehr läuft');
+check(fehler(fn() => Zeiten::aendern($vergessen, ['kommt' => '8 Uhr', 'geht' => '16:30', 'grund' => 'vergessen'], $anna, false, $id), 'Uhrzeit'), 'Uhrzeit geprüft');
+check(fehler(fn() => Zeiten::aendern($vergessen, ['kommt' => '08:00', 'geht' => '16:30', 'pausen' => '17:00-17:30', 'grund' => 'vergessen'], $anna, false, $id), 'liegt nicht zwischen'), 'Pause außerhalb');
+check(fehler(fn() => Zeiten::aendern($vergessen, ['kommt' => '08:00', 'geht' => '16:30', 'pausen' => '12:00-12:30, 12:15-12:45', 'grund' => 'vergessen'], $anna, false, $id), 'überschneiden'), 'Pausen überschneiden sich');
+check(fehler(fn() => Zeiten::aendern($vergessen, ['kommt' => '08:00', 'geht' => '16:30', 'pausen' => 'mittags', 'grund' => 'vergessen'], $anna, false, $id), 'so eintragen'), 'Pausenformat');
+check(fehler(fn() => Zeiten::aendern($vergessen, ['kommt' => '08:00', 'geht' => '16:30', 'grund' => 'vergessen'], $anna, false, $jung), 'nicht ändern'), 'fremder Eintrag ohne Recht');
+check(Zeiten::aendern($vergessen, ['kommt' => '08:00', 'geht' => '16:30', 'pausen' => '12:00–12:30; 15.00 bis 15.15', 'grund' => 'Abmeldung vergessen', 'pause_frei' => '1'], $anna, false, $id) === $id, 'eigene Korrektur');
+$z = Zeiten::eintrag($vergessen);
+check($z['geht'] === $t('2026-12-04 16:30') && $z['geht_roh'] === 0 && $z['kommt_roh'] === $t('2026-12-04 08:00') && $z['geaendert'] === 1 && count($z['pausen']) === 2 && $z['pause_frei'] === 0, 'korrigiert; „nicht ergänzen“ nur für die Leitung');
+$a = Zeiten::aenderungen($id, '2026-12-01', '2026-12-31');
+check(count($a) === 1 && $a[0]['vorher'] === '08:00–offen' && $a[0]['nachher'] === '08:00–16:30, Pause 12:00–12:30, Pause 15:00–15:15' && $a[0]['grund'] === 'Abmeldung vergessen' && $a[0]['login'] === 'anna' && $a[0]['art'] === 'aendern', 'Protokoll: ' . json_encode($a, JSON_UNESCAPED_UNICODE));
+Zeiten::aendern($vergessen, ['kommt' => '08:00', 'geht' => '16:30', 'grund' => 'Notfall, durchgearbeitet', 'pause_frei' => '1'], $erika, true);
+check(Zeiten::eintrag($vergessen)['pause_frei'] === 1 && Zeiten::eintrag($vergessen)['pausen'] === [] && Zeiten::tage($m, '2026-12-04', '2026-12-04')['2026-12-04']['netto'] === 510, 'Leitung: ohne Pflichtpause');
+check(fehler(fn() => Zeiten::aendern($vergessen, ['kommt' => '22:00', 'geht' => '15:00', 'grund' => 'Test'], $erika, true), '16 Stunden'), 'zu lang');
+// Laufender Eintrag: Kommen korrigieren, Gehen bleibt offen
+$lauf = (int)Zeiten::stand($id)['eintrag']['id'];
+Zeiten::aendern($lauf, ['kommt' => '07:30', 'geht' => '', 'grund' => 'zu spät gestempelt'], $anna, false, $id);
+check(Zeiten::stand($id)['seit'] === $t('2026-12-07 07:30') && Zeiten::stand($id)['stand'] === 'an', 'laufender Eintrag korrigiert');
+check(fehler(fn() => Zeiten::aendern($lauf, ['kommt' => '13:00', 'geht' => '', 'grund' => 'Test'], $anna, false, $id), 'Zukunft'), 'nicht in die Zukunft');
+
+// Nachtragen und Streichen
+check(fehler(fn() => Zeiten::nachtragen($id, ['tag' => '2026-12-08', 'kommt' => '08:00', 'geht' => '12:00', 'grund' => 'Test'], $anna, false, $id), 'Zukunft'), 'kein Nachtrag für morgen');
+check(fehler(fn() => Zeiten::nachtragen($id, ['tag' => '2026-10-30', 'kommt' => '08:00', 'geht' => '12:00', 'grund' => 'Test'], $anna, false, $id), 'nichts nachtragen'), 'selbst nur laufender und voriger Monat');
+check(fehler(fn() => Zeiten::nachtragen($id, ['tag' => '2026-12-04', 'kommt' => '10:00', 'geht' => '12:00', 'grund' => 'Test'], $anna, false, $id), 'schon einen anderen Eintrag'), 'keine Überschneidung');
+$n = Zeiten::nachtragen($id, ['tag' => '2026-11-30', 'kommt' => '08:00', 'geht' => '12:00', 'grund' => 'Fortbildung außer Haus'], $anna, false, $id);
+check(Zeiten::eintrag($n)['quelle'] === 'nachtrag' && Zeiten::eintrag($n)['kommt_roh'] === 0 && Zeiten::tage($m, '2026-11-30', '2026-11-30')['2026-11-30']['warn'] === [['opt', 'nachgetragen']], 'Nachtrag markiert');
+Zeiten::nachtragen($id, ['tag' => '2026-10-30', 'kommt' => '22:00', 'geht' => '02:00', 'grund' => 'Bereitschaft'], $erika, true);
+$r = Zeiten::tage($m, '2026-10-30', '2026-10-31');
+check(count($r) === 1 && $r['2026-10-30']['netto'] === 240, 'über Mitternacht zählt zum Tag des Kommens');
+Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_selbst' => '0']);
+check(fehler(fn() => Zeiten::loeschen($n, 'doch nicht', $anna, false, $id), 'nicht löschen'), 'Selbstkorrektur ausgeschaltet');
+Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_selbst' => '1']);
+check(fehler(fn() => Zeiten::loeschen($n, '', $anna, false, $id), 'Grund'), 'Streichen nur mit Grund');
+Zeiten::loeschen($n, 'falscher Tag', $anna, false, $id);
+check(Zeiten::tage($m, '2026-11-30', '2026-11-30') === [] && Zeiten::eintrag($n)['geloescht'] === 1 && fehler(fn() => Zeiten::loeschen($n, 'nochmal', $erika, true), 'nicht mehr'), 'gestrichen, bleibt in der Datenbank');
+$a = Zeiten::aenderungen($id, '2026-11-30', '2026-11-30');
+check(count($a) === 2 && $a[0]['art'] === 'loeschen' && $a[0]['nachher'] === '' && $a[1]['art'] === 'nachtrag' && $a[1]['vorher'] === '', 'Nachtrag und Streichung im Protokoll');
+
+// ---- Woche: Ist und Soll aus dem Vertragsstand ----------------------------------------------------------------------------
+$w = Zeiten::woche($m, '2026-11-30');
+check($w['soll'] === 1800 && count($w['tage']) === 7 && $w['tage']['2026-11-30'] === null && $w['tage']['2026-12-01']['netto'] === 480 && $w['ist'] === 480 + (339 + 300 - 45) + 210 + 510 && !$w['ueber48'], 'Woche: ' . $w['ist']);
+Personal::vertragSpeichern($id, 0, ['ab' => '2026-12-07', 'stunden' => '20', 'tage' => '3', 'urlaub' => '18', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);
+check(Zeiten::woche($m, '2026-12-07')['soll'] === 1200 && Zeiten::woche($m, '2026-11-30')['soll'] === 1800, 'Soll folgt dem Vertragsstand');
+check(Zeiten::woche($b, '2026-11-30')['soll'] === 0, 'ohne Vertragsstand kein Soll');
+check(Zeiten::auffaellig(Zeiten::tage($m, '2026-12-01', '2026-12-31')) === 3, 'Auffällige Tage: ' . Zeiten::auffaellig(Zeiten::tage($m, '2026-12-01', '2026-12-31')));
+
+// ---- Chip ---------------------------------------------------------------------------------------------------------------
+check(fehler(fn() => Zeiten::chipSetzen($id, 'ab', $erika), '4 bis 64') && fehler(fn() => Zeiten::chipSetzen($id, '<script>', $erika), '4 bis 64'), 'Chip-Nummer geprüft');
+Zeiten::chipSetzen($id, '00 04711 ab', $erika);
+$chip = (string)Speicher::pdo()->query('SELECT chip FROM mitarbeiter WHERE id = ' . $id)->fetchColumn();
+check(strlen($chip) === 64 && !str_contains($chip, '4711'), 'nur der Prüfwert wird gespeichert');
+check(fehler(fn() => Zeiten::chipSetzen($jung, '0004711AB', $erika), 'anderen Akte'), 'Chip nur einmal');
+check(fehler(fn() => Zeiten::chip('9999999'), 'nicht erkannt') && fehler(fn() => Zeiten::chip(''), 'nicht erkannt'), 'fremder Chip');
+Zeiten::$jetzt = $t('2026-12-07 12:10');
+$s = Zeiten::chip('0004711ab');
+check($s['art'] === 'geht' && $s['name'] === 'Anna' && $s['stand'] === 'aus' && Zeiten::eintrag($lauf)['quelle_geht'] === 'chip', 'Chip: Gehen');
+Zeiten::$jetzt = $t('2026-12-07 14:00');
+check(Zeiten::chip('0004711AB')['art'] === 'kommt', 'Chip: Kommen');
+Zeiten::stempeln($m, 'pause');
+Zeiten::$jetzt = $t('2026-12-07 14:20');
+check(Zeiten::chip('0004711AB')['art'] === 'weiter', 'Chip: Pause beenden');
+Zeiten::$jetzt = $t('2026-12-07 17:00');
+Zeiten::stempeln($m, 'geht');
+Zeiten::chipSetzen($id, '', $erika);
+check(fehler(fn() => Zeiten::chip('0004711AB'), 'nicht erkannt'), 'Chip entfernt');
+
+// Teilnahme und Hauptschalter
+Zeiten::teilnahme($jung, false, $erika);
+check(fehler(fn() => Zeiten::stempeln(Personal::mitarbeiter($jung), 'kommt'), 'keine Zeiterfassung'), 'ohne Teilnahme kein Stempeln');
+Zeiten::einstellungenSpeichern([]);
+check(!Zeiten::an() && fehler(fn() => Zeiten::stempeln($m, 'kommt'), 'ausgeschaltet'), 'Zeiterfassung ausgeschaltet');
+Zeiten::einstellungenSpeichern(['zeit_an' => '1']);
+
+// ---- Auswertung als CSV ---------------------------------------------------------------------------------------------------
+$csv = Zeiten::csv('2026-12');
+check(str_starts_with($csv, "\xEF\xBB\xBF\"Personalnummer\";\"Name\";\"Datum\"") && str_contains($csv, '"7";"Anna Muster";"01.12.2026";"Di";"07:58";"16:28";"30";"0";"8:00";"8,00";""')
+    && str_contains($csv, '"04.12.2026";"Fr";"08:00";"16:30";"0";"0";"8:30";"8,50";"ohne Pflichtpause, über 8 Stunden, geändert"') && str_contains($csv, '"Summe Dezember 2026"') && !str_contains($csv, 'Ben'), 'CSV: ' . $csv);
+check(substr_count(Zeiten::csv('2026-12', $jung), "\r\n") === 1, 'CSV nur für eine Akte');
+Speicher::pdo()->exec("UPDATE mitarbeiter SET personalnr = '=1+1' WHERE id = $id");
+check(str_contains(Zeiten::csv('2026-12', $id), "\"'=1+1\";"), 'keine Formeln in der CSV');
+echo "ok\n";

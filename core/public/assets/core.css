@@ -798,6 +798,8 @@ a.card.pk.gew { border-color: var(--teal); box-shadow: 0 0 0 2px var(--teal) ins
   background: #fdf0cf; border: 1px solid #ecd28a; color: #5b4300; border-radius: 12px; padding: 10px 14px; box-shadow: 0 8px 28px rgba(20, 50, 45, .18); }
 .sitzung-leiste .sl-text { flex: 1; }
 .sitzung-leiste button { margin: 0; flex: none; }
+.stempel-leiste { top: 64px; flex-wrap: wrap; }   /* Nachfrage der Zeiterfassung; unter der Sitzungswarnung, falls beide stehen */
+@media (max-width: 760px) { .stempel-leiste { top: auto; bottom: calc(132px + env(safe-area-inset-bottom)); } }
 @media print { .sitzung-leiste { display: none; } }
 /* Startseite „Team heute“ (Entwurf C mit den Balken aus A, 28.11.2026): Kacheln der Module, Einzelheiten klappen darunter auf. */
 #team-heute { margin-bottom: 14px; }
