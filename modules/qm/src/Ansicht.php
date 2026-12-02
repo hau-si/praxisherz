@@ -64,6 +64,9 @@ final class Ansicht {
     }
 
     /** Seitenkopf mit Unterseiten. */
+    /** Gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3). */
+    private static function sym(string $name): string { qm_modul(); return \KienzleModul::symbol($name); }
+
     private static function seitenkopf(string $route, string $eyebrow, string $titel, string $extra = ''): string {
         $link = static fn(string $ziel, string $text, string $r, string $klasse = 'secondary'): string => '<a class="button ' . ($route === $r ? 'primary' : $klasse) . '" href="' . qm_h(self::u($ziel)) . '"' . ($route === $r ? ' aria-current="page"' : '') . '>' . qm_h($text) . '</a>';
         $o = '<header class="qm-kopf"><div><p class="eyebrow">' . $eyebrow . '</p><h1>' . qm_h($titel) . '</h1>' . $extra . '</div><nav class="qm-werkzeuge" aria-label="Qualitätsmanagement">'
@@ -383,9 +386,9 @@ final class Ansicht {
             . '<button type="button" data-befehl="bold" title="Fett (Strg+B)"><strong>F</strong></button><button type="button" data-befehl="italic" title="Kursiv (Strg+I)"><em>K</em></button>'
             . '<button type="button" data-befehl="underline" title="Unterstrichen (Strg+U)"><u>U</u></button><button type="button" data-befehl="strikeThrough" title="Durchgestrichen"><s>S</s></button><span class="qm-trenner"></span>'
             . '<button type="button" data-befehl="insertUnorderedList" title="Aufzählung">• Liste</button><button type="button" data-befehl="insertOrderedList" title="Nummerierung">1. Liste</button>'
-            . '<button type="button" data-befehl="checkliste" title="Checkliste"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><path d="M14 7h6M4 17l2 2 4-4M14 17h6"/></svg>Checkliste</button><button type="button" data-befehl="tabelle" title="Tabelle einfügen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></svg>Tabelle</button>'
+            . '<button type="button" data-befehl="checkliste" title="Checkliste">' . self::sym('checkliste') . 'Checkliste</button><button type="button" data-befehl="tabelle" title="Tabelle einfügen">' . self::sym('tabelle') . 'Tabelle</button>'
             . '<button type="button" data-befehl="zeile" title="Tabellenzeile unter der aktuellen einfügen">+ Zeile</button><button type="button" data-befehl="spalte" title="Spalte rechts einfügen">+ Spalte</button>'
-            . '<button type="button" data-befehl="bild" title="Bild einfügen (oder einfügen/ziehen)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg>Bild</button><button type="button" data-befehl="link" title="Link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1"/><path d="M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1"/></svg>Link</button>'
+            . '<button type="button" data-befehl="bild" title="Bild einfügen (oder einfügen/ziehen)">' . self::sym('bild') . 'Bild</button><button type="button" data-befehl="link" title="Link">' . self::sym('link') . 'Link</button>'
             . '<button type="button" data-befehl="removeFormat" title="Formatierung entfernen">Format löschen</button><span class="qm-trenner"></span>'
             . '<button type="button" data-befehl="undo" title="Rückgängig (Strg+Z)">↶</button><button type="button" data-befehl="redo" title="Wiederholen">↷</button>'
             . '<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden id="qm-bilddatei"></div>'

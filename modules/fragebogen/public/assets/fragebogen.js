@@ -67,7 +67,7 @@
       c.closest('label').hidden = gleich;
     });
     var quelle = document.querySelector('[data-fb-quelle]');
-    if (quelle) quelle.textContent = p ? '(aus T2med)' : '(von Hand – oder in T2med beim Patienten „Fragebogen“ klicken)';
+    if (quelle) { quelle.textContent = p ? '' : '(von Hand – oder in T2med beim Patienten „Fragebogen“ klicken)'; if (p && window.Praxisherz && window.Praxisherz.t2medMarke) quelle.appendChild(window.Praxisherz.t2medMarke()); else if (p) quelle.textContent = '(aus T2med)'; }
     document.querySelectorAll('[data-fb-ablegen]').forEach(function (k) {
       if (k.hasAttribute('data-gesperrt')) return;
       var ok = passt(k, p);
@@ -152,10 +152,10 @@
     var neueId = function () { return 'b' + Math.random().toString(36).slice(2, 9).replace(/[^a-z0-9]/g, '0'); };
     var feld = function (beschr, eingabe, breit) { var l = el('label', breit ? 'breit' : ''); l.appendChild(document.createTextNode(beschr)); l.appendChild(eingabe); return l; };
     var input = function (wert, laenge, typ) { var i = el('input'); i.type = typ || 'text'; if (laenge) i.maxLength = laenge; i.value = wert === undefined || wert === null ? '' : String(wert); return i; };
-    var ib = function (pfad, titel, klasse) {
+    var ib = function (name, titel, klasse) {
       var b = el('button', 'ib' + (klasse ? ' ' + klasse : ''));
       b.type = 'button'; b.title = titel; b.setAttribute('aria-label', titel);
-      b.innerHTML = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + pfad + '"/></svg>';
+      b.appendChild(window.Praxisherz.symbol(name));   // gemeinsame Symbole der Basis (core.js)
       return b;
     };
 
@@ -205,13 +205,13 @@
         frage.addEventListener('input', function () { b.frage = frage.value; });
         kopf.appendChild(typ);
         kopf.appendChild(frage);
-        var hoch = ib('M12 19V5M5 12l7-7 7 7', 'Nach oben');
+        var hoch = ib('hoch', 'Nach oben');
         hoch.disabled = i === 0;
         hoch.addEventListener('click', function () { bausteine.splice(i - 1, 0, bausteine.splice(i, 1)[0]); zeichnen(); });
-        var runter = ib('M12 5v14M5 12l7 7 7-7', 'Nach unten');
+        var runter = ib('runter', 'Nach unten');
         runter.disabled = i === bausteine.length - 1;
         runter.addEventListener('click', function () { bausteine.splice(i + 1, 0, bausteine.splice(i, 1)[0]); zeichnen(); });
-        var weg = ib('M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3', 'Baustein entfernen (zweimal klicken)', 'rot');
+        var weg = ib('loeschen', 'Baustein entfernen (zweimal klicken)', 'rot');
         weg.addEventListener('click', function () {
           if (!weg.classList.contains('sicher')) { weg.classList.add('sicher'); weg.title = 'Wirklich entfernen? Noch einmal klicken.'; weg.setAttribute('aria-label', weg.title); return; }
           bausteine.splice(i, 1); zeichnen();

@@ -140,12 +140,13 @@ final class ZeitenSeite {
         foreach ($e['vertretung'] as $v) foreach ($v['praxen'] as $pid) $zeilen[] = [$v['von'], $v['bis'], $pid];
         $zeilen[] = ['', '', ''];
         if (count($zeilen) === 1) $zeilen[] = ['', '', ''];   // neu: zwei leere Zeilen, sonst eine
-        $vt = '<div class="zt-vt">';
+        $vt = '<div class="zt-vt" data-zt-vt>';
         foreach ($zeilen as $i => [$a, $b, $pid]) {
             $vt .= '<div class="zt-vzeile"><label class="zt-vp">Vertretungspraxis ' . ($i + 1) . $this->praxisAuswahl('v_praxis[]', $pid) . '</label>'
                 . '<label>von<input type="date" name="v_von[]" value="' . V::h($a) . '"></label><label>bis<input type="date" name="v_bis[]" value="' . V::h($b) . '"></label></div>';
         }
-        $vt .= '</div><p class="muted small">Von/Bis leer = ganzer Zeitraum. Für verschiedene Vertretungen je Tag einfach mehrere Zeilen ausfüllen; nach dem Speichern kommt eine neue leere Zeile dazu. '
+        $vt .= '</div><p><button type="button" class="button secondary small mit-icon" data-zt-plus>' . V::icon('st:plus') . 'Weitere Vertretungspraxis</button></p>'
+            . '<p class="muted small">Von und Bis sind mit dem ganzen Zeitraum vorbelegt. Vertritt eine Praxis nur an einzelnen Tagen, die Daten in ihrer Zeile ändern. '
             . (count($praxen) ? '' : '<strong>Noch keine Vertretungspraxis angelegt.</strong> ') . '<a href="' . self::PFAD . '?ansicht=praxen">Liste der Vertretungspraxen</a></p>';
         $hp = isset($this->nutzer['homepage']); $tel = isset($this->nutzer['telefon']);
         $wo = '<h3>Wo erscheint es?</h3>'

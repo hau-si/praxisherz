@@ -28,26 +28,8 @@ final class Ansicht {
     /** Pfad → [Knopftext, Seitentitel, Symbol, nötiges Recht]; „Listen“ (Pflege) steht zuletzt. */
     public const SEITEN = ['/' => ['Start', 'Meine Aufgaben', 'haus', 'abhaken'], '/team' => ['Team', 'Team', 'team', 'abhaken'], '/geraete' => ['Gerätebuch', 'Gerätebuch', 'geraet', 'abhaken'],
         '/bestellung' => ['Bestellung', 'Bestellung', 'wagen', 'abhaken'], '/verlauf' => ['Verlauf', 'Verlauf', 'uhr', 'abhaken'], '/listen' => ['Listen', 'Listen', 'liste', 'listen']];
-    private const SYMBOLE = [
-        'haus' => '<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>',
-        'team' => '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2"/><path d="M17 14c2 0 4 1 4 4"/>',
-        'geraet' => '<path d="M14.5 6.5a4 4 0 005 5L11 20a2.1 2.1 0 01-3-3z"/><path d="M14.5 6.5L17 4"/>',
-        'uhr' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-        'liste' => '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
-        'muell' => '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>',
-        'pdf' => '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 13h6M9 17h6"/>',
-        'qr' => '<rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18h2"/>',
-        'notiz' => '<path d="M4 5h16v11H9l-5 4z"/>',
-        'haken' => '<path d="M5 12l5 5 9-10"/>',
-        'wagen' => '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 12.2a1.5 1.5 0 001.5 1.2h8.8a1.5 1.5 0 001.5-1.1L21 8H6"/>',
-        'plus' => '<path d="M12 5v14M5 12h14"/>',
-        'minus' => '<path d="M5 12h14"/>',
-        'drucker' => '<path d="M7 9V3h10v6M7 18H4v-8h16v8h-3"/><path d="M7 14h10v7H7z"/>',
-        'kopie' => '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 011-1h10"/>',
-        'mail' => '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
-        'zurueck' => '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/>',
-        'stift' => '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
-    ];
+    /** Eigene Namen → gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3); gleiche Bedeutung = gleiches Symbol in allen Modulen. */
+    private const SYMBOLE = ['haus' => 'start', 'team' => 'team', 'geraet' => 'geraet', 'uhr' => 'uhr', 'liste' => 'liste', 'muell' => 'loeschen', 'pdf' => 'pdf', 'qr' => 'qr', 'notiz' => 'notiz', 'haken' => 'haken', 'wagen' => 'warenkorb', 'plus' => 'plus', 'minus' => 'minus', 'drucker' => 'drucken', 'kopie' => 'kopieren', 'mail' => 'mail', 'zurueck' => 'rueckgaengig', 'stift' => 'bearbeiten'];
 
     /** @var array{abhaken:bool,listen:bool,geraete:bool} */
     public static array $r = ['abhaken' => true, 'listen' => false, 'geraete' => false, 'bestellen' => false];
@@ -74,7 +56,8 @@ final class Ansicht {
     }
 
     private static function ico(string $name): string {
-        return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . self::SYMBOLE[$name] . '</svg>';
+        tk_modul();
+        return \KienzleModul::symbol(self::SYMBOLE[$name] ?? $name);
     }
 
     private static function csrfFeld(): string { return '<input type="hidden" name="kienzle-csrf" value="' . tk_h(self::$csrf) . '">'; }
@@ -138,7 +121,7 @@ final class Ansicht {
         else {
             $o .= self::form($e ? 'zurueck' : 'abhaken', ['aufgabe' => $id], 'tk-haken', $zurueck . '#a' . $id)
                 . '<button class="tk-box' . ($e ? ' an' : '') . '" aria-pressed="' . ($e ? 'true' : 'false') . '" title="' . ($e ? 'Haken zurücknehmen' : 'Abhaken') . '" aria-label="' . tk_h(($e ? 'Haken zurücknehmen: ' : 'Abhaken: ') . $a['titel']) . '">'
-                . ($e ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>' : '') . '</button></form>';
+                . ($e ? self::ico('haken') : '') . '</button></form>';
         }
         $o .= '<span class="tk-text"><strong>' . tk_h((string)$a['titel']) . '</strong><small>' . tk_h(implode(' · ', $klein))
             . ((int)$a['qm_dok'] > 0 ? ' · <a href="/qm/dokument/' . (int)$a['qm_dok'] . '">QM-Dokument</a>' : '') . '</small>'

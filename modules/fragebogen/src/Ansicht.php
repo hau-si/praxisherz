@@ -18,28 +18,8 @@ final class Ansicht {
     ];
     /** Pfad → [Knopftext, Symbol, Recht]; Einstellungen zuletzt. */
     public const SEITEN = ['/' => ['Start', 'liste', 'start'], '/vorlagen' => ['Vorlagen', 'dok', 'vorlagen'], '/einstellungen' => ['Einstellungen', 'zahn', 'admin']];
-    private const SYMBOLE = [
-        'liste' => '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
-        'dok' => '<path d="M6 2h9l4 4v16H6zM9 10h7M9 14h7M9 18h4"/>',
-        'zahn' => '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-2.8 1.2V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-2.8-1.2l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00-1.2-2.8H3a2 2 0 110-4h.1a1.7 1.7 0 001.2-2.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 002.8-1.2V3a2 2 0 114 0v.1a1.7 1.7 0 002.8 1.2l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 001.2 2.8H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
-        'dreh' => '<path d="M21 12a9 9 0 01-15.5 6.2M3 12A9 9 0 0118.5 5.8"/><path d="M18 2v4h-4M6 22v-4h4"/>',
-        'druck' => '<path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M6 14h12v7H6z"/>',
-        'sms' => '<path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>',
-        'mail' => '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
-        'auge' => '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
-        'hoch' => '<path d="M12 19V5M5 12l7-7 7 7"/>',
-        'muell' => '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>',
-        'plus' => '<path d="M12 5v14M5 12h14"/>',
-        'stift' => '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
-        'haken' => '<path d="M5 12l5 5 9-10"/>',
-        'zurueck' => '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/>',
-        'export' => '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
-        'sprache' => '<path d="M4 5h9M8.5 3v2M6 5c0 4 3 7 6 8M11 5c0 3-3 6-6 8"/><path d="M13 21l4-9 4 9M14.5 18h5"/>',
-        'import' => '<path d="M12 21V9M7 14l5-5 5 5M5 3h14"/>',
-        'archiv' => '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 13h4"/>',
-        'pad' => '<rect x="3" y="5" width="18" height="13" rx="2"/><path d="M7 14c2-3 3 1 5-1s2-2 5 0M9 21h6"/>',
-        'bild' => '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3"/>',
-    ];
+    /** Eigene Namen → gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3); gleiche Bedeutung = gleiches Symbol in allen Modulen. */
+    private const SYMBOLE = ['liste' => 'liste', 'dok' => 'pdf', 'zahn' => 'einstellungen', 'dreh' => 'aktualisieren', 'druck' => 'drucken', 'sms' => 'sms', 'mail' => 'mail', 'auge' => 'ansehen', 'hoch' => 'hoch', 'muell' => 'loeschen', 'plus' => 'plus', 'stift' => 'bearbeiten', 'haken' => 'haken', 'zurueck' => 'rueckgaengig', 'export' => 'herunter', 'sprache' => 'sprache', 'import' => 'export', 'archiv' => 'archiv', 'pad' => 'pad', 'bild' => 'qr'];
 
     public static string $csrf = '';
     /** @var array{start:bool,einladen:bool,lesen:bool,loeschen:bool,vorlagen:bool,admin:bool} */
@@ -60,7 +40,8 @@ final class Ansicht {
     }
 
     public static function ico(string $name): string {
-        return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . self::SYMBOLE[$name] . '</svg>';
+        fb_modul();
+        return \KienzleModul::symbol(self::SYMBOLE[$name] ?? $name);
     }
     private static function u(string $pfad, array $q = []): string {
         $q = array_filter($q, fn($w) => $w !== '' && $w !== null);
@@ -118,7 +99,7 @@ final class Ansicht {
         };
         $wert = $e['punkte'] !== null ? (int)$e['punkte'] . ' Pkt.' : '';
         return '<div class="vg-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" data-suche="' . fb_h(mb_strtolower($e['name'] . ' ' . $e['titel'])) . '" data-bogen="' . fb_h($e['titel']) . '">'
-            . '<a class="vg-zeile-kopf" href="' . fb_h(self::u('/', ['reiter' => $reiter, 'id' => $e['id']])) . '"' . ($aktiv ? ' aria-current="true"' : '') . '><span><strong>' . fb_h($e['name']) . '</strong><small>' . fb_h($e['titel']) . '</small></span>'
+            . '<a class="vg-zeile-kopf" href="' . fb_h(self::u('/', ['reiter' => $reiter, 'id' => $e['id']])) . '"' . ($aktiv ? ' aria-current="true"' : '') . '><span><strong>' . fb_h($e['name']) . '</strong><small>' . fb_h($e['titel']) . '</small>' . (($e['pid'] ?? '') !== '' ? ' ' . \KienzleModul::t2medMarke() : '') . '</span>'
             . ($wert !== '' ? '<span class="vg-wert">' . fb_h($wert) . '</span>' : '') . '</a><div class="vg-fuss"><small>' . fb_h($zeit) . '</small><div class="vg-marken">' . $marken . '</div></div>'
             . self::zeilenKnoepfe($e, $reiter) . '</div>';
     }

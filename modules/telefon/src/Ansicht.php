@@ -44,36 +44,18 @@ final class Ansicht {
     /** Recht „status“ (oder Einstellungen/Admin): Reiter „Zustand der Anlage“. */
     public static bool $anlage = false;
 
-    private const SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
+    /** Gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3): gleiche Bedeutung = gleiches Symbol in allen Modulen. */
+    private static function sym(string $name): string { tf_modul(); return \KienzleModul::symbol($name); }
 
-    /** Symbole der Unterseiten (Liniensymbole wie in Kasse, Signatur und Fax, docs/MODUL-GESTALTUNG.md). */
+    /** Symbole der Unterseiten und Knöpfe: eigener Name → Name in der gemeinsamen Tabelle. */
     public static function symbol(string $route): string {
-        return self::SVG . match ($route) {
-            '/' => '<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>',
-            '/anrufe' => '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>',
-            '/vorgaenge', 'liste' => '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
-            '/anlage' => '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
-            'dreh' => '<path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/>',
-            'haken' => '<path d="M5 12l5 5L20 7"/>',
-            'person' => '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
-            'arzt' => '<path d="M6 3v6a4 4 0 0 0 8 0V3M10 13v3a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="12" r="2"/>',
-            'zurueck' => '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
-            'flagge' => '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
-            'oeffnen' => '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>',
-            '/rufgruppen' => '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
-            '/sprachmenue' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5"/>',
-            '/statistik' => '<path d="M18 20V10M12 20V4M6 20v-6"/>',
-            '/einstellungen' => '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
-            default => '',
-        } . '</svg>';
+        return self::sym(['/' => 'start', '/anrufe' => 'telefon', 'liste' => 'liste', '/anlage' => 'bildschirm', 'dreh' => 'aktualisieren', 'haken' => 'haken', 'person' => 'person', 'arzt' => 'arzt', 'zurueck' => 'rueckgaengig', 'flagge' => 'flagge',
+            'oeffnen' => 'verlauf', '/rufgruppen' => 'team', '/sprachmenue' => 'notiz', '/statistik' => 'statistik', '/einstellungen' => 'einstellungen'][$route] ?? '');
     }
-
-    private const MUELL = '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>';
-    private const STIFT = '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>';
 
     /** Runder Löschknopf (docs/MODUL-GESTALTUNG.md, Knöpfe A): fragt beim ersten Klick an der Stelle nach (core.js, data-loeschen). */
     private static function loeschKnopf(string $titel, string $frage = 'Wirklich löschen?'): string {
-        return '<button class="ib rot" type="submit" title="' . tf_h($titel) . '" aria-label="' . tf_h($titel) . '" data-loeschen="' . tf_h($frage) . '">' . self::SVG . self::MUELL . '</svg></button>';
+        return '<button class="ib rot" type="submit" title="' . tf_h($titel) . '" aria-label="' . tf_h($titel) . '" data-loeschen="' . tf_h($frage) . '">' . self::sym('loeschen') . '</button>';
     }
 
     /** Darf der Benutzer die Unterseite sehen (Knopf im Seitenkopf bzw. Reiter unter „Einstellungen“)? */
@@ -594,7 +576,7 @@ final class Ansicht {
             $n = (int)($anzahl[$k] ?? 0);
             // Papierkorb nur als Symbol, damit die Reiter in die Spalte passen.
             $o .= '<a class="vg-tab' . ($bereich === $k ? ' on' : '') . '" href="' . $b . '/?bereich=' . $k . '"' . ($bereich === $k ? ' aria-current="page"' : '')
-                . ($k === 'papierkorb' ? ' title="Papierkorb" aria-label="Papierkorb">' . self::SVG . self::MUELL . '</svg>' : '>' . $h($titel))
+                . ($k === 'papierkorb' ? ' title="Papierkorb" aria-label="Papierkorb">' . self::sym('loeschen') . '' : '>' . $h($titel))
                 . ($n > 0 || in_array($k, ['neu', 'bearbeitung'], true) ? '<span class="n">' . $n . '</span>' : '') . '</a>';
         }
         $o .= '</nav><input type="search" id="tf-filter" placeholder="Name oder Nummer suchen" aria-label="Anliegen durchsuchen" value="' . $h((string)($c['suche'] ?? '')) . '">';
@@ -771,7 +753,7 @@ final class Ansicht {
                 . 'Bitte die richtige Akte öffnen und in T2med erneut „Akteneintrag aus Telefon“ klicken.</p>'
                 . $formular('akte-vergessen', '<button type="submit" class="link">Patienten aus T2med vergessen</button>', 'tf-inline') . '</details>';
         }
-        return $o . '<p>' . self::tag('ok', 'passt') . ' In T2med geöffnet: <b>' . $h($wer) . '</b></p>'
+        return $o . '<p>' . \KienzleModul::t2medMarke('In T2med geöffnet') . ' ' . self::tag('ok', 'passt') . ' <b>' . $h($wer) . '</b></p>'
             . $formular('vorgang-akte', '<label>Eintrag<textarea name="text" rows="3" maxlength="2000" required>' . $h(Akte::text($v)) . '</textarea></label>'
                 . '<button class="primary" type="submit">In die Akte schreiben</button>', 'tf-form tf-breit') . '</details>';
     }
@@ -1009,7 +991,7 @@ final class Ansicht {
             foreach ($cfg['leitungen'] as $l) {
                 $z = self::zweckeVon($cfg, $l['id']);
                 $liste .= '<div class="tf-zeile"><div><strong>' . $h($l['name'] ?: $l['id']) . '</strong><div class="muted">' . $h(Anlage::ANBIETER[$l['anbieter']] ?? $l['anbieter'])
-                    . ' · ' . $h($l['benutzer']) . ($z ? ' · ' . $h(implode(', ', $z)) : '') . '</div></div><div class="tf-knoepfe"><a class="ib" href="' . $h(tf_basis()) . '/einstellungen?leitung=' . $h($l['id']) . '#leitungen" title="Bearbeiten" aria-label="Leitung bearbeiten">' . self::SVG . self::STIFT . '</svg></a>'
+                    . ' · ' . $h($l['benutzer']) . ($z ? ' · ' . $h(implode(', ', $z)) : '') . '</div></div><div class="tf-knoepfe"><a class="ib" href="' . $h(tf_basis()) . '/einstellungen?leitung=' . $h($l['id']) . '#leitungen" title="Bearbeiten" aria-label="Leitung bearbeiten">' . self::sym('bearbeiten') . '</a>'
                     . '<form method="post"><input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="leitung-loeschen"><input type="hidden" name="id" value="' . $h($l['id']) . '">' . self::loeschKnopf('Leitung löschen', 'Leitung „' . ($l['name'] ?: $l['id']) . '“ löschen?') . '</form></div></div>';
             }
             $e = ['id' => '', 'name' => '', 'anbieter' => '1und1', 'benutzer' => '', 'domain' => '', 'nummer' => '', 'proxy' => '', 'identify' => '', 'client_uri' => '', 'from_user' => '', 'ablauf' => ''];

@@ -20,6 +20,21 @@ final class KienzleModul {
         $this->server = $server ?: $_SERVER;
     }
 
+    /**
+     * Gemeinsames Symbol der Basis als SVG (core_api 3, Basis ab 0.22.0-beta.114), z. B. KienzleModul::symbol('loeschen').
+     * Namen und Übersicht: core/php/Symbole.php und docs/MODUL-GESTALTUNG.md. Module führen keine eigenen Symboltabellen.
+     */
+    public static function symbol(string $name, string $klasse = 'ico'): string {
+        if (!class_exists('Kienzle\\Core\\Symbole', false)) require_once dirname(__DIR__) . '/Symbole.php';
+        return \Kienzle\Core\Symbole::svg($name, $klasse);
+    }
+
+    /** Einheitliche Marke „T2med“ mit rotem Herz für Patienten, die per FHIR aus T2med übergeben wurden (in allen Modulen gleich). */
+    public static function t2medMarke(string $titel = 'Patient aus T2med übergeben'): string {
+        if (!class_exists('Kienzle\\Core\\Symbole', false)) require_once dirname(__DIR__) . '/Symbole.php';
+        return \Kienzle\Core\Symbole::t2medMarke($titel);
+    }
+
     /** Angemeldeter Benutzer (von der Basis über nginx weitergereicht; nie aus Kopfzeilen des Browsers). */
     public function benutzer(): string { return (string)($this->server['KIENZLE_BENUTZER'] ?? ''); }
     public function name(): string { return rawurldecode((string)($this->server['KIENZLE_NAME'] ?? '')); }
@@ -71,6 +86,7 @@ final class KienzleModul {
     public function rahmen(string $titel, string $inhalt, array $extra = []): string {
         $file = dirname(__DIR__) . '/View.php';
         if (!is_file($file)) return $inhalt;
+        require_once dirname(__DIR__) . '/Symbole.php';   // die Symbole des Rahmens (View::icon) stehen in der gemeinsamen Tabelle
         require_once $file;
         $m = $this->menue();
         $nav = ['apps' => $m['apps'], 'appmeta' => array_map(fn($id) => ['id' => $id, 'todo' => false], $m['ids']), 'settings' => [], 'login' => $m['login'], 'admin' => $m['admin'],

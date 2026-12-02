@@ -20,27 +20,17 @@ final class Ansicht {
 
     private static function csrf(string $csrf): string { return '<input type="hidden" name="kienzle-csrf" value="' . fx_h($csrf) . '">'; }
 
-    private const SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
-    private const MUELL = '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>';
-    private const AUGE = '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
-    private const STIFT = '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>';
+    /** Gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3): gleiche Bedeutung = gleiches Symbol in allen Modulen. */
+    private static function sym(string $name): string { fx_modul(); return \KienzleModul::symbol($name); }
 
     /** Runder Löschknopf (docs/MODUL-GESTALTUNG.md, Knöpfe A): fragt beim ersten Klick an der Stelle nach (core.js, data-loeschen). */
     private static function loeschKnopf(string $titel, string $frage = 'Wirklich löschen?'): string {
-        return '<button class="ib rot" type="submit" title="' . fx_h($titel) . '" aria-label="' . fx_h($titel) . '" data-loeschen="' . fx_h($frage) . '">' . self::SVG . self::MUELL . '</svg></button>';
+        return '<button class="ib rot" type="submit" title="' . fx_h($titel) . '" aria-label="' . fx_h($titel) . '" data-loeschen="' . fx_h($frage) . '">' . self::sym('loeschen') . '</button>';
     }
 
     /** Symbole der Menüpunkte (dieselbe Strichstärke und Größe wie in den Modulen Signatur und Kasse). */
     public static function symbol(string $route): string {
-        return self::SVG . match ($route) {
-            '/' => '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>',
-            '/eingang' => '<path d="M22 12h-6l-2 3h-4l-2-3H2M5.5 5.1L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z"/>',
-            '/protokoll' => '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
-            '/fehler' => '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>',
-            '/telefonbuch' => '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14zM20 17v4H6.5A2.5 2.5 0 0 1 4 18.5"/>',
-            '/einstellungen' => '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
-            default => '',
-        } . '</svg>';
+        return self::sym(['/' => 'senden', '/eingang' => 'eingang', '/protokoll' => 'liste', '/fehler' => 'warnung', '/telefonbuch' => 'adressbuch', '/einstellungen' => 'einstellungen'][$route] ?? '');
     }
 
     /** Seitenkopf mit Unterseiten und Symbolen; Zähler für ungelesene Faxe und Fehlerberichte. */
@@ -150,11 +140,11 @@ final class Ansicht {
         // Empfänger
         $chips = '';
         $favoriten = array_values(array_filter($d['kontakte'], fn($k) => !empty($k['favorit'])));
-        foreach ($favoriten as $k) $chips .= '<button type="button" class="fx-chip fx-fav" data-wahl data-kontakt="' . (int)$k['id'] . '" data-name="' . fx_h($k['name']) . '" data-nummer="' . fx_h(Fax::anzeige($k['nummer'])) . '" title="' . fx_h(Fax::anzeige($k['nummer'])) . '">★ ' . fx_h($k['name']) . '</button>';
+        foreach ($favoriten as $k) $chips .= '<button type="button" class="fx-chip fx-fav" data-wahl data-kontakt="' . (int)$k['id'] . '" data-name="' . fx_h($k['name']) . '" data-nummer="' . fx_h(Fax::anzeige($k['nummer'])) . '" title="' . fx_h(Fax::anzeige($k['nummer'])) . '">' . self::sym('stern-voll') . ' ' . fx_h($k['name']) . '</button>';
         $favNummern = array_column($favoriten, 'nummer');
         $zuletzt = '';
         foreach (array_slice(array_filter($d['zuletzt'], fn($z) => !in_array($z['nummer'], $favNummern, true)), 0, 5) as $z) {
-            $zuletzt .= '<button type="button" class="fx-chip" data-wahl data-name="' . fx_h($z['name']) . '" data-nummer="' . fx_h(Fax::anzeige($z['nummer'])) . '" title="Zuletzt gefaxt an ' . fx_h(Fax::anzeige($z['nummer'])) . '">⟲ ' . fx_h($z['name']) . '</button>';
+            $zuletzt .= '<button type="button" class="fx-chip" data-wahl data-name="' . fx_h($z['name']) . '" data-nummer="' . fx_h(Fax::anzeige($z['nummer'])) . '" title="Zuletzt gefaxt an ' . fx_h(Fax::anzeige($z['nummer'])) . '">' . self::sym('verlauf') . ' ' . fx_h($z['name']) . '</button>';
         }
         $post = (array)($d['post']['empfaenger'] ?? []);
         if (!$post && $erstes !== '') {          // Dokument von einem Faxdrucker mit fester Nummer: Empfänger vorbelegen
@@ -175,7 +165,7 @@ final class Ansicht {
         }
         $ecm = !$d['post'] || !empty($d['post']['ecm']);
         $o .= '<section class="card fx-an"><h2>An</h2>'
-            . ($chips . $zuletzt !== '' ? '<div class="fx-chips">' . $chips . $zuletzt . '</div>' : '<p class="muted klein">Tipp: Im Telefonbuch mit ★ Favoriten markieren, sie stehen dann hier zur Auswahl.</p>')
+            . ($chips . $zuletzt !== '' ? '<div class="fx-chips">' . $chips . $zuletzt . '</div>' : '<p class="muted klein">Tipp: Im Telefonbuch mit dem Stern Favoriten markieren, sie stehen dann hier zur Auswahl.</p>')
             . $empf . '<button class="small secondary fx-plus" type="button" data-mehr>+ weiterer Empfänger</button>'
             . '<details class="fold fx-erweitert"><summary>Erweitert</summary><div class="fx-zwei"><label>Auflösung<select name="aufloesung"><option value="fine">fein (empfohlen)</option><option value="standard"'
             . (($d['post']['aufloesung'] ?? '') === 'standard' ? ' selected' : '') . '>normal</option></select></label>'
@@ -261,7 +251,7 @@ final class Ansicht {
             elseif ($ocr && !($e['erkannt'] ?? true)) $abs .= '<div class="muted klein">Text wird erkannt …</div>';
             $o .= '<tr class="' . ($e['gelesen'] ? '' : 'fx-neu') . '" data-vorschau="' . $b . '/vorschau?art=eingang&amp;datei=' . fx_h($e['name']) . '.pdf"><td>' . self::zeit($e['zeit']) . ($e['gelesen'] ? '' : ' ' . self::tag('ok', 'neu')) . '</td><td>' . $abs . '</td><td>'
                 . fx_h((string)($e['seiten'] ?? '')) . ($e['status'] !== '' && $e['status'] !== 'SUCCESS' ? ' ' . self::tag('warn', 'unvollständig') : '') . '</td><td class="fx-knoepfe">'
-                . '<a class="button small primary mit-icon" href="' . $b . '/pdf?art=eingang&amp;datei=' . fx_h($e['name']) . '.pdf" target="_blank" rel="noopener">' . self::SVG . self::AUGE . '</svg>Öffnen</a>'
+                . '<a class="button small primary mit-icon" href="' . $b . '/pdf?art=eingang&amp;datei=' . fx_h($e['name']) . '.pdf" target="_blank" rel="noopener">' . self::sym('ansehen') . 'Öffnen</a>'
                 . '<form method="post">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="eingang-loeschen"><input type="hidden" name="name" value="' . fx_h($e['name']) . '">' . self::loeschKnopf('Fax in den Papierkorb legen', 'In den Papierkorb?') . '</form></td></tr>';
         }
         return $o . '</table><p class="muted klein">Gelöschte Faxe liegen ' . Fax::PAPIERKORB_TAGE . ' Tage im Papierkorb. ' . ((int)$d['einstellungen']['eingang_tage'] > 0 ? 'Empfangene Faxe werden nach ' . (int)$d['einstellungen']['eingang_tage'] . ' Tagen gelöscht.' : 'Empfangene Faxe werden unbegrenzt aufbewahrt.')
@@ -277,17 +267,17 @@ final class Ansicht {
                 . '<input type="hidden" name="aktion" value="kontakt-speichern"><input type="hidden" name="id" value="' . (int)$e['id'] . '">'
                 . '<div class="fx-zwei"><label>Name<input name="name" maxlength="80" required value="' . fx_h((string)$e['name']) . '"></label><label>Faxnummer<input name="nummer" maxlength="30" required inputmode="tel" value="' . fx_h((string)($e['nummer'] !== '' ? Fax::anzeige((string)$e['nummer']) : '')) . '"></label></div>'
                 . '<label>Notiz<input name="notiz" maxlength="200" value="' . fx_h((string)$e['notiz']) . '"></label>'
-                . '<label class="check"><input type="checkbox" name="favorit" value="1"' . (!empty($e['favorit']) ? ' checked' : '') . '> ★ Favorit (steht bei „Fax senden“ direkt zur Auswahl)</label><button class="primary" type="submit">Speichern</button></form></section>';
+                . '<label class="check"><input type="checkbox" name="favorit" value="1"' . (!empty($e['favorit']) ? ' checked' : '') . '> Favorit (steht bei „Fax senden“ direkt zur Auswahl)</label><button class="primary" type="submit">Speichern</button></form></section>';
         }
         if (!$d['kontakte']) return $o . '<section class="card"><p class="muted">Das Telefonbuch ist leer.</p></section>';
-        $o .= '<section class="card"><label class="fx-suche">Suchen <input type="search" data-filter="#fx-kontakte" autocomplete="off"></label><table class="fx-tabelle" id="fx-kontakte"><tr><th class="fx-stern-spalte" title="Favorit">★</th><th>Name</th><th>Faxnummer</th><th>Notiz</th><th></th></tr>';
+        $o .= '<section class="card"><label class="fx-suche">Suchen <input type="search" data-filter="#fx-kontakte" autocomplete="off"></label><table class="fx-tabelle" id="fx-kontakte"><tr><th class="fx-stern-spalte" title="Favorit">' . self::sym('stern') . '</th><th>Name</th><th>Faxnummer</th><th>Notiz</th><th></th></tr>';
         foreach ($d['kontakte'] as $k) {
             $fav = !empty($k['favorit']);
             $stern = $edit ? '<form method="post">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="kontakt-favorit"><input type="hidden" name="id" value="' . (int)$k['id'] . '">'
-                . '<input type="hidden" name="an" value="' . ($fav ? '0' : '1') . '"><button type="submit" class="fx-stern' . ($fav ? ' an' : '') . '" title="' . ($fav ? 'Favorit entfernen' : 'Als Favorit markieren') . '" aria-pressed="' . ($fav ? 'true' : 'false') . '">' . ($fav ? '★' : '☆') . '</button></form>'
-                : ($fav ? '<span class="fx-stern an">★</span>' : '');
+                . '<input type="hidden" name="an" value="' . ($fav ? '0' : '1') . '"><button type="submit" class="fx-stern' . ($fav ? ' an' : '') . '" title="' . ($fav ? 'Favorit entfernen' : 'Als Favorit markieren') . '" aria-pressed="' . ($fav ? 'true' : 'false') . '">' . self::sym($fav ? 'stern-voll' : 'stern') . '</button></form>'
+                : ($fav ? '<span class="fx-stern an">' . self::sym('stern-voll') . '</span>' : '');
             $o .= '<tr data-text="' . fx_h(mb_strtolower($k['name'] . ' ' . $k['nummer'] . ' ' . $k['notiz'])) . '"><td>' . $stern . '</td><td>' . fx_h($k['name']) . '</td><td>' . fx_h(Fax::anzeige($k['nummer'])) . '</td><td>' . fx_h($k['notiz']) . '</td><td class="fx-knoepfe">'
-                . ($edit ? '<a class="ib" href="' . fx_h(fx_basis()) . '/telefonbuch?kontakt=' . (int)$k['id'] . '" title="Bearbeiten" aria-label="Bearbeiten">' . self::SVG . self::STIFT . '</svg></a><form method="post">' . self::csrf($d['csrf'])
+                . ($edit ? '<a class="ib" href="' . fx_h(fx_basis()) . '/telefonbuch?kontakt=' . (int)$k['id'] . '" title="Bearbeiten" aria-label="Bearbeiten">' . self::sym('bearbeiten') . '</a><form method="post">' . self::csrf($d['csrf'])
                     . '<input type="hidden" name="aktion" value="kontakt-loeschen"><input type="hidden" name="id" value="' . (int)$k['id'] . '">' . self::loeschKnopf('Eintrag löschen') . '</form>' : '') . '</td></tr>';
         }
         return $o . '</table></section>';

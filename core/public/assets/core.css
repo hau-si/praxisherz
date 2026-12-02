@@ -833,3 +833,9 @@ a.th-mehr { display: inline-block; margin: 6px 0 10px; font-size: 13px; }
 /* Öffnungszeiten → Aushang: Platzhalter-Knöpfe */
 .zt-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
 .zt-grid textarea[data-platzhalter-ziel] { width: 100%; font: inherit; }
+
+/* Gemeinsame Symbole (core/php/Symbole.php): Linienzeichnung in Textfarbe; .ico auch für <svg><use href="/assets/symbole.svg#name"> aus Skripten. */
+svg.ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Marke „T2med“ mit rotem Herz: Patient wurde per FHIR aus T2med übergeben – in allen Modulen gleich. */
+.tag.t2med { display: inline-flex; align-items: center; gap: 5px; background: #fdecea; color: #a12a1e; border: 1px solid #f3c9c3; font-weight: 700; white-space: nowrap; }
+.tag.t2med svg { width: 13px; height: 13px; color: #d5281b; stroke: #d5281b; }

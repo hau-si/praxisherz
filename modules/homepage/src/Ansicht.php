@@ -36,13 +36,9 @@ final class Ansicht {
             . ($plugin ? '<link rel="stylesheet" href="' . self::h($base) . '/plugin-dateien/hinweise.css' . $pv('hinweise.css') . '"><script src="' . self::h($base) . '/plugin-dateien/oeffnung.js' . $pv('oeffnung.js') . '" defer></script>' : '');
     }
 
+    /** Gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3). */
     private static function symbol(string $name): string {
-        return self::SVG . match ($name) {
-            'liste' => '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
-            'uhr' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-            'einrichtung' => '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
-            default => '',
-        } . '</svg>';
+        return \KienzleModul::symbol(['liste' => 'liste', 'uhr' => 'uhr', 'einrichtung' => 'einstellungen'][$name] ?? $name);
     }
 
     private static function seitenkopf(string $route, string $titel, string $extra = ''): string {
@@ -221,7 +217,7 @@ final class Ansicht {
         $o .= '</div></fieldset>';
         if ($neu) $o .= '<label class="check"><input type="checkbox" name="sofort" value="1" checked> Gleich einschalten</label>';
         $o .= '<div class="row-buttons"><button name="aktion" value="' . ($neu ? 'anlegen' : 'speichern') . '">' . ($neu ? 'Anlegen' : 'Speichern') . '</button>';
-        if (!$neu) $o .= '<button name="aktion" value="loeschen" class="ib rot" formnovalidate title="Mitteilung löschen" aria-label="Mitteilung löschen" data-loeschen="Mitteilung löschen?"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg></button>';
+        if (!$neu) $o .= '<button name="aktion" value="loeschen" class="ib rot" formnovalidate title="Mitteilung löschen" aria-label="Mitteilung löschen" data-loeschen="Mitteilung löschen?">' . self::symbol('loeschen') . '</button>';
         return $o . '</div></form>';
     }
 

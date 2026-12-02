@@ -114,3 +114,11 @@ details.how li{margin:6px 0;overflow-wrap:anywhere}
 @media (max-width: 900px) { .vl-editor { grid-template-columns: 1fr; } }
 .vl-buehne.liest { cursor: progress; opacity: .75; }
 .vl-status { min-height: 1.2em; }
+
+/* Gemeinsame Symbole und die Marke „T2med“ (wie core.css; hier zusätzlich, weil die eingebettete Kassenansicht core.css nicht lädt) */
+svg.ico, svg.pay-ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
+svg.ico.gross { width: 30px; height: 30px; }
+.tag svg.ico { width: 14px; height: 14px; }
+.tag.t2med { display: inline-flex; align-items: center; gap: 5px; background: #fdecea; color: #a12a1e; border: 1px solid #f3c9c3; border-radius: 8px; padding: 2px 8px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.tag.t2med svg { width: 13px; height: 13px; color: #d5281b; stroke: #d5281b; }
+.tag.t2med[hidden] { display: none; }

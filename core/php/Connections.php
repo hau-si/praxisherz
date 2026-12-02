@@ -77,7 +77,7 @@ final class Connections {
     public function gmailStart(string $clientId, string $sender): void {
         $clientId = trim($clientId); $sender = trim($sender);
         if (!preg_match('/^[A-Za-z0-9._-]{10,200}$/D', $clientId)) throw new Problem('Client-ID ungültig (sie endet meist auf .apps.googleusercontent.com).', 422);
-        if (!filter_var($sender, FILTER_VALIDATE_EMAIL) || strlen($sender) > 254) throw new Problem('Absender: bitte die Gmail-Adresse eingeben, mit der du dich anmeldest.', 422);
+        if (!filter_var($sender, FILTER_VALIDATE_EMAIL) || strlen($sender) > 254) throw new Problem('Absender: bitte die Gmail-Adresse eingeben, mit der Sie sich anmelden.', 422);
         $this->db->store(self::GMAIL_KEY, json_encode(['client_id' => $clientId, 'absender' => $sender, 'state' => bin2hex(random_bytes(16)), 'bis' => time() + 1800], JSON_THROW_ON_ERROR));
     }
 
