@@ -73,6 +73,19 @@ class Symbole(unittest.TestCase):
                 with self.subTest(datei=rel):
                     self.assertEqual(sorted(set(EMOJI.findall(f.read_text(errors='replace')))), [], 'Zeichen statt gezeichnetem Symbol')
 
+    def test_keine_browser_dialoge(self):
+        # Rückfragen stellt core.js an Ort und Stelle (data-loeschen, data-frage), Meldungen Praxisherz.meldung().
+        # Die Kasse folgt mit den Geld-Rückfragen (Entwürfe stehen aus).
+        dialog = re.compile(r'(?<![A-Za-z_.>$])(?:window\.)?(?:confirm|alert|prompt)\(')
+        for modul in MODULE:
+            if modul == 'kasse':
+                continue
+            for f in quelltexte(modul):
+                if f.suffix != '.js':
+                    continue
+                with self.subTest(datei=str(f.relative_to(ROOT))):
+                    self.assertIsNone(dialog.search(f.read_text(errors='replace')), 'Browser-Dialog – bitte data-frage/data-loeschen bzw. Praxisherz.meldung() nutzen')
+
     def test_module_melden_schnittstelle_3_wenn_sie_symbole_nutzen(self):
         for modul in MODULE:
             nutzt = any('KienzleModul::symbol' in f.read_text(errors='replace') or 'KienzleModul::t2medMarke' in f.read_text(errors='replace') for f in quelltexte(modul))

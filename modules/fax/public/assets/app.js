@@ -1,10 +1,4 @@
-// Modul Fax: Rückfragen, weitere Empfänger, Suche im Telefonbuch, laufende Aufträge alle 5 Sekunden neu laden.
-document.addEventListener('submit', (e) => {
-  const f = e.target.closest('form[data-confirm]');
-  if (f && !window.confirm(f.getAttribute('data-confirm'))) e.preventDefault();
-  const b = e.submitter;
-  if (b && b.hasAttribute('data-frage') && !window.confirm(b.getAttribute('data-frage'))) e.preventDefault();
-});
+// Modul Fax (Rückfragen stellt core.js über data-frage/data-loeschen): weitere Empfänger, Suche im Telefonbuch, laufende Aufträge alle 5 Sekunden neu laden.
 document.querySelectorAll('input[data-filter]').forEach((feld) => {
   const tabelle = document.querySelector(feld.getAttribute('data-filter'));
   feld.addEventListener('input', () => {

@@ -78,7 +78,7 @@ final class Ansicht {
             };
             $versuch = $a['versuch'] > 0 ? ' · Versuch ' . $a['versuch'] . ($a['max'] > 0 ? ' von ' . $a['max'] : '') : '';
             $o .= '<li><div><strong>' . fx_h($a['name']) . '</strong> <span class="muted">' . fx_h(Fax::anzeige($a['nummer'])) . '</span><div class="muted klein">' . fx_h($a['datei'])
-                . ' · ' . fx_h($stand . $versuch) . '</div></div>' . ($a['abbruch'] ? '' : '<form method="post" data-confirm="Diesen Faxauftrag abbrechen?">' . self::csrf($csrf)
+                . ' · ' . fx_h($stand . $versuch) . '</div></div>' . ($a['abbruch'] ? '' : '<form method="post" data-frage="Diesen Faxauftrag abbrechen?">' . self::csrf($csrf)
                 . '<input type="hidden" name="aktion" value="abbrechen"><input type="hidden" name="id" value="' . fx_h($a['id']) . '"><button class="small danger" type="submit">Abbrechen</button></form>') . '</li>';
         }
         return $o . '</ul>';
@@ -132,7 +132,7 @@ final class Ansicht {
         $o .= '<div id="fx-drop" class="fx-drop" data-csrf="' . fx_h($d['csrf']) . '" data-ziel="' . $b . '/" data-hochladen="' . $b . '/hochladen" tabindex="0">'
             . '<span><strong>+ Datei hierher ziehen</strong> <span class="muted klein">oder</span> <label class="fx-datei">wählen<input type="file" id="fx-datei" multiple accept=".pdf,.ps,.jpg,.jpeg,.png,.gif,.bmp,.webp,application/pdf,image/*" hidden></label></span>'
             . '<span class="muted klein">PDF, Bilder oder PostScript bis 7 MB. Word-Dokumente bitte auf den Faxdrucker drucken.</span></div>'
-            . ($liste !== '' ? '<button class="small secondary" type="submit" name="aktion" value="quelle-loeschen" formnovalidate data-frage="Die angehakten Dokumente löschen?">Angehakte löschen</button>' : '')
+            . ($liste !== '' ? '<button class="small secondary" type="submit" name="aktion" value="quelle-loeschen" formnovalidate data-loeschen="Die angehakten Dokumente löschen?">Angehakte löschen</button>' : '')
             . '</div><figure class="fx-vorschau" id="fx-vorschau">' . ($erstes !== '' ? '<img src="' . $b . '/vorschau?dok=' . fx_h(rawurlencode($erstes)) . '" alt="Vorschau: oberer Teil der ersten Seite">' : '<div class="fx-leer muted klein">Vorschau</div>')
             . '<figcaption class="muted klein">Oberer Teil der ersten Seite</figcaption></figure></div>'
             . '<p class="fx-summe" id="fx-summe" aria-live="polite"></p></section>';
@@ -188,7 +188,7 @@ final class Ansicht {
             $o .= '<tr><td>' . self::zeit($r['zeit']) . '</td><td>' . fx_h($r['name']) . '<div class="muted klein">' . fx_h(Fax::anzeige($r['nummer'])) . '</div></td><td>' . fx_h($r['datei'])
                 . '</td><td>' . fx_h($r['seiten']) . '</td><td>' . $grund . ($r['versuche'] > 1 ? '<div class="muted klein">' . $r['versuche'] . ' Versuche</div>' : '') . '</td><td class="fx-knoepfe">'
                 . ($r['pdf'] !== '' ? '<a class="button small secondary" href="' . $b . '/pdf?art=' . $art . '&amp;datei=' . fx_h($r['pdf']) . '" target="_blank" rel="noopener">Bericht</a>' : '')
-                . ($r['original'] ? '<form method="post" data-confirm="Fax an ' . fx_h($r['name'] !== '' ? $r['name'] : Fax::anzeige($r['nummer'])) . ' erneut senden?">' . self::csrf($d['csrf'])
+                . ($r['original'] ? '<form method="post" data-frage="Fax an ' . fx_h($r['name'] !== '' ? $r['name'] : Fax::anzeige($r['nummer'])) . ' erneut senden?">' . self::csrf($d['csrf'])
                     . '<input type="hidden" name="aktion" value="bericht-erneut-senden"><input type="hidden" name="art" value="' . $art . '"><input type="hidden" name="json" value="' . fx_h($r['json']) . '"><button class="small primary" type="submit">Erneut senden</button></form>' : '')
                 . ($art === 'fehler' ? '<form method="post">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="fehler-uebernehmen"><input type="hidden" name="json" value="' . fx_h($r['json']) . '"><button class="small" type="submit" title="Als erledigt ins Sendeprotokoll">Erledigt</button></form>' : '')
                 . '<form method="post">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="bericht-loeschen"><input type="hidden" name="art" value="' . $art . '"><input type="hidden" name="json" value="' . fx_h($r['json']) . '">' . self::loeschKnopf('Bericht löschen') . '</form></td></tr>';

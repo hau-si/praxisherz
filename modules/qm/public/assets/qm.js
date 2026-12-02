@@ -5,10 +5,8 @@
   const csrf = meta('kienzle-csrf');
   const basis = meta('qm-basis') || '/qm';
 
-  // Rückfragen vor heiklen Knöpfen
+  // Rückfragen vor heiklen Knöpfen stellt core.js (data-frage, data-loeschen).
   document.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-frage]');
-    if (b && !window.confirm(b.dataset.frage)) e.preventDefault();
     if (e.target.closest('[data-drucken]')) window.print();
   });
 
@@ -42,7 +40,7 @@
       });
     });
     f.addEventListener('submit', (e) => {
-      if (!f.querySelector('input[name="personen[]"]:checked, input[name="gruppen[]"]:checked')) { e.preventDefault(); window.alert('Bitte mindestens eine Person oder Gruppe wählen.'); }
+      if (!f.querySelector('input[name="personen[]"]:checked, input[name="gruppen[]"]:checked')) { e.preventDefault(); window.Praxisherz.meldung('Bitte mindestens eine Person oder Gruppe wählen.', false, f); }
     });
   });
 
@@ -133,8 +131,23 @@
       } else if (c === 'bild') {
         merken(); bildwahl.click();
       } else if (c === 'link') {
-        const url = window.prompt('Adresse (https://…)', 'https://');
-        if (url && /^(https?:\/\/|mailto:)/i.test(url)) document.execCommand('createLink', false, url);
+        // Adresse in einem kleinen Feld neben dem Knopf abfragen (kein Browser-Fenster); die Auswahl im Text vorher merken.
+        const sel = window.getSelection(); const bereich = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+        const alt = b.parentElement.querySelector('.qm-linkfeld'); if (alt) { alt.remove(); return; }
+        const feld = document.createElement('input');
+        feld.type = 'url'; feld.className = 'qm-linkfeld'; feld.value = 'https://'; feld.placeholder = 'https://…'; feld.setAttribute('aria-label', 'Adresse des Links, mit Eingabetaste übernehmen');
+        b.after(feld); feld.focus(); feld.setSelectionRange(feld.value.length, feld.value.length);
+        feld.addEventListener('keydown', (x) => {
+          if (x.key === 'Escape') { feld.remove(); return; }
+          if (x.key !== 'Enter') return;
+          x.preventDefault();
+          const url = feld.value.trim(); feld.remove();
+          if (!/^(https?:\/\/|mailto:)/i.test(url)) { status.textContent = 'Die Adresse muss mit https:// beginnen.'; return; }
+          if (bereich) { sel.removeAllRanges(); sel.addRange(bereich); }
+          document.execCommand('createLink', false, url); geaendert = true;
+        });
+        feld.addEventListener('blur', () => setTimeout(() => feld.remove(), 150));
+        return;
       } else if (c === 'formatBlock') {
         document.execCommand('formatBlock', false, b.dataset.wert);
       } else {

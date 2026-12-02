@@ -1,8 +1,4 @@
-// Modul Telefon: Rückfrage vor Löschen und anderen folgenreichen Knöpfen (Formular mit data-confirm).
-document.addEventListener('submit', (e) => {
-  const f = e.target.closest('form[data-confirm]');
-  if (f && !window.confirm(f.getAttribute('data-confirm'))) e.preventDefault();
-});
+// Modul Telefon. Rückfragen vor folgenreichen Knöpfen stellt core.js (data-frage am Formular, data-loeschen am Knopf).
 // Eigene Wartemusik: Datei roh per fetch senden (Module haben keine Formular-Uploads), danach Seite neu laden.
 (() => {
   const los = document.getElementById('wm-los');

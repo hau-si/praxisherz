@@ -93,7 +93,7 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 - **Löschen ist immer doppelt abgesichert.** Der Knopf trägt `data-loeschen="Kurze Frage?"` (z. B. „Fax endgültig löschen?“,
   höchstens etwa 30 Zeichen). `core.js` ersetzt ihn beim ersten Klick durch „Frage ✓ ✕“; erst ✓ führt die Aktion aus, ✕ oder Esc
   bricht ab. Das gilt für Formular-Knöpfe (`type="submit"`) und für Knöpfe mit eigenem Skript (`onclick`).
-  - Kein `window.confirm`, kein `data-confirm`, `data-frage` oder `data-bestaetigen` mehr für Löschen/Entfernen.
+  - Kein `window.confirm`, `alert` oder `prompt` (Test `tests/core/test_symbole.py`). Andere folgenreiche Knöpfe (kein Löschen): `data-frage="…?"` am Knopf oder am Formular – gleiche Rückfrage in neutraler Farbe. Meldungen aus Skripten: `Praxisherz.meldung(text, ok, bei)`.
   - Lange Erklärungen („bestehende Vorgänge behalten ihren Text“) gehören in `title`, nicht in die Frage.
   - Folgenschweres (Modul samt Daten entfernen, Schlüssel erneuern) braucht zusätzlich die Eingabe des Namens bzw. einen Haken.
 - Seiten ohne den Rahmen der Basis (eingebettete Ansichten im `iframe`) laden `core.js` nicht; dort bis zur Umstellung `confirm`.
