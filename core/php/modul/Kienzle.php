@@ -35,6 +35,12 @@ final class KienzleModul {
         return \Kienzle\Core\Symbole::t2medMarke($titel);
     }
 
+    /** Hilfe an Ort und Stelle: runder „?“-Knopf, der Text erscheint beim Klick direkt darunter (core_api 3). */
+    public static function hilfe(string $text): string {
+        require_once dirname(__DIR__) . '/Symbole.php';
+        return \Kienzle\Core\Symbole::hilfe($text);
+    }
+
     /** Angemeldeter Benutzer (von der Basis über nginx weitergereicht; nie aus Kopfzeilen des Browsers). */
     public function benutzer(): string { return (string)($this->server['KIENZLE_BENUTZER'] ?? ''); }
     public function name(): string { return rawurldecode((string)($this->server['KIENZLE_NAME'] ?? '')); }

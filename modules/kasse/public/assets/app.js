@@ -140,7 +140,7 @@ function renderInvoices() {
     const card = element('button',euro(invoice.amount_cents)+' · Karte','primary wide invoice-pay');
     card.onclick = pay('card');
     const cash = element('button','Bar','secondary wide invoice-cash');
-    cash.onclick = () => { if (confirm(euro(invoice.amount_cents)+' bar erhalten? Die Zahlung wird als bezahlt erfasst.')) pay('cash')(); };
+    cash.onclick = async () => { if (await window.ksRueckfrage(cash.parentElement, {titel: euro(invoice.amount_cents)+' bar erhalten?', ja: 'Ja, bar erhalten', zeilen: [['Patient', state.patient?.name || ''], ['Rechnung', invoice.number || ''], ['Folge', 'Die Zahlung wird als bezahlt erfasst.']]})) pay('cash')(); };
     const later = element('button','Überweisung','text-button invoice-later');
     later.onclick = () => run(async() => {
       // Ist der Rechnungsdruck eingeschaltet, kommt die Rechnung jetzt einmal auf den Praxisdrucker (für die Überweisung).
@@ -189,9 +189,8 @@ function renderInvoices() {
         const post = element('button', 'Per Post senden (Letterxpress)', 'text-button invoice-letter'); post.hidden = true;
         post.onclick = () => run(async() => {
           const live = state.letter.mode === 'live';
-          const text = 'Rechnung ' + invoice.number + ' über ' + euro(invoice.amount_cents) + ' für ' + state.patient.name + ' ' + (live ? 'jetzt per Post über Letterxpress versenden?' : 'im TESTMODUS an Letterxpress übergeben (es wird nichts verschickt)?')
-            + '\n\nDabei gehen die Rechnung mit Patientendaten an Letterxpress.' + (live ? ' Das kostet Porto und Druck. Ein zweiter Versand ist nicht möglich.' : '');
-          if (!confirm(text)) return;
+          if (!await window.ksRueckfrage(post.parentElement, {titel: live ? 'Rechnung ' + invoice.number + ' per Post versenden?' : 'Rechnung ' + invoice.number + ' im Testmodus übergeben?', ja: live ? 'Ja, versenden' : 'Ja, übergeben',
+            zeilen: [['Patient', state.patient.name], ['Betrag', euro(invoice.amount_cents)], ['Folge', 'Die Rechnung mit Patientendaten geht an Letterxpress.' + (live ? ' Das kostet Porto und Druck. Ein zweiter Versand ist nicht möglich.' : ' Im Testmodus wird nichts verschickt.')]]})) return;
           const result = await api('invoice_letter', {invoice_id: invoice.id});
           message(result.message, true); await load();
         });
@@ -307,7 +306,7 @@ function renderServices() {
       $('service-base').value=service.base_cents?(service.base_cents/100).toFixed(2).replace('.',','):''; $('service-target').value=service.base_cents?$('service-price').value:''; goaeResult('');
       $('service-save').textContent='Änderung speichern'; $('edit-reset').hidden=false; $('service-label').focus();
     };
-    const del = element('button','Löschen','text-button danger'); del.onclick=() => run(async() => { if(!confirm('„'+service.label+'“ aus der Auswahl löschen? Frühere Zahlungen bleiben erhalten.')) return; await api('service_delete',{id:service.id}); resetForm(); await load(); });
+    const del = element('button','Löschen','text-button danger'); del.onclick=() => run(async() => { if(!await window.ksRueckfrage(row, {titel: '„'+service.label+'“ löschen?', rot: true, ja: 'Ja, löschen', zeilen: [['Folge', 'Die Leistung verschwindet aus der Auswahl. Frühere Zahlungen bleiben erhalten.']]})) return; await api('service_delete',{id:service.id}); resetForm(); await load(); });
     row.append(edit,del); $('manage-list').append(row);
     const member=element('label','','service'), memberCheck=document.createElement('input'); memberCheck.type='checkbox'; memberCheck.value=service.id;
     member.append(memberCheck,element('span',service.label,'label'),element('span',euro(service.price_cents),'price')); $('group-members').append(member);
@@ -326,7 +325,7 @@ function renderServices() {
       $('group-save').textContent='Kombination speichern'; $('group-reset').hidden=false; $('group-label').focus();
     };
     const del=element('button','Löschen','text-button danger'); del.onclick=()=>run(async()=>{
-      if(!confirm('Kombination „'+group.label+'“ löschen? Die Einzelleistungen bleiben erhalten.')) return;
+      if(!await window.ksRueckfrage(del.parentElement, {titel: 'Kombination „'+group.label+'“ löschen?', rot: true, ja: 'Ja, löschen', zeilen: [['Folge', 'Die Einzelleistungen bleiben erhalten.']]})) return;
       await api('group_delete',{id:group.id}); resetGroup(); await load();
     });
     row.append(edit,del); $('group-list').append(row);
@@ -572,7 +571,7 @@ $('pay').onclick=()=>run(async()=>{
   document.querySelector('input[name="pay-method"][value="card"]').checked=true; renderPayment();
 });
 $('discard').onclick=()=>run(async()=>{
-  if(!confirm('Diesen Zahlungsversuch verwerfen? Es ist noch keine Rechnungsnummer vergeben; die Eingaben werden zurückgesetzt.')) return;
+  if(!await window.ksRueckfrage($('discard'), {titel: 'Zahlungsversuch verwerfen?', rot: true, ja: 'Ja, verwerfen', zeilen: [['Folge', 'Es ist noch keine Rechnungsnummer vergeben; die Eingaben werden zurückgesetzt.']]})) return;
   await api('discard',{payment_id:state.payment.id});
   retrySelection=false; startRequest=null; selected.clear(); selectedGroups.clear(); reasons={}; $('manual').value='';
   try { sessionStorage.removeItem('ks-start-'+visitId); } catch {}
@@ -581,7 +580,7 @@ $('discard').onclick=()=>run(async()=>{
 });
 $('retry').onclick=()=>{ retrySelection=true; startRequest=null; renderPayment(); updateTotal(); };
 $('switch-cash').onclick=()=>run(async()=>{
-  if(!confirm(euro(state.payment.amount_cents)+' bar erhalten? Die Zahlung wird als bezahlt erfasst.')) return;
+  if(!await window.ksRueckfrage($('switch-cash'), {titel: euro(state.payment.amount_cents)+' bar erhalten?', ja: 'Ja, bar erhalten', zeilen: [['Patient', state.patient?.name || ''], ['Folge', 'Die Zahlung wird als bezahlt erfasst.']]})) return;
   state.payment=await api('switch_method',{payment_id:state.payment.id,request_id:crypto.randomUUID(),method:'cash'}); retrySelection=false; renderPayment();
 });
 $('switch-transfer').onclick=()=>run(async()=>{ state.payment=await api('switch_method',{payment_id:state.payment.id,request_id:crypto.randomUUID(),method:'transfer'}); retrySelection=false; renderPayment(); });
@@ -593,7 +592,7 @@ $('switch-later').onclick=()=>run(async()=>{
   retrySelection=true; startRequest=null; await load(); renderPayment(); updateTotal();
 });
 $('confirm-transfer').onclick=()=>run(async()=>{
-  if(!confirm('Ist der Betrag von '+euro(state.payment.amount_cents)+' auf dem Konto eingegangen? Die Zahlung wird dann als bezahlt erfasst.')) return;
+  if(!await window.ksRueckfrage($('confirm-transfer'), {titel: 'Zahlungseingang bestätigen?', ja: 'Ja, eingegangen', zeilen: [['Patient', state.patient?.name || ''], ['Betrag', euro(state.payment.amount_cents)], ['Folge', 'Die Zahlung wird als bezahlt erfasst.']]})) return;
   state.payment=await api('confirm_transfer',{payment_id:state.payment.id}); renderPayment();
 });
 $('cancel').onclick=()=>run(async()=>{ state.payment=await api('cancel',{payment_id:state.payment.id}); });
@@ -696,7 +695,7 @@ function sendReceiptEmail() {
 $('receipt-email-form').onsubmit=e=>{ e.preventDefault(); sendReceiptEmail(); };
 $('document').onclick=()=>run(async()=>{
   const unklar=state.payment.doc_status==='unknown' || state.payment.doc_status==='writing';
-  if(unklar && !confirm('Der letzte Schreibversuch ist ungeklärt. Bitte zuerst in der T2med-Akte nachsehen.\n\nNur wenn der Zahlungseintrag dort fehlt: jetzt erneut schreiben?')) return;
+  if(unklar && !await window.ksRueckfrage($('document'), {titel: 'Erneut in die T2med-Akte schreiben?', ja: 'Ja, erneut schreiben', zeilen: [['Achtung', 'Der letzte Schreibversuch ist ungeklärt. Bitte zuerst in der T2med-Akte nachsehen.'], ['Folge', 'Nur bestätigen, wenn der Zahlungseintrag dort fehlt – sonst steht er doppelt in der Akte.']]})) return;
   state.payment=await api('document',{payment_id:state.payment.id,bestaetigt:unklar}); renderPayment();
   if(state.payment.doc_status==='written') { state.completed=true; setTimeout(()=>window.close(),900); }
 });
