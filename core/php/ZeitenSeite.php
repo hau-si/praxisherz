@@ -32,19 +32,26 @@ final class ZeitenSeite {
         return '<a class="button' . ($an ? '' : ' secondary') . '" href="' . V::h($href) . '">' . V::h($text) . '</a>';
     }
 
-    /** Reiter oben rechts im Seitenkopf (Entwurf A, 28.11.2026): Kalender | Regelmäßige Zeiten | Feiertage | Bereitschaftsdienst | Vertretungspraxen, dazu „Schließung“. */
+    /** Unterreiter von „Einstellungen“ (Entwurf A vom 02.12.2026): selten Gebrauchtes. */
+    public const EINSTELLUNGEN = ['feiertage' => 'Feiertage', 'dienst' => 'Bereitschaftsdienst', 'praxen' => 'Vertretungspraxen'];
+
+    /** Reiter oben rechts im Seitenkopf (Entwurf A, 02.12.2026): Kalender | Urlaube | Regelmäßige Zeiten | Aushang | Einstellungen, dazu „Schließung“. */
     public static function werkzeuge(string $ansicht): string {
         return V::reiter(self::PFAD, 'Kalender', 'st:kalender', $ansicht === '') . V::reiter(self::PFAD . '?ansicht=urlaube', 'Urlaube', 'st:liste', $ansicht === 'urlaube')
             . V::reiter(self::PFAD . '?ansicht=woche', 'Regelmäßige Zeiten', 'st:zeit', $ansicht === 'woche')
-            . V::reiter(self::PFAD . '?ansicht=feiertage', 'Feiertage', 'st:stern', $ansicht === 'feiertage') . V::reiter(self::PFAD . '?ansicht=dienst', 'Bereitschaftsdienst', 'st:dienst', $ansicht === 'dienst')
-            . V::reiter(self::PFAD . '?ansicht=praxen', 'Vertretungspraxen', '/verwaltung/benutzer', $ansicht === 'praxen')
             . V::reiter(self::PFAD . '?ansicht=aushang', 'Aushang', '/verwaltung/drucker', $ansicht === 'aushang')
+            . V::reiter(self::PFAD . '?ansicht=feiertage', 'Einstellungen', 'st:zahnrad', isset(self::EINSTELLUNGEN[$ansicht]))
             . '<a class="button mit-icon" href="' . self::PFAD . '?neu=1">' . V::icon('st:plus') . 'Schließung</a>';
     }
 
     /** Stand der Verteilung (über dem Inhalt). */
     private function kopf(string $ansicht): string {
-        $k = '';   // Reiter stehen seit Basis beta.63 oben rechts im Seitenkopf (werkzeuge())
+        $k = '';   // Reiter stehen seit Basis beta.63 oben rechts im Seitenkopf (werkzeuge()); Unterreiter der Einstellungen als Chips
+        if (isset(self::EINSTELLUNGEN[$ansicht])) {
+            $k = '<nav class="zt-unter" aria-label="Einstellungen der Öffnungszeiten">';
+            foreach (self::EINSTELLUNGEN as $a => $t) $k .= '<a class="' . ($a === $ansicht ? 'on' : '') . '" href="' . self::PFAD . '?ansicht=' . $a . '"' . ($a === $ansicht ? ' aria-current="true"' : '') . '>' . V::h($t) . '</a>';
+            $k .= '</nav>';
+        }
         $stand = '';
         if ($this->nutzer) {
             $stand = '<p class="muted small">Die Angaben gehen automatisch an: ' . V::h(implode(', ', $this->nutzer)) . '. '
