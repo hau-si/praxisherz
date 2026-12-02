@@ -85,8 +85,15 @@ Echte Schlüssel (`sk_live_…`) nimmt diese Fassung nicht an. Vorher nötig: Fi
 
 ### Zwei-Faktor-Anmeldung
 
-Einstellungen → Zwei-Faktor-Anmeldung → **Einrichten**, QR-Code mit einer Authenticator-App scannen, Code und Passwort eintragen. Danach fragt die Anmeldung nach dem Code.
-Geht das Handy verloren: per FTP in `daten/config.php` die Zeile `'totp' => '…'` löschen.
+Nach dem Passwort fragt die Anmeldung nach einem zweiten Schritt. Wege (einzeln oder beide):
+
+- **Authenticator-App:** Einstellungen → Zwei-Faktor-Anmeldung → **Einrichten**, QR-Code scannen, Code und Passwort eintragen. „Neues Gerät einrichten“ ersetzt die App bei einem Handywechsel.
+- **Code per SMS:** Konto bei seven.io (gleicher Anbieter wie die SMS-Verbindung in Praxisherz), unter „Zugang zu seven.io“ den API-Schlüssel eintragen, dann die Handynummer;
+  sie gilt erst nach Eingabe des Bestätigungscodes. Bei der Anmeldung „Code per SMS schicken“. Höchstens 3 SMS je 10 Minuten und Anschluss, 10 je Stunde insgesamt; ein Code gilt 5 Minuten und 5 Versuche.
+- **Wiederherstellungscodes:** Beim ersten Einschalten erscheinen einmalig zehn Codes (ABCD-EFGH). Ausdrucken oder im Passwortmanager speichern. Jeder ersetzt einmal den zweiten Schritt
+  („Kein Zugriff auf App oder Handy?“); danach App bzw. Nummer neu einrichten. „Neue Codes erzeugen“ macht die alten ungültig. Gespeichert sind nur Prüfwerte.
+
+Notweg ohne Codes: per FTP in `daten/config.php` die Zeilen `'totp' => '…'` und `'sms_nummer' => '…'` löschen.
 
 ## Wichtig
 
