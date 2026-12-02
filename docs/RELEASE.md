@@ -1,5 +1,24 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.115
+
+- **Einheitliche Symbole in Basis und allen Modulen** (Wunsch des Nutzers, Paket 1 der Vereinheitlichung): eine Tabelle `core/php/Symbole.php` mit rund 85 Symbolen, Strichstärke überall 2.
+  Module holen sie mit `KienzleModul::symbol()` (neue Schnittstelle `core_api = "3"`, `core/API`), Skripte mit `Praxisherz.symbol()` bzw. aus `/assets/symbole.svg`. Emoji und Zeichen als Symbol
+  (Karte, Geld, Zahnrad, Herz, Brief, Hörer, Stern) sind durch gezeichnete Symbole ersetzt. Neuer Test `tests/core/test_symbole.py` lehnt eigene Zeichnungen, Emoji und andere Strichstärken in Modulen ab.
+- **Patient aus T2med überall gleich gekennzeichnet** (Wunsch des Nutzers): Marke mit rotem Herz und „T2med“ (`.tag.t2med`, `KienzleModul::t2medMarke()`, `Praxisherz.t2medMarke()`).
+- **Datumsfelder mit Tasten** (Wunsch des Nutzers): h = heute, g = gestern, m = morgen, + und − springen einen Tag; gilt auf allen Seiten der Basis und der Module im Rahmen.
+- **Schließungen: Vertretungspraxen per „Weitere Vertretungspraxis“ ergänzen**, ohne vorher zu speichern; Von und Bis jeder Zeile sind mit dem ganzen Zeitraum vorbelegt und folgen ihm, solange sie niemand von Hand ändert.
+- Letzte Anrede in Du-Form berichtigt (Verbindungen).
+- Mit Tests und im Browser (Chromium) geprüft, nicht auf der VM.
+
+## 0.22.0-beta.114
+
+- **Öffnungszeiten in der Seitenleiste auch auf Modulseiten** (Rückmeldung des Nutzers: Mitarbeiter mit dem Recht sahen den Eintrag nicht): `X-Kienzle-Menue` trägt jetzt die
+  Basis-Rechte (`basis`), `KienzleModul::menue()|rahmen()` geben sie an die Seitenleiste weiter.
+- **Urlaube für alle zum Ansehen** (Wunsch des Nutzers): Wer das Recht „Öffnungszeiten“ nicht hat, sieht unter Praxis den Eintrag „Urlaube“ und die Liste der Urlaube und
+  Schließungen nur lesend (`/verwaltung/zeiten?ansicht=urlaube`, `ZeitenSeite::urlaubeSeite(true)`); alles andere bleibt dem Recht vorbehalten. Eintragen dürfen weiter alle mit dem
+  Recht „Öffnungszeiten“ (bei der MFA vorgewählt). Mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.0-beta.113
 
 - **Etiketten (Zebra): kein Text mehr übereinander** (Rückmeldung des Nutzers: Wartungsdatum lag auf dem Geräte-Etikett über anderem Text). Ursache: ZPL druckt Text, der nicht in

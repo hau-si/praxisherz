@@ -1,5 +1,16 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.7
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM. Einladungen für Patienten aus T2med tragen die gemeinsame Marke mit rotem Herz und „T2med“.
+
+## 0.1.0-beta.6
+
+- **Größe und Gewicht für T2med vorbereitet** (Wunsch des Nutzers): Zahl-Fragen haben im Editor die Auswahl „In T2med als: Körpergröße (cm) / Gewicht (kg)“ (`t2med`, `Boegen::T2MED`).
+  Im Akteneintrag stehen sie immer als „Körpergröße: 180 cm“ und „Gewicht: 81 kg“; `Boegen::messwerte` liefert die Werte (auch aus den Feldern eines BMI-Rechenfelds, Meter werden
+  in cm umgerechnet). Die Ansicht zeigt „Für T2med vorgemerkt“. Als eigener Messwert geht noch nichts an T2med: dafür gibt es bisher keine dokumentierte Schnittstelle. Die Muster
+  (Aufnahmebogen) sind markiert. Nicht mit echtem T2med geprüft.
+
 ## 0.1.0-beta.5
 
 - **Akteneintrag in T2med: eine Zeile je Frage** (Wunsch des Nutzers): erst der Titel des Fragebogens, darunter jede Antwort, jedes Rechenfeld und die Punkte in einer eigenen Zeile (statt mit „;“ hintereinander). Die Vorschau in der Ansicht zeigt es genauso. Nicht mit echtem T2med geprüft.

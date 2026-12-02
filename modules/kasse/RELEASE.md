@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.82
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM. Zahlungsarten, Zahnrad und Druckhinweis mit gezeichneten Symbolen; Patienten aus T2med tragen die gemeinsame Marke mit rotem Herz und „T2med“.
+
 ## 2.3.4-beta.81
 
 - Test `tests/cash.php` rechnet in der Zeitzone der Praxis (Europe/Berlin); am Monatsletzten kurz vor Mitternacht UTC schlug er sonst fehl. Keine Änderung am Programm.

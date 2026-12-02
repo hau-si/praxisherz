@@ -241,28 +241,29 @@ final class ZeitenSeite {
     // ---- Urlaube (Liste aller Schließungen) ---------------------------------------------------------------------------
 
     /** Reiter „Urlaube“: alle Urlaube, Fortbildungen, Schließungen und Sonderöffnungen als Liste, kommende zuerst; vergangene (60 Tage) zum Aufklappen. */
-    public function urlaubeSeite(): string {
+    public function urlaubeSeite(bool $nurLesen = false): string {
         $heute = Zeiten::heute();
         $kommend = $vorbei = [];
         foreach ($this->z->ereignisse() as $e) {
             if ($e['bis'] >= $heute) $kommend[] = $e; else $vorbei[] = $e;
         }
-        $zeile = function (array $e) use ($heute): string {
+        $zeile = function (array $e) use ($heute, $nurLesen): string {
             $praxen = [];
             foreach ($e['vertretung'] ?? [] as $v) foreach ($v['praxen'] as $pid) if (($p = $this->z->praxis($pid)) !== null) $praxen[] = $p['name'];
             $tage = (int)((new \DateTimeImmutable($e['bis']))->diff(new \DateTimeImmutable($e['von']))->days) + 1;
             $jetzt = $e['von'] <= $heute && $e['bis'] >= $heute;
             return '<tr><td>' . self::artTag($e['art']) . ($jetzt ? ' <span class="tag ok">läuft</span>' : '') . '</td>'
-                . '<td><a href="' . self::PFAD . '?e=' . V::h(rawurlencode($e['id'])) . '">' . V::h($e['titel'] !== '' ? $e['titel'] : (Zeiten::ARTEN[$e['art']] ?? $e['art'])) . '</a></td>'
+                . '<td>' . ($nurLesen ? '' : '<a href="' . self::PFAD . '?e=' . V::h(rawurlencode($e['id'])) . '">') . V::h($e['titel'] !== '' ? $e['titel'] : (Zeiten::ARTEN[$e['art']] ?? $e['art'])) . ($nurLesen ? '' : '</a>') . '</td>'
                 . '<td>' . V::h(Zeiten::spanne($e['von'], $e['bis'])) . ($e['stunden'] !== '' ? '<div class="muted small">' . V::h(Zeiten::stundenText($e['stunden'])) . '</div>' : '') . '</td>'
                 . '<td>' . $tage . ' ' . ($tage === 1 ? 'Tag' : 'Tage') . '</td>'
                 . '<td>' . ($praxen ? V::h(implode(', ', array_unique($praxen))) : '<span class="muted">–</span>') . '</td></tr>';
         };
         $tabelle = static fn(array $liste): string => '<div class="tabelle-scroll"><table><tr><th>Art</th><th>Bezeichnung</th><th>Zeitraum</th><th>Dauer</th><th>Vertretung</th></tr>'
             . implode('', array_map($zeile, $liste)) . '</table></div>';
-        $o = $this->kopf('urlaube') . '<section class="card"><h2>Urlaube und Schließungen</h2>';
-        $o .= $kommend ? $tabelle($kommend) : '<p class="muted">Nichts geplant. Neue Einträge über „Schließung“ oben rechts oder einen Tag im Kalender.</p>';
-        $o .= '<p class="muted small">Eintrag anklicken zum Ändern oder Löschen. Feiertage stehen unter „Feiertage“.</p></section>';
+        $o = ($nurLesen ? '' : $this->kopf('urlaube')) . '<section class="card"><h2>Urlaube und Schließungen</h2>';
+        $o .= $kommend ? $tabelle($kommend) : '<p class="muted">Nichts geplant.' . ($nurLesen ? '' : ' Neue Einträge über „Schließung“ oben rechts oder einen Tag im Kalender.') . '</p>';
+        $o .= '<p class="muted small">' . ($nurLesen ? 'Eintragen und ändern dürfen Mitarbeiter mit dem Recht „Öffnungszeiten“ (Praxis → Benutzer und Gruppen).'
+            : 'Eintrag anklicken zum Ändern oder Löschen. Feiertage stehen unter „Einstellungen“.') . '</p></section>';
         if ($vorbei) $o .= '<details class="fold card"><summary>Vergangen (' . count($vorbei) . ')</summary>' . $tabelle(array_reverse($vorbei)) . '</details>';
         return $o;
     }

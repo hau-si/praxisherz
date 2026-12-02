@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.54
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM. „In T2med geöffnet“ am Anliegen zeigt die gemeinsame Marke mit rotem Herz und „T2med“.
+
 ## 0.1.0-beta.53
 
 - Anliegen von der Homepage mit fehlerhaften Angaben zeigen oben den Hinweis „Achtung – Bitte prüfen: …“ (Feld `pruefen`, Homepage 0.1.0-beta.14).

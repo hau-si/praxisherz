@@ -272,3 +272,10 @@ weitergeben, damit dieses ebenfalls in die Akte schreiben kann (z. B. Signatur �
   `#uebergabe=<base64url-JSON>`).
 
 Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Signatur `src/Uebergabe.php`, Kasse `App::uebergabeEinloesen`).
+
+## Gemeinsame Symbole, T2med-Marke und Datumstasten (core_api 3, Basis ab 0.22.0-beta.115)
+
+- `KienzleModul::symbol(string $name, string $klasse = 'ico'): string` liefert ein Symbol aus der Tabelle der Basis (`core/php/Symbole.php`), unbekannte Namen ergeben eine leere Zeichenkette.
+- `KienzleModul::t2medMarke(string $titel = 'Patient aus T2med übergeben'): string` liefert die Marke mit rotem Herz und „T2med“. In allen Modulen gleich; nur für Patienten, die per FHIR aus T2med kamen.
+- Im Browser (Seiten im Rahmen, `core.js`): `Praxisherz.symbol(name, klasse)` und `Praxisherz.t2medMarke(titel)` liefern fertige Elemente. Eingebettete Seiten ohne `core.js` nutzen `/assets/symbole.svg#<name>`.
+- Datumsfelder (`input type="date"`) verstehen auf allen Seiten im Rahmen die Tasten **h** (heute), **g** (gestern), **m** (morgen), **+** und **−** (ein Tag vor bzw. zurück). Module müssen dafür nichts tun; `min`/`max` werden beachtet, `input` und `change` werden ausgelöst.

@@ -283,6 +283,13 @@ foreach ([['handy' => '12'], ['mail' => 'keine-mail']] as $falsch) {
     try { Boegen::antwortenPruefen($auf, $falsch + ['grund' => 'x', 'med' => 'nein', 'all' => 'nein']); check(false, 'ungültiger Kontakt angenommen'); } catch (InvalidArgumentException) {}
 }
 try { Boegen::pruefen(['bausteine' => [['typ' => 'zahl', 'id' => 'a', 'frage' => 'x'], ['typ' => 'ergebnis', 'frage' => 'BMI', 'rechnung' => 'bmi', 'groesse' => 'a', 'gewicht' => 'b']]]); check(false, 'BMI ohne Gewicht'); } catch (InvalidArgumentException) {}
+// Größe und Gewicht für T2med (Vorbereitung): feste Bezeichnung und Einheit im Akteneintrag, Messwerte bereit für die spätere Übertragung
+check(str_contains($akte, "\nKörpergröße: 180 cm\n") && str_contains($akte, "\nGewicht: 81 kg"), 'Größe und Gewicht einheitlich im Akteneintrag: ' . $akte);
+check(Boegen::messwerte($auf, $ant) === ['groesse' => 180.0, 'gewicht' => 81.0], 'Messwerte aus dem Aufnahmebogen');
+$frei = Boegen::pruefen(['bausteine' => [['typ' => 'zahl', 'id' => 'l', 'frage' => 'Länge in Metern', 't2med' => 'groesse'], ['typ' => 'zahl', 'id' => 'w', 'frage' => 'Gewicht']]]);
+check(Boegen::messwerte($frei, ['l' => '1,82', 'w' => '70']) === ['groesse' => 182.0], 'Größe in Metern umgerechnet, ohne Markierung kein Gewicht');
+try { Boegen::pruefen(['bausteine' => [['typ' => 'zahl', 'id' => 'a', 'frage' => 'x', 't2med' => 'puls']]]); check(false, 'unbekannte T2med-Bedeutung'); } catch (InvalidArgumentException) {}
+check(!str_contains(json_encode(Boegen::fuerBriefkasten($auf)), 't2med'), 'Markierung geht nicht in den Briefkasten');
 try { Boegen::pruefen(['bausteine' => [['typ' => 'text', 'frage' => 'x', 'nur' => ['alter_min' => 50, 'alter_max' => 20]]]]); check(false, 'Alter verdreht'); } catch (InvalidArgumentException) {}
 
 // Sprachfassung mit (nachgestelltem) DeepL, von Hand verbessert; der Patient füllt auf Türkisch aus

@@ -1,5 +1,9 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.15
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.14
 
 - **Keine Online-Anfrage geht mehr unbemerkt verloren** (Wunsch des Nutzers): Anfragen mit fehlerhaften Angaben (Name mit Ziffern, Geburtsdatum ungültig, Telefonnummer,
