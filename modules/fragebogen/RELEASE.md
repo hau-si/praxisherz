@@ -1,8 +1,19 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.8
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Einladungen für Patienten aus T2med tragen die gemeinsame Marke mit rotem Herz und „T2med“. Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.7
 
-- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM. Einladungen für Patienten aus T2med tragen die gemeinsame Marke mit rotem Herz und „T2med“.
+- **Automatisch nach T2med** (Wunsch des Nutzers): Ausgefüllte Bögen mit passendem Geburtsdatum gehen als PDF samt Akteneintrag von selbst in die Akte, sobald ein gültiger
+  T2med-Zugang für diesen Patienten da ist (Start aus T2med mit „Fragebogen“, höchstens 4 Stunden alt; Prüfung jede Minute im Dienst `kienzle-fragebogen-abgleich`,
+  `src/Uebertragung.php`). Abgelegt von „automatisch“; Fehler stehen am Bogen und werden nach 10 Minuten erneut versucht. Einstellung „Ausgefüllte Fragebögen automatisch in
+  T2med ablegen“ (Vorgabe an). Der Knopf „In T2med ablegen“ bleibt.
+- **Andere Telefonnummer oder E-Mail:** nicht mehr per Häkchen, sondern als Frage am Bogen: „Ja, in T2med ersetzen“ (PUT Patient, nur telecom) oder „Nein, nur als Akteneintrag“
+  (eigener Eintrag mit den neuen Angaben). Ohne gültigen Zugang wird die Wahl gemerkt und beim nächsten Öffnen des Patienten ausgeführt. Offene Fragen als Hinweis
+  „Fragebogen: neue Kontaktdaten“ und Marke „Kontakt prüfen“ in der Liste. Spalten `kontakt_offen` (verschlüsselt), `auto_fehler`, `auto_versuch` (DB 6).
+- Mit Tests geprüft (nachgestellte T2med-Schnittstelle); nicht mit echtem T2med.
 
 ## 0.1.0-beta.6
 

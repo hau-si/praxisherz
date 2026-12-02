@@ -64,7 +64,7 @@ $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42m
 check(isset(Boegen::antwortenPruefen($probe, ['j' => 'nein', 'u' => 'data:image/png;base64,' . base64_encode($png)])['u']), 'Unterschrift als PNG');
 
 // ---- Einstellungen und Hilfen ------------------------------------------------------------------------------------------------
-check(Einladungen::einstellungen() === ['faktor' => 'geburtsdatum', 'link_tage' => 14, 'behalten_tage' => 30, 'abgelaufen_tage' => 30], 'Vorgaben');
+check(Einladungen::einstellungen() === ['faktor' => 'geburtsdatum', 'link_tage' => 14, 'behalten_tage' => 30, 'abgelaufen_tage' => 30, 'automatisch' => true], 'Vorgaben');
 try { Einladungen::einstellungenSpeichern(['faktor' => 'sms', 'link_tage' => '0', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']); check(false, '0 Tage angenommen'); } catch (InvalidArgumentException) {}
 check(Einladungen::handy('0170 1234567') === '+491701234567' && Einladungen::handy('0049 170/1234567') === '+491701234567' && Einladungen::handy('12') === '', 'Handynummer');
 
@@ -376,5 +376,63 @@ $kd = new KienzleModul('fragebogen', ['KIENZLE_DRUCKER' => rawurlencode(json_enc
     function (array $args, string $daten) use (&$lpAufrufe) { $lpAufrufe[] = [$args, $daten]; return ['code' => 0, 'output' => 'request id is Bon1-7 (1 file(s))']; });
 check($kd->drucken($kd->druckerRollen()['bon'], \KienzleFragebogen\Bon::daten($bonE, '', $kd->bonBreite()), 'Fragebogen QR', ['raw']) === 'Bon1-7', 'Druckauftrag angenommen');
 check(in_array('raw', $lpAufrufe[0][0], true) && in_array('Bon1', $lpAufrufe[0][0], true) && str_contains($lpAufrufe[0][1], "\x1d\x76\x30\x00"), 'roh an den Bondrucker');
+
+// ---- Automatisch nach T2med (Wunsch des Nutzers): PDF + Akteneintrag, Kontaktdaten erst nach Entscheidung ----------------------
+use KienzleFragebogen\Uebertragung;
+$t2 = new class([]) extends KienzleFragebogen\Fhir {
+    public array $aufrufe = [];
+    public bool $kaputt = false;
+    public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void {
+        if ($this->kaputt) throw new RuntimeException('T2med antwortet nicht.');
+        $this->aufrufe[] = ['pdf', $kontext, $token, str_starts_with($pdf, '%PDF')];
+    }
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void { $this->aufrufe[] = ['eintrag', $kontext, $kuerzel, $text]; }
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email): array { $this->aufrufe[] = ['kontakt', $patientId, $telefon, $email]; return ['telefon' => $telefon !== '', 'email' => $email !== '']; }
+};
+Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1']);
+$auto = static function (string $pid, string $name, string $handy) use ($k, $aufnahme): string {
+    $neu = Einladungen::anlegen($k, $aufnahme['id'], ['pid' => $pid, 'name' => $name, 'geburtsdatum' => '1980-02-03', 'telefon' => '', 'email' => ''], false, 'anna');
+    Speicher::pdo()->prepare("UPDATE einladungen SET status = 'ausgefuellt', geb_ok = 1, ausgefuellt = ?, antworten = ? WHERE id = ?")->execute([time(),
+        $k->verschluesseln(json_encode(['antworten' => ['grund' => 'Kontrolle', 'med' => 'nein', 'all' => 'nein', 'handy' => $handy], 'geburtsdatum' => '1980-02-03']), 'antworten'), $neu['id']]);
+    return $neu['id'];
+};
+$a1 = $auto('p-901', 'Moritz Probe', '0171 9999999');
+Uebertragung::automatisch($k, $t2, 'Praxis');      // ältere Bögen aus den Tests oben (mit gültigem Zugang) gehen dabei weg
+$t2->aufrufe = [];
+check(Einladungen::eins($a1)['status'] === 'ausgefuellt' && Uebertragung::automatisch($k, $t2, 'Praxis') === ['abgelegt' => 0, 'kontakt' => 0, 'fehler' => 0], 'ohne T2med-Zugang nichts');
+Speicher::pdo()->prepare('INSERT INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute(['k901', json_encode(['pid' => 'p-901', 'name' => 'Moritz Probe', 'geburtsdatum' => '1980-02-03',
+    'telefon' => '+49 171 1111111', 'email' => '']), $k->verschluesseln('tok901', 't2med'), time() + 3600]);
+$t2->kaputt = true;
+check(Uebertragung::automatisch($k, $t2, 'Praxis')['fehler'] === 1 && Einladungen::eins($a1)['auto_fehler'] === 'T2med antwortet nicht.', 'Fehler gemerkt');
+$t2->kaputt = false;
+check(Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 0, 'nach einem Fehler erst nach der Pause erneut');
+Speicher::pdo()->prepare('UPDATE einladungen SET auto_versuch = 0 WHERE id = ?')->execute([$a1]);
+check(Uebertragung::automatisch($k, $t2, 'Praxis') === ['abgelegt' => 1, 'kontakt' => 0, 'fehler' => 0], 'automatisch abgelegt');
+$e1 = Einladungen::eins($a1);
+check($e1['status'] === 'abgelegt' && $e1['abgelegt_von'] === 'automatisch' && $e1['auto_fehler'] === '' && $t2->aufrufe[0] === ['pdf', 'k901', 'tok901', true] && $t2->aufrufe[1][0] === 'eintrag', 'PDF und Akteneintrag');
+$frage = Uebertragung::kontaktOffen($k, $e1);
+check($frage['telefon'] === '0171 9999999' && $frage['t2_telefon'] === '+49 171 1111111' && $frage['wahl'] === '' && !str_contains($e1['kontakt_offen'], '9999999'), 'neue Telefonnummer zur Entscheidung (verschlüsselt)');
+check(count(array_filter(Einladungen::hinweise('/fragebogen'), fn($h) => $h['titel'] === 'Fragebogen: neue Kontaktdaten')) === 1, 'Hinweis für die Entscheidung');
+check(Uebertragung::automatisch($k, $t2, 'Praxis') === ['abgelegt' => 0, 'kontakt' => 0, 'fehler' => 0] && count($t2->aufrufe) === 2, 'ohne Entscheidung nichts an T2med');
+Uebertragung::waehlen($k, Einladungen::eins($a1), 'nein');
+check(Uebertragung::automatisch($k, $t2, 'Praxis')['kontakt'] === 1 && $t2->aufrufe[2][0] === 'eintrag' && str_contains($t2->aufrufe[2][3], "Telefonnummer: 0171 9999999")
+    && str_contains($t2->aufrufe[2][3], 'nicht in die Patientendaten übernommen') && Einladungen::eins($a1)['kontakt_offen'] === '', '„Nein“: nur Akteneintrag');
+$a2 = $auto('p-902', 'Lena Test', '0172 2222222');
+Speicher::pdo()->prepare('INSERT INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute(['k902', json_encode(['pid' => 'p-902', 'name' => 'Lena Test', 'geburtsdatum' => '1980-02-03',
+    'telefon' => '0172 2222222', 'email' => '']), $k->verschluesseln('tok902', 't2med'), time() + 3600]);
+$vorher = count($t2->aufrufe);
+Uebertragung::automatisch($k, $t2, 'Praxis');
+check(Einladungen::eins($a2)['status'] === 'abgelegt' && Einladungen::eins($a2)['kontakt_offen'] === '' && count($t2->aufrufe) === $vorher + 2, 'gleiche Nummer (anders geschrieben): keine Frage');
+$a3 = $auto('p-903', 'Ida Beispiel', '0173 3333333');
+Speicher::pdo()->prepare('INSERT INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute(['k903', json_encode(['pid' => 'p-903', 'name' => 'Ida Beispiel', 'geburtsdatum' => '1980-02-03',
+    'telefon' => '', 'email' => '']), $k->verschluesseln('tok903', 't2med'), time() + 3600]);
+Uebertragung::automatisch($k, $t2, 'Praxis');
+Uebertragung::waehlen($k, Einladungen::eins($a3), 'ja');
+Uebertragung::automatisch($k, $t2, 'Praxis');
+check(end($t2->aufrufe) === ['kontakt', 'p-903', '0173 3333333', ''] && Einladungen::eins($a3)['kontakt_offen'] === '', '„Ja“: Telefonnummer in T2med ersetzt');
+try { Uebertragung::waehlen($k, Einladungen::eins($a3), 'ja'); check(false, 'doppelte Entscheidung'); } catch (InvalidArgumentException) {}
+Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']);
+$a4 = $auto('p-901', 'Moritz Probe', '0171 9999999');
+check(Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 0 && Einladungen::eins($a4)['status'] === 'ausgefuellt', 'abgeschaltet: nicht automatisch');
 
 echo "Fragebogen: alle Tests bestanden\n";

@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle und Rechte als KIENZLE_* übergeben. Ausnahme: POST /starter/fragebogen (Arbeitsplatz-Starter, von der Basis geprüft).
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleFragebogen\{Ansicht, Bon, Boegen, Einladungen, Pad, Pdf, Postfach, Speicher, Start};
+use KienzleFragebogen\{Ansicht, Bon, Boegen, Einladungen, Pad, Pdf, Postfach, Speicher, Start, Uebertragung};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -244,38 +244,30 @@ try {
                     $token = $p ? Start::token($k, $kontext) : null;
                     if (!$p || $token === null) throw new InvalidArgumentException('Bitte den Patienten in T2med öffnen und dort „Fragebogen“ klicken; danach hier erneut „In T2med ablegen“.');
                     if (!Start::passt($e, $p)) throw new InvalidArgumentException('Der in T2med geöffnete Patient (' . $p['name'] . ') passt nicht zu diesem Fragebogen.');
-                    $inhalt = Einladungen::antworten($k, $e);
-                    $fhir = fb_fhir();
                     try {
-                        $fhir->dokumentAblegen($kontext, $token, Pdf::fragebogen($e, $inhalt, $praxis), (string)$e['titel'], time());
+                        $erg = Uebertragung::ablegen($k, fb_fhir(), $e, $p, $token, $praxis, $wer, ($_POST['akte'] ?? '') === '1');
                     } catch (RuntimeException $x) {
                         throw new InvalidArgumentException($x->getMessage());
                     }
-                    Einladungen::abgelegt($id, $wer, (string)$p['pid']);
-                    // Danach (ein Fehler hier nimmt das abgelegte PDF nicht zurück): Akteneintrag mit Kurztexten, geänderte Telefonnummer/E-Mail.
-                    $nicht = [];
-                    $extra = [];
-                    if (($_POST['akte'] ?? '') === '1' && ($e['bogen']['akte'] ?? true)) {
-                        try {
-                            $fhir->eintragAblegen($kontext, $token, (string)($e['bogen']['kuerzel'] ?? 'FB'), Boegen::akteText($e['bogen'], $inhalt, (string)$e['titel']), time());
-                            $extra[] = 'Akteneintrag geschrieben.';
-                        } catch (InvalidArgumentException | RuntimeException $x) {
-                            $nicht[] = 'Akteneintrag: ' . $x->getMessage();
-                        }
-                    }
-                    $kontakt = Einladungen::kontakt($e, $inhalt);
-                    $neuTel = ($_POST['kontakt_telefon'] ?? '') === '1' ? $kontakt['telefon'] : '';
-                    $neuMail = ($_POST['kontakt_email'] ?? '') === '1' ? $kontakt['email'] : '';
-                    if ($neuTel !== '' || $neuMail !== '') {
-                        try {
-                            $g = $fhir->kontaktSchreiben((string)$p['pid'], $token, $neuTel, $neuMail);
-                            if ($g['telefon'] || $g['email']) $extra[] = 'In T2med geändert: ' . implode(' und ', array_keys(array_filter(['Telefonnummer' => $g['telefon'], 'E-Mail-Adresse' => $g['email']]))) . '.';
-                        } catch (InvalidArgumentException | RuntimeException $x) {
-                            $nicht[] = 'Kontakt: ' . $x->getMessage();
-                        }
-                    }
+                    $extra = $erg['extra']; $nicht = $erg['nicht'];
                     if ($nicht) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, '', 'Das PDF liegt in der Akte. ' . implode(' ', $extra) . ' Nicht geklappt – ' . implode(' ', $nicht));
+                    if ($erg['kontakt']) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'kontakt-frage');
                     fb_weiter($base . '/?reiter=ausgefuellt', $extra ? 'abgelegt-mehr' : 'abgelegt');
+                case 'kontakt-wahl':
+                    // Neue Telefonnummer/E-Mail: „ja“ = in T2med ersetzen, „nein“ = nur als Akteneintrag; sofort, wenn ein T2med-Zugang da ist, sonst später automatisch.
+                    $darf($r['lesen']);
+                    $e = Einladungen::eins($id);
+                    if (!$e) throw new InvalidArgumentException('Fragebogen nicht gefunden.');
+                    Uebertragung::waehlen($k, $e, (string)($_POST['wahl'] ?? ''));
+                    $p = Uebertragung::kontextFuer($e);
+                    $token = $p ? Start::token($k, (string)$p['kontext']) : null;
+                    if (!$p || $token === null) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'kontakt-spaeter');
+                    try {
+                        Uebertragung::kontaktAusfuehren($k, fb_fhir(), Einladungen::eins($id) ?? $e, $p, $token);
+                    } catch (RuntimeException $x) {
+                        throw new InvalidArgumentException('In T2med nicht geklappt: ' . $x->getMessage() . ' Die Wahl bleibt gemerkt und wird später erneut versucht.');
+                    }
+                    fb_weiter($base . '/?reiter=abgelegt&id=' . $id, ($_POST['wahl'] ?? '') === 'ja' ? 'kontakt-ja' : 'kontakt-nein');
                 case 'uebersetzen':
                     $darf($r['lesen']);
                     $e = Einladungen::eins($id);
