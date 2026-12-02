@@ -4,7 +4,7 @@
 [module]
 id = "personal"
 name = "Personal"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 core_api = "3"
 description = "Personalakte mit Vertragsständen, Gehalt nach Tarif (MFA) samt nächster Stufe und Sonderzahlung, Stundenlohn mit und ohne Urlaub, Kosten für die Praxis, Fortbildungen und Pflichtnachweise mit Auffrischung, Mitarbeitergespräche, Dokumente und Fristen mit Erinnerung."
 

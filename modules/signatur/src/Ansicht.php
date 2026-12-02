@@ -243,6 +243,9 @@ final class Ansicht {
     /** Gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3): gleiche Bedeutung = gleiches Symbol in allen Modulen. */
     private static function sym(string $name): string { sg_modul(); return \KienzleModul::symbol($name); }
 
+    /** Hilfe-Knopf „?“ der Basis (KienzleModul::hilfe, core_api 3): lange Erklärung erst auf Klick. */
+    private static function hilfe(string $text): string { sg_modul(); return \KienzleModul::hilfe($text); }
+
     private static function symbolKnopf(string $csrfFeld, string $aktion, int $id, string $symbol, string $titel, string $frage, bool $rot = false, bool $haupt = false): string {
         return '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . $id . '"><button class="ib' . ($rot ? ' rot' : '') . ($haupt ? ' haupt' : '') . '" type="submit" title="' . sg_h($titel) . '" aria-label="' . sg_h($titel) . '"'
             . ($frage !== '' ? ($rot ? ' data-loeschen="Wirklich löschen?"' : ' data-frage="' . sg_h($frage) . '"') : '') . '>' . $symbol . '</button></form> ';
@@ -353,10 +356,9 @@ final class Ansicht {
     /** Zentrale Gültigkeit von Einwilligungen (für alle Vorlagen mit „Einwilligung mit Ablauf“). */
     private static function einwilligungsZeit(string $csrfFeld): string {
         $m = Seite::einwilligungMonate();
-        return '<details class="fold" id="einwilligungen"><summary><h2>Gültigkeit von Einwilligungen</h2><span class="tag ok">' . $m . ' Monate</span></summary><div class="us-body">'
-            . '<p class="muted">Gilt für alle Vorlagen mit „Einwilligung mit Ablauf“ (im Editor unter „Weitere Einstellungen“, z. B. Datenschutz). Bei der Dokumentwahl steht dann je Patient „gültig bis …“ oder „abgelaufen“. '
+        return '<details class="fold" id="einwilligungen"><summary><h2>Gültigkeit von Einwilligungen' . self::hilfe('Gilt für alle Vorlagen mit „Einwilligung mit Ablauf“ (im Editor unter „Weitere Einstellungen“, z. B. Datenschutz). Bei der Dokumentwahl steht dann je Patient „gültig bis …“ oder „abgelaufen“. '
             . 'Gemerkt werden nur ein Schlüssel des Patienten (T2med-Nummer oder Prüfsumme aus Name und Geburtsdatum), die Vorlage und der Zeitraum; ein Jahr nach dem Ablauf wird der Eintrag gelöscht. '
-            . 'Eine neue Dauer gilt für künftige Unterschriften.</p>'
+            . 'Eine neue Dauer gilt für künftige Unterschriften.') . '</h2><span class="tag ok">' . $m . ' Monate</span></summary><div class="us-body">'
             . '<form method="post" class="us-form us-reihe">' . $csrfFeld . '<input type="hidden" name="aktion" value="einwilligung-zeit">'
             . '<label for="ew-monate">Gültig für (Monate)</label><input id="ew-monate" name="monate" type="number" min="1" max="120" required value="' . $m . '">'
             . '<button type="submit" class="primary">Speichern</button></form></div></details>';
@@ -364,9 +366,8 @@ final class Ansicht {
 
     private static function pads(string $csrfFeld, array $pads): string {
         $h = 'sg_h';
-        $o = '<details class="fold" id="pads"' . ($pads || self::$padSuche !== null || self::$padBearbeiten ? ' open' : '') . '><summary><h2>Unterschriftenpads</h2>'
-            . ($pads ? '<span class="tag ok">' . count($pads) . ' eingerichtet</span>' : '') . '</summary><div class="us-body">'
-            . '<p class="muted">Je Arbeitsplatz mit Pad einen Eintrag. Das Pad muss im Ethernet-Modus laufen (siehe „Pad ins Netzwerk bringen“); Adresse und Port stehen im Servicemenü. Bei mehreren aktiven Pads wählt man beim Anlegen eines Vorgangs, an welchem unterschrieben wird.</p>';
+        $o = '<details class="fold" id="pads"' . ($pads || self::$padSuche !== null || self::$padBearbeiten ? ' open' : '') . '><summary><h2>Unterschriftenpads' . self::hilfe('Je Arbeitsplatz mit Pad einen Eintrag. Das Pad muss im Ethernet-Modus laufen (siehe „Pad ins Netzwerk bringen“); Adresse und Port stehen im Servicemenü. Bei mehreren aktiven Pads wählt man beim Anlegen eines Vorgangs, an welchem unterschrieben wird.') . '</h2>'
+            . ($pads ? '<span class="tag ok">' . count($pads) . ' eingerichtet</span>' : '') . '</summary><div class="us-body">';
         $feld = static function (array $p, string $knopf) use ($h, $csrfFeld): string {
             $i = (int)($p['id'] ?? 0);
             return '<form method="post" class="us-pad-zeile" autocomplete="off">' . $csrfFeld . '<input type="hidden" name="aktion" value="pad-speichern"><input type="hidden" name="id" value="' . $i . '">'
@@ -389,7 +390,7 @@ final class Ansicht {
                 . '<button class="ib rot" type="submit" title="Pad löschen" aria-label="Pad ' . $h($p['name']) . ' löschen" data-loeschen="Pad löschen?">' . self::sym('loeschen') . '</button></form></div></div>';
         }
         $o .= '<h3>Neues Pad</h3>' . $feld([], 'Pad hinzufügen');
-        $o .= '<h3>Pad im Netzwerk suchen</h3><p class="muted">Sucht in Ihrem Netz nach Geräten, die auf Port 1002 antworten (Ethernet-Modus von Delta und Alpha). Das gilt für feste Adressen und für DHCP. Gefunden wird, was gerade eingeschaltet ist; ob es ein Pad ist, zeigt erst der Verbindungstest.</p>';
+        $o .= '<h3>Pad im Netzwerk suchen' . self::hilfe('Sucht in Ihrem Netz nach Geräten, die auf Port 1002 antworten (Ethernet-Modus von Delta und Alpha). Das gilt für feste Adressen und für DHCP. Gefunden wird, was gerade eingeschaltet ist; ob es ein Pad ist, zeigt erst der Verbindungstest.') . '</h3>';
         $netze = self::$padSuche['netze'] ?? Pad::eigeneNetze();
         $o .= '<form method="post" class="us-suche" autocomplete="off">' . $csrfFeld . '<input type="hidden" name="aktion" value="pad-suchen">'
             . '<label>Netz (die ersten drei Zahlen)<input name="netz" maxlength="15" required pattern="\d{1,3}\.\d{1,3}\.\d{1,3}" value="' . $h((string)($netze[0] ?? '')) . '" placeholder="z. B. 192.168.1"></label>'
@@ -409,8 +410,8 @@ final class Ansicht {
             }
             $o .= '</div>';
         }
-        $o .= '<h3 id="netz">Pad ins Netzwerk bringen (Servicemenü)</h3>'
-            . '<p class="muted">Gilt für <strong>Delta</strong> und <strong>Alpha</strong> mit Netzwerkanschluss (nur diese beiden werden über die Adresse angesprochen). Angaben nach signotec; an diesem Pad nicht von uns geprüft.</p>'
+        $o .= '<h3 id="netz">Pad ins Netzwerk bringen (Servicemenü)' . self::hilfe('Gilt für Delta und Alpha mit Netzwerkanschluss (nur diese beiden werden über die Adresse angesprochen). Angaben nach signotec; an diesem Pad nicht von uns geprüft.') . '</h3>'
+            . ''
             . '<ol class="us-schritte">'
             . '<li><strong>Pad ausschalten:</strong> das Pad vom Strom trennen, also Netzteil, USB-Kabel oder bei Power over Ethernet das Netzwerkkabel abziehen.</li>'
             . '<li><strong>Stift ansetzen:</strong> mit dem Stift die <strong>obere rechte Ecke des Displays</strong> berühren und den Stift dort gedrückt halten.</li>'
@@ -449,9 +450,8 @@ final class Ansicht {
 
     private static function vorlagen(string $csrfFeld, array $vorlagen, ?array $bearbeite): string {
         $h = 'sg_h';
-        $o = '<details class="fold" id="vorlagen"' . ($bearbeite ? ' open' : '') . '><summary><h2>Vorlagen und Vertragstexte</h2></summary><div class="us-body">'
-            . '<p class="muted">Platzhalter wie {{patient}} lassen sich unter dem Textfeld per Klick an der Cursorstelle einfügen. Sie werden beim Anlegen des Vorgangs eingesetzt; der Text bleibt danach unverändert. '
-            . 'Die mitgelieferten Mustertexte sind nur Beispiele und müssen für Ihre Praxis geprüft werden.</p>';
+        $o = '<details class="fold" id="vorlagen"' . ($bearbeite ? ' open' : '') . '><summary><h2>Vorlagen und Vertragstexte' . self::hilfe('Platzhalter wie {{patient}} lassen sich unter dem Textfeld per Klick an der Cursorstelle einfügen. Sie werden beim Anlegen des Vorgangs eingesetzt; der Text bleibt danach unverändert. Die mitgelieferten Mustertexte sind nur Beispiele und müssen für Ihre Praxis geprüft werden.') . '</h2></summary><div class="us-body">'
+            . '';
         foreach ($vorlagen as $v) {
             $offen = $bearbeite && (int)$bearbeite['id'] === (int)$v['id'];
             $o .= '<details class="fold us-vorlage"' . ($offen ? ' open' : '') . '><summary><strong>' . $h($v['titel']) . '</strong> <span class="muted">' . $h(Seite::ARTEN[$v['art']] ?? $v['art'])

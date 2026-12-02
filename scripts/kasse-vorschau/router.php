@@ -5,7 +5,7 @@ $daten = getenv('VORSCHAU_DATEN') ?: '/tmp/kasse-vorschau';
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 if (str_starts_with($path, '/assets/')) {
     $f = $root . '/core/public' . $path;
-    if (is_file($f)) { header('Content-Type: ' . (str_ends_with($f, '.css') ? 'text/css' : 'text/javascript')); readfile($f); return true; }
+    if (is_file($f)) { header('Content-Type: ' . (str_ends_with($f, '.css') ? 'text/css' : (str_ends_with($f, '.svg') ? 'image/svg+xml' : 'text/javascript'))); readfile($f); return true; }
 }
 if (!str_starts_with($path, '/kasse')) { http_response_code(404); echo 'nur /kasse'; return true; }
 $menu = rawurlencode(json_encode(['apps' => ['/kasse/' => 'Kasse', '/terminzettel/' => 'Terminzettel'], 'ids' => ['/kasse/' => 'kasse', '/terminzettel/' => 'terminzettel'], 'admin' => true, 'login' => 'anna']));

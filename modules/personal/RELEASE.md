@@ -1,5 +1,9 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.2
+
+- Farben nur noch aus den festen Stufen der Basis (rund 45 statt vieler Einzelwerte); einzelne Töne sind dadurch minimal angeglichen. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.1
 
 Erste Fassung (Stufe 1 von 4: Akte und Gehalt). Zeiterfassung, Urlaub und Dienstplan folgen in den nächsten Fassungen.

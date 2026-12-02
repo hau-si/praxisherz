@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.126
+
+- **Feste Farbstufen:** Die Basis legt ihre Farben oben in `core.css` als Variablen fest (`--weiss`, `--grau-1…12`, `--gruen-1…10`, `--rot-1…11`, `--gelb-1…6`, `--blau-1…6`; hell = kleine Zahl) und nutzt sonst keine
+  Einzelwerte mehr. Aus knapp 300 verschiedenen Farbwerten in Basis und Modulen sind 46 geworden; ähnliche Töne sind auf die nächste Stufe angeglichen. Die bisherigen Namen (`--teal`, `--line`, `--soft`, `--muted`,
+  `--error`, `--ok`) bleiben und verweisen auf die Stufen. Module schreiben denselben Wert aus (sie müssen auch mit einer älteren Basis richtig aussehen). Test `test_farbstufen`.
+- Im Browser geprüft (Bildschirmfotos neu), nicht auf der VM.
+
 ## 0.22.0-beta.125
 
 - **Karten: „Rechner sperren“ je PC und mit Verzögerung** (Wunsch des Nutzers, 02.12.2026). Einrichtung → Sicherheit → Karten: allgemein „Sperren erst nach …
