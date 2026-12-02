@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.110
+
+- Doku: Anzeige am Unterschriftenpad über den Austauschordner Fragebogen ↔ Signatur (`docs/MODUL-SCHNITTSTELLE.md`); „Neu in Praxisherz“ für Fragebogen 0.1.0-beta.3
+  (QR-Code direkt auf den Bondrucker, am Pad zeigen, Archiv, eigenes Recht zum Löschen) und Signatur 0.1.0-beta.61.
+
 ## 0.22.0-beta.109
 
 - **Fehlgeschlagener Versand fällt auf** (Wunsch des Nutzers: Gmail-Anmeldung lief nach einer Woche ab, und niemand merkte, dass die Module keine E-Mails mehr verschickten):

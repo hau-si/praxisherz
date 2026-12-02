@@ -1,5 +1,17 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.3
+
+- **Ausgeben mit einem Klick** (Wunsch des Nutzers): „QR-Code drucken“ legt die Einladung an und druckt den Bon sofort auf dem Bondrucker der Praxis (Praxis → Drucker,
+  ESC/POS roh über `$k->drucken(…, ['raw'])`, `src/Bon.php`: Text in Codepage 858, QR-Code als Rasterbild aus dem eigenen QR-Erzeuger, 58 oder 80 mm) – ohne Druckdialog.
+  „Erneut drucken“ an offenen Einladungen ebenso. „Am Bildschirm zeigen“ legt nur an (QR-Code in der Ansicht).
+- **QR-Code am Unterschriftenpad** (Wunsch des Nutzers): Knopf „Am Pad zeigen“; Auftrag `pad-qr/<kennung>.json` (QR-Matrix, Titel, Praxis, Frist 5 Minuten, keine Patientendaten)
+  im neuen Austauschordner mit der Signatur (`[[exchange]] module = "signatur"`, `src/Pad.php`). Die Signatur meldet ihre Pads in `pads.json`; ohne Pad ist der Knopf gesperrt.
+- **Archiv:** Reiter „Archiv“, runde Knöpfe „Archivieren“/„Zurückholen“ in jeder Zeile der Liste und in der Ansicht (Recht `lesen`), Spalte `einladungen.archiviert` (DB 4).
+  Archivierte Bögen zählen nicht mehr in Hinweisen und Zählern; gelöscht wird nach denselben Fristen wie bisher.
+- **Löschen mit eigenem Recht** `loeschen` (nicht für die MFA vorgewählt): Mülleimer in jeder Zeile und in der Ansicht, mit Rückfrage. Offene Einladungen erst zurückziehen.
+- Mit Tests geprüft; nicht mit echtem Bondrucker oder Pad.
+
 ## 0.1.0-beta.2
 
 - **Sprachen** (Wunsch des Nutzers): Sprachfassungen je Fragebogen (Englisch, Türkisch, Arabisch, Russisch, Ukrainisch, Polnisch, Rumänisch, Französisch, Italienisch, Spanisch)

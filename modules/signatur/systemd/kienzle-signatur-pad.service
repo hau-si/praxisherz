@@ -11,6 +11,8 @@ WorkingDirectory=/var/lib/kienzle/signatur
 # Für den Ablage-Lauf (lib/haken.php ablage): Datenordner und Austauschordner mit der Kasse.
 Environment=KIENZLE_DATEN=/var/lib/kienzle/signatur
 Environment=KIENZLE_AUSTAUSCH=/var/spool/kienzle/austausch/kasse_signatur
+# QR-Code eines Fragebogens am Pad zeigen (Austauschordner mit dem Modul Fragebogen).
+Environment=KIENZLE_AUSTAUSCH_FRAGEBOGEN=/var/spool/kienzle/austausch/fragebogen_signatur
 Restart=on-failure
 RestartSec=5
 UMask=0077
@@ -34,7 +36,7 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/kienzle/signatur -/var/spool/kienzle/austausch/kasse_signatur
+ReadWritePaths=/var/lib/kienzle/signatur -/var/spool/kienzle/austausch/kasse_signatur -/var/spool/kienzle/austausch/fragebogen_signatur
 
 [Install]
 WantedBy=multi-user.target

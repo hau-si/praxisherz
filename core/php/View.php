@@ -83,7 +83,7 @@ final class View {
             'vorgaenge' => ['QM-Handbuch (Volltext)', 'handbuch?text=1&q=%s']],
         'homepage' => ['seiten' => [['Öffnungszeiten-Karte', 'oeffnungszeiten', 'karte'], ['Einrichtung', 'einrichtung', 'wordpress plugin schlüssel']]],
         'terminzettel' => ['seiten' => []],
-        'fragebogen' => ['seiten' => [['Vorlagen', 'vorlagen', 'fragebogen anamnese aufnahmebogen datenschutz cat'], ['Einstellungen', 'einstellungen', 'briefkasten sms-code gültigkeit aufbewahrung']]],
+        'fragebogen' => ['seiten' => [['Archiv', '?reiter=archiv', 'archivierte fragebögen'], ['Vorlagen', 'vorlagen', 'fragebogen anamnese aufnahmebogen datenschutz cat'], ['Einstellungen', 'einstellungen', 'briefkasten sms-code gültigkeit aufbewahrung']]],
         'tasks' => ['seiten' => [['Team', 'team', 'aufgaben kollegen tafel tasks'], ['Geräte', 'geraete', 'wartung prüfung fällig'], ['Bestellung', 'bestellung', 'bestellen bestellliste nachbestellen lieferant artikel leer'], ['Verlauf', 'verlauf', 'erledigt'], ['Listen', 'listen', 'vorlage checkliste']]],
     ];
 

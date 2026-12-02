@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle und Rechte als KIENZLE_* übergeben. Ausnahme: POST /starter/fragebogen (Arbeitsplatz-Starter, von der Basis geprüft).
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleFragebogen\{Ansicht, Boegen, Einladungen, Pdf, Postfach, Speicher, Start};
+use KienzleFragebogen\{Ansicht, Bon, Boegen, Einladungen, Pad, Pdf, Postfach, Speicher, Start};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -59,7 +59,7 @@ function fb_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
 
 try {
     $k = fb_modul();
-    $r = ['einladen' => $k->recht('einladen'), 'lesen' => $k->recht('lesen'), 'vorlagen' => $k->recht('vorlagen'), 'admin' => $k->istAdmin()];
+    $r = ['einladen' => $k->recht('einladen'), 'lesen' => $k->recht('lesen'), 'loeschen' => $k->recht('loeschen'), 'vorlagen' => $k->recht('vorlagen'), 'admin' => $k->istAdmin()];
     $r['start'] = $r['einladen'] || $r['lesen'];
     if (!$r['start'] && !$r['vorlagen']) $k->verweigern();
     $wer = $k->name() !== '' ? $k->name() : $k->benutzer();
@@ -67,8 +67,29 @@ try {
     Ansicht::$csrf = $k->csrf();
     Ansicht::$lokal = fb_lokal()->bereit();
     Ansicht::$deepl = fb_deepl()->bereit();
+    Ansicht::$bon = $k->druckerRollen()['bon'] !== '';
+    Ansicht::$pad = Pad::bereit();
     $praxis = (string)($k->praxis()['name'] ?? '');
     if ($praxis !== '' && Speicher::wert('praxis') !== $praxis) Speicher::setzen('praxis', $praxis);   // für den Abgleich im Hintergrund
+    /** QR-Bon direkt auf den Bondrucker (ohne Druckdialog) bzw. QR-Code aufs Unterschriftenpad. */
+    $ausgeben = static function (array $e, string $weg) use ($k, $praxis): void {
+        if ($weg === 'druck') {
+            $queue = $k->druckerRollen()['bon'];
+            if ($queue === '') throw new InvalidArgumentException('Kein Bondrucker zugeordnet: Praxis → Drucker → „Wofür welcher Drucker?“.');
+            try {
+                $k->drucken($queue, Bon::daten($e, $praxis, $k->bonBreite()), 'Fragebogen QR', ['raw']);
+            } catch (RuntimeException $x) {
+                throw new InvalidArgumentException('Drucken nicht möglich: ' . $x->getMessage());
+            }
+        } else {
+            try {
+                Pad::zeigen($e, $praxis);
+            } catch (RuntimeException $x) {
+                throw new InvalidArgumentException($x->getMessage());
+            }
+        }
+        Einladungen::wegMerken($e['id'], $weg === 'druck' ? 'qr' : 'pad');
+    };
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
@@ -154,7 +175,7 @@ try {
             switch ($aktion) {
                 case 'einladen':
                     $darf($r['einladen']);
-                    $weg = in_array($_POST['weg'] ?? '', ['qr', 'sms', 'email'], true) ? (string)$_POST['weg'] : 'qr';
+                    $weg = in_array($_POST['weg'] ?? '', ['qr', 'druck', 'pad', 'sms', 'email'], true) ? (string)$_POST['weg'] : 'qr';
                     $t2 = Start::patient((string)($_POST['kontext'] ?? ''));
                     $patient = $t2 ? ['pid' => $t2['pid'], 'name' => $t2['name'], 'geburtsdatum' => $t2['geburtsdatum'], 'geschlecht' => (string)($t2['geschlecht'] ?? '')]
                         : ['pid' => '', 'name' => (string)($_POST['name'] ?? ''), 'geburtsdatum' => (string)($_POST['geburtsdatum'] ?? ''), 'geschlecht' => (string)($_POST['geschlecht'] ?? '')];
@@ -166,29 +187,44 @@ try {
                     if (Postfach::eingerichtet()) Einladungen::abgleichen($k, $praxis);       // gleich in den Briefkasten, damit der Link sofort gilt
                     $e = Einladungen::eins($neu['id']);
                     $fehler = '';
+                    $direkt = in_array($weg, ['druck', 'pad'], true);
                     try {
-                        if (Postfach::eingerichtet()) Einladungen::verschicken($k, $e, $weg === 'qr' ? [] : [$weg], $neu['code'], $praxis);
-                        elseif ($neu['code'] !== '' || $weg !== 'qr') $fehler = 'Die Einladung ist angelegt, aber noch nicht verschickt: Der Briefkasten ist nicht verbunden.';
+                        if (Postfach::eingerichtet()) {
+                            // Der SMS-Code (falls verlangt) geht immer per SMS; der Link je nach Wahl.
+                            Einladungen::verschicken($k, $e, in_array($weg, ['sms', 'email'], true) ? [$weg] : [], $neu['code'], $praxis);
+                            if ($direkt) $ausgeben($e, $weg);
+                        } elseif ($neu['code'] !== '' || $weg !== 'qr') {
+                            $fehler = 'Die Einladung ist angelegt, aber noch nicht ' . ($direkt ? 'ausgegeben' : 'verschickt') . ': Der Briefkasten ist nicht verbunden.';
+                        }
                     } catch (InvalidArgumentException | RuntimeException $x) {
-                        $fehler = 'Die Einladung ist angelegt, aber das Verschicken scheiterte: ' . $x->getMessage();
+                        $fehler = 'Die Einladung ist angelegt, aber ' . ($weg === 'druck' ? 'das Drucken' : ($weg === 'pad' ? 'die Anzeige am Pad' : 'das Verschicken')) . ' scheiterte: ' . $x->getMessage();
                     }
-                    fb_weiter($base . '/?reiter=verschickt&id=' . $neu['id'], $fehler === '' ? ($weg === 'qr' ? 'eingeladen' : 'gesendet') : '', $fehler);
+                    fb_weiter($base . '/?reiter=verschickt&id=' . $neu['id'], $fehler === '' ? match ($weg) { 'qr' => 'eingeladen', 'druck' => 'gedruckt', 'pad' => 'pad', default => 'gesendet' } : '', $fehler);
                 case 'senden':
                     $darf($r['einladen']);
                     $e = Einladungen::eins($id);
                     if (!$e || $e['status'] !== 'offen') throw new InvalidArgumentException('Die Einladung ist nicht im Briefkasten.');
-                    Einladungen::verschicken($k, $e, [in_array($_POST['weg'] ?? '', ['sms', 'email'], true) ? (string)$_POST['weg'] : 'sms'], '', $praxis);
-                    fb_weiter($base . '/?reiter=verschickt&id=' . $id, 'gesendet');
+                    $weg = in_array($_POST['weg'] ?? '', ['sms', 'email', 'druck', 'pad'], true) ? (string)$_POST['weg'] : 'sms';
+                    if (in_array($weg, ['druck', 'pad'], true)) $ausgeben($e, $weg);
+                    else Einladungen::verschicken($k, $e, [$weg], '', $praxis);
+                    fb_weiter($base . '/?reiter=verschickt&id=' . $id, match ($weg) { 'druck' => 'gedruckt', 'pad' => 'pad', default => 'gesendet' });
                 case 'zurueckziehen':
                     $darf($r['einladen']);
                     Einladungen::zurueckziehen($id);
                     if (Postfach::eingerichtet()) Einladungen::abgleichen($k, $praxis);
                     fb_weiter($base . '/?reiter=verschickt', 'zurueck');
                 case 'loeschen':
+                    $darf($r['loeschen']);
                     $e = Einladungen::eins($id);
-                    $darf($e !== null && (in_array($e['status'], ['ausgefuellt', 'abgelegt'], true) ? $r['lesen'] : ($r['lesen'] || $r['einladen'])));
+                    if (!$e) fb_weiter($zurueck, 'weg');
                     Einladungen::loeschen($id);
-                    fb_weiter($base . '/?reiter=' . Einladungen::reiter($e['status']), 'weg');
+                    fb_weiter($base . '/?reiter=' . Einladungen::reiter($e['status'], (int)$e['archiviert']), 'weg');
+                case 'archivieren':
+                case 'zurueckholen':
+                    $darf($r['lesen']);
+                    $e = Einladungen::eins($id);
+                    Einladungen::archivieren($id, $aktion === 'archivieren');
+                    fb_weiter($base . '/?reiter=' . ($aktion === 'archivieren' ? 'archiv' : Einladungen::reiter((string)($e['status'] ?? ''))), $aktion === 'archivieren' ? 'archiviert' : 'zurueckgeholt');
                 case 'freigeben':
                     $darf($r['lesen']);
                     Einladungen::freigeben($id, $wer);

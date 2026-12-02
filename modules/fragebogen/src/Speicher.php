@@ -10,7 +10,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/fragebogen';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 3;
+    public const VERSION = 4;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/fragebogen.db';
@@ -96,6 +96,10 @@ final class Speicher {
         if ($v < 3) {
             // Aufträge an den Nachrichten-Ausgang der Basis (art, job, zeit), damit der Stand jeder SMS/E-Mail sichtbar ist.
             $pdo->exec('ALTER TABLE einladungen ADD COLUMN nachrichten TEXT NOT NULL DEFAULT \'[]\'');
+        }
+        if ($v < 4) {
+            // Archiv: ausgeblendet aus den übrigen Reitern, bleibt bis zur eingestellten Löschfrist.
+            $pdo->exec('ALTER TABLE einladungen ADD COLUMN archiviert INTEGER NOT NULL DEFAULT 0');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

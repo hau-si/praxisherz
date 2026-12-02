@@ -7,7 +7,9 @@ Version 0.1.0-beta.2 (Zweig `beta`). Teil von [Praxisherz](../../README.md).
 
 ## Was es kann
 
-- **Einladen:** in T2med beim Patienten „Fragebogen“ klicken (oder Patient von Hand), Fragebogen wählen, Link als QR-Bon, SMS oder E-Mail. Gültigkeit einstellbar, jeder Link nur einmal.
+- **Einladen:** in T2med beim Patienten „Fragebogen“ klicken (oder Patient von Hand), Fragebogen wählen und mit einem Klick ausgeben: QR-Code sofort auf dem Bondrucker drucken
+  (ohne Druckdialog), QR-Code am Unterschriftenpad zeigen (Modul Signatur), per SMS oder per E-Mail. Gültigkeit einstellbar, jeder Link nur einmal.
+- **Liste:** Reiter Ausgefüllt, Verschickt, Abgelegt, Abgelaufen und Archiv; archivieren und löschen direkt in der Liste.
 - **Ausfüllen:** eine Frage je Bildschirm mit großen Knöpfen, Folgefragen, Unterschrift mit dem Finger, Prüfseite vor dem Absenden.
 - **Ansehen und ablegen:** Antworten mit Punktzahl; „In T2med ablegen“ legt ein PDF in die Akte, sobald der passende Patient in T2med geöffnet ist.
 - **Vorlagen:** eigene Fragebögen aus Bausteinen, Export und Import als Datei; Fragen nur für bestimmte Patienten (Geschlecht, Alter), Folgefragen, Rechenfelder (z. B. CAT-Wert, BMI).
@@ -26,6 +28,7 @@ Version 0.1.0-beta.2 (Zweig `beta`). Teil von [Praxisherz](../../README.md).
 
 - Einen Webspace mit PHP ab 8.1 (`pdo_sqlite`, `mbstring`) und einer Subdomain mit HTTPS für den **Briefkasten** (Ordner [`briefkasten`](../../briefkasten/README.md)).
 - Für SMS und E-Mail die Verbindungen der Basis (Einrichtung → Verbindungen); für die Ablage die T2med-Verbindung (Einrichtung → T2med).
+- Für den QR-Bon einen Bondrucker unter Praxis → Drucker („Wofür welcher Drucker?“ → Bondrucker); für die Anzeige am Pad das Modul Signatur mit eingerichtetem Pad.
 - Freiwillig: „Übersetzung (DeepL)“ für Sprachfassungen und „Übersetzung auf diesem Server“ für Antworten (beides unter Einrichtung → Verbindungen).
 
 ## Einrichten
@@ -39,7 +42,8 @@ Version 0.1.0-beta.2 (Zweig `beta`). Teil von [Praxisherz](../../README.md).
 ## Rechte
 
 - **Einladen** (`einladen`): Patienten einladen, Einladungen zurückziehen.
-- **Antworten ansehen und ablegen** (`lesen`).
+- **Antworten ansehen und ablegen** (`lesen`), dazu archivieren.
+- **Löschen** (`loeschen`): Fragebögen und Einladungen aus der Liste löschen (für die MFA nicht vorgewählt).
 - **Fragebögen anlegen und ändern** (`vorlagen`).
 - Einstellungen: nur Admins.
 

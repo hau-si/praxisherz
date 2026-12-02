@@ -1,5 +1,14 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.61
+
+- **QR-Code des Fragebogens am Pad** (Wunsch des Nutzers): neuer Austauschordner mit dem Modul Fragebogen (`[[exchange]] module = "fragebogen"`,
+  `/var/spool/kienzle/austausch/fragebogen_signatur`, im Pad-Dienst als `KIENZLE_AUSTAUSCH_FRAGEBOGEN` und in `ReadWritePaths`). Der Pad-Dienst meldet die Namen der
+  eingerichteten Pads in `pads.json` (`paddienst.pads_melden`) und zeigt Aufträge `pad-qr/<kennung>.json` auf dem ersten freien Pad (`qr_einsammeln` → `lib/padqr.py`,
+  Seite `padseiten.qrseite` mit Knopf „Fertig“). Die Anzeige endet mit „Fertig“, nach 3 Minuten oder sobald ein Vorgang der Signatur für dieses Pad wartet. Aufträge,
+  die 5 Minuten kein freies Pad finden, verfallen. Nur das erwartete Format wird angenommen (quadratische 0/1-Matrix, kurze Texte).
+- Mit Tests geprüft (Ersatzgerät); nicht an einem echten Pad.
+
 ## 0.1.0-beta.60
 
 - **Aus der Kasse direkt ans Pad** (Wunsch des Nutzers): Ist für eine der übergebenen IGeL-Leistungen eine Vorlage hinterlegt (GOÄ-Ziffer oder Name unter „IGeL-Leistungen“ der Vorlage), legt Signatur den Vorgang sofort an und schickt ihn ans Pad – ohne Klick auf „Vorgang anlegen und ans Pad senden“. Passen mehrere Vorlagen, erscheint oben der Kasten „Für diese Leistungen sind mehrere Vorlagen hinterlegt“ mit je einem Knopf; ein Klick schickt die gewählte ans Pad. Ohne hinterlegte Vorlage bleibt es wie bisher beim vorgewählten IGeL-Vertrag zum Bestätigen.

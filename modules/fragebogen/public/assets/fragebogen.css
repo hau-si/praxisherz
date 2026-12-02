@@ -29,7 +29,10 @@ table.fb-antworten td.leer { color: #9aaba6; font-weight: 400; }
 img.fb-unterschrift { max-width: 260px; max-height: 110px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .fb-aktionen { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
 .fb-aktionen form { margin: 0; display: inline-flex; }
-.fb-aktionen form.rechts { margin-left: auto; }
+.fb-aktionen form.rechts, .fb-aktionen span.rechts { margin-left: auto; display: inline-flex; gap: 6px; }
+.fb-aktionen span.rechts form { margin: 0; }
+.fb-weg-frage { margin: 10px 0 4px; font-weight: 600; }
+.fb-detail > .fb-hinweis form { display: inline; margin-left: 8px; }
 .fb-qr { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
 .fb-qr-bild { width: 190px; flex: none; }
 .fb-qr-bild svg { width: 190px; height: 190px; display: block; }

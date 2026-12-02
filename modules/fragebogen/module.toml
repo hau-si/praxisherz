@@ -5,7 +5,7 @@
 [module]
 id = "fragebogen"
 name = "Fragebogen"
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3"
 core_api = "2"
 description = "Fragebögen per QR-Code, SMS oder E-Mail an Patienten schicken; die Antworten kommen Ende-zu-Ende-verschlüsselt zurück und gehen als PDF in die T2med-Akte."
 
@@ -35,6 +35,10 @@ label = "Fragebogen: Antworten ansehen und als PDF in T2med ablegen"
 mfa = true
 
 [[rights]]
+id = "loeschen"
+label = "Fragebogen: Fragebögen und Einladungen aus der Liste löschen"
+
+[[rights]]
 id = "vorlagen"
 label = "Fragebogen: Fragebögen anlegen und ändern"
 
@@ -42,6 +46,11 @@ label = "Fragebogen: Fragebögen anlegen und ändern"
 [[starters]]
 schema = "praxisherz-fragebogen"
 label = "Fragebogen"
+
+# QR-Code auf dem Unterschriftenpad des Moduls Signatur zeigen (pad-qr/<kennung>.json; Signatur meldet ihre Pads in pads.json).
+[[exchange]]
+module = "signatur"
+purpose = "QR-Code des Fragebogens auf dem Unterschriftenpad zeigen, damit der Patient ihn mit dem Handy scannt"
 
 [[connections]]
 id = "t2med"

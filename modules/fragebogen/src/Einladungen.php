@@ -9,7 +9,7 @@ namespace KienzleFragebogen;
  * keinen anderen Schlüssel unterschieben kann.
  */
 final class Einladungen {
-    public const REITER = ['ausgefuellt' => 'Ausgefüllt', 'verschickt' => 'Verschickt', 'abgelegt' => 'Abgelegt', 'abgelaufen' => 'Abgelaufen'];
+    public const REITER = ['ausgefuellt' => 'Ausgefüllt', 'verschickt' => 'Verschickt', 'abgelegt' => 'Abgelegt', 'abgelaufen' => 'Abgelaufen', 'archiv' => 'Archiv'];
     private const STATUS = ['ausgefuellt' => ['ausgefuellt'], 'verschickt' => ['neu', 'offen'], 'abgelegt' => ['abgelegt'], 'abgelaufen' => ['abgelaufen', 'zurueckgezogen']];
     public const FAKTOREN = ['geburtsdatum' => 'Nur Geburtsdatum', 'sms' => 'Geburtsdatum und SMS-Code', 'waehlen' => 'Bei jeder Einladung wählen'];
     private const INFO = 'praxisherz-fragebogen-v1';
@@ -165,16 +165,28 @@ final class Einladungen {
         return is_array($d) ? $d : [];
     }
 
-    public static function reiter(string $status): string {
+    public static function reiter(string $status, int $archiviert = 0): string {
+        if ($archiviert === 1) return 'archiv';
         foreach (self::STATUS as $r => $l) if (in_array($status, $l, true)) return $r;
         return 'abgelaufen';
     }
 
+    /** Archivieren geht für alles außer offenen Einladungen (die laufen noch im Briefkasten). */
+    public static function archivierbar(array $e): bool { return !in_array($e['status'], ['neu', 'offen'], true); }
+
+    public static function archivieren(string $id, bool $an): void {
+        $e = self::eins($id);
+        if (!$e) throw new \InvalidArgumentException('Diesen Fragebogen gibt es nicht mehr.');
+        if ($an && !self::archivierbar($e)) throw new \InvalidArgumentException('Offene Einladungen bitte erst zurückziehen.');
+        Speicher::pdo()->prepare('UPDATE einladungen SET archiviert = ?, geaendert = ? WHERE id = ?')->execute([$an ? 1 : 0, time(), $id]);
+    }
+
     /** @return list<array> Einladungen eines Reiters, Neueste zuerst (ohne Antworten). */
     public static function liste(string $reiter): array {
-        $st = self::STATUS[$reiter] ?? self::STATUS['ausgefuellt'];
-        $s = Speicher::pdo()->prepare('SELECT id, titel, name, geburtsdatum, pid, status, wege, ablauf, erstellt, ausgefuellt, abgelegt, geb_ok, punkte, telefon, email FROM einladungen WHERE status IN ('
-            . implode(',', array_fill(0, count($st), '?')) . ') ORDER BY CASE status WHEN \'ausgefuellt\' THEN ausgefuellt WHEN \'abgelegt\' THEN abgelegt ELSE geaendert END DESC LIMIT 300');
+        $archiv = $reiter === 'archiv';
+        $st = $archiv ? array_merge(...array_values(self::STATUS)) : (self::STATUS[$reiter] ?? self::STATUS['ausgefuellt']);
+        $s = Speicher::pdo()->prepare('SELECT id, titel, name, geburtsdatum, pid, status, wege, ablauf, erstellt, ausgefuellt, abgelegt, geb_ok, punkte, telefon, email, archiviert FROM einladungen WHERE archiviert = '
+            . ($archiv ? '1' : '0') . ' AND status IN (' . implode(',', array_fill(0, count($st), '?')) . ') ORDER BY CASE status WHEN \'ausgefuellt\' THEN ausgefuellt WHEN \'abgelegt\' THEN abgelegt ELSE geaendert END DESC LIMIT 300');
         $s->execute($st);
         return $s->fetchAll();
     }
@@ -182,7 +194,7 @@ final class Einladungen {
     /** @return array<string,int> Anzahl je Reiter */
     public static function zaehler(): array {
         $o = array_fill_keys(array_keys(self::REITER), 0);
-        foreach (Speicher::pdo()->query('SELECT status, COUNT(*) AS n FROM einladungen GROUP BY status') as $z) $o[self::reiter($z['status'])] += (int)$z['n'];
+        foreach (Speicher::pdo()->query('SELECT status, archiviert, COUNT(*) AS n FROM einladungen GROUP BY status, archiviert') as $z) $o[self::reiter($z['status'], (int)$z['archiviert'])] += (int)$z['n'];
         return $o;
     }
 
@@ -384,7 +396,7 @@ final class Einladungen {
     /** Für Seitenleiste und Startseite der Basis: ausgefüllte, noch nicht abgelegte Bögen; gestörter Abgleich. Ohne Namen. */
     public static function hinweise(string $base): array {
         $o = [];
-        $n = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen WHERE status = \'ausgefuellt\'')->fetchColumn();
+        $n = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen WHERE status = \'ausgefuellt\' AND archiviert = 0')->fetchColumn();
         if ($n > 0) $o[] = ['titel' => 'Fragebogen: ' . $n . ($n === 1 ? ' ausgefüllt' : ' ausgefüllt'), 'text' => 'Bitte ansehen und in T2med ablegen', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $n,
             'link' => $base . '/?reiter=ausgefuellt', 'ton' => true];
         $s = Postfach::stand();
