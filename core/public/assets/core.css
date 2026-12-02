@@ -889,3 +889,4 @@ p.leerstand svg.ico { width: 22px; height: 22px; color: #8aa39b; }
 .karte-box svg.ico { flex: 0 0 34px; width: 34px; height: 34px; color: var(--teal); }
 .karte-box p { margin: 4px 0; }
 .tabelle-rahmen { position: relative; overflow-x: auto; }
+.karten-pcs select, .karten-pcs input[type=number] { margin: 0; width: auto; min-width: 7rem; max-width: 10rem; }

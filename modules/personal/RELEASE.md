@@ -10,7 +10,7 @@
 
 ## 0.1.0-beta.2
 
-Stufe 2 von 4: **Zeiterfassung**. Urlaub und Dienstplan folgen. Braucht die Basis ab 0.22.0-beta.125.
+Stufe 2 von 4: **Zeiterfassung**. Urlaub und Dienstplan folgen. Braucht die Basis ab 0.22.0-beta.127.
 
 - **Meine Zeit** (neue Startseite, Entwurf A): große Stempeluhr mit Kommen, Pause, Pause beenden und Gehen; daneben „Heute“ und „Meine Woche“ mit Ist und Soll aus dem Vertragsstand;
   darunter die eigenen Zeiten des Monats, der Vertrag und was ansteht.
