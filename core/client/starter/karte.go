@@ -23,10 +23,10 @@ var kartenWiederholung = 5 * time.Second
 var kartenUhr = time.Now
 
 const (
-	kartenSperrenMax = 600 // Sekunden: längste Verzögerung, die der Agent annimmt
-	kartenRunden     = 12  // höchstens so viele Antworten an den Server je Auflegen
-	kartenBefehle    = 8   // höchstens so viele Befehle je Runde
-	kartenLaenge     = 300 // Byte je Befehl
+	kartenSperrenMax = 1800 // Sekunden: längste Verzögerung, die der Agent annimmt
+	kartenRunden     = 12   // höchstens so viele Antworten an den Server je Auflegen
+	kartenBefehle    = 8    // höchstens so viele Befehle je Runde
+	kartenLaenge     = 300  // Byte je Befehl
 )
 
 // Leserstand: ein Leser mit dem, was gerade in ihm steckt oder auf ihm liegt.
@@ -64,9 +64,18 @@ type KartenAntwort struct {
 	Sperren bool     `json:"sperren"`
 	// SperrenNach: Sekunden zwischen Abnehmen und Sperren (0 = sofort). In dieser Zeit kann die nächste Person ihre Karte auflegen.
 	SperrenNach int `json:"sperren_nach"`
+	// Schutz: Beim Abnehmen den Bildschirm abdecken (Sichtschutz); nil = nicht.
+	Schutz *SchutzVorgabe `json:"schutz"`
 	// Angelernt: Die Karte wurde gerade angelernt (Erfolg, aber keine Anmeldung).
 	Angelernt bool   `json:"angelernt"`
 	Meldung   string `json:"meldung"`
+}
+
+// SchutzVorgabe: was der Server zum Sichtschutz dieses PCs mitgibt.
+type SchutzVorgabe struct {
+	Aussehen string `json:"aussehen"`
+	Marke    string `json:"marke"`
+	Praxis   string `json:"praxis"`
 }
 
 // Kartenwaechter hält den Zustand zwischen zwei Blicken auf den Leser.
@@ -75,16 +84,21 @@ type Kartenwaechter struct {
 	Server    func(KartenAnfrage) (KartenAntwort, error)
 	Sperren   func() error
 	Protokoll func(format string, args ...any)
+	// Schutz legt den Sichtschutz auf (Vorgabe) oder nimmt ihn weg (nil).
+	Schutz func(v *SchutzVorgabe)
 
-	leser    string // Leser mit der behandelten Karte ("" = keine)
-	atr      string
-	ok       bool          // Server hat die Karte anerkannt
-	sperren  bool          // beim Abnehmen den Rechner sperren
-	nach     time.Duration // … erst nach dieser Zeit
-	sperrAb  time.Time     // Karte ist abgenommen, Sperren steht aus (Nullwert = nichts steht aus)
-	fehlt    int           // so oft nacheinander nicht gesehen (ein kurzer Aussetzer ist kein Abnehmen)
-	naechste time.Time
-	liegt    atomic.Bool
+	leser     string // Leser mit der behandelten Karte ("" = keine)
+	atr       string
+	ok        bool          // Server hat die Karte anerkannt
+	sperren   bool          // beim Abnehmen den Rechner sperren
+	nach      time.Duration // … erst nach dieser Zeit
+	sperrAb   time.Time     // Karte ist abgenommen, Sperren steht aus (Nullwert = nichts steht aus)
+	schutz    *SchutzVorgabe
+	bereit    bool        // beim ersten Blick einen liegengebliebenen Sichtschutz behandelt
+	geoeffnet atomic.Bool // Server meldet: Sichtschutz mit Passwort aufgehoben
+	fehlt     int         // so oft nacheinander nicht gesehen (ein kurzer Aussetzer ist kein Abnehmen)
+	naechste  time.Time
+	liegt     atomic.Bool
 }
 
 // Liegt: Eine vom Server anerkannte Karte liegt auf (Lebenszeichen für /agent/abholen).
@@ -99,6 +113,12 @@ func (k *Kartenwaechter) log(format string, args ...any) {
 // Schritt: ein Blick auf die Leser.
 func (k *Kartenwaechter) Schritt() {
 	staende, _ := k.Leser.Lesen() // Fehler (kein Leser, Dienst aus) = nichts liegt auf
+	if k.geoeffnet.Swap(false) && k.leser == "" {
+		// Jemand hat sich am Sichtschutz mit Passwort ausgewiesen und arbeitet ohne Karte: Sichtschutz weg, nicht mehr sperren.
+		k.sperrAb = time.Time{}
+		k.schutzSetzen(nil)
+		k.log("Sichtschutz mit Passwort aufgehoben")
+	}
 	defer k.sperrenWennFaellig()
 	if k.leser != "" {
 		for _, s := range staende {
@@ -125,11 +145,14 @@ func (k *Kartenwaechter) Schritt() {
 }
 
 func (k *Kartenwaechter) abgenommen() {
-	war, sperren, nach := k.ok, k.sperren, k.nach
-	k.leser, k.atr, k.ok, k.sperren, k.nach, k.fehlt = "", "", false, false, 0, 0
+	war, sperren, nach, schutz := k.ok, k.sperren, k.nach, k.schutz
+	k.leser, k.atr, k.ok, k.sperren, k.nach, k.fehlt, k.schutz = "", "", false, false, 0, 0, nil
 	k.liegt.Store(false)
 	if !war {
 		return
+	}
+	if schutz != nil {
+		k.schutzSetzen(schutz) // zuerst: Der Bildschirm soll sofort verdeckt sein
 	}
 	// Erst sperren, dann melden: Der Bildschirm soll auch ohne Netz sofort zu sein. Mit Verzögerung wird nur vorgemerkt;
 	// abgemeldet wird trotzdem sofort.
@@ -161,9 +184,23 @@ func (k *Kartenwaechter) sperrenWennFaellig() {
 	}
 }
 
+func (k *Kartenwaechter) schutzSetzen(v *SchutzVorgabe) {
+	if k.Schutz != nil {
+		k.Schutz(v)
+	}
+}
+
+// Oeffnen: Der Server meldet, dass der Sichtschutz mit Passwort aufgehoben wurde (aus der Abfrage des Agents, anderer Thread).
+func (k *Kartenwaechter) Oeffnen() { k.geoeffnet.Store(true) }
+
 // Abmelden: Der Wächter hört auf (Funktion ausgeschaltet): aufliegende Karte gilt als abgenommen, ohne den Rechner zu sperren.
 func (k *Kartenwaechter) Abmelden() {
 	k.sperrAb = time.Time{}
+	if !k.bereit || k.leser != "" {
+		k.bereit = true
+		k.schutzSetzen(nil) // auch einen Sichtschutz aus einem früheren Lauf wegnehmen
+	}
+	k.schutz = nil
 	if k.leser == "" {
 		return
 	}
@@ -221,8 +258,12 @@ func (k *Kartenwaechter) aufgelegt(s Leserstand) {
 	k.ok = antwort.Ok && !antwort.Angelernt
 	k.sperren = k.ok && antwort.Sperren
 	k.nach = time.Duration(min(max(antwort.SperrenNach, 0), kartenSperrenMax)) * time.Second
+	k.schutz = nil
 	if k.ok {
 		k.sperrAb = time.Time{} // die nächste Person hat rechtzeitig aufgelegt
+		k.geoeffnet.Store(false)
+		k.schutz = antwort.Schutz
+		k.schutzSetzen(nil)
 	}
 	k.liegt.Store(k.ok)
 	switch {

@@ -40,7 +40,7 @@ var UpdatePause = 10 * time.Minute
 var DownloadFrist = 3 * time.Minute
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.5.1"
+const version = "2.6.0"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -401,12 +401,17 @@ func (a *Agent) Schritt() error {
 		Stand     string    `json:"stand"`
 		Name      string    `json:"name"`
 		Soll      *Soll     `json:"soll"`
+		// SichtschutzOffen: Der Sichtschutz dieses PCs wurde mit Anmeldename und Passwort aufgehoben.
+		SichtschutzOffen bool `json:"sichtschutz_offen"`
 	}
 	if err := anfrage(a.Client, http.MethodPost, a.cfg.ServerURL+"/agent/abholen", "Bearer "+a.ac.Token, body, &r); err != nil {
 		return err
 	}
 	if r.Name != "" {
 		a.status.Name = r.Name
+	}
+	if r.SichtschutzOffen && a.karten != nil {
+		a.karten.Oeffnen()
 	}
 	for _, auf := range r.Auftraege {
 		ok, text := a.ausfuehren(auf)
@@ -747,6 +752,11 @@ func (a *Agent) kartenStarten(stop <-chan struct{}) {
 		Server:    kartenServer(a.Client, a.cfg.ServerURL, a.ac.Token),
 		Sperren:   rechnerSperren,
 		Protokoll: func(format string, args ...any) { protokoll(a.Ordner, format, args...) },
+		Schutz: func(v *SchutzVorgabe) {
+			if err := sichtschutzSchreiben(a.Ordner, v, a.status.Name, time.Now()); err != nil {
+				protokoll(a.Ordner, "Sichtschutz: %v", err)
+			}
+		},
 	}
 	go a.karten.Schleife(stop, a.karteAn.Load)
 }
