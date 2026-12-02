@@ -1,5 +1,9 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.13
+
+- Geräte-Etikett auf dem Etikettendrucker: kürzere Zeile „Wartung MM/JJJJ“; Umbruch und Kürzen übernimmt die Basis (0.22.0-beta.113), damit nichts übereinander gedruckt wird.
+
 ## 0.1.0-beta.12
 
 - **Etikettendrucker der Basis** (Wunsch des Nutzers): Ist unter Praxis → Drucker ein Etikettendrucker zugeordnet, druckt „Etikettendrucker“ (Bestellung) bzw. „Etikett drucken“
