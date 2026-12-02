@@ -98,9 +98,12 @@ final class Ansicht {
         if ($route === '/vorgaenge') return $o . self::vorgangsliste($csrfFeld, $vorgaenge, $padNamen, $darfVorgang) . '</div>';
         if ($route === '/editor') return $o . ($darfVorlage ? self::editor($csrfFeld, $vorlagen) : '') . '</div>';
         if ($route === '/einstellungen') {
-            if ($darfVorlage || $admin) $o .= self::einwilligungsZeit($csrfFeld);
+            // Einheitliche Einstellungen (Entwurf C): core.js macht aus den Ausklappzeilen „Bereiche links, Inhalt rechts“.
+            $o .= '<div data-einst>';
             if ($admin) $o .= self::pads($csrfFeld, $pads) . self::pad($csrfFeld, $pad);
-            else $o .= '<section class="card"><p class="muted">Vorlagen bearbeiten Sie unter „Editor“. Pads richtet ein Admin ein.</p></section>';
+            if ($darfVorlage || $admin) $o .= self::einwilligungsZeit($csrfFeld);
+            $o .= '</div>';
+            if (!$admin) $o .= '<section class="card"><p class="muted">Vorlagen bearbeiten Sie unter „Editor“. Pads richtet ein Admin ein.</p></section>';
             return $o . '</div>';
         }
 

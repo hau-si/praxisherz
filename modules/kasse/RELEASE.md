@@ -3,6 +3,8 @@
 ## 2.3.4-beta.82
 
 - **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM. Zahlungsarten, Zahnrad und Druckhinweis mit gezeichneten Symbolen; Patienten aus T2med tragen die gemeinsame Marke mit rotem Herz und „T2med“.
+- **Rückfragen bei Geld ohne Browser-Fenster** (Wahl des Nutzers: Entwurf B): Bei „bar erhalten?“, Storno, Zahlungseingang, Versand per Post und Löschen klappt unter der Zeile ein Feld mit Patient, Betrag und Folge auf (`rueckfrage.js`, `window.ksRueckfrage`); der Storno-Grund wird dort eingetragen.
+- **Kasse am Handy** (Wahl des Nutzers: Entwurf A): Unter 760 px zeigt die Startseite zuerst die Rechnungen; Antippen öffnet die Kassenansicht als ganze Seite, „Rechnungen“ führt zurück. Im Browser bei 390 px geprüft, nicht am echten Handy.
 
 ## 2.3.4-beta.81
 
