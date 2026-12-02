@@ -10,7 +10,7 @@ file_put_contents("$dir/schluessel/personal.key", bin2hex(random_bytes(32)));
 define('BASEDIR', implode(':', [realpath($dir) . '/', dirname(__DIR__, 3) . '/']));
 const PERSONEN = [['l' => 'anna', 'n' => 'Anna Muster', 'g' => ['MFA'], 'a' => false, 'r' => ['eigenes']], ['l' => 'ben', 'n' => 'Ben Beispiel', 'g' => ['MFA'], 'a' => false, 'r' => ['eigenes']],
     ['l' => 'erika', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Ärzte'], 'a' => true, 'r' => []]];
-const ALLE = 'eigenes,akte,gehalt,gespraeche,fortbildungen,zeiten,terminal';
+const ALLE = 'eigenes,akte,gehalt,gespraeche,fortbildungen,zeiten,terminal,urlaub';
 
 /** Ruft eine Seite auf; liefert Ausgabe mit „#CODE=…“ und „#ORT=…“ (Weiterleitung) am Ende. */
 function aufruf(string $dir, string $uri, string $wer, string $rechte, string $rolle = 'mitarbeiter', ?array $post = null, array $kopf = [], ?string $roh = null): string {
@@ -320,6 +320,95 @@ $o = aufruf($dir, '/personal/', 'anna', 'eigenes');
 check(str_contains($o, '<h1>Mein Bereich</h1>') && !str_contains($o, 'pe-uhr') && !str_contains($o, 'Meine Zeiten'), 'ausgeschaltet: Startseite wie bisher');
 check(!isset($json(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes'))['stempel']) && hinweise(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes')) !== null, 'ausgeschaltet: kein Stempelstand');
 aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeit-speichern', 'zeit_an' => '1', 'zeit_selbst' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0']));
+
+// ---- Urlaub, Abwesenheiten und Stundenkonto (heute: Freitag, 04.12.2026; Anna arbeitet Mo–Do, 24 Urlaubstage) ----------------
+file_put_contents("$dir/verbindungen/personal.json", json_encode(['nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => false, 'mail' => true, 'praxis' => 'Praxis Dr. med. Erika Beispiel'],
+    'zeiten' => ['format' => 1, 'ereignisse' => [['id' => 'f-1', 'art' => 'feiertag', 'titel' => 'Heilige Drei Könige', 'von' => '2027-01-06', 'bis' => '2027-01-06'],
+        ['id' => 'e1', 'art' => 'urlaub', 'titel' => 'Praxisurlaub', 'von' => '2027-01-25', 'bis' => '2027-01-29', 'stunden' => []]]]]));
+$o = aufruf($dir, '/personal/urlaub', 'anna', 'eigenes');
+check(str_contains($o, '#CODE=200') && str_contains($o, '<h1>Urlaub</h1>') && str_contains($o, 'href="/personal/urlaub" aria-current="page"') && str_contains($o, 'Team im Dezember 2026') && str_contains($o, 'Urlaub beantragen'), 'Urlaubsseite: ' . substr($o, 0, 200));
+check(str_contains($o, 'Anspruch 2026') && str_contains($o, '<strong>24</strong>') && !str_contains($o, 'Offene Anträge') && !str_contains($o, 'ansicht=antraege') && !str_contains($o, 'ansicht=konto') && !str_contains($o, ' style="'), 'MFA: eigenes Konto, keine Leitungsteile, kein Stundenkonto ohne Stichtag');
+check((int)db($dir)->query("SELECT COUNT(*) FROM praxistage WHERE art = 'zu'")->fetchColumn() === 5 && (int)db($dir)->query("SELECT COUNT(*) FROM praxistage WHERE art = 'feiertag'")->fetchColumn() === 1, 'Feiertage und Schließtage der Basis gemerkt');
+$o = aufruf($dir, '/personal/urlaub?monat=2027-01', 'anna', 'eigenes');
+check(str_contains($o, 'Team im Januar 2027') && str_contains($o, 'title="Heilige Drei Könige"') && str_contains($o, 'class="zu" title="Praxis geschlossen"'), 'Plan zeigt Feiertag und Schließung');
+$o = aufruf($dir, '/personal/urlaub?neu=1', 'anna', 'eigenes');
+check(str_contains($o, 'value="urlaub-antrag"') && str_contains($o, '<option value="fortbildung"') && !str_contains($o, '<option value="krank"') && !str_contains($o, 'name="ma"') && !str_contains($o, '<option value="ausgleich"'), 'Antragsformular der MFA');
+// Antrag: 11.–14.01.2027 (Mo–Do = 4 Tage), E-Mail an die Praxisleitung
+$vorher = count(glob("$dir/ausgang/*.json") ?: []);
+$o = aufruf($dir, '/personal/urlaub', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'urlaub-antrag', 'art' => 'urlaub', 'von' => '2027-01-11', 'bis' => '2027-01-17', 'notiz' => 'Winterurlaub']));
+check(ort($o) === '/personal/urlaub?ok=urlaub-antrag', 'Antrag gestellt: ' . ort($o));
+$neu = array_values(array_diff(glob("$dir/ausgang/*.json") ?: [], $auftraege));
+check(count(glob("$dir/ausgang/*.json") ?: []) === $vorher + 1, 'E-Mail an die Praxisleitung abgelegt');
+$mail = json_decode((string)file_get_contents(end($neu)), true);
+check(str_contains($mail['text'], 'Anna Muster') && str_contains($mail['text'], '11.–17.01.2027') && str_contains($mail['text'], '4 Tage') && !str_contains($mail['text'], 'Winterurlaub'), 'E-Mail ohne Notiz: ' . $mail['text']);
+check(str_contains(ort(aufruf($dir, '/personal/urlaub', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'urlaub-antrag', 'art' => 'krank', 'von' => '2027-02-01']))), 'fehler='), 'krank nicht selbst');
+check(str_contains(ort(aufruf($dir, '/personal/urlaub', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'urlaub-antrag', 'art' => 'urlaub', 'von' => '2027-01-12', 'ma' => '2']))), 'fehler='), 'MFA beantragt nur für sich (Überschneidung mit dem eigenen Antrag)');
+check((int)db($dir)->query('SELECT COUNT(*) FROM abwesenheiten WHERE mitarbeiter = 2')->fetchColumn() === 0, 'nichts für andere eingetragen');
+foreach (['urlaub-entscheiden' => ['id' => '1', 'ja' => '1'], 'urlaub-loeschen' => ['id' => '1'], 'urlaub-jahr' => ['ma' => '1', 'jahr' => '2027', 'uebertrag' => '9'], 'konto-buchen' => ['ma' => '1', 'stunden' => '50', 'grund' => 'x'], 'urlaub-einst' => ['urlaub_mindest' => '1']] as $akt => $d) {
+    check(str_contains(ort(aufruf($dir, '/personal/urlaub', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => $akt] + $d))), 'fehler='), "$akt nur mit Recht");
+}
+check(db($dir)->query('SELECT status FROM abwesenheiten WHERE id = 1')->fetchColumn() === 'beantragt' && (int)db($dir)->query('SELECT COUNT(*) FROM urlaub_jahr')->fetchColumn() === 0, 'ohne Recht nichts geändert');
+$o = aufruf($dir, '/personal/urlaub?monat=2027-01', 'anna', 'eigenes');
+check(str_contains($o, 'class="a" title="Urlaub (beantragt)"') && str_contains($o, 'value="urlaub-zurueck"') && str_contains($o, '11.–17.01.2027') && str_contains($o, 'tag warn">beantragt'), 'eigener Antrag in Plan und Liste');
+check(str_contains(aufruf($dir, '/personal/urlaub?ansicht=antraege', 'anna', 'eigenes'), 'Team im Dezember') && str_contains(aufruf($dir, '/personal/urlaub?ansicht=jahr&ma=2', 'anna', 'eigenes'), 'Mein Jahr 2026'), 'Leitungsansichten und fremde Jahre nicht für die MFA');
+// Praxisleitung: Zähler, Hinweis, Karte mit Besetzung, genehmigen
+$o = aufruf($dir, '/personal/urlaub', 'erika', '', 'admin');
+check(str_contains($o, 'Urlaub<span class="zaehler">1</span>') && str_contains($o, 'Offene Anträge') && str_contains($o, 'pe-antrag') && str_contains($o, 'sonst niemand weg') && str_contains($o, 'value="urlaub-entscheiden"') && !str_contains($o, 'Winterurlaub&'), 'Praxisleitung sieht den Antrag');
+check(str_contains($o, '„Winterurlaub“'), 'Notiz am Antrag');
+$h = hinweise(aufruf($dir, '/personal/hinweise', 'erika', '', 'admin'));
+check(count(array_filter($h, fn($x) => $x['titel'] === '1 Urlaubsantrag offen' && $x['link'] === '/personal/urlaub?ansicht=antraege')) === 1, 'Hinweis für die Praxisleitung');
+$o = aufruf($dir, '/personal/urlaub?ansicht=antraege', 'erika', '', 'admin', $post(['aktion' => 'urlaub-entscheiden', 'id' => '1', 'ja' => '1', 'antwort' => 'Gute Erholung']));
+check(ort($o) === '/personal/urlaub?ansicht=antraege&ok=urlaub-ja' && db($dir)->query('SELECT status FROM abwesenheiten WHERE id = 1')->fetchColumn() === 'genehmigt', 'genehmigt');
+$h = hinweise(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes'));
+check(count(array_filter($h, fn($x) => $x['titel'] === 'Urlaub genehmigt' && $x['text'] === '11.–17.01.2027')) === 1, 'Hinweis für die Antragstellerin');
+$o = aufruf($dir, '/personal/urlaub?monat=2027-01', 'anna', 'eigenes');
+check(str_contains($o, 'Urlaub 11.–17.01.2027 wurde genehmigt von Dr. med. Erika Beispiel: Gute Erholung') && str_contains($o, 'class="u" title="Urlaub"') && !str_contains($o, 'value="urlaub-zurueck"'), 'Entscheidung einmal auf der Seite');
+check(!str_contains(aufruf($dir, '/personal/urlaub', 'anna', 'eigenes'), 'wurde genehmigt') && count(array_filter(hinweise(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes')), fn($x) => $x['titel'] === 'Urlaub genehmigt')) === 0, 'danach nicht mehr');
+// Praxisleitung trägt krank ein: andere sehen nur „abwesend“
+$o = aufruf($dir, '/personal/urlaub?neu=1&ansicht=antraege', 'erika', '', 'admin');
+check(str_contains($o, '<option value="krank"') && str_contains($o, 'name="ma"') && str_contains($o, 'Ben Beispiel'), 'Formular der Praxisleitung');
+$o = aufruf($dir, '/personal/urlaub', 'erika', '', 'admin', $post(['aktion' => 'urlaub-antrag', 'ma' => '2', 'art' => 'krank', 'von' => '2027-01-04', 'bis' => '2027-01-05', 'notiz' => 'Diagnose geheim']));
+check(ort($o) === '/personal/urlaub?ok=urlaub-ein' && db($dir)->query('SELECT status || notiz FROM abwesenheiten WHERE id = 2')->fetchColumn() === 'genehmigt', 'krank eingetragen, ohne Grund');
+$o = aufruf($dir, '/personal/urlaub?monat=2027-01', 'anna', 'eigenes');
+check(str_contains($o, 'class="x" title="abwesend"') && !str_contains($o, 'title="Krank"') && !str_contains($o, 'Diagnose'), 'andere sehen nur „abwesend“');
+check(str_contains(aufruf($dir, '/personal/urlaub?monat=2027-01', 'erika', '', 'admin'), 'class="k" title="Krank"'), 'Praxisleitung sieht „krank“');
+// Mein Jahr: freie Tage als Link, Einträge, Konto anpassen nur mit Recht
+$o = aufruf($dir, '/personal/urlaub?ansicht=jahr&jahr=2027', 'anna', 'eigenes');
+check(str_contains($o, 'Mein Jahr 2027') && substr_count($o, 'class="pe-monat"') === 12 && str_contains($o, 'von=2027-02-01') && !str_contains($o, 'von=2027-01-12') && !str_contains($o, 'von=2027-01-06') && !str_contains($o, 'von=2027-02-05')
+    && !str_contains($o, 'urlaub-jahr') && str_contains($o, 'Anspruch 2027'), 'Mein Jahr');
+$o = aufruf($dir, '/personal/urlaub?ansicht=jahr&ma=1&jahr=2027', 'erika', '', 'admin');
+check(str_contains($o, 'Anna Muster &lt;b&gt; · 2027') && str_contains($o, 'value="urlaub-jahr"') && str_contains($o, 'value="urlaub-loeschen"'), 'Praxisleitung: Jahr einer Person mit Konto und Streichen');
+$o = aufruf($dir, '/personal/urlaub?ansicht=jahr&ma=1&jahr=2027', 'erika', '', 'admin', $post(['aktion' => 'urlaub-jahr', 'ma' => '1', 'jahr' => '2027', 'uebertrag' => '3', 'zusatz' => '', 'notiz' => '']));
+check(str_contains(ort($o), 'ok=urlaub-jahr') && str_contains(aufruf($dir, '/personal/urlaub?ansicht=jahr&jahr=2027', 'anna', 'eigenes'), 'Rest aus 2026</small><strong>3</strong>'), 'Rest aus dem Vorjahr festgelegt');
+$o = aufruf($dir, '/personal/urlaub?ansicht=team&jahr=2027', 'erika', '', 'admin');
+check(str_contains($o, 'Urlaubskonten 2027') && str_contains($o, 'Anna Muster') && str_contains($o, '<strong>23</strong>') && !str_contains($o, 'Stundenkonto'), 'Übersicht: 24 + 3 − 4 = 23 frei, noch ohne Stundenkonto');
+// Einstellungen und Stundenkonto
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin');
+check(str_contains($o, 'id="urlaub"') && str_contains($o, 'kommende Feiertage bekannt') && str_contains($o, 'name="konto_ab"'), 'Einstellungen für Urlaub');
+check(!str_contains(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,akte'), 'id="urlaub"'), 'Einstellungen nur mit dem Recht');
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'urlaub-einst', 'urlaub_verfall' => '31.03.', 'urlaub_mindest' => '2', 'urlaub_mail' => '1', 'konto_ab' => '2026-12-01']));
+check(ort($o) === '/personal/einstellungen?ok=urlaub-einst#urlaub', 'Einstellungen gespeichert: ' . ort($o));
+$o = aufruf($dir, '/personal/urlaub?monat=2027-01', 'erika', '', 'admin');
+check(str_contains($o, 'class="knapp"') && str_contains($o, 'Mindestbesetzung'), 'Mindestbesetzung im Plan');
+$o = aufruf($dir, '/personal/urlaub?ansicht=konto', 'anna', 'eigenes');
+check(str_contains($o, 'Mein Stundenkonto') && str_contains($o, 'Dezember 2026') && str_contains($o, 'geführt seit 01.12.2026') && !str_contains($o, 'konto-buchen'), 'Stundenkonto der MFA: ' . substr(strip_tags($o), 0, 0));
+$o = aufruf($dir, '/personal/urlaub?ansicht=konto&ma=1', 'erika', '', 'admin', $post(['aktion' => 'konto-buchen', 'ma' => '1', 'datum' => '2026-12-01', 'stunden' => '12:30', 'grund' => 'Startwert']));
+check(str_contains(ort($o), 'ok=konto') && (int)db($dir)->query('SELECT minuten FROM konto_buchungen')->fetchColumn() === 750, 'Buchung der Praxisleitung');
+$o = aufruf($dir, '/personal/urlaub?ansicht=konto&ma=1', 'erika', '', 'admin');
+check(str_contains($o, 'Stundenkonto Anna Muster') && str_contains($o, 'Startwert') && str_contains($o, '+12:30') && str_contains($o, 'value="konto-buchung-loeschen"'), 'Konto einer Person für die Praxisleitung');
+check(str_contains(aufruf($dir, '/personal/urlaub?ansicht=team', 'erika', '', 'admin'), 'Stundenkonto') && !str_contains(aufruf($dir, '/personal/urlaub?ansicht=konto&ma=1', 'ben', 'eigenes'), '+12:30'), 'Übersicht mit Stundenkonto; fremdes Konto nicht ohne Recht');
+// Vertragsstand: Arbeitstage als Haken
+$o = aufruf($dir, '/personal/team?id=1&reiter=vertrag&v=neu', 'erika', '', 'admin');
+check(str_contains($o, 'name="wt[]" value="1" checked') && str_contains($o, 'name="wt[]" value="5">') && str_contains($o, '(Mo Di Mi Do)'), 'Arbeitstage im Vertragsstand');
+// Streichen und zurückziehen
+$o = aufruf($dir, '/personal/urlaub', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'urlaub-antrag', 'art' => 'urlaub', 'von' => '2027-03-01', 'halb' => 'vm']));
+$aid = (int)db($dir)->query('SELECT MAX(id) FROM abwesenheiten')->fetchColumn();
+check(str_contains(ort(aufruf($dir, '/personal/urlaub', 'ben', 'eigenes', 'mitarbeiter', $post(['aktion' => 'urlaub-zurueck', 'id' => (string)$aid]))), 'fehler='), 'fremden Antrag nicht zurückziehen');
+check(ort(aufruf($dir, '/personal/urlaub', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'urlaub-zurueck', 'id' => (string)$aid]))) === '/personal/urlaub?ok=urlaub-zurueck', 'eigenen Antrag zurückgezogen');
+check(ort(aufruf($dir, '/personal/urlaub?ansicht=antraege', 'erika', '', 'admin', $post(['aktion' => 'urlaub-loeschen', 'id' => '2']))) === '/personal/urlaub?ansicht=antraege&ok=urlaub-weg' && (int)db($dir)->query('SELECT COUNT(*) FROM abwesenheiten WHERE id = 2')->fetchColumn() === 0, 'gestrichen');
+// Nur das Recht „urlaub“ (ohne Akte): Seite und Einstellungen ja, Team nein
+$o = aufruf($dir, '/personal/urlaub', 'ben', 'urlaub');
+check(str_contains($o, '#CODE=200') && str_contains($o, 'ansicht=antraege') && str_contains(aufruf($dir, '/personal/team', 'ben', 'urlaub'), '#CODE=403') && str_contains(aufruf($dir, '/personal/einstellungen', 'ben', 'urlaub'), 'id="urlaub"'), 'Recht „urlaub“ allein');
 unset($GLOBALS['jetzt']);
 
 // Akte löschen: nur mit Haken

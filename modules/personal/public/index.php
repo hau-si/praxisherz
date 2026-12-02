@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzlePersonal\{Ansicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Speicher, Tarif, ZeitAnsicht, Zeiten};
+use KienzlePersonal\{Ansicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Urlaub, UrlaubAnsicht, ZeitAnsicht, Zeiten};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -36,10 +36,10 @@ function pe_weiter(string $ziel, string $ok = '', string $fehler = '', string $i
 try {
     $k = pe_modul();
     $r = ['akte' => $k->recht('akte'), 'gehalt' => $k->recht('gehalt'), 'gespraeche' => $k->recht('gespraeche'), 'fortbildungen' => $k->recht('fortbildungen'), 'zeiten' => $k->recht('zeiten'),
-        'terminal' => $k->recht('terminal')];
+        'terminal' => $k->recht('terminal'), 'urlaub' => $k->recht('urlaub')];
     $r['leitung'] = $r['akte'] || $r['gehalt'] || $r['gespraeche'] || $r['fortbildungen'] || $r['zeiten'];
-    $r['einst'] = $r['akte'] || $r['gehalt'] || $r['fortbildungen'] || $r['zeiten'];
-    $r['eigenes'] = $k->recht('eigenes') || $r['leitung'] || $r['terminal'];
+    $r['einst'] = $r['akte'] || $r['gehalt'] || $r['fortbildungen'] || $r['zeiten'] || $r['urlaub'];
+    $r['eigenes'] = $k->recht('eigenes') || $r['leitung'] || $r['terminal'] || $r['urlaub'];
     if (!$r['eigenes']) $k->verweigern();
     $wer = ['login' => $k->benutzer(), 'name' => $k->name() !== '' ? $k->name() : $k->benutzer()];
     if ($wer['login'] === '') $k->verweigern();
@@ -50,6 +50,8 @@ try {
     Gespraeche::$zu = static fn(string $t): string => $k->verschluesseln($t, 'gespraech');
     Gespraeche::$auf = static fn(string $t): string => $k->entschluesseln($t, 'gespraech');
     $personen = $k->personen();
+    // Feiertage und Schließtage aus Praxis → Öffnungszeiten merken (schreibt nur bei Änderung oder am neuen Tag).
+    if (in_array($rel, ['/urlaub', '/hinweise', '/einstellungen', '/'], true) || $rel === '') Urlaub::abgleich($k->verbindung('zeiten'));
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
     $gemerkt = static fn(): ?array => method_exists($k, 'nachrichtGemerkt') ? $k->nachrichtGemerkt(Speicher::$data . '/erinnerung-letzte.json') : null;
@@ -228,6 +230,51 @@ try {
                 case 'dokument-loeschen':
                     $darf($r['akte']);
                     pe_weiter($akte(Dokumente::loeschen($id, $wer), 'dokumente'), 'dok-weg');
+                case 'urlaub-antrag':
+                    $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+                    $fuer = $r['urlaub'] && $ma > 0 ? Personal::mitarbeiter($ma, Zeiten::heute()) : $ich;
+                    if (!$fuer) throw new InvalidArgumentException('Mit Ihrem Konto ist keine Personalakte verknüpft.');
+                    // Die Praxisleitung trägt ein (gilt sofort); den eigenen Urlaub beantragt auch sie, wenn jemand anderes genehmigen kann – hier gilt er sofort.
+                    $aid = Urlaub::beantragen($fuer, $_POST, $wer, $r['urlaub']);
+                    if (!$r['urlaub'] && Urlaub::einstellung('urlaub_mail') === '1' && ($an = Fristen::mailAdressen()) && $k->nachrichtenBereit()['mail']) {
+                        $a = Urlaub::eintrag($aid);
+                        try {
+                            $k->mailSenden(array_slice($an, 0, 5), 'Praxisherz: neuer Antrag von ' . $fuer['name'], $fuer['name'] . ' beantragt ' . Urlaub::ARTEN[$a['art']] . ' ' . Urlaub::spanne($a['von'], $a['bis'])
+                                . ' (' . Urlaub::tageText(Urlaub::tage($fuer, $a['von'], $a['bis'], $a['halb'])) . ").\n\nGenehmigen oder ablehnen: Personal → Urlaub → Anträge.\n");
+                        } catch (Throwable) {
+                            // Der Antrag steht; die Praxisleitung sieht ihn auch ohne E-Mail (Zähler und Hinweis).
+                        }
+                    }
+                    pe_weiter($hier, $r['urlaub'] ? 'urlaub-ein' : 'urlaub-antrag');
+                case 'urlaub-entscheiden':
+                    $darf($r['urlaub']);
+                    $ja = ($_POST['ja'] ?? '') === '1';
+                    Urlaub::entscheiden($id, $ja, $_POST['antwort'] ?? '', $wer);
+                    pe_weiter($hier, $ja ? 'urlaub-ja' : 'urlaub-nein');
+                case 'urlaub-zurueck':
+                    $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+                    Urlaub::zurueckziehen($id, $ich ? (int)$ich['id'] : 0, $wer);
+                    pe_weiter($hier, 'urlaub-zurueck');
+                case 'urlaub-loeschen':
+                    $darf($r['urlaub']);
+                    Urlaub::loeschen($id, $wer);
+                    pe_weiter($hier, 'urlaub-weg');
+                case 'urlaub-jahr':
+                    $darf($r['urlaub']);
+                    Urlaub::jahrSpeichern($ma, (int)($_POST['jahr'] ?? 0), $_POST, $wer);
+                    pe_weiter($hier, 'urlaub-jahr');
+                case 'konto-buchen':
+                    $darf($r['urlaub']);
+                    Konto::buchen($ma, $_POST, $wer);
+                    pe_weiter($hier, 'konto');
+                case 'konto-buchung-loeschen':
+                    $darf($r['urlaub']);
+                    Konto::buchungLoeschen($id, $wer);
+                    pe_weiter($hier, 'konto-weg');
+                case 'urlaub-einst':
+                    $darf($r['urlaub']);
+                    Urlaub::einstellungenSpeichern($_POST);
+                    pe_weiter($base . '/einstellungen#urlaub', 'urlaub-einst');
                 case 'frist-neu':
                     $darf($r['akte']);
                     Fristen::anlegen($ma, $_POST, $wer);
@@ -280,6 +327,7 @@ try {
     }
     $inhalt = match ($rel) {
         '/' => Ansicht::start($meldung, $_GET),
+        '/urlaub' => UrlaubAnsicht::seite($meldung, $_GET),
         '/terminal' => ZeitAnsicht::terminal($meldung),
         '/team' => Ansicht::team($meldung, $_GET, $personen),
         '/einstellungen' => Ansicht::einstellungen($meldung, $_GET),

@@ -1,5 +1,28 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.4
+
+Stufe 3 von 4: **Urlaub, Abwesenheiten und Stundenkonto**. Der Dienstplan folgt.
+
+- **Seite „Urlaub“** für alle: Monatsplan des Teams (Personen × Tage, mit Feiertagen, Schließtagen der Praxis und der Zahl der Anwesenden), „Mein Jahr“ als Jahreskalender
+  (freien Tag antippen = ab diesem Tag beantragen; roter Punkt = es wird eng im Team) und die eigenen Urlaubstage als Kacheln (Anspruch, Rest aus dem Vorjahr, genommen und geplant, noch frei).
+- **Antrag und Genehmigung:** Mitarbeiter beantragen Urlaub, Überstunden-Ausgleich oder Fortbildung, auch halbe Tage. Mit dem neuen Recht „Urlaub genehmigen, Abwesenheiten und Stundenkonten führen“ (`urlaub`) genehmigt oder lehnt die
+  Praxisleitung ab (mit freiwilliger Antwort); am Antrag steht, wer gleichzeitig fehlt und wie viele mindestens anwesend sind. Neue Anträge kommen auf Wunsch per E-Mail an die Adressen
+  unter „Erinnerungen“ (ohne die Notiz); das Ergebnis sieht die Person als Hinweis auf der Startseite und auf der Urlaubsseite.
+- **Abwesenheiten:** Die Praxisleitung trägt Krank, Fortbildung, Berufsschule, Urlaub und Ausgleich für alle ein (gilt sofort). Bei „Krank“ wird nie ein Grund gespeichert, es steht nicht
+  im Verlauf der Akte, und andere sehen im Plan außer bei Urlaub nur „abwesend“.
+- **Urlaubskonto je Jahr:** Anspruch aus dem Vertragsstand (je vollem Monat ein Zwölftel, auf halbe Tage aufgerundet; Vertragswechsel im Jahr anteilig), Rest aus dem Vorjahr automatisch
+  oder von Hand, Verfall des Rests an einem einstellbaren Tag (Vorgabe 31.03.), Korrektur in Tagen (z. B. Sonderurlaub). Übersicht aller Konten für die Praxisleitung.
+- **Arbeitstage im Vertragsstand:** Wochentage als Haken (Mo–So). Danach zählen Urlaubstage und das Soll; ohne Auswahl gelten die ersten Tage ab Montag. Feiertage zählen nie als Urlaubstag.
+- **Stundenkonto** (Einstellung „führen ab“): gestempelte Zeit gegen das Soll (Wochenstunden geteilt durch die Arbeitstage) je Monat mit laufendem Stand. Feiertage, Urlaub, Krankheit,
+  Fortbildung und Berufsschule senken das Soll, ein Überstunden-Ausgleich nicht. Startwert, Auszahlung und Korrektur sind Buchungen mit Grund (Praxisleitung).
+- **Feiertage und Schließtage** kommen aus Praxis → Öffnungszeiten (neue freiwillige Verbindung `zeiten`); das Modul merkt sie sich, damit auch vergangene Monate stimmen.
+  Ohne gewähltes Bundesland dort kennt das Modul keine Feiertage (Hinweis in den Einstellungen).
+- Einstellungen → „Urlaub und Stundenkonto“: Verfallstag, erstes vollständig geführtes Jahr, Mindestbesetzung (rote Zahl im Plan), Stichtag des Stundenkontos, E-Mail bei Anträgen.
+- Datenbank Fassung 3.
+- **Nicht geprüft:** auf der VM; mit echter Verbindung zu den Öffnungszeiten der Basis (nur nachgestellt); E-Mail-Versand echt. Die Regeln (Anspruch, Verfall, Soll, Stundenkonto) sind
+  nicht arbeitsrechtlich geprüft und bilden Sonderfälle (z. B. voller Anspruch nach sechs Monaten, Langzeitkranke, unterschiedlich lange Arbeitstage) nicht ab – dafür gibt es die Korrektur.
+
 ## 0.1.0-beta.3
 
 - **Fehler behoben:** „Neues Gespräch“ in einer Akte öffnete das Formular für eine neue Akte. Jetzt öffnet sich das Gespräch.

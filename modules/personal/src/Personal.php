@@ -203,6 +203,11 @@ final class Personal {
             'sonder' => $sonder, 'sonder_cent' => $sonder === 'betrag' ? self::cent($d['sonder_betrag'] ?? '', 'Sonderzahlung') : 0,
             'minijob' => ($d['minijob'] ?? '') === '1' ? 1 : 0, 'notiz' => self::zeile($d['notiz'] ?? '', 'Notiz', 200, true),
         ];
+        // Arbeitstage als Wochentage (1 = Mo); sind welche gewählt, bestimmen sie die Zahl der Arbeitstage.
+        $wt = array_values(array_unique(array_filter(array_map('intval', is_array($d['wt'] ?? null) ? $d['wt'] : []), fn($t) => $t >= 1 && $t <= 7)));
+        sort($wt);
+        $w['wochentage'] = implode(',', $wt);
+        if ($wt) $w['tage'] = count($wt);
         if ($modus === 'frei' && $w['gehalt_cent'] <= 0) throw new InvalidArgumentException('Bitte das vereinbarte Monatsgehalt eintragen.');
         if ($modus === 'tarif' && $m['berufsjahre_ab'] === '') throw new InvalidArgumentException('Für das Tarifgehalt fehlt in den Stammdaten der Beginn der Berufsjahre.');
         if ($modus === 'azubi' && $m['eintritt'] === '') throw new InvalidArgumentException('Für die Ausbildungsvergütung fehlt in den Stammdaten der Eintritt (Beginn der Ausbildung).');
