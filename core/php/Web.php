@@ -433,9 +433,10 @@ final class Web {
             'praxen' => $seite->praxenSeite($r->query, $fehler, $eingabe),
             'dienst' => $seite->dienstSeite($r->query, $fehler, $eingabe),
             'aushang' => $seite->aushangSeite($fehler, $eingabe),
+            'urlaube' => $seite->urlaubeSeite(),
             default => $seite->kalenderSeite($r->query, $fehler, $eingabe),
         };
-        $reiter = in_array($ansicht, ['woche', 'feiertage', 'praxen', 'dienst', 'aushang'], true) ? $ansicht : '';
+        $reiter = in_array($ansicht, ['urlaube', 'woche', 'feiertage', 'praxen', 'dienst', 'aushang'], true) ? $ansicht : '';
         return Response::html(V::page('Öffnungszeiten', $body, $this->nav(), $this->config->practice, 'Praxis', ['werkzeuge' => ZeitenSeite::werkzeuge($reiter)]), $fehler ? 422 : 200);
     }
 
@@ -879,7 +880,7 @@ final class Web {
             ->with('X-Kienzle-Rechte', implode(',', $access['rights']))
             ->with('X-Kienzle-Csrf', self::moduleCsrf($session['csrf'], $module))
             ->with('X-Kienzle-Bestaetigt', (string)(int)$session['confirmed_at'])
-            ->with('X-Kienzle-Drucker', rawurlencode(json_encode($this->printerRoles() + ['bonbreite' => $this->bonWidth()], JSON_UNESCAPED_UNICODE)))
+            ->with('X-Kienzle-Drucker', rawurlencode(json_encode($this->printerRoles() + ['bonbreite' => $this->bonWidth(), 'etikettformat' => $this->etikett()], JSON_UNESCAPED_UNICODE)))
             ->with('X-Kienzle-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds()))
             ->with('X-Kienzle-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master(), JSON_UNESCAPED_UNICODE)))
             ->with('X-Kienzle-Arbeitsplatz', $this->arbeitsplatzKopf($r));
@@ -3169,7 +3170,16 @@ final class Web {
             . '<form method="post" action="/verwaltung/drucker" class="inline">' . $this->hidden('testseite', ['name' => $q['name']]) . '<button class="secondary"' . $dis . '>Testseite</button></form></div></div>';
     }
 
-    public const PRINTER_ROLES = ['buero' => 'Praxisdrucker (A4, Rechnungen)', 'bon' => 'Bondrucker (Belege)'];
+    public const PRINTER_ROLES = ['buero' => 'Praxisdrucker (A4, Rechnungen)', 'bon' => 'Bondrucker (Belege)', 'etikett' => 'Etikettendrucker (QR-Etiketten)'];
+    /** Übliche Etikettengrößen (Breite × Höhe in mm); 50 × 25 passt zum Zebra ZD411 mit Standardetiketten. */
+    public const ETIKETTEN = ['50x25' => '50 × 25 mm', '38x25' => '38 × 25 mm', '57x32' => '57 × 32 mm', '62x29' => '62 × 29 mm', '76x51' => '76 × 51 mm',
+        '100x50' => '100 × 50 mm', '102x76' => '102 × 76 mm', '102x152' => '102 × 152 mm (Versand)'];
+
+    /** Etikettengröße und Auflösung des Etikettendruckers (für alle Module). */
+    private function etikett(): array {
+        $g = (string)$this->db->setting('drucker.etikett');
+        return ['groesse' => isset(self::ETIKETTEN[$g]) ? $g : '50x25', 'dpi' => (int)$this->db->setting('drucker.etikett_dpi') === 300 ? 300 : 203];
+    }
 
     /** Papierbreite des Bondruckers in mm (58 oder 80); gilt für alle Module. */
     private function bonWidth(): int { return (int)$this->db->setting('drucker.bonbreite') === 80 ? 80 : 58; }
@@ -3539,6 +3549,11 @@ final class Web {
             }
             $width = $this->bonWidth();
             $pick .= '<label>Papierbreite des Bondruckers <span class="hilfe" tabindex="0" role="note" aria-label="Gilt für alle Module (Kasse, Terminzettel)." data-tip="Gilt für alle Module, die Bons drucken (Kasse, Terminzettel). 58 mm: Epson TM-m10, 80 mm: Epson TM-m30III.">?</span><select name="bonbreite"><option value="58"' . ($width === 58 ? ' selected' : '') . '>58 mm (Epson TM-m10)</option><option value="80"' . ($width === 80 ? ' selected' : '') . '>80 mm (Epson TM-m30III)</option></select></label>';
+            $et = $this->etikett();
+            $pick .= '<label>Etikettengröße <span class="hilfe" tabindex="0" role="note" aria-label="Gilt für alle Module, die Etiketten drucken." data-tip="Gilt für alle Module, die Etiketten drucken (z. B. QR-Etiketten unter Aufgaben → Bestellung). Zebra ZD411: meist 50 × 25 mm.">?</span><select name="etikettgroesse">'
+                . implode('', array_map(static fn($k, $l) => '<option value="' . V::h($k) . '"' . ($et['groesse'] === $k ? ' selected' : '') . '>' . V::h($l) . '</option>', array_keys(self::ETIKETTEN), self::ETIKETTEN)) . '</select></label>'
+                . '<label>Auflösung des Etikettendruckers<select name="etikett_dpi"><option value="203"' . ($et['dpi'] === 203 ? ' selected' : '') . '>203 dpi (8 Punkte je mm, z. B. ZD411d)</option>'
+                . '<option value="300"' . ($et['dpi'] === 300 ? ' selected' : '') . '>300 dpi (12 Punkte je mm)</option></select></label>';
             $body .= '<section class="card"><h2>Wofür welcher Drucker?</h2><p class="muted">Module drucken auf diese Zuordnung; in den Einstellungen der Module wird kein Drucker und keine Papierbreite mehr gewählt.</p>'
                 . '<form method="post" action="/verwaltung/drucker">' . $this->hidden('rollen') . $pick . '<button>Zuordnung speichern</button></form></section>';
         } else {
@@ -3613,6 +3628,12 @@ final class Web {
         $width = $r->field('bonbreite', 3);
         if ($width !== '' && !in_array($width, ['58', '80'], true)) throw new Problem('Bitte 58 mm oder 80 mm als Papierbreite wählen.', 422);
         if ($width !== '') $this->db->store('drucker.bonbreite', $width);
+        $groesse = $r->field('etikettgroesse', 10);
+        if ($groesse !== '' && !isset(self::ETIKETTEN[$groesse])) throw new Problem('Bitte eine Etikettengröße aus der Liste wählen.', 422);
+        if ($groesse !== '') $this->db->store('drucker.etikett', $groesse);
+        $dpi = $r->field('etikett_dpi', 3);
+        if ($dpi !== '' && !in_array($dpi, ['203', '300'], true)) throw new Problem('Bitte 203 oder 300 dpi wählen.', 422);
+        if ($dpi !== '') $this->db->store('drucker.etikett_dpi', $dpi);
     }
 
     private function printersAction(Request $r, string $admin): Response {

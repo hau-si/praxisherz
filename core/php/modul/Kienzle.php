@@ -112,7 +112,7 @@ final class KienzleModul {
     public function druckerRollen(): array {
         $d = json_decode(rawurldecode((string)($this->server['KIENZLE_DRUCKER'] ?? '')), true);
         $out = [];
-        foreach (['buero', 'bon'] as $k) $out[$k] = is_array($d) && is_string($d[$k] ?? null) && preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/D', $d[$k]) ? $d[$k] : '';
+        foreach (['buero', 'bon', 'etikett'] as $k) $out[$k] = is_array($d) && is_string($d[$k] ?? null) && preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/D', $d[$k]) ? $d[$k] : '';
         return $out;
     }
 
@@ -120,6 +120,29 @@ final class KienzleModul {
     public function bonBreite(): int {
         $d = json_decode(rawurldecode((string)($this->server['KIENZLE_DRUCKER'] ?? '')), true);
         return is_array($d) && ($d['bonbreite'] ?? null) === 80 ? 80 : 58;
+    }
+
+    /** Etikettengrößen, die die Basis kennt (Praxis → Drucker → „Wofür welcher Drucker?“), Breite × Höhe in mm. */
+    public const ETIKETTEN = ['50x25' => [50, 25], '38x25' => [38, 25], '57x32' => [57, 32], '62x29' => [62, 29], '76x51' => [76, 51], '100x50' => [100, 50], '102x76' => [102, 76], '102x152' => [102, 152]];
+
+    /** Eingestellte Etikettengröße und Auflösung des Etikettendruckers: ['breite' => mm, 'hoehe' => mm, 'dpi' => 203|300, 'name' => '50x25']. */
+    public function etikett(): array {
+        $d = json_decode(rawurldecode((string)($this->server['KIENZLE_DRUCKER'] ?? '')), true);
+        $e = is_array($d) && is_array($d['etikettformat'] ?? null) ? $d['etikettformat'] : [];
+        $name = is_string($e['groesse'] ?? null) && isset(self::ETIKETTEN[$e['groesse']]) ? $e['groesse'] : '50x25';
+        return ['breite' => self::ETIKETTEN[$name][0], 'hoehe' => self::ETIKETTEN[$name][1], 'dpi' => ($e['dpi'] ?? null) === 300 ? 300 : 203, 'name' => $name];
+    }
+
+    /**
+     * Etiketten auf den zugeordneten Etikettendrucker (Zebra, ZPL) drucken, passend zur eingestellten Größe. Je Etikett:
+     * ['titel' => fett, 'zeilen' => [klein, …], 'qr' => Adresse für den QR-Code (links) oder '']. Liefert die Auftragsnummer.
+     */
+    public function etikettenDrucken(array $etiketten, string $auftrag = 'Etiketten'): string {
+        $queue = $this->druckerRollen()['etikett'];
+        if ($queue === '') throw new RuntimeException('Kein Etikettendrucker zugeordnet: Praxis → Drucker → „Wofür welcher Drucker?“.');
+        if (!$etiketten) throw new InvalidArgumentException('Keine Etiketten ausgewählt.');
+        if (count($etiketten) > 500) throw new InvalidArgumentException('Höchstens 500 Etiketten auf einmal.');
+        return $this->drucken($queue, KienzleEtikett::zpl($etiketten, $this->etikett()), $auftrag, ['raw']);
     }
 
     public function csrf(): string { return (string)($this->server['KIENZLE_CSRF'] ?? ''); }
@@ -320,5 +343,60 @@ final class KienzleModul {
         $out = (string)stream_get_contents($pipes[1]); $err = (string)stream_get_contents($pipes[2]);
         fclose($pipes[1]); fclose($pipes[2]);
         return ['code' => proc_close($p), 'output' => $out, 'stderr' => $err];
+    }
+}
+
+
+/**
+ * Etiketten in ZPL (Zebra) in der eingestellten Größe: QR-Code links (sofern angegeben und Platz ist), rechts Titel fett und kleine Zeilen.
+ * Schriftgrößen richten sich nach der Etikettenhöhe; Text wird umbrochen (^FB) und abgeschnitten, nie über den Rand gedruckt.
+ */
+final class KienzleEtikett {
+    /** Datenkapazität (Byte-Modus, Fehlerkorrektur M) je QR-Version 1–10. */
+    private const QR_M = [14, 26, 42, 62, 84, 106, 122, 152, 180, 213];
+
+    public static function zpl(array $etiketten, array $groesse): string {
+        $mm = $groesse['dpi'] === 300 ? 12 : 8;      // Punkte je mm
+        $w = $groesse['breite'] * $mm; $h = $groesse['hoehe'] * $mm;
+        $rand = 2 * $mm;
+        $o = '';
+        foreach ($etiketten as $e) {
+            $titel = self::text((string)($e['titel'] ?? ''));
+            $zeilen = array_values(array_filter(array_map(static fn($z) => self::text((string)$z), (array)($e['zeilen'] ?? [])), static fn($z) => $z !== ''));
+            $qr = (string)($e['qr'] ?? '');
+            $o .= '^XA^CI28^PW' . $w . '^LL' . $h . '^LH0,0';
+            $x = $rand;
+            if ($qr !== '' && strlen($qr) <= 213) {
+                $version = 1;
+                while (self::QR_M[$version - 1] < strlen($qr)) $version++;
+                $module = 17 + 4 * $version;
+                $platz = min($h - 2 * $rand + 2 * $mm, intdiv($w, 2));       // ^BQ hat oben etwa 10 Punkte Vorlauf; Ruhezone nur innen
+                $vergr = max(1, min(10, intdiv($platz, $module)));
+                $seite = $module * $vergr;
+                $o .= '^FO' . $rand . ',' . max(0, intdiv($h - $seite, 2) - 10) . '^BQN,2,' . $vergr . '^FDMA,' . str_replace(['^', '~'], '', $qr) . '^FS';
+                $x = $rand + $seite + 2 * $mm;
+            }
+            $bw = max(10 * $mm, $w - $x - $rand);
+            $groesseTitel = max(3 * $mm, min(5 * $mm, intdiv($h, 6)));
+            $groesseZeile = max(2 * $mm + intdiv($mm, 2), intdiv($groesseTitel * 3, 4));
+            $y = $rand;
+            $titelZeilen = max(1, min(3, intdiv($h - 2 * $rand - count($zeilen) * $groesseZeile, $groesseTitel) ));
+            if ($titel !== '') {
+                $o .= '^FO' . $x . ',' . $y . '^A0N,' . $groesseTitel . ',' . $groesseTitel . '^FB' . $bw . ',' . $titelZeilen . ',0,L^FD' . $titel . '^FS';
+                $y += $titelZeilen * $groesseTitel + intdiv($mm, 2);
+            }
+            foreach ($zeilen as $z) {
+                if ($y + $groesseZeile > $h - $rand + $mm) break;
+                $o .= '^FO' . $x . ',' . $y . '^A0N,' . $groesseZeile . ',' . $groesseZeile . '^FB' . $bw . ',1,0,L^FD' . $z . '^FS';
+                $y += $groesseZeile + 2;
+            }
+            $o .= '^PQ1^XZ' . "\n";
+        }
+        return $o;
+    }
+
+    /** Steuerzeichen von ZPL (^ und ~) und Zeilenumbrüche entfernen, Länge begrenzen. */
+    private static function text(string $t): string {
+        return mb_substr(trim((string)preg_replace('/[\s\x00-\x1f\x7f^~]+/u', ' ', $t)), 0, 120);
     }
 }

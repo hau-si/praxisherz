@@ -7,7 +7,12 @@ namespace KienzleTasks;
  * Start = „Meine Aufgaben“ (Entwurf A), Team = Tafel je Arbeitsplatz (aus Entwurf B), Gerätebuch, Verlauf, Listen (Pflege).
  */
 final class Ansicht {
+    /** Etikettendrucker zugeordnet (Praxis → Drucker) und dessen Etikettengröße. */
+    public static bool $etikettDrucker = false;
+    public static array $etikett = ['breite' => 62, 'hoehe' => 29, 'dpi' => 203, 'name' => '62x29'];
+
     public const MELDUNGEN = [
+        'etikett' => 'Das Etikett wird auf dem Etikettendrucker gedruckt.', 'etiketten' => 'Die Etiketten werden auf dem Etikettendrucker gedruckt.',
         'platz' => 'Arbeitsplatz für heute gespeichert.', 'aufgabe' => 'Aufgabe gespeichert.', 'aufgabe-weg' => 'Aufgabe gelöscht. Der Verlauf bleibt erhalten.',
         'platz-neu' => 'Arbeitsplatz gespeichert.', 'platz-weg' => 'Arbeitsplatz gelöscht.', 'funktion' => 'Funktion gespeichert.', 'funktion-weg' => 'Funktion gelöscht.',
         'plan' => 'Wochenplan gespeichert.', 'geraet' => 'Gerät gespeichert.', 'geraet-weg' => 'Gerät aus dem Gerätebuch genommen.', 'wartung' => 'Wartung eingetragen, die nächste Fälligkeit ist berechnet.',
@@ -316,7 +321,9 @@ final class Ansicht {
         if (!isset($alle[$reiter])) $reiter = $darf ? 'stamm' : 'dokumente';
         $hier = self::u('/geraete', ['geraet' => $id, 'reiter' => $reiter]);
         $o = '<p><a href="' . tk_h(self::u('/geraete')) . '">← Alle Geräte</a></p><div class="tk-aktekopf"><h2>' . tk_h($g['name']) . '</h2>' . self::tag($g['stufe_text'], $g['stufe'])
-            . '<span class="tk-fuell"></span><a class="button secondary small mit-icon" href="' . tk_h(tk_basis() . '/geraete/etikett/' . $id) . '" target="_blank" rel="noopener">' . self::ico('qr') . 'Etikett drucken</a></div>'
+            . '<span class="tk-fuell"></span>' . (self::$etikettDrucker ? self::form('geraet-etikett', ['id' => $id], 'inline') . '<button class="secondary small mit-icon" title="Auf dem Etikettendrucker (' . tk_h(self::etikettText()) . ')">'
+                . self::ico('qr') . 'Etikett drucken</button></form>' : '')
+            . '<a class="button secondary small mit-icon" href="' . tk_h(tk_basis() . '/geraete/etikett/' . $id) . '" target="_blank" rel="noopener">' . self::ico('qr') . (self::$etikettDrucker ? 'Im Browser' : 'Etikett drucken') . '</a></div>'
             . '<section class="card"><nav class="tk-aktereiter" aria-label="Bereiche der Geräteakte">';
         foreach ($alle as $k => [$text, $zahl]) {
             $o .= '<a href="' . tk_h(self::u('/geraete', ['geraet' => $id, 'reiter' => $k])) . '"' . ($k === $reiter ? ' class="on" aria-current="page"' : '') . '>' . $text . ($zahl > 0 ? ' <span class="n">' . $zahl . '</span>' : '') . '</a>';
@@ -619,8 +626,36 @@ final class Ansicht {
     /** Knöpfe „QR-Etiketten“ für A4-Bogen und Etikettendrucker (Rolle); $q wählt Lieferant oder Artikel. */
     private static function etikettKnoepfe(array $q, string $text = 'QR-Etiketten'): string {
         $u = static fn(string $f) => tk_basis() . '/bestellung/etiketten?' . http_build_query($q + ['format' => $f]);
-        return '<span class="tk-reihe"><a class="button secondary small mit-icon" href="' . tk_h($u('bogen')) . '" target="_blank" rel="noopener">' . self::ico('qr') . tk_h($text) . ' (A4-Bogen)</a>'
-            . '<a class="button secondary small mit-icon" href="' . tk_h($u('rolle')) . '" target="_blank" rel="noopener">' . self::ico('qr') . 'Etikettendrucker</a></span>';
+        // Mit zugeordnetem Etikettendrucker druckt der Server direkt (Größe aus Praxis → Drucker); sonst Browserdruck in derselben Größe.
+        $direkt = self::$etikettDrucker ? self::form('etiketten-drucken', $q, 'inline') . '<button class="secondary small mit-icon" title="Direkt auf dem Etikettendrucker (' . tk_h(self::etikettText()) . ')">'
+            . self::ico('qr') . 'Etikettendrucker</button></form>'
+            : '<a class="button secondary small mit-icon" href="' . tk_h($u('rolle')) . '" target="_blank" rel="noopener" title="Im Browser drucken (' . tk_h(self::etikettText()) . ')">' . self::ico('qr') . 'Etikettendrucker</a>';
+        return '<span class="tk-reihe"><a class="button secondary small mit-icon" href="' . tk_h($u('bogen')) . '" target="_blank" rel="noopener">' . self::ico('qr') . tk_h($text) . ' (A4-Bogen)</a>' . $direkt . '</span>';
+    }
+
+    public static function etikettText(): string { return self::$etikett['breite'] . ' × ' . self::$etikett['hoehe'] . ' mm'; }
+
+    /** Inhalt eines Bestell-Etiketts für den Etikettendrucker (gleich wie im Browser). */
+    public static function bestellEtikettDaten(array $a, string $adresse): array {
+        return ['titel' => (string)$a['name'], 'qr' => $adresse . '?artikel=' . (int)$a['id'],
+            'zeilen' => [(string)$a['lieferant_name'] . ($a['artnr'] !== '' ? ' · ' . $a['artnr'] : ''), 'Scannen = ' . Bestellung::mengeText($a['mengen_liste'][0] ?? 1, $a) . ' bestellen']];
+    }
+
+    /** Inhalt des Geräte-Etiketts für den Etikettendrucker. */
+    public static function geraetEtikettDaten(array $g, string $adresse): array {
+        return ['titel' => (string)$g['name'], 'qr' => $adresse, 'zeilen' => array_values(array_filter([(string)$g['standort'], $g['seriennr'] !== '' ? 'SN ' . $g['seriennr'] : '',
+            $g['naechste'] !== '' ? 'Nächste Wartung: ' . date('m/Y', (int)strtotime((string)$g['naechste'])) : '']))];
+    }
+
+    /** CSS für den Browserdruck: ein Etikett je Seite in der eingestellten Größe. */
+    public static function etikettCss(array $e): string {
+        $b = (int)$e['breite']; $h = (int)$e['hoehe'];
+        $qr = max(10, min($h - 4, intdiv($b, 2)));
+        return "/* Etikettengröße aus Praxis → Drucker */\n@page { size: {$b}mm {$h}mm; margin: 0; }\n@media print {\n"
+            . "  body.tk-druck.rolle { margin: 0; padding: 0; max-width: none; }\n  .rolle .tk-etiketten { display: block; }\n"
+            . "  .rolle .tk-etiketten .tk-etikett { width: {$b}mm; height: {$h}mm; border: 0; border-radius: 0; padding: 1.5mm 2mm; gap: 2mm; page-break-after: always; display: flex; overflow: hidden; box-sizing: border-box; }\n"
+            . "  .rolle .tk-etiketten .tk-etikett:last-child { page-break-after: auto; }\n  .rolle .tk-etiketten .tk-etikett .tk-qr { width: {$qr}mm; height: {$qr}mm; flex: none; }\n"
+            . '  .rolle .tk-etikett strong { font-size: ' . ($h < 30 ? 9 : 11) . "pt; line-height: 1.15; }\n  .rolle .tk-etikett small { font-size: " . ($h < 30 ? 6.5 : 8) . "pt; }\n}\n";
     }
 
     /**
@@ -632,9 +667,9 @@ final class Ansicht {
         $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
         $rolle = $format === 'rolle';
         $o = '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Etiketten Bestellung</title>'
-            . '<link rel="stylesheet" href="' . tk_h($base) . '/assets/druck.css' . $v('druck.css') . '">' . ($rolle ? '<link rel="stylesheet" href="' . tk_h($base) . '/assets/etikett-rolle.css' . $v('etikett-rolle.css') . '">' : '')
+            . '<link rel="stylesheet" href="' . tk_h($base) . '/assets/druck.css' . $v('druck.css') . '">' . ($rolle ? '<link rel="stylesheet" href="' . tk_h($base) . '/etikett.css?g=' . tk_h(self::$etikett['name']) . '">' : '')
             . '<script src="' . tk_h($base) . '/assets/tasks.js' . $v('tasks.js') . '" defer></script></head><body class="tk-druck tk-etikettseite' . ($rolle ? ' rolle' : '') . '">'
-            . '<p class="nicht-drucken"><button type="button" data-drucken>Drucken</button> ' . ($rolle ? 'Ein Etikett je Seite (62 × 29 mm). Im Druckfenster den Etikettendrucker und das Papierformat wählen, Ränder „Keine“.'
+            . '<p class="nicht-drucken"><button type="button" data-drucken>Drucken</button> ' . ($rolle ? 'Ein Etikett je Seite (' . self::etikettText() . ', eingestellt unter Praxis → Drucker). Im Druckfenster den Etikettendrucker wählen, Ränder „Keine“.'
                 : 'Ausschneiden und an Regal oder Schublade kleben.') . ' Scannen mit dem Handy öffnet nach der Anmeldung den Artikel; ein Tipp setzt die Standardmenge auf die Bestellliste.</p>';
         if (!$artikel) $o .= '<p>Keine Artikel ausgewählt.</p>';
         $o .= '<div class="tk-etiketten">';

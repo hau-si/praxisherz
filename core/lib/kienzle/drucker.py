@@ -57,6 +57,7 @@ KINDS = {
     'tm-m30iii': {'label': 'Bondrucker Epson TM-m30III (80 mm)', 'port': 9100, 'name': 'TM-m30III'},
     'bon': {'label': 'Bondrucker (ESC/POS, RAW über Port 9100)', 'port': 9100, 'name': 'Bondrucker'},
     'office': {'label': 'A4-Drucker im Netzwerk (IPP / AirPrint)', 'port': 631, 'name': 'Praxisdrucker'},
+    'zebra': {'label': 'Etikettendrucker Zebra (ZPL über Port 9100, z. B. ZD411)', 'port': 9100, 'name': 'Etiketten'},
 }
 NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$')
 URI = re.compile(r'^(socket|ipp|ipps|dnssd|usb|lpd)://[A-Za-z0-9%._~:/?&=@+\-]{1,300}$')
@@ -343,7 +344,7 @@ def add(kind: str, name: str, addr: str, share: list[str]) -> str:
             raise Fehler('Bitte die IP-Adresse oder den Namen des Druckers eintragen, z. B. 192.0.2.80.')
         addr = resolve_local(addr)
         if not probe(addr, spec['port']):
-            raise Fehler(f'Unter {addr} antwortet kein ' + ('IPP-Drucker (Port 631)' if kind == 'office' else 'Bondrucker (Port 9100)')
+            raise Fehler(f'Unter {addr} antwortet kein ' + {'office': 'IPP-Drucker (Port 631)', 'zebra': 'Etikettendrucker (Port 9100)'}.get(kind, 'Bondrucker (Port 9100)')
                          + '. Ist der Drucker eingeschaltet, im Netzwerk und die Adresse richtig?')
         uri = f'ipp://{bracket(addr)}/ipp/print' if kind == 'office' else f'socket://{bracket(addr)}:9100'
     _check_share(share)
@@ -353,7 +354,8 @@ def add(kind: str, name: str, addr: str, share: list[str]) -> str:
         raise Fehler(f'Es gibt bereits einen Drucker „{name}“, der nicht von Praxisherz angelegt wurde. Bitte einen anderen Namen wählen.')
     if name.lower() in existing and existing[name.lower()]['modul']:
         raise Fehler(f'„{name}“ ist ein virtueller Drucker eines Moduls.')
-    args = ['-p', name, '-v', uri, '-m', 'everywhere' if kind == 'office' else 'raw', '-D', f'{MARK} ' + ('Praxisdrucker' if kind == 'office' else 'Bondrucker'),
+    art = {'office': 'Praxisdrucker', 'zebra': 'Etikettendrucker'}.get(kind, 'Bondrucker')
+    args = ['-p', name, '-v', uri, '-m', 'everywhere' if kind == 'office' else 'raw', '-D', f'{MARK} {art}',
             '-L', spec['label'], '-o', f'printer-is-shared={"true" if "ipp" in share else "false"}', '-E']
     if kind == 'office':
         args += ['-o', 'media-default=iso_a4_210x297mm']
@@ -429,8 +431,12 @@ def test_page(name: str) -> str:
     q = {x['name']: x for x in queues()}.get(name)
     if not q:
         raise Fehler('Drucker nicht gefunden.')
-    raw = 'Bondrucker' in q['description']
-    data = (b'\x1b@Praxisherz\nTestseite ' + time.strftime('%d.%m.%Y %H:%M').encode() + b'\n\n\n\n\x1dV\x00') if raw else _test_pdf()
+    raw = 'Bondrucker' in q['description'] or 'Etikettendrucker' in q['description']
+    if 'Etikettendrucker' in q['description']:
+        # ZPL: ein Etikett mit zwei Zeilen; ^CI28 = UTF-8. Größe bestimmt der Drucker selbst (Etikettenlücke).
+        data = ('^XA^CI28^FO20,20^A0N,32,32^FDPraxisherz^FS^FO20,60^A0N,24,24^FDTestetikett ' + time.strftime('%d.%m.%Y %H:%M') + '^FS^XZ').encode()
+    else:
+        data = (b'\x1b@Praxisherz\nTestseite ' + time.strftime('%d.%m.%Y %H:%M').encode() + b'\n\n\n\n\x1dV\x00') if raw else _test_pdf()
     out = run('lp', '-d', name, '-t', 'Praxisherz Testseite', *(['-o', 'raw'] if raw else []), data=data, timeout=30)
     m = re.search(r'request id is (\S+)', out)
     return f'Testseite an „{name}“ geschickt' + (f' (Auftrag {m.group(1)}).' if m else '.')

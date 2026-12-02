@@ -8,7 +8,7 @@ Version 0.1.0-beta.2 (Zweig `beta`). Teil von [Praxisherz](../../README.md).
 ## Was es kann
 
 - **Einladen:** in T2med beim Patienten „Fragebogen“ klicken (oder Patient von Hand), Fragebogen wählen und mit einem Klick ausgeben: QR-Code sofort auf dem Bondrucker drucken
-  (ohne Druckdialog), QR-Code am Unterschriftenpad zeigen (Modul Signatur), per SMS oder per E-Mail. Gültigkeit einstellbar, jeder Link nur einmal.
+  (ohne Druckdialog), QR-Code am Unterschriftenpad zeigen (Modul Signatur; „Vom Pad nehmen“ beendet die Anzeige), per SMS oder per E-Mail. Gültigkeit einstellbar, jeder Link nur einmal.
 - **Liste:** Reiter Ausgefüllt, Verschickt, Abgelegt, Abgelaufen und Archiv; archivieren und löschen direkt in der Liste.
 - **Ausfüllen:** eine Frage je Bildschirm mit großen Knöpfen, Folgefragen, Unterschrift mit dem Finger, Prüfseite vor dem Absenden.
 - **Ansehen und ablegen:** Antworten mit Punktzahl; „In T2med ablegen“ legt ein PDF in die Akte, sobald der passende Patient in T2med geöffnet ist.

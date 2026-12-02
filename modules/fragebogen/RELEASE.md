@@ -1,5 +1,11 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.4
+
+- **Vom Pad nehmen** (Wunsch des Nutzers): Steht der QR-Code am Unterschriftenpad oder wartet er auf ein freies Pad, zeigt die Einladung das an, mit Knopf „Vom Pad nehmen“
+  (Aktion `pad-weg`, `Pad::stand|wegnehmen`, Spalte `einladungen.pad`, DB 5). Wartende Aufträge löscht das Modul, angezeigte beendet der Pad-Dienst der Signatur über `<kennung>.weg`.
+- Mit Tests geprüft; nicht am echten Pad.
+
 ## 0.1.0-beta.3
 
 - **Ausgeben mit einem Klick** (Wunsch des Nutzers): „QR-Code drucken“ legt die Einladung an und druckt den Bon sofort auf dem Bondrucker der Praxis (Praxis → Drucker,

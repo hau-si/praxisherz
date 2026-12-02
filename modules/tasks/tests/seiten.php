@@ -309,7 +309,18 @@ check(str_contains(aufruf($dir, '/tasks/bestellung/druck?lieferant=1', 'anna', '
 $o = aufruf($dir, '/tasks/bestellung/druck?lieferant=1', 'ben', 'abhaken,bestellen');
 check(str_contains($o, '<h1>Bestellung bei Medizinbedarf &lt;Beispiel&gt;</h1>') && str_contains($o, '<td class="menge">2 Kartons</td><td>Handschuhe Nitril M</td><td class="nr">4711</td>') && str_contains($o, 'Praxis Dr. med. Erika Beispiel'), 'Druckseite');
 $o = aufruf($dir, '/tasks/bestellung/etiketten?format=rolle', 'ben', 'abhaken,bestellen');
-check(substr_count($o, 'class="tk-etikett"') === 2 && str_contains($o, 'etikett-rolle.css') && str_contains($o, 'Scannen = 2 Kartons bestellen') && str_contains($o, '<svg'), 'Etiketten für den Etikettendrucker');
+check(substr_count($o, 'class="tk-etikett"') === 2 && str_contains($o, '/tasks/etikett.css?g=50x25') && str_contains($o, 'Scannen = 2 Kartons bestellen') && str_contains($o, '<svg'), 'Etiketten für den Etikettendrucker (Browser)');
+// Etikettendrucker der Basis: Größe aus Praxis → Drucker, Direktdruck als Knopf
+$drucker = ['HTTP_X_UNUSED' => '', 'KIENZLE_DRUCKER' => rawurlencode(json_encode(['bon' => '', 'buero' => '', 'etikett' => 'Etiketten', 'etikettformat' => ['groesse' => '50x25', 'dpi' => 203]]))];
+$css = aufruf($dir, '/tasks/etikett.css', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $drucker);
+check(str_contains($css, '@page { size: 50mm 25mm; margin: 0; }'), 'CSS in der eingestellten Größe');
+$o = aufruf($dir, '/tasks/bestellung/etiketten?format=rolle', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $drucker);
+check(str_contains($o, 'etikett.css?g=50x25') && str_contains($o, '50 × 25 mm'), 'Browserdruck nennt die Größe');
+$o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $drucker);
+check(str_contains($o, 'name="aktion" value="etiketten-drucken"') && str_contains($o, 'Direkt auf dem Etikettendrucker (50 × 25 mm)'), 'Knopf für den Direktdruck');
+$o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'etiketten-drucken', 'artikel' => '2']), $drucker);
+check(str_contains(urldecode($o), 'Drucker „Etiketten“ ist in Praxisherz nicht eingerichtet'), 'Direktdruck: klare Meldung, wenn die Warteschlange fehlt');
+check(!str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen'), 'etiketten-drucken'), 'ohne Etikettendrucker kein Direktdruck');
 check(str_contains(aufruf($dir, '/tasks/bestellung/etiketten?artikel=2', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, ['HTTP_HOST' => 'böse"host']), '#CODE=400'), 'fremder Servername nicht im QR-Code');
 check(substr_count(aufruf($dir, '/tasks/bestellung/etiketten?artikel=2', 'ben', 'abhaken,bestellen'), 'class="tk-etikett"') === 1, 'ein einzelnes Etikett');
 $h = array_values(array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'ben', 'abhaken,bestellen')), fn($x) => $x['titel'] === 'Bestellliste'));

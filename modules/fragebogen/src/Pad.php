@@ -36,6 +36,23 @@ final class Pad {
         if (@file_put_contents($tmp, (string)json_encode($auftrag, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) === false) throw new \RuntimeException('Der Auftrag für das Pad ließ sich nicht ablegen.');
         @chmod($tmp, 0660);
         rename($tmp, $ordner . '/' . $kennung . '.json');
+        if (isset($e['id'])) Speicher::pdo()->prepare('UPDATE einladungen SET pad = ? WHERE id = ?')->execute([$kennung, $e['id']]);
         return $kennung;
+    }
+
+    /** Stand eines Auftrags: 'wartet' (noch kein Pad frei), 'angezeigt' (steht am Pad) oder '' (vorbei). */
+    public static function stand(string $kennung): string {
+        if (!preg_match('/^[0-9a-f]{16}$/D', $kennung)) return '';
+        $o = self::$austausch . '/pad-qr/' . $kennung;
+        if (is_file($o . '.weg')) return '';
+        return is_file($o . '.json') ? 'wartet' : (is_file($o . '.laeuft') ? 'angezeigt' : '');
+    }
+
+    /** „Vom Pad nehmen“: wartender Auftrag wird gelöscht, ein angezeigter bekommt die Marke <kennung>.weg (der Pad-Dienst beendet die Anzeige). */
+    public static function wegnehmen(string $kennung): void {
+        if (!preg_match('/^[0-9a-f]{16}$/D', $kennung)) return;
+        $o = self::$austausch . '/pad-qr/' . $kennung;
+        if (is_file($o . '.json')) { @unlink($o . '.json'); return; }
+        if (is_file($o . '.laeuft') && @file_put_contents($o . '.weg', '1') !== false) @chmod($o . '.weg', 0660);
     }
 }

@@ -27,7 +27,7 @@ und für dieses Modul Admin ist oder mindestens ein Recht hat. Ein Basis-Admin h
 | `X-Kienzle-Csrf` | `KIENZLE_CSRF` | CSRF-Marke dieser Sitzung für dieses Modul (64 Hexzeichen) |
 | `X-Kienzle-Bestaetigt` | `KIENZLE_BESTAETIGT` | Unix-Zeit der letzten Bestätigung mit Passwort+OTP oder Passkey |
 | `X-Kienzle-Menue` | `KIENZLE_MENUE` | Menü der Seitenleiste (URL-kodiertes JSON: apps, ids, admin, login), nur Anwendungen mit Zugang, ohne Zähler und ohne Sitzungs-Marke; im PHP-Helfer `menue()` bzw. `rahmen()` |
-| `X-Kienzle-Drucker` | `KIENZLE_DRUCKER` | Zuordnung der Drucker aus Praxis → Drucker (URL-kodiertes JSON: buero, bon); im PHP-Helfer `druckerRollen()` |
+| `X-Kienzle-Drucker` | `KIENZLE_DRUCKER` | Zuordnung der Drucker aus Praxis → Drucker (URL-kodiertes JSON: buero, bon, etikett, bonbreite, etikettformat); im PHP-Helfer `druckerRollen()`, `bonBreite()`, `etikett()` |
 | `X-Kienzle-Praxis` | `KIENZLE_PRAXIS` | Praxisname und Anschrift (URL-kodiertes JSON: name, street, city, contact); im PHP-Helfer `praxis()` |
 | `X-Kienzle-Pfad` | `KIENZLE_PFAD` | Webpfad des Moduls, z. B. `/kasse` |
 | `X-Kienzle-Personen` | `KIENZLE_PERSONEN` | nur mit `[web] personen = true` (core_api 2): aktive Konten mit Zugang zu diesem Modul (URL-kodiertes JSON: `l` Anmeldename, `n` Name, `g` Gruppen, `a` Modul-Admin, `r` Rechte im Modul); im PHP-Helfer `personen()`, 30 Sekunden zwischengespeichert |
@@ -170,6 +170,15 @@ $auftrag = $k->drucken('Praxisdrucker', $pdf, 'Rechnung RE-42', ['media=A4', 'si
 $k->drucken('TM-m30III', $escpos, 'Bon', ['raw']);
 ```
 
+Etiketten (Zebra, ZPL) in der unter Praxis → Drucker eingestellten Größe (z. B. 50 × 25 mm, 203 oder 300 dpi):
+
+```php
+$k->etikett();   // ['breite' => 50, 'hoehe' => 25, 'dpi' => 203, 'name' => '50x25']
+$k->etikettenDrucken([['titel' => 'Handschuhe M', 'zeilen' => ['Lieferant'], 'qr' => 'https://…']], 'Etiketten');
+```
+
+Ohne zugeordneten Etikettendrucker wirft `etikettenDrucken()` eine `RuntimeException` mit Hinweis auf Praxis → Drucker.
+
 `drucken()` ruft `lp` als Modul-Benutzer auf und liefert die Auftragsnummer; der Titel darf keine Patientendaten enthalten.
 Virtuelle Drucker des Moduls (`[[printers]]` in `module.toml`) legt die Basis beim Installieren bzw. Aktualisieren an
 und entfernt sie mit dem Modul:
@@ -242,7 +251,8 @@ Auf der Startseite fragt die Basis mit `?team=1`. Ein Modul darf dann zusätzlic
 Das Pad gehört dem Modul Signatur. Andere Module zeigen dort etwas nur über den Austauschordner `fragebogen_signatur`:
 Signatur schreibt `pads.json` (`{"pads": [Namen], "zeit"}`, nur eingerichtete Pads); das Modul legt `pad-qr/<16 Hex>.json` ab
 (`{"format": "praxisherz-pad-qr", "version": 1, "praxis", "titel", "host", "bis", "qr": [Zeilen aus 0/1]}`, erst unter Punktnamen, dann umbenennen, 0660).
-Der Pad-Dienst zeigt den QR-Code auf dem ersten freien Pad und löscht den Auftrag; keine Patientendaten im Auftrag.
+Der Pad-Dienst benennt ihn in `.laeuft` um, zeigt den QR-Code auf dem ersten freien Pad und löscht den Auftrag danach; keine Patientendaten im Auftrag.
+„Vom Pad nehmen“: wartende Aufträge (`.json`) löscht das Modul selbst, für angezeigte legt es `<kennung>.weg` ab; der Pad-Dienst beendet dann die Anzeige.
 
 ## Patientenübergabe zwischen Modulen
 

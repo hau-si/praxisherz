@@ -85,6 +85,16 @@ class Ablauf(Basis):
         self.c.execute("INSERT INTO vorgaenge (id, titel, text, patient, status, pad_id) VALUES (1, 't', 'x', 'p', 'am_pad', 1)")
         self.assertEqual(padqr.ablauf(self.c, 1, auftrag(), Geraet([])), 'vorrang', 'ein Vorgang der Signatur hat Vorrang')
 
+    def test_vom_pad_nehmen(self):
+        laeuft = os.path.join(self.t, '0123456789abcdef.laeuft')
+        weg = padqr.weg_marke(laeuft)
+        self.assertEqual(os.path.basename(weg), '0123456789abcdef.weg')
+        open(weg, 'w').close()
+        g = Geraet([])
+        self.assertEqual(padqr.ablauf(self.c, 1, auftrag(), g, weg=weg), 'weggenommen')
+        self.assertEqual(g.log[-1], 'raeumen')
+        self.assertEqual(padqr.weg_marke('x.json'), '')
+
     def test_getrennt(self):
         self.assertEqual(padqr.ablauf(self.c, 2, auftrag(), Geraet([(padauftrag.EV_DISCONNECT, 0)])), 'getrennt')
 

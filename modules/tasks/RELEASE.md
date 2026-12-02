@@ -1,5 +1,12 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.12
+
+- **Etikettendrucker der Basis** (Wunsch des Nutzers): Ist unter Praxis → Drucker ein Etikettendrucker zugeordnet, druckt „Etikettendrucker“ (Bestellung) bzw. „Etikett drucken“
+  (Geräteakte) direkt dorthin, in der eingestellten Größe (`$k->etikettenDrucken`, Aktionen `etiketten-drucken`, `geraet-etikett`). Ohne Etikettendrucker druckt der Browser;
+  die Seitengröße kommt dann ebenfalls aus der Einstellung (`/tasks/etikett.css`, ersetzt `assets/etikett-rolle.css` mit festen 62 × 29 mm).
+- Mit Tests geprüft; nicht mit einem echten Etikettendrucker.
+
 ## 0.1.0-beta.11
 
 - **Rückmeldung zur E-Mail bei Abweichung** (Wunsch des Nutzers): Listen → Benachrichtigung zeigt, ob die letzte E-Mail verschickt wurde, noch wartet oder scheiterte (mit Grund). Scheiterte sie, bekommt die Praxisleitung (Recht „listen“) einen roten Hinweis im Überblick. Braucht Basis 0.22.0-beta.109 (ältere Basis: nichts ändert sich).

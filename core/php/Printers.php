@@ -10,7 +10,8 @@ final class Printers {
     public static string $state = '/var/lib/kienzle/drucker';
     public static string $unit = '/etc/systemd/system/kienzle-drucker.path';
     public const KINDS = ['tm-m10' => 'Bondrucker Epson TM-m10 (58 mm)', 'tm-m30iii' => 'Bondrucker Epson TM-m30III (80 mm)',
-        'bon' => 'Bondrucker (ESC/POS, RAW über Port 9100)', 'office' => 'A4-Drucker im Netzwerk (IPP / AirPrint)'];
+        'bon' => 'Bondrucker (ESC/POS, RAW über Port 9100)', 'office' => 'A4-Drucker im Netzwerk (IPP / AirPrint)',
+        'zebra' => 'Etikettendrucker Zebra (ZPL über Port 9100, z. B. ZD411)'];
     private const NAME = '/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/D';
 
     public function __construct(private Database $db) {}
