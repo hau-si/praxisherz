@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.86
+
+- Test `tests/hoechstwert.php` vergleicht die Rechnung im Browser nur, wenn Node.js vorhanden ist (die Prüfung im Ubuntu-26.04-Container hat keins). Keine Änderung am Programm.
+
 ## 2.3.4-beta.85
 
 - **Neu: Höchstwerte der Laborziffern** (Wunsch des Nutzers). Laborleistungen mit der Kennung H1 bis H4 (z. B. „3562.H1“ Cholesterin) dürfen zusammen höchstens den Höchstwert ihrer Gruppe kosten (GOÄ Abschnitt M, Allgemeine Bestimmung 6: 3541.H = 480 Punkte, 3630.H = 870, 3631.H = 1400, 3633.H = 550). Ist die Summe höher, bleiben die Einzelleistungen auf der Rechnung (mit „Einzeln … €, im Höchstwert enthalten“ und 0,00 €), und die Kasse setzt die Höchstwert-Ziffer mit dem Höchstbetrag dazu. Sie rechnet mit dem niedrigsten Faktor der Gruppe, so wird nie zu viel berechnet. Das gilt in der Auswahl, auf Beleg und Rechnung, im Akteneintrag, in der Übergabe an Signatur und in der Buchhaltung.
