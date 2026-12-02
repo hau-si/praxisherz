@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.121
+
+- **Neues Symbol** `vorrat` (Paket) in der gemeinsamen Tabelle, für die Seite „Vorrat“ des Moduls Aufgaben (0.1.0-beta.18).
+- Suche der Seitenleiste findet „Vorrat“ (Notfallkoffer, Medikamente, Ablaufdatum, SSB) im Modul Aufgaben.
+- „Neu in Praxisherz“: Eintrag zu Vorrat, Gruppen und SSB.
+
 ## 0.22.0-beta.120
 
 - **Feste Schriftstufen** (Paket 3, A8/B6): Basis und Module nutzen am Bildschirm nur noch 12, 13, 14, 15, 16, 18, 20, 24, 28 und 32 px; Zwischengrößen (12,5 · 13,5 · 17 · 21 …) sind angeglichen,
