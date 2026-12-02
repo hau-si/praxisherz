@@ -17,19 +17,19 @@ final class Einladungen {
 
     // ---- Einstellungen ---------------------------------------------------------------------------------------------------------
 
-    /** @return array{faktor:string, link_tage:int, behalten_tage:int, abgelaufen_tage:int} */
+    /** @return array{faktor:string, link_tage:int, behalten_tage:int, abgelaufen_tage:int, automatisch:bool} */
     public static function einstellungen(): array {
         $d = json_decode(Speicher::wert('einstellungen'), true);
         $d = is_array($d) ? $d : [];
         $zahl = static fn(string $n, int $vor, int $min, int $max): int => is_int($d[$n] ?? null) ? max($min, min($max, $d[$n])) : $vor;
         return ['faktor' => isset(self::FAKTOREN[$d['faktor'] ?? '']) ? $d['faktor'] : 'geburtsdatum', 'link_tage' => $zahl('link_tage', 14, 1, 90),
-            'behalten_tage' => $zahl('behalten_tage', 30, 1, 365), 'abgelaufen_tage' => $zahl('abgelaufen_tage', 30, 1, 365)];
+            'behalten_tage' => $zahl('behalten_tage', 30, 1, 365), 'abgelaufen_tage' => $zahl('abgelaufen_tage', 30, 1, 365), 'automatisch' => ($d['automatisch'] ?? true) !== false];
     }
 
     public static function einstellungenSpeichern(array $p): void {
         $faktor = (string)($p['faktor'] ?? '');
         if (!isset(self::FAKTOREN[$faktor])) throw new \InvalidArgumentException('Bitte den zweiten Schutz wählen.');
-        $o = ['faktor' => $faktor];
+        $o = ['faktor' => $faktor, 'automatisch' => ($p['automatisch'] ?? '') === '1'];
         foreach (['link_tage' => [1, 90, 'Gültigkeit des Links'], 'behalten_tage' => [1, 365, 'Aufbewahrung nach der Ablage'], 'abgelaufen_tage' => [1, 365, 'Aufbewahrung abgelaufener Einladungen']] as $n => [$min, $max, $text]) {
             $w = trim((string)($p[$n] ?? ''));
             if (!preg_match('/^\d{1,3}$/D', $w) || (int)$w < $min || (int)$w > $max) throw new \InvalidArgumentException($text . ': bitte ' . $min . ' bis ' . $max . ' Tage.');
@@ -185,7 +185,7 @@ final class Einladungen {
     public static function liste(string $reiter): array {
         $archiv = $reiter === 'archiv';
         $st = $archiv ? array_merge(...array_values(self::STATUS)) : (self::STATUS[$reiter] ?? self::STATUS['ausgefuellt']);
-        $s = Speicher::pdo()->prepare('SELECT id, titel, name, geburtsdatum, pid, status, wege, ablauf, erstellt, ausgefuellt, abgelegt, geb_ok, punkte, telefon, email, archiviert FROM einladungen WHERE archiviert = '
+        $s = Speicher::pdo()->prepare('SELECT id, titel, name, geburtsdatum, pid, status, wege, ablauf, erstellt, ausgefuellt, abgelegt, geb_ok, punkte, telefon, email, archiviert, kontakt_offen, auto_fehler FROM einladungen WHERE archiviert = '
             . ($archiv ? '1' : '0') . ' AND status IN (' . implode(',', array_fill(0, count($st), '?')) . ') ORDER BY CASE status WHEN \'ausgefuellt\' THEN ausgefuellt WHEN \'abgelegt\' THEN abgelegt ELSE geaendert END DESC LIMIT 300');
         $s->execute($st);
         return $s->fetchAll();
@@ -399,6 +399,9 @@ final class Einladungen {
         $n = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen WHERE status = \'ausgefuellt\' AND archiviert = 0')->fetchColumn();
         if ($n > 0) $o[] = ['titel' => 'Fragebogen: ' . $n . ($n === 1 ? ' ausgefüllt' : ' ausgefüllt'), 'text' => 'Bitte ansehen und in T2med ablegen', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $n,
             'link' => $base . '/?reiter=ausgefuellt', 'ton' => true];
+        $kf = Uebertragung::offeneEntscheidungen();
+        if ($kf > 0) $o[] = ['titel' => 'Fragebogen: neue Kontaktdaten', 'text' => 'Patient hat andere Telefonnummer oder E-Mail angegeben – in T2med übernehmen?', 'marke' => 'prüfen',
+            'stufe' => 'warn', 'zahl' => $kf, 'link' => $base . '/?reiter=abgelegt'];
         $s = Postfach::stand();
         if (Postfach::eingerichtet() && $s && !$s['ok'] && time() - (int)$s['zeit'] < 3600) $o[] = ['titel' => 'Fragebogen: Briefkasten nicht erreichbar', 'text' => mb_substr((string)$s['meldung'], 0, 200),
             'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/einstellungen'];
