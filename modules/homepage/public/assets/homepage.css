@@ -45,7 +45,7 @@ button.hp-schalter.an::after { left: 21px; }
 .hp-form fieldset.hp-wahl { border: 0; margin: 12px 0 0; padding: 0; }
 .hp-form legend { padding: 0; margin: 0 0 6px; font-weight: 600; font-size: 14px; }
 .hp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-label.hp-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 6px 13px; border: 1px solid #cad8d2; border-radius: 20px; background: #fff; color: #315f53;
+label.hp-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 6px 13px; border: 1px solid #cad8d2; border-radius: 16px; background: #fff; color: #315f53;
   font-size: 13px; font-weight: 600; cursor: pointer; }
 label.hp-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 label.hp-chip:has(input:checked) { background: #e5f3ed; border-color: var(--teal); color: #16503f; }
@@ -69,7 +69,7 @@ button.hp-klein-knopf { min-height: 32px; padding: 4px 12px; font-size: 13px; ma
 .hp-v-menue { padding: 9px 14px; border-bottom: 1px solid #eee; color: #555; font: 13px Inter, sans-serif; }
 .hp-v-inhalt { padding: 14px; color: #444; font-size: 13px; }
 .hp-v-gruss { display: block; margin-bottom: 8px; font-size: 16px; color: #333; }
-.hp-v-blind { margin: 8px 0; color: #888; }
+.hp-v-blind { margin: 8px 0; color: #5c6e69; }
 .hp-v-kasten, .hp-v-kurzcode, .hp-v-fenster { font: 13px/1.45 Inter, sans-serif; color: #1e2b30; }
 .hp-v-kasten, .hp-v-kurzcode { margin: 8px 0; padding: 10px 12px; border-left: 4px solid var(--hp-c); background: var(--hp-bg); }
 .hp-seite strong { display: block; }
@@ -122,7 +122,7 @@ label.hp-symbolwahl svg { width: 18px; height: 18px; }
 
 /* Öffnungszeiten */
 .hp-woche th { width: 30%; font-weight: 600; color: inherit; border-bottom: 1px solid #edf0ee; }
-.hp-code { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; border-radius: 9px; background: #f3f6f5; }
+.hp-code { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; border-radius: 10px; background: #f3f6f5; }
 .hp-code code { background: none; font-size: 14px; }
 .hp-code button { min-height: 32px; padding: 4px 12px; font-size: 13px; }
 .hp-notdienst { margin-top: 16px; }
