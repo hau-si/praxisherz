@@ -777,6 +777,52 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   setTimeout(function () { fragen(false); }, Math.max(15, grenze - VORHER - 5) * 1000);
 })();
 
+/*
+ * Anmeldung mit Mitarbeiterkarte (Karten.php).
+ * Anmeldeseite: fragt alle zwei Sekunden, ob auf dem Leser dieses PCs eine geprüfte Karte liegt; dann meldet der Server an.
+ * Angemeldet mit Karte (data-karte): fragt alle drei Sekunden die Sitzung ab; nach dem Abnehmen der Karte ist sie beendet,
+ * und die Seite wechselt sofort zur Anmeldung (keine Patientendaten bleiben stehen).
+ */
+(function () {
+  if (!window.fetch) return;
+  var kasten = document.querySelector('[data-karte-anmeldung]');
+  if (kasten) {
+    var erneut = false, fertig = false;
+    var knopf = kasten.querySelector('[data-karte-erneut]');
+    if (knopf) knopf.addEventListener('click', function () { erneut = true; knopf.disabled = true; fragen(); });
+    var fragen = function () {
+      if (fertig) return;
+      var daten = new URLSearchParams();
+      daten.set('weiter', kasten.getAttribute('data-weiter') || '/');
+      if (erneut) daten.set('erneut', '1');
+      fetch('/anmelden/karte', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: daten })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (!d || fertig) return;
+          if (d.ok) { fertig = true; location.href = d.weiter || '/'; return; }
+          // Karte aufgelegt, abgenommen oder Passwort nötig: Seite neu holen (als GET, auch nach einem falschen Passwort).
+          if (typeof d.stand === 'string' && d.stand !== kasten.getAttribute('data-stand')) { fertig = true; location.href = location.pathname + location.search; }
+        })
+        .catch(function () { /* Server kurz nicht erreichbar: nächster Versuch folgt */ });
+    };
+    setInterval(fragen, 2000);
+    fragen();
+    return;
+  }
+  if (document.body.getAttribute('data-karte') !== '1' || window.top !== window) return;
+  var weg = false;
+  setInterval(function () {
+    if (weg) return;
+    fetch('/sitzung/stand', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) {
+        if (r.status !== 401 || weg) return;
+        weg = true;
+        location.href = '/anmelden?wechsel=1&weiter=' + encodeURIComponent(location.pathname + location.search);
+      })
+      .catch(function () { /* Netz kurz weg: weiter fragen */ });
+  }, 3000);
+})();
+
 // Mobile Ansicht (Entwurf B „Leiste unten“, 29.11.2026): Die Leiste unten zeigt Start, die ersten drei Anwendungen in der Reihenfolge der
 // Seitenleiste und „Mehr“ (= Seitenleiste als ganze Seite). Erkennung: Bildschirmbreite (CSS, bis 760 px). Wer am Handy oder Tablet lieber die
 // PC-Ansicht möchte, schaltet unter „Mehr“ um; das wird je Gerät im Browser gemerkt.
