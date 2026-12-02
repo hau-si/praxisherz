@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.112
+
+- **Öffnungszeiten neu geordnet** (Wahl des Nutzers: Entwurf A): Reiter Kalender | Urlaube | Regelmäßige Zeiten | Aushang | Einstellungen. Unter „Einstellungen“
+  liegen Feiertage, Bereitschaftsdienst und Vertretungspraxen als Unterreiter (`ZeitenSeite::EINSTELLUNGEN`, `nav.zt-unter`); Adressen bleiben gleich (`?ansicht=feiertage|dienst|praxen`).
+  Symbol `st:zahnrad`, `core.css` v66. Mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.0-beta.111
 
 - **Etikettendrucker** (Wunsch des Nutzers, Zebra ZD411): neue Druckerart „Etikettendrucker Zebra (ZPL über Port 9100)“ unter Praxis → Drucker (`drucker.py` Art `zebra`,

@@ -534,6 +534,9 @@ main.modul { max-width: 1400px; }
 .zt-leg i.u { background: #fbe9e4; } .zt-leg i.f { background: #fff0ca; } .zt-leg i.s { background: #e6eefb; }
 .tag.zt-zu { background: #fbe9e4; color: #993d2b; } .tag.zt-sonder { background: #e6eefb; color: #1d4f91; }
 .tabelle-scroll { overflow-x: auto; position: relative; }
+nav.zt-unter { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+nav.zt-unter a { border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 14px; color: #315f53; text-decoration: none; background: #fff; }
+nav.zt-unter a.on { background: #e3f1ee; border-color: #12695d; font-weight: 600; }
 ul.zt-liste { list-style: none; margin: 0; padding: 0; }
 ul.zt-liste li { padding: 8px 0; border-bottom: 1px solid #edf0ee; font-size: 14px; }
 ul.zt-liste li:last-child { border-bottom: 0; }
