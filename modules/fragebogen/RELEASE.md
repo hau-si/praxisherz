@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.10
+
+- Schriftgrößen auf die festen Stufen der Basis gebracht (12, 13, 14, 15, 16, 18, 20, 24, 28 px; nichts mehr unter 12 px). Im Browser stichprobenartig geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.9
 
 - **Einstellungen im neuen einheitlichen Aufbau** (Wahl des Nutzers: Entwurf C): Bereiche links mit Zustandspunkt, Inhalt rechts; am Handy als Leiste oben. Braucht Basis 0.22.0-beta.116. Im Browser geprüft, nicht auf der VM.

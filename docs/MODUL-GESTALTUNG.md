@@ -214,3 +214,8 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
 
 Ohne `rahmen()` der Basis (z. B. eingebettete Ansichten in einem `iframe`) steht die Karte auf der umgebenden Seite, nicht doppelt
 im eingebetteten Teil.
+
+### Schriftgrößen (seit Basis 0.22.0-beta.120)
+
+Am Bildschirm nur diese Stufen: 12 (Kleingedrucktes, Marken), 13 (Hinweise), 14 (Fließtext in Listen), 15/16 (Text, Felder), 18/20 (Überschriften in Karten), 24/28/32 (Seitentitel, große Zahlen).
+Nichts unter 12 px. Der Test `tests/core/test_schrift.py` prüft alle Stildateien außer Druck und Etikett.
