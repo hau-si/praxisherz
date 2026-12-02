@@ -30,7 +30,7 @@ Version 0.1.0-beta.1 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Bas
 
 ## Was man braucht
 
-- Nichts außer der Basis (für die Zeiterfassung ab 0.22.0-beta.127); wer mit Chips stempeln möchte: ein Lesegerät, das sich wie eine Tastatur verhält, an einem Rechner am Eingang; für die Erinnerung per E-Mail die E-Mail-Verbindung der Basis (Einrichtung → Verbindungen).
+- Nichts außer der Basis (für die Zeiterfassung ab 0.22.0-beta.128); wer mit Chips stempeln möchte: ein Lesegerät, das sich wie eine Tastatur verhält, an einem Rechner am Eingang; für die Erinnerung per E-Mail die E-Mail-Verbindung der Basis (Einrichtung → Verbindungen).
 
 ## Einrichten
 

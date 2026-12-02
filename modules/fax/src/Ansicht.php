@@ -23,6 +23,9 @@ final class Ansicht {
     /** Gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3): gleiche Bedeutung = gleiches Symbol in allen Modulen. */
     private static function sym(string $name): string { fx_modul(); return \KienzleModul::symbol($name); }
 
+    /** Hilfe-Knopf „?“ der Basis (KienzleModul::hilfe, core_api 3): lange Erklärung erst auf Klick. */
+    private static function hilfe(string $text): string { fx_modul(); return \KienzleModul::hilfe($text); }
+
     /** Runder Löschknopf (docs/MODUL-GESTALTUNG.md, Knöpfe A): fragt beim ersten Klick an der Stelle nach (core.js, data-loeschen). */
     private static function loeschKnopf(string $titel, string $frage = 'Wirklich löschen?'): string {
         return '<button class="ib rot" type="submit" title="' . fx_h($titel) . '" aria-label="' . fx_h($titel) . '" data-loeschen="' . fx_h($frage) . '">' . self::sym('loeschen') . '</button>';
@@ -318,34 +321,31 @@ final class Ansicht {
                 return $r;
             };
             $o .= '<form method="post" class="fx-form">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="nas-speichern">'
-                . '<h3>Faxeingang exportieren</h3><p class="muted">Jedes neu empfangene Fax wird zusätzlich als PDF in diesen Ordner gelegt (Dateiname mit Datum und Absender). Das Fax bleibt auch im Modul.</p>'
+                . '<h3>Faxeingang exportieren' . self::hilfe('Jedes neu empfangene Fax wird zusätzlich als PDF in diesen Ordner gelegt (Dateiname mit Datum und Absender). Das Fax bleibt auch im Modul.') . '</h3>'
                 . '<div class="fx-zwei"><label>Ziel<select name="export_ziel">' . $opt($d['nasZiele'], $e['export']['ziel']) . '</select></label>'
                 . '<label>Ordner auf dem NAS<input name="export_ordner" maxlength="120" value="' . fx_h($e['export']['ordner']) . '"></label></div>'
                 . '<label class="check"><input type="checkbox" name="export_jahresordner" value="1"' . ($e['export']['jahresordner'] ? ' checked' : '') . '> Unterordner je Jahr und Monat (z. B. 2026/11)</label>'
-                . '<h3>Lauschordner zum Senden</h3><p class="muted">Dateien (PDF, Bilder), die in diesem NAS-Ordner landen, holt das Modul etwa jede Minute ab und bietet sie unter „Fax senden“ → „NAS-Ordner“ an. '
-                . 'Auf dem NAS werden sie danach gelöscht. Der Ordner muss ein anderer sein als der Exportordner.</p>'
+                . '<h3>Lauschordner zum Senden' . self::hilfe('Dateien (PDF, Bilder), die in diesem NAS-Ordner landen, holt das Modul etwa jede Minute ab und bietet sie unter „Fax senden“ → „NAS-Ordner“ an. Auf dem NAS werden sie danach gelöscht. Der Ordner muss ein anderer sein als der Exportordner.') . '</h3>'
                 . '<div class="fx-zwei"><label>Ziel<select name="lausch_ziel">' . $opt($d['nasZiele'], $e['lausch']['ziel']) . '</select></label>'
                 . '<label>Ordner auf dem NAS<input name="lausch_ordner" maxlength="120" value="' . fx_h($e['lausch']['ordner']) . '"></label></div>'
                 . '<button class="primary" type="submit">Speichern</button></form></section>';
         }
 
         $bereit = (bool)($d['nachrichten']['mail'] ?? false);
-        $o .= '<section class="card"><h2>Benachrichtigung bei Faxeingang</h2><p class="muted">Bei neuen Faxen eine kurze E-Mail an diese Adressen schicken (höchstens fünf, durch Komma getrennt; leer = aus). '
-            . 'Die E-Mail nennt nur Anzahl und Seiten, nie Absender oder Inhalt, und geht über die E-Mail-Verbindung der Basis.</p>'
+        $o .= '<section class="card"><h2>Benachrichtigung bei Faxeingang' . self::hilfe('Bei neuen Faxen eine kurze E-Mail an diese Adressen schicken (höchstens fünf, durch Komma getrennt; leer = aus). Die E-Mail nennt nur Anzahl und Seiten, nie Absender oder Inhalt, und geht über die E-Mail-Verbindung der Basis.') . '</h2>'
             . ($bereit ? '' : '<p class="fx-hinweis">Dafür muss unter Einrichtung → Verbindungen → E-Mail-Versand eingerichtet sein.</p>')
             . self::meldenZeile($d['melden'] ?? null)
             . '<form method="post" class="fx-form fx-schmal">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="benachrichtigung-speichern">'
             . '<label>E-Mail-Adressen<input name="mail_eingang" maxlength="400" value="' . fx_h(implode(', ', $e['mail_eingang'])) . '" placeholder="empfang@example.org"></label>'
             . '<button class="primary" type="submit">Speichern</button></form></section>';
 
-        $o .= '<section class="card"><h2>Texterkennung</h2><p class="muted">Empfangene Faxe werden im Hintergrund gelesen (Tesseract, auf diesem Server, nichts geht nach außen). '
-            . 'Dann findet die Suche im Faxeingang auch Wörter im Fax, z. B. einen Patientennamen. Der Text liegt geschützt neben dem Fax und wird mit ihm gelöscht.</p>'
+        $o .= '<section class="card"><h2>Texterkennung' . self::hilfe('Empfangene Faxe werden im Hintergrund gelesen (Tesseract, auf diesem Server, nichts geht nach außen). Dann findet die Suche im Faxeingang auch Wörter im Fax, z. B. einen Patientennamen. Der Text liegt geschützt neben dem Fax und wird mit ihm gelöscht.') . '</h2>'
             . '<form method="post" class="fx-form fx-schmal">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="ocr-speichern">'
             . '<label class="check"><input type="checkbox" name="ocr" value="1"' . ($e['ocr'] ? ' checked' : '') . '> Texterkennung für empfangene Faxe</label>'
             . '<label class="check"><input type="checkbox" name="drehen" value="1"' . ($e['drehen'] ? ' checked' : '') . '> Quer oder kopfüber empfangene Seiten dabei richtig herum drehen</label>'
             . '<button class="primary" type="submit">Speichern</button></form></section>';
 
-        $o .= '<section class="card"><h2>Aufbewahrung</h2><p class="muted">Faxe enthalten Gesundheitsdaten. Ältere Dateien löscht das Modul selbst, es sei denn, „unbegrenzt“ ist gewählt (dann bleibt alles, bis es von Hand gelöscht wird).</p>'
+        $o .= '<section class="card"><h2>Aufbewahrung' . self::hilfe('Faxe enthalten Gesundheitsdaten. Ältere Dateien löscht das Modul selbst, es sei denn, „unbegrenzt“ ist gewählt (dann bleibt alles, bis es von Hand gelöscht wird).') . '</h2>'
             . '<form method="post" class="fx-form fx-schmal">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="aufbewahrung-speichern">'
             . $tage('eingang_tage', 'Faxeingang (Tage)', $e['eingang_tage']) . $tage('protokoll_tage', 'Sendeprotokoll und Fehlerberichte (Tage)', $e['protokoll_tage'])
             . $tage('drucker_tage', 'Gedruckte, nicht gesendete Dokumente (Tage)', $e['drucker_tage']) . '<button class="primary" type="submit">Speichern</button></form></section>';

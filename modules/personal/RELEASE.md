@@ -20,6 +20,7 @@ Stufe 3 von 4: **Urlaub, Abwesenheiten und Stundenkonto**. Der Dienstplan folgt.
   Ohne gewähltes Bundesland dort kennt das Modul keine Feiertage (Hinweis in den Einstellungen).
 - Einstellungen → „Urlaub und Stundenkonto“: Verfallstag, erstes vollständig geführtes Jahr, Mindestbesetzung (rote Zahl im Plan), Stichtag des Stundenkontos, E-Mail bei Anträgen.
 - Datenbank Fassung 3.
+- Farben nur noch aus den festen Stufen der Basis (aus der gleichzeitig entstandenen Fassung 0.1.0-beta.2 des Zweigs übernommen).
 - **Nicht geprüft:** auf der VM; mit echter Verbindung zu den Öffnungszeiten der Basis (nur nachgestellt); E-Mail-Versand echt. Die Regeln (Anspruch, Verfall, Soll, Stundenkonto) sind
   nicht arbeitsrechtlich geprüft und bilden Sonderfälle (z. B. voller Anspruch nach sechs Monaten, Langzeitkranke, unterschiedlich lange Arbeitstage) nicht ab – dafür gibt es die Korrektur.
 
@@ -33,7 +34,7 @@ Stufe 3 von 4: **Urlaub, Abwesenheiten und Stundenkonto**. Der Dienstplan folgt.
 
 ## 0.1.0-beta.2
 
-Stufe 2 von 4: **Zeiterfassung**. Urlaub und Dienstplan folgen. Braucht die Basis ab 0.22.0-beta.127.
+Stufe 2 von 4: **Zeiterfassung**. Urlaub und Dienstplan folgen. Braucht die Basis ab 0.22.0-beta.128.
 
 - **Meine Zeit** (neue Startseite, Entwurf A): große Stempeluhr mit Kommen, Pause, Pause beenden und Gehen; daneben „Heute“ und „Meine Woche“ mit Ist und Soll aus dem Vertragsstand;
   darunter die eigenen Zeiten des Monats, der Vertrag und was ansteht.
