@@ -68,10 +68,12 @@ final class Ansicht {
     private static function sym(string $name): string { qm_modul(); return \KienzleModul::symbol($name); }
 
     private static function seitenkopf(string $route, string $eyebrow, string $titel, string $extra = ''): string {
-        $link = static fn(string $ziel, string $text, string $r, string $klasse = 'secondary'): string => '<a class="button ' . ($route === $r ? 'primary' : $klasse) . '" href="' . qm_h(self::u($ziel)) . '"' . ($route === $r ? ' aria-current="page"' : '') . '>' . qm_h($text) . '</a>';
-        $o = '<header class="qm-kopf"><div><p class="eyebrow">' . $eyebrow . '</p><h1>' . qm_h($titel) . '</h1>' . $extra . '</div><nav class="qm-werkzeuge" aria-label="Qualitätsmanagement">'
-            . $link('/', 'Meine Lesemappe', 'start') . $link('/handbuch', 'Handbuch', 'handbuch');
-        if (self::$r['schreiben']) $o .= $link('/import', 'Import', 'import') . $link('/neu', '+ Neues Dokument', 'neu', 'primary');
+        // Gemeinsamer Seitenkopf (docs/MODUL-GESTALTUNG.md): auf jeder Seite dieselben Knöpfe mit Symbol, die aktuelle Seite ist „primary“.
+        $link = static fn(string $ziel, string $text, string $r, string $sym): string => '<a class="button ' . ($route === $r ? 'primary' : 'secondary') . ' mit-icon" href="' . qm_h(self::u($ziel)) . '"'
+            . ($route === $r ? ' aria-current="page"' : '') . '>' . self::sym($sym) . qm_h($text) . '</a>';
+        $o = '<header class="seitenkopf qm-kopf"><div><p class="eyebrow">' . $eyebrow . '</p><h1>' . qm_h($titel) . '</h1>' . $extra . '</div><nav class="start-tools qm-werkzeuge" aria-label="Qualitätsmanagement">'
+            . $link('/', 'Meine Lesemappe', 'start', 'eingang') . $link('/handbuch', 'Handbuch', 'handbuch', 'ordner');
+        if (self::$r['schreiben']) $o .= $link('/import', 'Import', 'import', 'import') . $link('/neu', 'Neues Dokument', 'neu', 'plus');
         return $o . '</nav></header>';
     }
 

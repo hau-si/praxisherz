@@ -104,7 +104,7 @@ label.check input { width: 18px; height: 18px; margin: 0; flex: none; accent-col
 .sprach-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0 14px; }
 .sprach-raster label.check { margin: 4px 0; }
 fieldset { border: 1px solid var(--line); border-radius: 12px; margin: 12px 0; padding: 12px 16px; }
-input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid #a3d0c2; outline-offset: 2px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 3px solid #2f8f7a; outline-offset: 2px; }
 
 /* Knöpfe: links ausgerichtet, nebeneinander mit Abstand */
 button, a.button { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; padding: 9px 16px; border: 0; border-radius: 9px;
@@ -124,12 +124,16 @@ button.link { background: none; color: var(--teal); padding: 0; min-height: 0; f
 
 /* Meldungen */
 .error { color: var(--error); }
-p.error, div.error { background: #fff3ed; border: 1px solid #f3d8cc; padding: 12px 14px; border-radius: 10px; font-weight: 500; }
-.notice, p.notice { background: #e5f3ed; color: var(--ok); padding: 12px 14px; border-radius: 10px; }
+/* Ein Meldungs-Bauteil für Basis und Module (Paket 2): grün = erledigt, rot = Fehler. Module nutzen p.notice/p.error; die älteren Namen .ok/.fehler in den Modulrahmen sehen gleich aus. */
+p.notice, .notice, .fx p.ok, .us p.ok, .tf p.ok, .tz p.ok, .fx div.ok, .us div.ok, .tf div.ok, .tz div.ok { background: #e5f3ed; color: #16503f; border: 1px solid #bfe0d2; padding: 11px 14px; border-radius: 10px; font-weight: 500; }
+p.error, div.error, .fx p.fehler, .us p.fehler, .tf p.fehler, .tz p.fehler, .fx div.fehler, .us div.fehler, .tf div.fehler, .tz div.fehler { background: #fbeeea; color: #7a2f20; border: 1px solid #e7b9ad; padding: 11px 14px; border-radius: 10px; font-weight: 500; }
 .box.notice { border-color: #c7e3d7; }
 p.ok, .ok { color: var(--ok); }
 .muted, small { color: var(--muted); }
-.badge { display: inline-block; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: #c2410c; color: #fff; font-size: 11px; font-weight: 700; line-height: 19px; text-align: center; }
+/* Ein Zähler-Stil für alle (Basis und Module): rot = jetzt handeln, .leise/.grau = nur zur Kenntnis. */
+.badge, .zaehler { display: inline-block; min-width: 19px; height: 19px; padding: 0 6px; border-radius: 10px; background: #c0392b; color: #fff; font-size: 11px; font-weight: 700; line-height: 19px; text-align: center; vertical-align: middle; }
+.zaehler { margin-left: 6px; }
+.zaehler.leise, .zaehler.grau { background: #e6efec; color: #315f53; }
 .tag { font-size: 11px; font-weight: 700; letter-spacing: .5px; padding: 3px 8px; border-radius: 7px; background: var(--soft); color: #315f53; }
 .tag.warn { background: #fff0ca; color: #886100; }
 
@@ -568,7 +572,6 @@ main > .seitenkopf .start-tools { display: flex; gap: 8px; align-items: center; 
 main > .seitenkopf .start-tools form.inline { margin: 0; }
 .button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
 .button.mit-icon .ico { width: 18px; height: 18px; }
-.zaehler { display: inline-block; min-width: 18px; padding: 0 6px; border-radius: 9px; background: #c0392b; color: #fff; font-size: 12px; text-align: center; }
 button.dreh, form.inline > button.dreh { width: 42px; height: 42px; min-height: 0; padding: 0; display: inline-grid; place-items: center; border-radius: 50%; background: #fff; border: 1px solid var(--line); color: #315f53; }
 button.dreh:hover { background: #e0efe8; }
 button.dreh .ico { width: 20px; height: 20px; }
@@ -783,7 +786,7 @@ form.inline > button.ib.klein { width: 28px; height: 28px; }
 .ib.haupt, form.inline > button.ib.haupt, .vg-aktionen form > button.ib.haupt { background: var(--teal); border-color: var(--teal); color: #fff; }
 /* Zähler der Module in der Seitenleiste (core.js, aus den Hinweisen der Module): rot bei Überfälligem, sonst gedeckt. */
 nav.menu .menu-app a .badge { margin-left: auto; }
-.badge.leise { background: #8a6100; }
+.badge.leise { background: #e6efec; color: #315f53; }
 /* Benutzer wechseln (Entwurf A, 28.11.2026): Knopf unten in der Seitenleiste, Kacheln auf der Anmeldeseite, Leiste vor der Abmeldung. */
 .side-foot a.wechsel { display: flex; justify-content: center; margin: 8px 0 14px; font-size: 14px; }
 .side-foot a.wechsel .ico { width: 18px; height: 18px; }
@@ -841,3 +844,9 @@ svg.ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColo
 /* Marke „T2med“ mit rotem Herz: Patient wurde per FHIR aus T2med übergeben – in allen Modulen gleich. */
 .tag.t2med { display: inline-flex; align-items: center; gap: 5px; background: #fdecea; color: #a12a1e; border: 1px solid #f3c9c3; font-weight: 700; white-space: nowrap; }
 .tag.t2med svg { width: 13px; height: 13px; color: #d5281b; stroke: #d5281b; }
+/* Ladezustand: Knopf arbeitet (core.js setzt aria-busy nach dem Absenden; Module für eigene Abfragen genauso). */
+button[aria-busy="true"], .button[aria-busy="true"], input[type="submit"][aria-busy="true"] { position: relative; opacity: .75; cursor: progress; }
+button[aria-busy="true"]::after, .button[aria-busy="true"]::after { content: ""; display: inline-block; width: 12px; height: 12px; margin-left: 8px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: ph-dreh .7s linear infinite; }
+.ib[aria-busy="true"]::after { position: absolute; margin: 0; inset: auto; width: 20px; height: 20px; opacity: .6; }
+@keyframes ph-dreh { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { button[aria-busy="true"]::after, .button[aria-busy="true"]::after { animation-duration: 2s; } }

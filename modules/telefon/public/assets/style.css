@@ -5,10 +5,6 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/
 .start-tools { display: flex; gap: 8px; flex-wrap: wrap; }
 .button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
 .button.mit-icon svg { flex: none; }
-.zaehler { display: inline-block; min-width: 18px; padding: 0 6px; border-radius: 9px; background: #c0392b; color: #fff; font-size: 12px; text-align: center; }
-.tf .ok, .tf .fehler { padding: 10px 14px; border-radius: 9px; font-weight: 600; }
-.tf .ok { background: #e5f3ed; }
-.tf .fehler { color: var(--error); background: #fbeeea; }
 .tf-tabelle { width: 100%; border-collapse: collapse; }
 .tf-tabelle td, .tf-tabelle th { vertical-align: middle; text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); }
 .tf details.fold { border: 1px solid var(--line); border-radius: 12px; background: #fff; margin: 0 0 8px; padding: 0 14px; }

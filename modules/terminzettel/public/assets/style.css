@@ -2,9 +2,6 @@
 main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 .seitenkopf { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 .seitenkopf h1 { margin: 6px 0 0; }
-.tz .ok, .tz .fehler { padding: 10px 14px; border-radius: 9px; font-weight: 600; }
-.tz .ok { background: #e5f3ed; }
-.tz .fehler { color: var(--error); background: #fbeeea; }
 .tz code { word-break: break-all; background: var(--soft); padding: 1px 5px; border-radius: 5px; font-size: 13px; }
 .tz ol li { margin: 6px 0; }
 .tz-gitter { display: grid; grid-template-columns: minmax(0, 860px) minmax(320px, 400px); gap: 14px; align-items: start; }

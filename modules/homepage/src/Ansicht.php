@@ -44,9 +44,9 @@ final class Ansicht {
     private static function seitenkopf(string $route, string $titel, string $extra = ''): string {
         $link = static function (string $ziel, string $text, string $r, string $sym) use ($route): string {
             $an = $route === $r;
-            return '<a class="button ' . ($an ? 'primary' : 'secondary') . ' hp-mit-symbol" href="' . self::h(self::u($ziel)) . '"' . ($an ? ' aria-current="page"' : '') . '>' . self::symbol($sym) . self::h($text) . '</a>';
+            return '<a class="button ' . ($an ? 'primary' : 'secondary') . ' mit-icon" href="' . self::h(self::u($ziel)) . '"' . ($an ? ' aria-current="page"' : '') . '>' . self::symbol($sym) . self::h($text) . '</a>';
         };
-        $o = '<header class="hp-kopf"><div><p class="eyebrow">Homepage</p><h1>' . self::h($titel) . '</h1></div><nav class="hp-werkzeuge" aria-label="Homepage">' . $extra
+        $o = '<header class="seitenkopf hp-kopf"><div><p class="eyebrow">Homepage</p><h1>' . self::h($titel) . '</h1></div><nav class="start-tools hp-werkzeuge" aria-label="Homepage">' . $extra
             . $link('/', 'Mitteilungen', 'start', 'liste') . $link('/oeffnungszeiten', 'Öffnungszeiten', 'oeffnungszeiten', 'uhr');
         if (self::$r['admin']) $o .= $link('/einrichtung', 'Einrichtung', 'einrichtung', 'einrichtung');
         return $o . '</nav></header>';
