@@ -36,21 +36,17 @@ final class Ansicht {
             . ($plugin ? '<link rel="stylesheet" href="' . self::h($base) . '/plugin-dateien/hinweise.css' . $pv('hinweise.css') . '"><script src="' . self::h($base) . '/plugin-dateien/oeffnung.js' . $pv('oeffnung.js') . '" defer></script>' : '');
     }
 
+    /** Gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3). */
     private static function symbol(string $name): string {
-        return self::SVG . match ($name) {
-            'liste' => '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
-            'uhr' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-            'einrichtung' => '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
-            default => '',
-        } . '</svg>';
+        return \KienzleModul::symbol(['liste' => 'liste', 'uhr' => 'uhr', 'einrichtung' => 'einstellungen'][$name] ?? $name);
     }
 
     private static function seitenkopf(string $route, string $titel, string $extra = ''): string {
         $link = static function (string $ziel, string $text, string $r, string $sym) use ($route): string {
             $an = $route === $r;
-            return '<a class="button ' . ($an ? 'primary' : 'secondary') . ' hp-mit-symbol" href="' . self::h(self::u($ziel)) . '"' . ($an ? ' aria-current="page"' : '') . '>' . self::symbol($sym) . self::h($text) . '</a>';
+            return '<a class="button ' . ($an ? 'primary' : 'secondary') . ' mit-icon" href="' . self::h(self::u($ziel)) . '"' . ($an ? ' aria-current="page"' : '') . '>' . self::symbol($sym) . self::h($text) . '</a>';
         };
-        $o = '<header class="hp-kopf"><div><p class="eyebrow">Homepage</p><h1>' . self::h($titel) . '</h1></div><nav class="hp-werkzeuge" aria-label="Homepage">' . $extra
+        $o = '<header class="seitenkopf hp-kopf"><div><p class="eyebrow">Homepage</p><h1>' . self::h($titel) . '</h1></div><nav class="start-tools hp-werkzeuge" aria-label="Homepage">' . $extra
             . $link('/', 'Mitteilungen', 'start', 'liste') . $link('/oeffnungszeiten', 'Öffnungszeiten', 'oeffnungszeiten', 'uhr');
         if (self::$r['admin']) $o .= $link('/einrichtung', 'Einrichtung', 'einrichtung', 'einrichtung');
         return $o . '</nav></header>';
@@ -121,7 +117,7 @@ final class Ansicht {
         $s = Zeiten::einstellung();
         $heute = Mitteilungen::heute();
         if (!$s['aktiv']) $o .= '<p class="muted">Ausgeschaltet – es erscheint nichts automatisch.</p>';
-        elseif (!self::$zeiten) $o .= '<p class="muted">Keine kommende Schließung mit Haken „Homepage“.</p>';
+        elseif (!self::$zeiten) $o .= '<p class="muted leerstand">Keine kommende Schließung mit Haken „Homepage“.</p>';
         foreach (self::$zeiten as $z) {
             $marke = $z['von'] > $heute ? '<span class="tag warn">ab ' . self::h(substr($z['von'], 8, 2) . '.' . substr($z['von'], 5, 2) . '.') . '</span>' : '<span class="tag ok">jetzt</span>';
             $o .= '<p class="hp-auto"><span class="hp-punkt hp-f-' . self::h($z['farbe']) . '">' . Mitteilungen::svg($z['symbol']) . '</span> <b>' . self::h($z['titel']) . '</b> ' . $marke
@@ -221,7 +217,7 @@ final class Ansicht {
         $o .= '</div></fieldset>';
         if ($neu) $o .= '<label class="check"><input type="checkbox" name="sofort" value="1" checked> Gleich einschalten</label>';
         $o .= '<div class="row-buttons"><button name="aktion" value="' . ($neu ? 'anlegen' : 'speichern') . '">' . ($neu ? 'Anlegen' : 'Speichern') . '</button>';
-        if (!$neu) $o .= '<button name="aktion" value="loeschen" class="ib rot" formnovalidate title="Mitteilung löschen" aria-label="Mitteilung löschen" data-loeschen="Mitteilung löschen?"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg></button>';
+        if (!$neu) $o .= '<button name="aktion" value="loeschen" class="ib rot" formnovalidate title="Mitteilung löschen" aria-label="Mitteilung löschen" data-loeschen="Mitteilung löschen?">' . self::symbol('loeschen') . '</button>';
         return $o . '</div></form>';
     }
 
@@ -261,7 +257,7 @@ final class Ansicht {
         $url = Homepage::adresse();
         $hatSchluessel = Speicher::wert('schluessel') !== '';
         $o = '<div class="hp">' . self::seitenkopf('einrichtung', 'Einrichtung') . $meldung . self::status(false);
-        $o .= '<div class="hp-zwei hp-gleich"><section class="card"><h2>Verbindung zur Homepage</h2>'
+        $o .= '<div data-einst><section class="card"><h2>Verbindung zur Homepage</h2>'
             . '<form method="post" action="' . self::h(self::u('/einrichtung')) . '" autocomplete="off">' . self::csrfFeld()
             . '<label for="e-url">Adresse der Homepage</label><input id="e-url" name="url" inputmode="url" maxlength="200" value="' . self::h($url) . '" placeholder="https://www.praxis-beispiel.example.org" required>'
             . '<label for="e-schluessel">Schlüssel aus WordPress <span class="muted">(Einstellungen → Praxisherz-Hinweise)</span></label>'
@@ -269,7 +265,7 @@ final class Ansicht {
             . '<div class="row-buttons"><button name="aktion" value="einrichten">Speichern und prüfen</button>';
         if (Homepage::eingerichtet()) {
             $o .= '<button name="aktion" value="uebertragen" class="secondary" formnovalidate>Jetzt übertragen</button>'
-                . '<button name="aktion" value="trennen" class="danger" formnovalidate data-frage="Verbindung zur Homepage trennen? Die Mitteilungen bleiben hier gespeichert.">Verbindung trennen</button>';
+                . '<button name="aktion" value="trennen" class="danger" formnovalidate data-loeschen="Verbindung zur Homepage trennen? Die Mitteilungen bleiben hier gespeichert.">Verbindung trennen</button>';
         }
         $o .= '</div></form><p class="muted hp-klein">Der Praxisserver schickt die Mitteilungen an die Homepage (unterschrieben mit dem Schlüssel). Die Homepage muss den Praxisserver nicht erreichen. '
             . 'Der Schlüssel wird verschlüsselt gespeichert und nicht wieder angezeigt.</p></section>';
@@ -282,8 +278,8 @@ final class Ansicht {
             . '<li><b>Leiste oben:</b> auf allen Seiten ganz oben.</li><li><b>Kasten auf der Startseite:</b> über dem Inhalt der Startseite.</li>'
             . '<li><b>Fenster beim Öffnen:</b> erscheint einmal je Besuch und lässt sich schließen.</li>'
             . '<li><b>Kurzcode-Stelle:</b> dort, wo in WordPress <code>[praxisherz_hinweise]</code> in einer Seite oder einem Widget steht.</li></ul>'
-            . self::pluginZeile() . '</section></div>';
-        return $o . self::anfrageKarte() . '</div>';
+            . self::pluginZeile() . '</section>';
+        return $o . self::anfrageKarte() . '</div></div>';
     }
 
     /** Stand des Plugins in WordPress: automatisch aktuell, veraltet (von Hand ersetzen) oder unbekannt. */
@@ -327,6 +323,12 @@ final class Ansicht {
                 . ($s['ok'] ? '' : ' – ' . self::h((string)$s['meldung']))
                 . ((int)($s['zuletzt_neu'] ?? 0) > 0 ? ' · letzte neue Anfrage ' . self::h(date('d.m.Y, H:i', (int)$s['zuletzt_neu'])) . ' Uhr' : '') . '</p>';
         }
+        $weg = Anfragen::verworfen();
+        if ($weg) {
+            $gruende = array_count_values(array_column($weg, 'grund'));
+            $o .= '<p class="hp-klein">Verworfen in den letzten 30 Tagen: <b>' . count($weg) . '</b> (' . self::h(implode(', ', array_map(static fn($g, $n) => $n . '× ' . $g, array_keys($gruende), $gruende)))
+                . '; zuletzt ' . self::h(date('d.m.Y, H:i', (int)end($weg)['zeit'])) . ' Uhr). Anfragen mit fehlerhaften Angaben werden nicht verworfen, sondern kommen im Telefon mit dem Hinweis „Bitte prüfen“ an.</p>';
+        }
         return $o . '</section>';
     }
     // ---- Öffnungszeiten-Karte und Bereitschaftsdienst (Entwurf A, Karte aus Entwurf B) ---------------------------------
@@ -351,7 +353,7 @@ final class Ansicht {
         $o .= '<section class="card"><div class="hp-listenkopf"><div><h2>Reguläre Sprechzeiten</h2><p class="muted hp-klein">Gepflegt zentral unter Praxis → Öffnungszeiten, '
             . 'ebenso Feiertage, Urlaub und Sonderöffnungen.</p></div>' . (self::$r['admin'] || $woche !== null ? '<a class="button secondary" href="/verwaltung/zeiten">Ändern</a>' : '') . '</div>';
         if ($woche === null) {
-            $o .= '<p class="muted">Noch keine Sprechzeiten von Praxisherz erhalten. Bitte unter <b>Praxis → Öffnungszeiten</b> eintragen (Praxisherz ab Basis 0.22.0-beta.55).</p>';
+            $o .= '<p class="muted leerstand">Noch keine Sprechzeiten von Praxisherz erhalten. Bitte unter <b>Praxis → Öffnungszeiten</b> eintragen (Praxisherz ab Basis 0.22.0-beta.55).</p>';
         } else {
             $o .= '<table class="hp-tabelle hp-woche"><tbody>';
             foreach (Oeffnung::TAGE as $t => $name) {
@@ -367,7 +369,7 @@ final class Ansicht {
             . 'Praxis → Öffnungszeiten → Bereitschaftsdienst: jede Woche gleich, an Feiertagen oder einzelnen Tagen abweichend.</p></div>'
             . '<a class="button secondary" href="/verwaltung/zeiten?ansicht=dienst">Ändern</a></div>';
         $praxen = Praxen::nachId();
-        if (!$dienste) $o .= '<p class="muted">Noch kein Bereitschaftsdienst eingetragen. Außerhalb der Sprechzeiten steht dann nur der Hinweis.</p>';
+        if (!$dienste) $o .= '<p class="muted leerstand">Noch kein Bereitschaftsdienst eingetragen. Außerhalb der Sprechzeiten steht dann nur der Hinweis.</p>';
         else {
             $o .= '<table class="hp-tabelle"><thead><tr><th>Wann</th><th>Zeit</th><th>Praxis</th></tr></thead><tbody>';
             foreach ($dienste as $d) {
@@ -384,7 +386,7 @@ final class Ansicht {
             . '<p class="muted hp-klein">Andere Überschrift: <code>[praxisherz_oeffnungszeiten titel="Sprechzeiten"]</code>, ohne Überschrift: <code>titel=""</code>.</p></section>';
 
         $o .= '</div><aside class="card hp-vorschau-karte" aria-label="Vorschau"><h2>So sieht es auf der Homepage aus</h2>'
-            . ($daten ? self::karte($daten) : '<p class="muted">Noch nichts zu zeigen: Sprechzeiten unter Praxis → Öffnungszeiten eintragen.</p>')
+            . ($daten ? self::karte($daten) : '<p class="muted leerstand">Noch nichts zu zeigen: Sprechzeiten unter Praxis → Öffnungszeiten eintragen.</p>')
             . '<p class="muted hp-klein">Zustand jetzt. Auf der Homepage rechnet der Browser jede Minute neu: „Jetzt geöffnet“, „Mittagspause“ oder „Gerade geschlossen – öffnet in …“; '
             . 'außerhalb der Sprechzeiten erscheint der zuständige Bereitschaftsdienst, bei Urlaub die Vertretung.</p></aside></div></div>';
         return $o;

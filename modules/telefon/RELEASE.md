@@ -1,5 +1,37 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.56
+
+- **Einstellungen übersichtlicher** (Wahl des Nutzers 02.12.2026: Entwurf A): Statt fünf Reitern und langer Ausklappliste gibt es links eine Leiste mit Bereichen unter Zwischenüberschriften –
+  Anschluss (Rufnummern, Leitungen, Kanäle und Warteschlange, Netz), Geräte (Telefone, Einrichtung der Telefone, Rufgruppen, Zustand der Anlage), Ansage (Sprachablauf, Sprachmenü und Stimme),
+  Anliegen (Aufnahme, Antworttexte, Patienten aus T2med). Rechts steht genau ein Bereich. Ein Punkt zeigt den Zustand (rot = fehlt, gelb = offen, grau = aus); ohne Wahl öffnet sich zuerst, was rot ist.
+  Der Bereich steht in der Adresse (`?b=…`); frühere Links mit Anker (`#leitungen`) führen weiter ans Ziel. Die Aufnahme von Anliegen (Whisper) hat einen eigenen Bereich.
+- **Sprachablauf als Diagramm** (Entwurf A): Die Seite „Sprachmenü“ heißt „Sprachablauf“ und zeigt den Weg eines Anrufs als Kette von oben nach unten – Anruf kommt → Ist die Praxis geöffnet? →
+  geöffnet: Begrüßung → Auswahl mit Tasten → Ist Telefonzeit? → Warteschlange → Wartemusik → Telefone klingeln; geschlossen: Ansage → Anliegen aufnehmen; darunter die eigenen Wege (Apotheken, Fachstellen)
+  und weitere Texte. Jeder Baustein zeigt kurz, was eingestellt ist; ein Klick öffnet rechts seine Zeiten, Texte oder Tasten. Die Reihenfolge selbst ist fest (sie gehört zur Anlage).
+- „Zeiten der Praxis übernehmen“ bringt die Öffnungszeiten jetzt selbst mit, weil sie in einem anderen Baustein stehen.
+- Braucht Basis 0.22.0-beta.119 (Leiste, Symbole). Mit Tests und im Browser (lokale Vorschau, auch 390 px) geprüft; nicht auf der VM, nicht mit laufender Anlage oder echten Telefonen.
+
+## 0.1.0-beta.55
+
+- **Hot Desking** (Wunsch des Nutzers): Auf der Seite „Anrufe“ lässt sich das Telefon dem Arbeitsplatz zuordnen („Telefon am Arbeitsplatz …“). Wer an diesem PC arbeitet, wählt von selbst mit diesem Telefon; ohne Zuordnung gilt weiter das selbst gewählte Telefon. Voraussetzung: Arbeitsplatz unter „Mein Konto“ gewählt (Praxisherz-Agent). Zuordnung in `plaetze.json` unter „@<Arbeitsplatz>“ (`Anrufe::platzTelefon`). Mit Tests geprüft, nicht auf der VM und nicht mit echten Telefonen; die Zugehörigkeit zu Rufgruppen ändert sich dadurch nicht.
+- Leere Listen zeigen ihren Hinweis im einheitlichen Kasten (braucht Basis 0.22.0-beta.117 für das Aussehen; ältere Basis: wie bisher).
+
+## 0.1.0-beta.54
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM. „In T2med geöffnet“ am Anliegen zeigt die gemeinsame Marke mit rotem Herz und „T2med“.
+- **Rückfragen an Ort und Stelle** statt Browser-Fenster (z. B. vor dem Löschen oder erneuten Senden): Frage mit ✓ und ✕ direkt am Knopf; Fehlermeldungen erscheinen auf der Seite.
+
+## 0.1.0-beta.53
+
+- Anliegen von der Homepage mit fehlerhaften Angaben zeigen oben den Hinweis „Achtung – Bitte prüfen: …“ (Feld `pruefen`, Homepage 0.1.0-beta.14).
+
+## 0.1.0-beta.52
+
+- **Stundenweise Schließung** (Basis 0.22.0-beta.101): Für Schließungen mit Stunden legt der Abgleich je Tag und Zeitraum eine eigene Sonderansage an, die nur in diesen
+  Stunden gilt (mit Sperre der Telefonzeiten); davor und danach läuft das Sprachmenü normal. Ganze Schließungen wie bisher.
+- Nur mit Tests geprüft, nicht mit echter Anlage.
+
 ## 0.1.0-beta.51
 
 - **Antworttexte für SMS** (Wunsch des Nutzers): neue Seite Einstellungen → **Antworttexte** (Recht „Anliegen“). Je Text Name, Art (Rezept, Überweisung, Termin, Rückruf, Sonstiges oder alle) und Text mit Platzhaltern `{{anrede}}`, `{{vorname}}`, `{{nachname}}`, `{{medikamente}}`, `{{fachrichtung}}`, `{{praxis}}`, `{{praxis_telefon}}`, `{{datum}}` (Knöpfe fügen sie ein). Am Anliegen stehen unter „Antwort per SMS“ die passenden Texte als Knöpfe (erst die der eigenen Art, dann „alle“); ein Klick setzt den Text ein, „SMS senden und erledigt“ schickt und erledigt. Muster für den Anfang; gilt auch für Anrufe.

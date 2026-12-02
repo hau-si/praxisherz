@@ -42,7 +42,8 @@ autoinstall:
       case "$cmd" in *kienzle.kanal=beta*) kanal=beta ;; esac
       case "$cmd" in *kienzle.zweig=main*) zweig='--zweig main' ;; *kienzle.zweig=beta*) zweig='--zweig beta' ;; esac
       case "$cmd" in *kienzle.unsigniert=1*) unsig='--unsigniert-erlauben' ;; esac
-      printf 'KIENZLE_OPTIONEN="--kanal %s %s %s"\n' "$kanal" "$unsig" "$zweig" > /target/etc/kienzle-erstinstallation.env
+      vorab=''; case "$cmd" in *kienzle.vorab=1*) vorab='--vorabversion-erlauben' ;; esac
+      printf 'KIENZLE_OPTIONEN="--kanal %s %s %s %s"\n' "$kanal" "$unsig" "$vorab" "$zweig" > /target/etc/kienzle-erstinstallation.env
     - |
       cat > /target/etc/systemd/system/kienzle-erstinstallation.service <<'UNIT'
       [Unit]

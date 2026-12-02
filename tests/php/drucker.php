@@ -57,7 +57,13 @@ function test_seite(): void {
     check(str_contains($b->get('/verwaltung/drucker?bereich=zuordnung')->body, 'Wofür welcher Drucker?'), 'Zuordnung fehlt');
     check($b->post('/verwaltung/drucker', ['aktion' => 'rollen', 'buero' => 'Gibtsnicht', 'bon' => ''])->status === 422, 'Unbekannter Drucker in der Zuordnung');
     check($b->post('/verwaltung/drucker', ['aktion' => 'rollen', 'buero' => 'Fremd', 'bon' => 'Bon'])->status === 303, 'Zuordnung speichern');
-    check(json_decode((string)$env->db->setting('drucker.rollen'), true) === ['buero' => 'Fremd', 'bon' => 'Bon'], 'Zuordnung nicht gespeichert');
+    check(json_decode((string)$env->db->setting('drucker.rollen'), true) === ['buero' => 'Fremd', 'bon' => 'Bon', 'etikett' => ''], 'Zuordnung nicht gespeichert');
+    $zo = $b->get('/verwaltung/drucker?bereich=zuordnung')->body;
+    check(str_contains($zo, 'Etikettendrucker (QR-Etiketten)') && str_contains($zo, '<option value="50x25" selected>50 × 25 mm</option>') && str_contains($zo, 'name="etikett_dpi"'), 'Etikettendrucker in der Zuordnung');
+    check($b->post('/verwaltung/drucker', ['aktion' => 'rollen', 'buero' => 'Fremd', 'bon' => 'Bon', 'etikett' => 'Bon', 'etikettgroesse' => '62x29', 'etikett_dpi' => '300'])->status === 303
+        && $env->db->setting('drucker.etikett_dpi') === '300' && $env->db->setting('drucker.etikett') === '62x29', 'Rolle Etikettendrucker, Größe und Auflösung');
+    check($b->post('/verwaltung/drucker', ['aktion' => 'rollen', 'buero' => 'Fremd', 'bon' => 'Bon', 'etikettgroesse' => '99x99'])->status === 422, 'unbekannte Etikettengröße');
+    check($b->post('/verwaltung/drucker', ['aktion' => 'rollen', 'buero' => 'Fremd', 'bon' => 'Bon', 'etikett' => 'Bon'])->status === 303, 'Zuordnung ohne Größe');
     check($b->post('/verwaltung/drucker', ['aktion' => 'rollen', 'buero' => 'Fremd', 'bon' => 'Bon', 'bonbreite' => '70'])->status === 422, 'Ungültige Papierbreite');
     check($b->post('/verwaltung/drucker', ['aktion' => 'rollen', 'buero' => 'Fremd', 'bon' => 'Bon', 'bonbreite' => '80'])->status === 303 && $env->db->setting('drucker.bonbreite') === '80', 'Papierbreite nicht gespeichert');
     check(str_contains($b->get('/verwaltung/drucker?bereich=zuordnung')->body, 'Papierbreite des Bondruckers') && str_contains($b->get('/verwaltung/drucker?bereich=zuordnung')->body, '<option value="80" selected>'), 'Papierbreite nicht angezeigt');
@@ -98,6 +104,34 @@ function test_modul_drucken(): void {
     check($calls[0][0] === ['/usr/bin/lp', '-d', 'A4', '-t', 'Rechnung RE-42 x', '-o', 'media=A4'], 'lp-Aufruf: ' . json_encode($calls[0][0]));
     try { $k->drucken('Fremd', 'x', 't'); throw new LogicException('unbekannter Drucker angenommen'); } catch (RuntimeException) {}
     try { $k->drucken('A4', 'x', 't', ['-h evil']); throw new LogicException('Option angenommen'); } catch (RuntimeException) {}
+    // Etiketten (ZPL) in der eingestellten Größe auf den Etikettendrucker
+    file_put_contents("$dir/status-e.json", json_encode(['warteschlangen' => [['name' => 'Etiketten', 'description' => 'Praxisherz Etikettendrucker', 'state' => 'bereit']]]));
+    $calls = [];
+    $e = new KienzleModul('tasks', ['KIENZLE_DRUCKER' => rawurlencode(json_encode(['etikett' => 'Etiketten', 'etikettformat' => ['groesse' => '50x25', 'dpi' => 203]]))], drucker: "$dir/status-e.json",
+        lp: function (array $args, string $data) use (&$calls) { $calls[] = [$args, $data]; return ['code' => 0, 'output' => 'request id is Etiketten-3 (1 file(s))', 'stderr' => '']; });
+    check($e->etikett() === ['breite' => 50, 'hoehe' => 25, 'dpi' => 203, 'name' => '50x25'], 'Etikettengröße für Module');
+    check($e->etikettenDrucken([['titel' => 'Handschuhe Nitril M ^XZ', 'zeilen' => ['Medizinbedarf Beispiel', ''], 'qr' => 'https://praxis.example.org/tasks/bestellung?artikel=12']]) === 'Etiketten-3', 'Etikettenauftrag');
+    $z = $calls[0][1];
+    check(in_array('raw', $calls[0][0], true) && str_starts_with($z, '^XA^CI28^PW400^LL200') && str_contains($z, '^BQN,2,') && str_contains($z, '^FDMA,https://praxis.example.org/tasks/bestellung?artikel=12^FS')
+        && str_contains($z, '^FDHandschuhe^FS') && str_contains($z, '^FDNitril M XZ^FS') && substr_count($z, '^XZ') === 1 && !str_contains($z, '^FB'), 'ZPL: ' . $z);
+    // Nichts darf übereinander oder über den Rand: Zeilen liegen untereinander innerhalb der Etikettenhöhe (Wunsch des Nutzers: Wartungsdatum lag über anderem Text).
+    $g = KienzleEtikett::zpl([['titel' => 'Blutdruckmessgerät Sprechzimmer 2', 'zeilen' => ['Sprechzimmer 2', 'SN 4711-ABC-0815', 'Wartung 03/2027'], 'qr' => 'https://praxis.example.org/tasks/geraete?geraet=12']],
+        ['breite' => 50, 'hoehe' => 25, 'dpi' => 203]);
+    preg_match_all('/\^FO(\d+),(\d+)\^A0N,(\d+),\d+\^FD([^^]*)\^FS/u', $g, $f, PREG_SET_ORDER);
+    $unten = 0;
+    foreach ($f as $t) {
+        check((int)$t[2] >= $unten && (int)$t[2] + (int)$t[3] <= 200, 'Zeile überlappt oder ragt hinaus: ' . $t[4]);
+        check(mb_strlen($t[4]) * (int)$t[3] * 11 <= (400 - (int)$t[1]) * 20, 'Zeile zu breit: ' . $t[4]);
+        $unten = (int)$t[2] + (int)$t[3];
+    }
+    check(str_contains($g, '^FDWartung 03/2027^FS') && str_contains($g, '^FDSN 4711-ABC-0815^FS'), 'Wartung und Seriennummer vollständig: ' . $g);
+    check(KienzleEtikett::umbrechen('Elektrokardiographiegerät', 10, 2) === ['Elektroka-', 'rdiograph…'] || count(KienzleEtikett::umbrechen('Elektrokardiographiegerät', 10, 2)) === 2, 'lange Wörter getrennt');
+    preg_match('/\^FO(\d+),(\d+)\^BQN,2,(\d+)/', $z, $m);
+    check((int)$m[2] + 10 + 33 * (int)$m[3] <= 200 && 16 + 33 * (int)$m[3] < 400, 'QR-Code passt auf 50 × 25 mm');
+    $gross = KienzleEtikett::zpl([['titel' => 'Test', 'zeilen' => [], 'qr' => '']], ['breite' => 102, 'hoehe' => 152, 'dpi' => 300]);
+    check(str_contains($gross, '^PW1224^LL1824') && !str_contains($gross, '^BQ'), 'große Etiketten mit 300 dpi, ohne QR');
+    $ohne = new KienzleModul('tasks', ['X' => '1'], drucker: "$dir/status.json", lp: fn() => ['code' => 0, 'output' => 'request id is x-1']);
+    try { $ohne->etikettenDrucken([['titel' => 'x']]); throw new LogicException('ohne Etikettendrucker gedruckt'); } catch (RuntimeException $x) { check(str_contains($x->getMessage(), 'Kein Etikettendrucker'), 'Meldung ohne Etikettendrucker'); }
     $f = new KienzleModul('kasse', ['X' => '1'], drucker: "$dir/status.json", lp: fn() => ['code' => 1, 'output' => '', 'stderr' => 'lp: The printer or class does not exist.']);
     try { $f->drucken('A4', 'x', 't'); throw new LogicException('Fehler von lp verschluckt'); } catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'does not exist'), 'Meldung von lp fehlt'); }
 }

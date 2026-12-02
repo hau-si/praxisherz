@@ -1,6 +1,6 @@
 # Modul-Beschreibung `module.toml`
 
-Gilt für `core_api = "1"` (Basis ab 0.2.0) und `core_api = "2"` (Basis ab 0.22.0: zusätzlich `[system] disables`, `[[exchange]]` und `[[fileshare]]`). Jedes Modul liegt in `modules/<id>/` und bringt dort eine `module.toml` mit.
+Gilt für `core_api = "1"` (Basis ab 0.2.0) und `core_api = "2"` (Basis ab 0.22.0: zusätzlich `[system] disables`, `[[exchange]]` und `[[fileshare]]`) sowie `core_api = "3"` (Basis ab 0.22.0-beta.115: zusätzlich die gemeinsamen Symbole `KienzleModul::symbol()` und die Marke `KienzleModul::t2medMarke()`; sonst wie 2). Jedes Modul liegt in `modules/<id>/` und bringt dort eine `module.toml` mit.
 Geprüft wird sie mit
 
 ```
@@ -159,7 +159,7 @@ bekommen deren Zugangsdaten; sie sind dann nur für `ks-<id>` lesbar. Zugänge, 
 
 | Schlüssel | Pflicht | Regel |
 |---|---|---|
-| `id` | ja | `"t2med"` (FHIR-Zugang zu T2med), `"mail"` (E-Mail-Versand: `art` = `smtp` mit Server und Zugang oder `gmail` mit `client_id`, `client_secret`, `refresh_token` für die Gmail-API, Umfang gmail.send; ein Modul muss beide Arten unterstützen oder `art` prüfen), `"letterxpress"` (Briefversand: `username`, `api_key`, `modus` = `test`/`live`), `"ablage"` (Netzwerkspeicher), `"uebersetzung"` (DeepL: `api_key`, `url` = Gratis- oder Pro-Adresse; nur Vorlagentexte, keine Patientendaten) `"zeiten"` (Öffnungszeiten, Schließungen, Feiertage und Vertretungen aus Praxis → Öffnungszeiten; Aufbau in `docs/MODUL-SCHNITTSTELLE.md`) oder `"nachrichten"` (SMS und E-Mail über den Nachrichten-Ausgang der Basis, ohne Zugangsdaten im Modul; siehe `docs/MODUL-SCHNITTSTELLE.md`); je einmal |
+| `id` | ja | `"t2med"` (FHIR-Zugang zu T2med), `"mail"` (E-Mail-Versand: `art` = `smtp` mit Server und Zugang oder `gmail` mit `client_id`, `client_secret`, `refresh_token` für die Gmail-API, Umfang gmail.send; ein Modul muss beide Arten unterstützen oder `art` prüfen), `"letterxpress"` (Briefversand: `username`, `api_key`, `modus` = `test`/`live`), `"ablage"` (Netzwerkspeicher), `"uebersetzung"` (DeepL: `api_key`, `url` = Gratis- oder Pro-Adresse; nur Vorlagentexte, keine Patientendaten), `"uebersetzung_lokal"` (LibreTranslate auf dem Praxisserver: `url` = `http://127.0.0.1:5005`, `api_key` als Kopfzeile `X-Praxisherz-Schluessel`, `sprachen`; Texte verlassen den Server nicht, deshalb auch für Antworten von Patienten) `"zeiten"` (Öffnungszeiten, Schließungen, Feiertage und Vertretungen aus Praxis → Öffnungszeiten; Aufbau in `docs/MODUL-SCHNITTSTELLE.md`) oder `"nachrichten"` (SMS und E-Mail über den Nachrichten-Ausgang der Basis, ohne Zugangsdaten im Modul; siehe `docs/MODUL-SCHNITTSTELLE.md`); je einmal |
 | `purpose` | ja | wofür das Modul die Verbindung nutzt, höchstens 120 Zeichen; wird dem Admin angezeigt |
 | `required` | nein | `true` (Vorgabe): ohne die Verbindung arbeitet das Modul nicht; `false`: nur einzelne Funktionen fehlen |
 

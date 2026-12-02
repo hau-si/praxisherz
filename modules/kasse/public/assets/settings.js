@@ -1,5 +1,6 @@
 'use strict';
-const MUELL = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg>';
+// Gemeinsame Symbole der Basis (gleiche Zeichnungen wie core/php/Symbole.php, aus /assets/symbole.svg).
+const sym = (name, klasse = 'ico') => { const NS = 'http://www.w3.org/2000/svg', g = document.createElementNS(NS, 'svg'), u = document.createElementNS(NS, 'use'); g.setAttribute('class', klasse); g.setAttribute('viewBox', '0 0 24 24'); g.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '/assets/symbole.svg#' + name); g.append(u); return g; };
 const $ = id => document.getElementById(id);
 // Webpfad des Moduls in Praxisherz (z. B. /kasse/). Anmeldung und Rechte kommen von Praxisherz.
 const BASE = document.body.dataset.base || '/';
@@ -467,7 +468,7 @@ function renderCatalog(data) {
       edit.onclick = () => fillCatalogForm(sv);
       // Knöpfe A (docs/MODUL-GESTALTUNG.md): runder Mülleimer, core.js fragt an der Stelle nach (data-loeschen)
       const del = el('button', '', 'ib rot', {type: 'button', title: 'Aus der Auswahl löschen (frühere Zahlungen bleiben erhalten)', 'aria-label': '„' + sv.label + '“ löschen', 'data-loeschen': 'Wirklich löschen?'});
-      del.innerHTML = MUELL;
+      del.replaceChildren(sym('loeschen'));
       del.onclick = () => busy(del, async () => apply(await api('catalog_service_delete', {id: sv.id})));
       actions.append(edit, ' ', del); tr.append(actions); table.append(tr);
     }
@@ -562,7 +563,7 @@ function renderCatalog(data) {
     row.append(el('span', g.label + ' · ' + eur(sum) + ' (' + data.services.filter(s => g.services.includes(s.id)).map(s => s.label).join(', ') + ')'));
     const edit = el('button', 'Bearbeiten', 'secondary small-button', {type: 'button'});
     const del = el('button', '', 'ib rot', {type: 'button', title: 'Kombination löschen (die Einzelleistungen bleiben erhalten)', 'aria-label': 'Kombination „' + g.label + '“ löschen', 'data-loeschen': 'Wirklich löschen?'});
-    del.innerHTML = MUELL;
+    del.replaceChildren(sym('loeschen'));
     del.onclick = () => busy(del, async () => apply(await api('catalog_group_delete', {id: g.id})));
     edit.onclick = () => { gid.value = g.id; glabel.value = g.label; members.querySelectorAll('input').forEach(c => { c.checked = g.services.includes(c.value); }); gsave.textContent = 'Kombination speichern'; greset.hidden = false; glabel.focus(); };
     row.append(edit, ' ', del); box.append(row);
@@ -602,7 +603,7 @@ function renderInbox(data) {
         const neu = el('button', 'Als neue Vorlage', 'primary', {type: 'button'});
         const fix = el('button', 'Nur diese Rechnung von Hand', 'secondary', {type: 'button'});
         const weg = el('button', '', 'ib rot', {type: 'button', title: 'Rechnung löschen (PDF wird entfernt)', 'aria-label': 'Nicht erkannte Rechnung löschen', 'data-loeschen': 'Rechnung löschen?'});
-        weg.innerHTML = MUELL;
+        weg.replaceChildren(sym('loeschen'));
         const panel = el('div', null, 'review');
         panel.hidden = true;
         neu.onclick = () => { panel.hidden = false; vorlageEditor(panel, null, r.id, data); };
@@ -623,7 +624,6 @@ function renderInbox(data) {
 }
 
 // ---- Rechnungsvorlagen (Wahl des Nutzers 30.11.2026: Liste aus Entwurf C, Rechteck ziehen aus A, Probe aus B) -------------------
-const STIFT_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
 const VORLAGE_FARBE = {merkmal: '#5b6b67', number: '#1b6fc4', date: '#7a4fc2', total: '#12695d', patient: '#c2410c', birth: '#b45309', transfer: '#0e7490'};
 function renderVorlagen(data, box) {
   const card = el('div', null, 'vl-liste');
@@ -644,8 +644,8 @@ function renderVorlagen(data, box) {
   const eingebaut = zeile('T2med-Liquidation (eingebaut)', 'Re.-Nr., Re.-Datum, Gesamtsumme, Patient – eigene Ergänzungen unter „T2med-Rechnungen übernehmen“', 'immer aktiv', []);
   card.append(eingebaut);
   for (const v of data.vorlagen || []) {
-    const bearbeiten = el('button', '', 'ib', {type: 'button', title: 'Vorlage bearbeiten', 'aria-label': 'Vorlage „' + v.name + '“ bearbeiten'}); bearbeiten.innerHTML = STIFT_SVG;
-    const weg = el('button', '', 'ib rot', {type: 'button', title: 'Vorlage löschen', 'aria-label': 'Vorlage „' + v.name + '“ löschen', 'data-loeschen': 'Vorlage löschen?'}); weg.innerHTML = MUELL;
+    const bearbeiten = el('button', '', 'ib', {type: 'button', title: 'Vorlage bearbeiten', 'aria-label': 'Vorlage „' + v.name + '“ bearbeiten'}); bearbeiten.replaceChildren(sym('bearbeiten'));
+    const weg = el('button', '', 'ib rot', {type: 'button', title: 'Vorlage löschen', 'aria-label': 'Vorlage „' + v.name + '“ löschen', 'data-loeschen': 'Vorlage löschen?'}); weg.replaceChildren(sym('loeschen'));
     bearbeiten.onclick = () => { panel.hidden = false; vorlageEditor(panel, v, (data.rejected.find(r => r.pdf) || {}).id || '', data); };
     weg.onclick = () => busy(weg, async () => { const r = await api('vorlage_loeschen', {id: v.id}); renderInbox(r); message(r.message); });
     const beschr = ['number', 'date', 'total', 'patient'].map(f => (v.labels[f] || [])[0]).filter(Boolean).join(', ');

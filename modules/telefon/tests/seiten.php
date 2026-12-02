@@ -78,14 +78,24 @@ check(str_contains($o, 'Gespeichert.') && str_contains((string)file_get_contents
 // Seite „Sprachmenü“: Zeiten, Texte, Tasten (Recht sprachmenue, echte Prüfung durch Kienzlefon über lib/anlage.py).
 check(str_contains(aufruf($dir, '/telefon/sprachmenue', 'nebenstellen'), '#CODE=403'), 'Sprachmenü ohne Recht');
 $o = aufruf($dir, '/telefon/sprachmenue', 'sprachmenue');
-check(str_contains($o, '#CODE=200') && str_contains($o, 'Öffnungszeiten') && str_contains($o, 'name="zeit[oeffnungszeiten][montag]"')
-    && str_contains($o, 'name="ansage[greeting_open]"') && str_contains($o, 'name="taste[rezept]"') && str_contains($o, 'Zahlwörter'), 'Sprachmenü-Seite');
-check(substr_count($o, 'data-zeiten-von="oeffnungszeiten"') === 3, 'Zeiten der Praxis übernehmen: Knopf bei Telefonzeiten, Apotheken und Pflege, Krankenhaus');
+// Sprachablauf als Kette (Telefon beta.56): links die Bausteine als Links, rechts genau ein Bereich.
+check(str_contains($o, '#CODE=200') && str_contains($o, 'Öffnungszeiten') && str_contains($o, 'name="zeit[oeffnungszeiten][montag]"') && !str_contains($o, 'name="ansage[greeting_open]"')
+    && str_contains($o, 'class="tf-ablauf"') && str_contains($o, 'href="/telefon/sprachmenue?b=t-menue#tf-bereich"') && str_contains($o, '<em>geschlossen</em>')
+    && str_contains($o, 'class="tf-knoten gelb an" href="/telefon/sprachmenue?b=z-oeffnungszeiten#tf-bereich" aria-current="true"'), 'Sprachablauf: Kette, erster Baustein gewählt');
+check(str_contains(aufruf($dir, '/telefon/sprachmenue?b=t-begruessung', 'sprachmenue'), 'name="ansage[greeting_open]"'), 'Baustein Begrüßung');
+$o = aufruf($dir, '/telefon/sprachmenue?b=t-menue', 'sprachmenue');
+check(str_contains($o, 'name="taste[rezept]"') && str_contains($o, 'class="tf-knoten blau an"'), 'Baustein Auswahl');
+check(str_contains(aufruf($dir, '/telefon/sprachmenue?b=t-warteschlange', 'sprachmenue'), 'Zahlwörter'), 'Baustein Warteschlange');
+$o = aufruf($dir, '/telefon/sprachmenue', 'sprachmenue');
+$n = 0;
+foreach (['telefonzeiten', 'apothekenzeiten', 'fachstellenzeiten', 'oeffnungszeiten'] as $s) $n += substr_count(aufruf($dir, "/telefon/sprachmenue?b=z-$s", 'sprachmenue'), 'data-zeiten-von="oeffnungszeiten" data-zeiten-werte="{');
+check($n === 3, 'Zeiten der Praxis übernehmen: Knopf bei Telefonzeiten, Apotheken und Pflege, Krankenhaus (bringt die Werte selbst mit)');
 check(str_contains(aufruf($dir, '/telefon/', 'sprachmenue'), '/telefon/sprachmenue'), 'Link zum Sprachmenü in der Übersicht');
 preg_match('/name="stand" value="([a-f0-9]{64})"/', $o, $m);
 $o = aufruf($dir, '/telefon/sprachmenue', 'sprachmenue', 'benutzer', ['aktion' => 'sprachmenue-texte', 'kienzle-csrf' => $csrf, 'stand' => $m[1],
     'zeit' => ['telefonzeiten' => ['montag' => '08:00-12:00, 14:00-17:00', 'dienstag' => '08:00-12:00']], 'ansage' => ['emergency' => 'Bei Notfällen wählen Sie bitte die eins eins zwei.'], 'modus' => ['emergency' => 'immer']]);
-check(str_contains($o, 'Gespeichert.') && str_contains($o, 'value="08:00-12:00, 14:00-17:00"') && str_contains($o, 'Bei Notfällen wählen Sie bitte die eins eins zwei.'), 'Zeiten und Text gespeichert');
+check(str_contains($o, 'Gespeichert.') && str_contains(aufruf($dir, '/telefon/sprachmenue?b=z-telefonzeiten', 'sprachmenue'), 'value="08:00-12:00, 14:00-17:00"')
+    && str_contains(aufruf($dir, '/telefon/sprachmenue?b=t-begruessung', 'sprachmenue'), 'Bei Notfällen wählen Sie bitte die eins eins zwei.'), 'Zeiten und Text gespeichert');
 check(str_contains($o, 'Sprachausgabe eingerichtet ist'), 'Hinweis ohne Sprachausgabe');
 $o = aufruf($dir, '/telefon/sprachmenue', 'sprachmenue', 'benutzer', ['aktion' => 'sprachmenue-texte', 'kienzle-csrf' => $csrf, 'stand' => $m[1], 'zeit' => ['telefonzeiten' => ['montag' => '8-12']]]);
 check(str_contains($o, 'inzwischen geändert'), 'Veralteter Stand');
@@ -101,9 +111,10 @@ $verb = json_decode((string)$vorher, true) ?: [];
 file_put_contents("$dir/verbindungen/telefon.json", json_encode($verb + ['zeiten' => ['format' => 1, 'stand' => str_repeat('c', 32), 'woche' => [], 'ereignisse' => []]]));
 $o = aufruf($dir, '/telefon/sprachmenue', 'sprachmenue');
 check(str_contains($o, 'href="/verwaltung/zeiten"') && str_contains($o, 'name="zeit[oeffnungszeiten][montag]" value="" maxlength="200" placeholder="geschlossen" pattern="[0-9:\\-, ;]*" inputmode="numeric" disabled')
-    && substr_count($o, 'data-zeiten-von="oeffnungszeiten"') === 2, 'Zeiten aus der Basis nur angezeigt');
+    && !str_contains(aufruf($dir, '/telefon/sprachmenue?b=z-telefonzeiten', 'sprachmenue'), 'data-zeiten-von') && str_contains(aufruf($dir, '/telefon/sprachmenue?b=z-apothekenzeiten', 'sprachmenue'), 'data-zeiten-von'), 'Zeiten aus der Basis nur angezeigt');
+$o = aufruf($dir, '/telefon/sprachmenue?b=z-apothekenzeiten', 'sprachmenue');
 preg_match('/name="stand" value="([a-f0-9]{64})"/', $o, $m);
-$o = aufruf($dir, '/telefon/sprachmenue', 'sprachmenue', 'benutzer', ['aktion' => 'sprachmenue-texte', 'kienzle-csrf' => $csrf, 'stand' => $m[1], 'zeit' => ['telefonzeiten' => ['montag' => '09:00-10:00']]]);
+$o = aufruf($dir, '/telefon/sprachmenue?b=z-telefonzeiten', 'sprachmenue', 'benutzer', ['aktion' => 'sprachmenue-texte', 'kienzle-csrf' => $csrf, 'stand' => $m[1], 'zeit' => ['telefonzeiten' => ['montag' => '09:00-10:00']]]);
 check(!str_contains($o, 'value="09:00-10:00"') && str_contains($o, 'value="08:00-12:00, 14:00-17:00"'), 'Telefonzeiten trotz Basis überschrieben');
 if ($vorher === false) unlink("$dir/verbindungen/telefon.json"); else file_put_contents("$dir/verbindungen/telefon.json", $vorher);
 if (!is_dir("$dir/daten/kienzlefon/ansagen-master")) mkdir("$dir/daten/kienzlefon/ansagen-master", 0700, true);
@@ -112,9 +123,9 @@ $o = aufruf($dir, '/telefon/ansage/emergency.wav', 'sprachmenue');
 check(str_starts_with($o, 'RIFF0000WAVE'), 'Ansage anhören');
 check(str_contains(aufruf($dir, '/telefon/ansage/emergency.wav', 'nebenstellen'), '#CODE=403'), 'Anhören nur mit Recht');
 check(str_contains(aufruf($dir, '/telefon/ansage/fehlt.wav', 'sprachmenue'), '#CODE=404'), 'Fehlende Ansage');
-check(str_contains(aufruf($dir, '/telefon/sprachmenue', 'sprachmenue'), '/telefon/ansage/emergency.wav'), 'Abspielknopf auf der Seite');
+check(str_contains(aufruf($dir, '/telefon/sprachmenue?b=t-begruessung', 'sprachmenue'), '/telefon/ansage/emergency.wav'), 'Abspielknopf auf der Seite');
 // Wartemusik: Musik von Johannes Plachetka über das Formular (echtes ffmpeg), anhören, zurück zum Klingelzeichen, löschen.
-$o = aufruf($dir, '/telefon/sprachmenue', 'sprachmenue');
+$o = aufruf($dir, '/telefon/sprachmenue?b=wartemusik', 'sprachmenue');
 check(str_contains($o, 'id="wartemusik"') && str_contains($o, 'Klingelzeichen') && str_contains($o, 'id="wm-los"') && !str_contains($o, 'value="eigene"'), 'Wartemusik-Abschnitt');
 $o = aufruf($dir, '/telefon/sprachmenue', 'sprachmenue', 'benutzer', ['aktion' => 'wartemusik', 'kienzle-csrf' => $csrf, 'wahl' => 'eigene']);
 check(str_contains($o, 'zuerst eine eigene Musikdatei'), 'Eigene ohne Upload');
@@ -140,8 +151,13 @@ check(!str_contains($o, 'href="/telefon/einstellungen"') && !str_contains($o, 'h
 $o = aufruf($dir, '/telefon/', 'status');
 check(str_contains($o, '<h1>Telefonanlage</h1>') && str_contains($o, 'href="/telefon/anlage"><svg') && str_contains($o, '</svg>Einstellungen</a>'), 'Ohne Anliegen-Recht: Zustand der Anlage, Einstellungen führt zum Zustand');
 $o = aufruf($dir, '/telefon/anlage', 'status,nebenstellen');
-check(str_contains($o, 'class="tf-reiter tf-unter"') && str_contains($o, 'href="/telefon/anlage" aria-current="page"') && str_contains($o, 'href="/telefon/einstellungen">Leitungen und Telefone')
-    && str_contains($o, 'href="/telefon/anlage" aria-current="page"><svg'), 'Unterreiter der Einstellungen');
+check(str_contains($o, 'class="einst-nav"') && str_contains($o, 'href="/telefon/anlage" class="an" aria-current="page"><i class="einst-pkt rot"></i>Zustand der Anlage')
+    && str_contains($o, 'href="/telefon/einstellungen?b=telefone" data-b="telefone"') && !str_contains($o, 'data-b="leitungen"') && !str_contains($o, 'tf-unter')
+    && str_contains($o, 'href="/telefon/anlage" aria-current="page"><svg'), 'Bereichsleiste der Einstellungen: ohne Admin nur Telefone und Zustand, Anlage steht rot');
+$o = aufruf($dir, '/telefon/einstellungen', '', 'admin');
+check(str_contains($o, '<small class="einst-gruppe">Anschluss</small>') && str_contains($o, '<small class="einst-gruppe">Anliegen</small>') && str_contains($o, 'data-b="verzeichnis"')
+    && substr_count($o, 'class="card tf-bereich"') === 1, 'Einstellungen für Admins: alle Bereiche in der Leiste, genau ein Bereich rechts');
+check(str_contains(aufruf($dir, '/telefon/einstellungen?b=aufnahme', '', 'admin'), 'Whisper einrichten') && str_contains(aufruf($dir, '/telefon/einstellungen?b=sprachmenue', '', 'admin'), 'name="tts"'), 'Bereiche Aufnahme und Sprachmenü');
 check(str_contains(aufruf($dir, '/telefon/anlage', 'vorgaenge'), '#CODE=403'), 'Zustand der Anlage nur mit Recht');
 // Offene Gespräche beenden: nur Admins, nur auf der Seite „Telefonanlage“; läuft die Anlage nicht, kommt eine klare Meldung.
 check(str_contains(aufruf($dir, '/telefon/anlage', 'status,nebenstellen', 'benutzer', ['aktion' => 'kanaele-beenden', 'kienzle-csrf' => $csrf]), 'Das dürfen nur Admins'), 'Kanäle beenden nur für Admins');
@@ -267,7 +283,8 @@ $o = aufruf($dir, '/telefon/antworttexte', 'vorgaenge');
 check(str_contains($o, 'Antworttexte für SMS') && str_contains($o, '#CODE=200') && str_contains(aufruf($dir, '/telefon/antworttexte', 'statistik'), '#CODE=403'), 'Seite Antworttexte und Recht');
 $o = aufruf($dir, '/telefon/antworttexte', 'vorgaenge', 'benutzer', ['aktion' => 'antworttexte-speichern', 'kienzle-csrf' => $csrf, 'kuerzel' => 'TEL', 'id' => [''], 'titel' => ['Neu'], 'art' => ['rezept'], 'text' => ['{{anrede}}, fertig.']]);
 check(str_contains($o, 'Antworttexte gespeichert.') && str_contains((string)file_get_contents("$dir/daten/antworttexte.json"), 'fertig'), 'Antworttexte speichern: ' . substr($o, -300));
-check(str_contains(aufruf($dir, '/telefon/einstellungen', '', 'admin'), 'T2med-Telefonverzeichnis') && str_contains(aufruf($dir, '/telefon/einstellungen', '', 'admin'), 'praxisherz-telefonverzeichnis://'), 'Einstellungen Telefonverzeichnis');
+$o = aufruf($dir, '/telefon/einstellungen?b=verzeichnis', '', 'admin');
+check(str_contains($o, 'Patienten aus T2med (Telefonverzeichnis)') && str_contains($o, 'praxisherz-telefonverzeichnis://'), 'Einstellungen Telefonverzeichnis');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'verzeichnis-speichern', 'kienzle-csrf' => str_repeat('a', 32), 'ortsvorwahl' => '030', 'anrufername' => '1']);
 check(str_contains($o, 'Gespeichert') && str_contains((string)file_get_contents("$dir/daten/t2med/einstellungen.json"), '"030"'), 'Ortsvorwahl speichern');
 check(str_contains(aufruf($dir, '/telefon/einstellungen', 'patienten', 'benutzer', ['aktion' => 'verzeichnis-loeschen', 'kienzle-csrf' => str_repeat('a', 32)]), '#CODE=403') && str_contains(aufruf($dir, '/telefon/einstellungen', 'nebenstellen', 'benutzer', ['aktion' => 'verzeichnis-loeschen', 'kienzle-csrf' => str_repeat('a', 32)]), 'nur Admins'), 'Verzeichnis löschen nur Admin');
@@ -286,8 +303,8 @@ $vz->exec('CREATE TABLE patienten (rid INTEGER PRIMARY KEY, id TEXT NOT NULL UNI
 $vz = null;
 $o = aufruf($dir, '/telefon/statistik', 'statistik');
 check(str_contains($o, '#CODE=200') && !str_contains($o, 'nicht erreichbar'), 'Statistik mit Datenbank unter open_basedir');
-$o = aufruf($dir, '/telefon/einstellungen', '', 'admin');
-check(str_contains($o, '#CODE=200') && str_contains($o, 'T2med-Telefonverzeichnis'), 'Einstellungen mit Verzeichnis unter open_basedir');
+$o = aufruf($dir, '/telefon/einstellungen?b=verzeichnis', '', 'admin');
+check(str_contains($o, '#CODE=200') && str_contains($o, 'Telefonverzeichnis'), 'Einstellungen mit Verzeichnis unter open_basedir');
 // Rücksprache mit dem Arzt und Patient in T2med (Startseite, Entwurf A)
 $vz = new PDO("sqlite:$dir/daten/t2med/patienten.sqlite");
 $vz->exec("INSERT INTO patienten VALUES (1, 'p1', '4711', 'Max', 'Mustermann', '1970-01-01', 'max mustermann'), (2, 'p2', '4712', 'Maria', 'Mustermann', '1975-03-12', 'maria mustermann');

@@ -12,7 +12,7 @@ Stand (29.11.2026, Zweig `beta`): **Basis 0.22.0-beta.88** mit den Modulen (jede
 | [**Terminzettel**](modules/terminzettel/README.md) | 1.3.0-beta.31 | Termine aus T2med groß und lesbar auf dem Bondrucker, mit Praxislogo, Kalender-QR je Termin und Absage-QR (vorbereitete E-Mail). |
 | [**Signatur**](modules/signatur/README.md) | 0.1.0-beta.59 | IGeL-Verträge, Aufklärungen und Datenschutzerklärungen am signotec-Pad unterschreiben lassen, mit Live-Ansicht des Pads. Eigene Dokumente im Baustein-Editor (Text, Patientendaten, Ankreuzfelder, Auswahl, Bilder). Patient aus T2med, Übergabe an die Kasse, unterschriebenes PDF zurück in die Akte. |
 | [**Qualitätsmanagement**](modules/qm/README.md) | 0.1.0-beta.8 | QM-Handbuch mit Ordnern, Tags und Suche; Dokumente schreiben oder aus Word übernehmen (z. B. QEP-Muster der KBV), vidieren, zur Kenntnis vorlegen, Lesebestätigung und Wiedervorlage. |
-| [**Aufgaben**](modules/tasks/README.md) | 0.1.0-beta.8 | Wiederkehrende Aufgaben als Abhaklisten: je Arbeitsplatz (Empfang, Labor …) oder Funktion (Impfmanagement …), täglich bis jährlich. Arbeitsplatz für heute selbst wählen oder aus dem Wochenplan, Team-Tafel, Verlauf. Gerätebuch mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern. |
+| [**Aufgaben**](modules/tasks/README.md) | 0.1.0-beta.10 | Wiederkehrende Aufgaben als Abhaklisten: je Arbeitsplatz (Empfang, Labor …) oder Funktion (Impfmanagement …), täglich bis jährlich. Arbeitsplatz für heute selbst wählen oder aus dem Wochenplan, Team-Tafel, Verlauf. Gerätebuch mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern. Bestellliste je Lieferant mit QR-Etiketten. |
 | [**Telefon**](modules/telefon/README.md) | 0.1.0-beta.46 | Eigene Telefonanlage (Asterisk) mit Leitungen, Telefonen und Warteschlange. Sprachmenü mit Ansagen und Wartemusik; aufgesprochene Anliegen (Rezept, Termin, Überweisung, Rückruf) werden als Text erkannt und als Vorgänge abgearbeitet, mit Rückruf und SMS. Rufgruppen, Anrufübersicht, Anrufstatistik ohne Nummern und Namen. |
 | [**Fax**](modules/fax/README.md) | 0.1.0-beta.25 | Papierloses Fax über die Leitung des Moduls Telefon: auf einen Faxdrucker drucken oder Dateien hineinziehen, mehrere Dokumente zu einem Fax, Telefonbuch mit Favoriten, Sendeprotokoll und Fehlerberichte, Faxeingang mit Texterkennung und Benachrichtigung per E-Mail. |
 | [**Homepage**](modules/homepage/README.md) | 0.1.0-beta.10 | Mitteilungen auf die WordPress-Homepage: Vertretung (mehrere Praxen aus einer Liste), Impfstoff lieferbar, Sonderöffnungszeiten oder freier Text; je Mitteilung ein- und ausschaltbar, mit Zeitraum und Ort (Leiste, Kasten, Fenster, Kurzcode). Dazu eine Öffnungszeiten-Karte (geöffnet/Mittagspause/geschlossen, Bereitschaftsdienst). Plugin „Praxisherz-Hinweise“ für WordPress liegt bei. |
@@ -121,13 +121,15 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 
 ![QM-Import](docs/screenshots/qm-import.png)
 
-**Aufgaben:** Wiederkehrende Aufgaben der Praxis zum Abhaken, auf Wunsch mit Messwert (z. B. Kühlschrank-Temperatur mit Sollbereich) und Notiz. Jede Person sieht auf „Meine Aufgaben“, was heute an ihrem Arbeitsplatz und in ihren Funktionen ansteht; die Team-Tafel zeigt alle Arbeitsplätze. Das Gerätebuch führt Wartungsintervalle, Fälligkeiten und Ansprechpartner. Auf der Startseite von Praxisherz fasst die Karte „Mein Überblick“ zusammen, was in den Modulen ansteht.
+**Aufgaben:** Wiederkehrende Aufgaben der Praxis zum Abhaken, auf Wunsch mit Messwert (z. B. Kühlschrank-Temperatur mit Sollbereich) und Notiz. Jede Person sieht auf „Meine Aufgaben“, was heute an ihrem Arbeitsplatz und in ihren Funktionen ansteht; die Team-Tafel zeigt alle Arbeitsplätze. Das Gerätebuch führt Wartungsintervalle, Fälligkeiten und Ansprechpartner. Unter „Bestellung“ melden alle per Kachel oder QR-Etikett, was leer wird; daraus entsteht je Lieferant die Bestellliste. Auf der Startseite von Praxisherz fasst die Karte „Mein Überblick“ zusammen, was in den Modulen ansteht.
 
 ![Aufgaben-Start](docs/screenshots/tasks-start.png)
 
 ![Aufgaben-Team](docs/screenshots/tasks-team.png)
 
 ![Aufgaben-Gerätebuch](docs/screenshots/tasks-geraete.png)
+
+![Aufgaben-Bestellung](docs/screenshots/tasks-bestellung.png)
 
 **Telefon – Vorgänge:** Anrufer sprechen im Sprachmenü ihr Anliegen auf; die Spracherkennung (Whisper, auf dem Server) macht daraus eine Karte mit Name, Geburtsdatum, Rückrufnummer und Anliegen. Reiter Neu, In Bearbeitung, Erledigt und Papierkorb; „Übernehmen“, „Dringend“, Kommentare, Zurückrufen am eigenen Telefon und SMS an den Anrufer. Die Vorgänge liegen verschlüsselt auf dem Server, die Tonaufnahme lässt sich 14 Tage anhören.
 
@@ -170,7 +172,7 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 - Hervorgegangen aus der SumUp-Anbindung für T2med ([thomaskien/t2med-sumup](https://github.com/thomaskien/t2med-sumup), MIT)
 
 Plattform: Ubuntu Server 26.04 LTS (aktuelles Abbild, derzeit 26.04.1) in einer VM: mindestens 2 Kerne, 4 GB Arbeitsspeicher, 50 GB Festplatte;
-empfohlen 4 Kerne, 8 GB, 200 GB. Zum Installieren mit der Start-ISO sind 8 GB Arbeitsspeicher nötig. Download der Start-ISO: **https://download.praxisherz.de**.
+empfohlen 4 Kerne, 8 GB, 200 GB. Zum Installieren mit der Start-ISO sind 8 GB Arbeitsspeicher nötig. Download als fertige VM (OVA bzw. Hyper-V) oder als Start-ISO: **https://download.praxisherz.de** (nur aus `main` gebaut).
 
 Lizenz: [Nutzungslizenz von Praxisherz](LICENSE) – Nutzung nur mit gültigem Lizenzschlüssel (Testlizenz, kostenpflichtiges Abonnement oder Zuteilung).
 Der übernommene Sprachmenü-Teil des Moduls Telefon bleibt unter MIT (Lizenztext in seinem Ordner). Bis Basis 0.22.0-beta.82 galt MIT, von beta.83 bis beta.85 eine kostenfreie Fassung mit Beschränkung auf kleinere Praxen.

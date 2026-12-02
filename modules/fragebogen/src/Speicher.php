@@ -1,0 +1,117 @@
+<?php
+declare(strict_types=1);
+namespace KienzleFragebogen;
+
+/**
+ * SQLite-Datenbank des Moduls (Fragebögen, Einladungen, Einstellungen); Schema über user_version. Antworten und geheime Schlüssel
+ * liegen nur verschlüsselt (Modulschlüssel der Basis) darin. Der Datenordner gehört allein ks-fragebogen (0700).
+ */
+final class Speicher {
+    public static string $data = '/var/lib/kienzle/fragebogen';
+    private static ?\PDO $pdo = null;
+    private static string $pfad = '';
+    public const VERSION = 6;
+
+    public static function pdo(): \PDO {
+        $datei = self::$data . '/fragebogen.db';
+        if (self::$pdo && self::$pfad === $datei) return self::$pdo;
+        if (!is_dir(self::$data) && !mkdir(self::$data, 0700, true) && !is_dir(self::$data)) throw new \RuntimeException('Datenordner nicht anlegbar.');
+        $pdo = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
+        @chmod($datei, 0600);
+        $pdo->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000');
+        self::migrieren($pdo);
+        self::$pdo = $pdo;
+        self::$pfad = $datei;
+        return $pdo;
+    }
+
+    public static function zuruecksetzen(): void { self::$pdo = null; self::$pfad = ''; }
+
+    public static function wert(string $name, string $vorgabe = ''): string {
+        $s = self::pdo()->prepare('SELECT wert FROM einstellungen WHERE name = ?');
+        $s->execute([$name]);
+        $w = $s->fetchColumn();
+        return is_string($w) ? $w : $vorgabe;
+    }
+
+    public static function setzen(string $name, string $wert): void {
+        self::pdo()->prepare('INSERT INTO einstellungen (name, wert) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert')->execute([$name, $wert]);
+    }
+
+    private static function migrieren(\PDO $pdo): void {
+        $v = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
+        if ($v >= self::VERSION) return;
+        $pdo->beginTransaction();
+        if ($v < 1) {
+            $pdo->exec('CREATE TABLE einstellungen (name TEXT PRIMARY KEY, wert TEXT NOT NULL)');
+            $pdo->exec('CREATE TABLE boegen (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                titel TEXT NOT NULL,
+                kurz TEXT NOT NULL DEFAULT \'\',
+                daten TEXT NOT NULL,
+                aktiv INTEGER NOT NULL DEFAULT 1,
+                muster TEXT NOT NULL DEFAULT \'\',
+                version INTEGER NOT NULL DEFAULT 1,
+                geaendert INTEGER NOT NULL,
+                geaendert_von TEXT NOT NULL DEFAULT \'\'
+            )');
+            // status: neu (noch nicht im Briefkasten), offen, ausgefuellt, abgelegt, abgelaufen, zurueckgezogen
+            $pdo->exec('CREATE TABLE einladungen (
+                id TEXT PRIMARY KEY,
+                bogen_id INTEGER NOT NULL,
+                titel TEXT NOT NULL,
+                bogen TEXT NOT NULL,
+                pid TEXT NOT NULL DEFAULT \'\',
+                name TEXT NOT NULL,
+                geburtsdatum TEXT NOT NULL DEFAULT \'\',
+                telefon TEXT NOT NULL DEFAULT \'\',
+                email TEXT NOT NULL DEFAULT \'\',
+                schluessel TEXT NOT NULL,
+                geheim TEXT NOT NULL,
+                sms_hash TEXT NOT NULL DEFAULT \'\',
+                status TEXT NOT NULL DEFAULT \'neu\',
+                weg_offen INTEGER NOT NULL DEFAULT 0,
+                wege TEXT NOT NULL DEFAULT \'\',
+                ablauf INTEGER NOT NULL,
+                erstellt INTEGER NOT NULL,
+                erstellt_von TEXT NOT NULL DEFAULT \'\',
+                ausgefuellt INTEGER NOT NULL DEFAULT 0,
+                antworten TEXT NOT NULL DEFAULT \'\',
+                geb_ok INTEGER NOT NULL DEFAULT -1,
+                freigegeben_von TEXT NOT NULL DEFAULT \'\',
+                punkte INTEGER,
+                abgelegt INTEGER NOT NULL DEFAULT 0,
+                abgelegt_von TEXT NOT NULL DEFAULT \'\',
+                geaendert INTEGER NOT NULL
+            )');
+            $pdo->exec('CREATE INDEX einladungen_status ON einladungen (status, geaendert)');
+            // Start aus T2med: Patient und Zugriffstoken (verschlüsselt) je Kontext, höchstens 4 Stunden; Startcodes einmalig, 5 Minuten
+            $pdo->exec('CREATE TABLE kontexte (kontext TEXT PRIMARY KEY, patient TEXT NOT NULL, token TEXT NOT NULL, bis INTEGER NOT NULL)');
+            $pdo->exec('CREATE TABLE starts (hash TEXT PRIMARY KEY, kontext TEXT NOT NULL, bis INTEGER NOT NULL)');
+        }
+        if ($v < 2) {
+            // Geschlecht des Patienten (w/m/d/''), für Fragen nur für bestimmte Patienten; geht nie in den Briefkasten.
+            $pdo->exec('ALTER TABLE einladungen ADD COLUMN geschlecht TEXT NOT NULL DEFAULT \'\'');
+        }
+        if ($v < 3) {
+            // Aufträge an den Nachrichten-Ausgang der Basis (art, job, zeit), damit der Stand jeder SMS/E-Mail sichtbar ist.
+            $pdo->exec('ALTER TABLE einladungen ADD COLUMN nachrichten TEXT NOT NULL DEFAULT \'[]\'');
+        }
+        if ($v < 4) {
+            // Archiv: ausgeblendet aus den übrigen Reitern, bleibt bis zur eingestellten Löschfrist.
+            $pdo->exec('ALTER TABLE einladungen ADD COLUMN archiviert INTEGER NOT NULL DEFAULT 0');
+        }
+        if ($v < 5) {
+            // QR-Code am Unterschriftenpad: Kennung des letzten Auftrags, damit „Vom Pad nehmen“ ihn beenden kann.
+            $pdo->exec('ALTER TABLE einladungen ADD COLUMN pad TEXT NOT NULL DEFAULT \'\'');
+        }
+        if ($v < 6) {
+            // Automatische Übertragung nach T2med: abweichende Kontaktdaten zur Entscheidung (JSON, verschlüsselt), letzter Fehler, letzter Versuch.
+            $pdo->exec('ALTER TABLE einladungen ADD COLUMN kontakt_offen TEXT NOT NULL DEFAULT \'\'');
+            $pdo->exec('ALTER TABLE einladungen ADD COLUMN auto_fehler TEXT NOT NULL DEFAULT \'\'');
+            $pdo->exec('ALTER TABLE einladungen ADD COLUMN auto_versuch INTEGER NOT NULL DEFAULT 0');
+        }
+        $pdo->exec('PRAGMA user_version = ' . self::VERSION);
+        $pdo->commit();
+    }
+}

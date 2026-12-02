@@ -1,6 +1,6 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
-## 2.3.4-beta.82
+## 2.3.4-beta.83
 
 - **Neu: Buchhaltung** (Wahl des Nutzers: Entwurf C mit den Monatskacheln aus B; Patientennamen standardmäßig aus, einstellbar). Unter Einstellungen → Buchhaltung (nur Admins):
   - **DATEV-Datei:** am Ersten jedes Monats wird der Vormonat als Buchungsstapel (DATEV-Format EXTF 7.0, Windows-1252) erstellt und als ZIP mit den Rechnungs-PDFs bereitgestellt, auf Wunsch im Netzwerkspeicher abgelegt (Ordner `Buchhaltung/{jahr}`). Konten für SKR03/SKR04 mit Vorschlägen (Karte, bar, Überweisung, Erlöse steuerfrei/7 %/19 %), Berater- und Mandantennummer. Storno als Gegenbuchung. Jede Buchung steht in genau einer Datei; was später dazukommt, geht in einen Nachtrag. Gespeicherte Dateien bleiben unverändert herunterladbar.
@@ -10,6 +10,12 @@
   - Rechnungs-PDFs aus T2med bleiben höchstens 100 Tage, solange die Buchhaltung sie noch braucht.
 - Neuer Dienst `kienzle-kasse-buchhaltung.timer` (jede Minute, tut nichts, solange beides aus ist). Datenbank 26.
 - Mit Tests geprüft (auch ZIP und CSV-Aufbau, Lexware mit nachgestellter Schnittstelle). **Nicht geprüft:** Import der Datei in DATEV, echtes Lexware-Office-Konto (die Beschreibung der Schnittstelle war aus der Sitzung nicht erreichbar, der Aufbau folgt dem bekannten Stand), nicht auf der VM. Konten bitte mit der Steuerkanzlei abstimmen.
+
+## 2.3.4-beta.82
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM. Zahlungsarten, Zahnrad und Druckhinweis mit gezeichneten Symbolen; Patienten aus T2med tragen die gemeinsame Marke mit rotem Herz und „T2med“.
+- **Rückfragen bei Geld ohne Browser-Fenster** (Wahl des Nutzers: Entwurf B): Bei „bar erhalten?“, Storno, Zahlungseingang, Versand per Post und Löschen klappt unter der Zeile ein Feld mit Patient, Betrag und Folge auf (`rueckfrage.js`, `window.ksRueckfrage`); der Storno-Grund wird dort eingetragen.
+- **Kasse am Handy** (Wahl des Nutzers: Entwurf A): Unter 760 px zeigt die Startseite zuerst die Rechnungen; Antippen öffnet die Kassenansicht als ganze Seite, „Rechnungen“ führt zurück. Im Browser bei 390 px geprüft, nicht am echten Handy.
 
 ## 2.3.4-beta.81
 

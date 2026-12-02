@@ -115,6 +115,13 @@ function test_seite_und_recht(): void {
     $fs = $m->get('/verwaltung/zeiten?ansicht=feiertage&jahr=2027')->body;
     check(str_contains($fs, 'Mariä Himmelfahrt') && str_contains($fs, 'nur in Teilen des Landes') && str_contains($fs, 'name="haken[]" value="neujahr" checked'), 'Feiertagsliste Bayern');
     check(str_contains($m->get('/verwaltung/zeiten?ansicht=praxen')->body, 'Praxis Dr. med. Erika Beispiel'), 'Praxenliste');
+    $ein = $m->get('/verwaltung/zeiten?ansicht=dienst')->body;
+    check(str_contains($ein, '>Einstellungen</a>') && str_contains($ein, 'nav class="zt-unter"') && str_contains($ein, 'class="on" href="/verwaltung/zeiten?ansicht=dienst"')
+        && str_contains($ein, 'href="/verwaltung/zeiten?ansicht=praxen"') && !str_contains($ein, 'mit-icon" href="/verwaltung/zeiten?ansicht=praxen"'), 'Reiter Einstellungen mit Unterreitern (Entwurf A)');
+    check(!str_contains($m->get('/verwaltung/zeiten?ansicht=woche')->body, 'zt-unter'), 'Unterreiter nur unter Einstellungen');
+    $ul = $m->get('/verwaltung/zeiten?ansicht=urlaube')->body;
+    check(str_contains($ul, 'Urlaube und Schließungen') && str_contains($ul, '>Weihnachtsurlaub</a>') && str_contains($ul, '12 Tage') && str_contains($ul, '<td>Praxis Dr. med. Erika Beispiel</td>')
+        && str_contains($ul, 'aria-current="page"') && str_contains($ul, '?ansicht=urlaube'), 'Reiter Urlaube mit Liste');
     $wo = $m->get('/verwaltung/zeiten?ansicht=woche')->body;
     check(str_contains($wo, 'value="08:00-12:00"') && str_contains($wo, 'data-zeiten data-tag="mo" data-art="sprech"') && str_contains($wo, 'details class="zt-kopie" data-kopie="di"')
         && substr_count($wo, 'data-kopie-ziel') === 42, 'Wochenansicht mit Kopieren');
@@ -124,6 +131,11 @@ function test_seite_und_recht(): void {
     // Recht einzeln entziehen
     $env->users->setBasisRechte($cid, []);
     check($m->get('/verwaltung/zeiten')->status === 403, 'ohne Recht erreichbar');
+    // Ohne Recht: Urlaube nur ansehen (Wunsch des Nutzers), Menüpunkt „Urlaube“ statt „Öffnungszeiten“
+    $nur = $m->get('/verwaltung/zeiten?ansicht=urlaube');
+    check($nur->status === 200 && str_contains($nur->body, 'Weihnachtsurlaub') && !str_contains($nur->body, '?e=') && str_contains($nur->body, 'href="/verwaltung/zeiten?ansicht=urlaube"')
+        && !str_contains($nur->body, 'href="/verwaltung/zeiten"') && !str_contains($nur->body, '>Schließung</a>'), 'Urlaube ohne Recht nur lesen');
+    check($m->post('/verwaltung/zeiten?ansicht=urlaube', ['aktion' => 'ereignis-loeschen', 'id' => 'x'])->status === 403, 'ohne Recht nichts ändern');
     // Admin: Matrix zeigt das Basis-Recht, Speichern übernimmt es
     [$admin] = admin_browser($env);
     $admin->web = fn() => $admin->defaultWeb(null, null, $c);

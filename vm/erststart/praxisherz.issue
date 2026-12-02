@@ -1,0 +1,5 @@
+
+Praxisherz – Einrichtung im Browser eines Praxis-PCs:   https://\4
+(Name des Servers: \n. Direkt nach der Installation dauert es einige Minuten, bis die Seite antwortet.
+ Fortschritt hier ansehen:  journalctl -fu praxisherz-erststart)
+

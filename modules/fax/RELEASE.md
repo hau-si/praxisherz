@@ -1,5 +1,23 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.32
+
+- Leere Listen zeigen ihren Hinweis im einheitlichen Kasten (braucht Basis 0.22.0-beta.117 für das Aussehen; ältere Basis: wie bisher).
+
+## 0.1.0-beta.31
+
+- **Einstellungen im neuen einheitlichen Aufbau** (Wahl des Nutzers: Entwurf C): Bereiche links mit Zustandspunkt, Inhalt rechts; am Handy als Leiste oben. Braucht Basis 0.22.0-beta.116. Im Browser geprüft, nicht auf der VM.
+
+## 0.1.0-beta.30
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM. Favoriten-Stern und Verlauf sind gezeichnete Symbole.
+- **Rückfragen an Ort und Stelle** statt Browser-Fenster (z. B. vor dem Löschen oder erneuten Senden): Frage mit ✓ und ✕ direkt am Knopf; Fehlermeldungen erscheinen auf der Seite.
+
+## 0.1.0-beta.29
+
+- **Rückmeldung zur E-Mail bei Faxeingang** (Wunsch des Nutzers): Einstellungen → Benachrichtigung zeigt, ob die letzte E-Mail verschickt wurde, noch wartet oder scheiterte (mit Grund, z. B. abgelaufene Google-Anmeldung). Scheiterte sie, bekommen Admins einen roten Hinweis im Überblick und an „Fax“ in der Seitenleiste. Braucht Basis 0.22.0-beta.109 (ältere Basis: nichts ändert sich).
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.28
 
 - **Text im Fax markierbar** (Wunsch des Nutzers): Die Texterkennung legt die erkannte Schrift jetzt unsichtbar über die Seiten (durchsuchbare PDF). Das Fax sieht unverändert aus; Text lässt sich markieren, kopieren und mit Strg+F suchen. Ein Lauf je Seite liefert Text und Textebene (Tesseract `textonly_pdf`), qpdf legt sie über das Fax (`Fax::textebeneEinfuegen`); hat die PDF schon Text, kommt keine zweite Ebene dazu. Gilt für neu empfangene Faxe.

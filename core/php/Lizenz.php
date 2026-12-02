@@ -67,7 +67,16 @@ final class Lizenz {
         foreach (self::ANTEILE as $art => $_) $stellen[$art] = max(0, min(99, (int)($a['stellen'][$art] ?? 0)));
         return ['stand' => in_array($a['stand'] ?? '', ['offen', 'aktiv', 'pausiert', 'gekuendigt'], true) ? $a['stand'] : '', 'bezahlung' => ($a['bezahlung'] ?? false) === true, 'stellen' => $stellen,
             'zahlweise' => ($a['zahlweise'] ?? '') === 'jahr' ? 'jahr' : 'monat', 'bezahlt_bis' => (int)($a['bezahlt_bis'] ?? 0), 'preis_cent' => (int)($a['preis_cent'] ?? 0),
-            'code' => preg_match('/^[A-Z0-9]{4,16}$/D', (string)($a['code'] ?? '')) ? (string)$a['code'] : '', 'gutschrift_monate' => (int)($a['gutschrift_monate'] ?? 0)];
+            'code' => preg_match('/^[A-Z0-9]{4,16}$/D', (string)($a['code'] ?? '')) ? (string)$a['code'] : '', 'gutschrift_monate' => (int)($a['gutschrift_monate'] ?? 0),
+            'tarif' => self::tarif(is_array($a['tarif'] ?? null) ? $a['tarif'] : [])];
+    }
+
+    /** Preisangaben des Tarifs vom Lizenzserver (grund_cent, viertel_cent, nachlass); fehlen sie, gelten die festen Werte oben. */
+    public static function tarif(array $t): array {
+        $ok = static fn($v, int $hoch): bool => is_int($v) && $v >= 0 && $v <= $hoch;
+        return $ok($t['grund_cent'] ?? null, 1000000) && $ok($t['viertel_cent'] ?? null, 1000000) && $ok($t['nachlass'] ?? null, 50)
+            ? ['grund_cent' => $t['grund_cent'], 'viertel_cent' => $t['viertel_cent'], 'nachlass' => $t['nachlass']]
+            : ['grund_cent' => self::GRUND_CENT, 'viertel_cent' => self::VIERTEL_CENT, 'nachlass' => self::JAHR_NACHLASS_PROZENT];
     }
 
     /** Ergebnis des letzten Abo-Auftrags (höchstens 15 Minuten alt): art, ok, url (Bezahlseite/Kundenportal, nur https), fehler. */
@@ -90,13 +99,17 @@ final class Lizenz {
         return $out;
     }
 
-    /** Preis in Cent (netto): 39,00 € im Monat mit der ersten Stelle, jede weitere Viertelstelle 4,75 €; Jahresabo zwölf Monate abzüglich 15 %. */
-    public static function preisCent(array $stellen, string $zahlweise = 'monat'): int {
+    /**
+     * Preis in Cent (netto) nach dem Tarif (Lizenz::tarif; ohne Angabe 39,00 € im Monat mit der ersten Stelle, jede weitere Viertelstelle 4,75 €;
+     * Jahresabo zwölf Monate abzüglich 15 %). Gleich wie lizenzserver/src/Preis.php (Test).
+     */
+    public static function preisCent(array $stellen, string $zahlweise = 'monat', ?array $tarif = null): int {
+        $t = self::tarif($tarif ?? []);
         $viertel = 0;
         foreach (self::ANTEILE as $art => [$je]) $viertel += (int)($stellen[$art] ?? 0) * $je;
         $weitere = max(0, $viertel - 4);
-        $jahr = static fn(int $cent): int => intdiv($cent * 12 * (100 - self::JAHR_NACHLASS_PROZENT), 100);
-        return $zahlweise === 'jahr' ? $jahr(self::GRUND_CENT) + $weitere * $jahr(self::VIERTEL_CENT) : self::GRUND_CENT + $weitere * self::VIERTEL_CENT;
+        $jahr = static fn(int $cent): int => intdiv($cent * 12 * (100 - $t['nachlass']), 100);
+        return $zahlweise === 'jahr' ? $jahr($t['grund_cent']) + $weitere * $jahr($t['viertel_cent']) : $t['grund_cent'] + $weitere * $t['viertel_cent'];
     }
 
     public static function euro(int $cent): string { return number_format($cent / 100, 2, ',', '.') . ' €'; }

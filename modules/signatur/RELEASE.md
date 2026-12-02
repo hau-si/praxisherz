@@ -1,5 +1,29 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.64
+
+- Leere Listen zeigen ihren Hinweis im einheitlichen Kasten (braucht Basis 0.22.0-beta.117 für das Aussehen; ältere Basis: wie bisher).
+
+## 0.1.0-beta.63
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM. Vorgänge mit Patient aus T2med tragen die gemeinsame Marke mit rotem Herz und „T2med“.
+- **Rückfragen an Ort und Stelle** statt Browser-Fenster (z. B. vor dem Löschen oder erneuten Senden): Frage mit ✓ und ✕ direkt am Knopf; Fehlermeldungen erscheinen auf der Seite.
+- **Einstellungen im neuen einheitlichen Aufbau** (Bereiche links mit Zustandspunkt, Inhalt rechts).
+
+## 0.1.0-beta.62
+
+- **QR-Code vom Pad nehmen:** `padqr.py` beendet die Anzeige, sobald der Fragebogen `pad-qr/<kennung>.weg` ablegt (`weg_marke`, Ergebnis „weggenommen“); der Pad-Dienst räumt
+  übrig gebliebene Marken nach 10 Minuten weg. Mit Tests geprüft; nicht am echten Pad.
+
+## 0.1.0-beta.61
+
+- **QR-Code des Fragebogens am Pad** (Wunsch des Nutzers): neuer Austauschordner mit dem Modul Fragebogen (`[[exchange]] module = "fragebogen"`,
+  `/var/spool/kienzle/austausch/fragebogen_signatur`, im Pad-Dienst als `KIENZLE_AUSTAUSCH_FRAGEBOGEN` und in `ReadWritePaths`). Der Pad-Dienst meldet die Namen der
+  eingerichteten Pads in `pads.json` (`paddienst.pads_melden`) und zeigt Aufträge `pad-qr/<kennung>.json` auf dem ersten freien Pad (`qr_einsammeln` → `lib/padqr.py`,
+  Seite `padseiten.qrseite` mit Knopf „Fertig“). Die Anzeige endet mit „Fertig“, nach 3 Minuten oder sobald ein Vorgang der Signatur für dieses Pad wartet. Aufträge,
+  die 5 Minuten kein freies Pad finden, verfallen. Nur das erwartete Format wird angenommen (quadratische 0/1-Matrix, kurze Texte).
+- Mit Tests geprüft (Ersatzgerät); nicht an einem echten Pad.
+
 ## 0.1.0-beta.60
 
 - **Aus der Kasse direkt ans Pad** (Wunsch des Nutzers): Ist für eine der übergebenen IGeL-Leistungen eine Vorlage hinterlegt (GOÄ-Ziffer oder Name unter „IGeL-Leistungen“ der Vorlage), legt Signatur den Vorgang sofort an und schickt ihn ans Pad – ohne Klick auf „Vorgang anlegen und ans Pad senden“. Passen mehrere Vorlagen, erscheint oben der Kasten „Für diese Leistungen sind mehrere Vorlagen hinterlegt“ mit je einem Knopf; ein Klick schickt die gewählte ans Pad. Ohne hinterlegte Vorlage bleibt es wie bisher beim vorgewählten IGeL-Vertrag zum Bestätigen.

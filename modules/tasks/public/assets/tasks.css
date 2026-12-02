@@ -29,7 +29,7 @@ form.tk-haken { margin: 0; flex: none; }
 button.tk-box { width: 28px; height: 28px; min-width: 0; padding: 0; border: 2px solid #9fb3ae; border-radius: 8px; background: #fff; color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 button.tk-box:hover { border-color: var(--teal); background: #eef6f3; }
 button.tk-box.an, button.tk-box.an:hover { background: var(--teal); border-color: var(--teal); }
-button.tk-box svg { width: 16px; height: 16px; }
+button.tk-box svg { width: 16px; height: 16px; stroke-width: 3; }
 .tk-text { flex: 1; min-width: 0; }
 .tk-text strong { display: block; font-weight: 600; }
 .tk-text small { display: block; }
@@ -123,3 +123,55 @@ details.tk-pinneu textarea { width: 100%; box-sizing: border-box; }
 .tk-ablage .ico { vertical-align: -4px; }
 .tk-ablage-stand { margin: 8px 0 0; font-weight: 600; }
 .tk-ablage-stand.fehler { color: #993d2b; }
+
+/* Bestellung (Kacheln zum Melden, Bestellliste je Lieferant) */
+.tk-bestellreiter { display: flex; gap: 22px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin: 0 0 14px; }
+.tk-bestellreiter a { padding: 6px 0; color: #7b8f89; font-weight: 700; font-size: 14px; border-bottom: 2px solid transparent; text-decoration: none; }
+.tk-bestellreiter a.on { color: var(--teal); border-bottom-color: var(--teal); }
+.tk-bestellreiter .n { font-weight: 600; margin-left: 3px; }
+.tk-bestellsuche { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 0 0 14px; }
+.tk-suchform { flex: 1 1 320px; margin: 0; }
+.tk-suchform input { width: 100%; margin: 0; }
+.tk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tk .chip { display: inline-block; border: 1px solid #cfdcd8; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; color: #215c50; background: #fff; text-decoration: none; cursor: pointer; min-width: 0; }
+.tk .chip.an, .tk .chip:hover { background: var(--teal); color: #fff; border-color: var(--teal); }
+ul.tk-kacheln { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.tk-kachel { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; scroll-margin-top: 90px; }
+.tk-kachel.leer { background: #fff6e6; border-color: #f0c56b; }
+.tk-kachel:target { box-shadow: 0 0 0 3px #d5ebe4; }
+.tk-kachel-form { margin: 0; }
+.tk-kachel-name { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 0; margin: 0; box-shadow: none; color: inherit; font: inherit; font-weight: 650; font-size: 15px; line-height: 1.35; cursor: pointer; min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+button.tk-kachel-name:hover { color: var(--teal); }
+.tk-kachel-name small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+.tk-kachel-fuss { display: flex; align-items: center; gap: 6px; margin-top: auto; }
+.tk-kachel-fuss form.inline { margin: 0; }
+.tk .ib.haupt { background: var(--teal); border-color: var(--teal); color: #fff; }
+details.tk-menge > summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
+.tk-mengeform { margin: 6px 0 0; }
+.tk-mengechips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.tk-mengeform input[type=number] { width: 90px; margin: 0; }
+.tk-kachel.neu { border-style: dashed; justify-content: center; align-items: center; }
+.tk-kachel.neu a { display: inline-flex; gap: 6px; align-items: center; font-weight: 650; text-decoration: none; padding: 16px; }
+.tk-bestellleiste { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; margin-top: 16px; }
+.tk-blaetter { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; align-items: start; }
+.tk-blaetter > .card { margin: 0; }
+.tk-blatt { border: 1px solid #cfd8d5; box-shadow: 0 6px 18px rgba(0, 0, 0, .06); padding: 18px 20px; margin: 10px 0 12px; background: #fff; }
+.tk-blatt h3 { margin: 0 0 2px; font-size: 17px; }
+.tk-blatt p { margin: 0 0 4px; font-size: 13px; }
+table.tk-bestelltabelle { width: 100%; margin-top: 8px; }
+table.tk-bestelltabelle td { vertical-align: middle; }
+.tk-menge-zahl { font-weight: 700; white-space: nowrap; }
+.tk-bestellknoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.tk-bestelltform { margin: 0; }
+.tk-lgruppe { margin-top: 14px; }
+.tk-lgruppe h3 { margin: 0; }
+/* Seite eines Artikels (Ziel des QR-Etiketts, auch am Handy) */
+.tk-scan { max-width: 560px; }
+.tk-scan h2 { font-size: 22px; margin: 2px 0 4px; }
+.tk-scanstand { display: flex; gap: 10px; align-items: flex-start; border-radius: 12px; padding: 12px 14px; margin: 12px 0; }
+.tk-scanstand.ok { background: #e3f3ea; color: #16503f; }
+.tk-scanstand.warn { background: #fff3dc; color: #6f4a00; }
+.tk-scanstand small { display: block; }
+.tk-scanform { margin: 12px 0; }
+button.tk-gross { width: 100%; justify-content: center; padding: 16px; font-size: 17px; }
+.tk button.mit-icon { display: inline-flex; align-items: center; gap: 6px; }

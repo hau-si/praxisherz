@@ -5,6 +5,24 @@ $ziel = rtrim(getenv('VORSCHAU_DATEN') ?: '/tmp/modul-vorschau', '/');
 if (!is_dir("$ziel/tasks")) mkdir("$ziel/tasks", 0755, true);
 require_once $root . '/modules/tasks/src/bootstrap.php';
 KienzleTasks\Speicher::$data = "$ziel/tasks";
+// Bestellliste: erfundene Lieferanten und Artikel, einiges gemeldet, eines kürzlich bestellt.
+if (!KienzleTasks\Bestellung::lieferanten()) {
+    $b = 'KienzleTasks\Bestellung';
+    $med = $b::lieferantSpeichern(0, ['name' => 'Medizinbedarf Beispiel GmbH', 'kundennr' => '12345', 'email' => 'bestellung@example.org', 'telefon' => '01234 000000']);
+    $buero = $b::lieferantSpeichern(0, ['name' => 'Bürobedarf Muster KG', 'kundennr' => 'K-778', 'email' => 'shop@example.org']);
+    $apo = $b::lieferantSpeichern(0, ['name' => 'Apotheke am Markt', 'telefon' => '01234 111111']);
+    $art = static fn(string $n, int $l, string $e, string $m, string $mg, string $nr = ''): int => $b::artikelSpeichern(0, ['name' => $n, 'lieferant' => (string)$l, 'einheit' => $e, 'mehrzahl' => $m, 'mengen' => $mg, 'artnr' => $nr]);
+    $ids = ['hm' => $art('Untersuchungshandschuhe Nitril, Gr. M', $med, 'Karton', 'Kartons', '2, 4', '4711'), 'hl' => $art('Untersuchungshandschuhe Nitril, Gr. L', $med, 'Karton', 'Kartons', '2', '4712'),
+        'sk' => $art('Einmalskalpelle Fig. 11', $med, 'Packung', 'Packungen', '1, 2', '0815'), 'des' => $art('Hautdesinfektion 1 l', $med, 'Flasche', 'Flaschen', '6, 12'),
+        'sp' => $art('Spritzen 5 ml', $med, 'Packung', 'Packungen', '1', '2205'), 'tu' => $art('Tupfer steril 7,5 × 7,5 cm', $med, 'Packung', 'Packungen', '5', '2201'),
+        'pa' => $art('Druckerpapier A4', $buero, 'Karton', 'Kartons', '1'), 'et' => $art('Etiketten für Laborröhrchen', $buero, 'Rolle', 'Rollen', '2'),
+        'ad' => $art('Adrenalin-Fertigspritze (Notfallkoffer)', $apo, 'Stück', '', '1'), 'ib' => $art('Ibuprofen 400 (Praxisbedarf)', $apo, 'Packung', 'Packungen', '1')];
+    $jetzt = time();
+    $b::melden($ids['ib'], 'melden', null, ['login' => 'ben', 'name' => 'Ben Beispiel'], $jetzt - 9 * 86400);
+    $b::bestellt($apo, ['login' => 'anna', 'name' => 'Anna Beispiel'], $jetzt - 3 * 86400);
+    foreach ([['hm', 'carla', 'Carla Muster', 2], ['sk', 'ben', 'Ben Beispiel', 26], ['des', 'carla', 'Carla Muster', 27], ['tu', 'dana', 'Dana Beispiel', 70], ['pa', 'ben', 'Ben Beispiel', 1], ['et', 'dana', 'Dana Beispiel', 3], ['ad', 'anna', 'Anna Beispiel', 4]] as [$k, $l, $n, $vorStd])
+        $b::melden($ids[$k], 'melden', null, ['login' => $l, 'name' => $n], $jetzt - $vorStd * 3600);
+}
 if ((int)KienzleTasks\Speicher::pdo()->query('SELECT COUNT(*) FROM aufgaben')->fetchColumn()) return;
 $a = 'KienzleTasks\Aufgaben';
 $g = 'KienzleTasks\Geraete';

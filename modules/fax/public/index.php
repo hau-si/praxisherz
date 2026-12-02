@@ -24,7 +24,7 @@ try {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
-        echo json_encode(['hinweise' => Fax::hinweise($rechte, $base)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo json_encode(['hinweise' => Fax::hinweise($rechte, $base, $k)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
@@ -158,7 +158,7 @@ try {
     if (!in_array($quelle, [...Fax::quellen(), 'sendefehler'], true)) $quelle = $erste;
     $d = ['rechte' => $rechte, 'csrf' => $k->csrf(), 'meldung' => $meldung, 'fehler' => $fehler, 'telefon' => Fax::austauschBereit(),
         'ungelesen' => $rechte['eingang'] ? Fax::ungelesen() : 0, 'fehlerzahl' => $rechte['senden'] ? count(Fax::berichte('fehler')) : 0,
-        'einstellungen' => Fax::einstellungen(), 'quelle' => $quelle, 'drucker' => Fax::drucker(), 'lauschordner' => Fax::einstellungen()['lausch']['ziel'] !== '', 'nachrichten' => $k->nachrichtenBereit(),
+        'einstellungen' => Fax::einstellungen(), 'quelle' => $quelle, 'drucker' => Fax::drucker(), 'lauschordner' => Fax::einstellungen()['lausch']['ziel'] !== '', 'nachrichten' => $k->nachrichtenBereit(), 'melden' => Fax::meldenStand($k),
         'vorgewaehlt' => array_values(array_filter((array)($_POST['vorgewaehlt'] ?? []), 'is_string'))];
     if ($rel === '/') {
         $d += ['kontakte' => Fax::kontakte(), 'aktive' => Fax::aktive(), 'dokumente' => Fax::dokumente(), 'zuletzt' => Fax::zuletzt(),

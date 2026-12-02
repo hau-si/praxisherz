@@ -1,0 +1,438 @@
+<?php
+declare(strict_types=1);
+// Modul Fragebogen: Fragebögen, Einladungen und der ganze Weg über einen echten Briefkasten (php -S briefkasten/public/index.php) mit
+// Verschlüsselung im Browser (briefkasten/public/formular.js unter Node). Nur erfundene Daten.
+function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+$repo = dirname(__DIR__, 3);
+require $repo . '/core/php/modul/Kienzle.php';
+require dirname(__DIR__) . '/src/bootstrap.php';
+use KienzleFragebogen\{Boegen, Einladungen, Pdf, Postfach, Speicher, Start};
+
+$dir = sys_get_temp_dir() . '/fragebogen-test-' . bin2hex(random_bytes(4));
+foreach (['daten', 'schluessel', 'verbindungen', 'ausgang', 'bk/daten'] as $d) mkdir("$dir/$d", 0700, true);
+$server = null;
+register_shutdown_function(static function () use ($dir, &$server) { if (is_resource($server)) { proc_terminate($server); proc_close($server); } exec('rm -r ' . escapeshellarg($dir)); });
+file_put_contents("$dir/schluessel/fragebogen.key", bin2hex(random_bytes(32)));
+file_put_contents("$dir/verbindungen/fragebogen.json", json_encode(['nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => true, 'mail' => true]]));
+Speicher::$data = "$dir/daten";
+$k = new KienzleModul('fragebogen', ['KIENZLE_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel");
+
+// ---- Fragebögen ---------------------------------------------------------------------------------------------------------
+Boegen::musterAnlegen();
+$alle = Boegen::alle();
+check(count($alle) === 4 && count(Boegen::alle(true)) === 3, 'vier Muster, CAT ausgeschaltet');
+$titel = array_column($alle, 'titel');
+foreach (['Aufnahmebogen', 'Datenschutzerklärung', 'Gesundheitsuntersuchung', 'CAT-Test (COPD)'] as $t) check(in_array($t, $titel, true), "Muster $t");
+Boegen::loeschen($alle[0]['id']);
+Boegen::musterAnlegen();
+check(count(Boegen::alle()) === 3, 'gelöschte Muster kommen nicht wieder');
+$aufnahme = array_values(array_filter(Boegen::alle(), fn($b) => $b['muster'] === 'aufnahme'))[0] ?? null;
+if (!$aufnahme) { Speicher::setzen('muster', '0'); Boegen::musterAnlegen(); $aufnahme = array_values(array_filter(Boegen::alle(), fn($b) => $b['muster'] === 'aufnahme'))[0]; }
+$cat = array_values(array_filter(Boegen::alle(), fn($b) => $b['muster'] === 'cat'))[0];
+$catE = Boegen::ergebnisse($cat['daten'], array_combine(array_map(fn($i) => 'c' . $i, range(1, 8)), [3, 2, 2, 4, 2, 1, 2, 2]));
+check(count($catE) === 1 && $catE[0]['wert'] == 18.0 && $catE[0]['stufe'] === 'mittlere Auswirkung' && $catE[0]['kurz'] === 'CAT', 'CAT: Rechenfeld 18 = mittlere Auswirkung');
+check(!str_contains(json_encode($cat), 'huste'), 'CAT ohne geschützten Wortlaut');
+
+foreach ([
+    [['bausteine' => []], 'mindestens einen'],
+    [['bausteine' => [['typ' => 'gibtsnicht', 'frage' => 'x']]], 'unbekannte Art'],
+    [['bausteine' => [['typ' => 'text', 'frage' => '']]], 'Frage fehlt'],
+    [['bausteine' => [['typ' => 'auswahl', 'frage' => 'x', 'optionen' => ['nur eine']]]], 'Antwortmöglichkeiten'],
+    [['bausteine' => [['typ' => 'skala', 'frage' => 'x', 'min' => 0, 'max' => 20]]], 'Skala'],
+    [['bausteine' => [['id' => 'a', 'typ' => 'text', 'frage' => 'x', 'wenn' => ['id' => 'b', 'wert' => 'ja']], ['id' => 'b', 'typ' => 'janein', 'frage' => 'y']]], 'frühere Frage'],
+    [['bausteine' => [['id' => 'a', 'typ' => 'text', 'frage' => 'x'], ['id' => 'b', 'typ' => 'text', 'frage' => 'y', 'wenn' => ['id' => 'a', 'wert' => 'x']]]], 'Bedingungen gehen nur'],
+] as [$d, $teil]) {
+    try { Boegen::pruefen($d); check(false, "ungültiger Bogen angenommen ({$teil})"); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), $teil), "Meldung „{$teil}“: " . $e->getMessage()); }
+}
+$probe = Boegen::pruefen(['bausteine' => [
+    ['id' => 'j', 'typ' => 'janein', 'frage' => 'Allergie?', 'pflicht' => true],
+    ['id' => 'w', 'typ' => 'text', 'frage' => 'Welche?', 'pflicht' => true, 'wenn' => ['id' => 'j', 'wert' => 'ja']],
+    ['id' => 's', 'typ' => 'skala', 'frage' => 'Wie?', 'min' => 0, 'max' => 5],
+    ['id' => 'a', 'typ' => 'auswahl', 'frage' => 'Rauchen', 'optionen' => [['text' => 'nein', 'punkte' => 0], ['text' => 'ja', 'punkte' => 3]]],
+    ['id' => 'm', 'typ' => 'mehrfach', 'frage' => 'Was?', 'optionen' => ['A', 'B', 'C']],
+    ['id' => 'u', 'typ' => 'unterschrift', 'frage' => 'Unterschrift'],
+], 'wertung' => ['aktiv' => true, 'stufen' => [['ab' => 5, 'text' => 'hoch'], ['ab' => 0, 'text' => 'niedrig']]]]);
+check($probe['wertung']['stufen'][0]['ab'] === 0, 'Stufen sortiert');
+try { Boegen::antwortenPruefen($probe, ['j' => 'ja']); check(false, 'Pflicht-Folgefrage fehlt'); } catch (InvalidArgumentException) {}
+$a = Boegen::antwortenPruefen($probe, ['j' => 'nein', 'w' => 'versteckt', 's' => 4, 'a' => 1, 'm' => [2, 0], 'x' => 'fremd']);
+check(!isset($a['w']) && !isset($a['x']) && $a['m'] === [0, 2], 'versteckte und fremde Antworten verworfen, Mehrfach sortiert');
+check(Boegen::punkte($probe, $a) === 7 && Boegen::stufe($probe, 7) === 'hoch' && Boegen::stufe($probe, 2) === 'niedrig', 'Punkte und Stufe');
+foreach ([['s' => 9], ['a' => 5], ['m' => [1, 1]], ['j' => 'vielleicht'], ['u' => 'data:image/png;base64,' . base64_encode('kein png')]] as $falsch) {
+    try { Boegen::antwortenPruefen($probe, $falsch + ['j' => 'nein']); check(false, 'ungültige Antwort angenommen: ' . json_encode($falsch)); } catch (InvalidArgumentException) {}
+}
+$png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+check(isset(Boegen::antwortenPruefen($probe, ['j' => 'nein', 'u' => 'data:image/png;base64,' . base64_encode($png)])['u']), 'Unterschrift als PNG');
+
+// ---- Einstellungen und Hilfen ------------------------------------------------------------------------------------------------
+check(Einladungen::einstellungen() === ['faktor' => 'geburtsdatum', 'link_tage' => 14, 'behalten_tage' => 30, 'abgelaufen_tage' => 30, 'automatisch' => true], 'Vorgaben');
+try { Einladungen::einstellungenSpeichern(['faktor' => 'sms', 'link_tage' => '0', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']); check(false, '0 Tage angenommen'); } catch (InvalidArgumentException) {}
+check(Einladungen::handy('0170 1234567') === '+491701234567' && Einladungen::handy('0049 170/1234567') === '+491701234567' && Einladungen::handy('12') === '', 'Handynummer');
+
+// ---- Briefkasten starten -------------------------------------------------------------------------------------------------
+$geheim = bin2hex(random_bytes(32));
+file_put_contents("$dir/bk/daten/config.php", '<?php return ' . var_export(['geheim' => $geheim, 'ticket' => bin2hex(random_bytes(32)), 'salz' => bin2hex(random_bytes(16))], true) . ';');
+$port = 0;
+for ($i = 0; $i < 20 && !$port; $i++) {
+    $p = random_int(20000, 45000);
+    $s = @stream_socket_server("tcp://127.0.0.1:$p");
+    if ($s) { fclose($s); $port = $p; }
+}
+$server = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", $repo . '/briefkasten/public/index.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', "$dir/bk-server.log", 'w']], $rohr, $repo . '/briefkasten/public',
+    ['BRIEFKASTEN_DATEN' => "$dir/bk/daten", 'BRIEFKASTEN_TEST' => '1', 'PATH' => '/usr/bin:/bin']);
+for ($i = 0; $i < 50; $i++) { if (@fsockopen('127.0.0.1', $port)) break; usleep(100000); }
+$url = "http://127.0.0.1:$port";
+
+/** Anfrage an den Briefkasten wie der Browser; $zeit = vorgestellte Uhrzeit (nur im Testbetrieb). */
+function bk(string $url, string $pfad, ?array $daten = null, ?int $zeit = null, array $kopf = []): array {
+    $c = curl_init($url . $pfad);
+    $h = array_merge(['Content-Type: application/json'], $zeit ? ['X-Test-Zeit: ' . $zeit] : [], $kopf);
+    curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => $h] + ($daten !== null ? [CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($daten)] : []));
+    $roh = (string)curl_exec($c);
+    $code = (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE);
+    return [$code, json_decode($roh, true) ?? $roh];
+}
+/** Browser des Patienten: Rechenaufgabe lösen und Antworten mit formular.js verschlüsseln. */
+function browser(string $repo, string $ticket, int $bits, array $daten, string $schluessel, string $id): array {
+    $js = 'const f = require(process.argv[1]); (async () => { const zahl = await f.rechnen(process.argv[2], +process.argv[3]);'
+        . ' const paket = await f.verschluesseln(JSON.parse(process.argv[4]), process.argv[5], process.argv[6]); const abdruck = await f.abdruck(process.argv[5]);'
+        . ' process.stdout.write(JSON.stringify({zahl, paket, abdruck})); })().catch(e => { console.error(e); process.exit(1); });';
+    $p = proc_open(['node', '-e', $js, $repo . '/briefkasten/public/formular.js', $ticket, (string)$bits, json_encode($daten), $schluessel, $id], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r);
+    $out = (string)stream_get_contents($r[1]);
+    $err = (string)stream_get_contents($r[2]);
+    check(proc_close($p) === 0, 'node: ' . $err);
+    return json_decode($out, true);
+}
+
+// ---- Einrichten ------------------------------------------------------------------------------------------------------------
+try { Postfach::adressePruefen('http://fragebogen.example.org'); check(false, 'http erlaubt'); } catch (InvalidArgumentException) {}
+check(Postfach::adressePruefen('fragebogen.example.org/') === 'https://fragebogen.example.org', 'Adresse vereinheitlicht');
+Postfach::einrichten($k, $url, str_repeat('0', 64));
+$s = Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+check(!$s['ok'] && str_contains($s['meldung'], 'Verbindungsschlüssel'), 'falscher Schlüssel abgelehnt: ' . $s['meldung']);
+Postfach::einrichten($k, $url, $geheim);
+check(Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel')['ok'], 'Abgleich ohne Inhalt');
+check(Speicher::wert('bk_schluessel') !== '' && !str_contains(Speicher::wert('bk_schluessel'), $geheim), 'Verbindungsschlüssel nur verschlüsselt gespeichert');
+
+// ---- Einladung, Ausfüllen, Abholen ---------------------------------------------------------------------------------------------
+$patient = ['pid' => 'p-4711', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'telefon' => '0170 1234567', 'email' => 'max@example.org'];
+try { Einladungen::anlegen($k, $cat['id'], $patient, false, 'anna'); check(false, 'ausgeschalteter Bogen verschickt'); } catch (InvalidArgumentException) {}
+try { Einladungen::anlegen($k, $aufnahme['id'], ['geburtsdatum' => ''] + $patient, false, 'anna'); check(false, 'ohne Geburtsdatum'); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), 'Geburtsdatum'), 'Meldung Geburtsdatum'); }
+$neu = Einladungen::anlegen($k, $aufnahme['id'], $patient, true, 'anna');
+check($neu['code'] === '' && preg_match('/^[A-Za-z0-9_-]{22}$/D', $neu['id']) === 1, 'Einladung ohne SMS-Code (Einstellung „nur Geburtsdatum“)');
+$e = Einladungen::eins($neu['id']);
+check($e['status'] === 'neu' && $e['geheim'] !== '' && !str_contains($e['geheim'], 'PRIVATE'), 'geheimer Schlüssel nur verschlüsselt');
+check(Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel')['ok'] && Einladungen::eins($neu['id'])['status'] === 'offen', 'hochgeladen');
+$db = new PDO('sqlite:' . "$dir/bk/daten/briefkasten.sqlite");
+$roh = (string)$db->query('SELECT inhalt || schluessel || sms FROM einladungen')->fetchColumn();
+check($roh !== '' && !str_contains($roh, 'Mustermann') && !str_contains($roh, '1970') && !str_contains($roh, '01.04.') && str_contains($roh, 'Aufnahmebogen'), 'Briefkasten kennt keine Patientendaten');
+$link = Einladungen::link($e);
+check(str_starts_with($link, $url . '/f/' . $neu['id'] . '#') && !str_contains($link, 'Muster'), 'Link ohne Patientendaten');
+
+[$code, $seite] = bk($url, '/f/' . $neu['id']);
+check($code === 200 && is_string($seite) && str_contains($seite, 'formular.js') && !str_contains($seite, 'Aufnahmebogen'), 'Seite für den Patienten (Inhalt erst per Skript)');
+[$code, $auf] = bk($url, '/f/' . $neu['id'] . '/oeffnen', ['code' => '']);
+check($code === 200 && $auf['titel'] === 'Aufnahmebogen' && $auf['praxis'] === 'Praxis Dr. med. Erika Beispiel' && count($auf['bogen']['bausteine']) === count(Boegen::fuerBriefkasten(Boegen::fuerPatient($aufnahme['daten'], '', Boegen::alter('1970-04-01', time())))['bausteine']), 'Fragebogen geöffnet');
+$antworten = ['grund' => 'Kontrolle', 'med' => 'ja', 'medw' => 'Ramipril 5 mg', 'all' => 'nein', 'allw' => 'versteckt', 'erkr' => [0, 2], 'groesse' => '180', 'rauch' => 0];
+$b = browser($repo, $auf['ticket'], $auf['bits'], ['v' => 1, 'id' => $neu['id'], 'geburtsdatum' => '1970-04-01', 'antworten' => $antworten], $auf['schluessel'], $neu['id']);
+check($b['abdruck'] === explode('#', $link)[1], 'Schlüsselabdruck im Browser gleich wie im Link');
+[$code, $j] = bk($url, '/f/' . $neu['id'] . '/senden', ['ticket' => $auf['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']]);
+check($code === 400 && str_contains($j['fehler'], 'langsamer'), 'zu schnell abgeschickt');
+[$code, $j] = bk($url, '/f/' . $neu['id'] . '/senden', ['ticket' => $auf['ticket'], 'zahl' => '1', 'webseite' => '', 'paket' => $b['paket']], time() + 20);
+check($code === 400, 'falsche Rechenaufgabe');
+[$code, $j] = bk($url, '/f/' . $neu['id'] . '/senden', ['ticket' => $auf['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']], time() + 20);
+check($code === 200 && ($j['ok'] ?? false), 'abgeschickt: ' . json_encode($j));
+[$code] = bk($url, '/f/' . $neu['id'] . '/senden', ['ticket' => $auf['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']], time() + 25);
+check($code === 410, 'nur einmal');
+[$code, $j] = bk($url, '/f/' . $neu['id'] . '/oeffnen', ['code' => '']);
+check($code === 410, 'ausgefüllter Link öffnet nicht mehr');
+check(!str_contains((string)$db->query('SELECT paket FROM antworten')->fetchColumn(), 'Ramipril'), 'Briefkasten hat nur Geheimtext');
+
+$s = Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+check($s['ok'] && $s['neu'] === 1, 'abgeholt: ' . json_encode($s));
+$e = Einladungen::eins($neu['id']);
+$inhalt = Einladungen::antworten($k, $e);
+check($e['status'] === 'ausgefuellt' && (int)$e['geb_ok'] === 1 && $e['geheim'] === '' && $inhalt['antworten']['medw'] === 'Ramipril 5 mg' && !isset($inhalt['antworten']['allw']), 'entschlüsselt und geprüft');
+check(!str_contains($e['antworten'], 'Ramipril'), 'Antworten verschlüsselt gespeichert');
+check((int)$db->query('SELECT COUNT(*) FROM antworten')->fetchColumn() === 0 && (int)$db->query('SELECT COUNT(*) FROM einladungen')->fetchColumn() === 0, 'nach der Quittung im Briefkasten gelöscht');
+$pdf = Pdf::fragebogen($e, $inhalt, 'Praxis Dr. med. Erika Beispiel');
+check(str_starts_with($pdf, '%PDF-1.4') && str_contains($pdf, 'Ramipril 5 mg') && str_contains($pdf, 'Max Mustermann') && str_contains($pdf, '%%EOF'), 'PDF');
+if (trim((string)shell_exec('command -v pdftotext'))) {
+    file_put_contents("$dir/f.pdf", $pdf);
+    $text = (string)shell_exec('pdftotext ' . escapeshellarg("$dir/f.pdf") . ' - 2>&1');
+    check(str_contains($text, 'Weshalb kommen Sie zu uns?') && str_contains($text, 'Bluthochdruck, Herzerkrankung'), 'PDF lesbar (Umlaute): ' . substr($text, 0, 300));
+}
+check(Einladungen::hinweise('/fragebogen')[0]['zahl'] === 1 && !str_contains(json_encode(Einladungen::hinweise('/fragebogen')), 'Muster'), 'Hinweis ohne Namen');
+
+// Falsches Geburtsdatum, verändertes Paket, Fangfeld
+$z = Einladungen::anlegen($k, $aufnahme['id'], $patient, false, 'anna');
+$v = Einladungen::anlegen($k, $aufnahme['id'], $patient, false, 'anna');
+$f = Einladungen::anlegen($k, $aufnahme['id'], $patient, false, 'anna');
+Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+foreach ([[$z['id'], '1971-01-01', false], [$v['id'], '1970-04-01', true]] as [$id, $geb, $kaputt]) {
+    [, $auf] = bk($url, "/f/$id/oeffnen", ['code' => '']);
+    $b = browser($repo, $auf['ticket'], $auf['bits'], ['v' => 1, 'id' => $id, 'geburtsdatum' => $geb, 'antworten' => ['grund' => 'x', 'med' => 'nein', 'all' => 'nein']], $auf['schluessel'], $id);
+    if ($kaputt) { $ct = base64_decode($b['paket']['ct']); $ct[3] = chr(ord($ct[3]) ^ 1); $b['paket']['ct'] = base64_encode($ct); }
+    [$code] = bk($url, "/f/$id/senden", ['ticket' => $auf['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']], time() + 20);
+    check($code === 200, 'abgeschickt');
+}
+[, $auf] = bk($url, '/f/' . $f['id'] . '/oeffnen', ['code' => '']);
+[$code] = bk($url, '/f/' . $f['id'] . '/senden', ['ticket' => $auf['ticket'], 'zahl' => '0', 'webseite' => 'http://spam.example.org', 'paket' => []], time() + 20);
+check($code === 200 && (int)$db->query('SELECT COUNT(*) FROM antworten WHERE id = ' . $db->quote($f['id']))->fetchColumn() === 0, 'Fangfeld: still verworfen');
+$s = Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+check($s['neu'] === 1 && $s['verworfen'] === 1, 'ein falsches Paket verworfen: ' . json_encode($s));
+check((int)Einladungen::eins($z['id'])['geb_ok'] === 0, 'falsches Geburtsdatum markiert');
+Einladungen::freigeben($z['id'], 'Anna Muster');
+check((int)Einladungen::eins($z['id'])['geb_ok'] === 1 && Einladungen::eins($z['id'])['freigegeben_von'] === 'Anna Muster', 'freigegeben');
+Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+[$code] = bk($url, '/f/' . $v['id'] . '/oeffnen', ['code' => '']);
+check($code === 200 && Einladungen::eins($v['id'])['status'] === 'offen', 'nach verändertem Paket gilt der Link wieder');
+
+// Zurückziehen
+Einladungen::zurueckziehen($f['id']);
+Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+[$code] = bk($url, '/f/' . $f['id'] . '/oeffnen', ['code' => '']);
+check($code === 404 && (int)Einladungen::eins($f['id'])['weg_offen'] === 0, 'zurückgezogen');
+try { Einladungen::zurueckziehen($f['id']); check(false, 'doppelt zurückgezogen'); } catch (InvalidArgumentException) {}
+
+// ---- SMS-Code ---------------------------------------------------------------------------------------------------------------
+Einladungen::einstellungenSpeichern(['faktor' => 'sms', 'link_tage' => '7', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']);
+try { Einladungen::anlegen($k, $aufnahme['id'], ['telefon' => ''] + $patient, false, 'anna'); check(false, 'SMS-Code ohne Handy'); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), 'Handynummer'), 'Meldung Handynummer'); }
+$c = Einladungen::anlegen($k, $aufnahme['id'], $patient, false, 'anna');
+check(preg_match('/^\d{6}$/D', $c['code']) === 1, 'SMS-Code bei Einstellung „sms“');
+$e = Einladungen::eins($c['id']);
+check(!str_contains($e['sms_hash'], $c['code']) && (int)$e['ablauf'] - (int)$e['erstellt'] === 7 * 86400, 'nur Prüfwert, Gültigkeit 7 Tage');
+Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+$gesendet = Einladungen::verschicken($k, Einladungen::eins($c['id']), ['sms'], $c['code'], 'Praxis Dr. med. Erika Beispiel');
+check($gesendet === ['SMS', 'SMS-Code'], 'Link und Code in zwei SMS');
+$sms = array_map(fn($f) => json_decode(file_get_contents($f), true), glob("$dir/ausgang/*.json"));
+check(count($sms) === 2 && $sms[0]['an'] === '+491701234567' && !str_contains(json_encode($sms), 'Mustermann') && !str_contains(json_encode($sms), '1970'), 'SMS ohne Namen und Geburtsdatum');
+check(count(array_filter($sms, fn($m) => str_contains($m['text'], $c['code']) && !str_contains($m['text'], '/f/'))) === 1, 'Code nicht in der SMS mit dem Link');
+[$code, $j] = bk($url, '/f/' . $c['id'] . '/oeffnen', ['code' => '']);
+check($code === 403 && ($j['sms'] ?? false) && !isset($j['bogen']), 'ohne Code kein Fragebogen');
+[$code, $j] = bk($url, '/f/' . $c['id'] . '/oeffnen', ['code' => $c['code'] === '000000' ? '111111' : '000000']);
+check($code === 403 && str_contains($j['fehler'], 'Noch 4'), 'falscher Code');
+[$code, $j] = bk($url, '/f/' . $c['id'] . '/oeffnen', ['code' => $c['code']]);
+check($code === 200 && isset($j['bogen']), 'richtiger Code');
+Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']);
+
+// ---- Unterschrift des Abgleichs -------------------------------------------------------------------------------------------
+$t = time();
+$koerper = json_encode(['zeit' => $t, 'neu' => [], 'weg' => [], 'quittung' => []]);
+$sig = hash_hmac('sha256', $t . "\n" . $koerper, $geheim);
+[$code] = bk($url, '/v1/abgleich', json_decode($koerper, true), null, ['X-Praxisherz-Zeit: ' . $t, 'X-Praxisherz-Signatur: ' . str_repeat('a', 64)]);
+check($code === 403, 'falsche Unterschrift');
+$c1 = curl_init("$url/v1/abgleich");
+curl_setopt_array($c1, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => $koerper, CURLOPT_HTTPHEADER => ['X-Praxisherz-Zeit: ' . $t, 'X-Praxisherz-Signatur: ' . $sig]]);
+curl_exec($c1);
+check((int)curl_getinfo($c1, CURLINFO_RESPONSE_CODE) === 200, 'richtige Unterschrift');
+curl_exec($c1);
+check((int)curl_getinfo($c1, CURLINFO_RESPONSE_CODE) === 403, 'Wiederholung abgelehnt');
+$alt = time() - 600;
+$koerper = json_encode(['zeit' => $alt]);
+[$code] = bk($url, '/v1/abgleich', ['zeit' => $alt], null, ['X-Praxisherz-Zeit: ' . $alt, 'X-Praxisherz-Signatur: ' . hash_hmac('sha256', $alt . "\n" . $koerper, $geheim)]);
+check($code === 403, 'alte Uhrzeit abgelehnt');
+
+// ---- Ablauf und Aufbewahrung --------------------------------------------------------------------------------------------------
+Speicher::pdo()->prepare('UPDATE einladungen SET ablauf = ? WHERE id = ?')->execute([time() - 3600, $v['id']]);
+Einladungen::aufraeumen();
+check(Einladungen::eins($v['id'])['status'] === 'abgelaufen' && Einladungen::eins($v['id'])['geheim'] === '', 'abgelaufen, Schlüssel gelöscht');
+Einladungen::abgelegt($neu['id'], 'Anna Muster', 'p-4711');
+Speicher::pdo()->prepare('UPDATE einladungen SET abgelegt = ? WHERE id = ?')->execute([time() - 31 * 86400, $neu['id']]);
+Speicher::pdo()->prepare('UPDATE einladungen SET geaendert = ? WHERE id = ?')->execute([time() - 31 * 86400, $v['id']]);
+Einladungen::aufraeumen();
+check(Einladungen::eins($neu['id']) === null && Einladungen::eins($v['id']) === null && Einladungen::eins($z['id']) !== null, 'nach den Fristen gelöscht, nicht Abgelegtes bleibt');
+check(Einladungen::zaehler()['ausgefuellt'] === 1, 'Zähler');
+
+// ---- Start aus T2med: Zuordnung -----------------------------------------------------------------------------------------------
+check(Start::passt(['pid' => 'p-1', 'name' => 'A', 'geburtsdatum' => ''], ['pid' => 'p-1']) && !Start::passt(['pid' => 'p-1', 'name' => 'A', 'geburtsdatum' => ''], ['pid' => 'p-2']), 'Zuordnung über T2med-Kennung');
+check(Start::passt(['pid' => '', 'name' => 'Max  Mustermann', 'geburtsdatum' => '1970-04-01'], ['pid' => 'x', 'name' => 'max mustermann', 'geburtsdatum' => '1970-04-01'])
+    && !Start::passt(['pid' => '', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-02'], ['pid' => 'x', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01']), 'Zuordnung über Name und Geburtsdatum');
+Speicher::pdo()->prepare('INSERT INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute(['k1', json_encode(['pid' => 'p-4711', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01']), $k->verschluesseln('tok', 't2med'), time() + 100]);
+Speicher::pdo()->prepare('INSERT INTO starts (hash, kontext, bis) VALUES (?, ?, ?)')->execute([hash('sha256', str_repeat('c', 64)), 'k1', time() + 100]);
+check(Start::einloesen(str_repeat('c', 64))['name'] === 'Max Mustermann' && Start::einloesen(str_repeat('c', 64)) === null, 'Startcode einmal');
+check(Start::token($k, 'k1') === 'tok' && Start::token($k, 'k2') === null, 'Token je Kontext');
+
+// ---- Logik im Browser (formular.js) ----------------------------------------------------------------------------------------
+$js = 'const f = require(process.argv[1]); const b = JSON.parse(process.argv[2]); const o = [];'
+    . 'o.push(f.folge(b, {}).map(x => x.id).join(","), f.folge(b, {j: "ja"}).map(x => x.id).join(","));'
+    . 'o.push(f.pruefen(b.bausteine[0], undefined), f.pruefen({typ: "zahl", min: 1}, "0"), f.pruefen({typ: "zahl"}, "1,5"));'
+    . 'o.push(JSON.stringify(f.auswahl(b, {j: "nein", w: "x", s: 3})), f.antwortText(b.bausteine[4], [0, 2]));'
+    . 'process.stdout.write(JSON.stringify(o));';
+$o = json_decode((string)shell_exec('node -e ' . escapeshellarg($js) . ' ' . escapeshellarg($repo . '/briefkasten/public/formular.js') . ' ' . escapeshellarg(json_encode($probe))), true);
+check($o[0] === 'j,s,a,m,u' && $o[1] === 'j,w,s,a,m,u', 'Folgefrage nur bei passender Antwort');
+check($o[2] !== '' && $o[3] !== '' && $o[4] === '', 'Prüfung im Browser');
+check($o[5] === '{"j":"nein","s":3}' && $o[6] === 'A, C', 'nur sichtbare Antworten gehen mit');
+
+
+// ---- Fragebogen 2: Patient, Rechenfelder, Akte, Sprachen, Übersetzung, Kontakt -------------------------------------------
+$auf = $aufnahme['daten'];
+$ids = static fn(array $b) => array_column($b['bausteine'], 'id');
+check(in_array('schw', $ids(Boegen::fuerPatient($auf, 'w', 30)), true) && !in_array('schw', $ids(Boegen::fuerPatient($auf, 'm', 30)), true)
+    && !in_array('schw', $ids(Boegen::fuerPatient($auf, 'w', 60)), true) && in_array('schw', $ids(Boegen::fuerPatient($auf, '', null)), true), 'Frage nur für Frauen von 12 bis 55');
+check(Boegen::geschlecht('female') === 'w' && Boegen::geschlecht('unknown') === '' && Boegen::alter('1970-04-01', strtotime('2026-12-01')) === 56, 'Geschlecht und Alter');
+$bk = Boegen::fuerBriefkasten(Boegen::fuerPatient($auf, 'm', 56));
+$bkJson = json_encode($bk);
+check(!in_array('bmi', $ids($bk), true) && !str_contains($bkJson, '"kurz"') && !str_contains($bkJson, '"nur"') && !str_contains($bkJson, 'alter_min'), 'Briefkasten ohne Rechenfelder, Akte-Angaben und Bedingungen');
+$ant = Boegen::antwortenPruefen($auf, ['grund' => 'Kontrolle', 'med' => 'ja', 'medw' => 'Ramipril', 'all' => 'nein', 'groesse' => '180', 'gewicht' => '81', 'op' => 'nein', 'handy' => '0170 1234567', 'mail' => 'max@example.org']);
+$er = Boegen::ergebnisse($auf, $ant);
+check($er[0]['titel'] === 'BMI' && $er[0]['text'] === '25' && $er[0]['stufe'] === 'Übergewicht', 'BMI 25 = Übergewicht');
+$akte = Boegen::akteText($auf, ['antworten' => $ant], 'Aufnahmebogen');
+check(str_starts_with($akte, "Aufnahmebogen\nAnlass: Kontrolle\n") && str_contains($akte, "\nMedikation: Ramipril") && !str_contains($akte, '; ') && str_contains($akte, 'BMI: 25 (Übergewicht)')
+    && !str_contains($akte, 'OPs') && !str_contains($akte, '0170') && !str_contains($akte, 'Weshalb'), 'Akteneintrag mit Kurztexten: ' . $akte);
+foreach ([['handy' => '12'], ['mail' => 'keine-mail']] as $falsch) {
+    try { Boegen::antwortenPruefen($auf, $falsch + ['grund' => 'x', 'med' => 'nein', 'all' => 'nein']); check(false, 'ungültiger Kontakt angenommen'); } catch (InvalidArgumentException) {}
+}
+try { Boegen::pruefen(['bausteine' => [['typ' => 'zahl', 'id' => 'a', 'frage' => 'x'], ['typ' => 'ergebnis', 'frage' => 'BMI', 'rechnung' => 'bmi', 'groesse' => 'a', 'gewicht' => 'b']]]); check(false, 'BMI ohne Gewicht'); } catch (InvalidArgumentException) {}
+// Größe und Gewicht für T2med (Vorbereitung): feste Bezeichnung und Einheit im Akteneintrag, Messwerte bereit für die spätere Übertragung
+check(str_contains($akte, "\nKörpergröße: 180 cm\n") && str_contains($akte, "\nGewicht: 81 kg"), 'Größe und Gewicht einheitlich im Akteneintrag: ' . $akte);
+check(Boegen::messwerte($auf, $ant) === ['groesse' => 180.0, 'gewicht' => 81.0], 'Messwerte aus dem Aufnahmebogen');
+$frei = Boegen::pruefen(['bausteine' => [['typ' => 'zahl', 'id' => 'l', 'frage' => 'Länge in Metern', 't2med' => 'groesse'], ['typ' => 'zahl', 'id' => 'w', 'frage' => 'Gewicht']]]);
+check(Boegen::messwerte($frei, ['l' => '1,82', 'w' => '70']) === ['groesse' => 182.0], 'Größe in Metern umgerechnet, ohne Markierung kein Gewicht');
+try { Boegen::pruefen(['bausteine' => [['typ' => 'zahl', 'id' => 'a', 'frage' => 'x', 't2med' => 'puls']]]); check(false, 'unbekannte T2med-Bedeutung'); } catch (InvalidArgumentException) {}
+check(!str_contains(json_encode(Boegen::fuerBriefkasten($auf)), 't2med'), 'Markierung geht nicht in den Briefkasten');
+try { Boegen::pruefen(['bausteine' => [['typ' => 'text', 'frage' => 'x', 'nur' => ['alter_min' => 50, 'alter_max' => 20]]]]); check(false, 'Alter verdreht'); } catch (InvalidArgumentException) {}
+
+// Sprachfassung mit (nachgestelltem) DeepL, von Hand verbessert; der Patient füllt auf Türkisch aus
+$deepl = new class(['api_key' => 'x', 'url' => 'https://deepl.example.org/v2']) extends KienzleFragebogen\Deepl {
+    public array $gesehen = [];
+    protected function anfrage(string $koerper): array {
+        parse_str(str_replace('&text=', '&text[]=', $koerper), $f);
+        $this->gesehen = array_merge($this->gesehen, $f['text']);
+        return ['status' => 200, 'body' => ['translations' => array_map(fn($t) => ['text' => 'TR:' . $t], $f['text'])]];
+    }
+};
+Boegen::spracheUebersetzen($aufnahme['id'], 'tr', $deepl, 'anna');
+$aufTr = Boegen::eins($aufnahme['id'])['daten'];
+check(str_starts_with($aufTr['sprachen']['tr']['bausteine']['grund']['frage'], 'TR:Weshalb') && str_starts_with($aufTr['sprachen']['tr']['bausteine']['rauch']['optionen'][1], 'TR:Früher')
+    && !in_array('BMI', $deepl->gesehen, true), 'DeepL: Fragen und Antworten übersetzt, Rechenfelder nicht');
+Boegen::spracheSpeichern($aufnahme['id'], 'tr', ['grund' => ['frage' => 'Neden geldiniz?']] + $aufTr['sprachen']['tr']['bausteine'], 'Kayıt formu', 'Hoş geldiniz', 'anna');
+$aufTr = Boegen::eins($aufnahme['id'])['daten'];
+check($aufTr['sprachen']['tr']['bausteine']['grund']['frage'] === 'Neden geldiniz?' && $aufTr['sprachen']['tr']['titel'] === 'Kayıt formu', 'Sprachfassung von Hand verbessert');
+$js = 'const f = require(process.argv[1]); const b = JSON.parse(process.argv[2]); f.sprachSetzen("tr"); const x = b.bausteine.find(y => y.id === "grund");'
+    . 'process.stdout.write(JSON.stringify([f.txt(b, x, "frage"), f.t("weiter"), f.antwortText(b.bausteine.find(y => y.id === "rauch"), 1, b), Object.keys(f.WOERTER).length]));';
+$o = json_decode((string)shell_exec('node -e ' . escapeshellarg($js) . ' ' . escapeshellarg($repo . '/briefkasten/public/formular.js') . ' ' . escapeshellarg(json_encode(Boegen::fuerBriefkasten($aufTr)))), true);
+check($o[0] === 'Neden geldiniz?' && $o[1] === 'İleri' && str_starts_with($o[2], 'TR:Früher') && $o[3] === 11, 'Patientenseite auf Türkisch: ' . json_encode($o));
+
+$tr = Einladungen::anlegen($k, $aufnahme['id'], ['geschlecht' => 'male'] + $patient, false, 'anna');
+Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+[, $auf2] = bk($url, '/f/' . $tr['id'] . '/oeffnen', ['code' => '']);
+check(!in_array('schw', array_column($auf2['bogen']['bausteine'], 'id'), true) && isset($auf2['bogen']['sprachen']['tr']) && !str_contains(json_encode($auf2), 'male'), 'Briefkasten: ohne Frage für Frauen, mit Sprachfassung, ohne Geschlecht');
+$b = browser($repo, $auf2['ticket'], $auf2['bits'], ['v' => 1, 'id' => $tr['id'], 'geburtsdatum' => '1970-04-01', 'sprache' => 'tr',
+    'antworten' => ['grund' => 'Sırt ağrısı', 'med' => 'nein', 'all' => 'nein', 'handy' => '+49 171 9999999', 'mail' => 'max.neu@example.org']], $auf2['schluessel'], $tr['id']);
+bk($url, '/f/' . $tr['id'] . '/senden', ['ticket' => $auf2['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']], time() + 20);
+Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+$e = Einladungen::eins($tr['id']);
+$inh = Einladungen::antworten($k, $e);
+check($e['status'] === 'ausgefuellt' && $e['geschlecht'] === 'm' && $inh['sprache'] === 'tr', 'Sprache gespeichert');
+check(Einladungen::kontakt($e, $inh) === ['telefon' => '+49 171 9999999', 'email' => 'max.neu@example.org'], 'Kontakt aus den Antworten');
+check(array_keys(Einladungen::freitexte($e, $inh)) === ['grund'], 'Freitexte');
+
+// Lokale Übersetzung: nachgestellter LibreTranslate-Dienst (prüft den Schlüssel in der Kopfzeile)
+file_put_contents("$dir/lt.php", '<?php if (($_SERVER["HTTP_X_PRAXISHERZ_SCHLUESSEL"] ?? "") !== "lt-schluessel-123") { http_response_code(403); echo "{\"error\":\"Schluessel\"}"; return; }'
+    . ' $d = json_decode(file_get_contents("php://input"), true); file_put_contents(' . var_export("$dir/lt-anfrage.json", true) . ', json_encode($d));'
+    . ' header("Content-Type: application/json"); echo json_encode(["translatedText" => array_map(fn($t) => "DE(" . $d["source"] . "): " . $t, $d["q"])]);');
+$ltPort = $port + 1;
+$lt = proc_open([PHP_BINARY, '-S', "127.0.0.1:$ltPort", "$dir/lt.php"], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $r2);
+register_shutdown_function(static function () use (&$lt) { if (is_resource($lt)) { proc_terminate($lt); proc_close($lt); } });
+for ($i = 0; $i < 50; $i++) { if (@fsockopen('127.0.0.1', $ltPort)) break; usleep(100000); }
+try { Einladungen::uebersetzen($k, $e, new KienzleFragebogen\Lokal(['url' => "http://127.0.0.1:$ltPort", 'api_key' => 'falsch'])); check(false, 'falscher Schlüssel'); } catch (RuntimeException $x) { check(str_contains($x->getMessage(), 'HTTP 403'), 'Meldung 403'); }
+check((new KienzleFragebogen\Lokal(['url' => 'http://192.0.2.1:5005']))->bereit() === false, 'nur 127.0.0.1');
+check(Einladungen::uebersetzen($k, $e, new KienzleFragebogen\Lokal(['url' => "http://127.0.0.1:$ltPort", 'api_key' => 'lt-schluessel-123', 'sprachen' => ['de', 'en', 'tr']])) === 1, 'übersetzt');
+$inh = Einladungen::antworten($k, Einladungen::eins($tr['id']));
+check($inh['uebersetzt'] === ['grund' => 'DE(tr): Sırt ağrısı'] && json_decode(file_get_contents("$dir/lt-anfrage.json"), true)['target'] === 'de', 'Übersetzung gespeichert');
+check(str_contains(Boegen::akteText(Einladungen::eins($tr['id'])['bogen'], $inh, 'Aufnahmebogen'), 'Anlass: Sırt ağrısı [Übersetzung: DE(tr): Sırt ağrısı]'), 'Übersetzung im Akteneintrag');
+$pdf2 = Pdf::fragebogen(Einladungen::eins($tr['id']), $inh, 'Praxis');
+$win = static fn(string $t) => (string)mb_convert_encoding($t, 'Windows-1252', 'UTF-8');
+check(str_contains($pdf2, $win('Ausgefüllt auf Türkisch')) && str_contains($pdf2, $win('Übersetzung \\(maschinell\\): DE\\(tr\\)')), 'PDF mit Sprache und Übersetzung');
+
+// Stand der verschickten Nachrichten (der Basis-Dienst schreibt <auftrag>.ergebnis)
+$m = Einladungen::anlegen($k, $aufnahme['id'], $patient, false, 'anna');
+Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+Einladungen::verschicken($k, Einladungen::eins($m['id']), ['email'], '', 'Praxis');
+$st = Einladungen::nachrichtenStand($k, Einladungen::eins($m['id']));
+check(count($st) === 1 && $st[0]['art'] === 'E-Mail' && $st[0]['stand'] === 'wartet', 'E-Mail wartet');
+$job = json_decode(Einladungen::eins($m['id'])['nachrichten'], true)[0]['job'];
+unlink("$dir/ausgang/$job.json");
+file_put_contents("$dir/ausgang/$job.ergebnis", json_encode(['stand' => 'fehler', 'meldung' => 'SMTP: Anmeldung abgelehnt', 'zeit' => time()]));
+$st = Einladungen::nachrichtenStand($k, Einladungen::eins($m['id']));
+check($st[0]['stand'] === 'fehler' && $st[0]['meldung'] === 'SMTP: Anmeldung abgelehnt', 'Fehler des Mailversands sichtbar');
+
+// ---- QR-Bon für den Bondrucker (ESC/POS) ---------------------------------------------------------------------------------------
+$bonE = Einladungen::eins($c['id']);
+check($bonE !== null, 'Einladung für den Bon');
+foreach ([58 => 384, 80 => 576] as $papier => $punkte) {
+    $bon = \KienzleFragebogen\Bon::daten($bonE, 'Praxis Dr. med. Erika Beispiel', $papier);
+    check(str_starts_with($bon, "\x1b\x40\x1b\x74\x13") && str_ends_with($bon, "\x1d\x56\x42\x00"), "Bon $papier mm: Anfang und Schnitt");
+    check(str_contains($bon, "f\x81llen") && !str_contains($bon, 'ü'), "Bon $papier mm: Umlaute in Codepage 858");
+    check(!str_contains($bon, $bonE['name']) && !str_contains($bon, $bonE['geburtsdatum']), "Bon $papier mm: keine Patientendaten");
+    $pos = strpos($bon, "\x1d\x76\x30\x00");
+    $b = unpack('vbreite/vhoehe', substr($bon, $pos + 4, 4));
+    check($pos !== false && $b['breite'] * 8 <= $punkte && $b['hoehe'] > 100 && strlen($bon) > $pos + 8 + $b['breite'] * $b['hoehe'], "Bon $papier mm: QR-Rasterbild passt");
+}
+// Druckauftrag über die Basis (lp als Ersatz): Rohdaten an die zugeordnete Warteschlange
+file_put_contents("$dir/drucker-status.json", json_encode(['warteschlangen' => [['name' => 'Bon1', 'description' => 'Bondrucker', 'state' => 'bereit']]]));
+$lpAufrufe = [];
+$kd = new KienzleModul('fragebogen', ['KIENZLE_DRUCKER' => rawurlencode(json_encode(['bon' => 'Bon1', 'bonbreite' => 80]))], "$dir/verbindungen", "$dir/schluessel", "$dir/drucker-status.json",
+    function (array $args, string $daten) use (&$lpAufrufe) { $lpAufrufe[] = [$args, $daten]; return ['code' => 0, 'output' => 'request id is Bon1-7 (1 file(s))']; });
+check($kd->drucken($kd->druckerRollen()['bon'], \KienzleFragebogen\Bon::daten($bonE, '', $kd->bonBreite()), 'Fragebogen QR', ['raw']) === 'Bon1-7', 'Druckauftrag angenommen');
+check(in_array('raw', $lpAufrufe[0][0], true) && in_array('Bon1', $lpAufrufe[0][0], true) && str_contains($lpAufrufe[0][1], "\x1d\x76\x30\x00"), 'roh an den Bondrucker');
+
+// ---- Automatisch nach T2med (Wunsch des Nutzers): PDF + Akteneintrag, Kontaktdaten erst nach Entscheidung ----------------------
+use KienzleFragebogen\Uebertragung;
+$t2 = new class([]) extends KienzleFragebogen\Fhir {
+    public array $aufrufe = [];
+    public bool $kaputt = false;
+    public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void {
+        if ($this->kaputt) throw new RuntimeException('T2med antwortet nicht.');
+        $this->aufrufe[] = ['pdf', $kontext, $token, str_starts_with($pdf, '%PDF')];
+    }
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void { $this->aufrufe[] = ['eintrag', $kontext, $kuerzel, $text]; }
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email): array { $this->aufrufe[] = ['kontakt', $patientId, $telefon, $email]; return ['telefon' => $telefon !== '', 'email' => $email !== '']; }
+};
+Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1']);
+$auto = static function (string $pid, string $name, string $handy) use ($k, $aufnahme): string {
+    $neu = Einladungen::anlegen($k, $aufnahme['id'], ['pid' => $pid, 'name' => $name, 'geburtsdatum' => '1980-02-03', 'telefon' => '', 'email' => ''], false, 'anna');
+    Speicher::pdo()->prepare("UPDATE einladungen SET status = 'ausgefuellt', geb_ok = 1, ausgefuellt = ?, antworten = ? WHERE id = ?")->execute([time(),
+        $k->verschluesseln(json_encode(['antworten' => ['grund' => 'Kontrolle', 'med' => 'nein', 'all' => 'nein', 'handy' => $handy], 'geburtsdatum' => '1980-02-03']), 'antworten'), $neu['id']]);
+    return $neu['id'];
+};
+$a1 = $auto('p-901', 'Moritz Probe', '0171 9999999');
+Uebertragung::automatisch($k, $t2, 'Praxis');      // ältere Bögen aus den Tests oben (mit gültigem Zugang) gehen dabei weg
+$t2->aufrufe = [];
+check(Einladungen::eins($a1)['status'] === 'ausgefuellt' && Uebertragung::automatisch($k, $t2, 'Praxis') === ['abgelegt' => 0, 'kontakt' => 0, 'fehler' => 0], 'ohne T2med-Zugang nichts');
+Speicher::pdo()->prepare('INSERT INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute(['k901', json_encode(['pid' => 'p-901', 'name' => 'Moritz Probe', 'geburtsdatum' => '1980-02-03',
+    'telefon' => '+49 171 1111111', 'email' => '']), $k->verschluesseln('tok901', 't2med'), time() + 3600]);
+$t2->kaputt = true;
+check(Uebertragung::automatisch($k, $t2, 'Praxis')['fehler'] === 1 && Einladungen::eins($a1)['auto_fehler'] === 'T2med antwortet nicht.', 'Fehler gemerkt');
+$t2->kaputt = false;
+check(Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 0, 'nach einem Fehler erst nach der Pause erneut');
+Speicher::pdo()->prepare('UPDATE einladungen SET auto_versuch = 0 WHERE id = ?')->execute([$a1]);
+check(Uebertragung::automatisch($k, $t2, 'Praxis') === ['abgelegt' => 1, 'kontakt' => 0, 'fehler' => 0], 'automatisch abgelegt');
+$e1 = Einladungen::eins($a1);
+check($e1['status'] === 'abgelegt' && $e1['abgelegt_von'] === 'automatisch' && $e1['auto_fehler'] === '' && $t2->aufrufe[0] === ['pdf', 'k901', 'tok901', true] && $t2->aufrufe[1][0] === 'eintrag', 'PDF und Akteneintrag');
+$frage = Uebertragung::kontaktOffen($k, $e1);
+check($frage['telefon'] === '0171 9999999' && $frage['t2_telefon'] === '+49 171 1111111' && $frage['wahl'] === '' && !str_contains($e1['kontakt_offen'], '9999999'), 'neue Telefonnummer zur Entscheidung (verschlüsselt)');
+check(count(array_filter(Einladungen::hinweise('/fragebogen'), fn($h) => $h['titel'] === 'Fragebogen: neue Kontaktdaten')) === 1, 'Hinweis für die Entscheidung');
+check(Uebertragung::automatisch($k, $t2, 'Praxis') === ['abgelegt' => 0, 'kontakt' => 0, 'fehler' => 0] && count($t2->aufrufe) === 2, 'ohne Entscheidung nichts an T2med');
+Uebertragung::waehlen($k, Einladungen::eins($a1), 'nein');
+check(Uebertragung::automatisch($k, $t2, 'Praxis')['kontakt'] === 1 && $t2->aufrufe[2][0] === 'eintrag' && str_contains($t2->aufrufe[2][3], "Telefonnummer: 0171 9999999")
+    && str_contains($t2->aufrufe[2][3], 'nicht in die Patientendaten übernommen') && Einladungen::eins($a1)['kontakt_offen'] === '', '„Nein“: nur Akteneintrag');
+$a2 = $auto('p-902', 'Lena Test', '0172 2222222');
+Speicher::pdo()->prepare('INSERT INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute(['k902', json_encode(['pid' => 'p-902', 'name' => 'Lena Test', 'geburtsdatum' => '1980-02-03',
+    'telefon' => '0172 2222222', 'email' => '']), $k->verschluesseln('tok902', 't2med'), time() + 3600]);
+$vorher = count($t2->aufrufe);
+Uebertragung::automatisch($k, $t2, 'Praxis');
+check(Einladungen::eins($a2)['status'] === 'abgelegt' && Einladungen::eins($a2)['kontakt_offen'] === '' && count($t2->aufrufe) === $vorher + 2, 'gleiche Nummer (anders geschrieben): keine Frage');
+$a3 = $auto('p-903', 'Ida Beispiel', '0173 3333333');
+Speicher::pdo()->prepare('INSERT INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute(['k903', json_encode(['pid' => 'p-903', 'name' => 'Ida Beispiel', 'geburtsdatum' => '1980-02-03',
+    'telefon' => '', 'email' => '']), $k->verschluesseln('tok903', 't2med'), time() + 3600]);
+Uebertragung::automatisch($k, $t2, 'Praxis');
+Uebertragung::waehlen($k, Einladungen::eins($a3), 'ja');
+Uebertragung::automatisch($k, $t2, 'Praxis');
+check(end($t2->aufrufe) === ['kontakt', 'p-903', '0173 3333333', ''] && Einladungen::eins($a3)['kontakt_offen'] === '', '„Ja“: Telefonnummer in T2med ersetzt');
+try { Uebertragung::waehlen($k, Einladungen::eins($a3), 'ja'); check(false, 'doppelte Entscheidung'); } catch (InvalidArgumentException) {}
+Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']);
+$a4 = $auto('p-901', 'Moritz Probe', '0171 9999999');
+check(Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 0 && Einladungen::eins($a4)['status'] === 'ausgefuellt', 'abgeschaltet: nicht automatisch');
+
+echo "Fragebogen: alle Tests bestanden\n";

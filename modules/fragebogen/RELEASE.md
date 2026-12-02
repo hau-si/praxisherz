@@ -1,0 +1,90 @@
+# Release-Notizen Fragebogen (Modul `fragebogen`)
+
+## 0.1.0-beta.9
+
+- **Einstellungen im neuen einheitlichen Aufbau** (Wahl des Nutzers: Entwurf C): Bereiche links mit Zustandspunkt, Inhalt rechts; am Handy als Leiste oben. Braucht Basis 0.22.0-beta.116. Im Browser geprüft, nicht auf der VM.
+
+## 0.1.0-beta.8
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Einladungen für Patienten aus T2med tragen die gemeinsame Marke mit rotem Herz und „T2med“. Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.7
+
+- **Automatisch nach T2med** (Wunsch des Nutzers): Ausgefüllte Bögen mit passendem Geburtsdatum gehen als PDF samt Akteneintrag von selbst in die Akte, sobald ein gültiger
+  T2med-Zugang für diesen Patienten da ist (Start aus T2med mit „Fragebogen“, höchstens 4 Stunden alt; Prüfung jede Minute im Dienst `kienzle-fragebogen-abgleich`,
+  `src/Uebertragung.php`). Abgelegt von „automatisch“; Fehler stehen am Bogen und werden nach 10 Minuten erneut versucht. Einstellung „Ausgefüllte Fragebögen automatisch in
+  T2med ablegen“ (Vorgabe an). Der Knopf „In T2med ablegen“ bleibt.
+- **Andere Telefonnummer oder E-Mail:** nicht mehr per Häkchen, sondern als Frage am Bogen: „Ja, in T2med ersetzen“ (PUT Patient, nur telecom) oder „Nein, nur als Akteneintrag“
+  (eigener Eintrag mit den neuen Angaben). Ohne gültigen Zugang wird die Wahl gemerkt und beim nächsten Öffnen des Patienten ausgeführt. Offene Fragen als Hinweis
+  „Fragebogen: neue Kontaktdaten“ und Marke „Kontakt prüfen“ in der Liste. Spalten `kontakt_offen` (verschlüsselt), `auto_fehler`, `auto_versuch` (DB 6).
+- Mit Tests geprüft (nachgestellte T2med-Schnittstelle); nicht mit echtem T2med.
+
+## 0.1.0-beta.6
+
+- **Größe und Gewicht für T2med vorbereitet** (Wunsch des Nutzers): Zahl-Fragen haben im Editor die Auswahl „In T2med als: Körpergröße (cm) / Gewicht (kg)“ (`t2med`, `Boegen::T2MED`).
+  Im Akteneintrag stehen sie immer als „Körpergröße: 180 cm“ und „Gewicht: 81 kg“; `Boegen::messwerte` liefert die Werte (auch aus den Feldern eines BMI-Rechenfelds, Meter werden
+  in cm umgerechnet). Die Ansicht zeigt „Für T2med vorgemerkt“. Als eigener Messwert geht noch nichts an T2med: dafür gibt es bisher keine dokumentierte Schnittstelle. Die Muster
+  (Aufnahmebogen) sind markiert. Nicht mit echtem T2med geprüft.
+
+## 0.1.0-beta.5
+
+- **Akteneintrag in T2med: eine Zeile je Frage** (Wunsch des Nutzers): erst der Titel des Fragebogens, darunter jede Antwort, jedes Rechenfeld und die Punkte in einer eigenen Zeile (statt mit „;“ hintereinander). Die Vorschau in der Ansicht zeigt es genauso. Nicht mit echtem T2med geprüft.
+
+## 0.1.0-beta.4
+
+- **Vom Pad nehmen** (Wunsch des Nutzers): Steht der QR-Code am Unterschriftenpad oder wartet er auf ein freies Pad, zeigt die Einladung das an, mit Knopf „Vom Pad nehmen“
+  (Aktion `pad-weg`, `Pad::stand|wegnehmen`, Spalte `einladungen.pad`, DB 5). Wartende Aufträge löscht das Modul, angezeigte beendet der Pad-Dienst der Signatur über `<kennung>.weg`.
+- Mit Tests geprüft; nicht am echten Pad.
+
+## 0.1.0-beta.3
+
+- **Ausgeben mit einem Klick** (Wunsch des Nutzers): „QR-Code drucken“ legt die Einladung an und druckt den Bon sofort auf dem Bondrucker der Praxis (Praxis → Drucker,
+  ESC/POS roh über `$k->drucken(…, ['raw'])`, `src/Bon.php`: Text in Codepage 858, QR-Code als Rasterbild aus dem eigenen QR-Erzeuger, 58 oder 80 mm) – ohne Druckdialog.
+  „Erneut drucken“ an offenen Einladungen ebenso. „Am Bildschirm zeigen“ legt nur an (QR-Code in der Ansicht).
+- **QR-Code am Unterschriftenpad** (Wunsch des Nutzers): Knopf „Am Pad zeigen“; Auftrag `pad-qr/<kennung>.json` (QR-Matrix, Titel, Praxis, Frist 5 Minuten, keine Patientendaten)
+  im neuen Austauschordner mit der Signatur (`[[exchange]] module = "signatur"`, `src/Pad.php`). Die Signatur meldet ihre Pads in `pads.json`; ohne Pad ist der Knopf gesperrt.
+- **Archiv:** Reiter „Archiv“, runde Knöpfe „Archivieren“/„Zurückholen“ in jeder Zeile der Liste und in der Ansicht (Recht `lesen`), Spalte `einladungen.archiviert` (DB 4).
+  Archivierte Bögen zählen nicht mehr in Hinweisen und Zählern; gelöscht wird nach denselben Fristen wie bisher.
+- **Löschen mit eigenem Recht** `loeschen` (nicht für die MFA vorgewählt): Mülleimer in jeder Zeile und in der Ansicht, mit Rückfrage. Offene Einladungen erst zurückziehen.
+- Mit Tests geprüft; nicht mit echtem Bondrucker oder Pad.
+
+## 0.1.0-beta.2
+
+- **Sprachen** (Wunsch des Nutzers): Sprachfassungen je Fragebogen (Englisch, Türkisch, Arabisch, Russisch, Ukrainisch, Polnisch, Rumänisch, Französisch, Italienisch, Spanisch)
+  mit DeepL erzeugen (Verbindung `uebersetzung`, nur Texte der Vorlage) und von Hand verbessern (Vorlagen → Fragebogen → Sprachfassungen). Der Patient wählt die Sprache auf
+  der ersten Seite; Bedienwörter in allen diesen Sprachen, Arabisch von rechts nach links. Die Antworten zum Ankreuzen erscheinen in der Praxis auf Deutsch.
+- **Freitexte lokal übersetzen:** Knopf „Freitexte übersetzen“ an einem ausgefüllten Bogen (Verbindung `uebersetzung_lokal`, LibreTranslate auf dem Praxisserver, Basis
+  0.22.0-beta.107); die Übersetzung steht unter der Antwort, im PDF und im Akteneintrag.
+- **Nur für bestimmte Patienten:** je Frage Geschlecht und Alter; entschieden beim Einladen auf dem Praxisserver (Geschlecht und Geburtsdatum aus T2med oder von Hand),
+  der Briefkasten erfährt beides nie. Folgefragen („nur wenn …“) wie bisher.
+- **Rechenfelder:** Summe der Punkte gewählter Fragen (z. B. CAT-Wert) oder BMI aus Größe und Gewicht, mit Stufen; nur für die Praxis sichtbar.
+- **Akteneintrag:** Kurztexte je Frage und je Antwort („Text | Punkte | Kurztext“), Schalter „in den Akteneintrag“, Kürzel je Bogen; beim Ablegen schreibt Praxisherz nach dem PDF
+  einen Freitext-Eintrag (Observation mit Kürzel) mit Vorschau in der Ansicht.
+- **Telefonnummer und E-Mail:** neue Bausteine; weichen sie von T2med ab, schlägt die Ansicht vor, sie beim Ablegen zu übernehmen (`PUT /Patient` mit If-Match, nur `telecom`).
+- **Versand sichtbar:** an jeder Einladung der Stand jeder SMS/E-Mail („wird verschickt“, „verschickt“, „nicht verschickt“ mit Meldung des Versanddienstes).
+- Muster aktualisiert (Kurztexte, BMI, Schwangerschaft nur Frauen 12–55, Telefon/E-Mail, CAT-Wert als Rechenfeld); „Muster neu hinzufügen“ legt sie zusätzlich an. DB 3.
+- Geprüft mit Tests und Chromium; nicht mit echtem T2med (Akteneintrag, Kontakt), echtem DeepL oder echten Sprachmodellen.
+
+## 0.1.0-beta.1
+
+- **Neues Modul** (Wunsch des Nutzers, 01.12.2026; Oberfläche Entwurf A, Patientenseite Entwurf B, eigener Briefkasten statt WordPress):
+  Patientinnen und Patienten füllen Fragebögen zu Hause aus; die Antworten kommen Ende-zu-Ende-verschlüsselt zurück.
+- **Ablauf:** In T2med beim Patienten „Fragebogen“ klicken (Aufruf `praxisherz-fragebogen://`, Patient per FHIR) oder den Patienten von Hand eintragen →
+  Fragebogen wählen → Link als QR-Bon (Druck über den Browser, 80 mm oder A4), per SMS oder per E-Mail (Nachrichten-Ausgang der Basis). Der QR-Code lässt sich
+  auch direkt vom Bildschirm scannen.
+- **Sicherheit:** je Einladung eigenes Schlüsselpaar P-256 (geheimer Teil verschlüsselt auf dem Server); in den Briefkasten gehen nur Kennung, Ablauf, öffentlicher
+  Schlüssel und Aufbau des Fragebogens, nie Name oder Geburtsdatum. Der Link trägt hinter `#` den Schlüsselabdruck (erreicht keinen Server). Der Browser
+  verschlüsselt (ECDH, HKDF-SHA-256, AES-256-GCM, gebunden an die Einladung). Abholen jede Minute (Dienst `kienzle-fragebogen-abgleich.timer`), HMAC-unterschrieben
+  mit Zufallswert, danach im Briefkasten gelöscht. Antworten liegen verschlüsselt im Modul.
+- **Zweiter Schutz (Einstellungen):** nur Geburtsdatum, Geburtsdatum und SMS-Code (eigene SMS, höchstens 5 Versuche) oder je Einladung wählbar. Das Geburtsdatum
+  prüft der Praxisserver; passt es nicht, ist „In T2med ablegen“ gesperrt, bis jemand „Geprüft – freigeben“ klickt.
+- **Zeiten (Einstellungen):** Gültigkeit des Links, Aufbewahrung nach der Ablage, Aufbewahrung abgelaufener Einladungen. Ausgefüllte, nicht abgelegte Bögen werden nie von selbst gelöscht.
+- **Startseite (Entwurf A):** links die Liste (Ausgefüllt | Verschickt | Abgelegt | Abgelaufen, Suche, Filter je Fragebogen), rechts Patientenkarte, Antworten (Skalen
+  als Punktreihe, Punktzahl mit Stufe, Unterschrift als Bild), „In T2med ablegen“ (PDF als DocumentReference; nur wenn der in T2med geöffnete Patient passt:
+  T2med-Kennung bzw. Name und Geburtsdatum), „PDF ansehen“, „Neuen Fragebogen schicken“.
+- **Vorlagen:** Editor mit Bausteinen (Hinweistext, Ja/Nein, Auswahl, Mehrfachauswahl, Skala, kurzer/langer Text, Datum, Zahl, Unterschrift), Pflichtfragen,
+  Folgefragen („nur wenn …“), Punkte und Stufen; Export/Import als Datei. Muster: Aufnahmebogen, Datenschutzerklärung mit Unterschrift, Gesundheitsuntersuchung,
+  CAT-Test (nur Gerüst mit Punkten, Wortlaut selbst eintragen – urheberrechtlich geschützt; bis dahin ausgeschaltet).
+- Rechte `einladen`, `lesen` (beide MFA-Vorlage), `vorlagen`; Einstellungen nur für Admins. Hinweise an die Basis (Zahl der ausgefüllten Bögen, Ton) ohne Namen.
+- Geprüft mit Tests (echter Briefkasten über `php -S`, Verschlüsselung mit `formular.js` unter Node) und Chromium (Modulseiten und Patientenseite in Handygröße).
+  **Nicht geprüft:** echte T2med-Ablage, echter Webspace mit HTTPS, echter SMS-/E-Mail-Versand, Bondrucker, Ubuntu 26.04.

@@ -7,7 +7,13 @@ const euro = cents => new Intl.NumberFormat('de-DE', {style: 'currency', currenc
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
 const FRISCH = 600;   // Sekunden: Rechnung gilt als „neu“, wenn sie in den letzten 10 Minuten aus T2med kam
 const FILTER = [['offen', 'Offen'], ['bezahlt', 'Bezahlt'], ['zurueckgestellt', 'Zurückgestellt'], ['alle', 'Alle']];
-const ART = {card: '💳 Karte', cash: '💶 Bar', transfer: '🏦 Überweisung'};
+// Gemeinsame Symbole der Basis (gleiche Zeichnungen wie core/php/Symbole.php, aus /assets/symbole.svg) – auch in der eingebetteten Ansicht ohne core.js.
+const sym = (name, klasse = 'ico') => { const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), u = document.createElementNS(NS, 'use'); s.setAttribute('class', klasse); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '/assets/symbole.svg#' + name); s.append(u); return s; };
+// Einheitliche Marke „T2med“ mit rotem Herz: Patient per FHIR aus T2med übergeben (in allen Modulen gleich, core.css .tag.t2med).
+const t2medMarke = (titel) => { const m = document.createElement('span'); m.className = 'tag t2med'; m.title = titel || 'Patient aus T2med übergeben'; m.append(sym('herz-voll'), 'T2med'); return m; };
+const ZAHL_SYMBOL = {card: 'karte', cash: 'bar', transfer: 'ueberweisung'};
+const mitSymbol = (e, name) => { if (name) e.prepend(sym(name), ' '); return e; };
+const ART = {card: 'Karte', cash: 'Bar', transfer: 'Überweisung'};
 const ARTEN = [['alle', 'Alle'], ['t2med', 'T2med'], ['igel', 'IGeL']];
 let rechte = {}, art = 'alle', items = [], erledigt = [], jetzt = Math.floor(Date.now() / 1000), letter = false, aktiv = null, filter = 'offen', bekannt = null, ersterLauf = true;
 
@@ -133,12 +139,18 @@ const istT2med = i => !i.erledigt || i.t2med;
 const imFilter = i => (filter === 'alle' || gruppe(i) === filter) && (art === 'alle' || (art === 't2med') === istT2med(i));
 const alter = i => { const s = Math.max(0, jetzt - zeit(i)), m = Math.floor(s / 60), h = Math.floor(m / 60); return s < 90 ? 'gerade eben' : m < 60 ? 'vor ' + m + ' Min' : h < 24 ? 'vor ' + h + ' Std' : 'vor ' + Math.floor(h / 24) + ' Tg'; };
 const frisch = i => !i.erledigt && jetzt - i.received_at <= FRISCH;
-const frei = () => { aktiv = null; ansicht = null; $('detail').hidden = true; $('work').hidden = false; $('work').src = BASE + 'kassieren?neu=1&t=' + Date.now(); anzeigen(); };
+// Handy (Entwurf A, Wahl des Nutzers 02.12.2026): Unter 760 px zeigt die Seite zuerst nur die Liste; Antippen öffnet die Kassenansicht
+// als ganze Seite (body.ks-auf), „Rechnungen“ führt zurück. Von selbst vorgewählte Rechnungen wechseln die Ansicht nicht.
+let letzterKlick = 0;
+const handyAuf = (immer = false) => { if (immer || Date.now() - letzterKlick < 8000) { document.body.classList.add('ks-auf'); letzterKlick = 0; window.scrollTo(0, 0); } };
+document.querySelector('.start-left').addEventListener('click', () => { letzterKlick = Date.now(); }, true);
+$('ks-zurueck').onclick = () => { document.body.classList.remove('ks-auf'); };
+const frei = () => { handyAuf(); aktiv = null; ansicht = null; $('detail').hidden = true; $('work').hidden = false; $('work').src = BASE + 'kassieren?neu=1&t=' + Date.now(); anzeigen(); };
 
 async function oeffnen(invoice, aktion) {
   try {
     const result = await api('inbox_visit', {invoice_id: invoice.id});
-    aktiv = invoice.id; ansicht = null; $('detail').hidden = true; $('work').hidden = false;
+    handyAuf(); aktiv = invoice.id; ansicht = null; $('detail').hidden = true; $('work').hidden = false;
     const params = new URLSearchParams({rechnung: invoice.id}); if (aktion) params.set('aktion', aktion);
     $('work').src = BASE + 'kassieren?' + params.toString() + '#' + (result.url.split('#')[1] || '');
     anzeigen();
@@ -148,7 +160,7 @@ async function marke(invoice, tag, an) {
   try { await api('inbox_tag', {invoice_id: invoice.id, tag, on: an}); await liste(); } catch (error) { meldung(error.message); }
 }
 function detail(item) {
-  aktiv = item.id; $('work').hidden = true; const box = $('detail'); box.hidden = false; box.replaceChildren();
+  handyAuf(); aktiv = item.id; $('work').hidden = true; const box = $('detail'); box.hidden = false; box.replaceChildren();
   const pdf = BASE + 'beleg.php?p=' + encodeURIComponent(item.id);
   box.append(el('h2', (item.t2med ? 'T2med-Rechnung ' : 'Rechnung ') + item.number), el('p', (item.patient || 'Patient') + ' · ' + euro(item.amount_cents) + ' · ' + (ART[item.method] || item.method)));
   box.append(el('p', (item.open_transfer ? 'Überweisung offen (zurückgestellt) seit ' : 'Bezahlt am ') + new Date(item.at * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}), 'muted'));
@@ -163,7 +175,10 @@ function detail(item) {
     const grund = document.createElement('input'); grund.maxLength = 200; grund.placeholder = 'Grund (optional)'; grund.setAttribute('aria-label', 'Grund der Stornierung');
     const knopf = el('button', 'Stornorechnung mit neuer Nummer erstellen', 'secondary'); knopf.type = 'button';
     knopf.onclick = async () => {
-      if (!confirm('Rechnung ' + item.number + ' über ' + euro(item.amount_cents) + ' wirklich stornieren?\nEs entsteht eine Stornorechnung mit neuer Nummer. ' + (item.open_transfer ? 'Es wurde noch nichts bezahlt; die offene Rechnung wird storniert.' : item.method === 'card' ? 'Die Kartenzahlung wird dabei NICHT automatisch erstattet (Rückzahlung am Terminal oder im SumUp-Konto).' : item.method === 'cash' ? 'Das Bargeld bitte dem Patienten zurückgeben.' : 'Eine Rückzahlung per Überweisung bitte selbst veranlassen.'))) return;
+      const folge = item.open_transfer ? 'Es wurde noch nichts bezahlt; die offene Rechnung wird storniert.' : item.method === 'card' ? 'Die Kartenzahlung wird NICHT automatisch erstattet (Rückzahlung am Terminal oder im SumUp-Konto).' : item.method === 'cash' ? 'Das Bargeld bitte dem Patienten zurückgeben.' : 'Eine Rückzahlung per Überweisung bitte selbst veranlassen.';
+      const antwort = await window.ksRueckfrage(f, {titel: 'Rechnung ' + item.number + ' stornieren?', rot: true, ja: 'Ja, stornieren',
+        zeilen: [['Patient', item.patient || item.name || ''], ['Betrag', euro(item.amount_cents)], ['Folge', 'Stornorechnung mit neuer Nummer. ' + folge + (item.t2med ? ' Die T2med-Rechnung wird wieder offen.' : '')]]});
+      if (!antwort) return;
       try { await api('storno', {payment_id: item.id, note: grund.value}); await liste(); const neu = erledigt.find(x => x.id === item.id); if (neu) detail(neu); } catch (error) { meldung(error.message); }
     };
     f.append(el('p', 'Die Rechnung bleibt für die Buchhaltung erhalten; es entsteht ein Stornobeleg mit eigener neuer Nummer. ' + (item.t2med ? 'Die T2med-Rechnung wird wieder offen.' : ''), 'muted small'), grund, knopf); box.append(f);
@@ -171,13 +186,9 @@ function detail(item) {
   anzeigen();
 }
 // Vorgangsspalte (docs/MODUL-GESTALTUNG.md): Zeile mit Seitenstreifen für den Zustand, runde Symbolknöpfe, Löschen mit Rückfrage (core.js).
-const SYM = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
-const SYMBOL = {
-  zurueck: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', holen: '<path d="M9 14l-5-5 5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>',
-  bank: '<path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>', muell: '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>',
-};
+const SYMBOL = {zurueck: 'uhr', holen: 'rueckgaengig', bank: 'ueberweisung', muell: 'loeschen'};   // eigene Namen → gemeinsame Symbole
 function symbolKnopf(symbol, titel, fn, rot) {
-  const b = document.createElement('button'); b.type = 'button'; b.className = 'ib klein' + (rot ? ' rot' : ''); b.title = titel; b.setAttribute('aria-label', titel); b.innerHTML = SYM(SYMBOL[symbol]); b.onclick = fn; return b;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'ib klein' + (rot ? ' rot' : ''); b.title = titel; b.setAttribute('aria-label', titel); b.append(sym(SYMBOL[symbol])); b.onclick = fn; return b;
 }
 function zeilenKopf(i, klick) {
   const kopf = el('button', '', 'vg-zeile-kopf'); kopf.type = 'button'; kopf.onclick = klick;
@@ -191,7 +202,7 @@ function zeile(invoice) {
   const box = el('div', '', 'vg-zeile ' + farbe + (invoice.id === aktiv ? ' aktiv' : '')); box.dataset.id = invoice.id;
   const marken = el('span', '', 'vg-marken');
   if (frisch(invoice)) marken.append(el('span', 'neu · ' + alter(invoice), 'tag ok')); else marken.append(el('small', alter(invoice)));
-  if (invoice.t2med) { const h = el('span', '❤ T2med', 'tag ok'); h.title = 'Patient ist mit T2med verbunden: Zahlungen werden in der Akte dokumentiert'; marken.append(h); }
+  if (invoice.t2med) marken.append(t2medMarke('Patient ist mit T2med verbunden: Zahlungen werden in der Akte dokumentiert'));
   if (invoice.parked) marken.append(el('span', 'zurückgestellt', 'tag warn'));
   if (invoice.transfer) marken.append(el('span', 'überwiesen', 'tag info'));
   if (invoice.letter && invoice.letter.status === 'sent') marken.append(el('span', 'per Post', 'tag info'));
@@ -210,7 +221,7 @@ function zeile(invoice) {
 function zeileErledigt(item) {
   const box = el('div', '', 'vg-zeile ' + (item.storno ? 'rot' : item.open_transfer ? 'gelb' : 'grau') + (item.id === aktiv ? ' aktiv' : '')); box.dataset.id = item.id;
   const marken = el('span', '', 'vg-marken');
-  marken.append(el('small', alter(item)), el('span', item.open_transfer ? 'Überweisung offen' : ART[item.method] || item.method, item.open_transfer ? 'tag warn' : 'tag ok'));
+  marken.append(el('small', alter(item)), mitSymbol(el('span', item.open_transfer ? 'Überweisung offen' : ART[item.method] || item.method, item.open_transfer ? 'tag warn' : 'tag ok'), ZAHL_SYMBOL[item.method]));
   if (item.t2med) marken.append(el('span', 'T2med', 'tag info'));
   if (item.storno) marken.append(el('span', 'storniert · ' + item.storno.number, 'tag err'));
   const fuss = el('div', '', 'vg-fuss'); fuss.append(marken);
@@ -236,6 +247,7 @@ function inArbeit() { try { return $('work').contentDocument.body.dataset.dirty 
 async function liste(still = false) {
   if (ersterLauf && uebergabe) { await uebergabe; uebergabe = null; }
   const startSeite = ersterLauf && (!!startHash || !!patient());
+  if (ersterLauf && (startHash || patient())) handyAuf(true);   // Aufruf aus T2med oder gemerkter Patient: gleich zur Kassenansicht
   if (ersterLauf && startHash) startOeffnen(); else if (ersterLauf && patient()) zumPatienten();
   try {
     const result = await api('open_inbox', {}, still); items = result.items || [];

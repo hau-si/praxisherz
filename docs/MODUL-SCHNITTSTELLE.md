@@ -27,7 +27,7 @@ und für dieses Modul Admin ist oder mindestens ein Recht hat. Ein Basis-Admin h
 | `X-Kienzle-Csrf` | `KIENZLE_CSRF` | CSRF-Marke dieser Sitzung für dieses Modul (64 Hexzeichen) |
 | `X-Kienzle-Bestaetigt` | `KIENZLE_BESTAETIGT` | Unix-Zeit der letzten Bestätigung mit Passwort+OTP oder Passkey |
 | `X-Kienzle-Menue` | `KIENZLE_MENUE` | Menü der Seitenleiste (URL-kodiertes JSON: apps, ids, admin, login), nur Anwendungen mit Zugang, ohne Zähler und ohne Sitzungs-Marke; im PHP-Helfer `menue()` bzw. `rahmen()` |
-| `X-Kienzle-Drucker` | `KIENZLE_DRUCKER` | Zuordnung der Drucker aus Praxis → Drucker (URL-kodiertes JSON: buero, bon); im PHP-Helfer `druckerRollen()` |
+| `X-Kienzle-Drucker` | `KIENZLE_DRUCKER` | Zuordnung der Drucker aus Praxis → Drucker (URL-kodiertes JSON: buero, bon, etikett, bonbreite, etikettformat); im PHP-Helfer `druckerRollen()`, `bonBreite()`, `etikett()` |
 | `X-Kienzle-Praxis` | `KIENZLE_PRAXIS` | Praxisname und Anschrift (URL-kodiertes JSON: name, street, city, contact); im PHP-Helfer `praxis()` |
 | `X-Kienzle-Pfad` | `KIENZLE_PFAD` | Webpfad des Moduls, z. B. `/kasse` |
 | `X-Kienzle-Personen` | `KIENZLE_PERSONEN` | nur mit `[web] personen = true` (core_api 2): aktive Konten mit Zugang zu diesem Modul (URL-kodiertes JSON: `l` Anmeldename, `n` Name, `g` Gruppen, `a` Modul-Admin, `r` Rechte im Modul); im PHP-Helfer `personen()`, 30 Sekunden zwischengespeichert |
@@ -121,7 +121,16 @@ $bereit = $k->nachrichtenBereit();                     // ['sms' => bool, 'mail'
 $job = $k->smsSenden('+491701234567', 'Ihr Rezept liegt zur Abholung bereit.');      // höchstens 320 Zeichen
 $job = $k->mailSenden(['empfang@example.org'], 'Neues Fax eingegangen', $text);       // 1–5 Adressen, nur Text
 $k->nachricht($job);                                    // ['stand' => 'wartet'|'gesendet'|'fehler'|'unbekannt', 'meldung' => …]
+// Ab Basis 0.22.0-beta.109: letzte Benachrichtigung eines Zwecks merken und anzeigen (Datei im eigenen Datenordner)
+$k->nachrichtMerken($daten . '/melden-letzte.json', $job);            // oder ('', 'Grund'), wenn schon das Ablegen scheiterte
+$k->nachrichtGemerkt($daten . '/melden-letzte.json');                 // wie nachricht() plus 'zeit'; null = noch keine
 ```
+
+**Rückmeldung ist Pflicht:** Wer automatisch Nachrichten verschickt (z. B. „E-Mail bei Faxeingang“), zeigt in seinen Einstellungen, ob die
+letzte rausging, und meldet einen Fehlschlag als roten Hinweis (`stufe: err`) an die Verantwortlichen. Sonst bleibt unbemerkt, wenn etwa
+die Google-Anmeldung der Basis abgelaufen ist. Die Basis selbst zeigt einen Fehlschlag zusätzlich rot unter Einrichtung → Verbindungen
+und im Einrichtungs-Überblick (`/var/lib/kienzle/nachrichten/stand.json`). Ein Auftrag, der länger als zwei Minuten liegt, meldet
+`wartet` mit dem Hinweis, dass der Versand gerade scheitert.
 
 Texte so knapp wie möglich und **ohne Befunde, Diagnosen oder Anhänge**; SMS und E-Mail sind nicht Ende-zu-Ende verschlüsselt.
 Eigene Dienste des Moduls, die Nachrichten ablegen, tragen `-/var/spool/kienzle/nachrichten/<id>` in `ReadWritePaths` ein.
@@ -160,6 +169,15 @@ $liste = $k->drucker();                                   // [['name' => 'Praxis
 $auftrag = $k->drucken('Praxisdrucker', $pdf, 'Rechnung RE-42', ['media=A4', 'sides=two-sided-long-edge']);
 $k->drucken('TM-m30III', $escpos, 'Bon', ['raw']);
 ```
+
+Etiketten (Zebra, ZPL) in der unter Praxis → Drucker eingestellten Größe (z. B. 50 × 25 mm, 203 oder 300 dpi):
+
+```php
+$k->etikett();   // ['breite' => 50, 'hoehe' => 25, 'dpi' => 203, 'name' => '50x25']
+$k->etikettenDrucken([['titel' => 'Handschuhe M', 'zeilen' => ['Lieferant'], 'qr' => 'https://…']], 'Etiketten');
+```
+
+Ohne zugeordneten Etikettendrucker wirft `etikettenDrucken()` eine `RuntimeException` mit Hinweis auf Praxis → Drucker.
 
 `drucken()` ruft `lp` als Modul-Benutzer auf und liefert die Auftragsnummer; der Titel darf keine Patientendaten enthalten.
 Virtuelle Drucker des Moduls (`[[printers]]` in `module.toml`) legt die Basis beim Installieren bzw. Aktualisieren an
@@ -228,6 +246,14 @@ Auf der Startseite fragt die Basis mit `?team=1`. Ein Modul darf dann zusätzlic
 - Nur Namen von Mitarbeitenden, **keine Patientendaten**. Die Basis legt diese Daten nicht im Browser ab.
 - Umgesetzt in Tasks (`Ansicht::teamKacheln`) und QM (`Dokumente::teamKacheln`).
 
+## Anzeige am Unterschriftenpad (Fragebogen → Signatur)
+
+Das Pad gehört dem Modul Signatur. Andere Module zeigen dort etwas nur über den Austauschordner `fragebogen_signatur`:
+Signatur schreibt `pads.json` (`{"pads": [Namen], "zeit"}`, nur eingerichtete Pads); das Modul legt `pad-qr/<16 Hex>.json` ab
+(`{"format": "praxisherz-pad-qr", "version": 1, "praxis", "titel", "host", "bis", "qr": [Zeilen aus 0/1]}`, erst unter Punktnamen, dann umbenennen, 0660).
+Der Pad-Dienst benennt ihn in `.laeuft` um, zeigt den QR-Code auf dem ersten freien Pad und löscht den Auftrag danach; keine Patientendaten im Auftrag.
+„Vom Pad nehmen“: wartende Aufträge (`.json`) löscht das Modul selbst, für angezeigte legt es `<kennung>.weg` ab; der Pad-Dienst beendet dann die Anzeige.
+
 ## Patientenübergabe zwischen Modulen
 
 Ein Patient, der in einem Modul aus T2med geöffnet wurde (mit T2med-Kontext und Zugriffstoken), lässt sich an ein anderes Modul
@@ -246,3 +272,11 @@ weitergeben, damit dieses ebenfalls in die Akte schreiben kann (z. B. Signatur �
   `#uebergabe=<base64url-JSON>`).
 
 Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Signatur `src/Uebergabe.php`, Kasse `App::uebergabeEinloesen`).
+
+## Gemeinsame Symbole, T2med-Marke und Datumstasten (core_api 3, Basis ab 0.22.0-beta.115)
+
+- `KienzleModul::symbol(string $name, string $klasse = 'ico'): string` liefert ein Symbol aus der Tabelle der Basis (`core/php/Symbole.php`), unbekannte Namen ergeben eine leere Zeichenkette.
+- `KienzleModul::t2medMarke(string $titel = 'Patient aus T2med übergeben'): string` liefert die Marke mit rotem Herz und „T2med“. In allen Modulen gleich; nur für Patienten, die per FHIR aus T2med kamen.
+- Im Browser (Seiten im Rahmen, `core.js`): `Praxisherz.symbol(name, klasse)` und `Praxisherz.t2medMarke(titel)` liefern fertige Elemente. Eingebettete Seiten ohne `core.js` nutzen `/assets/symbole.svg#<name>`.
+- Datumsfelder (`input type="date"`) verstehen auf allen Seiten im Rahmen die Tasten **h** (heute), **g** (gestern), **m** (morgen), **+** und **−** (ein Tag vor bzw. zurück). Module müssen dafür nichts tun; `min`/`max` werden beachtet, `input` und `change` werden ausgelöst.
+- `KienzleModul::hilfe(string $text): string` liefert den „?“-Knopf; die Erklärung erscheint beim Klick direkt darunter (core.js). `Praxisherz.meldung(text, ok, bei)` zeigt eine Meldung an Ort und Stelle; `data-frage="…?"` an Knopf oder Formular stellt eine Rückfrage ohne Browser-Fenster.

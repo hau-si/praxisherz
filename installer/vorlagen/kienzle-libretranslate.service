@@ -1,0 +1,42 @@
+# Praxisherz, Basis: lokale Übersetzung (LibreTranslate). Nur auf 127.0.0.1, nur mit Schlüssel (X-Praxisherz-Schluessel),
+# ohne Netz nach außen. Eingeschaltet erst nach „Einrichten“ unter Einrichtung → Verbindungen.
+[Unit]
+Description=Praxisherz lokale Übersetzung (LibreTranslate)
+ConditionPathExists=/var/lib/kienzle/libretranslate/venv/bin/python
+ConditionPathExists=/etc/kienzle/libretranslate.key
+
+[Service]
+User=ks-libretranslate
+Group=ks-libretranslate
+EnvironmentFile=/etc/kienzle/libretranslate.env
+Environment=HOME=/var/lib/kienzle/libretranslate
+LoadCredential=schluessel:/etc/kienzle/libretranslate.key
+ExecStart=/var/lib/kienzle/libretranslate/venv/bin/python -I /opt/kienzle/core/current/lib/kienzle/libretranslate_dienst.py
+Restart=on-failure
+RestartSec=10
+MemoryMax=3G
+IPAddressDeny=any
+IPAddressAllow=localhost
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/kienzle/libretranslate
+
+[Install]
+WantedBy=multi-user.target

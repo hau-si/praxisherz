@@ -127,6 +127,14 @@ function test_preis_wie_auf_dem_lizenzserver(): void {
         check(Lizenz::stellenText($voll) === $P::text($st), 'Text weicht ab: ' . Lizenz::stellenText($voll) . ' / ' . $P::text($st));
     }
     check(Lizenz::preisCent(['voll' => 2, 'dreiviertel' => 1, 'halb' => 1, 'weiterbildung' => 1]) === 8175 && Lizenz::euro(8175) === '81,75 €', 'Beispielpraxis kostet nicht 81,75 €');
+    // Tarif vom Lizenzserver (Verwaltung → Tarife): gleiche Rechnung mit anderen Preisen; ungültige Angaben ergeben die festen Werte.
+    $tarif = ['grund_cent' => 2900, 'viertel_cent' => 400, 'nachlass' => 20];
+    foreach ([['voll' => 1], ['voll' => 2, 'dreiviertel' => 1, 'halb' => 1, 'weiterbildung' => 1], ['voll' => 7, 'halb' => 3]] as $st) {
+        $voll = $st + ['voll' => 0, 'dreiviertel' => 0, 'halb' => 0, 'weiterbildung' => 0];
+        check(Lizenz::preisCent($voll, 'monat', $tarif) === $P::monat($st, $tarif) && Lizenz::preisCent($voll, 'jahr', $tarif) === $P::jahr($st, $tarif), 'Preis mit Tarif weicht ab für ' . json_encode($st));
+    }
+    check(Lizenz::tarif([]) === ['grund_cent' => 3900, 'viertel_cent' => 475, 'nachlass' => 15] && Lizenz::tarif(['grund_cent' => '29', 'viertel_cent' => 400, 'nachlass' => 20])['grund_cent'] === 3900
+        && Lizenz::tarif(['grund_cent' => 2900, 'viertel_cent' => 400, 'nachlass' => 90])['nachlass'] === 15 && Lizenz::tarif($tarif) === $tarif, 'Tarifangaben werden nicht geprüft');
     problem(fn() => Lizenz::stellen(['weiterbildung' => '2']), 422, 'nur Weiterbildung angenommen');
     problem(fn() => Lizenz::stellen(['voll' => '1x']), 422, 'keine Zahl angenommen');
     check(Lizenz::stellen(['voll' => '2', 'halb' => '']) === ['voll' => 2, 'dreiviertel' => 0, 'halb' => 0, 'weiterbildung' => 0], 'Formularwerte');
@@ -147,6 +155,11 @@ function test_abo_seite_und_auftraege(): void {
     $seite = $b->get('/verwaltung/lizenz')->body;
     check(str_contains($seite, 'Abo abschließen') && str_contains($seite, 'data-abo-rechner') && str_contains($seite, 'name="voll"') && str_contains($seite, '39,00 € im Monat')
         && str_contains($seite, 'Jährlich zahlen – 15 % günstiger') && str_contains($seite, 'in Weiterbildung kostenlos'), 'Formular „Abo abschließen“ unvollständig');
+    // Tarif vom Lizenzserver: Rechner und Text mit dessen Preisen
+    [$bt] = admin_browser(liz_env(gueltig(['typ' => 'demo', 'gueltig_bis' => time() + 20 * 86400, 'abo' => ['stand' => '', 'bezahlung' => true, 'tarif' => ['grund_cent' => 2900, 'viertel_cent' => 400, 'nachlass' => 0]]])));
+    $seite = $bt->get('/verwaltung/lizenz')->body;
+    check(str_contains($seite, 'data-grund="2900" data-viertel="400" data-nachlass="0"') && str_contains($seite, '29,00 € im Monat mit der ersten Arztstelle, jede weitere Stelle 16,00 €')
+        && str_contains($seite, 'Jährlich zahlen</label>'), 'Rechner nicht mit dem Tarif des Lizenzservers');
     $felder = ['aktion' => 'abo-start', 'voll' => '2', 'dreiviertel' => '1', 'halb' => '1', 'weiterbildung' => '1', 'zahlweise' => 'jahr', 'code' => ' abcd2345 '];
     check(str_contains($b->post('/verwaltung/lizenz', $felder)->body, 'bestätigen Sie') && !is_file($env->dir . '/anfragen/lizenz.json'), 'Abschluss ohne Bestätigung der Stellen');
     check(str_contains($b->post('/verwaltung/lizenz', ['weiterbildung' => '3', 'voll' => '0', 'dreiviertel' => '0', 'halb' => '0', 'bestaetigt' => '1'] + $felder)->body, 'mindestens eine Ärztin'), 'nur Weiterbildung angenommen');

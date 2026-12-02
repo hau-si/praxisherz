@@ -20,6 +20,33 @@ final class KienzleModul {
         $this->server = $server ?: $_SERVER;
     }
 
+    /**
+     * Gemeinsames Symbol der Basis als SVG (core_api 3, Basis ab 0.22.0-beta.114), z. B. KienzleModul::symbol('loeschen').
+     * Namen und Übersicht: core/php/Symbole.php und docs/MODUL-GESTALTUNG.md. Module führen keine eigenen Symboltabellen.
+     */
+    public static function symbol(string $name, string $klasse = 'ico'): string {
+        if (!class_exists('Kienzle\\Core\\Symbole', false)) require_once dirname(__DIR__) . '/Symbole.php';
+        return \Kienzle\Core\Symbole::svg($name, $klasse);
+    }
+
+    /** Einheitliche Marke „T2med“ mit rotem Herz für Patienten, die per FHIR aus T2med übergeben wurden (in allen Modulen gleich). */
+    public static function t2medMarke(string $titel = 'Patient aus T2med übergeben'): string {
+        if (!class_exists('Kienzle\\Core\\Symbole', false)) require_once dirname(__DIR__) . '/Symbole.php';
+        return \Kienzle\Core\Symbole::t2medMarke($titel);
+    }
+
+    /** Einheitlicher Leerzustand einer Liste: Symbol, ein Satz, auf Wunsch ein Knopf (fertiges HTML; core_api 3). */
+    public static function leer(string $symbol, string $text, string $knopf = ''): string {
+        require_once dirname(__DIR__) . '/Symbole.php';
+        return \Kienzle\Core\Symbole::leer($symbol, $text, $knopf);
+    }
+
+    /** Hilfe an Ort und Stelle: runder „?“-Knopf, der Text erscheint beim Klick direkt darunter (core_api 3). */
+    public static function hilfe(string $text): string {
+        require_once dirname(__DIR__) . '/Symbole.php';
+        return \Kienzle\Core\Symbole::hilfe($text);
+    }
+
     /** Angemeldeter Benutzer (von der Basis über nginx weitergereicht; nie aus Kopfzeilen des Browsers). */
     public function benutzer(): string { return (string)($this->server['KIENZLE_BENUTZER'] ?? ''); }
     public function name(): string { return rawurldecode((string)($this->server['KIENZLE_NAME'] ?? '')); }
@@ -45,7 +72,8 @@ final class KienzleModul {
         $hin = [];
         foreach (is_array($d['hinweise'] ?? null) ? $d['hinweise'] : [] as $p) if (is_string($p) && isset($apps[$p])) $hin[] = $p;
         $sitzung = is_array($d) && is_int($d['sitzung'] ?? null) ? max(0, min(31536000, $d['sitzung'])) : 0;
-        return ['apps' => $apps, 'ids' => $ids, 'todo' => $todo, 'hinweise' => $hin, 'sitzung' => $sitzung, 'ton' => is_array($d) && ($d['ton'] ?? false) === true, 'zaehler' => $z, 'offen' => $offen, 'admin' => is_array($d) && ($d['admin'] ?? false) === true, 'login' => is_array($d) && is_string($d['login'] ?? null) ? $d['login'] : $this->benutzer()];
+        $basis = array_values(array_filter(is_array($d['basis'] ?? null) ? $d['basis'] : [], static fn($r) => is_string($r) && preg_match('/^[a-z]{1,20}$/D', $r)));
+        return ['basis' => $basis, 'apps' => $apps, 'ids' => $ids, 'todo' => $todo, 'hinweise' => $hin, 'sitzung' => $sitzung, 'ton' => is_array($d) && ($d['ton'] ?? false) === true, 'zaehler' => $z, 'offen' => $offen, 'admin' => is_array($d) && ($d['admin'] ?? false) === true, 'login' => is_array($d) && is_string($d['login'] ?? null) ? $d['login'] : $this->benutzer()];
     }
 
     /**
@@ -71,11 +99,12 @@ final class KienzleModul {
     public function rahmen(string $titel, string $inhalt, array $extra = []): string {
         $file = dirname(__DIR__) . '/View.php';
         if (!is_file($file)) return $inhalt;
+        require_once dirname(__DIR__) . '/Symbole.php';   // die Symbole des Rahmens (View::icon) stehen in der gemeinsamen Tabelle
         require_once $file;
         $m = $this->menue();
         $nav = ['apps' => $m['apps'], 'appmeta' => array_map(fn($id) => ['id' => $id, 'todo' => false], $m['ids']), 'settings' => [], 'login' => $m['login'], 'admin' => $m['admin'],
             'csrf' => '', 'sitzung' => $m['sitzung'], 'ton' => $m['ton'], 'updates' => $m['zaehler']['updates'], 'module' => $m['zaehler']['module'], 'sicherung' => $m['zaehler']['sicherung'], 'einrichtung' => $m['zaehler']['einrichtung'],
-            'offenLogo' => $m['admin'] && $m['zaehler']['einrichtung'] > 0, 'offen' => $m['offen'],
+            'offenLogo' => $m['admin'] && $m['zaehler']['einrichtung'] > 0, 'offen' => $m['offen'], 'basis' => $m['basis'],
             'pfad' => (string)parse_url((string)($this->server['REQUEST_URI'] ?? '/'), PHP_URL_PATH)];
         foreach ($nav['appmeta'] as $href => $meta) $nav['appmeta'][$href] = ['todo' => count(array_keys($m['todo'], $href, true)), 'hinweise' => in_array($href, $m['hinweise'], true)] + $meta;
         return \Kienzle\Core\View::page($titel, $inhalt, $nav, $this->praxis()['name'], null, $extra);
@@ -112,7 +141,7 @@ final class KienzleModul {
     public function druckerRollen(): array {
         $d = json_decode(rawurldecode((string)($this->server['KIENZLE_DRUCKER'] ?? '')), true);
         $out = [];
-        foreach (['buero', 'bon'] as $k) $out[$k] = is_array($d) && is_string($d[$k] ?? null) && preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/D', $d[$k]) ? $d[$k] : '';
+        foreach (['buero', 'bon', 'etikett'] as $k) $out[$k] = is_array($d) && is_string($d[$k] ?? null) && preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/D', $d[$k]) ? $d[$k] : '';
         return $out;
     }
 
@@ -120,6 +149,29 @@ final class KienzleModul {
     public function bonBreite(): int {
         $d = json_decode(rawurldecode((string)($this->server['KIENZLE_DRUCKER'] ?? '')), true);
         return is_array($d) && ($d['bonbreite'] ?? null) === 80 ? 80 : 58;
+    }
+
+    /** Etikettengrößen, die die Basis kennt (Praxis → Drucker → „Wofür welcher Drucker?“), Breite × Höhe in mm. */
+    public const ETIKETTEN = ['50x25' => [50, 25], '38x25' => [38, 25], '57x32' => [57, 32], '62x29' => [62, 29], '76x51' => [76, 51], '100x50' => [100, 50], '102x76' => [102, 76], '102x152' => [102, 152]];
+
+    /** Eingestellte Etikettengröße und Auflösung des Etikettendruckers: ['breite' => mm, 'hoehe' => mm, 'dpi' => 203|300, 'name' => '50x25']. */
+    public function etikett(): array {
+        $d = json_decode(rawurldecode((string)($this->server['KIENZLE_DRUCKER'] ?? '')), true);
+        $e = is_array($d) && is_array($d['etikettformat'] ?? null) ? $d['etikettformat'] : [];
+        $name = is_string($e['groesse'] ?? null) && isset(self::ETIKETTEN[$e['groesse']]) ? $e['groesse'] : '50x25';
+        return ['breite' => self::ETIKETTEN[$name][0], 'hoehe' => self::ETIKETTEN[$name][1], 'dpi' => ($e['dpi'] ?? null) === 300 ? 300 : 203, 'name' => $name];
+    }
+
+    /**
+     * Etiketten auf den zugeordneten Etikettendrucker (Zebra, ZPL) drucken, passend zur eingestellten Größe. Je Etikett:
+     * ['titel' => fett, 'zeilen' => [klein, …], 'qr' => Adresse für den QR-Code (links) oder '']. Liefert die Auftragsnummer.
+     */
+    public function etikettenDrucken(array $etiketten, string $auftrag = 'Etiketten'): string {
+        $queue = $this->druckerRollen()['etikett'];
+        if ($queue === '') throw new RuntimeException('Kein Etikettendrucker zugeordnet: Praxis → Drucker → „Wofür welcher Drucker?“.');
+        if (!$etiketten) throw new InvalidArgumentException('Keine Etiketten ausgewählt.');
+        if (count($etiketten) > 500) throw new InvalidArgumentException('Höchstens 500 Etiketten auf einmal.');
+        return $this->drucken($queue, KienzleEtikett::zpl($etiketten, $this->etikett()), $auftrag, ['raw']);
     }
 
     public function csrf(): string { return (string)($this->server['KIENZLE_CSRF'] ?? ''); }
@@ -202,10 +254,33 @@ final class KienzleModul {
         $n = $this->verbindung('nachrichten');
         if (!$n || !preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job)) return ['stand' => 'unbekannt', 'meldung' => ''];
         $dir = (string)$n['ausgang'];
-        if (is_file("$dir/$job.json")) return ['stand' => 'wartet', 'meldung' => 'Wird verschickt …'];
+        clearstatcache();
+        // Der Dienst arbeitet alle 20 Sekunden; liegt ein Auftrag länger, ist der Versand gescheitert und wird bis zu 30 Minuten wiederholt.
+        if (is_file("$dir/$job.json")) return ['stand' => 'wartet', 'meldung' => (int)@filemtime("$dir/$job.json") < time() - 120
+            ? 'Noch nicht verschickt – der Versand klappt gerade nicht und wird bis zu 30 Minuten wiederholt (Grund unter Einrichtung → Verbindungen).' : 'Wird verschickt …'];
         $e = json_decode((string)@file_get_contents("$dir/$job.ergebnis"), true);
         return is_array($e) && in_array($e['stand'] ?? '', ['gesendet', 'fehler'], true) ? ['stand' => $e['stand'], 'meldung' => (string)($e['meldung'] ?? '')]
             : ['stand' => 'unbekannt', 'meldung' => ''];
+    }
+
+    /**
+     * Letzte Benachrichtigung eines Zwecks merken (z. B. „E-Mail bei Faxeingang“), damit das Modul anzeigen kann, ob sie
+     * rausging: $datei liegt im Datenordner des Moduls; $job aus smsSenden/mailSenden oder $fehler, wenn schon das Ablegen
+     * scheiterte (z. B. E-Mail nicht eingerichtet). Keine Empfänger, keine Inhalte.
+     */
+    public function nachrichtMerken(string $datei, string $job = '', string $fehler = ''): void {
+        $d = ['job' => preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job) ? $job : '', 'fehler' => mb_substr($fehler, 0, 300), 'zeit' => time()];
+        $tmp = $datei . '.neu';
+        if (@file_put_contents($tmp, (string)json_encode($d, JSON_UNESCAPED_UNICODE)) !== false) { @chmod($tmp, 0600); @rename($tmp, $datei); }
+    }
+
+    /** Stand der gemerkten Benachrichtigung: ['stand' => gesendet|wartet|fehler|unbekannt, 'meldung', 'zeit'] oder null (noch keine). */
+    public function nachrichtGemerkt(string $datei): ?array {
+        $d = json_decode((string)@file_get_contents($datei), true);
+        if (!is_array($d)) return null;
+        $zeit = (int)($d['zeit'] ?? 0);
+        if ((string)($d['fehler'] ?? '') !== '') return ['stand' => 'fehler', 'meldung' => (string)$d['fehler'], 'zeit' => $zeit];
+        return $this->nachricht((string)($d['job'] ?? '')) + ['zeit' => $zeit];
     }
 
     /**
@@ -297,5 +372,91 @@ final class KienzleModul {
         $out = (string)stream_get_contents($pipes[1]); $err = (string)stream_get_contents($pipes[2]);
         fclose($pipes[1]); fclose($pipes[2]);
         return ['code' => proc_close($p), 'output' => $out, 'stderr' => $err];
+    }
+}
+
+
+/**
+ * Etiketten in ZPL (Zebra) in der eingestellten Größe: QR-Code links (sofern angegeben und Platz ist), rechts Titel fett und kleine Zeilen.
+ * Schriftgrößen richten sich nach der Etikettenhöhe; Text wird umbrochen (^FB) und abgeschnitten, nie über den Rand gedruckt.
+ */
+final class KienzleEtikett {
+    /** Datenkapazität (Byte-Modus, Fehlerkorrektur M) je QR-Version 1–10. */
+    private const QR_M = [14, 26, 42, 62, 84, 106, 122, 152, 180, 213];
+
+    public static function zpl(array $etiketten, array $groesse): string {
+        $mm = $groesse['dpi'] === 300 ? 12 : 8;      // Punkte je mm
+        $w = $groesse['breite'] * $mm; $h = $groesse['hoehe'] * $mm;
+        $rand = 2 * $mm;
+        $o = '';
+        foreach ($etiketten as $e) {
+            $titel = self::text((string)($e['titel'] ?? ''));
+            $zeilen = array_values(array_filter(array_map(static fn($z) => self::text((string)$z), (array)($e['zeilen'] ?? [])), static fn($z) => $z !== ''));
+            $qr = (string)($e['qr'] ?? '');
+            $o .= '^XA^CI28^PW' . $w . '^LL' . $h . '^LH0,0';
+            $x = $rand;
+            if ($qr !== '' && strlen($qr) <= 213) {
+                $version = 1;
+                while (self::QR_M[$version - 1] < strlen($qr)) $version++;
+                $module = 17 + 4 * $version;
+                $platz = min($h - 2 * $rand + 2 * $mm, intdiv($w * 2, 5));   // höchstens 40 % der Breite, damit der Text Platz hat       // ^BQ hat oben etwa 10 Punkte Vorlauf; Ruhezone nur innen
+                $vergr = max(1, min(10, intdiv($platz, $module)));
+                $seite = $module * $vergr;
+                $o .= '^FO' . $rand . ',' . max(0, intdiv($h - $seite, 2) - 10) . '^BQN,2,' . $vergr . '^FDMA,' . str_replace(['^', '~'], '', $qr) . '^FS';
+                $x = $rand + $seite + 2 * $mm;
+            }
+            $bw = max(10 * $mm, $w - $x - $rand);
+            $groesseTitel = max(3 * $mm, min(5 * $mm, intdiv($h, 7)));
+            $groesseZeile = max(2 * $mm + intdiv($mm, 2), intdiv($groesseTitel * 2, 3));
+            $y = $rand;
+            $titelZeilen = max(1, min(count($zeilen) >= 2 ? 2 : 3, intdiv($h - 2 * $rand - count($zeilen) * ($groesseZeile + 2), $groesseTitel)));
+            // Selbst umbrechen und kürzen: Der Zebra druckt Text, der nicht in den Block passt, über die letzte Zeile (unlesbar).
+            foreach (self::umbrechen($titel, self::zeichen($bw, $groesseTitel), $titelZeilen) as $t) {
+                $o .= '^FO' . $x . ',' . $y . '^A0N,' . $groesseTitel . ',' . $groesseTitel . '^FD' . $t . '^FS';
+                $y += $groesseTitel;
+            }
+            if ($titel !== '') $y += intdiv($mm, 2);
+            foreach ($zeilen as $z) {
+                if ($y + $groesseZeile > $h - $rand + $mm) break;
+                $o .= '^FO' . $x . ',' . $y . '^A0N,' . $groesseZeile . ',' . $groesseZeile . '^FD' . self::umbrechen($z, self::zeichen($bw, $groesseZeile), 1)[0] . '^FS';
+                $y += $groesseZeile + 2;
+            }
+            $o .= '^PQ1^XZ' . "\n";
+        }
+        return $o;
+    }
+
+    /** Zeichen je Zeile für Schrift 0 in dieser Höhe (vorsichtig geschätzt: Zeichen im Mittel etwa 0,55 × Höhe breit). */
+    private static function zeichen(int $breite, int $hoehe): int { return max(4, intdiv($breite * 20, max(1, $hoehe * 11))); }
+
+    /** Text in höchstens $max Zeilen zu je $zeichen Zeichen umbrechen; was nicht passt, endet mit „…“. @return list<string> */
+    public static function umbrechen(string $text, int $zeichen, int $max): array {
+        if ($text === '') return [];
+        $zeilen = [''];
+        foreach (preg_split('/ +/u', $text) as $wort) {
+            while (mb_strlen($wort) > $zeichen) {                 // überlange Wörter hart trennen
+                $rest = $zeichen - mb_strlen($zeilen[count($zeilen) - 1]) - ($zeilen[count($zeilen) - 1] === '' ? 0 : 1);
+                if ($rest < 3) { $zeilen[] = ''; continue; }
+                $zeilen[count($zeilen) - 1] .= ($zeilen[count($zeilen) - 1] === '' ? '' : ' ') . mb_substr($wort, 0, $rest - 1) . '-';
+                $wort = mb_substr($wort, $rest - 1);
+                $zeilen[] = '';
+            }
+            $akt = $zeilen[count($zeilen) - 1];
+            if ($akt === '') $zeilen[count($zeilen) - 1] = $wort;
+            elseif (mb_strlen($akt) + 1 + mb_strlen($wort) <= $zeichen) $zeilen[count($zeilen) - 1] .= ' ' . $wort;
+            else $zeilen[] = $wort;
+        }
+        $zeilen = array_values(array_filter($zeilen, static fn($z) => $z !== ''));
+        if (count($zeilen) > $max) {
+            $zeilen = array_slice($zeilen, 0, $max);
+            $letzte = $zeilen[$max - 1];
+            $zeilen[$max - 1] = mb_substr($letzte, 0, max(1, min(mb_strlen($letzte), $zeichen - 1))) . '…';
+        }
+        return $zeilen;
+    }
+
+    /** Steuerzeichen von ZPL (^ und ~) und Zeilenumbrüche entfernen, Länge begrenzen. */
+    private static function text(string $t): string {
+        return mb_substr(trim((string)preg_replace('/[\s\x00-\x1f\x7f^~]+/u', ' ', $t)), 0, 120);
     }
 }

@@ -15,7 +15,7 @@ Version 0.1.0-beta.46 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
 
 - **Anlage:** Leitungen der Anbieter, Telefone der Praxis (automatische Einrichtung für Snom-Telefone über die MAC-Adresse), Warteschlange, Rufgruppen,
   Kanalgrenze. Stellt auch die Faxleitung für das Modul Fax bereit.
-- **Sprachmenü:** Ansagen per Sprachausgabe auf dem Server (wahlweise nachladbar), Wartemusik, Zeiten und Vertretung aus Praxis → Öffnungszeiten.
+- **Sprachmenü:** Ansagen per Sprachausgabe auf dem Server (wahlweise nachladbar), Wartemusik, Zeiten und Vertretung aus Praxis → Öffnungszeiten (auch stundenweise Schließungen: Ansage nur in diesen Stunden).
 - **Anliegen (Startseite):** Anrufer sprechen ihr Anliegen auf; die Spracherkennung auf dem Server macht daraus ein Anliegen (Name, Geburtsdatum,
   Rückrufnummer, Anliegen). Links die Liste (Reiter Neu, In Bearbeitung, Rücksprache, Erledigt, Papierkorb; Suche, Arten), rechts das gewählte Anliegen:
   Zurückrufen, Erledigt, Übernehmen, Dringend, Kommentare, SMS an den Anrufer, Tonaufnahme 14 Tage anhören. Oben eine Leiste mit dem Zustand der Anlage,
@@ -38,8 +38,8 @@ Version 0.1.0-beta.46 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
 ## Einrichten
 
 1. Unter Betrieb → Module „Telefon“ installieren.
-2. Telefon → Einstellungen → Leitungen und Telefone: Leitung eintragen, Telefone anlegen, Rufnummern zuordnen.
-3. Optional: Sprachmenü, Ansagen, Wartemusik und Spracherkennung einschalten.
+2. Telefon → Einstellungen: links die Bereiche Leitungen, Rufnummern und Telefone (Rotes steht zuerst): Leitung eintragen, Rufnummern zuordnen, Telefone anlegen.
+3. Optional: unter „Sprachmenü und Stimme“ das Sprachmenü einschalten; der Bereich „Sprachablauf“ zeigt den Weg eines Anrufs als Kette von Bausteinen (Zeiten, Ansagen, Tasten, Wartemusik), „Aufnahme“ die Spracherkennung.
 
 ## Rechte
 
@@ -55,6 +55,10 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 - **Zeiten, Ansagetexte und Menütasten des Sprachmenüs ändern** (`sprachmenue`)
 - **Patienten im T2med-Telefonverzeichnis suchen und Akte in T2med öffnen** (`patienten`)
 - **Anrufstatistik sehen (ohne Nummern und Namen)** (`statistik`)
+
+## Hot Desking
+
+Unter „Anrufe“ lässt sich jedem Arbeitsplatz ein Telefon zuordnen. Wer sich dort anmeldet, wählt von selbst mit diesem Telefon; den Arbeitsplatz wählt jede Person einmal unter „Mein Konto“.
 
 ## Stand
 

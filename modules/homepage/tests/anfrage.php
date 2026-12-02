@@ -82,12 +82,23 @@ $ue = Anfragen::pruefen(['art' => 'ueberweisung', 'vorname' => 'Erika', 'nachnam
 check($ue['typ'] === 'ueb_req' && $ue['payload']['grund'] === "Kontrolle\nnach Katheter" && $ue['payload']['abgabe'] === 'Per Post', 'Überweisung');
 check(Anfragen::pruefen(['art' => 'sonstiges', 'vorname' => 'Jürgen', 'nachname' => "O'Neill-Groß", 'geburtsdatum' => '1950-12-31', 'telefon' => '0123/45678', 'einwilligung' => true,
     'nachricht' => 'Bitte AU in Kopie.'], $t)['payload']['anliegen'] === 'Bitte AU in Kopie.', 'Sonstiges, Namen mit Umlaut und Apostroph');
+// Verworfen wird nur, was sicher kein Anliegen ist (Einwilligung fehlt, unbekannte Art, Spam-Links) ...
 foreach ([
-    'ohne Einwilligung' => ['einwilligung' => false], 'Name mit Ziffern' => ['vorname' => 'M4x'], 'Geburtsdatum in der Zukunft' => ['geburtsdatum' => '2099-01-01'],
-    'Geburtsdatum ungültig' => ['geburtsdatum' => '1960-02-30'], 'Telefon' => ['telefon' => 'abc'], 'ohne Medikament' => ['medikamente' => [['name' => '']]],
-    'zu viele Medikamente' => ['medikamente' => array_fill(0, 11, ['name' => 'A'])], 'Abgabe' => ['abgabe' => 'post'], 'Art' => ['art' => 'termin'],
+    'ohne Einwilligung' => ['einwilligung' => false], 'Art' => ['art' => 'termin'],
     'Spam-Links' => ['medikamente' => [['name' => 'http://a.example.org http://b.example.org www.c.example.org']]],
 ] as $was => $aenderung) wirft(fn() => Anfragen::pruefen(array_replace($rezept, $aenderung), $t), 'abgelehnt: ' . $was);
+// ... fehlerhafte Angaben kommen mit Hinweis „Bitte prüfen“ im Telefon an (Wunsch des Nutzers: keine Anfrage von Patienten geht verloren).
+foreach ([
+    'Name mit Ziffern' => [['vorname' => 'M4x'], 'Vorname enthält ungewöhnliche Zeichen'], 'Geburtsdatum in der Zukunft' => [['geburtsdatum' => '2099-01-01'], 'Geburtsdatum ungültig'],
+    'Geburtsdatum ungültig' => [['geburtsdatum' => '1960-02-30'], 'Geburtsdatum ungültig'], 'Telefon' => [['telefon' => 'abc'], 'Telefonnummer ungültig'],
+    'ohne Medikament' => [['medikamente' => [['name' => '']]], 'kein Medikament angegeben'], 'zu viele Medikamente' => [['medikamente' => array_fill(0, 11, ['name' => 'A'])], 'mehr als 10 Medikamente'],
+    'Abgabe' => [['abgabe' => 'post'], 'Abgabe nicht gewählt'], 'Nachname fehlt' => [['nachname' => ''], 'Nachname fehlt'],
+] as $was => [$aenderung, $text]) {
+    $mit = Anfragen::pruefen(array_replace($rezept, $aenderung), $t)['payload'];
+    check(str_starts_with((string)($mit['pruefen'] ?? ''), 'Bitte prüfen: ') && str_contains($mit['pruefen'], $text), 'mit Hinweis statt verworfen: ' . $was . ' → ' . json_encode($mit['pruefen'] ?? null, JSON_UNESCAPED_UNICODE));
+}
+check(!isset(Anfragen::pruefen($rezept, $t)['payload']['pruefen']), 'gute Anfrage ohne Hinweis');
+check(Anfragen::pruefen(array_replace($rezept, ['geburtsdatum' => '<b>1960']), $t)['payload']['geburtsdatum'] === '1960', 'ungültiges Geburtsdatum nur mit Ziffern übernommen');
 
 // ---- Plugin: Einstellungen, Ticket, Rechenaufgabe, Spamschutz ----
 check(praxisherz_anfrage_bereinigen(['schluessel' => $fh['schluessel'], 'arten' => ['sonstiges', 'termin'], 'knopf' => true]) === ['schluessel' => $fh['schluessel'], 'arten' => ['sonstiges'], 'knopf' => true], 'Plugin übernimmt Einstellungen');
@@ -196,6 +207,9 @@ $opt['praxisherz_anfragen'] = ['00112233445566778899aabbccddeeff' => ['zeit' => 
 file_put_contents($optionen, json_encode($opt));
 $s = Anfragen::abholen($k);
 check($s['ok'] && $s['neu'] === 0 && $s['verworfen'] === 1 && json_decode((string)file_get_contents($optionen), true)['praxisherz_anfragen'] === [], 'unlesbare Anfrage verworfen: ' . json_encode($s));
+check(count(Anfragen::verworfen()) === 1 && Anfragen::verworfen()[0]['grund'] === 'nicht lesbar oder beschädigt', 'Grund des Verwerfens gemerkt (ohne Inhalt)');
+$karte = (new ReflectionMethod(KienzleHomepage\Ansicht::class, 'anfrageKarte'))->invoke(null);
+check(str_contains($karte, 'Verworfen in den letzten 30 Tagen: <b>1</b> (1× nicht lesbar oder beschädigt') && str_contains($karte, 'Bitte prüfen'), 'Einrichtung zeigt Verworfene');
 // Abholen ohne gültige Unterschrift lehnt WordPress ab
 [$code] = $http('POST', '/anfragen', ['zeit' => time(), 'quittung' => []]);
 check($code === 403, 'Abholen nur mit Unterschrift');

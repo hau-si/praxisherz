@@ -101,8 +101,10 @@ textarea { min-height: 80px; resize: vertical; }
 input[type=number], input[type=time] { max-width: 12rem; }
 label.check { display: flex; gap: 10px; align-items: center; font-weight: 500; margin: 8px 0; }
 label.check input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--teal); }
+.sprach-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0 14px; }
+.sprach-raster label.check { margin: 4px 0; }
 fieldset { border: 1px solid var(--line); border-radius: 12px; margin: 12px 0; padding: 12px 16px; }
-input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid #a3d0c2; outline-offset: 2px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 3px solid #2f8f7a; outline-offset: 2px; }
 
 /* Knöpfe: links ausgerichtet, nebeneinander mit Abstand */
 button, a.button { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; padding: 9px 16px; border: 0; border-radius: 9px;
@@ -122,12 +124,16 @@ button.link { background: none; color: var(--teal); padding: 0; min-height: 0; f
 
 /* Meldungen */
 .error { color: var(--error); }
-p.error, div.error { background: #fff3ed; border: 1px solid #f3d8cc; padding: 12px 14px; border-radius: 10px; font-weight: 500; }
-.notice, p.notice { background: #e5f3ed; color: var(--ok); padding: 12px 14px; border-radius: 10px; }
+/* Ein Meldungs-Bauteil für Basis und Module (Paket 2): grün = erledigt, rot = Fehler. Module nutzen p.notice/p.error; die älteren Namen .ok/.fehler in den Modulrahmen sehen gleich aus. */
+p.notice, .notice, .fx p.ok, .us p.ok, .tf p.ok, .tz p.ok, .fx div.ok, .us div.ok, .tf div.ok, .tz div.ok { background: #e5f3ed; color: #16503f; border: 1px solid #bfe0d2; padding: 11px 14px; border-radius: 10px; font-weight: 500; }
+p.error, div.error, .fx p.fehler, .us p.fehler, .tf p.fehler, .tz p.fehler, .fx div.fehler, .us div.fehler, .tf div.fehler, .tz div.fehler { background: #fbeeea; color: #7a2f20; border: 1px solid #e7b9ad; padding: 11px 14px; border-radius: 10px; font-weight: 500; }
 .box.notice { border-color: #c7e3d7; }
 p.ok, .ok { color: var(--ok); }
 .muted, small { color: var(--muted); }
-.badge { display: inline-block; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: #c2410c; color: #fff; font-size: 11px; font-weight: 700; line-height: 19px; text-align: center; }
+/* Ein Zähler-Stil für alle (Basis und Module): rot = jetzt handeln, .leise/.grau = nur zur Kenntnis. */
+.badge, .zaehler { display: inline-block; min-width: 19px; height: 19px; padding: 0 6px; border-radius: 10px; background: #c0392b; color: #fff; font-size: 11px; font-weight: 700; line-height: 19px; text-align: center; vertical-align: middle; }
+.zaehler { margin-left: 6px; }
+.zaehler.leise, .zaehler.grau { background: #e6efec; color: #315f53; }
 .tag { font-size: 11px; font-weight: 700; letter-spacing: .5px; padding: 3px 8px; border-radius: 7px; background: var(--soft); color: #315f53; }
 .tag.warn { background: #fff0ca; color: #886100; }
 
@@ -531,6 +537,10 @@ main.modul { max-width: 1400px; }
 .zt-leg i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 5px; }
 .zt-leg i.u { background: #fbe9e4; } .zt-leg i.f { background: #fff0ca; } .zt-leg i.s { background: #e6eefb; }
 .tag.zt-zu { background: #fbe9e4; color: #993d2b; } .tag.zt-sonder { background: #e6eefb; color: #1d4f91; }
+.tabelle-scroll { overflow-x: auto; position: relative; }
+nav.zt-unter { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+nav.zt-unter a { border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 14px; color: #315f53; text-decoration: none; background: #fff; }
+nav.zt-unter a.on { background: #e3f1ee; border-color: #12695d; font-weight: 600; }
 ul.zt-liste { list-style: none; margin: 0; padding: 0; }
 ul.zt-liste li { padding: 8px 0; border-bottom: 1px solid #edf0ee; font-size: 14px; }
 ul.zt-liste li:last-child { border-bottom: 0; }
@@ -562,7 +572,6 @@ main > .seitenkopf .start-tools { display: flex; gap: 8px; align-items: center; 
 main > .seitenkopf .start-tools form.inline { margin: 0; }
 .button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
 .button.mit-icon .ico { width: 18px; height: 18px; }
-.zaehler { display: inline-block; min-width: 18px; padding: 0 6px; border-radius: 9px; background: #c0392b; color: #fff; font-size: 12px; text-align: center; }
 button.dreh, form.inline > button.dreh { width: 42px; height: 42px; min-height: 0; padding: 0; display: inline-grid; place-items: center; border-radius: 50%; background: #fff; border: 1px solid var(--line); color: #315f53; }
 button.dreh:hover { background: #e0efe8; }
 button.dreh .ico { width: 20px; height: 20px; }
@@ -634,7 +643,9 @@ button.ib, a.ib, .ib { width: 34px; height: 34px; min-height: 0; padding: 0; dis
 .ib[disabled] { opacity: .45; cursor: default; }
 .loeschen-frage { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 12px; border-radius: 999px; background: #fbeeea; color: #993d2b; font-weight: 700; font-size: 13px; white-space: nowrap; }
 .loeschen-frage .ib { width: 28px; height: 28px; } .loeschen-frage .ib svg { width: 15px; height: 15px; }
-[data-loeschen][hidden] { display: none !important; }
+[data-loeschen][hidden], [data-frage][hidden], form[data-frage] button[hidden] { display: none !important; }
+.loeschen-frage.frage { background: #eef3f1; color: var(--ink, #1d2b27); white-space: normal; border-radius: 12px; max-width: 520px; text-align: left; font-weight: 600; }
+.loeschen-frage.frage .ib { flex: none; }
 /* Regelmäßige Zeiten (Entwurf A): Hinweis beim Umschreiben, „Kopieren“ je Tag */
 table.zt-woche td { vertical-align: top; }
 table.zt-woche th[scope=row] { padding-top: 15px; }
@@ -775,7 +786,7 @@ form.inline > button.ib.klein { width: 28px; height: 28px; }
 .ib.haupt, form.inline > button.ib.haupt, .vg-aktionen form > button.ib.haupt { background: var(--teal); border-color: var(--teal); color: #fff; }
 /* Zähler der Module in der Seitenleiste (core.js, aus den Hinweisen der Module): rot bei Überfälligem, sonst gedeckt. */
 nav.menu .menu-app a .badge { margin-left: auto; }
-.badge.leise { background: #8a6100; }
+.badge.leise { background: #e6efec; color: #315f53; }
 /* Benutzer wechseln (Entwurf A, 28.11.2026): Knopf unten in der Seitenleiste, Kacheln auf der Anmeldeseite, Leiste vor der Abmeldung. */
 .side-foot a.wechsel { display: flex; justify-content: center; margin: 8px 0 14px; font-size: 14px; }
 .side-foot a.wechsel .ico { width: 18px; height: 18px; }
@@ -824,3 +835,49 @@ a.th-mehr { display: inline-block; margin: 6px 0 10px; font-size: 13px; }
 .abo-weiter { border-color: #2f8f72; }
 @media (max-width: 760px) { .abo-kacheln { grid-template-columns: 1fr; } }
 #abo .tag { white-space: nowrap; }
+/* Öffnungszeiten → Aushang: Platzhalter-Knöpfe */
+.zt-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+.zt-grid textarea[data-platzhalter-ziel] { width: 100%; font: inherit; }
+
+/* Gemeinsame Symbole (core/php/Symbole.php): Linienzeichnung in Textfarbe; .ico auch für <svg><use href="/assets/symbole.svg#name"> aus Skripten. */
+svg.ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Marke „T2med“ mit rotem Herz: Patient wurde per FHIR aus T2med übergeben – in allen Modulen gleich. */
+.tag.t2med { display: inline-flex; align-items: center; gap: 5px; background: #fdecea; color: #a12a1e; border: 1px solid #f3c9c3; font-weight: 700; white-space: nowrap; }
+.tag.t2med svg { width: 13px; height: 13px; color: #d5281b; stroke: #d5281b; }
+/* Ladezustand: Knopf arbeitet (core.js setzt aria-busy nach dem Absenden; Module für eigene Abfragen genauso). */
+button[aria-busy="true"], .button[aria-busy="true"], input[type="submit"][aria-busy="true"] { position: relative; opacity: .75; cursor: progress; }
+button[aria-busy="true"]::after, .button[aria-busy="true"]::after { content: ""; display: inline-block; width: 12px; height: 12px; margin-left: 8px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: ph-dreh .7s linear infinite; }
+.ib[aria-busy="true"]::after { position: absolute; margin: 0; inset: auto; width: 20px; height: 20px; opacity: .6; }
+@keyframes ph-dreh { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { button[aria-busy="true"]::after, .button[aria-busy="true"]::after { animation-duration: 2s; } }
+/* Hilfe an Ort und Stelle (Entwurf A): „?“-Knopf neben Überschrift oder Beschriftung, Erklärung klappt darunter auf. */
+.hilfe-knopf { display: inline-grid; place-items: center; width: 24px; height: 24px; min-height: 0; margin: 0 0 0 6px; padding: 0; border: 0; border-radius: 50%; background: var(--soft); color: var(--teal); vertical-align: middle; cursor: pointer; }
+.hilfe-knopf:hover, .hilfe-knopf[aria-expanded="true"] { background: var(--teal); color: #fff; filter: none; }
+.hilfe-knopf svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hilfe-blase { margin: 6px 0 12px; padding: 10px 13px; border-radius: 10px; background: #203c43; color: #fff; font-size: 13.5px; font-weight: 400; line-height: 1.45; max-width: 620px; text-transform: none; letter-spacing: 0; }
+/* Einstellungen der Module einheitlich (Entwurf C): Bereiche links mit Zustandspunkt, Inhalt rechts (core.js baut es aus [data-einst] > details.fold). */
+.einst-an { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 18px; align-items: start; }
+.einst-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 12px; padding: 8px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.einst-nav button, .einst-nav a { display: flex; align-items: center; gap: 9px; min-height: 0; padding: 9px 10px; border: 0; border-radius: 9px; background: transparent; color: inherit; font-weight: 600; font-size: 14px; text-align: left; }
+.einst-nav button:hover, .einst-nav a:hover { background: #f1f6f4; filter: none; }
+.einst-nav button.an, .einst-nav a.an { background: var(--soft); color: var(--teal); }
+.einst-nav a { text-decoration: none; }
+/* Vom Server gebaute Leiste (Bereiche auf mehreren Seiten, z. B. Telefon): Zwischenüberschriften und grauer Punkt für „ausgeschaltet“. */
+.einst-gruppe { padding: 10px 10px 2px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.einst-gruppe:first-child { padding-top: 2px; }
+.einst-pkt.grau { background: #b7c4c0; }
+.einst-pkt { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #3a9a6b; }
+.einst-pkt.gelb { background: #d9a441; } .einst-pkt.rot { background: #c0392b; }
+.einst-inhalt > details.fold[hidden], .einst-inhalt > section.card[hidden] { display: none; }
+.einst-inhalt > details.fold > summary { pointer-events: none; list-style: none; }
+.einst-inhalt > details.fold > summary::-webkit-details-marker { display: none; }
+.einst-inhalt > details.fold > summary::before, .einst-inhalt > details.fold > summary::after { display: none !important; }
+@media (max-width: 760px) {
+  .einst-an { display: block; }
+  .einst-nav { position: static; flex-direction: row; overflow-x: auto; margin-bottom: 12px; scrollbar-width: none; }
+  .einst-nav button, .einst-nav a, .einst-gruppe { flex: none; white-space: nowrap; }
+  .einst-gruppe { align-self: center; padding: 0 4px 0 10px; }
+}
+/* Einheitlicher Leerzustand (Paket 3): ein ruhiger Kasten mit Satz, auf Wunsch Symbol und Knopf (KienzleModul::leer). */
+p.leerstand { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 10px 0; padding: 18px 16px; border: 1px dashed #cfd8d4; border-radius: 12px; background: #fafcfb; text-align: center; }
+p.leerstand svg.ico { width: 22px; height: 22px; color: #8aa39b; }

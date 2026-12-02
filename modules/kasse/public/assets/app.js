@@ -21,7 +21,7 @@ function message(text='', ok=false) {
   $('message').title = technik.length ? 'Technische Angabe für den Admin: ' + technik.join(', ') : '';
 }
 // Einfache Symbole der Zahlungsarten (Linien wie die übrigen Symbole von Praxisherz).
-const SYMBOL = {card: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/></svg>', cash: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/></svg>', later: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>', transfer: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>', post: '<svg class="pay-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></svg>'};
+const SYMBOL = {card: 'karte', cash: 'bar', later: 'uhr', transfer: 'ueberweisung', post: 'brief'};   // Zahlungsart → gemeinsames Symbol
 // leise: Abfrage ohne Zutun der Person (trägt X-Praxisherz-Hintergrund, verlängert die Sitzung nicht).
 async function api(action, data={}, leise=false) {
   const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 75000);
@@ -41,6 +41,12 @@ async function run(fn) {
   try { await fn(); } catch(e) { message(e.message); }
   finally { busy = false; document.querySelectorAll('button').forEach(b => b.disabled = false); if(state) renderPayment(); updateTotal(); }
 }
+// Gemeinsame Symbole der Basis (gleiche Zeichnungen wie core/php/Symbole.php, aus /assets/symbole.svg) – auch in der eingebetteten Ansicht ohne core.js.
+const sym = (name, klasse = 'ico') => { const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), u = document.createElementNS(NS, 'use'); s.setAttribute('class', klasse); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '/assets/symbole.svg#' + name); s.append(u); return s; };
+// Einheitliche Marke „T2med“ mit rotem Herz: Patient per FHIR aus T2med übergeben (in allen Modulen gleich, core.css .tag.t2med).
+const t2medMarke = (titel) => { const m = document.createElement('span'); m.className = 'tag t2med'; m.title = titel || 'Patient aus T2med übergeben'; m.append(sym('herz-voll'), 'T2med'); return m; };
+const ZAHL_SYMBOL_NAME = {card: 'karte', cash: 'bar', transfer: 'ueberweisung'};
+const mitSymbol = (e, name) => { if (name) e.prepend(sym(name), ' '); return e; };
 function element(tag, text, className='') { const el = document.createElement(tag); el.textContent = text; if(className) el.className=className; return el; }
 function manualCents() {
   const value = $('manual').value.trim(); if (!value) return 0;
@@ -134,7 +140,7 @@ function renderInvoices() {
     const card = element('button',euro(invoice.amount_cents)+' · Karte','primary wide invoice-pay');
     card.onclick = pay('card');
     const cash = element('button','Bar','secondary wide invoice-cash');
-    cash.onclick = () => { if (confirm(euro(invoice.amount_cents)+' bar erhalten? Die Zahlung wird als bezahlt erfasst.')) pay('cash')(); };
+    cash.onclick = async () => { if (await window.ksRueckfrage(cash.parentElement, {titel: euro(invoice.amount_cents)+' bar erhalten?', ja: 'Ja, bar erhalten', zeilen: [['Patient', state.patient?.name || ''], ['Rechnung', invoice.number || ''], ['Folge', 'Die Zahlung wird als bezahlt erfasst.']]})) pay('cash')(); };
     const later = element('button','Überweisung','text-button invoice-later');
     later.onclick = () => run(async() => {
       // Ist der Rechnungsdruck eingeschaltet, kommt die Rechnung jetzt einmal auf den Praxisdrucker (für die Überweisung).
@@ -155,7 +161,7 @@ function renderInvoices() {
     for (const [value, text] of options) {
       const l = document.createElement('label'), r = document.createElement('input'); r.type = 'radio'; r.name = 'inv-method-' + invoice.id; r.value = value; r.checked = value === chosen;
       r.onchange = () => { chosenMethod.set(invoice.id, value); go.textContent = labels[value]; go.classList.toggle('cash', value !== 'card'); };
-      const span = element('span', ''); span.innerHTML = SYMBOL[value]; span.append(' ' + text);   // feste Symbole aus diesem Skript, Text als Text
+      const span = element('span', ''); if (SYMBOL[value]) span.append(sym(SYMBOL[value], 'pay-ico')); span.append(' ' + text);   // feste Symbole aus diesem Skript, Text als Text
       radios[value] = r; l.append(r, span); chips.append(l);
     }
     go.textContent = labels[chosen]; go.classList.toggle('cash', chosen !== 'card');
@@ -168,7 +174,7 @@ function renderInvoices() {
     const rechts = element('div', '', 'invoice-pay-box');
     rechts.append(element('div', 'Zahlungsart', 'muted small invoice-pay-head'), chips, go, card, cash, later);
     box.append(line, rechts);
-    if (invoice.printed_at) line.append(element('p', '🖨 Rechnung gedruckt am ' + new Date(invoice.printed_at * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}), 'muted invoice-letter-note'));
+    if (invoice.printed_at) line.append(element('p', 'Rechnung gedruckt am ' + new Date(invoice.printed_at * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}), 'muted invoice-letter-note'));
     if (state.letter?.enabled && invoice.letter?.postable) {
       const sent = invoice.letter || {};
       const when = sent.sent_at ? new Date(sent.sent_at * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}) : '';
@@ -176,16 +182,15 @@ function renderInvoices() {
         : sent.status === 'sent' ? (sent.mode === 'live' ? 'Per Post gesendet am ' : 'Testbrief an Letterxpress am ') + when : '';
       if (stamp) {
         const icon = element('p', '', 'invoice-letter-note post-icon ' + (sent.status === 'unknown' ? 'post-unknown' : sent.mode === 'live' ? 'post-sent' : 'post-test'));
-        icon.append(element('span', sent.status === 'unknown' ? '✉ ?' : '✉', 'post-glyph'), document.createTextNode(' ' + stamp));
+        const glyph = element('span', sent.status === 'unknown' ? ' ?' : '', 'post-glyph'); glyph.prepend(sym('brief')); icon.append(glyph, document.createTextNode(' ' + stamp));
         icon.title = stamp; line.append(icon);
       }
       if (!sent.locked) {
         const post = element('button', 'Per Post senden (Letterxpress)', 'text-button invoice-letter'); post.hidden = true;
         post.onclick = () => run(async() => {
           const live = state.letter.mode === 'live';
-          const text = 'Rechnung ' + invoice.number + ' über ' + euro(invoice.amount_cents) + ' für ' + state.patient.name + ' ' + (live ? 'jetzt per Post über Letterxpress versenden?' : 'im TESTMODUS an Letterxpress übergeben (es wird nichts verschickt)?')
-            + '\n\nDabei gehen die Rechnung mit Patientendaten an Letterxpress.' + (live ? ' Das kostet Porto und Druck. Ein zweiter Versand ist nicht möglich.' : '');
-          if (!confirm(text)) return;
+          if (!await window.ksRueckfrage(post.parentElement, {titel: live ? 'Rechnung ' + invoice.number + ' per Post versenden?' : 'Rechnung ' + invoice.number + ' im Testmodus übergeben?', ja: live ? 'Ja, versenden' : 'Ja, übergeben',
+            zeilen: [['Patient', state.patient.name], ['Betrag', euro(invoice.amount_cents)], ['Folge', 'Die Rechnung mit Patientendaten geht an Letterxpress.' + (live ? ' Das kostet Porto und Druck. Ein zweiter Versand ist nicht möglich.' : ' Im Testmodus wird nichts verschickt.')]]})) return;
           const result = await api('invoice_letter', {invoice_id: invoice.id});
           message(result.message, true); await load();
         });
@@ -301,7 +306,7 @@ function renderServices() {
       $('service-base').value=service.base_cents?(service.base_cents/100).toFixed(2).replace('.',','):''; $('service-target').value=service.base_cents?$('service-price').value:''; goaeResult('');
       $('service-save').textContent='Änderung speichern'; $('edit-reset').hidden=false; $('service-label').focus();
     };
-    const del = element('button','Löschen','text-button danger'); del.onclick=() => run(async() => { if(!confirm('„'+service.label+'“ aus der Auswahl löschen? Frühere Zahlungen bleiben erhalten.')) return; await api('service_delete',{id:service.id}); resetForm(); await load(); });
+    const del = element('button','Löschen','text-button danger'); del.onclick=() => run(async() => { if(!await window.ksRueckfrage(row, {titel: '„'+service.label+'“ löschen?', rot: true, ja: 'Ja, löschen', zeilen: [['Folge', 'Die Leistung verschwindet aus der Auswahl. Frühere Zahlungen bleiben erhalten.']]})) return; await api('service_delete',{id:service.id}); resetForm(); await load(); });
     row.append(edit,del); $('manage-list').append(row);
     const member=element('label','','service'), memberCheck=document.createElement('input'); memberCheck.type='checkbox'; memberCheck.value=service.id;
     member.append(memberCheck,element('span',service.label,'label'),element('span',euro(service.price_cents),'price')); $('group-members').append(member);
@@ -320,7 +325,7 @@ function renderServices() {
       $('group-save').textContent='Kombination speichern'; $('group-reset').hidden=false; $('group-label').focus();
     };
     const del=element('button','Löschen','text-button danger'); del.onclick=()=>run(async()=>{
-      if(!confirm('Kombination „'+group.label+'“ löschen? Die Einzelleistungen bleiben erhalten.')) return;
+      if(!await window.ksRueckfrage(del.parentElement, {titel: 'Kombination „'+group.label+'“ löschen?', rot: true, ja: 'Ja, löschen', zeilen: [['Folge', 'Die Einzelleistungen bleiben erhalten.']]})) return;
       await api('group_delete',{id:group.id}); resetGroup(); await load();
     });
     row.append(edit,del); $('group-list').append(row);
@@ -440,7 +445,7 @@ function renderPayment() {
     $('mock-fhir-label').hidden=!state.mock;
     $('mock-fhir-fail').checked=state.mock_document_fail;
   } else if(p.payment_status==='transfer_open') {
-    title='Überweisung offen'; symbol='🏦';
+    title='Überweisung offen'; symbol='ueberweisung';
     description='Der Patient überweist mit den Kontodaten oder dem QR-Code. Sobald das Geld eingegangen ist, den Zahlungseingang bestätigen. Bis dahin kann auf eine andere Zahlart gewechselt werden.';
     renderTransfer(p); $('confirm-transfer').hidden=false; $('switch-cash').hidden=false; $('cancel').hidden=false; $('cancel').textContent='Überweisung abbrechen';
   } else if(['failed','cancelled'].includes(p.payment_status)) {
@@ -452,7 +457,7 @@ function renderPayment() {
     $('cancel').hidden=false; $('cancel').textContent='Zahlung abbrechen'; $('mock-controls').hidden=!state.mock;
     timer=setTimeout(poll,2200);
   }
-  $('payment-title').textContent=title; $('payment-description').textContent=description; $('status-symbol').textContent=symbol;
+  $('payment-title').textContent=title; $('payment-description').textContent=description; if (symbol === 'ueberweisung') $('status-symbol').replaceChildren(sym(symbol, 'ico gross')); else $('status-symbol').textContent=symbol;
 }
 function renderTransfer(p) {
   const t = p.transfer; $('transfer-box').hidden = !t; if (!t) return;
@@ -566,7 +571,7 @@ $('pay').onclick=()=>run(async()=>{
   document.querySelector('input[name="pay-method"][value="card"]').checked=true; renderPayment();
 });
 $('discard').onclick=()=>run(async()=>{
-  if(!confirm('Diesen Zahlungsversuch verwerfen? Es ist noch keine Rechnungsnummer vergeben; die Eingaben werden zurückgesetzt.')) return;
+  if(!await window.ksRueckfrage($('discard'), {titel: 'Zahlungsversuch verwerfen?', rot: true, ja: 'Ja, verwerfen', zeilen: [['Folge', 'Es ist noch keine Rechnungsnummer vergeben; die Eingaben werden zurückgesetzt.']]})) return;
   await api('discard',{payment_id:state.payment.id});
   retrySelection=false; startRequest=null; selected.clear(); selectedGroups.clear(); reasons={}; $('manual').value='';
   try { sessionStorage.removeItem('ks-start-'+visitId); } catch {}
@@ -575,7 +580,7 @@ $('discard').onclick=()=>run(async()=>{
 });
 $('retry').onclick=()=>{ retrySelection=true; startRequest=null; renderPayment(); updateTotal(); };
 $('switch-cash').onclick=()=>run(async()=>{
-  if(!confirm(euro(state.payment.amount_cents)+' bar erhalten? Die Zahlung wird als bezahlt erfasst.')) return;
+  if(!await window.ksRueckfrage($('switch-cash'), {titel: euro(state.payment.amount_cents)+' bar erhalten?', ja: 'Ja, bar erhalten', zeilen: [['Patient', state.patient?.name || ''], ['Folge', 'Die Zahlung wird als bezahlt erfasst.']]})) return;
   state.payment=await api('switch_method',{payment_id:state.payment.id,request_id:crypto.randomUUID(),method:'cash'}); retrySelection=false; renderPayment();
 });
 $('switch-transfer').onclick=()=>run(async()=>{ state.payment=await api('switch_method',{payment_id:state.payment.id,request_id:crypto.randomUUID(),method:'transfer'}); retrySelection=false; renderPayment(); });
@@ -587,7 +592,7 @@ $('switch-later').onclick=()=>run(async()=>{
   retrySelection=true; startRequest=null; await load(); renderPayment(); updateTotal();
 });
 $('confirm-transfer').onclick=()=>run(async()=>{
-  if(!confirm('Ist der Betrag von '+euro(state.payment.amount_cents)+' auf dem Konto eingegangen? Die Zahlung wird dann als bezahlt erfasst.')) return;
+  if(!await window.ksRueckfrage($('confirm-transfer'), {titel: 'Zahlungseingang bestätigen?', ja: 'Ja, eingegangen', zeilen: [['Patient', state.patient?.name || ''], ['Betrag', euro(state.payment.amount_cents)], ['Folge', 'Die Zahlung wird als bezahlt erfasst.']]})) return;
   state.payment=await api('confirm_transfer',{payment_id:state.payment.id}); renderPayment();
 });
 $('cancel').onclick=()=>run(async()=>{ state.payment=await api('cancel',{payment_id:state.payment.id}); });
@@ -690,7 +695,7 @@ function sendReceiptEmail() {
 $('receipt-email-form').onsubmit=e=>{ e.preventDefault(); sendReceiptEmail(); };
 $('document').onclick=()=>run(async()=>{
   const unklar=state.payment.doc_status==='unknown' || state.payment.doc_status==='writing';
-  if(unklar && !confirm('Der letzte Schreibversuch ist ungeklärt. Bitte zuerst in der T2med-Akte nachsehen.\n\nNur wenn der Zahlungseintrag dort fehlt: jetzt erneut schreiben?')) return;
+  if(unklar && !await window.ksRueckfrage($('document'), {titel: 'Erneut in die T2med-Akte schreiben?', ja: 'Ja, erneut schreiben', zeilen: [['Achtung', 'Der letzte Schreibversuch ist ungeklärt. Bitte zuerst in der T2med-Akte nachsehen.'], ['Folge', 'Nur bestätigen, wenn der Zahlungseintrag dort fehlt – sonst steht er doppelt in der Akte.']]})) return;
   state.payment=await api('document',{payment_id:state.payment.id,bestaetigt:unklar}); renderPayment();
   if(state.payment.doc_status==='written') { state.completed=true; setTimeout(()=>window.close(),900); }
 });
