@@ -1,8 +1,10 @@
 # Abonnement im Programm – Plan
 
-Stand 29.11.2026. Entscheidungen des Nutzers. **Gebaut (Basis 0.22.0-beta.87, Lizenzserver 0.1.0-beta.5):** Preisberechnung, Abo-Daten und
+Stand 02.12.2026. Entscheidungen des Nutzers. **Gebaut (Basis 0.22.0-beta.87, Lizenzserver 0.1.0-beta.5):** Preisberechnung, Abo-Daten und
 -Abläufe auf dem Lizenzserver, die Abo-Seite nach Entwurf C, Pause, Empfehlung – alles mit einem **nachgestellten Zahlungsdienst** (Testmodus, bucht kein Geld).
-**Es fehlt** die Anbindung eines echten Zahlungsdienstes; sie braucht ein Konto dort.
+**Seit Lizenzserver 0.1.0-beta.12 / Basis 0.22.0-beta.118:** Stripe als Zahlungsdienst (`lizenzserver/src/Stripe.php`, vorerst **nur Testschlüssel**), Adminpanel mit
+Tarifen (Preise je Tarif, Fassungen, Standard, Zuteilung je Lizenz), Vertriebspartnern (Code, Link, Provision), Zahlungsübersicht, Protokoll und Zwei-Faktor-Anmeldung
+(`lizenzserver/README.md`). Echte Zahlungen erst nach Gründung der Firma (Wahl des Nutzers: Stripe; Firma geplant, Empfehlung GmbH, Zeitpunkt offen).
 
 ## Entscheidungen
 
@@ -15,8 +17,8 @@ Stand 29.11.2026. Entscheidungen des Nutzers. **Gebaut (Basis 0.22.0-beta.87, Li
 | Praxis wirbt Praxis | Jede Praxis hat einen Empfehlungscode. Hat die geworbene Praxis 3 Monate bezahlt, bekommen **beide** einen Monat gratis. |
 | Pause | Nichts wird abgebucht, die Module sind sofort gesperrt (ohne 21-Tage-Frist); Telefon, Fax und Verwaltung laufen, Daten bleiben. „Fortsetzen“ schaltet sofort wieder frei. |
 | Berechtigte | Keine Beschränkung auf Praxisformen oder Arztzahl; wer ein gültiges Abo hat, darf nutzen (`LICENSE`). |
-| Verkäufer | Vorerst Dr. Simon Hauck privat; Gewerbe wird angemeldet. **Vor der ersten echten Zahlung nötig**, ebenso AGB, Impressum, Widerrufsregeln und Rechnungen mit richtiger Umsatzsteuer-Angabe. |
-| Zahlungsdienst | Empfehlung Stripe (Abo mit Stückzahlen, SEPA-Lastschrift und Karte, fertige Bezahlseite und Kundenportal, Pausieren, anteilige Verrechnung, automatische Meldungen). Noch nicht entschieden und kein Konto vorhanden. |
+| Verkäufer | Geplant: eigene Firma (Empfehlung GmbH, Zeitpunkt offen); bis dahin keine bezahlten Verträge. **Vor der ersten echten Zahlung nötig**, ebenso AGB, Impressum, Widerrufsregeln und Rechnungen mit richtiger Umsatzsteuer-Angabe. |
+| Zahlungsdienst | Stripe (Entscheidung des Nutzers 02.12.2026): Abo mit Stückzahlen, SEPA-Lastschrift und Karte, Bezahlseite, Kundenportal, Pausieren, anteilige Verrechnung, Meldungen per Webhook. Angebunden im Testmodus; Buchhaltung per DATEV-Export-App oder Lexware Office mit Partner-Anbindung (offen). |
 
 ## Ablauf (geplant)
 

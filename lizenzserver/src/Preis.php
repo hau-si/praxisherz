@@ -49,14 +49,32 @@ final class Preis {
     /** Viertelstellen über die im Grundpreis enthaltene erste Stelle hinaus (Stückzahl des zweiten Postens). */
     public static function weitere(array $stellen): int { return max(0, self::viertel($stellen) - 4); }
 
+    /**
+     * Preisangaben eines Tarifs (Tarife.php): grund_cent, viertel_cent, nachlass. Ohne Tarif gelten die Werte oben (Standardtarif bei der ersten Einrichtung).
+     * @return array{grund_cent:int, viertel_cent:int, nachlass:int}
+     */
+    public static function satz(?array $tarif = null): array {
+        return ['grund_cent' => (int)($tarif['grund_cent'] ?? self::GRUND_CENT), 'viertel_cent' => (int)($tarif['viertel_cent'] ?? self::VIERTEL_CENT),
+            'nachlass' => (int)($tarif['nachlass'] ?? self::JAHR_NACHLASS_PROZENT)];
+    }
+
     /** Preis je Monat in Cent (netto) bei monatlicher Zahlung. */
-    public static function monat(array $stellen): int { return self::GRUND_CENT + self::weitere($stellen) * self::VIERTEL_CENT; }
+    public static function monat(array $stellen, ?array $tarif = null): int {
+        $t = self::satz($tarif);
+        return $t['grund_cent'] + self::weitere($stellen) * $t['viertel_cent'];
+    }
 
     /** Preis je Jahr in Cent (netto) im Jahresabo: zwölf Monate abzüglich Nachlass. Je Posten gerechnet, damit es zu den Einzelpreisen passt. */
-    public static function jahr(array $stellen): int { return self::jahrStueck(self::GRUND_CENT) + self::weitere($stellen) * self::jahrStueck(self::VIERTEL_CENT); }
+    public static function jahr(array $stellen, ?array $tarif = null): int {
+        $t = self::satz($tarif);
+        return self::jahrStueck($t['grund_cent'], $t['nachlass']) + self::weitere($stellen) * self::jahrStueck($t['viertel_cent'], $t['nachlass']);
+    }
 
-    /** Jahrespreis eines Postens in Cent (geht bei beiden Posten ohne Rest auf: 397,80 € und 48,45 €). */
-    public static function jahrStueck(int $monatCent): int { return intdiv($monatCent * 12 * (100 - self::JAHR_NACHLASS_PROZENT), 100); }
+    /** Preis für die Zahlweise (monat|jahr). */
+    public static function fuer(array $stellen, string $zahlweise, ?array $tarif = null): int { return $zahlweise === 'jahr' ? self::jahr($stellen, $tarif) : self::monat($stellen, $tarif); }
+
+    /** Jahrespreis eines Postens in Cent (Standardtarif: geht bei beiden Posten ohne Rest auf, 397,80 € und 48,45 €; sonst abgerundet). */
+    public static function jahrStueck(int $monatCent, int $nachlass = self::JAHR_NACHLASS_PROZENT): int { return intdiv($monatCent * 12 * (100 - $nachlass), 100); }
 
     public static function euro(int $cent): string { return number_format($cent / 100, 2, ',', '.') . ' €'; }
 

@@ -105,8 +105,9 @@ final class Web {
     }
 
     /** Rechner: je Stellenanteil eine Zahl mit − und +; core.js rechnet den Preis mit (ohne Skript rechnet der Server beim Absenden). */
-    private function aboRechner(array $stellen, string $zahlweise): string {
-        $out = '<div class="abo-rechner" data-abo-rechner data-grund="' . Lizenz::GRUND_CENT . '" data-viertel="' . Lizenz::VIERTEL_CENT . '" data-nachlass="' . Lizenz::JAHR_NACHLASS_PROZENT . '">';
+    private function aboRechner(array $stellen, string $zahlweise, array $tarif): string {
+        $t = Lizenz::tarif($tarif);
+        $out = '<div class="abo-rechner" data-abo-rechner data-grund="' . $t['grund_cent'] . '" data-viertel="' . $t['viertel_cent'] . '" data-nachlass="' . $t['nachlass'] . '">';
         foreach (Lizenz::ANTEILE as $art => [$je, $name]) {
             $preis = $je === 0 ? '<span class="abo-gratis">kostenlos</span>' : ($je === 4 ? '1,0 Stelle' : ($je === 3 ? '0,75 Stelle' : '0,5 Stelle'));
             $out .= '<div class="abo-zeile"><label for="abo-' . $art . '"><strong>' . $name . '</strong><small>' . $preis . '</small></label><div class="abo-zahl">'
@@ -114,8 +115,8 @@ final class Web {
                 . '<input type="number" id="abo-' . $art . '" name="' . $art . '" min="0" max="99" step="1" value="' . (int)($stellen[$art] ?? 0) . '" data-je="' . $je . '" inputmode="numeric">'
                 . '<button type="button" class="ib" data-abo-plus title="Eine mehr" aria-label="' . $name . ': eine mehr">+</button></div></div>';
         }
-        return $out . '<p class="abo-summe"><strong data-abo-preis>' . Lizenz::euro(Lizenz::preisCent($stellen, $zahlweise)) . ($zahlweise === 'jahr' ? ' im Jahr' : ' im Monat') . '</strong> '
-            . '<span class="muted" data-abo-stellen>' . V::h(Lizenz::stellenText($stellen)) . '</span><br><span class="muted">39,00 € im Monat mit der ersten Arztstelle, jede weitere Stelle 19,00 € (Teilzeit anteilig), '
+        return $out . '<p class="abo-summe"><strong data-abo-preis>' . Lizenz::euro(Lizenz::preisCent($stellen, $zahlweise, $t)) . ($zahlweise === 'jahr' ? ' im Jahr' : ' im Monat') . '</strong> '
+            . '<span class="muted" data-abo-stellen>' . V::h(Lizenz::stellenText($stellen)) . '</span><br><span class="muted">' . Lizenz::euro($t['grund_cent']) . ' im Monat mit der ersten Arztstelle, jede weitere Stelle ' . Lizenz::euro($t['viertel_cent'] * 4) . ' (Teilzeit anteilig), '
             . 'in Weiterbildung kostenlos. Preise zuzüglich Umsatzsteuer, soweit sie anfällt.</span></p></div>';
     }
 
@@ -146,7 +147,7 @@ final class Web {
                 . $form('abo-portal', '<button class="secondary"' . $aus . '>Öffnen</button>') . '</div></div>'
                 . ($a['code'] !== '' ? '<p class="muted">Ihr Empfehlungscode: <strong>' . V::h($a['code']) . '</strong> – gibt eine andere Praxis ihn beim Abschluss an und bleibt drei Monate dabei, bekommen Sie beide einen Monat gratis.</p>' : '')
                 . '</section><details class="fold" id="abo-stellen"><summary><h2>Stellen ändern</h2></summary>'
-                . $form('abo-aendern', $this->aboRechner($a['stellen'], $a['zahlweise']) . '<input type="hidden" name="zahlweise" value="' . $a['zahlweise'] . '">'
+                . $form('abo-aendern', $this->aboRechner($a['stellen'], $a['zahlweise'], $a['tarif']) . '<input type="hidden" name="zahlweise" value="' . $a['zahlweise'] . '">'
                     . '<label class="check"><input type="checkbox" name="bestaetigt" value="1" required> Die Angaben entsprechen den ärztlichen Stellen der Praxis.</label><button' . $aus . '>Änderung übernehmen</button>', 'box') . '</details>';
             return $out;
         }
@@ -155,9 +156,9 @@ final class Web {
         $vorgabe = array_sum($a['stellen']) > 0 ? $a['stellen'] : ['voll' => 1, 'dreiviertel' => 0, 'halb' => 0, 'weiterbildung' => 0];
         return $out . '<details class="fold" id="abo"' . ($s['status'] === 'gueltig' && !$s['bald'] && $s['typ'] !== 'demo' ? '' : ' open') . '><summary><h2>Abo abschließen</h2></summary>'
             . $form('abo-start', '<p>Mit einem Abo verlängert sich die Lizenz von selbst. Tragen Sie ein, wie viele Ärztinnen und Ärzte mit welchem Stellenanteil in der Praxis arbeiten.</p>'
-                . $this->aboRechner($vorgabe, $a['zahlweise'])
+                . $this->aboRechner($vorgabe, $a['zahlweise'], $a['tarif'])
                 . '<label class="check"><input type="radio" name="zahlweise" value="monat"' . ($a['zahlweise'] === 'jahr' ? '' : ' checked') . ' data-abo-zahlweise> Monatlich zahlen, monatlich kündbar</label>'
-                . '<label class="check"><input type="radio" name="zahlweise" value="jahr"' . ($a['zahlweise'] === 'jahr' ? ' checked' : '') . ' data-abo-zahlweise> Jährlich zahlen – 15 % günstiger</label>'
+                . '<label class="check"><input type="radio" name="zahlweise" value="jahr"' . ($a['zahlweise'] === 'jahr' ? ' checked' : '') . ' data-abo-zahlweise> Jährlich zahlen' . ($a['tarif']['nachlass'] > 0 ? ' – ' . $a['tarif']['nachlass'] . ' % günstiger' : '') . '</label>'
                 . V::input('code', 'Empfehlungscode einer anderen Praxis (freiwillig)', 'text', '', 'maxlength="16" autocomplete="off" spellcheck="false"')
                 . '<label class="check"><input type="checkbox" name="bestaetigt" value="1" required> Die Angaben entsprechen den ärztlichen Stellen der Praxis.</label>'
                 . '<button class="primary"' . $aus . '>Weiter zur Bezahlung</button>', 'box') . '</details>';

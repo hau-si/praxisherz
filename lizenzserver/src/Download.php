@@ -74,8 +74,11 @@ final class Download {
         return preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $iso, $m) ? "$m[3].$m[2].$m[1]" : '';
     }
 
-    /** Ganze Seite. $dateien aus Quelle::downloads (fehlende Dateien = gerade nicht verfügbar), $basis = Pfad der Seite (z. B. '' oder '/download'). */
-    public static function seite(array $dateien, string $basis): string {
+    /**
+     * Ganze Seite. $dateien aus Quelle::downloads (fehlende Dateien = gerade nicht verfügbar), $basis = Pfad der Seite (z. B. '' oder '/download').
+     * $empfehlung: Name und Code eines Vertriebspartners (Link …?ref=<code>), sonst null.
+     */
+    public static function seite(array $dateien, string $basis, ?array $empfehlung = null): string {
         $h = self::h(...);
         $herz = '<svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true"><path d="M32 57C10 41 5 29 5 20 5 12 11 6 19 6c5 0 10 3 13 8 3-5 8-8 13-8 8 0 14 6 14 14 0 9-5 21-27 37z" fill="#fff"/>'
             . '<path d="M13 31h11l4-8 7 16 4-8h12" fill="none" stroke="#12695d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -115,6 +118,8 @@ final class Download {
             . '<link rel="stylesheet" href="' . $h($basis) . '/download.css"></head><body>'
             . '<header class="kopf"><span class="mark">' . $herz . '</span><span><b>Praxisherz</b><span class="sub">Download</span></span></header>'
             . '<main><h1>Download</h1><p class="lead">Praxisherz für Ihren Praxisserver: als fertige virtuelle Maschine oder als Start-ISO (Ubuntu Server 26.04 LTS).</p>'
+            . ($empfehlung ? '<p class="empfehlung">Empfohlen von <b>' . $h((string)$empfehlung['name']) . '</b>. Ihr Empfehlungscode: <code>' . $h((string)$empfehlung['code']) . '</code> – '
+                . 'bitte beim Abschluss des Abos angeben (Praxisherz → Einrichtung → Updates → Lizenz).</p>' : '')
             . '<div class="raster"><section class="karte">' . $links . '</section><section class="karte">' . $rechts . '</section></div></main></body></html>';
     }
 }

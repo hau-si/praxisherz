@@ -67,6 +67,8 @@ for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/c
 step 'Lizenzserver (lizenzserver/tests)'
 php lizenzserver/tests/lizenzserver.php
 php lizenzserver/tests/download.php
+php lizenzserver/tests/stripe.php
+php lizenzserver/tests/verwaltung.php
 grep -Eq "^## $(cat lizenzserver/VERSION)\$" lizenzserver/RELEASE.md || { echo 'lizenzserver/RELEASE.md: Abschnitt für die Version fehlt'; exit 1; }
 
 step 'Modul Kasse (modules/kasse/tests)'

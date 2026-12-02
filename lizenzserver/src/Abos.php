@@ -13,13 +13,24 @@ namespace Praxisherz\Lizenzserver;
 final class Abos {
     public const PUFFER_TAGE = 5;      // so lange gilt die Lizenz über den bezahlten Zeitraum hinaus (Lastschriften brauchen einige Tage)
     private \PDO $db;
+    public readonly Tarife $tarife;
+    public readonly Partner $partner;
 
-    public function __construct(string $datei, private Lizenzen $lizenzen) {
+    public function __construct(string $datei, private Lizenzen $lizenzen, ?Tarife $tarife = null, ?Partner $partner = null) {
+        $this->tarife = $tarife ?? new Tarife($datei);
+        $this->partner = $partner ?? new Partner($datei);
         $this->db = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
         $this->db->exec('PRAGMA busy_timeout=5000;');
         $this->db->exec('CREATE TABLE IF NOT EXISTS abos (lizenz INTEGER PRIMARY KEY, stand TEXT NOT NULL DEFAULT \'\', stellen TEXT NOT NULL DEFAULT \'{}\', zahlweise TEXT NOT NULL DEFAULT \'monat\',
             bezahlt_bis INTEGER NOT NULL DEFAULT 0, monate INTEGER NOT NULL DEFAULT 0, code TEXT NOT NULL UNIQUE, geworben_von INTEGER NOT NULL DEFAULT 0, werbung_erledigt INTEGER NOT NULL DEFAULT 0,
             gutschrift_monate INTEGER NOT NULL DEFAULT 0, kunde TEXT NOT NULL DEFAULT \'\', vertrag TEXT NOT NULL DEFAULT \'\', geaendert INTEGER NOT NULL DEFAULT 0)');
+        // Spalten seit Lizenzserver 0.1.0-beta.12: Tarif (0 = Standard) und Vertriebspartner.
+        $spalten = array_column($this->db->query('PRAGMA table_info(abos)')->fetchAll(), 'name');
+        if (!in_array('tarif', $spalten, true)) $this->db->exec('ALTER TABLE abos ADD COLUMN tarif INTEGER NOT NULL DEFAULT 0');
+        if (!in_array('partner', $spalten, true)) $this->db->exec('ALTER TABLE abos ADD COLUMN partner INTEGER NOT NULL DEFAULT 0');
+        // Bezahlte Rechnungen (Nettobetrag für Übersicht und Partner-Provision; keine Zahlungsdaten). beleg = Rechnungsnummer beim Zahlungsdienst.
+        $this->db->exec('CREATE TABLE IF NOT EXISTS zahlungen (id INTEGER PRIMARY KEY, lizenz INTEGER NOT NULL, zeit INTEGER NOT NULL, netto_cent INTEGER NOT NULL, beleg TEXT NOT NULL DEFAULT \'\',
+            partner INTEGER NOT NULL DEFAULT 0, art TEXT NOT NULL DEFAULT \'\')');
     }
 
     /** Abo-Zeile einer Lizenz (legt sie mit eigenem Empfehlungscode an, falls es sie noch nicht gibt). */
@@ -34,7 +45,7 @@ final class Abos {
             return $this->von($lizenz);
         }
         $a['stellen'] = json_decode((string)$a['stellen'], true) ?: [];
-        foreach (['lizenz', 'bezahlt_bis', 'monate', 'geworben_von', 'werbung_erledigt', 'gutschrift_monate'] as $k) $a[$k] = (int)$a[$k];
+        foreach (['lizenz', 'bezahlt_bis', 'monate', 'geworben_von', 'werbung_erledigt', 'gutschrift_monate', 'tarif', 'partner'] as $k) $a[$k] = (int)$a[$k];
         return $a;
     }
 
@@ -44,12 +55,22 @@ final class Abos {
         $this->db->prepare('UPDATE abos SET ' . implode(',', array_map(static fn($k) => $k . '=?', array_keys($werte))) . ' WHERE lizenz=?')->execute([...array_values($werte), $lizenz]);
     }
 
-    /** Was die Praxis sieht (geht signiert an den Praxisserver): Stand, Stellen, Zahlweise, Preis, eigener Empfehlungscode. Keine Kundennummern. */
+    /** Tarif eines Abos (unbekannt oder 0 = Standardtarif). */
+    public function tarif(array $abo): array { return $this->tarife->fuer($abo['tarif']); }
+
+    /** Preis des Abos in Cent (netto) je Zahlweise bzw. je Monat. */
+    public function preis(array $abo): int { return $abo['stellen'] === [] ? 0 : Preis::fuer($abo['stellen'], $abo['zahlweise'], $this->tarif($abo)); }
+    public function monatspreis(array $abo): int { return $abo['stellen'] === [] ? 0 : Preis::monat($abo['stellen'], $this->tarif($abo)); }
+
+    /**
+     * Was die Praxis sieht (geht signiert an den Praxisserver): Stand, Stellen, Zahlweise, Preis, eigener Empfehlungscode und die Preisangaben des Tarifs
+     * (damit der Rechner der Basis richtig rechnet). Keine Kundennummern.
+     */
     public function auskunft(int $lizenz): array {
         $a = $this->von($lizenz);
         $hat = $a['stellen'] !== [];
         return ['stand' => $a['stand'], 'stellen' => $hat ? Preis::pruefen($a['stellen']) : (object)[], 'zahlweise' => $a['zahlweise'], 'bezahlt_bis' => $a['bezahlt_bis'],
-            'preis_cent' => $hat ? ($a['zahlweise'] === 'jahr' ? Preis::jahr($a['stellen']) : Preis::monat($a['stellen'])) : 0, 'code' => $a['code'], 'gutschrift_monate' => $a['gutschrift_monate']];
+            'preis_cent' => $this->preis($a), 'code' => $a['code'], 'gutschrift_monate' => $a['gutschrift_monate'], 'tarif' => Preis::satz($this->tarif($a))];
     }
 
     /** Bezahlvorgang beginnen: Angaben merken (Stand „offen“). Den Vorgang selbst legt der Zahlungsdienst an. */
@@ -58,19 +79,103 @@ final class Abos {
         if (!in_array($zahlweise, ['monat', 'jahr'], true)) throw new Fehler('Zahlweise unbekannt (monatlich oder jährlich).');
         $a = $this->von($lizenz);
         if (in_array($a['stand'], ['aktiv', 'pausiert'], true)) throw new Fehler('Für diese Lizenz läuft schon ein Abo. Stellen lassen sich dort ändern.');
+        // Code: Empfehlungscode einer anderen Praxis (Praxis wirbt Praxis) oder Code eines Vertriebspartners.
         $werber = 0;
+        $partner = 0;
         $empfehlung = strtoupper(trim($empfehlung));
         if ($empfehlung !== '') {
-            $q = $this->db->prepare('SELECT lizenz FROM abos WHERE code=?');
-            $q->execute([$empfehlung]);
-            $werber = (int)($q->fetch()['lizenz'] ?? 0);
-            if ($werber === 0 || $werber === $lizenz) throw new Fehler('Der Empfehlungscode ist nicht bekannt.');
+            $werber = $this->zuCode($empfehlung);
+            $partner = $werber === 0 ? (int)($this->partner->zuCode($empfehlung)['id'] ?? 0) : 0;
+            if (($werber === 0 && $partner === 0) || $werber === $lizenz) throw new Fehler('Der Empfehlungscode ist nicht bekannt.');
         }
-        $this->setzen($lizenz, ['stand' => 'offen', 'stellen' => json_encode($stellen), 'zahlweise' => $zahlweise] + ($a['monate'] === 0 ? ['geworben_von' => $werber] : []));
+        // Tarif: einer Lizenz von Hand zugeteilter Tarif bleibt, sonst der Standardtarif zum Zeitpunkt des Abschlusses.
+        $tarif = $a['tarif'] > 0 && $this->tarife->eine($a['tarif']) ? $a['tarif'] : $this->tarife->standard()['id'];
+        $this->setzen($lizenz, ['stand' => 'offen', 'stellen' => json_encode($stellen), 'zahlweise' => $zahlweise, 'tarif' => $tarif]
+            + ($a['monate'] === 0 ? ['geworben_von' => $werber] + ($a['partner'] === 0 ? ['partner' => $partner] : []) : []));
         return $this->von($lizenz);
     }
 
+    public function lizenzDa(int $lizenz): bool { return $lizenz > 0 && $this->lizenzen->eine($lizenz) !== null; }
+
+    public function praxis(int $lizenz): string { return (string)($this->lizenzen->eine($lizenz)['praxis'] ?? ''); }
+
+    /** Meldung des Zahlungsdienstes zum ersten Mal gesehen? (Stripe schickt Meldungen bei Bedarf mehrfach.) Gemerkt werden 90 Tage. */
+    public function ereignisNeu(string $id): bool {
+        $this->db->exec('CREATE TABLE IF NOT EXISTS ereignisse (id TEXT PRIMARY KEY, zeit INTEGER NOT NULL)');
+        $q = $this->db->prepare('INSERT OR IGNORE INTO ereignisse (id, zeit) VALUES (?,?)');
+        $q->execute([$id, time()]);
+        if (random_int(1, 100) === 1) $this->db->prepare('DELETE FROM ereignisse WHERE zeit < ?')->execute([time() - 90 * 86400]);
+        return $q->rowCount() === 1;
+    }
+
+    /** Lizenz zu einem Empfehlungscode einer Praxis (0 = keiner). */
+    public function zuCode(string $code): int {
+        $q = $this->db->prepare('SELECT lizenz FROM abos WHERE code=?');
+        $q->execute([strtoupper(trim($code))]);
+        return (int)($q->fetchColumn() ?: 0);
+    }
+
     public function vertrag(int $lizenz, string $kunde, string $vertrag): void { $this->setzen($lizenz, ['kunde' => $kunde, 'vertrag' => $vertrag]); }
+
+    /** Tarif einer Lizenz von Hand setzen (Verwaltung). Bei laufendem Abo stellt der Aufrufer den Zahlungsdienst um. */
+    public function tarifSetzen(int $lizenz, int $tarif): array {
+        $this->tarife->eine($tarif) ?? throw new Fehler('Tarif nicht gefunden.');
+        $this->setzen($lizenz, ['tarif' => $tarif]);
+        return $this->von($lizenz);
+    }
+
+    /** Lizenzen, deren Abo auf einem bestimmten Tarif steht (0 = alle mit Abo). */
+    public function aufTarif(int $tarif): array {
+        $q = $this->db->prepare("SELECT lizenz FROM abos WHERE stellen != '{}'" . ($tarif > 0 ? ' AND tarif=?' : ''));
+        $q->execute($tarif > 0 ? [$tarif] : []);
+        return array_map('intval', $q->fetchAll(\PDO::FETCH_COLUMN));
+    }
+
+    /** Anzahl laufender Abos (aktiv, pausiert, offen) je Tarif; Tarif 0 zählt zum Standard (Aufrufer). */
+    public function jeTarif(): array {
+        $out = [];
+        foreach ($this->db->query("SELECT tarif, COUNT(*) AS n FROM abos WHERE stand IN ('offen','aktiv','pausiert') GROUP BY tarif")->fetchAll() as $z) $out[(int)$z['tarif']] = (int)$z['n'];
+        return $out;
+    }
+
+    /** Alle Abos mit Stand (für die Verwaltung), je Lizenz. */
+    public function alle(): array {
+        $out = [];
+        foreach ($this->db->query('SELECT lizenz FROM abos')->fetchAll(\PDO::FETCH_COLUMN) as $l) $out[(int)$l] = $this->von((int)$l);
+        return $out;
+    }
+
+    /** Praxis wirbt Praxis: geworbene Lizenzen mit Werber, bezahlten Monaten und ob die Gutschrift schon erteilt ist. */
+    public function empfehlungen(): array {
+        return array_map(static fn(array $z): array => array_map('intval', $z),
+            $this->db->query('SELECT lizenz, geworben_von, monate, werbung_erledigt FROM abos WHERE geworben_von > 0 ORDER BY geaendert DESC')->fetchAll());
+    }
+
+    /** Bezahlte Rechnung festhalten (Übersicht, Partner-Provision). $art: erste|folge|sonstige. Eine Rechnungsnummer zählt nur einmal. */
+    public function zahlungMerken(int $lizenz, int $nettoCent, string $beleg, string $art): bool {
+        if ($beleg !== '') {
+            $q = $this->db->prepare('SELECT COUNT(*) FROM zahlungen WHERE beleg=?');
+            $q->execute([$beleg]);
+            if ((int)$q->fetchColumn() > 0) return false;
+        }
+        $this->db->prepare('INSERT INTO zahlungen (lizenz, zeit, netto_cent, beleg, partner, art) VALUES (?,?,?,?,?,?)')
+            ->execute([$lizenz, time(), max(0, $nettoCent), mb_substr($beleg, 0, 100), $this->von($lizenz)['partner'], $art]);
+        return true;
+    }
+
+    /** Bezahlte Rechnungen, neueste zuerst; $partner > 0: nur die Praxen dieses Partners. */
+    public function zahlungen(int $partner = 0, int $anzahl = 500): array {
+        $q = $this->db->prepare('SELECT * FROM zahlungen' . ($partner > 0 ? ' WHERE partner=?' : '') . ' ORDER BY zeit DESC, id DESC LIMIT ' . max(1, min(100000, $anzahl)));
+        $q->execute($partner > 0 ? [$partner] : []);
+        return $q->fetchAll();
+    }
+
+    /** Anzahl der Praxen je Partner. */
+    public function jePartner(): array {
+        $out = [];
+        foreach ($this->db->query('SELECT partner, COUNT(*) AS n FROM abos WHERE partner > 0 GROUP BY partner')->fetchAll() as $z) $out[(int)$z['partner']] = (int)$z['n'];
+        return $out;
+    }
 
     public function zuVertrag(string $vertrag): int {
         if ($vertrag === '') return 0;
@@ -81,11 +186,13 @@ final class Abos {
 
     /**
      * Der Zahlungsdienst meldet eine bezahlte Rechnung: Abo aktiv, bezahlter Zeitraum und Lizenz verlängert. $bis = Ende des bezahlten Zeitraums
-     * (0 = selbst rechnen: ab dem bisherigen Ende bzw. ab jetzt einen Monat oder ein Jahr). Liefert die Lizenzen, die eine Werbe-Gutschrift bekommen.
+     * (0 = selbst rechnen: ab dem bisherigen Ende bzw. ab jetzt einen Monat oder ein Jahr). $nettoCent < 0: Preis des Abos.
+     * Liefert die Lizenzen, die eine Werbe-Gutschrift bekommen.
      */
-    public function bezahlt(int $lizenz, int $bis = 0): array {
+    public function bezahlt(int $lizenz, int $bis = 0, int $nettoCent = -1, string $beleg = ''): array {
         $a = $this->von($lizenz);
         if ($a['stellen'] === []) throw new Fehler('Für diese Lizenz wurde kein Abo begonnen.');
+        if (!$this->zahlungMerken($lizenz, $nettoCent < 0 ? $this->preis($a) : $nettoCent, $beleg, $a['monate'] === 0 ? 'erste' : 'folge')) return [];
         if ($bis <= 0) $bis = (new \DateTimeImmutable('@' . max(time(), $a['bezahlt_bis'])))->modify($a['zahlweise'] === 'jahr' ? '+1 year' : '+1 month')->getTimestamp();
         $monate = $a['monate'] + ($a['zahlweise'] === 'jahr' ? 12 : 1);
         $this->setzen($lizenz, ['stand' => $a['stand'] === 'pausiert' ? 'pausiert' : 'aktiv', 'bezahlt_bis' => $bis, 'monate' => $monate]);

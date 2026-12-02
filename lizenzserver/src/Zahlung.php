@@ -76,11 +76,19 @@ final class AboDienst {
         return ['url' => $this->dienst()->portal($abo, self::zurueck((string)($anfrage['zurueck'] ?? '')))];
     }
 
-    /** Bezahlte Rechnung verbuchen, Werbe-Gutschriften an den Zahlungsdienst weitergeben. */
-    public function bezahlt(int $lizenz, int $bis = 0): void {
-        foreach ($this->abos->bezahlt($lizenz, $bis) as $wer) {
+    /** Bezahlte Rechnung verbuchen, Werbe-Gutschriften an den Zahlungsdienst weitergeben. Liefert die Lizenzen mit neuer Gutschrift. */
+    public function bezahlt(int $lizenz, int $bis = 0, int $nettoCent = -1, string $beleg = ''): array {
+        $gut = $this->abos->bezahlt($lizenz, $bis, $nettoCent, $beleg);
+        foreach ($gut as $wer) {
             $abo = $this->abos->von($wer);
-            if ($abo['stellen'] !== [] && $this->zahlung) $this->zahlung->gutschrift($abo, Preis::monat($abo['stellen']));
+            if ($abo['stellen'] !== [] && $this->zahlung) $this->zahlung->gutschrift($abo, $this->abos->monatspreis($abo));
         }
+        return $gut;
+    }
+
+    /** Tarif einer Lizenz von Hand setzen; bei laufendem Abo auch beim Zahlungsdienst (anteilig ab sofort). */
+    public function tarifSetzen(int $lizenz, int $tarif): void {
+        $abo = $this->abos->tarifSetzen($lizenz, $tarif);
+        if (in_array($abo['stand'], ['aktiv', 'pausiert'], true) && $this->zahlung) $this->zahlung->aendern($abo);
     }
 }

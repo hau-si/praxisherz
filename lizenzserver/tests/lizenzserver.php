@@ -9,6 +9,8 @@ require __DIR__ . '/../src/Verwaltung.php';
 require __DIR__ . '/../src/Preis.php';
 require __DIR__ . '/../src/Abos.php';
 require __DIR__ . '/../src/Zahlung.php';
+require __DIR__ . '/../src/Tarife.php';
+require __DIR__ . '/../src/Partner.php';
 
 $fehler = 0;
 function pruefe(bool $ok, string $text): void {

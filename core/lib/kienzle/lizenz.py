@@ -187,7 +187,18 @@ def _abo(a) -> dict:
             'stellen': {k: zahl(stellen.get(k), 99) for k in ANTEILE} if stellen else {},
             'zahlweise': 'jahr' if a.get('zahlweise') == 'jahr' else 'monat', 'bezahlt_bis': zahl(a.get('bezahlt_bis'), 2 ** 40), 'preis_cent': zahl(a.get('preis_cent'), 10 ** 8),
             'code': a.get('code') if isinstance(a.get('code'), str) and re.fullmatch(r'[A-Z0-9]{4,16}', a['code']) else '',
-            'gutschrift_monate': zahl(a.get('gutschrift_monate'), 999)}
+            'gutschrift_monate': zahl(a.get('gutschrift_monate'), 999), 'tarif': _tarif(a.get('tarif'))}
+
+
+def _tarif(t) -> dict:
+    """Preisangaben des Tarifs (Lizenzserver ab 0.1.0-beta.12) für den Rechner der Lizenzseite; fehlt etwas, rechnet die Basis mit ihren festen Werten."""
+    if not isinstance(t, dict):
+        return {}
+    werte = {'grund_cent': (0, 10 ** 6), 'viertel_cent': (0, 10 ** 6), 'nachlass': (0, 50)}
+    out = {k: t.get(k) for k in werte}
+    if not all(isinstance(v, int) and not isinstance(v, bool) and werte[k][0] <= v <= werte[k][1] for k, v in out.items()):
+        return {}
+    return out
 
 
 def _ablauf(s: dict) -> int:
