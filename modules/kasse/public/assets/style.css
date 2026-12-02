@@ -122,3 +122,13 @@ svg.ico.gross { width: 30px; height: 30px; }
 .tag.t2med { display: inline-flex; align-items: center; gap: 5px; background: #fdecea; color: #a12a1e; border: 1px solid #f3c9c3; border-radius: 8px; padding: 2px 8px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .tag.t2med svg { width: 13px; height: 13px; color: #d5281b; stroke: #d5281b; }
 .tag.t2med[hidden] { display: none; }
+/* Rückfrage bei Geld (Entwurf B): Feld klappt unter der Zeile bzw. dem Knopf auf (rueckfrage.js). */
+.ks-frage { margin: 8px 0 10px; padding: 12px 14px; border: 1px solid #f0d9a8; border-radius: 10px; background: #fffaf0; text-align: left; font-weight: 400; }
+.ks-frage.rot { border-color: #f3c9c3; background: #fff6f4; }
+.ks-frage > strong { display: block; font-size: 15px; }
+.ks-frage dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 8px 0 10px; }
+.ks-frage dt { color: #5a6b66; } .ks-frage dd { margin: 0; font-weight: 600; }
+.ks-frage input { width: 100%; margin: 0 0 10px; }
+.ks-frage .ks-frage-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.ks-frage button.danger { background: #c0392b; color: #fff; border-color: #c0392b; }
+tr.ks-frage-zeile > td { padding: 0 8px; background: transparent; }

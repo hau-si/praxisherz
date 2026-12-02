@@ -99,3 +99,14 @@ button.pk-marke:disabled, button.pk-name:disabled { opacity: 1; }
 .pk-tab[aria-pressed="true"] { border: 2px solid var(--teal, #12695d); background: #e5f3ed; color: #16503f; padding: 6px 11px; }
 .pk-tab[data-tab="rechnung"] svg { color: #c0392b; }
 .pk-symbol { padding: 8px 10px; }
+/* Handy (Entwurf A): erst die Liste, die Kassenansicht als ganze Seite mit „Rechnungen“ zurück (start.js setzt body.ks-auf). */
+.ks-zurueck { display: none; }
+@media (max-width: 760px) {
+  .start-grid { display: block; }
+  .start-left { max-height: none !important; height: auto !important; }
+  .start-right { display: none; }
+  body.ks-auf .start-left { display: none; }
+  body.ks-auf .start-right { display: block; }
+  body.ks-auf .ks-zurueck { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 8px; padding: 8px 12px; border: 0; border-radius: 9px; background: var(--soft, #e6efec); color: #1f6f5c; font-weight: 700; }
+  body.ks-auf .work-frame { height: calc(100vh - 190px) !important; min-height: 420px; }
+}

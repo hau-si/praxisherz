@@ -1024,3 +1024,78 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   });
   window.addEventListener('pageshow', function () { Array.prototype.forEach.call(document.querySelectorAll('[data-wartet]'), frei); });
 })();
+
+// Hilfe an Ort und Stelle (Entwurf A): Ein „?“-Knopf (data-hilfe="Text") zeigt die Erklärung direkt unter der Überschrift bzw. dem Feld;
+// ein zweiter Klick oder Esc schließt sie. Texte nur als textContent.
+(function () {
+  'use strict';
+  var zu = function (knopf) { var b = knopf._blase; if (b) b.remove(); knopf._blase = null; knopf.setAttribute('aria-expanded', 'false'); };
+  document.addEventListener('click', function (e) {
+    var knopf = e.target.closest ? e.target.closest('.hilfe-knopf[data-hilfe]') : null;
+    if (!knopf) return;
+    e.preventDefault(); e.stopPropagation();
+    if (knopf._blase) { zu(knopf); return; }
+    var blase = document.createElement('p');
+    blase.className = 'hilfe-blase'; blase.setAttribute('role', 'note'); blase.textContent = knopf.getAttribute('data-hilfe');
+    var bei = knopf.closest('h1, h2, h3, h4, legend, label, summary, p, th') || knopf;
+    if (bei.tagName === 'LEGEND' || bei.tagName === 'TH') bei.appendChild(blase); else bei.insertAdjacentElement('afterend', blase);
+    knopf._blase = blase; knopf.setAttribute('aria-expanded', 'true');
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    Array.prototype.forEach.call(document.querySelectorAll('.hilfe-knopf[aria-expanded="true"]'), zu);
+  });
+})();
+
+// Einstellungen der Module einheitlich (Entwurf C, Wahl des Nutzers 02.12.2026): Ein Behälter mit data-einst, dessen Kinder Ausklappzeilen
+// (details.fold) sind, wird zu „Bereiche links mit Zustandspunkt, Inhalt rechts“. Rot zuerst, dann Gelb. Ohne Skript bleiben die Ausklappzeilen.
+// Der gewählte Bereich steht in der Adresse (#id), damit Links aus dem Einrichtungs-Überblick weiter stimmen.
+(function () {
+  'use strict';
+  Array.prototype.forEach.call(document.querySelectorAll('[data-einst]'), function (kasten, nr) {
+    var zeilen = Array.prototype.filter.call(kasten.children, function (k) { return k.tagName === 'DETAILS' && k.classList.contains('fold'); });
+    if (zeilen.length < 2) return;
+    var nav = document.createElement('nav'), inhalt = document.createElement('div');
+    nav.className = 'einst-nav'; nav.setAttribute('aria-label', 'Bereiche der Einstellungen'); inhalt.className = 'einst-inhalt';
+    var titel = function (z) {
+      var s = z.querySelector(':scope > summary'); if (!s) return 'Bereich';
+      var t = s.querySelector('h2, h3, strong'); if (t) return t.textContent.trim();
+      var kopie = s.cloneNode(true); Array.prototype.forEach.call(kopie.querySelectorAll('.tag, .mark-icon, .zaehler, svg, small'), function (x) { x.remove(); });
+      return kopie.textContent.trim();
+    };
+    var stufe = function (z) {
+      var s = z.querySelector(':scope > summary'); if (!s) return 0;
+      if (s.querySelector('.tag.err, .mark-icon.err, .mark-icon.bad') || z.classList.contains('err')) return 2;
+      if (s.querySelector('.tag.warn, .mark-icon.warn, .mark-icon.todo') || z.classList.contains('warn')) return 1;
+      return 0;
+    };
+    var merker = 'ph-einst:' + location.pathname + ':' + nr, knoepfe = [];
+    var waehlen = function (z, merken) {
+      zeilen.forEach(function (x, i) { var an = x === z; x.hidden = !an; if (an) x.open = true; knoepfe[i].classList.toggle('an', an); if (an) knoepfe[i].setAttribute('aria-current', 'true'); else knoepfe[i].removeAttribute('aria-current'); });
+      if (merken) { try { sessionStorage.setItem(merker, String(zeilen.indexOf(z))); } catch (e) { /* ohne Merker */ } if (z.id && history.replaceState) history.replaceState(null, '', '#' + z.id); }
+    };
+    var ordnen = function () {
+      zeilen.map(function (z, i) { return [stufe(z), i]; }).sort(function (a, b) { return b[0] - a[0] || a[1] - b[1]; }).forEach(function (p) {
+        var k = knoepfe[p[1]]; k.firstChild.className = 'einst-pkt' + (p[0] === 2 ? ' rot' : p[0] === 1 ? ' gelb' : ''); nav.appendChild(k);
+      });
+    };
+    zeilen.forEach(function (z) {
+      var k = document.createElement('button'); k.type = 'button';
+      var p = document.createElement('i'); p.className = 'einst-pkt'; k.appendChild(p); k.appendChild(document.createTextNode(titel(z)));
+      k.addEventListener('click', function () { waehlen(z, true); });
+      knoepfe.push(k);
+    });
+    kasten.insertBefore(nav, zeilen[0]); kasten.insertBefore(inhalt, zeilen[0]);
+    zeilen.forEach(function (z) { inhalt.appendChild(z); });
+    Array.prototype.slice.call(kasten.children).forEach(function (k) { if (k !== nav && k !== inhalt) inhalt.appendChild(k); });   // übrige Hinweise unter den Bereich
+    kasten.classList.add('einst-an');
+    ordnen();
+    var start = null, anker = location.hash.slice(1);
+    if (anker) zeilen.forEach(function (z) { if (z.id === anker || (z.querySelector && document.getElementById(anker) && z.contains(document.getElementById(anker)))) start = z; });
+    if (!start) { try { var g = sessionStorage.getItem(merker); if (g !== null && zeilen[+g]) start = zeilen[+g]; } catch (e) { /* ohne Merker */ } }
+    if (!start) { var rot = zeilen.filter(function (z) { return stufe(z) === 2; })[0], gelb = zeilen.filter(function (z) { return stufe(z) === 1; })[0]; start = rot || gelb || zeilen[0]; }
+    waehlen(start, false);
+    window.addEventListener('hashchange', function () { var a = location.hash.slice(1), el = a && document.getElementById(a); if (el) zeilen.forEach(function (z) { if (z === el || z.contains(el)) waehlen(z, false); }); });
+    if (window.MutationObserver) new MutationObserver(ordnen).observe(inhalt, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  });
+})();

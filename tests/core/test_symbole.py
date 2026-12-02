@@ -75,11 +75,9 @@ class Symbole(unittest.TestCase):
 
     def test_keine_browser_dialoge(self):
         # Rückfragen stellt core.js an Ort und Stelle (data-loeschen, data-frage), Meldungen Praxisherz.meldung().
-        # Die Kasse folgt mit den Geld-Rückfragen (Entwürfe stehen aus).
+        # Kasse: Geld-Rückfragen als Aufklappfeld (rueckfrage.js, window.ksRueckfrage).
         dialog = re.compile(r'(?<![A-Za-z_.>$])(?:window\.)?(?:confirm|alert|prompt)\(')
         for modul in MODULE:
-            if modul == 'kasse':
-                continue
             for f in quelltexte(modul):
                 if f.suffix != '.js':
                     continue

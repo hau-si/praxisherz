@@ -139,12 +139,18 @@ const istT2med = i => !i.erledigt || i.t2med;
 const imFilter = i => (filter === 'alle' || gruppe(i) === filter) && (art === 'alle' || (art === 't2med') === istT2med(i));
 const alter = i => { const s = Math.max(0, jetzt - zeit(i)), m = Math.floor(s / 60), h = Math.floor(m / 60); return s < 90 ? 'gerade eben' : m < 60 ? 'vor ' + m + ' Min' : h < 24 ? 'vor ' + h + ' Std' : 'vor ' + Math.floor(h / 24) + ' Tg'; };
 const frisch = i => !i.erledigt && jetzt - i.received_at <= FRISCH;
-const frei = () => { aktiv = null; ansicht = null; $('detail').hidden = true; $('work').hidden = false; $('work').src = BASE + 'kassieren?neu=1&t=' + Date.now(); anzeigen(); };
+// Handy (Entwurf A, Wahl des Nutzers 02.12.2026): Unter 760 px zeigt die Seite zuerst nur die Liste; Antippen öffnet die Kassenansicht
+// als ganze Seite (body.ks-auf), „Rechnungen“ führt zurück. Von selbst vorgewählte Rechnungen wechseln die Ansicht nicht.
+let letzterKlick = 0;
+const handyAuf = (immer = false) => { if (immer || Date.now() - letzterKlick < 8000) { document.body.classList.add('ks-auf'); letzterKlick = 0; window.scrollTo(0, 0); } };
+document.querySelector('.start-left').addEventListener('click', () => { letzterKlick = Date.now(); }, true);
+$('ks-zurueck').onclick = () => { document.body.classList.remove('ks-auf'); };
+const frei = () => { handyAuf(); aktiv = null; ansicht = null; $('detail').hidden = true; $('work').hidden = false; $('work').src = BASE + 'kassieren?neu=1&t=' + Date.now(); anzeigen(); };
 
 async function oeffnen(invoice, aktion) {
   try {
     const result = await api('inbox_visit', {invoice_id: invoice.id});
-    aktiv = invoice.id; ansicht = null; $('detail').hidden = true; $('work').hidden = false;
+    handyAuf(); aktiv = invoice.id; ansicht = null; $('detail').hidden = true; $('work').hidden = false;
     const params = new URLSearchParams({rechnung: invoice.id}); if (aktion) params.set('aktion', aktion);
     $('work').src = BASE + 'kassieren?' + params.toString() + '#' + (result.url.split('#')[1] || '');
     anzeigen();
@@ -154,7 +160,7 @@ async function marke(invoice, tag, an) {
   try { await api('inbox_tag', {invoice_id: invoice.id, tag, on: an}); await liste(); } catch (error) { meldung(error.message); }
 }
 function detail(item) {
-  aktiv = item.id; $('work').hidden = true; const box = $('detail'); box.hidden = false; box.replaceChildren();
+  handyAuf(); aktiv = item.id; $('work').hidden = true; const box = $('detail'); box.hidden = false; box.replaceChildren();
   const pdf = BASE + 'beleg.php?p=' + encodeURIComponent(item.id);
   box.append(el('h2', (item.t2med ? 'T2med-Rechnung ' : 'Rechnung ') + item.number), el('p', (item.patient || 'Patient') + ' · ' + euro(item.amount_cents) + ' · ' + (ART[item.method] || item.method)));
   box.append(el('p', (item.open_transfer ? 'Überweisung offen (zurückgestellt) seit ' : 'Bezahlt am ') + new Date(item.at * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}), 'muted'));
@@ -169,7 +175,10 @@ function detail(item) {
     const grund = document.createElement('input'); grund.maxLength = 200; grund.placeholder = 'Grund (optional)'; grund.setAttribute('aria-label', 'Grund der Stornierung');
     const knopf = el('button', 'Stornorechnung mit neuer Nummer erstellen', 'secondary'); knopf.type = 'button';
     knopf.onclick = async () => {
-      if (!confirm('Rechnung ' + item.number + ' über ' + euro(item.amount_cents) + ' wirklich stornieren?\nEs entsteht eine Stornorechnung mit neuer Nummer. ' + (item.open_transfer ? 'Es wurde noch nichts bezahlt; die offene Rechnung wird storniert.' : item.method === 'card' ? 'Die Kartenzahlung wird dabei NICHT automatisch erstattet (Rückzahlung am Terminal oder im SumUp-Konto).' : item.method === 'cash' ? 'Das Bargeld bitte dem Patienten zurückgeben.' : 'Eine Rückzahlung per Überweisung bitte selbst veranlassen.'))) return;
+      const folge = item.open_transfer ? 'Es wurde noch nichts bezahlt; die offene Rechnung wird storniert.' : item.method === 'card' ? 'Die Kartenzahlung wird NICHT automatisch erstattet (Rückzahlung am Terminal oder im SumUp-Konto).' : item.method === 'cash' ? 'Das Bargeld bitte dem Patienten zurückgeben.' : 'Eine Rückzahlung per Überweisung bitte selbst veranlassen.';
+      const antwort = await window.ksRueckfrage(f, {titel: 'Rechnung ' + item.number + ' stornieren?', rot: true, ja: 'Ja, stornieren',
+        zeilen: [['Patient', item.patient || item.name || ''], ['Betrag', euro(item.amount_cents)], ['Folge', 'Stornorechnung mit neuer Nummer. ' + folge + (item.t2med ? ' Die T2med-Rechnung wird wieder offen.' : '')]]});
+      if (!antwort) return;
       try { await api('storno', {payment_id: item.id, note: grund.value}); await liste(); const neu = erledigt.find(x => x.id === item.id); if (neu) detail(neu); } catch (error) { meldung(error.message); }
     };
     f.append(el('p', 'Die Rechnung bleibt für die Buchhaltung erhalten; es entsteht ein Stornobeleg mit eigener neuer Nummer. ' + (item.t2med ? 'Die T2med-Rechnung wird wieder offen.' : ''), 'muted small'), grund, knopf); box.append(f);
@@ -238,6 +247,7 @@ function inArbeit() { try { return $('work').contentDocument.body.dataset.dirty 
 async function liste(still = false) {
   if (ersterLauf && uebergabe) { await uebergabe; uebergabe = null; }
   const startSeite = ersterLauf && (!!startHash || !!patient());
+  if (ersterLauf && (startHash || patient())) handyAuf(true);   // Aufruf aus T2med oder gemerkter Patient: gleich zur Kassenansicht
   if (ersterLauf && startHash) startOeffnen(); else if (ersterLauf && patient()) zumPatienten();
   try {
     const result = await api('open_inbox', {}, still); items = result.items || [];

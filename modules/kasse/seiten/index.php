@@ -25,7 +25,7 @@ $k = Suite::modul();
 // Aufruf aus T2med und die Kassenansicht selbst: im Rahmen von Praxisherz mit Seitenleiste. Eingebettet in der Startseite (iframe, embed) bleibt sie schlank.
 $rahmen = $modus === '' && method_exists($k, 'rahmen');
 $ssl = $base . 'assets/';
-$skripte = '<script src="' . $ssl . 'tipfit.js?v=' . $version . '" defer></script><script src="' . $ssl . 'goae-calc.js?v=' . $version . '" defer></script><script src="' . $ssl . 'app.js?v=' . $version . '" defer></script>';
+$skripte = '<script src="' . $ssl . 'rueckfrage.js?v=' . $version . '" defer></script><script src="' . $ssl . 'tipfit.js?v=' . $version . '" defer></script><script src="' . $ssl . 'goae-calc.js?v=' . $version . '" defer></script><script src="' . $ssl . 'app.js?v=' . $version . '" defer></script>';
 if ($rahmen) {
     ob_start();
 } else {

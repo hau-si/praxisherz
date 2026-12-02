@@ -146,7 +146,7 @@ final class ZeitenSeite {
                 . '<label>von<input type="date" name="v_von[]" value="' . V::h($a) . '"></label><label>bis<input type="date" name="v_bis[]" value="' . V::h($b) . '"></label></div>';
         }
         $vt .= '</div><p><button type="button" class="button secondary small mit-icon" data-zt-plus>' . V::icon('st:plus') . 'Weitere Vertretungspraxis</button></p>'
-            . '<p class="muted small">Von und Bis sind mit dem ganzen Zeitraum vorbelegt. Vertritt eine Praxis nur an einzelnen Tagen, die Daten in ihrer Zeile ändern. '
+            . '<p class="muted small">'
             . (count($praxen) ? '' : '<strong>Noch keine Vertretungspraxis angelegt.</strong> ') . '<a href="' . self::PFAD . '?ansicht=praxen">Liste der Vertretungspraxen</a></p>';
         $hp = isset($this->nutzer['homepage']); $tel = isset($this->nutzer['telefon']);
         $wo = '<h3>Wo erscheint es?</h3>'
@@ -160,7 +160,7 @@ final class ZeitenSeite {
                 . V::input('titel', 'Bezeichnung (optional, z. B. Weihnachtsurlaub)', 'text', $e['titel'], 'maxlength="80"')
                 . V::input('zeiten', 'Geöffnet (nur bei Sonderöffnung, z. B. 08:00-12:00)', 'text', $e['zeiten'], 'maxlength="60"')
                 . V::input('stunden', 'Nur stundenweise geschlossen (z. B. 14-18; leer = ganztags; gilt an jedem Tag des Zeitraums)', 'text', (string)($e['stunden'] ?? ''), 'maxlength="60" data-zeiten')
-                . '<h3>Vertretung</h3>' . $vt
+                . '<h3>Vertretung' . V::hilfe('Tragen Sie die Praxen ein, die Sie in dieser Zeit vertreten. Sie erscheinen auf der Homepage, in der Telefonansage und auf dem Aushang. Von und Bis sind mit dem ganzen Zeitraum vorbelegt; vertritt eine Praxis nur an einzelnen Tagen, ändern Sie die Daten in ihrer Zeile.') . '</h3>' . $vt
                 . V::input('hinweis', 'Zusätzlicher Hinweis für Homepage und Ansage (optional)', 'text', $e['hinweis'], 'maxlength="200"')
                 . $wo . $this->aushangFeld($e, $neu) . '<p><button>Speichern</button></p>');
         if (!$neu) {

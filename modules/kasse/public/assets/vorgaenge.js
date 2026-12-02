@@ -77,15 +77,18 @@ function kopfZeile() {
   }
   $('vg-th-post').hidden = !data.rights.letter; $('vg-th-storno').hidden = !data.rights.storno;
 }
-async function stornieren(r) {
+async function stornieren(r, zeile) {
   const hinweis = r.status === 'Überweisung offen' ? 'Es wurde noch nichts bezahlt; die offene Rechnung wird storniert.' : r.method === 'card' ? 'Die Kartenzahlung wird dabei NICHT automatisch erstattet (Rückzahlung am Terminal oder im SumUp-Konto).' : r.method === 'cash' ? 'Das Bargeld bitte dem Patienten zurückgeben.' : 'Eine Rückzahlung bitte selbst veranlassen.';
-  if (!confirm('Rechnung ' + r.number + ' über ' + euro(r.invoice_cents) + ' wirklich stornieren?\nEs entsteht eine Stornorechnung mit neuer Nummer. ' + hinweis + (r.art === 'T2med' ? '\nDie T2med-Rechnung wird wieder offen.' : ''))) return;
-  const grund = prompt('Grund der Stornierung (optional, höchstens 200 Zeichen):', '');
-  if (grund === null) return;
+  const antwort = await window.ksRueckfrage(zeile, {titel: 'Rechnung ' + r.number + ' stornieren?', rot: true, ja: 'Ja, stornieren', grund: true,
+    zeilen: [['Patient', r.patient || ''], ['Betrag', euro(r.invoice_cents)], ['Folge', 'Stornorechnung mit neuer Nummer. ' + hinweis + (r.art === 'T2med' ? ' Die T2med-Rechnung wird wieder offen.' : '')]]});
+  if (!antwort) return;
+  const grund = antwort.grund;
   try { await api('storno', {payment_id: r.id, note: grund.slice(0, 200)}); await laden(); } catch (e) { meldung(e.message); }
 }
 async function perPost(r, knopf) {
-  if (!confirm('Rechnung ' + r.number + ' über ' + euro(r.invoice_cents) + ' für ' + (r.patient || 'den Patienten') + ' jetzt per Post über Letterxpress versenden?\nDas geht nur einmal.')) return;
+  const antwort = await window.ksRueckfrage(knopf.closest('tr') || knopf, {titel: 'Rechnung ' + r.number + ' per Post versenden?', ja: 'Ja, versenden',
+    zeilen: [['Patient', r.patient || ''], ['Betrag', euro(r.invoice_cents)], ['Folge', 'Die Rechnung geht über Letterxpress in die Post. Das geht nur einmal.']]});
+  if (!antwort) return;
   knopf.disabled = true;
   try { const j = await api('vorgaenge_post', {invoice_id: r.id}); meldung(j.message || 'Gesendet.', true); } catch (e) { meldung(e.message); }
   await laden();
@@ -113,7 +116,7 @@ function zeigen() {
     const ist = el('td'); if (r.art === 'T2med' && r.can_done) ist.append(el('span', r.done_date ? '✓ ' + r.done_date.split('-').reverse().join('.') : '–', r.done_date ? 'tag ok' : 'muted'));
     tr.append(c0, el('td', r.date.split('-').reverse().join('.') + ' ' + r.time), el('td', r.art, 'tag ' + (r.art === 'T2med' ? 'info' : 'ok')), el('td', r.number), el('td', r.patient || '–'), mitSymbol(el('td', ZAHLUNG[r.method] || ''), ZAHL_SYMBOL[r.method]), status_td, betrag, ist);
     if (data.rights.letter) { const pk = el('td'); if (r.can_post) { const pb = el('button', 'Per Post senden', 'secondary small'); pb.type = 'button'; pb.setAttribute('aria-label', 'Rechnung ' + r.number + ' per Post senden'); pb.onclick = () => perPost(r, pb); pk.append(pb); } tr.append(pk); }
-    if (data.rights.storno) { const sk = el('td'); if (r.can_storno) { const sb = el('button', 'Stornieren', 'secondary small'); sb.type = 'button'; sb.setAttribute('aria-label', 'Rechnung ' + r.number + ' stornieren'); sb.onclick = () => stornieren(r); sk.append(sb); } tr.append(sk); }
+    if (data.rights.storno) { const sk = el('td'); if (r.can_storno) { const sb = el('button', 'Stornieren', 'secondary small'); sb.type = 'button'; sb.setAttribute('aria-label', 'Rechnung ' + r.number + ' stornieren'); sb.onclick = () => stornieren(r, sb.closest('tr')); sk.append(sb); } tr.append(sk); }
     body.append(tr);
   }
   $('vg-empty').hidden = rows.length > 0;

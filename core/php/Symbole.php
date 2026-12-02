@@ -124,6 +124,12 @@ final class Symbole {
      * Einheitliche Marke „T2med“ mit rotem Herz (Wunsch des Nutzers, 02.12.2026): kennzeichnet in allen Modulen gleich einen Patienten,
      * der per FHIR aus T2med übergeben wurde. Gestaltung in core.css (.tag.t2med); in Skripten: Praxisherz.t2medMarke().
      */
+    /** Hilfe an Ort und Stelle (Entwurf A, 02.12.2026): runder „?“-Knopf; core.js zeigt den Text beim Klick direkt darunter. */
+    public static function hilfe(string $text): string {
+        return ' <button type="button" class="hilfe-knopf" aria-expanded="false" title="Erklärung zeigen" aria-label="Erklärung zeigen" data-hilfe="' . htmlspecialchars($text, ENT_QUOTES) . '">'
+            . self::svg('hilfe') . '</button>';
+    }
+
     public static function t2medMarke(string $titel = 'Patient aus T2med übergeben'): string {
         return '<span class="tag t2med" title="' . htmlspecialchars($titel, ENT_QUOTES) . '">' . self::svg('herz-voll') . 'T2med</span>';
     }
