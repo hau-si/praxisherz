@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.116
+
+- **Einstellungen der Module einheitlich, zweiter Teil:** Das Gerüst `data-einst` versteht jetzt auch Seiten aus Karten (`section.card` mit Überschrift). Fax, Homepage und Fragebogen nutzen es.
+- Mit Tests und im Browser geprüft, nicht auf der VM.
+
 ## 0.22.0-beta.115
 
 - **Einheitliche Symbole in Basis und allen Modulen** (Wunsch des Nutzers, Paket 1 der Vereinheitlichung): eine Tabelle `core/php/Symbole.php` mit rund 85 Symbolen, Strichstärke überall 2.
