@@ -234,7 +234,7 @@ final class Ansicht {
         $o .= '</select><select id="vg-status" aria-label="Status"><option value="">Alle Status</option>';
         foreach (Seite::STATI as $k => $l) $o .= '<option value="' . $h($k) . '">' . $h($l) . '</option>';
         $o .= '</select><select id="vg-archiv" aria-label="Archiv"><option value="0">Aktuell</option><option value="1">Archiv</option><option value="">Alle</option></select></div><p class="muted" id="vg-zahl" role="status" aria-live="polite"></p>';
-        if (!$vorgaenge) return $o . '<p class="muted">Noch keine Vorgänge.</p></section>';
+        if (!$vorgaenge) return $o . '<p class="muted leerstand">Noch keine Vorgänge.</p></section>';
         $o .= '<table class="us-tabelle" id="vg-tabelle"><thead><tr><th>Angelegt</th><th>Patient</th><th>Dokument</th><th>Pad</th><th>Status</th><th></th></tr></thead><tbody>';
         foreach ($vorgaenge as $v) $o .= self::zeile($v, $padNamen, $csrfFeld, $darfVorgang);
         return $o . '</tbody></table><p class="muted" id="vg-leer" hidden>Kein Vorgang passt zu Suche und Filtern.</p></section>';

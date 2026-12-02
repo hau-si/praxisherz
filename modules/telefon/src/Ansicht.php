@@ -133,7 +133,7 @@ final class Ansicht {
     /** Offene Kanäle der Anlage mit Knopf zum Beenden (nur Admins, Seite „Telefonanlage“): räumt hängengebliebene Gespräche auf. */
     private static function kanaeleTeil(array $kanaele, string $csrf): string {
         $h = 'tf_h';
-        if (!$kanaele) return '<p class="muted">Keine offenen Kanäle.</p>';
+        if (!$kanaele) return '<p class="muted leerstand">Keine offenen Kanäle.</p>';
         $o = '<details class="how"><summary>Offene Kanäle (' . count($kanaele) . ')</summary><table class="tf-tabelle"><tr><th>Kanal</th><th>Bereich</th><th>Zustand</th><th>Offen seit</th></tr>';
         foreach ($kanaele as $c) {
             $d = max(0, (int)($c['dauer'] ?? 0));
@@ -157,7 +157,7 @@ final class Ansicht {
             . ($kanaele !== null ? self::kanaeleTeil($kanaele, $csrf) : '') . '</section>';
         $o .= '<section class="card"><h2>Leitungen</h2>';
         if (!$cfg['leitungen']) {
-            $o .= '<p class="muted">Noch keine Leitung eingetragen.' . ($einstellungen ? ' <a href="' . $h(tf_basis()) . '/einstellungen#leitungen">Jetzt eintragen</a>' : '') . '</p>';
+            $o .= '<p class="muted leerstand">Noch keine Leitung eingetragen.' . ($einstellungen ? ' <a href="' . $h(tf_basis()) . '/einstellungen#leitungen">Jetzt eintragen</a>' : '') . '</p>';
         } else {
             $o .= '<table class="tf-tabelle"><tr><th>Leitung</th><th>Anbieter</th><th>Verwendet für</th><th>Zustand</th></tr>';
             foreach ($cfg['leitungen'] as $l) {
@@ -169,7 +169,7 @@ final class Ansicht {
         }
         $o .= '</section><section class="card"><h2>Telefone</h2>';
         if (!$cfg['nebenstellen']) {
-            $o .= '<p class="muted">Noch keine Telefone angelegt.</p>';
+            $o .= '<p class="muted leerstand">Noch keine Telefone angelegt.</p>';
         } else {
             $o .= '<table class="tf-tabelle"><tr><th>Nebenstelle</th><th>Name</th><th>Warteschlange</th><th>Angemeldet</th></tr>';
             foreach ($cfg['nebenstellen'] as $n) {
@@ -706,7 +706,7 @@ final class Ansicht {
                 if ($ursache !== '' || $wo !== '') $felder .= '<dt>Ursache</dt><dd>' . $h($ursache) . ($wo !== '' ? ' <small class="muted">(' . $h($wo) . ')</small>' : '') . '</dd>';
                 if (($st['mal'] ?? 1) > 1) $felder .= '<dt>Häufigkeit</dt><dd>' . (int)$st['mal'] . '-mal gemeldet; gleiche Meldungen sind hier zusammengefasst.</dd>';
             }
-            $o .= $felder !== '' ? '<dl class="tf-dl">' . $felder . '</dl>' : '<p class="muted">Nichts verstanden. Bitte zurückrufen.</p>';
+            $o .= $felder !== '' ? '<dl class="tf-dl">' . $felder . '</dl>' : '<p class="muted leerstand">Nichts verstanden. Bitte zurückrufen.</p>';
             if (!Vorgaenge::systemfehler($v) && !$nur) $o .= self::smsTeil($v, $bereich, $csrf, (array)($c['sms'] ?? []));
             $ton = Vorgaenge::aufnahmen($v);
             if ($ton) {
@@ -883,7 +883,7 @@ final class Ansicht {
             $o .= '</ol>';
         }
         $o .= '<p class="muted">Im Sprachmenü: ' . (int)$stand['sprachmenue'] . '</p></section><section class="card"><h2>Telefone</h2>';
-        if (!$stand['telefone']) return $o . '<p class="muted">Noch keine Telefone angelegt.</p></section></div>';
+        if (!$stand['telefone']) return $o . '<p class="muted leerstand">Noch keine Telefone angelegt.</p></section></div>';
         $o .= '<ul class="tf-zeilen">';
         $text = ['frei' => 'frei', 'klingelt' => 'klingelt', 'belegt' => 'im Gespräch', 'aus' => 'nicht angemeldet'];
         foreach ($stand['telefone'] as $t) {
@@ -904,7 +904,7 @@ final class Ansicht {
         }
         $o .= '</nav>';
         if (!$a['daten']) {
-            return $o . '<section class="card"><p class="muted">Noch keine Anrufe erfasst. Die Statistik beginnt mit dem ersten Anruf nach dem Einrichten '
+            return $o . '<section class="card"><p class="muted leerstand">Noch keine Anrufe erfasst. Die Statistik beginnt mit dem ersten Anruf nach dem Einrichten '
                 . '(Dienst „Anrufstatistik“). Gespeichert werden nur Zeitpunkte, gewählte Anliegen und Wartezeiten – keine Nummern oder Namen.</p></section></div>';
         }
         $o .= '<div class="tf-kpi"><div class="card"><span class="muted">Heute</span><strong>' . (int)$a['heute'] . '</strong></div>'
@@ -920,7 +920,7 @@ final class Ansicht {
             $o .= '<div class="tf-bt' . ($we ? ' we' : '') . '" title="' . $h($d->format('d.m.') . ': ' . $n) . '"><span class="tf-bz">' . ($n ?: '') . '</span><span class="tf-b h' . (int)(5 * round(20 * $n / $max)) . '"></span><span class="tf-bl">' . ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][(int)$d->format('N')] . '</span></div>';
         }
         $o .= '</div></section><section class="card"><h2>Anliegen</h2>';
-        if (!$a['routen']) $o .= '<p class="muted">Keine Angaben (nur mit eingeschaltetem Sprachmenü).</p>';
+        if (!$a['routen']) $o .= '<p class="muted leerstand">Keine Angaben (nur mit eingeschaltetem Sprachmenü).</p>';
         else {
             $rmax = max($a['routen']);
             $o .= '<table class="tf-anliegen">';
@@ -1011,7 +1011,7 @@ final class Ansicht {
                 . self::feld('from_user', 'From-User', (string)$e['from_user'], 'Leer = Benutzername.')
                 . self::feld('ablauf', 'Registrierung erneuern nach (Sekunden)', (string)($e['ablauf'] ?? ''), 'Leer = 300.', 'number', ' min="60" max="3600"')
                 . '</details>';
-            $inhalt = ($liste !== '' ? '<div class="tf-liste">' . $liste . '</div>' : '<p class="muted">Noch keine Leitung.</p>')
+            $inhalt = ($liste !== '' ? '<div class="tf-liste">' . $liste . '</div>' : '<p class="muted leerstand">Noch keine Leitung.</p>')
                 . self::formular($csrf, 'leitung-speichern', $form, $neu ? 'Leitung hinzufügen' : 'Leitung speichern')
                 . (!$neu ? '<p><a href="' . $h(tf_basis()) . '/einstellungen#leitungen">Abbrechen</a></p>' : '');
             $o .= self::fold('leitungen', 'Leitungen', $cfg['leitungen'] ? self::tag('ok', count($cfg['leitungen']) . ' eingetragen') : self::tag('err', 'fehlt'), $inhalt, !$cfg['leitungen'] || $leitung !== null);
@@ -1089,7 +1089,7 @@ final class Ansicht {
             $liste .= '</td></tr>';
         }
         $liste .= '</table>';
-        $inhalt = ($cfg['nebenstellen'] ? $liste : '<p class="muted">Noch keine Telefone.</p>');
+        $inhalt = ($cfg['nebenstellen'] ? $liste : '<p class="muted leerstand">Noch keine Telefone.</p>');
         if ($zugang) {
             $inhalt .= '<div class="card tf-zugang"><h3>Zugang für Telefon ' . $h($zugang['nummer']) . '</h3><dl><dt>Server (Registrar)</dt><dd><code>' . $h($server) . '</code>, Port 5060, UDP</dd>'
                 . '<dt>Benutzer</dt><dd><code>' . $h($zugang['nummer']) . '</code></dd><dt>Passwort</dt><dd><code>' . $h($zugang['passwort']) . '</code></dd></dl>'

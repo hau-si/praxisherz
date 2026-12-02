@@ -67,7 +67,7 @@ final class Ansicht {
     }
 
     public static function aktiveListe(array $aktive, string $csrf): string {
-        if (!$aktive) return '<p class="muted">Keine laufenden Aufträge.</p>';
+        if (!$aktive) return '<p class="muted leerstand">Keine laufenden Aufträge.</p>';
         $o = '<ul class="fx-aktiv">';
         foreach ($aktive as $a) {
             $stand = match (true) {
@@ -128,7 +128,7 @@ final class Ansicht {
             . '<section class="card fx-doks"><div class="fx-titel"><h2>Dokumente</h2><span class="muted klein">Neueste oben · mehrere werden in der Reihenfolge des Anhakens zu einem Fax</span></div>'
             . '<div class="fx-doks-raster"><div>';
         $o .= $liste !== '' ? '<ul class="fx-dateien" id="fx-dateien">' . $liste . '</ul>'
-            : '<p class="muted">Noch keine Dokumente. Am PC auf einen Faxdrucker drucken (' . fx_h(implode(', ', array_column($d['drucker'], 'name'))) . '), eine Datei hierher ziehen'
+            : '<p class="muted leerstand">Noch keine Dokumente. Am PC auf einen Faxdrucker drucken (' . fx_h(implode(', ', array_column($d['drucker'], 'name'))) . '), eine Datei hierher ziehen'
                 . ($d['lauschordner'] ? ' oder in den NAS-Ordner legen' : '') . '.</p>';
         $o .= '<div id="fx-drop" class="fx-drop" data-csrf="' . fx_h($d['csrf']) . '" data-ziel="' . $b . '/" data-hochladen="' . $b . '/hochladen" tabindex="0">'
             . '<span><strong>+ Datei hierher ziehen</strong> <span class="muted klein">oder</span> <label class="fx-datei">wählen<input type="file" id="fx-datei" multiple accept=".pdf,.ps,.jpg,.jpeg,.png,.gif,.bmp,.webp,application/pdf,image/*" hidden></label></span>'
