@@ -58,6 +58,23 @@ final class Auth {
         return ['token' => $this->open((int)$user['id'], $stage, $remember, $agent), 'stage' => $stage, 'user' => $user];
     }
 
+    /**
+     * Nur Anmeldename und Passwort prüfen, ohne eine Sitzung zu öffnen (Sichtschutz am PC aufheben). Dieselben Bremsen wie bei
+     * der Anmeldung. @return array das Konto
+     */
+    public function passwortPruefen(string $login, string $password, string $ereignis): array {
+        $this->checkLock();
+        $user = $this->users->byLogin($login);
+        $ok = $user ? $this->users->verifyPassword($user, $password) : password_verify($password, $this->dummyHash) && false;
+        if (!$ok || (int)$user['active'] !== 1) {
+            $this->failed($ereignis . '-fehlgeschlagen', $user ? $user['login'] : '');
+            usleep(self::$failDelay);
+            throw new Problem('Anmeldename oder Passwort falsch.', 401);
+        }
+        $this->throttle->clear('login');
+        return $user;
+    }
+
     /** Zweiter Schritt: OTP-Code oder Wiederherstellungscode. Liefert den neuen Sitzungsschlüssel. */
     public function otp(array $session, string $code): string {
         if ($session['stage'] !== 'otp') throw new Problem('Dieser Schritt ist nicht vorgesehen.', 409);
