@@ -843,7 +843,7 @@ final class Ansicht {
     }
 
     /** Seite „Anrufe“ (Entwurf B): oben Wählen und „Mein Telefon“, darunter die Live-Übersicht (alle 3 Sekunden neu). */
-    public static function anrufe(array $stand, array $cfg, string $csrf, bool $waehlen, string $mein, ?string $meldung, ?string $fehler): string {
+    public static function anrufe(array $stand, array $cfg, string $csrf, bool $waehlen, string $mein, ?string $meldung, ?string $fehler, ?array $platz = null, string $platzTelefon = ''): string {
         $h = 'tf_h';
         $b = $h(tf_basis());
         $verborgen = '<input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '">';
@@ -855,8 +855,20 @@ final class Ansicht {
         }
         $opt = '<option value="">– bitte wählen –</option>';
         foreach ($cfg['nebenstellen'] ?? [] as $n) $opt .= '<option value="' . $h((string)$n['nummer']) . '"' . ((string)$n['nummer'] === $mein ? ' selected' : '') . '>' . $h($n['nummer'] . ' ' . $n['name']) . '</option>';
-        $o .= '<form method="post" action="' . $b . '/anrufe" class="tf-inline tf-mein">' . $verborgen . '<input type="hidden" name="aktion" value="mein-telefon"><label>Mein Telefon <select name="nummer">' . $opt
-            . '</select></label><button class="small secondary" type="submit">Speichern</button></form></div>';
+        // Hot Desking: Mit gewähltem Arbeitsplatz (Mein Konto) gehört das Telefon zum Platz und gilt für alle, die dort arbeiten.
+        if ($platz !== null) {
+            $optP = '<option value="">– keines (jeder wählt selbst) –</option>';
+            foreach ($cfg['nebenstellen'] ?? [] as $n) $optP .= '<option value="' . $h((string)$n['nummer']) . '"' . ((string)$n['nummer'] === $platzTelefon ? ' selected' : '') . '>' . $h($n['nummer'] . ' ' . $n['name']) . '</option>';
+            $o .= '<form method="post" action="' . $b . '/anrufe" class="tf-inline tf-mein">' . $verborgen . '<input type="hidden" name="aktion" value="mein-telefon"><input type="hidden" name="platz" value="1">'
+                . '<label>Telefon am Arbeitsplatz „' . $h($platz['name']) . '“ <select name="nummer">' . $optP . '</select></label><button class="small secondary" type="submit">Speichern</button>'
+                . \KienzleModul::hilfe('Das Telefon gehört zum Arbeitsplatz: Wer sich an diesem PC anmeldet, wählt von selbst mit diesem Telefon – ohne etwas umzustellen. Den Arbeitsplatz wählt jede Person einmal unter „Mein Konto“.') . '</form>';
+        }
+        if ($platz === null || $platzTelefon === '') {
+            $o .= '<form method="post" action="' . $b . '/anrufe" class="tf-inline tf-mein">' . $verborgen . '<input type="hidden" name="aktion" value="mein-telefon"><label>' . ($platz === null ? 'Mein Telefon' : 'Sonst mein Telefon') . ' <select name="nummer">' . $opt
+                . '</select></label><button class="small secondary" type="submit">Speichern</button></form>';
+        }
+        $o .= '</div>';
+        if ($platz === null) $o .= '<p class="muted">Tipp: Wählen Sie unter <a href="/konto">Mein Konto</a> Ihren Arbeitsplatz. Dann lässt sich hier das Telefon dem Arbeitsplatz zuordnen, und jede Person bekommt dort von selbst das richtige Telefon.</p>';
         if ($waehlen && $mein === '') $o .= '<p class="muted">Zum Wählen zuerst „Mein Telefon“ auswählen: Das Telefon klingelt, nach dem Abheben wird die Nummer gewählt.</p>';
         if (self::$statistik) {
             $hs = Statistik::heute();

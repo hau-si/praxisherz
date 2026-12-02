@@ -257,6 +257,17 @@ wirft(fn() => Anrufe::waehlen($k, $cfgA, '0301234567'), 'Wählen ohne eigenes Te
 wirft(fn() => Anrufe::meinTelefonSetzen($k, $cfgA, '999'), 'Unbekanntes Telefon');
 Anrufe::meinTelefonSetzen($k, $cfgA, '203');
 check(Anrufe::meinTelefon($k, $cfgA) === '203', 'Mein Telefon gespeichert');
+// Hot Desking: Das Telefon gehört zum Arbeitsplatz und gilt dort für jede Person; ohne Zuordnung bleibt das eigene Telefon.
+wirft(fn() => Anrufe::meinTelefonSetzen($k, $cfgA, '203', true), 'Platz-Telefon ohne Arbeitsplatz', 'Arbeitsplatz');
+$amPlatz = fn(string $wer, string $platz) => new KienzleModul('telefon', ['KIENZLE_BENUTZER' => $wer, 'KIENZLE_ARBEITSPLATZ' => rawurlencode((string)json_encode(['id' => $platz, 'name' => 'Empfang 1', 'online' => true]))] + $server, "$dir/verbindungen", "$dir/schluessel");
+$andere = array_values(array_filter(array_column($neb, 'nummer'), fn($n) => (string)$n !== '203'))[0];
+Anrufe::meinTelefonSetzen($amPlatz('admin', 'p1'), $cfgA, (string)$andere, true);
+check(Anrufe::meinTelefon($amPlatz('admin', 'p1'), $cfgA) === (string)$andere && Anrufe::platzTelefon($amPlatz('admin', 'p1'), $cfgA) === (string)$andere, 'Hot Desking: Telefon des Arbeitsplatzes geht vor');
+check(Anrufe::meinTelefon($amPlatz('carla', 'p1'), $cfgA) === (string)$andere, 'Hot Desking: gilt für jede Person an diesem Platz');
+check(Anrufe::meinTelefon($amPlatz('admin', 'p2'), $cfgA) === '203' && Anrufe::meinTelefon($k, $cfgA) === '203', 'Hot Desking: anderer Platz ohne Zuordnung → eigenes Telefon');
+check(str_contains(Ansicht::anrufe(['laeuft' => false], $cfgA, 'x', true, (string)$andere, null, null, ['id' => 'p1', 'name' => 'Empfang 1', 'online' => true], (string)$andere), 'Telefon am Arbeitsplatz „Empfang 1“'), 'Hot Desking: Auswahl auf der Seite Anrufe');
+Anrufe::meinTelefonSetzen($amPlatz('admin', 'p1'), $cfgA, '', true);
+check(Anrufe::meinTelefon($amPlatz('carla', 'p1'), $cfgA) === '', 'Hot Desking: Zuordnung entfernt');
 check(str_contains(Anrufe::waehlen($k, $cfgA, '+49 30 1234567'), 'Telefon 203 klingelt'), 'Wählen');
 check($gesendet[0][0] === 'Originate' && $gesendet[0][1]['Channel'] === 'PJSIP/203' && $gesendet[0][1]['Exten'] === '0301234567' && $gesendet[0][1]['Context'] === 'kfx-phone-local', 'Originate-Auftrag');
 wirft(fn() => Anrufe::waehlen($k, $cfgA, '0301234567;Hangup'), 'Ungültige Nummer');

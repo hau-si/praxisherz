@@ -56,6 +56,10 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 - **Patienten im T2med-Telefonverzeichnis suchen und Akte in T2med öffnen** (`patienten`)
 - **Anrufstatistik sehen (ohne Nummern und Namen)** (`statistik`)
 
+## Hot Desking
+
+Unter „Anrufe“ lässt sich jedem Arbeitsplatz ein Telefon zuordnen. Wer sich dort anmeldet, wählt von selbst mit diesem Telefon; den Arbeitsplatz wählt jede Person einmal unter „Mein Konto“.
+
 ## Stand
 
 Vorabversion im Zweig `beta`. Was schon auf echter Hardware geprüft ist und was noch nicht, steht in den [Release-Notizen](RELEASE.md). Alle Bilder zeigen erfundene Beispieldaten.
