@@ -62,20 +62,17 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 
 ### Symbole
 
-- Liniensymbole im 24er-Raster, 18 × 18 px, `fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`,
-  `aria-hidden="true"`. Keine Emojis, keine Bilddateien.
-- Gleiche Bedeutung, gleiches Symbol in allen Modulen:
-
-| Bedeutung | Symbol | Pfad |
-|---|---|---|
-| Start / Übersicht | Haus | `M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10` |
-| Vorgänge, Listen, Protokolle | Liste | `M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01` |
-| Einstellungen | Zahnrad | `circle 12/12/3` + `M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1` |
-| Statistik | Balken | `M18 20V10M12 20V4M6 20v-6` |
-| Bearbeiten | Stift | `M4 20h4L19 9l-4-4L4 16z` + `M13.5 6.5l4 4` |
-| Telefon/Anruf | Hörer | wie in `modules/telefon/src/Ansicht.php` |
-
+- **Eine Tabelle für alle** (seit Basis 0.22.0-beta.115): `core/php/Symbole.php` (`Symbole::ALLE`, geordnet in `Symbole::GRUPPEN`). Module zeichnen nichts selbst.
+  - PHP im Modul: `KienzleModul::symbol('loeschen')` (braucht `core_api = "3"`), Basis: `V::icon(…)` bzw. `Symbole::svg(…)`.
+  - JavaScript: `Praxisherz.symbol('loeschen')` (liefert ein `<svg>`-Element; `core.js`), in Seiten ohne `core.js` `<svg class="ico"><use href="/assets/symbole.svg#loeschen"></use></svg>`.
+  - Fehlt ein Symbol, in `Symbole::ALLE` **und** in einer Gruppe ergänzen und die Sammlung neu erzeugen:
+    `php -r 'require "core/php/bootstrap.php"; file_put_contents("core/public/assets/symbole.svg", Kienzle\Core\Symbole::sammlung());'`
+- Liniensymbole im 24er-Raster, 18 × 18 px, Strichstärke immer 2, `aria-hidden="true"`. Keine Emojis und keine Zeichen wie Stern oder Zahnrad als Symbol, keine Bilddateien.
+- Gleiche Bedeutung, gleiches Symbol in allen Modulen (Auswahl; alle Namen stehen in `Symbole::GRUPPEN`): `start`, `liste` (Vorgänge, Listen, Protokolle), `einstellungen` (immer zuletzt),
+  `statistik`, `bearbeiten`, `loeschen`, `ansehen`, `aktualisieren`, `archiv`, `senden`, `drucken`, `telefon`, `fax`, `mail`, `sms`, `karte`, `bar`, `ueberweisung`, `stern`/`stern-voll` (Favorit).
+- **Patient aus T2med:** überall dieselbe Marke mit rotem Herz und „T2med“: `KienzleModul::t2medMarke()` bzw. `Praxisherz.t2medMarke()` (`.tag.t2med`). Nur zeigen, wenn der Patient wirklich per FHIR aus T2med kam.
 - Reine Symbolknöpfe (ohne Text, z. B. Löschen in Tabellenzeilen) brauchen `title` und `aria-label`.
+- `tests/core/test_symbole.py` lehnt eigene Zeichnungen, Emoji und andere Strichstärken in Modulen ab (Ausnahmen mit Grund dort in `AUSNAHMEN`).
 
 ### Knöpfe für Aktionen (Entwurf A, gewählt am 28.11.2026)
 

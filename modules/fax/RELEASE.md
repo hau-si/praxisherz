@@ -1,5 +1,9 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.30
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM. Favoriten-Stern und Verlauf sind gezeichnete Symbole.
+
 ## 0.1.0-beta.29
 
 - **Rückmeldung zur E-Mail bei Faxeingang** (Wunsch des Nutzers): Einstellungen → Benachrichtigung zeigt, ob die letzte E-Mail verschickt wurde, noch wartet oder scheiterte (mit Grund, z. B. abgelaufene Google-Anmeldung). Scheiterte sie, bekommen Admins einen roten Hinweis im Überblick und an „Fax“ in der Seitenleiste. Braucht Basis 0.22.0-beta.109 (ältere Basis: nichts ändert sich).

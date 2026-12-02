@@ -1,5 +1,9 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.14
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.13
 
 - Geräte-Etikett auf dem Etikettendrucker: kürzere Zeile „Wartung MM/JJJJ“; Umbruch und Kürzen übernimmt die Basis (0.22.0-beta.113), damit nichts übereinander gedruckt wird.

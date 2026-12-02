@@ -315,6 +315,13 @@
             e.addEventListener('change', function () { if (f[2]) { if (e.value === '') delete b[f[0]]; else b[f[0]] = parseFloat(e.value); } else b[f[0]] = e.value; });
             mehr.appendChild(feld(f[1], e));
           });
+          // Bedeutung für T2med: Körpergröße (cm) bzw. Gewicht (kg) – später als Messwert übertragbar.
+          var t2 = el('select');
+          [['', '– nichts Besonderes –'], ['groesse', 'Körpergröße (cm)'], ['gewicht', 'Gewicht (kg)']].forEach(function (o) {
+            var x = el('option', '', o[1]); x.value = o[0]; x.selected = (b.t2med || '') === o[0]; t2.appendChild(x);
+          });
+          t2.addEventListener('change', function () { if (t2.value) b.t2med = t2.value; else delete b.t2med; });
+          mehr.appendChild(feld('In T2med als', t2));
         }
         var frueher = bausteine.slice(0, i).filter(bedingbar);
         if (frueher.length) {

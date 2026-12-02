@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.63
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM. Vorgänge mit Patient aus T2med tragen die gemeinsame Marke mit rotem Herz und „T2med“.
+
 ## 0.1.0-beta.62
 
 - **QR-Code vom Pad nehmen:** `padqr.py` beendet die Anzeige, sobald der Fragebogen `pad-qr/<kennung>.weg` ablegt (`weg_marke`, Ergebnis „weggenommen“); der Pad-Dienst räumt
