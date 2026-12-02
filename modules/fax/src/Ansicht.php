@@ -61,7 +61,8 @@ final class Ansicht {
         }
         return $o . match ($route) {
             '/' => self::senden($d), '/eingang' => self::eingang($d), '/protokoll' => self::berichte($d, 'protokoll'), '/fehler' => self::berichte($d, 'fehler'),
-            '/telefonbuch' => self::telefonbuch($d), '/einstellungen' => self::einstellungen($d),
+            '/telefonbuch' => self::telefonbuch($d), '/einstellungen' => '<div data-einst>' . self::einstellungen($d) . '</div>',   // einheitliche Einstellungen: Bereiche links, Inhalt rechts (core.js)
+           
         } . '</div>';
     }
 

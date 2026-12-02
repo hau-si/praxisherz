@@ -1048,30 +1048,31 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
 })();
 
 // Einstellungen der Module einheitlich (Entwurf C, Wahl des Nutzers 02.12.2026): Ein Behälter mit data-einst, dessen Kinder Ausklappzeilen
-// (details.fold) sind, wird zu „Bereiche links mit Zustandspunkt, Inhalt rechts“. Rot zuerst, dann Gelb. Ohne Skript bleiben die Ausklappzeilen.
+// (details.fold) oder Karten (section.card mit Überschrift) sind, wird zu „Bereiche links mit Zustandspunkt, Inhalt rechts“. Rot zuerst, dann Gelb. Ohne Skript bleiben die Ausklappzeilen.
 // Der gewählte Bereich steht in der Adresse (#id), damit Links aus dem Einrichtungs-Überblick weiter stimmen.
 (function () {
   'use strict';
   Array.prototype.forEach.call(document.querySelectorAll('[data-einst]'), function (kasten, nr) {
-    var zeilen = Array.prototype.filter.call(kasten.children, function (k) { return k.tagName === 'DETAILS' && k.classList.contains('fold'); });
+    var zeilen = Array.prototype.filter.call(kasten.children, function (k) { return (k.tagName === 'DETAILS' && k.classList.contains('fold')) || (k.tagName === 'SECTION' && k.classList.contains('card') && k.querySelector('h2, h3')); });
     if (zeilen.length < 2) return;
     var nav = document.createElement('nav'), inhalt = document.createElement('div');
     nav.className = 'einst-nav'; nav.setAttribute('aria-label', 'Bereiche der Einstellungen'); inhalt.className = 'einst-inhalt';
     var titel = function (z) {
-      var s = z.querySelector(':scope > summary'); if (!s) return 'Bereich';
+      var s = z.querySelector(':scope > summary');
+      if (!s) { s = z.querySelector('h2, h3'); if (!s) return 'Bereich'; s = s.cloneNode(true); Array.prototype.forEach.call(s.querySelectorAll('.tag, .zaehler, svg, small, button'), function (x) { x.remove(); }); return s.textContent.trim(); }
       var t = s.querySelector('h2, h3, strong'); if (t) return t.textContent.trim();
       var kopie = s.cloneNode(true); Array.prototype.forEach.call(kopie.querySelectorAll('.tag, .mark-icon, .zaehler, svg, small'), function (x) { x.remove(); });
       return kopie.textContent.trim();
     };
     var stufe = function (z) {
-      var s = z.querySelector(':scope > summary'); if (!s) return 0;
+      var s = z.querySelector(':scope > summary') || z.querySelector('h2, h3'); if (!s) return 0;
       if (s.querySelector('.tag.err, .mark-icon.err, .mark-icon.bad') || z.classList.contains('err')) return 2;
       if (s.querySelector('.tag.warn, .mark-icon.warn, .mark-icon.todo') || z.classList.contains('warn')) return 1;
       return 0;
     };
     var merker = 'ph-einst:' + location.pathname + ':' + nr, knoepfe = [];
     var waehlen = function (z, merken) {
-      zeilen.forEach(function (x, i) { var an = x === z; x.hidden = !an; if (an) x.open = true; knoepfe[i].classList.toggle('an', an); if (an) knoepfe[i].setAttribute('aria-current', 'true'); else knoepfe[i].removeAttribute('aria-current'); });
+      zeilen.forEach(function (x, i) { var an = x === z; x.hidden = !an; if (an && x.tagName === 'DETAILS') x.open = true; knoepfe[i].classList.toggle('an', an); if (an) knoepfe[i].setAttribute('aria-current', 'true'); else knoepfe[i].removeAttribute('aria-current'); });
       if (merken) { try { sessionStorage.setItem(merker, String(zeilen.indexOf(z))); } catch (e) { /* ohne Merker */ } if (z.id && history.replaceState) history.replaceState(null, '', '#' + z.id); }
     };
     var ordnen = function () {
