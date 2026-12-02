@@ -435,7 +435,9 @@ final class Ansicht {
 
     /** Felder eines Vorgangs (oder eines Anliegens) als Liste; leere Felder fallen weg. */
     private static function felder(array $d): string {
-        $o = '';
+        // Online-Anfrage mit fehlerhaften Angaben (Homepage beta.14): der Hinweis steht gut sichtbar oben.
+        $pruefen = self::wert($d['pruefen'] ?? '');
+        $o = $pruefen !== '' ? '<dt class="tf-pruefen">Achtung</dt><dd class="tf-pruefen">' . tf_h($pruefen) . '</dd>' : '';
         foreach (Vorgaenge::FELDER as $k => $label) {
             $v = self::wert($d[$k] ?? '');
             if ($v === '' || $v === 'unbekannt') continue;

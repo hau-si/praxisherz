@@ -191,3 +191,7 @@ a.vg-zeile.aktiv:hover { background: #e3f1ec; }
 .tf-antwort-neu { border-style: dashed; }
 .tf-antwort .tf-reihe { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
 @media (max-width: 760px) { .tf-antwort .tf-reihe { grid-template-columns: 1fr; } }
+
+/* Online-Anfrage mit fehlerhaften Angaben: Hinweis „Bitte prüfen“ (Homepage beta.14) */
+dt.tf-pruefen { color: #a8441c; }
+dd.tf-pruefen { color: #a8441c; font-weight: 600; background: #fff4ec; border-radius: 6px; padding: 2px 6px; }
