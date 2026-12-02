@@ -1106,7 +1106,10 @@ final class Web {
                 . 'Einfache Karten (125 kHz, MIFARE Classic) lassen sich kopieren und werden nicht angenommen. Die Karte wird bei jedem Auflegen vom Server mit einem geheimen Schlüssel geprüft; die Kartennummer allein genügt nicht.') . '</p>'
             . '<form method="post" action="/verwaltung/karten">' . $this->hidden('speichern')
             . V::checkbox('an', '1', 'Anmeldung mit Karte einschalten', $k->an())
-            . V::checkbox('sperren', '1', 'Rechner sperren, sobald die Karte abgenommen wird (Windows-Sperrbildschirm; entsperren wie gewohnt)', $k->sperren())
+            . V::checkbox('sperren', '1', 'Rechner sperren, wenn die Karte abgenommen wird (Windows-Sperrbildschirm; entsperren wie gewohnt)', $k->sperren())
+            . '<label>Sperren erst nach … Sekunden (0 = sofort, höchstens ' . Karten::VERZOEGERUNG_MAX . ') ' . V::hilfe('In dieser Zeit kann die nächste Person ihre Karte auflegen; dann wird nicht gesperrt. '
+                . 'Abgemeldet wird in Praxisherz immer sofort. Andere Programme auf dem Bildschirm (z. B. T2med) bleiben bis zum Sperren sichtbar. Je PC lässt sich das unten anders einstellen.')
+            . '<input type="number" name="verzoegerung" min="0" max="' . Karten::VERZOEGERUNG_MAX . '" value="' . $k->verzoegerung() . '" required></label>'
             . '<label>Passwort zusätzlich zur Karte<select name="passwort">' . $art . '</select></label>'
             . '<p class="muted">Konten mit Admin-Rechten brauchen immer mindestens einmal am Tag die volle Anmeldung (Passwort und Code oder Passkey). '
             . 'Einstellungen und andere heikle Aktionen fragen nach einer Kartenanmeldung zusätzlich nach dem Passwort.</p><button>Speichern</button></form>';
@@ -1153,14 +1156,25 @@ final class Web {
         foreach ($plaetze as $p) if ($p['id'] === $hier) $hierName = (string)$p['name'];
         $o .= $hier !== null ? '<p><span class="tag ok">Dieser Browser ist verbunden mit „' . V::h($hierName) . '“</span></p>' : '<p><span class="tag warn">Dieser Browser ist mit keinem Leser verbunden</span></p>';
         $o .= '<form method="post" action="/verwaltung/karten" class="row">' . $this->hidden('browser-verbinden') . '<label>Dieser PC ist<select name="platz" required>' . $platzWahl . '</select></label><button>Diesen Browser verbinden</button></form>';
+        // Je PC: verbundene Browser, Sperren und Verzögerung (leer = wie oben eingestellt)
         $zeilen = '';
         foreach ($plaetze as $p) {
             $n = $zahl[$p['id']] ?? 0;
-            if ($n === 0) continue;
-            $zeilen .= '<tr><td>' . V::h($p['name']) . '</td><td>' . $n . ' Browser' . '</td><td><form method="post" action="/verwaltung/karten">' . $this->hidden('browser-trennen', ['platz' => (string)$p['id']])
-                . '<button class="ib rot" title="Verbindung trennen" aria-label="Verbindung trennen" data-loeschen="Alle Browser dieses PCs trennen?">' . V::icon('st:papierkorb') . '</button></form></td></tr>';
+            $regel = $k->platzRegel((string)$p['id']);
+            [$sp, $nach] = $k->sperrRegel((string)$p['id']);
+            $wahl = '';
+            foreach (['' => 'Wie oben', 'ja' => 'Sperren', 'nein' => 'Nicht sperren'] as $wert => $text) $wahl .= '<option value="' . $wert . '"' . ($regel['sperren'] === $wert ? ' selected' : '') . '>' . $text . '</option>';
+            $f = 'pr-' . V::h((string)$p['id']);
+            $zeilen .= '<tr><td>' . V::h($p['name']) . '<form method="post" action="/verwaltung/karten" id="' . $f . '">' . $this->hidden('platz-regel', ['platz' => (string)$p['id']]) . '</form></td>'
+                . '<td>' . ($n > 0 ? $n . ' Browser' : '<span class="muted">kein Browser</span>') . '</td>'
+                . '<td><select name="sperren" form="' . $f . '" aria-label="Sperren an ' . V::h($p['name']) . '">' . $wahl . '</select></td>'
+                . '<td><input type="number" name="verzoegerung" form="' . $f . '" min="0" max="' . Karten::VERZOEGERUNG_MAX . '" value="' . ($regel['verzoegerung'] ?? '') . '" placeholder="wie oben" aria-label="Verzögerung in Sekunden an ' . V::h($p['name']) . '"></td>'
+                . '<td class="muted">' . ($sp ? ($nach > 0 ? 'sperrt nach ' . $nach . ' s' : 'sperrt sofort') : 'sperrt nicht') . '</td>'
+                . '<td><span class="row"><button class="small secondary" form="' . $f . '">Speichern</button>'
+                . ($n > 0 ? '<form method="post" action="/verwaltung/karten">' . $this->hidden('browser-trennen', ['platz' => (string)$p['id']])
+                    . '<button class="ib rot" title="Verbindung trennen" aria-label="Verbindung trennen" data-loeschen="Alle Browser dieses PCs trennen?">' . V::icon('st:papierkorb') . '</button></form>' : '') . '</span></td></tr>';
         }
-        if ($zeilen !== '') $o .= '<div class="tabelle-rahmen"><table><thead><tr><th>PC</th><th>Verbunden</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>';
+        $o .= '<div class="tabelle-rahmen"><table class="karten-pcs"><thead><tr><th>PC</th><th>Verbunden</th><th>Beim Abnehmen</th><th>Nach … Sekunden</th><th>Gilt</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>';
         return $o;
     }
 
@@ -1171,7 +1185,9 @@ final class Web {
         try {
             switch ($r->field('aktion')) {
                 case 'speichern':
-                    $k->speichern($r->field('an') === '1', $r->field('sperren') === '1', $r->field('passwort', 10));
+                    $v = $r->field('verzoegerung', 6);
+                    if ($v !== '' && !ctype_digit($v)) throw new Problem('Verzögerung: bitte eine Zahl in Sekunden.', 422);
+                    $k->speichern($r->field('an') === '1', $r->field('sperren') === '1', $r->field('passwort', 10), (int)$v);
                     $this->audit->write($admin, 'karten-einstellungen', ($k->an() ? 'an' : 'aus') . ', sperren ' . ($k->sperren() ? 'ja' : 'nein') . ', passwort ' . $k->passwort());
                     $this->flash('Gespeichert.');
                     break;
@@ -1187,6 +1203,12 @@ final class Web {
                     $c = $k->loeschen($r->field('id', 20)) ?? throw new Problem('Karte nicht gefunden.', 404);
                     $this->audit->write($admin, 'karte-entfernt', (string)$c['login']);
                     $this->flash('Karte entfernt. Sie meldet niemanden mehr an.');
+                    break;
+                case 'platz-regel':
+                    $p = $this->ap()->holen($r->field('platz', 20)) ?? throw new Problem('Arbeitsplatz nicht gefunden.', 404);
+                    $k->platzSpeichern($p['id'], $r->field('sperren', 5), $r->field('verzoegerung', 6));
+                    $this->audit->write($admin, 'karten-pc-einstellung', (string)$p['name']);
+                    $this->flash('Gespeichert für „' . $p['name'] . '“. Gilt ab dem nächsten Auflegen einer Karte.');
                     break;
                 case 'browser-verbinden':
                     $p = $this->ap()->holen($r->field('platz', 20)) ?? throw new Problem('Arbeitsplatz nicht gefunden.', 404);

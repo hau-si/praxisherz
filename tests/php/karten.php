@@ -369,4 +369,43 @@ function test_admin_und_schalter(): void {
     check($c->last->status === 403 && !isset($c->weitere[Karten::COOKIE]), 'Mitarbeiter können keinen Browser verbinden');
 }
 
+function test_sperren_je_pc(): void {
+    // Sperren und Verzögerung: Vorgabe für alle PCs, je PC abweichend.
+    [$env, $st, $admin, $platz, $karte] = k_fertig();
+    $zweiter = k_platz($admin, $st, 'LABOR-1');
+    $auf = static function (array $p) use ($admin, $karte): array {
+        $a = k_auflegen($admin, $p['token'], $karte);
+        k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $p['token']);
+        return [$a['sperren'] ?? null, $a['sperren_nach'] ?? null];
+    };
+    check($auf($platz) === [true, 0], 'Vorgabe: sofort sperren');
+    $admin->post('/verwaltung/karten', ['aktion' => 'speichern', 'an' => '1', 'sperren' => '1', 'verzoegerung' => '20', 'passwort' => 'nie']);
+    check($auf($platz) === [true, 20] && $auf($zweiter) === [true, 20], 'Allgemeine Verzögerung gilt für alle PCs');
+    $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => $zweiter['id'], 'sperren' => 'nein', 'verzoegerung' => '']);
+    check($admin->last->status === 303 && $auf($zweiter) === [false, 20] && $auf($platz) === [true, 20], 'Ein PC sperrt nicht, der andere schon');
+    $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => $platz['id'], 'sperren' => '', 'verzoegerung' => '0']);
+    check($auf($platz) === [true, 0], 'Eigene Verzögerung 0 = sofort, obwohl allgemein 20');
+    // allgemein aus, ein PC trotzdem an
+    $admin->post('/verwaltung/karten', ['aktion' => 'speichern', 'an' => '1', 'verzoegerung' => '20', 'passwort' => 'nie']);
+    $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => $zweiter['id'], 'sperren' => 'ja', 'verzoegerung' => '45']);
+    check($auf($platz) === [false, 0] && $auf($zweiter) === [true, 45], 'Allgemein aus, ein PC sperrt nach 45 Sekunden');
+    $seite = $admin->get('/verwaltung/sicherheit?bereich=karte')->body;
+    check(str_contains($seite, 'sperrt nach 45 s') && str_contains($seite, 'sperrt nicht') && str_contains($seite, 'name="verzoegerung"'), 'Seite zeigt, was je PC gilt');
+    check(str_contains((string)file_get_contents($env->dir . '/audit.log'), 'karten-pc-einstellung'), 'Änderung steht im Protokoll');
+    // zurück auf „wie oben“ räumt den Eintrag weg
+    $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => $zweiter['id'], 'sperren' => '', 'verzoegerung' => '']);
+    check($auf($zweiter) === [false, 20] && $env->db->setting('karte.platz.' . $zweiter['id']) === null, 'Wie oben: kein eigener Eintrag mehr');
+    // ungültige Eingaben
+    foreach ([['sperren' => 'vielleicht', 'verzoegerung' => ''], ['sperren' => '', 'verzoegerung' => '601'], ['sperren' => '', 'verzoegerung' => '-1'], ['sperren' => '', 'verzoegerung' => '1e2']] as $falsch) {
+        $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => $platz['id']] + $falsch);
+        check($admin->last->status === 422, 'Abgelehnt: ' . json_encode($falsch));
+    }
+    $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => 'ffffffffffffffff', 'sperren' => 'ja', 'verzoegerung' => '']);
+    check($admin->last->status >= 400 && $admin->last->status < 500, 'Unbekannter PC: ' . $admin->last->status);
+    foreach (['601', 'abc'] as $falsch) {
+        $admin->post('/verwaltung/karten', ['aktion' => 'speichern', 'an' => '1', 'verzoegerung' => $falsch, 'passwort' => 'nie']);
+        check($admin->last->status === 422, 'Allgemeine Verzögerung abgelehnt: ' . $falsch);
+    }
+}
+
 run_tests();

@@ -261,3 +261,71 @@ func TestKarteImAgent(t *testing.T) {
 		t.Fatal("Sollzustand mit Karte nicht gelesen")
 	}
 }
+
+func TestKarteSperrenMitVerzoegerung(t *testing.T) {
+	jetzt := time.Unix(1000, 0)
+	kartenUhr = func() time.Time { return jetzt }
+	defer func() { kartenUhr = time.Now }()
+	var ereignisse []string
+	nach := 20
+	server := func(a KartenAnfrage) (KartenAntwort, error) {
+		ereignisse = append(ereignisse, a.Ereignis)
+		return KartenAntwort{Fertig: true, Ok: true, Sperren: true, SperrenNach: nach, Meldung: "Carla"}, nil
+	}
+	auf := []Leserstand{{Name: "Leser PICC 0", ATR: testATR, Karte: true}}
+	l := &testLeser{staende: auf}
+	gesperrt := 0
+	k := waechter(l, server, &gesperrt)
+	abnehmen := func() {
+		l.staende = nil
+		k.Schritt()
+		k.Schritt()
+	}
+	k.Schritt()
+	abnehmen()
+	// sofort abgemeldet, aber noch nicht gesperrt
+	if k.Liegt() || gesperrt != 0 || strings.Join(ereignisse, ",") != "aufgelegt,entfernt" {
+		t.Fatalf("Abnehmen mit Verzögerung: %v, gesperrt=%d", ereignisse, gesperrt)
+	}
+	jetzt = jetzt.Add(19 * time.Second)
+	k.Schritt()
+	if gesperrt != 0 {
+		t.Fatal("vor Ablauf der Frist gesperrt")
+	}
+	// die nächste Person legt rechtzeitig auf: es wird nicht gesperrt, auch später nicht
+	l.staende = auf
+	k.Schritt()
+	jetzt = jetzt.Add(60 * time.Second)
+	k.Schritt()
+	if !k.Liegt() || gesperrt != 0 {
+		t.Fatalf("Wechsel innerhalb der Frist darf nicht sperren (gesperrt=%d)", gesperrt)
+	}
+	// abnehmen, niemand kommt: nach der Frist genau einmal sperren
+	abnehmen()
+	jetzt = jetzt.Add(20 * time.Second)
+	k.Schritt()
+	k.Schritt()
+	if gesperrt != 1 {
+		t.Fatalf("nach der Frist genau einmal sperren, war %d", gesperrt)
+	}
+	// Funktion wird während der Frist ausgeschaltet: nicht mehr sperren
+	l.staende = auf
+	k.Schritt()
+	abnehmen()
+	k.Abmelden()
+	jetzt = jetzt.Add(60 * time.Second)
+	k.Schritt()
+	if gesperrt != 1 {
+		t.Fatal("nach dem Ausschalten darf nicht mehr gesperrt werden")
+	}
+	// überlange Vorgabe des Servers wird begrenzt
+	nach = 99999
+	l.staende = nil
+	k.Schritt()
+	k.Schritt()
+	l.staende = auf
+	k.Schritt()
+	if k.nach != kartenSperrenMax*time.Second {
+		t.Fatalf("Verzögerung nicht begrenzt: %v", k.nach)
+	}
+}
