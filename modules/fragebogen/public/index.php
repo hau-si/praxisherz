@@ -219,6 +219,11 @@ try {
                     if (!$e) fb_weiter($zurueck, 'weg');
                     Einladungen::loeschen($id);
                     fb_weiter($base . '/?reiter=' . Einladungen::reiter($e['status'], (int)$e['archiviert']), 'weg');
+                case 'pad-weg':
+                    $darf($r['einladen']);
+                    $e = Einladungen::eins($id);
+                    if ($e) Pad::wegnehmen((string)$e['pad']);
+                    fb_weiter($base . '/?reiter=verschickt&id=' . $id, 'pad-weg');
                 case 'archivieren':
                 case 'zurueckholen':
                     $darf($r['lesen']);

@@ -184,5 +184,16 @@ check(str_contains(ort($o), 'ok=pad') && count($auftraege) === 1 && preg_match('
 $a = json_decode(file_get_contents($auftraege[0]), true);
 check($a['format'] === 'praxisherz-pad-qr' && $a['titel'] !== '' && count($a['qr']) >= 21 && strlen($a['qr'][0]) === count($a['qr']) && !str_contains(json_encode($a), 'Moritz') && !str_contains(json_encode($a), '1980'), 'Auftrag ohne Patientendaten');
 check(str_contains((string)db($dir)->query("SELECT wege FROM einladungen WHERE id = '" . $e3['id'] . "'")->fetchColumn(), 'pad'), 'Weg „Pad“ gemerkt');
+// Vom Pad nehmen: wartender Auftrag wird gelöscht, ein angezeigter bekommt die Marke .weg
+$o = aufruf($dir, '/fragebogen/?id=' . $e3['id'], 'einladen');
+check(str_contains($o, 'wartet auf ein freies Pad') && str_contains($o, 'value="pad-weg"'), 'Knopf „Vom Pad nehmen“');
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'pad-weg', 'id' => $e3['id']]));
+check(str_contains(ort($o), 'ok=pad-weg') && glob("$dir/austausch/pad-qr/*.json") === [], 'wartender Auftrag gelöscht');
+aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'senden', 'id' => $e3['id'], 'weg' => 'pad']));
+$neu = glob("$dir/austausch/pad-qr/*.json")[0];
+rename($neu, substr($neu, 0, -5) . '.laeuft');      // der Pad-Dienst hat ihn übernommen
+check(str_contains(aufruf($dir, '/fragebogen/?id=' . $e3['id'], 'einladen'), 'steht am Pad'), 'Stand „steht am Pad“');
+aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'pad-weg', 'id' => $e3['id']]));
+check(is_file(substr($neu, 0, -5) . '.weg') && !str_contains(aufruf($dir, '/fragebogen/?id=' . $e3['id'], 'einladen'), 'value="pad-weg"'), 'angezeigter Auftrag: Marke .weg, Knopf verschwindet');
 
 echo "Fragebogen-Seiten: alle Tests bestanden\n";

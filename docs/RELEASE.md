@@ -1,5 +1,17 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.111
+
+- **Etikettendrucker** (Wunsch des Nutzers, Zebra ZD411): neue Druckerart „Etikettendrucker Zebra (ZPL über Port 9100)“ unter Praxis → Drucker (`drucker.py` Art `zebra`,
+  RAW-Warteschlange, Beschreibung „Praxisherz Etikettendrucker“, Testetikett in ZPL). Unter „Wofür welcher Drucker?“ die Rolle **Etikettendrucker**, die **Etikettengröße**
+  (50 × 25 mm vorgewählt; 38 × 25, 57 × 32, 62 × 29, 76 × 51, 100 × 50, 102 × 76, 102 × 152 mm) und die Auflösung (203/300 dpi), Einstellungen `drucker.etikett`, `drucker.etikett_dpi`.
+- Für Module: `X-Kienzle-Drucker` mit `etikett` und `etikettformat`; `KienzleModul::etikett()` und `etikettenDrucken()` (Klasse `KienzleEtikett`: ZPL mit QR-Code links,
+  Titel und Zeilen rechts, Schriftgrößen nach Etikettenhöhe, Text umbrochen und gekürzt, `^` und `~` entfernt).
+- **Öffnungszeiten:** neuer Reiter **„Urlaube“** (Wunsch des Nutzers) mit allen Urlauben, Fortbildungen, Schließungen und Sonderöffnungen (Art, Zeitraum, stundenweise, Dauer,
+  Vertretung), vergangene eingeklappt; in der Suche der Seitenleiste. `core.css` v65 (`.tabelle-scroll`).
+- Doku `docs/MODUL-SCHNITTSTELLE.md`: Etiketten, „Vom Pad nehmen“ (Fragebogen ↔ Signatur).
+- Mit Tests geprüft; **nicht mit einem echten Zebra-Drucker** (ZPL-Ausgabe nur in Tests geprüft).
+
 ## 0.22.0-beta.110
 
 - Doku: Anzeige am Unterschriftenpad über den Austauschordner Fragebogen ↔ Signatur (`docs/MODUL-SCHNITTSTELLE.md`); „Neu in Praxisherz“ für Fragebogen 0.1.0-beta.3

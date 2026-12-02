@@ -10,7 +10,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/fragebogen';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 4;
+    public const VERSION = 5;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/fragebogen.db';
@@ -100,6 +100,10 @@ final class Speicher {
         if ($v < 4) {
             // Archiv: ausgeblendet aus den übrigen Reitern, bleibt bis zur eingestellten Löschfrist.
             $pdo->exec('ALTER TABLE einladungen ADD COLUMN archiviert INTEGER NOT NULL DEFAULT 0');
+        }
+        if ($v < 5) {
+            // QR-Code am Unterschriftenpad: Kennung des letzten Auftrags, damit „Vom Pad nehmen“ ihn beenden kann.
+            $pdo->exec('ALTER TABLE einladungen ADD COLUMN pad TEXT NOT NULL DEFAULT \'\'');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

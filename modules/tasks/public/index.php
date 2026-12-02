@@ -43,6 +43,14 @@ try {
     Ansicht::$csrf = $k->csrf();
     Ansicht::$login = $wer['login'];
     Ansicht::$name = $wer['name'];
+    Ansicht::$etikettDrucker = method_exists($k, 'etikett') && ($k->druckerRollen()['etikett'] ?? '') !== '';
+    Ansicht::$etikett = method_exists($k, 'etikett') ? $k->etikett() : ['breite' => 62, 'hoehe' => 29, 'dpi' => 203, 'name' => '62x29'];
+    // Eigene Adresse für QR-Codes auf Etiketten: nur der geprüfte Servername.
+    $eigeneAdresse = static function () use (&$base): string {
+        $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+        if (!preg_match('/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$/D', $host)) throw new InvalidArgumentException('Servername unbekannt.');
+        return 'https://' . $host . $base;
+    };
     $personen = $k->personen();
     $gruppen = [];
     foreach ($personen as $p) if ($p['login'] === $wer['login']) $gruppen = $p['gruppen'];
@@ -118,6 +126,13 @@ try {
         exit;
     }
 
+    if ($rel === '/etikett.css') {
+        // Seitengröße für den Browserdruck auf Etiketten: die unter Praxis → Drucker eingestellte Größe.
+        header('Content-Type: text/css; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo Ansicht::etikettCss(Ansicht::$etikett);
+        exit;
+    }
     if ($rel === '/bestellung/druck' || $rel === '/bestellung/etiketten') {
         // Bestellliste und QR-Etiketten zum Drucken: eigene Seiten ohne Rahmen, nur lesend, nur für Bestellende.
         if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
@@ -291,6 +306,28 @@ try {
                     $darf($r['geraete']);
                     Geraete::wartung($id, (string)($_POST['datum'] ?? ''), (string)($_POST['notiz'] ?? ''), $wer);
                     tk_weiter($base . '/geraete?geraet=' . $id . '&reiter=wartungen', 'wartung');
+                case 'etiketten-drucken':
+                    // QR-Etiketten der Bestellung direkt auf den Etikettendrucker der Praxis (Größe aus Praxis → Drucker).
+                    $darf($r['bestellen']);
+                    $nur = (int)($_POST['artikel'] ?? 0);
+                    $liste = array_values(array_filter(Bestellung::artikel((int)($_POST['lieferant'] ?? 0)), fn($a) => $nur === 0 || (int)$a['id'] === $nur));
+                    if (!$liste) throw new InvalidArgumentException('Keine Artikel ausgewählt.');
+                    $adresse = $eigeneAdresse() . '/bestellung';
+                    try {
+                        $k->etikettenDrucken(array_map(fn($a) => Ansicht::bestellEtikettDaten($a, $adresse), $liste), 'Etiketten Bestellung');
+                    } catch (RuntimeException $e) {
+                        throw new InvalidArgumentException($e->getMessage());
+                    }
+                    tk_weiter($hier, count($liste) === 1 ? 'etikett' : 'etiketten');
+                case 'geraet-etikett':
+                    $g = Geraete::geraet($id);
+                    if (!$g) throw new InvalidArgumentException('Gerät nicht gefunden.');
+                    try {
+                        $k->etikettenDrucken([Ansicht::geraetEtikettDaten($g, $eigeneAdresse() . '/geraete?geraet=' . $id)], 'Etikett Gerät');
+                    } catch (RuntimeException $e) {
+                        throw new InvalidArgumentException($e->getMessage());
+                    }
+                    tk_weiter($hier, 'etikett');
                 case 'geraet-loeschen':
                     $darf($r['geraete']);
                     Geraete::loeschen($id);

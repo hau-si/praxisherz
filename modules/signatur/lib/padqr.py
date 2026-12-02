@@ -43,13 +43,18 @@ def lesen(pfad: str, jetzt: float | None = None) -> dict:
     return {'titel': str(a.get('titel') or 'Fragebogen')[:80], 'praxis': str(a.get('praxis') or '')[:80], 'qr': qr, 'host': host if HOST.match(host) else ''}
 
 
+def weg_marke(pfad: str) -> str:
+    """<kennung>.weg neben <kennung>.laeuft: „Vom Pad nehmen“ im Fragebogen."""
+    return pfad[:-len('.laeuft')] + '.weg' if pfad.endswith('.laeuft') else ''
+
+
 def vorrang(c, pad_id: int) -> bool:
     """Wartet ein Vorgang der Signatur auf dieses Pad?"""
     return c.execute("SELECT COUNT(*) FROM vorgaenge WHERE status='am_pad' AND pad_id=?", (pad_id,)).fetchone()[0] > 0
 
 
-def ablauf(c, pad_id: int, auftrag: dict, geraet, jetzt=time.time, zeigen: int = ZEIGEN) -> str:
-    """Seite zeigen und warten. Liefert fertig | zeit | vorrang | getrennt."""
+def ablauf(c, pad_id: int, auftrag: dict, geraet, jetzt=time.time, zeigen: int = ZEIGEN, weg: str = '') -> str:
+    """Seite zeigen und warten. Liefert fertig | zeit | vorrang | weggenommen | getrennt. $weg: Marke „Vom Pad nehmen“ aus dem Fragebogen."""
     s = padseiten.qrseite(auftrag['titel'], auftrag['praxis'], auftrag['qr'], auftrag['host'])
     geraet.zeige(s['bild'])
     ids = geraet.knoepfe(s['knoepfe'])
@@ -61,6 +66,8 @@ def ablauf(c, pad_id: int, auftrag: dict, geraet, jetzt=time.time, zeigen: int =
                 return 'zeit'
             if vorrang(c, pad_id):
                 return 'vorrang'
+            if weg and os.path.exists(weg):
+                return 'weggenommen'
             ev = geraet.ereignis(1.0)
             if ev is None:
                 continue
@@ -96,7 +103,7 @@ def main(argv: list[str]) -> int:
         if not pad:
             raise Fehler('Pad nicht (mehr) eingerichtet.')
         geraet = padauftrag.PadGeraet(ordner, pad['adresse'], int(pad['port']), os.path.join(padauftrag.DATEN, 'tmp-pad'))
-        padauftrag.log(f'QR-Code eines Fragebogens am Pad {pad_id}: {ablauf(c, pad_id, auftrag, geraet)}')
+        padauftrag.log(f'QR-Code eines Fragebogens am Pad {pad_id}: {ablauf(c, pad_id, auftrag, geraet, weg=weg_marke(pfad))}')
         return 0
     except Exception as exc:  # noqa: BLE001 - jeder Fehler nur ins Protokoll; der Auftrag ist danach erledigt
         padauftrag.log(f'QR-Code am Pad {pad_id}: FEHLER {exc}')
@@ -104,10 +111,11 @@ def main(argv: list[str]) -> int:
     finally:
         if geraet:
             geraet.schliessen()
-        try:
-            os.unlink(pfad)
-        except OSError:
-            pass
+        for p in (pfad, weg_marke(pfad)):
+            try:
+                os.unlink(p)
+            except OSError:
+                pass
 
 
 if __name__ == '__main__':

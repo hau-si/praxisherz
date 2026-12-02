@@ -1,5 +1,10 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.62
+
+- **QR-Code vom Pad nehmen:** `padqr.py` beendet die Anzeige, sobald der Fragebogen `pad-qr/<kennung>.weg` ablegt (`weg_marke`, Ergebnis „weggenommen“); der Pad-Dienst räumt
+  übrig gebliebene Marken nach 10 Minuten weg. Mit Tests geprüft; nicht am echten Pad.
+
 ## 0.1.0-beta.61
 
 - **QR-Code des Fragebogens am Pad** (Wunsch des Nutzers): neuer Austauschordner mit dem Modul Fragebogen (`[[exchange]] module = "fragebogen"`,

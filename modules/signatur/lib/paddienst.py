@@ -129,6 +129,9 @@ def qr_einsammeln(c, starten=None, jetzt=time.time) -> int | None:
         if jetzt() - e.stat().st_mtime > 300:
             os.unlink(e.path)
             padauftrag.log('QR-Code für das Pad verworfen: kein Pad wurde rechtzeitig frei.')
+    for e in os.scandir(ordner):      # Marken „Vom Pad nehmen“ ohne laufende Anzeige aufräumen
+        if e.name.endswith('.weg') and e.is_file(follow_symlinks=False) and jetzt() - e.stat().st_mtime > 600:
+            os.unlink(e.path)
     dateien = [e for e in dateien if os.path.exists(e.path)]
     if not dateien:
         return None

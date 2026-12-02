@@ -13,6 +13,7 @@ final class Ansicht {
         'muster' => 'Mitgelieferte Muster hinzugefügt (ausgeschaltet; bitte prüfen und einschalten).', 'sprache-deepl' => 'Mit DeepL übersetzt. Bitte prüfen und bei Bedarf verbessern.',
         'sprache' => 'Sprachfassung gespeichert.', 'sprache-weg' => 'Sprachfassung gelöscht.',
         'archiviert' => 'Ins Archiv gelegt.', 'zurueckgeholt' => 'Aus dem Archiv zurückgeholt.', 'gedruckt' => 'Der QR-Code wird auf dem Bondrucker gedruckt.',
+        'pad-weg' => 'Der QR-Code wird vom Pad genommen.',
         'pad' => 'Der QR-Code erscheint gleich auf dem Unterschriftenpad. Der Patient scannt ihn mit dem Handy und tippt am Pad auf „Fertig“.',
     ];
     /** Pfad → [Knopftext, Symbol, Recht]; Einstellungen zuletzt. */
@@ -247,6 +248,11 @@ final class Ansicht {
                     $o .= '<li>' . fb_h($n['art']) . ' ' . self::wann($n['zeit']) . ' ' . self::tag($text, $art) . ($n['stand'] === 'fehler' && $n['meldung'] !== '' ? ' <small>' . fb_h($n['meldung']) . '</small>' : '') . '</li>';
                 }
                 $o .= '</ul>';
+            }
+            $padStand = self::$r['einladen'] ? Pad::stand((string)($e['pad'] ?? '')) : '';
+            if ($padStand !== '') {
+                $o .= '<div class="fb-padstand">' . self::tag($padStand === 'angezeigt' ? 'steht am Pad' : 'wartet auf ein freies Pad', 'warn')
+                    . self::form('pad-weg', $hier, 'inline') . '<button class="primary mit-icon">' . self::ico('zurueck') . 'Vom Pad nehmen</button></form></div>';
             }
             if ($link !== '') {
                 $o .= '<div class="fb-qr"><div class="fb-qr-bild">' . Qr::svg($link, 'role="img" aria-label="QR-Code zum Fragebogen"') . '</div><div><p>Der Patient kann den Code auch direkt vom Bildschirm scannen.</p>'
