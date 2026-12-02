@@ -1,11 +1,12 @@
 <?php
 declare(strict_types=1);
 // Verwaltung des Lizenzservers über den echten Eingang (public/index.php, eingebauter PHP-Server) mit nachgestelltem Stripe:
-// Reiter, Tarife, Partner, Stripe einrichten, Meldung von Stripe, Download-Link mit Partnercode, Zwei-Faktor-Anmeldung.
+// Reiter, Tarife, Partner, Stripe einrichten, Meldung von Stripe, Download-Link mit Partnercode, Zwei-Faktor-Anmeldung (App, SMS über nachgestelltes seven.io,
+// Wiederherstellungscodes).
 //   php lizenzserver/tests/verwaltung.php
 namespace Praxisherz\Lizenzserver;
 
-foreach (['Lizenzen', 'Quelle', 'Preis', 'Abos', 'Zahlung', 'Tarife', 'Partner', 'Protokoll', 'Stripe', 'Totp', 'Einrichtung'] as $k) require __DIR__ . '/../src/' . $k . '.php';
+foreach (['Lizenzen', 'Quelle', 'Preis', 'Abos', 'Zahlung', 'Tarife', 'Partner', 'Protokoll', 'Stripe', 'Totp', 'Sms', 'Einrichtung'] as $k) require __DIR__ . '/../src/' . $k . '.php';
 
 $fehler = 0;
 function pruefe(bool $ok, string $text): void {
@@ -30,7 +31,9 @@ function server(string $skript, array $env): int {
     return $port;
 }
 $stripePort = server(__DIR__ . '/stripe-nachbau.php', ['STRIPE_NACHBAU' => $d . '/stripe.json']);
-$port = server(dirname(__DIR__) . '/public/index.php', ['LIZENZSERVER_TEST' => '1', 'LIZENZSERVER_DATEN' => $d . '/daten', 'LIZENZSERVER_STRIPE_API' => 'http://127.0.0.1:' . $stripePort]);
+$smsPort = server(__DIR__ . '/sms-nachbau.php', ['SMS_NACHBAU' => $d . '/sms.json']);
+$port = server(dirname(__DIR__) . '/public/index.php', ['LIZENZSERVER_TEST' => '1', 'LIZENZSERVER_DATEN' => $d . '/daten', 'LIZENZSERVER_STRIPE_API' => 'http://127.0.0.1:' . $stripePort,
+    'LIZENZSERVER_SMS_API' => 'http://127.0.0.1:' . $smsPort . '/api/']);
 $keks = $d . '/kekse.txt';
 
 /** Anfrage an den Lizenzserver; liefert [HTTP-Status, Körper]. */
@@ -136,24 +139,93 @@ $seite = anfrage('/verwaltung/protokoll')[1];
 pruefe(str_contains($seite, 'Rechnung bezahlt') && str_contains($seite, 'Stripe eingerichtet') && !str_contains($seite, 'whsec_') && !str_contains($seite, str_repeat('k', 30)), 'Protokoll');
 pruefe(str_contains(anfrage('/zahlung/fertig')[1], 'Sie können dieses Fenster schließen'), 'Seite nach der Bezahlung');
 
-// Zwei-Faktor: einrichten (falscher Code, richtiger Code), danach Anmeldung nur mit Code
+// Zwei-Faktor mit App: einrichten (falscher Code, richtiger Code), Wiederherstellungscodes werden einmal gezeigt
+$cfgLesen = static fn(): array => (static fn() => require $GLOBALS['d'] . '/daten/config.php')();
+$sms = static fn(): array => is_file($d . '/sms.json') ? json_decode((string)file_get_contents($d . '/sms.json'), true) : [];
+$smsCode = static fn(): string => preg_match('/\b(\d{6})\b/', (string)(end($GLOBALS['smsListe'])['text'] ?? ''), $m) ? $m[1] : '';
 $seite = anfrage('/verwaltung/einstellungen')[1];
 aktion('/verwaltung/einstellungen', ['aktion' => 'totp-start', 'id' => 0]);
 preg_match('/von Hand eingeben: <code>([A-Z2-7 ]+)<\/code>/', $seite, $m);
 $geheim = str_replace(' ', '', $m[1] ?? '');
 pruefe(strlen($geheim) === 32 && str_contains($seite, '<svg') && str_contains($seite, 'name="aktion" value="totp-an"'), 'QR-Code und Geheimnis');
 aktion('/verwaltung/einstellungen', ['aktion' => 'totp-an', 'code' => '000000', 'passwort' => PASSWORT]);
-pruefe(str_contains($seite, 'Code aus der App stimmt nicht') && !str_contains((string)file_get_contents($d . '/daten/config.php'), "'totp'"), 'falscher Code');
+pruefe(str_contains($seite, 'Code aus der App stimmt nicht') && !isset($cfgLesen()['totp']), 'falscher Code');
 aktion('/verwaltung/einstellungen', ['aktion' => 'totp-an', 'code' => Totp::code($geheim, intdiv(time(), 30)), 'passwort' => PASSWORT]);
-pruefe(str_contains($seite, 'Zwei-Faktor-Anmeldung eingeschaltet') && str_contains((string)file_get_contents($d . '/daten/config.php'), "'totp' => '" . $geheim . "'"), 'Zwei-Faktor eingeschaltet');
+preg_match_all('/<li><code>([A-Z2-9]{4}-[A-Z2-9]{4})<\/code><\/li>/', $seite, $m);
+$codes = $m[1];
+pruefe(str_contains($seite, 'Authenticator-App eingerichtet') && ($cfgLesen()['totp'] ?? '') === $geheim, 'App eingeschaltet');
+pruefe(count($codes) === 10 && count(array_unique($codes)) === 10 && count($cfgLesen()['wiederherstellung'] ?? []) === 10 && !str_contains((string)file_get_contents($d . '/daten/config.php'), $codes[0]),
+    'zehn Wiederherstellungscodes, gespeichert nur als Prüfwert');
+pruefe(!str_contains(anfrage('/verwaltung/einstellungen')[1], $codes[0]) && str_contains($seite = anfrage('/verwaltung/einstellungen')[1], '10 übrig'), 'Codes nur einmal gezeigt');
+
+// Anmeldung in zwei Schritten
 aktion('/verwaltung', ['aktion' => 'abmelden']);
-pruefe(str_contains($seite, 'name="code"') && !str_contains($seite, 'nav class="reiter"'), 'Anmeldung fragt nach dem Code');
+pruefe(!str_contains($seite, 'name="code"'), 'erste Seite fragt nur nach dem Passwort');
 aktion('/verwaltung', ['aktion' => 'anmelden', 'passwort' => PASSWORT]);
-pruefe(!str_contains($seite, 'nav class="reiter"') && str_contains($seite, 'Code aus der App stimmt nicht'), 'ohne Code keine Anmeldung');
-aktion('/verwaltung', ['aktion' => 'anmelden', 'passwort' => PASSWORT, 'code' => Totp::code($geheim, intdiv(time(), 30))]);
-pruefe(str_contains($seite, 'Code aus der App stimmt nicht'), 'derselbe Code gilt nur einmal');
-aktion('/verwaltung', ['aktion' => 'anmelden', 'passwort' => PASSWORT, 'code' => Totp::code($geheim, intdiv(time(), 30) + 1)]);
-pruefe(str_contains($seite, 'nav class="reiter"'), 'Anmeldung mit Passwort und neuem Code');
+pruefe(str_contains($seite, 'Zweiter Schritt') && str_contains($seite, 'value="zweit-app"') && !str_contains($seite, 'zweit-sms-senden') && !str_contains($seite, 'nav class="reiter"'), 'zweiter Schritt mit App');
+aktion('/verwaltung', ['aktion' => 'zweit-app', 'code' => '000000']);
+pruefe(str_contains($seite, 'Code aus der App stimmt nicht') && str_contains($seite, 'Zweiter Schritt'), 'falscher App-Code');
+aktion('/verwaltung', ['aktion' => 'zweit-app', 'code' => Totp::code($geheim, intdiv(time(), 30) + 1)]);
+pruefe(str_contains($seite, 'nav class="reiter"'), 'Anmeldung mit App-Code');
+
+// SMS: Zugang, Nummer bestätigen, Anmeldung per SMS
+$seite = anfrage('/verwaltung/einstellungen')[1];
+aktion('/verwaltung/einstellungen', ['aktion' => 'sms-zugang', 'schluessel' => 'kurz', 'absender' => '', 'passwort' => PASSWORT]);
+pruefe(str_contains($seite, 'nicht die richtige Form') && !isset($cfgLesen()['sms_schluessel']), 'falscher seven.io-Schlüssel');
+aktion('/verwaltung/einstellungen', ['aktion' => 'sms-zugang', 'schluessel' => str_repeat('s', 32), 'absender' => 'Praxisherz', 'passwort' => PASSWORT]);
+pruefe(str_contains($seite, 'SMS-Zugang gespeichert') && !str_contains($seite, str_repeat('s', 32)) && str_contains($seite, 'value="sms-nummer"'), 'SMS-Zugang gespeichert');
+aktion('/verwaltung/einstellungen', ['aktion' => 'sms-nummer', 'nummer' => '0170 1234567', 'passwort' => PASSWORT]);
+$smsListe = $sms();
+pruefe(count($smsListe) === 1 && $smsListe[0]['an'] === '+491701234567' && $smsListe[0]['von'] === 'Praxisherz' && $smsListe[0]['schluessel'] === str_repeat('s', 32) && $smsCode() !== ''
+    && str_contains($seite, '+49 … 67') && str_contains($seite, 'value="sms-bestaetigen"') && !isset($cfgLesen()['sms_nummer']), 'Bestätigungscode verschickt');
+aktion('/verwaltung/einstellungen', ['aktion' => 'sms-bestaetigen', 'code' => $smsCode() === '000000' ? '111111' : '000000']);
+pruefe(str_contains($seite, 'Code aus der SMS stimmt nicht') && !isset($cfgLesen()['sms_nummer']), 'falscher SMS-Code');
+aktion('/verwaltung/einstellungen', ['aktion' => 'sms-bestaetigen', 'code' => $smsCode()]);
+pruefe(str_contains($seite, 'bestätigt') && ($cfgLesen()['sms_nummer'] ?? '') === '+491701234567' && count($cfgLesen()['wiederherstellung']) === 10 && !str_contains($seite, '<ol class="codes">'),
+    'Nummer bestätigt, Codes bleiben');
+aktion('/verwaltung', ['aktion' => 'abmelden']);
+aktion('/verwaltung', ['aktion' => 'zweit-sms-senden']);
+pruefe(count($sms()) === 1 && str_contains($seite, 'erneut mit dem Passwort'), 'ohne Passwort keine SMS');
+aktion('/verwaltung', ['aktion' => 'anmelden', 'passwort' => PASSWORT]);
+pruefe(str_contains($seite, 'value="zweit-app"') && str_contains($seite, 'Code per SMS an +49 … 67 schicken'), 'zweiter Schritt mit App und SMS');
+aktion('/verwaltung', ['aktion' => 'zweit-sms-senden']);
+$smsListe = $sms();
+pruefe(count($smsListe) === 2 && str_contains($smsListe[1]['text'], 'Anmeldecode') && str_contains($seite, 'value="zweit-sms"'), 'Anmeldecode per SMS');
+aktion('/verwaltung', ['aktion' => 'zweit-sms', 'code' => $smsCode()]);
+pruefe(str_contains($seite, 'nav class="reiter"'), 'Anmeldung mit SMS-Code');
+
+// Wiederherstellungscode: ersetzt den zweiten Schritt einmal
+aktion('/verwaltung', ['aktion' => 'abmelden']);
+aktion('/verwaltung', ['aktion' => 'anmelden', 'passwort' => PASSWORT]);
+aktion('/verwaltung', ['aktion' => 'zweit-code', 'code' => 'AAAA-AAAA']);
+pruefe(str_contains($seite, 'Wiederherstellungscode stimmt nicht') && !str_contains($seite, 'nav class="reiter"'), 'falscher Wiederherstellungscode');
+aktion('/verwaltung', ['aktion' => 'zweit-code', 'code' => strtolower(str_replace('-', ' ', $codes[0]))]);
+pruefe(str_contains($seite, 'nav class="reiter"') && str_contains($seite, 'noch 9 übrig') && count($cfgLesen()['wiederherstellung']) === 9, 'Anmeldung mit Wiederherstellungscode');
+pruefe(str_contains(anfrage('/verwaltung/protokoll')[1], 'Wiederherstellungscode'), 'Protokoll nennt die Anmeldung mit Code');
+aktion('/verwaltung', ['aktion' => 'abmelden']);
+aktion('/verwaltung', ['aktion' => 'anmelden', 'passwort' => PASSWORT]);
+aktion('/verwaltung', ['aktion' => 'zweit-code', 'code' => $codes[0]]);
+pruefe(str_contains($seite, 'Wiederherstellungscode stimmt nicht'), 'derselbe Wiederherstellungscode gilt nur einmal');
+aktion('/verwaltung', ['aktion' => 'zweit-abbrechen']);
+pruefe(!str_contains($seite, 'Zweiter Schritt') && str_contains($seite, 'name="passwort"'), 'zweiter Schritt abgebrochen');
+aktion('/verwaltung', ['aktion' => 'anmelden', 'passwort' => PASSWORT]);
+aktion('/verwaltung', ['aktion' => 'zweit-code', 'code' => $codes[1]]);
+pruefe(str_contains($seite, 'nav class="reiter"'), 'zweiter Wiederherstellungscode');
+
+// Neue Codes, Wege ausschalten; ohne zweiten Faktor gibt es keine Codes mehr
+$seite = anfrage('/verwaltung/einstellungen')[1];
+aktion('/verwaltung/einstellungen', ['aktion' => 'codes-neu', 'passwort' => PASSWORT]);
+preg_match_all('/<li><code>([A-Z2-9]{4}-[A-Z2-9]{4})<\/code><\/li>/', $seite, $m);
+pruefe(count($m[1]) === 10 && !in_array($codes[2], $m[1], true) && count($cfgLesen()['wiederherstellung']) === 10, 'neue Wiederherstellungscodes');
+aktion('/verwaltung/einstellungen', ['aktion' => 'totp-aus', 'passwort' => PASSWORT]);
+pruefe(str_contains($seite, 'Authenticator-App entfernt.') && !isset($cfgLesen()['totp']) && isset($cfgLesen()['wiederherstellung']), 'App entfernt, SMS bleibt');
+aktion('/verwaltung/einstellungen', ['aktion' => 'sms-aus', 'passwort' => PASSWORT]);
+pruefe(str_contains($seite, 'nur noch das Passwort') && !isset($cfgLesen()['sms_nummer']) && !isset($cfgLesen()['wiederherstellung']), 'SMS aus, Codes entfernt');
+$alles = anfrage('/verwaltung/einstellungen')[1] . anfrage('/verwaltung/protokoll')[1];
+pruefe(!str_contains($alles, str_repeat('s', 32)) && !str_contains($alles, '1701234567'), 'Schlüssel und volle Handynummer nirgends sichtbar');
+aktion('/verwaltung', ['aktion' => 'abmelden']);
+aktion('/verwaltung', ['aktion' => 'anmelden', 'passwort' => PASSWORT]);
+pruefe(str_contains($seite, 'nav class="reiter"'), 'ohne zweiten Faktor nur Passwort');
 
 echo $fehler === 0 ? "Lizenzserver (Verwaltung): alle Tests grün\n" : "Lizenzserver (Verwaltung): $fehler Fehler\n";
 exit($fehler === 0 ? 0 : 1);

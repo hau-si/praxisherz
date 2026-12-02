@@ -38,3 +38,4 @@ details .raster{margin-top:.6rem}
 code{font-family:ui-monospace,monospace;background:#f4f5f7;padding:.05rem .3rem;border-radius:4px}
 small.link{overflow-wrap:anywhere}
 h3{font-size:1rem;margin:1.2rem 0 .6rem}
+.codes{columns:2;max-width:22rem;font-size:1.05rem;padding-left:1.6rem}.codes li{margin:.15rem 0}.codes code{letter-spacing:.05em}
