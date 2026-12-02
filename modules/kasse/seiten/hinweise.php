@@ -10,7 +10,10 @@ header('X-Content-Type-Options: nosniff');
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
 if (Suite::modul()->benutzer() === '') { http_response_code(403); echo '{"error":"Keine Anmeldung."}'; exit; }
 try {
-    echo json_encode(['hinweise' => Suite::can('kassieren') ? ks_app()->hinweise(Suite::base()) : []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $liste = Suite::can('kassieren') ? ks_app()->hinweise(Suite::base()) : [];
+    // Fehlgeschlagene Übertragungen an die Buchhaltung sehen nur Admins.
+    if (Suite::isAdmin()) $liste = [...$liste, ...ks_app()->buchhaltung()->hinweise(Suite::base())];
+    echo json_encode(['hinweise' => $liste], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 } catch (Throwable $e) {
     error_log('kasse hinweise: ' . get_class($e));
     http_response_code(500);

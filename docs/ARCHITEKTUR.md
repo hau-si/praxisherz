@@ -38,6 +38,7 @@ praxisherz/
     terminzettel/
     signatur/
     qm/                 Qualitätsmanagement
+    personal/           Personalakte, Vertrag und Gehalt nach Tarif, Fortbildungen, Gespräche, Fristen
     tasks/              Aufgabenlisten je Arbeitsplatz und Funktion, Team-Tafel, Gerätebuch
     homepage/           Mitteilungen auf die WordPress-Homepage (mit Plugin „Praxisherz-Hinweise“)
     fax/
@@ -218,7 +219,7 @@ Grundsatz: **so wenig Daten wie möglich, so wenig Rechte wie möglich, nichts a
   Passwort und OTP; OTP bleibt für Admins als Rückfall Pflicht. Wiederherstellungscodes werden einmal angezeigt und zum Ausdrucken angeboten.
   Zurücksetzen nur lokal an der Server-Konsole (root).
 - Mitarbeiter mit eigenen Konten und Rechten je Modul, ohne Zugriff auf Schlüssel und Einstellungen.
-- **Mitarbeiterkarte (seit Basis 0.22.0-beta.120, abschaltbar, `docs/KARTENANMELDUNG.md`):** Eine vom Server mit AES geprüfte DESFire-Karte auf dem Leser
+- **Mitarbeiterkarte (seit Basis 0.22.0-beta.123, abschaltbar, `docs/KARTENANMELDUNG.md`):** Eine vom Server mit AES geprüfte DESFire-Karte auf dem Leser
   des PCs meldet an; Abnehmen meldet sofort ab. Nur Browser, die ein Admin mit dem Leser verbunden hat. Für Admin-Konten ersetzt die Karte Passwort und OTP
   nicht: mindestens einmal am Tag volle Anmeldung, und Verwaltung sowie heikle Aktionen verlangen nach einer Kartenanmeldung weiter Passwort und OTP.
 - **Eine Anmeldung (SSO) für alle Module:** Module haben keine eigene Anmeldung; Schnittstelle in `docs/MODUL-SCHNITTSTELLE.md`.

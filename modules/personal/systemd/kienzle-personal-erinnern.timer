@@ -1,0 +1,11 @@
+# Praxisherz, Modul personal: einmal am Tag neue Fristen per E-Mail melden (ohne eingetragene Adresse endet der Lauf sofort).
+[Unit]
+Description=Praxisherz Modul personal (Fristen einmal am Tag melden)
+
+[Timer]
+OnCalendar=*-*-* 06:30:00
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

@@ -22,17 +22,21 @@ final class Ansicht {
         'pin' => 'Notiz angepinnt.', 'pin-weg' => 'Notiz abgehakt.', 'dok-weg' => 'Dokument gelöscht.', 'dok' => 'Dokument gespeichert.',
         'muster' => 'Mustervorlage übernommen. Die Aufgaben stehen unten in der Liste und lassen sich dort anpassen.',
         'muster-da' => 'Alle Aufgaben dieser Mustervorlage gibt es dort schon.',
+        'vorrat' => 'Artikel gespeichert.', 'vorrat-weg' => 'Artikel aus dem Vorrat genommen.', 'vorrat-liste' => 'Auf der Bestellliste. Sobald die neue Ware da ist, bitte mit dem Haken das neue Ablaufdatum eintragen.',
+        'vorrat-gemerkt' => 'Als nachbestellt gemerkt. Sobald die neue Ware da ist, bitte mit dem Haken das neue Ablaufdatum eintragen.', 'vorrat-zurueck' => '„Nachbestellt“ zurückgenommen.',
+        'vorrat-ersetzt' => 'Neues Ablaufdatum eingetragen.', 'vorrat-einst' => 'Einstellungen gespeichert.', 'ort' => 'Lagerort gespeichert.', 'ort-weg' => 'Lagerort gelöscht.',
+        'gruppe' => 'Gruppe gespeichert.', 'gruppe-weg' => 'Gruppe gelöscht. Ihre Artikel stehen jetzt unter „Ohne Gruppe“.',
         'gemeldet' => 'Auf der Bestellliste.', 'weg' => 'Von der Bestellliste genommen.', 'bestellt' => 'Als bestellt abgehakt. Die Artikel stehen jetzt unter „Bestellt“.',
         'zurueck-liste' => 'Wieder auf der Bestellliste.', 'lieferant' => 'Lieferant gespeichert.', 'lieferant-weg' => 'Lieferant gelöscht.', 'artikel' => 'Artikel gespeichert.', 'artikel-weg' => 'Artikel gelöscht.',
     ];
     /** Pfad → [Knopftext, Seitentitel, Symbol, nötiges Recht]; „Listen“ (Pflege) steht zuletzt. */
     public const SEITEN = ['/' => ['Start', 'Meine Aufgaben', 'haus', 'abhaken'], '/team' => ['Team', 'Team', 'team', 'abhaken'], '/geraete' => ['Gerätebuch', 'Gerätebuch', 'geraet', 'abhaken'],
-        '/bestellung' => ['Bestellung', 'Bestellung', 'wagen', 'abhaken'], '/verlauf' => ['Verlauf', 'Verlauf', 'uhr', 'abhaken'], '/listen' => ['Listen', 'Listen', 'liste', 'listen']];
+        '/bestellung' => ['Bestellung', 'Bestellung', 'wagen', 'abhaken'], '/vorrat' => ['Vorrat', 'Vorrat', 'vorrat', 'abhaken'], '/verlauf' => ['Verlauf', 'Verlauf', 'uhr', 'abhaken'], '/listen' => ['Listen', 'Listen', 'liste', 'listen']];
     /** Eigene Namen → gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3); gleiche Bedeutung = gleiches Symbol in allen Modulen. */
-    private const SYMBOLE = ['haus' => 'start', 'team' => 'team', 'geraet' => 'geraet', 'uhr' => 'uhr', 'liste' => 'liste', 'muell' => 'loeschen', 'pdf' => 'pdf', 'qr' => 'qr', 'notiz' => 'notiz', 'haken' => 'haken', 'wagen' => 'warenkorb', 'plus' => 'plus', 'minus' => 'minus', 'drucker' => 'drucken', 'kopie' => 'kopieren', 'mail' => 'mail', 'zurueck' => 'rueckgaengig', 'stift' => 'bearbeiten'];
+    private const SYMBOLE = ['haus' => 'start', 'team' => 'team', 'geraet' => 'geraet', 'uhr' => 'uhr', 'liste' => 'liste', 'muell' => 'loeschen', 'pdf' => 'pdf', 'qr' => 'qr', 'notiz' => 'notiz', 'haken' => 'haken', 'wagen' => 'warenkorb', 'plus' => 'plus', 'minus' => 'minus', 'drucker' => 'drucken', 'kopie' => 'kopieren', 'mail' => 'mail', 'zurueck' => 'rueckgaengig', 'stift' => 'bearbeiten', 'vorrat' => 'vorrat'];
 
     /** @var array{abhaken:bool,listen:bool,geraete:bool} */
-    public static array $r = ['abhaken' => true, 'listen' => false, 'geraete' => false, 'bestellen' => false];
+    public static array $r = ['abhaken' => true, 'listen' => false, 'geraete' => false, 'bestellen' => false, 'vorrat' => false];
     public static string $csrf = '';
     public static string $login = '';
     public static string $name = '';
@@ -57,7 +61,9 @@ final class Ansicht {
 
     private static function ico(string $name): string {
         tk_modul();
-        return \KienzleModul::symbol(self::SYMBOLE[$name] ?? $name);
+        $svg = \KienzleModul::symbol(self::SYMBOLE[$name] ?? $name);
+        // „vorrat“ kennt die Basis erst ab 0.22.0-beta.121; davor das Kasten-Symbol.
+        return $name === 'vorrat' && !str_contains($svg, '<path') ? \KienzleModul::symbol('archiv') : $svg;
     }
 
     private static function csrfFeld(): string { return '<input type="hidden" name="kienzle-csrf" value="' . tk_h(self::$csrf) . '">'; }
@@ -151,7 +157,7 @@ final class Ansicht {
     /** Zähler der Knopfleiste: offene eigene Aufgaben und überfällige Geräte. @param list<string> $gruppen */
     public static function zaehler(array $gruppen): array {
         $mein = Aufgaben::anstehend(['platz' => Aufgaben::platzVon(self::$login)['platz'], 'funktionen' => Aufgaben::funktionenVon(self::$login, $gruppen)]);
-        return ['/' => Aufgaben::stand($mein)['offen'], '/geraete' => Geraete::zaehlung()['ueberfaellig'], '/bestellung' => Bestellung::anzahlOffen()];
+        return ['/' => Aufgaben::stand($mein)['offen'], '/geraete' => Geraete::zaehlung()['ueberfaellig'], '/bestellung' => Bestellung::anzahlOffen(), '/vorrat' => Vorrat::zaehlung()['offen']];
     }
 
     // ---- Start: Meine Aufgaben --------------------------------------------------------------------------------------
@@ -197,6 +203,18 @@ final class Ansicht {
             $o .= '</ul></section>';
         }
         if ($pv['platz'] === 0 && $plaetze && $mein) $o .= '<p class="muted">Ohne Arbeitsplatz erscheinen nur Aufgaben für alle und für Ihre Funktionen.</p>';
+
+        // Vorrat (Notfallkoffer, Medikamente): Was abläuft, erscheint hier als Aufgabe „Nachbestellen“, bis es nachbestellt bzw. ersetzt ist.
+        $vor = self::$r['vorrat'] ? array_values(array_filter(Vorrat::faellig(), fn($p) => $p['stufe'] === 'err' || !Vorrat::nachbestellt($p))) : [];
+        if ($vor) {
+            $o .= '<section class="card" id="vorrat"><h2>Vorrat: nachbestellen ' . self::tag(count($vor) . ' offen', 'warn') . '</h2><ul class="tk-liste">';
+            foreach ($vor as $p) {
+                $o .= '<li><span class="tk-text"><strong><a href="' . tk_h(self::u('/vorrat', ['ort' => (int)$p['ort']])) . '#v' . (int)$p['id'] . '">' . tk_h($p['name']) . '</a></strong><small>'
+                    . tk_h(implode(' · ', array_filter([(string)$p['ort_name'], (string)$p['menge'], ($p['stufe'] === 'err' ? 'abgelaufen am ' : 'läuft ab am ') . self::d((string)$p['ablauf'])], fn($t) => $t !== ''))) . '</small></span>'
+                    . self::tag($p['stufe_text'], $p['stufe']) . self::vorratKnopf($p, $hier . '#vorrat') . '</li>';
+            }
+            $o .= '</ul></section>';
+        }
 
         $faellig = array_values(array_filter(Geraete::liste(), fn($g) => in_array($g['stufe'], ['err', 'warn'], true)));
         if ($faellig && self::$r['geraete']) {
@@ -395,10 +413,17 @@ final class Ansicht {
 
     /** Passt der Artikel zur Suche? Jeder Namensschnipsel muss in Name, Artikelnummer oder Lieferant vorkommen (wie im Browser, tasks.js). */
     public static function passt(array $a, string $suche): bool {
-        $heu = mb_strtolower($a['name'] . ' ' . $a['artnr'] . ' ' . $a['lieferant_name']);
+        $heu = self::suchtext($a);
         foreach (preg_split('/\s+/u', mb_strtolower(trim($suche)), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $w) if (!str_contains($heu, $w)) return false;
         return true;
     }
+
+    /** Suchtext eines Artikels (klein): Name, Artikelnummer, Lieferant, Gruppe und „ssb“. Steht auch in data-suche der Kachel. */
+    private static function suchtext(array $a): string {
+        return rtrim(mb_strtolower($a['name'] . ' ' . $a['artnr'] . ' ' . $a['lieferant_name'] . ' ' . ($a['gruppe_name'] ?? '') . ((int)($a['ssb'] ?? 0) === 1 ? ' ssb sprechstundenbedarf' : '')));
+    }
+
+    private static function ssb(): string { return '<span class="tag tk-ssb" title="Sprechstundenbedarf">SSB</span>'; }
 
     private static function mengeKnopf(string $art, int $artikel, string $hier, string $titel, string $symbol, string $klasse = 'ib'): string {
         return self::form('melden', ['artikel' => $artikel, 'art' => $art], 'inline', $hier) . '<button class="' . $klasse . '" type="submit" title="' . tk_h($titel) . '" aria-label="' . tk_h($titel) . '">'
@@ -409,8 +434,8 @@ final class Ansicht {
         $id = (int)$a['id'];
         $offen = $a['offen_id'] !== null;
         $std = self::mengeText0($a['mengen_liste'][0] ?? 1, $a);
-        $o = '<li class="tk-kachel' . ($offen ? ' leer' : '') . '" id="k' . $id . '" data-suche="' . tk_h(mb_strtolower($a['name'] . ' ' . $a['artnr'] . ' ' . $a['lieferant_name'])) . '">'
-            . '<small class="muted">' . tk_h($a['lieferant_name']) . '</small>'
+        $o = '<li class="tk-kachel' . ($offen ? ' leer' : '') . '" id="k' . $id . '" data-suche="' . tk_h(self::suchtext($a)) . '">'
+            . ((int)$a['ssb'] === 1 ? '<span class="tk-kachel-kopf"><small class="muted">' . tk_h($a['lieferant_name']) . '</small>' . self::ssb() . '</span>' : '<small class="muted">' . tk_h($a['lieferant_name']) . '</small>')
             . ($offen ? '<span class="tk-kachel-name">' . tk_h($a['name']) . ($a['artnr'] !== '' ? '<small>Art.-Nr. ' . tk_h($a['artnr']) . '</small>' : '') . '</span>'
                 : self::form('melden', ['artikel' => $id, 'art' => 'melden'], 'tk-kachel-form', $hier) . '<button class="tk-kachel-name" type="submit" title="' . tk_h($std . ' melden') . '">' . tk_h($a['name'])
                 . ($a['artnr'] !== '' ? '<small>Art.-Nr. ' . tk_h($a['artnr']) . '</small>' : '') . '</button></form>') . '<div class="tk-kachel-fuss">';
@@ -460,29 +485,54 @@ final class Ansicht {
 
     private static function meldenSeite(array $get, int $n, int $lieferanten): string {
         $lief = (int)($get['lieferant'] ?? 0);
+        $gr = (int)($get['gruppe'] ?? 0);
+        $nurSsb = ($get['ssb'] ?? '') === '1';
         $suche = is_string($get['suche'] ?? null) ? mb_substr(trim($get['suche']), 0, 60) : '';
         $alle = Bestellung::lieferanten();
         if ($lief > 0 && !in_array($lief, array_map('intval', array_column($alle, 'id')), true)) $lief = 0;
-        $hier = self::u('/bestellung', ['lieferant' => $lief, 'suche' => $suche]);
+        $alleArtikel = Bestellung::artikel();
+        // Untergruppen (Medikamente, Medizinbedarf, Büro …) nur zeigen, wenn Artikel einer Gruppe zugeordnet sind.
+        $mitGruppen = (bool)array_filter($alleArtikel, fn($a) => (int)$a['gruppe'] > 0);
+        $mitSsb = (bool)array_filter($alleArtikel, fn($a) => (int)$a['ssb'] === 1);
+        if (!$mitGruppen || !in_array($gr, array_map('intval', array_column(Bestellung::gruppen(), 'id')), true)) $gr = 0;
+        if (!$mitSsb) $nurSsb = false;
+        $filter = ['lieferant' => $lief, 'gruppe' => $gr, 'ssb' => $nurSsb ? '1' : '', 'suche' => $suche];
+        $hier = self::u('/bestellung', $filter);
         $o = '<div class="tk-bestellsuche">' . '<form method="get" action="' . tk_h(self::u('/bestellung')) . '" class="tk-suchform" role="search">'
-            . ($lief > 0 ? '<input type="hidden" name="lieferant" value="' . $lief . '">' : '')
+            . ($lief > 0 ? '<input type="hidden" name="lieferant" value="' . $lief . '">' : '') . ($gr > 0 ? '<input type="hidden" name="gruppe" value="' . $gr . '">' : '') . ($nurSsb ? '<input type="hidden" name="ssb" value="1">' : '')
             . '<input type="search" name="suche" value="' . tk_h($suche) . '" placeholder="Artikel suchen, z. B. „hand nitr“" aria-label="Artikel suchen" data-artikel-suche autocomplete="off"></form>';
+        $chip = static fn(string $text, bool $an, array $q): string => '<a class="chip' . ($an ? ' an' : '') . '" href="' . tk_h(self::u('/bestellung', $q)) . '">' . tk_h($text) . '</a>';
+        if ($mitGruppen || $mitSsb) {
+            $o .= '<span class="tk-chips" aria-label="Gruppe">' . $chip('Alle Gruppen', $gr === 0 && !$nurSsb, ['gruppe' => 0, 'ssb' => ''] + $filter);
+            foreach (Bestellung::nachGruppen($alleArtikel) as $g) if ($g['id'] > 0) $o .= $chip($g['name'], $gr === $g['id'], ['gruppe' => $g['id']] + $filter);
+            if ($mitSsb) $o .= $chip('SSB', $nurSsb, ['ssb' => $nurSsb ? '' : '1'] + $filter);
+            $o .= '</span>';
+        }
         if (count($alle) > 1) {
-            $o .= '<span class="tk-chips">';
-            $o .= '<a class="chip' . ($lief === 0 ? ' an' : '') . '" href="' . tk_h(self::u('/bestellung', ['suche' => $suche])) . '">Alle</a>';
-            foreach ($alle as $l) $o .= '<a class="chip' . ((int)$l['id'] === $lief ? ' an' : '') . '" href="' . tk_h(self::u('/bestellung', ['lieferant' => (int)$l['id'], 'suche' => $suche])) . '">' . tk_h($l['name']) . '</a>';
+            $o .= '<span class="tk-chips" aria-label="Lieferant">' . $chip('Alle', $lief === 0, ['lieferant' => 0] + $filter);
+            foreach ($alle as $l) $o .= $chip($l['name'], (int)$l['id'] === $lief, ['lieferant' => (int)$l['id']] + $filter);
             $o .= '</span>';
         }
         $o .= '</div>';
-        $artikel = array_values(array_filter(Bestellung::artikel($lief), fn($a) => self::passt($a, $suche)));
-        if (!Bestellung::artikel()) {
+        $artikel = array_values(array_filter(Bestellung::artikel($lief), fn($a) => self::passt($a, $suche) && ($gr === 0 || (int)$a['gruppe'] === $gr) && (!$nurSsb || (int)$a['ssb'] === 1)));
+        if (!$alleArtikel) {
             return $o . '<section class="card"><p class="muted leerstand">Noch keine Artikel angelegt. ' . (self::$r['bestellen'] ? 'Unter <a href="' . tk_h(self::u('/bestellung', ['ansicht' => 'artikel'])) . '">Artikel und Lieferanten</a> zuerst einen Lieferanten und dann die Artikel eintragen.'
                 : 'Die Artikel legt an, wer in der Praxis bestellt.') . '</p></section>';
         }
-        $o .= '<ul class="tk-kacheln">';
-        foreach ($artikel as $a) $o .= self::kachel($a, $hier . '#k' . (int)$a['id']);
-        if (self::$r['bestellen'] && $suche === '') $o .= '<li class="tk-kachel neu"><a href="' . tk_h(self::u('/bestellung', ['ansicht' => 'artikel'])) . '#artikel-neu">' . self::ico('plus') . 'Neuer Artikel</a></li>';
-        $o .= '</ul><p class="muted tk-nichts"' . ($artikel ? ' hidden' : '') . ' data-nichts>Kein Artikel passt zur Suche.</p>';
+        $neu = self::$r['bestellen'] && $suche === '' ? '<li class="tk-kachel neu"><a href="' . tk_h(self::u('/bestellung', ['ansicht' => 'artikel'])) . '#artikel-neu">' . self::ico('plus') . 'Neuer Artikel</a></li>' : '';
+        if ($mitGruppen) {
+            foreach (Bestellung::nachGruppen($artikel) as $g) {
+                $o .= '<section class="tk-kgruppe" data-kgruppe><h3>' . tk_h($g['name']) . ' <small class="muted">' . count($g['artikel']) . '</small></h3><ul class="tk-kacheln">';
+                foreach ($g['artikel'] as $a) $o .= self::kachel($a, $hier . '#k' . (int)$a['id']);
+                $o .= '</ul></section>';
+            }
+            if ($neu !== '') $o .= '<ul class="tk-kacheln tk-kneu">' . $neu . '</ul>';
+        } else {
+            $o .= '<ul class="tk-kacheln">';
+            foreach ($artikel as $a) $o .= self::kachel($a, $hier . '#k' . (int)$a['id']);
+            $o .= $neu . '</ul>';
+        }
+        $o .= '<p class="muted tk-nichts"' . ($artikel ? ' hidden' : '') . ' data-nichts>Kein Artikel passt zur Suche.</p>';
         $o .= '<div class="tk-bestellleiste"><span><strong>' . ($n === 1 ? '1 Artikel' : $n . ' Artikel') . ' gemeldet</strong>' . ($n > 0 ? ' <span class="muted">bei ' . ($lieferanten === 1 ? '1 Lieferant' : $lieferanten . ' Lieferanten') . '</span>' : '')
             . '</span><a class="button primary mit-icon" href="' . tk_h(self::u('/bestellung', ['ansicht' => 'liste'])) . '">' . self::ico('wagen') . 'Zur Bestellliste</a></div>'
             . '<p class="muted tk-klein">Name oder Plus antippen = Standardmenge auf die Liste. Gelbe Artikel stehen schon drauf und kommen nicht doppelt dazu; mehr nur über „+“, eine eigene Menge über „Andere Menge“.</p>';
@@ -505,7 +555,7 @@ final class Ansicht {
                 . (($l['email'] . $l['telefon']) !== '' ? '<p class="muted">an: ' . tk_h(implode(' · ', array_filter([(string)$l['email'], $l['telefon'] !== '' ? 'Tel. ' . $l['telefon'] : ''], fn($t) => $t !== ''))) . '</p>' : '')
                 . '<table class="tk-bestelltabelle">';
             foreach ($zeilen as $a) {
-                $o .= '<tr><td class="tk-menge-zahl">' . tk_h(Bestellung::mengeText((int)$a['offen_menge'], $a)) . '</td><td>' . tk_h($a['name']) . '<br><small class="muted">gemeldet von ' . tk_h((string)$a['offen_name']) . ', ' . self::wann((int)$a['offen_zeit']) . '</small></td>'
+                $o .= '<tr><td class="tk-menge-zahl">' . tk_h(Bestellung::mengeText((int)$a['offen_menge'], $a)) . '</td><td>' . tk_h($a['name']) . ((int)$a['ssb'] === 1 ? ' ' . self::ssb() : '') . '<br><small class="muted">gemeldet von ' . tk_h((string)$a['offen_name']) . ', ' . self::wann((int)$a['offen_zeit']) . '</small></td>'
                     . '<td class="muted">' . tk_h($a['artnr']) . '</td><td class="tk-rechts">'
                     . ($darf ? self::form('melden', ['artikel' => (int)$a['id'], 'art' => 'setzen', 'menge' => '0'], 'inline', $hier . '#l' . $lid) . '<button class="ib rot" type="submit" title="' . tk_h('„' . $a['name'] . '“ von der Liste nehmen') . '" aria-label="' . tk_h('„' . $a['name'] . '“ von der Liste nehmen') . '" data-loeschen="Von der Liste nehmen?">' . self::ico('muell') . '</button></form>' : '')
                     . '</td></tr>';
@@ -530,7 +580,7 @@ final class Ansicht {
         $o = '<section class="card"><div class="tk-breit"><table><tr><th>Bestellt</th><th>Lieferant</th><th>Menge</th><th>Artikel</th><th>Gemeldet von</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
         foreach ($liste as $b) {
             $o .= '<tr><td>' . date('d.m.Y', (int)$b['bestellt']) . '<br><small class="muted">' . tk_h($b['bestellt_name']) . '</small></td><td>' . tk_h($b['lieferant_name']) . '</td><td class="tk-menge-zahl">'
-                . tk_h(Bestellung::mengeText((int)$b['menge'], $b)) . '</td><td>' . tk_h($b['artikel_name']) . ($b['artnr'] !== '' ? '<br><small class="muted">Art.-Nr. ' . tk_h($b['artnr']) . '</small>' : '') . '</td><td>' . tk_h($b['name']) . '</td><td class="tk-rechts">'
+                . tk_h(Bestellung::mengeText((int)$b['menge'], $b)) . '</td><td>' . tk_h($b['artikel_name']) . ((int)$b['ssb'] === 1 ? ' ' . self::ssb() : '') . ($b['artnr'] !== '' ? '<br><small class="muted">Art.-Nr. ' . tk_h($b['artnr']) . '</small>' : '') . '</td><td>' . tk_h($b['name']) . '</td><td class="tk-rechts">'
                 . (self::$r['bestellen'] ? self::form('bestellung-zurueck', ['id' => (int)$b['id']], 'inline', self::u('/bestellung', ['ansicht' => 'bestellt'])) . '<button class="ib" type="submit" title="Wieder auf die Bestellliste" aria-label="Wieder auf die Bestellliste">' . self::ico('zurueck') . '</button></form>' : '')
                 . '</td></tr>';
         }
@@ -553,11 +603,15 @@ final class Ansicht {
         $o = self::form('artikel-speichern', ['id' => $id], 'tk-form', self::u('/bestellung', ['ansicht' => 'artikel']) . '#artikel') . '<div class="tk-felder">'
             . self::feld('Artikel', 'name', $w('name'), 'text', ' maxlength="100" required') . '<label>Lieferant<select name="lieferant" required>';
         foreach ($lieferanten as $l) $o .= '<option value="' . (int)$l['id'] . '"' . ((int)$l['id'] === $sel ? ' selected' : '') . '>' . tk_h($l['name']) . '</option>';
+        $o .= '</select></label><label>Gruppe<select name="gruppe"><option value="0">– ohne Gruppe –</option>';
+        foreach (Bestellung::gruppen() as $g) $o .= '<option value="' . (int)$g['id'] . '"' . ((int)$g['id'] === (int)($a['gruppe'] ?? 0) ? ' selected' : '') . '>' . tk_h($g['name']) . '</option>';
         return $o . '</select></label>' . self::feld('Artikelnummer', 'artnr', $w('artnr'), 'text', ' maxlength="60"')
             . self::feld('Einheit (z. B. Karton, Packung, Flasche)', 'einheit', $a ? $w('einheit') : 'Packung', 'text', ' maxlength="30"')
             . self::feld('Mehrzahl (z. B. Kartons; leer = wie Einheit)', 'mehrzahl', $a ? $w('mehrzahl') : 'Packungen', 'text', ' maxlength="30"')
             . self::feld('Standardmengen (z. B. 1, 2, 5)', 'mengen', $a ? $w('mengen') : '1', 'text', ' maxlength="30" inputmode="numeric"')
-            . self::feld('Notiz', 'notiz', $w('notiz'), 'text', ' maxlength="300"') . '</div><p class="actions"><button class="primary">' . ($a ? 'Speichern' : 'Artikel hinzufügen') . '</button></p></form>';
+            . self::feld('Notiz', 'notiz', $w('notiz'), 'text', ' maxlength="300"') . '</div>'
+            . '<label class="check"><input type="checkbox" name="ssb" value="1"' . ((int)($a['ssb'] ?? 0) === 1 ? ' checked' : '') . '> SSB – wird als Sprechstundenbedarf bezogen</label>'
+            . '<p class="actions"><button class="primary">' . ($a ? 'Speichern' : 'Artikel hinzufügen') . '</button></p></form>';
     }
 
     private static function artikelSeite(array $get): string {
@@ -572,13 +626,22 @@ final class Ansicht {
                 . self::lieferantFormular($l) . '<p class="actions">' . self::form('lieferant-loeschen', ['id' => (int)$l['id']], 'inline', $hier . '#lieferanten') . self::muell('Lieferant „' . $l['name'] . '“ löschen', 'Lieferant löschen?') . '</form></p></details>';
         }
         $o .= '<details class="fold"' . (!$lieferanten ? ' open' : '') . '><summary><h3>Lieferant hinzufügen</h3></summary>' . self::lieferantFormular(null) . '</details></section>';
+        $o .= '<section class="card" id="gruppen"><h2>Gruppen</h2><p class="muted">Untergruppen der Artikel beim Melden, z. B. Medikamente, Medizinbedarf, Büro. Die Gruppe wählen Sie am Artikel.</p>';
+        foreach (Bestellung::gruppen() as $g) {
+            $zahl = count(array_filter($artikel, fn($a) => (int)$a['gruppe'] === (int)$g['id']));
+            $o .= '<div class="tk-reihe">' . self::form('gruppe-speichern', ['id' => (int)$g['id']], 'inline', $hier . '#gruppen') . '<input type="text" name="name" value="' . tk_h($g['name']) . '" maxlength="40" required aria-label="Name der Gruppe">'
+                . '<button class="secondary small">Umbenennen</button></form><small class="muted">' . ($zahl === 1 ? '1 Artikel' : $zahl . ' Artikel') . '</small>'
+                . self::form('gruppe-loeschen', ['id' => (int)$g['id']], 'inline', $hier . '#gruppen') . self::muell('Gruppe „' . $g['name'] . '“ löschen; die Artikel bleiben', 'Gruppe löschen?') . '</form></div>';
+        }
+        $o .= '<div class="tk-reihe">' . self::form('gruppe-speichern', ['id' => 0], 'inline', $hier . '#gruppen') . '<input type="text" name="name" maxlength="40" required placeholder="Neue Gruppe, z. B. Labor" aria-label="Neue Gruppe">'
+            . '<button class="secondary small">Gruppe hinzufügen</button></form></div></section>';
         $o .= '<section class="card" id="artikel"><div class="tk-kartenkopf"><h2>Artikel</h2>' . ($artikel ? self::etikettKnoepfe([], 'Alle QR-Etiketten') : '') . '</div>';
         if ($lieferanten) {
             $o .= '<details class="fold" id="artikel-neu"' . (!$artikel ? ' open' : '') . '><summary><h3>Artikel hinzufügen</h3></summary>' . self::artikelFormular(null, $lieferanten, (int)($get['lieferant'] ?? 0)) . '</details>';
             $gruppe = null;
             foreach ($artikel as $a) {
                 if ($gruppe !== (int)$a['lieferant']) { $gruppe = (int)$a['lieferant']; $o .= '<div class="tk-kartenkopf tk-lgruppe"><h3>' . tk_h($a['lieferant_name']) . '</h3>' . self::etikettKnoepfe(['lieferant' => $gruppe]) . '</div>'; }
-                $o .= '<details class="tk-innen"><summary>' . tk_h($a['name']) . ' <small class="muted">' . tk_h(implode(' · ', array_filter([$a['artnr'] !== '' ? 'Art.-Nr. ' . $a['artnr'] : '',
+                $o .= '<details class="tk-innen"><summary>' . tk_h($a['name']) . ' <small class="muted">' . tk_h(implode(' · ', array_filter([(string)$a['gruppe_name'], (int)$a['ssb'] === 1 ? 'SSB' : '', $a['artnr'] !== '' ? 'Art.-Nr. ' . $a['artnr'] : '',
                     'Standard: ' . implode(' / ', array_map(fn($m) => Bestellung::mengeText($m, $a), $a['mengen_liste']))]))) . '</small></summary>'
                     . self::artikelFormular($a, $lieferanten) . '<p class="actions">' . self::etikettKnoepfe(['artikel' => (int)$a['id']], 'QR-Etikett') . self::form('artikel-loeschen', ['id' => (int)$a['id']], 'inline', $hier . '#artikel') . self::muell('Artikel „' . $a['name'] . '“ löschen', 'Artikel löschen?') . '</form></p></details>';
             }
@@ -679,10 +742,145 @@ final class Ansicht {
             $o .= '<section><p class="kopf"><span>' . tk_h($praxis) . '</span><span>' . date('d.m.Y') . '</span></p><h1>Bestellung bei ' . tk_h($l['name']) . '</h1>'
                 . '<p class="anschrift">' . tk_h(implode(' · ', array_filter([$l['kundennr'] !== '' ? 'Kundennummer ' . $l['kundennr'] : '', (string)$l['email'], $l['telefon'] !== '' ? 'Tel. ' . $l['telefon'] : ''], fn($t) => $t !== ''))) . '</p>'
                 . '<table><tr><th class="menge">Menge</th><th>Artikel</th><th class="nr">Art.-Nr.</th></tr>';
-            foreach ($zeilen as $a) $o .= '<tr><td class="menge">' . tk_h(Bestellung::mengeText((int)$a['offen_menge'], $a)) . '</td><td>' . tk_h($a['name']) . '</td><td class="nr">' . tk_h($a['artnr']) . '</td></tr>';
+            foreach ($zeilen as $a) $o .= '<tr><td class="menge">' . tk_h(Bestellung::mengeText((int)$a['offen_menge'], $a)) . '</td><td>' . tk_h($a['name']) . ((int)$a['ssb'] === 1 ? ' <small>(SSB)</small>' : '') . '</td><td class="nr">' . tk_h($a['artnr']) . '</td></tr>';
             $o .= '</table><p class="fuss">' . (count($zeilen) === 1 ? '1 Position' : count($zeilen) . ' Positionen') . '. Erstellt am ' . date('d.m.Y') . ' mit Praxisherz (Aufgaben → Bestellung).</p></section>';
         }
         return $o . '</body></html>';
+    }
+
+    // ---- Vorrat mit Ablaufdatum: Notfallkoffer, Medikamentenvorrat und eigene Lagerorte (Entwurf A, Wahl des Nutzers 02.12.2026) ----
+
+    /** Knopf „Nachbestellen“ bzw. der Stand, wenn schon nachbestellt ist. Nachbestellen dürfen alle mit Zugang (wie das Melden). */
+    private static function vorratKnopf(array $p, string $hier): string {
+        if ($p['stufe'] === 'ok') return '';
+        if ($p['artikel_offen']) return self::tag('auf der Bestellliste');
+        if ((int)$p['nachbestellt'] > 0) return '<span class="tag" title="' . tk_h('von ' . $p['nachbestellt_name']) . '">nachbestellt am ' . date('d.m.', (int)$p['nachbestellt']) . '</span>';
+        $titel = (int)$p['artikel'] > 0 ? '„' . $p['artikel_name'] . '“ auf die Bestellliste setzen' : 'Als nachbestellt merken (kein Bestellartikel verknüpft)';
+        return self::form('vorrat-nachbestellen', ['id' => (int)$p['id']], 'inline', $hier) . '<button class="primary small mit-icon" type="submit" title="' . tk_h($titel) . '">' . self::ico('wagen') . 'Nachbestellen</button></form>';
+    }
+
+    private static function monateText(int $m): string { return $m === 1 ? '1 Monat' : $m . ' Monate'; }
+
+    private static function vorratFormular(?array $p, array $orte, int $ort): string {
+        $w = static fn(string $k): string => (string)($p[$k] ?? '');
+        $id = (int)($p['id'] ?? 0);
+        $sel = (int)($p['ort'] ?? $ort);
+        $o = self::form('vorrat-speichern', ['id' => $id], 'tk-form', self::u('/vorrat', ['ort' => $sel])) . '<div class="tk-felder">'
+            . self::feld('Artikel', 'name', $w('name'), 'text', ' maxlength="100" required') . '<label>Lagerort<select name="ort" required>';
+        foreach ($orte as $x) $o .= '<option value="' . (int)$x['id'] . '"' . ((int)$x['id'] === $sel ? ' selected' : '') . '>' . tk_h($x['name']) . '</option>';
+        $o .= '</select></label>' . self::feld('Fach oder Platz (z. B. Fach Medikamente)', 'fach', $w('fach'), 'text', ' maxlength="60"') . '<label>Art<select name="art">';
+        foreach (Vorrat::ARTEN as $k => $text) $o .= '<option value="' . $k . '"' . ($k === $w('art') ? ' selected' : '') . '>' . tk_h($k === '' ? '– ohne Angabe –' : $text) . '</option>';
+        $o .= '</select></label>' . self::feld('Menge (z. B. 5 Ampullen)', 'menge', $w('menge'), 'text', ' maxlength="30"')
+            . self::feld('Ablaufdatum (leer = kein Ablauf)', 'ablauf', $w('ablauf'), 'date')
+            . self::feld('Charge', 'charge', $w('charge'), 'text', ' maxlength="40"')
+            . self::feld('Vorlauf in Monaten (leer = Standard, ' . self::monateText(Vorrat::vorlauf()) . ')', 'vorlauf', (int)($p['vorlauf'] ?? 0) > 0 ? (string)(int)$p['vorlauf'] : '', 'number', ' min="1" max="' . Vorrat::MAX_VORLAUF . '"')
+            . '<label>Bestellartikel für „Nachbestellen“<select name="artikel"><option value="0">– keiner (nur merken) –</option>';
+        foreach (Bestellung::artikel() as $a) $o .= '<option value="' . (int)$a['id'] . '"' . ((int)$a['id'] === (int)($p['artikel'] ?? 0) ? ' selected' : '') . '>' . tk_h($a['name'] . ' (' . $a['lieferant_name'] . ')') . '</option>';
+        return $o . '</select></label>' . self::feld('Notiz', 'notiz', $w('notiz'), 'text', ' maxlength="300"') . '</div>'
+            . '<label class="check"><input type="checkbox" name="ssb" value="1"' . ((int)($p['ssb'] ?? 0) === 1 ? ' checked' : '') . '> SSB – wird als Sprechstundenbedarf bezogen</label>'
+            . '<p class="actions"><button class="primary">' . ($p ? 'Speichern' : 'Artikel hinzufügen') . '</button> <a class="button secondary" href="' . tk_h(self::u('/vorrat', ['ort' => $sel])) . '">Abbrechen</a></p></form>';
+    }
+
+    private static function vorratEinstellungen(array $orte): string {
+        $hier = self::u('/vorrat', ['ansicht' => 'einstellungen']);
+        $o = '<section class="card" id="vorlauf"><h2>Nachbestellen</h2>' . self::form('vorrat-einstellungen', [], 'tk-form', $hier)
+            . '<div class="tk-felder">' . self::feld('Vorlauf in Monaten: so lange vor dem Ablauf erscheint die Aufgabe „Nachbestellen“', 'vorlauf', (string)Vorrat::vorlauf(), 'number', ' min="1" max="' . Vorrat::MAX_VORLAUF . '" required') . '</div>'
+            . '<label class="check"><input type="checkbox" name="auto" value="1"' . (Vorrat::automatisch() ? ' checked' : '') . '> Artikel mit Bestellartikel im Vorlauf von selbst auf die Bestellliste setzen</label>'
+            . '<p class="muted tk-klein">Ohne den Haken erscheint die Aufgabe mit dem Knopf „Nachbestellen“. Der Vorlauf lässt sich je Artikel ändern (z. B. länger bei langer Lieferzeit).</p>'
+            . '<p class="actions"><button class="primary">Speichern</button></p></form></section>';
+        $o .= '<section class="card" id="orte"><h2>Lagerorte</h2><p class="muted">Jeder Lagerort ist ein Reiter, z. B. Notfallkoffer, Medikamentenvorrat, Kühlschrank.</p>';
+        foreach ($orte as $x) {
+            $zahl = count(Vorrat::liste((int)$x['id']));
+            $o .= '<div class="tk-reihe">' . self::form('ort-speichern', ['id' => (int)$x['id']], 'inline', $hier . '#orte') . '<input type="text" name="name" value="' . tk_h($x['name']) . '" maxlength="40" required aria-label="Name des Lagerorts">'
+                . '<button class="secondary small">Umbenennen</button></form><small class="muted">' . ($zahl === 1 ? '1 Artikel' : $zahl . ' Artikel') . '</small>'
+                . ($zahl === 0 ? self::form('ort-loeschen', ['id' => (int)$x['id']], 'inline', $hier . '#orte') . self::muell('Lagerort „' . $x['name'] . '“ löschen', 'Lagerort löschen?') . '</form>' : '') . '</div>';
+        }
+        return $o . '<div class="tk-reihe">' . self::form('ort-speichern', ['id' => 0], 'inline', $hier . '#orte') . '<input type="text" name="name" maxlength="40" required placeholder="Neuer Lagerort, z. B. Kühlschrank" aria-label="Neuer Lagerort">'
+            . '<button class="secondary small">Lagerort hinzufügen</button></form></div></section>';
+    }
+
+    /** @param array<string,mixed> $get */
+    public static function vorrat(string $meldung, array $get, array $gruppen): string {
+        $darf = self::$r['vorrat'];
+        $orte = Vorrat::orte();
+        $einst = ($get['ansicht'] ?? '') === 'einstellungen' && $darf;
+        $oid = (int)($get['ort'] ?? 0);
+        if (!Vorrat::ort($oid)) $oid = (int)($orte[0]['id'] ?? 0);
+        $o = '<div class="tk">' . self::kopfzeile('/vorrat', self::zaehler($gruppen)) . $meldung . '<nav class="tk-bestellreiter" aria-label="Vorrat">';
+        foreach ($orte as $x) {
+            $an = !$einst && (int)$x['id'] === $oid;
+            $n = Vorrat::zaehlung((int)$x['id'])['offen'];
+            $o .= '<a class="' . ($an ? 'on' : '') . '" href="' . tk_h(self::u('/vorrat', ['ort' => (int)$x['id']])) . '"' . ($an ? ' aria-current="page"' : '') . '>' . tk_h($x['name']) . ($n > 0 ? ' <span class="n">' . $n . '</span>' : '') . '</a>';
+        }
+        if ($darf) $o .= '<a class="' . ($einst ? 'on' : '') . '" href="' . tk_h(self::u('/vorrat', ['ansicht' => 'einstellungen'])) . '"' . ($einst ? ' aria-current="page"' : '') . '>Einstellungen</a>';
+        $o .= '</nav>';
+        if ($einst) return $o . self::vorratEinstellungen($orte) . '</div>';
+        $ort = Vorrat::ort($oid);
+        if (!$ort) return $o . '<section class="card"><p class="muted leerstand">Noch kein Lagerort angelegt.' . ($darf ? ' Unter „Einstellungen“ den ersten Lagerort hinzufügen.' : '') . '</p></section></div>';
+        $hier = self::u('/vorrat', ['ort' => $oid]);
+        $liste = Vorrat::liste($oid);
+        $z = Vorrat::zaehlung($oid);
+        $o .= '<div class="tk-vkacheln"><div class="tk-vk' . ($z['abgelaufen'] > 0 ? ' rot' : '') . '"><strong>' . $z['abgelaufen'] . '</strong><span>abgelaufen</span></div>'
+            . '<div class="tk-vk' . ($z['bald'] > 0 ? ' gelb' : '') . '"><strong>' . $z['bald'] . '</strong><span>' . ($z['bald'] === 1 ? 'läuft' : 'laufen') . ' bald ab (Vorlauf ' . self::monateText(Vorrat::vorlauf()) . ')</span></div>'
+            . '<div class="tk-vk"><strong>' . $z['ok'] . '</strong><span>in Ordnung</span></div>'
+            . '<div class="tk-vk"><strong>' . ($z['naechster'] !== '' ? self::d($z['naechster']) : '–') . '</strong><span>nächster Ablauf</span></div></div>';
+
+        // Formulare (ohne Skript über die Adresse): neuer Artikel, bearbeiten, ersetzt.
+        $bearb = $darf && (int)($get['e'] ?? 0) > 0 ? Vorrat::position((int)$get['e']) : null;
+        $ers = $darf && (int)($get['ersetzt'] ?? 0) > 0 ? Vorrat::position((int)$get['ersetzt']) : null;
+        if ($ers) {
+            $o .= '<section class="card" id="formular"><h2>Ersetzt: ' . tk_h($ers['name']) . '</h2><p class="muted">Die neue Ware liegt im Lagerort? Dann hier ihr Ablaufdatum eintragen'
+                . ($ers['ablauf'] !== '' ? ' (bisher ' . self::d((string)$ers['ablauf']) . ')' : '') . '.</p>' . self::form('vorrat-ersetzt', ['id' => (int)$ers['id']], 'tk-form', $hier) . '<div class="tk-felder">'
+                . self::feld('Neues Ablaufdatum (leer = kein Ablauf)', 'ablauf', '', 'date', ' autofocus') . self::feld('Menge', 'menge', (string)$ers['menge'], 'text', ' maxlength="30"')
+                . self::feld('Charge', 'charge', '', 'text', ' maxlength="40"') . '</div><p class="actions"><button class="primary mit-icon">' . self::ico('haken') . 'Eintragen</button> <a class="button secondary" href="' . tk_h($hier) . '">Abbrechen</a></p></form></section>';
+        } elseif ($bearb) {
+            $o .= '<section class="card" id="formular"><h2>' . tk_h($bearb['name']) . ' bearbeiten</h2>' . self::vorratFormular($bearb, $orte, $oid) . '<p class="actions">'
+                . self::form('vorrat-loeschen', ['id' => (int)$bearb['id']], 'inline', $hier) . self::muell('„' . $bearb['name'] . '“ aus dem Vorrat nehmen', 'Artikel löschen?') . '</form></p></section>';
+        } elseif ($darf && (($get['neu'] ?? '') === '1' || !$liste)) {
+            $o .= '<section class="card" id="formular"><h2>Artikel hinzufügen</h2>' . self::vorratFormular(null, $orte, $oid) . '</section>';
+        }
+
+        $o .= '<section class="card"><div class="tk-kartenkopf"><h2>Inhalt: ' . tk_h($ort['name']) . '</h2><span class="tk-reihe">'
+            . ($liste ? '<a class="button secondary mit-icon" href="' . tk_h(tk_basis() . '/vorrat/druck?ort=' . $oid) . '" target="_blank" rel="noopener">' . self::ico('drucker') . 'Prüfliste drucken</a>' : '')
+            . ($darf ? '<a class="button primary mit-icon" href="' . tk_h(self::u('/vorrat', ['ort' => $oid, 'neu' => '1'])) . '#formular">' . self::ico('plus') . 'Artikel hinzufügen</a>' : '') . '</span></div>';
+        if (!$liste) return $o . '<p class="muted leerstand">Hier ist noch nichts eingetragen.' . ($darf ? ' Oben den ersten Artikel mit Ablaufdatum hinzufügen.' : '') . '</p></section></div>';
+        $o .= '<div class="tk-breit"><table class="tk-vorrat"><tr><th>Artikel</th><th>Kennzeichen</th><th>Menge</th><th>Ablauf</th><th>Zustand</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
+        foreach ($liste as $p) {
+            $id = (int)$p['id'];
+            $klein = array_filter([(string)$p['fach'], $p['charge'] !== '' ? 'Charge ' . $p['charge'] : '', (int)$p['vorlauf'] > 0 ? 'Vorlauf ' . self::monateText((int)$p['vorlauf']) : '', (string)$p['notiz']], fn($t) => $t !== '');
+            $o .= '<tr id="v' . $id . '" class="' . ($p['stufe'] === 'ok' ? '' : 'tk-v' . $p['stufe']) . '"><td><strong>' . tk_h($p['name']) . '</strong>' . ($klein ? '<br><small>' . tk_h(implode(' · ', $klein)) . '</small>' : '') . '</td>'
+                . '<td>' . ($p['art'] !== '' ? self::tag(Vorrat::ARTEN[$p['art']] ?? '') . ' ' : '') . ((int)$p['ssb'] === 1 ? self::ssb() : '') . '</td><td>' . tk_h($p['menge']) . '</td>'
+                . '<td><strong>' . ($p['ablauf'] !== '' ? self::d((string)$p['ablauf']) : 'kein Ablauf') . '</strong></td><td>' . self::tag($p['stufe_text'], $p['stufe']) . '</td><td class="tk-rechts"><span class="tk-vaktionen">' . self::vorratKnopf($p, $hier . '#v' . $id);
+            if ($darf) {
+                if ((int)$p['nachbestellt'] > 0 && !$p['artikel_offen'] && $p['stufe'] !== 'ok') $o .= self::form('vorrat-zurueck', ['id' => $id], 'inline', $hier . '#v' . $id) . '<button class="ib" type="submit" title="„Nachbestellt“ zurücknehmen" aria-label="„Nachbestellt“ zurücknehmen">' . self::ico('zurueck') . '</button></form>';
+                if ($p['stufe'] !== 'ok') $o .= '<a class="ib' . (Vorrat::nachbestellt($p) ? ' haupt' : '') . '" href="' . tk_h(self::u('/vorrat', ['ort' => $oid, 'ersetzt' => $id])) . '#formular" title="Ersetzt – neues Ablaufdatum eintragen" aria-label="' . tk_h('„' . $p['name'] . '“ ersetzt – neues Ablaufdatum eintragen') . '">' . self::ico('haken') . '</a>';
+                $o .= '<a class="ib" href="' . tk_h(self::u('/vorrat', ['ort' => $oid, 'e' => $id])) . '#formular" title="Bearbeiten" aria-label="' . tk_h('„' . $p['name'] . '“ bearbeiten') . '">' . self::ico('stift') . '</a>';
+            }
+            $o .= '</span></td></tr>';
+        }
+        return $o . '</table></div></section><p class="muted tk-klein">Sortiert nach Ablaufdatum. „Nachbestellen“ setzt den verknüpften Bestellartikel auf die Bestellliste; der Haken trägt das Ablaufdatum der neuen Ware ein.'
+            . (Vorrat::automatisch() ? ' Artikel mit Bestellartikel kommen im Vorlauf von selbst auf die Bestellliste.' : '') . '</p></div>';
+    }
+
+    /** Prüfliste eines Lagerorts zum Ausdrucken (eigene Seite ohne Rahmen): Inhalt mit Ablaufdatum und Kästchen zum Abhaken. */
+    public static function vorratDruck(int $ort, string $praxis): string {
+        $base = tk_basis();
+        $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
+        $o = '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Prüfliste</title>'
+            . '<link rel="stylesheet" href="' . tk_h($base) . '/assets/druck.css' . $v('druck.css') . '"><script src="' . tk_h($base) . '/assets/tasks.js' . $v('tasks.js') . '" defer></script></head><body class="tk-druck">'
+            . '<p class="nicht-drucken"><button type="button" data-drucken>Drucken oder als PDF speichern</button></p>';
+        $x = Vorrat::ort($ort);
+        if (!$x) return $o . '<p>Diesen Lagerort gibt es nicht.</p></body></html>';
+        $liste = Vorrat::liste($ort);
+        // Auf dem Papier nach Fach geordnet, damit man den Koffer Fach für Fach durchgehen kann.
+        usort($liste, fn($a, $b) => [mb_strtolower((string)$a['fach']), mb_strtolower((string)$a['name'])] <=> [mb_strtolower((string)$b['fach']), mb_strtolower((string)$b['name'])]);
+        $o .= '<section><p class="kopf"><span>' . tk_h($praxis) . '</span><span>Stand ' . date('d.m.Y') . '</span></p><h1>Prüfliste ' . tk_h($x['name']) . '</h1>'
+            . '<table><tr><th class="tag">✓</th><th>Artikel</th><th>Fach</th><th class="menge">Menge</th><th class="nr">Ablauf</th></tr>';
+        foreach ($liste as $p) {
+            $o .= '<tr><td class="tag"></td><td>' . tk_h($p['name']) . ((int)$p['ssb'] === 1 ? ' <small>(SSB)</small>' : '') . ($p['charge'] !== '' ? '<br><small>Charge ' . tk_h($p['charge']) . '</small>' : '') . '</td><td>' . tk_h($p['fach']) . '</td>'
+                . '<td class="menge">' . tk_h($p['menge']) . '</td><td class="nr">' . ($p['ablauf'] !== '' ? self::d((string)$p['ablauf']) : '–') . ($p['stufe'] === 'err' ? '<br><small>abgelaufen</small>' : ($p['stufe'] === 'warn' ? '<br><small>läuft bald ab</small>' : '')) . '</td></tr>';
+        }
+        return $o . '</table><p class="fuss">Geprüft am: ____________ &nbsp; von: ______________________ &nbsp; ' . (count($liste) === 1 ? '1 Position' : count($liste) . ' Positionen') . '. Erstellt mit Praxisherz (Aufgaben → Vorrat).</p></section></body></html>';
     }
 
     // ---- Verlauf ----------------------------------------------------------------------------------------------------
@@ -1073,6 +1271,13 @@ final class Ansicht {
             $l = count(Bestellung::offen());
             $out[] = ['titel' => 'Bestellliste', 'text' => ($n === 1 ? '1 Artikel' : $n . ' Artikel') . ' bei ' . ($l === 1 ? '1 Lieferant' : $l . ' Lieferanten') . ' gemeldet', 'marke' => 'zu bestellen', 'stufe' => 'warn', 'zahl' => $n,
                 'link' => self::u('/bestellung', ['ansicht' => 'liste'])];
+        }
+        if (self::$r['vorrat']) {
+            $z = Vorrat::zaehlung();
+            $bald = $z['offen'] - $z['abgelaufen'];
+            if ($z['abgelaufen'] > 0) $out[] = ['titel' => 'Vorrat', 'text' => ($z['abgelaufen'] === 1 ? '1 Artikel ist' : $z['abgelaufen'] . ' Artikel sind') . ' abgelaufen' . ($bald > 0 ? ', ' . $bald . ' nachbestellen' : ''), 'marke' => 'abgelaufen', 'stufe' => 'err',
+                'zahl' => $z['offen'], 'link' => self::u('/vorrat')];
+            elseif ($bald > 0) $out[] = ['titel' => 'Vorrat', 'text' => ($bald === 1 ? '1 Artikel läuft' : $bald . ' Artikel laufen') . ' bald ab', 'marke' => 'nachbestellen', 'stufe' => 'warn', 'zahl' => $bald, 'link' => self::u('/vorrat')];
         }
         if (self::$r['geraete']) {
             $z = Geraete::zaehlung();

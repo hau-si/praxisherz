@@ -20,7 +20,7 @@ a.tag.qm-tag, span.tag.qm-tag { text-decoration: none; font-weight: 600; letter-
 .qm-zahlen .qm-suche { grid-column: span 2; }
 a.qm-zahl { text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 2px; }
 a.qm-zahl:hover { border-color: var(--teal); }
-.qm-zahl strong { font-size: 30px; line-height: 1.1; }
+.qm-zahl strong { font-size: 28px; line-height: 1.1; }
 .qm-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 a.qm-chip { display: inline-block; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: #315f53; font-weight: 600; font-size: 13px; text-decoration: none; }
 a.qm-chip:hover { border-color: var(--teal); }

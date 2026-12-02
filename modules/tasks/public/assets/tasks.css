@@ -4,7 +4,7 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/
 .tk .seitenkopf { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 .tk .seitenkopf h1 { margin: 6px 0 0; }
 .tk .start-tools { display: flex; gap: 8px; flex-wrap: wrap; }
-.tk h2 { font-size: 17px; }
+.tk h2 { font-size: 18px; }
 .tk h3 { font-size: 15px; margin: 18px 0 6px; }
 .tk .tag.ok { background: #e3f3ea; color: #16503f; }
 .tk .tag.err { background: #f9e4df; color: #993d2b; }
@@ -94,7 +94,7 @@ ul.tk-liste.eng .tk-panel { margin-left: 0; }
 .tk-muster { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; margin-top: 10px; }
 .tk-musterkarte { border: 1px solid #dfe6e3; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; }
 .tk-musterkarte h3 { margin: 0 0 6px; font-size: 15px; }
-.tk-musterkarte ul { margin: 0 0 10px; padding-left: 18px; font-size: 13.5px; flex: 1; }
+.tk-musterkarte ul { margin: 0 0 10px; padding-left: 18px; font-size: 14px; flex: 1; }
 .tk-musterform { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
 .tk-musterform label { flex: 1; min-width: 150px; margin: 0; }
 
@@ -146,7 +146,7 @@ button.tk-kachel-name:hover { color: var(--teal); }
 .tk-kachel-fuss { display: flex; align-items: center; gap: 6px; margin-top: auto; }
 .tk-kachel-fuss form.inline { margin: 0; }
 .tk .ib.haupt { background: var(--teal); border-color: var(--teal); color: #fff; }
-details.tk-menge > summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
+details.tk-menge > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 .tk-mengeform { margin: 6px 0 0; }
 .tk-mengechips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
 .tk-mengeform input[type=number] { width: 90px; margin: 0; }
@@ -156,7 +156,7 @@ details.tk-menge > summary { cursor: pointer; font-size: 12.5px; color: var(--mu
 .tk-blaetter { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; align-items: start; }
 .tk-blaetter > .card { margin: 0; }
 .tk-blatt { border: 1px solid #cfd8d5; box-shadow: 0 6px 18px rgba(0, 0, 0, .06); padding: 18px 20px; margin: 10px 0 12px; background: #fff; }
-.tk-blatt h3 { margin: 0 0 2px; font-size: 17px; }
+.tk-blatt h3 { margin: 0 0 2px; font-size: 18px; }
 .tk-blatt p { margin: 0 0 4px; font-size: 13px; }
 table.tk-bestelltabelle { width: 100%; margin-top: 8px; }
 table.tk-bestelltabelle td { vertical-align: middle; }
@@ -167,15 +167,44 @@ table.tk-bestelltabelle td { vertical-align: middle; }
 .tk-lgruppe h3 { margin: 0; }
 /* Seite eines Artikels (Ziel des QR-Etiketts, auch am Handy) */
 .tk-scan { max-width: 560px; }
-.tk-scan h2 { font-size: 22px; margin: 2px 0 4px; }
+.tk-scan h2 { font-size: 24px; margin: 2px 0 4px; }
 .tk-scanstand { display: flex; gap: 10px; align-items: flex-start; border-radius: 12px; padding: 12px 14px; margin: 12px 0; }
 .tk-scanstand.ok { background: #e3f3ea; color: #16503f; }
 .tk-scanstand.warn { background: #fff3dc; color: #6f4a00; }
 .tk-scanstand small { display: block; }
 .tk-scanform { margin: 12px 0; }
-button.tk-gross { width: 100%; justify-content: center; padding: 16px; font-size: 17px; }
+button.tk-gross { width: 100%; justify-content: center; padding: 16px; font-size: 18px; }
 .tk button.mit-icon { display: inline-flex; align-items: center; gap: 6px; }
 /* Listen: Bereiche links, Inhalt rechts (Gerüst der Basis, [data-einst]) */
 .tk .einst-nav button { justify-content: flex-start; width: 100%; }
 .tk .einst-inhalt > details.fold { margin: 0 0 12px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
 .tk .einst-inhalt > details.fold > summary h2 { margin: 0 0 8px; }
+
+/* Gruppen und SSB der Bestellartikel */
+.tk .tag.tk-ssb { background: #e3ecfb; color: #1d4f9c; }
+.tk-kachel-kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tk-kgruppe { margin: 0 0 18px; }
+.tk-kgruppe > h3 { margin: 0 0 8px; }
+.tk-kgruppe > h3 small { font-weight: 500; }
+ul.tk-kneu { margin-top: 12px; }
+.tk-reihe > small { white-space: nowrap; }
+.tk-form label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; }
+
+/* Vorrat mit Ablaufdatum (Entwurf A) */
+.tk-vkacheln { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 14px; }
+.tk-vk { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }
+.tk-vk strong { display: block; font-size: 24px; line-height: 1.2; }
+.tk-vk span { color: var(--muted); font-size: 13px; }
+.tk-vk.rot { background: #fdecea; border-color: #f2b8b0; }
+.tk-vk.rot strong { color: #993d2b; }
+.tk-vk.gelb { background: #fff6e6; border-color: #f0c56b; }
+.tk-vk.gelb strong { color: #886100; }
+table.tk-vorrat { width: 100%; }
+table.tk-vorrat td { vertical-align: middle; }
+table.tk-vorrat tr { scroll-margin-top: 90px; }
+table.tk-vorrat tr:target td { background: #f4faf7; }
+table.tk-vorrat small { color: var(--muted); }
+.tk-vaktionen { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.tk-vaktionen form.inline { margin: 0; }
+ul.tk-liste li form.inline { margin: 0; flex: none; }
+@media (max-width: 760px) { .tk-vkacheln { grid-template-columns: repeat(2, minmax(0, 1fr)); } table.tk-vorrat { min-width: 640px; } }
