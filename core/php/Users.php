@@ -17,6 +17,9 @@ final class Users {
 
     public function __construct(private Database $db, private Secrets $secrets, private Modules $modules) {}
 
+    /** Schlüsselverwaltung der Basis (für Teile, die Geheimnisse in den Einstellungen ablegen, z. B. Karten). */
+    public function secrets(): Secrets { return $this->secrets; }
+
     // ---- Konten ---------------------------------------------------------------------------------------------------
     public function find(int $id): ?array { return $this->db->one('SELECT * FROM users WHERE id=?', [$id]); }
 

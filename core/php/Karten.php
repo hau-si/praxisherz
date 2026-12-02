@@ -1,0 +1,361 @@
+<?php
+declare(strict_types=1);
+namespace Kienzle\Core;
+
+/**
+ * Anmeldung mit Mitarbeiterkarte (MIFARE DESFire) am Kartenleser eines Arbeitsplatzes.
+ *
+ * Ablauf: Der Praxisherz-Agent des PCs meldet „Karte aufgelegt“ und reicht danach nur Befehle zwischen Server und Karte durch
+ * (/agent/karte). Der Server prüft die Karte mit ihrem Schlüssel (Desfire) und merkt sich „Karte von Person X liegt auf Arbeitsplatz Y“
+ * (karten_lage). Ein Browser, den ein Admin einmal mit diesem Arbeitsplatz verbunden hat (Cookie ph_leser, hier nur als SHA-256),
+ * wird auf der Anmeldeseite dann ohne Eingabe angemeldet. Nimmt jemand die Karte ab, enden diese Sitzungen sofort; der Agent sperrt
+ * auf Wunsch den Rechner.
+ *
+ * Ohne Lebenszeichen des Agents (FRISCH Sekunden) gilt die Karte als abgenommen: lieber einmal zu viel abgemeldet.
+ * Hier stehen keine Kartennummern im Klartext (nur ein Prüfwert) und keine Kartenschlüssel (sie werden berechnet).
+ */
+final class Karten {
+    public const COOKIE = 'ph_leser';
+    public const FRISCH = 90;            // Sekunden ohne Lebenszeichen des Agents, bis eine aufliegende Karte nicht mehr zählt
+    public const ANLERN_FRIST = 180;     // so lange wartet „Karte anlernen“ auf die Karte
+    public const PASSWORT = ['taeglich' => 'Einmal am Tag zusätzlich das Passwort', 'nie' => 'Die Karte allein genügt', 'immer' => 'Immer Karte und Passwort'];
+    private const VORGANG_FRIST = 30;
+    private const SCHRITTE = 8;
+    private const HAUPT = 'karte:hauptschluessel';
+    private const NAME = '/^[\p{L}\p{N} ._()-]{0,40}$/u';
+
+    public function __construct(private Database $db, private Secrets $secrets) {}
+
+    private static function jetzt(): int { return Auth::$now ?? time(); }
+
+    // ---- Einstellungen ----------------------------------------------------------------------------------------------
+    public function an(): bool { return $this->db->setting('karte.an') === '1'; }
+
+    public function sperren(): bool { return ($this->db->setting('karte.sperren') ?? '1') === '1'; }
+
+    public function passwort(): string {
+        $p = (string)($this->db->setting('karte.passwort') ?? 'taeglich');
+        return isset(self::PASSWORT[$p]) ? $p : 'taeglich';
+    }
+
+    public function speichern(bool $an, bool $sperren, string $passwort): void {
+        if (!isset(self::PASSWORT[$passwort])) throw new Problem('Unbekannte Auswahl beim Passwort.', 422);
+        $this->db->store('karte.an', $an ? '1' : '0');
+        $this->db->store('karte.sperren', $sperren ? '1' : '0');
+        $this->db->store('karte.passwort', $passwort);
+        if (!$an) $this->alleAbmelden();
+    }
+
+    /** Darf diese Person jetzt allein mit der Karte hinein? Admins brauchen mindestens einmal am Tag die volle Anmeldung (Passwort und Code oder Passkey). */
+    public function ohnePasswort(int $uid, bool $admin): bool {
+        $art = $this->passwort();
+        if ($admin && $art === 'nie') $art = 'taeglich';
+        if ($art === 'nie') return true;
+        if ($art === 'immer') return false;
+        return (int)$this->db->setting('karte.pw.' . $uid) >= (int)strtotime(date('Y-m-d 00:00:00', self::jetzt()));
+    }
+
+    /** Nach einer vollen Anmeldung (Passwort, bei Admins mit Code, oder Passkey). */
+    public function passwortGemerkt(int $uid): void { $this->db->store('karte.pw.' . $uid, (string)self::jetzt()); }
+
+    private function haupt(): string {
+        $s = $this->db->setting(self::HAUPT);
+        if ($s !== null) return (string)hex2bin($this->secrets->decrypt($s, self::HAUPT));
+        $neu = random_bytes(32);
+        $this->db->store(self::HAUPT, $this->secrets->encrypt(bin2hex($neu), self::HAUPT));
+        return $neu;
+    }
+
+    private function uidHash(string $uid): string { return hash_hmac('sha256', 'uid:' . $uid, $this->haupt()); }
+
+    // ---- Karten -----------------------------------------------------------------------------------------------------
+    /** @return list<array> Karten mit Person, zuletzt benutzt und Arbeitsplatz */
+    public function liste(): array {
+        return $this->db->query('SELECT k.id, k.name, k.erstellt, k.zuletzt, k.user_id, u.login, u.display, u.active, COALESCE(a.name, \'\') AS platz
+            FROM karten k JOIN users u ON u.id=k.user_id LEFT JOIN arbeitsplaetze a ON a.id=k.zuletzt_platz ORDER BY u.login COLLATE NOCASE, k.erstellt')->fetchAll();
+    }
+
+    public function loeschen(string $id): ?array {
+        $k = $this->db->one('SELECT k.id, k.name, u.login FROM karten k JOIN users u ON u.id=k.user_id WHERE k.id=?', [$id]);
+        if (!$k) return null;
+        $this->db->transaction(function () use ($id): void {
+            $this->db->query('DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM karten_sitzungen WHERE karte=?)', [$id]);
+            $this->db->query('DELETE FROM karten WHERE id=?', [$id]);
+        });
+        return $k;
+    }
+
+    // ---- Anlernen ---------------------------------------------------------------------------------------------------
+    /** Stand des Anlernens: null oder [platz, user_id, name, bis, ergebnis?]. Abgelaufenes ohne Ergebnis zählt nicht mehr. */
+    public function anlernen(): ?array {
+        $a = json_decode((string)$this->db->setting('karte.anlernen'), true);
+        if (!is_array($a)) return null;
+        if (!isset($a['ergebnis']) && (int)($a['bis'] ?? 0) < self::jetzt()) return null;
+        return $a;
+    }
+
+    public function anlernenStarten(int $uid, string $platz, string $name): void {
+        $name = trim($name);
+        if (!preg_match(self::NAME, $name)) throw new Problem('Bezeichnung der Karte: höchstens 40 Zeichen (Buchstaben, Ziffern, Leerzeichen, . _ ( ) -).', 422);
+        if (!$this->db->one('SELECT id FROM users WHERE id=? AND active=1', [$uid])) throw new Problem('Person nicht gefunden oder nicht aktiv.', 404);
+        $p = $this->db->one('SELECT id, zuletzt FROM arbeitsplaetze WHERE id=?', [$platz]) ?? throw new Problem('Arbeitsplatz nicht gefunden.', 404);
+        if (time() - (int)$p['zuletzt'] > Arbeitsplaetze::ONLINE) throw new Problem('Der Agent dieses Arbeitsplatzes ist gerade nicht verbunden.', 409);
+        if ((int)$this->db->one('SELECT COUNT(*) n FROM karten')['n'] >= 500) throw new Problem('Zu viele Karten (höchstens 500).', 409);
+        $this->db->store('karte.anlernen', (string)json_encode(['platz' => $platz, 'user_id' => $uid, 'name' => $name, 'bis' => self::jetzt() + self::ANLERN_FRIST]));
+    }
+
+    public function anlernenBeenden(): void { $this->db->query("DELETE FROM settings WHERE key='karte.anlernen'"); }
+
+    private function anlernErgebnis(array $a, bool $ok, string $text): void {
+        $this->db->store('karte.anlernen', (string)json_encode($a + ['ergebnis' => ['ok' => $ok, 'text' => $text]], JSON_UNESCAPED_UNICODE));
+    }
+
+    // ---- Gespräch mit dem Agent ---------------------------------------------------------------------------------------
+    /**
+     * Eine Meldung des Agents. Antwort: vorgang + apdus (Befehle für die Karte, Hex) oder fertig mit ok, meldung, sperren.
+     * „_protokoll“ = [Ereignis, Text] für das Protokoll der Basis (der Aufrufer nimmt es heraus).
+     */
+    public function agent(array $platz, array $json): array {
+        $ereignis = (string)($json['ereignis'] ?? '');
+        if ($ereignis === 'entfernt') {
+            $wer = $this->entfernt((string)$platz['id']);
+            return ['fertig' => true, 'ok' => true] + ($wer !== null ? ['_protokoll' => ['karte-abgenommen', $wer . ' an ' . $platz['name']]] : []);
+        }
+        if (!$this->an()) return ['fertig' => true, 'ok' => false, 'meldung' => 'Die Anmeldung mit Karte ist ausgeschaltet.'];
+        if ($ereignis === 'aufgelegt') {
+            $this->db->query('DELETE FROM karten_vorgaenge WHERE platz=? OR erstellt<?', [$platz['id'], self::jetzt() - self::VORGANG_FRIST]);
+            $atr = self::hex((string)($json['atr'] ?? ''), 40);
+            if ($atr === null || !Desfire::kontaktlos($atr)) return ['fertig' => true, 'ok' => false, 'meldung' => 'Keine kontaktlose Karte.'];
+            $lernen = $this->anlernen();
+            $art = $lernen && !isset($lernen['ergebnis']) && $lernen['platz'] === $platz['id'] ? 'anlernen' : 'anmelden';
+            $id = bin2hex(random_bytes(8));
+            $befehle = [Desfire::UID_LESEN, Desfire::apdu(0x5a, Desfire::AID)];
+            if ($art === 'anmelden') $befehle[] = Desfire::apdu(0xaa, "\0");
+            return $this->weiter($id, (string)$platz['id'], ['art' => $art, 'schritt' => 'start', 'n' => 0], $befehle);
+        }
+        if ($ereignis !== 'antwort') return ['fertig' => true, 'ok' => false, 'meldung' => 'Unbekannte Meldung.'];
+        $id = (string)($json['vorgang'] ?? '');
+        $v = preg_match('/^[0-9a-f]{16}$/D', $id) ? $this->db->one('SELECT daten FROM karten_vorgaenge WHERE id=? AND platz=? AND erstellt>=?', [$id, $platz['id'], self::jetzt() - self::VORGANG_FRIST]) : null;
+        if (!$v) return ['fertig' => true, 'ok' => false, 'meldung' => 'Vorgang abgelaufen. Bitte die Karte neu auflegen.'];
+        try { $z = json_decode($this->secrets->decrypt((string)$v['daten'], 'karte:vorgang'), true); } catch (\RuntimeException) { $z = null; }
+        if (!is_array($z)) return $this->ende($id, [], $platz, false, 'Vorgang unlesbar. Bitte die Karte neu auflegen.');
+        $antworten = [];
+        foreach (array_slice(is_array($json['antworten'] ?? null) ? $json['antworten'] : [], 0, 8) as $a) {
+            $b = is_string($a) ? self::hex($a, 300) : null;
+            if ($b === null) return $this->ende($id, $z, $platz, false, 'Antwort der Karte unlesbar.');
+            $antworten[] = $b;
+        }
+        if (++$z['n'] > self::SCHRITTE) return $this->ende($id, $z, $platz, false, 'Zu viele Schritte.');
+        try {
+            return $z['art'] === 'anlernen' ? $this->lernSchritt($id, $z, $platz, $antworten) : $this->anmeldeSchritt($id, $z, $platz, $antworten);
+        } catch (Problem $e) {
+            return $this->ende($id, $z, $platz, false, $e->getMessage());
+        }
+    }
+
+    private static function hex(string $s, int $max): ?string {
+        if ($s === '' || strlen($s) > 2 * $max || strlen($s) % 2 !== 0 || !ctype_xdigit($s)) return null;
+        return (string)hex2bin($s);
+    }
+
+    private function weiter(string $id, string $platz, array $z, array $befehle): array {
+        $this->db->query('INSERT INTO karten_vorgaenge(id,platz,daten,erstellt) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET daten=excluded.daten', [$id, $platz, $this->secrets->encrypt((string)json_encode($z), 'karte:vorgang'), self::jetzt()]);
+        return ['vorgang' => $id, 'apdus' => array_map('bin2hex', $befehle), 'fertig' => false];
+    }
+
+    private function ende(string $id, array $z, array $platz, bool $ok, string $meldung, array $mehr = []): array {
+        $this->db->query('DELETE FROM karten_vorgaenge WHERE id=?', [$id]);
+        if (($z['art'] ?? '') === 'anlernen' && ($a = $this->anlernen()) && !isset($a['ergebnis'])) $this->anlernErgebnis($a, $ok, $meldung);
+        return ['fertig' => true, 'ok' => $ok, 'meldung' => $meldung] + $mehr;
+    }
+
+    /** Kartennummer aus der Antwort des Lesers (4, 7 oder 10 Byte). */
+    private static function uid(string $antwort): string {
+        [$uid, $st] = Desfire::teilen($antwort);
+        if ($st !== "\x90\x00" || !in_array(strlen($uid), [4, 7, 10], true)) throw new Problem('Der Leser hat keine Kartennummer geliefert.', 422);
+        if (strlen($uid) === 4 && $uid[0] === "\x08") throw new Problem('Diese Karte meldet jedes Mal eine andere Nummer (zufällige Kennung); das wird nicht unterstützt.', 422);
+        return $uid;
+    }
+
+    /** Erste Antwort der Karte auf „Prüfung beginnen“: 16 Byte und „weiter“. */
+    private static function beginn(string $antwort): string {
+        [$d, $st] = Desfire::teilen($antwort);
+        if ($st !== Desfire::WEITER || strlen($d) !== 16) throw new Problem('Die Karte hat die Prüfung nicht begonnen. Ist es eine DESFire-Karte?', 422);
+        return $d;
+    }
+
+    private function pruefungSenden(string $id, array $z, array $platz, string $schluessel, string $vonKarte): array {
+        $a = random_bytes(16);
+        $r = Desfire::antwort($schluessel, $vonKarte, $a);
+        $z['a'] = bin2hex($a); $z['b'] = bin2hex($r['b']); $z['gesendet'] = bin2hex($r['daten']);
+        return $this->weiter($id, (string)$platz['id'], $z, [Desfire::apdu(0xaf, $r['daten'])]);
+    }
+
+    private static function bestaetigt(array $z, string $schluessel, string $antwort): bool {
+        [$d, $st] = Desfire::teilen($antwort);
+        return $st === Desfire::OK && Desfire::bestaetigt($schluessel, $d, (string)hex2bin((string)$z['gesendet']), (string)hex2bin((string)$z['a']));
+    }
+
+    private function anmeldeSchritt(string $id, array $z, array $platz, array $antworten): array {
+        if ($z['schritt'] === 'start') {
+            if (count($antworten) !== 3) throw new Problem('Die Karte hat nicht geantwortet. Bitte neu auflegen.', 422);
+            $uid = self::uid($antworten[0]);
+            if (Desfire::teilen($antworten[1])[1] !== Desfire::OK) throw new Problem('Diese Karte ist nicht angelernt.', 404);
+            $karte = $this->db->one('SELECT k.id FROM karten k JOIN users u ON u.id=k.user_id WHERE k.uid_hash=? AND u.active=1', [$this->uidHash($uid)]);
+            if (!$karte) throw new Problem('Diese Karte ist nicht angelernt.', 404);
+            $z['schritt'] = 'pruefung'; $z['uid'] = bin2hex($uid); $z['karte'] = $karte['id'];
+            return $this->pruefungSenden($id, $z, $platz, Desfire::schluessel($this->haupt(), $uid), self::beginn($antworten[2]));
+        }
+        $uid = (string)hex2bin((string)$z['uid']);
+        if (count($antworten) !== 1 || !self::bestaetigt($z, Desfire::schluessel($this->haupt(), $uid), $antworten[0])) {
+            return $this->ende($id, $z, $platz, false, 'Die Karte ist nicht echt oder wurde anderswo angelernt.', ['_protokoll' => ['karte-abgelehnt', (string)$platz['name']]]);
+        }
+        $wer = $this->db->one('SELECT u.login, u.display FROM karten k JOIN users u ON u.id=k.user_id WHERE k.id=?', [$z['karte']]);
+        if (!$wer) throw new Problem('Diese Karte ist nicht angelernt.', 404);
+        $jetzt = self::jetzt();
+        $this->db->transaction(function () use ($z, $platz, $jetzt): void {
+            $alt = $this->db->one('SELECT karte FROM karten_lage WHERE platz=?', [$platz['id']]);
+            if ($alt && $alt['karte'] !== $z['karte']) $this->sitzungenBeenden((string)$platz['id']);
+            $this->db->query('INSERT INTO karten_lage(platz,karte,seit,gesehen,abgemeldet) VALUES(?,?,?,?,0) ON CONFLICT(platz) DO UPDATE SET karte=excluded.karte, seit=excluded.seit, gesehen=excluded.gesehen, abgemeldet=0',
+                [$platz['id'], $z['karte'], $jetzt, $jetzt]);
+            $this->db->query('UPDATE karten SET zuletzt=?, zuletzt_platz=? WHERE id=?', [$jetzt, $platz['id'], $z['karte']]);
+        });
+        $name = (string)($wer['display'] !== '' ? $wer['display'] : $wer['login']);
+        return $this->ende($id, $z, $platz, true, $name, ['sperren' => $this->sperren(), '_protokoll' => ['karte-aufgelegt', $wer['login'] . ' an ' . $platz['name']]]);
+    }
+
+    /**
+     * Anlernen: Anwendung anlegen (neue Karte) oder wiederfinden, mit dem Auslieferungsschlüssel (Nullen) prüfen, den Schlüssel dieser Praxis
+     * schreiben und zur Kontrolle damit erneut prüfen. Eine früher hier angelernte Karte wird am eigenen Schlüssel wiedererkannt.
+     */
+    private function lernSchritt(string $id, array $z, array $platz, array $antworten): array {
+        $lernen = $this->anlernen();
+        if (!$lernen || isset($lernen['ergebnis'])) throw new Problem('Das Anlernen wurde beendet.', 409);
+        $eigen = static fn(array $z): bool => ($z['schluessel'] ?? '') === 'eigen';
+        if ($z['schritt'] === 'start') {
+            if (count($antworten) !== 2) throw new Problem('Die Karte hat nicht geantwortet. Bitte neu auflegen.', 422);
+            $uid = self::uid($antworten[0]);
+            $schon = $this->db->one('SELECT u.login FROM karten k JOIN users u ON u.id=k.user_id WHERE k.uid_hash=?', [$this->uidHash($uid)]);
+            if ($schon) throw new Problem('Diese Karte gehört schon zu „' . $schon['login'] . '“. Bitte dort zuerst entfernen.', 409);
+            $z['uid'] = bin2hex($uid); $z['schritt'] = 'beginn';
+            $st = Desfire::teilen($antworten[1])[1];
+            if ($st === Desfire::OK) { $z['schluessel'] = 'eigen'; return $this->weiter($id, (string)$platz['id'], $z, [Desfire::apdu(0xaa, "\0")]); }
+            if ($st !== Desfire::UNBEKANNT) throw new Problem('Die Karte antwortet nicht wie eine DESFire-Karte.', 422);
+            // Neue Karte: Anwendung mit einem AES-Schlüssel anlegen (nur mit Schlüssel änderbar), auswählen, Prüfung beginnen.
+            $z['schluessel'] = 'null'; $z['angelegt'] = true;
+            return $this->weiter($id, (string)$platz['id'], $z, [Desfire::apdu(0x5a, "\0\0\0"), Desfire::apdu(0xca, Desfire::AID . "\x09\x81"), Desfire::apdu(0x5a, Desfire::AID), Desfire::apdu(0xaa, "\0")]);
+        }
+        $uid = (string)hex2bin((string)$z['uid']);
+        $ziel = Desfire::schluessel($this->haupt(), $uid);
+        $schluessel = $eigen($z) ? $ziel : Desfire::NULL_SCHLUESSEL;
+        if ($z['schritt'] === 'beginn') {
+            if (!$antworten) throw new Problem('Die Karte hat nicht geantwortet. Bitte neu auflegen.', 422);
+            foreach (array_slice($antworten, 0, -1) as $a) {
+                if (Desfire::teilen($a)[1] === Desfire::OK) continue;
+                throw new Problem(!empty($z['gewechselt']) ? 'Der Schlüssel ließ sich nicht auf die Karte schreiben.'
+                    : 'Auf dieser Karte lässt sich nichts anlegen. Sie ist vermutlich nicht mehr im Auslieferungszustand; bitte eine neue Karte nehmen.', 422);
+            }
+            $z['schritt'] = 'pruefung';
+            return $this->pruefungSenden($id, $z, $platz, $schluessel, self::beginn($antworten[count($antworten) - 1]));
+        }
+        $ok = count($antworten) === 1 && self::bestaetigt($z, $schluessel, $antworten[0]);
+        $z['schritt'] = 'beginn';
+        if ($ok && $eigen($z)) {
+            $this->db->query('INSERT INTO karten(id,user_id,uid_hash,name,erstellt) VALUES(?,?,?,?,?)', [bin2hex(random_bytes(8)), (int)$lernen['user_id'], $this->uidHash($uid), (string)$lernen['name'], self::jetzt()]);
+            $wer = $this->db->one('SELECT login FROM users WHERE id=?', [(int)$lernen['user_id']]);
+            return $this->ende($id, $z, $platz, true, 'Karte angelernt. Bitte abnehmen; zum Anmelden neu auflegen.', ['angelernt' => true, '_protokoll' => ['karte-angelernt', (string)($wer['login'] ?? '')]]);
+        }
+        if ($ok) {
+            // Mit dem Auslieferungsschlüssel geprüft: jetzt den Schlüssel dieser Praxis schreiben und damit zur Kontrolle erneut prüfen.
+            $sitzung = Desfire::sitzung((string)hex2bin((string)$z['a']), (string)hex2bin((string)$z['b']));
+            $z['schluessel'] = 'eigen'; $z['gewechselt'] = true;
+            return $this->weiter($id, (string)$platz['id'], $z, [Desfire::apdu(0xc4, Desfire::wechsel($sitzung, $ziel)), Desfire::apdu(0xaa, "\0")]);
+        }
+        if ($eigen($z) && empty($z['gewechselt']) && empty($z['null_versucht'])) {
+            // Anwendung da, aber nicht unser Schlüssel: vielleicht wurde ein früheres Anlernen unterbrochen (noch Auslieferungsschlüssel).
+            $z['schluessel'] = 'null'; $z['null_versucht'] = true;
+            return $this->weiter($id, (string)$platz['id'], $z, [Desfire::apdu(0x5a, Desfire::AID), Desfire::apdu(0xaa, "\0")]);
+        }
+        throw new Problem(!empty($z['gewechselt']) ? 'Der neue Schlüssel wurde von der Karte nicht bestätigt. Bitte erneut anlernen.'
+            : 'Diese Karte wurde schon an einem anderen Praxisherz-Server angelernt. Bitte eine neue Karte nehmen.', 409);
+    }
+
+    // ---- Aufliegende Karte --------------------------------------------------------------------------------------------
+    /** Karte, die gerade auf dem Leser dieses Arbeitsplatzes liegt (geprüft, Agent meldet sich), mit Person. */
+    public function lage(string $platz): ?array {
+        return $this->db->one('SELECT l.platz, l.karte, l.abgemeldet, u.id AS user_id, u.login, u.display, u.admin FROM karten_lage l JOIN karten k ON k.id=l.karte JOIN users u ON u.id=k.user_id
+            WHERE l.platz=? AND l.gesehen>=? AND u.active=1', [$platz, self::jetzt() - self::FRISCH]);
+    }
+
+    /** Lebenszeichen des Agents (bei jeder Abfrage): liegt die geprüfte Karte noch? Schreibt höchstens alle 15 Sekunden. */
+    public function gesehen(string $platz, bool $liegt): ?string {
+        $l = $this->db->one('SELECT gesehen FROM karten_lage WHERE platz=?', [$platz]);
+        if (!$l) return null;
+        if (!$liegt) return $this->entfernt($platz);
+        if (self::jetzt() - (int)$l['gesehen'] >= 15) $this->db->query('UPDATE karten_lage SET gesehen=? WHERE platz=?', [self::jetzt(), $platz]);
+        return null;
+    }
+
+    /** Karte abgenommen: Sitzungen dieses Lesers beenden. Liefert den Anmeldenamen, wenn eine Karte lag. */
+    public function entfernt(string $platz): ?string {
+        return $this->db->transaction(function () use ($platz): ?string {
+            $l = $this->db->one('SELECT u.login FROM karten_lage l JOIN karten k ON k.id=l.karte JOIN users u ON u.id=k.user_id WHERE l.platz=?', [$platz]);
+            $this->sitzungenBeenden($platz);
+            $this->db->query('DELETE FROM karten_lage WHERE platz=?', [$platz]);
+            return $l ? (string)$l['login'] : null;
+        });
+    }
+
+    private function sitzungenBeenden(string $platz): void {
+        $this->db->query('DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM karten_sitzungen WHERE platz=?)', [$platz]);
+        $this->db->query('DELETE FROM karten_sitzungen WHERE platz=?', [$platz]);
+    }
+
+    private function alleAbmelden(): void {
+        $this->db->query('DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM karten_sitzungen)');
+        $this->db->query('DELETE FROM karten_sitzungen');
+        $this->db->query('DELETE FROM karten_lage');
+    }
+
+    /** Sitzung an die aufliegende Karte binden: Sie endet, sobald die Karte abgenommen wird. */
+    public function sitzungBinden(string $token, array $lage): void {
+        $this->db->query('INSERT OR REPLACE INTO karten_sitzungen(token_hash,platz,karte) VALUES(?,?,?)', [hash('sha256', $token), $lage['platz'], $lage['karte']]);
+    }
+
+    /** Von Hand abgemeldet, während die Karte noch liegt: nicht sofort wieder anmelden (erst nach Abnehmen und Auflegen oder auf Knopfdruck). */
+    public function abgemeldet(?string $token): void {
+        if (!$token) return;
+        $s = $this->db->one('SELECT platz FROM karten_sitzungen WHERE token_hash=?', [hash('sha256', $token)]);
+        if ($s) $this->db->query('UPDATE karten_lage SET abgemeldet=1 WHERE platz=?', [$s['platz']]);
+    }
+
+    public function wiederAnmelden(string $platz): void { $this->db->query('UPDATE karten_lage SET abgemeldet=0 WHERE platz=?', [$platz]); }
+
+    // ---- Browser am Leser ---------------------------------------------------------------------------------------------
+    /** Diesen Browser mit dem Leser eines Arbeitsplatzes verbinden. Liefert den Wert für das Cookie (steht hier nur als SHA-256). */
+    public function browserVerbinden(string $platz): string {
+        if (!$this->db->one('SELECT id FROM arbeitsplaetze WHERE id=?', [$platz])) throw new Problem('Arbeitsplatz nicht gefunden.', 404);
+        $wert = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $this->db->query('INSERT INTO karten_browser(hash,platz,erstellt) VALUES(?,?,?)', [hash('sha256', $wert), $platz, time()]);
+        return $wert;
+    }
+
+    public function browserPlatz(string $cookie): ?string {
+        if (!preg_match('/^[A-Za-z0-9_-]{43}$/D', $cookie)) return null;
+        $b = $this->db->one('SELECT platz FROM karten_browser WHERE hash=?', [hash('sha256', $cookie)]);
+        return $b ? (string)$b['platz'] : null;
+    }
+
+    public function browserTrennen(string $platz): void { $this->db->query('DELETE FROM karten_browser WHERE platz=?', [$platz]); }
+
+    /** @return array<string,int> Arbeitsplatz → Zahl der verbundenen Browser */
+    public function browserZahl(): array {
+        $out = [];
+        foreach ($this->db->query('SELECT platz, COUNT(*) n FROM karten_browser GROUP BY platz')->fetchAll() as $r) $out[(string)$r['platz']] = (int)$r['n'];
+        return $out;
+    }
+
+    public static function cookie(string $wert): string {
+        return self::COOKIE . '=' . $wert . '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=' . ($wert === '' ? 0 : 63072000);
+    }
+}

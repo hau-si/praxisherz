@@ -25,6 +25,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -39,7 +40,7 @@ var UpdatePause = 10 * time.Minute
 var DownloadFrist = 3 * time.Minute
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.4.6"
+const version = "2.5.0"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -60,6 +61,10 @@ type Soll struct {
 	GDT         struct {
 		Ordner string `json:"ordner"`
 	} `json:"gdt"`
+	// Karte: Anmeldung mit Mitarbeiterkarte eingeschaltet (der Agent beobachtet dann den Kartenleser, karte.go).
+	Karte struct {
+		An bool `json:"an"`
+	} `json:"karte"`
 }
 
 // Drucker ist ein virtueller Drucker der Module (IPP-Adresse auf dem Server).
@@ -114,6 +119,10 @@ type Agent struct {
 	updateFehlerSoll string
 	updateVersuch    time.Time
 	updateFehler     string
+	// Mitarbeiterkarte: Leser (nil = dieses System hat keinen), Wächter und Schalter aus dem Sollzustand.
+	Kartenleser Kartenleser
+	karten      *Kartenwaechter
+	karteAn     atomic.Bool
 }
 
 // Status schreibt der Agent nach status.json im Datenordner (für alle Benutzer lesbar, ohne Geheimnisse und Patientendaten);
@@ -382,7 +391,11 @@ func (a *Agent) Laden() error {
 
 // Schritt: eine Abfrage mit allen Folgen. errNeustart, wenn ein neues Programm eingespielt wurde.
 func (a *Agent) Schritt() error {
-	body, _ := json.Marshal(map[string]string{"version": version, "stand": a.stand, "zustand": a.zustand})
+	meldung := map[string]any{"version": version, "stand": a.stand, "zustand": a.zustand}
+	if a.karten != nil {
+		meldung["karte"] = a.karten.Liegt() // Lebenszeichen: ohne es gilt die Karte auf dem Server als abgenommen
+	}
+	body, _ := json.Marshal(meldung)
 	var r struct {
 		Auftraege []Auftrag `json:"auftraege"`
 		Stand     string    `json:"stand"`
@@ -455,6 +468,7 @@ func hashOf(v any) string {
 
 // angleichen bringt den PC auf den Sollzustand. Fehler einzelner Teile landen im Zustand (Seite „Arbeitsplätze“).
 func (a *Agent) angleichen(s *Soll) error {
+	a.karteAn.Store(s.Karte.An)
 	var meldungen []string
 	fehler := false
 	// 1. Programm: neue Fassung laden, Prüfsumme prüfen, austauschen; danach neu starten (die geplante Aufgabe startet neu).
@@ -698,6 +712,7 @@ func (a *Agent) Dienst(stop <-chan struct{}) error {
 			}
 		}
 		if a.cfg != nil {
+			a.kartenStarten(stop)
 			a.anstoss()
 			err := a.Schritt()
 			if errors.Is(err, errNeustart) {
@@ -720,6 +735,20 @@ func (a *Agent) Dienst(stop <-chan struct{}) error {
 		case <-time.After(pause):
 		}
 	}
+}
+
+// kartenStarten: einmal je Lauf den Wächter für den Kartenleser starten (nur wo es einen Leser gibt).
+func (a *Agent) kartenStarten(stop <-chan struct{}) {
+	if a.karten != nil || a.Kartenleser == nil {
+		return
+	}
+	a.karten = &Kartenwaechter{
+		Leser:     a.Kartenleser,
+		Server:    kartenServer(a.Client, a.cfg.ServerURL, a.ac.Token),
+		Sperren:   rechnerSperren,
+		Protokoll: func(format string, args ...any) { protokoll(a.Ordner, format, args...) },
+	}
+	go a.karten.Schleife(stop, a.karteAn.Load)
 }
 
 // skriptMitBOM: UTF-8-Kennung vor dem Skript (Windows PowerShell 5.1 liest sonst ANSI).
