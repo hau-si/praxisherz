@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.139
+
+- „Neu in Praxisherz“: Eintrag zum neuen QM-Handbuch (ein Baum mit Ordnern und Dokumenten, Verschieben per Ziehen, „+“ an jedem Ordner; QM 0.1.0-beta.16),
+  Suchwörter „verschieben“ und „Unterordner“ führen zum Handbuch. Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.138
 
 - „Neu in Praxisherz“: Einträge zur Warteliste beim Scannen und zu großen QR-Etiketten (Aufgaben 0.1.0-beta.25) sowie zum Umbenennen von Dokumenten der Personalakte

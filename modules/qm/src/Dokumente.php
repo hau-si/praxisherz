@@ -169,11 +169,85 @@ final class Dokumente {
         self::tun('UPDATE ordner SET name = ? WHERE id = ?', [$name, $id]);
     }
 
+    /** Ebenen unterhalb eines Ordners (0 = keine Unterordner). */
+    private static function ordnerHoehe(int $id): int {
+        $h = 0;
+        $stufe = [$id];
+        while ($h < 20) {
+            $naechste = [];
+            foreach ($stufe as $s) foreach (self::alle('SELECT id FROM ordner WHERE eltern = ?', [$s]) as $r) $naechste[] = (int)$r['id'];
+            if (!$naechste) break;
+            $h++;
+            $stufe = $naechste;
+        }
+        return $h;
+    }
+
     public static function ordnerVerschieben(int $id, ?int $eltern): void {
-        if (!self::ordner($id)) throw new \InvalidArgumentException('Ordner nicht gefunden.');
+        $o = self::ordner($id) ?? throw new \InvalidArgumentException('Ordner nicht gefunden.');
         if ($eltern !== null && in_array($eltern, self::ordnerMitUnterordnern($id), true)) throw new \InvalidArgumentException('Ein Ordner kann nicht in sich selbst liegen.');
         if ($eltern !== null && !self::ordner($eltern)) throw new \InvalidArgumentException('Zielordner nicht gefunden.');
-        self::tun('UPDATE ordner SET eltern = ? WHERE id = ?', [$eltern, $id]);
+        if (($o['eltern'] === null ? null : (int)$o['eltern']) === $eltern) return;
+        if (($eltern === null ? 0 : self::ordnerTiefe($eltern) + 1) + self::ordnerHoehe($id) > 6) throw new \InvalidArgumentException('Höchstens sieben Ebenen.');
+        if (self::eins('SELECT id FROM ordner WHERE ' . ($eltern === null ? 'eltern IS NULL' : 'eltern = ?') . ' AND name = ? COLLATE NOCASE AND id <> ?', $eltern === null ? [$o['name'], $id] : [$eltern, $o['name'], $id])) {
+            throw new \InvalidArgumentException('Einen Ordner mit diesem Namen gibt es dort schon.');
+        }
+        $pos = (int)(self::eins('SELECT COALESCE(MAX(pos), -1) + 1 AS p FROM ordner WHERE ' . ($eltern === null ? 'eltern IS NULL' : 'eltern = ?'), $eltern === null ? [] : [$eltern])['p'] ?? 0);
+        self::tun('UPDATE ordner SET eltern = ?, pos = ? WHERE id = ?', [$eltern, $pos, $id]);
+    }
+
+    /** Pfad eines Ordners für Meldungen und den Verlauf („Praxisorganisation › Hygiene“). */
+    public static function ordnerPfadText(?int $id): string {
+        if ($id === null) return 'oberste Ebene';
+        $teile = [];
+        for ($i = 0; $i < 20 && $id !== null && ($o = self::ordner($id)); $i++) {
+            array_unshift($teile, $o['name']);
+            $id = $o['eltern'] === null ? null : (int)$o['eltern'];
+        }
+        return implode(' › ', $teile);
+    }
+
+    /**
+     * Dokumente und Ordner in einen anderen Ordner legen (Ziehen im Handbuch, „Verschieben nach …“). Alles oder nichts.
+     * „zurueck“ sind dieselben Posten mit dem früheren Ort: noch einmal übergeben macht den Schritt rückgängig.
+     * @param list<array{art:string,id:int,ziel:int}> $posten ziel 0 = oberste Ebene
+     * @param array{login:string,name:string} $wer
+     * @return array{text:string,zurueck:list<array{art:string,id:int,ziel:int}>}
+     */
+    public static function bewegen(array $posten, array $wer): array {
+        if (!$posten || count($posten) > 200) throw new \InvalidArgumentException('Nichts zum Verschieben gewählt.');
+        return self::transaktion(function () use ($posten, $wer): array {
+            $zurueck = [];
+            $namen = [];
+            $orte = [];
+            foreach ($posten as $p) {
+                if (!is_array($p)) throw new \InvalidArgumentException('Angabe nicht lesbar.');
+                $id = (int)($p['id'] ?? 0);
+                $ziel = (int)($p['ziel'] ?? 0) ?: null;
+                if ($ziel !== null && !self::ordner($ziel)) throw new \InvalidArgumentException('Zielordner nicht gefunden.');
+                if (($p['art'] ?? '') === 'dok') {
+                    $d = self::dokument($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+                    $alt = $d['ordner'] === null ? null : (int)$d['ordner'];
+                    if ($alt === $ziel) continue;
+                    self::tun('UPDATE dokumente SET ordner = ?, geaendert = ? WHERE id = ?', [$ziel, time(), $id]);
+                    self::merken($id, $wer, 'Verschoben nach: ' . self::ordnerPfadText($ziel));
+                    $namen[] = $d['titel'];
+                } elseif (($p['art'] ?? '') === 'ordner') {
+                    $o = self::ordner($id) ?? throw new \InvalidArgumentException('Ordner nicht gefunden.');
+                    $alt = $o['eltern'] === null ? null : (int)$o['eltern'];
+                    if ($alt === $ziel) continue;
+                    self::ordnerVerschieben($id, $ziel);
+                    $namen[] = $o['name'];
+                } else {
+                    throw new \InvalidArgumentException('Angabe nicht lesbar.');
+                }
+                $zurueck[] = ['art' => $p['art'], 'id' => $id, 'ziel' => (int)$alt];
+                $orte[(int)$ziel] = self::ordnerPfadText($ziel);
+            }
+            if (!$zurueck) throw new \InvalidArgumentException('Das liegt schon dort.');
+            $wohin = count($orte) === 1 ? ' nach ' . (key($orte) === 0 ? 'ganz oben' : '„' . current($orte) . '“') : '';
+            return ['text' => (count($namen) === 1 ? '„' . $namen[0] . '“' : count($namen) . ' Einträge') . $wohin . ' verschoben.', 'zurueck' => array_reverse($zurueck)];
+        });
     }
 
     /** Nur leere Ordner (keine Dokumente, auch keine archivierten, keine Unterordner). */

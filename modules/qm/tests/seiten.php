@@ -96,9 +96,9 @@ check(!str_contains($o, 'Passwort an example.org'), 'fremde Fehlermeldung über 
 
 // Handbuch, Suche, Druck
 $o = aufruf($dir, '/qm/handbuch?q=notf', 'anna', 'lesen');
-check(str_contains($o, '<mark>Notf</mark>allplan Praxis') && str_contains($o, 'data-live="#qm-liste"') && !str_contains($o, 'Ordner verwalten'), 'Handbuch mit Suche');
+check(str_contains($o, '<mark>Notf</mark>allplan Praxis') && str_contains($o, 'data-live="#qm-liste"') && !str_contains($o, 'qm-plus') && !str_contains($o, 'draggable') && !str_contains($o, 'id="qm-ziel"'), 'Handbuch mit Suche, ohne Schreibrecht nichts zum Verschieben');
 $o = aufruf($dir, "/qm/handbuch?tag=Einarbeitung&d=$id", 'erika', 'vorlegen,schreiben');
-check(str_contains($o, 'Alle 1 gültigen Dokumente dieser Auswahl vorlegen') && str_contains($o, 'Geprüft und freigegeben') && str_contains($o, 'Ordner verwalten'), 'Handbuch mit Vorschau und Sammel-Vorlage');
+check(str_contains($o, 'Alle 1 gültigen Dokumente dieser Auswahl vorlegen') && str_contains($o, 'Geprüft und freigegeben') && str_contains($o, 'data-ziel-wahl="dok:' . $id . '"'), 'Handbuch mit Vorschau und Sammel-Vorlage');
 $o = aufruf($dir, "/qm/druck/$id", 'anna', 'lesen');
 check(str_contains($o, 'Praxis Dr. med. Erika Beispiel') && str_contains($o, 'Freigabe: EB') && str_contains($o, 'Notruf 112') && !str_contains($o, '<aside'), 'Druckansicht');
 check(str_contains(aufruf($dir, '/qm/dokument/999', 'anna', 'lesen'), '#CODE=404') && str_contains(aufruf($dir, '/qm/gibtsnicht', 'anna', 'lesen'), '#CODE=404'), 'unbekannte Seiten');
@@ -109,6 +109,30 @@ aufruf($dir, '/qm/handbuch', 'ben', 'schreiben', 'mitarbeiter', ['aktion' => 'or
 check((int)db($dir)->query("SELECT eltern FROM ordner WHERE name = 'Labor'")->fetchColumn() === 2, 'Ordner angelegt');
 $o = aufruf($dir, '/qm/handbuch', 'ben', 'schreiben', 'mitarbeiter', ['aktion' => 'ordner-loeschen', 'id' => '3', 'kienzle-csrf' => $csrf]);
 check(str_contains($o, '#CODE=303') && db($dir)->query('SELECT COUNT(*) FROM ordner WHERE id = 3')->fetchColumn() == 1, 'Ordner mit Inhalt bleibt');
+
+// Baum mit Ordnern und Dokumenten: „+“ an jedem Ordner, Ziehen, „Verschieben nach …“
+$labor = (int)db($dir)->query("SELECT id FROM ordner WHERE name = 'Labor'")->fetchColumn();
+$o = aufruf($dir, "/qm/handbuch?d=$id", 'ben', 'schreiben');
+check(str_contains($o, '<li class="qm-o" data-ordner="' . $labor . '"') && str_contains($o, 'href="/qm/neu?ordner=' . $labor . '"') && str_contains($o, 'href="/qm/import?ordner=' . $labor . '"')
+    && str_contains($o, 'name="eltern" value="' . $labor . '"') && str_contains($o, 'href="/qm/neu"') && str_contains($o, 'Neuer Unterordner'), '„+“ am Unterordner und ganz oben');
+check(str_contains($o, '<li class="qm-d gewaehlt" data-dok="' . $id . '"') && str_contains($o, 'draggable="true"') && str_contains($o, 'data-ziel="' . $labor . '"') && str_contains($o, 'data-ziel-wahl="ordner:' . $labor . '"'), 'Dokument im Baum, Ziehen und Zielwahl');
+check(preg_match('#<li class="qm-o" data-ordner="3" id="o3">.*?<details open>#s', $o) === 1, 'Weg zum gewählten Dokument ist aufgeklappt');
+check(str_contains(aufruf($dir, "/qm/import?ordner=$labor", 'ben', 'schreiben'), '<option value="' . $labor . '" selected>'), 'Import mit vorgewähltem Ordner');
+$json = static fn(string $o): array => (array)json_decode(explode("\n#CODE=", $o)[0], true);
+$koerper = json_encode(['posten' => [['art' => 'dok', 'id' => $id, 'ziel' => $labor]]]);
+check(str_contains(aufruf($dir, '/qm/verschieben', 'anna', 'lesen', 'mitarbeiter', null, $koerper, ['HTTP_X_KIENZLE_CSRF' => $csrf]), '#CODE=403'), 'Verschieben nur mit „schreiben“');
+check(str_contains(aufruf($dir, '/qm/verschieben', 'ben', 'schreiben', 'mitarbeiter', null, $koerper, ['HTTP_X_KIENZLE_CSRF' => 'falsch']), '#CODE=403'), 'Verschieben ohne CSRF');
+check(str_contains(aufruf($dir, '/qm/verschieben', 'ben', 'schreiben', 'mitarbeiter', null, $koerper, ['HTTP_X_KIENZLE_CSRF' => $csrf, 'HTTP_SEC_FETCH_SITE' => 'cross-site']), '#CODE=403'), 'Verschieben von fremder Seite');
+check(str_contains(aufruf($dir, '/qm/verschieben', 'ben', 'schreiben', 'mitarbeiter', null, 'kein json', ['HTTP_X_KIENZLE_CSRF' => $csrf]), '#CODE=422'), 'Verschieben mit unlesbarer Angabe');
+$a = aufruf($dir, '/qm/verschieben', 'ben', 'schreiben', 'mitarbeiter', null, $koerper, ['HTTP_X_KIENZLE_CSRF' => $csrf]);
+check(str_contains($a, '#CODE=200') && ($json($a)['ok'] ?? false) === true && $json($a)['zurueck'] === [['art' => 'dok', 'id' => $id, 'ziel' => 3]] && (int)db($dir)->query("SELECT ordner FROM dokumente WHERE id = $id")->fetchColumn() === $labor, 'Dokument per Anfrage verschoben: ' . $a);
+$a = aufruf($dir, '/qm/verschieben', 'ben', 'schreiben', 'mitarbeiter', null, json_encode(['posten' => [['art' => 'ordner', 'id' => 2, 'ziel' => $labor]]]), ['HTTP_X_KIENZLE_CSRF' => $csrf]);
+check(str_contains($a, '#CODE=422') && str_contains($json($a)['error'] ?? '', 'nicht in sich selbst'), 'Ordner in eigenen Unterordner: ' . $a);
+aufruf($dir, '/qm/verschieben', 'ben', 'schreiben', 'mitarbeiter', null, json_encode(['posten' => $json(aufruf($dir, '/qm/verschieben', 'ben', 'schreiben', 'mitarbeiter', null, json_encode(['posten' => [['art' => 'ordner', 'id' => $labor, 'ziel' => 0]]]), ['HTTP_X_KIENZLE_CSRF' => $csrf]))['zurueck']]), ['HTTP_X_KIENZLE_CSRF' => $csrf]);
+check((int)db($dir)->query("SELECT eltern FROM ordner WHERE id = $labor")->fetchColumn() === 2, 'Ordner nach oben und per Rückgängig zurück');
+aufruf($dir, '/qm/verschieben', 'ben', 'schreiben', 'mitarbeiter', null, json_encode(['posten' => [['art' => 'dok', 'id' => $id, 'ziel' => 3]]]), ['HTTP_X_KIENZLE_CSRF' => $csrf]);
+$o = aufruf($dir, '/qm/handbuch', 'ben', 'schreiben', 'mitarbeiter', ['aktion' => 'ordner-aendern', 'id' => (string)$labor, 'name' => 'Labor und Proben', 'kienzle-csrf' => $csrf]);
+check(str_contains($o, '#CODE=303') && db($dir)->query("SELECT name || '|' || eltern FROM ordner WHERE id = $labor")->fetchColumn() === 'Labor und Proben|2', 'Umbenennen aus dem Menü lässt den Ordner an seinem Platz');
 
 // Import (roh, wie im Browser)
 $z = new ZipArchive();

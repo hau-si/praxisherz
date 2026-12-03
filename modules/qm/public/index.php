@@ -124,6 +124,20 @@ try {
         }
     }
 
+    if ($rel === '/verschieben') {
+        // Ziehen im Handbuch und „Verschieben nach …“: JSON {posten: [{art: dok|ordner, id, ziel}]}, ziel 0 = oberste Ebene.
+        if ($methode !== 'POST') qm_json(['error' => 'Nur POST.'], 405);
+        if (!$r['schreiben']) qm_json(['error' => 'Kein Recht, Dokumente zu verschieben.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) qm_json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        try {
+            $d = json_decode(qm_eingabe(40000), true);
+            if (!is_array($d) || !is_array($d['posten'] ?? null)) throw new InvalidArgumentException('Angabe nicht lesbar.');
+            qm_json(['ok' => true] + Dokumente::bewegen(array_values($d['posten']), $wer));
+        } catch (InvalidArgumentException $e) {
+            qm_json(['error' => $e->getMessage()], 422);
+        }
+    }
+
     if ($rel === '/hinweise') {
         // Für die Karte „Mein Überblick“ auf der Startseite der Basis (docs/MODUL-SCHNITTSTELLE.md); nur lesend, nur Zahlen und Fristen.
         header('Content-Type: application/json; charset=utf-8');
@@ -203,13 +217,13 @@ try {
                 case 'ordner-anlegen':
                     $darf($r['schreiben']);
                     $neu = Dokumente::ordnerAnlegen((string)($_POST['name'] ?? ''), (int)($_POST['eltern'] ?? 0) ?: null);
-                    qm_weiter($base . '/handbuch?ordner=' . $neu, 'ordner');
+                    qm_weiter($base . '/handbuch?auf=' . $neu, 'ordner');
                 case 'ordner-aendern':
                     $darf($r['schreiben']);
                     $oid = (int)($_POST['id'] ?? 0);
                     Dokumente::ordnerUmbenennen($oid, (string)($_POST['name'] ?? ''));
-                    Dokumente::ordnerVerschieben($oid, (int)($_POST['eltern'] ?? 0) ?: null);
-                    qm_weiter($base . '/handbuch?ordner=' . $oid, 'ordner');
+                    if (isset($_POST['eltern'])) Dokumente::ordnerVerschieben($oid, (int)$_POST['eltern'] ?: null);
+                    qm_weiter($base . '/handbuch?auf=' . $oid, 'ordner');
                 case 'ordner-loeschen':
                     $darf($r['schreiben']);
                     Dokumente::ordnerLoeschen((int)($_POST['id'] ?? 0));
@@ -241,7 +255,7 @@ try {
         '/' => Ansicht::start($meldung),
         '/handbuch' => Ansicht::handbuch($_GET, $meldung, $r['vorlegen'] ? $k->personen() : []),
         '/neu' => Ansicht::neu((int)($_GET['ordner'] ?? 0), $meldung),
-        '/import' => Ansicht::import($meldung),
+        '/import' => Ansicht::import($meldung, (int)($_GET['ordner'] ?? 0)),
         'dokument' => Ansicht::dokument($dok, $_GET, $meldung, $r['vorlegen'] ? $k->personen() : []),
     };
     echo $k->rahmen('QM', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);

@@ -1,5 +1,19 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.16
+
+- **Handbuch als ein Baum** (Wunsch und Wahl des Nutzers: Entwurf B): Die Dokumente stehen direkt in ihren Ordnern, Ordner klappen auf und zu (der Browser merkt
+  sich das). Die mittlere Liste entfällt, die Vorschau rechts ist größer. Suche, Zustände und Tags filtern den Baum; Ordner ohne Treffer verschwinden dabei.
+- **Verschieben per Ziehen:** Dokumente und ganze Ordner lassen sich in einen anderen Ordner oder ganz nach oben ziehen. Das Ziel leuchtet auf, zugeklappte Ordner
+  öffnen sich nach kurzem Darüberhalten. Danach erscheint eine Meldung mit „Rückgängig“.
+- **„Verschieben nach …“ ohne Ziehen** (Handy, Tablet, Tastatur): Knopf in der Vorschau eines Dokuments und im Menü „…“ eines Ordners, mit Ordnersuche.
+- **Kleines „+“ an jedem Ordner in jeder Tiefe:** Neues Dokument, neuer Unterordner oder Dateien importieren – jeweils gleich in diesem Ordner. Das Menü „…“
+  daneben ersetzt „Ordner verwalten“ (umbenennen, verschieben, nur diesen Ordner zeigen, löschen).
+- Technik: `Dokumente::bewegen` (alles oder nichts, liefert den Rückweg), `POST /qm/verschieben` (JSON, Recht „schreiben“). Beim Verschieben eines Ordners
+  gelten jetzt dieselben Regeln wie beim Anlegen (höchstens sieben Ebenen, kein gleicher Name am Ziel). Der Verlauf eines Dokuments nennt das neue Ziel.
+- Geprüft mit Tests und in Chromium (lokale Vorschau, auch 390 px breit). Nicht auf der VM, Ziehen nicht mit Firefox oder Safari, „Verschieben nach …“ nicht
+  auf einem echten Handy geprüft.
+
 ## 0.1.0-beta.15
 
 - Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht (Hinweise, „Team heute“); Bilder neu erzeugt. Keine Änderung am Programm.
