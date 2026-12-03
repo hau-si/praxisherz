@@ -61,6 +61,11 @@ purpose = "QR-Code des Fragebogens auf dem Unterschriftenpad zeigen, damit der P
 module = "homepage"
 purpose = "Link zur anonymen Praxisbewertung an die Homepage geben (Knopf „Praxis bewerten“)"
 
+# Zahlen der anonymen Praxisbewertung für den Reiter „Patientenbefragung“ im QM (befragung.json; nur Summen, keine Anmerkungen).
+[[exchange]]
+module = "qm"
+purpose = "Zahlen der anonymen Praxisbewertung an das QM geben (Patientenbefragung als Nachweis)"
+
 [[connections]]
 id = "t2med"
 purpose = "Patient aus T2med übernehmen und den ausgefüllten Fragebogen als PDF in die Akte legen (FHIR)"

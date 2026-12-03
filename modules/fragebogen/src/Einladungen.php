@@ -360,6 +360,7 @@ final class Einladungen {
             $bw = Bewertung::uebernehmen($k, $antwort['bewertungen'] ?? null, $bwQuittung);
             $bwQuittung = $bw['quittung'];
             Speicher::setzen('bw_quittung', (string)json_encode($bwQuittung));
+            Bewertung::meldenQm();
             foreach ($hoch as $h) $pdo->prepare('UPDATE einladungen SET status = \'offen\', geaendert = ? WHERE id = ? AND status = \'neu\'')->execute([time(), $h['id']]);
             foreach ($weg as $w) $pdo->prepare('UPDATE einladungen SET weg_offen = 0 WHERE id = ?')->execute([$w]);
             foreach (is_array($antwort['antworten'] ?? null) ? $antwort['antworten'] : [] as $a) {

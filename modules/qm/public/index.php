@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleQm\{Ansicht, Dokumente, Gerueste, Import};
+use KienzleQm\{Ansicht, Befragung, BefragungAnsicht, Dokumente, Gerueste, Import};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -44,8 +44,8 @@ function qm_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
 try {
     $k = qm_modul();
     $recht = static fn(string $r): bool => $k->recht($r);
-    $r = ['lesen' => true, 'schreiben' => $recht('schreiben'), 'vidieren' => $recht('vidieren'), 'vorlegen' => $recht('vorlegen'), 'admin' => $k->istAdmin()];
-    if (!$k->recht('lesen') && !$r['schreiben'] && !$r['vidieren'] && !$r['vorlegen']) $k->verweigern();
+    $r = ['lesen' => true, 'schreiben' => $recht('schreiben'), 'vidieren' => $recht('vidieren'), 'vorlegen' => $recht('vorlegen'), 'befragung' => $recht('befragung'), 'admin' => $k->istAdmin()];
+    if (!$k->recht('lesen') && !$r['schreiben'] && !$r['vidieren'] && !$r['vorlegen'] && !$r['befragung']) $k->verweigern();
     $wer = ['login' => $k->benutzer(), 'name' => $k->name() !== '' ? $k->name() : $k->benutzer()];
     if ($wer['login'] === '') $k->verweigern();
     Ansicht::$r = $r;
@@ -130,6 +130,7 @@ try {
         header('Cache-Control: no-store');
         if ($methode !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
         $antwort = ['hinweise' => Dokumente::hinweise($wer['login'], $r, $base)];
+        if ($r['befragung']) $antwort['hinweise'] = array_merge($antwort['hinweise'], Befragung::hinweise($base));
         // Karte „Team heute“ der Startseite: nur auf Nachfrage und nur mit dem Recht „vorlegen“ (sieht den Lesestand ohnehin).
         if (($_GET['team'] ?? '') === '1' && $r['vorlegen']) $antwort['team'] = Dokumente::teamKacheln($base);
         echo json_encode($antwort, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -139,8 +140,9 @@ try {
     if ($rel === '') $rel = '/';
     $dokId = preg_match('#^/(dokument|druck)/([0-9]{1,9})$#D', $rel, $m) ? (int)$m[2] : 0;
     $seite = $dokId ? $m[1] : $rel;
-    if (!in_array($seite, ['/', '/handbuch', '/neu', '/import', 'dokument', 'druck'], true)) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
+    if (!in_array($seite, ['/', '/handbuch', '/neu', '/import', '/befragung', '/befragung/druck', 'dokument', 'druck'], true)) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
     if (in_array($seite, ['/neu', '/import'], true) && !$r['schreiben']) $k->verweigern();
+    if (in_array($seite, ['/befragung', '/befragung/druck'], true) && !$r['befragung']) $k->verweigern();
     $dok = $dokId ? Dokumente::dokument($dokId) : null;
     if ($dokId && (!$dok || ($dok['gueltig'] === null && !$r['schreiben'] && !$r['vidieren']))) { http_response_code(404); echo 'Dokument nicht gefunden.'; exit; }
 
@@ -150,6 +152,7 @@ try {
         $hier = (string)($_SERVER['REQUEST_URI'] ?? $base . '/');
         $hier = str_starts_with($hier, $base . '/') ? $hier : $base . '/';
         $zuDok = $dokId ? $base . '/dokument/' . $dokId : $base . '/';
+        $bfZeit = isset(Befragung::ZEITEN[(string)($_POST['zeit'] ?? '')]) ? '?zeit=' . $_POST['zeit'] : '';
         try {
             $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht.');
             switch ($aktion) {
@@ -214,6 +217,22 @@ try {
                     $darf($r['schreiben']);
                     Dokumente::ordnerLoeschen((int)($_POST['id'] ?? 0));
                     qm_weiter($base . '/handbuch', 'ordner-weg');
+                case 'ziele':
+                    $darf($r['befragung']);
+                    Befragung::zieleSpeichern(is_array($_POST['ziel'] ?? null) ? $_POST['ziel'] : []);
+                    qm_weiter($base . '/befragung' . $bfZeit, 'ziele');
+                case 'massnahme':
+                    $darf($r['befragung']);
+                    Befragung::massnahmeSpeichern((int)($_POST['id'] ?? 0), $_POST, $wer);
+                    qm_weiter($base . '/befragung' . $bfZeit . '#massnahmen', 'massnahme');
+                case 'massnahme-status':
+                    $darf($r['befragung']);
+                    Befragung::massnahmeStatus((int)($_POST['id'] ?? 0), ($_POST['erledigt'] ?? '') === '1');
+                    qm_weiter($base . '/befragung' . $bfZeit . '#massnahmen', ($_POST['erledigt'] ?? '') === '1' ? 'massnahme-erledigt' : 'massnahme-offen');
+                case 'massnahme-loeschen':
+                    $darf($r['befragung']);
+                    Befragung::massnahmeLoeschen((int)($_POST['id'] ?? 0));
+                    qm_weiter($base . '/befragung' . $bfZeit . '#massnahmen', 'massnahme-weg');
                 default:
                     throw new InvalidArgumentException('Unbekannte Aktion.');
             }
@@ -223,6 +242,12 @@ try {
     }
 
     header('Cache-Control: no-store');
+    if ($seite === '/befragung/druck') {
+        header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+        header('Content-Type: text/html; charset=utf-8');
+        echo BefragungAnsicht::druck((string)($_GET['zeit'] ?? ''), $k->praxis());
+        exit;
+    }
     if ($seite === 'druck') {
         $v = isset($_GET['v']) && ($r['schreiben'] || $r['vidieren'] || $r['vorlegen']) ? Dokumente::version((int)$_GET['v']) : null;
         if (!$v || (int)$v['dokument'] !== $dokId || !in_array($v['status'], ['freigegeben', 'ersetzt'], true)) $v = $dok['gueltig'] !== null ? Dokumente::version((int)$dok['gueltig']) : null;
@@ -242,6 +267,7 @@ try {
         '/handbuch' => Ansicht::handbuch($_GET, $meldung, $r['vorlegen'] ? $k->personen() : []),
         '/neu' => Ansicht::neu((int)($_GET['ordner'] ?? 0), $meldung),
         '/import' => Ansicht::import($meldung),
+        '/befragung' => BefragungAnsicht::seite($_GET, $meldung, $k->personen()),
         'dokument' => Ansicht::dokument($dok, $_GET, $meldung, $r['vorlegen'] ? $k->personen() : []),
     };
     echo $k->rahmen('QM', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);

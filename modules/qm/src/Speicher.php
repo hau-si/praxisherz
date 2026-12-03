@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/qm';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 1;
+    public const VERSION = 2;
 
     /** Ordner beim ersten Start (eigene Gliederung, frei änderbar). */
     public const ORDNER = ['1 Praxisführung und Organisation', '2 Hygiene und Medizinprodukte', '3 Notfallmanagement', '4 Arbeitsschutz',
@@ -101,6 +101,23 @@ final class Speicher {
             $pdo->exec('CREATE INDEX versionen_status ON versionen (status)');
             $st = $pdo->prepare('INSERT INTO ordner (eltern, name, pos) VALUES (NULL, ?, ?)');
             foreach (self::ORDNER as $i => $n) $st->execute([$n, $i]);
+        }
+        if ($v < 2) {
+            // Patientenbefragung: Ziel je Frage (Zehntel, 10–40) und beschlossene Maßnahmen. Die Zahlen selbst kommen aus dem Fragebogen.
+            $pdo->exec('CREATE TABLE befragung_ziele (frage TEXT PRIMARY KEY, zehntel INTEGER NOT NULL)');
+            $pdo->exec('CREATE TABLE massnahmen (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                titel TEXT NOT NULL,
+                frage TEXT NOT NULL DEFAULT \'\',
+                beschlossen TEXT NOT NULL,
+                zustaendig TEXT NOT NULL DEFAULT \'\',
+                pruefung TEXT NOT NULL DEFAULT \'\',
+                status TEXT NOT NULL DEFAULT \'offen\',
+                ergebnis TEXT NOT NULL DEFAULT \'\',
+                erledigt_am TEXT NOT NULL DEFAULT \'\',
+                von TEXT NOT NULL DEFAULT \'\',
+                angelegt INTEGER NOT NULL
+            )');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

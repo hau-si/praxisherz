@@ -13,10 +13,11 @@ final class Ansicht {
         'geloescht' => 'Entwurf verworfen, das Dokument ist gelöscht.', 'vorgelegt' => 'Vorgelegt.', 'gelesen' => 'Danke, Ihre Lesebestätigung ist gespeichert.',
         'geprueft' => 'Als geprüft bestätigt, die nächste Prüfung ist eingetragen.', 'archiviert' => 'Archiviert.', 'wiederhergestellt' => 'Aus dem Archiv geholt.',
         'ordner' => 'Ordner gespeichert.', 'ordner-weg' => 'Ordner gelöscht.',
+        'ziele' => 'Ziele gespeichert.', 'massnahme' => 'Maßnahme gespeichert.', 'massnahme-erledigt' => 'Als erledigt eingetragen.', 'massnahme-offen' => 'Wieder offen.', 'massnahme-weg' => 'Maßnahme gelöscht.',
     ];
 
     /** @var array{lesen:bool,schreiben:bool,vidieren:bool,vorlegen:bool,admin:bool} */
-    public static array $r = ['lesen' => true, 'schreiben' => false, 'vidieren' => false, 'vorlegen' => false, 'admin' => false];
+    public static array $r = ['lesen' => true, 'schreiben' => false, 'vidieren' => false, 'vorlegen' => false, 'befragung' => false, 'admin' => false];
     public static string $csrf = '';
     public static string $login = '';
     public static string $name = '';
@@ -27,12 +28,12 @@ final class Ansicht {
             . '<link rel="stylesheet" href="' . qm_h($base) . '/assets/qm.css' . $v('qm.css') . '"><script src="' . qm_h($base) . '/assets/qm.js' . $v('qm.js') . '" defer></script>';
     }
 
-    private static function u(string $pfad, array $q = []): string {
+    public static function u(string $pfad, array $q = []): string {
         $q = array_filter($q, fn($w) => $w !== '' && $w !== null && $w !== 0 && $w !== false);
         return qm_basis() . $pfad . ($q ? '?' . http_build_query($q) : '');
     }
 
-    private static function csrfFeld(): string { return '<input type="hidden" name="kienzle-csrf" value="' . qm_h(self::$csrf) . '">'; }
+    public static function csrfFeld(): string { return '<input type="hidden" name="kienzle-csrf" value="' . qm_h(self::$csrf) . '">'; }
 
     private static function knopf(string $aktion, array $felder, string $text, string $klasse = '', string $frage = '', string $ziel = ''): string {
         $o = '<form method="post" class="inline"' . ($ziel !== '' ? ' action="' . qm_h($ziel) . '"' : '') . '>' . self::csrfFeld() . '<input type="hidden" name="aktion" value="' . qm_h($aktion) . '">';
@@ -40,9 +41,9 @@ final class Ansicht {
         return $o . '<button' . ($klasse !== '' ? ' class="' . qm_h($klasse) . '"' : '') . ($frage !== '' ? (str_ends_with($aktion, 'loeschen') ? ' title="' . qm_h($frage) . '" data-loeschen="Wirklich löschen?"' : ' data-frage="' . qm_h($frage) . '"') : '') . '>' . qm_h($text) . '</button></form>';
     }
 
-    private static function tag(string $text, string $art = ''): string { return '<span class="tag' . ($art !== '' ? ' ' . $art : '') . '">' . qm_h($text) . '</span>'; }
+    public static function tag(string $text, string $art = ''): string { return '<span class="tag' . ($art !== '' ? ' ' . $art : '') . '">' . qm_h($text) . '</span>'; }
 
-    private static function d(int|string $t): string {
+    public static function d(int|string $t): string {
         if (is_string($t)) return $t === '' ? '' : date('d.m.Y', (int)strtotime($t));
         return $t > 0 ? date('d.m.Y', $t) : '';
     }
@@ -65,14 +66,15 @@ final class Ansicht {
 
     /** Seitenkopf mit Unterseiten. */
     /** Gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3). */
-    private static function sym(string $name): string { qm_modul(); return \KienzleModul::symbol($name); }
+    public static function sym(string $name): string { qm_modul(); return \KienzleModul::symbol($name); }
 
-    private static function seitenkopf(string $route, string $eyebrow, string $titel, string $extra = ''): string {
+    public static function seitenkopf(string $route, string $eyebrow, string $titel, string $extra = ''): string {
         // Gemeinsamer Seitenkopf (docs/MODUL-GESTALTUNG.md): auf jeder Seite dieselben Knöpfe mit Symbol, die aktuelle Seite ist „primary“.
         $link = static fn(string $ziel, string $text, string $r, string $sym): string => '<a class="button ' . ($route === $r ? 'primary' : 'secondary') . ' mit-icon" href="' . qm_h(self::u($ziel)) . '"'
             . ($route === $r ? ' aria-current="page"' : '') . '>' . self::sym($sym) . qm_h($text) . '</a>';
         $o = '<header class="seitenkopf qm-kopf"><div><p class="eyebrow">' . $eyebrow . '</p><h1>' . qm_h($titel) . '</h1>' . $extra . '</div><nav class="start-tools qm-werkzeuge" aria-label="Qualitätsmanagement">'
             . $link('/', 'Meine Lesemappe', 'start', 'eingang') . $link('/handbuch', 'Handbuch', 'handbuch', 'ordner');
+        if (!empty(self::$r['befragung'])) $o .= $link('/befragung', 'Patientenbefragung', 'befragung', 'statistik');
         if (self::$r['schreiben']) $o .= $link('/import', 'Import', 'import', 'import') . $link('/neu', 'Neues Dokument', 'neu', 'plus');
         return $o . '</nav></header>';
     }
