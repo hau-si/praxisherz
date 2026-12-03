@@ -28,6 +28,7 @@ putenv('KIENZLE_SUITE_HILFE=' . $root . '/core/php/modul/Kienzle.php');
 // Fax und Telefon: gemeinsamer Austauschordner, Telefon ohne laufendes Asterisk und mit eigenem Modulschlüssel (nur Vorschau).
 putenv('KIENZLE_AUSTAUSCH=' . $daten . '/austausch');
 // Dienstplan (Personal) und Arbeitsplätze (Aufgaben) teilen sich einen Austauschordner.
+putenv('KIENZLE_AUSTAUSCH_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_qm');   // QM liest die Zahlen der Patientenbefragung
 putenv('KIENZLE_PERSONAL_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
 putenv('KIENZLE_TASKS_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
 putenv('KIENZLE_ASTERISK=' . $root . '/scripts/modul-vorschau/asterisk-vorschau');   // Ersatz: meldet eine laufende Anlage (erfunden)

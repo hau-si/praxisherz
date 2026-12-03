@@ -1,5 +1,13 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.21
+
+- **Praxis bewerten** (Wunsch des Nutzers): Einrichtung → „Praxis bewerten“ setzt einen Knopf auf die Homepage (schwebend unten links und/oder per Kurzcode
+  `[praxisherz_bewertung]`, Beschriftung frei). Er öffnet die anonyme Bewertung des Moduls Fragebogen in einem neuen Tab; WordPress speichert dabei nichts.
+  Den Link holt sich das Modul selbst aus dem Modul Fragebogen (Austauschordner `fragebogen_homepage`); Fragen und Auswertung stehen dort unter „Bewertung“.
+- **Plugin „Praxisherz-Hinweise“ 0.6.0** (kommt mit der automatischen Aktualisierung): nimmt nur https-Links auf die Bewertungsseite an.
+- Geprüft mit Tests (nachgebautes WordPress, echte Übertragung an `php -S`); **nicht mit echtem WordPress, nicht auf der VM**.
+
 ## 0.1.0-beta.20
 
 - Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht (Online-Anfragen mit Prüfhinweis, Verworfene, Hinweise); Bilder neu erzeugt. Keine Änderung am Programm.

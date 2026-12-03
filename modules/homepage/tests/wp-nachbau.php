@@ -30,6 +30,7 @@ function add_filter($haken, $f, $prio = 10, $n = 1) { $GLOBALS['wp_haken'][$hake
 function do_action($haken, ...$a) { foreach ($GLOBALS['wp_haken'][$haken] ?? [] as $f) $f(...$a); }
 function apply_filters($haken, $wert, ...$a) { foreach ($GLOBALS['wp_haken'][$haken] ?? [] as $f) $wert = $f($wert, ...$a); return $wert; }
 function add_shortcode($name, $f) { $GLOBALS['wp_kurzcodes'][$name] = $f; }
+function shortcode_atts($vorgabe, $atts) { return array_merge($vorgabe, array_intersect_key((array)$atts, $vorgabe)); }
 function register_activation_hook($datei, $f) {}
 function register_uninstall_hook($datei, $f) {}
 function register_rest_route($ns, $route, $def) { $GLOBALS['wp_routen']['/' . $ns . $route] = $def; }

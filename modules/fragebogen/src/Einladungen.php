@@ -185,7 +185,7 @@ final class Einladungen {
     public static function liste(string $reiter): array {
         $archiv = $reiter === 'archiv';
         $st = $archiv ? array_merge(...array_values(self::STATUS)) : (self::STATUS[$reiter] ?? self::STATUS['ausgefuellt']);
-        $s = Speicher::pdo()->prepare('SELECT id, titel, name, geburtsdatum, pid, status, wege, ablauf, erstellt, ausgefuellt, abgelegt, geb_ok, punkte, telefon, email, archiviert, kontakt_offen, auto_fehler FROM einladungen WHERE archiviert = '
+        $s = Speicher::pdo()->prepare('SELECT id, titel, name, geburtsdatum, pid, status, wege, ablauf, erstellt, ausgefuellt, abgelegt, geb_ok, punkte, telefon, email, archiviert, kontakt_offen, auto_fehler, tablet FROM einladungen WHERE archiviert = '
             . ($archiv ? '1' : '0') . ' AND status IN (' . implode(',', array_fill(0, count($st), '?')) . ') ORDER BY CASE status WHEN \'ausgefuellt\' THEN ausgefuellt WHEN \'abgelegt\' THEN abgelegt ELSE geaendert END DESC LIMIT 300');
         $s->execute($st);
         return $s->fetchAll();
@@ -204,6 +204,7 @@ final class Einladungen {
     public static function zurueckziehen(string $id): void {
         $e = self::eins($id);
         if (!$e || !in_array($e['status'], ['neu', 'offen'], true)) throw new \InvalidArgumentException('Nur offene Einladungen lassen sich zurückziehen.');
+        Tablets::wegnehmen($e);
         Speicher::pdo()->prepare('UPDATE einladungen SET status = \'zurueckgezogen\', weg_offen = ?, geheim = \'\', sms_hash = \'\', geaendert = ? WHERE id = ?')
             ->execute([$e['status'] === 'offen' ? 1 : 0, time(), $id]);
     }
@@ -310,7 +311,7 @@ final class Einladungen {
         $sprache = (string)($d['sprache'] ?? 'de');
         $inhalt = ['antworten' => $antworten, 'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) ? $geb : '',
             'sprache' => isset($e['bogen']['sprachen'][$sprache]) ? $sprache : 'de'];
-        Speicher::pdo()->prepare('UPDATE einladungen SET status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?, geheim = \'\', sms_hash = \'\', geaendert = ? WHERE id = ?')
+        Speicher::pdo()->prepare('UPDATE einladungen SET status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?, geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE id = ?')
             ->execute([$zeit, $k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), $gebOk, Boegen::punkte($e['bogen'], $antworten), time(), $e['id']]);
     }
 
@@ -332,6 +333,8 @@ final class Einladungen {
         $quittung = json_decode(Speicher::wert('quittung'), true);
         $quittung = is_array($quittung) ? array_values(array_filter($quittung, 'is_string')) : [];
         $neu = $verworfen = 0;
+        $bwQuittung = json_decode(Speicher::wert('bw_quittung'), true);
+        $bwQuittung = is_array($bwQuittung) ? array_values(array_filter($bwQuittung, 'is_int')) : [];
         for ($runde = 0; $runde < 6; $runde++) {
             $hoch = [];
             foreach ($pdo->query('SELECT * FROM einladungen WHERE status = \'neu\' LIMIT 100')->fetchAll() as $e) {
@@ -339,13 +342,25 @@ final class Einladungen {
                 $hoch[] = self::fuerBriefkasten($e, $praxis);
             }
             $weg = $pdo->query('SELECT id FROM einladungen WHERE weg_offen = 1 LIMIT 200')->fetchAll(\PDO::FETCH_COLUMN);
-            [$ok, $antwort, $meldung] = Postfach::abgleich($k, ['neu' => $hoch, 'weg' => $weg, 'quittung' => $quittung]);
+            // Tablets und Bewertung: Die Listen gehen jedes Mal ganz mit (klein), damit ein neu eingerichteter Briefkasten von selbst stimmt.
+            $post = Tablets::wartend(time());
+            [$ok, $antwort, $meldung] = Postfach::abgleich($k, ['neu' => $hoch, 'weg' => $weg, 'quittung' => $quittung, 'tablets' => Tablets::fuerBriefkasten($k, $praxis),
+                'tablet_auftrag' => $post['auftrag'], 'tablet_weg' => $post['weg'], 'umfrage' => Bewertung::fuerBriefkasten($k, $praxis), 'bewertung_quittung' => $bwQuittung]);
             if (!$ok) {
                 Postfach::festhalten(false, $meldung, $neu);
                 return ['ok' => false, 'meldung' => $meldung, 'neu' => $neu, 'verworfen' => $verworfen];
             }
             $quittung = [];
             Speicher::setzen('quittung', '[]');
+            Tablets::erledigt($post['bis']);
+            // Ein älterer Briefkasten kennt Tablets und Bewertung noch nicht (meldet „tablets“ nicht): in den Einstellungen anzeigen.
+            Speicher::setzen('bk_tablets', array_key_exists('tablets', $antwort) ? '1' : '0');
+            Tablets::standMerken($antwort['tablets'] ?? null);
+            Bewertung::melden($k);
+            $bw = Bewertung::uebernehmen($k, $antwort['bewertungen'] ?? null, $bwQuittung);
+            $bwQuittung = $bw['quittung'];
+            Speicher::setzen('bw_quittung', (string)json_encode($bwQuittung));
+            Bewertung::meldenQm();
             foreach ($hoch as $h) $pdo->prepare('UPDATE einladungen SET status = \'offen\', geaendert = ? WHERE id = ? AND status = \'neu\'')->execute([time(), $h['id']]);
             foreach ($weg as $w) $pdo->prepare('UPDATE einladungen SET weg_offen = 0 WHERE id = ?')->execute([$w]);
             foreach (is_array($antwort['antworten'] ?? null) ? $antwort['antworten'] : [] as $a) {
@@ -375,7 +390,7 @@ final class Einladungen {
                 }
             }
             $nochNeu = (int)$pdo->query('SELECT COUNT(*) FROM einladungen WHERE status = \'neu\' AND ablauf > ' . time())->fetchColumn();
-            if (!($antwort['mehr'] ?? false) && !$quittung && $nochNeu === 0) break;
+            if (!($antwort['mehr'] ?? false) && !$quittung && $nochNeu === 0 && !$bwQuittung) break;
         }
         Postfach::festhalten(true, '', $neu);
         return ['ok' => true, 'meldung' => '', 'neu' => $neu, 'verworfen' => $verworfen];
@@ -386,7 +401,7 @@ final class Einladungen {
         $jetzt ??= time();
         $e = self::einstellungen();
         $pdo = Speicher::pdo();
-        $pdo->prepare('UPDATE einladungen SET status = \'abgelaufen\', geheim = \'\', sms_hash = \'\', geaendert = ? WHERE status IN (\'neu\', \'offen\') AND ablauf < ?')->execute([$jetzt, $jetzt - 600]);
+        $pdo->prepare('UPDATE einladungen SET status = \'abgelaufen\', geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE status IN (\'neu\', \'offen\') AND ablauf < ?')->execute([$jetzt, $jetzt - 600]);
         $pdo->prepare('DELETE FROM einladungen WHERE status = \'abgelegt\' AND abgelegt < ?')->execute([$jetzt - $e['behalten_tage'] * 86400]);
         $pdo->prepare('DELETE FROM einladungen WHERE status IN (\'abgelaufen\', \'zurueckgezogen\') AND weg_offen = 0 AND geaendert < ?')->execute([$jetzt - $e['abgelaufen_tage'] * 86400]);
         $pdo->prepare('DELETE FROM kontexte WHERE bis < ?')->execute([$jetzt]);

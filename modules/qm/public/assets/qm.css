@@ -163,12 +163,63 @@ ul.qm-ergebnis li.hinweis::before { content: "i"; color: var(--muted); font-styl
 ul.qm-quellen { padding-left: 18px; }
 ul.qm-quellen li { margin-bottom: 10px; }
 
+/* Patientenbefragung */
+.qm-bf-leiste { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 14px; }
+.qm-bf-leiste .qm-chips { margin-top: 0; }
+.qm-bf-rechts { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 14px; }
+.qm-bf-summe { margin: 0 0 6px; color: #5c6e69; }
+.qm-bf-summe b { color: #203c43; }
+ul.qm-bf-fragen, ul.qm-bf-massnahmen { list-style: none; margin: 0; padding: 0; }
+ul.qm-bf-fragen li { padding: 12px 0; border-bottom: 1px solid #eef4f1; }
+.qm-bf-frage { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-weight: 600; }
+.qm-bf-marke { flex: none; }
+.qm-bf-zeile { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+.qm-bf-zeile .muted { flex: none; font-size: 13px; }
+svg.qm-bf-balken { flex: 1; min-width: 80px; max-width: 520px; height: 12px; display: block; }
+svg.qm-bf-balken .hg { fill: #e3ebe8; }
+svg.qm-bf-balken .wert { fill: #8a9b96; }
+svg.qm-bf-balken .wert.erreicht { fill: #2e9a6b; }
+svg.qm-bf-balken .wert.knapp { fill: #d99a00; }
+svg.qm-bf-balken .wert.unter { fill: #c0392b; }
+svg.qm-bf-balken .ziel { fill: #203c43; }
+.qm-bf-wert { flex: none; min-width: 34px; font-size: 18px; text-align: right; }
+details.qm-bf-ziele { margin-top: 6px; border-top: 0; }
+details.qm-bf-ziele form { max-width: 720px; padding-bottom: 6px; }
+label.qm-bf-ziel { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin: 0 0 8px; font-weight: 400; }
+label.qm-bf-ziel input:not([type=checkbox]):not([type=radio]):not([type=hidden]) { flex: none; width: 84px; text-align: center; }
+.qm-bf-tabelle { overflow-x: auto; position: relative; }
+.qm-bf-tabelle table { width: 100%; border-collapse: collapse; }
+.qm-bf-tabelle th.zahl, .qm-bf-tabelle td.zahl { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.qm-bf-tabelle td.qm-bf-erreicht { color: #16503f; font-weight: 700; }
+.qm-bf-tabelle td.qm-bf-knapp { color: #886100; font-weight: 700; }
+.qm-bf-tabelle td.qm-bf-unter { color: #993d2b; font-weight: 700; }
+.qm-bf-tabelle tr.qm-bf-antworten td { color: #5c6e69; font-size: 13px; border-bottom: 0; }
+.qm-bf-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.qm-bf-kopf h2 { margin: 0; }
+ul.qm-bf-massnahmen li { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 12px 0 12px 12px; border-bottom: 1px solid #eef4f1; border-left: 4px solid #d99a00; margin-top: 8px; }
+ul.qm-bf-massnahmen li.erledigt { border-left-color: #2e9a6b; }
+ul.qm-bf-massnahmen li.faellig { border-left-color: #c0392b; }
+.qm-bf-m { min-width: 0; overflow-wrap: anywhere; line-height: 1.6; }
+.qm-bf-aktionen { display: flex; gap: 6px; flex: none; }
+form.qm-bf-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; max-width: 820px; margin: 12px 0 16px; padding: 16px; border: 1px solid #dce5e2; border-radius: 12px; background: #fbfcfb; }
+form.qm-bf-form h3, form.qm-bf-form .breit { grid-column: 1 / -1; margin: 0; }
+
+@media (max-width: 1180px) {
+  .qm-drei { grid-template-columns: 220px minmax(0, 1fr); }
+  .qm-drei .qm-vorschau { grid-column: 1 / -1; position: static; max-height: none; }
+  .qm-drei .qm-hinweis { display: none; }
+}
 @media (max-width: 900px) {
   .qm-zwei, .qm-zwei-schmal, .qm-baumseite { grid-template-columns: minmax(0, 1fr); }
   .qm-baumseite .qm-vorschau { position: static; max-height: none; }
   .qm-baumseite.mit-dok .qm-vorschau { order: -1; }
   .qm-baumseite .qm-hinweis, .qm-ziehhilfe { display: none; }
   .qm-zahlen .qm-suche { grid-column: 1 / -1; }
+  form.qm-bf-form { grid-template-columns: minmax(0, 1fr); }
+  ul.qm-bf-massnahmen li { flex-direction: column; }
+  .qm-bf-tabelle td:first-child { min-width: 190px; }
+  .qm-bf-zeile { flex-wrap: wrap; }
+  svg.qm-bf-balken { flex-basis: 100%; max-width: none; }
 }
 @media print {
   .qm-werkzeuge, .qm-seite, .qm-schritte, .qm-reiter, form.qm-lesen { display: none !important; }

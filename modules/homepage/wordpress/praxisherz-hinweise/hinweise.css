@@ -48,3 +48,9 @@
 .ph-oe-woche th { width: 40%; font-weight: 600; }
 .ph-oe-woche tr.ph-oe-heute { background: #eef4f1; font-weight: 700; }
 .ph-oe-notdienst { margin: 10px 0 0; color: #55706a; font-size: 14px; }
+/* Praxis bewerten (Knopf als Link, ab 0.6.0) */
+.ph-bw-knopf { display: inline-flex; align-items: center; gap: 8px; background: #2f6f62; color: #fff !important; border-radius: 9px; padding: 11px 20px; font-weight: 600; text-decoration: none !important; line-height: 1.2; }
+.ph-bw-knopf:hover, .ph-bw-knopf:focus { background: #25594f; }
+.ph-bw-stern::before { content: "\2605"; }
+.ph-bw-schwebend { position: fixed; left: 18px; bottom: 18px; z-index: 9998; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+@media (max-width: 600px) { .ph-bw-schwebend { left: 12px; bottom: 12px; padding: 10px 14px; } }

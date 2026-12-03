@@ -308,8 +308,8 @@ $o = aufruf($dir, '/telefon/einstellungen?b=verzeichnis', '', 'admin');
 check(str_contains($o, '#CODE=200') && str_contains($o, 'Telefonverzeichnis'), 'Einstellungen mit Verzeichnis unter open_basedir');
 // Rücksprache mit dem Arzt und Patient in T2med (Startseite, Entwurf A)
 $vz = new PDO("sqlite:$dir/daten/t2med/patienten.sqlite");
-$vz->exec("INSERT INTO patienten VALUES (1, 'p1', '4711', 'Max', 'Mustermann', '1970-01-01', 'max mustermann'), (2, 'p2', '4712', 'Maria', 'Mustermann', '1975-03-12', 'maria mustermann');
-    INSERT INTO telefone VALUES (1, '030 123456', '4930123456'), (2, '030 123456', '4930123456'); INSERT INTO meta VALUES ('anzahl', '2'), ('stand', '1');");
+$vz->exec("INSERT INTO patienten (rid, id, nummer, vorname, nachname, geburt, suchname) VALUES (1, 'p1', '4711', 'Max', 'Mustermann', '1970-01-01', 'max mustermann'), (2, 'p2', '4712', 'Maria', 'Mustermann', '1975-03-12', 'maria mustermann');
+    INSERT INTO telefone (rid, original, schluessel) VALUES (1, '030 123456', '4930123456'), (2, '030 123456', '4930123456'); INSERT INTO meta VALUES ('anzahl', '2'), ('stand', '1');");
 $vz = null;
 foreach (glob("$dir/daten/kienzlefon/vorgaenge/{,erledigt/,papierkorb/}*", GLOB_BRACE) ?: [] as $f) if (is_file($f)) unlink($f);
 exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py, dirname(__DIR__) . '/kienzlefon', "$dir/daten/kienzlefon/telepraxis-public.pem", "$dir/daten/kienzlefon/vorgaenge"])), $aus, $rc);
@@ -342,4 +342,52 @@ $o = aufruf($dir, '/telefon/?bereich=bearbeitung', 'vorgaenge', 'benutzer', [], 
 check(str_contains($o, '<strong>Antwort: </strong>Ja, gern vormittags') && str_contains($o, 'zurück zur Bearbeitung') && str_contains($o, '<strong>Rücksprache: </strong>Impfung ohne Termin'), 'Frage und Antwort in den Kommentaren');
 $hin = json_decode((string)strstr(aufruf($dir, '/telefon/hinweise', 'vorgaenge', 'benutzer', [], 0, $personen), "\n#CODE", true), true);
 check($hin === ['hinweise' => []], 'Antwort gesehen');
+// Telefonbuch: feste Nummern, Patienten, Liste aus T2med einlesen
+$o = aufruf($dir, '/telefon/telefonbuch', 'patienten');
+check(str_contains($o, '#CODE=200') && str_contains($o, 'Feste Nummern<span class="n">0</span>') && str_contains($o, 'Patienten<span class="n">2</span>') && !str_contains($o, 'buch-speichern') && !str_contains($o, 'neu=1'), 'Telefonbuch lesen ohne Bearbeiten');
+check(str_contains(aufruf($dir, '/telefon/telefonbuch', 'statistik'), '#CODE=403'), 'Telefonbuch braucht ein Recht');
+check(str_contains(aufruf($dir, '/telefon/telefonbuch', 'patienten', 'benutzer', ['aktion' => 'buch-speichern', 'kienzle-csrf' => $csrf, 'art' => 'fest', 'name' => 'Apotheke am Markt', 'tel' => ['030 1234590']]), 'fehlt das Recht'), 'Bearbeiten nur mit Recht');
+$o = aufruf($dir, '/telefon/telefonbuch?neu=1', 'telefonbuch');
+check(str_contains($o, 'Neue feste Nummer') && str_contains($o, 'name="tel[]"'), 'Formular für eine feste Nummer');
+$o = aufruf($dir, '/telefon/telefonbuch', 'telefonbuch', 'benutzer', ['aktion' => 'buch-speichern', 'kienzle-csrf' => $csrf, 'art' => 'fest', 'rid' => '0', 'name' => 'Apotheke am Markt', 'gruppe' => 'Apotheke', 'tel' => ['030 1234590', ''], 'tel_art' => ['', '']]);
+check(str_contains($o, 'Gespeichert.') && str_contains($o, 'value="Apotheke am Markt"') && str_contains($o, 'Feste Nummern<span class="n">1</span>') && str_contains($o, 'data-loeschen'), 'feste Nummer gespeichert und gezeigt');
+$o = aufruf($dir, '/telefon/telefonbuch', 'telefonbuch', 'benutzer', ['aktion' => 'buch-speichern', 'kienzle-csrf' => $csrf, 'art' => 'fest', 'rid' => '0', 'name' => 'Ohne Nummer']);
+check(str_contains($o, 'mindestens eine Telefonnummer'), 'Fehler wird gemeldet');
+$o = aufruf($dir, '/telefon/patienten/suche?q=apotheke', 'patienten');
+check(str_contains($o, '"name":"Apotheke am Markt"') && str_contains($o, '"gruppe":"Apotheke"') && str_contains($o, '"nummer":""'), 'Suchfeld oben findet feste Nummern (ohne „Akte“)');
+$o = aufruf($dir, '/telefon/telefonbuch?art=patient&q=maria', 'patienten');
+check(str_contains($o, 'Mustermann, Maria') && !str_contains($o, 'Mustermann, Max'), 'Patienten suchen');
+$o = aufruf($dir, '/telefon/telefonbuch?art=patient&id=1', 'telefonbuch,patienten');
+check(str_contains($o, 'value="Mustermann"') && str_contains($o, 'readonly') && str_contains($o, 'data-akte="4711"') && str_contains($o, 'T2med'), 'Patient aus T2med: Patientennummer fest, Akte-Knopf');
+$o = aufruf($dir, '/telefon/telefonbuch', 'telefonbuch', 'benutzer', ['aktion' => 'buch-speichern', 'kienzle-csrf' => $csrf, 'art' => 'patient', 'rid' => '1', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.01.1970', 'tel' => ['030 123456', '0170 1234567'], 'tel_art' => ['', 'Mobil']]);
+check(str_contains($o, 'Gespeichert.') && str_contains($o, 'hier von Hand geändert') && str_contains($o, 'value="0170 1234567"'), 'Patient von Hand geändert');
+// Hochladen: Recht und Sitzung; der Körper ist auf der Kommandozeile leer und wird als falsche Datei abgelehnt.
+check(str_contains(aufruf($dir, '/telefon/telefonbuch/einlesen', 'patienten', 'benutzer', ['x' => '1'], 0, ['HTTP_X_KIENZLE_CSRF' => $csrf]), '#CODE=403'), 'Einlesen nur mit Recht');
+check(str_contains(aufruf($dir, '/telefon/telefonbuch/einlesen', 'telefonbuch', 'benutzer', ['x' => '1']), 'Sitzung abgelaufen'), 'Einlesen nur mit Sitzungsmarke');
+$o = aufruf($dir, '/telefon/telefonbuch/einlesen', 'telefonbuch', 'benutzer', ['x' => '1'], 0, ['HTTP_X_KIENZLE_CSRF' => $csrf]);
+check(str_contains($o, '#CODE=422') && str_contains($o, 'Die Datei ist leer'), 'leere Datei abgelehnt: ' . $o);
+$o = aufruf($dir, '/telefon/telefonbuch/einlesen/lesen', 'telefonbuch', 'benutzer', ['x' => '1'], 0, ['HTTP_X_KIENZLE_CSRF' => $csrf]);
+check(str_contains($o, '#CODE=422') && str_contains($o, 'keine Liste'), 'Lesen ohne hochgeladene Liste: ' . $o);
+check(str_contains(aufruf($dir, '/telefon/telefonbuch/einlesen/lesen', 'patienten', 'benutzer', ['x' => '1'], 0, ['HTTP_X_KIENZLE_CSRF' => $csrf]), '#CODE=403'), 'Lesen nur mit Recht');
+$o = aufruf($dir, '/telefon/telefonbuch?art=patient&einlesen=1', 'telefonbuch');
+check(str_contains($o, 'id="tb-ablage"') && str_contains($o, 'data-ziel="/telefon/telefonbuch/einlesen"') && str_contains($o, 'id="tb-balken"') && str_contains($o, 'data-teil="'), 'Karte zum Einlesen mit Ablagefläche und Fortschrittsbalken');
+check((bool)preg_match('#/telefon/assets/app\.js\?v=[0-9a-f]{8}"#', $o), 'Skript mit Prüfsumme in der Adresse (kein altes Skript aus dem Browser-Speicher)');
+// Die Liste kommt im Browser in Teilen (Körper roh); hier legt sie ein eigener Prozess über dieselbe Funktion ab.
+$liste = "\xEF\xBB\xBFPatientennummer;Vorname;Nachname;Geburtsdatum;\"Telefon (Privat)\";\"Telefon (Mobil)\"\n4711;Max;Mustermann;\"01.01.1970\";\"030 123456\";\"0170 7654321\"\n4713;Erika;Musterfrau;\"03.09.1978\";;\"0171 1234568\"\n";
+$code = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', true) . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . '; KienzleTelefon\\Anlage::$data = ' . var_export("$dir/daten", true)
+    . '; echo KienzleTelefon\\Verzeichnis::importAblegen(' . var_export($liste, true) . ');';
+check(trim((string)shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code))) === '2', 'Liste abgelegt');
+$o = aufruf($dir, '/telefon/telefonbuch?art=patient', 'patienten');
+check(!str_contains($o, 'import-anwenden'), 'Vergleich nur mit Recht');
+$o = aufruf($dir, '/telefon/telefonbuch?art=patient&pruefen=1', 'telefonbuch');
+check(str_contains($o, 'import-anwenden') && str_contains($o, 'value="beide"') && str_contains($o, '0170 7654321') && str_contains($o, 'name="fehlende"') && str_contains($o, 'Noch ist nichts geändert'), 'Vergleich mit Wahl für abweichende und fehlende');
+$o = aufruf($dir, '/telefon/telefonbuch', 'telefonbuch', 'benutzer', ['aktion' => 'import-anwenden', 'kienzle-csrf' => $csrf, 'art' => 'patient', 'wahl' => 'beide']);
+check(str_contains($o, 'Liste eingelesen: 1 neu, 0 aus T2med geändert, 1 abweichende zusammengeführt, 1 fehlende behalten.') && !is_file("$dir/daten/t2med/import.json"), 'eingelesen: ' . substr((string)strstr($o, 'Liste eingelesen'), 0, 160));
+$o = aufruf($dir, '/telefon/telefonbuch?art=patient&id=1', 'telefonbuch');
+check(str_contains($o, 'value="0170 7654321"') && str_contains($o, 'value="0170 1234567"'), 'zusammengeführt: beide Nummern');
+$o = aufruf($dir, '/telefon/telefonbuch', 'telefonbuch', 'benutzer', ['aktion' => 'buch-loeschen', 'kienzle-csrf' => $csrf, 'art' => 'patient', 'rid' => '2']);
+check(str_contains($o, 'Eintrag gelöscht.') && !str_contains($o, 'Mustermann, Maria'), 'Eintrag gelöscht');
+$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'verzeichnis-loeschen', 'kienzle-csrf' => $csrf]);
+check(str_contains($o, 'Feste Nummern sind geblieben'), 'Patienten löschen');
+check(str_contains(aufruf($dir, '/telefon/telefonbuch', 'patienten'), 'Feste Nummern<span class="n">1</span>'), 'feste Nummer bleibt');
 echo "seiten.php (telefon): alles in Ordnung\n";

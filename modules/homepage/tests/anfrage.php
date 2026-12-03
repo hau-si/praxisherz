@@ -7,7 +7,7 @@ require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
 require __DIR__ . '/wp-nachbau.php';
 require dirname(__DIR__) . '/wordpress/praxisherz-hinweise/praxisherz-hinweise.php';
-use KienzleHomepage\{Anfragen, Homepage, Speicher};
+use KienzleHomepage\{Anfragen, Bewertung, Homepage, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg, string $text = ''): void {
@@ -145,6 +145,34 @@ check(!str_contains($fuss, 'ph-af-knopf') && str_contains(($GLOBALS['wp_kurzcode
 delete_option('praxisherz_anfrage');
 check(($GLOBALS['wp_kurzcodes']['praxisherz_anfrage'])() === '' && praxisherz_anfrage_ticket_route(null)->status === 404, 'aus: kein Formular, kein Ticket');
 
+// ---- Praxis bewerten: Link aus dem Modul Fragebogen, Knopf und Kurzcode im Plugin ----
+Bewertung::$austausch = "$dir/austausch-fragebogen";
+mkdir(Bewertung::$austausch, 0770, true);
+$bwLink = 'https://fragebogen.example.org/b#AbCdEfGhIjKlMnOpQrStUv.h';
+check(Bewertung::link() === '' && Bewertung::fuerHomepage() === null, 'ohne Meldung des Fragebogens: kein Link');
+try { Bewertung::speichern(true, true, ''); check(false, 'ohne Link nicht einschaltbar'); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), 'Fragebogen'), 'Hinweis auf das Modul Fragebogen'); }
+foreach (['http://fragebogen.example.org/b#AbCdEfGhIjKlMnOpQrStUv.h', 'https://fragebogen.example.org/b#AbCdEfGhIjKlMnOpQrStUv', 'https://fragebogen.example.org/f/x#AbCdEfGhIjKlMnOpQrStUv.h', 'javascript:alert(1)//b#AbCdEfGhIjKlMnOpQrStUv.h'] as $falsch) {
+    file_put_contents(Bewertung::$austausch . '/bewertung.json', json_encode(['format' => 1, 'an' => true, 'link' => $falsch]));
+    check(Bewertung::link() === '' && praxisherz_bewertung_bereinigen(['link' => $falsch, 'text' => 'x', 'knopf' => true]) === null, 'falscher Link abgelehnt: ' . $falsch);
+}
+file_put_contents(Bewertung::$austausch . '/bewertung.json', json_encode(['format' => 1, 'an' => false, 'link' => $bwLink]));
+check(Bewertung::link() === '', 'Bewertung im Fragebogen aus: kein Link');
+file_put_contents(Bewertung::$austausch . '/bewertung.json', json_encode(['format' => 1, 'an' => true, 'link' => $bwLink]));
+check(Bewertung::link() === $bwLink && Bewertung::fuerHomepage() === null, 'Link da, auf der Homepage noch aus');
+try { Bewertung::speichern(true, true, str_repeat('x', 41)); check(false, 'zu lange Beschriftung'); } catch (InvalidArgumentException) { check(true, 'Beschriftung begrenzt'); }
+Bewertung::speichern(true, true, ' Wie war <b>es</b>? ');
+$fb = Bewertung::fuerHomepage();
+check($fb === ['link' => $bwLink, 'text' => 'Wie war b es /b ?', 'knopf' => true], 'für die Homepage: ' . json_encode($fb, JSON_UNESCAPED_UNICODE));
+update_option('praxisherz_bewertung', praxisherz_bewertung_bereinigen($fb));
+$fuss = praxisherz_bewertung_knopf(true);
+check(str_contains($fuss, 'ph-bw-schwebend') && str_contains($fuss, 'href="' . $bwLink . '"') && str_contains($fuss, 'rel="noopener nofollow"') && str_contains($fuss, 'Wie war b es /b ?'), 'schwebender Knopf: ' . $fuss);
+$kurz = ($GLOBALS['wp_kurzcodes']['praxisherz_bewertung'])(['text' => 'Ihre <i>Meinung</i>']);
+check(!str_contains($kurz, 'ph-bw-schwebend') && str_contains($kurz, 'Ihre &lt;i&gt;Meinung&lt;/i&gt;'), 'Kurzcode mit eigener Beschriftung, maskiert: ' . $kurz);
+update_option('praxisherz_bewertung', praxisherz_bewertung_bereinigen(['knopf' => false] + $fb));
+check(praxisherz_bewertung_knopf(true) === '' && ($GLOBALS['wp_kurzcodes']['praxisherz_bewertung'])([]) !== '', 'ohne schwebenden Knopf bleibt der Kurzcode');
+delete_option('praxisherz_bewertung');
+check(($GLOBALS['wp_kurzcodes']['praxisherz_bewertung'])([]) === '', 'aus: Kurzcode leer');
+
 // ---- Echt: WordPress (php -S) nimmt an, der Praxisserver holt ab und gibt an das Telefon ----
 $port = 0;
 for ($versuch = 0; $versuch < 5 && !$port; $versuch++) {
@@ -164,6 +192,7 @@ $st = Homepage::uebertragen($k);
 check($st['ok'], 'übertragen: ' . json_encode($st));
 $wp = json_decode((string)file_get_contents($optionen), true);
 check(($wp['praxisherz_anfrage']['schluessel'] ?? '') === $fh['schluessel'], 'Schlüssel der Online-Anfrage in WordPress');
+check(($wp['praxisherz_bewertung']['link'] ?? '') === $bwLink && ($wp['praxisherz_bewertung']['knopf'] ?? null) === true, 'Bewertungslink in WordPress');
 $http = function (string $methode, string $route, ?array $koerper = null) use ($port): array {
     $c = curl_init("http://127.0.0.1:$port/?rest_route=/praxisherz/v1$route");
     curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => $methode] + ($koerper !== null ? [CURLOPT_POSTFIELDS => json_encode($koerper), CURLOPT_HTTPHEADER => ['Content-Type: application/json']] : []));

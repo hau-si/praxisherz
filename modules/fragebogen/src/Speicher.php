@@ -10,7 +10,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/fragebogen';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 6;
+    public const VERSION = 8;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/fragebogen.db';
@@ -110,6 +110,28 @@ final class Speicher {
             $pdo->exec('ALTER TABLE einladungen ADD COLUMN kontakt_offen TEXT NOT NULL DEFAULT \'\'');
             $pdo->exec('ALTER TABLE einladungen ADD COLUMN auto_fehler TEXT NOT NULL DEFAULT \'\'');
             $pdo->exec('ALTER TABLE einladungen ADD COLUMN auto_versuch INTEGER NOT NULL DEFAULT 0');
+        }
+        if ($v < 7) {
+            // Tablets der Praxis (Geheimnis verschlüsselt; „gesehen“ und „auftrag“ meldet der Briefkasten), Post an den Briefkasten
+            // (Aufträge und Rücknahmen bis zum nächsten Abgleich) und die anonymen Bewertungen (nur Tag, Zahlenwerte offen, Freitext verschlüsselt).
+            $pdo->exec('ALTER TABLE einladungen ADD COLUMN tablet TEXT NOT NULL DEFAULT \'\'');
+            $pdo->exec('CREATE TABLE tablets (id TEXT PRIMARY KEY, name TEXT NOT NULL, geheim TEXT NOT NULL, erstellt INTEGER NOT NULL, gesehen INTEGER NOT NULL DEFAULT 0, auftrag TEXT NOT NULL DEFAULT \'\')');
+            $pdo->exec('CREATE TABLE tablet_post (nr INTEGER PRIMARY KEY AUTOINCREMENT, art TEXT NOT NULL, daten TEXT NOT NULL)');
+            $pdo->exec('CREATE TABLE bewertungen (id INTEGER PRIMARY KEY AUTOINCREMENT, tag TEXT NOT NULL, quelle TEXT NOT NULL DEFAULT \'\', werte TEXT NOT NULL, text TEXT NOT NULL DEFAULT \'\')');
+            $pdo->exec('CREATE INDEX bewertungen_tag ON bewertungen (tag)');
+        }
+        if ($v < 8) {
+            // Scores (Beschreibung als JSON, keine mitgelieferten), Favoriten je Benutzer, gemerkte Angaben je Patient (verschlüsselt) und der
+            // Verlauf der gerechneten Scores. „patient“ ist nur ein Abdruck (T2med-Kennung bzw. Name und Geburtsdatum), der Inhalt ist verschlüsselt.
+            $pdo->exec('CREATE TABLE scores (id INTEGER PRIMARY KEY AUTOINCREMENT, titel TEXT NOT NULL, kurz TEXT NOT NULL DEFAULT \'\', daten TEXT NOT NULL,
+                aktiv INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1, geaendert INTEGER NOT NULL, geaendert_von TEXT NOT NULL DEFAULT \'\')');
+            $pdo->exec('CREATE TABLE score_favoriten (benutzer TEXT NOT NULL, score_id INTEGER NOT NULL, PRIMARY KEY (benutzer, score_id))');
+            $pdo->exec('CREATE TABLE score_angaben (patient TEXT PRIMARY KEY, daten TEXT NOT NULL, geaendert INTEGER NOT NULL)');
+            $pdo->exec('CREATE TABLE score_ergebnisse (id INTEGER PRIMARY KEY AUTOINCREMENT, patient TEXT NOT NULL, score_id INTEGER NOT NULL, zeit INTEGER NOT NULL,
+                von TEXT NOT NULL DEFAULT \'\', daten TEXT NOT NULL, abgelegt INTEGER NOT NULL DEFAULT 0)');
+            $pdo->exec('CREATE INDEX score_ergebnisse_patient ON score_ergebnisse (patient, zeit)');
+            // Start aus T2med mit dem Knopf „Scores“ (Schema praxisherz-scores) führt gleich auf die Score-Seite.
+            $pdo->exec('ALTER TABLE starts ADD COLUMN ziel TEXT NOT NULL DEFAULT \'\'');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

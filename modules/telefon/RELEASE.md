@@ -1,5 +1,45 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.66
+
+- **Telefonbuch: große Listen aus T2med einlesen** (Wunsch des Nutzers: 5 000 bis 80 000 Patienten, Fortschrittsbalken, Ziehen und Ablegen):
+  - Die Datei geht in Teilen von 2 MB an den Server (vorher eine Anfrage, höchstens 7,5 MB – 80 000 Patienten sind etwa 20 bis 40 MB); jetzt bis 64 MB.
+  - Der Server liest die Liste danach in kurzen Schritten in eine Zwischentabelle und rechnet den Vergleich; die Seite zeigt einen **Fortschrittsbalken**
+    („Wird hochgeladen … %“, „Liste wird gelesen … n Patienten“, „Vergleich mit dem Telefonbuch …“). Keine Anfrage läuft mehr in eine Zeitgrenze.
+  - **Ziehen und Ablegen:** Datei auf die Fläche ziehen oder „Datei auswählen“; das Einlesen beginnt sofort (den Knopf „Prüfen“ gibt es nicht mehr).
+    Fehler (Excel-Datei, fremde Liste, keine Verbindung) stehen rot an der Stelle; danach kann man gleich eine andere Datei wählen.
+  - Der Vergleich braucht wenig Speicher: Unveränderte Patienten zählt die Datenbank, nur neue und geänderte laufen stapelweise durch. Die hochgeladene Datei
+    wird gelöscht, sobald sie gelesen ist (nicht erst nach der Entscheidung); in der Zwischentabelle steht nur, was das Telefonbuch braucht.
+  - Knopf „Einlesen“ zeigt den Wartezustand.
+- **Behoben: „bei Klick auf Prüfen passiert nichts“.** Das Skript der Seite (`app.js`) wurde ohne Prüfsumme eingebunden; der Browser hielt nach dem Update eine Stunde
+  lang das alte Skript vor, in dem der Knopf noch nicht vorkam. Jetzt trägt die Adresse die Prüfsumme der Datei (wie `style.css`).
+- Geprüft mit einer erzeugten, erfundenen Liste im Spaltenformat der T2med-Patientensuche (34 Spalten): 5 000 und 80 000 Patienten (18 MB) im Test und in der lokalen
+  Vorschau mit Chromium (Dateiwahl und Ziehen; 80 000 Patienten in wenigen Sekunden gelesen, eingelesen in etwa einer Sekunde, zweites Einlesen mit 3 000 Änderungen).
+  Nicht auf der VM und nicht mit einer echten Liste geprüft; dort dauert es je nach Rechner länger.
+- Die Zwischentabelle wird geleert statt verworfen: Unter PHP 8.5 (Ubuntu 26.04, Prüfung auf GitHub) lehnte SQLite das Verwerfen ab, solange noch eine Abfrage offen war
+  („database table is locked“); hier mit PHP 8.3 fiel das nicht auf.
+
+## 0.1.0-beta.65
+
+- **Telefonbuch** (neue Seite, Wunsch des Nutzers; Entwurf: Liste links, Eintrag rechts): zwei Reiter.
+  - **Feste Nummern** (Apotheken, Labor, Pflegedienste, Kollegen …): Name, Gruppe, bis zu acht Nummern mit Art, Bemerkung. Unabhängig von T2med; sie bleiben bei jedem Einlesen
+    und beim Löschen der Patienten stehen. Ruft eine feste Nummer an, steht ihr Name am Telefon und unter „Anrufe“; das Suchfeld oben findet sie.
+  - **Patienten:** ansehen, von Hand ändern, anlegen, löschen. Ein geänderter Patient aus T2med trägt die Marke „geändert“.
+- **Liste aus T2med einlesen** (statt des Ladens über die Schnittstelle, das T2med nicht gestattet): In T2med die Patientensuche als CSV-Liste ausgeben, auf der Seite auswählen.
+  Praxisherz zeigt zuerst, was sich ändern würde (neu, unverändert, in T2med geändert, abweichend, fehlend); eingelesen wird erst nach Bestätigung.
+  - Abweichend = hier von Hand geändert **und** in T2med anders. Dafür gilt eine Wahl für alle: **T2med übernehmen**, **verwerfen** (eigene Fassung bleibt) oder
+    **zusammenführen** (Name und Geburtsdatum aus T2med, Nummern beider Seiten). Ist ein Patient in T2med seit dem letzten Einlesen unverändert, bleibt die eigene Änderung ohne Rückfrage.
+  - Patienten, die in der Datei fehlen, bleiben stehen; auf Wunsch (Haken) werden sie entfernt. Von Hand angelegte Patienten und feste Nummern bleiben immer.
+  - Gespeichert werden nur Patientennummer, Name, Geburtsdatum und die Spalten „Telefon (…)“ mit ihrer Art; Anschrift, E-Mail usw. nicht. Verstorbene und Zeilen ohne Patientennummer
+    werden ausgelassen. Die Datei wird nach dem Einlesen gelöscht (liegen gelassen: nach einer Stunde). Höchstens 7,5 MB.
+  - Die Nummern bleiben, wie sie in T2med stehen; es wird keine 0 ergänzt. Nummern ohne Vorwahl gelten mit der eingestellten Ortsvorwahl; was sich keinem Anrufer zuordnen lässt, zählt die Vorschau.
+- Neues Recht „Telefonbuch bearbeiten“ (für die MFA vorgeschlagen); ansehen und suchen wie bisher mit „Patienten suchen“.
+- Einstellungen → Patienten aus T2med: verweist auf das Telefonbuch; „Löschen“ entfernt nur noch die Patienten.
+- Technik: gleiche Datei wie bisher (`t2med/patienten.sqlite`), neue Spalten kommen beim ersten Öffnen dazu (Fassung 2); `lib/anrufername.agi` unverändert.
+- Getestet mit erfundenen Listen im Aufbau der Beispieldatei des Nutzers (Tests `telefonbuch.php`, `seiten.php`) und in der lokalen Vorschau.
+  **Nicht geprüft:** auf der VM, mit einer großen echten Liste (Dauer bei mehreren tausend Patienten), mit dem Anrufernamen an echten Telefonen.
+  In der Beispieldatei gibt T2med nur vier Arten aus (Privat, Mobil, Arbeit, Sonstiges); weitere Arten in T2med („Mobil privat“ …) fehlen im Export.
+
 ## 0.1.0-beta.64
 
 - Beschreibung des Moduls (`README.md`): Bilder von Sprachablauf, Anrufen und Rufgruppen ergänzt (Wunsch des Nutzers; erfundene Beispieldaten aus der lokalen Vorschau). Keine Änderung am Programm.

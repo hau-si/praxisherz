@@ -1,9 +1,48 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.147
+
+- „Neu in Praxisherz“: Eintrag zum neuen QM-Handbuch (ein Baum mit Ordnern und Dokumenten, Verschieben per Ziehen, „+“ an jedem Ordner; QM 0.1.0-beta.17),
+  Suchwörter „verschieben“ und „Unterordner“ führen zum Handbuch. Zusammenführung mit `beta`. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.146
+
+- „Neu in Praxisherz“ und `docs/MODUL-SCHNITTSTELLE.md` kennen den Kommentar zu Scores (Fragebogen 0.1.0-beta.20, Platzhalter `{{kommentar}}`).
+  Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.145
+
+- Nur Versionsstand: Fragebogen 0.1.0-beta.19 (Schalter der Scores farbig, „+ Tablet“ beim Ausgeben). Keine Änderung an der Basis.
+
+## 0.22.0-beta.144
+
+- Suche und „Neu in Praxisherz“ kennen den Reiter „Patientenbefragung“ im QM (QM 0.1.0-beta.16, Fragebogen 0.1.0-beta.18); Austauschordner `fragebogen_qm` in
+  `docs/MODUL-SCHNITTSTELLE.md` beschrieben; Vorschau und Bildschirmfoto `qm-befragung`. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.143
+
+- Suche und „Neu in Praxisherz“ kennen die neue Seite „Scores“ des Moduls Fragebogen (Fragebogen 0.1.0-beta.17); Format der Score-Datei in
+  `docs/MODUL-SCHNITTSTELLE.md`; Vorschau mit drei erfundenen Beispiel-Scores, Bilder `fragebogen-scores.png` und `fragebogen-score-editor.png`. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.142
+
+- „Neu in Praxisherz“ nennt das Einlesen großer Listen im Telefonbuch (Telefon 0.1.0-beta.66: Fortschrittsbalken, Ziehen und Ablegen). Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.141
+
+- Suche und „Neu in Praxisherz“ kennen den Knopf „Praxis bewerten“ der Homepage (Homepage 0.1.0-beta.21, Fragebogen 0.1.0-beta.16); Austauschordner
+  `fragebogen_homepage` in `docs/MODUL-SCHNITTSTELLE.md` beschrieben. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.140
+
+- Suche oben links und „Neu in Praxisherz“ kennen das neue Telefonbuch des Moduls Telefon (Telefon 0.1.0-beta.65: feste Nummern, Patienten bearbeiten, Liste aus T2med einlesen).
+  Vorschau und Bilder: `telefon-telefonbuch.png`, feste Nummern in den Beispieldaten. Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.139
 
-- „Neu in Praxisherz“: Eintrag zum neuen QM-Handbuch (ein Baum mit Ordnern und Dokumenten, Verschieben per Ziehen, „+“ an jedem Ordner; QM 0.1.0-beta.16),
-  Suchwörter „verschieben“ und „Unterordner“ führen zum Handbuch. Sonst keine Änderung an der Basis.
+- **Suche und „Neu in Praxisherz“** kennen die neuen Seiten des Moduls Fragebogen (ab Fragebogen 0.1.0-beta.15): „Tablet“, „iPad“, „Wartezimmer“ führen zu
+  Fragebogen → Einstellungen → Tablets; „Bewertung“, „Zufriedenheit“, „Feedback“, „Aushang“ zur Praxisbewertung. Versionstabelle im Haupt-README nachgezogen.
+- Sonst keine Änderung an der Basis.
 
 ## 0.22.0-beta.138
 

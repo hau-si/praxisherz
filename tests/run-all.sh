@@ -96,6 +96,7 @@ if command -v ruff >/dev/null; then ruff check --no-cache --select E,F,W,B --lin
 php modules/telefon/tests/telefon.php
 php modules/telefon/tests/seiten.php
 php modules/telefon/tests/t2med.php
+php modules/telefon/tests/telefonbuch.php
 php modules/telefon/tests/antworten.php
 # Enthält einen durchgehenden Faxtest mit echtem Asterisk; ohne Asterisk wird er übersprungen.
 (cd modules/telefon/tests && python3 -B -m unittest discover -s . -p 'test_*.py')
@@ -129,6 +130,7 @@ grep -Eq "^## $(cat briefkasten/VERSION)\$" briefkasten/RELEASE.md || { echo 'br
 step 'Modul Fragebogen (modules/fragebogen/tests)'
 if command -v node >/dev/null; then php modules/fragebogen/tests/fragebogen.php; else echo 'node fehlt – Test mit Verschlüsselung im Browser übersprungen.'; fi
 php modules/fragebogen/tests/seiten.php
+php modules/fragebogen/tests/scores.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/fragebogen/module.toml | head -1)" modules/fragebogen/VERSION || { echo 'modules/fragebogen/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/fragebogen/bin/*; do sh -n "$h"; done
 

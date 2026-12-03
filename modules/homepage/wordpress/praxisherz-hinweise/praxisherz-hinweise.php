@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.5.0
+ * Version: 0.6.0
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -26,7 +26,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.5.0');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.6.0');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
@@ -66,7 +66,7 @@ register_uninstall_hook(__FILE__, 'praxisherz_hinweise_entfernen');
 
 function praxisherz_hinweise_entfernen(): void {
     foreach (['praxisherz_hinweise_schluessel', 'praxisherz_hinweise', 'praxisherz_hinweise_zuletzt', 'praxisherz_hinweise_kasten_ziel', 'praxisherz_hinweise_kasten_lage', 'praxisherz_oeffnung',
-        'praxisherz_anfrage', 'praxisherz_anfrage_geheim', 'praxisherz_anfragen', 'praxisherz_hinweise_auto', 'praxisherz_hinweise_aktualisiert'] as $o) delete_option($o);
+        'praxisherz_anfrage', 'praxisherz_bewertung', 'praxisherz_anfrage_geheim', 'praxisherz_anfragen', 'praxisherz_hinweise_auto', 'praxisherz_hinweise_aktualisiert'] as $o) delete_option($o);
 }
 
 // ---- Empfang ------------------------------------------------------------------------------------------------------------
@@ -231,6 +231,8 @@ function praxisherz_hinweise_empfangen($anfrage) {
     if ($oeffnung) update_option('praxisherz_oeffnung', $oeffnung, true); else delete_option('praxisherz_oeffnung');
     $anfrage = praxisherz_anfrage_bereinigen($daten['anfrage'] ?? null);
     if ($anfrage) update_option('praxisherz_anfrage', $anfrage, true); else delete_option('praxisherz_anfrage');
+    $bewertung = praxisherz_bewertung_bereinigen($daten['bewertung'] ?? null);
+    if ($bewertung) update_option('praxisherz_bewertung', $bewertung, true); else delete_option('praxisherz_bewertung');
     update_option('praxisherz_hinweise_zuletzt', (int)$daten['zeit'], false);
     praxisherz_hinweise_cache_leeren();
     // Version und Schalter der automatischen Aktualisierung: danach schickt der Praxisserver bei Bedarf eine neuere Fassung.
@@ -312,7 +314,7 @@ add_action('wp_enqueue_scripts', function () {
         wp_enqueue_style('praxisherz-anfrage', plugins_url('anfrage.css', __FILE__), [], PRAXISHERZ_HINWEISE_VERSION);
         wp_enqueue_script('praxisherz-anfrage', plugins_url('anfrage.js', __FILE__), [], PRAXISHERZ_HINWEISE_VERSION, true);
     }
-    if (empty($d['hinweise']) && empty($oeffnung)) return;
+    if (empty($d['hinweise']) && empty($oeffnung) && !praxisherz_bewertung_einstellungen()) return;
     wp_enqueue_style('praxisherz-hinweise', plugins_url('hinweise.css', __FILE__), [], PRAXISHERZ_HINWEISE_VERSION);
     if (!empty($d['hinweise'])) wp_enqueue_script('praxisherz-hinweise', plugins_url('hinweise.js', __FILE__), [], PRAXISHERZ_HINWEISE_VERSION, true);
     if (!empty($oeffnung)) wp_enqueue_script('praxisherz-oeffnung', plugins_url('oeffnung.js', __FILE__), [], PRAXISHERZ_HINWEISE_VERSION, true);
@@ -329,6 +331,7 @@ add_action('wp_footer', function () {
     if (!$GLOBALS['praxisherz_hinweise_leiste']) echo praxisherz_hinweise_block('leiste', 'ph-nachreichen'); // phpcs:ignore WordPress.Security.EscapeOutput
     echo praxisherz_hinweise_block('fenster'); // phpcs:ignore WordPress.Security.EscapeOutput
     echo praxisherz_anfrage_knopf(); // phpcs:ignore WordPress.Security.EscapeOutput -- in praxisherz_anfrage_formular maskiert
+    echo praxisherz_bewertung_knopf(true); // phpcs:ignore WordPress.Security.EscapeOutput -- in praxisherz_bewertung_knopf maskiert
     // Startseiten, die das Theme selbst zusammenbaut (ohne den Inhalt einer Seite): Kasten hier ausgeben, das Skript setzt ihn an
     // die eingestellte Stelle bzw. automatisch nach den ersten Abschnitt.
     if (!$GLOBALS['praxisherz_hinweise_kasten'] && is_front_page()) {
@@ -673,6 +676,36 @@ function praxisherz_anfrage_knopf(): string {
         . '<dialog class="ph-af-fenster" aria-labelledby="ph-af-fenster-titel"><div class="ph-af-kopf"><h2 id="ph-af-fenster-titel">Anfrage an die Praxis</h2>'
         . '<button type="button" class="ph-af-zu" aria-label="Schließen">&times;</button></div>' . praxisherz_anfrage_formular('ph-af-f') . '</dialog>';
 }
+
+// ---- Praxis bewerten (ab 0.6.0) ----------------------------------------------------------------------------------------
+// Der Knopf führt auf die anonyme Bewertungsseite der Praxis (eigene Subdomain); WordPress speichert und sieht dabei nichts.
+
+/** Einstellungen vom Praxisserver säubern: https-Link auf die Seite /b mit Schlüsselabdruck, Beschriftung, Knopf; null = aus. */
+function praxisherz_bewertung_bereinigen($d): ?array {
+    if (!is_array($d) || !is_string($d['link'] ?? null) || strlen($d['link']) > 300) return null;
+    if (!preg_match('~^(https://[a-z0-9.-]{1,200}|http://127\.0\.0\.1(:[0-9]{1,5})?)(/[A-Za-z0-9._/-]{0,100})?/b#[A-Za-z0-9_-]{22}\.h$~D', $d['link'])) return null;
+    $text = is_string($d['text'] ?? null) ? trim(preg_replace('/[\x00-\x1F\x7F<>]+/u', ' ', $d['text'])) : '';
+    if ($text === '' || strlen($text) > 160) $text = 'Praxis bewerten';
+    return ['link' => $d['link'], 'text' => $text, 'knopf' => ($d['knopf'] ?? false) === true];
+}
+
+function praxisherz_bewertung_einstellungen(): ?array {
+    $b = get_option('praxisherz_bewertung', null);
+    return is_array($b) && !empty($b['link']) ? $b : null;
+}
+
+/** Knopf als Link in neuem Tab. $schwebend = fest unten links (nur wenn in Praxisherz eingeschaltet), sonst an Ort und Stelle (Kurzcode). */
+function praxisherz_bewertung_knopf(bool $schwebend, string $text = ''): string {
+    $b = praxisherz_bewertung_einstellungen();
+    if (!$b || ($schwebend && empty($b['knopf']))) return '';
+    return '<a class="ph-bw-knopf' . ($schwebend ? ' ph-bw-schwebend' : '') . '" href="' . esc_url($b['link']) . '" target="_blank" rel="noopener nofollow">'
+        . '<span class="ph-bw-stern" aria-hidden="true"></span>' . esc_html($text !== '' ? $text : $b['text']) . '</a>';
+}
+
+add_shortcode('praxisherz_bewertung', function ($atts) {
+    $a = shortcode_atts(['text' => ''], is_array($atts) ? $atts : []);
+    return praxisherz_bewertung_knopf(false, substr(trim((string)$a['text']), 0, 160));
+});
 
 // ---- Automatische Aktualisierung (ab 0.5.0) -----------------------------------------------------------------------------
 

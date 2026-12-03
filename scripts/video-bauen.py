@@ -60,6 +60,7 @@ SZENEN = [
     ('telefon-sprachablauf', 'Telefon: Sprachablauf', 'Der Weg eines Anrufs als Kette von Bausteinen; ein Klick zeigt Zeiten, Texte und Tasten.', 7),
     ('telefon-anrufe', 'Telefon: Anrufe', 'Wer wartet, wer telefoniert, welches Telefon klingelt – und Wählen per Klick.', 6),
     ('telefon-rufgruppen', 'Telefon: Rufgruppen', 'Welche Telefone bei Taste 1 und beim roten Telefon klingeln; ein Klick meldet an oder ab.', 6),
+    ('telefon-telefonbuch', 'Telefon: Telefonbuch', 'Feste Nummern wie Apotheken und Labor, dazu die Patienten aus einer Liste von T2med – zum Suchen, Anrufen und Bearbeiten.', 7),
     ('fax-senden', 'Fax senden', 'Aus jedem Programm auf den Faxdrucker drucken oder Dateien hineinziehen, Empfänger aus Telefonbuch und Favoriten.', 9),
     ('fax-eingang', 'Faxeingang mit Texterkennung', 'Empfangene Faxe mit Absender aus dem Telefonbuch; die Suche findet auch Wörter im Faxtext.', 8),
     ('homepage-mitteilungen', 'Homepage: Mitteilungen', 'Mitteilungen auf die WordPress-Homepage, Urlaub und Vertretung automatisch aus den Öffnungszeiten: mit Zeitraum und Vorschau.', 8),

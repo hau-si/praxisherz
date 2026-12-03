@@ -6,7 +6,7 @@ function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER
 $repo = dirname(__DIR__, 3);
 require $repo . '/core/php/modul/Kienzle.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleFragebogen\{Boegen, Einladungen, Pdf, Postfach, Speicher, Start};
+use KienzleFragebogen\{Bewertung, Boegen, Einladungen, Pdf, Postfach, Speicher, Start, Tablets};
 
 $dir = sys_get_temp_dir() . '/fragebogen-test-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schluessel', 'verbindungen', 'ausgang', 'bk/daten'] as $d) mkdir("$dir/$d", 0700, true);
@@ -434,5 +434,170 @@ try { Uebertragung::waehlen($k, Einladungen::eins($a3), 'ja'); check(false, 'dop
 Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']);
 $a4 = $auto('p-901', 'Moritz Probe', '0171 9999999');
 check(Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 0 && Einladungen::eins($a4)['status'] === 'ausgefuellt', 'abgeschaltet: nicht automatisch');
+
+// ---- Tablet in der Praxis: koppeln, Fragebogen schicken, Geburtsdatum am Tablet ----------------------------------------------
+$knoten = static function (string $datei, string $js, array $args) use ($repo): mixed {
+    $p = proc_open(array_merge(['node', '-e', 'const t = require(process.argv[1]); (async () => { ' . $js . ' })().then(o => process.stdout.write(JSON.stringify(o))).catch(e => { console.error(e); process.exit(1); });',
+        $repo . '/briefkasten/public/' . $datei], $args), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r);
+    $out = (string)stream_get_contents($r[1]);
+    $err = (string)stream_get_contents($r[2]);
+    check(proc_close($p) === 0, 'node: ' . $err);
+    return json_decode($out, true);
+};
+check(Tablets::initialen('Max Mustermann') === 'M. M.' && Tablets::initialen('Mustermann, Max') === 'M. M.' && Tablets::initialen('Dr. Erika von Beispiel') === 'E. B.' && Tablets::initialen('Cher') === 'C.', 'Initialen');
+try { Tablets::anlegen($k, ''); check(false, 'Tablet ohne Namen'); } catch (InvalidArgumentException) {}
+$tid = Tablets::anlegen($k, 'Wartezimmer');
+$praxisName = 'Praxis Dr. med. Erika Beispiel';
+Einladungen::abgleichen($k, $praxisName);
+check(Speicher::wert('bk_tablets') === '1', 'Briefkasten kennt Tablets');
+$koppel = Tablets::koppelLink($k, Tablets::eins($tid));
+check(preg_match('#^' . preg_quote($url, '#') . '/t/' . $tid . '\#([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{22})$#', $koppel, $km) === 1, 'Koppel-Link mit Geheimnis und Abdruck der Bewertung hinter #');
+check($km[2] === Einladungen::abdruck(Bewertung::schluessel($k)), 'Abdruck der Bewertung im Koppel-Link');
+$zugang = $knoten('tablet.js', 'return await t.zugang(process.argv[2]);', [$km[1]]);
+check(strlen($zugang) === 43 && hash('sha256', $zugang) === Tablets::fuerBriefkasten($k, $praxisName)[0]['pruef'], 'Zugang: Browser und Server leiten gleich ab');
+[$code, $seite] = bk($url, '/t/' . $tid);
+check($code === 200 && str_contains($seite, 'tablet.js') && !str_contains($seite, $km[1]), 'Tablet-Seite ohne Geheimnis');
+[$code, $j] = bk($url, '/t/' . $tid . '/abholen', ['token' => $zugang]);
+check($code === 200 && $j['name'] === 'Wartezimmer' && $j['praxis'] === $praxisName && $j['bewertung'] === true && $j['auftrag'] === null, 'Tablet meldet sich: Ruhebild mit Bewertung');
+[$code] = bk($url, '/t/' . $tid . '/abholen', ['token' => str_repeat('x', 43)]);
+check($code === 403, 'falscher Zugang abgelehnt');
+[$code] = bk($url, '/t/' . str_repeat('Z', 22) . '/abholen', ['token' => $zugang]);
+check($code === 404, 'unbekanntes Tablet');
+Einladungen::abgleichen($k, $praxisName);
+check(Tablets::verbunden(Tablets::eins($tid)), 'Modul sieht: Tablet verbunden');
+
+$te = Einladungen::anlegen($k, $aufnahme['id'], $patient, false, 'anna');
+Einladungen::abgleichen($k, $praxisName);
+Tablets::schicken($k, $tid, Einladungen::eins($te['id']));
+check(Einladungen::eins($te['id'])['tablet'] === $tid && str_contains(Einladungen::eins($te['id'])['wege'], 'tablet'), 'Einladung steht am Tablet');
+Einladungen::abgleichen($k, $praxisName);
+check((int)Speicher::pdo()->query('SELECT COUNT(*) FROM tablet_post')->fetchColumn() === 0 && Tablets::eins($tid)['auftrag'] === $te['id'], 'Auftrag im Briefkasten');
+[$code, $j] = bk($url, '/t/' . $tid . '/abholen', ['token' => $zugang]);
+check($code === 200 && $j['auftrag']['einladung'] === $te['id'], 'Tablet bekommt den Auftrag');
+$roh = (string)file_get_contents("$dir/bk/daten/briefkasten.sqlite") . json_encode($j);
+check(!str_contains($roh, 'M. M.') && !str_contains($roh, 'Mustermann') && !str_contains($roh, '1970-04-01') && !str_contains($roh, $km[1]) && !str_contains($roh, $zugang), 'Briefkasten ohne Initialen, Geburtsdatum, Geheimnis und Zugang');
+$a = $knoten('tablet.js', 'const a = await t.auftragLesen(process.argv[2], process.argv[3], process.argv[4], JSON.parse(process.argv[5]));'
+    . ' return [a, await t.gebStimmt("1970-04-01", a), await t.gebStimmt("1970-04-02", a), t.datum("1", "4", "1970"), t.datum("31", "2", "1970"), t.datum("x", "4", "1970")];',
+    [$km[1], $tid, $te['id'], json_encode($j['auftrag']['paket'])]);
+check($a[0]['initialen'] === 'M. M.' && $a[0]['titel'] === 'Aufnahmebogen' && $a[0]['abdruck'] === Einladungen::abdruck(Einladungen::eins($te['id'])['schluessel']), 'Tablet liest Initialen, Titel und Schlüsselabdruck');
+check($a[1] === true && $a[2] === false && $a[3] === '1970-04-01' && $a[4] === '' && $a[5] === '', 'Geburtsdatum am Tablet geprüft');
+$fremd = $knoten('tablet.js', 'try { await t.auftragLesen(process.argv[2], process.argv[3], process.argv[4], JSON.parse(process.argv[5])); return true; } catch (e) { return false; }',
+    [$km[1], str_repeat('Z', 22), $te['id'], json_encode($j['auftrag']['paket'])]);
+check($fremd === false, 'ein Auftrag gilt nur für sein Tablet');
+// Ausfüllen am Tablet: danach ist der Auftrag weg
+[, $auf3] = bk($url, '/f/' . $te['id'] . '/oeffnen', ['code' => '']);
+$b = browser($repo, $auf3['ticket'], $auf3['bits'], ['v' => 1, 'id' => $te['id'], 'geburtsdatum' => '1970-04-01', 'antworten' => ['grund' => 'Kontrolle', 'med' => 'nein', 'all' => 'nein']], $auf3['schluessel'], $te['id']);
+bk($url, '/f/' . $te['id'] . '/senden', ['ticket' => $auf3['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']], time() + 20);
+[, $j] = bk($url, '/t/' . $tid . '/abholen', ['token' => $zugang]);
+check($j['auftrag'] === null, 'nach dem Absenden zeigt das Tablet wieder das Ruhebild');
+Einladungen::abgleichen($k, $praxisName);
+check(Einladungen::eins($te['id'])['status'] === 'ausgefuellt' && Einladungen::eins($te['id'])['tablet'] === '' && Tablets::eins($tid)['auftrag'] === '', 'ausgefüllt, Tablet frei');
+// Zu oft falsches Geburtsdatum: Tablet gibt den Auftrag zurück; „Vom Tablet nehmen“; neu koppeln sperrt das alte Gerät
+$te2 = Einladungen::anlegen($k, $aufnahme['id'], $patient, false, 'anna');
+Einladungen::abgleichen($k, $praxisName);
+Tablets::schicken($k, $tid, Einladungen::eins($te2['id']));
+Einladungen::abgleichen($k, $praxisName);
+[, $j] = bk($url, '/t/' . $tid . '/abholen', ['token' => $zugang, 'fertig' => $te2['id']]);
+check($j['auftrag'] === null, 'Tablet gibt den Auftrag zurück');
+Einladungen::abgleichen($k, $praxisName);
+check(Einladungen::eins($te2['id'])['tablet'] === '' && Einladungen::eins($te2['id'])['status'] === 'offen', 'Einladung bleibt offen, steht aber nicht mehr am Tablet');
+Tablets::schicken($k, $tid, Einladungen::eins($te2['id']));
+Einladungen::abgleichen($k, $praxisName);
+Tablets::wegnehmen(Einladungen::eins($te2['id']));
+Einladungen::abgleichen($k, $praxisName);
+[, $j] = bk($url, '/t/' . $tid . '/abholen', ['token' => $zugang]);
+check($j['auftrag'] === null && Tablets::eins($tid)['auftrag'] === '', 'vom Tablet genommen');
+Tablets::neuKoppeln($k, $tid);
+Einladungen::abgleichen($k, $praxisName);
+[$code] = bk($url, '/t/' . $tid . '/abholen', ['token' => $zugang]);
+check($code === 403 && Tablets::koppelLink($k, Tablets::eins($tid)) !== $koppel, 'neu gekoppelt: altes Gerät ausgesperrt');
+Einladungen::zurueckziehen($te2['id']);
+
+// ---- Anonyme Bewertung: Fragen, Abgabe über den Briefkasten, Auswertung mit Verlauf -----------------------------------------
+$bwE = Bewertung::einstellungen();
+check($bwE['an'] && count($bwE['fragen']) === 5 && $bwE['fragen'][4]['typ'] === 'text', 'Vorgabe: vier Gesichter-Fragen und ein Textfeld');
+$bwLink = Bewertung::link($k);
+check(Bewertung::link($k, 'aushang') === $bwLink . '.a' && Bewertung::link($k, 'homepage') === $bwLink . '.h', 'Links mit Herkunft');
+Bewertung::$austausch = "$dir/austausch-homepage";
+check(Bewertung::melden($k) === false, 'ohne Austauschordner keine Meldung');
+mkdir(Bewertung::$austausch, 0770, true);
+check(Bewertung::melden($k) && json_decode((string)file_get_contents(Bewertung::$austausch . '/bewertung.json'), true) === ['format' => 1, 'an' => true, 'link' => $bwLink . '.h'], 'Link an die Homepage gemeldet');
+check(preg_match('#^' . preg_quote($url, '#') . '/b\#[A-Za-z0-9_-]{22}$#', $bwLink) === 1, 'Link der Bewertung');
+[$code, $seite] = bk($url, '/b');
+check($code === 200 && str_contains($seite, 'bewertung.js') && str_contains($seite, 'formular.js'), 'Bewertungsseite');
+$bewerten = static function (array $antworten, int $zeit, string $quelle = 'link', ?array $tablet = null) use ($url, $repo): array {
+    [$code, $o] = bk($url, '/b/oeffnen', [], $zeit);
+    check($code === 200, 'Bewertung öffnen');
+    $b = browser($repo, $o['ticket'], $o['bits'], ['v' => 1, 'id' => Bewertung::KENNUNG, 'antworten' => $antworten, 'quelle' => $quelle], $o['schluessel'], Bewertung::KENNUNG);
+    return [$o, $b, bk($url, '/b/senden', ['ticket' => $o['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']] + ($tablet ? ['tablet' => $tablet] : []), $zeit + 5)];
+};
+$jetzt = time();
+[$o, $b, [$code, $j]] = $bewerten(['gesamt' => 4, 'warten' => 2, 'team' => 4, 'erklaert' => 3, 'text' => 'Sehr freundliches Team, nur die Wartezeit war lang.', 'fremd' => 4], $jetzt, 'homepage');
+check($code === 200 && $j['ok'] === true && count($o['fragen']) === 5 && $o['praxis'] === $praxisName && $b['abdruck'] === substr($bwLink, -22), 'Bewertung abgegeben; Schlüssel passt zum Link');
+[$code] = bk($url, '/b/senden', ['ticket' => $o['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']], $jetzt + 1);
+check($code === 400, 'zu schnell abgeschickt');
+bk($url, '/b/senden', ['ticket' => $o['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']], $jetzt + 9);
+$bewerten(['gesamt' => 3, 'warten' => 3], $jetzt, 'tablet');
+$bewerten(['gesamt' => 9, 'text' => '   '], $jetzt);                                    // nichts Gültiges: wird verworfen
+check(!str_contains((string)file_get_contents("$dir/bk/daten/briefkasten.sqlite"), 'freundliches'), 'Briefkasten sieht den Text nicht');
+$s = Einladungen::abgleichen($k, $praxisName);
+check($s['ok'] && Bewertung::anzahl() === 2, 'zwei Bewertungen übernommen (doppelt gesendete nur einmal, leere verworfen): ' . Bewertung::anzahl());
+Einladungen::abgleichen($k, $praxisName);
+Einladungen::abgleichen($k, $praxisName);
+check(Bewertung::anzahl() === 2 && Speicher::wert('bw_quittung') === '[]', 'kein zweites Mal gezählt, im Briefkasten gelöscht');
+$heute = date('Y-m-d', $jetzt);
+$aw = Bewertung::auswertung($heute, $heute);
+check($aw['anzahl'] === 2 && $aw['tablet'] === 1 && $aw['homepage'] === 1 && $aw['link'] === 0 && $aw['aushang'] === 0 && $aw['texte'] === 1 && $aw['werte'] === 6 && abs($aw['schnitt'] - 19 / 6) < 0.001, 'Auswertung: ' . json_encode($aw));
+check($aw['fragen'][0]['id'] === 'gesamt' && $aw['fragen'][0]['n'] === 2 && $aw['fragen'][0]['schnitt'] === 3.5 && $aw['fragen'][1]['verteilung'] === [4 => 0, 3 => 1, 2 => 1, 1 => 0] && $aw['fragen'][2]['n'] === 1, 'je Frage mit Verteilung');
+$kom = Bewertung::kommentare($k, null, null);
+check(count($kom) === 1 && str_contains($kom[0]['texte']['text'], 'Wartezeit') && $kom[0]['wert'] === 4 && $kom[0]['monat'] === Bewertung::MONATE_LANG[(int)date('n', $jetzt)] . ' ' . date('Y', $jetzt), 'Freitext mit Monat, ohne Tag');
+$zeile = Speicher::pdo()->query('SELECT * FROM bewertungen WHERE text <> \'\'')->fetch();
+check(str_starts_with($zeile['text'], 'v1:') && !str_contains(json_encode($zeile), 'Wartezeit') && $zeile['tag'] === $heute, 'Freitext verschlüsselt gespeichert, nur der Tag');
+// Verlauf und Vergleich mit dem Zeitraum davor (Zahlen direkt eingetragen)
+$ein = Speicher::pdo()->prepare('INSERT INTO bewertungen (tag, quelle, werte) VALUES (?, ?, ?)');
+foreach ([[-40, 2], [-45, 2], [-100, 1], [-200, 4]] as [$tage, $w]) $ein->execute([date('Y-m-d', $jetzt + $tage * 86400), 'link', json_encode(['gesamt' => $w])]);
+[$von, $bis, $vv, $vb] = Bewertung::zeitraum('30', $jetzt);
+check($bis === $heute && $von === date('Y-m-d', $jetzt - 29 * 86400) && $vb === date('Y-m-d', $jetzt - 30 * 86400) && $vv === date('Y-m-d', $jetzt - 59 * 86400), 'Zeitraum und Zeitraum davor');
+check(Bewertung::auswertung($vv, $vb)['schnitt'] === 2.0 && Bewertung::auswertung($von, $bis)['anzahl'] === 2, 'Vergleich: davor 2,0 ' . json_encode([Bewertung::auswertung($vv, $vb), Bewertung::auswertung($von, $bis)['anzahl']]));
+$v30 = Bewertung::verlauf('30', $jetzt);
+check(count($v30) >= 5 && count($v30) <= 6 && end($v30)['n'] === 2 && $v30[0]['schnitt'] === null, 'Verlauf in Wochen, leere Wochen bleiben stehen');
+$v365 = Bewertung::verlauf('365', $jetzt);
+check(count($v365) === 12 || count($v365) === 13, 'Verlauf in Monaten: ' . count($v365));
+check(array_sum(array_column($v365, 'n')) === 6 && array_sum(array_column(Bewertung::verlauf('alle', $jetzt), 'n')) === 6, 'alle Bewertungen im Verlauf');
+// Zahlen für das QM (Patientenbefragung): nur Summen, keine Anmerkungen
+Bewertung::$austauschQm = "$dir/austausch-qm";
+check(Bewertung::meldenQm($jetzt) === false, 'ohne Austauschordner keine Zahlen ans QM');
+mkdir(Bewertung::$austauschQm, 0770, true);
+check(Bewertung::meldenQm($jetzt), 'Zahlen ans QM gemeldet');
+$qmRoh = (string)file_get_contents(Bewertung::$austauschQm . '/befragung.json');
+$qm = json_decode($qmRoh, true);
+check($qm['format'] === 1 && $qm['an'] === true && $qm['stand'] === $heute && array_column($qm['fragen'], 'id') === ['gesamt', 'warten', 'team', 'erklaert'], 'QM: Kopf und Gesichter-Fragen (ohne Textfrage)');
+check(array_map('strval', array_keys($qm['zeit'])) === ['30', '90', '365', 'alle'] && $qm['zeit']['alle']['anzahl'] === 6 && $qm['zeit']['30']['anzahl'] === 2 && $qm['zeit']['30']['vor'] == 2 && $qm['zeit']['alle']['vor'] === null, 'QM: Zeiträume mit Vergleich');
+check(array_sum($qm['zeit']['alle']['fragen']['gesamt']['verteilung']) === $qm['zeit']['alle']['fragen']['gesamt']['n'] && array_sum($qm['zeit']['alle']['quellen']) === 6, 'QM: Verteilung und Herkunft');
+check(count($qm['quartale']) >= 1 && count($qm['quartale']) <= Bewertung::QM_QUARTALE && end($qm['quartale'])['q'] === date('Y', $jetzt) . '-' . (intdiv((int)date('n', $jetzt) - 1, 3) + 1) && $qm['quartale'][0]['anzahl'] > 0
+    && array_sum(array_column($qm['quartale'], 'anzahl')) === 6, 'QM: Quartale bis heute, führende leere entfallen');
+check(!str_contains($qmRoh, 'Wartezeit war') && !str_contains($qmRoh, 'v1:'), 'QM: keine Anmerkungen in der Datei');
+$zeitDatei = filemtime(Bewertung::$austauschQm . '/befragung.json');
+check(Bewertung::meldenQm($jetzt) && filemtime(Bewertung::$austauschQm . '/befragung.json') === $zeitDatei && (fileperms(Bewertung::$austauschQm . '/befragung.json') & 0777) === 0660, 'QM: unverändert nicht neu geschrieben, Rechte 0660');
+check(Bewertung::zahl(3.449) === '3,4' && Bewertung::prozent(4.0) === 100 && Bewertung::prozent(1.0) === 0 && Bewertung::prozent(null) === null, 'Zahlen');
+// Fragen ändern: Text, Reihenfolge, neue Frage, entfernen; die Art bleibt
+Bewertung::speichern(['an' => '1', 'einleitung' => 'Kurz gefragt', 'dank' => 'Danke!', 'neu_text' => 'Wie zufrieden waren Sie mit der Terminvergabe?', 'neu_typ' => 'gesichter',
+    'f' => ['gesamt' => ['text' => 'Wie zufrieden sind Sie mit uns?', 'pos' => '2'], 'warten' => ['text' => 'Wartezeit?', 'pos' => '1'], 'team' => ['weg' => '1'], 'erklaert' => ['text' => 'Erklärt?', 'pos' => '3'], 'text' => ['text' => 'Noch etwas?', 'pos' => '9']]]);
+$bwE = Bewertung::einstellungen();
+check(array_column($bwE['fragen'], 'id')[0] === 'warten' && count($bwE['fragen']) === 5 && $bwE['fragen'][1]['text'] === 'Wie zufrieden sind Sie mit uns?' && str_starts_with($bwE['fragen'][4]['id'], 'f')
+    && !in_array('team', array_column($bwE['fragen'], 'id'), true) && $bwE['dank'] === 'Danke!', 'Fragen geändert');
+try { Bewertung::speichern(['f' => array_fill_keys(array_column($bwE['fragen'], 'id'), ['weg' => '1'])]); check(false, 'Bewertung ohne Fragen'); } catch (InvalidArgumentException) {}
+Einladungen::abgleichen($k, $praxisName);
+[, $o] = bk($url, '/b/oeffnen', []);
+check($o['fragen'][0]['text'] === 'Wartezeit?' && $o['einleitung'] === 'Kurz gefragt' && count(Bewertung::auswertung(null, null)['fragen']) === 4, 'neue Fragen im Briefkasten; entfernte Frage nicht mehr in der Auswertung');
+Bewertung::loeschen((int)$zeile['id']);
+check(Bewertung::kommentare($k, null, null) === [], 'einzelne Bewertung entfernt');
+$pdf = Pdf::aushang($praxisName, $bwLink, 'Kurz gefragt');
+check(str_starts_with($pdf, '%PDF-1.4') && str_contains($pdf, 'Wie zufrieden sind Sie mit uns?') && substr_count($pdf, ' re') > 100 && str_contains($pdf, 'Kurz gefragt'), 'Aushang als PDF mit QR-Code');
+Bewertung::speichern(['f' => [], 'einleitung' => '', 'dank' => '']);          // ausgeschaltet
+check(Bewertung::fuerBriefkasten($k, $praxisName) === null, 'ausgeschaltet');
+Einladungen::abgleichen($k, $praxisName);
+[$code] = bk($url, '/b/oeffnen', []);
+check($code === 404, 'Bewertung geschlossen');
 
 echo "Fragebogen: alle Tests bestanden\n";

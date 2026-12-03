@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle und Rechte als KIENZLE_* übergeben. Ausnahme: POST /starter/fragebogen (Arbeitsplatz-Starter, von der Basis geprüft).
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleFragebogen\{Ansicht, Bon, Boegen, Einladungen, Pad, Pdf, Postfach, Speicher, Start, Uebertragung};
+use KienzleFragebogen\{Ansicht, Bewertung, BewertungAnsicht, Bon, Boegen, Einladungen, Mappe, Pad, Pdf, Postfach, ScoreAnsicht, Scores, Speicher, Start, Tablets, Uebertragung};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -59,9 +59,9 @@ function fb_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
 
 try {
     $k = fb_modul();
-    $r = ['einladen' => $k->recht('einladen'), 'lesen' => $k->recht('lesen'), 'loeschen' => $k->recht('loeschen'), 'vorlagen' => $k->recht('vorlagen'), 'admin' => $k->istAdmin()];
+    $r = ['einladen' => $k->recht('einladen'), 'lesen' => $k->recht('lesen'), 'loeschen' => $k->recht('loeschen'), 'vorlagen' => $k->recht('vorlagen'), 'bewertung' => $k->recht('bewertung'), 'scores' => $k->recht('scores'), 'admin' => $k->istAdmin()];
     $r['start'] = $r['einladen'] || $r['lesen'];
-    if (!$r['start'] && !$r['vorlagen']) $k->verweigern();
+    if (!$r['start'] && !$r['vorlagen'] && !$r['bewertung'] && !$r['scores']) $k->verweigern();
     $wer = $k->name() !== '' ? $k->name() : $k->benutzer();
     Ansicht::$r = $r;
     Ansicht::$csrf = $k->csrf();
@@ -69,10 +69,28 @@ try {
     Ansicht::$deepl = fb_deepl()->bereit();
     Ansicht::$bon = $k->druckerRollen()['bon'] !== '';
     Ansicht::$pad = Pad::bereit();
+    Ansicht::$tablets = Postfach::eingerichtet() ? Tablets::liste() : [];
     $praxis = (string)($k->praxis()['name'] ?? '');
     if ($praxis !== '' && Speicher::wert('praxis') !== $praxis) Speicher::setzen('praxis', $praxis);   // für den Abgleich im Hintergrund
-    /** QR-Bon direkt auf den Bondrucker (ohne Druckdialog) bzw. QR-Code aufs Unterschriftenpad. */
-    $ausgeben = static function (array $e, string $weg) use ($k, $praxis): void {
+    /** Weg aus dem Formular: druck, pad, sms, email, qr oder „tablet:<Kennung>“. @return array{0:string,1:string} Weg und Tablet */
+    $wegLesen = static function (array $erlaubt, string $vorgabe): array {
+        $w = (string)($_POST['weg'] ?? '');
+        if (preg_match('/^tablet:([A-Za-z0-9_-]{22})$/D', $w, $m)) return ['tablet', $m[1]];
+        return [in_array($w, $erlaubt, true) ? $w : $vorgabe, ''];
+    };
+    /** QR-Bon direkt auf den Bondrucker (ohne Druckdialog), QR-Code aufs Unterschriftenpad oder Fragebogen ans Tablet. @return string Meldung */
+    $ausgeben = static function (array $e, string $weg, string $tablet = '') use ($k, $praxis): string {
+        if ($weg === 'tablet') {
+            try {
+                $t = Tablets::schicken($k, $tablet, $e);
+            } catch (RuntimeException $x) {
+                throw new InvalidArgumentException($x->getMessage());
+            }
+            $s = Einladungen::abgleichen($k, $praxis);          // Auftrag gleich in den Briefkasten
+            if (!$s['ok']) throw new InvalidArgumentException('Der Briefkasten ist gerade nicht erreichbar; der Fragebogen erscheint am Tablet, sobald die Verbindung wieder steht. ' . $s['meldung']);
+            if (Speicher::wert('bk_tablets') === '0') throw new InvalidArgumentException('Der Briefkasten auf dem Webspace ist älter und kennt noch keine Tablets. Bitte dort den Ordner „briefkasten“ aktualisieren.');
+            return Tablets::verbunden(Tablets::eins($tablet) ?? $t) ? 'tablet' : 'tablet-fern';
+        }
         if ($weg === 'druck') {
             $queue = $k->druckerRollen()['bon'];
             if ($queue === '') throw new InvalidArgumentException('Kein Bondrucker zugeordnet: Praxis → Drucker → „Wofür welcher Drucker?“.');
@@ -89,6 +107,7 @@ try {
             }
         }
         Einladungen::wegMerken($e['id'], $weg === 'druck' ? 'qr' : 'pad');
+        return $weg === 'druck' ? 'gedruckt' : 'pad';
     };
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 
@@ -108,7 +127,7 @@ try {
         $json(['hinweise' => $r['lesen'] ? Einladungen::hinweise($base) : []]);
     }
     if ($rel === '/start-einloesen') {
-        if ($methode !== 'POST' || !$r['start'] || $fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
+        if ($methode !== 'POST' || !($r['start'] || $r['scores']) || $fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
         $p = Start::einloesen((string)($_POST['code'] ?? ''));
         if (!$p) $json(['error' => 'Startlink abgelaufen oder schon verwendet. Bitte erneut aus T2med öffnen.'], 410);
         $json(['patient' => $p]);
@@ -135,6 +154,18 @@ try {
         echo Ansicht::druck($e, $praxis, $base);
         exit;
     }
+    if ($rel === '/bewertung/aushang.pdf') {
+        if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
+        if (!$r['bewertung']) $k->verweigern();
+        $link = Bewertung::link($k, 'aushang');
+        if ($link === '') { http_response_code(404); echo 'Der Briefkasten ist noch nicht verbunden.'; exit; }
+        header('Cache-Control: no-store');
+        header('Content-Type: application/pdf');
+        header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
+        header('Content-Disposition: inline; filename="aushang-bewertung.pdf"');
+        echo Pdf::aushang($praxis, $link, Bewertung::einstellungen()['einleitung']);
+        exit;
+    }
     if ($rel === '/vorlagen/export') {
         if (!$r['vorlagen']) $k->verweigern();
         $b = Boegen::eins((int)($_GET['id'] ?? 0));
@@ -159,9 +190,104 @@ try {
         }
         $json(['ok' => true, 'url' => $base . '/vorlagen?id=' . $id . '&ok=import']);
     }
+    if ($rel === '/scores/export') {
+        // Datei zum Weitergeben (ein Score oder alle); enthält nie Patientendaten.
+        if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
+        if (!$r['vorlagen']) $k->verweigern();
+        $eins = isset($_GET['id']) ? Scores::eins((int)$_GET['id']) : null;
+        if (isset($_GET['id']) && !$eins) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
+        $liste = $eins ? [$eins] : Scores::alle();
+        if (!$liste) { http_response_code(404); echo 'Es gibt noch keinen Score.'; exit; }
+        $name = $eins ? (preg_replace('/[^a-z0-9]+/', '-', strtolower(iconv('UTF-8', 'ASCII//TRANSLIT', $eins['titel']) ?: 'score')) ?: 'score') : 'alle-' . date('Y-m-d');
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        header('Content-Disposition: attachment; filename="score-' . trim($name, '-') . '.json"');
+        echo Scores::export($liste);
+        exit;
+    }
+    if ($rel === '/scores/import') {
+        // Datei roh per fetch (Modul-PHP nimmt keine Formular-Uploads an), Suite-CSRF im Kopf. Übernommene Scores bleiben ausgeschaltet.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$r['vorlagen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 2000001);
+        if (strlen($roh) > 2000000) $json(['error' => 'Die Datei ist zu groß (höchstens 2 MB).'], 413);
+        try {
+            $ids = Scores::import(json_decode($roh, true), $wer);
+        } catch (InvalidArgumentException $e) {
+            $json(['error' => $e->getMessage()], 422);
+        }
+        $json(['ok' => true, 'url' => $base . '/vorlagen?art=scores&ok=' . (count($ids) === 1 ? 'score-import' : 'scores-import')]);
+    }
+    if ($rel === '/scores/api') {
+        // Rechnen, Merken und Ablegen der Scores: JSON hin und zurück, Suite-CSRF im Kopf. Gerechnet wird nur hier auf dem Server.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 300001);
+        $d = strlen($roh) <= 300000 ? json_decode($roh, true) : null;
+        if (!is_array($d)) $json(['error' => 'Ungültige Anfrage.'], 400);
+        $aktion = is_string($d['aktion'] ?? null) ? $d['aktion'] : '';
+        $editor = in_array($aktion, ['probe', 'score-speichern'], true);
+        if (!$r[$editor ? 'vorlagen' : 'scores']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        $stand = static function (array $p) use ($k): array {
+            $jetzt = time();
+            $tage = Scores::einstellungen()['angaben_tage'];
+            $angaben = [];
+            foreach (Mappe::angaben($k, $p['schluessel']) as $n => $a) $angaben[$n] = $a + ['alt' => $a['z'] < $jetzt - $tage * 86400];
+            return ['patient' => ['name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum'], 'geschlecht' => $p['geschlecht'], 'alter' => $p['alter'], 't2med' => $p['kontext'] !== '', 'merkbar' => $p['schluessel'] !== ''],
+                'angaben' => $angaben, 'verlauf' => Mappe::verlauf($k, $p['schluessel']), 'heute' => date('Y-m-d', $jetzt)];
+        };
+        try {
+            $p = Mappe::patient($d['patient'] ?? []) ?? throw new InvalidArgumentException('Ungültige Anfrage.');
+            $score = static function () use ($d): array {
+                $s = Scores::eins((int)($d['score'] ?? 0));
+                if (!$s || !$s['aktiv']) throw new InvalidArgumentException('Diesen Score gibt es nicht mehr oder er ist ausgeschaltet. Bitte die Seite neu laden.');
+                return $s;
+            };
+            $antworten = is_array($d['antworten'] ?? null) ? $d['antworten'] : [];
+            switch ($aktion) {
+                case 'laden':
+                    Mappe::aufraeumen();
+                    Mappe::ausFragebogen($k, $p);
+                    $json($stand($p));
+                case 'rechnen':
+                    $s = $score();
+                    $json(Scores::rechnen($s['titel'], $s['daten'], $antworten, $p, null, $d['kommentar'] ?? ''));
+                case 'speichern':
+                    Mappe::speichern($k, $p, $score(), $antworten, $wer, null, $d['kommentar'] ?? '');
+                    $json(['ok' => true] + $stand($p));
+                case 'angabe':
+                    if ($p['schluessel'] === '') throw new InvalidArgumentException('Zum Merken bitte Name und Geburtsdatum des Patienten angeben.');
+                    $name = is_string($d['name'] ?? null) ? $d['name'] : '';
+                    Mappe::angabenSetzen($k, $p['schluessel'], [$name => Mappe::angabeWert($name, $d['wert'] ?? null)], 'eingabe');
+                    $json(['ok' => true] + $stand($p));
+                case 'loeschen':
+                    Mappe::loeschen($p['schluessel'], (int)($d['id'] ?? 0), $wer, $r['loeschen']);
+                    $json(['ok' => true] + $stand($p));
+                case 'ablegen':
+                    $n = Mappe::ablegen($k, fb_fhir(), $p, is_array($d['ids'] ?? null) ? $d['ids'] : []);
+                    $json(['ok' => true, 'abgelegt' => $n] + $stand($p));
+                case 'favorit':
+                    Scores::favorit($k->benutzer(), (int)($d['score'] ?? 0), ($d['an'] ?? false) === true);
+                    $json(['ok' => true, 'favoriten' => Scores::favoriten($k->benutzer())]);
+                case 'probe':
+                    // Editor: Beschreibung prüfen und mit den Beispielwerten rechnen, ohne etwas zu speichern.
+                    $daten = Scores::pruefen(is_array($d['daten'] ?? null) ? $d['daten'] : []);
+                    $titel = trim((string)($d['titel'] ?? '')) !== '' ? mb_substr(trim((string)$d['titel']), 0, 80) : 'Score';
+                    $json(['ok' => true, 'daten' => $daten, 'braucht' => ScoreAnsicht::braucht($daten), 'ergebnis' => Scores::rechnen($titel, $daten, $antworten, $p, null, $d['kommentar'] ?? '')]);
+                case 'score-speichern':
+                    $id = Scores::speichern((int)($d['id'] ?? 0), (string)($d['titel'] ?? ''), (string)($d['kurz'] ?? ''), ($d['aktiv'] ?? false) === true, is_array($d['daten'] ?? null) ? $d['daten'] : [], $wer);
+                    $json(['ok' => true, 'id' => $id, 'url' => $base . '/vorlagen?art=scores&ok=score']);
+                default:
+                    throw new InvalidArgumentException('Unbekannte Aktion.');
+            }
+        } catch (InvalidArgumentException $e) {
+            $json(['error' => $e->getMessage()], 422);
+        }
+    }
 
     if ($rel === '') $rel = '/';
-    if ($rel === '/' && !$r['start'] && $methode === 'GET') { header('Location: ' . $base . '/vorlagen', true, 303); exit; }
+    if ($rel === '/' && !$r['start'] && $methode === 'GET') { header('Location: ' . $base . ($r['scores'] ? '/scores' : ($r['vorlagen'] ? '/vorlagen' : '/bewertung')), true, 303); exit; }
     if (!isset(Ansicht::SEITEN[$rel])) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
     if (!$r[Ansicht::SEITEN[$rel][2]]) $k->verweigern();
 
@@ -175,7 +301,8 @@ try {
             switch ($aktion) {
                 case 'einladen':
                     $darf($r['einladen']);
-                    $weg = in_array($_POST['weg'] ?? '', ['qr', 'druck', 'pad', 'sms', 'email'], true) ? (string)$_POST['weg'] : 'qr';
+                    [$weg, $tablet] = $wegLesen(['qr', 'druck', 'pad', 'sms', 'email'], 'qr');
+                    if ($weg === 'tablet' && !Tablets::eins($tablet)) throw new InvalidArgumentException('Dieses Tablet gibt es nicht mehr.');
                     $t2 = Start::patient((string)($_POST['kontext'] ?? ''));
                     $patient = $t2 ? ['pid' => $t2['pid'], 'name' => $t2['name'], 'geburtsdatum' => $t2['geburtsdatum'], 'geschlecht' => (string)($t2['geschlecht'] ?? '')]
                         : ['pid' => '', 'name' => (string)($_POST['name'] ?? ''), 'geburtsdatum' => (string)($_POST['geburtsdatum'] ?? ''), 'geschlecht' => (string)($_POST['geschlecht'] ?? '')];
@@ -187,27 +314,63 @@ try {
                     if (Postfach::eingerichtet()) Einladungen::abgleichen($k, $praxis);       // gleich in den Briefkasten, damit der Link sofort gilt
                     $e = Einladungen::eins($neu['id']);
                     $fehler = '';
-                    $direkt = in_array($weg, ['druck', 'pad'], true);
+                    $direkt = in_array($weg, ['druck', 'pad', 'tablet'], true);
+                    $gut = match ($weg) { 'qr' => 'eingeladen', 'druck' => 'gedruckt', 'pad' => 'pad', 'tablet' => 'tablet', default => 'gesendet' };
                     try {
                         if (Postfach::eingerichtet()) {
                             // Der SMS-Code (falls verlangt) geht immer per SMS; der Link je nach Wahl.
                             Einladungen::verschicken($k, $e, in_array($weg, ['sms', 'email'], true) ? [$weg] : [], $neu['code'], $praxis);
-                            if ($direkt) $ausgeben($e, $weg);
+                            if ($direkt) $gut = $ausgeben($e, $weg, $tablet);
                         } elseif ($neu['code'] !== '' || $weg !== 'qr') {
                             $fehler = 'Die Einladung ist angelegt, aber noch nicht ' . ($direkt ? 'ausgegeben' : 'verschickt') . ': Der Briefkasten ist nicht verbunden.';
                         }
                     } catch (InvalidArgumentException | RuntimeException $x) {
-                        $fehler = 'Die Einladung ist angelegt, aber ' . ($weg === 'druck' ? 'das Drucken' : ($weg === 'pad' ? 'die Anzeige am Pad' : 'das Verschicken')) . ' scheiterte: ' . $x->getMessage();
+                        $fehler = 'Die Einladung ist angelegt, aber ' . ($weg === 'druck' ? 'das Drucken' : ($weg === 'pad' ? 'die Anzeige am Pad' : ($weg === 'tablet' ? 'das Schicken ans Tablet' : 'das Verschicken'))) . ' scheiterte: ' . $x->getMessage();
                     }
-                    fb_weiter($base . '/?reiter=verschickt&id=' . $neu['id'], $fehler === '' ? match ($weg) { 'qr' => 'eingeladen', 'druck' => 'gedruckt', 'pad' => 'pad', default => 'gesendet' } : '', $fehler);
+                    fb_weiter($base . '/?reiter=verschickt&id=' . $neu['id'], $fehler === '' ? $gut : '', $fehler);
                 case 'senden':
                     $darf($r['einladen']);
                     $e = Einladungen::eins($id);
                     if (!$e || $e['status'] !== 'offen') throw new InvalidArgumentException('Die Einladung ist nicht im Briefkasten.');
-                    $weg = in_array($_POST['weg'] ?? '', ['sms', 'email', 'druck', 'pad'], true) ? (string)$_POST['weg'] : 'sms';
-                    if (in_array($weg, ['druck', 'pad'], true)) $ausgeben($e, $weg);
+                    [$weg, $tablet] = $wegLesen(['sms', 'email', 'druck', 'pad'], 'sms');
+                    $gut = 'gesendet';
+                    if (in_array($weg, ['druck', 'pad', 'tablet'], true)) $gut = $ausgeben($e, $weg, $tablet);
                     else Einladungen::verschicken($k, $e, [$weg], '', $praxis);
-                    fb_weiter($base . '/?reiter=verschickt&id=' . $id, match ($weg) { 'druck' => 'gedruckt', 'pad' => 'pad', default => 'gesendet' });
+                    fb_weiter($base . '/?reiter=verschickt&id=' . $id, $gut);
+                case 'tablet-weg':
+                    $darf($r['einladen']);
+                    $e = Einladungen::eins($id);
+                    if ($e) { Tablets::wegnehmen($e); Einladungen::abgleichen($k, $praxis); }
+                    fb_weiter($base . '/?reiter=verschickt&id=' . $id, 'tablet-weg');
+                case 'tablet-neu':
+                    $darf($r['admin']);
+                    $tid = Tablets::anlegen($k, (string)($_POST['name'] ?? ''));
+                    Einladungen::abgleichen($k, $praxis);
+                    fb_weiter($base . '/einstellungen?tablet=' . $tid . '#tablets', 'tablet-neu');
+                case 'tablet-name':
+                    $darf($r['admin']);
+                    Tablets::umbenennen($id, (string)($_POST['name'] ?? ''));
+                    Einladungen::abgleichen($k, $praxis);
+                    fb_weiter($base . '/einstellungen?tablet=' . rawurlencode($id) . '#tablets', 'tablet-name');
+                case 'tablet-koppeln':
+                    $darf($r['admin']);
+                    Tablets::neuKoppeln($k, $id);
+                    Einladungen::abgleichen($k, $praxis);
+                    fb_weiter($base . '/einstellungen?tablet=' . rawurlencode($id) . '#tablets', 'tablet-koppeln');
+                case 'tablet-loeschen':
+                    $darf($r['admin']);
+                    Tablets::loeschen($id);
+                    Einladungen::abgleichen($k, $praxis);
+                    fb_weiter($base . '/einstellungen#tablets', 'tablet-geloescht');
+                case 'bewertung-speichern':
+                    $darf($r['vorlagen'] || $r['admin']);
+                    Bewertung::speichern($_POST);
+                    Einladungen::abgleichen($k, $praxis);
+                    fb_weiter($base . '/bewertung?ansicht=fragen', 'bewertung');
+                case 'bewertung-loeschen':
+                    $darf($r['loeschen']);
+                    Bewertung::loeschen((int)($_POST['nr'] ?? 0));
+                    fb_weiter($base . '/bewertung' . (isset(Bewertung::ZEITEN[$_POST['zeit'] ?? '']) ? '?zeit=' . $_POST['zeit'] : ''), 'bewertung-weg');
                 case 'zurueckziehen':
                     $darf($r['einladen']);
                     Einladungen::zurueckziehen($id);
@@ -325,6 +488,18 @@ try {
                     $bid = (int)($_POST['id'] ?? 0);
                     Boegen::spracheLoeschen($bid, (string)($_POST['sprache'] ?? ''), $wer);
                     fb_weiter($base . '/vorlagen?id=' . $bid, 'sprache-weg');
+                case 'score-aktiv':
+                    $darf($r['vorlagen']);
+                    Scores::einschalten((int)($_POST['id'] ?? 0), ($_POST['an'] ?? '') === '1');
+                    fb_weiter($base . '/vorlagen?art=scores', ($_POST['an'] ?? '') === '1' ? 'score-an' : 'score-aus');
+                case 'score-loeschen':
+                    $darf($r['vorlagen']);
+                    Scores::loeschen((int)($_POST['id'] ?? 0));
+                    fb_weiter($base . '/vorlagen?art=scores', 'score-weg');
+                case 'score-einstellungen':
+                    $darf($r['admin']);
+                    Scores::einstellungenSpeichern($_POST);
+                    fb_weiter($base . '/einstellungen#scores', 'einst');
                 case 'bogen-loeschen':
                     $darf($r['vorlagen']);
                     Boegen::loeschen((int)($_POST['id'] ?? 0));
@@ -362,8 +537,10 @@ try {
     if ($rel === '/') Einladungen::aufraeumen();
     $inhalt = match ($rel) {
         '/' => Ansicht::start($k, $meldung, $_GET),
-        '/vorlagen' => Ansicht::vorlagen($meldung, $_GET),
-        '/einstellungen' => Ansicht::einstellungen($meldung),
+        '/scores' => ScoreAnsicht::seite($k, $meldung, $_GET),
+        '/vorlagen' => ($_GET['art'] ?? '') === 'scores' ? ScoreAnsicht::vorlagen($meldung, $_GET) : Ansicht::vorlagen($meldung, $_GET),
+        '/bewertung' => BewertungAnsicht::seite($k, $meldung, $_GET),
+        '/einstellungen' => Ansicht::einstellungen($k, $meldung, $_GET),
     };
     echo $k->rahmen('Fragebogen', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);
 } catch (Throwable $e) {
