@@ -33,19 +33,20 @@ final class View {
         ['Benutzer anlegen', '/verwaltung/benutzer/neu', 'Benutzer und Gruppen', 'mitarbeiter konto neu'],
         ['Gruppe hinzufügen', '/verwaltung/gruppen?neu=1', 'Benutzer und Gruppen', 'rolle rechte mfa arzt'],
         ['Virtuelle Drucker', '/verwaltung/drucker?bereich=virtuell', 'Drucker', 'vkasse vtermine vfax ipp'],
-        ['Wofür welcher Drucker? Papierbreite Bondrucker', '/verwaltung/drucker?bereich=zuordnung', 'Drucker', 'zuordnung bon beleg papier 58 80'],
+        ['Wofür welcher Drucker? Papierbreite Bondrucker', '/verwaltung/drucker?bereich=zuordnung', 'Drucker', 'zuordnung bon beleg papier 58 80 rolle'],
+        ['Etikettendrucker (Größe der Etiketten)', '/verwaltung/drucker?bereich=zuordnung', 'Drucker', 'etikett etiketten label aufkleber zebra größe dpi'],
         ['Druckaufträge', '/verwaltung/drucker?bereich=auftraege', 'Drucker', 'warteschlange abbrechen'],
         ['Kontodaten, IBAN', '/verwaltung/praxis?bereich=konto', 'Praxisdaten', 'bank überweisung bic kontoinhaber'],
         ['Steuernummer, Kleinunternehmer', '/verwaltung/praxis?bereich=steuer', 'Praxisdaten', 'ust umsatzsteuer'],
         ['Name und Anschrift der Praxis', '/verwaltung/praxis', 'Praxisdaten', 'adresse praxisname'],
-        ['Arbeitsplatz einrichten (Paket, Agent)', '/hilfe/arbeitsplatz?einrichten=1', 'Arbeitsplätze', 'starter setup zertifikat windows pc'],
+        ['Arbeitsplatz einrichten (Paket, Agent)', '/hilfe/arbeitsplatz?einrichten=1', 'Arbeitsplätze', 'starter setup zertifikat windows mac pc rechner agent installieren drucker einrichten'],
         ['Servername', '/verwaltung/server', 'Server', 'name adresse dns router'],
         ['Server-Zustand (Prozessor, Speicher, Festplatte)', '/verwaltung/server?bereich=zustand', 'Server', 'auslastung platte ram'],
         ['Neu starten (Dienste, Server)', '/verwaltung/server?bereich=neustart', 'Server', 'neustart reboot'],
         ['T2med: FHIR-Verbindung, Schlüssel', '/verwaltung/t2med', 'T2med', 'api key schlüssel fhir'],
         ['T2med: GDT, Akte öffnen', '/verwaltung/t2med?reiter=gdt', 'T2med', 'gdt akte'],
         ['T2med: Funktionsleiste, Aufrufadressen', '/verwaltung/t2med?reiter=funktionsleiste', 'T2med', 'aufruf knopf adresse'],
-        ['E-Mail-Versand (SMTP, Gmail)', '/verwaltung/verbindungen?v=mail', 'Verbindungen', 'mail smtp gmail absender'],
+        ['E-Mail-Versand (SMTP, Gmail)', '/verwaltung/verbindungen?v=mail', 'Verbindungen', 'mail email smtp gmail absender postfach versand'],
         ['SMS (seven.io)', '/verwaltung/verbindungen?v=sms', 'Verbindungen', 'sms guthaben'],
         ['Letterxpress (Briefversand)', '/verwaltung/verbindungen?v=letterxpress', 'Verbindungen', 'post brief'],
         ['Übersetzung (DeepL)', '/verwaltung/verbindungen?v=uebersetzung', 'Verbindungen', 'deepl sprache'],
@@ -53,17 +54,34 @@ final class View {
         ['Google-Unternehmensprofil', '/verwaltung/verbindungen?v=google', 'Verbindungen', 'google maps öffnungszeiten'],
         ['Dienst hinzufügen (Anmeldung über Praxisherz)', '/verwaltung/sso?neu=1', 'Dienste', 'oidc sso openid'],
         ['Sicherung: Protokoll', '/verwaltung/sicherung?ansicht=protokoll', 'Sicherung', 'backup protokoll'],
-        ['Sicherung: Zeitplan, Wiederherstellen, Schlüsselblatt', '/verwaltung/sicherung', 'Sicherung', 'backup restic wiederherstellung export einstellungen'],
-        ['Updates: Kanal (Beta/Stabil), Signaturprüfung', '/verwaltung/updates', 'Updates', 'beta stabil version'],
+        ['Sicherung: Zeitplan, Wiederherstellen, Schlüsselblatt', '/verwaltung/sicherung', 'Sicherung', 'backup restic wiederherstellung export einstellungen datensicherung nas uhrzeit aufbewahrung benachrichtigung'],
+        ['Updates: Kanal (Beta/Stabil), Signaturprüfung', '/verwaltung/updates', 'Updates', 'beta stabil version aktualisieren aktualisierung vorabversion'],
+        ['Lizenz und Abo', '/verwaltung/lizenz', 'Updates', 'lizenz lizenzschlüssel schlüssel abo abonnement preis kosten arztstellen pause kündigen bezahlen rechnung test'],
         ['Updates: Protokoll', '/verwaltung/updates?ansicht=protokoll', 'Updates', 'protokoll'],
         ['Module: Protokoll', '/verwaltung/module?ansicht=protokoll', 'Module', 'protokoll installieren'],
-        ['Firewall', '/verwaltung/sicherheit', 'Sicherheit', 'netze ports 631'],
-        ['Zugang, Abmeldezeiten', '/verwaltung/sicherheit?bereich=zugang', 'Sicherheit', 'sitzung abmelden zeit'],
-        ['Mitarbeiterkarten (Anmeldung mit Karte)', '/verwaltung/sicherheit?bereich=karte', 'Sicherheit', 'karte rfid nfc chip kartenleser anmelden sperren desfire'],
+        ['Firewall', '/verwaltung/sicherheit', 'Sicherheit', 'netze netzwerk ports port 631 freigeben zugriff'],
+        ['Zugang, Abmeldezeiten', '/verwaltung/sicherheit?bereich=zugang', 'Sicherheit', 'sitzung abmelden zeit automatisch abmeldung dauer untätig inaktiv timeout gemerkte geräte'],
+        ['Benutzer wechseln: Personen auf der Anmeldeseite', '/verwaltung/sicherheit?bereich=zugang', 'Sicherheit', 'wechseln kacheln wer arbeitet jetzt anmeldeseite namen merken personen'],
+        ['Mitarbeiterkarten (Anmeldung mit Karte)', '/verwaltung/sicherheit?bereich=karte', 'Sicherheit', 'karte rfid nfc chip kartenleser leser anmelden anlernen desfire ausweis'],
+        ['Sichtschutz: Bildschirm verdecken, wenn die Karte abgenommen wird', '/verwaltung/sicherheit?bereich=karte', 'Sicherheit', 'sichtschutz blickschutz bildschirm verdecken abdecken schwarz dunkel uhrzeit praxisfarbe datenschutz'],
+        ['Rechner sperren beim Abnehmen der Karte (Verzögerung)', '/verwaltung/sicherheit?bereich=karte', 'Sicherheit', 'sperren pc sperre windows verzögerung minuten sekunden bildschirmsperre'],
+        ['Passwort zusätzlich zur Karte', '/verwaltung/sicherheit?bereich=karte', 'Sicherheit', 'karte passwort zweiter faktor'],
         ['Einrichtungsassistent', '/verwaltung/assistent', 'Einrichtung', 'assistent erste schritte einrichten wizard anfang'],
         ['Diagnose-Paket', '/verwaltung/sicherheit?bereich=diagnose', 'Sicherheit', 'diagnose fehler hilfe support stoerung protokoll'],
         ['Passwortregeln', '/verwaltung/sicherheit?bereich=passwoerter', 'Sicherheit', 'passwort mindestlänge stärke'],
         ['Protokoll (Anmeldungen und Änderungen)', '/verwaltung/sicherheit?bereich=protokoll', 'Sicherheit', 'audit log'],
+    ];
+
+    /** Suche der Seitenleiste: Einstellungen des eigenen Kontos (für alle Konten). Sprungziele #k-… sind die Ausklappzeilen von „Mein Konto“. */
+    private const SUCHE_KONTO = [
+        ['Ton bei Neuem (ein/aus)', '/konto#hinweise', 'Mein Konto', 'ton töne klang signal geräusch laut leise stumm piepen benachrichtigung hinweis hinweise fax anruf'],
+        ['Passwort ändern', '/konto#k-passwort', 'Mein Konto', 'kennwort passwort neu'],
+        ['E-Mail-Adresse', '/konto#k-email', 'Mein Konto', 'mail email adresse bestätigen passwort vergessen'],
+        ['Authenticator-App (zweiter Faktor)', '/konto#k-otp', 'Mein Konto', 'authenticator totp code zwei faktor 2fa wiederherstellungscodes'],
+        ['Passkeys (Anmelden ohne Passwort)', '/konto#k-passkeys', 'Mein Konto', 'passkey fingerabdruck gesicht pin schlüssel'],
+        ['Gemerkte Geräte', '/konto#k-geraete', 'Mein Konto', 'gerät angemeldet bleiben abmelden überall'],
+        ['Mein Arbeitsplatz (dieser PC)', '/konto#arbeitsplatz', 'Mein Konto', 'arbeitsplatz pc rechner akte öffnen telefon'],
+        ['Name und Bild', '/konto', 'Mein Konto', 'anzeigename avatar profil name ändern'],
     ];
 
     /**
@@ -71,26 +89,37 @@ final class View {
      * 'vorgaenge' => [Bezeichnung, Unterpfad mit %s für den Suchtext]. Die Basis kennt keine Patientendaten: Vorgänge sucht das Modul selbst.
      */
     private const SUCHE_MODULE = [
-        'kasse' => ['seiten' => [['Vorgänge (Tag, Woche, Monat)', 'vorgaenge', 'zahlungen storno export excel'], ['IGeL und Leistungen', 'igel', 'leistung katalog goä preis'], ['Einstellungen', 'einstellungen', 'sumup kartenleser beleg bondrucker rechnungsnummer']],
+        'kasse' => ['seiten' => [['Vorgänge (Tag, Woche, Monat)', 'vorgaenge', 'zahlungen storno export excel'], ['IGeL und Leistungen', 'igel', 'leistung katalog goä preis'], ['Einstellungen', 'einstellungen', 'sumup kartenleser beleg bondrucker rechnungsnummer'],
+            ['Kartenzahlung (SumUp)', 'einstellungen#s-sumup', 'sumup kartenleser kartengerät terminal ec karte zahlung'], ['Beleg und Bondrucker', 'einstellungen#s-printing', 'bon beleg quittung drucken logo papier'],
+            ['Buchhaltung (DATEV, Lexware Office)', 'einstellungen#s-buchhaltung', 'datev lexware export steuerberater buchungen'], ['Rechnungseingang und Rechnungsvorlagen', 'einstellungen#s-invoice_inbox', 'rechnung eingang vkasse erkennen vorlage t2med'],
+            ['Steuer und Rechnungsnummern', 'einstellungen#s-tax', 'steuer umsatzsteuer nummernkreis rechnungsnummer'], ['Briefversand (Per Post)', 'einstellungen#s-letterxpress', 'letterxpress post brief'], ['E-Mail-Beleg', 'einstellungen#s-mail', 'mail beleg schicken']],
             'vorgaenge' => ['Rechnungen in der Kasse', '?suche=%s']],
-        'signatur' => ['seiten' => [['Vorgänge', 'vorgaenge', 'unterschrift dokument archiv'], ['Editor (Vorlagen)', 'editor', 'vorlage baustein platzhalter'], ['Einstellungen', 'einstellungen', 'pad signotec einwilligung']],
+        'signatur' => ['seiten' => [['Vorgänge', 'vorgaenge', 'unterschrift dokument archiv'], ['Editor (Vorlagen)', 'editor', 'vorlage baustein platzhalter'], ['Einstellungen', 'einstellungen', 'pad signotec einwilligung'], ['Pads (Unterschriftenpads)', 'einstellungen#pads', 'pad signotec delta adresse suchen hinzufügen'], ['Pad-Software hochladen', 'einstellungen#pad', 'signotec bibliothek zip'],
+            ['Gültigkeit von Einwilligungen', 'einstellungen#einwilligungen', 'einwilligung monate ablauf gültig']],
             'vorgaenge' => ['Vorgänge der Signatur', 'vorgaenge?suche=%s']],
-        'fax' => ['seiten' => [['Faxeingang', 'eingang', 'empfangen'], ['Sendeprotokoll', 'protokoll', 'gesendet bericht'], ['Fehlerberichte', 'fehler', 'fehlgeschlagen'], ['Telefonbuch', 'telefonbuch', 'kontakt nummer favorit'], ['Einstellungen', 'einstellungen', 'texterkennung aufbewahrung export']],
+        'fax' => ['seiten' => [['Faxeingang', 'eingang', 'empfangen'], ['Sendeprotokoll', 'protokoll', 'gesendet bericht'], ['Fehlerberichte', 'fehler', 'fehlgeschlagen'], ['Telefonbuch', 'telefonbuch', 'kontakt nummer favorit'], ['Einstellungen', 'einstellungen', 'texterkennung ocr drehen aufbewahrung export netzwerkordner e-mail benachrichtigung faxeingang kennung absender'], ['Fax senden', '', 'senden verschicken dokument hochladen'], ['Papierkorb', 'eingang?papierkorb=1', 'gelöscht wiederherstellen']],
             'vorgaenge' => ['Faxeingang (Absender und Text)', 'eingang?suche=%s']],
         'telefon' => ['seiten' => [['Anliegen', '?bereich=neu', 'vorgänge rückruf rezept termin rücksprache arzt'], ['Anrufe', 'anrufe', 'wählen live'], ['Zustand der Anlage', 'anlage', 'leitungen angemeldet'],
             ['Rufgruppen', 'rufgruppen', 'warteschlange'], ['Sprachablauf', 'sprachmenue', 'sprachmenü ansage wartemusik begrüßung tasten zeiten'], ['Statistik', 'statistik', 'auswertung'], ['Einstellungen', 'einstellungen', 'einstellungen leitung nebenstelle telefon sip rufnummern netz'],
+                ['Rufnummern', 'einstellungen?b=rufnummern', 'nummer durchwahl faxnummer zweck'], ['Leitungen (Anbieter)', 'einstellungen?b=leitungen', 'sip anbieter provider zugangsdaten registrierung'], ['Kanäle und Warteschlange', 'einstellungen?b=kanaele', 'gleichzeitig gespräche warten'],
+                ['Netz', 'einstellungen?b=netz', 'ports rtp nat adresse'], ['Telefone (Nebenstellen)', 'einstellungen?b=telefone', 'nebenstelle apparat passwort mac'], ['Einrichtung der Telefone', 'einstellungen?b=einrichtung', 'provisionierung automatisch'],
+                ['Sprachmenü und Stimme', 'einstellungen?b=sprachmenue', 'stimme sprachausgabe piper google kokoro ansagen erzeugen'], ['Aufnahme und Texterkennung', 'einstellungen?b=aufnahme', 'whisper aufnahme mitschnitt tonaufnahme transkript'],
+                ['Patienten aus T2med (Telefonverzeichnis)', 'einstellungen?b=verzeichnis', 'anrufername verzeichnis laden'], ['Wartemusik', 'sprachmenue?b=wartemusik', 'musik warteschleife melodie mp3'], ['Mein Telefon', 'anrufe', 'eigenes telefon platz wählen hot desking'],
                 ['Antworttexte', 'antworttexte', 'sms antwort vorlage platzhalter akteneintrag kürzel']],
             'vorgaenge' => ['Telefon-Anliegen', '?suche=%s']],
         'qm' => ['seiten' => [['Handbuch', 'handbuch', 'dokument ordner qep'], ['Neues Dokument', 'neu', 'anlegen'], ['Import', 'import', 'word docx']],
             'vorgaenge' => ['QM-Handbuch (Volltext)', 'handbuch?text=1&q=%s']],
-        'homepage' => ['seiten' => [['Öffnungszeiten-Karte', 'oeffnungszeiten', 'karte'], ['Einrichtung', 'einrichtung', 'wordpress plugin schlüssel']]],
-        'terminzettel' => ['seiten' => []],
-        'fragebogen' => ['seiten' => [['Archiv', '?reiter=archiv', 'archivierte fragebögen'], ['Vorlagen', 'vorlagen', 'fragebogen anamnese aufnahmebogen datenschutz cat'], ['Einstellungen', 'einstellungen', 'briefkasten sms-code gültigkeit aufbewahrung']]],
+        'homepage' => ['seiten' => [['Öffnungszeiten-Karte', 'oeffnungszeiten', 'karte'], ['Einrichtung', 'einrichtung', 'wordpress plugin schlüssel adresse übertragung'], ['Online-Anfrage (Rezept, Überweisung)', 'einrichtung#anfrage', 'anfrage formular rezept überweisung spamschutz']]],
+        'terminzettel' => ['seiten' => [['Kopf, Logo und Absage-Hinweis', '#kopf', 'logo kopfzeile praxisname qr absage text'], ['Drucker', '#drucker', 'bondrucker vtermine papier']]],
+        'fragebogen' => ['seiten' => [['Archiv', '?reiter=archiv', 'archivierte fragebögen'], ['Vorlagen', 'vorlagen', 'fragebogen anamnese aufnahmebogen datenschutz cat'], ['Einstellungen', 'einstellungen', 'briefkasten sms-code gültigkeit aufbewahrung automatisch ablegen übersetzung'], ['Briefkasten (Adresse, Schlüssel)', 'einstellungen#briefkasten', 'briefkasten subdomain abgleich']]],
         'personal' => ['seiten' => [['Team', 'team', 'personalakte mitarbeiter akte vertrag gehalt'], ['Zeiten des Teams', 'team?ansicht=zeiten', 'zeiterfassung arbeitszeit stempeln anwesend überstunden pause lohnbüro tabelle korrektur freigabe freigeben nachtrag'],
             ['Urlaub', 'urlaub', 'urlaubsantrag urlaubsplan urlaubsplaner abwesenheit krank fortbildung berufsschule resturlaub genehmigen'], ['Dienstplan', 'dienstplan', 'dienste schicht frühdienst spätdienst wochenplan musterwoche einteilung besetzung arbeitsplatz'], ['Diensttausch', 'dienstplan?ansicht=tausch', 'tauschen tauschwunsch dienst abgeben übernehmen'],
             ['Stundenkonto', 'urlaub?ansicht=konto', 'überstunden plusstunden minusstunden saldo ausgleich'],
             ['Stempel-Terminal', 'terminal', 'chip rfid lesegerät stempeluhr zeiterfassung'], ['Fristen', 'team?ansicht=fristen', 'probezeit befristung fortbildung auffrischung näpa verah unterweisung'],
-            ['Gehalt und Kosten', 'team?ansicht=gehalt', 'tarif stundenlohn sonderzahlung weihnachtsgeld personalkosten'], ['Einstellungen', 'einstellungen', 'tarif gehaltstabelle fortbildungsarten erinnerung zeiterfassung umkleidezeit']]],
+            ['Gehalt und Kosten', 'team?ansicht=gehalt', 'tarif stundenlohn sonderzahlung weihnachtsgeld personalkosten'], ['Einstellungen', 'einstellungen', 'tarif gehaltstabelle fortbildungsarten erinnerung zeiterfassung umkleidezeit'],
+            ['Einstellungen: Zeiterfassung', 'einstellungen#zeit', 'umkleidezeit nachfrage anmelden abmelden stempeln korrektur freigabe regel selbst korrigieren chip'], ['Einstellungen: Urlaub und Stundenkonto', 'einstellungen#urlaub', 'verfall resturlaub übertrag mindestbesetzung antrag e-mail stundenkonto beginn'],
+            ['Einstellungen: Schichten und Musterwochen', 'einstellungen#dienstplan', 'schicht schichten frühdienst spätdienst musterwoche vorlage'], ['Einstellungen: Tarif und Gehaltstabelle', 'einstellungen#tarif', 'tarifvertrag tätigkeitsgruppe stufe'],
+            ['Einstellungen: Erinnerungen per E-Mail', 'einstellungen#erinnerungen', 'frist erinnerung mail'], ['Meine Zeit (Stempeluhr)', '', 'kommen gehen pause stempeln arbeitszeit nachtragen korrigieren']]],
         'tasks' => ['seiten' => [['Team', 'team', 'aufgaben kollegen tafel tasks'], ['Geräte', 'geraete', 'wartung prüfung fällig'], ['Bestellung', 'bestellung', 'bestellen bestellliste nachbestellen lieferant artikel leer gruppe ssb sprechstundenbedarf'], ['Vorrat', 'vorrat', 'notfallkoffer medikamente medikamentenvorrat ablaufdatum verfall abgelaufen lagerort ssb'], ['Verlauf', 'verlauf', 'erledigt'], ['Listen', 'listen', 'vorlage checkliste']]],
     ];
 
@@ -98,6 +127,7 @@ final class View {
     private static function suchIndex(array $nav): string {
         $seiten = $einst = $vorg = [];
         $seiten[] = ['Mein Konto', '/konto', '', 'passwort e-mail authenticator passkey abmelden'];
+        foreach (self::SUCHE_KONTO as $e) $einst[] = $e;
         foreach ((array)($nav['apps'] ?? []) as $href => $name) {
             $id = (string)(((array)($nav['appmeta'][$href] ?? []))['id'] ?? '');
             $seiten[] = [(string)$name, (string)$href, 'Anwendung', ''];
@@ -282,7 +312,7 @@ final class View {
         $brand = '<a class="brand" href="/" title="Start"><span class="mark" aria-hidden="true"><svg class="mark-herz" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 57C10 41 5 29 5 20 5 12 11 6 19 6c5 0 10 3 13 8 3-5 8-8 13-8 8 0 14 6 14 14 0 9-5 21-27 37z" fill="#fff"/><path d="M13 31h11l4-8 7 16 4-8h12" fill="none" stroke="#12695d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>' . (!empty($nav['offenLogo']) ? '<span class="logo-dot" title="Die Einrichtung ist noch nicht abgeschlossen"></span>' : '') . '</span><span><strong>Praxisherz</strong>'
             . '<span class="sub">' . self::h($practice !== '' ? $practice : 'Praxis') . '</span></span></a>';
         $head = '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=79"><script src="/assets/core.js?v=27" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
+            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=79"><script src="/assets/core.js?v=28" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
             . (self::$starterMap ? ' data-starter-map="' . self::h((string)json_encode(self::$starterMap)) . '"' : '') . (!empty($nav['sitzung']) ? ' data-sitzung="' . (int)$nav['sitzung'] . '"' : '') . (!empty($nav['karte']) ? ' data-karte="1"' : '') . (!empty($nav['ton']) ? ' data-ton="1"' : '') . ($extra['body'] ?? '') . '>';
         if (!$nav) {
             return $head . '<div class="solo">' . $brand . '<main><h1>' . self::h($title) . '</h1>' . self::cards($body) . '</main></div></body></html>';

@@ -1775,7 +1775,8 @@ final class Web {
             . '<input id="k-name" name="display" value="' . V::h((string)$user['display']) . '" maxlength="80" placeholder="' . V::h((string)$user['login']) . '" autocomplete="name"><button class="secondary">Speichern</button></form></details>'
             . '<div class="muted small">Benutzername ' . V::h($user['login']) . ($mail !== '' ? ' · ' . V::h($mail) : '') . '</div>'
             . ($chips !== '' ? '<div class="rollen-zeile">' . $chips . '</div>' : '<div class="muted small">Keine Gruppe zugewiesen</div>') . '</div></div></section>';
-        $fold = static fn(string $title, string $tag, string $inner, bool $open = false): string => '<details class="fold"' . ($open ? ' open' : '') . '><summary><h2>' . $title . '</h2>' . $tag . '</summary><div class="fold-body">' . $inner . '</div></details>';
+        $anker = ['E-Mail-Adresse' => 'k-email', 'Passwort ändern' => 'k-passwort', 'Authenticator-App' => 'k-otp', 'Passkeys' => 'k-passkeys', 'Gemerkte Geräte' => 'k-geraete'];
+        $fold = static fn(string $title, string $tag, string $inner, bool $open = false): string => '<details class="fold"' . (isset($anker[$title]) ? ' id="' . $anker[$title] . '"' : '') . ($open ? ' open' : '') . '><summary><h2>' . $title . '</h2>' . $tag . '</summary><div class="fold-body">' . $inner . '</div></details>';
         $ok = static fn(bool $good, string $yes, string $no): string => '<span class="tag ' . ($good ? 'ok' : 'warn') . ' fold-status">' . V::h($good ? $yes : $no) . '</span>';
         $folds = $fold('E-Mail-Adresse', $ok($mail !== '', 'bestätigt', $pending !== '' ? 'wartet auf Bestätigung' : 'nicht hinterlegt'),
             '<p class="muted">Mit einer bestätigten Adresse können Sie sich auf der Anmeldeseite selbst einen Link zum Neusetzen des Passworts schicken lassen'
