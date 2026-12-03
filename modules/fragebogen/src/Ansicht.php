@@ -308,6 +308,9 @@ final class Ansicht {
 
     /** Knopf je Tablet („Ans Tablet Wartezimmer“); $hier = Felder eines eigenen Formulars (bestehende Einladung) oder null (im Formular „einladen“). */
     private static function tabletKnoepfe(?array $hier): string {
+        // Noch kein Tablet: Admins bekommen ein kleines Plus, das zur Karte „Tablets“ der Einstellungen führt (dort wird es angelegt und gekoppelt).
+        if (!self::$tablets) return self::$r['admin'] ? '<a class="button secondary mit-icon fb-tablet-plus" href="' . fb_h(self::u('/einstellungen')) . '#tablets" title="Tablet (z. B. iPad im Wartezimmer) hinzufügen: '
+            . 'öffnet die Einstellungen an der passenden Stelle">' . self::ico('plus') . 'Tablet</a>' : '';
         $o = '';
         foreach (self::$tablets as $t) {
             $knopf = '<button class="secondary mit-icon" name="weg" value="tablet:' . fb_h($t['id']) . '" title="' . (Tablets::verbunden($t) ? 'Der Fragebogen erscheint sofort auf dem Tablet'
