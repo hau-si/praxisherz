@@ -141,11 +141,14 @@ final class Aufgaben {
 
     // ---- Arbeitsplatz heute: eigene Wahl vor Wochenplan -------------------------------------------------------------
 
-    /** @return array{platz:int,quelle:string} platz 0 = keiner; quelle: wahl | plan | '' */
+    /** @return array{platz:int,quelle:string} platz 0 = keiner; quelle: wahl | dienst (Dienstplan des Moduls Personal) | plan | '' */
     public static function platzVon(string $login, ?string $tag = null): array {
         $tag ??= date('Y-m-d');
         $w = self::eins('SELECT w.platz FROM wahl w JOIN plaetze p ON p.id = w.platz AND p.aktiv = 1 WHERE w.login = ? AND w.datum = ?', [$login, $tag]);
         if ($w) return ['platz' => (int)$w['platz'], 'quelle' => 'wahl'];
+        // Dienstplan des Moduls Personal (veröffentlichte Dienste mit Arbeitsplatz) geht vor dem Wochenplan.
+        $d = Dienstplan::platz($login, $tag);
+        if ($d > 0 && self::eins('SELECT id FROM plaetze WHERE id = ? AND aktiv = 1', [$d])) return ['platz' => $d, 'quelle' => 'dienst'];
         $p = self::eins('SELECT pl.platz FROM plan pl JOIN plaetze p ON p.id = pl.platz AND p.aktiv = 1 WHERE pl.login = ? AND pl.wochentag = ?', [$login, (int)date('N', (int)strtotime($tag))]);
         return $p ? ['platz' => (int)$p['platz'], 'quelle' => 'plan'] : ['platz' => 0, 'quelle' => ''];
     }

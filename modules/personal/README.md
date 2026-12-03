@@ -27,6 +27,10 @@ Version 0.1.0-beta.1 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Bas
 - **Urlaub:** Monatsplan des Teams, „Mein Jahr“, Antrag und Genehmigung (auch halbe Tage), Krank, Fortbildung, Berufsschule und Überstunden-Ausgleich, Urlaubskonto je Jahr mit Rest und Verfall,
   Mindestbesetzung. Feiertage und Schließtage kommen aus Praxis → Öffnungszeiten.
 - **Stundenkonto:** gestempelte Zeit gegen das Soll aus dem Vertrag, je Monat mit laufendem Stand; Startwert, Auszahlung und Korrektur als Buchung mit Grund.
+- **Dienstplan:** Woche nach Personen oder nach Arbeitsplätzen, Schichten und freie Uhrzeiten, Entwurf und Veröffentlichen, Vorwoche kopieren, mehrere Musterwochen
+  (z. B. „Normal“ und „Unterbesetzt“), Tauschwunsch mit Bestätigung. Feste Stunden je Wochentag im Vertrag; das Wochensoll bleibt beim Tauschen gleich.
+  Der eingetragene Arbeitsplatz gilt im Modul Aufgaben als Arbeitsplatz des Tages.
+- **Korrekturen mit Freigabe:** Eigene Zeiten korrigiert man per Antrag; die Praxisleitung gibt frei oder lehnt ab. Bis wann es ohne Freigabe geht, ist einstellbar.
 
 ## Was man braucht
 
@@ -44,6 +48,10 @@ Version 0.1.0-beta.1 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Bas
    bei jedem Namen den Rest aus dem Vorjahr eintragen. Unter Einstellungen → „Urlaub und Stundenkonto“ Verfallstag, Mindestbesetzung und – wenn gewünscht – den Stichtag des Stundenkontos setzen
    und vorhandene Plus- oder Minusstunden je Person als Buchung „Startwert“ eintragen.
 
+8. Für den Dienstplan: im Vertragsstand die festen Stunden je Wochentag eintragen; unter Einstellungen → Dienstplan die Schichten anlegen; das Recht für den Dienstplan vergeben.
+   Arbeitsplätze kommen aus dem Modul Aufgaben (sie erscheinen, sobald dort einmal eine Seite geöffnet wurde).
+9. Unter Einstellungen → Zeiterfassung wählen, bis wann eine eigene Korrektur ohne Freigabe gilt (Vorgabe: nie).
+
 ## Rechte
 
 Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
@@ -53,11 +61,12 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 - **Verträge, Gehalt, Tarif und Kosten sehen und ändern** (`gehalt`)
 - **Mitarbeitergespräche lesen und eintragen** (`gespraeche`)
 - **Fortbildungen, Unterweisungen und Nachweise aller eintragen** (`fortbildungen`)
-- **Arbeitszeiten aller sehen, korrigieren und auswerten** (`zeiten`)
+- **Arbeitszeiten aller sehen, korrigieren, Korrekturen freigeben** (`zeiten`)
 - **Urlaub genehmigen, Abwesenheiten und Stundenkonten führen** (`urlaub`)
+- **Dienstplan schreiben, veröffentlichen und Tausch bestätigen** (`dienstplan`)
 - **Stempel-Terminal bedienen** (`terminal`, für das Konto am Rechner mit dem Chip-Leser)
 
 ## Stand
 
-Stufe 3 von 4 (Akte und Gehalt, Zeiterfassung, Urlaub mit Stundenkonto). Geplant: Dienstplan mit den Arbeitsplätzen aus dem Modul Aufgaben.
+Alle vier Stufen sind gebaut (Akte und Gehalt, Zeiterfassung, Urlaub mit Stundenkonto, Dienstplan). Nicht auf echter Hardware und nicht arbeitsrechtlich geprüft.
 Nicht auf der VM geprüft, der Chip-Leser nicht mit einem echten Gerät. Die Regeln der Zeiterfassung, des Urlaubs und des Stundenkontos sind nicht rechtlich geprüft. Die Tarifzahlen sind nicht am Vertragstext geprüft; der Rechner ersetzt nicht die Abrechnung des Lohnbüros.

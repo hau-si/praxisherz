@@ -14,7 +14,7 @@ final class UrlaubAnsicht {
     private static function darf(): bool { return Ansicht::$r['urlaub']; }
 
     /** Was andere von einer Abwesenheit sehen: Urlaub ja, alles andere nur „abwesend“ (außer mit dem Recht „urlaub“ oder bei der eigenen). */
-    private static function sicht(array $a, bool $eigen): array {
+    public static function sicht(array $a, bool $eigen): array {
         $offen = self::darf() || $eigen || $a['art'] === 'urlaub';
         $klasse = $a['status'] === 'beantragt' ? 'a' : ($offen ? self::KLASSE[$a['art']] : 'x');
         $text = ($offen ? Urlaub::ARTEN[$a['art']] : 'abwesend') . ($a['status'] === 'beantragt' ? ' (beantragt)' : '') . ($a['halb'] !== '' ? ', ' . ($a['halb'] === 'vm' ? 'vormittags' : 'nachmittags') : '');

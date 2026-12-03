@@ -1,5 +1,30 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.5
+
+Stufe 4 von 4: **Dienstplan**. Dazu: Korrekturen eigener Zeiten brauchen jetzt eine Freigabe.
+
+- **Seite „Dienstplan“** für alle: die Woche nach Personen (Dienste mit Uhrzeit und Arbeitsplatz, Urlaub und andere Abwesenheiten, Stunden laut Plan neben dem Soll, Besetzung je Tag
+  mit fehlenden Arbeitsplätzen) und umschaltbar nach Arbeitsplätzen. Mitarbeiter sehen nur veröffentlichte Wochen, oben ihre eigenen nächsten Dienste.
+- **Dienste eintragen** (neues Recht „Dienstplan schreiben, veröffentlichen und Tausch bestätigen“): je Person und Tag bis zu drei Dienste, als Schicht (Vorlage mit Uhrzeit und Pause)
+  oder mit freier Uhrzeit, mit Arbeitsplatz. Nicht an Tagen mit genehmigter ganztägiger Abwesenheit; wird später Urlaub genehmigt, entfallen die Dienste dieser Tage.
+- **Entwurf und Veröffentlichen:** Eine Woche ist ein Entwurf, bis Sie sie veröffentlichen. Danach sehen die Mitarbeiter sie; neue und geänderte Wochen stehen als Hinweis auf der Startseite.
+- **Vorwoche kopieren und Musterwochen:** Mehrere Musterwochen mit Namen (z. B. „Normal“ und „Unterbesetzt“ für eine Person weniger) aus einer Woche speichern, beim Anwenden auswählen,
+  unter Einstellungen → Dienstplan löschen. Beides füllt nur freie Tage ab heute und lässt Feiertage und Abwesenheiten aus.
+- **Tauschwunsch:** Eigene Dienste zum Tausch anbieten (an alle oder eine Person), eine Kollegin übernimmt, die Praxisleitung bestätigt. Erst dann wechselt der Dienst.
+- **Feste Stunden je Wochentag** im Vertragsstand (z. B. Mo 8, Di 6; die Summe muss die Wochenstunden ergeben). Daraus kommen Arbeitstage, Soll je Tag, Urlaubstage und Stundenkonto.
+  Das Soll richtet sich immer nach dem Vertrag, nie nach dem Plan: Ein getauschter Dienst ändert das Wochensoll nicht.
+- **Arbeitsplätze aus dem Modul Aufgaben** (ab Aufgaben 0.1.0-beta.21, neuer Austauschordner): Der im veröffentlichten Dienstplan eingetragene Platz gilt dort als Arbeitsplatz des Tages.
+  Ohne das Modul Aufgaben gibt es Dienste ohne Arbeitsplatz.
+- **Korrektur eigener Zeiten nur mit Freigabe:** Wer das Recht „Arbeitszeiten aller sehen, korrigieren, Korrekturen freigeben“ nicht hat, beantragt Korrektur, Nachtrag oder Streichen.
+  Die Zeit ändert sich erst mit der Freigabe (Team → Zeiten, Karte „Korrekturen zur Freigabe“, Hinweis auf der Startseite); abgelehnt wird mit freiwilliger Bemerkung. Niemand gibt die
+  eigene Korrektur frei. Im Protokoll stehen Antragsteller, Grund und wer freigegeben hat. Für die Freigabe gibt es kein eigenes Recht: Sie gehört zum vorhandenen Recht für die Zeiten des Teams.
+- **Regel einstellbar** (Einstellungen → Zeiterfassung, „Eigene Korrektur gilt ohne Freigabe“): nie (Vorgabe), am selben Tag, in der laufenden Woche, im laufenden Monat oder immer.
+  Alles Ältere – bis zum vorigen Monat – wird ein Antrag.
+- Datenbank Fassung 4.
+- **Nicht geprüft:** auf der VM; der Austauschordner mit dem Modul Aufgaben mit echter Basis (nur in Tests und in der Vorschau); nicht arbeitsrechtlich geprüft (z. B. Ruhezeiten und
+  Höchstarbeitszeit prüft der Dienstplan nicht, Ankündigungsfristen für Dienstpläne ebenso wenig).
+
 ## 0.1.0-beta.4
 
 Stufe 3 von 4: **Urlaub, Abwesenheiten und Stundenkonto**. Der Dienstplan folgt.

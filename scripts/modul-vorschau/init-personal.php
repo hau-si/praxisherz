@@ -92,6 +92,12 @@ if ($alt > 0) {
     KienzlePersonal\Zeiten::$jetzt = strtotime("$heute 11:40");
     $e = KienzlePersonal\Zeiten::eintrag($alt);
     KienzlePersonal\Zeiten::aendern($alt, ['kommt' => date('H:i', $e['kommt']), 'geht' => date('H:i', $e['geht'] + 1500), 'pausen' => '12:00-12:30', 'grund' => 'Abmeldung zu früh gestempelt, noch Blutentnahme'], ['login' => 'carla', 'name' => 'Carla Muster'], false, $carla);
+    // … und eine, die noch auf die Freigabe wartet
+    $alt2 = (int)$pdo->query("SELECT id FROM zeiten WHERE mitarbeiter = $carla AND geht > 0 ORDER BY kommt DESC LIMIT 1 OFFSET 1")->fetchColumn();
+    if ($alt2 > 0) {
+        $e = KienzlePersonal\Zeiten::eintrag($alt2);
+        try { KienzlePersonal\Zeiten::beantragen('aendern', $alt2, ['kommt' => date('H:i', $e['kommt'] - 900), 'geht' => date('H:i', $e['geht']), 'grund' => 'Früher da, Stempeln vergessen'], ['login' => 'carla', 'name' => 'Carla Muster'], $carla); } catch (InvalidArgumentException) { /* Tag außerhalb des erlaubten Zeitraums */ }
+    }
     KienzlePersonal\Zeiten::$jetzt = null;
 }
 
@@ -123,3 +129,34 @@ KienzlePersonal\Zeiten::$jetzt = null;
 KienzlePersonal\Konto::buchen($carla, ['datum' => date('Y-m-d', strtotime('-24 days')), 'stunden' => '14:30', 'grund' => 'Startwert'], $wer);
 KienzlePersonal\Konto::buchen($dana, ['datum' => date('Y-m-d', strtotime('-24 days')), 'stunden' => '32', 'grund' => 'Startwert'], $wer);
 KienzlePersonal\Konto::buchen($dana, ['datum' => date('Y-m-d', strtotime('-3 days')), 'stunden' => '-10', 'grund' => 'Auszahlung mit dem Gehalt'], $wer);
+
+// ---- Dienstplan: Arbeitsplätze (wie aus dem Modul Aufgaben), Schichten, diese Woche veröffentlicht, nächste als Entwurf, ein Tauschwunsch ----
+$dn = KienzlePersonal\Dienst::class;
+if (!is_dir("$ziel/austausch/personal_tasks")) mkdir("$ziel/austausch/personal_tasks", 0755, true);
+$dn::$austausch = "$ziel/austausch/personal_tasks";
+file_put_contents($dn::$austausch . '/plaetze.json', json_encode(['format' => 1, 'plaetze' => [['id' => 1, 'name' => 'Anmeldung'], ['id' => 2, 'name' => 'Labor'], ['id' => 3, 'name' => 'Assistenz'], ['id' => 4, 'name' => 'Telefon']]]));
+$dn::vergessen();
+$frueh = $dn::schichtSpeichern(0, ['name' => 'Früh', 'von' => '7:30', 'bis' => '13:00', 'pause' => '15']);
+$dn::schichtSpeichern(0, ['name' => 'Spät', 'von' => '15:00', 'bis' => '18:00']);
+$dn::schichtSpeichern(0, ['name' => 'Telefon', 'von' => '8:00', 'bis' => '12:00']);
+KienzlePersonal\Zeiten::$jetzt = strtotime(date('Y-m-d', strtotime('monday this week 12:00 -3 days')) . ' 10:00');
+$wochenplan = [
+    [$dana, [[0, '7:30', '13:00', 1], [1, '7:30', '13:00', 1], [1, '15:00', '18:00', 1], [2, '7:30', '12:00', 2], [3, '7:30', '13:00', 1], [3, '15:00', '18:00', 1]]],
+    [$carla, [[0, '7:30', '13:00', 2], [1, '7:30', '13:00', 3], [1, '15:00', '18:00', 3], [3, '7:30', '13:00', 2], [4, '7:30', '13:00', 3]]],
+    [$ben, [[0, '8:00', '13:00', 3], [0, '15:00', '18:00', 3], [1, '7:30', '13:00', 2], [2, '8:00', '12:00', 3], [3, '8:00', '12:00', 4], [4, '7:30', '13:00', 1]]],
+    [$emil, [[0, '8:00', '13:00', 4], [1, '8:00', '12:00', 4], [3, '8:00', '13:00', 3], [3, '15:00', '18:00', 3], [4, '7:30', '13:00', 2]]],
+];
+foreach ([0, 1] as $woche) foreach ($wochenplan as [$wen, $zeilen]) foreach ($zeilen as [$tag, $von, $bis, $platz]) {
+    try { $dn::speichern(0, $mm($wen), ['datum' => $mo($woche, $tag), 'von' => $von, 'bis' => $bis, 'platz' => (string)$platz, 'pause' => $von === '7:30' && $bis === '13:00' ? '15' : '']); } catch (InvalidArgumentException) { /* Urlaub, Berufsschule: kein Dienst */ }
+}
+$dn::veroeffentlichen($mo(0), $wer);
+$dn::vorlageSpeichern($mo(0), 0, 'Normal');
+// Zweite Musterwoche „Unterbesetzt“ (eine Person weniger): in einer fernen Woche zusammenstellen, merken, wieder leeren
+$fern = [];
+foreach ($wochenplan as [$wen, $zeilen]) if ($wen !== $emil) foreach ($zeilen as [$tag, $von, $bis, $platz]) {
+    try { $fern[] = [$dn::speichern(0, $mm($wen), ['datum' => $mo(8, $tag), 'von' => $von, 'bis' => $bis, 'platz' => (string)$platz]), $wen]; } catch (InvalidArgumentException) { /* Feiertag */ }
+}
+if ($fern) { $dn::vorlageSpeichern($mo(8), 0, 'Unterbesetzt'); foreach ($fern as [$did]) $dn::loeschen($did); }
+$letzter = (int)KienzlePersonal\Speicher::pdo()->query('SELECT id FROM dienste WHERE mitarbeiter = ' . (int)$ben . " AND datum = '" . $mo(0, 4) . "'")->fetchColumn();
+if ($letzter > 0 && $mo(0, 4) > date('Y-m-d')) $dn::anbieten($letzter, $mm($ben), 'Handwerker kommt');
+KienzlePersonal\Zeiten::$jetzt = null;

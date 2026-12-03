@@ -182,7 +182,8 @@ final class Ansicht {
             $o .= self::form('platz', ['platz' => $id], 'inline') . '<button class="small ' . ($pv['platz'] === (int)$id ? 'primary' : 'secondary') . '"' . ($pv['platz'] === (int)$id ? ' aria-pressed="true"' : ' aria-pressed="false"') . '>' . tk_h($name) . '</button></form>';
         }
         if ($pv['quelle'] === 'plan') $o .= ' ' . self::tag('laut Wochenplan');
-        if ($pv['quelle'] === 'wahl') $o .= self::form('platz', ['platz' => 0], 'inline') . '<button class="link" title="Eigene Wahl für heute zurücknehmen; es gilt wieder der Wochenplan.">Wahl zurücknehmen</button></form>';
+        if ($pv['quelle'] === 'dienst') $o .= ' ' . self::tag('laut Dienstplan');
+        if ($pv['quelle'] === 'wahl') $o .= self::form('platz', ['platz' => 0], 'inline') . '<button class="link" title="Eigene Wahl für heute zurücknehmen; es gilt wieder der Dienstplan oder der Wochenplan.">Wahl zurücknehmen</button></form>';
         $o .= '</div>';
         if ($fids) $o .= '<p class="tk-funktionen"><span class="muted">Meine Funktionen:</span> ' . implode(' ', array_map(fn($f) => self::tag($funktionen[$f] ?? ''), $fids)) . '</p>';
         if ($stand['gesamt'] > 0) $o .= self::balken($stand['gesamt'] - $stand['offen'], $stand['gesamt']) . '<p class="muted tk-klein">' . ($stand['gesamt'] - $stand['offen']) . ' von ' . $stand['gesamt'] . ' Aufgaben für heute und diese Woche erledigt.</p>';

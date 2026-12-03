@@ -208,6 +208,24 @@ final class Personal {
         sort($wt);
         $w['wochentage'] = implode(',', $wt);
         if ($wt) $w['tage'] = count($wt);
+        // Feste Stunden je Wochentag (z. B. Mo 8, Di 6): sie bestimmen dann die Arbeitstage und müssen zusammen die Wochenstunden ergeben.
+        $ts = [];
+        foreach (is_array($d['ts'] ?? null) ? $d['ts'] : [] as $n => $roh) {
+            $n = (int)$n;
+            $t = is_string($roh) ? trim($roh) : '';
+            if ($n < 1 || $n > 7 || $t === '') continue;
+            if (preg_match('/^([0-9]{1,2}):([0-5][0-9])$/D', $t, $x)) $min = (int)$x[1] * 60 + (int)$x[2];
+            elseif (preg_match('/^[0-9]{1,2}(?:[.,][0-9]{1,2})?$/D', $t)) $min = (int)round((float)str_replace(',', '.', $t) * 60);
+            else throw new InvalidArgumentException('Stunden am ' . Urlaub::WOCHENTAGE[$n] . ' bitte als 8 oder 7,5 oder 7:30 eintragen.');
+            if ($min > 960) throw new InvalidArgumentException('Stunden am ' . Urlaub::WOCHENTAGE[$n] . ': höchstens 16.');
+            if ($min > 0) $ts[$n] = $min;
+        }
+        ksort($ts);
+        if ($ts && array_sum($ts) !== (int)round($w['stunden'] * 60)) {
+            throw new InvalidArgumentException('Die Stunden je Tag ergeben zusammen ' . self::komma(array_sum($ts) / 60) . ' Stunden, eingetragen sind ' . self::komma($w['stunden']) . ' Wochenstunden. Bitte angleichen.');
+        }
+        $w['tagstunden'] = implode(',', array_map(fn($n, $min) => $n . ':' . $min, array_keys($ts), $ts));
+        if ($ts) { $w['wochentage'] = implode(',', array_keys($ts)); $w['tage'] = count($ts); }
         if ($modus === 'frei' && $w['gehalt_cent'] <= 0) throw new InvalidArgumentException('Bitte das vereinbarte Monatsgehalt eintragen.');
         if ($modus === 'tarif' && $m['berufsjahre_ab'] === '') throw new InvalidArgumentException('Für das Tarifgehalt fehlt in den Stammdaten der Beginn der Berufsjahre.');
         if ($modus === 'azubi' && $m['eintritt'] === '') throw new InvalidArgumentException('Für die Ausbildungsvergütung fehlt in den Stammdaten der Eintritt (Beginn der Ausbildung).');

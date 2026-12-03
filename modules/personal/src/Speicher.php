@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 3;
+    public const VERSION = 4;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -202,6 +202,32 @@ final class Speicher {
             $pdo->exec('CREATE INDEX konto_buchungen_ma ON konto_buchungen (mitarbeiter, datum)');
             // Arbeitstage des Vertragsstands als „1,2,4“ (1 = Montag); leer = die ersten „tage“ Tage ab Montag.
             $pdo->exec('ALTER TABLE vertraege ADD COLUMN wochentage TEXT NOT NULL DEFAULT \'\'');
+        }
+        if ($v < 4) {
+            // Dienstplan. Uhrzeiten als Minuten seit Mitternacht; platz = Kennung des Arbeitsplatzes im Modul Aufgaben (0 = keiner).
+            $pdo->exec('CREATE TABLE schichten (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, von INTEGER NOT NULL, bis INTEGER NOT NULL, pause INTEGER NOT NULL DEFAULT 0, aktiv INTEGER NOT NULL DEFAULT 1)');
+            $pdo->exec('CREATE TABLE dienste (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE, datum TEXT NOT NULL, von INTEGER NOT NULL, bis INTEGER NOT NULL,
+                pause INTEGER NOT NULL DEFAULT 0, platz INTEGER NOT NULL DEFAULT 0, schicht INTEGER NOT NULL DEFAULT 0, notiz TEXT NOT NULL DEFAULT \'\')');
+            $pdo->exec('CREATE INDEX dienste_tag ON dienste (datum, mitarbeiter)');
+            // Veröffentlichte Wochen (Montag); ohne Zeile ist die Woche ein Entwurf, den nur die Praxisleitung sieht.
+            $pdo->exec('CREATE TABLE dienst_wochen (montag TEXT PRIMARY KEY, zeit INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL)');
+            // Noch nicht angesehene neue (neu) oder geänderte (anders) Wochen je Person.
+            $pdo->exec('CREATE TABLE dienst_neu (mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE, montag TEXT NOT NULL, art TEXT NOT NULL, PRIMARY KEY (mitarbeiter, montag))');
+            // Musterwochen (mehrere, mit Namen – z. B. „Normal“, „Unterbesetzt“): Dienste je Person und Wochentag.
+            $pdo->exec('CREATE TABLE dienst_vorlagen (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)');
+            $pdo->exec('CREATE TABLE dienst_vorlage (id INTEGER PRIMARY KEY AUTOINCREMENT, vorlage INTEGER NOT NULL REFERENCES dienst_vorlagen(id) ON DELETE CASCADE, mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE, wochentag INTEGER NOT NULL, von INTEGER NOT NULL, bis INTEGER NOT NULL,
+                pause INTEGER NOT NULL DEFAULT 0, platz INTEGER NOT NULL DEFAULT 0, schicht INTEGER NOT NULL DEFAULT 0)');
+            // Tausch: status offen | angenommen | bestaetigt | abgelehnt | zurueck; gesehen/gesehen_von: wer die Entscheidung schon gesehen hat.
+            // Korrekturen eigener Zeiten: erst ein Antrag, gültig wird er mit der Freigabe (Recht „zeiten“).
+            $pdo->exec('CREATE TABLE zeit_antraege (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE, eintrag INTEGER NOT NULL DEFAULT 0,
+                art TEXT NOT NULL, tag TEXT NOT NULL, daten TEXT NOT NULL, vorher TEXT NOT NULL DEFAULT \'\', nachher TEXT NOT NULL DEFAULT \'\', grund TEXT NOT NULL, status TEXT NOT NULL DEFAULT \'offen\',
+                erstellt INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, entschieden INTEGER NOT NULL DEFAULT 0, von_name TEXT NOT NULL DEFAULT \'\', bemerkung TEXT NOT NULL DEFAULT \'\', gesehen INTEGER NOT NULL DEFAULT 0)');
+            $pdo->exec('CREATE INDEX zeit_antraege_ma ON zeit_antraege (mitarbeiter, status)');
+            $pdo->exec('CREATE TABLE tausch (id INTEGER PRIMARY KEY AUTOINCREMENT, dienst INTEGER NOT NULL REFERENCES dienste(id) ON DELETE CASCADE, von INTEGER NOT NULL, von_name TEXT NOT NULL, an INTEGER NOT NULL DEFAULT 0,
+                an_name TEXT NOT NULL DEFAULT \'\', notiz TEXT NOT NULL DEFAULT \'\', status TEXT NOT NULL DEFAULT \'offen\', zeit INTEGER NOT NULL, e_name TEXT NOT NULL DEFAULT \'\', e_zeit INTEGER NOT NULL DEFAULT 0,
+                gesehen INTEGER NOT NULL DEFAULT 1, gesehen_von INTEGER NOT NULL DEFAULT 0)');
+            // Feste Stunden je Wochentag im Vertragsstand als „1:480,2:360“ (Minuten); leer = Wochenstunden gleichmäßig auf die Arbeitstage.
+            $pdo->exec('ALTER TABLE vertraege ADD COLUMN tagstunden TEXT NOT NULL DEFAULT \'\'');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

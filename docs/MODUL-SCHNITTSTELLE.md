@@ -269,6 +269,14 @@ Signatur schreibt `pads.json` (`{"pads": [Namen], "zeit"}`, nur eingerichtete Pa
 Der Pad-Dienst benennt ihn in `.laeuft` um, zeigt den QR-Code auf dem ersten freien Pad und löscht den Auftrag danach; keine Patientendaten im Auftrag.
 „Vom Pad nehmen“: wartende Aufträge (`.json`) löscht das Modul selbst, für angezeigte legt es `<kennung>.weg` ab; der Pad-Dienst beendet dann die Anzeige.
 
+## Dienstplan und Arbeitsplätze (Personal ↔ Aufgaben)
+
+Austauschordner `personal_tasks` (beide Module melden ihn mit `[[exchange]]` an). Dateien 0660, erst unter `<name>.neu` schreiben, dann umbenennen.
+Aufgaben schreibt `plaetze.json` (`{"format": 1, "plaetze": [{"id", "name"}]}`), Personal liest daraus die Arbeitsplätze für den Dienstplan.
+Personal schreibt `dienstplan.json` (`{"format": 1, "tage": {"JJJJ-MM-TT": {"<anmeldename>": [[von, bis, platz], …]}}}`, Minuten seit Mitternacht): nur veröffentlichte Wochen,
+heute bis 21 Tage voraus, nur Dienste mit Arbeitsplatz und verknüpftem Konto. Aufgaben nimmt den Platz des laufenden, sonst des ersten Dienstes des Tages; „selbst gewählt“ geht vor.
+Keine Gehalts-, Urlaubs- oder Krankheitsangaben im Ordner.
+
 ## Patientenübergabe zwischen Modulen
 
 Ein Patient, der in einem Modul aus T2med geöffnet wurde (mit T2med-Kontext und Zugriffstoken), lässt sich an ein anderes Modul
