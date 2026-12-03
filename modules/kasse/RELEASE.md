@@ -1,6 +1,6 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
-## 2.3.4-beta.90
+## 2.3.4-beta.91
 
 - **Eigener Code statt Übernahme:** Die Teile der Kasse, die aus t2med-sumup 1.4.1 von Dr. Thomas Kienzle stammten (dort ohne Lizenz veröffentlicht), sind neu geschrieben:
   Kernklassen (`App.php` in den betroffenen Funktionen, `SumUpClient`, `FhirClient`, `HttpClient`, `Command`, `Config`, `Database`, `InvoiceReceipt`, `ReceiptPdf`,
@@ -10,6 +10,10 @@
   (ab 25 Zeichen): vorher bis 100 % je Datei, jetzt höchstens 8 % und nur allgemeine Zeilen (Signaturen, Standardaufrufe). Das Tabellenschema (`schema.sql`) bleibt als Datenformat.
 - **Lizenzdatei:** Anhang nennt nur noch die aus Kienzlefax übernommenen Teile. Stand der Herkunft: `docs/PLAN-EIGENER-CODE.md`.
 - Mit allen Tests der Kasse und Chromium in der lokalen Vorschau geprüft; **nicht auf der VM, nicht mit echtem SumUp-Terminal, T2med oder Bondrucker.**
+
+## 2.3.4-beta.90
+
+- Beschreibung des Moduls (`README.md`): statt einer veralteten Versionsnummer steht dort der Verweis auf die Release-Notizen; Bilder neu erzeugt. Keine Änderung am Programm.
 
 ## 2.3.4-beta.89
 

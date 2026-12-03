@@ -1,5 +1,9 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.20
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht (Online-Anfragen mit Prüfhinweis, Verworfene, Hinweise); Bilder neu erzeugt. Keine Änderung am Programm.
+
 ## 0.1.0-beta.19
 
 - Farben nur noch aus den festen Stufen der Basis (rund 45 statt vieler Einzelwerte); einzelne Töne sind dadurch minimal angeglichen. Im Browser stichprobenartig geprüft, nicht auf der VM.

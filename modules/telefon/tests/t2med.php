@@ -25,6 +25,11 @@ $faelle = json_decode((string)file_get_contents(__DIR__ . '/nummern.json'), true
 foreach ($faelle as [$roh, $vw, $soll]) check(Verzeichnis::schluessel($roh, $vw) === $soll, "Nummer $roh ($vw): " . var_export(Verzeichnis::schluessel($roh, $vw), true));
 check(Verzeichnis::anzeige('49301234567') === '0301234567' && Verzeichnis::suchname('Jürgen', 'Groß') === 'juergen gross', 'Anzeige und Suchname');
 
+// Laden ist vorübergehend ausgesetzt (T2med erlaubt laut Funktionsübersicht keinen Komplettabgleich aller Patienten)
+wirft(fn() => Verzeichnis::starten(['context_id' => 'k0', 'oauth_token' => 'tok', 'fhir_base_url' => 'https://t2med.example.org/aps/fhir/api/r4'],
+    new T2med(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4']), $k, 'kienzle.example.org'), 'Laden ausgesetzt', 'vorübergehend ausgesetzt');
+Verzeichnis::$ausgesetzt = false; // ab hier: Laden selbst testen, so als sei es mit T2med geklärt
+
 // T2med nachgestellt: zwei Seiten, Weiterblättern nur auf demselben Server
 final class TestT2med extends T2med {
     public array $aufrufe = [];

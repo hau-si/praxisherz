@@ -3,13 +3,15 @@
 Telefonanlage auf dem Praxisserver: Leitungen, Telefone, Warteschlange, Sprachmenü mit Ansagen – und aufgesprochene Anliegen der Anrufer
 (Rezept, Termin, Überweisung, Rückruf) als Text zum Abarbeiten.
 
-Version 0.1.0-beta.46 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
+Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
 
 ![telefon-vorgaenge](../../docs/screenshots/telefon-vorgaenge.png)
 
 ![telefon-statistik](../../docs/screenshots/telefon-statistik.png)
 
 ![telefon-anlage](../../docs/screenshots/telefon-anlage.png)
+
+![telefon-einstellungen](../../docs/screenshots/telefon-einstellungen.png)
 
 ## Was es kann
 
@@ -25,9 +27,12 @@ Version 0.1.0-beta.46 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
   die Antwort schickt es zurück zur Bearbeitung an die Person, die gefragt hat.
 - **Patient in T2med:** Zu jedem Anliegen sucht das Modul im Telefonverzeichnis passende Patienten über Rückruf- und Anrufernummer (gemeinsame
   Festnetznummern zeigen alle), Name und Geburtsdatum; „Akte öffnen“ öffnet die Akte am eigenen PC.
+- **Antworttexte:** vorbereitete SMS-Texte je Art des Anliegens mit Platzhaltern; ein Klick am Anliegen setzt den Text ein.
+- **Akteneintrag in T2med:** Aus einem Anliegen entsteht auf Wunsch ein Eintrag in der Akte (Patient in T2med mit „Akteneintrag aus Telefon“ öffnen; Name und Geburtsdatum müssen passen).
 - **Anrufe:** Live-Übersicht (wer wartet, wer telefoniert), per Klick wählen über das eigene Telefon.
 - **Statistik:** Anrufe je Tag, Anliegen, angenommene Anrufe, Wartezeit, Zeiten mit den meisten Anrufen – ohne Nummern und Namen.
 - **T2med:** Patienten suchen und die Akte am Arbeitsplatz öffnen.
+- **Einstellungen:** links die Bereiche (Anschluss, Geräte, Ansage, Anliegen) mit farbigem Punkt für den Zustand, rechts immer nur ein Bereich. Der Sprachablauf zeigt den Weg eines Anrufs als Kette von Bausteinen. Admins können hängende Gespräche unter „Zustand der Anlage“ beenden.
 
 ## Was man braucht
 

@@ -13,6 +13,16 @@ final class Verzeichnis {
     public const GUELTIG = 4 * 3600;      // T2med-Kontext gilt höchstens 4 Stunden
     public const MAX_PATIENTEN = 200000;
 
+    /**
+     * Vorübergehend ausgesetzt (03.12.2026): Die Funktionsübersicht https://fhir.t2med.de/funktionsumfang/ erlaubt bei Patient nur
+     * „Suche über Kontext-Identifier, Suche nach Name und Geburtsdatum, Lesen per ID“ – kein ungefiltertes Auflisten aller Patienten
+     * („Alles, was nicht in Abschnitt 1 steht, wird derzeit nicht unterstützt“). Dieses Verzeichnis holt aber genau das: GET
+     * {basis}/Patient ohne jeden Parameter, nur über Bundle-„next“ komplett durchgeblättert. Bei T2med muss erst geklärt werden, ob
+     * und wie ein Verzeichnisabgleich für Anrufername/Suche freigegeben werden kann; bis dahin keine neuen Ladevorgänge anstoßen
+     * (Risiko sonst: T2med sperrt den API-Schlüssel oder den ganzen Drittanbieter-Zugriff). Bereits geladene Daten bleiben nutzbar.
+     */
+    public static bool $ausgesetzt = true;
+
     private static function ordner(): string {
         $d = Anlage::$data . '/t2med';
         if (!is_dir($d)) @mkdir($d, 0700, true);
@@ -70,6 +80,8 @@ final class Verzeichnis {
 
     /** Aufruf aus T2med über den Starter: Ladeauftrag anlegen; liefert den Link (#launch=…) für den Browser. */
     public static function starten(array $eingabe, T2med $t2med, \KienzleModul $k, string $host, ?int $jetzt = null): array {
+        if (self::$ausgesetzt) throw new \RuntimeException('Das Laden des Telefonverzeichnisses ist vorübergehend ausgesetzt: Bei T2med muss erst geklärt werden, '
+            . 'ob ein Komplettabgleich aller Patienten erlaubt ist. Bereits geladene Namen und die Suche funktionieren weiter.');
         $jetzt ??= time();
         $kontext = (string)($eingabe['context_id'] ?? '');
         $token = (string)($eingabe['oauth_token'] ?? '');

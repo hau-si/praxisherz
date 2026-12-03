@@ -1,8 +1,12 @@
 # Release-Notizen Fax
 
-## 0.1.0-beta.36
+## 0.1.0-beta.37
 
 - **Lizenzdatei im Modul:** `LICENSE` mit dem MIT-Hinweis für die aus Kienzlefax übernommenen Teile liegt jetzt auch im Modularchiv (Pflicht der MIT-Lizenz). Keine Änderung am Programm.
+
+## 0.1.0-beta.36
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht (Papierkorb, Hinweise, Einstellungen); Bilder neu erzeugt. Keine Änderung am Programm.
 
 ## 0.1.0-beta.35
 

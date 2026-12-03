@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.134
+## 0.22.0-beta.136
 
 - **Lizenz:** Abschnitt 6 und Anhang nennen nur noch die aus Kienzlefax übernommenen Teile (MIT, Copyright wie im Original); die Teile aus t2med-sumup und
   t2med-terminzettel (ohne Lizenz veröffentlicht) werden durch eigenen Code ersetzt. Die Lizenzdatei liegt zusätzlich in den Modulen Fax, Telefon und Terminzettel;
@@ -10,6 +10,19 @@
   verdeckt den ersten Fehler nicht), `core/client/install-linux.sh`, Abschnitte von `install-windows.ps1` (Architektur, Prüfsumme, Aufrufadressen) und des Go-Starters
   (Felder heißen intern `ServerAdresse`/`StarterSchluessel`, JSON-Namen unverändert). Neue Tests für verschachtelte Transaktionen und `Command`.
   Mit Tests geprüft; **`install-windows.ps1` nicht unter Windows, nichts auf der VM.**
+
+## 0.22.0-beta.135
+
+- **Einrichtung → T2med:** eigener Reiter „Drittanbieter-Anbindung“ vor „Funktionsleiste“ mit der Anleitung „Drittanbieter-Zugriffe verwalten“ und allen Aufrufadressen (FHIR-Platzhalter). Der Reiter „Funktionsleiste“ beschreibt nur noch den Knopf. Verweise (Arbeitsplätze, Suche) zeigen auf den neuen Reiter. Nur mit Tests geprüft, nicht auf der VM.
+
+## 0.22.0-beta.134
+
+- **Beschreibungen und Bilder auf dem aktuellen Stand** (Wunsch des Nutzers): Alle Bilder in `docs/screenshots` sind mit dem heutigen Stand neu erzeugt. Neu sind Bilder vom Praxisaushang
+  und von der Anmeldung mit Mitarbeiterkarte; das Schaubild oben im README zeigt jetzt auch Personal und Fragebogen. Das Haupt-README nennt die aktuellen Versionen, das Modul Fragebogen
+  (mit Bildern), die Suche nach Einstellungen, den Praxisaushang, die Mitarbeiterkarte und die Prüfung im Dienstplan.
+- Die README-Dateien aller Module sind nachgezogen; statt einer Versionsnummer, die immer wieder veraltete, steht dort der Verweis auf die Release-Notizen.
+- Bildskripte: Die Basis-Seiten zeigen alle zehn Module in der Seitenleiste; das Erklärvideo hat Szenen für Aushang, Mitarbeiterkarte und Fragebogen.
+- Keine Änderung am Programm. Sprachablauf, Anrufe und Rufgruppen des Telefons haben weiter kein Bild (die lokale Vorschau zeigt sie nur leer).
 
 ## 0.22.0-beta.133
 

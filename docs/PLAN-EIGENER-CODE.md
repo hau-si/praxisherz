@@ -17,9 +17,9 @@ verkauft werden, auch wenn er öffentlich auf GitHub steht.
 | Quelle | Lizenz dort | Wo in Praxisherz | Stand |
 |---|---|---|---|
 | kienzlefon 2.7 | **MIT** (`LICENSE`) | `modules/telefon/kienzlefon/` (unverändert, eigene `LICENSE`) | bleibt, unbedenklich |
-| kienzlefax-fuer-linux 3.5.0 | **MIT** (`LICENSE`) | `modules/telefon/lib/kfx/`, Vorlagen in `modules/telefon/lib/anlage.py`, `modules/fax/src/Fax.php` | bleibt; MIT-Hinweis im Anhang der `LICENSE`, seit Fax beta.36/Telefon beta.60 auch im Modularchiv |
-| t2med-sumup 1.4.1 | **keine Lizenz** | `modules/kasse` (Kern der Kasse), wenige Zeilen in der Basis (`Command.php`, `Database.php`, Arbeitsplatz-Skripte, Go-Starter) | **neu geschrieben** (Kasse 2.3.4-beta.90, Basis 0.22.0-beta.134) |
-| t2med-terminzettel 1.3.1 | **keine Lizenz** | `modules/terminzettel/lib`, Tests | **neu geschrieben** (Terminzettel 1.3.0-beta.36) |
+| kienzlefax-fuer-linux 3.5.0 | **MIT** (`LICENSE`) | `modules/telefon/lib/kfx/`, Vorlagen in `modules/telefon/lib/anlage.py`, `modules/fax/src/Fax.php` | bleibt; MIT-Hinweis im Anhang der `LICENSE`, seit Fax beta.37/Telefon beta.63 auch im Modularchiv |
+| t2med-sumup 1.4.1 | **keine Lizenz** | `modules/kasse` (Kern der Kasse), wenige Zeilen in der Basis (`Command.php`, `Database.php`, Arbeitsplatz-Skripte, Go-Starter) | **neu geschrieben** (Kasse 2.3.4-beta.91, Basis 0.22.0-beta.136) |
+| t2med-terminzettel 1.3.1 | **keine Lizenz** | `modules/terminzettel/lib`, Tests | **neu geschrieben** (Terminzettel 1.3.0-beta.37) |
 | kienzle-suite-beta (kienzle-sumup, Branch `rechnungseingang`) | Projekt von Dr. Simon Hauck (70 von 86 Commits; die übrigen 16 sind der Stand t2med-sumup 1.4.1) | Basis (Anmeldung, Firewall, Drucker, Updater …), Kasse | eigener Code, bleibt |
 
 Nicht von Thomas: alle übrigen Module, Briefkasten, Lizenzserver, Start-ISO, VM, Agent und der größte Teil der Basis.
