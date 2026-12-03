@@ -176,6 +176,7 @@
     var stand = null;                 // Antwort des Servers: patient, angaben, verlauf, heute
     var offen = null;                 // geöffneter Score
     var antworten = {};
+    var kommentar = '';
     var ergebnis = null;
     var filter = {text: '', kat: favoriten.length ? '#fav' : ''};
     var lauf = 0, rechenLauf = 0;
@@ -395,7 +396,7 @@
 
     // -- Score ausfüllen
     function schliessen() {
-      offen = null; antworten = {}; ergebnis = null;
+      offen = null; antworten = {}; kommentar = ''; ergebnis = null;
       var karte = document.getElementById('sc-score');
       if (karte) { karte.hidden = true; leeren(karte); }
       history.replaceState(null, '', location.pathname);
@@ -403,7 +404,7 @@
     /** Vorbelegen aus den gemerkten Angaben (nur nicht zu alte); bleibt = Eingaben des offenen Scores behalten. */
     function scoreOeffnen(s, bleibt) {
       var herkunft = {};
-      if (!bleibt || !offen || offen.id !== s.id) antworten = {};
+      if (!bleibt || !offen || offen.id !== s.id) { antworten = {}; kommentar = ''; }
       offen = s;
       s.felder.forEach(function (f) {
         var w = f.angabe && stand ? stand.angaben[f.angabe] : null;
@@ -436,6 +437,12 @@
       var felder = el('div', 'sc-felder');
       felderZeichnen(felder, s.felder, antworten, rechnen, herkunft);
       karte.appendChild(felder);
+      var kz = el('label', 'sc-kommentar');
+      kz.appendChild(el('span', 'sc-frage', 'Kommentar'));
+      var kf = el('input'); kf.type = 'text'; kf.id = 'sc-kommentar'; kf.maxLength = 500; kf.value = kommentar; kf.placeholder = 'freiwillig – steht mit im Akteneintrag';
+      kf.addEventListener('input', function () { kommentar = kf.value; rechnen(); });
+      kz.appendChild(kf);
+      karte.appendChild(kz);
       var erg = el('div', 'sc-ergebnisse');
       erg.id = 'sc-ergebnisse'; erg.setAttribute('aria-live', 'polite');
       karte.appendChild(erg);
@@ -460,7 +467,7 @@
       return new Promise(function (fertig) {
         warten = setTimeout(function () {
           var s = offen, meins = ++rechenLauf;
-          api('rechnen', {patient: patientRef(), score: s.id, antworten: antworten}).then(function (j) {
+          api('rechnen', {patient: patientRef(), score: s.id, antworten: antworten, kommentar: kommentar}).then(function (j) {
             if (meins !== rechenLauf || offen !== s) return;
             ergebnis = j;
             ergebnisZeichnen(document.getElementById('sc-ergebnisse'), j, s.felder);
@@ -483,7 +490,7 @@
         var merken = knopf('In die Mappe', 'primary', 'haken');
         merken.addEventListener('click', function () {
           merken.disabled = true;
-          api('speichern', {patient: patientRef(), score: s.id, antworten: antworten}).then(function (j) {
+          api('speichern', {patient: patientRef(), score: s.id, antworten: antworten, kommentar: kommentar}).then(function (j) {
             schliessen();
             uebernehmen(j);
             meldung('„' + s.titel + '“ liegt in der Mappe.' + (j.patient.t2med ? ' Links mit „In T2med ablegen“ kommt es in die Akte.' : ''), true, document.getElementById('sc-mappe'));
@@ -596,7 +603,7 @@
     };
     function kennungAus(text, ohne) {
       var k = norm(text).replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+/, '').replace(/_+$/, '').slice(0, 20) || 'feld';
-      var vergeben = Object.keys(E.fest).concat(E.funktionen, ['und', 'oder', 'nicht', 'titel', 'datum', 'ergebnis', 'stufe', 'angaben', 'geschlecht', 'patient'])
+      var vergeben = Object.keys(E.fest).concat(E.funktionen, ['und', 'oder', 'nicht', 'titel', 'datum', 'ergebnis', 'stufe', 'angaben', 'geschlecht', 'patient', 'kommentar'])
         .concat(S.felder.filter(function (x) { return x !== ohne; }).map(function (x) { return x.id; }), S.ergebnisse.filter(function (x) { return x !== ohne; }).map(function (x) { return x.id; }));
       var name = k;
       for (var n = 2; vergeben.indexOf(name) >= 0; n++) name = k.slice(0, 20) + '_' + n;
@@ -821,7 +828,7 @@
       aus.addEventListener('input', function () { S.ausgabe = aus.value; probe(); });
       var al = feld('So steht das Ergebnis im Akteneintrag von T2med und beim Kopieren. Platzhalter in doppelten geschweiften Klammern werden ersetzt.', aus, 'breit');
       var pm = el('div', 'vg-chips sc-marken');
-      var platz = [['titel', 'Name des Scores'], ['ergebnis', 'erstes Ergebnis mit Einheit'], ['stufe', 'Stufe des ersten Ergebnisses'], ['datum', 'heutiges Datum'], ['angaben', 'alle Antworten als Liste'], ['alter', 'Alter'], ['geschlecht', 'Geschlecht']];
+      var platz = [['titel', 'Name des Scores'], ['ergebnis', 'erstes Ergebnis mit Einheit'], ['stufe', 'Stufe des ersten Ergebnisses'], ['datum', 'heutiges Datum'], ['angaben', 'alle Antworten als Liste'], ['alter', 'Alter'], ['geschlecht', 'Geschlecht'], ['kommentar', 'Kommentar, den man beim Ausfüllen dazuschreibt (ohne diesen Platzhalter steht er als eigene Zeile am Ende)']];
       S.ergebnisse.forEach(function (e) { platz.push([e.id, 'Ergebnis: ' + e.titel]); platz.push([e.id + '.stufe', 'Stufe von: ' + e.titel]); });
       S.felder.forEach(function (f) { platz.push([f.id, 'Antwort: ' + f.frage]); });
       platz.forEach(function (p) {

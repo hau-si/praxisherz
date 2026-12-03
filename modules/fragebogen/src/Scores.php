@@ -144,7 +144,7 @@ final class Scores {
         if ($o['ausgabe'] === '') $o['ausgabe'] = self::AUSGABE_VORGABE;
         foreach (self::platzhalter($o['ausgabe']) as $p) {
             $name = explode('.', $p)[0];
-            if (!isset($bekannt[$name]) && !in_array($name, ['titel', 'datum', 'ergebnis', 'stufe', 'angaben', 'geschlecht', 'patient'], true)) {
+            if (!isset($bekannt[$name]) && !in_array($name, ['titel', 'datum', 'ergebnis', 'stufe', 'angaben', 'geschlecht', 'patient', 'kommentar'], true)) {
                 throw new \InvalidArgumentException('Ausgabetext: Den Platzhalter {{' . $p . '}} gibt es nicht.');
             }
         }
@@ -203,7 +203,7 @@ final class Scores {
      * @return array{antworten:array, ergebnisse:list<array>, offen:list<string>, fehlt:list<string>, fertig:bool, ausgabe:string}
      *   offen = Fragen ohne Antwort, fehlt = „alter“/„geschlecht“, wenn die Formel sie braucht und der Patient sie nicht mitbringt.
      */
-    public static function rechnen(string $titel, array $daten, array $roh, array $patient, ?int $jetzt = null): array {
+    public static function rechnen(string $titel, array $daten, array $roh, array $patient, ?int $jetzt = null, mixed $kommentar = ''): array {
         $antworten = [];
         $werte = ['alter' => is_int($patient['alter'] ?? null) ? (float)$patient['alter'] : null, 'weiblich' => null, 'maennlich' => null];
         $g = (string)($patient['geschlecht'] ?? '');
@@ -248,11 +248,22 @@ final class Scores {
             $ergebnisse[] = $zeile;
         }
         $o = ['antworten' => $antworten, 'ergebnisse' => $ergebnisse, 'offen' => $offen, 'fehlt' => array_keys($fehlt), 'fertig' => $fertig && !$offen];
+        $o['kommentar'] = self::kommentar($kommentar);
         $o['ausgabe'] = $o['fertig'] ? self::ausgabe($titel, $daten, $o, $patient, $jetzt ?? time()) : '';
         return $o;
     }
 
-    /** Setzt den Ausgabetext des Scores zusammen (Akteneintrag, Kopieren, Verlauf). */
+    public const KOMMENTAR_MAX = 500;
+
+    /** Freier Kommentar zu einem ausgefüllten Score: eine Zeile, höchstens KOMMENTAR_MAX Zeichen. */
+    public static function kommentar(mixed $roh): string {
+        return is_string($roh) ? self::text($roh, self::KOMMENTAR_MAX) : '';
+    }
+
+    /**
+     * Setzt den Ausgabetext des Scores zusammen (Akteneintrag, Kopieren, Verlauf). Der Kommentar ($r['kommentar']) steht am Platzhalter {{kommentar}};
+     * nennt der Ausgabetext ihn nicht, kommt er als eigene Zeile „Kommentar: …“ ans Ende.
+     */
     public static function ausgabe(string $titel, array $daten, array $r, array $patient, int $zeit): string {
         $felder = array_column($daten['felder'], null, 'id');
         $erg = array_column($r['ergebnisse'], null, 'id');
@@ -263,7 +274,8 @@ final class Scores {
             if ($w !== null) $angaben[] = $f['frage'] . ': ' . self::antwortText($f, $w);
         }
         $g = (string)($patient['geschlecht'] ?? '');
-        $text = (string)preg_replace_callback('/\{\{\s*([a-z][a-z0-9_]{0,23})(\.stufe)?\s*\}\}/', static function (array $m) use ($titel, $felder, $erg, $erstes, $angaben, $patient, $g, $zeit, $r): string {
+        $kommentar = (string)($r['kommentar'] ?? '');
+        $text = (string)preg_replace_callback('/\{\{\s*([a-z][a-z0-9_]{0,23})(\.stufe)?\s*\}\}/', static function (array $m) use ($titel, $felder, $erg, $erstes, $angaben, $patient, $g, $zeit, $r, $kommentar): string {
             $n = $m[1];
             if (isset($m[2])) return isset($erg[$n]) ? (string)$erg[$n]['stufe'] : '';
             return match (true) {
@@ -275,6 +287,7 @@ final class Scores {
                 $n === 'alter' => is_int($patient['alter'] ?? null) ? (string)$patient['alter'] : '',
                 $n === 'geschlecht' => ['w' => 'weiblich', 'm' => 'männlich', 'd' => 'divers'][$g] ?? '',
                 $n === 'patient' => (string)($patient['name'] ?? ''),
+                $n === 'kommentar' => $kommentar,
                 $n === 'weiblich', $n === 'maennlich' => $g === ($n === 'weiblich' ? 'w' : 'm') ? 'ja' : 'nein',
                 $n === 'summe' => '',
                 isset($erg[$n]) => (string)$erg[$n]['text'],
@@ -284,6 +297,7 @@ final class Scores {
         }, $daten['ausgabe']);
         // Leere Klammern und doppelte Leerzeichen, wenn ein Platzhalter nichts ergab (z. B. keine Stufe)
         $text = (string)preg_replace(['/ ?\(\s*\)/u', '/[ \t]{2,}/', '/[ \t]+\n/'], ['', ' ', "\n"], $text);
+        if ($kommentar !== '' && !in_array('kommentar', self::platzhalter($daten['ausgabe']), true)) $text = rtrim($text) . "\nKommentar: " . $kommentar;
         return mb_substr(trim($text), 0, 3000);
     }
 

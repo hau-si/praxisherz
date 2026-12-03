@@ -1,5 +1,11 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.19
+
+- Scores: Feld „Kommentar“ unter den Fragen (freiwillig, höchstens 500 Zeichen). Der Kommentar steht im Akteneintrag, beim Kopieren und im Verlauf der Mappe
+  (verschlüsselt gespeichert); im Ausgabetext am Platzhalter `{{kommentar}}`, sonst als eigene Zeile „Kommentar: …“ am Ende. Vorhandene und importierte
+  Scores brauchen keine Änderung. Nur mit Tests und im Testbrowser geprüft, nicht auf der VM und nicht mit echtem T2med.
+
 ## 0.1.0-beta.18
 
 - **Zahlen der Praxisbewertung für das QM:** Beim Abgleich schreibt das Modul die Summen der Bewertung (Anzahl, Durchschnitt und Verteilung je Frage, für

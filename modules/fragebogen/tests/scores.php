@@ -112,6 +112,12 @@ check($r['ergebnisse'][0]['wert'] === 6.0 && $r['ergebnisse'][0]['text'] === '6 
 check($r['ergebnisse'][1]['text'] === '28,4 kg/m²' && $r['ergebnisse'][2]['wert'] === 12.0, 'BMI gerundet, Ergebnis aus früherem Ergebnis');
 check($r['antworten']['mittel'] === [0, 1] && $r['antworten']['gewicht'] === 84.0, 'Antworten bereinigt');
 check($r['ausgabe'] === "Beispiel-Score vom 03.12.2026: 6 Punkte (hoch), BMI 28,4 kg/m²\nGehen: unsicher; Medikamente: Schlafmittel, Blutdrucksenker; Alter 71, weiblich", 'Ausgabetext (leere Klammer fällt weg): ' . $r['ausgabe']);
+$rk = Scores::rechnen('Beispiel-Score', $d, $antworten, $frau, $jetzt, "  Kontrolle in\n3 Monaten  ");
+check($rk['kommentar'] === 'Kontrolle in 3 Monaten' && str_ends_with($rk['ausgabe'], "weiblich\nKommentar: Kontrolle in 3 Monaten"), 'Kommentar steht als eigene Zeile am Ende: ' . $rk['ausgabe']);
+check($r['kommentar'] === '' && !str_contains($r['ausgabe'], 'Kommentar'), 'ohne Kommentar keine Zeile');
+$dk = Scores::pruefen($mit(['ausgabe' => '{{ergebnis}} [{{kommentar}}]']));
+check(Scores::rechnen('B', $dk, $antworten, $frau, $jetzt, 'Testkommentar')['ausgabe'] === '6 Punkte [Testkommentar]', 'Platzhalter {{kommentar}}');
+check(mb_strlen(Scores::rechnen('B', $dk, $antworten, $frau, $jetzt, str_repeat('ä', 900))['kommentar']) === Scores::KOMMENTAR_MAX && Scores::rechnen('B', $dk, $antworten, $frau, $jetzt, ['x'])['kommentar'] === '', 'Kommentar gekürzt, Unsinn zählt als leer');
 $r = Scores::rechnen('Beispiel-Score', $d, ['hochdruck' => 'nein', 'sturz' => 'nein', 'gehen' => 0, 'mittel' => [], 'gewicht' => 60, 'groesse' => 170], ['alter' => 40, 'geschlecht' => 'm'], $jetzt);
 check($r['fertig'] && $r['ergebnisse'][0]['wert'] === 0.0 && $r['ergebnisse'][0]['stufe'] === 'gering' && str_contains($r['ausgabe'], 'Medikamente: nichts davon'), 'null Punkte, leere Mehrfachauswahl ist eine Antwort');
 $r = Scores::rechnen('Beispiel-Score', $d, ['hochdruck' => 'ja', 'sturz' => 'ja', 'gehen' => 0, 'mittel' => [], 'gewicht' => 60, 'groesse' => 170], ['alter' => 40, 'geschlecht' => 'm'], $jetzt);
@@ -185,7 +191,8 @@ check((int)Speicher::pdo()->query('SELECT COUNT(*) FROM score_angaben')->fetchCo
 $score = Scores::eins($id);
 check($wirft(static fn() => Mappe::speichern($k, $ohne, $score, $antworten, 'Erika', $jetzt), InvalidArgumentException::class, 'Name und Geburtsdatum'), 'Mappe nur mit Patient');
 check($wirft(static fn() => Mappe::speichern($k, $p, $score, ['gehen' => 1], 'Erika', $jetzt), InvalidArgumentException::class, 'vollständig'), 'unvollständiger Score kommt nicht in die Mappe');
-$z = Mappe::speichern($k, $p, $score, $antworten, 'Erika', $jetzt);
+$z = Mappe::speichern($k, $p, $score, $antworten, 'Erika', $jetzt, 'Testkommentar');
+check(str_ends_with($z['text'], "\nKommentar: Testkommentar") && !str_contains((string)Speicher::pdo()->query('SELECT daten FROM score_ergebnisse')->fetchColumn(), 'Testkommentar'), 'Kommentar im Verlauf, verschlüsselt gespeichert');
 check($z['titel'] === 'Beispiel-Score' && $z['wert'] === '6 Punkte' && $z['stufe'] === 'hoch' && $z['art'] === 'err' && $z['abgelegt'] === 0 && str_contains($z['text'], '6 Punkte (hoch)'), 'Eintrag im Verlauf');
 $a = Mappe::angaben($k, $p['schluessel']);
 check($a['gewicht']['z'] === $jetzt && $a['gewicht']['q'] === 'eingabe' && $a['groesse'] === ['w' => 172.0, 'z' => $jetzt, 'q' => 'score'] && $a['hypertonie']['w'] === 1.0 && isset($a['kreatinin']),

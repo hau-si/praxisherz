@@ -252,9 +252,9 @@ try {
                     $json($stand($p));
                 case 'rechnen':
                     $s = $score();
-                    $json(Scores::rechnen($s['titel'], $s['daten'], $antworten, $p));
+                    $json(Scores::rechnen($s['titel'], $s['daten'], $antworten, $p, null, $d['kommentar'] ?? ''));
                 case 'speichern':
-                    Mappe::speichern($k, $p, $score(), $antworten, $wer);
+                    Mappe::speichern($k, $p, $score(), $antworten, $wer, null, $d['kommentar'] ?? '');
                     $json(['ok' => true] + $stand($p));
                 case 'angabe':
                     if ($p['schluessel'] === '') throw new InvalidArgumentException('Zum Merken bitte Name und Geburtsdatum des Patienten angeben.');
@@ -274,7 +274,7 @@ try {
                     // Editor: Beschreibung prüfen und mit den Beispielwerten rechnen, ohne etwas zu speichern.
                     $daten = Scores::pruefen(is_array($d['daten'] ?? null) ? $d['daten'] : []);
                     $titel = trim((string)($d['titel'] ?? '')) !== '' ? mb_substr(trim((string)$d['titel']), 0, 80) : 'Score';
-                    $json(['ok' => true, 'daten' => $daten, 'braucht' => ScoreAnsicht::braucht($daten), 'ergebnis' => Scores::rechnen($titel, $daten, $antworten, $p)]);
+                    $json(['ok' => true, 'daten' => $daten, 'braucht' => ScoreAnsicht::braucht($daten), 'ergebnis' => Scores::rechnen($titel, $daten, $antworten, $p, null, $d['kommentar'] ?? '')]);
                 case 'score-speichern':
                     $id = Scores::speichern((int)($d['id'] ?? 0), (string)($d['titel'] ?? ''), (string)($d['kurz'] ?? ''), ($d['aktiv'] ?? false) === true, is_array($d['daten'] ?? null) ? $d['daten'] : [], $wer);
                     $json(['ok' => true, 'id' => $id, 'url' => $base . '/vorlagen?art=scores&ok=score']);

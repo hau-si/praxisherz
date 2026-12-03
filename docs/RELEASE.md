@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.145
+
+- „Neu in Praxisherz“ und `docs/MODUL-SCHNITTSTELLE.md` kennen den Kommentar zu Scores (Fragebogen 0.1.0-beta.19, Platzhalter `{{kommentar}}`).
+  Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.144
 
 - Suche und „Neu in Praxisherz“ kennen den Reiter „Patientenbefragung“ im QM (QM 0.1.0-beta.16, Fragebogen 0.1.0-beta.18); Austauschordner `fragebogen_qm` in
