@@ -231,7 +231,7 @@ func TestKarteImAgent(t *testing.T) {
 	defer srv.Close()
 	l := &testLeser{staende: []Leserstand{{Name: "L", ATR: testATR, Karte: true}}}
 	a := &Agent{Ordner: t.TempDir(), Client: srv.Client(), Plattform: &testPlattform{}, Kartenleser: l}
-	a.cfg = &Config{ServerURL: srv.URL}
+	a.cfg = &Config{ServerAdresse: srv.URL}
 	a.ac = AgentConfig{ID: "0123456789abcdef", Token: strings.Repeat("a", 64)}
 	a.stand = "s"
 	if err := a.Schritt(); err != nil {

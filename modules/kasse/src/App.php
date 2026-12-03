@@ -2,6 +2,10 @@
 declare(strict_types=1);
 namespace KienzleKasse;
 
+/**
+ * Ablauf der Kasse: Aufruf aus T2med, Besuche und Zugriff je Browser, Zahlungen
+ * (Karte über SumUp, bar, Überweisung), Belege, Akteneinträge und Rechnungseingang.
+ */
 final class App {
     public readonly Database $db;
     private SumUpClient $sumup;
@@ -12,125 +16,204 @@ final class App {
     private OfficePrinter $office;
     private Letterxpress $letter;
     private Bank $bank;
+
+    /** Gültigkeit eines Startlinks in Sekunden (Zeit für die Anmeldung an Praxisherz). */
+    private const STARTLINK_SEKUNDEN = 300;
+
+    /** Zustände, in denen eine Zahlung läuft oder erfolgreich war (für SQL-Abfragen). */
+    private const AKTIV_SQL = "'starting','pending','unknown','cancel_requested','successful'";
+
+    /** Hinweis, solange SumUp einen angefragten Abbruch noch nicht bestätigt hat. */
+    private const ABBRUCH_ANGEFRAGT = 'Abbruch angefragt; Ergebnis wird geprüft.';
+
     public function __construct(public readonly Config $config, ?HttpClient $http = null, ?ReceiptMailer $mailer = null, ?ReceiptPrinter $printer = null, ?InvoiceExport $export = null, ?OfficePrinter $office = null) {
-        umask(0077);
+        umask(0077); // alle Dateien der Kasse nur für den eigenen Benutzer
+        $verbindung = $http ?? new HttpClient();
         $this->db = new Database($config->get('app', 'state_dir'));
-        $http ??= new HttpClient();
-        $this->sumup = new SumUpClient($config, $http);
-        $this->fhir = new FhirClient($config, $http);
-        $this->mailer = $mailer ?? new ReceiptMailer($config);
-        $this->printer = $printer ?? new ReceiptPrinter($config);
-        $this->export = $export ?? new InvoiceExport($config);
-        $this->office = $office ?? new OfficePrinter($config);
-        $this->letter = new Letterxpress($config, $http, $this->db);
+        $this->sumup = new SumUpClient($config, $verbindung);
+        $this->fhir = new FhirClient($config, $verbindung);
+        $this->letter = new Letterxpress($config, $verbindung, $this->db);
         $this->bank = new Bank($config);
+        $this->mailer = $mailer ?: new ReceiptMailer($config);
+        $this->printer = $printer ?: new ReceiptPrinter($config);
+        $this->export = $export ?: new InvoiceExport($config);
+        $this->office = $office ?: new OfficePrinter($config);
     }
-    public static function id(): string { return bin2hex(random_bytes(16)); }
+
+    /** Zufällige Kennung aus 32 Hex-Zeichen. */
+    public static function id(): string {
+        return bin2hex(random_bytes(16));
+    }
+
+    /** Text aus einer Eingabe: höchstens $max Bytes, ohne Steuerzeichen, getrimmt; Pflichtfelder nicht leer. */
     public static function string(array $input, string $key, int $max = 200, bool $required = true): string {
-        $value = $input[$key] ?? '';
-        if (!is_string($value) || strlen($value) > $max || ($required && trim($value) === '') || preg_match('/[\x00-\x1f\x7f]/', $value)) throw new Problem('Ungültige Eingabe: ' . $key);
-        return trim($value);
+        $wert = $input[$key] ?? '';
+        $ok = is_string($wert) && strlen($wert) <= $max && !preg_match('/[\x00-\x1f\x7f]/', $wert);
+        if ($ok && $required && trim($wert) === '') $ok = false;
+        if (!$ok) throw new Problem('Ungültige Eingabe: ' . $key);
+        return trim($wert);
     }
+
+    private function schluessel(): string {
+        return hex2bin($this->config->get('app', 'encryption_key'));
+    }
+
+    /** Token verschlüsselt ablegen: base64(Nonce ‖ secretbox). */
     private function encrypt(string $token): string {
         $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-        return base64_encode($nonce . sodium_crypto_secretbox($token, $nonce, hex2bin($this->config->get('app', 'encryption_key'))));
+        $kiste = sodium_crypto_secretbox($token, $nonce, $this->schluessel());
+        return base64_encode($nonce . $kiste);
     }
+
     private function decrypt(string $cipher): string {
-        $raw = base64_decode($cipher, true);
-        if (!$raw || strlen($raw) < 40) throw new Problem('Sitzung abgelaufen. Bitte erneut aus t2med öffnen.', 401);
-        $token = sodium_crypto_secretbox_open(substr($raw, 24), substr($raw, 0, 24), hex2bin($this->config->get('app', 'encryption_key')));
-        if ($token === false) throw new Problem('Sitzung konnte nicht gelesen werden. Bitte erneut aus t2med öffnen.', 401);
-        return $token;
-    }
-    public function launch(array $input): array {
-        $context = self::string($input, 'context_id', 128);
-        if (!preg_match('/^[A-Za-z0-9._-]+$/D', $context)) throw new Problem('Ungültiger t2med-Kontext.');
-        $token = self::string($input, 'oauth_token', 16000, $this->config->get('fhir', 'mode') === 'live');
-        $url = self::string($input, 'fhir_base_url', 1000, false);
-        if ($this->config->get('fhir', 'mode') === 'live') {
-            $allowed = array_map(static fn($u) => rtrim($u, '/'), $this->config->get('fhir', 'launch_urls', []));
-            if (!in_array(rtrim($url, '/'), $allowed, true)) {
-                $shown = array_map(self::diagnosticAddress(...), array_slice($allowed, 0, 5));
-                throw new Problem("Die von t2med übergebene FHIR-Adresse ist nicht freigegeben.\n" .
-                    'Von t2med (fhirBasisUrl): ' . self::diagnosticAddress($url) . "\n" .
-                    'Im Server erlaubt (launch_urls): ' . implode(', ', $shown) . "\n" .
-                    'Bitte unter Einrichtung → T2med von Praxisherz bei „Erlaubte fhirBasisUrl aus T2med“ prüfen. Gemeint ist die FHIR-Adresse, nicht die Adresse der Zahlungswebseite.');
-            }
+        $daten = base64_decode($cipher, true);
+        $laenge = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
+        if ($daten === false || strlen($daten) < $laenge + SODIUM_CRYPTO_SECRETBOX_MACBYTES) {
+            throw new Problem('Die Sitzung ist abgelaufen. Bitte erneut aus T2med öffnen.', 401);
         }
-        $patient = $this->fhir->patient($context, $token);
-        $expires = time() + $this->config->get('app', 'session_hours') * 3600;
-        return $this->db->transaction(function () use ($context, $token, $patient, $expires): array {
-            $this->db->query('DELETE FROM launch_tickets WHERE expires_at < ?', [time()]);
-            $this->db->query('DELETE FROM browsers WHERE expires_at < ?', [time()]);
-            $this->db->query("UPDATE visits SET oauth_cipher='' WHERE expires_at < ?", [time()]);
-            // Gleicher Patient/Behandlungskontext: offene Zahlung beim erneuten Start fortsetzen.
-            $visit = $this->db->one('SELECT * FROM visits WHERE context_id=? AND patient_id=? AND completed_at IS NULL ORDER BY created_at DESC LIMIT 1', [$context, $patient['id']]);
-            $id = $visit['id'] ?? self::id();
-            if ($visit) {
-                $this->db->query('UPDATE visits SET oauth_cipher=?, expires_at=?, patient_name=?, patient_birthdate=?, patient_address=?, patient_nummer=? WHERE id=?', [$this->encrypt($token), $expires, $patient['name'], $patient['birthdate'], json_encode($patient['address'] ?? [], JSON_THROW_ON_ERROR), (string)($patient['nummer'] ?? ''), $id]);
+        $klar = sodium_crypto_secretbox_open(substr($daten, $laenge), substr($daten, 0, $laenge), $this->schluessel());
+        if ($klar === false) throw new Problem('Die Sitzung ließ sich nicht lesen. Bitte erneut aus T2med öffnen.', 401);
+        return $klar;
+    }
+
+    private function sitzungsende(): int {
+        return time() + $this->config->get('app', 'session_hours') * 3600;
+    }
+
+    private function basisadresse(): string {
+        return rtrim($this->config->get('app', 'base_url'), '/');
+    }
+
+    /** Legt einen einmaligen Startlink an; in der Datenbank steht nur dessen SHA-256. */
+    private function startlink(string $besuch): string {
+        $ticket = bin2hex(random_bytes(32));
+        $this->db->query('INSERT INTO launch_tickets(hash,visit_id,expires_at) VALUES(?,?,?)', [hash('sha256', $ticket), $besuch, time() + self::STARTLINK_SEKUNDEN]);
+        // Das Fragment (#…) erreicht weder nginx noch dessen Zugriffsprotokoll.
+        return $this->basisadresse() . '/#launch=' . $ticket;
+    }
+
+    public function launch(array $input): array {
+        $live = $this->config->get('fhir', 'mode') === 'live';
+        $kontext = self::string($input, 'context_id', 128);
+        if (!preg_match('/^[A-Za-z0-9._-]+$/D', $kontext)) throw new Problem('Der T2med-Kontext ist ungültig.');
+        $token = self::string($input, 'oauth_token', 16000, $live);
+        $adresse = self::string($input, 'fhir_base_url', 1000, false);
+        if ($live) $this->aufrufadressePruefen($adresse);
+
+        $patient = $this->fhir->patient($kontext, $token);
+        $bis = $this->sitzungsende();
+        return $this->db->transaction(function () use ($kontext, $token, $patient, $bis): array {
+            $jetzt = time();
+            $this->db->query('DELETE FROM launch_tickets WHERE expires_at < ?', [$jetzt]);
+            $this->db->query('DELETE FROM browsers WHERE expires_at < ?', [$jetzt]);
+            $this->db->query("UPDATE visits SET oauth_cipher='' WHERE expires_at < ?", [$jetzt]);
+            $anschrift = json_encode($patient['address'] ?? [], JSON_THROW_ON_ERROR);
+            $nummer = (string)($patient['nummer'] ?? '');
+            // Ein offener Besuch desselben Patienten im selben Kontext wird fortgesetzt (z. B. nach erneutem Aufruf).
+            $offen = $this->db->one('SELECT id FROM visits WHERE context_id=? AND patient_id=? AND completed_at IS NULL ORDER BY created_at DESC LIMIT 1', [$kontext, $patient['id']]);
+            if ($offen !== null) {
+                $besuch = $offen['id'];
+                $this->db->query('UPDATE visits SET oauth_cipher=?, expires_at=?, patient_name=?, patient_birthdate=?, patient_address=?, patient_nummer=? WHERE id=?',
+                    [$this->encrypt($token), $bis, $patient['name'], $patient['birthdate'], $anschrift, $nummer, $besuch]);
             } else {
-                $this->db->query('INSERT INTO visits(id,context_id,patient_id,patient_name,patient_birthdate,patient_address,oauth_cipher,created_at,expires_at,patient_nummer) VALUES(?,?,?,?,?,?,?,?,?,?)', [$id, $context, $patient['id'], $patient['name'], $patient['birthdate'], json_encode($patient['address'] ?? [], JSON_THROW_ON_ERROR), $this->encrypt($token), time(), $expires, (string)($patient['nummer'] ?? '')]);
+                $besuch = self::id();
+                $this->db->query('INSERT INTO visits(id,context_id,patient_id,patient_name,patient_birthdate,patient_address,oauth_cipher,created_at,expires_at,patient_nummer) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                    [$besuch, $kontext, $patient['id'], $patient['name'], $patient['birthdate'], $anschrift, $this->encrypt($token), $jetzt, $bis, $nummer]);
             }
-            $ticket = bin2hex(random_bytes(32));
-            $this->db->query('INSERT INTO launch_tickets(hash,visit_id,expires_at) VALUES(?,?,?)', [hash('sha256', $ticket), $id, time() + 300]);   // 5 Minuten: Zeit für die Anmeldung an Praxisherz
-            // Fragment wird weder an nginx übertragen noch in Zugriffslogs gespeichert.
-            return ['url' => rtrim($this->config->get('app', 'base_url'), '/') . '/#launch=' . $ticket];
+            return ['url' => $this->startlink($besuch)];
         });
     }
+
+    /** Die von T2med mitgeschickte FHIR-Adresse muss in launch_urls stehen; sonst eine Meldung zum Vergleichen. */
+    private function aufrufadressePruefen(string $adresse): void {
+        $erlaubt = [];
+        foreach ($this->config->get('fhir', 'launch_urls', []) as $eintrag) $erlaubt[] = rtrim($eintrag, '/');
+        if (in_array(rtrim($adresse, '/'), $erlaubt, true)) return;
+        $gezeigt = array_map([self::class, 'diagnosticAddress'], array_slice($erlaubt, 0, 5));
+        throw new Problem(implode("\n", [
+            'T2med hat eine FHIR-Adresse übergeben, die hier nicht freigegeben ist.',
+            'Von t2med (fhirBasisUrl): ' . self::diagnosticAddress($adresse),
+            'Im Server erlaubt (launch_urls): ' . implode(', ', $gezeigt),
+            'Bitte unter Einrichtung → T2med bei „Erlaubte fhirBasisUrl aus T2med“ nachsehen. Gemeint ist die FHIR-Adresse, nicht die Adresse der Kasse.',
+        ]));
+    }
+
+    /** Zeigt eine Adresse nur, wenn sie eine schlichte HTTP(S)-Basisadresse ist – ohne Zugangsdaten, Abfrage oder Anker. */
     private static function diagnosticAddress(string $url): string {
-        // Nur reine HTTP(S)-Basisadressen zurückgeben; keine Zugangsdaten,
-        // Queryparameter, Fragmente oder unkontrollierte Texte im Starterdialog.
-        $parts = parse_url($url);
-        if (!$parts || !in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true) ||
-            empty($parts['host']) || isset($parts['user']) || isset($parts['pass']) ||
-            isset($parts['query']) || isset($parts['fragment']) || strlen($url) > 240 ||
-            !preg_match('~^[A-Za-z0-9.\\[\\]:/_-]+$~D', $url)) {
-            return '[keine reine HTTP(S)-Basisadresse; Inhalt ausgeblendet]';
+        $verdeckt = '[keine reine HTTP(S)-Basisadresse; Inhalt ausgeblendet]';
+        if (strlen($url) > 240 || !preg_match('~^[A-Za-z0-9.\[\]:/_-]+$~D', $url)) return $verdeckt;
+        $teile = parse_url($url);
+        if (!is_array($teile) || empty($teile['host'])) return $verdeckt;
+        if (!in_array(strtolower($teile['scheme'] ?? ''), ['http', 'https'], true)) return $verdeckt;
+        foreach (['user', 'pass', 'query', 'fragment'] as $teil) {
+            if (isset($teile[$teil])) return $verdeckt;
         }
         return $url;
     }
+
+    /** Löst einen Startlink ein (einmalig) und gibt dem Browser Zugriff auf den Besuch; legt bei Bedarf einen Browser-Schlüssel an. */
     public function exchange(string $ticket, ?string $cookie): array {
-        if (!preg_match('/^[a-f0-9]{64}$/D', $ticket)) throw new Problem('Ungültiger Startlink.', 401);
+        if (!preg_match('/^[a-f0-9]{64}$/D', $ticket)) throw new Problem('Der Startlink ist ungültig.', 401);
         return $this->db->transaction(function () use ($ticket, $cookie): array {
-            $row = $this->db->one('SELECT * FROM launch_tickets WHERE hash=? AND expires_at>=?', [hash('sha256', $ticket), time()]);
-            if (!$row) throw new Problem('Startlink abgelaufen oder bereits verwendet. Bitte erneut aus t2med öffnen.', 401);
-            $this->db->query('DELETE FROM launch_tickets WHERE hash=?', [$row['hash']]);
-            $browser = $cookie ? $this->db->one('SELECT * FROM browsers WHERE hash=? AND expires_at>=?', [hash('sha256', $cookie), time()]) : null;
-            if (!$browser) {
+            $jetzt = time();
+            $eintrag = $this->db->one('SELECT hash, visit_id FROM launch_tickets WHERE hash=? AND expires_at>=?', [hash('sha256', $ticket), $jetzt]);
+            if ($eintrag === null) throw new Problem('Der Startlink ist abgelaufen oder wurde schon benutzt. Bitte erneut aus T2med öffnen.', 401);
+            $this->db->query('DELETE FROM launch_tickets WHERE hash=?', [$eintrag['hash']]);
+
+            $browser = null;
+            if ($cookie) $browser = $this->db->one('SELECT hash, csrf FROM browsers WHERE hash=? AND expires_at>=?', [hash('sha256', $cookie), $jetzt]);
+            if ($browser === null) {
                 $cookie = bin2hex(random_bytes(32));
                 $browser = ['hash' => hash('sha256', $cookie), 'csrf' => bin2hex(random_bytes(32))];
-                $this->db->query('INSERT INTO browsers(hash,csrf,expires_at) VALUES(?,?,?)', [$browser['hash'], $browser['csrf'], time() + $this->config->get('app', 'session_hours') * 3600]);
+                $this->db->query('INSERT INTO browsers(hash,csrf,expires_at) VALUES(?,?,?)', [$browser['hash'], $browser['csrf'], $this->sitzungsende()]);
             }
-            $this->db->query('INSERT OR IGNORE INTO visit_access(browser_hash,visit_id) VALUES(?,?)', [$browser['hash'], $row['visit_id']]);
-            return ['cookie' => $cookie, 'csrf' => $browser['csrf'], 'visit_id' => $row['visit_id']];
+            $this->db->query('INSERT OR IGNORE INTO visit_access(browser_hash,visit_id) VALUES(?,?)', [$browser['hash'], $eintrag['visit_id']]);
+            return ['cookie' => $cookie, 'csrf' => $browser['csrf'], 'visit_id' => $eintrag['visit_id']];
         });
     }
+
     public function browser(?string $cookie): array {
-        if (!$cookie || !preg_match('/^[a-f0-9]{64}$/D', $cookie)) throw new Problem('Bitte aus t2med öffnen.', 401);
-        $browser = $this->db->one('SELECT * FROM browsers WHERE hash=? AND expires_at>=?', [hash('sha256', $cookie), time()]);
-        if (!$browser) throw new Problem('Sitzung abgelaufen. Bitte erneut aus t2med öffnen.', 401);
-        return $browser;
+        if ($cookie === null || !preg_match('/^[a-f0-9]{64}$/D', $cookie)) throw new Problem('Bitte die Kasse aus T2med öffnen.', 401);
+        $gefunden = $this->db->one('SELECT * FROM browsers WHERE hash=? AND expires_at>=?', [hash('sha256', $cookie), time()]);
+        return $gefunden ?? throw new Problem('Die Sitzung ist abgelaufen. Bitte erneut aus T2med öffnen.', 401);
     }
+
+    /** Besuch nur, wenn dieser Browser Zugriff hat und der Besuch noch gilt. */
     public function visit(array $browser, string $id): array {
-        $visit = $this->db->one('SELECT v.* FROM visits v JOIN visit_access a ON a.visit_id=v.id WHERE a.browser_hash=? AND v.id=? AND v.expires_at>=?', [$browser['hash'], $id, time()]);
-        if (!$visit) throw new Problem('Vorgang nicht verfügbar. Bitte erneut aus t2med öffnen.', 401);
-        return $visit;
+        $sql = 'SELECT v.* FROM visit_access a JOIN visits v ON v.id = a.visit_id WHERE a.browser_hash = ? AND v.id = ? AND v.expires_at >= ?';
+        $gefunden = $this->db->one($sql, [$browser['hash'], $id, time()]);
+        return $gefunden ?? throw new Problem('Dieser Vorgang ist nicht mehr verfügbar. Bitte erneut aus T2med öffnen.', 401);
     }
+
     public function state(array $visit, array $browser): array {
-        $payment = $this->db->one("SELECT * FROM payments WHERE visit_id=? AND payment_status<>'discarded' ORDER BY rowid DESC LIMIT 1", [$visit['id']]);
-        return ['visit_id' => $visit['id'], 'csrf' => $browser['csrf'], 'manual' => self::isManual($visit),
+        $zahlung = $this->db->one("SELECT * FROM payments WHERE visit_id=? AND payment_status<>'discarded' ORDER BY rowid DESC LIMIT 1", [$visit['id']]);
+        $katalog = (new Catalog($this->db, $this->config))->overview();
+        $leistungen = [];
+        foreach ($katalog['services'] as $s) {
+            // Wie bisher: nur vat und signature als Wahrheitswert, on_request bleibt die Zahl aus der Datenbank.
+            $s['on_request'] = (int)$s['on_request'];
+            $s['hgruppe'] = Hoechstwert::gruppe((string)$s['goae_code']);
+            $leistungen[] = $s;
+        }
+        $manuell = self::isManual($visit);
+        $zone = new \DateTimeZone($this->config->get('app', 'timezone'));
+        return [
+            'visit_id' => $visit['id'],
+            'csrf' => $browser['csrf'],
+            'manual' => $manuell,
             'patient' => ['name' => $visit['patient_name'], 'birthdate' => $visit['patient_birthdate'], 'nummer' => (string)($visit['patient_nummer'] ?? '')],
             'completed' => $visit['completed_at'] !== null,
             'signiert' => $this->signiert($visit),
-            't2med' => !self::isManual($visit) && $visit['patient_id'] !== 'inbox' && $visit['oauth_cipher'] !== '',
-            'services' => array_map(static fn($s) => ['vat' => (bool)$s['vat'], 'signature' => (bool)$s['signature'], 'hgruppe' => Hoechstwert::gruppe((string)$s['goae_code'])] + $s, $this->db->query('SELECT id,label,category,price_cents,goae_code,factor,fee_type,on_request,vat,base_cents,default_reason,signature FROM services WHERE active=1 ORDER BY LENGTH(category)=0, category COLLATE NOCASE, label COLLATE NOCASE')->fetchAll()),
+            't2med' => !$manuell && $visit['patient_id'] !== 'inbox' && $visit['oauth_cipher'] !== '',
+            'services' => $leistungen,
             'hoechstwerte' => Hoechstwert::ZIFFERN,
-            'tax' => array_intersect_key(Tax::settings($this->config), ['small_business' => 1, 'rate' => 1, 'manual_vat' => 1]),
-            'groups' => array_map(static fn($g) => ['id' => $g['id'], 'label' => $g['label'], 'services' => json_decode($g['service_ids_json'], true, 32, JSON_THROW_ON_ERROR)], $this->db->query('SELECT * FROM service_groups WHERE active=1 ORDER BY label COLLATE NOCASE')->fetchAll()),
-            'local_receipts' => $this->config->practiceReady(), 'bank_ready' => $this->bank->ready(),
+            'tax' => $katalog['tax'],
+            'groups' => $katalog['groups'],
+            'local_receipts' => $this->config->practiceReady(),
+            'bank_ready' => $this->bank->ready(),
             'fee_types' => ServiceCatalog::FEES,
-            'today' => (new \DateTimeImmutable('now', new \DateTimeZone($this->config->get('app', 'timezone'))))->format('Y-m-d'),
-            'payment' => $payment ? $this->publicPayment($payment) : null,
+            'today' => (new \DateTimeImmutable('now', $zone))->format('Y-m-d'),
+            'payment' => $zahlung === null ? null : $this->publicPayment($zahlung),
             'reader_payment' => $this->readerPayment($visit),
             'mock' => $this->config->get('sumup', 'mode') === 'mock',
             'fhir_mock' => $this->config->get('fhir', 'mode') === 'mock',
@@ -140,13 +223,13 @@ final class App {
             'invoices' => $this->openInvoices($visit),
             'letter' => ['enabled' => $this->letter->enabled(), 'mode' => $this->letter->mode()],
             'print' => $this->printSettings(),
-            'max_amount_cents' => $this->config->get('app', 'max_amount_cents')];
+            'max_amount_cents' => $this->config->get('app', 'max_amount_cents'),
+        ];
     }
+
     /** Einmaliger Startlink (5 Minuten) für einen Vorgang, wie beim Start aus T2med. */
     private function ticketUrl(string $visitId): string {
-        $ticket = bin2hex(random_bytes(32));
-        $this->db->query('INSERT INTO launch_tickets(hash,visit_id,expires_at) VALUES(?,?,?)', [hash('sha256', $ticket), $visitId, time() + 300]);
-        return rtrim($this->config->get('app', 'base_url'), '/') . '/#launch=' . $ticket;
+        return $this->startlink($visitId);
     }
     /**
      * Leerer Vorgang ohne Patientenakte für die Startseite der Kasse: Leistungen (GOÄ/IGeL) oder ein freier Betrag, Karte, Bar oder Überweisung.
@@ -181,29 +264,47 @@ final class App {
         return ['url' => $this->ticketUrl($id)];
     }
     /**
-     * Vorgang für den Patienten einer eingegangenen T2med-Rechnung, damit Karte, Bar oder „Patient zahlt später“ wie beim Start aus T2med laufen.
-     * Nur für offene, nicht ersetzte Rechnungen innerhalb der Aufbewahrungsfrist.
+     * Vorgang für den Patienten einer offenen T2med-Rechnung aus dem Eingang, damit Karte, Bar und
+     * „Patient zahlt später“ wie beim Aufruf aus T2med funktionieren. Nur für nicht ersetzte Rechnungen in der Frist.
      */
     public function inboxVisit(string $invoiceId): array {
         if (!preg_match('/^[a-f0-9]{32}$/D', $invoiceId)) throw new Problem('Ungültige Rechnung.');
-        $row = $this->db->one('SELECT * FROM invoice_inbox WHERE id=? AND superseded_at IS NULL', [$invoiceId]);
-        $limit = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
-        if (!$row || (int)$row['received_at'] < $limit) throw new Problem('Diese Rechnung ist nicht mehr offen.', 409);
-        $paid = $this->db->one("SELECT 1 AS x FROM payments WHERE t2med_invoice=? AND payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND storno_at IS NULL LIMIT 1", [$row['invoice_number']]);
-        if ($paid) throw new Problem('Diese Rechnung ist schon bezahlt oder wird gerade kassiert.', 409);
-        // Hat t2med den Patienten kürzlich per FHIR übergeben, läuft die Zahlung über diesen Vorgang (mit Rückschrieb in die Akte).
-        $linked = $this->linkedVisit((string)$row['patient_name'], (string)$row['patient_birthdate']);
-        if ($linked) {
-            $this->db->query('UPDATE visits SET expires_at=? WHERE id=?', [time() + $this->config->get('app', 'session_hours') * 3600, $linked['id']]);
-            return ['url' => $this->ticketUrl($linked['id'])];
+        $rechnung = $this->db->one('SELECT * FROM invoice_inbox WHERE id=? AND superseded_at IS NULL', [$invoiceId]);
+        $frist = time() - 86400 * $this->config->get('invoice_inbox', 'max_age_days', 14);
+        if ($rechnung === null || (int)$rechnung['received_at'] < $frist) throw new Problem('Diese Rechnung ist nicht mehr offen.', 409);
+        if ($this->zahlungLaeuftFuer((string)$rechnung['invoice_number'])) throw new Problem('Diese Rechnung ist schon bezahlt oder wird gerade kassiert.', 409);
+
+        // Kam derselbe Patient kurz vorher per FHIR aus T2med, wird über jenen Vorgang kassiert (mit Eintrag in die Akte).
+        $ausT2med = $this->linkedVisit((string)$rechnung['patient_name'], (string)$rechnung['patient_birthdate']);
+        if ($ausT2med !== null) {
+            $this->db->query('UPDATE visits SET expires_at=? WHERE id=?', [$this->sitzungsende(), $ausT2med['id']]);
+            return ['url' => $this->startlink($ausT2med['id'])];
         }
-        $visit = $this->db->one('SELECT * FROM visits WHERE context_id=? AND completed_at IS NULL ORDER BY created_at DESC LIMIT 1', ['inbox-' . $invoiceId]);
-        $id = $visit['id'] ?? self::id();
-        $expires = time() + $this->config->get('app', 'session_hours') * 3600;
-        if ($visit) $this->db->query('UPDATE visits SET expires_at=? WHERE id=?', [$expires, $id]);
-        else $this->db->query('INSERT INTO visits(id,context_id,patient_id,patient_name,patient_birthdate,patient_address,oauth_cipher,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?)',
-            [$id, 'inbox-' . $invoiceId, 'inbox', $row['patient_name'], $row['patient_birthdate'], '[]', $this->encrypt(''), time(), $expires]);
-        return ['url' => $this->ticketUrl($id)];
+        $kontext = 'inbox-' . $invoiceId;
+        $bisher = $this->db->one('SELECT id FROM visits WHERE context_id=? AND completed_at IS NULL ORDER BY created_at DESC LIMIT 1', [$kontext]);
+        if ($bisher !== null) {
+            $this->db->query('UPDATE visits SET expires_at=? WHERE id=?', [$this->sitzungsende(), $bisher['id']]);
+            return ['url' => $this->startlink($bisher['id'])];
+        }
+        $neu = $this->besuchOhneAkte($kontext, 'inbox', (string)$rechnung['patient_name'], (string)$rechnung['patient_birthdate']);
+        return ['url' => $this->startlink($neu)];
+    }
+
+    /** Legt einen Besuch ohne T2med-Zugriff an (leerer verschlüsselter Token) und gibt seine Kennung zurück. */
+    private function besuchOhneAkte(?string $kontext, string $art, string $name, string $geburt): string {
+        $neu = self::id();
+        $jetzt = time();
+        $this->db->query(
+            'INSERT INTO visits(id, context_id, patient_id, patient_name, patient_birthdate, patient_address, oauth_cipher, created_at, expires_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [$neu, $kontext ?? 'manual-' . $neu, $art, $name, $geburt, '[]', $this->encrypt(''), $jetzt, $this->sitzungsende()]
+        );
+        return $neu;
+    }
+
+    /** Gibt es zu dieser T2med-Rechnungsnummer eine laufende oder erfolgreiche, nicht stornierte Zahlung? */
+    private function zahlungLaeuftFuer(string $nummer): bool {
+        $sql = 'SELECT 1 AS x FROM payments WHERE t2med_invoice = ? AND storno_at IS NULL AND payment_status IN (' . self::AKTIV_SQL . ') LIMIT 1';
+        return $this->db->one($sql, [$nummer]) !== null;
     }
     /** Einnahmen von heute (bezahlte Zahlungen, ohne stornierte): Summe und Anzahl je Zahlart. */
     public function dayStats(): array {
@@ -310,13 +411,14 @@ final class App {
             }
         });
     }
-    /** PDF einer verarbeiteten Zahlung (Rechnung/Beleg) für die Startseite. */
+    /** PDF zu einer verarbeiteten Zahlung (Rechnung oder Beleg) für die Startseite. */
     public function processedPdf(string $paymentId): string {
         if (!preg_match('/^[a-f0-9]{32}$/D', $paymentId)) throw new Problem('Ungültige Zahlung.', 422);
         $this->numberIssued($paymentId);
-        $payment = $this->db->one('SELECT * FROM payments WHERE id=?', [$paymentId]) ?? throw new Problem('Zahlung nicht gefunden.', 404);
-        if (!in_array($payment['payment_status'], ['successful', 'transfer_open'], true)) throw new Problem('Für diese Zahlung gibt es keinen Beleg.', 409);
-        return ReceiptPdf::convert($this->receiptSource($payment));
+        $zeile = $this->db->one('SELECT * FROM payments WHERE id=?', [$paymentId]) ?? throw new Problem('Zahlung nicht gefunden.', 404);
+        if (!in_array($zeile['payment_status'], ['successful', 'transfer_open'], true)) throw new Problem('Für diese Zahlung gibt es keinen Beleg.', 409);
+        $quelle = $this->receiptSource($zeile);
+        return ReceiptPdf::convert($quelle);
     }
     /** PDF zu einem Buchhaltungsposten ('z:<Zahlung>' Rechnung, 's:<Storno>' Stornobeleg); null, wenn keines (mehr) vorliegt. */
     public function buchhaltungPdf(string $posten): ?string {
@@ -346,238 +448,378 @@ final class App {
     }
     private static function isManual(array $visit): bool { return str_starts_with((string)$visit['context_id'], 'manual-'); }
     /**
-     * Manuelle Kartenzahlung ohne Patientenakte: Betreff und Betrag eingeben, die Zahlung startet am Terminal.
-     * Legt einen eigenen Vorgang an und liefert wie beim Start aus T2med einen einmaligen Startlink.
+     * Kartenzahlung ohne Patientenakte: Betreff und Betrag eingeben, das Terminal startet sofort.
+     * Ergebnis ist wie beim Aufruf aus T2med ein einmaliger Startlink zum neuen Vorgang.
      */
     public function manualStart(array $input): array {
-        $label = trim(self::string($input, 'label', 80));
-        if (preg_match('/[\x00-\x1f\x7f]/', $label)) throw new Problem('Der Betreff enthält ungültige Zeichen.');
-        $amount = self::string($input, 'amount', 16);
-        $request = self::string($input, 'request_id', 64);
-        if (!preg_match('/^[A-Za-z0-9-]{16,64}$/D', $request)) throw new Problem('Ungültiger Vorgangsschlüssel.');
-        $id = self::id();
-        $this->db->query('INSERT INTO visits(id,context_id,patient_id,patient_name,patient_birthdate,patient_address,oauth_cipher,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?)',
-            [$id, 'manual-' . $id, 'manual', 'Manuelle Zahlung', '', '[]', $this->encrypt(''), time(), time() + $this->config->get('app', 'session_hours') * 3600]);
-        $visit = $this->db->one('SELECT * FROM visits WHERE id=?', [$id]);
-        try { $this->start($visit, ['services' => [], 'manual_amount' => $amount, 'manual_label' => $label, 'request_id' => $request, 'method' => 'card']); }
-        catch (\Throwable $e) { $this->db->query('DELETE FROM visits WHERE id=? AND NOT EXISTS (SELECT 1 FROM payments WHERE visit_id=visits.id)', [$id]); throw $e; }
-        $ticket = bin2hex(random_bytes(32));
-        $this->db->query('INSERT INTO launch_tickets(hash,visit_id,expires_at) VALUES(?,?,?)', [hash('sha256', $ticket), $id, time() + 300]);
-        return ['url' => rtrim($this->config->get('app', 'base_url'), '/') . '/#launch=' . $ticket];
+        $betreff = trim(self::string($input, 'label', 80));
+        if (preg_match('/[\x00-\x1f\x7f]/', $betreff)) throw new Problem('Der Betreff enthält ungültige Zeichen.');
+        $betrag = self::string($input, 'amount', 16);
+        $schluessel = self::vorgangsschluessel($input);
+        $neu = $this->besuchOhneAkte(null, 'manual', 'Manuelle Zahlung', '');
+        $besuch = $this->db->one('SELECT * FROM visits WHERE id=?', [$neu]);
+        $auftrag = ['services' => [], 'manual_amount' => $betrag, 'manual_label' => $betreff, 'request_id' => $schluessel, 'method' => 'card'];
+        try {
+            $this->start($besuch, $auftrag);
+        } catch (\Throwable $fehler) {
+            // Ohne angelegte Zahlung bleibt kein leerer Vorgang zurück.
+            $this->db->query('DELETE FROM visits WHERE id=? AND NOT EXISTS (SELECT 1 FROM payments WHERE visit_id=visits.id)', [$neu]);
+            throw $fehler;
+        }
+        return ['url' => $this->startlink($neu)];
     }
-    private function editable(array $visit): void {
-        if ($visit['completed_at'] !== null) throw new Problem('Dieser Vorgang ist bereits abgeschlossen.', 409);
+
+    /** Schlüssel „request_id“ des Browsers, über den eine wiederholte Anfrage dieselbe Zahlung findet. */
+    private static function vorgangsschluessel(array $input): string {
+        $wert = self::string($input, 'request_id', 64);
+        if (preg_match('/^[A-Za-z0-9-]{16,64}$/D', $wert) !== 1) throw new Problem('Ungültiger Vorgangsschlüssel.');
+        return $wert;
+    }
+    private function editable(array $besuch): void {
+        if (isset($besuch['completed_at'])) throw new Problem('Dieser Vorgang ist bereits abgeschlossen.', 409);
     }
     public function saveService(array $visit, array $input): void { $this->editable($visit); (new Catalog($this->db, $this->config))->saveService($input); }
     public function deleteService(array $visit, string $id): void { $this->editable($visit); (new Catalog($this->db, $this->config))->deleteService($id); }
     public function saveGroup(array $visit, array $input): void { $this->editable($visit); (new Catalog($this->db, $this->config))->saveGroup($input); }
     public function deleteGroup(array $visit, string $id): void { $this->editable($visit); (new Catalog($this->db, $this->config))->deleteGroup($id); }
+    /**
+     * Startet eine Zahlung (Karte, Bar oder Überweisung) für die gewählten Leistungen, Kombinationen und einen freien Betrag.
+     * Wiederholte Anfragen mit gleichem Vorgangsschlüssel liefern dieselbe Zahlung zurück.
+     */
     public function start(array $visit, array $input): array {
-        $request = self::string($input, 'request_id', 64);
-        if (!preg_match('/^[A-Za-z0-9-]{16,64}$/D', $request)) throw new Problem('Ungültiger Vorgangsschlüssel.');
-        $ids = ServiceCatalog::ids($input['services'] ?? []);
-        $groups = ServiceCatalog::ids($input['groups'] ?? []);
-        $reasons = $input['reasons'] ?? [];
-        if (!is_array($reasons) || count($reasons) > 100) throw new Problem('Ungültige Begründungen.');
-        foreach ($reasons as $key => $reason) {
-            if (!is_string($key) || !preg_match('/^[a-f0-9]{32}$/D', $key)) throw new Problem('Ungültige Begründungszuordnung.');
-            $reasons[$key] = self::string(['reason' => $reason], 'reason', 800, false);
+        $schluessel = self::vorgangsschluessel($input);
+        $einzeln = ServiceCatalog::ids($input['services'] ?? []);
+        $kombis = ServiceCatalog::ids($input['groups'] ?? []);
+        $gruende = self::begruendungen($input['reasons'] ?? []);
+        $datumEingabe = self::string($input, 'service_date', 10, false);
+        $datum = $this->leistungsdatum($datumEingabe);
+        $frei = self::string($input, 'manual_amount', 16, false);
+        $art = self::string($input, 'method', 8, false);
+        if ($art === '') $art = 'card';
+        if (!in_array($art, ['card', 'cash', 'transfer'], true)) throw new Problem('Ungültige Zahlungsart.');
+
+        // Prüfsumme der Anfrage. Ältere Anfragen ohne Kombinationen/Gründe/Datum behalten ihre bisherige Form.
+        $teile = [$einzeln, $frei];
+        foreach (['groups', 'reasons', 'service_date'] as $feld) {
+            if (!array_key_exists($feld, $input)) continue;
+            array_push($teile, $kombis, $gruende, $datumEingabe);
+            break;
         }
-        ksort($reasons);
-        $dateInput = self::string($input, 'service_date', 10, false);
-        $today = (new \DateTimeImmutable('now', new \DateTimeZone($this->config->get('app', 'timezone'))))->format('Y-m-d');
-        $date = $dateInput ?: $today;
-        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
-        if (!$parsed || $parsed->format('Y-m-d') !== $date || $date > $today) throw new Problem('Bitte ein gültiges Leistungsdatum bis einschließlich heute angeben.');
-        $manual = self::string($input, 'manual_amount', 16, false);
-        $method = self::string($input, 'method', 8, false) ?: 'card';
-        if (!in_array($method, ['card', 'cash', 'transfer'], true)) throw new Problem('Ungültige Zahlungsart.');
-        // Alte gespeicherte Startanfragen behalten ihren bisherigen Idempotenzschlüssel.
-        $payload = [$ids, $manual];
-        if (array_key_exists('groups', $input) || array_key_exists('reasons', $input) || array_key_exists('service_date', $input)) $payload = [...$payload, $groups, $reasons, $dateInput];
-        if (($input['manual_label'] ?? '') !== '') $payload[] = 'label:' . self::string($input, 'manual_label', 80, false);
-        if ($method !== 'card') $payload[] = $method;
-        $hash = hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR));
-        // Freie Eingabe ohne Patientenakte: Name (und Geburtsdatum) für Beleg bzw. Rechnung, solange noch nichts bezahlt wurde.
-        if (self::isManual($visit) && trim(self::string($input, 'patient_name', 80, false)) !== '') {
-            $name = trim(self::string($input, 'patient_name', 80, false));
-            $birth = trim(self::string($input, 'patient_birthdate', 10, false));
-            if (preg_match('/[\x00-\x1f\x7f<>]/', $name)) throw new Problem('Der Name enthält ungültige Zeichen.');
-            if ($birth !== '' && (!($d = \DateTimeImmutable::createFromFormat('!Y-m-d', $birth)) || $d->format('Y-m-d') !== $birth || $birth > date('Y-m-d'))) throw new Problem('Bitte ein gültiges Geburtsdatum angeben.');
-            $this->db->query('UPDATE visits SET patient_name=?, patient_birthdate=? WHERE id=? AND completed_at IS NULL AND NOT EXISTS (SELECT 1 FROM payments WHERE visit_id=visits.id)', [$name, $birth, $visit['id']]);
-        }
-        return $this->db->locked('reader', function () use ($visit, $request, $hash, $ids, $manual, $groups, $reasons, $date, $input, $method): array {
-            $existing = $this->db->one('SELECT * FROM payments WHERE request_id=?', [$request]);
-            if ($existing) {
-                if ($existing['visit_id'] !== $visit['id'] || $existing['request_hash'] !== $hash) throw new Problem('Der Vorgangsschlüssel gehört zu einer anderen Zahlung.', 409);
-                return $this->publicPayment($existing);
+        if (($input['manual_label'] ?? '') !== '') $teile[] = 'label:' . self::string($input, 'manual_label', 80, false);
+        if ($art !== 'card') $teile[] = $art;
+        $pruefsumme = hash('sha256', json_encode($teile, JSON_THROW_ON_ERROR));
+
+        if (self::isManual($visit)) $this->freienPatientenSetzen($visit, $input);
+
+        return $this->db->locked('reader', function () use ($visit, $schluessel, $pruefsumme, $einzeln, $frei, $kombis, $gruende, $datum, $input, $art): array {
+            $frueher = $this->db->one('SELECT * FROM payments WHERE request_id=?', [$schluessel]);
+            if ($frueher !== null) {
+                $passt = $frueher['visit_id'] === $visit['id'] && $frueher['request_hash'] === $pruefsumme;
+                if (!$passt) throw new Problem('Der Vorgangsschlüssel gehört zu einer anderen Zahlung.', 409);
+                return $this->publicPayment($frueher);
             }
-            $fresh = $this->db->one('SELECT * FROM visits WHERE id=?', [$visit['id']]);
-            $this->editable($fresh);
-            $pending = $this->db->one("SELECT * FROM payments WHERE visit_id=? AND payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND storno_at IS NULL", [$visit['id']]);
-            if ($pending) return $this->publicPayment($pending);
-            // Barzahlung braucht kein Terminal.
-            if ($method === 'card' && $this->readerPayment($visit)) throw new Problem('Das Terminal ist belegt. Sie können den anderen Vorgang unten prüfen oder abbrechen.', 409);
-            $payment = $this->db->transaction(function () use ($fresh, $request, $hash, $ids, $manual, $groups, $reasons, $date, $input, $method): array {
-                $visit = $fresh;
-                $items = []; $amount = 0; $max = $this->config->get('app', 'max_amount_cents');
-                $tax = Tax::settings($this->config);
-                foreach ($groups as $groupId) {
-                    $group = $this->db->one('SELECT service_ids_json FROM service_groups WHERE id=? AND active=1', [$groupId]);
-                    if (!$group) throw new Problem('Eine ausgewählte Kombination wurde gelöscht. Bitte Auswahl aktualisieren.');
-                    $ids = [...$ids, ...json_decode($group['service_ids_json'], true, 32, JSON_THROW_ON_ERROR)];
-                }
-                $ids = array_values(array_unique($ids)); sort($ids);
-                if (count($ids) > 100) throw new Problem('Bitte höchstens 100 Einzelleistungen auswählen.');
-                foreach ($reasons as $id => $_) if (!in_array($id, $ids, true)) throw new Problem('Eine Begründung gehört nicht zur Auswahl.');
-                foreach ($ids as $id) {
-                    $service = $this->db->one('SELECT id,label,price_cents,goae_code,factor,fee_type,on_request,vat FROM services WHERE id=? AND active=1', [$id]);
-                    if (!$service) throw new Problem('Eine ausgewählte Leistung wurde gelöscht. Bitte Auswahl aktualisieren.');
-                    // Steuersatz zum Zeitpunkt der Zahlung festhalten; spätere Änderungen betreffen alte Rechnungen nicht.
-                    $service['vat_rate'] = Tax::rateFor($tax, (bool)$service['vat']); unset($service['vat']);
-                    $service['reason'] = $reasons[$id] ?? '';
-                    // Fest hinterlegte Begründung der Ziffer, wenn keine eigene eingegeben wurde.
-                    if ($service['reason'] === '' && ServiceCatalog::needsReason($service)) $service['reason'] = (string)($this->db->one('SELECT default_reason FROM services WHERE id=?', [$id])['default_reason'] ?? '');
-                    if (ServiceCatalog::needsReason($service) && $service['reason'] === '') throw new Problem('Bitte die Faktorsteigerung für „' . $service['label'] . '“ begründen.');
-                    $items[] = $service; $amount += $service['price_cents'];
-                }
-                usort($items, static fn($a, $b) => strnatcasecmp($a['goae_code'] ?: $a['label'], $b['goae_code'] ?: $b['label']));
-                // Höchstwerte der Laborziffern (H1–H4): Einzelleistungen bleiben aufgeführt, berechnet wird höchstens der Höchstwert.
-                $items = Hoechstwert::anwenden($items); $amount = Hoechstwert::summe($items);
+            $aktuell = $this->db->one('SELECT * FROM visits WHERE id=?', [$visit['id']]);
+            $this->editable($aktuell);
+            $laufend = $this->aktiveZahlung($visit['id']);
+            if ($laufend !== null) return $this->publicPayment($laufend);
+            // Nur die Karte braucht das Terminal.
+            if ($art === 'card' && $this->readerPayment($visit) !== null) {
+                throw new Problem('Das Terminal ist belegt. Sie können den anderen Vorgang unten prüfen oder abbrechen.', 409);
+            }
+            $neu = $this->db->transaction(function () use ($aktuell, $schluessel, $pruefsumme, $einzeln, $frei, $kombis, $gruende, $datum, $input, $art): array {
+                $steuer = Tax::settings($this->config);
+                [$posten, $summe, $gewaehlt] = $this->positionen($einzeln, $kombis, $gruende, $steuer);
                 // Leistungen mit „Unterschrift erforderlich“: ohne eingegangene Unterschrift nur nach Rückfrage und Bestätigung.
                 // Wer ohne Unterschrift kassiert, wird mit Namen und Zeit an der Zahlung vermerkt (Vorgänge) und im Protokoll festgehalten.
                 $ohneVon = '';
-                if ($ids && !$this->signiert($visit)) {
-                    $platz = implode(',', array_fill(0, count($ids), '?'));
-                    $fehlt = array_column($this->db->query("SELECT label FROM services WHERE signature=1 AND id IN ($platz) ORDER BY label COLLATE NOCASE", $ids)->fetchAll(), 'label');
+                if ($gewaehlt && !$this->signiert($aktuell)) {
+                    $platz = implode(',', array_fill(0, count($gewaehlt), '?'));
+                    $fehlt = array_column($this->db->query("SELECT label FROM services WHERE signature=1 AND id IN ($platz) ORDER BY label COLLATE NOCASE", $gewaehlt)->fetchAll(), 'label');
                     if ($fehlt && !empty($input['ohne_unterschrift'])) $ohneVon = self::bestaetigtVon();
                     elseif ($fehlt) throw new Problem('Für „' . implode('“, „', array_slice($fehlt, 0, 3)) . '“ ist eine Unterschrift erforderlich, sie liegt noch nicht vor. Bitte zuerst unterschreiben lassen oder die Zahlung ohne Unterschrift ausdrücklich bestätigen.', 409);
                 }
-                if ($manual !== '') {
-                    $cents = Money::cents($manual, $max); $amount += $cents;
-                    $items[] = ['id' => null, 'label' => self::string($input, 'manual_label', 80, false) ?: 'Sonstiger Betrag', 'price_cents' => $cents, 'vat_rate' => Tax::rateFor($tax, $tax['manual_vat'])];
+                if ($frei !== '') {
+                    $cent = Money::cents($frei, $this->config->get('app', 'max_amount_cents'));
+                    $summe += $cent;
+                    $posten[] = [
+                        'id' => null,
+                        'label' => self::string($input, 'manual_label', 80, false) ?: 'Sonstiger Betrag',
+                        'price_cents' => $cent,
+                        'vat_rate' => Tax::rateFor($steuer, $steuer['manual_vat']),
+                    ];
                 }
-                if ($amount <= 0 || $amount > $max) throw new Problem('Bitte Leistungen oder einen zulässigen Betrag auswählen.');
-                $hasGoae = count(array_filter($items, static fn($s) => ($s['goae_code'] ?? '') !== ''));
-                if ($hasGoae && !$this->config->practiceReady()) throw new Problem('Für GOÄ-Belege bitte zuerst Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.');
-                $invoice = null;
-                if ($method === 'cash' && !$this->config->practiceReady()) throw new Problem('Für Barzahlungen wird eine Rechnung erstellt. Bitte zuerst Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.', 409);
-                if ($this->config->practiceReady()) {
-                    $practice = [];
-                    foreach (['name','street','city','contact'] as $key) $practice[$key] = $this->config->get('practice', $key, '');
-                    $invoice = json_encode(['title' => $hasGoae === count($items) ? 'PRIVATÄRZTLICHE RECHNUNG' : 'LEISTUNGSBELEG',
-                        'timezone' => $this->config->get('app', 'timezone'), 'mock' => $this->config->get('sumup', 'mode') === 'mock',
-                        'practice' => $practice, 'patient' => ['id' => $visit['patient_id'], 'name' => $visit['patient_name'], 'birthdate' => $visit['patient_birthdate'], 'address' => json_decode($visit['patient_address'], true, 32, JSON_THROW_ON_ERROR)],
-                        'service_date' => $date, 'items' => $items, 'total_cents' => $amount,
-                        'tax' => ['small_business' => $tax['small_business'], 'tax_id' => $tax['tax_id'], 'exempt_note' => $tax['exempt_note'], 'small_business_note' => $tax['small_business_note']]],
-                        JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+                if ($summe <= 0 || $summe > $this->config->get('app', 'max_amount_cents')) throw new Problem('Bitte Leistungen oder einen zulässigen Betrag auswählen.');
+                $praxisOk = $this->config->practiceReady();
+                $mitZiffer = 0;
+                foreach ($posten as $p) if (($p['goae_code'] ?? '') !== '') $mitZiffer++;
+                if ($mitZiffer > 0 && !$praxisOk) throw new Problem('Für GOÄ-Belege bitte zuerst Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.');
+                if ($art === 'cash' && !$praxisOk) throw new Problem('Für Barzahlungen wird eine Rechnung erstellt. Bitte zuerst Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.', 409);
+                $rechnung = $praxisOk ? $this->rechnungsdaten($aktuell, $posten, $summe, $datum, $steuer, $mitZiffer === count($posten)) : null;
+                $neu = self::id();
+                if ($art === 'transfer') {
+                    if (!$this->bank->ready()) throw new Problem('Für Überweisungen bitte zuerst die Kontodaten in Praxisherz unter Einrichtung → Praxisdaten eintragen.', 409);
+                    if ($rechnung === null) throw new Problem('Für Überweisungen wird eine Rechnung erstellt. Bitte zuerst Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.', 409);
                 }
-                $id = self::id();
-                if ($method === 'transfer' && !$this->bank->ready()) throw new Problem('Für Überweisungen bitte zuerst die Kontodaten in Praxisherz unter Einrichtung → Praxisdaten eintragen.', 409);
-                if ($method === 'transfer' && !$invoice) throw new Problem('Für Überweisungen wird eine Rechnung erstellt. Bitte zuerst Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.', 409);
-                $this->dropOpenTransfers($visit['id']);
-                if ($method === 'transfer') {
-                    $this->db->query('INSERT INTO payments(id,visit_id,request_id,request_hash,reference,reader_id,amount_cents,services_json,payment_status,created_at,invoice_json,payment_method) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
-                        [$id, $visit['id'], $request, $hash, 'UEB-' . strtoupper($id), 'transfer', $amount, json_encode($items, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), 'transfer_open', time(), $invoice, 'transfer']);
-                } elseif ($method === 'cash') {
-                    // Bar: sofort bezahlt, eigene fortlaufende Rechnungsnummer je Jahr (Testmodus getrennt).
-                    $this->db->query('INSERT INTO payments(id,visit_id,request_id,request_hash,reference,reader_id,amount_cents,services_json,payment_status,created_at,paid_at,transaction_id,invoice_json,payment_method) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                        [$id, $visit['id'], $request, $hash, 'BAR-' . strtoupper($id), 'cash', $amount, json_encode($items, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), 'successful', time(), time(), $this->cashNumber(), $invoice, 'cash']);
-                    $this->numberIssued($id);
+                $this->dropOpenTransfers($aktuell['id']);
+                $werte = [
+                    'id' => $neu, 'visit_id' => $aktuell['id'], 'request_id' => $schluessel, 'request_hash' => $pruefsumme,
+                    'amount_cents' => $summe, 'services_json' => json_encode($posten, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                    'created_at' => time(), 'invoice_json' => $rechnung,
+                ];
+                $gross = strtoupper($neu);
+                if ($art === 'card') {
+                    $werte += ['reference' => 'POS-' . $gross, 'reader_id' => $this->terminalKennung(), 'payment_status' => 'starting'];
+                } elseif ($art === 'cash') {
+                    // Bar ist sofort bezahlt; die Nummer zählt je Jahr (Testmodus getrennt).
+                    $werte += ['reference' => 'BAR-' . $gross, 'reader_id' => 'cash', 'payment_status' => 'successful', 'paid_at' => time(),
+                        'transaction_id' => $this->cashNumber(), 'payment_method' => 'cash'];
                 } else {
-                    $this->db->query('INSERT INTO payments(id,visit_id,request_id,request_hash,reference,reader_id,amount_cents,services_json,payment_status,created_at,invoice_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                        [$id, $visit['id'], $request, $hash, 'POS-' . strtoupper($id), $this->config->get('sumup', 'reader_id') ?: 'mock-reader', $amount, json_encode($items, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), 'starting', time(), $invoice]);
+                    $werte += ['reference' => 'UEB-' . $gross, 'reader_id' => 'transfer', 'payment_status' => 'transfer_open', 'payment_method' => 'transfer'];
                 }
+                $this->zahlungSpeichern($werte);
+                if ($art === 'cash') $this->numberIssued($neu);
                 if ($ohneVon !== '') {
-                    $this->db->query('UPDATE payments SET ohne_unterschrift_von=?, ohne_unterschrift_at=? WHERE id=?', [$ohneVon, time(), $id]);
-                    (new AuditLog($this->config->get('app', 'state_dir')))->write('ohne_unterschrift', Suite::modul()->benutzer() . ' ' . strtoupper($id));
+                    $this->db->query('UPDATE payments SET ohne_unterschrift_von=?, ohne_unterschrift_at=? WHERE id=?', [$ohneVon, time(), $neu]);
+                    (new AuditLog($this->config->get('app', 'state_dir')))->write('ohne_unterschrift', Suite::modul()->benutzer() . ' ' . strtoupper($neu));
                 }
-                $this->markAutoPrint($id, $input);
-                return $this->db->one('SELECT * FROM payments WHERE id=?', [$id]);
+                $this->markAutoPrint($neu, $input);
+                return $this->db->one('SELECT * FROM payments WHERE id=?', [$neu]);
             });
-            return $payment['payment_method'] !== 'card' ? $this->publicPayment($payment) : $this->begin($payment);
+            if ($neu['payment_method'] === 'card') return $this->begin($neu);
+            return $this->publicPayment($neu);
         });
     }
-    /** Nächste Rechnungsnummer für Barzahlungen: BAR-2026-0001 (im Testmodus TEST-BAR-…). Aufruf in der Transaktion. */
-    private function cashNumber(string $method = 'cash'): string {
-        $zone = new \DateTimeZone($this->config->get('app', 'timezone'));
-        $prefix = ($this->config->get('sumup', 'mode') === 'mock' ? 'TEST-' : '') . ($method === 'transfer' ? 'UEB-' : 'BAR-') . (new \DateTimeImmutable('now', $zone))->format('Y') . '-';
-        $last = 0;
-        foreach ($this->db->query("SELECT transaction_id FROM payments WHERE payment_method=? AND transaction_id LIKE ?", [$method, $prefix . '%'])->fetchAll(\PDO::FETCH_COLUMN) as $number) {
-            $last = max($last, (int)substr($number, strlen($prefix)));
+
+    /** Laufende oder erfolgreiche, nicht stornierte Zahlung eines Besuchs. */
+    private function aktiveZahlung(string $besuch): ?array {
+        return $this->db->one('SELECT * FROM payments WHERE visit_id = ? AND storno_at IS NULL AND payment_status IN (' . self::AKTIV_SQL . ')', [$besuch]);
+    }
+
+    /** Kennung des Kartenterminals (im Testbetrieb ohne eingetragenes Terminal ein Platzhalter). */
+    private function terminalKennung(): string {
+        $kennung = $this->config->get('sumup', 'reader_id');
+        return $kennung ?: 'mock-reader';
+    }
+
+    /** Fügt eine Zahlung mit den angegebenen Spalten ein. */
+    private function zahlungSpeichern(array $werte): void {
+        $spalten = array_keys($werte);
+        $platzhalter = implode(',', array_fill(0, count($spalten), '?'));
+        $this->db->query('INSERT INTO payments(' . implode(',', $spalten) . ') VALUES(' . $platzhalter . ')', array_values($werte));
+    }
+
+    /** Begründungen je Leistung (Schlüssel = Leistungskennung), sortiert nach Schlüssel. */
+    private static function begruendungen(mixed $roh): array {
+        if (!is_array($roh) || count($roh) > 100) throw new Problem('Ungültige Begründungen.');
+        $gruende = [];
+        foreach ($roh as $leistung => $text) {
+            if (!is_string($leistung) || preg_match('/^[a-f0-9]{32}$/D', $leistung) !== 1) throw new Problem('Ungültige Begründungszuordnung.');
+            $gruende[$leistung] = self::string(['reason' => $text], 'reason', 800, false);
         }
-        return $prefix . str_pad((string)($last + 1), 4, '0', STR_PAD_LEFT);
+        ksort($gruende);
+        return $gruende;
+    }
+
+    /** Leistungsdatum: leer = heute; sonst ein echtes Datum, das nicht in der Zukunft liegt. */
+    private function leistungsdatum(string $eingabe): string {
+        $heute = (new \DateTimeImmutable('now', $this->zone()))->format('Y-m-d');
+        if ($eingabe === '') return $heute;
+        $gelesen = \DateTimeImmutable::createFromFormat('!Y-m-d', $eingabe);
+        if ($gelesen === false || $gelesen->format('Y-m-d') !== $eingabe || $eingabe > $heute) {
+            throw new Problem('Bitte ein gültiges Leistungsdatum bis einschließlich heute angeben.');
+        }
+        return $eingabe;
+    }
+
+    /** Freie Eingabe ohne Akte: Name (und Geburtsdatum) für Beleg oder Rechnung, solange noch keine Zahlung existiert. */
+    private function freienPatientenSetzen(array $visit, array $input): void {
+        $name = trim(self::string($input, 'patient_name', 80, false));
+        if ($name === '') return;
+        if (preg_match('/[\x00-\x1f\x7f<>]/', $name)) throw new Problem('Der Name enthält ungültige Zeichen.');
+        $geburt = trim(self::string($input, 'patient_birthdate', 10, false));
+        if ($geburt !== '') {
+            $tag = \DateTimeImmutable::createFromFormat('!Y-m-d', $geburt);
+            $gueltig = $tag !== false && $tag->format('Y-m-d') === $geburt && $geburt <= date('Y-m-d');
+            if (!$gueltig) throw new Problem('Bitte ein gültiges Geburtsdatum angeben.');
+        }
+        $this->db->query(
+            'UPDATE visits SET patient_name=?, patient_birthdate=? WHERE id=? AND completed_at IS NULL AND NOT EXISTS (SELECT 1 FROM payments WHERE visit_id=visits.id)',
+            [$name, $geburt, $visit['id']]
+        );
+    }
+
+    /**
+     * Einzelleistungen und Kombinationen zu Rechnungsposten auflösen.
+     * Gibt [Posten, Summe in Cent] zurück; der Steuersatz wird zum Zeitpunkt der Zahlung festgehalten.
+     */
+    private function positionen(array $einzeln, array $kombis, array $gruende, array $steuer): array {
+        $alle = $einzeln;
+        foreach ($kombis as $kombi) {
+            $eintrag = $this->db->one('SELECT service_ids_json FROM service_groups WHERE active = 1 AND id = ?', [$kombi]);
+            if ($eintrag === null) throw new Problem('Eine ausgewählte Kombination wurde gelöscht. Bitte Auswahl aktualisieren.');
+            foreach (json_decode($eintrag['service_ids_json'], true, 32, JSON_THROW_ON_ERROR) as $teil) $alle[] = $teil;
+        }
+        $alle = array_values(array_unique($alle));
+        sort($alle);
+        if (count($alle) > 100) throw new Problem('Bitte höchstens 100 Einzelleistungen auswählen.');
+        if (array_diff(array_keys($gruende), $alle) !== []) throw new Problem('Eine Begründung gehört nicht zur Auswahl.');
+
+        $posten = [];
+        $summe = 0;
+        foreach ($alle as $kennung) {
+            $l = $this->db->one('SELECT id, label, price_cents, goae_code, factor, fee_type, on_request, vat, default_reason FROM services WHERE active = 1 AND id = ?', [$kennung]);
+            if ($l === null) throw new Problem('Eine ausgewählte Leistung wurde gelöscht. Bitte Auswahl aktualisieren.');
+            $vorgabe = (string)($l['default_reason'] ?? '');
+            $mitMwst = (bool)$l['vat'];
+            unset($l['default_reason'], $l['vat']);
+            $l['vat_rate'] = Tax::rateFor($steuer, $mitMwst);
+            $l['reason'] = $gruende[$kennung] ?? '';
+            if (ServiceCatalog::needsReason($l)) {
+                // Ohne eigene Begründung gilt die fest hinterlegte der Leistung.
+                if ($l['reason'] === '') $l['reason'] = $vorgabe;
+                if ($l['reason'] === '') throw new Problem('Bitte die Faktorsteigerung für „' . $l['label'] . '“ begründen.');
+            }
+            $posten[] = $l;
+            $summe += $l['price_cents'];
+        }
+        usort($posten, static fn(array $x, array $y): int => strnatcasecmp($x['goae_code'] ?: $x['label'], $y['goae_code'] ?: $y['label']));
+        // Höchstwerte der Laborziffern (H1–H4): Einzelleistungen bleiben aufgeführt, berechnet wird höchstens der Höchstwert.
+        $posten = Hoechstwert::anwenden($posten);
+        return [$posten, Hoechstwert::summe($posten), $alle];
+    }
+
+    /** Daten der in der Kasse erzeugten Rechnung (JSON), unveränderlich ab der Zahlung. */
+    private function rechnungsdaten(array $besuch, array $posten, int $summe, string $datum, array $steuer, bool $nurGoae): string {
+        $praxis = [];
+        foreach (['name', 'street', 'city', 'contact'] as $feld) $praxis[$feld] = $this->config->get('practice', $feld, '');
+        $daten = [
+            'title' => $nurGoae ? 'PRIVATÄRZTLICHE RECHNUNG' : 'LEISTUNGSBELEG',
+            'timezone' => $this->config->get('app', 'timezone'),
+            'mock' => $this->config->get('sumup', 'mode') === 'mock',
+            'practice' => $praxis,
+            'patient' => [
+                'id' => $besuch['patient_id'],
+                'name' => $besuch['patient_name'],
+                'birthdate' => $besuch['patient_birthdate'],
+                'address' => json_decode($besuch['patient_address'], true, 32, JSON_THROW_ON_ERROR),
+            ],
+            'service_date' => $datum,
+            'items' => $posten,
+            'total_cents' => $summe,
+            'tax' => array_intersect_key($steuer, array_flip(['small_business', 'tax_id', 'exempt_note', 'small_business_note'])),
+        ];
+        return json_encode($daten, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    }
+    /** Fortlaufende Nummer für Bar (BAR-2026-0001) bzw. Überweisung (UEB-…), im Testmodus mit „TEST-“. Nur in der Transaktion aufrufen. */
+    private function cashNumber(string $method = 'cash'): string {
+        $jahr = (new \DateTimeImmutable('now', $this->zone()))->format('Y');
+        $vorsatz = $this->config->get('sumup', 'mode') === 'mock' ? 'TEST-' : '';
+        $vorsatz .= ($method === 'transfer' ? 'UEB' : 'BAR') . '-' . $jahr . '-';
+        $hoechste = 0;
+        $nummern = $this->db->query('SELECT transaction_id FROM payments WHERE payment_method = ? AND transaction_id LIKE ?', [$method, $vorsatz . '%'])->fetchAll(\PDO::FETCH_COLUMN);
+        foreach ($nummern as $nummer) $hoechste = max($hoechste, (int)substr((string)$nummer, strlen($vorsatz)));
+        return $vorsatz . sprintf('%04d', $hoechste + 1);
     }
     /** Eine noch offene Überweisung dieses Besuchs wird beendet, sobald eine andere Zahlart gewählt wird. */
     private function dropOpenTransfers(string $visitId): void {
         $this->db->query("UPDATE payments SET payment_status='cancelled' WHERE visit_id=? AND payment_status='transfer_open'", [$visitId]);
     }
     /**
-     * Nach fehlgeschlagener, abgebrochener oder offener Zahlung auf Bar oder Überweisung wechseln.
-     * Die Positionen (Leistungen oder T2med-Rechnung) und der Betrag werden aus dem bisherigen Vorgang übernommen.
+     * Wechsel auf Bar oder Überweisung nach nicht erfolgter, abgebrochener oder offener Zahlung.
+     * Posten (Leistungen bzw. T2med-Rechnung) und Betrag kommen aus der bisherigen Zahlung.
      */
     public function switchMethod(array $visit, array $input): array {
         $id = self::string($input, 'payment_id', 32);
-        $request = self::string($input, 'request_id', 64);
-        if (!preg_match('/^[A-Za-z0-9-]{16,64}$/D', $request)) throw new Problem('Ungültiger Vorgangsschlüssel.');
-        $method = self::string($input, 'method', 8);
-        if (!in_array($method, ['cash', 'transfer'], true)) throw new Problem('Ungültige Zahlungsart.');
-        return $this->db->locked('reader', fn() => $this->db->locked('payment-' . $id, function () use ($visit, $id, $request, $method): array {
-            $existing = $this->db->one('SELECT * FROM payments WHERE request_id=?', [$request]);
-            if ($existing) {
-                if ($existing['visit_id'] !== $visit['id']) throw new Problem('Der Vorgangsschlüssel gehört zu einer anderen Zahlung.', 409);
-                return $this->publicPayment($existing);
+        $schluessel = self::vorgangsschluessel($input);
+        $art = self::string($input, 'method', 8);
+        if ($art !== 'cash' && $art !== 'transfer') throw new Problem('Ungültige Zahlungsart.');
+        $ablauf = function () use ($visit, $id, $schluessel, $art): array {
+            $frueher = $this->db->one('SELECT * FROM payments WHERE request_id=?', [$schluessel]);
+            if ($frueher !== null) {
+                if ($frueher['visit_id'] !== $visit['id']) throw new Problem('Der Vorgangsschlüssel gehört zu einer anderen Zahlung.', 409);
+                return $this->publicPayment($frueher);
             }
-            $fresh = $this->db->one('SELECT * FROM visits WHERE id=?', [$visit['id']]);
-            $this->editable($fresh);
-            $source = $this->payment($visit, $id);
-            if (!in_array($source['payment_status'], ['failed', 'cancelled', 'transfer_open'], true)) throw new Problem('Die Zahlungsart kann nur nach einer nicht erfolgten oder abgebrochenen Zahlung gewechselt werden. Bitte den laufenden Vorgang zuerst abbrechen.', 409);
-            if ($this->db->one("SELECT id FROM payments WHERE visit_id=? AND payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND storno_at IS NULL", [$visit['id']])) throw new Problem('Für diesen Vorgang läuft bereits eine andere Zahlung.', 409);
-            $t2med = !empty($source['inbox_id']);
-            if ($t2med && !isset(array_column($this->openInvoices($fresh), null, 'id')[$source['inbox_id']])) throw new Problem('Diese Rechnung ist nicht mehr offen. Bitte Seite neu laden.', 409);
-            if ($t2med && $method === 'transfer') throw new Problem('Bei T2med-Rechnungen steht der Überweisungs-QR-Code bereits auf der Rechnung. Hier gibt es nur Karte oder Bar.', 409);
-            if ($method === 'transfer' && !$this->bank->ready()) throw new Problem('Für Überweisungen bitte zuerst die Kontodaten in Praxisherz unter Einrichtung → Praxisdaten eintragen.', 409);
-            if (!$t2med && !$source['invoice_json']) throw new Problem('Für Bar und Überweisung wird eine Rechnung erstellt. Bitte zuerst Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.', 409);
-            $payment = $this->db->transaction(function () use ($source, $fresh, $request, $method): array {
-                $this->dropOpenTransfers($fresh['id']);
-                $new = self::id(); $hash = hash('sha256', json_encode(['switch', $source['id'], $method], JSON_THROW_ON_ERROR));
-                $columns = 'id,visit_id,request_id,request_hash,reference,reader_id,amount_cents,services_json,payment_status,created_at,paid_at,transaction_id,invoice_json,inbox_id,t2med_invoice,payment_method';
-                $open = $method === 'transfer';
-                $this->db->query("INSERT INTO payments($columns) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    [$new, $fresh['id'], $request, $hash, ($open ? 'UEB-' : 'BAR-') . strtoupper($new), $open ? 'transfer' : ($this->config->get('sumup', 'mode') === 'mock' ? 'mock-reader' : 'cash'),
-                     $source['amount_cents'], $source['services_json'], $open ? 'transfer_open' : 'successful', time(), $open ? null : time(), $open ? null : $this->cashNumber('cash'),
-                     $source['invoice_json'], $source['inbox_id'], $source['t2med_invoice'], $method]);
-                $this->db->query('UPDATE payments SET auto_print=? WHERE id=?', [(int)$source['auto_print'], $new]);
-                return $this->db->one('SELECT * FROM payments WHERE id=?', [$new]);
+            $aktuell = $this->db->one('SELECT * FROM visits WHERE id=?', [$visit['id']]);
+            $this->editable($aktuell);
+            $alt = $this->payment($visit, $id);
+            if (!in_array($alt['payment_status'], ['failed', 'cancelled', 'transfer_open'], true)) {
+                throw new Problem('Die Zahlungsart kann nur nach einer nicht erfolgten oder abgebrochenen Zahlung gewechselt werden. Bitte den laufenden Vorgang zuerst abbrechen.', 409);
+            }
+            if ($this->aktiveZahlung($visit['id']) !== null) throw new Problem('Für diesen Vorgang läuft bereits eine andere Zahlung.', 409);
+            $ausEingang = !empty($alt['inbox_id']);
+            if ($ausEingang) {
+                $offen = array_column($this->openInvoices($aktuell), 'id');
+                if (!in_array($alt['inbox_id'], $offen, true)) throw new Problem('Diese Rechnung ist nicht mehr offen. Bitte Seite neu laden.', 409);
+                if ($art === 'transfer') throw new Problem('Bei T2med-Rechnungen steht der Überweisungs-QR-Code bereits auf der Rechnung. Hier gibt es nur Karte oder Bar.', 409);
+            }
+            if ($art === 'transfer' && !$this->bank->ready()) throw new Problem('Für Überweisungen bitte zuerst die Kontodaten in Praxisherz unter Einrichtung → Praxisdaten eintragen.', 409);
+            if (!$ausEingang && !$alt['invoice_json']) throw new Problem('Für Bar und Überweisung wird eine Rechnung erstellt. Bitte zuerst Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.', 409);
+            $neu = $this->db->transaction(function () use ($alt, $aktuell, $schluessel, $art): array {
+                $this->dropOpenTransfers($aktuell['id']);
+                $kennung = self::id();
+                $ueberweisung = $art === 'transfer';
+                $werte = [
+                    'id' => $kennung,
+                    'visit_id' => $aktuell['id'],
+                    'request_id' => $schluessel,
+                    'request_hash' => hash('sha256', json_encode(['switch', $alt['id'], $art], JSON_THROW_ON_ERROR)),
+                    'amount_cents' => $alt['amount_cents'],
+                    'services_json' => $alt['services_json'],
+                    'created_at' => time(),
+                    'invoice_json' => $alt['invoice_json'],
+                    'inbox_id' => $alt['inbox_id'],
+                    't2med_invoice' => $alt['t2med_invoice'],
+                    'payment_method' => $art,
+                    'auto_print' => (int)$alt['auto_print'],
+                ];
+                if ($ueberweisung) {
+                    $werte += ['reference' => 'UEB-' . strtoupper($kennung), 'reader_id' => 'transfer', 'payment_status' => 'transfer_open', 'paid_at' => null, 'transaction_id' => null];
+                } else {
+                    $leser = $this->config->get('sumup', 'mode') === 'mock' ? 'mock-reader' : 'cash';
+                    $werte += ['reference' => 'BAR-' . strtoupper($kennung), 'reader_id' => $leser, 'payment_status' => 'successful', 'paid_at' => time(), 'transaction_id' => $this->cashNumber('cash')];
+                }
+                $this->zahlungSpeichern($werte);
+                return $this->db->one('SELECT * FROM payments WHERE id=?', [$kennung]);
             });
-            return $this->publicPayment($payment);
-        }));
+            return $this->publicPayment($neu);
+        };
+        return $this->db->locked('reader', fn() => $this->db->locked('payment-' . $id, $ablauf));
     }
-    /** Zahlungseingang einer Überweisung bestätigen: ab jetzt wie eine erfolgreiche Zahlung (Rechnungsnummer, Dokumentation). */
+    /** Geldeingang einer Überweisung bestätigen; danach gilt sie wie eine erfolgreiche Zahlung (Nummer, Dokumentation). */
     public function confirmTransfer(array $visit, string $id): array {
         return $this->db->locked('payment-' . $id, function () use ($visit, $id): array {
-            $this->editable($this->db->one('SELECT * FROM visits WHERE id=?', [$visit['id']]));
-            $payment = $this->payment($visit, $id);
-            if (($payment['payment_method'] ?? '') !== 'transfer' || $payment['payment_status'] !== 'transfer_open') throw new Problem('Dieser Vorgang ist keine offene Überweisung.', 409);
+            $aktuell = $this->db->one('SELECT * FROM visits WHERE id=?', [$visit['id']]);
+            $this->editable($aktuell);
+            $zahlung = $this->payment($visit, $id);
+            $offen = ($zahlung['payment_method'] ?? '') === 'transfer' && $zahlung['payment_status'] === 'transfer_open';
+            if (!$offen) throw new Problem('Dieser Vorgang ist keine offene Überweisung.', 409);
             $this->db->transaction(function () use ($id): void {
-                $this->db->query("UPDATE payments SET payment_status='successful',paid_at=?,transaction_id=? WHERE id=? AND payment_status='transfer_open'", [time(), $this->cashNumber('transfer'), $id]);
+                $nummer = $this->cashNumber('transfer');
+                $this->db->query("UPDATE payments SET payment_status = 'successful', paid_at = ?, transaction_id = ? WHERE payment_status = 'transfer_open' AND id = ?", [time(), $nummer, $id]);
             });
             $this->numberIssued($id);
-            return $this->publicPayment($this->db->one('SELECT * FROM payments WHERE id=?', [$id]));
+            $neu = $this->db->one('SELECT * FROM payments WHERE id=?', [$id]);
+            return $this->publicPayment($neu);
         });
     }
-    // Aufrufer hält die Terminalsperre; die Zahlung ist bereits als 'starting' gespeichert.
+    /** Schickt eine als „starting“ gespeicherte Kartenzahlung an das Terminal. Der Aufrufer hält die Terminalsperre. */
     private function begin(array $payment): array {
-        // Manuelle Kartenzahlung ohne Patient: Betreff statt Referenz an SumUp (keine Patientendaten enthalten).
-        $context = (string)($this->db->one('SELECT context_id FROM visits WHERE id=?', [$payment['visit_id']])['context_id'] ?? '');
-        if (str_starts_with($context, 'manual-')) $payment['description'] = (string)(json_decode($payment['services_json'], true)[0]['label'] ?? '');
+        $besuch = $this->db->one('SELECT context_id FROM visits WHERE id=?', [$payment['visit_id']]);
+        if (str_starts_with((string)($besuch['context_id'] ?? ''), 'manual-')) {
+            // Freie Kartenzahlung: SumUp bekommt den Betreff statt der Referenz (enthält keine Patientendaten).
+            $posten = json_decode($payment['services_json'], true);
+            $payment['description'] = (string)($posten[0]['label'] ?? '');
+        }
         try {
-            $result = $this->sumup->start($payment);
-            // Ein zweites Browserfenster könnte während des Starts bereits einen
-            // endgültigen Transaktionsstatus erhalten haben. Diesen nicht zurücksetzen.
-            $this->db->query("UPDATE payments SET payment_status=CASE WHEN payment_status IN ('successful','failed','cancelled') THEN payment_status ELSE 'pending' END,checkout_id=?,client_transaction_id=?,error_message='' WHERE id=?", [$result['checkout_id'], $result['client_transaction_id'], $payment['id']]);
-        } catch (TransportError $e) {
-            $this->db->query("UPDATE payments SET payment_status=?,error_message=? WHERE id=? AND payment_status NOT IN ('successful','failed','cancelled')", [$e->ambiguous ? 'unknown' : 'failed', $e->getMessage(), $payment['id']]);
+            $antwort = $this->sumup->start($payment);
+            // Ein anderes Fenster kann inzwischen schon ein Endergebnis gespeichert haben; das bleibt dann stehen.
+            $this->db->query(
+                "UPDATE payments SET checkout_id = ?, client_transaction_id = ?, error_message = '', payment_status = CASE WHEN payment_status IN ('successful', 'failed', 'cancelled') THEN payment_status ELSE 'pending' END WHERE id = ?",
+                [$antwort['checkout_id'], $antwort['client_transaction_id'], $payment['id']]
+            );
+        } catch (TransportError $fehler) {
+            $stand = $fehler->ambiguous ? 'unknown' : 'failed';
+            $this->db->query("UPDATE payments SET payment_status = ?, error_message = ? WHERE id = ? AND payment_status NOT IN ('successful', 'failed', 'cancelled')", [$stand, $fehler->getMessage(), $payment['id']]);
         }
         return $this->publicPayment($this->db->one('SELECT * FROM payments WHERE id=?', [$payment['id']]));
     }
@@ -711,13 +953,15 @@ final class App {
             }
         });
     }
-    /** Nach erfolgreicher Kartenzahlung: Rechnungs-PDF in den Netzwerkordner kopieren. */
+    /** Legt nach erfolgreicher Zahlung die zugehörige Rechnung (PDF) im Netzwerkordner ab. */
     public function invoiceExport(array $visit, string $id): array {
         if (!$this->export->enabled()) throw new Problem('Ablage im Netzwerkordner ist deaktiviert.', 409);
-        $payment = $this->payment($visit, $id);
-        if ($payment['payment_status'] !== 'successful') throw new Problem('Ablage erst nach erfolgreicher Zahlung.', 409);
-        if (!$this->exportPayment($payment, true)) throw new Problem('Für diese Zahlung ist keine Ablage vorgesehen.', 409);
-        return $this->publicPayment($this->payment($visit, $id));
+        $zahlung = $this->payment($visit, $id);
+        if ($zahlung['payment_status'] !== 'successful') throw new Problem('Ablage erst nach erfolgreicher Zahlung.', 409);
+        $vorgesehen = $this->exportPayment($zahlung, true);
+        if (!$vorgesehen) throw new Problem('Für diese Zahlung ist keine Ablage vorgesehen.', 409);
+        $neu = $this->payment($visit, $id);
+        return $this->publicPayment($neu);
     }
     /** Legt die zur Zahlung gehörende Rechnung ab; false, wenn für diese Zahlung keine Ablage vorgesehen ist. */
     private function exportPayment(array $payment, bool $manual = false): bool {
@@ -730,22 +974,23 @@ final class App {
         if (empty($payment['invoice_json']) || !$this->export->appInvoices()) return false;
         $this->exportAppInvoice($payment['id']); return true;
     }
-    /** In der App erzeugte Rechnung/Leistungsbeleg ablegen; idempotent, Fehler werden gespeichert. */
+    /** Rechnung bzw. Leistungsbeleg aus der Kasse selbst ablegen. Mehrfacher Aufruf schadet nicht; Fehler landen in der Zahlung. */
     private function exportAppInvoice(string $paymentId): void {
         $this->db->locked('payment-export-' . $paymentId, function () use ($paymentId): void {
-            $payment = $this->db->one('SELECT * FROM payments WHERE id=?', [$paymentId]);
-            if (!$payment || $payment['export_status'] === 'done' || $payment['payment_status'] !== 'successful') return;
+            $zeile = $this->db->one('SELECT * FROM payments WHERE id=?', [$paymentId]);
+            if ($zeile === null || $zeile['payment_status'] !== 'successful' || $zeile['export_status'] === 'done') return;
             try {
-                $invoice = json_decode($payment['invoice_json'], true, 32, JSON_THROW_ON_ERROR);
-                $paid = (new \DateTimeImmutable('@' . $payment['paid_at']))->setTimezone(new \DateTimeZone($invoice['timezone']));
-                // Dieselbe Belegvariante wie PDF-Download, E-Mail und Direktdruck.
-                $pdf = ReceiptPdf::convert($this->receiptSource($payment));
-                $path = $this->export->export(['invoice_number' => (string)$payment['transaction_id'], 'invoice_date' => $paid->format('Y-m-d'),
-                    'amount_cents' => $payment['amount_cents']], $pdf, ($payment['payment_method'] ?? 'card') === 'cash' ? 'Bar' : true);
-                $this->db->query("UPDATE payments SET export_status='done',export_error='',export_path=? WHERE id=?", [$path, $paymentId]);
-            } catch (Problem $e) {
-                error_log('kienzle-kasse: Rechnungsablage: ' . $e->getMessage());
-                $this->db->query("UPDATE payments SET export_status='failed',export_error=? WHERE id=?", [$e->getMessage(), $paymentId]);
+                $daten = json_decode($zeile['invoice_json'], true, 32, JSON_THROW_ON_ERROR);
+                $bezahlt = (new \DateTimeImmutable('@' . $zeile['paid_at']))->setTimezone(new \DateTimeZone($daten['timezone']));
+                // Gleiche Fassung wie beim Herunterladen, Mailen und Drucken.
+                $dokument = ReceiptPdf::convert($this->receiptSource($zeile));
+                $kopf = ['invoice_number' => (string)$zeile['transaction_id'], 'invoice_date' => $bezahlt->format('Y-m-d'), 'amount_cents' => $zeile['amount_cents']];
+                $zusatz = ($zeile['payment_method'] ?? 'card') === 'cash' ? 'Bar' : true;
+                $ziel = $this->export->export($kopf, $dokument, $zusatz);
+                $this->db->query("UPDATE payments SET export_status = 'done', export_error = '', export_path = ? WHERE id = ?", [$ziel, $paymentId]);
+            } catch (Problem $fehler) {
+                error_log('kienzle-kasse: Rechnungsablage: ' . $fehler->getMessage());
+                $this->db->query("UPDATE payments SET export_status = 'failed', export_error = ? WHERE id = ?", [$fehler->getMessage(), $paymentId]);
             }
         });
     }
@@ -791,124 +1036,182 @@ final class App {
         }
         return $result;
     }
+    /** Zahlung für eine T2med-Rechnung aus dem Eingang starten: Karte über das Terminal oder bar. */
     public function startInvoice(array $visit, array $input): array {
         if (!$this->config->get('invoice_inbox', 'enabled', false)) throw new Problem('Rechnungseingang ist deaktiviert.', 409);
-        $request = self::string($input, 'request_id', 64);
-        if (!preg_match('/^[A-Za-z0-9-]{16,64}$/D', $request)) throw new Problem('Ungültiger Vorgangsschlüssel.');
-        $invoiceId = self::string($input, 'invoice_id', 32);
-        if (!preg_match('/^[a-f0-9]{32}$/D', $invoiceId)) throw new Problem('Ungültige Rechnung.');
-        $method = self::string($input, 'method', 8, false) ?: 'card';
-        // T2med-Rechnungen tragen ihren Überweisungs-QR-Code selbst; die Kasse bietet hier nur Karte und Bar.
-        if (!in_array($method, ['card', 'cash'], true)) throw new Problem('Ungültige Zahlungsart.');
-        $hash = hash('sha256', json_encode($method !== 'card' ? ['t2med_invoice', $invoiceId, $method] : ['t2med_invoice', $invoiceId], JSON_THROW_ON_ERROR));
-        return $this->db->locked('reader', function () use ($visit, $request, $hash, $invoiceId, $input, $method): array {
-            $existing = $this->db->one('SELECT * FROM payments WHERE request_id=?', [$request]);
-            if ($existing) {
-                if ($existing['visit_id'] !== $visit['id'] || $existing['request_hash'] !== $hash) throw new Problem('Der Vorgangsschlüssel gehört zu einer anderen Zahlung.', 409);
-                return $this->publicPayment($existing);
+        $schluessel = self::vorgangsschluessel($input);
+        $rechnungId = self::rechnungsKennung($input);
+        $art = self::string($input, 'method', 8, false);
+        if ($art === '') $art = 'card';
+        // Überweisung nicht: der QR-Code steht schon auf der T2med-Rechnung.
+        if ($art !== 'card' && $art !== 'cash') throw new Problem('Ungültige Zahlungsart.');
+        $merkmal = ['t2med_invoice', $rechnungId];
+        if ($art !== 'card') $merkmal[] = $art;
+        $pruefsumme = hash('sha256', json_encode($merkmal, JSON_THROW_ON_ERROR));
+
+        return $this->db->locked('reader', function () use ($visit, $schluessel, $pruefsumme, $rechnungId, $input, $art): array {
+            $frueher = $this->db->one('SELECT * FROM payments WHERE request_id=?', [$schluessel]);
+            if ($frueher !== null) {
+                if ($frueher['visit_id'] !== $visit['id'] || $frueher['request_hash'] !== $pruefsumme) throw new Problem('Der Vorgangsschlüssel gehört zu einer anderen Zahlung.', 409);
+                return $this->publicPayment($frueher);
             }
-            $fresh = $this->db->one('SELECT * FROM visits WHERE id=?', [$visit['id']]);
-            $this->editable($fresh);
-            $pending = $this->db->one("SELECT * FROM payments WHERE visit_id=? AND payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND storno_at IS NULL", [$visit['id']]);
-            if ($pending) return $this->publicPayment($pending);
-            if ($method === 'card' && $this->readerPayment($visit)) throw new Problem('Das Terminal ist belegt. Sie können den anderen Vorgang unten prüfen oder abbrechen.', 409);
-            $payment = $this->db->transaction(function () use ($fresh, $request, $hash, $invoiceId, $input, $method): array {
-                // Erneut innerhalb der Transaktion prüfen: offen, aktuell und zum Patienten passend.
-                $open = array_column($this->openInvoices($fresh), null, 'id');
-                if (!isset($open[$invoiceId])) throw new Problem('Diese Rechnung ist nicht mehr offen oder gehört nicht zu diesem Patienten. Bitte Seite neu laden.', 409);
-                $invoice = $this->db->one('SELECT * FROM invoice_inbox WHERE id=?', [$invoiceId]);
-                $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $invoice['invoice_date'])->format('d.m.Y');
-                $items = [['id' => null, 'label' => 'T2med-Rechnung ' . $invoice['invoice_number'] . ' vom ' . $date, 'price_cents' => $invoice['amount_cents']]];
-                $id = self::id();
-                $json = json_encode($items, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-                $this->dropOpenTransfers($fresh['id']);
-                if ($method === 'cash') {
-                    // Bar bezahlt: sofort erfasst (kein Terminal). Die T2med-Rechnung bleibt die Rechnung; es gibt keinen eigenen Beleg.
-                    $this->db->query('INSERT INTO payments(id,visit_id,request_id,request_hash,reference,reader_id,amount_cents,services_json,payment_status,created_at,paid_at,transaction_id,invoice_json,inbox_id,t2med_invoice,payment_method) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                        [$id, $fresh['id'], $request, $hash, 'BAR-' . strtoupper($id), $this->config->get('sumup', 'mode') === 'mock' ? 'mock-reader' : 'cash', $invoice['amount_cents'], $json,
-                        'successful', time(), time(), $this->cashNumber(), null, $invoice['id'], $invoice['invoice_number'], 'cash']);
+            $aktuell = $this->db->one('SELECT * FROM visits WHERE id=?', [$visit['id']]);
+            $this->editable($aktuell);
+            $laufend = $this->aktiveZahlung($visit['id']);
+            if ($laufend !== null) return $this->publicPayment($laufend);
+            if ($art === 'card' && $this->readerPayment($visit) !== null) {
+                throw new Problem('Das Terminal ist belegt. Sie können den anderen Vorgang unten prüfen oder abbrechen.', 409);
+            }
+            $neu = $this->db->transaction(function () use ($aktuell, $schluessel, $pruefsumme, $rechnungId, $input, $art): array {
+                // In der Transaktion noch einmal: offen, aktuell, passt zum Patienten.
+                $this->rechnungOffenPruefen($aktuell, $rechnungId);
+                $r = $this->db->one('SELECT * FROM invoice_inbox WHERE id=?', [$rechnungId]);
+                $vom = \DateTimeImmutable::createFromFormat('!Y-m-d', $r['invoice_date'])->format('d.m.Y');
+                $posten = [['id' => null, 'label' => 'T2med-Rechnung ' . $r['invoice_number'] . ' vom ' . $vom, 'price_cents' => $r['amount_cents']]];
+                $kennung = self::id();
+                $this->dropOpenTransfers($aktuell['id']);
+                $werte = [
+                    'id' => $kennung, 'visit_id' => $aktuell['id'], 'request_id' => $schluessel, 'request_hash' => $pruefsumme,
+                    'amount_cents' => $r['amount_cents'], 'services_json' => json_encode($posten, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                    'created_at' => time(), 'invoice_json' => null, 'inbox_id' => $r['id'], 't2med_invoice' => $r['invoice_number'],
+                ];
+                if ($art === 'cash') {
+                    // Bar: sofort erfasst. Rechnung bleibt die aus T2med, die Kasse erstellt keinen eigenen Beleg.
+                    $werte['reference'] = 'BAR-' . strtoupper($kennung);
+                    $werte['reader_id'] = $this->config->get('sumup', 'mode') === 'mock' ? 'mock-reader' : 'cash';
+                    $werte['payment_status'] = 'successful';
+                    $werte['paid_at'] = time();
+                    $werte['transaction_id'] = $this->cashNumber();
+                    $werte['payment_method'] = 'cash';
                 } else {
-                    $this->db->query('INSERT INTO payments(id,visit_id,request_id,request_hash,reference,reader_id,amount_cents,services_json,payment_status,created_at,invoice_json,inbox_id,t2med_invoice) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                        [$id, $fresh['id'], $request, $hash, 'POS-' . strtoupper($id), $this->config->get('sumup', 'reader_id') ?: 'mock-reader', $invoice['amount_cents'],
-                        $json, 'starting', time(), null, $invoice['id'], $invoice['invoice_number']]);
+                    $werte['reference'] = 'POS-' . strtoupper($kennung);
+                    $werte['reader_id'] = $this->terminalKennung();
+                    $werte['payment_status'] = 'starting';
                 }
-                $this->markAutoPrint($id, $input);
-                return $this->db->one('SELECT * FROM payments WHERE id=?', [$id]);
+                $this->zahlungSpeichern($werte);
+                $this->markAutoPrint($kennung, $input);
+                return $this->db->one('SELECT * FROM payments WHERE id=?', [$kennung]);
             });
-            if ($method === 'card') return $this->begin($payment);
-            $result = $this->publicPayment($payment);
-            // Quittung automatisch auf dem Bondrucker; ein Druckfehler blockiert die Barzahlung nicht.
-            if ($this->config->get('printing', 'enabled', false) && $this->config->get('printing', 'cash_receipt_auto', false)) {
-                try { $r = $this->receiptPrint($fresh ?? $visit, ['payment_id' => $payment['id'], 'request_id' => 'quittung-' . $payment['id']]); $result['quittung'] = $r['status']; $result['quittung_message'] = $r['message']; }
-                catch (\Throwable $e) { $result['quittung'] = 'failed'; $result['quittung_message'] = $e instanceof Problem ? $e->getMessage() : 'Quittung konnte nicht gedruckt werden.'; }
+            if ($art === 'card') return $this->begin($neu);
+            $antwort = $this->publicPayment($neu);
+            $drucken = $this->config->get('printing', 'enabled', false) && $this->config->get('printing', 'cash_receipt_auto', false);
+            if ($drucken) {
+                // Die Quittung kommt von selbst; scheitert der Druck, bleibt die Barzahlung trotzdem gültig.
+                try {
+                    $druck = $this->receiptPrint($aktuell, ['payment_id' => $neu['id'], 'request_id' => 'quittung-' . $neu['id']]);
+                    $antwort['quittung'] = $druck['status'];
+                    $antwort['quittung_message'] = $druck['message'];
+                } catch (\Throwable $fehler) {
+                    $antwort['quittung'] = 'failed';
+                    $antwort['quittung_message'] = $fehler instanceof Problem ? $fehler->getMessage() : 'Quittung konnte nicht gedruckt werden.';
+                }
             }
-            return $result;
+            return $antwort;
         });
+    }
+
+    /** Kennung einer Rechnung im Eingang aus der Eingabe (32 Hex-Zeichen). */
+    private static function rechnungsKennung(array $input): string {
+        $kennung = self::string($input, 'invoice_id', 32);
+        if (preg_match('/^[a-f0-9]{32}$/D', $kennung) !== 1) throw new Problem('Ungültige Rechnung.');
+        return $kennung;
+    }
+
+    /** Wirft 409, wenn die Rechnung nicht (mehr) offen ist oder nicht zu diesem Patienten gehört. */
+    private function rechnungOffenPruefen(array $besuch, string $rechnungId): void {
+        foreach ($this->openInvoices($besuch) as $offen) {
+            if ($offen['id'] === $rechnungId) return;
+        }
+        throw new Problem('Diese Rechnung ist nicht mehr offen oder gehört nicht zu diesem Patienten. Bitte Seite neu laden.', 409);
+    }
+
+    /** Aktueller, noch offener Besuch und geprüfte Rechnung für Aktionen an einer T2med-Rechnung. */
+    private function rechnungFuerBesuch(array $visit, array $input): string {
+        $rechnungId = self::rechnungsKennung($input);
+        $aktuell = $this->db->one('SELECT * FROM visits WHERE id=?', [$visit['id']]);
+        $this->editable($aktuell);
+        $this->rechnungOffenPruefen($aktuell, $rechnungId);
+        return $rechnungId;
     }
     /** Aus der Vorgänge-Liste: eine Rechnung des Rechnungseingangs einmalig per Post senden. */
     public function vorgangPost(string $inboxId): array {
         return (new Vorgaenge($this->db, $this->config))->post($inboxId, $this->letter, $this->export, fn(string $id): array => $this->exportRow($id, 'Post'));
     }
-    /** Offene T2med-Rechnung dieses Patienten per Post über Letterxpress versenden (nach Bestätigung an der Kasse). */
+    /** Offene T2med-Rechnung des Patienten nach Bestätigung an der Kasse per Post (Letterxpress) schicken. */
     public function invoiceLetter(array $visit, array $input): array {
         if (!$this->letter->enabled()) throw new Problem('Der Versand per Post ist nicht eingeschaltet (Einstellungen → Letterxpress).', 409);
-        $invoiceId = self::string($input, 'invoice_id', 32);
-        if (!preg_match('/^[a-f0-9]{32}$/D', $invoiceId)) throw new Problem('Ungültige Rechnung.');
-        $fresh = $this->db->one('SELECT * FROM visits WHERE id=?', [$visit['id']]);
-        $this->editable($fresh);
-        $open = array_column($this->openInvoices($fresh), null, 'id');
-        if (!isset($open[$invoiceId])) throw new Problem('Diese Rechnung ist nicht mehr offen oder gehört nicht zu diesem Patienten. Bitte Seite neu laden.', 409);
-        $sent = $this->letter->send($invoiceId);
-        if ($this->export->letterInvoices()) {
-            $status = $this->exportRow($invoiceId, 'Post');
-            $sent['message'] .= $status['status'] === 'done' ? ' PDF in der Ablage gespeichert.' : ' PDF NICHT in der Ablage gespeichert: ' . $status['error'];
-        }
-        return $sent;
+        $rechnungId = $this->rechnungFuerBesuch($visit, $input);
+        $ergebnis = $this->letter->send($rechnungId);
+        if (!$this->export->letterInvoices()) return $ergebnis;
+        $ablage = $this->exportRow($rechnungId, 'Post');
+        $ergebnis['message'] .= $ablage['status'] === 'done' ? ' PDF in der Ablage gespeichert.' : ' PDF NICHT in der Ablage gespeichert: ' . $ablage['error'];
+        return $ergebnis;
     }
-    /** „Später (Überweisung)“: Original-Rechnung einmal auf dem Praxisdrucker ausgeben (ohne Zahlung). */
+    /** „Später (Überweisung)“: Rechnung als überwiesen markieren und das Original höchstens einmal am Praxisdrucker ausgeben. */
     public function invoiceLater(array $visit, array $input): array {
-        $invoiceId = self::string($input, 'invoice_id', 32);
-        if (!preg_match('/^[a-f0-9]{32}$/D', $invoiceId)) throw new Problem('Ungültige Rechnung.');
-        $fresh = $this->db->one('SELECT * FROM visits WHERE id=?', [$visit['id']]);
-        $this->editable($fresh);
-        $open = array_column($this->openInvoices($fresh), null, 'id');
-        if (!isset($open[$invoiceId])) throw new Problem('Diese Rechnung ist nicht mehr offen oder gehört nicht zu diesem Patienten. Bitte Seite neu laden.', 409);
-        $this->db->query('UPDATE invoice_inbox SET transfer_at=COALESCE(transfer_at, ?) WHERE id=?', [time(), $invoiceId]);
-        $settings = $this->printSettings();
-        if (!$settings['t2med_auto']) return ['printed' => false, 'printed_at' => null, 'message' => ''];
-        return $this->db->locked('invoice-later-' . $invoiceId, function () use ($invoiceId, $settings): array {
-            $row = $this->db->one('SELECT invoice_number,pdf,printed_at FROM invoice_inbox WHERE id=?', [$invoiceId]);
-            if (!$row) throw new Problem('Diese Rechnung gibt es nicht (mehr).', 404);
-            if ($row['printed_at'] !== null) return ['printed' => true, 'printed_at' => (int)$row['printed_at'], 'message' => 'Diese Rechnung wurde schon gedruckt.'];
-            if ($row['pdf'] === null) throw new Problem('Original-PDF liegt nicht mehr vor. Bitte die Rechnung in T2med erneut auf „vKasse“ drucken.', 409);
-            if ($this->config->get('sumup', 'mode') !== 'live') $info = 'Test: ' . $settings['office_label'] . ' (nichts gesendet)';
-            else $info = $settings['office_label'] . ', Auftrag ' . $this->office->send($row['pdf'], 'Rechnung ' . $row['invoice_number']);
-            $now = time();
-            $this->db->query('UPDATE invoice_inbox SET printed_at=? WHERE id=?', [$now, $invoiceId]);
-            return ['printed' => true, 'printed_at' => $now, 'message' => 'Rechnung ' . $row['invoice_number'] . ' gedruckt: ' . $info . '.'];
+        $rechnungId = $this->rechnungFuerBesuch($visit, $input);
+        $this->db->query('UPDATE invoice_inbox SET transfer_at = COALESCE(transfer_at, ?) WHERE id = ?', [time(), $rechnungId]);
+        $druck = $this->printSettings();
+        if (!$druck['t2med_auto']) return ['printed' => false, 'printed_at' => null, 'message' => ''];
+        return $this->db->locked('invoice-later-' . $rechnungId, function () use ($rechnungId, $druck): array {
+            $r = $this->db->one('SELECT invoice_number, pdf, printed_at FROM invoice_inbox WHERE id = ?', [$rechnungId]);
+            if ($r === null) throw new Problem('Diese Rechnung gibt es nicht (mehr).', 404);
+            if ($r['printed_at'] !== null) return ['printed' => true, 'printed_at' => (int)$r['printed_at'], 'message' => 'Diese Rechnung wurde schon gedruckt.'];
+            if ($r['pdf'] === null) throw new Problem('Original-PDF liegt nicht mehr vor. Bitte die Rechnung in T2med erneut auf „vKasse“ drucken.', 409);
+            $ziel = $druck['office_label'];
+            if ($this->config->get('sumup', 'mode') === 'live') {
+                $hinweis = $ziel . ', Auftrag ' . $this->office->send($r['pdf'], 'Rechnung ' . $r['invoice_number']);
+            } else {
+                $hinweis = 'Test: ' . $ziel . ' (nichts gesendet)';
+            }
+            $zeit = time();
+            $this->db->query('UPDATE invoice_inbox SET printed_at = ? WHERE id = ?', [$zeit, $rechnungId]);
+            return ['printed' => true, 'printed_at' => $zeit, 'message' => 'Rechnung ' . $r['invoice_number'] . ' gedruckt: ' . $hinweis . '.'];
         });
     }
-    private function payment(array $visit, string $id): array {
-        return $this->db->one('SELECT * FROM payments WHERE id=? AND visit_id=?', [$id, $visit['id']]) ?? throw new Problem('Zahlung nicht gefunden.', 404);
+    private function payment(array $besuch, string $kennung): array {
+        $zeile = $this->db->one('SELECT * FROM payments WHERE visit_id = ? AND id = ?', [$besuch['id'], $kennung]);
+        return $zeile ?? throw new Problem('Zahlung nicht gefunden.', 404);
     }
     public function receipt(array $visit, string $id): string {
-        $payment = $this->payment($visit, $id);
-        if (!in_array($payment['payment_status'], ['successful', 'transfer_open'], true)) throw new Problem('Ein Beleg ist erst nach bestätigter erfolgreicher Zahlung verfügbar.', 409);
-        return ReceiptPdf::convert($this->receiptSource($payment));
+        $zeile = $this->payment($visit, $id);
+        $moeglich = $zeile['payment_status'] === 'successful' || $zeile['payment_status'] === 'transfer_open';
+        if (!$moeglich) throw new Problem('Ein Beleg ist erst nach bestätigter erfolgreicher Zahlung verfügbar.', 409);
+        return ReceiptPdf::convert($this->receiptSource($zeile));
     }
-    private function receiptSource(array $payment): string {
-        if ($payment['payment_status'] === 'transfer_open') return $this->transferNote($payment);
-        if (!$payment['invoice_json'] && in_array($payment['payment_method'] ?? 'card', ['cash', 'transfer'], true)) return $this->cashQuittung($payment);
-        if (!$payment['invoice_json']) return $this->sumup->receiptSource($payment);
-        $invoice = json_decode($payment['invoice_json'], true, 32, JSON_THROW_ON_ERROR);
-        $number = ($payment['doc_number'] ?? '') !== '' ? $payment['doc_number'] : ($payment['transaction_id'] ?? '');
-        if ($number === '') throw new Problem('Die SumUp-Transaktions-ID für die Rechnungsnummer fehlt. Bitte den Zahlungsstatus prüfen.', 409);
-        $paid = (new \DateTimeImmutable('@' . $payment['paid_at']))->setTimezone(new \DateTimeZone($invoice['timezone']));
-        $invoice['number'] = $number; $invoice['issued_date'] = $paid->format('Y-m-d');
-        $cash = ($payment['payment_method'] ?? 'card') !== 'card';
-        return InvoiceReceipt::source($invoice, ['status' => $payment['payment_status'], 'paid_date' => $paid->format('d.m.Y H:i'),
-            'reference' => $payment['reference'], 'transaction_id' => (string)$payment['transaction_id'], 'mock' => $invoice['mock'], 'method' => $payment['payment_method'] ?? 'card'],
-            !$cash && $this->config->get('practice', 'append_sumup_receipt', false) ? $this->sumup->receiptSource($payment) : null);
+    /** SVG-Quelle des passenden Belegs: Überweisungshinweis, Quittung, SumUp-Beleg oder Rechnung der Kasse. */
+    private function receiptSource(array $zeile): string {
+        $art = $zeile['payment_method'] ?? 'card';
+        if ($zeile['payment_status'] === 'transfer_open') return $this->transferNote($zeile);
+        if (!$zeile['invoice_json']) {
+            return $art === 'cash' || $art === 'transfer' ? $this->cashQuittung($zeile) : $this->sumup->receiptSource($zeile);
+        }
+        $rechnung = json_decode($zeile['invoice_json'], true, 32, JSON_THROW_ON_ERROR);
+        $nummer = (string)($zeile['doc_number'] ?? '');
+        if ($nummer === '') $nummer = $zeile['transaction_id'] ?? '';
+        if ($nummer === '') throw new Problem('Die SumUp-Transaktions-ID für die Rechnungsnummer fehlt. Bitte den Zahlungsstatus prüfen.', 409);
+        $bezahlt = (new \DateTimeImmutable('@' . $zeile['paid_at']))->setTimezone(new \DateTimeZone($rechnung['timezone']));
+        $rechnung['number'] = $nummer;
+        $rechnung['issued_date'] = $bezahlt->format('Y-m-d');
+        $angaben = [
+            'status' => $zeile['payment_status'],
+            'paid_date' => $bezahlt->format('d.m.Y H:i'),
+            'reference' => $zeile['reference'],
+            'transaction_id' => (string)$zeile['transaction_id'],
+            'mock' => $rechnung['mock'],
+            'method' => $art,
+        ];
+        $anhang = null;
+        if ($art === 'card' && $this->config->get('practice', 'append_sumup_receipt', false)) $anhang = $this->sumup->receiptSource($zeile);
+        return InvoiceReceipt::source($rechnung, $angaben, $anhang);
+    }
+
+    /** Praxisdaten für Belege; leer, solange Name und Anschrift fehlen. */
+    private function praxisFuerBeleg(): array {
+        if (!$this->config->practiceReady()) return [];
+        $praxis = [];
+        foreach (['name', 'street', 'city', 'contact'] as $feld) $praxis[$feld] = $this->config->get('practice', $feld, '');
+        return $praxis;
     }
     /** Bon mit Kontodaten und QR-Code für eine noch offene Überweisung. */
     private function transferNote(array $payment): string {
@@ -919,71 +1222,98 @@ final class App {
         return InvoiceReceipt::transferNote(['mock' => $this->config->get('sumup', 'mode') === 'mock', 'practice' => $practice, 'amount_cents' => (int)$payment['amount_cents'],
             'bank' => $info, 'epc' => $this->bank->epc((int)$payment['amount_cents'], $info['purpose'])]);
     }
-    /** Quittung für eine bar bezahlte T2med-Rechnung (Betrag, Name, Datum, Rechnungsnummer, „bar erhalten“). */
-    private function cashQuittung(array $payment): string {
-        $zone = new \DateTimeZone($this->config->get('app', 'timezone'));
-        $visit = $this->db->one('SELECT patient_name FROM visits WHERE id=?', [$payment['visit_id']]);
-        $inbox = !empty($payment['inbox_id']) ? $this->db->one('SELECT invoice_date FROM invoice_inbox WHERE id=?', [$payment['inbox_id']]) : null;
-        $date = $inbox && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', (string)$inbox['invoice_date'], $m) ? "$m[3].$m[2].$m[1]" : '';
-        $practice = [];
-        if ($this->config->practiceReady()) foreach (['name', 'street', 'city', 'contact'] as $key) $practice[$key] = $this->config->get('practice', $key, '');
-        return InvoiceReceipt::quittung(['mock' => $this->config->get('sumup', 'mode') === 'mock', 'practice' => $practice, 'number' => (string)$payment['t2med_invoice'],
-            'invoice_date' => $date, 'patient' => (string)($visit['patient_name'] ?? ''), 'amount_cents' => (int)$payment['amount_cents'],
-            'paid_date' => (new \DateTimeImmutable('@' . $payment['paid_at']))->setTimezone($zone)->format('d.m.Y H:i'), 'method' => $payment['payment_method'] ?? 'cash']);
+    /** Quittung über eine bar (oder per Überweisung) bezahlte T2med-Rechnung. */
+    private function cashQuittung(array $zeile): string {
+        $besuch = $this->db->one('SELECT patient_name FROM visits WHERE id=?', [$zeile['visit_id']]);
+        $rechnungsdatum = '';
+        if (!empty($zeile['inbox_id'])) {
+            $eingang = $this->db->one('SELECT invoice_date FROM invoice_inbox WHERE id=?', [$zeile['inbox_id']]);
+            $roh = (string)($eingang['invoice_date'] ?? '');
+            // Nur die Schreibweise umstellen (JJJJ-MM-TT → TT.MM.JJJJ), wie sie im Eingang steht.
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/D', $roh) === 1) $rechnungsdatum = implode('.', array_reverse(explode('-', $roh)));
+        }
+        $bezahlt = (new \DateTimeImmutable('@' . $zeile['paid_at']))->setTimezone($this->zone());
+        return InvoiceReceipt::quittung([
+            'mock' => $this->config->get('sumup', 'mode') === 'mock',
+            'practice' => $this->praxisFuerBeleg(),
+            'number' => (string)$zeile['t2med_invoice'],
+            'invoice_date' => $rechnungsdatum,
+            'patient' => (string)($besuch['patient_name'] ?? ''),
+            'amount_cents' => (int)$zeile['amount_cents'],
+            'paid_date' => $bezahlt->format('d.m.Y H:i'),
+            'method' => $zeile['payment_method'] ?? 'cash',
+        ]);
     }
+    /** Link zum Originalbeleg von SumUp und die E-Mail-Adresse des Patienten für „Beleg teilen“. */
     public function receiptShare(array $visit, string $id): array {
-        $payment = $this->payment($visit, $id);
-        if (!$payment['invoice_json'] && in_array($payment['payment_method'] ?? 'card', ['cash', 'transfer'], true)) throw new Problem('Für die Quittung gibt es keinen SumUp-Link.', 409);
-        if ($payment['payment_status'] !== 'successful') throw new Problem('Ein Beleg ist erst nach bestätigter erfolgreicher Zahlung verfügbar.', 409);
-        $url = $this->sumup->receiptLink($payment);
-        $message = $url === '' ? ($this->config->get('sumup', 'mode') === 'mock'
-            ? 'Im Testmodus werden Beleg und E-Mail-Versand nur simuliert.' : 'SumUp liefert für diese Zahlung keinen Originalbeleg-Link.') : '';
-        $recipient = $this->receiptRecipient($visit, $id);
-        return ['url' => $url, 'email' => $recipient['email'], 'message' => $recipient['message'] ?: $message];
+        $zeile = $this->payment($visit, $id);
+        $art = $zeile['payment_method'] ?? 'card';
+        if (!$zeile['invoice_json'] && ($art === 'cash' || $art === 'transfer')) throw new Problem('Für die Quittung gibt es keinen SumUp-Link.', 409);
+        if ($zeile['payment_status'] !== 'successful') throw new Problem('Ein Beleg ist erst nach bestätigter erfolgreicher Zahlung verfügbar.', 409);
+        $link = $this->sumup->receiptLink($zeile);
+        $hinweis = '';
+        if ($link === '') {
+            $hinweis = $this->config->get('sumup', 'mode') === 'mock'
+                ? 'Im Testmodus werden Beleg und E-Mail-Versand nur simuliert.'
+                : 'SumUp liefert für diese Zahlung keinen Originalbeleg-Link.';
+        }
+        $empfaenger = $this->receiptRecipient($visit, $id);
+        $meldung = $empfaenger['message'] !== '' ? $empfaenger['message'] : $hinweis;
+        return ['url' => $link, 'email' => $empfaenger['email'], 'message' => $meldung];
     }
+
+    /** Schlüssel aus „request_id“ (16–64 Zeichen), mit eigener Fehlermeldung je Zweck. */
+    private static function anfrageSchluessel(array $input, string $fehler): string {
+        $wert = self::string($input, 'request_id', 64);
+        if (preg_match('/^[A-Za-z0-9-]{16,64}$/D', $wert) !== 1) throw new Problem($fehler);
+        return $wert;
+    }
+    /** Beleg auf dem Bondrucker; derselbe Druckschlüssel druckt nie zweimal. */
     public function receiptPrint(array $visit, array $input): array {
         if (!$this->config->get('printing', 'enabled', false)) throw new Problem('Direktdruck ist deaktiviert.', 409);
         $id = self::string($input, 'payment_id', 32);
-        $request = self::string($input, 'request_id', 64);
-        if (!preg_match('/^[A-Za-z0-9-]{16,64}$/D', $request)) throw new Problem('Ungültiger Druckschlüssel.');
-        // Druckaufträge auf diesem Server nacheinander übergeben.
-        return $this->db->locked('receipt-print', function () use ($visit, $id, $request): array {
-            $payment = $this->payment($visit, $id);
-            if (!in_array($payment['payment_status'], ['successful', 'transfer_open'], true)) throw new Problem('Drucken erst nach erfolgreicher Zahlung möglich.', 409);
-            $old = $this->db->one('SELECT * FROM receipt_prints WHERE request_id=?', [$request]);
-            if ($old && $old['payment_id'] !== $id) throw new Problem('Druckschlüssel gehört zu einer anderen Zahlung.', 409);
-            if ($old) return $this->printResult($old['status']);
-            $data = $this->printer->prepare($this->receiptSource($payment));
-            $this->db->query("INSERT INTO receipt_prints(request_id,payment_id,status,created_at) VALUES(?,?,'submitting',?)", [$request, $id, time()]);
-            $status = 'simulated';
-            if ($this->config->get('sumup', 'mode') === 'live') {
-                try { $this->printer->send($data); $status = 'submitted'; }
-                catch (Problem $e) {
-                    $this->db->query("UPDATE receipt_prints SET status='unknown' WHERE request_id=?", [$request]);
-                    return ['status' => 'unknown', 'message' => $e->getMessage()];
-                }
+        $druckId = self::anfrageSchluessel($input, 'Ungültiger Druckschlüssel.');
+        // Aufträge dieses Servers gehen einzeln nacheinander an den Drucker.
+        return $this->db->locked('receipt-print', function () use ($visit, $id, $druckId): array {
+            $zeile = $this->payment($visit, $id);
+            if ($zeile['payment_status'] !== 'successful' && $zeile['payment_status'] !== 'transfer_open') throw new Problem('Drucken erst nach erfolgreicher Zahlung möglich.', 409);
+            $bisher = $this->db->one('SELECT payment_id, status FROM receipt_prints WHERE request_id = ?', [$druckId]);
+            if ($bisher !== null) {
+                if ($bisher['payment_id'] !== $id) throw new Problem('Druckschlüssel gehört zu einer anderen Zahlung.', 409);
+                return $this->printResult($bisher['status']);
             }
-            $this->db->query('UPDATE receipt_prints SET status=? WHERE request_id=?', [$status, $request]);
-            return $this->printResult($status);
+            $bytes = $this->printer->prepare($this->receiptSource($zeile));
+            $this->db->query("INSERT INTO receipt_prints(request_id, payment_id, status, created_at) VALUES(?, ?, 'submitting', ?)", [$druckId, $id, time()]);
+            $ende = 'simulated';
+            if ($this->config->get('sumup', 'mode') === 'live') {
+                try {
+                    $this->printer->send($bytes);
+                } catch (Problem $fehler) {
+                    $this->db->query("UPDATE receipt_prints SET status = 'unknown' WHERE request_id = ?", [$druckId]);
+                    return ['status' => 'unknown', 'message' => $fehler->getMessage()];
+                }
+                $ende = 'submitted';
+            }
+            $this->db->query('UPDATE receipt_prints SET status = ? WHERE request_id = ?', [$ende, $druckId]);
+            return $this->printResult($ende);
         });
     }
     private function printResult(string $status): array {
-        return ['status' => $status, 'message' => match ($status) {
-            'submitted' => 'Druckauftrag an die Druckerfreigabe übergeben.',
-            'simulated' => 'Testdruck erfolgreich simuliert. Es wurde nichts an den Drucker gesendet.',
-            default => 'Druckübergabe nicht bestätigt. Drucker und Warteschlange prüfen, bevor erneut gedruckt wird.',
-        }];
+        $text = 'Druckübergabe nicht bestätigt. Drucker und Warteschlange prüfen, bevor erneut gedruckt wird.';
+        if ($status === 'submitted') $text = 'Druckauftrag an die Druckerfreigabe übergeben.';
+        if ($status === 'simulated') $text = 'Testdruck erfolgreich simuliert. Es wurde nichts an den Drucker gesendet.';
+        return ['status' => $status, 'message' => $text];
     }
-    /**
-     * Liegt für diesen Besuch eine Unterschrift aus Signatur vor? Bei Patienten aus T2med zählt auch eine Unterschrift desselben
-     * Patienten aus einem anderen Aufruf der letzten 12 Stunden (T2med öffnet die Kasse nach der Unterschrift oft neu).
-     */
     /** Name und Anmeldename der angemeldeten Person für den Vermerk „ohne Unterschrift bestätigt“. */
     public static function bestaetigtVon(): string {
         $k = Suite::modul(); $login = $k->benutzer(); $name = trim($k->name());
         $text = $name !== '' && $name !== $login ? $name . ' (' . $login . ')' : $login;
         return mb_substr($text !== '' ? $text : 'unbekannt', 0, 120);
     }
+    /**
+     * Liegt für diesen Besuch eine Unterschrift aus Signatur vor? Bei Patienten aus T2med zählt auch eine Unterschrift desselben
+     * Patienten aus einem anderen Aufruf der letzten 12 Stunden (T2med öffnet die Kasse nach der Unterschrift oft neu).
+     */
     public function signiert(array $visit, ?int $jetzt = null): bool {
         if ((int)($visit['signiert_at'] ?? 0) > 0) return true;
         if (self::isManual($visit) || $visit['patient_id'] === 'inbox') return false;
@@ -999,278 +1329,393 @@ final class App {
     }
 
     /**
-     * Unterschriebene PDFs aus Signatur (Austauschordner an-kasse/) in die T2med-Akte schreiben und das Ergebnis zurückmelden
-     * (von-kasse/<vorgang>.json). Zugang: der Besuch, aus dem die Übergabe kam, sonst ein noch gültiger Besuch desselben Patienten.
+     * Legt von Signatur übergebene, unterschriebene PDFs (Austauschordner, an-kasse/<vorgang>.json|pdf) in der T2med-Akte ab
+     * und meldet das Ergebnis in von-kasse/<vorgang>.json zurück. Zugang: der Besuch der Übergabe oder, falls dessen Token
+     * nicht mehr gilt, der jüngste noch gültige Besuch desselben Patienten.
      * @return list<string> Protokollzeilen ohne Patientendaten
      */
     public function signaturAblage(string $ordner, ?int $jetzt = null): array {
         $jetzt ??= time();
-        $log = [];
-        $aus = $ordner . '/von-kasse';
-        if (!is_dir($aus)) { @mkdir($aus, 0770); @chmod($aus, 0770); }
-        foreach (array_slice(glob($ordner . '/an-kasse/*.json') ?: [], 0, 20) as $datei) {
-            if (!preg_match('#/([1-9][0-9]{0,9})\.json$#D', $datei, $m)) { @unlink($datei); continue; }
-            $vid = (int)$m[1];
-            $pdfDatei = $ordner . '/an-kasse/' . $vid . '.pdf';
-            $antwort = static function (bool $ok, string $meldung) use ($aus, $vid, $datei, $pdfDatei): void {
-                $tmp = $aus . '/.' . $vid . '.' . bin2hex(random_bytes(4));
-                file_put_contents($tmp, json_encode(['vorgang' => $vid, 'ok' => $ok, 'meldung' => mb_substr($meldung, 0, 250)], JSON_UNESCAPED_UNICODE));
-                @chmod($tmp, 0660);
-                rename($tmp, $aus . '/' . $vid . '.json');
-                @unlink($datei);
-                @unlink($pdfDatei);
-            };
+        $protokoll = [];
+        $rueck = $ordner . '/von-kasse';
+        if (!is_dir($rueck)) {
+            @mkdir($rueck, 0770);
+            @chmod($rueck, 0770);
+        }
+        $auftraege = glob($ordner . '/an-kasse/*.json') ?: [];
+        foreach (array_slice($auftraege, 0, 20) as $json) {
+            if (preg_match('#/([1-9][0-9]{0,9})\.json$#D', $json, $treffer) !== 1) {
+                @unlink($json);
+                continue;
+            }
+            $nr = (int)$treffer[1];
+            $pdfPfad = $ordner . '/an-kasse/' . $nr . '.pdf';
             try {
-                $a = is_link($datei) || filesize($datei) > 65536 ? null : json_decode((string)file_get_contents($datei), true);
-                if (!is_array($a) || (int)($a['vorgang'] ?? 0) !== $vid || !is_string($a['ref'] ?? null) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $a['ref'])) throw new Problem('Auftrag der Signatur ist ungültig.');
-                $pdf = !is_link($pdfDatei) && is_file($pdfDatei) && filesize($pdfDatei) <= 10 * 1024 * 1024 ? (string)file_get_contents($pdfDatei) : '';
-                if (!str_starts_with($pdf, '%PDF-')) throw new Problem('Das PDF fehlt oder ist zu groß.');
-                $visit = $this->db->one('SELECT * FROM visits WHERE id=?', [$a['ref']]);
-                if (!$visit) throw new Problem('Der Kassenvorgang ist nicht mehr vorhanden.');
-                // Unterschrift liegt vor (auch wenn die Ablage in T2med gleich scheitert): Die Kasse fragt dann vor der Zahlung nicht mehr nach.
-                $this->db->query('UPDATE visits SET signiert_at=? WHERE id=?', [$jetzt, $visit['id']]);
-                $zugang = $visit['oauth_cipher'] !== '' && (int)$visit['expires_at'] > $jetzt ? $visit
-                    : $this->db->one("SELECT * FROM visits WHERE patient_id=? AND oauth_cipher<>'' AND expires_at>? AND patient_id NOT IN ('manual','inbox') AND context_id NOT LIKE 'manual-%' AND context_id NOT LIKE 'inbox-%' ORDER BY created_at DESC LIMIT 1", [$visit['patient_id'], $jetzt]);
-                if (!$zugang) throw new Problem('Der T2med-Zugang der Kasse ist abgelaufen (höchstens 4 Stunden). Bitte den Patienten frisch aus T2med in der Kasse öffnen und in Signatur „Erneut in T2med ablegen“ wählen.');
-                $titel = is_string($a['titel'] ?? null) ? $a['titel'] : 'Unterschriebenes Dokument';
-                $echt = $this->config->get('fhir', 'mode') !== 'mock';
-                $token = $this->decrypt($zugang['oauth_cipher']);
-                if ($echt) $this->fhir->dokument((string)$zugang['context_id'], $token, $pdf, $titel, (int)($a['zeit'] ?? $jetzt));
-                // Akteneintrag (Text je Baustein aus der Signaturvorlage) erst nach dem PDF; scheitert er, bleibt das PDF abgelegt.
-                $hinweis = '';
-                $akte = is_string($a['akte'] ?? null) ? mb_substr(trim($a['akte']), 0, 4000) : '';
-                $kuerzel = is_string($a['kuerzel'] ?? null) && preg_match('/^[A-Za-z0-9ÄÖÜäöüß_-]{1,12}$/uD', $a['kuerzel']) ? $a['kuerzel'] : 'SIGN';
-                if ($akte !== '' && $echt) {
-                    try { $this->fhir->eintrag((string)$zugang['context_id'], $token, $kuerzel, $akte, (int)($a['zeit'] ?? $jetzt)); }
-                    catch (Problem | TransportError $e) { $hinweis = 'PDF abgelegt, Akteneintrag nicht: ' . $e->getMessage(); }
-                }
-                $this->db->query("UPDATE visits SET signatur_offen=0, oauth_cipher=CASE WHEN completed_at IS NOT NULL THEN '' ELSE oauth_cipher END WHERE id=?", [$visit['id']]);
-                $antwort(true, $hinweis);
-                $log[] = "Vorgang $vid: in T2med abgelegt";
-            } catch (Problem | TransportError $e) {
-                $antwort(false, $e->getMessage());
-                $log[] = "Vorgang $vid: nicht abgelegt";
-            } catch (\Throwable $e) {
-                $antwort(false, 'Interner Fehler der Kasse (' . get_class($e) . ').');
-                $log[] = "Vorgang $vid: interner Fehler";
+                $hinweis = $this->signaturEinzeln($json, $pdfPfad, $nr, $jetzt);
+                $this->signaturMelden($rueck, $nr, true, $hinweis, [$json, $pdfPfad]);
+                $protokoll[] = 'Vorgang ' . $nr . ': in T2med abgelegt';
+            } catch (Problem | TransportError $fehler) {
+                $this->signaturMelden($rueck, $nr, false, $fehler->getMessage(), [$json, $pdfPfad]);
+                $protokoll[] = 'Vorgang ' . $nr . ': nicht abgelegt';
+            } catch (\Throwable $fehler) {
+                $this->signaturMelden($rueck, $nr, false, 'Interner Fehler der Kasse (' . get_class($fehler) . ').', [$json, $pdfPfad]);
+                $protokoll[] = 'Vorgang ' . $nr . ': interner Fehler';
             }
         }
-        return $log;
+        return $protokoll;
     }
 
-    /** Kontaktdaten des Patienten (Telefon, E-Mail, Anschrift) für die Übergabe an Signatur, frisch aus T2med; ohne T2med leer. */
-    public function patientKontakt(array $visit): array {
-        $leer = ['vorname' => '', 'nachname' => '', 'geschlecht' => 'unknown', 'telefon' => '', 'email' => '', 'adresse' => '', 'geburtsdatum' => (string)$visit['patient_birthdate'], 'hinweis' => ''];
-        if ($visit['oauth_cipher'] === '') return $leer;
-        try {
-            $patient = $this->fhir->patient($visit['context_id'], $this->decrypt($visit['oauth_cipher']));
-            if ($patient['id'] !== $visit['patient_id']) return ['hinweis' => 'Die Kontaktdaten konnten nicht eindeutig dem Patienten zugeordnet werden.'] + $leer;
-            return ['vorname' => (string)($patient['given'] ?? ''), 'nachname' => (string)($patient['family'] ?? ''), 'geschlecht' => (string)($patient['gender'] ?? 'unknown'), 'telefon' => (string)($patient['phone'] ?? ''), 'email' => (string)($patient['email'] ?? ''), 'adresse' => implode(', ', array_map('strval', $patient['address'] ?? [])),
-                'geburtsdatum' => (string)($patient['birthdate'] ?? $visit['patient_birthdate']), 'hinweis' => ''];
-        } catch (Problem) { return ['hinweis' => 'Telefon und E-Mail konnten nicht aus T2med geladen werden.'] + $leer; }
-    }
-    public function receiptRecipient(array $visit, string $id): array {
-        $payment = $this->payment($visit, $id);
-        if ($payment['payment_status'] !== 'successful') throw new Problem('E-Mail-Adresse erst nach erfolgreicher Zahlung verfügbar.', 409);
-        $email = ''; $message = '';
-        if ($visit['oauth_cipher'] !== '') {
-            try {
-                $patient = $this->fhir->patient($visit['context_id'], $this->decrypt($visit['oauth_cipher']));
-                if ($patient['id'] === $visit['patient_id']) $email = $patient['email'] ?? '';
-                else $message = 'Die E-Mail-Adresse konnte nicht eindeutig dem Patienten zugeordnet werden. Bitte selbst eintragen.';
-            } catch (Problem) { $message = 'Die E-Mail-Adresse konnte nicht aus t2med geladen werden. Bitte selbst eintragen.'; }
+    /** Ein Auftrag der Signatur; gibt einen Hinweis zurück (leer = alles abgelegt). */
+    private function signaturEinzeln(string $json, string $pdfPfad, int $nr, int $jetzt): string {
+        $auftrag = null;
+        if (!is_link($json) && filesize($json) <= 65536) $auftrag = json_decode((string)file_get_contents($json), true);
+        $gueltig = is_array($auftrag) && (int)($auftrag['vorgang'] ?? 0) === $nr && is_string($auftrag['ref'] ?? null)
+            && preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $auftrag['ref']) === 1;
+        if (!$gueltig) throw new Problem('Auftrag der Signatur ist ungültig.');
+        $pdf = '';
+        if (!is_link($pdfPfad) && is_file($pdfPfad) && filesize($pdfPfad) <= 10485760) $pdf = (string)file_get_contents($pdfPfad);
+        if (!str_starts_with($pdf, '%PDF-')) throw new Problem('Das PDF fehlt oder ist zu groß.');
+
+        $besuch = $this->db->one('SELECT * FROM visits WHERE id=?', [$auftrag['ref']]);
+        if ($besuch === null) throw new Problem('Der Kassenvorgang ist nicht mehr vorhanden.');
+        // Unterschrift liegt vor (auch wenn die Ablage in T2med gleich scheitert): Die Kasse fragt dann vor der Zahlung nicht mehr nach.
+        $this->db->query('UPDATE visits SET signiert_at=? WHERE id=?', [$jetzt, $besuch['id']]);
+        $zugang = $besuch;
+        if ($besuch['oauth_cipher'] === '' || (int)$besuch['expires_at'] <= $jetzt) {
+            $zugang = $this->db->one(
+                "SELECT * FROM visits WHERE patient_id = ? AND expires_at > ? AND oauth_cipher <> ''"
+                . " AND patient_id NOT IN ('manual', 'inbox') AND context_id NOT LIKE 'manual-%' AND context_id NOT LIKE 'inbox-%'"
+                . ' ORDER BY created_at DESC LIMIT 1',
+                [$besuch['patient_id'], $jetzt]
+            );
         }
-        return ['email' => $email, 'message' => $message];
+        if ($zugang === null) {
+            throw new Problem('Der T2med-Zugang der Kasse ist abgelaufen (höchstens 4 Stunden). Bitte den Patienten frisch aus T2med in der Kasse öffnen und in Signatur „Erneut in T2med ablegen“ wählen.');
+        }
+        $titel = is_string($auftrag['titel'] ?? null) ? $auftrag['titel'] : 'Unterschriebenes Dokument';
+        $zeit = (int)($auftrag['zeit'] ?? $jetzt);
+        $kontext = (string)$zugang['context_id'];
+        $echt = $this->config->get('fhir', 'mode') !== 'mock';
+        $token = $this->decrypt($zugang['oauth_cipher']);
+        if ($echt) $this->fhir->dokument($kontext, $token, $pdf, $titel, $zeit);
+
+        // Der Akteneintrag (Texte der Bausteine) folgt nach dem PDF; scheitert er, bleibt das PDF trotzdem abgelegt.
+        $hinweis = '';
+        $text = is_string($auftrag['akte'] ?? null) ? mb_substr(trim($auftrag['akte']), 0, 4000) : '';
+        $kuerzel = 'SIGN';
+        if (is_string($auftrag['kuerzel'] ?? null) && preg_match('/^[A-Za-z0-9ÄÖÜäöüß_-]{1,12}$/uD', $auftrag['kuerzel']) === 1) $kuerzel = $auftrag['kuerzel'];
+        if ($echt && $text !== '') {
+            try {
+                $this->fhir->eintrag($kontext, $token, $kuerzel, $text, $zeit);
+            } catch (Problem | TransportError $fehler) {
+                $hinweis = 'PDF abgelegt, Akteneintrag nicht: ' . $fehler->getMessage();
+            }
+        }
+        $this->db->query("UPDATE visits SET signatur_offen = 0, oauth_cipher = CASE WHEN completed_at IS NULL THEN oauth_cipher ELSE '' END WHERE id = ?", [$besuch['id']]);
+        return $hinweis;
     }
+
+    /** Antwort für Signatur schreiben (erst unter Hilfsnamen, dann umbenennen) und den Auftrag entfernen. */
+    private function signaturMelden(string $rueck, int $nr, bool $ok, string $meldung, array $wegraeumen): void {
+        $zwischen = $rueck . '/.' . $nr . '.' . bin2hex(random_bytes(4));
+        $inhalt = ['vorgang' => $nr, 'ok' => $ok, 'meldung' => mb_substr($meldung, 0, 250)];
+        file_put_contents($zwischen, json_encode($inhalt, JSON_UNESCAPED_UNICODE));
+        @chmod($zwischen, 0660);
+        rename($zwischen, $rueck . '/' . $nr . '.json');
+        foreach ($wegraeumen as $datei) @unlink($datei);
+    }
+
+    /** Telefon, E-Mail, Anschrift und Namen frisch aus T2med für die Übergabe an Signatur; ohne T2med-Zugang leer. */
+    public function patientKontakt(array $visit): array {
+        $ergebnis = [
+            'vorname' => '', 'nachname' => '', 'geschlecht' => 'unknown', 'telefon' => '', 'email' => '', 'adresse' => '',
+            'geburtsdatum' => (string)$visit['patient_birthdate'], 'hinweis' => '',
+        ];
+        if ($visit['oauth_cipher'] === '') return $ergebnis;
+        try {
+            $daten = $this->fhir->patient($visit['context_id'], $this->decrypt($visit['oauth_cipher']));
+        } catch (Problem) {
+            return ['hinweis' => 'Telefon und E-Mail konnten nicht aus T2med geladen werden.'] + $ergebnis;
+        }
+        if ($daten['id'] !== $visit['patient_id']) {
+            return ['hinweis' => 'Die Kontaktdaten konnten nicht eindeutig dem Patienten zugeordnet werden.'] + $ergebnis;
+        }
+        $ergebnis['vorname'] = (string)($daten['given'] ?? '');
+        $ergebnis['nachname'] = (string)($daten['family'] ?? '');
+        $ergebnis['geschlecht'] = (string)($daten['gender'] ?? 'unknown');
+        $ergebnis['telefon'] = (string)($daten['phone'] ?? '');
+        $ergebnis['email'] = (string)($daten['email'] ?? '');
+        $ergebnis['adresse'] = implode(', ', array_map('strval', $daten['address'] ?? []));
+        $ergebnis['geburtsdatum'] = (string)($daten['birthdate'] ?? $visit['patient_birthdate']);
+        return $ergebnis;
+    }
+    /** E-Mail-Adresse des Patienten aus T2med als Vorschlag für den Belegversand. */
+    public function receiptRecipient(array $visit, string $id): array {
+        $zeile = $this->payment($visit, $id);
+        if ($zeile['payment_status'] !== 'successful') throw new Problem('E-Mail-Adresse erst nach erfolgreicher Zahlung verfügbar.', 409);
+        $antwort = ['email' => '', 'message' => ''];
+        if ($visit['oauth_cipher'] === '') return $antwort;
+        try {
+            $daten = $this->fhir->patient($visit['context_id'], $this->decrypt($visit['oauth_cipher']));
+        } catch (Problem) {
+            $antwort['message'] = 'Die E-Mail-Adresse konnte nicht aus t2med geladen werden. Bitte selbst eintragen.';
+            return $antwort;
+        }
+        if ($daten['id'] === $visit['patient_id']) {
+            $antwort['email'] = $daten['email'] ?? '';
+        } else {
+            $antwort['message'] = 'Die E-Mail-Adresse konnte nicht eindeutig dem Patienten zugeordnet werden. Bitte selbst eintragen.';
+        }
+        return $antwort;
+    }
+    /** Beleg als PDF per E-Mail; derselbe Versandschlüssel verschickt nie zweimal. */
     public function receiptEmail(array $visit, array $input): array {
         if (!$this->config->get('mail', 'enabled', false)) throw new Problem('E-Mail-Versand ist noch nicht eingerichtet (Einstellungen → E-Mail-Versand).', 409);
         $id = self::string($input, 'payment_id', 32);
-        $email = self::string($input, 'email', 254);
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) throw new Problem('Bitte eine gültige E-Mail-Adresse eingeben.');
-        $request = self::string($input, 'request_id', 64);
-        if (!preg_match('/^[A-Za-z0-9-]{16,64}$/D', $request)) throw new Problem('Ungültiger Versandschlüssel.');
-        return $this->db->locked('receipt-email-' . $id, function () use ($visit, $id, $email, $request): array {
-            $payment = $this->payment($visit, $id);
-            if ($payment['payment_status'] !== 'successful') throw new Problem('E-Mail erst nach erfolgreicher Zahlung möglich.', 409);
-            $old = $this->db->one('SELECT * FROM receipt_emails WHERE request_id=?', [$request]);
-            if ($old && ($old['payment_id'] !== $id || $old['recipient'] !== $email)) throw new Problem('Versandschlüssel gehört zu einer anderen Nachricht.', 409);
-            if ($old) return $this->mailResult($old['status']);
-            $pdf = $this->receipt($visit, $id);
-            $this->db->query("INSERT INTO receipt_emails(request_id,payment_id,recipient,status,created_at) VALUES(?,?,?,'sending',?)", [$request, $id, $email, time()]);
-            $status = 'simulated';
-            if ($this->config->get('sumup', 'mode') === 'live') {
-                try { $this->mailer->send($email, $pdf, $payment['reference']); $status = 'sent'; }
-                catch (Problem $e) {
-                    $this->db->query("UPDATE receipt_emails SET status='unknown' WHERE request_id=?", [$request]);
-                    return ['status' => 'unknown', 'message' => $e->getMessage()];
-                }
+        $adresse = self::string($input, 'email', 254);
+        if (filter_var($adresse, FILTER_VALIDATE_EMAIL) === false) throw new Problem('Bitte eine gültige E-Mail-Adresse eingeben.');
+        $versandId = self::anfrageSchluessel($input, 'Ungültiger Versandschlüssel.');
+        return $this->db->locked('receipt-email-' . $id, function () use ($visit, $id, $adresse, $versandId): array {
+            $zeile = $this->payment($visit, $id);
+            if ($zeile['payment_status'] !== 'successful') throw new Problem('E-Mail erst nach erfolgreicher Zahlung möglich.', 409);
+            $bisher = $this->db->one('SELECT payment_id, recipient, status FROM receipt_emails WHERE request_id = ?', [$versandId]);
+            if ($bisher !== null) {
+                $gleich = $bisher['payment_id'] === $id && $bisher['recipient'] === $adresse;
+                if (!$gleich) throw new Problem('Versandschlüssel gehört zu einer anderen Nachricht.', 409);
+                return $this->mailResult($bisher['status']);
             }
-            $this->db->query('UPDATE receipt_emails SET status=? WHERE request_id=?', [$status, $request]);
-            return $this->mailResult($status);
+            $anhang = $this->receipt($visit, $id);
+            $this->db->query("INSERT INTO receipt_emails(request_id, payment_id, recipient, status, created_at) VALUES(?, ?, ?, 'sending', ?)", [$versandId, $id, $adresse, time()]);
+            $ende = 'simulated';
+            if ($this->config->get('sumup', 'mode') === 'live') {
+                try {
+                    $this->mailer->send($adresse, $anhang, $zeile['reference']);
+                } catch (Problem $fehler) {
+                    $this->db->query("UPDATE receipt_emails SET status = 'unknown' WHERE request_id = ?", [$versandId]);
+                    return ['status' => 'unknown', 'message' => $fehler->getMessage()];
+                }
+                $ende = 'sent';
+            }
+            $this->db->query('UPDATE receipt_emails SET status = ? WHERE request_id = ?', [$ende, $versandId]);
+            return $this->mailResult($ende);
         });
     }
     private function mailResult(string $status): array {
-        return ['status' => $status, 'message' => match ($status) {
-            'sent' => 'E-Mail mit PDF-Anhang wurde an den Mailserver übergeben.',
-            'simulated' => 'Testversand erfolgreich simuliert. Es wurde keine E-Mail versendet.',
-            default => 'Der Versand wurde noch nicht bestätigt. Empfängerpostfach prüfen, bevor erneut gesendet wird.',
-        }];
+        $text = 'Der Versand wurde noch nicht bestätigt. Empfängerpostfach prüfen, bevor erneut gesendet wird.';
+        if ($status === 'sent') $text = 'E-Mail mit PDF-Anhang wurde an den Mailserver übergeben.';
+        if ($status === 'simulated') $text = 'Testversand erfolgreich simuliert. Es wurde keine E-Mail versendet.';
+        return ['status' => $status, 'message' => $text];
     }
+    /** Stand einer Zahlung abfragen (bei Bedarf bei SumUp nachfragen). */
     public function poll(array $visit, string $id): array {
         return $this->db->locked('payment-' . $id, function () use ($visit, $id): array {
-            $payment = $this->payment($visit, $id);
-            try { $this->refreshPayment($payment); } catch (TransportError) {}
+            try {
+                $this->refreshPayment($this->payment($visit, $id));
+            } catch (TransportError) {
+                // Verbindungsfehler steht in error_message; die Anzeige zeigt den gespeicherten Stand.
+            }
             return $this->publicPayment($this->payment($visit, $id));
         });
     }
-    // Aufrufer hält die Zahlungssperre. Vor einem Abbruch immer frisch abgleichen.
+    /** Fragt SumUp nach dem Stand (höchstens alle 2 Sekunden, außer $force). Der Aufrufer hält die Zahlungssperre. */
     private function refreshPayment(array $payment, bool $force = false): array {
-        if (in_array($payment['payment_status'], ['successful', 'failed', 'cancelled', 'transfer_open'], true) || (!$force && time() - $payment['checked_at'] < 2)) return $payment;
-        $id = $payment['id'];
-        $this->db->query('UPDATE payments SET checked_at=? WHERE id=?', [time(), $id]);
+        $fertig = ['successful', 'failed', 'cancelled', 'transfer_open'];
+        if (in_array($payment['payment_status'], $fertig, true)) return $payment;
+        if (!$force && time() - (int)$payment['checked_at'] < 2) return $payment;
+        $kennung = $payment['id'];
+        $this->db->query('UPDATE payments SET checked_at = ? WHERE id = ?', [time(), $kennung]);
         try {
-            $result = $this->sumup->status($payment);
-            $status = $result['status'];
-            if ($payment['payment_status'] === 'cancel_requested' && $status === 'pending') $status = 'cancel_requested';
-            $error = match ($status) {
-                'unknown' => 'Zahlungsausgang noch ungeklärt. Bitte am Terminal prüfen; keinen neuen Vorgang starten.',
-                'cancel_requested' => 'Abbruch angefragt; Ergebnis wird geprüft.',
-                default => '',
-            };
-            $this->db->query('UPDATE payments SET payment_status=?,paid_at=COALESCE(paid_at,?),transaction_id=COALESCE(?,transaction_id),error_message=? WHERE id=?',
-                [$status, $status === 'successful' ? ($result['paid_at'] ?? time()) : null, $result['transaction_id'] ?? null, $error, $id]);
-            if ($status === 'successful') $this->numberIssued($id);
-        } catch (TransportError $e) {
-            $this->db->query('UPDATE payments SET error_message=? WHERE id=?', [$e->getMessage(), $id]);
-            throw $e;
+            $antwort = $this->sumup->status($payment);
+        } catch (TransportError $fehler) {
+            $this->db->query('UPDATE payments SET error_message = ? WHERE id = ?', [$fehler->getMessage(), $kennung]);
+            throw $fehler;
         }
-        return $this->db->one('SELECT * FROM payments WHERE id=?', [$id]);
+        $neu = $antwort['status'];
+        // Während ein Abbruch läuft, bleibt „pending“ als „Abbruch angefragt“ stehen.
+        if ($neu === 'pending' && $payment['payment_status'] === 'cancel_requested') $neu = 'cancel_requested';
+        $hinweis = '';
+        if ($neu === 'unknown') $hinweis = 'Zahlungsausgang noch ungeklärt. Bitte am Terminal prüfen; keinen neuen Vorgang starten.';
+        if ($neu === 'cancel_requested') $hinweis = self::ABBRUCH_ANGEFRAGT;
+        $bezahltAm = $neu === 'successful' ? ($antwort['paid_at'] ?? time()) : null;
+        $this->db->query(
+            'UPDATE payments SET payment_status = ?, error_message = ?, paid_at = COALESCE(paid_at, ?), transaction_id = COALESCE(?, transaction_id) WHERE id = ?',
+            [$neu, $hinweis, $bezahltAm, $antwort['transaction_id'] ?? null, $kennung]
+        );
+        if ($neu === 'successful') $this->numberIssued($kennung);
+        return $this->db->one('SELECT * FROM payments WHERE id=?', [$kennung]);
     }
+    /** Bricht eine laufende Kartenzahlung ab bzw. beendet eine offene Überweisung; Verbindungsfehler landen in error_message. */
     private function cancelPayment(array $payment): array {
-        try {
-            if ($payment['payment_status'] === 'transfer_open') {
-                // Offene Überweisung: nichts am Terminal zu stornieren, der Vorgang wird nur beendet.
-                $this->db->query("UPDATE payments SET payment_status='cancelled',error_message='' WHERE id=? AND payment_status='transfer_open'", [$payment['id']]);
-                return $this->db->one('SELECT * FROM payments WHERE id=?', [$payment['id']]);
-            }
-            $payment = $this->refreshPayment($payment, true);
-            if (in_array($payment['payment_status'], ['starting', 'pending', 'unknown', 'cancel_requested'], true)) {
-                $this->sumup->cancel($payment);
-                $mock = $this->config->get('sumup', 'mode') === 'mock';
-                $this->db->query('UPDATE payments SET payment_status=?,error_message=? WHERE id=?',
-                    [$mock ? 'cancelled' : 'cancel_requested', $mock ? '' : 'Abbruch angefragt; Ergebnis wird geprüft.', $payment['id']]);
-            }
-        } catch (TransportError $e) {
-            $this->db->query('UPDATE payments SET error_message=? WHERE id=?', [$e->getMessage(), $payment['id']]);
+        $kennung = $payment['id'];
+        if ($payment['payment_status'] === 'transfer_open') {
+            // Am Terminal gibt es nichts abzubrechen.
+            $this->db->query("UPDATE payments SET payment_status = 'cancelled', error_message = '' WHERE payment_status = 'transfer_open' AND id = ?", [$kennung]);
+            return $this->db->one('SELECT * FROM payments WHERE id=?', [$kennung]);
         }
-        return $this->db->one('SELECT * FROM payments WHERE id=?', [$payment['id']]);
+        try {
+            $frisch = $this->refreshPayment($payment, true);
+            if (in_array($frisch['payment_status'], ['starting', 'pending', 'unknown', 'cancel_requested'], true)) {
+                $this->sumup->cancel($frisch);
+                $test = $this->config->get('sumup', 'mode') === 'mock';
+                $this->db->query('UPDATE payments SET payment_status = ?, error_message = ? WHERE id = ?', [
+                    $test ? 'cancelled' : 'cancel_requested',
+                    $test ? '' : self::ABBRUCH_ANGEFRAGT,
+                    $kennung,
+                ]);
+            }
+        } catch (TransportError $fehler) {
+            $this->db->query('UPDATE payments SET error_message = ? WHERE id = ?', [$fehler->getMessage(), $kennung]);
+        }
+        return $this->db->one('SELECT * FROM payments WHERE id=?', [$kennung]);
     }
     /** Nicht erfolgte oder abgebrochene Zahlung einer selbst erzeugten Rechnung, für die noch keine Rechnungsnummer vergeben wurde (Karte/Bar ohne Erfolg). */
     private static function discardable(array $p): bool {
         return in_array($p['payment_status'], ['failed', 'cancelled'], true) && ($p['doc_number'] ?? '') === '' && ($p['t2med_invoice'] ?? null) === null && ($p['storno_at'] ?? null) === null;
     }
-    /** Verwerfen: Die erfolglosen Versuche dieses Vorgangs verschwinden aus der Ansicht (Status „discarded“); die Datensätze bleiben für die Nachvollziehbarkeit erhalten. */
+    /** Erfolglose Versuche ausblenden (Status „discarded“); die Datensätze bleiben zur Nachvollziehbarkeit erhalten. */
     public function discard(array $visit, string $id): array {
         return $this->db->locked('payment-' . $id, function () use ($visit, $id): array {
-            $this->editable($this->db->one('SELECT * FROM visits WHERE id=?', [$visit['id']]));
-            if (!self::discardable($this->payment($visit, $id))) throw new Problem('Diese Zahlung kann nicht verworfen werden (Rechnungsnummer vergeben oder noch aktiv).', 409);
-            $this->db->query("UPDATE payments SET payment_status='discarded' WHERE visit_id=? AND payment_status IN ('failed','cancelled') AND (doc_number IS NULL OR doc_number='') AND t2med_invoice IS NULL AND storno_at IS NULL", [$visit['id']]);
+            $aktuell = $this->db->one('SELECT * FROM visits WHERE id=?', [$visit['id']]);
+            $this->editable($aktuell);
+            $zeile = $this->payment($visit, $id);
+            if (!self::discardable($zeile)) throw new Problem('Diese Zahlung kann nicht verworfen werden (Rechnungsnummer vergeben oder noch aktiv).', 409);
+            $this->db->query(
+                "UPDATE payments SET payment_status = 'discarded' WHERE visit_id = ? AND t2med_invoice IS NULL AND storno_at IS NULL"
+                . " AND COALESCE(doc_number, '') = '' AND payment_status IN ('failed', 'cancelled')",
+                [$visit['id']]
+            );
             return ['discarded' => true];
         });
     }
     public function cancel(array $visit, string $id): array {
-        return $this->db->locked('reader', fn() => $this->db->locked('payment-' . $id, function () use ($visit, $id): array {
-            return $this->publicPayment($this->cancelPayment($this->payment($visit, $id)));
-        }));
+        $abbrechen = function () use ($visit, $id): array {
+            $zeile = $this->payment($visit, $id);
+            return $this->publicPayment($this->cancelPayment($zeile));
+        };
+        return $this->db->locked('reader', fn() => $this->db->locked('payment-' . $id, $abbrechen));
     }
+    /** Laufende Kartenzahlung eines anderen Besuchs am selben Terminal; nur neutrale Angaben, keine Patientendaten. */
     private function readerPayment(array $visit): ?array {
-        // Nur neutrale Zahlungsdaten des blockierenden Vorgangs, keine Patientendaten.
-        return $this->db->one("SELECT id,amount_cents,reference,payment_status,error_message FROM payments WHERE reader_id=? AND visit_id<>? AND payment_status IN ('starting','pending','unknown','cancel_requested')",
-            [$this->config->get('sumup', 'reader_id') ?: 'mock-reader', $visit['id']]);
+        $sql = 'SELECT id, amount_cents, reference, payment_status, error_message FROM payments'
+            . " WHERE reader_id = ? AND visit_id <> ? AND payment_status IN ('starting', 'pending', 'unknown', 'cancel_requested')";
+        return $this->db->one($sql, [$this->terminalKennung(), $visit['id']]);
     }
+    /** Fremden Terminalvorgang prüfen oder abbrechen, der die neue Zahlung blockiert. */
     public function readerAction(array $visit, string $id, bool $cancel = false): array {
-        return $this->db->locked('reader', fn() => $this->db->locked('payment-' . $id, function () use ($visit, $id, $cancel): array {
-            $this->editable($this->db->one('SELECT * FROM visits WHERE id=?', [$visit['id']]));
-            $payment = $this->db->one('SELECT * FROM payments WHERE id=? AND visit_id<>? AND reader_id=?',
-                [$id, $visit['id'], $this->config->get('sumup', 'reader_id') ?: 'mock-reader']);
-            if (!$payment) throw new Problem('Dieser Terminalvorgang ist nicht verfügbar.', 404);
-            // Niemals einen neueren Vorgang abbrechen, wenn die angezeigte ID veraltet ist.
-            if ($cancel) $payment = $this->cancelPayment($payment);
-            else {
-                try { $payment = $this->refreshPayment($payment); }
-                catch (TransportError) { $payment = $this->db->one('SELECT * FROM payments WHERE id=?', [$id]); }
+        $ablauf = function () use ($visit, $id, $cancel): array {
+            $aktuell = $this->db->one('SELECT * FROM visits WHERE id=?', [$visit['id']]);
+            $this->editable($aktuell);
+            $fremd = $this->db->one('SELECT * FROM payments WHERE reader_id = ? AND visit_id <> ? AND id = ?', [$this->terminalKennung(), $visit['id'], $id]);
+            if ($fremd === null) throw new Problem('Dieser Terminalvorgang ist nicht verfügbar.', 404);
+            // Nur genau den angezeigten Vorgang behandeln, nie einen inzwischen neueren.
+            if ($cancel) {
+                $fremd = $this->cancelPayment($fremd);
+            } else {
+                try {
+                    $fremd = $this->refreshPayment($fremd);
+                } catch (TransportError) {
+                    $fremd = $this->db->one('SELECT * FROM payments WHERE id=?', [$id]);
+                }
             }
-            $current = $this->readerPayment($visit);
-            $message = match ($payment['payment_status']) {
-                'successful' => 'Die andere Zahlung war bereits erfolgreich. Bitte im zugehörigen Vorgang in der Akte dokumentieren.',
-                'cancelled' => 'Der andere Vorgang wurde abgebrochen.',
-                'failed' => 'Die andere Zahlung ist nicht erfolgt.',
-                default => $payment['error_message'] ?: 'Am Terminal läuft noch der andere Vorgang.',
-            };
-            if (!$current) $message .= ' Sie können jetzt die neue Zahlung starten.';
-            elseif ($current['id'] !== $id) $message .= ' Inzwischen ist ein weiterer Vorgang am Terminal aktiv.';
-            return ['reader_payment' => $current, 'message' => $message];
-        }));
+            $stand = $fremd['payment_status'];
+            if ($stand === 'successful') {
+                $text = 'Die andere Zahlung war bereits erfolgreich. Bitte im zugehörigen Vorgang in der Akte dokumentieren.';
+            } elseif ($stand === 'cancelled') {
+                $text = 'Der andere Vorgang wurde abgebrochen.';
+            } elseif ($stand === 'failed') {
+                $text = 'Die andere Zahlung ist nicht erfolgt.';
+            } else {
+                $text = $fremd['error_message'] ?: 'Am Terminal läuft noch der andere Vorgang.';
+            }
+            $jetzt = $this->readerPayment($visit);
+            if ($jetzt === null) {
+                $text .= ' Sie können jetzt die neue Zahlung starten.';
+            } elseif ($jetzt['id'] !== $id) {
+                $text .= ' Inzwischen ist ein weiterer Vorgang am Terminal aktiv.';
+            }
+            return ['reader_payment' => $jetzt, 'message' => $text];
+        };
+        return $this->db->locked('reader', fn() => $this->db->locked('payment-' . $id, $ablauf));
     }
     /**
-     * Zahlung in die Akte schreiben. Ist ein früherer Versuch ungeklärt (writing/unknown), schreibt die Kasse erst nach Bestätigung
-     * erneut ($bestaetigt): T2med erlaubt keine Suche nach vorhandenen Einträgen, die Mitarbeiterin prüft die Akte selbst.
+     * Schreibt die Zahlung in die Akte. War ein früherer Versuch ungeklärt (writing/unknown), wird erst nach Bestätigung
+     * ($bestaetigt) erneut geschrieben: T2med lässt keine Suche nach vorhandenen Einträgen zu, die Mitarbeiterin sieht selbst nach.
      */
     public function document(array $visit, string $id, bool $bestaetigt = false): array {
         return $this->db->locked('payment-' . $id, function () use ($visit, $id, $bestaetigt): array {
-            $p = $this->payment($visit, $id);
-            if ($p['doc_status'] === 'written') return $this->publicPayment($p);
-            if ($p['payment_status'] !== 'successful') throw new Problem('Die Zahlung ist noch nicht als erfolgreich bestätigt.', 409);
-            // Manuelle Zahlung ohne Patientenakte: nur abschließen, nichts in T2med schreiben.
-            if (self::isManual($visit)) return $this->finish($p, 'manuell');
-            if ($this->config->get('fhir', 'mode') === 'live' && $p['invoice_json'] && json_decode($p['invoice_json'], true, 32, JSON_THROW_ON_ERROR)['mock']) throw new Problem('Ein Testbeleg darf nicht in eine echte Patientenakte geschrieben werden.', 409);
+            $zeile = $this->payment($visit, $id);
+            if ($zeile['doc_status'] === 'written') return $this->publicPayment($zeile);
+            if ($zeile['payment_status'] !== 'successful') throw new Problem('Die Zahlung ist noch nicht als erfolgreich bestätigt.', 409);
+            // Ohne Patientenakte gibt es nichts zu schreiben, nur abzuschließen.
+            if (self::isManual($visit)) return $this->finish($zeile, 'manuell');
+            $echt = $this->config->get('fhir', 'mode') === 'live';
+            if ($echt && $zeile['invoice_json']) {
+                $rechnung = json_decode($zeile['invoice_json'], true, 32, JSON_THROW_ON_ERROR);
+                if ($rechnung['mock']) throw new Problem('Ein Testbeleg darf nicht in eine echte Patientenakte geschrieben werden.', 409);
+            }
             $token = $this->decrypt($visit['oauth_cipher']);
-            if ($this->config->get('fhir', 'mode') === 'live' && in_array($p['doc_status'], ['writing', 'unknown'], true) && !$bestaetigt) {
-                $this->db->query("UPDATE payments SET doc_status='unknown',error_message=? WHERE id=?", ['Der letzte Schreibversuch ist ungeklärt. Bitte in der T2med-Akte nachsehen, ob der Eintrag schon da ist. Nur wenn nicht: erneut schreiben.', $id]);
+            $ungeklaert = $zeile['doc_status'] === 'writing' || $zeile['doc_status'] === 'unknown';
+            if ($echt && $ungeklaert && !$bestaetigt) {
+                $bitte = 'Der letzte Schreibversuch ist ungeklärt. Bitte in der T2med-Akte nachsehen, ob der Eintrag schon da ist. Nur wenn nicht: erneut schreiben.';
+                $this->db->query("UPDATE payments SET doc_status = 'unknown', error_message = ? WHERE id = ?", [$bitte, $id]);
                 return $this->publicPayment($this->payment($visit, $id));
             }
-            $this->db->query("UPDATE payments SET doc_status='writing',error_message='' WHERE id=?", [$id]);
+            $this->db->query("UPDATE payments SET doc_status = 'writing', error_message = '' WHERE id = ?", [$id]);
             try {
-                if ($this->config->get('fhir', 'mode') === 'mock') {
+                if ($this->config->get('fhir', 'mode') !== 'mock') {
+                    $ziel = $this->fhir->write($visit, $zeile, $token);
+                } else {
                     if ($visit['mock_document_fail']) throw new TransportError('Simulierter t2med-Fehler. Testfehler ausschalten und erneut klicken.', false, 503);
-                    $this->db->query('INSERT OR IGNORE INTO mock_records(payment_id,resource_json,created_at) VALUES(?,?,?)', [$id, json_encode($this->fhir->resource($visit, $p), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), time()]);
-                    $resource = 'MockObservation/' . $id;
-                } else $resource = $this->fhir->write($visit, $p, $token);
-                return $this->finish($p, $resource);
-            } catch (TransportError $e) {
-                $this->db->query('UPDATE payments SET doc_status=?,error_message=? WHERE id=?', [$e->ambiguous ? 'unknown' : 'failed', $e->getMessage(), $id]);
+                    $eintrag = json_encode($this->fhir->resource($visit, $zeile), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+                    $this->db->query('INSERT OR IGNORE INTO mock_records(payment_id, resource_json, created_at) VALUES(?, ?, ?)', [$id, $eintrag, time()]);
+                    $ziel = 'MockObservation/' . $id;
+                }
+                return $this->finish($zeile, $ziel);
+            } catch (TransportError $fehler) {
+                $stand = $fehler->ambiguous ? 'unknown' : 'failed';
+                $this->db->query('UPDATE payments SET doc_status = ?, error_message = ? WHERE id = ?', [$stand, $fehler->getMessage(), $id]);
                 return $this->publicPayment($this->payment($visit, $id));
             }
         });
     }
+    /** Abschluss nach dem Akteneintrag: Vorgang schließen, Rechnung ablegen und drucken, Original-PDF freigeben. */
     private function finish(array $payment, string $resource): array {
-        $this->db->transaction(function () use ($payment, $resource): void {
-            $this->db->query("UPDATE payments SET doc_status='written',fhir_written_at=?,fhir_resource_id=?,error_message='' WHERE id=?", [time(), $resource, $payment['id']]);
-            // Liegt ein Dokument noch zur Unterschrift in Signatur, bleibt der T2med-Zugang (höchstens bis zum Ablauf nach 4 Stunden),
-            // damit die Kasse das unterschriebene PDF danach in die Akte schreiben kann.
-            $this->db->query("UPDATE visits SET completed_at=?,oauth_cipher=CASE WHEN signatur_offen=1 THEN oauth_cipher ELSE '' END WHERE id=?", [time(), $payment['visit_id']]);
+        $kennung = $payment['id'];
+        $this->db->transaction(function () use ($payment, $resource, $kennung): void {
+            $jetzt = time();
+            $this->db->query("UPDATE payments SET doc_status = 'written', fhir_written_at = ?, fhir_resource_id = ?, error_message = '' WHERE id = ?", [$jetzt, $resource, $kennung]);
+            // Wartet noch ein Dokument in Signatur, bleibt der T2med-Zugang bis zu seinem Ablauf (4 Stunden) erhalten,
+            // damit das unterschriebene PDF danach noch in die Akte kommt.
+            $this->db->query("UPDATE visits SET completed_at = ?, oauth_cipher = CASE WHEN signatur_offen = 1 THEN oauth_cipher ELSE '' END WHERE id = ?", [$jetzt, $payment['visit_id']]);
         });
-        // Spätestens beim Abschluss die Rechnungs-PDF ablegen; ein Fehler blockiert die Dokumentation nicht.
-        $this->exportPayment($this->db->one('SELECT * FROM payments WHERE id=?', [$payment['id']]));
-        $this->autoPrint($payment['id']);
+        // Ablage spätestens jetzt; Fehler dabei halten den Abschluss nicht auf.
+        $this->exportPayment($this->db->one('SELECT * FROM payments WHERE id=?', [$kennung]));
+        $this->autoPrint($kennung);
         if (!empty($payment['inbox_id'])) $this->releaseInboxPdf($payment['inbox_id']);
-        return $this->publicPayment($this->db->one('SELECT * FROM payments WHERE id=?', [$payment['id']]));
+        return $this->publicPayment($this->db->one('SELECT * FROM payments WHERE id=?', [$kennung]));
     }
+    /** Nur im Testmodus: Zahlungsergebnis oder einen Fehler beim Akteneintrag nachstellen. */
     public function mock(array $visit, array $input): void {
         if ($this->config->get('sumup', 'mode') !== 'mock') throw new Problem('Testmodus ist deaktiviert.', 403);
         $this->editable($visit);
         if (array_key_exists('document_fail', $input)) {
-            if (!is_bool($input['document_fail'])) throw new Problem('Ungültige Testoption.');
-            $this->db->query('UPDATE visits SET mock_document_fail=? WHERE id=?', [(int)$input['document_fail'], $visit['id']]); return;
+            $schalter = $input['document_fail'];
+            if (!is_bool($schalter)) throw new Problem('Ungültige Testoption.');
+            $this->db->query('UPDATE visits SET mock_document_fail = ? WHERE id = ?', [$schalter ? 1 : 0, $visit['id']]);
+            return;
         }
         $id = self::string($input, 'payment_id', 32);
-        $status = self::string($input, 'status', 20);
-        if (!in_array($status, ['successful', 'failed', 'cancelled'], true)) throw new Problem('Ungültiger Teststatus.');
-        $this->db->locked('payment-' . $id, function () use ($visit, $id, $status): void {
-            $p = $this->payment($visit, $id);
-            if (!in_array($p['payment_status'], ['pending', 'starting', 'unknown', 'cancel_requested'], true)) throw new Problem('Testzahlung ist bereits abgeschlossen.', 409);
-            $this->db->query("UPDATE payments SET payment_status=?,paid_at=?,transaction_id=?,error_message='' WHERE id=?", [$status, $status === 'successful' ? time() : null, $status === 'successful' ? 'TEST-' . $id : null, $id]);
-            if ($status === 'successful') $this->numberIssued($id);
+        $ergebnis = self::string($input, 'status', 20);
+        if (!in_array($ergebnis, ['successful', 'failed', 'cancelled'], true)) throw new Problem('Ungültiger Teststatus.');
+        $this->db->locked('payment-' . $id, function () use ($visit, $id, $ergebnis): void {
+            $zeile = $this->payment($visit, $id);
+            if (!in_array($zeile['payment_status'], ['starting', 'pending', 'unknown', 'cancel_requested'], true)) throw new Problem('Testzahlung ist bereits abgeschlossen.', 409);
+            $erfolg = $ergebnis === 'successful';
+            $this->db->query(
+                "UPDATE payments SET payment_status = ?, paid_at = ?, transaction_id = ?, error_message = '' WHERE id = ?",
+                [$ergebnis, $erfolg ? time() : null, $erfolg ? 'TEST-' . $id : null, $id]
+            );
+            if ($erfolg) $this->numberIssued($id);
         });
     }
     // --- Rechnung automatisch drucken ----------------------------------------------------
@@ -1312,49 +1757,57 @@ final class App {
         else $wanted = array_key_exists('auto_print', $input) ? $input['auto_print'] === true : $this->printSettings()['auto_print'];
         $this->db->query('UPDATE payments SET auto_print=? WHERE id=?', [$wanted && $this->printTarget($payment) ? 1 : 0, $paymentId]);
     }
-    /** Druckt die Rechnung höchstens einmal automatisch; Fehler werden gespeichert, nicht geworfen. */
+    /** Druckt die Rechnung höchstens einmal von selbst (oder erneut mit $again); Fehler werden gespeichert, nicht geworfen. */
     private function autoPrint(string $paymentId, bool $again = false): void {
         $this->db->locked('invoice-print-' . $paymentId, function () use ($paymentId, $again): void {
-            $payment = $this->db->one('SELECT * FROM payments WHERE id=?', [$paymentId]);
-            if (!$payment || $payment['payment_status'] !== 'successful' || !$payment['auto_print']) return;
-            if (!$again && in_array($payment['print_status'], ['done', 'simulated'], true)) return;
-            // Bei „Später (Überweisung)“ schon gedruckte T2med-Rechnung nicht noch einmal drucken.
-            if (!$again && !empty($payment['inbox_id']) && ($this->db->one('SELECT printed_at FROM invoice_inbox WHERE id=?', [$payment['inbox_id']])['printed_at'] ?? null) !== null) {
-                $this->db->query("UPDATE payments SET print_status='done',print_error='',print_info=? WHERE id=?", ['Schon vor der Zahlung gedruckt.', $paymentId]);
-                return;
+            $zeile = $this->db->one('SELECT * FROM payments WHERE id=?', [$paymentId]);
+            if ($zeile === null || !$zeile['auto_print'] || $zeile['payment_status'] !== 'successful') return;
+            $eingang = empty($zeile['inbox_id']) ? null : $zeile['inbox_id'];
+            if (!$again) {
+                if ($zeile['print_status'] === 'done' || $zeile['print_status'] === 'simulated') return;
+                // Unter „Später (Überweisung)“ schon ausgedruckte T2med-Rechnung nicht doppelt drucken.
+                $vorher = $eingang !== null ? $this->db->one('SELECT printed_at FROM invoice_inbox WHERE id=?', [$eingang]) : null;
+                if (($vorher['printed_at'] ?? null) !== null) {
+                    $this->druckStand($paymentId, 'done', 'Schon vor der Zahlung gedruckt.');
+                    return;
+                }
             }
-            $target = $this->printTarget($payment);
             try {
-                if (!$target) throw new Problem('Kein passender Drucker eingerichtet.', 409);
-                $title = 'Rechnung ' . ($payment['t2med_invoice'] ?: $payment['transaction_id']);
-                if ($target === 'office') {
-                    if (!empty($payment['inbox_id'])) {
-                        $row = $this->db->one('SELECT pdf FROM invoice_inbox WHERE id=?', [$payment['inbox_id']]);
-                        if (!$row || $row['pdf'] === null) throw new Problem('Original-PDF liegt nicht mehr vor. Bitte die Rechnung in T2med drucken.', 409);
-                        $pdf = $row['pdf'];
-                    } else {
-                        $pdf = ReceiptPdf::convert(InvoiceReceipt::a4($this->receiptSource($payment)));
-                    }
-                    $data = null;
+                $ziel = $this->printTarget($zeile);
+                if ($ziel === null) throw new Problem('Kein passender Drucker eingerichtet.', 409);
+                $einstellung = $this->printSettings();
+                $name = $einstellung[$ziel . '_label'];
+                $dokument = null;
+                $bon = null;
+                if ($ziel !== 'office') {
+                    $bon = $this->printer->prepare($this->receiptSource($zeile));
+                } elseif ($eingang !== null) {
+                    $original = $this->db->one('SELECT pdf FROM invoice_inbox WHERE id=?', [$eingang]);
+                    if ($original === null || $original['pdf'] === null) throw new Problem('Original-PDF liegt nicht mehr vor. Bitte die Rechnung in T2med drucken.', 409);
+                    $dokument = $original['pdf'];
                 } else {
-                    $data = $this->printer->prepare($this->receiptSource($payment));
+                    $dokument = ReceiptPdf::convert(InvoiceReceipt::a4($this->receiptSource($zeile)));
                 }
-                $label = $target === 'office' ? $this->printSettings()['office_label'] : $this->printSettings()['receipt_label'];
-                if ($this->config->get('sumup', 'mode') !== 'live') {
-                    // Testmodus: aufbereiten, aber nichts an den Drucker senden (wie beim Direktdruck).
-                    $this->db->query("UPDATE payments SET print_status='simulated',print_error='',print_info=? WHERE id=?", ['Test: ' . $label, $paymentId]);
+                if ($this->config->get('sumup', 'mode') === 'live') {
+                    $info = $name;
+                    if ($ziel === 'office') $info .= ', Auftrag ' . $this->office->send($dokument, 'Rechnung ' . ($zeile['t2med_invoice'] ?: $zeile['transaction_id']));
+                    // Bondrucker: wie beim Knopf „Beleg drucken“ einer nach dem anderen.
+                    if ($bon !== null) $this->db->locked('receipt-print', fn() => $this->printer->send($bon));
+                    $this->druckStand($paymentId, 'done', $info);
                 } else {
-                    $info = $target === 'office' ? $label . ', Auftrag ' . $this->office->send($pdf, $title) : $label;
-                    // Bondrucker: wie „Beleg drucken“ nacheinander übergeben.
-                    if ($data !== null) $this->db->locked('receipt-print', fn() => $this->printer->send($data));
-                    $this->db->query("UPDATE payments SET print_status='done',print_error='',print_info=? WHERE id=?", [$info, $paymentId]);
+                    // Testmodus: alles vorbereiten, aber nichts senden.
+                    $this->druckStand($paymentId, 'simulated', 'Test: ' . $name);
                 }
-            } catch (Problem $e) {
-                error_log('kienzle-kasse: Rechnungsdruck: ' . $e->getMessage());
-                $this->db->query("UPDATE payments SET print_status='failed',print_error=? WHERE id=?", [$e->getMessage(), $paymentId]);
+            } catch (Problem $fehler) {
+                error_log('kienzle-kasse: Rechnungsdruck: ' . $fehler->getMessage());
+                $this->db->query("UPDATE payments SET print_status = 'failed', print_error = ? WHERE id = ?", [$fehler->getMessage(), $paymentId]);
             }
-            if (!empty($payment['inbox_id'])) $this->releaseInboxPdf($payment['inbox_id']);
+            if ($eingang !== null) $this->releaseInboxPdf($eingang);
         });
+    }
+
+    private function druckStand(string $paymentId, string $stand, string $info): void {
+        $this->db->query("UPDATE payments SET print_status = ?, print_error = '', print_info = ? WHERE id = ?", [$stand, $info, $paymentId]);
     }
     /** Nach erfolgreicher Zahlung: automatisch bzw. auf Wunsch erneut drucken. */
     public function invoicePrint(array $visit, array $input): array {
@@ -1383,12 +1836,30 @@ final class App {
         // Für DATEV bzw. Lexware Office mit PDF bleibt die Rechnung bis zur Übertragung (höchstens 100 Tage).
         if ($exportDone && $printDone && !$this->buchhaltung()->pdfGebraucht($inboxId, time())) $this->db->query('UPDATE invoice_inbox SET pdf=NULL WHERE id=?', [$inboxId]);
     }
+    /** Felder einer Zahlung, die der Browser sehen darf (keine Patientendaten außer dem Nötigsten). */
     private function publicPayment(array $p): array {
-        return array_intersect_key($p, array_flip(['id', 'amount_cents', 'currency', 'reference', 'payment_status', 'doc_status', 'paid_at', 'error_message'])) +
-            ['method' => $p['payment_method'] ?? 'card', 'local_receipt' => !empty($p['invoice_json']), 'invoice_number' => !empty($p['invoice_json']) && $p['payment_status'] === 'successful' ? (($p['doc_number'] ?? '') !== '' ? $p['doc_number'] : $p['transaction_id']) : null,
-             'transfer' => ($p['payment_method'] ?? 'card') === 'transfer' && $p['payment_status'] === 'transfer_open' && $this->bank->ready()
-                 ? $this->bank->info((int)$p['amount_cents'], (string)($p['t2med_invoice'] ?: $p['reference'])) : null,
-             'invoice_id' => $p['inbox_id'] ?? null, 't2med_invoice' => $p['t2med_invoice'] ?? null, 'discardable' => self::discardable($p), 'invoice_export' => $this->exportState($p), 'invoice_print' => $this->printState($p)];
+        $sichtbar = ['id', 'amount_cents', 'currency', 'reference', 'payment_status', 'doc_status', 'paid_at', 'error_message'];
+        $ergebnis = array_intersect_key($p, array_flip($sichtbar));
+        $art = $p['payment_method'] ?? 'card';
+        $eigene = !empty($p['invoice_json']);
+        $nummer = null;
+        if ($eigene && $p['payment_status'] === 'successful') {
+            $nummer = ($p['doc_number'] ?? '') !== '' ? $p['doc_number'] : $p['transaction_id'];
+        }
+        $ueberweisung = null;
+        if ($art === 'transfer' && $p['payment_status'] === 'transfer_open' && $this->bank->ready()) {
+            $ueberweisung = $this->bank->info((int)$p['amount_cents'], (string)($p['t2med_invoice'] ?: $p['reference']));
+        }
+        $ergebnis['method'] = $art;
+        $ergebnis['local_receipt'] = $eigene;
+        $ergebnis['invoice_number'] = $nummer;
+        $ergebnis['transfer'] = $ueberweisung;
+        $ergebnis['invoice_id'] = $p['inbox_id'] ?? null;
+        $ergebnis['t2med_invoice'] = $p['t2med_invoice'] ?? null;
+        $ergebnis['discardable'] = self::discardable($p);
+        $ergebnis['invoice_export'] = $this->exportState($p);
+        $ergebnis['invoice_print'] = $this->printState($p);
+        return $ergebnis;
     }
     private function exportState(array $p): ?array {
         if (!$this->export->enabled()) return null;

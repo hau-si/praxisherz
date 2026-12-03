@@ -1,21 +1,28 @@
 <?php
 declare(strict_types=1);
-require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{Config,ReceiptMailer,ReceiptPdf};
+// E-Mail mit Zahlungsbeleg nur als MIME-Text aufbauen (preSend), ohne Verbindung zu einem Mailserver.
+require __DIR__ . '/kassen-hilfe.php';
+use KienzleKasse\{Config, ReceiptMailer, ReceiptPdf};
 
-$values = Config::parse(file_get_contents(dirname(__DIR__).'/config/kienzle-kasse.example.toml'));
-$values['app']['encryption_key'] = str_repeat('b',64);
-$values['mail'] = ['enabled'=>true,'host'=>'smtp.example.invalid','port'=>587,'encryption'=>'starttls',
-    'username'=>'smtp-test','password'=>'smtp-secret','from_address'=>'praxis@example.invalid','from_name'=>'Musterpraxis'];
-$pdf = ReceiptPdf::convert('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"><text x="20" y="40">TESTBELEG 16,00 EUR</text></svg>');
-$message = (new ReceiptMailer(new Config($values)))->message('erika@example.invalid', $pdf, 'POS-TEST');
-// Nur MIME erzeugen: keine SMTP-Verbindung und keine Nachricht versenden.
-if (!$message->preSend()) throw new RuntimeException('MIME-Erzeugung fehlgeschlagen');
-$mime = $message->getSentMIMEMessage();
-foreach (['To: erika@example.invalid','Subject: Ihr Zahlungsbeleg','Content-Type: application/pdf','Zahlungsbeleg-POS-TEST.pdf'] as $part) {
-    if (!str_contains($mime,$part)) throw new RuntimeException('Mailfeld fehlt: '.$part);
+$beleg = ReceiptPdf::convert('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="90"><text x="10" y="50">BELEG 23,40 EUR</text></svg>');
+pruefe(str_starts_with($beleg, '%PDF-'), 'Testbeleg ist kein PDF');
+
+foreach (['starttls' => ['tls', 587], 'smtps' => ['ssl', 465]] as $verfahren => [$erwartet, $port]) {
+    $werte = testwerte(testordner('mail'), ['mail' => ['enabled' => true, 'host' => 'mail.example.org', 'port' => $port, 'encryption' => $verfahren,
+        'username' => 'kasse-konto', 'password' => 'geheim-7f3a', 'from_address' => 'empfang@example.org', 'from_name' => 'Praxis Dr. Beispiel']]);
+    $nachricht = (new ReceiptMailer(new Config($werte)))->message('max.mustermann@example.org', $beleg, 'POS-4711/ä');
+    pruefe($nachricht->preSend(), 'MIME konnte nicht erzeugt werden (' . $verfahren . ')');
+    $mime = $nachricht->getSentMIMEMessage();
+    pruefe((bool)preg_match('/^From: .*Praxis Dr\. Beispiel.*<empfang@example\.org>/m', $mime), "Absender fehlt ($verfahren)");
+    foreach (['To: max.mustermann@example.org', 'Subject: Ihr Zahlungsbeleg',
+        'Content-Type: application/pdf', 'Zahlungsbeleg-POS-4711.pdf'] as $teil) {
+        pruefe(str_contains($mime, $teil), "Teil fehlt in der Nachricht ($verfahren): $teil");
+    }
+    // Der Anhang kommt Byte für Byte an; Zugangsdaten stehen nirgends in der Nachricht.
+    pruefe(str_contains((string)preg_replace('/\s+/', '', $mime), base64_encode($beleg)), 'PDF-Anhang verändert');
+    pruefe(!str_contains($mime, 'geheim-7f3a') && !str_contains($mime, 'kasse-konto'), 'SMTP-Zugangsdaten in der Nachricht');
+    pruefe($nachricht->SMTPSecure === $erwartet, "Verschlüsselung $verfahren nicht als $erwartet gesetzt");
+    $tls = $nachricht->SMTPOptions['ssl'] ?? [];
+    pruefe(($tls['verify_peer'] ?? false) === true && ($tls['allow_self_signed'] ?? true) === false, 'Zertifikatsprüfung abgeschaltet');
 }
-if (!str_contains(preg_replace('/\s/','',$mime),base64_encode($pdf))) throw new RuntimeException('PDF-Anhang beschädigt');
-if (str_contains($mime,'smtp-secret') || str_contains($mime,'smtp-test')) throw new RuntimeException('SMTP-Zugangsdaten in E-Mail');
-if ($message->SMTPSecure !== 'tls' || !$message->SMTPOptions['ssl']['verify_peer']) throw new RuntimeException('SMTP-TLS fehlt');
-echo "OK: Mail-Empfänger, Betreff, unveränderter PDF-Anhang und SMTP-TLS; kein Versand.\n";
+echo "OK: Empfänger, Absender, Betreff, Dateiname, unveränderter PDF-Anhang, STARTTLS/SMTPS mit Zertifikatsprüfung; nichts versendet.\n";

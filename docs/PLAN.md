@@ -8,8 +8,8 @@ noch nicht. Die Tests `tests/firewall.php`, `tests/updater.php`, `tests/security
 `tests/firewall-apply.sh` dieses Stands laufen grün (PHP 8.3, geprüft am 22.11.2026).
 Dateipfade unten ohne Präfix beziehen sich auf diesen Stand.
 
-Der übernommene Code stand unter MIT (© Dr. Thomas Kienzle und Mitwirkende). Praxisherz hat seit Basis 0.22.0-beta.83 eine eigene Nutzungslizenz (`LICENSE`);
-der MIT-Hinweis für die übernommenen Teile steht in deren Anhang.
+Nachtrag 03.12.2026: kienzle-suite-beta ist ein Projekt von Dr. Simon Hauck; es enthielt Teile aus t2med-sumup und t2med-terminzettel von Dr. Thomas Kienzle,
+die ohne Lizenz veröffentlicht sind. Diese Teile wurden durch eigenen Code ersetzt, siehe `docs/PLAN-EIGENER-CODE.md`.
 
 ## Grundentscheidungen
 

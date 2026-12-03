@@ -1,5 +1,16 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.134
+
+- **Lizenz:** Abschnitt 6 und Anhang nennen nur noch die aus Kienzlefax übernommenen Teile (MIT, Copyright wie im Original); die Teile aus t2med-sumup und
+  t2med-terminzettel (ohne Lizenz veröffentlicht) werden durch eigenen Code ersetzt. Die Lizenzdatei liegt zusätzlich in den Modulen Fax, Telefon und Terminzettel;
+  der Test hält alle Kopien gleich. Neu: `CONTRIBUTING.md` (Beiträge nur unter MIT, kein Code ohne Lizenz). Stand der Herkunft: `docs/PLAN-EIGENER-CODE.md`.
+- **Eigener Code statt Übernahme (Basis):** Die wenigen Stellen aus t2med-sumup sind neu geschrieben: `core/php/Command.php` (ganz), `core/php/Database.php`
+  (Verbindung, `migrate`, `query`, `one`, `transaction`; nebenbei: scheitert `BEGIN`, bleibt die Verschachtelungstiefe nicht mehr hängen, ein gescheitertes `ROLLBACK`
+  verdeckt den ersten Fehler nicht), `core/client/install-linux.sh`, Abschnitte von `install-windows.ps1` (Architektur, Prüfsumme, Aufrufadressen) und des Go-Starters
+  (Felder heißen intern `ServerAdresse`/`StarterSchluessel`, JSON-Namen unverändert). Neue Tests für verschachtelte Transaktionen und `Command`.
+  Mit Tests geprüft; **`install-windows.ps1` nicht unter Windows, nichts auf der VM.**
+
 ## 0.22.0-beta.133
 
 - **Dokumentation:** `docs/PLAN-EIGENER-CODE.md` – was die MIT-Lizenz für den von Thomas Kienzle übernommenen Code erlaubt (Verkauf ohne Vertrag,

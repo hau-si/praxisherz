@@ -32,7 +32,7 @@ func main() {
 			return
 		case "--oeffnen":
 			if cfg, err := loadConfig(filepath.Join(datenOrdner(), "client.json")); err == nil {
-				_ = openBrowser(browserAdresse(cfg.ServerURL+"/", cfg))
+				_ = openBrowser(browserAdresse(cfg.ServerAdresse+"/", cfg))
 			}
 			return
 		case "--protokoll":

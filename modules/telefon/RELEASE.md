@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.60
+
+- **Lizenzdatei im Modul:** `LICENSE` mit dem MIT-Hinweis für die aus Kienzlefax übernommenen Teile (`lib/kfx`, Vorlagen der Anlage) liegt jetzt auch im Modularchiv (Pflicht der MIT-Lizenz); Kienzlefon behält seine eigene MIT-Lizenz im Ordner `kienzlefon/`. Keine Änderung am Programm.
+
 ## 0.1.0-beta.59
 
 - Farben nur noch aus den festen Stufen der Basis (rund 45 statt vieler Einzelwerte); einzelne Töne sind dadurch minimal angeglichen. Im Browser stichprobenartig geprüft, nicht auf der VM.

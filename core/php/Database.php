@@ -2,63 +2,105 @@
 declare(strict_types=1);
 namespace Kienzle\Core;
 
-/** SQLite-Datenbank der Basis. Aufbau nach kienzle-suite-beta (src/Database.php). */
+/** SQLite-Datenbank der Basis (Datei core.sqlite im Datenordner, Schema in schema.sql, Stand in PRAGMA user_version). */
 final class Database {
     public const VERSION = 6;
-    public readonly \PDO $pdo;
+    private const DATEI = 'core.sqlite';
+    /** Einstellungen je Verbindung: Fremdschlüssel prüfen, bei Sperren warten, WAL, sicheres Schreiben. */
+    private const PRAGMAS = ['foreign_keys' => 'ON', 'busy_timeout' => '5000', 'journal_mode' => 'WAL', 'synchronous' => 'FULL'];
 
-    public function __construct(public readonly string $directory) {
+    /** Offene Verbindung (Fehler als Ausnahme, Zeilen als assoziative Arrays). */
+    public readonly \PDO $pdo;
+    /** Tiefe laufender transaction()-Aufrufe; nur die äußerste beginnt und beendet die SQLite-Transaktion. */
+    private int $ebene = 0;
+
+    public function __construct(
+        public readonly string $directory,
+    ) {
         if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
             throw new \RuntimeException('Datenverzeichnis nicht verfügbar.');
         }
-        $file = $directory . '/core.sqlite';
-        foreach ([$file, $file . '-wal', $file . '-shm'] as $f) {
-            if (file_exists($f) && !is_writable($f)) {
-                throw new \RuntimeException('Die Datenbankdatei ' . basename($f) . ' ist für den Dienst nicht beschreibbar (Besitzer oder Rechte falsch). Reparatur: sudo chown -R ks-core:ks-core ' . $directory . ' && sudo chmod 700 ' . $directory);
-            }
+        $pfad = $directory . '/' . self::DATEI;
+        foreach (['', '-wal', '-shm'] as $endung) {
+            $datei = $pfad . $endung;
+            if (!file_exists($datei) || is_writable($datei)) continue;
+            throw new \RuntimeException('Die Datenbankdatei ' . basename($datei) . ' ist für den Dienst nicht beschreibbar (Besitzer oder Rechte falsch). Reparatur: sudo chown -R ks-core:ks-core ' . $directory . ' && sudo chmod 700 ' . $directory);
         }
-        $this->pdo = new \PDO('sqlite:' . $directory . '/core.sqlite', null, null,
-            [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
-        $this->pdo->exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');
+        $this->pdo = new \PDO('sqlite:' . $pfad, null, null, [
+            \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
+            \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
+        ]);
+        foreach (self::PRAGMAS as $name => $wert) $this->pdo->exec("PRAGMA $name=$wert");
     }
 
+    /** Bringt die Datenbank auf VERSION. Eine neuere Datenbank (spätere Basis) wird nicht angefasst. */
     public function migrate(): void {
-        $version = (int)$this->pdo->query('PRAGMA user_version')->fetchColumn();
-        if ($version > self::VERSION) throw new \RuntimeException('Datenbank ist neuer als die Basis.');
-        if ($version === self::VERSION) return;
-        $this->transaction(function () use ($version): void {
-            $this->pdo->exec((string)file_get_contents(__DIR__ . '/schema.sql'));
-            // Bis Version 2 gab es nur kopierte Rechte je Modul (user_modules): sie gelten jetzt als Einzelrechte ohne Rolle, nichts ändert sich für die Benutzer.
-            if ($version > 0 && $version < 3) {
-                foreach ($this->pdo->query('SELECT user_id,module,admin,rights FROM user_modules')->fetchAll() as $r) {
-                    $ins = $this->pdo->prepare('INSERT OR IGNORE INTO user_overrides(user_id,perm,allow) VALUES(?,?,1)');
-                    if ((int)$r['admin'] === 1) $ins->execute([$r['user_id'], $r['module'] . ':@admin']);
-                    $rights = json_decode((string)$r['rights'], true);
-                    foreach (is_array($rights) ? $rights : [] as $right) if (is_string($right)) $ins->execute([$r['user_id'], $r['module'] . ':' . $right]);
-                }
-            }
+        $stand = (int)$this->pdo->query('PRAGMA user_version')->fetchColumn();
+        if ($stand === self::VERSION) return;
+        if ($stand > self::VERSION) throw new \RuntimeException('Datenbank ist neuer als die Basis.');
+        $this->transaction(function () use ($stand): void {
+            $schema = file_get_contents(__DIR__ . '/schema.sql');
+            $this->pdo->exec($schema === false ? '' : $schema);
+            if ($stand > 0 && $stand < 3) $this->modulrechteUebernehmen();
             $this->pdo->exec('PRAGMA user_version=' . self::VERSION);
         });
     }
 
-    public function query(string $sql, array $params = []): \PDOStatement {
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-        return $stmt;
+    /** Bis Version 2 gab es nur kopierte Rechte je Modul (user_modules): sie gelten jetzt als Einzelrechte ohne Rolle, nichts ändert sich für die Benutzer. */
+    private function modulrechteUebernehmen(): void {
+        $eintragen = $this->pdo->prepare('INSERT OR IGNORE INTO user_overrides(user_id,perm,allow) VALUES(?,?,1)');
+        foreach ($this->pdo->query('SELECT user_id,module,admin,rights FROM user_modules')->fetchAll() as $zeile) {
+            $rechte = [];
+            if ((int)$zeile['admin'] === 1) $rechte[] = '@admin';
+            $liste = json_decode((string)$zeile['rights'], true);
+            if (is_array($liste)) {
+                foreach ($liste as $recht) if (is_string($recht)) $rechte[] = $recht;
+            }
+            foreach ($rechte as $recht) $eintragen->execute([$zeile['user_id'], $zeile['module'] . ':' . $recht]);
+        }
     }
 
-    public function one(string $sql, array $params = []): ?array { return $this->query($sql, $params)->fetch() ?: null; }
+    /** Vorbereitete Anweisung mit Parametern, bereits ausgeführt. */
+    public function query(string $sql, array $params = []): \PDOStatement {
+        $anweisung = $this->pdo->prepare($sql);
+        $anweisung->execute($params);
+        return $anweisung;
+    }
 
-    private int $depth = 0;
+    /** Erste Zeile des Ergebnisses oder null. */
+    public function one(string $sql, array $params = []): ?array {
+        $zeile = $this->query($sql, $params)->fetch();
+        return is_array($zeile) ? $zeile : null;
+    }
 
-    /** Verschachtelte Aufrufe laufen in der äußeren Transaktion mit (ein Fehler macht dann alles rückgängig). */
+    /**
+     * Führt $action in einer Schreibtransaktion aus und gibt ihr Ergebnis zurück. Verschachtelte Aufrufe laufen in der
+     * äußeren Transaktion mit; eine Ausnahme an beliebiger Stelle macht dann alles rückgängig.
+     */
     public function transaction(callable $action): mixed {
-        if ($this->depth > 0) { $this->depth++; try { return $action(); } finally { $this->depth--; } }
-        $this->depth = 1;
-        $this->pdo->exec('BEGIN IMMEDIATE');
-        try { $result = $action(); $this->pdo->exec('COMMIT'); return $result; }
-        catch (\Throwable $e) { $this->pdo->exec('ROLLBACK'); throw $e; }
-        finally { $this->depth = 0; }
+        if ($this->ebene > 0) {
+            $this->ebene++;
+            try {
+                return $action();
+            } finally {
+                $this->ebene--;
+            }
+        }
+        $this->ebene = 1;
+        try {
+            $this->pdo->exec('BEGIN IMMEDIATE');
+            try {
+                $ergebnis = $action();
+                $this->pdo->exec('COMMIT');
+            } catch (\Throwable $fehler) {
+                // Hat SQLite die Transaktion schon selbst beendet, scheitert ROLLBACK; maßgeblich bleibt der ursprüngliche Fehler.
+                try { $this->pdo->exec('ROLLBACK'); } catch (\PDOException) { }
+                throw $fehler;
+            }
+            return $ergebnis;
+        } finally {
+            $this->ebene = 0;
+        }
     }
 
     public function setting(string $key): ?string {

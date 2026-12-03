@@ -1,16 +1,21 @@
-# Der Installer erstellt /etc/kienzle-kasse/kienzle-kasse.toml.
-# Strings in Anführungszeichen, Ganzzahlen, boolesche Werte und String-Arrays.
+# Vorgabewerte der Kasse. Praxisherz liest diese Datei und setzt Adressen, Schlüssel,
+# Drucker und Verbindungen aus der Basis ein (siehe src/Suite.php, baseConfig).
+# Erlaubt sind nur: "Text", 'Text', true/false, Ganzzahlen und Listen aus Texten.
+
 [app]
-base_url = "https://praxisserver:7868"
-port = 7868
-state_dir = "/var/lib/kienzle-kasse"
+# Wird durch den Servernamen ersetzt.
+base_url = "https://kasse.example.org"
+port = 443
+state_dir = "/var/lib/kienzle/kasse"
 timezone = "Europe/Berlin"
 session_hours = 8
-max_amount_cents = 100000
+max_amount_cents = 100000  # Obergrenze je Zahlung in Cent (1000 €)
 development = false
-encryption_key = "INSTALLER_GENERIERT_DIESEN_WERT"
+# Platzhalter; der echte Schlüssel kommt aus den Grundwerten des Moduls.
+encryption_key = "WIRD_BEI_DER_EINRICHTUNG_ERSETZT"
 
 [sumup]
+# mock = Zahlungen nur nachstellen, live = echtes Terminal
 mode = "mock"
 api_key = ""
 affiliate_key = ""
@@ -20,15 +25,15 @@ reader_id = ""
 
 [fhir]
 mode = "mock"
-# Vom PHP-Server erreichbare Adresse. Der Launcher darf KEIN beliebiges Ziel bestimmen.
-base_url = "https://t2med-server:16567/aps/fhir/api/r4"
-# Exakte Basis-URLs, die t2med beim Start übergeben darf.
-launch_urls = ["https://t2med-server:16567/aps/fhir/api/r4"]
+# Adresse der T2med-FHIR-Schnittstelle; der Aufruf aus T2med kann sie nicht umlenken.
+base_url = "https://t2med.example.org/aps/fhir/api/r4"
+# Nur diese Adressen darf T2med beim Aufruf mitschicken.
+launch_urls = ["https://t2med.example.org/aps/fhir/api/r4"]
 api_key = ""
 entry_code = "ZAHLUNG"
-# Optional: vertrauenswürdiges Zertifikat / CA der t2med-Installation.
-# Hinweis: Bei pin_certificate=true muss ca_file das öffentliche Serverzertifikat
-# enthalten, das direkt vom t2med-Server bezogen wurde (nicht CA-Bundle).
+# Eigenes Zertifikat der T2med-Installation (leer = Systemvertrauen).
+# Mit pin_certificate = true muss ca_file genau das Serverzertifikat von T2med sein,
+# keine Sammlung von Zertifizierungsstellen.
 ca_file = ""
 pin_certificate = false
 
@@ -42,48 +47,43 @@ password = ""
 from_address = ""
 from_name = ""
 
-# Optionaler RAW-Direktdruck auf Epson TM-m10 (58 mm), Samba-Gastzugriff.
+# Bondrucker für Belege (ESC/POS als Rasterbild).
 [printing]
 enabled = false
-# tm-m10 (58 mm, 420 Punkte) oder tm-m30iii (80 mm, 576 Punkte)
+# tm-m10 = 58 mm (420 Punkte), tm-m30iii = 80 mm (576 Punkte)
 model = "tm-m10"
-# samba: Freigabe auf dem Druckserver; cups: RAW-Warteschlange (z. B. TM-m30III per LAN)
+# samba = Druckerfreigabe, cups = RAW-Warteschlange
 transport = "samba"
-share = "//kienzlebox/TMm10"
+share = "//druckserver/Bondrucker"
 cups_server = ""
 queue = "TMm10"
 width_dots = 420
 cut = true
-# Bei „Bar bezahlt“ (T2med-Rechnung) sofort eine Quittung drucken
+# Quittung automatisch drucken, wenn eine T2med-Rechnung bar bezahlt wird
 cash_receipt_auto = false
 
-# Optional: T2med-Rechnungen über den virtuellen Drucker „vKasse“ übernehmen.
-# Der Druckserver sendet die PDF mit diesem Schlüssel an /invoice-inbox.php.
+# Rechnungen aus T2med über den virtuellen Drucker „vKasse“.
 [invoice_inbox]
 enabled = false
 key = ""
-# Nicht kassierte Rechnungen werden nach dieser Anzahl Tage nicht mehr angeboten.
+# Ältere, nicht kassierte Rechnungen verschwinden nach so vielen Tagen aus der Auswahl.
 max_age_days = 14
 
-# Optional: Original-PDF der T2med-Rechnung in einen Netzwerkordner (SMB) kopieren,
-# z. B. für die Steuerberatung. Dateiname: 2026-03-15_RE2026-0042_42,50EUR_Karte.pdf
+# Kopie der Rechnungs-PDF auf einem Netzwerkspeicher der Basis (z. B. für die Steuerberatung).
 [invoice_export]
 enabled = false
-share = "//nas/steuerberater"
-# Unterordner in der Freigabe; {jahr} und {monat} stammen aus dem Rechnungsdatum.
+share = ""
+# Unterordner; {jahr} und {monat} richten sich nach dem Rechnungsdatum.
 directory = "Rechnungen/{jahr}/{monat}"
-# Leer: Gastzugriff ohne Passwort.
 username = ""
 password = ""
 domain = ""
-# T2med-Rechnungen: paid = nur per Karte bezahlte, received = jede auf vKasse gedruckte.
+# paid = nur bezahlte T2med-Rechnungen, received = jede eingegangene
 when = "paid"
-# Auch die in dieser App erzeugten Rechnungen/Leistungsbelege nach erfolgreicher Zahlung ablegen.
+# true = auch in der Kasse erstellte Rechnungen nach der Zahlung ablegen
 app_invoices = false
 
-# Optional: normaler Praxisdrucker (A4) über CUPS, z. B. Laserdrucker am Empfang.
-# T2med-Rechnungen werden immer hier gedruckt; App-Rechnungen wahlweise hier oder auf dem Bondrucker.
-# cups_server leer = CUPS auf diesem Server, sonst z. B. "kienzlebox:631".
+# A4-Drucker über CUPS (leerer cups_server = dieser Server).
 [office_printing]
 enabled = false
 cups_server = ""
@@ -91,13 +91,12 @@ queue = "Praxisdrucker"
 media = "A4"
 duplex = false
 
-# Lokaler Leistungsbeleg / GOÄ-Rechnung mit Zahlungsbestätigung.
-# Name und Anschrift ausfüllen; Bestandszahlungen behalten ihren bisherigen Beleg.
+# Angaben für Leistungsbelege und Rechnungen der Kasse.
 [practice]
 name = ""
 street = ""
 city = ""
 contact = ""
-# Statt lokaler Zahlungsbestätigung: Vielen Dank. + SumUp-Originalbeleg.
-# Kein Schnitt dazwischen; printing.cut gilt nur am Ende des gesamten Bons.
-append_sumup_receipt = false
+# true = Dank und Originalbeleg von SumUp statt eigener Zahlungsbestätigung
+# (ohne Schnitt dazwischen; printing.cut wirkt nur am Ende des Bons)
+append_sumup_receipt = false  # Vorgabe: eigene Bestätigung

@@ -1,14 +1,9 @@
-# Mac-PostScript-Muster
+# Testdateien
 
-`mac-generic-postscript.ps.gz` wurde ausschließlich aus der künstlichen
-`pdf_fixture()` in `test_conversion.py` erzeugt. Keine Patientendaten.
+`mac-generic-postscript.ps.gz`: PostScript, wie es der Treiber „Generic PostScript Printer“ von macOS aus einem
+einseitigen, künstlichen Terminzettel-PDF erzeugt (Patient „Testperson Alpha“, ein Termin am 17.09.2026). Keine
+Patientendaten; Benutzername und Zeitstempel in den PostScript-Kopfzeilen sind durch Platzhalter ersetzt.
 
-Erzeugung auf macOS mit dem mitgelieferten „Generic PostScript Printer“:
-
-```bash
-cupsfilter -p /System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/PrintCore.framework/Versions/A/Resources/Generic.ppd -m application/postscript /tmp/t2med-mac-driver-test.pdf > /tmp/t2med-mac-driver-test.ps
-```
-
-Der Benutzername wurde in den PostScript-Metadaten durch `synthetic` und der
-Zeitstempel durch `Synthetic fixture` ersetzt; anschließend gzip-komprimiert.
-Der Test prüft die tatsächliche Mac-Ausgabe einschließlich eingebetteter Fonts.
+Damit prüft `test_einlesen.py`, dass der Druckdienst die echte Mac-Ausgabe samt eingebetteter Schriften lesen kann.
+Die Datei lässt sich auf einem Mac mit `cupsfilter` und der mitgelieferten `Generic.ppd` aus einem beliebigen
+Test-PDF neu erzeugen (`-m application/postscript`).

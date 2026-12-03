@@ -190,7 +190,7 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 - Schnittstelle für Module: [docs/MODUL-SCHNITTSTELLE.md](docs/MODUL-SCHNITTSTELLE.md), Format [docs/MODULE-TOML.md](docs/MODULE-TOML.md)
 - Arbeitsregeln und Stand für Agenten (auch Claude Code): [AGENTS.md](AGENTS.md); Beispielrechnung aus T2med (erfunden): [modules/kasse/tests/fixtures](modules/kasse/tests/fixtures/README.md)
 - Lizenzen, Abonnement und Lizenzserver: [docs/LIZENZ.md](docs/LIZENZ.md), [docs/ABO.md](docs/ABO.md), [lizenzserver/README.md](lizenzserver/README.md)
-- Hervorgegangen aus der SumUp-Anbindung für T2med ([thomaskien/t2med-sumup](https://github.com/thomaskien/t2med-sumup), MIT)
+- Die Idee geht auf die SumUp-Anbindung für T2med von Dr. Thomas Kienzle zurück ([thomaskien/t2med-sumup](https://github.com/thomaskien/t2med-sumup)); der Code der Kasse und des Terminzettels ist eigener Code, Herkunft übernommener Teile: [docs/PLAN-EIGENER-CODE.md](docs/PLAN-EIGENER-CODE.md)
 
 Plattform: Ubuntu Server 26.04 LTS (aktuelles Abbild, derzeit 26.04.1) in einer VM: mindestens 2 Kerne, 4 GB Arbeitsspeicher, 50 GB Festplatte;
 empfohlen 4 Kerne, 8 GB, 200 GB. Zum Installieren mit der Start-ISO sind 8 GB Arbeitsspeicher nötig. Download als fertige VM (OVA bzw. Hyper-V) oder als Start-ISO: **https://download.praxisherz.de** (nur aus `main` gebaut).

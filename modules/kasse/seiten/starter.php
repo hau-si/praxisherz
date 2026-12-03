@@ -1,34 +1,25 @@
 <?php
 declare(strict_types=1);
-// Arbeitsplatz-Starter: POST https://<server>/starter/kasse (der Starter-Schlüssel wird von der Basis geprüft, Einrichtung → Arbeitsplätze).
-// Ohne Anmeldung von Praxisherz; erlaubt ist nur „launch“. Antwort: einmaliger Link https://<server>/#launch=<code>&m=kasse,
-// den die Basis nach der Anmeldung an /kasse/ weitergibt.
-use KienzleKasse\{App, Problem};
+// Arbeitsplatz-Starter: POST https://<server>/starter/kasse. Den Starter-Schlüssel prüft vorher die Basis (Einrichtung →
+// Arbeitsplätze); eine Anmeldung an Praxisherz gibt es hier nicht. Erlaubt ist nur der Start aus T2med. Die Antwort ist ein
+// einmaliger Link https://<server>/#launch=<code>&m=kasse, den die Basis nach der Anmeldung an /kasse/ weiterreicht.
+use KienzleKasse\Problem;
 
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: no-store');
-header('X-Content-Type-Options: nosniff');
-header('Referrer-Policy: no-referrer');
-try {
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST') throw new Problem('POST erforderlich.', 405);
-    if (($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '') !== '' || ($_SERVER['HTTP_ORIGIN'] ?? '') !== '') throw new Problem('Nur für den Arbeitsplatz-Starter.', 403);
-    if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 32768) throw new Problem('Anfrage zu groß.', 413);
-    if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json')) throw new Problem('JSON erforderlich.', 415);
-    $raw = ks_body(32769);
-    if (strlen((string)$raw) > 32768) throw new Problem('Anfrage zu groß.', 413);
-    try { $input = json_decode((string)$raw, true, 32, JSON_THROW_ON_ERROR); }
-    catch (\JsonException) { throw new Problem('Ungültige JSON-Anfrage.'); }
-    if (!is_array($input)) throw new Problem('Ungültige Anfrage.');
+require_once __DIR__ . '/json-rahmen.php';
+
+ks_json_antworten(static function (): array {
+    ks_json_nur_post();
+    // Browser senden Sec-Fetch-Site bzw. Origin, der Starter nicht: So erreicht keine Webseite diese Adresse.
+    $vomBrowser = ($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '') !== '' || ($_SERVER['HTTP_ORIGIN'] ?? '') !== '';
+    if ($vomBrowser) throw new Problem('Nur für den Arbeitsplatz-Starter.', 403);
+    $eingabe = ks_json_koerper(32768);
     $app = ks_app();
-    // Die Basis hat den Starter-Schlüssel schon geprüft (nginx auth_request); ohne dieses Merkmal wird nichts ausgeführt.
+    // Merkmal der Basis (nginx auth_request) nach geprüftem Starter-Schlüssel; ohne es geschieht nichts.
     if (($_SERVER['KIENZLE_STARTER_GEPRUEFT'] ?? '') !== '1') throw new Problem('Starter nicht autorisiert.', 401);
-    // Felder aus dem T2med-Aufruf: context_id, fhir_base_url, oauth_token (dazu action = launch).
-    $antwort = $app->launch($input);
-    if (isset($antwort['url']) && is_string($antwort['url'])) $antwort['url'] .= '&m=kasse';   // core.js leitet an das Modul weiter
-    echo json_encode($antwort, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-} catch (Problem $e) {
-    http_response_code($e->http); echo json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
-} catch (\Throwable $e) {
-    error_log('kienzle-kasse starter: ' . get_class($e));
-    http_response_code(500); echo json_encode(['error' => 'Der Start konnte nicht verarbeitet werden. Bitte erneut aus T2med öffnen.'], JSON_UNESCAPED_UNICODE);
-}
+    // Felder des T2med-Aufrufs: action = launch, context_id, fhir_base_url, oauth_token.
+    $antwort = $app->launch($eingabe);
+    // core.js der Basis erkennt am Zusatz „&m=kasse“, an welches Modul der Code geht.
+    if (is_string($antwort['url'] ?? null)) $antwort['url'] = $antwort['url'] . '&m=kasse';
+    return $antwort;
+}, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES, 'kienzle-kasse starter',
+    'Der Start konnte nicht verarbeitet werden. Bitte erneut aus T2med öffnen.');

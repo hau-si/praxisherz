@@ -1,783 +1,1346 @@
 'use strict';
-const $ = id => document.getElementById(id);
-// Webpfad des Moduls in Praxisherz (z. B. /kasse/) und Marke von Praxisherz für schreibende Anfragen.
-const BASE = document.body.dataset.base || '/';
-const SUITE_CSRF = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
-const euro = cents => new Intl.NumberFormat('de-DE', {style:'currency', currency:'EUR'}).format(cents / 100);
-let state = null, visitId = new URL(location.href).searchParams.get('v'), csrf = '', timer = null, busy = false;
-let selected = new Set(), retrySelection = false, startRequest = null;
-let selectedGroups = new Set(), reasons = {};
-let readerTimer = null, readerChecking = false, readerMessage = '';
-let receiptShare = null, receiptRecipient = null, receiptMailRequest = null;
-let receiptPrintPayment = null; const quittungNote = {};
-const exportTried = new Set();
-const printTried = new Set();
-let printTouched = false;
-// Technische Angaben wie „(HTTP 403)“ stehen nicht im Satz, sondern als Hinweis für den Admin am Feld (Titel).
-function message(text='', ok=false) {
-  const technik = [];
-  const satz = String(text || '').replace(/\s*\((HTTP \d{3})\)/g, (_, t) => { technik.push(t); return ''; }).replace(/\s+\./g, '.').trim();
-  $('message').textContent = satz; $('message').hidden = !satz; $('message').classList.toggle('ok', !!ok);
-  $('message').title = technik.length ? 'Technische Angabe für den Admin: ' + technik.join(', ') : '';
-}
-// Einfache Symbole der Zahlungsarten (Linien wie die übrigen Symbole von Praxisherz).
-const SYMBOL = {card: 'karte', cash: 'bar', later: 'uhr', transfer: 'ueberweisung', post: 'brief'};   // Zahlungsart → gemeinsames Symbol
-// leise: Abfrage ohne Zutun der Person (trägt X-Praxisherz-Hintergrund, verlängert die Sitzung nicht).
-async function api(action, data={}, leise=false) {
-  const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 75000);
-  try {
-    const response = await fetch(BASE+'api.php', {method:'POST', credentials:'same-origin', cache:'no-store', headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,'X-Kienzle-Csrf':SUITE_CSRF, ...(leise ? {'X-Praxisherz-Hintergrund': '1'} : {})}, body:JSON.stringify({action, visit_id:visitId, ...data}), signal:controller.signal});
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Anfrage fehlgeschlagen.');
-    return result;
-  } catch(error) {
-    if (error.name === 'AbortError' || error instanceof TypeError) throw new Error('Verbindung unterbrochen. Bitte erneut versuchen oder Seite laden. Der bestehende Vorgang bleibt gespeichert.');
-    throw error;
-  } finally { clearTimeout(timeout); }
-}
-async function run(fn) {
-  if (busy) return; busy = true; message();
-  document.querySelectorAll('button').forEach(b => b.disabled = true);
-  try { await fn(); } catch(e) { message(e.message); }
-  finally { busy = false; document.querySelectorAll('button').forEach(b => b.disabled = false); if(state) renderPayment(); updateTotal(); }
-}
-// Gemeinsame Symbole der Basis (gleiche Zeichnungen wie core/php/Symbole.php, aus /assets/symbole.svg) – auch in der eingebetteten Ansicht ohne core.js.
-const sym = (name, klasse = 'ico') => { const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), u = document.createElementNS(NS, 'use'); s.setAttribute('class', klasse); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '/assets/symbole.svg#' + name); s.append(u); return s; };
-// Einheitliche Marke „T2med“ mit rotem Herz: Patient per FHIR aus T2med übergeben (in allen Modulen gleich, core.css .tag.t2med).
-const t2medMarke = (titel) => { const m = document.createElement('span'); m.className = 'tag t2med'; m.title = titel || 'Patient aus T2med übergeben'; m.append(sym('herz-voll'), 'T2med'); return m; };
-const ZAHL_SYMBOL_NAME = {card: 'karte', cash: 'bar', transfer: 'ueberweisung'};
-const mitSymbol = (e, name) => { if (name) e.prepend(sym(name), ' '); return e; };
-function element(tag, text, className='') { const el = document.createElement(tag); el.textContent = text; if(className) el.className=className; return el; }
-function manualCents() {
-  const value = $('manual').value.trim(); if (!value) return 0;
-  const match = /^(0|[1-9]\d{0,6})(?:[,.](\d{1,2}))?$/.exec(value);
-  return match ? Number(match[1])*100 + Number((match[2] || '').padEnd(2,'0')) : NaN;
-}
-function payMethod() { return document.querySelector('input[name="pay-method"]:checked')?.value || 'card'; }
-document.querySelectorAll('input[name="pay-method"]').forEach(r => r.addEventListener('change', () => { startRequest=null; updateTotal(); }));
-// Zur Unterschrift: Leistungsliste samt Patient an das Modul Signatur übergeben (Fragment in der Adresse, geht nicht an den Server).
-const SIGNATUR = document.body.dataset.signatur || '';
-function signaturKnopf(sum) {
-  const knopf = $('sign-send'); if (!knopf) return;
-  // Nur anzeigen, wenn mindestens eine gewählte Leistung eine Unterschrift verlangt (Haken im Leistungskatalog).
-  const ids = state ? selectedIds() : new Set();
-  const noetig = !!state && state.services.some(s => ids.has(s.id) && s.signature);
-  knopf.hidden = !SIGNATUR || !state || !state.patient || !noetig;
-  const hinweis = $('sign-note'); if (hinweis && knopf.hidden) hinweis.hidden = true;
-  knopf.disabled = !(sum > 0) || busy;
-}
-function signaturListe() {
-  const rechnung = auswahlRechnung(selectedIds());
-  const liste = [...rechnung.posten, ...rechnung.zusatz].map(s => ({code: s.goae_code || '', label: s.label, cent: s.price_cents}));
-  const manual = manualCents();
-  if (Number.isFinite(manual) && manual > 0) liste.push({code: '', label: 'Sonstiger Betrag', cent: manual});
-  return liste;
-}
-async function signaturSenden() {
-  const liste = signaturListe();
-  if (!liste.length) return;
-  // Kontaktdaten frisch aus T2med; ohne sie öffnet Signatur trotzdem, die Felder bleiben dann zum Ausfüllen leer.
-  let kontakt = {};
-  try { kontakt = await api('patient_kontakt'); } catch (e) { kontakt = {}; }
-  const roh = JSON.stringify({patient: state.patient.name, geburtsdatum: kontakt.geburtsdatum || state.patient.birthdate || '', vorname: kontakt.vorname || '', nachname: kontakt.nachname || '', geschlecht: kontakt.geschlecht || '', telefon: kontakt.telefon || '', email: kontakt.email || '', adresse: kontakt.adresse || '', ref: visitId || '', leistungen: liste, zurueck: BASE, t2med: !!state.t2med});
-  const bytes = new TextEncoder().encode(roh); let bin = ''; bytes.forEach(b => { bin += String.fromCharCode(b); });
-  const kodiert = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  if (kodiert.length > 12000) { message('Die Liste ist für die Übergabe zu lang. Bitte weniger Positionen wählen.'); return; }
-  // T2med-Zugang dieses Besuchs für die Ablage des unterschriebenen PDFs vormerken (bleibt auch nach dem Kassieren, höchstens 4 Stunden).
-  try { await api('signatur_offen'); } catch (e) { /* ohne T2med wird das PDF nur in Signatur abgelegt */ }
-  // Auswahl für den Rückweg merken (nach der Unterschrift wird hier bezahlt).
-  try { sessionStorage.setItem('ks-auswahl-' + visitId, JSON.stringify({services: [...selected], groups: [...selectedGroups], reasons, manual: $('manual').value, date: $('service-date').value})); } catch { /* ohne sessionStorage */ }
-  // Im selben Tab (nicht in einem neuen): So bleibt der Patient oben erhalten, und Signatur springt nach der Unterschrift hierher zurück.
-  (window.top || window).location.href = SIGNATUR + '#uebergabe=' + kodiert;
-  const note = $('sign-note'); note.hidden = false; note.textContent = 'In Signatur geöffnet. Dort Dokument wählen und den Vorgang anlegen; danach hier wie gewohnt kassieren.' + (kontakt.hinweis ? ' ' + kontakt.hinweis : '');
-}
-$('sign-send').addEventListener('click', signaturSenden);
-function updateTotal() {
-  if (!state) return;
-  const ids=selectedIds();
-  const sum = auswahlRechnung(ids).summe + manualCents();
-  $('total').textContent = Number.isFinite(sum) ? euro(sum) : '—';
-  const method = payMethod(), cash = method === 'cash', transfer = method === 'transfer';
-  $('pay-transfer-label').hidden = !state.bank_ready;
-  const art = transfer ? 'Überweisung' : cash ? 'Bar' : 'Karte';
-  $('pay').textContent = sum > 0 ? euro(sum) + ' · ' + art : art;
-  $('pay').classList.toggle('cash', cash || transfer);
-  signaturKnopf(sum);
-  // Barzahlung braucht kein freies Terminal, aber Praxisdaten für die Rechnung.
-  $('pay').disabled = busy || (!cash && !!state.reader_payment) || ((cash || transfer) && !state.local_receipts) || !(sum > 0 && sum <= state.max_amount_cents);
-  $('pay-method-note').hidden = !((cash || transfer) && !state.local_receipts);
-  $('pay-method-note').textContent = 'Für Bar und Überweisung bitte zuerst Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.';
-  document.querySelectorAll('.invoice-pay').forEach(b => b.disabled = busy || !!state.reader_payment);
-  document.querySelectorAll('.invoice-go').forEach(b => b.disabled = busy || (!!state.reader_payment && !!document.querySelector('input[name^="inv-method-"][value="card"]:checked')));
-}
-let invoiceSeen = null, invoiceLater = new Set(), renderedInvoices = '';
-const invoiceSignature = list => JSON.stringify((list || []).map(i => [i.id, i.number, i.amount_cents, i.printed_at, i.letter]));
-function invoiceRequest(invoice, method) {
-  const key = 'ks-invoice-'+visitId;
-  // Schlüssel vor dem Netzaufruf speichern; bei verlorener Antwort denselben Vorgang prüfen.
-  let request = null; try { request = JSON.parse(sessionStorage.getItem(key) || 'null'); } catch {}
-  if (!request || request.invoice_id !== invoice.id || (request.method || 'card') !== method) request = {invoice_id: invoice.id, method, request_id: crypto.randomUUID(), ...printChoice()};
-  sessionStorage.setItem(key, JSON.stringify(request));
-  return [key, request];
-}
-function renderInvoices() {
-  renderedInvoices = invoiceSignature(state.invoices);
-  const all = state.invoices || [], list = all.filter(i => !invoiceLater.has(i.id));
-  const fresh = invoiceSeen === null ? new Set() : new Set(list.filter(i => !invoiceSeen.has(i.id)).map(i => i.id));
-  invoiceSeen = new Set(all.map(i => i.id));
-  $('invoices').replaceChildren(); $('invoices-section').hidden = !list.length;
-  for (const invoice of list) {
-    const box = element('div','','invoice'), line = element('div','','invoice-line');
-    box.dataset.id = invoice.id;
-    if (fresh.has(invoice.id)) box.classList.add('invoice-new');
-    line.append(element('span','Rechnung '+invoice.number+' vom '+invoice.invoice_date.split('-').reverse().join('.')+(fresh.has(invoice.id)?' – neu':'')), element('strong',euro(invoice.amount_cents)));
-    const pay = method => () => run(async() => {
-      const [key, request] = invoiceRequest(invoice, method);
-      try { state.payment = await api('start_invoice', request); }
-      catch(error) { try { await load(); } catch {} throw error; }
-      retrySelection = false; state.reader_payment = null; readerMessage = '';
-      sessionStorage.removeItem(key); renderPayment();
-    });
-    const card = element('button',euro(invoice.amount_cents)+' · Karte','primary wide invoice-pay');
-    card.onclick = pay('card');
-    const cash = element('button','Bar','secondary wide invoice-cash');
-    cash.onclick = async () => { if (await window.ksRueckfrage(cash.parentElement, {titel: euro(invoice.amount_cents)+' bar erhalten?', ja: 'Ja, bar erhalten', zeilen: [['Patient', state.patient?.name || ''], ['Rechnung', invoice.number || ''], ['Folge', 'Die Zahlung wird als bezahlt erfasst.']]})) pay('cash')(); };
-    const later = element('button','Überweisung','text-button invoice-later');
-    later.onclick = () => run(async() => {
-      // Ist der Rechnungsdruck eingeschaltet, kommt die Rechnung jetzt einmal auf den Praxisdrucker (für die Überweisung).
-      const result = await api('invoice_later', {invoice_id: invoice.id}); if (result.message) message(result.message, true);
-      invoiceLater.add(invoice.id); await load();
-    });
-    // Einheitliche Zahlungswahl wie in der freien Eingabe: Chips mit Symbolen + ein Knopf. Die Einzelknöpfe bleiben (versteckt) als Auslöser.
-    for (const b of [card, cash, later]) b.hidden = true;
-    const chips = element('div', '', 'pay-method'); chips.setAttribute('role', 'radiogroup'); chips.setAttribute('aria-label', 'Zahlungsart');
-    const options = [['card', 'Karte (SumUp)'], ['cash', 'Bar'], ['later', 'Überweisung']];
-    const canPost = !!(state.letter?.enabled && invoice.letter?.postable && !invoice.letter?.locked);
-    if (canPost) options.push(['post', 'Per Post']);
-    const go = element('button', '', 'primary wide invoice-go');
-    const labels = {card: euro(invoice.amount_cents) + ' · Karte', cash: euro(invoice.amount_cents) + ' · Bar', later: 'Überweisung', post: 'Per Post senden'};
-    const radios = {};
-    // Die Liste wird alle paar Sekunden neu aufgebaut: eine von Hand gewählte Zahlart bleibt erhalten, „Karte“ ist nur die Vorauswahl.
-    const chosen = options.some(o => o[0] === chosenMethod.get(invoice.id)) ? chosenMethod.get(invoice.id) : 'card';
-    for (const [value, text] of options) {
-      const l = document.createElement('label'), r = document.createElement('input'); r.type = 'radio'; r.name = 'inv-method-' + invoice.id; r.value = value; r.checked = value === chosen;
-      r.onchange = () => { chosenMethod.set(invoice.id, value); go.textContent = labels[value]; go.classList.toggle('cash', value !== 'card'); };
-      const span = element('span', ''); if (SYMBOL[value]) span.append(sym(SYMBOL[value], 'pay-ico')); span.append(' ' + text);   // feste Symbole aus diesem Skript, Text als Text
-      radios[value] = r; l.append(r, span); chips.append(l);
-    }
-    go.textContent = labels[chosen]; go.classList.toggle('cash', chosen !== 'card');
-    go.onclick = () => {
-      const value = Object.keys(radios).find(k => radios[k].checked);
-      const target = {card, cash, later}[value] || box.querySelector('.invoice-letter');
-      if (target) target.click();
-    };
-    // Rechts dieselbe Stelle wie das Bezahlfeld der IGeL-Liste (Zahlart und Knopf), links die Angaben der Rechnung.
-    const rechts = element('div', '', 'invoice-pay-box');
-    rechts.append(element('div', 'Zahlungsart', 'muted small invoice-pay-head'), chips, go, card, cash, later);
-    box.append(line, rechts);
-    if (invoice.printed_at) line.append(element('p', 'Rechnung gedruckt am ' + new Date(invoice.printed_at * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}), 'muted invoice-letter-note'));
-    if (state.letter?.enabled && invoice.letter?.postable) {
-      const sent = invoice.letter || {};
-      const when = sent.sent_at ? new Date(sent.sent_at * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}) : '';
-      const stamp = sent.status === 'unknown' ? 'Postversand unklar – bitte den Postausgang bei Letterxpress prüfen.'
-        : sent.status === 'sent' ? (sent.mode === 'live' ? 'Per Post gesendet am ' : 'Testbrief an Letterxpress am ') + when : '';
-      if (stamp) {
-        const icon = element('p', '', 'invoice-letter-note post-icon ' + (sent.status === 'unknown' ? 'post-unknown' : sent.mode === 'live' ? 'post-sent' : 'post-test'));
-        const glyph = element('span', sent.status === 'unknown' ? ' ?' : '', 'post-glyph'); glyph.prepend(sym('brief')); icon.append(glyph, document.createTextNode(' ' + stamp));
-        icon.title = stamp; line.append(icon);
-      }
-      if (!sent.locked) {
-        const post = element('button', 'Per Post senden (Letterxpress)', 'text-button invoice-letter'); post.hidden = true;
-        post.onclick = () => run(async() => {
-          const live = state.letter.mode === 'live';
-          if (!await window.ksRueckfrage(post.parentElement, {titel: live ? 'Rechnung ' + invoice.number + ' per Post versenden?' : 'Rechnung ' + invoice.number + ' im Testmodus übergeben?', ja: live ? 'Ja, versenden' : 'Ja, übergeben',
-            zeilen: [['Patient', state.patient.name], ['Betrag', euro(invoice.amount_cents)], ['Folge', 'Die Rechnung mit Patientendaten geht an Letterxpress.' + (live ? ' Das kostet Porto und Druck. Ein zweiter Versand ist nicht möglich.' : ' Im Testmodus wird nichts verschickt.')]]})) return;
-          const result = await api('invoice_letter', {invoice_id: invoice.id});
-          message(result.message, true); await load();
-        });
-        rechts.append(post);
-      }
-    }
-    $('invoices').append(box);
-  }
-  updateTotal();
-  ansichtMelden();
-}
-// Eingebettet in die Startseite: Die Patientenkarte oben zeigt Name, „T2m-Rechnung“ | „IGeL“ und den Aktenaufruf; hier nur die Arbeitsfläche.
-const EINGEBETTET = window.parent !== window, AUS_EINGANG = !!new URL(location.href).searchParams.get('rechnung');
-function tabSetzen(tab) {
-  document.body.dataset.tab = tab === 'igel' ? 'igel' : 'rechnung';
-  document.querySelectorAll('.work-tab').forEach(x => x.setAttribute('aria-pressed', x.dataset.tab === document.body.dataset.tab ? 'true' : 'false'));
-}
-function ansichtMelden() {
-  if (!EINGEBETTET || !state) return;
-  const offen = (state.invoices || []).filter(i => !invoiceLater.has(i.id)).length;
-  const t2med = !!state.t2med && !AUS_EINGANG;
-  document.body.classList.toggle('t2med-patient', t2med);
-  if (t2med) {
-    // Patient aus T2med mit offener Rechnung: wie Rechnungen aus dem Eingang „T2m-Rechnung“ (vorgewählt) und „IGeL“.
-    document.body.classList.toggle('rechnung', offen > 0);
-    if (offen > 0 && !document.body.dataset.tab) tabSetzen('rechnung');
-  }
-  const daten = {visit: visitId, name: state.patient.name, geburt: state.patient.birthdate || '', nummer: t2med ? (state.patient.nummer || '') : '',
-    rechnungen: (AUS_EINGANG || t2med) ? offen : 0, tab: document.body.dataset.tab || 'rechnung'};
-  parent.postMessage(Object.assign({typ: t2med ? 'ks-patient' : AUS_EINGANG ? 'ks-ansicht' : 'ks-patient-aus'}, daten), location.origin);
-}
-window.addEventListener('message', event => {
-  if (event.origin !== location.origin || !event.data || event.data.typ !== 'ks-tab') return;
-  tabSetzen(event.data.tab);
-  if (document.body.dataset.tab === 'igel') $('service-search').focus();
-  ansichtMelden();
-});
-const chosenMethod = new Map();   // Rechnungs-ID → von Hand gewählte Zahlart (übersteht das Neuaufbauen der Liste)
-// Neue gedruckte Rechnungen erscheinen ohne Neuladen, solange kein Zahlungsvorgang angezeigt wird.
-setInterval(async () => {
-  if (busy || document.hidden || !$('payment').hidden || !state?.patient) return;
-  // Nur neu zeichnen, wenn sich die Rechnungen wirklich geändert haben: sonst verliert eine gerade gewählte Zahlart (und der Fokus) ihren Platz.
-  try { const s = await api('state', {}, true); if (invoiceSignature(s.invoices) === renderedInvoices) return; state.invoices = s.invoices; renderInvoices(); } catch {}
-}, 10000);
-function selectedIds() {
-  const ids=new Set(selected);
-  for(const group of state.groups) if(selectedGroups.has(group.id)) for(const id of group.services) ids.add(id);
-  return ids;
-}
-function vatText(s) {
-  if(!s.vat || !state.tax || state.tax.small_business) return '';
-  return 'inkl. '+(state.tax.rate/100).toLocaleString('de-DE')+' % MwSt.';
-}
-function serviceDescription(s) {
-  return [s.goae_code ? 'GOÄ '+s.goae_code+' · Faktor '+s.factor.replace('.',',') : '', vatText(s)].filter(Boolean).join(' · ');
-}
-// Für die Startseite: „in Arbeit“ (Auswahl, Betrag oder laufende Zahlung), damit sie nicht mitten im Vorgang auf eine neue Rechnung umschaltet.
-function markDirty() { document.body.dataset.dirty = (selected.size || selectedGroups.size || $('manual').value.trim() || (typeof state !== 'undefined' && state && state.payment)) ? '1' : ''; }
-$('manual').addEventListener('input', markDirty);
-// Gewählte Leistungen nach den Höchstwerten der Laborziffern (wie beim Kassieren auf dem Server).
-function auswahlRechnung(ids) {
-  const satz=s=>(!state.tax.small_business && s.vat) ? state.tax.rate : 0;
-  return hoechstwerte(state.services.filter(s=>ids.has(s.id)).map(s=>({...s,vat_rate:satz(s)})), state.hoechstwerte||{});
-}
-function renderBasket() {
-  markDirty();
-  const ids=selectedIds(); $('basket-lines').replaceChildren(); $('basket').hidden=!ids.size;
-  const rechnung=auswahlRechnung(ids);
-  for(const s of rechnung.posten) {
-    const row=element('div','','basket-line'), line=element('div','','position');
-    line.append(element('span',s.label),element('strong',euro(s.price_cents))); row.append(line);
-    if(serviceDescription(s)) row.append(element('small',serviceDescription(s),'muted'));
-    if(s.hoechstwert) row.append(element('small','Einzeln '+euro(s.einzeln_cents)+', im Höchstwert GOÄ '+s.hoechstwert+' enthalten','muted hw-hinweis'));
-    const needsReason=s.goae_code && Math.round(Number(s.factor)*10000)>state.fee_types[s.fee_type].threshold*100;
-    if(needsReason) {
-      const label=element('label','Begründung für diese Abrechnung (erforderlich)');
-      if(reasons[s.id]===undefined && s.default_reason) reasons[s.id]=s.default_reason;
-      const input=document.createElement('textarea'); input.maxLength=800; input.required=true; input.value=reasons[s.id] || '';
-      input.oninput=()=>{reasons[s.id]=input.value;startRequest=null;}; label.append(input); row.append(label);
-    }
-    $('basket-lines').append(row);
-  }
-  for(const h of rechnung.zusatz) {
-    const row=element('div','','basket-line hoechstwert'), line=element('div','','position');
-    line.append(element('span','GOÄ '+h.goae_code+' · Höchstwert'),element('strong',euro(h.price_cents))); row.append(line);
-    row.append(element('small',h.label+' (Faktor '+h.factor+'). Die '+h.anzahl+' Laborleistungen zusammen wären teurer, berechnet wird der Höchstwert.','muted'));
-    $('basket-lines').append(row);
-  }
-  updateTotal();
-}
-// Suche in der Leistungsliste: Ziffer oder Namensteile (alle Wörter müssen vorkommen); ausgewählte Positionen bleiben immer sichtbar.
-function filterServices() {
-  const terms = ($('service-search').value || '').toLowerCase().split(/\s+/).filter(Boolean);
-  for (const row of document.querySelectorAll('#services > label, #groups > label')) {
-    const text = row.dataset.search || '', checked = row.querySelector('input')?.checked;
-    row.hidden = terms.length > 0 && !checked && !terms.every(t => text.includes(t));
-  }
-  // Gruppenüberschrift nur zeigen, wenn darunter noch etwas sichtbar ist.
-  document.querySelectorAll('#services > .cat-head').forEach(head => {
-    let next = head.nextElementSibling, any = false;
-    while (next && !next.classList.contains('cat-head')) { if (!next.hidden) any = true; next = next.nextElementSibling; }
-    head.hidden = !any;
-  });
-}
-function renderServices() {
-  $('services').replaceChildren(); $('manage-list').replaceChildren(); $('groups').replaceChildren(); $('group-list').replaceChildren(); $('group-members').replaceChildren();
-  const active = new Set(state.services.map(s => s.id)); selected = new Set([...selected].filter(id => active.has(id)));
-  const activeGroups = new Set(state.groups.map(g=>g.id)); selectedGroups=new Set([...selectedGroups].filter(id=>activeGroups.has(id)));
-  $('groups-section').hidden=!state.groups.length;
-  $('empty').hidden = state.services.length > 0;
-  const hasCats = state.services.some(s => s.category);
-  let lastCat = null;
-  $('category-list').replaceChildren(...[...new Set(['Blutwerte', 'Sonographie', 'Bescheinigungen', 'Beratung', 'Untersuchungen', ...state.services.map(s => s.category).filter(Boolean)])].map(c => { const o = document.createElement('option'); o.value = c; return o; }));
-  for (const service of state.services) {
-    if (hasCats && (service.category || '') !== lastCat) { lastCat = service.category || ''; $('services').append(element('div', lastCat || 'Weitere Leistungen', 'cat-head')); }
-    const label = element('label','','service'); const checkbox = document.createElement('input'); checkbox.type='checkbox'; checkbox.checked=selected.has(service.id);
-    checkbox.addEventListener('change', () => { checkbox.checked ? selected.add(service.id) : selected.delete(service.id); startRequest=null; renderBasket(); });
-    const name=element('span',service.label,'label'); if(serviceDescription(service)) name.append(element('small',serviceDescription(service),'muted'));
-    label.dataset.search = [service.label, service.goae_code, serviceDescription(service)].join(' ').toLowerCase();
-    label.append(checkbox, name, element('span',euro(service.price_cents),'price')); $('services').append(label);
-    const row = element('div','','manage-row'); row.append(element('span', (service.category ? service.category+' · ' : '')+service.label+' · '+euro(service.price_cents)+(serviceDescription(service)?' · '+serviceDescription(service):'')));
-    const edit = element('button','Bearbeiten','text-button'); edit.onclick=() => {
-      $('service-id').value=service.id; $('service-label').value=service.label; $('service-category').value=service.category || ''; $('service-price').value=(service.price_cents/100).toFixed(2).replace('.',',');
-      $('service-goae').value=service.goae_code; $('service-factor').value=(service.factor || '2.3').replace('.',','); $('service-fee-type').value=service.fee_type;
-      $('service-on-request').checked=!!service.on_request; $('service-reason').value=service.default_reason || ''; $('goae-fields').open=!!service.goae_code; $('service-vat').checked=!!service.vat;
-      $('service-base').value=service.base_cents?(service.base_cents/100).toFixed(2).replace('.',','):''; $('service-target').value=service.base_cents?$('service-price').value:''; goaeResult('');
-      $('service-save').textContent='Änderung speichern'; $('edit-reset').hidden=false; $('service-label').focus();
-    };
-    const del = element('button','Löschen','text-button danger'); del.onclick=() => run(async() => { if(!await window.ksRueckfrage(row, {titel: '„'+service.label+'“ löschen?', rot: true, ja: 'Ja, löschen', zeilen: [['Folge', 'Die Leistung verschwindet aus der Auswahl. Frühere Zahlungen bleiben erhalten.']]})) return; await api('service_delete',{id:service.id}); resetForm(); await load(); });
-    row.append(edit,del); $('manage-list').append(row);
-    const member=element('label','','service'), memberCheck=document.createElement('input'); memberCheck.type='checkbox'; memberCheck.value=service.id;
-    member.append(memberCheck,element('span',service.label,'label'),element('span',euro(service.price_cents),'price')); $('group-members').append(member);
-  }
-  for(const group of state.groups) {
-    const sum=state.services.filter(s=>group.services.includes(s.id)).reduce((total,s)=>total+s.price_cents,0);
-    const label=element('label','','service'), checkbox=document.createElement('input'); checkbox.type='checkbox'; checkbox.checked=selectedGroups.has(group.id);
-    checkbox.onchange=()=>{checkbox.checked?selectedGroups.add(group.id):selectedGroups.delete(group.id);startRequest=null;renderBasket();};
-    const name=element('span',group.label,'label'); name.append(element('small',state.services.filter(s=>group.services.includes(s.id)).map(s=>s.label).join(', '),'muted'));
-    label.dataset.search = [group.label, ...state.services.filter(s=>group.services.includes(s.id)).map(s=>s.label+' '+s.goae_code)].join(' ').toLowerCase();
-    label.append(checkbox,name,element('span',euro(sum),'price')); $('groups').append(label);
-    const row=element('div','','manage-row'); row.append(element('span',group.label+' · '+euro(sum)));
-    const edit=element('button','Bearbeiten','text-button'); edit.onclick=()=>{
-      $('group-id').value=group.id; $('group-label').value=group.label;
-      $('group-members').querySelectorAll('input').forEach(el=>el.checked=group.services.includes(el.value));
-      $('group-save').textContent='Kombination speichern'; $('group-reset').hidden=false; $('group-label').focus();
-    };
-    const del=element('button','Löschen','text-button danger'); del.onclick=()=>run(async()=>{
-      if(!await window.ksRueckfrage(del.parentElement, {titel: 'Kombination „'+group.label+'“ löschen?', rot: true, ja: 'Ja, löschen', zeilen: [['Folge', 'Die Einzelleistungen bleiben erhalten.']]})) return;
-      await api('group_delete',{id:group.id}); resetGroup(); await load();
-    });
-    row.append(edit,del); $('group-list').append(row);
-  }
-  renderBasket();
-  filterServices();
-}
-function renderVatOption() {
-  const tax=state.tax||{small_business:false,rate:1900}, rate=(tax.rate/100).toLocaleString('de-DE');
-  $('service-vat-label').textContent='mit '+rate+' % MwSt. (im Preis enthalten)';
-  $('service-vat').disabled=tax.small_business; $('service-vat-note').hidden=!tax.small_business;
-  $('service-vat-note').textContent='Kleinunternehmerregelung ist eingeschaltet: Rechnungen werden ohne MwSt. erstellt (Praxisherz: Einrichtung → Praxisdaten).';
-}
-// ---- GOÄ-Rechner: Einfachsatz + Endbetrag → Faktor und Preis -------------------------
-function goaeResult(text, level) { const r=$('goae-result'); r.hidden=!text; r.textContent=text||''; r.className='goae-result'+(level?' '+level:''); }
-function goaeCalc(source) {
-  const base=parseCents($('service-base').value), limits=state.fee_types[$('service-fee-type').value];
-  if(!base) { goaeResult(''); return; }
-  const punkte=goaePunkte($('service-goae').value, base);
-  let h, price;
-  if(source==='factor') {
-    const f=String($('service-factor').value).replace(',','.'); if(!/^\d(\.\d{1,4})?$/.test(f)) { goaeResult('Bitte einen Faktor wie 2,3 oder 2,332 eingeben (höchstens 4 Nachkommastellen).','warn'); return; }
-    h=factorUnits(f); price=fee(base,h,punkte); $('service-target').value=(price/100).toFixed(2).replace('.',',');
-  } else {
-    const target=parseCents($('service-target').value); if(!target) { goaeResult('Gewünschten Endbetrag eintragen, dann wird der Faktor berechnet.'); return; }
-    [h,price]=bestFactor(base,target,punkte);
-    if(h>limits.max*100) { goaeResult('Über dem Höchstsatz ('+commaFactor(limits.max*100)+'-fach): höchstens '+euro(fee(base,limits.max*100,punkte))+' möglich. Bitte anderen Endbetrag oder Gebührenrahmen wählen.','error'); return; }
-    $('service-factor').value=commaFactor(h);
-  }
-  if(h>limits.max*100) { goaeResult('Faktor über dem Höchstsatz ('+commaFactor(limits.max*100)+').','error'); return; }
-  $('service-price').value=(price/100).toFixed(2).replace('.',',');
-  const target=parseCents($('service-target').value);
-  const parts=[(punkte?'Faktor '+commaFactor(h)+' × '+punkte+' Punkte × 5,82873 Cent':'Faktor '+commaFactor(h)+' × '+euro(base))+' = '+euro(price)+' → als Preis übernommen.'];
-  if(source!=='factor' && target && price!==target) parts.push('Genau '+euro(target)+' ist auch mit vier Nachkommastellen beim Faktor nicht möglich.');
-  else if(source!=='factor' && h%100!==0) parts.push('Der Faktor hat '+(h%10===0?'3':'4')+' Nachkommastellen, damit der Betrag genau '+euro(price)+' ergibt.');
-  if(h>limits.threshold*100) parts.push('Über dem Schwellenwert '+commaFactor(limits.threshold*100)+': Bei der Abrechnung ist eine Begründung nötig.');
-  goaeResult(parts.join(' '), h>limits.threshold*100?'warn':'ok');
-}
-for(const [id,source] of [['service-base','target'],['service-target','target'],['service-factor','factor'],['service-fee-type','target']]) $(id).addEventListener('input',()=>goaeCalc(source));
-$('service-fee-type').addEventListener('change',()=>goaeCalc('target'));
-// GOÄ-Verzeichnis: Ziffer oder Stichwort im Ziffernfeld → Vorschlag; „Übernehmen“ füllt Einfachsatz, Rahmen, Faktor (und leere Bezeichnung).
-const goaeVorschlag=goaeHelfer($('service-goae'), e=>{
-  $('service-base').value=(e.cent/100).toFixed(2).replace('.',','); $('service-fee-type').value=e.rahmen; $('service-factor').value=goaeStartfaktor(e,state.fee_types);
-  if(!$('service-label').value.trim()) $('service-label').value=goaeKurz(e.text,160);
-  $('goae-fields').open=true; goaeCalc('factor');
-});
-$('service-goae').addEventListener('input',()=>{ if(parseCents($('service-base').value)) goaeCalc('factor'); });
+// Kassenansicht der Kasse (seiten/index.php): Patient aus T2med oder freie Eingabe, offene T2med-Rechnungen, IGeL-Leistungen,
+// Zahlung per Karte (SumUp-Terminal), bar oder Überweisung, danach Beleg, Druck, E-Mail und Akteneintrag.
+// Alle Daten kommen von api.php; der Betrag wird immer auf dem Server berechnet, hier nur zur Anzeige.
+//
+// Aufbau: Grundlagen (Zustand, Meldung, Server) → T2med-Rechnungen → Leistungen und Warenkorb → GOÄ-Rechner →
+// Terminal und Zahlungskarte → Drucken, Ablage, Beleg, E-Mail → Laden und Start.
+(() => {
+  const feld = id => document.getElementById(id);
+  const BASIS = document.body.dataset.base || '/';                       // Webpfad des Moduls, z. B. /kasse/
+  const SUITE_MARKE = document.querySelector('meta[name="kienzle-csrf"]')?.content || '';
+  const SIGNATUR = document.body.dataset.signatur || '';                 // Pfad des Moduls Signatur, leer ohne Signatur
+  const ADRESSE = new URL(location.href);
+  const EINGEBETTET = window.parent !== window;                          // in der Startseite (iframe)
+  const AUS_EINGANG = !!ADRESSE.searchParams.get('rechnung');            // Rechnung aus dem Eingang der Startseite
+  const ZAHLART_SYMBOL = {card: 'karte', cash: 'bar', later: 'uhr', transfer: 'ueberweisung', post: 'brief'};
+  const WARTEN_ZAHLUNG = 2200, WARTEN_TERMINAL = 3000, WARTEN_RECHNUNGEN = 10000;
+  const VERBINDUNG_WEG = 'Verbindung unterbrochen. Bitte erneut versuchen oder Seite laden. Der bestehende Vorgang bleibt gespeichert.';
+  const euroFormat = new Intl.NumberFormat('de-DE', {style: 'currency', currency: 'EUR'});
+  const euro = cent => euroFormat.format(cent / 100);
+  const datumDE = iso => iso.split('-').reverse().join('.');
+  const zeitDE = sekunden => new Date(sekunden * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'});
+  const komma = text => String(text).replace('.', ',');
+  const kommaBetrag = cent => komma((cent / 100).toFixed(2));
+  const neueId = () => crypto.randomUUID();
 
-function resetForm() { goaeResult(''); goaeVorschlag.hide(); $('service-form').reset(); $('service-id').value=''; $('goae-fields').open=false; $('service-save').textContent='Leistung hinzufügen'; $('edit-reset').hidden=true; }
-function resetGroup() { $('group-form').reset(); $('group-id').value=''; $('group-save').textContent='Kombination hinzufügen'; $('group-reset').hidden=true; }
-function manage(show) { if(show) goaeVerzeichnis().catch(()=>{}); $('manager').hidden=!show; $('manage-toggle').setAttribute('aria-expanded',String(show)); if(show) $('manager').scrollIntoView({behavior:'smooth',block:'nearest'}); }
-function renderReader() {
-  clearTimeout(readerTimer);
-  const p=state.reader_payment;
-  $('reader-busy').hidden=$('selection').hidden || (!p && !readerMessage);
-  $('reader-title').textContent=p ? (p.payment_status==='cancel_requested' ? 'Abbruch wird geprüft' : 'Terminal belegt') : 'Terminal bereit';
-  $('reader-description').textContent=p
-    ? euro(p.amount_cents)+' · '+(p.error_message || readerMessage || 'Hier läuft noch ein anderer Vorgang. Sie können ihn am Terminal abbrechen.')
-    : readerMessage;
-  $('reader-reference').textContent=p?.reference || ''; $('reader-reference').hidden=!p;
-  for(const id of ['reader-cancel','reader-status']) { $(id).hidden=!p; $(id).disabled=busy || readerChecking; }
-  $('reader-cancel').textContent=p?.payment_status==='cancel_requested' ? 'Abbruch erneut anfragen' : 'Anderen Vorgang abbrechen';
-  if(p && !$('selection').hidden && !readerChecking) readerTimer=setTimeout(pollReader,3000);
-}
-async function refreshReader(action) {
-  const id=state.reader_payment?.id; if(!id) return;
-  const result=await api(action,{payment_id:id});
-  if(state.reader_payment?.id!==id) return;
-  state.reader_payment=result.reader_payment; readerMessage=result.message;
-}
-async function pollReader() {
-  if(busy || readerChecking) { readerTimer=setTimeout(pollReader,3000); return; }
-  readerChecking=true; renderReader();
-  try { await refreshReader('reader_status'); }
-  catch(e) { readerMessage=e.message; }
-  finally { readerChecking=false; renderReader(); updateTotal(); }
-}
-function renderPayment() {
-  const p = state.payment; const showing = p && !retrySelection;
-  $('selection').hidden=!!showing; $('payment').hidden=!showing;
-  $('receipt-data-note').hidden=!showing || p.payment_status!=='successful' || !p.local_receipt;
-  renderReader();
-  if (showing) manage(false);
-  for (const id of ['document','receipt','receipt-mail','receipt-print','receipt-share','retry','discard','cancel','mock-controls','mock-fhir-label','transfer-box','confirm-transfer','switch-cash','switch-transfer','switch-later']) $(id).hidden=true;
-  if(!showing || receiptPrintPayment!==p.id) { $('receipt-print-status').hidden=true; $('receipt-print').textContent='Beleg drucken'; }
-  if(!showing || p.payment_status!=='successful' || receiptShare?.paymentId!==p.id) { $('receipt-share-panel').hidden=true; receiptShare=null; }
-  if(!showing || p.payment_status!=='successful' || receiptRecipient?.paymentId!==p.id) {
-    receiptRecipient=null; receiptMailRequest=null; $('receipt-email').value=''; mailStatus('');
+  // Zustand der Seite an einer Stelle.
+  const Z = {
+    stand: null,                 // Antwort von „state“
+    besuch: ADRESSE.searchParams.get('v'),
+    marke: '',                   // CSRF-Marke des Browser-Cookies ks_browser
+    beschaeftigt: false,
+    zahlTimer: null,
+    leistungen: new Set(), kombis: new Set(), begruendungen: {},
+    neuWaehlen: false,           // nach Fehlschlag: Auswahl statt Zahlungskarte zeigen
+    startAnfrage: null,          // gespeicherte Startanfrage (gleiche request_id bei verlorener Antwort)
+    terminal: {timer: null, pruefen: false, meldung: ''},
+    teilen: null, empfaenger: null, mailAnfrage: null,
+    bonFuer: null,               // Zahlung, zu der die Druckmeldung gehört
+    quittung: {},                // Zahlung → Hinweis zur Quittung
+    ablageVersucht: new Set(), druckVersucht: new Set(), druckBeruehrt: false,
+    rechnungen: {gesehen: null, spaeter: new Set(), stempel: '', zahlart: new Map()},
+  };
+
+  // ---- Meldung, Server, Sperre während eines Vorgangs ---------------------------------------------------------------------
+
+  /** Meldung unter der Seite. Technische Angaben wie „(HTTP 403)“ wandern in den Titel (Hinweis für den Admin). */
+  function meldung(text = '', ok = false) {
+    const technisch = [];
+    let satz = String(text || '').replace(/\s*\((HTTP \d{3})\)/g, (_, angabe) => { technisch.push(angabe); return ''; });
+    satz = satz.replace(/\s+\./g, '.').trim();
+    const ziel = feld('message');
+    Object.assign(ziel, {textContent: satz, hidden: !satz, title: technisch.length ? 'Technische Angabe für den Admin: ' + technisch.join(', ') : ''});
+    ziel.classList.toggle('ok', !!ok);
   }
-  clearTimeout(timer);
-  if (!showing) return;
-  // Bar bezahlte T2med-Rechnung: Quittung statt Rechnungsbeleg; kein SumUp-Link.
-  const quittung = ['cash','transfer'].includes(p.method) && !p.local_receipt;
-  const open=p.payment_status==='transfer_open';
-  $('receipt').hidden=p.payment_status!=='successful' && !open;
-  $('receipt').textContent=open ? 'Überweisungsdaten als PDF' : quittung ? 'Quittung als PDF' : p.local_receipt ? 'Rechnung / Leistungsbeleg als PDF' : 'Zahlungsbeleg / PDF';
-  $('receipt-share').hidden=p.payment_status!=='successful' || quittung;
-  $('receipt-print').hidden=(p.payment_status!=='successful' && !open) || !state.printing_enabled;
-  if(open && !$('receipt-print').hidden) $('receipt-print').textContent='Überweisungsdaten drucken';
-  if(quittung && !$('receipt-print').hidden) $('receipt-print').textContent='Quittung drucken';
-  if(p.quittung_message) quittungNote[p.id]=p.quittung_message;
-  if(quittung && quittungNote[p.id] && receiptPrintPayment!==p.id) { $('receipt-print-status').hidden=false; $('receipt-print-status').textContent='Quittung: '+quittungNote[p.id]; }
-  if(p.payment_status==='successful') renderReceiptMail();
-  renderInvoiceExport(p);
-  renderInvoicePrint(p);
-  $('payment-amount').textContent=euro(p.amount_cents); $('payment-reference').textContent=p.t2med_invoice ? 'T2med-Rechnung '+p.t2med_invoice : p.invoice_number ? 'Rechnungsnummer: '+p.invoice_number : p.reference;
-  $('payment-error').textContent=p.error_message; $('payment-error').hidden=!p.error_message;
-  let title, description, symbol='…';
-  if(p.doc_status==='written') {
-    title='Vorgang abgeschlossen'; symbol='✓';
-    description=state.manual ? 'Die manuelle Zahlung ist abgeschlossen. Dieses Fenster kann geschlossen werden.' : state.fhir_mock ? 'Testdokumentation gespeichert. Es wurde nichts in t2med geschrieben. Dieses Fenster kann geschlossen werden.' : 'Die Zahlung wurde in t2med dokumentiert. Dieses Fenster kann geschlossen werden.';
-  } else if(p.payment_status==='successful') {
-    title=p.method==='cash' ? 'Barzahlung erfasst' : p.method==='transfer' ? 'Überweisung bestätigt' : 'Zahlung erfolgreich'; symbol='✓';
-    description=state.manual ? 'Mit „Vorgang abschließen“ ist die manuelle Zahlung erledigt. In T2med wird nichts dokumentiert.' : 'Mit „Dokumentation in der Akte“ wird die Zahlung in t2med dokumentiert und der Vorgang abgeschlossen.';
-    $('document').hidden=false;
-    $('document').textContent=p.doc_status==='unknown' || p.doc_status==='writing' ? 'Akte geprüft – erneut schreiben' : state.manual ? 'Vorgang abschließen' : 'Dokumentation in der Akte';
-    $('mock-fhir-label').hidden=!state.mock;
-    $('mock-fhir-fail').checked=state.mock_document_fail;
-  } else if(p.payment_status==='transfer_open') {
-    title='Überweisung offen'; symbol='ueberweisung';
-    description='Der Patient überweist mit den Kontodaten oder dem QR-Code. Sobald das Geld eingegangen ist, den Zahlungseingang bestätigen. Bis dahin kann auf eine andere Zahlart gewechselt werden.';
-    renderTransfer(p); $('confirm-transfer').hidden=false; $('switch-cash').hidden=false; $('cancel').hidden=false; $('cancel').textContent='Überweisung abbrechen';
-  } else if(['failed','cancelled'].includes(p.payment_status)) {
-    title=p.payment_status==='failed'?'Zahlung nicht erfolgt':'Zahlung abgebrochen'; symbol='×'; description='Sie können die Zahlung erneut starten oder die Zahlart wechseln.'; $('retry').hidden=false; $('discard').hidden=!p.discardable;
-    $('switch-cash').hidden=false; $('switch-transfer').hidden=!state.bank_ready || !!p.t2med_invoice; $('switch-later').hidden=!p.t2med_invoice;
-  } else {
-    title=p.payment_status==='unknown' || p.payment_status==='starting'?'Zahlung wird geprüft':p.payment_status==='cancel_requested'?'Abbruch wird geprüft':'Zahlung läuft';
-    description='Bitte den Hinweisen am Terminal folgen. Dieses Fenster bis zum Abschluss geöffnet lassen.';
-    $('cancel').hidden=false; $('cancel').textContent='Zahlung abbrechen'; $('mock-controls').hidden=!state.mock;
-    timer=setTimeout(poll,2200);
-  }
-  $('payment-title').textContent=title; $('payment-description').textContent=description; if (symbol === 'ueberweisung') $('status-symbol').replaceChildren(sym(symbol, 'ico gross')); else $('status-symbol').textContent=symbol;
-}
-function renderTransfer(p) {
-  const t = p.transfer; $('transfer-box').hidden = !t; if (!t) return;
-  // Das SVG stammt vom eigenen Server (Qr::svg) und enthält nur Formen.
-  $('transfer-qr').innerHTML = t.qr_svg;
-  const rows = [['Empfänger', t.holder], ['IBAN', t.iban], ['BIC', t.bic], ['Bank', t.bank], ['Betrag', euro(p.amount_cents)], ['Verwendungszweck', t.purpose]].filter(r => r[1]);
-  $('transfer-data').replaceChildren(...rows.flatMap(([k, v]) => [element('dt', k), element('dd', v)]));
-}
-function printChoice() { return $('print-box').hidden ? {} : {auto_print: $('auto-print').checked}; }
-function renderPrintBox() {
-  const s = state.print;
-  $('print-box').hidden = !s || !(s.office || s.receipt);
-  if ($('print-box').hidden) return;
-  if (!printTouched) $('auto-print').checked = s.auto_print;
-  const parts = [];
-  if (s.t2med_possible && (state.invoices || []).length) parts.push('T2med-Rechnung → ' + s.office_label + (s.t2med_auto ? ' (immer, auch bei „Später“)' : ''));
-  if (s.app_possible) parts.push('Rechnung aus der Leistungsauswahl → ' + (s.app_target === 'office' ? s.office_label : s.receipt_label));
-  if (!parts.length) parts.push(s.office ? 'T2med-Rechnungen → ' + s.office_label : 'Für App-Rechnungen Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.');
-  $('print-targets').textContent = parts.join(' · ');
-  $('target-office').disabled = !s.office; $('target-receipt').disabled = !s.receipt;
-  $('target-office-label').textContent = s.office ? s.office_label : 'Praxisdrucker (nicht eingerichtet)';
-  $('target-receipt-label').textContent = s.receipt ? s.receipt_label : 'Bondrucker (nicht eingerichtet)';
-}
-$('auto-print').onchange = () => { printTouched = true; };
-$('print-settings-toggle').onclick = () => {
-  const open = $('print-settings').hidden; $('print-settings').hidden = !open; $('print-settings-toggle').setAttribute('aria-expanded', String(open));
-  if (open) { $('print-default').checked = state.print.auto_print; $('target-' + state.print.app_target).checked = true; }
-};
-$('print-settings-save').onclick = () => run(async () => {
-  const target = document.querySelector('input[name="print-target"]:checked')?.value || state.print.app_target;
-  state.print = await api('print_settings', {auto_print: $('print-default').checked, app_target: target});
-  printTouched = false; $('print-settings').hidden = true; renderPrintBox(); message('Druckeinstellungen gespeichert.');
-});
-function renderInvoicePrint(p) {
-  const e = p.payment_status === 'successful' ? p.invoice_print : null;
-  $('invoice-print-status').hidden = !e; $('invoice-print').hidden = !e || e.status === 'pending';
-  if (!e) return;
-  $('invoice-print').textContent = e.status === 'failed' ? 'Rechnung erneut drucken' : 'Rechnung nochmals drucken';
-  $('invoice-print-status').textContent = e.status === 'done' ? 'Rechnung gedruckt: ' + e.info
-    : e.status === 'simulated' ? 'Testmodus – Rechnung aufbereitet, nicht gedruckt (' + e.info + ').'
-    : e.status === 'failed' ? 'Rechnung nicht gedruckt: ' + e.error : 'Rechnung wird gedruckt (' + e.label + ') …';
-  // Einmal automatisch nach erfolgreicher Zahlung; der Server druckt dieselbe Rechnung nie doppelt.
-  if (e.status === 'pending' && !printTried.has(p.id)) { printTried.add(p.id); printInvoice(p.id, false); }
-}
-async function printInvoice(id, again) {
-  try { const result = await api('invoice_print', {payment_id: id, again}); if (state.payment?.id === id) { state.payment = result; renderPayment(); } }
-  catch (error) { if (state.payment?.id === id) { $('invoice-print-status').textContent = 'Rechnung nicht gedruckt: ' + error.message; $('invoice-print').hidden = false; } }
-}
-$('invoice-print').onclick = () => run(() => printInvoice(state.payment.id, true));
-function renderInvoiceExport(p) {
-  const e = p.payment_status==='successful' ? p.invoice_export : null;
-  $('invoice-export-status').hidden = !e; $('invoice-export').hidden = !e || e.status!=='failed';
-  if(!e) return;
-  $('invoice-export-status').textContent = e.status==='done' ? 'Rechnungs-PDF im Netzwerkordner abgelegt: '+e.path
-    : e.status==='failed' ? 'Rechnungs-PDF nicht abgelegt: '+e.error : 'Rechnungs-PDF wird im Netzwerkordner abgelegt …';
-  // Einmal automatisch nach erfolgreicher Zahlung; der Server legt dieselbe Rechnung nie doppelt ab.
-  if(e.status==='pending' && !exportTried.has(p.id)) { exportTried.add(p.id); exportInvoice(p.id); }
-}
-async function exportInvoice(id) {
-  try { const result = await api('invoice_export',{payment_id:id}); if(state.payment?.id===id) { state.payment = result; renderPayment(); } }
-  catch(error) { if(state.payment?.id===id) { $('invoice-export-status').textContent='Rechnungs-PDF nicht abgelegt: '+error.message; $('invoice-export').hidden=false; } }
-}
-$('invoice-export').onclick = () => run(() => exportInvoice(state.payment.id));
-async function load() {
-  state=await api('state'); csrf=state.csrf;
-  $('welcome').hidden=true; $('workspace').hidden=false;
-  $('mode').hidden=!state.mock && !state.fhir_mock;
-  $('mode').textContent=state.mock?'TESTMODUS':state.fhir_mock?'T2MED TESTMODUS':'';$('mode').classList.toggle('test',/TESTMODUS/.test($('mode').textContent));
-  $('patient-name').textContent=state.patient.name; document.querySelector('.patient .eyebrow').textContent=state.manual ? 'OHNE PATIENTENAKTE' : 'AKTUELLER PATIENT';
-  $('patient-link').hidden=!state.t2med;
-  $('patient-birth').textContent=state.patient.birthdate ? 'Geboren am '+state.patient.birthdate.split('-').reverse().join('.') : '';
-  $('free-patient').hidden=!state.manual; $('practice-hint').hidden=state.local_receipts;
-  if(!$('service-date').value) $('service-date').value=state.today;
-  $('service-date').max=state.today;
-  renderVatOption(); renderServices(); renderInvoices(); renderPrintBox(); renderPayment(); markDirty();
-  if (window.parent !== window) parent.postMessage('ks-refresh', location.origin);   // Startseite: Rechnungsliste aktualisieren
-  ansichtMelden();
-}
-async function poll() {
-  if(busy) { timer=setTimeout(poll,2200); return; }
-  try { state.payment=await api('status',{payment_id:state.payment.id}); renderPayment(); }
-  catch(e) { message(e.message); timer=setTimeout(poll,5000); }
-}
-$('manual').addEventListener('input',()=>{ startRequest=null; updateTotal(); });
-$('service-date').oninput=()=>{startRequest=null;};
-$('manage-toggle').onclick=()=>manage($('manager').hidden);
-$('manage-close').onclick=()=>manage(false);
-$('edit-reset').onclick=resetForm;
-$('service-fee-type').onchange=()=>{
-  const fee=state.fee_types[$('service-fee-type').value];
-  if(Number($('service-factor').value.replace(',','.'))*100>fee.max) $('service-factor').value=String(fee.threshold/100).replace('.',',');
-};
-$('service-form').onsubmit=e=>{ e.preventDefault(); run(async()=>{ goaePruefen($('service-goae').value); await api('service_save',{id:$('service-id').value,label:$('service-label').value,category:$('service-category').value,price:$('service-price').value,goae_code:$('service-goae').value,factor:$('service-factor').value,fee_type:$('service-fee-type').value,on_request:$('service-on-request').checked,default_reason:$('service-reason').value,vat:$('service-vat').checked,base:$('service-goae').value?$('service-base').value:''}); resetForm(); await load(); }); };
-$('group-reset').onclick=resetGroup;
-$('group-form').onsubmit=e=>{e.preventDefault();run(async()=>{
-  await api('group_save',{id:$('group-id').value,label:$('group-label').value,services:[...$('group-members').querySelectorAll('input:checked')].map(el=>el.value)});
-  resetGroup(); await load();
-});};
-$('pay').onclick=()=>run(async()=>{
-  if(!$('service-date').reportValidity()) return;
-  for(const input of $('basket').querySelectorAll('textarea')) if(!input.reportValidity()) return;
-  const ids=selectedIds();
-  // Unterschrift erforderlich, aber (noch) nicht eingegangen: nur nach Rückfrage und Bestätigung kassieren.
-  let ohneUnterschrift=state.signiert ? [] : state.services.filter(s=>ids.has(s.id) && s.signature);
-  if(ohneUnterschrift.length) { try { const frisch=await api('state'); state.signiert=!!frisch.signiert; if(state.signiert) ohneUnterschrift=[]; } catch { /* dann gilt der bekannte Stand */ } }
-  if(ohneUnterschrift.length) {
-    const antwort=await window.ksRueckfrage($('pay'),{titel:'Ohne Unterschrift kassieren?',rot:true,ja:'Ja, ohne Unterschrift kassieren',
-      zeilen:[['Unterschrift fehlt für',ohneUnterschrift.map(s=>s.label).join(', ')],['Patient',state.manual?$('free-name').value.trim():(state.patient?.name||'')],['Betrag',$('total').textContent],
-        ['Hinweis','Aus Signatur ist für diesen Patienten noch kein unterschriebenes Dokument eingegangen (nach dem Unterschreiben kann es einige Sekunden dauern). '+(!$('sign-send').hidden?'Mit „Abbrechen“ und „Zur Unterschrift“ zuerst unterschreiben lassen.':'')]]});
-    if(!antwort) return;
-  }
-  const data={ohne_unterschrift:ohneUnterschrift.length>0,services:[...selected].sort(),groups:[...selectedGroups].sort(),reasons:Object.fromEntries(Object.entries(reasons).filter(([id,value])=>ids.has(id) && value.trim())),service_date:$('service-date').value,manual_amount:$('manual').value.trim(),method:payMethod(),...(state.manual?{patient_name:$('free-name').value.trim(),patient_birthdate:$('free-birth').value}:{}),...printChoice()};
-  // Schlüssel und Anfrage vor dem Netzaufruf speichern; bei verlorener Antwort wiederverwenden.
-  if(!startRequest) startRequest={...data,request_id:crypto.randomUUID()};
-  startRequest.ohne_unterschrift=data.ohne_unterschrift;
-  sessionStorage.setItem('ks-start-'+visitId,JSON.stringify(startRequest));
-  try { state.payment=await api('start',startRequest); }
-  catch(error) { try { await load(); } catch {} throw error; }
-  retrySelection=false; state.reader_payment=null; readerMessage='';
-  sessionStorage.removeItem('ks-start-'+visitId); startRequest=null;
-  document.querySelector('input[name="pay-method"][value="card"]').checked=true; renderPayment();
-});
-$('discard').onclick=()=>run(async()=>{
-  if(!await window.ksRueckfrage($('discard'), {titel: 'Zahlungsversuch verwerfen?', rot: true, ja: 'Ja, verwerfen', zeilen: [['Folge', 'Es ist noch keine Rechnungsnummer vergeben; die Eingaben werden zurückgesetzt.']]})) return;
-  await api('discard',{payment_id:state.payment.id});
-  retrySelection=false; startRequest=null; selected.clear(); selectedGroups.clear(); reasons={}; $('manual').value='';
-  try { sessionStorage.removeItem('ks-start-'+visitId); } catch {}
-  document.querySelector('input[name="pay-method"][value="card"]').checked=true;
-  await load();
-});
-$('retry').onclick=()=>{ retrySelection=true; startRequest=null; renderPayment(); updateTotal(); };
-$('switch-cash').onclick=()=>run(async()=>{
-  if(!await window.ksRueckfrage($('switch-cash'), {titel: euro(state.payment.amount_cents)+' bar erhalten?', ja: 'Ja, bar erhalten', zeilen: [['Patient', state.patient?.name || ''], ['Folge', 'Die Zahlung wird als bezahlt erfasst.']]})) return;
-  state.payment=await api('switch_method',{payment_id:state.payment.id,request_id:crypto.randomUUID(),method:'cash'}); retrySelection=false; renderPayment();
-});
-$('switch-transfer').onclick=()=>run(async()=>{ state.payment=await api('switch_method',{payment_id:state.payment.id,request_id:crypto.randomUUID(),method:'transfer'}); retrySelection=false; renderPayment(); });
-$('switch-later').onclick=()=>run(async()=>{
-  // T2med-Rechnung: Der Überweisungs-QR-Code steht auf der Rechnung. Wie „Patient zahlt später“ in der Rechnungsliste: Rechnung drucken (wenn eingeschaltet) und zurück zur Auswahl.
-  const id=state.payment.invoice_id, invoice=(state.invoices||[]).find(i=>i.id===id);
-  if(invoice && state.print?.t2med_auto && !invoice.printed_at) { const result=await api('invoice_later',{invoice_id:id}); if(result.message) message(result.message, true); }
-  if(id) invoiceLater.add(id);
-  retrySelection=true; startRequest=null; await load(); renderPayment(); updateTotal();
-});
-$('confirm-transfer').onclick=()=>run(async()=>{
-  if(!await window.ksRueckfrage($('confirm-transfer'), {titel: 'Zahlungseingang bestätigen?', ja: 'Ja, eingegangen', zeilen: [['Patient', state.patient?.name || ''], ['Betrag', euro(state.payment.amount_cents)], ['Folge', 'Die Zahlung wird als bezahlt erfasst.']]})) return;
-  state.payment=await api('confirm_transfer',{payment_id:state.payment.id}); renderPayment();
-});
-$('cancel').onclick=()=>run(async()=>{ state.payment=await api('cancel',{payment_id:state.payment.id}); });
-$('reader-cancel').onclick=()=>run(()=>refreshReader('reader_cancel'));
-$('reader-status').onclick=()=>run(()=>refreshReader('reader_status'));
-$('receipt').onclick=()=>{
-  if(busy || !['successful','transfer_open'].includes(state?.payment?.payment_status)) return;
-  const query=new URLSearchParams({v:visitId,p:state.payment.id});
-  window.open(BASE+'receipt.php?'+query, '_blank', 'noopener,noreferrer');
-};
-function mailStatus(text) { $('receipt-mail-status').textContent=text; $('receipt-mail-status').hidden=!text; }
-function printStatus(text) { $('receipt-print-status').textContent=text; $('receipt-print-status').hidden=!text; }
-$('receipt-print').onclick=()=>run(async()=>{
-  if(!state.printing_enabled || !['successful','transfer_open'].includes(state.payment?.payment_status)) return;
-  const key='ks-print-'+visitId+'-'+state.payment.id;
-  // Auch nach Neuladen wird bei verlorener Antwort derselbe Auftrag geprüft.
-  let requestId=sessionStorage.getItem(key);
-  if(!requestId) { requestId=crypto.randomUUID(); sessionStorage.setItem(key,requestId); }
-  receiptPrintPayment=state.payment.id;
-  printStatus('Beleg wird für den Druck aufbereitet …');
-  try {
-    const result=await api('receipt_print',{payment_id:state.payment.id,request_id:requestId});
-    printStatus(result.message); sessionStorage.removeItem(key);
-    $('receipt-print').textContent=['submitted','simulated'].includes(result.status) ? 'Beleg erneut drucken' : 'Druck erneut versuchen';
-  } catch(error) {
-    printStatus('Druckübergabe nicht bestätigt. Ein weiterer Klick prüft denselben Druckauftrag.');
-    $('receipt-print').textContent='Druckauftrag prüfen / erneut versuchen'; throw error;
-  }
-});
-function renderReceiptMail() {
-  const button=$('receipt-mail'); button.hidden=false;
-  if(!state.mail_enabled) { button.textContent='Beleg mailen – E-Mail-Versand nicht eingerichtet'; button.disabled=true; return; }
-  if(!receiptRecipient) {
-    const recipient=receiptRecipient={paymentId:state.payment.id,email:'',loading:true,edited:false,sent:false};
-    // Nur die Adresse lesen; der Versand startet ausschließlich mit dem Mail-Button.
-    api('receipt_recipient',{payment_id:recipient.paymentId}).then(result=>{
-      if(receiptRecipient!==recipient) return;
-      recipient.loading=false;
-      if(!recipient.edited) { recipient.email=result.email; $('receipt-email').value=result.email; }
-      if(result.message) mailStatus(result.message);
-      renderReceiptMail();
-    }).catch(()=>{
-      if(receiptRecipient!==recipient) return;
-      recipient.loading=false; mailStatus('E-Mail-Adresse konnte nicht geladen werden. Bitte selbst eintragen.'); renderReceiptMail();
-    });
-  }
-  button.disabled=busy || receiptRecipient.loading;
-  button.textContent=receiptRecipient.loading ? 'E-Mail-Adresse wird geladen …' : receiptRecipient.email
-    ? (receiptRecipient.sent ? 'Beleg erneut mailen an „' : 'Beleg mailen an „')+receiptRecipient.email+'“'
-    : 'Beleg mailen – E-Mail-Adresse eingeben';
-}
-function showReceiptDetails() {
-  receiptShare ??= {paymentId:state.payment.id,url:''};
-  $('receipt-share-panel').hidden=false; $('receipt-share-details').hidden=false;
-  $('receipt-pdf-download').href=BASE+'receipt.php?'+new URLSearchParams({v:visitId,p:state.payment.id,download:'1'});
-  $('receipt-original-link').hidden=!receiptShare?.url;
-  $('receipt-email-form').hidden=!state.mail_enabled;
-  $('receipt-mail-unconfigured').hidden=state.mail_enabled;
-}
-$('receipt-mail').onclick=()=>{
-  if(busy || !state.mail_enabled || !receiptRecipient || receiptRecipient.loading) return;
-  if(!receiptRecipient.email) { showReceiptDetails(); $('receipt-email').focus(); return; }
-  sendReceiptEmail();
-};
-$('receipt-share').onclick=()=>run(async()=>{
-  const paymentId=state.payment.id;
-  showReceiptDetails();
-  const result=await api('receipt_share',{payment_id:paymentId});
-  receiptShare={...result,paymentId};
-  showReceiptDetails();
-  $('receipt-share-message').textContent=result.message;
-  $('receipt-link').value=result.url;
-  if(result.url) $('receipt-open').href=result.url; else $('receipt-open').removeAttribute('href');
-});
-$('receipt-copy').onclick=()=>run(async()=>{
-  if(!receiptShare?.url) return;
-  try { await navigator.clipboard.writeText(receiptShare.url); $('receipt-share-message').textContent='Beleglink kopiert.'; }
-  catch { $('receipt-link').focus(); $('receipt-link').select(); $('receipt-share-message').textContent='Bitte den markierten Link kopieren.'; }
-});
-$('receipt-email').oninput=()=>{
-  if(!receiptRecipient) return;
-  receiptRecipient.email=$('receipt-email').value.trim(); receiptRecipient.edited=true; receiptRecipient.sent=false;
-  renderReceiptMail();
-};
-function sendReceiptEmail() {
-  if(busy || !state.mail_enabled || receiptRecipient?.paymentId!==state.payment.id) return;
-  const email=$('receipt-email').value.trim();
-  if(!email || /[\r\n]/.test(email) || !$('receipt-email').checkValidity()) { showReceiptDetails(); $('receipt-email').reportValidity(); return; }
-  run(async()=>{
-    if(!receiptMailRequest || receiptMailRequest.email!==email) receiptMailRequest={request_id:crypto.randomUUID(),email,payment_id:state.payment.id};
-    mailStatus('PDF wird erstellt und E-Mail versendet …');
+
+  /** Aktion an api.php. leise = ohne Zutun der Person (Kopf X-Praxisherz-Hintergrund, verlängert die Sitzung nicht). */
+  async function api(aktion, daten = {}, leise = false) {
+    const abbruch = new AbortController();
+    const frist = setTimeout(() => abbruch.abort(), 75000);
+    const kopf = {'Content-Type': 'application/json', 'X-CSRF-Token': Z.marke, 'X-Kienzle-Csrf': SUITE_MARKE};
+    if (leise) kopf['X-Praxisherz-Hintergrund'] = '1';
+    let antwort, inhalt;
     try {
-      const result=await api('receipt_email',receiptMailRequest);
-      mailStatus(result.message);
-      receiptRecipient.sent=['sent','simulated'].includes(result.status) && receiptRecipient.email===email;
-      receiptMailRequest=null;
-    } catch(error) { mailStatus('Versand nicht bestätigt. Ein weiterer Klick prüft denselben Versandversuch.'); throw error; }
-  });
-}
-$('receipt-email-form').onsubmit=e=>{ e.preventDefault(); sendReceiptEmail(); };
-$('document').onclick=()=>run(async()=>{
-  const unklar=state.payment.doc_status==='unknown' || state.payment.doc_status==='writing';
-  if(unklar && !await window.ksRueckfrage($('document'), {titel: 'Erneut in die T2med-Akte schreiben?', ja: 'Ja, erneut schreiben', zeilen: [['Achtung', 'Der letzte Schreibversuch ist ungeklärt. Bitte zuerst in der T2med-Akte nachsehen.'], ['Folge', 'Nur bestätigen, wenn der Zahlungseintrag dort fehlt – sonst steht er doppelt in der Akte.']]})) return;
-  state.payment=await api('document',{payment_id:state.payment.id,bestaetigt:unklar}); renderPayment();
-  if(state.payment.doc_status==='written') { state.completed=true; setTimeout(()=>window.close(),900); }
-});
-$('mock-success').onclick=()=>run(async()=>{ await api('mock',{payment_id:state.payment.id,status:'successful'}); await load(); });
-$('mock-fail').onclick=()=>run(async()=>{ await api('mock',{payment_id:state.payment.id,status:'failed'}); await load(); });
-$('mock-fhir-fail').onchange=()=>run(async()=>{ await api('mock',{document_fail:$('mock-fhir-fail').checked}); await load(); });
-$('manual-form').onsubmit=event=>{ event.preventDefault(); run(async()=>{
-  const key='ks-manual'; let request_id=sessionStorage.getItem(key); if(!request_id) { request_id=crypto.randomUUID(); sessionStorage.setItem(key,request_id); }
-  const result=await api('manual',{label:$('manual-label').value.trim(),amount:$('manual-amount').value.trim(),request_id});
-  sessionStorage.removeItem(key); location.href=result.url; location.reload();
-}); };
-$('demo').onclick=()=>run(async()=>{ const result=await api('demo'); location.href=result.url; location.reload(); });
-// Aus der Startseite: gewünschte Zahlungsart einer Rechnung gleich auslösen (die Abfragen bleiben wie bei Klick auf den Knopf).
-$('service-search').addEventListener('input', filterServices);
-function autoAction(invoiceId, action) {
-  const box = document.querySelector('.invoice[data-id="'+invoiceId+'"]'); if (!box) { message('Diese Rechnung ist nicht mehr offen.'); return; }
-  const sel = {card:'.invoice-pay', cash:'.invoice-cash', later:'.invoice-later', post:'.invoice-letter'}[action];
-  const button = sel && box.querySelector(sel);
-  if (button) button.click(); else if (action === 'post') message('Per Post senden ist für diese Rechnung nicht möglich (Letterxpress aus oder Anschrift fehlt).');
-}
-document.querySelectorAll('.work-tab').forEach(b => b.onclick = () => {
-  document.body.dataset.tab = b.dataset.tab;
-  document.querySelectorAll('.work-tab').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
-  if (b.dataset.tab === 'igel') $('service-search').focus();
-  if (window.parent !== window) parent.postMessage('ks-refresh', location.origin);
-});
-async function init() {
-  const query = new URL(location.href).searchParams, auto = {invoice: query.get('rechnung'), action: query.get('aktion')};
-  if (query.get('neu') || query.get('rechnung') || query.get('eingebettet')) { $('welcome').hidden = true; document.querySelector('.top .brand').hidden = true; }   // eingebettet in der Startseite: gleich die Arbeitsfläche zeigen, nicht die Willkommenskarte
-  // Start aus T2med: #launch=<code>. Musste sich der Benutzer erst an Praxisherz anmelden, hat die Basis den Code im Tab gemerkt.
-  let hash=location.hash.slice(1);
-  try { if(!hash.startsWith('launch=')) hash=(sessionStorage.getItem('kienzle-launch')||'').slice(1); sessionStorage.removeItem('kienzle-launch'); } catch { /* ohne sessionStorage */ }
-  const fragment=new URLSearchParams(hash); const ticket=fragment.get('launch');
-  if(ticket) {
-    history.replaceState(null,'',location.pathname);
-    const result=await api('exchange',{ticket}); visitId=result.visit_id; csrf=result.csrf;
-    history.replaceState(null,'',BASE+'kassieren?'+(query.get('eingebettet')?'eingebettet=1&':'')+'v='+encodeURIComponent(visitId));
+      antwort = await fetch(BASIS + 'api.php', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: kopf, signal: abbruch.signal,
+        body: JSON.stringify({action: aktion, visit_id: Z.besuch, ...daten}),
+      });
+      inhalt = await antwort.json();
+    } catch (fehler) {
+      throw (fehler.name === 'AbortError' || fehler instanceof TypeError) ? new Error(VERBINDUNG_WEG) : fehler;
+    } finally {
+      clearTimeout(frist);
+    }
+    if (!antwort.ok) throw new Error(inhalt.error || 'Anfrage fehlgeschlagen.');
+    return inhalt;
   }
-  if(!ticket && !visitId && query.get('neu')) {   // Startseite: freie Eingabe ohne Patientenakte
-    const opened=await api('manual_open'); const t=new URLSearchParams(opened.url.split('#')[1]||'').get('launch');
-    const result=await api('exchange',{ticket:t}); visitId=result.visit_id; csrf=result.csrf;
-    history.replaceState(null,'',BASE+'kassieren?v='+encodeURIComponent(visitId));
-  }
-  if(visitId) {
-    const saved=sessionStorage.getItem('ks-start-'+visitId);
-    const auswahl=sessionStorage.getItem('ks-auswahl-'+visitId);
-    if(auswahl && !saved) { try { const a=JSON.parse(auswahl); selected=new Set(a.services||[]); selectedGroups=new Set(a.groups||[]); reasons=a.reasons||{}; $('manual').value=a.manual||''; if(a.date) $('service-date').value=a.date; } catch { /* alte Auswahl verwerfen */ } sessionStorage.removeItem('ks-auswahl-'+visitId); }
-    if(saved) { try { startRequest=JSON.parse(saved); selected=new Set(startRequest.services); selectedGroups=new Set(startRequest.groups || []); reasons=startRequest.reasons || {}; $('service-date').value=startRequest.service_date || ''; $('manual').value=startRequest.manual_amount; if(startRequest.method==='cash') document.querySelector('input[name="pay-method"][value="cash"]').checked=true; } catch { sessionStorage.removeItem('ks-start-'+visitId); } }
-    await load();
-    if(auto.invoice && auto.action) autoAction(auto.invoice, auto.action);
-  }
-}
-init().catch(e=>message(e.message));
 
-// Hilfe-Symbole („i“): Antippen öffnet und schließt den Hinweis.
-document.addEventListener('click', event => {
-  const button = event.target.closest('.tip');
-  document.querySelectorAll('.tip.open').forEach(t => { if (t !== button) t.classList.remove('open'); });
-  if (button) { event.preventDefault(); button.classList.toggle('open'); }
-});
-document.addEventListener('keydown', event => { if (event.key === 'Escape') document.querySelectorAll('.tip.open').forEach(t => t.classList.remove('open')); });
+  /** Vorgang mit Sperre: alle Knöpfe aus, Fehler als Meldung, danach Anzeige neu. */
+  async function sperrend(arbeit) {
+    if (Z.beschaeftigt) return;
+    Z.beschaeftigt = true;
+    meldung();
+    const knoepfe = () => document.querySelectorAll('button');
+    knoepfe().forEach(k => { k.disabled = true; });
+    try {
+      await arbeit();
+    } catch (fehler) {
+      meldung(fehler.message);
+    } finally {
+      Z.beschaeftigt = false;
+      knoepfe().forEach(k => { k.disabled = false; });
+      if (Z.stand) zahlungZeigen();
+      summeZeigen();
+    }
+  }
+  const beiKlick = (id, arbeit) => { feld(id).onclick = () => sperrend(arbeit); };
+
+  /** Symbol aus der gemeinsamen Sammlung der Basis (/assets/symbole.svg), auch ohne core.js. */
+  function symbol(name, klasse = 'ico') {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg'), verweis = document.createElementNS(NS, 'use');
+    for (const [attribut, wert] of [['class', klasse], ['viewBox', '0 0 24 24'], ['aria-hidden', 'true']]) svg.setAttribute(attribut, wert);
+    verweis.setAttribute('href', '/assets/symbole.svg#' + name);
+    svg.append(verweis);
+    return svg;
+  }
+  /** Element mit Text (immer als Text, nie als HTML). */
+  function knoten(tag, text = '', klasse = '') {
+    const e = document.createElement(tag);
+    e.textContent = text;
+    if (klasse) e.className = klasse;
+    return e;
+  }
+  const rueckfrage = (anker, optionen) => window.ksRueckfrage(anker, optionen);
+  const sitzungLesen = schluessel => { try { return sessionStorage.getItem(schluessel); } catch { return null; } };
+
+  // ---- Betrag, Zahlart, Summe ------------------------------------------------------------------------------------------------
+
+  /** „Sonstiger Betrag“ in Cent; leer = 0, ungültig = NaN. */
+  function freierBetrag() {
+    const eingabe = feld('manual').value.trim();
+    if (eingabe === '') return 0;
+    const teile = eingabe.match(/^(0|[1-9]\d{0,6})(?:[,.](\d{1,2}))?$/);
+    if (!teile) return NaN;
+    return Number(teile[1]) * 100 + Number((teile[2] || '').padEnd(2, '0'));
+  }
+  const zahlart = () => document.querySelector('input[name="pay-method"]:checked')?.value || 'card';
+  const zahlartWaehlen = wert => { document.querySelector(`input[name="pay-method"][value="${wert}"]`).checked = true; };
+  document.querySelectorAll('input[name="pay-method"]').forEach(r => r.addEventListener('change', () => { Z.startAnfrage = null; summeZeigen(); }));
+
+  /** Gewählte Einzelleistungen samt den Leistungen gewählter Kombinationen. */
+  function gewaehlteIds() {
+    const alle = new Set(Z.leistungen);
+    Z.stand.groups.filter(k => Z.kombis.has(k.id)).forEach(k => k.services.forEach(id => alle.add(id)));
+    return alle;
+  }
+  /** Rechnung der Auswahl mit den Höchstwerten der Laborziffern (gleiche Regel wie auf dem Server, goae-calc.js). */
+  function auswahlRechnung(ids) {
+    const steuer = Z.stand.tax;
+    const mitSatz = Z.stand.services.filter(s => ids.has(s.id)).map(s => ({...s, vat_rate: (!steuer.small_business && s.vat) ? steuer.rate : 0}));
+    return hoechstwerte(mitSatz, Z.stand.hoechstwerte || {});
+  }
+
+  function summeZeigen() {
+    const st = Z.stand;
+    if (!st) return;
+    const summe = auswahlRechnung(gewaehlteIds()).summe + freierBetrag();
+    feld('total').textContent = Number.isFinite(summe) ? euro(summe) : '—';
+    const art = zahlart(), bar = art === 'cash', ueberweisung = art === 'transfer', ohneTerminal = bar || ueberweisung;
+    feld('pay-transfer-label').hidden = !st.bank_ready;
+    const name = ueberweisung ? 'Überweisung' : bar ? 'Bar' : 'Karte';
+    const knopf = feld('pay');
+    knopf.textContent = summe > 0 ? `${euro(summe)} · ${name}` : name;
+    knopf.classList.toggle('cash', ohneTerminal);
+    signaturKnopf(summe);
+    // Bar braucht kein freies Terminal, aber (wie Überweisung) Praxisdaten für die Rechnung.
+    const ohnePraxis = ohneTerminal && !st.local_receipts;
+    const imRahmen = summe > 0 && summe <= st.max_amount_cents;
+    knopf.disabled = Z.beschaeftigt || (!bar && !!st.reader_payment) || ohnePraxis || !imRahmen;
+    const hinweis = feld('pay-method-note');
+    hinweis.hidden = !ohnePraxis;
+    hinweis.textContent = 'Für Bar und Überweisung bitte zuerst Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.';
+    const terminalBelegt = !!st.reader_payment;
+    document.querySelectorAll('.invoice-pay').forEach(k => { k.disabled = Z.beschaeftigt || terminalBelegt; });
+    const karteGewaehlt = !!document.querySelector('input[name^="inv-method-"][value="card"]:checked');
+    document.querySelectorAll('.invoice-go').forEach(k => { k.disabled = Z.beschaeftigt || (terminalBelegt && karteGewaehlt); });
+  }
+
+  // ---- Zur Unterschrift (Modul Signatur) ---------------------------------------------------------------------------------------
+
+  /** Knopf nur zeigen, wenn Signatur da ist und eine gewählte Leistung eine Unterschrift verlangt (Haken im Katalog). */
+  function signaturKnopf(summe) {
+    const knopf = feld('sign-send');
+    if (!knopf) return;
+    const st = Z.stand;
+    const ids = st ? gewaehlteIds() : new Set();
+    const noetig = !!st && st.services.some(s => ids.has(s.id) && s.signature);
+    knopf.hidden = !SIGNATUR || !st || !st.patient || !noetig;
+    if (knopf.hidden && feld('sign-note')) feld('sign-note').hidden = true;
+    knopf.disabled = Z.beschaeftigt || !(summe > 0);
+  }
+  /** Positionen für Signatur: Ziffer, Text, Betrag in Cent. */
+  function signaturPositionen() {
+    const rechnung = auswahlRechnung(gewaehlteIds());
+    const liste = rechnung.posten.concat(rechnung.zusatz).map(p => ({code: p.goae_code || '', label: p.label, cent: p.price_cents}));
+    const frei = freierBetrag();
+    if (Number.isFinite(frei) && frei > 0) liste.push({code: '', label: 'Sonstiger Betrag', cent: frei});
+    return liste;
+  }
+  /** Text als base64url (UTF-8). */
+  function base64url(text) {
+    let binaer = '';
+    for (const byte of new TextEncoder().encode(text)) binaer += String.fromCharCode(byte);
+    return btoa(binaer).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  /** Patient und Positionen per Fragment (#uebergabe=…) an Signatur; der Server sieht das Fragment nicht. */
+  async function signaturSenden() {
+    const positionen = signaturPositionen();
+    if (positionen.length === 0) return;
+    // Kontaktdaten frisch aus T2med; ohne sie öffnet Signatur trotzdem, die Felder bleiben dann leer.
+    const kontakt = await api('patient_kontakt').catch(() => ({}));
+    const st = Z.stand;
+    const paket = {
+      patient: st.patient.name, geburtsdatum: kontakt.geburtsdatum || st.patient.birthdate || '',
+      vorname: kontakt.vorname || '', nachname: kontakt.nachname || '', geschlecht: kontakt.geschlecht || '',
+      telefon: kontakt.telefon || '', email: kontakt.email || '', adresse: kontakt.adresse || '',
+      ref: Z.besuch || '', leistungen: positionen, zurueck: BASIS, t2med: !!st.t2med,
+    };
+    const kodiert = base64url(JSON.stringify(paket));
+    if (kodiert.length > 12000) { meldung('Die Liste ist für die Übergabe zu lang. Bitte weniger Positionen wählen.'); return; }
+    // T2med-Zugang dieses Besuchs für die Ablage des unterschriebenen PDFs vormerken (höchstens 4 Stunden).
+    await api('signatur_offen').catch(() => { /* ohne T2med legt Signatur das PDF nur bei sich ab */ });
+    // Auswahl für den Rückweg merken: Nach der Unterschrift wird hier bezahlt.
+    const merken = {services: [...Z.leistungen], groups: [...Z.kombis], reasons: Z.begruendungen, manual: feld('manual').value, date: feld('service-date').value};
+    try { sessionStorage.setItem('ks-auswahl-' + Z.besuch, JSON.stringify(merken)); } catch { /* ohne sessionStorage */ }
+    // Im selben Tab: Der Patient oben bleibt erhalten, und Signatur kommt nach der Unterschrift hierher zurück.
+    (window.top || window).location.href = SIGNATUR + '#uebergabe=' + kodiert;
+    const notiz = feld('sign-note');
+    notiz.hidden = false;
+    notiz.textContent = 'In Signatur geöffnet. Dort Dokument wählen und den Vorgang anlegen; danach hier wie gewohnt kassieren.' + (kontakt.hinweis ? ' ' + kontakt.hinweis : '');
+  }
+  feld('sign-send').addEventListener('click', signaturSenden);
+
+  // ---- Offene T2med-Rechnungen -------------------------------------------------------------------------------------------------
+
+  const rechnungsStempel = liste => JSON.stringify((liste || []).map(r => [r.id, r.number, r.amount_cents, r.printed_at, r.letter]));
+
+  /** Startanfrage einer Rechnung: vor dem Netzaufruf im Tab merken, damit eine verlorene Antwort denselben Vorgang prüft. */
+  function rechnungsAnfrage(rechnung, art) {
+    const schluessel = 'ks-invoice-' + Z.besuch;
+    let anfrage = null;
+    try { anfrage = JSON.parse(sessionStorage.getItem(schluessel) || 'null'); } catch { anfrage = null; }
+    const passt = anfrage && anfrage.invoice_id === rechnung.id && (anfrage.method || 'card') === art;
+    if (!passt) anfrage = {invoice_id: rechnung.id, method: art, request_id: neueId(), ...druckWahl()};
+    sessionStorage.setItem(schluessel, JSON.stringify(anfrage));
+    return [schluessel, anfrage];
+  }
+
+  /** Vermerke unter einer Rechnung: gedruckt, per Post gesendet (oder unklar). */
+  function rechnungsVermerke(zeile, rechnung) {
+    if (rechnung.printed_at) zeile.append(knoten('p', 'Rechnung gedruckt am ' + zeitDE(rechnung.printed_at), 'muted invoice-letter-note'));
+    const brief = rechnung.letter || {};
+    if (!(Z.stand.letter?.enabled && brief.postable)) return;
+    const unklar = brief.status === 'unknown', echt = brief.mode === 'live';
+    let text = '';
+    if (unklar) text = 'Postversand unklar – bitte den Postausgang bei Letterxpress prüfen.';
+    else if (brief.status === 'sent') text = (echt ? 'Per Post gesendet am ' : 'Testbrief an Letterxpress am ') + (brief.sent_at ? zeitDE(brief.sent_at) : '');
+    if (!text) return;
+    const vermerk = knoten('p', '', 'invoice-letter-note post-icon ' + (unklar ? 'post-unknown' : echt ? 'post-sent' : 'post-test'));
+    const zeichen = knoten('span', unklar ? ' ?' : '', 'post-glyph');
+    zeichen.prepend(symbol('brief'));
+    vermerk.append(zeichen, document.createTextNode(' ' + text));
+    vermerk.title = text;
+    zeile.append(vermerk);
+  }
+
+  /** Eine Rechnung: links die Angaben, rechts Zahlart (Chips) und ein Knopf; die Einzelknöpfe bleiben versteckt als Auslöser. */
+  function rechnungsKarte(rechnung, neu) {
+    const st = Z.stand, betrag = euro(rechnung.amount_cents);
+    const karte = knoten('div', '', 'invoice');
+    karte.dataset.id = rechnung.id;
+    if (neu) karte.classList.add('invoice-new');
+    const zeile = knoten('div', '', 'invoice-line');
+    zeile.append(knoten('span', `Rechnung ${rechnung.number} vom ${datumDE(rechnung.invoice_date)}${neu ? ' – neu' : ''}`), knoten('strong', betrag));
+
+    const bezahlen = art => () => sperrend(async () => {
+      const [schluessel, anfrage] = rechnungsAnfrage(rechnung, art);
+      try {
+        st.payment = await api('start_invoice', anfrage);
+      } catch (fehler) {
+        await laden().catch(() => {});
+        throw fehler;
+      }
+      Z.neuWaehlen = false;
+      Z.stand.reader_payment = null;
+      Z.terminal.meldung = '';
+      sessionStorage.removeItem(schluessel);
+      zahlungZeigen();
+    });
+    const ausloeser = {
+      card: knoten('button', betrag + ' · Karte', 'primary wide invoice-pay'),
+      cash: knoten('button', 'Bar', 'secondary wide invoice-cash'),
+      later: knoten('button', 'Überweisung', 'text-button invoice-later'),
+    };
+    ausloeser.card.onclick = bezahlen('card');
+    ausloeser.cash.onclick = async () => {
+      const ja = await rueckfrage(ausloeser.cash.parentElement, {titel: betrag + ' bar erhalten?', ja: 'Ja, bar erhalten',
+        zeilen: [['Patient', st.patient?.name || ''], ['Rechnung', rechnung.number || ''], ['Folge', 'Die Zahlung wird als bezahlt erfasst.']]});
+      if (ja) bezahlen('cash')();
+    };
+    ausloeser.later.onclick = () => sperrend(async () => {
+      // Ist der Rechnungsdruck eingeschaltet, kommt die Rechnung jetzt einmal auf den Praxisdrucker (für die Überweisung).
+      const antwort = await api('invoice_later', {invoice_id: rechnung.id});
+      if (antwort.message) meldung(antwort.message, true);
+      Z.rechnungen.spaeter.add(rechnung.id);
+      await laden();
+    });
+    Object.values(ausloeser).forEach(k => { k.hidden = true; });
+
+    const brief = rechnung.letter || {};
+    const arten = [['card', 'Karte (SumUp)'], ['cash', 'Bar'], ['later', 'Überweisung']];
+    if (st.letter?.enabled && brief.postable && !brief.locked) arten.push(['post', 'Per Post']);
+    const aufschrift = {card: betrag + ' · Karte', cash: betrag + ' · Bar', later: 'Überweisung', post: 'Per Post senden'};
+    const los = knoten('button', '', 'primary wide invoice-go');
+    const setzeLos = art => { los.textContent = aufschrift[art]; los.classList.toggle('cash', art !== 'card'); };
+    // Die Liste wird regelmäßig neu aufgebaut: Eine von Hand gewählte Zahlart bleibt, „Karte“ ist nur die Vorauswahl.
+    const gemerkt = Z.rechnungen.zahlart.get(rechnung.id);
+    const vorwahl = arten.some(([wert]) => wert === gemerkt) ? gemerkt : 'card';
+    const chips = knoten('div', '', 'pay-method');
+    chips.setAttribute('role', 'radiogroup');
+    chips.setAttribute('aria-label', 'Zahlungsart');
+    for (const [wert, text] of arten) {
+      const wahl = Object.assign(document.createElement('input'), {type: 'radio', name: 'inv-method-' + rechnung.id, value: wert, checked: wert === vorwahl});
+      wahl.onchange = () => { Z.rechnungen.zahlart.set(rechnung.id, wert); setzeLos(wert); };
+      const aufkleber = knoten('span');
+      if (ZAHLART_SYMBOL[wert]) aufkleber.append(symbol(ZAHLART_SYMBOL[wert], 'pay-ico'));
+      aufkleber.append(' ' + text);
+      const label = document.createElement('label');
+      label.append(wahl, aufkleber);
+      chips.append(label);
+    }
+    setzeLos(vorwahl);
+    los.onclick = () => {
+      const gewaehlt = chips.querySelector('input:checked')?.value;
+      const ziel = ausloeser[gewaehlt] || karte.querySelector('.invoice-letter');
+      ziel?.click();
+    };
+
+    // Rechts dieselbe Stelle wie das Bezahlfeld der IGeL-Liste, links die Angaben der Rechnung.
+    const rechts = knoten('div', '', 'invoice-pay-box');
+    rechts.append(knoten('div', 'Zahlungsart', 'muted small invoice-pay-head'), chips, los, ausloeser.card, ausloeser.cash, ausloeser.later);
+    karte.append(zeile, rechts);
+    rechnungsVermerke(zeile, rechnung);
+    if (st.letter?.enabled && brief.postable && !brief.locked) {
+      const post = knoten('button', 'Per Post senden (Letterxpress)', 'text-button invoice-letter');
+      post.hidden = true;
+      post.onclick = () => sperrend(async () => {
+        const echt = Z.stand.letter.mode === 'live';
+        const folge = 'Die Rechnung mit Patientendaten geht an Letterxpress.'
+          + (echt ? ' Das kostet Porto und Druck. Ein zweiter Versand ist nicht möglich.' : ' Im Testmodus wird nichts verschickt.');
+        const ja = await rueckfrage(post.parentElement, {
+          titel: echt ? `Rechnung ${rechnung.number} per Post versenden?` : `Rechnung ${rechnung.number} im Testmodus übergeben?`,
+          ja: echt ? 'Ja, versenden' : 'Ja, übergeben',
+          zeilen: [['Patient', Z.stand.patient.name], ['Betrag', betrag], ['Folge', folge]],
+        });
+        if (!ja) return;
+        const antwort = await api('invoice_letter', {invoice_id: rechnung.id});
+        meldung(antwort.message, true);
+        await laden();
+      });
+      rechts.append(post);
+    }
+    return karte;
+  }
+
+  function rechnungenZeigen() {
+    const r = Z.rechnungen, alle = Z.stand.invoices || [];
+    r.stempel = rechnungsStempel(Z.stand.invoices);
+    const offen = alle.filter(x => !r.spaeter.has(x.id));
+    const neu = new Set(r.gesehen === null ? [] : offen.filter(x => !r.gesehen.has(x.id)).map(x => x.id));
+    r.gesehen = new Set(alle.map(x => x.id));
+    feld('invoices').replaceChildren(...offen.map(x => rechnungsKarte(x, neu.has(x.id))));
+    feld('invoices-section').hidden = offen.length === 0;
+    summeZeigen();
+    ansichtMelden();
+  }
+
+  // Neue gedruckte Rechnungen erscheinen ohne Neuladen, solange keine Zahlungskarte offen ist. Neu gezeichnet wird nur bei
+  // echten Änderungen, sonst verlöre eine gerade gewählte Zahlart (und der Fokus) ihren Platz.
+  setInterval(async () => {
+    if (Z.beschaeftigt || document.hidden || !feld('payment').hidden || !Z.stand?.patient) return;
+    try {
+      const frisch = await api('state', {}, true);
+      if (rechnungsStempel(frisch.invoices) === Z.rechnungen.stempel) return;
+      Z.stand.invoices = frisch.invoices;
+      rechnungenZeigen();
+    } catch { /* beim nächsten Mal */ }
+  }, WARTEN_RECHNUNGEN);
+
+  // ---- Einbettung in die Startseite: Patientenkarte, Reiter „T2m-Rechnung“ | „IGeL“ ---------------------------------------------
+
+  function reiterSetzen(reiter) {
+    const aktiv = reiter === 'igel' ? 'igel' : 'rechnung';
+    document.body.dataset.tab = aktiv;
+    document.querySelectorAll('.work-tab').forEach(k => k.setAttribute('aria-pressed', String(k.dataset.tab === aktiv)));
+  }
+  /** Meldet der Startseite den Patienten bzw. die Ansicht (sie zeigt oben die Patientenkarte). */
+  function ansichtMelden() {
+    const st = Z.stand;
+    if (!EINGEBETTET || !st) return;
+    const offen = (st.invoices || []).filter(x => !Z.rechnungen.spaeter.has(x.id)).length;
+    const ausT2med = !!st.t2med && !AUS_EINGANG;
+    document.body.classList.toggle('t2med-patient', ausT2med);
+    if (ausT2med) {
+      // Patient aus T2med mit offener Rechnung: wie Rechnungen aus dem Eingang „T2m-Rechnung“ (vorgewählt) und „IGeL“.
+      document.body.classList.toggle('rechnung', offen > 0);
+      if (offen > 0 && !document.body.dataset.tab) reiterSetzen('rechnung');
+    }
+    const typ = ausT2med ? 'ks-patient' : AUS_EINGANG ? 'ks-ansicht' : 'ks-patient-aus';
+    parent.postMessage({
+      typ, visit: Z.besuch, name: st.patient.name, geburt: st.patient.birthdate || '', nummer: ausT2med ? (st.patient.nummer || '') : '',
+      rechnungen: (AUS_EINGANG || ausT2med) ? offen : 0, tab: document.body.dataset.tab || 'rechnung',
+    }, location.origin);
+  }
+  window.addEventListener('message', ereignis => {
+    const d = ereignis.data;
+    if (ereignis.origin !== location.origin || !d || d.typ !== 'ks-tab') return;
+    reiterSetzen(d.tab);
+    if (document.body.dataset.tab === 'igel') feld('service-search').focus();
+    ansichtMelden();
+  });
+
+  // ---- Leistungen, Kombinationen, Warenkorb -----------------------------------------------------------------------------------
+
+  function steuerText(s) {
+    const steuer = Z.stand.tax;
+    return (s.vat && steuer && !steuer.small_business) ? `inkl. ${(steuer.rate / 100).toLocaleString('de-DE')} % MwSt.` : '';
+  }
+  function beschreibung(s) {
+    const teile = [];
+    if (s.goae_code) teile.push(`GOÄ ${s.goae_code} · Faktor ${komma(s.factor)}`);
+    const steuer = steuerText(s);
+    if (steuer) teile.push(steuer);
+    return teile.join(' · ');
+  }
+  /** Für die Startseite: „in Arbeit“ (Auswahl, Betrag oder Zahlung), damit sie nicht mitten im Vorgang umschaltet. */
+  function inArbeitMarkieren() {
+    const inArbeit = Z.leistungen.size > 0 || Z.kombis.size > 0 || feld('manual').value.trim() !== '' || !!Z.stand?.payment;
+    document.body.dataset.dirty = inArbeit ? '1' : '';
+  }
+  feld('manual').addEventListener('input', inArbeitMarkieren);
+
+  /** Feld für die Begründung, wenn der Faktor über dem Schwellenwert liegt (vorbelegt mit der festen Begründung). */
+  function begruendungsFeld(s) {
+    if (Z.begruendungen[s.id] === undefined && s.default_reason) Z.begruendungen[s.id] = s.default_reason;
+    const feldText = Object.assign(document.createElement('textarea'), {maxLength: 800, required: true, value: Z.begruendungen[s.id] || ''});
+    feldText.oninput = () => { Z.begruendungen[s.id] = feldText.value; Z.startAnfrage = null; };
+    const label = knoten('label', 'Begründung für diese Abrechnung (erforderlich)');
+    label.append(feldText);
+    return label;
+  }
+  function korbZeigen() {
+    inArbeitMarkieren();
+    const ids = gewaehlteIds(), zeilen = [];
+    feld('basket').hidden = ids.size === 0;
+    const rechnung = auswahlRechnung(ids);
+    for (const s of rechnung.posten) {
+      const zeile = knoten('div', '', 'basket-line'), kopf = knoten('div', '', 'position');
+      kopf.append(knoten('span', s.label), knoten('strong', euro(s.price_cents)));
+      zeile.append(kopf);
+      const text = beschreibung(s);
+      if (text) zeile.append(knoten('small', text, 'muted'));
+      if (s.hoechstwert) zeile.append(knoten('small', `Einzeln ${euro(s.einzeln_cents)}, im Höchstwert GOÄ ${s.hoechstwert} enthalten`, 'muted hw-hinweis'));
+      const ueberSchwelle = s.goae_code && Math.round(Number(s.factor) * 10000) > Z.stand.fee_types[s.fee_type].threshold * 100;
+      if (ueberSchwelle) zeile.append(begruendungsFeld(s));
+      zeilen.push(zeile);
+    }
+    for (const h of rechnung.zusatz) {
+      const zeile = knoten('div', '', 'basket-line hoechstwert'), kopf = knoten('div', '', 'position');
+      kopf.append(knoten('span', `GOÄ ${h.goae_code} · Höchstwert`), knoten('strong', euro(h.price_cents)));
+      zeile.append(kopf, knoten('small', `${h.label} (Faktor ${h.factor}). Die ${h.anzahl} Laborleistungen zusammen wären teurer, berechnet wird der Höchstwert.`, 'muted'));
+      zeilen.push(zeile);
+    }
+    feld('basket-lines').replaceChildren(...zeilen);
+    summeZeigen();
+  }
+
+  /** Suche: Ziffer oder Namensteile (alle Wörter müssen vorkommen); Gewähltes bleibt immer sichtbar. */
+  function suchen() {
+    const woerter = (feld('service-search').value || '').toLowerCase().split(/\s+/).filter(w => w !== '');
+    document.querySelectorAll('#services > label, #groups > label').forEach(zeile => {
+      const gewaehlt = zeile.querySelector('input')?.checked;
+      const text = zeile.dataset.search || '';
+      zeile.hidden = woerter.length > 0 && !gewaehlt && woerter.some(w => !text.includes(w));
+    });
+    // Zwischenüberschrift (Gruppe) nur, wenn darunter noch etwas sichtbar ist.
+    document.querySelectorAll('#services > .cat-head').forEach(kopf => {
+      let sichtbar = false;
+      for (let n = kopf.nextElementSibling; n && !n.classList.contains('cat-head'); n = n.nextElementSibling) sichtbar ||= !n.hidden;
+      kopf.hidden = !sichtbar;
+    });
+  }
+
+  /** Auswahlzeile (Kästchen, Name mit Zusatz, Preis) für Leistung oder Kombination. */
+  function auswahlZeile(titel, zusatz, preis, gewaehlt, wechsel) {
+    const zeile = knoten('label', '', 'service');
+    const haken = Object.assign(document.createElement('input'), {type: 'checkbox', checked: gewaehlt});
+    haken.addEventListener('change', () => { wechsel(haken.checked); Z.startAnfrage = null; korbZeigen(); });
+    const name = knoten('span', titel, 'label');
+    if (zusatz !== null) name.append(knoten('small', zusatz, 'muted'));
+    zeile.append(haken, name, knoten('span', euro(preis), 'price'));
+    return zeile;
+  }
+  /** Zeile in „Leistungen verwalten“ mit Bearbeiten und Löschen. */
+  function verwaltungsZeile(text, bearbeiten, loeschen) {
+    const zeile = knoten('div', '', 'manage-row');
+    const stift = knoten('button', 'Bearbeiten', 'text-button'), weg = knoten('button', 'Löschen', 'text-button danger');
+    stift.onclick = bearbeiten;
+    weg.onclick = () => sperrend(() => loeschen(zeile, weg));
+    zeile.append(knoten('span', text), stift, weg);
+    return zeile;
+  }
+  function leistungBearbeiten(s) {
+    const werte = {
+      'service-id': s.id, 'service-label': s.label, 'service-category': s.category || '', 'service-price': kommaBetrag(s.price_cents),
+      'service-goae': s.goae_code, 'service-factor': komma(s.factor || '2.3'), 'service-fee-type': s.fee_type,
+      'service-reason': s.default_reason || '', 'service-base': s.base_cents ? kommaBetrag(s.base_cents) : '',
+    };
+    for (const [id, wert] of Object.entries(werte)) feld(id).value = wert;
+    feld('service-on-request').checked = !!s.on_request;
+    feld('service-vat').checked = !!s.vat;
+    feld('goae-fields').open = !!s.goae_code;
+    feld('service-target').value = s.base_cents ? feld('service-price').value : '';
+    goaeErgebnis('');
+    feld('service-save').textContent = 'Änderung speichern';
+    feld('edit-reset').hidden = false;
+    feld('service-label').focus();
+  }
+
+  function leistungenZeigen() {
+    const st = Z.stand;
+    for (const id of ['services', 'manage-list', 'groups', 'group-list', 'group-members']) feld(id).replaceChildren();
+    // Auswahl auf noch vorhandene Einträge beschränken.
+    const vorhanden = new Set(st.services.map(s => s.id)), kombisDa = new Set(st.groups.map(k => k.id));
+    Z.leistungen = new Set([...Z.leistungen].filter(id => vorhanden.has(id)));
+    Z.kombis = new Set([...Z.kombis].filter(id => kombisDa.has(id)));
+    feld('groups-section').hidden = st.groups.length === 0;
+    feld('empty').hidden = st.services.length > 0;
+    const vorschlaege = new Set(['Blutwerte', 'Sonographie', 'Bescheinigungen', 'Beratung', 'Untersuchungen']);
+    st.services.forEach(s => { if (s.category) vorschlaege.add(s.category); });
+    feld('category-list').replaceChildren(...[...vorschlaege].map(wert => Object.assign(document.createElement('option'), {value: wert})));
+
+    const mitGruppen = st.services.some(s => s.category);
+    let gruppe = null;
+    for (const s of st.services) {
+      const text = beschreibung(s);
+      if (mitGruppen && (s.category || '') !== gruppe) {
+        gruppe = s.category || '';
+        feld('services').append(knoten('div', gruppe || 'Weitere Leistungen', 'cat-head'));
+      }
+      const zeile = auswahlZeile(s.label, text || null, s.price_cents, Z.leistungen.has(s.id), an => { if (an) Z.leistungen.add(s.id); else Z.leistungen.delete(s.id); });
+      zeile.dataset.search = [s.label, s.goae_code, text].join(' ').toLowerCase();
+      feld('services').append(zeile);
+      const ueberblick = (s.category ? s.category + ' · ' : '') + s.label + ' · ' + euro(s.price_cents) + (text ? ' · ' + text : '');
+      feld('manage-list').append(verwaltungsZeile(ueberblick, () => leistungBearbeiten(s), async zeileDerListe => {
+        const ja = await rueckfrage(zeileDerListe, {titel: `„${s.label}“ löschen?`, rot: true, ja: 'Ja, löschen',
+          zeilen: [['Folge', 'Die Leistung verschwindet aus der Auswahl. Frühere Zahlungen bleiben erhalten.']]});
+        if (!ja) return;
+        await api('service_delete', {id: s.id});
+        formularLeeren();
+        await laden();
+      }));
+      const mitglied = knoten('label', '', 'service');
+      mitglied.append(Object.assign(document.createElement('input'), {type: 'checkbox', value: s.id}), knoten('span', s.label, 'label'), knoten('span', euro(s.price_cents), 'price'));
+      feld('group-members').append(mitglied);
+    }
+
+    for (const k of st.groups) {
+      const teile = st.services.filter(s => k.services.includes(s.id));
+      const summe = teile.reduce((zwischen, s) => zwischen + s.price_cents, 0);
+      const zeile = auswahlZeile(k.label, teile.map(s => s.label).join(', '), summe, Z.kombis.has(k.id), an => { if (an) Z.kombis.add(k.id); else Z.kombis.delete(k.id); });
+      zeile.dataset.search = [k.label, ...teile.map(s => s.label + ' ' + s.goae_code)].join(' ').toLowerCase();
+      feld('groups').append(zeile);
+      feld('group-list').append(verwaltungsZeile(k.label + ' · ' + euro(summe), () => {
+        feld('group-id').value = k.id;
+        feld('group-label').value = k.label;
+        feld('group-members').querySelectorAll('input').forEach(haken => { haken.checked = k.services.includes(haken.value); });
+        feld('group-save').textContent = 'Kombination speichern';
+        feld('group-reset').hidden = false;
+        feld('group-label').focus();
+      }, async (_, knopf) => {
+        const ja = await rueckfrage(knopf.parentElement, {titel: `Kombination „${k.label}“ löschen?`, rot: true, ja: 'Ja, löschen',
+          zeilen: [['Folge', 'Die Einzelleistungen bleiben erhalten.']]});
+        if (!ja) return;
+        await api('group_delete', {id: k.id});
+        kombiLeeren();
+        await laden();
+      }));
+    }
+    korbZeigen();
+    suchen();
+  }
+
+  function steuerWahlZeigen() {
+    const steuer = Z.stand.tax || {small_business: false, rate: 1900};
+    feld('service-vat-label').textContent = `mit ${(steuer.rate / 100).toLocaleString('de-DE')} % MwSt. (im Preis enthalten)`;
+    feld('service-vat').disabled = steuer.small_business;
+    const hinweis = feld('service-vat-note');
+    hinweis.hidden = !steuer.small_business;
+    hinweis.textContent = 'Kleinunternehmerregelung ist eingeschaltet: Rechnungen werden ohne MwSt. erstellt (Praxisherz: Einrichtung → Praxisdaten).';
+  }
+
+  // ---- GOÄ-Rechner: Einfachsatz und Endbetrag → Faktor und Preis (Hilfsfunktionen in goae-calc.js) ---------------------------------
+
+  function goaeErgebnis(text, stufe) {
+    const ziel = feld('goae-result');
+    ziel.hidden = !text;
+    ziel.textContent = text || '';
+    ziel.className = stufe ? 'goae-result ' + stufe : 'goae-result';
+  }
+  /** quelle = 'factor' (Faktor eingegeben → Preis) oder 'target' (Endbetrag eingegeben → Faktor). */
+  function goaeRechnen(quelle) {
+    const einfach = parseCents(feld('service-base').value);
+    const rahmen = Z.stand.fee_types[feld('service-fee-type').value];
+    if (!einfach) { goaeErgebnis(''); return; }
+    const punkte = goaePunkte(feld('service-goae').value, einfach);
+    const hoechst = rahmen.max * 100, schwelle = rahmen.threshold * 100;
+    let einheiten, preis;
+    if (quelle === 'factor') {
+      const faktor = String(feld('service-factor').value).replace(',', '.');
+      if (!/^\d(\.\d{1,4})?$/.test(faktor)) { goaeErgebnis('Bitte einen Faktor wie 2,3 oder 2,332 eingeben (höchstens 4 Nachkommastellen).', 'warn'); return; }
+      einheiten = factorUnits(faktor);
+      preis = fee(einfach, einheiten, punkte);
+      feld('service-target').value = kommaBetrag(preis);
+    } else {
+      const ziel = parseCents(feld('service-target').value);
+      if (!ziel) { goaeErgebnis('Gewünschten Endbetrag eintragen, dann wird der Faktor berechnet.'); return; }
+      [einheiten, preis] = bestFactor(einfach, ziel, punkte);
+      if (einheiten > hoechst) {
+        goaeErgebnis(`Über dem Höchstsatz (${commaFactor(hoechst)}-fach): höchstens ${euro(fee(einfach, hoechst, punkte))} möglich. Bitte anderen Endbetrag oder Gebührenrahmen wählen.`, 'error');
+        return;
+      }
+      feld('service-factor').value = commaFactor(einheiten);
+    }
+    if (einheiten > hoechst) { goaeErgebnis(`Faktor über dem Höchstsatz (${commaFactor(hoechst)}).`, 'error'); return; }
+    feld('service-price').value = kommaBetrag(preis);
+    const ziel = parseCents(feld('service-target').value);
+    const rechenweg = punkte ? `Faktor ${commaFactor(einheiten)} × ${punkte} Punkte × 5,82873 Cent` : `Faktor ${commaFactor(einheiten)} × ${euro(einfach)}`;
+    const saetze = [rechenweg + ' = ' + euro(preis) + ' → als Preis übernommen.'];
+    if (quelle !== 'factor') {
+      if (ziel && preis !== ziel) saetze.push(`Genau ${euro(ziel)} ist auch mit vier Nachkommastellen beim Faktor nicht möglich.`);
+      else if (einheiten % 100 !== 0) saetze.push(`Der Faktor hat ${einheiten % 10 === 0 ? '3' : '4'} Nachkommastellen, damit der Betrag genau ${euro(preis)} ergibt.`);
+    }
+    const ueberSchwelle = einheiten > schwelle;
+    if (ueberSchwelle) saetze.push(`Über dem Schwellenwert ${commaFactor(schwelle)}: Bei der Abrechnung ist eine Begründung nötig.`);
+    goaeErgebnis(saetze.join(' '), ueberSchwelle ? 'warn' : 'ok');
+  }
+  for (const [id, quelle] of Object.entries({'service-base': 'target', 'service-target': 'target', 'service-factor': 'factor', 'service-fee-type': 'target'})) {
+    feld(id).addEventListener('input', () => goaeRechnen(quelle));
+  }
+  feld('service-fee-type').addEventListener('change', () => goaeRechnen('target'));
+  // Gebührenrahmen gewechselt: liegt der Faktor über dem neuen Höchstsatz, auf den Schwellenwert setzen.
+  feld('service-fee-type').addEventListener('change', () => {
+    const rahmen = Z.stand.fee_types[feld('service-fee-type').value];
+    if (Number(feld('service-factor').value.replace(',', '.')) * 100 > rahmen.max) feld('service-factor').value = komma(String(rahmen.threshold / 100));
+  });
+  // GOÄ-Verzeichnis: Ziffer oder Stichwort → Vorschlag; „Übernehmen“ füllt Einfachsatz, Rahmen, Faktor und eine leere Bezeichnung.
+  const goaeVorschlag = goaeHelfer(feld('service-goae'), eintrag => {
+    feld('service-base').value = kommaBetrag(eintrag.cent);
+    feld('service-fee-type').value = eintrag.rahmen;
+    feld('service-factor').value = goaeStartfaktor(eintrag, Z.stand.fee_types);
+    if (!feld('service-label').value.trim()) feld('service-label').value = goaeKurz(eintrag.text, 160);
+    feld('goae-fields').open = true;
+    goaeRechnen('factor');
+  });
+  feld('service-goae').addEventListener('input', () => { if (parseCents(feld('service-base').value)) goaeRechnen('factor'); });
+
+  function formularLeeren() {
+    goaeErgebnis('');
+    goaeVorschlag.hide();
+    feld('service-form').reset();
+    feld('service-id').value = '';
+    feld('goae-fields').open = false;
+    feld('service-save').textContent = 'Leistung hinzufügen';
+    feld('edit-reset').hidden = true;
+  }
+  function kombiLeeren() {
+    feld('group-form').reset();
+    feld('group-id').value = '';
+    feld('group-save').textContent = 'Kombination hinzufügen';
+    feld('group-reset').hidden = true;
+  }
+  function verwaltungZeigen(an) {
+    if (an) goaeVerzeichnis().catch(() => {});
+    feld('manager').hidden = !an;
+    feld('manage-toggle').setAttribute('aria-expanded', String(an));
+    if (an) feld('manager').scrollIntoView({behavior: 'smooth', block: 'nearest'});
+  }
+
+  // ---- Terminal (ein Gerät für mehrere Arbeitsplätze) --------------------------------------------------------------------------
+
+  function terminalZeigen() {
+    const t = Z.terminal, laufend = Z.stand.reader_payment;
+    clearTimeout(t.timer);
+    const auswahlZu = feld('selection').hidden;
+    feld('reader-busy').hidden = auswahlZu || (!laufend && !t.meldung);
+    const abbruchAngefragt = laufend?.payment_status === 'cancel_requested';
+    feld('reader-title').textContent = !laufend ? 'Terminal bereit' : abbruchAngefragt ? 'Abbruch wird geprüft' : 'Terminal belegt';
+    feld('reader-description').textContent = laufend
+      ? euro(laufend.amount_cents) + ' · ' + (laufend.error_message || t.meldung || 'Hier läuft noch ein anderer Vorgang. Sie können ihn am Terminal abbrechen.')
+      : t.meldung;
+    feld('reader-reference').textContent = laufend?.reference || '';
+    feld('reader-reference').hidden = !laufend;
+    for (const id of ['reader-cancel', 'reader-status']) Object.assign(feld(id), {hidden: !laufend, disabled: Z.beschaeftigt || t.pruefen});
+    feld('reader-cancel').textContent = abbruchAngefragt ? 'Abbruch erneut anfragen' : 'Anderen Vorgang abbrechen';
+    if (laufend && !auswahlZu && !t.pruefen) t.timer = setTimeout(terminalAbfragen, WARTEN_TERMINAL);
+  }
+  /** Stand des fremden Vorgangs holen (reader_status) oder seinen Abbruch anfragen (reader_cancel). */
+  async function terminalAktion(aktion) {
+    const id = Z.stand.reader_payment?.id;
+    if (!id) return;
+    const antwort = await api(aktion, {payment_id: id});
+    if (Z.stand.reader_payment?.id !== id) return;   // inzwischen ein anderer Vorgang
+    Z.stand.reader_payment = antwort.reader_payment;
+    Z.terminal.meldung = antwort.message;
+  }
+  async function terminalAbfragen() {
+    const t = Z.terminal;
+    if (Z.beschaeftigt || t.pruefen) { t.timer = setTimeout(terminalAbfragen, WARTEN_TERMINAL); return; }
+    t.pruefen = true;
+    terminalZeigen();
+    try {
+      await terminalAktion('reader_status');
+    } catch (fehler) {
+      t.meldung = fehler.message;
+    } finally {
+      t.pruefen = false;
+      terminalZeigen();
+      summeZeigen();
+    }
+  }
+
+  // ---- Zahlungskarte -----------------------------------------------------------------------------------------------------------
+
+  const KARTEN_KNOEPFE = ['document', 'receipt', 'receipt-mail', 'receipt-print', 'receipt-share', 'retry', 'discard', 'cancel', 'mock-controls',
+    'mock-fhir-label', 'transfer-box', 'confirm-transfer', 'switch-cash', 'switch-transfer', 'switch-later'];
+
+  /** Titel, Text und Zeichen der Zahlungskarte; blendet nebenbei die passenden Knöpfe ein. */
+  function kartenInhalt(z) {
+    const st = Z.stand, zeigen = id => { feld(id).hidden = false; };
+    if (z.doc_status === 'written') {
+      const text = st.manual ? 'Die manuelle Zahlung ist abgeschlossen. Dieses Fenster kann geschlossen werden.'
+        : st.fhir_mock ? 'Testdokumentation gespeichert. Es wurde nichts in t2med geschrieben. Dieses Fenster kann geschlossen werden.'
+          : 'Die Zahlung wurde in t2med dokumentiert. Dieses Fenster kann geschlossen werden.';
+      return ['Vorgang abgeschlossen', text, '✓'];
+    }
+    if (z.payment_status === 'successful') {
+      const unklar = z.doc_status === 'unknown' || z.doc_status === 'writing';
+      zeigen('document');
+      feld('document').textContent = unklar ? 'Akte geprüft – erneut schreiben' : st.manual ? 'Vorgang abschließen' : 'Dokumentation in der Akte';
+      feld('mock-fhir-label').hidden = !st.mock;
+      feld('mock-fhir-fail').checked = st.mock_document_fail;
+      const titel = {cash: 'Barzahlung erfasst', transfer: 'Überweisung bestätigt'}[z.method] || 'Zahlung erfolgreich';
+      return [titel, st.manual ? 'Mit „Vorgang abschließen“ ist die manuelle Zahlung erledigt. In T2med wird nichts dokumentiert.'
+        : 'Mit „Dokumentation in der Akte“ wird die Zahlung in t2med dokumentiert und der Vorgang abgeschlossen.', '✓'];
+    }
+    if (z.payment_status === 'transfer_open') {
+      ueberweisungZeigen(z);
+      ['confirm-transfer', 'switch-cash', 'cancel'].forEach(zeigen);
+      feld('cancel').textContent = 'Überweisung abbrechen';
+      return ['Überweisung offen', 'Der Patient überweist mit den Kontodaten oder dem QR-Code. Sobald das Geld eingegangen ist, den Zahlungseingang bestätigen. Bis dahin kann auf eine andere Zahlart gewechselt werden.', 'ueberweisung'];
+    }
+    if (z.payment_status === 'failed' || z.payment_status === 'cancelled') {
+      ['retry', 'switch-cash'].forEach(zeigen);
+      feld('discard').hidden = !z.discardable;
+      feld('switch-transfer').hidden = !st.bank_ready || !!z.t2med_invoice;
+      feld('switch-later').hidden = !z.t2med_invoice;
+      return [z.payment_status === 'failed' ? 'Zahlung nicht erfolgt' : 'Zahlung abgebrochen', 'Sie können die Zahlung erneut starten oder die Zahlart wechseln.', '×'];
+    }
+    // Läuft noch (oder Stand ungeklärt): regelmäßig nachfragen.
+    zeigen('cancel');
+    feld('cancel').textContent = 'Zahlung abbrechen';
+    feld('mock-controls').hidden = !st.mock;
+    Z.zahlTimer = setTimeout(zahlungAbfragen, WARTEN_ZAHLUNG);
+    const titel = ['unknown', 'starting'].includes(z.payment_status) ? 'Zahlung wird geprüft' : z.payment_status === 'cancel_requested' ? 'Abbruch wird geprüft' : 'Zahlung läuft';
+    return [titel, 'Bitte den Hinweisen am Terminal folgen. Dieses Fenster bis zum Abschluss geöffnet lassen.', '…'];
+  }
+
+  function zahlungZeigen() {
+    const z = Z.stand.payment, sichtbar = !!z && !Z.neuWaehlen;
+    feld('selection').hidden = sichtbar;
+    feld('payment').hidden = !sichtbar;
+    const erfolgreich = sichtbar && z.payment_status === 'successful';
+    feld('receipt-data-note').hidden = !erfolgreich || !z.local_receipt;
+    terminalZeigen();
+    if (sichtbar) verwaltungZeigen(false);
+    KARTEN_KNOEPFE.forEach(id => { feld(id).hidden = true; });
+    if (!sichtbar || Z.bonFuer !== z.id) { feld('receipt-print-status').hidden = true; feld('receipt-print').textContent = 'Beleg drucken'; }
+    if (!erfolgreich || Z.teilen?.paymentId !== z.id) { feld('receipt-share-panel').hidden = true; Z.teilen = null; }
+    if (!erfolgreich || Z.empfaenger?.paymentId !== z.id) {
+      Z.empfaenger = null;
+      Z.mailAnfrage = null;
+      feld('receipt-email').value = '';
+      mailStand('');
+    }
+    clearTimeout(Z.zahlTimer);
+    if (!sichtbar) return;
+
+    // Bar oder per Überweisung bezahlte T2med-Rechnung: Quittung statt Rechnungsbeleg, kein SumUp-Link.
+    const quittung = (z.method === 'cash' || z.method === 'transfer') && !z.local_receipt;
+    const offen = z.payment_status === 'transfer_open';
+    const beleg = feld('receipt'), druck = feld('receipt-print');
+    beleg.hidden = !erfolgreich && !offen;
+    beleg.textContent = offen ? 'Überweisungsdaten als PDF' : quittung ? 'Quittung als PDF' : z.local_receipt ? 'Rechnung / Leistungsbeleg als PDF' : 'Zahlungsbeleg / PDF';
+    feld('receipt-share').hidden = !erfolgreich || quittung;
+    druck.hidden = (!erfolgreich && !offen) || !Z.stand.printing_enabled;
+    if (!druck.hidden && offen) druck.textContent = 'Überweisungsdaten drucken';
+    if (!druck.hidden && quittung) druck.textContent = 'Quittung drucken';
+    if (z.quittung_message) Z.quittung[z.id] = z.quittung_message;
+    if (quittung && Z.quittung[z.id] && Z.bonFuer !== z.id) bonStand('Quittung: ' + Z.quittung[z.id]);
+    if (erfolgreich) mailKnopfZeigen();
+    ablageZeigen(z);
+    rechnungsdruckZeigen(z);
+    feld('payment-amount').textContent = euro(z.amount_cents);
+    feld('payment-reference').textContent = z.t2med_invoice ? 'T2med-Rechnung ' + z.t2med_invoice : z.invoice_number ? 'Rechnungsnummer: ' + z.invoice_number : z.reference;
+    Object.assign(feld('payment-error'), {textContent: z.error_message, hidden: !z.error_message});
+    const [titel, text, zeichen] = kartenInhalt(z);
+    feld('payment-title').textContent = titel;
+    feld('payment-description').textContent = text;
+    if (zeichen === 'ueberweisung') feld('status-symbol').replaceChildren(symbol(zeichen, 'ico gross'));
+    else feld('status-symbol').textContent = zeichen;
+  }
+
+  function ueberweisungZeigen(z) {
+    const u = z.transfer;
+    feld('transfer-box').hidden = !u;
+    if (!u) return;
+    // Das SVG erzeugt der eigene Server (Qr::svg); es enthält nur Formen.
+    feld('transfer-qr').innerHTML = u.qr_svg;
+    const angaben = [['Empfänger', u.holder], ['IBAN', u.iban], ['BIC', u.bic], ['Bank', u.bank], ['Betrag', euro(z.amount_cents)], ['Verwendungszweck', u.purpose]];
+    feld('transfer-data').replaceChildren(...angaben.filter(([, wert]) => wert).flatMap(([name, wert]) => [knoten('dt', name), knoten('dd', wert)]));
+  }
+
+  async function zahlungAbfragen() {
+    if (Z.beschaeftigt) { Z.zahlTimer = setTimeout(zahlungAbfragen, WARTEN_ZAHLUNG); return; }
+    try {
+      Z.stand.payment = await api('status', {payment_id: Z.stand.payment.id});
+      zahlungZeigen();
+    } catch (fehler) {
+      meldung(fehler.message);
+      Z.zahlTimer = setTimeout(zahlungAbfragen, 5000);
+    }
+  }
+
+  // ---- Rechnungsdruck nach der Zahlung, Druckeinstellungen -----------------------------------------------------------------------
+
+  const druckWahl = () => (feld('print-box').hidden ? {} : {auto_print: feld('auto-print').checked});
+
+  function druckkastenZeigen() {
+    const d = Z.stand.print, kasten = feld('print-box');
+    kasten.hidden = !d || !(d.office || d.receipt);
+    if (kasten.hidden) return;
+    if (!Z.druckBeruehrt) feld('auto-print').checked = d.auto_print;
+    const ziele = [];
+    if (d.t2med_possible && (Z.stand.invoices || []).length) ziele.push('T2med-Rechnung → ' + d.office_label + (d.t2med_auto ? ' (immer, auch bei „Später“)' : ''));
+    if (d.app_possible) ziele.push('Rechnung aus der Leistungsauswahl → ' + (d.app_target === 'office' ? d.office_label : d.receipt_label));
+    if (ziele.length === 0) ziele.push(d.office ? 'T2med-Rechnungen → ' + d.office_label : 'Für App-Rechnungen Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.');
+    feld('print-targets').textContent = ziele.join(' · ');
+    feld('target-office').disabled = !d.office;
+    feld('target-receipt').disabled = !d.receipt;
+    feld('target-office-label').textContent = d.office ? d.office_label : 'Praxisdrucker (nicht eingerichtet)';
+    feld('target-receipt-label').textContent = d.receipt ? d.receipt_label : 'Bondrucker (nicht eingerichtet)';
+  }
+  feld('auto-print').onchange = () => { Z.druckBeruehrt = true; };
+  feld('print-settings-toggle').onclick = () => {
+    const bereich = feld('print-settings'), oeffnen = bereich.hidden;
+    bereich.hidden = !oeffnen;
+    feld('print-settings-toggle').setAttribute('aria-expanded', String(oeffnen));
+    if (!oeffnen) return;
+    feld('print-default').checked = Z.stand.print.auto_print;
+    feld('target-' + Z.stand.print.app_target).checked = true;
+  };
+  beiKlick('print-settings-save', async () => {
+    const ziel = document.querySelector('input[name="print-target"]:checked')?.value || Z.stand.print.app_target;
+    Z.stand.print = await api('print_settings', {auto_print: feld('print-default').checked, app_target: ziel});
+    Z.druckBeruehrt = false;
+    feld('print-settings').hidden = true;
+    druckkastenZeigen();
+    meldung('Druckeinstellungen gespeichert.');
+  });
+
+  /**
+   * Hilfsaufträge nach erfolgreicher Zahlung (Rechnung drucken, Rechnungs-PDF ablegen): Der Server erledigt jeden höchstens
+   * einmal; hier wird jeder pro Zahlung einmal von selbst angestoßen, danach nur per Knopf.
+   */
+  async function nachauftrag(aktion, daten, fehlerText, statusId, knopfId) {
+    const id = daten.payment_id;
+    try {
+      const antwort = await api(aktion, daten);
+      if (Z.stand.payment?.id === id) { Z.stand.payment = antwort; zahlungZeigen(); }
+    } catch (fehler) {
+      if (Z.stand.payment?.id !== id) return;
+      feld(statusId).textContent = fehlerText + fehler.message;
+      feld(knopfId).hidden = false;
+    }
+  }
+  const rechnungDrucken = (id, nochmal) => nachauftrag('invoice_print', {payment_id: id, again: nochmal}, 'Rechnung nicht gedruckt: ', 'invoice-print-status', 'invoice-print');
+  const rechnungAblegen = id => nachauftrag('invoice_export', {payment_id: id}, 'Rechnungs-PDF nicht abgelegt: ', 'invoice-export-status', 'invoice-export');
+
+  function rechnungsdruckZeigen(z) {
+    const d = z.payment_status === 'successful' ? z.invoice_print : null;
+    feld('invoice-print-status').hidden = !d;
+    feld('invoice-print').hidden = !d || d.status === 'pending';
+    if (!d) return;
+    feld('invoice-print').textContent = d.status === 'failed' ? 'Rechnung erneut drucken' : 'Rechnung nochmals drucken';
+    feld('invoice-print-status').textContent = {
+      done: 'Rechnung gedruckt: ' + d.info,
+      simulated: 'Testmodus – Rechnung aufbereitet, nicht gedruckt (' + d.info + ').',
+      failed: 'Rechnung nicht gedruckt: ' + d.error,
+    }[d.status] || 'Rechnung wird gedruckt (' + d.label + ') …';
+    if (d.status === 'pending' && !Z.druckVersucht.has(z.id)) { Z.druckVersucht.add(z.id); rechnungDrucken(z.id, false); }
+  }
+  function ablageZeigen(z) {
+    const a = z.payment_status === 'successful' ? z.invoice_export : null;
+    feld('invoice-export-status').hidden = !a;
+    feld('invoice-export').hidden = !a || a.status !== 'failed';
+    if (!a) return;
+    feld('invoice-export-status').textContent = a.status === 'done' ? 'Rechnungs-PDF im Netzwerkordner abgelegt: ' + a.path
+      : a.status === 'failed' ? 'Rechnungs-PDF nicht abgelegt: ' + a.error : 'Rechnungs-PDF wird im Netzwerkordner abgelegt …';
+    if (a.status === 'pending' && !Z.ablageVersucht.has(z.id)) { Z.ablageVersucht.add(z.id); rechnungAblegen(z.id); }
+  }
+  beiKlick('invoice-print', () => rechnungDrucken(Z.stand.payment.id, true));
+  beiKlick('invoice-export', () => rechnungAblegen(Z.stand.payment.id));
+
+  // ---- Laden ----------------------------------------------------------------------------------------------------------------
+
+  async function laden() {
+    const st = Z.stand = await api('state');
+    Z.marke = st.csrf;
+    feld('welcome').hidden = true;
+    feld('workspace').hidden = false;
+    const modus = feld('mode');
+    modus.hidden = !st.mock && !st.fhir_mock;
+    modus.textContent = st.mock ? 'TESTMODUS' : st.fhir_mock ? 'T2MED TESTMODUS' : '';
+    modus.classList.toggle('test', modus.textContent.includes('TESTMODUS'));
+    feld('patient-name').textContent = st.patient.name;
+    document.querySelector('.patient .eyebrow').textContent = st.manual ? 'OHNE PATIENTENAKTE' : 'AKTUELLER PATIENT';
+    feld('patient-link').hidden = !st.t2med;
+    feld('patient-birth').textContent = st.patient.birthdate ? 'Geboren am ' + datumDE(st.patient.birthdate) : '';
+    feld('free-patient').hidden = !st.manual;
+    feld('practice-hint').hidden = st.local_receipts;
+    const datum = feld('service-date');
+    if (!datum.value) datum.value = st.today;
+    datum.max = st.today;
+    steuerWahlZeigen();
+    leistungenZeigen();
+    rechnungenZeigen();
+    druckkastenZeigen();
+    zahlungZeigen();
+    inArbeitMarkieren();
+    if (EINGEBETTET) parent.postMessage('ks-refresh', location.origin);   // Startseite: Rechnungsliste aktualisieren
+    ansichtMelden();
+  }
+
+  // ---- Eingaben der Auswahl ----------------------------------------------------------------------------------------------------
+
+  feld('manual').addEventListener('input', () => { Z.startAnfrage = null; summeZeigen(); });
+  feld('service-date').oninput = () => { Z.startAnfrage = null; };
+  feld('manage-toggle').onclick = () => verwaltungZeigen(feld('manager').hidden);
+  feld('manage-close').onclick = () => verwaltungZeigen(false);
+  feld('edit-reset').onclick = formularLeeren;
+  feld('group-reset').onclick = kombiLeeren;
+  feld('service-search').addEventListener('input', suchen);
+  feld('service-form').onsubmit = ereignis => {
+    ereignis.preventDefault();
+    sperrend(async () => {
+      goaePruefen(feld('service-goae').value);
+      const wert = id => feld(id).value;
+      await api('service_save', {
+        id: wert('service-id'), label: wert('service-label'), category: wert('service-category'), price: wert('service-price'),
+        goae_code: wert('service-goae'), factor: wert('service-factor'), fee_type: wert('service-fee-type'),
+        on_request: feld('service-on-request').checked, default_reason: wert('service-reason'), vat: feld('service-vat').checked,
+        base: wert('service-goae') ? wert('service-base') : '',
+      });
+      formularLeeren();
+      await laden();
+    });
+  };
+  feld('group-form').onsubmit = ereignis => {
+    ereignis.preventDefault();
+    sperrend(async () => {
+      const mitglieder = [...feld('group-members').querySelectorAll('input:checked')].map(haken => haken.value);
+      await api('group_save', {id: feld('group-id').value, label: feld('group-label').value, services: mitglieder});
+      kombiLeeren();
+      await laden();
+    });
+  };
+
+  // ---- Kassieren --------------------------------------------------------------------------------------------------------------
+
+  /** Leistungen mit Unterschriftspflicht ohne eingegangene Unterschrift (vorher frisch nachfragen). */
+  async function fehlendeUnterschriften(ids) {
+    if (Z.stand.signiert) return [];
+    let fehlend = Z.stand.services.filter(s => ids.has(s.id) && s.signature);
+    if (fehlend.length === 0) return fehlend;
+    try {
+      Z.stand.signiert = !!(await api('state')).signiert;
+      if (Z.stand.signiert) fehlend = [];
+    } catch { /* dann gilt der bekannte Stand */ }
+    return fehlend;
+  }
+
+  beiKlick('pay', async () => {
+    if (!feld('service-date').reportValidity()) return;
+    for (const text of feld('basket').querySelectorAll('textarea')) if (!text.reportValidity()) return;
+    const st = Z.stand, ids = gewaehlteIds();
+    // Unterschrift erforderlich, aber (noch) nicht eingegangen: nur nach Rückfrage kassieren.
+    const fehlend = await fehlendeUnterschriften(ids);
+    if (fehlend.length) {
+      const patient = st.manual ? feld('free-name').value.trim() : (st.patient?.name || '');
+      const ja = await rueckfrage(feld('pay'), {titel: 'Ohne Unterschrift kassieren?', rot: true, ja: 'Ja, ohne Unterschrift kassieren', zeilen: [
+        ['Unterschrift fehlt für', fehlend.map(s => s.label).join(', ')], ['Patient', patient], ['Betrag', feld('total').textContent],
+        ['Hinweis', 'Aus Signatur ist für diesen Patienten noch kein unterschriebenes Dokument eingegangen (nach dem Unterschreiben kann es einige Sekunden dauern). '
+          + (feld('sign-send').hidden ? '' : 'Mit „Abbrechen“ und „Zur Unterschrift“ zuerst unterschreiben lassen.')],
+      ]});
+      if (!ja) return;
+    }
+    const begruendungen = {};
+    for (const [id, text] of Object.entries(Z.begruendungen)) if (ids.has(id) && text.trim()) begruendungen[id] = text;
+    const daten = {
+      ohne_unterschrift: fehlend.length > 0, services: [...Z.leistungen].sort(), groups: [...Z.kombis].sort(), reasons: begruendungen,
+      service_date: feld('service-date').value, manual_amount: feld('manual').value.trim(), method: zahlart(),
+      ...(st.manual ? {patient_name: feld('free-name').value.trim(), patient_birthdate: feld('free-birth').value} : {}),
+      ...druckWahl(),
+    };
+    // Anfrage samt Schlüssel vor dem Netzaufruf merken; bei verlorener Antwort wird dieselbe wiederverwendet.
+    Z.startAnfrage ??= {...daten, request_id: neueId()};
+    Z.startAnfrage.ohne_unterschrift = daten.ohne_unterschrift;
+    sessionStorage.setItem('ks-start-' + Z.besuch, JSON.stringify(Z.startAnfrage));
+    try {
+      st.payment = await api('start', Z.startAnfrage);
+    } catch (fehler) {
+      await laden().catch(() => {});
+      throw fehler;
+    }
+    Z.neuWaehlen = false;
+    Z.stand.reader_payment = null;
+    Z.terminal.meldung = '';
+    sessionStorage.removeItem('ks-start-' + Z.besuch);
+    Z.startAnfrage = null;
+    zahlartWaehlen('card');
+    zahlungZeigen();
+  });
+
+  beiKlick('discard', async () => {
+    const ja = await rueckfrage(feld('discard'), {titel: 'Zahlungsversuch verwerfen?', rot: true, ja: 'Ja, verwerfen',
+      zeilen: [['Folge', 'Es ist noch keine Rechnungsnummer vergeben; die Eingaben werden zurückgesetzt.']]});
+    if (!ja) return;
+    await api('discard', {payment_id: Z.stand.payment.id});
+    Object.assign(Z, {neuWaehlen: false, startAnfrage: null, begruendungen: {}});
+    Z.leistungen.clear();
+    Z.kombis.clear();
+    feld('manual').value = '';
+    try { sessionStorage.removeItem('ks-start-' + Z.besuch); } catch { /* ohne sessionStorage */ }
+    zahlartWaehlen('card');
+    await laden();
+  });
+  feld('retry').onclick = () => { Z.neuWaehlen = true; Z.startAnfrage = null; zahlungZeigen(); summeZeigen(); };
+  /** Zahlart einer laufenden oder fehlgeschlagenen Zahlung wechseln. */
+  const wechseln = async art => {
+    Z.stand.payment = await api('switch_method', {payment_id: Z.stand.payment.id, request_id: neueId(), method: art});
+    Z.neuWaehlen = false;
+    zahlungZeigen();
+  };
+  beiKlick('switch-cash', async () => {
+    const ja = await rueckfrage(feld('switch-cash'), {titel: euro(Z.stand.payment.amount_cents) + ' bar erhalten?', ja: 'Ja, bar erhalten',
+      zeilen: [['Patient', Z.stand.patient?.name || ''], ['Folge', 'Die Zahlung wird als bezahlt erfasst.']]});
+    if (ja) await wechseln('cash');
+  });
+  beiKlick('switch-transfer', () => wechseln('transfer'));
+  beiKlick('switch-later', async () => {
+    // T2med-Rechnung: Der Überweisungs-QR-Code steht auf der Rechnung. Wie „Überweisung“ in der Rechnungsliste: Rechnung
+    // drucken (wenn eingeschaltet) und zurück zur Auswahl.
+    const id = Z.stand.payment.invoice_id, rechnung = (Z.stand.invoices || []).find(r => r.id === id);
+    if (rechnung && Z.stand.print?.t2med_auto && !rechnung.printed_at) {
+      const antwort = await api('invoice_later', {invoice_id: id});
+      if (antwort.message) meldung(antwort.message, true);
+    }
+    if (id) Z.rechnungen.spaeter.add(id);
+    Z.neuWaehlen = true;
+    Z.startAnfrage = null;
+    await laden();
+    zahlungZeigen();
+    summeZeigen();
+  });
+  beiKlick('confirm-transfer', async () => {
+    const ja = await rueckfrage(feld('confirm-transfer'), {titel: 'Zahlungseingang bestätigen?', ja: 'Ja, eingegangen',
+      zeilen: [['Patient', Z.stand.patient?.name || ''], ['Betrag', euro(Z.stand.payment.amount_cents)], ['Folge', 'Die Zahlung wird als bezahlt erfasst.']]});
+    if (!ja) return;
+    Z.stand.payment = await api('confirm_transfer', {payment_id: Z.stand.payment.id});
+    zahlungZeigen();
+  });
+  beiKlick('cancel', async () => { Z.stand.payment = await api('cancel', {payment_id: Z.stand.payment.id}); });
+  beiKlick('reader-cancel', () => terminalAktion('reader_cancel'));
+  beiKlick('reader-status', () => terminalAktion('reader_status'));
+
+  // ---- Beleg: PDF, Druck, Link, E-Mail -----------------------------------------------------------------------------------------
+
+  const belegMoeglich = () => ['successful', 'transfer_open'].includes(Z.stand?.payment?.payment_status);
+  const belegAdresse = (extra = {}) => BASIS + 'receipt.php?' + new URLSearchParams({v: Z.besuch, p: Z.stand.payment.id, ...extra});
+  feld('receipt').onclick = () => {
+    if (!Z.beschaeftigt && belegMoeglich()) window.open(belegAdresse(), '_blank', 'noopener,noreferrer');
+  };
+  const statusZeile = id => text => { feld(id).textContent = text; feld(id).hidden = !text; };
+  const mailStand = statusZeile('receipt-mail-status');
+  const bonStand = statusZeile('receipt-print-status');
+
+  beiKlick('receipt-print', async () => {
+    if (!Z.stand.printing_enabled || !belegMoeglich()) return;
+    const zahlung = Z.stand.payment.id, schluessel = 'ks-print-' + Z.besuch + '-' + zahlung;
+    // Auch nach Neuladen prüft ein weiterer Klick bei verlorener Antwort denselben Auftrag.
+    let auftrag = sessionStorage.getItem(schluessel);
+    if (!auftrag) { auftrag = neueId(); sessionStorage.setItem(schluessel, auftrag); }
+    Z.bonFuer = zahlung;
+    bonStand('Beleg wird für den Druck aufbereitet …');
+    const knopf = feld('receipt-print');
+    try {
+      const antwort = await api('receipt_print', {payment_id: zahlung, request_id: auftrag});
+      bonStand(antwort.message);
+      sessionStorage.removeItem(schluessel);
+      knopf.textContent = (antwort.status === 'submitted' || antwort.status === 'simulated') ? 'Beleg erneut drucken' : 'Druck erneut versuchen';
+    } catch (fehler) {
+      bonStand('Druckübergabe nicht bestätigt. Ein weiterer Klick prüft denselben Druckauftrag.');
+      knopf.textContent = 'Druckauftrag prüfen / erneut versuchen';
+      throw fehler;
+    }
+  });
+
+  /** Knopf „Beleg mailen“: lädt einmal die vorgeschlagene Adresse (nur lesen; gesendet wird erst per Klick). */
+  function mailKnopfZeigen() {
+    const knopf = feld('receipt-mail');
+    knopf.hidden = false;
+    if (!Z.stand.mail_enabled) {
+      knopf.textContent = 'Beleg mailen – E-Mail-Versand nicht eingerichtet';
+      knopf.disabled = true;
+      return;
+    }
+    if (!Z.empfaenger) {
+      const e = Z.empfaenger = {paymentId: Z.stand.payment.id, email: '', loading: true, edited: false, sent: false};
+      api('receipt_recipient', {payment_id: e.paymentId}).then(antwort => {
+        if (Z.empfaenger !== e) return;
+        e.loading = false;
+        if (!e.edited) { e.email = antwort.email; feld('receipt-email').value = antwort.email; }
+        if (antwort.message) mailStand(antwort.message);
+        mailKnopfZeigen();
+      }, () => {
+        if (Z.empfaenger !== e) return;
+        e.loading = false;
+        mailStand('E-Mail-Adresse konnte nicht geladen werden. Bitte selbst eintragen.');
+        mailKnopfZeigen();
+      });
+    }
+    const e = Z.empfaenger;
+    knopf.disabled = Z.beschaeftigt || e.loading;
+    if (e.loading) knopf.textContent = 'E-Mail-Adresse wird geladen …';
+    else if (!e.email) knopf.textContent = 'Beleg mailen – E-Mail-Adresse eingeben';
+    else knopf.textContent = (e.sent ? 'Beleg erneut mailen an „' : 'Beleg mailen an „') + e.email + '“';
+  }
+  function belegDetails() {
+    Z.teilen ??= {paymentId: Z.stand.payment.id, url: ''};
+    feld('receipt-share-panel').hidden = false;
+    feld('receipt-share-details').hidden = false;
+    feld('receipt-pdf-download').href = belegAdresse({download: '1'});
+    feld('receipt-original-link').hidden = !Z.teilen?.url;
+    feld('receipt-email-form').hidden = !Z.stand.mail_enabled;
+    feld('receipt-mail-unconfigured').hidden = Z.stand.mail_enabled;
+  }
+  feld('receipt-mail').onclick = () => {
+    const e = Z.empfaenger;
+    if (Z.beschaeftigt || !Z.stand.mail_enabled || !e || e.loading) return;
+    if (e.email) { belegMailen(); return; }
+    belegDetails();
+    feld('receipt-email').focus();
+  };
+  beiKlick('receipt-share', async () => {
+    const zahlung = Z.stand.payment.id;
+    belegDetails();
+    const antwort = await api('receipt_share', {payment_id: zahlung});
+    Z.teilen = {...antwort, paymentId: zahlung};
+    belegDetails();
+    feld('receipt-share-message').textContent = antwort.message;
+    feld('receipt-link').value = antwort.url;
+    if (antwort.url) feld('receipt-open').href = antwort.url;
+    else feld('receipt-open').removeAttribute('href');
+  });
+  beiKlick('receipt-copy', async () => {
+    const link = Z.teilen?.url;
+    if (!link) return;
+    const hinweis = feld('receipt-share-message');
+    try {
+      await navigator.clipboard.writeText(link);
+      hinweis.textContent = 'Beleglink kopiert.';
+    } catch {
+      feld('receipt-link').focus();
+      feld('receipt-link').select();
+      hinweis.textContent = 'Bitte den markierten Link kopieren.';
+    }
+  });
+  feld('receipt-email').oninput = () => {
+    const e = Z.empfaenger;
+    if (!e) return;
+    Object.assign(e, {email: feld('receipt-email').value.trim(), edited: true, sent: false});
+    mailKnopfZeigen();
+  };
+  function belegMailen() {
+    if (Z.beschaeftigt || !Z.stand.mail_enabled || Z.empfaenger?.paymentId !== Z.stand.payment.id) return;
+    const eingabe = feld('receipt-email'), adresse = eingabe.value.trim();
+    if (!adresse || /[\r\n]/.test(adresse) || !eingabe.checkValidity()) { belegDetails(); eingabe.reportValidity(); return; }
+    sperrend(async () => {
+      // Gleiche Adresse = gleicher Versandauftrag (der Server sendet ihn höchstens einmal).
+      if (Z.mailAnfrage?.email !== adresse) Z.mailAnfrage = {request_id: neueId(), email: adresse, payment_id: Z.stand.payment.id};
+      mailStand('PDF wird erstellt und E-Mail versendet …');
+      try {
+        const antwort = await api('receipt_email', Z.mailAnfrage);
+        mailStand(antwort.message);
+        Z.empfaenger.sent = (antwort.status === 'sent' || antwort.status === 'simulated') && Z.empfaenger.email === adresse;
+        Z.mailAnfrage = null;
+      } catch (fehler) {
+        mailStand('Versand nicht bestätigt. Ein weiterer Klick prüft denselben Versandversuch.');
+        throw fehler;
+      }
+    });
+  }
+  feld('receipt-email-form').onsubmit = ereignis => { ereignis.preventDefault(); belegMailen(); };
+
+  // ---- Akte, Testmodus, manuelle Zahlung -----------------------------------------------------------------------------------------
+
+  beiKlick('document', async () => {
+    const z = Z.stand.payment, unklar = z.doc_status === 'unknown' || z.doc_status === 'writing';
+    if (unklar) {
+      const ja = await rueckfrage(feld('document'), {titel: 'Erneut in die T2med-Akte schreiben?', ja: 'Ja, erneut schreiben', zeilen: [
+        ['Achtung', 'Der letzte Schreibversuch ist ungeklärt. Bitte zuerst in der T2med-Akte nachsehen.'],
+        ['Folge', 'Nur bestätigen, wenn der Zahlungseintrag dort fehlt – sonst steht er doppelt in der Akte.']]});
+      if (!ja) return;
+    }
+    Z.stand.payment = await api('document', {payment_id: z.id, bestaetigt: unklar});
+    zahlungZeigen();
+    if (Z.stand.payment.doc_status === 'written') { Z.stand.completed = true; setTimeout(() => window.close(), 900); }
+  });
+  const testAktion = daten => async () => { await api('mock', daten()); await laden(); };
+  beiKlick('mock-success', testAktion(() => ({payment_id: Z.stand.payment.id, status: 'successful'})));
+  beiKlick('mock-fail', testAktion(() => ({payment_id: Z.stand.payment.id, status: 'failed'})));
+  feld('mock-fhir-fail').onchange = () => sperrend(testAktion(() => ({document_fail: feld('mock-fhir-fail').checked})));
+  /** Neuen Besuch öffnen (Startlink des Servers) und die Seite damit neu laden. */
+  const oeffnen = antwort => { location.href = antwort.url; location.reload(); };
+  feld('manual-form').onsubmit = ereignis => {
+    ereignis.preventDefault();
+    sperrend(async () => {
+      let auftrag = sessionStorage.getItem('ks-manual');
+      if (!auftrag) { auftrag = neueId(); sessionStorage.setItem('ks-manual', auftrag); }
+      const antwort = await api('manual', {label: feld('manual-label').value.trim(), amount: feld('manual-amount').value.trim(), request_id: auftrag});
+      sessionStorage.removeItem('ks-manual');
+      oeffnen(antwort);
+    });
+  };
+  beiKlick('demo', async () => oeffnen(await api('demo')));
+
+  // ---- Reiter, Start aus der Startseite, Hilfe-Symbole ----------------------------------------------------------------------------
+
+  /** Aus der Startseite: gewünschte Zahlungsart einer Rechnung gleich auslösen (mit denselben Rückfragen wie per Klick). */
+  function sofortAusloesen(rechnungId, aktion) {
+    const karte = document.querySelector(`.invoice[data-id="${rechnungId}"]`);
+    if (!karte) { meldung('Diese Rechnung ist nicht mehr offen.'); return; }
+    const auswahl = {card: '.invoice-pay', cash: '.invoice-cash', later: '.invoice-later', post: '.invoice-letter'}[aktion];
+    const knopf = auswahl ? karte.querySelector(auswahl) : null;
+    if (knopf) knopf.click();
+    else if (aktion === 'post') meldung('Per Post senden ist für diese Rechnung nicht möglich (Letterxpress aus oder Anschrift fehlt).');
+  }
+  document.querySelectorAll('.work-tab').forEach(reiter => {
+    reiter.onclick = () => {
+      document.body.dataset.tab = reiter.dataset.tab;
+      document.querySelectorAll('.work-tab').forEach(k => k.setAttribute('aria-pressed', String(k === reiter)));
+      if (reiter.dataset.tab === 'igel') feld('service-search').focus();
+      if (EINGEBETTET) parent.postMessage('ks-refresh', location.origin);
+    };
+  });
+
+  /** Gemerkte Auswahl wiederherstellen: offene Startanfrage (verlorene Antwort) oder Rückweg aus Signatur. */
+  function auswahlWiederherstellen() {
+    const offen = sessionStorage.getItem('ks-start-' + Z.besuch);
+    const rueckweg = sessionStorage.getItem('ks-auswahl-' + Z.besuch);
+    if (rueckweg && !offen) {
+      try {
+        const a = JSON.parse(rueckweg);
+        Z.leistungen = new Set(a.services || []);
+        Z.kombis = new Set(a.groups || []);
+        Z.begruendungen = a.reasons || {};
+        feld('manual').value = a.manual || '';
+        if (a.date) feld('service-date').value = a.date;
+      } catch { /* alte Auswahl verwerfen */ }
+      sessionStorage.removeItem('ks-auswahl-' + Z.besuch);
+    }
+    if (!offen) return;
+    try {
+      const s = Z.startAnfrage = JSON.parse(offen);
+      Z.leistungen = new Set(s.services);
+      Z.kombis = new Set(s.groups || []);
+      Z.begruendungen = s.reasons || {};
+      feld('service-date').value = s.service_date || '';
+      feld('manual').value = s.manual_amount;
+      if (s.method === 'cash') zahlartWaehlen('cash');
+    } catch {
+      sessionStorage.removeItem('ks-start-' + Z.besuch);
+    }
+  }
+  /** Startcode gegen den Besuch tauschen und die Adresse auf ?v=<Besuch> setzen. */
+  async function codeEinloesen(code, mitEingebettet) {
+    const antwort = await api('exchange', {ticket: code});
+    Z.besuch = antwort.visit_id;
+    Z.marke = antwort.csrf;
+    history.replaceState(null, '', BASIS + 'kassieren?' + (mitEingebettet ? 'eingebettet=1&' : '') + 'v=' + encodeURIComponent(Z.besuch));
+  }
+
+  async function starten() {
+    const p = ADRESSE.searchParams;
+    if (p.get('neu') || p.get('rechnung') || p.get('eingebettet')) {
+      // Eingebettet in die Startseite: gleich die Arbeitsfläche, nicht die Willkommenskarte.
+      feld('welcome').hidden = true;
+      const marke = document.querySelector('.top .brand');
+      if (marke) marke.hidden = true;
+    }
+    // Start aus T2med: #launch=<code>. Musste sich die Person erst anmelden, hat die Basis den Code im Tab gemerkt.
+    let fragment = location.hash.slice(1);
+    try {
+      if (!fragment.startsWith('launch=')) fragment = (sessionStorage.getItem('kienzle-launch') || '').slice(1);
+      sessionStorage.removeItem('kienzle-launch');
+    } catch { /* ohne sessionStorage */ }
+    const code = new URLSearchParams(fragment).get('launch');
+    if (code) {
+      history.replaceState(null, '', location.pathname);
+      await codeEinloesen(code, !!p.get('eingebettet'));
+    } else if (!Z.besuch && p.get('neu')) {
+      // Startseite: freie Eingabe ohne Patientenakte.
+      const offen = await api('manual_open');
+      await codeEinloesen(new URLSearchParams(offen.url.split('#')[1] || '').get('launch'), false);
+    }
+    if (!Z.besuch) return;
+    auswahlWiederherstellen();
+    await laden();
+    const rechnung = p.get('rechnung'), aktion = p.get('aktion');
+    if (rechnung && aktion) sofortAusloesen(rechnung, aktion);
+  }
+  starten().catch(fehler => meldung(fehler.message));
+
+  // Hilfe-Symbole („i“): Antippen öffnet und schließt den Hinweis; Escape schließt alle.
+  const hilfenSchliessen = ausser => document.querySelectorAll('.tip.open').forEach(t => { if (t !== ausser) t.classList.remove('open'); });
+  document.addEventListener('click', ereignis => {
+    const hilfe = ereignis.target.closest('.tip');
+    hilfenSchliessen(hilfe);
+    if (!hilfe) return;
+    ereignis.preventDefault();
+    hilfe.classList.toggle('open');
+  });
+  document.addEventListener('keydown', ereignis => { if (ereignis.key === 'Escape') hilfenSchliessen(null); });
+})();
