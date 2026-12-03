@@ -1,5 +1,19 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.4
+
+- **Tablet im Wartezimmer:** neue Seite `/t/<Kennung>` für ein fest aufgestelltes Tablet (Ruhebild mit Uhrzeit und Praxisname). Die Praxis schickt einen Fragebogen
+  direkt dorthin; angezeigt werden nur die Anfangsbuchstaben, der Fragebogen öffnet sich erst nach dem richtigen Geburtsdatum (fünf Versuche, geprüft im Tablet gegen
+  einen Prüfwert – der Briefkasten kennt weiterhin weder Namen noch Geburtsdatum). Der Auftrag liegt hier nur verschlüsselt; den Schlüssel dazu trägt allein das
+  gekoppelte Tablet (hinter `#` im Koppel-Link, erreicht nie den Server), der Briefkasten kennt nur einen Prüfwert des Zugangs. Nach dem Absenden oder nach
+  drei Minuten ohne Eingabe kehrt das Tablet zum Ruhebild zurück.
+- **Anonyme Praxisbewertung:** neue Seite `/b` (vier Gesichter, eine Frage je Bildschirm, Freitext), erreichbar vom Tablet, per QR-Code oder Link. Fragen und Texte
+  kommen von der Praxis. Die Bewertung wird im Browser für die Praxis verschlüsselt; gespeichert wird dazu nur der Tag, keine Uhrzeit, keine Adresse; abgeholt
+  wird in zufälliger Reihenfolge. Schutz vor Unfug: Einmal-Ticket mit Rechenaufgabe, Mindestzeit, Obergrenzen je Anschluss und je Tablet.
+- Der Abgleich mit dem Praxisserver kennt dafür neue Felder (`tablets`, `tablet_auftrag`, `tablet_weg`, `umfrage`, `bewertung_quittung`); ältere Module arbeiten unverändert weiter.
+- **Nach dem Update des Moduls Fragebogen muss auch der Briefkasten auf dem Webspace aktualisiert werden**, sonst gibt es Tablet und Bewertung nicht.
+- Geprüft mit Tests und Chromium; nicht auf einem echten Webspace und nicht mit einem echten iPad.
+
 ## 0.1.0-beta.3
 
 - Nur Tests: Der Testserver sucht sich einen freien Port und wartet bis 15 s auf den Start (die Prüfung auf GitHub unter Ubuntu 26.04 scheiterte einmal beim Anlauf). Keine Änderung am Briefkasten selbst.

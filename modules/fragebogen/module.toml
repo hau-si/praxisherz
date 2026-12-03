@@ -5,7 +5,7 @@
 [module]
 id = "fragebogen"
 name = "Fragebogen"
-version = "0.1.0-beta.14"
+version = "0.1.0-beta.15"
 core_api = "3"
 description = "Fragebögen per QR-Code, SMS oder E-Mail an Patienten schicken; die Antworten kommen Ende-zu-Ende-verschlüsselt zurück und gehen als PDF in die T2med-Akte."
 
@@ -41,6 +41,10 @@ label = "Fragebogen: Fragebögen und Einladungen aus der Liste löschen"
 [[rights]]
 id = "vorlagen"
 label = "Fragebogen: Fragebögen anlegen und ändern"
+
+[[rights]]
+id = "bewertung"
+label = "Fragebogen: Auswertung der Praxisbewertung ansehen, Aushang drucken"
 
 # Startkontext für den zentralen Arbeitsplatz-Starter der Basis (Einrichtung → Arbeitsplätze): POST https://<server>/starter/fragebogen
 [[starters]]
