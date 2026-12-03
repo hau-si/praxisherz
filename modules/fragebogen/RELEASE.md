@@ -1,5 +1,11 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.18
+
+- **Zahlen der Praxisbewertung für das QM:** Beim Abgleich schreibt das Modul die Summen der Bewertung (Anzahl, Durchschnitt und Verteilung je Frage, für
+  30 Tage, 90 Tage, 12 Monate, alles und die letzten Quartale) in den Austauschordner `fragebogen_qm`. Das QM zeigt sie im neuen Reiter „Patientenbefragung“
+  (QM ab 0.1.0-beta.16). Einzelne Bewertungen und Anmerkungen verlassen das Modul nicht. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.17
 
 - **Scores für die Sprechstunde** (Wunsch des Nutzers, Wahl: Entwurf C mit dem Verlauf aus B): neue Seite „Scores“. Links der Patient (aus T2med über den

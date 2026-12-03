@@ -276,6 +276,22 @@ Austauschordner `fragebogen_homepage` (beide Module melden ihn mit `[[exchange]]
 etwas geändert hat. Homepage liest nur, prüft den Link (https, Seite `/b`, Abdruck mit „.h“) und gibt ihn an das WordPress-Plugin. Keine Bewertungen,
 keine Schlüssel, keine Patientendaten in diesem Ordner.
 
+## Zahlen der Praxisbewertung (Fragebogen → QM)
+
+Austauschordner `fragebogen_qm` (beide Module melden ihn mit `[[exchange]]` an). Fragebogen schreibt `befragung.json` bei jedem Abgleich, wenn sich etwas
+geändert hat (erst unter anderem Namen, dann umbenennen, 0660); das QM liest nur und prüft jeden Wert:
+
+```json
+{"format": 1, "an": true, "stand": "JJJJ-MM-TT", "fragen": [{"id": "gesamt", "text": "…"}],
+ "zeit": {"30": {"anzahl": 21, "schnitt": 3.4, "vor": 3.3, "texte": 3, "quellen": {"tablet": 12, "aushang": 5, "homepage": 2, "link": 2},
+                 "fragen": {"gesamt": {"n": 21, "schnitt": 3.6, "verteilung": [14, 5, 2, 0]}}}, "90": {}, "365": {}, "alle": {}},
+ "quartale": [{"q": "2026-4", "anzahl": 52, "schnitt": 3.4, "fragen": {"gesamt": {"n": 52, "schnitt": 3.6}}}]}
+```
+
+`fragen` = nur Fragen mit vier Gesichtern; `schnitt` 1–4 (4 = sehr zufrieden) oder `null`; `verteilung` = Anzahl für 4, 3, 2, 1; `vor` = Durchschnitt des
+gleich langen Zeitraums davor; `texte` = nur die Anzahl der Anmerkungen; höchstens die letzten 8 Quartale. **Nur Summen:** keine einzelnen Bewertungen,
+keine Anmerkungen, keine Schlüssel in diesem Ordner. Ziele und Maßnahmen liegen nur im QM.
+
 ## Dienstplan und Arbeitsplätze (Personal ↔ Aufgaben)
 
 Austauschordner `personal_tasks` (beide Module melden ihn mit `[[exchange]]` an). Dateien 0660, erst unter `<name>.neu` schreiben, dann umbenennen.

@@ -1,5 +1,19 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.16
+
+- **Neuer Reiter „Patientenbefragung“** (Wunsch des Nutzers; gewählt: Quartalsbericht mit Maßnahmen, dazu Ziele je Frage mit Ampel): zeigt das Ergebnis der
+  anonymen Praxisbewertung aus dem Modul Fragebogen – je Frage Durchschnitt, Balken mit Zielstrich und Ampel (Ziel erreicht, knapp darunter, unter Ziel),
+  darunter die Tabelle nach Quartalen. Zeitraum 30 Tage, 90 Tage, 12 Monate oder alles.
+- **Ziele** je Frage (1,0 bis 4,0). Die Ampel erscheint erst ab 5 Antworten. Liegt eine Frage in den letzten 90 Tagen unter dem Ziel, steht das in „Mein Überblick“.
+- **Maßnahmen:** was beschlossen wurde, wann, wer zuständig ist, wann die Wirkung geprüft wird, Stand (offen, erledigt) und Ergebnis. Eine fällige Prüfung
+  erscheint ebenfalls in „Mein Überblick“.
+- **„Als Nachweis drucken“:** Ergebnis, Ziele, Quartale und Maßnahmen auf einer Seite mit Unterschriftszeile.
+- Neues Recht „Patientenbefragung auswerten, Ziele und Maßnahmen pflegen“ (`befragung`); bitte unter Praxis → Benutzer und Gruppen vergeben.
+- Das QM liest nur Summen aus dem Austauschordner `fragebogen_qm` (braucht Fragebogen ab 0.1.0-beta.18). Einzelne Bewertungen und die Anmerkungen der
+  Patienten bleiben im Fragebogen; Fragen und Aushang werden weiter dort gepflegt. Datenbank Fassung 2.
+- Nur mit Tests und im Browser der lokalen Vorschau geprüft (auch 390 px), **nicht auf der VM**; der Austauschordner entsteht erst nach dem Update der Module.
+
 ## 0.1.0-beta.15
 
 - Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht (Hinweise, „Team heute“); Bilder neu erzeugt. Keine Änderung am Programm.

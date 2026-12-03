@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.144
+
+- Suche und „Neu in Praxisherz“ kennen den Reiter „Patientenbefragung“ im QM (QM 0.1.0-beta.16, Fragebogen 0.1.0-beta.18); Austauschordner `fragebogen_qm` in
+  `docs/MODUL-SCHNITTSTELLE.md` beschrieben; Vorschau und Bildschirmfoto `qm-befragung`. Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.143
 
 - Suche und „Neu in Praxisherz“ kennen die neue Seite „Scores“ des Moduls Fragebogen (Fragebogen 0.1.0-beta.17); Format der Score-Datei in

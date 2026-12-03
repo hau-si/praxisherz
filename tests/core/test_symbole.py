@@ -24,6 +24,7 @@ AUSNAHMEN = {
     'modules/kasse/seiten/start.php': 'Patientenkarte (Bauteil der Basis mit Herz bzw. Dokument)',
     'modules/signatur/src/Ansicht.php': 'Patientenkarte (Bauteil der Basis mit Herz bzw. Person)',
     'modules/fragebogen/src/BewertungAnsicht.php': 'Diagramme der Auswertung (Verlauf, Verteilung), kein Bediensymbol',
+    'modules/qm/src/BefragungAnsicht.php': 'Balken der Patientenbefragung mit Zielstrich (Diagramm), kein Bediensymbol',
     'modules/qm/src/Docx.php': 'Zuordnung von Word-Sonderzeichen beim Import',
 }
 
