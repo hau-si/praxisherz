@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.142
+
+- „Neu in Praxisherz“ nennt das Einlesen großer Listen im Telefonbuch (Telefon 0.1.0-beta.66: Fortschrittsbalken, Ziehen und Ablegen). Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.141
 
 - Suche und „Neu in Praxisherz“ kennen den Knopf „Praxis bewerten“ der Homepage (Homepage 0.1.0-beta.21, Fragebogen 0.1.0-beta.16); Austauschordner

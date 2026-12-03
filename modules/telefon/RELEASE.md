@@ -1,5 +1,22 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.66
+
+- **Telefonbuch: große Listen aus T2med einlesen** (Wunsch des Nutzers: 5 000 bis 80 000 Patienten, Fortschrittsbalken, Ziehen und Ablegen):
+  - Die Datei geht in Teilen von 2 MB an den Server (vorher eine Anfrage, höchstens 7,5 MB – 80 000 Patienten sind etwa 20 bis 40 MB); jetzt bis 64 MB.
+  - Der Server liest die Liste danach in kurzen Schritten in eine Zwischentabelle und rechnet den Vergleich; die Seite zeigt einen **Fortschrittsbalken**
+    („Wird hochgeladen … %“, „Liste wird gelesen … n Patienten“, „Vergleich mit dem Telefonbuch …“). Keine Anfrage läuft mehr in eine Zeitgrenze.
+  - **Ziehen und Ablegen:** Datei auf die Fläche ziehen oder „Datei auswählen“; das Einlesen beginnt sofort (den Knopf „Prüfen“ gibt es nicht mehr).
+    Fehler (Excel-Datei, fremde Liste, keine Verbindung) stehen rot an der Stelle; danach kann man gleich eine andere Datei wählen.
+  - Der Vergleich braucht wenig Speicher: Unveränderte Patienten zählt die Datenbank, nur neue und geänderte laufen stapelweise durch. Die hochgeladene Datei
+    wird gelöscht, sobald sie gelesen ist (nicht erst nach der Entscheidung); in der Zwischentabelle steht nur, was das Telefonbuch braucht.
+  - Knopf „Einlesen“ zeigt den Wartezustand.
+- **Behoben: „bei Klick auf Prüfen passiert nichts“.** Das Skript der Seite (`app.js`) wurde ohne Prüfsumme eingebunden; der Browser hielt nach dem Update eine Stunde
+  lang das alte Skript vor, in dem der Knopf noch nicht vorkam. Jetzt trägt die Adresse die Prüfsumme der Datei (wie `style.css`).
+- Geprüft mit einer erzeugten, erfundenen Liste im Spaltenformat der T2med-Patientensuche (34 Spalten): 5 000 und 80 000 Patienten (18 MB) im Test und in der lokalen
+  Vorschau mit Chromium (Dateiwahl und Ziehen; 80 000 Patienten in wenigen Sekunden gelesen, eingelesen in etwa einer Sekunde, zweites Einlesen mit 3 000 Änderungen).
+  Nicht auf der VM und nicht mit einer echten Liste geprüft; dort dauert es je nach Rechner länger.
+
 ## 0.1.0-beta.65
 
 - **Telefonbuch** (neue Seite, Wunsch des Nutzers; Entwurf: Liste links, Eintrag rechts): zwei Reiter.
