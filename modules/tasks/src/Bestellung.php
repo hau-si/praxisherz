@@ -132,6 +132,25 @@ final class Bestellung {
         return null;
     }
 
+    /** Bestellartikel mit diesem Strichcode der Packung („pzn:…“, „gtin:…“, „code:…“). */
+    public static function zumCode(string $schluessel): ?array {
+        if ($schluessel === '') return null;
+        foreach (self::artikel() as $a) if ((string)$a['code'] === $schluessel) return $a;
+        return null;
+    }
+
+    /**
+     * Gescannter Code → Bestellartikel: eigenes QR-Etikett (Adresse mit artikel=<id>) oder der hinterlegte Strichcode der Packung.
+     * @throws InvalidArgumentException mit verständlichem Text, wenn nichts passt
+     */
+    public static function zumScan(mixed $roh): array {
+        $s = Scan::lesen($roh);
+        if (!$s) throw new InvalidArgumentException('Der Code war nicht lesbar. Bitte noch einmal scannen.');
+        $a = $s['artikel'] > 0 ? self::einArtikel($s['artikel']) : self::zumCode($s['schluessel']);
+        if (!$a) throw new InvalidArgumentException($s['artikel'] > 0 ? 'Den Artikel zu diesem Etikett gibt es nicht mehr.' : 'Zu diesem Code (' . Scan::inWorten($s['schluessel']) . ') gibt es keinen Bestellartikel. Der Strichcode lässt sich beim Artikel hinterlegen.');
+        return $a;
+    }
+
     public static function artikelSpeichern(int $id, array $in): int {
         $name = Aufgaben::zeile($in['name'] ?? '', 'Name des Artikels', 100);
         $lief = (int)($in['lieferant'] ?? 0);
@@ -140,16 +159,19 @@ final class Bestellung {
         $gruppe = (int)($in['gruppe'] ?? 0);
         if ($gruppe !== 0 && !in_array($gruppe, array_map('intval', array_column(self::gruppen(), 'id')), true)) throw new InvalidArgumentException('Diese Gruppe gibt es nicht.');
         $ssb = in_array($in['ssb'] ?? '', ['1', 1, true, 'on'], true) ? 1 : 0;
+        $code = Scan::schluessel($in['code'] ?? '');
+        if ($code === null) throw new InvalidArgumentException('Strichcode der Packung: nicht lesbar. Bitte noch einmal scannen oder das Feld leeren.');
+        if ($code !== '' && ($anderer = self::zumCode($code)) && (int)$anderer['id'] !== $id) throw new InvalidArgumentException('Diesen Strichcode hat schon der Artikel „' . $anderer['name'] . '“.');
         $w = [$name, $lief, Aufgaben::zeile($in['artnr'] ?? '', 'Artikelnummer', 60, false), $einheit !== '' ? $einheit : 'Stück',
-            Aufgaben::zeile($in['mehrzahl'] ?? '', 'Mehrzahl der Einheit', 30, false), implode(', ', self::mengen($in['mengen'] ?? '')), Aufgaben::zeile($in['notiz'] ?? '', 'Notiz', 300, false), $gruppe, $ssb];
+            Aufgaben::zeile($in['mehrzahl'] ?? '', 'Mehrzahl der Einheit', 30, false), implode(', ', self::mengen($in['mengen'] ?? '')), Aufgaben::zeile($in['notiz'] ?? '', 'Notiz', 300, false), $gruppe, $ssb, $code];
         $p = Speicher::pdo();
         if ($id > 0) {
             if (!self::einArtikel($id)) throw new InvalidArgumentException('Diesen Artikel gibt es nicht.');
-            $p->prepare('UPDATE artikel SET name = ?, lieferant = ?, artnr = ?, einheit = ?, mehrzahl = ?, mengen = ?, notiz = ?, gruppe = ?, ssb = ? WHERE id = ?')->execute([...$w, $id]);
+            $p->prepare('UPDATE artikel SET name = ?, lieferant = ?, artnr = ?, einheit = ?, mehrzahl = ?, mengen = ?, notiz = ?, gruppe = ?, ssb = ?, code = ? WHERE id = ?')->execute([...$w, $id]);
             return $id;
         }
         if ((int)$p->query('SELECT COUNT(*) FROM artikel WHERE aktiv = 1')->fetchColumn() >= self::MAX_ARTIKEL) throw new InvalidArgumentException('Es sind schon ' . self::MAX_ARTIKEL . ' Artikel angelegt.');
-        $p->prepare('INSERT INTO artikel (name, lieferant, artnr, einheit, mehrzahl, mengen, notiz, gruppe, ssb) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute($w);
+        $p->prepare('INSERT INTO artikel (name, lieferant, artnr, einheit, mehrzahl, mengen, notiz, gruppe, ssb, code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute($w);
         return (int)$p->lastInsertId();
     }
 

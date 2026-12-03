@@ -1,9 +1,13 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.129
+## 0.22.0-beta.130
 
 - **Suche und Neuigkeiten:** Seiten „Dienstplan“ und „Diensttausch“ des Moduls Personal (Personal 0.1.0-beta.5) in der Suche der Seitenleiste; Einträge unter „Neu in Praxisherz“
   (Dienstplan, Freigabe von Zeitkorrekturen). Sonst unverändert. Nicht auf der VM geprüft.
+
+## 0.22.0-beta.129
+
+- **Neuigkeiten:** Einträge zum Scannen von Packungen und zur Suche in langen Auswahlfeldern im Modul Aufgaben (Aufgaben 0.1.0-beta.22).
 
 ## 0.22.0-beta.128
 

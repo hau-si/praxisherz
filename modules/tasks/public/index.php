@@ -255,6 +255,19 @@ try {
                         tk_weiter($art === 'melden' ? $base . '/bestellung?artikel=' . $aid : $hier, '', $e->getMessage());
                     }
                     tk_weiter($hier . (str_contains($hier, 'artikel=') || str_contains($hier, 'ansicht=') ? '' : '#k' . $aid), $menge > 0 ? 'gemeldet' : 'weg');
+                case 'scan-melden':
+                    // Scanner bei „Leer melden“: eigenes Etikett oder Strichcode der Packung → Standardmenge auf die Bestellliste.
+                    try {
+                        $a = Bestellung::zumScan($_POST['code'] ?? '');
+                    } catch (InvalidArgumentException $e) {
+                        tk_weiter($base . '/bestellung?gescannt=0', '', $e->getMessage());
+                    }
+                    try {
+                        Bestellung::melden((int)$a['id'], 'melden', null, $wer);
+                    } catch (InvalidArgumentException $e) {
+                        tk_weiter($base . '/bestellung?artikel=' . (int)$a['id'], '', $e->getMessage());
+                    }
+                    tk_weiter($base . '/bestellung?gescannt=' . (int)$a['id'], 'gemeldet');
                 case 'bestellt':
                     $darf($r['bestellen']);
                     Bestellung::bestellt((int)($_POST['lieferant'] ?? 0), $wer);
@@ -302,7 +315,7 @@ try {
                     } catch (InvalidArgumentException $e) {
                         tk_weiter($base . '/vorrat?ort=' . (int)($_POST['ort'] ?? 0) . ($id > 0 ? '&e=' . $id : '&neu=1'), '', $e->getMessage());
                     }
-                    tk_weiter($base . '/vorrat?ort=' . (int)($_POST['ort'] ?? 0) . '#v' . $neu, 'vorrat');
+                    tk_weiter($base . '/vorrat?ort=' . (int)($_POST['ort'] ?? 0) . (($_POST['gescannt'] ?? '') === '1' ? '&gescannt=1' : '#v' . $neu), 'vorrat');
                 case 'vorrat-ersetzt':
                     $darf($r['vorrat']);
                     $pos = Vorrat::position($id);
@@ -311,7 +324,7 @@ try {
                     } catch (InvalidArgumentException $e) {
                         tk_weiter($base . '/vorrat?ort=' . (int)($pos['ort'] ?? 0) . '&ersetzt=' . $id, '', $e->getMessage());
                     }
-                    tk_weiter($base . '/vorrat?ort=' . (int)($pos['ort'] ?? 0) . '#v' . $id, 'vorrat-ersetzt');
+                    tk_weiter($base . '/vorrat?ort=' . (int)($pos['ort'] ?? 0) . (($_POST['gescannt'] ?? '') === '1' ? '&gescannt=1' : '#v' . $id), 'vorrat-ersetzt');
                 case 'vorrat-loeschen':
                     $darf($r['vorrat']);
                     $pos = Vorrat::position($id);
