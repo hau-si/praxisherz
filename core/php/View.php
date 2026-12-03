@@ -109,7 +109,7 @@ final class View {
                 ['Patienten aus T2med (Telefonverzeichnis)', 'einstellungen?b=verzeichnis', 'anrufername verzeichnis laden'], ['Wartemusik', 'sprachmenue?b=wartemusik', 'musik warteschleife melodie mp3'], ['Mein Telefon', 'anrufe', 'eigenes telefon platz wählen hot desking'],
                 ['Antworttexte', 'antworttexte', 'sms antwort vorlage platzhalter akteneintrag kürzel']],
             'vorgaenge' => ['Telefon-Anliegen', '?suche=%s']],
-        'qm' => ['seiten' => [['Handbuch', 'handbuch', 'dokument ordner qep'], ['Neues Dokument', 'neu', 'anlegen'], ['Import', 'import', 'word docx']],
+        'qm' => ['seiten' => [['Handbuch', 'handbuch', 'dokument ordner qep'], ['Patientenbefragung', 'befragung', 'bewertung zufriedenheit feedback umfrage ziele ampel maßnahmen nachweis quartal patientenumfrage'], ['Neues Dokument', 'neu', 'anlegen'], ['Import', 'import', 'word docx']],
             'vorgaenge' => ['QM-Handbuch (Volltext)', 'handbuch?text=1&q=%s']],
         'homepage' => ['seiten' => [['Öffnungszeiten-Karte', 'oeffnungszeiten', 'karte'], ['Einrichtung', 'einrichtung', 'wordpress plugin schlüssel adresse übertragung'], ['Online-Anfrage (Rezept, Überweisung)', 'einrichtung#anfrage', 'anfrage formular rezept überweisung spamschutz'], ['Praxis bewerten (Knopf auf der Homepage)', 'einrichtung#bewertung', 'bewertung zufriedenheit feedback bewertungsbogen umfrage knopf kurzcode']]],
         'terminzettel' => ['seiten' => [['Kopf, Logo und Absage-Hinweis', '#kopf', 'logo kopfzeile praxisname qr absage text'], ['Drucker', '#drucker', 'bondrucker vtermine papier']]],

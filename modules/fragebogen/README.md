@@ -22,6 +22,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Anonyme Praxisbewertung:** vier Gesichter, eine Frage je Bildschirm, Freitext; am Tablet, per Link oder über den QR-Code eines Aushangs (A4-PDF zum Drucken).
   Seite „Bewertung“ mit Durchschnitt, Verlauf, Verteilung je Frage und Anmerkungen; die Fragen sind frei änderbar. Mit dem Modul Homepage auch als Knopf
   auf der Internetseite; die Auswertung zählt Tablet, Aushang, Homepage und Link getrennt.
+  Mit dem Modul QM erscheinen die Summen dort unter „Patientenbefragung“ (Quartale, Ziele, Maßnahmen, Nachweis).
 - **Scores:** Seite für die Sprechstunde: Patient aus T2med (Knopf „Scores“) oder von Hand, Score suchen (Name, Stichwort, Fachgebiet, eigene Favoriten),
   ausfüllen – das Ergebnis rechnet mit. Größe, Gewicht und andere gemeinsame Angaben gibt man je Patient nur einmal ein. Verlauf je Patient, Ablage als ein
   Akteneintrag in T2med oder Text kopieren. **Das Modul liefert keine Scores mit:** Unter Vorlagen → Scores legt man sie im Editor an (Felder, Punkte, Formeln,
