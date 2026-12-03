@@ -12,6 +12,7 @@ shots = [
   ('starter', B+'starter.html', 1200, 1000), ('verbindungen', B+'verbindungen.html', 1200, 1250), ('updates', B+'updates.html', 1200, 700),
   ('benutzer', B+'benutzer.html', 1200, 760), ('gruppen', B+'gruppen.html', 1200, 1250), ('konto', B+'konto.html', 1200, 1200),
   ('zeiten', B+'zeiten.html', 1280, 1250), ('feiertage', B+'feiertage.html', 1280, 900), ('bereitschaftsdienst', B+'bereitschaftsdienst.html', 1280, 900),
+  ('aushang', B+'aushang.html', 1280, 1100), ('karten', B+'karten.html', 1280, 1100),
   ('kasse-start', K+'/kasse/', 1280, 860), ('kasse-vorgaenge', K+'/kasse/vorgaenge', 1280, 760), ('kasse-einstellungen', K+'/kasse/einstellungen', 1280, 1100),
   ('kasse-ablage', K+'/kasse/einstellungen#praxis', 1100, 900),
   ('kasse-igel', K+'/kasse/', 1280, 1000), ('kasse-goae', K+'/kasse/', 1280, 1000), ('weg-der-rechnung', None, 1200, 790), ('architektur', None, 1600, 900),
@@ -58,7 +59,8 @@ def wege_html():
 # Schaubild „Basis und Module“ (README oben): Module, Basis, Arbeitsplätze, Updates und Lizenz. Farben wie core.css.
 MODULE = [('Kasse', 'Karte, bar, Überweisung, Rechnungen aus T2med, IGeL/GOÄ'), ('Terminzettel', 'Termine aus T2med auf dem Bondrucker'),
           ('Signatur', 'Unterschriften am Pad, PDF in die Akte'), ('Qualitätsmanagement', 'QM-Handbuch, vidieren, Lesebestätigung'),
-          ('Aufgaben', 'Abhaklisten, Team-Tafel, Gerätebuch'), ('Telefon', 'Telefonanlage, Sprachmenü, Anliegen als Text'),
+          ('Aufgaben', 'Abhaklisten, Team-Tafel, Gerätebuch, Bestellung, Vorrat'), ('Personal', 'Akte, Gehalt, Zeiterfassung, Urlaub, Dienstplan'),
+          ('Fragebogen', 'Fragebögen aufs Handy der Patienten, Antworten in die Akte'), ('Telefon', 'Telefonanlage, Sprachmenü, Anliegen als Text'),
           ('Fax', 'Faxdrucker, Telefonbuch, Faxeingang'), ('Homepage', 'Mitteilungen und Öffnungszeiten auf die Homepage')]
 BASIS = ['Eine Anmeldung, Passkeys, OTP für Admins', 'Benutzer, Gruppen, Rechte je Modul', 'Firewall und Netzwerk', 'Verbindungen: T2med, E-Mail, SMS, NAS',
          'Öffnungszeiten, Feiertage, Bereitschaftsdienst', 'Drucker und virtuelle Drucker', 'Verschlüsselte Sicherung auf dem NAS', 'Updates je Teil, stabil oder beta']

@@ -3,7 +3,11 @@
 Patientinnen und Patienten füllen Fragebögen (Aufnahmebogen, Datenschutzerklärung mit Unterschrift, Vorsorge, Skalen mit Punkten) zu Hause am Handy aus.
 Die Antworten werden auf dem Handy verschlüsselt und kommen als PDF in die T2med-Akte.
 
-Version 0.1.0-beta.2 (Zweig `beta`). Teil von [Praxisherz](../../README.md).
+Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). Teil von [Praxisherz](../../README.md).
+
+![fragebogen-start](../../docs/screenshots/fragebogen-start.png)
+
+![fragebogen-editor](../../docs/screenshots/fragebogen-editor.png)
 
 ## Was es kann
 
@@ -14,6 +18,7 @@ Version 0.1.0-beta.2 (Zweig `beta`). Teil von [Praxisherz](../../README.md).
 - **Ansehen und ablegen:** Antworten mit Punktzahl; ausgefüllte Bögen gehen automatisch als PDF mit Akteneintrag in T2med, sobald der Patient dort mit „Fragebogen“ geöffnet ist (abschaltbar; sonst „In T2med ablegen“). Andere Telefonnummer oder E-Mail: das Praxisteam entscheidet, ob T2med sie übernimmt oder nur ein Akteneintrag entsteht.
 - **Vorlagen:** eigene Fragebögen aus Bausteinen, Export und Import als Datei; Fragen nur für bestimmte Patienten (Geschlecht, Alter), Folgefragen, Rechenfelder (z. B. CAT-Wert, BMI).
 - **Sprachen:** Sprachfassungen mit DeepL erzeugen und verbessern; der Patient wählt seine Sprache. Freitexte lassen sich auf dem Praxisserver ins Deutsche übersetzen.
+- **Einstellungen** im einheitlichen Aufbau: links die Bereiche mit Zustandspunkt, rechts immer nur ein Bereich. Patienten aus T2med tragen überall dieselbe Marke (rotes Herz und „T2med“).
 - **Akte:** beim Ablegen zusätzlich ein Akteneintrag mit Kurztexten; geänderte Telefonnummer oder E-Mail-Adresse auf Wunsch in T2med übernehmen.
 
 ## Sicherheit
@@ -36,7 +41,7 @@ Version 0.1.0-beta.2 (Zweig `beta`). Teil von [Praxisherz](../../README.md).
 1. Briefkasten auf der Subdomain einrichten (Anleitung in [`briefkasten/README.md`](../../briefkasten/README.md)).
 2. Unter Einrichtung → Module „Fragebogen“ installieren.
 3. Fragebogen → Einstellungen: Adresse und Verbindungsschlüssel des Briefkastens eintragen, zweiten Schutz und Zeiten wählen.
-4. In T2med die Funktionsleiste um „Fragebogen“ ergänzen (Einrichtung → T2med → Funktionsleiste).
+4. In T2med die Funktionsleiste um „Fragebogen“ ergänzen (Adresse unter Einrichtung → T2med → Drittanbieter-Anbindung, Knopf unter … → Funktionsleiste).
 5. Unter Vorlagen die Muster prüfen und anpassen (z. B. Name der Praxis in der Datenschutzerklärung).
 
 ## Rechte
@@ -49,4 +54,4 @@ Version 0.1.0-beta.2 (Zweig `beta`). Teil von [Praxisherz](../../README.md).
 
 ## Stand
 
-Erste Vorabversion. Mit Tests und im Browser geprüft; nicht mit echtem T2med, echtem Webspace oder echtem SMS-Versand.
+Vorabversion im Zweig `beta`. Mit Tests und im Browser geprüft; nicht mit echtem T2med, echtem Webspace, echtem SMS-Versand, Bondrucker oder Pad. Alle Bilder zeigen erfundene Beispieldaten.

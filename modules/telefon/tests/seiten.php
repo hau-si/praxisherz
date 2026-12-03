@@ -285,6 +285,7 @@ $o = aufruf($dir, '/telefon/antworttexte', 'vorgaenge', 'benutzer', ['aktion' =>
 check(str_contains($o, 'Antworttexte gespeichert.') && str_contains((string)file_get_contents("$dir/daten/antworttexte.json"), 'fertig'), 'Antworttexte speichern: ' . substr($o, -300));
 $o = aufruf($dir, '/telefon/einstellungen?b=verzeichnis', '', 'admin');
 check(str_contains($o, 'Patienten aus T2med (Telefonverzeichnis)') && str_contains($o, 'praxisherz-telefonverzeichnis://'), 'Einstellungen Telefonverzeichnis');
+check(str_contains($o, 'vorübergehend ausgesetzt'), 'Hinweis: Laden ausgesetzt, solange mit T2med nicht geklärt');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'verzeichnis-speichern', 'kienzle-csrf' => str_repeat('a', 32), 'ortsvorwahl' => '030', 'anrufername' => '1']);
 check(str_contains($o, 'Gespeichert') && str_contains((string)file_get_contents("$dir/daten/t2med/einstellungen.json"), '"030"'), 'Ortsvorwahl speichern');
 check(str_contains(aufruf($dir, '/telefon/einstellungen', 'patienten', 'benutzer', ['aktion' => 'verzeichnis-loeschen', 'kienzle-csrf' => str_repeat('a', 32)]), '#CODE=403') && str_contains(aufruf($dir, '/telefon/einstellungen', 'nebenstellen', 'benutzer', ['aktion' => 'verzeichnis-loeschen', 'kienzle-csrf' => str_repeat('a', 32)]), 'nur Admins'), 'Verzeichnis löschen nur Admin');

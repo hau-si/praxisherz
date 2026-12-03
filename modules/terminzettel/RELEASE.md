@@ -1,6 +1,6 @@
 # Terminzettel – Release-Notizen
 
-## 1.3.0-beta.36
+## 1.3.0-beta.37
 
 - **Eigener Code statt Übernahme:** Der Code aus t2med-terminzettel 1.3.1 von Dr. Thomas Kienzle (dort ohne Lizenz veröffentlicht) ist vollständig neu geschrieben:
   `lib/terminzettel.py` neu gegliedert, `lib/kalender_qr.py` statt `calendar_qr.py`, `lib/bonbild.py` statt `escpos.py`, `lib/config.toml` neu gefasst, Tests neu
@@ -9,6 +9,10 @@
   Gleiche Zeilen mit dem Original: vorher bis 100 % je Datei, jetzt höchstens 6 % (allgemeine Zeilen).
 - **Lizenzdatei im Modul:** `LICENSE` (Nutzungslizenz von Praxisherz) liegt jetzt auch im Modularchiv.
 - Mit Tests geprüft (auch echte Texterkennung); **nicht auf der VM, nicht mit echtem Bondrucker.**
+
+## 1.3.0-beta.36
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht (Hinweis bei Druckfehler); Bild neu erzeugt. Keine Änderung am Programm.
 
 ## 1.3.0-beta.35
 
