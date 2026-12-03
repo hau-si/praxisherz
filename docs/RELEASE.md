@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.134
+
+- **Einrichtung → T2med:** eigener Reiter „Drittanbieter-Anbindung“ vor „Funktionsleiste“ mit der Anleitung „Drittanbieter-Zugriffe verwalten“ und allen Aufrufadressen (FHIR-Platzhalter). Der Reiter „Funktionsleiste“ beschreibt nur noch den Knopf. Verweise (Arbeitsplätze, Suche) zeigen auf den neuen Reiter. Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.0-beta.133
 
 - **Dokumentation:** `docs/PLAN-EIGENER-CODE.md` – was die MIT-Lizenz für den von Thomas Kienzle übernommenen Code erlaubt (Verkauf ohne Vertrag,

@@ -36,7 +36,7 @@ Version 0.1.0-beta.2 (Zweig `beta`). Teil von [Praxisherz](../../README.md).
 1. Briefkasten auf der Subdomain einrichten (Anleitung in [`briefkasten/README.md`](../../briefkasten/README.md)).
 2. Unter Einrichtung → Module „Fragebogen“ installieren.
 3. Fragebogen → Einstellungen: Adresse und Verbindungsschlüssel des Briefkastens eintragen, zweiten Schutz und Zeiten wählen.
-4. In T2med die Funktionsleiste um „Fragebogen“ ergänzen (Einrichtung → T2med → Funktionsleiste).
+4. In T2med die Funktionsleiste um „Fragebogen“ ergänzen (Adresse unter Einrichtung → T2med → Drittanbieter-Anbindung, Knopf unter … → Funktionsleiste).
 5. Unter Vorlagen die Muster prüfen und anpassen (z. B. Name der Praxis in der Datenschutzerklärung).
 
 ## Rechte
