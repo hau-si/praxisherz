@@ -1123,6 +1123,9 @@ final class Ansicht {
         $i = '<p class="muted">Namen der Anrufer am Telefon und in „Anrufe“, Patientensuche oben auf jeder Seite, „Akte öffnen“ in T2med am eigenen PC (Praxisherz-Agent). '
             . 'Das Verzeichnis enthält Name, Geburtsdatum, Telefonnummern und Patientennummer und bleibt auf diesem Server.</p>';
         if (!$t2med['eingerichtet']) $i .= '<p class="fehler">Zuerst in der Basis die Verbindung zu T2med einrichten: <a href="/verwaltung/t2med">Einrichtung → T2med</a>.</p>';
+        if (Verzeichnis::$ausgesetzt) $i .= '<p class="fehler">Das Laden ist vorübergehend ausgesetzt: T2med erlaubt laut Funktionsübersicht bei Patient nur die Suche über '
+            . 'Kontext-Identifier, Name+Geburtsdatum oder das Lesen per ID – kein Auflisten aller Patienten. Das muss erst mit T2med geklärt werden, bevor hier weiter geladen wird. '
+            . 'Bereits vorhandene Namen und die Suche funktionieren bis dahin unverändert weiter.</p>';
         $i .= '<h3>Laden und aktualisieren</h3><ol class="tf-schritte"><li>In T2med unter Drittanbieter einen Eintrag (Programm/URL) anlegen. Alle Aufrufadressen stehen gesammelt unter <a href="/verwaltung/t2med?reiter=drittanbieter">Einrichtung → T2med → Drittanbieter-Anbindung</a>.'
             . '<details class="how"><summary>Adresse für diesen Eintrag</summary><code>praxisherz-telefonverzeichnis://?kontextId=${kontextId}&amp;fhirBasisUrl=${fhirBasisUrl}&amp;oAuthToken=${oAuthToken}</code></details></li>'
             . '<li>Der Arbeitsplatz braucht den Praxisherz-Agent (<a href="/hilfe/arbeitsplatz">Einrichtung → Arbeitsplätze</a>).</li>'

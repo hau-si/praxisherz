@@ -1,5 +1,11 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.62
+
+- **Laden des Telefonverzeichnisses aus T2med vorübergehend ausgesetzt.** Die Funktionsübersicht der T2med-FHIR-Schnittstelle (https://fhir.t2med.de/funktionsumfang/) erlaubt bei Patienten nur die Suche über Kontext-Identifier, die Suche nach Name und Geburtsdatum und das Lesen per ID; alles andere gilt als nicht unterstützt. Das Verzeichnis holte dagegen alle Patienten über `GET …/Patient` ohne Parameter. Bis mit T2med geklärt ist, ob und wie ein solcher Abgleich freigegeben wird, stößt das Modul keinen neuen Ladevorgang mehr an (Risiko sonst: Sperre des API-Schlüssels oder des Drittanbieter-Zugriffs).
+- Bereits geladene Namen, die Anrufererkennung daraus und die Suche funktionieren unverändert weiter. Die Einstellungen zeigen einen Hinweis; der Aufruf aus T2med meldet die Aussetzung, statt zu laden.
+- Schalter im Code: `Verzeichnis::$ausgesetzt`. Geprüft mit Tests (`tests/t2med.php`, `tests/seiten.php`). **Nicht mit echtem T2med geprüft.**
+
 ## 0.1.0-beta.61
 
 - Verweise auf die Aufrufadressen zeigen auf den neuen Reiter Einrichtung → T2med → Drittanbieter-Anbindung (Basis 0.22.0-beta.135).
