@@ -1,5 +1,16 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.25
+
+- **Warteliste beim Scannen („Leer melden“):** Jeder Scan wird erfasst und in einer Liste über den Kacheln gezeigt (Uhrzeit, Artikel, Ergebnis); die Scans werden der Reihe nach
+  gemeldet, die Seite lädt dabei nicht neu, und das Suchfeld ist sofort für den nächsten Scan bereit. Auch wenn der Cursor gerade nicht im Suchfeld steht, nimmt die Seite Scans an.
+- **Doppelt gescannt:** Steht ein Artikel schon auf der Bestellliste, erscheint je Scan die Frage „Mehr bestellen?“ (Knopf „+ Standardmenge“ oder „Nein“); wurde er in den
+  letzten 14 Tagen bestellt, „Trotzdem nachbestellen?“. Offene Fragen stehen oben; weitere Scans laufen währenddessen weiter. Die Liste bleibt beim Neuladen im Tab erhalten,
+  „Liste leeren“ nimmt Erledigtes heraus (Meldungen bleiben auf der Bestellliste). Neuer Aufruf `POST /tasks/bestellung/scan` (JSON, Sitzungsmarke im Kopf).
+- **QR-Etiketten mit großer Schrift:** Neuer Knopf „Große Schrift (A4, 105 × 48 mm)“ für Etikettenbögen A4 mit 12 Etiketten zu 105 × 48 mm (2 Spalten, 6 Reihen, ohne Seitenrand,
+  z. B. Avery Zweckform 3424). Der Artikelname steht groß (bis drei Zeilen), QR-Code 26 mm. Hinweise zum Drucken hinter dem „?“.
+- **Nicht geprüft:** mit echtem Handscanner und auf einem echten Etikettenbogen (nur Chromium, PDF-Ausgabe A4 geprüft); nicht auf der VM.
+
 ## 0.1.0-beta.24
 
 - Beschreibung des Moduls (`README.md`): statt einer veralteten Versionsnummer steht dort der Verweis auf die Release-Notizen; Bilder neu erzeugt. Keine Änderung am Programm.

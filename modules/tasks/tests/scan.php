@@ -97,4 +97,18 @@ check((int)Bestellung::zumScan('4012345000016')['id'] === $b && (int)Bestellung:
 check((int)Bestellung::zumScan('010401234500001617261231' . '10M77')['id'] === $b, 'Packungscode mit Ablauf findet den Artikel');
 check(fehler(fn() => Bestellung::zumScan('-09876544'), 'keinen Bestellartikel') && fehler(fn() => Bestellung::zumScan('https://praxis.example.org/tasks/bestellung?artikel=999'), 'nicht mehr') && fehler(fn() => Bestellung::zumScan('x'), 'nicht lesbar'), 'Scan ohne Treffer');
 
+// Warteliste bei „Leer melden“: erster Scan meldet, jeder weitere fragt nach (nie doppelt ohne Antwort), „Ja“ = Standardmenge dazu
+$s1 = Bestellung::scanMelden('4012345000016', $anna);
+$s2 = Bestellung::scanMelden('4012345000016', $anna);
+check($s1['stand'] === 'gemeldet' && $s1['artikel'] === $b && str_starts_with($s1['text'], 'Auf die Bestellliste:'), 'Warteliste: erster Scan meldet: ' . json_encode($s1));
+check($s2['stand'] === 'doppelt' && $s2['frage'] === 'Mehr bestellen?' && str_contains($s2['text'], 'Steht schon auf der Bestellliste') && str_starts_with($s2['knopf'], '+ '), 'Warteliste: zweiter Scan fragt: ' . json_encode($s2));
+$vorher = (int)Bestellung::einArtikel($b)['offen_menge'];
+check(Bestellung::nachbestellen($b, $anna)['stand'] === 'gemeldet' && (int)Bestellung::einArtikel($b)['offen_menge'] === 2 * $vorher, 'Warteliste: „Ja“ legt die Standardmenge dazu');
+check(Bestellung::scanMelden('-09876544', $anna)['stand'] === 'fehler' && Bestellung::scanMelden('x', $anna)['stand'] === 'fehler', 'Warteliste: Unbekanntes als Fehler');
+Bestellung::bestellt((int)Bestellung::einArtikel($b)['lieferant'], $anna);
+$s3 = Bestellung::scanMelden('4012345000016', $anna);
+check($s3['stand'] === 'unterwegs' && $s3['frage'] === 'Trotzdem nachbestellen?' && Bestellung::einArtikel($b)['offen_id'] === null, 'Warteliste: kürzlich bestellt fragt nach');
+check(Bestellung::nachbestellen($b, $anna)['stand'] === 'gemeldet' && Bestellung::einArtikel($b)['offen_id'] !== null, 'Warteliste: trotzdem nachbestellt');
+check(fehler(fn() => Bestellung::nachbestellen(999, $anna), 'nicht mehr'), 'Warteliste: unbekannter Artikel');
+
 echo "tasks scan: in Ordnung\n";

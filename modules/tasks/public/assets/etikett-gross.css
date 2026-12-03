@@ -1,0 +1,16 @@
+/* QR-Etiketten mit großem Artikelnamen auf einem Etikettenbogen A4: 2 Spalten × 6 Reihen zu 105 × 48 mm, ohne Rand links und rechts,
+   oben und unten je 4,5 mm (297 − 6 × 48 = 9 mm). Gilt nach druck.css und ersetzt dessen Seitenränder. */
+@page { size: A4; margin: 4.5mm 0; }
+body.tk-druck.gross .tk-etiketten { display: grid; grid-template-columns: 105mm 105mm; grid-auto-rows: 48mm; gap: 0; width: 210mm; }
+body.tk-druck.gross .tk-etiketten .tk-etikett { width: 105mm; height: 48mm; margin: 0; padding: 4mm 5mm; gap: 4mm; border: 1px dashed #c3d0cc; border-radius: 0;
+  display: flex; align-items: center; overflow: hidden; box-sizing: border-box; page-break-inside: avoid; break-inside: avoid; }
+body.tk-druck.gross .tk-etiketten .tk-etikett .tk-qr { width: 26mm; height: 26mm; flex: none; }
+body.tk-druck.gross .tk-etikett > div { min-width: 0; overflow: hidden; overflow-wrap: anywhere; hyphens: auto; }
+body.tk-druck.gross .tk-etikett strong { font-size: 19pt; line-height: 1.1; font-weight: 800; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 1.5mm; }
+body.tk-druck.gross .tk-etikett small { font-size: 8.5pt; }
+@media print {
+  body.tk-druck.gross { margin: 0; padding: 0; max-width: none; }
+  body.tk-druck.gross .tk-etiketten .tk-etikett { border: 0; }
+  /* nach 12 Etiketten eine neue Seite */
+  body.tk-druck.gross .tk-etiketten .tk-etikett:nth-child(12n) { page-break-after: always; break-after: page; }
+}

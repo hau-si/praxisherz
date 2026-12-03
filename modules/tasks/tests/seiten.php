@@ -310,6 +310,9 @@ $o = aufruf($dir, '/tasks/bestellung/druck?lieferant=1', 'ben', 'abhaken,bestell
 check(str_contains($o, '<h1>Bestellung bei Medizinbedarf &lt;Beispiel&gt;</h1>') && str_contains($o, '<td class="menge">2 Kartons</td><td>Handschuhe Nitril M</td><td class="nr">4711</td>') && str_contains($o, 'Praxis Dr. med. Erika Beispiel'), 'Druckseite');
 $o = aufruf($dir, '/tasks/bestellung/etiketten?format=rolle', 'ben', 'abhaken,bestellen');
 check(substr_count($o, 'class="tk-etikett"') === 2 && str_contains($o, '/tasks/etikett.css?g=50x25') && str_contains($o, 'Scannen = 2 Kartons bestellen') && str_contains($o, '<svg'), 'Etiketten für den Etikettendrucker (Browser)');
+$o = aufruf($dir, '/tasks/bestellung/etiketten?format=gross', 'ben', 'abhaken,bestellen');
+check(substr_count($o, 'class="tk-etikett"') === 2 && str_contains($o, 'body class="tk-druck tk-etikettseite gross"') && str_contains($o, '/assets/etikett-gross.css') && str_contains($o, '105 × 48 mm'), 'Etiketten mit großer Schrift (A4-Bogen 105 × 48 mm)');
+check(str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen'), 'format=gross') , 'Knopf „Große Schrift“');
 // Etikettendrucker der Basis: Größe aus Praxis → Drucker, Direktdruck als Knopf
 $drucker = ['HTTP_X_UNUSED' => '', 'KIENZLE_DRUCKER' => rawurlencode(json_encode(['bon' => '', 'buero' => '', 'etikett' => 'Etiketten', 'etikettformat' => ['groesse' => '50x25', 'dpi' => 203]]))];
 $css = aufruf($dir, '/tasks/etikett.css', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $drucker);
@@ -416,6 +419,15 @@ $o = aufruf($dir, '/tasks/bestellung?gescannt=' . $aid, 'anna', 'abhaken');
 check(str_contains($o, 'Gescannt: „') && str_contains($o, 'auf der Bestellliste.</p>') && str_contains($o, 'autofocus'), 'Rückmeldung nach dem Scannen');
 $o = aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'scan-melden', 'code' => 'https://praxis.example.org/tasks/bestellung?artikel=' . $aid]));
 check(str_contains($o, 'bestellung?artikel=' . $aid) && str_contains($o, 'fehler='), 'zweimal gescannt: Seite des Artikels statt doppelt');
+// Warteliste per Skript: JSON an /bestellung/scan, zweiter Scan fragt, „Ja“ legt nach; nur mit Sitzungsmarke
+check(str_contains(aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken'), 'data-scan-warte="/tasks/bestellung/scan"'), 'Leer melden: Warteliste vorhanden');
+$scan = static fn(array $d, array $kopf = []) => aufruf($dir, '/tasks/bestellung/scan', 'anna', 'abhaken', 'mitarbeiter', null, $kopf + ['HTTP_X_KIENZLE_CSRF' => str_repeat('b', 64)], json_encode($d));
+check(str_contains($scan(['code' => 'x'], ['HTTP_X_KIENZLE_CSRF' => 'falsch']), '#CODE=403') && str_contains(aufruf($dir, '/tasks/bestellung/scan', 'anna', 'abhaken'), '#CODE=405'), 'Warteliste: nur POST mit Sitzungsmarke');
+$j = json_decode(explode("\n#CODE", $scan(['code' => 'https://praxis.example.org/tasks/bestellung?artikel=' . $aid]))[0], true);
+check(($j['stand'] ?? '') === 'doppelt' && ($j['frage'] ?? '') === 'Mehr bestellen?', 'Warteliste: schon auf der Liste → Frage: ' . json_encode($j));
+$j = json_decode(explode("\n#CODE", $scan(['artikel' => $aid, 'ja' => true]))[0], true);
+check(($j['stand'] ?? '') === 'gemeldet' && (int)db($dir)->query('SELECT menge FROM bestellungen WHERE bestellt = 0 AND artikel = ' . $aid)->fetchColumn() === 4, 'Warteliste: „Ja“ = Standardmenge dazu: ' . json_encode($j));
+check((json_decode(explode("\n#CODE", $scan(['code' => '-09876544']))[0], true)['stand'] ?? '') === 'fehler', 'Warteliste: unbekannter Code');
 $o = aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'scan-melden', 'code' => '-09876544']));
 check(str_contains($o, 'gescannt=0') && str_contains(urldecode($o), 'keinen Bestellartikel'), 'unbekannter Code gemeldet');
 db($dir)->exec('UPDATE artikel SET code = \'gtin:04012345000016\' WHERE id = ' . $aid);

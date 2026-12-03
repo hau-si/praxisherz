@@ -129,6 +129,21 @@ try {
         exit;
     }
 
+    if ($rel === '/bestellung/scan') {
+        // Warteliste der Scans bei „Leer melden“ (tasks.js): je Scan eine Anfrage, der Browser nimmt währenddessen weitere Scans an.
+        // Körper JSON: {code} = Scan melden (nie doppelt, sondern mit Frage) oder {artikel, ja: true} = Antwort „mehr bestellen“.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $in = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 4096), true);
+        if (!is_array($in)) $json(['error' => 'Ungültige Anfrage.'], 400);
+        try {
+            if (($in['ja'] ?? false) === true) $json(Bestellung::nachbestellen((int)($in['artikel'] ?? 0), $wer));
+            $json(Bestellung::scanMelden(is_string($in['code'] ?? null) ? $in['code'] : '', $wer));
+        } catch (InvalidArgumentException $e) {
+            $json(['stand' => 'fehler', 'text' => $e->getMessage()]);
+        }
+    }
+
     if ($rel === '/etikett.css') {
         // Seitengröße für den Browserdruck auf Etiketten: die unter Praxis → Drucker eingestellte Größe.
         header('Content-Type: text/css; charset=utf-8');
@@ -150,7 +165,7 @@ try {
         $lief = (int)($_GET['lieferant'] ?? 0);
         $nur = (int)($_GET['artikel'] ?? 0);
         $liste = array_values(array_filter(Bestellung::artikel($lief), fn($a) => $nur === 0 || (int)$a['id'] === $nur));
-        echo Ansicht::bestellEtiketten($liste, 'https://' . $host . $base . '/bestellung', ($_GET['format'] ?? '') === 'rolle' ? 'rolle' : 'bogen');
+        echo Ansicht::bestellEtiketten($liste, 'https://' . $host . $base . '/bestellung', in_array($_GET['format'] ?? '', ['rolle', 'gross'], true) ? (string)$_GET['format'] : 'bogen');
         exit;
     }
 

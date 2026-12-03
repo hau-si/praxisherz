@@ -228,6 +228,41 @@ final class Bestellung {
         return $neu;
     }
 
+    /**
+     * Ein Scan aus der Warteliste von „Leer melden“ (Handscanner, mehrere Scans hintereinander). Meldet nie doppelt:
+     * Steht der Artikel schon auf der Liste („doppelt“) oder wurde er kürzlich bestellt („unterwegs“), kommt eine Frage zurück,
+     * die erst {@see nachbestellen} beantwortet. Fehler (nicht lesbar, unbekannter Code) als Stand „fehler“, nie als Ausnahme.
+     * @return array{stand:string,text:string,artikel?:int,name?:string,frage?:string,knopf?:string}
+     */
+    public static function scanMelden(mixed $roh, array $wer, ?int $zeit = null): array {
+        try {
+            $a = self::zumScan($roh);
+        } catch (InvalidArgumentException $e) {
+            return ['stand' => 'fehler', 'text' => $e->getMessage()];
+        }
+        $grund = ['artikel' => (int)$a['id'], 'name' => (string)$a['name']];
+        $schritt = self::mengeText($a['mengen_liste'][0] ?? 1, $a);
+        if ($a['offen_id'] !== null) {
+            return $grund + ['stand' => 'doppelt', 'text' => 'Steht schon auf der Bestellliste: ' . self::mengeText((int)$a['offen_menge'], $a) . ' (gemeldet von ' . $a['offen_name'] . ').',
+                'frage' => 'Mehr bestellen?', 'knopf' => '+ ' . $schritt];
+        }
+        $b = self::zuletztBestellt((int)$a['id'], self::UNTERWEGS_TAGE, $zeit);
+        if ($b) {
+            return $grund + ['stand' => 'unterwegs', 'text' => 'Am ' . date('d.m.Y', (int)$b['bestellt']) . ' bestellt (' . self::mengeText((int)$b['menge'], $a) . '), vermutlich unterwegs.',
+                'frage' => 'Trotzdem nachbestellen?', 'knopf' => $schritt . ' bestellen'];
+        }
+        $menge = self::melden((int)$a['id'], 'melden', null, $wer, $zeit);
+        return $grund + ['stand' => 'gemeldet', 'text' => 'Auf die Bestellliste: ' . self::mengeText($menge, $a) . '.'];
+    }
+
+    /** Antwort „Ja“ auf die Frage eines Scans: Standardmenge dazu (steht er auf der Liste) bzw. trotz kürzlicher Bestellung melden. */
+    public static function nachbestellen(int $artikel, array $wer, ?int $zeit = null): array {
+        $a = self::einArtikel($artikel);
+        if (!$a) throw new InvalidArgumentException('Diesen Artikel gibt es nicht mehr.');
+        $menge = self::melden($artikel, $a['offen_id'] !== null ? 'plus' : 'melden', null, $wer, $zeit, true);
+        return ['stand' => 'gemeldet', 'artikel' => $artikel, 'name' => (string)$a['name'], 'text' => 'Jetzt auf der Bestellliste: ' . self::mengeText($menge, $a) . '.'];
+    }
+
     /** @return array<int,list<array>> offene Meldungen je Lieferant (Artikel mit offen_menge) */
     public static function offen(): array {
         $out = [];
