@@ -15,8 +15,10 @@ final class Verzeichnis {
     public const GUELTIG = 4 * 3600;      // T2med-Kontext gilt höchstens 4 Stunden
     public const MAX_PATIENTEN = 200000;
     public const FASSUNG = 2;
-    /** Liste aus T2med (CSV) höchstens so groß; Module nehmen Anfragen bis 8 MB an. */
-    public const IMPORT_MAX = 7_500_000;
+    /** Liste aus T2med (CSV) höchstens so groß (80 000 Patienten sind etwa 40 MB). */
+    public const IMPORT_MAX = 64_000_000;
+    /** Die Liste kommt in Teilen dieser Größe an; Module nehmen Anfragen bis 8 MB an. */
+    public const TEIL_MAX = 2_000_000;
     /** Eine hochgeladene, noch nicht eingelesene Liste wird nach dieser Zeit gelöscht. */
     public const IMPORT_FRIST = 3600;
     public const MAX_TELEFONE = 8;
@@ -447,8 +449,8 @@ final class Verzeichnis {
         return array_values($o);
     }
 
-    private static function nummernSchreiben(\PDO $db, int $rid, array $nummern, string $vorwahl): void {
-        $db->prepare('DELETE FROM telefone WHERE rid = ?')->execute([$rid]);
+    private static function nummernSchreiben(\PDO $db, int $rid, array $nummern, string $vorwahl, bool $neu = false): void {
+        if (!$neu) $db->prepare('DELETE FROM telefone WHERE rid = ?')->execute([$rid]);
         $t = $db->prepare('INSERT INTO telefone (rid, original, schluessel, art) VALUES (?, ?, ?, ?)');
         foreach ($nummern as $n) $t->execute([$rid, $n['original'], self::schluessel($n['original'], $vorwahl) ?? '', $n['art']]);
     }
@@ -494,6 +496,7 @@ final class Verzeichnis {
         }
         self::nummernSchreiben($db, $rid, $nummern, $vorwahl);
         $db->commit();
+        self::vorschauVerwerfen();
         return $rid;
     }
 
@@ -504,78 +507,217 @@ final class Verzeichnis {
         $db->prepare('DELETE FROM telefone WHERE rid = ?')->execute([$rid]);
         $db->prepare('DELETE FROM patienten WHERE rid = ?')->execute([$rid]);
         $db->commit();
+        self::vorschauVerwerfen();
     }
 
     // ---- Liste aus T2med einlesen (CSV aus der Patientensuche) ------------------------------------------------------------
+    // Ablauf für große Listen (bis 80 000 Patienten und mehr): Der Browser schickt die Datei in Teilen (importTeil), danach liest der
+    // Server sie in kurzen Schritten in die Zwischentabelle „imp“ (importLesen, je Aufruf etwa 1,5 s – so kann die Seite den Fortschritt
+    // zeigen und keine Anfrage läuft in eine Zeitgrenze), rechnet den Vergleich und hält ihn bis zur Entscheidung bereit (abgleich).
     private static function importDatei(): string { return self::ordner() . '/import.csv'; }
+    private static function importStandDatei(): string { return self::ordner() . '/import.json'; }
 
-    /**
-     * CSV aus T2med lesen (Patientensuche → Export): Trennzeichen ; (auch , oder Tab), Textfelder in Anführungszeichen, UTF-8 mit oder
-     * ohne BOM (sonst Windows-1252). Gebraucht werden die Spalten Patientennummer, Vorname, Nachname; dazu Geburtsdatum, Namensvorsatz
-     * und alle Spalten „Telefon (…)“. Die Nummern bleiben, wie sie in T2med stehen. Verstorbene und Zeilen ohne Patientennummer
-     * fallen weg. Liefert zeilen (nach Patientennummer), verstorben, ohne_nummer, doppelt.
-     */
-    public static function csvLesen(string $bytes): array {
-        if (strlen($bytes) > self::IMPORT_MAX) throw new \InvalidArgumentException('Die Datei ist zu groß (höchstens 7,5 MB). Bitte die Suche in T2med in zwei Teilen ausgeben.');
-        if (str_starts_with($bytes, "\xEF\xBB\xBF")) $bytes = substr($bytes, 3);
-        if (str_starts_with($bytes, "PK\x03\x04")) throw new \InvalidArgumentException('Das ist eine Excel-Datei (.xlsx). Bitte in T2med als CSV ausgeben oder in Excel als „CSV UTF-8“ speichern.');
-        if (!mb_check_encoding($bytes, 'UTF-8')) $bytes = (string)mb_convert_encoding($bytes, 'UTF-8', 'Windows-1252');
-        if (str_contains($bytes, "\0")) throw new \InvalidArgumentException('Die Datei ist keine CSV-Liste.');
-        $f = fopen('php://memory', 'w+');
-        fwrite($f, $bytes);
-        rewind($f);
-        $erste = (string)fgets($f);
-        rewind($f);
+    private static function importStand(): ?array {
+        $s = json_decode((string)@file_get_contents(self::importStandDatei()), true);
+        return is_array($s) && isset($s['phase']) ? $s : null;
+    }
+
+    private static function importStandSchreiben(array $s): void {
+        $tmp = self::importStandDatei() . '.neu';
+        file_put_contents($tmp, (string)json_encode($s, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+        chmod($tmp, 0600);
+        rename($tmp, self::importStandDatei());
+    }
+
+    private static function utf8(string $s): string { return mb_check_encoding($s, 'UTF-8') ? $s : (string)mb_convert_encoding($s, 'UTF-8', 'Windows-1252'); }
+
+    /** Anfang der Datei prüfen: [Trennzeichen, Kopfzeile als Liste]. Wirft bei fremden Dateien eine verständliche Meldung. */
+    private static function csvAnfang(string $anfang): array {
+        if (str_starts_with($anfang, "\xEF\xBB\xBF")) $anfang = substr($anfang, 3);
+        if (str_starts_with($anfang, "PK\x03\x04")) throw new \InvalidArgumentException('Das ist eine Excel-Datei (.xlsx). Bitte in T2med als CSV ausgeben oder in Excel als „CSV UTF-8“ speichern.');
+        if (str_contains($anfang, "\0")) throw new \InvalidArgumentException('Die Datei ist keine CSV-Liste.');
+        $erste = self::utf8((string)strtok($anfang, "\r\n"));
         $trenn = ';';
         foreach ([';', "\t", ','] as $t) if (substr_count($erste, $t) > substr_count($erste, $trenn)) $trenn = $t;
-        $kopf = array_map(fn($x) => trim((string)$x), fgetcsv($f, null, $trenn, '"', '') ?: []);
+        $kopf = array_map(fn($x) => trim((string)$x), str_getcsv($erste, $trenn, '"', ''));
+        self::csvSpalten($kopf);
+        return [$trenn, $kopf];
+    }
+
+    /** Kopfzeile auswerten: [Spaltenname => Stelle, Stelle der Telefonspalte => Art]. */
+    private static function csvSpalten(array $kopf): array {
         $spalte = array_flip($kopf);
         foreach (['Patientennummer', 'Vorname', 'Nachname'] as $pflicht) {
             if (!isset($spalte[$pflicht])) throw new \InvalidArgumentException('In der Datei fehlt die Spalte „' . $pflicht . '“. Erwartet wird die Liste aus der Patientensuche von T2med (CSV).');
         }
         $tel = [];
-        foreach ($kopf as $i => $name) if (preg_match('/^Telefon\s*\((.+)\)$/u', $name, $m)) $tel[$i] = self::text($m[1], 30);
+        foreach ($kopf as $i => $name) if (preg_match('/^Telefon\s*\((.+)\)$/u', (string)$name, $m)) $tel[$i] = self::text($m[1], 30);
         if (!$tel) throw new \InvalidArgumentException('In der Datei fehlen die Spalten mit den Telefonnummern („Telefon (Privat)“, „Telefon (Mobil)“ …).');
+        return [$spalte, $tel];
+    }
+
+    /** Eine Zeile der Liste: Patient als Array, sonst 'leer', 'ohne_nummer' oder 'verstorben'. */
+    private static function csvZeile(array $z, array $spalte, array $tel): array|string {
+        if ($z === [null] || $z === []) return 'leer';
+        $feld = static fn(string $name): string => isset($spalte[$name]) ? self::text(self::utf8((string)($z[$spalte[$name]] ?? '')), 80) : '';
+        $nr = $feld('Patientennummer');
+        if (!preg_match('/^[0-9]{1,12}$/D', $nr)) return 'ohne_nummer';
+        if ($feld('Sterbedatum') !== '' || in_array(mb_strtolower($feld('Verstorben')), ['ja', 'true', '1', 'x', 'j', 'verstorben'], true)) return 'verstorben';
+        $nummern = [];
+        foreach ($tel as $i => $art) {
+            $n = self::text(self::utf8((string)($z[$i] ?? '')), 40);
+            if ($n !== '' && preg_match('/[0-9]{3}/', $n)) $nummern[preg_replace('/\D/', '', $n)] ??= ['original' => $n, 'art' => $art];
+        }
+        return ['nummer' => $nr, 'vorname' => $feld('Vorname'), 'nachname' => trim($feld('Namensvorsatz') . ' ' . $feld('Nachname')),
+            'geburt' => self::datum($feld('Geburtsdatum')), 'nummern' => array_slice(array_values($nummern), 0, self::MAX_TELEFONE)];
+    }
+
+    /**
+     * CSV aus T2med lesen (Patientensuche → Export): Trennzeichen ; (auch , oder Tab), Textfelder in Anführungszeichen, UTF-8 mit oder
+     * ohne BOM (sonst Windows-1252). Gebraucht werden die Spalten Patientennummer, Vorname, Nachname; dazu Geburtsdatum, Namensvorsatz
+     * und alle Spalten „Telefon (…)“. Die Nummern bleiben, wie sie in T2med stehen. Verstorbene und Zeilen ohne Patientennummer
+     * fallen weg. Liefert zeilen (nach Patientennummer), verstorben, ohne_nummer, doppelt. Für kleine Listen und Tests; das Einlesen
+     * selbst geht zeilenweise über importLesen.
+     */
+    public static function csvLesen(string $bytes): array {
+        [$trenn, $kopf] = self::csvAnfang(substr($bytes, 0, 20000));
+        [$spalte, $tel] = self::csvSpalten($kopf);
+        $f = fopen('php://memory', 'w+');
+        fwrite($f, str_starts_with($bytes, "\xEF\xBB\xBF") ? substr($bytes, 3) : $bytes);
+        rewind($f);
+        fgetcsv($f, null, $trenn, '"', '');
         $o = ['zeilen' => [], 'verstorben' => 0, 'ohne_nummer' => 0, 'doppelt' => 0];
-        $feld = static fn(array $z, string $name): string => isset($spalte[$name]) ? self::text($z[$spalte[$name]] ?? '', 80) : '';
         while (($z = fgetcsv($f, null, $trenn, '"', '')) !== false) {
-            if ($z === [null] || $z === []) continue;
-            $nr = $feld($z, 'Patientennummer');
-            if (!preg_match('/^[0-9]{1,12}$/D', $nr)) { $o['ohne_nummer']++; continue; }
-            if ($feld($z, 'Sterbedatum') !== '' || in_array(mb_strtolower($feld($z, 'Verstorben')), ['ja', 'true', '1', 'x', 'j', 'verstorben'], true)) { $o['verstorben']++; continue; }
-            $nummern = [];
-            foreach ($tel as $i => $art) {
-                $n = self::text($z[$i] ?? '', 40);
-                if ($n !== '' && preg_match('/[0-9]{3}/', $n)) $nummern[preg_replace('/\D/', '', $n)] ??= ['original' => $n, 'art' => $art];
-            }
-            if (isset($o['zeilen'][$nr])) $o['doppelt']++;
-            $o['zeilen'][$nr] = ['nummer' => $nr, 'vorname' => $feld($z, 'Vorname'), 'nachname' => trim($feld($z, 'Namensvorsatz') . ' ' . $feld($z, 'Nachname')),
-                'geburt' => self::datum($feld($z, 'Geburtsdatum')), 'nummern' => array_slice(array_values($nummern), 0, self::MAX_TELEFONE)];
-            if (count($o['zeilen']) > self::MAX_PATIENTEN) throw new \InvalidArgumentException('Zu viele Patienten in der Datei.');
+            $p = self::csvZeile($z, $spalte, $tel);
+            if (is_string($p)) { if ($p !== 'leer') $o[$p]++; continue; }
+            if (isset($o['zeilen'][$p['nummer']])) $o['doppelt']++;
+            $o['zeilen'][$p['nummer']] = $p;
         }
         fclose($f);
         if (!$o['zeilen']) throw new \InvalidArgumentException('Die Datei enthält keine Patienten mit Patientennummer.');
         return $o;
     }
 
-    /** Hochgeladene Liste prüfen und bis zur Entscheidung ablegen (0600, höchstens IMPORT_FRIST). Liefert die Zahl der Patienten. */
-    public static function importAblegen(string $bytes): int {
-        $n = count(self::csvLesen($bytes)['zeilen']);
-        $tmp = self::importDatei() . '.neu';
-        file_put_contents($tmp, $bytes);
-        chmod($tmp, 0600);
-        rename($tmp, self::importDatei());
-        return $n;
+    private const DURCHEINANDER = 'Das Hochladen ist durcheinandergeraten. Bitte die Datei noch einmal auswählen.';
+
+    /**
+     * Einen Teil der Datei annehmen ($von = Stelle in der Datei, $gesamt = Größe der ganzen Datei). Der erste Teil ($von = 0) beginnt
+     * von vorn und wird gleich geprüft (Spalten). Liefert phase (hochladen | lesen) und die bisher angekommenen Bytes.
+     */
+    public static function importTeil(string $bytes, int $von, int $gesamt, ?int $jetzt = null): array {
+        if ($gesamt < 1 || $bytes === '') throw new \InvalidArgumentException('Die Datei ist leer.');
+        if ($gesamt > self::IMPORT_MAX) throw new \InvalidArgumentException('Die Datei ist zu groß (höchstens ' . intdiv(self::IMPORT_MAX, 1_000_000) . ' MB). Bitte die Suche in T2med in zwei Teilen ausgeben.');
+        if (strlen($bytes) > self::TEIL_MAX || $von < 0 || $von + strlen($bytes) > $gesamt) throw new \InvalidArgumentException(self::DURCHEINANDER);
+        if ($von === 0) {
+            self::importAbbrechen();
+            [$trenn, $kopf] = self::csvAnfang(substr($bytes, 0, 20000));
+            $s = ['phase' => 'hochladen', 'groesse' => $gesamt, 'zeit' => $jetzt ?? time(), 'trenn' => $trenn, 'kopf' => $kopf];
+            file_put_contents(self::importDatei(), '');
+            chmod(self::importDatei(), 0600);
+        } else {
+            $s = self::importStand();
+            clearstatcache(true, self::importDatei());
+            if (!$s || $s['phase'] !== 'hochladen' || (int)$s['groesse'] !== $gesamt || @filesize(self::importDatei()) !== $von) throw new \InvalidArgumentException(self::DURCHEINANDER);
+        }
+        if (file_put_contents(self::importDatei(), $bytes, FILE_APPEND | LOCK_EX) !== strlen($bytes)) throw new \RuntimeException('Die Datei ließ sich nicht ablegen (Speicherplatz?).');
+        $da = $von + strlen($bytes);
+        if ($da === $gesamt) $s = ['phase' => 'lesen', 'stelle' => 0, 'gesehen' => 0, 'verstorben' => 0, 'ohne_nummer' => 0, 'doppelt' => 0] + $s;
+        self::importStandSchreiben($s);
+        return ['phase' => $s['phase'], 'da' => $da];
     }
 
-    public static function importAbbrechen(): void { @unlink(self::importDatei()); }
+    /**
+     * Nächster Schritt nach dem Hochladen, höchstens etwa $dauer Sekunden: die Datei weiterlesen (phase lesen), danach den Vergleich
+     * rechnen (phase vergleich); bei „bereit“ ist nichts mehr zu tun. Liefert phase, anteil (0–1 der Datei) und patienten (bisher gelesen).
+     * Die Datei wird gelöscht, sobald sie gelesen ist; in der Zwischentabelle steht nur, was das Telefonbuch braucht.
+     */
+    public static function importLesen(float $dauer = 1.5): array {
+        $s = self::importStand();
+        if (!$s || $s['phase'] === 'hochladen') throw new \InvalidArgumentException('Es liegt keine Liste zum Einlesen bereit. Bitte die Datei noch einmal hochladen.');
+        try {
+            if ($s['phase'] === 'lesen') $s = self::importSchritt($s, $dauer);
+            elseif ($s['phase'] === 'vergleich') {
+                $s['vorschau'] = self::abgleichRechnen($s, false, 't2med', false);
+                $s['phase'] = 'bereit';
+            }
+        } catch (\InvalidArgumentException $e) {
+            self::importAbbrechen();
+            throw $e;
+        }
+        self::importStandSchreiben($s);
+        return ['phase' => $s['phase'], 'anteil' => $s['phase'] === 'lesen' ? round((int)$s['stelle'] / max(1, (int)$s['groesse']), 4) : 1, 'patienten' => (int)$s['gesehen']];
+    }
 
-    /** Liegt eine hochgeladene Liste bereit? (Zu alte wird gelöscht.) */
+    private static function importSchritt(array $s, float $dauer): array {
+        $db = self::schreiben();
+        [$spalte, $tel] = self::csvSpalten((array)$s['kopf']);
+        $trenn = (string)$s['trenn'];
+        $f = @fopen(self::importDatei(), 'r');
+        if (!$f) throw new \InvalidArgumentException('Es liegt keine Liste zum Einlesen bereit. Bitte die Datei noch einmal hochladen.');
+        if ((int)$s['stelle'] === 0) {
+            // Leeren statt verwerfen: DROP TABLE lehnt SQLite ab („table is locked“), solange auf der Verbindung noch eine Abfrage offen ist.
+            $db->exec('CREATE TABLE IF NOT EXISTS imp (nummer TEXT PRIMARY KEY, vorname TEXT NOT NULL, nachname TEXT NOT NULL, geburt TEXT NOT NULL, nummern TEXT NOT NULL, stand TEXT NOT NULL, unklar INTEGER NOT NULL)');
+            $db->exec('DELETE FROM imp');
+            if (fread($f, 3) !== "\xEF\xBB\xBF") rewind($f);
+            fgetcsv($f, null, $trenn, '"', '');                       // Kopfzeile, schon beim Hochladen geprüft
+        } else fseek($f, (int)$s['stelle']);
+        $vorwahl = self::einstellungen()['ortsvorwahl'];
+        $neu = $db->prepare('INSERT OR IGNORE INTO imp (nummer, vorname, nachname, geburt, nummern, stand, unklar) VALUES (?, ?, ?, ?, ?, ?, ?)');
+        $ers = $db->prepare('UPDATE imp SET vorname = ?, nachname = ?, geburt = ?, nummern = ?, stand = ?, unklar = ? WHERE nummer = ?');
+        $ende = microtime(true) + $dauer;
+        $fertig = true;
+        $db->beginTransaction();
+        for ($i = 1; ($z = fgetcsv($f, null, $trenn, '"', '')) !== false; $i++) {
+            $p = self::csvZeile($z, $spalte, $tel);
+            if (is_string($p)) { if ($p !== 'leer') $s[$p]++; }
+            else {
+                $unklar = 0;
+                foreach ($p['nummern'] as $t) if (self::schluessel($t['original'], $vorwahl) === null) $unklar++;
+                $werte = [$p['vorname'], $p['nachname'], $p['geburt'], (string)json_encode($p['nummern']), hash('sha256', (string)json_encode([$p['vorname'], $p['nachname'], $p['geburt'], $p['nummern']])), $unklar];
+                $neu->execute([$p['nummer'], ...$werte]);
+                if ($neu->rowCount() === 0) { $s['doppelt']++; $ers->execute([...$werte, $p['nummer']]); }      // die letzte Zeile gilt
+                else $s['gesehen']++;
+            }
+            if ($i % 200 === 0 && microtime(true) > $ende) { $fertig = false; break; }
+        }
+        $s['stelle'] = (int)ftell($f);
+        fclose($f);
+        $db->commit();
+        if ((int)$s['gesehen'] > self::MAX_PATIENTEN) throw new \InvalidArgumentException('Zu viele Patienten in der Datei.');
+        if ($fertig) {
+            @unlink(self::importDatei());
+            if ((int)$s['gesehen'] === 0) throw new \InvalidArgumentException('Die Datei enthält keine Patienten mit Patientennummer.');
+            $s['phase'] = 'vergleich';
+        }
+        return $s;
+    }
+
+    /** Ganze Liste auf einmal ablegen und lesen (kleine Listen, Tests). Liefert die Zahl der Patienten. */
+    public static function importAblegen(string $bytes): int {
+        $gesamt = strlen($bytes);
+        for ($von = 0; $von < $gesamt || $von === 0; $von += self::TEIL_MAX) self::importTeil(substr($bytes, $von, self::TEIL_MAX), $von, $gesamt);
+        do { $r = self::importLesen(); } while ($r['phase'] !== 'bereit');
+        return $r['patienten'];
+    }
+
+    public static function importAbbrechen(): void {
+        @unlink(self::importDatei());
+        @unlink(self::importStandDatei());
+        try { self::db()?->exec('DELETE FROM imp'); } catch (\PDOException) { /* Tabelle gibt es noch nicht oder sie ist gerade gesperrt: das nächste Einlesen leert sie */ }
+    }
+
+    /** Liegt eine fertig gelesene Liste zur Entscheidung bereit? (Zu alte und liegengebliebene werden gelöscht.) */
     public static function importOffen(?int $jetzt = null): bool {
-        $zeit = @filemtime(self::importDatei());
-        if ($zeit === false) return false;
-        if ($zeit < ($jetzt ?? time()) - self::IMPORT_FRIST) { self::importAbbrechen(); return false; }
-        return true;
+        $s = self::importStand();
+        if (!$s) return false;
+        if ((int)($s['zeit'] ?? 0) < ($jetzt ?? time()) - self::IMPORT_FRIST) { self::importAbbrechen(); return false; }
+        return $s['phase'] === 'bereit';
+    }
+
+    /** Nach einer Änderung am Telefonbuch stimmt der vorgerechnete Vergleich nicht mehr: beim nächsten Ansehen neu rechnen. */
+    private static function vorschauVerwerfen(): void {
+        $s = self::importStand();
+        if ($s && isset($s['vorschau'])) { unset($s['vorschau']); self::importStandSchreiben($s); }
     }
 
     private static function gleich(array $eintrag, array $csv): bool {
@@ -584,7 +726,7 @@ final class Verzeichnis {
     }
 
     /**
-     * Die abgelegte Liste mit dem Telefonbuch vergleichen und – mit $anwenden – einlesen. Je Patient (Schlüssel: Patientennummer):
+     * Die gelesene Liste mit dem Telefonbuch vergleichen und – mit $anwenden – einlesen. Je Patient (Schlüssel: Patientennummer):
      * neu → ergänzen; Fassung aus T2med seit dem letzten Einlesen gleich → nichts (eigene Änderungen bleiben); hier nicht von Hand
      * geändert → aus T2med übernehmen; von Hand geändert und in T2med anders → „abweichend“, es gilt $wahl für alle:
      * t2med = übernehmen, hand = verwerfen (eigene Fassung bleibt), beide = zusammenführen (Name und Geburtsdatum aus T2med, Nummern
@@ -594,81 +736,97 @@ final class Verzeichnis {
     public static function abgleich(bool $anwenden = false, string $wahl = 't2med', bool $fehlendeEntfernen = false): array {
         if (!self::importOffen()) throw new \InvalidArgumentException('Es liegt keine Liste zum Einlesen bereit. Bitte die Datei noch einmal hochladen.');
         if (!in_array($wahl, ['t2med', 'hand', 'beide'], true)) throw new \InvalidArgumentException('Bitte wählen, was mit den abweichenden Einträgen geschehen soll.');
-        $csv = self::csvLesen((string)file_get_contents(self::importDatei()));
+        $s = (array)self::importStand();
+        if (!$anwenden && is_array($s['vorschau'] ?? null)) return $s['vorschau'];
+        $o = self::abgleichRechnen($s, $anwenden, $wahl, $fehlendeEntfernen);
+        if ($anwenden) self::importAbbrechen();
+        else self::importStandSchreiben(['vorschau' => $o] + $s);
+        return $o;
+    }
+
+    /**
+     * Der Vergleich selbst, speicherschonend für große Listen: Unveränderte (Prüfsumme der T2med-Fassung gleich) zählt die Datenbank;
+     * nur neue und geänderte Patienten laufen stapelweise durch PHP.
+     */
+    private static function abgleichRechnen(array $s, bool $anwenden, string $wahl, bool $fehlendeEntfernen): array {
         $db = self::schreiben();
         $vorwahl = self::einstellungen()['ortsvorwahl'];
-        $alt = [];
-        foreach ($db->query("SELECT rid, nummer, vorname, nachname, geburt, quelle, hand, t2stand FROM patienten WHERE art = 'patient' AND nummer <> '' ORDER BY rid DESC") as $z) $alt[$z['nummer']] = $z + ['nummern' => []];
-        $nachRid = [];
-        foreach ($alt as $nr => $z) $nachRid[(int)$z['rid']] = (string)$nr;
-        foreach ($db->query("SELECT t.rid, t.original, t.art FROM telefone t JOIN patienten p ON p.rid = t.rid WHERE p.art = 'patient' ORDER BY t.rowid") as $t) {
-            if (isset($nachRid[(int)$t['rid']])) $alt[$nachRid[(int)$t['rid']]]['nummern'][] = ['original' => $t['original'], 'art' => $t['art']];
+        $db->exec('CREATE INDEX IF NOT EXISTS patienten_nummer ON patienten(nummer)');
+        $zahl = static fn(string $sql): int => (int)$db->query($sql)->fetchColumn();
+        // Zu einer Patientennummer gilt der älteste Eintrag (falls es aus früheren Fassungen doppelte gibt).
+        $zu = "p.rid = (SELECT MIN(x.rid) FROM patienten x WHERE x.art = 'patient' AND x.nummer = i.nummer)";
+        $o = ['zeilen' => $zahl('SELECT COUNT(*) FROM imp'), 'neu' => 0, 'gleich' => $zahl("SELECT COUNT(*) FROM imp i JOIN patienten p ON $zu WHERE p.t2stand = i.stand"),
+            'geaendert' => 0, 'abweichend' => 0, 'fehlen' => 0, 'verstorben' => (int)$s['verstorben'], 'ohne_nummer' => (int)$s['ohne_nummer'], 'doppelt' => (int)$s['doppelt'],
+            'ohne_telefon' => $zahl("SELECT COUNT(*) FROM imp WHERE nummern = '[]'"), 'unklar' => $zahl('SELECT IFNULL(SUM(unklar), 0) FROM imp'), 'beispiele' => [], 'fehlende' => []];
+        $fehlt = "FROM patienten p WHERE p.art = 'patient' AND p.quelle = 't2med' AND p.nummer <> '' AND NOT EXISTS (SELECT 1 FROM imp i WHERE i.nummer = p.nummer)";
+        // Vor dem Einlesen bestimmen: von Hand angelegte Patienten bleiben immer, auch wenn sie gleich zu T2med-Einträgen werden.
+        $o['fehlen'] = $zahl("SELECT COUNT(*) $fehlt");
+        $o['fehlende'] = $db->query("SELECT p.nummer, p.vorname, p.nachname $fehlt ORDER BY p.nachname COLLATE NOCASE, p.vorname COLLATE NOCASE LIMIT 50")->fetchAll();
+        if ($anwenden) {
+            $db->beginTransaction();
+            if ($fehlendeEntfernen) {
+                $db->exec("DELETE FROM telefone WHERE rid IN (SELECT p.rid $fehlt)");
+                $db->exec("DELETE FROM patienten WHERE rid IN (SELECT p.rid $fehlt)");
+            }
         }
-        $o = ['zeilen' => count($csv['zeilen']), 'neu' => 0, 'gleich' => 0, 'geaendert' => 0, 'abweichend' => 0, 'fehlen' => 0, 'verstorben' => $csv['verstorben'], 'ohne_nummer' => $csv['ohne_nummer'],
-            'doppelt' => $csv['doppelt'], 'ohne_telefon' => 0, 'unklar' => 0, 'beispiele' => [], 'fehlende' => []];
-        if ($anwenden) $db->beginTransaction();
         $neuP = $db->prepare("INSERT INTO patienten (id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, t2stand) VALUES (?, ?, ?, ?, ?, ?, 'patient', 't2med', 0, ?)");
         $aendern = $db->prepare("UPDATE patienten SET vorname = ?, nachname = ?, geburt = ?, suchname = ?, quelle = 't2med', hand = ?, t2stand = ? WHERE rid = ?");
         $merken = $db->prepare("UPDATE patienten SET quelle = 't2med', hand = ?, t2stand = ? WHERE rid = ?");
-        foreach ($csv['zeilen'] as $nr => $c) {
-            $nr = (string)$nr;
-            if (!$c['nummern']) $o['ohne_telefon']++;
-            foreach ($c['nummern'] as $t) if (self::schluessel($t['original'], $vorwahl) === null) $o['unklar']++;
-            $stand = hash('sha256', (string)json_encode([$c['vorname'], $c['nachname'], $c['geburt'], $c['nummern']]));
-            $a = $alt[$nr] ?? null;
-            unset($alt[$nr]);
-            if ($a === null) {
-                $o['neu']++;
-                if ($anwenden) {
-                    $neuP->execute(['nr:' . $nr, $nr, $c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), $stand]);
-                    if ($neuP->rowCount() > 0) self::nummernSchreiben($db, (int)$db->lastInsertId(), $c['nummern'], $vorwahl);
+        $telefone = $db->prepare('SELECT original, art FROM telefone WHERE rid = ? ORDER BY rowid');
+        $stapel = $db->prepare("SELECT i.rowid AS zeile, i.nummer, i.vorname, i.nachname, i.geburt, i.nummern, i.stand, p.rid, p.vorname AS p_vorname, p.nachname AS p_nachname, p.geburt AS p_geburt, p.quelle, p.hand, p.t2stand
+            FROM imp i LEFT JOIN patienten p ON $zu WHERE i.rowid > CAST(? AS INTEGER) AND (p.rid IS NULL OR p.t2stand <> i.stand) ORDER BY i.rowid LIMIT 1000");
+        for ($nach = 0; ; ) {
+            $stapel->execute([$nach]);
+            $zeilen = $stapel->fetchAll();
+            if (!$zeilen) break;
+            foreach ($zeilen as $z) {
+                $nach = (int)$z['zeile'];
+                $nr = (string)$z['nummer'];
+                $stand = (string)$z['stand'];
+                $c = ['vorname' => $z['vorname'], 'nachname' => $z['nachname'], 'geburt' => $z['geburt'], 'nummern' => (array)json_decode((string)$z['nummern'], true)];
+                if ($z['rid'] === null) {
+                    $o['neu']++;
+                    if ($anwenden) {
+                        $neuP->execute(['nr:' . $nr, $nr, $c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), $stand]);
+                        self::nummernSchreiben($db, (int)$db->lastInsertId(), $c['nummern'], $vorwahl, true);
+                    }
+                    continue;
                 }
-                continue;
-            }
-            $rid = (int)$a['rid'];
-            $eigen = (int)$a['hand'] === 1 || $a['quelle'] === 'hand';
-            if (self::gleich($a, $c)) {
-                $o['gleich']++;
-                if ($anwenden && ($a['t2stand'] !== $stand || $eigen)) $merken->execute([0, $stand, $rid]);
-                continue;
-            }
-            if ($a['t2stand'] === $stand) { $o['gleich']++; continue; }      // T2med unverändert, die eigene Änderung bleibt ohne Rückfrage
-            if (!$eigen) {
-                $o['geaendert']++;
-                if ($anwenden) {
-                    $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), 0, $stand, $rid]);
-                    self::nummernSchreiben($db, $rid, $c['nummern'], $vorwahl);
+                $rid = (int)$z['rid'];
+                $telefone->execute([$rid]);
+                $a = ['vorname' => $z['p_vorname'], 'nachname' => $z['p_nachname'], 'geburt' => $z['p_geburt'], 'nummern' => $telefone->fetchAll()];
+                $eigen = (int)$z['hand'] === 1 || $z['quelle'] === 'hand';
+                if (self::gleich($a, $c)) {
+                    $o['gleich']++;
+                    if ($anwenden) $merken->execute([0, $stand, $rid]);
+                    continue;
                 }
-                continue;
-            }
-            $o['abweichend']++;
-            if (count($o['beispiele']) < 50) $o['beispiele'][] = ['rid' => $rid, 'nummer' => $nr, 'hier' => ['vorname' => $a['vorname'], 'nachname' => $a['nachname'], 'geburt' => $a['geburt'], 'telefone' => array_column($a['nummern'], 'original')],
-                't2med' => ['vorname' => $c['vorname'], 'nachname' => $c['nachname'], 'geburt' => $c['geburt'], 'telefone' => array_column($c['nummern'], 'original')]];
-            if (!$anwenden) continue;
-            if ($wahl === 'hand') { $merken->execute([1, $stand, $rid]); continue; }
-            $nummern = $c['nummern'];
-            if ($wahl === 'beide') {
-                $da = array_map(fn($t) => preg_replace('/\D/', '', $t['original']), $nummern);
-                foreach ($a['nummern'] as $t) if (!in_array(preg_replace('/\D/', '', $t['original']), $da, true)) $nummern[] = $t;
-                $nummern = array_slice($nummern, 0, self::MAX_TELEFONE);
-            }
-            $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), $wahl === 'beide' && count($nummern) > count($c['nummern']) ? 1 : 0, $stand, $rid]);
-            self::nummernSchreiben($db, $rid, $nummern, $vorwahl);
-        }
-        // Übrig: stehen im Telefonbuch, fehlen in der Liste. Von Hand angelegte Patienten bleiben immer.
-        foreach ($alt as $nr => $a) {
-            if ($a['quelle'] !== 't2med') continue;
-            $o['fehlen']++;
-            if (count($o['fehlende']) < 50) $o['fehlende'][] = ['nummer' => (string)$nr, 'vorname' => $a['vorname'], 'nachname' => $a['nachname']];
-            if ($anwenden && $fehlendeEntfernen) {
-                $db->prepare('DELETE FROM telefone WHERE rid = ?')->execute([(int)$a['rid']]);
-                $db->prepare('DELETE FROM patienten WHERE rid = ?')->execute([(int)$a['rid']]);
+                if (!$eigen) {
+                    $o['geaendert']++;
+                    if ($anwenden) {
+                        $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), 0, $stand, $rid]);
+                        self::nummernSchreiben($db, $rid, $c['nummern'], $vorwahl);
+                    }
+                    continue;
+                }
+                $o['abweichend']++;
+                if (count($o['beispiele']) < 50) $o['beispiele'][] = ['rid' => $rid, 'nummer' => $nr, 'hier' => ['vorname' => $a['vorname'], 'nachname' => $a['nachname'], 'geburt' => $a['geburt'], 'telefone' => array_column($a['nummern'], 'original')],
+                    't2med' => ['vorname' => $c['vorname'], 'nachname' => $c['nachname'], 'geburt' => $c['geburt'], 'telefone' => array_column($c['nummern'], 'original')]];
+                if (!$anwenden) continue;
+                if ($wahl === 'hand') { $merken->execute([1, $stand, $rid]); continue; }
+                $nummern = $c['nummern'];
+                if ($wahl === 'beide') {
+                    $da = array_map(fn($t) => preg_replace('/\D/', '', $t['original']), $nummern);
+                    foreach ($a['nummern'] as $t) if (!in_array(preg_replace('/\D/', '', $t['original']), $da, true)) $nummern[] = $t;
+                    $nummern = array_slice($nummern, 0, self::MAX_TELEFONE);
+                }
+                $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), $wahl === 'beide' && count($nummern) > count($c['nummern']) ? 1 : 0, $stand, $rid]);
+                self::nummernSchreiben($db, $rid, $nummern, $vorwahl);
             }
         }
         if ($anwenden) {
             $db->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['stand', (string)time()]);
             $db->commit();
-            self::importAbbrechen();
         }
         return $o;
     }

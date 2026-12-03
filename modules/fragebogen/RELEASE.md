@@ -1,5 +1,26 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.17
+
+- **Scores für die Sprechstunde** (Wunsch des Nutzers, Wahl: Entwurf C mit dem Verlauf aus B): neue Seite „Scores“. Links der Patient (aus T2med über den
+  Knopf „Scores“ oder „Fragebogen“, sonst von Hand), rechts die Scores mit Suche, Fachgebieten als Filter und eigenen Favoriten. Der Score rechnet beim
+  Ausfüllen mit; Alter und Geschlecht kommen vom Patienten. „In die Mappe“ merkt das Ergebnis, „Verlauf dieses Patienten“ zeigt frühere Werte, mit geöffnetem
+  T2med-Patienten legt „In T2med ablegen“ alle Ergebnisse von heute als **einen Akteneintrag** ab; sonst „Text kopieren“.
+- **Angaben für alle Scores:** Größe, Gewicht, Kreatinin, Blutdruck, Bluthochdruck, Diabetes und weitere feste Angaben gibt man je Patient nur einmal ein; jeder
+  Score, der sie braucht, übernimmt sie (mit Datum, ältere werden als „alt“ markiert). Größe und Gewicht kommen auch aus einem ausgefüllten Fragebogen.
+  **Aus T2med lassen sie sich nicht lesen** – die Schnittstelle gibt nur Name, Geburtsdatum und Geschlecht her (Vorgabe von T2med: nur dokumentierte Funktionen).
+- **Praxisherz liefert keine Scores mit** (Entscheidung des Nutzers). Unter Vorlagen → Scores legt man sie im **Editor** an: Felder (Ja/Nein, Auswahl,
+  Mehrfachauswahl, Zahl) mit Punkten, beliebig viele Ergebnisse mit **Formel** (rechnen, vergleichen, `wenn`, `min`, `max`, `runden`, `ln`, `exp` …), Stufen mit
+  Farbe, und der **Ausgabetext** mit Platzhaltern (`{{titel}}`, `{{ergebnis}}`, `{{stufe}}`, `{{angaben}}`, `{{datum}}`, jede Kennung). Rechts „Ausprobieren“ rechnet sofort mit.
+- **Export und Import** als Datei (`praxisherz-score`, Format in `docs/MODUL-SCHNITTSTELLE.md`) zum Weitergeben, z. B. im Forum. Die Datei enthält nie
+  Patientendaten. Übernommene Scores sind **ausgeschaltet, bis jemand sie geprüft und eingeschaltet hat**; jede Datei und jede Seite trägt den Hinweis „ohne Gewähr“.
+- Gerechnet wird nur auf dem Praxisserver, mit einer eigenen kleinen Formelsprache (kein Programmcode aus der Datei). Angaben und Verlauf liegen verschlüsselt in
+  der Datenbank, der Patient nur als Prüfsumme. Einstellungen → Scores: Aufbewahrung des Verlaufs (Vorgabe 2 Jahre), ab wann eine Angabe als alt gilt, Kürzel des Akteneintrags.
+- Neues Recht „Scores ausfüllen“ (`scores`, für die MFA nicht vorgewählt); anlegen, ändern, importieren mit dem Recht `vorlagen`. Zweiter T2med-Aufruf
+  `praxisherz-scores://` („Scores“, Adresse unter Einrichtung → T2med → Drittanbieter-Anbindung). Datenbank Fassung 8.
+- Nicht geprüft: echtes T2med (Akteneintrag nur gegen die nachgestellte Schnittstelle), VM. Kein PDF für Scores. Ob das Rechnen von Scores unter das
+  Medizinprodukterecht fällt und welche Scores urheberrechtlich geschützt sind, ist nicht geklärt – auch deshalb liefert das Modul keine mit.
+
 ## 0.1.0-beta.16
 
 - **Bewertung auch über die Homepage** (Wunsch des Nutzers): Das Modul meldet dem Modul Homepage den Link zur Bewertung (Austauschordner `fragebogen_homepage`,

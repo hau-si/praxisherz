@@ -130,6 +130,7 @@ grep -Eq "^## $(cat briefkasten/VERSION)\$" briefkasten/RELEASE.md || { echo 'br
 step 'Modul Fragebogen (modules/fragebogen/tests)'
 if command -v node >/dev/null; then php modules/fragebogen/tests/fragebogen.php; else echo 'node fehlt – Test mit Verschlüsselung im Browser übersprungen.'; fi
 php modules/fragebogen/tests/seiten.php
+php modules/fragebogen/tests/scores.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/fragebogen/module.toml | head -1)" modules/fragebogen/VERSION || { echo 'modules/fragebogen/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/fragebogen/bin/*; do sh -n "$h"; done
 
