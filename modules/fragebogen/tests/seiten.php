@@ -272,4 +272,91 @@ check(str_contains(aufruf($dir, '/fragebogen/bewertung/aushang.pdf', 'einladen')
 aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'tablet-loeschen', 'id' => $tab['id']]));
 check((int)db($dir)->query('SELECT COUNT(*) FROM tablets')->fetchColumn() === 0, 'Tablet entfernt');
 
+// ---- Scores: Mappe, Rechnen auf dem Server, Editor, Import/Export, Rechte ---------------------------------------------------
+$kopf = ['HTTP_X_KIENZLE_CSRF' => CSRF];
+$api = static fn(array $d, string $rechte = 'scores', array $k = ['HTTP_X_KIENZLE_CSRF' => CSRF]): string => aufruf($dir, '/fragebogen/scores/api', $rechte, 'mitarbeiter', null, $k, (string)json_encode($d));
+$js = static fn(string $o): array => (array)json_decode((string)preg_replace('/\n#CODE=.*$/s', '', $o), true);
+check(str_contains(aufruf($dir, '/fragebogen/scores', 'einladen,lesen'), '#CODE=403'), 'Scores nur mit Recht');
+check(ort(aufruf($dir, '/fragebogen/', 'scores')) === '' && str_contains(aufruf($dir, '/fragebogen/', 'scores'), '#CODE=303'), 'nur Scores: weiter zu den Scores');
+$o = aufruf($dir, '/fragebogen/scores', 'scores');
+check(str_contains($o, '#CODE=200') && str_contains($o, '<h1>Scores</h1>') && str_contains($o, 'scores.js') && !str_contains($o, ' style="'), 'Seite Scores ohne Inline-Stile');
+check(str_contains($o, 'Noch kein Score') && !str_contains($o, 'href="/fragebogen/vorlagen'), 'leer: Praxisherz liefert keine Scores mit; ohne Recht kein Weg zu den Vorlagen');
+check((int)db($dir)->query('SELECT COUNT(*) FROM scores')->fetchColumn() === 0, 'kein Score eingebaut');
+// Editor: prüfen und rechnen ohne zu speichern, dann anlegen (erfundener Beispiel-Score)
+$bsp = ['kategorien' => ['Beispiel'], 'quelle' => 'erfunden', 'felder' => [['id' => 'sturz', 'typ' => 'janein', 'frage' => 'Sturz im letzten Jahr', 'punkte' => 2],
+    ['id' => 'gewicht', 'typ' => 'zahl', 'frage' => 'Gewicht', 'angabe' => 'gewicht']],
+    'ergebnisse' => [['id' => 'punkte', 'titel' => 'Punkte', 'formel' => 'summe + wenn(alter >= 65; 1; 0) + wenn(gewicht > 100; 1; 0)', 'einheit' => 'Punkte',
+        'stufen' => [['ab' => 0, 'text' => 'gering', 'art' => 'ok'], ['ab' => 3, 'text' => 'hoch', 'art' => 'err']]]], 'ausgabe' => '{{titel}}: {{ergebnis}} – {{stufe}} (<b>{{patient}}</b>)'];
+$max = ['name' => 'Max Mustermann', 'geburtsdatum' => '1950-04-01', 'geschlecht' => 'm'];
+check(str_contains($api(['aktion' => 'probe', 'titel' => 'Beispiel', 'daten' => $bsp, 'patient' => $max, 'antworten' => []], 'scores'), '#CODE=403'), 'Ausprobieren nur mit Recht „vorlagen“');
+check(str_contains($api(['aktion' => 'probe', 'daten' => $bsp, 'patient' => $max], 'vorlagen', []), '#CODE=403'), 'API ohne CSRF');
+check(str_contains($api(['aktion' => 'probe', 'daten' => $bsp, 'patient' => $max], 'vorlagen', $kopf + ['HTTP_SEC_FETCH_SITE' => 'cross-site']), '#CODE=403'), 'API von fremder Seite');
+$j = $js($api(['aktion' => 'probe', 'titel' => 'Beispiel', 'daten' => $bsp, 'patient' => $max, 'antworten' => ['sturz' => 'ja', 'gewicht' => '104,5']], 'vorlagen'));
+check(($j['ergebnis']['fertig'] ?? false) === true && str_contains((string)$j['ergebnis']['ausgabe'], 'Beispiel: 4 Punkte – hoch') && $j['braucht'] === ['alter'], 'Ausprobieren rechnet');
+$o = $api(['aktion' => 'probe', 'titel' => 'Beispiel', 'daten' => ['felder' => $bsp['felder'], 'ergebnisse' => [['id' => 'x', 'titel' => 'X', 'formel' => 'system("id")']]], 'patient' => []], 'vorlagen');
+check(str_contains($o, '#CODE=422') && str_contains($o, 'nicht erlaubt') && (int)db($dir)->query('SELECT COUNT(*) FROM scores')->fetchColumn() === 0, 'unerlaubte Formel abgelehnt, nichts gespeichert');
+check(str_contains($api(['aktion' => 'score-speichern', 'id' => 0, 'titel' => 'Beispiel', 'aktiv' => true, 'daten' => $bsp], 'scores'), '#CODE=403'), 'Score anlegen nur mit Recht');
+$j = $js($api(['aktion' => 'score-speichern', 'id' => 0, 'titel' => 'Beispiel-Score <i>', 'kurz' => 'erfunden', 'aktiv' => true, 'daten' => $bsp], 'vorlagen'));
+$sid = (int)($j['id'] ?? 0);
+check($sid > 0 && str_contains((string)$j['url'], 'art=scores'), 'Score angelegt');
+$o = aufruf($dir, '/fragebogen/vorlagen?art=scores', 'vorlagen');
+check(str_contains($o, 'Beispiel-Score &lt;i&gt;') && !str_contains($o, 'Beispiel-Score <i>') && str_contains($o, 'data-sc-import') && str_contains($o, '/fragebogen/scores/export') && !str_contains($o, ' style="'), 'Liste der Scores, Titel maskiert');
+$o = aufruf($dir, '/fragebogen/vorlagen?art=scores&score=' . $sid, 'vorlagen');
+check(str_contains($o, 'id="sc-editor-daten"') && str_contains($o, 'So schreiben Sie eine Formel') && !str_contains($o, '<i>"') && !str_contains($o, ' style="'), 'Editor');
+check(str_contains(aufruf($dir, '/fragebogen/vorlagen?art=scores', 'scores'), '#CODE=403'), 'Score-Vorlagen nur mit Recht');
+// Mappe: rechnen, merken, Verlauf, gemerkte Angabe, löschen
+$o = aufruf($dir, '/fragebogen/scores', 'scores');
+check(str_contains($o, 'id="sc-daten"') && stripos($o, 'Beispiel-Score ' . '\\u003Ci' . '\\u003E') !== false && !str_contains($o, 'Beispiel-Score <i>') && !str_contains($o, ' style="'), 'Mappe: Daten im JSON-Block ohne spitze Klammern');
+$j = $js($api(['aktion' => 'rechnen', 'score' => $sid, 'patient' => $max, 'antworten' => ['sturz' => 'nein']]));
+check(($j['fertig'] ?? true) === false && in_array('gewicht', (array)($j['offen'] ?? $j['fehlt'] ?? []), true), 'unvollständig: Gewicht fehlt');
+check(str_contains($api(['aktion' => 'speichern', 'score' => $sid, 'patient' => $max, 'antworten' => ['sturz' => 'nein']]), '#CODE=422'), 'unvollständig wird nicht gemerkt');
+check(str_contains($api(['aktion' => 'speichern', 'score' => $sid, 'patient' => ['name' => 'Max Mustermann'], 'antworten' => ['sturz' => 'ja', 'gewicht' => 80]]), 'Geburtsdatum'), 'Merken nur mit Name und Geburtsdatum');
+$o = $api(['aktion' => 'rechnen', 'score' => $sid, 'patient' => $max, 'antworten' => ['sturz' => 'ja', 'gewicht' => 9000]]);
+check(str_contains($o, '#CODE=422') && str_contains($o, 'bis 400'), 'Zahl außerhalb der Grenzen');
+$j = $js($api(['aktion' => 'speichern', 'score' => $sid, 'patient' => $max, 'antworten' => ['sturz' => 'ja', 'gewicht' => 80]]));
+check(count($j['verlauf'] ?? []) === 1 && (float)($j['angaben']['gewicht']['w'] ?? 0) === 80.0 && ($j['patient']['alter'] ?? 0) >= 76, 'gemerkt: Verlauf und Angabe Gewicht');
+$vz = (int)$j['verlauf'][0]['id'];
+$roh = (string)db($dir)->query('SELECT patient || daten FROM score_ergebnisse')->fetchColumn() . (string)db($dir)->query('SELECT patient || daten FROM score_angaben')->fetchColumn();
+check(!str_contains($roh, 'Mustermann') && !str_contains($roh, '1950') && !str_contains($roh, 'Punkte') && str_starts_with($roh, 'h:'), 'Datenbank: Patient nur als Abdruck, Inhalt verschlüsselt');
+$j = $js($api(['aktion' => 'laden', 'patient' => ['name' => 'max  MUSTERMANN', 'geburtsdatum' => '1950-04-01']]));
+check(count($j['verlauf'] ?? []) === 1 && str_contains((string)json_encode($j['verlauf'], JSON_UNESCAPED_UNICODE), '3 Punkte'), 'Verlauf beim nächsten Öffnen (Schreibweise des Namens egal)');
+check(($js($api(['aktion' => 'laden', 'patient' => ['name' => 'Erika Musterfrau', 'geburtsdatum' => '1950-04-01']]))['verlauf'] ?? null) === [], 'anderer Patient: leerer Verlauf');
+$j = $js($api(['aktion' => 'angabe', 'patient' => $max, 'name' => 'groesse', 'wert' => '178']));
+check((float)($j['angaben']['groesse']['w'] ?? 0) === 178.0, 'Angabe von Hand');
+check(str_contains($api(['aktion' => 'angabe', 'patient' => $max, 'name' => 'gibtsnicht', 'wert' => '1']), '#CODE=422'), 'unbekannte Angabe');
+check(str_contains($api(['aktion' => 'ablegen', 'patient' => $max, 'ids' => [$vz]]), '#CODE=422'), 'Ablegen in T2med nur mit geöffnetem Patienten');
+check(str_contains($api(['aktion' => 'speichern', 'score' => $sid, 'patient' => ['kontext' => str_repeat('a', 64)], 'antworten' => ['sturz' => 'ja', 'gewicht' => 80]]), 'nicht mehr geöffnet'), 'unbekannter T2med-Kontext');
+$j = $js($api(['aktion' => 'favorit', 'patient' => [], 'score' => $sid, 'an' => true]));
+check(($j['favoriten'] ?? null) === [$sid], 'Favorit');
+$j = $js($api(['aktion' => 'loeschen', 'patient' => $max, 'id' => $vz]));
+check(($j['verlauf'] ?? null) === [], 'eigenes Ergebnis von heute entfernt');
+// Export und Import: Datei ohne Patientendaten; Übernommenes bleibt ausgeschaltet
+check(str_contains(aufruf($dir, '/fragebogen/scores/export', 'scores'), '#CODE=403'), 'Export nur mit Recht');
+$datei = (string)preg_replace('/\n#CODE=.*$/s', '', aufruf($dir, '/fragebogen/scores/export?id=' . $sid, 'vorlagen'));
+$ex = json_decode($datei, true);
+check(($ex['format'] ?? '') === 'praxisherz-score' && count($ex['scores'] ?? []) === 1 && !str_contains($datei, 'Mustermann') && !str_contains($datei, 'anna') && str_contains((string)$ex['hinweis'], 'Ohne Gewähr'), 'Exportdatei');
+check(str_contains(aufruf($dir, '/fragebogen/scores/import', 'scores', 'mitarbeiter', null, $kopf, $datei), '#CODE=403'), 'Import nur mit Recht');
+check(str_contains(aufruf($dir, '/fragebogen/scores/import', 'vorlagen', 'mitarbeiter', null, [], $datei), '#CODE=403'), 'Import ohne CSRF');
+$o = aufruf($dir, '/fragebogen/scores/import', 'vorlagen', 'mitarbeiter', null, $kopf, '{"format":"anderes"}');
+check(str_contains($o, '#CODE=422'), 'fremde Datei abgelehnt');
+$kaputt = $ex; $kaputt['scores'][] = ['titel' => 'Kaputt', 'felder' => [], 'ergebnisse' => [['id' => 'x', 'titel' => 'X', 'formel' => '1 +']]];
+check(str_contains(aufruf($dir, '/fragebogen/scores/import', 'vorlagen', 'mitarbeiter', null, $kopf, (string)json_encode($kaputt)), '#CODE=422') && (int)db($dir)->query('SELECT COUNT(*) FROM scores')->fetchColumn() === 1, 'Datei mit einem fehlerhaften Score: nichts übernommen');
+$j = $js(aufruf($dir, '/fragebogen/scores/import', 'vorlagen', 'mitarbeiter', null, $kopf, $datei));
+check(str_contains((string)($j['url'] ?? ''), 'ok=score-import'), 'Import');
+$z = db($dir)->query('SELECT titel, aktiv FROM scores ORDER BY id DESC')->fetch();
+check((int)$z['aktiv'] === 0 && $z['titel'] === 'Beispiel-Score <i> (2)', 'importiert: ausgeschaltet, Name mit Zusatz');
+$o = aufruf($dir, '/fragebogen/vorlagen?art=scores', 'vorlagen');
+check(str_contains($o, 'bitte prüfen'), 'Liste zeigt „bitte prüfen“');
+$neuId = (int)db($dir)->query('SELECT MAX(id) FROM scores')->fetchColumn();
+check(str_contains(ort(aufruf($dir, '/fragebogen/vorlagen?art=scores', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'score-aktiv', 'id' => (string)$neuId, 'an' => '1']))), 'ok=score-an'), 'einschalten');
+aufruf($dir, '/fragebogen/vorlagen?art=scores', 'scores', 'mitarbeiter', $post(['aktion' => 'score-loeschen', 'id' => (string)$neuId]));
+check((int)db($dir)->query('SELECT COUNT(*) FROM scores')->fetchColumn() === 2, 'Löschen nur mit Recht');
+check(str_contains(ort(aufruf($dir, '/fragebogen/vorlagen?art=scores', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'score-loeschen', 'id' => (string)$neuId]))), 'ok=score-weg') && (int)db($dir)->query('SELECT COUNT(*) FROM scores')->fetchColumn() === 1, 'Score gelöscht');
+// Einstellungen und Starter „Scores“
+$o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin');
+check(str_contains($o, 'id="scores"') && str_contains($o, 'name="verlauf_tage"') && str_contains($o, 'name="score_kuerzel"'), 'Einstellungen der Scores');
+aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'score-einstellungen', 'verlauf_tage' => '365', 'angaben_tage' => '90', 'score_kuerzel' => 'SC']));
+$o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin');
+check(str_contains($o, 'value="365"') && str_contains($o, 'value="SC"'), 'Einstellungen gespeichert');
+
 echo "Fragebogen-Seiten: alle Tests bestanden\n";

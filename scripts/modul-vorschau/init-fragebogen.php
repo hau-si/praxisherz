@@ -34,3 +34,28 @@ $neu('checkup', 'Lena Probe', '1992-03-03', 'offen', 2 * 86400, [], 1, 'sms');
 $neu('datenschutz', 'Hans Beispiel', '1949-11-22', 'offen', 86400, [], 1, 'qr');
 $neu('aufnahme', 'Erika Musterfrau', '1958-08-12', 'ausgefuellt', 6000, ['grund' => 'Rückenschmerzen seit drei Wochen', 'med' => 'ja', 'medw' => 'Ibuprofen 400 mg bei Bedarf', 'all' => 'nein', 'rauch' => 1], 0);
 $neu('cat', 'Max Mustermann', '1970-04-01', 'ausgefuellt', 3600, ['c1' => 3, 'c2' => 2, 'c3' => 2, 'c4' => 4, 'c5' => 2, 'c6' => 1, 'c7' => 2, 'c8' => 2]);
+// Scores: das Modul liefert keine mit. Für die Vorschau drei erfundene Beispiele (keine echten klinischen Scores) und ein Verlauf.
+use KienzleFragebogen\{Mappe, Scores};
+$sc = [];
+$sc[] = Scores::speichern(0, 'Beispiel-Score Sturzgefahr', 'erfundenes Beispiel mit Punkten', true, Scores::pruefen(['hinweis' => 'Nur ein Beispiel für die Vorschau, kein echter Score.', 'quelle' => 'erfunden',
+    'verfasser' => 'Dr. med. Erika Beispiel', 'kategorien' => ['Geriatrie', 'Beispiel'],
+    'felder' => [['id' => 'sturz', 'typ' => 'janein', 'frage' => 'Sturz im letzten Jahr', 'punkte' => 2],
+        ['id' => 'gehen', 'typ' => 'auswahl', 'frage' => 'Gehen', 'optionen' => [['text' => 'sicher', 'punkte' => 0], ['text' => 'unsicher', 'punkte' => 1], ['text' => 'nur mit Hilfe', 'punkte' => 3]]],
+        ['id' => 'mittel', 'typ' => 'mehrfach', 'frage' => 'Medikamente', 'optionen' => [['text' => 'Schlafmittel', 'punkte' => 1], ['text' => 'Blutdrucksenker', 'punkte' => 1]]],
+        ['id' => 'hochdruck', 'typ' => 'janein', 'frage' => 'Bluthochdruck', 'angabe' => 'hypertonie']],
+    'ergebnisse' => [['id' => 'punkte', 'titel' => 'Punkte', 'formel' => 'summe + wenn(alter >= 75; 2; wenn(alter >= 65; 1; 0))', 'einheit' => 'Punkte',
+        'stufen' => [['ab' => 0, 'text' => 'gering', 'art' => 'ok'], ['ab' => 3, 'text' => 'mittel', 'art' => 'warn'], ['ab' => 5, 'text' => 'hoch', 'art' => 'err']]]],
+    'ausgabe' => "{{titel}} vom {{datum}}: {{ergebnis}} ({{stufe}})\nGehen: {{gehen}}; Medikamente: {{mittel}}"]), 'anna');
+$sc[] = Scores::speichern(0, 'Beispiel-Rechner Körpermaß', 'erfundenes Beispiel mit Formel', true, Scores::pruefen(['hinweis' => 'Nur ein Beispiel für die Vorschau.', 'quelle' => 'erfunden', 'kategorien' => ['Allgemein', 'Beispiel'],
+    'felder' => [['id' => 'gewicht', 'typ' => 'zahl', 'frage' => 'Gewicht', 'angabe' => 'gewicht'], ['id' => 'groesse', 'typ' => 'zahl', 'frage' => 'Größe', 'angabe' => 'groesse']],
+    'ergebnisse' => [['id' => 'wert', 'titel' => 'Körpermaß', 'formel' => 'gewicht / (groesse / 100) ^ 2', 'einheit' => 'kg/m²', 'stellen' => 1,
+        'stufen' => [['ab' => 0, 'text' => 'niedrig', 'art' => 'warn'], ['ab' => 18.5, 'text' => 'mittel', 'art' => 'ok'], ['ab' => 25, 'text' => 'erhöht', 'art' => 'warn'], ['ab' => 30, 'text' => 'hoch', 'art' => 'err']]]],
+    'ausgabe' => '{{titel}}: {{ergebnis}} ({{stufe}}) bei {{groesse}} und {{gewicht}}']), 'anna');
+$sc[] = Scores::speichern(0, 'Beispiel-Score Herz', 'importiert, noch nicht geprüft', false, Scores::pruefen(['quelle' => 'erfunden', 'kategorien' => ['Herz', 'Beispiel'],
+    'felder' => [['id' => 'hochdruck', 'typ' => 'janein', 'frage' => 'Bluthochdruck', 'angabe' => 'hypertonie'], ['id' => 'zucker', 'typ' => 'janein', 'frage' => 'Diabetes', 'angabe' => 'diabetes']],
+    'ergebnisse' => [['id' => 'punkte', 'titel' => 'Punkte', 'formel' => 'summe + weiblich', 'stufen' => []]], 'ausgabe' => '']), 'anna');
+Scores::favorit('anna', $sc[0], true);
+$sp = Mappe::patient(['name' => 'Max Mustermann', 'geburtsdatum' => '1950-04-01', 'geschlecht' => 'm']);
+foreach ([[200, ['sturz' => 'nein', 'gehen' => 0, 'mittel' => [], 'hochdruck' => 'ja']], [90, ['sturz' => 'nein', 'gehen' => 1, 'mittel' => [0], 'hochdruck' => 'ja']],
+    [2, ['sturz' => 'ja', 'gehen' => 1, 'mittel' => [0, 1], 'hochdruck' => 'ja']]] as [$tage, $a]) Mappe::speichern($fk, $sp, Scores::eins($sc[0]), $a, 'anna', time() - $tage * 86400);
+Mappe::speichern($fk, $sp, Scores::eins($sc[1]), ['groesse' => 178, 'gewicht' => 86], 'anna', time() - 90 * 86400);

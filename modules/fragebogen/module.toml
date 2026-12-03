@@ -5,7 +5,7 @@
 [module]
 id = "fragebogen"
 name = "Fragebogen"
-version = "0.1.0-beta.16"
+version = "0.1.0-beta.17"
 core_api = "3"
 description = "Fragebögen per QR-Code, SMS oder E-Mail an Patienten schicken; die Antworten kommen Ende-zu-Ende-verschlüsselt zurück und gehen als PDF in die T2med-Akte."
 
@@ -40,7 +40,12 @@ label = "Fragebogen: Fragebögen und Einladungen aus der Liste löschen"
 
 [[rights]]
 id = "vorlagen"
-label = "Fragebogen: Fragebögen anlegen und ändern"
+label = "Fragebogen: Fragebögen und Scores anlegen, ändern, importieren und exportieren"
+
+# Scores füllt der Arzt oder das Praxisteam selbst aus (Vorschlag: nur Ärztinnen und Ärzte; deshalb für die MFA nicht vorgewählt).
+[[rights]]
+id = "scores"
+label = "Fragebogen: Scores für Patienten ausfüllen, Verlauf sehen und in T2med ablegen"
 
 [[rights]]
 id = "bewertung"
@@ -50,6 +55,11 @@ label = "Fragebogen: Auswertung der Praxisbewertung ansehen, Aushang drucken"
 [[starters]]
 schema = "praxisherz-fragebogen"
 label = "Fragebogen"
+
+# Zweiter Knopf in T2med: öffnet mit dem Patienten gleich die Seite „Scores“.
+[[starters]]
+schema = "praxisherz-scores"
+label = "Scores"
 
 # QR-Code auf dem Unterschriftenpad des Moduls Signatur zeigen (pad-qr/<kennung>.json; Signatur meldet ihre Pads in pads.json).
 [[exchange]]

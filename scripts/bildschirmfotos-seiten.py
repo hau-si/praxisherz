@@ -27,6 +27,7 @@ shots = [
   ('telefon-anlage', M+'/telefon/anlage', 1280, 860), ('telefon-einstellungen', M+'/telefon/einstellungen?b=rufnummern', 1280, 900),
   ('telefon-sprachablauf', M+'/telefon/sprachmenue', 1280, 1300), ('telefon-anrufe', M+'/telefon/anrufe', 1280, 800), ('telefon-rufgruppen', M+'/telefon/rufgruppen', 1280, 1000), ('telefon-telefonbuch', M+'/telefon/telefonbuch?id=4', 1280, 900),
   ('fragebogen-start', M+'/fragebogen/', 1440, 1000), ('fragebogen-editor', M+'/fragebogen/vorlagen?id=1', 1440, 1000),
+  ('fragebogen-scores', M+'/fragebogen/scores', 1440, 1000), ('fragebogen-score-editor', M+'/fragebogen/vorlagen?art=scores&score=1', 1440, 1000),
   ('homepage-mitteilungen', M+'/homepage/', 1440, 900), ('homepage-oeffnungszeiten', M+'/homepage/oeffnungszeiten', 1440, 1100),
 ]
 
@@ -90,6 +91,8 @@ def architektur_html():
             + kachel('Lizenzserver', 'Lizenzschlüssel, monatliche Prüfung, Updates nur mit gültigem Schlüssel', 'b')
             + '</div></div></div></div></div></body></html>')
 JS = {
+  # Scores: erfundenen Patienten von Hand wählen (liegt im sessionStorage des Tabs), damit Angaben und Verlauf zu sehen sind
+  'fragebogen-scores': "if(!sessionStorage.getItem('sc-patient')){sessionStorage.setItem('sc-patient',JSON.stringify({name:'Max Mustermann',geburtsdatum:'1950-04-01',geschlecht:'m'}));location.reload()}",
   'terminzettel': "document.querySelectorAll('main p.fehler').forEach(e=>{if(/Bondrucker/.test(e.textContent))e.remove()});document.querySelectorAll('details.fold').forEach((d,i)=>{if(i<2)d.open=true})",
   'signatur-pads': "document.querySelectorAll('main details').forEach(d=>{d.open=/Unterschriftenpads/.test(d.querySelector('summary').textContent)})",
   'signatur-software': "document.querySelectorAll('main details').forEach(d=>{d.open=/Pad-Software/.test(d.querySelector('summary').textContent)})",

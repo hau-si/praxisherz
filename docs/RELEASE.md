@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.142
+
+- Suche und „Neu in Praxisherz“ kennen die neue Seite „Scores“ des Moduls Fragebogen (Fragebogen 0.1.0-beta.17); Format der Score-Datei in
+  `docs/MODUL-SCHNITTSTELLE.md`; Vorschau mit drei erfundenen Beispiel-Scores, Bilder `fragebogen-scores.png` und `fragebogen-score-editor.png`. Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.141
 
 - Suche und „Neu in Praxisherz“ kennen den Knopf „Praxis bewerten“ der Homepage (Homepage 0.1.0-beta.21, Fragebogen 0.1.0-beta.16); Austauschordner
