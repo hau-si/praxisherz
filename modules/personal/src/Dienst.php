@@ -296,14 +296,15 @@ final class Dienst {
     /**
      * Prüft die geplanten Dienste einer Woche: Ruhezeit zum Vortag (auch zum Sonntag davor und zum Montag danach), Arbeitszeit je Tag und in der Woche.
      * @param list<array> $team Personalakten (id, geburt)
+     * @param array<int,int> $wechsel Dienst → Mitarbeiter: so rechnen, als gehörte der Dienst schon dieser Person (Tausch vor der Bestätigung)
      * @return array<int,list<array{tag:string, art:string, kurz:string, text:string}>> Mitarbeiter → Hinweise; tag '' = ganze Woche
      */
-    public static function pruefung(string $montag, array $team): array {
+    public static function pruefung(string $montag, array $team, array $wechsel = []): array {
         $sonntag = Zeiten::plus($montag, 6);
         $st = self::pdo()->prepare('SELECT * FROM dienste WHERE datum >= ? AND datum <= ? ORDER BY datum, von, id');
         $st->execute([Zeiten::plus($montag, -1), Zeiten::plus($montag, 7)]);
         $alle = [];
-        foreach ($st->fetchAll() as $d) $alle[(int)$d['mitarbeiter']][(string)$d['datum']][] = $d;
+        foreach ($st->fetchAll() as $d) $alle[$wechsel[(int)$d['id']] ?? (int)$d['mitarbeiter']][(string)$d['datum']][] = $d;
         $out = [];
         foreach ($team as $m) {
             $id = (int)$m['id'];
@@ -330,6 +331,18 @@ final class Dienst {
             if ($woche > $g['woche']) $out[$id][] = ['tag' => '', 'art' => 'woche', 'kurz' => 'über ' . intdiv($g['woche'], 60) . ' Std.', 'text' => Zeiten::hm($woche) . ' Std. in der Woche geplant (höchstens ' . intdiv($g['woche'], 60) . ')'];
         }
         return $out;
+    }
+
+    /**
+     * Was sich für die übernehmende Person durch einen Tausch verschlechtert: Hinweise, die erst mit dem übernommenen Dienst entstehen.
+     * @param array $t Tauschwunsch aus tausch()/tauschListe() @param array $m Akte der übernehmenden Person
+     * @return list<array{tag:string, art:string, kurz:string, text:string}>
+     */
+    public static function tauschWarnungen(array $t, array $m): array {
+        $montag = Zeiten::montag((string)$t['datum']);
+        $id = (int)$m['id'];
+        $vorher = array_map(fn($w) => $w['tag'] . '|' . $w['text'], self::pruefung($montag, [$m])[$id] ?? []);
+        return array_values(array_filter(self::pruefung($montag, [$m], [(int)$t['dienst'] => $id])[$id] ?? [], fn($w) => !in_array($w['tag'] . '|' . $w['text'], $vorher, true)));
     }
 
     // ---- Musterwoche und Kopieren --------------------------------------------------------------------------------------------

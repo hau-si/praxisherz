@@ -27,7 +27,7 @@ Version 0.1.0-beta.1 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Bas
 - **Urlaub:** Monatsplan des Teams, „Mein Jahr“, Antrag und Genehmigung (auch halbe Tage), Krank, Fortbildung, Berufsschule und Überstunden-Ausgleich, Urlaubskonto je Jahr mit Rest und Verfall,
   Mindestbesetzung. Feiertage und Schließtage kommen aus Praxis → Öffnungszeiten.
 - **Stundenkonto:** gestempelte Zeit gegen das Soll aus dem Vertrag, je Monat mit laufendem Stand; Startwert, Auszahlung und Korrektur als Buchung mit Grund.
-- **Dienstplan:** Warnung bei zu kurzer Ruhezeit (unter 11 Stunden), mehr als 10 Stunden am Tag oder 48 Stunden in der Woche (unter 18: 12, 8 und 40 Stunden); Woche nach Personen oder nach Arbeitsplätzen, Schichten und freie Uhrzeiten, Entwurf und Veröffentlichen, Vorwoche kopieren, mehrere Musterwochen
+- **Dienstplan:** Warnung bei zu kurzer Ruhezeit (unter 11 Stunden), mehr als 10 Stunden am Tag oder 48 Stunden in der Woche (unter 18: 12, 8 und 40 Stunden), auch vor dem Bestätigen eines Tauschs; Woche nach Personen oder nach Arbeitsplätzen, Schichten und freie Uhrzeiten, Entwurf und Veröffentlichen, Vorwoche kopieren, mehrere Musterwochen
   (z. B. „Normal“ und „Unterbesetzt“), Tauschwunsch mit Bestätigung. Feste Stunden je Wochentag im Vertrag; das Wochensoll bleibt beim Tauschen gleich.
   Der eingetragene Arbeitsplatz gilt im Modul Aufgaben als Arbeitsplatz des Tages.
 - **Korrekturen mit Freigabe:** Eigene Zeiten korrigiert man per Antrag; die Praxisleitung gibt frei oder lehnt ab. Bis wann es ohne Freigabe geht, ist einstellbar.
