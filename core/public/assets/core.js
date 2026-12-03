@@ -723,8 +723,26 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   var index;
   try { index = JSON.parse(roh.textContent || '{}'); } catch (e) { return; }
   var aktiv = -1;
-  function norm(t) { return String(t).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss'); }
-  function passt(e, worte) { var text = norm(e[0] + ' ' + (e[2] || '') + ' ' + (e[3] || '')); return worte.every(function (w) { return text.indexOf(w) >= 0; }); }
+  // Umlaute in beiden Schreibweisen gleich („töne“, „toene“), Bindestriche als Leerzeichen.
+  function norm(t) { return String(t).toLowerCase().replace(/ä|ae/g, 'a').replace(/ö|oe/g, 'o').replace(/ü|ue/g, 'u').replace(/ß/g, 'ss').replace(/[-–\/]/g, ' '); }
+  // Ein Suchwort passt auch ohne seine Endung („töne“ findet „Ton“, „karten“ findet „Karte“, „druckers“ findet „Drucker“).
+  function formen(w) {
+    var out = [w];
+    ['en', 'er', 'es', 'e', 'n', 's'].forEach(function (end) { if (w.length - end.length >= 3 && w.slice(-end.length) === end && out.indexOf(w.slice(0, -end.length)) < 0) out.push(w.slice(0, -end.length)); });
+    return out;
+  }
+  function enthaelt(text, w) { return formen(w).some(function (f) { return text.indexOf(f) >= 0; }); }
+  // Rang: 0 = alle Wörter im Titel, 1 = mit Ort und Stichwörtern, -1 = kein Treffer.
+  function rang(e, worte) {
+    var titelText = norm(e[0]), alles = titelText + ' ' + norm((e[2] || '') + ' ' + (e[3] || ''));
+    if (!worte.every(function (w) { return enthaelt(alles, w); })) return -1;
+    return worte.every(function (w) { return enthaelt(titelText, w); }) ? 0 : 1;
+  }
+  function treffer(liste, worte, hoechstens) {
+    var gut = [], rest = [];
+    (liste || []).forEach(function (e) { var r = rang(e, worte); if (r === 0) gut.push(e); else if (r === 1) rest.push(e); });
+    return gut.concat(rest).slice(0, hoechstens);
+  }
   function zeile(titel, ort, href) {
     var a = document.createElement('a');
     a.href = href; a.className = 'menu-treffer-zeile'; a.setAttribute('role', 'option');
@@ -737,8 +755,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     var q = feld.value.trim(), worte = norm(q).split(/\s+/).filter(Boolean);
     liste.textContent = ''; aktiv = -1;
     if (!worte.length) { liste.hidden = true; return; }
-    var seiten = (index.seiten || []).filter(function (e) { return passt(e, worte); }).slice(0, 6);
-    var einst = (index.einstellungen || []).filter(function (e) { return passt(e, worte); }).slice(0, 8);
+    var seiten = treffer(index.seiten, worte, 6);
+    var einst = treffer(index.einstellungen, worte, 10);
     if (seiten.length) { liste.appendChild(titel('Seiten')); seiten.forEach(function (e) { liste.appendChild(zeile(e[0], e[2], e[1])); }); }
     if (einst.length) { liste.appendChild(titel('Einstellungen')); einst.forEach(function (e) { liste.appendChild(zeile(e[0], e[2], e[1])); }); }
     if (q.length >= 2 && (index.vorgaenge || []).length) {
@@ -785,6 +803,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     if (!id || !/^[A-Za-z][\w-]*$/.test(id)) return;
     var ziel = document.getElementById(id);
     for (var e = ziel; e; e = e.parentElement) if (e.tagName === 'DETAILS') e.open = true;
+    // Ziel ist eine Hülle um eine Ausklappzeile (z. B. „Hinweise“ in Mein Konto): diese öffnen.
+    if (ziel && ziel.tagName !== 'DETAILS' && ziel.firstElementChild && ziel.firstElementChild.tagName === 'DETAILS') ziel.firstElementChild.open = true;
     if (ziel) ziel.scrollIntoView({ block: 'start' });
   }
   window.addEventListener('hashchange', oeffnen);

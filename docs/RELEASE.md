@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.132
+
+- **Suche in der Seitenleiste findet Einstellungen besser:** Sie finden jetzt auch einzelne Einstellungen mit eigenen Worten, zum Beispiel „Sichtschutz“ (Einrichtung → Sicherheit → Karten),
+  „Töne“ oder „Ton aus“ (Mein Konto → Hinweise), „Rechner sperren“, „Etiketten“, „Lizenz“, „Abmeldung“. Die Suche verzeiht Mehrzahl und Endungen („Töne“ findet „Ton“) und beide
+  Schreibweisen der Umlaute; Treffer im Titel stehen oben. Neu im Index: die Einstellungen des eigenen Kontos (für alle Konten, mit Sprung direkt zur Zeile) und viele einzelne
+  Einstellungsbereiche der Module (Telefon, Kasse, Signatur, Personal, Fax, Fragebogen, Homepage, Terminzettel).
+- Ein Sprungziel, das eine Ausklappzeile umschließt, öffnet diese Zeile.
+- Nicht auf der VM geprüft. Die Suche kennt nur die im Index eingetragenen Einstellungen (`View::SUCHE_BASIS`, `SUCHE_KONTO`, `SUCHE_MODULE`), nicht jeden einzelnen Schalter.
+
 ## 0.22.0-beta.131
 
 - **Neuigkeiten und Vorschau:** Eintrag unter „Neu in Praxisherz“ zum Dienstplan (Ruhezeit und Höchstarbeitszeit, Personal 0.1.0-beta.6); die Beispieldaten der Modul-Vorschau
