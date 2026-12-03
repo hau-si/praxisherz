@@ -1,5 +1,20 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.15
+
+- **Tablet im Wartezimmer** (Wunsch des Nutzers, Wahl: Entwurf B mit Geburtsdatum aus C): Unter Einstellungen → Tablets ein Tablet anlegen und einmal mit dem
+  QR-Code koppeln (Seite des Briefkastens, als Symbol auf den Home-Bildschirm legen, am iPad „Geführter Zugriff“; keine App aus dem App Store). Beim Ausgeben
+  gibt es dann den Weg „Ans Tablet“: Der Fragebogen erscheint dort ohne Scannen, mit den Anfangsbuchstaben; der Patient tippt sein Geburtsdatum ein und füllt aus.
+  „Vom Tablet nehmen“ holt ihn zurück; nach 60 Minuten verfällt der Auftrag am Tablet von selbst (die Einladung bleibt). Läuft über das Internet, das Tablet muss nicht im Praxisnetz sein.
+- **Anonyme Praxisbewertung** (Wahl: Entwurf 2, vier Gesichter): neue Seite „Bewertung“ mit Auswertung (Durchschnitt, Vergleich mit dem Zeitraum davor,
+  Verlauf nach Wochen bzw. Monaten, Verteilung je Frage, Anmerkungen nur mit Monat), Reiter „Fragen“ (Fragen, Einleitung und Dank frei änderbar, Fragen ergänzen,
+  umsortieren, entfernen) und Reiter „QR-Code und Aushang“ (Link, QR-Code, **Aushang A4 als PDF** fürs Wartezimmer). Erreichbar auch über den Knopf am Tablet.
+  Bewertungen kommen ohne Namen an; gespeichert wird nur der Tag. Abschaltbar.
+- Neues Recht „Auswertung der Praxisbewertung ansehen“ (`bewertung`); Fragen ändern mit dem Recht `vorlagen`, Anmerkungen löschen mit `loeschen`, Tablets nur Admins.
+- Zeigt der Briefkasten auf dem Webspace noch die alte Fassung, steht das als Hinweis bei den Tablets (dort den Briefkasten aktualisieren, ab 0.1.0-beta.4).
+- Datenbank-Fassung 7. Geprüft mit Tests (echter Briefkasten per `php -S`, Entschlüsselung unter Node) und in Chromium; **nicht mit einem echten iPad, nicht auf
+  einem echten Webspace, nicht auf der VM**. Bildschirmfotos für das README fehlen noch.
+
 ## 0.1.0-beta.14
 
 - Anleitung im README: Adresse unter Einrichtung → T2med → Drittanbieter-Anbindung, Knopf unter Funktionsleiste.

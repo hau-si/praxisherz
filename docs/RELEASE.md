@@ -1,9 +1,15 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.139
+## 0.22.0-beta.140
 
 - Suche oben links und „Neu in Praxisherz“ kennen das neue Telefonbuch des Moduls Telefon (Telefon 0.1.0-beta.65: feste Nummern, Patienten bearbeiten, Liste aus T2med einlesen).
   Vorschau und Bilder: `telefon-telefonbuch.png`, feste Nummern in den Beispieldaten. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.139
+
+- **Suche und „Neu in Praxisherz“** kennen die neuen Seiten des Moduls Fragebogen (ab Fragebogen 0.1.0-beta.15): „Tablet“, „iPad“, „Wartezimmer“ führen zu
+  Fragebogen → Einstellungen → Tablets; „Bewertung“, „Zufriedenheit“, „Feedback“, „Aushang“ zur Praxisbewertung. Versionstabelle im Haupt-README nachgezogen.
+- Sonst keine Änderung an der Basis.
 
 ## 0.22.0-beta.138
 

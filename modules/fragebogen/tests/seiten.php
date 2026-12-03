@@ -204,4 +204,72 @@ check(str_contains($o, 'Der Patient hat andere Kontaktdaten angegeben') && str_c
 $o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'kontakt-wahl', 'id' => $e3['id'], 'wahl' => 'nein']));
 check(str_contains(ort($o), 'ok=kontakt-spaeter') && str_contains(aufruf($dir, '/fragebogen/?id=' . $e3['id'], 'lesen'), 'Gewählt: nur als Akteneintrag'), 'Wahl ohne T2med-Zugang gemerkt');
 
+// ---- Tablets und Bewertung (Briefkasten auf einem geschlossenen Anschluss: sofort „nicht erreichbar“) -----------------------
+db($dir)->exec("INSERT INTO einstellungen (name, wert) VALUES ('bk_url', 'http://127.0.0.1:9') ON CONFLICT(name) DO UPDATE SET wert = excluded.wert");
+db($dir)->prepare("INSERT INTO einstellungen (name, wert) VALUES ('bk_schluessel', ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert")->execute([$fk->verschluesseln(str_repeat('a', 64), 'briefkasten')]);
+check(str_contains(ort(aufruf($dir, '/fragebogen/einstellungen', 'einladen', 'mitarbeiter', $post(['aktion' => 'tablet-neu', 'name' => 'Wartezimmer']))), '') && (int)db($dir)->query('SELECT COUNT(*) FROM tablets')->fetchColumn() === 0, 'Tablet anlegen nur Admin');
+$o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'tablet-neu', 'name' => '']));
+check(str_contains(urldecode(ort($o)), 'Namen für das Tablet'), 'Tablet braucht einen Namen');
+$o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'tablet-neu', 'name' => 'Wartezimmer']));
+$tab = db($dir)->query('SELECT * FROM tablets')->fetch();
+check($tab && $tab['name'] === 'Wartezimmer' && str_starts_with($tab['geheim'], 'v1:') && str_contains(ort($o), 'tablet=' . $tab['id']) && str_contains(ort($o), 'ok=tablet-neu'), 'Tablet angelegt, Geheimnis verschlüsselt');
+$o = aufruf($dir, '/fragebogen/einstellungen?tablet=' . $tab['id'], '', 'admin');
+check(str_contains($o, 'id="tablets"') && str_contains($o, 'Wartezimmer') && str_contains($o, 'QR-Code zum Koppeln') && str_contains($o, 'noch nicht gekoppelt') && str_contains($o, 'Geführter Zugriff')
+    && str_contains($o, 'value="tablet-koppeln"') && !str_contains($o, ' style="'), 'Einstellungen: Tablet mit QR-Code und Anleitung');
+$o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'tablet-name', 'id' => $tab['id'], 'name' => 'Empfang']));
+check(str_contains(ort($o), 'ok=tablet-name') && db($dir)->query('SELECT name FROM tablets')->fetchColumn() === 'Empfang', 'Tablet umbenannt');
+$o = aufruf($dir, '/fragebogen/', 'einladen');
+check(str_contains($o, 'value="tablet:' . $tab['id'] . '"') && str_contains($o, 'Ans Tablet') && str_contains($o, 'noch nicht gekoppelt'), 'Knopf „Ans Tablet“ beim Einladen');
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$bogen, 'name' => 'Erika Beispiel', 'geburtsdatum' => '1980-02-03', 'weg' => 'tablet:' . $tab['id']]));
+$et = db($dir)->query("SELECT * FROM einladungen WHERE name = 'Erika Beispiel'")->fetch();
+check($et && $et['tablet'] === $tab['id'] && str_contains(urldecode(ort($o)), 'Schicken ans Tablet') && (int)db($dir)->query('SELECT COUNT(*) FROM tablet_post')->fetchColumn() === 1, 'ans Tablet: Auftrag wartet, Meldung nennt den Briefkasten');
+check(!str_contains((string)db($dir)->query('SELECT daten FROM tablet_post')->fetchColumn(), 'E. B.') && !str_contains((string)db($dir)->query('SELECT daten FROM tablet_post')->fetchColumn(), '1980'), 'Auftrag ohne lesbare Initialen und Geburtsdatum');
+$o = aufruf($dir, '/fragebogen/?reiter=verschickt&id=' . $et['id'], 'einladen');
+check(str_contains($o, 'steht am Tablet „Empfang“') && str_contains($o, 'value="tablet-weg"'), 'Einladung zeigt das Tablet');
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'tablet-weg', 'id' => $et['id']]));
+check(str_contains(ort($o), 'ok=tablet-weg') && db($dir)->query("SELECT tablet FROM einladungen WHERE id = '" . $et['id'] . "'")->fetchColumn() === '', 'vom Tablet genommen');
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$bogen, 'name' => 'Erika Beispiel', 'geburtsdatum' => '1980-02-03', 'weg' => 'tablet:' . str_repeat('Z', 22)]));
+check(str_contains(urldecode(ort($o)), 'Tablet gibt es nicht'), 'unbekanntes Tablet');
+$alt = $tab['geheim'];
+aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'tablet-koppeln', 'id' => $tab['id']]));
+check(db($dir)->query('SELECT geheim FROM tablets')->fetchColumn() !== $alt, 'neu gekoppelt: neues Geheimnis');
+
+// Bewertung: Rechte, Auswertung, Fragen, Aushang
+check(str_contains(aufruf($dir, '/fragebogen/bewertung', 'einladen,lesen'), '#CODE=403'), 'Bewertung nur mit Recht');
+check(!str_contains(aufruf($dir, '/fragebogen/', 'einladen,lesen'), 'href="/fragebogen/bewertung"') && str_contains(aufruf($dir, '/fragebogen/', 'einladen,bewertung'), 'href="/fragebogen/bewertung"'), 'Knopf „Bewertung“ nur mit Recht');
+check(str_contains(aufruf($dir, '/fragebogen/', 'bewertung'), '#ORT=') && str_contains(aufruf($dir, '/fragebogen/', 'bewertung'), '#CODE=303'), 'nur Bewertung: weiter zur Auswertung');
+$o = aufruf($dir, '/fragebogen/bewertung', 'bewertung');
+check(str_contains($o, '<h1>Bewertung</h1>') && str_contains($o, 'Noch keine Bewertung eingegangen') && str_contains($o, 'QR-Code und Aushang'), 'leere Auswertung');
+$ein = db($dir)->prepare('INSERT INTO bewertungen (tag, quelle, werte, text) VALUES (?, ?, ?, ?)');
+$ein->execute([date('Y-m-d'), 'tablet', json_encode(['gesamt' => 4, 'warten' => 2]), $fk->verschluesseln(json_encode(['text' => 'Alles <b>gut</b>, danke!']), 'bewertung')]);
+$ein->execute([date('Y-m-d', time() - 5 * 86400), 'link', json_encode(['gesamt' => 3]), '']);
+$ein->execute([date('Y-m-d', time() - 120 * 86400), 'link', json_encode(['gesamt' => 1]), '']);
+$o = aufruf($dir, '/fragebogen/bewertung', 'bewertung');
+check(str_contains($o, 'Zufriedenheit') && str_contains($o, '3,0') && str_contains($o, 'fb-bw-verlauf') && str_contains($o, 'Je Frage') && str_contains($o, 'Wie zufrieden waren Sie mit der Wartezeit?')
+    && str_contains($o, 'Alles &lt;b&gt;gut&lt;/b&gt;, danke!') && !str_contains($o, 'bewertung-loeschen') && !str_contains($o, ' style="') && !str_contains($o, date('d.m.Y')), 'Auswertung mit Verlauf, Text maskiert, ohne Tag');
+check(str_contains($o, 'gegenüber den 90 Tagen davor') && str_contains($o, '▲'), 'Vergleich mit dem Zeitraum davor');
+$o = aufruf($dir, '/fragebogen/bewertung?zeit=alle', 'bewertung,loeschen');
+check(str_contains($o, 'value="bewertung-loeschen"') && str_contains($o, '<b>3</b>') && !str_contains($o, 'gegenüber'), 'alles: drei Bewertungen, Löschknopf mit Recht');
+$nr = (int)db($dir)->query("SELECT id FROM bewertungen WHERE text <> ''")->fetchColumn();
+check(str_contains(urldecode(ort(aufruf($dir, '/fragebogen/bewertung', 'bewertung', 'mitarbeiter', $post(['aktion' => 'bewertung-loeschen', 'nr' => (string)$nr])))), 'fehlt Ihnen das Recht'), 'Entfernen nur mit Recht');
+$o = aufruf($dir, '/fragebogen/bewertung', 'bewertung,loeschen', 'mitarbeiter', $post(['aktion' => 'bewertung-loeschen', 'nr' => (string)$nr, 'zeit' => '30']));
+check(str_contains(ort($o), 'zeit=30') && str_contains(ort($o), 'ok=bewertung-weg') && (int)db($dir)->query('SELECT COUNT(*) FROM bewertungen')->fetchColumn() === 2, 'Bewertung entfernt');
+$o = aufruf($dir, '/fragebogen/bewertung?ansicht=fragen', 'bewertung');
+check(str_contains($o, 'Fragen der Bewertung') && str_contains($o, 'name="f[gesamt][text]"') && str_contains($o, ' disabled') && !str_contains($o, 'value="bewertung-speichern"'), 'Fragen ohne Recht nur lesbar');
+check(str_contains(urldecode(ort(aufruf($dir, '/fragebogen/bewertung', 'bewertung', 'mitarbeiter', $post(['aktion' => 'bewertung-speichern', 'an' => '1'])))), 'fehlt Ihnen das Recht'), 'Fragen ändern nur mit Recht');
+$o = aufruf($dir, '/fragebogen/bewertung?ansicht=fragen', 'bewertung,vorlagen');
+check(str_contains($o, 'value="bewertung-speichern"') && str_contains($o, 'name="neu_text"'), 'Fragen mit Recht änderbar');
+$o = aufruf($dir, '/fragebogen/bewertung', 'bewertung,vorlagen', 'mitarbeiter', $post(['aktion' => 'bewertung-speichern', 'an' => '1', 'einleitung' => 'Kurz gefragt', 'dank' => 'Danke', 'neu_text' => 'Terminvergabe?', 'neu_typ' => 'gesichter',
+    'f' => ['gesamt' => ['text' => 'Gesamt?', 'pos' => '1'], 'warten' => ['weg' => '1'], 'team' => ['text' => 'Team?', 'pos' => '2'], 'erklaert' => ['text' => 'Erklärt?', 'pos' => '3'], 'text' => ['text' => 'Noch etwas?', 'pos' => '4']]]));
+check(str_contains(ort($o), 'ansicht=fragen') && str_contains(ort($o), 'ok=bewertung'), 'Fragen gespeichert');
+$o = aufruf($dir, '/fragebogen/bewertung?ansicht=fragen', 'bewertung,vorlagen');
+check(str_contains($o, 'value="Gesamt?"') && str_contains($o, 'value="Terminvergabe?"') && !str_contains($o, 'f[warten]'), 'geänderte Fragen');
+$o = aufruf($dir, '/fragebogen/bewertung?ansicht=aushang', 'bewertung');
+check(str_contains($o, 'QR-Code zur Bewertung') && preg_match('#http://127\.0\.0\.1:9/b\#[A-Za-z0-9_-]{22}#', $o) === 1 && str_contains($o, '/fragebogen/bewertung/aushang.pdf'), 'QR-Code und Link');
+$o = aufruf($dir, '/fragebogen/bewertung/aushang.pdf', 'bewertung');
+check(str_starts_with($o, '%PDF-1.4') && str_contains($o, 'Kurz gefragt'), 'Aushang als PDF');
+check(str_contains(aufruf($dir, '/fragebogen/bewertung/aushang.pdf', 'einladen'), '#CODE=403'), 'Aushang nur mit Recht');
+aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'tablet-loeschen', 'id' => $tab['id']]));
+check((int)db($dir)->query('SELECT COUNT(*) FROM tablets')->fetchColumn() === 0, 'Tablet entfernt');
+
 echo "Fragebogen-Seiten: alle Tests bestanden\n";
