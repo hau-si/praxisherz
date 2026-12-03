@@ -1,5 +1,11 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.19
+
+- Scores (Vorlagen → Scores): „Einschalten“ ist jetzt grün, „Ausschalten“ rot (Wunsch des Nutzers; beide Knöpfe sahen fast gleich aus).
+- Ausgeben ohne eingerichtetes Tablet: Admins sehen neben „Am Pad zeigen“ einen kleinen Knopf „+ Tablet“, der zur Karte „Tablets“ der Einstellungen führt
+  (Wunsch des Nutzers; der Knopf „Ans Tablet“ erscheint wie bisher erst, wenn ein Tablet angelegt ist). Ohne Adminrecht bleibt die Stelle leer.
+- Nur mit Tests und in der lokalen Vorschau geprüft, nicht auf der VM.
 ## 0.1.0-beta.18
 
 - **Zahlen der Praxisbewertung für das QM:** Beim Abgleich schreibt das Modul die Summen der Bewertung (Anzahl, Durchschnitt und Verteilung je Frage, für

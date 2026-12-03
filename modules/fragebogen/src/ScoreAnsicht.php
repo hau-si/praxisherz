@@ -98,7 +98,7 @@ final class ScoreAnsicht {
             $o .= '<li><span class="mark-icon">' . Ansicht::ico('statistik') . '</span><div><b>' . fb_h($s['titel']) . '</b> ' . ($s['aktiv'] ? Ansicht::tag('eingeschaltet', 'ok') : Ansicht::tag('aus – bitte prüfen', 'warn'))
                 . implode('', array_map(static fn($c) => ' ' . Ansicht::tag($c), $d['kategorien'])) . '<small>' . fb_h($s['kurz'] !== '' ? $s['kurz'] . ' · ' : '') . count($d['felder']) . ' Felder'
                 . ($d['verfasser'] !== '' ? ' · von ' . fb_h($d['verfasser']) : '') . ' · geändert ' . date('d.m.Y', $s['geaendert']) . '</small></div>'
-                . Ansicht::form('score-aktiv', ['id' => $s['id'], 'an' => $s['aktiv'] ? '0' : '1'], 'inline') . '<button class="secondary">' . ($s['aktiv'] ? 'Ausschalten' : 'Einschalten') . '</button></form>'
+                . Ansicht::form('score-aktiv', ['id' => $s['id'], 'an' => $s['aktiv'] ? '0' : '1'], 'inline') . '<button class="' . ($s['aktiv'] ? 'danger' : 'primary') . ' fb-schalter">' . ($s['aktiv'] ? 'Ausschalten' : 'Einschalten') . '</button></form>'
                 . '<a class="ib" href="' . fb_h(Ansicht::u('/scores/export', ['id' => $s['id']])) . '" title="Als Datei zum Weitergeben sichern" aria-label="' . fb_h($s['titel']) . ' als Datei sichern">' . Ansicht::ico('export') . '</a>'
                 . '<a class="ib" href="' . fb_h(Ansicht::u('/vorlagen', ['art' => 'scores', 'score' => $s['id']])) . '" title="Bearbeiten" aria-label="' . fb_h($s['titel']) . ' bearbeiten">' . Ansicht::ico('stift') . '</a>'
                 . Ansicht::form('score-loeschen', ['id' => $s['id']], 'inline') . '<button class="ib rot" type="submit" title="Score „' . fb_h($s['titel']) . '“ löschen" aria-label="Score „' . fb_h($s['titel']) . '“ löschen"'

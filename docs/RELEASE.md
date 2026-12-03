@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.145
+
+- Nur Versionsstand: Fragebogen 0.1.0-beta.19 (Schalter der Scores farbig, „+ Tablet“ beim Ausgeben). Keine Änderung an der Basis.
+
 ## 0.22.0-beta.144
 
 - Suche und „Neu in Praxisherz“ kennen den Reiter „Patientenbefragung“ im QM (QM 0.1.0-beta.16, Fragebogen 0.1.0-beta.18); Austauschordner `fragebogen_qm` in
