@@ -13,6 +13,12 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![telefon-einstellungen](../../docs/screenshots/telefon-einstellungen.png)
 
+![telefon-sprachablauf](../../docs/screenshots/telefon-sprachablauf.png)
+
+![telefon-anrufe](../../docs/screenshots/telefon-anrufe.png)
+
+![telefon-rufgruppen](../../docs/screenshots/telefon-rufgruppen.png)
+
 ## Was es kann
 
 - **Anlage:** Leitungen der Anbieter, Telefone der Praxis (automatische Einrichtung für Snom-Telefone über die MAC-Adresse), Warteschlange, Rufgruppen,
