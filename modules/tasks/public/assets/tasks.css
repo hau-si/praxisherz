@@ -220,3 +220,21 @@ label input.tk-suchwahl { margin-bottom: 4px; }
 .tk-scan .tk-scanfeld svg { position: absolute; left: 12px; top: 50%; width: 18px; height: 18px; margin-top: -9px; color: #5c6e69; pointer-events: none; }
 .tk-scan label.tk-scanfeld input[name=scan] { margin: 0; padding-left: 38px; }
 .tk-scanform { display: none; }
+
+/* Warteliste der Scans bei „Leer melden“ */
+.tk-scanwarte { margin: 0 0 16px; }
+.tk-scanwarte-kopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.tk-scanwarte-kopf h2 { display: flex; align-items: center; gap: 8px; font-size: 18px; margin: 0; }
+.tk-scanwarte-kopf h2 svg { width: 20px; height: 20px; }
+.tk-scanwarte-kopf .n { font-size: 13px; background: var(--grau-3); border-radius: 999px; padding: 1px 9px; }
+ol.tk-scanliste { list-style: none; margin: 8px 0 0; padding: 0; max-height: 360px; overflow-y: auto; }
+.tk-scanzeile { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 10px; border-left: 4px solid var(--grau-6); border-bottom: 1px solid var(--grau-3); }
+.tk-scanzeile.ok { border-left-color: var(--gruen-6); }
+.tk-scanzeile.warn { border-left-color: var(--gelb-4); background: var(--gelb-1); }
+.tk-scanzeile.err { border-left-color: var(--rot-8); background: var(--rot-2); }
+.tk-scanzeile.leise { opacity: .7; }
+.tk-scanwas { flex: 1 1 240px; min-width: 0; }
+.tk-scanwas strong, .tk-scanwas small { display: block; }
+.tk-scanwas small { color: var(--grau-9); overflow-wrap: anywhere; }
+.tk-scanfrage { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 650; }
+.tk-scanwarte[hidden] { display: none; }

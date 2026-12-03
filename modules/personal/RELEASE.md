@@ -1,5 +1,11 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.9
+
+- **Dokumente der Personalakte umbenennen und einordnen:** Der Stift neben einem Dokument öffnet Titel und Art (Arbeitsvertrag, Zeugnisse, Zertifikate, Pflichtnachweise,
+  Erklärungen, Abmahnung, Sonstiges) zum Ändern; die Datei bleibt. Die Änderung steht im Verlauf der Akte. Recht „akte“.
+- **Nicht geprüft:** auf der VM.
+
 ## 0.1.0-beta.8
 
 - Beschreibung des Moduls (`README.md`): Bilder von Zeiterfassung, Urlaub und Dienstplan eingebunden; Bilder neu erzeugt. Keine Änderung am Programm.
