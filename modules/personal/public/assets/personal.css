@@ -272,3 +272,5 @@ p.pe-dp-warn { font-size: 14px; white-space: normal; margin: 0 0 8px; }
 .pe-dp-pruef { margin-top: 14px; border-left: 4px solid var(--error); border-radius: 8px; background: #f1f5f4; padding: 10px 14px; }
 .pe-dp-pruef h3 { margin: 0 0 6px; font-size: 15px; }
 .pe-dp-pruef ul { margin: 0; padding-left: 18px; font-size: 14px; }
+ul.pe-doks li.pe-dok-bearbeiten { display: block; padding: 12px; }
+ul.pe-doks li.pe-dok-bearbeiten form { margin: 0; }

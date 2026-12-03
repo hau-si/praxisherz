@@ -157,6 +157,17 @@ check(str_contains($o, 'Arbeitsvertrag Müller') && str_contains($o, 'href="/per
 check(str_starts_with(aufruf($dir, '/personal/dokument/1', 'erika', '', 'admin'), '%PDF-1.4'), 'Dokument öffnen');
 check(str_contains(aufruf($dir, '/personal/dokument/1', 'ben', 'eigenes,gehalt,gespraeche,fortbildungen'), '#CODE=403') && str_contains(aufruf($dir, '/personal/dokument/1', 'anna', 'eigenes'), '#CODE=403'), 'Dokument nur mit dem Recht „akte“');
 check(str_contains(aufruf($dir, '/personal/dokument/99', 'erika', '', 'admin'), '#CODE=404'), 'unbekanntes Dokument');
+check(str_contains(aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin'), 'href="/personal/team?id=1&amp;reiter=dokumente&amp;dok=1#dok1"'), 'Stift zum Umbenennen');
+$o = aufruf($dir, '/personal/team?id=1&reiter=dokumente&dok=1', 'erika', '', 'admin');
+check(str_contains($o, 'value="dokument-aendern"') && str_contains($o, 'name="titel" value="Arbeitsvertrag Müller"') && str_contains($o, '<option value="vertrag" selected>'), 'Formular Umbenennen');
+$o = aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'dokument-aendern', 'id' => '1', 'ma' => '1', 'titel' => 'X', 'kategorie' => 'sonst']));
+check(str_contains(aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin'), 'Arbeitsvertrag Müller'), 'Umbenennen nur mit Recht „akte“');
+$o = aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin', $post(['aktion' => 'dokument-aendern', 'id' => '1', 'ma' => '1', 'titel' => 'Arbeitsvertrag mit Nachtrag', 'kategorie' => 'sonst']));
+check(str_contains($o, 'ok=dok-geaendert'), 'Umbenannt: ' . substr($o, -100));
+$o = aufruf($dir, '/personal/team?id=1&reiter=dokumente&ok=dok-geaendert', 'erika', '', 'admin');
+check(str_contains($o, 'Dokument geändert.') && str_contains($o, 'Arbeitsvertrag mit Nachtrag') && str_contains($o, '<h3>Sonstiges</h3>'), 'neuer Titel und neue Art');
+$o = aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin', $post(['aktion' => 'dokument-aendern', 'id' => '1', 'ma' => '1', 'titel' => '', 'kategorie' => 'sonst']));
+check(str_contains($o, 'dok=1') && str_contains($o, 'fehler='), 'leerer Titel: Fehler, Formular bleibt offen');
 $o = aufruf($dir, '/personal/team?id=1&reiter=verlauf', 'erika', '', 'admin');
 check(str_contains($o, 'geöffnet') && str_contains($o, 'Akte angelegt') && !str_contains($o, 'Streng vertraulicher'), 'Verlauf nennt Zugriffe, keine Inhalte');
 aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin', $post(['aktion' => 'dokument-loeschen', 'id' => '1']));

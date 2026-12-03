@@ -40,6 +40,23 @@ final class Dokumente {
         return $id;
     }
 
+    /** Titel und Art eines Dokuments ändern (die Datei bleibt). Liefert die Akte (Mitarbeiter-ID). */
+    public static function aendern(int $id, mixed $titel, mixed $kategorie, array $wer): int {
+        $st = self::pdo()->prepare('SELECT titel, kategorie, mitarbeiter FROM dokumente WHERE id = ?');
+        $st->execute([$id]);
+        $d = $st->fetch();
+        if (!$d) throw new InvalidArgumentException('Dieses Dokument gibt es nicht mehr.');
+        if (!is_string($kategorie) || !isset(self::KATEGORIEN[$kategorie])) throw new InvalidArgumentException('Bitte die Art des Dokuments wählen.');
+        $titel = Personal::zeile($titel, 'Titel des Dokuments', 100);
+        if ($titel === $d['titel'] && $kategorie === $d['kategorie']) return (int)$d['mitarbeiter'];
+        self::pdo()->prepare('UPDATE dokumente SET titel = ?, kategorie = ? WHERE id = ?')->execute([$titel, $kategorie, $id]);
+        $was = [];
+        if ($titel !== $d['titel']) $was[] = 'umbenannt in „' . $titel . '“';
+        if ($kategorie !== $d['kategorie']) $was[] = 'verschoben nach „' . self::KATEGORIEN[$kategorie] . '“';
+        Personal::merken((int)$d['mitarbeiter'], $wer, 'Dokument „' . $d['titel'] . '“ ' . implode(' und ', $was));
+        return (int)$d['mitarbeiter'];
+    }
+
     /** @return array{titel:string,pfad:string,mitarbeiter:int}|null */
     public static function dokument(int $id): ?array {
         $st = self::pdo()->prepare('SELECT titel, datei, mitarbeiter FROM dokumente WHERE id = ?');

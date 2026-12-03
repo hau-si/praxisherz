@@ -214,7 +214,12 @@
         tasten = 0;
         if (feld.hasAttribute('data-artikel-suche')) {
           const ziel = document.querySelector('input[data-scan-code]');
-          if (ziel && text !== '' && (istCode(text) || schnell)) { e.preventDefault(); ziel.value = text; ziel.form.submit(); }
+          if (text !== '' && (istCode(text) || schnell)) {
+            e.preventDefault();
+            // Mit Warteliste: erfassen, Feld leeren, sofort bereit für den nächsten Scan. Sonst wie bisher als Formular.
+            if (window.tkScanWarte) { window.tkScanWarte(text); feld.value = ''; feld.dispatchEvent(new Event('input')); return; }
+            if (ziel) { ziel.value = text; ziel.form.submit(); }
+          }
           return;
         }
         if (feld.dataset.scanfeld !== 'senden') e.preventDefault();
@@ -228,4 +233,128 @@
       }
     });
   });
+})();
+
+// Warteliste der Scans bei „Leer melden“: Jeder Scan kommt in die Liste (sessionStorage, übersteht Neuladen) und wird der Reihe nach an
+// /bestellung/scan geschickt. Steht ein Artikel schon auf der Bestellliste oder wurde er kürzlich bestellt, erscheint je Scan eine Frage
+// („Mehr bestellen?“); weitere Scans werden währenddessen angenommen – auch wenn der Fokus gerade nicht im Suchfeld steht.
+(() => {
+  'use strict';
+  const box = document.querySelector('[data-scan-warte]');
+  if (!box) return;
+  const csrf = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+  const liste = box.querySelector('[data-scan-liste]');
+  const SPEICHER = 'tk-scanwarte';
+  let eintraege = [];
+  try { eintraege = JSON.parse(sessionStorage.getItem(SPEICHER) || '[]'); } catch (e) { eintraege = []; }
+  if (!Array.isArray(eintraege)) eintraege = [];
+  let laeuft = false;
+  const merken = () => { try { sessionStorage.setItem(SPEICHER, JSON.stringify(eintraege.slice(-100))); } catch (e) { /* voll: nur nicht merken */ } };
+  const suchfeld = () => document.querySelector('input[data-artikel-suche]');
+  const zurueck = () => { const f = suchfeld(); if (f) f.focus(); };
+  const knopf = (text, klasse, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = klasse; b.textContent = text;
+    b.addEventListener('click', () => { fn(); zurueck(); });
+    return b;
+  };
+  const zeichnen = () => {
+    liste.textContent = '';
+    box.hidden = eintraege.length === 0;
+    box.querySelector('[data-scan-zahl]').textContent = String(eintraege.length);
+    const fragen = eintraege.filter((x) => x.frage && !x.antwort).length;
+    const warten = eintraege.filter((x) => x.stand === 'wartet' || x.stand === 'sendet').length;
+    box.querySelector('[data-scan-offen]').textContent = [warten ? warten + ' in Arbeit' : '', fragen ? (fragen === 1 ? '1 Frage offen' : fragen + ' Fragen offen') : ''].filter(Boolean).join(' · ');
+    // Neueste oben; offene Fragen zuerst, damit sie nicht untergehen
+    const reihe = eintraege.slice().reverse().sort((a, b) => (b.frage && !b.antwort ? 1 : 0) - (a.frage && !a.antwort ? 1 : 0));
+    reihe.forEach((x) => {
+      const li = document.createElement('li');
+      const art = x.stand === 'gemeldet' ? 'ok' : x.stand === 'fehler' ? 'err' : (x.frage && !x.antwort) ? 'warn' : x.stand === 'nein' ? 'leise' : 'wartet';
+      li.className = 'tk-scanzeile ' + art;
+      const was = document.createElement('span');
+      was.className = 'tk-scanwas';
+      const titel = document.createElement('strong');
+      titel.textContent = x.name || (x.stand === 'fehler' ? 'Nicht erkannt' : 'Wird gemeldet …');
+      const text = document.createElement('small');
+      text.textContent = (x.zeit ? x.zeit + ' · ' : '') + (x.text || (x.stand === 'wartet' || x.stand === 'sendet' ? 'Code ' + x.code.slice(0, 40) : ''));
+      was.append(titel, text);
+      li.append(was);
+      if (x.frage && !x.antwort) {
+        const f = document.createElement('span');
+        f.className = 'tk-scanfrage';
+        const q = document.createElement('span');
+        q.textContent = x.frage;
+        f.append(q, knopf(x.knopf || 'Ja', 'primary small', () => antworten(x, true)), knopf('Nein', 'secondary small', () => antworten(x, false)));
+        li.append(f);
+      }
+      liste.append(li);
+    });
+  };
+  const senden = (daten) => fetch(box.dataset.scanWarte, { method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-Kienzle-Csrf': csrf }, body: JSON.stringify(daten) })
+    .then((r) => r.json().catch(() => ({})).then((j) => (r.ok ? j : { stand: 'fehler', text: j.error || 'Fehler (HTTP ' + r.status + ').' })))
+    .catch(() => ({ stand: 'fehler', text: 'Server nicht erreichbar. Bitte noch einmal scannen.' }));
+  const uebernehmen = (x, j) => {
+    x.stand = j.stand || 'fehler';
+    x.text = j.text || '';
+    if (j.name) x.name = j.name;
+    if (j.artikel) x.artikel = j.artikel;
+    x.frage = j.frage || '';
+    x.knopf = j.knopf || '';
+  };
+  // Der Reihe nach: so meldet der erste von zwei gleichen Scans, der zweite fragt nach.
+  const weiter = () => {
+    if (laeuft) return;
+    const x = eintraege.find((e) => e.stand === 'wartet' || e.stand === 'sendet');
+    if (!x) return;
+    laeuft = true;
+    x.stand = 'sendet';
+    merken();
+    senden({ code: x.code }).then((j) => { uebernehmen(x, j); laeuft = false; merken(); zeichnen(); weiter(); });
+  };
+  const antworten = (x, ja) => {
+    x.antwort = ja ? 'ja' : 'nein';
+    if (!ja) { x.stand = 'nein'; x.text = 'Nicht nachbestellt. ' + x.text; merken(); zeichnen(); return; }
+    x.text = 'Wird nachbestellt …';
+    zeichnen();
+    senden({ artikel: x.artikel, ja: true }).then((j) => { uebernehmen(x, j); x.antwort = 'ja'; merken(); zeichnen(); });
+  };
+  window.tkScanWarte = (code) => {
+    const jetzt = new Date();
+    eintraege.push({ code: String(code).slice(0, 400), stand: 'wartet', zeit: String(jetzt.getHours()).padStart(2, '0') + ':' + String(jetzt.getMinutes()).padStart(2, '0') + ':' + String(jetzt.getSeconds()).padStart(2, '0') });
+    merken();
+    zeichnen();
+    weiter();
+  };
+  box.querySelector('[data-scan-leeren]').addEventListener('click', () => {
+    eintraege = eintraege.filter((x) => x.stand === 'wartet' || x.stand === 'sendet' || (x.frage && !x.antwort));
+    merken();
+    zeichnen();
+    zurueck();
+  });
+  // Scans annehmen, auch wenn der Fokus nicht in einem Eingabefeld steht (z. B. nach dem Antippen einer Frage).
+  let puffer = '';
+  let erste = 0;
+  let letzte = 0;
+  const STEUER = { 29: '␝', 30: '␞', 4: '␄' };
+  document.addEventListener('keydown', (e) => {
+    const ziel = e.target;
+    if (ziel && (ziel.closest('input, textarea, select, [contenteditable]'))) return;
+    const jetzt = performance.now();
+    if (jetzt - letzte > 400) { puffer = ''; erste = jetzt; }
+    if (e.key === 'Enter') {
+      const schnell = puffer.length >= 6 && (letzte - erste) / puffer.length < 35;
+      if (schnell) { e.preventDefault(); window.tkScanWarte(puffer); }
+      puffer = '';
+      return;
+    }
+    let z = e.key && e.key.length === 1 ? (STEUER[e.key.charCodeAt(0)] || e.key) : '';
+    if (!z && e.ctrlKey && e.code === 'BracketRight') z = STEUER[29];
+    if (!z) return;
+    if (puffer === '') erste = jetzt;
+    letzte = jetzt;
+    puffer += z;
+  });
+  zeichnen();
+  weiter();
 })();

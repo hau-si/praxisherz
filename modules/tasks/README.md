@@ -23,12 +23,12 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Arbeitsplatz für heute** selbst wählen, aus dem Dienstplan des Moduls Personal oder aus dem Wochenplan übernehmen.
 - **Team-Tafel:** alle Arbeitsplätze auf einen Blick, Verlauf der erledigten Aufgaben.
 - **Gerätebuch:** Geräte mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern; Wartungen eintragen.
-- **Bestellung:** Alle melden per Kachel oder QR-Etikett (Handy), was leer wird – mit Standardmenge und Schutz gegen Doppelbestellung; Suche nach Namensteilen. Daraus entsteht je Lieferant eine Bestellliste zum Drucken, Kopieren oder Mailen. QR-Etiketten druckt Praxisherz direkt auf dem Etikettendrucker (Praxis → Drucker, Größe dort einstellbar, z. B. 50 × 25 mm für den Zebra ZD411) oder im Browser.
+- **Bestellung:** Alle melden per Kachel oder QR-Etikett (Handy), was leer wird – mit Standardmenge und Schutz gegen Doppelbestellung; Suche nach Namensteilen. Daraus entsteht je Lieferant eine Bestellliste zum Drucken, Kopieren oder Mailen. QR-Etiketten druckt Praxisherz direkt auf dem Etikettendrucker (Praxis → Drucker, Größe dort einstellbar, z. B. 50 × 25 mm für den Zebra ZD411) oder im Browser – als A4-Bogen zum Ausschneiden oder mit großem Artikelnamen für Etikettenbögen A4 mit 12 Etiketten zu 105 × 48 mm (z. B. Avery Zweckform 3424).
 - **Gruppen und SSB:** Bestellartikel stehen unter Gruppen (Medikamente, Medizinbedarf, Büro, eigene) und lassen sich als Sprechstundenbedarf (SSB) kennzeichnen und danach filtern.
 - **Vorrat mit Ablaufdatum:** Inhalt von Notfallkoffer, Medikamentenvorrat und eigenen Lagerorten mit Menge, Charge und Ablaufdatum. Eine einstellbare Zeit vorher (Standard 2 Monate) erscheint die Aufgabe
   „Nachbestellen“; ein Klick setzt den Artikel auf die Bestellliste (auf Wunsch von selbst). „Ersetzt“ trägt das neue Ablaufdatum ein. Prüfliste je Lagerort zum Ausdrucken.
 - **Scannen:** Mit einem Handscanner (2D, an USB; verhält sich wie eine Tastatur) den Code der Packung einlesen: Ablaufdatum, Charge und PZN kommen von selbst, Name und Menge merkt sich Praxisherz
-  nach dem ersten Mal. Bei „Leer melden“ setzt der Scan des eigenen Etiketts oder des Packungs-Strichcodes den Artikel auf die Bestellliste. Scanner auf Tastatur „Deutsch“ und „Enter“ am Ende stellen.
+  nach dem ersten Mal. Bei „Leer melden“ setzt der Scan des eigenen Etiketts oder des Packungs-Strichcodes den Artikel auf die Bestellliste; mehrere Scans hintereinander landen in einer Warteliste, und bei schon gemeldeten Artikeln fragt Praxisherz je Scan, ob mehr bestellt werden soll. Scanner auf Tastatur „Deutsch“ und „Enter“ am Ende stellen.
 - Auf der Startseite von Praxisherz fasst „Mein Überblick“ zusammen, was ansteht; Erinnerungen über den Nachrichten-Ausgang der Basis.
 
 ## Was man braucht

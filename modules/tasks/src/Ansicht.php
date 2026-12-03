@@ -514,7 +514,12 @@ final class Ansicht {
         }
         $gescannt = isset($get['gescannt']) ? Bestellung::einArtikel((int)$get['gescannt']) : null;
         $o = ($gescannt && (int)($gescannt['offen_menge'] ?? 0) > 0 ? '<p class="notice" role="status">Gescannt: „' . tk_h($gescannt['name']) . '“ steht mit ' . tk_h(Bestellung::mengeText((int)$gescannt['offen_menge'], $gescannt)) . ' auf der Bestellliste.</p>' : '')
-            . self::form('scan-melden', [], 'tk-scanform', self::u('/bestellung')) . '<input type="hidden" name="code" value="" data-scan-code></form>';
+            . self::form('scan-melden', [], 'tk-scanform', self::u('/bestellung')) . '<input type="hidden" name="code" value="" data-scan-code></form>'
+            // Warteliste der Scans (nur mit Skript): jeder Scan wird erfasst und der Reihe nach gemeldet; Doppeltes fragt nach, ohne weitere Scans aufzuhalten.
+            . '<section class="card tk-scanwarte" data-scan-warte="' . tk_h(self::u('/bestellung/scan')) . '" aria-live="polite" hidden><div class="tk-scanwarte-kopf"><h2>' . self::ico('qr') . 'Gescannt <span class="n" data-scan-zahl>0</span></h2>'
+            . '<span class="tk-reihe"><span class="muted tk-klein" data-scan-offen></span><a class="button secondary small" href="' . tk_h(self::u('/bestellung', ['ansicht' => 'liste'])) . '">Zur Bestellliste</a>'
+            . '<button class="secondary small" type="button" data-scan-leeren title="Fertige Einträge aus der Warteliste nehmen (Meldungen bleiben auf der Bestellliste)">Liste leeren</button></span></div>'
+            . '<p class="muted tk-klein">Einfach weiterscannen: Jeder Scan wird erfasst und der Reihe nach gemeldet. Steht ein Artikel schon auf der Liste, erscheint hier eine Frage.</p><ol class="tk-scanliste" data-scan-liste></ol></section>';
         $o .= '<div class="tk-bestellsuche">' . '<form method="get" action="' . tk_h(self::u('/bestellung')) . '" class="tk-suchform" role="search">'
             . ($lief > 0 ? '<input type="hidden" name="lieferant" value="' . $lief . '">' : '') . ($gr > 0 ? '<input type="hidden" name="gruppe" value="' . $gr . '">' : '') . ($nurSsb ? '<input type="hidden" name="ssb" value="1">' : '')
             . '<input type="search" name="suche" value="' . tk_h($suche) . '" placeholder="Artikel suchen oder Etikett scannen" aria-label="Artikel suchen oder Etikett scannen" maxlength="' . Scan::MAX . '" data-artikel-suche data-scanfeld autocomplete="off"' . (isset($get['gescannt']) ? ' autofocus' : '') . '></form>';
@@ -694,8 +699,15 @@ final class Ansicht {
         $direkt = self::$etikettDrucker ? self::form('etiketten-drucken', $q, 'inline') . '<button class="secondary small mit-icon" title="Direkt auf dem Etikettendrucker (' . tk_h(self::etikettText()) . ')">'
             . self::ico('qr') . 'Etikettendrucker</button></form>'
             : '<a class="button secondary small mit-icon" href="' . tk_h($u('rolle')) . '" target="_blank" rel="noopener" title="Im Browser drucken (' . tk_h(self::etikettText()) . ')">' . self::ico('qr') . 'Etikettendrucker</a>';
-        return '<span class="tk-reihe"><a class="button secondary small mit-icon" href="' . tk_h($u('bogen')) . '" target="_blank" rel="noopener">' . self::ico('qr') . tk_h($text) . ' (A4-Bogen)</a>' . $direkt . '</span>';
+        return '<span class="tk-reihe"><a class="button secondary small mit-icon" href="' . tk_h($u('bogen')) . '" target="_blank" rel="noopener">' . self::ico('qr') . tk_h($text) . ' (A4-Bogen)</a>'
+            . '<a class="button secondary small mit-icon" href="' . tk_h($u('gross')) . '" target="_blank" rel="noopener" title="Großer Artikelname, Etikettenbogen A4 mit 12 Etiketten 105 × 48 mm">' . self::ico('qr') . 'Große Schrift (A4, 105 × 48 mm)</a>'
+            . self::hilfe(self::GROSS_HILFE) . $direkt . '</span>';
     }
+
+    /** Großes Format: Standard-Etikettenbogen A4 mit 2 × 6 Etiketten zu 105 × 48 mm ohne Seitenrand (oben und unten je 4,5 mm). */
+    public const GROSS_HILFE = 'Passt auf Etikettenbögen A4 mit 12 Etiketten zu 105 × 48 mm (2 Spalten, 6 Reihen, ohne Rand links und rechts), '
+        . 'z. B. Avery Zweckform 3424 oder gleich große Bögen anderer Hersteller. Im Druckfenster Skalierung „100 %“ bzw. „Tatsächliche Größe“ und Ränder „Keine“ wählen; '
+        . 'zuerst einen Probedruck auf Normalpapier gegen den Bogen halten.';
 
     public static function etikettText(): string { return self::$etikett['breite'] . ' × ' . self::$etikett['hoehe'] . ' mm'; }
 
@@ -724,17 +736,19 @@ final class Ansicht {
 
     /**
      * QR-Etiketten zum Aufkleben an Regal oder Schublade (eigene Seite ohne Rahmen). Der Code öffnet nach der Anmeldung die Seite des Artikels.
-     * $format: „bogen“ = A4 zum Ausschneiden, „rolle“ = ein Etikett je Seite (62 × 29 mm) für einen Etikettendrucker. @param list<array> $artikel
+     * $format: „bogen“ = A4 zum Ausschneiden, „gross“ = A4-Etikettenbogen 105 × 48 mm mit großem Namen, „rolle“ = ein Etikett je Seite (62 × 29 mm) für einen Etikettendrucker. @param list<array> $artikel
      */
     public static function bestellEtiketten(array $artikel, string $adresse, string $format): string {
         $base = tk_basis();
         $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
         $rolle = $format === 'rolle';
+        $gross = $format === 'gross';
         $o = '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Etiketten Bestellung</title>'
             . '<link rel="stylesheet" href="' . tk_h($base) . '/assets/druck.css' . $v('druck.css') . '">' . ($rolle ? '<link rel="stylesheet" href="' . tk_h($base) . '/etikett.css?g=' . tk_h(self::$etikett['name']) . '">' : '')
-            . '<script src="' . tk_h($base) . '/assets/tasks.js' . $v('tasks.js') . '" defer></script></head><body class="tk-druck tk-etikettseite' . ($rolle ? ' rolle' : '') . '">'
+            . ($gross ? '<link rel="stylesheet" href="' . tk_h($base) . '/assets/etikett-gross.css' . $v('etikett-gross.css') . '">' : '')
+            . '<script src="' . tk_h($base) . '/assets/tasks.js' . $v('tasks.js') . '" defer></script></head><body class="tk-druck tk-etikettseite' . ($rolle ? ' rolle' : '') . ($gross ? ' gross' : '') . '">'
             . '<p class="nicht-drucken"><button type="button" data-drucken>Drucken</button> ' . ($rolle ? 'Ein Etikett je Seite (' . self::etikettText() . ', eingestellt unter Praxis → Drucker). Im Druckfenster den Etikettendrucker wählen, Ränder „Keine“.'
-                : 'Ausschneiden und an Regal oder Schublade kleben.') . ' Scannen mit dem Handy öffnet nach der Anmeldung den Artikel; ein Tipp setzt die Standardmenge auf die Bestellliste.</p>';
+                : ($gross ? self::GROSS_HILFE : 'Ausschneiden und an Regal oder Schublade kleben.')) . ' Scannen mit dem Handy öffnet nach der Anmeldung den Artikel; ein Tipp setzt die Standardmenge auf die Bestellliste.</p>';
         if (!$artikel) $o .= '<p>Keine Artikel ausgewählt.</p>';
         $o .= '<div class="tk-etiketten">';
         foreach ($artikel as $a) {
