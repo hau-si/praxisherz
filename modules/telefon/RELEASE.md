@@ -16,6 +16,8 @@
 - Geprüft mit einer erzeugten, erfundenen Liste im Spaltenformat der T2med-Patientensuche (34 Spalten): 5 000 und 80 000 Patienten (18 MB) im Test und in der lokalen
   Vorschau mit Chromium (Dateiwahl und Ziehen; 80 000 Patienten in wenigen Sekunden gelesen, eingelesen in etwa einer Sekunde, zweites Einlesen mit 3 000 Änderungen).
   Nicht auf der VM und nicht mit einer echten Liste geprüft; dort dauert es je nach Rechner länger.
+- Die Zwischentabelle wird geleert statt verworfen: Unter PHP 8.5 (Ubuntu 26.04, Prüfung auf GitHub) lehnte SQLite das Verwerfen ab, solange noch eine Abfrage offen war
+  („database table is locked“); hier mit PHP 8.3 fiel das nicht auf.
 
 ## 0.1.0-beta.65
 

@@ -450,11 +450,8 @@ final class Verzeichnis {
     }
 
     private static function nummernSchreiben(\PDO $db, int $rid, array $nummern, string $vorwahl, bool $neu = false): void {
-        static $st = [];
-        $k = spl_object_id($db);
-        $st[$k] ??= [$db->prepare('DELETE FROM telefone WHERE rid = ?'), $db->prepare('INSERT INTO telefone (rid, original, schluessel, art) VALUES (?, ?, ?, ?)')];
-        if (!$neu) $st[$k][0]->execute([$rid]);
-        $t = $st[$k][1];
+        if (!$neu) $db->prepare('DELETE FROM telefone WHERE rid = ?')->execute([$rid]);
+        $t = $db->prepare('INSERT INTO telefone (rid, original, schluessel, art) VALUES (?, ?, ?, ?)');
         foreach ($nummern as $n) $t->execute([$rid, $n['original'], self::schluessel($n['original'], $vorwahl) ?? '', $n['art']]);
     }
 
@@ -658,8 +655,9 @@ final class Verzeichnis {
         $f = @fopen(self::importDatei(), 'r');
         if (!$f) throw new \InvalidArgumentException('Es liegt keine Liste zum Einlesen bereit. Bitte die Datei noch einmal hochladen.');
         if ((int)$s['stelle'] === 0) {
-            $db->exec('DROP TABLE IF EXISTS imp');
-            $db->exec('CREATE TABLE imp (nummer TEXT PRIMARY KEY, vorname TEXT NOT NULL, nachname TEXT NOT NULL, geburt TEXT NOT NULL, nummern TEXT NOT NULL, stand TEXT NOT NULL, unklar INTEGER NOT NULL)');
+            // Leeren statt verwerfen: DROP TABLE lehnt SQLite ab („table is locked“), solange auf der Verbindung noch eine Abfrage offen ist.
+            $db->exec('CREATE TABLE IF NOT EXISTS imp (nummer TEXT PRIMARY KEY, vorname TEXT NOT NULL, nachname TEXT NOT NULL, geburt TEXT NOT NULL, nummern TEXT NOT NULL, stand TEXT NOT NULL, unklar INTEGER NOT NULL)');
+            $db->exec('DELETE FROM imp');
             if (fread($f, 3) !== "\xEF\xBB\xBF") rewind($f);
             fgetcsv($f, null, $trenn, '"', '');                       // Kopfzeile, schon beim Hochladen geprüft
         } else fseek($f, (int)$s['stelle']);
@@ -705,7 +703,7 @@ final class Verzeichnis {
     public static function importAbbrechen(): void {
         @unlink(self::importDatei());
         @unlink(self::importStandDatei());
-        try { self::db()?->exec('DROP TABLE IF EXISTS imp'); } catch (\PDOException) { /* gerade gesperrt: die Tabelle fällt beim nächsten Einlesen weg */ }
+        try { self::db()?->exec('DELETE FROM imp'); } catch (\PDOException) { /* Tabelle gibt es noch nicht oder sie ist gerade gesperrt: das nächste Einlesen leert sie */ }
     }
 
     /** Liegt eine fertig gelesene Liste zur Entscheidung bereit? (Zu alte und liegengebliebene werden gelöscht.) */
