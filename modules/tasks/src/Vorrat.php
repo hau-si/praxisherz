@@ -166,8 +166,14 @@ final class Vorrat {
         if ($vorlauf !== '' && (!preg_match('/^[0-9]{1,2}$/D', $vorlauf) || (int)$vorlauf > self::MAX_VORLAUF)) throw new InvalidArgumentException('Vorlauf: bitte 1 bis ' . self::MAX_VORLAUF . ' Monate oder leer lassen (Standard).');
         $artikel = (int)($in['artikel'] ?? 0);
         if ($artikel !== 0 && !Bestellung::einArtikel($artikel)) throw new InvalidArgumentException('Diesen Bestellartikel gibt es nicht.');
+        // Gescannter Code der Packung: Kennung merken; Ablaufdatum und Charge daraus, wenn die Felder leer sind.
+        $scan = is_string($in['code'] ?? null) && trim($in['code']) !== '' ? Scan::lesen($in['code']) : null;
+        if (is_string($in['code'] ?? null) && trim($in['code']) !== '' && (!$scan || $scan['artikel'] > 0)) throw new InvalidArgumentException('Code der Packung: nicht lesbar. Bitte noch einmal scannen oder das Feld leeren.');
+        if ($scan && $scan['ablauf'] !== '' && trim((string)($in['ablauf'] ?? '')) === '') $in['ablauf'] = $scan['ablauf'];
+        if ($scan && $scan['charge'] !== '' && trim((string)($in['charge'] ?? '')) === '') $in['charge'] = mb_substr($scan['charge'], 0, 40);
         $w = [
             'ort' => $ort,
+            'code' => $scan['schluessel'] ?? '',
             'name' => Aufgaben::zeile($in['name'] ?? '', 'Name des Artikels', 100),
             'fach' => Aufgaben::zeile($in['fach'] ?? '', 'Fach', 60, false),
             'art' => $art,
@@ -186,11 +192,48 @@ final class Vorrat {
             // Neues Ablaufdatum = neue Ware: „nachbestellt“ gilt dafür nicht mehr.
             if ((string)$alt['ablauf'] !== $w['ablauf']) $w += ['nachbestellt' => 0, 'nachbestellt_name' => '', 'auto' => 0];
             $p->prepare('UPDATE vorrat SET ' . implode(', ', array_map(fn($k) => "$k = ?", array_keys($w))) . ' WHERE id = ?')->execute([...array_values($w), $id]);
+            self::merken($w);
             return $id;
         }
         if ((int)$p->query('SELECT COUNT(*) FROM vorrat WHERE aktiv = 1')->fetchColumn() >= self::MAX_POSITIONEN) throw new InvalidArgumentException('Es sind schon ' . self::MAX_POSITIONEN . ' Artikel im Vorrat.');
         $p->prepare('INSERT INTO vorrat (' . implode(', ', array_keys($w)) . ') VALUES (' . implode(', ', array_fill(0, count($w), '?')) . ')')->execute(array_values($w));
-        return (int)$p->lastInsertId();
+        $neu = (int)$p->lastInsertId();
+        self::merken($w);
+        return $neu;
+    }
+
+    // ---- Scannen ---------------------------------------------------------------------------------------------------
+
+    /** Zu einer Kennung merken, was von Hand eingetragen wurde: beim nächsten Scannen derselben Packung ist es vorbelegt. */
+    private static function merken(array $w): void {
+        if (($w['code'] ?? '') === '') return;
+        self::pdo()->prepare('INSERT INTO vorrat_codes (code, name, art, ssb, menge, vorlauf, artikel, fach) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(code) DO UPDATE SET name = excluded.name, art = excluded.art, ssb = excluded.ssb, menge = excluded.menge, vorlauf = excluded.vorlauf, artikel = excluded.artikel, fach = excluded.fach')
+            ->execute([$w['code'], $w['name'], $w['art'], $w['ssb'], $w['menge'], $w['vorlauf'], $w['artikel'], $w['fach']]);
+    }
+
+    /**
+     * Vorbelegung für eine gescannte Packung: das Gemerkte zur Kennung, sonst Name und Verknüpfung eines Bestellartikels mit demselben Code.
+     * @return array<string,mixed> Felder wie in der Tabelle vorrat (ohne ort); leer, wenn die Kennung neu ist
+     */
+    public static function gemerkt(string $schluessel): array {
+        $st = self::pdo()->prepare('SELECT name, art, ssb, menge, vorlauf, artikel, fach FROM vorrat_codes WHERE code = ?');
+        $st->execute([$schluessel]);
+        $g = $st->fetch();
+        if ($g) {
+            if ((int)$g['artikel'] > 0 && !Bestellung::einArtikel((int)$g['artikel'])) $g['artikel'] = 0;
+            return $g;
+        }
+        $a = Bestellung::zumCode($schluessel);
+        return $a ? ['name' => (string)$a['name'], 'artikel' => (int)$a['id'], 'ssb' => (int)$a['ssb']] : [];
+    }
+
+    /** Position mit dieser Kennung, die als Nächstes zu ersetzen ist (frühestes Ablaufdatum); zuerst am Lagerort $ort, sonst anderswo. */
+    public static function zumCode(string $schluessel, int $ort = 0, ?string $heute = null): ?array {
+        if ($schluessel === '') return null;
+        $alle = array_values(array_filter(self::liste(0, $heute), fn($p) => (string)$p['code'] === $schluessel));
+        foreach ($alle as $p) if ((int)$p['ort'] === $ort) return $p;
+        return $alle[0] ?? null;
     }
 
     public static function loeschen(int $id): void {
