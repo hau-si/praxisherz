@@ -5,9 +5,9 @@
 [module]
 id = "personal"
 name = "Personal"
-version = "0.1.0-beta.4"
+version = "0.1.0-beta.5"
 core_api = "3"
-description = "Personalakte mit Vertragsständen, Gehalt nach Tarif (MFA) samt nächster Stufe und Sonderzahlung, Stundenlohn, Kosten, Fortbildungen und Nachweise mit Auffrischung, Gespräche, Dokumente, Fristen. Zeiterfassung mit Stempeluhr, Pausen, Warnungen und Auswertung."
+description = "Personalakte mit Vertragsständen, Gehalt nach Tarif (MFA) samt nächster Stufe und Sonderzahlung, Stundenlohn, Kosten, Fortbildungen und Nachweise mit Auffrischung, Gespräche, Dokumente, Fristen. Zeiterfassung mit Stempeluhr, Pausen, Warnungen und Auswertung. Urlaub, Stundenkonto und Dienstplan."
 
 [system]
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring"]
@@ -49,15 +49,23 @@ label = "Personal: Fortbildungen, Unterweisungen und Nachweise aller eintragen"
 
 [[rights]]
 id = "zeiten"
-label = "Personal: Arbeitszeiten aller sehen, korrigieren und auswerten"
+label = "Personal: Arbeitszeiten aller sehen, korrigieren, Korrekturen freigeben"
 
 [[rights]]
 id = "urlaub"
 label = "Personal: Urlaub genehmigen, Abwesenheiten und Stundenkonten führen"
 
 [[rights]]
+id = "dienstplan"
+label = "Personal: Dienstplan schreiben, veröffentlichen und Tausch bestätigen"
+
+[[rights]]
 id = "terminal"
 label = "Personal: Stempel-Terminal bedienen (Rechner mit Chip-Leser)"
+
+[[exchange]]
+module = "tasks"
+purpose = "Arbeitsplätze aus Aufgaben im Dienstplan wählen; der Dienstplan bestimmt dort den Arbeitsplatz des Tages"
 
 [[connections]]
 id = "zeiten"

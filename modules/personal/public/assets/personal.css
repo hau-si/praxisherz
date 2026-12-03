@@ -221,3 +221,49 @@ fieldset.pe-wt { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wra
 fieldset.pe-wt legend { font-size: 14px; font-weight: 600; padding: 0; margin-bottom: 4px; }
 @media (max-width: 1000px) { .pe-jahr { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .pe-jahr { grid-template-columns: minmax(0, 1fr); } }
+
+/* Dienstplan: Woche nach Personen oder Arbeitsplätzen; Kästchen je Dienst in der Farbe des Arbeitsplatzes */
+table.pe-dp { border-collapse: collapse; width: 100%; }
+.pe-dp th, .pe-dp td { border-bottom: 1px solid var(--soft); padding: 6px; text-align: left; vertical-align: top; font-size: 13px; }
+.pe-dp thead th { color: #5c6e69; font-weight: 600; white-space: nowrap; }
+.pe-dp th.n { min-width: 150px; white-space: nowrap; font-size: 14px; position: sticky; left: 0; background: #ffffff; z-index: 1; }
+.pe-dp td { min-width: 118px; position: relative; }
+.pe-dp th.heute { box-shadow: inset 0 -3px 0 var(--teal); }
+.pe-dp td.heute { background: #f3faf7; }
+.pe-dp tr.ich th.n { color: var(--teal); }
+.pe-dp .std { min-width: 110px; white-space: nowrap; font-weight: 600; }
+.pe-dp td.pe-mehr { color: #886100; }
+.pe-dp tr.da td, .pe-dp tr.da th { color: #5c6e69; border-bottom: 0; }
+.pe-dp tr.da td.knapp { color: var(--error); font-weight: 600; }
+.pe-dienst { display: block; border-left: 4px solid #8a9b96; border-radius: 8px; background: #f1f5f4; padding: 4px 7px; margin-bottom: 4px; font-size: 13px; color: #1d2b27; text-decoration: none; overflow-wrap: anywhere; }
+.pe-dienst b { display: block; font-size: 12px; font-weight: 600; }
+a.pe-dienst:hover { box-shadow: 0 0 0 2px var(--teal); }
+th .pe-dienst { display: inline-block; margin: 0; }
+.pe-dienst.f1, .pe-dp-legende i.f1 { background: #e5f3ed; border-color: #12695d; }
+.pe-dienst.f2, .pe-dp-legende i.f2 { background: #e6eefb; border-color: #2d6aa8; }
+.pe-dienst.f3, .pe-dp-legende i.f3 { background: #fff0ca; border-color: #d99a00; }
+.pe-dienst.f4, .pe-dp-legende i.f4 { background: #fbeeea; border-color: #c2410c; }
+.pe-dienst.f5, .pe-dp-legende i.f5 { background: #e3ebe8; border-color: #4f635e; }
+.pe-dienst.f6, .pe-dp-legende i.f6 { background: #bfe0d2; border-color: #16503f; }
+.pe-dp-legende i { border-left: 4px solid #8a9b96; }
+.pe-frei { display: block; color: #5c6e69; font-size: 12px; padding: 4px 0; }
+.pe-frei.u, .pe-frei.k, .pe-frei.x, .pe-frei.f, .pe-frei.g, .pe-frei.a, .pe-frei.ft, .pe-frei.zu { border-radius: 8px; padding: 4px 7px; background: #f1f5f4; }
+.pe-frei.ft { background: #e6eefb; }
+.pe-frei.zu { background: #f9e4df; }
+.pe-dp-plus { display: inline-block; width: 28px; height: 28px; line-height: 26px; text-align: center; border: 1px dashed #b9c7c3; border-radius: 8px; color: #5c6e69; text-decoration: none; font-size: 16px; }
+.pe-dp-plus:hover { border-color: var(--teal); color: var(--teal); }
+.pe-dp-tag { border: 1px solid var(--line); border-left: 6px solid var(--teal); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
+.pe-dp-tag h3 { margin: 0 0 8px; }
+.pe-dp-form { margin-bottom: 10px; }
+.pe-dp-felder { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+ul.pe-liste { list-style: none; margin: 0; padding: 0; }
+ul.pe-liste li { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--soft); }
+ul.pe-liste li:last-child { border-bottom: 0; }
+ul.pe-liste .pe-antrag-form { margin: 0; flex: 1; min-width: 260px; }
+.pe-antrag.wartet { border-left-color: #d99a00; }
+fieldset.pe-ts label { display: flex; flex-direction: column; font-size: 13px; width: 58px; margin: 0; }
+fieldset.pe-ts input { padding: 6px; text-align: center; }
+.pe-dp-muster { display: inline-flex; gap: 6px; align-items: center; }
+.pe-dp-muster select { width: auto; max-width: 180px; margin: 0; }
+.pe-dp-speichern { margin-top: 12px; }
+ul.pe-liste .pe-antrag-form input[type="text"] { flex: 1; min-width: 180px; margin: 0; }

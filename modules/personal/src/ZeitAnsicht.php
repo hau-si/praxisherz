@@ -75,18 +75,49 @@ final class ZeitAnsicht {
             . Ansicht::feld('Kommen', 'kommt', $e ? Zeiten::uhr($e['kommt']) : '', 'time', ' required')
             . Ansicht::feld('Gehen', 'geht', $e ? Zeiten::uhr($e['geht']) : '', 'time', $e && $e['geht'] === 0 && $e['kommt'] >= Zeiten::jetzt() - Zeiten::OFFEN_MAX ? '' : ' required')
             . Ansicht::feld('Pausen ' . Ansicht::hilfe('Von–bis, mehrere mit Komma, zum Beispiel: 12:00-12:30, 15:00-15:15. Leer = keine Pause gestempelt; eine fehlende Pflichtpause ergänzt Praxisherz dann von selbst.'), 'pausen', $pausen, 'text', ' maxlength="200" placeholder="12:00-12:30"')
-            . Ansicht::feld('Grund (wird im Protokoll gespeichert)', 'grund', '', 'text', ' required minlength="3" maxlength="200"') . '</div>';
+            . Ansicht::feld('Grund (wird im Protokoll gespeichert)', 'grund', '', 'text', ' required minlength="3" maxlength="' . ($leitung ? 200 : Zeiten::GRUND_ANTRAG) . '"') . '</div>';
+        $sofort = $leitung || ($e && Zeiten::ohneAntrag((string)$e['tag']));
+        $regel = Zeiten::einstellung('zeit_frei');
+        if (!$leitung && !$sofort) $o .= '<p class="pe-hin">' . ($e || $regel === 'nie' ? 'Ihre Korrektur gilt erst, wenn die Praxisleitung sie freigegeben hat. Bis dahin bleibt die Zeit, wie sie ist.'
+            : ($regel === 'immer' ? 'Der Nachtrag gilt sofort und steht mit Ihrem Grund im Protokoll.' : 'Ohne Freigabe gilt ein Nachtrag ' . pe_h(explode(' (', Zeiten::FREI[$regel])[0]) . '. Für frühere Tage wird er beantragt und gilt erst nach der Freigabe durch die Praxisleitung.')) . '</p>';
         if ($leitung) $o .= '<label class="check"><input type="checkbox" name="pause_frei" value="1"' . ($e && $e['pause_frei'] === 1 ? ' checked' : '') . '> Pflichtpause an diesem Tag nicht ergänzen (es wurde nachweislich durchgearbeitet) '
             . Ansicht::hilfe('Normalerweise zieht Praxisherz eine fehlende Pflichtpause ab und markiert den Tag. Mit diesem Haken zählt die ganze Zeit als Arbeitszeit. Der Tag bleibt als „ohne Pflichtpause“ markiert.') . '</label>';
-        $o .= '<p class="actions"><button class="primary">Speichern</button> <a class="button secondary" href="' . pe_h($ziel) . '#zeiten">Abbrechen</a></p></form>';
+        $o .= '<p class="actions"><button class="primary">' . ($sofort ? 'Speichern' : ($e ? 'Korrektur beantragen' : ($regel === 'nie' ? 'Nachtrag beantragen' : 'Nachtragen'))) . '</button> <a class="button secondary" href="' . pe_h($ziel) . '#zeiten">Abbrechen</a></p></form>';
         if ($e) {
             $o .= '<p class="pe-hin">Gestempelt: Kommen ' . ($e['kommt_roh'] > 0 ? Zeiten::uhr($e['kommt_roh']) . ' Uhr (' . pe_h(Zeiten::QUELLEN[$e['quelle']] ?? '') . ($e['um_kommt'] > 0 ? ', ' . $e['um_kommt'] . ' Min. Umkleidezeit' : '') . ')' : 'nachgetragen')
                 . ($e['geht_roh'] > 0 ? ', Gehen ' . Zeiten::uhr($e['geht_roh']) . ' Uhr (' . pe_h(Zeiten::QUELLEN[$e['quelle_geht']] ?? '') . ($e['um_geht'] > 0 ? ', ' . $e['um_geht'] . ' Min. Umkleidezeit' : '') . ')' : '') . '. Diese Angaben bleiben erhalten.</p>'
                 . '<details class="how"><summary>Eintrag streichen</summary>' . Ansicht::form('zeit-loeschen', ['id' => $e['id'], 'ma' => $m['id']], 'pe-zeile', $ziel)
-                . Ansicht::feld('Grund', 'grund', '', 'text', ' required minlength="3" maxlength="200"') . '<button class="secondary" type="submit" data-loeschen="Eintrag streichen?">Streichen</button></form>'
-                . '<p class="pe-hin">Der Eintrag zählt dann nicht mehr, bleibt aber mit dem Grund im Protokoll.</p></details>';
+                . Ansicht::feld('Grund', 'grund', '', 'text', ' required minlength="3" maxlength="' . ($leitung ? 200 : Zeiten::GRUND_ANTRAG) . '"') . ($sofort ? '<button class="secondary" type="submit" data-loeschen="Eintrag streichen?">Streichen</button>' : '<button class="secondary" type="submit">Streichen beantragen</button>') . '</form>'
+                . '<p class="pe-hin">Der Eintrag zählt dann nicht mehr, bleibt aber mit dem Grund im Protokoll.' . ($sofort ? '' : ' Auch das gilt erst nach der Freigabe.') . '</p></details>';
         }
         return $o . '</div>';
+    }
+
+    /** Eine beantragte Korrektur als Listenzeile. $entscheiden: Knöpfe „Freigeben“/„Ablehnen“; $zurueck: die Person darf zurückziehen. */
+    private static function antragZeile(array $a, bool $entscheiden, bool $zurueck, string $ziel, bool $mitName): string {
+        $was = ['aendern' => 'ändern', 'nachtragen' => 'nachtragen', 'loeschen' => 'streichen'][$a['art']] ?? '';
+        $o = '<li><div>' . ($mitName ? '<strong>' . pe_h((string)$a['ma_name']) . '</strong> · ' : '') . '<strong>' . Zeiten::wochentag((string)$a['tag']) . ' ' . Personal::d((string)$a['tag']) . '</strong> ' . $was . ' '
+            . ($a['status'] === 'offen' ? Ansicht::tag('wartet auf Freigabe', 'warn') : Ansicht::tag('abgelehnt', 'err'))
+            . '<small class="pe-klein">' . ($a['vorher'] !== '' ? 'bisher ' . pe_h((string)$a['vorher']) : 'bisher kein Eintrag') . ($a['nachher'] !== '' ? ' → neu ' . pe_h((string)$a['nachher']) : ' → gestrichen')
+            . ' · Grund: ' . pe_h((string)$a['grund']) . ' · beantragt am ' . date('d.m.Y H:i', (int)$a['erstellt'])
+            . ($a['status'] === 'abgelehnt' ? ' · abgelehnt von ' . pe_h((string)$a['von_name']) . ($a['bemerkung'] !== '' ? ': ' . pe_h((string)$a['bemerkung']) : '') : '') . '</small></div>';
+        if ($a['status'] === 'offen' && $entscheiden) {
+            $o .= (string)$a['login'] === Ansicht::$login ? '<span class="muted">eigene Korrektur – gibt eine andere Person frei</span>'
+                : Ansicht::form('zeit-antrag-entscheiden', ['id' => $a['id']], 'pe-zeile pe-antrag-form', $ziel) . '<input type="text" name="bemerkung" maxlength="200" placeholder="Bemerkung" aria-label="Bemerkung">'
+                . '<button class="button primary mit-icon" type="submit" name="ja" value="1">' . Ansicht::ico('ok') . 'Freigeben</button> <button class="secondary" type="submit" name="ja" value="0">Ablehnen</button></form>';
+        } elseif ($a['status'] === 'offen' && $zurueck) {
+            $o .= Ansicht::form('zeit-antrag-zurueck', ['id' => $a['id']], 'inline', $ziel) . '<button class="secondary small" type="submit">Zurückziehen</button></form>';
+        }
+        return $o . '</li>';
+    }
+
+    /** Karte „Korrekturen zur Freigabe“ (Team → Zeiten). */
+    private static function freigaben(): string {
+        $offen = Zeiten::antraegeOffen();
+        if (!$offen) return '';
+        $o = '<section class="card" id="freigabe"><h2>Korrekturen zur Freigabe <span class="zaehler">' . count($offen) . '</span></h2><p class="muted">Mitarbeiter haben eine Korrektur ihrer Zeit beantragt. Erst mit „Freigeben“ wird sie eingetragen; im Protokoll stehen dann Grund, Antragsteller und Ihr Name.</p><ul class="pe-liste">';
+        foreach ($offen as $a) $o .= self::antragZeile($a, true, false, Ansicht::u('/team', ['ansicht' => 'zeiten']) . '#freigabe', true);
+        return $o . '</ul></section>';
     }
 
     /**
@@ -110,6 +141,13 @@ final class ZeitAnsicht {
         $e = $zid > 0 ? Zeiten::eintrag($zid) : null;
         if ($e && $e['mitarbeiter'] === (int)$m['id'] && $e['geloescht'] === 0 && $darf($e['tag'])) $o .= self::zeitFormular($m, $e, $u(), $leitung, '');
         elseif (($get['nachtrag'] ?? '') === '1' && ($leitung || $selbst)) $o .= self::zeitFormular($m, null, $u(), $leitung, $monat === substr(Zeiten::heute(), 0, 7) ? Zeiten::heute() : $bis);
+        $eigen = Ansicht::$login !== '' && (string)($m['login'] ?? '') === Ansicht::$login;
+        if ($antraege = Zeiten::antraegeVon((int)$m['id'], $von, $bis)) {
+            $o .= '<div class="pe-kasten" id="korrekturen"><h3>Beantragte Korrekturen</h3><ul class="pe-liste">';
+            foreach ($antraege as $a) $o .= self::antragZeile($a, self::r('zeiten'), $eigen, $u() . '#zeiten', false);
+            $o .= '</ul></div>';
+            if ($eigen) Zeiten::antraegeAbgelehnt((int)$m['id'], true);
+        }
         if (!$tage) return $o . '<p class="muted leerstand">In diesem Monat ist keine Arbeitszeit erfasst.</p>';
         $o .= '<div class="pe-breit"><table class="pe-zeiten"><tr><th>Tag</th><th>Kommen – Gehen</th><th>Pause</th><th>Arbeitszeit</th><th>Hinweise</th></tr>';
         $summe = 0;
@@ -148,7 +186,7 @@ final class ZeitAnsicht {
         $heute = Zeiten::heute();
         $monat = Zeiten::monat($get['monat'] ?? null);
         $bis = date('Y-m-t', (int)strtotime($monat . '-01 12:00:00'));
-        $o = '<section class="card"><div class="pe-monatkopf"><h2>Zeiten</h2><span class="pe-rechts-auto"><a class="button secondary small mit-icon" href="' . pe_h(Ansicht::u('/zeiten.csv', ['monat' => $monat])) . '">' . Ansicht::ico('export')
+        $o = self::freigaben() . '<section class="card"><div class="pe-monatkopf"><h2>Zeiten</h2><span class="pe-rechts-auto"><a class="button secondary small mit-icon" href="' . pe_h(Ansicht::u('/zeiten.csv', ['monat' => $monat])) . '">' . Ansicht::ico('export')
             . 'Monat ' . pe_h(Zeiten::monatText($monat)) . ' als Tabelle</a></span></div>';
         if (!Zeiten::an()) $o .= '<p class="notice warn">Die Zeiterfassung ist ausgeschaltet (Einstellungen → Zeiterfassung).</p>';
         $leute = array_values(array_filter(Personal::liste(true, $heute), fn($m) => (int)$m['zeit'] === 1));
@@ -166,7 +204,7 @@ final class ZeitAnsicht {
                 . '<td>' . Zeiten::hm((int)array_sum(array_column($tage, 'netto'))) . '</td><td>' . ($n > 0 ? Ansicht::tag($n === 1 ? '1 Tag' : $n . ' Tage', 'warn') : '<span class="muted">–</span>') . '</td></tr>';
         }
         return $o . '</table></div><p class="pe-hin">„Zu prüfen“ zählt Tage mit fehlender Abmeldung, ergänzter Pause, zu kurzer Ruhezeit oder mehr als 10 Stunden. Ein Klick auf den Namen zeigt die Tage. '
-            . 'Soll ist die Wochenarbeitszeit aus dem Vertragsstand; Urlaub und Feiertage rechnet erst die Urlaubsplanung an.</p></section>';
+            . 'Soll ist die Wochenarbeitszeit aus dem Vertragsstand; Urlaub und Feiertage berücksichtigt das Stundenkonto unter „Urlaub“.</p></section>';
     }
 
     /** Reiter „Zeiten“ der Akte. */
@@ -191,6 +229,8 @@ final class ZeitAnsicht {
             . Ansicht::form('zeit-speichern', [], 'pe-form', $hier . '#zeit') . $haken('zeit_an', 'Zeiterfassung eingeschaltet')
             . $haken('zeit_fragen_an', 'Nach der Anmeldung fragen: „Arbeitsbeginn jetzt stempeln?“') . $haken('zeit_fragen_ab', 'Beim Abmelden fragen: „Arbeitsende jetzt stempeln?“')
             . $haken('zeit_selbst', 'Mitarbeiter dürfen eigene Zeiten mit Grund korrigieren und nachtragen (laufender und voriger Monat)')
+            . '<div class="pe-felder">' . Ansicht::wahl('Eigene Korrektur gilt ohne Freigabe ' . Ansicht::hilfe('Bis hierhin trägt Praxisherz die eigene Korrektur sofort ein (mit Grund im Protokoll). Alles Ältere wird ein Antrag: Er gilt erst, wenn jemand mit dem Recht „Arbeitszeiten aller sehen, korrigieren, Korrekturen freigeben“ ihn freigibt. Niemand gibt die eigene Korrektur frei.'),
+                'zeit_frei', Zeiten::FREI, Zeiten::einstellung('zeit_frei')) . '</div>'
             . '<div class="pe-felder">' . Ansicht::feld('Umkleidezeit beim Kommen in Minuten ' . Ansicht::hilfe('Pauschale: Die Arbeitszeit beginnt um so viele Minuten vor dem Stempeln. 0 = keine. Die gestempelte Uhrzeit bleibt zusätzlich gespeichert.'),
                 'zeit_um_kommt', Zeiten::einstellung('zeit_um_kommt'), 'number', ' min="0" max="' . Zeiten::UMKLEIDE_MAX . '" required')
             . Ansicht::feld('Umkleidezeit beim Gehen in Minuten', 'zeit_um_geht', Zeiten::einstellung('zeit_um_geht'), 'number', ' min="0" max="' . Zeiten::UMKLEIDE_MAX . '" required') . '</div>'
@@ -228,6 +268,8 @@ final class ZeitAnsicht {
         if ($m && (int)$m['zeit'] === 1) {
             $s = Zeiten::stand((int)$m['id']);
             if ($s['vergessen']) $out[] = ['titel' => 'Abmeldung fehlt', 'text' => 'Am ' . Personal::d($s['vergessen']['tag']) . ' wurde „Gehen“ nicht gestempelt.', 'marke' => 'nachtragen', 'stufe' => 'err', 'zahl' => 1, 'link' => Ansicht::u('/')];
+            if ($ab = Zeiten::antraegeAbgelehnt((int)$m['id'])) $out[] = ['titel' => count($ab) === 1 ? 'Zeitkorrektur abgelehnt' : count($ab) . ' Zeitkorrekturen abgelehnt', 'text' => 'Betrifft den ' . Personal::d((string)$ab[0]['tag']) . '. Die Zeit bleibt, wie sie war.',
+                'marke' => 'ansehen', 'stufe' => 'warn', 'zahl' => count($ab), 'link' => Ansicht::u('/', ['monat' => substr((string)$ab[0]['tag'], 0, 7)])];
             if ($s['eintrag']) {
                 $t = Zeiten::tage($m, $s['eintrag']['tag'], $s['eintrag']['tag'])[$s['eintrag']['tag']] ?? null;
                 $grenze = Zeiten::jugend($m, Zeiten::heute()) ? 480 : 600;
@@ -236,6 +278,8 @@ final class ZeitAnsicht {
             }
         }
         if (self::r('zeiten')) {
+            if (($n = count(Zeiten::antraegeOffen())) > 0) $out[] = ['titel' => $n === 1 ? '1 Zeitkorrektur wartet auf Freigabe' : $n . ' Zeitkorrekturen warten auf Freigabe', 'text' => 'Beantragt von Mitarbeitern; bitte freigeben oder ablehnen.', 'marke' => 'Freigabe', 'stufe' => 'warn', 'zahl' => $n,
+                'link' => Ansicht::u('/team', ['ansicht' => 'zeiten'])];
             $st = Speicher::pdo()->prepare('SELECT COUNT(DISTINCT mitarbeiter) FROM zeiten WHERE geht = 0 AND geloescht = 0 AND kommt < CAST(? AS INTEGER)');
             $st->execute([Zeiten::jetzt() - Zeiten::OFFEN_MAX]);
             $n = (int)$st->fetchColumn();

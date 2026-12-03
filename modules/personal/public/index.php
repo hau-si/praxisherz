@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzlePersonal\{Ansicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Urlaub, UrlaubAnsicht, ZeitAnsicht, Zeiten};
+use KienzlePersonal\{Ansicht, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Urlaub, UrlaubAnsicht, ZeitAnsicht, Zeiten};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -36,10 +36,10 @@ function pe_weiter(string $ziel, string $ok = '', string $fehler = '', string $i
 try {
     $k = pe_modul();
     $r = ['akte' => $k->recht('akte'), 'gehalt' => $k->recht('gehalt'), 'gespraeche' => $k->recht('gespraeche'), 'fortbildungen' => $k->recht('fortbildungen'), 'zeiten' => $k->recht('zeiten'),
-        'terminal' => $k->recht('terminal'), 'urlaub' => $k->recht('urlaub')];
+        'terminal' => $k->recht('terminal'), 'urlaub' => $k->recht('urlaub'), 'dienstplan' => $k->recht('dienstplan')];
     $r['leitung'] = $r['akte'] || $r['gehalt'] || $r['gespraeche'] || $r['fortbildungen'] || $r['zeiten'];
-    $r['einst'] = $r['akte'] || $r['gehalt'] || $r['fortbildungen'] || $r['zeiten'] || $r['urlaub'];
-    $r['eigenes'] = $k->recht('eigenes') || $r['leitung'] || $r['terminal'] || $r['urlaub'];
+    $r['einst'] = $r['akte'] || $r['gehalt'] || $r['fortbildungen'] || $r['zeiten'] || $r['urlaub'] || $r['dienstplan'];
+    $r['eigenes'] = $k->recht('eigenes') || $r['leitung'] || $r['terminal'] || $r['urlaub'] || $r['dienstplan'];
     if (!$r['eigenes']) $k->verweigern();
     $wer = ['login' => $k->benutzer(), 'name' => $k->name() !== '' ? $k->name() : $k->benutzer()];
     if ($wer['login'] === '') $k->verweigern();
@@ -51,7 +51,7 @@ try {
     Gespraeche::$auf = static fn(string $t): string => $k->entschluesseln($t, 'gespraech');
     $personen = $k->personen();
     // Feiertage und Schließtage aus Praxis → Öffnungszeiten merken (schreibt nur bei Änderung oder am neuen Tag).
-    if (in_array($rel, ['/urlaub', '/hinweise', '/einstellungen', '/'], true) || $rel === '') Urlaub::abgleich($k->verbindung('zeiten'));
+    if (in_array($rel, ['/urlaub', '/dienstplan', '/hinweise', '/einstellungen', '/'], true) || $rel === '') Urlaub::abgleich($k->verbindung('zeiten'));
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
     $gemerkt = static fn(): ?array => method_exists($k, 'nachrichtGemerkt') ? $k->nachrichtGemerkt(Speicher::$data . '/erinnerung-letzte.json') : null;
@@ -153,6 +153,7 @@ try {
         $ma = (int)($_POST['ma'] ?? 0);
         $akte = static fn(int $wen, string $reiter): string => $base . '/team?id=' . $wen . '&reiter=' . $reiter;
         try {
+            $zahl = static fn(string $feld): int => is_string($_POST[$feld] ?? null) && ctype_digit($_POST[$feld]) ? (int)$_POST[$feld] : 0;
             $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht.');
             switch ($aktion) {
                 case 'stempeln':
@@ -168,6 +169,11 @@ try {
                     $eigene = $ich ? (int)$ich['id'] : 0;
                     $zurueck = preg_replace('/([?&])(z|nachtrag)=[^&#]*&?/', '$1', $hier) ?? $hier;
                     try {
+                        $tag = $aktion === 'zeit-nachtragen' ? (is_string($_POST['tag'] ?? null) ? $_POST['tag'] : '') : (string)(Zeiten::eintrag($id)['tag'] ?? '');
+                        if (!$r['zeiten'] && !Zeiten::ohneAntrag($tag)) {
+                            Zeiten::beantragen(substr($aktion, 5), $id, $_POST, $wer, $aktion === 'zeit-nachtragen' && $ma !== $eigene ? 0 : $eigene);
+                            pe_weiter(rtrim($zurueck, '?&') . '#zeiten', 'zeit-antrag');
+                        }
                         if ($aktion === 'zeit-aendern') Zeiten::aendern($id, $_POST, $wer, $r['zeiten'], $eigene);
                         elseif ($aktion === 'zeit-nachtragen') Zeiten::nachtragen($ma, $_POST, $wer, $r['zeiten'], $eigene);
                         else Zeiten::loeschen($id, $_POST['grund'] ?? '', $wer, $r['zeiten'], $eigene);
@@ -175,6 +181,15 @@ try {
                         pe_weiter($hier, '', $e->getMessage());
                     }
                     pe_weiter(rtrim($zurueck, '?&') . '#zeiten', ['zeit-aendern' => 'zeit', 'zeit-nachtragen' => 'zeit-neu', 'zeit-loeschen' => 'zeit-weg'][$aktion]);
+                case 'zeit-antrag-zurueck':
+                    $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+                    Zeiten::antragZurueck($id, $ich ? (int)$ich['id'] : 0);
+                    pe_weiter($hier, 'zeit-antrag-zurueck');
+                case 'zeit-antrag-entscheiden':
+                    $darf($r['zeiten']);
+                    $ja = ($_POST['ja'] ?? '') === '1';
+                    Zeiten::antragEntscheiden($id, $ja, $wer, $_POST['bemerkung'] ?? '');
+                    pe_weiter($hier, $ja ? 'zeit-antrag-ja' : 'zeit-antrag-nein');
                 case 'zeit-akte':
                     $darf($r['zeiten']);
                     Zeiten::teilnahme($ma, ($_POST['zeit'] ?? '') === '1', $wer);
@@ -236,6 +251,8 @@ try {
                     if (!$fuer) throw new InvalidArgumentException('Mit Ihrem Konto ist keine Personalakte verknüpft.');
                     // Die Praxisleitung trägt ein (gilt sofort); den eigenen Urlaub beantragt auch sie, wenn jemand anderes genehmigen kann – hier gilt er sofort.
                     $aid = Urlaub::beantragen($fuer, $_POST, $wer, $r['urlaub']);
+                    // Sofort gültige ganztägige Abwesenheit: künftige Dienste dieser Tage fallen aus dem Dienstplan.
+                    if ($r['urlaub'] && ($neu = Urlaub::eintrag($aid)) && $neu['status'] === 'genehmigt' && $neu['halb'] === '') Dienst::abwesenheit((int)$fuer['id'], (string)$neu['von'], (string)$neu['bis']);
                     if (!$r['urlaub'] && Urlaub::einstellung('urlaub_mail') === '1' && ($an = Fristen::mailAdressen()) && $k->nachrichtenBereit()['mail']) {
                         $a = Urlaub::eintrag($aid);
                         try {
@@ -249,7 +266,8 @@ try {
                 case 'urlaub-entscheiden':
                     $darf($r['urlaub']);
                     $ja = ($_POST['ja'] ?? '') === '1';
-                    Urlaub::entscheiden($id, $ja, $_POST['antwort'] ?? '', $wer);
+                    $e = Urlaub::entscheiden($id, $ja, $_POST['antwort'] ?? '', $wer);
+                    if ($ja && $e['halb'] === '') Dienst::abwesenheit((int)$e['mitarbeiter'], (string)$e['von'], (string)$e['bis']);
                     pe_weiter($hier, $ja ? 'urlaub-ja' : 'urlaub-nein');
                 case 'urlaub-zurueck':
                     $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
@@ -259,6 +277,59 @@ try {
                     $darf($r['urlaub']);
                     Urlaub::loeschen($id, $wer);
                     pe_weiter($hier, 'urlaub-weg');
+                case 'dienst-speichern':
+                    $darf($r['dienstplan']);
+                    $fuer = Personal::mitarbeiter($ma, Zeiten::heute());
+                    if (!$fuer) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
+                    Dienst::speichern($id, $fuer, $_POST);
+                    pe_weiter($hier, 'dienst');
+                case 'dienst-loeschen':
+                    $darf($r['dienstplan']);
+                    Dienst::loeschen($id);
+                    pe_weiter($hier, 'dienst-weg');
+                case 'dienst-veroeffentlichen':
+                    $darf($r['dienstplan']);
+                    Dienst::veroeffentlichen(Dienst::woche($_POST['woche'] ?? null), $wer);
+                    pe_weiter($hier, 'dienst-offen');
+                case 'dienst-entwurf':
+                    $darf($r['dienstplan']);
+                    Dienst::zurueckziehen(Dienst::woche($_POST['woche'] ?? null));
+                    pe_weiter($hier, 'dienst-entwurf');
+                case 'dienst-kopieren':
+                case 'dienst-vorlage':
+                    $darf($r['dienstplan']);
+                    $n = $aktion === 'dienst-kopieren' ? Dienst::vorwocheKopieren(Dienst::woche($_POST['woche'] ?? null)) : Dienst::vorlageAnwenden(Dienst::woche($_POST['woche'] ?? null), $zahl('vorlage'));
+                    pe_weiter($hier, '', '', $n === 0 ? 'Nichts übernommen: Es gibt keine passenden Dienste, oder die Tage sind schon belegt, vergangen oder mit Abwesenheit.' : ($n === 1 ? '1 Dienst übernommen.' : $n . ' Dienste übernommen.'));
+                case 'dienst-vorlage-speichern':
+                    $darf($r['dienstplan']);
+                    Dienst::vorlageSpeichern(Dienst::woche($_POST['woche'] ?? null), $zahl('vorlage'), $_POST['name'] ?? '');
+                    pe_weiter($hier, 'dienst-muster');
+                case 'dienst-vorlage-loeschen':
+                    $darf($r['dienstplan']);
+                    Dienst::vorlageLoeschen($id);
+                    pe_weiter($base . '/einstellungen#dienstplan', 'dienst-muster-weg');
+                case 'schicht-speichern':
+                    $darf($r['dienstplan']);
+                    Dienst::schichtSpeichern($id, $_POST);
+                    pe_weiter($base . '/einstellungen#dienstplan', 'schicht');
+                case 'schicht-loeschen':
+                    $darf($r['dienstplan']);
+                    Dienst::schichtLoeschen($id);
+                    pe_weiter($base . '/einstellungen#dienstplan', 'schicht-weg');
+                case 'tausch-anbieten':
+                case 'tausch-uebernehmen':
+                case 'tausch-zurueck':
+                    $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+                    if (!$ich) throw new InvalidArgumentException('Mit Ihrem Konto ist keine Personalakte verknüpft.');
+                    if ($aktion === 'tausch-anbieten') Dienst::anbieten(is_string($_POST['dienst'] ?? null) && ctype_digit($_POST['dienst']) ? (int)$_POST['dienst'] : 0, $ich, $_POST['notiz'] ?? '');
+                    elseif ($aktion === 'tausch-uebernehmen') Dienst::uebernehmen($id, $ich);
+                    else Dienst::tauschZurueck($id, $ich);
+                    pe_weiter($hier, ['tausch-anbieten' => 'tausch-an', 'tausch-uebernehmen' => 'tausch-nimmt', 'tausch-zurueck' => 'tausch-zurueck'][$aktion]);
+                case 'tausch-entscheiden':
+                    $darf($r['dienstplan']);
+                    $ja = ($_POST['ja'] ?? '') === '1';
+                    Dienst::tauschEntscheiden($id, $ja, $wer);
+                    pe_weiter($hier, $ja ? 'tausch-ja' : 'tausch-nein');
                 case 'urlaub-jahr':
                     $darf($r['urlaub']);
                     Urlaub::jahrSpeichern($ma, (int)($_POST['jahr'] ?? 0), $_POST, $wer);
@@ -328,6 +399,7 @@ try {
     $inhalt = match ($rel) {
         '/' => Ansicht::start($meldung, $_GET),
         '/urlaub' => UrlaubAnsicht::seite($meldung, $_GET),
+        '/dienstplan' => DienstAnsicht::seite($meldung, $_GET),
         '/terminal' => ZeitAnsicht::terminal($meldung),
         '/team' => Ansicht::team($meldung, $_GET, $personen),
         '/einstellungen' => Ansicht::einstellungen($meldung, $_GET),

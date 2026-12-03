@@ -110,8 +110,20 @@ final class Urlaub {
 
     // ---- Arbeitstage und Soll -------------------------------------------------------------------------------------------------
 
+    /** Feste Stunden je Wochentag eines Vertragsstands: Wochentag → Minuten; leer = gleichmäßig verteilt. Unlesbares gilt als leer. */
+    public static function tagstunden(array $v): array {
+        $out = [];
+        foreach (explode(',', (string)($v['tagstunden'] ?? '')) as $teil) {
+            if (!preg_match('/^([1-7]):([0-9]{1,3})$/D', $teil, $m) || (int)$m[2] < 1 || (int)$m[2] > 960) return [];
+            $out[(int)$m[1]] = (int)$m[2];
+        }
+        ksort($out);
+        return $out;
+    }
+
     /** Wochentage (1 = Mo … 7 = So) eines Vertragsstands; ohne Auswahl die ersten „tage“ Tage ab Montag. */
     public static function wochentage(array $v): array {
+        if ($ts = self::tagstunden($v)) return array_keys($ts);
         $w = array_values(array_filter(array_map('intval', explode(',', (string)($v['wochentage'] ?? ''))), fn($t) => $t >= 1 && $t <= 7));
         return $w ?: range(1, max(1, min(7, (int)$v['tage'])));
     }
@@ -131,10 +143,18 @@ final class Urlaub {
     /** Soll-Minuten eines Tages aus dem Vertrag (0 = kein Arbeitstag, außerhalb der Beschäftigung oder Feiertag). */
     public static function soll(array $m, string $tag): int {
         if (($m['eintritt'] !== '' && $tag < $m['eintritt']) || ($m['austritt'] !== '' && $tag > $m['austritt'])) return 0;
+        return self::feiertag($tag) ? 0 : self::tagSoll($m, $tag);
+    }
+
+    /** Soll-Minuten, die der Wochentag laut Vertrag hat – auch wenn er auf einen Feiertag fällt (feste Stunden je Tag, sonst Wochenstunden geteilt durch die Arbeitstage). */
+    public static function tagSoll(array $m, string $tag): int {
+        if (($m['eintritt'] !== '' && $tag < $m['eintritt']) || ($m['austritt'] !== '' && $tag > $m['austritt'])) return 0;
         $v = self::stand((int)$m['id'], $tag);
-        if (!$v || self::feiertag($tag)) return 0;
+        if (!$v) return 0;
+        $n = (int)date('N', strtotime($tag . ' 12:00:00'));
+        if ($ts = self::tagstunden($v)) return $ts[$n] ?? 0;
         $w = self::wochentage($v);
-        return in_array((int)date('N', strtotime($tag . ' 12:00:00')), $w, true) ? (int)round((float)$v['stunden'] * 60 / count($w)) : 0;
+        return in_array($n, $w, true) ? (int)round((float)$v['stunden'] * 60 / count($w)) : 0;
     }
 
     /** Arbeitet die Person an diesem Tag? Ohne Vertragsstand gilt Montag bis Freitag (für Plan und Urlaubstage; ein Soll gibt es dann nicht). */

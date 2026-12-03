@@ -58,6 +58,32 @@ check(Aufgaben::platzVon('anna') === ['platz' => $empfang, 'quelle' => 'wahl'], 
 Aufgaben::platzWaehlen('anna', 0);
 check(Aufgaben::platzVon('anna')['quelle'] === 'plan', 'Wahl zurückgenommen');
 check(fehler(fn() => Aufgaben::platzWaehlen('anna', 999), 'gibt es nicht'), 'unbekannter Arbeitsplatz bei der Wahl');
+// Dienstplan des Moduls Personal: geht vor dem Wochenplan, die eigene Wahl vor beidem
+\KienzleTasks\Dienstplan::melden();
+check(!is_file(\KienzleTasks\Dienstplan::$austausch . '/plaetze.json'), 'ohne Austauschordner wird nichts gemeldet');
+$aus = sys_get_temp_dir() . '/tasks-austausch-' . bin2hex(random_bytes(4));
+mkdir($aus, 0700);
+register_shutdown_function(static function () use ($aus) { exec('rm -r ' . escapeshellarg($aus)); });
+\KienzleTasks\Dienstplan::$austausch = $aus;
+\KienzleTasks\Dienstplan::melden();
+$gemeldet = json_decode((string)file_get_contents("$aus/plaetze.json"), true);
+check($gemeldet['format'] === 1 && in_array(['id' => $labor, 'name' => 'Labor'], $gemeldet['plaetze'], true) && count($gemeldet['plaetze']) === count(Aufgaben::plaetze()), 'Arbeitsplätze für den Dienstplan gemeldet');
+$morgen = date('Y-m-d', strtotime('+1 day'));
+file_put_contents("$aus/dienstplan.json", json_encode(['format' => 1, 'tage' => [$heute => ['anna' => [[450, 780, $empfang], [900, 1080, $labor], 'unsinn', [1, 2, 0]], 'ben' => [[450, 780, 999]]], $morgen => ['anna' => [[900, 1080, $labor], [450, 780, $empfang]]]]]));
+\KienzleTasks\Dienstplan::vergessen();
+\KienzleTasks\Dienstplan::$minute = 600;
+check(Aufgaben::platzVon('anna') === ['platz' => $empfang, 'quelle' => 'dienst'], 'Dienstplan vor dem Wochenplan: laufender Dienst');
+\KienzleTasks\Dienstplan::$minute = 800;
+check(Aufgaben::platzVon('anna')['platz'] === $labor, 'zwischen zwei Diensten gilt der nächste');
+\KienzleTasks\Dienstplan::$minute = 1200;
+check(Aufgaben::platzVon('anna') === ['platz' => $labor, 'quelle' => 'dienst'] && Aufgaben::platzVon('anna', $morgen)['platz'] === $labor, 'nach dem letzten Dienst der letzte; an anderen Tagen der erste gemeldete');
+check(Aufgaben::platzVon('ben')['quelle'] !== 'dienst' && Aufgaben::platzVon('carla')['quelle'] !== 'dienst', 'unbekannter Arbeitsplatz oder niemand gemeldet: Dienstplan zählt nicht');
+Aufgaben::platzWaehlen('anna', $empfang);
+check(Aufgaben::platzVon('anna') === ['platz' => $empfang, 'quelle' => 'wahl'], 'eigene Wahl geht auch vor dem Dienstplan');
+Aufgaben::platzWaehlen('anna', 0);
+\KienzleTasks\Dienstplan::$austausch = '/var/spool/kienzle/austausch/personal_tasks';
+\KienzleTasks\Dienstplan::vergessen();
+\KienzleTasks\Dienstplan::$minute = null;
 check(Aufgaben::besetzung([$anna, $ben]) === [$labor => ['Anna Muster']], 'Besetzung heute');
 
 // Funktionen: einzelne Personen und Gruppe der Basis

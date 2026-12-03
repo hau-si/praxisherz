@@ -13,6 +13,10 @@ date_default_timezone_set('Europe/Berlin');
 // Nur für Tests: fester Augenblick statt der Uhr.
 if (PHP_SAPI === 'cli' && preg_match('/^[0-9]{9,11}$/D', (string)getenv('KIENZLE_PERSONAL_JETZT'))) KienzlePersonal\Zeiten::$jetzt = (int)getenv('KIENZLE_PERSONAL_JETZT');
 
+// Nur für Tests und die Vorschau: Austauschordner mit dem Modul Aufgaben an anderer Stelle.
+$austausch = (string)getenv('KIENZLE_PERSONAL_AUSTAUSCH');
+if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) KienzlePersonal\Dienst::$austausch = $austausch;
+
 $daten = (string)getenv('KIENZLE_DATEN');
 if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $daten) && !str_contains($daten, '..')) KienzlePersonal\Speicher::$data = $daten;
 

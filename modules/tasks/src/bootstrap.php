@@ -8,6 +8,10 @@ spl_autoload_register(static function (string $class): void {
     }
 });
 
+// Nur für Tests und die Vorschau: Austauschordner mit dem Modul Personal an anderer Stelle.
+$austausch = (string)getenv('KIENZLE_TASKS_AUSTAUSCH');
+if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) KienzleTasks\Dienstplan::$austausch = $austausch;
+
 $daten = (string)getenv('KIENZLE_DATEN');
 if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $daten) && !str_contains($daten, '..')) KienzleTasks\Speicher::$data = $daten;
 

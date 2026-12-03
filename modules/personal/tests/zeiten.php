@@ -17,7 +17,7 @@ $t = static fn(string $wann): int => (int)strtotime($wann);
 check(date_default_timezone_get() === 'Europe/Berlin', 'Zeit der Praxis');
 
 // Schema 2 auch aus Fassung 1 heraus
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 3, 'Schema 3');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 4, 'Schema 4');
 $id = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01', 'personalnr' => '7'], ['anna', 'ben'], $erika);
 $jung = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'azubi', 'login' => 'ben', 'geburt' => '2010-03-01', 'eintritt' => '2026-09-01'], ['anna', 'ben'], $erika);
 Personal::vertragSpeichern($id, 0, ['ab' => '2020-03-01', 'stunden' => '30', 'tage' => '4', 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);
@@ -212,4 +212,35 @@ check(str_starts_with($csv, "\xEF\xBB\xBF\"Personalnummer\";\"Name\";\"Datum\"")
 check(substr_count(Zeiten::csv('2026-12', $jung), "\r\n") === 1, 'CSV nur für eine Akte');
 Speicher::pdo()->exec("UPDATE mitarbeiter SET personalnr = '=1+1' WHERE id = $id");
 check(str_contains(Zeiten::csv('2026-12', $id), "\"'=1+1\";"), 'keine Formeln in der CSV');
+
+// Korrektur beantragen und freigeben: ohne Freigabe ändert sich nichts
+Speicher::pdo()->exec("UPDATE mitarbeiter SET personalnr = '' WHERE id = $id");
+Speicher::einstellen('zeit_selbst', '1');
+// Regel „ohne Freigabe“: heute ist Montag, der 07.12.2026
+$regel = static function (string $r): array { Speicher::einstellen('zeit_frei', $r); return array_map(fn($tag) => Zeiten::ohneAntrag($tag), ['2026-12-07', '2026-12-04', '2026-11-30', '2026-10-30']); };
+check($regel('nie') === [false, false, false, false] && $regel('tag') === [true, false, false, false] && $regel('woche') === [true, false, false, false] && $regel('monat') === [true, true, false, false] && $regel('immer') === [true, true, true, false], 'Regel: bis wann ohne Freigabe');
+Zeiten::einstellungenSpeichern(['zeit_selbst' => '1', 'zeit_frei' => 'unsinn', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0']);
+check(Zeiten::einstellung('zeit_frei') === 'nie', 'unbekannte Regel = immer mit Freigabe');
+Speicher::einstellen('zeit_an', '1');
+$vor = Zeiten::fassung(Zeiten::eintrag($vergessen));
+check(fehler(fn() => Zeiten::beantragen('aendern', $vergessen, ['kommt' => '08:00', 'geht' => '16:30', 'grund' => 'Test'], $anna, $jung), 'keine Korrektur beantragen') && fehler(fn() => Zeiten::beantragen('aendern', $vergessen, ['kommt' => '08:00', 'geht' => '16:30', 'grund' => 'Test'], $anna, $id), 'unverändert')
+    && fehler(fn() => Zeiten::beantragen('aendern', $vergessen, ['kommt' => '08:00', 'geht' => '17:00', 'grund' => str_repeat('x', 141)], $anna, $id), '140') && fehler(fn() => Zeiten::beantragen('nachtragen', 0, ['tag' => '2026-10-30', 'kommt' => '08:00', 'geht' => '12:00', 'grund' => 'Test'], $anna, $id), 'keine Korrektur'), 'Antrag geprüft wie eine Korrektur');
+$a1 = Zeiten::beantragen('aendern', $vergessen, ['kommt' => '08:00', 'geht' => '17:00', 'pausen' => '12:00-12:30', 'grund' => 'länger geblieben'], $anna, $id);
+check(Zeiten::fassung(Zeiten::eintrag($vergessen)) === $vor && count(Zeiten::antraegeOffen()) === 1 && Zeiten::antrag($a1)['nachher'] === '08:00–17:00, Pause 12:00–12:30, ohne Pflichtpause' && Zeiten::antrag($a1)['vorher'] === $vor, 'Antrag gespeichert, Zeit unverändert');
+check(fehler(fn() => Zeiten::beantragen('loeschen', $vergessen, ['grund' => 'doppelt'], $anna, $id), 'wartet schon') && fehler(fn() => Zeiten::antragEntscheiden($a1, true, $anna), 'andere Person') && fehler(fn() => Zeiten::antragZurueck($a1, $jung), 'wartet nicht'), 'ein Antrag je Eintrag; nicht selbst freigeben; nur selbst zurückziehen');
+$zahl = count(Zeiten::aenderungen($id, '2026-12-01', '2026-12-31'));
+Zeiten::antragEntscheiden($a1, true, $erika);
+$z = Zeiten::eintrag($vergessen);
+$pr = Zeiten::aenderungen($id, '2026-12-01', '2026-12-31');
+check($z['geht'] === $t('2026-12-04 17:00') && $z['pause_frei'] === 1 && count($pr) === $zahl + 1 && $pr[0]['login'] === 'anna' && str_ends_with($pr[0]['grund'], 'länger geblieben · freigegeben von ' . $erika['name']) && Zeiten::antraegeOffen() === [], 'Freigabe trägt ein; Protokoll nennt beide; „ohne Pflichtpause“ bleibt');
+check(fehler(fn() => Zeiten::antragEntscheiden($a1, false, $erika), 'wartet nicht'), 'nur einmal entscheiden');
+// inzwischen geänderter Eintrag: Freigabe verweigert; ablehnen; zurückziehen
+$a2 = Zeiten::beantragen('loeschen', $vergessen, ['grund' => 'falscher Tag'], $anna, $id);
+Zeiten::aendern($vergessen, ['kommt' => '08:00', 'geht' => '16:45', 'grund' => 'Leitung korrigiert'], $erika, true);
+check(fehler(fn() => Zeiten::antragEntscheiden($a2, true, $erika), 'inzwischen geändert'), 'veralteter Antrag wird nicht eingetragen');
+Zeiten::antragEntscheiden($a2, false, $erika, 'bitte neu stellen');
+check(Zeiten::eintrag($vergessen)['geloescht'] === 0 && count(Zeiten::antraegeAbgelehnt($id, true)) === 1 && Zeiten::antraegeAbgelehnt($id) === [] && Zeiten::antraegeVon($id, '2026-12-01', '2026-12-31')[0]['bemerkung'] === 'bitte neu stellen', 'abgelehnt mit Bemerkung, einmal gemeldet');
+$a3 = Zeiten::beantragen('nachtragen', 0, ['tag' => '2026-12-03', 'kommt' => '20:00', 'geht' => '21:00', 'grund' => 'Teambesprechung'], $anna, $id);
+Zeiten::antragZurueck($a3, $id);
+check(Zeiten::antrag($a3) === null && Zeiten::antraegeOffen() === [], 'zurückgezogen');
 echo "ok\n";

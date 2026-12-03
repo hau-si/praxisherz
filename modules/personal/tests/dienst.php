@@ -1,0 +1,174 @@
+<?php
+declare(strict_types=1);
+// Modul personal: Dienstplan (Schichten, Dienste, Musterwoche, Veröffentlichen, Tausch, Austausch mit dem Modul Aufgaben) und feste Stunden je Wochentag. Nur erfundene Daten.
+require dirname(__DIR__) . '/src/bootstrap.php';
+require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+use KienzlePersonal\{Dienst, Konto, Personal, Speicher, Urlaub, Zeiten};
+
+function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
+$dir = sys_get_temp_dir() . '/personal-dienst-' . bin2hex(random_bytes(4));
+mkdir("$dir/austausch", 0700, true);
+register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
+Speicher::$data = "$dir/daten";
+Dienst::$austausch = "$dir/austausch";
+$erika = ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel'];
+$jetzt = static function (string $wann): void { Zeiten::$jetzt = (int)strtotime($wann); };
+$jetzt('2027-02-01 09:00');   // Montag
+
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 4, 'Schema 4');
+$a = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01'], ['anna', 'ben'], $erika);
+$b = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'mfa', 'login' => 'ben', 'geburt' => '1995-01-01', 'eintritt' => '2021-01-01', 'berufsjahre_ab' => '2018-01-01'], ['anna', 'ben'], $erika);
+
+// ---- Feste Stunden je Wochentag: 30 Wochenstunden als Mo 8, Di 6, Do 8, Fr 8 -------------------------------------------------
+$vertrag = ['ab' => '2020-03-01', 'stunden' => '30', 'tage' => '5', 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'];
+check(fehler(fn() => Personal::vertragSpeichern($a, 0, $vertrag + ['ts' => [1 => '8', 2 => '6', 4 => '8', 5 => '7']], $erika), '29'), 'Stunden je Tag müssen die Wochenstunden ergeben');
+check(fehler(fn() => Personal::vertragSpeichern($a, 0, $vertrag + ['ts' => [1 => 'x']], $erika), 'Stunden am'), 'Unsinn bei den Tagesstunden abgelehnt');
+Personal::vertragSpeichern($a, 0, $vertrag + ['wt' => ['1', '2', '3'], 'ts' => [1 => '8', 2 => '6', 3 => '', 4 => '8:00', 5 => '8,0']], $erika);
+$v = Personal::vertrag($a, '2027-02-01');
+check($v['tagstunden'] === '1:480,2:360,4:480,5:480' && $v['wochentage'] === '1,2,4,5' && (int)$v['tage'] === 4, 'Tagesstunden gespeichert; die Arbeitstage richten sich danach');
+check(Urlaub::tagstunden($v) === [1 => 480, 2 => 360, 4 => 480, 5 => 480] && Urlaub::tagstunden(['tagstunden' => '9:1,x,1:99999']) === [], 'Tagesstunden lesen, Unsinn verwerfen');
+Personal::vertragSpeichern($b, 0, ['ab' => '2021-01-01', 'stunden' => '40', 'tage' => '5', 'urlaub' => '30', 'modus' => 'tarif', 'gruppe' => '1', 'sonder' => 'tarif'], $erika);
+Urlaub::vergessen();
+$anna = Personal::mitarbeiter($a, '2027-02-01');
+$ben = Personal::mitarbeiter($b, '2027-02-01');
+check(Urlaub::soll($anna, '2027-02-01') === 480 && Urlaub::soll($anna, '2027-02-02') === 360 && Urlaub::soll($anna, '2027-02-03') === 0 && Urlaub::soll($ben, '2027-02-03') === 480, 'Soll je Tag aus den festen Stunden, sonst gleichmäßig');
+check(!Urlaub::arbeitstag($anna, '2027-02-03') && Urlaub::arbeitstag($anna, '2027-02-04'), 'Arbeitstag nach den Tagesstunden');
+Urlaub::abgleich(['format' => 1, 'ereignisse' => [['id' => 'f1', 'art' => 'feiertag', 'titel' => 'Erfundener Feiertag', 'von' => '2027-02-12', 'bis' => '2027-02-12']]]);
+check(Urlaub::soll($anna, '2027-02-12') === 0 && Urlaub::tagSoll($anna, '2027-02-12') === 480, 'Feiertag: kein Soll, aber der Tag hätte 8 Stunden');
+
+// ---- Uhrzeiten und Schichten ---------------------------------------------------------------------------------------------------
+check(Dienst::uhr('7:30', 'x') === 450 && Dienst::uhr('07.30', 'x') === 450 && Dienst::uhr('730', 'x') === 450 && Dienst::uhr('8', 'x') === 480 && Dienst::uhr('24:00', 'x') === 1440 && Dienst::uhr(' ', 'x') === null, 'Uhrzeiten lesen');
+check(fehler(fn() => Dienst::uhr('25:00', 'Beginn'), 'Beginn') && fehler(fn() => Dienst::uhr('7:61', 'Ende'), 'Ende') && fehler(fn() => Dienst::uhr('24:30', 'Ende'), 'Ende'), 'falsche Uhrzeiten abgelehnt');
+$frueh = Dienst::schichtSpeichern(0, ['name' => 'Früh', 'von' => '7:30', 'bis' => '13:00', 'pause' => '15']);
+$spaet = Dienst::schichtSpeichern(0, ['name' => 'Spät', 'von' => '15:00', 'bis' => '18:00']);
+check(fehler(fn() => Dienst::schichtSpeichern(0, ['name' => 'früh', 'von' => '8', 'bis' => '12']), 'gibt es schon') && fehler(fn() => Dienst::schichtSpeichern(0, ['name' => 'Kurz', 'von' => '12', 'bis' => '12']), 'nach dem Beginn')
+    && fehler(fn() => Dienst::schichtSpeichern(0, ['name' => 'Pause', 'von' => '8', 'bis' => '9', 'pause' => '60']), 'länger'), 'Schichten geprüft');
+check(count(Dienst::schichten()) === 2 && Dienst::schichten()[0]['name'] === 'Früh' && Dienst::spanne(Dienst::schicht($frueh)) === '7:30–13:00', 'Schichten nach Beginn');
+
+// ---- Arbeitsplätze aus dem Austauschordner -------------------------------------------------------------------------------------
+check(Dienst::plaetze() === [], 'ohne Meldung des Moduls Aufgaben keine Arbeitsplätze');
+file_put_contents("$dir/austausch/plaetze.json", json_encode(['format' => 1, 'plaetze' => [['id' => 3, 'name' => 'Anmeldung'], ['id' => 5, 'name' => 'Labor'], ['id' => 'x', 'name' => 'kaputt'], 'unsinn']]));
+Dienst::vergessen();
+check(Dienst::plaetze() === [3 => 'Anmeldung', 5 => 'Labor'] && Dienst::farbe(3) === 1 && Dienst::farbe(5) === 2 && Dienst::farbe(0) === 0, 'Arbeitsplätze gelesen, Unsinn verworfen');
+
+// ---- Dienste eintragen (Woche 08.–14.02.2027) ----------------------------------------------------------------------------------
+$w = '2027-02-08';
+check(Dienst::woche('2027-02-10') === $w && Dienst::woche('quatsch') === '2027-02-01' && str_contains(Dienst::wocheText($w), 'Woche 6'), 'Woche aus einem Datum');
+$d1 = Dienst::speichern(0, $anna, ['datum' => '2027-02-08', 'schicht' => (string)$frueh, 'platz' => '3']);
+$x = Dienst::dienst($d1);
+check((int)$x['von'] === 450 && (int)$x['bis'] === 780 && (int)$x['pause'] === 15 && (int)$x['platz'] === 3 && Dienst::dauer($x) === 315, 'Dienst aus der Schicht mit ihrer Pause');
+$d2 = Dienst::speichern(0, $anna, ['datum' => '2027-02-08', 'von' => '15', 'bis' => '18:00', 'platz' => '5', 'notiz' => 'Blutabnahmen']);
+check(fehler(fn() => Dienst::speichern(0, $anna, ['datum' => '2027-02-08', 'von' => '12:30', 'bis' => '14']), 'schon ein Dienst') && fehler(fn() => Dienst::speichern(0, $anna, ['datum' => '2027-02-09']), 'Schicht wählen')
+    && fehler(fn() => Dienst::speichern(0, $anna, ['datum' => '2027-02-09', 'von' => '8', 'bis' => '12', 'platz' => '99']), 'Arbeitsplatz') && fehler(fn() => Dienst::speichern(0, $anna, ['datum' => '2019-01-07', 'von' => '8', 'bis' => '12']), 'nicht beschäftigt')
+    && fehler(fn() => Dienst::speichern($d1, $ben, ['von' => '8', 'bis' => '12']), 'gibt es nicht mehr'), 'Überschneidung, fehlende Zeit, fremder Platz, vor dem Eintritt, falsche Person abgelehnt');
+Dienst::speichern($d1, $anna, ['von' => '7:30', 'bis' => '13:30', 'pause' => '30', 'platz' => '3']);
+check(Dienst::dauer(Dienst::dienst($d1)) === 330, 'Dienst geändert');
+$d3 = Dienst::speichern(0, $ben, ['datum' => '2027-02-09', 'schicht' => (string)$frueh, 'von' => '8:00', 'bis' => '12:00']);
+check((int)Dienst::dienst($d3)['pause'] === 0 && (int)Dienst::dienst($d3)['von'] === 480, 'eigene Uhrzeit geht vor der Schicht, deren Pause gilt dann nicht');
+$d4 = Dienst::speichern(0, $ben, ['datum' => '2027-02-10', 'schicht' => (string)$spaet, 'platz' => '5']);
+// Abwesenheit: Anna am Donnerstag im Urlaub
+Urlaub::beantragen($anna, ['art' => 'urlaub', 'von' => '2027-02-11', 'bis' => '2027-02-11'], $erika, true);
+check(fehler(fn() => Dienst::speichern(0, $anna, ['datum' => '2027-02-11', 'von' => '8', 'bis' => '12']), 'abwesend'), 'kein Dienst an einem Urlaubstag');
+
+// Stunden der Woche: Anna Mo 5:30 + 3:00 geplant, Do Urlaub 8:00, Fr Feiertag 8:00; Soll bleibt 30:00
+$s = Dienst::stunden($anna, $w, Dienst::wochenDienste($w)[$a], Urlaub::belegung($w, '2027-02-14'));
+check($s === ['plan' => 510, 'frei' => 960, 'soll' => 1800], 'geplant, frei und festes Wochensoll');
+
+// ---- Entwurf, Veröffentlichen, Meldung an Aufgaben ------------------------------------------------------------------------------
+check(Dienst::veroeffentlicht($w) === null && !is_file("$dir/austausch/dienstplan.json") || json_decode((string)file_get_contents("$dir/austausch/dienstplan.json"), true)['tage'] === [], 'Entwurf: nichts an Aufgaben gemeldet');
+check(fehler(fn() => Dienst::veroeffentlichen('2027-03-01', $erika), 'noch kein Dienst'), 'leere Woche wird nicht veröffentlicht');
+$jetzt('2027-02-05 10:00');
+Dienst::veroeffentlichen($w, $erika);
+check(Dienst::veroeffentlicht($w)['name'] === 'Dr. med. Erika Beispiel' && Dienst::ungesehen($a) === [['montag' => $w, 'art' => 'neu']] && count(Dienst::ungesehen($b)) === 1, 'veröffentlicht; Hinweis für alle mit Diensten');
+$plan = json_decode((string)file_get_contents("$dir/austausch/dienstplan.json"), true);
+check($plan['format'] === 1 && $plan['tage']['2027-02-08'] === ['anna' => [[450, 810, 3], [900, 1080, 5]]] && $plan['tage']['2027-02-10'] === ['ben' => [[900, 1080, 5]]] && !isset($plan['tage']['2027-02-09']), 'Aufgaben bekommt Dienste mit Arbeitsplatz');
+check(Dienst::ungesehen($a, $w) === [], 'Woche angesehen: Hinweis weg');
+Dienst::speichern($d2, $anna, ['von' => '15', 'bis' => '17', 'platz' => '5']);
+check(Dienst::ungesehen($a) === [['montag' => $w, 'art' => 'anders']] && json_decode((string)file_get_contents("$dir/austausch/dienstplan.json"), true)['tage']['2027-02-08']['anna'][1] === [900, 1020, 5], 'Änderung nach dem Veröffentlichen: Hinweis und neue Meldung');
+Dienst::ungesehen($a, $w);
+
+// ---- Musterwoche und Vorwoche kopieren -------------------------------------------------------------------------------------------
+check(Dienst::vorlagen() === [] && fehler(fn() => Dienst::vorlageSpeichern('2027-05-03', 0, 'Leer'), 'leer') && fehler(fn() => Dienst::vorlageSpeichern($w, 0, ' '), 'Name'), 'leere Musterwoche und fehlender Name abgelehnt');
+$normal = Dienst::vorlageSpeichern($w, 0, 'Normal');
+check(Dienst::vorlagen() === [['id' => $normal, 'name' => 'Normal', 'dienste' => 4]] && fehler(fn() => Dienst::vorlageSpeichern($w, 0, 'normal'), 'gibt es schon') && fehler(fn() => Dienst::vorlageSpeichern($w, 99, ''), 'nicht mehr'), 'Musterwoche mit Namen; Name nur einmal');
+// zweite Musterwoche „Unterbesetzt“: ohne Ben – aus einer Woche, in der nur Anna Dienst hat
+$nurAnna = Dienst::speichern(0, $anna, ['datum' => '2027-06-07', 'von' => '7', 'bis' => '14', 'pause' => '30']);
+$knapp = Dienst::vorlageSpeichern('2027-06-07', 0, 'Unterbesetzt');
+check(array_column(Dienst::vorlagen(), 'dienste', 'name') === ['Normal' => 4, 'Unterbesetzt' => 1], 'mehrere Musterwochen nebeneinander');
+Dienst::speichern($nurAnna, $anna, ['von' => '7', 'bis' => '15', 'pause' => '30']);
+check(Dienst::vorlageSpeichern('2027-06-07', $knapp, '') === $knapp && count(Dienst::vorlagen()) === 2, 'vorhandene Musterwoche ersetzt');
+check(Dienst::vorlageAnwenden('2027-06-14', $knapp) === 1 && (int)Dienst::wochenDienste('2027-06-14')[$a]['2027-06-14'][0]['bis'] === 900 && !isset(Dienst::wochenDienste('2027-06-14')[$b]), 'gewählte Musterwoche angewendet (ersetzter Inhalt)');
+Dienst::loeschen($nurAnna);
+foreach (Dienst::wochenDienste('2027-06-14')[$a]['2027-06-14'] as $x) Dienst::loeschen((int)$x['id']);
+check(fehler(fn() => Dienst::vorlageAnwenden($w, 99), 'nicht mehr'), 'unbekannte Musterwoche');
+$w2 = '2027-02-15';
+Dienst::speichern(0, $ben, ['datum' => '2027-02-16', 'von' => '9', 'bis' => '11']);
+Urlaub::beantragen($ben, ['art' => 'krank', 'von' => '2027-02-17', 'bis' => '2027-02-17'], $erika, true);
+check(Dienst::vorlageAnwenden($w2, $normal) === 2, 'Musterwoche: nur freie Tage, nicht an Tagen mit Abwesenheit');
+$n = Dienst::wochenDienste($w2);
+check(count($n[$a]['2027-02-15']) === 2 && count($n[$b]['2027-02-16']) === 1 && (int)$n[$b]['2027-02-16'][0]['von'] === 540 && !isset($n[$b]['2027-02-17']), 'vorhandener Dienst bleibt, kranker Tag bleibt leer');
+check(Dienst::vorlageAnwenden($w2, $normal) === 0, 'zweites Anwenden trägt nichts doppelt ein');
+check(Dienst::vorwocheKopieren('2027-02-22') === 3 && count(Dienst::wochenDienste('2027-02-22')[$a]['2027-02-22']) === 2, 'Vorwoche kopiert');
+$jetzt('2027-02-25 10:00');
+check(Dienst::vorwocheKopieren('2027-02-22') === 0 && Dienst::vorlageAnwenden('2027-02-22', $normal) === 0, 'in vergangene Tage wird nichts eingetragen');
+$jetzt('2027-02-05 10:00');
+
+// ---- Tausch ---------------------------------------------------------------------------------------------------------------------
+check(fehler(fn() => Dienst::anbieten($d1, $ben, ''), 'nicht Ihr Dienst') && fehler(fn() => Dienst::anbieten((int)$n[$a]['2027-02-15'][0]['id'], $anna, ''), 'noch nicht veröffentlicht'), 'nur eigene Dienste veröffentlichter Wochen');
+$t = Dienst::anbieten($d1, $anna, 'Arzttermin');
+check(fehler(fn() => Dienst::anbieten($d1, $anna, ''), 'schon angeboten') && count(Dienst::tauschListe(['offen'])) === 1 && Dienst::tauschZu($d1)['notiz'] === 'Arzttermin', 'angeboten, nicht doppelt');
+check(fehler(fn() => Dienst::uebernehmen($t, $anna), 'eigener Dienst') && Dienst::hindernis(Dienst::tausch($t), $ben) === '', 'eigenen Dienst kann man nicht übernehmen');
+$dx = Dienst::speichern(0, $ben, ['datum' => '2027-02-08', 'von' => '13', 'bis' => '14']);
+check(str_contains(Dienst::hindernis(Dienst::tausch($t), $ben), 'schon ein eigener Dienst'), 'Überschneidung hindert');
+Dienst::loeschen($dx);
+Dienst::uebernehmen($t, $ben);
+check(Dienst::tausch($t)['status'] === 'angenommen' && Dienst::tausch($t)['an_name'] === 'Ben Beispiel' && fehler(fn() => Dienst::uebernehmen($t, $ben), 'gibt es nicht mehr'), 'übernommen, wartet auf Bestätigung');
+Dienst::tauschZurueck($t, $ben);
+check(Dienst::tausch($t)['status'] === 'offen' && (int)Dienst::tausch($t)['an'] === 0, 'Zusage zurückgenommen: wieder offen');
+Dienst::uebernehmen($t, $ben);
+check(fehler(fn() => Dienst::tauschEntscheiden(999, true, $erika), 'wartet nicht'), 'unbekannter Tausch');
+$vorher = [Dienst::stunden($anna, $w, Dienst::wochenDienste($w)[$a] ?? [], [])['soll'], Dienst::stunden($ben, $w, Dienst::wochenDienste($w)[$b] ?? [], [])['soll']];
+Dienst::tauschEntscheiden($t, true, $erika);
+$nach = Dienst::wochenDienste($w);
+check((int)Dienst::dienst($d1)['mitarbeiter'] === $b && Dienst::tausch($t)['status'] === 'bestaetigt' && count($nach[$a]['2027-02-08']) === 1, 'bestätigt: der Dienst gehört jetzt Ben');
+check([Dienst::stunden($anna, $w, $nach[$a], [])['soll'], Dienst::stunden($ben, $w, $nach[$b], [])['soll']] === $vorher && Urlaub::soll($anna, '2027-02-08') === 480 && Urlaub::soll($ben, '2027-02-08') === 480, 'Wochensoll und Tagessoll bleiben nach dem Tausch gleich');
+check(json_decode((string)file_get_contents("$dir/austausch/dienstplan.json"), true)['tage']['2027-02-08'] === ['ben' => [[450, 810, 3]], 'anna' => [[900, 1020, 5]]], 'Aufgaben kennt den neuen Stand');
+check(count(Dienst::tauschUngesehen($a, true)) === 1 && Dienst::tauschUngesehen($a) === [] && count(Dienst::tauschUngesehen($b, true)) === 1 && Dienst::tauschUngesehen($b) === [], 'beide sehen die Entscheidung je einmal');
+// Ablehnen und Zurückziehen
+$t2 = Dienst::anbieten($d2, $anna, '');
+Dienst::tauschZurueck($t2, $anna);
+check(Dienst::tausch($t2)['status'] === 'zurueck' && Dienst::tauschZu($d2) === null && fehler(fn() => Dienst::tauschZurueck($t2, $anna), 'gibt es nicht mehr'), 'Angebot zurückgezogen');
+$t3 = Dienst::anbieten($d2, $anna, '');
+check(fehler(fn() => Dienst::tauschZurueck($t3, $ben), 'nicht Ihr Angebot'), 'fremdes Angebot bleibt');
+Dienst::uebernehmen($t3, $ben);
+Dienst::tauschEntscheiden($t3, false, $erika);
+check(Dienst::tausch($t3)['status'] === 'abgelehnt' && (int)Dienst::dienst($d2)['mitarbeiter'] === $a, 'abgelehnt: der Dienst bleibt');
+// Änderung des Dienstes beendet das Angebot; Löschen nimmt es mit
+$t4 = Dienst::anbieten($d2, $anna, '');
+Dienst::speichern($d2, $anna, ['von' => '15', 'bis' => '18']);
+check(Dienst::tausch($t4)['status'] === 'zurueck', 'geänderter Dienst: Angebot beendet');
+$t5 = Dienst::anbieten($d2, $anna, '');
+Dienst::loeschen($d2);
+check(Dienst::tausch($t5) === null && Dienst::tauschListe() === [], 'gelöschter Dienst: Angebot weg');
+$jetzt('2027-02-08 08:00');
+check(fehler(fn() => Dienst::anbieten($d1, $ben, ''), 'künftige'), 'heutiger Dienst lässt sich nicht mehr abgeben');
+$jetzt('2027-02-05 10:00');
+
+// ---- Abwesenheit räumt künftige Dienste, Zurück in den Entwurf -------------------------------------------------------------------
+check(Dienst::abwesenheit($b, '2027-02-09', '2027-02-10') === 2 && !isset(Dienst::wochenDienste($w)[$b]['2027-02-09']), 'genehmigte Abwesenheit nimmt die Dienste dieser Tage heraus');
+Dienst::zurueckziehen($w);
+check(Dienst::veroeffentlicht($w) === null && Dienst::ungesehen($b) === [] && json_decode((string)file_get_contents("$dir/austausch/dienstplan.json"), true)['tage'] === [], 'zurück im Entwurf: keine Hinweise, nichts mehr bei Aufgaben');
+Dienst::schichtLoeschen($frueh);
+check(count(Dienst::schichten()) === 1 && Dienst::dienst($d1) !== null, 'Schicht gelöscht, Dienste bleiben');
+Dienst::vorlageLoeschen($knapp);
+check(array_column(Dienst::vorlagen(), 'name') === ['Normal'] && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM dienst_vorlage WHERE vorlage = ' . $knapp)->fetchColumn() === 0, 'Musterwoche gelöscht, mit ihren Zeilen');
+
+// ---- Stundenkonto rechnet mit den festen Tagesstunden ----------------------------------------------------------------------------
+Speicher::einstellen('zeit_an', '1');
+Speicher::einstellen('konto_ab', '2027-02-01');
+Speicher::pdo()->prepare('UPDATE mitarbeiter SET zeit = 1 WHERE id = ?')->execute([$a]);
+$anna = Personal::mitarbeiter($a, '2027-02-05');
+$mo = Konto::monat($anna, '2027-02', '2027-02-04');
+check($mo['soll'] === 840 && $mo['tage'] === 2, 'Stundenkonto: Mo 8 + Di 6 Stunden Soll, Mittwoch frei');
+echo "personal: Dienstplan in Ordnung\n";

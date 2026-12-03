@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.129
+
+- **Suche und Neuigkeiten:** Seiten „Dienstplan“ und „Diensttausch“ des Moduls Personal (Personal 0.1.0-beta.5) in der Suche der Seitenleiste; Einträge unter „Neu in Praxisherz“
+  (Dienstplan, Freigabe von Zeitkorrekturen). Sonst unverändert. Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.128
 
 - **Suche und Neuigkeiten:** Seiten „Urlaub“ und „Stundenkonto“ des Moduls Personal (Personal 0.1.0-beta.4) in der Suche der Seitenleiste; Eintrag unter „Neu in Praxisherz“.

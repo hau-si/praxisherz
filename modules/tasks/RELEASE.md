@@ -1,5 +1,12 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.21
+
+- **Arbeitsplatz laut Dienstplan:** Ist das Modul Personal (ab 0.1.0-beta.5) installiert und im veröffentlichten Dienstplan ein Arbeitsplatz eingetragen, gilt er auf „Meine Aufgaben“
+  als Arbeitsplatz des Tages („laut Dienstplan“). Selbst wählen geht weiter und hat Vorrang; der Wochenplan in Aufgaben gilt nur noch ohne Eintrag im Dienstplan.
+- Die Arbeitsplätze meldet das Modul dafür über einen neuen Austauschordner an Personal (nur Nummer und Name).
+- **Nicht geprüft:** auf der VM und mit echter Basis (Austauschordner nur in Tests und in der Vorschau).
+
 ## 0.1.0-beta.20
 
 - **Erklärungen hinter dem „?“:** Lange graue Erklärtexte unter Überschriften der Einstellungen erscheinen jetzt erst nach einem Klick auf das runde „?“ neben der Überschrift.

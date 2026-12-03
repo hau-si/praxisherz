@@ -15,7 +15,9 @@ use InvalidArgumentException;
 final class Zeiten {
     /** Nur für Tests: fester Augenblick. */
     public static ?int $jetzt = null;
-    public const VORGABEN = ['zeit_an' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0', 'zeit_selbst' => '1'];
+    public const VORGABEN = ['zeit_an' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0', 'zeit_selbst' => '1', 'zeit_frei' => 'nie'];
+    /** Bis wann eine eigene Korrektur ohne Freigabe gilt; alles Ältere (bis zum vorigen Monat) wird ein Antrag. */
+    public const FREI = ['nie' => 'nie – jede Korrektur braucht die Freigabe', 'tag' => 'am selben Tag', 'woche' => 'in der laufenden Woche (ab Montag)', 'monat' => 'im laufenden Monat', 'immer' => 'immer (laufender und voriger Monat) – ohne Freigabe'];
     public const QUELLEN = ['klick' => 'Klick', 'anmeldung' => 'Nachfrage bei der Anmeldung', 'abmeldung' => 'Nachfrage bei der Abmeldung', 'chip' => 'Chip', 'nachtrag' => 'nachgetragen'];
     /** Ein Eintrag ohne „Gehen“ gilt so lange als laufend; danach heißt er „Abmeldung fehlt“. */
     public const OFFEN_MAX = 16 * 3600;
@@ -42,6 +44,7 @@ final class Zeiten {
 
     public static function einstellungenSpeichern(array $d): void {
         foreach (['zeit_an', 'zeit_fragen_an', 'zeit_fragen_ab', 'zeit_selbst'] as $k) Speicher::einstellen($k, ($d[$k] ?? '') === '1' ? '1' : '0');
+        Speicher::einstellen('zeit_frei', is_string($d['zeit_frei'] ?? null) && isset(self::FREI[$d['zeit_frei']]) ? $d['zeit_frei'] : self::VORGABEN['zeit_frei']);
         foreach (['zeit_um_kommt' => 'Umkleidezeit beim Kommen', 'zeit_um_geht' => 'Umkleidezeit beim Gehen'] as $k => $was) {
             Speicher::einstellen($k, (string)(int)Personal::zahl($d[$k] ?? '0', $was, 0, self::UMKLEIDE_MAX));
         }
@@ -336,6 +339,13 @@ final class Zeiten {
         return self::einstellung('zeit_selbst') === '1' && $tag >= date('Y-m-01', (int)strtotime(substr(self::heute(), 0, 7) . '-15 -1 month')) && $tag <= self::heute();
     }
 
+    /** Gilt eine eigene Korrektur für diesen Tag sofort (Einstellung „ohne Freigabe“)? Sonst wird sie ein Antrag. */
+    public static function ohneAntrag(string $tag): bool {
+        if (!self::selbstErlaubt($tag)) return false;
+        $heute = self::heute();
+        return match (self::einstellung('zeit_frei')) { 'tag' => $tag === $heute, 'woche' => $tag >= self::montag($heute), 'monat' => substr($tag, 0, 7) === substr($heute, 0, 7), 'immer' => true, default => false };
+    }
+
     /** Prüft Kommen, Gehen und Pausen eines Tages; liefert [kommt, geht, pausen[[von,bis]]]. */
     private static function pruefen(array $d, string $tag, bool $offenErlaubt): array {
         $kommt = self::uhrzeit($d['kommt'] ?? '', $tag, 'Kommen');
@@ -439,6 +449,112 @@ final class Zeiten {
         self::protokoll($id, $e['mitarbeiter'], $e['tag'], $wer, 'loeschen', $grund, self::fassung($e), '');
         $p->commit();
         return $e['mitarbeiter'];
+    }
+
+    // ---- Korrektur beantragen und freigeben -----------------------------------------------------------------------------------
+    // Wer das Recht „zeiten“ nicht hat, ändert die eigene Zeit nicht selbst: Die Korrektur wird ein Antrag und gilt erst mit der Freigabe.
+
+    public const GRUND_ANTRAG = 140;   // damit „freigegeben von …“ noch ins Protokoll passt
+
+    /**
+     * Korrektur der eigenen Zeit beantragen. $art: aendern | nachtragen | loeschen. Geprüft wird wie beim Speichern; geändert wird nichts.
+     * @return int Nummer des Antrags
+     */
+    public static function beantragen(string $art, int $id, array $d, array $wer, int $eigene): int {
+        $verboten = 'Für diesen Tag können Sie keine Korrektur beantragen. Bitte an die Praxisleitung wenden.';
+        $m = $eigene > 0 ? Personal::mitarbeiter($eigene) : null;
+        if (!$m) throw new InvalidArgumentException('Mit Ihrem Konto ist keine Personalakte verknüpft.');
+        $grund = self::grund($d['grund'] ?? '');
+        if (mb_strlen($grund) > self::GRUND_ANTRAG) throw new InvalidArgumentException('Grund: höchstens ' . self::GRUND_ANTRAG . ' Zeichen.');
+        $daten = [];
+        $vorher = $nachher = '';
+        if ($art === 'nachtragen') {
+            $tag = Personal::datum($d['tag'] ?? '', 'Tag', false);
+            if ($tag > self::heute()) throw new InvalidArgumentException('Der Tag liegt in der Zukunft.');
+            if (!self::selbstErlaubt($tag)) throw new InvalidArgumentException($verboten);
+            [$kommt, $geht, $pausen] = self::pruefen($d, $tag, false);
+            self::frei($eigene, $kommt, $geht, 0);
+            $id = 0;
+        } else {
+            $e = self::eintrag($id);
+            if (!$e || $e['geloescht'] === 1) throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
+            if ($e['mitarbeiter'] !== $eigene || !self::selbstErlaubt($e['tag'])) throw new InvalidArgumentException($verboten);
+            $st = self::pdo()->prepare('SELECT COUNT(*) FROM zeit_antraege WHERE eintrag = ? AND status = \'offen\'');
+            $st->execute([$id]);
+            if ((int)$st->fetchColumn() > 0) throw new InvalidArgumentException('Für diesen Eintrag wartet schon eine Korrektur auf die Freigabe. Sie können sie zurückziehen und neu stellen.');
+            $tag = $e['tag'];
+            $vorher = self::fassung($e);
+            if ($art === 'aendern') {
+                [$kommt, $geht, $pausen] = self::pruefen($d, $tag, $e['geht'] === 0 && $e['kommt'] >= self::jetzt() - self::OFFEN_MAX);
+                self::frei($eigene, $kommt, $geht, $id);
+            } elseif ($art !== 'loeschen') throw new InvalidArgumentException('Unbekannte Aktion.');
+        }
+        if ($art !== 'loeschen') {
+            $daten = ['tag' => $tag, 'kommt' => trim((string)$d['kommt']), 'geht' => is_string($d['geht'] ?? null) ? trim($d['geht']) : '', 'pausen' => is_string($d['pausen'] ?? null) ? trim($d['pausen']) : ''];
+            $nachher = self::fassung(['kommt' => $kommt, 'geht' => $geht, 'pausen' => array_map(fn($p) => ['von' => $p[0], 'bis' => $p[1]], $pausen), 'pause_frei' => $art === 'aendern' ? $e['pause_frei'] : 0]);
+            if ($nachher === $vorher) throw new InvalidArgumentException('Die Zeiten sind unverändert.');
+        }
+        self::pdo()->prepare('INSERT INTO zeit_antraege (mitarbeiter, eintrag, art, tag, daten, vorher, nachher, grund, erstellt, login, name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$eigene, $id, $art, $tag, json_encode($daten, JSON_UNESCAPED_UNICODE), $vorher, $nachher, $grund, self::jetzt(), $wer['login'], $wer['name']]);
+        return (int)self::pdo()->lastInsertId();
+    }
+
+    public static function antrag(int $id): ?array {
+        $st = self::pdo()->prepare('SELECT a.*, trim(m.vorname || \' \' || m.nachname) AS ma_name FROM zeit_antraege a JOIN mitarbeiter m ON m.id = a.mitarbeiter WHERE a.id = ?');
+        $st->execute([$id]);
+        return $st->fetch() ?: null;
+    }
+
+    /** Alle Korrekturen, die auf die Freigabe warten (älteste zuerst). */
+    public static function antraegeOffen(): array {
+        return self::pdo()->query('SELECT a.*, trim(m.vorname || \' \' || m.nachname) AS ma_name FROM zeit_antraege a JOIN mitarbeiter m ON m.id = a.mitarbeiter WHERE a.status = \'offen\' ORDER BY a.erstellt, a.id')->fetchAll();
+    }
+
+    /** Wartende und abgelehnte Korrekturen einer Person für Tage im Zeitraum. */
+    public static function antraegeVon(int $ma, string $von, string $bis): array {
+        $st = self::pdo()->prepare('SELECT a.*, trim(m.vorname || \' \' || m.nachname) AS ma_name FROM zeit_antraege a JOIN mitarbeiter m ON m.id = a.mitarbeiter WHERE a.mitarbeiter = ? AND a.tag >= ? AND a.tag <= ? AND a.status IN (\'offen\', \'abgelehnt\') ORDER BY a.tag, a.id');
+        $st->execute([$ma, $von, $bis]);
+        return $st->fetchAll();
+    }
+
+    /** Die Person zieht ihre wartende Korrektur zurück. */
+    public static function antragZurueck(int $id, int $eigene): void {
+        $a = self::antrag($id);
+        if (!$a || (int)$a['mitarbeiter'] !== $eigene || $a['status'] !== 'offen') throw new InvalidArgumentException('Diese Korrektur wartet nicht mehr auf die Freigabe.');
+        self::pdo()->prepare('DELETE FROM zeit_antraege WHERE id = ?')->execute([$id]);
+    }
+
+    /**
+     * Freigeben (die Korrektur wird jetzt eingetragen, im Protokoll stehen Antragsteller, Grund und wer freigegeben hat) oder ablehnen.
+     * Nur mit dem Recht „zeiten“ aufrufen. Eigene Anträge gibt niemand selbst frei.
+     */
+    public static function antragEntscheiden(int $id, bool $ja, array $wer, mixed $bemerkung = ''): void {
+        $a = self::antrag($id);
+        if (!$a || $a['status'] !== 'offen') throw new InvalidArgumentException('Diese Korrektur wartet nicht mehr auf die Freigabe.');
+        if ((string)$a['login'] === (string)$wer['login']) throw new InvalidArgumentException('Die eigene Korrektur kann nur eine andere Person freigeben.');
+        $bemerkung = Personal::zeile($bemerkung, 'Bemerkung', 200, true);
+        if ($ja) {
+            $d = (array)json_decode((string)$a['daten'], true) + ['grund' => $a['grund'] . ' · freigegeben von ' . mb_substr((string)$wer['name'], 0, 40)];
+            $als = ['login' => (string)$a['login'], 'name' => (string)$a['name']];
+            if ($a['art'] === 'nachtragen') self::nachtragen((int)$a['mitarbeiter'], $d, $als, true);
+            else {
+                $e = self::eintrag((int)$a['eintrag']);
+                if (!$e || $e['geloescht'] === 1) throw new InvalidArgumentException('Den Eintrag gibt es nicht mehr. Bitte die Korrektur ablehnen.');
+                if (self::fassung($e) !== (string)$a['vorher']) throw new InvalidArgumentException('Der Eintrag wurde inzwischen geändert. Bitte die Korrektur ablehnen; sie kann neu gestellt werden.');
+                if ($a['art'] === 'loeschen') self::loeschen((int)$a['eintrag'], $d['grund'], $als, true);
+                else self::aendern((int)$a['eintrag'], $d + ['pause_frei' => $e['pause_frei'] === 1 ? '1' : ''], $als, true);
+            }
+        }
+        self::pdo()->prepare('UPDATE zeit_antraege SET status = ?, entschieden = ?, von_name = ?, bemerkung = ?, gesehen = ? WHERE id = ?')->execute([$ja ? 'genehmigt' : 'abgelehnt', self::jetzt(), (string)$wer['name'], $bemerkung, $ja ? 1 : 0, $id]);
+    }
+
+    /** Abgelehnte Korrekturen, die die Person noch nicht gesehen hat; mit $gesehen = true abhaken. */
+    public static function antraegeAbgelehnt(int $ma, bool $gesehen = false): array {
+        $st = self::pdo()->prepare('SELECT * FROM zeit_antraege WHERE mitarbeiter = ? AND status = \'abgelehnt\' AND gesehen = 0 ORDER BY tag');
+        $st->execute([$ma]);
+        $alle = $st->fetchAll();
+        if ($gesehen && $alle) self::pdo()->prepare('UPDATE zeit_antraege SET gesehen = 1 WHERE mitarbeiter = ? AND status = \'abgelehnt\'')->execute([$ma]);
+        return $alle;
     }
 
     /** Änderungsprotokoll einer Person im Zeitraum, neueste zuerst. */
