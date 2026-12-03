@@ -1,5 +1,9 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.8
+
+- Beschreibung des Moduls (`README.md`): Bilder von Zeiterfassung, Urlaub und Dienstplan eingebunden; Bilder neu erzeugt. Keine Änderung am Programm.
+
 ## 0.1.0-beta.7
 
 - **Warnung beim Bestätigen eines Tauschs:** Unter Dienstplan → Tausch sieht die Praxisleitung bei einem zugesagten Tausch, wenn die übernehmende Person damit die Ruhezeit oder die

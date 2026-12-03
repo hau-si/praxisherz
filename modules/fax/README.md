@@ -2,7 +2,7 @@
 
 Papierloses Fax: am PC auf einen Faxdrucker drucken oder Dateien hineinziehen, Empfänger wählen, senden – und empfangene Faxe im Browser lesen.
 
-Version 0.1.0-beta.25 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
+Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
 
 ![fax-senden](../../docs/screenshots/fax-senden.png)
 
@@ -15,6 +15,9 @@ Version 0.1.0-beta.25 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
 - **Sendeprotokoll und Fehlerberichte**, erneut senden.
 - **Faxeingang:** Absender aus dem Telefonbuch, Texterkennung (die Suche findet Wörter im Faxtext; quer oder kopfüber empfangene Seiten werden dabei richtig herum gedreht; der Text liegt unsichtbar in der PDF und lässt sich markieren), E-Mail bei neuem Fax, Ablage im Netzwerkordner (erst wenn Drehen und Texterkennung fertig sind).
 - **Telefonbuch** mit Favoriten.
+- **Papierkorb:** Im Eingang gelöschte Faxe bleiben 7 Tage im Papierkorb und lassen sich wiederherstellen.
+- **Hinweise:** Neue Faxe erscheinen als Zähler in der Seitenleiste und auf der Startseite von Praxisherz, auf Wunsch mit Ton. Scheitert die E-Mail zum Faxeingang, meldet das Modul auch das.
+- **Einstellungen** im einheitlichen Aufbau: links die Bereiche, rechts immer nur ein Bereich.
 
 ## Was man braucht
 

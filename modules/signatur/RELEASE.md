@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.68
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht (Vorgangsliste, QR-Code vom Pad nehmen, Einstellungen); Bilder neu erzeugt. Keine Änderung am Programm.
+
 ## 0.1.0-beta.67
 
 - **Erklärungen hinter dem „?“:** Lange graue Erklärtexte unter Überschriften der Einstellungen erscheinen jetzt erst nach einem Klick auf das runde „?“ neben der Überschrift.
