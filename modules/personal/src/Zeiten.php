@@ -15,7 +15,7 @@ use InvalidArgumentException;
 final class Zeiten {
     /** Nur für Tests: fester Augenblick. */
     public static ?int $jetzt = null;
-    public const VORGABEN = ['zeit_an' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0', 'zeit_selbst' => '1', 'zeit_frei' => 'nie'];
+    public const VORGABEN = ['zeit_an' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0', 'zeit_selbst' => '1', 'zeit_frei' => 'woche'];
     /** Bis wann eine eigene Korrektur ohne Freigabe gilt; alles Ältere (bis zum vorigen Monat) wird ein Antrag. */
     public const FREI = ['nie' => 'nie – jede Korrektur braucht die Freigabe', 'tag' => 'am selben Tag', 'woche' => 'in der laufenden Woche (ab Montag)', 'monat' => 'im laufenden Monat', 'immer' => 'immer (laufender und voriger Monat) – ohne Freigabe'];
     public const QUELLEN = ['klick' => 'Klick', 'anmeldung' => 'Nachfrage bei der Anmeldung', 'abmeldung' => 'Nachfrage bei der Abmeldung', 'chip' => 'Chip', 'nachtrag' => 'nachgetragen'];

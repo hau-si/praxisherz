@@ -149,6 +149,10 @@ $wochenplan = [
 foreach ([0, 1] as $woche) foreach ($wochenplan as [$wen, $zeilen]) foreach ($zeilen as [$tag, $von, $bis, $platz]) {
     try { $dn::speichern(0, $mm($wen), ['datum' => $mo($woche, $tag), 'von' => $von, 'bis' => $bis, 'platz' => (string)$platz, 'pause' => $von === '7:30' && $bis === '13:00' ? '15' : '']); } catch (InvalidArgumentException) { /* Urlaub, Berufsschule: kein Dienst */ }
 }
+// Folgewoche (Entwurf): ein später Dienst vor einem frühen, damit die Prüfung der Ruhezeit etwas zeigt
+foreach ([[0, '16:00', '22:00']] as [$tag, $von, $bis]) {
+    try { $dn::speichern(0, $mm($emil), ['datum' => $mo(1, $tag), 'von' => $von, 'bis' => $bis, 'platz' => '4']); } catch (InvalidArgumentException) { /* Feiertag, abwesend */ }
+}
 $dn::veroeffentlichen($mo(0), $wer);
 $dn::vorlageSpeichern($mo(0), 0, 'Normal');
 // Zweite Musterwoche „Unterbesetzt“ (eine Person weniger): in einer fernen Woche zusammenstellen, merken, wieder leeren

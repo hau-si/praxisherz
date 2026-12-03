@@ -246,6 +246,8 @@ $o = aufruf($dir, '/personal/?monat=2026-12', 'anna', 'eigenes');
 check(str_contains($o, '07:58 – 17:45') && str_contains($o, 'Pause ergänzt: 25 Min.') && str_contains($o, '<strong>9:02</strong>') && str_contains($o, 'über 8 Stunden') && str_contains($o, 'Summe Dezember 2026'), 'Monatsliste: Pflichtpause ergänzt und markiert');
 check(str_contains($o, '?monat=2026-12&z=1') || str_contains($o, 'z=1&amp;monat=2026-12') || str_contains($o, 'z=1'), 'Stift zum Ändern');
 // Korrektur: eigene mit Grund; fremde nur mit Recht
+// (Vorgabe wäre „laufende Woche ohne Freigabe“; hier zuerst die strenge Regel „nie“)
+db($dir)->exec("INSERT INTO einstellungen (name, wert) VALUES ('zeit_frei', 'nie') ON CONFLICT(name) DO UPDATE SET wert = excluded.wert");
 $o = aufruf($dir, '/personal/?monat=2026-12&z=1', 'anna', 'eigenes');
 check(str_contains($o, 'id="zeit-form"') && str_contains($o, 'name="grund"') && str_contains($o, 'value="07:58"') && str_contains($o, 'value="12:00-12:20"') && !str_contains($o, 'name="pause_frei"') && str_contains($o, 'Nachfrage bei der Anmeldung'), 'Formular zum Ändern mit Urfassung');
 $aendern = ['aktion' => 'zeit-aendern', 'id' => '1', 'ma' => '1', 'kommt' => '07:58', 'geht' => '17:45', 'pausen' => '12:00-12:45'];
@@ -505,6 +507,17 @@ check(str_contains(aufruf($dir, '/personal/team?id=1&reiter=vertrag&v=neu', 'eri
 $o = aufruf($dir, $dp, 'ben', 'dienstplan');
 check(str_contains($o, '#CODE=200') && str_contains($o, 'value="dienst-entwurf"') && str_contains(aufruf($dir, '/personal/team', 'ben', 'dienstplan'), '#CODE=403') && str_contains(aufruf($dir, '/personal/einstellungen', 'ben', 'dienstplan'), 'id="dienstplan"'), 'Recht „dienstplan“ allein');
 check(ort(aufruf($dir, $dp, 'ben', 'dienstplan', 'mitarbeiter', $post(['aktion' => 'dienst-entwurf', 'woche' => '2026-12-07']))) === $dp . '&ok=dienst-entwurf' && json_decode((string)file_get_contents("$dir/austausch/dienstplan.json"), true)['tage'] === [], 'zurück in den Entwurf');
+// Ruhezeit und Höchstarbeitszeit: Warnung im Plan, in der Tageskarte und Rückfrage vor dem Veröffentlichen
+$dw = '/personal/dienstplan?woche=2026-12-21';
+check(!str_contains(aufruf($dir, $dw, 'erika', '', 'admin'), 'Arbeitszeit prüfen'), 'ohne Dienste keine Warnung');
+aufruf($dir, $dw, 'erika', '', 'admin', $post(['aktion' => 'dienst-speichern', 'ma' => '2', 'id' => '0', 'datum' => '2026-12-21', 'von' => '11', 'bis' => '22', 'pause' => '30']));
+aufruf($dir, $dw, 'erika', '', 'admin', $post(['aktion' => 'dienst-speichern', 'ma' => '2', 'id' => '0', 'datum' => '2026-12-22', 'von' => '7', 'bis' => '12']));
+$o = aufruf($dir, $dw, 'erika', '', 'admin');
+check(str_contains($o, 'Arbeitszeit prüfen (2)') && str_contains($o, 'class="pe-dp-warn"') && str_contains($o, 'Ruhezeit 9:00') && str_contains($o, '10:30 Std. Arbeitszeit geplant (höchstens 10)') && str_contains($o, '2 Hinweise zu Ruhezeit oder Höchstarbeitszeit sind offen. Trotzdem veröffentlichen?'), 'Warnungen im Wochenplan');
+$o = aufruf($dir, $dw . '&ma=2&tag=2026-12-22', 'erika', '', 'admin');
+check(str_contains($o, '<p class="pe-dp-warn">Ruhezeit nach dem Dienst am Vortag nur 9:00 Std. (mindestens 11)</p>') && !str_contains($o, '<p class="pe-dp-warn">10:30'), 'Warnung in der Tageskarte nur für diesen Tag');
+check(ort(aufruf($dir, $dw, 'erika', '', 'admin', $post(['aktion' => 'dienst-veroeffentlichen', 'woche' => '2026-12-21']))) === $dw . '&ok=dienst-offen', 'Veröffentlichen bleibt möglich');
+check(!str_contains(aufruf($dir, $dw, 'anna', 'eigenes'), 'Arbeitszeit prüfen'), 'Warnungen nur für die Praxisleitung');
 unset($GLOBALS['jetzt']);
 
 // Akte löschen: nur mit Haken

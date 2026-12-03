@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.131
+
+- **Neuigkeiten und Vorschau:** Eintrag unter „Neu in Praxisherz“ zum Dienstplan (Ruhezeit und Höchstarbeitszeit, Personal 0.1.0-beta.6); die Beispieldaten der Modul-Vorschau
+  zeigen eine solche Warnung. Sonst unverändert. Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.130
 
 - **Suche und Neuigkeiten:** Seiten „Dienstplan“ und „Diensttausch“ des Moduls Personal (Personal 0.1.0-beta.5) in der Suche der Seitenleiste; Einträge unter „Neu in Praxisherz“
