@@ -1,9 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.146
+
+- „Neu in Praxisherz“ und `docs/MODUL-SCHNITTSTELLE.md` kennen den Kommentar zu Scores (Fragebogen 0.1.0-beta.20, Platzhalter `{{kommentar}}`).
+  Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.145
 
-- „Neu in Praxisherz“ und `docs/MODUL-SCHNITTSTELLE.md` kennen den Kommentar zu Scores (Fragebogen 0.1.0-beta.19, Platzhalter `{{kommentar}}`).
-  Sonst keine Änderung an der Basis.
+- Nur Versionsstand: Fragebogen 0.1.0-beta.19 (Schalter der Scores farbig, „+ Tablet“ beim Ausgeben). Keine Änderung an der Basis.
 
 ## 0.22.0-beta.144
 

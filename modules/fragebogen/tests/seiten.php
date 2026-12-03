@@ -208,6 +208,10 @@ check(str_contains(ort($o), 'ok=kontakt-spaeter') && str_contains(aufruf($dir, '
 db($dir)->exec("INSERT INTO einstellungen (name, wert) VALUES ('bk_url', 'http://127.0.0.1:9') ON CONFLICT(name) DO UPDATE SET wert = excluded.wert");
 db($dir)->prepare("INSERT INTO einstellungen (name, wert) VALUES ('bk_schluessel', ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert")->execute([$fk->verschluesseln(str_repeat('a', 64), 'briefkasten')]);
 check(str_contains(ort(aufruf($dir, '/fragebogen/einstellungen', 'einladen', 'mitarbeiter', $post(['aktion' => 'tablet-neu', 'name' => 'Wartezimmer']))), '') && (int)db($dir)->query('SELECT COUNT(*) FROM tablets')->fetchColumn() === 0, 'Tablet anlegen nur Admin');
+// Noch kein Tablet: Admins sehen ein Plus zur passenden Stelle der Einstellungen, andere nichts.
+$o = aufruf($dir, '/fragebogen/', '', 'admin');
+check(str_contains($o, 'fb-tablet-plus') && str_contains($o, 'href="/fragebogen/einstellungen#tablets"'), 'ohne Tablet: Plus führt Admins zu den Einstellungen');
+check(!str_contains(aufruf($dir, '/fragebogen/', 'einladen'), 'fb-tablet-plus'), 'ohne Tablet: kein Plus ohne Adminrecht');
 $o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'tablet-neu', 'name' => '']));
 check(str_contains(urldecode(ort($o)), 'Namen für das Tablet'), 'Tablet braucht einen Namen');
 $o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'tablet-neu', 'name' => 'Wartezimmer']));
@@ -347,6 +351,7 @@ $z = db($dir)->query('SELECT titel, aktiv FROM scores ORDER BY id DESC')->fetch(
 check((int)$z['aktiv'] === 0 && $z['titel'] === 'Beispiel-Score <i> (2)', 'importiert: ausgeschaltet, Name mit Zusatz');
 $o = aufruf($dir, '/fragebogen/vorlagen?art=scores', 'vorlagen');
 check(str_contains($o, 'bitte prüfen'), 'Liste zeigt „bitte prüfen“');
+check(str_contains($o, '<button class="primary fb-schalter">Einschalten</button>') && str_contains($o, '<button class="danger fb-schalter">Ausschalten</button>'), 'Einschalten grün, Ausschalten rot');
 $neuId = (int)db($dir)->query('SELECT MAX(id) FROM scores')->fetchColumn();
 check(str_contains(ort(aufruf($dir, '/fragebogen/vorlagen?art=scores', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'score-aktiv', 'id' => (string)$neuId, 'an' => '1']))), 'ok=score-an'), 'einschalten');
 aufruf($dir, '/fragebogen/vorlagen?art=scores', 'scores', 'mitarbeiter', $post(['aktion' => 'score-loeschen', 'id' => (string)$neuId]));

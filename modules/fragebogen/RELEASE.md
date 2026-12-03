@@ -1,10 +1,17 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
-## 0.1.0-beta.19
+## 0.1.0-beta.20
 
 - Scores: Feld „Kommentar“ unter den Fragen (freiwillig, höchstens 500 Zeichen). Der Kommentar steht im Akteneintrag, beim Kopieren und im Verlauf der Mappe
   (verschlüsselt gespeichert); im Ausgabetext am Platzhalter `{{kommentar}}`, sonst als eigene Zeile „Kommentar: …“ am Ende. Vorhandene und importierte
   Scores brauchen keine Änderung. Nur mit Tests und im Testbrowser geprüft, nicht auf der VM und nicht mit echtem T2med.
+
+## 0.1.0-beta.19
+
+- Scores (Vorlagen → Scores): „Einschalten“ ist jetzt grün, „Ausschalten“ rot (Wunsch des Nutzers; beide Knöpfe sahen fast gleich aus).
+- Ausgeben ohne eingerichtetes Tablet: Admins sehen neben „Am Pad zeigen“ einen kleinen Knopf „+ Tablet“, der zur Karte „Tablets“ der Einstellungen führt
+  (Wunsch des Nutzers; der Knopf „Ans Tablet“ erscheint wie bisher erst, wenn ein Tablet angelegt ist). Ohne Adminrecht bleibt die Stelle leer.
+- Nur mit Tests und in der lokalen Vorschau geprüft, nicht auf der VM.
 
 ## 0.1.0-beta.18
 
