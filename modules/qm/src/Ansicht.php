@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace KienzleQm;
 
 /**
- * HTML des QM-Moduls im Rahmen von Praxisherz (Karten, Knöpfe, Tags aus core.css). Startseite = „Meine Lesemappe“, Handbuch = Ordner, Liste, Vorschau,
+ * HTML des QM-Moduls im Rahmen von Praxisherz (Karten, Knöpfe, Tags aus core.css). Startseite = „Meine Lesemappe“, Handbuch = ein Baum mit Ordnern und Dokumenten, Vorschau,
  * Dokumentseite = Inhalt bzw. Editor mit Freigabeweg, Lesestand und Versionen.
  */
 final class Ansicht {
@@ -141,57 +141,127 @@ final class Ansicht {
     public static function handbuch(array $f, string $meldung, array $personen): string {
         $mitEntwuerfen = self::$r['schreiben'] || self::$r['vidieren'];
         $liste = Dokumente::liste($f, $mitEntwuerfen);
-        $baum = Dokumente::ordnerBaum();
+        $alleOrdner = Dokumente::ordnerListe();
         $ordnerId = (int)($f['ordner'] ?? 0);
         $filter = ['ordner' => $ordnerId ?: '', 'tag' => (string)($f['tag'] ?? ''), 'zustand' => (string)($f['zustand'] ?? ''), 'q' => (string)($f['q'] ?? ''), 'text' => !empty($f['text']) ? '1' : ''];
-        $titel = 'Handbuch';
-        foreach ($baum as $b) if ($b['id'] === $ordnerId) $titel = $b['name'];
-        $o = '<div class="qm">' . self::seitenkopf('handbuch', 'QM', $titel) . $meldung . '<div class="qm-drei">';
+        $gefiltert = $filter['tag'] !== '' || $filter['zustand'] !== '' || $filter['q'] !== '';
+        $gewaehlt = (int)($f['d'] ?? 0);
+        $darf = self::$r['schreiben'];
+        $o = '<div class="qm">' . self::seitenkopf('handbuch', 'QM', 'Handbuch') . $meldung . '<div class="qm-baumseite' . ($gewaehlt > 0 ? ' mit-dok' : '') . '">';
 
-        // Ordner und Tags
-        $o .= '<aside class="card qm-baum"><h2>Ordner</h2><nav aria-label="Ordner"><a class="qm-ordner' . ($ordnerId === 0 ? ' aktiv' : '') . '" href="' . qm_h(self::u('/handbuch', array_merge($filter, ['ordner' => '']))) . '">Alle Dokumente</a>';
-        foreach ($baum as $b) $o .= '<a class="qm-ordner tiefe-' . min(4, $b['tiefe']) . ($b['id'] === $ordnerId ? ' aktiv' : '') . '" href="' . qm_h(self::u('/handbuch', array_merge($filter, ['ordner' => $b['id']]))) . '">' . qm_h($b['name']) . '</a>';
-        $o .= '</nav>';
-        if (self::$r['schreiben']) $o .= self::ordnerVerwalten($baum, $ordnerId);
-        $tags = Dokumente::alleTags();
-        if ($tags) {
-            $o .= '<h2 class="qm-abstand">Tags</h2><div class="qm-chips">';
-            foreach ($tags as $t => $n) $o .= '<a class="qm-chip' . (mb_strtolower($t) === mb_strtolower($filter['tag']) ? ' an' : '') . '" href="' . qm_h(self::u('/handbuch', array_merge($filter, ['tag' => mb_strtolower($t) === mb_strtolower($filter['tag']) ? '' : $t]))) . '">' . qm_h($t) . ' <small>' . $n . '</small></a>';
-            $o .= '</div>';
-        }
-        $o .= '</aside>';
-
-        // Suche und Liste
-        $o .= '<section class="qm-mitte"><form class="card qm-filter" method="get" action="' . qm_h(self::u('/handbuch')) . '" role="search">';
+        // Suche und Filter
+        $o .= '<section class="card qm-baum"><form class="qm-filter" method="get" action="' . qm_h(self::u('/handbuch')) . '" role="search">';
         foreach (['ordner', 'tag', 'zustand'] as $k) if ($filter[$k] !== '') $o .= '<input type="hidden" name="' . $k . '" value="' . qm_h((string)$filter[$k]) . '">';
         $o .= '<div class="qm-suchzeile"><label class="qm-unsichtbar" for="qm-suche">Suche</label><input id="qm-suche" name="q" type="search" value="' . qm_h($filter['q']) . '" placeholder="Namensschnipsel, z. B. „desinf“" autocomplete="off" data-live="#qm-liste">'
             . '<button class="secondary">Suchen</button></div><label class="check"><input type="checkbox" name="text" value="1"' . ($filter['text'] ? ' checked' : '') . '> auch im Text der Dokumente suchen</label><div class="qm-chips">';
         $zustaende = ['' => 'Alle'] + ($mitEntwuerfen ? ['entwurf' => 'Entwurf', 'pruefung' => 'Zur Prüfung'] : []) + ['freigegeben' => 'Freigegeben', 'faellig' => 'Prüfung fällig', 'archiv' => 'Archiv'];
         foreach ($zustaende as $k => $t) $o .= '<a class="qm-chip' . ($filter['zustand'] === $k ? ' an' : '') . '" href="' . qm_h(self::u('/handbuch', array_merge($filter, ['zustand' => $k]))) . '">' . qm_h($t) . '</a>';
-        $o .= '</div></form><div class="card"><table class="qm-liste" id="qm-liste"><thead><tr><th>Dokument</th><th>Stand</th><th>Status</th>' . (self::$r['vorlegen'] ? '<th>Gelesen</th>' : '') . '</tr></thead><tbody>';
-        $gewaehlt = (int)($f['d'] ?? 0);
-        foreach ($liste as $d) {
-            $nr = $d['gueltig'] !== null ? (int)$d['g_nummer'] : (int)$d['e_nummer'];
-            $datum = $d['gueltig'] !== null ? self::d((int)$d['vidiert_am']) : self::d((int)$d['geaendert']);
-            $o .= '<tr data-suche="' . qm_h(mb_strtolower($d['titel'] . ' ' . str_replace(',', ' ', $d['tags']))) . '"' . ((int)$d['id'] === $gewaehlt ? ' class="gewaehlt"' : '') . '><td><a href="'
-                . qm_h(self::u('/handbuch', array_merge($filter, ['d' => $d['id']]))) . '" class="qm-titel">' . self::markieren($d['titel'], $filter['q']) . '</a> ' . self::tagsZeigen($d)
-                . ($d['treffer'] !== '' ? '<br><small class="muted">' . self::markieren($d['treffer'], $filter['q']) . '</small>' : '') . '</td><td>Version ' . $nr . '<br><small class="muted">' . $datum . '</small></td><td>'
-                . self::zustandTag($d) . '</td>' . (self::$r['vorlegen'] ? '<td>' . ((int)$d['vorgelegt'] > 0 ? (int)$d['gelesen'] . ' / ' . (int)$d['vorgelegt'] : '–') . '</td>' : '') . '</tr>';
+        $o .= '</div>';
+        $tags = Dokumente::alleTags();
+        if ($tags) {
+            $o .= '<details class="fold qm-tagwahl"' . ($filter['tag'] !== '' ? ' open' : '') . '><summary>Tags' . ($filter['tag'] !== '' ? ': ' . qm_h($filter['tag']) : '') . '</summary><div class="qm-chips">';
+            foreach ($tags as $t => $n) $o .= '<a class="qm-chip' . (mb_strtolower($t) === mb_strtolower($filter['tag']) ? ' an' : '') . '" href="' . qm_h(self::u('/handbuch', array_merge($filter, ['tag' => mb_strtolower($t) === mb_strtolower($filter['tag']) ? '' : $t]))) . '">' . qm_h($t) . ' <small>' . $n . '</small></a>';
+            $o .= '</div></details>';
         }
-        $o .= '</tbody></table>';
+        $o .= '</form>';
+
+        // Ein Baum: Ordner und darin ihre Dokumente
+        $kinder = [];
+        $eltern = [];
+        foreach ($alleOrdner as $ord) { $kinder[$ord['eltern'] ?? 0][] = $ord; $eltern[$ord['id']] = $ord['eltern'] ?? 0; }
+        $doks = [];
+        foreach ($liste as $d) $doks[(int)$d['ordner']][] = $d;
+        $zahl = [];
+        $zaehle = function (int $id) use (&$zaehle, &$zahl, $kinder, $doks): int {
+            $n = count($doks[$id] ?? []);
+            foreach ($kinder[$id] ?? [] as $k) $n += $zaehle($k['id']);
+            return $zahl[$id] = $n;
+        };
+        $zaehle(0);
+        // Aufgeklappt: oberste Ebene, der Weg zum gewählten Dokument bzw. zum gerade angelegten Ordner; bei Suche und Filter alles.
+        $auf = [];
+        $wegZu = function (int $id) use (&$auf, $eltern): void { for ($i = 0; $i < 20 && $id > 0; $i++) { $auf[$id] = true; $id = (int)($eltern[$id] ?? 0); } };
+        foreach ($liste as $d) if ((int)$d['id'] === $gewaehlt) $wegZu((int)$d['ordner']);
+        $wegZu((int)($f['auf'] ?? 0));
+        $wegZu($ordnerId);
+        $zeile = function (array $d) use ($filter, $gewaehlt, $darf): string {
+            $nr = $d['gueltig'] !== null ? (int)$d['g_nummer'] : (int)$d['e_nummer'];
+            $stand = $d['zustand'] === 'freigegeben' && !($d['entwurf_status'] ?? null) ? '<small class="muted" title="Freigegeben' . ((string)($d['vidiert_kuerzel'] ?? '') !== '' ? ' · ' . qm_h($d['vidiert_kuerzel']) : '') . ', ' . self::d((int)$d['vidiert_am']) . '">V' . $nr . '</small>' : self::zustandTag($d);
+            if (self::$r['vorlegen'] && (int)$d['vorgelegt'] > 0) $stand .= ' <small class="muted">· ' . (int)$d['gelesen'] . '/' . (int)$d['vorgelegt'] . ' gelesen</small>';
+            return '<li class="qm-d' . ((int)$d['id'] === $gewaehlt ? ' gewaehlt' : '') . '" data-dok="' . (int)$d['id'] . '" data-suche="' . qm_h(mb_strtolower($d['titel'] . ' ' . str_replace(',', ' ', $d['tags']))) . '"' . ($darf ? ' draggable="true"' : '') . '>'
+                . ($darf ? '<span class="qm-griff" aria-hidden="true" title="Ziehen, um zu verschieben">' . self::sym('griff') . '</span>' : '')
+                . '<a href="' . qm_h(self::u('/handbuch', array_merge($filter, ['d' => $d['id']]))) . '" class="qm-titel">' . self::sym('dokument') . '<span>' . self::markieren($d['titel'], $filter['q']) . '</span></a><span class="qm-dstand">' . $stand . '</span>'
+                . ($d['treffer'] !== '' ? '<small class="muted qm-treffer">' . self::markieren($d['treffer'], $filter['q']) . '</small>' : '') . '</li>';
+        };
+        $zweig = function (int $id, int $tiefe) use (&$zweig, $zeile, $kinder, $doks, $zahl, $auf, $gefiltert, $darf): string {
+            $o = '';
+            if ($tiefe > 8) return $o;
+            foreach ($kinder[$id] ?? [] as $k) {
+                if ($gefiltert && ($zahl[$k['id']] ?? 0) === 0) continue;
+                $offen = $gefiltert || $tiefe === 0 || isset($auf[$k['id']]);
+                $o .= '<li class="qm-o" data-ordner="' . $k['id'] . '" id="o' . $k['id'] . '">' . ($darf ? self::ordnerMenue($k) : '')
+                    . '<details' . ($offen ? ' open' : '') . '><summary' . ($darf ? ' draggable="true"' : '') . '>' . self::sym('ordner') . '<span class="qm-oname">' . qm_h($k['name']) . '</span> <small class="muted">' . (int)($zahl[$k['id']] ?? 0) . '</small></summary><ul>'
+                    . $zweig($k['id'], $tiefe + 1) . '</ul></details></li>';
+            }
+            foreach ($doks[$id] ?? [] as $d) $o .= $zeile($d);
+            return $o;
+        };
+        $wurzel = $ordnerId > 0 ? Dokumente::ordner($ordnerId) : null;
+        $o .= '<div class="qm-b" data-ordner="0"' . ($darf ? ' data-ziehen="1"' : '') . ($gefiltert ? ' data-gefiltert="1"' : '') . ((int)($f['auf'] ?? 0) > 0 ? ' data-auf="' . (int)$f['auf'] . '"' : '') . '>';
+        if ($wurzel) {
+            $o .= '<p class="qm-nur">Nur Ordner „' . qm_h(Dokumente::ordnerPfadText($ordnerId)) . '“ <a class="button secondary" href="' . qm_h(self::u('/handbuch', array_merge($filter, ['ordner' => '']))) . '">Alle Ordner zeigen</a></p>';
+            $inhalt = $zweig($ordnerId, 1);
+        } else {
+            $o .= '<div class="qm-wurzel">' . self::sym('ordner') . '<strong>Handbuch</strong> <small class="muted">' . (int)$zahl[0] . '</small>' . ($darf ? self::plusMenue(0, 'Handbuch') : '') . '</div>';
+            $inhalt = $zweig(0, 0);
+        }
+        $o .= '<ul class="qm-liste" id="qm-liste">' . $inhalt . '</ul>';
         if (!$liste) $o .= '<p class="muted leerstand">Keine Dokumente gefunden.' . ($filter['q'] !== '' && !$filter['text'] ? ' Tipp: „auch im Text der Dokumente suchen“ einschalten.' : '') . '</p>';
-        $o .= '<p class="muted qm-leer" hidden>Keine Treffer in dieser Liste.</p>';
+        $o .= '<p class="muted qm-leer" hidden>Keine Treffer.</p></div>';
+        if ($darf) $o .= '<p class="muted qm-ziehhilfe">Dokumente und Ordner lassen sich in einen anderen Ordner ziehen. Ohne Maus: Dokument anklicken und „Verschieben nach …“ wählen, bei Ordnern über „…“.</p>';
         $gueltige = array_values(array_filter($liste, fn($d) => $d['gueltig'] !== null && $d['zustand'] !== 'archiv'));
         if (self::$r['vorlegen'] && $gueltige && ($filter['tag'] !== '' || $filter['ordner'] !== '' || $filter['q'] !== '')) {
             $o .= '<details class="fold"><summary><strong>Alle ' . count($gueltige) . ' gültigen Dokumente dieser Auswahl vorlegen</strong></summary><p class="muted">Praktisch für die Einarbeitung: z. B. alle Dokumente mit dem Tag „Einarbeitung“ an eine neue Mitarbeiterin.</p>'
                 . self::vorlegenFormular(array_map(fn($d) => (int)$d['id'], $gueltige), $personen, self::u('/handbuch', $filter)) . '</details>';
         }
-        $o .= '</div></section>';
+        $o .= '</section>';
 
         // Vorschau
         if ($gewaehlt > 0 && ($dok = Dokumente::dokument($gewaehlt))) $o .= self::vorschau($dok);
         else $o .= '<aside class="card qm-vorschau qm-hinweis"><p class="muted">Ein Dokument anklicken, um es hier zu sehen.</p></aside>';
-        return $o . '</div></div>';
+        $o .= '</div>';
+        if ($darf) {
+            // Ziel wählen ohne Ziehen (Handy, Tablet, Tastatur): Liste aller Ordner mit Suche; qm.js schickt die Wahl an /verschieben.
+            $o .= '<dialog id="qm-ziel" class="qm-dialog" aria-labelledby="qm-ziel-titel"><h2 id="qm-ziel-titel">Verschieben nach …</h2><p class="muted" id="qm-ziel-was"></p>'
+                . '<input type="search" id="qm-ziel-suche" placeholder="Ordner suchen" aria-label="Ordner suchen" autocomplete="off"><ul><li><button type="button" class="secondary" data-ziel="0" data-suche="">Ganz oben (ohne Ordner)</button></li>';
+            foreach (Dokumente::ordnerBaum() as $b) $o .= '<li><button type="button" class="secondary" data-ziel="' . $b['id'] . '" data-suche="' . qm_h(mb_strtolower($b['pfad'])) . '">' . qm_h($b['pfad']) . '</button></li>';
+            $o .= '</ul><p class="muted" id="qm-ziel-leer" hidden>Kein Ordner gefunden.</p><div class="actions"><button type="button" class="secondary" data-zu>Abbrechen</button></div></dialog>';
+        }
+        return $o . '</div>';
+    }
+
+    /** Aufklappmenü an einem Knopf der Ordnerzeile (geht auch ohne Skript; qm.js schließt es beim Klick daneben). */
+    private static function menue(string $klasse, string $symbol, string $titel, string $inhalt): string {
+        return '<details class="qm-menue ' . $klasse . '"><summary class="ib klein" title="' . qm_h($titel) . '" aria-label="' . qm_h($titel) . '">' . self::sym($symbol) . '</summary><div class="qm-menue-inhalt">' . $inhalt . '</div></details>';
+    }
+
+    /** Das kleine „+“ an jedem Ordner: neues Dokument, Unterordner oder Import genau hier. */
+    private static function plusMenue(int $id, string $name): string {
+        return self::menue('qm-plus', 'plus', 'Neu in „' . $name . '“', '<a href="' . qm_h(self::u('/neu', ['ordner' => $id])) . '">' . self::sym('dokument') . 'Neues Dokument</a>'
+            . '<details><summary>' . self::sym('ordner') . ($id > 0 ? 'Neuer Unterordner' : 'Neuer Ordner') . '</summary><form method="post" action="' . qm_h(self::u('/handbuch')) . '">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="ordner-anlegen"><input type="hidden" name="eltern" value="' . $id . '">'
+            . '<input name="name" maxlength="80" required placeholder="Name des Ordners" aria-label="Name des Ordners"><button class="secondary">Anlegen</button></form></details>'
+            . '<a href="' . qm_h(self::u('/import', ['ordner' => $id])) . '">' . self::sym('import') . 'Dateien importieren</a>');
+    }
+
+    /** Knöpfe rechts in der Ordnerzeile: „+“ und „…“ (umbenennen, verschieben, nur diesen Ordner zeigen, löschen). */
+    private static function ordnerMenue(array $ord): string {
+        $id = (int)$ord['id'];
+        return '<div class="qm-werk">' . self::plusMenue($id, $ord['name']) . self::menue('qm-mehr', 'mehr', 'Ordner „' . $ord['name'] . '“ ändern',
+            '<details><summary>' . self::sym('bearbeiten') . 'Umbenennen</summary><form method="post" action="' . qm_h(self::u('/handbuch')) . '">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="ordner-aendern"><input type="hidden" name="id" value="' . $id . '">'
+            . '<input name="name" maxlength="80" required value="' . qm_h($ord['name']) . '" aria-label="Name des Ordners"><button class="secondary">Speichern</button></form></details>'
+            . '<button type="button" class="link" data-ziel-wahl="ordner:' . $id . '" data-name="' . qm_h($ord['name']) . '" hidden>' . self::sym('ordner') . 'Verschieben nach …</button>'
+            . '<a href="' . qm_h(self::u('/handbuch', ['ordner' => $id])) . '">' . self::sym('filter') . 'Nur diesen Ordner zeigen</a>'
+            . self::knopf('ordner-loeschen', ['id' => $id], 'Ordner löschen', 'link qm-rot', 'Das geht nur, wenn der Ordner leer ist.', self::u('/handbuch'))) . '</div>';
     }
 
     private static function markieren(string $text, string $q): string {
@@ -207,27 +277,15 @@ final class Ansicht {
         return $o . '</select>';
     }
 
-    private static function ordnerVerwalten(array $baum, int $ordnerId): string {
-        $o = '<details class="fold qm-verwalten"><summary>Ordner verwalten</summary><form method="post">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="ordner-anlegen">'
-            . '<label>Neuer Ordner<input name="name" maxlength="80" required></label><label>in' . self::ordnerWahl($baum, 'eltern', $ordnerId ?: null, 'oberste Ebene') . '</label><button class="secondary">Anlegen</button></form>';
-        if ($ordnerId > 0 && ($ord = Dokumente::ordner($ordnerId))) {
-            $o .= '<form method="post">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="ordner-aendern"><input type="hidden" name="id" value="' . $ordnerId . '">'
-                . '<label>Gewählten Ordner umbenennen<input name="name" maxlength="80" required value="' . qm_h($ord['name']) . '"></label><label>liegt in'
-                . self::ordnerWahl(array_values(array_filter($baum, fn($b) => !in_array($b['id'], Dokumente::ordnerMitUnterordnern($ordnerId), true))), 'eltern', $ord['eltern'] === null ? null : (int)$ord['eltern'], 'oberste Ebene')
-                . '</label><button class="secondary">Speichern</button></form>'
-                . self::knopf('ordner-loeschen', ['id' => $ordnerId], 'Ordner löschen', 'danger', 'Diesen Ordner löschen? Das geht nur, wenn er leer ist.');
-        }
-        return $o . '</details>';
-    }
-
     private static function vorschau(array $dok): string {
         $darfEntwurf = self::$r['schreiben'] || self::$r['vidieren'];
         $vid = $dok['gueltig'] !== null ? (int)$dok['gueltig'] : ($darfEntwurf && $dok['entwurf'] !== null ? (int)$dok['entwurf'] : 0);
         $v = $vid ? Dokumente::version($vid) : null;
         $o = '<aside class="card qm-vorschau"><h2>' . qm_h($dok['titel']) . '</h2>';
-        if (!$v) return $o . '<p class="muted">Noch nicht freigegeben.</p></aside>';
+        $schieben = self::$r['schreiben'] ? '<button type="button" class="button secondary mit-icon" data-ziel-wahl="dok:' . (int)$dok['id'] . '" data-name="' . qm_h($dok['titel']) . '" hidden>' . self::sym('ordner') . 'Verschieben nach …</button>' : '';
+        if (!$v) return $o . '<p class="muted">Noch nicht freigegeben.</p><div class="actions">' . $schieben . '</div></aside>';
         $ordner = $dok['ordner'] !== null ? Dokumente::ordner((int)$dok['ordner']) : null;
-        $o .= '<p class="muted">Version ' . (int)$v['nummer'] . ($ordner ? ' · ' . qm_h($ordner['name']) : '') . '</p><div class="qm-text qm-klein">' . $v['inhalt'] . '</div>';
+        $o .= '<p class="muted">Version ' . (int)$v['nummer'] . ($ordner ? ' · ' . qm_h(Dokumente::ordnerPfadText((int)$ordner['id'])) : '') . ' ' . self::tagsZeigen($dok) . '</p><div class="qm-text qm-klein">' . $v['inhalt'] . '</div>';
         if ($v['status'] === 'freigegeben') {
             $o .= '<p><strong>Geprüft und freigegeben</strong><br>' . qm_h($v['vidiert_name']) . ' (' . qm_h($v['vidiert_kuerzel']) . '), ' . self::d((int)$v['vidiert_am'])
                 . ($dok['naechste_pruefung'] !== '' ? '<br><span class="muted">Nächste Prüfung: ' . self::d($dok['naechste_pruefung']) . '</span>' : '') . '</p>';
@@ -243,7 +301,7 @@ final class Ansicht {
             $o .= '<p>' . self::tag(Dokumente::STATUS[$v['status']] ?? $v['status'], 'warn') . '</p>';
         }
         return $o . '<div class="actions"><a class="button" href="' . qm_h(self::u('/dokument/' . $dok['id'])) . '">Öffnen</a>'
-            . ($v['status'] === 'freigegeben' ? '<a class="button secondary" href="' . qm_h(self::u('/druck/' . $dok['id'])) . '" target="_blank" rel="noopener">Drucken</a>' : '') . '</div></aside>';
+            . ($v['status'] === 'freigegeben' ? '<a class="button secondary" href="' . qm_h(self::u('/druck/' . $dok['id'])) . '" target="_blank" rel="noopener">Drucken</a>' : '') . $schieben . '</div></aside>';
     }
 
     // ---- Vorlegen ---------------------------------------------------------------------------------------------------
@@ -481,14 +539,14 @@ final class Ansicht {
         return $o . '</fieldset><p class="muted">Die Gerüste sind eigene, frei verwendbare Gliederungen mit Lücken in [eckigen Klammern]. Inhalte legt die Praxis fest; gültig wird ein Dokument erst durch das Vidieren.</p><button>Anlegen und bearbeiten</button></form></div>';
     }
 
-    public static function import(string $meldung): string {
+    public static function import(string $meldung, int $ordner = 0): string {
         $baum = Dokumente::ordnerBaum();
         $o = '<div class="qm">' . self::seitenkopf('import', 'QM', 'Dokumente übernehmen') . $meldung
             . '<div class="qm-zwei"><section class="card"><h2>Word-Dateien übernehmen (z. B. QEP)</h2>'
             . '<p>Die Musterdokumente aus QEP („Qualität und Entwicklung in Praxen“ der KBV) und andere Word-Dateien (.docx) werden als <strong>Entwürfe</strong> angelegt: anpassen, dann vidieren. '
             . 'Überschriften, Listen, Tabellen, Fettdruck, Links und Bilder werden übernommen; Kopf- und Fußzeilen nicht.</p>'
             . '<ol class="steps"><li>Musterdokumente herunterladen (bei QEP im Bereich „OnlinePlus“) und das ZIP entpacken.</li><li>Unten den entpackten <strong>Ordner</strong> wählen (die Unterordner werden zu QM-Ordnern) oder einzelne Dateien bzw. ein ZIP bis 7,5 MB.</li><li>„Übernehmen“ klicken.</li></ol>'
-            . '<form id="qm-import" class="qm-import"><div class="qm-felder"><label>Ablegen in' . self::ordnerWahl($baum, 'ordner', null, 'oberste Ebene') . '</label><label>Tags für alle <small>mit Komma getrennt</small><input name="tags" value="QEP" maxlength="200"></label></div>'
+            . '<form id="qm-import" class="qm-import"><div class="qm-felder"><label>Ablegen in' . self::ordnerWahl($baum, 'ordner', $ordner ?: null, 'oberste Ebene') . '</label><label>Tags für alle <small>mit Komma getrennt</small><input name="tags" value="QEP" maxlength="200"></label></div>'
             . '<label class="check"><input type="checkbox" name="struktur" value="1" checked> Ordnerstruktur übernehmen</label>'
             . '<label>Ganzen Ordner wählen<input type="file" name="ordnerwahl" webkitdirectory multiple></label><label>oder einzelne Dateien (.docx, .zip)<input type="file" name="dateien" multiple accept=".docx,.zip,application/zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>'
             . '<button id="qm-import-los">Übernehmen</button> <span class="muted" id="qm-import-stand" role="status"></span></form><ul class="qm-ergebnis" id="qm-import-ergebnis"></ul></section>'

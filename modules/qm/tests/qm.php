@@ -114,6 +114,37 @@ $treffer = Dokumente::liste(['q' => 'desinf', 'text' => '1'], true);
 check(array_column($treffer, 'id') === [$id2, $id, $id3] && str_contains($treffer[2]['treffer'], 'Desinfektion des Notfallkoffers'), 'auch im Text');
 check(array_column(Dokumente::liste(['tag' => 'notfall'], true), 'id') === [$id3] && Dokumente::alleTags() === ['Hygiene' => 2, 'IfSG' => 1, 'Notfall' => 1], 'Tags');
 check(array_column(Dokumente::liste(['ordner' => $hyg], true), 'id') === [$id], 'Ordner mit Unterordnern');
+
+// Verschieben (Ziehen im Handbuch, „Verschieben nach …“) mit Rückweg
+$not = $baum[2]['id'];
+check(Dokumente::ordnerPfadText($sub) === $baum[1]['name'] . ' › Labor' && Dokumente::ordnerPfadText(null) === 'oberste Ebene', 'Pfad als Text');
+$e = Dokumente::bewegen([['art' => 'dok', 'id' => $id, 'ziel' => $sub]], $anna);
+check((int)Dokumente::dokument($id)['ordner'] === $sub && $e['zurueck'] === [['art' => 'dok', 'id' => $id, 'ziel' => $hyg]] && $e['text'] === '„Händedesinfektion“ nach „' . $baum[1]['name'] . ' › Labor“ verschoben.', 'Dokument verschoben: ' . $e['text']);
+check(str_starts_with(Dokumente::verlauf($id)[0]['was'], 'Verschoben nach: ') && array_column(Dokumente::liste(['ordner' => $hyg], true), 'id') === [$id], 'Verlauf nennt das Ziel, Dokument bleibt im Oberordner auffindbar');
+Dokumente::bewegen($e['zurueck'], $anna);
+check((int)Dokumente::dokument($id)['ordner'] === $hyg, 'Rückgängig legt das Dokument zurück');
+wirft(fn() => Dokumente::bewegen([['art' => 'dok', 'id' => $id, 'ziel' => $hyg]], $anna), 'liegt schon dort');
+wirft(fn() => Dokumente::bewegen([['art' => 'dok', 'id' => $id, 'ziel' => 99999]], $anna), 'Ziel unbekannt');
+wirft(fn() => Dokumente::bewegen([['art' => 'ordner', 'id' => $hyg, 'ziel' => $sub]], $anna), 'Ordner in eigenen Unterordner');
+wirft(fn() => Dokumente::bewegen([], $anna), 'nichts gewählt');
+$e = Dokumente::bewegen([['art' => 'ordner', 'id' => $sub, 'ziel' => $not], ['art' => 'dok', 'id' => $id3, 'ziel' => $not]], $anna);
+check((int)Dokumente::ordner($sub)['eltern'] === $not && (int)Dokumente::dokument($id3)['ordner'] === $not && str_starts_with($e['text'], '2 Einträge nach „') && count($e['zurueck']) === 2, 'Ordner und Dokument zusammen: ' . $e['text']);
+Dokumente::bewegen($e['zurueck'], $anna);
+check((int)Dokumente::ordner($sub)['eltern'] === $hyg && Dokumente::dokument($id3)['ordner'] === null, 'beides zurück, ohne Ordner = oberste Ebene');
+// Alles oder nichts: scheitert ein Posten, bleibt auch der erste, wo er war.
+wirft(fn() => Dokumente::bewegen([['art' => 'dok', 'id' => $id3, 'ziel' => $not], ['art' => 'ordner', 'id' => 99999, 'ziel' => $not]], $anna), 'unbekannter Ordner');
+check(Dokumente::dokument($id3)['ordner'] === null, 'nichts verschoben, wenn ein Posten scheitert');
+$gleich = Dokumente::ordnerAnlegen('Labor', $not);
+wirft(fn() => Dokumente::bewegen([['art' => 'ordner', 'id' => $sub, 'ziel' => $not]], $anna), 'gleicher Ordnername am Ziel');
+Dokumente::ordnerLoeschen($gleich);
+$kette = [Dokumente::ordnerAnlegen('Tief 1', null)];
+for ($i = 2; $i <= 7; $i++) $kette[] = Dokumente::ordnerAnlegen('Tief ' . $i, end($kette));
+wirft(fn() => Dokumente::ordnerAnlegen('Tief 8', end($kette)), 'achte Ebene');
+wirft(fn() => Dokumente::bewegen([['art' => 'ordner', 'id' => $hyg, 'ziel' => $kette[4]]], $anna), 'Verschieben über die siebte Ebene hinaus');
+Dokumente::bewegen([['art' => 'ordner', 'id' => $hyg, 'ziel' => $kette[3]]], $anna);
+Dokumente::bewegen([['art' => 'ordner', 'id' => $hyg, 'ziel' => 0]], $anna);
+check(Dokumente::ordner($hyg)['eltern'] === null, 'Ordner mit zwei Ebenen darunter bis zur siebten Ebene und wieder nach oben');
+foreach (array_reverse($kette) as $kid) Dokumente::ordnerLoeschen($kid);
 check(Dokumente::entwurfVerwerfen($id3, $anna) === true && Dokumente::dokument($id3) === null, 'Entwurf ohne gültige Fassung verworfen = gelöscht');
 
 // Bilder

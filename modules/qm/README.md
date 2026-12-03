@@ -17,7 +17,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 ## Was es kann
 
 - **Meine Lesemappe:** was mir vorgelegt wurde (mit Frist), was ich vidieren soll, was fällig ist, meine Entwürfe.
-- **Handbuch:** Ordnerbaum, Tags, Sofortsuche nach Namensschnipseln und Volltextsuche, Vorschau rechts; Lesestand je Dokument.
+- **Handbuch:** ein Baum mit Ordnern und ihren Dokumenten, Tags, Sofortsuche nach Namensschnipseln und Volltextsuche, Vorschau rechts; Lesestand je Dokument. Dokumente und Ordner lassen sich in andere Ordner ziehen (oder über „Verschieben nach …“ wählen), mit „Rückgängig“. Das kleine „+“ an jedem Ordner legt dort ein Dokument oder einen Unterordner an oder importiert Dateien.
 - **Dokument:** gültige Fassung und Entwurf getrennt; Änderungen der neuen Fassung sind markiert; „gelesen und verstanden“ bestätigen; Druck.
 - **Editor:** Überschriften, Listen, Checklisten, Tabellen, Bilder; Gerüste für häufige Dokumente (Notfallplan, Hygiene, Datenschutz, Teambesprechung …).
 - **Import:** Word-Dateien (.docx) oder ein ZIP samt Ordnern als Entwürfe übernehmen, z. B. die QEP-Muster der KBV (nicht mitgeliefert), sowie einen ganzen Bereich aus Confluence (Atlassian, HTML-Export als ZIP bis 500 MB; Seiten werden Dokumente, Seiten mit Unterseiten Ordner).
