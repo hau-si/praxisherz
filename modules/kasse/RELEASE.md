@@ -1,5 +1,10 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.89
+
+- Kassieren ohne Unterschrift wird mit Namen protokolliert: Wer die Rückfrage bestätigt, steht mit Namen, Anmeldenamen und Uhrzeit an der Zahlung (Datenbank 28). Unter Vorgänge trägt die Zahlung die Marke „ohne Unterschrift“ mit dem Namen; das Protokoll der Einstellungen vermerkt Anmeldename und Zahlungskennung (ohne Patientendaten).
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 2.3.4-beta.88
 
 - Farben nur noch aus den festen Stufen der Basis (rund 45 statt vieler Einzelwerte); einzelne Töne sind dadurch minimal angeglichen. Im Browser stichprobenartig geprüft, nicht auf der VM.

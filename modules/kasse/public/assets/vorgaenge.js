@@ -120,6 +120,7 @@ function zeigen() {
     const c0 = el('td'); if (r.can_done && data.rights.paid) { const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = auswahl.has(r.id); cb.setAttribute('aria-label', 'Rechnung ' + r.number + ' auswählen'); cb.onchange = () => { cb.checked ? auswahl.add(r.id) : auswahl.delete(r.id); }; c0.append(cb); }
     const status_td = el('td'); status_td.append(el('span', r.status, 'tag ' + (r.status === 'bezahlt' ? 'ok' : r.status === 'storniert' ? 'err' : r.post ? 'info' : 'warn')));
     if (r.storno) status_td.append(' ', el('span', r.storno, 'muted small'));
+    if (r.ohne_unterschrift) { const o = el('span', 'ohne Unterschrift', 'tag warn'); o.title = 'Ohne Unterschrift kassiert, bestätigt von ' + r.ohne_unterschrift.von + ' um ' + r.ohne_unterschrift.zeit + ' Uhr'; status_td.append(' ', o, ' ', el('span', r.ohne_unterschrift.von, 'muted small')); }
     const betrag = el('td', euro(r.invoice_cents), 'num');
     const ist = el('td'); if (r.art === 'T2med' && r.can_done) ist.append(el('span', r.done_date ? '✓ ' + r.done_date.split('-').reverse().join('.') : '–', r.done_date ? 'tag ok' : 'muted'));
     tr.append(c0, el('td', r.date.split('-').reverse().join('.') + ' ' + r.time), el('td', r.art, 'tag ' + (r.art === 'T2med' ? 'info' : 'ok')), el('td', r.number), el('td', r.patient || '–'), mitSymbol(el('td', ZAHLUNG[r.method] || ''), ZAHL_SYMBOL[r.method]), status_td, betrag, ist);

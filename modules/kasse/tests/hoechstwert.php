@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Höchstwerte der Laborziffern (H1–H4) und Rückfrage bei fehlender Unterschrift.
 date_default_timezone_set('Europe/Berlin');
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{App, Config, FhirClient, GoaeVerzeichnis, Hoechstwert, HttpClient, InvoiceReceipt, Money, Problem};
+use KienzleKasse\{App, Config, FhirClient, GoaeVerzeichnis, Hoechstwert, HttpClient, InvoiceReceipt, Money, Problem, Suite, Vorgaenge};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function problem(callable $fn, string $message, int $http): Problem {
@@ -98,8 +98,16 @@ try {
     $e = problem(fn() => $app->start($v2, ['services' => [$sig], 'request_id' => App::id(), 'method' => 'cash']), 'Zahlung ohne Unterschrift ohne Rückfrage angenommen', 409);
     check(str_contains($e->getMessage(), 'Ultraschall auf Wunsch') && str_contains($e->getMessage(), 'Unterschrift'), 'Meldung ohne Leistung: ' . $e->getMessage());
     check($app->db->one('SELECT COUNT(*) n FROM payments WHERE visit_id=?', [$v2['id']])['n'] === 0, 'Abgelehnte Zahlung gespeichert');
+    $_SERVER['KIENZLE_BENUTZER'] = 'anna'; $_SERVER['KIENZLE_NAME'] = 'Anna%20Beispiel'; Suite::$helper = dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
     $ok = $app->start($v2, ['services' => [$sig], 'request_id' => App::id(), 'method' => 'cash', 'ohne_unterschrift' => true]);
     check($ok['payment_status'] === 'successful', 'Bestätigte Zahlung ohne Unterschrift abgelehnt');
+    // Bestätigung mit Namen vermerkt: an der Zahlung, in den Vorgängen und im Protokoll (ohne Patientendaten).
+    $zeile = $app->db->one('SELECT ohne_unterschrift_von, ohne_unterschrift_at FROM payments WHERE visit_id=?', [$v2['id']]);
+    check($zeile['ohne_unterschrift_von'] === 'Anna Beispiel (anna)' && (int)$zeile['ohne_unterschrift_at'] > 0, 'Bestätigung nicht mit Namen vermerkt: ' . json_encode($zeile));
+    $vg = array_values(array_filter((new Vorgaenge($app->db, $app->config))->list('tag', date('Y-m-d'))['items'], static fn($r) => $r['id'] === $ok['id']));
+    check(count($vg) === 1 && ($vg[0]['ohne_unterschrift']['von'] ?? '') === 'Anna Beispiel (anna)', 'Vermerk fehlt in den Vorgängen');
+    $protokoll = (string)file_get_contents($state . '/admin-audit.log');
+    check(str_contains($protokoll, 'ohne_unterschrift anna ') && !str_contains($protokoll, $v2['patient_name']), 'Protokoll ohne Bestätigung: ' . $protokoll);
     // Mit eingegangener Unterschrift (Ablage aus Signatur) keine Rückfrage mehr; auch ohne Haken-Leistung keine.
     $v3 = $besuch();
     $austausch = $state . '/austausch'; mkdir($austausch . '/an-kasse', 0700, true);
