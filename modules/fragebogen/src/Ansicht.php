@@ -23,15 +23,18 @@ final class Ansicht {
         'kontakt-ja' => 'Telefonnummer bzw. E-Mail-Adresse in T2med ersetzt.', 'kontakt-nein' => 'Die neuen Kontaktdaten stehen als Akteneintrag in T2med; die Patientendaten bleiben unverändert.',
         'kontakt-spaeter' => 'Wahl gemerkt. Praxisherz führt sie aus, sobald der Patient in T2med mit „Fragebogen“ geöffnet wird.',
         'pad' => 'Der QR-Code erscheint gleich auf dem Unterschriftenpad. Der Patient scannt ihn mit dem Handy und tippt am Pad auf „Fertig“.',
+        'score' => 'Score gespeichert.', 'score-weg' => 'Score gelöscht.', 'score-an' => 'Score eingeschaltet. Er steht jetzt unter „Scores“ zur Auswahl.', 'score-aus' => 'Score ausgeschaltet.',
+        'score-import' => 'Score übernommen. Er ist noch ausgeschaltet: bitte Formeln und Stufen prüfen (Stift → „Ausprobieren“) und dann einschalten.',
+        'scores-import' => 'Scores übernommen. Sie sind noch ausgeschaltet: bitte jeden prüfen (Stift → „Ausprobieren“) und dann einschalten.',
     ];
     /** Pfad → [Knopftext, Symbol, Recht]; Einstellungen zuletzt. */
-    public const SEITEN = ['/' => ['Start', 'liste', 'start'], '/vorlagen' => ['Vorlagen', 'dok', 'vorlagen'], '/bewertung' => ['Bewertung', 'stern', 'bewertung'], '/einstellungen' => ['Einstellungen', 'zahn', 'admin']];
+    public const SEITEN = ['/' => ['Start', 'liste', 'start'], '/scores' => ['Scores', 'statistik', 'scores'], '/vorlagen' => ['Vorlagen', 'dok', 'vorlagen'], '/bewertung' => ['Bewertung', 'stern', 'bewertung'], '/einstellungen' => ['Einstellungen', 'zahn', 'admin']];
     /** Eigene Namen → gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3); gleiche Bedeutung = gleiches Symbol in allen Modulen. */
     private const SYMBOLE = ['liste' => 'liste', 'dok' => 'pdf', 'zahn' => 'einstellungen', 'dreh' => 'aktualisieren', 'druck' => 'drucken', 'sms' => 'sms', 'mail' => 'mail', 'auge' => 'ansehen', 'hoch' => 'hoch', 'muell' => 'loeschen', 'plus' => 'plus', 'stift' => 'bearbeiten', 'haken' => 'haken', 'zurueck' => 'rueckgaengig', 'export' => 'herunter', 'sprache' => 'sprache', 'import' => 'export', 'archiv' => 'archiv', 'pad' => 'pad', 'bild' => 'qr', 'stern' => 'stern', 'tablet' => 'bildschirm', 'statistik' => 'statistik'];
 
     public static string $csrf = '';
-    /** @var array{start:bool,einladen:bool,lesen:bool,loeschen:bool,vorlagen:bool,bewertung:bool,admin:bool} */
-    public static array $r = ['start' => true, 'einladen' => false, 'lesen' => false, 'loeschen' => false, 'vorlagen' => false, 'bewertung' => false, 'admin' => false];
+    /** @var array{start:bool,einladen:bool,lesen:bool,loeschen:bool,vorlagen:bool,bewertung:bool,scores:bool,admin:bool} */
+    public static array $r = ['start' => true, 'einladen' => false, 'lesen' => false, 'loeschen' => false, 'vorlagen' => false, 'bewertung' => false, 'scores' => false, 'admin' => false];
     /** Tablets der Praxis (Tablets::liste()), für die Knöpfe „Ans Tablet“. */
     public static array $tablets = [];
     /** Bondrucker zugeordnet (Praxis → Drucker)? */
@@ -46,7 +49,9 @@ final class Ansicht {
     public static function kopf(string $base, string $csrf): string {
         $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
         return '<meta name="kienzle-csrf" content="' . fb_h($csrf) . '"><link rel="stylesheet" href="' . fb_h($base) . '/assets/fragebogen.css' . $v('fragebogen.css') . '">'
-            . '<script src="' . fb_h($base) . '/assets/fragebogen.js' . $v('fragebogen.js') . '" defer></script>';
+            . '<link rel="stylesheet" href="' . fb_h($base) . '/assets/scores.css' . $v('scores.css') . '">'
+            . '<script src="' . fb_h($base) . '/assets/fragebogen.js' . $v('fragebogen.js') . '" defer></script>'
+            . '<script src="' . fb_h($base) . '/assets/scores.js' . $v('scores.js') . '" defer></script>';
     }
 
     /** Hilfe-Knopf „?“ der Basis (KienzleModul::hilfe, core_api 3): lange Erklärung erst auf Klick. */
@@ -381,7 +386,7 @@ final class Ansicht {
             if ($b) return $o . self::sprachfassung($b, $q['sprache']);
         }
         if ($id > 0 || ($q['neu'] ?? '') === '1') return $o . self::editor($id > 0 ? Boegen::eins($id) : null);
-        $o .= '<div class="fb-werkzeuge"><a class="button primary mit-icon" href="' . fb_h(self::u('/vorlagen', ['neu' => '1'])) . '">' . self::ico('plus') . 'Neuer Fragebogen</a>'
+        $o .= ScoreAnsicht::reiter('') . '<div class="fb-werkzeuge"><a class="button primary mit-icon" href="' . fb_h(self::u('/vorlagen', ['neu' => '1'])) . '">' . self::ico('plus') . 'Neuer Fragebogen</a>'
             . '<label class="button secondary mit-icon fb-import">' . self::ico('import') . 'Importieren<input type="file" accept=".json,application/json" data-fb-import hidden></label>'
             . self::form('muster-neu', [], 'inline') . '<button class="secondary mit-icon" title="Aufnahmebogen, Datenschutz, Gesundheitsuntersuchung und CAT-Test in der neuesten Fassung zusätzlich anlegen">'
             . self::ico('plus') . 'Muster neu hinzufügen</button></form></div><section class="card"><ul class="fb-vorlagen">';
@@ -534,6 +539,7 @@ final class Ansicht {
             . '<label>Nach der Ablage in T2med behalten (Tage)<input type="number" name="behalten_tage" min="1" max="365" required value="' . $e['behalten_tage'] . '"></label>'
             . '<label>Abgelaufene Einladungen behalten (Tage)<input type="number" name="abgelaufen_tage" min="1" max="365" required value="' . $e['abgelaufen_tage'] . '"></label></div>'
             . '<p class="muted klein">Ausgefüllte, noch nicht abgelegte Fragebögen werden nie von selbst gelöscht.</p><button class="primary">Speichern</button></form></section>';
+        $o .= ScoreAnsicht::einstellungenKarte();
         return $o . '</div>';
     }
 }

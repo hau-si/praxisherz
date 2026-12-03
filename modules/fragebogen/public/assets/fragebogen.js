@@ -79,7 +79,12 @@
     return fetch(basis + '/start-einloesen', {method: 'POST', credentials: 'same-origin', body: daten})
       .then(function (r) { return r.json().then(function (j) { return {ok: r.ok, j: j}; }); })
       .then(function (a) {
-        if (a.ok && a.j.patient) { patientSetzen(a.j.patient); return; }
+        if (a.ok && a.j.patient) {
+          patientSetzen(a.j.patient);
+          // Knopf „Scores“ in T2med: gleich auf die Score-Seite (der Patient steht im Speicher dieses Tabs)
+          if (a.j.patient.ziel === 'scores' && location.pathname.replace(/\/$/, '') !== basis + '/scores') location.replace(basis + '/scores');
+          return;
+        }
         var f = el('p', 'error', a.j.error || 'Der Start aus T2med ist abgelaufen. Bitte erneut aus T2med öffnen.');
         f.setAttribute('role', 'alert');
         var kopf = document.querySelector('.seitenkopf');
