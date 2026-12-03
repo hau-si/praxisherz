@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.60
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht (Antworttexte, Akteneintrag in T2med, Einstellungen mit Bild, Gespräche beenden); Bilder neu erzeugt. Keine Änderung am Programm.
+
 ## 0.1.0-beta.59
 
 - Farben nur noch aus den festen Stufen der Basis (rund 45 statt vieler Einzelwerte); einzelne Töne sind dadurch minimal angeglichen. Im Browser stichprobenartig geprüft, nicht auf der VM.

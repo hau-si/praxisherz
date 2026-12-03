@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.13
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht, jetzt mit Bildern (Startseite, Vorlagen-Editor); Bilder neu erzeugt. Keine Änderung am Programm.
+
 ## 0.1.0-beta.12
 
 - **Erklärungen hinter dem „?“:** Lange graue Erklärtexte unter Überschriften der Einstellungen erscheinen jetzt erst nach einem Klick auf das runde „?“ neben der Überschrift.

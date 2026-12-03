@@ -15,7 +15,7 @@ $css = (string)file_get_contents(dirname(__DIR__) . '/core/public/assets/core.cs
 $env = new Env();
 // Alle echten Module aus modules/ (ohne Beispielmodul), damit Menü, Rechte und Einrichtung wie auf einem Server mit allen Modulen aussehen.
 $alle = json_decode((string)shell_exec(escapeshellarg(dirname(__DIR__) . '/core/bin/kienzle-modul-pruefen') . ' --alle --json ' . escapeshellarg(dirname(__DIR__) . '/modules')), true);
-$reihe = ['kasse', 'terminzettel', 'signatur', 'qm', 'telefon', 'fax', 'homepage'];
+$reihe = ['kasse', 'terminzettel', 'signatur', 'qm', 'tasks', 'personal', 'fragebogen', 'telefon', 'fax', 'homepage'];
 $echte = array_values(array_filter($alle['modules'] ?? [], fn($m) => in_array($m['module']['id'], $reihe, true)));
 usort($echte, fn($a, $b) => array_search($a['module']['id'], $reihe, true) <=> array_search($b['module']['id'], $reihe, true));
 if (count($echte) === count($reihe)) {
@@ -28,8 +28,8 @@ foreach (array_keys($env->modules->all()) as $id) $env->users->setAccess($annaId
 [$bert] = $env->user('bert'); $env->users->setRoles($bert, ['Arzt']);
 [$clara] = $env->user('clara'); $env->users->setRoles($clara, ['MFA']);
 // Erfundene Zugänge: Arzt alle Module, MFA die Module am Empfang
-foreach (['kasse', 'signatur', 'qm', 'telefon', 'fax', 'terminzettel', 'homepage'] as $id) if ($env->modules->has($id)) $env->users->setAccess($bert, $id, false, $env->modules->rightIds($id));
-foreach (['kasse', 'signatur', 'telefon', 'fax'] as $id) if ($env->modules->has($id)) $env->users->setAccess($clara, $id, false, $env->modules->rightIds($id));
+foreach (['kasse', 'signatur', 'qm', 'tasks', 'personal', 'fragebogen', 'telefon', 'fax', 'terminzettel', 'homepage'] as $id) if ($env->modules->has($id)) $env->users->setAccess($bert, $id, false, $env->modules->rightIds($id));
+foreach (['kasse', 'signatur', 'tasks', 'fragebogen', 'telefon', 'fax'] as $id) if ($env->modules->has($id)) $env->users->setAccess($clara, $id, false, $env->modules->rightIds($id));
 $env->user('dora');
 
 function seite(string $name, string $html, string $out, string $css): void {
@@ -82,6 +82,9 @@ $admin->web = null;
 $r = $admin->get('/verwaltung/zeiten?e=' . $zid); echo str_pad('zeiten', 14) . $r->status . "\n"; if ($r->status === 200) seite('zeiten', $r->body, $out, $css);
 $r = $admin->get('/verwaltung/zeiten?ansicht=dienst'); echo str_pad('bereitschaft', 14) . $r->status . "\n"; if ($r->status === 200) seite('bereitschaftsdienst', $r->body, $out, $css);
 $r = $admin->get('/verwaltung/zeiten?ansicht=feiertage&jahr=2027'); echo str_pad('feiertage', 14) . $r->status . "\n"; if ($r->status === 200) seite('feiertage', $r->body, $out, $css);
+foreach (['aushang' => '/verwaltung/zeiten?ansicht=aushang', 'karten' => '/verwaltung/sicherheit?bereich=karte'] as $name => $url) {
+    $r = $admin->get($url); echo str_pad($name, 14) . $r->status . "\n"; if ($r->status === 200) seite($name, $r->body, $out, $css);
+}
 $anon = new Browser($env);
 seite('anmelden', $anon->get('/anmelden')->body, $out, $css);
 echo "Seiten in $out\n";

@@ -1,5 +1,9 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.24
+
+- Beschreibung des Moduls (`README.md`): statt einer veralteten Versionsnummer steht dort der Verweis auf die Release-Notizen; Bilder neu erzeugt. Keine Änderung am Programm.
+
 ## 0.1.0-beta.23
 
 - **Arbeitsplatz laut Dienstplan:** Ist das Modul Personal (ab 0.1.0-beta.5) installiert und im veröffentlichten Dienstplan ein Arbeitsplatz eingetragen, gilt er auf „Meine Aufgaben“

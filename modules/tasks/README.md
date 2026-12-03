@@ -3,7 +3,7 @@
 Wiederkehrende Aufgaben der Praxis als Abhaklisten – je Arbeitsplatz (Empfang, Labor …) oder Funktion (Impfmanagement …), dazu Team-Tafel,
 Wochenplan, ein Gerätebuch mit Wartungsintervallen, eine Bestellliste je Lieferant und der Vorrat mit Ablaufdaten (Notfallkoffer, Medikamente).
 
-Version 0.1.0-beta.18 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
+Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
 
 ![tasks-start](../../docs/screenshots/tasks-start.png)
 
