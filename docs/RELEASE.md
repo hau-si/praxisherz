@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.138
+
+- **Suche und „Neu in Praxisherz“** kennen die neuen Seiten des Moduls Fragebogen (ab Fragebogen 0.1.0-beta.15): „Tablet“, „iPad“, „Wartezimmer“ führen zu
+  Fragebogen → Einstellungen → Tablets; „Bewertung“, „Zufriedenheit“, „Feedback“, „Aushang“ zur Praxisbewertung. Versionstabelle im Haupt-README nachgezogen.
+- Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.137
 
 - **Bilder für Sprachablauf, Anrufe und Rufgruppen des Telefons** (Wunsch des Nutzers): drei neue Bilder in `docs/screenshots`, eingebunden im Haupt-README und im README des Moduls Telefon.

@@ -19,6 +19,15 @@ Die Datei `einrichtung.txt` wird danach von selbst gelöscht. Neuer Schlüssel: 
 in Praxisherz eintragen. Zeigt der Webspace bei `/einrichten` „nicht gefunden“, wertet er die `.htaccess` nicht aus: `/index.php/einrichten` verwenden und als
 Adresse `https://fragebogen.example.org/index.php` eintragen.
 
+## Tablet und Bewertung
+
+Ab 0.1.0-beta.4 liefert der Briefkasten zwei weitere Seiten, eingerichtet wird beides im Modul Fragebogen:
+
+- `/t/<Kennung>` – Seite für ein Tablet im Wartezimmer (Koppeln per QR-Code aus Fragebogen → Einstellungen → Tablets).
+- `/b` – anonyme Praxisbewertung (Link, QR-Code und Aushang unter Fragebogen → Bewertung).
+
+Auch hier kennt der Briefkasten keine Namen und keine Geburtsdaten; Bewertungen liegen nur verschlüsselt und nur mit dem Tag hier, bis der Praxisserver sie abholt.
+
 ## Aktualisieren
 
 Wie beim Lizenzserver: in Plesk unter „Git“ **Pull** und **Deploy** (Zweig `beta` bzw. später `main`). Die Fassung steht unten auf der Startseite der Subdomain.
