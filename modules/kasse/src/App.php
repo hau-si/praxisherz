@@ -445,10 +445,13 @@ final class App {
                 // Höchstwerte der Laborziffern (H1–H4): Einzelleistungen bleiben aufgeführt, berechnet wird höchstens der Höchstwert.
                 $items = Hoechstwert::anwenden($items); $amount = Hoechstwert::summe($items);
                 // Leistungen mit „Unterschrift erforderlich“: ohne eingegangene Unterschrift nur nach Rückfrage und Bestätigung.
-                if ($ids && empty($input['ohne_unterschrift']) && !$this->signiert($visit)) {
+                // Wer ohne Unterschrift kassiert, wird mit Namen und Zeit an der Zahlung vermerkt (Vorgänge) und im Protokoll festgehalten.
+                $ohneVon = '';
+                if ($ids && !$this->signiert($visit)) {
                     $platz = implode(',', array_fill(0, count($ids), '?'));
                     $fehlt = array_column($this->db->query("SELECT label FROM services WHERE signature=1 AND id IN ($platz) ORDER BY label COLLATE NOCASE", $ids)->fetchAll(), 'label');
-                    if ($fehlt) throw new Problem('Für „' . implode('“, „', array_slice($fehlt, 0, 3)) . '“ ist eine Unterschrift erforderlich, sie liegt noch nicht vor. Bitte zuerst unterschreiben lassen oder die Zahlung ohne Unterschrift ausdrücklich bestätigen.', 409);
+                    if ($fehlt && !empty($input['ohne_unterschrift'])) $ohneVon = self::bestaetigtVon();
+                    elseif ($fehlt) throw new Problem('Für „' . implode('“, „', array_slice($fehlt, 0, 3)) . '“ ist eine Unterschrift erforderlich, sie liegt noch nicht vor. Bitte zuerst unterschreiben lassen oder die Zahlung ohne Unterschrift ausdrücklich bestätigen.', 409);
                 }
                 if ($manual !== '') {
                     $cents = Money::cents($manual, $max); $amount += $cents;
@@ -484,6 +487,10 @@ final class App {
                 } else {
                     $this->db->query('INSERT INTO payments(id,visit_id,request_id,request_hash,reference,reader_id,amount_cents,services_json,payment_status,created_at,invoice_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
                         [$id, $visit['id'], $request, $hash, 'POS-' . strtoupper($id), $this->config->get('sumup', 'reader_id') ?: 'mock-reader', $amount, json_encode($items, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), 'starting', time(), $invoice]);
+                }
+                if ($ohneVon !== '') {
+                    $this->db->query('UPDATE payments SET ohne_unterschrift_von=?, ohne_unterschrift_at=? WHERE id=?', [$ohneVon, time(), $id]);
+                    (new AuditLog($this->config->get('app', 'state_dir')))->write('ohne_unterschrift', Suite::modul()->benutzer() . ' ' . strtoupper($id));
                 }
                 $this->markAutoPrint($id, $input);
                 return $this->db->one('SELECT * FROM payments WHERE id=?', [$id]);
@@ -971,6 +978,12 @@ final class App {
      * Liegt für diesen Besuch eine Unterschrift aus Signatur vor? Bei Patienten aus T2med zählt auch eine Unterschrift desselben
      * Patienten aus einem anderen Aufruf der letzten 12 Stunden (T2med öffnet die Kasse nach der Unterschrift oft neu).
      */
+    /** Name und Anmeldename der angemeldeten Person für den Vermerk „ohne Unterschrift bestätigt“. */
+    public static function bestaetigtVon(): string {
+        $k = Suite::modul(); $login = $k->benutzer(); $name = trim($k->name());
+        $text = $name !== '' && $name !== $login ? $name . ' (' . $login . ')' : $login;
+        return mb_substr($text !== '' ? $text : 'unbekannt', 0, 120);
+    }
     public function signiert(array $visit, ?int $jetzt = null): bool {
         if ((int)($visit['signiert_at'] ?? 0) > 0) return true;
         if (self::isManual($visit) || $visit['patient_id'] === 'inbox') return false;
