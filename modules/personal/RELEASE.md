@@ -14,7 +14,7 @@ Stufe 4 von 4: **Dienstplan**. Dazu: Korrekturen eigener Zeiten brauchen jetzt e
 - **Tauschwunsch:** Eigene Dienste zum Tausch anbieten (an alle oder eine Person), eine Kollegin übernimmt, die Praxisleitung bestätigt. Erst dann wechselt der Dienst.
 - **Feste Stunden je Wochentag** im Vertragsstand (z. B. Mo 8, Di 6; die Summe muss die Wochenstunden ergeben). Daraus kommen Arbeitstage, Soll je Tag, Urlaubstage und Stundenkonto.
   Das Soll richtet sich immer nach dem Vertrag, nie nach dem Plan: Ein getauschter Dienst ändert das Wochensoll nicht.
-- **Arbeitsplätze aus dem Modul Aufgaben** (ab Aufgaben 0.1.0-beta.21, neuer Austauschordner): Der im veröffentlichten Dienstplan eingetragene Platz gilt dort als Arbeitsplatz des Tages.
+- **Arbeitsplätze aus dem Modul Aufgaben** (ab Aufgaben 0.1.0-beta.23, neuer Austauschordner): Der im veröffentlichten Dienstplan eingetragene Platz gilt dort als Arbeitsplatz des Tages.
   Ohne das Modul Aufgaben gibt es Dienste ohne Arbeitsplatz.
 - **Korrektur eigener Zeiten nur mit Freigabe:** Wer das Recht „Arbeitszeiten aller sehen, korrigieren, Korrekturen freigeben“ nicht hat, beantragt Korrektur, Nachtrag oder Streichen.
   Die Zeit ändert sich erst mit der Freigabe (Team → Zeiten, Karte „Korrekturen zur Freigabe“, Hinweis auf der Startseite); abgelehnt wird mit freiwilliger Bemerkung. Niemand gibt die

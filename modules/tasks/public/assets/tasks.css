@@ -208,3 +208,15 @@ table.tk-vorrat small { color: var(--muted); }
 .tk-vaktionen form.inline { margin: 0; }
 ul.tk-liste li form.inline { margin: 0; flex: none; }
 @media (max-width: 760px) { .tk-vkacheln { grid-template-columns: repeat(2, minmax(0, 1fr)); } table.tk-vorrat { min-width: 640px; } }
+
+/* Suchfeld über langen Auswahlfeldern (tasks.js, select[data-suchwahl]) */
+label input.tk-suchwahl { margin-bottom: 4px; }
+.tk-suchwahl-stand { display: block; min-height: 0; margin-top: 4px; font-size: 12px; font-weight: 400; color: #5c6e69; }
+.tk-suchwahl-stand:empty { display: none; }
+
+/* Scannen im Vorrat: Feld mit Symbol, Knopf und „?“ in einer Zeile; das versteckte Formular für „Leer melden“ */
+.tk-scan { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; flex-wrap: wrap; }
+.tk-scan .tk-scanfeld { position: relative; flex: 1 1 260px; max-width: 420px; margin: 0; }
+.tk-scan .tk-scanfeld svg { position: absolute; left: 12px; top: 50%; width: 18px; height: 18px; margin-top: -9px; color: #5c6e69; pointer-events: none; }
+.tk-scan label.tk-scanfeld input[name=scan] { margin: 0; padding-left: 38px; }
+.tk-scanform { display: none; }

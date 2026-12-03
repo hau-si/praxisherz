@@ -123,3 +123,109 @@
     else notweg();
   });
 })();
+
+// Auswahlfelder mit vielen Einträgen: Suchfeld darüber, das die Liste nach Namensschnipseln eingrenzt („adre amp“ findet „Adrenalin Ampullen“).
+// Ohne Skript bleibt es ein gewöhnliches Auswahlfeld. Kurze Listen (bis SUCHWAHL_AB Einträge) bekommen kein Suchfeld.
+(() => {
+  'use strict';
+  const SUCHWAHL_AB = 8;
+  document.querySelectorAll('select[data-suchwahl]').forEach((wahl) => {
+    if (wahl.options.length < SUCHWAHL_AB) return;
+    const vorlage = Array.from(wahl.children).map((k) => k.cloneNode(true));
+    const text = (o) => (o.dataset.suche || '') + ' ' + o.textContent.toLowerCase();
+    const feld = document.createElement('input');
+    feld.type = 'search';
+    feld.className = 'tk-suchwahl';
+    feld.placeholder = 'Suchen …';
+    feld.autocomplete = 'off';
+    feld.setAttribute('aria-label', 'In der Liste suchen');
+    const stand = document.createElement('span');
+    stand.className = 'tk-suchwahl-stand';
+    stand.setAttribute('role', 'status');
+    wahl.before(feld);
+    wahl.after(stand);
+    const filtern = () => {
+      const woerter = feld.value.toLowerCase().split(/\s+/).filter(Boolean);
+      const gewaehlt = wahl.value;
+      let treffer = 0;
+      let erster = null;
+      const passt = (o) => {
+        if (o.value === '' || o.value === '0') return true; // „keiner“ bleibt immer wählbar
+        const an = woerter.every((w) => text(o).includes(w));
+        if (an) { treffer += 1; if (erster === null) erster = o.value; }
+        return an || o.value === gewaehlt;
+      };
+      const neu = [];
+      vorlage.forEach((k) => {
+        const kopie = k.cloneNode(true);
+        if (kopie.tagName === 'OPTGROUP') {
+          Array.from(kopie.children).forEach((o) => { if (!passt(o)) o.remove(); });
+          if (kopie.children.length) neu.push(kopie);
+        } else if (passt(kopie)) neu.push(kopie);
+      });
+      wahl.replaceChildren(...neu);
+      wahl.value = gewaehlt;
+      // Beim Tippen den ersten Treffer vorwählen, wenn die bisherige Wahl nicht passt
+      if (woerter.length && erster !== null) {
+        const jetzt = wahl.selectedOptions[0];
+        if (!jetzt || jetzt.value === '' || jetzt.value === '0' || !woerter.every((w) => text(jetzt).includes(w))) wahl.value = erster;
+      }
+      stand.textContent = woerter.length ? (treffer === 0 ? 'Nichts gefunden.' : treffer + (treffer === 1 ? ' Treffer' : ' Treffer – bitte in der Liste wählen')) : '';
+    };
+    feld.addEventListener('input', filtern);
+    feld.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); wahl.focus(); } });
+  });
+})();
+
+// Handscanner (verhält sich wie eine Tastatur) in Feldern mit data-scanfeld:
+// - Steuerzeichen zwischen den Angaben eines Packungscodes (GS = Strg+], RS = Strg+^, EOT = Strg+D) kommen als Tastendruck und gingen
+//   sonst verloren; sie werden als sichtbare Zeichen ␝ ␞ ␄ eingesetzt (Scan.php liest sie als Trenner).
+// - „Enter“ am Ende schickt nur Felder mit data-scanfeld="senden" ab; in gewöhnlichen Formularen springt es nicht aus dem Formular.
+// - Im Suchfeld von „Leer melden“ geht ein gescannter Code (eigenes Etikett, Packungscode oder sehr schnell „getippt“) an die Aktion scan-melden.
+(() => {
+  'use strict';
+  const ERSATZ = { 29: '\u241d', 30: '\u241e', 4: '\u2404' };
+  const einsetzen = (feld, zeichen) => {
+    const a = feld.selectionStart ?? feld.value.length;
+    const e = feld.selectionEnd ?? feld.value.length;
+    feld.value = feld.value.slice(0, a) + zeichen + feld.value.slice(e);
+    feld.setSelectionRange(a + zeichen.length, a + zeichen.length);
+  };
+  const steuerzeichen = (e) => {
+    if (e.key && e.key.length === 1 && ERSATZ[e.key.charCodeAt(0)]) return ERSATZ[e.key.charCodeAt(0)];
+    if (!e.ctrlKey || e.altKey || e.metaKey) return '';
+    if (e.code === 'BracketRight') return ERSATZ[29];
+    if (e.code === 'Digit6' && e.shiftKey) return ERSATZ[30];
+    if (e.code === 'KeyD') return ERSATZ[4];
+    return '';
+  };
+  const istCode = (text) => /artikel=\d+/.test(text) || /^(\]|\[\)>|-\d{7,8}$|\d{7,}$|01\d{14})/.test(text) || /[\u241d\u241e\u001d]/.test(text);
+  document.querySelectorAll('input[data-scanfeld]').forEach((feld) => {
+    let erste = 0;
+    let letzte = 0;
+    let tasten = 0;
+    feld.addEventListener('keydown', (e) => {
+      const z = steuerzeichen(e);
+      if (z) { e.preventDefault(); einsetzen(feld, z); return; }
+      if (e.key === 'Enter') {
+        const text = feld.value.trim();
+        // Scanner tippen viel schneller als Menschen: mindestens 6 Zeichen mit im Mittel unter 35 ms je Taste
+        const schnell = tasten >= 6 && (letzte - erste) / tasten < 35;
+        tasten = 0;
+        if (feld.hasAttribute('data-artikel-suche')) {
+          const ziel = document.querySelector('input[data-scan-code]');
+          if (ziel && text !== '' && (istCode(text) || schnell)) { e.preventDefault(); ziel.value = text; ziel.form.submit(); }
+          return;
+        }
+        if (feld.dataset.scanfeld !== 'senden') e.preventDefault();
+        return;
+      }
+      if (e.key && e.key.length === 1) {
+        const jetzt = performance.now();
+        if (tasten === 0 || jetzt - letzte > 400) { erste = jetzt; tasten = 0; }
+        letzte = jetzt;
+        tasten += 1;
+      }
+    });
+  });
+})();
