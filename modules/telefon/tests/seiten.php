@@ -365,16 +365,24 @@ check(str_contains($o, 'Gespeichert.') && str_contains($o, 'hier von Hand geänd
 check(str_contains(aufruf($dir, '/telefon/telefonbuch/einlesen', 'patienten', 'benutzer', ['x' => '1'], 0, ['HTTP_X_KIENZLE_CSRF' => $csrf]), '#CODE=403'), 'Einlesen nur mit Recht');
 check(str_contains(aufruf($dir, '/telefon/telefonbuch/einlesen', 'telefonbuch', 'benutzer', ['x' => '1']), 'Sitzung abgelaufen'), 'Einlesen nur mit Sitzungsmarke');
 $o = aufruf($dir, '/telefon/telefonbuch/einlesen', 'telefonbuch', 'benutzer', ['x' => '1'], 0, ['HTTP_X_KIENZLE_CSRF' => $csrf]);
-check(str_contains($o, '#CODE=422') && str_contains($o, 'Patientennummer'), 'falsche Datei abgelehnt: ' . $o);
+check(str_contains($o, '#CODE=422') && str_contains($o, 'Die Datei ist leer'), 'leere Datei abgelehnt: ' . $o);
+$o = aufruf($dir, '/telefon/telefonbuch/einlesen/lesen', 'telefonbuch', 'benutzer', ['x' => '1'], 0, ['HTTP_X_KIENZLE_CSRF' => $csrf]);
+check(str_contains($o, '#CODE=422') && str_contains($o, 'keine Liste'), 'Lesen ohne hochgeladene Liste: ' . $o);
+check(str_contains(aufruf($dir, '/telefon/telefonbuch/einlesen/lesen', 'patienten', 'benutzer', ['x' => '1'], 0, ['HTTP_X_KIENZLE_CSRF' => $csrf]), '#CODE=403'), 'Lesen nur mit Recht');
 $o = aufruf($dir, '/telefon/telefonbuch?art=patient&einlesen=1', 'telefonbuch');
-check(str_contains($o, 'id="tb-los"') && str_contains($o, '/telefon/telefonbuch/einlesen'), 'Karte zum Einlesen');
-file_put_contents("$dir/daten/t2med/import.csv", "\xEF\xBB\xBFPatientennummer;Vorname;Nachname;Geburtsdatum;\"Telefon (Privat)\";\"Telefon (Mobil)\"\n4711;Max;Mustermann;\"01.01.1970\";\"030 123456\";\"0170 7654321\"\n4713;Erika;Musterfrau;\"03.09.1978\";;\"0171 1234568\"\n");
+check(str_contains($o, 'id="tb-ablage"') && str_contains($o, 'data-ziel="/telefon/telefonbuch/einlesen"') && str_contains($o, 'id="tb-balken"') && str_contains($o, 'data-teil="'), 'Karte zum Einlesen mit Ablagefläche und Fortschrittsbalken');
+check((bool)preg_match('#/telefon/assets/app\.js\?v=[0-9a-f]{8}"#', $o), 'Skript mit Prüfsumme in der Adresse (kein altes Skript aus dem Browser-Speicher)');
+// Die Liste kommt im Browser in Teilen (Körper roh); hier legt sie ein eigener Prozess über dieselbe Funktion ab.
+$liste = "\xEF\xBB\xBFPatientennummer;Vorname;Nachname;Geburtsdatum;\"Telefon (Privat)\";\"Telefon (Mobil)\"\n4711;Max;Mustermann;\"01.01.1970\";\"030 123456\";\"0170 7654321\"\n4713;Erika;Musterfrau;\"03.09.1978\";;\"0171 1234568\"\n";
+$code = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', true) . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . '; KienzleTelefon\\Anlage::$data = ' . var_export("$dir/daten", true)
+    . '; echo KienzleTelefon\\Verzeichnis::importAblegen(' . var_export($liste, true) . ');';
+check(trim((string)shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code))) === '2', 'Liste abgelegt');
 $o = aufruf($dir, '/telefon/telefonbuch?art=patient', 'patienten');
 check(!str_contains($o, 'import-anwenden'), 'Vergleich nur mit Recht');
 $o = aufruf($dir, '/telefon/telefonbuch?art=patient&pruefen=1', 'telefonbuch');
 check(str_contains($o, 'import-anwenden') && str_contains($o, 'value="beide"') && str_contains($o, '0170 7654321') && str_contains($o, 'name="fehlende"') && str_contains($o, 'Noch ist nichts geändert'), 'Vergleich mit Wahl für abweichende und fehlende');
 $o = aufruf($dir, '/telefon/telefonbuch', 'telefonbuch', 'benutzer', ['aktion' => 'import-anwenden', 'kienzle-csrf' => $csrf, 'art' => 'patient', 'wahl' => 'beide']);
-check(str_contains($o, 'Liste eingelesen: 1 neu, 0 aus T2med geändert, 1 abweichende zusammengeführt, 1 fehlende behalten.') && !is_file("$dir/daten/t2med/import.csv"), 'eingelesen: ' . substr((string)strstr($o, 'Liste eingelesen'), 0, 160));
+check(str_contains($o, 'Liste eingelesen: 1 neu, 0 aus T2med geändert, 1 abweichende zusammengeführt, 1 fehlende behalten.') && !is_file("$dir/daten/t2med/import.json"), 'eingelesen: ' . substr((string)strstr($o, 'Liste eingelesen'), 0, 160));
 $o = aufruf($dir, '/telefon/telefonbuch?art=patient&id=1', 'telefonbuch');
 check(str_contains($o, 'value="0170 7654321"') && str_contains($o, 'value="0170 1234567"'), 'zusammengeführt: beide Nummern');
 $o = aufruf($dir, '/telefon/telefonbuch', 'telefonbuch', 'benutzer', ['aktion' => 'buch-loeschen', 'kienzle-csrf' => $csrf, 'art' => 'patient', 'rid' => '2']);

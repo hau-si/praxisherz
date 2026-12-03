@@ -5,8 +5,11 @@ namespace KienzleTelefon;
 /** HTML der Seiten des Moduls Telefon (Rahmen, Karten, Ausklappzeilen und Knöpfe kommen aus core.css). */
 final class Ansicht {
     public static function kopf(string $base): string {
-        $v = substr((string)@md5_file(dirname(__DIR__) . '/public/assets/style.css'), 0, 8);
-        return '<link rel="stylesheet" href="' . tf_h($base) . '/assets/style.css?v=' . $v . '">';
+        // Beide Dateien mit Prüfsumme in der Adresse: Der Browser hält sie eine Stunde vor und zeigte nach einem Update sonst neue
+        // Seiten mit dem alten Skript (Knöpfe ohne Wirkung).
+        $v = static fn(string $datei): string => substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $datei), 0, 8);
+        return '<link rel="stylesheet" href="' . tf_h($base) . '/assets/style.css?v=' . $v('style.css') . '">'
+            . '<script src="' . tf_h($base) . '/assets/app.js?v=' . $v('app.js') . '" defer></script>';
     }
 
     /** Link „Sprachmenü“ im Seitenkopf zeigen (Recht vorhanden und Sprachmenü eingeschaltet). */
@@ -1217,9 +1220,13 @@ final class Ansicht {
         $b = tf_h(tf_basis());
         return '<section class="card tf-buch"><h2>Liste aus T2med einlesen</h2>'
             . '<ol class="tf-schritte"><li>In T2med die Patientensuche so einstellen, dass sie alle Patienten zeigt, die das Telefon kennen soll, und das Ergebnis als Liste (CSV) ausgeben.</li>'
-            . '<li>Die Datei hier auswählen. Praxisherz zeigt zuerst, was sich ändern würde – eingelesen wird erst nach Ihrer Bestätigung.</li></ol>'
-            . '<p><input type="file" id="tb-datei" accept=".csv,text/csv,text/plain"> <button type="button" class="primary" id="tb-los" data-ziel="' . $b . '/telefonbuch/einlesen" data-weiter="' . $b . '/telefonbuch?art=patient&amp;pruefen=1" '
-            . 'data-csrf="' . tf_h($csrf) . '" data-max="' . Verzeichnis::IMPORT_MAX . '">Prüfen</button></p><p id="tb-status" class="muted" role="status"></p>'
+            . '<li>Die Datei hier auswählen oder auf die Fläche ziehen. Praxisherz zeigt zuerst, was sich ändern würde – eingelesen wird erst nach Ihrer Bestätigung.</li></ol>'
+            . '<div class="tf-buch-ablage" id="tb-ablage" data-ziel="' . $b . '/telefonbuch/einlesen" data-weiter="' . $b . '/telefonbuch?art=patient&amp;pruefen=1" data-csrf="' . tf_h($csrf) . '" '
+            . 'data-max="' . Verzeichnis::IMPORT_MAX . '" data-teil="' . Verzeichnis::TEIL_MAX . '"><p><strong>Datei hierher ziehen</strong> oder</p>'
+            . '<p><button type="button" class="primary" id="tb-wahl">Datei auswählen</button><input type="file" id="tb-datei" accept=".csv,.txt,text/csv,text/plain" hidden></p>'
+            . '<p class="muted">Auch große Listen (80 000 Patienten und mehr, bis ' . intdiv(Verzeichnis::IMPORT_MAX, 1_000_000) . ' MB).</p></div>'
+            . '<div class="tf-buch-lauf" id="tb-lauf" hidden><progress class="progress" id="tb-balken" max="100" value="0"></progress><p id="tb-status" role="status" aria-live="polite"></p></div>'
+            . '<p id="tb-fehler" class="fehler" role="alert" hidden></p>'
             . '<p class="muted">Gebraucht werden die Spalten Patientennummer, Vorname, Nachname, Geburtsdatum und „Telefon (…)“. Alles andere in der Datei (Anschrift, E-Mail, Hausarzt …) wird nicht gespeichert; '
             . 'die Datei selbst wird nach dem Einlesen gelöscht. Die Nummern bleiben, wie sie in T2med stehen.'
             . ($st['zeit'] > 1 ? ' Zuletzt eingelesen am ' . date('d.m.Y, H:i', $st['zeit']) . ' Uhr.' : '') . '</p></section>';
@@ -1257,7 +1264,7 @@ final class Ansicht {
             $o .= '<details class="how"><summary>Fehlende ansehen' . ($v['fehlen'] > count($v['fehlende']) ? ' (die ersten ' . count($v['fehlende']) . ')' : '') . '</summary><p>'
                 . $h(implode(' · ', array_map(fn($x) => trim($x['nachname'] . ', ' . $x['vorname'], ', ') . ' (Nr. ' . $x['nummer'] . ')', $v['fehlende']))) . '</p></details>';
         }
-        return $o . '<div class="tf-knoepfe"><button class="primary" type="submit" name="aktion" value="import-anwenden">Einlesen</button> '
+        return $o . '<div class="tf-knoepfe"><button class="primary" type="submit" name="aktion" value="import-anwenden" data-wartet>Einlesen</button> '
             . '<button class="secondary" type="submit" name="aktion" value="import-abbrechen" formnovalidate>Abbrechen</button></div></form></section>';
     }
 

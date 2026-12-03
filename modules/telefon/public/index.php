@@ -154,12 +154,15 @@ try {
         }
         exit;
     }
-    if ($rel === '/telefonbuch/einlesen' && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-        // Liste aus T2med (CSV): Datei roh im Anfragekörper, wird geprüft und bis zur Entscheidung abgelegt. Antwort als JSON.
+    if (($rel === '/telefonbuch/einlesen' || $rel === '/telefonbuch/einlesen/lesen') && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        // Liste aus T2med (CSV): Die Datei kommt roh in Teilen (?von=<Stelle>&gesamt=<Größe>), danach liest „…/lesen“ sie in kurzen
+        // Schritten und rechnet den Vergleich; die Seite zeigt daraus den Fortschritt. Antwort als JSON.
         if (!$darfBuch) $json(['fehler' => 'Dafür fehlt das Recht „Telefonbuch bearbeiten“.'], 403);
         if (!$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['fehler' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         try {
-            $json(['ok' => true, 'patienten' => Verzeichnis::importAblegen((string)file_get_contents('php://input', false, null, 0, Verzeichnis::IMPORT_MAX + 1))]);
+            if ($rel === '/telefonbuch/einlesen/lesen') $json(['ok' => true] + Verzeichnis::importLesen(0.7));
+            $bytes = (string)file_get_contents('php://input', false, null, 0, Verzeichnis::TEIL_MAX + 1);
+            $json(['ok' => true] + Verzeichnis::importTeil($bytes, (int)($_GET['von'] ?? 0), (int)($_GET['gesamt'] ?? strlen($bytes))));
         } catch (InvalidArgumentException | RuntimeException $e) {
             $json(['fehler' => $e->getMessage()], 422);
         }
@@ -476,7 +479,7 @@ try {
         $kanaele = $admin && $rel === '/anlage' && ($status['laeuft'] ?? false) ? Anlage::kanaele() : null;
         $inhalt = Ansicht::uebersicht($cfg, $status, $darfNebenstellen, tf_fax_bereit(), $meldung, $fehler, $rel === '/anlage' ? '/anlage' : '/', $kanaele, $k->csrf());
     }
-    echo $k->rahmen('Telefon', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base) . '<script src="' . tf_h($base) . '/assets/app.js" defer></script>']);
+    echo $k->rahmen('Telefon', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base)]);
 } catch (Throwable $e) {
     error_log('telefon: ' . get_class($e) . ': ' . $e->getMessage());
     http_response_code(500);
