@@ -35,6 +35,17 @@ putenv('KIENZLE_PROGRAMM=' . $root . '/modules/telefon');
 if ($modul === 'telefon') {
     require_once $root . '/core/php/modul/Kienzle.php';
     $GLOBALS['tf_test_modul'] = new KienzleModul('telefon', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel');
+    // Seite „Anrufe“: erfundener Stand statt der Verbindung zur Anlage (ein Gespräch, ein Telefon klingelt, zwei Wartende).
+    require_once $root . '/modules/telefon/src/bootstrap.php';
+    KienzleTelefon\Anrufe::$ami = static fn(string $name, array $felder): array => match ($name) {
+        'DeviceStateList' => [['event' => 'DeviceStateChange', 'device' => 'PJSIP/201', 'state' => 'INUSE'], ['event' => 'DeviceStateChange', 'device' => 'PJSIP/202', 'state' => 'RINGING'],
+            ['event' => 'DeviceStateChange', 'device' => 'PJSIP/203', 'state' => 'NOT_INUSE'], ['event' => 'DeviceStateChange', 'device' => 'PJSIP/204', 'state' => 'NOT_INUSE']],
+        'CoreShowChannels' => [['event' => 'CoreShowChannel', 'channel' => 'PJSIP/201-00000001', 'connectedlinenum' => '0301234580', 'duration' => '00:03:12', 'channelstatedesc' => 'Up'],
+            ['event' => 'CoreShowChannel', 'channel' => 'PJSIP/kfx-leitung-00000003', 'context' => 'kienzlefon-ivr', 'duration' => '00:00:20', 'channelstatedesc' => 'Up']],
+        'QueueStatus' => [['event' => 'QueueEntry', 'queue' => 'praxis', 'position' => '1', 'calleridnum' => '01701234567', 'wait' => '74'],
+            ['event' => 'QueueEntry', 'queue' => 'praxis', 'position' => '2', 'calleridnum' => '0301234581', 'wait' => '21']],
+        default => [['response' => 'Success']],
+    };
 }
 if ($modul === 'homepage') {
     // Öffnungszeiten der Basis aus $daten/verbindungen/homepage.json (von init.php erfunden)

@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.137
+
+- **Bilder für Sprachablauf, Anrufe und Rufgruppen des Telefons** (Wunsch des Nutzers): drei neue Bilder in `docs/screenshots`, eingebunden im Haupt-README und im README des Moduls Telefon.
+  Die lokale Vorschau schaltet dafür Sprachmenü und Rufgruppen ein (erfundene Zeiten, erfundene bestätigte Teilnahme) und zeigt auf der Seite „Anrufe“ einen erfundenen Stand
+  statt der Verbindung zur Anlage. Das Erklärvideo hat drei Szenen dazu. Die Versionstabelle im Haupt-README ist nachgezogen.
+- Keine Änderung am Programm. Die Bilder stammen aus der Vorschau, nicht von einer echten Anlage.
+
 ## 0.22.0-beta.136
 
 - **Lizenz:** Abschnitt 6 und Anhang nennen nur noch die aus Kienzlefax übernommenen Teile (MIT, Copyright wie im Original); die Teile aus t2med-sumup und

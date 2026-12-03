@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.64
+
+- Beschreibung des Moduls (`README.md`): Bilder von Sprachablauf, Anrufen und Rufgruppen ergänzt (Wunsch des Nutzers; erfundene Beispieldaten aus der lokalen Vorschau). Keine Änderung am Programm.
+
 ## 0.1.0-beta.63
 
 - **Lizenzdatei im Modul:** `LICENSE` mit dem MIT-Hinweis für die aus Kienzlefax übernommenen Teile (`lib/kfx`, Vorlagen der Anlage) liegt jetzt auch im Modularchiv (Pflicht der MIT-Lizenz); Kienzlefon behält seine eigene MIT-Lizenz im Ordner `kienzlefon/`. Keine Änderung am Programm.

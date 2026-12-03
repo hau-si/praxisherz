@@ -75,10 +75,32 @@ if (!is_file("$ziel/telefon/anlage.json")) {
     $cfg = Anlage::netzSpeichern($cfg, ['lokal' => '192.0.2.0/24']);
     $cfg = Anlage::nebenstellenAnlegen($cfg, 4, $tk);
     foreach (['201' => 'Empfang', '202' => 'Empfang 2', '203' => 'Sprechzimmer 1', '204' => 'Labor'] as $nr => $n) $cfg = Anlage::nebenstelleSpeichern($cfg, ['nummer' => $nr, 'name' => $n, 'warteschlange' => $nr <= '202' ? '1' : '']);
+    // Sprachmenü und Rufgruppen an, damit Sprachablauf und Rufgruppen etwas zeigen (anlage.py erzeugt kienzlefon.toml und die Richtlinie).
+    $lid = (string)($cfg['leitungen'][0]['id'] ?? '');
+    $cfg = Anlage::zweckeSpeichern($cfg, ['tel_leitung_ein' => $lid, 'tel_nummer_ein' => '491234560', 'tel_leitung_aus' => $lid, 'tel_kennung_aus' => '491234560', 'tel_aus_zaehlt' => '1',
+        'fax_leitung' => $lid, 'fax_nummer' => '491234569', 'fax_kennung' => '491234569', 'fax_name' => 'Praxis Dr. Beispiel']);
+    $cfg['kienzlefon'] = ['aktiv' => true, 'rufgruppen' => true] + $cfg['kienzlefon'];
     try { Anlage::speichern($cfg, $tk); } catch (Throwable $e) {
         // Ohne Asterisk scheitert nur das Anwenden; die Einstellungen sind dann trotzdem gespeichert.
+        fwrite(STDERR, 'Telefonanlage nicht angewendet: ' . $e->getMessage() . "\n");
         if (!is_file("$ziel/telefon/anlage.json")) file_put_contents("$ziel/telefon/anlage.json", json_encode($cfg, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
+    // Sprachablauf: erfundene Öffnungs- und Telefonzeiten (auf dem Server kommen sie aus Praxis → Öffnungszeiten).
+    try {
+        $sm = Anlage::sprachmenueLesen();
+        if ($sm['bereit'] ?? false) {
+            $tage = array_keys($sm['zeiten']['oeffnungszeiten']['tage']);
+            $zeit = fn(array $w) => array_combine($tage, array_map(fn($i) => $w[$i] ?? '', array_keys($tage)));
+            Anlage::sprachmenueSchreiben(['stand' => $sm['stand'], 'zeit' => [
+                'oeffnungszeiten' => $zeit(['08:00-12:00, 14:00-18:00', '08:00-12:00, 14:00-18:00', '08:00-12:00', '08:00-12:00, 14:00-19:00', '08:00-13:00']),
+                'telefonzeiten' => $zeit(['08:00-11:30, 14:00-17:00', '08:00-11:30, 14:00-17:00', '08:00-11:30', '08:00-11:30, 14:00-18:00', '08:00-12:00'])]], $tk);
+        }
+    } catch (Throwable $e) { fwrite(STDERR, 'Zeiten des Sprachmenüs nicht gesetzt: ' . $e->getMessage() . "\n"); }
+    // Rufgruppen: von der Anlage „bestätigte“ Teilnahme (erfunden; sonst schreibt sie der Steuerungsdienst).
+    if (is_file("$ziel/telefon/kienzlefon/kienzlefon.toml")) {
+        @mkdir("$ziel/telefon/kienzlefon/control", 0700, true);
+        file_put_contents("$ziel/telefon/kienzlefon/control/members-confirmed.json", json_encode(['revision' => 'vorschau-1', 'members' => ['normal' => ['201', '202'], 'specialist' => ['203', '299']]]));
+    } else fwrite(STDERR, "Sprachmenü nicht angelegt (kienzlefon.toml fehlt): Sprachablauf und Rufgruppen bleiben leer.\n");
     // Aufgesprochene Anliegen: verschlüsselt wie vom Whisper-Worker (kienzlefon.crypto), erfundene Anrufer.
     Vorgaenge::schluesselSicherstellen($tk);
     $heute = date('Ymd');
