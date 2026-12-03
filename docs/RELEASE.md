@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.139
+
+- Suche oben links und „Neu in Praxisherz“ kennen das neue Telefonbuch des Moduls Telefon (Telefon 0.1.0-beta.65: feste Nummern, Patienten bearbeiten, Liste aus T2med einlesen).
+  Vorschau und Bilder: `telefon-telefonbuch.png`, feste Nummern in den Beispieldaten. Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.138
 
 - „Neu in Praxisherz“: Einträge zur Warteliste beim Scannen und zu großen QR-Etiketten (Aufgaben 0.1.0-beta.25) sowie zum Umbenennen von Dokumenten der Personalakte

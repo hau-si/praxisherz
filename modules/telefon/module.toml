@@ -5,7 +5,7 @@
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.0-beta.64"
+version = "0.1.0-beta.65"
 core_api = "3"
 description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung für das Modul Fax bereit; Fax lässt sich erst danach installieren."
 
@@ -87,7 +87,12 @@ label = "Telefon: Zeiten, Ansagetexte und Menütasten des Sprachmenüs ändern"
 
 [[rights]]
 id = "patienten"
-label = "Telefon: Patienten im T2med-Telefonverzeichnis suchen und Akte in T2med öffnen"
+label = "Telefon: im Telefonbuch suchen und Akte in T2med öffnen"
+mfa = true
+
+[[rights]]
+id = "telefonbuch"
+label = "Telefon: Telefonbuch bearbeiten und Liste aus T2med einlesen"
 mfa = true
 
 [[rights]]
