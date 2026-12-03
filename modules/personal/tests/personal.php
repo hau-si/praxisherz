@@ -158,6 +158,10 @@ check($d['titel'] === 'Arbeitsvertrag 2020' && is_file($d['pfad']) && substr(spr
 check(fehler(fn() => Dokumente::speichern($anna, 'vertrag', 'x.pdf', '<html>', $erika), 'PDF') && fehler(fn() => Dokumente::speichern($anna, 'gibtsnicht', 'x.pdf', $pdf, $erika), '') && fehler(fn() => Dokumente::speichern(9999, 'vertrag', 'x.pdf', $pdf, $erika), ''), 'nur PDF, bekannte Art, vorhandene Akte');
 $did2 = Dokumente::speichern($carla, 'zeugnis', '../../boese name.pdf', $pdf, $erika);
 check(!str_contains(Dokumente::dokument($did2)['titel'], '/') && Dokumente::dokument($did2)['pfad'] === $d['pfad'], 'Titel bereinigt; gleicher Inhalt liegt nur einmal');
+check(Dokumente::aendern($did2, 'Zeugnis <MFA>', 'zertifikat', $erika) === $carla && Dokumente::liste($carla)[0]['titel'] === 'Zeugnis <MFA>' && Dokumente::liste($carla)[0]['kategorie'] === 'zertifikat'
+    && Dokumente::dokument($did2)['pfad'] === $d['pfad'], 'Dokument umbenannt und Art geändert, Datei bleibt');
+check(str_contains(implode(' ', array_column(Personal::verlauf($carla), 'text')), 'umbenannt in „Zeugnis <MFA>“ und verschoben nach „Zertifikate und Fortbildungen“'), 'Änderung im Verlauf');
+check(fehler(fn() => Dokumente::aendern($did2, '', 'zeugnis', $erika), '') && fehler(fn() => Dokumente::aendern($did2, 'X', 'gibtsnicht', $erika), 'Art') && fehler(fn() => Dokumente::aendern(9999, 'X', 'zeugnis', $erika), 'nicht mehr'), 'Ändern geprüft');
 Dokumente::loeschen($did2, $erika);
 check(is_file($d['pfad']), 'Datei bleibt, solange ein anderes Dokument sie nutzt');
 Dokumente::loeschen($did, $erika);

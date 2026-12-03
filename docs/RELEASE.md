@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.138
+
+- „Neu in Praxisherz“: Einträge zur Warteliste beim Scannen und zu großen QR-Etiketten (Aufgaben 0.1.0-beta.25) sowie zum Umbenennen von Dokumenten der Personalakte
+  (Personal 0.1.0-beta.9). Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.137
 
 - **Bilder für Sprachablauf, Anrufe und Rufgruppen des Telefons** (Wunsch des Nutzers): drei neue Bilder in `docs/screenshots`, eingebunden im Haupt-README und im README des Moduls Telefon.

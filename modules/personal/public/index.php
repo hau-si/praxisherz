@@ -242,6 +242,14 @@ try {
                 case 'nachweis-loeschen':
                     $darf($r['fortbildungen']);
                     pe_weiter($akte(Nachweise::loeschen($id, $wer), 'fortbildungen'), 'nachweis-weg');
+                case 'dokument-aendern':
+                    $darf($r['akte']);
+                    try {
+                        $mid = Dokumente::aendern($id, $_POST['titel'] ?? '', $_POST['kategorie'] ?? '', $wer);
+                    } catch (InvalidArgumentException $e) {
+                        pe_weiter($akte($ma, 'dokumente') . '&dok=' . $id, '', $e->getMessage());
+                    }
+                    pe_weiter($akte($mid, 'dokumente'), 'dok-geaendert');
                 case 'dokument-loeschen':
                     $darf($r['akte']);
                     pe_weiter($akte(Dokumente::loeschen($id, $wer), 'dokumente'), 'dok-weg');
