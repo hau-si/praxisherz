@@ -11,7 +11,7 @@ final class Ansicht {
 
     private const MELDUNGEN = [
         'angelegt' => 'Mitteilung angelegt.', 'gespeichert' => 'Gespeichert.', 'zeiten' => 'Einstellungen für die automatischen Mitteilungen gespeichert.', 'an' => 'Eingeschaltet.', 'aus' => 'Ausgeschaltet.', 'geloescht' => 'Mitteilung gelöscht.',
-        'uebertragen' => 'An die Homepage übertragen.',
+        'uebertragen' => 'An die Homepage übertragen.', 'bewertung' => 'Bewertung gespeichert und übertragen.',
         'eingerichtet' => 'Verbindung gespeichert.', 'getrennt' => 'Verbindung zur Homepage getrennt.',
         'anfrage' => 'Online-Anfrage gespeichert und an die Homepage übertragen.',
     ];
@@ -279,7 +279,7 @@ final class Ansicht {
             . '<li><b>Fenster beim Öffnen:</b> erscheint einmal je Besuch und lässt sich schließen.</li>'
             . '<li><b>Kurzcode-Stelle:</b> dort, wo in WordPress <code>[praxisherz_hinweise]</code> in einer Seite oder einem Widget steht.</li></ul>'
             . self::pluginZeile() . '</section>';
-        return $o . self::anfrageKarte() . '</div></div>';
+        return $o . self::anfrageKarte() . self::bewertungKarte() . '</div></div>';
     }
 
     /** Stand des Plugins in WordPress: automatisch aktuell, veraltet (von Hand ersetzen) oder unbekannt. */
@@ -296,6 +296,24 @@ final class Ansicht {
             . (($p['auto'] ?? false) ? 'Wird bei der nächsten Übertragung eingespielt.' : 'Automatische Aktualisierung ist in WordPress ausgeschaltet – bitte von Hand ersetzen.') . '</p>';
         return '<p class="muted hp-klein">Plugin in WordPress: Version ' . self::h($wp) . ' (aktuell)' . (isset($p['aktualisiert']) ? ', automatisch aktualisiert am ' . self::h(date('d.m.Y, H:i', (int)$p['aktualisiert'])) . ' Uhr' : '')
             . (($p['auto'] ?? false) ? '. Neue Versionen spielt Praxisherz selbst ein.' : '. Automatische Aktualisierung ist in WordPress ausgeschaltet.') . '</p>';
+    }
+
+    /** Knopf „Praxis bewerten“: führt auf die anonyme Bewertung des Moduls Fragebogen. */
+    private static function bewertungKarte(): string {
+        $e = Bewertung::einstellungen();
+        $link = Bewertung::link();
+        $o = '<section class="card" id="bewertung"><h2>Praxis bewerten</h2>'
+            . '<p>Ein Knopf auf der Homepage führt Patientinnen und Patienten zur anonymen Bewertung der Praxis (vier Gesichter, eine Minute). '
+            . 'Fragen, Aushang und Auswertung stehen im Modul <b>Fragebogen</b> unter <b>Bewertung</b>; Antworten von der Homepage zählt die Auswertung dort eigens.</p>';
+        if ($link === '') $o .= '<p class="error">Noch nicht möglich: Im Modul Fragebogen muss der Briefkasten verbunden und die Bewertung eingeschaltet sein (Fragebogen → Bewertung → Fragen).</p>';
+        $o .= '<form method="post" action="' . self::h(self::u('/einrichtung')) . '">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="bewertung">'
+            . '<label class="check"><input type="checkbox" name="aktiv" value="1"' . ($e['aktiv'] ? ' checked' : '') . '> Bewertung auf der Homepage anbieten</label>'
+            . '<label class="check"><input type="checkbox" name="knopf" value="1"' . ($e['knopf'] ? ' checked' : '') . '> Schwebender Knopf unten links auf jeder Seite</label>'
+            . '<label>Beschriftung<input name="text" maxlength="' . Bewertung::TEXT_MAX . '" value="' . self::h($e['text']) . '"></label>'
+            . '<div class="row-buttons"><button>Speichern und übertragen</button></div></form>'
+            . '<p class="muted hp-klein">Mit dem Kurzcode <code>[praxisherz_bewertung]</code> setzen Sie den Knopf an eine beliebige Stelle einer Seite. '
+            . 'Die Homepage speichert dabei nichts: Der Knopf öffnet die Bewertungsseite des Briefkastens in einem neuen Tab. Plugin ab Version 0.6.0.</p>';
+        return $o . '</section>';
     }
 
     /** Einrichtung der Online-Anfrage (Rezept, Überweisung, Sonstiges); die Anfragen erscheinen im Modul Telefon unter „Anliegen“. */

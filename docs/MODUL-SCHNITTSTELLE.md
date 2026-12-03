@@ -269,6 +269,13 @@ Signatur schreibt `pads.json` (`{"pads": [Namen], "zeit"}`, nur eingerichtete Pa
 Der Pad-Dienst benennt ihn in `.laeuft` um, zeigt den QR-Code auf dem ersten freien Pad und löscht den Auftrag danach; keine Patientendaten im Auftrag.
 „Vom Pad nehmen“: wartende Aufträge (`.json`) löscht das Modul selbst, für angezeigte legt es `<kennung>.weg` ab; der Pad-Dienst beendet dann die Anzeige.
 
+## Link zur Praxisbewertung (Fragebogen → Homepage)
+
+Austauschordner `fragebogen_homepage` (beide Module melden ihn mit `[[exchange]]` an). Fragebogen schreibt `bewertung.json`
+(`{"format": 1, "an": true|false, "link": "https://…/b#<Abdruck>.h"}`, erst unter anderem Namen, dann umbenennen, 0660) bei jedem Abgleich, wenn sich
+etwas geändert hat. Homepage liest nur, prüft den Link (https, Seite `/b`, Abdruck mit „.h“) und gibt ihn an das WordPress-Plugin. Keine Bewertungen,
+keine Schlüssel, keine Patientendaten in diesem Ordner.
+
 ## Dienstplan und Arbeitsplätze (Personal ↔ Aufgaben)
 
 Austauschordner `personal_tasks` (beide Module melden ihn mit `[[exchange]]` an). Dateien 0660, erst unter `<name>.neu` schreiben, dann umbenennen.

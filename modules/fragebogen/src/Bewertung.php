@@ -91,8 +91,31 @@ final class Bewertung {
     }
 
     /** Link für QR-Code und Aushang; '' ohne Briefkasten. */
-    public static function link(\KienzleModul $k): string {
-        return Postfach::eingerichtet() ? Postfach::adresse() . '/b#' . Einladungen::abdruck(self::schluessel($k)) : '';
+    /** Woher eine Bewertung kam (steht verschlüsselt im Paket). Kürzel = Anhang am Link hinter dem Abdruck. */
+    public const QUELLEN = ['tablet' => 'Tablet', 'aushang' => 'Aushang', 'homepage' => 'Homepage', 'link' => 'Link'];
+    private const KUERZEL = ['aushang' => '.a', 'homepage' => '.h'];
+    /** Austauschordner mit dem Modul Homepage (Knopf „Praxis bewerten“ auf der Internetseite). */
+    public static string $austausch = '/var/spool/kienzle/austausch/fragebogen_homepage';
+
+    public static function link(\KienzleModul $k, string $quelle = 'link'): string {
+        return Postfach::eingerichtet() ? Postfach::adresse() . '/b#' . Einladungen::abdruck(self::schluessel($k)) . (self::KUERZEL[$quelle] ?? '') : '';
+    }
+
+    /**
+     * Dem Modul Homepage den Link melden (bewertung.json im Austauschordner; nur Adresse und Schlüsselabdruck, keine Bewertungen).
+     * Ohne Austauschordner (Homepage nicht installiert) geschieht nichts.
+     */
+    public static function melden(\KienzleModul $k): bool {
+        if (!is_dir(self::$austausch)) return false;
+        $e = self::einstellungen();
+        $link = $e['an'] && $e['fragen'] ? self::link($k, 'homepage') : '';
+        $neu = (string)json_encode(['format' => 1, 'an' => $link !== '', 'link' => $link], JSON_UNESCAPED_SLASHES);
+        $datei = self::$austausch . '/bewertung.json';
+        if (@file_get_contents($datei) === $neu) return true;
+        $tmp = $datei . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (@file_put_contents($tmp, $neu) === false) return false;
+        @chmod($tmp, 0660);
+        return @rename($tmp, $datei);
     }
 
     /** Für den Abgleich: Fragen und Schlüssel, oder null = Bewertung geschlossen. */
@@ -142,7 +165,7 @@ final class Bewertung {
             }
             if (!$werte && !$text) continue;
             $tag = date('Y-m-d', max(0, min($jetzt, (int)($b['tag'] ?? $jetzt) + 43200)));
-            $pdo->prepare('INSERT INTO bewertungen (tag, quelle, werte, text) VALUES (?, ?, ?, ?)')->execute([$tag, ($d['quelle'] ?? '') === 'tablet' ? 'tablet' : 'link',
+            $pdo->prepare('INSERT INTO bewertungen (tag, quelle, werte, text) VALUES (?, ?, ?, ?)')->execute([$tag, isset(self::QUELLEN[$d['quelle'] ?? '']) ? (string)$d['quelle'] : 'link',
                 (string)json_encode($werte), $text ? $k->verschluesseln((string)json_encode($text, JSON_UNESCAPED_UNICODE), 'bewertung') : '']);
             $o['neu']++;
         }
@@ -168,16 +191,16 @@ final class Bewertung {
 
     /**
      * Zahlen eines Zeitraums für die heutigen Fragen.
-     * @return array{anzahl:int, tablet:int, link:int, schnitt:?float, werte:int, texte:int, fragen:list<array{id:string,text:string,n:int,schnitt:?float,verteilung:array<int,int>}>}
+     * @return array{anzahl:int, tablet:int, link:int, aushang:int, homepage:int, schnitt:?float, werte:int, texte:int, fragen:list<array{id:string,text:string,n:int,schnitt:?float,verteilung:array<int,int>}>}
      */
     public static function auswertung(?string $von, ?string $bis): array {
         $fragen = [];
         foreach (self::einstellungen()['fragen'] as $f) if ($f['typ'] === 'gesichter') $fragen[$f['id']] = ['id' => $f['id'], 'text' => $f['text'], 'n' => 0, 'summe' => 0, 'verteilung' => [4 => 0, 3 => 0, 2 => 0, 1 => 0]];
-        $o = ['anzahl' => 0, 'tablet' => 0, 'link' => 0, 'schnitt' => null, 'werte' => 0, 'texte' => 0];
+        $o = ['anzahl' => 0, 'tablet' => 0, 'link' => 0, 'aushang' => 0, 'homepage' => 0, 'schnitt' => null, 'werte' => 0, 'texte' => 0];
         $summe = 0;
         foreach (self::zeilen($von, $bis) as $z) {
             $o['anzahl']++;
-            $o[$z['quelle'] === 'tablet' ? 'tablet' : 'link']++;
+            $o[isset(self::QUELLEN[$z['quelle']]) ? $z['quelle'] : 'link']++;
             if ($z['text'] !== '') $o['texte']++;
             foreach ((array)json_decode($z['werte'], true) as $id => $w) {
                 if (!isset($fragen[$id]) || !is_int($w) || $w < 1 || $w > 4) continue;

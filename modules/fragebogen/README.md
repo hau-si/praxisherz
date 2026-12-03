@@ -16,7 +16,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Tablet im Wartezimmer:** Ein fest aufgestelltes Tablet (z. B. iPad) zeigt den Fragebogen ohne Scannen. Weg „Ans Tablet“ beim Ausgeben; am Tablet stehen nur
   die Anfangsbuchstaben, der Patient tippt sein Geburtsdatum ein. Danach kehrt das Tablet zum Ruhebild (Uhrzeit, Praxisname) zurück. Keine App nötig, läuft über das Internet.
 - **Anonyme Praxisbewertung:** vier Gesichter, eine Frage je Bildschirm, Freitext; am Tablet, per Link oder über den QR-Code eines Aushangs (A4-PDF zum Drucken).
-  Seite „Bewertung“ mit Durchschnitt, Verlauf, Verteilung je Frage und Anmerkungen; die Fragen sind frei änderbar.
+  Seite „Bewertung“ mit Durchschnitt, Verlauf, Verteilung je Frage und Anmerkungen; die Fragen sind frei änderbar. Mit dem Modul Homepage auch als Knopf
+  auf der Internetseite; die Auswertung zählt Tablet, Aushang, Homepage und Link getrennt.
 - **Liste:** Reiter Ausgefüllt, Verschickt, Abgelegt, Abgelaufen und Archiv; archivieren und löschen direkt in der Liste.
 - **Ausfüllen:** eine Frage je Bildschirm mit großen Knöpfen, Folgefragen, Unterschrift mit dem Finger, Prüfseite vor dem Absenden.
 - **Ansehen und ablegen:** Antworten mit Punktzahl; ausgefüllte Bögen gehen automatisch als PDF mit Akteneintrag in T2med, sobald der Patient dort mit „Fragebogen“ geöffnet ist (abschaltbar; sonst „In T2med ablegen“). Andere Telefonnummer oder E-Mail: das Praxisteam entscheidet, ob T2med sie übernimmt oder nur ein Akteneintrag entsteht.

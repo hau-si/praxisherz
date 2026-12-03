@@ -1,5 +1,11 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.5
+
+- Bewertung: Der Link trägt hinter dem Schlüsselabdruck wahlweise die Herkunft („.a“ = Aushang, „.h“ = Homepage). Sie steht nur hinter `#`, erreicht den
+  Briefkasten nie und geht verschlüsselt mit der Bewertung an die Praxis, damit die Auswertung Tablet, Aushang, Homepage und Link unterscheiden kann.
+  Ältere Links ohne Anhang gelten weiter. Nicht auf einem echten Webspace geprüft.
+
 ## 0.1.0-beta.4
 
 - **Tablet im Wartezimmer:** neue Seite `/t/<Kennung>` für ein fest aufgestelltes Tablet (Ruhebild mit Uhrzeit und Praxisname). Die Praxis schickt einen Fragebogen
