@@ -1,5 +1,15 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.6
+
+- **Dienstplan prüft Ruhezeit und Höchstarbeitszeit:** Die Praxisleitung sieht im Wochenplan eine rote Marke am Tag und darunter die Liste „Arbeitszeit prüfen“, wenn zwischen zwei
+  Arbeitstagen weniger als 11 Stunden Ruhe liegen (auch zum Sonntag davor und zum Montag danach), mehr als 10 Stunden Arbeitszeit an einem Tag (ohne Pausen) oder mehr als 48 Stunden
+  in der Woche geplant sind. Unter 18 Jahren gelten 12 Stunden Ruhe, 8 Stunden am Tag und 40 Stunden in der Woche. Der Hinweis steht auch in der Karte des Tages; vor dem
+  Veröffentlichen fragt der Plan nach. Er warnt nur und sperrt nicht – Ausnahmen entscheiden Sie selbst.
+- **Zeitkorrektur: Vorgabe „laufende Woche“.** Eigene Korrekturen und Nachträge gelten ab Montag der laufenden Woche sofort, ältere brauchen die Freigabe. Bisher war die Vorgabe „nie“.
+  Wer die Regel in den Einstellungen schon gespeichert hat, behält seine Wahl.
+- **Nicht geprüft:** auf der VM; nicht arbeitsrechtlich geprüft (die Grenzen sind die allgemeinen Werte, keine Ausnahmen aus Tarifvertrag, keine Pausen- oder Wochenendregeln).
+
 ## 0.1.0-beta.5
 
 Stufe 4 von 4: **Dienstplan**. Dazu: Korrekturen eigener Zeiten brauchen jetzt eine Freigabe.

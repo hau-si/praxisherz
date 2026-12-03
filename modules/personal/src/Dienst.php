@@ -287,6 +287,51 @@ final class Dienst {
         return $out;
     }
 
+    // ---- Ruhezeit und Höchstarbeitszeit ------------------------------------------------------------------------------------------
+
+    /** Grenzen in Minuten: Ruhe zwischen zwei Arbeitstagen, Arbeitszeit je Tag (ohne Pausen) und je Woche; unter 18 Jahren strenger. Der Plan warnt nur, er sperrt nicht. */
+    public const GRENZEN = ['ruhe' => 660, 'tag' => 600, 'woche' => 2880];
+    public const GRENZEN_JUGEND = ['ruhe' => 720, 'tag' => 480, 'woche' => 2400];
+
+    /**
+     * Prüft die geplanten Dienste einer Woche: Ruhezeit zum Vortag (auch zum Sonntag davor und zum Montag danach), Arbeitszeit je Tag und in der Woche.
+     * @param list<array> $team Personalakten (id, geburt)
+     * @return array<int,list<array{tag:string, art:string, kurz:string, text:string}>> Mitarbeiter → Hinweise; tag '' = ganze Woche
+     */
+    public static function pruefung(string $montag, array $team): array {
+        $sonntag = Zeiten::plus($montag, 6);
+        $st = self::pdo()->prepare('SELECT * FROM dienste WHERE datum >= ? AND datum <= ? ORDER BY datum, von, id');
+        $st->execute([Zeiten::plus($montag, -1), Zeiten::plus($montag, 7)]);
+        $alle = [];
+        foreach ($st->fetchAll() as $d) $alle[(int)$d['mitarbeiter']][(string)$d['datum']][] = $d;
+        $out = [];
+        foreach ($team as $m) {
+            $id = (int)$m['id'];
+            if (!isset($alle[$id])) continue;
+            $woche = 0;
+            for ($i = 0; $i <= 7; $i++) {
+                $d = Zeiten::plus($montag, $i);
+                $liste = $alle[$id][$d] ?? [];
+                if (!$liste) continue;
+                $g = Zeiten::jugend($m, $d) ? self::GRENZEN_JUGEND : self::GRENZEN;
+                $std = intdiv($g['ruhe'], 60);
+                if ($vortag = $alle[$id][Zeiten::plus($d, -1)] ?? []) {
+                    $ruhe = 1440 - max(array_map(fn($x) => (int)$x['bis'], $vortag)) + min(array_map(fn($x) => (int)$x['von'], $liste));
+                    if ($ruhe < $g['ruhe']) $out[$id][] = $i < 7
+                        ? ['tag' => $d, 'art' => 'ruhe', 'kurz' => 'Ruhezeit ' . Zeiten::hm($ruhe), 'text' => 'Ruhezeit nach dem Dienst am Vortag nur ' . Zeiten::hm($ruhe) . ' Std. (mindestens ' . $std . ')']
+                        : ['tag' => $sonntag, 'art' => 'ruhe', 'kurz' => 'Ruhezeit ' . Zeiten::hm($ruhe), 'text' => 'Ruhezeit bis zum Dienst am Montag danach nur ' . Zeiten::hm($ruhe) . ' Std. (mindestens ' . $std . ')'];
+                }
+                if ($i === 7) break;
+                $tag = array_sum(array_map(fn($x) => self::dauer($x), $liste));
+                $woche += $tag;
+                if ($tag > $g['tag']) $out[$id][] = ['tag' => $d, 'art' => 'tag', 'kurz' => 'über ' . intdiv($g['tag'], 60) . ' Std.', 'text' => Zeiten::hm($tag) . ' Std. Arbeitszeit geplant (höchstens ' . intdiv($g['tag'], 60) . ')'];
+            }
+            $g = Zeiten::jugend($m, $montag) ? self::GRENZEN_JUGEND : self::GRENZEN;
+            if ($woche > $g['woche']) $out[$id][] = ['tag' => '', 'art' => 'woche', 'kurz' => 'über ' . intdiv($g['woche'], 60) . ' Std.', 'text' => Zeiten::hm($woche) . ' Std. in der Woche geplant (höchstens ' . intdiv($g['woche'], 60) . ')'];
+        }
+        return $out;
+    }
+
     // ---- Musterwoche und Kopieren --------------------------------------------------------------------------------------------
 
     /** @return list<array{id:int, name:string, dienste:int}> Musterwochen nach Namen */

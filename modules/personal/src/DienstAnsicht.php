@@ -79,6 +79,9 @@ final class DienstAnsicht {
             . '<a class="ib" href="' . self::h(self::u($q + ['woche' => Zeiten::plus($montag, 7)])) . '" title="Woche danach" aria-label="Woche danach">' . Ansicht::ico('weiter') . '</a>'
             . ($montag !== Zeiten::montag($heute) ? '<a class="button secondary" href="' . self::h(self::u($q)) . '">Heute</a>' : '')
             . ($leitung ? Ansicht::tag($ver ? 'veröffentlicht' : 'Entwurf', $ver ? 'ok' : 'warn') : '') . '<span class="pe-fuell"></span>';
+        $team = Personal::liste(true, $heute);
+        $pruef = $leitung ? Dienst::pruefung($montag, $team) : [];
+        $offen = array_sum(array_map('count', $pruef));
         if ($leitung) {
             $kuenftig = Zeiten::plus($montag, 6) >= $heute;
             if ($kuenftig) {
@@ -90,20 +93,24 @@ final class DienstAnsicht {
                 }
             }
             $o .= $ver ? Ansicht::form('dienst-entwurf', ['woche' => $montag], 'inline', $hier) . '<button class="secondary" type="submit" data-frage="Woche zurück in den Entwurf? Das Team sieht sie dann nicht mehr.">Zurück in den Entwurf</button></form>'
-                : Ansicht::form('dienst-veroeffentlichen', ['woche' => $montag], 'inline', $hier) . '<button class="button primary mit-icon" type="submit">' . Ansicht::ico('ok') . 'Veröffentlichen</button></form>';
+                : Ansicht::form('dienst-veroeffentlichen', ['woche' => $montag], 'inline', $hier) . '<button class="button primary mit-icon" type="submit"' . ($offen > 0 ? ' data-frage="' . self::h($offen === 1 ? 'Ein Hinweis zu Ruhezeit oder Höchstarbeitszeit ist offen.' : $offen . ' Hinweise zu Ruhezeit oder Höchstarbeitszeit sind offen.') . ' Trotzdem veröffentlichen?"' : '') . '>' . Ansicht::ico('ok') . 'Veröffentlichen</button></form>';
         }
         $o .= '</div>';
         if (!$leitung && !$ver) return $o . '<p class="muted leerstand">Der Dienstplan für diese Woche ist noch nicht veröffentlicht.</p></section>';
         if ($ich) Dienst::ungesehen((int)$ich['id'], $montag);
-        $team = Personal::liste(true, $heute);
         if (!$team) return $o . '<p class="muted leerstand">Noch keine Personalakten.</p></section>';
         $dienste = Dienst::wochenDienste($montag);
         $tage = self::tage($montag, $team, $dienste);
         $bel = Urlaub::belegung($montag, Zeiten::plus($montag, 6));
         // Bearbeiten: ein Tag einer Person (nur Praxisleitung)
         if ($leitung && isset($get['ma'], $get['tag']) && is_string($get['ma']) && ctype_digit($get['ma']) && is_string($get['tag']) && in_array($get['tag'], $tage, true)
-            && ($m = Personal::mitarbeiter((int)$get['ma'], $heute))) $o .= self::bearbeiten($m, $get['tag'], $hier, $dienste[(int)$m['id']][$get['tag']] ?? [], $bel[(int)$m['id']][$get['tag']] ?? null);
-        $o .= $ansicht === 'plaetze' ? self::nachPlaetzen($team, $tage, $dienste, $bel, $ich) : self::nachPersonen($team, $tage, $dienste, $bel, $ich, $montag, $q);
+            && ($m = Personal::mitarbeiter((int)$get['ma'], $heute))) $o .= self::bearbeiten($m, $get['tag'], $hier, $dienste[(int)$m['id']][$get['tag']] ?? [], $bel[(int)$m['id']][$get['tag']] ?? null, array_values(array_filter($pruef[(int)$m['id']] ?? [], fn($w) => $w['tag'] === $get['tag'] || $w['tag'] === '')));
+        $o .= $ansicht === 'plaetze' ? self::nachPlaetzen($team, $tage, $dienste, $bel, $ich) : self::nachPersonen($team, $tage, $dienste, $bel, $ich, $montag, $q, $pruef);
+        if ($offen > 0) {
+            $o .= '<div class="pe-dp-pruef" id="dp-pruef"><h3>Arbeitszeit prüfen (' . $offen . ') ' . Ansicht::hilfe('Der Plan warnt, er sperrt nicht: weniger als 11 Stunden Ruhe zwischen zwei Arbeitstagen, mehr als 10 Stunden Arbeitszeit am Tag (ohne Pausen) oder mehr als 48 Stunden in der Woche. Unter 18 Jahren gelten 12 Stunden Ruhe, 8 Stunden am Tag und 40 Stunden in der Woche. Ausnahmen entscheiden Sie selbst.') . '</h3><ul>';
+            foreach ($team as $m) foreach ($pruef[(int)$m['id']] ?? [] as $w) $o .= '<li><strong>' . self::h($m['name']) . '</strong> · ' . self::h(($w['tag'] !== '' ? self::tagText($w['tag']) . ' ' : '') . $w['text']) . '</li>';
+            $o .= '</ul></div>';
+        }
         if ($leitung && $dienste) {
             $o .= '<details class="how pe-dp-speichern"><summary>Diese Woche als Musterwoche speichern</summary>' . Ansicht::form('dienst-vorlage-speichern', ['woche' => $montag], 'pe-form', $hier)
                 . '<p class="muted">Mehrere Musterwochen sind möglich, zum Beispiel „Normal“ und „Unterbesetzt“ (eine Person weniger). Beim Anwenden wählen Sie oben, welche gilt.</p><div class="pe-felder pe-dp-felder">';
@@ -126,7 +133,7 @@ final class DienstAnsicht {
         return Urlaub::arbeitstag($m, $d) ? ['', ''] : ['we', 'frei'];
     }
 
-    private static function nachPersonen(array $team, array $tage, array $dienste, array $bel, ?array $ich, string $montag, array $q): string {
+    private static function nachPersonen(array $team, array $tage, array $dienste, array $bel, ?array $ich, string $montag, array $q, array $pruef = []): string {
         $leitung = self::darf();
         $heute = Zeiten::heute();
         $plaetze = Dienst::plaetze();
@@ -148,12 +155,15 @@ final class DienstAnsicht {
                 if (!$liste) $zelle .= $text !== '' ? '<span class="pe-frei ' . $kl . '">' . self::h($text) . '</span>' : '';
                 elseif ($a && $a['halb'] !== '') $zelle .= '<span class="pe-frei">' . self::h(UrlaubAnsicht::sicht($a, (bool)$eigen)[1]) . '</span>';
                 if ($leitung && !$liste && $kl !== 'ft' && !($a && $a['halb'] === '' && $a['status'] === 'genehmigt')) $zelle .= '<a class="pe-dp-plus" href="' . self::h($link) . '" title="Dienst eintragen" aria-label="Dienst eintragen für ' . self::h($m['name'] . ', ' . self::tagText($d)) . '">+</a>';
+                foreach ($pruef[$id] ?? [] as $w) if ($w['tag'] === $d) $zelle .= '<span class="pe-dp-warn" title="' . self::h($w['text']) . '">' . self::h($w['kurz']) . '</span>';
                 $o .= '<td' . ($d === $heute ? ' class="heute"' : '') . '>' . $zelle . '</td>';
             }
             $s = Dienst::stunden($m, $montag, $dienste[$id] ?? [], $bel);
             $ist = $s['plan'] + $s['frei'];
             $o .= '<td class="std' . ($s['soll'] > 0 && $ist !== $s['soll'] ? ($ist < $s['soll'] ? ' pe-minus' : ' pe-mehr') : '') . '" title="' . self::h($s['frei'] > 0 ? Zeiten::hm($s['plan']) . ' geplant, ' . Zeiten::hm($s['frei']) . ' frei oder abwesend' : 'geplant') . '">'
-                . Zeiten::hm($ist) . ($s['soll'] > 0 ? ' / ' . Zeiten::hm($s['soll']) : '') . '</td></tr>';
+                . Zeiten::hm($ist) . ($s['soll'] > 0 ? ' / ' . Zeiten::hm($s['soll']) : '');
+            foreach ($pruef[$id] ?? [] as $w) if ($w['tag'] === '') $o .= '<span class="pe-dp-warn" title="' . self::h($w['text']) . '">' . self::h($w['kurz']) . '</span>';
+            $o .= '</td></tr>';
         }
         $o .= '<tr class="da"><th class="n" scope="row">im Dienst</th>';
         foreach ($tage as $d) {
@@ -207,7 +217,7 @@ final class DienstAnsicht {
     }
 
     /** Karte zum Eintragen: Dienste einer Person an einem Tag. */
-    private static function bearbeiten(array $m, string $tag, string $hier, array $liste, ?array $abw): string {
+    private static function bearbeiten(array $m, string $tag, string $hier, array $liste, ?array $abw, array $warn = []): string {
         $schichten = Dienst::schichten();
         $plaetze = Dienst::plaetze();
         $felder = static function (?array $d) use ($schichten, $plaetze): string {
@@ -224,6 +234,7 @@ final class DienstAnsicht {
                 . Ansicht::feld('Notiz', 'notiz', $d ? (string)$d['notiz'] : '', 'text', ' maxlength="80"') . '</div>';
         };
         $o = '<div class="pe-dp-tag" id="dp-tag"><h3>' . self::h($m['name'] . ' · ' . self::tagText($tag)) . '</h3>';
+        foreach ($warn as $w) $o .= '<p class="pe-dp-warn">' . self::h($w['text']) . '</p>';
         if ($abw) $o .= '<p class="muted">An diesem Tag eingetragen: ' . self::h(UrlaubAnsicht::sicht($abw, false)[1]) . '.</p>';
         foreach ($liste as $d) {
             $t = Dienst::tauschZu((int)$d['id']);

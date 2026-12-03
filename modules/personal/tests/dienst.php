@@ -171,4 +171,21 @@ Speicher::pdo()->prepare('UPDATE mitarbeiter SET zeit = 1 WHERE id = ?')->execut
 $anna = Personal::mitarbeiter($a, '2027-02-05');
 $mo = Konto::monat($anna, '2027-02', '2027-02-04');
 check($mo['soll'] === 840 && $mo['tage'] === 2, 'Stundenkonto: Mo 8 + Di 6 Stunden Soll, Mittwoch frei');
+// Ruhezeit und Höchstarbeitszeit (Woche ab Montag, 08.03.2027): der Plan warnt, er sperrt nicht
+$ben = Personal::mitarbeiter($b, '2027-03-08');
+foreach ([['2027-03-08', '12', '22', '0'], ['2027-03-09', '7', '18:30', '30'], ['2027-03-10', '8', '18:30', '30'], ['2027-03-11', '8', '18:30', '30'], ['2027-03-12', '8', '18:30', '30'], ['2027-03-14', '14', '22', '0'], ['2027-03-15', '6', '10', '0']] as [$tag, $von, $bis, $pause])
+    Dienst::speichern(0, $ben, ['datum' => $tag, 'von' => $von, 'bis' => $bis, 'pause' => $pause]);
+$team = Personal::liste(true, '2027-03-08');
+$pr = Dienst::pruefung('2027-03-08', $team);
+$w = array_map(fn($x) => $x['tag'] . ':' . $x['art'], $pr[$b] ?? []);
+check($w === ['2027-03-09:ruhe', '2027-03-09:tag', '2027-03-14:ruhe', ':woche'], 'Prüfung: Ruhezeit, über 10 Stunden, Ruhezeit zum Montag danach, über 48 Stunden: ' . implode(' ', $w));
+check(str_contains($pr[$b][0]['text'], 'nur 9:00 Std. (mindestens 11)') && str_contains($pr[$b][1]['text'], '11:00 Std.') && str_contains($pr[$b][2]['text'], 'Montag danach nur 8:00') && str_contains($pr[$b][3]['text'], '59:00 Std. in der Woche'), 'Prüfung: Texte');
+check(!isset($pr[$a]) && array_map(fn($x) => $x['tag'] . ':' . $x['art'], Dienst::pruefung('2027-03-15', $team)[$b] ?? []) === ['2027-03-15:ruhe'], 'Prüfung: ohne Dienste nichts; Ruhezeit zum Sonntag davor zählt in der Folgewoche');
+// unter 18: 12 Stunden Ruhe, 8 Stunden am Tag
+$j = Personal::speichern(0, ['vorname' => 'Jule', 'nachname' => 'Jung', 'art' => 'azubi', 'login' => 'jule', 'geburt' => '2010-06-01', 'eintritt' => '2026-09-01'], ['anna', 'ben', 'jule'], $erika);
+$jule = Personal::mitarbeiter($j, '2027-03-08');
+Dienst::speichern(0, $jule, ['datum' => '2027-03-08', 'von' => '8', 'bis' => '17', 'pause' => '30']);
+Dienst::speichern(0, $jule, ['datum' => '2027-03-09', 'von' => '4:30', 'bis' => '8', 'pause' => '0']);
+$w = array_map(fn($x) => $x['tag'] . ':' . $x['art'] . ':' . $x['kurz'], Dienst::pruefung('2027-03-08', Personal::liste(true, '2027-03-08'))[$j] ?? []);
+check($w === ['2027-03-08:tag:über 8 Std.', '2027-03-09:ruhe:Ruhezeit 11:30'], 'Prüfung unter 18: ' . implode(' ', $w));
 echo "personal: Dienstplan in Ordnung\n";

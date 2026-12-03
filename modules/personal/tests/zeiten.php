@@ -220,7 +220,7 @@ Speicher::einstellen('zeit_selbst', '1');
 $regel = static function (string $r): array { Speicher::einstellen('zeit_frei', $r); return array_map(fn($tag) => Zeiten::ohneAntrag($tag), ['2026-12-07', '2026-12-04', '2026-11-30', '2026-10-30']); };
 check($regel('nie') === [false, false, false, false] && $regel('tag') === [true, false, false, false] && $regel('woche') === [true, false, false, false] && $regel('monat') === [true, true, false, false] && $regel('immer') === [true, true, true, false], 'Regel: bis wann ohne Freigabe');
 Zeiten::einstellungenSpeichern(['zeit_selbst' => '1', 'zeit_frei' => 'unsinn', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0']);
-check(Zeiten::einstellung('zeit_frei') === 'nie', 'unbekannte Regel = immer mit Freigabe');
+check(Zeiten::einstellung('zeit_frei') === 'woche', 'unbekannte Regel = Vorgabe (laufende Woche)');
 Speicher::einstellen('zeit_an', '1');
 $vor = Zeiten::fassung(Zeiten::eintrag($vergessen));
 check(fehler(fn() => Zeiten::beantragen('aendern', $vergessen, ['kommt' => '08:00', 'geht' => '16:30', 'grund' => 'Test'], $anna, $jung), 'keine Korrektur beantragen') && fehler(fn() => Zeiten::beantragen('aendern', $vergessen, ['kommt' => '08:00', 'geht' => '16:30', 'grund' => 'Test'], $anna, $id), 'unverändert')
