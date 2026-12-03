@@ -564,6 +564,21 @@ check(count($v30) >= 5 && count($v30) <= 6 && end($v30)['n'] === 2 && $v30[0]['s
 $v365 = Bewertung::verlauf('365', $jetzt);
 check(count($v365) === 12 || count($v365) === 13, 'Verlauf in Monaten: ' . count($v365));
 check(array_sum(array_column($v365, 'n')) === 6 && array_sum(array_column(Bewertung::verlauf('alle', $jetzt), 'n')) === 6, 'alle Bewertungen im Verlauf');
+// Zahlen für das QM (Patientenbefragung): nur Summen, keine Anmerkungen
+Bewertung::$austauschQm = "$dir/austausch-qm";
+check(Bewertung::meldenQm($jetzt) === false, 'ohne Austauschordner keine Zahlen ans QM');
+mkdir(Bewertung::$austauschQm, 0770, true);
+check(Bewertung::meldenQm($jetzt), 'Zahlen ans QM gemeldet');
+$qmRoh = (string)file_get_contents(Bewertung::$austauschQm . '/befragung.json');
+$qm = json_decode($qmRoh, true);
+check($qm['format'] === 1 && $qm['an'] === true && $qm['stand'] === $heute && array_column($qm['fragen'], 'id') === ['gesamt', 'warten', 'team', 'erklaert'], 'QM: Kopf und Gesichter-Fragen (ohne Textfrage)');
+check(array_map('strval', array_keys($qm['zeit'])) === ['30', '90', '365', 'alle'] && $qm['zeit']['alle']['anzahl'] === 6 && $qm['zeit']['30']['anzahl'] === 2 && $qm['zeit']['30']['vor'] == 2 && $qm['zeit']['alle']['vor'] === null, 'QM: Zeiträume mit Vergleich');
+check(array_sum($qm['zeit']['alle']['fragen']['gesamt']['verteilung']) === $qm['zeit']['alle']['fragen']['gesamt']['n'] && array_sum($qm['zeit']['alle']['quellen']) === 6, 'QM: Verteilung und Herkunft');
+check(count($qm['quartale']) >= 1 && count($qm['quartale']) <= Bewertung::QM_QUARTALE && end($qm['quartale'])['q'] === date('Y', $jetzt) . '-' . (intdiv((int)date('n', $jetzt) - 1, 3) + 1) && $qm['quartale'][0]['anzahl'] > 0
+    && array_sum(array_column($qm['quartale'], 'anzahl')) === 6, 'QM: Quartale bis heute, führende leere entfallen');
+check(!str_contains($qmRoh, 'Wartezeit war') && !str_contains($qmRoh, 'v1:'), 'QM: keine Anmerkungen in der Datei');
+$zeitDatei = filemtime(Bewertung::$austauschQm . '/befragung.json');
+check(Bewertung::meldenQm($jetzt) && filemtime(Bewertung::$austauschQm . '/befragung.json') === $zeitDatei && (fileperms(Bewertung::$austauschQm . '/befragung.json') & 0777) === 0660, 'QM: unverändert nicht neu geschrieben, Rechte 0660');
 check(Bewertung::zahl(3.449) === '3,4' && Bewertung::prozent(4.0) === 100 && Bewertung::prozent(1.0) === 0 && Bewertung::prozent(null) === null, 'Zahlen');
 // Fragen ändern: Text, Reihenfolge, neue Frage, entfernen; die Art bleibt
 Bewertung::speichern(['an' => '1', 'einleitung' => 'Kurz gefragt', 'dank' => 'Danke!', 'neu_text' => 'Wie zufrieden waren Sie mit der Terminvergabe?', 'neu_typ' => 'gesichter',

@@ -118,6 +118,58 @@ final class Bewertung {
         return @rename($tmp, $datei);
     }
 
+    /** Austauschordner mit dem Modul QM (Reiter „Patientenbefragung“). */
+    public static string $austauschQm = '/var/spool/kienzle/austausch/fragebogen_qm';
+    public const QM_QUARTALE = 8;
+
+    /**
+     * Zahlen für den Reiter „Patientenbefragung“ im QM: nur Summen (Anzahl, Durchschnitt, Verteilung) je Zeitraum und Quartal.
+     * Nie einzelne Bewertungen, nie Anmerkungen – die bleiben verschlüsselt in diesem Modul.
+     */
+    public static function fuerQm(?int $jetzt = null): array {
+        $jetzt ??= time();
+        $e = self::einstellungen();
+        $fragen = [];
+        foreach ($e['fragen'] as $f) if ($f['typ'] === 'gesichter') $fragen[] = ['id' => $f['id'], 'text' => $f['text']];
+        $je = static function (array $a): array {
+            $o = [];
+            foreach ($a['fragen'] as $f) $o[$f['id']] = ['n' => $f['n'], 'schnitt' => $f['schnitt'] === null ? null : round($f['schnitt'], 2), 'verteilung' => array_values($f['verteilung'])];
+            return $o;
+        };
+        $rund = static fn(?float $x): ?float => $x === null ? null : round($x, 2);
+        $zeit = [];
+        foreach (array_keys(self::ZEITEN) as $z) {
+            [$von, $bis, $vv, $vb] = self::zeitraum((string)$z, $jetzt);
+            $a = self::auswertung($von, $bis);
+            $zeit[(string)$z] = ['anzahl' => $a['anzahl'], 'schnitt' => $rund($a['schnitt']), 'vor' => $vv !== null ? $rund(self::auswertung($vv, $vb)['schnitt']) : null, 'texte' => $a['texte'],
+                'quellen' => ['tablet' => $a['tablet'], 'aushang' => $a['aushang'], 'homepage' => $a['homepage'], 'link' => $a['link']], 'fragen' => $je($a)];
+        }
+        $quartale = [];
+        $jahr = (int)date('Y', $jetzt);
+        $q = intdiv((int)date('n', $jetzt) - 1, 3) + 1;
+        for ($i = 0; $i < self::QM_QUARTALE; $i++) {
+            $von = sprintf('%04d-%02d-01', $jahr, $q * 3 - 2);
+            $a = self::auswertung($von, date('Y-m-t', (int)strtotime(sprintf('%04d-%02d-01', $jahr, $q * 3))));
+            array_unshift($quartale, ['q' => $jahr . '-' . $q, 'anzahl' => $a['anzahl'], 'schnitt' => $rund($a['schnitt']),
+                'fragen' => array_map(static fn($f) => ['n' => $f['n'], 'schnitt' => $f['schnitt']], $je($a))]);
+            if (--$q < 1) { $q = 4; $jahr--; }
+        }
+        while (count($quartale) > 1 && $quartale[0]['anzahl'] === 0) array_shift($quartale);
+        return ['format' => 1, 'an' => $e['an'] && $fragen !== [], 'stand' => date('Y-m-d', $jetzt), 'fragen' => $fragen, 'zeit' => $zeit, 'quartale' => $quartale];
+    }
+
+    /** befragung.json in den Austauschordner mit dem QM schreiben (nur bei Änderung). Ohne Ordner (QM nicht installiert) geschieht nichts. */
+    public static function meldenQm(?int $jetzt = null): bool {
+        if (!is_dir(self::$austauschQm)) return false;
+        $neu = (string)json_encode(self::fuerQm($jetzt), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $datei = self::$austauschQm . '/befragung.json';
+        if (@file_get_contents($datei) === $neu) return true;
+        $tmp = $datei . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (@file_put_contents($tmp, $neu) === false) return false;
+        @chmod($tmp, 0660);
+        return @rename($tmp, $datei);
+    }
+
     /** Für den Abgleich: Fragen und Schlüssel, oder null = Bewertung geschlossen. */
     public static function fuerBriefkasten(\KienzleModul $k, string $praxis): ?array {
         $e = self::einstellungen();
