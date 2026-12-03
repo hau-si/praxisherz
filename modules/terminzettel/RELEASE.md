@@ -1,5 +1,9 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.36
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht (Hinweis bei Druckfehler); Bild neu erzeugt. Keine Änderung am Programm.
+
 ## 1.3.0-beta.35
 
 - **Erklärungen hinter dem „?“:** Lange graue Erklärtexte unter Überschriften der Einstellungen erscheinen jetzt erst nach einem Klick auf das runde „?“ neben der Überschrift.

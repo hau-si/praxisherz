@@ -1,8 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.61
+
+- Verweise auf die Aufrufadressen zeigen auf den neuen Reiter Einrichtung → T2med → Drittanbieter-Anbindung (Basis 0.22.0-beta.135).
+
 ## 0.1.0-beta.60
 
-- Verweise auf die Aufrufadressen zeigen auf den neuen Reiter Einrichtung → T2med → Drittanbieter-Anbindung (Basis 0.22.0-beta.134).
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht (Antworttexte, Akteneintrag in T2med, Einstellungen mit Bild, Gespräche beenden); Bilder neu erzeugt. Keine Änderung am Programm.
 
 ## 0.1.0-beta.59
 

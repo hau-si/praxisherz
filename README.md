@@ -4,19 +4,20 @@ Praxis-Appliance für Hausarztpraxen mit T2med: **eine Basis**, einmal auf einer
 einzeln dazukommen. Verwaltung komplett im Webinterface; Anmeldung, Benutzer und Rechte, Firewall, Admin-Zugang mit OTP,
 Updates, verschlüsselte Sicherung und die Verbindungen zu T2med, E-Mail, SMS und Netzwerkspeicher gibt es nur einmal, in der Basis.
 
-Stand (29.11.2026, Zweig `beta`): **Basis 0.22.0-beta.88** mit den Modulen (jedes Modul hat ein eigenes README mit Bildern, Voraussetzungen und Rechten)
+Stand (03.12.2026, Zweig `beta`): **Basis 0.22.0-beta.134** mit den Modulen (jedes Modul hat ein eigenes README mit Bildern, Voraussetzungen und Rechten)
 
 | Modul | Version | Was es kann |
 |---|---|---|
-| [**Kasse**](modules/kasse/README.md) | 2.3.4-beta.88 | Kartenzahlung am SumUp-Terminal, bar oder per Überweisung mit QR-Code. Rechnungen aus T2med kommen über den Drucker „vKasse“ an und werden gelesen (auch per Texterkennung, mit Nachbearbeitung nicht erkannter Rechnungen). IGeL und GOÄ ohne T2med-Rechnung, Storno, Vorgänge mit Excel-Export, Post per Letterxpress, PDF-Ablage im Netzwerkordner. |
-| [**Terminzettel**](modules/terminzettel/README.md) | 1.3.0-beta.35 | Termine aus T2med groß und lesbar auf dem Bondrucker, mit Praxislogo, Kalender-QR je Termin und Absage-QR (vorbereitete E-Mail). |
-| [**Signatur**](modules/signatur/README.md) | 0.1.0-beta.67 | IGeL-Verträge, Aufklärungen und Datenschutzerklärungen am signotec-Pad unterschreiben lassen, mit Live-Ansicht des Pads. Eigene Dokumente im Baustein-Editor (Text, Patientendaten, Ankreuzfelder, Auswahl, Bilder). Patient aus T2med, Übergabe an die Kasse, unterschriebenes PDF zurück in die Akte. |
-| [**Qualitätsmanagement**](modules/qm/README.md) | 0.1.0-beta.14 | QM-Handbuch mit Ordnern, Tags und Suche; Dokumente schreiben oder aus Word übernehmen (z. B. QEP-Muster der KBV), vidieren, zur Kenntnis vorlegen, Lesebestätigung und Wiedervorlage. |
-| [**Aufgaben**](modules/tasks/README.md) | 0.1.0-beta.23 | Wiederkehrende Aufgaben als Abhaklisten: je Arbeitsplatz (Empfang, Labor …) oder Funktion (Impfmanagement …), täglich bis jährlich. Arbeitsplatz für heute selbst wählen oder aus dem Wochenplan, Team-Tafel, Verlauf. Gerätebuch mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern. Bestellliste je Lieferant mit QR-Etiketten. |
-| [**Personal**](modules/personal/README.md) | 0.1.0-beta.5 | Personalakte je Person mit Vertragsständen (Stunden erhöhen oder senken im Verlauf), Gehalt nach dem Tarifvertrag für Medizinische Fachangestellte mit nächster Stufe, Sonderzahlung, Stundenlohn mit und ohne Urlaub und Kosten für die Praxis. Fortbildungen und Pflichtnachweise mit Auffrischung (z. B. NäPA), Mitarbeitergespräche, Dokumente und Fristen mit Erinnerung per E-Mail. Zeiterfassung mit Stempeluhr, Pausen, Warnungen und Auswertung für das Lohnbüro. Urlaub mit Stundenkonto und Dienstplan mit Schichten, Musterwochen und Tausch. |
-| [**Telefon**](modules/telefon/README.md) | 0.1.0-beta.59 | Eigene Telefonanlage (Asterisk) mit Leitungen, Telefonen und Warteschlange. Sprachmenü mit Ansagen und Wartemusik; aufgesprochene Anliegen (Rezept, Termin, Überweisung, Rückruf) werden als Text erkannt und als Vorgänge abgearbeitet, mit Rückruf und SMS. Rufgruppen, Anrufübersicht, Anrufstatistik ohne Nummern und Namen. |
-| [**Fax**](modules/fax/README.md) | 0.1.0-beta.35 | Papierloses Fax über die Leitung des Moduls Telefon: auf einen Faxdrucker drucken oder Dateien hineinziehen, mehrere Dokumente zu einem Fax, Telefonbuch mit Favoriten, Sendeprotokoll und Fehlerberichte, Faxeingang mit Texterkennung und Benachrichtigung per E-Mail. |
-| [**Homepage**](modules/homepage/README.md) | 0.1.0-beta.19 | Mitteilungen auf die WordPress-Homepage: Vertretung (mehrere Praxen aus einer Liste), Impfstoff lieferbar, Sonderöffnungszeiten oder freier Text; je Mitteilung ein- und ausschaltbar, mit Zeitraum und Ort (Leiste, Kasten, Fenster, Kurzcode). Dazu eine Öffnungszeiten-Karte (geöffnet/Mittagspause/geschlossen, Bereitschaftsdienst). Plugin „Praxisherz-Hinweise“ für WordPress liegt bei. |
+| [**Kasse**](modules/kasse/README.md) | 2.3.4-beta.90 | Kartenzahlung am SumUp-Terminal, bar oder per Überweisung mit QR-Code. Rechnungen aus T2med kommen über den Drucker „vKasse“ an und werden gelesen (auch per Texterkennung, mit Nachbearbeitung nicht erkannter Rechnungen). IGeL und GOÄ ohne T2med-Rechnung, Storno, Vorgänge mit Excel-Export, Post per Letterxpress, PDF-Ablage im Netzwerkordner. |
+| [**Terminzettel**](modules/terminzettel/README.md) | 1.3.0-beta.36 | Termine aus T2med groß und lesbar auf dem Bondrucker, mit Praxislogo, Kalender-QR je Termin und Absage-QR (vorbereitete E-Mail). |
+| [**Signatur**](modules/signatur/README.md) | 0.1.0-beta.68 | IGeL-Verträge, Aufklärungen und Datenschutzerklärungen am signotec-Pad unterschreiben lassen, mit Live-Ansicht des Pads. Eigene Dokumente im Baustein-Editor (Text, Patientendaten, Ankreuzfelder, Auswahl, Bilder). Patient aus T2med, Übergabe an die Kasse, unterschriebenes PDF zurück in die Akte. |
+| [**Qualitätsmanagement**](modules/qm/README.md) | 0.1.0-beta.15 | QM-Handbuch mit Ordnern, Tags und Suche; Dokumente schreiben oder aus Word übernehmen (z. B. QEP-Muster der KBV), vidieren, zur Kenntnis vorlegen, Lesebestätigung und Wiedervorlage. |
+| [**Aufgaben**](modules/tasks/README.md) | 0.1.0-beta.24 | Wiederkehrende Aufgaben als Abhaklisten: je Arbeitsplatz (Empfang, Labor …) oder Funktion (Impfmanagement …), täglich bis jährlich. Arbeitsplatz für heute selbst wählen oder aus dem Wochenplan, Team-Tafel, Verlauf. Gerätebuch mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern. Bestellliste je Lieferant mit QR-Etiketten, Vorrat mit Ablaufdaten (Notfallkoffer, Medikamente) und Scannen der Packungen. |
+| [**Personal**](modules/personal/README.md) | 0.1.0-beta.8 | Personalakte je Person mit Vertragsständen (Stunden erhöhen oder senken im Verlauf), Gehalt nach dem Tarifvertrag für Medizinische Fachangestellte mit nächster Stufe, Sonderzahlung, Stundenlohn mit und ohne Urlaub und Kosten für die Praxis. Fortbildungen und Pflichtnachweise mit Auffrischung (z. B. NäPA), Mitarbeitergespräche, Dokumente und Fristen mit Erinnerung per E-Mail. Zeiterfassung mit Stempeluhr, Pausen, Warnungen und Auswertung für das Lohnbüro. Urlaub mit Stundenkonto und Dienstplan mit Schichten, Musterwochen und Tausch; der Dienstplan warnt bei zu kurzer Ruhezeit und zu langen Tagen oder Wochen. |
+| [**Fragebogen**](modules/fragebogen/README.md) | 0.1.0-beta.13 | Fragebögen (Aufnahmebogen, Datenschutz mit Unterschrift, Vorsorge, Skalen mit Punkten) füllen Patienten am eigenen Handy aus: QR-Code vom Bondrucker oder Pad, SMS oder E-Mail. Die Antworten werden auf dem Handy verschlüsselt und kommen als PDF mit Akteneintrag in T2med. Eigene Fragebögen aus Bausteinen, auch in mehreren Sprachen. |
+| [**Telefon**](modules/telefon/README.md) | 0.1.0-beta.60 | Eigene Telefonanlage (Asterisk) mit Leitungen, Telefonen und Warteschlange. Sprachmenü mit Ansagen und Wartemusik; aufgesprochene Anliegen (Rezept, Termin, Überweisung, Rückruf) werden als Text erkannt und als Vorgänge abgearbeitet, mit Rückruf und SMS. Rufgruppen, Anrufübersicht, Anrufstatistik ohne Nummern und Namen. |
+| [**Fax**](modules/fax/README.md) | 0.1.0-beta.36 | Papierloses Fax über die Leitung des Moduls Telefon: auf einen Faxdrucker drucken oder Dateien hineinziehen, mehrere Dokumente zu einem Fax, Telefonbuch mit Favoriten, Sendeprotokoll und Fehlerberichte, Faxeingang mit Texterkennung und Benachrichtigung per E-Mail. |
+| [**Homepage**](modules/homepage/README.md) | 0.1.0-beta.20 | Mitteilungen auf die WordPress-Homepage: Vertretung (mehrere Praxen aus einer Liste), Impfstoff lieferbar, Sonderöffnungszeiten oder freier Text; je Mitteilung ein- und ausschaltbar, mit Zeitraum und Ort (Leiste, Kasten, Fenster, Kurzcode). Dazu eine Öffnungszeiten-Karte (geöffnet/Mittagspause/geschlossen, Bereitschaftsdienst). Plugin „Praxisherz-Hinweise“ für WordPress liegt bei. |
 
 Installierbar nur auf einer Test-VM ([docs/VM-TEST.md](docs/VM-TEST.md)); was noch geplant ist, steht in [docs/PLAN.md](docs/PLAN.md).
 
@@ -30,7 +31,7 @@ Alle Bilder zeigen erfundene Beispieldaten (Praxis Beispiel, example.org); neu e
 
 ![Anmeldung](docs/screenshots/anmelden.png)
 
-**Übersicht und Menü:** Die Seitenleiste von Praxisherz führt zu den Anwendungen und (für Admins) zu Einrichten, Praxis und Betrieb; oben steht „Mein Konto“ mit dem Anmeldenamen. Die Anwendungen lassen sich per Ziehen sortieren, die Gruppen einklappen (gemerkt im Browser). Auch die Seiten der Module erscheinen im selben Rahmen.
+**Übersicht und Menü:** Die Seitenleiste von Praxisherz führt zu den Anwendungen und (für Admins) zu Praxis und Einrichtung; oben steht „Mein Konto“ mit dem Anmeldenamen. Die Suche darüber (Strg + K) findet Seiten und einzelne Einstellungen auch mit eigenen Worten, z. B. „Sichtschutz“ oder „Töne“. Die Anwendungen lassen sich per Ziehen sortieren, die Gruppen einklappen (gemerkt im Browser). Auch die Seiten der Module erscheinen im selben Rahmen.
 
 ![Start](docs/screenshots/start.png)
 
@@ -61,6 +62,14 @@ Alle Bilder zeigen erfundene Beispieldaten (Praxis Beispiel, example.org); neu e
 Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder einzelnen Tagen abweichend) steht ebenfalls dort; die Öffnungszeiten-Karte der Homepage zeigt ihn außerhalb der Sprechzeiten.
 
 ![Bereitschaftsdienst](docs/screenshots/bereitschaftsdienst.png)
+
+**Praxisaushang:** Zu Urlaub, Fortbildung und Schließungen entsteht aus einer Vorlage mit Platzhaltern ein Aushang als PDF, mit Vertretungspraxen und Notfallnummern; auf Wunsch druckt Praxisherz ihn einige Öffnungstage vorher von selbst.
+
+![Praxisaushang](docs/screenshots/aushang.png)
+
+**Anmelden mit Mitarbeiterkarte:** Karte auf den Leser am PC legen: angemeldet; Karte abnehmen: abgemeldet. Je nach Einstellung wird der Rechner gesperrt (sofort oder nach einer Frist) oder ein Sichtschutz deckt den Bildschirm ab. Einstellbar unter Einrichtung → Sicherheit → Karten; noch nicht mit echter Karte und echtem Leser geprüft.
+
+![Mitarbeiterkarte](docs/screenshots/karten.png)
 
 **Verbindungen:** Zugänge, die mehrere Module brauchen (T2med, E-Mail, SMS, Letterxpress, Ablage per SFTP oder SMB), werden einmal eingetragen; ein Modul bekommt nur die, die es anmeldet.
 
@@ -134,7 +143,7 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 
 ![Aufgaben-Vorrat](docs/screenshots/tasks-vorrat.png)
 
-**Personal:** Je Person eine Akte mit Vertragsständen, Gehalt nach Tarif, Fortbildungen, Gesprächen und Dokumenten. Die Fristenliste zeigt, was ansteht; jede Person sieht unter „Mein Bereich“ nur ihre eigenen Daten.
+**Personal:** Je Person eine Akte mit Vertragsständen, Gehalt nach Tarif, Fortbildungen, Gesprächen und Dokumenten. Die Fristenliste zeigt, was ansteht; jede Person sieht unter „Mein Bereich“ nur ihre eigenen Daten. Dazu Zeiterfassung mit Stempeluhr (Korrekturen der laufenden Woche gelten sofort, ältere gibt die Praxisleitung frei), Urlaub mit Stundenkonto und der Dienstplan, der bei zu kurzer Ruhezeit und zu langen Tagen oder Wochen warnt – auch vor dem Bestätigen eines Tauschs.
 
 ![Personal-Team](docs/screenshots/personal-team.png)
 
@@ -147,6 +156,12 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 ![Personal-Urlaub](docs/screenshots/personal-urlaub.png)
 
 ![Personal-Dienstplan](docs/screenshots/personal-dienstplan.png)
+
+**Fragebogen:** Patienten füllen Fragebögen am eigenen Handy aus – eine Frage je Bildschirm, Unterschrift mit dem Finger. Die Praxis gibt den QR-Code mit einem Klick aus (Bondrucker, Unterschriftenpad, SMS oder E-Mail); die Antworten sind auf dem Handy verschlüsselt und kommen als PDF mit Akteneintrag in T2med. Eigene Fragebögen entstehen aus Bausteinen, mit Folgefragen, Punktwerten und Sprachfassungen.
+
+![Fragebogen](docs/screenshots/fragebogen-start.png)
+
+![Fragebogen-Editor](docs/screenshots/fragebogen-editor.png)
 
 **Telefon – Vorgänge:** Anrufer sprechen im Sprachmenü ihr Anliegen auf; die Spracherkennung (Whisper, auf dem Server) macht daraus eine Karte mit Name, Geburtsdatum, Rückrufnummer und Anliegen. Reiter Neu, In Bearbeitung, Erledigt und Papierkorb; „Übernehmen“, „Dringend“, Kommentare, Zurückrufen am eigenen Telefon und SMS an den Anrufer. Die Vorgänge liegen verschlüsselt auf dem Server, die Tonaufnahme lässt sich 14 Tage anhören.
 

@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.90
+
+- Beschreibung des Moduls (`README.md`): statt einer veralteten Versionsnummer steht dort der Verweis auf die Release-Notizen; Bilder neu erzeugt. Keine Änderung am Programm.
+
 ## 2.3.4-beta.89
 
 - Kassieren ohne Unterschrift wird mit Namen protokolliert: Wer die Rückfrage bestätigt, steht mit Namen, Anmeldenamen und Uhrzeit an der Zahlung (Datenbank 28). Unter Vorgänge trägt die Zahlung die Marke „ohne Unterschrift“ mit dem Namen; das Protokoll der Einstellungen vermerkt Anmeldename und Zahlungskennung (ohne Patientendaten).
