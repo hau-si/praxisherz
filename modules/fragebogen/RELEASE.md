@@ -1,8 +1,12 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
-## 0.1.0-beta.13
+## 0.1.0-beta.14
 
 - Anleitung im README: Adresse unter Einrichtung → T2med → Drittanbieter-Anbindung, Knopf unter Funktionsleiste.
+
+## 0.1.0-beta.13
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht, jetzt mit Bildern (Startseite, Vorlagen-Editor); Bilder neu erzeugt. Keine Änderung am Programm.
 
 ## 0.1.0-beta.12
 

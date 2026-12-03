@@ -16,12 +16,14 @@ FONT = '/usr/share/fonts/opentype/inter/'
 
 # (Bild, Titel, Untertitel, Sekunden)
 SZENEN = [
-    ('@titel', 'Praxisherz', 'Ein Server für die Praxis: Kasse, Terminzettel, Signatur, Qualitätsmanagement, Telefon und Fax. Alle Bilder zeigen erfundene Beispieldaten.', 6),
+    ('@titel', 'Praxisherz', 'Ein Server für die Praxis: Kasse, Terminzettel, Signatur, Qualitätsmanagement, Aufgaben, Personal, Fragebogen, Telefon, Fax und Homepage. Alle Bilder zeigen erfundene Beispieldaten.', 6),
     ('anmelden', 'Eine Anmeldung für alle Module', 'Passwort oder Passkey; Admins zusätzlich mit Code aus der Authenticator-App.', 6),
     ('start', 'Start: Einrichtung und Server-Zustand', 'Was noch zu tun ist, dazu Prozessor, Speicher, Festplatte und Laufzeit des Servers.', 7),
     ('einrichtung', 'Einrichtungs-Überblick', 'Jeder Schritt zeigt, wo er erledigt wird: im Webfenster, am Arbeitsplatz oder im Router.', 8),
     ('starter', 'Arbeitsplätze: ein Paket je PC', 'Der Praxisherz-Agent öffnet die Module aus T2med mit dem aktuellen Patienten und richtet Zertifikat und Drucker selbst ein.', 8),
     ('verbindungen', 'Verbindungen einmal eintragen', 'T2med, E-Mail, SMS, Letterxpress und der Netzwerkspeicher; Module bekommen nur, was sie anmelden.', 7),
+    ('aushang', 'Praxisaushang', 'Zu Urlaub und Schließungen entsteht der Aushang als PDF, mit Vertretungspraxen und Notfallnummern.', 6),
+    ('karten', 'Anmelden mit Mitarbeiterkarte', 'Karte auflegen: angemeldet. Karte abnehmen: abgemeldet, auf Wunsch mit Sperre oder Sichtschutz.', 6),
     ('kasse-start', 'Kasse: Rechnungen aus T2med kassieren', 'In T2med auf „vKasse“ drucken, in der Kasse ein Klick: Karte, bar oder Überweisung.', 8),
     ('kasse-vorgaenge', 'Kasse: Vorgänge', 'Tag, Woche, Monat, Jahr mit Filtern, Abhaken in T2med und Excel-Liste für die Steuerberatung.', 8),
     ('weg-der-rechnung', 'Der Weg einer Rechnung', 'Verbindungsklick, Rechnung drucken oder IGeL-Modul: alle Wege enden im Kassieren und, wenn gewünscht, als PDF im Netzwerkordner.', 10),
@@ -44,6 +46,8 @@ SZENEN = [
     ('personal-urlaub', 'Personal: Urlaub', 'Monatsplan des Teams mit Feiertagen und Schließtagen, Antrag und Genehmigung, Urlaubskonto und Stundenkonto.', 7),
     ('personal-dienstplan', 'Personal: Dienstplan', 'Die Woche nach Personen oder Arbeitsplätzen, mit Schichten, Musterwochen und Tausch. Der Arbeitsplatz gilt auch unter Aufgaben.', 7),
     ('personal-fristen', 'Personal: Fristen', 'Probezeit, Befristung, Auffrischung von Fortbildungen, Unterweisungen und Gespräche – nach Datum, Überfälliges rot.', 7),
+    ('fragebogen-start', 'Fragebogen: aufs Handy der Patienten', 'QR-Code vom Bondrucker oder Pad, SMS oder E-Mail. Die Antworten werden auf dem Handy verschlüsselt und kommen als PDF in die Akte.', 7),
+    ('fragebogen-editor', 'Fragebogen: eigene Bögen', 'Fragebögen aus Bausteinen mit Folgefragen, Punktwerten und Sprachfassungen.', 6),
     ('tasks-start', 'Aufgaben: Mein Tag', 'Die Abhakliste für heute: Aufgaben des Arbeitsplatzes und der eigenen Funktionen, mit Kürzel und Uhrzeit.', 8),
     ('tasks-team', 'Aufgaben: Team-Tafel', 'Eine Spalte je Arbeitsplatz: Wer ist wo, was ist erledigt, wo hängt es?', 7),
     ('tasks-geraete', 'Aufgaben: Gerätebuch', 'Geräte mit Wartungsintervall, nächster Fälligkeit und Ansprechpartner; Überfälliges steht rot.', 7),

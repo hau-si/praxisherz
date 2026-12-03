@@ -3,7 +3,7 @@
 Kassieren in der Hausarztpraxis: Kartenzahlung am SumUp-Terminal, bar oder per Überweisung mit QR-Code – für Rechnungen aus T2med
 und für IGeL- und GOÄ-Leistungen ohne T2med-Rechnung.
 
-Version 2.3.4-beta.78 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
+Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
 
 ![kasse-start](../../docs/screenshots/kasse-start.png)
 

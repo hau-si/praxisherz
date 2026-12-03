@@ -1,5 +1,9 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.15
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht (Hinweise, „Team heute“); Bilder neu erzeugt. Keine Änderung am Programm.
+
 ## 0.1.0-beta.14
 
 - Farben nur noch aus den festen Stufen der Basis (rund 45 statt vieler Einzelwerte); einzelne Töne sind dadurch minimal angeglichen. Im Browser stichprobenartig geprüft, nicht auf der VM.

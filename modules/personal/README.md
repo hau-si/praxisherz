@@ -2,13 +2,19 @@
 
 Personalakten der Praxis: Vertrag und Gehalt nach Tarif, Fortbildungen und Pflichtnachweise mit Auffrischung, Mitarbeitergespräche, Dokumente und Fristen.
 
-Version 0.1.0-beta.1 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
+Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
 
 ![personal-team](../../docs/screenshots/personal-team.png)
 
 ![personal-fristen](../../docs/screenshots/personal-fristen.png)
 
 ![personal-start](../../docs/screenshots/personal-start.png)
+
+![personal-zeiten](../../docs/screenshots/personal-zeiten.png)
+
+![personal-urlaub](../../docs/screenshots/personal-urlaub.png)
+
+![personal-dienstplan](../../docs/screenshots/personal-dienstplan.png)
 
 ## Was es kann
 
