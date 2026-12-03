@@ -901,7 +901,7 @@ final class Ansicht {
         if (!is_array($p)) {
             return $o . '<ol class="steps"><li>Oben bei „Patient in T2med“ auf <b>Akte</b> klicken (oder die Akte in T2med selbst öffnen).</li>'
                 . '<li>In T2med in der Funktionsleiste <b>„Akteneintrag aus Telefon“</b> klicken.</li><li>Hier erscheint dann der Eintrag zum Schreiben.</li></ol>'
-                . '<small class="muted">Den Knopf in T2med richtet ein Admin unter Einrichtung → T2med → Funktionsleiste ein.</small></details>';
+                . '<small class="muted">Den Knopf in T2med richtet ein Admin unter Einrichtung → T2med → Drittanbieter-Anbindung und Funktionsleiste ein.</small></details>';
         }
         $wer = trim($p['vorname'] . ' ' . $p['nachname']) . ($p['geburt'] !== '' ? ', geb. ' . date('d.m.Y', (int)strtotime($p['geburt'])) : '');
         if (!Akte::passt($v, $p)) {
@@ -1123,7 +1123,7 @@ final class Ansicht {
         $i = '<p class="muted">Namen der Anrufer am Telefon und in „Anrufe“, Patientensuche oben auf jeder Seite, „Akte öffnen“ in T2med am eigenen PC (Praxisherz-Agent). '
             . 'Das Verzeichnis enthält Name, Geburtsdatum, Telefonnummern und Patientennummer und bleibt auf diesem Server.</p>';
         if (!$t2med['eingerichtet']) $i .= '<p class="fehler">Zuerst in der Basis die Verbindung zu T2med einrichten: <a href="/verwaltung/t2med">Einrichtung → T2med</a>.</p>';
-        $i .= '<h3>Laden und aktualisieren</h3><ol class="tf-schritte"><li>In T2med unter Drittanbieter einen Eintrag (Programm/URL) anlegen. Alle Aufrufadressen stehen gesammelt unter <a href="/verwaltung/t2med?reiter=funktionsleiste">Einrichtung → T2med → Funktionsleiste</a>.'
+        $i .= '<h3>Laden und aktualisieren</h3><ol class="tf-schritte"><li>In T2med unter Drittanbieter einen Eintrag (Programm/URL) anlegen. Alle Aufrufadressen stehen gesammelt unter <a href="/verwaltung/t2med?reiter=drittanbieter">Einrichtung → T2med → Drittanbieter-Anbindung</a>.'
             . '<details class="how"><summary>Adresse für diesen Eintrag</summary><code>praxisherz-telefonverzeichnis://?kontextId=${kontextId}&amp;fhirBasisUrl=${fhirBasisUrl}&amp;oAuthToken=${oAuthToken}</code></details></li>'
             . '<li>Der Arbeitsplatz braucht den Praxisherz-Agent (<a href="/hilfe/arbeitsplatz">Einrichtung → Arbeitsplätze</a>).</li>'
             . '<li>In T2med den Eintrag aufrufen: Praxisherz öffnet sich und lädt das Verzeichnis (Fortschritt oben auf der Seite). Bei neuen Patienten oder geänderten Nummern einfach wiederholen.</li></ol>';

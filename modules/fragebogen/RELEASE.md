@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.13
+
+- Anleitung im README: Adresse unter Einrichtung → T2med → Drittanbieter-Anbindung, Knopf unter Funktionsleiste.
+
 ## 0.1.0-beta.12
 
 - **Erklärungen hinter dem „?“:** Lange graue Erklärtexte unter Überschriften der Einstellungen erscheinen jetzt erst nach einem Klick auf das runde „?“ neben der Überschrift.

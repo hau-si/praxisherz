@@ -3260,7 +3260,7 @@ final class Web {
     }
 
     // ---- T2med (Einrichtung → T2med): Reiter FHIR, GDT, Funktionsleiste ----------------------------------------------
-    private const T2MED_REITER = ['fhir' => 'FHIR-Verbindung', 'gdt' => 'GDT', 'funktionsleiste' => 'Funktionsleiste'];
+    private const T2MED_REITER = ['fhir' => 'FHIR-Verbindung', 'gdt' => 'GDT', 'drittanbieter' => 'Drittanbieter-Anbindung', 'funktionsleiste' => 'Funktionsleiste'];
 
     private function t2medPage(?string $error, string $reiter): Response {
         if (!isset(self::T2MED_REITER[$reiter])) $reiter = 'fhir';
@@ -3268,6 +3268,7 @@ final class Web {
         $t2 = $st['t2med'] ?? [];
         $symbole = ['fhir' => '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
             'gdt' => '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+            'drittanbieter' => '<path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 01-10 0zM12 16v5"/>',
             'funktionsleiste' => '<rect x="3" y="5" width="18" height="5" rx="1"/><path d="M7 7.5h.01M11 7.5h.01M15 7.5h.01M5 14h14M5 18h9"/>'];
         $links = '';
         foreach (self::T2MED_REITER as $id => $text) {
@@ -3321,18 +3322,22 @@ final class Web {
                     : '<p>Noch kein Arbeitsplatz angemeldet.</p>')
                 . '<p class="muted">Den Agent richtet das Paket unter <a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a> ein (Windows). Welcher PC zum Browser gehört, steht unter „Mein Konto → Mein Arbeitsplatz“.</p>';
             V::$status['Arbeitsplätze mit Agent'] = [(bool)array_filter($plaetze, fn($p) => $p['online']), 'verbunden', 'keiner verbunden'];
-        } else {
-            $body .= '<h2>Knopf in der Funktionsleiste</h2>'
-                . '<p>Ein Knopf in der Funktionsleiste von T2med öffnet ein Modul mit dem aktuellen Patienten, z. B. „Kartenzahlung“ für die Kasse oder „Unterschrift“ für Signatur. Je Modul einmal einrichten:</p>'
-                . '<h3>1. Drittanbieter-Zugriff anlegen</h3><ol class="steps">'
+        } elseif ($reiter === 'drittanbieter') {
+            $body .= '<h2>Drittanbieter-Anbindung</h2>'
+                . '<p>Damit T2med ein Modul mit dem aktuellen Patienten öffnen darf, wird je Modul eine Adresse als Drittanbieter-Zugriff in T2med eingetragen. Beim Aufruf schickt T2med Kontext, FHIR-Adresse und Zugriffsmarke mit (Platzhalter in der Adresse).</p>'
+                . '<h3>Adresse in T2med eintragen</h3><ol class="steps">'
                 . '<li>In T2med die Suche öffnen und <strong>„Drittanbieter-Zugriffe verwalten“</strong> eingeben, Ergebnis anklicken. Fehlt die Funktion, muss ein Administrator sie erst freischalten.</li>'
                 . '<li>In der Liste den Eintrag über den <strong>Stift</strong> bearbeiten.</li>'
                 . '<li>Unter „Neue URL hinzufügen“ die <strong>Adresse</strong> aus der Tabelle unten (genau so, mit den Platzhaltern) und eine <strong>Bezeichnung</strong> eintragen, auf <strong>Plus</strong> klicken, oben rechts mit dem <strong>Häkchen</strong> speichern. Danach die <strong>Aktualisieren-Pfeile</strong> anklicken.</li></ol>'
-                . '<h3>2. Knopf anlegen</h3><ol class="steps">'
+                . '<h2>Adressen für T2med</h2>' . $this->t2medAufrufe()
+                . '<p class="muted">Die erlaubte FHIR-Adresse (fhirBasisUrl) und der API-Schlüssel stehen im Reiter „FHIR-Verbindung“. Danach den Knopf anlegen: Reiter „Funktionsleiste“.</p>';
+        } else {
+            $body .= '<h2>Knopf in der Funktionsleiste</h2>'
+                . '<p>Ein Knopf in der Funktionsleiste von T2med öffnet ein Modul mit dem aktuellen Patienten, z. B. „Kartenzahlung“ für die Kasse oder „Unterschrift“ für Signatur. Vorher die Adresse des Moduls im Reiter <a href="/verwaltung/t2med?reiter=drittanbieter">Drittanbieter-Anbindung</a> in T2med eintragen.</p>'
+                . '<h3>Knopf anlegen</h3><ol class="steps">'
                 . '<li><strong>„Funktionsleisten verwalten“</strong> öffnen, eine Konfiguration anlegen oder bearbeiten (Name, Benutzer, Benutzergruppe, Station).</li>'
-                . '<li><strong>„Aktion hinzufügen“</strong>, die Aktion über die vergebene Bezeichnung suchen, Farbe und Kürzel oder Icon wählen und bestätigen.</li></ol>'
-                . '<p class="muted">Der Knopf funktioniert erst, wenn am PC der Praxisherz-Agent installiert ist (<a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a>) und die FHIR-Verbindung eingetragen ist (Reiter „FHIR-Verbindung“).</p>'
-                . '<h2>Adressen für T2med</h2>' . $this->t2medAufrufe();
+                . '<li><strong>„Aktion hinzufügen“</strong>, die Aktion über die bei der Drittanbieter-Anbindung vergebene Bezeichnung suchen, Farbe und Kürzel oder Icon wählen und bestätigen.</li></ol>'
+                . '<p class="muted">Der Knopf funktioniert erst, wenn am PC der Praxisherz-Agent installiert ist (<a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a>) und die FHIR-Verbindung eingetragen ist (Reiter „FHIR-Verbindung“).</p>';
         }
         $response = Response::html(V::page('T2med', $body, $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $links]), $error ? 422 : 200);
         return $reiter === 'fhir' && $st['pending'] ? $response->with('Refresh', '2') : $response;
@@ -3488,7 +3493,7 @@ final class Web {
             . 'Der Agent fragt Praxisherz alle paar Sekunden und hält Starter, Aufrufe, Zertifikat und virtuelle Drucker selbst aktuell; „Akte öffnen“ legt er als GDT-Datei in <code>C:\Praxisherz\GDT</code> (Mac: <code>/Users/Shared/Praxisherz/GDT</code>) ab '
             . '(in T2med beim GDT-Gerät „Telefonaufruf“ als Importdatei <code>C:\Praxisherz\GDT\AUFRUFi.gdt</code> eintragen). Er führt keine Befehle von Praxisherz aus, nur diese festen Aufgaben. Linux bekommt vorerst nur den Starter (ohne Dienst).</p>';
         if ($list) $body .= '<h3>Aufrufe aus T2med</h3><p>Die Adressen für die Einträge in T2med (je Modul) stehen unter '
-            . '<a href="/verwaltung/t2med?reiter=funktionsleiste">Einrichtung → T2med → Funktionsleiste</a>.</p>';
+            . '<a href="/verwaltung/t2med?reiter=drittanbieter">Einrichtung → T2med → Drittanbieter-Anbindung</a>.</p>';
         $body .= '<h3>Paket laden</h3><p>Das Paket enthält Starterprogramm, Zertifikat, Starter-Schlüssel, die virtuellen Drucker der Module und das Einrichtungsskript. Schlägt etwas fehl, steht jeder Schritt unten unter „Von Hand einrichten“. Nur für Admins, nach der Einrichtung löschen.</p><p class="row-buttons">';
         if (is_file($this->clientDist() . '/' . self::SETUP_PROGRAMM)) {
             $body .= '<a class="button primary" href="/verwaltung/arbeitsplaetze/' . self::SETUP_DATEI . '">Windows: ' . self::SETUP_DATEI . '</a></p>'
