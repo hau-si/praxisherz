@@ -213,3 +213,17 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-ablauf-titel { margin: 14px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .tf-neben { display: grid; gap: 6px; }
 @media (max-width: 1150px) { .tf-ablauf-seite { grid-template-columns: 1fr; } }
+
+/* Telefonbuch (Entwurf B): Liste links, Eintrag oder Einlesen rechts */
+.tf-buch-suche { margin: 0; }
+.tf-buch-suche input { width: 100%; }
+.tf-buch-fuss { display: grid; gap: 8px; }
+.tf-buch-fuss .button { justify-content: center; text-align: center; }
+.tf-buch .tf-form { max-width: 760px; }
+.tf-buch-zwei { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.tf-buch-nr { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 34px; gap: 8px; align-items: center; }
+.tf-buch-tab td, .tf-buch-tab th { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.tf-buch-wahl { display: grid; gap: 4px; }
+.tf-buch .tf-knoepfe { justify-content: flex-start; margin-top: 10px; }
+@media (max-width: 760px) { .tf-buch-zwei { grid-template-columns: 1fr; } }
+.tf-spalte a.vg-chip { text-decoration: none; }

@@ -1,5 +1,26 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.65
+
+- **Telefonbuch** (neue Seite, Wunsch des Nutzers; Entwurf: Liste links, Eintrag rechts): zwei Reiter.
+  - **Feste Nummern** (Apotheken, Labor, Pflegedienste, Kollegen …): Name, Gruppe, bis zu acht Nummern mit Art, Bemerkung. Unabhängig von T2med; sie bleiben bei jedem Einlesen
+    und beim Löschen der Patienten stehen. Ruft eine feste Nummer an, steht ihr Name am Telefon und unter „Anrufe“; das Suchfeld oben findet sie.
+  - **Patienten:** ansehen, von Hand ändern, anlegen, löschen. Ein geänderter Patient aus T2med trägt die Marke „geändert“.
+- **Liste aus T2med einlesen** (statt des Ladens über die Schnittstelle, das T2med nicht gestattet): In T2med die Patientensuche als CSV-Liste ausgeben, auf der Seite auswählen.
+  Praxisherz zeigt zuerst, was sich ändern würde (neu, unverändert, in T2med geändert, abweichend, fehlend); eingelesen wird erst nach Bestätigung.
+  - Abweichend = hier von Hand geändert **und** in T2med anders. Dafür gilt eine Wahl für alle: **T2med übernehmen**, **verwerfen** (eigene Fassung bleibt) oder
+    **zusammenführen** (Name und Geburtsdatum aus T2med, Nummern beider Seiten). Ist ein Patient in T2med seit dem letzten Einlesen unverändert, bleibt die eigene Änderung ohne Rückfrage.
+  - Patienten, die in der Datei fehlen, bleiben stehen; auf Wunsch (Haken) werden sie entfernt. Von Hand angelegte Patienten und feste Nummern bleiben immer.
+  - Gespeichert werden nur Patientennummer, Name, Geburtsdatum und die Spalten „Telefon (…)“ mit ihrer Art; Anschrift, E-Mail usw. nicht. Verstorbene und Zeilen ohne Patientennummer
+    werden ausgelassen. Die Datei wird nach dem Einlesen gelöscht (liegen gelassen: nach einer Stunde). Höchstens 7,5 MB.
+  - Die Nummern bleiben, wie sie in T2med stehen; es wird keine 0 ergänzt. Nummern ohne Vorwahl gelten mit der eingestellten Ortsvorwahl; was sich keinem Anrufer zuordnen lässt, zählt die Vorschau.
+- Neues Recht „Telefonbuch bearbeiten“ (für die MFA vorgeschlagen); ansehen und suchen wie bisher mit „Patienten suchen“.
+- Einstellungen → Patienten aus T2med: verweist auf das Telefonbuch; „Löschen“ entfernt nur noch die Patienten.
+- Technik: gleiche Datei wie bisher (`t2med/patienten.sqlite`), neue Spalten kommen beim ersten Öffnen dazu (Fassung 2); `lib/anrufername.agi` unverändert.
+- Getestet mit erfundenen Listen im Aufbau der Beispieldatei des Nutzers (Tests `telefonbuch.php`, `seiten.php`) und in der lokalen Vorschau.
+  **Nicht geprüft:** auf der VM, mit einer großen echten Liste (Dauer bei mehreren tausend Patienten), mit dem Anrufernamen an echten Telefonen.
+  In der Beispieldatei gibt T2med nur vier Arten aus (Privat, Mobil, Arbeit, Sonstiges); weitere Arten in T2med („Mobil privat“ …) fehlen im Export.
+
 ## 0.1.0-beta.64
 
 - Beschreibung des Moduls (`README.md`): Bilder von Sprachablauf, Anrufen und Rufgruppen ergänzt (Wunsch des Nutzers; erfundene Beispieldaten aus der lokalen Vorschau). Keine Änderung am Programm.

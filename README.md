@@ -4,7 +4,7 @@ Praxis-Appliance für Hausarztpraxen mit T2med: **eine Basis**, einmal auf einer
 einzeln dazukommen. Verwaltung komplett im Webinterface; Anmeldung, Benutzer und Rechte, Firewall, Admin-Zugang mit OTP,
 Updates, verschlüsselte Sicherung und die Verbindungen zu T2med, E-Mail, SMS und Netzwerkspeicher gibt es nur einmal, in der Basis.
 
-Stand (03.12.2026, Zweig `beta`): **Basis 0.22.0-beta.138** mit den Modulen (jedes Modul hat ein eigenes README mit Bildern, Voraussetzungen und Rechten)
+Stand (03.12.2026, Zweig `beta`): **Basis 0.22.0-beta.139** mit den Modulen (jedes Modul hat ein eigenes README mit Bildern, Voraussetzungen und Rechten)
 
 | Modul | Version | Was es kann |
 |---|---|---|
@@ -15,7 +15,7 @@ Stand (03.12.2026, Zweig `beta`): **Basis 0.22.0-beta.138** mit den Modulen (jed
 | [**Aufgaben**](modules/tasks/README.md) | 0.1.0-beta.25 | Wiederkehrende Aufgaben als Abhaklisten: je Arbeitsplatz (Empfang, Labor …) oder Funktion (Impfmanagement …), täglich bis jährlich. Arbeitsplatz für heute selbst wählen oder aus dem Wochenplan, Team-Tafel, Verlauf. Gerätebuch mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern. Bestellliste je Lieferant mit QR-Etiketten, Vorrat mit Ablaufdaten (Notfallkoffer, Medikamente) und Scannen der Packungen. |
 | [**Personal**](modules/personal/README.md) | 0.1.0-beta.9 | Personalakte je Person mit Vertragsständen (Stunden erhöhen oder senken im Verlauf), Gehalt nach dem Tarifvertrag für Medizinische Fachangestellte mit nächster Stufe, Sonderzahlung, Stundenlohn mit und ohne Urlaub und Kosten für die Praxis. Fortbildungen und Pflichtnachweise mit Auffrischung (z. B. NäPA), Mitarbeitergespräche, Dokumente und Fristen mit Erinnerung per E-Mail. Zeiterfassung mit Stempeluhr, Pausen, Warnungen und Auswertung für das Lohnbüro. Urlaub mit Stundenkonto und Dienstplan mit Schichten, Musterwochen und Tausch; der Dienstplan warnt bei zu kurzer Ruhezeit und zu langen Tagen oder Wochen. |
 | [**Fragebogen**](modules/fragebogen/README.md) | 0.1.0-beta.14 | Fragebögen (Aufnahmebogen, Datenschutz mit Unterschrift, Vorsorge, Skalen mit Punkten) füllen Patienten am eigenen Handy aus: QR-Code vom Bondrucker oder Pad, SMS oder E-Mail. Die Antworten werden auf dem Handy verschlüsselt und kommen als PDF mit Akteneintrag in T2med. Eigene Fragebögen aus Bausteinen, auch in mehreren Sprachen. |
-| [**Telefon**](modules/telefon/README.md) | 0.1.0-beta.64 | Eigene Telefonanlage (Asterisk) mit Leitungen, Telefonen und Warteschlange. Sprachmenü mit Ansagen und Wartemusik; aufgesprochene Anliegen (Rezept, Termin, Überweisung, Rückruf) werden als Text erkannt und als Vorgänge abgearbeitet, mit Rückruf und SMS. Rufgruppen, Anrufübersicht, Anrufstatistik ohne Nummern und Namen. |
+| [**Telefon**](modules/telefon/README.md) | 0.1.0-beta.65 | Eigene Telefonanlage (Asterisk) mit Leitungen, Telefonen und Warteschlange. Sprachmenü mit Ansagen und Wartemusik; aufgesprochene Anliegen (Rezept, Termin, Überweisung, Rückruf) werden als Text erkannt und als Vorgänge abgearbeitet, mit Rückruf und SMS. Rufgruppen, Anrufübersicht, Telefonbuch (feste Nummern, Patienten aus einer T2med-Liste), Anrufstatistik ohne Nummern und Namen. |
 | [**Fax**](modules/fax/README.md) | 0.1.0-beta.37 | Papierloses Fax über die Leitung des Moduls Telefon: auf einen Faxdrucker drucken oder Dateien hineinziehen, mehrere Dokumente zu einem Fax, Telefonbuch mit Favoriten, Sendeprotokoll und Fehlerberichte, Faxeingang mit Texterkennung und Benachrichtigung per E-Mail. |
 | [**Homepage**](modules/homepage/README.md) | 0.1.0-beta.20 | Mitteilungen auf die WordPress-Homepage: Vertretung (mehrere Praxen aus einer Liste), Impfstoff lieferbar, Sonderöffnungszeiten oder freier Text; je Mitteilung ein- und ausschaltbar, mit Zeitraum und Ort (Leiste, Kasten, Fenster, Kurzcode). Dazu eine Öffnungszeiten-Karte (geöffnet/Mittagspause/geschlossen, Bereitschaftsdienst). Plugin „Praxisherz-Hinweise“ für WordPress liegt bei. |
 
@@ -188,6 +188,10 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 **Telefon – Rufgruppen:** Welche Telefone bei Taste 1 (Normal) und Taste 9 (ROT: Krankenhäuser, Rettungsdienst, Kollegen) klingeln; ein Klick meldet ein Telefon an oder ab.
 
 ![Telefon-Rufgruppen](docs/screenshots/telefon-rufgruppen.png)
+
+**Telefon – Telefonbuch:** Feste Nummern wie Apotheken und Labor, dazu die Patienten aus einer Liste von T2med – zum Suchen, Anrufen und Bearbeiten. Ruft eine bekannte Nummer an, steht der Name am Telefon.
+
+![Telefon-Telefonbuch](docs/screenshots/telefon-telefonbuch.png)
 
 **Fax senden:** Am PC auf einen Faxdrucker (vFax1 … vFax5, auch mit fester Nummer, z. B. „Labor“) drucken oder Dateien in die Seite ziehen; mehrere Dokumente werden in der Reihenfolge des Anhakens ein Fax. Empfänger aus Telefonbuch, Favoriten und „zuletzt“; Vorschau der ersten Seite.
 
