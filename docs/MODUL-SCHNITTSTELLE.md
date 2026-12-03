@@ -354,4 +354,5 @@ und enthält nie Patientendaten. Beim Import gilt „alles oder nichts“; über
   `abs`, `wurzel`, `ln`, `log10`, `exp`, `summe(…)`. Namen: Kennungen der Felder und früherer Ergebnisse, dazu fest `alter`, `weiblich`, `maennlich` (1 oder 0)
   und `summe` (Punkte aller Felder außer Zahlenfeldern). Es wird kein Programmcode ausgeführt. `stufen`: gilt ab dem Wert `ab`; `art` = `ok`, `warn`, `err` oder leer.
 - **Ausgabe:** Text für Akteneintrag und Zwischenablage mit Platzhaltern `{{titel}}`, `{{datum}}`, `{{ergebnis}}`, `{{stufe}}` (erstes Ergebnis), `{{angaben}}`
-  (alle Antworten), `{{alter}}`, `{{geschlecht}}`, `{{patient}}`, `{{<kennung>}}` (Antwort bzw. Ergebnis) und `{{<kennung>.stufe}}`.
+  (alle Antworten), `{{alter}}`, `{{geschlecht}}`, `{{patient}}`, `{{<kennung>}}` (Antwort bzw. Ergebnis), `{{<kennung>.stufe}}` und `{{kommentar}}` (freier Kommentar beim
+  Ausfüllen, höchstens 500 Zeichen; ohne diesen Platzhalter steht er als Zeile „Kommentar: …“ am Ende).

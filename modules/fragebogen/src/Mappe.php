@@ -133,10 +133,10 @@ final class Mappe {
      * Rechnet den Score und legt ihn in die Mappe. Verlangt Name und Geburtsdatum und einen vollständig ausgefüllten Score.
      * @return array Zeile des Verlaufs
      */
-    public static function speichern(\KienzleModul $k, array $p, array $score, array $antworten, string $wer, ?int $jetzt = null): array {
+    public static function speichern(\KienzleModul $k, array $p, array $score, array $antworten, string $wer, ?int $jetzt = null, mixed $kommentar = ''): array {
         $jetzt ??= time();
         if ($p['schluessel'] === '') throw new \InvalidArgumentException('Zum Merken bitte Name und Geburtsdatum des Patienten angeben (oder den Patienten aus T2med öffnen).');
-        $r = Scores::rechnen($score['titel'], $score['daten'], $antworten, $p, $jetzt);
+        $r = Scores::rechnen($score['titel'], $score['daten'], $antworten, $p, $jetzt, $kommentar);
         if (!$r['fertig']) throw new \InvalidArgumentException('Der Score ist noch nicht vollständig ausgefüllt.');
         $merken = [];
         foreach ($score['daten']['felder'] as $f) {
@@ -144,7 +144,7 @@ final class Mappe {
             if (!isset($f['angabe']) || $w === null) continue;
             $merken[$f['angabe']] = $f['typ'] === 'janein' ? ($w === 'ja' ? 1.0 : 0.0) : (float)$w;
         }
-        $daten = ['titel' => $score['titel'], 'version' => $score['version'], 'antworten' => $r['antworten'], 'ergebnisse' => $r['ergebnisse'], 'text' => $r['ausgabe']];
+        $daten = ['titel' => $score['titel'], 'version' => $score['version'], 'antworten' => $r['antworten'], 'ergebnisse' => $r['ergebnisse'], 'kommentar' => $r['kommentar'], 'text' => $r['ausgabe']];
         $pdo = Speicher::pdo();
         $pdo->prepare('INSERT INTO score_ergebnisse (patient, score_id, zeit, von, daten) VALUES (?, ?, ?, ?, ?)')
             ->execute([$p['schluessel'], $score['id'], $jetzt, mb_substr($wer, 0, 80), $k->verschluesseln((string)json_encode($daten, JSON_UNESCAPED_UNICODE), self::ZWECK)]);

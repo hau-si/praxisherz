@@ -41,6 +41,8 @@ ul.sc-liste .ib.an { color: #886100; background: #fff8e6; border-color: #ecd28a;
 .sc-feld { display: flex; align-items: center; gap: 14px; padding: 9px 0; border-top: 1px solid #dce5e2; }
 .sc-felder > .sc-feld:first-child { border-top: 0; }
 .sc-feld.hoch { align-items: flex-start; }
+.sc-kommentar { display: flex; align-items: center; gap: 14px; padding: 9px 0; border-top: 1px solid #dce5e2; }
+.sc-kommentar input { flex: 1; min-width: 0; margin: 0; }
 .sc-feld-text { flex: 1; min-width: 0; }
 .sc-frage { font-weight: 600; }
 .sc-feld-text small { display: block; color: #5c6e69; font-size: 13px; }
@@ -106,7 +108,8 @@ input.sc-formel, textarea.sc-ausgabe-feld { font-family: ui-monospace, Menlo, Co
 }
 @media (max-width: 760px) {
   .sc-zw { grid-template-columns: minmax(0, 1fr); }
-  .sc-feld { flex-wrap: wrap; gap: 6px; }
+  .sc-feld, .sc-kommentar { flex-wrap: wrap; gap: 6px; }
+  .sc-kommentar input { flex-basis: 100%; }
   .sc-eingabe, .sc-probe .sc-eingabe { max-width: 100%; }
   .sc-ergebnis.haupt b { font-size: 28px; }
   .fb-bs-kopf input.sc-kennung { width: 100%; }
