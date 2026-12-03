@@ -1,5 +1,13 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.16
+
+- **Bewertung auch über die Homepage** (Wunsch des Nutzers): Das Modul meldet dem Modul Homepage den Link zur Bewertung (Austauschordner `fragebogen_homepage`,
+  nur Adresse und Schlüsselabdruck); dort gibt es unter Einrichtung den Knopf „Praxis bewerten“. Daten, Schlüssel, Fragen und Auswertung bleiben hier.
+- **Herkunft in der Auswertung:** Tablet, Aushang, Homepage und Link werden getrennt gezählt. Der QR-Code des Aushangs trägt dafür ein eigenes Kürzel –
+  **einen schon gedruckten Aushang bitte neu drucken**, sonst zählt er als „Link“ (er funktioniert weiter). Braucht den Briefkasten ab 0.1.0-beta.5.
+- Nach dem Update einmal `sudo bash installer/install.sh` bzw. das Update der Basis, damit der Austauschordner entsteht. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.15
 
 - **Tablet im Wartezimmer** (Wunsch des Nutzers, Wahl: Entwurf B mit Geburtsdatum aus C): Unter Einstellungen → Tablets ein Tablet anlegen und einmal mit dem

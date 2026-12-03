@@ -32,7 +32,10 @@
     var F = window.PraxisherzFormular;
     if (!main || !F) return;
     var basis = main.getAttribute('data-basis') || '';
-    var soll = (location.hash || '').replace(/^#/, '');
+    // Hinter # steht der Schlüsselabdruck, wahlweise mit Herkunft („.a“ = Aushang, „.h“ = Homepage); beides erreicht nie einen Server.
+    var marke = (location.hash || '').replace(/^#/, '').split('.');
+    var soll = marke[0];
+    var herkunft = marke[1] === 'a' ? 'aushang' : (marke[1] === 'h' ? 'homepage' : 'link');
     var tablet = F.tabletLesen();
     var z = {daten: null, antworten: {}, pos: 0, zahl: null, aufgabe: null, fertig: false, beginn: Date.now()};
     var ruhe = null;
@@ -133,7 +136,7 @@
         var zahl = await z.aufgabe;
         var warten = 3500 - (Date.now() - z.beginn);
         if (warten > 0) await new Promise(function (r) { setTimeout(r, warten); });
-        var paket = await F.verschluesseln({v: 1, id: KENNUNG, antworten: a, quelle: tablet ? 'tablet' : 'link'}, z.daten.schluessel, KENNUNG);
+        var paket = await F.verschluesseln({v: 1, id: KENNUNG, antworten: a, quelle: tablet ? 'tablet' : herkunft}, z.daten.schluessel, KENNUNG);
         var koerper = {ticket: z.daten.ticket, zahl: zahl, webseite: '', paket: paket};
         if (tablet && tablet.tablet) koerper.tablet = tablet.tablet;
         var r = await fetch(basis + '/b/senden', {method: 'POST', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(koerper)});

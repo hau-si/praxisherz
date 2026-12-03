@@ -356,6 +356,7 @@ final class Einladungen {
             // Ein älterer Briefkasten kennt Tablets und Bewertung noch nicht (meldet „tablets“ nicht): in den Einstellungen anzeigen.
             Speicher::setzen('bk_tablets', array_key_exists('tablets', $antwort) ? '1' : '0');
             Tablets::standMerken($antwort['tablets'] ?? null);
+            Bewertung::melden($k);
             $bw = Bewertung::uebernehmen($k, $antwort['bewertungen'] ?? null, $bwQuittung);
             $bwQuittung = $bw['quittung'];
             Speicher::setzen('bw_quittung', (string)json_encode($bwQuittung));

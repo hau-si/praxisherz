@@ -5,7 +5,7 @@
 [module]
 id = "fragebogen"
 name = "Fragebogen"
-version = "0.1.0-beta.15"
+version = "0.1.0-beta.16"
 core_api = "3"
 description = "Fragebögen per QR-Code, SMS oder E-Mail an Patienten schicken; die Antworten kommen Ende-zu-Ende-verschlüsselt zurück und gehen als PDF in die T2med-Akte."
 
@@ -55,6 +55,11 @@ label = "Fragebogen"
 [[exchange]]
 module = "signatur"
 purpose = "QR-Code des Fragebogens auf dem Unterschriftenpad zeigen, damit der Patient ihn mit dem Handy scannt"
+
+# Link zur anonymen Praxisbewertung für den Knopf auf der Internetseite (bewertung.json; nur Adresse und Schlüsselabdruck).
+[[exchange]]
+module = "homepage"
+purpose = "Link zur anonymen Praxisbewertung an die Homepage geben (Knopf „Praxis bewerten“)"
 
 [[connections]]
 id = "t2med"

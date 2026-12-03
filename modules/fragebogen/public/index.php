@@ -157,7 +157,7 @@ try {
     if ($rel === '/bewertung/aushang.pdf') {
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         if (!$r['bewertung']) $k->verweigern();
-        $link = Bewertung::link($k);
+        $link = Bewertung::link($k, 'aushang');
         if ($link === '') { http_response_code(404); echo 'Der Briefkasten ist noch nicht verbunden.'; exit; }
         header('Cache-Control: no-store');
         header('Content-Type: application/pdf');

@@ -54,7 +54,7 @@ final class BewertungAnsicht {
         $o .= '<div class="fb-bw-kacheln"><div class="fb-bw-kachel haupt"><span>Zufriedenheit</span><b>' . ($a['schnitt'] !== null ? Bewertung::zahl($a['schnitt']) : '–')
             . ' <small>von 4</small></b>' . ($pro !== null ? '<small>' . $pro . ' % · Durchschnitt aller Gesichter</small>' : '') . $trend . '</div>'
             . '<div class="fb-bw-kachel"><span>Bewertungen</span><b>' . $a['anzahl'] . '</b><small>' . ($vor !== null ? 'davor ' . $vor['anzahl'] : 'insgesamt') . '</small></div>'
-            . '<div class="fb-bw-kachel"><span>Herkunft</span><b>' . $a['tablet'] . ' <small>Tablet</small></b><small>' . $a['link'] . ' über QR-Code oder Link</small></div>'
+            . '<div class="fb-bw-kachel"><span>Herkunft</span><b>' . $a['tablet'] . ' <small>Tablet</small></b><small>' . 'Aushang ' . $a['aushang'] . ' · Homepage ' . $a['homepage'] . ' · Link ' . $a['link'] . '</small></div>'
             . '<div class="fb-bw-kachel"><span>Mit Text</span><b>' . $a['texte'] . '</b><small>freie Rückmeldungen</small></div></div>';
 
         $o .= '<section class="card"><h2>Verlauf ' . Ansicht::hilfe('Durchschnitt aller Gesichter je ' . (ctype_digit($zeit) && (int)$zeit <= 90 ? 'Woche' : 'Monat')
@@ -170,10 +170,11 @@ final class BewertungAnsicht {
 
     private static function aushang(\KienzleModul $k): string {
         $link = Bewertung::link($k);
+        $aushang = Bewertung::link($k, 'aushang');
         if ($link === '') return '<section class="card"><p class="muted">Der QR-Code steht hier, sobald der Briefkasten verbunden ist.</p></section>';
-        return '<section class="card"><h2>QR-Code zur Bewertung</h2><div class="fb-qr"><div class="fb-qr-bild">' . Qr::svg($link, 'role="img" aria-label="QR-Code zur Bewertung"') . '</div><div>'
+        return '<section class="card"><h2>QR-Code zur Bewertung</h2><div class="fb-qr"><div class="fb-qr-bild">' . Qr::svg($aushang, 'role="img" aria-label="QR-Code zur Bewertung"') . '</div><div>'
             . '<p>Patienten scannen den Code mit der Handykamera und bewerten die Praxis in einer Minute – ohne Namen und ohne Anmeldung. Der Code gilt dauerhaft.</p>'
-            . '<p class="fb-link"><code>' . fb_h($link) . '</code></p><p class="muted klein">Den Link können Sie auch auf die Homepage, in eine E-Mail oder auf den Terminzettel setzen. Bitte immer vollständig, mit dem Teil hinter „#“.</p>'
+            . '<p class="fb-link"><code>' . fb_h($link) . '</code></p><p class="muted klein">Den Link können Sie in eine E-Mail oder auf den Terminzettel setzen. Bitte immer vollständig, mit dem Teil hinter „#“. Für die Internetseite gibt es im Modul Homepage unter „Einrichtung“ einen fertigen Knopf.</p>'
             . '<div class="fb-aktionen"><a class="button primary mit-icon" href="' . fb_h(Ansicht::u('/bewertung/aushang.pdf')) . '" target="_blank" rel="noopener">' . Ansicht::ico('druck') . 'Aushang fürs Wartezimmer (A4)</a></div>'
             . '<p class="muted klein">Der Aushang öffnet sich als PDF zum Drucken: Name der Praxis, die Frage „Wie zufrieden sind Sie mit uns?“ und der QR-Code.</p></div></div></section>';
     }
