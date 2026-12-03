@@ -188,4 +188,14 @@ Dienst::speichern(0, $jule, ['datum' => '2027-03-08', 'von' => '8', 'bis' => '17
 Dienst::speichern(0, $jule, ['datum' => '2027-03-09', 'von' => '4:30', 'bis' => '8', 'pause' => '0']);
 $w = array_map(fn($x) => $x['tag'] . ':' . $x['art'] . ':' . $x['kurz'], Dienst::pruefung('2027-03-08', Personal::liste(true, '2027-03-08'))[$j] ?? []);
 check($w === ['2027-03-08:tag:über 8 Std.', '2027-03-09:ruhe:Ruhezeit 11:30'], 'Prüfung unter 18: ' . implode(' ', $w));
+// Tausch: Warnung für die übernehmende Person, so als wäre schon bestätigt (Anna hat in der Woche ab 22.03.2027 nur einen frühen Dienst am Mittwoch)
+$anna = Personal::mitarbeiter($a, '2027-03-22');
+$ben = Personal::mitarbeiter($b, '2027-03-22');
+Dienst::speichern(0, $anna, ['datum' => '2027-03-24', 'von' => '6', 'bis' => '12']);
+$spaet = Dienst::speichern(0, $ben, ['datum' => '2027-03-23', 'von' => '14', 'bis' => '22']);
+$frueh2 = Dienst::speichern(0, $ben, ['datum' => '2027-03-25', 'von' => '8', 'bis' => '12']);
+$t = ['dienst' => $spaet, 'datum' => '2027-03-23'];
+$w = Dienst::tauschWarnungen($t, $anna);
+check(count($w) === 1 && $w[0]['tag'] === '2027-03-24' && $w[0]['art'] === 'ruhe' && str_contains($w[0]['text'], 'nur 8:00 Std.'), 'Tausch: Ruhezeit der Übernehmenden nach dem späten Dienst');
+check(Dienst::tauschWarnungen(['dienst' => $frueh2, 'datum' => '2027-03-25'], $anna) === [] && Dienst::pruefung('2027-03-22', [$anna, $ben]) === [], 'Tausch ohne Folgen: keine Warnung; der Plan selbst bleibt unberührt');
 echo "personal: Dienstplan in Ordnung\n";

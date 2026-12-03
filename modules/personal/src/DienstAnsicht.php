@@ -284,7 +284,14 @@ final class DienstAnsicht {
                 . ' ' . Ansicht::tag(Dienst::TAUSCH[$t['status']], $t['status'] === 'angenommen' ? 'warn' : 'opt') . '</p>'
                 . '<p class="muted">' . self::h('Dienst von ' . $t['von_name'] . ($t['an_name'] !== '' ? ' · übernimmt: ' . $t['an_name'] : '') . ((string)$t['notiz'] !== '' ? ' · „' . $t['notiz'] . '“' : '')) . '</p><div class="pe-zeile">';
             if ($t['status'] === 'angenommen' && $leitung) {
-                $o .= Ansicht::form('tausch-entscheiden', ['id' => $t['id'], 'ja' => 1], 'inline', $hier) . '<button class="button primary mit-icon" type="submit">' . Ansicht::ico('ok') . 'Bestätigen</button></form>'
+                // Ruhezeit und Höchstarbeitszeit der übernehmenden Person, so als wäre der Tausch schon bestätigt: Warnung und Rückfrage, keine Sperre
+                $nimmtAkte = Personal::mitarbeiter((int)$t['an'], Zeiten::heute());
+                $warn = $nimmtAkte ? Dienst::tauschWarnungen($t, $nimmtAkte) : [];
+                $zeilen = '';
+                foreach ($warn as $w) $zeilen .= '<p class="pe-dp-warn">' . self::h($t['an_name'] . ': ' . ($w['tag'] !== '' ? self::tagText($w['tag']) . ' ' : '') . $w['text']) . '</p>';
+                if ($zeilen !== '') $o = substr($o, 0, -strlen('<div class="pe-zeile">')) . $zeilen . '<div class="pe-zeile">';
+                $o .= Ansicht::form('tausch-entscheiden', ['id' => $t['id'], 'ja' => 1], 'inline', $hier) . '<button class="button primary mit-icon" type="submit"'
+                    . ($warn ? ' data-frage="' . self::h('Mit diesem Tausch hält ' . $t['an_name'] . ' Ruhezeit oder Höchstarbeitszeit nicht ein. Trotzdem bestätigen?') . '"' : '') . '>' . Ansicht::ico('ok') . 'Bestätigen</button></form>'
                     . Ansicht::form('tausch-entscheiden', ['id' => $t['id'], 'ja' => 0], 'inline', $hier) . '<button class="secondary" type="submit">Ablehnen</button></form>';
             }
             if ($eigen) $o .= Ansicht::form('tausch-zurueck', ['id' => $t['id']], 'inline', $hier) . '<button class="secondary" type="submit">Angebot zurückziehen</button></form>';

@@ -518,6 +518,16 @@ $o = aufruf($dir, $dw . '&ma=2&tag=2026-12-22', 'erika', '', 'admin');
 check(str_contains($o, '<p class="pe-dp-warn">Ruhezeit nach dem Dienst am Vortag nur 9:00 Std. (mindestens 11)</p>') && !str_contains($o, '<p class="pe-dp-warn">10:30'), 'Warnung in der Tageskarte nur für diesen Tag');
 check(ort(aufruf($dir, $dw, 'erika', '', 'admin', $post(['aktion' => 'dienst-veroeffentlichen', 'woche' => '2026-12-21']))) === $dw . '&ok=dienst-offen', 'Veröffentlichen bleibt möglich');
 check(!str_contains(aufruf($dir, $dw, 'anna', 'eigenes'), 'Arbeitszeit prüfen'), 'Warnungen nur für die Praxisleitung');
+// Tausch: Anna übernimmt Bens späten Montag und hat am Dienstag früh Dienst → Warnung und Rückfrage beim Bestätigen, keine Sperre
+aufruf($dir, $dw, 'erika', '', 'admin', $post(['aktion' => 'dienst-speichern', 'ma' => '1', 'id' => '0', 'datum' => '2026-12-22', 'von' => '6', 'bis' => '10']));
+$spaet = (string)db($dir)->query("SELECT id FROM dienste WHERE mitarbeiter = 2 AND datum = '2026-12-21'")->fetchColumn();
+check(ort(aufruf($dir, $dw, 'ben', 'eigenes', 'mitarbeiter', $post(['aktion' => 'tausch-anbieten', 'dienst' => $spaet]))) === $dw . '&ok=tausch-an', 'späten Dienst angeboten');
+$tid = (string)db($dir)->query('SELECT MAX(id) FROM tausch')->fetchColumn();
+check(str_contains(ort(aufruf($dir, $tt, 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'tausch-uebernehmen', 'id' => $tid]))), 'ok='), 'Anna übernimmt');
+$o = aufruf($dir, $tt, 'erika', '', 'admin');
+check(str_contains($o, '<p class="pe-dp-warn">Anna Muster &lt;b&gt;: Di 22.12. Ruhezeit nach dem Dienst am Vortag nur 8:00 Std. (mindestens 11)</p>') && str_contains($o, 'Ruhezeit oder Höchstarbeitszeit nicht ein. Trotzdem bestätigen?'), 'Warnung beim Bestätigen des Tauschs');
+check(!str_contains(aufruf($dir, $tt, 'ben', 'eigenes'), 'pe-dp-warn'), 'Warnung zum Tausch nur für die Praxisleitung');
+check(ort(aufruf($dir, $tt, 'erika', '', 'admin', $post(['aktion' => 'tausch-entscheiden', 'id' => $tid, 'ja' => '1']))) === $tt . '&ok=tausch-ja' && (string)db($dir)->query('SELECT mitarbeiter FROM dienste WHERE id = ' . (int)$spaet)->fetchColumn() === '1', 'Bestätigen bleibt möglich');
 unset($GLOBALS['jetzt']);
 
 // Akte löschen: nur mit Haken

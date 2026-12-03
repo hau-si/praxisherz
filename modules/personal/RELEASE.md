@@ -1,5 +1,11 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.7
+
+- **Warnung beim Bestätigen eines Tauschs:** Unter Dienstplan → Tausch sieht die Praxisleitung bei einem zugesagten Tausch, wenn die übernehmende Person damit die Ruhezeit oder die
+  Höchstarbeitszeit (Tag oder Woche) nicht einhält – gerechnet, als wäre der Tausch schon bestätigt. „Bestätigen“ fragt dann nach; gesperrt wird nichts.
+- **Nicht geprüft:** auf der VM; nicht arbeitsrechtlich geprüft.
+
 ## 0.1.0-beta.6
 
 - **Dienstplan prüft Ruhezeit und Höchstarbeitszeit:** Die Praxisleitung sieht im Wochenplan eine rote Marke am Tag und darunter die Liste „Arbeitszeit prüfen“, wenn zwischen zwei
