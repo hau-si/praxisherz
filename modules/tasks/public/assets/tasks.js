@@ -176,3 +176,56 @@
     feld.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); wahl.focus(); } });
   });
 })();
+
+// Handscanner (verhält sich wie eine Tastatur) in Feldern mit data-scanfeld:
+// - Steuerzeichen zwischen den Angaben eines Packungscodes (GS = Strg+], RS = Strg+^, EOT = Strg+D) kommen als Tastendruck und gingen
+//   sonst verloren; sie werden als sichtbare Zeichen ␝ ␞ ␄ eingesetzt (Scan.php liest sie als Trenner).
+// - „Enter“ am Ende schickt nur Felder mit data-scanfeld="senden" ab; in gewöhnlichen Formularen springt es nicht aus dem Formular.
+// - Im Suchfeld von „Leer melden“ geht ein gescannter Code (eigenes Etikett, Packungscode oder sehr schnell „getippt“) an die Aktion scan-melden.
+(() => {
+  'use strict';
+  const ERSATZ = { 29: '\u241d', 30: '\u241e', 4: '\u2404' };
+  const einsetzen = (feld, zeichen) => {
+    const a = feld.selectionStart ?? feld.value.length;
+    const e = feld.selectionEnd ?? feld.value.length;
+    feld.value = feld.value.slice(0, a) + zeichen + feld.value.slice(e);
+    feld.setSelectionRange(a + zeichen.length, a + zeichen.length);
+  };
+  const steuerzeichen = (e) => {
+    if (e.key && e.key.length === 1 && ERSATZ[e.key.charCodeAt(0)]) return ERSATZ[e.key.charCodeAt(0)];
+    if (!e.ctrlKey || e.altKey || e.metaKey) return '';
+    if (e.code === 'BracketRight') return ERSATZ[29];
+    if (e.code === 'Digit6' && e.shiftKey) return ERSATZ[30];
+    if (e.code === 'KeyD') return ERSATZ[4];
+    return '';
+  };
+  const istCode = (text) => /artikel=\d+/.test(text) || /^(\]|\[\)>|-\d{7,8}$|\d{7,}$|01\d{14})/.test(text) || /[\u241d\u241e\u001d]/.test(text);
+  document.querySelectorAll('input[data-scanfeld]').forEach((feld) => {
+    let erste = 0;
+    let letzte = 0;
+    let tasten = 0;
+    feld.addEventListener('keydown', (e) => {
+      const z = steuerzeichen(e);
+      if (z) { e.preventDefault(); einsetzen(feld, z); return; }
+      if (e.key === 'Enter') {
+        const text = feld.value.trim();
+        // Scanner tippen viel schneller als Menschen: mindestens 6 Zeichen mit im Mittel unter 35 ms je Taste
+        const schnell = tasten >= 6 && (letzte - erste) / tasten < 35;
+        tasten = 0;
+        if (feld.hasAttribute('data-artikel-suche')) {
+          const ziel = document.querySelector('input[data-scan-code]');
+          if (ziel && text !== '' && (istCode(text) || schnell)) { e.preventDefault(); ziel.value = text; ziel.form.submit(); }
+          return;
+        }
+        if (feld.dataset.scanfeld !== 'senden') e.preventDefault();
+        return;
+      }
+      if (e.key && e.key.length === 1) {
+        const jetzt = performance.now();
+        if (tasten === 0 || jetzt - letzte > 400) { erste = jetzt; tasten = 0; }
+        letzte = jetzt;
+        tasten += 1;
+      }
+    });
+  });
+})();

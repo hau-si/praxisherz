@@ -27,6 +27,8 @@ Version 0.1.0-beta.18 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
 - **Gruppen und SSB:** Bestellartikel stehen unter Gruppen (Medikamente, Medizinbedarf, Büro, eigene) und lassen sich als Sprechstundenbedarf (SSB) kennzeichnen und danach filtern.
 - **Vorrat mit Ablaufdatum:** Inhalt von Notfallkoffer, Medikamentenvorrat und eigenen Lagerorten mit Menge, Charge und Ablaufdatum. Eine einstellbare Zeit vorher (Standard 2 Monate) erscheint die Aufgabe
   „Nachbestellen“; ein Klick setzt den Artikel auf die Bestellliste (auf Wunsch von selbst). „Ersetzt“ trägt das neue Ablaufdatum ein. Prüfliste je Lagerort zum Ausdrucken.
+- **Scannen:** Mit einem Handscanner (2D, an USB; verhält sich wie eine Tastatur) den Code der Packung einlesen: Ablaufdatum, Charge und PZN kommen von selbst, Name und Menge merkt sich Praxisherz
+  nach dem ersten Mal. Bei „Leer melden“ setzt der Scan des eigenen Etiketts oder des Packungs-Strichcodes den Artikel auf die Bestellliste. Scanner auf Tastatur „Deutsch“ und „Enter“ am Ende stellen.
 - Auf der Startseite von Praxisherz fasst „Mein Überblick“ zusammen, was ansteht; Erinnerungen über den Nachrichten-Ausgang der Basis.
 
 ## Was man braucht

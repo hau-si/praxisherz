@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.129
+
+- **Neuigkeiten:** Einträge zum Scannen von Packungen und zur Suche in langen Auswahlfeldern im Modul Aufgaben (Aufgaben 0.1.0-beta.22).
+
 ## 0.22.0-beta.128
 
 - **Suche und Neuigkeiten:** Seiten „Urlaub“ und „Stundenkonto“ des Moduls Personal (Personal 0.1.0-beta.4) in der Suche der Seitenleiste; Eintrag unter „Neu in Praxisherz“.

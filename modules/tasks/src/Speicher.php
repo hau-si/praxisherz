@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/tasks';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 6;
+    public const VERSION = 7;
 
     /** Gruppen der Bestellartikel und Lagerorte beim ersten Start (frei änderbar). */
     public const ARTIKELGRUPPEN = ['Medikamente', 'Medizinbedarf', 'Büro'];
@@ -153,6 +153,14 @@ final class Speicher {
             foreach (self::ARTIKELGRUPPEN as $i => $n) $st->execute([$n, $i]);
             $st = $pdo->prepare('INSERT INTO lagerorte (name, pos) VALUES (?, ?)');
             foreach (self::LAGERORTE as $i => $n) $st->execute([$n, $i]);
+        }
+        if ($v < 7) {
+            // Scannen (Wunsch des Nutzers 02.12.2026): code = Kennung der Packung („pzn:…“, „gtin:…“, „code:…“) am Vorrat und am Bestellartikel;
+            // vorrat_codes merkt je Kennung, was beim ersten Scannen von Hand eingetragen wurde (Name und Packungsgröße stehen nicht im Code).
+            $pdo->exec('ALTER TABLE artikel ADD COLUMN code TEXT NOT NULL DEFAULT \'\'');
+            $pdo->exec('ALTER TABLE vorrat ADD COLUMN code TEXT NOT NULL DEFAULT \'\'');
+            $pdo->exec('CREATE TABLE vorrat_codes (code TEXT PRIMARY KEY, name TEXT NOT NULL, art TEXT NOT NULL DEFAULT \'\', ssb INTEGER NOT NULL DEFAULT 0, menge TEXT NOT NULL DEFAULT \'\',
+                vorlauf INTEGER NOT NULL DEFAULT 0, artikel INTEGER NOT NULL DEFAULT 0, fach TEXT NOT NULL DEFAULT \'\')');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

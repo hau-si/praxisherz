@@ -380,6 +380,51 @@ check(str_contains($o, 'auf der Bestellliste') && str_contains($o, 'nachbestellt
 // Lange Auswahlfelder: Suche nach Namensschnipseln (tasks.js); die Auswahl des Bestellartikels trägt denselben Suchtext wie die Kacheln
 $o = aufruf($dir, '/tasks/vorrat?ort=1&neu=1', 'ben', 'vorrat');
 check(str_contains($o, '<select name="artikel" data-suchwahl>') && preg_match('/<option value="2" data-suche="[^"]+"/', $o) === 1 && str_contains($o, '<select name="ort" required data-suchwahl>'), 'Vorrat: Auswahlfelder mit Suche');
+// Scannen im Vorrat: Feld nur mit Recht; unbekannte Packung → „Artikel hinzufügen“ mit Ablauf, Charge und Kennung; unlesbar → Meldung
+$o = aufruf($dir, '/tasks/vorrat?ort=1', 'ben', 'vorrat');
+check(str_contains($o, 'name="scan"') && str_contains($o, 'data-scanfeld="senden"') && !str_contains(aufruf($dir, '/tasks/vorrat?ort=1', 'anna', 'abhaken'), 'name="scan"'), 'Scanfeld nur mit Recht');
+$code = '010415001234562321SN1␝10AB12C␝17270131';
+$o = aufruf($dir, '/tasks/vorrat?ort=1&scan=' . rawurlencode($code), 'ben', 'vorrat');
+check(str_contains($o, 'Gescannt: PZN 01234562 · Ablauf 31.01.2027 · Charge AB12C') && str_contains($o, 'name="code" value="pzn:01234562"') && str_contains($o, 'name="ablauf" value="2027-01-31"')
+    && str_contains($o, 'name="charge" value="AB12C"') && str_contains($o, 'Diese Packung ist neu') && str_contains($o, 'name="gescannt" value="1"'), 'Scan: neue Packung vorbelegt');
+check(!str_contains(aufruf($dir, '/tasks/vorrat?ort=1&scan=' . rawurlencode($code), 'anna', 'abhaken'), 'Gescannt'), 'Scan ohne Recht wirkungslos');
+check(str_contains(aufruf($dir, '/tasks/vorrat?ort=1&scan=' . rawurlencode('010415001234562417270131'), 'ben', 'vorrat'), 'Der Code war nicht lesbar'), 'Scan: unlesbar gemeldet');
+$o = aufruf($dir, '/tasks/vorrat?ort=1', 'ben', 'vorrat', 'mitarbeiter', $post(['aktion' => 'vorrat-speichern', 'id' => '0', 'ort' => '1', 'name' => 'Amiodaron 150 mg', 'menge' => '3 Ampullen', 'code' => 'pzn:01234562', 'ablauf' => '2027-01-31', 'charge' => 'AB12C', 'gescannt' => '1']));
+check(str_contains($o, 'gescannt=1') && str_contains($o, 'ok=vorrat'), 'nach dem Speichern zurück zum Scanfeld: ' . substr($o, -90));
+check(str_contains(aufruf($dir, '/tasks/vorrat?ort=1&gescannt=1', 'ben', 'vorrat'), 'data-scanfeld="senden" autofocus'), 'Scanfeld ist bereit für die nächste Packung');
+// Dieselbe Packung noch einmal: Hinweis; eine neue Packung desselben Artikels: „Ersetzt“ mit neuem Ablaufdatum, Name und Menge gemerkt
+$o = aufruf($dir, '/tasks/vorrat?ort=1&scan=' . rawurlencode($code), 'ben', 'vorrat');
+check(str_contains($o, 'Ersetzt: Amiodaron 150 mg') && str_contains($o, 'ist schon eingetragen') && str_contains($o, 'Als weiteren Artikel hinzufügen'), 'Scan: dieselbe Packung erkannt');
+$neuer = '010415001234562321SN2␝10CD34␝17280630';
+$o = aufruf($dir, '/tasks/vorrat?ort=1&scan=' . rawurlencode($neuer), 'ben', 'vorrat');
+check(str_contains($o, 'Ersetzt: Amiodaron 150 mg') && str_contains($o, 'value="vorrat-ersetzt"') && str_contains($o, 'name="ablauf" value="2028-06-30"') && str_contains($o, 'name="charge" value="CD34"')
+    && str_contains($o, 'kennt Praxisherz schon'), 'Scan: Ersetzt vorbelegt');
+$o = aufruf($dir, '/tasks/vorrat?ort=1&neu=1&scan=' . rawurlencode($neuer), 'ben', 'vorrat');
+check(str_contains($o, 'value="vorrat-speichern"') && str_contains($o, 'name="name" value="Amiodaron 150 mg"') && str_contains($o, 'name="menge" value="3 Ampullen"') && !str_contains($o, 'Diese Packung ist neu'), 'Scan: weitere Packung mit Gemerktem');
+check(str_contains(aufruf($dir, '/tasks/vorrat?ort=1&scan=' . rawurlencode('https://praxis.example.org/tasks/bestellung?artikel=2'), 'ben', 'vorrat'), 'Etikett eines Bestellartikels'), 'Scan: eigenes Etikett im Vorrat erklärt');
+db($dir)->exec('UPDATE vorrat SET aktiv = 0 WHERE code = \'pzn:01234562\'');
+// Scannen bei „Leer melden“: eigenes Etikett oder Strichcode der Packung setzt die Standardmenge auf die Bestellliste
+$o = aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken');
+check(str_contains($o, 'value="scan-melden"') && str_contains($o, 'data-scan-code') && str_contains($o, 'data-artikel-suche data-scanfeld'), 'Leer melden: Scan-Formular');
+$sdb = db($dir);
+$sdb->exec('INSERT INTO artikel (name, lieferant, mengen) VALUES (\'Scanartikel Tupfer\', (SELECT id FROM lieferanten WHERE aktiv = 1 ORDER BY id LIMIT 1), \'2\')');
+$aid = (int)$sdb->lastInsertId();
+unset($sdb);
+$o = aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'scan-melden', 'code' => 'https://praxis.example.org/tasks/bestellung?artikel=' . $aid]));
+check(str_contains($o, 'gescannt=' . $aid) && (int)db($dir)->query('SELECT COUNT(*) FROM bestellungen WHERE bestellt = 0 AND artikel = ' . $aid)->fetchColumn() === 1, 'Etikett gescannt: auf der Bestellliste: ' . substr($o, -90));
+$o = aufruf($dir, '/tasks/bestellung?gescannt=' . $aid, 'anna', 'abhaken');
+check(str_contains($o, 'Gescannt: „') && str_contains($o, 'auf der Bestellliste.</p>') && str_contains($o, 'autofocus'), 'Rückmeldung nach dem Scannen');
+$o = aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'scan-melden', 'code' => 'https://praxis.example.org/tasks/bestellung?artikel=' . $aid]));
+check(str_contains($o, 'bestellung?artikel=' . $aid) && str_contains($o, 'fehler='), 'zweimal gescannt: Seite des Artikels statt doppelt');
+$o = aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'scan-melden', 'code' => '-09876544']));
+check(str_contains($o, 'gescannt=0') && str_contains(urldecode($o), 'keinen Bestellartikel'), 'unbekannter Code gemeldet');
+db($dir)->exec('UPDATE artikel SET code = \'gtin:04012345000016\' WHERE id = ' . $aid);
+$o = aufruf($dir, '/tasks/bestellung?suche=4012345000016', 'anna', 'abhaken');
+check(str_contains($o, 'Scanartikel Tupfer') && !str_contains($o, 'data-artikel-suche'), 'ohne Skript: Code in der Suche zeigt die Karte des Artikels');
+check(str_contains(aufruf($dir, '/tasks/bestellung?suche=tupfer', 'anna', 'abhaken'), 'data-artikel-suche'), 'gewöhnliche Suche bleibt Suche');
+check(str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'bestellen'), 'name="code" value="gtin:04012345000016"'), 'Strichcode-Feld am Artikel');
+db($dir)->exec('DELETE FROM bestellungen WHERE artikel = ' . $aid);
+db($dir)->exec('UPDATE artikel SET aktiv = 0 WHERE id = ' . $aid);
 // Ersetzt: neues Ablaufdatum
 check(str_contains(aufruf($dir, '/tasks/vorrat?ort=1&ersetzt=2', 'ben', 'vorrat'), 'Ersetzt: Adrenalin 1 mg/ml'), 'Formular „Ersetzt“');
 check(str_contains(aufruf($dir, '/tasks/vorrat?ort=1', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'vorrat-ersetzt', 'id' => '2', 'ablauf' => '2029-01-31'])), 'fehler='), 'Ersetzt nur mit Recht');

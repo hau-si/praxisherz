@@ -501,9 +501,22 @@ final class Ansicht {
         if (!$mitSsb) $nurSsb = false;
         $filter = ['lieferant' => $lief, 'gruppe' => $gr, 'ssb' => $nurSsb ? '1' : '', 'suche' => $suche];
         $hier = self::u('/bestellung', $filter);
-        $o = '<div class="tk-bestellsuche">' . '<form method="get" action="' . tk_h(self::u('/bestellung')) . '" class="tk-suchform" role="search">'
+        // Scanner: eigenes Etikett oder Strichcode der Packung im Suchfeld. Mit Skript geht der Code an die Aktion „scan-melden“ (Standardmenge
+        // auf die Liste); ohne Skript landet er als Suche hier und es erscheint die Karte des Artikels.
+        $rohSuche = is_string($get['suche'] ?? null) ? trim($get['suche']) : '';
+        if ($rohSuche !== '' && (mb_strlen($rohSuche) >= 7 || str_contains($rohSuche, 'artikel='))) {
+            try {
+                return self::artikelKarte(Bestellung::zumScan($rohSuche));
+            } catch (\InvalidArgumentException) {
+                // gewöhnliche Suche
+            }
+        }
+        $gescannt = isset($get['gescannt']) ? Bestellung::einArtikel((int)$get['gescannt']) : null;
+        $o = ($gescannt && (int)($gescannt['offen_menge'] ?? 0) > 0 ? '<p class="notice" role="status">Gescannt: „' . tk_h($gescannt['name']) . '“ steht mit ' . tk_h(Bestellung::mengeText((int)$gescannt['offen_menge'], $gescannt)) . ' auf der Bestellliste.</p>' : '')
+            . self::form('scan-melden', [], 'tk-scanform', self::u('/bestellung')) . '<input type="hidden" name="code" value="" data-scan-code></form>';
+        $o .= '<div class="tk-bestellsuche">' . '<form method="get" action="' . tk_h(self::u('/bestellung')) . '" class="tk-suchform" role="search">'
             . ($lief > 0 ? '<input type="hidden" name="lieferant" value="' . $lief . '">' : '') . ($gr > 0 ? '<input type="hidden" name="gruppe" value="' . $gr . '">' : '') . ($nurSsb ? '<input type="hidden" name="ssb" value="1">' : '')
-            . '<input type="search" name="suche" value="' . tk_h($suche) . '" placeholder="Artikel suchen, z. B. „hand nitr“" aria-label="Artikel suchen" data-artikel-suche autocomplete="off"></form>';
+            . '<input type="search" name="suche" value="' . tk_h($suche) . '" placeholder="Artikel suchen oder Etikett scannen" aria-label="Artikel suchen oder Etikett scannen" maxlength="' . Scan::MAX . '" data-artikel-suche data-scanfeld autocomplete="off"' . (isset($get['gescannt']) ? ' autofocus' : '') . '></form>';
         $chip = static fn(string $text, bool $an, array $q): string => '<a class="chip' . ($an ? ' an' : '') . '" href="' . tk_h(self::u('/bestellung', $q)) . '">' . tk_h($text) . '</a>';
         if ($mitGruppen || $mitSsb) {
             $o .= '<span class="tk-chips" aria-label="Gruppe">' . $chip('Alle Gruppen', $gr === 0 && !$nurSsb, ['gruppe' => 0, 'ssb' => ''] + $filter);
@@ -612,7 +625,8 @@ final class Ansicht {
             . self::feld('Einheit (z. B. Karton, Packung, Flasche)', 'einheit', $a ? $w('einheit') : 'Packung', 'text', ' maxlength="30"')
             . self::feld('Mehrzahl (z. B. Kartons; leer = wie Einheit)', 'mehrzahl', $a ? $w('mehrzahl') : 'Packungen', 'text', ' maxlength="30"')
             . self::feld('Standardmengen (z. B. 1, 2, 5)', 'mengen', $a ? $w('mengen') : '1', 'text', ' maxlength="30" inputmode="numeric"')
-            . self::feld('Notiz', 'notiz', $w('notiz'), 'text', ' maxlength="300"') . '</div>'
+            . self::feld('Notiz', 'notiz', $w('notiz'), 'text', ' maxlength="300"')
+            . self::feld('Strichcode der Packung (freiwillig, mit dem Scanner einlesen)', 'code', $w('code'), 'text', ' maxlength="' . Scan::MAX . '" autocomplete="off" data-scanfeld') . '</div>'
             . '<label class="check"><input type="checkbox" name="ssb" value="1"' . ((int)($a['ssb'] ?? 0) === 1 ? ' checked' : '') . '> SSB – wird als Sprechstundenbedarf bezogen</label>'
             . '<p class="actions"><button class="primary">' . ($a ? 'Speichern' : 'Artikel hinzufügen') . '</button></p></form>';
     }
@@ -764,11 +778,14 @@ final class Ansicht {
 
     private static function monateText(int $m): string { return $m === 1 ? '1 Monat' : $m . ' Monate'; }
 
-    private static function vorratFormular(?array $p, array $orte, int $ort): string {
+    /** $vor: Vorbelegung für einen neuen Artikel aus einem gescannten Code (Ablaufdatum, Charge, Kennung und das dazu Gemerkte). */
+    private static function vorratFormular(?array $p, array $orte, int $ort, array $vor = []): string {
+        $neu = $p === null;
+        $p ??= $vor ?: null;
         $w = static fn(string $k): string => (string)($p[$k] ?? '');
-        $id = (int)($p['id'] ?? 0);
+        $id = $neu ? 0 : (int)($p['id'] ?? 0);
         $sel = (int)($p['ort'] ?? $ort);
-        $o = self::form('vorrat-speichern', ['id' => $id], 'tk-form', self::u('/vorrat', ['ort' => $sel])) . '<div class="tk-felder">'
+        $o = self::form('vorrat-speichern', ['id' => $id] + ($vor ? ['gescannt' => '1'] : []), 'tk-form', self::u('/vorrat', ['ort' => $sel])) . '<div class="tk-felder">'
             . self::feld('Artikel', 'name', $w('name'), 'text', ' maxlength="100" required') . '<label>Lagerort<select name="ort" required data-suchwahl>';
         foreach ($orte as $x) $o .= '<option value="' . (int)$x['id'] . '"' . ((int)$x['id'] === $sel ? ' selected' : '') . '>' . tk_h($x['name']) . '</option>';
         $o .= '</select></label>' . self::feld('Fach oder Platz (z. B. Fach Medikamente)', 'fach', $w('fach'), 'text', ' maxlength="60"') . '<label>Art<select name="art">';
@@ -779,9 +796,10 @@ final class Ansicht {
             . self::feld('Vorlauf in Monaten (leer = Standard, ' . self::monateText(Vorrat::vorlauf()) . ')', 'vorlauf', (int)($p['vorlauf'] ?? 0) > 0 ? (string)(int)$p['vorlauf'] : '', 'number', ' min="1" max="' . Vorrat::MAX_VORLAUF . '"')
             . '<label>Bestellartikel für „Nachbestellen“<select name="artikel" data-suchwahl><option value="0">– keiner (nur merken) –</option>';
         foreach (Bestellung::artikel() as $a) $o .= '<option value="' . (int)$a['id'] . '" data-suche="' . tk_h(self::suchtext($a)) . '"' . ((int)$a['id'] === (int)($p['artikel'] ?? 0) ? ' selected' : '') . '>' . tk_h($a['name'] . ' (' . $a['lieferant_name'] . ')') . '</option>';
-        return $o . '</select></label>' . self::feld('Notiz', 'notiz', $w('notiz'), 'text', ' maxlength="300"') . '</div>'
+        return $o . '</select></label>' . self::feld('Notiz', 'notiz', $w('notiz'), 'text', ' maxlength="300"')
+            . self::feld('Code der Packung (freiwillig, mit dem Scanner einlesen)', 'code', $w('code'), 'text', ' maxlength="' . Scan::MAX . '" autocomplete="off" data-scanfeld') . '</div>'
             . '<label class="check"><input type="checkbox" name="ssb" value="1"' . ((int)($p['ssb'] ?? 0) === 1 ? ' checked' : '') . '> SSB – wird als Sprechstundenbedarf bezogen</label>'
-            . '<p class="actions"><button class="primary">' . ($p ? 'Speichern' : 'Artikel hinzufügen') . '</button> <a class="button secondary" href="' . tk_h(self::u('/vorrat', ['ort' => $sel])) . '">Abbrechen</a></p></form>';
+            . '<p class="actions"><button class="primary">' . (!$neu ? 'Speichern' : 'Artikel hinzufügen') . '</button> <a class="button secondary" href="' . tk_h(self::u('/vorrat', ['ort' => $sel])) . '">Abbrechen</a></p></form>';
     }
 
     private static function vorratEinstellungen(array $orte): string {
@@ -828,14 +846,46 @@ final class Ansicht {
             . '<div class="tk-vk"><strong>' . $z['ok'] . '</strong><span>in Ordnung</span></div>'
             . '<div class="tk-vk"><strong>' . ($z['naechster'] !== '' ? self::d($z['naechster']) : '–') . '</strong><span>nächster Ablauf</span></div></div>';
 
+        // Scannen (Recht „vorrat“): Der Code der Packung liefert Ablaufdatum und Charge. Kennt Praxisherz die Packung schon an einem Lagerort,
+        // öffnet sich „Ersetzt“ mit dem neuen Ablaufdatum, sonst „Artikel hinzufügen“ – vorbelegt mit dem, was zu diesem Code gemerkt ist.
+        $roh = $darf && is_string($get['scan'] ?? null) && trim($get['scan']) !== '' ? $get['scan'] : '';
+        $scan = $roh !== '' ? Scan::lesen($roh) : null;
+        $vor = [];
+        $ersScan = null;
+        if ($roh !== '' && (!$scan || $scan['artikel'] > 0)) {
+            $o .= '<p class="error" role="alert">' . ($scan ? 'Das ist das Etikett eines Bestellartikels. Hier bitte den Code auf der Packung scannen.' : 'Der Code war nicht lesbar. Bitte noch einmal scannen oder den Artikel von Hand eintragen.') . '</p>';
+            $scan = null;
+        }
+        if ($scan) {
+            $ersScan = ($get['neu'] ?? '') === '1' ? null : Vorrat::zumCode($scan['schluessel'], $oid);
+            if (!$ersScan) $vor = ['code' => $scan['schluessel'], 'ablauf' => $scan['ablauf'], 'charge' => mb_substr($scan['charge'], 0, 40), 'ort' => $oid] + Vorrat::gemerkt($scan['schluessel']);
+            $o .= '<p class="notice" role="status">Gescannt: ' . tk_h($scan['text']) . ($scan['ablauf'] === '' ? ' – dieser Code enthält kein Ablaufdatum' : '')
+                . ($scan['unsicher'] ? '. Der Scanner hat kein Trennzeichen mitgeschickt – bitte Charge und Ablaufdatum mit der Packung vergleichen' : '') . '.</p>';
+        }
+        $scanFokus = $darf && ($get['gescannt'] ?? '') === '1';
+        if ($darf) {
+            $o .= '<form method="get" action="' . tk_h(self::u('/vorrat')) . '" class="tk-scan" role="search"><input type="hidden" name="ort" value="' . $oid . '">'
+                . '<label class="tk-scanfeld">' . self::ico('qr') . '<input type="text" name="scan" maxlength="' . Scan::MAX . '" placeholder="Packung scannen …" aria-label="Code der Packung scannen" autocomplete="off" data-scanfeld="senden"'
+                . ($scanFokus && !$scan ? ' autofocus' : '') . '></label><button class="secondary">Übernehmen</button>'
+                . self::hilfe('Mit einem Handscanner den quadratischen Code auf der Packung einlesen: Ablaufdatum, Charge und PZN werden übernommen. Name und Menge stehen nicht im Code; Sie tragen sie beim ersten Mal ein, danach kennt Praxisherz die Packung. Liegt der Artikel schon im Vorrat, öffnet sich „Ersetzt“ mit dem neuen Ablaufdatum. Der Scanner muss auf die deutsche Tastatur eingestellt sein und am Ende „Enter“ senden.')
+                . '</form>';
+        }
+
         // Formulare (ohne Skript über die Adresse): neuer Artikel, bearbeiten, ersetzt.
         $bearb = $darf && (int)($get['e'] ?? 0) > 0 ? Vorrat::position((int)$get['e']) : null;
-        $ers = $darf && (int)($get['ersetzt'] ?? 0) > 0 ? Vorrat::position((int)$get['ersetzt']) : null;
+        $ers = $ersScan ?? ($darf && (int)($get['ersetzt'] ?? 0) > 0 ? Vorrat::position((int)$get['ersetzt']) : null);
         if ($ers) {
+            $gleich = $ersScan && $scan['ablauf'] !== '' && $scan['ablauf'] === (string)$ers['ablauf'] && ($scan['charge'] === '' || mb_substr($scan['charge'], 0, 40) === (string)$ers['charge']);
+            $hinweis = !$ersScan ? '' : '<p class="' . ($gleich ? 'error' : 'muted') . '">' . ($gleich ? 'Eine Packung mit diesem Ablaufdatum' . ($scan['charge'] !== '' ? ' und dieser Charge' : '') . ' ist schon eingetragen'
+                : 'Diesen Artikel kennt Praxisherz schon') . ((int)$ers['ort'] !== $oid ? ' (Lagerort ' . tk_h((string)$ers['ort_name']) . ')' : '') . '. Liegt die Packung zusätzlich im Lagerort? <a href="'
+                . tk_h(self::u('/vorrat', ['ort' => $oid, 'neu' => '1', 'scan' => $roh])) . '#formular">Als weiteren Artikel hinzufügen</a></p>';
             $o .= '<section class="card" id="formular"><h2>Ersetzt: ' . tk_h($ers['name']) . '</h2><p class="muted">Die neue Ware liegt im Lagerort? Dann hier ihr Ablaufdatum eintragen'
-                . ($ers['ablauf'] !== '' ? ' (bisher ' . self::d((string)$ers['ablauf']) . ')' : '') . '.</p>' . self::form('vorrat-ersetzt', ['id' => (int)$ers['id']], 'tk-form', $hier) . '<div class="tk-felder">'
-                . self::feld('Neues Ablaufdatum (leer = kein Ablauf)', 'ablauf', '', 'date', ' autofocus') . self::feld('Menge', 'menge', (string)$ers['menge'], 'text', ' maxlength="30"')
-                . self::feld('Charge', 'charge', '', 'text', ' maxlength="40"') . '</div><p class="actions"><button class="primary mit-icon">' . self::ico('haken') . 'Eintragen</button> <a class="button secondary" href="' . tk_h($hier) . '">Abbrechen</a></p></form></section>';
+                . ($ers['ablauf'] !== '' ? ' (bisher ' . self::d((string)$ers['ablauf']) . ')' : '') . '.</p>' . $hinweis . self::form('vorrat-ersetzt', ['id' => (int)$ers['id']] + ($ersScan ? ['gescannt' => '1'] : []), 'tk-form', $hier) . '<div class="tk-felder">'
+                . self::feld('Neues Ablaufdatum (leer = kein Ablauf)', 'ablauf', $ersScan ? $scan['ablauf'] : '', 'date', ' autofocus') . self::feld('Menge', 'menge', (string)$ers['menge'], 'text', ' maxlength="30"')
+                . self::feld('Charge', 'charge', $ersScan ? mb_substr($scan['charge'], 0, 40) : '', 'text', ' maxlength="40"') . '</div><p class="actions"><button class="primary mit-icon">' . self::ico('haken') . 'Eintragen</button> <a class="button secondary" href="' . tk_h($hier) . '">Abbrechen</a></p></form></section>';
+        } elseif ($vor) {
+            $o .= '<section class="card" id="formular"><h2>Artikel hinzufügen</h2>' . (isset($vor['name']) ? '' : '<p class="muted">Diese Packung ist neu. Bitte Name und Menge einmal eintragen – beim nächsten Scannen sind sie vorbelegt.</p>')
+                . self::vorratFormular(null, $orte, $oid, $vor) . '</section>';
         } elseif ($bearb) {
             $o .= '<section class="card" id="formular"><h2>' . tk_h($bearb['name']) . ' bearbeiten</h2>' . self::vorratFormular($bearb, $orte, $oid) . '<p class="actions">'
                 . self::form('vorrat-loeschen', ['id' => (int)$bearb['id']], 'inline', $hier) . self::muell('„' . $bearb['name'] . '“ aus dem Vorrat nehmen', 'Artikel löschen?') . '</form></p></section>';

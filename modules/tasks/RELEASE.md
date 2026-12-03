@@ -1,5 +1,20 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.22
+
+- **Packungen scannen (Vorrat):** Über der Liste eines Lagerorts steht das Feld „Packung scannen“. Ein Handscanner (verhält sich wie eine Tastatur) liest den quadratischen Code auf der Packung;
+  Ablaufdatum, Charge und PZN bzw. Artikelnummer werden übernommen. Name und Menge stehen in keinem Code: Sie tragen sie beim ersten Mal ein, danach sind sie für diese Packung vorbelegt
+  (auch Art, Fach, Vorlauf, SSB und der Bestellartikel).
+- **„Ersetzt“ per Scan:** Liegt der Artikel schon im Vorrat, öffnet der Scan der neuen Packung „Ersetzt“ mit dem neuen Ablaufdatum und der Charge; ein Klick trägt es ein. Dieselbe Packung
+  noch einmal wird erkannt; „Als weiteren Artikel hinzufügen“ legt eine zusätzliche Packung an. Nach dem Speichern ist das Scanfeld bereit für die nächste Packung.
+- **Scannen bei „Leer melden“:** Das Suchfeld nimmt auch den Scanner: Das eigene QR-Etikett oder der beim Artikel hinterlegte Strichcode der Packung setzt die Standardmenge auf die Bestellliste.
+  Steht der Artikel schon dort oder wurde er gerade bestellt, erscheint wie bisher seine Seite mit dem Stand. Neues Feld „Strichcode der Packung“ am Bestellartikel (einfach scannen).
+- Gelesen werden die Codes auf Arzneimitteln und Medizinprodukten (mit Ablaufdatum und Charge), Strichcodes mit PZN oder Artikelnummer und sonstige Strichcodes als Kennung. Prüfziffern werden geprüft.
+  Schickt der Scanner kein Trennzeichen mit, rät Praxisherz die Grenzen und bittet, Charge und Ablaufdatum zu vergleichen.
+- **Scanner einstellen:** Tastatur „Deutsch“, „Enter“ am Ende, 2D-Codes (DataMatrix) eingeschaltet; am besten zusätzlich das Trennzeichen (GS) als Tastendruck senden lassen.
+- Datenbank-Version 7 (Kennung am Vorrat und am Bestellartikel, Gemerktes je Kennung).
+- Geprüft mit Tests und nachgestelltem Scanner im Browser (Chromium); **nicht mit einem echten Scanner, nicht mit echten Packungen, nicht auf der VM**.
+
 ## 0.1.0-beta.21
 
 - **Suche in langen Auswahlfeldern:** Über Auswahlfeldern mit vielen Einträgen steht jetzt ein Suchfeld. Es grenzt die Liste beim Tippen nach Namensschnipseln ein („hand nitr“ findet „Handschuhe Nitril“) und wählt den ersten Treffer vor. Beim Bestellartikel im Vorrat (z. B. Notfallkoffer) findet die Suche auch Artikelnummer, Lieferant und Gruppe. Dasselbe gilt für Lagerort, Lieferant und Gruppe am Bestellartikel, „Gilt für“ bei Aufgaben und Mustern sowie die Gruppe einer Funktion. Das Suchfeld erscheint erst ab acht Einträgen; ohne Skript bleibt es ein gewöhnliches Auswahlfeld.
