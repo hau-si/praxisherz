@@ -19,10 +19,15 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![telefon-rufgruppen](../../docs/screenshots/telefon-rufgruppen.png)
 
+![telefon-telefonbuch](../../docs/screenshots/telefon-telefonbuch.png)
+
 ## Was es kann
 
 - **Anlage:** Leitungen der Anbieter, Telefone der Praxis (automatische Einrichtung für Snom-Telefone über die MAC-Adresse), Warteschlange, Rufgruppen,
   Kanalgrenze. Stellt auch die Faxleitung für das Modul Fax bereit.
+- **Telefonbuch:** feste Nummern (Apotheken, Labor, Pflegedienste …) mit Gruppen, dazu die Patienten. Die Patienten kommen aus einer CSV-Liste der Patientensuche von T2med
+  (Telefonbuch → Liste aus T2med einlesen): erst Vorschau, dann einlesen; bei eigenen Änderungen wählen Sie für alle „übernehmen“, „verwerfen“ oder „zusammenführen“.
+  Namen erscheinen am Telefon, unter „Anrufe“ und in der Suche; gespeichert werden nur Name, Geburtsdatum, Patientennummer und Telefonnummern.
 - **Sprachmenü:** Ansagen per Sprachausgabe auf dem Server (wahlweise nachladbar), Wartemusik, Zeiten und Vertretung aus Praxis → Öffnungszeiten (auch stundenweise Schließungen: Ansage nur in diesen Stunden).
 - **Anliegen (Startseite):** Anrufer sprechen ihr Anliegen auf; die Spracherkennung auf dem Server macht daraus ein Anliegen (Name, Geburtsdatum,
   Rückrufnummer, Anliegen). Links die Liste (Reiter Neu, In Bearbeitung, Rücksprache, Erledigt, Papierkorb; Suche, Arten), rechts das gewählte Anliegen:

@@ -1,9 +1,14 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.140
+## 0.22.0-beta.141
 
 - Suche und „Neu in Praxisherz“ kennen den Knopf „Praxis bewerten“ der Homepage (Homepage 0.1.0-beta.21, Fragebogen 0.1.0-beta.16); Austauschordner
   `fragebogen_homepage` in `docs/MODUL-SCHNITTSTELLE.md` beschrieben. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.140
+
+- Suche oben links und „Neu in Praxisherz“ kennen das neue Telefonbuch des Moduls Telefon (Telefon 0.1.0-beta.65: feste Nummern, Patienten bearbeiten, Liste aus T2med einlesen).
+  Vorschau und Bilder: `telefon-telefonbuch.png`, feste Nummern in den Beispieldaten. Sonst keine Änderung an der Basis.
 
 ## 0.22.0-beta.139
 

@@ -132,6 +132,13 @@ if (!is_file("$ziel/telefon/anlage.json")) {
         ['id' => 'v3', 'nummer' => '4713', 'vorname' => 'Erik', 'nachname' => 'Musterfrau', 'geburt' => '1983-09-30', 'telefone' => ['030 1234590']]], '030');
     $vz->exec("INSERT OR REPLACE INTO meta VALUES ('anzahl', '3'), ('stand', '" . time() . "')");
     $vz = null;
+    // Feste Nummern des Telefonbuchs (erfunden)
+    foreach ([['Apotheke am Markt', 'Apotheke', 'Botendienst bis 17 Uhr', ['030 1234591', '030 1234592'], ['', 'Fax']], ['Adler-Apotheke', 'Apotheke', '', ['030 1234593'], ['']],
+        ['Labor Beispiel', 'Labor', 'Befundauskunft', ['030 1234594'], ['']], ['Pflegedienst Sonnenschein', 'Pflege', '', ['030 1234595'], ['']],
+        ['Dr. med. Erika Beispiel', 'Kollegen', 'Kardiologie', ['030 1234596'], ['']]] as [$name, $gruppe, $notiz, $tel, $arten]) {
+        \KienzleTelefon\Verzeichnis::speichern(0, ['name' => $name, 'gruppe' => $gruppe, 'notiz' => $notiz, 'tel' => $tel, 'tel_art' => $arten], 'fest');
+    }
+    \KienzleTelefon\Verzeichnis::zuruecksetzen();
     // Anrufstatistik (gleiches Schema wie lib/telefon-ereignisse): zufällige, aber feste Anrufe der letzten 30 Tage
     if (!is_dir("$ziel/telefon/statistik")) mkdir("$ziel/telefon/statistik", 0700, true);
     $db = new PDO('sqlite:' . "$ziel/telefon/statistik/statistik.sqlite");

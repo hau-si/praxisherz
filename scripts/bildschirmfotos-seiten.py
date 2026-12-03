@@ -25,7 +25,7 @@ shots = [
   ('fax-senden', M+'/fax/', 1280, 980), ('fax-eingang', M+'/fax/eingang', 1280, 560),
   ('telefon-vorgaenge', M+'/telefon/', 1280, 1000), ('telefon-statistik', M+'/telefon/statistik', 1280, 1130),
   ('telefon-anlage', M+'/telefon/anlage', 1280, 860), ('telefon-einstellungen', M+'/telefon/einstellungen?b=rufnummern', 1280, 900),
-  ('telefon-sprachablauf', M+'/telefon/sprachmenue', 1280, 1300), ('telefon-anrufe', M+'/telefon/anrufe', 1280, 800), ('telefon-rufgruppen', M+'/telefon/rufgruppen', 1280, 1000),
+  ('telefon-sprachablauf', M+'/telefon/sprachmenue', 1280, 1300), ('telefon-anrufe', M+'/telefon/anrufe', 1280, 800), ('telefon-rufgruppen', M+'/telefon/rufgruppen', 1280, 1000), ('telefon-telefonbuch', M+'/telefon/telefonbuch?id=4', 1280, 900),
   ('fragebogen-start', M+'/fragebogen/', 1440, 1000), ('fragebogen-editor', M+'/fragebogen/vorlagen?id=1', 1440, 1000),
   ('homepage-mitteilungen', M+'/homepage/', 1440, 900), ('homepage-oeffnungszeiten', M+'/homepage/oeffnungszeiten', 1440, 1100),
 ]
