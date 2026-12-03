@@ -2,55 +2,133 @@
 declare(strict_types=1);
 namespace KienzleKasse;
 
+/** SQLite-Datei der Kasse (payments.sqlite) mit Schema-Pflege, Transaktionen und Dateisperren. */
 final class Database {
+    /** Aktueller Stand des Schemas (PRAGMA user_version). */
+    private const STAND = 28;
+
+    private const TEXT = "TEXT NOT NULL DEFAULT ''";
+    private const NULL_ZAHL = 'INTEGER NOT NULL DEFAULT 0';
+
     public readonly \PDO $pdo;
+
+    /** Ob gerade eine Transaktion über transaction() offen ist (PDO erkennt ein eigenes BEGIN nicht sicher). */
+    public bool $inTransaction = false;
+
     public function __construct(public readonly string $directory) {
-        if (!is_dir($directory)) {
-            if (!mkdir($directory, 0700, true) && !is_dir($directory)) throw new \RuntimeException('Datenverzeichnis nicht verfügbar.');
+        if (!is_dir($directory) && !@mkdir($directory, 0700, true) && !is_dir($directory)) {
+            throw new \RuntimeException('Der Datenordner der Kasse ist nicht verfügbar.');
         }
-        $this->pdo = new \PDO('sqlite:' . $directory . '/payments.sqlite', null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
-        $this->pdo->exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');
+        $this->pdo = new \PDO('sqlite:' . $directory . '/payments.sqlite', null, null, [
+            \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
+            \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
+        ]);
+        foreach (['foreign_keys=ON', 'busy_timeout=5000', 'journal_mode=WAL', 'synchronous=FULL'] as $pragma) {
+            $this->pdo->exec('PRAGMA ' . $pragma);
+        }
     }
+
+    /** Spalten, die nach und nach dazukamen; ältere Dateien bekommen sie per ALTER TABLE. */
+    private static function nachtraege(): array {
+        $t = self::TEXT;
+        $z = self::NULL_ZAHL;
+        return [
+            'services' => [
+                'category' => $t, 'goae_code' => $t, 'factor' => $t,
+                'fee_type' => "TEXT NOT NULL DEFAULT 'standard'",
+                'on_request' => $z, 'vat' => $z, 'base_cents' => $z,
+                'default_reason' => $t, 'signature' => $z,
+            ],
+            'visits' => [
+                'patient_address' => "TEXT NOT NULL DEFAULT '[]'",
+                'signatur_offen' => $z, 'patient_nummer' => $t, 'signiert_at' => $z,
+            ],
+            'payments' => [
+                'doc_number' => $t, 'storno_at' => 'INTEGER', 'invoice_json' => 'TEXT', 'inbox_id' => 'TEXT', 't2med_invoice' => 'TEXT',
+                'export_status' => $t, 'export_error' => $t, 'export_path' => $t,
+                'auto_print' => $z, 'print_status' => $t, 'print_error' => $t, 'print_info' => $t,
+                't2med_done_at' => 'INTEGER', 'payment_method' => "TEXT NOT NULL DEFAULT 'card'",
+                'corrected_cents' => 'INTEGER', 'voided_at' => 'INTEGER', 'correction_note' => $t,
+                'ohne_unterschrift_von' => $t, 'ohne_unterschrift_at' => 'INTEGER',
+            ],
+            'admin_sessions' => [
+                'role' => "TEXT NOT NULL DEFAULT 'admin'", 'remember' => $z, 'net' => $t, 'label' => $t,
+                'last_used' => $z, 'confirmed_at' => $z,
+            ],
+            'invoice_inbox' => [
+                'parked_at' => 'INTEGER', 'transfer_at' => 'INTEGER', 'printed_at' => 'INTEGER',
+                'lxp_status' => $t, 'lxp_job_id' => $t, 'lxp_sent_at' => 'INTEGER', 'lxp_mode' => $t, 'lxp_error' => $t,
+                'pdf' => 'BLOB', 'export_status' => $t, 'export_error' => $t, 'export_path' => $t,
+            ],
+        ];
+    }
+
     public function migrate(): void {
-        $version = (int)$this->pdo->query('PRAGMA user_version')->fetchColumn();
-        if ($version > 28) throw new \RuntimeException('Datenbank ist neuer als die Anwendung.');
-        if ($version === 28) return;
-        $this->transaction(function (): void {
-            $this->pdo->exec((string)file_get_contents(__DIR__ . '/schema.sql'));
-            foreach (['services' => ['category' => "TEXT NOT NULL DEFAULT ''", 'goae_code' => "TEXT NOT NULL DEFAULT ''", 'factor' => "TEXT NOT NULL DEFAULT ''", 'fee_type' => "TEXT NOT NULL DEFAULT 'standard'", 'on_request' => 'INTEGER NOT NULL DEFAULT 0', 'vat' => 'INTEGER NOT NULL DEFAULT 0', 'base_cents' => 'INTEGER NOT NULL DEFAULT 0', 'default_reason' => "TEXT NOT NULL DEFAULT ''", 'signature' => 'INTEGER NOT NULL DEFAULT 0'],
-                'visits' => ['patient_address' => "TEXT NOT NULL DEFAULT '[]'", 'signatur_offen' => 'INTEGER NOT NULL DEFAULT 0', 'patient_nummer' => "TEXT NOT NULL DEFAULT ''", 'signiert_at' => 'INTEGER NOT NULL DEFAULT 0'], 'payments' => ['doc_number' => "TEXT NOT NULL DEFAULT ''", 'storno_at' => 'INTEGER', 'invoice_json' => 'TEXT', 'inbox_id' => 'TEXT', 't2med_invoice' => 'TEXT',
-                    'export_status' => "TEXT NOT NULL DEFAULT ''", 'export_error' => "TEXT NOT NULL DEFAULT ''", 'export_path' => "TEXT NOT NULL DEFAULT ''",
-                    'auto_print' => 'INTEGER NOT NULL DEFAULT 0', 'print_status' => "TEXT NOT NULL DEFAULT ''", 'print_error' => "TEXT NOT NULL DEFAULT ''", 'print_info' => "TEXT NOT NULL DEFAULT ''", 't2med_done_at' => 'INTEGER', 'payment_method' => "TEXT NOT NULL DEFAULT 'card'", 'corrected_cents' => 'INTEGER', 'voided_at' => 'INTEGER', 'correction_note' => "TEXT NOT NULL DEFAULT ''", 'ohne_unterschrift_von' => "TEXT NOT NULL DEFAULT ''", 'ohne_unterschrift_at' => 'INTEGER'],
-                'admin_sessions' => ['role' => "TEXT NOT NULL DEFAULT 'admin'", 'remember' => 'INTEGER NOT NULL DEFAULT 0', 'net' => "TEXT NOT NULL DEFAULT ''", 'label' => "TEXT NOT NULL DEFAULT ''", 'last_used' => 'INTEGER NOT NULL DEFAULT 0', 'confirmed_at' => 'INTEGER NOT NULL DEFAULT 0'],
-                'invoice_inbox' => ['parked_at' => 'INTEGER', 'transfer_at' => 'INTEGER', 'printed_at' => 'INTEGER', 'lxp_status' => "TEXT NOT NULL DEFAULT ''", 'lxp_job_id' => "TEXT NOT NULL DEFAULT ''", 'lxp_sent_at' => 'INTEGER', 'lxp_mode' => "TEXT NOT NULL DEFAULT ''", 'lxp_error' => "TEXT NOT NULL DEFAULT ''", 'pdf' => 'BLOB', 'export_status' => "TEXT NOT NULL DEFAULT ''", 'export_error' => "TEXT NOT NULL DEFAULT ''", 'export_path' => "TEXT NOT NULL DEFAULT ''"]] as $table => $columns) {
-                $existing = array_column($this->pdo->query('PRAGMA table_info(' . $table . ')')->fetchAll(), 'name');
-                foreach ($columns as $name => $type) if (!in_array($name, $existing, true)) $this->pdo->exec("ALTER TABLE $table ADD COLUMN $name $type");
+        $stand = (int)$this->pdo->query('PRAGMA user_version')->fetchColumn();
+        if ($stand === self::STAND) return;
+        if ($stand > self::STAND) throw new \RuntimeException('Die Datenbank stammt von einer neueren Fassung der Kasse.');
+        $grundschema = (string)file_get_contents(__DIR__ . '/schema.sql');
+        $this->transaction(function () use ($grundschema): void {
+            $this->pdo->exec($grundschema);
+            foreach (self::nachtraege() as $tabelle => $spalten) {
+                $vorhanden = [];
+                foreach ($this->pdo->query("PRAGMA table_info($tabelle)") as $zeile) $vorhanden[$zeile['name']] = true;
+                foreach ($spalten as $spalte => $art) {
+                    if (!isset($vorhanden[$spalte])) $this->pdo->exec("ALTER TABLE $tabelle ADD COLUMN $spalte $art");
+                }
             }
-            // Erst nach dem Ergänzen der Spalten: Index für bereits kassierte T2med-Rechnungen.
+            // Der Index braucht die Spalte t2med_invoice, deshalb erst nach den Nachträgen.
             $this->pdo->exec('CREATE INDEX IF NOT EXISTS payment_t2med_invoice ON payments(t2med_invoice)');
-            $this->pdo->exec('PRAGMA user_version=28');
+            $this->pdo->exec('PRAGMA user_version=' . self::STAND);
         });
     }
+
     public function query(string $sql, array $params = []): \PDOStatement {
-        $stmt = $this->pdo->prepare($sql); $stmt->execute($params); return $stmt;
+        $anweisung = $this->pdo->prepare($sql);
+        $anweisung->execute($params);
+        return $anweisung;
     }
-    public function one(string $sql, array $params = []): ?array { return $this->query($sql, $params)->fetch() ?: null; }
-    /** Läuft gerade eine eigene Transaktion? (PDO::inTransaction erkennt ein von Hand gesendetes BEGIN nicht zuverlässig.) */
-    public bool $inTransaction = false;
+
+    public function one(string $sql, array $params = []): ?array {
+        $zeile = $this->query($sql, $params)->fetch();
+        return is_array($zeile) ? $zeile : null;
+    }
+
     public function transaction(callable $action): mixed {
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->pdo->exec('BEGIN IMMEDIATE'); // Schreibsperre sofort holen
         $this->inTransaction = true;
-        try { $result = $action(); $this->pdo->exec('COMMIT'); return $result; }
-        catch (\Throwable $e) { $this->pdo->exec('ROLLBACK'); throw $e; }
-        finally { $this->inTransaction = false; }
-    }
-    public function locked(string $name, callable $action): mixed {
-        $handle = fopen($this->directory . '/lock-' . hash('sha256', $name), 'c');
-        if (!$handle || !flock($handle, LOCK_EX | LOCK_NB)) {
-            if ($handle) fclose($handle);
-            throw new Problem('Der Vorgang wird gerade verarbeitet. Bitte kurz warten.', 409);
+        try {
+            $ergebnis = $action();
+        } catch (\Throwable $fehler) {
+            $this->inTransaction = false;
+            $this->pdo->exec('ROLLBACK');
+            throw $fehler;
         }
-        try { return $action(); }
-        finally { flock($handle, LOCK_UN); fclose($handle); }
+        try {
+            $this->pdo->exec('COMMIT');
+        } catch (\Throwable $fehler) {
+            $this->inTransaction = false;
+            $this->pdo->exec('ROLLBACK');
+            throw $fehler;
+        }
+        $this->inTransaction = false;
+        return $ergebnis;
+    }
+
+    /** Führt $action unter einer nicht blockierenden Dateisperre aus; ist sie belegt, gibt es 409. */
+    public function locked(string $name, callable $action): mixed {
+        $datei = $this->directory . '/lock-' . hash('sha256', $name);
+        $sperre = fopen($datei, 'c');
+        if ($sperre === false) throw new Problem('Dieser Vorgang läuft bereits. Bitte einen Moment warten.', 409);
+        if (!flock($sperre, LOCK_EX | LOCK_NB)) {
+            fclose($sperre);
+            throw new Problem('Dieser Vorgang läuft bereits. Bitte einen Moment warten.', 409);
+        }
+        try {
+            return $action();
+        } finally {
+            flock($sperre, LOCK_UN);
+            fclose($sperre);
+        }
     }
 }

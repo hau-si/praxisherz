@@ -2,31 +2,57 @@
 declare(strict_types=1);
 namespace KienzleKasse;
 
-/** Begrenzter Prozessaufruf ohne Shell; Ein-/Ausgabe nur in privaten temporären Dateien. */
+/**
+ * Startet ein Hilfsprogramm direkt (Argumentliste, keine Shell) mit Zeitgrenze.
+ * Ein- und Ausgaben laufen über anonyme temporäre Dateien, damit große
+ * Ausgaben nicht in einer Pipe stecken bleiben.
+ */
 final class Command {
+    private const FEHLER_MAX = 65536;
+
     public static function run(array $arguments, string $input, int $seconds = 15, int $maxOutput = 8388608): array {
-        $in = tmpfile(); $out = tmpfile(); $err = tmpfile(); $process = null;
+        $dateien = [tmpfile(), tmpfile(), tmpfile()];
+        [$ein, $aus, $fehler] = $dateien;
+        $prozess = null;
         try {
-            if (!$in || !$out || !$err) throw new Problem('Aufruf konnte nicht vorbereitet werden.', 500);
-            if (fwrite($in, $input) !== strlen($input)) throw new Problem('Eingabedaten konnten nicht vorbereitet werden.', 500);
-            rewind($in);
-            $process = proc_open($arguments, [0 => $in, 1 => $out, 2 => $err], $pipes);
-            if (!is_resource($process)) throw new Problem('Aufruf konnte nicht gestartet werden.', 500);
-            $deadline = microtime(true) + $seconds;
-            do {
-                $state = proc_get_status($process);
-                if (fstat($out)['size'] > $maxOutput || fstat($err)['size'] > 65536 || microtime(true) > $deadline) {
-                    throw new Problem('Aufruf wurde nicht rechtzeitig bestätigt oder die Ausgabe ist zu groß.', 502);
-                }
-                if (!$state['running']) break;
-                usleep(50000);
-            } while (true);
-            rewind($out); rewind($err);
-            return ['code' => $state['exitcode'], 'output' => stream_get_contents($out, $maxOutput + 1),
-                'stderr' => stream_get_contents($err, 65537)];
+            if (in_array(false, $dateien, true)) throw new Problem('Das Hilfsprogramm ließ sich nicht vorbereiten.', 500);
+            if (fwrite($ein, $input) !== strlen($input)) throw new Problem('Die Eingabe für das Hilfsprogramm ließ sich nicht schreiben.', 500);
+            rewind($ein);
+
+            $prozess = proc_open($arguments, [$ein, $aus, $fehler], $unbenutzt);
+            if (!is_resource($prozess)) throw new Problem('Das Hilfsprogramm ließ sich nicht starten.', 500);
+
+            $ende = microtime(true) + $seconds;
+            $stand = self::warten($prozess, $aus, $fehler, $ende, $maxOutput);
+
+            rewind($aus);
+            rewind($fehler);
+            return [
+                'code' => $stand['exitcode'],
+                'output' => stream_get_contents($aus, $maxOutput + 1),
+                'stderr' => stream_get_contents($fehler, self::FEHLER_MAX + 1),
+            ];
         } finally {
-            if (is_resource($process)) { if (proc_get_status($process)['running']) proc_terminate($process, 9); proc_close($process); }
-            foreach ([$in, $out, $err] as $file) if (is_resource($file)) fclose($file);
+            if (is_resource($prozess)) {
+                if (proc_get_status($prozess)['running']) proc_terminate($prozess, 9);
+                proc_close($prozess);
+            }
+            foreach ($dateien as $datei) {
+                if (is_resource($datei)) fclose($datei);
+            }
+        }
+    }
+
+    /** Wartet, bis der Prozess endet; bricht bei Zeitablauf oder zu großer Ausgabe ab. */
+    private static function warten($prozess, $aus, $fehler, float $ende, int $maxOutput): array {
+        while (true) {
+            $stand = proc_get_status($prozess);
+            $zuGross = fstat($aus)['size'] > $maxOutput || fstat($fehler)['size'] > self::FEHLER_MAX;
+            if ($zuGross || microtime(true) > $ende) {
+                throw new Problem('Das Hilfsprogramm hat zu lange gebraucht oder zu viel ausgegeben.', 502);
+            }
+            if (!$stand['running']) return $stand;
+            usleep(50000);
         }
     }
 }

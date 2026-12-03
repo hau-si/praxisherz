@@ -1,5 +1,9 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.36
+
+- **Lizenzdatei im Modul:** `LICENSE` mit dem MIT-Hinweis für die aus Kienzlefax übernommenen Teile liegt jetzt auch im Modularchiv (Pflicht der MIT-Lizenz). Keine Änderung am Programm.
+
 ## 0.1.0-beta.35
 
 - **Erklärungen hinter dem „?“:** Lange graue Erklärtexte unter Überschriften der Einstellungen erscheinen jetzt erst nach einem Klick auf das runde „?“ neben der Überschrift.

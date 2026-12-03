@@ -396,7 +396,7 @@ func (t *trayZustand) knopfGedrueckt(i int) {
 		hwnd, ordner := t.hwnd, t.ordner
 		go func() {
 			if cfg, err := loadConfig(filepath.Join(ordner, "client.json")); err == nil {
-				_ = openBrowser(browserAdresse(cfg.ServerURL+"/", cfg))
+				_ = openBrowser(browserAdresse(cfg.ServerAdresse+"/", cfg))
 			}
 		}()
 		pShowWindow.Call(hwnd, swHide)

@@ -2,14 +2,24 @@
 declare(strict_types=1);
 namespace KienzleKasse;
 
+/** Geldbeträge: Eingaben wie „12“, „12,5“ oder „12.50“ in Cent umrechnen und Cent als Euro-Text ausgeben. */
 final class Money {
+    /** Höchstens sieben Stellen vor und zwei nach dem Komma (oder Punkt), ohne führende Nullen. */
+    private const EINGABE = '/^(?<euro>0|[1-9][0-9]{0,6})(?:[,.](?<rest>[0-9]{1,2}))?$/D';
+
     public static function cents(mixed $input, int $max): int {
-        if (!is_string($input) || !preg_match('/^(0|[1-9][0-9]{0,6})(?:[,.]([0-9]{1,2}))?$/D', trim($input), $m)) {
+        $treffer = [];
+        if (!is_string($input) || preg_match(self::EINGABE, trim($input), $treffer) !== 1) {
             throw new Problem('Bitte einen Betrag mit höchstens zwei Nachkommastellen eingeben.');
         }
-        $cents = (int)$m[1] * 100 + (int)str_pad($m[2] ?? '', 2, '0');
-        if ($cents < 1 || $cents > $max) throw new Problem('Der Betrag liegt außerhalb des erlaubten Bereichs.');
-        return $cents;
+        $rest = $treffer['rest'] ?? '';
+        if (strlen($rest) === 1) $rest .= '0'; // „12,5“ sind 50 Cent
+        $betrag = 100 * (int)$treffer['euro'] + (int)$rest;
+        if ($betrag <= 0 || $betrag > $max) throw new Problem('Der Betrag liegt außerhalb des erlaubten Bereichs.');
+        return $betrag;
     }
-    public static function format(int $cents): string { return number_format($cents / 100, 2, ',', '.') . ' €'; }
+
+    public static function format(int $cents): string {
+        return number_format($cents / 100, 2, ',', '.') . ' €';
+    }
 }

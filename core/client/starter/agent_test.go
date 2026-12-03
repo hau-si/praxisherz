@@ -101,7 +101,7 @@ func TestVerbindungUeberZertifizierungsstelle(t *testing.T) {
 	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
 	srv.StartTLS()
 	defer srv.Close()
-	cfg := &Config{ServerURL: srv.URL, LauncherKey: "0123456789abcdef0123456789abcdef", CertSHA256: strings.Repeat("0", 64), Contexts: map[string]string{"praxisherz-kasse": "/starter/kasse"}}
+	cfg := &Config{ServerAdresse: srv.URL, StarterSchluessel: "0123456789abcdef0123456789abcdef", CertSHA256: strings.Repeat("0", 64), Contexts: map[string]string{"praxisherz-kasse": "/starter/kasse"}}
 	if _, err := run(cfg, "praxisherz-kasse://?kontextId=a", nil); err == nil {
 		t.Fatal("ohne passende CA darf keine Verbindung entstehen")
 	}
@@ -211,7 +211,7 @@ func TestAnmeldenUndAngleichen(t *testing.T) {
 		t.Fatalf("Aufrufe/Drucker nicht angeglichen (ungültige Drucker müssen fehlen): %+v", p)
 	}
 	neu, _ := loadConfig(filepath.Join(dir, "client.json"))
-	if neu == nil || neu.LauncherKey != "neuer-schluessel-0123456789abcdef" || neu.Contexts["praxisherz-telefon"] != "/starter/telefon" {
+	if neu == nil || neu.StarterSchluessel != "neuer-schluessel-0123456789abcdef" || neu.Contexts["praxisherz-telefon"] != "/starter/telefon" {
 		t.Fatalf("client.json nicht nachgeführt: %+v", neu)
 	}
 	if err := a.Schritt(); err != nil || p.schemata != 1 || len(p.drucker) != 1 || ts.abfragen != 2 {

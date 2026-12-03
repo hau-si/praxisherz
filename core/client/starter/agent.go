@@ -51,14 +51,14 @@ type AgentConfig struct {
 
 // Soll ist der Sollzustand aus Praxisherz.
 type Soll struct {
-	ServerURL   string            `json:"server_url"`
-	ServerIPs   []string          `json:"server_ips"`
-	LauncherKey string            `json:"launcher_key"`
-	Programme   map[string]string `json:"programme"`
-	Kontexte    map[string]string `json:"kontexte"`
-	Drucker     []Drucker         `json:"drucker"`
-	CA          string            `json:"ca"`
-	GDT         struct {
+	ServerAdresse     string            `json:"server_url"`
+	ServerIPs         []string          `json:"server_ips"`
+	StarterSchluessel string            `json:"launcher_key"`
+	Programme         map[string]string `json:"programme"`
+	Kontexte          map[string]string `json:"kontexte"`
+	Drucker           []Drucker         `json:"drucker"`
+	CA                string            `json:"ca"`
+	GDT               struct {
 		Ordner string `json:"ordner"`
 	} `json:"gdt"`
 	// Karte: Anmeldung mit Mitarbeiterkarte eingeschaltet (der Agent beobachtet dann den Kartenleser, karte.go).
@@ -162,7 +162,7 @@ func (a *Agent) statusSchreiben(fehler error) {
 		a.status.Fehler = kuerzen(fehler.Error(), 200)
 	}
 	if a.cfg != nil {
-		a.status.Server = hostOnly(a.cfg.ServerURL)
+		a.status.Server = hostOnly(a.cfg.ServerAdresse)
 	}
 	ohneZeit := a.status
 	ohneZeit.Zeit = 0
@@ -316,7 +316,7 @@ func Anmelden(ordner string, client *http.Client) (AgentConfig, error) {
 	rechner, _ := os.Hostname()
 	body, _ := json.Marshal(map[string]string{"rechner": rechner, "system": systemName()})
 	var ac AgentConfig
-	if err := anfrage(client, http.MethodPost, cfg.ServerURL+"/agent/anmelden", "Bearer "+cfg.LauncherKey, body, &ac); err != nil {
+	if err := anfrage(client, http.MethodPost, cfg.ServerAdresse+"/agent/anmelden", "Bearer "+cfg.StarterSchluessel, body, &ac); err != nil {
 		return AgentConfig{}, err
 	}
 	if !idRe.MatchString(ac.ID) || !tokenRe.MatchString(ac.Token) {
@@ -404,7 +404,7 @@ func (a *Agent) Schritt() error {
 		// SichtschutzOffen: Der Sichtschutz dieses PCs wurde mit Anmeldename und Passwort aufgehoben.
 		SichtschutzOffen bool `json:"sichtschutz_offen"`
 	}
-	if err := anfrage(a.Client, http.MethodPost, a.cfg.ServerURL+"/agent/abholen", "Bearer "+a.ac.Token, body, &r); err != nil {
+	if err := anfrage(a.Client, http.MethodPost, a.cfg.ServerAdresse+"/agent/abholen", "Bearer "+a.ac.Token, body, &r); err != nil {
 		return err
 	}
 	if r.Name != "" {
@@ -419,7 +419,7 @@ func (a *Agent) Schritt() error {
 			a.status.AkteZeit, a.status.AkteOk = time.Now().Unix(), ok
 		}
 		erg, _ := json.Marshal(map[string]any{"auftrag": auf.ID, "ok": ok, "text": text})
-		_ = anfrage(a.Client, http.MethodPost, a.cfg.ServerURL+"/agent/ergebnis", "Bearer "+a.ac.Token, erg, nil)
+		_ = anfrage(a.Client, http.MethodPost, a.cfg.ServerAdresse+"/agent/ergebnis", "Bearer "+a.ac.Token, erg, nil)
 	}
 	if r.Soll != nil {
 		err := a.angleichen(r.Soll)
@@ -514,12 +514,12 @@ func (a *Agent) angleichen(s *Soll) error {
 		}
 	}
 	if len(s.Kontexte) > 0 {
-		neu := map[string]any{"server_url": s.ServerURL, "launcher_key": s.LauncherKey, "certificate_sha256": a.cfg.CertSHA256, "kontexte": s.Kontexte}
-		if s.LauncherKey == "" {
-			neu["launcher_key"] = a.cfg.LauncherKey
+		neu := map[string]any{"server_url": s.ServerAdresse, "launcher_key": s.StarterSchluessel, "certificate_sha256": a.cfg.CertSHA256, "kontexte": s.Kontexte}
+		if s.StarterSchluessel == "" {
+			neu["launcher_key"] = a.cfg.StarterSchluessel
 		}
-		if s.ServerURL == "" {
-			neu["server_url"] = a.cfg.ServerURL
+		if s.ServerAdresse == "" {
+			neu["server_url"] = a.cfg.ServerAdresse
 		}
 		ips := nurIPv4(s.ServerIPs)
 		if len(ips) == 0 {
@@ -638,7 +638,7 @@ func (a *Agent) aktualisieren(soll string) error {
 
 // programmLaden holt das neue Programm vom Server (gleiche Zertifikatsprüfung, längere Frist für die große Datei).
 func (a *Agent) programmLaden() ([]byte, error) {
-	req, _ := http.NewRequest(http.MethodGet, a.cfg.ServerURL+"/agent/programm/"+assetName, nil)
+	req, _ := http.NewRequest(http.MethodGet, a.cfg.ServerAdresse+"/agent/programm/"+assetName, nil)
 	req.Header.Set("Authorization", "Bearer "+a.ac.Token)
 	laden := *a.Client
 	laden.Timeout = DownloadFrist
@@ -749,7 +749,7 @@ func (a *Agent) kartenStarten(stop <-chan struct{}) {
 	}
 	a.karten = &Kartenwaechter{
 		Leser:     a.Kartenleser,
-		Server:    kartenServer(a.Client, a.cfg.ServerURL, a.ac.Token),
+		Server:    kartenServer(a.Client, a.cfg.ServerAdresse, a.ac.Token),
 		Sperren:   rechnerSperren,
 		Protokoll: func(format string, args ...any) { protokoll(a.Ordner, format, args...) },
 		Schutz: func(v *SchutzVorgabe) {

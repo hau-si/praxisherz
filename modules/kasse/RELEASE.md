@@ -1,5 +1,16 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.90
+
+- **Eigener Code statt Übernahme:** Die Teile der Kasse, die aus t2med-sumup 1.4.1 von Dr. Thomas Kienzle stammten (dort ohne Lizenz veröffentlicht), sind neu geschrieben:
+  Kernklassen (`App.php` in den betroffenen Funktionen, `SumUpClient`, `FhirClient`, `HttpClient`, `Command`, `Config`, `Database`, `InvoiceReceipt`, `ReceiptPdf`,
+  `ReceiptPrinter`, `ReceiptMailer`, `Catalog`, `ServiceCatalog`, `Money`, `TransportError`, Beispiel-Konfiguration), Oberfläche (`app.js`, `seiten/api.php`, `index.php`,
+  `receipt.php`, `starter.php`, `settings-api.php`, neu `json-rahmen.php`) und die zugehörigen Tests (neu `tests/kassen-hilfe.php`). Öffentliche Schnittstellen, Datenbank,
+  gespeicherte Daten, JSON-Felder und Belegausgabe (Byte für Byte verglichen) bleiben gleich; einzelne Fehlermeldungen sind neu formuliert. Gleiche Zeilen mit dem Original
+  (ab 25 Zeichen): vorher bis 100 % je Datei, jetzt höchstens 8 % und nur allgemeine Zeilen (Signaturen, Standardaufrufe). Das Tabellenschema (`schema.sql`) bleibt als Datenformat.
+- **Lizenzdatei:** Anhang nennt nur noch die aus Kienzlefax übernommenen Teile. Stand der Herkunft: `docs/PLAN-EIGENER-CODE.md`.
+- Mit allen Tests der Kasse und Chromium in der lokalen Vorschau geprüft; **nicht auf der VM, nicht mit echtem SumUp-Terminal, T2med oder Bondrucker.**
+
 ## 2.3.4-beta.89
 
 - Kassieren ohne Unterschrift wird mit Namen protokolliert: Wer die Rückfrage bestätigt, steht mit Namen, Anmeldenamen und Uhrzeit an der Zahlung (Datenbank 28). Unter Vorgänge trägt die Zahlung die Marke „ohne Unterschrift“ mit dem Namen; das Protokoll der Einstellungen vermerkt Anmeldename und Zahlungskennung (ohne Patientendaten).

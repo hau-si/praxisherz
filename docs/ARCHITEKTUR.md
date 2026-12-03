@@ -338,7 +338,7 @@ Löschen der Sicherung durch einen Angreifer wird durch die NAS-Schnappschüsse 
 
 Seit Basis 0.22.0-beta.86 (29.11.2026): Nutzungslizenz von Praxisherz (`LICENSE`, gleichlautend in `core/LICENSE` und `modules/kasse/LICENSE`) – Nutzung nur mit
 gültigem Lizenzschlüssel (Testlizenz, kostenpflichtiges Abonnement nach Arztstellen oder Zuteilung), keine Beschränkung auf bestimmte Praxisformen. beta.83–85: kostenfreie
-Fassung mit Grenze 20 Ärzte; davor MIT (aus der SumUp-Suite übernommen); der MIT-Hinweis für übernommene Teile steht im Anhang der Lizenz. Kienzlefon (`modules/telefon/kienzlefon`) bleibt MIT.
+Fassung mit Grenze 20 Ärzte; davor MIT; der MIT-Hinweis für die aus Kienzlefax übernommenen Teile steht im Anhang der Lizenz. Kienzlefon (`modules/telefon/kienzlefon`) bleibt MIT.
 Preise und Ablauf des Abonnements: `docs/ABO.md`.
 
 ## Offene Fragen

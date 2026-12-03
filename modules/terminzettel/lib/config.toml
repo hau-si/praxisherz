@@ -1,73 +1,56 @@
-# Grundwerte des Moduls terminzettel (Layout: Einstellungsseite, Drucker: Praxis → Drucker)
-# T2med-Terminbeleg -> 58-mm-Terminbon -> lokale CUPS-Warteschlange
+# Terminzettel – Grundeinstellungen des Druckdienstes
+#
+# Was die Praxis selbst einstellt (Texte, Schriftgrößen, Logo, QR-Codes), kommt von der Einstellungsseite des Moduls
+# (layout.json) und überschreibt die Werte hier. Den Bondrucker wählt die Praxis unter Praxis → Drucker (basis.json).
+# Diese Datei braucht man im Betrieb nicht zu ändern.
 
 [input]
-# Wird nur für bereits als Text angelieferte Jobs benötigt.
-text_encoding = "utf-8"
-# Bild-PDFs automatisch lokal mit Tesseract (Deutsch) lesen.
-ocr_if_needed = true
+ocr_if_needed = true            # Bild-PDF ohne Textebene: mit Tesseract (Deutsch) auf dem Server lesen
+text_encoding = "utf-8"         # nur für Aufträge, die schon als reiner Text kommen
 
 [output]
-# Warteschlange: Zuordnung „Bondrucker“ unter Praxis → Drucker.
-format = "escpos"  # escpos | text
-text_encoding = "utf-8"
+format = "escpos"               # escpos = Bondrucker mit Logo und QR, text = schlichter Text
+text_encoding = "utf-8"         # Zeichensatz bei format = "text"
 
 [escpos]
-# Epson PC858: Umlaute + Euro. ESC t 19 wird vor dem Text gesendet.
-encoding = "cp858"
-codepage = 19
-font = "A"
-initialize = true
-
-# Papier nach dem Inhalt noch etwas vorschieben.
-feed_lines = 4
-
-# partial | full | none
-cut = "partial"
-
-# Ersatzzeichen für Zeichen, die in der gewählten Codepage fehlen.
-unencodable = "?"
+initialize = true               # Drucker vor jedem Bon zurücksetzen (ESC @)
+encoding = "cp858"              # Codepage mit Umlauten, ß und Euro …
+codepage = 19                   # … und ihre Nummer beim Epson-Drucker (ESC t 19)
+unencodable = "?"               # steht für Zeichen, die es in der Codepage nicht gibt
+font = "A"                      # A = 12 × 24 Punkte, B = schmaler
+feed_lines = 4                  # Leerzeilen nach dem Inhalt, damit nichts im Abriss landet
+cut = "partial"                 # partial, full oder none
 
 [layout]
-# TM-m10, 58 mm, Font A: Zeichenanzahl in NORMALBREITE.
-# Doppelte Breite halbiert automatisch die Zeichen je Zeile (35 -> 17).
-columns = 35
-double_height = true
-double_width = true
+columns = 35                    # Zeichen je Zeile bei einfacher Breite (58-mm-Papier); doppelt breit gibt 17
+double_width = true             # Standardschrift doppelt breit …
+double_height = true            # … und doppelt hoch: gut lesbar ohne Brille
 heading = "IHRE TERMINE"
-heading_double_height = true
+heading_double_height = true    # Überschrift doppelt hoch
 show_patient = true
-footer_separator = true
+footer_separator = true         # Linie über dem Fußtext
 separator_char = "-"
 
-[header]
+[header]                        # Praxisname und Anschrift oben
 enabled = true
+text = ""
 align = "center"
 bold = true
-text = """
-"""
 
-[footer]
+[footer]                        # Hinweis unten
 enabled = true
+text = "Können Sie einen Termin nicht wahrnehmen, sagen Sie bitte unbedingt Bescheid."
 align = "center"
 bold = false
-text = "Können Sie einen Termin nicht wahrnehmen, sagen Sie bitte unbedingt Bescheid."
 
-[calendar_qr]
+[calendar_qr]                   # je Termin ein QR-Code, der den Termin ins Handy übernimmt (ohne Internet)
 enabled = true
-# Präfix für den Kalender-Titel; der Installer fragt ihn ab.
-# Beispiel: "Praxis ABC" + Termintyp "Lufu" ergibt "Praxis ABC: Lufu".
-# Leer lassen für den Termintyp ohne Präfix. Keine Patientennamen eintragen.
-summary = "Termin Arztpraxis"
-timezone = "Europe/Berlin"
-default_duration_minutes = 15
-
-# Optional die Praxisadresse im Kalendereintrag anzeigen.
-include_location = false
-location = ""
-
+summary = "Termin Arztpraxis"   # Titel im Kalender vor der Terminart, z. B. „Praxis Beispiel: Kontrolle“; nie Patientendaten
+timezone = "Europe/Berlin"      # Zeitzone der Termine aus T2med
+default_duration_minutes = 15   # T2med nennt nur den Beginn
+include_location = false        # Ort im Kalendereintrag zeigen …
+location = ""                   # … und zwar diesen
+max_width_dots = 256            # höchste Breite des Codes in Druckpunkten
+min_module_dots = 3             # kleinere Kästchen lesen Handys schlecht
+quiet_zone_modules = 4          # weißer Rand um den Code
 error_correction = "M"
-quiet_zone_modules = 4
-# Ein kleiner QR rechts neben Uhrzeit und Terminart, unter dem Datum.
-max_width_dots = 256
-min_module_dots = 3

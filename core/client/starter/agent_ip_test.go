@@ -37,12 +37,12 @@ func TestVerbindungUeberIPWennNameUnbekannt(t *testing.T) {
 	defer srv.Close()
 	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
 	sum := sha256.Sum256(der)
-	cfg := &Config{ServerURL: "https://praxisherz.invalid:" + port, LauncherKey: "0123456789abcdef0123456789abcdef", CertSHA256: hex.EncodeToString(sum[:])}
-	if err := anfrage(pinnedClient(cfg), http.MethodPost, cfg.ServerURL+"/agent/anmelden", "Bearer x", nil, nil); err == nil || !nameUnbekannt(errors.Unwrap(err)) {
+	cfg := &Config{ServerAdresse: "https://praxisherz.invalid:" + port, StarterSchluessel: "0123456789abcdef0123456789abcdef", CertSHA256: hex.EncodeToString(sum[:])}
+	if err := anfrage(pinnedClient(cfg), http.MethodPost, cfg.ServerAdresse+"/agent/anmelden", "Bearer x", nil, nil); err == nil || !nameUnbekannt(errors.Unwrap(err)) {
 		t.Fatalf("ohne Adressen muss der unbekannte Name scheitern: %v", err)
 	}
 	cfg.ServerIPs = []string{"127.0.0.1"}
-	if err := anfrage(pinnedClient(cfg), http.MethodPost, cfg.ServerURL+"/agent/anmelden", "Bearer x", nil, nil); err != nil {
+	if err := anfrage(pinnedClient(cfg), http.MethodPost, cfg.ServerAdresse+"/agent/anmelden", "Bearer x", nil, nil); err != nil {
 		t.Fatalf("über die IP-Adresse: %v", err)
 	}
 	if host != "praxisherz.invalid:"+port {

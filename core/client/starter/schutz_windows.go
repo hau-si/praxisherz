@@ -243,7 +243,7 @@ func (f *schutzFenster) pruefen() {
 	go func() {
 		cfg, err := loadConfig(filepath.Join(ordner, "client.json"))
 		if err == nil {
-			err = schutzPruefen(pinnedClient(cfg), cfg.ServerURL, marke, name, passwort)
+			err = schutzPruefen(pinnedClient(cfg), cfg.ServerAdresse, marke, name, passwort)
 		}
 		f.mu.Lock()
 		f.antwort, f.antwortS = err, seit

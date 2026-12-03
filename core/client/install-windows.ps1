@@ -1,5 +1,5 @@
 ﻿$ErrorActionPreference = 'Stop'
-Set-Location $PSScriptRoot
+Set-Location -LiteralPath $PSScriptRoot
 # Praxisherz-Agent einrichten (einmal je PC; erneutes Ausführen repariert). Danach hält der Agent Starter, Aufrufe aus T2med,
 # Zertifikat und virtuelle Drucker selbst aktuell. Jede Zeile sagt „neu“, „aktualisiert“ oder „unverändert“.
 function Say($state, $what) { Write-Host ('{0,-13} {1}' -f $state, $what) }
@@ -25,16 +25,24 @@ trap {
     Write-Host ('FEHLER: ' + $_) -ForegroundColor Red
     Write-Host ('Protokoll: ' + $log)
     try { Stop-Transcript | Out-Null } catch { }
-    Read-Host 'Zum Schließen Enter drücken'
+    Read-Host 'Zum Schließen die Eingabetaste drücken'
     exit 1
 }
 Write-Host ('Praxisherz-Agent wird eingerichtet (Protokoll: ' + $log + ') …')
 if (!(Test-Path client.json) -or !(Test-Path schemas.txt) -or !(Test-Path ca.crt)) { throw 'client.json, schemas.txt und ca.crt aus dem Paket fehlen. Bitte das Paket auf dem Server neu laden.' }
-$arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64') { 'arm64' } else { 'amd64' }
+# Prozessor: PROCESSOR_ARCHITEW6432 ist gesetzt, wenn eine 32-Bit-PowerShell auf 64-Bit-Windows läuft; sonst gilt PROCESSOR_ARCHITECTURE.
+$arch = 'amd64'
+foreach ($angabe in @($env:PROCESSOR_ARCHITEW6432, $env:PROCESSOR_ARCHITECTURE)) { if ($angabe -eq 'ARM64') { $arch = 'arm64' } }
 $asset = "praxisherz-starter-windows-$arch.exe"
 if (!(Test-Path $asset) -or !(Test-Path SHA256SUMS)) { throw "$asset oder SHA256SUMS fehlt im Paket. Bitte das Paket auf dem Server neu laden." }
-$line = Get-Content SHA256SUMS | Where-Object { ($_ -split '\s+')[1] -eq $asset }
-if (!$line -or ((Get-FileHash $asset -Algorithm SHA256).Hash.ToLowerInvariant() -ne ($line -split '\s+')[0])) { throw 'Prüfsumme stimmt nicht.' }
+# SHA256SUMS: je Zeile „<Prüfsumme>  <Datei>“. Der Vergleich mit -ne achtet nicht auf Groß-/Kleinschreibung.
+$soll = $null
+foreach ($eintrag in [IO.File]::ReadAllLines((Join-Path $PSScriptRoot 'SHA256SUMS'))) {
+    $teile = $eintrag.Trim() -split '\s+', 2
+    if ($teile.Count -eq 2 -and $teile[1] -eq $asset) { $soll = $teile[0] }
+}
+$ist = (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash
+if (!$soll -or $ist -ne $soll) { throw 'Prüfsumme stimmt nicht.' }
 
 # Frühere Fassung des Agents (vor der Umbenennung, eigene Aufgabe, eigener Ordner) vollständig entfernen. Läuft sie noch, hält sie
 # die Einzelstart-Sperre des Agents, und der neue Agent beendet sich nach einer Minute wieder (Aktualisierung „hängt“).
@@ -81,7 +89,7 @@ Unblock-File $exe -ErrorAction SilentlyContinue
 $daten = Join-Path $env:ProgramData 'Praxisherz'
 New-Item -ItemType Directory -Force $daten | Out-Null
 & icacls.exe $daten /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'Dateirechte konnten nicht gesetzt werden.' }
+if ($LASTEXITCODE -ne 0) { throw 'Die Zugriffsrechte des Datenordners ließen sich nicht setzen.' }
 Place client.json (Join-Path $daten 'client.json') 'Einstellungen und Schlüssel'
 Place ca.crt (Join-Path $daten 'ca.crt') 'Zertifizierungsstelle von Praxisherz (Datei)'
 if (Test-Path server.crt) { Copy-Item server.crt (Join-Path $daten 'server.crt') -Force }
@@ -97,11 +105,16 @@ foreach ($scheme in (Get-Content schemas.txt | Where-Object { $_ -match '^praxis
     $reg = "HKLM:\Software\Classes\$scheme"
     $current = try { (Get-ItemProperty "$reg\shell\open\command" -ErrorAction Stop).'(default)' } catch { $null }
     if ($current -ne $command) {
-        New-Item -Force $reg | Out-Null
-        Set-Item $reg -Value "URL:$scheme"
-        New-ItemProperty $reg -Name 'URL Protocol' -Value '' -PropertyType String -Force | Out-Null
-        New-Item -Force "$reg\shell\open\command" | Out-Null
-        Set-Item "$reg\shell\open\command" -Value $command
+        # Schlüssel HKLM:\Software\Classes\<Schema>\shell\open\command der Reihe nach anlegen, soweit sie fehlen.
+        $schluessel = $reg
+        foreach ($teil in @('', 'shell', 'open', 'command')) {
+            if ($teil) { $schluessel = Join-Path $schluessel $teil }
+            if (!(Test-Path -LiteralPath $schluessel)) { New-Item -Path $schluessel | Out-Null }
+        }
+        # Standardwert „URL:<Schema>“ und leerer Wert „URL Protocol“ kennzeichnen den Schlüssel als Aufrufadresse.
+        Set-ItemProperty -LiteralPath $reg -Name '(default)' -Value "URL:$scheme"
+        Set-ItemProperty -LiteralPath $reg -Name 'URL Protocol' -Value '' -Type String
+        Set-ItemProperty -LiteralPath $schluessel -Name '(default)' -Value $command
         Say ($(if ($current) { 'aktualisiert' } else { 'neu' })) "Aufruf $scheme"
     } else { Say 'unverändert' "Aufruf $scheme" }
 }
@@ -138,4 +151,4 @@ Write-Host ''
 Write-Host 'Arbeitsplatz eingerichtet. Das Paket kann gelöscht werden; künftig aktualisiert sich alles selbst.'
 Write-Host 'Für „Akte öffnen“: in T2med beim GDT-Gerät „Telefonaufruf“ als Importdatei C:\Praxisherz\GDT\AUFRUFi.gdt eintragen.'
 try { Stop-Transcript | Out-Null } catch { }
-Read-Host 'Zum Schließen Enter drücken'
+Read-Host 'Zum Schließen die Eingabetaste drücken'
