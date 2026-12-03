@@ -5,6 +5,9 @@ declare(strict_types=1);
  *   GET  /f/<id>             Seite für den Patienten (lädt formular.js; der Schlüsselabdruck steht hinter # und erreicht nie einen Server)
  *   POST /f/<id>/oeffnen     Fragebogen laden (mit SMS-Code, falls verlangt)
  *   POST /f/<id>/senden      verschlüsselte Antworten abgeben (einmal)
+ *   GET  /t/<id>             Tablet in der Praxis (Wartezimmer): Ruhebild, zeigt einen von der Praxis geschickten Fragebogen
+ *   POST /t/<id>/abholen     Tablet fragt nach einem Auftrag (Zugang aus dem Koppel-QR-Code)
+ *   GET  /b                  anonyme Bewertung der Praxis;  POST /b/oeffnen, /b/senden
  *   POST /v1/abgleich        Praxisserver: Einladungen ablegen, Antworten abholen, quittieren (HMAC-unterschrieben)
  *   /einrichten              Einrichtung im Browser, nur solange daten/einrichtung.txt abgelegt ist
  * Ohne Umschreiberegeln des Webservers geht auch /index.php/… .
@@ -108,6 +111,57 @@ try {
         if (!$bk->erlaubt('ab:' . $anschluss, 30, 3600, $jetzt)) json(429, ['fehler' => 'Zu viele Versuche. Bitte später erneut.']);
         $bk->merken('ab:' . $anschluss, $jetzt);
         [$code, $antwort] = $bk->senden($id, $d, $jetzt);
+        json($code, $antwort);
+    }
+
+    $seite = static function (string $titel, string $main, array $skripte, string $klasse) use ($basisPfad, $version): never {
+        header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; form-action 'none'; frame-ancestors 'none'; base-uri 'none'");
+        header('Content-Type: text/html; charset=utf-8');
+        $b = h(str_ends_with($basisPfad, '.php') ? rtrim(dirname($basisPfad), '/') : $basisPfad);
+        $kopf = '';
+        foreach ($skripte as $s) $kopf .= str_ends_with($s, '.css') ? '<link rel="stylesheet" href="' . $b . '/' . $s . '?v=' . h($version) . '">' : '<script src="' . $b . '/' . $s . '?v=' . h($version) . '" defer></script>';
+        echo '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow">'
+            . '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">'
+            . '<title>' . h($titel) . '</title>' . $kopf . '</head><body class="' . h($klasse) . '">' . $main . '</body></html>';
+        exit;
+    };
+    $eingabe = static function (int $max): mixed {
+        if (!str_starts_with(strtolower((string)($_SERVER['CONTENT_TYPE'] ?? '')), 'application/json')) json(415, ['fehler' => 'JSON erforderlich.']);
+        $roh = (string)file_get_contents('php://input', false, null, 0, $max + 1);
+        if (strlen($roh) > $max) json(413, ['fehler' => 'Anfrage zu groß.']);
+        return json_decode($roh, true);
+    };
+
+    if (preg_match('#^/t/([A-Za-z0-9_-]{22})(/abholen)?$#D', $pfad, $m)) {
+        if (($m[2] ?? '') === '') {
+            if ($methode !== 'GET' && $methode !== 'HEAD') json(405, ['fehler' => 'Nur GET.']);
+            $seite('Praxis-Tablet', '<main id="tb" data-basis="' . h($basisPfad) . '" data-id="' . h($m[1]) . '"><noscript><p class="fehler">Bitte JavaScript einschalten.</p></noscript><p class="laden">Wird geladen …</p></main>',
+                ['tablet.css', 'tablet.js'], 'tablet');
+        }
+        if ($methode !== 'POST') json(405, ['fehler' => 'Nur POST.']);
+        // Nur Fehlversuche zählen: ein Tablet fragt alle paar Sekunden.
+        if (!$bk->erlaubt('tab:' . $anschluss, 30, 600, $jetzt)) json(429, ['fehler' => 'Zu viele Versuche. Bitte später erneut.']);
+        [$code, $antwort] = $bk->tabletAbholen($m[1], $eingabe(2000), $jetzt);
+        if ($code !== 200) $bk->merken('tab:' . $anschluss, $jetzt);
+        json($code, $antwort);
+    }
+
+    if (preg_match('#^/b(/oeffnen|/senden)?$#D', $pfad, $m)) {
+        $aktion = $m[1] ?? '';
+        if ($aktion === '') {
+            if ($methode !== 'GET' && $methode !== 'HEAD') json(405, ['fehler' => 'Nur GET.']);
+            $seite('Bewertung', '<main id="bw" data-basis="' . h($basisPfad) . '" aria-live="polite"><noscript><p class="fehler">Bitte JavaScript einschalten: '
+                . 'Ihre Bewertung wird auf Ihrem Gerät verschlüsselt, bevor sie gesendet wird.</p></noscript><p class="laden">Wird geladen …</p></main>', ['formular.css', 'tablet.css', 'formular.js', 'bewertung.js'], 'bewertung');
+        }
+        if ($methode !== 'POST') json(405, ['fehler' => 'Nur POST.']);
+        $d = $eingabe(Briefkasten::BEWERTUNG_PAKET + 4096);
+        if ($aktion === '/oeffnen') {
+            if (!$bk->erlaubt('bwauf:' . $anschluss, 300, 3600, $jetzt)) json(429, ['fehler' => 'Zu viele Versuche. Bitte später erneut.']);
+            $bk->merken('bwauf:' . $anschluss, $jetzt);
+            [$code, $antwort] = $bk->bewertungOeffnen($jetzt);
+            json($code, $antwort);
+        }
+        [$code, $antwort] = $bk->bewertungSenden($d, $anschluss, $jetzt);
         json($code, $antwort);
     }
 

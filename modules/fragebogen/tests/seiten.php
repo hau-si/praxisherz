@@ -204,4 +204,164 @@ check(str_contains($o, 'Der Patient hat andere Kontaktdaten angegeben') && str_c
 $o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'kontakt-wahl', 'id' => $e3['id'], 'wahl' => 'nein']));
 check(str_contains(ort($o), 'ok=kontakt-spaeter') && str_contains(aufruf($dir, '/fragebogen/?id=' . $e3['id'], 'lesen'), 'Gewählt: nur als Akteneintrag'), 'Wahl ohne T2med-Zugang gemerkt');
 
+// ---- Tablets und Bewertung (Briefkasten auf einem geschlossenen Anschluss: sofort „nicht erreichbar“) -----------------------
+db($dir)->exec("INSERT INTO einstellungen (name, wert) VALUES ('bk_url', 'http://127.0.0.1:9') ON CONFLICT(name) DO UPDATE SET wert = excluded.wert");
+db($dir)->prepare("INSERT INTO einstellungen (name, wert) VALUES ('bk_schluessel', ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert")->execute([$fk->verschluesseln(str_repeat('a', 64), 'briefkasten')]);
+check(str_contains(ort(aufruf($dir, '/fragebogen/einstellungen', 'einladen', 'mitarbeiter', $post(['aktion' => 'tablet-neu', 'name' => 'Wartezimmer']))), '') && (int)db($dir)->query('SELECT COUNT(*) FROM tablets')->fetchColumn() === 0, 'Tablet anlegen nur Admin');
+// Noch kein Tablet: Admins sehen ein Plus zur passenden Stelle der Einstellungen, andere nichts.
+$o = aufruf($dir, '/fragebogen/', '', 'admin');
+check(str_contains($o, 'fb-tablet-plus') && str_contains($o, 'href="/fragebogen/einstellungen#tablets"'), 'ohne Tablet: Plus führt Admins zu den Einstellungen');
+check(!str_contains(aufruf($dir, '/fragebogen/', 'einladen'), 'fb-tablet-plus'), 'ohne Tablet: kein Plus ohne Adminrecht');
+$o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'tablet-neu', 'name' => '']));
+check(str_contains(urldecode(ort($o)), 'Namen für das Tablet'), 'Tablet braucht einen Namen');
+$o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'tablet-neu', 'name' => 'Wartezimmer']));
+$tab = db($dir)->query('SELECT * FROM tablets')->fetch();
+check($tab && $tab['name'] === 'Wartezimmer' && str_starts_with($tab['geheim'], 'v1:') && str_contains(ort($o), 'tablet=' . $tab['id']) && str_contains(ort($o), 'ok=tablet-neu'), 'Tablet angelegt, Geheimnis verschlüsselt');
+$o = aufruf($dir, '/fragebogen/einstellungen?tablet=' . $tab['id'], '', 'admin');
+check(str_contains($o, 'id="tablets"') && str_contains($o, 'Wartezimmer') && str_contains($o, 'QR-Code zum Koppeln') && str_contains($o, 'noch nicht gekoppelt') && str_contains($o, 'Geführter Zugriff')
+    && str_contains($o, 'value="tablet-koppeln"') && !str_contains($o, ' style="'), 'Einstellungen: Tablet mit QR-Code und Anleitung');
+$o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'tablet-name', 'id' => $tab['id'], 'name' => 'Empfang']));
+check(str_contains(ort($o), 'ok=tablet-name') && db($dir)->query('SELECT name FROM tablets')->fetchColumn() === 'Empfang', 'Tablet umbenannt');
+$o = aufruf($dir, '/fragebogen/', 'einladen');
+check(str_contains($o, 'value="tablet:' . $tab['id'] . '"') && str_contains($o, 'Ans Tablet') && str_contains($o, 'noch nicht gekoppelt'), 'Knopf „Ans Tablet“ beim Einladen');
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$bogen, 'name' => 'Erika Beispiel', 'geburtsdatum' => '1980-02-03', 'weg' => 'tablet:' . $tab['id']]));
+$et = db($dir)->query("SELECT * FROM einladungen WHERE name = 'Erika Beispiel'")->fetch();
+check($et && $et['tablet'] === $tab['id'] && str_contains(urldecode(ort($o)), 'Schicken ans Tablet') && (int)db($dir)->query('SELECT COUNT(*) FROM tablet_post')->fetchColumn() === 1, 'ans Tablet: Auftrag wartet, Meldung nennt den Briefkasten');
+check(!str_contains((string)db($dir)->query('SELECT daten FROM tablet_post')->fetchColumn(), 'E. B.') && !str_contains((string)db($dir)->query('SELECT daten FROM tablet_post')->fetchColumn(), '1980'), 'Auftrag ohne lesbare Initialen und Geburtsdatum');
+$o = aufruf($dir, '/fragebogen/?reiter=verschickt&id=' . $et['id'], 'einladen');
+check(str_contains($o, 'steht am Tablet „Empfang“') && str_contains($o, 'value="tablet-weg"'), 'Einladung zeigt das Tablet');
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'tablet-weg', 'id' => $et['id']]));
+check(str_contains(ort($o), 'ok=tablet-weg') && db($dir)->query("SELECT tablet FROM einladungen WHERE id = '" . $et['id'] . "'")->fetchColumn() === '', 'vom Tablet genommen');
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$bogen, 'name' => 'Erika Beispiel', 'geburtsdatum' => '1980-02-03', 'weg' => 'tablet:' . str_repeat('Z', 22)]));
+check(str_contains(urldecode(ort($o)), 'Tablet gibt es nicht'), 'unbekanntes Tablet');
+$alt = $tab['geheim'];
+aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'tablet-koppeln', 'id' => $tab['id']]));
+check(db($dir)->query('SELECT geheim FROM tablets')->fetchColumn() !== $alt, 'neu gekoppelt: neues Geheimnis');
+
+// Bewertung: Rechte, Auswertung, Fragen, Aushang
+check(str_contains(aufruf($dir, '/fragebogen/bewertung', 'einladen,lesen'), '#CODE=403'), 'Bewertung nur mit Recht');
+check(!str_contains(aufruf($dir, '/fragebogen/', 'einladen,lesen'), 'href="/fragebogen/bewertung"') && str_contains(aufruf($dir, '/fragebogen/', 'einladen,bewertung'), 'href="/fragebogen/bewertung"'), 'Knopf „Bewertung“ nur mit Recht');
+check(str_contains(aufruf($dir, '/fragebogen/', 'bewertung'), '#ORT=') && str_contains(aufruf($dir, '/fragebogen/', 'bewertung'), '#CODE=303'), 'nur Bewertung: weiter zur Auswertung');
+$o = aufruf($dir, '/fragebogen/bewertung', 'bewertung');
+check(str_contains($o, '<h1>Bewertung</h1>') && str_contains($o, 'Noch keine Bewertung eingegangen') && str_contains($o, 'QR-Code und Aushang'), 'leere Auswertung');
+$ein = db($dir)->prepare('INSERT INTO bewertungen (tag, quelle, werte, text) VALUES (?, ?, ?, ?)');
+$ein->execute([date('Y-m-d'), 'tablet', json_encode(['gesamt' => 4, 'warten' => 2]), $fk->verschluesseln(json_encode(['text' => 'Alles <b>gut</b>, danke!']), 'bewertung')]);
+$ein->execute([date('Y-m-d', time() - 5 * 86400), 'link', json_encode(['gesamt' => 3]), '']);
+$ein->execute([date('Y-m-d', time() - 120 * 86400), 'link', json_encode(['gesamt' => 1]), '']);
+$o = aufruf($dir, '/fragebogen/bewertung', 'bewertung');
+check(str_contains($o, 'Zufriedenheit') && str_contains($o, '3,0') && str_contains($o, 'fb-bw-verlauf') && str_contains($o, 'Je Frage') && str_contains($o, 'Wie zufrieden waren Sie mit der Wartezeit?')
+    && str_contains($o, 'Alles &lt;b&gt;gut&lt;/b&gt;, danke!') && !str_contains($o, 'bewertung-loeschen') && !str_contains($o, ' style="') && !str_contains($o, date('d.m.Y')), 'Auswertung mit Verlauf, Text maskiert, ohne Tag');
+check(str_contains($o, 'gegenüber den 90 Tagen davor') && str_contains($o, '▲'), 'Vergleich mit dem Zeitraum davor');
+$o = aufruf($dir, '/fragebogen/bewertung?zeit=alle', 'bewertung,loeschen');
+check(str_contains($o, 'value="bewertung-loeschen"') && str_contains($o, '<b>3</b>') && !str_contains($o, 'gegenüber'), 'alles: drei Bewertungen, Löschknopf mit Recht');
+$nr = (int)db($dir)->query("SELECT id FROM bewertungen WHERE text <> ''")->fetchColumn();
+check(str_contains(urldecode(ort(aufruf($dir, '/fragebogen/bewertung', 'bewertung', 'mitarbeiter', $post(['aktion' => 'bewertung-loeschen', 'nr' => (string)$nr])))), 'fehlt Ihnen das Recht'), 'Entfernen nur mit Recht');
+$o = aufruf($dir, '/fragebogen/bewertung', 'bewertung,loeschen', 'mitarbeiter', $post(['aktion' => 'bewertung-loeschen', 'nr' => (string)$nr, 'zeit' => '30']));
+check(str_contains(ort($o), 'zeit=30') && str_contains(ort($o), 'ok=bewertung-weg') && (int)db($dir)->query('SELECT COUNT(*) FROM bewertungen')->fetchColumn() === 2, 'Bewertung entfernt');
+$o = aufruf($dir, '/fragebogen/bewertung?ansicht=fragen', 'bewertung');
+check(str_contains($o, 'Fragen der Bewertung') && str_contains($o, 'name="f[gesamt][text]"') && str_contains($o, ' disabled') && !str_contains($o, 'value="bewertung-speichern"'), 'Fragen ohne Recht nur lesbar');
+check(str_contains(urldecode(ort(aufruf($dir, '/fragebogen/bewertung', 'bewertung', 'mitarbeiter', $post(['aktion' => 'bewertung-speichern', 'an' => '1'])))), 'fehlt Ihnen das Recht'), 'Fragen ändern nur mit Recht');
+$o = aufruf($dir, '/fragebogen/bewertung?ansicht=fragen', 'bewertung,vorlagen');
+check(str_contains($o, 'value="bewertung-speichern"') && str_contains($o, 'name="neu_text"'), 'Fragen mit Recht änderbar');
+$o = aufruf($dir, '/fragebogen/bewertung', 'bewertung,vorlagen', 'mitarbeiter', $post(['aktion' => 'bewertung-speichern', 'an' => '1', 'einleitung' => 'Kurz gefragt', 'dank' => 'Danke', 'neu_text' => 'Terminvergabe?', 'neu_typ' => 'gesichter',
+    'f' => ['gesamt' => ['text' => 'Gesamt?', 'pos' => '1'], 'warten' => ['weg' => '1'], 'team' => ['text' => 'Team?', 'pos' => '2'], 'erklaert' => ['text' => 'Erklärt?', 'pos' => '3'], 'text' => ['text' => 'Noch etwas?', 'pos' => '4']]]));
+check(str_contains(ort($o), 'ansicht=fragen') && str_contains(ort($o), 'ok=bewertung'), 'Fragen gespeichert');
+$o = aufruf($dir, '/fragebogen/bewertung?ansicht=fragen', 'bewertung,vorlagen');
+check(str_contains($o, 'value="Gesamt?"') && str_contains($o, 'value="Terminvergabe?"') && !str_contains($o, 'f[warten]'), 'geänderte Fragen');
+$o = aufruf($dir, '/fragebogen/bewertung?ansicht=aushang', 'bewertung');
+check(str_contains($o, 'QR-Code zur Bewertung') && preg_match('#http://127\.0\.0\.1:9/b\#[A-Za-z0-9_-]{22}#', $o) === 1 && str_contains($o, '/fragebogen/bewertung/aushang.pdf'), 'QR-Code und Link');
+$o = aufruf($dir, '/fragebogen/bewertung/aushang.pdf', 'bewertung');
+check(str_starts_with($o, '%PDF-1.4') && str_contains($o, 'Kurz gefragt'), 'Aushang als PDF');
+check(str_contains(aufruf($dir, '/fragebogen/bewertung/aushang.pdf', 'einladen'), '#CODE=403'), 'Aushang nur mit Recht');
+aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'tablet-loeschen', 'id' => $tab['id']]));
+check((int)db($dir)->query('SELECT COUNT(*) FROM tablets')->fetchColumn() === 0, 'Tablet entfernt');
+
+// ---- Scores: Mappe, Rechnen auf dem Server, Editor, Import/Export, Rechte ---------------------------------------------------
+$kopf = ['HTTP_X_KIENZLE_CSRF' => CSRF];
+$api = static fn(array $d, string $rechte = 'scores', array $k = ['HTTP_X_KIENZLE_CSRF' => CSRF]): string => aufruf($dir, '/fragebogen/scores/api', $rechte, 'mitarbeiter', null, $k, (string)json_encode($d));
+$js = static fn(string $o): array => (array)json_decode((string)preg_replace('/\n#CODE=.*$/s', '', $o), true);
+check(str_contains(aufruf($dir, '/fragebogen/scores', 'einladen,lesen'), '#CODE=403'), 'Scores nur mit Recht');
+check(ort(aufruf($dir, '/fragebogen/', 'scores')) === '' && str_contains(aufruf($dir, '/fragebogen/', 'scores'), '#CODE=303'), 'nur Scores: weiter zu den Scores');
+$o = aufruf($dir, '/fragebogen/scores', 'scores');
+check(str_contains($o, '#CODE=200') && str_contains($o, '<h1>Scores</h1>') && str_contains($o, 'scores.js') && !str_contains($o, ' style="'), 'Seite Scores ohne Inline-Stile');
+check(str_contains($o, 'Noch kein Score') && !str_contains($o, 'href="/fragebogen/vorlagen'), 'leer: Praxisherz liefert keine Scores mit; ohne Recht kein Weg zu den Vorlagen');
+check((int)db($dir)->query('SELECT COUNT(*) FROM scores')->fetchColumn() === 0, 'kein Score eingebaut');
+// Editor: prüfen und rechnen ohne zu speichern, dann anlegen (erfundener Beispiel-Score)
+$bsp = ['kategorien' => ['Beispiel'], 'quelle' => 'erfunden', 'felder' => [['id' => 'sturz', 'typ' => 'janein', 'frage' => 'Sturz im letzten Jahr', 'punkte' => 2],
+    ['id' => 'gewicht', 'typ' => 'zahl', 'frage' => 'Gewicht', 'angabe' => 'gewicht']],
+    'ergebnisse' => [['id' => 'punkte', 'titel' => 'Punkte', 'formel' => 'summe + wenn(alter >= 65; 1; 0) + wenn(gewicht > 100; 1; 0)', 'einheit' => 'Punkte',
+        'stufen' => [['ab' => 0, 'text' => 'gering', 'art' => 'ok'], ['ab' => 3, 'text' => 'hoch', 'art' => 'err']]]], 'ausgabe' => '{{titel}}: {{ergebnis}} – {{stufe}} (<b>{{patient}}</b>)'];
+$max = ['name' => 'Max Mustermann', 'geburtsdatum' => '1950-04-01', 'geschlecht' => 'm'];
+check(str_contains($api(['aktion' => 'probe', 'titel' => 'Beispiel', 'daten' => $bsp, 'patient' => $max, 'antworten' => []], 'scores'), '#CODE=403'), 'Ausprobieren nur mit Recht „vorlagen“');
+check(str_contains($api(['aktion' => 'probe', 'daten' => $bsp, 'patient' => $max], 'vorlagen', []), '#CODE=403'), 'API ohne CSRF');
+check(str_contains($api(['aktion' => 'probe', 'daten' => $bsp, 'patient' => $max], 'vorlagen', $kopf + ['HTTP_SEC_FETCH_SITE' => 'cross-site']), '#CODE=403'), 'API von fremder Seite');
+$j = $js($api(['aktion' => 'probe', 'titel' => 'Beispiel', 'daten' => $bsp, 'patient' => $max, 'antworten' => ['sturz' => 'ja', 'gewicht' => '104,5']], 'vorlagen'));
+check(($j['ergebnis']['fertig'] ?? false) === true && str_contains((string)$j['ergebnis']['ausgabe'], 'Beispiel: 4 Punkte – hoch') && $j['braucht'] === ['alter'], 'Ausprobieren rechnet');
+$o = $api(['aktion' => 'probe', 'titel' => 'Beispiel', 'daten' => ['felder' => $bsp['felder'], 'ergebnisse' => [['id' => 'x', 'titel' => 'X', 'formel' => 'system("id")']]], 'patient' => []], 'vorlagen');
+check(str_contains($o, '#CODE=422') && str_contains($o, 'nicht erlaubt') && (int)db($dir)->query('SELECT COUNT(*) FROM scores')->fetchColumn() === 0, 'unerlaubte Formel abgelehnt, nichts gespeichert');
+check(str_contains($api(['aktion' => 'score-speichern', 'id' => 0, 'titel' => 'Beispiel', 'aktiv' => true, 'daten' => $bsp], 'scores'), '#CODE=403'), 'Score anlegen nur mit Recht');
+$j = $js($api(['aktion' => 'score-speichern', 'id' => 0, 'titel' => 'Beispiel-Score <i>', 'kurz' => 'erfunden', 'aktiv' => true, 'daten' => $bsp], 'vorlagen'));
+$sid = (int)($j['id'] ?? 0);
+check($sid > 0 && str_contains((string)$j['url'], 'art=scores'), 'Score angelegt');
+$o = aufruf($dir, '/fragebogen/vorlagen?art=scores', 'vorlagen');
+check(str_contains($o, 'Beispiel-Score &lt;i&gt;') && !str_contains($o, 'Beispiel-Score <i>') && str_contains($o, 'data-sc-import') && str_contains($o, '/fragebogen/scores/export') && !str_contains($o, ' style="'), 'Liste der Scores, Titel maskiert');
+$o = aufruf($dir, '/fragebogen/vorlagen?art=scores&score=' . $sid, 'vorlagen');
+check(str_contains($o, 'id="sc-editor-daten"') && str_contains($o, 'So schreiben Sie eine Formel') && !str_contains($o, '<i>"') && !str_contains($o, ' style="'), 'Editor');
+check(str_contains(aufruf($dir, '/fragebogen/vorlagen?art=scores', 'scores'), '#CODE=403'), 'Score-Vorlagen nur mit Recht');
+// Mappe: rechnen, merken, Verlauf, gemerkte Angabe, löschen
+$o = aufruf($dir, '/fragebogen/scores', 'scores');
+check(str_contains($o, 'id="sc-daten"') && stripos($o, 'Beispiel-Score ' . '\\u003Ci' . '\\u003E') !== false && !str_contains($o, 'Beispiel-Score <i>') && !str_contains($o, ' style="'), 'Mappe: Daten im JSON-Block ohne spitze Klammern');
+$j = $js($api(['aktion' => 'rechnen', 'score' => $sid, 'patient' => $max, 'antworten' => ['sturz' => 'nein']]));
+check(($j['fertig'] ?? true) === false && in_array('gewicht', (array)($j['offen'] ?? $j['fehlt'] ?? []), true), 'unvollständig: Gewicht fehlt');
+check(str_contains($api(['aktion' => 'speichern', 'score' => $sid, 'patient' => $max, 'antworten' => ['sturz' => 'nein']]), '#CODE=422'), 'unvollständig wird nicht gemerkt');
+check(str_contains($api(['aktion' => 'speichern', 'score' => $sid, 'patient' => ['name' => 'Max Mustermann'], 'antworten' => ['sturz' => 'ja', 'gewicht' => 80]]), 'Geburtsdatum'), 'Merken nur mit Name und Geburtsdatum');
+$o = $api(['aktion' => 'rechnen', 'score' => $sid, 'patient' => $max, 'antworten' => ['sturz' => 'ja', 'gewicht' => 9000]]);
+check(str_contains($o, '#CODE=422') && str_contains($o, 'bis 400'), 'Zahl außerhalb der Grenzen');
+$j = $js($api(['aktion' => 'speichern', 'score' => $sid, 'patient' => $max, 'antworten' => ['sturz' => 'ja', 'gewicht' => 80]]));
+check(count($j['verlauf'] ?? []) === 1 && (float)($j['angaben']['gewicht']['w'] ?? 0) === 80.0 && ($j['patient']['alter'] ?? 0) >= 76, 'gemerkt: Verlauf und Angabe Gewicht');
+$vz = (int)$j['verlauf'][0]['id'];
+$roh = (string)db($dir)->query('SELECT patient || daten FROM score_ergebnisse')->fetchColumn() . (string)db($dir)->query('SELECT patient || daten FROM score_angaben')->fetchColumn();
+check(!str_contains($roh, 'Mustermann') && !str_contains($roh, '1950') && !str_contains($roh, 'Punkte') && str_starts_with($roh, 'h:'), 'Datenbank: Patient nur als Abdruck, Inhalt verschlüsselt');
+$j = $js($api(['aktion' => 'laden', 'patient' => ['name' => 'max  MUSTERMANN', 'geburtsdatum' => '1950-04-01']]));
+check(count($j['verlauf'] ?? []) === 1 && str_contains((string)json_encode($j['verlauf'], JSON_UNESCAPED_UNICODE), '3 Punkte'), 'Verlauf beim nächsten Öffnen (Schreibweise des Namens egal)');
+check(($js($api(['aktion' => 'laden', 'patient' => ['name' => 'Erika Musterfrau', 'geburtsdatum' => '1950-04-01']]))['verlauf'] ?? null) === [], 'anderer Patient: leerer Verlauf');
+$j = $js($api(['aktion' => 'angabe', 'patient' => $max, 'name' => 'groesse', 'wert' => '178']));
+check((float)($j['angaben']['groesse']['w'] ?? 0) === 178.0, 'Angabe von Hand');
+check(str_contains($api(['aktion' => 'angabe', 'patient' => $max, 'name' => 'gibtsnicht', 'wert' => '1']), '#CODE=422'), 'unbekannte Angabe');
+check(str_contains($api(['aktion' => 'ablegen', 'patient' => $max, 'ids' => [$vz]]), '#CODE=422'), 'Ablegen in T2med nur mit geöffnetem Patienten');
+check(str_contains($api(['aktion' => 'speichern', 'score' => $sid, 'patient' => ['kontext' => str_repeat('a', 64)], 'antworten' => ['sturz' => 'ja', 'gewicht' => 80]]), 'nicht mehr geöffnet'), 'unbekannter T2med-Kontext');
+$j = $js($api(['aktion' => 'favorit', 'patient' => [], 'score' => $sid, 'an' => true]));
+check(($j['favoriten'] ?? null) === [$sid], 'Favorit');
+$j = $js($api(['aktion' => 'loeschen', 'patient' => $max, 'id' => $vz]));
+check(($j['verlauf'] ?? null) === [], 'eigenes Ergebnis von heute entfernt');
+// Export und Import: Datei ohne Patientendaten; Übernommenes bleibt ausgeschaltet
+check(str_contains(aufruf($dir, '/fragebogen/scores/export', 'scores'), '#CODE=403'), 'Export nur mit Recht');
+$datei = (string)preg_replace('/\n#CODE=.*$/s', '', aufruf($dir, '/fragebogen/scores/export?id=' . $sid, 'vorlagen'));
+$ex = json_decode($datei, true);
+check(($ex['format'] ?? '') === 'praxisherz-score' && count($ex['scores'] ?? []) === 1 && !str_contains($datei, 'Mustermann') && !str_contains($datei, 'anna') && str_contains((string)$ex['hinweis'], 'Ohne Gewähr'), 'Exportdatei');
+check(str_contains(aufruf($dir, '/fragebogen/scores/import', 'scores', 'mitarbeiter', null, $kopf, $datei), '#CODE=403'), 'Import nur mit Recht');
+check(str_contains(aufruf($dir, '/fragebogen/scores/import', 'vorlagen', 'mitarbeiter', null, [], $datei), '#CODE=403'), 'Import ohne CSRF');
+$o = aufruf($dir, '/fragebogen/scores/import', 'vorlagen', 'mitarbeiter', null, $kopf, '{"format":"anderes"}');
+check(str_contains($o, '#CODE=422'), 'fremde Datei abgelehnt');
+$kaputt = $ex; $kaputt['scores'][] = ['titel' => 'Kaputt', 'felder' => [], 'ergebnisse' => [['id' => 'x', 'titel' => 'X', 'formel' => '1 +']]];
+check(str_contains(aufruf($dir, '/fragebogen/scores/import', 'vorlagen', 'mitarbeiter', null, $kopf, (string)json_encode($kaputt)), '#CODE=422') && (int)db($dir)->query('SELECT COUNT(*) FROM scores')->fetchColumn() === 1, 'Datei mit einem fehlerhaften Score: nichts übernommen');
+$j = $js(aufruf($dir, '/fragebogen/scores/import', 'vorlagen', 'mitarbeiter', null, $kopf, $datei));
+check(str_contains((string)($j['url'] ?? ''), 'ok=score-import'), 'Import');
+$z = db($dir)->query('SELECT titel, aktiv FROM scores ORDER BY id DESC')->fetch();
+check((int)$z['aktiv'] === 0 && $z['titel'] === 'Beispiel-Score <i> (2)', 'importiert: ausgeschaltet, Name mit Zusatz');
+$o = aufruf($dir, '/fragebogen/vorlagen?art=scores', 'vorlagen');
+check(str_contains($o, 'bitte prüfen'), 'Liste zeigt „bitte prüfen“');
+check(str_contains($o, '<button class="primary fb-schalter">Einschalten</button>') && str_contains($o, '<button class="danger fb-schalter">Ausschalten</button>'), 'Einschalten grün, Ausschalten rot');
+$neuId = (int)db($dir)->query('SELECT MAX(id) FROM scores')->fetchColumn();
+check(str_contains(ort(aufruf($dir, '/fragebogen/vorlagen?art=scores', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'score-aktiv', 'id' => (string)$neuId, 'an' => '1']))), 'ok=score-an'), 'einschalten');
+aufruf($dir, '/fragebogen/vorlagen?art=scores', 'scores', 'mitarbeiter', $post(['aktion' => 'score-loeschen', 'id' => (string)$neuId]));
+check((int)db($dir)->query('SELECT COUNT(*) FROM scores')->fetchColumn() === 2, 'Löschen nur mit Recht');
+check(str_contains(ort(aufruf($dir, '/fragebogen/vorlagen?art=scores', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'score-loeschen', 'id' => (string)$neuId]))), 'ok=score-weg') && (int)db($dir)->query('SELECT COUNT(*) FROM scores')->fetchColumn() === 1, 'Score gelöscht');
+// Einstellungen und Starter „Scores“
+$o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin');
+check(str_contains($o, 'id="scores"') && str_contains($o, 'name="verlauf_tage"') && str_contains($o, 'name="score_kuerzel"'), 'Einstellungen der Scores');
+aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'score-einstellungen', 'verlauf_tage' => '365', 'angaben_tage' => '90', 'score_kuerzel' => 'SC']));
+$o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin');
+check(str_contains($o, 'value="365"') && str_contains($o, 'value="SC"'), 'Einstellungen gespeichert');
+
 echo "Fragebogen-Seiten: alle Tests bestanden\n";

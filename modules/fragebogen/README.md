@@ -9,10 +9,24 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![fragebogen-editor](../../docs/screenshots/fragebogen-editor.png)
 
+![fragebogen-scores](../../docs/screenshots/fragebogen-scores.png)
+
+![fragebogen-score-editor](../../docs/screenshots/fragebogen-score-editor.png)
+
 ## Was es kann
 
 - **Einladen:** in T2med beim Patienten „Fragebogen“ klicken (oder Patient von Hand), Fragebogen wählen und mit einem Klick ausgeben: QR-Code sofort auf dem Bondrucker drucken
   (ohne Druckdialog), QR-Code am Unterschriftenpad zeigen (Modul Signatur; „Vom Pad nehmen“ beendet die Anzeige), per SMS oder per E-Mail. Gültigkeit einstellbar, jeder Link nur einmal.
+- **Tablet im Wartezimmer:** Ein fest aufgestelltes Tablet (z. B. iPad) zeigt den Fragebogen ohne Scannen. Weg „Ans Tablet“ beim Ausgeben; am Tablet stehen nur
+  die Anfangsbuchstaben, der Patient tippt sein Geburtsdatum ein. Danach kehrt das Tablet zum Ruhebild (Uhrzeit, Praxisname) zurück. Keine App nötig, läuft über das Internet.
+- **Anonyme Praxisbewertung:** vier Gesichter, eine Frage je Bildschirm, Freitext; am Tablet, per Link oder über den QR-Code eines Aushangs (A4-PDF zum Drucken).
+  Seite „Bewertung“ mit Durchschnitt, Verlauf, Verteilung je Frage und Anmerkungen; die Fragen sind frei änderbar. Mit dem Modul Homepage auch als Knopf
+  auf der Internetseite; die Auswertung zählt Tablet, Aushang, Homepage und Link getrennt.
+  Mit dem Modul QM erscheinen die Summen dort unter „Patientenbefragung“ (Quartale, Ziele, Maßnahmen, Nachweis).
+- **Scores:** Seite für die Sprechstunde: Patient aus T2med (Knopf „Scores“) oder von Hand, Score suchen (Name, Stichwort, Fachgebiet, eigene Favoriten),
+  ausfüllen – das Ergebnis rechnet mit. Größe, Gewicht und andere gemeinsame Angaben gibt man je Patient nur einmal ein. Verlauf je Patient, Ablage als ein
+  Akteneintrag in T2med oder Text kopieren. **Das Modul liefert keine Scores mit:** Unter Vorlagen → Scores legt man sie im Editor an (Felder, Punkte, Formeln,
+  Stufen, frei änderbarer Ausgabetext) oder übernimmt eine Datei von Kolleginnen und Kollegen (Export/Import, ohne Gewähr; Übernommenes ist aus, bis es geprüft ist).
 - **Liste:** Reiter Ausgefüllt, Verschickt, Abgelegt, Abgelaufen und Archiv; archivieren und löschen direkt in der Liste.
 - **Ausfüllen:** eine Frage je Bildschirm mit großen Knöpfen, Folgefragen, Unterschrift mit dem Finger, Prüfseite vor dem Absenden.
 - **Ansehen und ablegen:** Antworten mit Punktzahl; ausgefüllte Bögen gehen automatisch als PDF mit Akteneintrag in T2med, sobald der Patient dort mit „Fragebogen“ geöffnet ist (abschaltbar; sonst „In T2med ablegen“). Andere Telefonnummer oder E-Mail: das Praxisteam entscheidet, ob T2med sie übernimmt oder nur ein Akteneintrag entsteht.
@@ -25,6 +39,11 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 - Im Link und im Briefkasten stehen keine Patientendaten. Jede Einladung hat ein eigenes Schlüsselpaar; lesen kann die Antworten nur dieser Praxisserver.
 - Zur Sicherheit fragt der Fragebogen nach dem Geburtsdatum (geprüft auf dem Praxisserver), wahlweise zusätzlich nach einem SMS-Code.
+- Tablet: Der Auftrag ans Tablet ist verschlüsselt; lesen kann ihn nur das gekoppelte Tablet. Dort stehen nur Anfangsbuchstaben und der Titel des Fragebogens;
+  ohne das richtige Geburtsdatum (fünf Versuche) öffnet er sich nicht. „Neu koppeln“ sperrt ein verlorenes Tablet sofort aus.
+- Bewertung: ohne Namen, verschlüsselt an die Praxis; gespeichert wird nur der Tag. Anmerkungen zeigt die Auswertung nur mit dem Monat.
+- Scores: gerechnet wird nur auf dem Praxisserver mit einer eigenen Formelsprache; eine importierte Datei kann keinen Programmcode mitbringen. Angaben und Verlauf
+  liegen verschlüsselt in der Datenbank, der Patient nur als Prüfsumme. Aus T2med kommen nur Name, Geburtsdatum und Geschlecht.
 - Der Praxisserver holt die Antworten selbst ab; aus dem Internet ist er nicht erreichbar. Danach löscht der Briefkasten sie.
 - Restrisiko: Wird der Webspace des Briefkastens übernommen, könnte ein Angreifer die Seite so verändern, dass künftige Eingaben abfließen. Darum liegt der Briefkasten
   auf einer eigenen Subdomain ohne WordPress.
@@ -41,17 +60,23 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 1. Briefkasten auf der Subdomain einrichten (Anleitung in [`briefkasten/README.md`](../../briefkasten/README.md)).
 2. Unter Einrichtung → Module „Fragebogen“ installieren.
 3. Fragebogen → Einstellungen: Adresse und Verbindungsschlüssel des Briefkastens eintragen, zweiten Schutz und Zeiten wählen.
-4. In T2med die Funktionsleiste um „Fragebogen“ ergänzen (Adresse unter Einrichtung → T2med → Drittanbieter-Anbindung, Knopf unter … → Funktionsleiste).
+4. In T2med die Funktionsleiste um „Fragebogen“ (und für die Scores um „Scores“) ergänzen (Adresse unter Einrichtung → T2med → Drittanbieter-Anbindung, Knopf unter … → Funktionsleiste).
 5. Unter Vorlagen die Muster prüfen und anpassen (z. B. Name der Praxis in der Datenschutzerklärung).
+6. Tablet (freiwillig): Einstellungen → Tablets → Tablet anlegen, den QR-Code mit der Kamera des Tablets scannen, die Seite über „Teilen → Zum Home-Bildschirm“
+   ablegen und von dort öffnen. Am iPad unter Einstellungen → Bedienungshilfen → „Geführter Zugriff“ einschalten und in der Seite dreimal die Seitentaste drücken,
+   damit niemand die Seite verlässt; „Automatische Sperre“ auf „Nie“.
+7. Bewertung (freiwillig): Bewertung → Fragen prüfen, dann unter „QR-Code und Aushang“ den Aushang drucken.
 
 ## Rechte
 
 - **Einladen** (`einladen`): Patienten einladen, Einladungen zurückziehen.
 - **Antworten ansehen und ablegen** (`lesen`), dazu archivieren.
 - **Löschen** (`loeschen`): Fragebögen und Einladungen aus der Liste löschen (für die MFA nicht vorgewählt).
-- **Fragebögen anlegen und ändern** (`vorlagen`).
-- Einstellungen: nur Admins.
+- **Fragebögen und Scores anlegen und ändern** (`vorlagen`), auch Import und Export.
+- **Scores ausfüllen** (`scores`): Seite „Scores“, Verlauf, Ablage in T2med (für die MFA nicht vorgewählt).
+- **Auswertung der Praxisbewertung** (`bewertung`): Auswertung ansehen, QR-Code und Aushang drucken. Fragen ändern: `vorlagen`; Anmerkungen löschen: `loeschen`.
+- Einstellungen und Tablets: nur Admins.
 
 ## Stand
 
-Vorabversion im Zweig `beta`. Mit Tests und im Browser geprüft; nicht mit echtem T2med, echtem Webspace, echtem SMS-Versand, Bondrucker oder Pad. Alle Bilder zeigen erfundene Beispieldaten.
+Vorabversion im Zweig `beta`. Mit Tests und im Browser geprüft; nicht mit echtem T2med, echtem Webspace, echtem SMS-Versand, Bondrucker, Pad oder iPad. Alle Bilder zeigen erfundene Beispieldaten.

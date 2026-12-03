@@ -4,7 +4,7 @@
 [module]
 id = "homepage"
 name = "Homepage"
-version = "0.1.0-beta.20"
+version = "0.1.0-beta.21"
 core_api = "3"
 description = "WordPress-Homepage der Praxis: eigene Mitteilungen (Impfstoff, freier Text) und automatisch Urlaub, Vertretung, Feiertage und Sonderöffnungen aus Praxis → Öffnungszeiten; Öffnungszeiten-Karte; Online-Anfrage (Rezept, Überweisung, Sonstiges) verschlüsselt an das Telefon."
 
@@ -30,6 +30,11 @@ required = false
 [[exchange]]
 module = "telefon"
 purpose = "Online-Anfragen von der Homepage (Rezept, Überweisung, Sonstiges) verschlüsselt an „Anliegen“ im Telefon geben"
+
+# Link zur anonymen Praxisbewertung aus dem Modul Fragebogen (bewertung.json, nur lesen).
+[[exchange]]
+module = "fragebogen"
+purpose = "Link zur anonymen Praxisbewertung übernehmen (Knopf „Praxis bewerten“ auf der Homepage)"
 
 [[rights]]
 id = "mitteilungen"

@@ -4,6 +4,8 @@
  * dazu passen, sonst wird nichts angezeigt. Die Antworten werden hier im Browser verschlüsselt (Web Crypto: ECDH P-256 mit einem
  * Schlüssel nur für diese Sendung, HKDF-SHA-256, AES-256-GCM, Zusatzdaten = Kennung der Einladung). Der Briefkasten sieht nur Geheimtext.
  * Alle Texte werden als Text eingefügt (nie als HTML). Kein Cookie, kein Speicher im Browser, keine fremden Dienste.
+ * Ausnahme Tablet der Praxis (tablet.js): Es hinterlegt für diesen Tab (sessionStorage „ph-tablet“) die Rückkehradresse und das schon
+ * geprüfte Geburtsdatum; nach dem Absenden oder nach drei Minuten ohne Berührung geht es zurück zum Ruhebild.
  */
 (function () {
   'use strict';
@@ -257,6 +259,18 @@
     var id = main.getAttribute('data-id') || '';
     var abdruckSoll = (location.hash || '').replace(/^#/, '');
     var z = {daten: null, antworten: {}, geb: '', pos: -1, fertig: false, aufgabe: null, zahl: null};
+    var tablet = tabletLesen();
+    if (tablet) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(tablet.geb || '')) z.geb = tablet.geb;
+      var ruhe = null;
+      var wecken = function () {
+        clearTimeout(ruhe);
+        ruhe = setTimeout(function () { tabletZurueck(tablet); }, z.fertig ? 8000 : 180000);
+      };
+      ['pointerdown', 'keydown', 'input'].forEach(function (n) { document.addEventListener(n, wecken, true); });
+      wecken();
+      z.wecken = wecken;
+    }
 
     function leeren() { while (main.firstChild) main.removeChild(main.firstChild); window.scrollTo(0, 0); }
     function kopf(titel, unter, anteil) {
@@ -588,16 +602,32 @@
       kopf(titel(), t('gesendet'), 1);
       var s = el('section', 'inhalt fertig');
       s.appendChild(el('h2', '', t('danke')));
-      s.appendChild(el('p', 'text', t('danke_text')));
+      s.appendChild(el('p', 'text', tablet ? 'Ihre Angaben sind verschlüsselt bei der Praxis angekommen. Bitte legen Sie das Tablet zurück.' : t('danke_text')));
       main.appendChild(s);
+      if (tablet) { unten(null, function () { tabletZurueck(tablet); }, 'Fertig'); z.wecken(); }
     }
 
-    window.addEventListener('beforeunload', function (e) { if (z.pos >= 0 && !z.fertig) { e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('beforeunload', function (e) { if (!tablet && z.pos >= 0 && !z.fertig) { e.preventDefault(); e.returnValue = ''; } });
     if (!krypto || !krypto.subtle) { fehler('Ihr Browser kann die Angaben nicht verschlüsseln. Bitte öffnen Sie den Link in einem aktuellen Browser.'); return; }
     if (!/^[A-Za-z0-9_-]{22}$/.test(abdruckSoll)) { fehler('Dieser Link ist unvollständig. Bitte öffnen Sie ihn genau so, wie Sie ihn von der Praxis bekommen haben (z. B. den QR-Code erneut scannen).'); return; }
     laden('').catch(function () { fehler('Der Fragebogen ist gerade nicht erreichbar. Bitte später erneut versuchen.'); });
   }
 
+  /** Vom Tablet der Praxis geöffnet? Liefert {zurueck, geb, tablet} oder null. Die Rückkehr geht nur zur Tablet-Seite desselben Briefkastens. */
+  function tabletLesen() {
+    try {
+      var d = JSON.parse(window.sessionStorage.getItem('ph-tablet') || 'null');
+      if (!d || typeof d.zurueck !== 'string') return null;
+      var u = new URL(d.zurueck, location.href);
+      return u.origin === location.origin && /\/t\/[A-Za-z0-9_-]{22}$/.test(u.pathname) ? d : null;
+    } catch (e) { return null; }
+  }
+  function tabletZurueck(d) {
+    try { window.sessionStorage.removeItem('ph-tablet'); } catch (e) { /* gesperrt */ }
+    location.replace(d.zurueck);
+  }
+
+  if (typeof window !== 'undefined') window.PraxisherzFormular = {verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, b64: b64, vonB64: vonB64, tabletLesen: tabletLesen, tabletZurueck: tabletZurueck};
   if (typeof module === 'object' && module.exports) {
     module.exports = {verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, auswahl: auswahl, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER};
   }

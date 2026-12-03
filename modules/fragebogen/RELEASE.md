@@ -1,5 +1,68 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.20
+
+- Scores: Feld „Kommentar“ unter den Fragen (freiwillig, höchstens 500 Zeichen). Der Kommentar steht im Akteneintrag, beim Kopieren und im Verlauf der Mappe
+  (verschlüsselt gespeichert); im Ausgabetext am Platzhalter `{{kommentar}}`, sonst als eigene Zeile „Kommentar: …“ am Ende. Vorhandene und importierte
+  Scores brauchen keine Änderung. Nur mit Tests und im Testbrowser geprüft, nicht auf der VM und nicht mit echtem T2med.
+
+## 0.1.0-beta.19
+
+- Scores (Vorlagen → Scores): „Einschalten“ ist jetzt grün, „Ausschalten“ rot (Wunsch des Nutzers; beide Knöpfe sahen fast gleich aus).
+- Ausgeben ohne eingerichtetes Tablet: Admins sehen neben „Am Pad zeigen“ einen kleinen Knopf „+ Tablet“, der zur Karte „Tablets“ der Einstellungen führt
+  (Wunsch des Nutzers; der Knopf „Ans Tablet“ erscheint wie bisher erst, wenn ein Tablet angelegt ist). Ohne Adminrecht bleibt die Stelle leer.
+- Nur mit Tests und in der lokalen Vorschau geprüft, nicht auf der VM.
+
+## 0.1.0-beta.18
+
+- **Zahlen der Praxisbewertung für das QM:** Beim Abgleich schreibt das Modul die Summen der Bewertung (Anzahl, Durchschnitt und Verteilung je Frage, für
+  30 Tage, 90 Tage, 12 Monate, alles und die letzten Quartale) in den Austauschordner `fragebogen_qm`. Das QM zeigt sie im neuen Reiter „Patientenbefragung“
+  (QM ab 0.1.0-beta.16). Einzelne Bewertungen und Anmerkungen verlassen das Modul nicht. Nicht auf der VM geprüft.
+
+## 0.1.0-beta.17
+
+- **Scores für die Sprechstunde** (Wunsch des Nutzers, Wahl: Entwurf C mit dem Verlauf aus B): neue Seite „Scores“. Links der Patient (aus T2med über den
+  Knopf „Scores“ oder „Fragebogen“, sonst von Hand), rechts die Scores mit Suche, Fachgebieten als Filter und eigenen Favoriten. Der Score rechnet beim
+  Ausfüllen mit; Alter und Geschlecht kommen vom Patienten. „In die Mappe“ merkt das Ergebnis, „Verlauf dieses Patienten“ zeigt frühere Werte, mit geöffnetem
+  T2med-Patienten legt „In T2med ablegen“ alle Ergebnisse von heute als **einen Akteneintrag** ab; sonst „Text kopieren“.
+- **Angaben für alle Scores:** Größe, Gewicht, Kreatinin, Blutdruck, Bluthochdruck, Diabetes und weitere feste Angaben gibt man je Patient nur einmal ein; jeder
+  Score, der sie braucht, übernimmt sie (mit Datum, ältere werden als „alt“ markiert). Größe und Gewicht kommen auch aus einem ausgefüllten Fragebogen.
+  **Aus T2med lassen sie sich nicht lesen** – die Schnittstelle gibt nur Name, Geburtsdatum und Geschlecht her (Vorgabe von T2med: nur dokumentierte Funktionen).
+- **Praxisherz liefert keine Scores mit** (Entscheidung des Nutzers). Unter Vorlagen → Scores legt man sie im **Editor** an: Felder (Ja/Nein, Auswahl,
+  Mehrfachauswahl, Zahl) mit Punkten, beliebig viele Ergebnisse mit **Formel** (rechnen, vergleichen, `wenn`, `min`, `max`, `runden`, `ln`, `exp` …), Stufen mit
+  Farbe, und der **Ausgabetext** mit Platzhaltern (`{{titel}}`, `{{ergebnis}}`, `{{stufe}}`, `{{angaben}}`, `{{datum}}`, jede Kennung). Rechts „Ausprobieren“ rechnet sofort mit.
+- **Export und Import** als Datei (`praxisherz-score`, Format in `docs/MODUL-SCHNITTSTELLE.md`) zum Weitergeben, z. B. im Forum. Die Datei enthält nie
+  Patientendaten. Übernommene Scores sind **ausgeschaltet, bis jemand sie geprüft und eingeschaltet hat**; jede Datei und jede Seite trägt den Hinweis „ohne Gewähr“.
+- Gerechnet wird nur auf dem Praxisserver, mit einer eigenen kleinen Formelsprache (kein Programmcode aus der Datei). Angaben und Verlauf liegen verschlüsselt in
+  der Datenbank, der Patient nur als Prüfsumme. Einstellungen → Scores: Aufbewahrung des Verlaufs (Vorgabe 2 Jahre), ab wann eine Angabe als alt gilt, Kürzel des Akteneintrags.
+- Neues Recht „Scores ausfüllen“ (`scores`, für die MFA nicht vorgewählt); anlegen, ändern, importieren mit dem Recht `vorlagen`. Zweiter T2med-Aufruf
+  `praxisherz-scores://` („Scores“, Adresse unter Einrichtung → T2med → Drittanbieter-Anbindung). Datenbank Fassung 8.
+- Nicht geprüft: echtes T2med (Akteneintrag nur gegen die nachgestellte Schnittstelle), VM. Kein PDF für Scores. Ob das Rechnen von Scores unter das
+  Medizinprodukterecht fällt und welche Scores urheberrechtlich geschützt sind, ist nicht geklärt – auch deshalb liefert das Modul keine mit.
+
+## 0.1.0-beta.16
+
+- **Bewertung auch über die Homepage** (Wunsch des Nutzers): Das Modul meldet dem Modul Homepage den Link zur Bewertung (Austauschordner `fragebogen_homepage`,
+  nur Adresse und Schlüsselabdruck); dort gibt es unter Einrichtung den Knopf „Praxis bewerten“. Daten, Schlüssel, Fragen und Auswertung bleiben hier.
+- **Herkunft in der Auswertung:** Tablet, Aushang, Homepage und Link werden getrennt gezählt. Der QR-Code des Aushangs trägt dafür ein eigenes Kürzel –
+  **einen schon gedruckten Aushang bitte neu drucken**, sonst zählt er als „Link“ (er funktioniert weiter). Braucht den Briefkasten ab 0.1.0-beta.5.
+- Nach dem Update einmal `sudo bash installer/install.sh` bzw. das Update der Basis, damit der Austauschordner entsteht. Nicht auf der VM geprüft.
+
+## 0.1.0-beta.15
+
+- **Tablet im Wartezimmer** (Wunsch des Nutzers, Wahl: Entwurf B mit Geburtsdatum aus C): Unter Einstellungen → Tablets ein Tablet anlegen und einmal mit dem
+  QR-Code koppeln (Seite des Briefkastens, als Symbol auf den Home-Bildschirm legen, am iPad „Geführter Zugriff“; keine App aus dem App Store). Beim Ausgeben
+  gibt es dann den Weg „Ans Tablet“: Der Fragebogen erscheint dort ohne Scannen, mit den Anfangsbuchstaben; der Patient tippt sein Geburtsdatum ein und füllt aus.
+  „Vom Tablet nehmen“ holt ihn zurück; nach 60 Minuten verfällt der Auftrag am Tablet von selbst (die Einladung bleibt). Läuft über das Internet, das Tablet muss nicht im Praxisnetz sein.
+- **Anonyme Praxisbewertung** (Wahl: Entwurf 2, vier Gesichter): neue Seite „Bewertung“ mit Auswertung (Durchschnitt, Vergleich mit dem Zeitraum davor,
+  Verlauf nach Wochen bzw. Monaten, Verteilung je Frage, Anmerkungen nur mit Monat), Reiter „Fragen“ (Fragen, Einleitung und Dank frei änderbar, Fragen ergänzen,
+  umsortieren, entfernen) und Reiter „QR-Code und Aushang“ (Link, QR-Code, **Aushang A4 als PDF** fürs Wartezimmer). Erreichbar auch über den Knopf am Tablet.
+  Bewertungen kommen ohne Namen an; gespeichert wird nur der Tag. Abschaltbar.
+- Neues Recht „Auswertung der Praxisbewertung ansehen“ (`bewertung`); Fragen ändern mit dem Recht `vorlagen`, Anmerkungen löschen mit `loeschen`, Tablets nur Admins.
+- Zeigt der Briefkasten auf dem Webspace noch die alte Fassung, steht das als Hinweis bei den Tablets (dort den Briefkasten aktualisieren, ab 0.1.0-beta.4).
+- Datenbank-Fassung 7. Geprüft mit Tests (echter Briefkasten per `php -S`, Entschlüsselung unter Node) und in Chromium; **nicht mit einem echten iPad, nicht auf
+  einem echten Webspace, nicht auf der VM**. Bildschirmfotos für das README fehlen noch.
+
 ## 0.1.0-beta.14
 
 - Anleitung im README: Adresse unter Einrichtung → T2med → Drittanbieter-Anbindung, Knopf unter Funktionsleiste.

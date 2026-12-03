@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle und Rechte als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleHomepage\{Anfragen, Oeffnung, Ansicht, Homepage, Mitteilungen, Zeiten};
+use KienzleHomepage\{Anfragen, Bewertung, Oeffnung, Ansicht, Homepage, Mitteilungen, Zeiten};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -152,6 +152,12 @@ try {
                     Anfragen::speichern($k, !empty($_POST['aktiv']), !empty($_POST['knopf']), is_array($_POST['arten'] ?? null) ? $_POST['arten'] : []);
                     $s = Homepage::eingerichtet() ? Homepage::uebertragen($k) : ['ok' => true];
                     hp_weiter($base . '/einrichtung', $s['ok'] ? 'anfrage' : '', $s['ok'] ? '' : $s['meldung'], '#anfrage');
+                case 'bewertung':
+                    // Knopf „Praxis bewerten“: führt auf die anonyme Bewertung des Moduls Fragebogen.
+                    $darf($r['admin']);
+                    Bewertung::speichern(!empty($_POST['aktiv']), !empty($_POST['knopf']), (string)($_POST['text'] ?? ''));
+                    $s = Homepage::eingerichtet() ? Homepage::uebertragen($k) : ['ok' => true];
+                    hp_weiter($base . '/einrichtung', $s['ok'] ? 'bewertung' : '', $s['ok'] ? '' : $s['meldung'], '#bewertung');
                 case 'trennen':
                     $darf($r['admin']);
                     Homepage::trennen();

@@ -269,6 +269,29 @@ Signatur schreibt `pads.json` (`{"pads": [Namen], "zeit"}`, nur eingerichtete Pa
 Der Pad-Dienst benennt ihn in `.laeuft` um, zeigt den QR-Code auf dem ersten freien Pad und löscht den Auftrag danach; keine Patientendaten im Auftrag.
 „Vom Pad nehmen“: wartende Aufträge (`.json`) löscht das Modul selbst, für angezeigte legt es `<kennung>.weg` ab; der Pad-Dienst beendet dann die Anzeige.
 
+## Link zur Praxisbewertung (Fragebogen → Homepage)
+
+Austauschordner `fragebogen_homepage` (beide Module melden ihn mit `[[exchange]]` an). Fragebogen schreibt `bewertung.json`
+(`{"format": 1, "an": true|false, "link": "https://…/b#<Abdruck>.h"}`, erst unter anderem Namen, dann umbenennen, 0660) bei jedem Abgleich, wenn sich
+etwas geändert hat. Homepage liest nur, prüft den Link (https, Seite `/b`, Abdruck mit „.h“) und gibt ihn an das WordPress-Plugin. Keine Bewertungen,
+keine Schlüssel, keine Patientendaten in diesem Ordner.
+
+## Zahlen der Praxisbewertung (Fragebogen → QM)
+
+Austauschordner `fragebogen_qm` (beide Module melden ihn mit `[[exchange]]` an). Fragebogen schreibt `befragung.json` bei jedem Abgleich, wenn sich etwas
+geändert hat (erst unter anderem Namen, dann umbenennen, 0660); das QM liest nur und prüft jeden Wert:
+
+```json
+{"format": 1, "an": true, "stand": "JJJJ-MM-TT", "fragen": [{"id": "gesamt", "text": "…"}],
+ "zeit": {"30": {"anzahl": 21, "schnitt": 3.4, "vor": 3.3, "texte": 3, "quellen": {"tablet": 12, "aushang": 5, "homepage": 2, "link": 2},
+                 "fragen": {"gesamt": {"n": 21, "schnitt": 3.6, "verteilung": [14, 5, 2, 0]}}}, "90": {}, "365": {}, "alle": {}},
+ "quartale": [{"q": "2026-4", "anzahl": 52, "schnitt": 3.4, "fragen": {"gesamt": {"n": 52, "schnitt": 3.6}}}]}
+```
+
+`fragen` = nur Fragen mit vier Gesichtern; `schnitt` 1–4 (4 = sehr zufrieden) oder `null`; `verteilung` = Anzahl für 4, 3, 2, 1; `vor` = Durchschnitt des
+gleich langen Zeitraums davor; `texte` = nur die Anzahl der Anmerkungen; höchstens die letzten 8 Quartale. **Nur Summen:** keine einzelnen Bewertungen,
+keine Anmerkungen, keine Schlüssel in diesem Ordner. Ziele und Maßnahmen liegen nur im QM.
+
 ## Dienstplan und Arbeitsplätze (Personal ↔ Aufgaben)
 
 Austauschordner `personal_tasks` (beide Module melden ihn mit `[[exchange]]` an). Dateien 0660, erst unter `<name>.neu` schreiben, dann umbenennen.
@@ -303,3 +326,33 @@ Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Sign
 - Im Browser (Seiten im Rahmen, `core.js`): `Praxisherz.symbol(name, klasse)` und `Praxisherz.t2medMarke(titel)` liefern fertige Elemente. Eingebettete Seiten ohne `core.js` nutzen `/assets/symbole.svg#<name>`.
 - Datumsfelder (`input type="date"`) verstehen auf allen Seiten im Rahmen die Tasten **h** (heute), **g** (gestern), **m** (morgen), **+** und **−** (ein Tag vor bzw. zurück). Module müssen dafür nichts tun; `min`/`max` werden beachtet, `input` und `change` werden ausgelöst.
 - `KienzleModul::hilfe(string $text): string` liefert den „?“-Knopf; die Erklärung erscheint beim Klick direkt darunter (core.js). `Praxisherz.meldung(text, ok, bei)` zeigt eine Meldung an Ort und Stelle; `data-frage="…?"` an Knopf oder Formular stellt eine Rückfrage ohne Browser-Fenster.
+
+## Score-Datei des Moduls Fragebogen (`praxisherz-score`)
+
+Scores liefert Praxisherz nicht mit; Praxen legen sie an und tauschen sie als Datei (Vorlagen → Scores → Export/Import). Die Datei ist JSON (UTF-8, höchstens 2 MB)
+und enthält nie Patientendaten. Beim Import gilt „alles oder nichts“; übernommene Scores sind ausgeschaltet, bis sie geprüft und eingeschaltet wurden.
+
+```json
+{"format": "praxisherz-score", "version": 1, "hinweis": "Ohne Gewähr. …",
+ "scores": [{"titel": "Beispiel-Score", "kurz": "erfundenes Beispiel", "hinweis": "…", "quelle": "…", "verfasser": "…", "kategorien": ["Beispiel"],
+   "felder": [
+     {"id": "sturz", "typ": "janein", "frage": "Sturz im letzten Jahr", "punkte": 2, "punkte_nein": 0},
+     {"id": "gehen", "typ": "auswahl", "frage": "Gehen", "optionen": [{"text": "sicher", "punkte": 0}, {"text": "unsicher", "punkte": 1}]},
+     {"id": "gewicht", "typ": "zahl", "frage": "Gewicht", "angabe": "gewicht"},
+     {"id": "schritte", "typ": "zahl", "frage": "Schritte am Tag", "einheit": "Schritte", "min": 0, "max": 100000, "freiwillig": true}],
+   "ergebnisse": [{"id": "punkte", "titel": "Punkte", "formel": "summe + wenn(alter >= 75; 2; 0)", "einheit": "Punkte", "stellen": 0,
+     "stufen": [{"ab": 0, "text": "gering", "art": "ok"}, {"ab": 3, "text": "hoch", "art": "err"}]}],
+   "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} ({{stufe}})"}]}
+```
+
+- **Felder** (höchstens 60): `typ` = `janein` (Punkte bei Ja, Vorgabe 1, und bei Nein, Vorgabe 0), `auswahl` (eine Antwort), `mehrfach` (Punkte der
+  gewählten Antworten zusammen), `zahl` (mit `einheit`, `min`, `max`). `id` = Kennung für Formeln (Kleinbuchstaben, Ziffern, `_`). `freiwillig` = ohne Antwort zählt 0.
+  `angabe` verbindet das Feld mit einer gemeinsamen Angabe des Patienten (feste Liste `Scores::ANGABEN`, z. B. `groesse`, `gewicht`, `kreatinin`,
+  `blutdruck_sys`, `diabetes`, `hypertonie`); Einheit und Grenzen kommen dann von dort.
+- **Ergebnisse** (höchstens 8): `formel` in der Formelsprache des Moduls (`src/Formel.php`): Zahlen mit Komma oder Punkt, `+ - * / ^`, Klammern, Vergleiche
+  `< <= > >= = <>`, `und`, `oder`, `nicht`, Funktionen mit Semikolon `wenn(bedingung; dann; sonst)`, `min`, `max`, `runden(x; stellen)`, `aufrunden`, `abrunden`,
+  `abs`, `wurzel`, `ln`, `log10`, `exp`, `summe(…)`. Namen: Kennungen der Felder und früherer Ergebnisse, dazu fest `alter`, `weiblich`, `maennlich` (1 oder 0)
+  und `summe` (Punkte aller Felder außer Zahlenfeldern). Es wird kein Programmcode ausgeführt. `stufen`: gilt ab dem Wert `ab`; `art` = `ok`, `warn`, `err` oder leer.
+- **Ausgabe:** Text für Akteneintrag und Zwischenablage mit Platzhaltern `{{titel}}`, `{{datum}}`, `{{ergebnis}}`, `{{stufe}}` (erstes Ergebnis), `{{angaben}}`
+  (alle Antworten), `{{alter}}`, `{{geschlecht}}`, `{{patient}}`, `{{<kennung>}}` (Antwort bzw. Ergebnis), `{{<kennung>.stufe}}` und `{{kommentar}}` (freier Kommentar beim
+  Ausfüllen, höchstens 500 Zeichen; ohne diesen Platzhalter steht er als Zeile „Kommentar: …“ am Ende).

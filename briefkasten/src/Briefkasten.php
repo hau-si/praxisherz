@@ -11,6 +11,11 @@ final class Fehler extends \RuntimeException {}
  *    ggf. Prüfwert des SMS-Codes) und holt die Antworten ab (POST /v1/abgleich, HMAC-unterschrieben, ausgehend vom Praxisserver).
  *  - Der Browser des Patienten verschlüsselt seine Antworten (ECDH P-256, HKDF-SHA-256, AES-256-GCM). Hier liegt nur Geheimtext.
  *  - Nach der Quittung des Praxisservers wird alles gelöscht; Einladungen enden mit ihrem Ablauf, nicht abgeholte Antworten nach 30 Tagen.
+ *  - Tablet in der Praxis (/t/<id>): Der Praxisserver legt für ein gekoppeltes Tablet einen Auftrag ab („diesen Fragebogen zeigen“).
+ *    Der Auftrag ist mit einem Schlüssel verschlüsselt, den nur Praxisserver und Tablet kennen (aus dem Koppel-QR-Code, hinter „#“);
+ *    hier liegt vom Tablet nur ein Prüfwert seines Zugangs.
+ *  - Anonyme Bewertung der Praxis (/b): Fragen der Praxis, Antworten ebenfalls im Browser verschlüsselt, ohne Kennung und nur mit dem
+ *    Tag (nicht der Uhrzeit) gespeichert; ausgeliefert in zufälliger Reihenfolge.
  * Protokolliert wird nichts außer Fehlern ohne Inhalt.
  */
 final class Briefkasten {
@@ -23,6 +28,15 @@ final class Briefkasten {
     public const BOGEN_MAX = 600000;      // mit Sprachfassungen
     public const AUFBEWAHREN = 30 * 86400;  // nicht abgeholte Antworten
     public const EINLADUNGEN_MAX = 5000;
+    public const TABLETS_MAX = 20;
+    public const AUFTRAG_MAX = 4 * 3600;    // so lange darf ein Auftrag am Tablet höchstens stehen
+    /** Kennung der Bewertung in Ticket und Verschlüsselung (statt der Kennung einer Einladung). */
+    public const BEWERTUNG_ID = 'bewertung-------------';
+    public const BEWERTUNG_MINDEST = 3;
+    public const BEWERTUNG_DAUER = 2 * 3600;
+    public const BEWERTUNG_PAKET = 20000;
+    public const BEWERTUNGEN_MAX = 20000;
+    public const FRAGEN_MAX = 12;
     private const SPKI_P256 = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
 
     private \PDO $pdo;
@@ -38,6 +52,10 @@ final class Briefkasten {
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS antworten (id TEXT PRIMARY KEY, paket TEXT NOT NULL, zeit INTEGER NOT NULL)');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS zaehler (name TEXT NOT NULL, zeit INTEGER NOT NULL)');
         $this->pdo->exec('CREATE INDEX IF NOT EXISTS zaehler_name ON zaehler (name, zeit)');
+        $this->pdo->exec('CREATE TABLE IF NOT EXISTS tablets (id TEXT PRIMARY KEY, name TEXT NOT NULL, praxis TEXT NOT NULL DEFAULT \'\', pruef TEXT NOT NULL, gesehen INTEGER NOT NULL DEFAULT 0,
+            auftrag TEXT NOT NULL DEFAULT \'\', einladung TEXT NOT NULL DEFAULT \'\', bis INTEGER NOT NULL DEFAULT 0)');
+        $this->pdo->exec('CREATE TABLE IF NOT EXISTS umfrage (nr INTEGER PRIMARY KEY CHECK (nr = 1), inhalt TEXT NOT NULL, schluessel TEXT NOT NULL)');
+        $this->pdo->exec('CREATE TABLE IF NOT EXISTS bewertungen (id INTEGER PRIMARY KEY AUTOINCREMENT, paket TEXT NOT NULL, tag INTEGER NOT NULL)');
     }
 
     // ---- Bremse (Adressen nur als gekürzter Prüfwert mit geheimem Salz) ------------------------------------------------------
@@ -112,6 +130,8 @@ final class Briefkasten {
                 $this->pdo->prepare('INSERT OR REPLACE INTO einladungen (id, inhalt, schluessel, ablauf, sms, versuche, eingegangen, erstellt) VALUES (?, ?, ?, ?, ?, 0, 0, ?)')
                     ->execute([$e['id'], $json, self::schluesselPruefen($e['schluessel'] ?? null), $ablauf, $sms, $jetzt]);
             }
+            $this->tabletsAbgleichen($d, $jetzt);
+            $this->umfrageAbgleichen($d);
             $this->aufraeumen($jetzt);
             $this->pdo->commit();
         } catch (\Throwable $t) {
@@ -127,7 +147,166 @@ final class Briefkasten {
             $liste[] = ['id' => $a['id'], 'paket' => json_decode($a['paket'], true), 'zeit' => (int)$a['zeit']];
         }
         $offen = $this->pdo->query('SELECT id FROM einladungen WHERE eingegangen = 0 ORDER BY erstellt')->fetchAll(\PDO::FETCH_COLUMN);
-        return ['ok' => true, 'antworten' => $liste, 'offen' => array_map('strval', $offen), 'mehr' => $mehr];
+        $tablets = [];
+        foreach ($this->pdo->query('SELECT id, gesehen, einladung FROM tablets ORDER BY id') as $t) $tablets[] = ['id' => $t['id'], 'gesehen' => (int)$t['gesehen'], 'auftrag' => (string)$t['einladung']];
+        // Bewertungen in zufälliger Reihenfolge (die Reihenfolge des Eingangs soll nichts verraten), höchstens 200 je Runde.
+        $bewertungen = [];
+        foreach ($this->pdo->query('SELECT id, paket, tag FROM bewertungen ORDER BY RANDOM() LIMIT 200') as $b) $bewertungen[] = ['id' => (int)$b['id'], 'paket' => json_decode($b['paket'], true), 'tag' => (int)$b['tag']];
+        return ['ok' => true, 'antworten' => $liste, 'offen' => array_map('strval', $offen), 'mehr' => $mehr, 'tablets' => $tablets, 'bewertungen' => $bewertungen,
+            'bewertungen_mehr' => (int)$this->pdo->query('SELECT COUNT(*) FROM bewertungen')->fetchColumn() > count($bewertungen), 'umfrage' => $this->umfrage() !== null];
+    }
+
+    // ---- Tablets und Bewertung: Abgleich -------------------------------------------------------------------------------------
+
+    /** Liste der Tablets ersetzen (nur wenn der Praxisserver sie mitschickt), Aufträge ablegen und zurücknehmen. */
+    private function tabletsAbgleichen(array $d, int $jetzt): void {
+        if (is_array($d['tablets'] ?? null)) {
+            $bleibt = [];
+            foreach (array_slice($d['tablets'], 0, self::TABLETS_MAX) as $t) {
+                if (!is_array($t) || !is_string($t['id'] ?? null) || !preg_match(self::ID, $t['id']) || !is_string($t['pruef'] ?? null) || !preg_match('/^[0-9a-f]{64}$/D', $t['pruef'])) throw new Fehler('Tablet ungültig.');
+                $name = mb_substr(trim((string)preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string)($t['name'] ?? ''))), 0, 40);
+                $praxis = mb_substr((string)($t['praxis'] ?? ''), 0, 120);
+                $alt = $this->pdo->prepare('SELECT pruef FROM tablets WHERE id = ?');
+                $alt->execute([$t['id']]);
+                $war = $alt->fetchColumn();
+                if ($war === false) $this->pdo->prepare('INSERT INTO tablets (id, name, praxis, pruef) VALUES (?, ?, ?, ?)')->execute([$t['id'], $name, $praxis, $t['pruef']]);
+                // Neu gekoppelt (anderer Zugang): ein alter Auftrag wäre für das neue Gerät nicht lesbar.
+                elseif (!hash_equals((string)$war, $t['pruef'])) $this->pdo->prepare('UPDATE tablets SET name = ?, praxis = ?, pruef = ?, gesehen = 0, auftrag = \'\', einladung = \'\', bis = 0 WHERE id = ?')->execute([$name, $praxis, $t['pruef'], $t['id']]);
+                else $this->pdo->prepare('UPDATE tablets SET name = ?, praxis = ? WHERE id = ? AND (name <> ? OR praxis <> ?)')->execute([$name, $praxis, $t['id'], $name, $praxis]);
+                $bleibt[$t['id']] = true;
+            }
+            foreach ($this->pdo->query('SELECT id FROM tablets')->fetchAll(\PDO::FETCH_COLUMN) as $id) {
+                if (!isset($bleibt[$id])) $this->pdo->prepare('DELETE FROM tablets WHERE id = ?')->execute([$id]);
+            }
+        }
+        foreach (array_slice(is_array($d['tablet_weg'] ?? null) ? $d['tablet_weg'] : [], 0, 100) as $w) {
+            if (!is_array($w) || !is_string($w['tablet'] ?? null) || !is_string($w['einladung'] ?? null)) continue;
+            $this->pdo->prepare('UPDATE tablets SET auftrag = \'\', einladung = \'\', bis = 0 WHERE id = ? AND einladung = ?')->execute([$w['tablet'], $w['einladung']]);
+        }
+        foreach (array_slice(is_array($d['tablet_auftrag'] ?? null) ? $d['tablet_auftrag'] : [], 0, 100) as $a) {
+            if (!is_array($a) || !is_string($a['tablet'] ?? null) || !is_string($a['einladung'] ?? null) || !preg_match(self::ID, $a['einladung'])) throw new Fehler('Auftrag für das Tablet ungültig.');
+            $p = $a['paket'] ?? null;
+            $iv = is_array($p) ? base64_decode((string)($p['iv'] ?? ''), true) : false;
+            $ct = is_array($p) && is_string($p['ct'] ?? null) && strlen($p['ct']) <= 4000 ? base64_decode($p['ct'], true) : false;
+            $bis = (int)($a['bis'] ?? 0);
+            if ($iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17 || $bis <= $jetzt || $bis > $jetzt + self::AUFTRAG_MAX) throw new Fehler('Auftrag für das Tablet ungültig.');
+            $this->pdo->prepare('UPDATE tablets SET auftrag = ?, einladung = ?, bis = ? WHERE id = ?')
+                ->execute([(string)json_encode(['iv' => base64_encode($iv), 'ct' => base64_encode($ct)]), $a['einladung'], $bis, $a['tablet']]);
+        }
+    }
+
+    /** Fragen der Bewertung ersetzen oder (null) die Bewertung schließen; abgeholte Bewertungen löschen. */
+    private function umfrageAbgleichen(array $d): void {
+        foreach (array_slice(is_array($d['bewertung_quittung'] ?? null) ? $d['bewertung_quittung'] : [], 0, 1000) as $id) {
+            if (is_int($id)) $this->pdo->prepare('DELETE FROM bewertungen WHERE id = ?')->execute([$id]);
+        }
+        if (!array_key_exists('umfrage', $d)) return;
+        $u = $d['umfrage'];
+        if (!is_array($u)) { $this->pdo->exec('DELETE FROM umfrage'); return; }
+        $in = is_array($u['inhalt'] ?? null) ? $u['inhalt'] : [];
+        $fragen = [];
+        foreach (array_slice(is_array($in['fragen'] ?? null) ? $in['fragen'] : [], 0, self::FRAGEN_MAX) as $f) {
+            if (!is_array($f) || !is_string($f['id'] ?? null) || !preg_match('/^[a-z0-9]{2,12}$/D', $f['id']) || !in_array($f['typ'] ?? '', ['gesichter', 'text'], true)) throw new Fehler('Frage der Bewertung ungültig.');
+            $text = mb_substr(trim((string)($f['text'] ?? '')), 0, 200);
+            if ($text === '' || isset($fragen[$f['id']])) throw new Fehler('Frage der Bewertung ungültig.');
+            $fragen[$f['id']] = ['id' => $f['id'], 'typ' => $f['typ'], 'text' => $text];
+        }
+        if (!$fragen) throw new Fehler('Die Bewertung hat keine Fragen.');
+        $json = (string)json_encode(['praxis' => mb_substr((string)($in['praxis'] ?? ''), 0, 120), 'einleitung' => mb_substr((string)($in['einleitung'] ?? ''), 0, 400),
+            'dank' => mb_substr((string)($in['dank'] ?? ''), 0, 400), 'fragen' => array_values($fragen)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $schluessel = self::schluesselPruefen($u['schluessel'] ?? null);
+        $alt = $this->pdo->query('SELECT inhalt, schluessel FROM umfrage WHERE nr = 1')->fetch();
+        if ($alt && $alt['inhalt'] === $json && $alt['schluessel'] === $schluessel) return;
+        $this->pdo->prepare('INSERT OR REPLACE INTO umfrage (nr, inhalt, schluessel) VALUES (1, ?, ?)')->execute([$json, $schluessel]);
+    }
+
+    /** @return array{inhalt:array, schluessel:string}|null */
+    private function umfrage(): ?array {
+        $u = $this->pdo->query('SELECT inhalt, schluessel FROM umfrage WHERE nr = 1')->fetch();
+        return $u ? ['inhalt' => (array)json_decode($u['inhalt'], true), 'schluessel' => (string)$u['schluessel']] : null;
+    }
+
+    // ---- Tablet in der Praxis ---------------------------------------------------------------------------------------------------
+
+    /** Zugang eines Tablets prüfen (der Prüfwert ist SHA-256 über den Zugang; der Zugang selbst liegt hier nie). */
+    private function tablet(string $id, mixed $token): ?array {
+        if (!preg_match(self::ID, $id) || !is_string($token) || !preg_match('/^[A-Za-z0-9_-]{43}$/D', $token)) return null;
+        $s = $this->pdo->prepare('SELECT * FROM tablets WHERE id = ?');
+        $s->execute([$id]);
+        $t = $s->fetch();
+        return $t && hash_equals((string)$t['pruef'], hash('sha256', $token)) ? $t : null;
+    }
+
+    public function tabletBekannt(string $id): bool {
+        $s = $this->pdo->prepare('SELECT 1 FROM tablets WHERE id = ?');
+        $s->execute([$id]);
+        return $s->fetchColumn() !== false;
+    }
+
+    /**
+     * Das Tablet fragt, ob etwas für es da ist (alle paar Sekunden). „fertig“ nimmt den Auftrag weg (falsches Geburtsdatum zu oft).
+     * @return array{0:int, 1:array}
+     */
+    public function tabletAbholen(string $id, mixed $d, int $jetzt): array {
+        $t = $this->tablet($id, is_array($d) ? ($d['token'] ?? null) : null);
+        if ($t === null) return [$this->tabletBekannt($id) ? 403 : 404, ['fehler' => 'Dieses Tablet ist nicht (mehr) mit der Praxis verbunden. Bitte den QR-Code in Praxisherz erneut scannen.']];
+        if ($jetzt - (int)$t['gesehen'] >= 20) $this->pdo->prepare('UPDATE tablets SET gesehen = ? WHERE id = ?')->execute([$jetzt, $id]);
+        $auftrag = null;
+        if ($t['einladung'] !== '') {
+            $e = $this->einladung((string)$t['einladung'], $jetzt);
+            $erledigt = is_string($d['fertig'] ?? null) && hash_equals((string)$t['einladung'], $d['fertig']);
+            if ($erledigt || (int)$t['bis'] < $jetzt || $e === null || (int)$e['eingegangen'] > 0) {
+                $this->pdo->prepare('UPDATE tablets SET auftrag = \'\', einladung = \'\', bis = 0 WHERE id = ?')->execute([$id]);
+            } else {
+                $auftrag = ['einladung' => (string)$t['einladung'], 'paket' => json_decode((string)$t['auftrag'], true)];
+            }
+        }
+        return [200, ['ok' => true, 'name' => (string)$t['name'], 'praxis' => (string)$t['praxis'], 'bewertung' => $this->umfrage() !== null, 'auftrag' => $auftrag]];
+    }
+
+    // ---- Anonyme Bewertung ------------------------------------------------------------------------------------------------------
+
+    /** @return array{0:int, 1:array} */
+    public function bewertungOeffnen(int $jetzt): array {
+        $u = $this->umfrage();
+        if ($u === null) return [404, ['fehler' => 'Die Bewertung ist zurzeit nicht geöffnet.']];
+        // Ticket mit Zufallsteil: Jedes gilt nur einmal, und zwei Patienten in derselben Sekunde bekommen verschiedene.
+        $t = $jetzt . '.' . self::BEWERTUNG_ID . '.' . bin2hex(random_bytes(8));
+        return [200, $u['inhalt'] + ['schluessel' => $u['schluessel'], 'ticket' => $t . '.' . hash_hmac('sha256', $t, (string)$this->config['ticket']), 'bits' => self::BITS]];
+    }
+
+    /**
+     * Verschlüsselte Bewertung annehmen. Gespeichert wird nur der Tag, keine Uhrzeit und kein Anschluss; die Bremse zählt je
+     * Anschluss (gekürzter Prüfwert) oder je Tablet der Praxis. @return array{0:int, 1:array}
+     */
+    public function bewertungSenden(mixed $d, string $anschluss, int $jetzt): array {
+        if (!is_array($d)) return [400, ['fehler' => 'Ungültige Anfrage.']];
+        if (($d['webseite'] ?? '') !== '') return [200, ['ok' => true]];
+        $ticket = (string)($d['ticket'] ?? '');
+        if (!preg_match('/^(\d{9,11})\.([A-Za-z0-9_-]{22})\.([0-9a-f]{16})\.([0-9a-f]{64})$/D', $ticket, $m) || $m[2] !== self::BEWERTUNG_ID
+            || !hash_equals(hash_hmac('sha256', $m[1] . '.' . $m[2] . '.' . $m[3], (string)$this->config['ticket']), $m[4])) return [400, ['fehler' => 'Die Sitzung ist ungültig. Bitte die Seite neu öffnen.']];
+        $alter = $jetzt - (int)$m[1];
+        if ($alter < self::BEWERTUNG_MINDEST) return [400, ['fehler' => 'Bitte etwas langsamer – erneut auf „Absenden“ tippen.']];
+        if ($alter > self::BEWERTUNG_DAUER) return [400, ['fehler' => 'Die Sitzung ist abgelaufen. Bitte die Seite neu öffnen.']];
+        if (!self::powOk($ticket, (string)($d['zahl'] ?? ''), self::BITS)) return [400, ['fehler' => 'Die Sicherheitsprüfung ist fehlgeschlagen. Bitte erneut absenden.']];
+        $p = $d['paket'] ?? null;
+        $epk = is_array($p) ? base64_decode((string)($p['epk'] ?? ''), true) : false;
+        $iv = is_array($p) ? base64_decode((string)($p['iv'] ?? ''), true) : false;
+        $ct = is_array($p) && is_string($p['ct'] ?? null) && strlen($p['ct']) <= self::BEWERTUNG_PAKET ? base64_decode($p['ct'], true) : false;
+        if (($p['v'] ?? null) !== 1 || $epk === false || strlen($epk) !== 65 || $iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17) return [400, ['fehler' => 'Die Angaben sind unvollständig verschlüsselt.']];
+        if ($this->umfrage() === null) return [404, ['fehler' => 'Die Bewertung ist zurzeit nicht geöffnet.']];
+        // Ein Tablet der Praxis (viele Patienten, ein Anschluss) hat seine eigene, großzügigere Bremse.
+        $tab = is_array($d['tablet'] ?? null) ? $this->tablet((string)($d['tablet']['id'] ?? ''), $d['tablet']['token'] ?? null) : null;
+        [$bremse, $stunde, $tag] = $tab !== null ? ['bw:t:' . $tab['id'], 60, 400] : ['bw:' . $anschluss, 20, 60];
+        if (!$this->erlaubt($bremse, $stunde, 3600, $jetzt) || !$this->erlaubt($bremse, $tag, 86400, $jetzt)) return [429, ['fehler' => 'Von hier kamen gerade sehr viele Bewertungen. Bitte später erneut.']];
+        $einmal = 'tk:' . substr($m[4], 0, 32);
+        if (!$this->erlaubt($einmal, 1, self::BEWERTUNG_DAUER, $jetzt)) return [200, ['ok' => true]];             // doppelt gesendet: nur einmal zählen
+        if ((int)$this->pdo->query('SELECT COUNT(*) FROM bewertungen')->fetchColumn() >= self::BEWERTUNGEN_MAX) return [503, ['fehler' => 'Die Bewertung ist gerade nicht möglich. Bitte später erneut.']];
+        $this->merken($bremse, $jetzt);
+        $this->merken($einmal, $jetzt);
+        $this->pdo->prepare('INSERT INTO bewertungen (paket, tag) VALUES (?, ?)')
+            ->execute([(string)json_encode(['v' => 1, 'epk' => base64_encode($epk), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct)]), $jetzt - $jetzt % 86400]);
+        return [200, ['ok' => true]];
     }
 
     public function aufraeumen(int $jetzt): void {
@@ -209,6 +388,7 @@ final class Briefkasten {
         $this->pdo->prepare('INSERT OR REPLACE INTO antworten (id, paket, zeit) VALUES (?, ?, ?)')
             ->execute([$id, (string)json_encode(['v' => 1, 'epk' => base64_encode($epk), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct)]), $jetzt]);
         $this->pdo->prepare('UPDATE einladungen SET eingegangen = ?, inhalt = \'{}\', sms = \'\' WHERE id = ?')->execute([$jetzt, $id]);
+        $this->pdo->prepare('UPDATE tablets SET auftrag = \'\', einladung = \'\', bis = 0 WHERE einladung = ?')->execute([$id]);
         $this->pdo->commit();
         return [200, ['ok' => true]];
     }

@@ -158,6 +158,13 @@ $html = Ansicht::anrufeStand($stand, 'x', true);
 check(str_contains($html, '<strong>Mustermann, Max</strong>') && str_contains($html, 'data-akte="4711"') && str_contains($html, 'Beispiel, Erika') && str_contains($html, 'data-suche="01519876543"'), 'Namen, Akte, Suchen');
 Ansicht::$patienten = false;
 check(!str_contains(Ansicht::anrufeStand($stand, 'x', true), 'Mustermann'), 'ohne Recht keine Namen');
+// Feste Nummern überstehen ein erneutes Laden aus T2med und „Patienten löschen“.
+$apo = Verzeichnis::speichern(0, ['name' => 'Apotheke am Markt', 'gruppe' => 'Apotheke', 'tel' => ['030 1234590']], 'fest');
+Verzeichnis::$ausgesetzt = false;
+$s4 = Verzeichnis::starten(['context_id' => 'k5', 'oauth_token' => 'tok', 'fhir_base_url' => $basis], $t, $k, 'kienzle.example.org');
+preg_match('/#launch=([0-9a-f]{64})/', $s4['url'], $mm);
+Verzeichnis::schritt($mm[1], $t, $k);
+check(Verzeichnis::stand()['fest'] === 1 && Verzeichnis::stand()['patienten'] === 4 && Verzeichnis::name(Verzeichnis::nachNummer('030 1234590')) === 'Apotheke am Markt', 'feste Nummer bleibt beim Laden aus T2med: ' . json_encode(Verzeichnis::stand()));
 Verzeichnis::loeschen();
-check(!is_file(Verzeichnis::datei()) && Verzeichnis::stand()['anzahl'] === 0, 'Verzeichnis gelöscht');
+check(Verzeichnis::stand()['patienten'] === 0 && Verzeichnis::stand()['fest'] === 1, 'Patienten gelöscht, feste Nummer bleibt');
 echo "t2med.php: alles in Ordnung\n";

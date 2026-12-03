@@ -115,6 +115,56 @@ final class Pdf {
 
     public function __construct() { $this->neueSeite(); }
 
+    /** Zeilen mittig setzen (für den Aushang). */
+    public function mitte(string $text, float $gr, bool $fett = false, string $farbe = '0 0 0'): void {
+        foreach (self::umbrechen($text, $gr, $fett, self::BREIT - 2 * self::RAND) as $z) {
+            $this->y -= $gr * 1.3;
+            $this->inhalt .= sprintf("BT /%s %.1F Tf %s rg %.2F %.2F Td (%s) Tj ET\n", $fett ? 'F2' : 'F1', $gr, $farbe, (self::BREIT - self::breite($z, $gr, $fett)) / 2, $this->y, self::esc($z));
+        }
+    }
+
+    /** QR-Code mittig als Vektorgrafik (scharf in jeder Größe), mit weißem Rand. */
+    public function qr(string $daten, float $kante): void {
+        $m = Qr::matrix($daten);
+        $n = count($m);
+        $e = $kante / ($n + 8);
+        $x0 = (self::BREIT - $kante) / 2 + 4 * $e;
+        $this->y -= $kante;
+        $oben = $this->y + $kante - 4 * $e;
+        $this->inhalt .= "0 0 0 rg\n";
+        foreach ($m as $y => $zeile) {
+            for ($x = 0; $x < $n; $x++) {
+                if (!$zeile[$x]) continue;
+                $lauf = 1;
+                while ($x + $lauf < $n && $zeile[$x + $lauf]) $lauf++;
+                $this->inhalt .= sprintf("%.3F %.3F %.3F %.3F re\n", $x0 + $x * $e, $oben - ($y + 1) * $e, $lauf * $e, $e);
+                $x += $lauf - 1;
+            }
+        }
+        $this->inhalt .= "f\n";
+    }
+
+    /** Aushang fürs Wartezimmer (A4): QR-Code zur anonymen Bewertung. */
+    public static function aushang(string $praxis, string $link, string $einleitung): string {
+        $p = new self();
+        $gruen = '0.071 0.412 0.365';
+        $p->abstand(30);
+        $p->mitte($praxis !== '' ? $praxis : 'Ihre Praxis', 17, false, '0.31 0.39 0.37');
+        $p->abstand(26);
+        $p->mitte('Wie zufrieden sind Sie mit uns?', 27, true, $gruen);
+        $p->abstand(14);
+        $p->mitte($einleitung !== '' ? $einleitung : 'Sagen Sie es uns – anonym und in einer Minute.', 15);
+        $p->abstand(26);
+        $p->qr($link, 290);
+        $p->abstand(14);
+        $p->mitte('Einfach mit der Handykamera scannen', 18, true);
+        $p->abstand(22);
+        $p->mitte('Ihre Bewertung ist anonym: ohne Namen, ohne Anmeldung. Sie wird auf Ihrem Handy verschlüsselt; nur die Praxis kann sie lesen.', 11.5, false, '0.31 0.39 0.37');
+        $p->abstand(10);
+        $p->mitte($link, 8, false, '0.45 0.5 0.5');
+        return $p->ausgeben('Vielen Dank für Ihre Rückmeldung');
+    }
+
     /** PDF als Text; $fuss steht unten auf jeder Seite (mit Seitenzahl). */
     public function ausgeben(string $fuss): string {
         $this->seiten[] = $this->inhalt;
