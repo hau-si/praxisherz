@@ -65,7 +65,7 @@ check(Verzeichnis::csvLesen($win)['zeilen'][4720]['vorname'] === 'Jürgen', 'Win
 // ---- Erstes Einlesen: alte Einträge werden abgeglichen, neue ergänzt, fehlende bleiben --------------------------------
 wirft(fn() => Verzeichnis::abgleich(), 'ohne Datei', 'keine Liste');
 $erste = $csv([$zeile('4711', 'Max', 'Mustermann', '01.01.1970', '030 1234580', '0170 1234567'), $zeile('4712', 'Erika', 'Musterfrau', '03.09.1978', '', '2345678901'), $zeile('4714', 'Anna', 'Berg', '21.01.1990')]);
-check(Verzeichnis::importAblegen($erste) === 3 && Verzeichnis::importOffen() && (fileperms("$dir/t2med/import.csv") & 0777) === 0600, 'Liste abgelegt (0600)');
+check(Verzeichnis::importAblegen($erste) === 3 && Verzeichnis::importOffen() && (fileperms("$dir/t2med/import.json") & 0777) === 0600 && !is_file("$dir/t2med/import.csv"), 'Liste gelesen, Datei gelöscht, Stand 0600');
 $v = Verzeichnis::abgleich();
 check([$v['neu'], $v['gleich'], $v['geaendert'], $v['abweichend'], $v['fehlen'], $v['ohne_telefon'], $v['unklar']] === [2, 0, 1, 0, 1, 1, 1], 'Vorschau: ' . json_encode($v));
 check($v['fehlende'][0]['nachname'] === 'Probe' && Verzeichnis::stand()['patienten'] === 2, 'Vorschau ändert nichts');
@@ -115,7 +115,74 @@ check($v['abweichend'] === 1 && array_column($e['nummern'], 'original') === ['03
 check(Verzeichnis::suchen('berg') === [] && Verzeichnis::suchen('probe') === [] && Verzeichnis::eintrag($neu) !== null && Verzeichnis::stand()['fest'] === 2, 'Fehlende entfernt; Handeinträge und feste Nummern bleiben');
 // Frist
 Verzeichnis::importAblegen($vierte);
-check(!Verzeichnis::importOffen(time() + Verzeichnis::IMPORT_FRIST + 5) && !is_file("$dir/t2med/import.csv"), 'liegengebliebene Liste wird gelöscht');
+check(!Verzeichnis::importOffen(time() + Verzeichnis::IMPORT_FRIST + 5) && !is_file("$dir/t2med/import.json"), 'liegengebliebene Liste wird gelöscht');
+// ---- Hochladen in Teilen ----------------------------------------------------------------------------------------------
+wirft(fn() => Verzeichnis::importTeil('', 0, 0), 'leere Datei', 'leer');
+wirft(fn() => Verzeichnis::importTeil('x', 0, Verzeichnis::IMPORT_MAX + 1), 'zu groß', 'zu groß');
+wirft(fn() => Verzeichnis::importTeil("PK\x03\x04xx", 0, 6), 'Excel-Datei wird beim ersten Teil erkannt', 'CSV');
+wirft(fn() => Verzeichnis::importTeil("Name;Telefon\nA;1\n", 0, 500), 'fremde Datei wird beim ersten Teil erkannt', 'Patientennummer');
+wirft(fn() => Verzeichnis::importLesen(), 'Lesen ohne Liste', 'keine Liste');
+$halb = intdiv(strlen($vierte), 2);
+$r = Verzeichnis::importTeil(substr($vierte, 0, $halb), 0, strlen($vierte));
+check($r === ['phase' => 'hochladen', 'da' => $halb] && !Verzeichnis::importOffen(), 'erster Teil angenommen, noch nichts zu entscheiden');
+wirft(fn() => Verzeichnis::importLesen(), 'Lesen vor dem letzten Teil', 'keine Liste');
+wirft(fn() => Verzeichnis::importTeil(substr($vierte, $halb), $halb + 1, strlen($vierte)), 'Teil an falscher Stelle', 'durcheinander');
+$r = Verzeichnis::importTeil(substr($vierte, $halb), $halb, strlen($vierte));
+check($r['phase'] === 'lesen' && (fileperms("$dir/t2med/import.csv") & 0777) === 0600, 'letzter Teil: Datei vollständig (0600)');
+check(Verzeichnis::importLesen()['phase'] === 'vergleich' && !is_file("$dir/t2med/import.csv") && !Verzeichnis::importOffen(), 'gelesen: Datei gelöscht, Vergleich steht noch aus');
+check(Verzeichnis::importLesen()['phase'] === 'bereit' && Verzeichnis::importOffen() && Verzeichnis::abgleich()['zeilen'] === 2, 'Vergleich gerechnet');
+// Der vorgerechnete Vergleich gilt nur, bis sich am Telefonbuch etwas ändert.
+check(Verzeichnis::abgleich()['abweichend'] === 0, 'Vergleich: nichts abweichend');
+Verzeichnis::speichern($max, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.01.1970', 'tel' => ['030 1234580', '0171 1234500']], 'patient');
+Verzeichnis::importAbbrechen();
+$fuenfte = $csv([$zeile('4711', 'Max', 'Mustermann', '01.01.1970', '030 1234581')]);
+Verzeichnis::importAblegen($fuenfte);
+check(Verzeichnis::abgleich()['abweichend'] === 1, 'abweichend');
+Verzeichnis::speichern($max, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.01.1970', 'tel' => ['030 1234581']], 'patient');
+check(Verzeichnis::abgleich()['abweichend'] === 0 && Verzeichnis::abgleich()['gleich'] === 1, 'nach einer Änderung von Hand wird neu verglichen');
+Verzeichnis::importAbbrechen();
+check(!Verzeichnis::importOffen() && !is_file("$dir/t2med/import.json"), 'abgebrochen');
+
+// ---- Große Liste: 80 000 erfundene Patienten im Spaltenformat der T2med-Patientensuche --------------------------------
+$gross = static function (int $n, int $geaendert = 0): string {
+    $vor = ['Max', 'Erika', 'Jürgen', 'Anna', 'Paul', 'Carla', 'Björn', 'Zoë'];
+    $nach = ['Mustermann', 'Musterfrau', 'Beispiel', 'Probe', 'Groß', 'Müller-Beispiel', 'Test'];
+    $o = "\xEF\xBB\xBF" . 'Patientennummer;Anrede;Titel;Namensvorsatz;Namenszusatz;Vorname;Nachname;Geburtsdatum;Geburtsort;Geschlecht;Staatsangehörigkeit;Geburtsname;Verstorben;Sterbedatum;Straße;Hausnummer;Zusatz;PLZ;Ort;Ländercode;Hinweis;'
+        . 'Postfach;Postfach-PLZ;Postfach-Ort;Postfach-Ländercode;"E-Mail";"Bevorzugter Benachrichtigungsweg";"Benachrichtigung erlaubt";"Telefon (Privat)";"Telefon (Mobil)";"Telefon (Arbeit)";"Telefon (Sonstiges)";Hausarzt;Chroniker' . "\r\n";
+    for ($i = 1; $i <= $n; $i++) {
+        $o .= sprintf("%d;Herr;;%s;;%s;\"%s\";\"%02d.%02d.%04d\";\"Musterstadt\";M;D;;%s;;\"Beispielweg\";\"%d\";;\"12345\";\"Musterstadt\";D;\"Hinweis; mit \"\"Zeichen\"\" und\nZeilenumbruch\";;;;;\"patient%d@example.org\";;Ja;\"%s\";\"%s\";;;\"Dr. med. Erika Beispiel\";Nein\r\n",
+            $i, $i % 50 === 0 ? 'von' : '', $vor[$i % 8], $nach[$i % 7], $i % 28 + 1, $i % 12 + 1, 1930 + $i % 90, $i % 400 === 0 ? 'Ja' : 'Nein', $i % 200, $i,
+            $i % 3 === 0 ? sprintf('030 %07d', 1000000 + $i) : '', $i % 7 === 0 ? '' : sprintf('0170 %07d', $i + ($i <= $geaendert ? 5000000 : 0)));
+    }
+    return $o;
+};
+$hoch = static function (string $bytes): array {
+    $schritte = 0;
+    for ($von = 0, $g = strlen($bytes); $von < $g; $von += Verzeichnis::TEIL_MAX) Verzeichnis::importTeil(substr($bytes, $von, Verzeichnis::TEIL_MAX), $von, $g);
+    do { $r = Verzeichnis::importLesen(0.3); $schritte++; check($schritte < 2000, 'Lesen kommt nicht voran'); } while ($r['phase'] !== 'bereit');
+    return $r + ['schritte' => $schritte];
+};
+Verzeichnis::loeschen();
+$liste = $gross(80000);
+check(strlen($liste) > 8_000_000, 'Liste größer als eine einzelne Anfrage an ein Modul (8 MB)');
+$start = microtime(true);
+$r = $hoch($liste);
+unset($liste);
+check($r['patienten'] === 79800 && $r['schritte'] >= 3, 'große Liste in mehreren Schritten gelesen: ' . json_encode($r));
+$v = Verzeichnis::abgleich();
+check([$v['zeilen'], $v['neu'], $v['gleich'], $v['verstorben'], $v['fehlen']] === [79800, 79800, 0, 200, 0], 'große Liste: Vorschau ' . json_encode(array_diff_key($v, ['beispiele' => 1, 'fehlende' => 1])));
+Verzeichnis::abgleich(true);
+check(Verzeichnis::stand()['patienten'] === 79800 && Verzeichnis::stand()['fest'] === 2, 'große Liste eingelesen, feste Nummern bleiben');
+check(Verzeichnis::nachNummer('0170 0000010')['nummer'] === '10' && Verzeichnis::nachNummer('030 1079998')['nummer'] === '79998' && Verzeichnis::eintrag((int)Verzeichnis::nachNummer('0170 0000050')['rid'])['nachname'] === 'von Musterfrau', 'Anrufer aus der großen Liste');
+// Zweite Fassung: 3000 Patienten mit neuer Mobilnummer, die letzten 500 fehlen.
+$r = $hoch($gross(79500, 3000));
+$v = Verzeichnis::abgleich(true, 't2med', true);
+check($v['neu'] === 0 && $v['geaendert'] === 2566 && $v['gleich'] === 79500 - 198 - 2566 && $v['fehlen'] === 498, 'große Liste erneut: ' . json_encode(array_diff_key($v, ['beispiele' => 1, 'fehlende' => 1])));
+check(Verzeichnis::stand()['patienten'] === 79302 && Verzeichnis::nachNummer('0170 5000010')['nummer'] === '10' && Verzeichnis::nachNummer('0170 0000010') === null && Verzeichnis::nachNummer('0170 0079999') === null, 'Änderungen übernommen, Fehlende entfernt');
+$dauer = microtime(true) - $start;
+check($dauer < 100, sprintf('große Liste dauert zu lange: %.1f s', $dauer));
+check(memory_get_peak_usage(true) < 200 * 1048576, 'Speicher: ' . intdiv(memory_get_peak_usage(true), 1048576) . ' MB');
+
 // Löschen
 Verzeichnis::entfernen($lab);
 check(Verzeichnis::eintrag($lab) === null && Verzeichnis::nachNummer('030 1234593') === null, 'Eintrag gelöscht');

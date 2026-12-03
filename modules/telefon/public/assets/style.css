@@ -224,6 +224,12 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-buch-nr { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 34px; gap: 8px; align-items: center; }
 .tf-buch-tab td, .tf-buch-tab th { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .tf-buch-wahl { display: grid; gap: 4px; }
+.tf-buch-ablage:not([hidden]) { display: grid; gap: 6px; justify-items: center; text-align: center; margin: 12px 0; padding: 28px 16px; border: 2px dashed #cad8d2; border-radius: 12px; background: #fbfcfb; }
+.tf-buch-ablage p { margin: 0; }
+.tf-buch-ablage.zieht { border-color: #1f6f5c; background: #f3faf7; }
+.tf-buch-lauf:not([hidden]) { display: block; margin: 12px 0; padding: 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.tf-buch-lauf progress.progress { height: 12px; margin: 0 0 10px; border-radius: 6px; }
+.tf-buch-lauf p { margin: 0; font-weight: 600; }
 .tf-buch .tf-knoepfe { justify-content: flex-start; margin-top: 10px; }
 @media (max-width: 760px) { .tf-buch-zwei { grid-template-columns: 1fr; } }
 .tf-spalte a.vg-chip { text-decoration: none; }

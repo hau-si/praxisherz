@@ -238,24 +238,67 @@ document.addEventListener('click', (e) => {
   if (ziel && !ziel.classList.contains('an') && ziel.pathname === location.pathname) location.replace(ziel.href);
 })();
 
-// Telefonbuch: Liste aus T2med (CSV) roh hochladen; der Server prüft sie und zeigt danach den Vergleich.
+// Telefonbuch: Liste aus T2med (CSV) einlesen. Die Datei geht roh in Teilen an den Server (auch sehr große Listen), danach liest
+// der Server sie in kurzen Schritten; der Balken zeigt beides. Datei wählen oder auf die Fläche ziehen – es beginnt sofort.
 (() => {
-  const los = document.getElementById('tb-los');
-  if (!los) return;
+  const ablage = document.getElementById('tb-ablage');
+  if (!ablage) return;
+  const wahl = document.getElementById('tb-datei');
+  const lauf = document.getElementById('tb-lauf');
+  const balken = document.getElementById('tb-balken');
   const status = document.getElementById('tb-status');
-  los.addEventListener('click', () => {
-    const datei = document.getElementById('tb-datei').files[0];
-    if (!datei) { status.textContent = 'Bitte zuerst die Datei aus T2med auswählen.'; return; }
-    if (datei.size > Number(los.dataset.max)) { status.textContent = 'Die Datei ist zu groß (höchstens 7,5 MB). Bitte die Suche in T2med in zwei Teilen ausgeben.'; return; }
-    los.disabled = true;
-    status.textContent = 'Wird geprüft …';
-    fetch(los.dataset.ziel, {method: 'POST', credentials: 'same-origin', body: datei, headers: {'Content-Type': 'application/octet-stream', 'X-Kienzle-CSRF': los.dataset.csrf}})
-      .then(r => r.text().then(t => { let j = null; try { j = JSON.parse(t); } catch (e) { j = null; } return {ok: r.ok, status: r.status, j}; }))
-      .then(r => {
-        if (r.ok && r.j && r.j.ok) { location.href = los.dataset.weiter; return; }
-        status.textContent = (r.j && r.j.fehler) || ('Das Hochladen hat nicht geklappt (HTTP ' + r.status + ').');
-        los.disabled = false;
-      })
-      .catch(() => { status.textContent = 'Keine Verbindung zum Server. Bitte noch einmal versuchen.'; los.disabled = false; });
+  const fehler = document.getElementById('tb-fehler');
+  const zahl = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  let aktiv = false;
+  const zeigen = (anteil, text) => { balken.value = Math.round(anteil * 100); status.textContent = text; };
+  const senden = (url, koerper) => fetch(url, {method: 'POST', credentials: 'same-origin', body: koerper,
+    headers: {'Content-Type': 'application/octet-stream', 'X-Kienzle-CSRF': ablage.dataset.csrf, 'X-Praxisherz-Hintergrund': '1'}})
+    .then(r => r.text().then(t => {
+      let j = null;
+      try { j = JSON.parse(t); } catch (e) { j = null; }
+      if (r.ok && j && j.ok) return j;
+      throw new Error((j && j.fehler) || ('Das Einlesen hat nicht geklappt (HTTP ' + r.status + '). Bitte noch einmal versuchen.'));
+    }), () => { throw new Error('Keine Verbindung zum Server. Bitte noch einmal versuchen.'); });
+  const abbruch = text => {
+    aktiv = false;
+    lauf.hidden = true;
+    ablage.hidden = false;
+    wahl.value = '';
+    fehler.textContent = text;
+    fehler.hidden = false;
+  };
+  // Hochladen = erste Hälfte des Balkens, Lesen = bis 95 %, Vergleich = Rest.
+  const lesen = () => senden(ablage.dataset.ziel + '/lesen', '').then(j => {
+    if (j.phase === 'bereit') { zeigen(1, 'Fertig – der Vergleich wird angezeigt …'); location.href = ablage.dataset.weiter; return null; }
+    if (j.phase === 'vergleich') zeigen(0.95, zahl(j.patienten) + ' Patienten gelesen. Vergleich mit dem Telefonbuch …');
+    else zeigen(0.5 + 0.45 * j.anteil, 'Liste wird gelesen … ' + zahl(j.patienten) + ' Patienten');
+    return lesen();
   });
+  const hochladen = (datei, von) => {
+    const teil = Number(ablage.dataset.teil);
+    return senden(ablage.dataset.ziel + '?von=' + von + '&gesamt=' + datei.size, datei.slice(von, von + teil)).then(j => {
+      zeigen(0.5 * j.da / datei.size, 'Wird hochgeladen … ' + Math.round(100 * j.da / datei.size) + ' %');
+      return j.phase === 'lesen' ? lesen() : hochladen(datei, j.da);
+    });
+  };
+  const start = datei => {
+    if (aktiv || !datei) return;
+    fehler.hidden = true;
+    if (/\.xlsx?$/i.test(datei.name)) { abbruch('Das ist eine Excel-Datei. Bitte in T2med als CSV ausgeben oder in Excel als „CSV UTF-8“ speichern.'); return; }
+    if (datei.size < 1) { abbruch('Die Datei ist leer.'); return; }
+    if (datei.size > Number(ablage.dataset.max)) { abbruch('Die Datei ist zu groß (höchstens ' + Math.floor(Number(ablage.dataset.max) / 1e6) + ' MB). Bitte die Suche in T2med in zwei Teilen ausgeben.'); return; }
+    aktiv = true;
+    ablage.hidden = true;
+    lauf.hidden = false;
+    zeigen(0, 'Wird hochgeladen … 0 %');
+    hochladen(datei, 0).catch(e => abbruch(e.message));
+  };
+  document.getElementById('tb-wahl').addEventListener('click', () => wahl.click());
+  wahl.addEventListener('change', () => start(wahl.files[0]));
+  // Ziehen und Ablegen: Die ganze Seite nimmt die Datei nicht als Download an, die Fläche zeigt, wo sie hingehört.
+  ['dragenter', 'dragover'].forEach(n => ablage.addEventListener(n, e => { e.preventDefault(); ablage.classList.add('zieht'); }));
+  ['dragleave', 'drop'].forEach(n => ablage.addEventListener(n, e => { e.preventDefault(); ablage.classList.remove('zieht'); }));
+  ablage.addEventListener('drop', e => start(e.dataTransfer && e.dataTransfer.files[0]));
+  ['dragover', 'drop'].forEach(n => window.addEventListener(n, e => { if (!aktiv) e.preventDefault(); }));
+  window.addEventListener('beforeunload', e => { if (aktiv && balken.value < 100) { e.preventDefault(); e.returnValue = ''; } });
 })();
