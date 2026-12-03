@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.133
+
+- **Dokumentation:** `docs/PLAN-EIGENER-CODE.md` – was die MIT-Lizenz für den von Thomas Kienzle übernommenen Code erlaubt (Verkauf ohne Vertrag,
+  Pflicht: MIT-Hinweis mitliefern), Bestand der übernommenen Teile und Plan: Hinweis auch in den Modularchiven von Fax, Telefon und Terminzettel,
+  Regel für künftige Beiträge, optional interne Namen und Neubau. Keine Änderung am Programm. Keine Rechtsberatung.
+
 ## 0.22.0-beta.132
 
 - **Suche in der Seitenleiste findet Einstellungen besser:** Sie finden jetzt auch einzelne Einstellungen mit eigenen Worten, zum Beispiel „Sichtschutz“ (Einrichtung → Sicherheit → Karten),
