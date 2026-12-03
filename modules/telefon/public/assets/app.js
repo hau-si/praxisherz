@@ -113,13 +113,13 @@ document.addEventListener('click', (e) => {
     };
     const zeigen = (d) => {
       liste.innerHTML = ''; aktiv = -1;
-      if (!d.verzeichnis) { liste.innerHTML = '<p class="muted">Kein Telefonverzeichnis geladen (Einstellungen → T2med-Telefonverzeichnis).</p>'; liste.hidden = false; return; }
+      if (!d.verzeichnis) { liste.innerHTML = '<p class="muted">Das Telefonbuch ist noch leer (Seite „Telefonbuch“).</p>'; liste.hidden = false; return; }
       if (!d.treffer.length) { liste.innerHTML = '<p class="muted">Nichts gefunden.</p>'; liste.hidden = false; return; }
       d.treffer.forEach((p) => {
         const z = document.createElement('div'); z.className = 'tf-treffer-zeile'; z.setAttribute('role', 'option');
         const n = document.createElement('div');
         const b = document.createElement('strong'); b.textContent = p.name; n.appendChild(b);
-        const m = document.createElement('span'); m.className = 'muted'; m.textContent = (p.geburt ? ' · ' + p.geburt : '') + (p.nummer ? ' · Nr. ' + p.nummer : ''); n.appendChild(m);
+        const m = document.createElement('span'); m.className = 'muted'; m.textContent = (p.geburt ? ' · ' + p.geburt : '') + (p.nummer ? ' · Nr. ' + p.nummer : '') + (p.gruppe ? ' · ' + p.gruppe : ''); n.appendChild(m);
         const t = document.createElement('div'); t.className = 'tf-treffer-tel';
         p.telefone.forEach((tel) => {
           const k = document.createElement(box.dataset.waehlen ? 'button' : 'span');
@@ -236,4 +236,26 @@ document.addEventListener('click', (e) => {
   if (!anker || !/^[a-z0-9-]+$/.test(anker)) return;
   const ziel = document.querySelector('.tf-einst .einst-nav a[data-b="' + anker + '"]');
   if (ziel && !ziel.classList.contains('an') && ziel.pathname === location.pathname) location.replace(ziel.href);
+})();
+
+// Telefonbuch: Liste aus T2med (CSV) roh hochladen; der Server prüft sie und zeigt danach den Vergleich.
+(() => {
+  const los = document.getElementById('tb-los');
+  if (!los) return;
+  const status = document.getElementById('tb-status');
+  los.addEventListener('click', () => {
+    const datei = document.getElementById('tb-datei').files[0];
+    if (!datei) { status.textContent = 'Bitte zuerst die Datei aus T2med auswählen.'; return; }
+    if (datei.size > Number(los.dataset.max)) { status.textContent = 'Die Datei ist zu groß (höchstens 7,5 MB). Bitte die Suche in T2med in zwei Teilen ausgeben.'; return; }
+    los.disabled = true;
+    status.textContent = 'Wird geprüft …';
+    fetch(los.dataset.ziel, {method: 'POST', credentials: 'same-origin', body: datei, headers: {'Content-Type': 'application/octet-stream', 'X-Kienzle-CSRF': los.dataset.csrf}})
+      .then(r => r.text().then(t => { let j = null; try { j = JSON.parse(t); } catch (e) { j = null; } return {ok: r.ok, status: r.status, j}; }))
+      .then(r => {
+        if (r.ok && r.j && r.j.ok) { location.href = los.dataset.weiter; return; }
+        status.textContent = (r.j && r.j.fehler) || ('Das Hochladen hat nicht geklappt (HTTP ' + r.status + ').');
+        los.disabled = false;
+      })
+      .catch(() => { status.textContent = 'Keine Verbindung zum Server. Bitte noch einmal versuchen.'; los.disabled = false; });
+  });
 })();

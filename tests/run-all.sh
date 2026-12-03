@@ -96,6 +96,7 @@ if command -v ruff >/dev/null; then ruff check --no-cache --select E,F,W,B --lin
 php modules/telefon/tests/telefon.php
 php modules/telefon/tests/seiten.php
 php modules/telefon/tests/t2med.php
+php modules/telefon/tests/telefonbuch.php
 php modules/telefon/tests/antworten.php
 # Enthält einen durchgehenden Faxtest mit echtem Asterisk; ohne Asterisk wird er übersprungen.
 (cd modules/telefon/tests && python3 -B -m unittest discover -s . -p 'test_*.py')
