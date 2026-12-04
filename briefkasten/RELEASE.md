@@ -1,5 +1,9 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.7
+
+- Nur der Test: Die Prüfung der Schriftstufen im Skript entfällt, wenn Node fehlt (Prüfung auf GitHub unter Ubuntu 26.04). Keine Änderung am Briefkasten selbst.
+
 ## 0.1.0-beta.6
 
 - **Größere Darstellung auf Tablets:** Fragebogen und Bewertung nutzen auf Tablets und großen Bildschirmen die Breite (bisher ein schmaler Kasten in der Mitte) und

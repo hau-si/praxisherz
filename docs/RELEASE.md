@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.149
+
+- Nur Versionsstand zum Briefkasten 0.1.0-beta.7 (Test läuft auch ohne Node). Keine Änderung an der Basis.
+
 ## 0.22.0-beta.148
 
 - „Neu in Praxisherz“: Eintrag zur größeren Darstellung des Fragebogens auf Tablets und zur wählbaren Schriftgröße (Briefkasten 0.1.0-beta.6).
