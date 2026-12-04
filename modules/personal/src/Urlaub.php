@@ -10,7 +10,7 @@ use InvalidArgumentException;
  * vergangene Tage bekannt bleiben). Bei „krank“ wird nie ein Grund gespeichert.
  */
 final class Urlaub {
-    public const ARTEN = ['urlaub' => 'Urlaub', 'ausgleich' => 'Überstunden-Ausgleich', 'fortbildung' => 'Fortbildung', 'schule' => 'Berufsschule', 'krank' => 'Krank'];
+    public const ARTEN = ['urlaub' => 'Urlaub', 'ausgleich' => 'Freizeitausgleich (FZA)', 'fortbildung' => 'Fortbildung', 'schule' => 'Berufsschule', 'krank' => 'Krank'];
     /** Arten, die Mitarbeiter selbst beantragen; alles andere trägt die Praxisleitung ein. */
     public const SELBST = ['urlaub', 'ausgleich', 'fortbildung'];
     /** Arten, die Urlaubstage kosten bzw. nur an Arbeitstagen zählen. */

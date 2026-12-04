@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.152
+
+- „Neu in Praxisherz“: Eintrag zum Urlaubsantrag mit Freizeitausgleich und Kalender (Personal 0.1.0-beta.10); Suchwörter „FZA“, „Freizeitausgleich“, „abfeiern“
+  führen zur Urlaubsseite. Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.151
 
 - „Neu in Praxisherz“: Eintrag zum Schiebeschalter in den Vorlagen des Fragebogens (Fragebogen 0.1.0-beta.22), Suchwörter „einschalten“, „ausschalten“, „aktivieren“

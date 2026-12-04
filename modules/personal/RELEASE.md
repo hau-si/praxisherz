@@ -1,5 +1,14 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.10
+
+- **Freizeitausgleich (FZA) beantragen:** Die Art „Überstunden-Ausgleich“ heißt jetzt „Freizeitausgleich (FZA)“ und steht im Antrag immer zur Wahl – auch wenn
+  das Stundenkonto der Praxis nicht eingeschaltet ist. Der Knopf im Monatsplan heißt „Urlaub oder FZA beantragen“.
+- **Letzter Tag folgt dem ersten:** Sobald der erste Tag eingetragen ist, steht im Feld „Letzter Tag“ dasselbe Datum; es lässt sich danach frei ändern.
+- **Kalender im Antrag:** Unter den Feldern stehen zwei Monate. Der erste Klick setzt den ersten Tag, der zweite den letzten; der Zeitraum dazwischen ist farbig
+  markiert, darüber steht die Dauer in Kalendertagen. Wochenenden, Feiertage und Schließtage der Praxis sind hinterlegt. Ohne Skript bleiben die Datumsfelder.
+- **Nicht geprüft:** auf der VM; nur in der lokalen Vorschau (Chromium, auch 390 px). Für den Kalender wurden vorab keine Entwürfe gezeigt.
+
 ## 0.1.0-beta.9
 
 - **Dokumente der Personalakte umbenennen und einordnen:** Der Stift neben einem Dokument öffnet Titel und Art (Arbeitsvertrag, Zeugnisse, Zertifikate, Pflichtnachweise,

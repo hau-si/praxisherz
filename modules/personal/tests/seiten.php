@@ -373,13 +373,19 @@ file_put_contents("$dir/verbindungen/personal.json", json_encode(['nachrichten' 
     'zeiten' => ['format' => 1, 'ereignisse' => [['id' => 'f-1', 'art' => 'feiertag', 'titel' => 'Heilige Drei Könige', 'von' => '2027-01-06', 'bis' => '2027-01-06'],
         ['id' => 'e1', 'art' => 'urlaub', 'titel' => 'Praxisurlaub', 'von' => '2027-01-25', 'bis' => '2027-01-29', 'stunden' => []]]]]));
 $o = aufruf($dir, '/personal/urlaub', 'anna', 'eigenes');
-check(str_contains($o, '#CODE=200') && str_contains($o, '<h1>Urlaub</h1>') && str_contains($o, 'href="/personal/urlaub" aria-current="page"') && str_contains($o, 'Team im Dezember 2026') && str_contains($o, 'Urlaub beantragen'), 'Urlaubsseite: ' . substr($o, 0, 200));
+check(str_contains($o, '#CODE=200') && str_contains($o, '<h1>Urlaub</h1>') && str_contains($o, 'href="/personal/urlaub" aria-current="page"') && str_contains($o, 'Team im Dezember 2026') && str_contains($o, 'Urlaub oder FZA beantragen'), 'Urlaubsseite: ' . substr($o, 0, 200));
 check(str_contains($o, 'Anspruch 2026') && str_contains($o, '<strong>24</strong>') && !str_contains($o, 'Offene Anträge') && !str_contains($o, 'ansicht=antraege') && !str_contains($o, 'ansicht=konto') && !str_contains($o, ' style="'), 'MFA: eigenes Konto, keine Leitungsteile, kein Stundenkonto ohne Stichtag');
 check((int)db($dir)->query("SELECT COUNT(*) FROM praxistage WHERE art = 'zu'")->fetchColumn() === 5 && (int)db($dir)->query("SELECT COUNT(*) FROM praxistage WHERE art = 'feiertag'")->fetchColumn() === 1, 'Feiertage und Schließtage der Basis gemerkt');
 $o = aufruf($dir, '/personal/urlaub?monat=2027-01', 'anna', 'eigenes');
 check(str_contains($o, 'Team im Januar 2027') && str_contains($o, 'title="Heilige Drei Könige"') && str_contains($o, 'class="zu" title="Praxis geschlossen"'), 'Plan zeigt Feiertag und Schließung');
 $o = aufruf($dir, '/personal/urlaub?neu=1', 'anna', 'eigenes');
-check(str_contains($o, 'value="urlaub-antrag"') && str_contains($o, '<option value="fortbildung"') && !str_contains($o, '<option value="krank"') && !str_contains($o, 'name="ma"') && !str_contains($o, '<option value="ausgleich"'), 'Antragsformular der MFA');
+check(str_contains($o, 'value="urlaub-antrag"') && str_contains($o, '<option value="fortbildung"') && !str_contains($o, '<option value="krank"') && !str_contains($o, 'name="ma"'), 'Antragsformular der MFA');
+check(str_contains($o, '<option value="ausgleich">Freizeitausgleich (FZA)</option>') && str_contains($o, 'Urlaub oder Freizeitausgleich beantragen'), 'FZA lässt sich auch ohne Stundenkonto beantragen');
+check(str_contains($o, 'data-pe-von') && str_contains($o, 'data-pe-bis') && preg_match('~<div class="pe-zr" data-pe-zeitraum data-heute="\d{4}-\d\d-\d\d" data-min="\d{4}-\d\d-\d\d" hidden><script type="application/json">\{"feiertag":~', $o) === 1, 'Antrag: Kalender für den Zeitraum (ohne Skript verborgen)');
+$o = aufruf($dir, '/personal/urlaub?neu=1&von=2027-03-08&bis=2027-03-12', 'anna', 'eigenes');
+check(str_contains($o, 'name="von" value="2027-03-08"') && str_contains($o, 'name="bis" value="2027-03-12"'), 'Antrag: erster und letzter Tag aus der Adresse');
+$o = aufruf($dir, '/personal/urlaub?neu=1&von=2027-03-08', 'anna', 'eigenes');
+check(str_contains($o, 'name="bis" value="2027-03-08"'), 'Antrag: letzter Tag ist mit dem ersten vorbelegt');
 // Antrag: 11.–14.01.2027 (Mo–Do = 4 Tage), E-Mail an die Praxisleitung
 $vorher = count(glob("$dir/ausgang/*.json") ?: []);
 $o = aufruf($dir, '/personal/urlaub', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'urlaub-antrag', 'art' => 'urlaub', 'von' => '2027-01-11', 'bis' => '2027-01-17', 'notiz' => 'Winterurlaub']));
