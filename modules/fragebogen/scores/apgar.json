@@ -1,0 +1,151 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "APGAR-Score",
+            "kurz": "Zustand des Neugeborenen nach 1, 5 und 10 Minuten",
+            "hinweis": "Für jeden Zeitpunkt einzeln ausfüllen.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Apgar V, Curr Res Anesth Analg 1953;32:260–267",
+            "verfasser": "",
+            "kategorien": [
+                "Pädiatrie"
+            ],
+            "felder": [
+                {
+                    "id": "herz",
+                    "typ": "auswahl",
+                    "frage": "Herzfrequenz",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "keine",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "unter 100/min",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "ab 100/min",
+                            "punkte": 2
+                        }
+                    ]
+                },
+                {
+                    "id": "atmung",
+                    "typ": "auswahl",
+                    "frage": "Atmung",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "keine",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "unregelmäßig, flach",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "regelmäßig, schreit",
+                            "punkte": 2
+                        }
+                    ]
+                },
+                {
+                    "id": "reflexe",
+                    "typ": "auswahl",
+                    "frage": "Reflexe (beim Absaugen)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "keine",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "Grimassieren",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "Husten, Niesen, kräftiges Schreien",
+                            "punkte": 2
+                        }
+                    ]
+                },
+                {
+                    "id": "tonus",
+                    "typ": "auswahl",
+                    "frage": "Muskeltonus",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "schlaff",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "träge Beugung",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "aktive Bewegung",
+                            "punkte": 2
+                        }
+                    ]
+                },
+                {
+                    "id": "farbe",
+                    "typ": "auswahl",
+                    "frage": "Hautfarbe",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "blau oder blass",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "Stamm rosig, Extremitäten blau",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "rosig",
+                            "punkte": 2
+                        }
+                    ]
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "APGAR",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "schwere Depression – sofortige Reanimationsmaßnahmen",
+                            "art": "err"
+                        },
+                        {
+                            "ab": 4,
+                            "text": "mäßige Depression – Unterstützung nötig",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 7,
+                            "text": "lebensfrisch",
+                            "art": "ok"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

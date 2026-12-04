@@ -1,0 +1,163 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "Bishop-Score",
+            "kurz": "Reife der Zervix vor Geburtseinleitung (0–13)",
+            "hinweis": "Grenzen werden unterschiedlich angegeben; hier: bis 5 unreif, ab 8 reif.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Bishop EH, Obstet Gynecol 1964;24:266–268",
+            "verfasser": "",
+            "kategorien": [
+                "Gynäkologie"
+            ],
+            "felder": [
+                {
+                    "id": "muttermund",
+                    "typ": "auswahl",
+                    "frage": "Muttermundweite",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "geschlossen",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "1 bis 2 cm",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "3 bis 4 cm",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "ab 5 cm",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "verkuerzung",
+                    "typ": "auswahl",
+                    "frage": "Verkürzung der Portio",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "0 bis 30 %",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "40 bis 50 %",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "60 bis 70 %",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "ab 80 %",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "hoehenstand",
+                    "typ": "auswahl",
+                    "frage": "Höhenstand des vorangehenden Teils",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "−3",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "−2",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "−1 oder 0",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "+1 oder +2",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "konsistenz",
+                    "typ": "auswahl",
+                    "frage": "Konsistenz der Portio",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "derb",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "mittel",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "weich",
+                            "punkte": 2
+                        }
+                    ]
+                },
+                {
+                    "id": "stellung",
+                    "typ": "auswahl",
+                    "frage": "Stellung der Portio",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "sakral",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "mediosakral",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "zentriert",
+                            "punkte": 2
+                        }
+                    ]
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "Bishop-Score",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "unreife Zervix – Zervixreifung vor Einleitung erwägen",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 6,
+                            "text": "mäßig reife Zervix",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 8,
+                            "text": "reife Zervix – günstige Voraussetzung für die Einleitung",
+                            "art": "ok"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

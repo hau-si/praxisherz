@@ -1,0 +1,75 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "CRB-65",
+            "kurz": "Schweregrad der ambulant erworbenen Pneumonie",
+            "hinweis": "Alter ab 65 Jahren (1 Punkt) rechnet der Score aus den Patientendaten.\n0 Punkte: ambulante Behandlung meist möglich; ab 1 Punkt stationäre Einweisung erwägen; Sauerstoffsättigung, Begleiterkrankungen und Versorgung zu Hause mitbewerten.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Lim WS et al., Thorax 2003;58:377–382; Bauer TT et al., J Intern Med 2006;260:93–101",
+            "verfasser": "",
+            "kategorien": [
+                "Pneumologie",
+                "Infektiologie",
+                "Notfall"
+            ],
+            "felder": [
+                {
+                    "id": "verwirrt",
+                    "typ": "janein",
+                    "frage": "Neu aufgetretene Verwirrtheit",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "atmung",
+                    "typ": "janein",
+                    "frage": "Atemfrequenz ab 30/min",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "blutdruck",
+                    "typ": "janein",
+                    "frage": "Blutdruck systolisch unter 90 oder diastolisch bis 60 mmHg",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "CRB-65",
+                    "formel": "summe + wenn(alter >= 65; 1; 0)",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "niedriges Risiko",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 1,
+                            "text": "mittleres Risiko",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 3,
+                            "text": "hohes Risiko",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} ({{stufe}})\n{{angaben}}; Alter {{alter}}"
+        }
+    ]
+}

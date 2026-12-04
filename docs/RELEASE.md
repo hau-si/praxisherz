@@ -1,9 +1,13 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.154
+## 0.22.0-beta.155
 
 - „Neu in Praxisherz“: Eintrag zur Übersicht bei Urlaubsanträgen (Personal 0.1.0-beta.12). Vorschau der Module: Die Beispieldaten für Personal ließen sich an
   manchen Wochentagen nicht anlegen (behoben). Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.154
+
+- „Neu in Praxisherz“: Eintrag zu den mitgelieferten Scores (Fragebogen 0.1.0-beta.23). Sonst keine Änderung an der Basis.
 
 ## 0.22.0-beta.153
 

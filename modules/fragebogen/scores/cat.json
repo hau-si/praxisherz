@@ -1,0 +1,131 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "CAT – COPD Assessment Test",
+            "kurz": "Belastung durch COPD (0–40)",
+            "hinweis": "Die Fragen stehen nur als Stichworte; der Originalfragebogen ist geschützt (Nutzungsbedingungen beachten). Je Frage 0 bis 5.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Jones PW et al., Eur Respir J 2009;34:648–654",
+            "verfasser": "",
+            "kategorien": [
+                "Pneumologie"
+            ],
+            "felder": [
+                {
+                    "id": "f1",
+                    "typ": "zahl",
+                    "frage": "1. Husten",
+                    "hilfe": "0 = trifft gar nicht zu … 5 = trifft voll zu",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 5
+                },
+                {
+                    "id": "f2",
+                    "typ": "zahl",
+                    "frage": "2. Verschleimung",
+                    "hilfe": "0 = trifft gar nicht zu … 5 = trifft voll zu",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 5
+                },
+                {
+                    "id": "f3",
+                    "typ": "zahl",
+                    "frage": "3. Engegefühl in der Brust",
+                    "hilfe": "0 = trifft gar nicht zu … 5 = trifft voll zu",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 5
+                },
+                {
+                    "id": "f4",
+                    "typ": "zahl",
+                    "frage": "4. Atemnot beim Bergauf- oder Treppengehen",
+                    "hilfe": "0 = trifft gar nicht zu … 5 = trifft voll zu",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 5
+                },
+                {
+                    "id": "f5",
+                    "typ": "zahl",
+                    "frage": "5. Einschränkung bei häuslichen Tätigkeiten",
+                    "hilfe": "0 = trifft gar nicht zu … 5 = trifft voll zu",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 5
+                },
+                {
+                    "id": "f6",
+                    "typ": "zahl",
+                    "frage": "6. Bedenken, das Haus zu verlassen",
+                    "hilfe": "0 = trifft gar nicht zu … 5 = trifft voll zu",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 5
+                },
+                {
+                    "id": "f7",
+                    "typ": "zahl",
+                    "frage": "7. Schlechter Schlaf",
+                    "hilfe": "0 = trifft gar nicht zu … 5 = trifft voll zu",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 5
+                },
+                {
+                    "id": "f8",
+                    "typ": "zahl",
+                    "frage": "8. Energielosigkeit",
+                    "hilfe": "0 = trifft gar nicht zu … 5 = trifft voll zu",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 5
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "CAT",
+                    "formel": "f1 + f2 + f3 + f4 + f5 + f6 + f7 + f8",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "geringe Belastung",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 10,
+                            "text": "mittlere Belastung (ab 10: symptomreich nach GOLD)",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 21,
+                            "text": "hohe Belastung",
+                            "art": "err"
+                        },
+                        {
+                            "ab": 31,
+                            "text": "sehr hohe Belastung",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}"
+        }
+    ]
+}
