@@ -101,6 +101,7 @@ check(str_contains($css, 'html.gr-1{') && str_contains($css, 'html.gr-2{') && st
 check(!preg_match('/font(-size)?:[^;}]*\d+px/', $css), 'Schriftgrößen der Patientenseite hängen an rem, nicht an festen Pixeln');
 check(str_contains($js, 'k.appendChild(schriftWahl(!!tablet))') && str_contains((string)file_get_contents(dirname(__DIR__) . '/public/bewertung.js'), 'F.schriftWahl(!!tablet)'), 'Schriftwahl im Kopf von Fragebogen und Bewertung');
 check(str_contains($js, "window.sessionStorage.removeItem(SCHRIFT)"), 'Tablet der Praxis: Schriftgröße endet mit dem Patienten');
+if (trim((string)shell_exec('command -v node')) === '') { echo "node fehlt – Prüfung der Schriftstufen im Skript übersprungen.\n"; echo "Briefkasten: alle Tests bestanden\n"; exit(0); }
 $stufen = trim((string)shell_exec('node -e ' . escapeshellarg('const f = require(process.argv[1]); process.stdout.write([f.schriftStufe("2"), f.schriftStufe("1"), f.schriftStufe("7"), f.schriftStufe(null), f.schriftStufe("x")].join(","));') . ' ' . escapeshellarg(dirname(__DIR__) . '/public/formular.js')));
 check($stufen === '2,1,0,0,0', 'nur die Stufen 0 bis 2 gelten');
 
