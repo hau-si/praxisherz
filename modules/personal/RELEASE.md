@@ -1,5 +1,13 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.12
+
+- **Anträge mit Übersicht (Recht „Urlaub genehmigen“):** Unter „Urlaub → Anträge“ steht zum gewählten Antrag gleich der Monatsplan des Teams – im Monat des
+  Antrags, die beantragten Tage orange umrandet, die Zeile der Person hervorgehoben, darunter die Zahl der Anwesenden. Über „Jahr (Name)“ sehen Sie stattdessen
+  das ganze Jahr der Person mit den markierten Tagen. Das Kalender-Symbol an jedem Antrag zeigt diesen Antrag im Plan; ohne Auswahl ist der älteste offene gewählt.
+  In Monat und Jahr lässt sich blättern, der Antrag bleibt gewählt.
+- **Nicht geprüft:** auf der VM; nur Tests und lokale Vorschau (Chromium, auch 390 px). Vorab wurden keine Entwürfe gezeigt.
+
 ## 0.1.0-beta.11
 
 - **Urlaub bei Teilzeit automatisch umrechnen:** Im Vertragsstand tragen Sie den Urlaub der vollen Woche ein (zum Beispiel 29 Tage) und setzen den Haken

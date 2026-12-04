@@ -91,7 +91,8 @@ $alt = (int)$pdo->query("SELECT id FROM zeiten WHERE mitarbeiter = $carla AND ge
 if ($alt > 0) {
     KienzlePersonal\Zeiten::$jetzt = strtotime("$heute 11:40");
     $e = KienzlePersonal\Zeiten::eintrag($alt);
-    KienzlePersonal\Zeiten::aendern($alt, ['kommt' => date('H:i', $e['kommt']), 'geht' => date('H:i', $e['geht'] + 1500), 'pausen' => '12:00-12:30', 'grund' => 'Abmeldung zu früh gestempelt, noch Blutentnahme'], ['login' => 'carla', 'name' => 'Carla Muster'], false, $carla);
+    // an kurzen Tagen (Pause läge außerhalb der Arbeitszeit) entfällt das Beispiel
+    try { KienzlePersonal\Zeiten::aendern($alt, ['kommt' => date('H:i', $e['kommt']), 'geht' => date('H:i', $e['geht'] + 1500), 'pausen' => '12:00-12:30', 'grund' => 'Abmeldung zu früh gestempelt, noch Blutentnahme'], ['login' => 'carla', 'name' => 'Carla Muster'], false, $carla); } catch (InvalidArgumentException $x) { }
     // … und eine, die noch auf die Freigabe wartet
     $alt2 = (int)$pdo->query("SELECT id FROM zeiten WHERE mitarbeiter = $carla AND geht > 0 ORDER BY kommt DESC LIMIT 1 OFFSET 1")->fetchColumn();
     if ($alt2 > 0) {

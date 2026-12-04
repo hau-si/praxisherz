@@ -214,6 +214,12 @@ table.pe-plan { border-collapse: collapse; width: 100%; }
 .pe-tage .halb { opacity: .75; }
 .pe-antrag { border: 1px solid var(--line); border-left: 6px solid #ecd28a; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
 .pe-antrag.knapp { border-left-color: var(--error); }
+.pe-antrag.gewaehlt { box-shadow: 0 0 0 2px #c2410c; }
+.pe-ueb { margin-top: 18px; scroll-margin-top: 12px; }
+.pe-umschalt { display: flex; gap: 6px; }
+.pe-plan td.pe-dieser, .pe-tage .pe-dieser, .pe-legende i.pe-dieser { box-shadow: inset 0 0 0 3px #c2410c; }
+.pe-tage .pe-dieser { font-weight: 800; }
+.pe-plan tr.markzeile th.n { background: #fff3ed; box-shadow: inset 4px 0 0 #c2410c; }
 .pe-antrag p { margin: 0 0 4px; }
 .pe-antrag-form { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
 .pe-antrag-form input[type=text] { flex: 1; min-width: 0; }
