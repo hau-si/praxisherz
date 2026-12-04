@@ -94,4 +94,14 @@ check($code === 415, 'nur JSON');
 check($code === 403, 'Abgleich ohne Unterschrift');
 check(is_file(dirname(__DIR__) . '/daten/.htaccess') && is_file(dirname(__DIR__) . '/src/.htaccess') && str_contains((string)file_get_contents(dirname(__DIR__) . '/daten/.gitignore'), '*'), 'daten und src gesperrt');
 
+// ---- Schriftgröße und Tablet-Darstellung ----------------------------------------------------------------------------------
+$css = (string)file_get_contents(dirname(__DIR__) . '/public/formular.css');
+$js = (string)file_get_contents(dirname(__DIR__) . '/public/formular.js');
+check(str_contains($css, 'html.gr-1{') && str_contains($css, 'html.gr-2{') && str_contains($css, '@media(min-width:700px){html{font-size:125%}'), 'Schriftstufen und größere Schrift auf Tablets');
+check(!preg_match('/font(-size)?:[^;}]*\d+px/', $css), 'Schriftgrößen der Patientenseite hängen an rem, nicht an festen Pixeln');
+check(str_contains($js, 'k.appendChild(schriftWahl(!!tablet))') && str_contains((string)file_get_contents(dirname(__DIR__) . '/public/bewertung.js'), 'F.schriftWahl(!!tablet)'), 'Schriftwahl im Kopf von Fragebogen und Bewertung');
+check(str_contains($js, "window.sessionStorage.removeItem(SCHRIFT)"), 'Tablet der Praxis: Schriftgröße endet mit dem Patienten');
+$stufen = trim((string)shell_exec('node -e ' . escapeshellarg('const f = require(process.argv[1]); process.stdout.write([f.schriftStufe("2"), f.schriftStufe("1"), f.schriftStufe("7"), f.schriftStufe(null), f.schriftStufe("x")].join(","));') . ' ' . escapeshellarg(dirname(__DIR__) . '/public/formular.js')));
+check($stufen === '2,1,0,0,0', 'nur die Stufen 0 bis 2 gelten');
+
 echo "Briefkasten: alle Tests bestanden\n";

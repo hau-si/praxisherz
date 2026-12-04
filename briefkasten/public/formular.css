@@ -1,8 +1,10 @@
 /* Praxisherz-Briefkasten: Fragebogen für Patienten (eine Frage je Bildschirm, große Knöpfe) und Einrichtungsseite. */
 *{box-sizing:border-box}
 :root{--gruen:#12695d;--dunkel:#10241f;--linie:#cfdcd8;--sanft:#e3f1ec;--grau:#5c6f6a}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#eef3f1;color:var(--dunkel)}
+/* Alle Maße hängen an rem: Die Schriftgröße (Wahl im Kopf, auf Tablets von vornherein größer) vergrößert die ganze Seite mit. */
+html{-webkit-text-size-adjust:100%;font-size:100%}
+html.gr-1{font-size:120%}html.gr-2{font-size:145%}
+body{margin:0;font:1.0625rem/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#eef3f1;color:var(--dunkel)}
 main{max-width:34rem;margin:0 auto;min-height:100vh;background:#fff;display:flex;flex-direction:column}
 body.verwaltung main,main>h1{padding:1.5rem 1rem}
 .kopf{background:var(--gruen);color:#fff;padding:1.4rem 1.25rem 1rem}
@@ -28,7 +30,7 @@ button.klein{margin-top:.6rem;font:inherit;font-size:.95rem;font-weight:650;back
 .schloss{margin:0 1.25rem 1rem;font-size:.85rem;color:#315f53;background:#e8f1ee;padding:.6rem .8rem;border-radius:10px}
 .schloss::before{content:"🔒 "}
 .unten{position:sticky;bottom:0;display:flex;gap:.6rem;padding:.9rem 1.25rem 1.2rem;background:#fff;border-top:1px solid #e2eae7}
-.unten button{flex:1;font:inherit;font-weight:700;min-height:3.1rem;border-radius:12px;border:0;cursor:pointer}
+.unten button{flex:1;min-width:0;font:inherit;font-weight:700;min-height:3.1rem;padding:.4rem .6rem;overflow-wrap:anywhere;border-radius:12px;border:0;cursor:pointer}
 .unten .haupt{background:var(--gruen);color:#fff}.unten .zweit{background:#edf2f0;color:var(--dunkel)}
 .unten button:disabled{opacity:.6}
 .fehler{background:#fbe9e7;color:#a12a1c;padding:.7rem .9rem;border-radius:10px;font-weight:600}
@@ -44,7 +46,15 @@ button.klein{margin-top:.6rem;font:inherit;font-size:.95rem;font-weight:650;back
 .karte button{font:inherit;font-weight:700;padding:.6rem 1.2rem;border:0;border-radius:8px;background:var(--gruen);color:#fff}
 pre.schluessel{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f5f7;padding:.7rem;border-radius:6px;font:600 .95rem ui-monospace,monospace;user-select:all}
 body.verwaltung .fehler,body.verwaltung .ok{margin:0 1rem 1rem}
-@media(min-width:40rem){main{margin:2rem auto;min-height:0;border-radius:18px;overflow:hidden;box-shadow:0 10px 30px #1d3a3322}}
+@media(min-width:40rem){main{margin:1rem auto;min-height:calc(100vh - 2rem);min-height:calc(100dvh - 2rem);border-radius:18px;overflow:hidden;box-shadow:0 10px 30px #1d3a3322}}
+/* Tablets und große Bildschirme: größere Schrift und die Breite nutzen, kein schmaler Kasten in der Mitte */
+@media(min-width:700px){html{font-size:125%}html.gr-1{font-size:150%}html.gr-2{font-size:180%}main{max-width:min(46rem,calc(100vw - 2rem))}.unterschrift canvas{height:280px}}
+.schrift{float:right;display:flex;gap:.3rem;margin:-.2rem 0 .4rem .8rem}
+main[dir=rtl] .schrift{float:left;margin:-.2rem .8rem .4rem 0}
+.schrift button{display:flex;align-items:center;justify-content:center;width:min(2.6rem,48px);height:min(2.6rem,48px);padding:0;font:inherit;font-weight:700;line-height:1;color:#fff;background:#ffffff22;border:1.5px solid #ffffff66;border-radius:10px;cursor:pointer}
+.schrift .gr0{font-size:.85rem}.schrift .gr1{font-size:1.1rem}.schrift .gr2{font-size:1.4rem}
+.schrift button[aria-pressed=true]{background:#fff;color:var(--gruen);border-color:#fff}
+.schrift button:focus-visible{outline:3px solid #ffffffaa;outline-offset:2px}
 .sprachen{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 1rem}
 .sprachen .sprache{font:inherit;font-size:.9rem;font-weight:600;padding:.35rem .8rem;border:1.5px solid var(--linie);border-radius:999px;background:#fff;color:inherit;cursor:pointer}
 .sprachen .sprache[aria-pressed=true]{border-color:var(--gruen);background:var(--sanft)}

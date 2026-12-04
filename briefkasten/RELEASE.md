@@ -1,5 +1,14 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.6
+
+- **Größere Darstellung auf Tablets:** Fragebogen und Bewertung nutzen auf Tablets und großen Bildschirmen die Breite (bisher ein schmaler Kasten in der Mitte) und
+  zeigen eine größere Schrift; das Unterschriftsfeld ist dort höher. Alle Maße hängen an der Schriftgröße.
+- **Schriftgröße wählbar:** drei Knöpfe „A“ oben rechts (normal, groß, sehr groß). Am eigenen Gerät merkt der Browser die Wahl; am Tablet der Praxis gilt sie nur
+  bis zur Rückkehr zum Ruhebild, der nächste Patient beginnt wieder normal.
+- Geprüft in Chromium in den Größen eines iPads (hoch und quer) und eines Handys; nicht auf einem echten iPad und nicht auf einem echten Webspace.
+  **Der Briefkasten muss auf dem Webspace aktualisiert werden**, das Modul Fragebogen bleibt unverändert.
+
 ## 0.1.0-beta.5
 
 - Bewertung: Der Link trägt hinter dem Schlüsselabdruck wahlweise die Herkunft („.a“ = Aushang, „.h“ = Homepage). Sie steht nur hinter `#`, erreicht den
