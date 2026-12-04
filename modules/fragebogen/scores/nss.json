@@ -1,0 +1,144 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "Neuropathie-Symptom-Score (NSS)",
+            "kurz": "Beschwerden bei diabetischer Polyneuropathie",
+            "hinweis": "Je Gruppe zählt nur eine Antwort. Rechnerisch sind höchstens 9 Punkte erreichbar; die Einteilung nennt 7–10 als schwer.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Young MJ et al., Diabetologia 1993;36:150–154; NVL Neuropathie bei Diabetes",
+            "verfasser": "",
+            "kategorien": [
+                "Neurologie"
+            ],
+            "felder": [
+                {
+                    "id": "symptom",
+                    "typ": "auswahl",
+                    "frage": "Beschwerden an Fuß oder Unterschenkel",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "keine",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "Schwächegefühl, Krämpfe oder Schmerzen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "Brennen, Taubheitsgefühl oder Kribbeln",
+                            "punkte": 2
+                        }
+                    ]
+                },
+                {
+                    "id": "ort",
+                    "typ": "auswahl",
+                    "frage": "Ort",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "woanders",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "Unterschenkel",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "Füße",
+                            "punkte": 2
+                        }
+                    ]
+                },
+                {
+                    "id": "zeit",
+                    "typ": "auswahl",
+                    "frage": "Wann am stärksten",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "nur tagsüber",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "tagsüber und nachts",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "nachts",
+                            "punkte": 2
+                        }
+                    ]
+                },
+                {
+                    "id": "wecken",
+                    "typ": "janein",
+                    "frage": "Wird durch die Beschwerden aus dem Schlaf geweckt",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "besserung",
+                    "typ": "auswahl",
+                    "frage": "Besserung beim",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "Sitzen oder Hinlegen",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "Stehen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "Gehen",
+                            "punkte": 2
+                        }
+                    ]
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "NSS",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "keine relevanten Symptome",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 3,
+                            "text": "leichte Symptome",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 5,
+                            "text": "mäßige Symptome",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 7,
+                            "text": "schwere Symptome",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

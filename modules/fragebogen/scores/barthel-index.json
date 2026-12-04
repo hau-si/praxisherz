@@ -1,0 +1,262 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "Barthel-Index",
+            "kurz": "Selbständigkeit im Alltag (0–100)",
+            "hinweis": "Bewertet wird, was der Patient im Alltag tatsächlich tut, nicht was er könnte. Die Antworttexte sind gekürzt; für die genaue Einstufung das Hamburger Einstufungsmanual verwenden.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Mahoney FI, Barthel DW, Md State Med J 1965;14:61–65",
+            "verfasser": "",
+            "kategorien": [
+                "Geriatrie",
+                "Pflege"
+            ],
+            "felder": [
+                {
+                    "id": "essen",
+                    "typ": "auswahl",
+                    "frage": "Essen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "selbständig",
+                            "punkte": 10
+                        },
+                        {
+                            "text": "braucht Hilfe (z. B. Schneiden)",
+                            "punkte": 5
+                        },
+                        {
+                            "text": "unselbständig",
+                            "punkte": 0
+                        }
+                    ]
+                },
+                {
+                    "id": "umsetzen",
+                    "typ": "auswahl",
+                    "frage": "Aufsetzen und Umsetzen (Bett – Stuhl)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "selbständig",
+                            "punkte": 15
+                        },
+                        {
+                            "text": "geringe Hilfe oder Aufsicht",
+                            "punkte": 10
+                        },
+                        {
+                            "text": "erhebliche Hilfe",
+                            "punkte": 5
+                        },
+                        {
+                            "text": "unselbständig",
+                            "punkte": 0
+                        }
+                    ]
+                },
+                {
+                    "id": "waschen",
+                    "typ": "auswahl",
+                    "frage": "Sich waschen (Gesicht, Hände, Zähne, Haare)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "selbständig",
+                            "punkte": 5
+                        },
+                        {
+                            "text": "braucht Hilfe",
+                            "punkte": 0
+                        }
+                    ]
+                },
+                {
+                    "id": "toilette",
+                    "typ": "auswahl",
+                    "frage": "Toilettenbenutzung",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "selbständig",
+                            "punkte": 10
+                        },
+                        {
+                            "text": "braucht etwas Hilfe",
+                            "punkte": 5
+                        },
+                        {
+                            "text": "unselbständig",
+                            "punkte": 0
+                        }
+                    ]
+                },
+                {
+                    "id": "baden",
+                    "typ": "auswahl",
+                    "frage": "Baden oder Duschen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "selbständig",
+                            "punkte": 5
+                        },
+                        {
+                            "text": "braucht Hilfe",
+                            "punkte": 0
+                        }
+                    ]
+                },
+                {
+                    "id": "gehen",
+                    "typ": "auswahl",
+                    "frage": "Aufstehen und Gehen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "selbständig mindestens 50 m (auch mit Stock)",
+                            "punkte": 15
+                        },
+                        {
+                            "text": "mindestens 50 m mit Hilfe oder Gehwagen",
+                            "punkte": 10
+                        },
+                        {
+                            "text": "im Rollstuhl selbständig oder wenige Schritte",
+                            "punkte": 5
+                        },
+                        {
+                            "text": "nicht möglich",
+                            "punkte": 0
+                        }
+                    ]
+                },
+                {
+                    "id": "treppe",
+                    "typ": "auswahl",
+                    "frage": "Treppensteigen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "selbständig",
+                            "punkte": 10
+                        },
+                        {
+                            "text": "mit Hilfe oder Aufsicht",
+                            "punkte": 5
+                        },
+                        {
+                            "text": "nicht möglich",
+                            "punkte": 0
+                        }
+                    ]
+                },
+                {
+                    "id": "kleiden",
+                    "typ": "auswahl",
+                    "frage": "An- und Auskleiden",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "selbständig",
+                            "punkte": 10
+                        },
+                        {
+                            "text": "braucht Hilfe, schafft etwa die Hälfte selbst",
+                            "punkte": 5
+                        },
+                        {
+                            "text": "unselbständig",
+                            "punkte": 0
+                        }
+                    ]
+                },
+                {
+                    "id": "stuhl",
+                    "typ": "auswahl",
+                    "frage": "Stuhlkontrolle",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "kontinent",
+                            "punkte": 10
+                        },
+                        {
+                            "text": "gelegentlich inkontinent",
+                            "punkte": 5
+                        },
+                        {
+                            "text": "inkontinent",
+                            "punkte": 0
+                        }
+                    ]
+                },
+                {
+                    "id": "harn",
+                    "typ": "auswahl",
+                    "frage": "Harnkontrolle",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "kontinent oder versorgt Katheter selbst",
+                            "punkte": 10
+                        },
+                        {
+                            "text": "gelegentlich inkontinent",
+                            "punkte": 5
+                        },
+                        {
+                            "text": "inkontinent",
+                            "punkte": 0
+                        }
+                    ]
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "Barthel-Index",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "weitgehend pflegeabhängig",
+                            "art": "err"
+                        },
+                        {
+                            "ab": 35,
+                            "text": "hilfsbedürftig",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 85,
+                            "text": "punktuell hilfsbedürftig",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 100,
+                            "text": "selbständig in den erfassten Bereichen",
+                            "art": "ok"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} ({{stufe}})\n{{angaben}}"
+        }
+    ]
+}

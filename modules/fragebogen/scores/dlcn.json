@@ -1,0 +1,134 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "DLCN-Score",
+            "kurz": "Wahrscheinlichkeit einer familiären Hypercholesterinämie",
+            "hinweis": "Je Gruppe zählt nur der höchste Wert. LDL unbehandelt in mg/dl; die Punkte dafür (ab 155: 1, ab 190: 3, ab 250: 5, ab 330: 8) vergibt der Score.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Dutch Lipid Clinic Network; Nordestgaard BG et al., Eur Heart J 2013;34:3478–3490",
+            "verfasser": "",
+            "kategorien": [
+                "Kardiologie"
+            ],
+            "felder": [
+                {
+                    "id": "familie",
+                    "typ": "auswahl",
+                    "frage": "Familie",
+                    "hilfe": "vorzeitig: Männer unter 55, Frauen unter 60 Jahren",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "nichts davon",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "Verwandter 1. Grades mit vorzeitiger Gefäßerkrankung oder LDL über der 95. Perzentile",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "Verwandter 1. Grades mit Sehnenxanthomen oder Arcus lipoides, oder Kind unter 18 mit LDL über der 95. Perzentile",
+                            "punkte": 2
+                        }
+                    ]
+                },
+                {
+                    "id": "anamnese",
+                    "typ": "auswahl",
+                    "frage": "Eigene Vorgeschichte",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "nichts davon",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "vorzeitige zerebrale oder periphere Gefäßerkrankung",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "vorzeitige koronare Herzkrankheit",
+                            "punkte": 2
+                        }
+                    ]
+                },
+                {
+                    "id": "befund",
+                    "typ": "auswahl",
+                    "frage": "Untersuchung",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "nichts davon",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "Arcus lipoides vor dem 45. Lebensjahr",
+                            "punkte": 4
+                        },
+                        {
+                            "text": "Sehnenxanthome",
+                            "punkte": 6
+                        }
+                    ]
+                },
+                {
+                    "id": "ldl",
+                    "typ": "zahl",
+                    "frage": "LDL-Cholesterin (unbehandelt)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "ldl",
+                    "einheit": "mg/dl",
+                    "min": 5,
+                    "max": 600
+                },
+                {
+                    "id": "genetik",
+                    "typ": "janein",
+                    "frage": "Nachgewiesene Mutation (LDLR, APOB oder PCSK9)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 8,
+                    "punkte_nein": 0
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "DLCN",
+                    "formel": "summe + wenn(ldl >= 330; 8; wenn(ldl >= 250; 5; wenn(ldl >= 190; 3; wenn(ldl >= 155; 1; 0))))",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "familiäre Hypercholesterinämie unwahrscheinlich",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 3,
+                            "text": "familiäre Hypercholesterinämie möglich",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 6,
+                            "text": "familiäre Hypercholesterinämie wahrscheinlich",
+                            "art": "err"
+                        },
+                        {
+                            "ab": 9,
+                            "text": "familiäre Hypercholesterinämie sicher",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

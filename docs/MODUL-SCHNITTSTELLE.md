@@ -329,7 +329,8 @@ Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Sign
 
 ## Score-Datei des Moduls Fragebogen (`praxisherz-score`)
 
-Scores liefert Praxisherz nicht mit; Praxen legen sie an und tauschen sie als Datei (Vorlagen → Scores → Export/Import). Die Datei ist JSON (UTF-8, höchstens 2 MB)
+Praxen legen Scores an und tauschen sie als Datei (Vorlagen → Scores → Export/Import); die mitgelieferten Scores liegen im selben Format im Ordner
+`modules/fragebogen/scores` (je Datei ein Score, Dateiname = Kennung; angelegt werden sie ausgeschaltet und nur einmal, `Scores::musterAnlegen`). Die Datei ist JSON (UTF-8, höchstens 2 MB)
 und enthält nie Patientendaten. Beim Import gilt „alles oder nichts“; übernommene Scores sind ausgeschaltet, bis sie geprüft und eingeschaltet wurden.
 
 ```json

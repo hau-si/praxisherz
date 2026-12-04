@@ -1,5 +1,17 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.23
+
+- **51 Scores sind jetzt mitgeliefert – alle ausgeschaltet** (Wunsch des Nutzers; bisher gab es sie nur als Datei zum Importieren). Sie stehen unter
+  Vorlagen → Scores mit der Marke „bitte prüfen“; die Praxis prüft Formeln, Grenzwerte und Wortlaut und schaltet per Schiebeschalter ein, was sie nutzen will.
+  Ohne Gewähr: Die Rechenwege sind mit Proben geprüft, die Sollwerte aber nicht an den Originalarbeiten. Fragebögen mit geschütztem Wortlaut sind nur in
+  Stichworten enthalten; ob die Praxis sie verwenden darf, klärt sie selbst.
+- Jeder mitgelieferte Score wird nur einmal angelegt (Ordner `scores` des Moduls, `Scores::musterAnlegen`, Merkliste `score_muster`, Datenbank-Fassung 9):
+  Gelöschte kommen nicht wieder, geänderte bleiben unverändert, und gibt es schon einen Score mit gleichem Namen (z. B. aus einer früher importierten Datei),
+  wird nichts doppelt angelegt. Was eine Praxis schon eingeschaltet hat, bleibt eingeschaltet.
+- Der Verfasser-Vermerk der früher verteilten Score-Dateien entfällt: Die mitgelieferten Scores tragen keinen, und bei schon importierten wird er entfernt.
+- Geprüft mit Tests und in Chromium in der lokalen Vorschau; nicht auf der VM, nicht mit echtem T2med.
+
 ## 0.1.0-beta.22
 
 - **Ein- und Ausschalten per Schiebeschalter** direkt in der Liste unter Vorlagen, für Fragebögen und für Scores (Wunsch des Nutzers: das Häkchen beim

@@ -8,6 +8,7 @@ require $repo . '/core/php/modul/Kienzle.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
 use KienzleFragebogen\{Boegen, Einladungen, Fhir, Formel, FormelFehlt, Mappe, ScoreAnsicht, Scores, Speicher, Start};
 
+Scores::$musterOrdner = '';   // die mitgelieferten Scores kommen erst am Ende dran
 $dir = sys_get_temp_dir() . '/fragebogen-scores-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schluessel', 'verbindungen'] as $d) mkdir("$dir/$d", 0700, true);
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
@@ -135,7 +136,7 @@ check(!$r['fertig'] && str_contains($r['ergebnisse'][0]['fehler'], 'durch 0'), '
 check(Scores::zahlText(2.345, 2) === '2,35' && Scores::zahlText(-0.4, 0) === '0' && Scores::zahlText(12.0, 1) === '12,0', 'Zahlen mit Komma, nie „-0“');
 
 // ---- Speichern, Favoriten, Export, Import ----------------------------------------------------------------------------------
-check(Scores::alle() === [], 'Praxisherz liefert keine Scores mit');
+check(Scores::alle() === [], 'ohne Ordner keine mitgelieferten Scores');
 $id = Scores::speichern(0, ' Beispiel-Score ', 'erfundenes Beispiel', true, $muster, 'Erika');
 $s = Scores::eins($id);
 check($s && $s['titel'] === 'Beispiel-Score' && $s['aktiv'] && $s['version'] === 1 && $s['daten'] == $d, 'gespeichert');
@@ -273,5 +274,55 @@ Mappe::aufraeumen($jetzt + 300 * 86400);
 check(count(Mappe::verlauf($k, $pt['schluessel'])) === 2 && Mappe::angaben($k, $pt['schluessel']) !== [], 'innerhalb der Frist bleibt alles');
 Mappe::aufraeumen($jetzt + 366 * 86400);
 check(Mappe::verlauf($k, $pt['schluessel']) === [] && Mappe::angaben($k, $pt['schluessel']) === [] && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM score_ergebnisse')->fetchColumn() === 0, 'nach der Frist gelöscht');
+
+// ---- Mitgelieferte Scores: lesbar, ohne Verfasser, einmal und ausgeschaltet angelegt -----------------------------------------
+Scores::$musterOrdner = null;
+$dateien = Scores::musterDateien();
+check(count($dateien) === 51, 'mitgelieferte Scores: ' . count($dateien));
+$titel = [];
+foreach ($dateien as $name => $datei) {
+    $roh = (string)file_get_contents($datei);
+    $d = json_decode($roh, true);
+    check(is_array($d) && $d['format'] === 'praxisherz-score' && $d['version'] === 1 && count($d['scores']) === 1, "$name: Austauschformat mit genau einem Score");
+    check(stripos($roh, 'claude') === false && ($d['scores'][0]['verfasser'] ?? '') === '', "$name: kein Verfasser");
+    $s = $d['scores'][0];
+    $p = Scores::pruefen($s);
+    check($p['felder'] !== [] && $p['ergebnisse'] !== [] && trim((string)$s['titel']) !== '' && $p['quelle'] !== '' && str_contains($p['hinweis'], 'Vor dem Einschalten'), "$name: vollständig, mit Quelle und Prüfhinweis");
+    $titel[] = mb_strtolower($s['titel']);
+}
+check(count(array_unique($titel)) === 51, 'Namen der mitgelieferten Scores sind eindeutig');
+Speicher::pdo()->exec('DELETE FROM scores');
+check(Scores::musterAnlegen(true) === 51 && count(Scores::alle()) === 51 && Scores::alle(true) === [], 'alle angelegt, alle ausgeschaltet');
+$bmi = array_values(array_filter(Scores::alle(), static fn($s) => $s['titel'] === 'BMI'))[0];
+check($bmi['geaendert_von'] === 'Praxisherz' && $bmi['daten']['verfasser'] === '', 'angelegt von Praxisherz, ohne Verfasser');
+$r = Scores::rechnen('BMI', $bmi['daten'], [], ['angaben' => ['groesse' => 172.0, 'gewicht' => 84.0]]);
+Scores::einschalten($bmi['id'], true);
+$erster = Scores::alle()[0];
+Scores::loeschen($erster['id']);
+check(Scores::musterAnlegen(true) === 0 && count(Scores::alle()) === 50 && count(Scores::alle(true)) === 1, 'gelöschte kommen nicht wieder, eingeschaltete bleiben an');
+// Gibt es den Namen schon (früher aus einer Datei übernommen), wird nichts doppelt angelegt.
+Speicher::pdo()->exec('DELETE FROM scores WHERE titel <> \'BMI\'');
+Speicher::pdo()->exec('DELETE FROM score_muster');
+check(Scores::musterAnlegen(true) === 50 && count(Scores::alle()) === 51 && count(Scores::alle(true)) === 1, 'vorhandener Name bleibt, wie er ist');
+// Unlesbare Datei: übergangen, der Rest kommt.
+$ordner = "$dir/muster";
+mkdir($ordner);
+copy($dateien['bmi'], "$ordner/bmi.json");
+file_put_contents("$ordner/kaputt.json", '{"format":"praxisherz-score","version":1,"scores":[{"titel":"Kaputt","felder":[],"ergebnisse":[]}]}');
+file_put_contents("$ordner/Nicht so.json", '{}');
+Speicher::pdo()->exec('DELETE FROM scores');
+Speicher::pdo()->exec('DELETE FROM score_muster');
+Scores::$musterOrdner = $ordner;
+check(Scores::musterAnlegen(true) === 1 && array_column(Scores::alle(), 'titel') === ['BMI'], 'unlesbare Dateien werden übergangen');
+
+// Alte Datenbank (Fassung 8) mit früher importiertem Score: Der Verfasser-Vermerk entfällt, alles andere bleibt.
+Scores::$musterOrdner = '';
+$alt = Scores::speichern(0, 'Alt', '', true, ['verfasser' => 'Erstellt mit Hilfe von Beispiel – ohne Gewähr'] + $muster, 'Erika');
+$eigen = Scores::speichern(0, 'Eigen', '', true, $muster, 'Erika');
+Speicher::pdo()->exec('DROP TABLE score_muster');
+Speicher::pdo()->exec('PRAGMA user_version = 8');
+Speicher::zuruecksetzen();
+check(Scores::eins($alt)['daten']['verfasser'] === '' && Scores::eins($alt)['aktiv'] && Scores::eins($eigen)['daten']['verfasser'] === 'Dr. med. Erika Beispiel'
+    && (int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 9, 'Umstellung: Vermerk entfernt, eigener Verfasser und Zustand bleiben');
 
 echo "Fragebogen-Scores: OK\n";

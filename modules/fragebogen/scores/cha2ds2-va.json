@@ -1,0 +1,96 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "CHA₂DS₂-VA",
+            "kurz": "Schlaganfallrisiko bei Vorhofflimmern (ohne Geschlecht)",
+            "hinweis": "Alter (65–74: 1, ab 75: 2) rechnet der Score aus den Patientendaten.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Van Gelder IC et al., ESC-Leitlinie Vorhofflimmern, Eur Heart J 2024;45:3314–3414",
+            "verfasser": "",
+            "kategorien": [
+                "Kardiologie"
+            ],
+            "felder": [
+                {
+                    "id": "herzinsuffizienz",
+                    "typ": "janein",
+                    "frage": "Herzinsuffizienz",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "herzinsuffizienz",
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "hypertonie",
+                    "typ": "janein",
+                    "frage": "Bluthochdruck",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "hypertonie",
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "diabetes",
+                    "typ": "janein",
+                    "frage": "Diabetes mellitus",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "diabetes",
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "schlaganfall",
+                    "typ": "janein",
+                    "frage": "Schlaganfall, TIA oder Thromboembolie",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "schlaganfall",
+                    "punkte": 2,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "gefaess",
+                    "typ": "janein",
+                    "frage": "Gefäßerkrankung",
+                    "hilfe": "pAVK, Herzinfarkt, schwere Aortensklerose",
+                    "freiwillig": false,
+                    "angabe": "gefaesserkrankung",
+                    "punkte": 1,
+                    "punkte_nein": 0
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "CHA₂DS₂-VA",
+                    "formel": "summe + wenn(alter >= 75; 2; wenn(alter >= 65; 1; 0))",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "Keine orale Antikoagulation empfohlen",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 1,
+                            "text": "Orale Antikoagulation erwägen",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 2,
+                            "text": "Orale Antikoagulation indiziert",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}; Alter {{alter}}"
+        }
+    ]
+}
