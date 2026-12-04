@@ -1,0 +1,150 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "International Prostate Symptom Score (IPSS)",
+            "kurz": "Beschwerden beim Wasserlassen (0–35) und Lebensqualität",
+            "hinweis": "Zeitraum: die letzten 4 Wochen. Die Fragen stehen nur als Stichworte. Frage 7: Zahl der nächtlichen Toilettengänge (5 = fünfmal oder öfter).\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Barry MJ et al., J Urol 1992;148:1549–1557",
+            "verfasser": "",
+            "kategorien": [
+                "Urologie"
+            ],
+            "felder": [
+                {
+                    "id": "f1",
+                    "typ": "zahl",
+                    "frage": "1. Gefühl der unvollständigen Entleerung",
+                    "hilfe": "0 = nie, 1 = seltener als in einem von fünf Fällen, 2 = seltener als in der Hälfte, 3 = etwa die Hälfte, 4 = öfter als die Hälfte, 5 = fast immer",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 5
+                },
+                {
+                    "id": "f2",
+                    "typ": "zahl",
+                    "frage": "2. Erneutes Wasserlassen innerhalb von 2 Stunden",
+                    "hilfe": "0 = nie, 1 = seltener als in einem von fünf Fällen, 2 = seltener als in der Hälfte, 3 = etwa die Hälfte, 4 = öfter als die Hälfte, 5 = fast immer",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 5
+                },
+                {
+                    "id": "f3",
+                    "typ": "zahl",
+                    "frage": "3. Unterbrochener Harnstrahl",
+                    "hilfe": "0 = nie, 1 = seltener als in einem von fünf Fällen, 2 = seltener als in der Hälfte, 3 = etwa die Hälfte, 4 = öfter als die Hälfte, 5 = fast immer",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 5
+                },
+                {
+                    "id": "f4",
+                    "typ": "zahl",
+                    "frage": "4. Schwierigkeit, das Wasserlassen hinauszuzögern",
+                    "hilfe": "0 = nie, 1 = seltener als in einem von fünf Fällen, 2 = seltener als in der Hälfte, 3 = etwa die Hälfte, 4 = öfter als die Hälfte, 5 = fast immer",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 5
+                },
+                {
+                    "id": "f5",
+                    "typ": "zahl",
+                    "frage": "5. Schwacher Harnstrahl",
+                    "hilfe": "0 = nie, 1 = seltener als in einem von fünf Fällen, 2 = seltener als in der Hälfte, 3 = etwa die Hälfte, 4 = öfter als die Hälfte, 5 = fast immer",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 5
+                },
+                {
+                    "id": "f6",
+                    "typ": "zahl",
+                    "frage": "6. Pressen zum Wasserlassen nötig",
+                    "hilfe": "0 = nie, 1 = seltener als in einem von fünf Fällen, 2 = seltener als in der Hälfte, 3 = etwa die Hälfte, 4 = öfter als die Hälfte, 5 = fast immer",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 5
+                },
+                {
+                    "id": "f7",
+                    "typ": "zahl",
+                    "frage": "7. Nächtliches Wasserlassen (wie oft)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 5
+                },
+                {
+                    "id": "lq",
+                    "typ": "zahl",
+                    "frage": "Lebensqualität: Wie wäre es, wenn die Beschwerden so blieben",
+                    "hilfe": "0 = ausgezeichnet … 6 = sehr schlecht",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 6
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "IPSS",
+                    "formel": "f1 + f2 + f3 + f4 + f5 + f6 + f7",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "milde Symptomatik",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 8,
+                            "text": "mittlere Symptomatik",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 20,
+                            "text": "schwere Symptomatik",
+                            "art": "err"
+                        }
+                    ]
+                },
+                {
+                    "id": "lebensqualitaet",
+                    "titel": "Lebensqualität",
+                    "formel": "lq",
+                    "einheit": "",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "kaum beeinträchtigt",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 3,
+                            "text": "gemischt bis unzufrieden",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 5,
+                            "text": "stark beeinträchtigt",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "IPSS vom {{datum}}: {{punkte}} – {{punkte.stufe}}; Lebensqualität {{lebensqualitaet}} ({{lebensqualitaet.stufe}})"
+        }
+    ]
+}

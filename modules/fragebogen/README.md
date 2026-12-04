@@ -25,8 +25,10 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   Mit dem Modul QM erscheinen die Summen dort unter „Patientenbefragung“ (Quartale, Ziele, Maßnahmen, Nachweis).
 - **Scores:** Seite für die Sprechstunde: Patient aus T2med (Knopf „Scores“) oder von Hand, Score suchen (Name, Stichwort, Fachgebiet, eigene Favoriten),
   ausfüllen – das Ergebnis rechnet mit. Größe, Gewicht und andere gemeinsame Angaben gibt man je Patient nur einmal ein. Verlauf je Patient, Ablage als ein
-  Akteneintrag in T2med oder Text kopieren. **Das Modul liefert keine Scores mit:** Unter Vorlagen → Scores legt man sie im Editor an (Felder, Punkte, Formeln,
-  Stufen, frei änderbarer Ausgabetext) oder übernimmt eine Datei von Kolleginnen und Kollegen (Export/Import, ohne Gewähr; Übernommenes ist aus, bis es geprüft ist).
+  Akteneintrag in T2med oder Text kopieren. **51 Scores sind mitgeliefert, aber alle ausgeschaltet** (ohne Gewähr): Unter Vorlagen → Scores prüft man Formeln,
+  Grenzwerte und Wortlaut und schaltet ein, was die Praxis nutzen will. Eigene legt man dort im Editor an (Felder, Punkte, Formeln, Stufen, frei änderbarer
+  Ausgabetext) oder übernimmt eine Datei von Kolleginnen und Kollegen (Export/Import; Übernommenes ist aus, bis es geprüft ist). Bei Fragebögen mit
+  geschütztem Wortlaut klärt die Praxis selbst, ob sie sie verwenden darf.
 - **Liste:** Reiter Ausgefüllt, Verschickt, Abgelegt, Abgelaufen und Archiv; archivieren und löschen direkt in der Liste.
 - **Ausfüllen:** eine Frage je Bildschirm mit großen Knöpfen, Folgefragen, Unterschrift mit dem Finger, Prüfseite vor dem Absenden.
 - **Ansehen und ablegen:** Antworten mit Punktzahl; ausgefüllte Bögen gehen automatisch als PDF mit Akteneintrag in T2med, sobald der Patient dort mit „Fragebogen“ geöffnet ist (abschaltbar; sonst „In T2med ablegen“). Andere Telefonnummer oder E-Mail: das Praxisteam entscheidet, ob T2med sie übernimmt oder nur ein Akteneintrag entsteht.

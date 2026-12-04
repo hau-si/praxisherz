@@ -4,8 +4,9 @@ namespace KienzleFragebogen;
 
 /**
  * Scores zum Ausfüllen durch Arzt oder Praxisteam: Felder, Rechenformeln (Formel), Stufen und ein frei gestaltbarer Ausgabetext.
- * Praxisherz liefert keine Scores mit; jede Praxis legt sie selbst an oder übernimmt sie als Datei (Format praxisherz-score).
- * Die Verantwortung für Formeln, Grenzen und Wortlaut liegt beim Verfasser bzw. bei der Praxis, die einen Score einschaltet.
+ * Praxisherz liefert Scores mit (Ordner „scores“ des Moduls), aber immer ausgeschaltet und ohne Gewähr; weitere legt die Praxis selbst an
+ * oder übernimmt sie als Datei (Format praxisherz-score). Die Verantwortung für Formeln, Grenzen und Wortlaut liegt bei der Praxis,
+ * die einen Score einschaltet.
  */
 final class Scores {
     public const FORMAT = 'praxisherz-score';
@@ -314,6 +315,7 @@ final class Scores {
 
     /** @return list<array> nach Titel sortiert */
     public static function alle(bool $nurAktiv = false): array {
+        self::musterAnlegen();
         $o = array_map([self::class, 'zeile'], Speicher::pdo()->query('SELECT * FROM scores' . ($nurAktiv ? ' WHERE aktiv = 1' : ''))->fetchAll());
         usort($o, static fn($a, $b) => strnatcasecmp($a['titel'], $b['titel']));
         return $o;
@@ -366,6 +368,66 @@ final class Scores {
         $pdo = Speicher::pdo();
         if ($an) $pdo->prepare('INSERT OR IGNORE INTO score_favoriten (benutzer, score_id) VALUES (?, ?)')->execute([$benutzer, $id]);
         else $pdo->prepare('DELETE FROM score_favoriten WHERE benutzer = ? AND score_id = ?')->execute([$benutzer, $id]);
+    }
+
+    // ---- Mitgelieferte Scores ------------------------------------------------------------------------------------------------
+
+    /** Ordner mit den mitgelieferten Scores (je Datei ein Score im Austauschformat); leer = keine (Tests). */
+    public static ?string $musterOrdner = null;
+    private static bool $musterGeprueft = false;
+
+    /** @return array<string, string> Name => Datei */
+    public static function musterDateien(): array {
+        $umgebung = getenv('KIENZLE_FRAGEBOGEN_SCORES');   // nur für Tests und Vorschau
+        $ordner = self::$musterOrdner ?? (is_string($umgebung) ? $umgebung : dirname(__DIR__) . '/scores');
+        $aus = [];
+        if ($ordner === '' || !is_dir($ordner)) return $aus;
+        foreach (scandir($ordner) ?: [] as $f) if (preg_match('/^([a-z0-9][a-z0-9-]{0,39})\.json$/D', $f, $m)) $aus[$m[1]] = $ordner . '/' . $f;
+        return $aus;
+    }
+
+    /**
+     * Legt mitgelieferte Scores an, die diese Praxis noch nicht kennt – immer ausgeschaltet: Die Praxis prüft Formeln, Grenzwerte und Wortlaut
+     * und schaltet erst dann ein. Jeder Score wird nur einmal angelegt (Merkliste): Gelöschte kommen nicht wieder, geänderte bleiben, wie sie
+     * sind. Gibt es schon einen Score mit gleichem Namen (z. B. früher aus einer Datei übernommen), bleibt dieser und nichts wird doppelt.
+     * @return int Zahl der neu angelegten Scores
+     */
+    public static function musterAnlegen(bool $erneut = false): int {
+        if (self::$musterGeprueft && !$erneut) return 0;
+        self::$musterGeprueft = true;
+        $dateien = self::musterDateien();
+        if (!$dateien) return 0;
+        $pdo = Speicher::pdo();
+        $bekannt = array_flip($pdo->query('SELECT name FROM score_muster')->fetchAll(\PDO::FETCH_COLUMN));
+        $offen = array_diff_key($dateien, $bekannt);
+        if (!$offen) return 0;
+        $vorhanden = array_map('mb_strtolower', $pdo->query('SELECT titel FROM scores')->fetchAll(\PDO::FETCH_COLUMN));
+        $merken = $pdo->prepare('INSERT OR IGNORE INTO score_muster (name) VALUES (?)');
+        $neu = 0;
+        $pdo->beginTransaction();
+        try {
+            foreach ($offen as $name => $datei) {
+                $d = json_decode((string)@file_get_contents($datei), true);
+                $s = is_array($d) && ($d['format'] ?? '') === self::FORMAT && is_array($d['scores'][0] ?? null) ? $d['scores'][0] : null;
+                if ($s === null) continue;
+                $titel = self::text($s['titel'] ?? '', 80);
+                if (!in_array(mb_strtolower($titel), $vorhanden, true)) {
+                    try {
+                        self::speichern(0, $titel, (string)($s['kurz'] ?? ''), false, $s, 'Praxisherz');
+                    } catch (\InvalidArgumentException) {
+                        continue;   // unlesbar oder Höchstzahl erreicht: beim nächsten Mal wieder versuchen
+                    }
+                    $vorhanden[] = mb_strtolower($titel);
+                    $neu++;
+                }
+                $merken->execute([$name]);
+            }
+            $pdo->commit();
+        } catch (\Throwable $x) {
+            $pdo->rollBack();
+            throw $x;
+        }
+        return $neu;
     }
 
     // ---- Austausch als Datei -------------------------------------------------------------------------------------------------

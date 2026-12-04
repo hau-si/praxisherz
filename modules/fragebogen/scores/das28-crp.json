@@ -1,0 +1,91 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "DAS28 - CRP",
+            "kurz": "Krankheitsaktivität der rheumatoiden Arthritis",
+            "hinweis": "CRP in mg/l. Grenzen wie beim DAS28-BSG (für CRP werden teils niedrigere Grenzen vorgeschlagen).\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Fransen J, van Riel PLCM; Wells G et al., Ann Rheum Dis 2009;68:954–960",
+            "verfasser": "",
+            "kategorien": [
+                "Rheumatologie"
+            ],
+            "felder": [
+                {
+                    "id": "schmerzhaft",
+                    "typ": "zahl",
+                    "frage": "Druckschmerzhafte Gelenke (von 28)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 28
+                },
+                {
+                    "id": "geschwollen",
+                    "typ": "zahl",
+                    "frage": "Geschwollene Gelenke (von 28)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 28
+                },
+                {
+                    "id": "crp",
+                    "typ": "zahl",
+                    "frage": "CRP",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "mg/l",
+                    "min": 0,
+                    "max": 500
+                },
+                {
+                    "id": "global",
+                    "typ": "zahl",
+                    "frage": "Einschätzung des Patienten (0–100 mm)",
+                    "hilfe": "Krankheitsaktivität auf der visuellen Analogskala",
+                    "freiwillig": false,
+                    "einheit": "mm",
+                    "min": 0,
+                    "max": 100
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "das28",
+                    "titel": "DAS28-CRP",
+                    "formel": "0,56 * wurzel(schmerzhaft) + 0,28 * wurzel(geschwollen) + 0,36 * ln(crp + 1) + 0,014 * global + 0,96",
+                    "einheit": "",
+                    "stellen": 2,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "Remission",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 2.6,
+                            "text": "niedrige Krankheitsaktivität",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 3.21,
+                            "text": "mittlere Krankheitsaktivität",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 5.11,
+                            "text": "hohe Krankheitsaktivität",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

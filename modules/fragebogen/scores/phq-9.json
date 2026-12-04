@@ -1,0 +1,300 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "PHQ-9",
+            "kurz": "Depressivität, 9 Fragen (0–27)",
+            "hinweis": "Die Fragen stehen hier nur als Stichworte. Dem Patienten bitte den Originalfragebogen vorlegen oder den vollen Wortlaut hier eintragen (Zeitraum: die letzten 2 Wochen).\nFrage 9 (Suizidgedanken) immer einzeln ansehen, unabhängig von der Summe.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Kroenke K, Spitzer RL, Williams JBW, J Gen Intern Med 2001;16:606–613; deutsche Fassung Löwe B et al.",
+            "verfasser": "",
+            "kategorien": [
+                "Psyche"
+            ],
+            "felder": [
+                {
+                    "id": "f1",
+                    "typ": "auswahl",
+                    "frage": "1. Wenig Interesse oder Freude an Tätigkeiten",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "überhaupt nicht",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "an einzelnen Tagen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "an mehr als der Hälfte der Tage",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "beinahe jeden Tag",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f2",
+                    "typ": "auswahl",
+                    "frage": "2. Niedergeschlagenheit, Schwermut oder Hoffnungslosigkeit",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "überhaupt nicht",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "an einzelnen Tagen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "an mehr als der Hälfte der Tage",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "beinahe jeden Tag",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f3",
+                    "typ": "auswahl",
+                    "frage": "3. Ein- oder Durchschlafstörungen oder vermehrter Schlaf",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "überhaupt nicht",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "an einzelnen Tagen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "an mehr als der Hälfte der Tage",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "beinahe jeden Tag",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f4",
+                    "typ": "auswahl",
+                    "frage": "4. Müdigkeit oder Gefühl, keine Energie zu haben",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "überhaupt nicht",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "an einzelnen Tagen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "an mehr als der Hälfte der Tage",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "beinahe jeden Tag",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f5",
+                    "typ": "auswahl",
+                    "frage": "5. Verminderter Appetit oder übermäßiges Essen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "überhaupt nicht",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "an einzelnen Tagen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "an mehr als der Hälfte der Tage",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "beinahe jeden Tag",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f6",
+                    "typ": "auswahl",
+                    "frage": "6. Schlechte Meinung von sich selbst, Versagensgefühle",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "überhaupt nicht",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "an einzelnen Tagen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "an mehr als der Hälfte der Tage",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "beinahe jeden Tag",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f7",
+                    "typ": "auswahl",
+                    "frage": "7. Schwierigkeiten, sich zu konzentrieren",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "überhaupt nicht",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "an einzelnen Tagen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "an mehr als der Hälfte der Tage",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "beinahe jeden Tag",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f8",
+                    "typ": "auswahl",
+                    "frage": "8. Verlangsamung oder im Gegenteil Unruhe, für andere bemerkbar",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "überhaupt nicht",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "an einzelnen Tagen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "an mehr als der Hälfte der Tage",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "beinahe jeden Tag",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f9",
+                    "typ": "auswahl",
+                    "frage": "9. Gedanken, lieber tot zu sein oder sich Leid zuzufügen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "überhaupt nicht",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "an einzelnen Tagen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "an mehr als der Hälfte der Tage",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "beinahe jeden Tag",
+                            "punkte": 3
+                        }
+                    ]
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "PHQ-9",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "minimal",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 5,
+                            "text": "mild",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 10,
+                            "text": "mittelgradig",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 15,
+                            "text": "ausgeprägt",
+                            "art": "err"
+                        },
+                        {
+                            "ab": 20,
+                            "text": "schwer",
+                            "art": "err"
+                        }
+                    ]
+                },
+                {
+                    "id": "suizid",
+                    "titel": "Frage 9",
+                    "formel": "f9",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "unauffällig",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 1,
+                            "text": "Suizidgedanken angegeben – nachfragen",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "PHQ-9 vom {{datum}}: {{punkte}} ({{punkte.stufe}}); Frage 9: {{suizid}} ({{suizid.stufe}})"
+        }
+    ]
+}

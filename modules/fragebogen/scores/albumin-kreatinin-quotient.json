@@ -1,0 +1,66 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "Albumin-Kreatinin-Quotient",
+            "kurz": "Albuminurie im Spontanurin (UACR)",
+            "hinweis": "Albumin im Urin in mg/l, Kreatinin im Urin in mg/dl. Ergebnis in mg Albumin je g Kreatinin.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "KDIGO-Leitlinie chronische Nierenkrankheit 2024",
+            "verfasser": "",
+            "kategorien": [
+                "Nephrologie"
+            ],
+            "felder": [
+                {
+                    "id": "albumin",
+                    "typ": "zahl",
+                    "frage": "Albumin im Urin",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "mg/l",
+                    "min": 0,
+                    "max": 20000
+                },
+                {
+                    "id": "kreatinin_urin",
+                    "typ": "zahl",
+                    "frage": "Kreatinin im Urin",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "mg/dl",
+                    "min": 1,
+                    "max": 1000
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "acr",
+                    "titel": "Albumin-Kreatinin-Quotient",
+                    "formel": "100 * albumin / kreatinin_urin",
+                    "einheit": "mg/g",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "A1 – normal bis leicht erhöht",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 30,
+                            "text": "A2 – mäßig erhöht",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 301,
+                            "text": "A3 – stark erhöht",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

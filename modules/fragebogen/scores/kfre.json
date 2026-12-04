@@ -1,0 +1,66 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "Risikokalkulator Nierenversagen (5 Jahre)",
+            "kurz": "Kidney Failure Risk Equation mit 4 Angaben",
+            "hinweis": "Für Erwachsene mit eGFR unter 60 ml/min/1,73 m². Albumin-Kreatinin-Quotient in mg/g. Alter und Geschlecht kommen vom Patienten.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Tangri N et al., JAMA 2011;305:1553–1559 und JAMA 2016;315:164–174 (Fassung für Regionen außerhalb Nordamerikas)",
+            "verfasser": "",
+            "kategorien": [
+                "Nephrologie"
+            ],
+            "felder": [
+                {
+                    "id": "egfr",
+                    "typ": "zahl",
+                    "frage": "eGFR",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "ml/min",
+                    "min": 1,
+                    "max": 60
+                },
+                {
+                    "id": "acr",
+                    "typ": "zahl",
+                    "frage": "Albumin-Kreatinin-Quotient im Urin",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "mg/g",
+                    "min": 1,
+                    "max": 20000
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "risiko",
+                    "titel": "Risiko für Nierenversagen in 5 Jahren",
+                    "formel": "100 * (1 - 0,924 ^ exp(-0,2201 * (alter / 10 - 7,036) + 0,2467 * (maennlich - 0,5642) - 0,5567 * (egfr / 5 - 7,222) + 0,451 * (ln(acr) - 5,137)))",
+                    "einheit": "%",
+                    "stellen": 1,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "niedriges Risiko (unter 3 %)",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 3,
+                            "text": "3 bis 5 %: nephrologische Mitbetreuung erwägen",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 5,
+                            "text": "über 5 %: nephrologische Vorstellung empfohlen",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}; Alter {{alter}}, {{geschlecht}}"
+        }
+    ]
+}

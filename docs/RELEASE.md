@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.154
+
+- „Neu in Praxisherz“: Eintrag zu den mitgelieferten Scores (Fragebogen 0.1.0-beta.23). Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.153
 
 - „Neu in Praxisherz“: Eintrag zum Urlaub bei Teilzeit und zum Zusatzurlaub (Personal 0.1.0-beta.11); Suchwörter „Teilzeit“, „Zusatzurlaub“, „Schwerbehinderung“,

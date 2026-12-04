@@ -1,0 +1,91 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "DAS28 - BSG",
+            "kurz": "Krankheitsaktivität der rheumatoiden Arthritis",
+            "hinweis": "Grenzen: unter 2,6 Remission, bis 3,2 niedrig, bis 5,1 mittel, darüber hoch.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Prevoo MLL et al., Arthritis Rheum 1995;38:44–48",
+            "verfasser": "",
+            "kategorien": [
+                "Rheumatologie"
+            ],
+            "felder": [
+                {
+                    "id": "schmerzhaft",
+                    "typ": "zahl",
+                    "frage": "Druckschmerzhafte Gelenke (von 28)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 28
+                },
+                {
+                    "id": "geschwollen",
+                    "typ": "zahl",
+                    "frage": "Geschwollene Gelenke (von 28)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 28
+                },
+                {
+                    "id": "bsg",
+                    "typ": "zahl",
+                    "frage": "BSG (1. Stunde)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "mm/h",
+                    "min": 1,
+                    "max": 200
+                },
+                {
+                    "id": "global",
+                    "typ": "zahl",
+                    "frage": "Einschätzung des Patienten (0–100 mm)",
+                    "hilfe": "Krankheitsaktivität auf der visuellen Analogskala",
+                    "freiwillig": false,
+                    "einheit": "mm",
+                    "min": 0,
+                    "max": 100
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "das28",
+                    "titel": "DAS28-BSG",
+                    "formel": "0,56 * wurzel(schmerzhaft) + 0,28 * wurzel(geschwollen) + 0,7 * ln(bsg) + 0,014 * global",
+                    "einheit": "",
+                    "stellen": 2,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "Remission",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 2.6,
+                            "text": "niedrige Krankheitsaktivität",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 3.21,
+                            "text": "mittlere Krankheitsaktivität",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 5.11,
+                            "text": "hohe Krankheitsaktivität",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}
