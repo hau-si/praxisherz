@@ -23,7 +23,7 @@ final class Ansicht {
         'kontakt-ja' => 'Telefonnummer bzw. E-Mail-Adresse in T2med ersetzt.', 'kontakt-nein' => 'Die neuen Kontaktdaten stehen als Akteneintrag in T2med; die Patientendaten bleiben unverändert.',
         'kontakt-spaeter' => 'Wahl gemerkt. Praxisherz führt sie aus, sobald der Patient in T2med mit „Fragebogen“ geöffnet wird.',
         'pad' => 'Der QR-Code erscheint gleich auf dem Unterschriftenpad. Der Patient scannt ihn mit dem Handy und tippt am Pad auf „Fertig“.',
-        'score' => 'Score gespeichert.', 'score-weg' => 'Score gelöscht.', 'score-an' => 'Score eingeschaltet. Er steht jetzt unter „Scores“ zur Auswahl.', 'score-aus' => 'Score ausgeschaltet.',
+        'score' => 'Score gespeichert.', 'score-weg' => 'Score gelöscht.', 'score-an' => 'Score eingeschaltet. Er steht jetzt unter „Scores“ zur Auswahl.', 'score-aus' => 'Score ausgeschaltet.', 'bogen-an' => 'Fragebogen eingeschaltet. Er kann jetzt ausgegeben werden.', 'bogen-aus' => 'Fragebogen ausgeschaltet.',
         'score-import' => 'Score übernommen. Er ist noch ausgeschaltet: bitte Formeln und Stufen prüfen (Stift → „Ausprobieren“) und dann einschalten.',
         'scores-import' => 'Scores übernommen. Sie sind noch ausgeschaltet: bitte jeden prüfen (Stift → „Ausprobieren“) und dann einschalten.',
     ];
@@ -65,6 +65,13 @@ final class Ansicht {
         $q = array_filter($q, fn($w) => $w !== '' && $w !== null);
         return fb_basis() . $pfad . ($q ? '?' . http_build_query($q) : '');
     }
+    /** Schiebeschalter „eingeschaltet/aus“ für eine Zeile der Vorlagenlisten (Fragebögen und Scores); schaltet sofort um. */
+    public static function schalter(string $aktion, int $id, bool $an, string $titel): string {
+        $was = '„' . $titel . '“ ' . ($an ? 'ausschalten' : 'einschalten');
+        return self::form($aktion, ['id' => $id, 'an' => $an ? '0' : '1'], 'fb-schaltform') . '<button class="schalter' . ($an ? ' an' : '') . '" role="switch" aria-checked="' . ($an ? 'true' : 'false')
+            . '" title="' . fb_h($was) . '" aria-label="' . fb_h($was) . '"></button><span class="fb-schaltwort" aria-hidden="true">' . ($an ? 'an' : 'aus') . '</span></form>';
+    }
+
     public static function form(string $aktion, array $felder = [], string $klasse = '', string $ziel = ''): string {
         $o = '<form method="post"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . ($ziel !== '' ? ' action="' . fb_h($ziel) . '"' : '') . '><input type="hidden" name="kienzle-csrf" value="' . fb_h(self::$csrf)
             . '"><input type="hidden" name="aktion" value="' . fb_h($aktion) . '">';
@@ -395,9 +402,10 @@ final class Ansicht {
             . self::ico('plus') . 'Muster neu hinzufügen</button></form></div><section class="card"><ul class="fb-vorlagen">';
         foreach (Boegen::alle() as $b) {
             $fragen = count(array_filter($b['daten']['bausteine'] ?? [], static fn($x) => $x['typ'] !== 'info'));
-            $o .= '<li><span class="mark-icon">' . self::ico('dok') . '</span><div><b>' . fb_h($b['titel']) . '</b> ' . ($b['aktiv'] ? self::tag('eingeschaltet', 'ok') : self::tag('aus'))
+            $o .= '<li' . ($b['aktiv'] ? '' : ' class="fb-aus"') . '><span class="mark-icon">' . self::ico('dok') . '</span><div><b>' . fb_h($b['titel']) . '</b>'
                 . (($b['daten']['wertung']['aktiv'] ?? false) ? ' ' . self::tag('mit Punkten') : '')
                 . implode('', array_map(static fn($c) => ' ' . self::tag(strtoupper($c)), array_keys($b['daten']['sprachen'] ?? []))) . '<small>' . fb_h($b['kurz']) . ' · ' . $fragen . ' Fragen · geändert ' . date('d.m.Y', $b['geaendert']) . '</small></div>'
+                . self::schalter('bogen-aktiv', (int)$b['id'], (bool)$b['aktiv'], $b['titel'])
                 . '<a class="ib" href="' . fb_h(self::u('/vorlagen/export', ['id' => $b['id']])) . '" title="Als Datei sichern" aria-label="' . fb_h($b['titel']) . ' als Datei sichern">' . self::ico('export') . '</a>'
                 . '<a class="ib" href="' . fb_h(self::u('/vorlagen', ['id' => $b['id']])) . '" title="Bearbeiten" aria-label="' . fb_h($b['titel']) . ' bearbeiten">' . self::ico('stift') . '</a>'
                 . self::form('bogen-loeschen', ['id' => $b['id']], 'inline') . self::ib('muell', 'Fragebogen „' . $b['titel'] . '“ löschen', 'rot', ' data-loeschen="Fragebogen löschen?"') . '</form></li>';

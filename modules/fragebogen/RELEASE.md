@@ -1,5 +1,14 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.22
+
+- **Ein- und Ausschalten per Schiebeschalter** direkt in der Liste unter Vorlagen, für Fragebögen und für Scores (Wunsch des Nutzers: das Häkchen beim
+  Bearbeiten wurde kaum gefunden). Ein Klick schaltet sofort um; ausgeschaltete Zeilen sind blasser. Das Häkchen „Eingeschaltet“ beim Bearbeiten bleibt.
+  Bei den Scores ersetzt der Schalter den Knopf „Einschalten/Ausschalten“; nicht eingeschaltete Scores tragen weiter die Marke „bitte prüfen“.
+- Neue Aktion `bogen-aktiv` (`Boegen::einschalten`, Recht „Vorlagen“). Auf dem Handy stehen Schalter und Knöpfe unter dem Text.
+- Das Dateifeld hinter „Importieren“ ist jetzt sicher versteckt (war je nach Browser neben dem Knopf sichtbar).
+- Geprüft mit Tests und in Chromium in der lokalen Vorschau (breit und 390 px); nicht auf der VM.
+
 ## 0.1.0-beta.21
 
 - **Zwei neue Muster** (Wunsch des Nutzers, aus seinen Bögen übernommen), als Dateien im Ordner `muster/` des Moduls (`Muster::dateien`, gleiches Format wie der

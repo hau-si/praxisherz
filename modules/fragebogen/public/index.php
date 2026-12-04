@@ -488,6 +488,10 @@ try {
                     $bid = (int)($_POST['id'] ?? 0);
                     Boegen::spracheLoeschen($bid, (string)($_POST['sprache'] ?? ''), $wer);
                     fb_weiter($base . '/vorlagen?id=' . $bid, 'sprache-weg');
+                case 'bogen-aktiv':
+                    $darf($r['vorlagen']);
+                    Boegen::einschalten((int)($_POST['id'] ?? 0), ($_POST['an'] ?? '') === '1', $wer);
+                    fb_weiter($base . '/vorlagen', ($_POST['an'] ?? '') === '1' ? 'bogen-an' : 'bogen-aus');
                 case 'score-aktiv':
                     $darf($r['vorlagen']);
                     Scores::einschalten((int)($_POST['id'] ?? 0), ($_POST['an'] ?? '') === '1');
