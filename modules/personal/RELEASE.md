@@ -1,5 +1,18 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.11
+
+- **Urlaub bei Teilzeit automatisch umrechnen:** Im Vertragsstand tragen Sie den Urlaub der vollen Woche ein (zum Beispiel 29 Tage) und setzen den Haken
+  „Urlaubstage gelten für die 5-Tage-Woche – bei weniger Arbeitstagen umrechnen“. Praxisherz rechnet dann Tage × Arbeitstage ÷ 5 (29 Tage bei 3 Arbeitstagen = 17,4).
+  Der Rechenweg steht beim Vertrag. Bestehende Vertragsstände bleiben unverändert (ohne Haken zählen die Tage wie eingetragen).
+- **Rundung:** Einstellungen → Urlaub → „Bruchteile von Urlaubstagen“. Vorgabe nach § 5 Abs. 2 Bundesurlaubsgesetz: ab einem halben Tag wird aufgerundet,
+  kleinere Bruchteile bleiben stehen. Wahlweise „darunter abrunden“ (wenn Tarif- oder Arbeitsvertrag das vorsieht) oder „nicht runden“.
+  **Geändert:** Bei angefangenen Jahren (Eintritt, Austritt, Vertragswechsel) wurde bisher immer auf halbe Tage aufgerundet; jetzt gilt auch dort diese Regel.
+- **Zusatzurlaub ab Alter:** Ab dem Kalenderjahr, in dem jemand das eingestellte Alter erreicht (Vorgabe 55 Jahre, 2 Tage; 0 = keiner), kommen die Zusatztage
+  vor dem Umrechnen dazu. Gilt für Vertragsstände mit dem Haken; das Geburtsdatum muss in den Stammdaten stehen.
+- **Zusatzurlaub bei Schwerbehinderung:** neues Feld im Vertragsstand (Tage bei 5 Arbeitstagen, gesetzlich 5); wird auf die Arbeitstage umgerechnet.
+- Datenbank 5. **Nicht geprüft:** auf der VM; die Regeln sind nicht rechtlich geprüft (Tarifvertrag und Arbeitsvertrag können abweichen).
+
 ## 0.1.0-beta.10
 
 - **Freizeitausgleich (FZA) beantragen:** Die Art „Überstunden-Ausgleich“ heißt jetzt „Freizeitausgleich (FZA)“ und steht im Antrag immer zur Wahl – auch wenn

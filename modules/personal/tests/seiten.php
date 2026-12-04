@@ -378,6 +378,10 @@ check(str_contains($o, 'Anspruch 2026') && str_contains($o, '<strong>24</strong>
 check((int)db($dir)->query("SELECT COUNT(*) FROM praxistage WHERE art = 'zu'")->fetchColumn() === 5 && (int)db($dir)->query("SELECT COUNT(*) FROM praxistage WHERE art = 'feiertag'")->fetchColumn() === 1, 'Feiertage und Schließtage der Basis gemerkt');
 $o = aufruf($dir, '/personal/urlaub?monat=2027-01', 'anna', 'eigenes');
 check(str_contains($o, 'Team im Januar 2027') && str_contains($o, 'title="Heilige Drei Könige"') && str_contains($o, 'class="zu" title="Praxis geschlossen"'), 'Plan zeigt Feiertag und Schließung');
+$o = aufruf($dir, '/personal/team?id=1&reiter=vertrag&neu=1', 'erika', '', 'admin');
+check(str_contains($o, 'name="urlaub_voll" value="1"') && str_contains($o, 'name="urlaub_sb"') && str_contains($o, 'bei weniger Arbeitstagen umrechnen'), 'Vertragsstand: Urlaub umrechnen und Zusatzurlaub bei Schwerbehinderung');
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin');
+check(str_contains($o, 'name="urlaub_rundung"') && str_contains($o, 'name="urlaub_alter" value="55"') && str_contains($o, 'name="urlaub_alter_tage" value="2"'), 'Einstellungen: Rundung und Zusatzurlaub ab Alter');
 $o = aufruf($dir, '/personal/urlaub?neu=1', 'anna', 'eigenes');
 check(str_contains($o, 'value="urlaub-antrag"') && str_contains($o, '<option value="fortbildung"') && !str_contains($o, '<option value="krank"') && !str_contains($o, 'name="ma"'), 'Antragsformular der MFA');
 check(str_contains($o, '<option value="ausgleich">Freizeitausgleich (FZA)</option>') && str_contains($o, 'Urlaub oder Freizeitausgleich beantragen'), 'FZA lässt sich auch ohne Stundenkonto beantragen');

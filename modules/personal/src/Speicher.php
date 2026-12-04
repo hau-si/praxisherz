@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 4;
+    public const VERSION = 5;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -228,6 +228,12 @@ final class Speicher {
                 gesehen INTEGER NOT NULL DEFAULT 1, gesehen_von INTEGER NOT NULL DEFAULT 0)');
             // Feste Stunden je Wochentag im Vertragsstand als „1:480,2:360“ (Minuten); leer = Wochenstunden gleichmäßig auf die Arbeitstage.
             $pdo->exec('ALTER TABLE vertraege ADD COLUMN tagstunden TEXT NOT NULL DEFAULT \'\'');
+        }
+        if ($v < 5) {
+            // Urlaub im Vertragsstand: urlaub_voll = 1 heißt, die Urlaubstage gelten für die 5-Tage-Woche und werden auf die Arbeitstage umgerechnet
+            // (0 = wie eingetragen, so standen alle Stände bisher); urlaub_sb = Zusatzurlaub bei Schwerbehinderung in Tagen der 5-Tage-Woche.
+            $pdo->exec('ALTER TABLE vertraege ADD COLUMN urlaub_voll INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('ALTER TABLE vertraege ADD COLUMN urlaub_sb INTEGER NOT NULL DEFAULT 0');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.153
+
+- „Neu in Praxisherz“: Eintrag zum Urlaub bei Teilzeit und zum Zusatzurlaub (Personal 0.1.0-beta.11); Suchwörter „Teilzeit“, „Zusatzurlaub“, „Schwerbehinderung“,
+  „Rundung“. Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.152
 
 - „Neu in Praxisherz“: Eintrag zum Urlaubsantrag mit Freizeitausgleich und Kalender (Personal 0.1.0-beta.10); Suchwörter „FZA“, „Freizeitausgleich“, „abfeiern“

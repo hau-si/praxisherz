@@ -353,7 +353,7 @@ final class UrlaubAnsicht {
             }
             $o .= '</tr>';
         }
-        return $o . '</table></div><p class="muted pe-klein">Anspruch: je vollem Monat der Beschäftigung ein Zwölftel der Urlaubstage aus dem Vertragsstand, auf halbe Tage aufgerundet. Abweichungen tragen Sie beim Namen als Korrektur ein.</p></section>';
+        return $o . '</table></div><p class="muted pe-klein">Anspruch: je vollem Monat der Beschäftigung ein Zwölftel des Jahresurlaubs aus dem Vertragsstand (bei Teilzeit umgerechnet, mit Zusatzurlaub), gerundet wie unter Einstellungen → Urlaub gewählt. Abweichungen tragen Sie beim Namen als Korrektur ein.</p></section>';
     }
 
     // ---- Einstellungen und Hinweise ---------------------------------------------------------------------------------------------
@@ -369,7 +369,10 @@ final class UrlaubAnsicht {
             . Ansicht::feld('Erstes vollständig geführtes Jahr ' . Ansicht::hilfe('Aus diesem Jahr und allen späteren geht der Resturlaub automatisch ins nächste Jahr. Für das Jahr davor tragen Sie den Rest je Person von Hand ein (Übersicht → Name → Urlaubskonto anpassen).'), 'urlaub_start', (string)Urlaub::startjahr(), 'number', ' min="2000" max="2100" required')
             . Ansicht::feld('Mindestbesetzung (Personen, 0 = nicht prüfen) ' . Ansicht::hilfe('Sind an einem Tag weniger Personen anwesend, steht die Zahl im Monatsplan rot und der Antrag ist markiert. Genehmigen bleibt möglich.'), 'urlaub_mindest', Urlaub::einstellung('urlaub_mindest'), 'number', ' min="0" max="200" required')
             . Ansicht::feld('Stundenkonto führen ab (leer = kein Stundenkonto) ' . Ansicht::hilfe('Ab diesem Tag wird die gestempelte Zeit gegen das Soll aus dem Vertrag gerechnet. Wählen Sie einen Tag, ab dem alle zuverlässig stempeln, und tragen Sie vorhandene Plus- oder Minusstunden je Person als Buchung „Startwert“ ein.'),
-                'konto_ab', Konto::ab(), 'date') . '</div>'
+                'konto_ab', Konto::ab(), 'date')
+            . Ansicht::wahl('Bruchteile von Urlaubstagen ' . Ansicht::hilfe('Entsteht beim Umrechnen auf Teilzeit oder bei einem angefangenen Jahr ein Bruchteil, wird ab einem halben Tag auf einen ganzen Tag aufgerundet (§ 5 Abs. 2 Bundesurlaubsgesetz). Kleinere Bruchteile bleiben nach dem Gesetz stehen; abgerundet wird nur, wenn Ihr Tarif- oder Arbeitsvertrag das vorsieht.'), 'urlaub_rundung', Urlaub::RUNDUNG, Urlaub::einstellung('urlaub_rundung'))
+            . Ansicht::feld('Zusatzurlaub ab Alter (Jahre) ' . Ansicht::hilfe('Ab dem Kalenderjahr, in dem jemand dieses Alter erreicht, kommen die Zusatztage zum Urlaub der 5-Tage-Woche dazu. Gilt für Vertragsstände mit dem Haken „umrechnen“; das Geburtsdatum muss in den Stammdaten stehen.'), 'urlaub_alter', Urlaub::einstellung('urlaub_alter'), 'number', ' min="18" max="70" required')
+            . Ansicht::feld('Zusatztage ab diesem Alter (0 = keine)', 'urlaub_alter_tage', Urlaub::einstellung('urlaub_alter_tage'), 'number', ' min="0" max="10" required') . '</div>'
             . '<label class="check"><input type="checkbox" name="urlaub_mail" value="1"' . (Urlaub::einstellung('urlaub_mail') === '1' ? ' checked' : '') . '> Neue Anträge per E-Mail melden (an die Adressen unter „Erinnerungen“)</label>'
             . '<p class="actions"><button class="primary">Speichern</button></p></form></details>';
     }

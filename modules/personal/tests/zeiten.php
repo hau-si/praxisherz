@@ -17,7 +17,7 @@ $t = static fn(string $wann): int => (int)strtotime($wann);
 check(date_default_timezone_get() === 'Europe/Berlin', 'Zeit der Praxis');
 
 // Schema 2 auch aus Fassung 1 heraus
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 4, 'Schema 4');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 5, 'Schema 5');
 $id = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01', 'personalnr' => '7'], ['anna', 'ben'], $erika);
 $jung = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'azubi', 'login' => 'ben', 'geburt' => '2010-03-01', 'eintritt' => '2026-09-01'], ['anna', 'ben'], $erika);
 Personal::vertragSpeichern($id, 0, ['ab' => '2020-03-01', 'stunden' => '30', 'tage' => '4', 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);
