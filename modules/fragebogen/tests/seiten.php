@@ -23,7 +23,7 @@ function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'mitar
         . ' $GLOBALS["fb_test_modul"] = new KienzleModul("fragebogen", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["fb_ort"] ?? ""); });'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $env = ['KIENZLE_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin', 'KIENZLE_AUSTAUSCH_SIGNATUR' => "$dir/austausch"];
+    $env = ['KIENZLE_FRAGEBOGEN_SCORES' => $GLOBALS['fb_scores'] ?? "$dir/keine-scores", 'KIENZLE_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin', 'KIENZLE_AUSTAUSCH_SIGNATUR' => "$dir/austausch"];
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
@@ -284,7 +284,7 @@ check(str_contains(aufruf($dir, '/fragebogen/scores', 'einladen,lesen'), '#CODE=
 check(ort(aufruf($dir, '/fragebogen/', 'scores')) === '' && str_contains(aufruf($dir, '/fragebogen/', 'scores'), '#CODE=303'), 'nur Scores: weiter zu den Scores');
 $o = aufruf($dir, '/fragebogen/scores', 'scores');
 check(str_contains($o, '#CODE=200') && str_contains($o, '<h1>Scores</h1>') && str_contains($o, 'scores.js') && !str_contains($o, ' style="'), 'Seite Scores ohne Inline-Stile');
-check(str_contains($o, 'Noch kein Score') && !str_contains($o, 'href="/fragebogen/vorlagen'), 'leer: Praxisherz liefert keine Scores mit; ohne Recht kein Weg zu den Vorlagen');
+check(str_contains($o, 'Noch kein Score') && !str_contains($o, 'href="/fragebogen/vorlagen'), 'leer; ohne Recht kein Weg zu den Vorlagen');
 check((int)db($dir)->query('SELECT COUNT(*) FROM scores')->fetchColumn() === 0, 'kein Score eingebaut');
 // Editor: prüfen und rechnen ohne zu speichern, dann anlegen (erfundener Beispiel-Score)
 $bsp = ['kategorien' => ['Beispiel'], 'quelle' => 'erfunden', 'felder' => [['id' => 'sturz', 'typ' => 'janein', 'frage' => 'Sturz im letzten Jahr', 'punkte' => 2],
@@ -371,5 +371,14 @@ check(str_contains($o, 'id="scores"') && str_contains($o, 'name="verlauf_tage"')
 aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'score-einstellungen', 'verlauf_tage' => '365', 'angaben_tage' => '90', 'score_kuerzel' => 'SC']));
 $o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin');
 check(str_contains($o, 'value="365"') && str_contains($o, 'value="SC"'), 'Einstellungen gespeichert');
+
+// Mitgelieferte Scores: stehen ausgeschaltet unter Vorlagen, auf der Score-Seite erst nach dem Einschalten
+$GLOBALS['fb_scores'] = dirname(__DIR__) . '/scores';
+db($dir)->exec('DELETE FROM scores');
+$o = aufruf($dir, '/fragebogen/vorlagen?art=scores', 'vorlagen');
+check(substr_count($o, 'name="aktion" value="score-aktiv"') === 51 && !str_contains($o, 'aria-checked="true"') && str_contains($o, 'CHA₂DS₂-VASc') && !str_contains($o, ' · von '), 'Vorlagen: 51 mitgelieferte Scores, alle aus, ohne Verfasser');
+$o = aufruf($dir, '/fragebogen/scores', 'scores');
+check(str_contains($o, 'Noch kein Score eingeschaltet') && str_contains($o, 'zunächst alle ausgeschaltet'), 'Score-Seite: Hinweis auf die ausgeschalteten Scores');
+unset($GLOBALS['fb_scores']);
 
 echo "Fragebogen-Seiten: alle Tests bestanden\n";

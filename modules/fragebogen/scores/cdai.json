@@ -1,0 +1,175 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "CDAI – Morbus-Crohn-Aktivitätsindex",
+            "kurz": "Krankheitsaktivität nach Best",
+            "hinweis": "Stühle, Bauchschmerz und Befinden als Summe der letzten 7 Tage aus dem Patiententagebuch. Hämatokrit: Abweichung von 47 % (Männer) bzw. 42 % (Frauen).\nGewicht: Prozent unter dem Standardgewicht (Übergewicht höchstens −10).\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Best WR et al., Gastroenterology 1976;70:439–444",
+            "verfasser": "",
+            "kategorien": [
+                "Gastroenterologie"
+            ],
+            "felder": [
+                {
+                    "id": "stuehle",
+                    "typ": "zahl",
+                    "frage": "Flüssige oder sehr weiche Stühle (Summe aus 7 Tagen)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 300
+                },
+                {
+                    "id": "schmerz",
+                    "typ": "zahl",
+                    "frage": "Bauchschmerzen (Summe aus 7 Tagen)",
+                    "hilfe": "je Tag 0 = keine, 1 = leicht, 2 = mäßig, 3 = stark",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 21
+                },
+                {
+                    "id": "befinden",
+                    "typ": "zahl",
+                    "frage": "Allgemeinbefinden (Summe aus 7 Tagen)",
+                    "hilfe": "je Tag 0 = gut … 4 = unerträglich",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 28
+                },
+                {
+                    "id": "komplikationen",
+                    "typ": "mehrfach",
+                    "frage": "Begleiterscheinungen",
+                    "hilfe": "",
+                    "freiwillig": true,
+                    "optionen": [
+                        {
+                            "text": "Arthritis oder Gelenkschmerzen",
+                            "punkte": 20
+                        },
+                        {
+                            "text": "Iritis oder Uveitis",
+                            "punkte": 20
+                        },
+                        {
+                            "text": "Erythema nodosum, Pyoderma gangraenosum oder Aphthen",
+                            "punkte": 20
+                        },
+                        {
+                            "text": "Analfissur, -fistel oder -abszess",
+                            "punkte": 20
+                        },
+                        {
+                            "text": "andere Fisteln",
+                            "punkte": 20
+                        },
+                        {
+                            "text": "Fieber über 37,8 °C in der letzten Woche",
+                            "punkte": 20
+                        }
+                    ]
+                },
+                {
+                    "id": "antidiarrhoika",
+                    "typ": "janein",
+                    "frage": "Mittel gegen Durchfall (z. B. Loperamid, Opiate)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 30,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "resistenz",
+                    "typ": "auswahl",
+                    "frage": "Tastbare Resistenz im Bauch",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "nein",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "fraglich",
+                            "punkte": 20
+                        },
+                        {
+                            "text": "sicher",
+                            "punkte": 50
+                        }
+                    ]
+                },
+                {
+                    "id": "haematokrit",
+                    "typ": "zahl",
+                    "frage": "Hämatokrit",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "%",
+                    "min": 10,
+                    "max": 65
+                },
+                {
+                    "id": "gewicht",
+                    "typ": "zahl",
+                    "frage": "Gewicht",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "gewicht",
+                    "einheit": "kg",
+                    "min": 1,
+                    "max": 400
+                },
+                {
+                    "id": "standardgewicht",
+                    "typ": "zahl",
+                    "frage": "Standardgewicht",
+                    "hilfe": "nach Größe und Geschlecht",
+                    "freiwillig": false,
+                    "einheit": "kg",
+                    "min": 30,
+                    "max": 150
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "CDAI",
+                    "formel": "2 * stuehle + 5 * schmerz + 7 * befinden + komplikationen + antidiarrhoika + resistenz + 6 * (wenn(weiblich; 42; 47) - haematokrit) + max(100 * (1 - gewicht / standardgewicht); -10)",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": -1000,
+                            "text": "Remission",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 150,
+                            "text": "leichte Aktivität",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 220,
+                            "text": "mäßige Aktivität",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 451,
+                            "text": "schwere Aktivität",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}; {{geschlecht}}"
+        }
+    ]
+}

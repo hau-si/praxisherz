@@ -10,7 +10,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/fragebogen';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 8;
+    public const VERSION = 9;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/fragebogen.db';
@@ -121,7 +121,7 @@ final class Speicher {
             $pdo->exec('CREATE INDEX bewertungen_tag ON bewertungen (tag)');
         }
         if ($v < 8) {
-            // Scores (Beschreibung als JSON, keine mitgelieferten), Favoriten je Benutzer, gemerkte Angaben je Patient (verschlüsselt) und der
+            // Scores (Beschreibung als JSON), Favoriten je Benutzer, gemerkte Angaben je Patient (verschlüsselt) und der
             // Verlauf der gerechneten Scores. „patient“ ist nur ein Abdruck (T2med-Kennung bzw. Name und Geburtsdatum), der Inhalt ist verschlüsselt.
             $pdo->exec('CREATE TABLE scores (id INTEGER PRIMARY KEY AUTOINCREMENT, titel TEXT NOT NULL, kurz TEXT NOT NULL DEFAULT \'\', daten TEXT NOT NULL,
                 aktiv INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1, geaendert INTEGER NOT NULL, geaendert_von TEXT NOT NULL DEFAULT \'\')');
@@ -132,6 +132,18 @@ final class Speicher {
             $pdo->exec('CREATE INDEX score_ergebnisse_patient ON score_ergebnisse (patient, zeit)');
             // Start aus T2med mit dem Knopf „Scores“ (Schema praxisherz-scores) führt gleich auf die Score-Seite.
             $pdo->exec('ALTER TABLE starts ADD COLUMN ziel TEXT NOT NULL DEFAULT \'\'');
+        }
+        if ($v < 9) {
+            // Mitgelieferte Scores (Ordner „scores“ des Moduls): Merkliste, welche schon angelegt wurden, damit gelöschte nicht wiederkommen.
+            $pdo->exec('CREATE TABLE score_muster (name TEXT PRIMARY KEY)');
+            // Früher verteilte Score-Dateien trugen einen Verfasser-Vermerk; er entfällt.
+            $aendern = $pdo->prepare('UPDATE scores SET daten = ? WHERE id = ?');
+            foreach ($pdo->query('SELECT id, daten FROM scores')->fetchAll() as $z) {
+                $d = json_decode((string)$z['daten'], true);
+                if (!is_array($d) || !str_starts_with((string)($d['verfasser'] ?? ''), 'Erstellt mit Hilfe von')) continue;
+                $d['verfasser'] = '';
+                $aendern->execute([(string)json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), (int)$z['id']]);
+            }
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

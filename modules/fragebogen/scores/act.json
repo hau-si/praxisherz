@@ -1,0 +1,196 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "ACT – Asthmakontrolltest",
+            "kurz": "Asthmakontrolle der letzten 4 Wochen (5–25)",
+            "hinweis": "Die Fragen stehen nur als Stichworte; der Originalfragebogen ist geschützt (Nutzungsbedingungen beachten). Ab 12 Jahren.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Nathan RA et al., J Allergy Clin Immunol 2004;113:59–65",
+            "verfasser": "",
+            "kategorien": [
+                "Pneumologie"
+            ],
+            "felder": [
+                {
+                    "id": "f1",
+                    "typ": "auswahl",
+                    "frage": "1. Asthma hat bei Arbeit, Schule oder zu Hause eingeschränkt",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "immer",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "meistens",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "manchmal",
+                            "punkte": 3
+                        },
+                        {
+                            "text": "selten",
+                            "punkte": 4
+                        },
+                        {
+                            "text": "nie",
+                            "punkte": 5
+                        }
+                    ]
+                },
+                {
+                    "id": "f2",
+                    "typ": "auswahl",
+                    "frage": "2. Kurzatmigkeit",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "mehr als einmal täglich",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "einmal täglich",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "3- bis 6-mal je Woche",
+                            "punkte": 3
+                        },
+                        {
+                            "text": "1- bis 2-mal je Woche",
+                            "punkte": 4
+                        },
+                        {
+                            "text": "nie",
+                            "punkte": 5
+                        }
+                    ]
+                },
+                {
+                    "id": "f3",
+                    "typ": "auswahl",
+                    "frage": "3. Nächtliches oder zu frühes Erwachen durch Asthma",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "4 oder mehr Nächte je Woche",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "2 bis 3 Nächte je Woche",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "einmal je Woche",
+                            "punkte": 3
+                        },
+                        {
+                            "text": "ein- oder zweimal",
+                            "punkte": 4
+                        },
+                        {
+                            "text": "nie",
+                            "punkte": 5
+                        }
+                    ]
+                },
+                {
+                    "id": "f4",
+                    "typ": "auswahl",
+                    "frage": "4. Notfallmedikament gebraucht",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "3-mal täglich oder öfter",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "1- bis 2-mal täglich",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "2- bis 3-mal je Woche",
+                            "punkte": 3
+                        },
+                        {
+                            "text": "einmal je Woche oder seltener",
+                            "punkte": 4
+                        },
+                        {
+                            "text": "nie",
+                            "punkte": 5
+                        }
+                    ]
+                },
+                {
+                    "id": "f5",
+                    "typ": "auswahl",
+                    "frage": "5. Eigene Einschätzung der Asthmakontrolle",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "überhaupt nicht",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "schlecht",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "etwas",
+                            "punkte": 3
+                        },
+                        {
+                            "text": "gut",
+                            "punkte": 4
+                        },
+                        {
+                            "text": "völlig",
+                            "punkte": 5
+                        }
+                    ]
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "ACT",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 5,
+                            "text": "Asthma unkontrolliert",
+                            "art": "err"
+                        },
+                        {
+                            "ab": 16,
+                            "text": "Asthma teilweise kontrolliert",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 20,
+                            "text": "Asthma gut kontrolliert",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 25,
+                            "text": "Asthma vollständig kontrolliert",
+                            "art": "ok"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

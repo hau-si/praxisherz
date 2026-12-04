@@ -1,0 +1,101 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "MIDAS",
+            "kurz": "Beeinträchtigung durch Kopfschmerzen in den letzten 3 Monaten",
+            "hinweis": "Jeweils Zahl der Tage in den letzten 3 Monaten. Die Fragen stehen nur als Stichworte.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Stewart WF et al., Neurology 2001;56(Suppl 1):S20–S28",
+            "verfasser": "",
+            "kategorien": [
+                "Neurologie"
+            ],
+            "felder": [
+                {
+                    "id": "f1",
+                    "typ": "zahl",
+                    "frage": "1. Tage mit Fehlen bei Arbeit oder Schule",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "Tage",
+                    "min": 0,
+                    "max": 92
+                },
+                {
+                    "id": "f2",
+                    "typ": "zahl",
+                    "frage": "2. Tage mit halbierter Leistung bei Arbeit oder Schule",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "Tage",
+                    "min": 0,
+                    "max": 92
+                },
+                {
+                    "id": "f3",
+                    "typ": "zahl",
+                    "frage": "3. Tage ohne Hausarbeit",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "Tage",
+                    "min": 0,
+                    "max": 92
+                },
+                {
+                    "id": "f4",
+                    "typ": "zahl",
+                    "frage": "4. Tage mit halbierter Leistung im Haushalt",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "Tage",
+                    "min": 0,
+                    "max": 92
+                },
+                {
+                    "id": "f5",
+                    "typ": "zahl",
+                    "frage": "5. Tage ohne Familie, soziale oder Freizeitaktivitäten",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "Tage",
+                    "min": 0,
+                    "max": 92
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "MIDAS",
+                    "formel": "f1 + f2 + f3 + f4 + f5",
+                    "einheit": "Tage",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "Grad I – wenig oder keine Beeinträchtigung",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 6,
+                            "text": "Grad II – geringe Beeinträchtigung",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 11,
+                            "text": "Grad III – mäßige Beeinträchtigung",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 21,
+                            "text": "Grad IV – schwere Beeinträchtigung",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

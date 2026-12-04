@@ -1,0 +1,84 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "FIB-4",
+            "kurz": "Risiko einer fortgeschrittenen Leberfibrose",
+            "hinweis": "Alter × GOT / (Thrombozyten × Wurzel aus GPT). Ab 65 Jahren gilt als untere Grenze 2,0 statt 1,3. Unter 35 Jahren wenig aussagekräftig.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Sterling RK et al., Hepatology 2006;43:1317–1325; EASL-Leitlinie nicht-invasive Tests 2021",
+            "verfasser": "",
+            "kategorien": [
+                "Gastroenterologie"
+            ],
+            "felder": [
+                {
+                    "id": "got",
+                    "typ": "zahl",
+                    "frage": "GOT (AST)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "U/l",
+                    "min": 1,
+                    "max": 5000
+                },
+                {
+                    "id": "gpt",
+                    "typ": "zahl",
+                    "frage": "GPT (ALT)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "U/l",
+                    "min": 1,
+                    "max": 5000
+                },
+                {
+                    "id": "thrombozyten",
+                    "typ": "zahl",
+                    "frage": "Thrombozyten",
+                    "hilfe": "Tausend je µl",
+                    "freiwillig": false,
+                    "einheit": "/nl",
+                    "min": 1,
+                    "max": 2000
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "fib4",
+                    "titel": "FIB-4",
+                    "formel": "alter * got / (thrombozyten * wurzel(gpt))",
+                    "einheit": "",
+                    "stellen": 2,
+                    "stufen": []
+                },
+                {
+                    "id": "einordnung",
+                    "titel": "Einordnung",
+                    "formel": "wenn(fib4 > 2,67; 3; wenn(fib4 < wenn(alter >= 65; 2; 1,3); 1; 2))",
+                    "einheit": "",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 1,
+                            "text": "fortgeschrittene Fibrose unwahrscheinlich",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 2,
+                            "text": "unklarer Bereich – weitere Abklärung (z. B. Elastographie)",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 3,
+                            "text": "fortgeschrittene Fibrose wahrscheinlich – hepatologische Abklärung",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "FIB-4 vom {{datum}}: {{fib4}} – {{einordnung.stufe}}\n{{angaben}}; Alter {{alter}}"
+        }
+    ]
+}

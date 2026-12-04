@@ -1,0 +1,195 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "ACR TI-RADS",
+            "kurz": "Ultraschall-Einstufung von Schilddrüsenknoten (ACR)",
+            "hinweis": "Punkte: 0 = TR1, 2 = TR2, 3 = TR3, 4–6 = TR4, ab 7 = TR5. Spongiforme Knoten erhalten 0 Punkte und werden nicht weiter bewertet (dann überall die erste Antwort wählen).\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Tessler FN et al., J Am Coll Radiol 2017;14:587–595",
+            "verfasser": "",
+            "kategorien": [
+                "Endokrinologie"
+            ],
+            "felder": [
+                {
+                    "id": "zusammensetzung",
+                    "typ": "auswahl",
+                    "frage": "Zusammensetzung",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "zystisch, fast vollständig zystisch oder spongiform",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "gemischt zystisch und solide",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "solide oder fast vollständig solide",
+                            "punkte": 2
+                        }
+                    ]
+                },
+                {
+                    "id": "echogenitaet",
+                    "typ": "auswahl",
+                    "frage": "Echogenität",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "echofrei",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "echoreich oder echogleich",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "echoarm",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "sehr echoarm",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "form",
+                    "typ": "auswahl",
+                    "frage": "Form",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "breiter als hoch",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "höher als breit",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "rand",
+                    "typ": "auswahl",
+                    "frage": "Rand",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "glatt oder unscharf",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "gelappt oder unregelmäßig",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "Ausdehnung über die Schilddrüse hinaus",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "foci",
+                    "typ": "mehrfach",
+                    "frage": "Echogene Foci",
+                    "hilfe": "keine oder große Kometenschweif-Artefakte: nichts ankreuzen",
+                    "freiwillig": true,
+                    "optionen": [
+                        {
+                            "text": "Makrokalzifikationen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "periphere (Randsaum-)Kalzifikationen",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "punktförmige echogene Foci",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "durchmesser",
+                    "typ": "zahl",
+                    "frage": "Größter Durchmesser",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "mm",
+                    "min": 1,
+                    "max": 150
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "ACR TI-RADS",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "TR1 – benigne, keine Punktion",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 2,
+                            "text": "TR2 – nicht verdächtig, keine Punktion",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 3,
+                            "text": "TR3 – gering verdächtig: Punktion ab 25 mm, Kontrolle ab 15 mm",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 4,
+                            "text": "TR4 – mäßig verdächtig: Punktion ab 15 mm, Kontrolle ab 10 mm",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 7,
+                            "text": "TR5 – hochverdächtig: Punktion ab 10 mm, Kontrolle ab 5 mm",
+                            "art": "err"
+                        }
+                    ]
+                },
+                {
+                    "id": "vorgehen",
+                    "titel": "Vorgehen",
+                    "formel": "wenn(punkte >= 7; wenn(durchmesser >= 10; 2; wenn(durchmesser >= 5; 1; 0)); wenn(punkte >= 4; wenn(durchmesser >= 15; 2; wenn(durchmesser >= 10; 1; 0)); wenn(punkte >= 3; wenn(durchmesser >= 25; 2; wenn(durchmesser >= 15; 1; 0)); 0)))",
+                    "einheit": "",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "weder Punktion noch Kontrolle vorgesehen",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 1,
+                            "text": "Verlaufskontrolle im Ultraschall",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 2,
+                            "text": "Feinnadelpunktion empfohlen",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "ACR TI-RADS vom {{datum}}: {{punkte}} – {{punkte.stufe}}; {{vorgehen.stufe}}\n{{angaben}}"
+        }
+    ]
+}
