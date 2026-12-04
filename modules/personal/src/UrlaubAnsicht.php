@@ -27,7 +27,7 @@ final class UrlaubAnsicht {
 
     private static function legende(bool $jahr): string {
         $o = '<p class="pe-legende"><span><i class="u"></i>Urlaub</span><span><i class="a"></i>beantragt</span>';
-        if (self::darf() || $jahr) $o .= '<span><i class="k"></i>krank</span><span><i class="f"></i>Fortbildung, Berufsschule</span><span><i class="g"></i>Überstunden-Ausgleich</span>';
+        if (self::darf() || $jahr) $o .= '<span><i class="k"></i>krank</span><span><i class="f"></i>Fortbildung, Berufsschule</span><span><i class="g"></i>Freizeitausgleich (FZA)</span>';
         if (!self::darf() && !$jahr) $o .= '<span><i class="x"></i>abwesend</span>';
         return $o . '<span><i class="zu"></i>Praxis geschlossen</span><span><i class="ft"></i>Feiertag</span>' . ($jahr ? '<span><i class="eng"></i>es wird eng im Team</span>' : '') . '</p>';
     }
@@ -103,7 +103,7 @@ final class UrlaubAnsicht {
             . '<a class="ib" href="' . self::h(self::u(['monat' => $vor])) . '" title="Monat davor" aria-label="Monat davor">' . Ansicht::ico('zurueck') . '</a>'
             . ($monat !== substr($heute, 0, 7) ? '<a class="button secondary" href="' . self::h(self::u([])) . '">Heute</a>' : '')
             . '<a class="ib" href="' . self::h(self::u(['monat' => $nach])) . '" title="Monat danach" aria-label="Monat danach">' . Ansicht::ico('weiter') . '</a>'
-            . '<a class="button primary mit-icon" href="' . self::h(self::u(['neu' => 1, 'monat' => $monat])) . '">' . Ansicht::ico('plus') . ($ich ? 'Urlaub beantragen' : 'Abwesenheit eintragen') . '</a></div>';
+            . '<a class="button primary mit-icon" href="' . self::h(self::u(['neu' => 1, 'monat' => $monat])) . '">' . Ansicht::ico('plus') . ($ich ? 'Urlaub oder FZA beantragen' : 'Abwesenheit eintragen') . '</a></div>';
         if (!$team) return $o . '<p class="muted leerstand">Noch keine Personalakten.</p></section>';
         $tage = [];
         for ($d = $von; $d <= $bis; $d = Zeiten::plus($d, 1)) $tage[] = $d;
@@ -201,8 +201,7 @@ final class UrlaubAnsicht {
         $von = $datum($get['von'] ?? '');
         $zurueck = self::u(array_filter(['ansicht' => in_array($get['ansicht'] ?? '', ['jahr', 'antraege'], true) ? $get['ansicht'] : '', 'monat' => is_string($get['monat'] ?? null) ? $get['monat'] : '']));
         $arten = $leitung ? Urlaub::ARTEN : array_intersect_key(Urlaub::ARTEN, array_flip(Urlaub::SELBST));
-        if (!$leitung && !Konto::an()) unset($arten['ausgleich']);
-        $o = '<section class="card"><h2>' . ($leitung ? 'Abwesenheit eintragen oder beantragen' : 'Urlaub beantragen') . '</h2>';
+        $o = '<section class="card"><h2>' . ($leitung ? 'Abwesenheit eintragen oder beantragen' : 'Urlaub oder Freizeitausgleich beantragen') . '</h2>';
         if ($leitung) $o .= '<p class="muted">Was Sie hier eintragen, gilt sofort als genehmigt. Bei „Krank“ wird kein Grund gespeichert; andere sehen im Plan nur „abwesend“.</p>';
         elseif ($ich) $o .= '<p class="muted">Frei in ' . substr($heute, 0, 4) . ': <strong>' . self::h(Personal::komma(Urlaub::konto($ich, (int)substr($heute, 0, 4))['frei'], 1)) . ' Tage</strong>. Die Praxisleitung entscheidet über den Antrag; Sie sehen das Ergebnis hier und auf der Startseite.</p>';
         $o .= Ansicht::form('urlaub-antrag', [], 'pe-form', $zurueck) . '<div class="pe-felder">';
@@ -211,12 +210,25 @@ final class UrlaubAnsicht {
             foreach (Personal::liste(true, $heute) as $m) $namen[$m['id']] = $m['name'];
             $o .= Ansicht::wahl('Für', 'ma', $namen, (string)($wen['id'] ?? ''));
         }
-        $o .= Ansicht::wahl('Art', 'art', $arten, 'urlaub') . Ansicht::feld('Erster Tag', 'von', $von, 'date', ' required' . ($leitung ? '' : ' min="' . $heute . '"'))
-            . Ansicht::feld('Letzter Tag', 'bis', $datum($get['bis'] ?? '') ?: $von, 'date', $leitung ? '' : ' min="' . $heute . '"')
+        $o .= Ansicht::wahl('Art', 'art', $arten, 'urlaub') . Ansicht::feld('Erster Tag', 'von', $von, 'date', ' required data-pe-von' . ($leitung ? '' : ' min="' . $heute . '"'))
+            . Ansicht::feld('Letzter Tag', 'bis', $datum($get['bis'] ?? '') ?: $von, 'date', ' data-pe-bis' . ($leitung ? '' : ' min="' . $heute . '"'))
             . Ansicht::wahl('Halber Tag ' . Ansicht::hilfe('Nur für einen einzelnen Tag: zählt als halber Urlaubstag.'), 'halb', Urlaub::HALB, '')
-            . Ansicht::feld('Notiz (freiwillig)', 'notiz', '', 'text', ' maxlength="200"') . '</div>'
+            . Ansicht::feld('Notiz (freiwillig)', 'notiz', '', 'text', ' maxlength="200"') . '</div>' . self::zeitraum($heute, $leitung)
             . '<p class="actions"><button class="primary">' . ($leitung ? 'Eintragen' : 'Antrag stellen') . '</button> <a class="button secondary" href="' . self::h($zurueck) . '">Abbrechen</a></p></form></section>';
         return $o;
+    }
+
+    /**
+     * Kalender unter dem Antrag: Das Skript zeichnet die Monate, der erste Klick setzt den ersten, der zweite den letzten Tag, der Zeitraum
+     * dazwischen ist markiert. Ohne Skript bleibt der Kasten verborgen, die beiden Datumsfelder genügen.
+     */
+    private static function zeitraum(string $heute, bool $leitung): string {
+        $pt = Urlaub::praxistage();
+        $ab = $leitung ? Zeiten::plus($heute, -400) : $heute;
+        $nah = static fn(array $tage): array => array_filter($tage, static fn(string $d): bool => $d >= $ab && $d <= Zeiten::plus($heute, 800), ARRAY_FILTER_USE_KEY);
+        $daten = ['feiertag' => $nah($pt['feiertag']), 'zu' => array_keys($nah($pt['zu']))];
+        return '<div class="pe-zr" data-pe-zeitraum data-heute="' . $heute . '"' . ($leitung ? '' : ' data-min="' . $heute . '"') . ' hidden>'
+            . '<script type="application/json">' . json_encode($daten, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . '</script></div>';
     }
 
     // ---- Mein Jahr --------------------------------------------------------------------------------------------------------------
@@ -258,7 +270,7 @@ final class UrlaubAnsicht {
             }
             $o .= '</div></div>';
         }
-        $o .= '</div>' . self::legende(true) . '<p class="muted pe-klein">Einen freien Tag antippen, um ab diesem Tag ' . ($fremd ? 'etwas einzutragen' : 'Urlaub zu beantragen') . '.</p></section>';
+        $o .= '</div>' . self::legende(true) . '<p class="muted pe-klein">Einen freien Tag antippen, um ab diesem Tag ' . ($fremd ? 'etwas einzutragen' : 'Urlaub oder Freizeitausgleich zu beantragen') . '. Den letzten Tag wählen Sie danach im Kalender des Antrags.</p></section>';
         $hier = self::u($q + ['jahr' => $jahr]);
         $o .= '<div class="pe-zwei-gleich"><section class="card"><h2>Einträge ' . $jahr . '</h2>' . self::eigeneListe($m, $hier, $jahr, self::darf()) . '</section>';
         if (self::darf()) {
@@ -284,7 +296,7 @@ final class UrlaubAnsicht {
             $o .= '<tr><td>' . self::h(Zeiten::monatText($x['monat'])) . '</td><td class="pe-zahl">' . Zeiten::hm($x['soll']) . '</td><td class="pe-zahl">' . Zeiten::hm($x['ist']) . '</td><td class="pe-zahl' . ($x['saldo'] < 0 ? ' pe-minus' : '') . '">'
                 . Konto::text($x['saldo']) . '</td><td class="pe-zahl">' . ($x['buchungen'] !== 0 ? Konto::text($x['buchungen']) : '') . '</td><td class="pe-zahl' . ($x['stand'] < 0 ? ' pe-minus' : '') . '"><strong>' . Konto::text($x['stand']) . '</strong></td></tr>';
         }
-        $o .= '</table></div><p class="muted pe-klein">Soll = Wochenstunden geteilt durch die Arbeitstage laut Vertrag. Feiertage, Urlaub, Krankheit, Fortbildung und Berufsschule senken das Soll; ein Überstunden-Ausgleich nicht. Der heutige Tag zählt ab morgen.</p></section>';
+        $o .= '</table></div><p class="muted pe-klein">Soll = Wochenstunden geteilt durch die Arbeitstage laut Vertrag. Feiertage, Urlaub, Krankheit, Fortbildung und Berufsschule senken das Soll; ein Freizeitausgleich (FZA) nicht. Der heutige Tag zählt ab morgen.</p></section>';
         $o .= '<section class="card"><h2>Buchungen</h2>';
         if ($v['buchungen']) {
             $o .= '<div class="pe-breit"><table><tr><th>Datum</th><th class="pe-zahl">Stunden</th><th>Grund</th><th>von</th><th></th></tr>';

@@ -30,7 +30,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Zeiterfassung:** Nachfrage beim An- und Abmelden, pauschale Umkleidezeit, Pflichtpausen werden ergänzt und markiert, Warnungen (10 Stunden, Ruhezeit, 48 Stunden je Woche, fehlende Abmeldung),
   Korrektur und Nachtrag nur mit Grund und Protokoll, Übersicht für die Praxisleitung, Monat als Tabelle (CSV) für das Lohnbüro, Terminal für einen Chip-Leser.
 
-- **Urlaub:** Monatsplan des Teams, „Mein Jahr“, Antrag und Genehmigung (auch halbe Tage), Krank, Fortbildung, Berufsschule und Überstunden-Ausgleich, Urlaubskonto je Jahr mit Rest und Verfall,
+- **Urlaub:** Monatsplan des Teams, „Mein Jahr“, Antrag und Genehmigung (auch halbe Tage), Krank, Fortbildung, Berufsschule und Freizeitausgleich (FZA), Kalender im Antrag mit markiertem Zeitraum, Urlaubskonto je Jahr mit Rest und Verfall,
   Mindestbesetzung. Feiertage und Schließtage kommen aus Praxis → Öffnungszeiten.
 - **Stundenkonto:** gestempelte Zeit gegen das Soll aus dem Vertrag, je Monat mit laufendem Stand; Startwert, Auszahlung und Korrektur als Buchung mit Grund.
 - **Dienstplan:** Warnung bei zu kurzer Ruhezeit (unter 11 Stunden), mehr als 10 Stunden am Tag oder 48 Stunden in der Woche (unter 18: 12, 8 und 40 Stunden), auch vor dem Bestätigen eines Tauschs; Woche nach Personen oder nach Arbeitsplätzen, Schichten und freie Uhrzeiten, Entwurf und Veröffentlichen, Vorwoche kopieren, mehrere Musterwochen

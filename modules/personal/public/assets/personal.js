@@ -69,6 +69,116 @@
     feld.addEventListener('drop', (e) => senden(e.dataTransfer.files[0]));
   });
 
+  // Urlaubsantrag: Der letzte Tag folgt dem ersten; im Kalender darunter setzt der erste Klick den ersten, der zweite den letzten Tag.
+  const zr = document.querySelector('[data-pe-zeitraum]');
+  const von = document.querySelector('input[data-pe-von]');
+  const bis = document.querySelector('input[data-pe-bis]');
+  if (von && bis) {
+    const gueltig = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+    const zwei = (n) => String(n).padStart(2, '0');
+    const plus = (d, n) => { const t = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) + n)); return t.getUTCFullYear() + '-' + zwei(t.getUTCMonth() + 1) + '-' + zwei(t.getUTCDate()); };
+    const wtag = (d) => (new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))).getUTCDay() + 6) % 7;
+    const deutsch = (d) => d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4);
+    const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+    const TAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+    let vorher = von.value;
+    let wartet = gueltig(von.value) && bis.value === von.value;
+    let monat = (gueltig(von.value) ? von.value : (zr ? zr.dataset.heute : '') || '').slice(0, 7);
+    let zeichnen = () => {};
+    let faerben = () => {};
+
+    von.addEventListener('change', () => {
+      if (!gueltig(von.value)) return;
+      // folgt, solange der letzte Tag leer ist, noch dem alten ersten Tag entspricht oder vor dem neuen läge
+      if (!gueltig(bis.value) || bis.value === vorher || bis.value < von.value) { bis.value = von.value; wartet = true; }
+      bis.min = von.value;
+      vorher = von.value;
+      monat = von.value.slice(0, 7);
+      zeichnen();
+    });
+    bis.addEventListener('change', () => { wartet = false; faerben(); });
+
+    if (zr && monat) {
+      let daten = { feiertag: {}, zu: [] };
+      try { daten = JSON.parse(zr.querySelector('script').textContent) || daten; } catch (e) { /* ohne Feiertage */ }
+      const feiertag = daten.feiertag && !Array.isArray(daten.feiertag) ? daten.feiertag : {};
+      const zu = new Set(daten.zu || []);
+      const min = zr.dataset.min || '';
+      const el = (name, klasse, text) => { const e = document.createElement(name); if (klasse) e.className = klasse; if (text !== undefined) e.textContent = text; return e; };
+      const kopf = el('div', 'pe-zr-kopf');
+      const blatt = (richtung, titel) => {
+        const b = el('button', 'ib');
+        b.type = 'button'; b.title = titel; b.setAttribute('aria-label', titel);
+        if (window.Praxisherz && window.Praxisherz.symbol) b.appendChild(window.Praxisherz.symbol(richtung < 0 ? 'zurueck' : 'weiter')); else b.textContent = richtung < 0 ? '‹' : '›';
+        b.addEventListener('click', () => { monat = plus(monat + '-15', richtung * 30).slice(0, 7); zeichnen(); });
+        return b;
+      };
+      const text = el('p', 'pe-zr-text');
+      text.setAttribute('role', 'status');
+      const monate = el('div', 'pe-zr-monate');
+      kopf.append(blatt(-1, 'Monat davor'), text, blatt(1, 'Monat danach'));
+      zr.append(kopf, monate);
+      zr.hidden = false;
+
+      faerben = (zeiger) => {
+        const a = gueltig(von.value) ? von.value : '';
+        let e = gueltig(bis.value) && bis.value >= a ? bis.value : a;
+        const probe = wartet && zeiger && a && zeiger > a;
+        if (probe) e = zeiger;
+        monate.querySelectorAll('button[data-d]').forEach((b) => {
+          const d = b.dataset.d;
+          const drin = a !== '' && d >= a && d <= e;
+          b.classList.toggle('in', drin);
+          b.classList.toggle('rand', drin && (d === a || d === e));
+          b.classList.toggle('probe', drin && !!probe);
+          b.setAttribute('aria-pressed', drin ? 'true' : 'false');
+        });
+        if (!a) { text.textContent = 'Im Kalender den ersten Tag anklicken.'; return; }
+        const n = Math.round((Date.parse(e) - Date.parse(a)) / 86400000) + 1;
+        text.textContent = (n === 1 ? TAGE[wtag(a)] + ', ' + deutsch(a) + ' · 1 Tag' : TAGE[wtag(a)] + ', ' + deutsch(a) + ' bis ' + TAGE[wtag(e)] + ', ' + deutsch(e) + ' · ' + n + ' Kalendertage')
+          + (wartet ? ' – für mehrere Tage jetzt den letzten Tag anklicken' : '');
+      };
+
+      zeichnen = () => {
+        monate.textContent = '';
+        for (let i = 0; i < 2; i++) {
+          const m = i === 0 ? monat : plus(monat + '-15', 30).slice(0, 7);
+          const kasten = el('div', 'pe-monat');
+          kasten.appendChild(el('h3', '', MONATE[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4)));
+          const gitter = el('div', 'pe-tage pe-zr-tage');
+          TAGE.forEach((t) => gitter.appendChild(el('span', 'kopf', t)));
+          for (let l = wtag(m + '-01'); l > 0; l--) gitter.appendChild(el('span'));
+          for (let d = m + '-01'; d.slice(0, 7) === m; d = plus(d, 1)) {
+            const b = el('button', '', String(+d.slice(8, 10)));
+            b.type = 'button';
+            b.dataset.d = d;
+            const name = feiertag[d] !== undefined ? (feiertag[d] || 'Feiertag') : (zu.has(d) ? 'Praxis geschlossen' : '');
+            if (feiertag[d] !== undefined) b.classList.add('ft'); else if (wtag(d) > 4) b.classList.add('we'); else if (zu.has(d)) b.classList.add('zu');
+            if (d === zr.dataset.heute) b.classList.add('heute');
+            b.title = deutsch(d) + (name ? ' · ' + name : '');
+            b.setAttribute('aria-label', TAGE[wtag(d)] + ', ' + deutsch(d) + (name ? ', ' + name : ''));
+            if (min && d < min) b.disabled = true;
+            gitter.appendChild(b);
+          }
+          kasten.appendChild(gitter);
+          monate.appendChild(kasten);
+        }
+        faerben();
+      };
+
+      monate.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-d]');
+        if (!b || b.disabled) return;
+        const d = b.dataset.d;
+        if (wartet && gueltig(von.value) && d > von.value) { bis.value = d; wartet = false; } else { von.value = d; bis.value = d; bis.min = d; vorher = d; wartet = true; }
+        faerben();
+      });
+      monate.addEventListener('mouseover', (e) => { const b = e.target.closest('button[data-d]'); if (b && wartet) faerben(b.dataset.d); });
+      monate.addEventListener('mouseleave', () => { if (wartet) faerben(); });
+      zeichnen();
+    }
+  }
+
   // Zeiterfassung: Uhr der Stempelkarte läuft im Browser weiter
   const uhren = document.querySelectorAll('[data-pe-uhr]');
   if (uhren.length) {

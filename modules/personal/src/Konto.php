@@ -7,7 +7,7 @@ use InvalidArgumentException;
 /**
  * Stundenkonto: gestempelte Zeit gegen das Soll aus dem Vertragsstand, ab einem Stichtag (Einstellung „konto_ab“).
  * Soll je Arbeitstag = Wochenstunden geteilt durch die Arbeitstage. Feiertage, Urlaub, Krankheit, Fortbildung und Berufsschule
- * senken das Soll des Tages (halber Urlaubstag: um die Hälfte); ein Überstunden-Ausgleich lässt es stehen. Der laufende Tag zählt noch nicht.
+ * senken das Soll des Tages (halber Urlaubstag: um die Hälfte); ein Freizeitausgleich (FZA) lässt es stehen. Der laufende Tag zählt noch nicht.
  * Startwerte, Auszahlungen und Korrekturen sind Buchungen mit Grund.
  */
 final class Konto {
