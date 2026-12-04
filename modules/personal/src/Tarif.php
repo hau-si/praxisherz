@@ -225,7 +225,7 @@ final class Tarif {
         $stunden = (float)$v['stunden'];
         $tage = max(1, (int)$v['tage']);
         $bezahlt = $t['teiler'] * 12 * $stunden / (float)$t['wochenstunden'];          // bezahlte Stunden im Jahr
-        $urlaubStd = (int)$v['urlaub'] * $stunden / $tage;
+        $urlaubStd = Urlaub::jahresurlaub($m, $v, $jahr)['tage'] * $stunden / $tage;
         $feiertage = (int)self::einstellung('feiertage');
         $feiertagStd = $feiertage * $stunden / 5;                                        // Feiertage treffen Teilzeit anteilig
         $jahrCent = $l['monat_cent'] * 12;

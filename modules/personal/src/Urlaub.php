@@ -16,7 +16,11 @@ final class Urlaub {
     /** Arten, die Urlaubstage kosten bzw. nur an Arbeitstagen zählen. */
     public const STATUS = ['beantragt' => 'beantragt', 'genehmigt' => 'genehmigt', 'abgelehnt' => 'abgelehnt', 'zurueck' => 'zurückgezogen'];
     public const HALB = ['' => 'ganzer Tag', 'vm' => 'nur vormittags frei', 'nm' => 'nur nachmittags frei'];
-    public const VORGABEN = ['urlaub_verfall' => '03-31', 'urlaub_mindest' => '0', 'urlaub_mail' => '1', 'urlaub_start' => ''];
+    public const VORGABEN = ['urlaub_verfall' => '03-31', 'urlaub_mindest' => '0', 'urlaub_mail' => '1', 'urlaub_start' => '', 'urlaub_rundung' => 'auf', 'urlaub_alter' => '55', 'urlaub_alter_tage' => '2'];
+    /** Auf so viele Arbeitstage je Woche beziehen sich die Urlaubstage eines Vertragsstands mit „umrechnen“. */
+    public const VOLLWOCHE = 5;
+    /** Umgang mit Bruchteilen von Urlaubstagen. „auf“ folgt § 5 Abs. 2 Bundesurlaubsgesetz: ab einem halben Tag ein ganzer, kleinere Bruchteile bleiben. */
+    public const RUNDUNG = ['auf' => 'ab einem halben Tag aufrunden, kleinere Bruchteile bleiben', 'kauf' => 'ab einem halben Tag aufrunden, darunter abrunden', 'keine' => 'nicht runden'];
     public const WOCHENTAGE = [1 => 'Mo', 2 => 'Di', 3 => 'Mi', 4 => 'Do', 5 => 'Fr', 6 => 'Sa', 7 => 'So'];
     private const MAX_TAGE = 370;
 
@@ -64,6 +68,12 @@ final class Urlaub {
         Speicher::einstellen('urlaub_verfall', $v);
         Speicher::einstellen('urlaub_mindest', (string)$mind);
         Speicher::einstellen('urlaub_mail', ($d['urlaub_mail'] ?? '') === '1' ? '1' : '0');
+        if (isset($d['urlaub_rundung'])) {
+            if (!is_string($d['urlaub_rundung']) || !isset(self::RUNDUNG[$d['urlaub_rundung']])) throw new InvalidArgumentException('Bitte wählen, wie Bruchteile von Urlaubstagen gerundet werden.');
+            Speicher::einstellen('urlaub_rundung', $d['urlaub_rundung']);
+        }
+        if (isset($d['urlaub_alter'])) Speicher::einstellen('urlaub_alter', (string)(int)Personal::zahl($d['urlaub_alter'], 'Alter für den Zusatzurlaub', 18, 70));
+        if (isset($d['urlaub_alter_tage'])) Speicher::einstellen('urlaub_alter_tage', (string)(int)Personal::zahl($d['urlaub_alter_tage'], 'Zusatztage ab diesem Alter', 0, 10));
         Speicher::einstellen('konto_ab', $ab);
     }
 
@@ -285,7 +295,47 @@ final class Urlaub {
 
     // ---- Urlaubskonto ---------------------------------------------------------------------------------------------------------
 
-    /** Anspruch im Jahr: je vollem Monat der Beschäftigung ein Zwölftel der Urlaubstage des dann geltenden Vertragsstands, auf halbe Tage aufgerundet. */
+    /** Jahresurlaub eines Vertragsstands im laufenden Jahr als Text („17,4“). */
+    public static function jahrText(array $m, array $v): string { return Personal::komma(self::jahresurlaub($m, $v, (int)substr(self::heute(), 0, 4))['tage'], 2); }
+
+    /** Bruchteile von Urlaubstagen nach der Einstellung „urlaub_rundung“ runden. */
+    public static function runden(float $tage): float {
+        $tage = round($tage, 4);
+        $art = self::einstellung('urlaub_rundung');
+        $ganz = floor($tage);
+        if ($art === 'keine' || $tage - $ganz < 0.0001) return round($tage, 2);
+        if ($tage - $ganz >= 0.5) return $ganz + 1;
+        return $art === 'kauf' ? $ganz : round($tage, 2);
+    }
+
+    /**
+     * Urlaub eines Vertragsstands für ein ganzes Jahr. Mit „umrechnen“ (urlaub_voll) gelten die eingetragenen Tage für die 5-Tage-Woche: dazu kommt der
+     * Zusatzurlaub ab dem Jahr, in dem das eingestellte Alter erreicht wird, dann Tage × Arbeitstage ÷ 5, gerundet. Ohne „umrechnen“ zählen die Tage wie
+     * eingetragen. Der Zusatzurlaub bei Schwerbehinderung (Tage der 5-Tage-Woche) wird immer auf die Arbeitstage umgerechnet und für sich gerundet.
+     * @return array{tage: float, voll: bool, grund: int, alter: int, sb: float, arbeitstage: int, text: string}
+     */
+    public static function jahresurlaub(array $m, array $v, int $jahr): array {
+        $n = count(self::wochentage($v));
+        $voll = (int)($v['urlaub_voll'] ?? 0) === 1;
+        $grund = (int)$v['urlaub'];
+        $alter = 0;
+        $ab = (int)self::einstellung('urlaub_alter');
+        $geburt = (string)($m['geburt'] ?? '');
+        if ($voll && $geburt !== '' && $ab > 0 && $jahr - (int)substr($geburt, 0, 4) >= $ab) $alter = (int)self::einstellung('urlaub_alter_tage');
+        $basis = $voll ? self::runden(($grund + $alter) * $n / self::VOLLWOCHE) : (float)$grund;
+        $sbVoll = (int)($v['urlaub_sb'] ?? 0);
+        $sb = $sbVoll > 0 ? self::runden($sbVoll * $n / self::VOLLWOCHE) : 0.0;
+        $k = static fn(float $x): string => Personal::komma($x, 2);
+        $text = '';
+        if ($voll) {
+            $text = $grund . ($alter > 0 ? ' + ' . $alter . ' (ab ' . $ab . ' Jahren)' : '') . ' Tage bei ' . self::VOLLWOCHE . ' Arbeitstagen je Woche';
+            if ($n !== self::VOLLWOCHE) $text .= ', bei ' . $n . ' Arbeitstagen: ' . ($alter > 0 ? '(' . $grund . ' + ' . $alter . ')' : $grund) . ' × ' . $n . ' ÷ ' . self::VOLLWOCHE . ' = ' . $k(($grund + $alter) * $n / self::VOLLWOCHE) . ($basis != round(($grund + $alter) * $n / self::VOLLWOCHE, 2) ? ', gerundet ' . $k($basis) : '');
+        }
+        if ($sb > 0) $text .= ($text !== '' ? ' · ' : $grund . ' Tage · ') . 'dazu ' . $k($sb) . ' Tage Zusatzurlaub bei Schwerbehinderung' . ($n !== self::VOLLWOCHE ? ' (' . $sbVoll . ' × ' . $n . ' ÷ ' . self::VOLLWOCHE . ')' : '');
+        return ['tage' => $basis + $sb, 'voll' => $voll, 'grund' => $grund, 'alter' => $alter, 'sb' => $sb, 'arbeitstage' => $n, 'text' => $text];
+    }
+
+    /** Anspruch im Jahr: je vollem Monat der Beschäftigung ein Zwölftel des Jahresurlaubs des dann geltenden Vertragsstands, gerundet nach der Einstellung. */
     public static function anspruch(array $m, int $jahr): float {
         $summe = 0.0;
         for ($mo = 1; $mo <= 12; $mo++) {
@@ -293,9 +343,9 @@ final class Urlaub {
             $letzter = date('Y-m-t', strtotime($erster . ' 12:00:00'));
             if (($m['eintritt'] !== '' && $m['eintritt'] > $erster) || ($m['austritt'] !== '' && $m['austritt'] < $letzter)) continue;
             $v = self::stand((int)$m['id'], $letzter);
-            if ($v) $summe += (int)$v['urlaub'] / 12;
+            if ($v) $summe += self::jahresurlaub($m, $v, $jahr)['tage'] / 12;
         }
-        return ceil(round($summe * 2, 6)) / 2;
+        return self::runden($summe);
     }
 
     private static function jahrZeile(int $ma, int $jahr): ?array {

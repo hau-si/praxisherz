@@ -16,7 +16,7 @@ $annaWer = ['login' => 'anna', 'name' => 'Anna Muster'];
 $jetzt = static function (string $wann): void { Zeiten::$jetzt = (int)strtotime($wann); };
 $jetzt('2027-02-01 09:00');   // Montag
 
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 4, 'Schema 4');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 5, 'Schema 5');
 $a = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01'], ['anna', 'ben'], $erika);
 $b = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'mfa', 'login' => 'ben', 'geburt' => '1995-01-01', 'eintritt' => '2027-04-15', 'berufsjahre_ab' => '2018-01-01'], ['anna', 'ben'], $erika);
 Personal::vertragSpeichern($a, 0, ['ab' => '2020-03-01', 'stunden' => '30', 'tage' => '5', 'wt' => ['1', '2', '4', '5'], 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);
@@ -52,9 +52,12 @@ check(Urlaub::tage($anna, '2027-03-22', '2027-03-28') === 3.0 && Urlaub::tage($a
 check(Urlaub::spanne('2027-07-05', '2027-07-16') === '05.–16.07.2027' && Urlaub::spanne('2027-11-02', '2027-11-02') === '02.11.2027' && Urlaub::spanne('2027-12-27', '2028-01-03') === '27.12.2027–03.01.2028'
     && Urlaub::spanne('2027-06-28', '2027-07-02') === '28.06.–02.07.2027', 'Zeitraum als Text');
 
-// Anspruch: volle Monate, auf halbe Tage aufgerundet
+// Anspruch: volle Monate, Bruchteile ab einem halben Tag aufgerundet
 check(Urlaub::anspruch($anna, 2027) === 24.0 && Urlaub::anspruch($ben, 2027) === 20.0 && Urlaub::anspruch($ben, 2026) === 0.0, 'Anspruch: ganzes Jahr, Eintritt im April (8 volle Monate), vor dem Eintritt');
 Personal::vertragSpeichern($a, 0, ['ab' => '2027-07-01', 'stunden' => '20', 'tage' => '3', 'wt' => ['1', '2', '4'], 'urlaub' => '15', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);
+Urlaub::vergessen();
+check(Urlaub::anspruch($anna, 2027) === 20.0, 'Vertragswechsel im Jahr: 19,5 Tage werden nach dem Gesetz zu 20');
+Speicher::einstellen('urlaub_rundung', 'keine');   // die folgenden Fälle rechnen mit 19,5 Tagen weiter
 Urlaub::vergessen();
 check(Urlaub::anspruch($anna, 2027) === 19.5 && Urlaub::soll($anna, '2027-07-02') === 0 && Urlaub::soll($anna, '2027-07-01') === 400, 'Vertragswechsel im Jahr: anteilig, neue Arbeitstage ab dem Stichtag');
 
@@ -166,6 +169,51 @@ Zeiten::teilnahme($b, false, $erika);
 check(!Konto::fuer(Personal::mitarbeiter($b)), 'ohne Zeiterfassung kein Stundenkonto');
 Speicher::einstellen('konto_ab', '');
 check(!Konto::an() && Konto::verlauf($anna)['monate'] === [] && Konto::monat($anna, '2027-03')['soll'] === 0, 'ohne Stichtag kein Stundenkonto');
+
+// Teilzeit: Urlaub der 5-Tage-Woche wird umgerechnet, Zusatzurlaub ab Alter und bei Schwerbehinderung
+Speicher::einstellen('urlaub_rundung', 'auf');
+$stand = static fn(array $mehr): array => $mehr + ['ab' => '2020-01-01', 'stunden' => '24', 'tage' => '3', 'wt' => ['1', '2', '4'], 'urlaub' => '29', 'modus' => 'frei', 'gehalt' => '2000', 'sonder' => 'keine'];
+$c = Personal::speichern(0, ['vorname' => 'Carla', 'nachname' => 'Probe', 'art' => 'mfa', 'geburt' => '1990-06-01', 'eintritt' => '2020-01-01'], [], $erika);
+$cv = Personal::vertragSpeichern($c, 0, $stand(['urlaub_voll' => '1']), $erika);
+$carla = Personal::mitarbeiter($c);
+Urlaub::vergessen();
+$j = Urlaub::jahresurlaub($carla, Urlaub::stand($c, '2027-06-30'), 2027);
+check($j['tage'] === 17.4 && $j['voll'] && $j['alter'] === 0 && str_contains($j['text'], '29 × 3 ÷ 5 = 17,4') && Urlaub::anspruch($carla, 2027) === 17.4, '29 Tage bei 3 Arbeitstagen: 17,4 – Bruchteil unter einem halben Tag bleibt: ' . json_encode($j));
+Speicher::einstellen('urlaub_rundung', 'kauf');
+check(Urlaub::anspruch($carla, 2027) === 17.0, 'mit „darunter abrunden“ 17 Tage');
+Speicher::einstellen('urlaub_rundung', 'auf');
+Personal::vertragSpeichern($c, $cv, $stand(['urlaub_voll' => '1', 'urlaub' => '28', 'wt' => ['1', '2', '3', '4'], 'tage' => '4']), $erika);
+Urlaub::vergessen();
+check(Urlaub::anspruch($carla, 2027) === 22.4, '28 Tage bei 4 Arbeitstagen: 22,4');
+Personal::vertragSpeichern($c, $cv, $stand(['urlaub_voll' => '1', 'urlaub' => '26']), $erika);
+Urlaub::vergessen();
+check(Urlaub::anspruch($carla, 2027) === 16.0, '26 Tage bei 3 Arbeitstagen: 15,6 wird 16');
+Personal::vertragSpeichern($c, $cv, $stand([]), $erika);
+Urlaub::vergessen();
+check(Urlaub::anspruch($carla, 2027) === 29.0 && Urlaub::jahresurlaub($carla, Urlaub::stand($c, '2027-06-30'), 2027)['text'] === '', 'ohne „umrechnen“ zählen die Tage wie eingetragen (bisherige Stände)');
+// Alter: ab dem Kalenderjahr des 55. Geburtstags 2 Tage mehr (vor dem Umrechnen)
+$d = Personal::speichern(0, ['vorname' => 'Dora', 'nachname' => 'Probe', 'art' => 'mfa', 'geburt' => '1972-11-30', 'eintritt' => '2020-01-01'], [], $erika);
+$dv = Personal::vertragSpeichern($d, 0, $stand(['urlaub_voll' => '1']), $erika);
+$dora = Personal::mitarbeiter($d);
+Urlaub::vergessen();
+check(Urlaub::anspruch($dora, 2026) === 17.4 && Urlaub::anspruch($dora, 2027) === 19.0, 'ab dem Jahr des 55. Geburtstags: (29 + 2) × 3 ÷ 5 = 18,6 wird 19');
+check(str_contains(Urlaub::jahresurlaub($dora, Urlaub::stand($d, '2027-06-30'), 2027)['text'], '29 + 2 (ab 55 Jahren)'), 'Rechenweg nennt den Zusatzurlaub');
+Speicher::einstellen('urlaub_alter_tage', '0');
+check(Urlaub::anspruch($dora, 2027) === 17.4, 'Zusatztage 0 = kein Zusatzurlaub nach Alter');
+Urlaub::einstellungenSpeichern(['urlaub_verfall' => '31.03.', 'urlaub_mindest' => '0', 'urlaub_rundung' => 'auf', 'urlaub_alter' => '50', 'urlaub_alter_tage' => '1']);
+check(Urlaub::anspruch($dora, 2026) === 18.0 && fehler(fn() => Urlaub::einstellungenSpeichern(['urlaub_rundung' => 'x']), 'Bruchteile'), 'Alter und Tage sind einstellbar: (29 + 1) × 3 ÷ 5 = 18');
+Speicher::einstellen('urlaub_alter', '55');
+Speicher::einstellen('urlaub_alter_tage', '2');
+// Schwerbehinderung: 5 Tage der 5-Tage-Woche, umgerechnet auf die Arbeitstage – auch bei Ständen ohne „umrechnen“
+Personal::vertragSpeichern($c, $cv, $stand(['urlaub_voll' => '1', 'urlaub_sb' => '5']), $erika);
+Urlaub::vergessen();
+$j = Urlaub::jahresurlaub($carla, Urlaub::stand($c, '2027-06-30'), 2027);
+check($j['sb'] === 3.0 && $j['tage'] === 20.4 && str_contains($j['text'], 'dazu 3 Tage Zusatzurlaub bei Schwerbehinderung (5 × 3 ÷ 5)'), 'Schwerbehinderung bei 3 Arbeitstagen: 3 Tage dazu: ' . json_encode($j));
+Personal::vertragSpeichern($c, $cv, $stand(['urlaub' => '17', 'urlaub_sb' => '5', 'wt' => ['1', '2', '3', '4'], 'tage' => '4']), $erika);
+Urlaub::vergessen();
+check(Urlaub::anspruch($carla, 2027) === 21.0 && fehler(fn() => Personal::vertragSpeichern($c, $cv, $stand(['urlaub_sb' => '11']), $erika), 'Schwerbehinderung'), 'ohne „umrechnen“: 17 Tage und 4 Tage Zusatzurlaub; höchstens 10');
+Personal::loeschen($c);
+Personal::loeschen($d);
 
 // Akte löschen nimmt alles mit
 Personal::loeschen($a);
