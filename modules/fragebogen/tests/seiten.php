@@ -351,7 +351,15 @@ $z = db($dir)->query('SELECT titel, aktiv FROM scores ORDER BY id DESC')->fetch(
 check((int)$z['aktiv'] === 0 && $z['titel'] === 'Beispiel-Score <i> (2)', 'importiert: ausgeschaltet, Name mit Zusatz');
 $o = aufruf($dir, '/fragebogen/vorlagen?art=scores', 'vorlagen');
 check(str_contains($o, 'bitte prüfen'), 'Liste zeigt „bitte prüfen“');
-check(str_contains($o, '<button class="primary fb-schalter">Einschalten</button>') && str_contains($o, '<button class="danger fb-schalter">Ausschalten</button>'), 'Einschalten grün, Ausschalten rot');
+check(str_contains($o, '<button class="schalter" role="switch" aria-checked="false"') && str_contains($o, '<button class="schalter an" role="switch" aria-checked="true"'), 'Scores: Schiebeschalter an und aus in der Liste');
+// Fragebögen: derselbe Schalter in der Liste, schaltet ohne Bearbeiten um
+$o = aufruf($dir, '/fragebogen/vorlagen', 'vorlagen');
+check(str_contains($o, 'value="bogen-aktiv"') && str_contains($o, 'role="switch" aria-checked="true"') && str_contains($o, 'role="switch" aria-checked="false"') && str_contains($o, 'class="fb-aus"'), 'Fragebögen: Schiebeschalter in der Liste');
+$bogenAn = (int)db($dir)->query('SELECT id FROM boegen WHERE aktiv = 1 ORDER BY id LIMIT 1')->fetchColumn();
+check(str_contains(ort(aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-aktiv', 'id' => (string)$bogenAn, 'an' => '0']))), 'ok=bogen-aus') && (int)db($dir)->query('SELECT aktiv FROM boegen WHERE id = ' . $bogenAn)->fetchColumn() === 0, 'Fragebogen ausschalten');
+aufruf($dir, '/fragebogen/vorlagen', 'einladen', 'mitarbeiter', $post(['aktion' => 'bogen-aktiv', 'id' => (string)$bogenAn, 'an' => '1']));
+check((int)db($dir)->query('SELECT aktiv FROM boegen WHERE id = ' . $bogenAn)->fetchColumn() === 0, 'ohne Recht „Vorlagen“ kein Umschalten');
+check(str_contains(ort(aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-aktiv', 'id' => (string)$bogenAn, 'an' => '1']))), 'ok=bogen-an') && (int)db($dir)->query('SELECT aktiv FROM boegen WHERE id = ' . $bogenAn)->fetchColumn() === 1, 'Fragebogen einschalten');
 $neuId = (int)db($dir)->query('SELECT MAX(id) FROM scores')->fetchColumn();
 check(str_contains(ort(aufruf($dir, '/fragebogen/vorlagen?art=scores', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'score-aktiv', 'id' => (string)$neuId, 'an' => '1']))), 'ok=score-an'), 'einschalten');
 aufruf($dir, '/fragebogen/vorlagen?art=scores', 'scores', 'mitarbeiter', $post(['aktion' => 'score-loeschen', 'id' => (string)$neuId]));

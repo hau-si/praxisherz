@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.151
+
+- „Neu in Praxisherz“: Eintrag zum Schiebeschalter in den Vorlagen des Fragebogens (Fragebogen 0.1.0-beta.22), Suchwörter „einschalten“, „ausschalten“, „aktivieren“
+  führen zu den Vorlagen. Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.150
 
 - „Neu in Praxisherz“: Eintrag zu den zwei neuen Fragebogen-Mustern (Fragebogen 0.1.0-beta.21). Sonst keine Änderung an der Basis.

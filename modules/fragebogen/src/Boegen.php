@@ -485,6 +485,11 @@ final class Boegen {
         Speicher::pdo()->prepare('DELETE FROM boegen WHERE id = ?')->execute([$id]);   // verschickte Einladungen behalten ihre eigene Kopie
     }
 
+    /** Fragebogen ein- oder ausschalten (Schalter in der Vorlagenliste); der Inhalt bleibt unverändert. */
+    public static function einschalten(int $id, bool $an, string $wer): void {
+        Speicher::pdo()->prepare('UPDATE boegen SET aktiv = ?, geaendert = ?, geaendert_von = ? WHERE id = ?')->execute([$an ? 1 : 0, time(), mb_substr($wer, 0, 80), $id]);
+    }
+
     /** Mitgelieferte Muster (aktuelle Fassung) noch einmal hinzufügen, z. B. nach einem Update; vorhandene Bögen bleiben. @return int Anzahl */
     public static function musterHinzufuegen(string $wer): int {
         $n = 0;
