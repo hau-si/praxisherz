@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.148
+
+- „Neu in Praxisherz“: Eintrag zur größeren Darstellung des Fragebogens auf Tablets und zur wählbaren Schriftgröße (Briefkasten 0.1.0-beta.6).
+  Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.147
 
 - „Neu in Praxisherz“: Eintrag zum neuen QM-Handbuch (ein Baum mit Ordnern und Dokumenten, Verschieben per Ziehen, „+“ an jedem Ordner; QM 0.1.0-beta.17),

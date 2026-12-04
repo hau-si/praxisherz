@@ -50,6 +50,7 @@
     function leeren() { while (main.firstChild) main.removeChild(main.firstChild); window.scrollTo(0, 0); }
     function kopf(anteil) {
       var k = el('header', 'kopf');
+      k.appendChild(F.schriftWahl(!!tablet));
       k.appendChild(el('b', '', (z.daten && z.daten.praxis) || 'Ihre Praxis'));
       k.appendChild(el('span', 'titel', 'Anonyme Bewertung'));
       var f = el('div', 'fort');

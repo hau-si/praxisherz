@@ -260,6 +260,7 @@
     var abdruckSoll = (location.hash || '').replace(/^#/, '');
     var z = {daten: null, antworten: {}, geb: '', pos: -1, fertig: false, aufgabe: null, zahl: null};
     var tablet = tabletLesen();
+    schriftSetzen(schriftLesen(!!tablet));
     if (tablet) {
       if (/^\d{4}-\d{2}-\d{2}$/.test(tablet.geb || '')) z.geb = tablet.geb;
       var ruhe = null;
@@ -275,6 +276,7 @@
     function leeren() { while (main.firstChild) main.removeChild(main.firstChild); window.scrollTo(0, 0); }
     function kopf(titel, unter, anteil) {
       var k = el('header', 'kopf');
+      k.appendChild(schriftWahl(!!tablet));
       k.appendChild(el('b', '', (z.daten && z.daten.praxis) || 'Ihre Praxis'));
       k.appendChild(el('span', 'titel', titel));
       if (unter) k.appendChild(el('small', '', unter));
@@ -489,19 +491,21 @@
         var strich = !!wert;
         var zeichnen = false;
         var vorher = null;
+        var hoehe = 200;
         setTimeout(function () {
           var r = feld.getBoundingClientRect();
           var dpr = window.devicePixelRatio || 1;
           c.width = Math.round(r.width * dpr);
-          c.height = Math.round(200 * dpr);
-          c.style.height = '200px';
+          hoehe = Math.round(c.getBoundingClientRect().height) || 200;
+          c.height = Math.round(hoehe * dpr);
+          c.style.height = hoehe + 'px';
           ctx = c.getContext('2d');
           ctx.scale(dpr, dpr);
           ctx.lineWidth = 2.4;
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
           ctx.strokeStyle = '#10241f';
-          if (wert) { var bild = new Image(); bild.onload = function () { ctx.drawImage(bild, 0, 0, r.width, 200); }; bild.src = wert; }
+          if (wert) { var bild = new Image(); bild.onload = function () { ctx.drawImage(bild, 0, 0, r.width, hoehe); }; bild.src = wert; }
         }, 0);
         var punkt = function (e) { var r = c.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; };
         c.addEventListener('pointerdown', function (e) { if (!ctx) return; zeichnen = true; vorher = punkt(e); c.setPointerCapture(e.pointerId); e.preventDefault(); });
@@ -613,6 +617,41 @@
     laden('').catch(function () { fehler('Der Fragebogen ist gerade nicht erreichbar. Bitte später erneut versuchen.'); });
   }
 
+  /**
+   * Schriftgröße in drei Stufen (0 = normal, 1 = groß, 2 = sehr groß) als Klasse am <html>-Element; alle Maße der Seite hängen an rem.
+   * Am eigenen Gerät merkt sie der Browser (localStorage), am Tablet der Praxis gilt sie nur bis zur Rückkehr zum Ruhebild.
+   */
+  var SCHRIFT = 'ph-schrift';
+  function schriftStufe(w) { var n = parseInt(w, 10); return n === 1 || n === 2 ? n : 0; }
+  function schriftLesen(tablet) {
+    try { return schriftStufe((tablet ? window.sessionStorage : window.localStorage).getItem(SCHRIFT)); } catch (e) { return 0; }
+  }
+  function schriftSetzen(stufe) {
+    var h = document.documentElement;
+    h.classList.remove('gr-1', 'gr-2');
+    if (stufe) h.classList.add('gr-' + stufe);
+  }
+  function schriftWahl(tablet) {
+    var w = el('div', 'schrift');
+    w.setAttribute('role', 'group');
+    w.setAttribute('aria-label', 'Schriftgröße');
+    var jetzt = schriftLesen(tablet);
+    ['Normale Schrift', 'Große Schrift', 'Sehr große Schrift'].forEach(function (name, i) {
+      var k = el('button', 'gr' + i, 'A');
+      k.type = 'button';
+      k.title = name;
+      k.setAttribute('aria-label', name);
+      k.setAttribute('aria-pressed', i === jetzt ? 'true' : 'false');
+      k.addEventListener('click', function () {
+        try { (tablet ? window.sessionStorage : window.localStorage).setItem(SCHRIFT, String(i)); } catch (e) { /* gesperrt: gilt dann nur für diese Seite */ }
+        schriftSetzen(i);
+        w.querySelectorAll('button').forEach(function (x, n) { x.setAttribute('aria-pressed', n === i ? 'true' : 'false'); });
+      });
+      w.appendChild(k);
+    });
+    return w;
+  }
+
   /** Vom Tablet der Praxis geöffnet? Liefert {zurueck, geb, tablet} oder null. Die Rückkehr geht nur zur Tablet-Seite desselben Briefkastens. */
   function tabletLesen() {
     try {
@@ -623,13 +662,13 @@
     } catch (e) { return null; }
   }
   function tabletZurueck(d) {
-    try { window.sessionStorage.removeItem('ph-tablet'); } catch (e) { /* gesperrt */ }
+    try { window.sessionStorage.removeItem('ph-tablet'); window.sessionStorage.removeItem(SCHRIFT); } catch (e) { /* gesperrt */ }
     location.replace(d.zurueck);
   }
 
-  if (typeof window !== 'undefined') window.PraxisherzFormular = {verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, b64: b64, vonB64: vonB64, tabletLesen: tabletLesen, tabletZurueck: tabletZurueck};
+  if (typeof window !== 'undefined') window.PraxisherzFormular = {verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, b64: b64, vonB64: vonB64, tabletLesen: tabletLesen, tabletZurueck: tabletZurueck, schriftLesen: schriftLesen, schriftSetzen: schriftSetzen, schriftWahl: schriftWahl};
   if (typeof module === 'object' && module.exports) {
-    module.exports = {verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, auswahl: auswahl, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER};
+    module.exports = {verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, auswahl: auswahl, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe};
   }
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
