@@ -6,7 +6,7 @@ function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER
 $repo = dirname(__DIR__, 3);
 require $repo . '/core/php/modul/Kienzle.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleFragebogen\{Bewertung, Boegen, Einladungen, Pdf, Postfach, Speicher, Start, Tablets};
+use KienzleFragebogen\{Bewertung, Boegen, Einladungen, Muster, Pdf, Postfach, Speicher, Start, Tablets};
 
 $dir = sys_get_temp_dir() . '/fragebogen-test-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schluessel', 'verbindungen', 'ausgang', 'bk/daten'] as $d) mkdir("$dir/$d", 0700, true);
@@ -20,12 +20,22 @@ $k = new KienzleModul('fragebogen', ['KIENZLE_BENUTZER' => 'anna'], "$dir/verbin
 // ---- Fragebögen ---------------------------------------------------------------------------------------------------------
 Boegen::musterAnlegen();
 $alle = Boegen::alle();
-check(count($alle) === 4 && count(Boegen::alle(true)) === 3, 'vier Muster, CAT ausgeschaltet');
+check(count($alle) === 6 && count(Boegen::alle(true)) === 3, 'sechs Muster; CAT und die beiden Muster aus Dateien ausgeschaltet');
 $titel = array_column($alle, 'titel');
-foreach (['Aufnahmebogen', 'Datenschutzerklärung', 'Gesundheitsuntersuchung', 'CAT-Test (COPD)'] as $t) check(in_array($t, $titel, true), "Muster $t");
+foreach (['Aufnahmebogen', 'Datenschutzerklärung', 'Gesundheitsuntersuchung', 'CAT-Test (COPD)', 'Aufnahmebogen (ausführlich)', 'Aufnahmebogen Privatpatienten'] as $t) check(in_array($t, $titel, true), "Muster $t");
 Boegen::loeschen($alle[0]['id']);
 Boegen::musterAnlegen();
-check(count(Boegen::alle()) === 3, 'gelöschte Muster kommen nicht wieder');
+check(count(Boegen::alle()) === 5, 'gelöschte Muster kommen nicht wieder');
+// Muster aus Dateien: vollständig lesbar, mit englischer Fassung für jeden Baustein, Bedingungen und Unterschriften bleiben erhalten
+check(array_keys(Muster::dateien()) === Muster::DATEIEN, 'beide Musterdateien lesbar');
+foreach (Muster::dateien() as $schluessel => $m) {
+    $p = Boegen::pruefen($m);
+    check(array_column($p['bausteine'], 'id') === array_column($m['bausteine'], 'id') && count($p['sprachen']['en']['bausteine']) === count($p['bausteine']), "Muster $schluessel: Kennungen und englische Fassung vollständig");
+    check(($m['aktiv'] ?? true) === false && end($p['bausteine'])['typ'] === 'unterschrift', "Muster $schluessel: ausgeschaltet, endet mit Unterschrift");
+}
+$privat = Boegen::pruefen(Muster::dateien()['privat']);
+$nachId = array_column($privat['bausteine'], null, 'id');
+check(($nachId['pvssign']['wenn'] ?? null) === ['id' => 'pvs', 'wert' => 'ja'] && ($nachId['rechnungan']['wenn'] ?? null) === ['id' => 'versperson', 'wert' => 'nein'] && ($nachId['schw']['nur']['geschlecht'] ?? null) === ['w'], 'Privatbogen: Unterschrift nur bei Einwilligung, Rechnungsempfänger nur bei Bedarf, Schwangerschaft nur Frauen');
 $aufnahme = array_values(array_filter(Boegen::alle(), fn($b) => $b['muster'] === 'aufnahme'))[0] ?? null;
 if (!$aufnahme) { Speicher::setzen('muster', '0'); Boegen::musterAnlegen(); $aufnahme = array_values(array_filter(Boegen::alle(), fn($b) => $b['muster'] === 'aufnahme'))[0]; }
 $cat = array_values(array_filter(Boegen::alle(), fn($b) => $b['muster'] === 'cat'))[0];

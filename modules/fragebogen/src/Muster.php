@@ -11,6 +11,26 @@ final class Muster {
 
     /** @return array<string, array{titel:string, kurz:string, aktiv:bool, einleitung:string, bausteine:list<array>, wertung:array}> */
     public static function alle(): array {
+        return self::eingebaut() + self::dateien();
+    }
+
+    /**
+     * Muster aus dem Ordner „muster“ des Moduls (Dateien im Austauschformat „praxisherz-fragebogen“, wie sie der Export unter Vorlagen
+     * erzeugt). Sie werden ausgeschaltet angelegt: Die Praxis sieht sie durch, passt sie an (z. B. den Text ihrer Verrechnungsstelle) und
+     * schaltet sie dann ein. Unlesbare Dateien werden übergangen.
+     */
+    public static function dateien(): array {
+        $aus = [];
+        foreach (self::DATEIEN as $schluessel) {
+            $d = json_decode((string)@file_get_contents(dirname(__DIR__) . '/muster/' . $schluessel . '.json'), true);
+            if (!is_array($d) || ($d['format'] ?? '') !== 'praxisherz-fragebogen' || !is_array($d['daten'] ?? null)) continue;
+            $aus[$schluessel] = ['titel' => (string)($d['titel'] ?? ''), 'kurz' => (string)($d['kurz'] ?? ''), 'aktiv' => false] + $d['daten'];
+        }
+        return $aus;
+    }
+    public const DATEIEN = ['aufnahmelang', 'privat'];
+
+    private static function eingebaut(): array {
         return [
             'aufnahme' => ['titel' => 'Aufnahmebogen', 'kurz' => 'Für neue Patientinnen und Patienten, etwa 10 Minuten', 'aktiv' => true, 'kuerzel' => 'ANAM',
                 'einleitung' => "Herzlich willkommen in unserer Praxis!\n\nDamit wir uns gut auf Ihren Besuch vorbereiten können, bitten wir Sie um einige Angaben zu Ihrer Gesundheit. Fragen, die Sie nicht beantworten möchten, können Sie überspringen.",

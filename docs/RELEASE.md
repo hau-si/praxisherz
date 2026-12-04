@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.150
+
+- „Neu in Praxisherz“: Eintrag zu den zwei neuen Fragebogen-Mustern (Fragebogen 0.1.0-beta.21). Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.149
 
 - Nur Versionsstand zum Briefkasten 0.1.0-beta.7 (Test läuft auch ohne Node). Keine Änderung an der Basis.

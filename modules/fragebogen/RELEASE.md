@@ -1,5 +1,17 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.21
+
+- **Zwei neue Muster** (Wunsch des Nutzers, aus seinen Bögen übernommen), als Dateien im Ordner `muster/` des Moduls (`Muster::dateien`, gleiches Format wie der
+  Export unter Vorlagen), jeweils mit englischer Fassung und **ausgeschaltet** angelegt:
+  - „Aufnahmebogen (ausführlich)“: zusätzlich Einwilligung in Erinnerungen per SMS/E-Mail, Notfallkontakt, Beruf (Stunden, sitzend/stehend, geistig/körperlich),
+    Schwangerschaftsfrage nur bei Frauen, Unterschrift.
+  - „Aufnahmebogen Privatpatienten“: dazu Anschrift, private Krankenversicherung, Art der Versicherung, Tarif, Rechnungsempfänger, Hinweis zur GOÄ sowie die
+    Einwilligung zur Abrechnung über eine Verrechnungsstelle mit eigener Unterschrift. **Der Einwilligungstext nennt die Verrechnungsstelle des Nutzers; jede
+    Praxis muss ihn vor dem Einschalten durch den Text ihrer eigenen Stelle ersetzen oder die Bausteine löschen.**
+- Neue Installationen bekommen die Muster von selbst; bestehende über Vorlagen → „Muster neu hinzufügen“.
+- Texte nicht rechtlich geprüft; nicht auf der VM geprüft.
+
 ## 0.1.0-beta.20
 
 - Scores: Feld „Kommentar“ unter den Fragen (freiwillig, höchstens 500 Zeichen). Der Kommentar steht im Akteneintrag, beim Kopieren und im Verlauf der Mappe

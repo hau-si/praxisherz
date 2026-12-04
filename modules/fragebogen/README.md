@@ -61,7 +61,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 2. Unter Einrichtung → Module „Fragebogen“ installieren.
 3. Fragebogen → Einstellungen: Adresse und Verbindungsschlüssel des Briefkastens eintragen, zweiten Schutz und Zeiten wählen.
 4. In T2med die Funktionsleiste um „Fragebogen“ (und für die Scores um „Scores“) ergänzen (Adresse unter Einrichtung → T2med → Drittanbieter-Anbindung, Knopf unter … → Funktionsleiste).
-5. Unter Vorlagen die Muster prüfen und anpassen (z. B. Name der Praxis in der Datenschutzerklärung).
+5. Unter Vorlagen die Muster prüfen und anpassen (z. B. Name der Praxis in der Datenschutzerklärung). Der ausführliche Aufnahmebogen und der Aufnahmebogen für Privatpatienten sind ausgeschaltet dabei; im Privatbogen den Einwilligungstext durch den Ihrer Verrechnungsstelle ersetzen.
 6. Tablet (freiwillig): Einstellungen → Tablets → Tablet anlegen, den QR-Code mit der Kamera des Tablets scannen, die Seite über „Teilen → Zum Home-Bildschirm“
    ablegen und von dort öffnen. Am iPad unter Einstellungen → Bedienungshilfen → „Geführter Zugriff“ einschalten und in der Seite dreimal die Seitentaste drücken,
    damit niemand die Seite verlässt; „Automatische Sperre“ auf „Nie“.
