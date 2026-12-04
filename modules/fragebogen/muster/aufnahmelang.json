@@ -1,0 +1,492 @@
+{
+ "format": "praxisherz-fragebogen",
+ "version": 1,
+ "titel": "Aufnahmebogen (ausführlich)",
+ "kurz": "Mit Beruf, Notfallkontakt, Einwilligung in Erinnerungen und Unterschrift, etwa 12 Minuten",
+ "daten": {
+  "einleitung": "Herzlich willkommen in unserer Praxis!\n\nDamit wir uns gut auf Ihren Besuch vorbereiten können, bitten wir Sie um einige Angaben zu Ihrer Gesundheit. Fragen, die Sie nicht beantworten möchten, können Sie überspringen.",
+  "bausteine": [
+   {
+    "id": "grund",
+    "typ": "textlang",
+    "frage": "Weshalb kommen Sie zu uns?",
+    "hilfe": "Beschwerden, Wunsch nach Vorsorge, Überweisung …",
+    "pflicht": true,
+    "akte": true
+   },
+   {
+    "id": "hausarzt",
+    "typ": "text",
+    "frage": "Wer ist Ihre Hausärztin oder Ihr Hausarzt?",
+    "hilfe": "Name und Ort",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "b78s7d2c",
+    "typ": "email",
+    "frage": "Wie lautet Ihre E-Mail-Adresse?",
+    "pflicht": false,
+    "akte": true,
+    "hilfe": "Für Rückfragen und – wenn Sie möchten – Terminerinnerungen."
+   },
+   {
+    "id": "baszr34t",
+    "typ": "telefon",
+    "frage": "Wie lautet Ihre Telefonnummer (bevorzugt Handynummer)?",
+    "hilfe": "z. B. 0160123456789",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "erinnerung",
+    "typ": "mehrfach",
+    "frage": "Dürfen wir Sie an Termine erinnern und Ihnen Mitteilungen der Praxis schicken?",
+    "hilfe": "Freiwillig. Sie können die Einwilligung jederzeit ohne Angabe von Gründen in der Praxis widerrufen. Mehrere Antworten möglich.",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Ja, per SMS",
+      "punkte": 0
+     },
+     {
+      "text": "Ja, per E-Mail",
+      "punkte": 0
+     },
+     {
+      "text": "Nein, bitte keine Erinnerungen",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "notfallname",
+    "typ": "text",
+    "frage": "Wen dürfen wir im Notfall benachrichtigen?",
+    "hilfe": "Name und Beziehung zu Ihnen, z. B. „Erika Mustermann, Ehefrau“",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "notfalltel",
+    "typ": "telefon",
+    "frage": "Telefonnummer dieser Person",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "beruf",
+    "typ": "text",
+    "frage": "Welchen Beruf üben Sie aus?",
+    "hilfe": "Auch „Rentner“, „Schüler“, „Studium“ oder „zurzeit nicht berufstätig“",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "berufstd",
+    "typ": "zahl",
+    "frage": "Wie viele Stunden arbeiten Sie pro Woche?",
+    "pflicht": false,
+    "akte": true,
+    "min": 0,
+    "max": 100,
+    "einheit": "Stunden/Woche"
+   },
+   {
+    "id": "berufhaltung",
+    "typ": "auswahl",
+    "frage": "Wie arbeiten Sie überwiegend?",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Überwiegend sitzend",
+      "punkte": 0
+     },
+     {
+      "text": "Überwiegend stehend",
+      "punkte": 0
+     },
+     {
+      "text": "Überwiegend gehend",
+      "punkte": 0
+     },
+     {
+      "text": "Abwechselnd",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "berufart",
+    "typ": "auswahl",
+    "frage": "Ist Ihre Arbeit eher geistig oder körperlich?",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Überwiegend geistig",
+      "punkte": 0
+     },
+     {
+      "text": "Überwiegend körperlich",
+      "punkte": 0
+     },
+     {
+      "text": "Beides etwa gleich",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "erkr",
+    "typ": "mehrfach",
+    "frage": "Welche Erkrankungen sind bei Ihnen bekannt?",
+    "hilfe": "Mehrere Antworten möglich.",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Bluthochdruck",
+      "punkte": 0
+     },
+     {
+      "text": "Zuckerkrankheit (Diabetes)",
+      "punkte": 0
+     },
+     {
+      "text": "Herzerkrankung",
+      "punkte": 0
+     },
+     {
+      "text": "Asthma oder COPD",
+      "punkte": 0
+     },
+     {
+      "text": "Schilddrüsenerkrankung",
+      "punkte": 0
+     },
+     {
+      "text": "Krebserkrankung",
+      "punkte": 0
+     },
+     {
+      "text": "Depression oder Angsterkrankung",
+      "punkte": 0
+     },
+     {
+      "text": "Keine davon",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "erkrw",
+    "typ": "textlang",
+    "frage": "Weitere Erkrankungen",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "op",
+    "typ": "janein",
+    "frage": "Wurden Sie schon einmal operiert?",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "opw",
+    "typ": "textlang",
+    "frage": "Welche Operationen (mit Jahr)?",
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "op",
+     "wert": "ja"
+    }
+   },
+   {
+    "id": "med",
+    "typ": "janein",
+    "frage": "Nehmen Sie regelmäßig Medikamente ein?",
+    "pflicht": true,
+    "akte": true
+   },
+   {
+    "id": "medw",
+    "typ": "textlang",
+    "frage": "Welche Medikamente nehmen Sie ein?",
+    "hilfe": "Name, Stärke und wie oft, z. B. „Ramipril 5 mg, morgens 1“",
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "med",
+     "wert": "ja"
+    }
+   },
+   {
+    "id": "all",
+    "typ": "janein",
+    "frage": "Haben Sie Allergien oder Unverträglichkeiten?",
+    "pflicht": true,
+    "akte": true
+   },
+   {
+    "id": "allw",
+    "typ": "text",
+    "frage": "Welche Allergien oder Unverträglichkeiten?",
+    "hilfe": "Auch Medikamente, Pflaster, Latex",
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "all",
+     "wert": "ja"
+    }
+   },
+   {
+    "id": "rauch",
+    "typ": "auswahl",
+    "frage": "Rauchen Sie?",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Nein, nie",
+      "punkte": 0
+     },
+     {
+      "text": "Früher",
+      "punkte": 0
+     },
+     {
+      "text": "Ja",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "bi5f19rs",
+    "typ": "zahl",
+    "frage": "Wie viele Zigaretten pro Tag?",
+    "pflicht": false,
+    "akte": true,
+    "min": 0,
+    "max": 100,
+    "einheit": "Zigaretten/Tag",
+    "wenn": {
+     "id": "rauch",
+     "wert": 2
+    }
+   },
+   {
+    "id": "groesse",
+    "typ": "zahl",
+    "frage": "Wie groß sind Sie?",
+    "pflicht": false,
+    "akte": true,
+    "min": 50,
+    "max": 250,
+    "einheit": "cm",
+    "t2med": "groesse"
+   },
+   {
+    "id": "gewicht",
+    "typ": "zahl",
+    "frage": "Wie viel wiegen Sie?",
+    "pflicht": false,
+    "akte": true,
+    "min": 4,
+    "max": 220,
+    "einheit": "kg",
+    "t2med": "gewicht"
+   },
+   {
+    "id": "schw",
+    "typ": "auswahl",
+    "frage": "Sind Sie schwanger oder könnten Sie schwanger sein?",
+    "pflicht": true,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Nein",
+      "punkte": 0
+     },
+     {
+      "text": "Ja",
+      "punkte": 0
+     },
+     {
+      "text": "Unsicher",
+      "punkte": 0
+     },
+     {
+      "text": "Trifft nicht zu",
+      "punkte": 0
+     }
+    ],
+    "nur": {
+     "geschlecht": [
+      "w"
+     ]
+    }
+   },
+   {
+    "id": "sonst",
+    "typ": "textlang",
+    "frage": "Möchten Sie uns noch etwas mitteilen?",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "unterschrift",
+    "typ": "unterschrift",
+    "frage": "Bitte bestätigen Sie Ihre Angaben mit Ihrer Unterschrift",
+    "pflicht": true
+   }
+  ],
+  "wertung": {
+   "aktiv": false,
+   "stufen": []
+  },
+  "kuerzel": "FB",
+  "akte": true,
+  "sprachen": {
+   "en": {
+    "titel": "Intake form (detailed)",
+    "einleitung": "A warm welcome to our practice!\n\nTo help us prepare properly for your visit, we would like to ask you for some information about your health. You may skip any questions you do not wish to answer.",
+    "bausteine": {
+     "grund": {
+      "frage": "Why are you coming to see us?",
+      "hilfe": "Complaints, requests for preventive care, referrals …"
+     },
+     "hausarzt": {
+      "frage": "Who is your GP?",
+      "hilfe": "Name and place"
+     },
+     "erkr": {
+      "frage": "What medical conditions do you have?",
+      "hilfe": "Multiple answers are possible.",
+      "optionen": [
+       "High blood pressure",
+       "Diabetes",
+       "Heart disease",
+       "Asthma or COPD",
+       "Thyroid disorder",
+       "Cancer",
+       "Depression or anxiety disorder",
+       "None of the above"
+      ]
+     },
+     "erkrw": {
+      "frage": "Other conditions"
+     },
+     "op": {
+      "frage": "Have you ever had an operation?"
+     },
+     "opw": {
+      "frage": "Which operations (with the year)?"
+     },
+     "med": {
+      "frage": "Do you take any medication regularly?"
+     },
+     "medw": {
+      "frage": "What medication are you taking?",
+      "hilfe": "Name, strength and frequency, e.g. ‘Ramipril 5 mg, 1 in the morning’"
+     },
+     "all": {
+      "frage": "Do you have any allergies or intolerances?"
+     },
+     "allw": {
+      "frage": "What allergies or intolerances do you have?",
+      "hilfe": "Medicines, plasters and latex, too"
+     },
+     "rauch": {
+      "frage": "Do you smoke?",
+      "optionen": [
+       "No, never",
+       "In the past",
+       "Yes"
+      ]
+     },
+     "bi5f19rs": {
+      "frage": "How many cigarettes a day?",
+      "einheit": "Cigarettes per day"
+     },
+     "groesse": {
+      "frage": "How tall are you?",
+      "einheit": "cm"
+     },
+     "gewicht": {
+      "frage": "How much do you weigh?",
+      "einheit": "kg"
+     },
+     "schw": {
+      "frage": "Are you pregnant, or could you be pregnant?",
+      "optionen": [
+       "No",
+       "Yes",
+       "Uncertain",
+       "Not applicable"
+      ]
+     },
+     "sonst": {
+      "frage": "Is there anything else you’d like to tell us?"
+     },
+     "b78s7d2c": {
+      "frage": "What is your email address?",
+      "hilfe": "For queries and – if you wish – appointment reminders."
+     },
+     "baszr34t": {
+      "frage": "What is your telephone number (preferably a mobile number)?",
+      "hilfe": "e.g. 0160123456789"
+     },
+     "erinnerung": {
+      "frage": "May we remind you of appointments and send you messages from the practice?",
+      "hilfe": "Voluntary. You can withdraw your consent at the practice at any time without giving reasons. Multiple answers are possible.",
+      "optionen": [
+       "Yes, by text message (SMS)",
+       "Yes, by email",
+       "No, please no reminders"
+      ]
+     },
+     "notfallname": {
+      "frage": "Who may we contact in an emergency?",
+      "hilfe": "Name and relationship to you, e.g. “Erika Mustermann, wife”"
+     },
+     "notfalltel": {
+      "frage": "This person’s telephone number"
+     },
+     "beruf": {
+      "frage": "What is your occupation?",
+      "hilfe": "Also “retired”, “pupil”, “student” or “not currently working”"
+     },
+     "berufstd": {
+      "frage": "How many hours do you work per week?",
+      "einheit": "hours per week"
+     },
+     "berufhaltung": {
+      "frage": "How do you mostly work?",
+      "optionen": [
+       "Mostly sitting",
+       "Mostly standing",
+       "Mostly walking",
+       "Varying"
+      ]
+     },
+     "berufart": {
+      "frage": "Is your work more mental or physical?",
+      "optionen": [
+       "Mostly mental",
+       "Mostly physical",
+       "Both about equally"
+      ]
+     },
+     "unterschrift": {
+      "frage": "Please confirm your details with your signature"
+     }
+    }
+   }
+  }
+ }
+}
