@@ -6,6 +6,8 @@
   --gruen-1: #f3faf7; --gruen-2: #e5f3ed; --gruen-3: #d5ebe4; --gruen-4: #bfe0d2; --gruen-5: #a3d0c2; --gruen-6: #2e9a6b; --gruen-7: #1f6f5c; --gruen-8: #12695d; --gruen-9: #315f53; --gruen-10: #16503f;
   --rot-1: #fff3ed; --rot-2: #fbeeea; --rot-3: #f9e4df; --rot-4: #f3c9c3; --rot-5: #f0b9a3; --rot-6: #d5281b; --rot-7: #c2410c; --rot-8: #c0392b; --rot-9: #b42318; --rot-10: #993d2b; --rot-11: #7f1d1d;
   --gelb-1: #fff8e6; --gelb-2: #fff0ca; --gelb-3: #ecd28a; --gelb-4: #d99a00; --gelb-5: #886100; --gelb-6: #6b4d00;
+  /* Farben der Personen (Avatar, Kopf der Seitenleiste; Users::FARBEN): weiße Schrift darauf bleibt lesbar (mindestens 4,5:1). */
+  --person-1: #1f7a62; --person-2: #2f6fb5; --person-3: #7b4bb7; --person-4: #b0407a; --person-5: #b83227; --person-6: #a85d0f; --person-7: #7a6c10; --person-8: #4d6b2f; --person-9: #1b7f8c; --person-10: #56616b;
   --blau-1: #e6eefb; --blau-2: #b7d3ef; --blau-3: #3b82f6; --blau-4: #2d6aa8; --blau-5: #1f4f82; --blau-6: #1e40af;
   --teal: var(--gruen-8); --line: var(--grau-5); --soft: var(--grau-3); --muted: var(--grau-9); --error: var(--rot-10); --ok: var(--gruen-10); }
 * { box-sizing: border-box; }
@@ -897,3 +899,22 @@ p.leerstand svg.ico { width: 22px; height: 22px; color: var(--grau-8); }
 .karte-box p { margin: 4px 0; }
 .tabelle-rahmen { position: relative; overflow-x: auto; }
 .karten-pcs select, .karten-pcs input[type=number] { margin: 0; width: auto; min-width: 7rem; max-width: 10rem; }
+
+/* Farbe der Person (Entwurf B, 05.12.2026): Kopf der Seitenleiste und Avatar in der selbst gewählten Farbe – man sieht sofort, wer angemeldet ist. */
+.pf-1 { --pf: var(--person-1); } .pf-2 { --pf: var(--person-2); } .pf-3 { --pf: var(--person-3); } .pf-4 { --pf: var(--person-4); } .pf-5 { --pf: var(--person-5); }
+.pf-6 { --pf: var(--person-6); } .pf-7 { --pf: var(--person-7); } .pf-8 { --pf: var(--person-8); } .pf-9 { --pf: var(--person-9); } .pf-10 { --pf: var(--person-10); }
+.avatar[class*="pf-"] { background: var(--pf); color: var(--weiss); }
+.side-kopf { margin: -24px -16px 0; padding: 20px 16px 16px; background: var(--pf, var(--teal)); color: var(--weiss); display: flex; flex-direction: column; gap: 16px; }
+.side-kopf .brand, .side-kopf .brand:hover strong { color: var(--weiss); }
+.side-kopf .brand span.sub { color: var(--weiss); opacity: .85; }
+.side-kopf .mark { background: transparent; border: 2px solid var(--weiss); box-sizing: border-box; }
+.side-person { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 12px; color: var(--weiss); text-decoration: none; }
+.side-person:hover, .side-person:focus-visible { outline: 2px solid var(--weiss); }
+.side-person .avatar { width: 42px; height: 42px; font-size: 16px; background: var(--weiss); color: var(--pf, var(--teal)); }
+.side-person small { display: block; font-size: 12px; color: var(--weiss); opacity: .85; }
+.side-person strong { display: block; font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
+.farbwahl-reihe { display: flex; flex-wrap: wrap; gap: 12px; }
+button.farbwahl { width: 40px; height: 40px; min-width: 0; padding: 0; border-radius: 999px; border: 2px solid var(--weiss); background: var(--pf); cursor: pointer; }
+button.farbwahl:hover { background: var(--pf); outline: 2px solid var(--grau-8); outline-offset: 2px; }
+button.farbwahl.gew { outline: 3px solid var(--grau-12); outline-offset: 2px; }
+@media (max-width: 760px) { body.menu-auf aside.side .side-kopf { margin: 0; border-radius: 12px; padding: 14px; } }

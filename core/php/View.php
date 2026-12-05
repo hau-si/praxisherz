@@ -84,6 +84,7 @@ final class View {
         ['Gemerkte Geräte', '/konto#k-geraete', 'Mein Konto', 'gerät angemeldet bleiben abmelden überall'],
         ['Mein Arbeitsplatz (dieser PC)', '/konto#arbeitsplatz', 'Mein Konto', 'arbeitsplatz pc rechner akte öffnen telefon'],
         ['Name und Bild', '/konto', 'Mein Konto', 'anzeigename avatar profil name ändern'],
+        ['Meine Farbe', '/konto#k-farbe', 'Mein Konto', 'farbe avatar farbig seitenleiste angemeldet wer ist angemeldet'],
     ];
 
     /**
@@ -152,7 +153,7 @@ final class View {
 
     /** Abschnitte, die auf langen Seiten eingeklappt erscheinen, weil man sie selten braucht. */
     public const COLLAPSED = ['Drucker suchen', 'Drucker von Hand eintragen', 'Wer nutzt was', 'Danach', 'Zeitplan', 'Benachrichtigung bei Fehlern', 'Aufbewahrung',
-        'Protokoll', 'Kanal', 'E-Mail-Adresse', 'Passwort ändern', 'Handynummer für SMS-Code (Ersatz)', 'Authenticator-App', 'Passkeys', 'Gemerkte Geräte', 'Zurück auf eine frühere Version', 'Dienst hinzufügen', 'Neue Gruppe'];
+        'Protokoll', 'Kanal', 'Meine Farbe', 'E-Mail-Adresse', 'Passwort ändern', 'Handynummer', 'Authenticator-App', 'Passkeys', 'Gemerkte Geräte', 'Zurück auf eine frühere Version', 'Dienst hinzufügen', 'Neue Gruppe'];
 
     /** Symbole der Menüeinträge (Linienzeichnungen 24×24); Schlüssel: Pfad ohne Anhang, sonst das Standardsymbol. */
     /**
@@ -317,11 +318,16 @@ final class View {
         $brand = '<a class="brand" href="/" title="Start"><span class="mark" aria-hidden="true"><svg class="mark-herz" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 57C10 41 5 29 5 20 5 12 11 6 19 6c5 0 10 3 13 8 3-5 8-8 13-8 8 0 14 6 14 14 0 9-5 21-27 37z" fill="#fff"/><path d="M13 31h11l4-8 7 16 4-8h12" fill="none" stroke="#12695d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>' . (!empty($nav['offenLogo']) ? '<span class="logo-dot" title="Die Einrichtung ist noch nicht abgeschlossen"></span>' : '') . '</span><span><strong>Praxisherz</strong>'
             . '<span class="sub">' . self::h($practice !== '' ? $practice : 'Praxis') . '</span></span></a>';
         $head = '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=79"><script src="/assets/core.js?v=28" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
+            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=80"><script src="/assets/core.js?v=28" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
             . (self::$starterMap ? ' data-starter-map="' . self::h((string)json_encode(self::$starterMap)) . '"' : '') . (!empty($nav['sitzung']) ? ' data-sitzung="' . (int)$nav['sitzung'] . '"' : '') . (!empty($nav['karte']) ? ' data-karte="1"' : '') . (!empty($nav['ton']) ? ' data-ton="1"' : '') . ($extra['body'] ?? '') . '>';
         if (!$nav) {
             return $head . '<div class="solo">' . $brand . '<main><h1>' . self::h($title) . '</h1>' . self::cards($body) . '</main></div></body></html>';
         }
+        // Entwurf B (Wahl des Nutzers 05.12.2026): Der Kopf der Seitenleiste trägt die Farbe der angemeldeten Person, mit Avatar und Name.
+        $pf = (int)($nav['farbe'] ?? 0);
+        $wer = (string)($nav['name'] ?? '') !== '' ? (string)$nav['name'] : (string)($nav['login'] ?? '');
+        $kopf = '<div class="side-kopf' . ($pf >= 1 && $pf <= 10 ? ' pf-' . $pf : '') . '">' . $brand
+            . ($wer !== '' ? '<a class="side-person" href="/konto" title="Angemeldet als ' . self::h($wer) . ' – zu „Mein Konto“">' . self::avatar($wer, []) . '<span><small>angemeldet</small><strong>' . self::h($wer) . '</strong></span></a>' : '') . '</div>';
         $path = (string)($nav['pfad'] ?? '');
         $badges = ['/verwaltung/einrichtung' => [(int)($nav['einrichtung'] ?? 0), 'Offene Punkte'], '/verwaltung/sicherung' => [(int)($nav['sicherung'] ?? 0), 'Hinweise zur Sicherung'],
             '/verwaltung/updates' => [(int)($nav['updates'] ?? 0), 'Neue Version verfügbar'], '/verwaltung/module' => [(int)($nav['module'] ?? 0), 'Neue Modulversion verfügbar']];
@@ -410,7 +416,7 @@ final class View {
         $mnav = '<nav class="mnav" aria-label="Schnellzugriff">' . $mnav . '<button type="button" data-mnav-mehr aria-expanded="false"' . ($path !== '/' && !$inApp ? ' class="an"' : '') . '>'
             . self::icon('st:mehr') . '<small>Mehr</small></button></nav>';
         $ansicht = '<button type="button" class="link ansicht-wahl" data-ansicht hidden></button>';
-        return $head . '<div class="layout"><aside class="side">' . $brand . $menu . $foot . $ansicht . '</aside><main' . $klasse . '>' . $inner . '</main>' . $mnav . '</div></body></html>';
+        return $head . '<div class="layout"><aside class="side">' . $kopf . $menu . $foot . $ansicht . '</aside><main' . $klasse . '>' . $inner . '</main>' . $mnav . '</div></body></html>';
     }
 
     /** Inhalt in Karten aufteilen: Jede Überschrift h2 beginnt eine neue Karte; Meldungen am Anfang bleiben darüber. */
@@ -473,7 +479,7 @@ final class View {
     }
 
     /** Avatar: Initialen im Kreis, unten rechts das Symbol der wichtigsten Rolle (Admin vor Arzt vor MFA vor sonstigen). $small für Listen. */
-    public static function avatar(string $name, array $roles, bool $admin = false, bool $small = false): string {
+    public static function avatar(string $name, array $roles, bool $admin = false, bool $small = false, int $farbe = 0): string {
         $words = preg_split('/\s+/u', trim($name)) ?: [];
         $ini = '';
         foreach (array_slice(array_filter($words), 0, 2) as $w) $ini .= mb_strtoupper(mb_substr($w, 0, 1));
@@ -482,7 +488,7 @@ final class View {
         foreach (['Admin', 'Arzt', 'MFA'] as $k) if ($pick === null && in_array($k, $roles, true)) $pick = $k;
         $pick ??= $roles[0] ?? null;
         if ($pick !== null) $badge = '<span class="rb">' . self::role($pick) . '</span>';
-        return '<span class="avatar' . ($small ? ' klein' : '') . '" aria-hidden="true">' . self::h($ini !== '' ? $ini : '?') . $badge . '</span>';
+        return '<span class="avatar' . ($small ? ' klein' : '') . ($farbe >= 1 && $farbe <= 10 ? ' pf-' . $farbe : '') . '" aria-hidden="true">' . self::h($ini !== '' ? $ini : '?') . $badge . '</span>';
     }
 
     public static function checkbox(string $name, string $value, string $label, bool $checked, bool $disabled = false): string {

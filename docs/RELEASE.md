@@ -1,9 +1,24 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.161
+
+- „Neu in Praxisherz“ und Suche: Dienstplan mit Balken, Pausen mit Uhrzeit, Arbeitsplatz je Block und Tagesansicht (Personal 0.1.0-beta.18).
+  `docs/MODUL-SCHNITTSTELLE.md`: `dienstplan.json` nennt bei wechselndem Arbeitsplatz je Block eine Zeile. Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.160
 
-- „Neu in Praxisherz“ und Suche: Dienstplan mit Balken, Pausen mit Uhrzeit, Arbeitsplatz je Block und Tagesansicht (Personal 0.1.0-beta.17).
-  `docs/MODUL-SCHNITTSTELLE.md`: `dienstplan.json` nennt bei wechselndem Arbeitsplatz je Block eine Zeile. Sonst keine Änderung an der Basis.
+- **Farbe je Person – man sieht sofort, wer angemeldet ist (Entwurf B):** Der Kopf der Seitenleiste trägt jetzt die Farbe der angemeldeten Person, mit
+  Avatar und Name (Klick führt zu „Mein Konto“); das gilt auf allen Seiten der Basis und der Module. Jede Person wählt ihre Farbe unter „Mein Konto →
+  Meine Farbe“ aus zehn Farben; ohne Wahl vergibt Praxisherz die Farben der Reihe nach, damit sich die Konten von Anfang an unterscheiden. Die
+  Praxisleitung kann die Farbe unter „Benutzer und Gruppen“ im Konto der Person ändern. Dieselbe Farbe haben die Avatare in der Benutzerliste, unter
+  „Wer arbeitet jetzt?“ auf der Anmeldeseite und im Modul Personal (ab 0.1.0-beta.17).
+- **Nur noch eine Handynummer:** Die Felder „Handynummer“ und „Handynummer für SMS-Code (Ersatz)“ unter „Mein Konto“ sind zusammengeführt. Der SMS-Code
+  für Admin-Konten geht an die eine Handynummer des Kontos. Eine bisher nur für den SMS-Code hinterlegte Nummer wird übernommen und gilt weiter, bis Sie
+  eine andere speichern. Für den SMS-Code muss die Nummer als Handynummer lesbar sein (01701234567 oder +491701234567); sonst weist die Seite darauf hin.
+- Module: Menü-Kopf mit `name` und `farbe`, Personenliste mit `farbe` je Person (`$k->personen()`, 0 = unbekannt).
+- Nur mit Tests und in der lokalen Vorschau (Chromium, auch 390 px) geprüft, nicht auf der VM. Nach dem Update einmal neu laden, falls die Seitenleiste
+  noch die alte Darstellung zeigt.
+
 ## 0.22.0-beta.159
 
 - „Neu in Praxisherz“ und die Suche der Seitenleiste kennen die neuen Schichten je Person und die Muster über mehrere Wochen im Dienstplan

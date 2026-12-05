@@ -1,6 +1,6 @@
 # Release-Notizen Personal (Modul `personal`)
 
-## 0.1.0-beta.17
+## 0.1.0-beta.18
 
 - **Dienstplan mit Balken (Wahl des Nutzers 05.12.2026: Entwurf B mit der Tagesansicht aus C):** In der Wochenübersicht steht jeder Dienst als Balken von
   links nach rechts auf einer Zeitleiste (7 bis 19 Uhr, bei früheren oder späteren Diensten weiter); die Länge zeigt die Dauer, die Farbe den Arbeitsplatz,
@@ -14,6 +14,12 @@
   gleichzeitig anwesend sind (Pausen zählen nicht); nur eine Person oder niemand ist rot.
 - Musterwochen und „Vorwoche kopieren“ übernehmen Pausen und Arbeitsplätze. Datenbank-Fassung 9 (Spalten `pausen`, `plaetze`; Schichten zusätzlich `platz`).
 - **Nicht geprüft:** auf der VM; nur Tests und lokale Vorschau (Chromium, auch 390 px). Die Prüfung von Ruhezeit und Höchstarbeitszeit rechnet wie bisher mit der Summe der Pausen.
+
+## 0.1.0-beta.17
+
+- Avatare in der Farbe der Person: Hat das verknüpfte Benutzerkonto eine Farbe (Basis ab 0.22.0-beta.160, „Mein Konto → Meine Farbe“), erscheinen die
+  Kürzel-Kreise in Team, Akte und Urlaub in dieser Farbe. Mit älterer Basis bleibt alles wie bisher.
+
 ## 0.1.0-beta.16
 
 - **Schichten für alle oder nur für eine Person:** Unter Einstellungen → Dienstplan hat jede Schicht das Feld „Gilt für“ (alle oder eine Person), zum
