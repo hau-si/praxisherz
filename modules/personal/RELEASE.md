@@ -1,5 +1,14 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.26
+
+- **Urlaubsplan → Jahr als Kalender** (Wahl: Entwurf A; ersetzt den Zeitstrahl aus beta.25): je Monat ein Kalenderblatt wie in „Mein Jahr“,
+  an jedem Tag ein farbiger Strich je abwesender Person (Farbe = Art, krank rot, beantragt gestreift; ab sechs Abwesenden steht der letzte,
+  dunkle Strich für die weiteren). Ein Klick auf den Tag zeigt darunter, wer fehlt und wie viele anwesend sind; ein Klick auf den
+  Monatsnamen zeigt den Monat groß. Roter Punkt: unter der Mindestbesetzung. Wer das Recht „Urlaub genehmigen“ nicht hat, sieht bei anderen
+  außer Urlaub nur „abwesend“ (grauer Strich). Adresse `?zeit=jahr&jahr=<Jahr>&tag=<Tag>`.
+- Geprüft mit Tests und in der Vorschau (Chromium, auch 390 px); nicht auf der VM.
+
 ## 0.1.0-beta.25
 
 - **Hinweis „Resturlaub verfällt“ mit Bestätigung in der Akte:** Hat eine Person Urlaub aus dem Vorjahr, für den bis zum Verfallstag
