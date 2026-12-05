@@ -75,7 +75,7 @@ final class Fristen {
             // Vertrag und Tarifstufe
             if ($r['gehalt'] ?? false) {
                 $v = Personal::vertrag($m['id'], $heute);
-                if ($v && $v['modus'] !== 'frei') {
+                if ($v && $v['modus'] !== 'frei' && $v['modus'] !== 'ohne') {
                     $n = Tarif::naechsteStufe($m, $v, $heute);
                     if ($n) $neu('stufe', $m, $n['datum'], $n['titel'], $n['mehr_cent'] > 0 ? '+' . Personal::euro($n['mehr_cent']) . ' im Monat' : '', 'gehalt', 'vertrag');
                 }

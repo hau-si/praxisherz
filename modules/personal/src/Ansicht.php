@@ -162,7 +162,7 @@ final class Ansicht {
             $o .= self::urlaubZettel($m, $v, (int)substr(self::heute(), 0, 4), true, true);
             // Gehalt nicht offen auf der Startseite (Wunsch des Nutzers): erst nach dem Aufklappen sichtbar, damit niemand am Bildschirm mitliest
             $n = Tarif::naechsteStufe($m, $v, self::heute());
-            $o .= '<details class="how pe-mein-gehalt" id="mein-gehalt"><summary>Mein Gehalt anzeigen</summary><div class="pe-werte">'
+            if ($v['modus'] !== 'ohne') $o .= '<details class="how pe-mein-gehalt" id="mein-gehalt"><summary>Mein Gehalt anzeigen</summary><div class="pe-werte">'
                 . self::wert($v['modus'] === 'tarif' ? (($g['tarif']['kurz'] ?? 'TG') === 'EG' ? 'Entgeltgruppe · Stufe' : 'Tätigkeitsgruppe · Berufsjahre') : 'Vergütung', $v['modus'] === 'tarif' ? Tarif::gruppeText($g['tarif'], $g['gruppe']) . ' · ' . $g['stufe_text'] : ($v['modus'] === 'azubi' ? $g['stufe_text'] : 'frei vereinbart'),
                     $v['modus'] === 'frei' ? '' : (string)$g['tarif']['name'])
                 . self::wert('Monatsgehalt brutto', Personal::euro($g['monat_cent']), '') . '</div>'
@@ -412,19 +412,25 @@ final class Ansicht {
             . self::feld('Zuschlag wegen Behinderung ' . self::hilfe('Tage im Jahr bei 5 Arbeitstagen je Woche, gesetzlich 5 (ab einem Grad der Behinderung von 50). Bei weniger Arbeitstagen rechnet Praxisherz immer um. 0 = keiner. Der Grund steht nirgends sonst; andere im Team sehen ihn nicht.'), 'urlaub_sb', $w('urlaub_sb', '0'), 'number', ' min="0" max="10"')
             . self::feld('Weitere Urlaubstage ' . self::hilfe('Zum Beispiel für Betriebszugehörigkeit oder eine eigene Vereinbarung. Sie zählen zum vertraglichen Zusatzurlaub.'), 'urlaub_extra', $w('urlaub_extra', '0'), 'number', ' min="0" max="30"')
             . self::feld('Bezeichnung der weiteren Tage', 'urlaub_extra_text', $w('urlaub_extra_text'), 'text', ' maxlength="60" placeholder="z. B. Betriebszugehörigkeit"')
+            . self::wahl('Heiligabend (24.12.) ' . self::hilfe('So viel Urlaub kostet ein freier 24. Dezember, und so viel Arbeitszeit ist für den Tag vorgesehen. „Vorgabe nach Tarif“: Bei Gehalt nach TV-Ärzte/VKA ist der ganze Tag frei (§ 7 Abs. 3, soweit der Betrieb es zulässt). Bei allen anderen gilt die Einstellung der Praxis unter Einstellungen → Urlaub (derzeit: ' . ['ganz' => 'ganzer Urlaubstag', 'halb' => 'halber Urlaubstag', 'frei' => 'ganzer Tag frei'][Urlaub::halbtagVorgabe(null, 'h2412')] . '; nach dem Manteltarifvertrag für Medizinische Fachangestellte ist ab 12 Uhr frei). Für diesen Vertrag können Sie hier etwas anderes festlegen. Was gilt, steht nach dem Speichern oben beim Stand.'), 'h2412', self::halbtagWahl(), $w('h2412'))
+            . self::wahl('Silvester (31.12.)', 'h3112', self::halbtagWahl(), $w('h3112'))
             . '<label class="check pe-voll"><input type="checkbox" name="urlaub_voll" value="1"' . (!$v || (int)($v['urlaub_voll'] ?? 0) === 1 ? ' checked' : '') . '> Tage gelten für die 5-Tage-Woche – bei weniger Arbeitstagen umrechnen und runden</label></div>'
             . '<div class="pe-zettel-kasten">' . ($v ? self::urlaubZettel($m, $v, (int)substr(self::heute(), 0, 4), !$neu && ($jetzt = Personal::vertrag((int)$m['id'], self::heute())) && (int)$jetzt['id'] === (int)$v['id'])
                 : '<h4>So wird gerechnet</h4><p class="pe-hin">Der Rechenweg erscheint hier, sobald der Stand gespeichert ist.</p>') . '</div></div></fieldset>'
             . self::wahl('Gehalt', 'modus', Personal::MODI, $modus, ' data-pe-modus')
             . '<span data-pe-nur="tarif">' . self::wahl('Tarif und Gruppe', 'tg', $gruppen, ($v && isset($gruppen[(string)($v['tarif'] ?? 'mfa') . ':' . (int)$v['gruppe']]) ? (string)($v['tarif'] ?? 'mfa') : ($m['art'] === 'arzt' && isset($gruppen['aerzte:1']) && !$v ? 'aerzte' : 'mfa')) . ':' . $w('gruppe', '1')) . '</span>'
             . '<span data-pe-nur="frei">' . self::feld('Monatsgehalt brutto in € (bei diesen Stunden)', 'gehalt', $cent('gehalt_cent'), 'text', ' inputmode="decimal" maxlength="12"') . '</span>'
-            . self::feld('Zulage im Monat in € ' . self::hilfe('Übertarifliche oder feste Zulage, die jeden Monat gezahlt wird. Sie zählt beim Stundenlohn und bei der Sonderzahlung mit.'), 'zulage', $cent('zulage_cent'), 'text', ' inputmode="decimal" maxlength="12"')
-            . self::wahl('Sonderzahlung (Weihnachtsgeld)', 'sonder', Personal::SONDER, $w('sonder', 'tarif'), ' data-pe-sonder')
-            . '<span data-pe-nur-sonder="betrag">' . self::feld('Sonderzahlung im Jahr in €', 'sonder_betrag', $cent('sonder_cent'), 'text', ' inputmode="decimal" maxlength="12"') . '</span>'
+            . '<span data-pe-nur="tarif azubi frei">' . self::feld('Zulage im Monat in € ' . self::hilfe('Übertarifliche oder feste Zulage, die jeden Monat gezahlt wird. Sie zählt beim Stundenlohn und bei der Sonderzahlung mit.'), 'zulage', $cent('zulage_cent'), 'text', ' inputmode="decimal" maxlength="12"') . '</span>'
+            . '<span data-pe-nur="tarif azubi frei">' . self::wahl('Sonderzahlung (Weihnachtsgeld)', 'sonder', Personal::SONDER, $w('sonder', 'tarif'), ' data-pe-sonder') . '</span>'
+            . '<span data-pe-nur="tarif azubi frei"><span data-pe-nur-sonder="betrag">' . self::feld('Sonderzahlung im Jahr in €', 'sonder_betrag', $cent('sonder_cent'), 'text', ' inputmode="decimal" maxlength="12"') . '</span></span>'
+            . '<p class="pe-hin pe-voll" data-pe-nur="ohne">Ohne Gehalt: Praxisherz führt für diesen Stand keine Beträge, keinen Rechner und keine Tarifstufe; in „Gehalt und Kosten“ zählt die Person nicht mit. Stunden, Arbeitstage, Urlaub, Zeiterfassung und Dienstplan mit Arbeitsplätzen bleiben wie bei allen anderen.</p>'
             . self::feld('Notiz (z. B. Grund der Änderung)', 'notiz', $neu ? '' : $w('notiz'), 'text', ' maxlength="200"') . '</div>'
-            . '<label class="check"><input type="checkbox" name="minijob" value="1"' . ($v && (int)$v['minijob'] === 1 ? ' checked' : '') . '> Minijob (andere Arbeitgeberanteile bei den Kosten)</label>'
+            . '<label class="check" data-pe-nur="tarif azubi frei"><input type="checkbox" name="minijob" value="1"' . ($v && (int)$v['minijob'] === 1 ? ' checked' : '') . '> Minijob (andere Arbeitgeberanteile bei den Kosten)</label>'
             . '<p class="actions"><button class="primary">' . ($neu ? 'Stand anlegen' : 'Stand speichern') . '</button></p></form>';
     }
+
+    /** Auswahl für Heiligabend/Silvester im Vertragsstand: zuerst die Vorgabe (richtet sich nach dem Tarif, der im Formular gewählt ist – deshalb ohne festen Wert). */
+    private static function halbtagWahl(): array { return ['' => 'Vorgabe nach Tarif'] + Urlaub::HALBTAGE; }
 
     private static function reiterVertrag(array $m, array $get): string {
         $hier = self::u('/team', ['id' => $m['id'], 'reiter' => 'vertrag']);
@@ -433,7 +439,14 @@ final class Ansicht {
         $t = Tarif::gueltig($heute);
         $alle = Personal::vertraege($m['id']);
         $o = '';
-        if ($v) {
+        $kurz = ['ganz' => 'normaler Arbeitstag', 'halb' => 'halber Tag', 'frei' => 'ganzer Tag frei'];
+        $halbtage = $v ? '<p class="pe-hin">Heiligabend: ' . $kurz[Urlaub::halbtag($v, 'h2412')] . ' · Silvester: ' . $kurz[Urlaub::halbtag($v, 'h3112')]
+            . ((string)$v['h2412'] === '' && (string)$v['h3112'] === '' ? ' (Vorgabe' . ((string)$v['modus'] === 'tarif' && (string)$v['tarif'] === 'aerzte' ? ' nach TV-Ärzte/VKA' : ' der Praxis') . ')' : ' (laut diesem Stand)') . '</p>' : '';
+        if ($v && $v['modus'] === 'ohne') {
+            $o .= '<div class="pe-werte">' . self::wert('Vergütung', 'ohne Gehalt', 'keine Beträge, kein Rechner')
+                . self::wert('Arbeitszeit', Personal::komma((float)$v['stunden']) . ' Std. / Woche', (int)$v['tage'] . ' Tage · ' . Urlaub::jahrText($m, $v) . ' Urlaubstage') . '</div>'
+                . self::urlaubZettel($m, $v, (int)substr($heute, 0, 4), true, true) . $halbtage;
+        } elseif ($v) {
             $r = Tarif::rechner($m, $v, $heute);
             $g = $r['gehalt'];
             $o .= '<div class="pe-werte">'
@@ -441,7 +454,7 @@ final class Ansicht {
                     $v['modus'] === 'frei' ? '' : $g['tarif']['name'] . ' (Fassung ab ' . Personal::d($g['tarif']['ab']) . ')' . ($v['modus'] === 'tarif' ? ' · im ' . $g['berufsjahr'] . '. Berufsjahr' : ''))
                 . self::wert('Arbeitszeit', Personal::komma((float)$v['stunden']) . ' Std. / Woche', Personal::komma($g['anteil'] * 100, 1) . ' % von ' . Personal::komma((float)$t['wochenstunden']) . ' Std. · ' . (int)$v['tage'] . ' Tage · ' . Urlaub::jahrText($m, $v) . ' Urlaubstage')
                 . self::wert('Monatsgehalt brutto', Personal::euro($g['monat_cent']), ($v['modus'] === 'frei' ? 'vereinbart ' : 'Tarif ') . Personal::euro($g['tarif_cent']) . ((int)$g['zulage_cent'] > 0 ? ' · Zulage ' . Personal::euro($g['zulage_cent']) : '')) . '</div>';
-            $o .= self::urlaubZettel($m, $v, (int)substr($heute, 0, 4), true, true);
+            $o .= self::urlaubZettel($m, $v, (int)substr($heute, 0, 4), true, true) . $halbtage;
             if ($v['modus'] === 'tarif') $o .= self::stufenLeiste($g);
             $n = Tarif::naechsteStufe($m, $v, $heute);
             if ($n) $o .= '<p class="pe-hin">' . pe_h($n['titel']) . ' am <strong>' . Personal::d($n['datum']) . '</strong>' . ($n['mehr_cent'] > 0 ? ' (+' . Personal::euro($n['mehr_cent']) . ' im Monat)' : '') . '. Praxisherz erinnert unter „Fristen“ daran.</p>';
@@ -466,7 +479,7 @@ final class Ansicht {
             foreach ($alle as $x) {
                 $gx = Tarif::gehalt($m, $x, max((string)$x['ab'], $v && $x['id'] === $v['id'] ? $heute : (string)$x['ab']));
                 $o .= '<tr' . ($v && $x['id'] === $v['id'] ? ' class="pe-gilt"' : '') . '><td>' . Personal::d((string)$x['ab']) . ($v && $x['id'] === $v['id'] ? ' ' . self::tag('gilt', 'ok') : ((string)$x['ab'] > $heute ? ' ' . self::tag('künftig', 'opt') : '')) . '</td>'
-                    . '<td>' . Personal::komma((float)$x['stunden']) . ' Std. · ' . (int)$x['tage'] . ' Tage (' . implode(' ', array_map(fn($n) => Urlaub::WOCHENTAGE[$n] . (($ts = Urlaub::tagstunden($x)) ? ' ' . Personal::komma($ts[$n] / 60) : ''), Urlaub::wochentage($x))) . ')</td><td>' . ($x['modus'] === 'tarif' ? Tarif::gruppeText($gx['tarif'], (int)$x['gruppe']) . ' · ' : ($x['modus'] === 'azubi' ? 'Ausbildung · ' : '')) . Personal::euro($gx['monat_cent'])
+                    . '<td>' . Personal::komma((float)$x['stunden']) . ' Std. · ' . (int)$x['tage'] . ' Tage (' . implode(' ', array_map(fn($n) => Urlaub::WOCHENTAGE[$n] . (($ts = Urlaub::tagstunden($x)) ? ' ' . Personal::komma($ts[$n] / 60) : ''), Urlaub::wochentage($x))) . ')</td><td>' . ($x['modus'] === 'tarif' ? Tarif::gruppeText($gx['tarif'], (int)$x['gruppe']) . ' · ' : ($x['modus'] === 'azubi' ? 'Ausbildung · ' : '')) . ($x['modus'] === 'ohne' ? 'ohne Gehalt' : Personal::euro($gx['monat_cent']))
                     . ((int)$x['minijob'] === 1 ? ' · Minijob' : '') . '</td><td>' . Urlaub::jahrText($m, $x) . ' Tage' . ((int)$x['urlaub_voll'] === 1 && Urlaub::jahrText($m, $x) !== (string)(int)$x['urlaub'] ? ' <small class="muted">(' . (int)$x['urlaub'] . ' bei 5 Tagen)</small>' : '') . '</td><td>' . pe_h((string)$x['notiz']) . '</td><td class="pe-rechts"><span class="pe-knoepfe">'
                     . '<a class="ib" href="' . pe_h(self::u('/team', ['id' => $m['id'], 'reiter' => 'vertrag', 'stand' => (int)$x['id']])) . '#stand" title="Stand ändern" aria-label="Stand ändern">' . self::ico('bearbeiten') . '</a>'
                     . self::form('vertrag-loeschen', ['id' => (int)$x['id']], 'inline', $hier) . self::muell('Stand ab ' . Personal::d((string)$x['ab']) . ' löschen', 'Stand löschen?') . '</form></span></td></tr>';
@@ -601,6 +614,7 @@ final class Ansicht {
         $heute = self::heute();
         $t = Tarif::gueltig($heute);
         $zeilen = '';
+        $ohne = 0;
         $sum = ['stunden' => 0.0, 'monat' => 0, 'sonder' => 0, 'kosten_monat' => 0, 'kosten_jahr' => 0, 'n' => 0];
         // Filter nach Art der Akte (MFA, Ärztin/Arzt …); Summen oben gelten für die Auswahl
         $alle = Personal::liste(true, $heute);
@@ -618,6 +632,8 @@ final class Ansicht {
             $v = Personal::vertrag($m['id'], $heute);
             $link = '<a href="' . pe_h(self::u('/team', ['id' => $m['id'], 'reiter' => 'vertrag'])) . '"><strong>' . pe_h($m['name']) . '</strong></a><br><small>' . pe_h($m['beruf'] !== '' ? $m['beruf'] : Personal::ARTEN[$m['art']]) . '</small>';
             if (!$v) { $zeilen .= '<tr><td>' . $link . '</td><td colspan="9" class="muted">kein Vertragsstand</td></tr>'; continue; }
+            // Ohne Gehalt (z. B. Gesellschafterin/Gesellschafter): nur die Stunden zeigen, nicht in die Summen
+            if ($v['modus'] === 'ohne') { $ohne++; $zeilen .= '<tr><td>' . $link . '</td><td>ohne Gehalt</td><td class="pe-zahl">' . Personal::komma((float)$v['stunden']) . '</td><td colspan="7" class="muted">zählt in den Summen nicht mit</td></tr>'; continue; }
             $r = Tarif::rechner($m, $v, $heute);
             $g = $r['gehalt'];
             $n = Tarif::naechsteStufe($m, $v, $heute);
@@ -627,7 +643,7 @@ final class Ansicht {
                 . '<td class="pe-zahl" title="' . pe_h(Personal::komma($r['krank_tage'], 1) . ' Krankheitstage in den letzten 12 Monaten') . '">' . Personal::euro($r['krank_cent']) . '</td>'
                 . '<td class="pe-zahl">' . Personal::euro($r['sonder']['cent']) . '</td><td class="pe-zahl">' . Personal::euro($r['kosten_monat_cent']) . '</td><td>' . ($n ? Personal::d($n['datum']) . ($n['mehr_cent'] > 0 ? '<br><small>+' . Personal::euro($n['mehr_cent']) . '</small>' : '') : '–') . '</td></tr>';
         }
-        $o = '<div class="pe-werte">' . self::wert('Stellen', Personal::komma($sum['stunden'] / (float)$t['wochenstunden'], 2) . ' Vollzeit', $sum['n'] . ' Personen · ' . Personal::komma($sum['stunden']) . ' Std. / Woche')
+        $o = '<div class="pe-werte">' . self::wert('Stellen', Personal::komma($sum['stunden'] / (float)$t['wochenstunden'], 2) . ' Vollzeit', $sum['n'] . ' Personen · ' . Personal::komma($sum['stunden']) . ' Std. / Woche' . ($ohne > 0 ? ' · dazu ' . $ohne . ' ohne Gehalt' : ''))
             . self::wert('Gehälter im Monat', Personal::euro($sum['monat']), 'brutto, ohne Arbeitgeberanteile')
             . self::wert('Sonderzahlung ' . substr($heute, 0, 4), Personal::euro($sum['sonder']), 'fällig am 1. Dezember')
             . self::wert('Kosten für die Praxis', Personal::euro($sum['kosten_jahr']) . ' im Jahr', Personal::euro($sum['kosten_monat']) . ' im Monat, mit Arbeitgeberanteilen pauschal') . '</div>'

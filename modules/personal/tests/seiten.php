@@ -221,6 +221,17 @@ check(str_contains($o, 'Fassung ab 01.01.2026 bis 31.12.2027') && str_contains($
     && str_contains($o, 'EG II') && !str_contains($o, 'noch keine Tabelle'), 'Ärzte-Fassung zum Ändern: eigene Stufen je Entgeltgruppe, keine Ausbildungsvergütung');
 $o = aufruf($dir, '/personal/team?id=1&reiter=vertrag&neu=1', 'erika', '', 'admin');
 check(str_contains($o, 'name="tg"') && str_contains($o, 'value="mfa:3"') && str_contains($o, 'value="aerzte:4"') && !str_contains($o, 'value="aerzte:5"'), 'Vertragsformular: Tarif und Gruppe in einer Auswahl');
+// Heiligabend/Silvester je Vertragsstand und Stand „ohne Gehalt“ (Gesellschafterin/Gesellschafter)
+check(str_contains($o, 'name="h2412"') && str_contains($o, 'name="h3112"') && str_contains($o, '<option value="ohne"') && str_contains($o, 'data-pe-nur="ohne"') && str_contains($o, 'Vorgabe nach Tarif'), 'Vertragsformular: Heiligabend, Silvester und „ohne Gehalt“');
+$o = aufruf($dir, '/personal/team?id=1&reiter=vertrag', 'erika', '', 'admin', $post(['ab' => $tag('-1 day'), 'modus' => 'ohne', 'h2412' => 'frei', 'zulage' => '100'] + $vertrag));
+$ohne = db($dir)->query("SELECT id, zulage_cent, h2412, h3112, stunden FROM vertraege WHERE modus = 'ohne'")->fetch();
+check(str_contains(ort($o), 'ok=vertrag') && $ohne && (int)$ohne['zulage_cent'] === 0 && $ohne['h2412'] === 'frei' && $ohne['h3112'] === '' && (float)$ohne['stunden'] === 30.0, 'Stand ohne Gehalt gespeichert: ' . ort($o));
+$o = aufruf($dir, '/personal/team?id=1&reiter=vertrag', 'erika', '', 'admin');
+check(str_contains($o, 'ohne Gehalt') && !str_contains($o, 'Stundenlohn (mit Urlaub)') && !str_contains($o, 'pe-stufen') && str_contains($o, '30 Std. / Woche') && str_contains($o, 'Heiligabend: ganzer Tag frei · Silvester: halber Tag (laut diesem Stand)'), 'Vertragsreiter ohne Gehalt: nur Arbeitszeit und Urlaub');
+$o = aufruf($dir, '/personal/team?ansicht=gehalt', 'erika', '', 'admin');
+check(str_contains($o, 'zählt in den Summen nicht mit') && str_contains($o, 'dazu 1 ohne Gehalt') && str_contains($o, '0 Personen'), 'Gehalt und Kosten: ohne Gehalt nicht in den Summen');
+aufruf($dir, '/personal/team?id=1&reiter=vertrag', 'erika', '', 'admin', $post(['aktion' => 'vertrag-loeschen', 'id' => (string)$ohne['id']]));
+check((int)db($dir)->query("SELECT COUNT(*) FROM vertraege WHERE modus = 'ohne'")->fetchColumn() === 0, 'Stand wieder gelöscht');
 aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'tarif-loeschen', 'id' => (string)$fa]));
 check((int)db($dir)->query("SELECT COUNT(*) FROM tarife WHERE bereich = 'aerzte'")->fetchColumn() === 0, 'Ärzte-Tabelle ohne Verträge wieder löschbar');
 $o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'tarif-import-weg']));

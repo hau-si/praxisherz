@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.168
+
+- Mitgeliefertes Modul Personal 0.1.0-beta.24 (Heiligabend und Silvester je Vertragsstand mit Vorgabe nach Tarif; Vertragsstand „ohne Gehalt“
+  für Gesellschafterinnen und Gesellschafter). Suche: „Gesellschafter“, „ohne Gehalt“ führen zu Personal → Team. Nicht auf der VM.
+
 ## 0.22.0-beta.167
 
 - Öffnungszeiten: Das Paket `zeiten` für die Module enthält zusätzlich `feiertage` (von, bis, tage mit Datum und Name): alle gewählten Feiertage
