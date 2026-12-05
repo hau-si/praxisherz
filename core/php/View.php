@@ -78,6 +78,7 @@ final class View {
         ['Ton bei Neuem (ein/aus)', '/konto#hinweise', 'Mein Konto', 'ton töne klang signal geräusch laut leise stumm piepen benachrichtigung hinweis hinweise fax anruf'],
         ['Passwort ändern', '/konto#k-passwort', 'Mein Konto', 'kennwort passwort neu'],
         ['E-Mail-Adresse', '/konto#k-email', 'Mein Konto', 'mail email adresse bestätigen passwort vergessen'],
+        ['Handynummer', '/konto#k-handy', 'Mein Konto', 'handy handynummer mobil mobilnummer telefon telefonnummer nummer kontakt erreichbar'],
         ['Authenticator-App (zweiter Faktor)', '/konto#k-otp', 'Mein Konto', 'authenticator totp code zwei faktor 2fa wiederherstellungscodes'],
         ['Passkeys (Anmelden ohne Passwort)', '/konto#k-passkeys', 'Mein Konto', 'passkey fingerabdruck gesicht pin schlüssel'],
         ['Gemerkte Geräte', '/konto#k-geraete', 'Mein Konto', 'gerät angemeldet bleiben abmelden überall'],
@@ -122,7 +123,7 @@ final class View {
             ['Stempel-Terminal', 'terminal', 'chip rfid lesegerät stempeluhr zeiterfassung'], ['Fristen', 'team?ansicht=fristen', 'probezeit befristung fortbildung auffrischung näpa verah unterweisung'],
             ['Gehalt und Kosten', 'team?ansicht=gehalt', 'tarif stundenlohn sonderzahlung weihnachtsgeld personalkosten'], ['Einstellungen', 'einstellungen', 'tarif gehaltstabelle fortbildungsarten erinnerung zeiterfassung umkleidezeit'],
             ['Einstellungen: Zeiterfassung', 'einstellungen#zeit', 'umkleidezeit nachfrage anmelden abmelden stempeln korrektur freigabe regel selbst korrigieren chip'], ['Einstellungen: Urlaub und Stundenkonto', 'einstellungen#urlaub', 'verfall resturlaub übertrag mindestbesetzung antrag e-mail stundenkonto beginn'],
-            ['Einstellungen: Schichten und Musterwochen', 'einstellungen#dienstplan', 'schicht schichten frühdienst spätdienst musterwoche vorlage pause pausenzeit mittagspause arbeitsplatz'], ['Einstellungen: Tarif und Gehaltstabelle', 'einstellungen#tarif', 'tarifvertrag tätigkeitsgruppe stufe'],
+            ['Einstellungen: Schichten und Musterwochen', 'einstellungen#dienstplan', 'schicht schichten frühdienst spätdienst musterwoche vorlage pause pausenzeit mittagspause arbeitsplatz schichtmodell schichtplan wechselschicht rollierend wiederholen mehrere wochen'], ['Einstellungen: Tarif und Gehaltstabelle', 'einstellungen#tarif', 'tarifvertrag tätigkeitsgruppe stufe'],
             ['Einstellungen: Erinnerungen per E-Mail', 'einstellungen#erinnerungen', 'frist erinnerung mail'], ['Meine Zeit (Stempeluhr)', '', 'kommen gehen pause stempeln arbeitszeit nachtragen korrigieren']]],
         'tasks' => ['seiten' => [['Team', 'team', 'aufgaben kollegen tafel tasks'], ['Geräte', 'geraete', 'wartung prüfung fällig'], ['Bestellung', 'bestellung', 'bestellen bestellliste nachbestellen lieferant artikel leer gruppe ssb sprechstundenbedarf'], ['Vorrat', 'vorrat', 'notfallkoffer medikamente medikamentenvorrat ablaufdatum verfall abgelaufen lagerort ssb'], ['Verlauf', 'verlauf', 'erledigt'], ['Listen', 'listen', 'vorlage checkliste']]],
     ];

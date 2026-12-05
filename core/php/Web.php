@@ -275,6 +275,7 @@ final class Web {
             'POST /konto/codes' => fn() => $this->newCodes(),
             'POST /konto/telefon' => fn() => $this->savePhone($r),
             'POST /konto/email' => fn() => $this->saveEmail($r),
+            'POST /konto/handy' => fn() => $this->saveHandy($r),
             'POST /konto/arbeitsplatz' => fn() => $this->meinArbeitsplatz($r),
             'POST /konto/name' => fn() => $this->saveName($r),
             'POST /konto/email-code' => fn() => $this->confirmEmail($r),
@@ -896,7 +897,7 @@ final class Web {
     /**
      * Personenliste für Module mit `[web] personen = true` (z. B. QM: Dokumente an Gruppen vorlegen): aktive Konten mit Zugang zu diesem Modul
      * (mit `personen = "alle"` auch die ohne Zugang, dann ohne Rechte),
-     * je Anmeldename, Anzeigename, Gruppen (Rollen) und Rechte im Modul. Keine E-Mail-Adressen, keine Basis-Rechte. 30 Sekunden zwischengespeichert.
+     * je Anmeldename, Anzeigename, Gruppen (Rollen) und Rechte im Modul. E-Mail-Adresse und Handynummer nur mit `personen = "kontakt"`, nie Basis-Rechte. 30 Sekunden zwischengespeichert.
      */
     private function modulePersons(string $module): string {
         $key = 'personen.' . $module;
@@ -907,12 +908,15 @@ final class Web {
         }
         $out = [];
         $alle = $this->modules->wantsAllPersons($module);
+        $kontakt = $this->modules->wantsContacts($module);   // nur dann E-Mail und Handynummer
         foreach ($this->db->query('SELECT id,login,display FROM users WHERE active=1 ORDER BY login')->fetchAll() as $u) {
             $a = $this->users->access((int)$u['id'])[$module] ?? null;
             if (!$a && $alle) $a = ['admin' => false, 'rights' => []];
             if (!$a) continue;
-            $out[] = ['l' => $u['login'], 'n' => $u['display'] !== '' ? $u['display'] : $u['login'], 'g' => $this->users->roles((int)$u['id']),
+            $p = ['l' => $u['login'], 'n' => $u['display'] !== '' ? $u['display'] : $u['login'], 'g' => $this->users->roles((int)$u['id']),
                 'a' => $a['admin'], 'r' => $a['rights']];
+            if ($kontakt) $p += ['e' => $this->users->email((int)$u['id']), 'm' => $this->users->handy((int)$u['id'])];
+            $out[] = $p;
             if (count($out) >= 200) break;
         }
         $v = rawurlencode(json_encode($out, JSON_UNESCAPED_UNICODE));
@@ -1734,7 +1738,27 @@ final class Web {
             return $this->account($e->getMessage());
         }
         $this->audit->write($user['login'], 'email-geaendert');
+        $this->personenNeu();
         return $this->account(null, $notice);
+    }
+
+    /** Handynummer des eigenen Kontos (Mein Konto); Module mit `personen = "kontakt"` (Personal) übernehmen sie. */
+    private function saveHandy(Request $r): Response {
+        $uid = (int)$this->session['user_id'];
+        try {
+            if (!$this->auth->confirmedRecently($this->session)) return $this->needConfirm('/konto');
+            $nr = $this->users->handySetzen($uid, $r->field('handy', 40));
+        } catch (Problem $e) {
+            return $this->account($e->getMessage());
+        }
+        $this->audit->write((string)$this->session['login'], 'handy-geaendert');
+        $this->personenNeu();
+        return $this->account(null, $nr === '' ? 'Handynummer entfernt.' : 'Handynummer gespeichert.');
+    }
+
+    /** Zwischengespeicherte Personenlisten der Module verwerfen (nach einer Änderung an E-Mail-Adresse oder Handynummer). */
+    private function personenNeu(): void {
+        $this->db->query("DELETE FROM settings WHERE key LIKE 'personen.%' AND key != 'personen.key'");
     }
 
     private function confirmEmail(Request $r): Response {
@@ -1742,6 +1766,7 @@ final class Web {
         $address = $this->users->emailConfirm($uid, $r->field('code', 40));
         if ($address === null) return $this->account('Der Code stimmt nicht oder ist abgelaufen (fünf Versuche, eine Stunde). Bitte die Adresse oben noch einmal eintragen, dann kommt ein neuer Code.');
         $this->audit->write((string)$this->session['login'], 'email-bestaetigt');
+        $this->personenNeu();
         return $this->account(null, 'E-Mail-Adresse ' . $address . ' bestätigt.');
     }
 
@@ -1775,7 +1800,7 @@ final class Web {
             . '<input id="k-name" name="display" value="' . V::h((string)$user['display']) . '" maxlength="80" placeholder="' . V::h((string)$user['login']) . '" autocomplete="name"><button class="secondary">Speichern</button></form></details>'
             . '<div class="muted small">Benutzername ' . V::h($user['login']) . ($mail !== '' ? ' · ' . V::h($mail) : '') . '</div>'
             . ($chips !== '' ? '<div class="rollen-zeile">' . $chips . '</div>' : '<div class="muted small">Keine Gruppe zugewiesen</div>') . '</div></div></section>';
-        $anker = ['E-Mail-Adresse' => 'k-email', 'Passwort ändern' => 'k-passwort', 'Authenticator-App' => 'k-otp', 'Passkeys' => 'k-passkeys', 'Gemerkte Geräte' => 'k-geraete'];
+        $anker = ['E-Mail-Adresse' => 'k-email', 'Handynummer' => 'k-handy', 'Passwort ändern' => 'k-passwort', 'Authenticator-App' => 'k-otp', 'Passkeys' => 'k-passkeys', 'Gemerkte Geräte' => 'k-geraete'];
         $fold = static fn(string $title, string $tag, string $inner, bool $open = false): string => '<details class="fold"' . (isset($anker[$title]) ? ' id="' . $anker[$title] . '"' : '') . ($open ? ' open' : '') . '><summary><h2>' . $title . '</h2>' . $tag . '</summary><div class="fold-body">' . $inner . '</div></details>';
         $ok = static fn(bool $good, string $yes, string $no): string => '<span class="tag ' . ($good ? 'ok' : 'warn') . ' fold-status">' . V::h($good ? $yes : $no) . '</span>';
         $folds = $fold('E-Mail-Adresse', $ok($mail !== '', 'bestätigt', $pending !== '' ? 'wartet auf Bestätigung' : 'nicht hinterlegt'),
@@ -1786,6 +1811,11 @@ final class Web {
                 . V::input('code', 'Bestätigungscode (z. B. 1234-5678-9012-3456)', 'text', '', 'inputmode="numeric" autocomplete="one-time-code" maxlength="24" required placeholder="0000-0000-0000-0000"') . '<button>Code bestätigen</button></form>' : '')
             . '<form method="post" action="/konto/email" class="box">' . $csrf . V::input('email', 'E-Mail-Adresse (leer lassen zum Entfernen)', 'email', $mail !== '' ? $mail : $pending, 'maxlength="254" autocomplete="email" placeholder="name@praxis.de"')
             . '<button>Bestätigungscode schicken</button></form>', $pending !== '');
+        $handy = $this->users->handy($uid);
+        $folds .= $fold('Handynummer', $ok($handy !== '', 'hinterlegt', 'nicht hinterlegt'),
+            '<p class="muted">Unter dieser Nummer erreicht Sie die Praxis. E-Mail-Adresse und Handynummer pflegen Sie nur hier; Ihre Personalakte (Modul Personal) übernimmt beide von selbst.</p>'
+            . '<form method="post" action="/konto/handy" class="box">' . $csrf . V::input('handy', 'Handynummer (leer lassen zum Entfernen)', 'tel', $handy, 'maxlength="40" autocomplete="tel" placeholder="0151 23456789"')
+            . '<button>Speichern</button></form>');
         $folds .= $fold('Passwort ändern', '', '<form method="post" action="/konto/passwort" class="box">' . $csrf
             . V::input('current', 'Bisheriges Passwort', 'password', '', 'autocomplete="current-password" required')
             . V::input('password', 'Neues Passwort', 'password', '', 'autocomplete="new-password" required ' . $this->passwordAttrs((string)($this->session['login'] ?? '')))

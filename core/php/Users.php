@@ -66,7 +66,7 @@ final class Users {
         $user = $this->require($id);
         if ((int)$user['admin'] === 1 && (int)$user['active'] === 1 && $this->activeAdmins() <= 1) throw new Problem('Der letzte Basis-Admin kann nicht gelöscht werden.', 409);
         $this->db->query('DELETE FROM users WHERE id=?', [$id]);
-        $this->db->query('DELETE FROM settings WHERE key IN (?,?)', ['mail.adresse.' . $id, 'mail.offen.' . $id]);
+        $this->db->query('DELETE FROM settings WHERE key IN (?,?,?)', ['mail.adresse.' . $id, 'mail.offen.' . $id, 'handy.' . $id]);
     }
 
     // ---- E-Mail-Adresse (für den Link „Passwort vergessen“) -------------------------------------------------------
@@ -115,6 +115,22 @@ final class Users {
 
     public function emailRemove(int $id): void {
         $this->db->query('DELETE FROM settings WHERE key IN (?,?)', ['mail.adresse.' . $id, 'mail.offen.' . $id]);
+    }
+
+    /** Handynummer des Kontos oder '' (pflegt die Person selbst unter „Mein Konto“; Module mit `personen = "kontakt"` lesen sie). */
+    public function handy(int $id): string { return (string)$this->db->setting('handy.' . $id); }
+
+    /** Handynummer setzen ('' entfernt sie). Nur Ziffern, Leerzeichen, + / ( ) -; liefert die gespeicherte Form. */
+    public function handySetzen(int $id, string $nummer): string {
+        $this->require($id);
+        $nummer = trim((string)preg_replace('/\s+/', ' ', $nummer));
+        if ($nummer === '') {
+            $this->db->query('DELETE FROM settings WHERE key=?', ['handy.' . $id]);
+            return '';
+        }
+        if (!preg_match('/^\+?[0-9][0-9 \/()-]{4,28}$/D', $nummer) || strlen((string)preg_replace('/\D/', '', $nummer)) < 6) throw new Problem('Handynummer: bitte nur Ziffern, Leerzeichen und + / ( ) - eingeben, zum Beispiel 0151 23456789.', 422);
+        $this->db->store('handy.' . $id, $nummer);
+        return $nummer;
     }
 
     /** Ausstehende (noch nicht bestätigte) Adresse oder ''. */

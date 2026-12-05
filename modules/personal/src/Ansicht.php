@@ -17,7 +17,7 @@ final class Ansicht {
         'zeit' => 'Zeit gespeichert. Die Änderung steht mit Ihrem Grund im Protokoll.', 'zeit-neu' => 'Nachgetragen.', 'zeit-weg' => 'Eintrag gestrichen.', 'zeit-antrag' => 'Korrektur beantragt. Sie gilt, sobald die Praxisleitung sie freigegeben hat.', 'zeit-antrag-zurueck' => 'Korrektur zurückgezogen.', 'zeit-antrag-ja' => 'Freigegeben und eingetragen.', 'zeit-antrag-nein' => 'Abgelehnt. Die Zeit bleibt, wie sie war.', 'urlaub-antrag' => 'Antrag gestellt. Die Praxisleitung entscheidet.', 'urlaub-ein' => 'Eingetragen.', 'urlaub-ja' => 'Genehmigt.', 'urlaub-nein' => 'Abgelehnt.', 'urlaub-zurueck' => 'Antrag zurückgezogen.',
         'urlaub-weg' => 'Eintrag gestrichen.', 'urlaub-jahr' => 'Urlaubskonto gespeichert.', 'konto' => 'Gebucht.', 'konto-weg' => 'Buchung gelöscht.', 'urlaub-einst' => 'Gespeichert.',
         'dienst' => 'Dienst gespeichert.', 'dienst-weg' => 'Dienst gelöscht.', 'dienst-offen' => 'Veröffentlicht. Alle mit Diensten in dieser Woche sehen einen Hinweis.', 'dienst-entwurf' => 'Die Woche ist wieder ein Entwurf.',
-        'dienst-muster' => 'Als Musterwoche gespeichert.', 'dienst-muster-weg' => 'Musterwoche gelöscht.', 'schicht' => 'Schicht gespeichert.', 'schicht-weg' => 'Schicht gelöscht.', 'tausch-an' => 'Zum Tausch angeboten.', 'tausch-nimmt' => 'Übernommen. Die Praxisleitung bestätigt noch.',
+        'dienst-muster' => 'Als Musterwoche gespeichert.', 'dienst-muster-weg' => 'Musterwoche gelöscht.', 'dienst-muster-kurz' => 'Letzte Woche aus dem Muster entfernt.', 'schicht' => 'Schicht gespeichert.', 'schicht-weg' => 'Schicht gelöscht.', 'tausch-an' => 'Zum Tausch angeboten.', 'tausch-nimmt' => 'Übernommen. Die Praxisleitung bestätigt noch.',
         'tausch-zurueck' => 'Zurückgenommen.', 'tausch-ja' => 'Tausch bestätigt. Der Dienst ist umgetragen.', 'tausch-nein' => 'Tausch abgelehnt.',
         'zeit-akte' => 'Gespeichert.', 'zeit-einst' => 'Zeiterfassung gespeichert.',
     ];
@@ -73,6 +73,10 @@ final class Ansicht {
     public static function muell(string $titel, string $frage): string {
         return '<button class="ib rot" type="submit" title="' . pe_h($titel) . '" aria-label="' . pe_h($titel) . '" data-loeschen="' . pe_h($frage) . '">' . self::ico('loeschen') . '</button>';
     }
+
+    /** Hinweis an jedem Gehaltsrechner: nur eine Hilfe, keine verbindliche Auskunft. */
+    public const OHNE_GEWAEHR = '<p class="pe-hin pe-gewaehr"><strong>Ohne Gewähr.</strong> Der Rechner ist nur eine Hilfe zur Orientierung. Er ersetzt weder die Abrechnung Ihres Lohnbüros noch eine steuerliche oder rechtliche Beratung; '
+        . 'aus den Zahlen lässt sich kein Anspruch ableiten. Bitte prüfen Sie die Werte selbst.</p>';
 
     public static function feld(string $text, string $name, string $wert, string $typ = 'text', string $mehr = ''): string {
         return '<label>' . $text . '<input type="' . $typ . '" name="' . pe_h($name) . '" value="' . pe_h($wert) . '"' . $mehr . '></label>';
@@ -285,6 +289,7 @@ final class Ansicht {
 
     private static function stammFormular(?array $m, array $personen): string {
         $w = static fn(string $k): string => (string)($m[$k] ?? '');
+        $konto = Personal::ausKonto($w('login'));
         $konten = ['' => '– kein Konto –'];
         // Die Basis liefert alle aktiven Konten; wer noch kein Recht in diesem Modul hat, ist so gekennzeichnet.
         foreach ($personen as $p) $konten[$p['login']] = $p['name'] . ' (' . $p['login'] . ')' . (!$p['admin'] && !$p['rechte'] ? ' – noch ohne Recht für Personal' : '');
@@ -299,8 +304,10 @@ final class Ansicht {
             . self::feld('Beginn der Berufsjahre ' . self::hilfe('Für die Stufe im Tarif: der Erste des Monats, in dem die Abschlussprüfung bestanden wurde. Zählen Zeiten nur zur Hälfte (z. B. Elternzeit) oder gar nicht, das Datum entsprechend später setzen.'),
                 'berufsjahre_ab', $w('berufsjahre_ab'), 'date') . '</div>'
             . '<h3>Kontakt</h3><div class="pe-felder">' . self::feld('Straße und Hausnummer', 'strasse', $w('strasse'), 'text', ' maxlength="100"') . self::feld('PLZ und Ort', 'ort', $w('ort'), 'text', ' maxlength="100"')
-            . self::feld('Telefon', 'telefon', $w('telefon'), 'tel', ' maxlength="40"') . self::feld('E-Mail', 'email', $w('email'), 'email', ' maxlength="120"')
+            . self::feld($konto['telefon'] ? 'Handynummer (aus dem Benutzerkonto)' : 'Telefon', 'telefon', $w('telefon'), 'tel', ' maxlength="40"' . ($konto['telefon'] ? ' disabled' : ''))
+            . self::feld($konto['email'] ? 'E-Mail (aus dem Benutzerkonto)' : 'E-Mail', 'email', $w('email'), 'email', ' maxlength="254"' . ($konto['email'] ? ' disabled' : ''))
             . self::feld('Im Notfall benachrichtigen (Name, Telefon)', 'notfall', $w('notfall'), 'text', ' maxlength="150"') . '</div>'
+            . ($w('login') !== '' ? '<p class="muted small" id="pe-kontakt-hinweis">E-Mail-Adresse und Handynummer pflegt die Person selbst in Praxisherz unter „Mein Konto“; die Akte übernimmt beide von dort. Solange im Konto nichts hinterlegt ist, gilt der Eintrag hier.</p>' : '')
             . '<label class="pe-voll">Notiz<textarea name="notiz" rows="3" maxlength="2000">' . pe_h($w('notiz')) . '</textarea></label>'
             . '<p class="actions"><button class="primary">' . ($m ? 'Speichern' : 'Akte anlegen') . '</button></p></form>';
     }
@@ -418,7 +425,7 @@ final class Ansicht {
                 . self::wert('Sonderzahlung ' . $r['jahr'], Personal::euro($s['cent']), $s['grund'])
                 . self::wert('Jahresgehalt brutto', Personal::euro($r['jahr_cent']), '12 Monatsgehälter und Sonderzahlung')
                 . self::wert('Kosten für die Praxis', Personal::euro($r['kosten_jahr_cent']) . ' im Jahr', Personal::euro($r['kosten_monat_cent']) . ' im Monat · ' . Personal::euro($r['kosten_stunde_cent']) . ' je anwesender Stunde · mit ' . Personal::komma($r['ag_prozent'], 1) . ' % Arbeitgeberanteilen')
-                . '</div><p class="pe-hin">Gerechnet mit dem heutigen Stand. Elternzeit, Krankheit und Rückzahlung der Sonderzahlung berücksichtigt der Rechner nicht; verbindlich ist die Abrechnung Ihres Lohnbüros.</p>';
+                . '</div><p class="pe-hin">Gerechnet mit dem heutigen Stand. Elternzeit, Krankheit und Rückzahlung der Sonderzahlung berücksichtigt der Rechner nicht.</p>' . self::OHNE_GEWAEHR;
         } else $o .= '<p class="muted leerstand">Noch kein gültiger Vertragsstand. Unten den ersten Stand eintragen.</p>';
 
         $stand = (int)($get['stand'] ?? 0);
@@ -583,7 +590,7 @@ final class Ansicht {
             . '<section class="card"><h2>Gehalt und Kosten</h2>';
         if ($zeilen === '') return $o . '<p class="muted leerstand">Noch keine Akten.</p></section>';
         return $o . '<div class="pe-breit"><table><tr><th>Name</th><th>Gruppe · Stufe</th><th class="pe-zahl">Std./Wo.</th><th class="pe-zahl">Brutto</th><th class="pe-zahl">€/Std.</th><th class="pe-zahl">ohne Urlaub</th><th class="pe-zahl">Sonderzahlung</th>'
-            . '<th class="pe-zahl">Kosten/Monat</th><th>Nächste Stufe</th></tr>' . $zeilen . '</table></div><p class="pe-hin">Stand heute. Arbeitgeberanteile sind pauschal gerechnet (Einstellungen → Rechner); verbindlich ist die Abrechnung Ihres Lohnbüros.</p></section>';
+            . '<th class="pe-zahl">Kosten/Monat</th><th>Nächste Stufe</th></tr>' . $zeilen . '</table></div><p class="pe-hin">Stand heute. Arbeitgeberanteile sind pauschal gerechnet (Einstellungen → Rechner).</p>' . self::OHNE_GEWAEHR . '</section>';
     }
 
     // ---- Einstellungen ---------------------------------------------------------------------------------------------------
@@ -633,7 +640,7 @@ final class Ansicht {
                 . self::feld('Urlaubstage (5-Tage-Woche)', 'urlaub', (string)(int)$f['urlaub'], 'number', ' min="20" max="45" required') . self::feld('Urlaubstage ab 55 Jahren', 'urlaub55', (string)(int)$f['urlaub55'], 'number', ' min="20" max="45" required')
                 . '</div><p class="actions"><button class="primary">Tarif speichern</button></p></form>';
             if (count($alle) > 1) $o .= self::form('tarif-loeschen', ['id' => $f['id']], 'inline', $hier . '#tarif') . '<p class="pe-knoepfe">Fassung ab ' . Personal::d($f['ab']) . ' löschen ' . self::muell('Fassung löschen', 'Fassung löschen?') . '</p></form>';
-            $o .= '</details><details class="fold" id="rechner"><summary><strong>Rechner</strong></summary>' . self::form('rechner-speichern', [], 'pe-form', $hier . '#rechner') . '<div class="pe-felder">'
+            $o .= '</details><details class="fold" id="rechner"><summary><strong>Rechner</strong></summary>' . self::OHNE_GEWAEHR . self::form('rechner-speichern', [], 'pe-form', $hier . '#rechner') . '<div class="pe-felder">'
                 . self::feld('Feiertage auf Werktagen im Jahr ' . self::hilfe('Für „je anwesender Stunde“. In Bayern sind es je nach Jahr etwa 9 bis 12.'), 'feiertage', Tarif::einstellung('feiertage'), 'number', ' min="0" max="20" required')
                 . self::feld('Arbeitgeberanteile pauschal in % ' . self::hilfe('Sozialversicherung, Umlagen und Berufsgenossenschaft zusammen, grob 21 bis 24 %. Den genauen Satz nennt Ihr Lohnbüro.'), 'ag_prozent', Tarif::einstellung('ag_prozent'), 'text', ' maxlength="5" required')
                 . self::feld('Arbeitgeberanteile beim Minijob in %', 'ag_minijob', Tarif::einstellung('ag_minijob'), 'text', ' maxlength="5" required') . '</div><p class="actions"><button class="primary">Speichern</button></p></form></details>';

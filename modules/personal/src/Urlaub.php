@@ -422,6 +422,7 @@ final class Urlaub {
             if ($n !== self::VOLLWOCHE) $text .= ', bei ' . $n . ' Arbeitstagen: ' . ($alter > 0 ? '(' . $grund . ' + ' . $alter . ')' : $grund) . ' × ' . $n . ' ÷ ' . self::VOLLWOCHE . ' = ' . $k(($grund + $alter) * $n / self::VOLLWOCHE) . ($basis != round(($grund + $alter) * $n / self::VOLLWOCHE, 2) ? ', gerundet ' . $k($basis) : '');
         }
         if ($sb > 0) $text .= ($text !== '' ? ' · ' : $grund . ' Tage · ') . 'dazu ' . $k($sb) . ' Tage Zusatzurlaub bei Schwerbehinderung' . ($n !== self::VOLLWOCHE ? ' (' . $sbVoll . ' × ' . $n . ' ÷ ' . self::VOLLWOCHE . ')' : '');
+        if ($sb > 0) $text .= ' – zusammen ' . $k($basis + $sb) . ' Tage im Jahr';   // die Summe ausdrücklich nennen, sonst liest man nur den Grundurlaub
         return ['tage' => $basis + $sb, 'voll' => $voll, 'grund' => $grund, 'alter' => $alter, 'sb' => $sb, 'arbeitstage' => $n, 'text' => $text];
     }
 
