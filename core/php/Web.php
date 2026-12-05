@@ -273,7 +273,7 @@ final class Web {
             'GET /konto/otp' => fn() => $this->enrollPage(),
             'POST /konto/otp' => fn() => $this->enroll($r),
             'POST /konto/codes' => fn() => $this->newCodes(),
-            'POST /konto/telefon' => fn() => $this->savePhone($r),
+            'POST /konto/farbe' => fn() => $this->saveFarbe($r),
             'POST /konto/email' => fn() => $this->saveEmail($r),
             'POST /konto/handy' => fn() => $this->saveHandy($r),
             'POST /konto/arbeitsplatz' => fn() => $this->meinArbeitsplatz($r),
@@ -915,6 +915,7 @@ final class Web {
             if (!$a) continue;
             $p = ['l' => $u['login'], 'n' => $u['display'] !== '' ? $u['display'] : $u['login'], 'g' => $this->users->roles((int)$u['id']),
                 'a' => $a['admin'], 'r' => $a['rights']];
+            $p['f'] = $this->users->farbe((int)$u['id']);
             if ($kontakt) $p += ['e' => $this->users->email((int)$u['id']), 'm' => $this->users->handy((int)$u['id'])];
             $out[] = $p;
             if (count($out) >= 200) break;
@@ -955,7 +956,8 @@ final class Web {
             $meta[$p . '/'] = $id;
         }
         // sitzung: Sekunden bis zur Abmeldung ohne Aktion (0 = gemerktes Gerät), für die Warnung in core.js.
-        $out = ['apps' => $apps, 'ids' => $meta, 'admin' => $admin, 'login' => $login, 'sitzung' => $sitzung, 'karte' => $karte, 'ton' => $this->tonAn($uid), 'basis' => $this->users->basisRechte($uid)];
+        $ich = $this->users->find($uid);
+        $out = ['apps' => $apps, 'ids' => $meta, 'admin' => $admin, 'login' => $login, 'name' => (string)($ich['display'] ?? ''), 'farbe' => $this->users->farbe($uid), 'sitzung' => $sitzung, 'karte' => $karte, 'ton' => $this->tonAn($uid), 'basis' => $this->users->basisRechte($uid)];
         // Module, die melden, was ansteht (`[web] hinweise`): core.js setzt ihre Zähler in die Seitenleiste.
         $out['hinweise'] = array_keys(array_filter($meta, fn($id) => $this->modules->wantsHints($id)));
         if ($admin) {
@@ -1014,7 +1016,7 @@ final class Web {
             $kacheln = '<div class="pk-reihe" role="list">';
             foreach ($personen as $p) {
                 $kacheln .= '<a role="listitem" class="card pk' . ($wahl && $wahl['login'] === $p['login'] ? ' gew" aria-current="true' : '') . '" href="/anmelden' . V::h($q . '&als=' . rawurlencode($p['login'])) . '">'
-                    . V::avatar($p['name'], []) . '<strong>' . V::h($p['name']) . '</strong></a>';
+                    . V::avatar($p['name'], [], false, false, (int)($p['farbe'] ?? 0)) . '<strong>' . V::h($p['name']) . '</strong></a>';
             }
             $kacheln .= '</div>';
         }
@@ -1283,7 +1285,7 @@ final class Web {
         $out = [];
         foreach ($this->personenLesen($r) as $l) {
             $u = $this->users->byLogin($l);
-            if ($u && (int)$u['active'] === 1) $out[] = ['login' => (string)$u['login'], 'name' => (string)($u['display'] !== '' ? $u['display'] : $u['login'])];
+            if ($u && (int)$u['active'] === 1) $out[] = ['login' => (string)$u['login'], 'name' => (string)($u['display'] !== '' ? $u['display'] : $u['login']), 'farbe' => $this->users->farbe((int)$u['id'])];
         }
         return $out;
     }
@@ -1350,7 +1352,11 @@ final class Web {
     }
 
     /** Handynummer für den SMS-Ersatzcode (nur Admins; leer = keine). */
-    private function phoneOf(int $uid): string { return (string)$this->db->setting('telefon.' . $uid); }
+    /** Nummer für den SMS-Code: die Handynummer des Kontos in der Form für den Versand ('' = keine oder nicht als Handynummer lesbar). */
+    private function phoneOf(int $uid): string {
+        $nr = $this->users->handy($uid);
+        try { return $nr === '' ? '' : Connections::phone($nr); } catch (Problem) { return ''; }
+    }
 
     private function smsReady(int $uid): bool {
         try { return $this->phoneOf($uid) !== '' && $this->con()->status()['sms'] !== null; } catch (Problem) { return false; }
@@ -1794,13 +1800,13 @@ final class Web {
         $needsOtp = $this->users->needsOtp($user);
         $phone = $this->phoneOf($uid);
         // Profil mit änderbarem Anzeigenamen (der Benutzername zum Anmelden bleibt)
-        $profil = '<section class="card konto"><div class="profil">' . V::avatar($name, $roles, (int)$user['admin'] === 1) . '<div class="profil-text">'
+        $profil = '<section class="card konto"><div class="profil">' . V::avatar($name, $roles, (int)$user['admin'] === 1, false, $this->users->farbe($uid)) . '<div class="profil-text">'
             . '<details class="name-edit"><summary><strong class="name-anzeige">' . V::h($name) . '</strong><span class="stift" title="Namen ändern" role="img" aria-label="Namen ändern"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4"/><path d="M13.5 6.5l4 4"/></svg></span></summary>'
             . '<form method="post" action="/konto/name" class="name-form">' . $csrf . '<label class="sr-only" for="k-name">Anzeigename</label>'
             . '<input id="k-name" name="display" value="' . V::h((string)$user['display']) . '" maxlength="80" placeholder="' . V::h((string)$user['login']) . '" autocomplete="name"><button class="secondary">Speichern</button></form></details>'
             . '<div class="muted small">Benutzername ' . V::h($user['login']) . ($mail !== '' ? ' · ' . V::h($mail) : '') . '</div>'
             . ($chips !== '' ? '<div class="rollen-zeile">' . $chips . '</div>' : '<div class="muted small">Keine Gruppe zugewiesen</div>') . '</div></div></section>';
-        $anker = ['E-Mail-Adresse' => 'k-email', 'Handynummer' => 'k-handy', 'Passwort ändern' => 'k-passwort', 'Authenticator-App' => 'k-otp', 'Passkeys' => 'k-passkeys', 'Gemerkte Geräte' => 'k-geraete'];
+        $anker = ['Meine Farbe' => 'k-farbe', 'E-Mail-Adresse' => 'k-email', 'Handynummer' => 'k-handy', 'Passwort ändern' => 'k-passwort', 'Authenticator-App' => 'k-otp', 'Passkeys' => 'k-passkeys', 'Gemerkte Geräte' => 'k-geraete'];
         $fold = static fn(string $title, string $tag, string $inner, bool $open = false): string => '<details class="fold"' . (isset($anker[$title]) ? ' id="' . $anker[$title] . '"' : '') . ($open ? ' open' : '') . '><summary><h2>' . $title . '</h2>' . $tag . '</summary><div class="fold-body">' . $inner . '</div></details>';
         $ok = static fn(bool $good, string $yes, string $no): string => '<span class="tag ' . ($good ? 'ok' : 'warn') . ' fold-status">' . V::h($good ? $yes : $no) . '</span>';
         $folds = $fold('E-Mail-Adresse', $ok($mail !== '', 'bestätigt', $pending !== '' ? 'wartet auf Bestätigung' : 'nicht hinterlegt'),
@@ -1811,9 +1817,17 @@ final class Web {
                 . V::input('code', 'Bestätigungscode (z. B. 1234-5678-9012-3456)', 'text', '', 'inputmode="numeric" autocomplete="one-time-code" maxlength="24" required placeholder="0000-0000-0000-0000"') . '<button>Code bestätigen</button></form>' : '')
             . '<form method="post" action="/konto/email" class="box">' . $csrf . V::input('email', 'E-Mail-Adresse (leer lassen zum Entfernen)', 'email', $mail !== '' ? $mail : $pending, 'maxlength="254" autocomplete="email" placeholder="name@praxis.de"')
             . '<button>Bestätigungscode schicken</button></form>', $pending !== '');
+        $meine = $this->users->farbe($uid);
+        $wahl = '';
+        foreach (Users::FARBEN as $nr => $fname) $wahl .= '<button class="farbwahl pf-' . $nr . ($nr === $meine ? ' gew' : '') . '" name="farbe" value="' . $nr . '" title="' . V::h($fname) . '" aria-label="' . V::h($fname . ($nr === $meine ? ' (gewählt)' : '')) . '"' . ($nr === $meine ? ' aria-pressed="true"' : '') . '></button>';
+        $folds .= $fold('Meine Farbe', '<span class="tag">' . V::h(Users::FARBEN[$meine]) . '</span>',
+            '<p class="muted">In dieser Farbe erscheinen Ihr Avatar und der Kopf der Seitenleiste. So sehen Sie und Ihre Kolleginnen und Kollegen auf einen Blick, wer an diesem PC angemeldet ist.</p>'
+            . '<form method="post" action="/konto/farbe" class="farbwahl-reihe">' . $csrf . $wahl . '</form>');
         $handy = $this->users->handy($uid);
         $folds .= $fold('Handynummer', $ok($handy !== '', 'hinterlegt', 'nicht hinterlegt'),
             '<p class="muted">Unter dieser Nummer erreicht Sie die Praxis. E-Mail-Adresse und Handynummer pflegen Sie nur hier; Ihre Personalakte (Modul Personal) übernimmt beide von selbst.</p>'
+            . ($needsOtp ? '<p class="muted">An diese Nummer geht auch der SMS-Code, wenn Sie die Authenticator-App nicht dabeihaben (nur wenn unter Einrichtung → Verbindungen SMS eingerichtet ist).'
+                . ($handy !== '' && $phone === '' ? ' <strong>Für den SMS-Code bitte eine Handynummer in der Form 01701234567 oder +491701234567 eintragen.</strong>' : '') . '</p>' : '')
             . '<form method="post" action="/konto/handy" class="box">' . $csrf . V::input('handy', 'Handynummer (leer lassen zum Entfernen)', 'tel', $handy, 'maxlength="40" autocomplete="tel" placeholder="0151 23456789"')
             . '<button>Speichern</button></form>');
         $folds .= $fold('Passwort ändern', '', '<form method="post" action="/konto/passwort" class="box">' . $csrf
@@ -1821,10 +1835,6 @@ final class Web {
             . V::input('password', 'Neues Passwort', 'password', '', 'autocomplete="new-password" required ' . $this->passwordAttrs((string)($this->session['login'] ?? '')))
             . V::input('password2', 'Neues Passwort wiederholen', 'password', '', 'autocomplete="new-password" required')
             . '<button>Ändern</button></form>');
-        if ($needsOtp) $folds .= $fold('Handynummer für SMS-Code (Ersatz)', $ok($phone !== '', 'hinterlegt', 'nicht hinterlegt'),
-            '<p class="muted">Haben Sie die Authenticator-App nicht dabei, kann ein Code per SMS geschickt werden. Das geht nur, wenn unter Einrichtung → Verbindungen SMS eingerichtet ist.</p>'
-            . '<form method="post" action="/konto/telefon" class="box">' . $csrf . V::input('telefon', 'Handynummer (leer lassen zum Entfernen)', 'tel', $phone, 'maxlength="30" placeholder="01701234567" autocomplete="tel"')
-            . '<button>Speichern</button></form>');
         $folds .= $fold('Authenticator-App', $ok($otp, 'eingerichtet', 'nicht eingerichtet'),
             '<p>' . ($otp ? 'Eingerichtet. Übrige Wiederherstellungscodes: ' . $this->users->recoveryLeft($uid) . '.' : 'Nicht eingerichtet' . ($needsOtp ? ' (für Admins Pflicht).' : '.')) . '</p>'
             . '<p><a class="button" href="/konto/otp">' . ($otp ? 'Neu einrichten' : 'Einrichten') . '</a></p>'
@@ -1862,20 +1872,15 @@ final class Web {
         return $this->account(null, 'Name gespeichert.');
     }
 
-    private function savePhone(Request $r): Response {
-        $uid = (int)$this->session['user_id'];
-        $user = $this->users->find($uid);
+    /** Eigene Farbe für Avatar und Kopf der Seitenleiste. */
+    private function saveFarbe(Request $r): Response {
         try {
-            if (!$this->auth->confirmedRecently($this->session)) return $this->needConfirm('/konto');
-            if (!$this->users->needsOtp($user)) throw new Problem('Die SMS-Ersatzanmeldung gibt es nur für Admin-Konten.', 403);
-            $raw = trim($r->field('telefon', 40));
-            if ($raw === '') { $this->db->query('DELETE FROM settings WHERE key=?', ['telefon.' . $uid]); $notice = 'Handynummer entfernt.'; }
-            else { $this->db->store('telefon.' . $uid, Connections::phone($raw)); $notice = 'Handynummer gespeichert.'; }
+            $this->users->farbeSetzen((int)$this->session['user_id'], (int)$r->field('farbe', 2));
         } catch (Problem $e) {
             return $this->account($e->getMessage());
         }
-        $this->audit->write($user['login'], 'handynummer-geaendert');
-        return $this->account(null, $notice);
+        $this->personenNeu();
+        return $this->account(null, 'Farbe gespeichert.');
     }
 
     private function changePassword(Request $r): Response {
@@ -2069,7 +2074,7 @@ final class Web {
             foreach ($u['access'] as $m => $a) $roles[] = $this->modules->name($m) . ($a['admin'] ? ' (Admin)' : '');
             $icons = ($u['admin'] ? V::role('Admin') : '') . implode('', array_map([V::class, 'role'], $u['roles']));
             $gruppen = ($u['admin'] ? '<span class="tag">Basis-Admin</span> ' : '') . implode(' ', array_map(fn($g) => '<span class="tag">' . V::h($g) . '</span>', $u['roles']));
-            $rows .= '<a class="benutzer-zeile" href="/verwaltung/benutzer/' . $u['id'] . '">' . V::avatar($u['display'] ?: $u['login'], $u['roles'], (bool)$u['admin'], true)
+            $rows .= '<a class="benutzer-zeile" href="/verwaltung/benutzer/' . $u['id'] . '">' . V::avatar($u['display'] ?: $u['login'], $u['roles'], (bool)$u['admin'], true, $this->users->farbe((int)$u['id']))
                 . '<span><strong>' . V::h($u['login']) . '</strong><small class="muted">' . V::h($u['display']) . '</small></span>'
                 . '<span class="muted bz-zugang">' . $icons . ' ' . V::h(implode(', ', $roles) ?: '–') . '</span><span>' . ($gruppen ?: '<span class="muted">–</span>') . '</span>'
                 . '<span class="muted">' . ($u['active'] ? ($u['password'] ? ($u['otp'] ? 'Passwort + App' : 'Passwort') : '<span class="tag warn">Einrichtung offen</span>') : '<span class="tag err">gesperrt</span>') . '</span>'
@@ -2134,6 +2139,9 @@ final class Web {
         $self = $id === (int)$this->session['user_id'];
         $groups = (new Groups($this->db, $this->modules))->all();
         $roles = $this->users->roles($id);
+        $fopt = '';
+        foreach (Users::FARBEN as $nr => $fname) $fopt .= '<option value="' . $nr . '"' . ($nr === $this->users->farbe($id) ? ' selected' : '') . '>' . V::h($fname) . '</option>';
+        $farbwahl = '<label>Farbe für Avatar und Seitenleiste (die Person kann sie unter „Mein Konto“ selbst ändern)<select name="farbe">' . $fopt . '</select></label>';
         $chips = '';
         foreach (array_keys($groups) as $name) $chips .= '<label class="rolle-chip">' . '<input type="checkbox" name="rolle[]" value="' . V::h($name) . '" data-rolle' . (in_array($name, $roles, true) ? ' checked' : '') . '> ' . V::role($name) . ' ' . V::h($name) . '</label>';
         $modules = '';
@@ -2168,7 +2176,7 @@ final class Web {
             . '<form method="post" action="/verwaltung/benutzer/' . $id . '" class="box">' . V::csrf($this->session['csrf'])
             . '<p>Anmeldename: <strong>' . V::h($user['login']) . '</strong></p>'
             . V::input('display', 'Name', 'text', $user['display'])
-            . '<h2>Rollen</h2><input type="hidden" name="rollen_gesendet" value="1"><div class="rollen">' . $chips . '</div>'
+            . $farbwahl . '<h2>Rollen</h2><input type="hidden" name="rollen_gesendet" value="1"><div class="rollen">' . $chips . '</div>'
             . '<p class="muted small">Die Rolle gilt dauerhaft: Ändert sich die <a href="/verwaltung/benutzer#gruppen">Gruppe</a>, ändern sich die Rechte aller Mitglieder mit. '
             . '<span class="legende"><span class="punkt blau"></span> von der Rolle &nbsp; <span class="punkt gelb"></span> einzeln geändert</span></p>'
             . V::checkbox('admin', '1', 'Basis-Admin', (int)$user['admin'] === 1) . V::checkbox('active', '1', 'Konto aktiv', (int)$user['active'] === 1)
@@ -2267,6 +2275,7 @@ final class Web {
                 $self = $id === (int)$this->session['user_id'];
                 $this->users->update($id, $r->field('display', 80), $self || $r->field('admin') === '1', $self || $r->field('active') === '1');
                 if ($roles !== null) $this->users->setRoles($id, $roles);
+                if ($r->field('farbe', 2) !== '' && (int)$r->field('farbe', 2) !== $this->users->farbe($id)) $this->users->farbeSetzen($id, (int)$r->field('farbe', 2));
                 foreach (array_keys($this->modules->all()) as $m) $this->users->setAccess($id, $m, in_array($m, $moduleAdmin, true), $rights[$m] ?? []);
                 $this->users->setBasisRechte($id, $rights['core'] ?? []);
                 foreach (array_diff(array_keys($rights), array_keys($this->modules->all()), ['core']) as $unknown) throw new Problem('Unbekanntes Modul.', 422);
@@ -4294,7 +4303,7 @@ final class Web {
         }
         $offen = $admin ? $this->openPaths() : [];
         foreach ($meta as $k => $m) $meta[$k]['todo'] = $m['settings'] !== null ? count(array_keys($offen, $m['settings'], true)) : 0;
-        return ['apps' => $apps, 'appmeta' => $meta, 'settings' => $settings, 'login' => $this->session['login'], 'admin' => $admin, 'csrf' => $this->session['csrf'],
+        return ['apps' => $apps, 'appmeta' => $meta, 'settings' => $settings, 'login' => $this->session['login'], 'name' => (string)($this->session['display'] ?? ''), 'farbe' => $this->users->farbe((int)$this->session['user_id']), 'admin' => $admin, 'csrf' => $this->session['csrf'],
             'sitzung' => (int)$this->session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), 'karte' => !empty($this->session['karte']), 'ton' => $this->tonAn((int)$this->session['user_id']),
             'basis' => $this->users->basisRechte((int)$this->session['user_id']),
             'updates' => $admin && $this->updates ? $this->updates->count() : 0, 'module' => $admin && $this->store ? $this->store->count() : 0, 'sicherung' => $admin && $this->backup ? $this->backup->count() : 0,

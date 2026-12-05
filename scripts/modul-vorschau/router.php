@@ -11,10 +11,10 @@ if (str_starts_with($path, '/assets/')) {
 if (!preg_match('#^/(terminzettel|signatur|qm|tasks|fax|telefon|homepage|fragebogen|personal)(/|$)#', $path, $m)) { http_response_code(404); echo 'nur /terminzettel, /signatur, /qm, /tasks, /fax, /telefon, /homepage, /fragebogen und /personal'; return true; }
 $modul = $m[1];
 $menu = rawurlencode(json_encode(['apps' => ['/kasse/' => 'Kasse', '/terminzettel/' => 'Terminzettel', '/signatur/' => 'Signatur', '/qm/' => 'QM', '/tasks/' => 'Aufgaben', '/fax/' => 'Fax', '/telefon/' => 'Telefon', '/homepage/' => 'Homepage', '/fragebogen/' => 'Fragebogen', '/personal/' => 'Personal'],
-    'ids' => ['/kasse/' => 'kasse', '/terminzettel/' => 'terminzettel', '/signatur/' => 'signatur', '/qm/' => 'qm', '/tasks/' => 'tasks', '/fax/' => 'fax', '/telefon/' => 'telefon', '/homepage/' => 'homepage', '/fragebogen/' => 'fragebogen', '/personal/' => 'personal'], 'admin' => true, 'login' => 'anna']));
+    'ids' => ['/kasse/' => 'kasse', '/terminzettel/' => 'terminzettel', '/signatur/' => 'signatur', '/qm/' => 'qm', '/tasks/' => 'tasks', '/fax/' => 'fax', '/telefon/' => 'telefon', '/homepage/' => 'homepage', '/fragebogen/' => 'fragebogen', '/personal/' => 'personal'], 'admin' => true, 'login' => 'anna', 'farbe' => ($_GET['als'] ?? '') === 'carla' ? 4 : 3]));
 // Erfundene Personen für „Vorlegen“ (QM); Anmeldung als „anna“ bzw. mit ?als=carla als MFA ohne Schreibrechte.
-$_SERVER['KIENZLE_PERSONEN'] = rawurlencode(json_encode([['l' => 'anna', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Arzt'], 'a' => true, 'r' => []],
-    ['l' => 'ben', 'n' => 'Ben Beispiel', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen', 'schreiben']], ['l' => 'carla', 'n' => 'Carla Muster', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen']],
+$_SERVER['KIENZLE_PERSONEN'] = rawurlencode(json_encode([['l' => 'anna', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Arzt'], 'a' => true, 'r' => [], 'f' => 3],
+    ['l' => 'ben', 'n' => 'Ben Beispiel', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen', 'schreiben'], 'f' => 2], ['l' => 'carla', 'n' => 'Carla Muster', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen'], 'f' => 4],
     ['l' => 'dana', 'n' => 'Dana Beispiel', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen']], ['l' => 'emil', 'n' => 'Emil Muster', 'g' => ['Auszubildende'], 'a' => false, 'r' => ['lesen']]]));
 // Aufgaben (tasks): mit ?als=carla als MFA (abhaken und Gerätebuch pflegen), sonst als Admin des Moduls.
 if ($m[1] === 'tasks' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['KIENZLE_BENUTZER' => 'carla', 'KIENZLE_NAME' => 'Carla%20Muster', 'KIENZLE_ROLLE' => 'mitarbeiter', 'KIENZLE_RECHTE' => 'abhaken,geraete,vorrat'];

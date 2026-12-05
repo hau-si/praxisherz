@@ -1,5 +1,10 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.17
+
+- Avatare in der Farbe der Person: Hat das verknüpfte Benutzerkonto eine Farbe (Basis ab 0.22.0-beta.160, „Mein Konto → Meine Farbe“), erscheinen die
+  Kürzel-Kreise in Team, Akte und Urlaub in dieser Farbe. Mit älterer Basis bleibt alles wie bisher.
+
 ## 0.1.0-beta.16
 
 - **Schichten für alle oder nur für eine Person:** Unter Einstellungen → Dienstplan hat jede Schicht das Feld „Gilt für“ (alle oder eine Person), zum
