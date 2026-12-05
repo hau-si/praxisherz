@@ -282,4 +282,23 @@ check($d['pausen'] === '720-780' && $d['plaetze'] === "$p1,$p2", 'Musterwoche mi
 Dienst::vorwocheKopieren('2027-04-19');
 $d = Dienst::amTag($a, '2027-04-19')[0];
 check($d['pausen'] === '720-780' && $d['plaetze'] === "0,$p2", 'Vorwoche kopieren mit Pausen und Plätzen');
+// ---- Arbeitsplatz wechselt zu einer Uhrzeit, unabhängig von der Pause -------------------------------------------------------------
+$wd = Dienst::speichern(0, $anna, ['datum' => '2027-04-26', 'von' => '7:30', 'bis' => '16:30', 'p1von' => '12:00', 'p1bis' => '13:00', 'platz' => $p1, 'w2um' => '14:30', 'w2platz' => '', 'w1um' => '10:00', 'w1platz' => $p2]);
+$d = Dienst::amTag($a, '2027-04-26')[0];
+check($d['plaetze'] === "600:$p2,870:0" && (int)$d['platz'] === (int)$p1, 'Wechsel mit Uhrzeit gespeichert, nach Uhrzeit geordnet: ' . $d['plaetze']);
+check(Dienst::bloecke($d) === [['von' => 450, 'bis' => 600, 'platz' => (int)$p1], ['von' => 600, 'bis' => 720, 'platz' => (int)$p2], ['von' => 780, 'bis' => 870, 'platz' => (int)$p2], ['von' => 870, 'bis' => 990, 'platz' => 0]], 'Blöcke: an Pause und Wechsel geteilt');
+check(Dienst::wechselListe($d) === [[600, (int)$p2], [870, 0]] && Dienst::platzFolge($d) === [(int)$p1, (int)$p2, 0], 'Wechsel für das Formular');
+check(Dienst::wechselListe(['von' => 450, 'bis' => 990, 'pause' => 60, 'pausen' => '720-780', 'platz' => 3, 'plaetze' => '3,5']) === [[780, 5]], 'frühere Form „nach der Pause“ erscheint als Wechsel am Ende der Pause');
+foreach ([['w1um' => '7:30', 'w1platz' => $p2], ['w1um' => '17:00', 'w1platz' => $p2], ['w1um' => '10:00', 'w1platz' => $p2, 'w2um' => '10:00', 'w2platz' => '']] as $falsch) {
+    try { Dienst::speichern($wd, $anna, ['von' => '7:30', 'bis' => '16:30', 'platz' => $p1] + $falsch); check(false, 'falscher Wechsel angenommen'); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), 'Wechsel'), 'Meldung zum Wechsel'); }
+}
+Dienst::speichern($wd, $anna, ['von' => '7:30', 'bis' => '16:30', 'platz' => $p1, 'w1um' => '10:00', 'w1platz' => $p1]);
+check(Dienst::amTag($a, '2027-04-26')[0]['plaetze'] === '', 'Wechsel zum selben Platz: nichts gespeichert');
+$ws = Dienst::schichtSpeichern(0, ['name' => 'Wechsel', 'von' => '8:00', 'bis' => '12:00', 'platz' => $p1, 'w1um' => '10:00', 'w1platz' => $p2]);
+Dienst::speichern(0, $anna, ['datum' => '2027-04-27', 'schicht' => (string)$ws]);
+check(Dienst::amTag($a, '2027-04-27')[0]['plaetze'] === "600:$p2", 'Dienst übernimmt den Wechsel der Schicht');
+// Farbe der Arbeitsplätze aus Aufgaben
+file_put_contents("$dir/austausch/plaetze.json", json_encode(['format' => 1, 'plaetze' => [['id' => 3, 'name' => 'Anmeldung', 'farbe' => 12], ['id' => 5, 'name' => 'Labor', 'farbe' => 99]]]));
+Dienst::vergessen();
+check(Dienst::farbKlasse(3) === 'pf-12' && Dienst::farbKlasse(5) === 'f2' && Dienst::farbKlasse(0) === 'f0', 'gewählte Farbe des Arbeitsplatzes, sonst die Stufe nach der Reihenfolge');
 echo "personal: Dienstplan in Ordnung\n";

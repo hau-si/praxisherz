@@ -371,7 +371,7 @@ try {
                     tk_weiter($base . '/listen', 'aufgabe-weg');
                 case 'platz-speichern':
                     $darf($r['listen']);
-                    Aufgaben::platzSpeichern($id, (string)($_POST['name'] ?? ''));
+                    Aufgaben::platzSpeichern($id, (string)($_POST['name'] ?? ''), is_string($_POST['farbe'] ?? null) && ctype_digit($_POST['farbe']) ? (int)$_POST['farbe'] : null);
                     tk_weiter($base . '/listen', 'platz-neu');
                 case 'platz-loeschen':
                     $darf($r['listen']);

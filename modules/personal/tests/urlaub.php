@@ -145,6 +145,7 @@ $stempel($a, '2027-03-01', '08:00', '16:00');   // 8:00 anwesend, 30 Min. Pflich
 $stempel($a, '2027-03-02', '08:00', '17:00');   // 9:00 − 0:30 → 8:30
 Urlaub::beantragen($anna, ['art' => 'urlaub', 'von' => '2027-03-04', 'bis' => '2027-03-05'], $erika, true);           // 2 Tage: kein Soll
 Urlaub::beantragen($anna, ['art' => 'krank', 'von' => '2027-03-08', 'bis' => '2027-03-09'], $erika, true);            // 2 Tage: kein Soll
+check(Urlaub::krankTage($anna, '2027-03-01', '2027-03-31') === 2.0 && Urlaub::krankTage($anna, '2027-03-09', '2027-03-31') === 1.0 && Urlaub::krankTage($anna, '2027-04-01', '2027-04-30') === 0.0, 'Krankheitstage im Zeitraum gezählt');
 Urlaub::beantragen($anna, ['art' => 'urlaub', 'von' => '2027-03-11', 'halb' => 'nm'], $erika, true);                  // halbes Soll
 Urlaub::beantragen($anna, ['art' => 'ausgleich', 'von' => '2027-03-12'], $erika, true);                               // Soll bleibt
 $offen = Urlaub::beantragen($anna, ['art' => 'urlaub', 'von' => '2027-03-15'], $annaWer, true);

@@ -13,7 +13,7 @@ Speicher::$data = $dir;
 $anna = ['login' => 'anna', 'name' => 'Anna Muster'];
 $ben = ['login' => 'ben', 'name' => 'Ben Beispiel'];
 
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 7, 'Schema 7');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 8, 'Schema 8');
 // Lieferanten
 $med = Bestellung::lieferantSpeichern(0, ['name' => 'Medizinbedarf Beispiel GmbH', 'kundennr' => '12345', 'email' => 'bestellung@example.org', 'telefon' => '01234 000000']);
 $buero = Bestellung::lieferantSpeichern(0, ['name' => 'Bürobedarf Muster KG']);

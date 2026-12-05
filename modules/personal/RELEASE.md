@@ -1,5 +1,19 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.20
+
+- **Dienstplan – Arbeitsplatz wechselt zu einer Uhrzeit:** Bei Diensten und Schichten tragen Sie unter „Arbeitsplatz wechselt im Laufe des
+  Dienstes“ bis zu vier Wechsel mit Uhrzeit ein (z. B. ab 10:00 Labor) – unabhängig von den Pausen. Bisherige Einträge „nach der Pause“ bleiben
+  gültig und erscheinen als Wechsel am Ende der Pause.
+- **Dienstplan – Filter:** Die Wochenansicht lässt sich nach MFA, Auszubildenden, Ärztin/Arzt und Sonstigen filtern (Art der Personalakte).
+- **Dienstplan – Farben der Arbeitsplätze:** Die Balken zeigen die Farbe, die im Modul Aufgaben für den Arbeitsplatz gewählt ist
+  (ab Aufgaben 0.1.0-beta.26 und Basis 0.22.0-beta.163); ohne Wahl wie bisher.
+- **Schichten übersichtlicher:** In den Einstellungen stehen die Schichten nach „Für alle“ und je Person geordnet, jede als Zeile zum Aufklappen.
+- **Gehalt und Kosten:** Filter nach MFA, Ärztin/Arzt usw.; die Summen oben gelten für die Auswahl. Neue Spalte „mit Krankheit“ und im Rechner der
+  Akte der Wert „Mit Krankheitstagen“: fiktiver Stundenlohn je tatsächlich anwesender Stunde, zusätzlich um die eingetragenen Krankheitstage der
+  letzten zwölf Monate gemindert. Nur eine Rechenhilfe, ohne Gewähr.
+- Nur mit Tests und teils in der Vorschau (Chromium) geprüft, nicht auf der VM; keine Entwürfe gezeigt.
+
 ## 0.1.0-beta.19
 
 - **Fehler behoben – Dienstplan, Schicht wählen:** Wählen Sie beim Eintragen eine Schicht, trägt Praxisherz deren Uhrzeit, Pausen und Arbeitsplätze

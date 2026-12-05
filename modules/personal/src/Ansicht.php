@@ -224,7 +224,7 @@ final class Ansicht {
         $fristen = Fristen::alle(self::fristRechte(), self::heute());
         $o = '<div class="pe">' . self::kopfzeile('/team') . self::teamReiter($ansicht, self::dringend($fristen)) . $meldung;
         if ($ansicht === 'fristen') return $o . self::fristenSeite($fristen) . '</div>';
-        if ($ansicht === 'gehalt') return $o . self::gehaltSeite() . '</div>';
+        if ($ansicht === 'gehalt') return $o . self::gehaltSeite($get) . '</div>';
         if ($ansicht === 'zeiten') return $o . ZeitAnsicht::teamSeite($get) . '</div>';
 
         $zeige = in_array($get['zeige'] ?? '', ['weg', 'alle'], true) ? (string)$get['zeige'] : '';
@@ -418,14 +418,15 @@ final class Ansicht {
             elseif ($v['modus'] === 'tarif') $o .= '<p class="pe-hin">Die höchste Stufe ist erreicht.</p>';
             $s = $r['sonder'];
             $o .= '<h3>Rechner ' . self::hilfe('Stundenlohn: Monatsgehalt geteilt durch die bezahlten Stunden (Tarif: ' . (int)$t['teiler'] . ' Stunden im Monat bei Vollzeit). „Ohne Urlaub“ rechnet nur die Stunden, in denen gearbeitet wird. '
-                    . '„Je anwesender Stunde“ zieht zusätzlich ' . $r['feiertage'] . ' Feiertage ab und rechnet die Sonderzahlung ein. Krankheitstage sind nicht berücksichtigt.') . '</h3><div class="pe-werte">'
+                    . '„Je anwesender Stunde“ zieht zusätzlich ' . $r['feiertage'] . ' Feiertage ab und rechnet die Sonderzahlung ein. „Mit Krankheitstagen“ zieht zusätzlich die im Urlaubsplan eingetragenen Krankheitstage der letzten zwölf Monate ab – ein fiktiver Wert, der zeigt, was eine tatsächlich gearbeitete Stunde kostet.') . '</h3><div class="pe-werte">'
                 . self::wert('Stundenlohn (mit Urlaub)', Personal::euro($r['stunde_cent']), 'je bezahlter Stunde')
                 . self::wert('Stundenlohn ohne Urlaub', Personal::euro($r['ohne_urlaub_cent']), 'je Arbeitsstunde, ' . Urlaub::jahrText($m, $v) . ' Urlaubstage abgezogen')
                 . self::wert('Je anwesender Stunde', Personal::euro($r['anwesend_cent']), 'ohne Urlaub und Feiertage, mit Sonderzahlung')
+                . self::wert('Mit Krankheitstagen', Personal::euro($r['krank_cent']), 'je anwesender Stunde, zusätzlich ' . Personal::komma($r['krank_tage'], 1) . ' eingetragene Krankheitstage der letzten 12 Monate abgezogen · Kosten ' . Personal::euro($r['krank_kosten_cent']) . ' je Stunde')
                 . self::wert('Sonderzahlung ' . $r['jahr'], Personal::euro($s['cent']), $s['grund'])
                 . self::wert('Jahresgehalt brutto', Personal::euro($r['jahr_cent']), '12 Monatsgehälter und Sonderzahlung')
                 . self::wert('Kosten für die Praxis', Personal::euro($r['kosten_jahr_cent']) . ' im Jahr', Personal::euro($r['kosten_monat_cent']) . ' im Monat · ' . Personal::euro($r['kosten_stunde_cent']) . ' je anwesender Stunde · mit ' . Personal::komma($r['ag_prozent'], 1) . ' % Arbeitgeberanteilen')
-                . '</div><p class="pe-hin">Gerechnet mit dem heutigen Stand. Elternzeit, Krankheit und Rückzahlung der Sonderzahlung berücksichtigt der Rechner nicht.</p>' . self::OHNE_GEWAEHR;
+                . '</div><p class="pe-hin">Gerechnet mit dem heutigen Stand. Elternzeit und Rückzahlung der Sonderzahlung berücksichtigt der Rechner nicht; Krankheitstage nur im Wert „Mit Krankheitstagen“.</p>' . self::OHNE_GEWAEHR;
         } else $o .= '<p class="muted leerstand">Noch kein gültiger Vertragsstand. Unten den ersten Stand eintragen.</p>';
 
         $stand = (int)($get['stand'] ?? 0);
@@ -566,30 +567,43 @@ final class Ansicht {
         return $o . '</ul></section>';
     }
 
-    private static function gehaltSeite(): string {
+    private static function gehaltSeite(array $get = []): string {
         $heute = self::heute();
         $t = Tarif::gueltig($heute);
         $zeilen = '';
         $sum = ['stunden' => 0.0, 'monat' => 0, 'sonder' => 0, 'kosten_monat' => 0, 'kosten_jahr' => 0, 'n' => 0];
-        foreach (Personal::liste(true, $heute) as $m) {
+        // Filter nach Art der Akte (MFA, Ärztin/Arzt …); Summen oben gelten für die Auswahl
+        $alle = Personal::liste(true, $heute);
+        $arten = [];
+        foreach (Personal::ARTEN as $art => $x) if (($n = count(array_filter($alle, fn($m) => $m['art'] === $art))) > 0) $arten[$art] = $n;
+        $wahl = is_string($get['art'] ?? null) && isset($arten[$get['art']]) ? $get['art'] : '';
+        $filter = '';
+        if (count($arten) > 1) {
+            $filter = '<p class="vg-chips pe-dp-filter" aria-label="Nach Art der Beschäftigten filtern"><a class="vg-chip' . ($wahl === '' ? ' on' : '') . '" href="' . pe_h(self::u('/team', ['ansicht' => 'gehalt'])) . '">Alle</a>';
+            foreach ($arten as $art => $n) $filter .= '<a class="vg-chip' . ($wahl === $art ? ' on" aria-current="true' : '') . '" href="' . pe_h(self::u('/team', ['ansicht' => 'gehalt', 'art' => $art])) . '">' . pe_h(Personal::ARTEN[$art]) . ' ' . $n . '</a>';
+            $filter .= '</p>';
+        }
+        foreach ($alle as $m) {
+            if ($wahl !== '' && $m['art'] !== $wahl) continue;
             $v = Personal::vertrag($m['id'], $heute);
             $link = '<a href="' . pe_h(self::u('/team', ['id' => $m['id'], 'reiter' => 'vertrag'])) . '"><strong>' . pe_h($m['name']) . '</strong></a><br><small>' . pe_h($m['beruf'] !== '' ? $m['beruf'] : Personal::ARTEN[$m['art']]) . '</small>';
-            if (!$v) { $zeilen .= '<tr><td>' . $link . '</td><td colspan="8" class="muted">kein Vertragsstand</td></tr>'; continue; }
+            if (!$v) { $zeilen .= '<tr><td>' . $link . '</td><td colspan="9" class="muted">kein Vertragsstand</td></tr>'; continue; }
             $r = Tarif::rechner($m, $v, $heute);
             $g = $r['gehalt'];
             $n = Tarif::naechsteStufe($m, $v, $heute);
             $sum['stunden'] += (float)$v['stunden']; $sum['monat'] += $g['monat_cent']; $sum['sonder'] += $r['sonder']['cent']; $sum['kosten_monat'] += $r['kosten_monat_cent']; $sum['kosten_jahr'] += $r['kosten_jahr_cent']; $sum['n']++;
             $zeilen .= '<tr><td>' . $link . '</td><td>' . ($v['modus'] === 'tarif' ? 'TG ' . Tarif::ROEMISCH[$g['gruppe']] . ' · ' . pe_h(str_replace(' Berufsjahr', '', $g['stufe_text'])) : ($v['modus'] === 'azubi' ? pe_h($g['stufe_text']) : 'frei vereinbart')) . '</td>'
                 . '<td class="pe-zahl">' . Personal::komma((float)$v['stunden']) . '</td><td class="pe-zahl">' . Personal::euro($g['monat_cent']) . '</td><td class="pe-zahl">' . Personal::euro($r['stunde_cent']) . '</td><td class="pe-zahl">' . Personal::euro($r['ohne_urlaub_cent']) . '</td>'
+                . '<td class="pe-zahl" title="' . pe_h(Personal::komma($r['krank_tage'], 1) . ' Krankheitstage in den letzten 12 Monaten') . '">' . Personal::euro($r['krank_cent']) . '</td>'
                 . '<td class="pe-zahl">' . Personal::euro($r['sonder']['cent']) . '</td><td class="pe-zahl">' . Personal::euro($r['kosten_monat_cent']) . '</td><td>' . ($n ? Personal::d($n['datum']) . ($n['mehr_cent'] > 0 ? '<br><small>+' . Personal::euro($n['mehr_cent']) . '</small>' : '') : '–') . '</td></tr>';
         }
         $o = '<div class="pe-werte">' . self::wert('Stellen', Personal::komma($sum['stunden'] / (float)$t['wochenstunden'], 2) . ' Vollzeit', $sum['n'] . ' Personen · ' . Personal::komma($sum['stunden']) . ' Std. / Woche')
             . self::wert('Gehälter im Monat', Personal::euro($sum['monat']), 'brutto, ohne Arbeitgeberanteile')
             . self::wert('Sonderzahlung ' . substr($heute, 0, 4), Personal::euro($sum['sonder']), 'fällig am 1. Dezember')
             . self::wert('Kosten für die Praxis', Personal::euro($sum['kosten_jahr']) . ' im Jahr', Personal::euro($sum['kosten_monat']) . ' im Monat, mit Arbeitgeberanteilen pauschal') . '</div>'
-            . '<section class="card"><h2>Gehalt und Kosten</h2>';
+            . '<section class="card"><h2>Gehalt und Kosten' . ($wahl !== '' ? ' – ' . pe_h(Personal::ARTEN[$wahl]) : '') . '</h2>' . $filter;
         if ($zeilen === '') return $o . '<p class="muted leerstand">Noch keine Akten.</p></section>';
-        return $o . '<div class="pe-breit"><table><tr><th>Name</th><th>Gruppe · Stufe</th><th class="pe-zahl">Std./Wo.</th><th class="pe-zahl">Brutto</th><th class="pe-zahl">€/Std.</th><th class="pe-zahl">ohne Urlaub</th><th class="pe-zahl">Sonderzahlung</th>'
+        return $o . '<div class="pe-breit"><table><tr><th>Name</th><th>Gruppe · Stufe</th><th class="pe-zahl">Std./Wo.</th><th class="pe-zahl">Brutto</th><th class="pe-zahl">€/Std.</th><th class="pe-zahl">ohne Urlaub</th><th class="pe-zahl">mit Krankheit ' . self::hilfe('Fiktiver Stundenlohn je tatsächlich anwesender Stunde: ohne Urlaub, Feiertage und die eingetragenen Krankheitstage der letzten zwölf Monate, mit Sonderzahlung.') . '</th><th class="pe-zahl">Sonderzahlung</th>'
             . '<th class="pe-zahl">Kosten/Monat</th><th>Nächste Stufe</th></tr>' . $zeilen . '</table></div><p class="pe-hin">Stand heute. Arbeitgeberanteile sind pauschal gerechnet (Einstellungen → Rechner).</p>' . self::OHNE_GEWAEHR . '</section>';
     }
 

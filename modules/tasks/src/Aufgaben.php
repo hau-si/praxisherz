@@ -77,7 +77,11 @@ final class Aufgaben {
     // ---- Arbeitsplätze und Funktionen -------------------------------------------------------------------------------
 
     /** @return list<array{id:int,name:string}> */
-    public static function plaetze(): array { return self::alle('SELECT id, name FROM plaetze WHERE aktiv = 1 ORDER BY pos, id'); }
+    public static function plaetze(): array { return self::alle('SELECT id, name, farbe FROM plaetze WHERE aktiv = 1 ORDER BY pos, id'); }
+
+    /** Farben für Arbeitsplätze: die Farbstufen 1–20 der Basis (Klassen pf-1 … pf-20); 0 = keine gewählt. */
+    public const FARBEN = [0 => 'ohne Farbe', 1 => 'Grün', 2 => 'Blau', 3 => 'Violett', 4 => 'Pink', 5 => 'Rot', 6 => 'Orange', 7 => 'Ocker', 8 => 'Oliv', 9 => 'Türkis', 10 => 'Grau',
+        11 => 'Dunkelblau', 12 => 'Indigo', 13 => 'Lila', 14 => 'Weinrot', 15 => 'Braun', 16 => 'Dunkelgrün', 17 => 'Petrol', 18 => 'Himmelblau', 19 => 'Anthrazit', 20 => 'Magenta'];
 
     /** @return list<array{id:int,name:string,gruppe:string,personen:list<string>}> */
     public static function funktionen(): array {
@@ -86,12 +90,17 @@ final class Aufgaben {
         return $out;
     }
 
-    public static function platzSpeichern(int $id, string $name): int {
+    public static function platzSpeichern(int $id, string $name, ?int $farbe = null): int {
         $name = self::zeile($name, 'Name des Arbeitsplatzes', 40);
+        if ($farbe !== null && !isset(self::FARBEN[$farbe])) throw new InvalidArgumentException('Diese Farbe gibt es nicht.');
         if (self::eins('SELECT id FROM plaetze WHERE aktiv = 1 AND name = ? COLLATE NOCASE AND id <> ?', [$name, $id])) throw new InvalidArgumentException('Diesen Arbeitsplatz gibt es schon.');
-        if ($id > 0) { self::pdo()->prepare('UPDATE plaetze SET name = ? WHERE id = ? AND aktiv = 1')->execute([$name, $id]); return $id; }
+        if ($id > 0) {
+            self::pdo()->prepare('UPDATE plaetze SET name = ? WHERE id = ? AND aktiv = 1')->execute([$name, $id]);
+            if ($farbe !== null) self::pdo()->prepare('UPDATE plaetze SET farbe = ? WHERE id = ? AND aktiv = 1')->execute([$farbe, $id]);
+            return $id;
+        }
         if (count(self::plaetze()) >= 20) throw new InvalidArgumentException('Höchstens 20 Arbeitsplätze.');
-        self::pdo()->prepare('INSERT INTO plaetze (name, pos) VALUES (?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM plaetze))')->execute([$name]);
+        self::pdo()->prepare('INSERT INTO plaetze (name, pos, farbe) VALUES (?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM plaetze), ?)')->execute([$name, $farbe ?? 0]);
         return (int)self::pdo()->lastInsertId();
     }
 

@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.164
+
+- „Neu in Praxisherz“: Dienstplan (Arbeitsplatz wechselt zu einer Uhrzeit, Filter nach MFA/Arzt, Farben der Arbeitsplätze) und Gehalt und Kosten
+  (Filter, Stundenlohn mit Krankheitstagen) – Personal 0.1.0-beta.20, Aufgaben 0.1.0-beta.26. `docs/MODUL-SCHNITTSTELLE.md`: `plaetze.json` kann je
+  Arbeitsplatz `farbe` (1–20) nennen. Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.163
 
 - **Meine Farbe: 20 Farben, Wahl am Avatar (Wunsch des Nutzers):** Unter „Mein Konto“ klappt ein Klick auf den runden Avatar mit den Initialen die

@@ -372,3 +372,16 @@ table.pe-wg .n { text-align: right; }
 table.pe-wg small { color: #5c6e69; font-size: 13px; white-space: normal; }
 .pe-wg-erg { background: #e5f3ed; border-radius: 8px; padding: 12px 14px; margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
 .pe-wg-erg p { margin: 0; }
+
+/* Arbeitsplätze in der in Aufgaben gewählten Farbe (Klassen pf-1 … pf-20 der Basis setzen --pf) */
+.pe-bk rect[class*="pf-"] { fill: var(--pf, #4f635e); }
+.pe-dienst[class*="pf-"] { border-color: var(--pf, #4f635e); }
+.pe-dp-legende i[class*="pf-"] { background: var(--pf, #4f635e); }
+/* Dienstplan: Filter nach Gruppe, Schichten in den Einstellungen */
+.pe-dp-filter { margin: 0 0 12px; }
+.pe-schicht-gruppe { margin: 18px 0 6px; font-size: 14px; }
+details.pe-schicht { border: 1px solid #e3ebe8; border-radius: 8px; margin-bottom: 6px; padding: 0 12px; }
+details.pe-schicht > summary { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; padding: 9px 0; cursor: pointer; }
+details.pe-schicht[open] { padding-bottom: 12px; background: #fbfcfb; }
+details.pe-schicht.neu { border-style: dashed; margin-top: 12px; }
+.pe-dp-filter a.vg-chip { text-decoration: none; }
