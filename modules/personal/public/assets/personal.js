@@ -187,12 +187,14 @@
     let w = null;
     try { w = o && o.dataset.schicht ? JSON.parse(o.dataset.schicht) : null; } catch (x) { w = null; }
     if (!w || typeof w !== 'object') return;
-    ['von', 'bis', 'p1von', 'p1bis', 'p2von', 'p2bis', 'pause', 'platz', 'platz2', 'platz3'].forEach((n) => {
+    ['von', 'bis', 'p1von', 'p1bis', 'p2von', 'p2bis', 'pause', 'platz', 'w1um', 'w1platz', 'w2um', 'w2platz', 'w3um', 'w3platz', 'w4um', 'w4platz'].forEach((n) => {
       const f = wahl.form.elements[n];
       if (f && typeof w[n] === 'string') f.value = w[n];
     });
     const mehr = wahl.form.querySelector('details.pe-dp-mehr');
     if (mehr && (w.p2von || w.pause)) mehr.open = true;
+    const wechsel = wahl.form.querySelector('details.pe-dp-wechsel');
+    if (wechsel && w.w1um) wechsel.open = true;
   });
 
   // Zeiterfassung: Uhr der Stempelkarte läuft im Browser weiter

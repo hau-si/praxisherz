@@ -514,15 +514,27 @@ check(str_contains($o, 'name="mitarbeiter"') && str_contains($o, 'Gilt für') &&
 check(!str_contains(aufruf($dir, $dp . '&ma=1&tag=2026-12-07', 'erika', '', 'admin'), '<optgroup'), 'ohne eigene Schichten keine Zwischenüberschriften in der Auswahl');
 check(ort(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'schicht-speichern', 'id' => '0', 'name' => 'Annas <b> Zeit', 'von' => '8', 'bis' => '12', 'mitarbeiter' => '1']))) === '/personal/einstellungen?ok=schicht#dienstplan', 'Schicht für eine Person angelegt');
 $o = aufruf($dir, $dp . '&ma=1&tag=2026-12-07', 'erika', '', 'admin');
-$p1 = strpos($o, '<optgroup label="Schichten von Anna Muster &lt;b&gt;"><option value="2" data-schicht="{&quot;von&quot;:&quot;8:00&quot;,&quot;bis&quot;:&quot;12:00&quot;,&quot;p1von&quot;:&quot;&quot;,&quot;p1bis&quot;:&quot;&quot;,&quot;p2von&quot;:&quot;&quot;,&quot;p2bis&quot;:&quot;&quot;,&quot;pause&quot;:&quot;&quot;,&quot;platz&quot;:&quot;&quot;,&quot;platz2&quot;:&quot;&quot;,&quot;platz3&quot;:&quot;&quot;}">Annas &lt;b&gt; Zeit (8:00–12:00)</option></optgroup>');
+$p1 = strpos($o, '<optgroup label="Schichten von Anna Muster &lt;b&gt;"><option value="2" data-schicht="{&quot;von&quot;:&quot;8:00&quot;,&quot;bis&quot;:&quot;12:00&quot;,&quot;p1von&quot;:&quot;&quot;');
+$p1b = strpos($o, 'Annas &lt;b&gt; Zeit (8:00–12:00)</option></optgroup>');
+// Gehalt und Kosten: Filter nach Art, Spalte „mit Krankheit“
+$gk = aufruf($dir, '/personal/team?ansicht=gehalt&art=azubi', 'erika', '', 'admin');
+check(str_contains($gk, 'Gehalt und Kosten – Auszubildende/r') && str_contains($gk, 'mit Krankheit') && str_contains($gk, 'Ben Beispiel') && !str_contains($gk, 'reiter=vertrag"><strong>Anna Muster')
+    && str_contains($gk2 = aufruf($dir, '/personal/team?ansicht=gehalt&art=unsinn', 'erika', '', 'admin'), 'reiter=vertrag"><strong>Anna Muster') && str_contains($gk2, 'Krankheitstage in den letzten 12 Monaten'), 'Gehalt und Kosten nach Art gefiltert');
+// Einstellungen: Schichten nach „Für alle“ und Person geordnet, jede als Zeile zum Aufklappen; Wochenplan nach Gruppe filterbar
+$e = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin');
+$g1 = strpos($e, '<h4 class="pe-schicht-gruppe">Für alle');
+$g2 = strpos($e, '<h4 class="pe-schicht-gruppe">Anna Muster &lt;b&gt;');
+check($g1 !== false && $g2 !== false && $g1 < $g2 && str_contains($e, '<details class="pe-schicht"><summary><strong>Annas &lt;b&gt; Zeit</strong><span>8:00–12:00</span>') && str_contains($e, 'Neue Schicht anlegen'), 'Schichten in den Einstellungen geordnet');
+$f = aufruf($dir, $dp . '&gruppe=azubi', 'erika', '', 'admin');
+check(str_contains($f, 'class="vg-chip on" aria-current="true"') && str_contains($f, 'Ben Beispiel</') && !str_contains($f, 'Anna Muster &lt;b&gt;</') && !str_contains(aufruf($dir, $dp . '&gruppe=Unsinn', 'erika', '', 'admin'), 'gruppe=Unsinn'), 'Wochenplan: Filter nach MFA, Azubi, Arzt; unbekannter Wert verworfen');
 $p2 = strpos($o, '<optgroup label="Für alle"><option value="1" data-schicht="{&quot;von&quot;:&quot;7:30&quot;');
 // Die Auswahl trägt die Werte der Schicht mit (personal.js füllt damit Uhrzeit, Pausen und Arbeitsplätze in die Felder)
 check(str_contains($o, 'data-pe-schicht') && str_contains((string)file_get_contents(__DIR__ . '/../public/assets/personal.js'), "select[data-pe-schicht]") && str_contains((string)file_get_contents(__DIR__ . '/../public/assets/personal.js'), "'p1von', 'p1bis'"), 'Schichtwahl füllt die Felder (Pausen eingeschlossen)');
-check($p1 !== false && $p2 !== false && $p1 < $p2, 'Auswahl: zuerst die Schichten der Person, darunter die für alle');
+check($p1 !== false && $p1b !== false && $p2 !== false && $p1 < $p2, 'Auswahl: zuerst die Schichten der Person, darunter die für alle');
 $x = aufruf($dir, $dp . '&ma=2&tag=2026-12-07', 'erika', '', 'admin');
 check(!str_contains($x, 'Annas') && !str_contains($x, '<optgroup') && str_contains($x, 'Früh (7:30–13:00'), 'andere Person sieht nur die Schichten für alle');
 check(str_contains(urldecode(ort(aufruf($dir, $dp, 'erika', '', 'admin', $post(['aktion' => 'dienst-speichern', 'ma' => '2', 'id' => '0', 'datum' => '2026-12-07', 'schicht' => '2'])))), 'andere Person'), 'fremde Schicht abgelehnt');
-check(str_contains($o, 'id="dp-tag"') && str_contains($o, 'Anna Muster') && str_contains($o, 'Früh (7:30–13:00, Pause 15 Min.)') && str_contains($o, 'name="p1von"') && str_contains($o, 'name="platz2"') && str_contains($o, '<option value="" selected>wie vor der Pause</option>') && str_contains($o, '<option value="5">Labor &lt;b&gt;</option>') && str_contains($o, 'Nach Arbeitsplätzen'), 'Karte zum Eintragen');
+check(str_contains($o, 'id="dp-tag"') && str_contains($o, 'Anna Muster') && str_contains($o, 'Früh (7:30–13:00, Pause 15 Min.)') && str_contains($o, 'name="p1von"') && str_contains($o, 'name="w1um"') && str_contains($o, 'name="w4platz"') && !str_contains($o, 'name="platz2"') && str_contains($o, 'Arbeitsplatz wechselt im Laufe des Dienstes') && str_contains($o, '<option value="5">Labor &lt;b&gt;</option>') && str_contains($o, 'Nach Arbeitsplätzen'), 'Karte zum Eintragen');
 check(ort(aufruf($dir, $dp, 'erika', '', 'admin', $post(['aktion' => 'dienst-speichern', 'ma' => '1', 'id' => '0', 'datum' => '2026-12-07', 'schicht' => '1', 'platz' => '3']))) === $dp . '&ok=dienst', 'Dienst eingetragen');
 check(str_contains(ort(aufruf($dir, $dp, 'erika', '', 'admin', $post(['aktion' => 'dienst-speichern', 'ma' => '1', 'id' => '0', 'datum' => '2026-12-07', 'von' => '12', 'bis' => '14']))), 'fehler='), 'Überschneidung als Fehlermeldung');
 check(str_contains(ort(aufruf($dir, $dp, 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'dienst-speichern', 'ma' => '1', 'id' => '0', 'datum' => '2026-12-08', 'von' => '8', 'bis' => '12']))), 'fehler=')

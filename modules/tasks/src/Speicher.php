@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/tasks';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 7;
+    public const VERSION = 8;
 
     /** Gruppen der Bestellartikel und Lagerorte beim ersten Start (frei änderbar). */
     public const ARTIKELGRUPPEN = ['Medikamente', 'Medizinbedarf', 'Büro'];
@@ -161,6 +161,10 @@ final class Speicher {
             $pdo->exec('ALTER TABLE vorrat ADD COLUMN code TEXT NOT NULL DEFAULT \'\'');
             $pdo->exec('CREATE TABLE vorrat_codes (code TEXT PRIMARY KEY, name TEXT NOT NULL, art TEXT NOT NULL DEFAULT \'\', ssb INTEGER NOT NULL DEFAULT 0, menge TEXT NOT NULL DEFAULT \'\',
                 vorlauf INTEGER NOT NULL DEFAULT 0, artikel INTEGER NOT NULL DEFAULT 0, fach TEXT NOT NULL DEFAULT \'\')');
+        }
+        if ($v < 8) {
+            // Farbe je Arbeitsplatz (Wunsch des Nutzers 05.12.2026): 1–20 = Farben der Basis, 0 = keine gewählt; der Dienstplan (Personal) zeigt sie.
+            $pdo->exec('ALTER TABLE plaetze ADD COLUMN farbe INTEGER NOT NULL DEFAULT 0');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

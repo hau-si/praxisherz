@@ -23,9 +23,11 @@ final class Dienst {
     /** So viele Tage im Voraus bekommt Aufgaben den Plan. */
     public const VORAUS_TAGE = 21;
     private static ?array $plaetze = null;
+    /** @var array<int,int> Arbeitsplatz → in Aufgaben gewählte Farbe (1–20, Farben der Basis) */
+    private static array $platzFarben = [];
 
     private static function pdo(): \PDO { return Speicher::pdo(); }
-    public static function vergessen(): void { self::$plaetze = null; }
+    public static function vergessen(): void { self::$plaetze = null; self::$platzFarben = []; }
 
     // ---- Uhrzeiten -----------------------------------------------------------------------------------------------------------
 
@@ -65,7 +67,9 @@ final class Dienst {
      * @return list<array{von:int, bis:int, platz:int}>
      */
     public static function bloecke(array $d): array {
-        $pl = (string)($d['plaetze'] ?? '') !== '' ? array_map('intval', explode(',', (string)$d['plaetze'])) : [];
+        $roh = (string)($d['plaetze'] ?? '');
+        $we = self::wechsel($d);
+        $pl = $roh !== '' && !$we ? array_map('intval', explode(',', $roh)) : [];
         $out = [];
         $ab = (int)$d['von'];
         foreach (self::pausen($d) as $p) {
@@ -73,7 +77,51 @@ final class Dienst {
             $ab = max($ab, $p[1]);
         }
         if ((int)$d['bis'] > $ab) $out[] = ['von' => $ab, 'bis' => (int)$d['bis']];
-        foreach ($out as $i => $b) $out[$i]['platz'] = $pl[$i] ?? (int)($d['platz'] ?? 0);
+        if (!$we) {
+            foreach ($out as $i => $b) $out[$i]['platz'] = $pl[$i] ?? (int)($d['platz'] ?? 0);
+            return $out;
+        }
+        // Wechsel zu einer Uhrzeit: die Arbeitszeit zusätzlich dort teilen; je Stück gilt der letzte Wechsel davor, sonst der erste Arbeitsplatz.
+        $fertig = [];
+        foreach ($out as $b) {
+            $schnitte = [$b['von']];
+            foreach ($we as $w) if ($w[0] > $b['von'] && $w[0] < $b['bis']) $schnitte[] = $w[0];
+            $schnitte[] = $b['bis'];
+            for ($i = 0; $i < count($schnitte) - 1; $i++) {
+                $platz = (int)($d['platz'] ?? 0);
+                foreach ($we as $w) if ($w[0] <= $schnitte[$i]) $platz = $w[1];
+                $l = count($fertig) - 1;
+                if ($i > 0 && $fertig[$l]['platz'] === $platz) $fertig[$l]['bis'] = $schnitte[$i + 1];
+                else $fertig[] = ['von' => $schnitte[$i], 'bis' => $schnitte[$i + 1], 'platz' => $platz];
+            }
+        }
+        return $fertig;
+    }
+
+    public const MAX_WECHSEL = 4;
+
+    /**
+     * Wechsel des Arbeitsplatzes zu einer Uhrzeit, unabhängig von den Pausen: Spalte „plaetze“ in der Form „600:2,840:0“
+     * (Minuten seit Mitternacht : Arbeitsplatz, 0 = ohne). Die frühere Form „1,2“ (ein Platz je Block zwischen den Pausen) bleibt gültig.
+     * @return list<array{0:int,1:int}> nach Uhrzeit geordnet; leer bei der früheren Form
+     */
+    public static function wechsel(array $d): array {
+        $roh = (string)($d['plaetze'] ?? '');
+        if (!str_contains($roh, ':')) return [];
+        $out = [];
+        foreach (explode(',', $roh) as $t) if (preg_match('/^(\d{1,4}):(\d{1,9})$/D', $t, $m)) $out[] = [(int)$m[1], (int)$m[2]];
+        usort($out, fn($a, $b) => $a[0] <=> $b[0]);
+        return $out;
+    }
+
+    /**
+     * Wechsel für das Formular – auch aus der früheren Form: jede Stelle, an der ein Block einen anderen Platz hat als der davor.
+     * @return list<array{0:int,1:int}>
+     */
+    public static function wechselListe(array $d): array {
+        $out = [];
+        $bl = self::bloecke($d);
+        foreach ($bl as $i => $b) if ($i > 0 && $b['platz'] !== $bl[$i - 1]['platz']) $out[] = [$b['von'], $b['platz']];
         return $out;
     }
 
@@ -121,6 +169,22 @@ final class Dienst {
      */
     private static function platzWahl(array $d, array $z): array {
         $erster = self::platz($d['platz'] ?? '');
+        // Wechsel zu einer Uhrzeit (Felder w1um/w1platz …): unabhängig von den Pausen
+        $we = [];
+        for ($i = 1; $i <= self::MAX_WECHSEL; $i++) {
+            $um = self::uhr($d['w' . $i . 'um'] ?? '', 'Uhrzeit des Wechsels');
+            if ($um === null) continue;
+            if ($um <= $z['von'] || $um >= $z['bis']) throw new InvalidArgumentException('Der Wechsel des Arbeitsplatzes muss innerhalb des Dienstes liegen.');
+            if (isset($we[$um])) throw new InvalidArgumentException('Zwei Wechsel des Arbeitsplatzes haben dieselbe Uhrzeit.');
+            $we[$um] = self::platz($d['w' . $i . 'platz'] ?? '');
+        }
+        if ($we) {
+            ksort($we);
+            $teile = [];
+            $vor = $erster;
+            foreach ($we as $um => $platz) { if ($platz !== $vor) $teile[] = $um . ':' . $platz; $vor = $platz; }
+            return ['platz' => $erster, 'plaetze' => implode(',', $teile)];
+        }
         $n = count(self::bloecke(['von' => $z['von'], 'bis' => $z['bis'], 'pausen' => $z['pausen']]));
         $l = [$erster];
         for ($i = 2; $i <= $n; $i++) {
@@ -134,6 +198,10 @@ final class Dienst {
     private static function platzUebernahme(array $q): array {
         $da = self::plaetze();
         $ok = static fn(int $id): int => isset($da[$id]) ? $id : 0;
+        if ($we = self::wechsel($q)) {
+            $erster = $ok((int)($q['platz'] ?? 0));
+            return ['platz' => $erster, 'plaetze' => implode(',', array_map(fn($w) => $w[0] . ':' . $ok($w[1]), $we))];
+        }
         $l = (string)($q['plaetze'] ?? '') !== '' ? array_map(fn($x) => $ok((int)$x), explode(',', (string)$q['plaetze'])) : [];
         return ['platz' => $l ? $l[0] : $ok((int)($q['platz'] ?? 0)), 'plaetze' => count(array_unique($l)) > 1 ? implode(',', $l) : ''];
     }
@@ -144,9 +212,13 @@ final class Dienst {
     public static function plaetze(): array {
         if (self::$plaetze !== null) return self::$plaetze;
         $out = [];
+        self::$platzFarben = [];
         $d = json_decode((string)@file_get_contents(self::$austausch . '/plaetze.json'), true);
         foreach (is_array($d) && is_array($d['plaetze'] ?? null) ? $d['plaetze'] : [] as $p) {
-            if (is_array($p) && is_int($p['id'] ?? null) && $p['id'] > 0 && is_string($p['name'] ?? null) && $p['name'] !== '' && count($out) < 40) $out[$p['id']] = mb_substr($p['name'], 0, 40);
+            if (is_array($p) && is_int($p['id'] ?? null) && $p['id'] > 0 && is_string($p['name'] ?? null) && $p['name'] !== '' && count($out) < 40) {
+                $out[$p['id']] = mb_substr($p['name'], 0, 40);
+                if (is_int($p['farbe'] ?? null) && $p['farbe'] >= 1 && $p['farbe'] <= 20) self::$platzFarben[$p['id']] = $p['farbe'];
+            }
         }
         return self::$plaetze = $out;
     }
@@ -161,6 +233,12 @@ final class Dienst {
     public static function farbe(int $platz): int {
         $i = array_search($platz, array_keys(self::plaetze()), true);
         return $i === false ? 0 : $i % 6 + 1;
+    }
+
+    /** CSS-Klasse der Farbe eines Arbeitsplatzes: die in Aufgaben gewählte Farbe („pf-7“, Farben der Basis), sonst die Stufe nach der Reihenfolge („f3“). */
+    public static function farbKlasse(int $platz): string {
+        self::plaetze();
+        return isset(self::$platzFarben[$platz]) ? 'pf-' . self::$platzFarben[$platz] : 'f' . self::farbe($platz);
     }
 
     /**
@@ -345,7 +423,7 @@ final class Dienst {
         if ($schicht && (int)$schicht['mitarbeiter'] > 0 && (int)$schicht['mitarbeiter'] !== (int)$m['id']) throw new InvalidArgumentException('Diese Schicht ist für eine andere Person angelegt.');
         $z = self::zeiten($d, $schicht);
         // Schicht ohne eigene Angaben: Pausen und Arbeitsplätze der Schicht gelten; sonst das Formular.
-        $ohnePlatz = !array_filter(['platz', 'platz2', 'platz3'], fn($f) => is_string($d[$f] ?? null) && trim($d[$f]) !== '');
+        $ohnePlatz = !array_filter(['platz', 'platz2', 'platz3', 'w1um', 'w2um', 'w3um', 'w4um'], fn($f) => is_string($d[$f] ?? null) && trim($d[$f]) !== '');
         $pw = $schicht && !$z['eigen'] && $ohnePlatz ? self::platzUebernahme($schicht) : self::platzWahl($d, $z);
         $platz = $pw['platz'];
         $notiz = Personal::zeile($d['notiz'] ?? '', 'Notiz', 80, true);

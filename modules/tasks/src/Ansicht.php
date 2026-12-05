@@ -1168,12 +1168,19 @@ final class Ansicht {
         if ($gruppe !== null) $o .= '</table></div>';
         $o .= '</section>';
 
-        $o .= '<details class="fold" id="arbeitsplaetze"><summary><h2>Arbeitsplätze</h2></summary><p class="muted">Arbeitsplätze sind Orte wie Empfang oder Labor. Wer heute dort arbeitet, sieht deren Aufgaben.</p>';
-        foreach ($plaetze as $id => $n) {
-            $o .= '<div class="tk-reihe">' . self::form('platz-speichern', ['id' => $id], 'inline', $hier) . '<input type="text" name="name" value="' . tk_h($n) . '" maxlength="40" required aria-label="Name des Arbeitsplatzes"><button class="small secondary">Umbenennen</button></form>'
+        $o .= '<details class="fold" id="arbeitsplaetze"><summary><h2>Arbeitsplätze</h2></summary><p class="muted">Arbeitsplätze sind Orte wie Empfang oder Labor. Wer heute dort arbeitet, sieht deren Aufgaben. Die Farbe erscheint im Dienstplan (Modul Personal).</p>';
+        $farbwahl = static function (int $gew): string {
+            $w = '<select name="farbe" aria-label="Farbe des Arbeitsplatzes" title="Farbe im Dienstplan">';
+            foreach (Aufgaben::FARBEN as $nr => $fn) $w .= '<option value="' . $nr . '"' . ($nr === $gew ? ' selected' : '') . '>' . tk_h($fn) . '</option>';
+            return $w . '</select>';
+        };
+        foreach (Aufgaben::plaetze() as $pl) {
+            $id = (int)$pl['id']; $n = (string)$pl['name']; $f = (int)($pl['farbe'] ?? 0);
+            $o .= '<div class="tk-reihe">' . self::form('platz-speichern', ['id' => $id], 'inline', $hier) . '<span class="tk-farbpunkt' . ($f > 0 ? ' pf-' . $f : '') . '" aria-hidden="true"></span>'
+                . '<input type="text" name="name" value="' . tk_h($n) . '" maxlength="40" required aria-label="Name des Arbeitsplatzes">' . $farbwahl($f) . '<button class="small secondary">Speichern</button></form>'
                 . self::form('platz-loeschen', ['id' => $id], 'inline', $hier) . self::muell('Arbeitsplatz „' . $n . '“ löschen', 'Arbeitsplatz löschen?') . '</form></div>';
         }
-        $o .= '<div class="tk-reihe">' . self::form('platz-speichern', ['id' => 0], 'inline', $hier) . '<input type="text" name="name" maxlength="40" required placeholder="Neuer Arbeitsplatz, z. B. Sprechzimmer 1" aria-label="Neuer Arbeitsplatz"><button class="small primary">Hinzufügen</button></form></div></details>';
+        $o .= '<div class="tk-reihe">' . self::form('platz-speichern', ['id' => 0], 'inline', $hier) . '<span class="tk-farbpunkt" aria-hidden="true"></span><input type="text" name="name" maxlength="40" required placeholder="Neuer Arbeitsplatz, z. B. Sprechzimmer 1" aria-label="Neuer Arbeitsplatz">' . $farbwahl(0) . '<button class="small primary">Hinzufügen</button></form></div></details>';
 
         $alleGruppen = [];
         foreach ($personen as $p) foreach ($p['gruppen'] as $g) $alleGruppen[$g] = true;

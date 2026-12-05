@@ -110,6 +110,8 @@ check(abs($r['bezahlt_std'] - $bezahlt) < 0.01 && $r['stunde_cent'] === (int)rou
 check($r['ohne_urlaub_cent'] === (int)round(265791 * 12 / ($bezahlt - 24 * 30 / 4)) && $r['ohne_urlaub_cent'] > $r['stunde_cent'], 'Rechner: ohne Urlaub teurer');
 check($r['anwesend_cent'] > $r['ohne_urlaub_cent'] && $r['kosten_stunde_cent'] === (int)round($r['kosten_jahr_cent'] / $r['anwesend_std']) && $r['kosten_jahr_cent'] === (int)round((265791 * 12 + 186054) * 1.22), 'Rechner: Kosten mit Arbeitgeberanteil');
 Tarif::einstellungenSpeichern(['feiertage' => '12', 'ag_prozent' => '21,5', 'ag_minijob' => '31']);
+// Fiktiver Stundenlohn mit Krankheitstagen: ohne Eintrag gleich „je anwesender Stunde“
+check($r['krank_tage'] === 0.0 && $r['krank_cent'] === $r['anwesend_cent'] && $r['krank_kosten_cent'] === $r['kosten_stunde_cent'], 'Rechner: ohne Krankheitstage kein Unterschied');
 check(Tarif::rechner($m, Personal::vertrag($anna, $heute), $heute)['kosten_jahr_cent'] === (int)round((265791 * 12 + 186054) * 1.215), 'Rechner: eigene Sätze');
 check(fehler(fn() => Tarif::einstellungenSpeichern(['feiertage' => '99', 'ag_prozent' => '22', 'ag_minijob' => '31']), ''), 'Feiertage begrenzt');
 Tarif::einstellungenSpeichern(['feiertage' => '10', 'ag_prozent' => '22', 'ag_minijob' => '31']);

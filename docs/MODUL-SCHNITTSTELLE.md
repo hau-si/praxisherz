@@ -295,9 +295,9 @@ keine Anmerkungen, keine Schlüssel in diesem Ordner. Ziele und Maßnahmen liege
 ## Dienstplan und Arbeitsplätze (Personal ↔ Aufgaben)
 
 Austauschordner `personal_tasks` (beide Module melden ihn mit `[[exchange]]` an). Dateien 0660, erst unter `<name>.neu` schreiben, dann umbenennen.
-Aufgaben schreibt `plaetze.json` (`{"format": 1, "plaetze": [{"id", "name"}]}`), Personal liest daraus die Arbeitsplätze für den Dienstplan.
+Aufgaben schreibt `plaetze.json` (`{"format": 1, "plaetze": [{"id", "name", "farbe"}]}`; `farbe` 1–20 = Farbe der Basis, fehlt ohne Wahl), Personal liest daraus die Arbeitsplätze für den Dienstplan.
 Personal schreibt `dienstplan.json` (`{"format": 1, "tage": {"JJJJ-MM-TT": {"<anmeldename>": [[von, bis, platz], …]}}}`, Minuten seit Mitternacht): nur veröffentlichte Wochen,
-heute bis 21 Tage voraus, nur Dienste mit Arbeitsplatz und verknüpftem Konto. Wechselt der Arbeitsplatz innerhalb eines Dienstes (vor und nach der Pause),
+heute bis 21 Tage voraus, nur Dienste mit Arbeitsplatz und verknüpftem Konto. Wechselt der Arbeitsplatz innerhalb eines Dienstes (nach einer Pause oder zu einer Uhrzeit),
 steht je Block eine Zeile (Blöcke ohne Arbeitsplatz fehlen); sonst eine Zeile für den ganzen Dienst. Aufgaben nimmt den Platz des laufenden, sonst des ersten Dienstes des Tages; „selbst gewählt“ geht vor.
 Keine Gehalts-, Urlaubs- oder Krankheitsangaben im Ordner.
 

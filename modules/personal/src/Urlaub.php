@@ -263,6 +263,15 @@ final class Urlaub {
     }
 
     /** Arbeitstage einer Abwesenheit im Zeitraum (halber Tag = 0,5). */
+    /** Eingetragene Krankheitstage (nur Arbeitstage) im Zeitraum – für den Rechner „mit Krankheitstagen“. */
+    public static function krankTage(array $m, string $von, string $bis): float {
+        $st = self::pdo()->prepare('SELECT von, bis, halb FROM abwesenheiten WHERE mitarbeiter = ? AND art = \'krank\' AND status = \'genehmigt\' AND von <= ? AND bis >= ?');
+        $st->execute([(int)$m['id'], $bis, $von]);
+        $n = 0.0;
+        foreach ($st->fetchAll() as $a) $n += self::tage($m, (string)$a['von'], (string)$a['bis'], (string)$a['halb'], $von, $bis);
+        return $n;
+    }
+
     public static function tage(array $m, string $von, string $bis, string $halb = '', ?string $ab = null, ?string $ende = null): float {
         $n = 0.0;
         $von = $ab !== null ? max($von, $ab) : $von;

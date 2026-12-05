@@ -18,7 +18,7 @@ final class Dienstplan {
     /** Arbeitsplätze für den Dienstplan bereitlegen; schreibt nur bei geändertem Inhalt. */
     public static function melden(): void {
         if (!@is_dir(self::$austausch)) return;
-        $neu = json_encode(['format' => 1, 'plaetze' => array_map(fn($p) => ['id' => (int)$p['id'], 'name' => (string)$p['name']], Aufgaben::plaetze())], JSON_UNESCAPED_UNICODE);
+        $neu = json_encode(['format' => 1, 'plaetze' => array_map(fn($p) => ['id' => (int)$p['id'], 'name' => (string)$p['name']] + ((int)($p['farbe'] ?? 0) > 0 ? ['farbe' => (int)$p['farbe']] : []), Aufgaben::plaetze())], JSON_UNESCAPED_UNICODE);
         $datei = self::$austausch . '/plaetze.json';
         if ((string)@file_get_contents($datei) === $neu) return;
         $tmp = $datei . '.neu';

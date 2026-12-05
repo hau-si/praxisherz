@@ -135,7 +135,7 @@ KienzlePersonal\Konto::buchen($dana, ['datum' => date('Y-m-d', strtotime('-3 day
 $dn = KienzlePersonal\Dienst::class;
 if (!is_dir("$ziel/austausch/personal_tasks")) mkdir("$ziel/austausch/personal_tasks", 0755, true);
 $dn::$austausch = "$ziel/austausch/personal_tasks";
-file_put_contents($dn::$austausch . '/plaetze.json', json_encode(['format' => 1, 'plaetze' => [['id' => 1, 'name' => 'Anmeldung'], ['id' => 2, 'name' => 'Labor'], ['id' => 3, 'name' => 'Assistenz'], ['id' => 4, 'name' => 'Telefon']]]));
+file_put_contents($dn::$austausch . '/plaetze.json', json_encode(['format' => 1, 'plaetze' => [['id' => 1, 'name' => 'Anmeldung', 'farbe' => 12], ['id' => 2, 'name' => 'Labor', 'farbe' => 6], ['id' => 3, 'name' => 'Assistenz'], ['id' => 4, 'name' => 'Telefon']]]));
 $dn::vergessen();
 $frueh = $dn::schichtSpeichern(0, ['name' => 'Früh', 'von' => '7:30', 'bis' => '13:00', 'pause' => '15']);
 $dn::schichtSpeichern(0, ['name' => 'Spät', 'von' => '15:00', 'bis' => '18:00']);

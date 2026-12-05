@@ -238,3 +238,5 @@ ol.tk-scanliste { list-style: none; margin: 8px 0 0; padding: 0; max-height: 360
 .tk-scanwas small { color: var(--grau-9); overflow-wrap: anywhere; }
 .tk-scanfrage { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 650; }
 .tk-scanwarte[hidden] { display: none; }
+/* Arbeitsplätze: Punkt in der gewählten Farbe (Klassen pf-1 … pf-20 der Basis setzen --pf) */
+.tk-farbpunkt { display: inline-block; width: 16px; height: 16px; border-radius: 999px; background: var(--pf, #e3ebe8); border: 1px solid #cad8d2; flex: none; align-self: center; }

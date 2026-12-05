@@ -238,7 +238,11 @@ final class Tarif {
         $ag = (float)str_replace(',', '.', self::einstellung((int)$v['minijob'] === 1 ? 'ag_minijob' : 'ag_prozent'));
         $anwesend = max(1.0, $bezahlt - $urlaubStd - $feiertagStd);
         $kostenJahr = (int)round(($jahrCent + $sonder['cent']) * (1 + $ag / 100));
-        return ['gehalt' => $l, 'sonder' => $sonder, 'jahr' => $jahr, 'feiertage' => $feiertage, 'ag_prozent' => $ag,
+        // Fiktiver Stundenlohn mit den eingetragenen Krankheitstagen der letzten zwölf Monate (nur Arbeitstage)
+        $krankTage = isset($m['id']) ? Urlaub::krankTage($m, Zeiten::plus($tag, -364), $tag) : 0.0;
+        $mitKrank = max(1.0, $anwesend - $krankTage * $stunden / $tage);
+        return ['krank_tage' => $krankTage, 'krank_cent' => (int)round(($jahrCent + $sonder['cent']) / $mitKrank), 'krank_kosten_cent' => (int)round($kostenJahr / $mitKrank),
+            'gehalt' => $l, 'sonder' => $sonder, 'jahr' => $jahr, 'feiertage' => $feiertage, 'ag_prozent' => $ag,
             'stunde_cent' => (int)round($jahrCent / $bezahlt), 'ohne_urlaub_cent' => (int)round($jahrCent / max(1.0, $bezahlt - $urlaubStd)),
             'anwesend_cent' => (int)round(($jahrCent + $sonder['cent']) / $anwesend), 'kosten_stunde_cent' => (int)round($kostenJahr / $anwesend),
             'jahr_cent' => $jahrCent + $sonder['cent'], 'kosten_monat_cent' => (int)round($l['monat_cent'] * (1 + $ag / 100)), 'kosten_jahr_cent' => $kostenJahr,
