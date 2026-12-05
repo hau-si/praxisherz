@@ -318,7 +318,7 @@ final class View {
         $brand = '<a class="brand" href="/" title="Start"><span class="mark" aria-hidden="true"><svg class="mark-herz" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 57C10 41 5 29 5 20 5 12 11 6 19 6c5 0 10 3 13 8 3-5 8-8 13-8 8 0 14 6 14 14 0 9-5 21-27 37z" fill="#fff"/><path d="M13 31h11l4-8 7 16 4-8h12" fill="none" stroke="#12695d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>' . (!empty($nav['offenLogo']) ? '<span class="logo-dot" title="Die Einrichtung ist noch nicht abgeschlossen"></span>' : '') . '</span><span><strong>Praxisherz</strong>'
             . '<span class="sub">' . self::h($practice !== '' ? $practice : 'Praxis') . '</span></span></a>';
         $head = '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=81"><script src="/assets/core.js?v=29" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
+            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=82"><script src="/assets/core.js?v=29" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
             . (self::$starterMap ? ' data-starter-map="' . self::h((string)json_encode(self::$starterMap)) . '"' : '') . (!empty($nav['sitzung']) ? ' data-sitzung="' . (int)$nav['sitzung'] . '"' : '') . (!empty($nav['karte']) ? ' data-karte="1"' : '') . (!empty($nav['ton']) ? ' data-ton="1"' : '') . ($extra['body'] ?? '') . '>';
         if (!$nav) {
             return $head . '<div class="solo">' . $brand . '<main><h1>' . self::h($title) . '</h1>' . self::cards($body) . '</main></div></body></html>';
@@ -326,7 +326,7 @@ final class View {
         // Entwurf B (Wahl des Nutzers 05.12.2026): Der Kopf der Seitenleiste trägt die Farbe der angemeldeten Person, mit Avatar und Name.
         $pf = (int)($nav['farbe'] ?? 0);
         $wer = (string)($nav['name'] ?? '') !== '' ? (string)$nav['name'] : (string)($nav['login'] ?? '');
-        $kopf = '<div class="side-kopf' . ($pf >= 1 && $pf <= 10 ? ' pf-' . $pf : '') . '">' . $brand
+        $kopf = '<div class="side-kopf' . ($pf >= 1 && $pf <= 20 ? ' pf-' . $pf : '') . '">' . $brand
             . ($wer !== '' ? '<a class="side-person" href="/konto" data-login="' . self::h((string)($nav['login'] ?? '')) . '" title="Angemeldet als ' . self::h($wer) . ' – zu „Mein Konto“">' . self::avatar($wer, []) . '<span><strong>' . self::h($wer) . '</strong><small>' . self::h('Mein Konto' . ((string)($nav['login'] ?? '') !== '' && $nav['login'] !== $wer ? ' · ' . $nav['login'] : '')) . '</small></span></a>' : '') . '</div>';
         $path = (string)($nav['pfad'] ?? '');
         $badges = ['/verwaltung/einrichtung' => [(int)($nav['einrichtung'] ?? 0), 'Offene Punkte'], '/verwaltung/sicherung' => [(int)($nav['sicherung'] ?? 0), 'Hinweise zur Sicherung'],

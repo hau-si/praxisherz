@@ -1,5 +1,14 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.19
+
+- **Fehler behoben – Dienstplan, Schicht wählen:** Wählen Sie beim Eintragen eine Schicht, trägt Praxisherz deren Uhrzeit, Pausen und Arbeitsplätze
+  jetzt sofort in die Felder ein. Bisher blieben bei einem schon eingetragenen Dienst die alten Uhrzeiten stehen, und die Pause der Schicht wurde
+  nicht übernommen und fehlte im Balken. Hinweis: Im Balken erscheint eine Pause nur mit Uhrzeit (z. B. 12:00–13:00); eine Schicht, bei der nur
+  Minuten hinterlegt sind, zieht die Dauer ab, zeigt aber keinen Pausenabschnitt.
+- Avatare zeigen die neuen Farben 11–20 der Basis (ab Basis 0.22.0-beta.163).
+- Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.18
 
 - **Dienstplan mit Balken (Wahl des Nutzers 05.12.2026: Entwurf B mit der Tagesansicht aus C):** In der Wochenübersicht steht jeder Dienst als Balken von
