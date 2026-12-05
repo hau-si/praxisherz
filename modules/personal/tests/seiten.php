@@ -83,6 +83,7 @@ check(str_contains($o, 'fehler=') && (int)db($dir)->query('SELECT COUNT(*) FROM 
 $o = aufruf($dir, '/personal/team?id=1&reiter=vertrag', 'erika', '', 'admin', $post($vertrag));
 check(ort($o) === '/personal/team?id=1&reiter=vertrag&ok=vertrag', 'Vertragsstand gespeichert: ' . ort($o));
 $o = aufruf($dir, '/personal/team?id=1&reiter=vertrag', 'erika', '', 'admin');
+check(str_contains($o, '<strong>Ohne Gewähr.</strong> Der Rechner ist nur eine Hilfe'), 'Rechner ohne Hinweis „ohne Gewähr“');
 check(str_contains($o, 'TG III') && str_contains($o, 'pe-stufen') && str_contains($o, 'Stundenlohn') && str_contains($o, 'ohne Urlaub') && str_contains($o, 'Sonderzahlung') && str_contains($o, '€'), 'Gehalt, Stufen, Rechner und Sonderzahlung');
 check(str_contains($o, 'mit dem Tarifvertrag') || str_contains($o, 'Tarifvertrag'), 'Hinweis auf den Tarifvertrag');
 $o = aufruf($dir, '/personal/team?id=1&reiter=vertrag', 'erika', '', 'admin', $post(['stunden' => '99'] + $vertrag + ['x' => 1]));

@@ -86,8 +86,14 @@ final class KienzleModul {
         foreach (is_array($d) ? $d : [] as $p) {
             if (!is_array($p) || !is_string($p['l'] ?? null) || !preg_match('/^[a-z0-9][a-z0-9._-]{0,63}$/D', $p['l'])) continue;
             $txt = static fn($v): array => array_values(array_filter(is_array($v) ? $v : [], fn($x) => is_string($x) && $x !== '' && mb_strlen($x) <= 60));
-            $out[] = ['login' => $p['l'], 'name' => mb_substr(is_string($p['n'] ?? null) && $p['n'] !== '' ? $p['n'] : $p['l'], 0, 100),
+            $z = ['login' => $p['l'], 'name' => mb_substr(is_string($p['n'] ?? null) && $p['n'] !== '' ? $p['n'] : $p['l'], 0, 100),
                 'gruppen' => $txt($p['g'] ?? []), 'admin' => ($p['a'] ?? false) === true, 'rechte' => $txt($p['r'] ?? [])];
+            // Nur mit `personen = "kontakt"`: bestätigte E-Mail-Adresse und Handynummer des Kontos ('' = nicht hinterlegt).
+            if (array_key_exists('e', $p) || array_key_exists('m', $p)) {
+                $z['email'] = is_string($p['e'] ?? null) && strlen($p['e']) <= 254 && filter_var($p['e'], FILTER_VALIDATE_EMAIL) ? $p['e'] : '';
+                $z['handy'] = is_string($p['m'] ?? null) && preg_match('/^\+?[0-9][0-9 \/()-]{4,28}$/D', $p['m']) ? $p['m'] : '';
+            }
+            $out[] = $z;
         }
         return $out;
     }

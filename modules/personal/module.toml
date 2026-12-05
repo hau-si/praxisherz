@@ -5,7 +5,7 @@
 [module]
 id = "personal"
 name = "Personal"
-version = "0.1.0-beta.13"
+version = "0.1.0-beta.14"
 core_api = "3"
 description = "Personalakte mit Vertragsständen, Gehalt nach Tarif (MFA) samt nächster Stufe und Sonderzahlung, Stundenlohn, Kosten, Fortbildungen und Nachweise mit Auffrischung, Gespräche, Dokumente, Fristen. Zeiterfassung mit Stempeluhr, Pausen, Warnungen und Auswertung. Urlaub, Stundenkonto und Dienstplan."
 
@@ -22,7 +22,7 @@ protocol = "fastcgi"
 entry = "public/index.php"
 einstellungen = "/einstellungen"
 # Alle aktiven Konten der Basis (auch die noch ohne Recht in diesem Modul), damit eine Akte mit einem Konto verknüpft werden kann.
-personen = "alle"
+personen = "kontakt"
 # Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET /personal/hinweise).
 hinweise = true
 

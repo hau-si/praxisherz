@@ -295,8 +295,9 @@ class _Checker:
             uploads = False
         personen = t.get('personen', False)
         # "alle": auch Konten ohne Zugang zum Modul (z. B. Personal: eine Akte mit einem Konto verknüpfen)
-        if not isinstance(personen, bool) and personen != 'alle':
-            self.error('web.personen', 'muss true, false oder "alle" sein.')
+        # "kontakt": wie "alle", dazu bestätigte E-Mail-Adresse und Handynummer der Konten (Personal: Kontaktdaten der Akte kommen aus dem Konto)
+        if not isinstance(personen, bool) and personen not in ('alle', 'kontakt'):
+            self.error('web.personen', 'muss true, false, "alle" oder "kontakt" sein.')
             personen = False
         hinweise = t.get('hinweise', False)
         if not isinstance(hinweise, bool):

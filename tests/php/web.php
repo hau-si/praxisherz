@@ -554,6 +554,19 @@ function test_personenliste_nur_fuer_module_die_sie_anfordern(): void {
     $p = (new KienzleModul('kasse', ['KIENZLE_PERSONEN' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Personen')]))->personen();
     $e = array_values(array_filter($p, fn($x) => $x['login'] === 'emil'));
     check(count($e) === 1 && $e[0]['rechte'] === [] && $e[0]['admin'] === false && in_array('bert', array_column($p, 'login'), true), 'personen = "alle" liefert auch Konten ohne Zugang: ' . json_encode(array_column($p, 'login')));
+    check(!array_key_exists('email', $e[0]) && !str_contains(rawurldecode((string)$b->get('/_auth/kasse')->header('X-Kienzle-Personen')), '"e":'), 'ohne personen = "kontakt" keine Kontaktdaten');
+    // personen = "kontakt": dazu bestätigte E-Mail-Adresse und Handynummer (Personal: Kontaktdaten der Akte kommen aus dem Konto)
+    $mods['kasse']['web']['personen'] = 'kontakt';
+    $env->modules = \Kienzle\Core\Modules::fromArray(array_values($mods));
+    $env->users = new \Kienzle\Core\Users($env->db, $env->secrets, $env->modules);
+    $env->db->store('mail.adresse.' . $emil, 'emil@example.org');
+    $env->users->handySetzen($emil, '0151 23456789');
+    $env->db->store('personen.kasse', '');
+    $p = (new KienzleModul('kasse', ['KIENZLE_PERSONEN' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Personen')]))->personen();
+    $e = array_values(array_filter($p, fn($x) => $x['login'] === 'emil'));
+    $bp = array_values(array_filter($p, fn($x) => $x['login'] === 'bert'));
+    check(count($e) === 1 && $e[0]['email'] === 'emil@example.org' && $e[0]['handy'] === '0151 23456789' && $bp[0]['email'] === '' && $bp[0]['handy'] === '', 'personen = "kontakt" liefert E-Mail und Handynummer: ' . json_encode($e));
+    check((new KienzleModul('kasse', ['KIENZLE_PERSONEN' => rawurlencode('[{"l":"eva","n":"Eva","e":"keine adresse","m":"<b>"}]')]))->personen()[0] + [] === ['login' => 'eva', 'name' => 'Eva', 'gruppen' => [], 'admin' => false, 'rechte' => [], 'email' => '', 'handy' => ''], 'Kontaktdaten werden geprüft');
     check((new KienzleModul('kasse', ['KIENZLE_PERSONEN' => rawurlencode('[{"l":"../x","n":"X"},{"l":"eva","n":"","g":[1,"MFA"]}]')]))->personen()
         === [['login' => 'eva', 'name' => 'eva', 'gruppen' => ['MFA'], 'admin' => false, 'rechte' => []]], 'Personenliste wird nicht geprüft');
 }

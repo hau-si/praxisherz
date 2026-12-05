@@ -291,6 +291,8 @@ class Web(Fehler):
         zwei = replace('core_api = "1"', 'core_api = "2"')
         self.assertEqual(manifest.check_text(zwei.replace(up, up + '\npersonen = "alle"'))['web']['personen'], 'alle')
         self.assertIs(manifest.check_text(zwei.replace(up, up + '\npersonen = true'))['web']['personen'], True)
+        # "kontakt": wie "alle", dazu E-Mail-Adresse und Handynummer der Konten (Personal)
+        self.assertEqual(manifest.check_text(zwei.replace(up, up + '\npersonen = "kontakt"'))['web']['personen'], 'kontakt')
         self.invalid(zwei.replace(up, up + '\npersonen = "jeder"'), 'web.personen')
         self.invalid(replace(up, up + '\npersonen = "alle"'), 'web.personen', 'core_api')
 
