@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 11;
+    public const VERSION = 12;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -277,6 +277,12 @@ final class Speicher {
             $pdo->exec('DROP TABLE tarife');
             $pdo->exec('ALTER TABLE tarife_neu RENAME TO tarife');
             $pdo->exec('ALTER TABLE vertraege ADD COLUMN tarif TEXT NOT NULL DEFAULT \'mfa\'');
+        }
+        if ($v < 12) {
+            // Heiligabend und Silvester je Vertragsstand: '' = Vorgabe (nach Tarif, sonst Einstellung der Praxis) | ganz | halb | frei (Wunsch des Nutzers 05.12.2026).
+            // Neu ist außerdem modus „ohne“ (kein Gehalt, z. B. Gesellschafterin/Gesellschafter) – dafür braucht es keine Spalte.
+            $pdo->exec('ALTER TABLE vertraege ADD COLUMN h2412 TEXT NOT NULL DEFAULT \'\'');
+            $pdo->exec('ALTER TABLE vertraege ADD COLUMN h3112 TEXT NOT NULL DEFAULT \'\'');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

@@ -16,7 +16,7 @@ $annaWer = ['login' => 'anna', 'name' => 'Anna Muster'];
 $jetzt = static function (string $wann): void { Zeiten::$jetzt = (int)strtotime($wann); };
 $jetzt('2027-02-01 09:00');   // Montag
 
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 11, 'Schema 11');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 12, 'Schema 12');
 $a = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01'], ['anna', 'ben'], $erika);
 $b = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'mfa', 'login' => 'ben', 'geburt' => '1995-01-01', 'eintritt' => '2027-04-15', 'berufsjahre_ab' => '2018-01-01'], ['anna', 'ben'], $erika);
 Personal::vertragSpeichern($a, 0, ['ab' => '2020-03-01', 'stunden' => '30', 'tage' => '5', 'wt' => ['1', '2', '4', '5'], 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);

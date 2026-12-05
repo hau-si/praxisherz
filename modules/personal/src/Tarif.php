@@ -320,6 +320,8 @@ final class Tarif {
             $o['stufe_text'] = $o['berufsjahr'] . '. Ausbildungsjahr';
             $o['voll_cent'] = (int)$t['azubi'][$o['berufsjahr'] - 1];
             $o['tarif_cent'] = (int)round($o['voll_cent'] * $anteil);
+        } elseif ($o['modus'] === 'ohne') {
+            $o['zulage_cent'] = 0;                                                       // ohne Gehalt: alle Beträge 0, Stunden bleiben
         } else {
             $o['tarif_cent'] = (int)$v['gehalt_cent'];
         }
@@ -358,6 +360,7 @@ final class Tarif {
         $leer = ['cent' => 0, 'prozent' => 0, 'monate' => 0, 'basis_cent' => 0, 'grund' => ''];
         $v = Personal::vertrag((int)$m['id'], $stichtag);
         if (!$v) return ['grund' => 'Am 1. Dezember gibt es keinen Vertragsstand.'] + $leer;
+        if ($v['modus'] === 'ohne') return ['grund' => 'Stand ohne Gehalt.'] + $leer;
         if ($v['sonder'] === 'keine') return ['grund' => 'Laut Vertrag keine Sonderzahlung.'] + $leer;
         if (($m['eintritt'] !== '' && $m['eintritt'] > $stichtag) || ($m['austritt'] !== '' && $m['austritt'] < $stichtag)) return ['grund' => 'Am 1. Dezember nicht beschäftigt.'] + $leer;
         if ($v['sonder'] === 'betrag') return ['cent' => (int)$v['sonder_cent'], 'grund' => 'Fester Betrag laut Vertrag.'] + $leer;

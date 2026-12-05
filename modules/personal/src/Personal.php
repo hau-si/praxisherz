@@ -7,7 +7,7 @@ use InvalidArgumentException;
 /** Mitarbeiter (Stammdaten), Vertragsstände mit „gültig ab“ und der Verlauf der Akte. */
 final class Personal {
     public const ARTEN = ['mfa' => 'MFA', 'azubi' => 'Auszubildende/r', 'arzt' => 'Ärztin/Arzt', 'sonst' => 'Sonstige'];
-    public const MODI = ['tarif' => 'nach Tarif', 'azubi' => 'Ausbildungsvergütung nach Tarif', 'frei' => 'frei vereinbart'];
+    public const MODI = ['tarif' => 'nach Tarif', 'azubi' => 'Ausbildungsvergütung nach Tarif', 'frei' => 'frei vereinbart', 'ohne' => 'ohne Gehalt (z. B. Gesellschafterin oder Gesellschafter)'];
     public const SONDER = ['tarif' => 'nach Tarif', 'keine' => 'keine', 'betrag' => 'fester Betrag im Jahr'];
 
     private static function pdo(): \PDO { return Speicher::pdo(); }
@@ -257,6 +257,14 @@ final class Personal {
             'urlaub_extra' => trim((string)($d['urlaub_extra'] ?? '')) === '' ? 0 : (int)self::zahl($d['urlaub_extra'], 'Weitere Urlaubstage', 0, 30),
             'urlaub_extra_text' => self::zeile($d['urlaub_extra_text'] ?? '', 'Bezeichnung der weiteren Urlaubstage', 60, true),
         ];
+        // Heiligabend und Silvester: leer = Vorgabe (nach Tarif, sonst Einstellung der Praxis)
+        foreach (['h2412' => 'Heiligabend', 'h3112' => 'Silvester'] as $n => $was) {
+            $x = is_string($d[$n] ?? '') ? (string)($d[$n] ?? '') : '?';
+            if ($x !== '' && !isset(Urlaub::HALBTAGE[$x])) throw new InvalidArgumentException($was . ': bitte wählen, wie der Tag zählt.');
+            $w[$n] = $x;
+        }
+        // Ohne Gehalt (Gesellschafterin/Gesellschafter): nur Stunden, Arbeitstage und Urlaub – keine Beträge, keine Sonderzahlung
+        if ($modus === 'ohne') $w = ['zulage_cent' => 0, 'sonder' => 'keine', 'sonder_cent' => 0, 'minijob' => 0] + $w;
         // Arbeitstage als Wochentage (1 = Mo); sind welche gewählt, bestimmen sie die Zahl der Arbeitstage.
         $wt = array_values(array_unique(array_filter(array_map('intval', is_array($d['wt'] ?? null) ? $d['wt'] : []), fn($t) => $t >= 1 && $t <= 7)));
         sort($wt);

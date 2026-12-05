@@ -1,5 +1,18 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.24
+
+- **Heiligabend und Silvester je Vertrag:** Im Vertragsstand (Team → Person → Vertrag und Gehalt) gibt es je Tag die Wahl „Vorgabe nach Tarif“,
+  ganzer, halber oder kein Urlaubstag. Die Vorgabe richtet sich nach dem Tarif: Bei Gehalt nach **TV-Ärzte/VKA ist der ganze Tag frei**
+  (§ 7 Abs. 3: am 24. und 31. Dezember unter Fortzahlung des Entgelts freigestellt, soweit die betrieblichen Verhältnisse es zulassen) –
+  **das ändert für solche Verträge bereits eingetragenen Urlaub an diesen Tagen von ½ auf 0 Tage**. Für alle anderen gilt weiter die
+  Einstellung der Praxis (Einstellungen → Urlaub, Vorgabe halber Tag nach dem Manteltarifvertrag MFA). Was gilt, steht beim Stand.
+- **Vertragsstand „ohne Gehalt“** (z. B. für Ärztinnen und Ärzte, die Gesellschafter sind): keine Beträge, kein Rechner, keine Tarifstufe,
+  keine Sonderzahlung, keine Erinnerung an eine Stufe; in „Gehalt und Kosten“ steht die Person nur mit ihren Stunden und zählt in keiner Summe
+  mit; auf der eigenen Startseite fehlt „Mein Gehalt“. Wochenstunden, Arbeitstage, Urlaub, Zeiterfassung, Stundenkonto und der Dienstplan mit
+  Arbeitsplätzen bleiben unverändert. Datenbank 12.
+- Keine Entwürfe gezeigt. Tarifwortlaut aus einer Lesefassung im Internet (Stand 01.01.2026), nicht rechtlich geprüft; nicht auf der VM.
+
 ## 0.1.0-beta.23
 
 - **Feiertage kosten keinen Urlaub:** Das Modul übernimmt jetzt die vollständige Feiertagsliste aus Praxis → Öffnungszeiten (ab Basis

@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Modul personal: Fachlogik (Akten, Vertragsstände, Tarif, Sonderzahlung, Rechner, Nachweise, Gespräche, Dokumente, Fristen, E-Mail). Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
 require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
-use KienzlePersonal\{Dokumente, Fristen, Gespraeche, Nachweise, Personal, Speicher, Tarif, Werdegang};
+use KienzlePersonal\{Dokumente, Fristen, Gespraeche, Nachweise, Personal, Speicher, Tarif, Urlaub, Werdegang};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
@@ -174,7 +174,34 @@ $na = Tarif::naechsteStufe(Personal::mitarbeiter($arzt), $va, $heute);
 check($na !== null && $na['datum'] === '2029-01-01' && $na['mehr_cent'] === 25000, 'nächste Stufe der Entgeltgruppe (ab dem 7. Jahr)');
 check(Tarif::sonderzahlung(Personal::mitarbeiter($arzt), 2026)['cent'] === 0, 'TV-Ärzte: keine Sonderzahlung vorgegeben');
 check(Tarif::gehalt($m, Personal::vertrag($anna, $heute), $heute)['monat_cent'] === 265791 && (Personal::vertrag($anna, $heute)['tarif'] ?? '') === 'mfa', 'MFA-Verträge bleiben beim MFA-Tarif');
-check(Tarif::fuerPerson($arzt)['kurz'] === 'EG' && count(Tarif::fuerPerson($arzt)['stufen']) === 6 && Tarif::fuerPerson($anna)['kurz'] !== 'EG', 'Tabelle je Person');
+check(Tarif::fuerPerson($arzt)['kurz'] === 'EG' && count(Tarif::fuerPerson($arzt)['stufen']) === 6 && (Tarif::fuerPerson($anna)['kurz'] ?? '') !== 'EG', 'Tabelle je Person');
+
+// Heiligabend und Silvester je Vertragsstand (2036: beide an einem Mittwoch; die Ärztin arbeitet Mo–Mi)
+$fa = Personal::mitarbeiter($arzt);
+Urlaub::vergessen();
+check(Urlaub::halbtag($va, 'h2412') === 'frei' && Urlaub::halbtagVorgabe($va, 'h3112') === 'frei' && Urlaub::halbtag(Personal::vertrag($anna, $heute), 'h2412') === 'halb' && Urlaub::halbtag(null, 'h3112') === 'halb',
+    'Vorgabe: TV-Ärzte/VKA ganzer Tag frei, sonst Einstellung der Praxis (halb)');
+check(Urlaub::soll($fa, '2036-12-17') > 0 && Urlaub::soll($fa, '2036-12-24') === 0 && Urlaub::tage($fa, '2036-12-22', '2036-12-31') === 4.0, 'TV-Ärzte: 24.12. und 31.12. kosten keinen Urlaub und haben kein Soll: ' . Urlaub::tage($fa, '2036-12-22', '2036-12-31'));
+$wie = ['ab' => '2023-01-01', 'stunden' => '20', 'tage' => '3', 'urlaub' => '18', 'modus' => 'tarif', 'tg' => 'aerzte:2', 'sonder' => 'tarif'];
+check(fehler(fn() => Personal::vertragSpeichern($arzt, (int)$va['id'], $wie + ['h2412' => 'viertel'], $erika), 'Heiligabend'), 'unbekannte Wahl im Vertrag abgelehnt');
+Personal::vertragSpeichern($arzt, (int)$va['id'], $wie + ['h2412' => 'halb', 'h3112' => 'ganz'], $erika);
+Urlaub::vergessen();
+check(Urlaub::tage($fa, '2036-12-24', '2036-12-24') === 0.5 && Urlaub::soll($fa, '2036-12-24') === (int)round(Urlaub::soll($fa, '2036-12-17') / 2) && Urlaub::tage($fa, '2036-12-31', '2036-12-31') === 1.0, 'eigene Wahl im Vertragsstand geht vor');
+Personal::vertragSpeichern($arzt, (int)$va['id'], $wie, $erika);
+Urlaub::vergessen();
+check(Urlaub::tage($fa, '2036-12-24', '2036-12-24') === 0.0, 'leer = wieder die Vorgabe');
+
+// Ohne Gehalt (Gesellschafterin/Gesellschafter): Stunden und Arbeitstage bleiben, keine Beträge
+$ges = Personal::speichern(0, ['vorname' => 'Erika', 'nachname' => 'Muster', 'art' => 'arzt', 'eintritt' => '2020-01-01'], $logins, $erika);
+Personal::vertragSpeichern($ges, 0, ['ab' => '2020-01-01', 'stunden' => '40', 'tage' => '5', 'urlaub' => '30', 'modus' => 'ohne', 'zulage' => '500', 'sonder' => 'betrag', 'sonder_betrag' => '1000', 'minijob' => '1'], $erika);
+$vg = Personal::vertrag($ges, $heute);
+$mg = Personal::mitarbeiter($ges);
+$rg = Tarif::rechner($mg, $vg, $heute);
+Urlaub::vergessen();
+check($vg['modus'] === 'ohne' && (int)$vg['zulage_cent'] === 0 && $vg['sonder'] === 'keine' && (int)$vg['minijob'] === 0 && (int)$vg['gehalt_cent'] === 0, 'ohne Gehalt: keine Beträge gespeichert');
+check($rg['gehalt']['monat_cent'] === 0 && $rg['kosten_jahr_cent'] === 0 && $rg['sonder']['cent'] === 0 && Tarif::naechsteStufe($mg, $vg, $heute) === null && Tarif::sonderzahlung($mg, 2026)['cent'] === 0, 'ohne Gehalt: Rechner ergibt nichts, keine Stufe');
+check((float)$vg['stunden'] === 40.0 && Urlaub::soll($mg, '2036-12-17') === 480 && Urlaub::tage($mg, '2036-12-15', '2036-12-19') === 5.0 && Urlaub::jahresurlaub($mg, $vg, 2026)['tage'] == 30, 'ohne Gehalt: Stunden, Soll und Urlaub bleiben');
+check(!array_filter(Fristen::alle(['akte' => true, 'gehalt' => true, 'fortbildungen' => false, 'gespraeche' => false], $heute, null, $ges), fn($f) => ($f['art'] ?? '') === 'stufe'), 'ohne Gehalt: keine Erinnerung an eine Stufe');
 check(fehler(fn() => Tarif::loeschen((int)Tarif::fassungen('aerzte')[0]['id']), ''), 'Tabelle mit laufenden Verträgen nicht löschbar');
 
 // Fortbildungen und Nachweise

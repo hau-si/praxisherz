@@ -276,14 +276,33 @@ final class Urlaub {
     /** Soll-Minuten eines Tages aus dem Vertrag (0 = kein Arbeitstag, außerhalb der Beschäftigung oder Feiertag). */
     public static function soll(array $m, string $tag): int {
         if (($m['eintritt'] !== '' && $tag < $m['eintritt']) || ($m['austritt'] !== '' && $tag > $m['austritt'])) return 0;
-        return self::feiertag($tag) ? 0 : (int)round(self::tagSoll($m, $tag) * self::anteil($tag));
+        return self::feiertag($tag) ? 0 : (int)round(self::tagSoll($m, $tag) * self::anteil($tag, $m));
     }
 
-    /** Anteil eines Tages als Arbeits- und Urlaubstag: 1, am 24.12. und 31.12. nach Einstellung 1, 0,5 oder 0. */
-    public static function anteil(string $tag): float {
-        $n = ['12-24' => 'urlaub_2412', '12-31' => 'urlaub_3112'][substr($tag, 5)] ?? null;
+    /**
+     * Anteil eines Tages als Arbeits- und Urlaubstag: 1, am 24.12. und 31.12. je nach Vertragsstand 1, 0,5 oder 0.
+     * Ohne Person oder ohne Vertragsstand gilt die Einstellung der Praxis.
+     */
+    public static function anteil(string $tag, ?array $m = null): float {
+        $n = ['12-24' => 'h2412', '12-31' => 'h3112'][substr($tag, 5)] ?? null;
         if ($n === null) return 1.0;
-        return ['ganz' => 1.0, 'halb' => 0.5, 'frei' => 0.0][self::einstellung($n)] ?? 1.0;
+        return ['ganz' => 1.0, 'halb' => 0.5, 'frei' => 0.0][self::halbtag($m && isset($m['id']) ? self::stand((int)$m['id'], $tag) : null, $n)] ?? 1.0;
+    }
+
+    /** Wie Heiligabend ($n = h2412) bzw. Silvester (h3112) für einen Vertragsstand zählt: ganz | halb | frei – eigene Wahl des Stands, sonst die Vorgabe. */
+    public static function halbtag(?array $v, string $n): string {
+        $w = (string)($v[$n] ?? '');
+        return isset(self::HALBTAGE[$w]) ? $w : self::halbtagVorgabe($v, $n);
+    }
+
+    /**
+     * Vorgabe ohne eigene Wahl im Vertragsstand: nach TV-Ärzte/VKA (§ 7 Abs. 3: am 24. und 31. Dezember unter Fortzahlung des Entgelts freigestellt,
+     * soweit der Betrieb es zulässt) der ganze Tag frei, sonst die Einstellung der Praxis (Vorgabe halb, nach dem Manteltarifvertrag MFA ab 12 Uhr frei).
+     */
+    public static function halbtagVorgabe(?array $v, string $n): string {
+        if ($v && (string)($v['modus'] ?? '') === 'tarif' && (string)($v['tarif'] ?? '') === 'aerzte') return 'frei';
+        $w = self::einstellung(['h2412' => 'urlaub_2412', 'h3112' => 'urlaub_3112'][$n] ?? 'urlaub_2412');
+        return isset(self::HALBTAGE[$w]) ? $w : 'ganz';
     }
 
     /** Soll-Minuten, die der Wochentag laut Vertrag hat – auch wenn er auf einen Feiertag fällt (feste Stunden je Tag, sonst Wochenstunden geteilt durch die Arbeitstage). */
@@ -318,7 +337,7 @@ final class Urlaub {
         $n = 0.0;
         $von = $ab !== null ? max($von, $ab) : $von;
         $bis = $ende !== null ? min($bis, $ende) : $bis;
-        for ($d = $von, $i = 0; $d <= $bis && $i < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $i++) if (self::arbeitstag($m, $d)) $n += min($halb !== '' ? 0.5 : 1.0, self::anteil($d));
+        for ($d = $von, $i = 0; $d <= $bis && $i < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $i++) if (self::arbeitstag($m, $d)) $n += min($halb !== '' ? 0.5 : 1.0, self::anteil($d, $m));
         return $n;
     }
 
