@@ -59,8 +59,8 @@ class Schriftstufen(unittest.TestCase):
         ohne_palette = re.sub(r'--(?:weiss|grau|gruen|rot|gelb|blau)(?:-\d+)?: #[0-9a-f]{6};', '', css)
         # Daneben genau zehn Farben der Personen (Avatar, Kopf der Seitenleiste); nur core.css nennt sie, alles andere nutzt die Klassen pf-1 … pf-10.
         personen = re.findall(r'--person-(\d+): (#[0-9a-f]{6});', ohne_palette)
-        self.assertEqual([int(n) for n, _ in personen], list(range(1, 11)))
-        self.assertEqual(len({w for _, w in personen}), 10, 'Zwei Personenfarben mit gleichem Wert')
+        self.assertEqual([int(n) for n, _ in personen], list(range(1, 21)))
+        self.assertEqual(len({w for _, w in personen}), 20, 'Zwei Personenfarben mit gleichem Wert')
         ohne_palette = re.sub(r'--person-\d+: #[0-9a-f]{6};', '', ohne_palette)
         self.assertEqual(sorted(set(farbe.findall(ohne_palette))), [], 'core.css: Farbe als Einzelwert statt var(--stufe)')
         for name in set(re.findall(r'var\(--((?:weiss|grau|gruen|rot|gelb|blau)(?:-\d+)?)\)', css)):

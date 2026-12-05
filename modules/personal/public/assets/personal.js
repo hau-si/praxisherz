@@ -179,6 +179,22 @@
     }
   }
 
+  // Dienstplan: Eine gewählte Schicht trägt ihre Uhrzeit, Pausen und Arbeitsplätze in die Felder ein (sichtbar und beim Speichern sicher übernommen)
+  document.addEventListener('change', (e) => {
+    const wahl = e.target.closest && e.target.closest('select[data-pe-schicht]');
+    if (!wahl || !wahl.form) return;
+    const o = wahl.options[wahl.selectedIndex];
+    let w = null;
+    try { w = o && o.dataset.schicht ? JSON.parse(o.dataset.schicht) : null; } catch (x) { w = null; }
+    if (!w || typeof w !== 'object') return;
+    ['von', 'bis', 'p1von', 'p1bis', 'p2von', 'p2bis', 'pause', 'platz', 'platz2', 'platz3'].forEach((n) => {
+      const f = wahl.form.elements[n];
+      if (f && typeof w[n] === 'string') f.value = w[n];
+    });
+    const mehr = wahl.form.querySelector('details.pe-dp-mehr');
+    if (mehr && (w.p2von || w.pause)) mehr.open = true;
+  });
+
   // Zeiterfassung: Uhr der Stempelkarte läuft im Browser weiter
   const uhren = document.querySelectorAll('[data-pe-uhr]');
   if (uhren.length) {

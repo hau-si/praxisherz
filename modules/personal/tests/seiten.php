@@ -519,8 +519,10 @@ check(str_contains($o, 'name="mitarbeiter"') && str_contains($o, 'Gilt für') &&
 check(!str_contains(aufruf($dir, $dp . '&ma=1&tag=2026-12-07', 'erika', '', 'admin'), '<optgroup'), 'ohne eigene Schichten keine Zwischenüberschriften in der Auswahl');
 check(ort(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'schicht-speichern', 'id' => '0', 'name' => 'Annas <b> Zeit', 'von' => '8', 'bis' => '12', 'mitarbeiter' => '1']))) === '/personal/einstellungen?ok=schicht#dienstplan', 'Schicht für eine Person angelegt');
 $o = aufruf($dir, $dp . '&ma=1&tag=2026-12-07', 'erika', '', 'admin');
-$p1 = strpos($o, '<optgroup label="Schichten von Anna Muster &lt;b&gt;"><option value="2">Annas &lt;b&gt; Zeit (8:00–12:00)</option></optgroup>');
-$p2 = strpos($o, '<optgroup label="Für alle"><option value="1">Früh');
+$p1 = strpos($o, '<optgroup label="Schichten von Anna Muster &lt;b&gt;"><option value="2" data-schicht="{&quot;von&quot;:&quot;8:00&quot;,&quot;bis&quot;:&quot;12:00&quot;,&quot;p1von&quot;:&quot;&quot;,&quot;p1bis&quot;:&quot;&quot;,&quot;p2von&quot;:&quot;&quot;,&quot;p2bis&quot;:&quot;&quot;,&quot;pause&quot;:&quot;&quot;,&quot;platz&quot;:&quot;&quot;,&quot;platz2&quot;:&quot;&quot;,&quot;platz3&quot;:&quot;&quot;}">Annas &lt;b&gt; Zeit (8:00–12:00)</option></optgroup>');
+$p2 = strpos($o, '<optgroup label="Für alle"><option value="1" data-schicht="{&quot;von&quot;:&quot;7:30&quot;');
+// Die Auswahl trägt die Werte der Schicht mit (personal.js füllt damit Uhrzeit, Pausen und Arbeitsplätze in die Felder)
+check(str_contains($o, 'data-pe-schicht') && str_contains((string)file_get_contents(__DIR__ . '/../public/assets/personal.js'), "select[data-pe-schicht]") && str_contains((string)file_get_contents(__DIR__ . '/../public/assets/personal.js'), "'p1von', 'p1bis'"), 'Schichtwahl füllt die Felder (Pausen eingeschlossen)');
 check($p1 !== false && $p2 !== false && $p1 < $p2, 'Auswahl: zuerst die Schichten der Person, darunter die für alle');
 $x = aufruf($dir, $dp . '&ma=2&tag=2026-12-07', 'erika', '', 'admin');
 check(!str_contains($x, 'Annas') && !str_contains($x, '<optgroup') && str_contains($x, 'Früh (7:30–13:00'), 'andere Person sieht nur die Schichten für alle');

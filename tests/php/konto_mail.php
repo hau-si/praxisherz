@@ -54,12 +54,12 @@ function test_konto_profilkopf_und_email_bestaetigen(): void {
     // Meine Farbe: Avatar und Kopf der Seitenleiste
     $f = $env->users->farbe($id);
     $seite = $b->get('/konto')->body;
-    check($f >= 1 && $f <= 10 && str_contains($seite, '<div class="side-kopf pf-' . $f . '">') && str_contains($seite, 'class="side-person" href="/konto"') && str_contains($seite, 'id="k-farbe"') && substr_count($seite, 'class="farbwahl pf-') === 10
-        && str_contains($seite, 'class="farbwahl pf-' . $f . ' gew"'), 'Kopf der Seitenleiste in der Farbe der Person, Farbwahl');
-    $neu = $f % 10 + 1;
+    check($f >= 1 && $f <= 20 && str_contains($seite, '<div class="side-kopf pf-' . $f . '">') && str_contains($seite, 'class="side-person" href="/konto"') && str_contains($seite, '<details class="avatar-farbe" id="k-farbe"><summary title="Meine Farbe ändern"') && !str_contains($seite, '<h2>Meine Farbe</h2>') && substr_count($seite, 'class="farbwahl pf-') === 20
+        && str_contains($seite, 'class="farbwahl pf-' . $f . ' gew"'), 'Kopf der Seitenleiste in der Farbe der Person, Farbwahl mit 20 Farben am Avatar');
+    $neu = $f % 20 + 1;
     $r = $b->post('/konto/farbe', ['farbe' => (string)$neu]);
     check(str_contains($r->body, 'Farbe gespeichert') && $env->users->farbe($id) === $neu && str_contains($r->body, '<div class="side-kopf pf-' . $neu . '">') && str_contains($r->body, 'class="avatar pf-' . $neu . '"'), 'Farbe nicht gespeichert');
-    check(str_contains($b->post('/konto/farbe', ['farbe' => '11'])->body, 'gibt es nicht') && $env->users->farbe($id) === $neu, 'unbekannte Farbe angenommen');
+    check(str_contains($b->post('/konto/farbe', ['farbe' => '21'])->body, 'gibt es nicht') && $env->users->farbe($id) === $neu, 'unbekannte Farbe angenommen');
     $b->post('/konto/handy', ['handy' => '0151 23456789']);
     // Fünf falsche Eingaben verbrauchen den Code, auch der richtige gilt danach nicht mehr.
     $b->post('/konto/email', ['email' => 'anna2@example.org']);
