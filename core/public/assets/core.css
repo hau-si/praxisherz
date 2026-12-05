@@ -8,6 +8,7 @@
   --gelb-1: #fff8e6; --gelb-2: #fff0ca; --gelb-3: #ecd28a; --gelb-4: #d99a00; --gelb-5: #886100; --gelb-6: #6b4d00;
   /* Farben der Personen (Avatar, Kopf der Seitenleiste; Users::FARBEN): weiße Schrift darauf bleibt lesbar (mindestens 4,5:1). */
   --person-1: #1f7a62; --person-2: #2f6fb5; --person-3: #7b4bb7; --person-4: #b0407a; --person-5: #b83227; --person-6: #a85d0f; --person-7: #7a6c10; --person-8: #4d6b2f; --person-9: #1b7f8c; --person-10: #56616b;
+  --person-11: #2b4a8b; --person-12: #5a55c8; --person-13: #9a3fa8; --person-14: #8c2f4f; --person-15: #7d5236; --person-16: #2e5d3a; --person-17: #0f6674; --person-18: #1d78a8; --person-19: #2f3a40; --person-20: #c2338f;
   --blau-1: #e6eefb; --blau-2: #b7d3ef; --blau-3: #3b82f6; --blau-4: #2d6aa8; --blau-5: #1f4f82; --blau-6: #1e40af;
   --teal: var(--gruen-8); --line: var(--grau-5); --soft: var(--grau-3); --muted: var(--grau-9); --error: var(--rot-10); --ok: var(--gruen-10); }
 * { box-sizing: border-box; }
@@ -901,6 +902,7 @@ p.leerstand svg.ico { width: 22px; height: 22px; color: var(--grau-8); }
 /* Farbe der Person (Entwurf B, 05.12.2026): Kopf der Seitenleiste und Avatar in der selbst gewählten Farbe – man sieht sofort, wer angemeldet ist. */
 .pf-1 { --pf: var(--person-1); } .pf-2 { --pf: var(--person-2); } .pf-3 { --pf: var(--person-3); } .pf-4 { --pf: var(--person-4); } .pf-5 { --pf: var(--person-5); }
 .pf-6 { --pf: var(--person-6); } .pf-7 { --pf: var(--person-7); } .pf-8 { --pf: var(--person-8); } .pf-9 { --pf: var(--person-9); } .pf-10 { --pf: var(--person-10); }
+.pf-11 { --pf: var(--person-11); } .pf-12 { --pf: var(--person-12); } .pf-13 { --pf: var(--person-13); } .pf-14 { --pf: var(--person-14); } .pf-15 { --pf: var(--person-15); } .pf-16 { --pf: var(--person-16); } .pf-17 { --pf: var(--person-17); } .pf-18 { --pf: var(--person-18); } .pf-19 { --pf: var(--person-19); } .pf-20 { --pf: var(--person-20); }
 .avatar[class*="pf-"] { background: var(--pf); color: var(--weiss); }
 .side-kopf { margin: -24px -16px 0; padding: 20px 16px 16px; background: var(--pf, var(--teal)); color: var(--weiss); display: flex; flex-direction: column; gap: 16px; }
 .side-kopf .brand, .side-kopf .brand:hover strong { color: var(--weiss); }
@@ -914,5 +916,12 @@ p.leerstand svg.ico { width: 22px; height: 22px; color: var(--grau-8); }
 .farbwahl-reihe { display: flex; flex-wrap: wrap; gap: 12px; }
 button.farbwahl { width: 40px; height: 40px; min-width: 0; padding: 0; border-radius: 999px; border: 2px solid var(--weiss); background: var(--pf); cursor: pointer; }
 button.farbwahl:hover { background: var(--pf); outline: 2px solid var(--grau-8); outline-offset: 2px; }
+.avatar-farbe { position: relative; flex: none; }
+.card.konto:has(.avatar-farbe[open]) { overflow: visible; position: relative; z-index: 5; }
+.avatar-farbe > summary { list-style: none; cursor: pointer; border-radius: 999px; display: block; }
+.avatar-farbe > summary::-webkit-details-marker { display: none; }
+.avatar-farbe > summary:hover, .avatar-farbe > summary:focus-visible, .avatar-farbe[open] > summary { outline: 3px solid var(--grau-8); outline-offset: 3px; }
+.avatar-farbe-wahl { position: absolute; z-index: 20; top: calc(100% + 12px); left: 0; width: 300px; max-width: calc(100vw - 48px); padding: 14px 16px; background: var(--weiss); border: 1px solid var(--grau-4); border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .14); }
+.avatar-farbe-wahl p { margin: 4px 0 12px; }
 button.farbwahl.gew { outline: 3px solid var(--grau-12); outline-offset: 2px; }
 @media (max-width: 760px) { body.menu-auf aside.side .side-kopf { margin: 0; border-radius: 12px; padding: 14px; } }

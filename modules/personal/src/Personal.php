@@ -25,7 +25,7 @@ final class Personal {
     public static function kontakte(array $personen): int {
         self::$konten = [];
         self::$farben = [];
-        foreach ($personen as $x) if (is_array($x) && is_string($x['login'] ?? null) && is_int($x['farbe'] ?? null) && $x['farbe'] >= 1 && $x['farbe'] <= 10) self::$farben[$x['login']] = $x['farbe'];
+        foreach ($personen as $x) if (is_array($x) && is_string($x['login'] ?? null) && is_int($x['farbe'] ?? null) && $x['farbe'] >= 1 && $x['farbe'] <= 20) self::$farben[$x['login']] = $x['farbe'];
         foreach ($personen as $x) if (is_array($x) && is_string($x['login'] ?? null) && isset($x['email'], $x['handy'])) self::$konten[$x['login']] = ['email' => (string)$x['email'], 'handy' => (string)$x['handy']];
         if (!self::$konten) return 0;
         $n = 0;

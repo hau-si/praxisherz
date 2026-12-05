@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.163
+
+- **Meine Farbe: 20 Farben, Wahl am Avatar (Wunsch des Nutzers):** Unter „Mein Konto“ klappt ein Klick auf den runden Avatar mit den Initialen die
+  Farbwahl auf; den eigenen Bereich „Meine Farbe“ gibt es nicht mehr. Zur Wahl stehen jetzt 20 statt 10 Farben (neu: Dunkelblau, Indigo, Lila, Weinrot,
+  Braun, Dunkelgrün, Petrol, Himmelblau, Anthrazit, Magenta; weiße Schrift bleibt darauf lesbar). Module erhalten Farben bis 20
+  (`KienzleModul::menue|personen`). Ohne eigene Wahl kann sich die bisher zugeteilte Farbe einzelner Konten ändern.
+  Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht auf der VM.
+
 ## 0.22.0-beta.162
 
 - **„Mein Konto“ nur noch einmal in der Seitenleiste (Wunsch des Nutzers):** Der Eintrag unter dem Suchfeld entfällt; zu „Mein Konto“ führt der

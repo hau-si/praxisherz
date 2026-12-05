@@ -1799,14 +1799,21 @@ final class Web {
         $name = (string)($user['display'] ?: $user['login']);
         $needsOtp = $this->users->needsOtp($user);
         $phone = $this->phoneOf($uid);
+        $meine = $this->users->farbe($uid);
+        $wahl = '';
+        foreach (Users::FARBEN as $nr => $fname) $wahl .= '<button class="farbwahl pf-' . $nr . ($nr === $meine ? ' gew' : '') . '" name="farbe" value="' . $nr . '" title="' . V::h($fname) . '" aria-label="' . V::h($fname . ($nr === $meine ? ' (gewählt)' : '')) . '"' . ($nr === $meine ? ' aria-pressed="true"' : '') . '></button>';
+        // Klick auf den Avatar klappt die Farbwahl auf (kein eigener Bereich mehr; Wunsch des Nutzers)
+        $avatarWahl = '<details class="avatar-farbe" id="k-farbe"><summary title="Meine Farbe ändern" aria-label="Meine Farbe ändern (jetzt ' . V::h(Users::FARBEN[$meine]) . ')">' . V::avatar($name, $roles, (int)$user['admin'] === 1, false, $meine) . '</summary>'
+            . '<div class="avatar-farbe-wahl"><strong>Meine Farbe</strong><p class="muted small">In dieser Farbe erscheinen Ihr Avatar und der Kopf der Seitenleiste – so sieht man sofort, wer angemeldet ist.</p>'
+            . '<form method="post" action="/konto/farbe" class="farbwahl-reihe">' . $csrf . $wahl . '</form></div></details>';
         // Profil mit änderbarem Anzeigenamen (der Benutzername zum Anmelden bleibt)
-        $profil = '<section class="card konto"><div class="profil">' . V::avatar($name, $roles, (int)$user['admin'] === 1, false, $this->users->farbe($uid)) . '<div class="profil-text">'
+        $profil = '<section class="card konto"><div class="profil">' . $avatarWahl . '<div class="profil-text">'
             . '<details class="name-edit"><summary><strong class="name-anzeige">' . V::h($name) . '</strong><span class="stift" title="Namen ändern" role="img" aria-label="Namen ändern"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4"/><path d="M13.5 6.5l4 4"/></svg></span></summary>'
             . '<form method="post" action="/konto/name" class="name-form">' . $csrf . '<label class="sr-only" for="k-name">Anzeigename</label>'
             . '<input id="k-name" name="display" value="' . V::h((string)$user['display']) . '" maxlength="80" placeholder="' . V::h((string)$user['login']) . '" autocomplete="name"><button class="secondary">Speichern</button></form></details>'
             . '<div class="muted small">Benutzername ' . V::h($user['login']) . ($mail !== '' ? ' · ' . V::h($mail) : '') . '</div>'
             . ($chips !== '' ? '<div class="rollen-zeile">' . $chips . '</div>' : '<div class="muted small">Keine Gruppe zugewiesen</div>') . '</div></div></section>';
-        $anker = ['Meine Farbe' => 'k-farbe', 'E-Mail-Adresse' => 'k-email', 'Handynummer' => 'k-handy', 'Passwort ändern' => 'k-passwort', 'Authenticator-App' => 'k-otp', 'Passkeys' => 'k-passkeys', 'Gemerkte Geräte' => 'k-geraete'];
+        $anker = ['E-Mail-Adresse' => 'k-email', 'Handynummer' => 'k-handy', 'Passwort ändern' => 'k-passwort', 'Authenticator-App' => 'k-otp', 'Passkeys' => 'k-passkeys', 'Gemerkte Geräte' => 'k-geraete'];
         $fold = static fn(string $title, string $tag, string $inner, bool $open = false): string => '<details class="fold"' . (isset($anker[$title]) ? ' id="' . $anker[$title] . '"' : '') . ($open ? ' open' : '') . '><summary><h2>' . $title . '</h2>' . $tag . '</summary><div class="fold-body">' . $inner . '</div></details>';
         $ok = static fn(bool $good, string $yes, string $no): string => '<span class="tag ' . ($good ? 'ok' : 'warn') . ' fold-status">' . V::h($good ? $yes : $no) . '</span>';
         $folds = $fold('E-Mail-Adresse', $ok($mail !== '', 'bestätigt', $pending !== '' ? 'wartet auf Bestätigung' : 'nicht hinterlegt'),
@@ -1817,12 +1824,6 @@ final class Web {
                 . V::input('code', 'Bestätigungscode (z. B. 1234-5678-9012-3456)', 'text', '', 'inputmode="numeric" autocomplete="one-time-code" maxlength="24" required placeholder="0000-0000-0000-0000"') . '<button>Code bestätigen</button></form>' : '')
             . '<form method="post" action="/konto/email" class="box">' . $csrf . V::input('email', 'E-Mail-Adresse (leer lassen zum Entfernen)', 'email', $mail !== '' ? $mail : $pending, 'maxlength="254" autocomplete="email" placeholder="name@praxis.de"')
             . '<button>Bestätigungscode schicken</button></form>', $pending !== '');
-        $meine = $this->users->farbe($uid);
-        $wahl = '';
-        foreach (Users::FARBEN as $nr => $fname) $wahl .= '<button class="farbwahl pf-' . $nr . ($nr === $meine ? ' gew' : '') . '" name="farbe" value="' . $nr . '" title="' . V::h($fname) . '" aria-label="' . V::h($fname . ($nr === $meine ? ' (gewählt)' : '')) . '"' . ($nr === $meine ? ' aria-pressed="true"' : '') . '></button>';
-        $folds .= $fold('Meine Farbe', '<span class="tag">' . V::h(Users::FARBEN[$meine]) . '</span>',
-            '<p class="muted">In dieser Farbe erscheinen Ihr Avatar und der Kopf der Seitenleiste. So sehen Sie und Ihre Kolleginnen und Kollegen auf einen Blick, wer an diesem PC angemeldet ist.</p>'
-            . '<form method="post" action="/konto/farbe" class="farbwahl-reihe">' . $csrf . $wahl . '</form>');
         $handy = $this->users->handy($uid);
         $folds .= $fold('Handynummer', $ok($handy !== '', 'hinterlegt', 'nicht hinterlegt'),
             '<p class="muted">Unter dieser Nummer erreicht Sie die Praxis. E-Mail-Adresse und Handynummer pflegen Sie nur hier; Ihre Personalakte (Modul Personal) übernimmt beide von selbst.</p>'

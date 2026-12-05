@@ -397,6 +397,26 @@ final class DienstAnsicht {
             . '</div><p class="muted">Eine Pause mit Uhrzeit erscheint im Balken in eigener Farbe. Ohne Uhrzeit wird nur die Dauer abgezogen.</p></details>';
     }
 
+    /**
+     * Werte einer Schicht als data-Angaben an ihrer Auswahlzeile: personal.js trägt sie beim Wählen in die Felder ein
+     * (Uhrzeit, Pausen, Arbeitsplätze), damit man sie sofort sieht und sie beim Speichern sicher gelten.
+     */
+    private static function schichtDaten(array $s): string {
+        $plaetze = Dienst::plaetze();
+        $p = Dienst::pausen($s);
+        $bl = Dienst::bloecke($s);
+        $nach = static function (int $i) use ($bl, $plaetze): string {
+            if (!isset($bl[$i]) || $bl[$i]['platz'] === $bl[$i - 1]['platz']) return '';
+            return isset($plaetze[$bl[$i]['platz']]) ? (string)$bl[$i]['platz'] : '0';
+        };
+        $werte = ['von' => Dienst::uhrText((int)$s['von']), 'bis' => Dienst::uhrText((int)$s['bis']),
+            'p1von' => isset($p[0]) ? Dienst::uhrText($p[0][0]) : '', 'p1bis' => isset($p[0]) ? Dienst::uhrText($p[0][1]) : '',
+            'p2von' => isset($p[1]) ? Dienst::uhrText($p[1][0]) : '', 'p2bis' => isset($p[1]) ? Dienst::uhrText($p[1][1]) : '',
+            'pause' => !$p && (int)$s['pause'] > 0 ? (string)(int)$s['pause'] : '',
+            'platz' => isset($plaetze[(int)($s['platz'] ?? 0)]) ? (string)(int)$s['platz'] : '', 'platz2' => $nach(1), 'platz3' => $nach(2)];
+        return ' data-schicht="' . self::h((string)json_encode($werte, JSON_UNESCAPED_UNICODE)) . '"';
+    }
+
     /** Karte zum Eintragen: Dienste einer Person an einem Tag. */
     private static function bearbeiten(array $m, string $tag, string $hier, array $liste, ?array $abw, array $warn = []): string {
         $schichten = Dienst::schichten((int)$m['id']);
@@ -405,7 +425,7 @@ final class DienstAnsicht {
         $auswahl = static function (?array $d) use ($schichten, $m): string {
             $eigene = $alle = '';
             foreach ($schichten as $s) {
-                $z = '<option value="' . (int)$s['id'] . '">' . self::h($s['name'] . ' (' . Dienst::spanne($s) . (Dienst::pausenText($s) !== '' ? ', Pause ' . Dienst::pausenText($s) : '') . ')') . '</option>';
+                $z = '<option value="' . (int)$s['id'] . '"' . self::schichtDaten($s) . '>' . self::h($s['name'] . ' (' . Dienst::spanne($s) . (Dienst::pausenText($s) !== '' ? ', Pause ' . Dienst::pausenText($s) : '') . ')') . '</option>';
                 if ((int)$s['mitarbeiter'] > 0) $eigene .= $z; else $alle .= $z;
             }
             return '<label>Schicht<select name="schicht" data-pe-schicht><option value="" selected>' . ($d ? 'eigene Uhrzeit' : 'Schicht wählen …') . '</option>'
@@ -428,7 +448,7 @@ final class DienstAnsicht {
             $o .= Ansicht::form('dienst-speichern', ['ma' => $m['id'], 'id' => 0, 'datum' => $tag], 'pe-form pe-dp-form', $hier) . ($liste ? '<p class="muted">Weiterer Dienst an diesem Tag (z. B. nachmittags):</p>' : '') . $felder(null)
                 . '<div class="pe-zeile"><button class="button primary mit-icon" type="submit">' . Ansicht::ico('plus') . 'Eintragen</button><a class="button secondary" href="' . self::h($hier) . '">Schließen</a></div></form>';
         }
-        $o .= $schichten ? '<p class="muted">Mit einer Schicht gelten deren Uhrzeit, Pausen und Arbeitsplätze; was Sie hier zusätzlich eintragen, geht vor.</p>'
+        $o .= $schichten ? '<p class="muted">Wählen Sie eine Schicht, trägt Praxisherz deren Uhrzeit, Pausen und Arbeitsplätze in die Felder ein; Sie können sie danach für diesen Tag ändern.</p>'
             : '<p class="muted">Tipp: Unter Einstellungen → Dienstplan legen Sie Schichten an (z. B. „Früh 7:30–13:00“); dann genügt hier eine Auswahl.</p>';
         return $o . '</div>';
     }
