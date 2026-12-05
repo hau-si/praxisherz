@@ -235,4 +235,20 @@ check(Werdegang::loeschen($w3, $erika) === $dora && Werdegang::loeschen($w3, $er
 check(!array_filter(Personal::verlauf($dora), fn($z) => str_contains($z['text'], 'Kind') || str_contains($z['text'], 'Elternzeit')), 'Verlauf ohne Inhalte der Abschnitte');
 Personal::loeschen($dora);
 check((int)Speicher::pdo()->query('SELECT COUNT(*) FROM werdegang')->fetchColumn() === 0, 'mit der Akte gehen die Abschnitte');
+// Kontaktdaten aus dem Benutzerkonto: E-Mail-Adresse und Handynummer pflegt die Person unter „Mein Konto“, die Akte zieht nach
+$st = Speicher::pdo()->prepare('UPDATE mitarbeiter SET email = ?, telefon = ? WHERE id = ?');
+$st->execute(['alt@example.org', '01234 5678', $anna]);
+$liste = [['login' => 'anna', 'name' => 'Anna Muster', 'email' => 'anna@example.org', 'handy' => ''], ['login' => 'fremd', 'name' => 'Ohne Akte', 'email' => 'x@example.org', 'handy' => '0151 1']];
+check(Personal::kontakte([['login' => 'anna', 'name' => 'Anna Muster']]) === 0 && Personal::mitarbeiter($anna)['email'] === 'alt@example.org' && Personal::ausKonto('anna') === ['email' => false, 'telefon' => false], 'ältere Basis ohne Kontaktdaten: nichts ändert sich');
+check(Personal::kontakte($liste) === 1 && Personal::mitarbeiter($anna)['email'] === 'anna@example.org' && Personal::mitarbeiter($anna)['telefon'] === '01234 5678', 'E-Mail aus dem Konto übernommen, leere Handynummer lässt das Telefon der Akte stehen');
+check(Personal::kontakte($liste) === 0 && Personal::ausKonto('anna') === ['email' => true, 'telefon' => false] && Personal::ausKonto('') === ['email' => false, 'telefon' => false], 'gleicher Stand: keine Änderung');
+$liste[0]['handy'] = '0151 23456789';
+check(Personal::kontakte($liste) === 1 && Personal::mitarbeiter($anna)['telefon'] === '0151 23456789', 'Handynummer aus dem Konto übernommen');
+$akte = Personal::mitarbeiter($anna);
+Personal::speichern($anna, ['email' => 'leitung@example.org', 'telefon' => '0000 000000', 'strasse' => 'Musterweg 1', 'ort' => '12345 Musterstadt'] + $akte, $logins, $erika);
+$akte = Personal::mitarbeiter($anna);
+check($akte['email'] === 'anna@example.org' && $akte['telefon'] === '0151 23456789' && $akte['strasse'] === 'Musterweg 1', 'die Akte kann E-Mail und Handynummer des Kontos nicht überschreiben, die Anschrift bleibt in der Akte');
+Personal::speichern($ben, ['email' => 'ben@example.org', 'telefon' => '01234 999'] + Personal::mitarbeiter($ben), $logins, $erika);
+check(Personal::mitarbeiter($ben)['email'] === 'ben@example.org' && Personal::mitarbeiter($ben)['telefon'] === '01234 999', 'Akte ohne Konto: Kontaktdaten weiter von Hand');
+Personal::$konten = [];
 echo "personal: Fachlogik in Ordnung\n";

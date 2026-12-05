@@ -1,6 +1,6 @@
 # Release-Notizen Personal (Modul `personal`)
 
-## 0.1.0-beta.15
+## 0.1.0-beta.17
 
 - **Dienstplan mit Balken (Wahl des Nutzers 05.12.2026: Entwurf B mit der Tagesansicht aus C):** In der Wochenübersicht steht jeder Dienst als Balken von
   links nach rechts auf einer Zeitleiste (7 bis 19 Uhr, bei früheren oder späteren Diensten weiter); die Länge zeigt die Dauer, die Farbe den Arbeitsplatz,
@@ -12,8 +12,34 @@
   „Nach Arbeitsplätzen“ und „im Dienst … ohne“ rechnen je Block; das Modul Aufgaben bekommt je Block den richtigen Arbeitsplatz.
 - **Tagesansicht:** Ein Klick auf den Wochentag zeigt alle Personen untereinander auf einer langen, stundengenauen Zeitleiste. Darunter steht, wie viele
   gleichzeitig anwesend sind (Pausen zählen nicht); nur eine Person oder niemand ist rot.
-- Musterwochen und „Vorwoche kopieren“ übernehmen Pausen und Arbeitsplätze. Datenbank-Fassung 8 (Spalten `pausen`, `plaetze`; Schichten zusätzlich `platz`).
+- Musterwochen und „Vorwoche kopieren“ übernehmen Pausen und Arbeitsplätze. Datenbank-Fassung 9 (Spalten `pausen`, `plaetze`; Schichten zusätzlich `platz`).
 - **Nicht geprüft:** auf der VM; nur Tests und lokale Vorschau (Chromium, auch 390 px). Die Prüfung von Ruhezeit und Höchstarbeitszeit rechnet wie bisher mit der Summe der Pausen.
+## 0.1.0-beta.16
+
+- **Schichten für alle oder nur für eine Person:** Unter Einstellungen → Dienstplan hat jede Schicht das Feld „Gilt für“ (alle oder eine Person), zum
+  Beispiel für eigene Arbeitszeiten in Teilzeit. Beim Eintragen im Dienstplan stehen in der Auswahl zuerst die Schichten der Person, darunter die für alle;
+  Schichten anderer Personen erscheinen nicht und lassen sich auch nicht eintragen. Bisherige Schichten gelten weiter für alle. Gleiche Namen sind bei
+  verschiedenen Personen erlaubt. Höchstens 80 Schichten (bisher 20).
+- **Muster über mehrere Wochen:** Eine Musterwoche kann jetzt mehrere Wochen haben, die sich abwechseln (z. B. Früh-/Spätwoche oder ein Wechsel über vier
+  Wochen, bis zu 12). Unter dem Plan („Diese Woche als Musterwoche speichern“) hängen Sie die aktuelle Woche als nächste Woche an ein Muster an oder ersetzen
+  eine einzelne Woche; so viele Wochen das Muster hat, nach so vielen wiederholt es sich. Auch eine freie Woche lässt sich anhängen. Beim Anwenden wählen
+  Sie, für wie viele Wochen eingetragen wird (bis 26) und – bei einem Wechsel – mit welcher Woche begonnen wird; „der Reihe nach“ setzt den bisherigen Lauf
+  fort, die Auswahl zeigt, welche Woche gerade an der Reihe ist. Eingetragen wird wie bisher nur in freie, künftige Tage ohne Abwesenheit und Feiertag.
+  Unter Einstellungen → Dienstplan steht die Länge des Wechsels, „Letzte Woche entfernen“ kürzt ihn.
+- Datenbank-Fassung 8. Nur mit Tests geprüft, nicht auf der VM; für die neuen Felder wurden keine Entwürfe gezeigt.
+
+## 0.1.0-beta.15
+
+- **E-Mail und Handynummer aus dem Benutzerkonto (braucht Basis 0.22.0-beta.158):** Ist eine Akte mit einem Konto in Praxisherz verknüpft, kommen
+  E-Mail-Adresse und Handynummer aus dem Konto – die Person pflegt sie selbst unter „Mein Konto“, die Akte zieht beim nächsten Aufruf nach (Handynummer im
+  Feld „Telefon“). Die beiden Felder sind in der Akte dann gesperrt und als „aus dem Benutzerkonto“ gekennzeichnet. Solange im Konto nichts hinterlegt ist,
+  gilt der Eintrag der Akte und lässt sich dort ändern. Akten ohne Konto und die Anschrift bleiben wie bisher in der Akte.
+- **Gehaltsrechner ohne Gewähr:** An jedem Rechner (Akte → Vertrag und Gehalt, Team → Gehalt, Einstellungen → Rechner) steht jetzt ausdrücklich, dass er nur
+  eine Hilfe zur Orientierung ist, die Abrechnung des Lohnbüros nicht ersetzt und sich aus den Zahlen kein Anspruch ableiten lässt.
+- Zusatzurlaub bei Schwerbehinderung: Der Rechenweg des Jahresurlaubs nennt jetzt die Summe („… dazu 3 Tage Zusatzurlaub – zusammen 21 Tage im Jahr“);
+  bisher stand dort nur der Grundurlaub und der Zusatz einzeln. An der Rechnung selbst hat sich nichts geändert.
+- Das Modul verlangt in `module.toml` jetzt `personen = "kontakt"`; mit einer älteren Basis lässt es sich nicht installieren.
+- **Nicht geprüft:** auf der VM; nur Tests.
 
 ## 0.1.0-beta.14
 

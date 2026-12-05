@@ -1,9 +1,23 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.160
+
+- „Neu in Praxisherz“ und Suche: Dienstplan mit Balken, Pausen mit Uhrzeit, Arbeitsplatz je Block und Tagesansicht (Personal 0.1.0-beta.17).
+  `docs/MODUL-SCHNITTSTELLE.md`: `dienstplan.json` nennt bei wechselndem Arbeitsplatz je Block eine Zeile. Sonst keine Änderung an der Basis.
+## 0.22.0-beta.159
+
+- „Neu in Praxisherz“ und die Suche der Seitenleiste kennen die neuen Schichten je Person und die Muster über mehrere Wochen im Dienstplan
+  (Modul Personal ab 0.1.0-beta.16); mitgeliefertes Modul Personal in dieser Fassung.
+
 ## 0.22.0-beta.158
 
-- „Neu in Praxisherz“ und Suche: Dienstplan mit Balken, Pausen mit Uhrzeit, Arbeitsplatz je Block und Tagesansicht (Personal 0.1.0-beta.15).
-  `docs/MODUL-SCHNITTSTELLE.md`: `dienstplan.json` nennt bei wechselndem Arbeitsplatz je Block eine Zeile. Sonst keine Änderung an der Basis.
+- **Handynummer im Benutzerkonto:** Unter „Mein Konto“ gibt es den Bereich „Handynummer“ (nur Ziffern, Leerzeichen und + / ( ) -; leer entfernt sie).
+  E-Mail-Adresse und Handynummer werden damit an einer Stelle gepflegt; das Modul Personal (ab 0.1.0-beta.15) übernimmt beide in die Personalakte.
+- **Module:** `[web] personen = "kontakt"` in `module.toml` liefert wie `"alle"` alle aktiven Konten, dazu je Konto die bestätigte E-Mail-Adresse und die
+  Handynummer (`$k->personen()` mit `email` und `handy`). Nur für Module, die das brauchen (derzeit Personal); alle anderen bekommen wie bisher keine
+  Kontaktdaten. Nach einer Änderung im Konto wird die zwischengespeicherte Personenliste sofort verworfen.
+- Suche in der Seitenleiste: „Handy“, „Mobilnummer“ führen zu Mein Konto → Handynummer.
+- **Nicht geprüft:** auf der VM und mit echtem nginx; nur Tests. Vorab wurden keine Entwürfe gezeigt.
 
 ## 0.22.0-beta.157
 

@@ -50,6 +50,8 @@ try {
     Gespraeche::$zu = static fn(string $t): string => $k->verschluesseln($t, 'gespraech');
     Gespraeche::$auf = static fn(string $t): string => $k->entschluesseln($t, 'gespraech');
     $personen = $k->personen();
+    // E-Mail-Adresse und Handynummer kommen aus dem Benutzerkonto (Mein Konto); verknüpfte Akten ziehen nach.
+    Personal::kontakte($personen);
     // Feiertage und Schließtage aus Praxis → Öffnungszeiten merken (schreibt nur bei Änderung oder am neuen Tag).
     if (in_array($rel, ['/urlaub', '/dienstplan', '/hinweise', '/einstellungen', '/'], true) || $rel === '') Urlaub::abgleich($k->verbindung('zeiten'));
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
@@ -306,16 +308,22 @@ try {
                 case 'dienst-kopieren':
                 case 'dienst-vorlage':
                     $darf($r['dienstplan']);
-                    $n = $aktion === 'dienst-kopieren' ? Dienst::vorwocheKopieren(Dienst::woche($_POST['woche'] ?? null)) : Dienst::vorlageAnwenden(Dienst::woche($_POST['woche'] ?? null), $zahl('vorlage'));
+                    $n = $aktion === 'dienst-kopieren' ? Dienst::vorwocheKopieren(Dienst::woche($_POST['woche'] ?? null)) : Dienst::vorlageAnwenden(Dienst::woche($_POST['woche'] ?? null), $zahl('vorlage'), $zahl('start'), isset($_POST['anzahl']) ? $zahl('anzahl') : 1);
                     pe_weiter($hier, '', '', $n === 0 ? 'Nichts übernommen: Es gibt keine passenden Dienste, oder die Tage sind schon belegt, vergangen oder mit Abwesenheit.' : ($n === 1 ? '1 Dienst übernommen.' : $n . ' Dienste übernommen.'));
                 case 'dienst-vorlage-speichern':
                     $darf($r['dienstplan']);
-                    Dienst::vorlageSpeichern(Dienst::woche($_POST['woche'] ?? null), $zahl('vorlage'), $_POST['name'] ?? '');
+                    // „<Muster>:<Woche>“ = diese Woche des Wechsels ersetzen oder anhängen; 0 = neues Muster.
+                    $teile = preg_match('/^(\d{1,9}):(\d{1,2})$/', is_string($_POST['vorlage'] ?? null) ? $_POST['vorlage'] : '', $t) ? [(int)$t[1], (int)$t[2]] : [$zahl('vorlage'), 1];
+                    Dienst::vorlageSpeichern(Dienst::woche($_POST['woche'] ?? null), $teile[0], $_POST['name'] ?? '', $teile[1]);
                     pe_weiter($hier, 'dienst-muster');
                 case 'dienst-vorlage-loeschen':
                     $darf($r['dienstplan']);
                     Dienst::vorlageLoeschen($id);
                     pe_weiter($base . '/einstellungen#dienstplan', 'dienst-muster-weg');
+                case 'dienst-vorlage-kuerzen':
+                    $darf($r['dienstplan']);
+                    Dienst::vorlageKuerzen($id);
+                    pe_weiter($base . '/einstellungen#dienstplan', 'dienst-muster-kurz');
                 case 'schicht-speichern':
                     $darf($r['dienstplan']);
                     Dienst::schichtSpeichern($id, $_POST);
