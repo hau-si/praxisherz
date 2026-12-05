@@ -1,5 +1,19 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.22
+
+- **Tarife mit Gültigkeit von – bis:** Jede Gehaltstabelle hat „Gültig ab“ und freiwillig „Gültig bis“. Ist das Ende überschritten und keine neuere
+  Tabelle hinterlegt, rechnet Praxisherz mit der letzten weiter und weist in den Einstellungen darauf hin.
+- **Tabelle aus dem Tarifvertrag übernehmen:** Unter Einstellungen → Tarif wählen Sie, für wen die Tabelle gilt, tragen den Zeitraum ein und fügen
+  die Tabelle aus dem Tarifvertrag ein (im PDF markieren, kopieren, einfügen). Praxisherz liest die Beträge, zeigt eine Vorschau und speichert erst
+  nach „Tabelle übernehmen“. Die bisher offene Fassung endet dann am Vortag. Ein Abruf aus dem Internet ist bewusst nicht eingebaut.
+- **Ärztinnen und Ärzte nach TV-Ärzte/VKA:** eigener Tarif mit den Entgeltgruppen I bis IV und eigenen Stufen je Gruppe (6, 6, 3, 2). **Es sind
+  keine Beträge mitgeliefert** – die Tabelle übernehmen Sie selbst. Im Vertragsstand wählen Sie Tarif und Gruppe in einer Auswahl; die Stufe ergibt
+  sich aus dem „Beginn der Berufsjahre“ der Akte. Die Stufenjahre (Gruppe II: 1, 4, 7, 9, 11, 13; III: 1, 4, 7; IV: 1, 4) sind nicht am
+  Vertragstext geprüft; Zulagen, Bereitschaftsdienste und Sonderzahlungen dieses Tarifs sind nicht abgebildet (Sonderzahlung 0).
+- Datenbank Fassung 11 (`tarife.bereich|bis`, `vertraege.tarif`). Keine Entwürfe gezeigt. Nur mit Tests und in der Vorschau geprüft, nicht auf der VM,
+  nicht mit dem Text eines echten Tarifvertrags.
+
 ## 0.1.0-beta.21
 
 - **Dienstplan – Arbeitsplatz wechselt zu einer Uhrzeit:** Bei Diensten und Schichten tragen Sie unter „Arbeitsplatz wechselt im Laufe des

@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.166
+
+- „Neu in Praxisherz“ und Suche in der Seitenleiste („Tarif“, „Gehaltstabelle“, „TV-Ärzte“ → Personal → Einstellungen → Tarif): Tarife mit
+  Gültigkeit, Tabelle aus dem Tarifvertrag übernehmen, TV-Ärzte/VKA – Personal 0.1.0-beta.22. Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.165
 
 - „Neu in Praxisherz“: Dienstplan (Arbeitsplatz wechselt zu einer Uhrzeit, Filter nach MFA/Arzt, Farben der Arbeitsplätze) und Gehalt und Kosten

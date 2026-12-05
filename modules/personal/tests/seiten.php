@@ -201,6 +201,29 @@ check(glob("$dir/daten/dokumente/*.pdf") === [], 'Dokument samt Datei gelöscht'
 // Einstellungen
 $o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin');
 check(str_contains($o, 'data-einst') && str_contains($o, 'id="tarif"') && str_contains($o, 'id="rechner"') && str_contains($o, 'id="arten"') && str_contains($o, 'id="erinnerungen"') && str_contains($o, '2.939,59') && !str_contains($o, ' style="'), 'Einstellungen mit Tarif, Rechner, Arten, Erinnerungen');
+// Tabelle aus dem Tarifvertrag übernehmen (erfundene Beträge)
+check(str_contains($o, 'Neue Tabelle aus dem Tarifvertrag übernehmen') && str_contains($o, 'name="bereich"') && str_contains($o, 'TV-Ärzte/VKA') && str_contains($o, 'name="bis"') && str_contains($o, 'noch keine Tabelle'), 'Import-Bereich mit „Für wen“ und „gültig bis“');
+$aerzte = "I 5.000,00 5.200,00 5.400,00 5.600,00 5.800,00 6.000,00\nII 6.500,00 7.000,00 7.500,00 7.800,00 8.000,00 8.200,00\nIII 8.500,00 9.000,00 9.500,00\nIV 10.000,00 10.500,00";
+$o = aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,akte', 'mitarbeiter', $post(['aktion' => 'tarif-import', 'bereich' => 'aerzte', 'ab' => '2026-01-01', 'bis' => '2027-12-31', 'text' => $aerzte]));
+check(str_contains($o, 'fehler='), 'Import nur mit dem Recht „gehalt“');
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'tarif-import', 'bereich' => 'aerzte', 'ab' => '2026-01-01', 'bis' => '2027-12-31', 'text' => 'ohne Zahlen']));
+check(str_contains(ort($o), 'fehler='), 'Text ohne Beträge: Fehlermeldung');
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'tarif-import', 'bereich' => 'aerzte', 'ab' => '2026-01-01', 'bis' => '2027-12-31', 'text' => $aerzte]));
+check(ort($o) === '/personal/einstellungen?import=1&ok=tarif-import#tarif-import', 'Import führt zur Vorschau: ' . ort($o));
+$o = aufruf($dir, '/personal/einstellungen?import=1', 'erika', '', 'admin');
+check(str_contains($o, 'Vorschau: Ärztinnen und Ärzte (TV-Ärzte/VKA), gültig ab 01.01.2026 bis 31.12.2027') && str_contains($o, '10.500,00') && str_contains($o, 'value="tarif-import-ok"') && str_contains($o, 'value="tarif-import-weg"')
+    && (int)db($dir)->query("SELECT COUNT(*) FROM tarife WHERE bereich = 'aerzte'")->fetchColumn() === 0 && !str_contains($o, ' style="'), 'Vorschau zeigt die Tabelle, gespeichert ist noch nichts');
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'tarif-import-ok']));
+check(ort($o) === '/personal/einstellungen?ok=tarif-import-ok#tarif' && db($dir)->query("SELECT bis FROM tarife WHERE bereich = 'aerzte'")->fetchColumn() === '2027-12-31', 'Tabelle übernommen: ' . ort($o));
+$fa = (int)db($dir)->query("SELECT id FROM tarife WHERE bereich = 'aerzte'")->fetchColumn();
+$o = aufruf($dir, '/personal/einstellungen?fassung=' . $fa, 'erika', '', 'admin');
+check(str_contains($o, 'Fassung ab 01.01.2026 bis 31.12.2027') && str_contains($o, 'name="t[4][1]" value="10.500,00"') && !str_contains($o, 'name="t[4][2]"') && !str_contains($o, 'name="azubi[0]"') && str_contains($o, 'name="bereich" value="aerzte"')
+    && str_contains($o, 'EG II') && !str_contains($o, 'noch keine Tabelle'), 'Ärzte-Fassung zum Ändern: eigene Stufen je Entgeltgruppe, keine Ausbildungsvergütung');
+$o = aufruf($dir, '/personal/team?id=1&reiter=vertrag&neu=1', 'erika', '', 'admin');
+check(str_contains($o, 'name="tg"') && str_contains($o, 'value="mfa:3"') && str_contains($o, 'value="aerzte:4"') && !str_contains($o, 'value="aerzte:5"'), 'Vertragsformular: Tarif und Gruppe in einer Auswahl');
+aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'tarif-loeschen', 'id' => (string)$fa]));
+check((int)db($dir)->query("SELECT COUNT(*) FROM tarife WHERE bereich = 'aerzte'")->fetchColumn() === 0, 'Ärzte-Tabelle ohne Verträge wieder löschbar');
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'tarif-import-weg']));
 $o = aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,fortbildungen');
 check(str_contains($o, 'id="arten"') && !str_contains($o, 'id="tarif"') && !str_contains($o, '2.939,59') && !str_contains($o, 'id="erinnerungen"'), 'Einstellungen nach Recht');
 $o = aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post(['aktion' => 'rechner-speichern', 'feiertage' => '12', 'ag_prozent' => '20', 'ag_minijob' => '30']));

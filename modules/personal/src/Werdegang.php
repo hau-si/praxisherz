@@ -102,7 +102,7 @@ final class Werdegang {
 
     /** Beginn der Berufsjahre aus „in Stufe … seit …“. */
     public static function ausStufe(int $mitarbeiter, array $d, array $wer): string {
-        $t = Tarif::gueltig();
+        $t = Tarif::fuerPerson($mitarbeiter);
         $s = is_string($d['stufe'] ?? null) && ctype_digit($d['stufe']) ? (int)$d['stufe'] : -1;
         if (!isset($t['stufen'][$s])) throw new InvalidArgumentException('Bitte die Stufe wählen.');
         $seit = Personal::datum($d['seit'] ?? '', 'In dieser Stufe seit', false);

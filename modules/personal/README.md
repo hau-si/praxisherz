@@ -24,6 +24,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Beginn der Berufsjahre berechnen:** in den Stammdaten aus der Stufe („Stufe 7 seit …“) oder aus einer Tabelle der Abschnitte (Tätigkeit, Elternzeit,
   Ausbildung, Unterbrechung; je Zeile „zählt ganz / zur Hälfte / nicht“).
 - **Urlaub im Vertragsstand:** Standardurlaub, Zuschlag wegen Alter, Zuschlag wegen Behinderung und weitere Urlaubstage einzeln; Rechenzettel Zeile für Zeile, getrennt nach gesetzlichem Mindesturlaub und vertraglichem Zusatzurlaub; Umrechnen und Runden bei Teilzeit, gesetzliche Regeln bei Eintritt oder Austritt im Jahr und für Jugendliche unter 18 Jahren (Hilfe zum Rechnen, nicht rechtlich geprüft).
+- **Tarife mit Gültigkeit:** Tabellen je Tarif (MFA; Ärztinnen und Ärzte nach TV-Ärzte/VKA mit den Entgeltgruppen I bis IV) mit „gültig ab“ und „gültig bis“. Eine neue Tabelle fügen Sie aus dem Tarifvertrag ein (im PDF markieren, kopieren, einfügen), prüfen die Vorschau und übernehmen sie. Für TV-Ärzte/VKA sind keine Beträge mitgeliefert.
 - **Rechner:** Stundenlohn mit und ohne Urlaub, je anwesender Stunde, Sonderzahlung (Weihnachtsgeld) nach Tarif, Jahresgehalt, Kosten für die Praxis.
 - **Gehalt und Kosten:** Übersicht über alle Beschäftigten.
 - **Fortbildungen und Nachweise** mit Auffrischung (z. B. NäPA, Strahlenschutz, jährliche Unterweisungen); die Arten sind änderbar.

@@ -128,6 +128,55 @@ $f27 = array_values(array_filter(Tarif::fassungen(), fn($f) => $f['ab'] === '202
 Tarif::loeschen((int)$f27['id']);
 check(count(Tarif::fassungen()) === 1 && fehler(fn() => Tarif::loeschen((int)Tarif::fassungen()[0]['id']), ''), 'Fassung löschbar, die letzte nicht');
 
+// Tabelle aus dem Tarifvertrag übernehmen: Bereich, gültig ab – bis, Vorschau, dann speichern (alle Beträge erfunden)
+check(Tarif::fassungen()[0]['bereich'] === 'mfa' && Tarif::fassungen()[0]['bis'] === '' && !Tarif::vorhanden('aerzte') && Tarif::vorhanden('mfa'), 'vorhandene Fassung gehört zum MFA-Tarif, Ärzte-Tarif noch ohne Tabelle');
+$zeile = fn(array $c) => implode("  ", array_map(fn($x) => number_format($x / 100, 2, ',', '.'), $c));
+$mfaText = "Tätigkeitsgruppe I II III IV V VI\n";
+for ($i = 0; $i < 9; $i++) $mfaText .= ($i * 4 + 1) . '. – ' . ($i * 4 + 4) . ". Berufsjahr  " . $zeile(array_map(fn($g) => 300000 + $i * 10000 + $g * 1000, [1, 2, 3, 4, 5, 6])) . "\n";
+$tab = Tarif::tabelleLesen($mfaText, 'mfa');
+check(count($tab) === 6 && count($tab['1']) === 9 && $tab['3'][2] === 323000 && $tab['6'][8] === 386000, 'MFA-Tabelle mit Zeilen je Berufsjahr-Stufe gelesen (Jahreszahlen und Überschrift zählen nicht)');
+$quer = '';
+for ($g = 1; $g <= 6; $g++) $quer .= 'TG ' . $g . ': ' . $zeile(array_map(fn($i) => 300000 + $i * 10000 + $g * 1000, range(0, 8))) . "\n";
+check(Tarif::tabelleLesen($quer, 'mfa') === $tab, 'dieselbe Tabelle mit Zeilen je Tätigkeitsgruppe');
+check(fehler(fn() => Tarif::tabelleLesen("nur Text ohne Zahlen", 'mfa'), 'keine Beträge') && fehler(fn() => Tarif::tabelleLesen($zeile([100000, 200000]), 'mfa'), 'passt nicht') && fehler(fn() => Tarif::tabelleLesen($mfaText, 'aerzte'), 'passt nicht')
+    && fehler(fn() => Tarif::tabelleLesen($mfaText, 'zahn'), 'Bereich'), 'unpassende Tabellen abgelehnt');
+check(fehler(fn() => Tarif::importVorbereiten(['bereich' => 'mfa', 'ab' => '2027-01-01', 'bis' => '2026-12-31', 'text' => $mfaText]), '') && Tarif::importOffen() === null, '„gültig bis“ vor „gültig ab“ abgelehnt');
+$imp = Tarif::importVorbereiten(['bereich' => 'mfa', 'ab' => '2027-01-01', 'bis' => '2027-12-31', 'text' => $mfaText]);
+check(count(Tarif::fassungen()) === 1 && Tarif::importOffen()['ab'] === '2027-01-01' && $imp['daten']['urlaub'] === $t['urlaub'] && $imp['daten']['azubi'] === $t['azubi'], 'Vorschau speichert noch nichts, Eckwerte aus der bisherigen Fassung');
+Tarif::importVerwerfen();
+check(Tarif::importOffen() === null && fehler(fn() => Tarif::importUebernehmen(), ''), 'verworfen: nichts zu übernehmen');
+Tarif::importVorbereiten(['bereich' => 'mfa', 'ab' => '2027-01-01', 'bis' => '2027-12-31', 'text' => $mfaText]);
+Tarif::importUebernehmen();
+$fm = Tarif::fassungen('mfa');
+check(count($fm) === 2 && $fm[0]['ab'] === '2027-01-01' && $fm[0]['bis'] === '2027-12-31' && $fm[1]['bis'] === '2026-12-31' && Tarif::importOffen() === null, 'übernommen: neue Fassung mit „bis“, die frühere endet am Vortag');
+check(Tarif::gueltig('2026-12-31')['tabelle']['3'][2] === 341099 && Tarif::gueltig('2027-06-01')['tabelle']['3'][2] === 323000 && empty(Tarif::gueltig('2027-06-01')['abgelaufen']), 'jede Fassung gilt in ihrem Zeitraum');
+$ab28 = Tarif::gueltig('2028-02-01');
+check($ab28['ab'] === '2027-01-01' && !empty($ab28['abgelaufen']), 'nach „gültig bis“ ohne neuere Tabelle: letzte Fassung gilt weiter, als abgelaufen gekennzeichnet');
+Tarif::loeschen((int)$fm[0]['id']);
+
+// TV-Ärzte/VKA: vier Entgeltgruppen mit eigenen Stufen
+$aeText = "Ä1 Ärztin/Arzt " . $zeile([500000, 520000, 540000, 560000, 580000, 600000]) . "\nÄ2 Fachärztin/Facharzt " . $zeile([650000, 700000, 750000, 780000, 800000, 820000])
+    . "\nÄ3 Oberärztin/Oberarzt " . $zeile([850000, 900000, 950000]) . "\nÄ4 Leitende Oberärztin " . $zeile([1000000, 1050000]) . "\n";
+check(fehler(fn() => Tarif::tabelleLesen($aeText, 'mfa'), 'passt nicht'), 'Ärzte-Tabelle passt nicht zum MFA-Tarif');
+Tarif::importVorbereiten(['bereich' => 'aerzte', 'ab' => '2026-01-01', 'bis' => '', 'text' => $aeText]);
+Tarif::importUebernehmen();
+$ta = Tarif::gueltig($heute, 'aerzte');
+check(Tarif::vorhanden('aerzte') && count(Tarif::fassungen('aerzte')) === 1 && count(Tarif::fassungen('mfa')) === 1 && count(Tarif::fassungen()) === 2 && Tarif::gruppen($ta) === 4 && $ta['kurz'] === 'EG' && $ta['wochenstunden'] == 40, 'Ärzte-Tarif als eigener Bereich');
+check(Tarif::gruppeText($ta, 2) === 'EG II' && Tarif::gruppeText(Tarif::gueltig($heute), 3) === 'TG III' && count(Tarif::fuerGruppe($ta, 3)['stufen']) === 3 && count(Tarif::fuerGruppe($ta, 1)['stufen']) === 6, 'Gruppen heißen je Tarif, Stufen je Entgeltgruppe');
+$arzt = Personal::speichern(0, ['vorname' => 'Frieda', 'nachname' => 'Beispiel', 'art' => 'arzt', 'eintritt' => '2023-01-01', 'berufsjahre_ab' => '2023-01-01'], $logins, $erika);
+check(fehler(fn() => Personal::vertragSpeichern($arzt, 0, ['ab' => '2023-01-01', 'stunden' => '40', 'modus' => 'tarif', 'tg' => 'aerzte:5'], $erika), '') && fehler(fn() => Personal::vertragSpeichern($arzt, 0, ['ab' => '2023-01-01', 'stunden' => '40', 'modus' => 'tarif', 'tg' => 'zahn:1'], $erika), ''), 'Gruppe und Tarif geprüft');
+Personal::vertragSpeichern($arzt, 0, ['ab' => '2023-01-01', 'stunden' => '20', 'tage' => '3', 'urlaub' => '18', 'modus' => 'tarif', 'tg' => 'aerzte:2', 'sonder' => 'tarif'], $erika);
+$va = Personal::vertrag($arzt, $heute);
+$ga = Tarif::gehalt(Personal::mitarbeiter($arzt), $va, $heute);
+// 01.01.2023 bis 14.07.2026 = 4. Jahr → Stufe 2 der EG II (ab dem 4. Jahr), halbe Stelle
+check($va['tarif'] === 'aerzte' && (int)$va['gruppe'] === 2 && $ga['voll_cent'] === 700000 && $ga['monat_cent'] === 350000 && $ga['tarif']['kurz'] === 'EG', 'Gehalt nach TV-Ärzte: Stufe aus den Jahren, anteilig: ' . $ga['voll_cent'] . '/' . $ga['monat_cent'] . ' ' . $ga['stufe_text']);
+$na = Tarif::naechsteStufe(Personal::mitarbeiter($arzt), $va, $heute);
+check($na !== null && $na['datum'] === '2029-01-01' && $na['mehr_cent'] === 25000, 'nächste Stufe der Entgeltgruppe (ab dem 7. Jahr)');
+check(Tarif::sonderzahlung(Personal::mitarbeiter($arzt), 2026)['cent'] === 0, 'TV-Ärzte: keine Sonderzahlung vorgegeben');
+check(Tarif::gehalt($m, Personal::vertrag($anna, $heute), $heute)['monat_cent'] === 265791 && (Personal::vertrag($anna, $heute)['tarif'] ?? '') === 'mfa', 'MFA-Verträge bleiben beim MFA-Tarif');
+check(Tarif::fuerPerson($arzt)['kurz'] === 'EG' && count(Tarif::fuerPerson($arzt)['stufen']) === 6 && Tarif::fuerPerson($anna)['kurz'] !== 'EG', 'Tabelle je Person');
+check(fehler(fn() => Tarif::loeschen((int)Tarif::fassungen('aerzte')[0]['id']), ''), 'Tabelle mit laufenden Verträgen nicht löschbar');
+
 // Fortbildungen und Nachweise
 $arten = array_column(Nachweise::arten(), null, 'name');
 $naepa = (int)array_values(array_filter(Nachweise::arten(), fn($a) => str_contains($a['name'], 'NäPA')))[0]['id'];

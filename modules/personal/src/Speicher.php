@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 10;
+    public const VERSION = 11;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -268,6 +268,15 @@ final class Speicher {
             $pdo->exec('ALTER TABLE vertraege ADD COLUMN urlaub_alter INTEGER NOT NULL DEFAULT -1');
             $pdo->exec('ALTER TABLE vertraege ADD COLUMN urlaub_extra INTEGER NOT NULL DEFAULT 0');
             $pdo->exec('ALTER TABLE vertraege ADD COLUMN urlaub_extra_text TEXT NOT NULL DEFAULT \'\'');
+        }
+        if ($v < 11) {
+            // Tariftabellen je Bereich (mfa | aerzte) mit „gültig ab“ und freiwillig „gültig bis“ (Wunsch des Nutzers 05.12.2026); je Bereich und Datum eine Fassung.
+            // vertraege.tarif = Bereich der Tabelle, nach der ein Stand mit modus „tarif“ gerechnet wird.
+            $pdo->exec('CREATE TABLE tarife_neu (id INTEGER PRIMARY KEY AUTOINCREMENT, bereich TEXT NOT NULL DEFAULT \'mfa\', ab TEXT NOT NULL, bis TEXT NOT NULL DEFAULT \'\', daten TEXT NOT NULL, zeit INTEGER NOT NULL, UNIQUE (bereich, ab))');
+            $pdo->exec('INSERT INTO tarife_neu (id, bereich, ab, bis, daten, zeit) SELECT id, \'mfa\', ab, \'\', daten, zeit FROM tarife');
+            $pdo->exec('DROP TABLE tarife');
+            $pdo->exec('ALTER TABLE tarife_neu RENAME TO tarife');
+            $pdo->exec('ALTER TABLE vertraege ADD COLUMN tarif TEXT NOT NULL DEFAULT \'mfa\'');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

@@ -12,7 +12,7 @@ final class Ansicht {
         'akte' => 'Akte gespeichert.', 'akte-neu' => 'Akte angelegt. Als Nächstes den Vertragsstand eintragen.', 'akte-weg' => 'Akte gelöscht.',
         'vertrag' => 'Vertragsstand gespeichert.', 'vertrag-weg' => 'Vertragsstand gelöscht.', 'gespraech' => 'Gespräch gespeichert.', 'gespraech-weg' => 'Gespräch gelöscht.',
         'nachweis' => 'Eingetragen. Die nächste Fälligkeit ist berechnet.', 'nachweis-weg' => 'Eintrag gelöscht.', 'dok' => 'Dokument gespeichert.', 'dok-geaendert' => 'Dokument geändert.', 'dok-weg' => 'Dokument gelöscht.',
-        'abschnitt' => 'Abschnitt eingetragen.', 'abschnitt-weg' => 'Abschnitt gelöscht.', 'frist' => 'Frist eingetragen.', 'frist-weg' => 'Frist erledigt.', 'tarif' => 'Tarif gespeichert.', 'tarif-weg' => 'Fassung gelöscht.', 'rechner' => 'Rechner gespeichert.',
+        'abschnitt' => 'Abschnitt eingetragen.', 'abschnitt-weg' => 'Abschnitt gelöscht.', 'frist' => 'Frist eingetragen.', 'frist-weg' => 'Frist erledigt.', 'tarif' => 'Tarif gespeichert.', 'tarif-import' => 'Tabelle gelesen – bitte die Vorschau prüfen.', 'tarif-import-ok' => 'Tabelle übernommen.', 'tarif-import-weg' => 'Import verworfen.', 'tarif-weg' => 'Fassung gelöscht.', 'rechner' => 'Rechner gespeichert.',
         'art' => 'Gespeichert.', 'art-weg' => 'Gelöscht.', 'art-aus' => 'Es gibt schon Einträge dazu; die Art ist deshalb nur ausgeschaltet.', 'erinnerung' => 'Erinnerungen gespeichert.',
         'zeit' => 'Zeit gespeichert. Die Änderung steht mit Ihrem Grund im Protokoll.', 'zeit-neu' => 'Nachgetragen.', 'zeit-weg' => 'Eintrag gestrichen.', 'zeit-antrag' => 'Korrektur beantragt. Sie gilt, sobald die Praxisleitung sie freigegeben hat.', 'zeit-antrag-zurueck' => 'Korrektur zurückgezogen.', 'zeit-antrag-ja' => 'Freigegeben und eingetragen.', 'zeit-antrag-nein' => 'Abgelehnt. Die Zeit bleibt, wie sie war.', 'urlaub-antrag' => 'Antrag gestellt. Die Praxisleitung entscheidet.', 'urlaub-ein' => 'Eingetragen.', 'urlaub-ja' => 'Genehmigt.', 'urlaub-nein' => 'Abgelehnt.', 'urlaub-zurueck' => 'Antrag zurückgezogen.',
         'urlaub-weg' => 'Eintrag gestrichen.', 'urlaub-jahr' => 'Urlaubskonto gespeichert.', 'konto' => 'Gebucht.', 'konto-weg' => 'Buchung gelöscht.', 'urlaub-einst' => 'Gespeichert.',
@@ -163,7 +163,7 @@ final class Ansicht {
             // Gehalt nicht offen auf der Startseite (Wunsch des Nutzers): erst nach dem Aufklappen sichtbar, damit niemand am Bildschirm mitliest
             $n = Tarif::naechsteStufe($m, $v, self::heute());
             $o .= '<details class="how pe-mein-gehalt" id="mein-gehalt"><summary>Mein Gehalt anzeigen</summary><div class="pe-werte">'
-                . self::wert($v['modus'] === 'tarif' ? 'Tätigkeitsgruppe · Berufsjahre' : 'Vergütung', $v['modus'] === 'tarif' ? 'TG ' . Tarif::ROEMISCH[$g['gruppe']] . ' · ' . $g['stufe_text'] : ($v['modus'] === 'azubi' ? $g['stufe_text'] : 'frei vereinbart'),
+                . self::wert($v['modus'] === 'tarif' ? (($g['tarif']['kurz'] ?? 'TG') === 'EG' ? 'Entgeltgruppe · Stufe' : 'Tätigkeitsgruppe · Berufsjahre') : 'Vergütung', $v['modus'] === 'tarif' ? Tarif::gruppeText($g['tarif'], $g['gruppe']) . ' · ' . $g['stufe_text'] : ($v['modus'] === 'azubi' ? $g['stufe_text'] : 'frei vereinbart'),
                     $v['modus'] === 'frei' ? '' : (string)$g['tarif']['name'])
                 . self::wert('Monatsgehalt brutto', Personal::euro($g['monat_cent']), '') . '</div>'
                 . ($v['modus'] === 'tarif' ? self::stufenLeiste($g) : '')
@@ -318,7 +318,7 @@ final class Ansicht {
     /** Rechner für den Beginn der Berufsjahre: aus der Stufe oder aus den Abschnitten des Berufswegs. */
     private static function berufsjahre(array $m): string {
         $hier = self::u('/team', ['id' => $m['id'], 'reiter' => 'stamm', 'bj' => 1]) . '#berufsjahre';
-        $t = Tarif::gueltig();
+        $t = Tarif::fuerPerson((int)$m['id']);
         $stufen = [];
         foreach ($t['stufen'] as $i => $ab) $stufen[$i] = 'Stufe ' . ($i + 1) . ' (' . Tarif::stufeText($t, $i) . ')';
         $liste = Werdegang::liste((int)$m['id']);
@@ -387,9 +387,14 @@ final class Ansicht {
 
     private static function vertragFormular(array $m, ?array $v, array $t, bool $neu): string {
         $w = static fn(string $k, string $vorgabe = ''): string => $v ? (string)$v[$k] : $vorgabe;
-        $modus = $v ? (string)$v['modus'] : ($m['art'] === 'azubi' ? 'azubi' : ($m['art'] === 'mfa' ? 'tarif' : 'frei'));
+        $modus = $v ? (string)$v['modus'] : ($m['art'] === 'azubi' ? 'azubi' : ($m['art'] === 'mfa' || ($m['art'] === 'arzt' && Tarif::vorhanden('aerzte')) ? 'tarif' : 'frei'));
+        // Tarif und Gruppe in einer Auswahl: MFA-Tätigkeitsgruppen, dazu die Entgeltgruppen weiterer Tarife, sobald deren Tabelle hinterlegt ist
         $gruppen = [];
-        for ($g = 1; $g <= Tarif::GRUPPEN; $g++) $gruppen[$g] = 'Tätigkeitsgruppe ' . Tarif::ROEMISCH[$g];
+        foreach (Tarif::BEREICHE as $b => $bn) {
+            if (!Tarif::vorhanden($b)) continue;
+            $tb = Tarif::gueltig(self::heute(), $b);
+            for ($g = 1; $g <= Tarif::gruppen($tb); $g++) $gruppen[$b . ':' . $g] = ($b === 'mfa' ? 'Tätigkeitsgruppe ' . Tarif::ROEMISCH[$g] : $tb['name'] . ' · ' . Tarif::gruppeText($tb, $g, true));
+        }
         $cent = static fn(string $k): string => $v && (int)$v[$k] > 0 ? number_format((int)$v[$k] / 100, 2, ',', '') : '';
         return self::form('vertrag-speichern', ['ma' => $m['id'], 'id' => $neu ? 0 : (int)($v['id'] ?? 0)], 'pe-form', self::u('/team', ['id' => $m['id'], 'reiter' => 'vertrag']))
             . '<div class="pe-felder">' . self::feld('Gültig ab', 'ab', $neu ? '' : $w('ab'), 'date', ' required')
@@ -411,7 +416,7 @@ final class Ansicht {
             . '<div class="pe-zettel-kasten">' . ($v ? self::urlaubZettel($m, $v, (int)substr(self::heute(), 0, 4), !$neu && ($jetzt = Personal::vertrag((int)$m['id'], self::heute())) && (int)$jetzt['id'] === (int)$v['id'])
                 : '<h4>So wird gerechnet</h4><p class="pe-hin">Der Rechenweg erscheint hier, sobald der Stand gespeichert ist.</p>') . '</div></div></fieldset>'
             . self::wahl('Gehalt', 'modus', Personal::MODI, $modus, ' data-pe-modus')
-            . '<span data-pe-nur="tarif">' . self::wahl('Tätigkeitsgruppe', 'gruppe', $gruppen, $w('gruppe', '1')) . '</span>'
+            . '<span data-pe-nur="tarif">' . self::wahl('Tarif und Gruppe', 'tg', $gruppen, ($v && isset($gruppen[(string)($v['tarif'] ?? 'mfa') . ':' . (int)$v['gruppe']]) ? (string)($v['tarif'] ?? 'mfa') : ($m['art'] === 'arzt' && isset($gruppen['aerzte:1']) && !$v ? 'aerzte' : 'mfa')) . ':' . $w('gruppe', '1')) . '</span>'
             . '<span data-pe-nur="frei">' . self::feld('Monatsgehalt brutto in € (bei diesen Stunden)', 'gehalt', $cent('gehalt_cent'), 'text', ' inputmode="decimal" maxlength="12"') . '</span>'
             . self::feld('Zulage im Monat in € ' . self::hilfe('Übertarifliche oder feste Zulage, die jeden Monat gezahlt wird. Sie zählt beim Stundenlohn und bei der Sonderzahlung mit.'), 'zulage', $cent('zulage_cent'), 'text', ' inputmode="decimal" maxlength="12"')
             . self::wahl('Sonderzahlung (Weihnachtsgeld)', 'sonder', Personal::SONDER, $w('sonder', 'tarif'), ' data-pe-sonder')
@@ -432,7 +437,7 @@ final class Ansicht {
             $r = Tarif::rechner($m, $v, $heute);
             $g = $r['gehalt'];
             $o .= '<div class="pe-werte">'
-                . self::wert($v['modus'] === 'tarif' ? 'Tätigkeitsgruppe · Berufsjahre' : 'Vergütung', $v['modus'] === 'tarif' ? 'TG ' . Tarif::ROEMISCH[$g['gruppe']] . ' · ' . $g['stufe_text'] : ($v['modus'] === 'azubi' ? $g['stufe_text'] : 'frei vereinbart'),
+                . self::wert($v['modus'] === 'tarif' ? (($g['tarif']['kurz'] ?? 'TG') === 'EG' ? 'Entgeltgruppe · Stufe' : 'Tätigkeitsgruppe · Berufsjahre') : 'Vergütung', $v['modus'] === 'tarif' ? Tarif::gruppeText($g['tarif'], $g['gruppe']) . ' · ' . $g['stufe_text'] : ($v['modus'] === 'azubi' ? $g['stufe_text'] : 'frei vereinbart'),
                     $v['modus'] === 'frei' ? '' : $g['tarif']['name'] . ' (Fassung ab ' . Personal::d($g['tarif']['ab']) . ')' . ($v['modus'] === 'tarif' ? ' · im ' . $g['berufsjahr'] . '. Berufsjahr' : ''))
                 . self::wert('Arbeitszeit', Personal::komma((float)$v['stunden']) . ' Std. / Woche', Personal::komma($g['anteil'] * 100, 1) . ' % von ' . Personal::komma((float)$t['wochenstunden']) . ' Std. · ' . (int)$v['tage'] . ' Tage · ' . Urlaub::jahrText($m, $v) . ' Urlaubstage')
                 . self::wert('Monatsgehalt brutto', Personal::euro($g['monat_cent']), ($v['modus'] === 'frei' ? 'vereinbart ' : 'Tarif ') . Personal::euro($g['tarif_cent']) . ((int)$g['zulage_cent'] > 0 ? ' · Zulage ' . Personal::euro($g['zulage_cent']) : '')) . '</div>';
@@ -461,7 +466,7 @@ final class Ansicht {
             foreach ($alle as $x) {
                 $gx = Tarif::gehalt($m, $x, max((string)$x['ab'], $v && $x['id'] === $v['id'] ? $heute : (string)$x['ab']));
                 $o .= '<tr' . ($v && $x['id'] === $v['id'] ? ' class="pe-gilt"' : '') . '><td>' . Personal::d((string)$x['ab']) . ($v && $x['id'] === $v['id'] ? ' ' . self::tag('gilt', 'ok') : ((string)$x['ab'] > $heute ? ' ' . self::tag('künftig', 'opt') : '')) . '</td>'
-                    . '<td>' . Personal::komma((float)$x['stunden']) . ' Std. · ' . (int)$x['tage'] . ' Tage (' . implode(' ', array_map(fn($n) => Urlaub::WOCHENTAGE[$n] . (($ts = Urlaub::tagstunden($x)) ? ' ' . Personal::komma($ts[$n] / 60) : ''), Urlaub::wochentage($x))) . ')</td><td>' . ($x['modus'] === 'tarif' ? 'TG ' . Tarif::ROEMISCH[(int)$x['gruppe']] . ' · ' : ($x['modus'] === 'azubi' ? 'Ausbildung · ' : '')) . Personal::euro($gx['monat_cent'])
+                    . '<td>' . Personal::komma((float)$x['stunden']) . ' Std. · ' . (int)$x['tage'] . ' Tage (' . implode(' ', array_map(fn($n) => Urlaub::WOCHENTAGE[$n] . (($ts = Urlaub::tagstunden($x)) ? ' ' . Personal::komma($ts[$n] / 60) : ''), Urlaub::wochentage($x))) . ')</td><td>' . ($x['modus'] === 'tarif' ? Tarif::gruppeText($gx['tarif'], (int)$x['gruppe']) . ' · ' : ($x['modus'] === 'azubi' ? 'Ausbildung · ' : '')) . Personal::euro($gx['monat_cent'])
                     . ((int)$x['minijob'] === 1 ? ' · Minijob' : '') . '</td><td>' . Urlaub::jahrText($m, $x) . ' Tage' . ((int)$x['urlaub_voll'] === 1 && Urlaub::jahrText($m, $x) !== (string)(int)$x['urlaub'] ? ' <small class="muted">(' . (int)$x['urlaub'] . ' bei 5 Tagen)</small>' : '') . '</td><td>' . pe_h((string)$x['notiz']) . '</td><td class="pe-rechts"><span class="pe-knoepfe">'
                     . '<a class="ib" href="' . pe_h(self::u('/team', ['id' => $m['id'], 'reiter' => 'vertrag', 'stand' => (int)$x['id']])) . '#stand" title="Stand ändern" aria-label="Stand ändern">' . self::ico('bearbeiten') . '</a>'
                     . self::form('vertrag-loeschen', ['id' => (int)$x['id']], 'inline', $hier) . self::muell('Stand ab ' . Personal::d((string)$x['ab']) . ' löschen', 'Stand löschen?') . '</form></span></td></tr>';
@@ -617,7 +622,7 @@ final class Ansicht {
             $g = $r['gehalt'];
             $n = Tarif::naechsteStufe($m, $v, $heute);
             $sum['stunden'] += (float)$v['stunden']; $sum['monat'] += $g['monat_cent']; $sum['sonder'] += $r['sonder']['cent']; $sum['kosten_monat'] += $r['kosten_monat_cent']; $sum['kosten_jahr'] += $r['kosten_jahr_cent']; $sum['n']++;
-            $zeilen .= '<tr><td>' . $link . '</td><td>' . ($v['modus'] === 'tarif' ? 'TG ' . Tarif::ROEMISCH[$g['gruppe']] . ' · ' . pe_h(str_replace(' Berufsjahr', '', $g['stufe_text'])) : ($v['modus'] === 'azubi' ? pe_h($g['stufe_text']) : 'frei vereinbart')) . '</td>'
+            $zeilen .= '<tr><td>' . $link . '</td><td>' . ($v['modus'] === 'tarif' ? pe_h(Tarif::gruppeText($g['tarif'], $g['gruppe']) . ' · ' . str_replace(' Berufsjahr', '', $g['stufe_text'])) : ($v['modus'] === 'azubi' ? pe_h($g['stufe_text']) : 'frei vereinbart')) . '</td>'
                 . '<td class="pe-zahl">' . Personal::komma((float)$v['stunden']) . '</td><td class="pe-zahl">' . Personal::euro($g['monat_cent']) . '</td><td class="pe-zahl">' . Personal::euro($r['stunde_cent']) . '</td><td class="pe-zahl">' . Personal::euro($r['ohne_urlaub_cent']) . '</td>'
                 . '<td class="pe-zahl" title="' . pe_h(Personal::komma($r['krank_tage'], 1) . ' Krankheitstage in den letzten 12 Monaten') . '">' . Personal::euro($r['krank_cent']) . '</td>'
                 . '<td class="pe-zahl">' . Personal::euro($r['sonder']['cent']) . '</td><td class="pe-zahl">' . Personal::euro($r['kosten_monat_cent']) . '</td><td>' . ($n ? Personal::d($n['datum']) . ($n['mehr_cent'] > 0 ? '<br><small>+' . Personal::euro($n['mehr_cent']) . '</small>' : '') : '–') . '</td></tr>';
@@ -644,41 +649,88 @@ final class Ansicht {
         if (self::$r['gehalt']) {
             $alle = Tarif::fassungen();
             $fid = (int)($get['fassung'] ?? 0);
-            $f = $alle[0];
+            $f = Tarif::gueltig(self::heute());
             foreach ($alle as $x) if ($x['id'] === $fid) $f = $x;
+            $fb = (string)$f['bereich'];
             $gilt = Tarif::gueltig(self::heute());
-            $o .= '<details class="fold" id="tarif" open><summary><strong>Tarif</strong> ' . self::tag('Fassung ab ' . Personal::d($gilt['ab']), 'ok') . '</summary>'
-                . '<p>Vorgabe ist der Tarifvertrag für Medizinische Fachangestellte. Die Beträge gelten für Vollzeit; Teilzeit rechnet Praxisherz anteilig. '
-                . 'Bitte die Tabelle einmal mit dem Tarifvertrag Ihrer Ärztekammer vergleichen. ' . self::hilfe('Nach einer Tariferhöhung: die Beträge hier ändern, bei „Gültig ab“ das neue Datum eintragen und speichern. Es entsteht eine neue Fassung; die alte bleibt für Rückblicke erhalten. '
-                    . 'Gleiches Datum ersetzt die Fassung.') . '</p>';
-            if (count($alle) > 1) {
-                $o .= '<p class="pe-knoepfe">Fassungen: ';
-                foreach ($alle as $x) $o .= '<a class="button small ' . ($x['id'] === $f['id'] ? 'primary' : 'secondary') . '" href="' . pe_h(self::u('/einstellungen', ['fassung' => $x['id']])) . '#tarif">ab ' . Personal::d($x['ab']) . '</a> ';
-                $o .= '</p>';
+            $spanne = static fn(array $x): string => 'ab ' . Personal::d($x['ab']) . ($x['bis'] !== '' ? ' bis ' . Personal::d($x['bis']) : '');
+            $o .= '<details class="fold" id="tarif" open><summary><strong>Tarif</strong> ' . self::tag('MFA: Fassung ab ' . Personal::d($gilt['ab']), !empty($gilt['abgelaufen']) ? 'warn' : 'ok') . '</summary>'
+                . '<p>Je Tarif (MFA, Ärztinnen und Ärzte) gibt es Tabellen mit Gültigkeit von – bis. Die Beträge gelten für Vollzeit; Teilzeit rechnet Praxisherz anteilig. '
+                . 'Bitte jede Tabelle mit dem Vertragstext vergleichen. ' . self::hilfe('Nach einer Tariferhöhung: unter „Neue Tabelle aus dem Tarifvertrag übernehmen“ die Tabelle einfügen oder in der Fassung die Beträge ändern und bei „Gültig ab“ das neue Datum eintragen. Es entsteht eine neue Fassung; die alte bleibt für Rückblicke erhalten. '
+                    . 'Gleiches Datum ersetzt die Fassung. Ist „Gültig bis“ überschritten und keine neuere Tabelle hinterlegt, rechnet Praxisherz mit der letzten weiter und weist darauf hin.') . '</p>';
+            // Übersicht aller Fassungen je Bereich
+            $o .= '<div class="pe-breit"><table class="pe-tarif-liste"><tr><th>Für wen</th><th>Name</th><th>Gültig</th><th>Stand</th><th><span class="pe-unsichtbar">Aktionen</span></th></tr>';
+            foreach (Tarif::BEREICHE as $b => $bn) {
+                $liste = Tarif::fassungen($b);
+                if (!$liste) { $o .= '<tr><td>' . pe_h($bn) . '</td><td colspan="4" class="muted">noch keine Tabelle – unten übernehmen</td></tr>'; continue; }
+                $jetzt = Tarif::gueltig(self::heute(), $b);
+                foreach ($liste as $x) {
+                    $ist = $x['id'] === $jetzt['id'];
+                    $o .= '<tr' . ($x['id'] === $f['id'] ? ' class="pe-gewaehlt"' : '') . '><td>' . pe_h($bn) . '</td><td>' . pe_h((string)$x['name']) . '</td><td>' . pe_h($spanne($x)) . '</td><td>'
+                        . ($ist ? (!empty($jetzt['abgelaufen']) ? self::tag('abgelaufen – gilt weiter, bitte neue Tabelle übernehmen', 'warn') : self::tag('gilt heute', 'ok')) : ($x['ab'] > self::heute() ? self::tag('künftig', 'opt') : self::tag('früher', 'opt'))) . '</td>'
+                        . '<td class="pe-rechts"><a class="ib" href="' . pe_h(self::u('/einstellungen', ['fassung' => $x['id']])) . '#tarif-fassung" title="Ansehen und ändern" aria-label="Fassung ' . pe_h($spanne($x)) . ' ansehen und ändern">' . self::ico('bearbeiten') . '</a></td></tr>';
+                }
             }
-            $o .= self::form('tarif-speichern', [], 'pe-form', $hier . '#tarif') . '<div class="pe-felder">' . self::feld('Name', 'name', (string)$f['name'], 'text', ' required maxlength="60"') . self::feld('Gültig ab', 'ab', $f['ab'], 'date', ' required')
+            $o .= '</table></div>';
+            // Import: Tabelle aus dem Tarifvertrag einfügen → Vorschau → übernehmen
+            $imp = Tarif::importOffen();
+            if ($imp) {
+                $d = $imp['daten'];
+                $o .= '<div class="pe-import" id="tarif-import"><h4>Vorschau: ' . pe_h(Tarif::BEREICHE[$imp['bereich']] . ', gültig ' . $spanne($imp)) . '</h4><p class="notice">Noch nicht gespeichert. Bitte jeden Betrag mit dem Tarifvertrag vergleichen.</p><div class="pe-breit"><table class="pe-tarif"><tr><th>Gruppe</th>';
+                $breit = max(array_map('count', $d['tabelle']));
+                for ($i = 0; $i < $breit; $i++) $o .= '<th>Stufe ' . ($i + 1) . '</th>';
+                $o .= '</tr>';
+                foreach ($d['tabelle'] as $g => $zeile) {
+                    $tg = Tarif::fuerGruppe($d, (int)$g);
+                    $o .= '<tr><th>' . pe_h(Tarif::gruppeText($d, (int)$g, true)) . '</th>';
+                    for ($i = 0; $i < $breit; $i++) $o .= '<td>' . (isset($zeile[$i]) ? $betrag((int)$zeile[$i]) . '<br><small>' . pe_h(str_replace(' Berufsjahr', ' Jahr', Tarif::stufeText($tg, $i))) . '</small>' : '–') . '</td>';
+                    $o .= '</tr>';
+                }
+                $o .= '</table></div><p class="pe-hin">Wochenstunden, Sonderzahlung, Urlaub' . ($imp['bereich'] === 'mfa' ? ' und Ausbildungsvergütung' : '') . ' übernimmt Praxisherz aus der bisherigen Fassung; Sie ändern sie danach in der Fassung.</p><div class="pe-zeile">'
+                    . self::form('tarif-import-ok', [], 'inline', $hier . '#tarif') . '<button class="button primary mit-icon" type="submit">' . self::ico('ok') . 'Tabelle übernehmen</button></form>'
+                    . self::form('tarif-import-weg', [], 'inline', $hier . '#tarif') . '<button class="secondary" type="submit">Verwerfen</button></form></div></div>';
+            }
+            $o .= '<details class="how pe-import-auf"' . (isset($get['import']) ? ' open' : '') . '><summary>Neue Tabelle aus dem Tarifvertrag übernehmen</summary>'
+                . self::form('tarif-import', [], 'pe-form', $hier . '#tarif-import') . '<div class="pe-felder">'
+                . self::wahl('Für wen gilt die Tabelle?', 'bereich', Tarif::BEREICHE, $fb) . self::feld('Gültig ab', 'ab', '', 'date', ' required') . self::feld('Gültig bis (freiwillig)', 'bis', '', 'date') . '</div>'
+                . '<label class="pe-voll">Tabelle aus dem Tarifvertrag (im PDF markieren, kopieren, hier einfügen)<textarea name="text" rows="8" required maxlength="20000" placeholder="Nur die Zeilen der Gehaltstabelle, zum Beispiel:&#10;2.939,59  2.992,56  3.045,53 …"></textarea></label>'
+                . '<p class="muted">Praxisherz liest je Zeile die Beträge (Form 2.939,59). MFA: 6 Tätigkeitsgruppen mit 9 Stufen – als Zeilen je Gruppe oder, wie im Gehaltstarifvertrag, als Zeilen je Berufsjahr-Stufe mit 6 Spalten. '
+                . 'TV-Ärzte/VKA: 4 Zeilen (Entgeltgruppen I bis IV) mit 6, 6, 3 und 2 Beträgen. Danach sehen Sie eine Vorschau; gespeichert wird erst mit „Tabelle übernehmen“.</p>'
+                . '<p class="actions"><button class="primary">Vorschau zeigen</button></p></form></details>';
+            // Eine Fassung ansehen und ändern
+            $je = isset($f['stufen_je']);
+            $kurz = (string)($f['kurz'] ?? 'TG');
+            $o .= '<h4 id="tarif-fassung">' . pe_h(Tarif::BEREICHE[$fb] . ' – Fassung ' . $spanne($f)) . '</h4>'
+                . self::form('tarif-speichern', ['bereich' => $fb], 'pe-form', $hier . '#tarif') . '<div class="pe-felder">' . self::feld('Name', 'name', (string)$f['name'], 'text', ' required maxlength="60"') . self::feld('Gültig ab', 'ab', $f['ab'], 'date', ' required')
+                . self::feld('Gültig bis (freiwillig)', 'bis', (string)$f['bis'], 'date')
                 . self::feld('Wochenstunden Vollzeit', 'wochenstunden', Personal::komma((float)$f['wochenstunden']), 'text', ' required maxlength="5"')
-                . self::feld('Stunden je Monat bei Vollzeit ' . self::hilfe('Teiler für den Stundenlohn: Im Tarifvertrag MFA ist eine Stunde 1/167 des Monatsgehalts.'), 'teiler', (string)(int)$f['teiler'], 'number', ' required min="80" max="220"')
-                . self::feld('Stufen: erstes Berufsjahr je Stufe', 'stufen', implode(', ', $f['stufen']), 'text', ' required maxlength="80"') . '</div>'
+                . self::feld('Stunden je Monat bei Vollzeit ' . self::hilfe('Teiler für den Stundenlohn: Im Tarifvertrag MFA ist eine Stunde 1/167 des Monatsgehalts; bei 40 Wochenstunden sind es rund 174 Stunden im Monat.'), 'teiler', (string)(int)$f['teiler'], 'number', ' required min="80" max="220"')
+                . ($je ? '' : self::feld('Stufen: erstes Berufsjahr je Stufe', 'stufen', implode(', ', $f['stufen']), 'text', ' required maxlength="80"')) . '</div>'
                 . '<div class="pe-breit"><table class="pe-tarif"><tr><th>Gruppe</th>';
-            foreach ($f['stufen'] as $i => $_) $o .= '<th>' . pe_h(str_replace(' Berufsjahr', '', Tarif::stufeText($f, $i))) . '</th>';
+            $breit = max(array_map('count', $f['tabelle']));
+            for ($i = 0; $i < $breit; $i++) $o .= '<th>' . ($je ? 'Stufe ' . ($i + 1) : pe_h(str_replace(' Berufsjahr', '', Tarif::stufeText($f, $i)))) . '</th>';
             $o .= '</tr>';
-            for ($g = 1; $g <= Tarif::GRUPPEN; $g++) {
-                $o .= '<tr><th>TG ' . Tarif::ROEMISCH[$g] . '</th>';
-                foreach ($f['stufen'] as $i => $_) $o .= '<td><input type="text" name="t[' . $g . '][' . $i . ']" value="' . $betrag((int)($f['tabelle'][(string)$g][$i] ?? 0)) . '" inputmode="decimal" maxlength="10" aria-label="TG ' . Tarif::ROEMISCH[$g] . ', Stufe ' . ($i + 1) . '" data-pe-betrag></td>';
+            for ($g = 1; $g <= Tarif::gruppen($f); $g++) {
+                $tg = Tarif::fuerGruppe($f, $g);
+                $o .= '<tr><th>' . pe_h(Tarif::gruppeText($f, $g)) . ($je ? '<br><small>' . pe_h((string)($f['gruppen_namen'][(string)$g] ?? '')) . '</small>' : '') . '</th>';
+                for ($i = 0; $i < $breit; $i++) $o .= isset($tg['stufen'][$i]) ? '<td><input type="text" name="t[' . $g . '][' . $i . ']" value="' . $betrag((int)($f['tabelle'][(string)$g][$i] ?? 0)) . '" inputmode="decimal" maxlength="10" aria-label="' . pe_h($kurz . ' ' . Tarif::ROEMISCH[$g] . ', Stufe ' . ($i + 1)) . '" data-pe-betrag>'
+                    . ($je ? '<small>' . pe_h(str_replace(' Berufsjahr', ' Jahr', Tarif::stufeText($tg, $i))) . '</small>' : '') . '</td>' : '<td>–</td>';
                 $o .= '</tr>';
             }
             $o .= '</table></div><p class="pe-zeile"><label>Alle Beträge der Tabelle um <input type="text" inputmode="decimal" maxlength="5" data-pe-prozent placeholder="z. B. 1"> % erhöhen</label>'
-                . '<button type="button" class="secondary" data-pe-erhoehen>Umrechnen</button> <small class="muted">Danach mit der amtlichen Tabelle vergleichen (Rundung).</small></p>'
-                . '<h4>Ausbildungsvergütung im Monat in €</h4><div class="pe-felder">';
-            foreach ([0, 1, 2] as $j) $o .= self::feld(($j + 1) . '. Ausbildungsjahr', 'azubi[' . $j . ']', $betrag((int)$f['azubi'][$j]), 'text', ' inputmode="decimal" maxlength="10"');
-            $o .= '</div><h4>Sonderzahlung und Urlaub</h4><div class="pe-felder">'
+                . '<button type="button" class="secondary" data-pe-erhoehen>Umrechnen</button> <small class="muted">Danach mit der amtlichen Tabelle vergleichen (Rundung).</small></p>';
+            if (!$je) {
+                $o .= '<h4>Ausbildungsvergütung im Monat in €</h4><div class="pe-felder">';
+                foreach ([0, 1, 2] as $j) $o .= self::feld(($j + 1) . '. Ausbildungsjahr', 'azubi[' . $j . ']', $betrag((int)$f['azubi'][$j]), 'text', ' inputmode="decimal" maxlength="10"');
+                $o .= '</div>';
+            } else $o .= '<p class="pe-hin">Die Stufen richten sich nach den Jahren der Tätigkeit in der Entgeltgruppe; maßgeblich ist in der Akte der „Beginn der Berufsjahre“ (bei Fachärztinnen und Fachärzten: Beginn der fachärztlichen Tätigkeit).</p>';
+            $o .= '<h4>Sonderzahlung und Urlaub</h4><div class="pe-felder">'
                 . self::feld('Sonderzahlung im ersten Jahr in % eines Monatsgehalts', 'sonder_erstes', (string)(int)$f['sonder']['erstes'], 'number', ' min="0" max="200" required')
                 . self::feld('Sonderzahlung ab dem zweiten Jahr in %', 'sonder_danach', (string)(int)$f['sonder']['danach'], 'number', ' min="0" max="200" required')
                 . self::feld('Wartezeit in vollen Monaten am 1. Dezember', 'sonder_monate', (string)(int)$f['sonder']['monate'], 'number', ' min="0" max="12" required')
                 . self::feld('Urlaubstage (5-Tage-Woche)', 'urlaub', (string)(int)$f['urlaub'], 'number', ' min="20" max="45" required') . self::feld('Urlaubstage ab 55 Jahren', 'urlaub55', (string)(int)$f['urlaub55'], 'number', ' min="20" max="45" required')
                 . '</div><p class="actions"><button class="primary">Tarif speichern</button></p></form>';
-            if (count($alle) > 1) $o .= self::form('tarif-loeschen', ['id' => $f['id']], 'inline', $hier . '#tarif') . '<p class="pe-knoepfe">Fassung ab ' . Personal::d($f['ab']) . ' löschen ' . self::muell('Fassung löschen', 'Fassung löschen?') . '</p></form>';
+            $o .= self::form('tarif-loeschen', ['id' => $f['id']], 'inline', $hier . '#tarif') . '<p class="pe-knoepfe">Fassung ' . pe_h($spanne($f)) . ' löschen ' . self::muell('Fassung löschen', 'Fassung löschen?') . '</p></form>';
             $o .= '</details><details class="fold" id="rechner"><summary><strong>Rechner</strong></summary>' . self::OHNE_GEWAEHR . self::form('rechner-speichern', [], 'pe-form', $hier . '#rechner') . '<div class="pe-felder">'
                 . self::feld('Feiertage auf Werktagen im Jahr ' . self::hilfe('Für „je anwesender Stunde“. In Bayern sind es je nach Jahr etwa 9 bis 12.'), 'feiertage', Tarif::einstellung('feiertage'), 'number', ' min="0" max="20" required')
                 . self::feld('Arbeitgeberanteile pauschal in % ' . self::hilfe('Sozialversicherung, Umlagen und Berufsgenossenschaft zusammen, grob 21 bis 24 %. Den genauen Satz nennt Ihr Lohnbüro.'), 'ag_prozent', Tarif::einstellung('ag_prozent'), 'text', ' maxlength="5" required')
