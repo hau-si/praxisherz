@@ -91,7 +91,7 @@ final class Ansicht {
 
     public static function tag(string $text, string $stufe): string { return $text === '' ? '' : '<span class="tag ' . pe_h($stufe) . '">' . pe_h($text) . '</span>'; }
 
-    public static function avatar(array $m, string $klasse = ''): string { return '<span class="pe-av' . ($klasse !== '' ? ' ' . $klasse : '') . '" aria-hidden="true">' . pe_h(Personal::kuerzel($m)) . '</span>'; }
+    public static function avatar(array $m, string $klasse = ''): string { return '<span class="pe-av' . ($klasse !== '' ? ' ' . $klasse : '') . (isset(Personal::$farben[(string)($m['login'] ?? '')]) ? ' pf-' . Personal::$farben[(string)$m['login']] : '') . '" aria-hidden="true">' . pe_h(Personal::kuerzel($m)) . '</span>'; }
 
     public static function meldung(?string $ok, ?string $fehler, ?string $info = null): string {
         if ($fehler !== null && $fehler !== '') return '<p class="error" role="alert">' . pe_h($fehler) . '</p>';
