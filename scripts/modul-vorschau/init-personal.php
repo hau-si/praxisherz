@@ -27,7 +27,7 @@ $frieda = $p::speichern(0, ['vorname' => 'Frieda', 'nachname' => 'Probe', 'art' 
 $weg = $p::speichern(0, ['vorname' => 'Gerda', 'nachname' => 'Test', 'art' => 'mfa', 'eintritt' => '2015-01-01', 'austritt' => $t('-8 months'), 'berufsjahre_ab' => '2005-08-01'], $logins, $wer);
 $v = static fn(int $ma, array $d) => $p::vertragSpeichern($ma, 0, $d + ['tage' => '5', 'urlaub' => '29', 'modus' => 'tarif', 'gruppe' => '1', 'sonder' => 'tarif'], $wer);
 $v($carla, ['ab' => '2016-09-01', 'stunden' => '20', 'tage' => '3', 'urlaub' => '18', 'gruppe' => '2']);
-$v($carla, ['ab' => '2021-01-01', 'stunden' => '30', 'tage' => '4', 'urlaub' => '24', 'gruppe' => '3', 'notiz' => 'Aufstockung, NäPA abgeschlossen']);
+$v($carla, ['ab' => '2021-01-01', 'stunden' => '30', 'tage' => '4', 'urlaub' => '29', 'urlaub_voll' => '1', 'urlaub_extra' => '1', 'urlaub_extra_text' => 'Betriebszugehörigkeit', 'gruppe' => '3', 'notiz' => 'Aufstockung, NäPA abgeschlossen']);
 $v($carla, ['ab' => $t('first day of +3 months'), 'stunden' => '25', 'tage' => '4', 'urlaub' => '24', 'gruppe' => '3', 'notiz' => 'auf eigenen Wunsch']);
 $v($ben, ['ab' => $t('-5 months'), 'stunden' => '38,5', 'gruppe' => '2']);
 $v($dana, ['ab' => '2018-01-01', 'stunden' => '38,5', 'urlaub' => '31', 'gruppe' => '5', 'zulage' => '150']);

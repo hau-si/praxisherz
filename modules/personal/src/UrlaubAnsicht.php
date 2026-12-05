@@ -7,7 +7,7 @@ final class UrlaubAnsicht {
     /** Ansicht → [Text, nur mit dem Recht „urlaub“] */
     public const ANSICHTEN = ['plan' => ['Monatsplan', false], 'jahr' => ['Mein Jahr', false], 'konto' => ['Stundenkonto', false], 'antraege' => ['Anträge', true], 'team' => ['Übersicht', true]];
     /** Art → Klasse der Zelle im Plan */
-    private const KLASSE = ['urlaub' => 'u', 'ausgleich' => 'g', 'fortbildung' => 'f', 'schule' => 'f', 'krank' => 'k'];
+    private const KLASSE = ['urlaub' => 'u', 'ausgleich' => 'g', 'sonder' => 's', 'fortbildung' => 'f', 'schule' => 'f', 'krank' => 'k'];
 
     private static function h(string $t): string { return pe_h($t); }
     private static function u(array $q): string { return Ansicht::u('/urlaub', $q); }
@@ -27,7 +27,7 @@ final class UrlaubAnsicht {
 
     private static function legende(bool $jahr, bool $mark = false): string {
         $o = '<p class="pe-legende">' . ($mark ? '<span><i class="pe-dieser"></i>dieser Antrag</span>' : '') . '<span><i class="u"></i>Urlaub</span><span><i class="a"></i>beantragt</span>';
-        if (self::darf() || $jahr) $o .= '<span><i class="k"></i>krank</span><span><i class="f"></i>Fortbildung, Berufsschule</span><span><i class="g"></i>Freizeitausgleich (FZA)</span>';
+        if (self::darf() || $jahr) $o .= '<span><i class="k"></i>krank</span><span><i class="f"></i>Fortbildung, Berufsschule</span><span><i class="g"></i>Freizeitausgleich (FZA)</span><span><i class="s"></i>Sonderurlaub</span>';
         if (!self::darf() && !$jahr) $o .= '<span><i class="x"></i>abwesend</span>';
         return $o . '<span><i class="zu"></i>Praxis geschlossen</span><span><i class="ft"></i>Feiertag</span>' . ($jahr ? '<span><i class="eng"></i>es wird eng im Team</span>' : '') . '</p>';
     }
@@ -80,7 +80,7 @@ final class UrlaubAnsicht {
         $t = static fn(float $x): string => Personal::komma($x, 1);
         $rest = $k['uebertrag'] > 0 ? ($k['verfallen'] > 0 ? $t($k['verfallen']) . ' verfallen am ' . Personal::d($k['verfall'])
             : ($k['verfaellt'] > 0 ? $t($k['verfaellt']) . ' verfallen am ' . Personal::d($k['verfall']) . ', wenn nicht genommen' : 'aufgebraucht oder verplant')) : '';
-        return '<div class="pe-werte pe-urlaub-werte">' . Ansicht::wert('Anspruch ' . $jahr, $t($k['anspruch'] + $k['zusatz']), $k['zusatz'] != 0.0 ? 'mit Korrektur ' . ($k['zusatz'] > 0 ? '+' : '−') . $t(abs($k['zusatz'])) : 'Tage aus dem Vertrag')
+        return '<div class="pe-werte pe-urlaub-werte">' . Ansicht::wert('Anspruch ' . $jahr, $t($k['anspruch'] + $k['zusatz']), $k['zusatz'] != 0.0 ? 'mit Korrektur ' . ($k['zusatz'] > 0 ? '+' : '−') . $t(abs($k['zusatz'])) : ($k['ganz'] ? '' : 'anteilig für ' . $k['monate'] . ($k['monate'] === 1 ? ' Monat' : ' Monate') . ' · ') . $t($k['gesetzlich']) . ' gesetzlich, ' . $t($k['vertraglich']) . ' vertraglich')
             . Ansicht::wert('Rest aus ' . ($jahr - 1), $t($k['uebertrag']), $rest)
             . Ansicht::wert('Genommen oder genehmigt', $t($k['genommen'] + $k['geplant']), $t($k['genommen']) . ' genommen · ' . $t($k['geplant']) . ' geplant')
             . Ansicht::wert('Noch frei', $t($k['frei']), $k['beantragt'] > 0 ? $t($k['beantragt']) . ' beantragt (schon abgezogen)' : 'von ' . $t($k['gesamt']) . ' Tagen') . '</div>';

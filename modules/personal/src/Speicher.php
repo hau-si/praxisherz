@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 9;
+    public const VERSION = 10;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -261,6 +261,13 @@ final class Speicher {
                 $pdo->exec('ALTER TABLE ' . $t . ' ADD COLUMN plaetze TEXT NOT NULL DEFAULT \'\'');
             }
             $pdo->exec('ALTER TABLE schichten ADD COLUMN platz INTEGER NOT NULL DEFAULT 0');
+        }
+        if ($v < 10) {
+            // Urlaub im Vertragsstand einzeln: urlaub_alter = Zuschlag wegen Alter in Tagen (-1 = automatisch nach der Einstellung, so rechneten alle Stände bisher),
+            // urlaub_extra = weitere Urlaubstage mit eigener Bezeichnung (z. B. Betriebszugehörigkeit).
+            $pdo->exec('ALTER TABLE vertraege ADD COLUMN urlaub_alter INTEGER NOT NULL DEFAULT -1');
+            $pdo->exec('ALTER TABLE vertraege ADD COLUMN urlaub_extra INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('ALTER TABLE vertraege ADD COLUMN urlaub_extra_text TEXT NOT NULL DEFAULT \'\'');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
