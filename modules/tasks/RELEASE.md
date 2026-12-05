@@ -3,7 +3,7 @@
 ## 0.1.0-beta.26
 
 - **Farbe je Arbeitsplatz:** Unter Listen → Arbeitsplätze wählen Sie für jeden Arbeitsplatz eine von 20 Farben. Der Dienstplan (Modul Personal ab
-  0.1.0-beta.20) zeigt den Arbeitsplatz in dieser Farbe. Datenbank Fassung 8. Die Farbpunkte brauchen Basis 0.22.0-beta.163.
+  0.1.0-beta.21) zeigt den Arbeitsplatz in dieser Farbe. Datenbank Fassung 8. Die Farbpunkte brauchen Basis 0.22.0-beta.163.
 - Nur mit Tests geprüft, nicht auf der VM.
 
 ## 0.1.0-beta.25
