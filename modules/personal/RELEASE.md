@@ -1,5 +1,17 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.13
+
+- **Praxisurlaub aus den Öffnungszeiten (braucht Basis 0.22.0-beta.156):** Hat eine Schließung der Art „Urlaub“ unter Praxis → Öffnungszeiten den Haken „Bei allen
+  Mitarbeitern in diesem Zeitraum Urlaub eintragen“, steht der Zeitraum bei jeder Person als genehmigter Urlaub („Praxisurlaub“) und zählt im Urlaubskonto.
+  Gezählt werden nur die Arbeitstage laut Vertrag – bei Teilzeit an einzelnen Tagen also nur diese; der Eintrag reicht vom ersten bis zum letzten Arbeitstag.
+  Tage, an denen schon etwas eingetragen ist (krank, Fortbildung, eigener Urlaub), bleiben unberührt. Wer erst im Zeitraum eintritt, bekommt den Urlaub ab dem
+  Eintritt. Geplante Dienste dieser Tage fallen weg. Die Person sieht einen Hinweis.
+- Wird die Schließung geändert oder gelöscht oder der Haken entfernt, zieht Personal nach: heutige und künftige Tage verschwinden, vergangene bleiben.
+  Streicht die Praxisleitung den Praxisurlaub bei einer einzelnen Person (Urlaub → Team bzw. Jahr der Person), kommt er für sie nicht wieder.
+- Es wird nicht geprüft, ob die Urlaubstage der Person reichen; das Urlaubskonto kann dadurch ins Minus gehen. Datenbank-Fassung 6 (Spalte `praxis`).
+- **Nicht geprüft:** auf der VM und mit echter Basis (Paket `zeiten`); nur Tests. Nicht rechtlich geprüft.
+
 ## 0.1.0-beta.12
 
 - **Anträge mit Übersicht (Recht „Urlaub genehmigen“):** Unter „Urlaub → Anträge“ steht zum gewählten Antrag gleich der Monatsplan des Teams – im Monat des

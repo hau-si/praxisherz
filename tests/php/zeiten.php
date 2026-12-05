@@ -45,6 +45,13 @@ function test_eingaben_und_texte(): void {
     $e = $z->ereignis($id);
     check(count($z->ereignisse()) === 1 && count($e['vertretung']) === 2 && $e['vertretung'][1]['praxen'] === [$b], 'Vertretung je Zeitraum');
     problem(fn() => $z->ereignisSpeichern(['art' => 'urlaub', 'von' => '2026-12-23', 'bis' => '2026-12-20']), 422, 'Bis vor Von');
+    // Praxisurlaub für alle Mitarbeiter (Modul Personal): nur Art „Urlaub“, nur ganztags; steht als „personal“ im Paket
+    check($e['personal'] === false && $z->paket()['ereignisse'][0]['personal'] === false, 'ohne Haken kein Urlaub bei den Mitarbeitern');
+    $z->ereignisSpeichern(['id' => $id, 'art' => 'urlaub', 'titel' => 'Weihnachtsurlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03', 'homepage' => '1', 'telefon' => '1', 'personal' => '1',
+        'v_von' => ['2026-12-23', '2027-01-02'], 'v_bis' => ['2026-12-31', '2027-01-03'], 'v_praxis' => [$a, $b]]);
+    check($z->ereignis($id)['personal'] === true && $z->paket()['ereignisse'][0]['personal'] === true, 'Haken „Urlaub bei allen Mitarbeitern“ gespeichert und im Paket');
+    problem(fn() => $z->ereignisSpeichern(['art' => 'fortbildung', 'von' => '2026-12-28', 'personal' => '1']), 422, 'Urlaub für alle nur bei Art Urlaub');
+    problem(fn() => $z->ereignisSpeichern(['art' => 'urlaub', 'von' => '2026-12-28', 'stunden' => '14-18', 'personal' => '1']), 422, 'Urlaub für alle nur ganztags');
     problem(fn() => $z->ereignisSpeichern(['art' => 'urlaub', 'von' => '2026-12-23', 'v_von' => ['2026-12-01'], 'v_bis' => [''], 'v_praxis' => [$a]]), 422, 'Vertretung außerhalb');
     problem(fn() => $z->ereignisSpeichern(['art' => 'sonder', 'von' => '2026-12-31']), 422, 'Sonderöffnung ohne Zeiten');
     problem(fn() => $z->ereignisSpeichern(['art' => 'urlaub', 'von' => '31.02.2026']), 422, 'ungültiges Datum');

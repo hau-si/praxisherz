@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.156
+
+- **Praxisurlaub für alle Mitarbeiter:** Bei einer Schließung der Art „Urlaub“ (Praxis → Öffnungszeiten) gibt es den Haken „Bei allen Mitarbeitern in diesem
+  Zeitraum Urlaub eintragen“. Das Modul Personal (ab 0.1.0-beta.13) trägt den Zeitraum dann bei jeder Person als genehmigten Urlaub ein, bei Teilzeit nur an den
+  Arbeitstagen. Nur bei ganztägiger Schließung; im Paket `zeiten` steht dafür das neue Feld `personal` je Eintrag (ältere Module übergehen es).
+- **Nicht geprüft:** auf der VM; nur Tests. Vorab wurden keine Entwürfe gezeigt.
+
 ## 0.22.0-beta.155
 
 - „Neu in Praxisherz“: Eintrag zur Übersicht bei Urlaubsanträgen (Personal 0.1.0-beta.12). Vorschau der Module: Die Beispieldaten für Personal ließen sich an

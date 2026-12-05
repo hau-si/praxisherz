@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 5;
+    public const VERSION = 6;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -234,6 +234,10 @@ final class Speicher {
             // (0 = wie eingetragen, so standen alle Stände bisher); urlaub_sb = Zusatzurlaub bei Schwerbehinderung in Tagen der 5-Tage-Woche.
             $pdo->exec('ALTER TABLE vertraege ADD COLUMN urlaub_voll INTEGER NOT NULL DEFAULT 0');
             $pdo->exec('ALTER TABLE vertraege ADD COLUMN urlaub_sb INTEGER NOT NULL DEFAULT 0');
+        }
+        if ($v < 6) {
+            // Praxisurlaub aus Praxis → Öffnungszeiten: praxis = Kennung des Eintrags dort ('' = von Hand eingetragen oder beantragt).
+            $pdo->exec('ALTER TABLE abwesenheiten ADD COLUMN praxis TEXT NOT NULL DEFAULT \'\'');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
