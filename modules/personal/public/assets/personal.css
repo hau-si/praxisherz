@@ -413,3 +413,24 @@ table.pe-tarif th small { display: block; font-size: 12px; font-weight: 400; col
 .pe-import { border: 1px solid #bfe0d2; border-radius: 10px; padding: 12px 14px; margin: 0 0 12px; }
 .pe-import h4 { margin: 0 0 8px; }
 .pe-import-auf { margin: 0 0 16px; }
+/* Hinweis „Resturlaub verfällt“ */
+.pe-rest { border-left: 4px solid #d99a00; }
+.pe-rest-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 4px; }
+/* Urlaubsplan: Woche | Monat | Jahr, krank rot */
+.pe-plan .k, .pe-tage .k, .pe-legende i.k { background: #c0392b; color: #ffffff; }
+.pe-plan td.k.halb { background: linear-gradient(90deg, #c0392b 50%, transparent 50%); }
+.pe-zeitwahl { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.pe-zeitwahl a { padding: 6px 12px; font-size: 13px; font-weight: 600; color: inherit; text-decoration: none; background: #ffffff; }
+.pe-zeitwahl a + a { border-left: 1px solid var(--line); }
+.pe-zeitwahl a.on { background: var(--teal); color: #ffffff; }
+.pe-plan-woche td { min-width: 96px; height: 36px; padding: 0 6px; font-size: 12px; vertical-align: middle; }
+.pe-plan-woche thead th { padding: 4px 0; }
+.pe-plan-jahr { table-layout: fixed; }
+.pe-plan-jahr th.n { width: 170px; }
+.pe-plan-jahr td { min-width: 0; border-left: 0; border-right: 0; height: 24px; }
+.pe-plan-jahr td.m1, .pe-plan-jahr th.mo { border-left: 1px solid var(--line); }
+.pe-plan-jahr th.mo { min-width: 0; height: 26px; }
+.pe-plan-jahr th.mo a { color: inherit; text-decoration: none; display: block; }
+.pe-plan-jahr th.mo a:hover, .pe-plan-jahr th.mo a:focus-visible { text-decoration: underline; }
+.pe-plan-jahr td.heute { box-shadow: inset 2px 0 0 #1d2b27; }
+.pe-plan-jahr td.pe-dieser { box-shadow: inset 0 3px 0 #c2410c, inset 0 -3px 0 #c2410c; }

@@ -1,5 +1,23 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.25
+
+- **Hinweis „Resturlaub verfällt“ mit Bestätigung in der Akte:** Hat eine Person Urlaub aus dem Vorjahr, für den bis zum Verfallstag
+  (Einstellungen → Urlaub, Vorgabe 31.03.) weder Urlaub genommen noch eingetragen oder beantragt ist, steht vom 1. Januar bis zum Verfallstag
+  oben auf ihrer Startseite und auf der Seite „Urlaub“ ein Hinweis mit der Zahl der Tage, dem Verfallstag und dem Knopf „Zur Kenntnis
+  genommen“; dazu ein Punkt in „Mein Überblick“. Die Bestätigung wird mit Wortlaut, Tagen, Datum, Uhrzeit und Name dauerhaft gespeichert
+  (Team → Person → Verlauf und „Mein Jahr“; nicht änderbar, gelöscht nur mit der ganzen Akte). Wer keinen Resturlaub hat oder ihn schon
+  verplant hat, sieht nichts. Die Praxisleitung (Recht „Urlaub genehmigen“) sieht unter Urlaub → Übersicht, wer noch nicht bestätigt hat,
+  und kann mit „Übergeben“ vermerken, dass der Hinweis auf anderem Weg übergeben wurde (z. B. für Personen ohne Konto). Es geht keine
+  E-Mail hinaus. Nicht rechtlich geprüft – ob der Hinweis in dieser Form für den Verfall genügt, klären Sie bitte mit Ihrer Beratung.
+- **Krank ist rot** im Urlaubsplan, in „Mein Jahr“ und in der Legende (bisher grau). Wer das Recht „Urlaub genehmigen“ nicht hat, sieht bei
+  anderen weiterhin nur „abwesend“ in Grau.
+- **Urlaubsplan mit Woche | Monat | Jahr:** Der Reiter „Monatsplan“ heißt „Urlaubsplan“ und hat einen Umschalter. **Woche:** breite Felder
+  mit der Art im Klartext und der Zahl der Anwesenden. **Monat:** wie bisher. **Jahr:** das ganze Team auf einen Blick, jeder Tag ein
+  Strich, Monate als Spalten (Klick auf den Monat zeigt ihn groß). Adressen `?zeit=woche&woche=<Tag>` und `?zeit=jahr&jahr=<Jahr>`.
+- Datenbank-Fassung 13 (Tabelle `urlaub_kenntnis`). Keine Entwürfe gezeigt. Geprüft mit Tests und in der Vorschau (Chromium, auch 390 px);
+  nicht auf der VM.
+
 ## 0.1.0-beta.24
 
 - **Heiligabend und Silvester je Vertrag:** Im Vertragsstand (Team → Person → Vertrag und Gehalt) gibt es je Tag die Wahl „Vorgabe nach Tarif“,

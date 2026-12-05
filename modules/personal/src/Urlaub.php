@@ -657,6 +657,55 @@ final class Urlaub {
             'gesetzlich' => $info['gesetzlich'], 'vertraglich' => $info['vertraglich'], 'monate' => $info['monate'], 'ganz' => $info['ganz']];
     }
 
+    // ---- Hinweis: Resturlaub verfällt -----------------------------------------------------------------------------------------
+
+    /**
+     * Hinweis an eine Person, dass Resturlaub aus dem Vorjahr am Verfallstag wegfällt – nur wenn es sie betrifft: es gibt einen Verfallstag,
+     * er liegt noch vor ihr, vom Rest ist bis dahin nicht alles genommen, geplant oder beantragt, und der Hinweis dieses Jahres ist noch nicht bestätigt.
+     * @return ?array{jahr:int, aus:int, tage:float, verfall:string, text:string}
+     */
+    public static function resthinweis(array $m, ?string $heute = null): ?array {
+        $heute ??= self::heute();
+        $jahr = (int)substr($heute, 0, 4);
+        $verfall = self::verfall($jahr);
+        if ($verfall === '' || $heute > $verfall || ($m['austritt'] !== '' && $m['austritt'] < $heute)) return null;
+        $st = self::pdo()->prepare('SELECT 1 FROM urlaub_kenntnis WHERE mitarbeiter = ? AND jahr = ?');
+        $st->execute([(int)$m['id'], $jahr]);
+        if ($st->fetchColumn() !== false) return null;
+        $tage = self::konto($m, $jahr, $heute)['verfaellt'];
+        if ($tage <= 0) return null;
+        return ['jahr' => $jahr, 'aus' => $jahr - 1, 'tage' => $tage, 'verfall' => $verfall, 'text' => 'Sie haben noch ' . self::tageText($tage) . ' Urlaub aus ' . ($jahr - 1)
+            . ', für die bis zum ' . Personal::d($verfall) . ' kein Urlaub eingetragen ist. Bitte beantragen Sie diesen Urlaub rechtzeitig und nehmen Sie ihn bis zum ' . Personal::d($verfall)
+            . '. Urlaub aus ' . ($jahr - 1) . ', der bis dahin nicht genommen ist, verfällt ersatzlos.'];
+    }
+
+    /**
+     * Hält dauerhaft fest, dass die Person den Hinweis erhalten hat. $leitung = die Praxisleitung vermerkt es für sie (z. B. auf Papier übergeben).
+     * Steht danach in der Tabelle und im Verlauf der Akte; je Person und Jahr einmal.
+     */
+    public static function kenntnisBestaetigen(array $m, array $wer, bool $leitung = false): void {
+        $h = self::resthinweis($m);
+        if (!$h) throw new InvalidArgumentException('Dazu gibt es keinen offenen Hinweis mehr.');
+        self::pdo()->prepare('INSERT INTO urlaub_kenntnis (mitarbeiter, jahr, tage, verfall, text, art, zeit, login, name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([(int)$m['id'], $h['jahr'], $h['tage'], $h['verfall'], $h['text'], $leitung ? 'leitung' : 'selbst', time(), (string)$wer['login'], (string)$wer['name']]);
+        Personal::merken((int)$m['id'], $wer, 'Hinweis „' . self::tageText($h['tage']) . ' Resturlaub aus ' . $h['aus'] . ' verfallen am ' . Personal::d($h['verfall']) . '“ '
+            . ($leitung ? 'übergeben (von der Praxisleitung vermerkt)' : 'erhalten und bestätigt'));
+    }
+
+    /** @return list<array> bestätigte Hinweise einer Person, neuester zuerst */
+    public static function kenntnisse(int $ma): array {
+        $st = self::pdo()->prepare('SELECT * FROM urlaub_kenntnis WHERE mitarbeiter = ? ORDER BY jahr DESC');
+        $st->execute([$ma]);
+        return $st->fetchAll();
+    }
+
+    /** @return list<array{m:array, h:array}> Personen, deren Hinweis noch nicht bestätigt ist (für die Praxisleitung) */
+    public static function kenntnisOffen(array $team): array {
+        $o = [];
+        foreach ($team as $m) if ($h = self::resthinweis($m)) $o[] = ['m' => $m, 'h' => $h];
+        return $o;
+    }
+
     // ---- Besetzung ------------------------------------------------------------------------------------------------------------
 
     /**

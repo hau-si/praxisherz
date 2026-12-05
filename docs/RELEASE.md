@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.169
+
+- Mitgeliefertes Modul Personal 0.1.0-beta.25 (Hinweis auf verfallenden Resturlaub mit Bestätigung in der Personalakte; krank rot im
+  Urlaubsplan; Urlaubsplan mit Woche, Monat und Jahr). Suche: „Resturlaub“, „verfällt“, „Jahresübersicht“, „Urlaubskalender“ führen zu
+  Personal → Urlaub. Nicht auf der VM.
+
 ## 0.22.0-beta.168
 
 - Mitgeliefertes Modul Personal 0.1.0-beta.24 (Heiligabend und Silvester je Vertragsstand mit Vorgabe nach Tarif; Vertragsstand „ohne Gehalt“
