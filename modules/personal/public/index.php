@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzlePersonal\{Ansicht, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Urlaub, UrlaubAnsicht, ZeitAnsicht, Zeiten};
+use KienzlePersonal\{Ansicht, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Urlaub, UrlaubAnsicht, Werdegang, ZeitAnsicht, Zeiten};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -358,6 +358,19 @@ try {
                     $darf($r['akte']);
                     Fristen::anlegen($ma, $_POST, $wer);
                     pe_weiter($akte($ma, 'stamm'), 'frist');
+                case 'abschnitt-neu':
+                    $darf($r['akte']);
+                    Werdegang::anlegen($ma, $_POST, $wer);
+                    pe_weiter($akte($ma, 'stamm') . '&bj=1#berufsjahre', 'abschnitt');
+                case 'abschnitt-loeschen':
+                    $darf($r['akte']);
+                    $ma = Werdegang::loeschen($id, $wer);
+                    pe_weiter($ma > 0 ? $akte($ma, 'stamm') . '&bj=1#berufsjahre' : $base . '/team', 'abschnitt-weg');
+                case 'bj-stufe':
+                case 'bj-werdegang':
+                    $darf($r['akte']);
+                    $beginn = $aktion === 'bj-stufe' ? Werdegang::ausStufe($ma, $_POST, $wer) : Werdegang::uebernehmen($ma, $wer);
+                    pe_weiter($akte($ma, 'stamm') . '&bj=1#berufsjahre', '', '', 'Beginn der Berufsjahre: ' . Personal::d($beginn) . ' – in die Stammdaten übernommen.');
                 case 'frist-erledigt':
                     $darf($r['akte']);
                     Fristen::erledigen($id, $wer);

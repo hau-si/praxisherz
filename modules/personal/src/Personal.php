@@ -149,6 +149,7 @@ final class Personal {
         $p = self::pdo();
         $p->prepare('DELETE FROM mitarbeiter WHERE id = ?')->execute([$id]);
         $p->prepare('DELETE FROM verlauf WHERE mitarbeiter = ?')->execute([$id]);
+        $p->prepare('DELETE FROM werdegang WHERE mitarbeiter = ?')->execute([$id]);
         $p->prepare('DELETE FROM gemeldet WHERE schluessel LIKE ?')->execute(['%:' . $id . ':%']);
     }
 
