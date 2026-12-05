@@ -690,9 +690,15 @@ check(ort(aufruf($dir, $tt, 'erika', '', 'admin', $post(['aktion' => 'tausch-ent
 $o = aufruf($dir, '/personal/urlaub?zeit=woche&woche=2027-01-06', 'erika', '', 'admin');
 check(str_contains($o, 'Team: Woche vom 04.01.2027 bis 10.01.2027') && str_contains($o, 'pe-plan pe-plan-woche') && str_contains($o, 'zeit=woche&amp;woche=2027-01-11') && str_contains($o, 'zeit=woche&amp;woche=2026-12-28')
     && str_contains($o, '>Heilige Drei Könige</td>') && str_contains($o, 'class="on" aria-current="true"') && !str_contains($o, ' style="'), 'Urlaubsplan: Woche mit Text in den Feldern');
-$o = aufruf($dir, '/personal/urlaub?zeit=jahr&jahr=2027', 'erika', '', 'admin');
-check(str_contains($o, 'Team: Jahr 2027') && str_contains($o, 'pe-plan pe-plan-jahr') && substr_count($o, 'scope="col" class="mo') === 12 && str_contains($o, 'colspan="28"') && str_contains($o, 'zeit=jahr&amp;jahr=2028')
-    && str_contains($o, 'title="06.01.2027: Heilige Drei Könige"') && !str_contains($o, 'scope="row">anwesend'), 'Urlaubsplan: Jahr, jeder Tag ein Strich');
+db($dir)->exec("INSERT INTO abwesenheiten (mitarbeiter, art, von, bis, status, login, name, zeit) SELECT id, 'krank', '2027-03-02', '2027-03-03', 'genehmigt', 'erika', 'Dr. med. Erika Beispiel', 1 FROM mitarbeiter WHERE login = 'anna'");
+$o = aufruf($dir, '/personal/urlaub?zeit=jahr&jahr=2027&tag=2027-03-02', 'erika', '', 'admin');
+check(str_contains($o, 'Team: Jahr 2027') && str_contains($o, 'pe-jahr pe-teamjahr') && substr_count($o, 'class="pe-monat"') === 12 && str_contains($o, 'zeit=jahr&amp;jahr=2028') && !str_contains($o, 'pe-plan-jahr')
+    && str_contains($o, 'title="Heilige Drei Könige"') && !str_contains($o, 'scope="row">anwesend') && !str_contains($o, ' style="'), 'Urlaubsplan: Jahr als Kalender');
+check(str_contains($o, 'zeit=jahr&amp;jahr=2027&amp;tag=2027-03-02#pe-tagkarte') && str_contains($o, '<span class="pe-str"><i class="k"></i></span>') && str_contains($o, 'id="pe-tagkarte"') && str_contains($o, 'Di 02.03.2027')
+    && str_contains($o, ': Krank') && str_contains($o, 'anwesend ') && str_contains($o, 'gewaehlt'), 'Jahr: Strich je abwesender Person, Tag zeigt wer fehlt');
+$o = aufruf($dir, '/personal/urlaub?zeit=jahr&jahr=2027&tag=2027-03-02', 'ben', 'eigenes');
+check(str_contains($o, '<span class="pe-str"><i class="x"></i></span>') && str_contains($o, ': abwesend') && !str_contains($o, ': Krank'), 'Jahr: ohne Recht nur „abwesend“');
+db($dir)->exec("DELETE FROM abwesenheiten WHERE art = 'krank' AND von = '2027-03-02'");
 check(str_contains(aufruf($dir, '/personal/urlaub?zeit=unsinn&woche=x&jahr=1', 'anna', 'eigenes'), 'Team: Dezember 2026'), 'Urlaubsplan: unbekannter Zeitraum = Monat');
 check(str_contains((string)file_get_contents(dirname(__DIR__) . '/public/assets/personal.css'), '.pe-plan .k, .pe-tage .k, .pe-legende i.k { background: #c0392b;'), 'krank ist rot');
 $annaId = (int)db($dir)->query("SELECT id FROM mitarbeiter WHERE login = 'anna'")->fetchColumn();

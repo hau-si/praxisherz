@@ -7,6 +7,7 @@ final class UrlaubAnsicht {
     /** Ansicht → [Text, nur mit dem Recht „urlaub“] */
     public const ANSICHTEN = ['plan' => ['Urlaubsplan', false], 'jahr' => ['Mein Jahr', false], 'konto' => ['Stundenkonto', false], 'antraege' => ['Anträge', true], 'team' => ['Übersicht', true]];
     /** Art → Klasse der Zelle im Plan */
+    private const STRICHE = 5;   // höchstens so viele Striche je Tag im Jahr des Teams, der letzte steht dann für „und weitere“
     private const KLASSE = ['urlaub' => 'u', 'ausgleich' => 'g', 'sonder' => 's', 'fortbildung' => 'f', 'schule' => 'f', 'krank' => 'k'];
 
     private static function h(string $t): string { return pe_h($t); }
@@ -131,7 +132,7 @@ final class UrlaubAnsicht {
      * Karte mit dem Monatsplan des Teams. $q = Adresse, in der geblättert wird; $mark = ein Antrag, dessen Tage und Zeile hervorgehoben sind
      * (Anträge der Praxisleitung: „passt das noch?“).
      */
-    private static function planKarte(?array $ich, string $monat, array $q = [], ?array $mark = null, string $zeit = 'monat', string $ab = ''): string {
+    private static function planKarte(?array $ich, string $monat, array $q = [], ?array $mark = null, string $zeit = 'monat', string $ab = '', string $tag = ''): string {
         $heute = Urlaub::heute();
         if ($zeit === 'woche') {
             $von = Zeiten::montag($ab !== '' ? $ab : $heute);
@@ -172,19 +173,13 @@ final class UrlaubAnsicht {
             . '<a class="ib" href="' . self::h(self::u($q + $zq + $nach) . $anker) . '" title="' . $worte[1] . '" aria-label="' . $worte[1] . '">' . Ansicht::ico('weiter') . '</a>'
             . ($mark ? '' : '<a class="button primary mit-icon" href="' . self::h(self::u(['neu' => 1, 'monat' => substr($mitte, 0, 7)])) . '">' . Ansicht::ico('plus') . ($ich ? 'Urlaub oder FZA beantragen' : 'Abwesenheit eintragen') . '</a>') . '</div>';
         if (!$team) return $o . '<p class="muted leerstand">Noch keine Personalakten.</p></section>';
+        if ($zeit === 'jahr') return $o . self::teamJahr($ich, $team, $bel, $pt, $mind, (int)$ab, $tag) . '</section>';
         $tage = [];
         for ($d = $von; $d <= $bis; $d = Zeiten::plus($d, 1)) $tage[] = $d;
         $o .= '<div class="pe-breit"><table class="pe-plan' . ($zeit === 'monat' ? '' : ' pe-plan-' . $zeit) . '"><thead><tr><th class="n" scope="col">Name</th>';
-        if ($zeit === 'jahr') {
-            for ($i = 1; $i <= 12; $i++) {
-                $mm = sprintf('%04d-%02d', (int)$ab, $i);
-                $o .= '<th scope="col" class="mo' . ($mm === substr($heute, 0, 7) ? ' heute' : '') . '" colspan="' . (int)date('t', strtotime($mm . '-01 12:00:00')) . '"><a href="' . self::h(self::u(['monat' => $mm])) . '" title="' . self::h(Zeiten::monatText($mm)) . ' zeigen">' . self::h(mb_substr(Zeiten::MONATE[$i], 0, 3)) . '</a></th>';
-            }
-        } else {
-            foreach ($tage as $d) {
-                $we = (int)date('N', strtotime($d . ' 12:00:00')) > 5;
-                $o .= '<th scope="col" class="' . ($we ? 'we' : '') . ($d === $heute ? ' heute' : '') . '"><span>' . Zeiten::wochentag($d) . '</span>' . ($zeit === 'woche' ? self::h(substr(self::dm($d), 0, 6)) : (int)substr($d, 8, 2)) . '</th>';
-            }
+        foreach ($tage as $d) {
+            $we = (int)date('N', strtotime($d . ' 12:00:00')) > 5;
+            $o .= '<th scope="col" class="' . ($we ? 'we' : '') . ($d === $heute ? ' heute' : '') . '"><span>' . Zeiten::wochentag($d) . '</span>' . ($zeit === 'woche' ? self::h(substr(self::dm($d), 0, 6)) : (int)substr($d, 8, 2)) . '</th>';
         }
         $o .= '</tr></thead><tbody>';
         foreach ($team as $m) {
@@ -199,24 +194,71 @@ final class UrlaubAnsicht {
                 elseif (isset($pt['zu'][$d])) { $kl = 'zu'; $text = 'Praxis geschlossen'; }
                 else { $kl = ''; $text = ''; }
                 if ($gemeint && $d >= $mark['von'] && $d <= $mark['bis']) { $kl = trim($kl . ' pe-dieser'); $text = trim($text . ' · dieser Antrag', ' ·'); }
-                if ($zeit === 'jahr' && substr($d, 8, 2) === '01') $kl = trim($kl . ' m1');
-                if ($zeit === 'jahr' && $d === $heute) $kl = trim($kl . ' heute');
-                $tip = $text !== '' && $zeit === 'jahr' ? self::dm($d) . ': ' . $text : $text;
+                $tip = $text;
                 $o .= '<td' . ($kl !== '' ? ' class="' . $kl . '"' : '') . ($tip !== '' ? ' title="' . self::h($tip) . '">' . ($zeit === 'woche' ? self::h($text) : '<span class="sr-only">' . self::h($tip) . '</span>') : '>') . '</td>';
             }
             $o .= '</tr>';
         }
-        if ($zeit !== 'jahr') {
-            $o .= '<tr class="da"><th class="n" scope="row">anwesend</th>';
-            foreach ($tage as $d) {
-                $b = Urlaub::besetzung($team, $d, $bel);
-                $zu = isset($pt['zu'][$d]) || isset($pt['feiertag'][$d]) || $b['soll'] === 0;
-                $o .= '<td class="' . ($zu ? 'we' : ($mind > 0 && $b['da'] < $mind ? 'knapp' : '')) . '">' . ($zu ? '' : $b['da']) . '</td>';
-            }
-            $o .= '</tr>';
+        $o .= '<tr class="da"><th class="n" scope="row">anwesend</th>';
+        foreach ($tage as $d) {
+            $b = Urlaub::besetzung($team, $d, $bel);
+            $zu = isset($pt['zu'][$d]) || isset($pt['feiertag'][$d]) || $b['soll'] === 0;
+            $o .= '<td class="' . ($zu ? 'we' : ($mind > 0 && $b['da'] < $mind ? 'knapp' : '')) . '">' . ($zu ? '' : $b['da']) . '</td>';
         }
+        $o .= '</tr>';
         return $o . '</tbody></table></div>' . self::legende(false, (bool)$mark)
-            . ($zeit === 'jahr' ? '<p class="muted pe-klein">Jeder Strich ist ein Tag. Ein Klick auf den Monat zeigt ihn groß.</p>' : ($mind > 0 ? '<p class="muted pe-klein">Rote Zahl: weniger als ' . $mind . ' anwesend (Mindestbesetzung).</p>' : '')) . '</section>';
+            . ($mind > 0 ? '<p class="muted pe-klein">Rote Zahl: weniger als ' . $mind . ' anwesend (Mindestbesetzung).</p>' : '') . '</section>';
+    }
+
+    /**
+     * Jahr des ganzen Teams als Kalender (wie „Mein Jahr“): je abwesender Person ein Strich in der Farbe der Art.
+     * Ein Klick auf einen Tag (?tag=) zeigt darunter, wer fehlt.
+     */
+    private static function teamJahr(?array $ich, array $team, array $bel, array $pt, int $mind, int $jahr, string $tag): string {
+        $heute = Urlaub::heute();
+        if (!preg_match('/^' . $jahr . '-[0-9]{2}-[0-9]{2}$/D', $tag)) $tag = '';
+        $karte = '';
+        $o = '<div class="pe-jahr pe-teamjahr">';
+        for ($mo = 1; $mo <= 12; $mo++) {
+            $erster = sprintf('%04d-%02d-01', $jahr, $mo);
+            $o .= '<div class="pe-monat"><h3><a href="' . self::h(self::u(['monat' => substr($erster, 0, 7)])) . '" title="Diesen Monat groß zeigen">' . self::h(Zeiten::MONATE[$mo]) . '</a></h3><div class="pe-tage">'
+                . str_repeat('<span></span>', (int)date('N', strtotime($erster . ' 12:00:00')) - 1);
+            $ende = date('Y-m-t', strtotime($erster . ' 12:00:00'));
+            for ($d = $erster; $d <= $ende; $d = Zeiten::plus($d, 1)) {
+                $nr = (int)substr($d, 8, 2);
+                $ft = isset($pt['feiertag'][$d]);
+                $weg = [];
+                $soll = 0;
+                foreach ($team as $m) {
+                    if ($ft || !Urlaub::arbeitstag($m, $d)) continue;
+                    $soll++;
+                    $a = $bel[$m['id']][$d] ?? null;
+                    if ($a) $weg[] = [$m, $a, self::sicht($a, $ich && $m['id'] === $ich['id'])];
+                }
+                if ($ft) { $kl = 'ft'; $text = $pt['feiertag'][$d] !== '' ? $pt['feiertag'][$d] : 'Feiertag'; }
+                elseif ($soll === 0) { $kl = 'we'; $text = ''; }
+                elseif (isset($pt['zu'][$d])) { $kl = 'zu'; $text = 'Praxis geschlossen'; }
+                else { $kl = ''; $text = ''; }
+                $ganz = count(array_filter($weg, fn($w) => $w[1]['halb'] === ''));
+                if ($weg && $mind > 0 && !isset($pt['zu'][$d]) && $soll - $ganz < $mind) $kl .= ' eng';
+                if ($d === $heute) $kl .= ' heute';
+                if ($d === $tag) $kl .= ' gewaehlt';
+                if (!$weg) { $o .= '<span' . (trim($kl) !== '' ? ' class="' . trim($kl) . '"' : '') . ($text !== '' ? ' title="' . self::h($text) . '"' : '') . '>' . $nr . '</span>'; }
+                else {
+                    $str = '';
+                    foreach (array_slice($weg, 0, self::STRICHE) as $i => $w) $str .= '<i class="' . ($i === self::STRICHE - 1 && count($weg) > self::STRICHE ? 'mehr' : self::h(explode(' ', $w[2][0])[0])) . '"></i>';
+                    $o .= '<a class="' . trim($kl) . '" href="' . self::h(self::u(['zeit' => 'jahr', 'jahr' => $jahr, 'tag' => $d]) . '#pe-tagkarte') . '" title="' . self::h(trim($text . ' · ' . count($weg) . ' abwesend', ' ·')) . '">' . $nr . '<span class="pe-str">' . $str . '</span></a>';
+                }
+                if ($d === $tag) {
+                    $karte = '<div class="pe-tagkarte" id="pe-tagkarte"><strong>' . self::h(Zeiten::wochentag($d) . ' ' . self::dm($d)) . '</strong>' . ($text !== '' ? ' · ' . self::h($text) : '');
+                    foreach ($weg as $w) $karte .= ' · ' . self::h($w[0]['name']) . ': ' . self::h($w[2][1]);
+                    $karte .= ($weg ? '' : ' · niemand abwesend') . ($soll > 0 ? ' · anwesend ' . ($soll - $ganz) . ' von ' . $soll : '') . ' <a href="' . self::h(self::u(['monat' => substr($d, 0, 7)])) . '">Monat zeigen</a></div>';
+                }
+            }
+            $o .= '</div></div>';
+        }
+        return $o . '</div>' . $karte . self::legende(false)
+            . '<p class="muted pe-klein">Jeder Strich ist eine abwesende Person, die Farbe zeigt die Art' . ($mind > 0 ? '; roter Punkt: weniger als ' . $mind . ' anwesend' : '') . '. Ein Klick auf den Tag zeigt, wer fehlt.</p>';
     }
 
     private static function plan(?array $ich, array $get): string {
@@ -226,7 +268,7 @@ final class UrlaubAnsicht {
         if ($zeit === 'woche') $ab = is_string($get['woche'] ?? null) && preg_match('/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/D', $get['woche']) && strtotime($get['woche'] . ' 12:00:00') !== false ? $get['woche'] : $heute;
         if ($zeit === 'jahr') $ab = (string)max(2020, min(2099, (int)($get['jahr'] ?? 0) ?: (int)substr($heute, 0, 4)));
         $monat = $zeit === 'woche' ? substr($ab, 0, 7) : ($zeit === 'jahr' ? ($ab === substr($heute, 0, 4) ? substr($heute, 0, 7) : $ab . '-01') : Zeiten::monat($get['monat'] ?? null));
-        $o = ($ich ? self::kacheln($ich, (int)substr($monat, 0, 4)) : '') . self::planKarte($ich, $monat, [], null, $zeit, $ab);
+        $o = ($ich ? self::kacheln($ich, (int)substr($monat, 0, 4)) : '') . self::planKarte($ich, $monat, [], null, $zeit, $ab, is_string($get['tag'] ?? null) ? $get['tag'] : '');
         $o .= '<div class="pe-zwei-gleich">';
         if (self::darf()) $o .= '<section class="card"><h2>Offene Anträge</h2>' . self::offeneKarten(self::u(['monat' => $monat])) . '</section>';
         if ($ich) $o .= '<section class="card"><h2>Meine Urlaube und Abwesenheiten</h2>' . self::eigeneListe($ich, self::u(['monat' => $monat])) . '</section>';

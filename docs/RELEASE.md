@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.170
+
+- Mitgeliefertes Modul Personal 0.1.0-beta.26 (Urlaubsplan: Jahr des Teams als Kalender mit einem Strich je abwesender Person). Nicht auf der VM.
+
 ## 0.22.0-beta.169
 
 - Mitgeliefertes Modul Personal 0.1.0-beta.25 (Hinweis auf verfallenden Resturlaub mit Bestätigung in der Personalakte; krank rot im
