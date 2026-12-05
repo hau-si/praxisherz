@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.167
+
+- Öffnungszeiten: Das Paket `zeiten` für die Module enthält zusätzlich `feiertage` (von, bis, tage mit Datum und Name): alle gewählten Feiertage
+  vom Vorjahr bis zwei Jahre voraus, auch vergangene und solche in einer Schließung. Personal 0.1.0-beta.23 zählt damit an keinem Feiertag einen
+  Urlaubstag. Andere Module lesen das Feld nicht. Suche: „Heiligabend“, „Silvester“. Nicht auf der VM.
+
 ## 0.22.0-beta.166
 
 - „Neu in Praxisherz“ und Suche in der Seitenleiste („Tarif“, „Gehaltstabelle“, „TV-Ärzte“ → Personal → Einstellungen → Tarif): Tarife mit

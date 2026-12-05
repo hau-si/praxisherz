@@ -16,7 +16,9 @@ final class Urlaub {
     /** Arten, die Urlaubstage kosten bzw. nur an Arbeitstagen zählen. */
     public const STATUS = ['beantragt' => 'beantragt', 'genehmigt' => 'genehmigt', 'abgelehnt' => 'abgelehnt', 'zurueck' => 'zurückgezogen'];
     public const HALB = ['' => 'ganzer Tag', 'vm' => 'nur vormittags frei', 'nm' => 'nur nachmittags frei'];
-    public const VORGABEN = ['urlaub_verfall' => '03-31', 'urlaub_mindest' => '0', 'urlaub_mail' => '1', 'urlaub_start' => '', 'urlaub_rundung' => 'auf', 'urlaub_alter' => '55', 'urlaub_alter_tage' => '2'];
+    public const VORGABEN = ['urlaub_verfall' => '03-31', 'urlaub_mindest' => '0', 'urlaub_mail' => '1', 'urlaub_start' => '', 'urlaub_rundung' => 'auf', 'urlaub_alter' => '55', 'urlaub_alter_tage' => '2', 'urlaub_2412' => 'halb', 'urlaub_3112' => 'halb'];
+    /** Heiligabend und Silvester: so viel Urlaub kostet der Tag (und so viel Soll hat er). Vorgabe „halb“: nach dem Manteltarifvertrag MFA sind beide Tage ab 12 Uhr frei. */
+    public const HALBTAGE = ['ganz' => 'ganzer Urlaubstag (normaler Arbeitstag)', 'halb' => 'halber Urlaubstag (ab Mittag frei)', 'frei' => 'kein Urlaubstag (ganzer Tag frei)'];
     /** Auf so viele Arbeitstage je Woche beziehen sich die Urlaubstage eines Vertragsstands mit „umrechnen“. */
     public const VOLLWOCHE = 5;
     /** Umgang mit Bruchteilen von Urlaubstagen. „auf“ folgt § 5 Abs. 2 Bundesurlaubsgesetz: ab einem halben Tag ein ganzer, kleinere Bruchteile bleiben. */
@@ -72,6 +74,10 @@ final class Urlaub {
             if (!is_string($d['urlaub_rundung']) || !isset(self::RUNDUNG[$d['urlaub_rundung']])) throw new InvalidArgumentException('Bitte wählen, wie Bruchteile von Urlaubstagen gerundet werden.');
             Speicher::einstellen('urlaub_rundung', $d['urlaub_rundung']);
         }
+        foreach (['urlaub_2412' => 'Heiligabend', 'urlaub_3112' => 'Silvester'] as $n => $was) if (isset($d[$n])) {
+            if (!is_string($d[$n]) || !isset(self::HALBTAGE[$d[$n]])) throw new InvalidArgumentException($was . ': bitte wählen, wie der Tag zählt.');
+            Speicher::einstellen($n, $d[$n]);
+        }
         if (isset($d['urlaub_alter'])) Speicher::einstellen('urlaub_alter', (string)(int)Personal::zahl($d['urlaub_alter'], 'Alter für den Zusatzurlaub', 18, 70));
         if (isset($d['urlaub_alter_tage'])) Speicher::einstellen('urlaub_alter_tage', (string)(int)Personal::zahl($d['urlaub_alter_tage'], 'Zusatztage ab diesem Alter', 0, 10));
         Speicher::einstellen('konto_ab', $ab);
@@ -85,13 +91,15 @@ final class Urlaub {
      */
     public static function abgleich(?array $paket): void {
         if (!$paket || ($paket['format'] ?? 0) !== 1 || !is_array($paket['ereignisse'] ?? null)) return;
+        self::feiertageUebernehmen($paket['feiertage'] ?? null);
         self::praxisurlaub($paket['ereignisse']);
         $heute = self::heute();
+        $ganz = Speicher::einstellung('feiertage_stand') !== '';   // die Basis liefert die vollständige Feiertagsliste: Feiertage dann nur von dort
         $neu = [];
         foreach ($paket['ereignisse'] as $e) {
             if (!is_array($e) || !is_string($e['von'] ?? null) || !is_string($e['bis'] ?? null) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $e['von']) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $e['bis'])) continue;
             $art = ($e['art'] ?? '') === 'feiertag' ? 'feiertag' : (($e['art'] ?? '') === 'sonder' || !empty($e['stunden']) ? '' : 'zu');
-            if ($art === '') continue;
+            if ($art === '' || ($ganz && $art === 'feiertag')) continue;
             $name = mb_substr(is_string($e['titel'] ?? null) ? $e['titel'] : '', 0, 80);
             for ($d = max($e['von'], $heute), $n = 0; $d <= $e['bis'] && $n < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $n++) $neu[$art . '|' . $d] = [$d, $art, $name];
         }
@@ -100,7 +108,7 @@ final class Urlaub {
         if ($stand === Speicher::einstellung('praxistage_stand')) return;
         $p = self::pdo();
         $p->beginTransaction();
-        $p->prepare('DELETE FROM praxistage WHERE datum >= ?')->execute([$heute]);
+        $p->prepare('DELETE FROM praxistage WHERE datum >= ?' . ($ganz ? " AND art <> 'feiertag'" : ''))->execute([$heute]);
         $st = $p->prepare('INSERT OR REPLACE INTO praxistage (datum, art, name) VALUES (?, ?, ?)');
         foreach ($neu as $z) $st->execute($z);
         $p->commit();
@@ -195,6 +203,33 @@ final class Urlaub {
         Speicher::einstellen('praxisurlaub_stand', $stand());
     }
 
+    /**
+     * Vollständige Feiertagsliste der Basis (Feld „feiertage“ des Pakets: von, bis, tage): ersetzt im genannten Zeitraum alle Feiertage,
+     * auch vergangene und solche, die in einem Praxisurlaub liegen. So zählt an keinem Feiertag aus Praxis → Öffnungszeiten ein Urlaubstag.
+     * Ältere Basis ohne das Feld: nichts tun (Feiertage kommen dann wie bisher aus den Einträgen).
+     */
+    private static function feiertageUebernehmen(mixed $f): void {
+        $datum = static fn(mixed $x): bool => is_string($x) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $x) === 1;
+        if (!is_array($f) || !$datum($f['von'] ?? null) || !$datum($f['bis'] ?? null) || $f['von'] > $f['bis'] || !is_array($f['tage'] ?? null)) return;
+        $neu = [];
+        foreach (array_slice($f['tage'], 0, 400) as $t) {
+            if (!is_array($t) || !$datum($t['datum'] ?? null) || $t['datum'] < $f['von'] || $t['datum'] > $f['bis']) continue;
+            $neu[$t['datum']] = mb_substr(is_string($t['name'] ?? null) ? $t['name'] : '', 0, 80);
+        }
+        ksort($neu);
+        $stand = sha1((string)json_encode([$f['von'], $f['bis'], $neu]));
+        if ($stand === Speicher::einstellung('feiertage_stand')) return;
+        $p = self::pdo();
+        $p->beginTransaction();
+        $p->prepare("DELETE FROM praxistage WHERE art = 'feiertag' AND datum >= ? AND datum <= ?")->execute([$f['von'], $f['bis']]);
+        $st = $p->prepare("INSERT OR REPLACE INTO praxistage (datum, art, name) VALUES (?, 'feiertag', ?)");
+        foreach ($neu as $d => $n) $st->execute([$d, $n]);
+        $p->commit();
+        Speicher::einstellen('feiertage_stand', $stand);
+        self::$praxistage = null;
+        self::$staende = [];
+    }
+
     /** @return array{feiertag:array<string,string>, zu:array<string,string>} */
     public static function praxistage(): array {
         if (self::$praxistage === null) {
@@ -241,7 +276,14 @@ final class Urlaub {
     /** Soll-Minuten eines Tages aus dem Vertrag (0 = kein Arbeitstag, außerhalb der Beschäftigung oder Feiertag). */
     public static function soll(array $m, string $tag): int {
         if (($m['eintritt'] !== '' && $tag < $m['eintritt']) || ($m['austritt'] !== '' && $tag > $m['austritt'])) return 0;
-        return self::feiertag($tag) ? 0 : self::tagSoll($m, $tag);
+        return self::feiertag($tag) ? 0 : (int)round(self::tagSoll($m, $tag) * self::anteil($tag));
+    }
+
+    /** Anteil eines Tages als Arbeits- und Urlaubstag: 1, am 24.12. und 31.12. nach Einstellung 1, 0,5 oder 0. */
+    public static function anteil(string $tag): float {
+        $n = ['12-24' => 'urlaub_2412', '12-31' => 'urlaub_3112'][substr($tag, 5)] ?? null;
+        if ($n === null) return 1.0;
+        return ['ganz' => 1.0, 'halb' => 0.5, 'frei' => 0.0][self::einstellung($n)] ?? 1.0;
     }
 
     /** Soll-Minuten, die der Wochentag laut Vertrag hat – auch wenn er auf einen Feiertag fällt (feste Stunden je Tag, sonst Wochenstunden geteilt durch die Arbeitstage). */
@@ -276,7 +318,7 @@ final class Urlaub {
         $n = 0.0;
         $von = $ab !== null ? max($von, $ab) : $von;
         $bis = $ende !== null ? min($bis, $ende) : $bis;
-        for ($d = $von, $i = 0; $d <= $bis && $i < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $i++) if (self::arbeitstag($m, $d)) $n += $halb !== '' ? 0.5 : 1.0;
+        for ($d = $von, $i = 0; $d <= $bis && $i < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $i++) if (self::arbeitstag($m, $d)) $n += min($halb !== '' ? 0.5 : 1.0, self::anteil($d));
         return $n;
     }
 

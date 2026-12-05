@@ -73,6 +73,11 @@ function test_eingaben_und_texte(): void {
     check(in_array('f-rosenmontag-2027', $ids, true) && !in_array('f-neujahr-2027', $ids, true), 'Feiertage im Paket nach Auswahl');
     check(!in_array('f-weihnachten-1-2026', $ids, true) && !in_array('f-heiligabend-2026', $ids, true), 'Feiertag im Urlaub doppelt');
     check(in_array('f-weihnachten-1-2028', $ids, true), 'Feiertage der nächsten Jahre fehlen');
+    // Vollständige Feiertagsliste (für Urlaubstage im Modul Personal): auch vergangene und solche im Praxisurlaub, abgewählte nicht
+    $ft = array_column($p['feiertage']['tage'], 'name', 'datum');
+    $jahr0 = (int)substr(Zeiten::heute(), 0, 4);
+    check($p['feiertage']['von'] === ($jahr0 - 1) . '-01-01' && $p['feiertage']['bis'] === ($jahr0 + 2) . '-12-31' && isset($ft[$jahr0 . '-12-25'], $ft[($jahr0 - 1) . '-12-25'], $ft[$jahr0 . '-12-24'])
+        && !isset($ft[$jahr0 . '-01-01']) && !isset($ft[($jahr0 + 1) . '-01-01']) && array_keys($ft) === array_unique(array_keys($ft)), 'Feiertagsliste im Paket: ' . json_encode(array_slice($ft, 0, 4)));
     $u = $p['ereignisse'][array_search($id, $ids, true)];
     check($u['vertretung'][0]['praxen'][0]['name'] === 'Praxis Dr. med. Erika Beispiel' && !isset($u['vertretung'][0]['praxen'][0]['id']) && $u['homepage'] && $u['ansage'] !== '', 'Vertretung im Paket');
     check(strlen(json_encode($p, JSON_UNESCAPED_UNICODE)) < 60000, 'Paket zu groß');

@@ -1,5 +1,16 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.23
+
+- **Feiertage kosten keinen Urlaub:** Das Modul übernimmt jetzt die vollständige Feiertagsliste aus Praxis → Öffnungszeiten (ab Basis
+  0.22.0-beta.167), vom Vorjahr bis zwei Jahre voraus. Bisher fehlten Feiertage, die in einem Praxisurlaub lagen (z. B. Weihnachten in der
+  Schließung) oder schon vergangen waren – an ihnen wurde ein Urlaubstag gezählt. Urlaubskonten rechnen sich von selbst neu; ein in der Basis
+  abgewählter Feiertag zählt wieder als Arbeitstag. Die Liste kommt, sobald jemand nach dem Update einmal Praxis → Öffnungszeiten öffnet.
+- **Heiligabend und Silvester:** Einstellungen → Urlaub: je Tag „ganzer Urlaubstag“, „halber Urlaubstag (ab Mittag frei)“ oder „kein Urlaubstag“.
+  Vorgabe ist der halbe Tag (Manteltarifvertrag MFA: ab 12 Uhr frei bei Fortzahlung des Gehalts) – **das ändert bereits eingetragenen Urlaub
+  an diesen Tagen von 1 auf ½ Tag**. Das Soll des Tages im Stundenkonto folgt der Wahl. Die Einstellung gilt für alle Personen, nicht je Tarif.
+- Nicht rechtlich geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.22
 
 - **Tarife mit Gültigkeit von – bis:** Jede Gehaltstabelle hat „Gültig ab“ und freiwillig „Gültig bis“. Ist das Ende überschritten und keine neuere
