@@ -15,7 +15,7 @@ final class Ansicht {
         'abschnitt' => 'Abschnitt eingetragen.', 'abschnitt-weg' => 'Abschnitt gelöscht.', 'frist' => 'Frist eingetragen.', 'frist-weg' => 'Frist erledigt.', 'tarif' => 'Tarif gespeichert.', 'tarif-import' => 'Tabelle gelesen – bitte die Vorschau prüfen.', 'tarif-import-ok' => 'Tabelle übernommen.', 'tarif-import-weg' => 'Import verworfen.', 'tarif-weg' => 'Fassung gelöscht.', 'rechner' => 'Rechner gespeichert.',
         'art' => 'Gespeichert.', 'art-weg' => 'Gelöscht.', 'art-aus' => 'Es gibt schon Einträge dazu; die Art ist deshalb nur ausgeschaltet.', 'erinnerung' => 'Erinnerungen gespeichert.',
         'zeit' => 'Zeit gespeichert. Die Änderung steht mit Ihrem Grund im Protokoll.', 'zeit-neu' => 'Nachgetragen.', 'zeit-weg' => 'Eintrag gestrichen.', 'zeit-antrag' => 'Korrektur beantragt. Sie gilt, sobald die Praxisleitung sie freigegeben hat.', 'zeit-antrag-zurueck' => 'Korrektur zurückgezogen.', 'zeit-antrag-ja' => 'Freigegeben und eingetragen.', 'zeit-antrag-nein' => 'Abgelehnt. Die Zeit bleibt, wie sie war.', 'urlaub-antrag' => 'Antrag gestellt. Die Praxisleitung entscheidet.', 'urlaub-ein' => 'Eingetragen.', 'urlaub-ja' => 'Genehmigt.', 'urlaub-nein' => 'Abgelehnt.', 'urlaub-zurueck' => 'Antrag zurückgezogen.',
-        'urlaub-weg' => 'Eintrag gestrichen.', 'urlaub-jahr' => 'Urlaubskonto gespeichert.', 'konto' => 'Gebucht.', 'konto-weg' => 'Buchung gelöscht.', 'urlaub-einst' => 'Gespeichert.',
+        'urlaub-weg' => 'Eintrag gestrichen.', 'urlaub-jahr' => 'Urlaubskonto gespeichert.', 'konto' => 'Gebucht.', 'konto-weg' => 'Buchung gelöscht.', 'urlaub-einst' => 'Gespeichert.', 'urlaub-kenntnis' => 'Danke. Ihre Bestätigung ist in Ihrer Personalakte festgehalten.', 'urlaub-kenntnis-l' => 'Vermerkt. Der Hinweis steht als übergeben in der Akte.',
         'dienst' => 'Dienst gespeichert.', 'dienst-weg' => 'Dienst gelöscht.', 'dienst-offen' => 'Veröffentlicht. Alle mit Diensten in dieser Woche sehen einen Hinweis.', 'dienst-entwurf' => 'Die Woche ist wieder ein Entwurf.',
         'dienst-muster' => 'Als Musterwoche gespeichert.', 'dienst-muster-weg' => 'Musterwoche gelöscht.', 'dienst-muster-kurz' => 'Letzte Woche aus dem Muster entfernt.', 'schicht' => 'Schicht gespeichert.', 'schicht-weg' => 'Schicht gelöscht.', 'tausch-an' => 'Zum Tausch angeboten.', 'tausch-nimmt' => 'Übernommen. Die Praxisleitung bestätigt noch.',
         'tausch-zurueck' => 'Zurückgenommen.', 'tausch-ja' => 'Tausch bestätigt. Der Dienst ist umgetragen.', 'tausch-nein' => 'Tausch abgelehnt.',
@@ -150,6 +150,7 @@ final class Ansicht {
             return $o . '<section class="card">' . \KienzleModul::leer('person', 'Mit Ihrem Konto ist noch keine Personalakte verknüpft. Die Praxisleitung trägt das in der Akte unter „Konto in Praxisherz“ ein.',
                 self::$r['akte'] ? '<a class="button primary" href="' . pe_h(self::u('/team')) . '">Zum Team</a>' : '') . '</section></div>';
         }
+        $o .= UrlaubAnsicht::restKarte($m, self::u('/'));
         $v = Personal::vertrag($m['id'], self::heute());
         if (Zeiten::an() && (int)$m['zeit'] === 1) {
             $o .= '<div class="pe-zeit-oben">' . ZeitAnsicht::uhr($m) . ZeitAnsicht::woche($m) . '</div><section class="card"><h2>Meine Zeiten</h2>' . ZeitAnsicht::monat($m, $get, '/', [], false) . '</section>';
@@ -595,8 +596,9 @@ final class Ansicht {
 
     private static function reiterVerlauf(array $m): string {
         $v = Personal::verlauf($m['id']);
-        if (!$v) return '<p class="muted leerstand">Noch keine Änderungen.</p>';
-        $o = '<p class="pe-hin">Wer hat wann was an dieser Akte geändert. Inhalte wie Gehalt oder Gesprächstexte stehen hier nicht.</p><table><tr><th>Wann</th><th>Wer</th><th>Was</th></tr>';
+        $k = UrlaubAnsicht::kenntnisListe((int)$m['id']);
+        if (!$v) return $k . '<p class="muted leerstand">Noch keine Änderungen.</p>';
+        $o = $k . '<p class="pe-hin">Wer hat wann was an dieser Akte geändert. Inhalte wie Gehalt oder Gesprächstexte stehen hier nicht.</p><table><tr><th>Wann</th><th>Wer</th><th>Was</th></tr>';
         foreach ($v as $z) $o .= '<tr><td>' . date('d.m.Y H:i', (int)$z['zeit']) . '</td><td>' . pe_h((string)$z['name']) . '</td><td>' . pe_h((string)$z['text']) . '</td></tr>';
         return $o . '</table>';
     }

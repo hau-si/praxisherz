@@ -16,7 +16,7 @@ $annaWer = ['login' => 'anna', 'name' => 'Anna Muster'];
 $jetzt = static function (string $wann): void { Zeiten::$jetzt = (int)strtotime($wann); };
 $jetzt('2027-02-01 09:00');   // Montag
 
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 12, 'Schema 12');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 13, 'Schema 13');
 $a = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01'], ['anna', 'ben'], $erika);
 $b = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'mfa', 'login' => 'ben', 'geburt' => '1995-01-01', 'eintritt' => '2027-04-15', 'berufsjahre_ab' => '2018-01-01'], ['anna', 'ben'], $erika);
 Personal::vertragSpeichern($a, 0, ['ab' => '2020-03-01', 'stunden' => '30', 'tage' => '5', 'wt' => ['1', '2', '4', '5'], 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);
@@ -355,6 +355,34 @@ check(Urlaub::tage($anna, '2037-12-24', '2037-12-24') === 0.0 && Urlaub::soll($a
     && Urlaub::soll($anna, '2037-12-31') === $voll, 'frei: kein Urlaubstag; ganz: wie jeder Arbeitstag');
 check(fehler(fn() => Urlaub::einstellungenSpeichern($es + ['urlaub_2412' => 'viertel']), 'Heiligabend'), 'unbekannte Wahl abgelehnt');
 Urlaub::einstellungenSpeichern($es + ['urlaub_2412' => 'halb', 'urlaub_3112' => 'halb']);
+
+// Hinweis „Resturlaub verfällt“ mit Bestätigung in der Akte
+$jetzt('2027-02-01 09:00');
+Urlaub::vergessen();
+$c = Personal::speichern(0, ['vorname' => 'Carla', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'carla', 'eintritt' => '2025-01-01', 'berufsjahre_ab' => '2018-01-01'], ['anna', 'ben', 'carla'], $erika);
+Personal::vertragSpeichern($c, 0, ['ab' => '2025-01-01', 'stunden' => '40', 'tage' => '5', 'urlaub' => '30', 'modus' => 'tarif', 'gruppe' => '1', 'sonder' => 'tarif'], $erika);
+$carla = Personal::mitarbeiter($c, '2027-02-01');
+$werC = ['login' => 'carla', 'name' => 'Carla Muster'];
+Urlaub::jahrSpeichern($c, 2027, ['uebertrag' => '0', 'zusatz' => '', 'notiz' => ''], $erika);
+check(Urlaub::resthinweis($carla) === null && fehler(fn() => Urlaub::kenntnisBestaetigen($carla, $werC), 'keinen offenen Hinweis'), 'ohne Resturlaub kein Hinweis');
+Urlaub::jahrSpeichern($c, 2027, ['uebertrag' => '5', 'zusatz' => '', 'notiz' => ''], $erika);
+$h = Urlaub::resthinweis($carla);
+check($h && $h['tage'] === 5.0 && $h['verfall'] === '2027-03-31' && $h['aus'] === 2026 && str_contains($h['text'], '5 Tage Urlaub aus 2026') && str_contains($h['text'], '31.03.2027'), 'Hinweis bei Resturlaub: ' . json_encode($h));
+Urlaub::beantragen($carla, ['art' => 'urlaub', 'von' => '2027-03-01', 'bis' => '2027-03-02'], $werC, false);
+check(Urlaub::resthinweis($carla)['tage'] === 3.0 && count(Urlaub::kenntnisOffen([$carla, $anna])) >= 1, 'beantragter Urlaub bis zum Verfallstag zählt schon');
+$jetzt('2027-04-01 09:00');
+check(Urlaub::resthinweis($carla) === null, 'nach dem Verfallstag kein Hinweis mehr');
+$jetzt('2027-02-01 09:00');
+Urlaub::kenntnisBestaetigen($carla, $werC);
+$kn = Urlaub::kenntnisse($c);
+check(Urlaub::resthinweis($carla) === null && count($kn) === 1 && (float)$kn[0]['tage'] === 3.0 && $kn[0]['art'] === 'selbst' && $kn[0]['login'] === 'carla' && str_contains($kn[0]['text'], '3 Tage') && (int)$kn[0]['jahr'] === 2027, 'Bestätigung dauerhaft gespeichert');
+check(str_contains(Personal::verlauf($c)[0]['text'], 'Resturlaub aus 2026') && str_contains(Personal::verlauf($c)[0]['text'], 'erhalten und bestätigt'), 'Bestätigung steht im Verlauf der Akte');
+check(fehler(fn() => Urlaub::kenntnisBestaetigen($carla, $werC), 'keinen offenen Hinweis'), 'je Jahr nur einmal');
+Speicher::pdo()->exec('DELETE FROM urlaub_kenntnis');
+Urlaub::kenntnisBestaetigen($carla, $erika, true);
+check(Urlaub::kenntnisse($c)[0]['art'] === 'leitung' && str_contains(Personal::verlauf($c)[0]['text'], 'von der Praxisleitung vermerkt'), 'Übergabe von der Praxisleitung vermerkt');
+Personal::loeschen($c);
+check((int)Speicher::pdo()->query('SELECT COUNT(*) FROM urlaub_kenntnis')->fetchColumn() === 0, 'mit der Akte gelöscht');
 
 // Akte löschen nimmt alles mit
 Personal::loeschen($a);

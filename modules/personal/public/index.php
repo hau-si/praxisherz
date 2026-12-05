@@ -279,6 +279,19 @@ try {
                     $e = Urlaub::entscheiden($id, $ja, $_POST['antwort'] ?? '', $wer);
                     if ($ja && $e['halb'] === '') Dienst::abwesenheit((int)$e['mitarbeiter'], (string)$e['von'], (string)$e['bis']);
                     pe_weiter($hier, $ja ? 'urlaub-ja' : 'urlaub-nein');
+                case 'urlaub-kenntnis':
+                    // Hinweis „Resturlaub verfällt“: die Person bestätigt selbst; mit ma vermerkt die Praxisleitung die Übergabe
+                    if ($ma > 0) {
+                        $darf($r['urlaub']);
+                        $fuer = Personal::mitarbeiter($ma, Zeiten::heute());
+                        if (!$fuer) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
+                        Urlaub::kenntnisBestaetigen($fuer, $wer, true);
+                        pe_weiter($hier, 'urlaub-kenntnis-l');
+                    }
+                    $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+                    if (!$ich) throw new InvalidArgumentException('Mit Ihrem Konto ist keine Personalakte verknüpft.');
+                    Urlaub::kenntnisBestaetigen($ich, $wer);
+                    pe_weiter($hier, 'urlaub-kenntnis');
                 case 'urlaub-zurueck':
                     $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
                     Urlaub::zurueckziehen($id, $ich ? (int)$ich['id'] : 0, $wer);

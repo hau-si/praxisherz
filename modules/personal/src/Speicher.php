@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 12;
+    public const VERSION = 13;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -283,6 +283,12 @@ final class Speicher {
             // Neu ist außerdem modus „ohne“ (kein Gehalt, z. B. Gesellschafterin/Gesellschafter) – dafür braucht es keine Spalte.
             $pdo->exec('ALTER TABLE vertraege ADD COLUMN h2412 TEXT NOT NULL DEFAULT \'\'');
             $pdo->exec('ALTER TABLE vertraege ADD COLUMN h3112 TEXT NOT NULL DEFAULT \'\'');
+        }
+        if ($v < 13) {
+            // Hinweis „Resturlaub verfällt“: dauerhafter Nachweis, dass die Person ihn erhalten hat (je Person und Jahr einmal).
+            // art: selbst (am Bildschirm bestätigt) | leitung (von der Praxisleitung vermerkt, z. B. auf Papier übergeben); text = Wortlaut des Hinweises.
+            $pdo->exec('CREATE TABLE urlaub_kenntnis (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE, jahr INTEGER NOT NULL, '
+                . 'tage REAL NOT NULL, verfall TEXT NOT NULL, text TEXT NOT NULL, art TEXT NOT NULL DEFAULT \'selbst\', zeit INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, UNIQUE (mitarbeiter, jahr))');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
