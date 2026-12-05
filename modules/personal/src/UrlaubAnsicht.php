@@ -50,6 +50,7 @@ final class UrlaubAnsicht {
         if ((self::ANSICHTEN[$ansicht][1] && !$leitung) || ($ansicht === 'konto' && !$kontoDa) || (in_array($ansicht, ['jahr', 'konto'], true) && !$wen)) $ansicht = 'plan';
         // Entscheidungen über eigene Anträge einmal zeigen
         if ($ich) foreach (Urlaub::ungesehen($ich['id'], true) as $a) {
+            if (($a['praxis'] ?? '') !== '') { $o .= '<p class="notice" role="status">' . self::h('Praxisurlaub ' . Urlaub::spanne((string)$a['von'], (string)$a['bis']) . ': Die Praxis ist geschlossen, der Urlaub wurde für Sie eingetragen.') . '</p>'; continue; }
             $o .= '<p class="' . ($a['status'] === 'genehmigt' ? 'notice' : 'error') . '" role="status">' . self::h(Urlaub::ARTEN[$a['art']] . ' ' . Urlaub::spanne((string)$a['von'], (string)$a['bis']) . ' wurde ' . Urlaub::STATUS[$a['status']]
                 . ($a['e_name'] !== '' ? ' von ' . $a['e_name'] : '') . ($a['antwort'] !== '' ? ': ' . $a['antwort'] : '.')) . '</p>';
         }
@@ -194,7 +195,7 @@ final class UrlaubAnsicht {
         $o = '<div class="pe-breit"><table><tr><th>Zeitraum</th><th>Art</th><th class="pe-zahl">Tage</th><th>Stand</th><th></th></tr>';
         foreach ($l as $a) {
             $t = Urlaub::tage($m, (string)$a['von'], (string)$a['bis'], (string)$a['halb']);
-            $o .= '<tr><td>' . self::h(Urlaub::spanne((string)$a['von'], (string)$a['bis'])) . ($a['halb'] !== '' ? ' <small class="muted">' . ($a['halb'] === 'vm' ? 'vormittags' : 'nachmittags') . '</small>' : '') . '</td><td>' . self::h(Urlaub::ARTEN[$a['art']])
+            $o .= '<tr><td>' . self::h(Urlaub::spanne((string)$a['von'], (string)$a['bis'])) . ($a['halb'] !== '' ? ' <small class="muted">' . ($a['halb'] === 'vm' ? 'vormittags' : 'nachmittags') . '</small>' : '') . '</td><td>' . self::h(Urlaub::ARTEN[$a['art']]) . (($a['praxis'] ?? '') !== '' ? ' <small class="muted">Praxisurlaub</small>' : '')
                 . '</td><td class="pe-zahl">' . self::h(Personal::komma($t, 1)) . '</td><td>' . self::status($a) . ($a['antwort'] !== '' ? ' <small class="muted">' . self::h((string)$a['antwort']) . '</small>' : '') . '</td><td class="pe-zahl">';
             if ($streichen) $o .= Ansicht::form('urlaub-loeschen', ['id' => (int)$a['id']], 'inline', $hier) . Ansicht::muell('Streichen', 'Eintrag streichen?') . '</form>';
             elseif ($a['status'] === 'beantragt') $o .= Ansicht::form('urlaub-zurueck', ['id' => (int)$a['id']], 'inline', $hier) . Ansicht::muell('Antrag zurückziehen', 'Antrag zurückziehen?') . '</form>';
@@ -425,6 +426,7 @@ final class UrlaubAnsicht {
             $out[] = ['titel' => $n === 1 ? '1 Urlaubsantrag offen' : $n . ' Anträge offen', 'text' => 'Bitte genehmigen oder ablehnen.', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'link' => self::u(['ansicht' => 'antraege'])];
         }
         if ($ich) foreach (Urlaub::ungesehen($ich['id']) as $a) {
+            if (($a['praxis'] ?? '') !== '') { $out[] = ['titel' => 'Praxisurlaub eingetragen', 'text' => Urlaub::spanne((string)$a['von'], (string)$a['bis']), 'marke' => 'Urlaub', 'stufe' => 'ok', 'zahl' => 1, 'link' => self::u([])]; continue; }
             $out[] = ['titel' => Urlaub::ARTEN[$a['art']] . ' ' . Urlaub::STATUS[$a['status']], 'text' => Urlaub::spanne((string)$a['von'], (string)$a['bis']), 'marke' => Urlaub::STATUS[$a['status']],
                 'stufe' => $a['status'] === 'genehmigt' ? 'ok' : 'err', 'zahl' => 1, 'link' => self::u([])];
         }

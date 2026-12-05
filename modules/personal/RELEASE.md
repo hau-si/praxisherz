@@ -1,15 +1,27 @@
 # Release-Notizen Personal (Modul `personal`)
 
-## 0.1.0-beta.13
+## 0.1.0-beta.14
 
 - **Beginn der Berufsjahre berechnen (Akte → Stammdaten, Recht „Akte“):** neuer Ausklappbereich unter den Stammdaten mit zwei Wegen.
   **Aus der Stufe:** Stufe und „in dieser Stufe seit“ eintragen – Praxisherz rechnet die Berufsjahre davor zurück und trägt den Beginn ein
   (Beispiel: Stufe 7 seit 01.06.2026 → Beginn 01.06.2002). **Aus den Abschnitten:** Tabelle mit Tätigkeit im Beruf, Elternzeit, Teilzeit während der Elternzeit,
   Ausbildung, anderer Tätigkeit und Unterbrechung, je mit Von/Bis und „zählt ganz / zur Hälfte / nicht“ (Vorgabe nach dem Manteltarifvertrag: Elternzeit zur Hälfte,
   Teilzeit in der Elternzeit ganz, Ausbildung nicht; je Zeile änderbar). Darunter steht die angerechnete Zeit und der Beginn, der sich ergibt; ein Knopf übernimmt
-  ihn in die Stammdaten. Gerechnet wird auf den Tag; überschneiden sich Abschnitte, gilt der höhere Anteil. Datenbank-Fassung 6 (Tabelle `werdegang`).
+  ihn in die Stammdaten. Gerechnet wird auf den Tag; überschneiden sich Abschnitte, gilt der höhere Anteil. Datenbank-Fassung 7 (Tabelle `werdegang`).
 - **Nicht geprüft:** auf der VM; nur Tests und lokale Vorschau (Chromium, auch 390 px). Die Anrechnung ist nicht rechtlich geprüft (Mutterschutz, Voraussetzung
   „aktives Arbeitsverhältnis“ und Ähnliches entscheiden Sie über „Zählt“). Vorab wurden keine Entwürfe gezeigt.
+
+## 0.1.0-beta.13
+
+- **Praxisurlaub aus den Öffnungszeiten (braucht Basis 0.22.0-beta.156):** Hat eine Schließung der Art „Urlaub“ unter Praxis → Öffnungszeiten den Haken „Bei allen
+  Mitarbeitern in diesem Zeitraum Urlaub eintragen“, steht der Zeitraum bei jeder Person als genehmigter Urlaub („Praxisurlaub“) und zählt im Urlaubskonto.
+  Gezählt werden nur die Arbeitstage laut Vertrag – bei Teilzeit an einzelnen Tagen also nur diese; der Eintrag reicht vom ersten bis zum letzten Arbeitstag.
+  Tage, an denen schon etwas eingetragen ist (krank, Fortbildung, eigener Urlaub), bleiben unberührt. Wer erst im Zeitraum eintritt, bekommt den Urlaub ab dem
+  Eintritt. Geplante Dienste dieser Tage fallen weg. Die Person sieht einen Hinweis.
+- Wird die Schließung geändert oder gelöscht oder der Haken entfernt, zieht Personal nach: heutige und künftige Tage verschwinden, vergangene bleiben.
+  Streicht die Praxisleitung den Praxisurlaub bei einer einzelnen Person (Urlaub → Team bzw. Jahr der Person), kommt er für sie nicht wieder.
+- Es wird nicht geprüft, ob die Urlaubstage der Person reichen; das Urlaubskonto kann dadurch ins Minus gehen. Datenbank-Fassung 6 (Spalte `praxis`).
+- **Nicht geprüft:** auf der VM und mit echter Basis (Paket `zeiten`); nur Tests. Nicht rechtlich geprüft.
 
 ## 0.1.0-beta.12
 
