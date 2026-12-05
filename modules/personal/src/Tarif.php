@@ -30,6 +30,22 @@ final class Tarif {
         ],
         'azubi' => [105000, 115000, 125000], 'sonder' => ['erstes' => 50, 'danach' => 70, 'monate' => 6], 'urlaub' => 29, 'urlaub55' => 31,
     ]];
+    /** Bereiche: für wen eine Tariftabelle gilt. Jede Fassung gehört zu genau einem Bereich und hat „gültig ab“ und freiwillig „gültig bis“. */
+    public const BEREICHE = ['mfa' => 'MFA (Gehaltstarifvertrag MFA)', 'aerzte' => 'Ärztinnen und Ärzte (TV-Ärzte/VKA)'];
+    /**
+     * Gerüst je Bereich ohne Beträge – Grundlage für den Import einer neuen Tabelle, wenn es im Bereich noch keine Fassung gibt.
+     * TV-Ärzte/VKA: Entgeltgruppen I–IV mit eigenen Stufen (stufen_je = Jahr der Tätigkeit, mit dem die Stufe beginnt), 40 Wochenstunden,
+     * keine Sonderzahlung. Beträge werden bewusst nicht mitgeliefert (nicht am Vertragstext prüfbar); sie kommen über den Import.
+     */
+    public const GERUEST = [
+        'mfa' => ['name' => 'Tarifvertrag MFA', 'kurz' => 'TG', 'wochenstunden' => 38.5, 'teiler' => 167, 'stufen' => [1, 5, 9, 13, 17, 21, 25, 29, 33], 'gruppen' => 6,
+            'azubi' => [0, 0, 0], 'sonder' => ['erstes' => 50, 'danach' => 70, 'monate' => 6], 'urlaub' => 29, 'urlaub55' => 31],
+        'aerzte' => ['name' => 'TV-Ärzte/VKA', 'kurz' => 'EG', 'wochenstunden' => 40.0, 'teiler' => 174, 'stufen' => [1, 2, 3, 4, 5, 6], 'gruppen' => 4,
+            'stufen_je' => ['1' => [1, 2, 3, 4, 5, 6], '2' => [1, 4, 7, 9, 11, 13], '3' => [1, 4, 7], '4' => [1, 4]],
+            'gruppen_namen' => ['1' => 'Ärztin/Arzt', '2' => 'Fachärztin/Facharzt', '3' => 'Oberärztin/Oberarzt', '4' => 'Leitende Oberärztin/Leitender Oberarzt'],
+            'azubi' => [0, 0, 0], 'sonder' => ['erstes' => 0, 'danach' => 0, 'monate' => 0], 'urlaub' => 30, 'urlaub55' => 30],
+    ];
+
     /** Einstellungen des Rechners mit Vorgabe: Feiertage auf Werktagen im Jahr, Arbeitgeberanteile pauschal in Prozent (sonst / Minijob). */
     public const VORGABEN = ['feiertage' => '10', 'ag_prozent' => '22', 'ag_minijob' => '31'];
 
@@ -46,26 +62,58 @@ final class Tarif {
     // ---- Fassungen -------------------------------------------------------------------------------------------------------
 
     /** @return list<array> alle Fassungen, jüngste zuerst: id, ab und die geprüften Daten */
-    public static function fassungen(): array {
+    public static function fassungen(?string $bereich = null): array {
         $out = [];
-        foreach (self::pdo()->query('SELECT id, ab, daten FROM tarife ORDER BY ab DESC')->fetchAll() as $z) {
+        foreach (self::pdo()->query('SELECT id, bereich, ab, bis, daten FROM tarife ORDER BY bereich DESC, ab DESC')->fetchAll() as $z) {
             $d = json_decode((string)$z['daten'], true);
-            if (is_array($d)) $out[] = ['id' => (int)$z['id'], 'ab' => (string)$z['ab']] + $d;
+            if (is_array($d) && ($bereich === null || $z['bereich'] === $bereich)) $out[] = ['id' => (int)$z['id'], 'bereich' => (string)$z['bereich'], 'ab' => (string)$z['ab'], 'bis' => (string)$z['bis']] + $d;
         }
         return $out;
     }
 
-    /** Die am Stichtag gültige Fassung (gibt es keine so alte, die älteste). */
-    public static function gueltig(?string $tag = null): array {
+    /** Gibt es im Bereich eine Fassung? (Ohne Fassung lässt sich der Tarif im Vertrag nicht wählen.) */
+    public static function vorhanden(string $bereich): bool { return (bool)self::fassungen($bereich); }
+
+    /**
+     * Die am Stichtag gültige Fassung des Bereichs (gibt es keine so alte, die älteste). Ist ihr „gültig bis“ überschritten und gibt es keine
+     * neuere, gilt sie weiter; „abgelaufen“ ist dann true (Hinweis: neue Tabelle importieren).
+     */
+    public static function gueltig(?string $tag = null, string $bereich = 'mfa'): array {
         $tag ??= date('Y-m-d');
-        $alle = self::fassungen();
-        if (!$alle) throw new \RuntimeException('Es ist kein Tarif hinterlegt.');
-        foreach ($alle as $f) if ($f['ab'] <= $tag) return $f;
-        return $alle[count($alle) - 1];
+        $alle = self::fassungen($bereich);
+        if (!$alle) throw new \RuntimeException($bereich === 'mfa' ? 'Es ist kein Tarif hinterlegt.' : 'Für ' . (self::BEREICHE[$bereich] ?? 'diesen Bereich') . ' ist noch keine Tariftabelle hinterlegt (Einstellungen → Tarif).');
+        $f = $alle[count($alle) - 1];
+        foreach ($alle as $x) if ($x['ab'] <= $tag) { $f = $x; break; }
+        return $f + ['abgelaufen' => $f['bis'] !== '' && $f['bis'] < $tag];
+    }
+
+    /** Die Tabelle, nach der eine Person heute gerechnet wird – mit den Stufen ihrer Gruppe; ohne Tarifvertrag im Vertragsstand der MFA-Tarif. */
+    public static function fuerPerson(int $mitarbeiter, ?string $tag = null): array {
+        $tag ??= date('Y-m-d');
+        $v = Personal::vertrag($mitarbeiter, $tag);
+        if ($v && $v['modus'] === 'tarif' && isset(self::BEREICHE[(string)($v['tarif'] ?? '')]) && self::vorhanden((string)$v['tarif'])) return self::fuerGruppe(self::gueltig($tag, (string)$v['tarif']), (int)$v['gruppe']);
+        return self::gueltig($tag);
+    }
+
+    /** Zahl der Gruppen einer Fassung. */
+    public static function gruppen(array $t): int { return count($t['tabelle']); }
+
+    /** Kurzname einer Gruppe: „TG IV“ (MFA) bzw. „EG II“ (Ärzte); $lang hängt die Bezeichnung an („EG II Fachärztin/Facharzt“). */
+    public static function gruppeText(array $t, int $g, bool $lang = false): string {
+        $name = (string)($t['gruppen_namen'][(string)$g] ?? '');
+        return (string)($t['kurz'] ?? 'TG') . ' ' . (self::ROEMISCH[$g] ?? (string)$g) . ($lang && $name !== '' ? ' ' . $name : '');
+    }
+
+    /** Die Fassung mit den Stufen einer Gruppe in „stufen“ (TV-Ärzte: jede Entgeltgruppe hat eigene Stufen). */
+    public static function fuerGruppe(array $t, int $g): array {
+        if (isset($t['stufen_je'][(string)$g])) $t['stufen'] = $t['stufen_je'][(string)$g];
+        return $t;
     }
 
     /** Prüft eine Fassung aus dem Formular (Beträge als Text „2.939,59“) und liefert die Daten zum Speichern. */
-    public static function pruefen(array $d): array {
+    public static function pruefen(array $d, string $bereich = 'mfa'): array {
+        if (!isset(self::BEREICHE[$bereich])) throw new InvalidArgumentException('Diesen Bereich gibt es nicht.');
+        if (isset(self::GERUEST[$bereich]['stufen_je'])) return self::pruefenJe($d, $bereich);
         $stufen = array_map('intval', array_values(array_filter(array_map('trim', explode(',', is_string($d['stufen'] ?? null) ? $d['stufen'] : '')), fn($s) => $s !== '')));
         if (!$stufen || $stufen[0] !== 1 || count($stufen) > 15) throw new InvalidArgumentException('Stufen: bitte die ersten Berufsjahre der Stufen mit Komma getrennt eintragen, beginnend mit 1 (z. B. 1, 5, 9).');
         for ($i = 1; $i < count($stufen); $i++) if ($stufen[$i] <= $stufen[$i - 1] || $stufen[$i] > 60) throw new InvalidArgumentException('Stufen: die Berufsjahre müssen aufsteigen.');
@@ -81,23 +129,139 @@ final class Tarif {
         }
         $azubi = [];
         for ($j = 0; $j < 3; $j++) $azubi[] = Personal::cent($d['azubi'][$j] ?? '', 'Ausbildungsvergütung', 500000);
-        return ['name' => Personal::zeile($d['name'] ?? '', 'Name des Tarifs', 60), 'wochenstunden' => Personal::zahl($d['wochenstunden'] ?? '', 'Wochenstunden Vollzeit', 20, 48),
+        return ['kurz' => self::GERUEST[$bereich]['kurz'], 'name' => Personal::zeile($d['name'] ?? '', 'Name des Tarifs', 60), 'wochenstunden' => Personal::zahl($d['wochenstunden'] ?? '', 'Wochenstunden Vollzeit', 20, 48),
             'teiler' => (int)Personal::zahl($d['teiler'] ?? '', 'Stunden je Monat (Teiler)', 80, 220), 'stufen' => $stufen, 'tabelle' => $tab, 'azubi' => $azubi,
             'sonder' => ['erstes' => (int)Personal::zahl($d['sonder_erstes'] ?? '', 'Sonderzahlung im ersten Jahr', 0, 200), 'danach' => (int)Personal::zahl($d['sonder_danach'] ?? '', 'Sonderzahlung danach', 0, 200),
                 'monate' => (int)Personal::zahl($d['sonder_monate'] ?? '', 'Wartezeit in Monaten', 0, 12)],
             'urlaub' => (int)Personal::zahl($d['urlaub'] ?? '', 'Urlaubstage', 20, 45), 'urlaub55' => (int)Personal::zahl($d['urlaub55'] ?? '', 'Urlaubstage ab 55', 20, 45)];
     }
 
-    /** Speichert eine Fassung zum Datum (eine schon vorhandene mit gleichem Datum wird ersetzt). */
-    public static function speichern(mixed $ab, array $d): void {
+    /** Fassung mit eigenen Stufen je Gruppe (TV-Ärzte/VKA): die Stufen stehen im Gerüst fest, aus dem Formular kommen nur Beträge und Eckwerte. */
+    private static function pruefenJe(array $d, string $bereich): array {
+        $g0 = self::GERUEST[$bereich];
+        $tab = [];
+        foreach ($g0['stufen_je'] as $g => $stufen) {
+            $zeile = [];
+            foreach ($stufen as $i => $_) {
+                $c = Personal::cent($d['t'][$g][$i] ?? '', 'Entgelt Gruppe ' . self::ROEMISCH[(int)$g], 5000000);
+                if ($c <= 0) throw new InvalidArgumentException('In der Tabelle fehlt ein Betrag (Gruppe ' . self::ROEMISCH[(int)$g] . ', Stufe ' . ($i + 1) . ').');
+                $zeile[] = $c;
+            }
+            $tab[(string)$g] = $zeile;
+        }
+        return ['kurz' => $g0['kurz'], 'name' => Personal::zeile($d['name'] ?? '', 'Name des Tarifs', 60), 'wochenstunden' => Personal::zahl($d['wochenstunden'] ?? '', 'Wochenstunden Vollzeit', 20, 48),
+            'teiler' => (int)Personal::zahl($d['teiler'] ?? '', 'Stunden je Monat (Teiler)', 80, 220), 'stufen' => $g0['stufen'], 'stufen_je' => $g0['stufen_je'], 'gruppen_namen' => $g0['gruppen_namen'],
+            'tabelle' => $tab, 'azubi' => [0, 0, 0],
+            'sonder' => ['erstes' => (int)Personal::zahl($d['sonder_erstes'] ?? '0', 'Sonderzahlung im ersten Jahr', 0, 200), 'danach' => (int)Personal::zahl($d['sonder_danach'] ?? '0', 'Sonderzahlung danach', 0, 200),
+                'monate' => (int)Personal::zahl($d['sonder_monate'] ?? '0', 'Wartezeit in Monaten', 0, 12)],
+            'urlaub' => (int)Personal::zahl($d['urlaub'] ?? '', 'Urlaubstage', 20, 45), 'urlaub55' => (int)Personal::zahl($d['urlaub55'] ?? '', 'Urlaubstage ab 55', 20, 45)];
+    }
+
+    /** „Gültig bis“ aus dem Formular: leer = offen (gilt, bis die nächste Fassung beginnt). */
+    private static function bis(mixed $bis, string $ab): string {
+        if (!is_string($bis) || trim($bis) === '') return '';
+        $bis = Personal::datum($bis, 'Gültig bis', false);
+        if ($bis < $ab) throw new InvalidArgumentException('„Gültig bis“ liegt vor „Gültig ab“.');
+        return $bis;
+    }
+
+    /** Speichert eine Fassung zum Bereich und Datum (eine schon vorhandene mit gleichem Bereich und Datum wird ersetzt). */
+    public static function speichern(mixed $ab, array $d, string $bereich = 'mfa', mixed $bis = ''): void {
         $ab = Personal::datum($ab, 'Gültig ab', false);
-        self::pdo()->prepare('INSERT INTO tarife (ab, daten, zeit) VALUES (?, ?, ?) ON CONFLICT(ab) DO UPDATE SET daten = excluded.daten, zeit = excluded.zeit')
-            ->execute([$ab, json_encode(self::pruefen($d), JSON_UNESCAPED_UNICODE), time()]);
+        self::schreiben($bereich, $ab, self::bis($bis, $ab), self::pruefen($d, $bereich));
+    }
+
+    private static function schreiben(string $bereich, string $ab, string $bis, array $daten): void {
+        self::pdo()->prepare('INSERT INTO tarife (bereich, ab, bis, daten, zeit) VALUES (?, ?, ?, ?, ?) ON CONFLICT(bereich, ab) DO UPDATE SET bis = excluded.bis, daten = excluded.daten, zeit = excluded.zeit')
+            ->execute([$bereich, $ab, $bis, json_encode($daten, JSON_UNESCAPED_UNICODE), time()]);
     }
 
     public static function loeschen(int $id): void {
-        if ((int)self::pdo()->query('SELECT COUNT(*) FROM tarife')->fetchColumn() <= 1) throw new InvalidArgumentException('Die letzte Fassung lässt sich nicht löschen.');
+        $st = self::pdo()->prepare('SELECT bereich FROM tarife WHERE id = ?');
+        $st->execute([$id]);
+        $bereich = $st->fetchColumn();
+        if ($bereich === false) return;
+        $n = self::pdo()->prepare('SELECT COUNT(*) FROM tarife WHERE bereich = ?');
+        $n->execute([$bereich]);
+        if ($bereich === 'mfa' && (int)$n->fetchColumn() <= 1) throw new InvalidArgumentException('Die letzte Fassung lässt sich nicht löschen.');
+        if ($bereich !== 'mfa' && (int)$n->fetchColumn() <= 1) {
+            $v = self::pdo()->prepare('SELECT COUNT(*) FROM vertraege WHERE tarif = ? AND modus = \'tarif\'');
+            $v->execute([$bereich]);
+            if ((int)$v->fetchColumn() > 0) throw new InvalidArgumentException('Nach dieser Tabelle werden noch Verträge gerechnet. Bitte zuerst eine neue Fassung importieren.');
+        }
         self::pdo()->prepare('DELETE FROM tarife WHERE id = ?')->execute([$id]);
+    }
+
+    // ---- Import: Tabelle aus dem Tarifvertrag einfügen -------------------------------------------------------------------------
+
+    /**
+     * Liest die Gehaltstabelle aus eingefügtem Text (aus dem PDF des Tarifvertrags kopiert): je Zeile die Beträge in der Form „2.939,59“.
+     * Erkannt wird die Lage von selbst: eine Zeile je Gruppe oder – wie im Gehaltstarifvertrag MFA – eine Zeile je Stufe mit einer Spalte je Gruppe.
+     * @return array<string,list<int>> Gruppe → Beträge in Cent je Stufe
+     */
+    public static function tabelleLesen(string $text, string $bereich): array {
+        if (!isset(self::GERUEST[$bereich])) throw new InvalidArgumentException('Diesen Bereich gibt es nicht.');
+        if (strlen($text) > 20000) throw new InvalidArgumentException('Der eingefügte Text ist zu lang. Bitte nur die Gehaltstabelle einfügen.');
+        $g0 = self::GERUEST[$bereich];
+        $je = [];
+        for ($g = 1; $g <= $g0['gruppen']; $g++) $je[(string)$g] = count($g0['stufen_je'][(string)$g] ?? $g0['stufen']);
+        $zeilen = [];
+        foreach (preg_split('/\R/u', $text) ?: [] as $z) {
+            if (!preg_match_all('/(?<![\d.,])\d{1,2}(?:[.\x{00A0}\x{202F} ]?\d{3}),\d{2}(?!\d)/u', $z, $m)) continue;
+            $werte = array_map(fn($b) => (int)preg_replace('/\D/u', '', $b), $m[0]);
+            if (count($werte) >= 2) $zeilen[] = $werte;
+        }
+        if (!$zeilen) throw new InvalidArgumentException('Im eingefügten Text wurden keine Beträge gefunden. Erwartet werden Zeilen mit Beträgen wie 2.939,59.');
+        $form = array_map('count', $zeilen);
+        if ($form === array_values($je)) return array_combine(array_keys($je), $zeilen);
+        // Zeilen = Stufen, Spalten = Gruppen (nur bei gleichen Stufen für alle Gruppen)
+        $stufen = count($g0['stufen']);
+        if (!isset($g0['stufen_je']) && $form === array_fill(0, $stufen, $g0['gruppen'])) {
+            $out = [];
+            for ($g = 1; $g <= $g0['gruppen']; $g++) $out[(string)$g] = array_column($zeilen, $g - 1);
+            return $out;
+        }
+        throw new InvalidArgumentException('Die Tabelle passt nicht zum Aufbau von ' . $g0['name'] . ': gefunden ' . count($zeilen) . ' Zeilen mit ' . implode(', ', $form) . ' Beträgen, erwartet '
+            . (isset($g0['stufen_je']) ? count($je) . ' Zeilen (Gruppen) mit ' . implode(', ', $je) . ' Beträgen' : $g0['gruppen'] . ' Zeilen mit je ' . $stufen . ' Beträgen oder ' . $stufen . ' Zeilen mit je ' . $g0['gruppen'] . ' Beträgen')
+            . '. Bitte nur die Zeilen der Gehaltstabelle einfügen.');
+    }
+
+    /**
+     * Import vorbereiten: prüft Bereich, Zeitraum und Tabelle und legt das Ergebnis zur Ansicht bereit (noch nichts gespeichert).
+     * Eckwerte (Wochenstunden, Sonderzahlung, Urlaub, Ausbildungsvergütung) kommen aus der jüngsten Fassung des Bereichs, sonst aus dem Gerüst.
+     */
+    public static function importVorbereiten(array $d): array {
+        $bereich = is_string($d['bereich'] ?? null) && isset(self::BEREICHE[$d['bereich']]) ? $d['bereich'] : throw new InvalidArgumentException('Bitte wählen, für wen die Tabelle gilt.');
+        $ab = Personal::datum($d['ab'] ?? '', 'Gültig ab', false);
+        $bis = self::bis($d['bis'] ?? '', $ab);
+        $tab = self::tabelleLesen(is_string($d['text'] ?? null) ? $d['text'] : '', $bereich);
+        $alt = self::fassungen($bereich)[0] ?? null;
+        $g0 = self::GERUEST[$bereich];
+        $daten = ['kurz' => $g0['kurz'], 'name' => $alt['name'] ?? $g0['name'], 'wochenstunden' => $alt['wochenstunden'] ?? $g0['wochenstunden'], 'teiler' => $alt['teiler'] ?? $g0['teiler'],
+            'stufen' => $alt['stufen'] ?? $g0['stufen']] + (isset($g0['stufen_je']) ? ['stufen_je' => $g0['stufen_je'], 'gruppen_namen' => $g0['gruppen_namen']] : [])
+            + ['tabelle' => $tab, 'azubi' => $alt['azubi'] ?? $g0['azubi'], 'sonder' => $alt['sonder'] ?? $g0['sonder'], 'urlaub' => $alt['urlaub'] ?? $g0['urlaub'], 'urlaub55' => $alt['urlaub55'] ?? $g0['urlaub55']];
+        if (!isset($g0['stufen_je']) && count($daten['stufen']) !== count($tab['1'])) $daten['stufen'] = $g0['stufen'];
+        $paket = ['bereich' => $bereich, 'ab' => $ab, 'bis' => $bis, 'daten' => $daten, 'zeit' => time()];
+        Speicher::einstellen('tarif_import', (string)json_encode($paket, JSON_UNESCAPED_UNICODE));
+        return $paket;
+    }
+
+    /** Der vorbereitete Import (höchstens eine Stunde alt) oder null. */
+    public static function importOffen(): ?array {
+        $p = json_decode(Speicher::einstellung('tarif_import', ''), true);
+        return is_array($p) && isset(self::BEREICHE[$p['bereich'] ?? '']) && is_array($p['daten'] ?? null) && (int)($p['zeit'] ?? 0) > time() - 3600 ? $p : null;
+    }
+
+    public static function importVerwerfen(): void { Speicher::einstellen('tarif_import', ''); }
+
+    /** Den vorbereiteten Import als Fassung speichern. Eine offene frühere Fassung des Bereichs endet am Tag davor. */
+    public static function importUebernehmen(): array {
+        $p = self::importOffen() ?? throw new InvalidArgumentException('Es liegt kein Import bereit. Bitte die Tabelle erneut einfügen.');
+        $vor = self::pdo()->prepare('UPDATE tarife SET bis = ? WHERE bereich = ? AND ab < ? AND (bis = \'\' OR bis >= ?)');
+        $vor->execute([Zeiten::plus($p['ab'], -1), $p['bereich'], $p['ab'], $p['ab']]);
+        self::schreiben($p['bereich'], (string)$p['ab'], (string)$p['bis'], $p['daten']);
+        self::importVerwerfen();
+        return $p;
     }
 
     // ---- Berufsjahr und Stufe --------------------------------------------------------------------------------------------
@@ -120,7 +284,9 @@ final class Tarif {
 
     public static function stufeText(array $t, int $i): string {
         $ab = $t['stufen'][$i];
-        return isset($t['stufen'][$i + 1]) ? $ab . '.–' . ($t['stufen'][$i + 1] - 1) . '. Berufsjahr' : 'ab ' . $ab . '. Berufsjahr';
+        if (!isset($t['stufen'][$i + 1])) return 'ab ' . $ab . '. Berufsjahr';
+        $bis = $t['stufen'][$i + 1] - 1;
+        return ($bis > $ab ? $ab . '.–' . $bis : (string)$ab) . '. Berufsjahr';
     }
 
     /** Beginn der Berufsjahre, wenn jemand seit einem Datum in der Stufe ist (Index wie in „stufen“): das Datum minus die Berufsjahre vor dieser Stufe. */
@@ -137,7 +303,8 @@ final class Tarif {
      */
     public static function gehalt(array $m, array $v, ?string $tag = null): array {
         $tag ??= date('Y-m-d');
-        $t = self::gueltig($tag);
+        $bereich = $v['modus'] === 'tarif' && isset(self::BEREICHE[(string)($v['tarif'] ?? '')]) ? (string)$v['tarif'] : 'mfa';
+        $t = self::fuerGruppe(self::gueltig($tag, $bereich), (int)$v['gruppe']);
         $stunden = (float)$v['stunden'];
         $anteil = min(1.0, $stunden / (float)$t['wochenstunden']);
         $o = ['modus' => (string)$v['modus'], 'gruppe' => (int)$v['gruppe'], 'berufsjahr' => 0, 'stufe' => 0, 'stufe_text' => '', 'voll_cent' => 0, 'tarif_cent' => 0, 'zulage_cent' => (int)$v['zulage_cent'],
@@ -194,7 +361,7 @@ final class Tarif {
         if ($v['sonder'] === 'keine') return ['grund' => 'Laut Vertrag keine Sonderzahlung.'] + $leer;
         if (($m['eintritt'] !== '' && $m['eintritt'] > $stichtag) || ($m['austritt'] !== '' && $m['austritt'] < $stichtag)) return ['grund' => 'Am 1. Dezember nicht beschäftigt.'] + $leer;
         if ($v['sonder'] === 'betrag') return ['cent' => (int)$v['sonder_cent'], 'grund' => 'Fester Betrag laut Vertrag.'] + $leer;
-        $t = self::gueltig($stichtag);
+        $t = self::gueltig($stichtag, $v['modus'] === 'tarif' && isset(self::BEREICHE[(string)($v['tarif'] ?? '')]) ? (string)$v['tarif'] : 'mfa');
         $s = $t['sonder'];
         // Volle Kalendermonate der Beschäftigung bis zum Stichtag (Wartezeit) und Monate im Jahr (Zwölftel)
         $summe = 0;

@@ -237,10 +237,17 @@ final class Personal {
         if (!isset(self::MODI[$modus])) throw new InvalidArgumentException('Bitte wählen, wie das Gehalt bestimmt wird.');
         $sonder = (string)($d['sonder'] ?? 'tarif');
         if (!isset(self::SONDER[$sonder])) throw new InvalidArgumentException('Bitte die Sonderzahlung wählen.');
+        // Tarif und Gruppe in einem Feld („aerzte:2“); ohne dieses Feld wie bisher die Tätigkeitsgruppe des MFA-Tarifs
+        $bereich = 'mfa';
+        if (is_string($d['tg'] ?? null) && preg_match('/^([a-z]{2,10}):(\d{1,2})$/D', $d['tg'], $tg)) { $bereich = $tg[1]; $d['gruppe'] = $tg[2]; }
+        if (!isset(Tarif::BEREICHE[$bereich])) throw new InvalidArgumentException('Diesen Tarif gibt es nicht.');
+        if ($modus !== 'tarif') $bereich = 'mfa';
+        $gruppenMax = $modus === 'tarif' ? Tarif::gruppen(Tarif::gueltig(null, $bereich)) : Tarif::GRUPPEN;
         $w = [
+            'tarif' => $bereich,
             'ab' => self::datum($d['ab'] ?? '', 'Gültig ab', false), 'stunden' => self::zahl($d['stunden'] ?? '', 'Wochenstunden', 0.5, 60),
             'tage' => (int)self::zahl($d['tage'] ?? '5', 'Arbeitstage je Woche', 1, 7), 'urlaub' => (int)self::zahl($d['urlaub'] ?? '0', 'Urlaubstage', 0, 60),
-            'modus' => $modus, 'gruppe' => (int)self::zahl($d['gruppe'] ?? '1', 'Tätigkeitsgruppe', 1, Tarif::GRUPPEN),
+            'modus' => $modus, 'gruppe' => (int)self::zahl($d['gruppe'] ?? '1', 'Gruppe', 1, $gruppenMax),
             'gehalt_cent' => $modus === 'frei' ? self::cent($d['gehalt'] ?? '', 'Monatsgehalt') : 0, 'zulage_cent' => self::cent($d['zulage'] ?? '', 'Zulage', 1000000),
             'sonder' => $sonder, 'sonder_cent' => $sonder === 'betrag' ? self::cent($d['sonder_betrag'] ?? '', 'Sonderzahlung') : 0,
             'minijob' => ($d['minijob'] ?? '') === '1' ? 1 : 0, 'notiz' => self::zeile($d['notiz'] ?? '', 'Notiz', 200, true),

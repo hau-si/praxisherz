@@ -385,8 +385,20 @@ try {
                     pe_weiter($hier, 'frist-weg');
                 case 'tarif-speichern':
                     $darf($r['gehalt']);
-                    Tarif::speichern($_POST['ab'] ?? '', $_POST);
+                    Tarif::speichern($_POST['ab'] ?? '', $_POST, is_string($_POST['bereich'] ?? null) ? $_POST['bereich'] : 'mfa', $_POST['bis'] ?? '');
                     pe_weiter($base . '/einstellungen#tarif', 'tarif');
+                case 'tarif-import':
+                    $darf($r['gehalt']);
+                    Tarif::importVorbereiten($_POST);
+                    pe_weiter($base . '/einstellungen?import=1#tarif-import', 'tarif-import');
+                case 'tarif-import-ok':
+                    $darf($r['gehalt']);
+                    Tarif::importUebernehmen();
+                    pe_weiter($base . '/einstellungen#tarif', 'tarif-import-ok');
+                case 'tarif-import-weg':
+                    $darf($r['gehalt']);
+                    Tarif::importVerwerfen();
+                    pe_weiter($base . '/einstellungen#tarif', 'tarif-import-weg');
                 case 'tarif-loeschen':
                     $darf($r['gehalt']);
                     Tarif::loeschen($id);
