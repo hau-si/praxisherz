@@ -85,6 +85,7 @@ final class Urlaub {
      */
     public static function abgleich(?array $paket): void {
         if (!$paket || ($paket['format'] ?? 0) !== 1 || !is_array($paket['ereignisse'] ?? null)) return;
+        self::praxisurlaub($paket['ereignisse']);
         $heute = self::heute();
         $neu = [];
         foreach ($paket['ereignisse'] as $e) {
@@ -105,6 +106,93 @@ final class Urlaub {
         $p->commit();
         Speicher::einstellen('praxistage_stand', $stand);
         self::$praxistage = null;
+    }
+
+    /**
+     * Praxisurlaub: Schließungen der Art „Urlaub“ mit dem Haken „bei allen Mitarbeitern eintragen“ (Feld personal im Paket) stehen bei jeder
+     * Person als genehmigter Urlaub (Spalte praxis = Kennung des Eintrags der Basis). Gezählt werden wie immer nur die Arbeitstage laut Vertrag.
+     * Tage, an denen schon etwas anderes eingetragen ist, bleiben unberührt; was die Praxisleitung bei einer Person gestrichen hat
+     * (Status „zurueck“), kommt nicht wieder. Fällt der Eintrag in der Basis weg, verschwinden heutige und künftige Tage, vergangene bleiben.
+     * Rechnet nur neu, wenn sich Paket, Tag, Personen, Verträge oder Abwesenheiten geändert haben.
+     */
+    public static function praxisurlaub(array $ereignisse): void {
+        $heute = self::heute();
+        $dat = '/^\d{4}-\d{2}-\d{2}$/D';
+        $ev = [];
+        foreach ($ereignisse as $e) {
+            if (!is_array($e) || ($e['personal'] ?? false) !== true || ($e['art'] ?? '') !== 'urlaub' || !empty($e['stunden'])) continue;
+            if (!is_string($e['id'] ?? null) || !preg_match('/^[0-9a-f]{16}$/D', $e['id']) || !is_string($e['von'] ?? null) || !is_string($e['bis'] ?? null)
+                || !preg_match($dat, $e['von']) || !preg_match($dat, $e['bis']) || $e['bis'] < $e['von'] || $e['bis'] > Zeiten::plus($e['von'], self::MAX_TAGE)) continue;
+            $titel = trim(mb_substr(is_string($e['titel'] ?? null) ? $e['titel'] : '', 0, 80));
+            $ev[$e['id']] = ['von' => $e['von'], 'bis' => $e['bis'], 'notiz' => 'Praxisurlaub' . (in_array($titel, ['', 'Urlaub', 'Praxisurlaub'], true) ? '' : ': ' . $titel)];
+        }
+        uasort($ev, fn($a, $b) => [$a['von'], $a['bis']] <=> [$b['von'], $b['bis']]);
+        $p = self::pdo();
+        $st = $p->prepare('SELECT COUNT(*) FROM abwesenheiten WHERE praxis != \'\' AND bis >= ?');
+        $st->execute([$heute]);
+        if (!$ev && !(int)$st->fetchColumn()) return;
+        $ab = $heute;
+        foreach ($ev as $e) $ab = min($ab, $e['von']);
+        $stand = static function () use ($p, $heute, $ev, $ab): string {
+            $a = $p->prepare('SELECT id, mitarbeiter, status, von, bis, praxis FROM abwesenheiten WHERE bis >= ? ORDER BY id');
+            $a->execute([$ab]);
+            return $heute . ':' . sha1((string)json_encode([$ev, $p->query('SELECT id, eintritt, austritt FROM mitarbeiter ORDER BY id')->fetchAll(\PDO::FETCH_NUM),
+                $p->query('SELECT * FROM vertraege ORDER BY id')->fetchAll(\PDO::FETCH_NUM), $a->fetchAll(\PDO::FETCH_NUM)]));
+        };
+        if ($stand() === Speicher::einstellung('praxisurlaub_stand')) return;
+        $wer = ['login' => '', 'name' => 'Öffnungszeiten'];
+        $p->beginTransaction();
+        // Einträge, deren Schließung es nicht mehr gibt (gelöscht oder Haken entfernt): Künftiges weg, Laufendes endet gestern.
+        $st = $p->prepare('SELECT * FROM abwesenheiten WHERE praxis != \'\' AND bis >= ?');
+        $st->execute([$heute]);
+        foreach ($st->fetchAll() as $a) {
+            if (isset($ev[$a['praxis']])) continue;
+            if ($a['von'] >= $heute) $p->prepare('DELETE FROM abwesenheiten WHERE id = ?')->execute([(int)$a['id']]);
+            elseif ($a['status'] === 'genehmigt') $p->prepare('UPDATE abwesenheiten SET bis = ? WHERE id = ?')->execute([Zeiten::plus($heute, -1), (int)$a['id']]);
+            else continue;
+            if ($a['status'] === 'genehmigt') Personal::merken((int)$a['mitarbeiter'], $wer, 'Praxisurlaub ' . self::spanne(max((string)$a['von'], $heute), (string)$a['bis']) . ' entfällt');
+        }
+        if ($ev) {
+            $bis = max(array_column($ev, 'bis'));
+            $ein = $p->prepare('INSERT INTO abwesenheiten (mitarbeiter, art, von, bis, halb, status, notiz, login, name, zeit, e_login, e_name, e_zeit, gesehen, praxis) VALUES (?, \'urlaub\', ?, ?, \'\', \'genehmigt\', ?, \'\', ?, ?, \'\', \'Praxisurlaub\', ?, 0, ?)');
+            foreach (Personal::liste(null, $heute) as $m) {
+                if ($m['austritt'] !== '' && $m['austritt'] < $heute) continue;
+                $belegt = []; $weg = []; $alt = [];
+                $st = $p->prepare('SELECT * FROM abwesenheiten WHERE mitarbeiter = ? AND ((von <= ? AND bis >= ?) OR praxis != \'\') AND status IN (\'beantragt\', \'genehmigt\', \'zurueck\')');
+                $st->execute([(int)$m['id'], $bis, $ab]);
+                foreach ($st->fetchAll() as $a) {
+                    $eigen = isset($ev[$a['praxis']]);
+                    if ($eigen && $a['status'] === 'genehmigt') { $alt[$a['praxis'] . '|' . $a['von'] . '|' . $a['bis']] = $a; continue; }
+                    if ($a['status'] === 'zurueck' && !$eigen) continue;
+                    for ($d = max((string)$a['von'], $ab), $i = 0; $d <= min((string)$a['bis'], $bis) && $i < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $i++) {
+                        if ($a['status'] === 'zurueck') $weg[$a['praxis']][$d] = true; else $belegt[$d] = true;
+                    }
+                }
+                $soll = [];
+                foreach ($ev as $id => $e) {
+                    $von = $m['eintritt'] !== '' ? max($e['von'], (string)$m['eintritt']) : $e['von'];
+                    $ende = $m['austritt'] !== '' ? min($e['bis'], (string)$m['austritt']) : $e['bis'];
+                    $lauf = null;   // [erster, letzter Arbeitstag] des laufenden Abschnitts
+                    for ($d = $von, $i = 0; $i <= self::MAX_TAGE; $d = Zeiten::plus($d, 1), $i++) {
+                        $frei = $d <= $ende && !isset($belegt[$d]) && !isset($weg[$id][$d]);
+                        if ($frei && self::arbeitstag($m, $d)) { $lauf = [$lauf[0] ?? $d, $d]; $belegt[$d] = true; }
+                        if (!$frei && $lauf) { $soll[$id . '|' . $lauf[0] . '|' . $lauf[1]] = [$id, $lauf[0], $lauf[1]]; $lauf = null; }
+                        if ($d > $ende) break;
+                    }
+                }
+                foreach (array_diff_key($alt, $soll) as $a) {
+                    $p->prepare('DELETE FROM abwesenheiten WHERE id = ?')->execute([(int)$a['id']]);
+                    if (!array_filter($soll, fn($s) => $s[0] === $a['praxis'])) Personal::merken((int)$m['id'], $wer, 'Praxisurlaub ' . self::spanne((string)$a['von'], (string)$a['bis']) . ' entfällt');
+                }
+                foreach (array_diff_key($soll, $alt) as [$id, $von, $ende]) {
+                    $ein->execute([(int)$m['id'], $von, $ende, $ev[$id]['notiz'], $wer['name'], time(), time(), $id]);
+                    Dienst::abwesenheit((int)$m['id'], $von, $ende);   // geplante Dienste dieser Tage fallen weg, wie bei jedem genehmigten Urlaub
+                    Personal::merken((int)$m['id'], $wer, 'Praxisurlaub ' . self::spanne($von, $ende) . ' eingetragen (' . self::tageText(self::tage($m, $von, $ende)) . ')');
+                }
+            }
+        }
+        $p->commit();
+        Speicher::einstellen('praxisurlaub_stand', $stand());
     }
 
     /** @return array{feiertag:array<string,string>, zu:array<string,string>} */
@@ -274,7 +362,9 @@ final class Urlaub {
     public static function loeschen(int $id, array $wer): array {
         $a = self::eintrag($id);
         if (!$a) throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
-        self::pdo()->prepare('DELETE FROM abwesenheiten WHERE id = ?')->execute([$id]);
+        // Praxisurlaub bleibt als „zurueck“ gemerkt, sonst trüge ihn der nächste Abgleich mit den Öffnungszeiten wieder ein.
+        if ((string)($a['praxis'] ?? '') !== '' && $a['status'] === 'genehmigt') self::pdo()->prepare('UPDATE abwesenheiten SET status = \'zurueck\', e_login = ?, e_name = ?, e_zeit = ?, gesehen = 1 WHERE id = ?')->execute([(string)$wer['login'], (string)$wer['name'], time(), $id]);
+        else self::pdo()->prepare('DELETE FROM abwesenheiten WHERE id = ?')->execute([$id]);
         if ($a['art'] !== 'krank') Personal::merken((int)$a['mitarbeiter'], $wer, self::ARTEN[$a['art']] . ' ' . self::spanne((string)$a['von'], (string)$a['bis']) . ' gestrichen');
         return $a;
     }

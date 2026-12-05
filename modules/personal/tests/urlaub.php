@@ -16,7 +16,7 @@ $annaWer = ['login' => 'anna', 'name' => 'Anna Muster'];
 $jetzt = static function (string $wann): void { Zeiten::$jetzt = (int)strtotime($wann); };
 $jetzt('2027-02-01 09:00');   // Montag
 
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 6, 'Schema 6');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 7, 'Schema 7');
 $a = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01'], ['anna', 'ben'], $erika);
 $b = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'mfa', 'login' => 'ben', 'geburt' => '1995-01-01', 'eintritt' => '2027-04-15', 'berufsjahre_ab' => '2018-01-01'], ['anna', 'ben'], $erika);
 Personal::vertragSpeichern($a, 0, ['ab' => '2020-03-01', 'stunden' => '30', 'tage' => '5', 'wt' => ['1', '2', '4', '5'], 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);
@@ -214,6 +214,53 @@ Urlaub::vergessen();
 check(Urlaub::anspruch($carla, 2027) === 21.0 && fehler(fn() => Personal::vertragSpeichern($c, $cv, $stand(['urlaub_sb' => '11']), $erika), 'Schwerbehinderung'), 'ohne „umrechnen“: 17 Tage und 4 Tage Zusatzurlaub; höchstens 10');
 Personal::loeschen($c);
 Personal::loeschen($d);
+
+// Praxisurlaub aus den Öffnungszeiten: bei allen als Urlaub, bei Teilzeit nur an den Arbeitstagen
+$jetzt('2029-06-01 09:00');
+$e = Personal::speichern(0, ['vorname' => 'Emil', 'nachname' => 'Erfunden', 'art' => 'mfa', 'login' => '', 'geburt' => '1991-02-03', 'eintritt' => '2028-01-01', 'berufsjahre_ab' => '2015-01-01'], [], $erika);
+$f = Personal::speichern(0, ['vorname' => 'Frieda', 'nachname' => 'Fantasie', 'art' => 'mfa', 'login' => '', 'geburt' => '1992-03-04', 'eintritt' => '2028-01-01', 'berufsjahre_ab' => '2015-01-01'], [], $erika);
+$g = Personal::speichern(0, ['vorname' => 'Gustav', 'nachname' => 'Gedacht', 'art' => 'mfa', 'login' => '', 'geburt' => '1993-04-05', 'eintritt' => '2029-07-10', 'berufsjahre_ab' => '2015-01-01'], [], $erika);
+Personal::vertragSpeichern($e, 0, ['ab' => '2028-01-01', 'stunden' => '40', 'tage' => '5', 'urlaub' => '30', 'modus' => 'tarif', 'gruppe' => '1', 'sonder' => 'tarif'], $erika);
+Personal::vertragSpeichern($f, 0, ['ab' => '2028-01-01', 'stunden' => '16', 'tage' => '2', 'wt' => ['1', '3'], 'urlaub' => '12', 'modus' => 'tarif', 'gruppe' => '1', 'sonder' => 'tarif'], $erika);
+Personal::vertragSpeichern($g, 0, ['ab' => '2029-07-10', 'stunden' => '40', 'tage' => '5', 'urlaub' => '30', 'modus' => 'tarif', 'gruppe' => '1', 'sonder' => 'tarif'], $erika);
+Urlaub::vergessen();
+$emil = Personal::mitarbeiter($e, '2029-06-01'); $frieda = Personal::mitarbeiter($f, '2029-06-01');
+Urlaub::beantragen($emil, ['art' => 'fortbildung', 'von' => '2029-07-04', 'bis' => '2029-07-05'], $erika, true);
+$pu = static fn(int $ma, string $status = 'genehmigt'): array => array_map(fn($z) => $z['von'] . '..' . $z['bis'],
+    Speicher::pdo()->query("SELECT von, bis FROM abwesenheiten WHERE mitarbeiter = $ma AND praxis != '' AND status = '$status' ORDER BY von")->fetchAll());
+$zu = static fn(string $bis, array $mehr = []): array => ['format' => 1, 'ereignisse' => [$mehr + ['id' => 'aaaaaaaaaaaaaaaa', 'art' => 'urlaub', 'titel' => 'Sommerurlaub', 'von' => '2029-07-02', 'bis' => $bis, 'stunden' => [], 'personal' => true]]];
+Urlaub::abgleich($zu('2029-07-13', ['personal' => false]));
+Urlaub::abgleich($zu('2029-07-13', ['stunden' => ['14:00-18:00']]));
+Urlaub::abgleich($zu('2029-07-13', ['art' => 'fortbildung']));
+Urlaub::abgleich($zu('2029-07-13', ['id' => 'kaputt']));
+check((int)Speicher::pdo()->query("SELECT COUNT(*) FROM abwesenheiten WHERE praxis != ''")->fetchColumn() === 0, 'ohne Haken, stundenweise, andere Art oder fremde Kennung: kein Praxisurlaub');
+Urlaub::abgleich($zu('2029-07-13'));
+Urlaub::vergessen();
+check($pu($e) === ['2029-07-02..2029-07-03', '2029-07-06..2029-07-13'], 'Vollzeit: Praxisurlaub um die Fortbildung herum: ' . json_encode($pu($e)));
+check($pu($f) === ['2029-07-02..2029-07-11'] && Urlaub::tage($frieda, '2029-07-02', '2029-07-11') === 4.0, 'Teilzeit Mo und Mi: vom ersten bis zum letzten Arbeitstag, 4 Urlaubstage: ' . json_encode($pu($f)));
+check($pu($g) === ['2029-07-10..2029-07-13'], 'Eintritt mitten im Praxisurlaub: erst ab dem Eintritt');
+$zeile = Speicher::pdo()->query("SELECT * FROM abwesenheiten WHERE mitarbeiter = $f AND praxis != ''")->fetch();
+check($zeile['art'] === 'urlaub' && $zeile['notiz'] === 'Praxisurlaub: Sommerurlaub' && (int)$zeile['gesehen'] === 0 && count(Urlaub::ungesehen($f)) === 1, 'als genehmigter Urlaub mit Hinweis für die Person');
+check(Urlaub::konto($frieda, 2029)['geplant'] === 4.0, 'Praxisurlaub zählt im Urlaubskonto');
+$ids = Speicher::pdo()->query("SELECT group_concat(id) FROM abwesenheiten WHERE praxis != ''")->fetchColumn();
+Urlaub::abgleich($zu('2029-07-13'));
+check($ids === Speicher::pdo()->query("SELECT group_concat(id) FROM abwesenheiten WHERE praxis != ''")->fetchColumn(), 'gleicher Stand: nichts neu angelegt');
+// Bei einer Person gestrichen: kommt nicht wieder
+Urlaub::loeschen((int)$zeile['id'], $erika);
+Urlaub::abgleich($zu('2029-07-13'));
+check($pu($f) === [] && $pu($f, 'zurueck') === ['2029-07-02..2029-07-11'] && Urlaub::liste($f, '2029-07-01', '2029-07-31') === [], 'gestrichener Praxisurlaub bleibt gestrichen');
+// Zeitraum in den Öffnungszeiten gekürzt, dann läuft er, dann gelöscht
+Urlaub::abgleich($zu('2029-07-06'));
+check($pu($e) === ['2029-07-02..2029-07-03', '2029-07-06..2029-07-06'] && $pu($g) === [], 'gekürzt: Einträge ziehen nach: ' . json_encode($pu($e)));
+$jetzt('2029-07-03 09:00');
+Urlaub::abgleich(['format' => 1, 'ereignisse' => []]);
+check($pu($e) === ['2029-07-02..2029-07-02'] && $pu($f, 'zurueck') === ['2029-07-02..2029-07-11'], 'Schließung gelöscht: heute und später weg, Vergangenes bleibt: ' . json_encode($pu($e)));
+$jetzt('2029-06-01 09:00');
+Urlaub::abgleich($zu('2029-07-13', ['id' => 'bbbbbbbbbbbbbbbb']));
+Urlaub::abgleich(['format' => 1, 'ereignisse' => []]);
+check((int)Speicher::pdo()->query("SELECT COUNT(*) FROM abwesenheiten WHERE praxis != '' AND von >= '2029-06-01'")->fetchColumn() === 0, 'künftiger Praxisurlaub verschwindet mit der Schließung ganz');
+Personal::loeschen($e); Personal::loeschen($f); Personal::loeschen($g);
+$jetzt('2027-02-01 09:00');
 
 // Akte löschen nimmt alles mit
 Personal::loeschen($a);

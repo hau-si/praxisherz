@@ -1,8 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.157
+
+- „Neu in Praxisherz“ und Suche: Rechner für den Beginn der Berufsjahre (Personal 0.1.0-beta.14). Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.156
 
-- „Neu in Praxisherz“ und Suche: Rechner für den Beginn der Berufsjahre (Personal 0.1.0-beta.13). Sonst keine Änderung an der Basis.
+- **Praxisurlaub für alle Mitarbeiter:** Bei einer Schließung der Art „Urlaub“ (Praxis → Öffnungszeiten) gibt es den Haken „Bei allen Mitarbeitern in diesem
+  Zeitraum Urlaub eintragen“. Das Modul Personal (ab 0.1.0-beta.13) trägt den Zeitraum dann bei jeder Person als genehmigten Urlaub ein, bei Teilzeit nur an den
+  Arbeitstagen. Nur bei ganztägiger Schließung; im Paket `zeiten` steht dafür das neue Feld `personal` je Eintrag (ältere Module übergehen es).
+- **Nicht geprüft:** auf der VM; nur Tests. Vorab wurden keine Entwürfe gezeigt.
 
 ## 0.22.0-beta.155
 

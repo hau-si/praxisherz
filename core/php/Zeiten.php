@@ -63,7 +63,7 @@ final class Zeiten {
 
     /** @return list<array> Schließungen und Sonderöffnungen, nach Beginn */
     public function ereignisse(): array {
-        $out = array_values(array_map(fn($e) => $e + ['stunden' => '', 'aushang' => '', 'google' => false], array_filter($this->lesen('ereignisse', []), 'is_array')));
+        $out = array_values(array_map(fn($e) => $e + ['stunden' => '', 'aushang' => '', 'google' => false, 'personal' => false], array_filter($this->lesen('ereignisse', []), 'is_array')));
         usort($out, fn($a, $b) => [$a['von'], $a['bis']] <=> [$b['von'], $b['bis']]);
         return $out;
     }
@@ -256,7 +256,9 @@ final class Zeiten {
             'stunden' => $art !== 'sonder' ? implode(', ', self::fenster((string)($in['stunden'] ?? ''), 'Nur stundenweise geschlossen')) : '',
             'aushang' => self::mehrzeilig($in['aushang'] ?? '', 'Eigener Aushangtext', 3000),
             'hinweis' => self::text($in['hinweis'] ?? '', 'Zusätzlicher Hinweis', 200), 'homepage' => ($in['homepage'] ?? '') === '1', 'telefon' => ($in['telefon'] ?? '') === '1',
-            'google' => ($in['google'] ?? '') === '1', 'vertretung' => []];
+            'google' => ($in['google'] ?? '') === '1', 'personal' => ($in['personal'] ?? '') === '1', 'vertretung' => []];
+        // Praxisurlaub für alle: das Modul Personal trägt den Zeitraum bei jeder Person als Urlaub ein (nur ganze Tage, nur Art „Urlaub“).
+        if ($e['personal'] && ($art !== 'urlaub' || $e['stunden'] !== '')) throw new Problem('Urlaub bei allen Mitarbeitern eintragen: das geht nur bei der Art „Urlaub“ und ganztägiger Schließung.', 422);
         if ($art === 'sonder' && $e['zeiten'] === '') throw new Problem('Sonderöffnung: bitte die Zeiten eintragen.', 422);
         $abschnitte = [];
         $vv = (array)($in['v_von'] ?? []); $vb = (array)($in['v_bis'] ?? []); $vp = (array)($in['v_praxis'] ?? []);
@@ -510,6 +512,7 @@ final class Zeiten {
         foreach ($liste as $e) {
             $out[] = ['id' => $e['id'], 'art' => $e['art'], 'titel' => self::titel($e), 'von' => $e['von'], 'bis' => $e['bis'],
                 'zeiten' => $e['zeiten'] !== '' ? explode(', ', $e['zeiten']) : [], 'homepage' => $e['homepage'], 'telefon' => $e['telefon'], 'google' => ($e['google'] ?? false) === true,
+                'personal' => ($e['personal'] ?? false) === true,
                 'satz' => self::satz($e), 'hinweis' => $e['hinweis'], 'ansage' => $this->ansage($e, $praxen),
                 // Stundenweise Schließung: geschlossene Stunden und je Tag die verbleibenden Sprechzeiten (Homepage, Google; Telefon sperrt nur die Stunden).
                 'stunden' => ($e['stunden'] ?? '') !== '' ? explode(', ', $e['stunden']) : [], 'offen' => $this->offenJeTag($e),

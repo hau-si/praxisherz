@@ -162,7 +162,10 @@ final class ZeitenSeite {
                 . V::input('stunden', 'Nur stundenweise geschlossen (z. B. 14-18; leer = ganztags; gilt an jedem Tag des Zeitraums)', 'text', (string)($e['stunden'] ?? ''), 'maxlength="60" data-zeiten')
                 . '<h3>Vertretung' . V::hilfe('Tragen Sie die Praxen ein, die Sie in dieser Zeit vertreten. Sie erscheinen auf der Homepage, in der Telefonansage und auf dem Aushang. Von und Bis sind mit dem ganzen Zeitraum vorbelegt; vertritt eine Praxis nur an einzelnen Tagen, ändern Sie die Daten in ihrer Zeile.') . '</h3>' . $vt
                 . V::input('hinweis', 'Zusätzlicher Hinweis für Homepage und Ansage (optional)', 'text', $e['hinweis'], 'maxlength="200"')
-                . $wo . $this->aushangFeld($e, $neu) . '<p><button>Speichern</button></p>');
+                . $wo
+                . '<h3>Urlaub der Mitarbeiter' . V::hilfe('Mit dem Haken trägt das Modul Personal diesen Zeitraum bei allen Mitarbeitern als genehmigten Urlaub ein und zieht die Tage vom Urlaubskonto ab. Gezählt werden nur die Arbeitstage laut Vertrag, bei Teilzeit also nur die Tage, an denen die Person arbeitet. Wer in dieser Zeit schon etwas eingetragen hat (zum Beispiel krank oder Fortbildung), behält das. Ändern oder löschen Sie den Eintrag, zieht Personal nach; vergangene Tage bleiben stehen. Für einzelne Personen streichen Sie den Urlaub unter Personal → Urlaub.') . '</h3>'
+                . V::checkbox('personal', '1', 'Bei allen Mitarbeitern in diesem Zeitraum Urlaub eintragen (nur Art „Urlaub“, ganztags; bei Teilzeit nur an den Arbeitstagen)' . (isset($this->nutzer['personal']) ? '' : ' – Modul Personal nicht installiert'), (bool)($e['personal'] ?? false))
+                . $this->aushangFeld($e, $neu) . '<p><button>Speichern</button></p>');
         if (!$neu) {
             $o .= '<h3>So hört es der Anrufer</h3><blockquote class="zt-ansage">„' . V::h($this->z->ansage($e, $praxen)) . '“</blockquote>'
                 . '<h3>So steht es auf der Homepage</h3><p><strong>' . V::h(Zeiten::titel($e)) . ':</strong> ' . V::h(Zeiten::satz($e)) . '</p>'
@@ -231,7 +234,7 @@ final class ZeitenSeite {
         if (!$gewaehlt && !$neu) foreach ($this->z->ereignisse() as $e) if ($e['bis'] >= $heute) { $gewaehlt = $e; break; }
         if (!$gewaehlt) $neu = true;
         $leer = ['id' => '', 'art' => 'urlaub', 'titel' => '', 'von' => $tag !== '' ? $tag : $heute, 'bis' => $tag !== '' ? $tag : '', 'zeiten' => '', 'stunden' => '', 'aushang' => '', 'hinweis' => '',
-            'homepage' => true, 'telefon' => true, 'google' => $this->google, 'vertretung' => []];
+            'homepage' => true, 'telefon' => true, 'google' => $this->google, 'personal' => false, 'vertretung' => []];
         $e = $eingabe ?? ($neu ? $leer : $gewaehlt);
         $monat = preg_match('/^\d{4}-\d{2}$/D', (string)($q['monat'] ?? '')) ? (string)$q['monat'] : substr($tag !== '' ? $tag : ($gewaehlt['von'] ?? $heute), 0, 7);
         return $this->kopf('') . V::error($fehler) . '<div class="zt-grid"><div>' . $this->kalender($monat, $neu ? null : $gewaehlt) . $this->naechste() . '</div><div>'
