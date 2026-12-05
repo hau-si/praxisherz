@@ -196,6 +196,7 @@ table.pe-plan { border-collapse: collapse; width: 100%; }
 .pe-plan .k, .pe-tage .k, .pe-legende i.k, .pe-plan .x, .pe-legende i.x { background: #cad8d2; }
 .pe-plan .f, .pe-tage .f, .pe-legende i.f { background: #2d6aa8; color: #ffffff; }
 .pe-plan .g, .pe-tage .g, .pe-legende i.g { background: #b7d3ef; }
+.pe-plan .s, .pe-tage .s, .pe-legende i.s { background: #a3d0c2; }
 .pe-plan .zu, .pe-tage .zu, .pe-legende i.zu { background: #f9e4df; }
 .pe-plan .ft, .pe-tage .ft, .pe-legende i.ft { background: #e6eefb; }
 .pe-plan td.halb { background-size: 50% 100%; background-repeat: no-repeat; }
@@ -273,7 +274,7 @@ th .pe-dienst { display: inline-block; margin: 0; }
 .pe-dienst.f6, .pe-dp-legende i.f6 { background: #bfe0d2; border-color: #16503f; }
 .pe-dp-legende i { border-left: 4px solid #8a9b96; }
 .pe-frei { display: block; color: #5c6e69; font-size: 12px; padding: 4px 0; }
-.pe-frei.u, .pe-frei.k, .pe-frei.x, .pe-frei.f, .pe-frei.g, .pe-frei.a, .pe-frei.ft, .pe-frei.zu { border-radius: 8px; padding: 4px 7px; background: #f1f5f4; }
+.pe-frei.u, .pe-frei.k, .pe-frei.x, .pe-frei.f, .pe-frei.g, .pe-frei.s, .pe-frei.a, .pe-frei.ft, .pe-frei.zu { border-radius: 8px; padding: 4px 7px; background: #f1f5f4; }
 .pe-frei.ft { background: #e6eefb; }
 .pe-frei.zu { background: #f9e4df; }
 .pe-dp-plus { display: inline-block; width: 28px; height: 28px; line-height: 26px; text-align: center; border: 1px dashed #b9c7c3; border-radius: 8px; color: #5c6e69; text-decoration: none; font-size: 16px; }
@@ -372,3 +373,22 @@ table.pe-wg .n { text-align: right; }
 table.pe-wg small { color: #5c6e69; font-size: 13px; white-space: normal; }
 .pe-wg-erg { background: #e5f3ed; border-radius: 8px; padding: 12px 14px; margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
 .pe-wg-erg p { margin: 0; }
+
+/* Urlaub im Vertragsstand: Felder links, Rechenzettel rechts (Entwurf A, 05.12.2026) */
+fieldset.pe-urlaub-block { margin: 0; }
+fieldset.pe-urlaub-block legend { font-size: 14px; font-weight: 600; padding: 0 6px; }
+.pe-urlaub-zwei { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 24px; align-items: start; }
+.pe-zettel-kasten { background: #fbfcfb; border: 1px solid #dce5e2; border-radius: 12px; padding: 12px 16px; }
+.pe-zettel-kasten h4 { margin: 0 0 6px; font-size: 14px; }
+table.pe-zettel { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.pe-zettel td { padding: 5px 0; border-bottom: 1px solid #eef4f1; }
+table.pe-zettel td:last-child { text-align: right; white-space: nowrap; padding-left: 12px; font-variant-numeric: tabular-nums; }
+table.pe-zettel tr.zw td { color: #5c6e69; }
+table.pe-zettel tr.sum td { font-weight: 700; font-size: 14px; border-top: 2px solid #cad8d2; }
+table.pe-zettel tr.teil td { color: #5c6e69; padding-left: 12px; }
+table.pe-zettel tr.teil td:last-child { padding-left: 12px; }
+table.pe-zettel tr.hin td { color: #886100; }
+details.pe-zettel-auf { margin: 8px 0 0; font-size: 13px; }
+details.pe-zettel-auf summary { cursor: pointer; color: #5c6e69; }
+details.pe-zettel-auf table.pe-zettel { max-width: 560px; margin-top: 6px; }
+@media (max-width: 760px) { .pe-urlaub-zwei { grid-template-columns: minmax(0, 1fr); } }

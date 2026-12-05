@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.163
+
+- „Neu in Praxisherz“ und Suche: Urlaubsberechnung mit Rechenzettel, Zuschlägen, gesetzlichem und vertraglichem Urlaub sowie Sonderurlaub
+  (Personal 0.1.0-beta.19). Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.162
 
 - **„Mein Konto“ nur noch einmal in der Seitenleiste (Wunsch des Nutzers):** Der Eintrag unter dem Suchfeld entfällt; zu „Mein Konto“ führt der

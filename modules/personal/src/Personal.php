@@ -245,7 +245,10 @@ final class Personal {
             'sonder' => $sonder, 'sonder_cent' => $sonder === 'betrag' ? self::cent($d['sonder_betrag'] ?? '', 'Sonderzahlung') : 0,
             'minijob' => ($d['minijob'] ?? '') === '1' ? 1 : 0, 'notiz' => self::zeile($d['notiz'] ?? '', 'Notiz', 200, true),
             'urlaub_voll' => ($d['urlaub_voll'] ?? '') === '1' ? 1 : 0,
-            'urlaub_sb' => trim((string)($d['urlaub_sb'] ?? '')) === '' ? 0 : (int)self::zahl($d['urlaub_sb'], 'Zusatzurlaub bei Schwerbehinderung', 0, 10),
+            'urlaub_sb' => trim((string)($d['urlaub_sb'] ?? '')) === '' ? 0 : (int)self::zahl($d['urlaub_sb'], 'Zuschlag wegen Behinderung', 0, 10),
+            'urlaub_alter' => trim((string)($d['urlaub_alter'] ?? '')) === '' ? -1 : (int)self::zahl($d['urlaub_alter'], 'Zuschlag wegen Alter', 0, 10),
+            'urlaub_extra' => trim((string)($d['urlaub_extra'] ?? '')) === '' ? 0 : (int)self::zahl($d['urlaub_extra'], 'Weitere Urlaubstage', 0, 30),
+            'urlaub_extra_text' => self::zeile($d['urlaub_extra_text'] ?? '', 'Bezeichnung der weiteren Urlaubstage', 60, true),
         ];
         // Arbeitstage als Wochentage (1 = Mo); sind welche gewählt, bestimmen sie die Zahl der Arbeitstage.
         $wt = array_values(array_unique(array_filter(array_map('intval', is_array($d['wt'] ?? null) ? $d['wt'] : []), fn($t) => $t >= 1 && $t <= 7)));
