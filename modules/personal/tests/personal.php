@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Modul personal: Fachlogik (Akten, Vertragsstände, Tarif, Sonderzahlung, Rechner, Nachweise, Gespräche, Dokumente, Fristen, E-Mail). Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
 require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
-use KienzlePersonal\{Dokumente, Fristen, Gespraeche, Nachweise, Personal, Speicher, Tarif};
+use KienzlePersonal\{Dokumente, Fristen, Gespraeche, Nachweise, Personal, Speicher, Tarif, Werdegang};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
@@ -201,6 +201,40 @@ $mail = Fristen::mail('Praxis', $heute);
 check($mail !== null && str_contains($mail['text'], 'Berufsschulzeugnis') && !str_contains($mail['text'], 'Schlüssel zurückgeben'), 'nur die neue Frist wird nachgemeldet');
 check(fehler(fn() => Fristen::anlegen($anna, ['titel' => '', 'datum' => '2026-12-10'], $erika), 'fehlt') && fehler(fn() => Fristen::anlegen(9999, ['titel' => 'x', 'datum' => '2026-12-10'], $erika), ''), 'Frist geprüft');
 
+// ---- Beginn der Berufsjahre: aus der Stufe und aus den Abschnitten ----
+$tf = Tarif::gueltig('2026-06-01');
+check(Tarif::beginnAusStufe($tf, 6, '2026-06-01') === '2002-06-01', 'Stufe 7 seit 01.06.2026 → Berufsjahre ab 01.06.2002');
+check(Tarif::beginnAusStufe($tf, 0, '2026-06-01') === '2026-06-01' && Tarif::beginnAusStufe($tf, 1, '2024-02-29') === '2020-02-29' && Tarif::beginnAusStufe($tf, 2, '2024-02-29') === '2016-02-29', 'Stufe 1 = das Datum selbst; Schalttag bleibt');
+check(Tarif::stufe($tf, Tarif::berufsjahr('2002-06-01', '2026-06-01')) === 6 && Tarif::stufe($tf, Tarif::berufsjahr('2002-06-01', '2026-05-31')) === 5, 'Gegenprobe: am 01.06.2026 beginnt Stufe 7');
+check(fehler(fn() => Tarif::beginnAusStufe($tf, 9, '2026-06-01'), 'Stufe'), 'unbekannte Stufe abgelehnt');
+$dora = Personal::speichern(0, ['vorname' => 'Dora', 'nachname' => 'Test', 'art' => 'mfa', 'eintritt' => '2026-04-01'], $logins, $erika);
+check(Werdegang::ausStufe($dora, ['stufe' => '6', 'seit' => '2026-06-01'], $erika) === '2002-06-01' && Personal::mitarbeiter($dora)['berufsjahre_ab'] === '2002-06-01', 'aus der Stufe in die Stammdaten');
+check(fehler(fn() => Werdegang::ausStufe($dora, ['stufe' => 'x', 'seit' => '2026-06-01'], $erika), 'Stufe') && fehler(fn() => Werdegang::ausStufe($dora, ['stufe' => '2', 'seit' => ''], $erika), 'seit'), 'Stufe und Datum sind Pflicht');
+$r = Werdegang::rechnen([['id' => 1, 'von' => '2002-06-01', 'bis' => '', 'anteil' => 100]], '2026-12-02');
+check($r['beginn'] === '2002-06-01' && $r['text'] === '24 Jahre, 6 Monate, 2 Tage', 'ein durchgehender Abschnitt: Beginn = sein erster Tag');
+// Ein Jahr Elternzeit zur Hälfte verschiebt den Beginn um ein halbes Jahr (365 Tage → 182,5).
+$r = Werdegang::rechnen([['id' => 1, 'von' => '2010-01-01', 'bis' => '2014-12-31', 'anteil' => 100], ['id' => 2, 'von' => '2015-01-01', 'bis' => '2015-12-31', 'anteil' => 50], ['id' => 3, 'von' => '2016-01-01', 'bis' => '', 'anteil' => 100]], '2026-12-02');
+check($r['beginn'] === '2010-07-02' && abs($r['zeilen'][2] - 182.5) < 0.01, 'Elternzeit zählt zur Hälfte');
+// Ausbildung zählt nicht, Lücke zählt nicht, Überschneidung nur einmal (höherer Anteil gilt), Zukunft wird abgeschnitten.
+$r = Werdegang::rechnen([['id' => 1, 'von' => '2005-08-01', 'bis' => '2008-07-31', 'anteil' => 0], ['id' => 2, 'von' => '2026-01-01', 'bis' => '2026-01-31', 'anteil' => 100], ['id' => 3, 'von' => '2026-01-16', 'bis' => '2026-02-14', 'anteil' => 50],
+    ['id' => 4, 'von' => '2026-11-01', 'bis' => '2027-06-30', 'anteil' => 100]], '2026-12-02');
+check(abs($r['tage'] - (31 + 7 + 32)) < 0.01 && $r['zeilen'][1] === 0.0, 'Überschneidung, Lücke und Stichtag');
+check(Werdegang::rechnen([], '2026-12-02')['beginn'] === '' && Werdegang::rechnen([['id' => 1, 'von' => '2020-01-01', 'bis' => '', 'anteil' => 0]], '2026-12-02')['beginn'] === '', 'ohne zählenden Abschnitt kein Ergebnis');
+$w1 = Werdegang::anlegen($dora, ['art' => 'beruf', 'von' => '2012-03-01', 'bis' => '2018-02-28'], $erika);
+$w2 = Werdegang::anlegen($dora, ['art' => 'elternzeit', 'von' => '2018-03-01', 'bis' => '2019-02-28', 'notiz' => 'erstes Kind'], $erika);
+$w3 = Werdegang::anlegen($dora, ['art' => 'elternzeit', 'von' => '2019-03-01', 'bis' => '2019-08-31', 'anteil' => '0'], $erika);
+Werdegang::anlegen($dora, ['art' => 'ausbildung', 'von' => '2009-08-01', 'bis' => '2012-02-29'], $erika);
+$wl = Werdegang::liste($dora);
+check(count($wl) === 4 && $wl[0]['art'] === 'ausbildung' && $wl[0]['anteil'] === 0 && $wl[1]['anteil'] === 100 && $wl[2]['anteil'] === 50 && $wl[2]['notiz'] === 'erstes Kind' && $wl[3]['anteil'] === 0, 'Abschnitte mit der Vorgabe der Art oder eigener Wahl');
+check(fehler(fn() => Werdegang::anlegen($dora, ['art' => 'x', 'von' => '2020-01-01'], $erika), 'Art') && fehler(fn() => Werdegang::anlegen($dora, ['art' => 'beruf', 'von' => '2020-01-01', 'bis' => '2019-01-01'], $erika), 'Ende')
+    && fehler(fn() => Werdegang::anlegen($dora, ['art' => 'beruf', 'von' => ''], $erika), 'Von') && fehler(fn() => Werdegang::anlegen($dora, ['art' => 'beruf', 'von' => '2020-01-01', 'anteil' => '70'], $erika), 'zählt')
+    && fehler(fn() => Werdegang::anlegen(9999, ['art' => 'beruf', 'von' => '2020-01-01'], $erika), 'Akte') && fehler(fn() => Werdegang::anlegen($dora, ['art' => 'beruf', 'von' => '2100-01-01'], $erika), 'Zukunft'), 'falsche Abschnitte abgelehnt');
+$b = Werdegang::uebernehmen($dora, $erika);
+check($b === Werdegang::rechnen($wl)['beginn'] && Personal::mitarbeiter($dora)['berufsjahre_ab'] === $b, 'Ergebnis der Abschnitte in die Stammdaten');
+check(Werdegang::loeschen($w3, $erika) === $dora && Werdegang::loeschen($w3, $erika) === 0 && count(Werdegang::liste($dora)) === 3, 'Abschnitt löschen');
+check(!array_filter(Personal::verlauf($dora), fn($z) => str_contains($z['text'], 'Kind') || str_contains($z['text'], 'Elternzeit')), 'Verlauf ohne Inhalte der Abschnitte');
+Personal::loeschen($dora);
+check((int)Speicher::pdo()->query('SELECT COUNT(*) FROM werdegang')->fetchColumn() === 0, 'mit der Akte gehen die Abschnitte');
 // Kontaktdaten aus dem Benutzerkonto: E-Mail-Adresse und Handynummer pflegt die Person unter „Mein Konto“, die Akte zieht nach
 $st = Speicher::pdo()->prepare('UPDATE mitarbeiter SET email = ?, telefon = ? WHERE id = ?');
 $st->execute(['alt@example.org', '01234 5678', $anna]);

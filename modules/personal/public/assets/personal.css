@@ -299,3 +299,14 @@ p.pe-dp-warn { font-size: 14px; white-space: normal; margin: 0 0 8px; }
 .pe-dp-pruef ul { margin: 0; padding-left: 18px; font-size: 14px; }
 ul.pe-doks li.pe-dok-bearbeiten { display: block; padding: 12px; }
 ul.pe-doks li.pe-dok-bearbeiten form { margin: 0; }
+
+/* Beginn der Berufsjahre berechnen (Reiter Stammdaten) */
+#berufsjahre h4 { font-size: 15px; margin: 16px 0 6px; }
+.pe-wg-rahmen { overflow-x: auto; position: relative; }
+table.pe-wg { border-collapse: collapse; width: 100%; }
+table.pe-wg th, table.pe-wg td { padding: 8px 10px; border-bottom: 1px solid #eef4f1; text-align: left; vertical-align: middle; white-space: nowrap; }
+table.pe-wg th { font-size: 13px; color: #5c6e69; font-weight: 600; }
+table.pe-wg .n { text-align: right; }
+table.pe-wg small { color: #5c6e69; font-size: 13px; white-space: normal; }
+.pe-wg-erg { background: #e5f3ed; border-radius: 8px; padding: 12px 14px; margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+.pe-wg-erg p { margin: 0; }

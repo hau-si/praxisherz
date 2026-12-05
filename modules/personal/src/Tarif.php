@@ -123,6 +123,12 @@ final class Tarif {
         return isset($t['stufen'][$i + 1]) ? $ab . '.–' . ($t['stufen'][$i + 1] - 1) . '. Berufsjahr' : 'ab ' . $ab . '. Berufsjahr';
     }
 
+    /** Beginn der Berufsjahre, wenn jemand seit einem Datum in der Stufe ist (Index wie in „stufen“): das Datum minus die Berufsjahre vor dieser Stufe. */
+    public static function beginnAusStufe(array $t, int $stufe, string $seit): string {
+        if (!isset($t['stufen'][$stufe])) throw new \InvalidArgumentException('Diese Stufe gibt es nicht.');
+        return self::plusJahre($seit, 1 - (int)$t['stufen'][$stufe]);
+    }
+
     private static function plusJahre(string $datum, int $jahre): string { return Nachweise::plusMonate($datum, $jahre * 12); }
 
     /**

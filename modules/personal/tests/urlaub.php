@@ -16,7 +16,7 @@ $annaWer = ['login' => 'anna', 'name' => 'Anna Muster'];
 $jetzt = static function (string $wann): void { Zeiten::$jetzt = (int)strtotime($wann); };
 $jetzt('2027-02-01 09:00');   // Montag
 
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 6, 'Schema 6');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 7, 'Schema 7');
 $a = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01'], ['anna', 'ben'], $erika);
 $b = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'mfa', 'login' => 'ben', 'geburt' => '1995-01-01', 'eintritt' => '2027-04-15', 'berufsjahre_ab' => '2018-01-01'], ['anna', 'ben'], $erika);
 Personal::vertragSpeichern($a, 0, ['ab' => '2020-03-01', 'stunden' => '30', 'tage' => '5', 'wt' => ['1', '2', '4', '5'], 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);
@@ -208,7 +208,7 @@ Speicher::einstellen('urlaub_alter_tage', '2');
 Personal::vertragSpeichern($c, $cv, $stand(['urlaub_voll' => '1', 'urlaub_sb' => '5']), $erika);
 Urlaub::vergessen();
 $j = Urlaub::jahresurlaub($carla, Urlaub::stand($c, '2027-06-30'), 2027);
-check($j['sb'] === 3.0 && $j['tage'] === 20.4 && str_contains($j['text'], 'dazu 3 Tage Zusatzurlaub bei Schwerbehinderung (5 × 3 ÷ 5)'), 'Schwerbehinderung bei 3 Arbeitstagen: 3 Tage dazu: ' . json_encode($j));
+check($j['sb'] === 3.0 && $j['tage'] === 20.4 && str_contains($j['text'], 'dazu 3 Tage Zusatzurlaub bei Schwerbehinderung (5 × 3 ÷ 5) – zusammen 20,4 Tage im Jahr'), 'Schwerbehinderung bei 3 Arbeitstagen: 3 Tage dazu: ' . json_encode($j));
 Personal::vertragSpeichern($c, $cv, $stand(['urlaub' => '17', 'urlaub_sb' => '5', 'wt' => ['1', '2', '3', '4'], 'tage' => '4']), $erika);
 Urlaub::vergessen();
 check(Urlaub::anspruch($carla, 2027) === 21.0 && fehler(fn() => Personal::vertragSpeichern($c, $cv, $stand(['urlaub_sb' => '11']), $erika), 'Schwerbehinderung'), 'ohne „umrechnen“: 17 Tage und 4 Tage Zusatzurlaub; höchstens 10');
