@@ -125,7 +125,8 @@ final class Users {
     }
 
     /** Farben für Avatar und Kopf der Seitenleiste (Nummer => Name); die Farbwerte stehen in core.css (--person-1 … --person-10). */
-    public const FARBEN = [1 => 'Grün', 2 => 'Blau', 3 => 'Violett', 4 => 'Pink', 5 => 'Rot', 6 => 'Orange', 7 => 'Ocker', 8 => 'Oliv', 9 => 'Türkis', 10 => 'Grau'];
+    public const FARBEN = [1 => 'Grün', 2 => 'Blau', 3 => 'Violett', 4 => 'Pink', 5 => 'Rot', 6 => 'Orange', 7 => 'Ocker', 8 => 'Oliv', 9 => 'Türkis', 10 => 'Grau',
+        11 => 'Dunkelblau', 12 => 'Indigo', 13 => 'Lila', 14 => 'Weinrot', 15 => 'Braun', 16 => 'Dunkelgrün', 17 => 'Petrol', 18 => 'Himmelblau', 19 => 'Anthrazit', 20 => 'Magenta'];
 
     /** Farbe der Person (1 … 10): selbst gewählt, sonst der Reihe nach aus der Kontonummer – so unterscheiden sich die Konten von Anfang an. */
     public function farbe(int $id): int {

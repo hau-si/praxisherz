@@ -567,8 +567,8 @@ function test_personenliste_nur_fuer_module_die_sie_anfordern(): void {
     $bp = array_values(array_filter($p, fn($x) => $x['login'] === 'bert'));
     check(count($e) === 1 && $e[0]['email'] === 'emil@example.org' && $e[0]['handy'] === '0151 23456789' && $bp[0]['email'] === '' && $bp[0]['handy'] === '', 'personen = "kontakt" liefert E-Mail und Handynummer: ' . json_encode($e));
     check((new KienzleModul('kasse', ['KIENZLE_PERSONEN' => rawurlencode('[{"l":"eva","n":"Eva","e":"keine adresse","m":"<b>"}]')]))->personen()[0] + [] === ['login' => 'eva', 'name' => 'Eva', 'gruppen' => [], 'admin' => false, 'rechte' => [], 'farbe' => 0, 'email' => '', 'handy' => ''], 'Kontaktdaten werden geprüft');
-    check((new KienzleModul('kasse', ['KIENZLE_PERSONEN' => rawurlencode('[{"l":"eva","n":"Eva","f":3},{"l":"udo","n":"Udo","f":11}]')]))->personen()[0]['farbe'] === 3
-        && (new KienzleModul('kasse', ['KIENZLE_PERSONEN' => rawurlencode('[{"l":"udo","n":"Udo","f":11}]')]))->personen()[0]['farbe'] === 0 && $e[0]['farbe'] === $env->users->farbe($emil), 'Farbe der Person in der Personenliste, Unsinn verworfen');
+    check((new KienzleModul('kasse', ['KIENZLE_PERSONEN' => rawurlencode('[{"l":"eva","n":"Eva","f":3},{"l":"udo","n":"Udo","f":21}]')]))->personen()[0]['farbe'] === 3
+        && (new KienzleModul('kasse', ['KIENZLE_PERSONEN' => rawurlencode('[{"l":"udo","n":"Udo","f":21}]')]))->personen()[0]['farbe'] === 0 && $e[0]['farbe'] === $env->users->farbe($emil), 'Farbe der Person in der Personenliste, Unsinn verworfen');
     $menue = (new KienzleModul('kasse', ['KIENZLE_MENUE' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Menue')]))->menue();
     check($menue['farbe'] >= 1 && $menue['farbe'] <= 10 && $menue['login'] !== '', 'Menü der Module nennt die Farbe der Person');
     check((new KienzleModul('kasse', ['KIENZLE_PERSONEN' => rawurlencode('[{"l":"../x","n":"X"},{"l":"eva","n":"","g":[1,"MFA"]}]')]))->personen()
