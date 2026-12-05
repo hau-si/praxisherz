@@ -67,7 +67,7 @@ final class Nachweise {
     /** Datum plus Monate (Monatsende bleibt Monatsende: 31.01. + 1 Monat = 28./29.02.). */
     public static function plusMonate(string $datum, int $monate): string {
         $d = new \DateTimeImmutable($datum);
-        $ziel = $d->modify('first day of this month')->modify('+' . $monate . ' months');
+        $ziel = $d->modify('first day of this month')->modify(($monate < 0 ? '-' : '+') . abs($monate) . ' months');
         return $ziel->format('Y-m-') . sprintf('%02d', min((int)$d->format('d'), (int)$ziel->format('t')));
     }
 

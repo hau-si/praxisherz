@@ -12,7 +12,7 @@ final class Ansicht {
         'akte' => 'Akte gespeichert.', 'akte-neu' => 'Akte angelegt. Als Nächstes den Vertragsstand eintragen.', 'akte-weg' => 'Akte gelöscht.',
         'vertrag' => 'Vertragsstand gespeichert.', 'vertrag-weg' => 'Vertragsstand gelöscht.', 'gespraech' => 'Gespräch gespeichert.', 'gespraech-weg' => 'Gespräch gelöscht.',
         'nachweis' => 'Eingetragen. Die nächste Fälligkeit ist berechnet.', 'nachweis-weg' => 'Eintrag gelöscht.', 'dok' => 'Dokument gespeichert.', 'dok-geaendert' => 'Dokument geändert.', 'dok-weg' => 'Dokument gelöscht.',
-        'frist' => 'Frist eingetragen.', 'frist-weg' => 'Frist erledigt.', 'tarif' => 'Tarif gespeichert.', 'tarif-weg' => 'Fassung gelöscht.', 'rechner' => 'Rechner gespeichert.',
+        'abschnitt' => 'Abschnitt eingetragen.', 'abschnitt-weg' => 'Abschnitt gelöscht.', 'frist' => 'Frist eingetragen.', 'frist-weg' => 'Frist erledigt.', 'tarif' => 'Tarif gespeichert.', 'tarif-weg' => 'Fassung gelöscht.', 'rechner' => 'Rechner gespeichert.',
         'art' => 'Gespeichert.', 'art-weg' => 'Gelöscht.', 'art-aus' => 'Es gibt schon Einträge dazu; die Art ist deshalb nur ausgeschaltet.', 'erinnerung' => 'Erinnerungen gespeichert.',
         'zeit' => 'Zeit gespeichert. Die Änderung steht mit Ihrem Grund im Protokoll.', 'zeit-neu' => 'Nachgetragen.', 'zeit-weg' => 'Eintrag gestrichen.', 'zeit-antrag' => 'Korrektur beantragt. Sie gilt, sobald die Praxisleitung sie freigegeben hat.', 'zeit-antrag-zurueck' => 'Korrektur zurückgezogen.', 'zeit-antrag-ja' => 'Freigegeben und eingetragen.', 'zeit-antrag-nein' => 'Abgelehnt. Die Zeit bleibt, wie sie war.', 'urlaub-antrag' => 'Antrag gestellt. Die Praxisleitung entscheidet.', 'urlaub-ein' => 'Eingetragen.', 'urlaub-ja' => 'Genehmigt.', 'urlaub-nein' => 'Abgelehnt.', 'urlaub-zurueck' => 'Antrag zurückgezogen.',
         'urlaub-weg' => 'Eintrag gestrichen.', 'urlaub-jahr' => 'Urlaubskonto gespeichert.', 'konto' => 'Gebucht.', 'konto-weg' => 'Buchung gelöscht.', 'urlaub-einst' => 'Gespeichert.',
@@ -312,9 +312,46 @@ final class Ansicht {
             . '<p class="actions"><button class="primary">' . ($m ? 'Speichern' : 'Akte anlegen') . '</button></p></form>';
     }
 
+    /** Rechner für den Beginn der Berufsjahre: aus der Stufe oder aus den Abschnitten des Berufswegs. */
+    private static function berufsjahre(array $m): string {
+        $hier = self::u('/team', ['id' => $m['id'], 'reiter' => 'stamm', 'bj' => 1]) . '#berufsjahre';
+        $t = Tarif::gueltig();
+        $stufen = [];
+        foreach ($t['stufen'] as $i => $ab) $stufen[$i] = 'Stufe ' . ($i + 1) . ' (' . Tarif::stufeText($t, $i) . ')';
+        $liste = Werdegang::liste((int)$m['id']);
+        $r = Werdegang::rechnen($liste);
+        $o = '<details class="fold" id="berufsjahre"' . (isset($_GET['bj']) || $liste ? ' open' : '') . '><summary>Beginn der Berufsjahre berechnen</summary>'
+            . '<h4>Aus der Stufe ' . self::hilfe('Wenn Sie wissen, seit wann jemand in einer Stufe ist (z. B. aus dem letzten Arbeitsvertrag oder der Gehaltsabrechnung): Stufe und Datum eintragen. Praxisherz rechnet die Berufsjahre vor dieser Stufe zurück und trägt den Beginn in die Stammdaten ein.') . '</h4>'
+            . self::form('bj-stufe', ['ma' => $m['id']], 'pe-form pe-zeile', $hier) . self::wahl('Stufe', 'stufe', $stufen, '') . self::feld('In dieser Stufe seit', 'seit', '', 'date', ' required')
+            . '<button class="secondary">Berechnen und übernehmen</button></form>'
+            . '<h4>Aus den Abschnitten ' . self::hilfe('Alle Abschnitte seit der Abschlussprüfung eintragen. Nach dem Tarifvertrag zählen die Berufsjahre ab dem Ersten des Monats, in dem die Prüfung bestanden wurde; Elternzeit zählt zur Hälfte, Teilzeit während der Elternzeit ganz. Wie ein Abschnitt zählt, können Sie je Zeile ändern. „Bis“ leer heißt: läuft noch. Überschneiden sich Abschnitte, gilt der höhere Anteil.') . '</h4>';
+        if ($liste) {
+            $o .= '<div class="pe-wg-rahmen"><table class="pe-wg"><thead><tr><th>Abschnitt</th><th>Von</th><th>Bis</th><th>Zählt</th><th class="n">Angerechnet</th><th></th></tr></thead><tbody>';
+            foreach ($liste as $a) {
+                $o .= '<tr><td>' . pe_h(Werdegang::ARTEN[$a['art']][0] ?? $a['art']) . ($a['notiz'] !== '' ? '<br><small>' . pe_h($a['notiz']) . '</small>' : '') . '</td><td>' . Personal::d($a['von']) . '</td><td>' . ($a['bis'] === '' ? 'läuft noch' : Personal::d($a['bis'])) . '</td>'
+                    . '<td>' . self::tag(substr(Werdegang::ANTEILE[$a['anteil']] ?? '', strlen('zählt ')), $a['anteil'] === 100 ? 'ok' : ($a['anteil'] === 50 ? 'warn' : '')) . '</td>'
+                    . '<td class="n">' . Personal::komma(round(($r['zeilen'][$a['id']] ?? 0) / 30.4375, 1)) . ' Monate</td>'
+                    . '<td class="n">' . self::form('abschnitt-loeschen', ['id' => $a['id']], 'inline', $hier) . self::muell('Abschnitt löschen', 'Abschnitt löschen?') . '</form></td></tr>';
+            }
+            $o .= '</tbody></table></div>';
+            if ($r['beginn'] !== '') {
+                $o .= '<div class="pe-wg-erg"><p>Angerechnet bis heute: <strong>' . pe_h($r['text']) . '</strong><br>Beginn der Berufsjahre: <strong>' . Personal::d($r['beginn']) . '</strong> – das ist das '
+                    . Tarif::berufsjahr($r['beginn'], date('Y-m-d')) . '. Berufsjahr, Stufe ' . (Tarif::stufe($t, Tarif::berufsjahr($r['beginn'], date('Y-m-d'))) + 1) . '.</p>'
+                    . ($r['beginn'] === (string)$m['berufsjahre_ab'] ? self::tag('steht so in den Stammdaten', 'ok')
+                        : self::form('bj-werdegang', ['ma' => $m['id']], 'inline', $hier) . '<button class="secondary">In die Stammdaten übernehmen</button></form>') . '</div>';
+            } else $o .= '<p class="pe-hin">Noch kein Abschnitt, der zählt.</p>';
+        } else $o .= '<p class="leerstand">Noch keine Abschnitte eingetragen.</p>';
+        $arten = [];
+        foreach (Werdegang::ARTEN as $k => [$name]) $arten[$k] = $name;
+        $anteile = ['' => 'wie für die Art üblich'];
+        foreach (Werdegang::ANTEILE as $k => $name) $anteile[(string)$k] = $name;
+        return $o . self::form('abschnitt-neu', ['ma' => $m['id']], 'pe-form pe-zeile', $hier) . self::wahl('Abschnitt', 'art', $arten, 'beruf') . self::feld('Von', 'von', '', 'date', ' required') . self::feld('Bis', 'bis', '', 'date')
+            . self::wahl('Zählt', 'anteil', $anteile, '') . self::feld('Bemerkung', 'notiz', '', 'text', ' maxlength="80"') . '<button class="secondary">Abschnitt eintragen</button></form></details>';
+    }
+
     private static function reiterStamm(array $m, array $personen, array $fristen): string {
         $hier = self::u('/team', ['id' => $m['id'], 'reiter' => 'stamm']);
-        $o = self::stammFormular($m, $personen) . '<h3>Eigene Fristen ' . self::hilfe('Für alles, was Praxisherz nicht selbst ausrechnet, z. B. „Arbeitszeugnis schreiben“ oder „Schlüssel zurück“. Die Frist erscheint unter Team → Fristen.') . '</h3>';
+        $o = self::stammFormular($m, $personen) . self::berufsjahre($m) . '<h3>Eigene Fristen ' . self::hilfe('Für alles, was Praxisherz nicht selbst ausrechnet, z. B. „Arbeitszeugnis schreiben“ oder „Schlüssel zurück“. Die Frist erscheint unter Team → Fristen.') . '</h3>';
         $eigene = array_values(array_filter($fristen, fn($f) => $f['art'] === 'eigene' && $f['mitarbeiter'] === $m['id']));
         if ($eigene) {
             $o .= '<ul class="pe-fristen">';

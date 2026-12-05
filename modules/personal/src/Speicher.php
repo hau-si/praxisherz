@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 6;
+    public const VERSION = 7;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -238,6 +238,12 @@ final class Speicher {
         if ($v < 6) {
             // Praxisurlaub aus Praxis → Öffnungszeiten: praxis = Kennung des Eintrags dort ('' = von Hand eingetragen oder beantragt).
             $pdo->exec('ALTER TABLE abwesenheiten ADD COLUMN praxis TEXT NOT NULL DEFAULT \'\'');
+        }
+        if ($v < 7) {
+            // Abschnitte des Berufswegs für den Beginn der Berufsjahre: anteil = 100 (zählt ganz), 50 (zur Hälfte) oder 0 (zählt nicht); bis leer = läuft noch.
+            $pdo->exec('CREATE TABLE werdegang (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL, art TEXT NOT NULL, von TEXT NOT NULL, bis TEXT NOT NULL DEFAULT \'\', '
+                . 'anteil INTEGER NOT NULL DEFAULT 100, notiz TEXT NOT NULL DEFAULT \'\')');
+            $pdo->exec('CREATE INDEX werdegang_ma ON werdegang (mitarbeiter, von)');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

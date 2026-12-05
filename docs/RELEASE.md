@@ -1,14 +1,18 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.157
+## 0.22.0-beta.158
 
 - **Handynummer im Benutzerkonto:** Unter „Mein Konto“ gibt es den Bereich „Handynummer“ (nur Ziffern, Leerzeichen und + / ( ) -; leer entfernt sie).
-  E-Mail-Adresse und Handynummer werden damit an einer Stelle gepflegt; das Modul Personal (ab 0.1.0-beta.14) übernimmt beide in die Personalakte.
+  E-Mail-Adresse und Handynummer werden damit an einer Stelle gepflegt; das Modul Personal (ab 0.1.0-beta.15) übernimmt beide in die Personalakte.
 - **Module:** `[web] personen = "kontakt"` in `module.toml` liefert wie `"alle"` alle aktiven Konten, dazu je Konto die bestätigte E-Mail-Adresse und die
   Handynummer (`$k->personen()` mit `email` und `handy`). Nur für Module, die das brauchen (derzeit Personal); alle anderen bekommen wie bisher keine
   Kontaktdaten. Nach einer Änderung im Konto wird die zwischengespeicherte Personenliste sofort verworfen.
 - Suche in der Seitenleiste: „Handy“, „Mobilnummer“ führen zu Mein Konto → Handynummer.
 - **Nicht geprüft:** auf der VM und mit echtem nginx; nur Tests. Vorab wurden keine Entwürfe gezeigt.
+
+## 0.22.0-beta.157
+
+- „Neu in Praxisherz“ und Suche: Rechner für den Beginn der Berufsjahre (Personal 0.1.0-beta.14). Sonst keine Änderung an der Basis.
 
 ## 0.22.0-beta.156
 

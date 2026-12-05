@@ -1,15 +1,28 @@
 # Release-Notizen Personal (Modul `personal`)
 
-## 0.1.0-beta.14
+## 0.1.0-beta.15
 
-- **E-Mail und Handynummer aus dem Benutzerkonto (braucht Basis 0.22.0-beta.157):** Ist eine Akte mit einem Konto in Praxisherz verknüpft, kommen
+- **E-Mail und Handynummer aus dem Benutzerkonto (braucht Basis 0.22.0-beta.158):** Ist eine Akte mit einem Konto in Praxisherz verknüpft, kommen
   E-Mail-Adresse und Handynummer aus dem Konto – die Person pflegt sie selbst unter „Mein Konto“, die Akte zieht beim nächsten Aufruf nach (Handynummer im
   Feld „Telefon“). Die beiden Felder sind in der Akte dann gesperrt und als „aus dem Benutzerkonto“ gekennzeichnet. Solange im Konto nichts hinterlegt ist,
   gilt der Eintrag der Akte und lässt sich dort ändern. Akten ohne Konto und die Anschrift bleiben wie bisher in der Akte.
 - **Gehaltsrechner ohne Gewähr:** An jedem Rechner (Akte → Vertrag und Gehalt, Team → Gehalt, Einstellungen → Rechner) steht jetzt ausdrücklich, dass er nur
   eine Hilfe zur Orientierung ist, die Abrechnung des Lohnbüros nicht ersetzt und sich aus den Zahlen kein Anspruch ableiten lässt.
+- Zusatzurlaub bei Schwerbehinderung: Der Rechenweg des Jahresurlaubs nennt jetzt die Summe („… dazu 3 Tage Zusatzurlaub – zusammen 21 Tage im Jahr“);
+  bisher stand dort nur der Grundurlaub und der Zusatz einzeln. An der Rechnung selbst hat sich nichts geändert.
 - Das Modul verlangt in `module.toml` jetzt `personen = "kontakt"`; mit einer älteren Basis lässt es sich nicht installieren.
 - **Nicht geprüft:** auf der VM; nur Tests.
+
+## 0.1.0-beta.14
+
+- **Beginn der Berufsjahre berechnen (Akte → Stammdaten, Recht „Akte“):** neuer Ausklappbereich unter den Stammdaten mit zwei Wegen.
+  **Aus der Stufe:** Stufe und „in dieser Stufe seit“ eintragen – Praxisherz rechnet die Berufsjahre davor zurück und trägt den Beginn ein
+  (Beispiel: Stufe 7 seit 01.06.2026 → Beginn 01.06.2002). **Aus den Abschnitten:** Tabelle mit Tätigkeit im Beruf, Elternzeit, Teilzeit während der Elternzeit,
+  Ausbildung, anderer Tätigkeit und Unterbrechung, je mit Von/Bis und „zählt ganz / zur Hälfte / nicht“ (Vorgabe nach dem Manteltarifvertrag: Elternzeit zur Hälfte,
+  Teilzeit in der Elternzeit ganz, Ausbildung nicht; je Zeile änderbar). Darunter steht die angerechnete Zeit und der Beginn, der sich ergibt; ein Knopf übernimmt
+  ihn in die Stammdaten. Gerechnet wird auf den Tag; überschneiden sich Abschnitte, gilt der höhere Anteil. Datenbank-Fassung 7 (Tabelle `werdegang`).
+- **Nicht geprüft:** auf der VM; nur Tests und lokale Vorschau (Chromium, auch 390 px). Die Anrechnung ist nicht rechtlich geprüft (Mutterschutz, Voraussetzung
+  „aktives Arbeitsverhältnis“ und Ähnliches entscheiden Sie über „Zählt“). Vorab wurden keine Entwürfe gezeigt.
 
 ## 0.1.0-beta.13
 
