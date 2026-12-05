@@ -400,8 +400,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   var karte = document.getElementById('ueberblick');
   var team = document.getElementById('team-heute');
   var liste = karte ? karte.querySelector('ul.ueberblick') : null;
-  var konto = document.querySelector('.menu-konto small');
-  var wer = konto ? konto.textContent : '';
+  var konto = document.querySelector('.side-person[data-login]');
+  var wer = konto ? konto.getAttribute('data-login') : '';
   var titel = document.title.replace(/^\(\d+\+?\) /, '');
   var rang = { err: 0, warn: 1, ok: 2, '': 3 };
   var FRISCH = 45000;   // so lange gilt eine Antwort beim Wechsel zwischen Seiten desselben Tabs (sessionStorage)
