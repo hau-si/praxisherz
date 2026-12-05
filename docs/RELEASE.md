@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.158
+
+- „Neu in Praxisherz“ und Suche: Dienstplan mit Balken, Pausen mit Uhrzeit, Arbeitsplatz je Block und Tagesansicht (Personal 0.1.0-beta.15).
+  `docs/MODUL-SCHNITTSTELLE.md`: `dienstplan.json` nennt bei wechselndem Arbeitsplatz je Block eine Zeile. Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.157
 
 - „Neu in Praxisherz“ und Suche: Rechner für den Beginn der Berufsjahre (Personal 0.1.0-beta.14). Sonst keine Änderung an der Basis.

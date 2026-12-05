@@ -1,5 +1,20 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.15
+
+- **Dienstplan mit Balken (Wahl des Nutzers 05.12.2026: Entwurf B mit der Tagesansicht aus C):** In der Wochenübersicht steht jeder Dienst als Balken von
+  links nach rechts auf einer Zeitleiste (7 bis 19 Uhr, bei früheren oder späteren Diensten weiter); die Länge zeigt die Dauer, die Farbe den Arbeitsplatz,
+  die Uhrzeit steht klein darunter.
+- **Pausen mit Uhrzeit:** Bei Diensten und Schichten tragen Sie die Pause mit „von“ und „bis“ ein (zum Beispiel 12:00–13:00), auf Wunsch eine zweite.
+  Die Pause erscheint im Balken in eigener, heller Farbe. „Pause ohne Uhrzeit (Min.)“ bleibt möglich; dann wird nur die Dauer abgezogen. Alte Einträge bleiben, wie sie sind.
+- **Arbeitsplatz je Block:** Vor und nach der Pause kann ein anderer Arbeitsplatz gelten (zum Beispiel vormittags Anmeldung, nachmittags Labor) – einstellbar am
+  einzelnen Dienst und in der Schicht. Eine Schicht bringt Uhrzeit, Pausen und Arbeitsplätze mit; was Sie am Dienst zusätzlich eintragen, geht vor.
+  „Nach Arbeitsplätzen“ und „im Dienst … ohne“ rechnen je Block; das Modul Aufgaben bekommt je Block den richtigen Arbeitsplatz.
+- **Tagesansicht:** Ein Klick auf den Wochentag zeigt alle Personen untereinander auf einer langen, stundengenauen Zeitleiste. Darunter steht, wie viele
+  gleichzeitig anwesend sind (Pausen zählen nicht); nur eine Person oder niemand ist rot.
+- Musterwochen und „Vorwoche kopieren“ übernehmen Pausen und Arbeitsplätze. Datenbank-Fassung 8 (Spalten `pausen`, `plaetze`; Schichten zusätzlich `platz`).
+- **Nicht geprüft:** auf der VM; nur Tests und lokale Vorschau (Chromium, auch 390 px). Die Prüfung von Ruhezeit und Höchstarbeitszeit rechnet wie bisher mit der Summe der Pausen.
+
 ## 0.1.0-beta.14
 
 - **Beginn der Berufsjahre berechnen (Akte → Stammdaten, Recht „Akte“):** neuer Ausklappbereich unter den Stammdaten mit zwei Wegen.

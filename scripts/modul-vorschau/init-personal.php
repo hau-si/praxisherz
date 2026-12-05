@@ -139,16 +139,19 @@ file_put_contents($dn::$austausch . '/plaetze.json', json_encode(['format' => 1,
 $dn::vergessen();
 $frueh = $dn::schichtSpeichern(0, ['name' => 'Früh', 'von' => '7:30', 'bis' => '13:00', 'pause' => '15']);
 $dn::schichtSpeichern(0, ['name' => 'Spät', 'von' => '15:00', 'bis' => '18:00']);
+// Ganzer Tag mit Mittagspause: vormittags Anmeldung, danach Labor (Pause mit Uhrzeit, Arbeitsplatz je Block)
+$dn::schichtSpeichern(0, ['name' => 'Ganztags', 'von' => '7:30', 'bis' => '16:30', 'p1von' => '12:00', 'p1bis' => '13:00', 'platz' => '1', 'platz2' => '2']);
 $dn::schichtSpeichern(0, ['name' => 'Telefon', 'von' => '8:00', 'bis' => '12:00']);
 KienzlePersonal\Zeiten::$jetzt = strtotime(date('Y-m-d', strtotime('monday this week 12:00 -3 days')) . ' 10:00');
 $wochenplan = [
-    [$dana, [[0, '7:30', '13:00', 1], [1, '7:30', '13:00', 1], [1, '15:00', '18:00', 1], [2, '7:30', '12:00', 2], [3, '7:30', '13:00', 1], [3, '15:00', '18:00', 1]]],
-    [$carla, [[0, '7:30', '13:00', 2], [1, '7:30', '13:00', 3], [1, '15:00', '18:00', 3], [3, '7:30', '13:00', 2], [4, '7:30', '13:00', 3]]],
-    [$ben, [[0, '8:00', '13:00', 3], [0, '15:00', '18:00', 3], [1, '7:30', '13:00', 2], [2, '8:00', '12:00', 3], [3, '8:00', '12:00', 4], [4, '7:30', '13:00', 1]]],
+    [$dana, [[0, '7:30', '16:30', 1, ['p1von' => '12:00', 'p1bis' => '13:00', 'platz2' => '2']], [1, '7:30', '13:00', 1], [1, '15:00', '18:00', 1], [2, '7:30', '12:00', 2], [3, '7:30', '13:00', 1], [3, '15:00', '18:00', 1]]],
+    [$carla, [[0, '7:30', '13:00', 2], [1, '7:30', '17:30', 3, ['p1von' => '12:30', 'p1bis' => '13:15', 'p2von' => '15:30', 'p2bis' => '15:45', 'platz2' => '4']], [3, '7:30', '13:00', 2], [4, '7:30', '13:00', 3]]],
+    [$ben, [[0, '8:00', '18:00', 3, ['p1von' => '13:00', 'p1bis' => '14:30']], [1, '7:30', '13:00', 2], [2, '8:00', '12:00', 3], [3, '8:00', '12:00', 4], [4, '7:30', '13:00', 1]]],
     [$emil, [[0, '8:00', '13:00', 4], [1, '8:00', '12:00', 4], [3, '8:00', '13:00', 3], [3, '15:00', '18:00', 3], [4, '7:30', '13:00', 2]]],
 ];
-foreach ([0, 1] as $woche) foreach ($wochenplan as [$wen, $zeilen]) foreach ($zeilen as [$tag, $von, $bis, $platz]) {
-    try { $dn::speichern(0, $mm($wen), ['datum' => $mo($woche, $tag), 'von' => $von, 'bis' => $bis, 'platz' => (string)$platz, 'pause' => $von === '7:30' && $bis === '13:00' ? '15' : '']); } catch (InvalidArgumentException) { /* Urlaub, Berufsschule: kein Dienst */ }
+foreach ([0, 1] as $woche) foreach ($wochenplan as [$wen, $zeilen]) foreach ($zeilen as $z) {
+    [$tag, $von, $bis, $platz] = $z;
+    try { $dn::speichern(0, $mm($wen), ($z[4] ?? []) + ['datum' => $mo($woche, $tag), 'von' => $von, 'bis' => $bis, 'platz' => (string)$platz, 'pause' => $von === '7:30' && $bis === '13:00' ? '15' : '']); } catch (InvalidArgumentException) { /* Urlaub, Berufsschule: kein Dienst */ }
 }
 // Folgewoche (Entwurf): ein später Dienst vor einem frühen, damit die Prüfung der Ruhezeit etwas zeigt
 foreach ([[0, '16:00', '22:00']] as [$tag, $von, $bis]) {
