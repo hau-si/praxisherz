@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 5;
+    public const VERSION = 6;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -234,6 +234,12 @@ final class Speicher {
             // (0 = wie eingetragen, so standen alle Stände bisher); urlaub_sb = Zusatzurlaub bei Schwerbehinderung in Tagen der 5-Tage-Woche.
             $pdo->exec('ALTER TABLE vertraege ADD COLUMN urlaub_voll INTEGER NOT NULL DEFAULT 0');
             $pdo->exec('ALTER TABLE vertraege ADD COLUMN urlaub_sb INTEGER NOT NULL DEFAULT 0');
+        }
+        if ($v < 6) {
+            // Abschnitte des Berufswegs für den Beginn der Berufsjahre: anteil = 100 (zählt ganz), 50 (zur Hälfte) oder 0 (zählt nicht); bis leer = läuft noch.
+            $pdo->exec('CREATE TABLE werdegang (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL, art TEXT NOT NULL, von TEXT NOT NULL, bis TEXT NOT NULL DEFAULT \'\', '
+                . 'anteil INTEGER NOT NULL DEFAULT 100, notiz TEXT NOT NULL DEFAULT \'\')');
+            $pdo->exec('CREATE INDEX werdegang_ma ON werdegang (mitarbeiter, von)');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

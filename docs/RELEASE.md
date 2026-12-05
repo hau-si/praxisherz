@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.156
+
+- „Neu in Praxisherz“ und Suche: Rechner für den Beginn der Berufsjahre (Personal 0.1.0-beta.13). Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.155
 
 - „Neu in Praxisherz“: Eintrag zur Übersicht bei Urlaubsanträgen (Personal 0.1.0-beta.12). Vorschau der Module: Die Beispieldaten für Personal ließen sich an

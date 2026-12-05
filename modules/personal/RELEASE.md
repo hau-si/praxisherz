@@ -1,5 +1,16 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.13
+
+- **Beginn der Berufsjahre berechnen (Akte → Stammdaten, Recht „Akte“):** neuer Ausklappbereich unter den Stammdaten mit zwei Wegen.
+  **Aus der Stufe:** Stufe und „in dieser Stufe seit“ eintragen – Praxisherz rechnet die Berufsjahre davor zurück und trägt den Beginn ein
+  (Beispiel: Stufe 7 seit 01.06.2026 → Beginn 01.06.2002). **Aus den Abschnitten:** Tabelle mit Tätigkeit im Beruf, Elternzeit, Teilzeit während der Elternzeit,
+  Ausbildung, anderer Tätigkeit und Unterbrechung, je mit Von/Bis und „zählt ganz / zur Hälfte / nicht“ (Vorgabe nach dem Manteltarifvertrag: Elternzeit zur Hälfte,
+  Teilzeit in der Elternzeit ganz, Ausbildung nicht; je Zeile änderbar). Darunter steht die angerechnete Zeit und der Beginn, der sich ergibt; ein Knopf übernimmt
+  ihn in die Stammdaten. Gerechnet wird auf den Tag; überschneiden sich Abschnitte, gilt der höhere Anteil. Datenbank-Fassung 6 (Tabelle `werdegang`).
+- **Nicht geprüft:** auf der VM; nur Tests und lokale Vorschau (Chromium, auch 390 px). Die Anrechnung ist nicht rechtlich geprüft (Mutterschutz, Voraussetzung
+  „aktives Arbeitsverhältnis“ und Ähnliches entscheiden Sie über „Zählt“). Vorab wurden keine Entwürfe gezeigt.
+
 ## 0.1.0-beta.12
 
 - **Anträge mit Übersicht (Recht „Urlaub genehmigen“):** Unter „Urlaub → Anträge“ steht zum gewählten Antrag gleich der Monatsplan des Teams – im Monat des

@@ -130,6 +130,28 @@ $o = aufruf($dir, '/personal/', 'anna', 'eigenes');
 check(str_contains($o, 'NäPA'), 'Mein Bereich zeigt die eigene Fortbildung');
 
 // Fristen
+// Beginn der Berufsjahre: Rechner aus der Stufe und Tabelle der Abschnitte im Reiter Stammdaten
+$o = aufruf($dir, '/personal/team?id=2&reiter=stamm', 'erika', '', 'admin');
+check(str_contains($o, 'id="berufsjahre"') && str_contains($o, 'Stufe 7 (25.–28. Berufsjahr)') && str_contains($o, 'name="seit"') && str_contains($o, 'value="elternzeit"') && str_contains($o, 'Noch keine Abschnitte'), 'Rechner für die Berufsjahre in den Stammdaten');
+$bjVorher = (string)db($dir)->query('SELECT berufsjahre_ab FROM mitarbeiter WHERE id = 2')->fetchColumn();
+$o = aufruf($dir, '/personal/team?id=2', 'erika', '', 'admin', $post(['aktion' => 'bj-stufe', 'ma' => '2', 'stufe' => '6', 'seit' => '2026-06-01']));
+check(str_contains(ort($o), 'bj=1') && str_contains(urldecode(ort($o)), '01.06.2002') && db($dir)->query('SELECT berufsjahre_ab FROM mitarbeiter WHERE id = 2')->fetchColumn() === '2002-06-01', 'Stufe 7 seit 01.06.2026 → 01.06.2002 übernommen: ' . ort($o));
+aufruf($dir, '/personal/team?id=2', 'erika', '', 'admin', $post(['aktion' => 'abschnitt-neu', 'ma' => '2', 'art' => 'beruf', 'von' => '2019-02-01', 'bis' => '2021-01-31']));
+aufruf($dir, '/personal/team?id=2', 'erika', '', 'admin', $post(['aktion' => 'abschnitt-neu', 'ma' => '2', 'art' => 'elternzeit', 'von' => '2021-02-01', 'bis' => '2022-01-31', 'notiz' => 'Kind <b>']));
+aufruf($dir, '/personal/team?id=2', 'erika', '', 'admin', $post(['aktion' => 'abschnitt-neu', 'ma' => '2', 'art' => 'beruf', 'von' => '2022-02-01']));
+$o = aufruf($dir, '/personal/team?id=2&reiter=stamm&bj=1', 'erika', '', 'admin');
+check(str_contains($o, 'table class="pe-wg"') && str_contains($o, 'Kind &lt;b&gt;') && str_contains($o, 'läuft noch') && str_contains($o, 'Hälfte') && str_contains($o, 'In die Stammdaten übernehmen') && str_contains($o, 'data-loeschen'), 'Tabelle der Abschnitte mit Ergebnis');
+aufruf($dir, '/personal/team?id=2', 'erika', '', 'admin', $post(['aktion' => 'bj-werdegang', 'ma' => '2']));
+$bj = (string)db($dir)->query('SELECT berufsjahre_ab FROM mitarbeiter WHERE id = 2')->fetchColumn();
+check($bj > '2019-07-25' && $bj < '2019-08-10', 'Abschnitte übernommen: ein Jahr Elternzeit verschiebt um ein halbes Jahr: ' . $bj);
+check(str_contains(aufruf($dir, '/personal/team?id=2&reiter=stamm', 'erika', '', 'admin'), 'steht so in den Stammdaten'), 'übernommener Beginn ist gekennzeichnet');
+$wid = (string)db($dir)->query("SELECT id FROM werdegang WHERE art = 'elternzeit'")->fetchColumn();
+aufruf($dir, '/personal/team?id=2', 'erika', '', 'admin', $post(['aktion' => 'abschnitt-loeschen', 'id' => $wid]));
+check((int)db($dir)->query('SELECT COUNT(*) FROM werdegang')->fetchColumn() === 2, 'Abschnitt gelöscht');
+aufruf($dir, '/personal/team?id=2', 'carla', 'eigenes', 'mitarbeiter', $post(['aktion' => 'abschnitt-neu', 'ma' => '2', 'art' => 'beruf', 'von' => '2001-01-01']));
+check((int)db($dir)->query('SELECT COUNT(*) FROM werdegang')->fetchColumn() === 2, 'ohne Recht „akte“ kein Abschnitt');
+db($dir)->prepare('UPDATE mitarbeiter SET berufsjahre_ab = ? WHERE id = 2')->execute([$bjVorher]);
+db($dir)->exec('DELETE FROM werdegang');
 aufruf($dir, '/personal/team?id=2', 'erika', '', 'admin', $post(['aktion' => 'frist-neu', 'ma' => '2', 'titel' => 'Berufsschulzeugnis vorlegen', 'datum' => $tag('+5 days')]));
 $o = aufruf($dir, '/personal/team?ansicht=fristen', 'erika', '', 'admin');
 check(str_contains($o, 'Berufsschulzeugnis vorlegen') && str_contains($o, 'Ende der Probezeit') && str_contains($o, 'Als erledigt abhaken') && str_contains($o, 'NäPA') && str_contains($o, 'class="zaehler"'), 'Fristenliste mit Zähler');

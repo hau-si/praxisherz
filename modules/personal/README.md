@@ -21,6 +21,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Team:** je Person eine Akte mit Stammdaten, Notfallkontakt, Eintritt, Probezeit, Befristung und Austritt.
 - **Vertragsstände mit „gültig ab“:** Wochenstunden, Arbeitstage, Urlaubstage, Tätigkeitsgruppe; Erhöhen und Senken bleibt im Verlauf, künftige Stände lassen sich vorab eintragen.
 - **Gehalt nach Tarif** (Vorgabe: Tarifvertrag für Medizinische Fachangestellte): Berufsjahr, Stufe, Monatsgehalt bei Teilzeit, Datum und Betrag der nächsten Stufe; auch Ausbildungsvergütung oder frei vereinbartes Gehalt.
+- **Beginn der Berufsjahre berechnen:** in den Stammdaten aus der Stufe („Stufe 7 seit …“) oder aus einer Tabelle der Abschnitte (Tätigkeit, Elternzeit,
+  Ausbildung, Unterbrechung; je Zeile „zählt ganz / zur Hälfte / nicht“).
 - **Rechner:** Stundenlohn mit und ohne Urlaub, je anwesender Stunde, Sonderzahlung (Weihnachtsgeld) nach Tarif, Jahresgehalt, Kosten für die Praxis.
 - **Gehalt und Kosten:** Übersicht über alle Beschäftigten.
 - **Fortbildungen und Nachweise** mit Auffrischung (z. B. NäPA, Strahlenschutz, jährliche Unterweisungen); die Arten sind änderbar.
