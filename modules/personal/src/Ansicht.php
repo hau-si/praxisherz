@@ -158,13 +158,16 @@ final class Ansicht {
         if ($v) {
             $g = Tarif::gehalt($m, $v, self::heute());
             $o .= '<div class="pe-werte">' . self::wert('Arbeitszeit', Personal::komma((float)$v['stunden']) . ' Std. / Woche', (int)$v['tage'] . ' Tage · ' . Urlaub::jahrText($m, $v) . ' Urlaubstage im Jahr')
+                . self::wert('In der Praxis seit', $m['eintritt'] !== '' ? Personal::d($m['eintritt']) : '–', '') . '</div>';
+            $o .= self::urlaubZettel($m, $v, (int)substr(self::heute(), 0, 4), true, true);
+            // Gehalt nicht offen auf der Startseite (Wunsch des Nutzers): erst nach dem Aufklappen sichtbar, damit niemand am Bildschirm mitliest
+            $n = Tarif::naechsteStufe($m, $v, self::heute());
+            $o .= '<details class="how pe-mein-gehalt" id="mein-gehalt"><summary>Mein Gehalt anzeigen</summary><div class="pe-werte">'
                 . self::wert($v['modus'] === 'tarif' ? 'Tätigkeitsgruppe · Berufsjahre' : 'Vergütung', $v['modus'] === 'tarif' ? 'TG ' . Tarif::ROEMISCH[$g['gruppe']] . ' · ' . $g['stufe_text'] : ($v['modus'] === 'azubi' ? $g['stufe_text'] : 'frei vereinbart'),
                     $v['modus'] === 'frei' ? '' : (string)$g['tarif']['name'])
-                . self::wert('Monatsgehalt brutto', Personal::euro($g['monat_cent']), 'in der Praxis seit ' . ($m['eintritt'] !== '' ? Personal::d($m['eintritt']) : '–')) . '</div>';
-            if (($ju = Urlaub::jahresurlaub($m, $v, (int)substr(self::heute(), 0, 4)))['text'] !== '') $o .= '<p class="pe-hin">Urlaub ' . substr(self::heute(), 0, 4) . ': ' . pe_h($ju['text']) . '.</p>';
-            if ($v['modus'] === 'tarif') $o .= self::stufenLeiste($g);
-            $n = Tarif::naechsteStufe($m, $v, self::heute());
-            if ($n) $o .= '<p class="pe-hin">' . pe_h($n['titel']) . ' am <strong>' . Personal::d($n['datum']) . '</strong></p>';
+                . self::wert('Monatsgehalt brutto', Personal::euro($g['monat_cent']), '') . '</div>'
+                . ($v['modus'] === 'tarif' ? self::stufenLeiste($g) : '')
+                . ($n ? '<p class="pe-hin">' . pe_h($n['titel']) . ' am <strong>' . Personal::d($n['datum']) . '</strong></p>' : '') . '</details>';
             $k = Personal::vertragKuenftig($m['id'], self::heute());
             if ($k) $o .= '<p class="pe-hin">Ab ' . Personal::d((string)$k['ab']) . ' gilt: ' . pe_h(Personal::komma((float)$k['stunden'])) . ' Std. / Woche.</p>';
         } else $o .= '<p class="muted leerstand">Noch kein Vertragsstand eingetragen.</p>';
@@ -366,6 +369,22 @@ final class Ansicht {
         return $o;
     }
 
+    /**
+     * Rechenzettel des Urlaubs: Zeilen des Jahresurlaubs eines Vertragsstands, mit $anspruch dazu Eintritt/Austritt im Jahr. $klappe = als Ausklappzeile.
+     */
+    public static function urlaubZettel(array $m, array $v, int $jahr, bool $anspruch, bool $klappe = false): string {
+        $ju = Urlaub::jahresurlaub($m, $v, $jahr);
+        $info = $anspruch ? Urlaub::anspruchInfo($m, $jahr) : null;
+        $zeilen = array_merge($ju['zeilen'], $info['zeilen'] ?? []);
+        $t = '<table class="pe-zettel">';
+        foreach ($zeilen as $z) $t .= '<tr' . ($z['k'] !== '' ? ' class="' . $z['k'] . '"' : '') . '><td>' . pe_h($z['t']) . '</td><td>' . pe_h($z['w']) . '</td></tr>';
+        $t .= '</table><p class="pe-hin">Gerundet wird nach Einstellungen → Urlaub. Der gesetzliche Mindesturlaub bleibt auch beim Ausscheiden im Jahr erhalten, wenn die Wartezeit erfüllt ist; nur der vertragliche Zusatzurlaub wird dann gezwölftelt. Hilfe zum Rechnen, nicht rechtlich geprüft.</p>';
+        $kopf = ($info && $info['zeilen'] ? 'Anspruch ' . $jahr . ': ' . Personal::komma($info['tage'], 2) . ' Tage' : 'Urlaub ' . $jahr . ': ' . Personal::komma($ju['tage'], 2) . ' Tage')
+            . ' – ' . Personal::komma($info && $info['zeilen'] ? $info['gesetzlich'] : $ju['gesetzlich'], 2) . ' gesetzlich, ' . Personal::komma($info && $info['zeilen'] ? $info['vertraglich'] : $ju['vertraglich'], 2) . ' vertraglich';
+        if ($klappe) return '<details class="pe-zettel-auf"><summary>' . pe_h($kopf) . ' · so wird gerechnet</summary>' . $t . '</details>';
+        return '<h4>So wird gerechnet (' . $jahr . ')</h4>' . $t;
+    }
+
     private static function vertragFormular(array $m, ?array $v, array $t, bool $neu): string {
         $w = static fn(string $k, string $vorgabe = ''): string => $v ? (string)$v[$k] : $vorgabe;
         $modus = $v ? (string)$v['modus'] : ($m['art'] === 'azubi' ? 'azubi' : ($m['art'] === 'mfa' ? 'tarif' : 'frei'));
@@ -382,9 +401,15 @@ final class Ansicht {
             . '<fieldset class="pe-wt pe-ts"><legend>Feste Stunden je Tag ' . self::hilfe('Freiwillig: Arbeitet jemand an den Tagen unterschiedlich lang (z. B. Mo 8, Di 6), tragen Sie hier die Stunden je Wochentag ein. Sie müssen zusammen die Wochenstunden ergeben und bestimmen dann die Arbeitstage. Danach rechnen das Stundenkonto und der Dienstplan. Leer = Wochenstunden gleichmäßig auf die Arbeitstage.') . '</legend>'
             . implode('', array_map(fn($n, $t) => '<label>' . $t . '<input type="text" name="ts[' . $n . ']" value="' . (($x = ($v ? Urlaub::tagstunden($v) : [])[$n] ?? 0) > 0 ? pe_h(Personal::komma($x / 60)) : '') . '" maxlength="5" inputmode="decimal" aria-label="Stunden am ' . $t . '"></label>',
                 array_keys(Urlaub::WOCHENTAGE), Urlaub::WOCHENTAGE)) . '</fieldset>'
-            . self::feld('Urlaubstage im Jahr ' . self::hilfe('Tragen Sie den Urlaub einer vollen Woche ein (Tarif: ' . (int)$t['urlaub'] . ' Tage bei 5 Arbeitstagen). Mit dem Haken „umrechnen“ rechnet Praxisherz bei weniger Arbeitstagen selbst um (Tage × Arbeitstage ÷ 5) und gibt den Zusatzurlaub ab dem eingestellten Alter dazu. Ohne Haken zählen die Tage genau wie eingetragen.'), 'urlaub', $w('urlaub', (string)(int)$t['urlaub']), 'number', ' min="0" max="60" required')
-            . '<label class="check pe-voll"><input type="checkbox" name="urlaub_voll" value="1"' . (!$v || (int)($v['urlaub_voll'] ?? 0) === 1 ? ' checked' : '') . '> Urlaubstage gelten für die 5-Tage-Woche – bei weniger Arbeitstagen umrechnen</label>'
-            . self::feld('Zusatzurlaub bei Schwerbehinderung ' . self::hilfe('Tage im Jahr bei 5 Arbeitstagen je Woche, gesetzlich 5 (ab einem Grad der Behinderung von 50). Bei weniger Arbeitstagen rechnet Praxisherz um. 0 = keiner. Der Grund steht nirgends sonst; andere im Team sehen ihn nicht.'), 'urlaub_sb', $w('urlaub_sb', '0'), 'number', ' min="0" max="10"')
+            . '<fieldset class="pe-voll pe-urlaub-block"><legend>Urlaub</legend><div class="pe-urlaub-zwei"><div class="pe-felder">'
+            . self::feld('Standardurlaub (Tage im Jahr) ' . self::hilfe('Der Urlaub laut Vertrag, ohne Zuschläge (Tarif: ' . (int)$t['urlaub'] . ' Tage bei 5 Arbeitstagen je Woche). Liegt er unter dem gesetzlichen Mindesturlaub von 4 Wochen (für Jugendliche unter 18 Jahren mehr), rechnet Praxisherz mit dem gesetzlichen.'), 'urlaub', $w('urlaub', (string)(int)$t['urlaub']), 'number', ' min="0" max="60" required')
+            . self::feld('Zuschlag wegen Alter ' . self::hilfe('Zusätzliche Tage im Jahr. Leer = automatisch: ab dem Jahr, in dem das eingestellte Alter erreicht wird (Einstellungen → Urlaub; nur mit dem Haken „umrechnen“ und mit Geburtsdatum). Eine Zahl gilt immer, 0 = kein Zuschlag.'), 'urlaub_alter', $v && (int)($v['urlaub_alter'] ?? -1) >= 0 ? (string)(int)$v['urlaub_alter'] : '', 'number', ' min="0" max="10" placeholder="automatisch"')
+            . self::feld('Zuschlag wegen Behinderung ' . self::hilfe('Tage im Jahr bei 5 Arbeitstagen je Woche, gesetzlich 5 (ab einem Grad der Behinderung von 50). Bei weniger Arbeitstagen rechnet Praxisherz immer um. 0 = keiner. Der Grund steht nirgends sonst; andere im Team sehen ihn nicht.'), 'urlaub_sb', $w('urlaub_sb', '0'), 'number', ' min="0" max="10"')
+            . self::feld('Weitere Urlaubstage ' . self::hilfe('Zum Beispiel für Betriebszugehörigkeit oder eine eigene Vereinbarung. Sie zählen zum vertraglichen Zusatzurlaub.'), 'urlaub_extra', $w('urlaub_extra', '0'), 'number', ' min="0" max="30"')
+            . self::feld('Bezeichnung der weiteren Tage', 'urlaub_extra_text', $w('urlaub_extra_text'), 'text', ' maxlength="60" placeholder="z. B. Betriebszugehörigkeit"')
+            . '<label class="check pe-voll"><input type="checkbox" name="urlaub_voll" value="1"' . (!$v || (int)($v['urlaub_voll'] ?? 0) === 1 ? ' checked' : '') . '> Tage gelten für die 5-Tage-Woche – bei weniger Arbeitstagen umrechnen und runden</label></div>'
+            . '<div class="pe-zettel-kasten">' . ($v ? self::urlaubZettel($m, $v, (int)substr(self::heute(), 0, 4), !$neu && ($jetzt = Personal::vertrag((int)$m['id'], self::heute())) && (int)$jetzt['id'] === (int)$v['id'])
+                : '<h4>So wird gerechnet</h4><p class="pe-hin">Der Rechenweg erscheint hier, sobald der Stand gespeichert ist.</p>') . '</div></div></fieldset>'
             . self::wahl('Gehalt', 'modus', Personal::MODI, $modus, ' data-pe-modus')
             . '<span data-pe-nur="tarif">' . self::wahl('Tätigkeitsgruppe', 'gruppe', $gruppen, $w('gruppe', '1')) . '</span>'
             . '<span data-pe-nur="frei">' . self::feld('Monatsgehalt brutto in € (bei diesen Stunden)', 'gehalt', $cent('gehalt_cent'), 'text', ' inputmode="decimal" maxlength="12"') . '</span>'
@@ -411,7 +436,7 @@ final class Ansicht {
                     $v['modus'] === 'frei' ? '' : $g['tarif']['name'] . ' (Fassung ab ' . Personal::d($g['tarif']['ab']) . ')' . ($v['modus'] === 'tarif' ? ' · im ' . $g['berufsjahr'] . '. Berufsjahr' : ''))
                 . self::wert('Arbeitszeit', Personal::komma((float)$v['stunden']) . ' Std. / Woche', Personal::komma($g['anteil'] * 100, 1) . ' % von ' . Personal::komma((float)$t['wochenstunden']) . ' Std. · ' . (int)$v['tage'] . ' Tage · ' . Urlaub::jahrText($m, $v) . ' Urlaubstage')
                 . self::wert('Monatsgehalt brutto', Personal::euro($g['monat_cent']), ($v['modus'] === 'frei' ? 'vereinbart ' : 'Tarif ') . Personal::euro($g['tarif_cent']) . ((int)$g['zulage_cent'] > 0 ? ' · Zulage ' . Personal::euro($g['zulage_cent']) : '')) . '</div>';
-            if (($ju = Urlaub::jahresurlaub($m, $v, (int)substr($heute, 0, 4)))['text'] !== '') $o .= '<p class="pe-hin">Urlaub ' . substr($heute, 0, 4) . ': ' . pe_h($ju['text']) . '.</p>';
+            $o .= self::urlaubZettel($m, $v, (int)substr($heute, 0, 4), true, true);
             if ($v['modus'] === 'tarif') $o .= self::stufenLeiste($g);
             $n = Tarif::naechsteStufe($m, $v, $heute);
             if ($n) $o .= '<p class="pe-hin">' . pe_h($n['titel']) . ' am <strong>' . Personal::d($n['datum']) . '</strong>' . ($n['mehr_cent'] > 0 ? ' (+' . Personal::euro($n['mehr_cent']) . ' im Monat)' : '') . '. Praxisherz erinnert unter „Fristen“ daran.</p>';

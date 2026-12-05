@@ -1,6 +1,6 @@
 # Release-Notizen Personal (Modul `personal`)
 
-## 0.1.0-beta.20
+## 0.1.0-beta.21
 
 - **Dienstplan – Arbeitsplatz wechselt zu einer Uhrzeit:** Bei Diensten und Schichten tragen Sie unter „Arbeitsplatz wechselt im Laufe des
   Dienstes“ bis zu vier Wechsel mit Uhrzeit ein (z. B. ab 10:00 Labor) – unabhängig von den Pausen. Bisherige Einträge „nach der Pause“ bleiben
@@ -12,7 +12,26 @@
 - **Gehalt und Kosten:** Filter nach MFA, Ärztin/Arzt usw.; die Summen oben gelten für die Auswahl. Neue Spalte „mit Krankheit“ und im Rechner der
   Akte der Wert „Mit Krankheitstagen“: fiktiver Stundenlohn je tatsächlich anwesender Stunde, zusätzlich um die eingetragenen Krankheitstage der
   letzten zwölf Monate gemindert. Nur eine Rechenhilfe, ohne Gewähr.
+- **Mein Bereich:** Das eigene Gehalt steht nicht mehr offen auf der Startseite des Moduls; es erscheint erst nach einem Klick auf
+  „Mein Gehalt anzeigen“ (Tätigkeitsgruppe, Monatsgehalt, Stufen).
 - Nur mit Tests und teils in der Vorschau (Chromium) geprüft, nicht auf der VM; keine Entwürfe gezeigt.
+
+## 0.1.0-beta.20
+
+- **Urlaub übersichtlich berechnen (Wahl des Nutzers 05.12.2026: Entwurf A):** Im Vertragsstand gibt es einen Abschnitt „Urlaub“ mit einzelnen Feldern:
+  Standardurlaub, Zuschlag wegen Alter (leer = automatisch wie bisher ab dem eingestellten Alter, eine Zahl gilt immer), Zuschlag wegen Behinderung,
+  weitere Urlaubstage mit eigener Bezeichnung (zum Beispiel Betriebszugehörigkeit) und der Haken „Tage gelten für die 5-Tage-Woche – umrechnen und runden“.
+  Rechts daneben steht der Rechenzettel „So wird gerechnet“ Zeile für Zeile; derselbe Zettel lässt sich unter „Vertrag und Gehalt“ und „Mein Vertrag“ aufklappen.
+- **Gesetzlicher Mindesturlaub und vertraglicher Zusatzurlaub getrennt:** Der Rechenzettel und die Kachel „Anspruch“ weisen beide Teile aus (gesetzlich:
+  4 Wochen, dazu der Zuschlag wegen Behinderung). Ist weniger als der gesetzliche Mindesturlaub eingetragen, gilt der gesetzliche.
+- **Unter 18 Jahren:** Mindesturlaub nach dem Jugendarbeitsschutzgesetz – 30, 27 oder 25 Werktage, je nach Alter am 1. Januar, umgerechnet auf die Arbeitstage.
+- **Eintritt und Austritt im Jahr:** je vollem Monat der Beschäftigung (ab dem Eintrittstag gezählt, bisher nur ganze Kalendermonate) ein Zwölftel.
+  Mindestens aber der gesetzliche Anspruch: Nach sechs Monaten Wartezeit und bei Austritt nach dem 30.06. bleibt der gesetzliche Mindesturlaub ungekürzt,
+  nur der vertragliche Zusatzurlaub wird gezwölftelt. **Dadurch können sich Ansprüche in Eintritts- und Austrittsjahren ändern.**
+  Urlaub aus einem früheren Arbeitsverhältnis im selben Jahr kennt Praxisherz nicht (bei Bedarf über die Korrektur im Urlaubskonto).
+- **Sonderurlaub** als eigene Art: selbst beantragbar, kostet keine Urlaubstage, senkt das Soll im Stundenkonto wie eine Fortbildung; eigene Farbe im Plan.
+- Datenbank-Fassung 10 (`vertraege.urlaub_alter|urlaub_extra|urlaub_extra_text`). Nur mit Tests und in der lokalen Vorschau geprüft, nicht auf der VM;
+  die Regeln sind nicht rechtlich geprüft.
 
 ## 0.1.0-beta.19
 

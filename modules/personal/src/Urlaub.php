@@ -10,9 +10,9 @@ use InvalidArgumentException;
  * vergangene Tage bekannt bleiben). Bei „krank“ wird nie ein Grund gespeichert.
  */
 final class Urlaub {
-    public const ARTEN = ['urlaub' => 'Urlaub', 'ausgleich' => 'Freizeitausgleich (FZA)', 'fortbildung' => 'Fortbildung', 'schule' => 'Berufsschule', 'krank' => 'Krank'];
+    public const ARTEN = ['urlaub' => 'Urlaub', 'ausgleich' => 'Freizeitausgleich (FZA)', 'sonder' => 'Sonderurlaub', 'fortbildung' => 'Fortbildung', 'schule' => 'Berufsschule', 'krank' => 'Krank'];
     /** Arten, die Mitarbeiter selbst beantragen; alles andere trägt die Praxisleitung ein. */
-    public const SELBST = ['urlaub', 'ausgleich', 'fortbildung'];
+    public const SELBST = ['urlaub', 'ausgleich', 'sonder', 'fortbildung'];
     /** Arten, die Urlaubstage kosten bzw. nur an Arbeitstagen zählen. */
     public const STATUS = ['beantragt' => 'beantragt', 'genehmigt' => 'genehmigt', 'abgelehnt' => 'abgelehnt', 'zurueck' => 'zurückgezogen'];
     public const HALB = ['' => 'ganzer Tag', 'vm' => 'nur vormittags frei', 'nm' => 'nur nachmittags frei'];
@@ -408,44 +408,122 @@ final class Urlaub {
     }
 
     /**
-     * Urlaub eines Vertragsstands für ein ganzes Jahr. Mit „umrechnen“ (urlaub_voll) gelten die eingetragenen Tage für die 5-Tage-Woche: dazu kommt der
-     * Zusatzurlaub ab dem Jahr, in dem das eingestellte Alter erreicht wird, dann Tage × Arbeitstage ÷ 5, gerundet. Ohne „umrechnen“ zählen die Tage wie
-     * eingetragen. Der Zusatzurlaub bei Schwerbehinderung (Tage der 5-Tage-Woche) wird immer auf die Arbeitstage umgerechnet und für sich gerundet.
-     * @return array{tage: float, voll: bool, grund: int, alter: int, sb: float, arbeitstage: int, text: string}
+     * Gesetzlicher Mindesturlaub in Werktagen (Montag bis Samstag): 24 nach § 3 Bundesurlaubsgesetz; für Jugendliche nach § 19 Jugendarbeitsschutzgesetz
+     * 30, 27 oder 25 – je nachdem, ob sie zu Beginn des Kalenderjahrs noch nicht 16, 17 oder 18 Jahre alt sind. Ohne Geburtsdatum gilt die Regel für Erwachsene.
+     */
+    public static function mindestWerktage(array $m, int $jahr): int {
+        $g = (string)($m['geburt'] ?? '');
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $g)) return 24;
+        $alter = $jahr - (int)substr($g, 0, 4) - (substr($g, 5) > '01-01' ? 1 : 0);   // Alter am 1. Januar
+        return $alter < 16 ? 30 : ($alter < 17 ? 27 : ($alter < 18 ? 25 : 24));
+    }
+
+    /**
+     * Urlaub eines Vertragsstands für ein ganzes Jahr: Standardurlaub + Zuschlag wegen Alter + weitere Urlaubstage. Mit „umrechnen“ (urlaub_voll) gelten diese
+     * Tage für die 5-Tage-Woche: Summe × Arbeitstage ÷ 5, gerundet nach der Einstellung; ohne den Haken zählen sie wie eingetragen. Der Zuschlag wegen Alter ist
+     * entweder fest eingetragen (urlaub_alter ≥ 0) oder kommt automatisch ab dem Jahr, in dem das eingestellte Alter erreicht wird (nur mit „umrechnen“ –
+     * so rechneten alle Stände bisher). Der Zuschlag wegen Behinderung (Tage der 5-Tage-Woche, § 208 SGB IX) wird immer auf die Arbeitstage umgerechnet und für
+     * sich gerundet. Der gesetzliche Mindesturlaub (4 Wochen, Jugendliche mehr) ist die Untergrenze; „gesetzlich“ und „vertraglich“ teilen den Jahresurlaub auf.
+     * @return array{tage: float, voll: bool, grund: int, alter: int, extra: int, sb: float, arbeitstage: int, gesetzlich: float, vertraglich: float, zeilen: list<array{t:string,w:string,k:string}>}
      */
     public static function jahresurlaub(array $m, array $v, int $jahr): array {
         $n = count(self::wochentage($v));
         $voll = (int)($v['urlaub_voll'] ?? 0) === 1;
         $grund = (int)$v['urlaub'];
-        $alter = 0;
+        $fest = (int)($v['urlaub_alter'] ?? -1);
         $ab = (int)self::einstellung('urlaub_alter');
         $geburt = (string)($m['geburt'] ?? '');
-        if ($voll && $geburt !== '' && $ab > 0 && $jahr - (int)substr($geburt, 0, 4) >= $ab) $alter = (int)self::einstellung('urlaub_alter_tage');
-        $basis = $voll ? self::runden(($grund + $alter) * $n / self::VOLLWOCHE) : (float)$grund;
+        $alter = max(0, $fest);
+        if ($fest < 0 && $voll && $geburt !== '' && $ab > 0 && $jahr - (int)substr($geburt, 0, 4) >= $ab) $alter = (int)self::einstellung('urlaub_alter_tage');
+        $extra = (int)($v['urlaub_extra'] ?? 0);
+        $summe = $grund + $alter + $extra;
+        $roh = $voll ? $summe * $n / self::VOLLWOCHE : (float)$summe;
+        $basis = $voll ? self::runden($roh) : (float)$summe;
         $sbVoll = (int)($v['urlaub_sb'] ?? 0);
         $sb = $sbVoll > 0 ? self::runden($sbVoll * $n / self::VOLLWOCHE) : 0.0;
+        $werktage = self::mindestWerktage($m, $jahr);
+        $mindest = self::runden($werktage * $n / 6);
         $k = static fn(float $x): string => Personal::komma($x, 2);
-        $text = '';
-        if ($voll) {
-            $text = $grund . ($alter > 0 ? ' + ' . $alter . ' (ab ' . $ab . ' Jahren)' : '') . ' Tage bei ' . self::VOLLWOCHE . ' Arbeitstagen je Woche';
-            if ($n !== self::VOLLWOCHE) $text .= ', bei ' . $n . ' Arbeitstagen: ' . ($alter > 0 ? '(' . $grund . ' + ' . $alter . ')' : $grund) . ' × ' . $n . ' ÷ ' . self::VOLLWOCHE . ' = ' . $k(($grund + $alter) * $n / self::VOLLWOCHE) . ($basis != round(($grund + $alter) * $n / self::VOLLWOCHE, 2) ? ', gerundet ' . $k($basis) : '');
+        $z = [['t' => 'Standardurlaub', 'w' => (string)$grund, 'k' => '']];
+        if ($alter > 0) $z[] = ['t' => 'Zuschlag wegen Alter' . ($fest < 0 ? ' (ab ' . $ab . ' Jahren)' : ''), 'w' => '+ ' . $alter, 'k' => ''];
+        if ($extra > 0) $z[] = ['t' => (string)($v['urlaub_extra_text'] ?? '') !== '' ? (string)$v['urlaub_extra_text'] : 'Weitere Urlaubstage', 'w' => '+ ' . $extra, 'k' => ''];
+        if ($summe !== $grund) $z[] = ['t' => $voll ? 'Zusammen bei ' . self::VOLLWOCHE . ' Arbeitstagen je Woche' : 'Zusammen', 'w' => (string)$summe, 'k' => 'zw'];
+        if ($voll && $n !== self::VOLLWOCHE) {
+            $z[] = ['t' => 'Bei ' . $n . ' Arbeitstagen je Woche: ' . $summe . ' × ' . $n . ' ÷ ' . self::VOLLWOCHE, 'w' => $k($roh), 'k' => ''];
+            if ($basis !== round($roh, 2)) $z[] = ['t' => 'Gerundet', 'w' => $k($basis), 'k' => ''];
         }
-        if ($sb > 0) $text .= ($text !== '' ? ' · ' : $grund . ' Tage · ') . 'dazu ' . $k($sb) . ' Tage Zusatzurlaub bei Schwerbehinderung' . ($n !== self::VOLLWOCHE ? ' (' . $sbVoll . ' × ' . $n . ' ÷ ' . self::VOLLWOCHE . ')' : '');
-        if ($sb > 0) $text .= ' – zusammen ' . $k($basis + $sb) . ' Tage im Jahr';   // die Summe ausdrücklich nennen, sonst liest man nur den Grundurlaub
-        return ['tage' => $basis + $sb, 'voll' => $voll, 'grund' => $grund, 'alter' => $alter, 'sb' => $sb, 'arbeitstage' => $n, 'text' => $text];
+        if ($sb > 0) $z[] = ['t' => 'Zuschlag wegen Behinderung' . ($n !== self::VOLLWOCHE ? ': ' . $sbVoll . ' × ' . $n . ' ÷ ' . self::VOLLWOCHE : ''), 'w' => '+ ' . $k($sb), 'k' => ''];
+        if ($basis < $mindest) {
+            $basis = $mindest;
+            $z[] = ['t' => 'Weniger als der gesetzliche Mindesturlaub – es gilt der gesetzliche', 'w' => $k($mindest + $sb), 'k' => 'hin'];
+        }
+        $tage = $basis + $sb;
+        $z[] = ['t' => 'Jahresurlaub', 'w' => $k($tage), 'k' => 'sum'];
+        $wie = $werktage === 24 ? '4 Wochen × ' . $n . ($n === 1 ? ' Arbeitstag' : ' Arbeitstage') : 'unter 18 Jahren: ' . $werktage . ' Werktage × ' . $n . ' ÷ 6';
+        $z[] = ['t' => 'davon gesetzlicher Mindesturlaub (' . $wie . ($sb > 0 ? ', dazu der Zuschlag wegen Behinderung' : '') . ')', 'w' => $k($mindest + $sb), 'k' => 'teil'];
+        $z[] = ['t' => 'davon vertraglicher Zusatzurlaub', 'w' => $k($tage - $mindest - $sb), 'k' => 'teil'];
+        return ['tage' => $tage, 'voll' => $voll, 'grund' => $grund, 'alter' => $alter, 'extra' => $extra, 'sb' => $sb, 'arbeitstage' => $n,
+            'gesetzlich' => $mindest + $sb, 'vertraglich' => round($tage - $mindest - $sb, 2), 'zeilen' => $z];
     }
 
-    /** Anspruch im Jahr: je vollem Monat der Beschäftigung ein Zwölftel des Jahresurlaubs des dann geltenden Vertragsstands, gerundet nach der Einstellung. */
-    public static function anspruch(array $m, int $jahr): float {
-        $summe = 0.0;
-        for ($mo = 1; $mo <= 12; $mo++) {
-            $erster = sprintf('%04d-%02d-01', $jahr, $mo);
-            $letzter = date('Y-m-t', strtotime($erster . ' 12:00:00'));
-            if (($m['eintritt'] !== '' && $m['eintritt'] > $erster) || ($m['austritt'] !== '' && $m['austritt'] < $letzter)) continue;
-            $v = self::stand((int)$m['id'], $letzter);
-            if ($v) $summe += self::jahresurlaub($m, $v, $jahr)['tage'] / 12;
+    /** Anspruch im Jahr in Tagen (siehe anspruchInfo). */
+    public static function anspruch(array $m, int $jahr): float { return self::anspruchInfo($m, $jahr)['tage']; }
+
+    /**
+     * Anspruch im Jahr. Je vollem Monat der Beschäftigung ein Zwölftel des Jahresurlaubs des dann geltenden Vertragsstands (bei Eintritt oder Austritt im Jahr
+     * zählen die Monate ab dem Eintrittstag, § 5 Abs. 1 Bundesurlaubsgesetz). Mindestens aber der gesetzliche Anspruch: Ist die Wartezeit von sechs Monaten
+     * erfüllt und endet die Beschäftigung nicht bis zum 30. Juni, steht der gesetzliche Mindesturlaub ungekürzt zu (§ 4, § 5 Abs. 1 c); gekürzt wird dann nur
+     * der vertragliche Zusatzurlaub. Gerundet nach der Einstellung (§ 5 Abs. 2). Urlaub aus einem früheren Arbeitsverhältnis (§ 6) kennt Praxisherz nicht.
+     * @return array{tage: float, gesetzlich: float, vertraglich: float, monate: int, ganz: bool, zeilen: list<array{t:string,w:string,k:string}>}
+     */
+    public static function anspruchInfo(array $m, int $jahr): array {
+        $erster = "$jahr-01-01";
+        $letzter = "$jahr-12-31";
+        $ein = (string)$m['eintritt'];
+        $aus = (string)$m['austritt'];
+        $von = $ein > $erster ? $ein : $erster;
+        $bis = $aus !== '' && $aus < $letzter ? $aus : $letzter;
+        $leer = ['tage' => 0.0, 'gesetzlich' => 0.0, 'vertraglich' => 0.0, 'monate' => 0, 'ganz' => false, 'zeilen' => []];
+        if ($von > $bis) return $leer;
+        $ganz = $von === $erster && $bis === $letzter;
+        $teil = $gesTeil = 0.0;
+        $monate = 0;
+        $werte = [];
+        for ($i = 0; $i < 12; $i++) {
+            $ende = Zeiten::plus(Nachweise::plusMonate($von, $i + 1), -1);
+            if ($ende > $bis) break;
+            $monate++;
+            $v = self::stand((int)$m['id'], $ende);
+            if (!$v) continue;
+            $j = self::jahresurlaub($m, $v, $jahr);
+            $teil += $j['tage'] / 12;
+            $gesTeil += $j['gesetzlich'] / 12;
+            $werte[(string)$j['tage']] = true;
         }
-        return self::runden($summe);
+        $v = self::stand((int)$m['id'], $bis);
+        if (!$v) return $leer;
+        $j = self::jahresurlaub($m, $v, $jahr);
+        // Voller gesetzlicher Urlaub: Wartezeit im Jahr abgelaufen (der Tag danach liegt noch in der Beschäftigung) und kein Ausscheiden in der ersten Jahreshälfte.
+        $ungekuerzt = !$ganz && ($ein === '' || Nachweise::plusMonate($ein, 6) <= $bis) && !($aus !== '' && $aus <= "$jahr-06-30");
+        $ges = $ungekuerzt ? $j['gesetzlich'] : $gesTeil;
+        $tage = self::runden(max($teil, $ges));
+        $gesetzlich = min($tage, self::runden($ges));
+        $k = static fn(float $x): string => Personal::komma($x, 2);
+        $z = [];
+        if (!$ganz) {
+            $wann = implode(', ', array_filter([$ein > $erster ? 'Eintritt ' . Personal::d($ein) : '', $aus !== '' && $aus < $letzter ? 'Austritt ' . Personal::d($aus) : '']));
+            $z[] = ['t' => $wann . ': ' . $monate . ($monate === 1 ? ' voller Monat' : ' volle Monate') . ' – ' . (count($werte) > 1 ? 'je Monat ein Zwölftel' : $k($j['tage']) . ' × ' . $monate . ' ÷ 12'), 'w' => $k($teil), 'k' => ''];
+            $z[] = $ungekuerzt
+                ? ['t' => 'Gesetzlicher Mindesturlaub ungekürzt (Wartezeit von 6 Monaten erfüllt' . ($aus !== '' && $aus < $letzter ? ', Austritt nach dem 30.06.' : '') . ')', 'w' => $k($ges), 'k' => '']
+                : ['t' => 'Gesetzlicher Mindesturlaub anteilig', 'w' => $k($gesTeil), 'k' => ''];
+        } elseif (count($werte) > 1) $z[] = ['t' => 'Vertragsstand wechselt im Jahr: je Monat ein Zwölftel', 'w' => $k($teil), 'k' => ''];
+        if ($z && $tage !== round(max($teil, $ges), 2)) $z[] = ['t' => 'Gerundet', 'w' => $k($tage), 'k' => ''];
+        if ($z) {
+            $z[] = ['t' => 'Anspruch ' . $jahr, 'w' => $k($tage), 'k' => 'sum'];
+            $z[] = ['t' => 'davon gesetzlicher Mindesturlaub', 'w' => $k($gesetzlich), 'k' => 'teil'];
+            $z[] = ['t' => 'davon vertraglicher Zusatzurlaub', 'w' => $k($tage - $gesetzlich), 'k' => 'teil'];
+        }
+        return ['tage' => $tage, 'gesetzlich' => $gesetzlich, 'vertraglich' => round($tage - $gesetzlich, 2), 'monate' => $monate, 'ganz' => $ganz, 'zeilen' => $z];
     }
 
     private static function jahrZeile(int $ma, int $jahr): ?array {
@@ -478,7 +556,7 @@ final class Urlaub {
     /**
      * Urlaubskonto eines Jahres.
      * @return array{jahr:int, anspruch:float, uebertrag:float, uebertrag_fest:bool, zusatz:float, notiz:string, genommen:float, geplant:float, beantragt:float,
-     *   verfallen:float, verfaellt:float, verfall:string, gesamt:float, frei:float}
+     *   verfallen:float, verfaellt:float, verfall:string, gesamt:float, frei:float, gesetzlich:float, vertraglich:float, monate:int, ganz:bool}
      *   verfallen = schon verfallener Rest; verfaellt = Rest, der am Verfallstag wegfällt, wenn nichts mehr dazukommt (nur vor dem Verfallstag)
      */
     public static function konto(array $m, int $jahr, ?string $heute = null): array {
@@ -508,12 +586,14 @@ final class Urlaub {
         }
         $rest = $verfall === '' ? 0.0 : max(0.0, $ueber - $bisVerfall);
         $vorbei = $verfall !== '' && $heute > $verfall;
-        $anspruch = self::anspruch($m, $jahr);
+        $info = self::anspruchInfo($m, $jahr);
+        $anspruch = $info['tage'];
         $zusatz = $z ? (float)$z['zusatz'] : 0.0;
         $gesamt = $anspruch + $ueber + $zusatz - ($vorbei ? $rest : 0.0);
         return ['jahr' => $jahr, 'anspruch' => $anspruch, 'uebertrag' => $ueber, 'uebertrag_fest' => $fest, 'zusatz' => $zusatz, 'notiz' => $z ? (string)$z['notiz'] : '',
             'genommen' => $genommen, 'geplant' => $geplant, 'beantragt' => $beantragt, 'verfallen' => $vorbei ? $rest : 0.0, 'verfaellt' => $vorbei ? 0.0 : $rest, 'verfall' => $verfall,
-            'gesamt' => $gesamt, 'frei' => $gesamt - $genommen - $geplant - $beantragt];
+            'gesamt' => $gesamt, 'frei' => $gesamt - $genommen - $geplant - $beantragt,
+            'gesetzlich' => $info['gesetzlich'], 'vertraglich' => $info['vertraglich'], 'monate' => $info['monate'], 'ganz' => $info['ganz']];
     }
 
     // ---- Besetzung ------------------------------------------------------------------------------------------------------------
