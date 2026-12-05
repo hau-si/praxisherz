@@ -16,7 +16,7 @@ $erika = ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel'];
 $jetzt = static function (string $wann): void { Zeiten::$jetzt = (int)strtotime($wann); };
 $jetzt('2027-02-01 09:00');   // Montag
 
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 7, 'Schema 7');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 8, 'Schema 8');
 $a = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01'], ['anna', 'ben'], $erika);
 $b = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'mfa', 'login' => 'ben', 'geburt' => '1995-01-01', 'eintritt' => '2021-01-01', 'berufsjahre_ab' => '2018-01-01'], ['anna', 'ben'], $erika);
 
@@ -91,7 +91,7 @@ Dienst::ungesehen($a, $w);
 // ---- Musterwoche und Vorwoche kopieren -------------------------------------------------------------------------------------------
 check(Dienst::vorlagen() === [] && fehler(fn() => Dienst::vorlageSpeichern('2027-05-03', 0, 'Leer'), 'leer') && fehler(fn() => Dienst::vorlageSpeichern($w, 0, ' '), 'Name'), 'leere Musterwoche und fehlender Name abgelehnt');
 $normal = Dienst::vorlageSpeichern($w, 0, 'Normal');
-check(Dienst::vorlagen() === [['id' => $normal, 'name' => 'Normal', 'dienste' => 4]] && fehler(fn() => Dienst::vorlageSpeichern($w, 0, 'normal'), 'gibt es schon') && fehler(fn() => Dienst::vorlageSpeichern($w, 99, ''), 'nicht mehr'), 'Musterwoche mit Namen; Name nur einmal');
+check(Dienst::vorlagen() === [['id' => $normal, 'name' => 'Normal', 'dienste' => 4, 'wochen' => 1, 'beginn' => '']] && fehler(fn() => Dienst::vorlageSpeichern($w, 0, 'normal'), 'gibt es schon') && fehler(fn() => Dienst::vorlageSpeichern($w, 99, ''), 'nicht mehr'), 'Musterwoche mit Namen; Name nur einmal');
 // zweite Musterwoche „Unterbesetzt“: ohne Ben – aus einer Woche, in der nur Anna Dienst hat
 $nurAnna = Dienst::speichern(0, $anna, ['datum' => '2027-06-07', 'von' => '7', 'bis' => '14', 'pause' => '30']);
 $knapp = Dienst::vorlageSpeichern('2027-06-07', 0, 'Unterbesetzt');
@@ -198,4 +198,43 @@ $t = ['dienst' => $spaet, 'datum' => '2027-03-23'];
 $w = Dienst::tauschWarnungen($t, $anna);
 check(count($w) === 1 && $w[0]['tag'] === '2027-03-24' && $w[0]['art'] === 'ruhe' && str_contains($w[0]['text'], 'nur 8:00 Std.'), 'Tausch: Ruhezeit der Übernehmenden nach dem späten Dienst');
 check(Dienst::tauschWarnungen(['dienst' => $frueh2, 'datum' => '2027-03-25'], $anna) === [] && Dienst::pruefung('2027-03-22', [$anna, $ben]) === [], 'Tausch ohne Folgen: keine Warnung; der Plan selbst bleibt unberührt');
+
+// ---- Schichten für alle oder nur für eine Person ----------------------------------------------------------------------------------
+$eig = Dienst::schichtSpeichern(0, ['name' => 'Annas Vormittag', 'von' => '8', 'bis' => '12', 'mitarbeiter' => (string)$a]);
+$spaetId = (int)Dienst::schichten()[0]['id'];
+check((int)Dienst::schicht($eig)['mitarbeiter'] === $a && (int)Dienst::schichten()[0]['mitarbeiter'] === 0, 'Schicht nur für eine Person; in der Gesamtliste stehen die für alle zuerst');
+check(array_column(Dienst::schichten($a), 'name') === ['Annas Vormittag', 'Spät'] && array_column(Dienst::schichten($b), 'name') === ['Spät'], 'Auswahl: zuerst die eigenen Schichten, dann die für alle; fremde fehlen');
+check(fehler(fn() => Dienst::schichtSpeichern(0, ['name' => 'spät', 'von' => '9', 'bis' => '10', 'mitarbeiter' => (string)$a]), 'gibt es schon')
+    && fehler(fn() => Dienst::schichtSpeichern(0, ['name' => 'Annas Vormittag', 'von' => '9', 'bis' => '10']), 'gibt es schon')
+    && fehler(fn() => Dienst::schichtSpeichern(0, ['name' => 'X', 'von' => '9', 'bis' => '10', 'mitarbeiter' => '999']), 'Personalakte'), 'Namen eindeutig je Auswahl, unbekannte Person abgelehnt');
+$eigB = Dienst::schichtSpeichern(0, ['name' => 'Annas Vormittag', 'von' => '9', 'bis' => '11', 'mitarbeiter' => (string)$b]);
+check($eigB > 0 && count(Dienst::schichten($b)) === 2, 'gleicher Name bei einer anderen Person ist erlaubt');
+$anna = Personal::mitarbeiter($a, '2027-09-06');
+$ben = Personal::mitarbeiter($b, '2027-09-06');
+check(fehler(fn() => Dienst::speichern(0, $ben, ['datum' => '2027-09-07', 'schicht' => (string)$eig]), 'andere Person'), 'fremde Schicht lässt sich nicht eintragen');
+$m1 = Dienst::speichern(0, $anna, ['datum' => '2027-09-06', 'schicht' => (string)$eig]);
+check((int)Dienst::dienst($m1)['von'] === 480 && (int)Dienst::dienst($m1)['schicht'] === $eig, 'eigene Schicht eingetragen');
+check(Dienst::schichtSpeichern($eig, ['name' => 'Vormittag', 'von' => '8', 'bis' => '12', 'mitarbeiter' => '0']) === $eig && array_column(Dienst::schichten($b), 'name') === ['Annas Vormittag', 'Vormittag', 'Spät'], 'Schicht nachträglich für alle freigegeben');
+
+// ---- Muster über mehrere Wochen (Wechsel) ------------------------------------------------------------------------------------------
+$wechsel = Dienst::vorlageSpeichern('2027-09-06', 0, 'Wechsel');
+Dienst::speichern(0, $ben, ['datum' => '2027-09-14', 'von' => '14', 'bis' => '18']);
+check(fehler(fn() => Dienst::vorlageSpeichern('2027-09-13', $wechsel, '', 3), 'gibt es in dem Muster nicht') && fehler(fn() => Dienst::vorlageSpeichern('2027-09-13', $wechsel, '', 0), 'gibt es in dem Muster nicht'), 'Wochen nur der Reihe nach anhängen');
+check(Dienst::vorlageSpeichern('2027-09-13', $wechsel, '', 2) === $wechsel && (int)Dienst::vorlage($wechsel)['wochen'] === 2 && (int)Dienst::vorlage($wechsel)['dienste'] === 2, 'zweite Woche angehängt');
+check(Dienst::vorlageWoche(Dienst::vorlage($wechsel), '2027-10-04') === 1, 'noch nie angewendet: beginnt mit Woche 1');
+check(fehler(fn() => Dienst::vorlageAnwenden('2027-10-04', $wechsel, 3), 'gibt es in dem Muster nicht') && fehler(fn() => Dienst::vorlageAnwenden('2027-10-04', $wechsel, 0, 0), '1 bis') && fehler(fn() => Dienst::vorlageAnwenden('2027-10-04', $wechsel, 0, 27), '1 bis'), 'Anwenden geprüft');
+check(Dienst::vorlageAnwenden('2027-10-04', $wechsel, 0, 4) === 4, 'vier Wochen auf einmal eingetragen');
+$da = fn(string $mo) => array_map('array_keys', Dienst::wochenDienste($mo));
+check($da('2027-10-04') === [$a => ['2027-10-04']] && $da('2027-10-11') === [$b => ['2027-10-12']] && $da('2027-10-18') === [$a => ['2027-10-18']] && $da('2027-10-25') === [$b => ['2027-10-26']], 'die Wochen wechseln sich ab und beginnen wieder von vorn');
+$v = Dienst::vorlage($wechsel);
+check($v['beginn'] === '2027-10-04' && Dienst::vorlageWoche($v, '2027-11-01') === 1 && Dienst::vorlageWoche($v, '2027-11-08') === 2 && Dienst::vorlageWoche($v, '2027-09-27') === 2, 'welche Woche an der Reihe ist, ergibt sich aus dem bisherigen Lauf');
+check(Dienst::vorlageAnwenden('2027-11-08', $wechsel) === 1 && $da('2027-11-08') === [$b => ['2027-11-09']], 'der Reihe nach: in die zweite Woche fällt Woche 2');
+check(Dienst::vorlageAnwenden('2027-11-15', $wechsel, 2) === 1 && $da('2027-11-15') === [$b => ['2027-11-16']] && Dienst::vorlageWoche(Dienst::vorlage($wechsel), '2027-11-22') === 1, 'Lauf verschoben: bewusst mit Woche 2 begonnen, danach folgt Woche 1');
+// Drei Wochen, die dritte ist frei
+check(Dienst::vorlageSpeichern('2028-01-03', $wechsel, '', 3) === $wechsel && (int)Dienst::vorlage($wechsel)['wochen'] === 3 && (int)Dienst::vorlage($wechsel)['dienste'] === 2, 'eine freie Woche lässt sich anhängen');
+check(Dienst::vorlageAnwenden('2028-02-07', $wechsel, 1, 6) === 4 && $da('2028-02-21') === [] && $da('2028-02-28') === [$a => ['2028-02-28']] && $da('2028-03-13') === [], 'Wechsel über drei Wochen mit freier Woche');
+Dienst::vorlageKuerzen($wechsel);
+Dienst::vorlageKuerzen($wechsel);
+check((int)Dienst::vorlage($wechsel)['wochen'] === 1 && (int)Dienst::vorlage($wechsel)['dienste'] === 1 && fehler(fn() => Dienst::vorlageKuerzen($wechsel), 'nur eine Woche') && Dienst::vorlageWoche(Dienst::vorlage($wechsel), '2028-05-01') === 1, 'letzte Wochen entfernt');
+check(Dienst::vorlageSpeichern('2027-09-13', $wechsel, '', 1) === $wechsel && fehler(fn() => Dienst::vorlageSpeichern('2028-01-03', $wechsel, '', 1), 'leer'), 'einzelne Woche ersetzt; ein Muster mit nur einer Woche darf nicht leer sein');
 echo "personal: Dienstplan in Ordnung\n";

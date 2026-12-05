@@ -12,7 +12,10 @@ use InvalidArgumentException;
  */
 final class Dienst {
     public const TAUSCH = ['offen' => 'angeboten', 'angenommen' => 'wartet auf Bestätigung', 'bestaetigt' => 'bestätigt', 'abgelehnt' => 'abgelehnt', 'zurueck' => 'zurückgezogen'];
-    public const MAX_SCHICHTEN = 20;
+    public const MAX_SCHICHTEN = 80;
+    /** Ein Muster wiederholt sich nach höchstens so vielen Wochen; auf einmal werden höchstens MAX_VORAUS Wochen eingetragen. */
+    public const MAX_WOCHEN = 12;
+    public const MAX_VORAUS = 26;
     public const MAX_JE_TAG = 3;
     public const MAX_VORLAGEN = 12;
     /** Austauschordner mit dem Modul Aufgaben (docs/MODUL-SCHNITTSTELLE.md): plaetze.json kommt von dort, dienstplan.json von hier. */
@@ -101,8 +104,17 @@ final class Dienst {
 
     // ---- Schichten -----------------------------------------------------------------------------------------------------------
 
-    /** @return list<array> */
-    public static function schichten(): array { return self::pdo()->query('SELECT * FROM schichten WHERE aktiv = 1 ORDER BY von, bis, id')->fetchAll(); }
+    /**
+     * Schichten zur Auswahl: ohne Angabe alle (für die Einstellungen: zuerst die für alle, dann je Person), mit Person nur ihre eigenen
+     * (zuerst) und die für alle. mitarbeiter = 0 heißt „für alle“.
+     * @return list<array>
+     */
+    public static function schichten(?int $ma = null): array {
+        if ($ma === null) return self::pdo()->query('SELECT * FROM schichten WHERE aktiv = 1 ORDER BY mitarbeiter <> 0, mitarbeiter, von, bis, id')->fetchAll();
+        $st = self::pdo()->prepare('SELECT * FROM schichten WHERE aktiv = 1 AND mitarbeiter IN (0, CAST(? AS INTEGER)) ORDER BY mitarbeiter = 0, von, bis, id');
+        $st->execute([$ma]);
+        return $st->fetchAll();
+    }
 
     public static function schicht(int $id): ?array {
         $st = self::pdo()->prepare('SELECT * FROM schichten WHERE id = ? AND aktiv = 1');
@@ -110,18 +122,22 @@ final class Dienst {
         return $st->fetch() ?: null;
     }
 
+    /** Feld „mitarbeiter“: leer oder 0 = Schicht für alle, sonst die Personalakte, für die sie allein gilt. */
     public static function schichtSpeichern(int $id, array $d): int {
         $name = Personal::zeile($d['name'] ?? '', 'Name der Schicht', 30);
         $z = self::zeiten($d, null);
-        $st = self::pdo()->prepare('SELECT id FROM schichten WHERE aktiv = 1 AND name = ? COLLATE NOCASE AND id <> ?');
-        $st->execute([$name, $id]);
+        $ma = is_string($d['mitarbeiter'] ?? null) && ctype_digit($d['mitarbeiter']) ? (int)$d['mitarbeiter'] : 0;
+        if ($ma > 0 && !Personal::mitarbeiter($ma)) throw new InvalidArgumentException('Diese Personalakte gibt es nicht.');
+        // Gleiche Namen stören nur, wo beide in derselben Auswahl stünden: bei derselben Person oder wenn eine der beiden für alle gilt.
+        $st = self::pdo()->prepare('SELECT id FROM schichten WHERE aktiv = 1 AND name = ? COLLATE NOCASE AND id <> ? AND (mitarbeiter = 0 OR CAST(? AS INTEGER) = 0 OR mitarbeiter = CAST(? AS INTEGER))');
+        $st->execute([$name, $id, $ma, $ma]);
         if ($st->fetch()) throw new InvalidArgumentException('Eine Schicht mit diesem Namen gibt es schon.');
         if ($id > 0) {
-            self::pdo()->prepare('UPDATE schichten SET name = ?, von = ?, bis = ?, pause = ? WHERE id = ? AND aktiv = 1')->execute([$name, $z['von'], $z['bis'], $z['pause'], $id]);
+            self::pdo()->prepare('UPDATE schichten SET name = ?, von = ?, bis = ?, pause = ?, mitarbeiter = ? WHERE id = ? AND aktiv = 1')->execute([$name, $z['von'], $z['bis'], $z['pause'], $ma, $id]);
             return $id;
         }
         if (count(self::schichten()) >= self::MAX_SCHICHTEN) throw new InvalidArgumentException('Höchstens ' . self::MAX_SCHICHTEN . ' Schichten.');
-        self::pdo()->prepare('INSERT INTO schichten (name, von, bis, pause) VALUES (?, ?, ?, ?)')->execute([$name, $z['von'], $z['bis'], $z['pause']]);
+        self::pdo()->prepare('INSERT INTO schichten (name, von, bis, pause, mitarbeiter) VALUES (?, ?, ?, ?, ?)')->execute([$name, $z['von'], $z['bis'], $z['pause'], $ma]);
         return (int)self::pdo()->lastInsertId();
     }
 
@@ -231,6 +247,7 @@ final class Dienst {
         $sid = is_string($d['schicht'] ?? null) && ctype_digit($d['schicht']) ? (int)$d['schicht'] : 0;
         $schicht = $sid > 0 ? self::schicht($sid) : null;
         if ($sid > 0 && !$schicht) throw new InvalidArgumentException('Diese Schicht gibt es nicht mehr.');
+        if ($schicht && (int)$schicht['mitarbeiter'] > 0 && (int)$schicht['mitarbeiter'] !== (int)$m['id']) throw new InvalidArgumentException('Diese Schicht ist für eine andere Person angelegt.');
         $z = self::zeiten($d, $schicht);
         $platz = self::platz($d['platz'] ?? '');
         $notiz = Personal::zeile($d['notiz'] ?? '', 'Notiz', 80, true);
@@ -347,37 +364,73 @@ final class Dienst {
 
     // ---- Musterwoche und Kopieren --------------------------------------------------------------------------------------------
 
-    /** @return list<array{id:int, name:string, dienste:int}> Musterwochen nach Namen */
+    /** @return list<array{id:int, name:string, dienste:int, wochen:int, beginn:string}> Muster nach Namen; wochen > 1 = Wechsel über mehrere Wochen */
     public static function vorlagen(): array {
-        return self::pdo()->query('SELECT v.id, v.name, (SELECT COUNT(*) FROM dienst_vorlage z WHERE z.vorlage = v.id) AS dienste FROM dienst_vorlagen v ORDER BY v.name COLLATE NOCASE, v.id')->fetchAll();
+        return self::pdo()->query('SELECT v.id, v.name, (SELECT COUNT(*) FROM dienst_vorlage z WHERE z.vorlage = v.id) AS dienste, v.wochen, v.beginn FROM dienst_vorlagen v ORDER BY v.name COLLATE NOCASE, v.id')->fetchAll();
+    }
+
+    public static function vorlage(int $id): ?array {
+        foreach (self::vorlagen() as $v) if ((int)$v['id'] === $id) return $v;
+        return null;
     }
 
     /**
-     * Die Dienste dieser Woche als Musterwoche merken: $id > 0 ersetzt den Inhalt dieser Musterwoche, sonst entsteht eine neue mit Namen
-     * (z. B. „Normal“ oder „Unterbesetzt“).
+     * Welche Woche des Wechsels in die Woche ab $montag fällt (1 … wochen). Gezählt wird ab dem Montag, an dem das Muster zuletzt mit
+     * Woche 1 begann; wurde es noch nie angewendet, beginnt es mit Woche 1.
      */
-    public static function vorlageSpeichern(string $montag, int $id, mixed $name): int {
+    public static function vorlageWoche(array $v, string $montag): int {
+        $n = max(1, (int)$v['wochen']);
+        if ($n === 1 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$v['beginn'])) return 1;
+        $w = intdiv((int)round((strtotime($montag . ' 12:00:00 UTC') - strtotime($v['beginn'] . ' 12:00:00 UTC')) / 86400), 7);
+        return (($w % $n) + $n) % $n + 1;
+    }
+
+    /**
+     * Die Dienste dieser Woche als Muster merken: $id > 0 ersetzt in diesem Muster die Woche $woche des Wechsels (wochen + 1 hängt eine
+     * weitere Woche an), sonst entsteht ein neues Muster mit Namen (z. B. „Normal“ oder „Unterbesetzt“). Eine angehängte Woche darf leer sein.
+     */
+    public static function vorlageSpeichern(string $montag, int $id, mixed $name, int $woche = 1): int {
         $dienste = self::wochenDienste($montag);
-        if (!$dienste) throw new InvalidArgumentException('In dieser Woche ist kein Dienst eingetragen; die Musterwoche wäre leer.');
         $p = self::pdo();
+        $wochen = 1;
         if ($id > 0) {
-            if (!array_filter(self::vorlagen(), fn($v) => (int)$v['id'] === $id)) throw new InvalidArgumentException('Diese Musterwoche gibt es nicht mehr.');
+            $v = self::vorlage($id);
+            if (!$v) throw new InvalidArgumentException('Diese Musterwoche gibt es nicht mehr.');
+            $wochen = (int)$v['wochen'];
+            if ($woche < 1 || $woche > $wochen + 1) throw new InvalidArgumentException('Diese Woche gibt es in dem Muster nicht.');
+            if ($woche > self::MAX_WOCHEN) throw new InvalidArgumentException('Ein Muster wiederholt sich nach höchstens ' . self::MAX_WOCHEN . ' Wochen.');
         } else {
+            $woche = 1;
             $name = Personal::zeile($name, 'Name der Musterwoche', 30);
             $st = $p->prepare('SELECT id FROM dienst_vorlagen WHERE name = ? COLLATE NOCASE');
             $st->execute([$name]);
             if ($st->fetch()) throw new InvalidArgumentException('Eine Musterwoche mit diesem Namen gibt es schon. Zum Ersetzen bitte sie in der Liste wählen.');
             if (count(self::vorlagen()) >= self::MAX_VORLAGEN) throw new InvalidArgumentException('Höchstens ' . self::MAX_VORLAGEN . ' Musterwochen. Nicht mehr gebrauchte löschen Sie unter Einstellungen → Dienstplan.');
         }
+        if (!$dienste && max($wochen, $woche) === 1) throw new InvalidArgumentException('In dieser Woche ist kein Dienst eingetragen; die Musterwoche wäre leer.');
         $p->beginTransaction();
-        if ($id > 0) $p->prepare('DELETE FROM dienst_vorlage WHERE vorlage = ?')->execute([$id]);
-        else { $p->prepare('INSERT INTO dienst_vorlagen (name) VALUES (?)')->execute([$name]); $id = (int)$p->lastInsertId(); }
-        $st = $p->prepare('INSERT INTO dienst_vorlage (vorlage, mitarbeiter, wochentag, von, bis, pause, platz, schicht) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+        if ($id > 0) {
+            $p->prepare('DELETE FROM dienst_vorlage WHERE vorlage = ? AND woche = ?')->execute([$id, $woche]);
+            if ($woche > $wochen) $p->prepare('UPDATE dienst_vorlagen SET wochen = ? WHERE id = ?')->execute([$woche, $id]);
+        } else { $p->prepare('INSERT INTO dienst_vorlagen (name) VALUES (?)')->execute([$name]); $id = (int)$p->lastInsertId(); }
+        $st = $p->prepare('INSERT INTO dienst_vorlage (vorlage, mitarbeiter, wochentag, von, bis, pause, platz, schicht, woche) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
         foreach ($dienste as $ma => $tage) foreach ($tage as $tag => $liste) foreach ($liste as $d) {
-            $st->execute([$id, $ma, (int)date('N', strtotime($tag . ' 12:00:00')), (int)$d['von'], (int)$d['bis'], (int)$d['pause'], (int)$d['platz'], (int)$d['schicht']]);
+            $st->execute([$id, $ma, (int)date('N', strtotime($tag . ' 12:00:00')), (int)$d['von'], (int)$d['bis'], (int)$d['pause'], (int)$d['platz'], (int)$d['schicht'], $woche]);
         }
         $p->commit();
         return $id;
+    }
+
+    /** Die letzte Woche eines Wechsels entfernen (das Muster wiederholt sich dann eine Woche früher). */
+    public static function vorlageKuerzen(int $id): void {
+        $v = self::vorlage($id);
+        if (!$v) throw new InvalidArgumentException('Diese Musterwoche gibt es nicht mehr.');
+        if ((int)$v['wochen'] < 2) throw new InvalidArgumentException('Dieses Muster hat nur eine Woche.');
+        $p = self::pdo();
+        $p->beginTransaction();
+        $p->prepare('DELETE FROM dienst_vorlage WHERE vorlage = ? AND woche >= ?')->execute([$id, (int)$v['wochen']]);
+        $p->prepare('UPDATE dienst_vorlagen SET wochen = ? WHERE id = ?')->execute([(int)$v['wochen'] - 1, $id]);
+        $p->commit();
     }
 
     public static function vorlageLoeschen(int $id): void { self::pdo()->prepare('DELETE FROM dienst_vorlagen WHERE id = ?')->execute([$id]); }
@@ -409,12 +462,25 @@ final class Dienst {
         return $n;
     }
 
-    public static function vorlageAnwenden(string $montag, int $id): int {
+    /**
+     * Muster eintragen: $anzahl Wochen ab $montag; $start = Woche des Wechsels, die auf $montag fällt (0 = die, die nach dem bisherigen
+     * Lauf an der Reihe ist). Danach geht es der Reihe nach weiter und beginnt nach der letzten Woche wieder mit Woche 1.
+     */
+    public static function vorlageAnwenden(string $montag, int $id, int $start = 0, int $anzahl = 1): int {
+        $v = self::vorlage($id);
+        if (!$v) throw new InvalidArgumentException('Diese Musterwoche gibt es nicht mehr.');
+        $wochen = max(1, (int)$v['wochen']);
+        if ($start < 0 || $start > $wochen) throw new InvalidArgumentException('Diese Woche gibt es in dem Muster nicht.');
+        if ($anzahl < 1 || $anzahl > self::MAX_VORAUS) throw new InvalidArgumentException('Bitte 1 bis ' . self::MAX_VORAUS . ' Wochen wählen.');
+        if ($start === 0) $start = self::vorlageWoche($v, $montag);
         $st = self::pdo()->prepare('SELECT * FROM dienst_vorlage WHERE vorlage = ? ORDER BY mitarbeiter, wochentag, von');
         $st->execute([$id]);
-        $zeilen = $st->fetchAll();
-        if (!$zeilen) throw new InvalidArgumentException('Diese Musterwoche gibt es nicht mehr.');
-        return self::eintragen($montag, $zeilen);
+        $nach = [];
+        foreach ($st->fetchAll() as $z) $nach[(int)$z['woche']][] = $z;
+        if ($wochen > 1) self::pdo()->prepare('UPDATE dienst_vorlagen SET beginn = ? WHERE id = ?')->execute([Zeiten::plus($montag, -7 * ($start - 1)), $id]);
+        $n = 0;
+        for ($i = 0; $i < $anzahl; $i++) $n += self::eintragen(Zeiten::plus($montag, 7 * $i), $nach[($start - 1 + $i) % $wochen + 1] ?? []);
+        return $n;
     }
 
     public static function vorwocheKopieren(string $montag): int {

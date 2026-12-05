@@ -1,5 +1,19 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.16
+
+- **Schichten für alle oder nur für eine Person:** Unter Einstellungen → Dienstplan hat jede Schicht das Feld „Gilt für“ (alle oder eine Person), zum
+  Beispiel für eigene Arbeitszeiten in Teilzeit. Beim Eintragen im Dienstplan stehen in der Auswahl zuerst die Schichten der Person, darunter die für alle;
+  Schichten anderer Personen erscheinen nicht und lassen sich auch nicht eintragen. Bisherige Schichten gelten weiter für alle. Gleiche Namen sind bei
+  verschiedenen Personen erlaubt. Höchstens 80 Schichten (bisher 20).
+- **Muster über mehrere Wochen:** Eine Musterwoche kann jetzt mehrere Wochen haben, die sich abwechseln (z. B. Früh-/Spätwoche oder ein Wechsel über vier
+  Wochen, bis zu 12). Unter dem Plan („Diese Woche als Musterwoche speichern“) hängen Sie die aktuelle Woche als nächste Woche an ein Muster an oder ersetzen
+  eine einzelne Woche; so viele Wochen das Muster hat, nach so vielen wiederholt es sich. Auch eine freie Woche lässt sich anhängen. Beim Anwenden wählen
+  Sie, für wie viele Wochen eingetragen wird (bis 26) und – bei einem Wechsel – mit welcher Woche begonnen wird; „der Reihe nach“ setzt den bisherigen Lauf
+  fort, die Auswahl zeigt, welche Woche gerade an der Reihe ist. Eingetragen wird wie bisher nur in freie, künftige Tage ohne Abwesenheit und Feiertag.
+  Unter Einstellungen → Dienstplan steht die Länge des Wechsels, „Letzte Woche entfernen“ kürzt ihn.
+- Datenbank-Fassung 8. Nur mit Tests geprüft, nicht auf der VM; für die neuen Felder wurden keine Entwürfe gezeigt.
+
 ## 0.1.0-beta.15
 
 - **E-Mail und Handynummer aus dem Benutzerkonto (braucht Basis 0.22.0-beta.158):** Ist eine Akte mit einem Konto in Praxisherz verknüpft, kommen

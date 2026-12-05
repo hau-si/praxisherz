@@ -88,8 +88,16 @@ final class DienstAnsicht {
                 $o .= Ansicht::form('dienst-kopieren', ['woche' => $montag], 'inline', $hier) . '<button class="secondary" type="submit" title="Dienste der Vorwoche in freie Tage dieser Woche übernehmen">Vorwoche kopieren</button></form>';
                 if ($muster = Dienst::vorlagen()) {
                     $o .= Ansicht::form('dienst-vorlage', ['woche' => $montag], 'inline pe-dp-muster', $hier) . '<select name="vorlage" aria-label="Musterwoche">';
-                    foreach ($muster as $v) $o .= '<option value="' . (int)$v['id'] . '">' . self::h($v['name']) . '</option>';
-                    $o .= '</select><button class="secondary" type="submit" title="Die gewählte Musterwoche in freie Tage dieser Woche übernehmen">Musterwoche anwenden</button></form>';
+                    $lang = max(array_map(fn($v) => (int)$v['wochen'], $muster));
+                    foreach ($muster as $v) $o .= '<option value="' . (int)$v['id'] . '">' . self::h($v['name'] . ((int)$v['wochen'] > 1 ? ' (' . (int)$v['wochen'] . ' Wochen, jetzt Woche ' . Dienst::vorlageWoche($v, $montag) . ')' : '')) . '</option>';
+                    $o .= '</select>';
+                    if ($lang > 1) {
+                        $o .= '<select name="start" aria-label="Beginnen mit" title="Welche Woche des Wechsels in diese Woche fällt"><option value="0">der Reihe nach</option>';
+                        for ($i = 1; $i <= $lang; $i++) $o .= '<option value="' . $i . '">mit Woche ' . $i . '</option>';
+                        $o .= '</select>';
+                    }
+                    $o .= '<label class="pe-dp-anzahl">für <input type="number" name="anzahl" value="1" min="1" max="' . Dienst::MAX_VORAUS . '" aria-label="Anzahl der Wochen"> Wo.</label>'
+                        . '<button class="secondary" type="submit" title="Das gewählte Muster in freie Tage übernehmen – ab dieser Woche, für die angegebene Zahl von Wochen">Musterwoche anwenden</button></form>';
                 }
             }
             $o .= $ver ? Ansicht::form('dienst-entwurf', ['woche' => $montag], 'inline', $hier) . '<button class="secondary" type="submit" data-frage="Woche zurück in den Entwurf? Das Team sieht sie dann nicht mehr.">Zurück in den Entwurf</button></form>'
@@ -113,9 +121,14 @@ final class DienstAnsicht {
         }
         if ($leitung && $dienste) {
             $o .= '<details class="how pe-dp-speichern"><summary>Diese Woche als Musterwoche speichern</summary>' . Ansicht::form('dienst-vorlage-speichern', ['woche' => $montag], 'pe-form', $hier)
-                . '<p class="muted">Mehrere Musterwochen sind möglich, zum Beispiel „Normal“ und „Unterbesetzt“ (eine Person weniger). Beim Anwenden wählen Sie oben, welche gilt.</p><div class="pe-felder pe-dp-felder">';
+                . '<p class="muted">Mehrere Musterwochen sind möglich, zum Beispiel „Normal“ und „Unterbesetzt“ (eine Person weniger). Beim Anwenden wählen Sie oben, welche gilt.</p>'
+                . '<p class="muted">Wechselt der Plan über mehrere Wochen (z. B. Früh-/Spätwoche oder ein Wechsel über vier Wochen), speichern Sie die erste Woche als neue Musterwoche und hängen die folgenden Wochen mit „… als Woche 2 anhängen“ an. So viele Wochen das Muster hat, nach so vielen wiederholt es sich.</p><div class="pe-felder pe-dp-felder">';
             $wahl = ['0' => 'Neue Musterwoche'];
-            foreach (Dienst::vorlagen() as $v) $wahl[(string)$v['id']] = 'ersetzen: ' . $v['name'];
+            foreach (Dienst::vorlagen() as $v) {
+                $n = (int)$v['wochen'];
+                for ($i = 1; $i <= $n; $i++) $wahl[$v['id'] . ':' . $i] = 'ersetzen: ' . $v['name'] . ($n > 1 ? ' – Woche ' . $i : '');
+                if ($n < Dienst::MAX_WOCHEN) $wahl[$v['id'] . ':' . ($n + 1)] = $v['name'] . ' – als Woche ' . ($n + 1) . ' anhängen';
+            }
             $o .= (count($wahl) > 1 ? Ansicht::wahl('Speichern als', 'vorlage', $wahl, '0') : '') . Ansicht::feld('Name (für eine neue)', 'name', '', 'text', ' maxlength="30" placeholder="Normal"')
                 . '</div><button class="secondary" type="submit">Als Musterwoche speichern</button></form></details>';
         }
@@ -218,15 +231,23 @@ final class DienstAnsicht {
 
     /** Karte zum Eintragen: Dienste einer Person an einem Tag. */
     private static function bearbeiten(array $m, string $tag, string $hier, array $liste, ?array $abw, array $warn = []): string {
-        $schichten = Dienst::schichten();
+        $schichten = Dienst::schichten((int)$m['id']);
         $plaetze = Dienst::plaetze();
-        $felder = static function (?array $d) use ($schichten, $plaetze): string {
-            $sw = ['' => $d ? 'eigene Uhrzeit' : 'Schicht wählen …'];
-            foreach ($schichten as $s) $sw[(string)$s['id']] = $s['name'] . ' (' . Dienst::spanne($s) . ((int)$s['pause'] > 0 ? ', ' . (int)$s['pause'] . ' Min. Pause' : '') . ')';
+        // Auswahl: zuerst die Schichten dieser Person, darunter die für alle.
+        $auswahl = static function (?array $d) use ($schichten, $m): string {
+            $eigene = $alle = '';
+            foreach ($schichten as $s) {
+                $z = '<option value="' . (int)$s['id'] . '">' . self::h($s['name'] . ' (' . Dienst::spanne($s) . ((int)$s['pause'] > 0 ? ', ' . (int)$s['pause'] . ' Min. Pause' : '') . ')') . '</option>';
+                if ((int)$s['mitarbeiter'] > 0) $eigene .= $z; else $alle .= $z;
+            }
+            return '<label>Schicht<select name="schicht" data-pe-schicht><option value="" selected>' . ($d ? 'eigene Uhrzeit' : 'Schicht wählen …') . '</option>'
+                . ($eigene !== '' ? '<optgroup label="' . self::h('Schichten von ' . $m['name']) . '">' . $eigene . '</optgroup>' . ($alle !== '' ? '<optgroup label="Für alle">' . $alle . '</optgroup>' : '') : $alle) . '</select></label>';
+        };
+        $felder = static function (?array $d) use ($schichten, $plaetze, $auswahl): string {
             $pw = ['' => 'ohne Arbeitsplatz'];
             foreach ($plaetze as $id => $name) $pw[(string)$id] = $name;
             if ($d && (int)$d['platz'] > 0 && !isset($plaetze[(int)$d['platz']])) $pw[''] = 'ohne Arbeitsplatz (bisheriger entfernt)';
-            return '<div class="pe-felder pe-dp-felder">' . ($schichten ? Ansicht::wahl('Schicht', 'schicht', $sw, $d && isset($sw[(string)$d['schicht']]) ? '' : '', ' data-pe-schicht') : '')
+            return '<div class="pe-felder pe-dp-felder">' . ($schichten ? $auswahl($d) : '')
                 . Ansicht::feld('Beginn', 'von', $d ? Dienst::uhrText((int)$d['von']) : '', 'text', ' maxlength="5" placeholder="7:30" inputmode="numeric"')
                 . Ansicht::feld('Ende', 'bis', $d ? Dienst::uhrText((int)$d['bis']) : '', 'text', ' maxlength="5" placeholder="13:00" inputmode="numeric"')
                 . Ansicht::feld('Pause (Min.)', 'pause', $d ? (string)(int)$d['pause'] : '', 'number', ' min="0" max="240"')
@@ -314,20 +335,26 @@ final class DienstAnsicht {
             . '<p class="muted">Arbeitsplätze kommen aus dem Modul Aufgaben (Aufgaben → Listen): ' . ($plaetze ? self::h(implode(', ', $plaetze)) . '. Der im Dienstplan eingetragene Platz gilt dort als Arbeitsplatz des Tages.'
                 : '<strong>noch keine bekannt</strong>. Der Dienstplan geht auch ohne; mit Arbeitsplätzen zeigt er, welcher Platz unbesetzt ist.') . '</p>'
             . '<p class="muted">Das Soll kommt aus dem Vertragsstand jeder Person (Wochenstunden und Stunden je Wochentag), nicht aus dem Plan.</p><h3>Schichten</h3>';
+        $leute = ['0' => 'alle'];
+        foreach (Personal::liste(true) as $m) $leute[(string)$m['id']] = $m['name'];
+        $o .= '<p class="muted">Eine Schicht gilt für alle oder nur für eine Person (z. B. eigene Arbeitszeiten in Teilzeit). Beim Eintragen im Dienstplan stehen zuerst die Schichten der Person, darunter die für alle.</p>';
         $zeile = static fn(?array $s): string => '<div class="pe-felder pe-dp-felder">' . Ansicht::feld('Name', 'name', $s ? (string)$s['name'] : '', 'text', ' maxlength="30" required placeholder="Früh"')
             . Ansicht::feld('Beginn', 'von', $s ? Dienst::uhrText((int)$s['von']) : '', 'text', ' maxlength="5" required placeholder="7:30"') . Ansicht::feld('Ende', 'bis', $s ? Dienst::uhrText((int)$s['bis']) : '', 'text', ' maxlength="5" required placeholder="13:00"')
-            . Ansicht::feld('Pause (Min.)', 'pause', $s ? (string)(int)$s['pause'] : '0', 'number', ' min="0" max="240"') . '</div>';
+            . Ansicht::feld('Pause (Min.)', 'pause', $s ? (string)(int)$s['pause'] : '0', 'number', ' min="0" max="240"')
+            . Ansicht::wahl('Gilt für', 'mitarbeiter', $leute + ($s && !isset($leute[(string)$s['mitarbeiter']]) ? [(string)$s['mitarbeiter'] => 'ausgeschiedene Person'] : []), $s ? (string)(int)$s['mitarbeiter'] : '0') . '</div>';
         foreach (Dienst::schichten() as $s) {
             $o .= Ansicht::form('schicht-speichern', ['id' => $s['id']], 'pe-form pe-dp-form', $ziel) . $zeile($s) . '<div class="pe-zeile"><button class="secondary" type="submit">Speichern</button></form>'
                 . Ansicht::form('schicht-loeschen', ['id' => $s['id']], 'inline', $ziel) . Ansicht::muell('Schicht löschen', 'Schicht löschen? Eingetragene Dienste bleiben.') . '</form></div>';
         }
         $o .= Ansicht::form('schicht-speichern', ['id' => 0], 'pe-form pe-dp-form', $ziel) . $zeile(null) . '<button class="button primary mit-icon" type="submit">' . Ansicht::ico('plus') . 'Schicht anlegen</button></form>'
-            . '<h3>Musterwochen</h3><p class="muted">Eine Musterwoche speichern Sie im Dienstplan unter der Woche („Diese Woche als Musterwoche speichern“); dort wenden Sie sie auch an.</p>';
+            . '<h3>Musterwochen</h3><p class="muted">Eine Musterwoche speichern Sie im Dienstplan unter der Woche („Diese Woche als Musterwoche speichern“); dort wenden Sie sie auch an. Ein Muster kann mehrere Wochen haben und wiederholt sich dann nach dieser Zahl von Wochen.</p>';
         $muster = Dienst::vorlagen();
         if (!$muster) $o .= '<p class="muted leerstand">Noch keine Musterwoche.</p>';
         else {
             $o .= '<ul class="pe-liste">';
-            foreach ($muster as $v) $o .= '<li><div><strong>' . self::h($v['name']) . '</strong> <span class="muted">' . (int)$v['dienste'] . ((int)$v['dienste'] === 1 ? ' Dienst' : ' Dienste') . '</span></div>'
+            foreach ($muster as $v) $o .= '<li><div><strong>' . self::h($v['name']) . '</strong> <span class="muted">' . (int)$v['dienste'] . ((int)$v['dienste'] === 1 ? ' Dienst' : ' Dienste')
+                . ((int)$v['wochen'] > 1 ? ' · wiederholt sich nach ' . (int)$v['wochen'] . ' Wochen' : '') . '</span></div>'
+                . ((int)$v['wochen'] > 1 ? Ansicht::form('dienst-vorlage-kuerzen', ['id' => $v['id']], 'inline', $ziel) . '<button class="secondary" type="submit" data-frage="' . self::h('Woche ' . (int)$v['wochen'] . ' aus diesem Muster entfernen?') . '">Letzte Woche entfernen</button></form>' : '')
                 . Ansicht::form('dienst-vorlage-loeschen', ['id' => $v['id']], 'inline', $ziel) . Ansicht::muell('Musterwoche löschen', 'Musterwoche löschen?') . '</form></li>';
             $o .= '</ul>';
         }

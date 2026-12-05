@@ -290,6 +290,8 @@ fieldset.pe-ts label { display: flex; flex-direction: column; font-size: 13px; w
 fieldset.pe-ts input { padding: 6px; text-align: center; }
 .pe-dp-muster { display: inline-flex; gap: 6px; align-items: center; }
 .pe-dp-muster select { width: auto; max-width: 180px; margin: 0; }
+.pe-dp-muster .pe-dp-anzahl { display: inline-flex; gap: 4px; align-items: center; margin: 0; white-space: nowrap; }
+.pe-dp-muster .pe-dp-anzahl input { width: 58px; margin: 0; padding: 6px; text-align: center; }
 .pe-dp-speichern { margin-top: 12px; }
 ul.pe-liste .pe-antrag-form input[type="text"] { flex: 1; min-width: 180px; margin: 0; }
 .pe-dp-warn { display: block; font-size: 12px; font-weight: 600; color: var(--error); white-space: nowrap; }

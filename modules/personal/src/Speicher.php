@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 7;
+    public const VERSION = 8;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -244,6 +244,14 @@ final class Speicher {
             $pdo->exec('CREATE TABLE werdegang (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL, art TEXT NOT NULL, von TEXT NOT NULL, bis TEXT NOT NULL DEFAULT \'\', '
                 . 'anteil INTEGER NOT NULL DEFAULT 100, notiz TEXT NOT NULL DEFAULT \'\')');
             $pdo->exec('CREATE INDEX werdegang_ma ON werdegang (mitarbeiter, von)');
+        }
+        if ($v < 8) {
+            // Schichten für alle (mitarbeiter = 0) oder nur für eine Person; Muster über mehrere Wochen: wochen = Länge des Wechsels,
+            // beginn = Montag, an dem zuletzt Woche 1 begann (leer = noch nie angewendet), woche = Woche des Wechsels je Zeile.
+            $pdo->exec('ALTER TABLE schichten ADD COLUMN mitarbeiter INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('ALTER TABLE dienst_vorlagen ADD COLUMN wochen INTEGER NOT NULL DEFAULT 1');
+            $pdo->exec('ALTER TABLE dienst_vorlagen ADD COLUMN beginn TEXT NOT NULL DEFAULT \'\'');
+            $pdo->exec('ALTER TABLE dienst_vorlage ADD COLUMN woche INTEGER NOT NULL DEFAULT 1');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
