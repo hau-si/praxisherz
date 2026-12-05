@@ -78,6 +78,7 @@ final class View {
         ['Ton bei Neuem (ein/aus)', '/konto#hinweise', 'Mein Konto', 'ton töne klang signal geräusch laut leise stumm piepen benachrichtigung hinweis hinweise fax anruf'],
         ['Passwort ändern', '/konto#k-passwort', 'Mein Konto', 'kennwort passwort neu'],
         ['E-Mail-Adresse', '/konto#k-email', 'Mein Konto', 'mail email adresse bestätigen passwort vergessen'],
+        ['Handynummer', '/konto#k-handy', 'Mein Konto', 'handy handynummer mobil mobilnummer telefon telefonnummer nummer kontakt erreichbar'],
         ['Authenticator-App (zweiter Faktor)', '/konto#k-otp', 'Mein Konto', 'authenticator totp code zwei faktor 2fa wiederherstellungscodes'],
         ['Passkeys (Anmelden ohne Passwort)', '/konto#k-passkeys', 'Mein Konto', 'passkey fingerabdruck gesicht pin schlüssel'],
         ['Gemerkte Geräte', '/konto#k-geraete', 'Mein Konto', 'gerät angemeldet bleiben abmelden überall'],

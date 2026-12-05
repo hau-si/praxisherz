@@ -50,6 +50,8 @@ try {
     Gespraeche::$zu = static fn(string $t): string => $k->verschluesseln($t, 'gespraech');
     Gespraeche::$auf = static fn(string $t): string => $k->entschluesseln($t, 'gespraech');
     $personen = $k->personen();
+    // E-Mail-Adresse und Handynummer kommen aus dem Benutzerkonto (Mein Konto); verknüpfte Akten ziehen nach.
+    Personal::kontakte($personen);
     // Feiertage und Schließtage aus Praxis → Öffnungszeiten merken (schreibt nur bei Änderung oder am neuen Tag).
     if (in_array($rel, ['/urlaub', '/dienstplan', '/hinweise', '/einstellungen', '/'], true) || $rel === '') Urlaub::abgleich($k->verbindung('zeiten'));
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).

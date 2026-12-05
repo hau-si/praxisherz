@@ -12,6 +12,38 @@ final class Personal {
 
     private static function pdo(): \PDO { return Speicher::pdo(); }
 
+    /** @var array<string,array{email:string,handy:string}> Kontaktdaten der Konten der Basis (Anmeldename → bestätigte E-Mail-Adresse, Handynummer), siehe kontakte(). */
+    public static array $konten = [];
+
+    /**
+     * E-Mail-Adresse und Handynummer gehören zum Benutzerkonto (Mein Konto in Praxisherz). Übernimmt sie in die verknüpften Akten
+     * (Handynummer ins Feld „Telefon“); ein im Konto leerer Wert lässt den Eintrag der Akte stehen. Liefert die Zahl geänderter Akten.
+     * @param list<array> $personen Personenliste der Basis mit „email“ und „handy“ (personen = "kontakt"); ältere Basis ohne diese Felder ändert nichts
+     */
+    public static function kontakte(array $personen): int {
+        self::$konten = [];
+        foreach ($personen as $x) if (is_array($x) && is_string($x['login'] ?? null) && isset($x['email'], $x['handy'])) self::$konten[$x['login']] = ['email' => (string)$x['email'], 'handy' => (string)$x['handy']];
+        if (!self::$konten) return 0;
+        $n = 0;
+        foreach (self::pdo()->query('SELECT id, login, email, telefon FROM mitarbeiter WHERE login <> \'\'')->fetchAll() as $m) {
+            $k = self::$konten[$m['login']] ?? null;
+            if (!$k) continue;
+            $email = $k['email'] !== '' ? $k['email'] : (string)$m['email'];
+            $tel = $k['handy'] !== '' ? $k['handy'] : (string)$m['telefon'];
+            if ($email === (string)$m['email'] && $tel === (string)$m['telefon']) continue;
+            self::pdo()->prepare('UPDATE mitarbeiter SET email = ?, telefon = ? WHERE id = ?')->execute([$email, $tel, (int)$m['id']]);
+            self::merken((int)$m['id'], ['login' => (string)$m['login'], 'name' => 'Benutzerkonto'], 'Kontaktdaten aus dem Benutzerkonto übernommen');
+            $n++;
+        }
+        return $n;
+    }
+
+    /** Welche Kontaktfelder dieser Akte das Benutzerkonto vorgibt (dort hinterlegt): ['email' => bool, 'telefon' => bool]. */
+    public static function ausKonto(string $login): array {
+        $k = $login !== '' ? (self::$konten[$login] ?? null) : null;
+        return ['email' => $k !== null && $k['email'] !== '', 'telefon' => $k !== null && $k['handy'] !== ''];
+    }
+
     // ---- Eingaben prüfen -------------------------------------------------------------------------------------------------
 
     /** Einzeilige Angabe, gekürzt geprüft; leer nur mit $leer. */
@@ -110,7 +142,7 @@ final class Personal {
         if (!isset(self::ARTEN[$art])) throw new InvalidArgumentException('Bitte die Art der Beschäftigung wählen.');
         $login = is_string($d['login'] ?? null) ? trim($d['login']) : '';
         if ($login !== '' && !in_array($login, $logins, true)) throw new InvalidArgumentException('Dieses Konto gibt es in Praxisherz nicht.');
-        $email = self::zeile($d['email'] ?? '', 'E-Mail', 120, true);
+        $email = self::zeile($d['email'] ?? '', 'E-Mail', 254, true);
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('E-Mail: bitte eine gültige Adresse.');
         $w = [
             'login' => $login, 'vorname' => self::zeile($d['vorname'] ?? '', 'Vorname', 60), 'nachname' => self::zeile($d['nachname'] ?? '', 'Nachname', 60), 'art' => $art,
@@ -122,6 +154,11 @@ final class Personal {
             'telefon' => self::zeile($d['telefon'] ?? '', 'Telefon', 40, true), 'email' => $email, 'notfall' => self::zeile($d['notfall'] ?? '', 'Notfallkontakt', 150, true),
             'notiz' => self::text($d['notiz'] ?? '', 'Notiz', 2000),
         ];
+        // Mit einem Konto verknüpft: was dort hinterlegt ist, gilt (die Person pflegt es unter „Mein Konto“); die Akte kann es nicht überschreiben.
+        if (($k = $login !== '' ? (self::$konten[$login] ?? null) : null)) {
+            if ($k['email'] !== '') $w['email'] = $k['email'];
+            if ($k['handy'] !== '') $w['telefon'] = $k['handy'];
+        }
         if ($w['austritt'] !== '' && $w['eintritt'] !== '' && $w['austritt'] < $w['eintritt']) throw new InvalidArgumentException('Der Austritt liegt vor dem Eintritt.');
         if ($w['geburt'] !== '' && $w['geburt'] > date('Y-m-d')) throw new InvalidArgumentException('Das Geburtsdatum liegt in der Zukunft.');
         $p = self::pdo();

@@ -1,5 +1,16 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.14
+
+- **E-Mail und Handynummer aus dem Benutzerkonto (braucht Basis 0.22.0-beta.157):** Ist eine Akte mit einem Konto in Praxisherz verknüpft, kommen
+  E-Mail-Adresse und Handynummer aus dem Konto – die Person pflegt sie selbst unter „Mein Konto“, die Akte zieht beim nächsten Aufruf nach (Handynummer im
+  Feld „Telefon“). Die beiden Felder sind in der Akte dann gesperrt und als „aus dem Benutzerkonto“ gekennzeichnet. Solange im Konto nichts hinterlegt ist,
+  gilt der Eintrag der Akte und lässt sich dort ändern. Akten ohne Konto und die Anschrift bleiben wie bisher in der Akte.
+- **Gehaltsrechner ohne Gewähr:** An jedem Rechner (Akte → Vertrag und Gehalt, Team → Gehalt, Einstellungen → Rechner) steht jetzt ausdrücklich, dass er nur
+  eine Hilfe zur Orientierung ist, die Abrechnung des Lohnbüros nicht ersetzt und sich aus den Zahlen kein Anspruch ableiten lässt.
+- Das Modul verlangt in `module.toml` jetzt `personen = "kontakt"`; mit einer älteren Basis lässt es sich nicht installieren.
+- **Nicht geprüft:** auf der VM; nur Tests.
+
 ## 0.1.0-beta.13
 
 - **Praxisurlaub aus den Öffnungszeiten (braucht Basis 0.22.0-beta.156):** Hat eine Schließung der Art „Urlaub“ unter Praxis → Öffnungszeiten den Haken „Bei allen

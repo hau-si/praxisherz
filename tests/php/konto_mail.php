@@ -33,6 +33,16 @@ function test_konto_profilkopf_und_email_bestaetigen(): void {
     $ok = $b->post('/konto/email-code', ['code' => str_replace('-', ' ', $m[1])]);
     check($ok->status === 200 && $env->users->email($id) === 'anna@example.org' && str_contains($ok->body, 'bestätigt'), 'Bestätigung gilt nicht');
     check(str_contains($b->post('/konto/email-code', ['code' => $m[1]])->body, 'Der Code stimmt nicht'), 'Code zweimal verwendbar');
+    // Handynummer: pflegt die Person selbst; Module mit personen = "kontakt" (Personal) übernehmen sie
+    check(preg_match('#id="k-handy"[^>]*><summary><h2>.*?Handynummer</h2><span class="tag[^"]*">nicht hinterlegt#s', $b->get('/konto')->body) === 1, 'Bereich Handynummer fehlt');
+    check(str_contains($b->post('/konto/handy', ['handy' => 'ruf mich an'])->body, 'nur Ziffern') && $env->users->handy($id) === '', 'ungültige Handynummer angenommen');
+    $r = $b->post('/konto/handy', ['handy' => ' 0151  23456789 ']);
+    check(str_contains($r->body, 'Handynummer gespeichert') && $env->users->handy($id) === '0151 23456789' && str_contains($r->body, 'value="0151 23456789"'), 'Handynummer nicht gespeichert');
+    $b->post('/konto/handy', ['handy' => '+49 151 2345678']);
+    check($env->users->handy($id) === '+49 151 2345678', 'Handynummer mit Ländervorwahl');
+    $b->post('/konto/handy', ['handy' => '']);
+    check($env->users->handy($id) === '', 'Handynummer nicht entfernt');
+    $b->post('/konto/handy', ['handy' => '0151 23456789']);
     // Fünf falsche Eingaben verbrauchen den Code, auch der richtige gilt danach nicht mehr.
     $b->post('/konto/email', ['email' => 'anna2@example.org']);
     $code2 = req_v($env); preg_match('#\n(\d{4}-\d{4}-\d{4}-\d{4})\n#', $code2['text'], $m2);

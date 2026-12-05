@@ -71,9 +71,11 @@ final class Modules {
     }
 
     /** Bekommt das Modul die Personenliste (`[web] personen = true`, core_api 2)? */
-    public function wantsPersons(string $id): bool { return in_array($this->modules[$id]['web']['personen'] ?? false, [true, 'alle'], true); }
+    public function wantsPersons(string $id): bool { return in_array($this->modules[$id]['web']['personen'] ?? false, [true, 'alle', 'kontakt'], true); }
     /** `personen = "alle"`: auch aktive Konten ohne Zugang zum Modul (ohne Rechte in der Liste). */
-    public function wantsAllPersons(string $id): bool { return ($this->modules[$id]['web']['personen'] ?? false) === 'alle'; }
+    public function wantsAllPersons(string $id): bool { return in_array($this->modules[$id]['web']['personen'] ?? false, ['alle', 'kontakt'], true); }
+    /** `personen = "kontakt"`: wie "alle", dazu bestätigte E-Mail-Adresse und Handynummer jedes Kontos (nur Personal: Kontaktdaten der Akte kommen aus dem Konto). */
+    public function wantsContacts(string $id): bool { return ($this->modules[$id]['web']['personen'] ?? false) === 'kontakt'; }
 
     /** Meldet das Modul der Startseite, was ansteht (`[web] hinweise = true`, core_api 2: `GET <pfad>/hinweise`)? */
     public function wantsHints(string $id): bool { return ($this->modules[$id]['web']['hinweise'] ?? false) === true; }
