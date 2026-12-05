@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.162
+
+- **„Mein Konto“ nur noch einmal in der Seitenleiste (Wunsch des Nutzers):** Der Eintrag unter dem Suchfeld entfällt; zu „Mein Konto“ führt der
+  farbige Kopf mit Avatar und Name (darunter klein „Mein Konto“ und, wenn abweichend, der Anmeldename). `core.js` liest den Anmeldenamen jetzt aus
+  `a.side-person[data-login]`. Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.0-beta.161
 
 - „Neu in Praxisherz“ und Suche: Dienstplan mit Balken, Pausen mit Uhrzeit, Arbeitsplatz je Block und Tagesansicht (Personal 0.1.0-beta.18).

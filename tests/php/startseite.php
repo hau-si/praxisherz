@@ -241,7 +241,7 @@ function test_seitenleiste_und_konto_einklappbar(): void {
     // Suche: Einstellungen des eigenen Kontos mit Sprungziel (z. B. „Ton“), Sichtschutz unter Sicherheit → Karten
     check(in_array('/konto#hinweise', array_column($index['einstellungen'], 1), true) && str_contains((string)json_encode($index['einstellungen'], JSON_UNESCAPED_UNICODE), 'Sichtschutz')
         && str_contains($k, '<details class="fold" id="k-passwort"') && str_contains($k, '<div id="hinweise">'), 'Suchindex: Konto-Einstellungen und Sprungziele');
-    check(str_contains($p, 'class="menu-konto"') && str_contains($p, '<small>') && !str_contains($p, 'Abmelden (') && !str_contains($p, 'action="/abmelden"'), 'Seitenleiste: Anmeldename bei Mein Konto, kein Abmelden unten');
+    check(!str_contains($p, 'menu-konto') && str_contains($p, 'class="side-person" href="/konto" data-login="') && str_contains($p, '<small>Mein Konto') && !str_contains($p, 'Abmelden (') && !str_contains($p, 'action="/abmelden"'), 'Seitenleiste: Mein Konto nur im Kopf (mit Anmeldename), kein Abmelden unten');
     check(str_contains($k, 'profil-abmelden"') && str_contains($k, 'action="/abmelden"'), 'Mein Konto: Abmelden-Knopf');
     foreach (['Passwort ändern', 'Authenticator-App', 'Gemerkte Geräte'] as $titel) {
         check(preg_match('#<details class="fold"(?: id="k-[a-z]+")?><summary><h2>[^<]*(?:<svg.*?</svg>)?' . preg_quote($titel, '#') . '#s', $k) === 1, 'Konto: „' . $titel . '“ nicht einklappbar');
