@@ -510,7 +510,16 @@ file_put_contents("$dir/austausch/plaetze.json", json_encode(['format' => 1, 'pl
 check(ort(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'schicht-speichern', 'id' => '0', 'name' => 'Früh', 'von' => '7:30', 'bis' => '13:00', 'pause' => '15']))) === '/personal/einstellungen?ok=schicht#dienstplan', 'Schicht angelegt');
 $o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin');
 check(str_contains($o, 'id="dienstplan"') && str_contains($o, 'Anmeldung, Labor &lt;b&gt;') && str_contains($o, 'value="Früh"') && !str_contains(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,akte'), 'id="dienstplan"'), 'Einstellungen des Dienstplans nur mit dem Recht');
+check(str_contains($o, 'name="mitarbeiter"') && str_contains($o, 'Gilt für') && str_contains($o, '<option value="0" selected>alle</option>'), 'Schicht: Auswahl „Gilt für“');
+check(!str_contains(aufruf($dir, $dp . '&ma=1&tag=2026-12-07', 'erika', '', 'admin'), '<optgroup'), 'ohne eigene Schichten keine Zwischenüberschriften in der Auswahl');
+check(ort(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'schicht-speichern', 'id' => '0', 'name' => 'Annas <b> Zeit', 'von' => '8', 'bis' => '12', 'mitarbeiter' => '1']))) === '/personal/einstellungen?ok=schicht#dienstplan', 'Schicht für eine Person angelegt');
 $o = aufruf($dir, $dp . '&ma=1&tag=2026-12-07', 'erika', '', 'admin');
+$p1 = strpos($o, '<optgroup label="Schichten von Anna Muster &lt;b&gt;"><option value="2">Annas &lt;b&gt; Zeit (8:00–12:00)</option></optgroup>');
+$p2 = strpos($o, '<optgroup label="Für alle"><option value="1">Früh');
+check($p1 !== false && $p2 !== false && $p1 < $p2, 'Auswahl: zuerst die Schichten der Person, darunter die für alle');
+$x = aufruf($dir, $dp . '&ma=2&tag=2026-12-07', 'erika', '', 'admin');
+check(!str_contains($x, 'Annas') && !str_contains($x, '<optgroup') && str_contains($x, 'Früh (7:30–13:00'), 'andere Person sieht nur die Schichten für alle');
+check(str_contains(urldecode(ort(aufruf($dir, $dp, 'erika', '', 'admin', $post(['aktion' => 'dienst-speichern', 'ma' => '2', 'id' => '0', 'datum' => '2026-12-07', 'schicht' => '2'])))), 'andere Person'), 'fremde Schicht abgelehnt');
 check(str_contains($o, 'id="dp-tag"') && str_contains($o, 'Anna Muster') && str_contains($o, 'Früh (7:30–13:00, 15 Min. Pause)') && str_contains($o, '<option value="5">Labor &lt;b&gt;</option>') && str_contains($o, 'Nach Arbeitsplätzen'), 'Karte zum Eintragen');
 check(ort(aufruf($dir, $dp, 'erika', '', 'admin', $post(['aktion' => 'dienst-speichern', 'ma' => '1', 'id' => '0', 'datum' => '2026-12-07', 'schicht' => '1', 'platz' => '3']))) === $dp . '&ok=dienst', 'Dienst eingetragen');
 check(str_contains(ort(aufruf($dir, $dp, 'erika', '', 'admin', $post(['aktion' => 'dienst-speichern', 'ma' => '1', 'id' => '0', 'datum' => '2026-12-07', 'von' => '12', 'bis' => '14']))), 'fehler='), 'Überschneidung als Fehlermeldung');
@@ -551,6 +560,20 @@ check(str_contains($o, '<option value="1">Unterbesetzt &lt;b&gt;</option>') && s
 $o = aufruf($dir, '/personal/dienstplan?woche=2026-12-14', 'erika', '', 'admin', $post(['aktion' => 'dienst-vorlage', 'woche' => '2026-12-14', 'vorlage' => '1']));
 check(str_contains(urldecode(ort($o)), '1 Dienst übernommen') && (int)db($dir)->query("SELECT COUNT(*) FROM dienste WHERE datum = '2026-12-14' AND mitarbeiter = 2")->fetchColumn() === 1, 'Musterwoche angewendet');
 check(str_contains(urldecode(ort(aufruf($dir, '/personal/dienstplan?woche=2026-12-14', 'erika', '', 'admin', $post(['aktion' => 'dienst-kopieren', 'woche' => '2026-12-14'])))), 'Nichts übernommen'), 'Kopieren in belegte Tage trägt nichts ein');
+// Muster über mehrere Wochen
+$o = aufruf($dir, '/personal/dienstplan?woche=2026-12-14', 'erika', '', 'admin');
+check(!str_contains($o, 'name="start"') && str_contains($o, 'name="anzahl"') && str_contains($o, '<option value="1:1">ersetzen: Unterbesetzt &lt;b&gt;</option>') && str_contains($o, '<option value="1:2">Unterbesetzt &lt;b&gt; – als Woche 2 anhängen</option>'), 'Muster: Woche ersetzen oder anhängen');
+check(ort(aufruf($dir, '/personal/dienstplan?woche=2026-12-14', 'erika', '', 'admin', $post(['aktion' => 'dienst-vorlage-speichern', 'woche' => '2026-12-14', 'vorlage' => '1:2']))) === '/personal/dienstplan?woche=2026-12-14&ok=dienst-muster', 'zweite Woche angehängt');
+$o = aufruf($dir, '/personal/dienstplan?woche=2026-12-21', 'erika', '', 'admin');
+check(str_contains($o, 'Unterbesetzt &lt;b&gt; (2 Wochen, jetzt Woche 1)') && str_contains($o, 'name="start"') && str_contains($o, '<option value="2">mit Woche 2</option>')
+    && str_contains(aufruf($dir, '/personal/dienstplan?woche=2026-12-14', 'erika', '', 'admin'), 'als Woche 3 anhängen'), 'Wechsel über zwei Wochen zur Auswahl');
+$o = aufruf($dir, '/personal/dienstplan?woche=2026-12-21', 'erika', '', 'admin', $post(['aktion' => 'dienst-vorlage', 'woche' => '2026-12-21', 'vorlage' => '1', 'start' => '2', 'anzahl' => '2']));
+check(str_contains(urldecode(ort($o)), 'übernommen') && db($dir)->query('SELECT beginn FROM dienst_vorlagen WHERE id = 1')->fetchColumn() === '2026-12-14', 'Muster für zwei Wochen angewendet, Lauf gemerkt');
+check(str_contains(urldecode(ort(aufruf($dir, '/personal/dienstplan?woche=2026-12-21', 'erika', '', 'admin', $post(['aktion' => 'dienst-vorlage', 'woche' => '2026-12-21', 'vorlage' => '1', 'anzahl' => '99'])))), '1 bis 26'), 'zu viele Wochen abgelehnt');
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin');
+check(str_contains($o, 'wiederholt sich nach 2 Wochen') && str_contains($o, 'value="dienst-vorlage-kuerzen"'), 'Einstellungen zeigen den Wechsel');
+check(ort(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'dienst-vorlage-kuerzen', 'id' => '1']))) === '/personal/einstellungen?ok=dienst-muster-kurz#dienstplan' && !str_contains(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin'), 'dienst-vorlage-kuerzen"'), 'letzte Woche entfernt');
+db($dir)->exec("DELETE FROM dienste WHERE datum > '2026-12-20'");
 // Krankmeldung nimmt den Dienst heraus
 aufruf($dir, '/personal/urlaub', 'erika', '', 'admin', $post(['aktion' => 'urlaub-antrag', 'ma' => '2', 'art' => 'krank', 'von' => '2026-12-07', 'bis' => '2026-12-07']));
 check((int)db($dir)->query("SELECT COUNT(*) FROM dienste WHERE datum = '2026-12-07'")->fetchColumn() === 0, 'Abwesenheit räumt den Dienst');

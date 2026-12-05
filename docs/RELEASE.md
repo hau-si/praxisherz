@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.159
+
+- „Neu in Praxisherz“ und die Suche der Seitenleiste kennen die neuen Schichten je Person und die Muster über mehrere Wochen im Dienstplan
+  (Modul Personal ab 0.1.0-beta.16); mitgeliefertes Modul Personal in dieser Fassung.
+
 ## 0.22.0-beta.158
 
 - **Handynummer im Benutzerkonto:** Unter „Mein Konto“ gibt es den Bereich „Handynummer“ (nur Ziffern, Leerzeichen und + / ( ) -; leer entfernt sie).
