@@ -524,7 +524,14 @@ final class Zeiten {
         // Bereitschaftsdienst: Regeln (Woche, Feiertage) und einzelne Tage ab gestern; Praxis als Kennung aus praxen.
         $dienste = array_values(array_map(fn($x) => array_diff_key($x, ['id' => 1]), array_filter($this->dienste(),
             fn($x) => isset($praxen[$x['praxis']]) && ($x['wann'] !== 'datum' || $x['datum'] >= self::plus($heute, -1)))));
-        $d = ['format' => 1, 'praxis' => $praxisName, 'woche' => $woche, 'ereignisse' => $out, 'praxen' => $liste, 'dienste' => $dienste, 'notdienst' => $this->notdienst()];
+        // Alle aktiven Feiertage vom Vorjahr an als schlichte Liste – auch vergangene und solche in einer Schließung (für Urlaubstage im Modul Personal).
+        $tage = [];
+        if ($f['land'] !== '') {
+            for ($j = $jahr - 1; $j < $jahr + self::JAHRE; $j++) foreach ($this->feiertagsliste($j) as $t) if ($t['aktiv']) $tage[$t['datum']] = $t['name'];
+            ksort($tage);
+        }
+        $feiertage = ['von' => ($jahr - 1) . '-01-01', 'bis' => ($jahr + self::JAHRE - 1) . '-12-31', 'tage' => array_map(fn($dt, $n) => ['datum' => (string)$dt, 'name' => $n], array_keys($tage), $tage)];
+        $d = ['format' => 1, 'praxis' => $praxisName, 'woche' => $woche, 'ereignisse' => $out, 'praxen' => $liste, 'dienste' => $dienste, 'notdienst' => $this->notdienst(), 'feiertage' => $feiertage];
         $d['stand'] = substr(hash('sha256', json_encode($d, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)), 0, 32);
         return $d;
     }

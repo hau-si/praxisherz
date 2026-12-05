@@ -324,6 +324,38 @@ check((int)Speicher::pdo()->query("SELECT COUNT(*) FROM abwesenheiten WHERE prax
 Personal::loeschen($e); Personal::loeschen($f); Personal::loeschen($g);
 $jetzt('2027-02-01 09:00');
 
+// Vollständige Feiertagsliste der Basis: auch vergangene Feiertage und Feiertage in einem Praxisurlaub kosten keinen Urlaubstag
+$anna = Personal::mitarbeiter($a, '2027-02-01');
+$schliessung = ['id' => 'cccccccccccccccc', 'art' => 'urlaub', 'titel' => 'Praxisurlaub', 'von' => '2027-12-20', 'bis' => '2027-12-31', 'stunden' => [], 'personal' => false];
+Urlaub::abgleich(['format' => 1, 'ereignisse' => [$schliessung]]);
+$vorher = [Urlaub::tage($anna, '2027-12-27', '2027-12-27'), Urlaub::tage($anna, '2027-01-25', '2027-01-29')];
+$ganz = Urlaub::tage($anna, '2027-12-20', '2027-12-31');
+check($vorher === [1.0, 4.0] && !Urlaub::feiertag('2027-12-27'), 'ohne Feiertagsliste: Tag in der Schließung zählt als Urlaubstag: ' . json_encode($vorher));
+$liste = ['von' => '2026-01-01', 'bis' => '2029-12-31', 'tage' => [['datum' => '2027-01-28', 'name' => 'Erfundener Feiertag im Januar'], ['datum' => '2027-12-27', 'name' => 'Erfundener Feiertag'],
+    ['datum' => '2031-01-01', 'name' => 'außerhalb'], ['datum' => 'kaputt'], 'unsinn']];
+Urlaub::abgleich(['format' => 1, 'ereignisse' => [$schliessung], 'feiertage' => $liste]);
+check(Urlaub::feiertag('2027-12-27') && isset(Urlaub::praxistage()['zu']['2027-12-27']) && Urlaub::tage($anna, '2027-12-27', '2027-12-27') === 0.0 && Urlaub::tage($anna, '2027-12-20', '2027-12-31') === $ganz - 1,
+    'Feiertag im Praxisurlaub kostet keinen Urlaubstag: ' . Urlaub::tage($anna, '2027-12-20', '2027-12-31'));
+check(Urlaub::feiertag('2027-01-28') && Urlaub::tage($anna, '2027-01-25', '2027-01-29') === 3.0 && !Urlaub::feiertag('2031-01-01'), 'vergangener Feiertag wird nachgetragen, Tage außerhalb des Zeitraums nicht');
+check(!Urlaub::feiertag('2027-03-26') && !Urlaub::feiertag('2027-05-01'), 'die Liste der Basis ersetzt frühere Feiertage im Zeitraum');
+Urlaub::abgleich(['format' => 1, 'ereignisse' => [['id' => 'f9', 'art' => 'feiertag', 'titel' => 'nur als Eintrag', 'von' => '2027-06-10', 'bis' => '2027-06-10']], 'feiertage' => $liste]);
+check(!Urlaub::feiertag('2027-06-10') && Urlaub::feiertag('2027-12-27') && Urlaub::praxistage()['zu'] === [], 'mit Liste zählen Feiertage nur aus der Liste; Schließung entfällt, Feiertage bleiben');
+Urlaub::abgleich(['format' => 1, 'ereignisse' => [], 'feiertage' => ['von' => '2026-01-01', 'bis' => '2029-12-31', 'tage' => []]]);
+check(Urlaub::praxistage()['feiertag'] === [], 'Feiertag in der Basis abgewählt: zählt wieder als Arbeitstag');
+Urlaub::abgleich(['format' => 1, 'ereignisse' => [], 'feiertage' => 'kaputt']);
+
+// Heiligabend und Silvester: halber, ganzer oder kein Urlaubstag (2037: beide an einem Donnerstag)
+check(Urlaub::einstellung('urlaub_2412') === 'halb' && Urlaub::anteil('2037-12-24') === 0.5 && Urlaub::anteil('2037-12-31') === 0.5 && Urlaub::anteil('2037-12-23') === 1.0, 'Vorgabe: halber Tag');
+$voll = Urlaub::soll($anna, '2037-12-17');
+$stand = json_encode([Urlaub::tage($anna, '2037-12-17', '2037-12-17'), Urlaub::tage($anna, '2037-12-24', '2037-12-24'), Urlaub::tage($anna, '2037-12-24', '2037-12-24', 'vm'), Urlaub::soll($anna, '2037-12-24'), $voll]);
+check($voll > 0 && $stand === json_encode([1.0, 0.5, 0.5, (int)round($voll / 2), $voll]), 'halber Urlaubstag und halbes Soll: ' . $stand);
+$es = ['urlaub_verfall' => '31.03.', 'urlaub_mindest' => '0', 'konto_ab' => ''];
+Urlaub::einstellungenSpeichern($es + ['urlaub_2412' => 'frei', 'urlaub_3112' => 'ganz']);
+check(Urlaub::tage($anna, '2037-12-24', '2037-12-24') === 0.0 && Urlaub::soll($anna, '2037-12-24') === 0 && Urlaub::tage($anna, '2037-12-31', '2037-12-31') === 1.0 && Urlaub::tage($anna, '2037-12-31', '2037-12-31', 'nm') === 0.5
+    && Urlaub::soll($anna, '2037-12-31') === $voll, 'frei: kein Urlaubstag; ganz: wie jeder Arbeitstag');
+check(fehler(fn() => Urlaub::einstellungenSpeichern($es + ['urlaub_2412' => 'viertel']), 'Heiligabend'), 'unbekannte Wahl abgelehnt');
+Urlaub::einstellungenSpeichern($es + ['urlaub_2412' => 'halb', 'urlaub_3112' => 'halb']);
+
 // Akte löschen nimmt alles mit
 Personal::loeschen($a);
 check((int)Speicher::pdo()->query('SELECT (SELECT COUNT(*) FROM abwesenheiten) + (SELECT COUNT(*) FROM urlaub_jahr) + (SELECT COUNT(*) FROM konto_buchungen)')->fetchColumn() === 0, 'mit der Akte gelöscht');
