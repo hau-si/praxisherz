@@ -5,6 +5,9 @@ namespace KienzlePersonal;
 /**
  * Seite „Dienstplan“ (Wahl des Nutzers 02.12.2026: Wochenplan nach Personen, dazu die Ansicht nach Arbeitsplätzen):
  * Woche nach Personen, Woche nach Arbeitsplätzen, Tausch. Schreiben, Veröffentlichen und Bestätigen nur mit dem Recht „dienstplan“.
+ * Seit 05.12.2026 (Wahl des Nutzers: Entwurf B mit der Tagesansicht aus C): jeder Dienst als Balken auf einer Zeitleiste, Pausen mit Uhrzeit
+ * in eigener Farbe, Arbeitsplatz je Block zwischen den Pausen; ein Klick auf den Wochentag zeigt den Tag stundengenau (?zeit=<Datum>).
+ * Die Balken sind SVG mit Prozentangaben, weil die Seite keine style-Attribute erlaubt.
  */
 final class DienstAnsicht {
     /** Ansicht → Text */
@@ -17,9 +20,127 @@ final class DienstAnsicht {
 
     private static function platzName(int $id): string { return $id > 0 ? (Dienst::plaetze()[$id] ?? 'Arbeitsplatz entfernt') : ''; }
 
+    /** Arbeitsplätze eines Dienstes in der Reihenfolge der Blöcke: „Empfang → Labor“. */
+    private static function platzText(array $d): string {
+        return implode(' → ', array_filter(array_map(fn($id) => $id > 0 ? self::platzName($id) : (count(Dienst::platzFolge($d)) > 1 ? 'ohne Platz' : ''), Dienst::platzFolge($d)), fn($t) => $t !== ''));
+    }
+
+    /** Zeile unter dem Balken: Uhrzeit und Pause. */
+    private static function zeitText(array $d): string {
+        $p = Dienst::pausenText($d);
+        return Dienst::spanne($d) . ($p !== '' ? ' · Pause ' . $p : '');
+    }
+
+    // ---- Balken -----------------------------------------------------------------------------------------------------------------
+
+    /** Zeitrahmen der Balken: 7 bis 19 Uhr, auf volle Stunden um alle Dienste der Woche erweitert. @return array{0:int,1:int} */
+    private static function rahmen(array $dienste): array {
+        $ab = 420; $bis = 1140;
+        foreach ($dienste as $tage) foreach ($tage as $liste) foreach ($liste as $x) { $ab = min($ab, intdiv((int)$x['von'], 60) * 60); $bis = max($bis, (int)ceil((int)$x['bis'] / 60) * 60); }
+        return [$ab, $bis];
+    }
+
+    /** Anteil am Zeitrahmen als Prozentangabe für SVG. */
+    private static function pz(int $minuten, array $r): string { return rtrim(rtrim(number_format($minuten * 100 / ($r[1] - $r[0]), 2, '.', ''), '0'), '.') . '%'; }
+
+    /** Ein Stück des Balkens mit Beschriftung, die am Rand des Stücks abgeschnitten wird. */
+    private static function stueck(string $kl, int $von, int $bis, array $r, string $text = ''): string {
+        $x = self::pz($von - $r[0], $r); $w = self::pz($bis - $von, $r);
+        return '<rect class="' . $kl . '" x="' . $x . '" y="0" width="' . $w . '" height="100%" />'
+            . ($text !== '' ? '<svg class="' . $kl . '" x="' . $x . '" y="0" width="' . $w . '" height="100%"><text x="5" y="50%">' . self::h($text) . '</text></svg>' : '');
+    }
+
+    /**
+     * Die Dienste eines Tages als Balken: je Block die Farbe seines Arbeitsplatzes, Pausen mit Uhrzeit in eigener Farbe.
+     * $gross = Tagesansicht (höher, mit Stundenstrichen und dem Wort „Pause“).
+     */
+    private static function balken(array $liste, array $r, bool $gross = false): string {
+        static $schichten = null;
+        $schichten ??= Dienst::schichtNamen();
+        $text = [];
+        $in = '';
+        for ($t = $r[0] + 60; $gross && $t < $r[1]; $t += 60) $in .= '<rect class="st" x="' . self::pz($t - $r[0], $r) . '" y="0" width="1" height="100%" />';
+        foreach ($liste as $d) {
+            $text[] = self::zeitText($d) . (self::platzText($d) !== '' ? ', ' . self::platzText($d) : '');
+            foreach (Dienst::bloecke($d) as $i => $b) {
+                $in .= self::stueck('f' . Dienst::farbe($b['platz']), $b['von'], $b['bis'], $r, $b['platz'] > 0 ? self::platzName($b['platz']) : ($i === 0 ? ($schichten[(int)$d['schicht']] ?? '') : ''));
+            }
+            foreach (Dienst::pausen($d) as $p) $in .= self::stueck('pause', $p[0], $p[1], $r, $gross ? 'Pause' : '');
+        }
+        return '<svg class="pe-bk' . ($gross ? ' gross' : '') . '" role="img" aria-label="' . self::h(implode('; ', $text)) . '"><rect class="hg" x="0" y="0" width="100%" height="100%" />' . $in . '</svg>';
+    }
+
+    /** Stundenachse der Tagesansicht. */
+    private static function achse(array $r): string {
+        $o = '<svg class="pe-bk achse" aria-hidden="true">';
+        $schritt = $r[1] - $r[0] > 840 ? 120 : 60;
+        for ($t = $r[0]; $t <= $r[1]; $t += $schritt) $o .= '<text class="' . ($t === $r[0] ? 'l' : ($t + $schritt > $r[1] && $t === $r[1] ? 'r' : 'm')) . '" x="' . self::pz($t - $r[0], $r) . '" y="50%">' . intdiv($t, 60) . '</text>';
+        return $o . '</svg>';
+    }
+
+    /**
+     * Wie viele Personen gleichzeitig arbeiten (Pausen zählen nicht): Abschnitte zwischen dem ersten Beginn und dem letzten Ende.
+     * @return list<array{von:int, bis:int, n:int}>
+     */
+    public static function anwesend(array $dienste): array {
+        $bl = [];
+        foreach ($dienste as $liste) foreach ($liste as $d) foreach (Dienst::bloecke($d) as $b) $bl[] = $b;
+        if (!$bl) return [];
+        $grenzen = array_values(array_unique(array_merge(array_column($bl, 'von'), array_column($bl, 'bis'))));
+        sort($grenzen);
+        $out = [];
+        for ($i = 0; $i < count($grenzen) - 1; $i++) {
+            $n = count(array_filter($bl, fn($b) => $b['von'] <= $grenzen[$i] && $b['bis'] >= $grenzen[$i + 1]));
+            if ($out && end($out)['n'] === $n) $out[count($out) - 1]['bis'] = $grenzen[$i + 1];
+            else $out[] = ['von' => $grenzen[$i], 'bis' => $grenzen[$i + 1], 'n' => $n];
+        }
+        return $out;
+    }
+
+    /** Tagesansicht: alle Personen untereinander auf einer langen Zeitleiste, darunter die Zahl der Anwesenden (eine oder keine = rot). */
+    private static function tagesansicht(array $team, string $tag, array $tage, array $dienste, array $bel, ?array $ich, array $r, array $q, string $montag): string {
+        $leitung = self::darf();
+        $zu = self::u($q + ['woche' => $montag === Zeiten::montag(Zeiten::heute()) ? '' : $montag]);
+        $o = '<div class="pe-dz" id="dp-zeit"><div class="pe-dz-kopf"><h3>Tagesansicht</h3><nav class="pe-dz-tage" aria-label="Tag">';
+        foreach ($tage as $d) $o .= '<a href="' . self::h(self::u($q + ['woche' => $montag, 'zeit' => $d])) . '#dp-zeit"' . ($d === $tag ? ' class="on" aria-current="true"' : '') . '>' . self::tagText($d) . '</a>';
+        $o .= '</nav><span class="pe-fuell"></span><a class="button secondary" href="' . self::h($zu) . '">Schließen</a></div>'
+            . '<div class="pe-breit"><table class="pe-dz-t"><thead><tr><th class="n" scope="col">Name</th><th scope="col"><span class="sr-only">Uhrzeit</span>' . self::achse($r) . '</th></tr></thead><tbody>';
+        $amTag = [];
+        foreach ($team as $m) {
+            $id = (int)$m['id'];
+            $eigen = $ich && $id === (int)$ich['id'];
+            $liste = $dienste[$id][$tag] ?? [];
+            $a = $bel[$id][$tag] ?? null;
+            [$kl, $text] = self::leer($m, $tag, $a && ($a['halb'] === '' || !$liste) ? $a : null, (bool)$eigen);
+            if (!$liste && $kl === 'we') continue;
+            if ($liste) $amTag[$id] = $liste;
+            $zeile = '';
+            foreach ($liste as $x) $zeile .= ($zeile !== '' ? ' · ' : '') . self::h(self::zeitText($x) . (self::platzText($x) !== '' ? ' · ' . self::platzText($x) : '') . ((string)$x['notiz'] !== '' ? ' · ' . $x['notiz'] : ''));
+            if (!$liste) $zeile = $text !== '' ? self::h($text) : 'kein Dienst eingetragen';
+            elseif ($a && $a['halb'] !== '') $zeile .= ' · ' . self::h(UrlaubAnsicht::sicht($a, (bool)$eigen)[1]);
+            $name = self::h($m['name']);
+            if ($leitung) $name = '<a href="' . self::h(self::u($q + ['woche' => $montag, 'ma' => $id, 'tag' => $tag])) . '#dp-tag" title="Dienst ändern">' . $name . '</a>';
+            $o .= '<tr' . ($eigen ? ' class="ich"' : '') . '><th class="n" scope="row">' . $name . '</th><td>' . self::balken($liste, $r, true) . '<span class="pe-bk-t">' . $zeile . '</span></td></tr>';
+        }
+        $an = self::anwesend($amTag);
+        if ($an) {
+            $in = '';
+            foreach ($an as $x) {
+                $in .= '<rect class="' . ($x['n'] > 1 ? 'nm' : 'n1') . '" x="' . self::pz($x['von'] - $r[0], $r) . '" y="0" width="' . self::pz($x['bis'] - $x['von'], $r) . '" height="100%" />'
+                    . '<text class="' . ($x['n'] > 1 ? 'nm' : 'n1') . '" x="' . self::pz(intdiv($x['von'] + $x['bis'], 2) - $r[0], $r) . '" y="50%">' . $x['n'] . '</text>';
+            }
+            $knapp = array_filter($an, fn($x) => $x['n'] < 2);
+            $o .= '<tr class="da"><th class="n" scope="row">Anwesend ' . Ansicht::hilfe('Wie viele Personen gleichzeitig arbeiten; Pausen mit Uhrzeit zählen nicht mit. Rot: nur eine Person oder niemand.') . '</th><td>'
+                . '<svg class="pe-bk zahl" role="img" aria-label="' . self::h(implode(', ', array_map(fn($x) => Dienst::uhrText($x['von']) . '–' . Dienst::uhrText($x['bis']) . ': ' . $x['n'], $an))) . '"><rect class="hg" x="0" y="0" width="100%" height="100%" />' . $in . '</svg>'
+                . ($knapp ? '<span class="pe-bk-t knapp">' . self::h('Nur eine Person oder niemand: ' . implode(', ', array_map(fn($x) => Dienst::uhrText($x['von']) . '–' . Dienst::uhrText($x['bis']), $knapp))) . '</span>' : '') . '</td></tr>';
+        }
+        elseif (!$amTag) $o .= '<tr class="da"><th class="n" scope="row"></th><td>An diesem Tag ist kein Dienst eingetragen.</td></tr>';
+        return $o . '</tbody></table></div></div>';
+    }
+
     /** Ein Dienst als farbiges Kästchen; $link: Ziel zum Bearbeiten (nur Praxisleitung). */
     private static function kasten(array $d, string $link = '', string $name = ''): string {
-        $in = '<b>' . ($name !== '' ? self::h($name) . ' ' : '') . Dienst::spanne($d) . '</b>' . self::h($name !== '' ? (string)$d['notiz'] : trim(self::platzName((int)$d['platz']) . ((string)$d['notiz'] !== '' ? ' · ' . $d['notiz'] : '')));
+        $in = '<b>' . ($name !== '' ? self::h($name) . ' ' : '') . Dienst::spanne($d) . '</b>' . self::h($name !== '' ? (string)$d['notiz'] : trim(self::platzText($d) . ((string)$d['notiz'] !== '' ? ' · ' . $d['notiz'] : '')));
         $kl = 'pe-dienst f' . Dienst::farbe((int)$d['platz']);
         return $link !== '' ? '<a class="' . $kl . '" href="' . self::h($link) . '" title="Dienst ändern">' . $in . '</a>' : '<span class="' . $kl . '">' . $in . '</span>';
     }
@@ -105,7 +226,10 @@ final class DienstAnsicht {
         // Bearbeiten: ein Tag einer Person (nur Praxisleitung)
         if ($leitung && isset($get['ma'], $get['tag']) && is_string($get['ma']) && ctype_digit($get['ma']) && is_string($get['tag']) && in_array($get['tag'], $tage, true)
             && ($m = Personal::mitarbeiter((int)$get['ma'], $heute))) $o .= self::bearbeiten($m, $get['tag'], $hier, $dienste[(int)$m['id']][$get['tag']] ?? [], $bel[(int)$m['id']][$get['tag']] ?? null, array_values(array_filter($pruef[(int)$m['id']] ?? [], fn($w) => $w['tag'] === $get['tag'] || $w['tag'] === '')));
-        $o .= $ansicht === 'plaetze' ? self::nachPlaetzen($team, $tage, $dienste, $bel, $ich) : self::nachPersonen($team, $tage, $dienste, $bel, $ich, $montag, $q, $pruef);
+        $r = self::rahmen($dienste);
+        $o .= $ansicht === 'plaetze' ? self::nachPlaetzen($team, $tage, $dienste, $bel, $ich) : self::nachPersonen($team, $tage, $dienste, $bel, $ich, $montag, $q, $pruef, $r);
+        if (is_string($get['zeit'] ?? null) && in_array($get['zeit'], $tage, true)) $o .= self::tagesansicht($team, $get['zeit'], $tage, $dienste, $bel, $ich, $r, $q, $montag);
+        elseif ($ansicht !== 'plaetze') $o .= '<p class="muted pe-dz-tipp">Ein Klick auf den Wochentag zeigt den Tag stundengenau mit allen Personen untereinander.</p>';
         if ($offen > 0) {
             $o .= '<div class="pe-dp-pruef" id="dp-pruef"><h3>Arbeitszeit prüfen (' . $offen . ') ' . Ansicht::hilfe('Der Plan warnt, er sperrt nicht: weniger als 11 Stunden Ruhe zwischen zwei Arbeitstagen, mehr als 10 Stunden Arbeitszeit am Tag (ohne Pausen) oder mehr als 48 Stunden in der Woche. Unter 18 Jahren gelten 12 Stunden Ruhe, 8 Stunden am Tag und 40 Stunden in der Woche. Ausnahmen entscheiden Sie selbst.') . '</h3><ul>';
             foreach ($team as $m) foreach ($pruef[(int)$m['id']] ?? [] as $w) $o .= '<li><strong>' . self::h($m['name']) . '</strong> · ' . self::h(($w['tag'] !== '' ? self::tagText($w['tag']) . ' ' : '') . $w['text']) . '</li>';
@@ -133,12 +257,14 @@ final class DienstAnsicht {
         return Urlaub::arbeitstag($m, $d) ? ['', ''] : ['we', 'frei'];
     }
 
-    private static function nachPersonen(array $team, array $tage, array $dienste, array $bel, ?array $ich, string $montag, array $q, array $pruef = []): string {
+    private static function nachPersonen(array $team, array $tage, array $dienste, array $bel, ?array $ich, string $montag, array $q, array $pruef, array $r): string {
         $leitung = self::darf();
         $heute = Zeiten::heute();
         $plaetze = Dienst::plaetze();
         $o = '<div class="pe-breit"><table class="pe-dp"><thead><tr><th class="n" scope="col">Name</th>';
-        foreach ($tage as $d) $o .= '<th scope="col"' . ($d === $heute ? ' class="heute"' : '') . '>' . self::tagText($d) . '</th>';
+        $mitte = ($r[1] - $r[0]) % 120 === 0 ? '<span>' . intdiv($r[0] + $r[1], 120) . '</span>' : '';
+        $skala = '<span class="pe-bk-skala" aria-hidden="true"><span>' . intdiv($r[0], 60) . '</span>' . $mitte . '<span>' . intdiv($r[1], 60) . '</span></span>';
+        foreach ($tage as $d) $o .= '<th scope="col"' . ($d === $heute ? ' class="heute"' : '') . '><a href="' . self::h(self::u($q + ['woche' => $montag, 'zeit' => $d])) . '#dp-zeit" title="Tagesansicht">' . self::tagText($d) . '</a>' . $skala . '</th>';
         $o .= '<th scope="col" class="std">Stunden ' . Ansicht::hilfe('Geplante Stunden (ohne Pausen) gegen das Wochensoll aus dem Vertrag. Feiertage, Urlaub, Krankheit, Fortbildung und Berufsschule zählen mit dem Soll des Tages. Das Soll ändert sich durch den Plan oder einen Tausch nicht.') . '</th></tr></thead><tbody>';
         $besetzt = [];
         foreach ($team as $m) {
@@ -150,7 +276,14 @@ final class DienstAnsicht {
                 $a = $bel[$id][$d] ?? null;
                 $link = $leitung ? self::u($q + ['woche' => $montag, 'ma' => $id, 'tag' => $d]) . '#dp-tag' : '';
                 $zelle = '';
-                foreach ($liste as $x) { $zelle .= self::kasten($x, $link); $besetzt[$d][(int)$x['platz']] = true; }
+                if ($liste) {
+                    $in = self::balken($liste, $r);
+                    foreach ($liste as $x) {
+                        $in .= '<span class="pe-bk-t">' . self::h(self::zeitText($x) . ((string)$x['notiz'] !== '' ? ' · ' . $x['notiz'] : '')) . '</span>';
+                        foreach (Dienst::bloecke($x) as $b) $besetzt[$d][$b['platz']] = true;
+                    }
+                    $zelle .= $link !== '' ? '<a class="pe-bk-l" href="' . self::h($link) . '" title="Dienst ändern">' . $in . '</a>' : '<span class="pe-bk-l">' . $in . '</span>';
+                }
                 [$kl, $text] = self::leer($m, $d, $a && ($a['halb'] === '' || !$liste) ? $a : null, (bool)$eigen);
                 if (!$liste) $zelle .= $text !== '' ? '<span class="pe-frei ' . $kl . '">' . self::h($text) . '</span>' : '';
                 elseif ($a && $a['halb'] !== '') $zelle .= '<span class="pe-frei">' . self::h(UrlaubAnsicht::sicht($a, (bool)$eigen)[1]) . '</span>';
@@ -177,14 +310,18 @@ final class DienstAnsicht {
     private static function legende(): string {
         $o = '';
         foreach (Dienst::plaetze() as $id => $name) $o .= '<span><i class="f' . Dienst::farbe($id) . '"></i>' . self::h($name) . '</span>';
-        return $o !== '' ? '<p class="pe-legende pe-dp-legende">' . $o . '</p>' : '';
+        return '<p class="pe-legende pe-dp-legende">' . $o . ($o !== '' ? '<span><i class="f0"></i>ohne Arbeitsplatz</span>' : '<span><i class="f0"></i>Dienst</span>') . '<span><i class="pause"></i>Pause</span></p>';
     }
 
     private static function nachPlaetzen(array $team, array $tage, array $dienste, array $bel, ?array $ich): string {
         $heute = Zeiten::heute();
         $zeilen = Dienst::plaetze() + [0 => 'Ohne Arbeitsplatz'];
         $je = [];
-        foreach ($team as $m) foreach ($dienste[(int)$m['id']] ?? [] as $d => $liste) foreach ($liste as $x) $je[isset($zeilen[(int)$x['platz']]) ? (int)$x['platz'] : 0][$d][] = [$x, $m];
+        foreach ($team as $m) foreach ($dienste[(int)$m['id']] ?? [] as $d => $liste) foreach ($liste as $x) {
+            // Mit eigenem Arbeitsplatz je Block steht jeder Block bei seinem Platz, sonst der ganze Dienst in einer Zeile.
+            $teile = (string)$x['plaetze'] === '' ? [$x] : array_map(fn($b) => ['von' => $b['von'], 'bis' => $b['bis'], 'pause' => 0, 'pausen' => '', 'plaetze' => '', 'platz' => $b['platz']] + $x, Dienst::bloecke($x));
+            foreach ($teile as $t) $je[isset($zeilen[(int)$t['platz']]) ? (int)$t['platz'] : 0][$d][] = [$t, $m];
+        }
         $o = '<div class="pe-breit"><table class="pe-dp"><thead><tr><th class="n" scope="col">Arbeitsplatz</th>';
         foreach ($tage as $d) $o .= '<th scope="col"' . ($d === $heute ? ' class="heute"' : '') . '>' . self::tagText($d) . '</th>';
         $o .= '</tr></thead><tbody>';
@@ -216,22 +353,45 @@ final class DienstAnsicht {
         return $o . '</tr></tbody></table></div>';
     }
 
+    /**
+     * Felder für Uhrzeit, Pausen und Arbeitsplätze – gleich für Dienste und Schichten.
+     * Arbeitsplatz je Block: vor der Pause, nach der Pause (leer = wie davor), nach der zweiten Pause.
+     */
+    private static function zeitFelder(?array $d, bool $pflicht, string $davor = '', string $danach = ''): string {
+        $plaetze = Dienst::plaetze();
+        $p = $d ? Dienst::pausen($d) : [];
+        $bl = $d ? Dienst::bloecke($d) : [];
+        $uhr = static fn(?int $m): string => $m === null ? '' : Dienst::uhrText($m);
+        $pw = ['' => 'ohne Arbeitsplatz'] + $plaetze;
+        if ($d && (int)($d['platz'] ?? 0) > 0 && !isset($plaetze[(int)$d['platz']])) $pw[''] = 'ohne Arbeitsplatz (bisheriger entfernt)';
+        $nach = static function (int $i) use ($bl, $plaetze): string {
+            if (!isset($bl[$i]) || $bl[$i]['platz'] === $bl[$i - 1]['platz']) return '';
+            return isset($plaetze[$bl[$i]['platz']]) ? (string)$bl[$i]['platz'] : '0';
+        };
+        $pn = ['' => 'wie vor der Pause', '0' => 'ohne Arbeitsplatz'] + $plaetze;
+        $zeit = ' maxlength="5" inputmode="numeric"';
+        $ohneUhr = $d && !$p && (int)$d['pause'] > 0 ? (string)(int)$d['pause'] : '';
+        return '<div class="pe-felder pe-dp-felder">' . $davor
+            . Ansicht::feld('Beginn', 'von', $d ? $uhr((int)$d['von']) : '', 'text', $zeit . ' placeholder="7:30"' . ($pflicht ? ' required' : ''))
+            . Ansicht::feld('Ende', 'bis', $d ? $uhr((int)$d['bis']) : '', 'text', $zeit . ' placeholder="16:30"' . ($pflicht ? ' required' : ''))
+            . Ansicht::feld('Pause von', 'p1von', $uhr($p[0][0] ?? null), 'text', $zeit . ' placeholder="12:00"') . Ansicht::feld('Pause bis', 'p1bis', $uhr($p[0][1] ?? null), 'text', $zeit . ' placeholder="13:00"')
+            . ($plaetze ? Ansicht::wahl('Arbeitsplatz', 'platz', $pw, $d && isset($plaetze[(int)($d['platz'] ?? 0)]) ? (string)$d['platz'] : '') . Ansicht::wahl('Arbeitsplatz nach der Pause', 'platz2', $pn, $nach(1)) : '')
+            . $danach . '</div>'
+            . '<details class="how pe-dp-mehr"' . (isset($p[1]) || $ohneUhr !== '' ? ' open' : '') . '><summary>Zweite Pause oder Pause ohne Uhrzeit</summary><div class="pe-felder pe-dp-felder">'
+            . Ansicht::feld('2. Pause von', 'p2von', $uhr($p[1][0] ?? null), 'text', $zeit . ' placeholder="15:00"') . Ansicht::feld('2. Pause bis', 'p2bis', $uhr($p[1][1] ?? null), 'text', $zeit . ' placeholder="15:15"')
+            . ($plaetze ? Ansicht::wahl('Arbeitsplatz nach der 2. Pause', 'platz3', ['' => 'wie davor', '0' => 'ohne Arbeitsplatz'] + $plaetze, $nach(2)) : '')
+            . Ansicht::feld('Pause ohne Uhrzeit (Min.)', 'pause', $ohneUhr, 'number', ' min="0" max="240"')
+            . '</div><p class="muted">Eine Pause mit Uhrzeit erscheint im Balken in eigener Farbe. Ohne Uhrzeit wird nur die Dauer abgezogen.</p></details>';
+    }
+
     /** Karte zum Eintragen: Dienste einer Person an einem Tag. */
     private static function bearbeiten(array $m, string $tag, string $hier, array $liste, ?array $abw, array $warn = []): string {
         $schichten = Dienst::schichten();
         $plaetze = Dienst::plaetze();
-        $felder = static function (?array $d) use ($schichten, $plaetze): string {
+        $felder = static function (?array $d) use ($schichten): string {
             $sw = ['' => $d ? 'eigene Uhrzeit' : 'Schicht wählen …'];
-            foreach ($schichten as $s) $sw[(string)$s['id']] = $s['name'] . ' (' . Dienst::spanne($s) . ((int)$s['pause'] > 0 ? ', ' . (int)$s['pause'] . ' Min. Pause' : '') . ')';
-            $pw = ['' => 'ohne Arbeitsplatz'];
-            foreach ($plaetze as $id => $name) $pw[(string)$id] = $name;
-            if ($d && (int)$d['platz'] > 0 && !isset($plaetze[(int)$d['platz']])) $pw[''] = 'ohne Arbeitsplatz (bisheriger entfernt)';
-            return '<div class="pe-felder pe-dp-felder">' . ($schichten ? Ansicht::wahl('Schicht', 'schicht', $sw, $d && isset($sw[(string)$d['schicht']]) ? '' : '', ' data-pe-schicht') : '')
-                . Ansicht::feld('Beginn', 'von', $d ? Dienst::uhrText((int)$d['von']) : '', 'text', ' maxlength="5" placeholder="7:30" inputmode="numeric"')
-                . Ansicht::feld('Ende', 'bis', $d ? Dienst::uhrText((int)$d['bis']) : '', 'text', ' maxlength="5" placeholder="13:00" inputmode="numeric"')
-                . Ansicht::feld('Pause (Min.)', 'pause', $d ? (string)(int)$d['pause'] : '', 'number', ' min="0" max="240"')
-                . ($plaetze ? Ansicht::wahl('Arbeitsplatz', 'platz', $pw, $d && isset($plaetze[(int)$d['platz']]) ? (string)$d['platz'] : '') : '')
-                . Ansicht::feld('Notiz', 'notiz', $d ? (string)$d['notiz'] : '', 'text', ' maxlength="80"') . '</div>';
+            foreach ($schichten as $s) $sw[(string)$s['id']] = $s['name'] . ' (' . Dienst::spanne($s) . (Dienst::pausenText($s) !== '' ? ', Pause ' . Dienst::pausenText($s) : '') . ')';
+            return self::zeitFelder($d, false, $schichten ? Ansicht::wahl('Schicht', 'schicht', $sw, '', ' data-pe-schicht') : '', Ansicht::feld('Notiz', 'notiz', $d ? (string)$d['notiz'] : '', 'text', ' maxlength="80"'));
         };
         $o = '<div class="pe-dp-tag" id="dp-tag"><h3>' . self::h($m['name'] . ' · ' . self::tagText($tag)) . '</h3>';
         foreach ($warn as $w) $o .= '<p class="pe-dp-warn">' . self::h($w['text']) . '</p>';
@@ -247,7 +407,8 @@ final class DienstAnsicht {
             $o .= Ansicht::form('dienst-speichern', ['ma' => $m['id'], 'id' => 0, 'datum' => $tag], 'pe-form pe-dp-form', $hier) . ($liste ? '<p class="muted">Weiterer Dienst an diesem Tag (z. B. nachmittags):</p>' : '') . $felder(null)
                 . '<div class="pe-zeile"><button class="button primary mit-icon" type="submit">' . Ansicht::ico('plus') . 'Eintragen</button><a class="button secondary" href="' . self::h($hier) . '">Schließen</a></div></form>';
         }
-        if (!$schichten) $o .= '<p class="muted">Tipp: Unter Einstellungen → Dienstplan legen Sie Schichten an (z. B. „Früh 7:30–13:00“); dann genügt hier eine Auswahl.</p>';
+        $o .= $schichten ? '<p class="muted">Mit einer Schicht gelten deren Uhrzeit, Pausen und Arbeitsplätze; was Sie hier zusätzlich eintragen, geht vor.</p>'
+            : '<p class="muted">Tipp: Unter Einstellungen → Dienstplan legen Sie Schichten an (z. B. „Früh 7:30–13:00“); dann genügt hier eine Auswahl.</p>';
         return $o . '</div>';
     }
 
@@ -258,7 +419,7 @@ final class DienstAnsicht {
         $o = '<section class="card"><h2>Meine Dienste in dieser Woche</h2><ul class="pe-liste">';
         foreach ($dienste as $tag => $liste) foreach ($liste as $d) {
             $t = Dienst::tauschZu((int)$d['id']);
-            $o .= '<li><div><strong>' . self::h(self::tagText($tag) . ' · ' . Dienst::spanne($d)) . '</strong> ' . self::h(self::platzName((int)$d['platz'])) . ((string)$d['notiz'] !== '' ? ' <span class="muted">' . self::h((string)$d['notiz']) . '</span>' : '')
+            $o .= '<li><div><strong>' . self::h(self::tagText($tag) . ' · ' . self::zeitText($d)) . '</strong> ' . self::h(self::platzText($d)) . ((string)$d['notiz'] !== '' ? ' <span class="muted">' . self::h((string)$d['notiz']) . '</span>' : '')
                 . ($t ? ' ' . Ansicht::tag('Tausch: ' . Dienst::TAUSCH[$t['status']] . ($t['an_name'] !== '' ? ' (' . $t['an_name'] . ')' : ''), 'warn') : '') . '</div>';
             if ($t) $o .= Ansicht::form('tausch-zurueck', ['id' => $t['id']], 'inline', $hier) . '<button class="secondary" type="submit">Angebot zurückziehen</button></form>';
             elseif ($tag > $heute) $o .= Ansicht::form('tausch-anbieten', ['dienst' => $d['id']], 'pe-antrag-form', $hier) . '<input type="text" name="notiz" maxlength="200" placeholder="Notiz für das Team (freiwillig)" aria-label="Notiz für das Team">'
@@ -314,9 +475,8 @@ final class DienstAnsicht {
             . '<p class="muted">Arbeitsplätze kommen aus dem Modul Aufgaben (Aufgaben → Listen): ' . ($plaetze ? self::h(implode(', ', $plaetze)) . '. Der im Dienstplan eingetragene Platz gilt dort als Arbeitsplatz des Tages.'
                 : '<strong>noch keine bekannt</strong>. Der Dienstplan geht auch ohne; mit Arbeitsplätzen zeigt er, welcher Platz unbesetzt ist.') . '</p>'
             . '<p class="muted">Das Soll kommt aus dem Vertragsstand jeder Person (Wochenstunden und Stunden je Wochentag), nicht aus dem Plan.</p><h3>Schichten</h3>';
-        $zeile = static fn(?array $s): string => '<div class="pe-felder pe-dp-felder">' . Ansicht::feld('Name', 'name', $s ? (string)$s['name'] : '', 'text', ' maxlength="30" required placeholder="Früh"')
-            . Ansicht::feld('Beginn', 'von', $s ? Dienst::uhrText((int)$s['von']) : '', 'text', ' maxlength="5" required placeholder="7:30"') . Ansicht::feld('Ende', 'bis', $s ? Dienst::uhrText((int)$s['bis']) : '', 'text', ' maxlength="5" required placeholder="13:00"')
-            . Ansicht::feld('Pause (Min.)', 'pause', $s ? (string)(int)$s['pause'] : '0', 'number', ' min="0" max="240"') . '</div>';
+        $zeile = static fn(?array $s): string => self::zeitFelder($s, true, Ansicht::feld('Name', 'name', $s ? (string)$s['name'] : '', 'text', ' maxlength="30" required placeholder="Früh"'));
+        $o .= '<p class="muted">Eine Schicht kann Pausen mit Uhrzeit und einen Arbeitsplatz je Block haben, zum Beispiel vormittags Empfang und nach der Mittagspause Labor.</p>';
         foreach (Dienst::schichten() as $s) {
             $o .= Ansicht::form('schicht-speichern', ['id' => $s['id']], 'pe-form pe-dp-form', $ziel) . $zeile($s) . '<div class="pe-zeile"><button class="secondary" type="submit">Speichern</button></form>'
                 . Ansicht::form('schicht-loeschen', ['id' => $s['id']], 'inline', $ziel) . Ansicht::muell('Schicht löschen', 'Schicht löschen? Eingetragene Dienste bleiben.') . '</form></div>';

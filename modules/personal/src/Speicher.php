@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 7;
+    public const VERSION = 8;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -244,6 +244,15 @@ final class Speicher {
             $pdo->exec('CREATE TABLE werdegang (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL, art TEXT NOT NULL, von TEXT NOT NULL, bis TEXT NOT NULL DEFAULT \'\', '
                 . 'anteil INTEGER NOT NULL DEFAULT 100, notiz TEXT NOT NULL DEFAULT \'\')');
             $pdo->exec('CREATE INDEX werdegang_ma ON werdegang (mitarbeiter, von)');
+        }
+        if ($v < 8) {
+            // Pausen mit Uhrzeit („720-780,900-915“, Minuten seit Mitternacht; pause bleibt die Summe) und Arbeitsplatz je Block zwischen den Pausen
+            // („3,5“; leer = überall der Platz aus „platz“). Schichten bekommen dazu einen eigenen Arbeitsplatz.
+            foreach (['schichten', 'dienste', 'dienst_vorlage'] as $t) {
+                $pdo->exec('ALTER TABLE ' . $t . ' ADD COLUMN pausen TEXT NOT NULL DEFAULT \'\'');
+                $pdo->exec('ALTER TABLE ' . $t . ' ADD COLUMN plaetze TEXT NOT NULL DEFAULT \'\'');
+            }
+            $pdo->exec('ALTER TABLE schichten ADD COLUMN platz INTEGER NOT NULL DEFAULT 0');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

@@ -41,16 +41,98 @@ final class Dienst {
     public static function spanne(array $d): string { return self::uhrText((int)$d['von']) . '–' . self::uhrText((int)$d['bis']); }
     public static function dauer(array $d): int { return max(0, (int)$d['bis'] - (int)$d['von'] - (int)$d['pause']); }
 
-    /** @return array{von:int, bis:int, pause:int} */
+    public const MAX_PAUSEN = 2;
+
+    /** „720-780,900-915“ → [[720, 780], [900, 915]] (Minuten seit Mitternacht, nach Beginn geordnet) */
+    public static function pausen(array $d): array {
+        $out = [];
+        foreach (explode(',', (string)($d['pausen'] ?? '')) as $t) if (preg_match('/^(\d{1,4})-(\d{1,4})$/D', $t, $m) && (int)$m[1] < (int)$m[2]) $out[] = [(int)$m[1], (int)$m[2]];
+        return $out;
+    }
+
+    /** Pausen als Text: „12:00–13:00“ bzw. „30 Min.“, wenn nur die Dauer eingetragen ist; leer ohne Pause. */
+    public static function pausenText(array $d): string {
+        $p = self::pausen($d);
+        if ($p) return implode(', ', array_map(fn($x) => self::uhrText($x[0]) . '–' . self::uhrText($x[1]), $p));
+        return (int)($d['pause'] ?? 0) > 0 ? (int)$d['pause'] . ' Min.' : '';
+    }
+
+    /**
+     * Blöcke eines Dienstes: die Arbeitszeit zwischen den Pausen, jeder mit seinem Arbeitsplatz (0 = ohne).
+     * @return list<array{von:int, bis:int, platz:int}>
+     */
+    public static function bloecke(array $d): array {
+        $pl = (string)($d['plaetze'] ?? '') !== '' ? array_map('intval', explode(',', (string)$d['plaetze'])) : [];
+        $out = [];
+        $ab = (int)$d['von'];
+        foreach (self::pausen($d) as $p) {
+            if ($p[0] > $ab) $out[] = ['von' => $ab, 'bis' => $p[0]];
+            $ab = max($ab, $p[1]);
+        }
+        if ((int)$d['bis'] > $ab) $out[] = ['von' => $ab, 'bis' => (int)$d['bis']];
+        foreach ($out as $i => $b) $out[$i]['platz'] = $pl[$i] ?? (int)($d['platz'] ?? 0);
+        return $out;
+    }
+
+    /** @return list<int> die Arbeitsplätze eines Dienstes in der Reihenfolge der Blöcke, ohne Wiederholung hintereinander */
+    public static function platzFolge(array $d): array {
+        $out = [];
+        foreach (self::bloecke($d) as $b) if (!$out || end($out) !== $b['platz']) $out[] = $b['platz'];
+        return $out;
+    }
+
+    /**
+     * Beginn, Ende und Pausen aus dem Formular: Pausen mit Uhrzeit in den Feldern p1von/p1bis, p2von/p2bis; ohne Uhrzeit genügt die Dauer in „pause“.
+     * @return array{von:int, bis:int, pause:int, pausen:string, eigen:bool} eigen = im Formular stand eine eigene Uhrzeit oder Pause
+     */
     private static function zeiten(array $d, ?array $schicht): array {
         $von = self::uhr($d['von'] ?? '', 'Beginn') ?? ($schicht ? (int)$schicht['von'] : null);
         $bis = self::uhr($d['bis'] ?? '', 'Ende') ?? ($schicht ? (int)$schicht['bis'] : null);
         if ($von === null || $bis === null) throw new InvalidArgumentException('Bitte eine Schicht wählen oder Beginn und Ende eintragen.');
         if ($bis <= $von) throw new InvalidArgumentException('Das Ende muss nach dem Beginn liegen.');
+        $liste = [];
+        for ($i = 1; $i <= self::MAX_PAUSEN; $i++) {
+            $a = self::uhr($d['p' . $i . 'von'] ?? '', 'Beginn der Pause');
+            $b = self::uhr($d['p' . $i . 'bis'] ?? '', 'Ende der Pause');
+            if ($a === null && $b === null) continue;
+            if ($a === null || $b === null) throw new InvalidArgumentException('Bitte Beginn und Ende der Pause eintragen.');
+            if ($b <= $a) throw new InvalidArgumentException('Das Ende der Pause muss nach ihrem Beginn liegen.');
+            if ($a <= $von || $b >= $bis) throw new InvalidArgumentException('Die Pause muss innerhalb des Dienstes liegen.');
+            $liste[] = [$a, $b];
+        }
+        usort($liste, fn($x, $y) => $x[0] <=> $y[0]);
+        foreach ($liste as $i => $x) if ($i > 0 && $x[0] <= $liste[$i - 1][1]) throw new InvalidArgumentException('Zwischen zwei Pausen muss Arbeitszeit liegen.');
         $p = is_string($d['pause'] ?? null) ? trim($d['pause']) : '';
-        $pause = $p === '' ? ($schicht && ($d['von'] ?? '') === '' && ($d['bis'] ?? '') === '' ? (int)$schicht['pause'] : 0) : (int)Personal::zahl($p, 'Pause in Minuten', 0, 240);
+        $eigenZeit = self::uhr($d['von'] ?? '', 'Beginn') !== null || self::uhr($d['bis'] ?? '', 'Ende') !== null;
+        if ($liste) return ['von' => $von, 'bis' => $bis, 'pause' => array_sum(array_map(fn($x) => $x[1] - $x[0], $liste)), 'pausen' => implode(',', array_map(fn($x) => $x[0] . '-' . $x[1], $liste)), 'eigen' => true];
+        if ($p === '' && $schicht && !$eigenZeit) return ['von' => $von, 'bis' => $bis, 'pause' => (int)$schicht['pause'], 'pausen' => (string)$schicht['pausen'], 'eigen' => false];
+        $pause = $p === '' ? 0 : (int)Personal::zahl($p, 'Pause in Minuten', 0, 240);
         if ($pause >= $bis - $von) throw new InvalidArgumentException('Die Pause ist länger als der Dienst.');
-        return ['von' => $von, 'bis' => $bis, 'pause' => $pause];
+        return ['von' => $von, 'bis' => $bis, 'pause' => $pause, 'pausen' => '', 'eigen' => $eigenZeit || $p !== ''];
+    }
+
+    /**
+     * Arbeitsplätze je Block aus dem Formular: „platz“ für den ersten Block, „platz2“/„platz3“ nach der ersten/zweiten Pause
+     * (leer = wie davor, 0 = ohne Arbeitsplatz).
+     * @return array{platz:int, plaetze:string} plaetze nur, wenn sich die Blöcke unterscheiden
+     */
+    private static function platzWahl(array $d, array $z): array {
+        $erster = self::platz($d['platz'] ?? '');
+        $n = count(self::bloecke(['von' => $z['von'], 'bis' => $z['bis'], 'pausen' => $z['pausen']]));
+        $l = [$erster];
+        for ($i = 2; $i <= $n; $i++) {
+            $w = is_string($d['platz' . $i] ?? null) ? trim($d['platz' . $i]) : '';
+            $l[] = $w === '' ? end($l) : self::platz($w);
+        }
+        return ['platz' => $erster, 'plaetze' => count(array_unique($l)) > 1 ? implode(',', $l) : ''];
+    }
+
+    /** Gespeicherte Arbeitsplätze (Schicht, Vorwoche, Musterwoche) übernehmen; entfernte Plätze werden leer. */
+    private static function platzUebernahme(array $q): array {
+        $da = self::plaetze();
+        $ok = static fn(int $id): int => isset($da[$id]) ? $id : 0;
+        $l = (string)($q['plaetze'] ?? '') !== '' ? array_map(fn($x) => $ok((int)$x), explode(',', (string)$q['plaetze'])) : [];
+        return ['platz' => $l ? $l[0] : $ok((int)($q['platz'] ?? 0)), 'plaetze' => count(array_unique($l)) > 1 ? implode(',', $l) : ''];
     }
 
     // ---- Arbeitsplätze aus dem Modul Aufgaben -------------------------------------------------------------------------------
@@ -85,11 +167,16 @@ final class Dienst {
     public static function melden(): void {
         if (!@is_dir(self::$austausch)) return;
         $heute = Zeiten::heute();
-        $st = self::pdo()->prepare('SELECT d.datum, d.von, d.bis, d.platz, m.login FROM dienste d JOIN mitarbeiter m ON m.id = d.mitarbeiter
-            WHERE d.datum >= ? AND d.datum <= ? AND d.platz > 0 AND m.login <> \'\' ORDER BY d.datum, d.von');
+        $st = self::pdo()->prepare('SELECT d.datum, d.von, d.bis, d.platz, d.pausen, d.plaetze, m.login FROM dienste d JOIN mitarbeiter m ON m.id = d.mitarbeiter
+            WHERE d.datum >= ? AND d.datum <= ? AND (d.platz > 0 OR d.plaetze <> \'\') AND m.login <> \'\' ORDER BY d.datum, d.von');
         $st->execute([$heute, Zeiten::plus($heute, self::VORAUS_TAGE)]);
         $tage = [];
-        foreach ($st->fetchAll() as $z) if (self::veroeffentlicht(Zeiten::montag((string)$z['datum']))) $tage[$z['datum']][$z['login']][] = [(int)$z['von'], (int)$z['bis'], (int)$z['platz']];
+        foreach ($st->fetchAll() as $z) {
+            if (!self::veroeffentlicht(Zeiten::montag((string)$z['datum']))) continue;
+            // Ohne eigenen Platz je Block bleibt es bei einer Zeile für den ganzen Dienst (wie bisher); sonst je Block eine.
+            if ((string)$z['plaetze'] === '') { $tage[$z['datum']][$z['login']][] = [(int)$z['von'], (int)$z['bis'], (int)$z['platz']]; continue; }
+            foreach (self::bloecke($z) as $b) if ($b['platz'] > 0) $tage[$z['datum']][$z['login']][] = [$b['von'], $b['bis'], $b['platz']];
+        }
         $neu = json_encode(['format' => 1, 'tage' => $tage], JSON_UNESCAPED_UNICODE);
         $datei = self::$austausch . '/dienstplan.json';
         if ((string)@file_get_contents($datei) === $neu) return;
@@ -110,18 +197,26 @@ final class Dienst {
         return $st->fetch() ?: null;
     }
 
+    /** @return array<int,string> Namen aller Schichten, auch der gelöschten (für die Beschriftung eingetragener Dienste) */
+    public static function schichtNamen(): array {
+        $out = [];
+        foreach (self::pdo()->query('SELECT id, name FROM schichten')->fetchAll() as $z) $out[(int)$z['id']] = (string)$z['name'];
+        return $out;
+    }
+
     public static function schichtSpeichern(int $id, array $d): int {
         $name = Personal::zeile($d['name'] ?? '', 'Name der Schicht', 30);
         $z = self::zeiten($d, null);
+        $pw = self::platzWahl($d, $z);
         $st = self::pdo()->prepare('SELECT id FROM schichten WHERE aktiv = 1 AND name = ? COLLATE NOCASE AND id <> ?');
         $st->execute([$name, $id]);
         if ($st->fetch()) throw new InvalidArgumentException('Eine Schicht mit diesem Namen gibt es schon.');
         if ($id > 0) {
-            self::pdo()->prepare('UPDATE schichten SET name = ?, von = ?, bis = ?, pause = ? WHERE id = ? AND aktiv = 1')->execute([$name, $z['von'], $z['bis'], $z['pause'], $id]);
+            self::pdo()->prepare('UPDATE schichten SET name = ?, von = ?, bis = ?, pause = ?, pausen = ?, platz = ?, plaetze = ? WHERE id = ? AND aktiv = 1')->execute([$name, $z['von'], $z['bis'], $z['pause'], $z['pausen'], $pw['platz'], $pw['plaetze'], $id]);
             return $id;
         }
         if (count(self::schichten()) >= self::MAX_SCHICHTEN) throw new InvalidArgumentException('Höchstens ' . self::MAX_SCHICHTEN . ' Schichten.');
-        self::pdo()->prepare('INSERT INTO schichten (name, von, bis, pause) VALUES (?, ?, ?, ?)')->execute([$name, $z['von'], $z['bis'], $z['pause']]);
+        self::pdo()->prepare('INSERT INTO schichten (name, von, bis, pause, pausen, platz, plaetze) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$name, $z['von'], $z['bis'], $z['pause'], $z['pausen'], $pw['platz'], $pw['plaetze']]);
         return (int)self::pdo()->lastInsertId();
     }
 
@@ -232,17 +327,20 @@ final class Dienst {
         $schicht = $sid > 0 ? self::schicht($sid) : null;
         if ($sid > 0 && !$schicht) throw new InvalidArgumentException('Diese Schicht gibt es nicht mehr.');
         $z = self::zeiten($d, $schicht);
-        $platz = self::platz($d['platz'] ?? '');
+        // Schicht ohne eigene Angaben: Pausen und Arbeitsplätze der Schicht gelten; sonst das Formular.
+        $ohnePlatz = !array_filter(['platz', 'platz2', 'platz3'], fn($f) => is_string($d[$f] ?? null) && trim($d[$f]) !== '');
+        $pw = $schicht && !$z['eigen'] && $ohnePlatz ? self::platzUebernahme($schicht) : self::platzWahl($d, $z);
+        $platz = $pw['platz'];
         $notiz = Personal::zeile($d['notiz'] ?? '', 'Notiz', 80, true);
         if (self::belegt((int)$m['id'], $datum, $z['von'], $z['bis'], $id)) throw new InvalidArgumentException('Zu dieser Zeit ist für ' . $m['name'] . ' schon ein Dienst eingetragen.');
         if (!$alt && count(self::amTag((int)$m['id'], $datum)) >= self::MAX_JE_TAG) throw new InvalidArgumentException('Höchstens ' . self::MAX_JE_TAG . ' Dienste je Tag.');
         if (!$alt && ($a = self::abwesend((int)$m['id'], $datum))) throw new InvalidArgumentException($m['name'] . ' ist an diesem Tag abwesend.');
         $p = self::pdo();
         if ($alt) {
-            $p->prepare('UPDATE dienste SET von = ?, bis = ?, pause = ?, platz = ?, schicht = ?, notiz = ? WHERE id = ?')->execute([$z['von'], $z['bis'], $z['pause'], $platz, $sid, $notiz, $id]);
+            $p->prepare('UPDATE dienste SET von = ?, bis = ?, pause = ?, pausen = ?, platz = ?, plaetze = ?, schicht = ?, notiz = ? WHERE id = ?')->execute([$z['von'], $z['bis'], $z['pause'], $z['pausen'], $platz, $pw['plaetze'], $sid, $notiz, $id]);
             $p->prepare('UPDATE tausch SET status = \'zurueck\' WHERE dienst = ? AND status IN (\'offen\', \'angenommen\')')->execute([$id]);
         } else {
-            $p->prepare('INSERT INTO dienste (mitarbeiter, datum, von, bis, pause, platz, schicht, notiz) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([(int)$m['id'], $datum, $z['von'], $z['bis'], $z['pause'], $platz, $sid, $notiz]);
+            $p->prepare('INSERT INTO dienste (mitarbeiter, datum, von, bis, pause, pausen, platz, plaetze, schicht, notiz) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([(int)$m['id'], $datum, $z['von'], $z['bis'], $z['pause'], $z['pausen'], $platz, $pw['plaetze'], $sid, $notiz]);
             $id = (int)$p->lastInsertId();
         }
         self::geaendert((int)$m['id'], $datum);
@@ -372,9 +470,9 @@ final class Dienst {
         $p->beginTransaction();
         if ($id > 0) $p->prepare('DELETE FROM dienst_vorlage WHERE vorlage = ?')->execute([$id]);
         else { $p->prepare('INSERT INTO dienst_vorlagen (name) VALUES (?)')->execute([$name]); $id = (int)$p->lastInsertId(); }
-        $st = $p->prepare('INSERT INTO dienst_vorlage (vorlage, mitarbeiter, wochentag, von, bis, pause, platz, schicht) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+        $st = $p->prepare('INSERT INTO dienst_vorlage (vorlage, mitarbeiter, wochentag, von, bis, pause, pausen, platz, plaetze, schicht) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
         foreach ($dienste as $ma => $tage) foreach ($tage as $tag => $liste) foreach ($liste as $d) {
-            $st->execute([$id, $ma, (int)date('N', strtotime($tag . ' 12:00:00')), (int)$d['von'], (int)$d['bis'], (int)$d['pause'], (int)$d['platz'], (int)$d['schicht']]);
+            $st->execute([$id, $ma, (int)date('N', strtotime($tag . ' 12:00:00')), (int)$d['von'], (int)$d['bis'], (int)$d['pause'], (string)$d['pausen'], (int)$d['platz'], (string)$d['plaetze'], (int)$d['schicht']]);
         }
         $p->commit();
         return $id;
@@ -389,9 +487,8 @@ final class Dienst {
     private static function eintragen(string $montag, array $zeilen): int {
         $heute = Zeiten::heute();
         $da = self::wochenDienste($montag);
-        $plaetze = self::plaetze();
         $p = self::pdo();
-        $st = $p->prepare('INSERT INTO dienste (mitarbeiter, datum, von, bis, pause, platz, schicht, notiz) VALUES (?, ?, ?, ?, ?, ?, ?, \'\')');
+        $st = $p->prepare('INSERT INTO dienste (mitarbeiter, datum, von, bis, pause, pausen, platz, plaetze, schicht, notiz) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, \'\')');
         $n = 0;
         $leute = [];
         foreach ($zeilen as $z) {
@@ -401,7 +498,8 @@ final class Dienst {
             $leute[$ma] ??= Personal::mitarbeiter($ma, $heute);
             $m = $leute[$ma];
             if (!$m || !$m['aktiv'] || ($m['eintritt'] !== '' && $tag < $m['eintritt']) || ($m['austritt'] !== '' && $tag > $m['austritt']) || self::abwesend($ma, $tag)) continue;
-            $st->execute([$ma, $tag, (int)$z['von'], (int)$z['bis'], (int)$z['pause'], isset($plaetze[(int)$z['platz']]) ? (int)$z['platz'] : 0, (int)$z['schicht']]);
+            $pw = self::platzUebernahme($z);
+            $st->execute([$ma, $tag, (int)$z['von'], (int)$z['bis'], (int)$z['pause'], (string)($z['pausen'] ?? ''), $pw['platz'], $pw['plaetze'], (int)$z['schicht']]);
             if (self::veroeffentlicht($montag)) self::neuMerken($ma, $montag, 'anders');
             $n++;
         }

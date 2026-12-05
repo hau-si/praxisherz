@@ -16,7 +16,7 @@ $erika = ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel'];
 $jetzt = static function (string $wann): void { Zeiten::$jetzt = (int)strtotime($wann); };
 $jetzt('2027-02-01 09:00');   // Montag
 
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 7, 'Schema 7');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 8, 'Schema 8');
 $a = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01'], ['anna', 'ben'], $erika);
 $b = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'mfa', 'login' => 'ben', 'geburt' => '1995-01-01', 'eintritt' => '2021-01-01', 'berufsjahre_ab' => '2018-01-01'], ['anna', 'ben'], $erika);
 
@@ -198,4 +198,50 @@ $t = ['dienst' => $spaet, 'datum' => '2027-03-23'];
 $w = Dienst::tauschWarnungen($t, $anna);
 check(count($w) === 1 && $w[0]['tag'] === '2027-03-24' && $w[0]['art'] === 'ruhe' && str_contains($w[0]['text'], 'nur 8:00 Std.'), 'Tausch: Ruhezeit der Übernehmenden nach dem späten Dienst');
 check(Dienst::tauschWarnungen(['dienst' => $frueh2, 'datum' => '2027-03-25'], $anna) === [] && Dienst::pruefung('2027-03-22', [$anna, $ben]) === [], 'Tausch ohne Folgen: keine Warnung; der Plan selbst bleibt unberührt');
+
+// ---- Pausen mit Uhrzeit und Arbeitsplatz je Block (05.12.2026) ---------------------------------------------------------------------
+$jetzt('2027-04-05 09:00');   // Montag
+$pl = array_keys(Dienst::plaetze());
+check(count($pl) >= 2, 'Arbeitsplätze für die Blöcke vorhanden');
+[$p1, $p2] = [(string)$pl[0], (string)$pl[1]];
+$lang = Dienst::speichern(0, $anna, ['datum' => '2027-04-05', 'von' => '7:30', 'bis' => '16:30', 'p1von' => '12:00', 'p1bis' => '13:00', 'platz' => $p1, 'platz2' => $p2]);
+$d = Dienst::amTag($a, '2027-04-05')[0];
+check((int)$d['pause'] === 60 && $d['pausen'] === '720-780' && $d['plaetze'] === "$p1,$p2" && (int)$d['platz'] === (int)$p1 && Dienst::dauer($d) === 480, 'Pause mit Uhrzeit: Summe bleibt in „pause“, Plätze je Block');
+check(Dienst::bloecke($d) === [['von' => 450, 'bis' => 720, 'platz' => (int)$p1], ['von' => 780, 'bis' => 990, 'platz' => (int)$p2]] && Dienst::pausenText($d) === '12:00–13:00' && Dienst::platzFolge($d) === [(int)$p1, (int)$p2], 'Blöcke um die Pause');
+check(fehler(fn() => Dienst::speichern($lang, $anna, ['von' => '7:30', 'bis' => '16:30', 'p1von' => '12:00']), 'Beginn und Ende der Pause')
+    && fehler(fn() => Dienst::speichern($lang, $anna, ['von' => '7:30', 'bis' => '16:30', 'p1von' => '13:00', 'p1bis' => '12:00']), 'nach ihrem Beginn')
+    && fehler(fn() => Dienst::speichern($lang, $anna, ['von' => '7:30', 'bis' => '16:30', 'p1von' => '7:30', 'p1bis' => '8:00']), 'innerhalb')
+    && fehler(fn() => Dienst::speichern($lang, $anna, ['von' => '7:30', 'bis' => '16:30', 'p1von' => '12:00', 'p1bis' => '13:00', 'p2von' => '13:00', 'p2bis' => '13:30']), 'Arbeitszeit liegen'), 'Pausen geprüft');
+// Zwei Pausen (in beliebiger Reihenfolge eingetragen), dritter Block ohne Arbeitsplatz; gleiche Plätze überall ⇒ kein eigener Eintrag je Block
+Dienst::speichern($lang, $anna, ['von' => '7:30', 'bis' => '17:00', 'p1von' => '15:00', 'p1bis' => '15:15', 'p2von' => '12:00', 'p2bis' => '12:45', 'platz' => $p1, 'platz2' => '', 'platz3' => '0', 'pause' => '99']);
+$d = Dienst::amTag($a, '2027-04-05')[0];
+check($d['pausen'] === '720-765,900-915' && (int)$d['pause'] === 60 && $d['plaetze'] === "$p1,$p1,0" && array_column(Dienst::bloecke($d), 'platz') === [(int)$p1, (int)$p1, 0], 'zwei Pausen geordnet, „wie davor“ und „ohne“');
+Dienst::speichern($lang, $anna, ['von' => '7:30', 'bis' => '16:30', 'p1von' => '12:00', 'p1bis' => '13:00', 'platz' => $p1, 'platz2' => $p1]);
+check(Dienst::amTag($a, '2027-04-05')[0]['plaetze'] === '', 'überall derselbe Platz: nichts je Block gespeichert');
+Dienst::speichern($lang, $anna, ['von' => '7:30', 'bis' => '16:30', 'pause' => '30', 'platz' => $p1]);
+$d = Dienst::amTag($a, '2027-04-05')[0];
+check($d['pausen'] === '' && (int)$d['pause'] === 30 && count(Dienst::bloecke($d)) === 1 && Dienst::pausenText($d) === '30 Min.', 'Pause ohne Uhrzeit bleibt möglich');
+// Schicht mit Pause und Platzwechsel: gilt beim Eintragen ohne eigene Angaben; eigene Angaben gehen vor
+$ganz = Dienst::schichtSpeichern(0, ['name' => 'Ganztags', 'von' => '7:30', 'bis' => '16:30', 'p1von' => '12:00', 'p1bis' => '13:00', 'platz' => $p1, 'platz2' => $p2]);
+$s = Dienst::schicht($ganz);
+check($s['pausen'] === '720-780' && (int)$s['pause'] === 60 && $s['plaetze'] === "$p1,$p2" && Dienst::schichtNamen()[$ganz] === 'Ganztags', 'Schicht mit Pause und Plätzen');
+$mitSchicht = Dienst::speichern(0, $ben, ['datum' => '2027-04-05', 'schicht' => (string)$ganz]);
+$d = Dienst::amTag($b, '2027-04-05')[0];
+check($d['pausen'] === '720-780' && $d['plaetze'] === "$p1,$p2" && (int)$d['schicht'] === $ganz, 'Dienst übernimmt Pause und Plätze der Schicht');
+$eigen = Dienst::speichern(0, $ben, ['datum' => '2027-04-06', 'schicht' => (string)$ganz, 'platz' => $p2]);
+$d = Dienst::amTag($b, '2027-04-06')[0];
+check($d['pausen'] === '720-780' && $d['plaetze'] === '' && (int)$d['platz'] === (int)$p2, 'eigener Arbeitsplatz geht vor, die Pause der Schicht bleibt');
+// Aufgaben bekommt je Block den Platz; ohne Wechsel eine Zeile für den ganzen Dienst
+Dienst::speichern($lang, $anna, ['von' => '7:30', 'bis' => '16:30', 'p1von' => '12:00', 'p1bis' => '13:00', 'platz' => '', 'platz2' => $p2]);
+Dienst::veroeffentlichen('2027-04-05', $erika);
+$tage = json_decode((string)file_get_contents("$dir/austausch/dienstplan.json"), true)['tage'];
+check($tage['2027-04-05'] === ['anna' => [[780, 990, (int)$p2]], 'ben' => [[450, 720, (int)$p1], [780, 990, (int)$p2]]] && $tage['2027-04-06'] === ['ben' => [[450, 990, (int)$p2]]], 'dienstplan.json je Block');
+// Musterwoche und Vorwoche tragen Pausen und Plätze mit
+$vid = Dienst::vorlageSpeichern('2027-04-05', 0, 'Mit Pausen');
+Dienst::vorlageAnwenden('2027-04-12', $vid);
+$d = Dienst::amTag($b, '2027-04-12')[0];
+check($d['pausen'] === '720-780' && $d['plaetze'] === "$p1,$p2", 'Musterwoche mit Pausen und Plätzen');
+Dienst::vorwocheKopieren('2027-04-19');
+$d = Dienst::amTag($a, '2027-04-19')[0];
+check($d['pausen'] === '720-780' && $d['plaetze'] === "0,$p2", 'Vorwoche kopieren mit Pausen und Plätzen');
 echo "personal: Dienstplan in Ordnung\n";
