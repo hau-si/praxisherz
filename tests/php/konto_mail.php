@@ -42,6 +42,24 @@ function test_konto_profilkopf_und_email_bestaetigen(): void {
     check($env->users->handy($id) === '+49 151 2345678', 'Handynummer mit Ländervorwahl');
     $b->post('/konto/handy', ['handy' => '']);
     check($env->users->handy($id) === '', 'Handynummer nicht entfernt');
+    // Eine Nummer für alles: die frühere „Handynummer für SMS-Code“ gilt weiter, bis hier eine gespeichert wird; ein eigenes Feld gibt es nicht mehr
+    $env->db->store('telefon.' . $id, '+4915112345678');
+    $seite = $b->get('/konto')->body;
+    check($env->users->handy($id) === '+4915112345678' && str_contains($seite, 'value="+4915112345678"') && !str_contains($seite, 'Handynummer für SMS-Code') && !str_contains($seite, '/konto/telefon') && substr_count($seite, 'autocomplete="tel"') === 1, 'frühere SMS-Nummer nicht übernommen oder Feld doppelt');
+    check($b->post('/konto/telefon', ['telefon' => '0170 1234567'])->status === 404, 'alter Weg /konto/telefon noch offen');
+    $b->post('/konto/handy', ['handy' => '0170 1234567']);
+    check($env->users->handy($id) === '0170 1234567' && $env->db->setting('telefon.' . $id) === null, 'neue Nummer ersetzt die frühere SMS-Nummer');
+    $b->post('/konto/handy', ['handy' => '']);
+    check($env->users->handy($id) === '', 'Handynummer ganz entfernt');
+    // Meine Farbe: Avatar und Kopf der Seitenleiste
+    $f = $env->users->farbe($id);
+    $seite = $b->get('/konto')->body;
+    check($f >= 1 && $f <= 10 && str_contains($seite, '<div class="side-kopf pf-' . $f . '">') && str_contains($seite, 'class="side-person" href="/konto"') && str_contains($seite, 'id="k-farbe"') && substr_count($seite, 'class="farbwahl pf-') === 10
+        && str_contains($seite, 'class="farbwahl pf-' . $f . ' gew"'), 'Kopf der Seitenleiste in der Farbe der Person, Farbwahl');
+    $neu = $f % 10 + 1;
+    $r = $b->post('/konto/farbe', ['farbe' => (string)$neu]);
+    check(str_contains($r->body, 'Farbe gespeichert') && $env->users->farbe($id) === $neu && str_contains($r->body, '<div class="side-kopf pf-' . $neu . '">') && str_contains($r->body, 'class="avatar pf-' . $neu . '"'), 'Farbe nicht gespeichert');
+    check(str_contains($b->post('/konto/farbe', ['farbe' => '11'])->body, 'gibt es nicht') && $env->users->farbe($id) === $neu, 'unbekannte Farbe angenommen');
     $b->post('/konto/handy', ['handy' => '0151 23456789']);
     // Fünf falsche Eingaben verbrauchen den Code, auch der richtige gilt danach nicht mehr.
     $b->post('/konto/email', ['email' => 'anna2@example.org']);

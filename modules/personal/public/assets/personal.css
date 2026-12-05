@@ -29,6 +29,7 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/
 
 /* Kürzel-Kreis */
 .pe-av { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #d5ebe4; color: #16503f; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.pe-av[class*="pf-"] { background: var(--pf, #d5ebe4); color: #ffffff; }
 .pe-av.gross { width: 56px; height: 56px; font-size: 20px; }
 .pe-aktekopf { display: flex; align-items: center; gap: 14px; }
 .pe-aktekopf h2 { margin: 0 0 2px; font-size: 20px; }

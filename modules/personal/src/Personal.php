@@ -14,6 +14,8 @@ final class Personal {
 
     /** @var array<string,array{email:string,handy:string}> Kontaktdaten der Konten der Basis (Anmeldename → bestätigte E-Mail-Adresse, Handynummer), siehe kontakte(). */
     public static array $konten = [];
+    /** Anmeldename => Farbe der Person (1 … 10) aus dem Benutzerkonto, für die Avatare. */
+    public static array $farben = [];
 
     /**
      * E-Mail-Adresse und Handynummer gehören zum Benutzerkonto (Mein Konto in Praxisherz). Übernimmt sie in die verknüpften Akten
@@ -22,6 +24,8 @@ final class Personal {
      */
     public static function kontakte(array $personen): int {
         self::$konten = [];
+        self::$farben = [];
+        foreach ($personen as $x) if (is_array($x) && is_string($x['login'] ?? null) && is_int($x['farbe'] ?? null) && $x['farbe'] >= 1 && $x['farbe'] <= 10) self::$farben[$x['login']] = $x['farbe'];
         foreach ($personen as $x) if (is_array($x) && is_string($x['login'] ?? null) && isset($x['email'], $x['handy'])) self::$konten[$x['login']] = ['email' => (string)$x['email'], 'handy' => (string)$x['handy']];
         if (!self::$konten) return 0;
         $n = 0;

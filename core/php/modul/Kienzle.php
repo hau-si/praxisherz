@@ -73,7 +73,8 @@ final class KienzleModul {
         foreach (is_array($d['hinweise'] ?? null) ? $d['hinweise'] : [] as $p) if (is_string($p) && isset($apps[$p])) $hin[] = $p;
         $sitzung = is_array($d) && is_int($d['sitzung'] ?? null) ? max(0, min(31536000, $d['sitzung'])) : 0;
         $basis = array_values(array_filter(is_array($d['basis'] ?? null) ? $d['basis'] : [], static fn($r) => is_string($r) && preg_match('/^[a-z]{1,20}$/D', $r)));
-        return ['basis' => $basis, 'apps' => $apps, 'ids' => $ids, 'todo' => $todo, 'hinweise' => $hin, 'sitzung' => $sitzung, 'karte' => is_array($d) && ($d['karte'] ?? false) === true, 'ton' => is_array($d) && ($d['ton'] ?? false) === true, 'zaehler' => $z, 'offen' => $offen, 'admin' => is_array($d) && ($d['admin'] ?? false) === true, 'login' => is_array($d) && is_string($d['login'] ?? null) ? $d['login'] : $this->benutzer()];
+        return ['basis' => $basis, 'apps' => $apps, 'ids' => $ids, 'todo' => $todo, 'hinweise' => $hin, 'sitzung' => $sitzung, 'karte' => is_array($d) && ($d['karte'] ?? false) === true, 'ton' => is_array($d) && ($d['ton'] ?? false) === true, 'zaehler' => $z, 'offen' => $offen, 'admin' => is_array($d) && ($d['admin'] ?? false) === true, 'name' => is_array($d) && is_string($d['name'] ?? null) ? mb_substr($d['name'], 0, 100) : '', 'farbe' => is_array($d) && is_int($d['farbe'] ?? null) && $d['farbe'] >= 1 && $d['farbe'] <= 10 ? $d['farbe'] : 0,
+            'login' => is_array($d) && is_string($d['login'] ?? null) ? $d['login'] : $this->benutzer()];
     }
 
     /**
@@ -87,7 +88,8 @@ final class KienzleModul {
             if (!is_array($p) || !is_string($p['l'] ?? null) || !preg_match('/^[a-z0-9][a-z0-9._-]{0,63}$/D', $p['l'])) continue;
             $txt = static fn($v): array => array_values(array_filter(is_array($v) ? $v : [], fn($x) => is_string($x) && $x !== '' && mb_strlen($x) <= 60));
             $z = ['login' => $p['l'], 'name' => mb_substr(is_string($p['n'] ?? null) && $p['n'] !== '' ? $p['n'] : $p['l'], 0, 100),
-                'gruppen' => $txt($p['g'] ?? []), 'admin' => ($p['a'] ?? false) === true, 'rechte' => $txt($p['r'] ?? [])];
+                'gruppen' => $txt($p['g'] ?? []), 'admin' => ($p['a'] ?? false) === true, 'rechte' => $txt($p['r'] ?? []),
+                'farbe' => is_int($p['f'] ?? null) && $p['f'] >= 1 && $p['f'] <= 10 ? $p['f'] : 0];
             // Nur mit `personen = "kontakt"`: bestätigte E-Mail-Adresse und Handynummer des Kontos ('' = nicht hinterlegt).
             if (array_key_exists('e', $p) || array_key_exists('m', $p)) {
                 $z['email'] = is_string($p['e'] ?? null) && strlen($p['e']) <= 254 && filter_var($p['e'], FILTER_VALIDATE_EMAIL) ? $p['e'] : '';
@@ -108,7 +110,7 @@ final class KienzleModul {
         require_once dirname(__DIR__) . '/Symbole.php';   // die Symbole des Rahmens (View::icon) stehen in der gemeinsamen Tabelle
         require_once $file;
         $m = $this->menue();
-        $nav = ['apps' => $m['apps'], 'appmeta' => array_map(fn($id) => ['id' => $id, 'todo' => false], $m['ids']), 'settings' => [], 'login' => $m['login'], 'admin' => $m['admin'],
+        $nav = ['apps' => $m['apps'], 'appmeta' => array_map(fn($id) => ['id' => $id, 'todo' => false], $m['ids']), 'settings' => [], 'login' => $m['login'], 'name' => $m['name'] !== '' ? $m['name'] : $this->name(), 'farbe' => $m['farbe'], 'admin' => $m['admin'],
             'csrf' => '', 'sitzung' => $m['sitzung'], 'karte' => $m['karte'], 'ton' => $m['ton'], 'updates' => $m['zaehler']['updates'], 'module' => $m['zaehler']['module'], 'sicherung' => $m['zaehler']['sicherung'], 'einrichtung' => $m['zaehler']['einrichtung'],
             'offenLogo' => $m['admin'] && $m['zaehler']['einrichtung'] > 0, 'offen' => $m['offen'], 'basis' => $m['basis'],
             'pfad' => (string)parse_url((string)($this->server['REQUEST_URI'] ?? '/'), PHP_URL_PATH)];
