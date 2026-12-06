@@ -64,6 +64,9 @@ final class Bausteine {
                         }
                         if (array_filter($vs)) $neu['versand'] = $vs;
                     }
+                    // Vorbelegte Möglichkeit (nur Einzelauswahl): am Pad schon gewählt, der Patient kann sie ändern. Zählt die nicht leeren Zeilen.
+                    if ($typ === 'einzel' && is_numeric($b['vorwahl'] ?? null) && (int)$b['vorwahl'] >= 0 && (int)$b['vorwahl'] < count($opt)
+                        && count($opt) === count(array_values($b['optionen']))) $neu['vorwahl'] = (int)$b['vorwahl'];
                     break;
                 case 'liste':
                     $e = is_array($b['eintraege'] ?? null) ? array_values(array_filter(array_map(fn($o) => Seite::zeile($o, "$wo (Eintrag)", 300, false), $b['eintraege']), 'strlen')) : [];

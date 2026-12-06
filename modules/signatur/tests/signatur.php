@@ -611,6 +611,17 @@ $rvJ = json_decode((string)file_get_contents($rvD[0] ?? ''), true);
 check(count($rvD) === 1 && preg_match('/^[0-9a-f]{16}\.json$/D', basename($rvD[0])) && (fileperms($rvD[0]) & 0777) === 0660 && array_diff_key($rvJ, ['zeit' => 1]) === ['format' => 1, 'name' => 'Max Mustermann', 'geburtsdatum' => '1975-01-01', 'weg' => 'mail', 'duplikat' => false, 'email' => 'max@example.org', 'handy' => '0171 5550100'], 'Rechnungsversand: Datei für die Kasse: ' . json_encode($rvJ));
 check(!$RV::melden(['geburtsdatum' => ''] + $rvV) && !$RV::melden(['antworten' => '{}'] + $rvV), 'Rechnungsversand: ohne Geburtsdatum oder Wahl keine Meldung');
 unlink($rvD[0]);
+// E-Mail mit gewähltem Passwortweg und vorbelegte Möglichkeit
+$pwB = Bausteine::pruefen([['typ' => 'einzel', 'frage' => 'Rechnung?', 'optionen' => ['Per Brief', 'E-Mail, Passwort per SMS', 'E-Mail, Passwort Geburtsdatum'], 'versand' => ['post', 'emailsms', 'emailgeb'], 'vorwahl' => 1],
+    ['typ' => 'einzel', 'frage' => 'G', 'optionen' => ['a', 'b'], 'vorwahl' => 5], ['typ' => 'mehrfach', 'frage' => 'H', 'optionen' => ['a', 'b'], 'vorwahl' => 0]]);
+check($pwB[0]['versand'] === ['post', 'emailsms', 'emailgeb'] && $pwB[0]['vorwahl'] === 1 && !isset($pwB[1]['vorwahl']) && !isset($pwB[2]['vorwahl']), 'Rechnungsversand: Passwortweg und Vorbelegung geprüft: ' . json_encode($pwB));
+$pwV = ['bloecke' => json_encode($pwB), 'antworten' => json_encode([$pwB[0]['id'] => 1])] + $rvV;
+check(($RV::wahl($pwV)['passwort'] ?? '') === 'sms' && $RV::wahl($pwV)['weg'] === 'mail' && $RV::text($pwV) === 'per E-Mail, Passwort per SMS an max@example.org', 'Rechnungsversand: E-Mail mit SMS: ' . $RV::text($pwV));
+$pwV['antworten'] = json_encode([$pwB[0]['id'] => 2]);
+check(($RV::wahl($pwV)['passwort'] ?? '') === 'birthdate' && $RV::melden($pwV), 'Rechnungsversand: E-Mail mit Geburtsdatum');
+$rvD = glob("$dir/austausch/versand/*.json") ?: [];
+check(count($rvD) === 1 && (json_decode((string)file_get_contents($rvD[0]), true)['passwort'] ?? '') === 'birthdate', 'Rechnungsversand: Passwortweg steht in der Datei für die Kasse');
+unlink($rvD[0]);
 // im Ablauf: die Ablage meldet nach der Unterschrift, auch ohne Weg nach T2med
 $rvId = $neuerSignierter('');
 Speicher::pdo()->prepare('UPDATE vorgaenge SET bloecke=?, antworten=?, geburtsdatum=? WHERE id=?')->execute([json_encode($rvB), json_encode([$rvB[0]['id'] => 0]), '01.01.1975', $rvId]);

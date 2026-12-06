@@ -1,9 +1,15 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.180
+## 0.22.0-beta.181
 
 - Mitgeliefertes Modul Sono 0.1.0-beta.4 (genormte Echo-Messwerte ohne Zuordnung, Bilder auf Wunsch zusätzlich als TIFF in die Akte, Aufrufe
   „Archiv“ und „Schnellstart“ aus T2med, Kennung der Untersuchungsart in der Warteliste); die Suche findet „Schnellstart“ und „TIFF“. Nicht auf der VM.
+
+## 0.22.0-beta.180
+
+- Mitgeliefert: Kasse 2.3.4-beta.96, Fragebogen 0.1.0-beta.25, Signatur 0.1.0-beta.70 (Patient wählt beim Rechnungsversand per E-Mail, ob das
+  Passwort per SMS kommt oder sein Geburtsdatum ist, und unterschreibt das; vorbelegt ist E-Mail mit SMS). Dazu Briefkasten 0.1.0-beta.8.
+  Keine Änderung am Programm der Basis. Nicht am Pad, nicht im Browser am Handy und nicht auf der VM geprüft.
 
 ## 0.22.0-beta.179
 

@@ -42,9 +42,11 @@ final class Versand {
             ?? $this->db->one('SELECT * FROM patient_versand WHERE schluessel=?', [$this->schluesselAlt($name, $geburt)]);
     }
 
-    private function speichern(string $name, string $geburt, string $weg, bool $duplikat, string $email, string $handy, string $quelle): void {
+    /** $passwort: Wunsch des Patienten für das Passwort der E-Mail (sms | birthdate), '' = Einstellung der Kasse; liegt verschlüsselt beim Kontakt. */
+    private function speichern(string $name, string $geburt, string $weg, bool $duplikat, string $email, string $handy, string $quelle, string $passwort = ''): void {
+        $passwort = $weg === 'mail' && isset(RechnungMail::WEGE[$passwort]) ? $passwort : '';
         $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-        $kontakt = $email === '' && $handy === '' ? '' : base64_encode($nonce . sodium_crypto_secretbox((string)json_encode(['email' => $email, 'handy' => $handy]), $nonce, $this->geheim()));
+        $kontakt = $email === '' && $handy === '' ? '' : base64_encode($nonce . sodium_crypto_secretbox((string)json_encode(['email' => $email, 'handy' => $handy] + ($passwort !== '' ? ['passwort' => $passwort] : [])), $nonce, $this->geheim()));
         $this->db->query('DELETE FROM patient_versand WHERE schluessel=?', [$this->schluesselAlt($name, $geburt)]);
         $this->db->query('INSERT INTO patient_versand(schluessel,weg,duplikat,kontakt,quelle,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(schluessel) DO UPDATE SET weg=excluded.weg,duplikat=excluded.duplikat,kontakt=excluded.kontakt,quelle=excluded.quelle,updated_at=excluded.updated_at',
             [$this->schluessel($name, $geburt), $weg, $duplikat ? 1 : 0, $kontakt, $quelle, time()]);
@@ -76,7 +78,8 @@ final class Versand {
                 if ($email !== '' && (filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 254)) $email = '';
                 $handy = RechnungMail::handy(is_string($d['handy'] ?? null) ? trim($d['handy']) : '');
                 if ($weg === 'mail' && $email === '') continue;
-                $this->speichern($name, $geb, $weg, $weg === 'post' && ($d['duplikat'] ?? false) === true, $email, $handy, $quelle);
+                $passwort = is_string($d['passwort'] ?? null) && isset(RechnungMail::WEGE[$d['passwort']]) ? $d['passwort'] : '';
+                $this->speichern($name, $geb, $weg, $weg === 'post' && ($d['duplikat'] ?? false) === true, $email, $handy, $quelle, $passwort);
                 $n++;
             }
         } catch (\Throwable) {
@@ -90,7 +93,8 @@ final class Versand {
         $n = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
         $klar = $roh !== false && strlen($roh) > $n ? sodium_crypto_secretbox_open(substr($roh, $n), substr($roh, 0, $n), $this->geheim()) : false;
         $d = $klar !== false ? json_decode($klar, true) : null;
-        return ['email' => is_array($d) && is_string($d['email'] ?? null) ? $d['email'] : '', 'handy' => is_array($d) && is_string($d['handy'] ?? null) ? $d['handy'] : ''];
+        return ['email' => is_array($d) && is_string($d['email'] ?? null) ? $d['email'] : '', 'handy' => is_array($d) && is_string($d['handy'] ?? null) ? $d['handy'] : '',
+            'passwort' => is_array($d) && is_string($d['passwort'] ?? null) && isset(RechnungMail::WEGE[$d['passwort']]) ? $d['passwort'] : ''];
     }
 
     private function rechnung(string $id): array {
@@ -106,7 +110,7 @@ final class Versand {
         $g = $this->zeile((string)$row['patient_name'], (string)$row['patient_birthdate']);
         if ($g !== null) return ['weg' => (string)$g['weg'], 'duplikat' => (bool)$g['duplikat'], 'gespeichert' => true, 'quelle' => (string)($g['quelle'] ?? '')] + $this->kontaktLesen((string)$g['kontakt']);
         return ['weg' => $this->config->get('versand', 'standard', 'none') === 'post' ? 'post' : '', 'duplikat' => (bool)$this->config->get('versand', 'duplikat', false),
-            'email' => '', 'handy' => '', 'gespeichert' => false, 'quelle' => ''];
+            'email' => '', 'handy' => '', 'passwort' => '', 'gespeichert' => false, 'quelle' => ''];
     }
 
     public function wahlZurRechnung(string $id): array { return $this->wahl($this->rechnung($id)); }
@@ -125,8 +129,10 @@ final class Versand {
         $handy = RechnungMail::handy($handyRoh);
         if ($handyRoh !== '' && $handy === '') throw new Problem('Bitte die Handynummer mit Vorwahl eingeben, z. B. 0170 1234567.', 422);
         if ($weg === 'mail' && $email === '') throw new Problem('Für den Versand per E-Mail fehlt die E-Mail-Adresse.', 422);
-        if ($weg === 'mail' && $this->mail->weg() === 'sms' && $handy === '') throw new Problem('Für das Passwort per SMS fehlt die Handynummer.', 422);
-        $this->speichern((string)$row['patient_name'], (string)$row['patient_birthdate'], $weg, !empty($eingabe['duplikat']), $email, $handy, '');
+        // Der Wunsch des Patienten für das Passwort (aus Fragebogen oder Unterschriftenpad) bleibt, solange es bei E-Mail bleibt.
+        $wunsch = $weg === 'mail' ? $this->wahl($row)['passwort'] : '';
+        if ($weg === 'mail' && $this->mail->wegFuer($wunsch) === 'sms' && $handy === '') throw new Problem('Für das Passwort per SMS fehlt die Handynummer.', 422);
+        $this->speichern((string)$row['patient_name'], (string)$row['patient_birthdate'], $weg, !empty($eingabe['duplikat']), $email, $handy, '', $wunsch);
         return $this->wahl($row);
     }
 
@@ -151,7 +157,7 @@ final class Versand {
             default => '',
         };
         if ($w['weg'] === 'mail') {
-            $grund = ($row['mail_status'] ?? '') === 'sent' ? 'Bereits per E-Mail gesendet.' : $this->mail->hindernis($row, $w['email'], $w['handy']);
+            $grund = ($row['mail_status'] ?? '') === 'sent' ? 'Bereits per E-Mail gesendet.' : $this->mail->hindernis($row, $w['email'], $w['handy'], $w['passwort']);
             if ($grund === '') return $aus('mail');
             $ersatz = $this->config->get('versand', 'ersatz', false) && ($row['mail_status'] ?? '') !== 'sent';
             return $ersatz && $postGrund === '' ? $aus('post') : $aus('', $grund);
@@ -173,7 +179,7 @@ final class Versand {
         if ($plan['weg'] === '') throw new Problem('Rechnung ' . $row['invoice_number'] . ': ' . $plan['grund'], 409);
         if ($plan['weg'] === 'post') return ['weg' => 'post'] + $this->post->send($id, $plan['duplikat']);
         $w = $this->wahl($row);
-        return ['weg' => 'mail'] + $this->mail->send($id, $w['email'], $w['handy']);
+        return ['weg' => 'mail'] + $this->mail->send($id, $w['email'], $w['handy'], $w['passwort']);
     }
 
     /** Sammelversand: jede Rechnung einzeln, Fehler werden gesammelt statt abzubrechen. */
