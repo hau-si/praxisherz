@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.180
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.4 (genormte Echo-Messwerte ohne Zuordnung, Bilder auf Wunsch zusätzlich als TIFF in die Akte, Aufrufe
+  „Archiv“ und „Schnellstart“ aus T2med, Kennung der Untersuchungsart in der Warteliste); die Suche findet „Schnellstart“ und „TIFF“. Nicht auf der VM.
+
 ## 0.22.0-beta.179
 
 - Mitgeliefertes Modul Sono 0.1.0-beta.3 (Vorbefund vorbelegt, Untersuchungsart Schilddrüse); die Suche findet „Schilddrüse“. Nicht auf der VM.

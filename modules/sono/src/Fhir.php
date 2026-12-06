@@ -76,14 +76,14 @@ class Fhir {
     /**
      * DocumentReference (Profil „Anhang“) für ein PDF in der Akte des Kontexts, wie im T2med-Integrationsleitfaden (1.10).
      */
-    public static function dokumentRessource(string $kontext, string $pdf, string $titel, int $zeit): array {
+    public static function dokumentRessource(string $kontext, string $pdf, string $titel, int $zeit, string $typ = 'application/pdf'): array {
         $iso = date('c', $zeit);
         $titel = trim(preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $titel) ?? '') ?: 'Sonographie';
         $datei = trim(preg_replace('/[^A-Za-z0-9ÄÖÜäöüß _.-]+/u', '', $titel) ?? '') ?: 'dokument';
         return ['resourceType' => 'DocumentReference', 'meta' => ['profile' => [self::ANHANG]],
             'identifier' => [['system' => self::KONTEXT, 'value' => $kontext]], 'status' => 'current', 'date' => $iso,
             'description' => mb_substr($titel, 0, 200),
-            'content' => [['attachment' => ['contentType' => 'application/pdf', 'title' => mb_substr($datei, 0, 80) . '.pdf', 'creation' => $iso, 'data' => base64_encode($pdf)]]]];
+            'content' => [['attachment' => ['contentType' => $typ, 'title' => mb_substr($datei, 0, 80) . ($typ === 'image/tiff' ? '.tif' : '.pdf'), 'creation' => $iso, 'data' => base64_encode($pdf)]]]];
     }
 
     /** Legt das PDF des Befunds in der T2med-Akte ab (POST DocumentReference). Wirft mit verständlicher Meldung. */
@@ -93,6 +93,16 @@ class Fhir {
         $basis = rtrim((string)($this->v['base_url'] ?? ''), '/');
         if ($basis === '') throw new \RuntimeException('T2med ist in der Basis nicht eingerichtet (Einrichtung → T2med).');
         $a = $this->anfrage($basis . '/DocumentReference', $token, 'POST', self::dokumentRessource($kontext, $pdf, $titel, $zeit), ['Content-Type: application/fhir+json'], '');
+        self::antwortPruefen($a['status'], $a['body']);
+    }
+
+    /** Legt die Bilder als mehrseitige TIFF-Datei in der T2med-Akte ab (gleicher Weg wie das PDF; ob T2med TIFF anzeigt, ist nicht dokumentiert). */
+    public function bilderAblegen(string $kontext, string $token, string $tiff, string $titel, int $zeit): void {
+        if (!preg_match('/^[A-Za-z0-9._-]{1,128}$/D', $kontext)) throw new \InvalidArgumentException('Ungültiger T2med-Kontext.');
+        if (!str_starts_with($tiff, "II*\0") || strlen($tiff) > 10 * 1024 * 1024) throw new \InvalidArgumentException('Die Bilddatei ist ungültig oder zu groß.');
+        $basis = rtrim((string)($this->v['base_url'] ?? ''), '/');
+        if ($basis === '') throw new \RuntimeException('T2med ist in der Basis nicht eingerichtet (Einrichtung → T2med).');
+        $a = $this->anfrage($basis . '/DocumentReference', $token, 'POST', self::dokumentRessource($kontext, $tiff, $titel, $zeit, 'image/tiff'), ['Content-Type: application/fhir+json'], '');
         self::antwortPruefen($a['status'], $a['body']);
     }
 

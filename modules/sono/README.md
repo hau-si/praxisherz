@@ -16,10 +16,11 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Bilder zurück:** Das Gerät schickt Bilder und Clips an Praxisherz. Bilder werden als JPEG gespeichert, Clips als MP4 – oder als Einzelbilder (einstellbar).
 - **Netzwerkordner:** Alles liegt im Netzwerkspeicher, ein Ordner je Patientennummer aus T2med, darin je Untersuchung ein Ordner mit Datum.
 - **Befund zusammenklicken:** Abdomen, Urogenital, Carotis-Duplex, Echokardiographie, Beinvenen, Schilddrüse, freier Befund. Gibt es zum Patienten einen Vorbefund derselben Untersuchung, ist dieser vorbelegt (mit Hinweis), sonst der Normalbefund. Der Normalbefund ist vorgewählt; nur das Auffällige wird angeklickt. Die Bausteine lassen sich ändern.
-- **Messwerte vom Gerät** stehen von selbst im Befund. Je Gerät wird einmal zugeordnet, welcher Messwert wohin gehört; das Profil lässt sich exportieren und einlesen.
+- **Messwerte vom Gerät** stehen von selbst im Befund. Genormte Echo-Messwerte (z. B. LVEDD, EF, TAPSE) werden ohne Zuordnung erkannt; für alle anderen wird je Gerät einmal zugeordnet, welcher Messwert wohin gehört. Das Profil lässt sich exportieren und einlesen.
 - **Mehrere Geräte**, jedes einem Arbeitsplatz zuordenbar (dort vorgewählt). Arbeitsplätze wie die Anmeldung lassen sich ohne festes Gerät führen: dort wird das Gerät bei jeder Untersuchung gewählt.
 - **Voruntersuchungen:** frühere Befunde und Bilder desselben Patienten mit einem Klick daneben; frühere Messwerte stehen am Eingabefeld.
-- **PDF und T2med:** PDF mit den gewählten Bildern als Dokument und ein Sono-Eintrag in die Akte.
+- **PDF und T2med:** PDF mit den gewählten Bildern als Dokument und ein Sono-Eintrag in die Akte; auf Wunsch die Bilder zusätzlich als mehrseitige TIFF-Datei.
+- **Schnellstart und Archiv:** weitere Knöpfe in T2med – „Schnellstart“ setzt den Patienten mit einem Klick auf die Warteliste (Untersuchung je Knopf einstellbar), „Archiv“ zeigt seine bisherigen Untersuchungen.
 - **Alte Bilder übernehmen:** vorhandene Bilderordner einlesen (JPEG, PNG, MP4, DICOM, Patientenangaben aus GDT).
 
 ## Was man braucht
@@ -33,7 +34,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 1. **Einrichtung → Module:** „Sono“ installieren.
 2. **Sono → Einstellungen → Sonogeräte → „Gerät hinzufügen“:** Bezeichnung und den Namen des Geräts (AE-Titel) eintragen. Danach zeigt die Seite die Werte, die am Gerät einzutragen sind, und die Anleitung für den Hersteller ([Anleitungen](docs/GERAETE.md)).
 3. **Einrichtung → Sicherheit → Firewall:** die Ports 11112 und 11113 für das Netz freigeben, in dem das Gerät steht.
-4. **Einrichtung → T2med → Drittanbieter-Anbindung:** den Aufruf für „Sono“ in T2med eintragen (`praxisherz-sono://…`).
+4. **Einrichtung → T2med → Drittanbieter-Anbindung:** den Aufruf für „Sono“ in T2med eintragen (`praxisherz-sono://…`); wer mag, zusätzlich „Archiv“ (`praxisherz-sono-archiv://…`) und die Schnellstarts (`praxisherz-sono-1://…` bis `-3`).
 5. **Sono → Einstellungen → Bilder und Netzwerkordner:** Netzwerkspeicher wählen; Clips als Film oder Einzelbilder.
 6. Nach der ersten Untersuchung mit Messungen: **Einstellungen → Messwerte** – die Messwerte des Geräts den Standardwerten zuordnen.
 
