@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.180
+
+- Mitgeliefert: Fragebogen 0.1.0-beta.25 (Editor: „+“ zwischen den Bausteinen, Seite springt nicht mehr, Bedingung „nicht leer“). Dazu gehört
+  Briefkasten 0.1.0-beta.8. Keine Änderung am Programm der Basis.
+
 ## 0.22.0-beta.179
 
 - Mitgeliefertes Modul Sono 0.1.0-beta.3 (Vorbefund vorbelegt, Untersuchungsart Schilddrüse); die Suche findet „Schilddrüse“. Nicht auf der VM.
