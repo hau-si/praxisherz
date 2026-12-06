@@ -1,10 +1,21 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
-## 0.1.0-beta.26
+## 0.1.0-beta.27
 
 - **SMS nur an Handynummern** (Wunsch des Nutzers): „Per SMS“ ist beim Anlegen einer Einladung ausgegraut, bis eine der Form nach gültige Handynummer
   eingetragen ist; an der Einladung ebenso, wenn die gespeicherte Nummer keine Handynummer ist. Festnetznummern gelten nicht mehr (auch nicht für den SMS-Code).
-- Das Ausgrauen beim Anlegen braucht Basis 0.22.0-beta.181; mit älterer Basis prüft nur der Server. Nicht im Browser und nicht auf der VM geprüft.
+- Das Ausgrauen beim Anlegen braucht Basis 0.22.0-beta.184; mit älterer Basis prüft nur der Server. Nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.26
+
+- **Editor: „+“ zwischen den Bausteinen** (Wunsch des Nutzers): Vor jedem Baustein steht ein kleines „+“. Ein Klick zeigt die Arten; nach der Wahl
+  steht der neue Baustein genau an dieser Stelle. „Baustein hinzufügen“ am Ende bleibt.
+- **Fehler behoben: Die Seite sprang bei Änderungen nach oben.** Nach dem Verschieben, Einfügen oder Ändern einer Bedingung bleibt die Seite jetzt
+  an ihrer Stelle; auch nach dem Speichern kehrt sie dorthin zurück.
+- **Bedingung „nicht leer“:** „Zeigen: nur wenn …“ geht jetzt auch nach freien Eingaben (kurzer und langer Text, Zahl, Datum, Telefonnummer,
+  E-Mail-Adresse) – mit „nicht leer (ausgefüllt)“ oder „leer (nicht ausgefüllt)“. **Dafür muss der Briefkasten auf dem Webspace mindestens
+  0.1.0-beta.9 sein;** ein älterer zeigt Fragen mit dieser Bedingung nie an.
+- Im Browser der Vorschau geprüft; nicht auf der VM, nicht mit dem Briefkasten auf dem Webspace. Es wurden keine Entwürfe gezeigt.
 
 ## 0.1.0-beta.25
 

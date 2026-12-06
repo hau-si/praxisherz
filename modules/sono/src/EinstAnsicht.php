@@ -85,7 +85,7 @@ final class EinstAnsicht {
         $bekannt = array_flip(array_column($zeilen, 'kennung'));
         foreach ($g['profil']['zuordnung'] as $z) {   // im Profil, aber von diesem Gerät noch nicht empfangen (z. B. nach dem Einlesen einer Profildatei)
             $kn = Messwerte::kennung($z);
-            if (!isset($bekannt[$kn])) $zeilen[] = ['kennung' => $kn, 'schema' => $z['schema'], 'code' => $z['code'], 'bedeutung' => $z['bedeutung'], 'pfad' => $z['pfad'], 'einheit' => '', 'beispiel' => '', 'ziel' => $z['ziel'], 'faktor' => (float)$z['faktor'], 'vorschlag' => false];
+            if (!isset($bekannt[$kn])) $zeilen[] = ['kennung' => $kn, 'schema' => $z['schema'], 'code' => $z['code'], 'bedeutung' => $z['bedeutung'], 'pfad' => $z['pfad'], 'einheit' => '', 'beispiel' => '', 'ziel' => $z['ziel'], 'faktor' => (float)$z['faktor'], 'vorschlag' => false, 'genormt' => false];
         }
         $o .= self::form('zuordnung', 'messwerte') . '<input type="hidden" name="g" value="' . $g['id'] . '"><div class="so-felder"><label>Name des Profils<input name="profil_name" maxlength="60" value="' . self::h($g['profil']['name']) . '" placeholder="z. B. HS40 Echo"></label>'
             . '<label>Hersteller und Modell<input name="profil_hersteller" maxlength="60" value="' . self::h($g['profil']['hersteller']) . '"></label></div>';
@@ -97,9 +97,9 @@ final class EinstAnsicht {
                     . '<input type="hidden" name="z[' . $i . '][schema]" value="' . self::h($z['schema']) . '"><input type="hidden" name="z[' . $i . '][code]" value="' . self::h($z['code']) . '"><input type="hidden" name="z[' . $i . '][bedeutung]" value="' . self::h($z['bedeutung']) . '"><input type="hidden" name="z[' . $i . '][pfad]" value="' . self::h($z['pfad']) . '"></td>'
                     . '<td>' . self::h(trim($z['beispiel'] . ' ' . $z['einheit'])) . '</td><td><select name="z[' . $i . '][ziel]" aria-label="Standardwert"><option value="">– nicht übernehmen –</option>';
                 foreach (Messwerte::STANDARD as $key => [$name, $einheit]) $o .= '<option value="' . $key . '"' . ($z['ziel'] === $key ? ' selected' : '') . '>' . self::h($name . ($einheit !== '' ? ' (' . $einheit . ')' : '')) . '</option>';
-                $o .= '</select>' . ($z['vorschlag'] ? ' <span class="tag">Vorschlag</span>' : '') . '</td><td><input name="z[' . $i . '][faktor]" value="' . self::h(Messwerte::zahl($z['faktor'])) . '" inputmode="decimal" size="5" maxlength="10" aria-label="Umrechnungsfaktor"></td></tr>';
+                $o .= '</select>' . ($z['vorschlag'] ? ' <span class="tag">Vorschlag</span>' : '') . ($z['genormt'] ? ' <span class="tag ok">genormt</span>' : '') . '</td><td><input name="z[' . $i . '][faktor]" value="' . self::h(Messwerte::zahl($z['faktor'])) . '" inputmode="decimal" size="5" maxlength="10" aria-label="Umrechnungsfaktor"></td></tr>';
             }
-            $o .= '</tbody></table></div><p class="hinweis">„mal“ rechnet die Einheit um (z. B. cm → mm: 10). Vorschläge gelten erst nach dem Speichern.</p>';
+            $o .= '</tbody></table></div><p class="hinweis">„mal“ rechnet die Einheit um (z. B. cm → mm: 10). Vorschläge gelten erst nach dem Speichern. Mit „genormt“ gekennzeichnete Messungen der Echokardiographie tragen eine herstellerübergreifende Kennung und werden auch ohne Speichern übernommen; die Einheit rechnet Praxisherz dabei selbst um.</p>';
         }
         $o .= '<p><button class="primary" type="submit">Zuordnung speichern</button> <a class="button secondary mit-icon" href="' . self::h(Ansicht::u('/profil/' . $g['id'] . '.json')) . '">' . Ansicht::ico('export') . 'Profil als Datei</a> '
             . '<label class="button secondary mit-icon so-datei">' . Ansicht::ico('import') . 'Profil einlesen<input type="file" accept=".json,application/json" data-profil="' . self::h(Ansicht::u('/profil/' . $g['id'])) . '" hidden></label></p></form>';
@@ -132,7 +132,15 @@ final class EinstAnsicht {
         $o = '<section class="card" id="akte"><h2>Eintrag in T2med ' . Ansicht::hilfe('Beim Übertragen entsteht in der Patientenakte ein Texteintrag mit diesem Kürzel und das PDF als Dokument. T2med nimmt Einträge nur an, solange die Akte aus T2med heraus geöffnet wurde (höchstens 4 Stunden).') . '</h2>' . self::form('akte', 'akte')
             . '<div class="so-felder"><label>Kürzel des Eintrags<input name="akte_kuerzel" maxlength="12" pattern="[A-Za-z0-9ÄÖÜäöü]{1,12}" value="' . self::h(Speicher::wert('akte_kuerzel', 'SONO')) . '"></label><label>Inhalt des Eintrags<select name="akte_umfang">';
         foreach (self::UMFANG as $id => $t) $o .= '<option value="' . $id . '"' . (Speicher::wert('akte_umfang', 'voll') === $id ? ' selected' : '') . '>' . self::h($t) . '</option>';
-        return $o . '</select></label></div><p><button class="primary" type="submit">Speichern</button></p></form></section>';
+        $o .= '</select></label></div><p><label class="check"><input type="checkbox" name="akte_tiff" value="1"' . (Speicher::wert('akte_tiff') === '1' ? ' checked' : '') . '> Bilder zusätzlich als eine TIFF-Datei in die Akte (eine Seite je Bild) '
+            . Ansicht::hilfe('Die für das PDF gewählten Bilder stehen immer im Befund-PDF. Mit diesem Haken kommen sie zusätzlich als eigene, mehrseitige Bilddatei in die Akte. Ob T2med solche Dateien annimmt und anzeigt, bitte zuerst an einem Testpatienten ausprobieren.') . '</label></p>'
+            . '<h3>Schnellstart aus T2med ' . Ansicht::hilfe('Neben „Sono“ gibt es in T2med (Einrichtung → T2med → Drittanbieter-Anbindung) drei Schnellstart-Knöpfe und „Archiv“. Ein Schnellstart setzt den geöffneten Patienten mit einem Klick auf die Warteliste des Geräts an diesem Arbeitsplatz. „Archiv“ zeigt die bisherigen Untersuchungen des Patienten.') . '</h3><div class="so-felder">';
+        foreach ([1, 2, 3] as $n) {
+            $o .= '<label>Schnellstart ' . $n . '<select name="schnell_' . $n . '">';
+            foreach (Bausteine::ARTEN as $id => $t) $o .= '<option value="' . $id . '"' . (Start::schnellArt($n) === $id ? ' selected' : '') . '>' . self::h($t) . '</option>';
+            $o .= '</select></label>';
+        }
+        return $o . '</div><p><button class="primary" type="submit">Speichern</button></p></form></section>';
     }
 
     /** Arbeitsplätze ohne Vorwahl (z. B. Anmeldung): dort wählt man bei jeder neuen Untersuchung das Gerät. */

@@ -32,6 +32,8 @@ RUHE = 1.5                                     # Sekunden, die eine empfangene D
 ABLAGE_TAKT = 10
 ARTEN = {'abdomen': 'Sonographie Abdomen', 'urogenital': 'Sonographie Urogenital', 'carotis': 'Duplex Carotiden', 'echo': 'Echokardiographie',
          'venen': 'Sonographie Beinvenen', 'schilddruese': 'Sonographie Schilddruese', 'frei': 'Sonographie'}
+# Feste Kennung je Untersuchungsart in der Warteliste (Schema 99PH); Geräte, die das können, ordnen ihr eine Voreinstellung zu.
+KENNUNG = {'abdomen': 'ABD', 'urogenital': 'URO', 'carotis': 'CAR', 'echo': 'ECHO', 'venen': 'VEN', 'schilddruese': 'SD', 'frei': 'SONO'}
 ZUSTAND = {'ablage': 0.0, 'proc': None, 'aufraeumen': 0.0, 'stand': 0.0}
 
 
@@ -82,6 +84,11 @@ def wartelisten_eintrag(s, geraet) -> bytes:
     ds.StudyInstanceUID = s['uid']
     ds.RequestedProcedureDescription = titel
     ds.RequestedProcedureID = s['nr']
+    kennung = Dataset()
+    kennung.CodeValue = KENNUNG.get(s['art'], KENNUNG['frei'])
+    kennung.CodingSchemeDesignator = '99PH'
+    kennung.CodeMeaning = titel
+    ds.RequestedProcedureCodeSequence = [kennung]
     schritt = Dataset()
     schritt.Modality = 'US'
     schritt.ScheduledStationAETitle = geraet['ae']
@@ -91,6 +98,7 @@ def wartelisten_eintrag(s, geraet) -> bytes:
     schritt.ScheduledPerformingPhysicianName = ''
     schritt.ScheduledProcedureStepDescription = titel
     schritt.ScheduledProcedureStepID = s['nr']
+    schritt.ScheduledProtocolCodeSequence = [kennung]
     ds.ScheduledProcedureStepSequence = [schritt]
     ds.file_meta = FileMetaDataset()
     ds.file_meta.TransferSyntaxUID = '1.2.840.10008.1.2.1'

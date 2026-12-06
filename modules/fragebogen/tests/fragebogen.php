@@ -270,6 +270,20 @@ $js = 'const f = require(process.argv[1]); const b = JSON.parse(process.argv[2])
     . 'process.stdout.write(JSON.stringify(o));';
 $o = json_decode((string)shell_exec('node -e ' . escapeshellarg($js) . ' ' . escapeshellarg($repo . '/briefkasten/public/formular.js') . ' ' . escapeshellarg(json_encode($probe))), true);
 check($o[0] === 'j,s,a,m,u' && $o[1] === 'j,w,s,a,m,u', 'Folgefrage nur bei passender Antwort');
+// Bedingung nach freien Eingaben: „nicht leer“ bzw. „leer“ – Server und Browser rechnen gleich.
+$frei = Boegen::pruefen(['bausteine' => [
+    ['id' => 't', 'typ' => 'text', 'frage' => 'Hausarzt'],
+    ['id' => 'v', 'typ' => 'text', 'frage' => 'Seit wann dort?', 'pflicht' => true, 'wenn' => ['id' => 't', 'op' => 'gefuellt', 'wert' => 'egal']],
+    ['id' => 'l', 'typ' => 'janein', 'frage' => 'Sollen wir einen empfehlen?', 'wenn' => ['id' => 't', 'op' => 'leer']],
+]]);
+check($frei['bausteine'][1]['wenn'] === ['id' => 't', 'op' => 'gefuellt'] && $frei['bausteine'][2]['wenn'] === ['id' => 't', 'op' => 'leer'], 'Bedingung „nicht leer“/„leer“ gespeichert: ' . json_encode($frei['bausteine']));
+try { Boegen::pruefen(['bausteine' => [['id' => 't', 'typ' => 'text', 'frage' => 'x'], ['id' => 'v', 'typ' => 'text', 'frage' => 'y', 'wenn' => ['id' => 't', 'op' => 'quatsch']]]]); check(false, 'unbekannte Bedingung angenommen'); } catch (InvalidArgumentException) {}
+try { Boegen::antwortenPruefen($frei, ['t' => 'Dr. Beispiel']); check(false, 'Pflicht-Folgefrage nach ausgefülltem Text fehlt'); } catch (InvalidArgumentException) {}
+check(array_keys(Boegen::antwortenPruefen($frei, ['t' => 'Dr. Beispiel', 'v' => '2020', 'l' => 'ja'])) === ['t', 'v'] && array_keys(Boegen::antwortenPruefen($frei, ['v' => '2020', 'l' => 'ja'])) === ['l'], 'Folgefragen nach „nicht leer“/„leer“ auf dem Server');
+$js = 'const f = require(process.argv[1]); const b = JSON.parse(process.argv[2]);'
+    . 'process.stdout.write(JSON.stringify([{}, {t: ""}, {t: "  "}, {t: "Dr. Beispiel"}].map(a => f.folge(b, a).map(x => x.id).join(","))));';
+$o2 = json_decode((string)shell_exec('node -e ' . escapeshellarg($js) . ' ' . escapeshellarg($repo . '/briefkasten/public/formular.js') . ' ' . escapeshellarg(json_encode($frei))), true);
+check($o2 === ['t,l', 't,l', 't,l', 't,v'], 'Folgefragen nach „nicht leer“/„leer“ im Browser: ' . json_encode($o2));
 check($o[2] !== '' && $o[3] !== '' && $o[4] === '', 'Prüfung im Browser');
 check($o[5] === '{"j":"nein","s":3}' && $o[6] === 'A, C', 'nur sichtbare Antworten gehen mit');
 

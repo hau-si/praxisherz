@@ -69,6 +69,10 @@ ul.fb-vorlagen li.fb-aus > div b, ul.fb-vorlagen li.fb-aus > .mark-icon { opacit
 ol.fb-bausteine { list-style: none; margin: 0; padding: 0; counter-reset: bs; }
 ol.fb-bausteine > li { counter-increment: bs; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0 0 8px; background: #fbfcfb; }
 ol.fb-bausteine > li.info { background: #f1f5f4; }
+ol.fb-bausteine > li.fb-plus { counter-increment: none; border: 0; background: none; padding: 0; margin: -4px 0 4px; text-align: center; line-height: 1; }
+.fb-plus-knopf { width: 24px; height: 24px; min-height: 0; padding: 0; border-radius: 999px; border: 1px solid #a3d0c2; background: #ffffff; color: #5c6e69; font-size: 16px; font-weight: 700; line-height: 1; cursor: pointer; opacity: .55; }
+.fb-plus-knopf:hover, .fb-plus-knopf:focus-visible { opacity: 1; border-color: #12695d; color: #12695d; }
+ol.fb-bausteine > li.fb-plus select { width: auto; margin: 0; }
 .fb-bs-kopf { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .fb-bs-kopf::before { content: counter(bs) "."; font-weight: 700; color: #5c6e69; min-width: 22px; }
 .fb-bs-kopf select { width: auto; margin: 0; }

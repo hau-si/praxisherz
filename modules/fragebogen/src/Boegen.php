@@ -12,6 +12,8 @@ final class Boegen {
     public const TYPEN = ['info' => 'Hinweistext', 'janein' => 'Ja/Nein', 'auswahl' => 'Auswahl (eine)', 'mehrfach' => 'Mehrfachauswahl', 'skala' => 'Skala (Zahlen)',
         'text' => 'Kurzer Text', 'textlang' => 'Langer Text', 'datum' => 'Datum', 'zahl' => 'Zahl', 'telefon' => 'Telefonnummer', 'email' => 'E-Mail-Adresse',
         'unterschrift' => 'Unterschrift', 'ergebnis' => 'Rechenfeld (nur für die Praxis)'];
+    /** Freie Eingaben: Bedingungen darauf heißen „ausgefüllt“ (op gefuellt) oder „leer“ (formular.js rechnet gleich). */
+    public const FREI = ['text', 'textlang', 'datum', 'zahl', 'telefon', 'email'];
     /** Geschlecht für Bedingungen (aus T2med: female, male, other, unknown). */
     public const GESCHLECHTER = ['w' => 'weiblich', 'm' => 'männlich', 'd' => 'divers'];
     /** Rechenfelder: Summe der Punkte gewählter Fragen (z. B. CAT) oder BMI aus Größe (cm) und Gewicht (kg). */
@@ -135,6 +137,15 @@ final class Boegen {
                 foreach ($aus as $vor) if ($vor['id'] === (string)$wenn['id']) $ziel = $vor;
                 if (!$ziel) throw new \InvalidArgumentException($nr . ': Die Bedingung muss sich auf eine frühere Frage beziehen.');
                 $wert = $wenn['wert'] ?? '';
+                if (in_array($ziel['typ'], self::FREI, true)) {
+                    // Freie Eingaben (Text, Zahl, Datum …): Bedingung „ausgefüllt“ oder „leer“ statt eines Werts.
+                    $op = (string)($wenn['op'] ?? '');
+                    if (!in_array($op, ['gefuellt', 'leer'], true)) throw new \InvalidArgumentException($nr . ': Bedingungen gehen nur nach Ja/Nein, Auswahl oder Skala – bei freien Eingaben nur „nicht leer“ oder „leer“.');
+                    $n['wenn'] = ['id' => $ziel['id'], 'op' => $op];
+                    $ids[$id] = true;
+                    $aus[] = $n;
+                    continue;
+                }
                 if ($ziel['typ'] === 'janein') {
                     if (!in_array($wert, ['ja', 'nein'], true)) throw new \InvalidArgumentException($nr . ': Bedingung „ja“ oder „nein“.');
                 } elseif (in_array($ziel['typ'], ['auswahl', 'mehrfach'], true)) {
@@ -207,6 +218,10 @@ final class Boegen {
     private static function sichtbar(array $b, array $antworten): bool {
         if (!isset($b['wenn'])) return true;
         $w = $antworten[$b['wenn']['id']] ?? null;
+        if (isset($b['wenn']['op'])) {
+            $voll = $w !== null && !is_array($w) && trim((string)$w) !== '';
+            return $b['wenn']['op'] === 'leer' ? !$voll : $voll;
+        }
         if ($w === null) return false;
         return is_array($w) ? in_array($b['wenn']['wert'], $w, true) : (string)$w === (string)$b['wenn']['wert'];
     }
