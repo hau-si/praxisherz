@@ -4,7 +4,7 @@ date_default_timezone_set('Europe/Berlin');
 // Rechnungsversand: verschlüsselte E-Mail (Passwort per SMS oder Geburtsdatum), Versandweg je Patient, Duplikat per Post, Sammelversand.
 // Keine echte Verbindung: Mailserver, SMS und Letterxpress sind nachgestellt; nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{App, Config, Duplikat, HttpClient, Problem, RechnungMail, ReceiptMailer, Settings};
+use KienzleKasse\{App, Config, Duplikat, HttpClient, Problem, RechnungMail, ReceiptMailer, Settings, Versand};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function rejects(callable $fn, string $message, int $http = 0): Problem {
@@ -97,14 +97,14 @@ try {
     $st = $app->state($vi, $br);
     $id = $st['invoices'][0]['id'];
     check($st['versand'] === ['email' => true, 'passwort' => 'sms', 'sms' => true, 'live' => false], 'Stand des Rechnungsversands falsch');
-    check($st['invoices'][0]['versand'] === ['weg' => '', 'duplikat' => false, 'email' => '', 'handy' => '', 'gespeichert' => false], 'Vorgabe ohne gespeicherten Versandweg falsch');
+    check($st['invoices'][0]['versand'] === ['weg' => '', 'duplikat' => false, 'email' => '', 'handy' => '', 'gespeichert' => false, 'quelle' => ''], 'Vorgabe ohne gespeicherten Versandweg falsch');
     rejects(fn() => $app->invoiceEmail($vi, ['invoice_id' => $id, 'email' => 'erika@example.org']), 'Versand ohne Handynummer', 422);
     rejects(fn() => $app->invoiceEmail($vi, ['invoice_id' => $id, 'email' => 'keine-adresse', 'handy' => '0170 1234567']), 'Versand an ungültige Adresse', 422);
     $e = $app->invoiceEmail($vi, ['invoice_id' => $id, 'email' => 'erika@example.org', 'handy' => '0170 1234567', 'merken' => true]);
     check($e['status'] === 'simulated' && !$mailer->mails && !$sms, 'Im Testmodus wurde etwas verschickt');
     $inv = $app->state($vi, $br)['invoices'][0];
     check($inv['mail']['status'] === 'simulated' && $inv['mail']['weg'] === 'sms', 'Versandstand nicht gespeichert');
-    check($inv['versand'] === ['weg' => 'mail', 'duplikat' => false, 'gespeichert' => true, 'email' => 'erika@example.org', 'handy' => '+491701234567'], 'Versandweg nicht für den Patienten gemerkt');
+    check($inv['versand'] === ['weg' => 'mail', 'duplikat' => false, 'gespeichert' => true, 'quelle' => '', 'email' => 'erika@example.org', 'handy' => '+491701234567'], 'Versandweg nicht für den Patienten gemerkt');
     // Kein Klartext in der Datenbank: weder Name noch Adresse noch Nummer.
     $zeile = $app->db->one('SELECT * FROM patient_versand');
     check(!str_contains(json_encode($zeile), 'example.org') && !str_contains(json_encode($zeile), '1701234567') && !str_contains(json_encode($zeile), 'Musterfrau') && strlen($zeile['schluessel']) === 64, 'Kontakt im Klartext gespeichert');
@@ -167,6 +167,28 @@ try {
     check($app->db->one('SELECT lxp_duplikat FROM invoice_inbox WHERE id=?', [$id3])['lxp_duplikat'] === 1, 'Duplikat nicht vermerkt');
     $app->versandMerken($id3, ['vergessen' => true]);
     check($app->versandWahl($id3)['gespeichert'] === false && $app->db->one('SELECT COUNT(*) AS n FROM patient_versand')['n'] === 0, 'Versandweg nicht gelöscht');
+    // 5b. Versandwahl aus dem Fragebogen: Datei im Austauschordner wird Voreinstellung des Patienten (Name in anderer Schreibweise, mit Titel).
+    $aus = sys_get_temp_dir() . '/ks-vs-austausch-' . bin2hex(random_bytes(4)); mkdir($aus . '/versand', 0700, true); $dirs[] = $aus;
+    Versand::$austausch = $aus;
+    $ablegen = fn(string $n, array $d) => file_put_contents("$aus/versand/$n.json", json_encode($d));
+    $ablegen('00000000000000a1', ['format' => 1, 'name' => 'Mustermann, Dr. Max', 'geburtsdatum' => '1975-01-01', 'weg' => 'post', 'duplikat' => true]);
+    $ablegen('00000000000000a2', ['format' => 1, 'name' => 'Unbekannt, Ute', 'geburtsdatum' => '1980-02-02', 'weg' => 'mail', 'email' => '']);   // E-Mail ohne Adresse: nichts
+    $ablegen('00000000000000a3', ['format' => 2, 'name' => 'Max Mustermann', 'geburtsdatum' => '1975-01-01', 'weg' => 'mail', 'email' => 'x@example.org']);   // fremdes Format
+    file_put_contents("$aus/versand/00000000000000a4.json", '{kaputt');
+    file_put_contents("$aus/versand/fremd.txt", 'x');
+    $app->openInbox();
+    $w = $app->versandWahl($id4);
+    check($w['weg'] === 'post' && $w['duplikat'] === true && $w['gespeichert'] === true && $w['quelle'] === 'fragebogen', 'Versandwahl aus dem Fragebogen nicht übernommen: ' . json_encode($w));
+    check(glob("$aus/versand/*.json") === [] && is_file("$aus/versand/fremd.txt") && $app->db->one('SELECT COUNT(*) AS n FROM patient_versand')['n'] === 1, 'Austauschdateien nicht aufgeräumt oder Unbrauchbares übernommen');
+    $ablegen('00000000000000b1', ['format' => 1, 'name' => 'Max Mustermann', 'geburtsdatum' => '1975-01-01', 'weg' => 'mail', 'email' => 'max@example.org', 'handy' => '0170 7654321']);
+    $app->openInbox();
+    $w = $app->versandWahl($id4);
+    check($w['weg'] === 'mail' && $w['email'] === 'max@example.org' && $w['handy'] !== '' && $app->db->one('SELECT COUNT(*) AS n FROM patient_versand')['n'] === 1, 'Neue Wahl aus dem Fragebogen ersetzt die alte nicht: ' . json_encode($w));
+    $app->versandMerken($id4, ['weg' => 'post']);
+    check($app->versandWahl($id4)['quelle'] === '' && $app->versandWahl($id4)['weg'] === 'post', 'Wahl von Hand ersetzt die aus dem Fragebogen nicht');
+    $app->versandMerken($id4, ['vergessen' => true]);
+    Versand::$austausch = '/nicht/vorhanden';
+    check($app->openInbox() !== null, 'Fehlender Austauschordner stört');
     rejects(fn() => $app->versandSenden([]), 'Leerer Sammelversand', 422);
     rejects(fn() => $app->versandSenden(array_map(fn($i) => str_repeat(dechex($i % 16), 32) . $i, range(1, 51))), 'Mehr als 50 Rechnungen', 422);
 

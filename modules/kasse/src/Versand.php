@@ -16,8 +16,68 @@ final class Versand {
 
     private function geheim(): string { return hex2bin((string)$this->config->get('app', 'encryption_key')); }
 
+    /** Austauschordner mit dem Modul Fragebogen: dort legt der Fragebogen die Versandwahl des Patienten ab (versand/<kennung>.json). */
+    public static string $austausch = '/var/spool/kienzle/austausch/fragebogen_kasse';
+    private const TITEL = ['dr', 'dr.', 'med', 'med.', 'prof', 'prof.', 'dent', 'dent.', 'herr', 'frau'];
+
+    /**
+     * Prüfwert des Patienten: Namensteile ohne Titel in fester Reihenfolge + Geburtsdatum. So passen „Mustermann, Max“ auf der Rechnung
+     * und „Max Mustermann“ aus dem Fragebogen zusammen.
+     */
     public function schluessel(string $name, string $geburt): string {
+        $teile = array_values(array_diff(explode(' ', T2medInvoice::name($name)), self::TITEL, ['']));
+        sort($teile, SORT_STRING);
+        return hash_hmac('sha256', 'versand2|' . implode(' ', $teile) . '|' . $geburt, $this->geheim());
+    }
+
+    /** Prüfwert der ersten Fassung (Name in der Schreibweise der Rechnung); wird noch gelesen und beim Speichern ersetzt. */
+    private function schluesselAlt(string $name, string $geburt): string {
         return hash_hmac('sha256', 'versand|' . T2medInvoice::name($name) . '|' . $geburt, $this->geheim());
+    }
+
+    private function zeile(string $name, string $geburt): ?array {
+        return $this->db->one('SELECT * FROM patient_versand WHERE schluessel=?', [$this->schluessel($name, $geburt)])
+            ?? $this->db->one('SELECT * FROM patient_versand WHERE schluessel=?', [$this->schluesselAlt($name, $geburt)]);
+    }
+
+    private function speichern(string $name, string $geburt, string $weg, bool $duplikat, string $email, string $handy, string $quelle): void {
+        $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        $kontakt = $email === '' && $handy === '' ? '' : base64_encode($nonce . sodium_crypto_secretbox((string)json_encode(['email' => $email, 'handy' => $handy]), $nonce, $this->geheim()));
+        $this->db->query('DELETE FROM patient_versand WHERE schluessel=?', [$this->schluesselAlt($name, $geburt)]);
+        $this->db->query('INSERT INTO patient_versand(schluessel,weg,duplikat,kontakt,quelle,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(schluessel) DO UPDATE SET weg=excluded.weg,duplikat=excluded.duplikat,kontakt=excluded.kontakt,quelle=excluded.quelle,updated_at=excluded.updated_at',
+            [$this->schluessel($name, $geburt), $weg, $duplikat ? 1 : 0, $kontakt, $quelle, time()]);
+    }
+
+    /**
+     * Versandwahl der Patienten aus dem Modul Fragebogen übernehmen (Frage „Wie möchten Sie Ihre Rechnungen erhalten?“): je Datei ein Patient,
+     * gespeichert als Voreinstellung wie von Hand gemerkt (Quelle „fragebogen“). Jede Datei wird danach gelöscht; Unbrauchbares ebenfalls.
+     * Fehlt zur Wahl „E-Mail“ die Adresse, bleibt die bisherige Einstellung. Wirft nie.
+     */
+    public function uebernehmen(): int {
+        $n = 0;
+        try {
+            $dateien = is_dir(self::$austausch . '/versand') ? (glob(self::$austausch . '/versand/*.json') ?: []) : [];
+            foreach (array_slice($dateien, 0, 200) as $datei) {
+                if (!preg_match('/^[a-f0-9]{16}\.json$/D', basename($datei)) || is_link($datei)) continue;
+                $roh = (int)@filesize($datei) <= 4096 ? @file_get_contents($datei) : false;
+                @unlink($datei);
+                $d = is_string($roh) ? json_decode($roh, true) : null;
+                if (!is_array($d) || ($d['format'] ?? null) !== 1) continue;
+                $name = is_string($d['name'] ?? null) ? trim($d['name']) : '';
+                $geb = is_string($d['geburtsdatum'] ?? null) ? $d['geburtsdatum'] : '';
+                $weg = (string)($d['weg'] ?? '');
+                if ($name === '' || mb_strlen($name) > 80 || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) || !in_array($weg, ['post', 'mail'], true)) continue;
+                $email = is_string($d['email'] ?? null) ? trim($d['email']) : '';
+                if ($email !== '' && (filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 254)) $email = '';
+                $handy = RechnungMail::handy(is_string($d['handy'] ?? null) ? trim($d['handy']) : '');
+                if ($weg === 'mail' && $email === '') continue;
+                $this->speichern($name, $geb, $weg, $weg === 'post' && ($d['duplikat'] ?? false) === true, $email, $handy, 'fragebogen');
+                $n++;
+            }
+        } catch (\Throwable) {
+            // Der Austausch darf die Kasse nie aufhalten.
+        }
+        return $n;
     }
 
     private function kontaktLesen(string $cipher): array {
@@ -38,10 +98,10 @@ final class Versand {
      * @return array{weg:string,duplikat:bool,email:string,handy:string,gespeichert:bool}
      */
     public function wahl(array $row): array {
-        $g = $this->db->one('SELECT * FROM patient_versand WHERE schluessel=?', [$this->schluessel((string)$row['patient_name'], (string)$row['patient_birthdate'])]);
-        if ($g !== null) return ['weg' => (string)$g['weg'], 'duplikat' => (bool)$g['duplikat'], 'gespeichert' => true] + $this->kontaktLesen((string)$g['kontakt']);
+        $g = $this->zeile((string)$row['patient_name'], (string)$row['patient_birthdate']);
+        if ($g !== null) return ['weg' => (string)$g['weg'], 'duplikat' => (bool)$g['duplikat'], 'gespeichert' => true, 'quelle' => (string)($g['quelle'] ?? '')] + $this->kontaktLesen((string)$g['kontakt']);
         return ['weg' => $this->config->get('versand', 'standard', 'none') === 'post' ? 'post' : '', 'duplikat' => (bool)$this->config->get('versand', 'duplikat', false),
-            'email' => '', 'handy' => '', 'gespeichert' => false];
+            'email' => '', 'handy' => '', 'gespeichert' => false, 'quelle' => ''];
     }
 
     public function wahlZurRechnung(string $id): array { return $this->wahl($this->rechnung($id)); }
@@ -61,17 +121,14 @@ final class Versand {
         if ($handyRoh !== '' && $handy === '') throw new Problem('Bitte die Handynummer mit Vorwahl eingeben, z. B. 0170 1234567.', 422);
         if ($weg === 'mail' && $email === '') throw new Problem('Für den Versand per E-Mail fehlt die E-Mail-Adresse.', 422);
         if ($weg === 'mail' && $this->mail->weg() === 'sms' && $handy === '') throw new Problem('Für das Passwort per SMS fehlt die Handynummer.', 422);
-        $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-        $kontakt = $email === '' && $handy === '' ? '' : base64_encode($nonce . sodium_crypto_secretbox((string)json_encode(['email' => $email, 'handy' => $handy]), $nonce, $this->geheim()));
-        $this->db->query('INSERT INTO patient_versand(schluessel,weg,duplikat,kontakt,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(schluessel) DO UPDATE SET weg=excluded.weg,duplikat=excluded.duplikat,kontakt=excluded.kontakt,updated_at=excluded.updated_at',
-            [$this->schluessel((string)$row['patient_name'], (string)$row['patient_birthdate']), $weg, !empty($eingabe['duplikat']) ? 1 : 0, $kontakt, time()]);
+        $this->speichern((string)$row['patient_name'], (string)$row['patient_birthdate'], $weg, !empty($eingabe['duplikat']), $email, $handy, '');
         return $this->wahl($row);
     }
 
     /** Gespeicherten Versandweg des Patienten dieser Rechnung löschen (es gilt wieder die Vorgabe). */
     public function vergessen(string $id): array {
         $row = $this->rechnung($id);
-        $this->db->query('DELETE FROM patient_versand WHERE schluessel=?', [$this->schluessel((string)$row['patient_name'], (string)$row['patient_birthdate'])]);
+        foreach ([$this->schluessel((string)$row['patient_name'], (string)$row['patient_birthdate']), $this->schluesselAlt((string)$row['patient_name'], (string)$row['patient_birthdate'])] as $s) $this->db->query('DELETE FROM patient_versand WHERE schluessel=?', [$s]);
         return $this->wahl($row);
     }
 

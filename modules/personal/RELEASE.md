@@ -1,5 +1,16 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.27
+
+- **Feiertage aus Praxis → Öffnungszeiten** (Wunsch des Nutzers): An Feiertagen kostet Urlaub keinen Urlaubstag, und das Soll im Stundenkonto ist 0 –
+  das galt schon; neu ist:
+  - Unter Einstellungen → „Urlaub und Stundenkonto“ sehen Sie die **übernommenen Feiertage** dieses und des nächsten Jahres als Liste. Steht dort
+    nichts, fehlt unter Praxis → Öffnungszeiten → Einstellungen → Feiertage das Bundesland.
+  - Der **Gehaltsrechner** („je anwesender Stunde“) zählt die Feiertage des Jahres auf Montag bis Freitag von dort; die Zahl in den Einstellungen
+    gilt nur noch, solange keine Feiertage übernommen sind.
+  - Mit Basis 0.22.0-beta.175 kommen die Feiertage **von selbst** an – bisher erst, nachdem jemand die Seite Öffnungszeiten geöffnet hatte.
+- **Nicht geprüft:** auf der VM. Keine Entwürfe gezeigt.
+
 ## 0.1.0-beta.26
 
 - **Urlaubsplan → Jahr als Kalender** (Wahl: Entwurf A; ersetzt den Zeitstrahl aus beta.25): je Monat ein Kalenderblatt wie in „Mein Jahr“,

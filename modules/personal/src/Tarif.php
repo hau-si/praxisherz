@@ -402,7 +402,8 @@ final class Tarif {
         $tage = max(1, (int)$v['tage']);
         $bezahlt = $t['teiler'] * 12 * $stunden / (float)$t['wochenstunden'];          // bezahlte Stunden im Jahr
         $urlaubStd = Urlaub::jahresurlaub($m, $v, $jahr)['tage'] * $stunden / $tage;
-        $feiertage = (int)self::einstellung('feiertage');
+        // Feiertage auf Montag bis Freitag: aus Praxis → Öffnungszeiten, wenn die Liste das Jahr abdeckt; sonst die Zahl aus den Einstellungen.
+        $feiertage = Urlaub::feiertageWerktags($jahr) ?? (int)self::einstellung('feiertage');
         $feiertagStd = $feiertage * $stunden / 5;                                        // Feiertage treffen Teilzeit anteilig
         $jahrCent = $l['monat_cent'] * 12;
         $ag = (float)str_replace(',', '.', self::einstellung((int)$v['minijob'] === 1 ? 'ag_minijob' : 'ag_prozent'));

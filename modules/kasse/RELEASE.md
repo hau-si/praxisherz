@@ -1,5 +1,16 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.93
+
+- **Versandweg aus dem Fragebogen** (Wunsch des Nutzers): Wählt der Patient im Modul Fragebogen, wie er Rechnungen bekommen möchte (Brief, Brief mit
+  Duplikat oder E-Mail), übernimmt die Kasse das als Voreinstellung für diesen Patienten – für die einzelne Rechnung und den Sammelversand. In der
+  Rechnung steht dann „Vom Patienten im Fragebogen gewählt“. Wer den Weg in der Kasse von Hand ändert, ersetzt die Wahl; es gilt immer die jüngste.
+  „E-Mail“ ohne gültige Adresse wird nicht übernommen.
+- Der Patient wird jetzt auch erkannt, wenn der Name anders geschrieben ist („Mustermann, Max“, „Max Mustermann“, mit oder ohne Titel); bisher
+  gemerkte Versandwege bleiben gültig.
+- Technik: Austauschordner mit dem Modul Fragebogen, Datenbank-Fassung 30.
+- **Nicht geprüft:** auf der VM (Austauschordner mit echten Rechten).
+
 ## 2.3.4-beta.92
 
 - **Rechnung per E-Mail, verschlüsselt** (Wunsch des Nutzers; Einstellungen → „Rechnungsversand“): Rechnungen aus dem Eingang gehen auf Wunsch per

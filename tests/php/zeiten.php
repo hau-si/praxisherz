@@ -229,7 +229,15 @@ function test_google(): void {
     $z = $b->get('/verwaltung/zeiten?neu=1')->body;
     @unlink($env->dir . '/anfragen/verbindungen.json');
     check(str_contains($z, 'name="google" value="1" checked') && str_contains($z, 'Google-Unternehmensprofil: <span class="tag err">'), 'Haken Google und Stand');
+    // Einmal am Tag von selbst verteilen, auch ohne Besuch der Seite (Module wie Personal brauchen die Feiertage)
     $zt = new Zeiten($env->db);
+    $env->db->store('zeiten.verteilt', 'alt|2000-01-01');
+    $env->db->store('zeiten.versuch', '');
+    check($zt->taeglich(null, fn() => true) === false && $zt->taeglich($c, fn() => false, '', 1000000) === false && !is_file($env->dir . '/anfragen/verbindungen.json'), 'ohne Dienst oder ohne Modul wird nichts verteilt');
+    check($zt->taeglich($c, fn() => true, 'Praxis Beispiel', 1000000) === true && ($q = req_v($env))['action'] === 'zeiten' && isset($q['daten']['feiertage']) && !$zt->ausstehend(), 'tägliches Verteilen schreibt das Paket');
+    check($zt->taeglich($c, fn() => true, '', 1000001) === false && !is_file($env->dir . '/anfragen/verbindungen.json'), 'am selben Tag nicht noch einmal');
+    $env->db->store('zeiten.ausstehend', '1');
+    check($zt->taeglich($c, fn() => true, '', 1000100) === false && $zt->taeglich($c, fn() => true, '', 1000700) === true && req_v($env)['action'] === 'zeiten', 'nach einem Versuch zehn Minuten Ruhe, dann erneut');
     $id = $zt->ereignisSpeichern(['art' => 'urlaub', 'von' => '2026-12-23', 'google' => '1']);
     $zt->feiertageSpeichern('BW', [], [], true, true, false);
     $paket = $zt->paket();

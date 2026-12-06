@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS invoice_inbox (
 );
 -- Versandweg je Patient (Schlüssel = HMAC über Name und Geburtsdatum, kein Klartext; Kontakt verschlüsselt).
 CREATE TABLE IF NOT EXISTS patient_versand (
-    schluessel TEXT PRIMARY KEY, weg TEXT NOT NULL DEFAULT '', duplikat INTEGER NOT NULL DEFAULT 0, kontakt TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL
+    schluessel TEXT PRIMARY KEY, weg TEXT NOT NULL DEFAULT '', duplikat INTEGER NOT NULL DEFAULT 0, kontakt TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL, quelle TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS invoice_inbox_number ON invoice_inbox(invoice_number, superseded_at);
 CREATE TABLE IF NOT EXISTS settings (

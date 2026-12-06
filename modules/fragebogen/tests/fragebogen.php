@@ -6,7 +6,7 @@ function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER
 $repo = dirname(__DIR__, 3);
 require $repo . '/core/php/modul/Kienzle.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleFragebogen\{Bewertung, Boegen, Einladungen, Muster, Pdf, Postfach, Speicher, Start, Tablets};
+use KienzleFragebogen\{Bewertung, Boegen, Einladungen, Muster, Pdf, Postfach, Rechnungsversand, Speicher, Start, Tablets};
 
 $dir = sys_get_temp_dir() . '/fragebogen-test-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schluessel', 'verbindungen', 'ausgang', 'bk/daten'] as $d) mkdir("$dir/$d", 0700, true);
@@ -609,5 +609,38 @@ check(Bewertung::fuerBriefkasten($k, $praxisName) === null, 'ausgeschaltet');
 Einladungen::abgleichen($k, $praxisName);
 [$code] = bk($url, '/b/oeffnen', []);
 check($code === 404, 'Bewertung geschlossen');
+
+// ---- Rechnungsversand: Wahl des Patienten geht als Voreinstellung an die Kasse ----
+$rvBogen = Boegen::pruefen(['titel' => 'Versand', 'bausteine' => [
+    ['id' => 'mail0', 'typ' => 'email', 'frage' => 'Ihre E-Mail-Adresse'],
+    ['id' => 'tel0', 'typ' => 'telefon', 'frage' => 'Ihre Telefonnummer'],
+    ['id' => 'rg', 'typ' => 'auswahl', 'frage' => 'Wie möchten Sie Ihre Rechnungen erhalten?', 'optionen' => ['Brief', 'Brief mit Kopie', 'E-Mail', 'Weiß nicht'], 'versand' => ['post', 'postdup', 'email', 'unsinn']],
+    ['id' => 'rgmail', 'typ' => 'email', 'frage' => 'E-Mail-Adresse für Rechnungen', 'wenn' => ['id' => 'rg', 'wert' => 2]],
+    ['id' => 'rghandy', 'typ' => 'telefon', 'frage' => 'Handynummer für das Passwort', 'wenn' => ['id' => 'rg', 'wert' => 2]],
+    ['id' => 'ohne', 'typ' => 'auswahl', 'frage' => 'Ohne Bedeutung', 'optionen' => ['a', 'b'], 'versand' => ['', '']]]]);
+$rvNach = array_column($rvBogen['bausteine'], null, 'id');
+check($rvNach['rg']['versand'] === ['post', 'postdup', 'email', ''] && !isset($rvNach['ohne']['versand']), 'Bedeutung der Antworten für den Rechnungsversand geprüft');
+check(!str_contains((string)json_encode(Boegen::fuerBriefkasten($rvBogen)), 'versand'), 'Bedeutung geht nicht an den Briefkasten');
+$rvE = ['id' => 'AAAAAAAAAAAAAAAAAAAAAA', 'name' => 'Max Mustermann', 'geburtsdatum' => '1975-01-01', 'email' => 'einladung@example.org', 'telefon' => '030 1234567', 'bogen' => $rvBogen];
+check(Rechnungsversand::wahl($rvE, ['antworten' => ['rg' => 2, 'mail0' => 'allgemein@example.org', 'tel0' => '030 7654321', 'rgmail' => 'rechnung@example.org', 'rghandy' => '0170 1234567']])
+    === ['weg' => 'mail', 'duplikat' => false, 'email' => 'rechnung@example.org', 'handy' => '0170 1234567'], 'E-Mail: Angaben der abhängigen Fragen gehen vor');
+check(Rechnungsversand::wahl($rvE, ['antworten' => ['rg' => 2, 'mail0' => 'allgemein@example.org', 'tel0' => '0151 2345678']])
+    === ['weg' => 'mail', 'duplikat' => false, 'email' => 'allgemein@example.org', 'handy' => '0151 2345678'], 'E-Mail: sonst die ersten Angaben des Bogens');
+check(Rechnungsversand::wahl($rvE, ['antworten' => ['rg' => 2, 'tel0' => '030 7654321']])
+    === ['weg' => 'mail', 'duplikat' => false, 'email' => 'einladung@example.org', 'handy' => ''], 'E-Mail: sonst die Adresse der Einladung; Festnetz ist keine Handynummer');
+check(Rechnungsversand::wahl($rvE, ['antworten' => ['rg' => 1]])['duplikat'] === true && Rechnungsversand::wahl($rvE, ['antworten' => ['rg' => 0]])['weg'] === 'post'
+    && Rechnungsversand::wahl($rvE, ['antworten' => ['rg' => 3]]) === null && Rechnungsversand::wahl($rvE, ['antworten' => []]) === null, 'Brief, Duplikat, Antwort ohne Bedeutung, nicht beantwortet');
+Rechnungsversand::$austausch = "$dir/nicht-da";
+check(Rechnungsversand::melden($rvE, ['antworten' => ['rg' => 0]]) === false, 'ohne Kasse nichts melden');
+Rechnungsversand::$austausch = "$dir/fragebogen_kasse"; mkdir(Rechnungsversand::$austausch, 0770);
+check(Rechnungsversand::melden($rvE, ['antworten' => ['rg' => 3]]) === false && Rechnungsversand::melden(['geburtsdatum' => ''] + $rvE, ['antworten' => ['rg' => 0]]) === false, 'ohne Wahl oder ohne Geburtsdatum nichts melden');
+check(Rechnungsversand::melden($rvE, ['antworten' => ['rg' => 1]]) === true, 'Wahl an die Kasse gemeldet');
+$rvDateien = glob("$dir/fragebogen_kasse/versand/*") ?: [];
+$rvD = json_decode((string)file_get_contents($rvDateien[0] ?? ''), true);
+check(count($rvDateien) === 1 && preg_match('/^[a-f0-9]{16}\.json$/D', basename($rvDateien[0])) === 1 && substr(sprintf('%o', fileperms($rvDateien[0])), -3) === '660'
+    && array_diff_key($rvD, ['zeit' => 1]) === ['format' => 1, 'name' => 'Max Mustermann', 'geburtsdatum' => '1975-01-01', 'weg' => 'post', 'duplikat' => true, 'email' => 'einladung@example.org', 'handy' => ''], 'Datei für die Kasse: ' . json_encode($rvD));
+check(str_contains(Rechnungsversand::text($rvE, ['antworten' => ['rg' => 1]]), 'Brief mit Duplikat') && Rechnungsversand::text($rvE, ['antworten' => []]) === '', 'Satz für die Ansicht');
+$rvMuster = array_column(Boegen::pruefen(Muster::dateien()['privat'])['bausteine'], null, 'id');
+check(($rvMuster['rgversand']['versand'] ?? null) === ['post', 'postdup', 'email'] && ($rvMuster['rgemail']['wenn'] ?? null) === ['id' => 'rgversand', 'wert' => 2], 'Privatbogen fragt nach dem Rechnungsversand');
 
 echo "Fragebogen: alle Tests bestanden\n";

@@ -879,6 +879,7 @@ final class Web {
         if (!$access) return new Response(403);
         // Lizenz abgelaufen und Frist vorbei: Module außer Telefon und Fax sind gesperrt; nginx leitet dann auf /gesperrt (Kopfzeile X-Kienzle-Gesperrt).
         if ($this->liz()->gesperrt($module)) return (new Response(403))->with('X-Kienzle-Gesperrt', 'lizenz');
+        (new Zeiten($this->db))->taeglich($this->connections, fn() => $this->zeitenNutzer() !== [], $this->config->practice);
         $res = new Response(204);
         if ($this->modules->wantsPersons($module)) $res = $res->with('X-Kienzle-Personen', $this->modulePersons($module));
         return $res
@@ -1492,6 +1493,7 @@ final class Web {
 
     private function start(): Response {
         $uid = (int)$this->session['user_id'];
+        (new Zeiten($this->db))->taeglich($this->connections, fn() => $this->zeitenNutzer() !== [], $this->config->practice);
         $items = '';
         foreach ($this->users->access($uid) as $module => $a) {
             $path = $this->modules->webPath($module);

@@ -19,6 +19,8 @@ final class Boegen {
     /** Felder, die übersetzt werden (Sprachfassungen). */
     public const UEBERSETZBAR = ['frage', 'hilfe', 'text', 'links', 'rechts', 'einheit'];
     public const MAX_BAUSTEINE = 80;
+    /** Bedeutung einer Antwort für den Rechnungsversand der Kasse (Auswahlfrage, Feld versand = Liste je Antwort). */
+    public const VERSAND = ['post' => 'Brief', 'postdup' => 'Brief mit Duplikat', 'email' => 'E-Mail (verschlüsselt)'];
 
     private static function text(mixed $w, int $max, bool $zeilen = false): string {
         $w = is_string($w) ? trim($w) : (is_int($w) || is_float($w) ? (string)$w : '');
@@ -76,6 +78,12 @@ final class Boegen {
                 }
                 if (count($opt) < ($typ === 'mehrfach' ? 1 : 2) || count($opt) > 30) throw new \InvalidArgumentException($nr . ': ' . ($typ === 'mehrfach' ? '1' : '2') . ' bis 30 Antwortmöglichkeiten nötig.');
                 $n['optionen'] = $opt;
+                // Rechnungsversand: je Antwort '' | post | postdup | email; die Wahl des Patienten geht an die Kasse.
+                if ($typ === 'auswahl' && is_array($b['versand'] ?? null)) {
+                    $vs = [];
+                    foreach (array_keys($opt) as $oi) $vs[] = isset(self::VERSAND[(string)($b['versand'][$oi] ?? '')]) ? (string)$b['versand'][$oi] : '';
+                    if (array_filter($vs)) $n['versand'] = $vs;
+                }
             }
             if ($typ === 'skala') {
                 $min = is_numeric($b['min'] ?? null) ? (int)$b['min'] : 0;
@@ -353,7 +361,7 @@ final class Boegen {
         $aus = [];
         foreach ($bogen['bausteine'] as $b) {
             if ($b['typ'] === 'ergebnis') continue;
-            unset($b['kurz'], $b['akte'], $b['nur'], $b['t2med']);
+            unset($b['kurz'], $b['akte'], $b['nur'], $b['t2med'], $b['versand']);
             if (isset($b['optionen'])) $b['optionen'] = array_map(static fn($o) => ['text' => $o['text']], $b['optionen']);
             $aus[] = $b;
         }

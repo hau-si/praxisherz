@@ -5,7 +5,7 @@
 [module]
 id = "kasse"
 name = "Kasse"
-version = "2.3.4-beta.92"
+version = "2.3.4-beta.93"
 core_api = "3"
 description = "Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang über den Drucker „vKasse“, GOÄ-Leistungen, Barzahlung, Belege per E-Mail, Druck und Post."
 
@@ -88,6 +88,10 @@ share = ["ipp"]
 [[exchange]]
 module = "signatur"
 purpose = "Unterschriebene PDFs aus Signatur in die T2med-Akte schreiben (mit dem T2med-Zugang der Kasse)"
+
+[[exchange]]
+module = "fragebogen"
+purpose = "Versandwahl des Patienten aus dem Fragebogen (Brief oder E-Mail) als Voreinstellung für den Rechnungsversand übernehmen"
 
 [[connections]]
 id = "t2med"

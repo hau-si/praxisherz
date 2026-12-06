@@ -208,6 +208,10 @@ final class Ansicht {
                 }
             }
             $o .= '</div>';
+            if (($rv = Rechnungsversand::text($e, $inhalt)) !== '') {
+                $o .= '<p class="muted klein">Rechnungsversand laut Patient: <strong>' . fb_h($rv) . '</strong>'
+                    . ((int)$e['geb_ok'] === 1 ? (is_dir(Rechnungsversand::$austausch) ? ' – als Voreinstellung an die Kasse gegeben.' : ' – das Modul Kasse ist nicht installiert.') : ' – geht nach der Freigabe an die Kasse.') . '</p>';
+            }
             if ((int)$e['geb_ok'] === 0) {
                 $o .= '<div class="fb-warnung"><p><b>Das eingegebene Geburtsdatum (' . fb_h(self::datum((string)($inhalt['geburtsdatum'] ?? ''))) . ') passt nicht zum Patienten.</b> Vielleicht hat jemand anderes den Link benutzt. '
                     . 'Bitte mit dem Patienten klären, bevor der Bogen in die Akte kommt.</p>' . self::form('freigeben', ['id' => $e['id']]) . '<button class="secondary mit-icon">' . self::ico('haken') . 'Geprüft – freigeben</button></form></div>';

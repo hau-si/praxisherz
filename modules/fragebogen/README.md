@@ -36,6 +36,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Sprachen:** Sprachfassungen mit DeepL erzeugen und verbessern; der Patient wählt seine Sprache. Freitexte lassen sich auf dem Praxisserver ins Deutsche übersetzen.
 - **Einstellungen** im einheitlichen Aufbau: links die Bereiche mit Zustandspunkt, rechts immer nur ein Bereich. Patienten aus T2med tragen überall dieselbe Marke (rotes Herz und „T2med“).
 - **Akte:** beim Ablegen zusätzlich ein Akteneintrag mit Kurztexten; geänderte Telefonnummer oder E-Mail-Adresse auf Wunsch in T2med übernehmen.
+- **Rechnungsversand:** Eine Auswahlfrage mit dem Haken „Rechnungsversand“ lässt den Patienten wählen, ob er Rechnungen per Brief (auch mit Duplikat) oder per E-Mail bekommt; die Kasse übernimmt das als Voreinstellung für diesen Patienten.
 
 ## Sicherheit
 

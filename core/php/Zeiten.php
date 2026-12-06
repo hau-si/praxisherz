@@ -551,6 +551,25 @@ final class Zeiten {
         return true;
     }
 
+    /**
+     * Einmal am Tag von selbst verteilen – auch wenn niemand die Seite Öffnungszeiten öffnet (Aufruf bei jeder Modulseite und auf der Startseite).
+     * Sonst bekäme ein neu installiertes Modul (z. B. Personal: Feiertage für die Urlaubstage) die Zeiten erst nach einem Besuch der Seite.
+     * Billig, wenn nichts zu tun ist (zwei Einstellungen lesen); nach einem Versuch zehn Minuten Ruhe. Wirft nie.
+     * @param callable():bool $nutzer gibt es ein Modul, das die Zeiten braucht? (wird nur gefragt, wenn etwas aussteht)
+     */
+    public function taeglich(?Connections $c, callable $nutzer, string $praxisName = '', ?int $jetzt = null): bool {
+        if (!$c) return false;
+        try {
+            if ($this->db->setting('zeiten.verteilt') !== null && !$this->ausstehend()) return false;
+            $jetzt ??= time();
+            if ($jetzt - (int)$this->db->setting('zeiten.versuch') < 600 || !$nutzer()) return false;
+            $this->db->store('zeiten.versuch', (string)$jetzt);
+            return $this->verteilen($c, $praxisName);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
     /** Muss neu verteilt werden? (Änderung wartet oder seit dem letzten Verteilen ist ein Tag vergangen – vergangene Einträge fallen heraus.) */
     public function ausstehend(): bool {
         if ($this->db->setting('zeiten.ausstehend') === '1') return true;
