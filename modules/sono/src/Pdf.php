@@ -21,6 +21,11 @@ final class Pdf {
     private string $inhalt = '';
     private float $y = 0;
     private array $bilder = [];
+    private float $l = self::RAND;                       // linker und rechter Rand des Textes (Layout B schreibt neben der Bildspalte)
+    private float $r = self::BREIT - self::RAND;
+    public const LAYOUTS = ['a' => 'Klassisch', 'b' => 'Farbiger Kopf', 'c' => 'Ergebnis zuerst'];
+    private const GRUEN = '0.114 0.42 0.341';
+    private const GRAU = '0.3 0.36 0.35';
 
     private static function ansi(string $s): string {
         $s = (string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', ' ', $s);
@@ -65,17 +70,89 @@ final class Pdf {
         if ($this->inhalt !== '') $this->seiten[] = $this->inhalt;
         $this->inhalt = '';
         $this->y = self::HOCH - self::RAND;
+        $this->l = self::RAND;
+        $this->r = self::BREIT - self::RAND;
     }
 
     private function platz(float $hoehe): void { if ($this->y - $hoehe < self::RAND + 20) $this->neueSeite(); }
 
-    public function text(string $text, float $gr = 10.5, bool $fett = false, float $einzug = 0, string $farbe = '0 0 0'): void {
-        $max = self::BREIT - 2 * self::RAND - $einzug;
-        foreach (self::umbrechen($text, $gr, $fett, $max) as $z) {
+    /** $lage: l = links, m = mittig, r = rechtsbündig. */
+    public function text(string $text, float $gr = 10.5, bool $fett = false, float $einzug = 0, string $farbe = '0 0 0', string $lage = 'l'): void {
+        foreach (self::umbrechen($text, $gr, $fett, $this->r - $this->l - $einzug) as $z) {
             $this->platz($gr * 1.35);
             $this->y -= $gr * 1.35;
-            $this->inhalt .= sprintf("BT /%s %.1F Tf %s rg %.2F %.2F Td (%s) Tj ET\n", $fett ? 'F2' : 'F1', $gr, $farbe, self::RAND + $einzug, $this->y, self::esc($z));
+            $frei = $this->r - $this->l - $einzug - self::breite($z, $gr, $fett);
+            $x = $this->l + $einzug + ($lage === 'r' ? $frei : ($lage === 'm' ? $frei / 2 : 0));
+            $this->inhalt .= sprintf("BT /%s %.1F Tf %s rg %.2F %.2F Td (%s) Tj ET\n", $fett ? 'F2' : 'F1', $gr, $farbe, $x, $this->y, self::esc($z));
         }
+    }
+
+    /** Eine Zeile an fester Stelle (Kopf der Seite); $rechts = rechtsbündig an $x. */
+    private function fest(string $text, float $x, float $y, float $gr, bool $fett, string $farbe, bool $rechts = false): void {
+        $z = self::umbrechen($text, $gr, $fett, self::BREIT - 2 * self::RAND)[0] ?? '';
+        $this->inhalt .= sprintf("BT /%s %.1F Tf %s rg %.2F %.2F Td (%s) Tj ET\n", $fett ? 'F2' : 'F1', $gr, $farbe, $rechts ? $x - self::breite($z, $gr, $fett) : $x, $y, self::esc($z));
+    }
+
+    private function bild(array $j, float $x, float $y, float $w, float $h): void {
+        $n = count($this->bilder);
+        $this->bilder[] = $j;
+        $this->inhalt .= sprintf("q %.2F 0 0 %.2F %.2F %.2F cm /Im%d Do Q\n", $w, $h, $x, $y, $n);
+    }
+
+    /** Größe eines Bildes, das in $bw × $bh passen soll. */
+    private static function passend(array $j, float $bw, float $bh): array {
+        $f = min($bw / $j['w'], $bh / $j['h']);
+        return [$j['w'] * $f, $j['h'] * $f];
+    }
+
+    /**
+     * Praxislogo (PNG oder JPEG) fürs PDF: mit GD auf die Hintergrundfarbe gelegt (durchsichtige Stellen) und als JPEG gespeichert.
+     * Ohne GD nur JPEG, unverändert. Null, wenn nicht lesbar.
+     */
+    public static function logo(string $daten, array $rgb = [255, 255, 255]): ?array {
+        $g = $daten !== '' ? @getimagesizefromstring($daten) : false;
+        if (!$g || !in_array($g[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG], true) || $g[0] < 1 || $g[1] < 1 || $g[0] > 6000 || $g[1] > 6000) return null;
+        if (function_exists('imagecreatefromstring') && ($i = @imagecreatefromstring($daten)) !== false) {
+            $f = min(1.0, 900 / max($g[0], $g[1]));
+            $nw = max(1, (int)round($g[0] * $f));
+            $nh = max(1, (int)round($g[1] * $f));
+            $ziel = imagecreatetruecolor($nw, $nh);
+            imagefill($ziel, 0, 0, (int)imagecolorallocate($ziel, $rgb[0], $rgb[1], $rgb[2]));
+            imagecopyresampled($ziel, $i, 0, 0, 0, 0, $nw, $nh, $g[0], $g[1]);
+            ob_start();
+            imagejpeg($ziel, null, 90);
+            return ['daten' => (string)ob_get_clean(), 'w' => $nw, 'h' => $nh, 'farbe' => '/DeviceRGB'];
+        }
+        if ($g[2] !== IMAGETYPE_JPEG) return null;
+        $kanaele = (int)($g['channels'] ?? 3);
+        return $kanaele === 1 || $kanaele === 3 ? ['daten' => $daten, 'w' => $g[0], 'h' => $g[1], 'farbe' => $kanaele === 1 ? '/DeviceGray' : '/DeviceRGB'] : null;
+    }
+
+    /** Kasten mit hellem Grund: [[Bezeichnung, Text], …] – das Ergebnis oben im Layout C. */
+    public function kasten(array $paare, float $gr = 10.5): void {
+        $innen = $this->r - $this->l - 24;
+        $zeilen = [];
+        foreach ($paare as [$name, $t]) {
+            $zeilen[] = [$name, true];
+            foreach (self::umbrechen($t, $gr, false, $innen) as $z) $zeilen[] = [$z, false];
+            $zeilen[] = ['', false];
+        }
+        array_pop($zeilen);
+        if (!$zeilen) return;
+        $hoch = 20.0;
+        foreach ($zeilen as [$z, $fett]) $hoch += $z === '' && !$fett ? 5 : ($fett ? 9 : $gr) * 1.4;
+        $this->platz($hoch + 6);
+        $oben = $this->y;
+        $this->inhalt .= sprintf("0.93 0.96 0.95 rg 0.114 0.42 0.341 RG 0.8 w %.2F %.2F %.2F %.2F re B\n", $this->l, $oben - $hoch, $this->r - $this->l, $hoch);
+        $y = $oben - 8;
+        foreach ($zeilen as [$z, $fett]) {
+            if ($z === '' && !$fett) { $y -= 5; continue; }
+            $y -= ($fett ? 9 : $gr) * 1.4;
+            $this->inhalt .= $fett
+                ? sprintf("BT /F2 9 Tf %s rg %.2F %.2F Td (%s) Tj ET\n", self::GRUEN, $this->l + 12, $y, self::esc(self::ansi(mb_strtoupper($z))))
+                : sprintf("BT /F1 %.1F Tf 0 0 0 rg %.2F %.2F Td (%s) Tj ET\n", $gr, $this->l + 12, $y, self::esc($z));
+        }
+        $this->y = $oben - $hoch - 6;
     }
 
     public function abstand(float $h): void { $this->y -= $h; }
@@ -83,7 +160,7 @@ final class Pdf {
     public function linie(): void {
         $this->platz(8);
         $this->y -= 6;
-        $this->inhalt .= sprintf("0.8 0.85 0.84 RG 0.6 w %.2F %.2F m %.2F %.2F l S\n", self::RAND, $this->y, self::BREIT - self::RAND, $this->y);
+        $this->inhalt .= sprintf("0.8 0.85 0.84 RG 0.6 w %.2F %.2F m %.2F %.2F l S\n", $this->l, $this->y, $this->r, $this->y);
         $this->y -= 4;
     }
 
@@ -91,28 +168,28 @@ final class Pdf {
 
     /** Zwei Texte nebeneinander (Bezeichnung links fett, Text rechts mit Umbruch). */
     public function paar(string $links, string $rechts, float $spalte = 130, float $gr = 10): void {
-        $zeilen = self::umbrechen($rechts, $gr, false, self::BREIT - 2 * self::RAND - $spalte);
+        $zeilen = self::umbrechen($rechts, $gr, false, $this->r - $this->l - $spalte);
         $kopf = self::umbrechen($links, $gr, true, $spalte - 8);
         $n = max(count($zeilen), count($kopf));
         for ($i = 0; $i < $n; $i++) {
             $this->platz($gr * 1.4);
             $this->y -= $gr * 1.4;
-            if (isset($kopf[$i])) $this->inhalt .= sprintf("BT /F2 %.1F Tf 0 0 0 rg %.2F %.2F Td (%s) Tj ET\n", $gr, self::RAND, $this->y, self::esc($kopf[$i]));
-            if (isset($zeilen[$i])) $this->inhalt .= sprintf("BT /F1 %.1F Tf 0 0 0 rg %.2F %.2F Td (%s) Tj ET\n", $gr, self::RAND + $spalte, $this->y, self::esc($zeilen[$i]));
+            if (isset($kopf[$i])) $this->inhalt .= sprintf("BT /F2 %.1F Tf 0 0 0 rg %.2F %.2F Td (%s) Tj ET\n", $gr, $this->l, $this->y, self::esc($kopf[$i]));
+            if (isset($zeilen[$i])) $this->inhalt .= sprintf("BT /F1 %.1F Tf 0 0 0 rg %.2F %.2F Td (%s) Tj ET\n", $gr, $this->l + $spalte, $this->y, self::esc($zeilen[$i]));
         }
     }
 
     /** Messwerte in zwei Spalten: [[Bezeichnung, Wert mit Einheit], …]. */
-    public function werte(array $werte, float $gr = 9.5): void {
-        $halb = (self::BREIT - 2 * self::RAND) / 2;
-        foreach (array_chunk($werte, 2) as $zeile) {
+    public function werte(array $werte, float $gr = 9.5, int $spalten = 2): void {
+        $halb = ($this->r - $this->l) / $spalten;
+        foreach (array_chunk($werte, $spalten) as $zeile) {
             $this->platz($gr * 1.45);
             $this->y -= $gr * 1.45;
             foreach ($zeile as $i => [$name, $wert]) {
-                $x = self::RAND + $i * $halb;
+                $x = $this->l + $i * $halb;
                 $w = self::ansi($wert);
                 $this->inhalt .= sprintf("BT /F1 %.1F Tf 0.3 0.36 0.35 rg %.2F %.2F Td (%s) Tj ET\n", $gr, $x, $this->y, self::esc(self::umbrechen($name, $gr, false, $halb - 80)[0] ?? ''));
-                $this->inhalt .= sprintf("BT /F2 %.1F Tf 0 0 0 rg %.2F %.2F Td (%s) Tj ET\n", $gr, $x + $halb - 14 - self::breite($w, $gr, true), $this->y, self::esc($w));
+                $this->inhalt .= sprintf("BT /F2 %.1F Tf 0 0 0 rg %.2F %.2F Td (%s) Tj ET\n", $gr, $x + $halb - ($spalten > 1 ? 14 : 0) - self::breite($w, $gr, true), $this->y, self::esc($w));
             }
         }
     }
@@ -159,9 +236,7 @@ final class Pdf {
             foreach ($fertig as $i => [$j, $h, $titel]) {
                 $w = $h * $j['w'] / $j['h'];
                 $x = self::RAND + $i * ($breite + $luecke);
-                $n = count($this->bilder);
-                $this->bilder[] = $j;
-                $this->inhalt .= sprintf("q %.2F 0 0 %.2F %.2F %.2F cm /Im%d Do Q\n", $w, $h, $x, $this->y + ($hoch - $h), $n);
+                $this->bild($j, $x, $this->y + ($hoch - $h), $w, $h);
                 $this->inhalt .= sprintf("BT /F1 8 Tf 0.3 0.36 0.35 rg %.2F %.2F Td (%s) Tj ET\n", $x, $this->y - 10, self::esc(self::ansi($titel)));
             }
             $this->y -= 18;
@@ -204,44 +279,138 @@ final class Pdf {
         return $pdf . 'trailer << /Size ' . (count($obj) + 1) . " /Root 1 0 R >>\nstartxref\n$start\n%%EOF\n";
     }
 
+    /** Bilder untereinander in einer rechten Spalte (Layout B, nur erste Seite). Liefert die Zahl der gesetzten Bilder und das untere Ende. */
+    private function spalte(array $bilder, float $breite): array {
+        $x = self::BREIT - self::RAND - $breite;
+        $y = $this->y - 4;
+        $n = 0;
+        foreach ($bilder as $b) {
+            $j = self::jpeg((string)$b['pfad']);
+            if ($j === null) { $n++; continue; }
+            [$w, $h] = self::passend($j, $breite, $breite * 0.9);
+            if ($y - $h - 16 < self::RAND + 24) break;
+            $y -= $h;
+            $this->bild($j, $x, $y, $w, $h);
+            $this->inhalt .= sprintf("BT /F1 8 Tf %s rg %.2F %.2F Td (%s) Tj ET\n", self::GRAU, $x, $y - 10, self::esc(self::ansi((string)$b['titel'])));
+            $y -= 20;
+            $n++;
+        }
+        return [$n, $y];
+    }
+
+    /** Kopf der ersten Seite je Layout: Logo und Anschrift der Praxis. */
+    private function briefkopf(string $layout, string $praxis, array $zeilen, string $logo): void {
+        $zeilen = array_values(array_filter(array_map('strval', $zeilen), fn($z) => $z !== ''));
+        if ($layout === 'b') {
+            $hoch = 76.0;
+            $this->inhalt .= sprintf("%s rg 0 %.2F %.2F %.2F re f\n", self::GRUEN, self::HOCH - $hoch, self::BREIT, $hoch);
+            $j = self::logo($logo, [29, 107, 87]);
+            if ($j !== null) {
+                [$w, $h] = self::passend($j, 170, 46);
+                $this->bild($j, self::RAND, self::HOCH - $hoch / 2 - $h / 2, $w, $h);
+            }
+            $y = self::HOCH - 32;
+            if ($praxis !== '') $this->fest($praxis, $j !== null ? self::BREIT - self::RAND : self::RAND, $y, 13, true, '1 1 1', $j !== null);
+            foreach (array_slice($zeilen, 0, 3) as $z) { $y -= 12; $this->fest($z, $j !== null ? self::BREIT - self::RAND : self::RAND, $y, 8.5, false, '0.87 0.94 0.92', $j !== null); }
+            $this->y = self::HOCH - $hoch - 14;
+            return;
+        }
+        $j = self::logo($logo);
+        if ($layout === 'c') {
+            if ($j !== null) {
+                [$w, $h] = self::passend($j, 200, 52);
+                $this->y -= $h - 14;
+                $this->bild($j, (self::BREIT - $w) / 2, $this->y, $w, $h);
+                $this->y -= 4;
+            }
+            if ($praxis !== '') $this->text($praxis, 11, true, 0, '0 0 0', 'm');
+            if ($zeilen) $this->text(implode(' · ', $zeilen), 8.5, false, 0, self::GRAU, 'm');
+            $this->linie();
+            return;
+        }
+        $oben = $this->y;                                 // A: Logo links, Anschrift rechts; ohne Logo wie bisher linksbündig
+        if ($j !== null) {
+            [$w, $h] = self::passend($j, 190, 50);
+            $this->bild($j, self::RAND, $oben + 14 - $h, $w, $h);
+            if ($praxis !== '') $this->text($praxis, 11, true, 0, '0 0 0', 'r');
+            foreach ($zeilen as $z) $this->text($z, 9, false, 0, self::GRAU, 'r');
+            $this->y = min($this->y, $oben + 14 - $h);
+        } else {
+            if ($praxis !== '') $this->text($praxis, 11, true);
+            foreach ($zeilen as $z) $this->text($z, 9, false, 0, self::GRAU);
+        }
+        $this->abstand(4);
+    }
+
     /**
-     * Sonographiebefund als PDF. $text = Bausteine::text(), $bilder = [['pfad', 'titel']], $kopf = ['praxis', 'zeilen' => [Anschrift …]].
+     * Sonographiebefund als PDF. $text = Bausteine::text(), $bilder = [['pfad', 'titel']],
+     * $kopf = ['praxis', 'zeilen' => [Anschrift …], 'logo' => Bilddaten (PNG/JPEG) oder '', 'layout' => a|b|c].
      */
     public static function befund(array $s, array $text, array $bilder, array $kopf, string $untersucher, string $geraet = ''): string {
+        $layout = isset(self::LAYOUTS[$kopf['layout'] ?? '']) ? (string)$kopf['layout'] : 'c';
+        $farbe = $layout === 'a' ? '0 0 0' : self::GRUEN;
         $p = new self();
-        if (($kopf['praxis'] ?? '') !== '') $p->text((string)$kopf['praxis'], 11, true);
-        foreach ((array)($kopf['zeilen'] ?? []) as $z) if ((string)$z !== '') $p->text((string)$z, 9, false, 0, '0.3 0.36 0.35');
-        $p->abstand(8);
-        $p->text($text['titel'], 17, true);
+        $p->briefkopf($layout, (string)($kopf['praxis'] ?? ''), (array)($kopf['zeilen'] ?? []), (string)($kopf['logo'] ?? ''));
+        $p->abstand(4);
+        $p->text($text['titel'], 17, true, 0, $farbe);
         $p->abstand(4);
         $geb = Studien::datumText((string)$s['geburtsdatum']);
         $p->text('Patient: ' . $s['name'] . ($geb !== '' ? ', geb. ' . $geb : '') . ($s['nummer'] !== '' ? ' · Patientennummer ' . $s['nummer'] : ''), 10.5, true);
         $zeit = (int)($s['bilder_zeit'] ?: $s['erstellt']);
         $p->text('Untersuchung am ' . date('d.m.Y', $zeit) . ($geraet !== '' ? ' · Gerät: ' . $geraet : '') . ' · Auftrag ' . $s['nr'], 10);
         $p->linie();
-        if ($text['werte']) {
-            $p->abstand(2);
-            $p->text('Messwerte', 11, true);
-            $p->werte($text['werte']);
-            $p->abstand(6);
+        $ergebnis = [];
+        if ($text['beurteilung'] !== '') $ergebnis[] = ['Beurteilung', $text['beurteilung']];
+        if (!empty($text['diagnosen'])) $ergebnis[] = ['Diagnose', implode("\n", $text['diagnosen'])];
+        if (($text['procedere'] ?? '') !== '') $ergebnis[] = ['Procedere', (string)$text['procedere']];
+        $einzeln = function () use ($p, $text, $layout, $farbe): void {
+            if ($text['werte']) {
+                $p->abstand(2);
+                $p->text('Messwerte', 11, true, 0, $farbe);
+                $p->werte($text['werte'], 9.5, $layout === 'b' ? 1 : 2);
+                $p->abstand(6);
+            }
+            if ($text['zeilen']) {
+                $p->text($layout === 'c' ? 'Befund im Einzelnen' : 'Befund', 11, true, 0, $farbe);
+                foreach ($text['zeilen'] as [$name, $t]) $p->paar($name, $t, $layout === 'b' ? 96 : 130);
+                $p->abstand(6);
+            }
+        };
+        $schluss = function () use ($p, $ergebnis, $farbe): void {
+            foreach ($ergebnis as [$name, $t]) {
+                $p->text($name, 11, true, 0, $farbe);
+                $p->text($t, 10.5);
+                $p->abstand(5);
+            }
+        };
+        if ($layout === 'c') {
+            $p->abstand(4);
+            $p->kasten($ergebnis);
+            $p->abstand(4);
+            $einzeln();
+        } elseif ($layout === 'b') {
+            $seite = count($p->seiten);
+            [$gesetzt, $unten] = $bilder ? $p->spalte($bilder, 168) : [0, $p->y];
+            $bilder = array_slice($bilder, $gesetzt);
+            if ($gesetzt) $p->r = self::BREIT - self::RAND - 168 - 18;
+            $einzeln();
+            $schluss();
+            $p->abstand(10);
+            if ($untersucher !== '') $p->text($untersucher, 10);
+            $untersucher = '';                            // steht schon neben den Bildern
+            if (count($p->seiten) === $seite) $p->y = min($p->y, $unten);
+            $p->r = self::BREIT - self::RAND;
+        } else {
+            $einzeln();
+            $schluss();
         }
-        if ($text['zeilen']) {
-            $p->text('Befund', 11, true);
-            foreach ($text['zeilen'] as [$name, $t]) $p->paar($name, $t);
-            $p->abstand(6);
-        }
-        if ($text['beurteilung'] !== '') {
-            $p->text('Beurteilung', 11, true);
-            $p->text($text['beurteilung'], 10.5);
-        }
-        $p->abstand(14);
-        if ($untersucher !== '') $p->text($untersucher, 10);
+        if ($untersucher !== '') { $p->abstand(10); $p->text($untersucher, 10); }
         if ($bilder) {
             $p->abstand(8);
             $p->linie();
-            $p->text('Bilder', 11, true);
+            $p->text($layout === 'b' ? 'Weitere Bilder' : 'Bilder', 11, true, 0, $farbe);
             $p->abstand(2);
-            $p->raster($bilder);
+            $p->raster($bilder, $layout === 'a' ? 2 : 3);
         }
         return $p->ausgeben($text['titel'] . ' · ' . $s['name'] . ' · ' . date('d.m.Y', $zeit));
     }

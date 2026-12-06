@@ -8,7 +8,10 @@ namespace KienzleSono;
  * Vorlage: Organe mit Textbausteinen. Schreibweise eines Bausteins: „+Text“ = gehört zum Normalbefund (vorgewählt), „!Text“ = auffällig
  * (erscheint in der Beurteilung), sonst neutral. Die mitgelieferten Vorlagen sind Vorschläge; die Praxis ändert sie unter „Bausteine“.
  * Befund (verschlüsselt an der Untersuchung): ['organe' => [id => ['c' => [Texte], 't' => freier Text]], 'werte' => [Schlüssel => ['w' => Text, 'g' => vom Gerät]],
- * 'beurteilung' => Text, 'hand' => Beurteilung von Hand geändert].
+ * 'beurteilung' => Text, 'hand' => Beurteilung von Hand geändert, 'dx_aus' => [abgewählte ICD-Codes], 'procedere' => Text].
+ *
+ * Diagnose an einem Baustein: „!Konkremente | K80.20 | Cholezystolithiasis | dauer“ (ICD-Code, Klartext, „dauer“ oder „akut“). Ist der Baustein
+ * gewählt, steht die Diagnose im Befund (abwählbar) und geht als gesicherte Diagnose an T2med.
  */
 final class Bausteine {
     public const ARTEN = ['abdomen' => 'Abdomen', 'urogenital' => 'Urogenital', 'carotis' => 'Carotis-Duplex', 'echo' => 'Echokardiographie', 'venen' => 'Beinvenen', 'schilddruese' => 'Schilddrüse', 'frei' => 'Freier Befund'];
@@ -19,13 +22,13 @@ final class Bausteine {
         'abdomen' => ['titel' => 'Sonographie Abdomen', 'normal' => 'Unauffälliger sonographischer Befund des Abdomens.',
             'werte' => ['leber_mcl', 'pfortader', 'dhc', 'milz_l', 'niere_re_l', 'niere_li_l', 'aorta_d'],
             'organe' => [
-                ['Leber', ['+normal groß', '+glatt begrenzt', '+homogenes Parenchym', '!vergrößert', '!Steatose I°', '!Steatose II°', '!Steatose III°', '!Zyste', '!Hämangiom', '!Raumforderung', '!höckrige Oberfläche']],
-                ['Gallenblase', ['+unauffällig', '!Konkremente', '!Wand verdickt', '!Polyp', 'Z. n. Cholezystektomie', 'nicht nüchtern, kontrahiert']],
+                ['Leber', ['+normal groß', '+glatt begrenzt', '+homogenes Parenchym', '!vergrößert', '!Steatose I° | K76.0 | Fettleber | dauer', '!Steatose II° | K76.0 | Fettleber | dauer', '!Steatose III° | K76.0 | Fettleber | dauer', '!Zyste', '!Hämangiom', '!Raumforderung', '!höckrige Oberfläche']],
+                ['Gallenblase', ['+unauffällig', '!Konkremente | K80.20 | Cholezystolithiasis | dauer', '!Wand verdickt', '!Polyp', 'Z. n. Cholezystektomie', 'nicht nüchtern, kontrahiert']],
                 ['Gallenwege', ['+nicht erweitert', '!DHC erweitert', '!intrahepatisch erweitert']],
                 ['Pankreas', ['+unauffällig, soweit einsehbar', 'teilweise einsehbar', 'nicht einsehbar (Darmgas)', '!lipomatös', '!Raumforderung', '!Gang erweitert']],
                 ['Milz', ['+normal groß, homogen', '!vergrößert', '!Nebenmilz']],
-                ['Niere rechts', ['+normal groß, Parenchym regelrecht, kein Stau', '!Zyste', '!Konkrement', '!Harnstau I°', '!Harnstau II°', '!Parenchym verschmälert', '!Raumforderung']],
-                ['Niere links', ['+normal groß, Parenchym regelrecht, kein Stau', '!Zyste', '!Konkrement', '!Harnstau I°', '!Harnstau II°', '!Parenchym verschmälert', '!Raumforderung']],
+                ['Niere rechts', ['+normal groß, Parenchym regelrecht, kein Stau', '!Zyste', '!Konkrement', '!Harnstau I° | N13.3 | Harnstauungsniere | akut', '!Harnstau II° | N13.3 | Harnstauungsniere | akut', '!Parenchym verschmälert', '!Raumforderung']],
+                ['Niere links', ['+normal groß, Parenchym regelrecht, kein Stau', '!Zyste', '!Konkrement', '!Harnstau I° | N13.3 | Harnstauungsniere | akut', '!Harnstau II° | N13.3 | Harnstauungsniere | akut', '!Parenchym verschmälert', '!Raumforderung']],
                 ['Aorta', ['+normal weit', '!Wandverkalkungen', '!Ektasie', '!Aneurysma', 'nicht einsehbar']],
                 ['Harnblase', ['+unauffällig', 'gering gefüllt', '!Wand verdickt', '!Raumforderung']],
                 ['Freie Flüssigkeit', ['+keine', '!gering im Douglas', '!perihepatisch', '!Aszites']],
@@ -33,8 +36,8 @@ final class Bausteine {
         'urogenital' => ['titel' => 'Sonographie Nieren und ableitende Harnwege', 'normal' => 'Unauffälliger sonographischer Befund der Nieren und der Harnblase.',
             'werte' => ['niere_re_l', 'niere_li_l', 'parenchym_re', 'parenchym_li', 'blase_vol', 'restharn', 'prostata_vol'],
             'organe' => [
-                ['Niere rechts', ['+normal groß', '+Parenchym regelrecht', '+kein Stau', '+kein Konkrement', '!Zyste', '!Konkrement', '!Harnstau I°', '!Harnstau II°', '!Harnstau III°', '!Parenchym verschmälert', '!Raumforderung']],
-                ['Niere links', ['+normal groß', '+Parenchym regelrecht', '+kein Stau', '+kein Konkrement', '!Zyste', '!Konkrement', '!Harnstau I°', '!Harnstau II°', '!Harnstau III°', '!Parenchym verschmälert', '!Raumforderung']],
+                ['Niere rechts', ['+normal groß', '+Parenchym regelrecht', '+kein Stau', '+kein Konkrement', '!Zyste', '!Konkrement', '!Harnstau I° | N13.3 | Harnstauungsniere | akut', '!Harnstau II° | N13.3 | Harnstauungsniere | akut', '!Harnstau III° | N13.3 | Harnstauungsniere | akut', '!Parenchym verschmälert', '!Raumforderung']],
+                ['Niere links', ['+normal groß', '+Parenchym regelrecht', '+kein Stau', '+kein Konkrement', '!Zyste', '!Konkrement', '!Harnstau I° | N13.3 | Harnstauungsniere | akut', '!Harnstau II° | N13.3 | Harnstauungsniere | akut', '!Harnstau III° | N13.3 | Harnstauungsniere | akut', '!Parenchym verschmälert', '!Raumforderung']],
                 ['Harnblase', ['+gut gefüllt, glatt begrenzt', 'gering gefüllt', '!Wand verdickt', '!Trabekulierung', '!Konkrement', '!Raumforderung']],
                 ['Restharn', ['+kein relevanter Restharn', '!Restharn']],
                 ['Prostata', ['nicht beurteilt', 'normal groß', '!vergrößert', '!inhomogen']],
@@ -97,11 +100,31 @@ final class Bausteine {
     private static function sauber(mixed $w, int $laenge): string { return mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', is_scalar($w) ? (string)$w : '')), 0, $laenge); }
 
     /** Baustein aus der Schreibweise „+Text“/„!Text“/„Text“. */
-    private static function baustein(string $roh): ?array {
-        $roh = self::sauber($roh, 122);
+    public const ZEILE_MAX = 300;
+    public const MAX_PROCEDERE = 12;
+    public const RELEVANZ = ['akut' => 'akut', 'dauerhaft' => 'Dauerdiagnose'];
+
+    public static function icd(string $roh): string {
+        $c = strtoupper(rtrim(trim($roh), '!*+ GVAZ'));
+        return preg_match('/^[A-Z]\d{2}(\.\d{1,2})?$/D', $c) ? $c : '';
+    }
+
+    public static function baustein(string $roh): ?array {
+        $teile = array_map('trim', explode('|', self::sauber($roh, self::ZEILE_MAX)));
+        $roh = $teile[0];
         $art = $roh !== '' ? $roh[0] : '';
         $t = self::sauber(in_array($art, ['+', '!'], true) ? substr($roh, 1) : $roh, 120);
-        return $t === '' ? null : ['t' => $t, 'n' => $art === '+', 'a' => $art === '!'];
+        if ($t === '') return null;
+        $b = ['t' => $t, 'n' => $art === '+', 'a' => $art === '!'];
+        $icd = self::icd($teile[1] ?? '');
+        if ($icd !== '') $b['d'] = ['icd' => $icd, 'text' => self::sauber($teile[2] ?? '', 120) ?: $t, 'rel' => str_starts_with(mb_strtolower($teile[3] ?? ''), 'd') ? 'dauerhaft' : 'akut'];
+        return $b;
+    }
+
+    /** Vorschläge für das Procedere, wenn die Praxis keine eigenen hinterlegt hat. */
+    public static function procedereVorgabe(string $art): array {
+        $was = match ($art) { 'echo' => 'Echokardiographie', 'carotis' => 'Carotis-Duplex', 'frei' => 'Sono', default => 'Sono ' . (self::ARTEN[$art] ?? '') };
+        return ['Kontrolle ' . trim($was) . ' in 3 Monaten', 'Kontrolle ' . trim($was) . ' in 6 Monaten', 'Kontrolle ' . trim($was) . ' in 12 Monaten'];
     }
 
     private static function aufbereiten(array $roh): array {
@@ -113,19 +136,24 @@ final class Bausteine {
         return ['titel' => (string)$roh['titel'], 'normal' => (string)$roh['normal'], 'werte' => array_values(array_filter((array)$roh['werte'], static fn($w) => isset(Messwerte::STANDARD[$w]))), 'organe' => $organe];
     }
 
-    /** Vorlage einer Untersuchungsart: ['titel', 'normal', 'werte' => [Schlüssel], 'organe' => [['id', 'name', 'bausteine' => [['t', 'n', 'a']]]], 'eigen' => von der Praxis geändert]. */
+    private static function procedereListe(mixed $roh): ?array {
+        if (!is_array($roh)) return null;
+        return array_slice(array_values(array_unique(array_filter(array_map(static fn($z) => self::sauber($z, 160), $roh), static fn($z) => $z !== ''))), 0, self::MAX_PROCEDERE);
+    }
+
+    /** Vorlage einer Untersuchungsart: ['titel', 'normal', 'werte' => [Schlüssel], 'organe' => [['id', 'name', 'bausteine' => [['t', 'n', 'a', 'd'? => ['icd', 'text', 'rel']]]]], 'procedere' => [Vorschläge], 'eigen' => von der Praxis geändert]. */
     public static function vorlage(string $art): array {
         if (!isset(self::ARTEN[$art])) $art = 'frei';
         $s = Speicher::pdo()->prepare('SELECT daten FROM bausteine WHERE art = ?');
         $s->execute([$art]);
         $d = json_decode((string)$s->fetchColumn(), true);
-        if (is_array($d) && is_array($d['organe'] ?? null) && $d['organe']) return self::aufbereiten($d) + ['eigen' => true];
-        return self::aufbereiten(self::VORGABE[$art]) + ['eigen' => false];
+        if (is_array($d) && is_array($d['organe'] ?? null) && $d['organe']) return self::aufbereiten($d) + ['procedere' => self::procedereListe($d['procedere'] ?? null) ?? self::procedereVorgabe($art), 'eigen' => true];
+        return self::aufbereiten(self::VORGABE[$art]) + ['procedere' => self::procedereVorgabe($art), 'eigen' => false];
     }
 
     /** Text eines Organs für das Bearbeiten: je Zeile ein Baustein in der Schreibweise +/!/ohne. */
     public static function alsText(array $organ): string {
-        return implode("\n", array_map(static fn($b) => ($b['n'] ? '+' : ($b['a'] ? '!' : '')) . $b['t'], $organ['bausteine']));
+        return implode("\n", array_map(static fn($b) => ($b['n'] ? '+' : ($b['a'] ? '!' : '')) . $b['t'] . (isset($b['d']) ? ' | ' . $b['d']['icd'] . ' | ' . $b['d']['text'] . ' | ' . ($b['d']['rel'] === 'dauerhaft' ? 'dauer' : 'akut') : ''), $organ['bausteine']));
     }
 
     /** Vorlage aus dem Formular speichern: titel, normal, werte[], organ[i][id|name|text]. Organe ohne Namen entfallen. */
@@ -142,7 +170,7 @@ final class Bausteine {
             if (count($organe) >= self::MAX_ORGANE) throw new \InvalidArgumentException('Mehr als ' . self::MAX_ORGANE . ' Abschnitte sind nicht vorgesehen.');
             $id = preg_match('/^[a-z][a-z0-9]{0,11}$/D', (string)($o['id'] ?? '')) && !isset($ids[(string)$o['id']]) ? (string)$o['id'] : '';
             $zeilen = array_slice(array_values(array_filter(array_map('trim', preg_split('/\R/u', (string)($o['text'] ?? '')) ?: []), static fn($z) => $z !== '')), 0, self::MAX_BAUSTEINE);
-            $organe[] = ['id' => $id, 'name' => $name, 'bausteine' => array_map(static fn($z) => self::sauber($z, 122), $zeilen)];
+            $organe[] = ['id' => $id, 'name' => $name, 'bausteine' => array_map(static fn($z) => self::sauber($z, self::ZEILE_MAX), $zeilen)];
             if ($id !== '') $ids[$id] = true;
         }
         if (!$organe) throw new \InvalidArgumentException('Mindestens ein Abschnitt (z. B. ein Organ) ist nötig.');
@@ -155,7 +183,8 @@ final class Bausteine {
         }
         unset($o);
         $werte = array_values(array_filter(array_map('strval', is_array($e['werte'] ?? null) ? $e['werte'] : []), static fn($w) => isset(Messwerte::STANDARD[$w])));
-        $daten = ['titel' => $titel, 'normal' => self::sauber($e['normal'] ?? '', 400), 'werte' => array_values(array_unique($werte)), 'organe' => $organe];
+        $daten = ['titel' => $titel, 'normal' => self::sauber($e['normal'] ?? '', 400), 'werte' => array_values(array_unique($werte)), 'organe' => $organe,
+            'procedere' => self::procedereListe(preg_split('/\R/u', (string)($e['procedere'] ?? '')) ?: []) ?? []];
         Speicher::pdo()->prepare('INSERT INTO bausteine (art, daten, geaendert, geaendert_von) VALUES (?, ?, ?, ?) ON CONFLICT(art) DO UPDATE SET daten = excluded.daten, geaendert = excluded.geaendert, geaendert_von = excluded.geaendert_von')
             ->execute([$art, (string)json_encode($daten, JSON_UNESCAPED_UNICODE), $jetzt ?? time(), mb_substr($wer, 0, 80)]);
     }
@@ -168,13 +197,17 @@ final class Bausteine {
         $v = self::vorlage($art);
         $organe = [];
         foreach ($v['organe'] as $o) $organe[$o['id']] = ['c' => array_values(array_map(static fn($b) => $b['t'], array_filter($o['bausteine'], static fn($b) => $b['n']))), 't' => ''];
-        return ['organe' => $organe, 'werte' => [], 'beurteilung' => $v['normal'], 'hand' => false];
+        return ['organe' => $organe, 'werte' => [], 'beurteilung' => $v['normal'], 'hand' => false, 'dx_aus' => [], 'procedere' => ''];
     }
 
     /** Befund aus dem Browser prüfen (Texte begrenzen, nur Organe der Vorlage, nur bekannte Standardwerte). */
     public static function pruefen(string $art, array $e): array {
         $v = self::vorlage($art);
-        $aus = ['organe' => [], 'werte' => [], 'beurteilung' => '', 'hand' => !empty($e['hand'])];
+        $aus = ['organe' => [], 'werte' => [], 'beurteilung' => '', 'hand' => !empty($e['hand']), 'dx_aus' => [], 'procedere' => self::sauber($e['procedere'] ?? '', 300)];
+        foreach (is_array($e['dx_aus'] ?? null) ? $e['dx_aus'] : [] as $c) {
+            $c = self::icd(is_string($c) ? $c : '');
+            if ($c !== '' && !in_array($c, $aus['dx_aus'], true) && count($aus['dx_aus']) < 40) $aus['dx_aus'][] = $c;
+        }
         foreach ($v['organe'] as $o) {
             $roh = is_array($e['organe'][$o['id']] ?? null) ? $e['organe'][$o['id']] : [];
             $c = [];
@@ -192,6 +225,22 @@ final class Bausteine {
         $b = mb_substr(trim((string)preg_replace('/[\x00-\x08\x0b-\x1f\x7f]+/u', ' ', is_string($e['beurteilung'] ?? null) ? $e['beurteilung'] : '')), 0, 2000);
         $aus['beurteilung'] = $aus['hand'] ? $b : self::beurteilung($v, $aus);
         return $aus;
+    }
+
+    /**
+     * Diagnosen des Befunds: aus den gewählten Bausteinen mit hinterlegter Diagnose, je ICD-Code einmal.
+     * @return list<array{icd:string,text:string,rel:string,an:bool}> „an“ = nicht abgewählt
+     */
+    public static function diagnosen(string $art, array $befund): array {
+        $aus = [];
+        foreach (self::vorlage($art)['organe'] as $o) {
+            $c = $befund['organe'][$o['id']]['c'] ?? [];
+            foreach ($o['bausteine'] as $b) {
+                if (!isset($b['d']) || !in_array($b['t'], $c, true) || isset($aus[$b['d']['icd']])) continue;
+                $aus[$b['d']['icd']] = $b['d'] + ['an' => !in_array($b['d']['icd'], $befund['dx_aus'] ?? [], true)];
+            }
+        }
+        return array_values($aus);
     }
 
     /** Auffällige Bausteine eines Organs (laut Vorlage mit „!“ gekennzeichnet). */
@@ -215,7 +264,7 @@ final class Bausteine {
     }
 
     /**
-     * Fertiger Text des Befunds. @return array{titel:string,werte:list<array{0:string,1:string}>,zeilen:list<array{0:string,1:string}>,beurteilung:string}
+     * Fertiger Text des Befunds. @return array{titel:string,werte:list<array{0:string,1:string}>,zeilen:list<array{0:string,1:string}>,beurteilung:string,diagnosen:list<string>,procedere:string}
      */
     public static function text(string $art, array $befund): array {
         $v = self::vorlage($art);
@@ -230,7 +279,9 @@ final class Bausteine {
         $werte = [];
         foreach ($v['werte'] as $k) if (isset($befund['werte'][$k])) $werte[] = [Messwerte::name($k), trim($befund['werte'][$k]['w'] . ' ' . Messwerte::einheit($k))];
         foreach ($befund['werte'] ?? [] as $k => $w) if (!in_array($k, $v['werte'], true)) $werte[] = [Messwerte::name((string)$k), trim($w['w'] . ' ' . Messwerte::einheit((string)$k))];
-        return ['titel' => $v['titel'], 'werte' => $werte, 'zeilen' => $zeilen, 'beurteilung' => trim((string)($befund['beurteilung'] ?? ''))];
+        $dx = [];
+        foreach (self::diagnosen($art, $befund) as $d) if ($d['an']) $dx[] = $d['text'] . ' (' . $d['icd'] . ' G' . ($d['rel'] === 'dauerhaft' ? ', Dauerdiagnose' : '') . ')';
+        return ['titel' => $v['titel'], 'werte' => $werte, 'zeilen' => $zeilen, 'beurteilung' => trim((string)($befund['beurteilung'] ?? '')), 'diagnosen' => $dx, 'procedere' => trim((string)($befund['procedere'] ?? ''))];
     }
 
     /** Befund als Fließtext für den Akteneintrag: 'kurz' = nur Beurteilung, 'voll' = Messwerte, Befund und Beurteilung. */

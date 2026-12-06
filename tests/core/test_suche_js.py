@@ -10,6 +10,8 @@ WURZEL = Path(__file__).resolve().parents[2]
 # Suchtext → Adresse, die unter den ersten drei Einstellungen stehen muss
 FAELLE = {
     'sichtschutz': '/verwaltung/sicherheit?bereich=karte',
+    'praxislogo': '/verwaltung/praxis#logo',
+    'briefkopf': '/verwaltung/praxis#logo',
     'töne': '/konto#hinweise',
     'toene': '/konto#hinweise',
     'ton aus': '/konto#hinweise',

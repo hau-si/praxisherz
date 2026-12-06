@@ -140,3 +140,7 @@ details.how li { margin: 6px 0; }
   .so-knoepfe { margin-left: 0; }
 }
 @media print { .so-gitter #so-spalte, .so-rechts { display: none; } }
+/* Diagnosen und Procedere im Befund */
+.so-dx { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 14px; font-weight: 400; }
+.so-dx small { color: #5c6e69; font-size: 12px; }
+#so-procedere { margin: 8px 0 0; font-size: 14px; }

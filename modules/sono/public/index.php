@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rolle und Rechte als KIENZLE_* übergeben. Ausnahme: POST /starter/sono (Arbeitsplatz-Starter, von der Basis geprüft).
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleSono\{Ansicht, Bausteine, EinstAnsicht, Geraete, Import, Messwerte, Speicher, Start, Studien, Uebertragung};
+use KienzleSono\{Ansicht, Bausteine, EinstAnsicht, Geraete, Import, Messwerte, Pdf, Speicher, Start, Studien, Uebertragung};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -177,7 +177,7 @@ try {
                 if (!empty($e['normal'])) $befund = Studien::befund($k, $s);
             }
             $bilder = Studien::bilder((int)$s['id']);
-            $json(['ok' => true, 'vorschau' => Ansicht::vorschau($k, $s, $befund, $bilder), 'beurteilung' => $befund['beurteilung'], 'hand' => $befund['hand'],
+            $json(['ok' => true, 'vorschau' => Ansicht::vorschau($k, $s, $befund, $bilder), 'beurteilung' => $befund['beurteilung'], 'hand' => $befund['hand'], 'dx' => Ansicht::diagnosen($s, $befund),
                 'zahl' => count(array_filter($bilder, static fn($b) => (int)$b['pdf'] === 1)), 'bilder' => count($bilder)]);
         } catch (InvalidArgumentException $x) {
             $json(['error' => $x->getMessage()], 422);
@@ -314,6 +314,9 @@ try {
                     Speicher::setzen('behalten_monate', (string)max(0, min(240, (int)($_POST['behalten_monate'] ?? 0))));
                     Speicher::setzen('warteliste_stunden', (string)max(1, min(72, (int)($_POST['warteliste_stunden'] ?? 16))));
                     sono_weiter($einst . '#bilder', 'Gespeichert.');
+                case '/einstellungen pdf':
+                    Speicher::setzen('pdf_layout', isset(Pdf::LAYOUTS[(string)($_POST['pdf_layout'] ?? '')]) ? (string)$_POST['pdf_layout'] : 'c');
+                    sono_weiter($einst . '#pdf', 'Gespeichert.');
                 case '/einstellungen akte':
                     $kz = trim((string)($_POST['akte_kuerzel'] ?? ''));
                     if (!preg_match('/^[A-Za-z0-9ÄÖÜäöü]{1,12}$/Du', $kz)) throw new InvalidArgumentException('Das Kürzel darf nur Buchstaben und Ziffern enthalten (höchstens 12).');

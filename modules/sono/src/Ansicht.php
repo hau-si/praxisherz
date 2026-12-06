@@ -140,16 +140,33 @@ final class Ansicht {
             $o .= '</div></div>';
         }
         $o .= '<div class="organ"><strong>Beurteilung</strong><div><textarea name="beurteilung" id="so-beurteilung" rows="3" maxlength="2000">' . sono_h($befund['beurteilung']) . '</textarea><input type="hidden" name="hand" id="so-hand" value="' . ($befund['hand'] ? '1' : '') . '">'
-            . '<p class="hinweis so-auto"><span id="so-autotext">' . ($befund['hand'] ? 'Von Hand geändert.' : 'Wird aus dem Befund vorgeschlagen.') . '</span> <button type="button" class="link" id="so-auto"' . ($befund['hand'] ? '' : ' hidden') . '>Wieder vorschlagen lassen</button></p></div></div></form>';
+            . '<p class="hinweis so-auto"><span id="so-autotext">' . ($befund['hand'] ? 'Von Hand geändert.' : 'Wird aus dem Befund vorgeschlagen.') . '</span> <button type="button" class="link" id="so-auto"' . ($befund['hand'] ? '' : ' hidden') . '>Wieder vorschlagen lassen</button></p></div></div>'
+            . '<div class="organ"><strong>Diagnosen ' . self::hilfe('Diagnosen stehen an den Bausteinen (Seite „Bausteine“). Ist ein solcher Baustein gewählt, erscheint die Diagnose hier und geht mit dem Sono-Eintrag als gesicherte Diagnose an T2med. Eine Dauerdiagnose wird je Patient nur beim ersten Mal geschickt.') . '</strong><div id="so-dx">' . self::diagnosen($s, $befund) . '</div></div>'
+            . '<div class="organ"><strong>Procedere</strong><div><div class="chips">';
+        foreach ($vorlage['procedere'] as $pv) $o .= '<button type="button" class="chip" data-proc="' . sono_h($pv) . '">' . sono_h($pv) . '</button>';
+        $o .= '</div><input name="procedere" id="so-procedere" maxlength="300" value="' . sono_h((string)($befund['procedere'] ?? '')) . '" placeholder="z. B. Kontrolle in 6 Monaten (leer = kein Procedere)" autocomplete="off" aria-label="Procedere"></div></div></form>';
         // Abschluss
         $o .= '<form method="post" action="' . sono_h(self::u('/')) . '" class="so-abschluss" id="so-abschluss">' . self::csrfFeld() . '<input type="hidden" name="id" value="' . (int)$s['id'] . '">';
         if ($hindernis === '') {
-            $o .= '<span class="so-teile"><label><input type="checkbox" name="teile[]" value="pdf" checked' . ((int)$s['dok_ok'] ? ' disabled' : '') . '> PDF in die Akte' . ((int)$s['dok_ok'] ? ' (schon übertragen)' : '') . '</label><label><input type="checkbox" name="teile[]" value="eintrag" checked> Sono-Eintrag in die Akte</label></span>';
+            $o .= '<span class="so-teile"><label><input type="checkbox" name="teile[]" value="pdf" checked' . ((int)$s['dok_ok'] ? ' disabled' : '') . '> PDF in die Akte' . ((int)$s['dok_ok'] ? ' (schon übertragen)' : '') . '</label><label><input type="checkbox" name="teile[]" value="eintrag" checked> Sono-Eintrag, Diagnosen und Procedere in die Akte</label></span>';
         } else $o .= '<p class="hinweis so-hindernis">' . self::ico('info') . sono_h($hindernis) . '</p>';
         $o .= '<span class="so-knoepfe"><a class="button secondary mit-icon" href="' . sono_h(self::u('/pdf/' . (int)$s['id'])) . '" target="_blank" rel="noopener" id="so-pdf">' . self::ico('pdf') . 'PDF ansehen</a>';
         if ($hindernis === '') $o .= '<button class="primary mit-icon" type="submit" name="aktion" value="senden">' . self::ico('senden') . 'An T2med übertragen</button>';
         else $o .= '<button class="secondary mit-icon" type="submit" name="aktion" value="abschliessen" data-frage="Ohne Übertragung an T2med abschließen? Das PDF bleibt hier und im Netzwerkordner.">' . self::ico('haken') . 'Ohne T2med abschließen</button>';
         return $o . '</span></form>' . ($s['fehler'] !== '' ? '<p class="notice warn">Letzter Versuch: ' . sono_h($s['fehler']) . '</p>' : '') . '</section>';
+    }
+
+    /** Diagnosen des Befunds zum An- und Abwählen (wird nach jedem Speichern neu vom Server geholt). */
+    public static function diagnosen(array $s, array $befund): string {
+        $liste = Bausteine::diagnosen($s['art'], $befund);
+        if (!$liste) return '<p class="hinweis">Keine – zu den gewählten Bausteinen ist keine Diagnose hinterlegt.</p>';
+        $o = '';
+        foreach ($liste as $d) {
+            $seit = $d['rel'] === 'dauerhaft' ? Uebertragung::dauerSeit($s, $d['icd']) : 0;
+            $o .= '<label class="check so-dx"><input type="checkbox" data-dx="' . sono_h($d['icd']) . '"' . ($d['an'] ? ' checked' : '') . '> ' . sono_h($d['text']) . ' <span class="tag">' . sono_h($d['icd']) . ' G</span> <span class="tag' . ($d['rel'] === 'dauerhaft' ? ' ok' : '') . '">'
+                . Bausteine::RELEVANZ[$d['rel']] . '</span>' . ($seit ? ' <small>seit ' . date('d.m.Y', $seit) . ' in T2med, wird nicht erneut geschickt</small>' : '') . '</label>';
+        }
+        return $o;
     }
 
     /** Fertiger Befund als Text (Vorschau des PDF, abgeschlossene Untersuchung, Voruntersuchung). */
@@ -162,6 +179,8 @@ final class Ansicht {
         }
         foreach ($text['zeilen'] as [$n, $t]) $o .= '<p><b>' . sono_h($n) . ':</b> ' . sono_h($t) . '</p>';
         if ($text['beurteilung'] !== '') $o .= '<p class="so-beu"><b>Beurteilung:</b> ' . nl2br(sono_h($text['beurteilung'])) . '</p>';
+        if (!empty($text['diagnosen'])) $o .= '<p><b>Diagnose:</b> ' . sono_h(implode('; ', $text['diagnosen'])) . '</p>';
+        if (($text['procedere'] ?? '') !== '') $o .= '<p><b>Procedere:</b> ' . sono_h($text['procedere']) . '</p>';
         return $o;
     }
 

@@ -128,6 +128,14 @@ final class EinstAnsicht {
         return $o;
     }
 
+    private static function pdf(\KienzleModul $k): string {
+        $text = ['a' => 'Logo links, Anschrift rechts, Bilder am Ende zu zweit', 'b' => 'Farbiger Kopf, Befund links, Bilder in einer Spalte rechts', 'c' => 'Logo mittig, Beurteilung, Diagnose und Procedere oben im Kasten, Bilder zu dritt'];
+        $o = '<section class="card" id="pdf"><h2>Befund-PDF ' . Ansicht::hilfe('Das Aussehen gilt für alle Untersuchungsarten und für neu erzeugte Befunde. Schon übertragene Befunde bleiben, wie sie sind.') . '</h2>' . self::form('pdf', 'pdf') . '<fieldset class="so-wahl"><legend>Aussehen</legend>';
+        foreach (Pdf::LAYOUTS as $id => $name) $o .= '<label class="check"><input type="radio" name="pdf_layout" value="' . $id . '"' . (Uebertragung::layout() === $id ? ' checked' : '') . '> <b>' . self::h($name) . '</b> – ' . self::h($text[$id]) . '</label>';
+        return $o . '</fieldset><p class="lead">' . (Uebertragung::logo($k) !== '' ? 'Das Praxislogo ist hinterlegt und steht im Kopf des Befunds.' : 'Noch kein Praxislogo hinterlegt – der Kopf zeigt nur Name und Anschrift.')
+            . ' Das Logo pflegt ein Admin an einer Stelle für alle Module: <a href="/verwaltung/praxis#logo">Einrichtung → Praxisdaten → Praxislogo für Briefkopf</a>.</p><button>Speichern</button></form></section>';
+    }
+
     private static function akte(): string {
         $o = '<section class="card" id="akte"><h2>Eintrag in T2med ' . Ansicht::hilfe('Beim Übertragen entsteht in der Patientenakte ein Texteintrag mit diesem Kürzel und das PDF als Dokument. T2med nimmt Einträge nur an, solange die Akte aus T2med heraus geöffnet wurde (höchstens 4 Stunden).') . '</h2>' . self::form('akte', 'akte')
             . '<div class="so-felder"><label>Kürzel des Eintrags<input name="akte_kuerzel" maxlength="12" pattern="[A-Za-z0-9ÄÖÜäöü]{1,12}" value="' . self::h(Speicher::wert('akte_kuerzel', 'SONO')) . '"></label><label>Inhalt des Eintrags<select name="akte_umfang">';
@@ -187,7 +195,7 @@ final class EinstAnsicht {
     }
 
     public static function einstellungen(\KienzleModul $k, array $q, string $server): string {
-        return '<div data-einst>' . self::geraete($k, $q, $server) . self::messwerte($q) . self::bilder($k) . self::akte() . self::import() . self::zustand() . '</div>';
+        return '<div data-einst>' . self::geraete($k, $q, $server) . self::messwerte($q) . self::bilder($k) . self::pdf($k) . self::akte() . self::import() . self::zustand() . '</div>';
     }
 
     // ---- Bausteine -------------------------------------------------------------------------------------------------------
@@ -197,6 +205,7 @@ final class EinstAnsicht {
         foreach (Bausteine::ARTEN as $id => $name) $o .= '<a class="chip' . ($id === $art ? ' an' : '') . '" href="' . self::h(Ansicht::u('/bausteine', ['art' => $id])) . '">' . self::h($name) . '</a>';
         $o .= '</p><section class="card" id="so-bausteine"><div class="so-kartenkopf"><h2>' . self::h(Bausteine::ARTEN[$art]) . '</h2><span class="tag' . ($v['eigen'] ? ' ok' : '') . '">' . ($v['eigen'] ? 'Eigene Fassung' : 'Mitgelieferte Fassung') . '</span></div>'
             . '<p class="lead">Je Zeile ein Baustein. <code>+</code> davor: gehört zum Normalbefund und ist vorgewählt. <code>!</code> davor: auffällig, erscheint in der Beurteilung. Ohne Zeichen: neutral. Schon geschriebene Befunde ändern sich nicht.</p>'
+            . '<p class="lead">Diagnose zu einem Baustein: hinter dem Text mit senkrechten Strichen ICD-Code, Klartext und <code>dauer</code> oder <code>akut</code> anhängen, z. B. <code>!Konkremente | K80.20 | Cholezystolithiasis | dauer</code>. Die Diagnose geht als gesichert an T2med; eine Dauerdiagnose je Patient nur beim ersten Mal. Die mitgelieferten Codes sind Vorschläge – bitte prüfen.</p>'
             . '<form method="post" action="' . self::h(Ansicht::u('/bausteine', ['art' => $art])) . '" class="stack">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="bausteine"><input type="hidden" name="art" value="' . $art . '">'
             . '<div class="so-felder"><label>Überschrift des Befunds<input name="titel" required maxlength="80" value="' . self::h($v['titel']) . '"></label></div>'
             . '<label>Beurteilung, wenn nichts Auffälliges gewählt ist<textarea name="normal" rows="2" maxlength="400">' . self::h($v['normal']) . '</textarea></label>';
@@ -207,7 +216,8 @@ final class EinstAnsicht {
                 . '<textarea name="organ[' . $i . '][text]" rows="' . max(4, min(14, count($org['bausteine']) + 1)) . '" aria-label="Bausteine" spellcheck="true">' . self::h(Bausteine::alsText($org)) . '</textarea></div>';
             $i++;
         }
-        $o .= '</div><fieldset class="so-wahl"><legend>Messwerte in diesem Befund</legend><div class="so-haken">';
+        $o .= '</div><label>Vorschläge für das Procedere (je Zeile einer)<textarea name="procedere" rows="4" maxlength="2400">' . self::h(implode("\n", $v['procedere'])) . '</textarea></label>'
+            . '<fieldset class="so-wahl"><legend>Messwerte in diesem Befund</legend><div class="so-haken">';
         foreach (Messwerte::STANDARD as $key => [$name, $einheit]) $o .= '<label class="check"><input type="checkbox" name="werte[]" value="' . $key . '"' . (in_array($key, $v['werte'], true) ? ' checked' : '') . '> ' . self::h($name) . '</label>';
         $o .= '</div></fieldset><p><button class="primary" type="submit">Speichern</button> <span class="hinweis">Einen Abschnitt entfernen: seinen Namen leeren.</span></p></form>';
         if ($v['eigen']) {
