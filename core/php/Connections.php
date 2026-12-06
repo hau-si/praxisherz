@@ -20,7 +20,7 @@ final class Connections {
         $s = is_array($s) ? $s : [];
         return ['t2med' => is_array($s['t2med'] ?? null) ? $s['t2med'] : null, 'mail' => is_array($s['mail'] ?? null) ? $s['mail'] : null, 'sms' => is_array($s['sms'] ?? null) ? $s['sms'] : null,
             'letterxpress' => is_array($s['letterxpress'] ?? null) ? $s['letterxpress'] : null, 'uebersetzung' => is_array($s['uebersetzung'] ?? null) ? $s['uebersetzung'] : null,
-            'zeiten' => is_array($s['zeiten'] ?? null) ? $s['zeiten'] : null,
+            'zeiten' => is_array($s['zeiten'] ?? null) ? $s['zeiten'] : null, 'briefkopf' => is_array($s['briefkopf'] ?? null) ? $s['briefkopf'] : null,
             'uebersetzung_lokal' => is_array($s['uebersetzung_lokal'] ?? null) ? $s['uebersetzung_lokal'] : ['zustand' => 'aus', 'meldung' => '', 'sprachen' => [], 'sprachen_neu' => [], 'auswahl' => []],
             'google' => is_array($s['google'] ?? null) ? $s['google'] : null,
             'ablage' => array_values(array_filter((array)($s['ablage'] ?? []), 'is_array')), 'tests' => (array)($s['tests'] ?? []), 'guthaben' => (array)($s['guthaben'] ?? []),
@@ -103,6 +103,11 @@ final class Connections {
         if ($code === '' || !hash_equals($p['state'], (string)($query['state'] ?? ''))) throw new Problem('In der Adresse fehlt der Code, oder sie gehört zu einer anderen Anmeldung. Bitte die ganze Adresse aus der Browserleiste einfügen (beginnt mit http://localhost/?state=…).', 422);
         $this->write(['action' => 'gmail', 'daten' => ['client_id' => $p['client_id'], 'client_secret' => trim($secret), 'absender' => $p['absender'], 'code' => $code]]);
         $this->db->store(self::GMAIL_KEY, '');
+    }
+
+    /** Praxislogo für den Briefkopf (PNG/JPEG als Base64) an die Module verteilen lassen; leer = entfernen. */
+    public function saveBriefkopf(string $typ, string $base64): void {
+        $this->write(['action' => 'briefkopf', 'daten' => $base64 === '' ? ['entfernen' => true] : ['typ' => $typ, 'daten' => $base64]]);
     }
 
     /** Öffnungszeiten (fertig ausgerechnetes Paket aus Zeiten::paket) an die Module verteilen lassen. */

@@ -15,6 +15,19 @@ final class Uebertragung {
         return $wer !== '' ? 'Untersucht und befundet von ' . $wer : '';
     }
 
+    /** Gewähltes PDF-Layout (Einstellungen → Befund-PDF); Vorgabe „Ergebnis zuerst“. */
+    public static function layout(): string {
+        $l = Speicher::wert('pdf_layout', 'c');
+        return isset(Pdf::LAYOUTS[$l]) ? $l : 'c';
+    }
+
+    /** Praxislogo für den Briefkopf aus der Basis (Einrichtung → Praxisdaten) als Bilddaten; '' = keines. */
+    public static function logo(\KienzleModul $k): string {
+        $l = $k->verbindung('briefkopf');
+        $roh = is_string($l['daten'] ?? null) ? base64_decode($l['daten'], true) : false;
+        return is_string($roh) ? $roh : '';
+    }
+
     /** Befund-PDF der Untersuchung mit den gewählten Bildern. */
     public static function pdf(\KienzleModul $k, array $s, ?array $befund = null): string {
         $befund ??= Studien::befund($k, $s);
@@ -26,7 +39,8 @@ final class Uebertragung {
         }
         $praxis = $k->praxis();
         $g = (int)$s['geraet'] ? Geraete::eins((int)$s['geraet']) : null;
-        return Pdf::befund($s, Bausteine::text($s['art'], $befund), $bilder, ['praxis' => $praxis['name'], 'zeilen' => [trim($praxis['street'] . ($praxis['city'] !== '' ? ', ' . $praxis['city'] : ''), ', '), $praxis['contact']]],
+        return Pdf::befund($s, Bausteine::text($s['art'], $befund), $bilder, ['praxis' => $praxis['name'], 'zeilen' => [trim($praxis['street'] . ($praxis['city'] !== '' ? ', ' . $praxis['city'] : ''), ', '), $praxis['contact']],
+            'logo' => self::logo($k), 'layout' => self::layout()],
             self::untersucher($k, $s), $g['name'] ?? '');
     }
 
@@ -51,6 +65,41 @@ final class Uebertragung {
     public static function pdfDatei(int $id): ?string {
         $p = Studien::ordner($id) . '/befund.pdf';
         return is_file($p) ? $p : null;
+    }
+
+    /** Kennung des Patienten für „schon gesendet“ (ohne Namen). */
+    public static function patientKennung(array $s): string {
+        if ((string)$s['nummer'] !== '') return 'n:' . $s['nummer'];
+        return (string)$s['pid'] !== '' ? 'p:' . $s['pid'] : 'h:' . hash('sha256', mb_strtolower((string)$s['name']) . '|' . $s['geburtsdatum']);
+    }
+
+    /** Wann ging diese Dauerdiagnose für den Patienten schon an T2med? 0 = noch nie. */
+    public static function dauerSeit(array $s, string $icd): int {
+        $q = Speicher::pdo()->prepare("SELECT MIN(zeit) FROM gesendet WHERE patient = ? AND art = 'dx' AND schluessel = ? AND rel = 'dauerhaft'");
+        $q->execute([self::patientKennung($s), $icd]);
+        return (int)$q->fetchColumn();
+    }
+
+    /**
+     * Was mit dem Akteneintrag noch an T2med geht: gewählte Diagnosen (Dauerdiagnosen nur beim ersten Mal je Patient, keine doppelt je Untersuchung)
+     * und das Procedere (nicht derselbe Text zweimal je Untersuchung). @return array{diagnosen:list<array>,procedere:string}
+     */
+    public static function offen(array $s, array $befund): array {
+        $pdo = Speicher::pdo();
+        $war = $pdo->prepare('SELECT 1 FROM gesendet WHERE studie = ? AND art = ? AND schluessel = ?');
+        $dx = [];
+        foreach (Bausteine::diagnosen($s['art'], $befund) as $d) {
+            if (!$d['an']) continue;
+            $war->execute([$s['id'], 'dx', $d['icd']]);
+            if ($war->fetchColumn() || ($d['rel'] === 'dauerhaft' && self::dauerSeit($s, $d['icd']))) continue;
+            $dx[] = $d;
+        }
+        $proc = trim((string)($befund['procedere'] ?? ''));
+        if ($proc !== '') {
+            $war->execute([$s['id'], 'proc', sha1($proc)]);
+            if ($war->fetchColumn()) $proc = '';
+        }
+        return ['diagnosen' => $dx, 'procedere' => $proc];
     }
 
     /** Kann diese Untersuchung jetzt an T2med gehen? '' = ja, sonst der Grund in Worten. */
@@ -94,7 +143,11 @@ final class Uebertragung {
                 }
                 if (in_array('eintrag', $teile, true)) {
                     $kuerzel = Speicher::wert('akte_kuerzel', 'SONO');
-                    $fhir->eintragAblegen($s['kontext'], $token, $kuerzel, Bausteine::akte($s['art'], $befund, Speicher::wert('akte_umfang', 'voll'), date('d.m.Y', $zeit)), $jetzt);
+                    $mehr = self::offen($s, $befund);
+                    $fhir->eintragAblegen($s['kontext'], $token, $kuerzel, Bausteine::akte($s['art'], $befund, Speicher::wert('akte_umfang', 'voll'), date('d.m.Y', $zeit)), $jetzt, $mehr['diagnosen'], $mehr['procedere']);
+                    $merken = $pdo->prepare('INSERT INTO gesendet (studie, patient, art, schluessel, rel, zeit) VALUES (?, ?, ?, ?, ?, ?)');
+                    foreach ($mehr['diagnosen'] as $d) $merken->execute([$id, self::patientKennung($s), 'dx', $d['icd'], $d['rel'], $jetzt]);
+                    if ($mehr['procedere'] !== '') $merken->execute([$id, self::patientKennung($s), 'proc', sha1($mehr['procedere']), '', $jetzt]);
                 }
             } catch (\Throwable $e) {
                 $pdo->prepare('UPDATE studien SET fehler = ? WHERE id = ?')->execute([mb_substr($e->getMessage(), 0, 300), $id]);

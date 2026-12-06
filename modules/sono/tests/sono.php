@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Schnittstelle, Netzwerkablage, Übernahme alter Bilderordner). Nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleSono\{Anleitungen, Ansicht, Bausteine, Fhir, Geraete, Import, Messwerte, Speicher, Start, Studien, Tiff, Uebertragung};
+use KienzleSono\{Anleitungen, Ansicht, Bausteine, Fhir, Geraete, Import, Messwerte, Pdf, Speicher, Start, Studien, Tiff, Uebertragung};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
@@ -28,9 +28,13 @@ final class TestFhir extends Fhir {
         return ['id' => 'p-4711', 'nummer' => '4711', 'name' => 'Max Mustermann', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geschlecht' => 'male', 'geburtsdatum' => '1970-04-01', 'telefon' => '', 'email' => '', 'adresse' => ''];
     }
     public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void { $this->dokumente[] = [$kontext, $token, $pdf, $titel]; }
-    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void {
+    public array $diagnosen = [];
+    public array $procedere = [];
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $diagnosen = [], string $procedere = ''): void {
         if ($this->fehlerEintrag !== '') throw new RuntimeException($this->fehlerEintrag);
         $this->eintraege[] = [$kontext, $kuerzel, $text];
+        foreach ($diagnosen as $d) $this->diagnosen[] = $d['icd'] . ':' . $d['rel'];
+        if ($procedere !== '') $this->procedere[] = $procedere;
     }
 }
 $fhir = new TestFhir(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4']);
@@ -321,4 +325,81 @@ Studien::abbrechen($neu);
 check(Studien::eins($neu)['status'] === 'abgebrochen', 'von der Warteliste genommen');
 Studien::loeschen($id);
 check(Studien::eins($id) === null && !is_dir(Studien::ordner($id)) && (int)Speicher::pdo()->query("SELECT COUNT(*) FROM messwerte WHERE studie = $id")->fetchColumn() === 0, 'gelöscht mit Bildern und Messwerten');
+// --- Diagnosen an Bausteinen, Procedere, Dauerdiagnose nur beim ersten Mal ---
+$bs = Bausteine::baustein('!Konkremente | k80.20 | Cholezystolithiasis | dauer');
+check($bs === ['t' => 'Konkremente', 'n' => false, 'a' => true, 'd' => ['icd' => 'K80.20', 'text' => 'Cholezystolithiasis', 'rel' => 'dauerhaft']], 'Baustein mit Diagnose: ' . json_encode($bs));
+check(!isset(Bausteine::baustein('!Polyp | kein code | x')['d']) && Bausteine::baustein('Zyste | N28.1 | Nierenzyste')['d']['rel'] === 'akut' && Bausteine::icd('k80.2') === 'K80.2' && Bausteine::icd('80.2') === '', 'ICD-Schreibweise');
+$vorl = Bausteine::vorlage('abdomen');
+$organ = fn(string $name) => array_values(array_filter($vorl['organe'], fn($o) => $o['name'] === $name))[0]['id'];
+check(in_array('Kontrolle Sono Abdomen in 6 Monaten', $vorl['procedere'], true) && count($vorl['procedere']) === 3, 'Procedere-Vorschläge: ' . json_encode($vorl['procedere']));
+$dxStudie = function () use ($k, $pat, $g1, $organ): array {
+    $sid = Studien::anlegen($pat, 'abdomen', $g1, 't2med', 'anna', 'ctx-1');
+    $bf = Bausteine::normalbefund('abdomen');
+    $bf['organe'][$organ('Gallenblase')]['c'] = ['Konkremente'];
+    $bf['organe'][$organ('Niere rechts')]['c'] = ['Harnstau I°'];
+    $bf['procedere'] = 'Kontrolle Sono Abdomen in 6 Monaten';
+    return [$sid, $bf];
+};
+[$d1, $bf] = $dxStudie();
+$dx = Bausteine::diagnosen('abdomen', $bf);
+check(array_column($dx, 'rel', 'icd') === ['K80.20' => 'dauerhaft', 'N13.3' => 'akut'] && $dx[0]['an'] === true, 'Diagnosen aus den gewählten Bausteinen: ' . json_encode($dx));
+$txt = Bausteine::text('abdomen', $bf);
+check($txt['diagnosen'] === ['Cholezystolithiasis (K80.20 G, Dauerdiagnose)', 'Harnstauungsniere (N13.3 G)'] && $txt['procedere'] === 'Kontrolle Sono Abdomen in 6 Monaten', 'Diagnosen im Befundtext: ' . json_encode($txt['diagnosen']));
+check(Bausteine::diagnosen('abdomen', Bausteine::normalbefund('abdomen')) === [], 'Normalbefund ohne Diagnose');
+$gepr = Bausteine::pruefen('abdomen', ['dx_aus' => ['n13.3', 'unsinn', 'N13.3']] + $bf);
+check($gepr['dx_aus'] === ['N13.3'] && $gepr['procedere'] === 'Kontrolle Sono Abdomen in 6 Monaten' && Bausteine::diagnosen('abdomen', $gepr)[1]['an'] === false, 'abgewählte Diagnose');
+Studien::befundSpeichern($k, $d1, $bf, 'Dr. med. Erika Beispiel');
+check(Uebertragung::dauerSeit(Studien::eins($d1), 'K80.20') === 0, 'Dauerdiagnose noch nicht geschickt');
+$fhir->diagnosen = $fhir->procedere = [];
+Uebertragung::abschliessen($k, $fhir, $d1, 'Dr. med. Erika Beispiel', true);
+check($fhir->diagnosen === ['K80.20:dauerhaft', 'N13.3:akut'] && $fhir->procedere === ['Kontrolle Sono Abdomen in 6 Monaten'], 'erste Untersuchung schickt beide Diagnosen und das Procedere: ' . json_encode($fhir->diagnosen));
+[$d2, $bf2] = $dxStudie();
+Studien::befundSpeichern($k, $d2, $bf2, 'Dr. med. Erika Beispiel');
+check(Uebertragung::dauerSeit(Studien::eins($d2), 'K80.20') > 0 && str_contains(Ansicht::diagnosen(Studien::eins($d2), $bf2), 'wird nicht erneut geschickt'), 'Hinweis auf die schon geschickte Dauerdiagnose');
+$fhir->diagnosen = $fhir->procedere = [];
+Uebertragung::abschliessen($k, $fhir, $d2, 'Dr. med. Erika Beispiel', true);
+check($fhir->diagnosen === ['N13.3:akut'] && count($fhir->procedere) === 1, 'zweite Untersuchung: Dauerdiagnose nicht noch einmal, akute schon: ' . json_encode($fhir->diagnosen));
+$gs = Speicher::pdo()->query('SELECT patient, schluessel FROM gesendet')->fetchAll(PDO::FETCH_NUM);
+check(count($gs) === 6 && !str_contains(json_encode($gs), 'Mustermann') && $gs[0][0] === 'n:4711', 'Merkliste ohne Namen: ' . json_encode($gs));
+// FHIR: gesicherte Diagnose mit Relevanz, Procedere als Text, alles in einer Transaktion
+$cond = Fhir::diagnoseRessource('ctx-1', ['icd' => 'K80.20', 'text' => 'Cholezystolithiasis', 'rel' => 'dauerhaft'], time());
+$cj = json_encode($cond);
+check($cond['resourceType'] === 'Condition' && $cond['code']['coding'][0]['code'] === 'K80.20' && str_contains($cj, 'icd-10-gm') && str_contains($cj, 'diagnosesicherheit') && str_contains($cj, '"G"') && str_contains($cj, '"dauerhaft"') && !str_contains($cj, 'Mustermann'), 'Condition: ' . $cj);
+$proc = Fhir::procedereRessource('ctx-1', 'Kontrolle Sono Abdomen in 6 Monaten', time());
+check($proc['resourceType'] === 'Procedure' && $proc['code']['text'] === 'Kontrolle Sono Abdomen in 6 Monaten', 'Procedure: ' . json_encode($proc));
+$bundle = Fhir::eintragRessource('ctx-1', 'SONO', 'Text', time(), [['icd' => 'K80.20', 'text' => 'Cholezystolithiasis', 'rel' => 'dauerhaft']], 'Kontrolle in 6 Monaten');
+check($bundle['type'] === 'transaction' && array_map(fn($e) => $e['resource']['resourceType'], $bundle['entry']) === ['Observation', 'Condition', 'Procedure'] && array_unique(array_map(fn($e) => $e['request']['method'], $bundle['entry'])) === ['POST'], 'eine Transaktion, nur POST');
+// Eigene Bausteine: Diagnose und Procedere-Vorschläge bleiben beim Speichern erhalten
+$form = ['titel' => $vorl['titel'], 'normal' => $vorl['normal'], 'procedere' => "Kontrolle in 4 Wochen\n\nVorstellung Urologie\nKontrolle in 4 Wochen", 'werte' => $vorl['werte'], 'organ' => []];
+foreach ($vorl['organe'] as $o) $form['organ'][] = ['id' => $o['id'], 'name' => $o['name'], 'text' => Bausteine::alsText($o)];
+Bausteine::speichern('abdomen', $form, 'anna');
+$v2 = Bausteine::vorlage('abdomen');
+check($v2['eigen'] === true && $v2['procedere'] === ['Kontrolle in 4 Wochen', 'Vorstellung Urologie'] && array_column(Bausteine::diagnosen('abdomen', $bf), 'icd') === ['K80.20', 'N13.3'], 'eigene Bausteine behalten Diagnosen: ' . json_encode($v2['procedere']));
+Bausteine::zuruecksetzen('abdomen');
+
+// --- PDF: drei Layouts, Logo, Diagnose und Procedere ---
+$lg = imagecreatetruecolor(240, 80); imagesavealpha($lg, true); imagefill($lg, 0, 0, imagecolorallocatealpha($lg, 0, 0, 0, 127)); imagefilledellipse($lg, 40, 40, 60, 60, imagecolorallocate($lg, 29, 107, 87));
+ob_start(); imagepng($lg); $png = (string)ob_get_clean();
+check(Uebertragung::logo($k) === '' && Uebertragung::layout() === 'c', 'ohne Logo, Vorgabe „Ergebnis zuerst“');
+$vb = json_decode((string)file_get_contents("$dir/verbindungen/sono.json"), true);
+file_put_contents("$dir/verbindungen/sono.json", json_encode($vb + ['briefkopf' => ['typ' => 'png', 'daten' => base64_encode($png), 'stand' => 'ab12', 'groesse' => strlen($png)]]));
+check(Uebertragung::logo($k) === $png && Pdf::logo($png)['farbe'] === '/DeviceRGB' && Pdf::logo('kein Bild') === null && Pdf::logo('') === null, 'Logo aus der Basis');
+for ($n = 1; $n <= 7; $n++) $bildAnlegen($d2, $n, 1);
+$studie = Studien::eins($d2);
+foreach (['a' => 8, 'b' => 8, 'c' => 8, 'unbekannt' => 8] as $layout => $bilderZahl) {
+    Speicher::setzen('pdf_layout', $layout);
+    $pdf = Uebertragung::pdf($k, $studie, $bf2);
+    check(str_starts_with($pdf, '%PDF-1.') && substr_count($pdf, '/Subtype /Image') === $bilderZahl, "Layout $layout: Logo und sieben Bilder, war " . substr_count($pdf, '/Subtype /Image'));
+    if (is_file('/usr/bin/pdftotext')) {
+        file_put_contents("$dir/l.pdf", $pdf);
+        $txt = (string)shell_exec('/usr/bin/pdftotext -layout ' . escapeshellarg("$dir/l.pdf") . ' - 2>/dev/null');
+        foreach (['Max Mustermann', 'Praxis Dr. Beispiel', 'Cholezystolithiasis (K80.20 G, Dauerdiagnose)', 'Kontrolle Sono Abdomen in 6 Monaten', 'Konkremente', 'Bild 7', $layout === 'a' || $layout === 'b' ? 'Diagnose' : 'DIAGNOSE'] as $muss)
+            check(str_contains($txt, $muss), "Layout $layout: „{$muss}“ fehlt im PDF");
+        if ($layout === 'c') check(strpos($txt, 'BEURTEILUNG') < strpos($txt, 'Befund im Einzelnen'), 'Layout C: Ergebnis steht vor dem Befund');
+    }
+}
+Speicher::setzen('pdf_layout', 'c');
+file_put_contents("$dir/verbindungen/sono.json", json_encode($vb));
+$ohne = Pdf::befund($studie, Bausteine::text('abdomen', Bausteine::normalbefund('abdomen')), [], ['praxis' => 'Praxis Dr. Beispiel', 'zeilen' => ['Musterweg 1, 12345 Musterstadt'], 'layout' => 'b'], '');
+check(str_starts_with($ohne, '%PDF-1.') && !str_contains($ohne, '/Subtype /Image'), 'PDF ohne Logo und ohne Bilder');
 echo "Sono: Fachlogik in Ordnung\n";

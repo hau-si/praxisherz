@@ -1,5 +1,25 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.5
+
+- **Diagnosen an Bausteinen:** Auf der Seite „Bausteine“ lässt sich hinter einem Baustein eine Diagnose hinterlegen, z. B.
+  `!Konkremente | K80.20 | Cholezystolithiasis | dauer` (ICD-Code, Klartext, `dauer` oder `akut`). Ist der Baustein im Befund gewählt, steht die
+  Diagnose unter „Diagnosen“ (abwählbar), im PDF und geht mit dem Sono-Eintrag als **gesicherte** Diagnose an T2med. Eine **Dauerdiagnose** wird
+  je Patient nur beim ersten positiven Befund geschickt; später zeigt die Seite „seit … in T2med, wird nicht erneut geschickt“. Akute Diagnosen
+  gehen bei jeder Untersuchung mit. Mitgeliefert für Abdomen und Urogenital: Steatose → K76.0 (Dauer), Konkremente der Gallenblase → K80.20
+  (Dauer), Harnstau → N13.3 (akut). Die Codes sind Vorschläge und **nicht fachlich geprüft** – bitte ansehen und anpassen. Praxen mit eigenen
+  Bausteinen behalten ihre Texte; dort die Diagnosen von Hand ergänzen.
+- **Procedere:** neues Feld im Befund mit Vorschlägen zum Anklicken („Kontrolle Sono Abdomen in 3, 6, 12 Monaten“, je Untersuchungsart; eigene
+  Vorschläge auf der Seite „Bausteine“). Es steht im PDF und geht als Procedere an T2med.
+- **Übertragung:** Sono-Eintrag, Diagnosen und Procedere gehen in einem Schritt an T2med – entweder alles oder nichts. Was geschickt wurde,
+  merkt sich das Modul ohne Namen (Patientennummer, ICD-Code, Zeitpunkt; DB 3), damit nichts doppelt in der Akte landet.
+- **Drei Aussehen für das Befund-PDF** (Einstellungen → Befund-PDF, gilt für alle Untersuchungsarten): „Klassisch“ (Logo links, Anschrift
+  rechts, Bilder am Ende zu zweit), „Farbiger Kopf“ (Befund links, Bilder in einer Spalte rechts), „Ergebnis zuerst“ (Logo mittig, Beurteilung,
+  Diagnose und Procedere oben im Kasten, Bilder zu dritt) – **Vorgabe ist „Ergebnis zuerst“**.
+- **Praxislogo im Kopf des Befunds:** kommt aus der Basis (Einrichtung → Praxisdaten → Praxislogo für Briefkopf, ab Basis 0.22.0-beta.184).
+- Nicht geprüft: Diagnosen und Procedere mit echtem T2med (die Schreibweise der Diagnosesicherheit folgt der veröffentlichten Beschreibung der
+  Schnittstelle – **bitte zuerst mit einem Testpatienten**), Druckbild der PDF auf Papier, VM.
+
 ## 0.1.0-beta.4
 
 - **Genormte Echo-Messwerte ohne Zuordnung:** Messungen der Echokardiographie mit herstellerübergreifender Kennung (LVEDD, LVESD, Septum,

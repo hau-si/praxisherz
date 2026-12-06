@@ -660,7 +660,8 @@ final class Web {
                 . '<section class="card"><h2>Anschrift</h2>' . $form('anschrift',
                     V::input('street', 'Straße und Hausnummer', 'text', $a['street'], 'maxlength="80" autocomplete="street-address"')
                     . V::input('city', 'PLZ und Ort', 'text', $a['city'], 'maxlength="80"')
-                    . V::input('contact', 'Kontakt auf dem Beleg (optional, z. B. Telefon)', 'text', $a['contact'], 'maxlength="120"'), 'Anschrift speichern') . '</section>';
+                    . V::input('contact', 'Kontakt auf dem Beleg (optional, z. B. Telefon)', 'text', $a['contact'], 'maxlength="120"'), 'Anschrift speichern') . '</section>'
+                . $this->logoKarte();
         } elseif ($bereich === 'konto') {
             $body .= '<section class="card"><h2>Kontodaten für Überweisungen</h2>' . $form('konto',
                 V::input('holder', 'Kontoinhaber', 'text', $m['holder'], 'maxlength="70"')
@@ -678,9 +679,40 @@ final class Web {
         return Response::html(V::page('Praxisdaten', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]), $error ? 422 : 200);
     }
 
+    /** Praxislogo für den Briefkopf als [typ, Base64] aus den Einstellungen; null = keines. */
+    private function praxisLogo(): ?array {
+        $l = json_decode((string)$this->db->setting('praxis.logo'), true);
+        return is_array($l) && in_array($l['typ'] ?? '', ['png', 'jpeg'], true) && is_string($l['daten'] ?? null) && $l['daten'] !== '' ? [$l['typ'], $l['daten']] : null;
+    }
+
+    /** Karte „Praxislogo für Briefkopf“: Die Datei liest der Browser und schickt sie als Text im Formular (die Basis nimmt keine Datei-Uploads an). */
+    private function logoKarte(): string {
+        $logo = $this->praxisLogo();
+        $o = '<section class="card" id="logo"><h2>Praxislogo für Briefkopf</h2><p class="lead">Erscheint im Kopf von Dokumenten der Module, zum Beispiel auf dem Sonographiebefund. PNG oder JPEG, höchstens 300 KB; am besten quer und mit hellem oder durchsichtigem Grund.</p>';
+        if ($logo) $o .= '<p><img class="praxis-logo" alt="Praxislogo" src="data:image/' . $logo[0] . ';base64,' . V::h($logo[1]) . '"></p>';
+        $o .= '<form method="post" action="/verwaltung/praxis" data-logo-form>' . V::csrf($this->session['csrf']) . '<input type="hidden" name="aktion" value="logo"><input type="hidden" name="typ"><input type="hidden" name="daten">'
+            . '<label>Bilddatei wählen<input type="file" accept="image/png,image/jpeg" data-logo-datei></label><p class="muted" data-logo-meldung role="status"></p><button disabled>' . ($logo ? 'Logo ersetzen' : 'Logo speichern') . '</button></form>';
+        if ($logo) $o .= '<form method="post" action="/verwaltung/praxis" class="inline">' . V::csrf($this->session['csrf']) . '<input type="hidden" name="aktion" value="logo-entfernen"><button class="danger" data-loeschen="Logo entfernen?">Logo entfernen</button></form>';
+        return $o . '</section>';
+    }
+
     private function practiceSave(Request $r, string $admin): Response {
         $kind = $r->field('aktion', 20);
         try {
+            if ($kind === 'logo' || $kind === 'logo-entfernen') {
+                $typ = $kind === 'logo' ? $r->field('typ', 5) : '';
+                $daten = $kind === 'logo' ? $r->field('daten', 400100) : '';
+                if ($kind === 'logo') {
+                    $roh = in_array($typ, ['png', 'jpeg'], true) && strlen($daten) <= 400010 ? base64_decode($daten, true) : false;
+                    $g = is_string($roh) && $roh !== '' && strlen($roh) <= 300000 ? @getimagesizefromstring($roh) : false;
+                    if (!$g || $g[2] !== ($typ === 'png' ? IMAGETYPE_PNG : IMAGETYPE_JPEG) || $g[0] > 6000 || $g[1] > 6000) throw new Problem('Praxislogo: bitte eine PNG- oder JPEG-Datei bis 300 KB wählen.', 422);
+                    $daten = base64_encode($roh);
+                }
+                $this->connections->saveBriefkopf($typ, $daten);
+                $this->db->store('praxis.logo', $daten === '' ? '' : json_encode(['typ' => $typ, 'daten' => $daten], JSON_THROW_ON_ERROR));
+                $this->audit->write($admin, 'praxislogo', $daten === '' ? 'entfernt' : 'gespeichert');
+                return $this->practicePage(null, $daten === '' ? 'Praxislogo entfernt.' : 'Praxislogo gespeichert. Die Module bekommen es gleich.', 'anschrift');
+            }
             if ($kind === 'anschrift') {
                 $in = [];
                 foreach (['street' => 80, 'city' => 80, 'contact' => 120] as $k => $max) {
@@ -3138,7 +3170,7 @@ final class Web {
             . '</section>';
         // Nutzung
         $rows = '';
-        $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'uebersetzung_lokal' => 'Übersetzung auf diesem Server', 'zeiten' => 'Öffnungszeiten'];
+        $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'uebersetzung_lokal' => 'Übersetzung auf diesem Server', 'zeiten' => 'Öffnungszeiten', 'briefkopf' => 'Praxislogo'];
         foreach ($st['nutzung'] as $u) $rows .= '<tr><td>' . V::h((string)$u['name']) . '</td><td>' . V::h($art[(string)$u['verbindung']] ?? (string)$u['verbindung']) . '</td><td>' . V::h((string)$u['zweck']) . '</td><td>' . (($u['pflicht'] ?? false) ? 'ja' : 'nein') . '</td></tr>';
         $body .= '<section><h2>Wer nutzt was</h2>' . ($rows !== '' ? '<table><tr><th>Modul</th><th>Verbindung</th><th>Wofür</th><th>Nötig</th></tr>' . $rows . '</table>' : '<p>Kein installiertes Modul nutzt eine zentrale Verbindung.</p>') . '</section>';
         $body = preg_replace('#(<p>Zugänge, die mehrere Module brauchen.*?</p>)#s', '<section class="card">$1</section>', $body, 1);
