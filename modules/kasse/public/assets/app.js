@@ -333,14 +333,14 @@
     postFelder.append(duplikatZeile, merkenPost);
     const woher = {fragebogen: 'Vom Patienten im Fragebogen gewählt', signatur: 'Vom Patienten am Unterschriftenpad gewählt'}[wahl.quelle];
     if (woher && wahl.weg === 'post') postFelder.append(knoten('p', woher + ': per Brief' + (wahl.duplikat ? ' mit Duplikat' : '') + '.', 'muted small'));
-    const mitSms = st.versand?.passwort === 'sms';
+    const mitSms = ((wahl.weg === 'mail' && wahl.passwort) || st.versand?.passwort) === 'sms';   // Wunsch des Patienten geht der Einstellung vor
     const [mailZeile, mailFeld] = textfeld('E-Mail-Adresse', 'email', wahl.email, 'name@example.org');
     const [handyZeile, handyFeld] = textfeld('Handynummer (Passwort per SMS)', 'tel', wahl.handy, '0170 1234567');
     const [merkenMail, merkenMailFeld] = haken('Für diesen Patienten merken: immer per E-Mail', wahl.weg === 'mail' || !wahl.gespeichert);
     const mailFelder = knoten('div', '', 'invoice-versand');
     mailFelder.append(mailZeile);
     if (mitSms) mailFelder.append(handyZeile);
-    if (woher && wahl.weg === 'mail') mailFelder.append(knoten('p', woher + ': per E-Mail.', 'muted small'));
+    if (woher && wahl.weg === 'mail') mailFelder.append(knoten('p', woher + ': per E-Mail' + ({sms: ', Passwort per SMS', birthdate: ', Passwort ist das Geburtsdatum'}[wahl.passwort] || '') + '.', 'muted small'));
     mailFelder.append(merkenMail, knoten('p', mitSms ? 'Die Rechnung geht verschlüsselt per E-Mail, das Passwort getrennt per SMS.'
       : 'Die Rechnung geht verschlüsselt per E-Mail. Passwort ist das Geburtsdatum des Patienten (TTMMJJJJ).', 'muted small'));
     if (mitSms && st.versand && !st.versand.sms) mailFelder.append(knoten('p', 'SMS ist in Praxisherz noch nicht eingerichtet (Einrichtung → Verbindungen).', 'tag warn'));

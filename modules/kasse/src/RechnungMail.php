@@ -20,6 +20,8 @@ final class RechnungMail {
 
     public function enabled(): bool { return (bool)$this->config->get('mail', 'enabled', false) && (bool)$this->config->get('versand', 'email', false); }
     public function weg(): string { return $this->config->get('versand', 'passwort', 'sms') === 'birthdate' ? 'birthdate' : 'sms'; }
+    /** Weg des Passworts für einen Patienten: sein eigener Wunsch (aus Fragebogen oder Unterschriftenpad), sonst die Einstellung. */
+    public function wegFuer(string $wunsch): string { return isset(self::WEGE[$wunsch]) ? $wunsch : $this->weg(); }
     public function form(): string { return $this->config->get('versand', 'form', 'pdf') === 'zip' ? 'zip' : 'pdf'; }
     public function smsBereit(): bool { try { return ($this->smsBereit)(); } catch (\Throwable) { return false; } }
     private function live(): bool { return $this->config->get('sumup', 'mode') === 'live'; }
@@ -128,11 +130,11 @@ final class RechnungMail {
     }
 
     /** Vor dem Versand prüfen, ob Adresse und (bei SMS) Handynummer reichen; liefert den Grund oder ''. */
-    public function hindernis(array $row, string $email, string $handy): string {
+    public function hindernis(array $row, string $email, string $handy, string $wunsch = ''): string {
         if (!$this->enabled()) return 'Der Versand per E-Mail ist nicht eingeschaltet (Einstellungen → Rechnungsversand).';
         if (filter_var($email, FILTER_VALIDATE_EMAIL) === false || preg_match('/[\r\n]/', $email)) return 'E-Mail-Adresse fehlt oder ist ungültig.';
         if ($row['pdf'] === null || !str_starts_with((string)$row['pdf'], '%PDF-')) return 'Original-PDF liegt nicht mehr vor (in T2med erneut auf „vKasse“ drucken).';
-        if ($this->weg() === 'birthdate') return preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)$row['patient_birthdate']) ? '' : 'Geburtsdatum fehlt auf der Rechnung.';
+        if ($this->wegFuer($wunsch) === 'birthdate') return preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)$row['patient_birthdate']) ? '' : 'Geburtsdatum fehlt auf der Rechnung.';
         if (self::handy($handy) === '') return 'Handynummer für das Passwort per SMS fehlt oder ist ungültig.';
         if ($this->live() && !$this->smsBereit()) return 'SMS ist in Praxisherz nicht eingerichtet (Einrichtung → Verbindungen).';
         return '';
@@ -142,18 +144,18 @@ final class RechnungMail {
      * Rechnung verschlüsselt mailen. Reihenfolge: verschlüsseln, E-Mail übergeben, dann das Passwort per SMS.
      * Im Testmodus der Kasse wird verschlüsselt, aber nichts verschickt.
      */
-    public function send(string $inboxId, string $email, string $handy = ''): array {
+    public function send(string $inboxId, string $email, string $handy = '', string $wunsch = ''): array {
         if (!preg_match('/^[a-f0-9]{32}$/D', $inboxId)) throw new Problem('Ungültige Rechnung.', 422);
         $email = trim($email);
-        return $this->db->locked('rechnung-mail-' . $inboxId, function () use ($inboxId, $email, $handy): array {
+        return $this->db->locked('rechnung-mail-' . $inboxId, function () use ($inboxId, $email, $handy, $wunsch): array {
             $row = $this->db->one('SELECT * FROM invoice_inbox WHERE id=?', [$inboxId]);
             if (!$row) throw new Problem('Diese Rechnung gibt es nicht (mehr).', 404);
             if ($this->db->one("SELECT 1 AS x FROM payments WHERE (inbox_id=? OR t2med_invoice=?) AND payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND storno_at IS NULL LIMIT 1", [$inboxId, $row['invoice_number']]))
                 throw new Problem('Diese Rechnung ist bezahlt oder wird gerade kassiert und wird nicht mehr verschickt.', 409);
-            $grund = $this->hindernis($row, $email, $handy);
+            $grund = $this->hindernis($row, $email, $handy, $wunsch);
             if ($grund !== '') throw new Problem($grund, 422);
             if ($row['mail_sent_at'] !== null && (int)$row['mail_sent_at'] > time() - self::PAUSE) throw new Problem('Diese Rechnung wurde gerade eben per E-Mail verschickt. Bitte eine Minute warten, bevor Sie erneut senden.', 409);
-            $weg = $this->weg();
+            $weg = $this->wegFuer($wunsch);
             $passwort = $weg === 'birthdate' ? self::geburtPasswort((string)$row['patient_birthdate']) : self::passwort();
             $nummer = (string)$row['invoice_number'];
             $alsZip = $this->form() === 'zip';

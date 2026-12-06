@@ -1,5 +1,14 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.96
+
+- **Passwortweg nach Wunsch des Patienten** (Wunsch des Nutzers): Hat der Patient im Fragebogen oder am Unterschriftenpad gewählt, ob das Passwort
+  der Rechnung per SMS kommt oder sein Geburtsdatum ist, verschickt die Kasse diesem Patienten so – unabhängig von der Einstellung unter
+  Einstellungen → Rechnungsversand, die nur noch gilt, wenn der Patient nichts gewählt hat. Der Wunsch steht in der Rechnungskarte („per E-Mail,
+  Passwort per SMS“) und bleibt, wenn Sie nur die Adresse ändern; bei „per Post“ entfällt er. Wünscht der Patient die SMS und fehlt die
+  Handynummer oder der SMS-Versand, nennt die Kasse das als Hindernis (Ersatz per Post nach Ihrer Einstellung).
+- Keine Entwürfe gezeigt. Nicht mit echtem Mail-/SMS-Versand und nicht auf der VM geprüft.
+
 ## 2.3.4-beta.95
 
 - **Versandweg vom Unterschriftenpad:** Wählt der Patient den Rechnungsversand im Modul Signatur am Pad, übernimmt die Kasse das ebenso als
