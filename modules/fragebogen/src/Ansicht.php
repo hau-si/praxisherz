@@ -230,7 +230,8 @@ final class Ansicht {
             if ($mess) $o .= '<p class="muted klein fb-messwerte">Für T2med vorgemerkt: ' . fb_h(implode(', ', array_map(static fn($k, $v) => Boegen::T2MED[$k][0] . ' ' . str_replace('.', ',', (string)$v) . ' ' . Boegen::T2MED[$k][1], array_keys($mess), $mess)))
                 . '. Als Messwert überträgt Praxisherz das, sobald T2med es über die Schnittstelle erlaubt; bis dahin steht es im Akteneintrag.</p>';
             if ($e['bogen']['akte'] ?? true) $o .= '<details class="fold fb-akte"><summary>Akteneintrag für T2med (Vorschau, Kürzel ' . fb_h((string)($e['bogen']['kuerzel'] ?? 'FB')) . ')</summary><p class="fb-akte-text">'
-                . fb_h(Boegen::akteText($e['bogen'], $inhalt, (string)$e['titel'])) . '</p></details>';
+                . fb_h(Boegen::akteText($e['bogen'], $inhalt, (string)$e['titel'])) . '</p>' . implode('', array_map(static fn($x) => '<p class="muted klein">Eigener Eintrag: ' . fb_h(Boegen::EINTRAEGE[$x['art']] . ($x['titel'] !== '' ? ' „' . $x['titel'] . '“' : ''))
+                    . '</p><p class="fb-akte-text">' . fb_h($x['text']) . '</p>', Boegen::akteEintraege($e['bogen'], $inhalt))) . '</details>';
             $o .= '<div class="fb-aktionen">';
             if ($e['status'] === 'ausgefuellt') {
                 $o .= self::form('ablegen', ['id' => $e['id']], 'fb-ablegen') . '<input type="hidden" name="kontext" value="" data-fb-kontext>'
@@ -402,7 +403,7 @@ final class Ansicht {
         if ($id > 0 || ($q['neu'] ?? '') === '1') return $o . self::editor($id > 0 ? Boegen::eins($id) : null);
         $o .= ScoreAnsicht::reiter('') . '<div class="fb-werkzeuge"><a class="button primary mit-icon" href="' . fb_h(self::u('/vorlagen', ['neu' => '1'])) . '">' . self::ico('plus') . 'Neuer Fragebogen</a>'
             . '<label class="button secondary mit-icon fb-import">' . self::ico('import') . 'Importieren<input type="file" accept=".json,application/json" data-fb-import hidden></label>'
-            . self::form('muster-neu', [], 'inline') . '<button class="secondary mit-icon" title="Aufnahmebogen, Datenschutz, Gesundheitsuntersuchung und CAT-Test in der neuesten Fassung zusätzlich anlegen">'
+            . self::form('muster-neu', [], 'inline') . '<button class="secondary mit-icon" title="Alle mitgelieferten Muster in der neuesten Fassung zusätzlich anlegen (ausgeschaltet, mit dem Zusatz „neues Muster“)">'
             . self::ico('plus') . 'Muster neu hinzufügen</button></form></div><section class="card"><ul class="fb-vorlagen">';
         foreach (Boegen::alle() as $b) {
             $fragen = count(array_filter($b['daten']['bausteine'] ?? [], static fn($x) => $x['typ'] !== 'info'));
@@ -423,7 +424,7 @@ final class Ansicht {
         $typen = Boegen::TYPEN;
         return '<section class="card fb-editor">' . self::form('bogen-speichern', ['id' => (int)($b['id'] ?? 0)], 'fb-editor-form')
             . '<input type="hidden" name="daten" value="" data-fb-daten-feld>'
-            . '<script type="application/json" id="fb-daten">' . str_replace('</', '<\/', (string)json_encode(['bausteine' => $d['bausteine'], 'typen' => $typen, 'geschlechter' => Boegen::GESCHLECHTER, 'rechnungen' => Boegen::RECHNUNGEN], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG)) . '</script>'
+            . '<script type="application/json" id="fb-daten">' . str_replace('</', '<\/', (string)json_encode(['bausteine' => $d['bausteine'], 'typen' => $typen, 'geschlechter' => Boegen::GESCHLECHTER, 'rechnungen' => Boegen::RECHNUNGEN, 'eintraege' => Boegen::EINTRAEGE], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG)) . '</script>'
             . '<div class="fb-raster"><label>Titel<input name="titel" maxlength="80" required value="' . fb_h((string)($b['titel'] ?? '')) . '"></label>'
             . '<label>Kurzbeschreibung<input name="kurz" maxlength="120" value="' . fb_h((string)($b['kurz'] ?? '')) . '"></label></div>'
             . '<div class="fb-raster"><label class="fb-check"><input type="checkbox" name="aktiv" value="1"' . (($b['aktiv'] ?? true) ? ' checked' : '') . '> Eingeschaltet (kann verschickt werden)</label>'

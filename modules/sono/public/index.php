@@ -142,8 +142,27 @@ try {
         $b = Studien::bild((int)$m[1]);
         $film = str_starts_with($rel, '/clip/');
         $p = $b ? Studien::datei($b, $film ? 'film' : (($_GET['g'] ?? '') === 'k' ? 'klein' : 'voll')) : null;
+        if ($p === null && $b && !$film && (int)$b['ausgelagert']) $p = Studien::datei($b, 'klein');     // ausgelagert: bis zum Zurückholen nur die Vorschau
         if ($p === null) { http_response_code(404); exit; }
         sono_datei($p, $film ? 'video/mp4' : 'image/jpeg');
+    }
+    if ($rel === '/holen-stand' && $methode === 'GET') {
+        // Abfrage der Seite, solange Bilder aus dem Netzwerkordner geholt werden (nur Zahlen)
+        if (!$r['start']) $k->verweigern();
+        $s = Studien::eins((int)($_GET['id'] ?? 0));
+        if (!$s) $json(['error' => 'Nicht gefunden.'], 404);
+        $json(Uebertragung::holenEinsammeln($k, (int)$s['id']));
+    }
+    if (preg_match('#^/beispiel/([abc])\.pdf$#D', $rel, $m)) {
+        // Beispiel-Befund für die Einstellungen (erfundene Daten); wird dort in der Seite angezeigt, deshalb aus dem eigenen Ursprung einbettbar.
+        if (!$r['admin']) $k->verweigern();
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: inline; filename="Sonographie-Beispiel-' . $m[1] . '.pdf"');
+        header('Cache-Control: no-store');
+        header('X-Frame-Options: SAMEORIGIN');
+        header("Content-Security-Policy: default-src 'none'; frame-ancestors 'self'");
+        echo Uebertragung::beispielPdf($k, $m[1]);
+        exit;
     }
     if (preg_match('#^/pdf/(\d{1,9})$#D', $rel, $m)) {
         if (!$r['start']) $k->verweigern();
@@ -233,6 +252,12 @@ try {
         $einst = Ansicht::u('/einstellungen');
         try {
             switch ($rel . ' ' . $aktion) {
+                case '/ holen':
+                    $darf($r['start']);
+                    $st = Studien::eins($id) ?? throw new InvalidArgumentException('Untersuchung nicht gefunden.');
+                    $n = Uebertragung::holenStarten($k, (int)$st['id']);
+                    sono_weiter(is_string($_POST['zurueck'] ?? null) && preg_match('~^' . preg_quote($base, '~') . '/\?[A-Za-z0-9=&%_-]{1,200}$~D', $_POST['zurueck']) ? $_POST['zurueck'] : Ansicht::u('/', ['id' => $id]),
+                        $n ? 'Die Bilder werden aus dem Netzwerkordner geholt. Das dauert meist weniger als eine Minute; die Seite lädt dann von selbst neu.' : 'Es gibt nichts zu holen.');
                 case '/ anlegen':
                     $darf($r['auftrag']);
                     $kontext = (string)($_POST['kontext'] ?? '');

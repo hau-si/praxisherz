@@ -1,0 +1,196 @@
+{
+ "format": "praxisherz-fragebogen",
+ "version": 1,
+ "titel": "ACT – Asthmakontrolltest",
+ "kurz": "Nur Gerüst mit Wertung: Wortlaut der fünf Fragen bitte selbst eintragen (Nutzungsrecht klären), danach einschalten",
+ "daten": {
+  "einleitung": "Bitte beantworten Sie die Fragen für die letzten vier Wochen.",
+  "bausteine": [
+   {
+    "id": "a1",
+    "typ": "auswahl",
+    "frage": "Frage 1 (Wortlaut aus der Vorlage eintragen)",
+    "kurz": "ACT 1 Einschränkung im Alltag",
+    "pflicht": true,
+    "akte": false,
+    "optionen": [
+     {
+      "text": "Antwort für 1 Punkt eintragen",
+      "punkte": 1
+     },
+     {
+      "text": "Antwort für 2 Punkte eintragen",
+      "punkte": 2
+     },
+     {
+      "text": "Antwort für 3 Punkte eintragen",
+      "punkte": 3
+     },
+     {
+      "text": "Antwort für 4 Punkte eintragen",
+      "punkte": 4
+     },
+     {
+      "text": "Antwort für 5 Punkte eintragen",
+      "punkte": 5
+     }
+    ]
+   },
+   {
+    "id": "a2",
+    "typ": "auswahl",
+    "frage": "Frage 2 (Wortlaut aus der Vorlage eintragen)",
+    "kurz": "ACT 2 Atemnot",
+    "pflicht": true,
+    "akte": false,
+    "optionen": [
+     {
+      "text": "Antwort für 1 Punkt eintragen",
+      "punkte": 1
+     },
+     {
+      "text": "Antwort für 2 Punkte eintragen",
+      "punkte": 2
+     },
+     {
+      "text": "Antwort für 3 Punkte eintragen",
+      "punkte": 3
+     },
+     {
+      "text": "Antwort für 4 Punkte eintragen",
+      "punkte": 4
+     },
+     {
+      "text": "Antwort für 5 Punkte eintragen",
+      "punkte": 5
+     }
+    ]
+   },
+   {
+    "id": "a3",
+    "typ": "auswahl",
+    "frage": "Frage 3 (Wortlaut aus der Vorlage eintragen)",
+    "kurz": "ACT 3 Beschwerden nachts",
+    "pflicht": true,
+    "akte": false,
+    "optionen": [
+     {
+      "text": "Antwort für 1 Punkt eintragen",
+      "punkte": 1
+     },
+     {
+      "text": "Antwort für 2 Punkte eintragen",
+      "punkte": 2
+     },
+     {
+      "text": "Antwort für 3 Punkte eintragen",
+      "punkte": 3
+     },
+     {
+      "text": "Antwort für 4 Punkte eintragen",
+      "punkte": 4
+     },
+     {
+      "text": "Antwort für 5 Punkte eintragen",
+      "punkte": 5
+     }
+    ]
+   },
+   {
+    "id": "a4",
+    "typ": "auswahl",
+    "frage": "Frage 4 (Wortlaut aus der Vorlage eintragen)",
+    "kurz": "ACT 4 Bedarfsspray",
+    "pflicht": true,
+    "akte": false,
+    "optionen": [
+     {
+      "text": "Antwort für 1 Punkt eintragen",
+      "punkte": 1
+     },
+     {
+      "text": "Antwort für 2 Punkte eintragen",
+      "punkte": 2
+     },
+     {
+      "text": "Antwort für 3 Punkte eintragen",
+      "punkte": 3
+     },
+     {
+      "text": "Antwort für 4 Punkte eintragen",
+      "punkte": 4
+     },
+     {
+      "text": "Antwort für 5 Punkte eintragen",
+      "punkte": 5
+     }
+    ]
+   },
+   {
+    "id": "a5",
+    "typ": "auswahl",
+    "frage": "Frage 5 (Wortlaut aus der Vorlage eintragen)",
+    "kurz": "ACT 5 Selbsteinschätzung",
+    "pflicht": true,
+    "akte": false,
+    "optionen": [
+     {
+      "text": "Antwort für 1 Punkt eintragen",
+      "punkte": 1
+     },
+     {
+      "text": "Antwort für 2 Punkte eintragen",
+      "punkte": 2
+     },
+     {
+      "text": "Antwort für 3 Punkte eintragen",
+      "punkte": 3
+     },
+     {
+      "text": "Antwort für 4 Punkte eintragen",
+      "punkte": 4
+     },
+     {
+      "text": "Antwort für 5 Punkte eintragen",
+      "punkte": 5
+     }
+    ]
+   },
+   {
+    "id": "actwert",
+    "typ": "ergebnis",
+    "frage": "ACT-Wert",
+    "kurz": "ACT",
+    "rechnung": "summe",
+    "felder": [
+     "a1",
+     "a2",
+     "a3",
+     "a4",
+     "a5"
+    ],
+    "akte": true,
+    "stufen": [
+     {
+      "ab": 0,
+      "text": "nicht kontrolliert"
+     },
+     {
+      "ab": 20,
+      "text": "gut kontrolliert"
+     },
+     {
+      "ab": 25,
+      "text": "vollständig kontrolliert"
+     }
+    ]
+   }
+  ],
+  "wertung": {
+   "aktiv": false,
+   "stufen": []
+  },
+  "kuerzel": "ACT",
+  "akte": true
+ }
+}

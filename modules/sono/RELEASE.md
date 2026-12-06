@@ -1,5 +1,35 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.6
+
+- **Symbol je Untersuchungsart** (Abdomen, Urogenital, Carotis-Duplex, Echokardiographie, Beinvenen, Schilddrüse): bei „Neue Untersuchung“, in der
+  Liste und bei den Voruntersuchungen. Die Symbole stehen in der Symboltabelle der Basis (Gruppe „Sonographie“); mit einer älteren Basis
+  erscheint der Text ohne Symbol.
+- **Diagnosen an allen mitgelieferten Vorlagen:** Zu den auffälligen Bausteinen aller Untersuchungsarten ist jetzt eine Diagnose hinterlegt
+  (116 neue), jeweils als akut oder als Dauerdiagnose – z. B. Nierenzyste N28.1 (Dauer), Nierenstein N20.0 (akut), Aortenaneurysma I71.4 (Dauer),
+  Aszites R18 (akut), Carotisstenose I65.2 (Dauer), Klappenfehler I34/I35 (Dauer), Perikarderguss I31.3 (akut), tiefe Beinvenenthrombose I80.2x
+  (akut), Varikose I83.9 (Dauer), Struma nodosa E04.1 (Dauer). Die Zuordnung ist ein Vorschlag und **nicht fachlich geprüft**; einige
+  fünfstellige Codes (z. B. D18.03, I50.19, I80.28, I87.00) bitte mit dem ICD-Verzeichnis abgleichen. Jede Diagnose lässt sich im Befund
+  abwählen und auf der Seite „Bausteine“ ändern. **Praxen mit eigenen (geänderten) Bausteinen** behalten ihre Fassung; dort kommen die neuen
+  Diagnosen erst nach „Zurück zur mitgelieferten Fassung“ (Seite „Bausteine“) oder von Hand.
+- **Beispiel zum Aussehen des Befund-PDF:** Unter Einstellungen → Befund-PDF steht unter der Auswahl ein Beispiel-Befund im gewählten Aussehen
+  (erfundener Patient, gezeichnete Bilder, Briefkopf und Logo der Praxis). Beim Wechsel der Auswahl wechselt das Beispiel sofort; gespeichert
+  wird erst mit „Speichern“. Adresse `/sono/beispiel/<a|b|c>.pdf` (nur Admins). Die Anzeige in der Seite braucht einen Browser, der PDF
+  eingebettet zeigt (Chrome, Edge, Firefox am PC); sonst hilft der Link „Beispiel in neuem Fenster öffnen“. Die Anzeige in der Seite wurde nur
+  als Datei geprüft, nicht in einem Browser mit PDF-Anzeige.
+- **Bilder auslagern und zurückholen:** Die Einstellung „Bilder auf dem Server behalten (Monate)“ löscht ältere Untersuchungen nicht mehr aus
+  der Liste. Stattdessen werden die großen Dateien (Bild, bei Clips der Film) auf dem Server entfernt, sobald sie im Netzwerkordner liegen;
+  die kleine Vorschau und der Eintrag bleiben. Über den Bildern steht dann „n Bilder liegen nur noch im Netzwerkordner“ mit dem Knopf
+  **„Bilder holen“** – auch bei einer Voruntersuchung im Vergleich. Die Basis holt die Dateien über ihren neuen Lesezugriff zurück (meist in
+  weniger als einer Minute, die Seite lädt von selbst neu); im Netzwerkordner bleiben sie liegen. Nach einer Woche liegen zurückgeholte Bilder
+  wieder nur im Netzwerkordner. Braucht Basis 0.22.0-beta.185; mit einer älteren Basis erscheint eine klare Meldung.
+  Datenbank-Fassung 4 (Spalten `nas`, `ausgelagert`, `geholt`, `hol_job`, `hol_zeit` an den Bildern); der Ort im Netzwerkordner wird beim
+  Ablegen gemerkt und für schon abgelegte Bilder so nachgetragen, wie er heute gebildet würde. Grenzen: Wurden Ordner im Netzwerkordner
+  umbenannt oder verschoben oder hat sich die Patientennummer nach dem Ablegen geändert, findet „Bilder holen“ die Datei nicht (Meldung).
+  Bilder, die eine frühere Version schon ganz vom Server gelöscht hat, kommen nicht von selbst zurück. Wie bisher gilt ein Bild als abgelegt,
+  sobald der Auftrag an die Basis erteilt ist.
+- Nicht am Gerät, nicht mit echtem Netzwerkspeicher, nicht mit T2med und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.5
 
 - **Diagnosen an Bausteinen:** Auf der Seite „Bausteine“ lässt sich hinter einem Baustein eine Diagnose hinterlegen, z. B.

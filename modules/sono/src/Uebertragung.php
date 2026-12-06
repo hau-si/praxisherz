@@ -44,6 +44,39 @@ final class Uebertragung {
             self::untersucher($k, $s), $g['name'] ?? '');
     }
 
+    /**
+     * Beispiel-Befund in einem der drei Aussehen (Einstellungen → Befund-PDF): erfundener Patient, gezeichnete Bilder,
+     * Briefkopf und Logo der Praxis. Liest und schreibt keine Untersuchung.
+     */
+    public static function beispielPdf(\KienzleModul $k, string $layout): string {
+        $ordner = Speicher::$data . '/beispiel';
+        if (!is_dir($ordner)) @mkdir($ordner, 0700, true);
+        $bilder = [];
+        for ($n = 1; $n <= 3; $n++) {
+            $pfad = $ordner . '/b' . $n . '.jpg';
+            if (!is_file($pfad) && function_exists('imagecreatetruecolor')) {
+                $i = imagecreatetruecolor(640, 480);
+                imagefilledrectangle($i, 0, 0, 639, 479, imagecolorallocate($i, 12, 14, 16));
+                for ($r = 420; $r > 40; $r -= 6) {
+                    $g = 40 + (($r * 7 + $n * 53) % 90);
+                    imagefilledarc($i, 320, 30, $r * 2, $r * 2, 50, 130, imagecolorallocate($i, $g, $g, $g), IMG_ARC_PIE);
+                }
+                imagefilledellipse($i, 250 + $n * 40, 250, 150 - $n * 20, 100, imagecolorallocate($i, 22, 24, 26));
+                imagestring($i, 3, 12, 10, 'Beispiel ' . $n, imagecolorallocate($i, 200, 200, 200));
+                imagejpeg($i, $pfad, 80);
+            }
+            if (is_file($pfad)) $bilder[] = ['pfad' => $pfad, 'titel' => 'Bild ' . $n];
+        }
+        $s = ['name' => 'Max Mustermann', 'geburtsdatum' => '1961-04-12', 'nummer' => '12345', 'nr' => 'S-BEISPIEL', 'bilder_zeit' => 0, 'erstellt' => time()];
+        $text = ['titel' => Bausteine::vorlage('abdomen')['titel'], 'werte' => [['Leber (MCL)', '13,5 cm'], ['Milz Länge', '10,2 cm'], ['Niere rechts Länge', '10,8 cm'], ['Niere links Länge', '11,1 cm'], ['Aorta Durchmesser', '1,8 cm']],
+            'zeilen' => [['Leber', 'Normal groß, glatt begrenzt, Echomuster homogen verdichtet.'], ['Gallenblase', 'Zartwandig, steinfrei.'], ['Pankreas', 'Soweit einsehbar unauffällig.'],
+                ['Milz', 'Normal groß, homogen.'], ['Nieren', 'Beidseits normal groß, kein Harnstau, keine Konkremente.'], ['Aorta', 'Normal weit.']],
+            'beurteilung' => 'Steatosis hepatis. Sonst unauffälliger Befund der Oberbauchorgane.', 'diagnosen' => ['Fettleber (K76.0 G, Dauerdiagnose)'], 'procedere' => 'Kontrolle in 12 Monaten.'];
+        $praxis = $k->praxis();
+        return Pdf::befund($s, $text, $bilder, ['praxis' => $praxis['name'], 'zeilen' => [trim($praxis['street'] . ($praxis['city'] !== '' ? ', ' . $praxis['city'] : ''), ', '), $praxis['contact']],
+            'logo' => self::logo($k), 'layout' => isset(Pdf::LAYOUTS[$layout]) ? $layout : 'c'], 'Untersucht und befundet von Dr. med. Erika Beispiel', 'Beispielgerät');
+    }
+
     /** Die fürs PDF gewählten Bilder als mehrseitige TIFF-Datei (eine Seite je Bild); null, wenn keines gewählt oder lesbar ist. */
     public static function tiff(array $s): ?string {
         $pfade = [];
@@ -185,15 +218,22 @@ final class Uebertragung {
         $jetzt ??= time();
         $pdo = Speicher::pdo();
         $n = 0;
+        // Bilder aus früheren Versionen: den Ort im Netzwerkordner nachtragen (so, wie er heute gebildet würde), damit sie auslagerbar und rückholbar sind
+        foreach ($pdo->query("SELECT b.* FROM bilder b JOIN studien s ON s.id = b.studie WHERE b.abgelegt != 0 AND b.nas = '' AND b.ausgelagert = 0 AND s.quelle != 'import' LIMIT 500")->fetchAll() as $b) {
+            $s = Studien::eins((int)$b['studie']);
+            $film = $b['film'] !== '' && Studien::datei($b, 'film') !== null;
+            if ($s && ($film || Studien::datei($b) !== null)) $pdo->prepare('UPDATE bilder SET nas = ? WHERE id = ?')->execute([self::nasOrt($ziel, $s, $b, $film), $b['id']]);
+        }
         $q = $pdo->query("SELECT b.* FROM bilder b JOIN studien s ON s.id = b.studie WHERE b.abgelegt = 0 AND s.quelle != 'import' AND s.status != 'abgebrochen' AND (s.nummer != '' OR s.status = 'uebertragen' OR s.bilder_zeit < " . ($jetzt - 86400) . ') ORDER BY b.id LIMIT ' . self::JE_LAUF);
         foreach ($q->fetchAll() as $b) {
             $s = Studien::eins((int)$b['studie']);
             $datum = (new \DateTimeImmutable())->setTimestamp((int)($s['bilder_zeit'] ?: $s['erstellt']));
             $voll = Studien::datei($b);
             $film = $b['film'] !== '' ? Studien::datei($b, 'film') : null;
-            if ($voll !== null && ($b['art'] !== 'clip' || $film === null)) $k->ablegen($ziel, (string)file_get_contents($voll), sprintf('Bild-%03d%s.jpg', (int)$b['nr'], self::teil($b)), self::unterordner($s), $datum);
-            if ($film !== null) $k->ablegen($ziel, (string)file_get_contents($film), sprintf('Clip-%03d.mp4', (int)$b['nr']), self::unterordner($s), $datum);
-            $pdo->prepare('UPDATE bilder SET abgelegt = ? WHERE id = ?')->execute([$jetzt, $b['id']]);
+            if ($voll !== null && ($b['art'] !== 'clip' || $film === null)) $k->ablegen($ziel, (string)file_get_contents($voll), self::nasName($b, false), self::unterordner($s), $datum);
+            if ($film !== null) $k->ablegen($ziel, (string)file_get_contents($film), self::nasName($b, true), self::unterordner($s), $datum);
+            $nas = $voll !== null || $film !== null ? self::nasOrt($ziel, $s, $b, $film !== null) : '';
+            $pdo->prepare('UPDATE bilder SET abgelegt = ?, nas = ? WHERE id = ?')->execute([$jetzt, $nas, $b['id']]);
             $n++;
         }
         foreach ($pdo->query("SELECT * FROM studien WHERE status = 'uebertragen' AND pdf_abgelegt = 0 AND quelle != 'import' LIMIT 20")->fetchAll() as $s) {
@@ -205,6 +245,87 @@ final class Uebertragung {
             $pdo->prepare('UPDATE studien SET pdf_abgelegt = ? WHERE id = ?')->execute([$jetzt, $s['id']]);
         }
         return $n;
+    }
+
+    /** Dateiname im Netzwerkordner: „Bild-003.jpg“, Einzelbild aus einem Clip „Bild-003-02.jpg“, Film „Clip-003.mp4“. */
+    public static function nasName(array $b, bool $film): string {
+        return $film ? sprintf('Clip-%03d.mp4', (int)$b['nr']) : sprintf('Bild-%03d%s.jpg', (int)$b['nr'], self::teil($b));
+    }
+
+    /** Ort der großen Datei im Netzwerkordner (bei Clips der Film, sonst das Bild) als JSON für die Spalte bilder.nas. */
+    private static function nasOrt(string $ziel, array $s, array $b, bool $film): string {
+        return (string)json_encode(['z' => $ziel, 'o' => self::unterordner($s), 'n' => self::nasName($b, $film)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    /** Wie lange eine Anfrage an die Basis unbeantwortet bleiben darf (Sekunden). */
+    public const HOLEN_FRIST = 600;
+
+    /** Zahl der Bilder einer Untersuchung, deren große Datei nur noch im Netzwerkordner liegt, und der gerade laufenden Anfragen. */
+    public static function ausgelagert(int $studie): array {
+        $q = Speicher::pdo()->prepare("SELECT COUNT(*) AS fern, COALESCE(SUM(hol_job != ''), 0) AS unterwegs FROM bilder WHERE studie = ? AND ausgelagert != 0");
+        $q->execute([$studie]);
+        $z = $q->fetch();
+        return ['fern' => (int)$z['fern'], 'unterwegs' => (int)$z['unterwegs']];
+    }
+
+    /**
+     * Ausgelagerte Bilder einer Untersuchung aus dem Netzwerkordner zurückholen lassen (Lesezugriff der Basis; dort bleiben sie liegen).
+     * @return int Zahl der neuen Anfragen
+     */
+    public static function holenStarten(\KienzleModul $k, int $studie, ?int $jetzt = null): int {
+        $pdo = Speicher::pdo();
+        $q = $pdo->prepare("SELECT * FROM bilder WHERE studie = ? AND ausgelagert != 0 AND hol_job = '' AND nas != ''");
+        $q->execute([$studie]);
+        $offen = $q->fetchAll();
+        if (!$offen) return 0;
+        if (!method_exists($k, 'holenMoeglich') || !$k->holenMoeglich()) throw new \InvalidArgumentException('Die Bilder liegen im Netzwerkordner. Zum Zurückholen bitte zuerst die Basis aktualisieren (Einrichtung → Updates) und den Netzwerkordner unter Einrichtung → Verbindungen prüfen.');
+        $n = 0;
+        foreach ($offen as $b) {
+            $ort = json_decode((string)$b['nas'], true);
+            if (!is_array($ort) || !is_string($ort['z'] ?? null) || !is_string($ort['o'] ?? null) || !is_string($ort['n'] ?? null)) continue;
+            try {
+                $job = $k->holen($ort['z'], $ort['o'], $ort['n']);
+            } catch (\RuntimeException $e) {
+                throw new \InvalidArgumentException('Die Bilder lassen sich nicht holen: ' . $e->getMessage());
+            }
+            $pdo->prepare('UPDATE bilder SET hol_job = ?, hol_zeit = ? WHERE id = ?')->execute([$job, $jetzt ?? time(), $b['id']]);
+            $n++;
+        }
+        return $n;
+    }
+
+    /**
+     * Antworten der Basis auf holenStarten() einsammeln: geholte Dateien an ihren Platz legen. Bleiben nach einigen Tagen von selbst
+     * wieder nur im Netzwerkordner (Dienst). @return array{offen: int, geholt: int, fehler: string}
+     */
+    public static function holenEinsammeln(\KienzleModul $k, int $studie, ?int $jetzt = null): array {
+        $jetzt ??= time();
+        $pdo = Speicher::pdo();
+        $q = $pdo->prepare("SELECT * FROM bilder WHERE studie = ? AND hol_job != ''");
+        $q->execute([$studie]);
+        $aus = ['offen' => 0, 'geholt' => 0, 'fehler' => ''];
+        foreach ($q->fetchAll() as $b) {
+            $e = method_exists($k, 'geholt') ? $k->geholt((string)$b['hol_job']) : ['ok' => false, 'meldung' => 'Die Basis ist zu alt.'];
+            if ($e === null && $jetzt - (int)$b['hol_zeit'] < self::HOLEN_FRIST) { $aus['offen']++; continue; }
+            $name = $b['art'] === 'clip' && $b['film'] !== '' ? (string)$b['film'] : (string)$b['datei'];
+            $ok = false;
+            if ($e !== null && $e['ok'] && preg_match('/^\d{1,6}(-\d{1,4})?\.(jpg|mp4)$/D', $name)) {
+                $ordner = Studien::ordner((int)$b['studie']);
+                if (!is_dir($ordner)) @mkdir($ordner, 0700, true);
+                $roh = @file_get_contents($e['pfad']);
+                $art = is_string($roh) && $roh !== '' ? (str_ends_with($name, '.mp4') ? (substr($roh, 4, 4) === 'ftyp') : (substr($roh, 0, 2) === "\xFF\xD8")) : false;
+                if ($art && file_put_contents($ordner . '/.' . $name . '.neu', $roh) === strlen($roh)) $ok = rename($ordner . '/.' . $name . '.neu', $ordner . '/' . $name);
+            }
+            if ($ok) {
+                $pdo->prepare("UPDATE bilder SET ausgelagert = 0, geholt = ?, hol_job = '', hol_zeit = 0 WHERE id = ?")->execute([$jetzt, $b['id']]);
+                $aus['geholt']++;
+            } else {
+                $pdo->prepare("UPDATE bilder SET hol_job = '', hol_zeit = 0 WHERE id = ?")->execute([$b['id']]);
+                $aus['fehler'] = $e === null ? 'Der Netzwerkordner hat nicht geantwortet.' : ($e['ok'] ? 'Eine geholte Datei war kein Bild.' : (string)$e['meldung']);
+            }
+            if (method_exists($k, 'geholtLoeschen')) $k->geholtLoeschen((string)$b['hol_job']);
+        }
+        return $aus;
     }
 
     /** Einzelbilder aus einem Clip heißen „Bild-003-02.jpg“. */

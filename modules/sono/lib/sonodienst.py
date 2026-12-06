@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -34,6 +35,7 @@ ARTEN = {'abdomen': 'Sonographie Abdomen', 'urogenital': 'Sonographie Urogenital
          'venen': 'Sonographie Beinvenen', 'schilddruese': 'Sonographie Schilddruese', 'frei': 'Sonographie'}
 # Feste Kennung je Untersuchungsart in der Warteliste (Schema 99PH); Geräte, die das können, ordnen ihr eine Voreinstellung zu.
 KENNUNG = {'abdomen': 'ABD', 'urogenital': 'URO', 'carotis': 'CAR', 'echo': 'ECHO', 'venen': 'VEN', 'schilddruese': 'SD', 'frei': 'SONO'}
+GEHOLT_TAGE = 7        # aus dem Netzwerkordner zurückgeholte Bilder bleiben so lange auf dem Server
 ZUSTAND = {'ablage': 0.0, 'proc': None, 'aufraeumen': 0.0, 'stand': 0.0}
 
 
@@ -337,7 +339,7 @@ def ablage_anstossen(c, jetzt=time.monotonic, starten=None) -> bool:
 
 
 def aufraeumen(c, daten: str = DATEN, jetzt=time.time) -> int:
-    """Bilder auf dem Server nach der eingestellten Zeit löschen (0 = behalten; im Netzwerkordner bleiben sie), abgelaufene Zugänge entfernen."""
+    """Bilder nach der eingestellten Zeit auslagern (0 = behalten): große Dateien liegen dann nur noch im Netzwerkordner; abgelaufene Zugänge entfernen."""
     nun = int(jetzt())
     c.execute('DELETE FROM kontexte WHERE bis < ?', (nun,))
     c.execute('DELETE FROM starts WHERE bis < ?', (nun,))
@@ -347,15 +349,19 @@ def aufraeumen(c, daten: str = DATEN, jetzt=time.time) -> int:
         return 0
     weg = 0
     grenze = nun - monate * 30 * 86400
-    alt = "SELECT b.id, b.studie, b.datei, b.film, b.nr FROM bilder b JOIN studien s ON s.id=b.studie WHERE s.erstellt < ? AND b.abgelegt != 0 AND s.quelle != 'import'"
-    for b in c.execute(alt, (grenze,)).fetchall():
-        for name in (b['datei'], b['film'], f"k{b['nr']}.jpg"):
-            if name:
-                try:
-                    os.unlink(os.path.join(daten, 'studien', str(int(b['studie'])), name))
-                except OSError:
-                    pass
-        c.execute('DELETE FROM bilder WHERE id=?', (b['id'],))
+    # Auslagern: die große Datei (Bild, bei Clips der Film) liegt im Netzwerkordner und wird hier gelöscht; Vorschaubild und Eintrag bleiben,
+    # damit die Untersuchung sichtbar bleibt und die Bilder bei Bedarf zurückgeholt werden können. Zurückgeholte bleiben GEHOLT_TAGE.
+    alt = ("SELECT b.id, b.studie, b.datei, b.film, b.art FROM bilder b JOIN studien s ON s.id=b.studie WHERE s.erstellt < ? AND b.abgelegt != 0 AND b.nas != '' "
+           "AND b.ausgelagert = 0 AND b.hol_job = '' AND (b.geholt = 0 OR b.geholt < ?) AND s.quelle != 'import'")
+    for b in c.execute(alt, (grenze, nun - GEHOLT_TAGE * 86400)).fetchall():
+        name = b['film'] if b['art'] == 'clip' and b['film'] else b['datei']
+        if not name or not re.fullmatch(r'\d{1,6}(-\d{1,4})?\.(jpg|mp4)', name):
+            continue
+        try:
+            os.unlink(os.path.join(daten, 'studien', str(int(b['studie'])), name))
+        except OSError:
+            pass
+        c.execute('UPDATE bilder SET ausgelagert=?, geholt=0 WHERE id=?', (nun, b['id']))
         weg += 1
     return weg
 

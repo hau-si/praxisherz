@@ -335,6 +335,51 @@ final class KienzleModul {
         return $a && isset($a['eingang']) ? (string)$a['eingang'] : '';
     }
 
+    /** Kann die Basis Dateien vom Netzwerkspeicher zurückholen (Lesezugriff)? Ältere Basis oder keine Verbindung „ablage“: nein. */
+    public function holenMoeglich(): bool {
+        $a = $this->verbindung('ablage');
+        return $a && is_string($a['holen'] ?? null) && is_string($a['geholt'] ?? null) && is_dir($a['holen']) && is_dir($a['geholt']);
+    }
+
+    /**
+     * Eine Datei vom Netzwerkspeicher zurückholen lassen (Lesezugriff, die Datei bleibt dort). $ordner relativ zum Ziel, wie beim Ablegen
+     * (ohne {jahr}/{monat}). Liefert die Kennung der Anfrage; das Ergebnis liefert geholt() meist nach wenigen Sekunden.
+     */
+    public function holen(string $ziel, string $ordner, string $name): string {
+        $a = $this->verbindung('ablage');
+        if (!$this->holenMoeglich()) throw new RuntimeException('Lesezugriff auf den Netzwerkspeicher ist nicht eingerichtet.');
+        if (!in_array($ziel, array_column($a['ziele'], 'id'), true)) throw new RuntimeException('Unbekanntes Ziel.');
+        if (!preg_match('/^[A-Za-z0-9_][A-Za-z0-9_., -]{0,150}\.[A-Za-z0-9]{1,8}$/D', $name) || !preg_match('~^[A-Za-z0-9_./ -]{1,200}$~D', $ordner) || str_contains($ordner, '..')) throw new RuntimeException('Ordner oder Dateiname ungültig.');
+        $job = date('Ymd-His') . '-' . bin2hex(random_bytes(6));
+        $dir = (string)$a['holen'];
+        $json = json_encode(['ziel' => $ziel, 'ordner' => trim($ordner, '/'), 'name' => $name], JSON_UNESCAPED_UNICODE);
+        if (file_put_contents("$dir/.$job.neu", $json) !== strlen($json)) throw new RuntimeException('Anfrage konnte nicht vorbereitet werden.');
+        chmod("$dir/.$job.neu", 0660);
+        rename("$dir/.$job.neu", "$dir/$job.json");
+        return $job;
+    }
+
+    /**
+     * Stand einer Anfrage von holen(): null = noch unterwegs; sonst ['ok' => true, 'pfad' => Datei zum Lesen] oder
+     * ['ok' => false, 'meldung' => …]. Danach geholtLoeschen() aufrufen.
+     */
+    public function geholt(string $job): ?array {
+        $a = $this->verbindung('ablage');
+        if (!$a || !is_string($a['geholt'] ?? null) || !preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job)) return ['ok' => false, 'meldung' => 'Lesezugriff auf den Netzwerkspeicher ist nicht eingerichtet.'];
+        $d = json_decode((string)@file_get_contents($a['geholt'] . "/$job.json"), true);
+        if (!is_array($d)) return null;
+        $pfad = $a['geholt'] . "/$job.daten";
+        if (!empty($d['ok']) && is_file($pfad) && !is_link($pfad)) return ['ok' => true, 'pfad' => $pfad];
+        return ['ok' => false, 'meldung' => mb_substr((string)($d['meldung'] ?? 'Die Datei konnte nicht geholt werden.'), 0, 200)];
+    }
+
+    /** Zurückgeholte Datei und Ergebnis entfernen (auch eine noch nicht bearbeitete Anfrage). */
+    public function geholtLoeschen(string $job): void {
+        $a = $this->verbindung('ablage');
+        if (!$a || !preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job)) return;
+        foreach ([($a['geholt'] ?? '') . "/$job.daten", ($a['geholt'] ?? '') . "/$job.json", ($a['holen'] ?? '') . "/$job.json"] as $f) if (str_starts_with($f, '/')) @unlink($f);
+    }
+
     private function key(string $zweck): string {
         $hex = trim((string)@file_get_contents($this->schluessel . '/' . $this->id . '.key'));
         if (strlen($hex) !== 64) throw new RuntimeException('Schlüssel des Moduls fehlt.');

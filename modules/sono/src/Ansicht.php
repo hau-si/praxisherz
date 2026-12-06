@@ -18,6 +18,12 @@ final class Ansicht {
 
     public static function u(string $pfad, array $q = []): string { return sono_basis() . $pfad . ($q ? '?' . http_build_query($q) : ''); }
     public static function ico(string $name, string $klasse = 'ico'): string { return \KienzleModul::symbol($name, $klasse); }
+    /** Symbol der Untersuchungsart (leer, wenn die Basis es noch nicht kennt). */
+    public static function artIco(string $art, string $klasse = 'ico so-art'): string {
+        $n = Bausteine::SYMBOLE[$art] ?? '';
+        $svg = $n !== '' ? self::ico($n, $klasse) : '';
+        return str_contains($svg, '<path') ? $svg : '';
+    }
     public static function csrfFeld(): string { return '<input type="hidden" name="kienzle-csrf" value="' . sono_h(self::$csrf) . '">'; }
     public static function hilfe(string $text): string { return \KienzleModul::hilfe($text); }
 
@@ -60,7 +66,7 @@ final class Ansicht {
             if ($s['fehler'] !== '' && $s['status'] !== 'uebertragen') [$marke, $klasse] = ['Fehler', 'err'];
             $text = (Bausteine::ARTEN[$s['art']] ?? 'Sono') . ' · ' . self::zeit((int)($s['bilder_zeit'] ?: $s['erstellt'])) . ((int)$s['bilder'] ? ' · ' . (int)$s['bilder'] . ((int)$s['bilder'] === 1 ? ' Bild' : ' Bilder') : '');
             $o .= '<a class="vg-zeile ' . ($s['fehler'] !== '' && $s['status'] !== 'uebertragen' ? 'rot' : (self::FARBE[$s['status']] ?? 'grau')) . ((int)$s['id'] === $aktiv ? ' aktiv' : '') . '" href="' . sono_h(self::u('/', ['id' => $s['id'], 'bereich' => $bereich])) . '" data-suche="'
-                . sono_h(mb_strtolower($s['name'] . ' ' . $s['nummer'])) . '"><div class="vg-zeile-kopf"><span><strong>' . sono_h($s['name']) . '</strong><small>' . sono_h($text) . '</small></span><span class="tag ' . $klasse . '">' . sono_h($marke) . '</span></div></a>';
+                . sono_h(mb_strtolower($s['name'] . ' ' . $s['nummer'])) . '"><div class="vg-zeile-kopf"><span><strong>' . sono_h($s['name']) . '</strong><small>' . self::artIco((string)$s['art']) . sono_h($text) . '</small></span><span class="tag ' . $klasse . '">' . sono_h($marke) . '</span></div></a>';
         }
         if (!$liste) $o .= '<p class="vg-leer">' . ($bereich === 'offen' ? 'Keine offene Untersuchung.' : 'Noch keine Untersuchung.') . '</p>';
         $o .= '</div>';
@@ -90,7 +96,7 @@ final class Ansicht {
                 . '<label>Patientennummer aus T2med ' . self::hilfe('Nach der Patientennummer heißt der Ordner im Netzwerk, und über sie finden sich die Voruntersuchungen. Ohne Nummer landet die Untersuchung unter „ohne-Nummer“.') . '<input name="nummer" inputmode="numeric" maxlength="32" autocomplete="off"></label></div>';
         }
         $o .= '<fieldset class="so-wahl"><legend>Untersuchung</legend><div class="chips">';
-        foreach (Bausteine::ARTEN as $id => $name) $o .= '<label class="chip"><input type="radio" name="art" value="' . $id . '" required' . ($id === $art ? ' checked' : '') . '>' . sono_h($name) . '</label>';
+        foreach (Bausteine::ARTEN as $id => $name) $o .= '<label class="chip so-artchip"><input type="radio" name="art" value="' . $id . '" required' . ($id === $art ? ' checked' : '') . '>' . self::artIco($id) . sono_h($name) . '</label>';
         $o .= '</div></fieldset>';
         if (count($geraete) > 1) {
             $o .= '<fieldset class="so-wahl"><legend>Gerät</legend><div class="chips">';
@@ -208,10 +214,11 @@ final class Ansicht {
         $n = count(array_filter($bilder, static fn($b) => (int)$b['pdf'] === 1));
         $o = '<section class="card so-seitenkarte" id="so-bilder-' . $gruppe . '"><div class="so-kartenkopf"><h2>' . sono_h($titel) . '</h2>' . ($waehlbar && $bilder ? '<span class="tag ok" id="so-zahl">' . $n . ' von ' . count($bilder) . ' im PDF</span>' : '') . '</div>';
         if (!$bilder) return $o . '<p class="leerstand">' . ($s['status'] === 'warteliste' ? 'Noch keine Bilder. Der Patient steht auf der Warteliste des Geräts; die Bilder erscheinen hier von selbst.' : 'Keine Bilder.') . '</p></section>';
+        $o .= self::fernHinweis($s, $bilder, self::u('/', ['id' => (int)$s['id']]));
         $o .= '<div class="so-raster" data-gruppe="' . $gruppe . '">';
         foreach ($bilder as $b) {
             $klein = self::u('/bild/' . (int)$b['id'], ['g' => 'k']);
-            $o .= '<figure class="so-bild' . ((int)$b['pdf'] && $waehlbar ? ' an' : '') . '" data-bild="' . (int)$b['id'] . '" data-voll="' . sono_h(self::u('/bild/' . (int)$b['id'])) . '"' . ($b['film'] !== '' ? ' data-film="' . sono_h(self::u('/clip/' . (int)$b['id'] . '.mp4')) . '"' : '') . ' data-nr="' . (int)$b['nr'] . '">'
+            $o .= '<figure class="so-bild' . ((int)$b['pdf'] && $waehlbar ? ' an' : '') . ((int)($b['ausgelagert'] ?? 0) ? ' so-fern' : '') . '" data-bild="' . (int)$b['id'] . '" data-voll="' . sono_h(self::u('/bild/' . (int)$b['id'])) . '"' . ($b['film'] !== '' && !(int)($b['ausgelagert'] ?? 0) ? ' data-film="' . sono_h(self::u('/clip/' . (int)$b['id'] . '.mp4')) . '"' : '') . ' data-nr="' . (int)$b['nr'] . '">'
                 . '<button type="button" class="so-gross" title="Bild ' . (int)$b['nr'] . ' groß ansehen" aria-label="Bild ' . (int)$b['nr'] . ' groß ansehen"><img src="' . sono_h($klein) . '" alt="" loading="lazy" width="' . max(1, (int)$b['breite']) . '" height="' . max(1, (int)$b['hoehe']) . '"></button>'
                 . ($b['film'] !== '' ? '<span class="so-film" aria-hidden="true">' . self::ico('weiter') . '</span>' : '')
                 . ($waehlbar ? '<button type="button" class="so-hk" role="checkbox" aria-checked="' . ((int)$b['pdf'] ? 'true' : 'false') . '" title="Ins PDF" aria-label="Bild ' . (int)$b['nr'] . ' ins PDF">' . self::ico('haken') . '</button>' : '')
@@ -220,13 +227,28 @@ final class Ansicht {
         return $o . '</div>' . ($waehlbar ? '<p class="hinweis">Haken = kommt ins PDF (höchstens ' . Studien::MAX_PDF_BILDER . '). Alle Bilder liegen im Netzwerkordner.</p>' : '') . '</section>';
     }
 
+    /**
+     * Hinweis über den Bildern, wenn große Dateien nur noch im Netzwerkordner liegen (hier dann nur die Vorschau): Knopf „Bilder holen“
+     * bzw. – solange die Basis sie holt – eine Wartezeile, die sich selbst erneuert (sono.js).
+     */
+    public static function fernHinweis(array $s, array $bilder, string $zurueck): string {
+        $fern = count(array_filter($bilder, static fn($b) => (int)($b['ausgelagert'] ?? 0) !== 0));
+        if (!$fern) return '';
+        $unterwegs = count(array_filter($bilder, static fn($b) => (int)($b['ausgelagert'] ?? 0) !== 0 && ($b['hol_job'] ?? '') !== ''));
+        if ($unterwegs) return '<p class="hinweis so-fernzeile" data-so-holen="' . (int)$s['id'] . '" aria-busy="true">' . self::ico('aktualisieren') . ' ' . ($unterwegs === 1 ? 'Ein Bild wird' : $unterwegs . ' Bilder werden') . ' aus dem Netzwerkordner geholt …</p>';
+        return '<form method="post" action="' . sono_h(self::u('/')) . '" class="so-fernzeile">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="holen"><input type="hidden" name="id" value="' . (int)$s['id'] . '"><input type="hidden" name="zurueck" value="' . sono_h($zurueck) . '">'
+            . '<p class="hinweis">' . ($fern === 1 ? 'Ein Bild liegt' : $fern . ' Bilder liegen') . ' nur noch im Netzwerkordner – hier ist die kleine Vorschau zu sehen. '
+            . self::hilfe('Ältere Bilder werden nach der eingestellten Zeit ausgelagert (Einstellungen → Bilder), damit der Server nicht vollläuft. Mit „Bilder holen“ kommen sie in voller Größe zurück, zum Beispiel für den Vergleich. Nach einer Woche liegen sie von selbst wieder nur im Netzwerkordner.') . '</p>'
+            . '<button class="secondary mit-icon" type="submit">' . self::ico('herunterladen') . 'Bilder holen</button></form>';
+    }
+
     // ---- Voruntersuchungen -------------------------------------------------------------------------------------------------------
     public static function vorher(array $s, array $vorher, int $vgl, string $bereich): string {
         if (!$vorher) return '';
         $o = '<details class="fold so-vorher" id="so-vorher"' . ($vgl ? ' open' : '') . '><summary><span>Voruntersuchungen</span><span class="zaehler leise">' . count($vorher) . '</span></summary><ul class="so-vorliste">';
         foreach ($vorher as $v) {
             $o .= '<li' . ((int)$v['id'] === $vgl ? ' class="an"' : '') . '><a href="' . sono_h(self::u('/', ['id' => $s['id'], 'vgl' => $v['id'], 'bereich' => $bereich])) . '#so-vergleich"><strong>' . date('d.m.Y', (int)($v['bilder_zeit'] ?: $v['erstellt'])) . '</strong> '
-                . sono_h(Bausteine::ARTEN[$v['art']] ?? 'Sono') . ($v['quelle'] === 'import' ? ' (übernommen)' : '') . ' · ' . (int)$v['bilder'] . ' Bilder</a></li>';
+                . self::artIco((string)$v['art']) . sono_h(Bausteine::ARTEN[$v['art']] ?? 'Sono') . ($v['quelle'] === 'import' ? ' (übernommen)' : '') . ' · ' . (int)$v['bilder'] . ' Bilder</a></li>';
         }
         return $o . '</ul></details>';
     }
@@ -237,9 +259,10 @@ final class Ansicht {
         $leer = !$text['zeilen'] && !$text['werte'] && $text['beurteilung'] === '';
         $o .= '<div class="so-vgl-text">' . ($v['quelle'] === 'import' && $leer ? '<p class="hinweis">Übernommene Bilder ohne Befundtext.</p>' : self::befundText($text)) . '</div>';
         if ($bilder) {
+            $o .= self::fernHinweis($v, $bilder, self::u('/', ['id' => (int)$s['id'], 'vgl' => (int)$v['id'], 'bereich' => $bereich]));
             $o .= '<div class="so-raster so-vgl-bilder" data-gruppe="b">';
             foreach ($bilder as $b) {
-                $o .= '<figure class="so-bild" data-bild="' . (int)$b['id'] . '" data-voll="' . sono_h(self::u('/bild/' . (int)$b['id'])) . '"' . ($b['film'] !== '' ? ' data-film="' . sono_h(self::u('/clip/' . (int)$b['id'] . '.mp4')) . '"' : '') . ' data-nr="' . (int)$b['nr'] . '">'
+                $o .= '<figure class="so-bild' . ((int)($b['ausgelagert'] ?? 0) ? ' so-fern' : '') . '" data-bild="' . (int)$b['id'] . '" data-voll="' . sono_h(self::u('/bild/' . (int)$b['id'])) . '"' . ($b['film'] !== '' && !(int)($b['ausgelagert'] ?? 0) ? ' data-film="' . sono_h(self::u('/clip/' . (int)$b['id'] . '.mp4')) . '"' : '') . ' data-nr="' . (int)$b['nr'] . '">'
                     . '<button type="button" class="so-gross" title="Mit heute vergleichen" aria-label="Bild ' . (int)$b['nr'] . ' der Voruntersuchung groß ansehen"><img src="' . sono_h(self::u('/bild/' . (int)$b['id'], ['g' => 'k'])) . '" alt="" loading="lazy"></button>'
                     . ($b['film'] !== '' ? '<span class="so-film" aria-hidden="true">' . self::ico('weiter') . '</span>' : '') . '<figcaption>' . (int)$b['nr'] . '</figcaption></figure>';
             }

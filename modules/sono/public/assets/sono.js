@@ -332,4 +332,37 @@
     });
     window.addEventListener('beforeunload', function (e) { if (laeuftImport) { e.preventDefault(); e.returnValue = ''; } });
   }
+  // ---- Einstellungen: Beispiel-Befund folgt der Wahl des Aussehens --------------------------------------------------------
+  (function () {
+    var kasten = document.querySelector('[data-so-pdfbsp]');
+    if (!kasten) return;
+    var bild = kasten.querySelector('iframe'), name = kasten.querySelector('[data-so-pdfbsp-name]'), link = kasten.querySelector('[data-so-pdfbsp-link]');
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="pdf_layout"]'), function (r) {
+      r.addEventListener('change', function () {
+        if (!r.checked || !/^[abc]$/.test(r.value)) return;
+        var ziel = kasten.getAttribute('data-so-pdfbsp') + r.value + '.pdf';
+        if (bild) bild.src = ziel + '#toolbar=0&view=FitH';
+        if (link) link.href = ziel;
+        var b = r.parentNode.querySelector('b');
+        if (name && b) name.textContent = b.textContent;
+      });
+    });
+  })();
+  // ---- Bilder aus dem Netzwerkordner: warten, bis die Basis sie geholt hat, dann neu laden -----------------------------------
+  (function () {
+    var zeile = document.querySelector('[data-so-holen]');
+    if (!zeile) return;
+    var id = zeile.getAttribute('data-so-holen'), runden = 0;
+    var fragen = function () {
+      fetch(basis + '/holen-stand?id=' + encodeURIComponent(id), {credentials: 'same-origin', headers: {'X-Praxisherz-Hintergrund': '1'}})
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (d && d.fehler) { zeile.removeAttribute('aria-busy'); zeile.textContent = 'Die Bilder konnten nicht geholt werden: ' + d.fehler; return; }
+          if (d && d.offen === 0) { location.reload(); return; }
+          if (++runden < 240) setTimeout(fragen, 3000);
+        })
+        .catch(function () { if (++runden < 240) setTimeout(fragen, 6000); });
+    };
+    setTimeout(fragen, 2500);
+  })();
 })();

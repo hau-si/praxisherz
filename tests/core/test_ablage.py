@@ -244,6 +244,58 @@ class Ablage(Umgebung):
         self.lauschen(ordner='nicht-vorhanden')
         self.assertEqual(self.ab.process()['fax/lauschen']['anzahl'], 0)          # fehlender Ordner ist kein Fehler
 
+    def holen(self, job, name='Bild-001.jpg', ziel='steuerbuero', ordner='Sono/4711/2026-01-02_Abdomen_S1', module='sono'):
+        d = self.t / 'spool' / module
+        for o in ('holen', 'geholt'):
+            (d / o).mkdir(parents=True, exist_ok=True)
+        (d / 'holen' / f'{job}.json').write_text(json.dumps({'ziel': ziel, 'ordner': ordner, 'name': name}))
+        return d
+
+    def test_lesezugriff_holen(self):
+        """Module holen einzelne Dateien vom NAS zurück; dort bleibt die Datei liegen. Jede Anfrage wird genau einmal versucht."""
+        for target, wurzel in ((self.SMB, 'nas/praxis/Kienzle/Ablage'), (self.SFTP, 'nas/sftp/kienzle')):
+            self.targets(target)
+            nas = self.t / wurzel / 'Sono/4711/2026-01-02_Abdomen_S1'
+            nas.mkdir(parents=True)
+            (nas / 'Bild-001.jpg').write_bytes(b'JPEG erfunden')
+            d = self.holen('anfrage-0001', ziel=target['id'])
+            self.holen('anfrage-0002', name='Bild-999.jpg', ziel=target['id'])
+            self.holen('anfrage-0003', ordner='../draussen', ziel=target['id'])
+            self.holen('anfrage-0004', ordner='Sono/{jahr}', ziel=target['id'])
+            self.holen('anfrage-0005', name='../../etc/passwd', ziel=target['id'])
+            self.holen('anfrage-0006', ziel='gibtsnicht')
+            self.assertEqual(self.ab.lauschen_nur(), {}, 'der schnelle Durchlauf erledigt es, ohne status.json anzufassen')
+            self.assertEqual((d / 'geholt/anfrage-0001.daten').read_bytes(), b'JPEG erfunden')
+            self.assertEqual(oct((d / 'geholt/anfrage-0001.daten').stat().st_mode & 0o777), '0o664')
+            self.assertTrue(json.loads((d / 'geholt/anfrage-0001.json').read_text())['ok'])
+            self.assertTrue((nas / 'Bild-001.jpg').is_file(), 'auf dem NAS bleibt die Datei')
+            for n in range(2, 7):
+                e = json.loads((d / f'geholt/anfrage-000{n}.json').read_text())
+                self.assertFalse(e['ok'], n)
+                self.assertTrue(e['meldung'], n)
+                self.assertFalse((d / f'geholt/anfrage-000{n}.daten').exists(), n)
+            self.assertEqual(list((d / 'holen').iterdir()), [], 'keine Wiederholung')
+            self.assertFalse((self.t / 'state-ablage/status.json').exists())
+            # Auch der stündliche Durchlauf holt; nicht abgeholte Dateien verschwinden nach einer Stunde.
+            self.holen('anfrage-0007', ziel=target['id'])
+            self.ab.process()
+            self.assertTrue((d / 'geholt/anfrage-0007.daten').is_file())
+            alt = time.time() - self.ab.HOLEN_ALT - 60
+            os.utime(d / 'geholt/anfrage-0001.daten', (alt, alt))
+            os.utime(d / 'geholt/anfrage-0001.json', (alt, alt))
+            self.holen('anfrage-0008', ziel=target['id'])
+            self.ab.lauschen_nur()
+            self.assertFalse((d / 'geholt/anfrage-0001.daten').exists() or (d / 'geholt/anfrage-0001.json').exists())
+            self.assertTrue((d / 'geholt/anfrage-0008.daten').is_file())
+            shutil.rmtree(d)
+            (self.t / 'state-ablage/status.json').unlink()
+        # Ohne den Ordner „geholt“ (legt nur die Basis an) passiert nichts.
+        d = self.t / 'spool/sono'
+        (d / 'holen').mkdir(parents=True)
+        (d / 'holen/anfrage-0009.json').write_text(json.dumps({'ziel': 'sicherung', 'ordner': 'Sono', 'name': 'Bild-001.jpg'}))
+        self.ab.lauschen_nur()
+        self.assertFalse((d / 'geholt').exists())
+
     def test_sftp_ablegen_und_serverschluessel(self):
         self.targets(self.SFTP)
         self.job(ziel='sicherung')

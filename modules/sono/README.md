@@ -21,7 +21,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Voruntersuchungen:** frühere Befunde und Bilder desselben Patienten mit einem Klick daneben; frühere Messwerte stehen am Eingabefeld.
 - **PDF und T2med:** PDF mit den gewählten Bildern als Dokument und ein Sono-Eintrag in die Akte; auf Wunsch die Bilder zusätzlich als mehrseitige TIFF-Datei.
 - **Diagnosen und Procedere:** An einem Baustein kann eine Diagnose hängen (ICD-Code, akut oder Dauerdiagnose). Sie geht als gesichert an T2med, eine Dauerdiagnose je Patient nur beim ersten Mal. Das Procedere (z. B. „Kontrolle in 6 Monaten“) wird im Befund gewählt und ebenfalls übertragen.
-- **Befund-PDF in drei Aussehen** mit dem Praxislogo aus Einrichtung → Praxisdaten.
+- **Befund-PDF in drei Aussehen** mit dem Praxislogo aus Einrichtung → Praxisdaten; in den Einstellungen zeigt ein Beispiel das gewählte Aussehen.
+- **Bilder auslagern:** Nach einer einstellbaren Zeit liegen die großen Dateien nur noch im Netzwerkordner, auf dem Server bleibt die Vorschau. „Bilder holen“ bringt sie für den Vergleich zurück.
 - **Schnellstart und Archiv:** weitere Knöpfe in T2med – „Schnellstart“ setzt den Patienten mit einem Klick auf die Warteliste (Untersuchung je Knopf einstellbar), „Archiv“ zeigt seine bisherigen Untersuchungen.
 - **Alte Bilder übernehmen:** vorhandene Bilderordner einlesen (JPEG, PNG, MP4, DICOM, Patientenangaben aus GDT).
 

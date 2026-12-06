@@ -1,5 +1,40 @@
 [
   {
+    "version": "0.22.0-beta.185",
+    "punkte": [
+      {
+        "titel": "Fragebogen: Rauchen mit Packungsjahren",
+        "text": "Im Editor gibt es unter „+“ die fertige Gruppe „Rauchen“: Rauchen Sie, wie viele Zigaretten am Tag, seit wie vielen Jahren. Die Packungsjahre rechnet Praxisherz aus und schreibt sie mit in die Akte.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Fragebogen: eigener Akteneintrag je Frage",
+        "text": "Bei jeder Frage können Sie wählen, wohin die Antwort in T2med geht: in den Eintrag des Bogens, in einen eigenen Freitext mit Überschrift (zum Beispiel „Rauchen“), in die Anamnese oder in den Befund.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Fragebogen: neue Muster für Reisemedizin, DMP, Kopfschmerz und Rechnungsversand",
+        "text": "Unter Fragebogen → Vorlagen finden Sie neue Muster, alle noch ausgeschaltet: reisemedizinische Beratung mit Vertrag zum Unterschreiben, Kopfschmerz, Verlaufsbögen für DMP Asthma, COPD, KHK, Diabetes Typ 2 und Osteoporose, ACT als Gerüst und ein kurzer Bogen nur für den Rechnungsversand bei Privatpatienten. Bitte durchsehen, anpassen und dann einschalten.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Sono: ältere Bilder auslagern und bei Bedarf holen",
+        "text": "Mit der Einstellung „Bilder auf dem Server behalten“ bleiben ältere Untersuchungen jetzt sichtbar: Die großen Bilder liegen dann nur noch im Netzwerkordner, hier bleibt die Vorschau. Für den Vergleich holt der Knopf „Bilder holen“ sie in voller Größe zurück.",
+        "link": "/sono/einstellungen#bilder",
+        "modul": "sono"
+      },
+      {
+        "titel": "Sono: Diagnosen an allen Vorlagen, Beispiel zum Befund-PDF",
+        "text": "Zu den auffälligen Befunden aller Untersuchungsarten ist eine Diagnose als akut oder Dauerdiagnose vorgeschlagen – bitte einmal durchsehen und anpassen. Unter Einstellungen → Befund-PDF sehen Sie ein Beispiel im gewählten Aussehen. Jede Untersuchungsart hat ein eigenes Symbol.",
+        "link": "/sono/bausteine",
+        "modul": "sono"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.184",
     "punkte": [
       {

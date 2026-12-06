@@ -11,7 +11,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/sono';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 3;
+    public const VERSION = 4;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/sono.db';
@@ -139,6 +139,11 @@ final class Speicher {
             // Was schon an T2med ging: art dx (schluessel = ICD-Code, rel akut|dauerhaft) oder proc (schluessel = Prüfsumme des Textes); patient = n:<Nummer> | p:<Kennung> | h:<Prüfsumme>
             $pdo->exec('CREATE TABLE gesendet (id INTEGER PRIMARY KEY AUTOINCREMENT, studie INTEGER NOT NULL, patient TEXT NOT NULL, art TEXT NOT NULL, schluessel TEXT NOT NULL, rel TEXT NOT NULL DEFAULT \'\', zeit INTEGER NOT NULL)');
             $pdo->exec('CREATE INDEX gesendet_patient ON gesendet (patient, art, schluessel)');
+        }
+        if ($v < 4) {
+            // Auslagern: nas = Ort der Datei im Netzwerkordner (JSON z = Ziel, o = Ordner, n = Dateiname); ausgelagert = Zeit, seit der die große
+            // Datei nur noch dort liegt (Vorschaubild bleibt); geholt = Zeit des Zurückholens; hol_job/hol_zeit = laufende Anfrage an die Basis
+            foreach (["nas TEXT NOT NULL DEFAULT ''", 'ausgelagert INTEGER NOT NULL DEFAULT 0', 'geholt INTEGER NOT NULL DEFAULT 0', "hol_job TEXT NOT NULL DEFAULT ''", 'hol_zeit INTEGER NOT NULL DEFAULT 0'] as $spalte) $pdo->exec('ALTER TABLE bilder ADD COLUMN ' . $spalte);
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

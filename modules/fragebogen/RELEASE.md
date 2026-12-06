@@ -1,5 +1,44 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.27
+
+- **Rauchen mit Packungsjahren** (Wunsch des Nutzers): Im Editor gibt es unter „+“ die fertige Gruppe „Rauchen (mit Packungsjahren)“: „Rauchen Sie?“,
+  „Wie viele Zigaretten pro Tag?“, „Seit wie vielen Jahren?“ und ein Rechenfeld. Das Rechenfeld kennt neben Summe und BMI jetzt die
+  **Packungsjahre** (Zigaretten pro Tag ÷ 20 × Jahre, eine Nachkommastelle). Fehlt eine der beiden Angaben, steht nichts in der Akte.
+- **Art des Eintrags je Frage** (Wunsch des Nutzers): Bei jeder Frage und jedem Rechenfeld lässt sich wählen, wohin die Antwort in T2med geht:
+  in den gemeinsamen Eintrag des Bogens (wie bisher), in einen **eigenen Freitext-Eintrag mit Überschrift** (z. B. „Rauchen“, höchstens
+  20 Zeichen), in die **Anamnese** oder in den **Befund**. Fragen mit derselben Wahl landen zusammen in einem Eintrag. Alles geht in einer
+  Übertragung an T2med; die Vorschau der Einladung zeigt die eigenen Einträge getrennt.
+- **Muster „Aufnahmebogen Privatpatienten“ und „Aufnahmebogen (ausführlich)“ ersetzt** durch die Fassungen des Nutzers, überarbeitet:
+  Kurztexte für die Akte bei allen Fragen (ohne doppelten Doppelpunkt), Hinweise wie „Medis:“ stehen nicht mehr sichtbar unter der Frage,
+  Rauchen mit Jahren und Packungsjahren (auch für frühere Raucher) als eigener Eintrag „Rauchen“, BMI mit Einstufung, Fragen zur Arbeit nur
+  nach ausgefülltem Beruf, Schwangerschaft nur bei Frauen von 14 bis 49. Im Privatbogen steht die Unterschrift zur Einwilligung für die
+  Verrechnungsstelle direkt hinter der Einwilligung; die Frage zum Rechnungsversand ist die des Nutzers (E-Mail mit SMS vorbelegt), die
+  eigenen Unterschriften je Versandweg entfallen – die Unterschrift am Ende bestätigt alle Angaben. Englische und ukrainische Fassung ergänzt.
+  In vorhandenen Installationen: Vorlagen → „Muster neu hinzufügen“ oder die Datei importieren.
+- **Neun neue Muster** (Wünsche des Nutzers), alle ausgeschaltet und zum Anpassen gedacht:
+  - **Rechnungsversand (Privatpatienten):** für bekannte Privatpatienten nur die Frage nach dem Versandweg; „E-Mail, Passwort per SMS“ ist
+    vorgewählt, dazu E-Mail-Adresse, Handynummer und Unterschrift. Die Wahl geht wie beim Privatbogen an die Kasse.
+  - **Reisemedizinische Beratung:** Land, Reiseziel, Reisebeginn und -ende, Art der Reise (Hotelaufenthalt, Trekking, Langzeitaufenthalt, enge
+    soziale Kontakte) und Reisezweck in der Reihenfolge der Eingabemaske des Nutzers; dazu Vorerkrankungen, Immunschwäche, Medikamente,
+    Allergien, Schwangerschaft, Impfpass, frühere Reiseimpfungen, Malaria, Reiseapotheke. Am Ende Kostenhinweis (keine Kassenleistung, Rechnung
+    nach GOÄ, **viele Kassen erstatten Reiseimpfungen** – vorher nachfragen), Behandlungsvertrag über die Selbstzahler-Leistung und Unterschrift.
+    Ohne festen Betrag; **nicht rechtlich geprüft**.
+  - **Kopfschmerz-Fragebogen:** eigene Fragen (Tage im Monat, Dauer, Ort, Art, Stärke, Begleitzeichen, Auslöser, Schmerzmitteltage,
+    Warnzeichen, Ausfalltage).
+  - **ACT – Asthmakontrolltest:** nur Gerüst mit Punkten 1–5 und Wertung (ab 20 gut, 25 vollständig kontrolliert); der Wortlaut ist geschützt
+    und muss von der Praxis eingetragen werden (wie beim CAT-Test).
+  - **DMP-Verlaufsbögen** für Asthma, COPD, KHK, Diabetes mellitus Typ 2 und Osteoporose: eigene Fragen der Praxis für die Zeit seit dem letzten
+    Termin (Beschwerden, Notfälle, Medikamente, Rauchen mit Packungsjahren, Bewegung, Impfungen, BMI, Schulung, eigenes Ziel). Sie ersetzen
+    nicht die DMP-Dokumentation und sind **nicht fachlich geprüft**.
+- **Neue Muster kommen auch in vorhandene Installationen:** jedes später mitgelieferte Muster wird einmal ausgeschaltet angelegt (gelöschte
+  kommen nicht wieder). Geänderte Muster wie die beiden Aufnahmebögen holt „Muster neu hinzufügen“ unter Vorlagen (legt alle Muster mit dem
+  Zusatz „neues Muster“ zusätzlich an).
+- Die neuen Muster haben keine Sprachfassungen.
+- Der Briefkasten bleibt unverändert (Rechenfelder und die Art des Eintrags gehen nie dorthin).
+- Nicht mit echtem T2med geprüft (Anamnese-/Befund-Eintrag und eigene Überschrift als Kürzel nur nach der Beschreibung der Schnittstelle),
+  nicht auf der VM. Die ukrainischen Texte der neuen Fragen sind nicht von einer Muttersprachlerin geprüft. Keine Entwürfe gezeigt.
+
 ## 0.1.0-beta.26
 
 - **Editor: „+“ zwischen den Bausteinen** (Wunsch des Nutzers): Vor jedem Baustein steht ein kleines „+“. Ein Klick zeigt die Arten; nach der Wahl
