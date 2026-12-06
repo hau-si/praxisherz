@@ -1,5 +1,16 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.97
+
+- **Hinterlegter Versandweg an der Kasse sichtbar und vorgewählt** (Wunsch des Nutzers, Entwurf A): Ist für den Patienten ein Versandweg
+  hinterlegt (in der Kasse gemerkt, im Fragebogen oder am Unterschriftenpad gewählt), steht er als grünes Abzeichen am Patientennamen
+  („E-Mail · SMS“, „E-Mail · Geburtsdatum“, „Post“, „Post · Duplikat“). Bei Rechnungen, die über „vKasse“ kamen, ist die passende
+  Schaltfläche grün mit „Wunsch“ markiert und vorgewählt – also „Per E-Mail“ statt Letterxpress, wenn der Patient das wünscht.
+  Alle anderen Wege (Karte, Bar, Überweisung, Per Post) bleiben wählbar. Ohne hinterlegten Weg steht „? Versand“ am Namen, vorgewählt bleibt Karte.
+- Unverändert: Bei Post mit Duplikat und beidseitigem Druck fügt die Kasse bei ungerader Seitenzahl eine Leerseite ein, damit das Duplikat
+  auf einem neuen Blatt beginnt (seit beta.92, Test vorhanden).
+- Nur in der Vorschau (Chromium) geprüft; nicht mit echtem Mail-/SMS-Versand, Letterxpress oder auf der VM.
+
 ## 2.3.4-beta.96
 
 - **Passwortweg nach Wunsch des Patienten** (Wunsch des Nutzers): Hat der Patient im Fragebogen oder am Unterschriftenpad gewählt, ob das Passwort

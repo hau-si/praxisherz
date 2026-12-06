@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.182
+
+- Mitgeliefert: Kasse 2.3.4-beta.97 (hinterlegter Versandweg als Abzeichen am Patientennamen, Schaltfläche „Wunsch“ grün und vorgewählt).
+  Keine Änderung am Programm der Basis.
+
 ## 0.22.0-beta.181
 
 - Mitgeliefert: Fragebogen 0.1.0-beta.26 (Editor: „+“ zwischen den Bausteinen, Seite springt nicht mehr, Bedingung „nicht leer“). Dazu gehört
