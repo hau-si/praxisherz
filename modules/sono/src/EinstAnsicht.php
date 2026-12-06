@@ -30,6 +30,7 @@ final class EinstAnsicht {
             }
             $o .= '</ul>';
         } else $o .= '<p class="leerstand">Noch kein Gerät eingerichtet.</p>';
+        if (count($liste) > 1) $o .= self::wahlPlaetze($platz);
         foreach (Geraete::unbekannte() as $u) {
             $o .= '<p class="notice warn">Ein Gerät mit dem Namen „' . self::h($u['ae']) . '“ hat ' . (int)$u['zahl'] . ' Bild(er) geschickt (zuletzt ' . Ansicht::zeit((int)$u['zeit']) . '), ist aber nicht eingerichtet. Die Bilder wurden nicht angenommen. '
                 . (preg_match('/^[A-Za-z0-9_-]{1,16}$/D', $u['ae']) ? '<a href="' . self::h(Ansicht::u('/einstellungen', ['g' => 'neu', 'ae' => $u['ae']])) . '#geraete">Als Gerät einrichten</a>' : '') . '</p>';
@@ -134,10 +135,31 @@ final class EinstAnsicht {
         return $o . '</select></label></div><p><button class="primary" type="submit">Speichern</button></p></form></section>';
     }
 
+    /** Arbeitsplätze ohne Vorwahl (z. B. Anmeldung): dort wählt man bei jeder neuen Untersuchung das Gerät. */
+    private static function wahlPlaetze(?array $platz): string {
+        $liste = Geraete::wahlPlaetze();
+        $o = '<div class="so-wahlplaetze"><h3>Arbeitsplätze ohne festes Gerät ' . Ansicht::hilfe('Für Plätze wie die Anmeldung, an denen Untersuchungen für verschiedene Geräte angelegt werden: Dort ist kein Gerät vorgewählt, und es muss bei jeder neuen Untersuchung gewählt werden. Einstellen geht nur an dem PC selbst.') . '</h3>';
+        if ($liste) {
+            $o .= '<ul class="so-zeilen">';
+            foreach ($liste as $p) {
+                $o .= '<li><span><strong>' . self::h($p['name'] !== '' ? $p['name'] : 'Arbeitsplatz') . '</strong><small>Gerät wird bei jeder Untersuchung gewählt</small></span><form method="post" action="' . self::h(Ansicht::u('/einstellungen')) . '#geraete" class="inline">' . Ansicht::csrfFeld()
+                    . '<input type="hidden" name="aktion" value="platz-wahl-loesen"><input type="hidden" name="platz" value="' . self::h($p['id']) . '"><button class="ib rot" type="submit" title="Entfernen" aria-label="Entfernen" data-loeschen="Entfernen?">' . Ansicht::ico('loeschen') . '</button></form></li>';
+            }
+            $o .= '</ul>';
+        }
+        if ($platz === null) $o .= '<p class="hinweis">Dieser PC ist kein Arbeitsplatz von Praxisherz (Mein Konto → Mein Arbeitsplatz).</p>';
+        elseif (!Geraete::istWahlPlatz($platz)) {
+            $o .= '<form method="post" action="' . self::h(Ansicht::u('/einstellungen')) . '#geraete" class="inline">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="platz-wahl">'
+                . '<button class="secondary mit-icon" type="submit">' . Ansicht::ico('bildschirm') . 'An diesem Arbeitsplatz („' . self::h($platz['name']) . '“) das Gerät immer wählen lassen</button></form>';
+        }
+        return $o . '</div>';
+    }
+
     private static function import(): string {
         $st = Import::stand();
         return '<section class="card" id="uebernahme"><h2>Bilder übernehmen ' . Ansicht::hilfe('Für Bilder aus einem früheren Programm, das sie je Patient in Ordnern abgelegt hat. Sie erscheinen danach als Voruntersuchungen beim Patienten. Die Dateien im alten Ordner bleiben unverändert.') . '</h2>'
             . '<p class="lead">Wählen Sie den Ordner, in dem die bisherigen Sonobilder liegen. Praxisherz liest JPEG, PNG, MP4 und DICOM (.dcm); GDT-Dateien liefern Name und Geburtsdatum.</p>'
+            . '<p class="hinweis">Beispiel: Die Bilder liegen unter <code>SonoGDT\\35\\20261015\\35_20261015-172937_1.jpg</code> (Patientennummer, Datum, Uhrzeit, laufende Nummer). Dann den Ordner <code>SonoGDT</code> wählen. Bei solchen Dateinamen liest Praxisherz Nummer, Datum, Uhrzeit und Reihenfolge direkt aus dem Namen.</p>'
             . '<div id="so-import" data-ziel="' . self::h(Ansicht::u('/import')) . '" data-vorschau="' . self::h(Ansicht::u('/import/vorschau')) . '" data-teil="' . Import::TEIL . '"><div class="so-felder"><label>Welcher Ordner trägt die Patientennummer? <select id="so-ebene">'
             . '<option value="1">Der oberste Ordner im gewählten Ordner</option><option value="2">Die zweite Ebene</option><option value="3">Die dritte Ebene</option></select></label>'
             . '<label class="button secondary mit-icon so-datei">' . Ansicht::ico('ordner') . 'Ordner wählen<input type="file" id="so-ordner" webkitdirectory multiple hidden></label></div>'

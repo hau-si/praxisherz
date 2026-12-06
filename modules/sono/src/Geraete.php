@@ -81,6 +81,7 @@ final class Geraete {
         if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/D', (string)($platz['id'] ?? ''))) throw new \InvalidArgumentException('Dieser PC ist kein Arbeitsplatz von Praxisherz (Mein Konto → Mein Arbeitsplatz).');
         if (!self::eins($id)) throw new \InvalidArgumentException('Gerät nicht gefunden.');
         self::platzLoesen((string)$platz['id']);
+        self::wahlPlatzLoesen((string)$platz['id']);
         $g = self::eins($id);
         $liste = $g['plaetze'];
         $liste[] = ['id' => (string)$platz['id'], 'name' => mb_substr((string)($platz['name'] ?? ''), 0, 60)];
@@ -94,10 +95,39 @@ final class Geraete {
         }
     }
 
-    /** Gerät, das an diesem Arbeitsplatz vorgewählt wird: zugeordnet, sonst zuletzt dort gewählt, sonst das einzige; 0 = keine Vorwahl. */
+    /** Arbeitsplätze ohne Gerätevorwahl (z. B. Anmeldung): dort muss bei jeder neuen Untersuchung das Gerät gewählt werden. @return list<array{id:string,name:string}> */
+    public static function wahlPlaetze(): array {
+        $l = json_decode(Speicher::wert('plaetze_wahl', '[]'), true);
+        return array_values(array_filter(is_array($l) ? $l : [], static fn($x) => is_array($x) && is_string($x['id'] ?? null) && is_string($x['name'] ?? null)));
+    }
+
+    public static function istWahlPlatz(?array $platz): bool {
+        return $platz !== null && in_array($platz['id'], array_column(self::wahlPlaetze(), 'id'), true);
+    }
+
+    /** Diesen Arbeitsplatz ohne Vorwahl führen; eine Zuordnung zu einem Gerät endet damit. */
+    public static function wahlPlatzSetzen(array $platz): void {
+        if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/D', (string)($platz['id'] ?? ''))) throw new \InvalidArgumentException('Dieser PC ist kein Arbeitsplatz von Praxisherz (Mein Konto → Mein Arbeitsplatz).');
+        self::platzLoesen((string)$platz['id']);
+        $l = array_values(array_filter(self::wahlPlaetze(), static fn($x) => $x['id'] !== $platz['id']));
+        $l[] = ['id' => (string)$platz['id'], 'name' => mb_substr((string)($platz['name'] ?? ''), 0, 60)];
+        Speicher::setzen('plaetze_wahl', (string)json_encode(array_slice($l, -60), JSON_UNESCAPED_UNICODE));
+    }
+
+    public static function wahlPlatzLoesen(string $platzId): void {
+        $alt = self::wahlPlaetze();
+        $neu = array_values(array_filter($alt, static fn($x) => $x['id'] !== $platzId));
+        if (count($neu) !== count($alt)) Speicher::setzen('plaetze_wahl', (string)json_encode($neu, JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
+     * Gerät, das an diesem Arbeitsplatz vorgewählt wird: zugeordnet, sonst zuletzt dort gewählt, sonst das einzige; 0 = keine Vorwahl.
+     * -1 = Arbeitsplatz ohne Vorwahl bei mehreren Geräten: das Gerät muss gewählt werden.
+     */
     public static function fuerPlatz(?array $platz): int {
         $aktive = self::liste(true);
         $ids = array_column($aktive, 'id');
+        if (self::istWahlPlatz($platz)) return count($ids) === 1 ? $ids[0] : -1;
         if ($platz !== null) {
             foreach ($aktive as $g) foreach ($g['plaetze'] as $p) if ($p['id'] === $platz['id']) return $g['id'];
             $gemerkt = json_decode(Speicher::wert('platz_zuletzt', '{}'), true);

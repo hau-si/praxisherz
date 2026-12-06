@@ -152,6 +152,25 @@ check(str_contains($o, 'webkitdirectory') && str_contains($o, 'id="uebernahme"')
 // Löschen
 aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['aktion' => 'loeschen', 'id' => '1']));
 check((int)db($dir)->query('SELECT COUNT(*) FROM studien WHERE id = 1')->fetchColumn() === 0, 'gelöscht');
+// Arbeitsplatz ohne festes Gerät (z. B. Anmeldung): bei mehreren Geräten muss gewählt werden
+aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'geraet', 'g' => '0', 'name' => 'Sono Zimmer 3', 'ae' => 'ZWEITES', 'server_ae' => '']));
+$o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin');
+check(str_contains($o, 'value="platz-wahl"') && str_contains($o, 'Arbeitsplätze ohne festes Gerät'), 'Einstellung wird angeboten');
+$o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'platz-wahl']));
+check(str_contains(ort($o), '#geraete') && !str_contains(ort($o), 'fehler='), 'ohne Vorwahl gespeichert: ' . ort($o));
+check(!str_contains((string)db($dir)->query('SELECT plaetze FROM geraete WHERE id = 1')->fetchColumn(), 'platz-1'), 'Zuordnung zum Gerät gelöst');
+$o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin');
+check(str_contains($o, 'value="platz-wahl-loesen"') && !str_contains($o, 'value="platz-wahl"'), 'Arbeitsplatz steht in der Liste');
+$o = aufruf($dir, '/sono/?neu=1', 'auftrag');
+check(str_contains($o, 'Bitte das Gerät wählen') && !str_contains($o, 'Alle Geräte') && preg_match('/name="geraet"[^>]*checked/', $o) === 0 && preg_match('/name="geraet"[^>]*required/', $o) === 1, 'kein Gerät vorgewählt, Wahl ist Pflicht');
+$o = aufruf($dir, '/sono/', 'auftrag', 'mitarbeiter', $post(['aktion' => 'anlegen', 'name' => 'Max Mustermann', 'geburtsdatum' => '01.04.1970', 'art' => 'abdomen']));
+check(str_contains(ort($o), 'fehler='), 'ohne Gerät wird nicht angelegt: ' . ort($o));
+$o = aufruf($dir, '/sono/', 'auftrag', 'mitarbeiter', $post(['aktion' => 'anlegen', 'name' => 'Max Mustermann', 'geburtsdatum' => '01.04.1970', 'art' => 'abdomen', 'geraet' => '2']));
+check(preg_match('/id=\d+/', ort($o)) === 1 && (int)db($dir)->query('SELECT geraet FROM studien ORDER BY id DESC LIMIT 1')->fetchColumn() === 2, 'mit gewähltem Gerät angelegt: ' . ort($o));
+check(preg_match('/name="geraet"[^>]*checked/', aufruf($dir, '/sono/?neu=1', 'auftrag')) === 0, 'auch danach keine Vorwahl');
+aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'platz-wahl-loesen', 'platz' => 'platz-1']));
+check(preg_match('/name="geraet" value="2"[^>]*checked/', aufruf($dir, '/sono/?neu=1', 'auftrag')) === 1, 'ohne die Einstellung wieder das zuletzt gewählte Gerät');
+aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'geraet-loeschen', 'g' => '2']));
 aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'geraet-loeschen', 'g' => '1']));
 check((int)db($dir)->query('SELECT COUNT(*) FROM geraete')->fetchColumn() === 0, 'Gerät entfernt');
 echo "Sono: Seiten in Ordnung\n";

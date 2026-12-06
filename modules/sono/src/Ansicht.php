@@ -94,8 +94,10 @@ final class Ansicht {
         $o .= '</div></fieldset>';
         if (count($geraete) > 1) {
             $o .= '<fieldset class="so-wahl"><legend>Gerät</legend><div class="chips">';
-            foreach ($geraete as $g) $o .= '<label class="chip"><input type="radio" name="geraet" value="' . (int)$g['id'] . '"' . ((int)$g['id'] === $vorwahl ? ' checked' : '') . '>' . sono_h($g['name']) . '</label>';
-            $o .= '<label class="chip"><input type="radio" name="geraet" value="0"' . ($vorwahl === 0 ? ' checked' : '') . '>Alle Geräte</label></div></fieldset>';
+            // $vorwahl -1: Arbeitsplatz ohne Vorwahl (z. B. Anmeldung) – das Gerät muss gewählt werden
+            foreach ($geraete as $g) $o .= '<label class="chip"><input type="radio" name="geraet" value="' . (int)$g['id'] . '" required' . ((int)$g['id'] === $vorwahl ? ' checked' : '') . '>' . sono_h($g['name']) . '</label>';
+            $o .= ($vorwahl === -1 ? '' : '<label class="chip"><input type="radio" name="geraet" value="0"' . ($vorwahl === 0 ? ' checked' : '') . '>Alle Geräte</label>') . '</div>'
+                . ($vorwahl === -1 ? '<p class="hinweis">Bitte das Gerät wählen, an dem untersucht wird.</p>' : '') . '</fieldset>';
         } elseif ($geraete) $o .= '<input type="hidden" name="geraet" value="' . (int)$geraete[0]['id'] . '">';
         else $o .= '<p class="notice warn">Es ist noch kein Sonogerät eingerichtet. Der Auftrag wird angelegt, erscheint aber auf keinem Gerät.</p>';
         return $o . '<p><button class="primary mit-icon" type="submit">' . self::ico('senden') . 'Auf die Warteliste des Geräts</button></p></form></section>';

@@ -1,5 +1,15 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.2
+
+- **Arbeitsplätze ohne festes Gerät** (z. B. Anmeldung): Unter Einstellungen → Sonogeräte lässt sich am jeweiligen PC einstellen, dass dort kein
+  Gerät vorgewählt ist. Bei jeder neuen Untersuchung muss dann das passende Gerät gewählt werden (bei mehreren Geräten; „Alle Geräte“ gibt es dort
+  nicht). Die Einstellung und die Zuordnung zu einem Gerät schließen sich aus.
+- **Bilder übernehmen:** Dateinamen der Form `35_20261015-172937_1.jpg` (Patientennummer, Datum, Uhrzeit, laufende Nummer; Ordner
+  `SonoGDT\35\20261015`) werden erkannt: Nummer, Datum, Uhrzeit und die Reihenfolge der Serie kommen direkt aus dem Namen, unabhängig von der
+  gewählten Ordnerebene. Die Dateien werden in der Reihenfolge ihrer Namen hochgeladen (…_2 vor …_10).
+- Nicht mit dem echten Bilderordner, nicht am Gerät und nicht auf der VM geprüft (nur Tests).
+
 ## 0.1.0-beta.1
 
 Erste Fassung (Wahl: Entwurf A mit drei Spalten und der PDF-Vorschau aus Entwurf B).
