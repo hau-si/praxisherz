@@ -36,7 +36,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Vorlagen:** eigene Fragebögen aus Bausteinen, Export und Import als Datei; Fragen nur für bestimmte Patienten (Geschlecht, Alter), Folgefragen, Rechenfelder (z. B. CAT-Wert, BMI, Packungsjahre; fertige Gruppe „Rauchen“), Art des Eintrags in T2med je Frage (Eintrag des Bogens, eigener Freitext mit Überschrift, Anamnese, Befund).
 - **Sprachen:** Sprachfassungen mit DeepL erzeugen und verbessern; der Patient wählt seine Sprache. Freitexte lassen sich auf dem Praxisserver ins Deutsche übersetzen.
 - **Einstellungen** im einheitlichen Aufbau: links die Bereiche mit Zustandspunkt, rechts immer nur ein Bereich. Patienten aus T2med tragen überall dieselbe Marke (rotes Herz und „T2med“).
-- **Akte:** beim Ablegen zusätzlich ein Akteneintrag mit Kurztexten; geänderte Telefonnummer oder E-Mail-Adresse auf Wunsch in T2med übernehmen.
+- **Akte:** beim Ablegen zusätzlich ein Akteneintrag mit Kurztexten; einzelne Antworten auf Wunsch als eigener Eintragstyp (Familienanamnese, Sozialanamnese, Alkohol) mit „Pat:“ davor; geänderte Telefonnummer oder E-Mail-Adresse auf Wunsch in T2med übernehmen.
 - **Rechnungsversand:** Eine Auswahlfrage mit dem Haken „Rechnungsversand“ lässt den Patienten wählen, ob er Rechnungen per Brief (auch mit Duplikat) oder per E-Mail bekommt (Passwort per SMS oder Geburtsdatum, eine Antwort lässt sich vorbelegen, Bestätigung mit Unterschrift); die Kasse übernimmt das als Voreinstellung für diesen Patienten.
 
 ## Sicherheit

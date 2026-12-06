@@ -1,6 +1,6 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
-## 0.1.0-beta.27
+## 0.1.0-beta.29
 
 - **Rauchen mit Packungsjahren** (Wunsch des Nutzers): Im Editor gibt es unter „+“ die fertige Gruppe „Rauchen (mit Packungsjahren)“: „Rauchen Sie?“,
   „Wie viele Zigaretten pro Tag?“, „Seit wie vielen Jahren?“ und ein Rechenfeld. Das Rechenfeld kennt neben Summe und BMI jetzt die
@@ -38,6 +38,25 @@
 - Der Briefkasten bleibt unverändert (Rechenfelder und die Art des Eintrags gehen nie dorthin).
 - Nicht mit echtem T2med geprüft (Anamnese-/Befund-Eintrag und eigene Überschrift als Kürzel nur nach der Beschreibung der Schnittstelle),
   nicht auf der VM. Die ukrainischen Texte der neuen Fragen sind nicht von einer Muttersprachlerin geprüft. Keine Entwürfe gezeigt.
+- **Ein Auswahlfeld für beide Wege in die Akte:** „Art des Eintrags in T2med“ im Editor bietet jetzt zusammen an: eigener Freitext mit
+  Überschrift, Anamnese, Befund (neu in dieser Version) und die festen Eintragstypen Familienanamnese, Sozialanamnese, Alkohol aus beta.28
+  (Kürzel in den Einstellungen, „Pat:“ davor). Intern heißt die Liste der neuen Arten `Boegen::EINTRAGSARTEN`, die der Eintragstypen bleibt
+  `Boegen::EINTRAEGE` (`akteEintraegeTyp`).
+
+## 0.1.0-beta.28
+
+- **Eigener Eintragstyp in T2med je Frage** (Wunsch des Nutzers): Im Editor (Baustein → „Akteneintrag und nur für bestimmte Patienten“) wählen Sie
+  für eine Frage „Familienanamnese“, „Sozialanamnese“ oder „Alkohol“. Die Antwort steht dann nicht im Akteneintrag des Fragebogens, sondern als
+  eigener Eintrag dieser Art in der Akte – immer mit „Pat:“ davor (Angabe des Patienten). Es gibt nur diese drei Arten.
+- **Einmal einrichten:** Einstellungen → „Eintragstypen in T2med“: je Art das Kürzel eintragen, das die Zeilenart in Ihrem T2med hat. Ohne Kürzel
+  bleibt die Antwort wie bisher im Akteneintrag des Fragebogens. Die Kürzel sind nicht vorbelegt.
+- Keine Entwürfe gezeigt. Nicht mit echtem T2med, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.27
+
+- **SMS nur an Handynummern** (Wunsch des Nutzers): „Per SMS“ ist beim Anlegen einer Einladung ausgegraut, bis eine der Form nach gültige Handynummer
+  eingetragen ist; an der Einladung ebenso, wenn die gespeicherte Nummer keine Handynummer ist. Festnetznummern gelten nicht mehr (auch nicht für den SMS-Code).
+- Das Ausgrauen beim Anlegen braucht Basis 0.22.0-beta.185; mit älterer Basis prüft nur der Server. Nicht im Browser und nicht auf der VM geprüft.
 
 ## 0.1.0-beta.26
 

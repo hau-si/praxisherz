@@ -457,8 +457,8 @@ final class Vorgaenge {
 
     public static function smsSenden(\KienzleModul $k, string $id, string $an, string $text): void {
         self::ortOderFehler($id);
-        $an = preg_replace('/[\s\/()-]/', '', $an) ?? '';
-        if (str_starts_with($an, '0') && !str_starts_with($an, '00')) $an = '+49' . substr($an, 1);
+        $an = Sms::handy($an);
+        if ($an === '') throw new \InvalidArgumentException('Bitte eine gültige Handynummer eingeben, z. B. 0170 1234567. An Festnetznummern geht keine SMS.');
         $job = $k->smsSenden($an, trim($text));
         $liste = self::smsListe();
         $liste[$id][] = ['job' => $job, 'zeit' => time()];

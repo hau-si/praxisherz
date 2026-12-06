@@ -106,6 +106,13 @@
     return svg;
   }
   /** Element mit Text (immer als Text, nie als HTML). */
+  // Handynummer der Form nach gültig (wie RechnungMail::mobil): deutsche Nummern nur mit Mobilvorwahl 015x/016x/017x.
+  function handyGueltig(roh) {
+    let n = String(roh || '').trim().replace(/[\s\/().-]/g, '');
+    if (n.startsWith('00')) n = '+' + n.slice(2); else if (n.startsWith('0')) n = '+49' + n.slice(1);
+    return /^\+[1-9][0-9]{7,14}$/.test(n) && (!n.startsWith('+49') || /^\+491[567]/.test(n));
+  }
+
   function knoten(tag, text = '', klasse = '') {
     const e = document.createElement(tag);
     e.textContent = text;
@@ -355,8 +362,18 @@
         if (!handyFeld.value && k.telefon) handyFeld.value = k.telefon;
       } catch { /* dann von Hand eintragen */ }
     };
-    const felderZeigen = art => { postFelder.hidden = art !== 'post'; mailFelder.hidden = art !== 'mail'; if (art === 'mail') kontaktHolen(); };
     const los = knoten('button', '', 'primary wide invoice-go');
+    // Passwort per SMS: Ohne gültige Handynummer (der Form nach) bleibt der Knopf ausgegraut.
+    const handyHinweis = knoten('p', 'Bitte eine gültige Handynummer eintragen, z. B. 0170 1234567.', 'muted small');
+    if (mitSms) handyZeile.after(handyHinweis);
+    const handyPruefen = () => {
+      const fehlt = mitSms && chips.querySelector('input:checked')?.value === 'mail' && !handyGueltig(handyFeld.value);
+      los.disabled = fehlt;
+      los.title = fehlt ? handyHinweis.textContent : '';
+      handyHinweis.hidden = !mitSms || handyGueltig(handyFeld.value);
+    };
+    handyFeld.addEventListener('input', () => handyPruefen());
+    const felderZeigen = art => { postFelder.hidden = art !== 'post'; mailFelder.hidden = art !== 'mail'; if (art === 'mail') kontaktHolen().then(handyPruefen); handyPruefen(); };
     const setzeLos = art => { los.textContent = aufschrift[art]; los.classList.toggle('cash', art !== 'card'); };
     // Die Liste wird regelmäßig neu aufgebaut: Eine von Hand gewählte Zahlart bleibt, „Karte“ ist nur die Vorauswahl.
     const gemerkt = Z.rechnungen.zahlart.get(rechnung.id);
@@ -415,7 +432,7 @@
       senden.onclick = () => sperrend(async () => {
         const adresse = mailFeld.value.trim();
         if (!adresse) { meldung('Bitte die E-Mail-Adresse des Patienten eintragen.'); mailFeld.focus(); return; }
-        if (mitSms && !handyFeld.value.trim()) { meldung('Bitte die Handynummer für das Passwort per SMS eintragen.'); handyFeld.focus(); return; }
+        if (mitSms && !handyGueltig(handyFeld.value)) { meldung('Bitte eine gültige Handynummer für das Passwort per SMS eintragen.'); handyFeld.focus(); return; }
         const echt = !!st.versand.live;
         const ja = await rueckfrage(senden.parentElement, {
           titel: echt ? `Rechnung ${rechnung.number} per E-Mail senden?` : `Rechnung ${rechnung.number} im Testmodus senden?`, ja: 'Ja, senden',

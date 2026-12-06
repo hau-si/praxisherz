@@ -19,13 +19,19 @@ final class Boegen {
     /** Rechenfelder: Summe der Punkte gewählter Fragen (z. B. CAT), BMI aus Größe (cm) und Gewicht (kg), Packungsjahre aus Zigaretten je Tag und Jahren. */
     public const RECHNUNGEN = ['summe' => 'Summe der Punkte', 'bmi' => 'BMI aus Größe und Gewicht', 'packyears' => 'Packungsjahre (Zigaretten pro Tag ÷ 20 × Jahre)'];
     /** Eigener Eintrag in T2med für einzelne Fragen (sonst stehen sie im gemeinsamen Eintrag des Fragebogens); nur dokumentierte Eintragsarten. */
-    public const EINTRAEGE = ['freitext' => 'Eigener Freitext mit Überschrift', 'anamnese' => 'Anamnese', 'befund' => 'Befund'];
+    public const EINTRAGSARTEN = ['freitext' => 'Eigener Freitext mit Überschrift', 'anamnese' => 'Anamnese', 'befund' => 'Befund'];
     /** Zahl-Fragen, aus denen ein Rechenfeld rechnet (je Rechnung zwei Felder des Bausteins). */
     public const RECHENFELDER = ['bmi' => ['groesse', 'gewicht'], 'packyears' => ['zig', 'jahre']];
     /** Felder, die übersetzt werden (Sprachfassungen). */
     public const UEBERSETZBAR = ['frage', 'hilfe', 'text', 'links', 'rechts', 'einheit'];
     public const MAX_BAUSTEINE = 80;
     /** Bedeutung einer Antwort für den Rechnungsversand der Kasse (Auswahlfrage, Feld versand = Liste je Antwort). */
+/** Eintragstypen von T2med, die eine Frage bekommen kann (Angabe des Nutzers; nur diese, keine weiteren erfinden). */
+    public const EINTRAEGE = ['familie' => 'Familienanamnese', 'sozial' => 'Sozialanamnese', 'alkohol' => 'Alkohol'];
+    /** Kürzel eines Eintragstyps (Zeilenart) in T2med; Groß- und Kleinschreibung bleibt, wie die Praxis es eingibt. */
+    public const EINTRAG = '/^[A-Za-z0-9ÄÖÜäöü]{1,10}$/uD';
+    /** Steht vor jeder Antwort, die als eigener Eintragstyp in die Akte geht: Angabe des Patienten, nicht der Praxis. */
+    public const VON_PATIENT = 'Pat: ';
     public const VERSAND = ['post' => 'Brief', 'postdup' => 'Brief mit Duplikat', 'emailsms' => 'E-Mail, Passwort per SMS', 'emailgeb' => 'E-Mail, Passwort ist das Geburtsdatum',
         'email' => 'E-Mail, Passwort wie in der Kasse eingestellt'];
 
@@ -62,7 +68,7 @@ final class Boegen {
             if ($hilfe !== '') $n['hilfe'] = $hilfe;
             if ($typ !== 'info' && $typ !== 'ergebnis') $n['pflicht'] = ($b['pflicht'] ?? false) === true || ($b['pflicht'] ?? '') === '1';
             $ein = is_array($b['eintrag'] ?? null) ? $b['eintrag'] : [];
-            if ($typ !== 'info' && $typ !== 'unterschrift' && isset(self::EINTRAEGE[(string)($ein['art'] ?? '')])) {
+            if ($typ !== 'info' && $typ !== 'unterschrift' && isset(self::EINTRAGSARTEN[(string)($ein['art'] ?? '')])) {
                 $ueber = self::text($ein['titel'] ?? '', 21);
                 if ($ueber !== '' && !preg_match('/^[\p{L}\p{N} ._\/-]{1,20}$/uD', $ueber)) throw new \InvalidArgumentException($nr . ': Überschrift des Eintrags: höchstens 20 Buchstaben, Ziffern oder Leerzeichen.');
                 if ($ueber === '' && $ein['art'] === 'freitext') throw new \InvalidArgumentException($nr . ': Für einen eigenen Freitext-Eintrag bitte die Überschrift eintragen (z. B. Rauchen).');
@@ -73,6 +79,12 @@ final class Boegen {
                 $kurz = self::text($b['kurz'] ?? '', 60);
                 if ($kurz !== '') $n['kurz'] = $kurz;
                 $n['akte'] = $typ !== 'unterschrift' && ($b['akte'] ?? true) !== false && ($b['akte'] ?? '') !== '0';
+                // Eigener Eintragstyp in T2med (nur die festen Arten aus EINTRAEGE): Die Antwort wird ein eigener Eintrag mit „Pat:“ davor.
+                $eintrag = is_string($b['eintrag'] ?? null) ? $b['eintrag'] : '';
+                if ($eintrag !== '' && $typ !== 'unterschrift' && $typ !== 'ergebnis') {
+                    if (!isset(self::EINTRAEGE[$eintrag])) throw new \InvalidArgumentException('Baustein ' . ($i + 1) . ': unbekannter Eintragstyp für T2med.');
+                    $n['eintrag'] = $eintrag;
+                }
             }
             // Nur für bestimmte Patienten (Geschlecht, Alter aus T2med): wird beim Einladen auf dem Praxisserver entschieden.
             $nur = is_array($b['nur'] ?? null) ? $b['nur'] : [];
@@ -391,7 +403,7 @@ final class Boegen {
         $aus = [];
         foreach ($bogen['bausteine'] as $b) {
             if ($b['typ'] === 'ergebnis') continue;
-            unset($b['kurz'], $b['akte'], $b['nur'], $b['t2med'], $b['versand'], $b['eintrag']);
+            unset($b['kurz'], $b['akte'], $b['eintrag'], $b['nur'], $b['t2med'], $b['versand']);
             if (isset($b['optionen'])) $b['optionen'] = array_map(static fn($o) => ['text' => $o['text']], $b['optionen']);
             $aus[] = $b;
         }
@@ -470,12 +482,13 @@ final class Boegen {
         $uebersetzt = (array)($inhalt['uebersetzt'] ?? []);
         $teile = [];
         $eigen = [];                                      // Fragen mit eigenem Eintrag: Schlüssel „art|Überschrift“ → Zeilen
-        $dazu = static function (?array $ein, string $zeile) use (&$teile, &$eigen): void {
-            if ($ein === null) $teile[] = $zeile; else $eigen[$ein['art'] . '|' . $ein['titel']][] = $zeile;
+        $dazu = static function (mixed $ein, string $zeile) use (&$teile, &$eigen): void {
+            if (!is_array($ein)) $teile[] = $zeile; else $eigen[$ein['art'] . '|' . $ein['titel']][] = $zeile;     // Eintragstyp ohne Kürzel (Text): bleibt im gemeinsamen Eintrag
         };
         $mess = self::messwerte($bogen, $antworten);
         foreach ($bogen['bausteine'] as $b) {
             if (in_array($b['typ'], ['info', 'ergebnis', 'unterschrift'], true) || !($b['akte'] ?? true) || !array_key_exists($b['id'], $antworten)) continue;
+            if (self::eintragTyp($b) !== '') continue;   // steht als eigener Eintrag in der Akte (akteEintraegeTyp)
             // Größe und Gewicht immer gleich benannt und in cm/kg (damit sie später als Messwert nach T2med passen).
             if (isset($b['t2med'], $mess[$b['t2med']])) { $dazu($b['eintrag'] ?? null, self::T2MED[$b['t2med']][0] . ': ' . str_replace('.', ',', (string)$mess[$b['t2med']]) . ' ' . self::T2MED[$b['t2med']][1]); continue; }
             $t = self::antwortKurz($b, $antworten[$b['id']]);
@@ -498,7 +511,7 @@ final class Boegen {
     }
 
     /**
-     * Eigene Einträge einzelner Fragen (Feld „eintrag“ am Baustein): Fragen mit gleicher Art und Überschrift stehen zusammen in einem Eintrag.
+     * Eigene Einträge einzelner Fragen (Feld „eintrag“ am Baustein als {art aus EINTRAGSARTEN, titel}): Fragen mit gleicher Art und Überschrift stehen zusammen in einem Eintrag.
      * Freitext: die Überschrift ist das Kürzel des Eintrags; Anamnese und Befund: die Überschrift steht als erste Zeile im Text.
      * @return list<array{art:string,titel:string,text:string}>
      */
@@ -509,6 +522,56 @@ final class Boegen {
             $aus[] = ['art' => $art, 'titel' => $ueber, 'text' => mb_substr(($art !== 'freitext' && $ueber !== '' ? $ueber . "\n" : '') . implode("\n", $zeilen), 0, 4000)];
         }
         return $aus;
+    }
+
+    /**
+     * Antworten mit eigenem Eintragstyp in T2med (Baustein-Feld „eintrag“ = Schlüssel aus EINTRAEGE als Text; das Kürzel der Zeilenart trägt die Praxis in den
+     * Einstellungen ein – ohne Kürzel bleibt die Antwort im Eintrag des Fragebogens): je Art ein Eintrag, jede Zeile beginnt mit „Pat:“. Leere Antworten entfallen.
+     * @return list<array{kuerzel:string,text:string}>
+     */
+    public static function akteEintraegeTyp(array $bogen, array $inhalt): array {
+        $antworten = (array)($inhalt['antworten'] ?? []);
+        $uebersetzt = (array)($inhalt['uebersetzt'] ?? []);
+        $je = [];
+        foreach ($bogen['bausteine'] as $b) {
+            $kz = self::eintragTyp($b);
+            if ($kz === '' || !($b['akte'] ?? true) || !array_key_exists($b['id'], $antworten)) continue;
+            $t = trim(str_replace("\n", ' / ', self::antwortKurz($b, $antworten[$b['id']])));
+            if ($t === '') continue;
+            if (isset($uebersetzt[$b['id']]) && is_string($uebersetzt[$b['id']])) $t .= ' [Übersetzung: ' . $uebersetzt[$b['id']] . ']';
+            $je[$kz][] = self::VON_PATIENT . (($b['kurz'] ?? '') !== '' ? $b['kurz'] . ': ' : '') . $t;
+        }
+        $o = [];
+        foreach ($je as $kz => $zeilen) $o[] = ['kuerzel' => (string)$kz, 'text' => mb_substr(implode("\n", $zeilen), 0, 4000)];
+        return $o;
+    }
+
+    /**
+     * Kürzel des Eintragstyps einer Frage ('' = keiner oder kein Kürzel eingetragen). Das Feld „eintrag“ ist entweder ein Schlüssel aus EINTRAEGE
+     * (Text: Familienanamnese, Sozialanamnese, Alkohol) oder eine Art aus EINTRAGSARTEN mit Überschrift (Feld: art, titel – siehe akteEintraege).
+     */
+    private static function eintragTyp(array $b): string {
+        return is_string($b['eintrag'] ?? null) ? (self::eintragKuerzel()[$b['eintrag']] ?? '') : '';
+    }
+
+    /** Kürzel der Zeilenarten in T2med, wie die Praxis sie eingetragen hat (nur ausgefüllte). @return array<string,string> Schlüssel aus EINTRAEGE → Kürzel */
+    public static function eintragKuerzel(): array {
+        $d = json_decode(Speicher::wert('eintragstypen'), true);
+        $o = [];
+        foreach (self::EINTRAEGE as $s => $_) if (is_string($d[$s] ?? null) && preg_match(self::EINTRAG, $d[$s])) $o[$s] = $d[$s];
+        return $o;
+    }
+
+    /** Formularfelder eintrag_<schlüssel>; leer = Antworten dieser Art bleiben im Eintrag des Fragebogens. */
+    public static function eintragKuerzelSpeichern(array $p): void {
+        $o = [];
+        foreach (self::EINTRAEGE as $s => $name) {
+            $w = trim((string)($p['eintrag_' . $s] ?? ''));
+            if ($w === '') continue;
+            if (!preg_match(self::EINTRAG, $w)) throw new \InvalidArgumentException('Kürzel für „' . $name . '“: 1 bis 10 Buchstaben oder Ziffern.');
+            $o[$s] = $w;
+        }
+        Speicher::setzen('eintragstypen', (string)json_encode($o));
     }
 
     // ---- Vorlagen in der Datenbank -------------------------------------------------------------------------------------------

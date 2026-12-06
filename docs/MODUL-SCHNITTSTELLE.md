@@ -197,7 +197,7 @@ ein (leeres Ziel schaltet aus). `ks-ablage` holt neue Dateien mit den genannten 
 `$k->lauschenEingang()`, prüft sie durch zweites Lesen und löscht sie erst danach auf dem NAS. Das Modul liest und löscht die Dateien dort
 selbst. Dateien mit gleichem Namen werden nicht überschrieben (Vorsatz `1-`, `2-` …).
 
-### Lesezugriff: einzelne Dateien zurückholen (seit Basis 0.22.0-beta.185)
+### Lesezugriff: einzelne Dateien zurückholen (seit Basis 0.22.0-beta.187)
 
 Ein Modul kann eine Datei, die es im Netzwerkspeicher abgelegt hat, wieder holen lassen – zum Beispiel ausgelagerte Bilder. Auf dem
 Netzwerkspeicher wird dabei nichts gelöscht oder geändert.

@@ -301,14 +301,24 @@
           extraInnen.appendChild(feld('Kurztext für die Akte', kurz));
           if (b.typ !== 'unterschrift') extraInnen.appendChild(haken('in den Akteneintrag', b.akte !== false, function (v) { b.akte = v; }));
           if (b.typ !== 'unterschrift' && daten.eintraege) {
-            // Art des Eintrags in T2med: im gemeinsamen Eintrag des Fragebogens oder als eigener Eintrag (gleiche Art und Überschrift = ein Eintrag).
+            // Eintrag in T2med: im gemeinsamen Eintrag des Fragebogens, als eigener Eintrag mit Überschrift (Freitext, Anamnese, Befund; gleiche Art und
+            // Überschrift = ein Eintrag) oder als fester Eintragstyp (Familienanamnese, Sozialanamnese, Alkohol; Kürzel dazu in den Einstellungen, „Pat:“ davor).
             var art = el('select'); var gemeinsam = el('option', '', 'im Eintrag des Fragebogens'); gemeinsam.value = ''; art.appendChild(gemeinsam);
-            Object.keys(daten.eintraege).forEach(function (a) { var o = el('option', '', daten.eintraege[a]); o.value = a; o.selected = !!b.eintrag && b.eintrag.art === a; art.appendChild(o); });
-            var ueber = input(b.eintrag ? b.eintrag.titel : '', 20); ueber.placeholder = 'z. B. Rauchen'; ueber.disabled = !b.eintrag;
-            art.addEventListener('change', function () { if (art.value) b.eintrag = {art: art.value, titel: ueber.value}; else delete b.eintrag; ueber.disabled = !art.value; });
-            ueber.addEventListener('input', function () { if (b.eintrag) b.eintrag.titel = ueber.value; });
+            var eigen = b.eintrag && typeof b.eintrag === 'object' ? b.eintrag : null;
+            Object.keys(daten.eintraege).forEach(function (a) { var o = el('option', '', daten.eintraege[a]); o.value = 'a:' + a; o.selected = !!eigen && eigen.art === a; art.appendChild(o); });
+            if (b.typ !== 'ergebnis') Object.keys(daten.eintragstypen || {}).forEach(function (t) { var o = el('option', '', daten.eintragstypen[t] + ' (Eintragstyp)'); o.value = 't:' + t; o.selected = b.eintrag === t; art.appendChild(o); });
+            var ueber = input(eigen ? eigen.titel : '', 20); ueber.placeholder = 'z. B. Rauchen'; ueber.disabled = !eigen;
+            art.addEventListener('change', function () {
+              var w = art.value;
+              if (w.indexOf('a:') === 0) b.eintrag = {art: w.slice(2), titel: ueber.value};
+              else if (w.indexOf('t:') === 0) b.eintrag = w.slice(2);
+              else delete b.eintrag;
+              ueber.disabled = w.indexOf('a:') !== 0;
+            });
+            ueber.addEventListener('input', function () { if (b.eintrag && typeof b.eintrag === 'object') b.eintrag.titel = ueber.value; });
             extraInnen.appendChild(feld('Art des Eintrags in T2med', art));
             extraInnen.appendChild(feld('Überschrift des eigenen Eintrags', ueber));
+            if (b.typ !== 'ergebnis') extraInnen.appendChild(el('p', 'muted klein breit', 'Eintragstyp (Familienanamnese, Sozialanamnese, Alkohol): Die Antwort steht als eigener Eintrag dieser Art mit „Pat:“ davor in der Akte. Dafür muss unter Einstellungen das Kürzel stehen, das diese Zeilenart in Ihrem T2med hat.'));
           }
         }
         if (b.typ === 'ergebnis') {

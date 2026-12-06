@@ -1,8 +1,8 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.185
+## 0.22.0-beta.187
 
-- Mitgeliefertes Modul Fragebogen 0.1.0-beta.27: Rauchen mit Packungsjahren, Art des Eintrags in T2med je Frage (eigener Freitext mit
+- Mitgeliefertes Modul Fragebogen 0.1.0-beta.29: Rauchen mit Packungsjahren, Art des Eintrags in T2med je Frage (eigener Freitext mit
   Überschrift, Anamnese, Befund), überarbeitete Muster „Aufnahmebogen Privatpatienten“ und „Aufnahmebogen (ausführlich)“, neun neue Muster
   (Rechnungsversand, Reisemedizin mit Selbstzahler-Vertrag, Kopfschmerz, ACT als Gerüst, DMP Asthma/COPD/KHK/Diabetes Typ 2/Osteoporose).
 - Suche in der Seitenleiste findet „Rauchen“, „Packungsjahre“, „Eintragsart“, „Reisemedizin“, „DMP“ und „Kopfschmerz“. Eintrag unter „Neu in Praxisherz“.
@@ -18,6 +18,23 @@
 - Mitgeliefertes Modul Sono 0.1.0-beta.6: Symbol je Untersuchungsart, Diagnosen an allen mitgelieferten Vorlagen, Beispiel zum Aussehen des
   Befund-PDF, Bilder auslagern und über den Lesezugriff zurückholen.
 - Nicht auf der VM geprüft.
+
+## 0.22.0-beta.186
+
+- Mitgeliefert: Fragebogen 0.1.0-beta.28 (Antworten als eigener Eintragstyp in T2med: Familienanamnese, Sozialanamnese, Alkohol, mit „Pat:“ davor).
+  Die Suche findet „Eintragstypen in T2med“. Nicht mit echtem T2med und nicht auf der VM geprüft.
+- Versionstabelle im README berichtigt (Aufgaben stand nach einer Zusammenführung eine Nummer zu hoch).
+
+## 0.22.0-beta.185
+
+- **SMS nur an gültige Handynummern** (Wunsch des Nutzers): Überall, wo Praxisherz eine SMS verschickt, wird die Nummer der Form nach geprüft
+  (deutsche Nummern nur mit Mobilvorwahl 015x/016x/017x, ausländische mit Ländervorwahl); Festnetznummern werden abgelehnt – auch zentral im
+  Nachrichten-Ausgang für alle Module (`KienzleModul::smsSenden`, neu `KienzleModul::handy`). Knöpfe mit `data-handy="feld"` graut `core.js` aus,
+  solange im genannten Feld keine gültige Handynummer steht (`Praxisherz.handy`). Basis: „Test-SMS senden“ unter Einrichtung → Verbindungen;
+  „Code per SMS senden“ bei der Anmeldung ist ausgegraut, wenn im Konto keine gültige Handynummer steht.
+- Mitgeliefert: Kasse 2.3.4-beta.98 (neue Einstellung: ohne gültige Handynummer und ohne Einwilligung in das Geburtsdatum per Post),
+  Telefon 0.1.0-beta.68, Fragebogen 0.1.0-beta.27.
+- Der Lizenzserver (SMS an die eigene Nummer der Verwaltung) ist nicht geändert. Nicht im Browser und nicht auf der VM geprüft.
 
 ## 0.22.0-beta.184
 

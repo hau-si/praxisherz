@@ -1051,6 +1051,42 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   var NS = 'http://www.w3.org/2000/svg';
   window.Praxisherz = window.Praxisherz || {};
   /** <svg class="ico"> mit dem Symbol; name nur Kleinbuchstaben, Ziffern und Bindestrich. */
+  // Handynummer der Form nach gültig? Gleich wie auf dem Server (Connections::mobil, KienzleModul::handy): +49 15x/16x/17x, Ausland nur der Form nach.
+  window.Praxisherz.handy = function (roh) {
+    var n = String(roh || '').trim().replace(/[\s\/().-]/g, '');
+    if (n.indexOf('00') === 0) n = '+' + n.slice(2); else if (n.charAt(0) === '0') n = '+49' + n.slice(1);
+    if (!/^\+[1-9][0-9]{7,14}$/.test(n)) return '';
+    return n.indexOf('+49') === 0 && !/^\+491[567][0-9]{7,10}$/.test(n) ? '' : n;
+  };
+  // Knöpfe, die eine SMS auslösen: data-handy="feld[,feld]" nennt die Felder des Formulars mit der Nummer (das erste ausgefüllte gilt, bei
+  // Auswahlpunkten der gewählte). Ohne gültige Handynummer ist der Knopf ausgegraut.
+  (function () {
+    var HINWEIS = 'Bitte eine gültige Handynummer eintragen, z. B. 0170 1234567.';
+    function wert(form, namen) {
+      for (var i = 0; i < namen.length; i++) {
+        var f = form.elements[namen[i]];
+        if (!f) continue;
+        var v = f.tagName ? f.value : (Array.prototype.filter.call(f, function (x) { return x.checked; })[0] || {}).value;
+        if (v && String(v).trim() !== '') return String(v);
+      }
+      return '';
+    }
+    function pruefen(knopf) {
+      var form = knopf.form;
+      if (!form) return;
+      var gut = window.Praxisherz.handy(wert(form, knopf.dataset.handy.split(','))) !== '';
+      if (knopf.dataset.handyZu === undefined) { knopf.dataset.handyZu = knopf.disabled ? '1' : ''; knopf.dataset.handyTitel = knopf.title || ''; }
+      if (knopf.dataset.handyZu === '1') return;   // schon vom Server gesperrt (z. B. SMS nicht eingerichtet)
+      knopf.disabled = !gut;
+      knopf.title = gut ? knopf.dataset.handyTitel : HINWEIS;
+    }
+    function alle(wurzel) { Array.prototype.forEach.call((wurzel || document).querySelectorAll('button[data-handy]'), pruefen); }
+    document.addEventListener('input', function (e) { if (e.target && e.target.form) alle(e.target.form); });
+    document.addEventListener('change', function (e) { if (e.target && e.target.form) alle(e.target.form); });
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { alle(); }); else alle();
+    window.Praxisherz.handyPruefen = alle;
+  })();
+
   window.Praxisherz.symbol = function (name, klasse) {
     var svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('class', klasse || 'ico');
