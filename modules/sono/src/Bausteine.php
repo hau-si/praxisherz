@@ -1,0 +1,234 @@
+<?php
+declare(strict_types=1);
+namespace KienzleSono;
+
+/**
+ * Befundbausteine je Untersuchungsart und der daraus zusammengeklickte Befund.
+ *
+ * Vorlage: Organe mit Textbausteinen. Schreibweise eines Bausteins: „+Text“ = gehört zum Normalbefund (vorgewählt), „!Text“ = auffällig
+ * (erscheint in der Beurteilung), sonst neutral. Die mitgelieferten Vorlagen sind Vorschläge; die Praxis ändert sie unter „Bausteine“.
+ * Befund (verschlüsselt an der Untersuchung): ['organe' => [id => ['c' => [Texte], 't' => freier Text]], 'werte' => [Schlüssel => ['w' => Text, 'g' => vom Gerät]],
+ * 'beurteilung' => Text, 'hand' => Beurteilung von Hand geändert].
+ */
+final class Bausteine {
+    public const ARTEN = ['abdomen' => 'Abdomen', 'urogenital' => 'Urogenital', 'carotis' => 'Carotis-Duplex', 'echo' => 'Echokardiographie', 'venen' => 'Beinvenen', 'frei' => 'Freier Befund'];
+    public const MAX_ORGANE = 30;
+    public const MAX_BAUSTEINE = 30;
+
+    private const VORGABE = [
+        'abdomen' => ['titel' => 'Sonographie Abdomen', 'normal' => 'Unauffälliger sonographischer Befund des Abdomens.',
+            'werte' => ['leber_mcl', 'pfortader', 'dhc', 'milz_l', 'niere_re_l', 'niere_li_l', 'aorta_d'],
+            'organe' => [
+                ['Leber', ['+normal groß', '+glatt begrenzt', '+homogenes Parenchym', '!vergrößert', '!Steatose I°', '!Steatose II°', '!Steatose III°', '!Zyste', '!Hämangiom', '!Raumforderung', '!höckrige Oberfläche']],
+                ['Gallenblase', ['+unauffällig', '!Konkremente', '!Wand verdickt', '!Polyp', 'Z. n. Cholezystektomie', 'nicht nüchtern, kontrahiert']],
+                ['Gallenwege', ['+nicht erweitert', '!DHC erweitert', '!intrahepatisch erweitert']],
+                ['Pankreas', ['+unauffällig, soweit einsehbar', 'teilweise einsehbar', 'nicht einsehbar (Darmgas)', '!lipomatös', '!Raumforderung', '!Gang erweitert']],
+                ['Milz', ['+normal groß, homogen', '!vergrößert', '!Nebenmilz']],
+                ['Niere rechts', ['+normal groß, Parenchym regelrecht, kein Stau', '!Zyste', '!Konkrement', '!Harnstau I°', '!Harnstau II°', '!Parenchym verschmälert', '!Raumforderung']],
+                ['Niere links', ['+normal groß, Parenchym regelrecht, kein Stau', '!Zyste', '!Konkrement', '!Harnstau I°', '!Harnstau II°', '!Parenchym verschmälert', '!Raumforderung']],
+                ['Aorta', ['+normal weit', '!Wandverkalkungen', '!Ektasie', '!Aneurysma', 'nicht einsehbar']],
+                ['Harnblase', ['+unauffällig', 'gering gefüllt', '!Wand verdickt', '!Raumforderung']],
+                ['Freie Flüssigkeit', ['+keine', '!gering im Douglas', '!perihepatisch', '!Aszites']],
+            ]],
+        'urogenital' => ['titel' => 'Sonographie Nieren und ableitende Harnwege', 'normal' => 'Unauffälliger sonographischer Befund der Nieren und der Harnblase.',
+            'werte' => ['niere_re_l', 'niere_li_l', 'parenchym_re', 'parenchym_li', 'blase_vol', 'restharn', 'prostata_vol'],
+            'organe' => [
+                ['Niere rechts', ['+normal groß', '+Parenchym regelrecht', '+kein Stau', '+kein Konkrement', '!Zyste', '!Konkrement', '!Harnstau I°', '!Harnstau II°', '!Harnstau III°', '!Parenchym verschmälert', '!Raumforderung']],
+                ['Niere links', ['+normal groß', '+Parenchym regelrecht', '+kein Stau', '+kein Konkrement', '!Zyste', '!Konkrement', '!Harnstau I°', '!Harnstau II°', '!Harnstau III°', '!Parenchym verschmälert', '!Raumforderung']],
+                ['Harnblase', ['+gut gefüllt, glatt begrenzt', 'gering gefüllt', '!Wand verdickt', '!Trabekulierung', '!Konkrement', '!Raumforderung']],
+                ['Restharn', ['+kein relevanter Restharn', '!Restharn']],
+                ['Prostata', ['nicht beurteilt', 'normal groß', '!vergrößert', '!inhomogen']],
+            ]],
+        'carotis' => ['titel' => 'Duplexsonographie der hirnversorgenden Arterien', 'normal' => 'Unauffälliger duplexsonographischer Befund der extrakraniellen hirnversorgenden Arterien.',
+            'werte' => ['imt_re', 'imt_li', 'acc_re_vmax', 'aci_re_vmax', 'aci_re_edv', 'stenose_re', 'acc_li_vmax', 'aci_li_vmax', 'aci_li_edv', 'stenose_li'],
+            'organe' => [
+                ['A. carotis communis rechts', ['+glatte Wand', '+regelrechtes Flussprofil', '!Intima-Media verdickt', '!Plaque', '!Stenose']],
+                ['A. carotis interna rechts', ['+frei durchgängig, regelrechtes Flussprofil', '!Plaque ohne Stenose', '!Stenose geringgradig', '!Stenose mittelgradig', '!Stenose hochgradig', '!Verschluss']],
+                ['A. carotis externa rechts', ['+unauffällig', '!Plaque', '!Stenose']],
+                ['A. vertebralis rechts', ['+orthograder Fluss', '!hypoplastisch', '!retrograder Fluss', 'nicht darstellbar']],
+                ['A. carotis communis links', ['+glatte Wand', '+regelrechtes Flussprofil', '!Intima-Media verdickt', '!Plaque', '!Stenose']],
+                ['A. carotis interna links', ['+frei durchgängig, regelrechtes Flussprofil', '!Plaque ohne Stenose', '!Stenose geringgradig', '!Stenose mittelgradig', '!Stenose hochgradig', '!Verschluss']],
+                ['A. carotis externa links', ['+unauffällig', '!Plaque', '!Stenose']],
+                ['A. vertebralis links', ['+orthograder Fluss', '!hypoplastisch', '!retrograder Fluss', 'nicht darstellbar']],
+            ]],
+        'echo' => ['titel' => 'Transthorakale Echokardiographie', 'normal' => 'Normal großer linker Ventrikel mit guter systolischer Funktion. Keine relevanten Klappenvitien.',
+            'werte' => ['lvedd', 'lvesd', 'ivsd', 'lvpwd', 'ef', 'la', 'ao_wurzel', 'ao_asc', 'rvedd', 'tapse', 'e_a', 'e_e', 'spap', 'av_vmax', 'av_pmean', 'vci'],
+            'organe' => [
+                ['Linker Ventrikel', ['+normal groß', '+normale Wanddicken', '+gute systolische Funktion', '+keine regionalen Wandbewegungsstörungen', '!dilatiert', '!konzentrische Hypertrophie',
+                    '!Funktion leichtgradig eingeschränkt', '!Funktion mittelgradig eingeschränkt', '!Funktion hochgradig eingeschränkt', '!regionale Wandbewegungsstörung']],
+                ['Diastolische Funktion', ['+unauffällig', '!Relaxationsstörung', '!pseudonormales Füllungsmuster', '!restriktives Füllungsmuster', 'nicht beurteilbar']],
+                ['Linker Vorhof', ['+normal groß', '!leichtgradig dilatiert', '!deutlich dilatiert']],
+                ['Rechter Ventrikel und Vorhof', ['+normal groß, gute Funktion', '!RV dilatiert', '!RV-Funktion eingeschränkt', '!RA dilatiert']],
+                ['Aortenklappe', ['+trikuspid, zart, gut öffnend', '!sklerosiert', '!Stenose leichtgradig', '!Stenose mittelgradig', '!Stenose hochgradig', '!Insuffizienz I°', '!Insuffizienz II°', '!Insuffizienz III°']],
+                ['Mitralklappe', ['+zart, gut öffnend', '!Insuffizienz I°', '!Insuffizienz II°', '!Insuffizienz III°', '!Stenose', '!Prolaps', '!Ringverkalkung']],
+                ['Trikuspidalklappe', ['+unauffällig', 'physiologische Insuffizienz', '!Insuffizienz I°', '!Insuffizienz II°', '!Insuffizienz III°']],
+                ['Pulmonalklappe', ['+unauffällig', '!Insuffizienz', 'nicht einsehbar']],
+                ['Aorta', ['+Wurzel und Aorta ascendens normal weit', '!Wurzel ektatisch', '!Aorta ascendens ektatisch']],
+                ['Perikard', ['+kein Erguss', '!schmaler Erguss', '!Erguss']],
+                ['V. cava inferior', ['+normal weit, atemvariabel', '!gestaut', 'nicht einsehbar']],
+            ]],
+        'venen' => ['titel' => 'Kompressions- und Duplexsonographie der Beinvenen', 'normal' => 'Kein Hinweis auf eine tiefe Beinvenenthrombose.',
+            'werte' => ['vsm_re', 'vsm_li'],
+            'organe' => [
+                ['Tiefe Venen rechts', ['+V. femoralis communis, V. femoralis und V. poplitea frei komprimierbar', '+Unterschenkelvenen frei', 'nicht untersucht', '!Thrombose V. femoralis', '!Thrombose V. poplitea',
+                    '!Thrombose Unterschenkelvenen', '!Muskelvenenthrombose', '!postthrombotische Veränderungen']],
+                ['Oberflächliche Venen rechts', ['+Crosse suffizient', '+keine Thrombophlebitis', 'nicht untersucht', '!Crosseninsuffizienz', '!Stammvarikose V. saphena magna', '!Stammvarikose V. saphena parva', '!Thrombophlebitis']],
+                ['Tiefe Venen links', ['+V. femoralis communis, V. femoralis und V. poplitea frei komprimierbar', '+Unterschenkelvenen frei', 'nicht untersucht', '!Thrombose V. femoralis', '!Thrombose V. poplitea',
+                    '!Thrombose Unterschenkelvenen', '!Muskelvenenthrombose', '!postthrombotische Veränderungen']],
+                ['Oberflächliche Venen links', ['+Crosse suffizient', '+keine Thrombophlebitis', 'nicht untersucht', '!Crosseninsuffizienz', '!Stammvarikose V. saphena magna', '!Stammvarikose V. saphena parva', '!Thrombophlebitis']],
+                ['Sonstiges', ['!Baker-Zyste', '!Hämatom', '!Lymphödem']],
+            ]],
+        'frei' => ['titel' => 'Sonographie', 'normal' => '', 'werte' => [], 'organe' => [['Befund', []]]],
+    ];
+
+    private static function sauber(mixed $w, int $laenge): string { return mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', is_scalar($w) ? (string)$w : '')), 0, $laenge); }
+
+    /** Baustein aus der Schreibweise „+Text“/„!Text“/„Text“. */
+    private static function baustein(string $roh): ?array {
+        $roh = self::sauber($roh, 122);
+        $art = $roh !== '' ? $roh[0] : '';
+        $t = self::sauber(in_array($art, ['+', '!'], true) ? substr($roh, 1) : $roh, 120);
+        return $t === '' ? null : ['t' => $t, 'n' => $art === '+', 'a' => $art === '!'];
+    }
+
+    private static function aufbereiten(array $roh): array {
+        $organe = [];
+        foreach ($roh['organe'] as $i => $o) {
+            $id = isset($o['id']) ? (string)$o['id'] : 'o' . ($i + 1);
+            $organe[] = ['id' => $id, 'name' => (string)($o['name'] ?? $o[0]), 'bausteine' => array_values(array_filter(array_map([self::class, 'baustein'], $o['bausteine'] ?? $o[1])))];
+        }
+        return ['titel' => (string)$roh['titel'], 'normal' => (string)$roh['normal'], 'werte' => array_values(array_filter((array)$roh['werte'], static fn($w) => isset(Messwerte::STANDARD[$w]))), 'organe' => $organe];
+    }
+
+    /** Vorlage einer Untersuchungsart: ['titel', 'normal', 'werte' => [Schlüssel], 'organe' => [['id', 'name', 'bausteine' => [['t', 'n', 'a']]]], 'eigen' => von der Praxis geändert]. */
+    public static function vorlage(string $art): array {
+        if (!isset(self::ARTEN[$art])) $art = 'frei';
+        $s = Speicher::pdo()->prepare('SELECT daten FROM bausteine WHERE art = ?');
+        $s->execute([$art]);
+        $d = json_decode((string)$s->fetchColumn(), true);
+        if (is_array($d) && is_array($d['organe'] ?? null) && $d['organe']) return self::aufbereiten($d) + ['eigen' => true];
+        return self::aufbereiten(self::VORGABE[$art]) + ['eigen' => false];
+    }
+
+    /** Text eines Organs für das Bearbeiten: je Zeile ein Baustein in der Schreibweise +/!/ohne. */
+    public static function alsText(array $organ): string {
+        return implode("\n", array_map(static fn($b) => ($b['n'] ? '+' : ($b['a'] ? '!' : '')) . $b['t'], $organ['bausteine']));
+    }
+
+    /** Vorlage aus dem Formular speichern: titel, normal, werte[], organ[i][id|name|text]. Organe ohne Namen entfallen. */
+    public static function speichern(string $art, array $e, string $wer, ?int $jetzt = null): void {
+        if (!isset(self::ARTEN[$art])) throw new \InvalidArgumentException('Unbekannte Untersuchungsart.');
+        $titel = self::sauber($e['titel'] ?? '', 80);
+        if ($titel === '') throw new \InvalidArgumentException('Bitte eine Überschrift für den Befund eintragen.');
+        $organe = [];
+        $ids = [];
+        foreach (is_array($e['organ'] ?? null) ? $e['organ'] : [] as $o) {
+            if (!is_array($o)) continue;
+            $name = self::sauber($o['name'] ?? '', 60);
+            if ($name === '') continue;
+            if (count($organe) >= self::MAX_ORGANE) throw new \InvalidArgumentException('Mehr als ' . self::MAX_ORGANE . ' Abschnitte sind nicht vorgesehen.');
+            $id = preg_match('/^[a-z][a-z0-9]{0,11}$/D', (string)($o['id'] ?? '')) && !isset($ids[(string)$o['id']]) ? (string)$o['id'] : '';
+            $zeilen = array_slice(array_values(array_filter(array_map('trim', preg_split('/\R/u', (string)($o['text'] ?? '')) ?: []), static fn($z) => $z !== '')), 0, self::MAX_BAUSTEINE);
+            $organe[] = ['id' => $id, 'name' => $name, 'bausteine' => array_map(static fn($z) => self::sauber($z, 122), $zeilen)];
+            if ($id !== '') $ids[$id] = true;
+        }
+        if (!$organe) throw new \InvalidArgumentException('Mindestens ein Abschnitt (z. B. ein Organ) ist nötig.');
+        $n = 1;
+        foreach ($organe as &$o) {
+            if ($o['id'] !== '') continue;
+            while (isset($ids['n' . $n])) $n++;
+            $o['id'] = 'n' . $n;
+            $ids[$o['id']] = true;
+        }
+        unset($o);
+        $werte = array_values(array_filter(array_map('strval', is_array($e['werte'] ?? null) ? $e['werte'] : []), static fn($w) => isset(Messwerte::STANDARD[$w])));
+        $daten = ['titel' => $titel, 'normal' => self::sauber($e['normal'] ?? '', 400), 'werte' => array_values(array_unique($werte)), 'organe' => $organe];
+        Speicher::pdo()->prepare('INSERT INTO bausteine (art, daten, geaendert, geaendert_von) VALUES (?, ?, ?, ?) ON CONFLICT(art) DO UPDATE SET daten = excluded.daten, geaendert = excluded.geaendert, geaendert_von = excluded.geaendert_von')
+            ->execute([$art, (string)json_encode($daten, JSON_UNESCAPED_UNICODE), $jetzt ?? time(), mb_substr($wer, 0, 80)]);
+    }
+
+    /** Zurück zur mitgelieferten Fassung. */
+    public static function zuruecksetzen(string $art): void { Speicher::pdo()->prepare('DELETE FROM bausteine WHERE art = ?')->execute([$art]); }
+
+    /** Normalbefund: alle „+“-Bausteine gewählt, Beurteilung aus der Vorlage. Damit beginnt jeder Befund. */
+    public static function normalbefund(string $art): array {
+        $v = self::vorlage($art);
+        $organe = [];
+        foreach ($v['organe'] as $o) $organe[$o['id']] = ['c' => array_values(array_map(static fn($b) => $b['t'], array_filter($o['bausteine'], static fn($b) => $b['n']))), 't' => ''];
+        return ['organe' => $organe, 'werte' => [], 'beurteilung' => $v['normal'], 'hand' => false];
+    }
+
+    /** Befund aus dem Browser prüfen (Texte begrenzen, nur Organe der Vorlage, nur bekannte Standardwerte). */
+    public static function pruefen(string $art, array $e): array {
+        $v = self::vorlage($art);
+        $aus = ['organe' => [], 'werte' => [], 'beurteilung' => '', 'hand' => !empty($e['hand'])];
+        foreach ($v['organe'] as $o) {
+            $roh = is_array($e['organe'][$o['id']] ?? null) ? $e['organe'][$o['id']] : [];
+            $c = [];
+            foreach (is_array($roh['c'] ?? null) ? $roh['c'] : [] as $t) {
+                $t = self::sauber($t, 120);
+                if ($t !== '' && !in_array($t, $c, true) && count($c) < self::MAX_BAUSTEINE) $c[] = $t;
+            }
+            $aus['organe'][$o['id']] = ['c' => $c, 't' => mb_substr(trim((string)preg_replace('/[\x00-\x08\x0b-\x1f\x7f]+/u', ' ', is_string($roh['t'] ?? null) ? $roh['t'] : '')), 0, 1500)];
+        }
+        foreach (is_array($e['werte'] ?? null) ? $e['werte'] : [] as $k => $w) {
+            if (!isset(Messwerte::STANDARD[$k]) || !is_array($w)) continue;
+            $zahl = Messwerte::eingabe((string)($w['w'] ?? ''));
+            if ($zahl !== '') $aus['werte'][$k] = ['w' => $zahl, 'g' => !empty($w['g'])];
+        }
+        $b = mb_substr(trim((string)preg_replace('/[\x00-\x08\x0b-\x1f\x7f]+/u', ' ', is_string($e['beurteilung'] ?? null) ? $e['beurteilung'] : '')), 0, 2000);
+        $aus['beurteilung'] = $aus['hand'] ? $b : self::beurteilung($v, $aus);
+        return $aus;
+    }
+
+    /** Auffällige Bausteine eines Organs (laut Vorlage mit „!“ gekennzeichnet). */
+    private static function auffaellig(array $organ, array $gewaehlt): array {
+        $a = array_map(static fn($b) => $b['t'], array_filter($organ['bausteine'], static fn($b) => $b['a']));
+        return array_values(array_filter($gewaehlt, static fn($t) => in_array($t, $a, true)));
+    }
+
+    /** Vorschlag für die Beurteilung: ohne Auffälligkeiten der Normaltext der Vorlage, sonst die auffälligen Bausteine je Organ. */
+    public static function beurteilung(array $vorlage, array $befund): string {
+        $teile = [];
+        $frei = false;
+        foreach ($vorlage['organe'] as $o) {
+            $b = $befund['organe'][$o['id']] ?? ['c' => [], 't' => ''];
+            $a = self::auffaellig($o, $b['c']);
+            if ($a) $teile[] = $o['name'] . ': ' . implode(', ', $a) . '.';
+            if (trim($b['t']) !== '') $frei = true;
+        }
+        if (!$teile) return $frei ? '' : $vorlage['normal'];
+        return implode(' ', $teile) . ' Sonst unauffälliger Befund.';
+    }
+
+    /**
+     * Fertiger Text des Befunds. @return array{titel:string,werte:list<array{0:string,1:string}>,zeilen:list<array{0:string,1:string}>,beurteilung:string}
+     */
+    public static function text(string $art, array $befund): array {
+        $v = self::vorlage($art);
+        $zeilen = [];
+        foreach ($v['organe'] as $o) {
+            $b = $befund['organe'][$o['id']] ?? ['c' => [], 't' => ''];
+            $t = implode(', ', $b['c']);
+            $frei = trim((string)$b['t']);
+            if ($frei !== '') $t = ($t !== '' ? rtrim($t, '.') . '. ' : '') . $frei;
+            if ($t !== '') $zeilen[] = [$o['name'], preg_match('/[.!?]$/u', $t) ? $t : $t . '.'];
+        }
+        $werte = [];
+        foreach ($v['werte'] as $k) if (isset($befund['werte'][$k])) $werte[] = [Messwerte::name($k), trim($befund['werte'][$k]['w'] . ' ' . Messwerte::einheit($k))];
+        foreach ($befund['werte'] ?? [] as $k => $w) if (!in_array($k, $v['werte'], true)) $werte[] = [Messwerte::name((string)$k), trim($w['w'] . ' ' . Messwerte::einheit((string)$k))];
+        return ['titel' => $v['titel'], 'werte' => $werte, 'zeilen' => $zeilen, 'beurteilung' => trim((string)($befund['beurteilung'] ?? ''))];
+    }
+
+    /** Befund als Fließtext für den Akteneintrag: 'kurz' = nur Beurteilung, 'voll' = Messwerte, Befund und Beurteilung. */
+    public static function akte(string $art, array $befund, string $umfang, string $datum): string {
+        $t = self::text($art, $befund);
+        $kopf = $t['titel'] . ' vom ' . $datum . ': ';
+        if ($umfang === 'kurz') return $kopf . ($t['beurteilung'] !== '' ? $t['beurteilung'] : 'Befund siehe Dokument.');
+        $teile = [];
+        if ($t['werte']) $teile[] = implode(', ', array_map(static fn($w) => $w[0] . ' ' . $w[1], $t['werte'])) . '.';
+        foreach ($t['zeilen'] as [$name, $text]) $teile[] = $name . ': ' . $text;
+        if ($t['beurteilung'] !== '') $teile[] = 'Beurteilung: ' . $t['beurteilung'];
+        return mb_substr($kopf . implode(' ', $teile), 0, 4000);
+    }
+}

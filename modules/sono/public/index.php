@@ -1,0 +1,379 @@
+<?php
+declare(strict_types=1);
+/**
+ * Einstieg des Moduls „Sono“ (nginx → php-fpm als ks-sono). Die Basis hat die Anmeldung vorher geprüft (auth_request) und Benutzer,
+ * Rolle und Rechte als KIENZLE_* übergeben. Ausnahme: POST /starter/sono (Arbeitsplatz-Starter, von der Basis geprüft).
+ */
+require_once dirname(__DIR__) . '/src/bootstrap.php';
+use KienzleSono\{Ansicht, Bausteine, EinstAnsicht, Geraete, Import, Messwerte, Speicher, Start, Studien, Uebertragung};
+
+header('X-Frame-Options: DENY');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: same-origin');
+header_remove('X-Powered-By');
+$root = dirname(__DIR__);
+$base = sono_basis();
+$path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+$rel = str_starts_with($path, $base . '/') ? substr($path, strlen($base)) : '/';
+$methode = (string)($_SERVER['REQUEST_METHOD'] ?? 'GET');
+
+$json = static function (array $d, int $code = 200): never {
+    http_response_code($code);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+};
+/** Roher Körper (in Tests auf der Kommandozeile über $GLOBALS['sono_eingabe']). */
+$roh = static fn(int $max): string => isset($GLOBALS['sono_eingabe']) ? substr((string)$GLOBALS['sono_eingabe'], 0, $max + 1) : (string)file_get_contents('php://input', false, null, 0, $max + 1);
+
+if (($_SERVER['KIENZLE_OEFFENTLICH'] ?? '') === 'starter') {
+    // POST /starter/sono: nur mit der Prüfung der Basis (auth_request), nie direkt aus dem Browser.
+    header('Referrer-Policy: no-referrer');
+    try {
+        if (($_SERVER['KIENZLE_STARTER_GEPRUEFT'] ?? '') !== '1') $json(['error' => 'Starter nicht autorisiert.'], 401);
+        if ($methode !== 'POST') $json(['error' => 'POST erforderlich.'], 405);
+        if (($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '') !== '' || ($_SERVER['HTTP_ORIGIN'] ?? '') !== '') $json(['error' => 'Nur für den Arbeitsplatz-Starter.'], 403);
+        if (!str_starts_with(strtolower((string)($_SERVER['CONTENT_TYPE'] ?? '')), 'application/json')) $json(['error' => 'JSON erforderlich.'], 415);
+        $koerper = $roh(32768);
+        $eingabe = strlen($koerper) <= 32768 ? json_decode($koerper, true) : null;
+        if (!is_array($eingabe)) $json(['error' => 'Ungültige Anfrage.'], 400);
+        $json(Start::anlegen(sono_modul(), $eingabe, sono_fhir(), (string)($_SERVER['HTTP_HOST'] ?? '')));
+    } catch (InvalidArgumentException | RuntimeException $e) {
+        $json(['error' => $e->getMessage()], 422);
+    } catch (Throwable $e) {
+        error_log('sono starter: ' . get_class($e));
+        $json(['error' => 'Der Start konnte nicht verarbeitet werden. Bitte erneut aus T2med öffnen.'], 500);
+    }
+}
+
+function sono_zeichen(string $text): string { return substr(hash_hmac('sha256', 'meldung:' . $text, sono_modul()->csrf()), 0, 32); }
+
+/** Weiterleitung nach einer Aktion (POST → GET) mit Meldung; Texte nur mit Unterschrift der Sitzung. */
+function sono_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
+    $text = mb_substr($fehler !== '' ? $fehler : $ok, 0, 300);
+    [$ort, $anker] = array_pad(explode('#', $ziel, 2), 2, '');
+    $q = $text !== '' ? [($fehler !== '' ? 'fehler' : 'ok') => $text, 's' => sono_zeichen($text)] : [];
+    $ort .= ($q ? (str_contains($ort, '?') ? '&' : '?') . http_build_query($q) : '') . ($anker !== '' ? '#' . $anker : '');
+    $GLOBALS['sono_ort'] = $ort;   // für die Seitentests
+    header('Location: ' . $ort, true, 303);
+    exit;
+}
+
+/** Datei ausliefern, mit Teilabruf (Range) für Filme. */
+function sono_datei(string $pfad, string $typ): never {
+    $groesse = (int)filesize($pfad);
+    header('Content-Type: ' . $typ);
+    header('Cache-Control: private, max-age=3600');
+    header('Accept-Ranges: bytes');
+    header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'");
+    $von = 0;
+    $bis = $groesse - 1;
+    if (preg_match('/^bytes=(\d*)-(\d*)$/D', (string)($_SERVER['HTTP_RANGE'] ?? ''), $m) && ($m[1] !== '' || $m[2] !== '')) {
+        if ($m[1] === '') { $von = max(0, $groesse - (int)$m[2]); } else { $von = (int)$m[1]; if ($m[2] !== '') $bis = min($bis, (int)$m[2]); }
+        if ($von > $bis) { http_response_code(416); header('Content-Range: bytes */' . $groesse); exit; }
+        http_response_code(206);
+        header('Content-Range: bytes ' . $von . '-' . $bis . '/' . $groesse);
+    }
+    header('Content-Length: ' . ($bis - $von + 1));
+    $f = fopen($pfad, 'rb');
+    if ($f === false) { http_response_code(404); exit; }
+    fseek($f, $von);
+    $rest = $bis - $von + 1;
+    while ($rest > 0 && !feof($f)) { $teil = (string)fread($f, min(262144, $rest)); echo $teil; $rest -= strlen($teil); }
+    exit;
+}
+
+try {
+    $k = sono_modul();
+    $r = ['auftrag' => $k->recht('auftrag'), 'befund' => $k->recht('befund'), 'bausteine' => $k->recht('bausteine'), 'admin' => $k->istAdmin()];
+    $r['start'] = $r['auftrag'] || $r['befund'];
+    if (!$r['start'] && !$r['bausteine']) $k->verweigern();
+    $wer = $k->name() !== '' ? $k->name() : $k->benutzer();
+    Ansicht::$r = $r;
+    Ansicht::$csrf = $k->csrf();
+    $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
+    $csrfKopf = static fn(): bool => !$fremd && $k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null);
+
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
+        $types = ['css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8'];
+        $ext = strtolower(pathinfo($m[1], PATHINFO_EXTENSION));
+        $file = $root . '/public/assets/' . $m[1];
+        if (!isset($types[$ext]) || !is_file($file)) { http_response_code(404); exit; }
+        header('Content-Type: ' . $types[$ext]);
+        header('Cache-Control: private, max-age=3600');
+        readfile($file);
+        exit;
+    }
+    if ($rel === '/hinweise') {
+        // Für Seitenleiste und „Mein Überblick“ der Basis: nur Zahlen, keine Patientennamen.
+        if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
+        $json(['hinweise' => Studien::hinweise($k)]);
+    }
+    if ($rel === '/start-einloesen') {
+        if ($methode !== 'POST' || !$r['start'] || $fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
+        $p = Start::einloesen((string)($_POST['code'] ?? ''));
+        if (!$p) $json(['error' => 'Startlink abgelaufen oder schon verwendet. Bitte erneut aus T2med öffnen.'], 410);
+        // Gibt es für diesen Patienten schon eine offene Untersuchung, geht es dorthin (z. B. zum Übertragen); sonst zu „Neue Untersuchung“.
+        $s = Speicher::pdo()->prepare("SELECT id FROM studien WHERE kontext = ? AND status IN ('warteliste', 'bilder', 'befund') ORDER BY CASE status WHEN 'warteliste' THEN 1 ELSE 0 END, erstellt DESC LIMIT 1");
+        $s->execute([$p['kontext']]);
+        $id = (int)$s->fetchColumn();
+        $json(['ziel' => $id ? Ansicht::u('/', ['id' => $id]) : Ansicht::u('/', ['neu' => 1, 'kontext' => $p['kontext']])]);
+    }
+    if (preg_match('#^/bild/(\d{1,9})$#D', $rel, $m) || preg_match('#^/clip/(\d{1,9})\.mp4$#D', $rel, $m)) {
+        if (!$r['start']) $k->verweigern();
+        $b = Studien::bild((int)$m[1]);
+        $film = str_starts_with($rel, '/clip/');
+        $p = $b ? Studien::datei($b, $film ? 'film' : (($_GET['g'] ?? '') === 'k' ? 'klein' : 'voll')) : null;
+        if ($p === null) { http_response_code(404); exit; }
+        sono_datei($p, $film ? 'video/mp4' : 'image/jpeg');
+    }
+    if (preg_match('#^/pdf/(\d{1,9})$#D', $rel, $m)) {
+        if (!$r['start']) $k->verweigern();
+        $s = Studien::eins((int)$m[1]);
+        if (!$s || $s['quelle'] === 'import') { http_response_code(404); echo 'Nicht gefunden.'; exit; }
+        $fertig = $s['status'] === 'uebertragen' ? Uebertragung::pdfDatei((int)$s['id']) : null;
+        $pdf = $fertig !== null ? (string)file_get_contents($fertig) : Uebertragung::pdf($k, $s);
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: inline; filename="Sonographie-' . preg_replace('/[^A-Za-z0-9]/', '', $s['nr']) . '.pdf"');
+        header('Cache-Control: no-store');
+        header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
+        echo $pdf;
+        exit;
+    }
+    if ($rel === '/befund' || $rel === '/bild-wahl') {
+        if ($methode !== 'POST' || !$r['befund']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if (!$csrfKopf()) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $koerper = $roh(262144);
+        $e = strlen($koerper) <= 262144 ? json_decode($koerper, true) : null;
+        if (!is_array($e)) $json(['error' => 'Ungültige Anfrage.'], 400);
+        try {
+            if ($rel === '/bild-wahl') {
+                $s = Studien::bildWahl((int)($e['bild'] ?? 0), !empty($e['an']));
+                $befund = Studien::befund($k, $s);
+            } else {
+                $id = (int)($e['id'] ?? 0);
+                $s = Studien::eins($id);
+                if (!$s) $json(['error' => 'Untersuchung nicht gefunden.'], 404);
+                $befund = Studien::befundSpeichern($k, $id, !empty($e['normal']) ? Bausteine::normalbefund($s['art']) : (is_array($e['befund'] ?? null) ? $e['befund'] : []), $wer);
+                $s = Studien::eins($id);
+                if (!empty($e['normal'])) $befund = Studien::befund($k, $s);
+            }
+            $bilder = Studien::bilder((int)$s['id']);
+            $json(['ok' => true, 'vorschau' => Ansicht::vorschau($k, $s, $befund, $bilder), 'beurteilung' => $befund['beurteilung'], 'hand' => $befund['hand'],
+                'zahl' => count(array_filter($bilder, static fn($b) => (int)$b['pdf'] === 1)), 'bilder' => count($bilder)]);
+        } catch (InvalidArgumentException $x) {
+            $json(['error' => $x->getMessage()], 422);
+        }
+    }
+    if (preg_match('#^/profil/(\d{1,6})(\.json)?$#D', $rel, $m)) {
+        if (!$r['admin']) $k->verweigern();
+        $g = Geraete::eins((int)$m[1]);
+        if (!$g) { http_response_code(404); exit; }
+        if (isset($m[2]) && $methode === 'GET') {
+            header('Content-Type: application/json; charset=utf-8');
+            header('Content-Disposition: attachment; filename="sono-profil-' . (preg_replace('/[^A-Za-z0-9_-]+/', '-', $g['profil']['name'] !== '' ? $g['profil']['name'] : $g['ae']) ?: 'geraet') . '.json"');
+            header('Cache-Control: no-store');
+            echo Messwerte::export($g);
+            exit;
+        }
+        if ($methode !== 'POST' || !$csrfKopf()) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        try {
+            $e = Messwerte::import($g['id'], $roh(512 * 1024));
+            $json(['ok' => true, 'meldung' => $e['zeilen'] . ' Zuordnungen eingelesen' . ($e['verworfen'] ? ', ' . $e['verworfen'] . ' nicht lesbar' : '') . '.']);
+        } catch (InvalidArgumentException $x) {
+            $json(['error' => $x->getMessage()], 422);
+        }
+    }
+    if ($rel === '/import' || $rel === '/import/vorschau') {
+        if (!$r['admin']) $json(['error' => 'Nur für Administratoren.'], 403);
+        if ($methode !== 'POST' || !$csrfKopf()) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        try {
+            if ($rel === '/import/vorschau') {
+                $e = json_decode($roh(4 * 1024 * 1024), true);
+                if (!is_array($e) || !is_array($e['dateien'] ?? null)) $json(['error' => 'Ungültige Anfrage.'], 400);
+                $json(['ok' => true] + Import::vorschau(array_slice($e['dateien'], 0, 60000), (int)($e['ebene'] ?? 1)));
+            }
+            $pfad = rawurldecode((string)($_SERVER['HTTP_X_SONO_PFAD'] ?? ''));
+            if ($pfad === '' || strlen($pfad) > 1000) $json(['error' => 'Ungültige Anfrage.'], 400);
+            $json(['ok' => true] + Import::teil($pfad, $roh(Import::TEIL + 1024), (int)($_SERVER['HTTP_X_SONO_VON'] ?? 0), (int)($_SERVER['HTTP_X_SONO_GESAMT'] ?? 0), (int)($_SERVER['HTTP_X_SONO_ZEIT'] ?? 0), (int)($_SERVER['HTTP_X_SONO_EBENE'] ?? 1)));
+        } catch (InvalidArgumentException $x) {
+            $json(['error' => $x->getMessage()], 422);
+        }
+    }
+
+    if ($rel === '') $rel = '/';
+    if ($rel === '/' && !$r['start'] && $methode === 'GET') { header('Location: ' . $base . '/bausteine', true, 303); exit; }
+    if (!isset(Ansicht::SEITEN[$rel])) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
+    if (!$r[Ansicht::SEITEN[$rel][2]]) $k->verweigern();
+
+    if ($methode === 'POST') {
+        if ($fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
+        $aktion = (string)($_POST['aktion'] ?? '');
+        $id = (int)($_POST['id'] ?? 0);
+        $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht.');
+        $hier = Ansicht::u('/', $id ? ['id' => $id] : []);
+        $einst = Ansicht::u('/einstellungen');
+        try {
+            switch ($rel . ' ' . $aktion) {
+                case '/ anlegen':
+                    $darf($r['auftrag']);
+                    $kontext = (string)($_POST['kontext'] ?? '');
+                    $patient = $kontext !== '' ? Start::patient($kontext) : null;
+                    if ($kontext !== '' && !$patient) throw new InvalidArgumentException('Die Verbindung zur Patientenakte ist abgelaufen. Bitte erneut aus T2med öffnen.');
+                    $geraet = (int)($_POST['geraet'] ?? 0);
+                    $neu = Studien::anlegen($patient ?? ['name' => $_POST['name'] ?? '', 'geburtsdatum' => $_POST['geburtsdatum'] ?? '', 'nummer' => $_POST['nummer'] ?? ''], (string)($_POST['art'] ?? ''), $geraet, $patient ? 't2med' : 'hand', $wer, $patient ? $kontext : '');
+                    Geraete::wahlMerken($k->arbeitsplatz(), $geraet);
+                    sono_weiter(Ansicht::u('/', ['id' => $neu]), 'Der Patient steht jetzt auf der Warteliste des Geräts.');
+                case '/ art':
+                    $darf($r['befund'] || $r['auftrag']);
+                    Studien::artSetzen($id, (string)($_POST['art'] ?? ''));
+                    sono_weiter($hier);
+                case '/ abbrechen':
+                    $darf($r['auftrag']);
+                    Studien::abbrechen($id);
+                    sono_weiter(Ansicht::u('/'), 'Von der Warteliste genommen.');
+                case '/ loeschen':
+                    $darf($r['befund']);
+                    Studien::loeschen($id);
+                    sono_weiter(Ansicht::u('/'), 'Untersuchung gelöscht.');
+                case '/ uebernehmen':
+                    $darf($r['befund']);
+                    Studien::uebernehmen($k, $id, (int)($_POST['von'] ?? 0), $wer);
+                    sono_weiter($hier, 'Befund der Voruntersuchung übernommen. Bitte durchsehen.');
+                case '/ senden':
+                case '/ abschliessen':
+                    $darf($r['befund']);
+                    $teile = array_values(array_intersect(['pdf', 'eintrag'], is_array($_POST['teile'] ?? null) ? $_POST['teile'] : []));
+                    if ($aktion === 'senden' && !$teile && !(int)(Studien::eins($id)['dok_ok'] ?? 0)) throw new InvalidArgumentException('Bitte wählen, was in die Akte soll (PDF, Sono-Eintrag oder beides).');
+                    Uebertragung::abschliessen($k, sono_fhir(), $id, $wer, $aktion === 'senden', $teile);
+                    sono_weiter($hier, $aktion === 'senden' ? 'An T2med übertragen.' : 'Abgeschlossen.');
+                case '/ oeffnen':
+                    $darf($r['befund']);
+                    Uebertragung::oeffnen($id);
+                    sono_weiter($hier);
+                case '/bausteine bausteine':
+                    Bausteine::speichern((string)($_POST['art'] ?? ''), $_POST, $wer);
+                    sono_weiter(Ansicht::u('/bausteine', ['art' => (string)$_POST['art']]), 'Bausteine gespeichert.');
+                case '/bausteine bausteine-zurueck':
+                    Bausteine::zuruecksetzen((string)($_POST['art'] ?? ''));
+                    sono_weiter(Ansicht::u('/bausteine', ['art' => (string)($_POST['art'] ?? 'abdomen')]), 'Mitgelieferte Fassung wiederhergestellt.');
+                case '/einstellungen geraet':
+                    $g = Geraete::speichern((int)($_POST['g'] ?? 0), $_POST);
+                    sono_weiter(Ansicht::u('/einstellungen', ['g' => $g]) . '#geraete', 'Gerät gespeichert. Unten stehen die Werte und die Anleitung für das Gerät.');
+                case '/einstellungen geraet-loeschen':
+                    Geraete::loeschen((int)($_POST['g'] ?? 0));
+                    sono_weiter($einst . '#geraete', 'Gerät entfernt.');
+                case '/einstellungen platz':
+                    Geraete::platzZuordnen((int)($_POST['g'] ?? 0), $k->arbeitsplatz() ?? []);
+                    sono_weiter(Ansicht::u('/einstellungen', ['g' => (int)$_POST['g']]) . '#geraete', 'Arbeitsplatz zugeordnet.');
+                case '/einstellungen platz-loesen':
+                    Geraete::platzLoesen((string)($k->arbeitsplatz()['id'] ?? ''));
+                    sono_weiter(Ansicht::u('/einstellungen', ['g' => (int)($_POST['g'] ?? 0)]) . '#geraete', 'Zuordnung gelöst.');
+                case '/einstellungen zuordnung':
+                    $g = Geraete::eins((int)($_POST['g'] ?? 0)) ?? throw new InvalidArgumentException('Gerät nicht gefunden.');
+                    $profil = $g['profil'];
+                    $profil['name'] = mb_substr(trim((string)($_POST['profil_name'] ?? '')), 0, 60);
+                    $profil['hersteller'] = mb_substr(trim((string)($_POST['profil_hersteller'] ?? '')), 0, 60);
+                    Messwerte::profilSetzen($g['id'], Messwerte::profilPruefen($profil)['profil']);
+                    $n = Messwerte::zuordnungSpeichern($g['id'], is_array($_POST['z'] ?? null) ? $_POST['z'] : []);
+                    sono_weiter(Ansicht::u('/einstellungen', ['mg' => $g['id']]) . '#messwerte', $n . ' Messwerte zugeordnet.');
+                case '/einstellungen bilder':
+                    Speicher::setzen('clips', isset(EinstAnsicht::CLIPS[(string)($_POST['clips'] ?? '')]) ? (string)$_POST['clips'] : 'video');
+                    $ziele = array_column((array)($k->verbindung('ablage')['ziele'] ?? []), 'id');
+                    if (isset($_POST['ablage_ziel'])) Speicher::setzen('ablage_ziel', in_array((string)$_POST['ablage_ziel'], $ziele, true) ? (string)$_POST['ablage_ziel'] : '');
+                    if (isset($_POST['ablage_ordner'])) {
+                        $o = trim((string)$_POST['ablage_ordner'], "/ \t");
+                        if ($o !== '' && (!preg_match('~^[A-Za-z0-9ÄÖÜäöüß _./-]{1,80}$~u', $o) || str_contains($o, '..') || str_contains($o, '//'))) throw new InvalidArgumentException('Unterordner: nur Buchstaben, Ziffern, Leerzeichen, „/“, „_“, „-“ und Punkt.');
+                        Speicher::setzen('ablage_ordner', $o);
+                    }
+                    Speicher::setzen('behalten_monate', (string)max(0, min(240, (int)($_POST['behalten_monate'] ?? 0))));
+                    Speicher::setzen('warteliste_stunden', (string)max(1, min(72, (int)($_POST['warteliste_stunden'] ?? 16))));
+                    sono_weiter($einst . '#bilder', 'Gespeichert.');
+                case '/einstellungen akte':
+                    $kz = trim((string)($_POST['akte_kuerzel'] ?? ''));
+                    if (!preg_match('/^[A-Za-z0-9ÄÖÜäöü]{1,12}$/Du', $kz)) throw new InvalidArgumentException('Das Kürzel darf nur Buchstaben und Ziffern enthalten (höchstens 12).');
+                    Speicher::setzen('akte_kuerzel', $kz);
+                    Speicher::setzen('akte_umfang', isset(EinstAnsicht::UMFANG[(string)($_POST['akte_umfang'] ?? '')]) ? (string)$_POST['akte_umfang'] : 'voll');
+                    sono_weiter($einst . '#akte', 'Gespeichert.');
+                default:
+                    throw new InvalidArgumentException('Unbekannte Aktion.');
+            }
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $ziel = match (true) {
+                $rel === '/bausteine' => Ansicht::u('/bausteine', ['art' => isset(Bausteine::ARTEN[(string)($_POST['art'] ?? '')]) ? (string)$_POST['art'] : 'abdomen']),
+                $rel === '/einstellungen' => Ansicht::u('/einstellungen', array_filter(['g' => in_array($aktion, ['geraet', 'platz'], true) ? ((int)($_POST['g'] ?? 0) ?: 'neu') : null])) . '#' . (str_starts_with($aktion, 'geraet') || str_starts_with($aktion, 'platz') ? 'geraete' : ($aktion === 'zuordnung' ? 'messwerte' : $aktion)),
+                $aktion === 'anlegen' => Ansicht::u('/', array_filter(['neu' => 1, 'kontext' => (string)($_POST['kontext'] ?? '')])),
+                default => $hier,
+            };
+            sono_weiter($ziel, '', $e->getMessage());
+        }
+    }
+
+    header('Cache-Control: no-store');
+    header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    header('Content-Type: text/html; charset=utf-8');
+    $text = is_string($_GET['ok'] ?? null) ? $_GET['ok'] : (is_string($_GET['fehler'] ?? null) ? $_GET['fehler'] : '');
+    $echt = $text !== '' && is_string($_GET['s'] ?? null) && hash_equals(sono_zeichen($text), $_GET['s']);
+    $meldung = $echt ? Ansicht::meldung(isset($_GET['ok']) ? $text : '', isset($_GET['ok']) ? '' : $text) : '';
+    $zaehler = Studien::zaehler();
+
+    if ($rel === '/bausteine') {
+        $art = isset(Bausteine::ARTEN[(string)($_GET['art'] ?? '')]) ? (string)$_GET['art'] : 'abdomen';
+        $inhalt = Ansicht::kopfzeile($rel, $zaehler['befunden']) . $meldung . EinstAnsicht::bausteine($art);
+    } elseif ($rel === '/einstellungen') {
+        $inhalt = Ansicht::kopfzeile($rel, $zaehler['befunden']) . $meldung . EinstAnsicht::einstellungen($k, $_GET, (string)($_SERVER['SERVER_ADDR'] ?? 'Adresse des Praxisherz-Servers'));
+    } else {
+        Studien::aufraeumen();
+        Ansicht::$suche = mb_substr(trim(is_string($_GET['q'] ?? null) ? $_GET['q'] : ''), 0, 60);
+        $bereich = in_array($_GET['bereich'] ?? '', ['offen', 'fertig', 'alle'], true) ? (string)$_GET['bereich'] : (Ansicht::$suche !== '' ? 'alle' : 'offen');
+        $geraete = Geraete::liste(true);
+        $s = isset($_GET['id']) ? Studien::eins((int)$_GET['id']) : null;
+        if ($s && $s['status'] === 'abgebrochen') $s = null;
+        if ($s && !in_array($s['status'], Studien::OFFEN, true) && $bereich === 'offen') $bereich = 'alle';
+        $liste = Studien::liste($bereich);
+        $neu = !$s && (isset($_GET['neu']) || (!$liste && $r['auftrag'] && $bereich === 'offen' && !isset($_GET['liste'])));
+        $mitte = $rechts = '';
+        if ($s) {
+            $bilder = Studien::bilder((int)$s['id']);
+            $g = (int)$s['geraet'] ? Geraete::eins((int)$s['geraet']) : null;
+            $zusatz = (Bausteine::ARTEN[$s['art']] ?? 'Sono') . ' · ' . ($s['status'] === 'warteliste' ? 'auf der Warteliste' . ($g ? ' von „' . $g['name'] . '“' : ' aller Geräte') : Ansicht::zeit((int)($s['bilder_zeit'] ?: $s['erstellt']))) . ($s['erstellt_von'] !== '' ? ' · Auftrag von ' . $s['erstellt_von'] : '');
+            $mitte = Ansicht::patientKarte($s, Ansicht::knoepfe($s, $geraete, $r['befund']), $zusatz);
+            $vorher = Studien::vorher($s);
+            $vgl = isset($_GET['vgl']) ? Studien::eins((int)$_GET['vgl']) : null;
+            if ($vgl && (!Studien::gleicherPatient($s, $vgl) || (int)$vgl['id'] === (int)$s['id'])) $vgl = null;
+            $mitte .= Ansicht::vorher($s, $vorher, (int)($vgl['id'] ?? 0), $bereich);
+            if ($vgl) {
+                $mitte .= Ansicht::vergleich($s, $vgl, Bausteine::text($vgl['art'], Studien::befund($k, $vgl)), Studien::bilder((int)$vgl['id']), $r['befund'] && in_array($s['status'], Studien::OFFEN, true) && $vgl['art'] === $s['art'] && $vgl['quelle'] !== 'import', $bereich);
+            }
+            $befund = Studien::befund($k, $s);
+            if ($s['status'] === 'uebertragen') {
+                $mitte .= Ansicht::fertig($s, Bausteine::text($s['art'], $befund), $r['befund']);
+                $rechts = Ansicht::bilderKarte($s, $bilder, false);
+            } elseif ($r['befund']) {
+                $vorwerte = [];
+                foreach ($vorher as $v) {   // letzte bekannte Werte je Messgröße
+                    if ($v['quelle'] === 'import') continue;
+                    foreach (Studien::befund($k, $v)['werte'] as $key => $w) $vorwerte[$key] ??= $w['w'] . ' ' . Messwerte::einheit((string)$key) . ' (' . date('m/Y', (int)($v['bilder_zeit'] ?: $v['erstellt'])) . ')';
+                }
+                $mitte .= Ansicht::befundKarte($s, Bausteine::vorlage($s['art']), $befund, $vorwerte, Uebertragung::hindernis($k, $s));
+                $rechts = Ansicht::vorschauKarte(Ansicht::vorschau($k, $s, $befund, $bilder)) . Ansicht::bilderKarte($s, $bilder, true);
+            } else {
+                $mitte .= '<section class="card"><p class="leerstand">' . ($s['status'] === 'warteliste' ? 'Der Patient steht auf der Warteliste des Geräts.' : 'Die Bilder sind da. Den Befund schreibt die Ärztin oder der Arzt.') . '</p></section>';
+                $rechts = Ansicht::bilderKarte($s, $bilder, false);
+            }
+        } elseif ($neu && $r['auftrag']) {
+            $patient = is_string($_GET['kontext'] ?? null) ? Start::patient($_GET['kontext']) : null;
+            $mitte = Ansicht::neu($patient, $geraete, Geraete::fuerPlatz($k->arbeitsplatz()));
+        } else {
+            $mitte = '<section class="card">' . KienzleModul::leer('bild', 'Links eine Untersuchung wählen – oder den Patienten in T2med öffnen und dort „Sono“ anklicken.') . '</section>';
+        }
+        $inhalt = Ansicht::kopfzeile('/', $zaehler['befunden']) . $meldung . '<div class="so-gitter' . ($rechts === '' ? ' ohne-rechts' : '') . ($s || $neu ? ' so-auf' : '') . '">' . Ansicht::spalte($bereich, $liste, (int)($s['id'] ?? 0), $zaehler, Geraete::dienst(), $geraete)
+            . '<div class="so-mitte">' . ($s || $neu ? '<p class="so-zurueck"><a class="button secondary mit-icon" href="' . sono_h(Ansicht::u('/', ['bereich' => $bereich, 'liste' => 1])) . '">' . Ansicht::ico('zurueck') . 'Zur Liste</a></p>' : '') . $mitte . '</div>' . ($rechts !== '' ? '<div class="so-rechts">' . $rechts . '</div>' : '') . '</div>' . Ansicht::dialog();
+    }
+    echo $k->rahmen('Sono', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);
+} catch (Throwable $e) {
+    error_log('sono: ' . get_class($e) . ' in ' . basename($e->getFile()) . ':' . $e->getLine());
+    http_response_code(500);
+    echo 'Sono ist gerade nicht erreichbar.';
+}

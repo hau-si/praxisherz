@@ -1,0 +1,136 @@
+<?php
+declare(strict_types=1);
+namespace KienzleSono;
+
+/**
+ * SQLite-Datenbank des Moduls (Geräte, Untersuchungen, Bilder, Messwerte, Befundbausteine, Einstellungen); Schema über user_version.
+ * Befunde und T2med-Zugänge liegen nur verschlüsselt (Modulschlüssel der Basis) darin. Der Datenordner gehört allein ks-sono (0700).
+ * Der Hintergrunddienst (lib/sonodienst.py) liest und schreibt dieselbe Datei; das Schema legt nur diese Klasse an.
+ */
+final class Speicher {
+    public static string $data = '/var/lib/kienzle/sono';
+    private static ?\PDO $pdo = null;
+    private static string $pfad = '';
+    public const VERSION = 1;
+
+    public static function pdo(): \PDO {
+        $datei = self::$data . '/sono.db';
+        if (self::$pdo && self::$pfad === $datei) return self::$pdo;
+        if (!is_dir(self::$data) && !mkdir(self::$data, 0700, true) && !is_dir(self::$data)) throw new \RuntimeException('Datenordner nicht anlegbar.');
+        $pdo = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
+        @chmod($datei, 0600);
+        $pdo->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000');
+        self::migrieren($pdo);
+        self::$pdo = $pdo;
+        self::$pfad = $datei;
+        return $pdo;
+    }
+
+    public static function zuruecksetzen(): void { self::$pdo = null; self::$pfad = ''; }
+
+    public static function wert(string $name, string $vorgabe = ''): string {
+        $s = self::pdo()->prepare('SELECT wert FROM einstellungen WHERE name = ?');
+        $s->execute([$name]);
+        $w = $s->fetchColumn();
+        return is_string($w) ? $w : $vorgabe;
+    }
+
+    public static function setzen(string $name, string $wert): void {
+        self::pdo()->prepare('INSERT INTO einstellungen (name, wert) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert')->execute([$name, $wert]);
+    }
+
+    private static function migrieren(\PDO $pdo): void {
+        $v = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
+        if ($v >= self::VERSION) return;
+        $pdo->beginTransaction();
+        if ($v < 1) {
+            $pdo->exec('CREATE TABLE einstellungen (name TEXT PRIMARY KEY, wert TEXT NOT NULL)');
+            // Sonogeräte: „ae“ = Name, mit dem sich das Gerät meldet; „server_ae“ = Name, unter dem es diesen Server anspricht (eigene Warteliste je Gerät);
+            // „plaetze“ = Arbeitsplätze der Basis (Kennungen mit Komma), an denen dieses Gerät vorgewählt ist; „profil“ = Zuordnung der Messwerte (JSON).
+            $pdo->exec('CREATE TABLE geraete (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                ae TEXT NOT NULL UNIQUE,
+                server_ae TEXT NOT NULL UNIQUE,
+                plaetze TEXT NOT NULL DEFAULT \'\',
+                zeichensatz TEXT NOT NULL DEFAULT \'latin1\',
+                profil TEXT NOT NULL DEFAULT \'{}\',
+                aktiv INTEGER NOT NULL DEFAULT 1,
+                gesehen INTEGER NOT NULL DEFAULT 0
+            )');
+            // Geräte, die Bilder geschickt haben, aber nicht eingerichtet sind (nur der Name, keine Bilder)
+            $pdo->exec('CREATE TABLE unbekannt (ae TEXT PRIMARY KEY, zeit INTEGER NOT NULL, zahl INTEGER NOT NULL DEFAULT 1)');
+            // Start aus T2med: Patient und Zugriffstoken (verschlüsselt) je Kontext, höchstens 4 Stunden; Startcodes einmalig, 5 Minuten
+            $pdo->exec('CREATE TABLE kontexte (kontext TEXT PRIMARY KEY, patient TEXT NOT NULL, token TEXT NOT NULL, bis INTEGER NOT NULL)');
+            $pdo->exec('CREATE TABLE starts (hash TEXT PRIMARY KEY, kontext TEXT NOT NULL, bis INTEGER NOT NULL)');
+            // status: warteliste (Auftrag steht am Gerät), bilder (Bilder da, Befund offen), befund (Befund begonnen), uebertragen, abgebrochen
+            // quelle: t2med (Auftrag aus der Patientenakte), hand (von Hand angelegt), geraet (Bilder ohne Auftrag), import (aus einem alten Bilderordner übernommen)
+            $pdo->exec('CREATE TABLE studien (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nr TEXT NOT NULL UNIQUE,
+                uid TEXT NOT NULL UNIQUE,
+                art TEXT NOT NULL,
+                geraet INTEGER NOT NULL DEFAULT 0,
+                quelle TEXT NOT NULL DEFAULT \'hand\',
+                pid TEXT NOT NULL DEFAULT \'\',
+                nummer TEXT NOT NULL DEFAULT \'\',
+                name TEXT NOT NULL,
+                vorname TEXT NOT NULL DEFAULT \'\',
+                nachname TEXT NOT NULL DEFAULT \'\',
+                geburtsdatum TEXT NOT NULL DEFAULT \'\',
+                geschlecht TEXT NOT NULL DEFAULT \'\',
+                kontext TEXT NOT NULL DEFAULT \'\',
+                status TEXT NOT NULL DEFAULT \'warteliste\',
+                erstellt INTEGER NOT NULL,
+                erstellt_von TEXT NOT NULL DEFAULT \'\',
+                bilder_zeit INTEGER NOT NULL DEFAULT 0,
+                befund TEXT NOT NULL DEFAULT \'\',
+                befund_von TEXT NOT NULL DEFAULT \'\',
+                befund_zeit INTEGER NOT NULL DEFAULT 0,
+                dok_ok INTEGER NOT NULL DEFAULT 0,
+                uebertragen INTEGER NOT NULL DEFAULT 0,
+                uebertragen_von TEXT NOT NULL DEFAULT \'\',
+                fehler TEXT NOT NULL DEFAULT \'\',
+                pdf_abgelegt INTEGER NOT NULL DEFAULT 0
+            )');
+            $pdo->exec('CREATE INDEX studien_status ON studien (status, erstellt)');
+            $pdo->exec('CREATE INDEX studien_patient ON studien (nummer, erstellt)');
+            // art: bild, clip (Film mit Standbild), einzel (Einzelbild aus einem Clip); pdf = fürs PDF gewählt; abgelegt = im Netzwerkordner (Auftrag erteilt)
+            $pdo->exec('CREATE TABLE bilder (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                studie INTEGER NOT NULL REFERENCES studien(id) ON DELETE CASCADE,
+                nr INTEGER NOT NULL,
+                art TEXT NOT NULL DEFAULT \'bild\',
+                datei TEXT NOT NULL,
+                film TEXT NOT NULL DEFAULT \'\',
+                sop TEXT NOT NULL DEFAULT \'\',
+                zeit INTEGER NOT NULL,
+                pdf INTEGER NOT NULL DEFAULT 0,
+                abgelegt INTEGER NOT NULL DEFAULT 0,
+                breite INTEGER NOT NULL DEFAULT 0,
+                hoehe INTEGER NOT NULL DEFAULT 0
+            )');
+            $pdo->exec('CREATE INDEX bilder_studie ON bilder (studie, nr)');
+            $pdo->exec('CREATE INDEX bilder_sop ON bilder (sop)');
+            // Messwerte, die das Gerät als Messbericht mitschickt (roh, wie empfangen; die Zuordnung zu den Standardwerten steht im Geräteprofil)
+            $pdo->exec('CREATE TABLE messwerte (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                studie INTEGER NOT NULL REFERENCES studien(id) ON DELETE CASCADE,
+                sop TEXT NOT NULL DEFAULT \'\',
+                code TEXT NOT NULL DEFAULT \'\',
+                schema TEXT NOT NULL DEFAULT \'\',
+                bedeutung TEXT NOT NULL DEFAULT \'\',
+                wert REAL NOT NULL,
+                einheit TEXT NOT NULL DEFAULT \'\',
+                pfad TEXT NOT NULL DEFAULT \'\'
+            )');
+            $pdo->exec('CREATE INDEX messwerte_studie ON messwerte (studie)');
+            // Übernahme alter Bilderordner: Patientenangaben aus GDT-Dateien, bis die Bilder dazu eingelesen sind
+            $pdo->exec('CREATE TABLE import_patienten (nummer TEXT PRIMARY KEY, name TEXT NOT NULL, vorname TEXT NOT NULL DEFAULT \'\', nachname TEXT NOT NULL DEFAULT \'\', geburtsdatum TEXT NOT NULL DEFAULT \'\', geschlecht TEXT NOT NULL DEFAULT \'\')');
+            // Von der Praxis geänderte Befundbausteine je Untersuchungsart (fehlt die Zeile, gilt die mitgelieferte Fassung)
+            $pdo->exec('CREATE TABLE bausteine (art TEXT PRIMARY KEY, daten TEXT NOT NULL, geaendert INTEGER NOT NULL, geaendert_von TEXT NOT NULL DEFAULT \'\')');
+        }
+        $pdo->exec('PRAGMA user_version = ' . self::VERSION);
+        $pdo->commit();
+    }
+}

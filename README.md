@@ -15,6 +15,7 @@ Stand (06.12.2026, Zweig `beta`): **Basis 0.22.0-beta.173** mit den Modulen (jed
 | [**Aufgaben**](modules/tasks/README.md) | 0.1.0-beta.26 | Wiederkehrende Aufgaben als Abhaklisten: je Arbeitsplatz (Empfang, Labor …) oder Funktion (Impfmanagement …), täglich bis jährlich. Arbeitsplatz für heute selbst wählen oder aus dem Wochenplan, Team-Tafel, Verlauf. Gerätebuch mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern. Bestellliste je Lieferant mit QR-Etiketten, Vorrat mit Ablaufdaten (Notfallkoffer, Medikamente) und Scannen der Packungen. |
 | [**Personal**](modules/personal/README.md) | 0.1.0-beta.26 | Personalakte je Person mit Vertragsständen (Stunden erhöhen oder senken im Verlauf), Gehalt nach dem Tarifvertrag für Medizinische Fachangestellte mit nächster Stufe, Sonderzahlung, Stundenlohn mit und ohne Urlaub und Kosten für die Praxis. Fortbildungen und Pflichtnachweise mit Auffrischung (z. B. NäPA), Mitarbeitergespräche, Dokumente und Fristen mit Erinnerung per E-Mail. Zeiterfassung mit Stempeluhr, Pausen, Warnungen und Auswertung für das Lohnbüro. Urlaub mit Stundenkonto und Dienstplan mit Schichten, Musterwochen und Tausch; der Dienstplan warnt bei zu kurzer Ruhezeit und zu langen Tagen oder Wochen. |
 | [**Fragebogen**](modules/fragebogen/README.md) | 0.1.0-beta.23 | Fragebögen (Aufnahmebogen, Datenschutz mit Unterschrift, Vorsorge, Skalen mit Punkten) füllen Patienten am eigenen Handy aus: QR-Code vom Bondrucker oder Pad, SMS oder E-Mail. Die Antworten werden auf dem Handy verschlüsselt und kommen als PDF mit Akteneintrag in T2med. Eigene Fragebögen aus Bausteinen, auch in mehreren Sprachen. Dazu ein Tablet im Wartezimmer (Fragebogen ohne Scannen) und eine anonyme Praxisbewertung mit Auswertung und Aushang. |
+| [**Sono**](modules/sono/README.md) | 0.1.0-beta.1 | Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts (DICOM), Bilder als JPEG und Clips als MP4 zurück in den Netzwerkordner je Patientennummer, Befund aus Bausteinen mit vorgewähltem Normalbefund, Messwerte vom Gerät, Vergleich mit Voruntersuchungen, PDF und Eintrag in die T2med-Akte; Anleitungen für gängige Geräte, Übernahme alter Bilderordner |
 | [**Telefon**](modules/telefon/README.md) | 0.1.0-beta.66 | Eigene Telefonanlage (Asterisk) mit Leitungen, Telefonen und Warteschlange. Sprachmenü mit Ansagen und Wartemusik; aufgesprochene Anliegen (Rezept, Termin, Überweisung, Rückruf) werden als Text erkannt und als Vorgänge abgearbeitet, mit Rückruf und SMS. Rufgruppen, Anrufübersicht, Telefonbuch (feste Nummern, Patienten aus einer T2med-Liste), Anrufstatistik ohne Nummern und Namen. |
 | [**Fax**](modules/fax/README.md) | 0.1.0-beta.37 | Papierloses Fax über die Leitung des Moduls Telefon: auf einen Faxdrucker drucken oder Dateien hineinziehen, mehrere Dokumente zu einem Fax, Telefonbuch mit Favoriten, Sendeprotokoll und Fehlerberichte, Faxeingang mit Texterkennung und Benachrichtigung per E-Mail. |
 | [**Homepage**](modules/homepage/README.md) | 0.1.0-beta.21 | Mitteilungen auf die WordPress-Homepage: Vertretung (mehrere Praxen aus einer Liste), Impfstoff lieferbar, Sonderöffnungszeiten oder freier Text; je Mitteilung ein- und ausschaltbar, mit Zeitraum und Ort (Leiste, Kasten, Fenster, Kurzcode). Dazu eine Öffnungszeiten-Karte (geöffnet/Mittagspause/geschlossen, Bereitschaftsdienst). Plugin „Praxisherz-Hinweise“ für WordPress liegt bei. |
@@ -170,6 +171,18 @@ Patientenbefragung im QM: Ergebnis nach Quartalen, Ziele mit Ampel, Maßnahmen:
 **Scores:** Für die Sprechstunde – Score suchen, ausfüllen, das Ergebnis rechnet mit; Verlauf je Patient, Ablage als Akteneintrag in T2med. 51 Scores sind mitgeliefert, aber ausgeschaltet (ohne Gewähr; erst prüfen, dann einschalten); eigene legt die Praxis im Editor an oder übernimmt sie als Datei.
 
 ![Scores](docs/screenshots/fragebogen-scores.png)
+
+**Sono** – links die Untersuchungen, in der Mitte der Befund aus Bausteinen (Normalbefund vorgewählt, Messwerte vom Gerät), rechts die Vorschau des PDFs und die Bilder.
+
+![Sono](docs/screenshots/sono-start.png)
+
+**Sono: Vergleich** – die Voruntersuchung mit Befund, Messwerten und Bildern direkt über dem heutigen Befund.
+
+![Sono-Vergleich](docs/screenshots/sono-vergleich.png)
+
+**Sono: Gerät einrichten** – die Werte für das Sonogerät und die Anleitung je Hersteller.
+
+![Sono-Geräte](docs/screenshots/sono-geraete.png)
 
 **Telefon – Vorgänge:** Anrufer sprechen im Sprachmenü ihr Anliegen auf; die Spracherkennung (Whisper, auf dem Server) macht daraus eine Karte mit Name, Geburtsdatum, Rückrufnummer und Anliegen. Reiter Neu, In Bearbeitung, Erledigt und Papierkorb; „Übernehmen“, „Dringend“, Kommentare, Zurückrufen am eigenen Telefon und SMS an den Anrufer. Die Vorgänge liegen verschlüsselt auf dem Server, die Tonaufnahme lässt sich 14 Tage anhören.
 
