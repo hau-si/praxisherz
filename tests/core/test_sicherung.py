@@ -331,7 +331,7 @@ class Onlinespeicher(Umgebung):
         # restic bekommt nur die Umgebung des Dienstes: der nachgebaute Anbieter liest Ordner und gültigen Schlüssel über ein Startskript.
         self.geheim(self.GEHEIM)
         start = self.t / 'bin/restic'
-        start.write_text(f'#!/bin/sh\nFAKE_S3="{self.t}/s3" FAKE_S3_GEHEIM="$(cat "{self.t}/s3-geheim")" exec "{RESTIC}" "$@"\n')
+        start.write_text(f'#!/bin/sh\nFAKE_S3="{self.t}/s3" FAKE_SFTP="{self.t}/sftp" FAKE_S3_GEHEIM="$(cat "{self.t}/s3-geheim")" exec "{RESTIC}" "$@"\n')
         start.chmod(0o755)
         self.s.RESTIC = str(start)
         self.wolke = self.t / 's3/fsn1.your-objectstorage.com/praxis-beispiel/praxisherz'
@@ -505,6 +505,68 @@ class Onlinespeicher(Umgebung):
         req.write_text(json.dumps({'action': 'online-entfernen'}))
         self.s.handle()
         self.assertIsNone(self.status()['online'])
+
+    # ---- Speicher mit SFTP-Zugang (z. B. Storage Box) als zweites Ziel ----
+    def box(self, art='sftp'):
+        (self.t / 'etc/kienzle/verbindungen').mkdir(parents=True, exist_ok=True)
+        ziel = {'id': 'box', 'name': 'Storage Box', 'art': art, 'host': 'u000000.example.org', 'ordner': '', 'benutzer': 'u000000'}
+        ziel.update({'port': 23, 'hostkey': 'u000000.example.org ssh-ed25519 ' + 'A' * 68} if art == 'sftp' else {'freigabe': 'daten', 'passwort': 'x'})
+        (self.t / 'etc/kienzle/verbindungen/konfiguration.json').write_text(json.dumps({'ablage': [ziel]}))
+        (self.t / 'data/ablage/.ssh').mkdir(parents=True, exist_ok=True)
+        (self.t / 'data/ablage/.ssh/id_ed25519').write_text(Schluesselblatt.KEY + '\n')
+        self.kiste = self.t / 'sftp/u000000@u000000.example.org/praxisherz-sicherung'
+
+    def test_sftp_speicher_als_zweites_ziel(self):
+        self.ready()
+        self.box()
+        (self.t / 'data/sicherung/blatt.html').unlink()
+        self.assertIn('Onlinespeicher eingerichtet', self.s.online_setup({'art': 'ziel', 'id': 'box', 'ordner': ''}, 'Praxis Beispiel'))
+        o = self.s.settings()['online']
+        self.assertEqual((o['art'], o['zweit'], o['id'], o['ordner']), ('ziel', True, 'box', 'praxisherz-sicherung'))
+        self.assertTrue((self.kiste / 'config').is_file())
+        pw2 = (self.t / 'etc/kienzle/sicherung/passwort-online').read_text().strip()
+        self.assertEqual(json.loads((self.kiste / 'config').read_text())['pw'], pw2, 'SFTP-Onlinespeicher braucht das eigene Passwort')
+        html = (self.t / 'data/sicherung/blatt.html').read_text()
+        for teil in (pw2, 'u000000.example.org', '<code style="font-size:11pt;word-break:break-all">23</code>', 'BEGIN OPENSSH PRIVATE KEY',
+                     'Onlinespeicher (zweite Sicherung)', 'Fingerabdruck des Servers'):
+            self.assertIn(teil, html)
+        st = self.status()
+        self.assertEqual((st['online']['anbieter'], st['online']['endpunkt'], st['online']['ordner']), ('sftp', 'u000000.example.org:23', 'praxisherz-sicherung'))
+        self.assertIn('Storage Box', st['online']['name'])
+        self.s.backup()
+        st = self.status()
+        self.assertTrue(st['letzte_sicherung']['ok'] and st['online_sicherung']['ok'])
+        snap = next((self.kiste / 'snapshots').iterdir()) / 'daten'
+        self.assertTrue((snap / str(self.t / 'data/ablage/.ssh/id_ed25519').lstrip('/')).is_file())
+        self.assertFalse((snap / str(self.t / 'etc/kienzle/sicherung/passwort-online').lstrip('/')).exists())
+        self.assertIn('in Ordnung', self.s.online_care())
+        # Totalausfall: Server und erstes Ziel weg, zurück aus der Storage Box.
+        pw1 = (self.t / 'etc/kienzle/sicherung/passwort').read_text()
+        direkt = json.loads((self.t / 'etc/kienzle/verbindungen/konfiguration.json').read_text())['ablage'][0]
+        for d in ('etc/kienzle', 'data', 'repo-eltern/repo'):
+            shutil.rmtree(self.t / d)
+        (self.t / 'data/core').mkdir(parents=True)
+        (self.t / 'etc/kienzle').mkdir(parents=True)
+        self.assertTrue(self.s.full_restore({'art': 'ziel', 'zweit': True, 'direkt': direkt, 'ordner': 'praxisherz-sicherung'}, pw2, Schluesselblatt.KEY))
+        self.assertEqual(self.db_value(), 'erste Fassung')
+        self.assertEqual((self.t / 'etc/kienzle/sicherung/passwort').read_text(), pw1)
+        self.assertEqual((self.t / 'etc/kienzle/sicherung/passwort-online').read_text().strip(), pw2)
+        self.assertEqual((self.s.settings()['ziel']['art'], self.s.settings()['online']['id']), ('lokal', 'box'))
+
+    def test_sftp_speicher_pruefen(self):
+        self.ready()
+        with self.assertRaisesRegex(self.s.Fehler, 'gibt es unter Verbindungen nicht'):
+            self.s.check_online({'art': 'ziel', 'id': 'box'})
+        self.box('smb')
+        with self.assertRaisesRegex(self.s.Fehler, 'nur ein Speicher mit SFTP'):
+            self.s.check_online({'art': 'ziel', 'id': 'box'})
+        self.box()
+        with self.assertRaises(self.s.ablage.Fehler):
+            self.s.check_online({'art': 'ziel', 'id': 'box', 'ordner': '../x'})
+        echt = self.s.settings
+        self.s.settings = lambda: {**echt(), 'ziel': {'art': 'ziel', 'id': 'box', 'ordner': 'a'}}
+        with self.assertRaisesRegex(self.s.Fehler, 'schon das erste Ziel'):
+            self.s.check_online({'art': 'ziel', 'id': 'box', 'ordner': 'b'})
 
     def test_gleiche_liste_in_php(self):
         php = (ROOT / 'core/php/Backup.php').read_text(encoding='utf-8')

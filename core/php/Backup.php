@@ -40,8 +40,11 @@ final class Backup {
 
     /** Angaben zum Onlinespeicher für die Anzeige; Zugangsdaten stehen nie im Status. */
     private static function onlineInfo(mixed $o): ?array {
-        if (!is_array($o) || !isset(self::ANBIETER[(string)($o['anbieter'] ?? '')])) return null;
         $t = fn(string $k) => mb_substr((string)($o[$k] ?? ''), 0, 260);
+        if (is_array($o) && ($o['anbieter'] ?? '') === 'sftp') {
+            return ['anbieter' => 'sftp', 'name' => $t('name') ?: 'SFTP-Speicher', 'ort' => '', 'endpunkt' => $t('endpunkt'), 'bucket' => '', 'ordner' => $t('ordner'), 'seit' => (int)($o['seit'] ?? 0)];
+        }
+        if (!is_array($o) || !isset(self::ANBIETER[(string)($o['anbieter'] ?? '')])) return null;
         return ['anbieter' => $t('anbieter'), 'name' => self::ANBIETER[$t('anbieter')][0], 'ort' => self::ANBIETER[$t('anbieter')][1][$t('endpunkt')] ?? '', 'endpunkt' => $t('endpunkt'),
             'bucket' => $t('bucket'), 'ordner' => $t('ordner'), 'seit' => (int)($o['seit'] ?? 0)];
     }
@@ -49,6 +52,15 @@ final class Backup {
     /** Onlinespeicher als zweite Sicherung anbinden. Die Zugangsdaten gehen nur in die Anfragedatei (0600) an den root-Dienst, der sie prüft. */
     public function online(array $in, string $practice): void {
         [$anbieter, $ort] = array_pad(explode('|', (string)($in['wahl'] ?? ''), 2), 2, '');
+        if ($anbieter === 'sftp') {
+            // Speicher mit SFTP-Zugang aus „Verbindungen“ (z. B. Hetzner Storage Box); der root-Dienst prüft, dass es ihn gibt.
+            if (!preg_match('/^[a-z][a-z0-9-]{1,30}$/D', $ort)) throw new Problem('Bitte einen Speicher wählen.', 422);
+            $ordner = trim((string)($in['ordner'] ?? ''));
+            if (strlen($ordner) > 200 || preg_match('/[\x00-\x1f]/', $ordner)) throw new Problem('Ordner ungültig.', 422);
+            if (!$this->status()['eingerichtet']) throw new Problem('Bitte zuerst die Datensicherung einrichten.', 422);
+            $this->write(['action' => 'online-einrichten', 'online' => ['art' => 'ziel', 'id' => $ort, 'ordner' => $ordner === '' || $ordner === 'praxisherz' ? 'praxisherz-sicherung' : $ordner], 'praxis' => $practice]);
+            return;
+        }
         if (!isset(self::ANBIETER[$anbieter])) throw new Problem('Bitte einen Anbieter wählen.', 422);
         $orte = self::ANBIETER[$anbieter][1];
         $endpunkt = $orte ? $ort : strtolower(rtrim(preg_replace('~^https://~i', '', trim((string)($in['endpunkt'] ?? ''))) ?? '', '/'));

@@ -302,7 +302,8 @@ für Steuerberatung oder Prüfung), nicht als Datensicherung.
    (z. B. täglich, 30 Tage); wo möglich zusätzlich restic-REST-Server im Nur-Anfügen-Modus. Ein Angreifer auf dem
    Praxisserver kann dann Sicherungen nicht endgültig löschen.
 5. **Zweite Kopie außer Haus** (3-2-1-Regel), optional: **Onlinespeicher** mit S3-Schnittstelle und Rechenzentrum in
-   Deutschland (Einrichtung → Sicherung; Hetzner, IONOS, Synology C2 oder ein anderer Anbieter). Eigenes
+   Deutschland (Einrichtung → Sicherung; Hetzner, IONOS, Synology C2 oder ein anderer Anbieter) oder ein Speicher mit
+   SFTP-Zugang aus „Verbindungen“ (z. B. Hetzner Storage Box). Eigenes
    restic-Repository mit eigenem Passwort, damit ein Fehler im einen Ziel das andere nicht betrifft; gesichert wird in
    beide Ziele bei jedem Lauf, auch wenn das erste ausfällt. Zugangsdaten und Passwort nur für root auf dem Server und
    auf dem Schlüsselblatt. Empfohlen: Versionierung oder Objektsperre am Bucket (Schutz vor Löschen vom Server aus).

@@ -154,6 +154,16 @@ function test_onlinespeicher(): void {
     check(req_b($env) === ['action' => 'online-pruefen'], 'Prüfen');
     $b->post('/verwaltung/sicherung', ['aktion' => 'online-entfernen']);
     check(req_b($env) === ['action' => 'online-entfernen'], 'Entfernen');
+    // Speicher mit SFTP-Zugang (z. B. Storage Box) aus „Verbindungen“.
+    file_put_contents(Backup::$state . '/status.json', json_encode(['eingerichtet' => time()]));
+    check(str_contains($b->get('/verwaltung/sicherung')->body, 'your-storagebox.de') && str_contains($b->get('/verwaltung/sicherung')->body, 'kein SFTP-Speicher eingetragen'), 'Anleitung Storage Box fehlt');
+    $b->post('/verwaltung/sicherung', ['aktion' => 'online-einrichten', 'wahl' => 'sftp|box', 'ordner' => 'praxisherz', 'bucket' => '', 'kennung' => '', 'geheim' => '']);
+    check(req_b($env) === ['action' => 'online-einrichten', 'online' => ['art' => 'ziel', 'id' => 'box', 'ordner' => 'praxisherz-sicherung'], 'praxis' => 'Praxis Beispiel'], 'Anfrage SFTP-Speicher');
+    check($b->post('/verwaltung/sicherung', ['aktion' => 'online-einrichten', 'wahl' => 'sftp|../x'])->status === 422, 'ungültige Kennung angenommen');
+    file_put_contents(Backup::$state . '/status.json', json_encode(['eingerichtet' => time(), 'online' => ['anbieter' => 'sftp', 'name' => 'SFTP-Speicher „Storage <Box>“', 'endpunkt' => 'u000000.example.org:23',
+        'ordner' => 'praxisherz-sicherung', 'seit' => time()]]));
+    $p = $b->get('/verwaltung/sicherung')->body;
+    check(str_contains($p, 'Storage &lt;Box&gt;') && str_contains($p, '<code>u000000.example.org:23</code>') && str_contains($p, '<td>Ordner</td><td><code>praxisherz-sicherung</code>'), 'Anzeige SFTP-Speicher');
     // Ohne erste Sicherung kein Onlinespeicher.
     [$env2, $bk2] = bk_env();
     problem(fn() => $bk2->online(['wahl' => 'hetzner|nbg1.your-objectstorage.com', 'bucket' => 'praxis-beispiel', 'kennung' => 'ERFUNDENEKENNUNG01', 'geheim' => $geheim], 'P'), 422, 'Onlinespeicher ohne Sicherung');

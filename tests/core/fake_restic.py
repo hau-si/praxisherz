@@ -15,6 +15,9 @@ if repo.startswith('s3:https://'):
         print('Fatal: unable to open config file: Stat: The access key ID you provided does not exist in our records.', file=sys.stderr)
         sys.exit(1)
     repo = os.environ['FAKE_S3'] + '/' + repo[len('s3:https://'):]
+if repo.startswith('sftp:'):
+    # Nachgebauter SFTP-Speicher: Ordner FAKE_SFTP/<benutzer@host>/<pfad>.
+    repo = os.environ['FAKE_SFTP'] + '/' + repo[len('sftp:'):].replace(':', '/', 1)
 repo = Path(repo)
 pw = Path(os.environ['RESTIC_PASSWORD_FILE']).read_text().strip()
 args = sys.argv[1:]
