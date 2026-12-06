@@ -57,23 +57,18 @@ final class RechnungMail {
         $qpdf = null;
         foreach (['/usr/bin/qpdf', '/usr/local/bin/qpdf', '/opt/homebrew/bin/qpdf'] as $pfad) if (is_executable($pfad)) { $qpdf = $pfad; break; }
         if ($qpdf === null) throw new Problem('qpdf für die Verschlüsselung fehlt. Bitte das Modul unter Einrichtung → Module neu installieren.', 503);
-        $platz = tempnam(sys_get_temp_dir(), 'ks-rm-');
-        if ($platz === false) throw new Problem('Die Rechnung ließ sich nicht vorbereiten.', 500);
-        // Beide Dateien enden auf .pdf: Unter Ubuntu 26.04 darf qpdf (AppArmor) im Temp-Ordner nur PDF-Dateien lesen und schreiben.
-        $ein = $platz . '-ein.pdf';
-        $aus = $platz . '-aus.pdf';
+        // Beide Dateien mit der Endung .pdf: Etwas anderes darf qpdf unter Ubuntu 26.04 (AppArmor) nicht anfassen.
+        $ein = Command::pdfDatei('ks-rm-');
+        $aus = substr($ein, 0, -4) . '-aus.pdf';
         try {
-            if (!touch($ein)) throw new Problem('Die Rechnung ließ sich nicht vorbereiten.', 500);
-            chmod($ein, 0600);
             if (file_put_contents($ein, $pdf) !== strlen($pdf)) throw new Problem('Die Rechnung ließ sich nicht vorbereiten.', 500);
             // Argumente über die Standardeingabe (qpdf @-): Das Passwort erscheint so nicht in der Prozessliste.
             $argumente = implode("\n", ['--warning-exit-0', '--encrypt', '--user-password=' . $passwort, '--owner-password=' . bin2hex(random_bytes(16)), '--bits=256', '--', $ein, $aus]) . "\n";
-            $ergebnis = Command::run([$qpdf, '@-'], $argumente, 30);
+            $ergebnis = Command::run([$qpdf, '@-'], $argumente, 30, 8388608, true);
             $fertig = in_array($ergebnis['code'], [0, 3], true) ? (string)@file_get_contents($aus) : '';
             if (!str_starts_with($fertig, '%PDF-') || !str_contains($fertig, '/Encrypt')) throw new Problem('Die Rechnung ließ sich nicht verschlüsseln. Es wurde nichts verschickt.', 502);
             return $fertig;
         } finally {
-            @unlink($platz);
             @unlink($ein);
             @unlink($aus);
         }
@@ -107,19 +102,19 @@ final class RechnungMail {
     private static function ohneSchutz(string $pdf): string {
         $qpdf = null;
         foreach (['/usr/bin/qpdf', '/usr/local/bin/qpdf', '/opt/homebrew/bin/qpdf'] as $pfad) if (is_executable($pfad)) { $qpdf = $pfad; break; }
-        $ein = $qpdf !== null ? tempnam(sys_get_temp_dir(), 'ks-rm-') : false;
-        if ($ein === false) return $pdf;
+        if ($qpdf === null) return $pdf;
+        $ein = $ziel = '';
         try {
-            chmod($ein, 0600);
+            $ein = Command::pdfDatei('ks-rm-');
+            $ziel = substr($ein, 0, -4) . '-aus.pdf';
             file_put_contents($ein, $pdf);
-            $e = Command::run([$qpdf, '--decrypt', '--warning-exit-0', $ein, $ein . '.pdf'], '', 30);
-            $aus = in_array($e['code'], [0, 3], true) ? (string)@file_get_contents($ein . '.pdf') : '';
+            $e = Command::run([$qpdf, '--decrypt', '--warning-exit-0', $ein, $ziel], '', 30);
+            $aus = in_array($e['code'], [0, 3], true) ? (string)@file_get_contents($ziel) : '';
             return str_starts_with($aus, '%PDF-') ? $aus : $pdf;
         } catch (\Throwable) {
             return $pdf;
         } finally {
-            @unlink($ein);
-            @unlink($ein . '.pdf');
+            if ($ein !== '') { @unlink($ein); @unlink($ziel); }
         }
     }
 

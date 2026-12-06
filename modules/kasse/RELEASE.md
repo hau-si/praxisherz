@@ -1,13 +1,18 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
-## 2.3.4-beta.94
+## 2.3.4-beta.95
 
 - **Versandweg vom Unterschriftenpad:** Wählt der Patient den Rechnungsversand im Modul Signatur am Pad, übernimmt die Kasse das ebenso als
   Voreinstellung wie aus dem Fragebogen; in der Rechnung steht dann „Vom Patienten am Unterschriftenpad gewählt“. Nicht auf der VM geprüft.
-- **Fehler behoben: „Die Rechnung ließ sich nicht verschlüsseln“ unter Ubuntu 26.04.** Der Schutz von `qpdf` (AppArmor) erlaubt im Temp-Ordner nur
-  Dateien mit der Endung `.pdf`; die Zwischendatei hieß anders. Dadurch scheiterte der Versand per E-Mail als verschlüsseltes PDF (und die Prüfung
-  auf GitHub seit beta.92). Aus demselben Grund blieb vor dem Briefversand über Letterxpress der Rechteschutz von T2med-PDFs unbemerkt bestehen –
-  auch behoben. Gefunden über die Prüfung auf GitHub (Ubuntu 26.04 mit AppArmor); nicht auf der VM geprüft.
+
+## 2.3.4-beta.94
+
+- **Fehler behoben: Rechnung per E-Mail ließ sich unter Ubuntu 26.04 nicht verschlüsseln** („Die Rechnung ließ sich nicht verschlüsseln. Es wurde
+  nichts verschickt.“). Ubuntu 26.04 erlaubt dem Programm qpdf (AppArmor) nur Dateien mit der Endung `.pdf`; die Kasse gab ihm eine Zwischendatei
+  ohne Endung und das Passwort über eine Datei, die es nicht lesen durfte. Jetzt enden alle Zwischendateien auf `.pdf`, das Passwort kommt über
+  eine Pipe (weiterhin nie auf der Befehlszeile). Aus demselben Grund blieb vor dem Versand per Post oder E-Mail der Rechteschutz der
+  T2med-Rechnung bestehen, und das Duplikat konnte die Seitenzahl nicht lesen – beides behoben.
+- Aufgefallen durch die Prüfung auf GitHub (dort ist AppArmor aktiv). **Nicht geprüft:** auf der VM.
 
 ## 2.3.4-beta.93
 

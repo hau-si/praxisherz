@@ -1,9 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.178
+
+- Mitgeliefert: Signatur 0.1.0-beta.69 und Kasse 2.3.4-beta.95 (Patient wählt den Rechnungsversand am Unterschriftenpad, wie im Fragebogen).
+  Keine Änderung am Programm der Basis. Nicht am Pad und nicht auf der VM geprüft.
+
 ## 0.22.0-beta.177
 
-- Mitgeliefert: Signatur 0.1.0-beta.69 und Kasse 2.3.4-beta.94 (Patient wählt den Rechnungsversand am Unterschriftenpad, wie im Fragebogen).
-  Keine Änderung am Programm der Basis. Nicht am Pad und nicht auf der VM geprüft.
+- Mitgeliefert: Kasse 2.3.4-beta.94 (Fehler behoben: Rechnung per E-Mail ließ sich unter Ubuntu 26.04 nicht verschlüsseln).
 
 ## 0.22.0-beta.176
 
