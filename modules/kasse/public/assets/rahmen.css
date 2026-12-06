@@ -115,3 +115,6 @@ button.pk-marke:disabled, button.pk-name:disabled { opacity: 1; }
 .versand-leiste[hidden] { display: none; }
 .versand-wahl { width: 18px; height: 18px; margin: 0 2px 0 0; cursor: pointer; }
 .tag.versand-weg { display: inline-flex; align-items: center; gap: 4px; }
+/* Abzeichen am Patientennamen: hinterlegter Versandweg der Rechnung (grün) oder „? Versand“ (nichts hinterlegt). */
+.pk-versand { display: inline-block; align-self: flex-start; margin-top: 3px; white-space: nowrap; }
+.pk-versand.offen { background: #e3ebe8; color: #5c6e69; }

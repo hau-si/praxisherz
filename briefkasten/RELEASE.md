@@ -1,5 +1,10 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.9
+
+- Folgefragen können jetzt auch von einer freien Eingabe abhängen: zeigen, wenn ein Textfeld (auch Zahl, Datum, Telefon, E-Mail) „nicht leer“ bzw.
+  „leer“ ist (gehört zu Fragebogen 0.1.0-beta.26). Nicht auf dem Webspace geprüft.
+
 ## 0.1.0-beta.8
 
 - Auswahlfragen können eine **vorbelegte Antwort** haben (Feld `vorwahl` des Fragebogens ab 0.1.0-beta.25, z. B. Rechnungsversand per E-Mail mit

@@ -137,6 +137,10 @@ class Dienst(Grund):
         self.assertEqual((ds.PatientID, ds.PatientBirthDate, ds.PatientSex, ds.AccessionNumber, ds.StudyInstanceUID), ('4711', '19600201', 'M', 'PH00000001', self.uid))
         s = ds.ScheduledProcedureStepSequence[0]
         self.assertEqual((s.Modality, s.ScheduledStationAETitle, s.ScheduledProcedureStepDescription), ('US', 'SONO1', 'Echokardiographie'))
+        kennung = s.ScheduledProtocolCodeSequence[0]
+        self.assertEqual((kennung.CodeValue, kennung.CodingSchemeDesignator, kennung.CodeMeaning), ('ECHO', '99PH', 'Echokardiographie'))
+        self.assertEqual(ds.RequestedProcedureCodeSequence[0].CodeValue, 'ECHO')
+        self.assertEqual(set(sonodienst.KENNUNG), set(sonodienst.ARTEN), 'jede Untersuchungsart hat eine Kennung')
         self.assertTrue(os.path.exists(os.path.join(self.dir, 'warteliste', 'PHSONO2', 'lockfile')))
         self.assertFalse(os.path.exists(os.path.join(self.dir, 'warteliste', 'PHSONO2', 'PH00000001.wl')), 'Auftrag steht nur am gewählten Gerät')
         vorher = os.stat(pfad).st_mtime_ns

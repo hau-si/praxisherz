@@ -364,6 +364,9 @@ oder Messwerte. Beim Einlesen ersetzt sie die Zuordnung des Geräts; unlesbare Z
 `schema`, `code`, `bedeutung` und `pfad` bezeichnen den Messwert des Geräts (wie empfangen), `ziel` den Standardwert, `faktor` die Umrechnung in dessen
 Einheit (cm → mm: 10).
 
+Genormte Kennungen der Echokardiographie (`Messwerte::GENORMT`, Schema `LN` bzw. `SCT`/`SRT`) gelten auch ohne Zeile im Profil; eine Zeile des
+Profils für dieselbe Kennung geht vor.
+
 ## Score-Datei des Moduls Fragebogen (`praxisherz-score`)
 
 Praxen legen Scores an und tauschen sie als Datei (Vorlagen → Scores → Export/Import); die mitgelieferten Scores liegen im selben Format im Ordner
