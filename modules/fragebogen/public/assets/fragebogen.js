@@ -172,7 +172,40 @@
       return t.split('\n').map(function (z) { var m = z.match(/^\s*(-?\d+(?:[.,]\d+)?)\s*[:=]\s*(.+)$/); return m ? {ab: parseFloat(m[1].replace(',', '.')), text: m[2].trim()} : null; })
         .filter(function (x) { return x; });
     }
-    function bedingbar(b) { return ['janein', 'auswahl', 'mehrfach', 'skala'].indexOf(b.typ) >= 0; }
+    var FREI = ['text', 'textlang', 'datum', 'zahl', 'telefon', 'email'];   // Bedingung hier: ausgefüllt / leer
+    function frei(b) { return FREI.indexOf(b.typ) >= 0; }
+    function bedingbar(b) { return ['janein', 'auswahl', 'mehrfach', 'skala'].indexOf(b.typ) >= 0 || frei(b); }
+    function bedingung(ziel) { return frei(ziel) ? {id: ziel.id, op: 'gefuellt'} : {id: ziel.id, wert: werte(ziel)[0][0]}; }
+    function neuerBaustein(t) {
+      var b = {id: neueId(), typ: t, frage: '', pflicht: false};
+      if (t === 'auswahl' || t === 'mehrfach') b.optionen = [{text: 'Antwort 1', punkte: 0}, {text: 'Antwort 2', punkte: 0}];
+      if (t === 'skala') { b.min = 0; b.max = 5; b.links = ''; b.rechts = ''; }
+      if (t === 'info') b.text = '';
+      if (t === 'ergebnis') { b.rechnung = 'summe'; b.felder = []; b.stufen = []; }
+      return b;
+    }
+    /** Kleines „+“ zwischen zwei Bausteinen: Klick zeigt die Arten, die Wahl fügt an dieser Stelle ein. */
+    function plusZeile(stelle) {
+      var li = el('li', 'fb-plus');
+      var knopf = el('button', 'fb-plus-knopf', '+'); knopf.type = 'button'; knopf.title = 'Baustein hier einfügen'; knopf.setAttribute('aria-label', 'Baustein hier einfügen');
+      knopf.addEventListener('click', function () {
+        var wahl = el('select'); wahl.setAttribute('aria-label', 'Art des neuen Bausteins');
+        var leer = el('option', '', 'Baustein einfügen: Art wählen …'); leer.value = ''; wahl.appendChild(leer);
+        Object.keys(typen).forEach(function (t) { var o = el('option', '', typen[t]); o.value = t; wahl.appendChild(o); });
+        wahl.addEventListener('change', function () {
+          if (!wahl.value) return;
+          bausteine.splice(stelle, 0, neuerBaustein(wahl.value));
+          zeichnen();
+          var fragen = liste.querySelectorAll('.fb-bs-frage');
+          if (fragen[stelle]) fragen[stelle].focus();
+        });
+        wahl.addEventListener('blur', function () { if (!wahl.value && wahl.parentNode === li) li.replaceChild(knopf, wahl); });
+        li.replaceChild(wahl, knopf);
+        wahl.focus();
+      });
+      li.appendChild(knopf);
+      return li;
+    }
     function werte(b) {
       if (b.typ === 'janein') return [['ja', 'Ja'], ['nein', 'Nein']];
       if (b.typ === 'skala') { var o = []; for (var i = b.min || 0; i <= (b.max === undefined ? 5 : b.max); i++) o.push([i, String(i)]); return o; }
@@ -180,8 +213,17 @@
     }
 
     function zeichnen() {
+      // Beim Neuzeichnen bleibt die Seite stehen: Höhe kurz festhalten, sonst springt der Browser nach oben.
+      var oben = window.pageYOffset;
+      liste.style.minHeight = liste.offsetHeight + 'px';
+      zeichnenInnen();
+      liste.style.minHeight = '';
+      window.scrollTo(window.pageXOffset, oben);
+    }
+    function zeichnenInnen() {
       while (liste.firstChild) liste.removeChild(liste.firstChild);
       bausteine.forEach(function (b, i) {
+        liste.appendChild(plusZeile(i));
         var li = el('li', b.typ === 'info' ? 'info' : '');
         var kopf = el('div', 'fb-bs-kopf');
         var typ = el('select');
@@ -349,11 +391,18 @@
           var wenn = el('select');
           var o0 = el('option', '', 'immer zeigen'); o0.value = ''; wenn.appendChild(o0);
           frueher.forEach(function (f) { var o = el('option', '', 'nur wenn: ' + (f.frage || f.id)); o.value = f.id; o.selected = !!(b.wenn && b.wenn.id === f.id); wenn.appendChild(o); });
-          wenn.addEventListener('change', function () { b.wenn = wenn.value ? {id: wenn.value, wert: werte(frueher.filter(function (f) { return f.id === wenn.value; })[0])[0][0]} : null; zeichnen(); });
+          wenn.addEventListener('change', function () { b.wenn = wenn.value ? bedingung(frueher.filter(function (f) { return f.id === wenn.value; })[0]) : null; zeichnen(); });
           mehr.appendChild(feld('Zeigen', wenn));
           if (b.wenn && b.wenn.id) {
             var ziel = frueher.filter(function (f) { return f.id === b.wenn.id; })[0];
-            if (ziel) {
+            if (ziel && frei(ziel)) {
+              if (b.wenn.op !== 'leer') b.wenn = {id: ziel.id, op: 'gefuellt'};
+              var art = el('select');
+              [['gefuellt', 'nicht leer (ausgefüllt)'], ['leer', 'leer (nicht ausgefüllt)']].forEach(function (w) { var o = el('option', '', w[1]); o.value = w[0]; o.selected = b.wenn.op === w[0]; art.appendChild(o); });
+              art.addEventListener('change', function () { b.wenn = {id: ziel.id, op: art.value}; });
+              mehr.appendChild(feld('… die Antwort ist', art));
+            } else if (ziel) {
+              if (b.wenn.op) b.wenn = bedingung(ziel);
               var wert = el('select');
               werte(ziel).forEach(function (w) { var o = el('option', '', w[1]); o.value = String(w[0]); o.selected = String(b.wenn.wert) === String(w[0]); wert.appendChild(o); });
               wert.addEventListener('change', function () { b.wenn.wert = ziel.typ === 'janein' ? wert.value : parseInt(wert.value, 10); });
@@ -369,21 +418,22 @@
     }
 
     document.querySelector('[data-fb-neu]').addEventListener('click', function () {
-      var t = document.querySelector('[data-fb-neu-typ]').value;
-      var b = {id: neueId(), typ: t, frage: '', pflicht: false};
-      if (t === 'auswahl' || t === 'mehrfach') b.optionen = [{text: 'Antwort 1', punkte: 0}, {text: 'Antwort 2', punkte: 0}];
-      if (t === 'skala') { b.min = 0; b.max = 5; b.links = ''; b.rechts = ''; }
-      if (t === 'info') b.text = '';
-      if (t === 'ergebnis') { b.rechnung = 'summe'; b.felder = []; b.stufen = []; }
-      bausteine.push(b);
+      bausteine.push(neuerBaustein(document.querySelector('[data-fb-neu-typ]').value));
       zeichnen();
       var alle = liste.querySelectorAll('.fb-bs-frage');
       if (alle.length) alle[alle.length - 1].focus();
     });
     document.querySelector('.fb-editor-form').addEventListener('submit', function () {
       document.querySelector('[data-fb-daten-feld]').value = JSON.stringify({bausteine: bausteine});
+      // Nach dem Speichern lädt die Seite neu: Stelle merken, damit man dort weiterarbeitet.
+      try { sessionStorage.setItem('fb-editor-stelle', JSON.stringify({y: window.pageYOffset, zeit: Date.now()})); } catch (e) { /* egal */ }
     });
     zeichnen();
+    try {
+      var stelle = JSON.parse(sessionStorage.getItem('fb-editor-stelle') || 'null');
+      sessionStorage.removeItem('fb-editor-stelle');
+      if (stelle && Date.now() - stelle.zeit < 15000) window.scrollTo(0, stelle.y);
+    } catch (e) { /* egal */ }
   }
 
   function start() {

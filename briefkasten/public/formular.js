@@ -180,6 +180,10 @@
   function sichtbar(b, antworten) {
     if (!b.wenn || !b.wenn.id) return true;
     var w = antworten[b.wenn.id];
+    if (b.wenn.op) {   // freie Eingaben (Text, Zahl, Datum …): „ausgefüllt“ oder „leer“
+      var voll = w !== undefined && w !== null && !Array.isArray(w) && String(w).trim() !== '';
+      return b.wenn.op === 'leer' ? !voll : voll;
+    }
     if (w === undefined || w === null) return false;
     if (Array.isArray(w)) return w.indexOf(b.wenn.wert) >= 0;
     return String(w) === String(b.wenn.wert);

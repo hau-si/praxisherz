@@ -1,5 +1,16 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.26
+
+- **Editor: „+“ zwischen den Bausteinen** (Wunsch des Nutzers): Vor jedem Baustein steht ein kleines „+“. Ein Klick zeigt die Arten; nach der Wahl
+  steht der neue Baustein genau an dieser Stelle. „Baustein hinzufügen“ am Ende bleibt.
+- **Fehler behoben: Die Seite sprang bei Änderungen nach oben.** Nach dem Verschieben, Einfügen oder Ändern einer Bedingung bleibt die Seite jetzt
+  an ihrer Stelle; auch nach dem Speichern kehrt sie dorthin zurück.
+- **Bedingung „nicht leer“:** „Zeigen: nur wenn …“ geht jetzt auch nach freien Eingaben (kurzer und langer Text, Zahl, Datum, Telefonnummer,
+  E-Mail-Adresse) – mit „nicht leer (ausgefüllt)“ oder „leer (nicht ausgefüllt)“. **Dafür muss der Briefkasten auf dem Webspace mindestens
+  0.1.0-beta.9 sein;** ein älterer zeigt Fragen mit dieser Bedingung nie an.
+- Im Browser der Vorschau geprüft; nicht auf der VM, nicht mit dem Briefkasten auf dem Webspace. Es wurden keine Entwürfe gezeigt.
+
 ## 0.1.0-beta.25
 
 - **Rechnungsversand: Passwortweg wählen und unterschreiben** (Wunsch des Nutzers): Die Frage „Rechnungsversand“ kennt jetzt zwei E-Mail-Antworten:

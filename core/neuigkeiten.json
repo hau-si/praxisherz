@@ -1,12 +1,23 @@
 [
   {
-    "version": "0.22.0-beta.181",
+    "version": "0.22.0-beta.182",
     "punkte": [
       {
         "titel": "Sono: Schnellstart und Archiv aus T2med, Echo-Messwerte von selbst",
         "text": "Aus T2med gibt es zwei neue Aufrufe: „Schnellstart“ setzt den Patienten mit einem Klick auf die Warteliste des Sonogeräts, „Archiv“ zeigt seine bisherigen Untersuchungen. Genormte Echo-Messwerte kommen ohne Zuordnung in den Befund. Auf Wunsch gehen die Bilder zusätzlich als TIFF-Datei in die Akte (Sono → Einstellungen → Eintrag in T2med).",
         "link": "/sono/einstellungen#akte",
         "modul": "sono"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.181",
+    "punkte": [
+      {
+        "titel": "Fragebogen-Editor: „+“ zwischen den Fragen",
+        "text": "Im Editor fügen Sie mit dem kleinen „+“ eine Frage genau an der gewünschten Stelle ein, und die Seite springt bei Änderungen nicht mehr nach oben. Folgefragen können jetzt auch davon abhängen, ob ein Textfeld ausgefüllt ist („nicht leer“).",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
       }
     ]
   },
