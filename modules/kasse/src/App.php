@@ -339,7 +339,7 @@ final class App {
     /** Was der Rechnungsversand kann (für die Oberfläche): E-Mail eingeschaltet, Weg des Passworts, SMS eingerichtet. */
     public function versandStand(): array {
         $an = $this->rechnungMail->enabled();
-        return ['email' => $an, 'passwort' => $this->rechnungMail->weg(), 'sms' => $an && $this->rechnungMail->weg() === 'sms' ? $this->rechnungMail->smsBereit() : true,
+        return ['email' => $an, 'passwort' => $this->rechnungMail->weg(), 'sms' => $an ? $this->rechnungMail->smsBereit() : true,
             'live' => $this->config->get('sumup', 'mode') === 'live'];
     }
     public function versandWahl(string $id): array { return $this->versand->wahlZurRechnung($id); }
@@ -354,8 +354,10 @@ final class App {
         $email = self::string($input, 'email', 254);
         $handy = trim((string)($input['handy'] ?? ''));
         if (strlen($handy) > 40) throw new Problem('Ungültige Handynummer.', 422);
-        if (!empty($input['merken'])) $this->versand->merken($rechnungId, ['weg' => 'mail', 'email' => $email, 'handy' => $handy, 'duplikat' => $this->versand->wahlZurRechnung($rechnungId)['duplikat']]);
-        return $this->rechnungMail->send($rechnungId, $email, $handy);
+        $bisher = $this->versand->wahlZurRechnung($rechnungId);
+        $wunsch = $bisher['weg'] === 'mail' ? $bisher['passwort'] : '';   // vom Patienten gewählter Weg des Passworts geht der Einstellung vor
+        if (!empty($input['merken'])) $this->versand->merken($rechnungId, ['weg' => 'mail', 'email' => $email, 'handy' => $handy, 'duplikat' => $bisher['duplikat']]);
+        return $this->rechnungMail->send($rechnungId, $email, $handy, $wunsch);
     }
     /** Was ansteht, für Seitenleiste und Startseite der Basis: offene Rechnungen im Eingang (ohne zurückgestellte und überwiesene). Nur Zahlen. */
     public function hinweise(string $base): array {

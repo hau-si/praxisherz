@@ -1,5 +1,10 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.8
+
+- Auswahlfragen können eine **vorbelegte Antwort** haben (Feld `vorwahl` des Fragebogens ab 0.1.0-beta.25, z. B. Rechnungsversand per E-Mail mit
+  Passwort per SMS). Der Patient kann sie ändern. Nicht im Browser geprüft.
+
 ## 0.1.0-beta.7
 
 - Nur der Test: Die Prüfung der Schriftstufen im Skript entfällt, wenn Node fehlt (Prüfung auf GitHub unter Ubuntu 26.04). Keine Änderung am Briefkasten selbst.

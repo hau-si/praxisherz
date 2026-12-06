@@ -1,5 +1,14 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.70
+
+- **Rechnungsversand: Passwortweg wählen** (Wunsch des Nutzers, wie im Fragebogen): Die Einzelauswahl „Rechnungsversand“ kennt zusätzlich
+  „per E-Mail, Passwort per SMS“ und „per E-Mail, Passwort ist das Geburtsdatum“. Im Editor lässt sich eine Möglichkeit **vorbelegen**
+  („Vorbelegt“); am Pad ist sie dann schon angekreuzt und kann geändert werden. Die Kasse verschickt dem Patienten so, wie er es gewählt hat.
+- Der Patient bestätigt die Wahl mit seiner Unterschrift unter dem Dokument (Wahl und Unterschrift stehen im selben PDF). Schreiben Sie in den
+  Text der Frage, dass er den Versand so wünscht. Vorhandene Vorlagen ändern sich nicht von selbst: Frage im Editor anpassen.
+- Keine Entwürfe gezeigt. Wortlaut nicht rechtlich geprüft; nicht am Pad und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.69
 
 - **Rechnungsversand am Pad wählen** (Wunsch des Nutzers, wie im Modul Fragebogen): Im Editor bekommt eine Einzelauswahl den Haken

@@ -108,14 +108,14 @@ try {
     $st = $app->state($vi, $br);
     $id = $st['invoices'][0]['id'];
     check($st['versand'] === ['email' => true, 'passwort' => 'sms', 'sms' => true, 'live' => false], 'Stand des Rechnungsversands falsch');
-    check($st['invoices'][0]['versand'] === ['weg' => '', 'duplikat' => false, 'email' => '', 'handy' => '', 'gespeichert' => false, 'quelle' => ''], 'Vorgabe ohne gespeicherten Versandweg falsch');
+    check($st['invoices'][0]['versand'] == ['weg' => '', 'duplikat' => false, 'email' => '', 'handy' => '', 'passwort' => '', 'gespeichert' => false, 'quelle' => ''], 'Vorgabe ohne gespeicherten Versandweg falsch');
     rejects(fn() => $app->invoiceEmail($vi, ['invoice_id' => $id, 'email' => 'erika@example.org']), 'Versand ohne Handynummer', 422);
     rejects(fn() => $app->invoiceEmail($vi, ['invoice_id' => $id, 'email' => 'keine-adresse', 'handy' => '0170 1234567']), 'Versand an ungültige Adresse', 422);
     $e = $app->invoiceEmail($vi, ['invoice_id' => $id, 'email' => 'erika@example.org', 'handy' => '0170 1234567', 'merken' => true]);
     check($e['status'] === 'simulated' && !$mailer->mails && !$sms, 'Im Testmodus wurde etwas verschickt');
     $inv = $app->state($vi, $br)['invoices'][0];
     check($inv['mail']['status'] === 'simulated' && $inv['mail']['weg'] === 'sms', 'Versandstand nicht gespeichert');
-    check($inv['versand'] === ['weg' => 'mail', 'duplikat' => false, 'gespeichert' => true, 'quelle' => '', 'email' => 'erika@example.org', 'handy' => '+491701234567'], 'Versandweg nicht für den Patienten gemerkt');
+    check($inv['versand'] == ['weg' => 'mail', 'duplikat' => false, 'gespeichert' => true, 'quelle' => '', 'email' => 'erika@example.org', 'handy' => '+491701234567', 'passwort' => ''], 'Versandweg nicht für den Patienten gemerkt');
     // Kein Klartext in der Datenbank: weder Name noch Adresse noch Nummer.
     $zeile = $app->db->one('SELECT * FROM patient_versand');
     check(!str_contains(json_encode($zeile), 'example.org') && !str_contains(json_encode($zeile), '1701234567') && !str_contains(json_encode($zeile), 'Musterfrau') && strlen($zeile['schluessel']) === 64, 'Kontakt im Klartext gespeichert');
@@ -248,6 +248,31 @@ try {
     $nachricht = (new ReceiptMailer(new Config($v)))->invoiceMessage('erika@example.org', $mailer->mails[0]['pdf'], 'RE2026-0042', 'Hinweis zum Passwort.', true);
     $anhang = $nachricht->getAttachments()[0];
     check($anhang[1] === 'Rechnung-RE2026-0042.zip' && $anhang[4] === 'application/zip' && str_contains($nachricht->Body, 'ZIP-Datei') && $nachricht->Subject === 'Ihre Rechnung', 'E-Mail mit ZIP-Anhang falsch');
+    // 6c. Der Patient hat den Passwortweg selbst gewählt (Fragebogen, Unterschriftenpad): sein Wunsch geht vor der Einstellung.
+    $aus = sys_get_temp_dir() . '/ks-vs-wunsch-' . bin2hex(random_bytes(4)); mkdir($aus . '/versand', 0700, true); $dirs[] = $aus;
+    Versand::$austausch = $aus;
+    $wunsch = ['format' => 1, 'name' => 'Erika Musterfrau', 'geburtsdatum' => '1980-04-12', 'weg' => 'mail', 'email' => 'erika@example.org'];
+    file_put_contents("$aus/versand/00000000000000d1.json", json_encode($wunsch + ['passwort' => 'birthdate']));
+    $app->db->query("UPDATE invoice_inbox SET mail_status='',mail_sent_at=NULL WHERE id=?", [$id]);
+    $app->openInbox();
+    $w = $app->versandWahl($id);
+    check($w['weg'] === 'mail' && $w['passwort'] === 'birthdate' && $w['handy'] === '', 'Passwortwunsch nicht übernommen: ' . json_encode($w));
+    $sms = []; $mailer->mails = [];
+    $e = $app->versandSenden([$id]);
+    check($e['mail'] === 1 && !$sms && count($mailer->mails) === 1 && str_contains($mailer->mails[0]['hinweis'], 'TTMMJJJJ'), 'Wunsch „Geburtsdatum“ gilt nicht vor der Einstellung „SMS“: ' . $e['message']);
+    check($app->db->one('SELECT mail_weg FROM invoice_inbox WHERE id=?', [$id])['mail_weg'] === 'birthdate', 'Verwendeter Passwortweg nicht vermerkt');
+    $app->versandMerken($id, ['weg' => 'mail', 'email' => 'erika2@example.org']);   // Adresse von Hand geändert: der Wunsch bleibt
+    check($app->versandWahl($id)['passwort'] === 'birthdate' && $app->versandWahl($id)['email'] === 'erika2@example.org', 'Wunsch geht beim Ändern der Adresse verloren');
+    $app->versandMerken($id, ['weg' => 'post']);
+    check($app->versandWahl($id)['passwort'] === '', 'Passwortwunsch bleibt bei Versand per Post');
+    file_put_contents("$aus/versand/00000000000000d2.json", json_encode($wunsch + ['passwort' => 'sms']));   // SMS gewünscht, aber keine Handynummer
+    $app->db->query("UPDATE invoice_inbox SET mail_status='',mail_sent_at=NULL WHERE id=?", [$id]);
+    $zeile = $app->openInbox()[0];
+    check($app->versandWahl($id)['passwort'] === 'sms' && $zeile['versand']['weg'] !== 'mail' && str_contains($zeile['versand']['grund'], 'Handy'), 'Wunsch „SMS“ ohne Handynummer nicht als Hindernis gemeldet: ' . json_encode($zeile['versand']));
+    file_put_contents("$aus/versand/00000000000000d3.json", json_encode($wunsch + ['passwort' => 'unsinn']));
+    $app->openInbox();
+    check($app->versandWahl($id)['passwort'] === '', 'Unbekannter Passwortweg übernommen');
+    Versand::$austausch = '/nicht/vorhanden';
 
     // 7. Einstellungen: E-Mail-Rechnungen nur mit eingeschaltetem E-Mail-Versand; unbekannte Auswahl abgelehnt.
     check(isset(Settings::SCHEMA['versand']['fields']['passwort']['choices']['birthdate']) && isset(Settings::SCHEMA['versand']['fields']['standard']['choices']['post']), 'Einstellungen des Rechnungsversands fehlen');

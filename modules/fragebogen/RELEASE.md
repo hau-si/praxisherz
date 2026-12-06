@@ -1,5 +1,17 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.25
+
+- **Rechnungsversand: Passwortweg wählen und unterschreiben** (Wunsch des Nutzers): Die Frage „Rechnungsversand“ kennt jetzt zwei E-Mail-Antworten:
+  „per E-Mail, Passwort per SMS“ und „per E-Mail, Passwort ist das Geburtsdatum“. Im Editor lässt sich eine Antwort **vorbelegen**
+  („Vorbelegte Antwort“); der Patient kann sie ändern. Die Kasse verschickt dem Patienten danach so, wie er es gewählt hat.
+- Muster „Privatpatient“: vorbelegt ist „per E-Mail als geschützte Datei – das Passwort kommt per SMS“; bei beiden E-Mail-Antworten bestätigt der
+  Patient seinen Wunsch mit einer **Unterschrift** (bei SMS zusätzlich Pflichtfeld Handynummer). Die Unterschrift steht im PDF des Fragebogens.
+- **Vorhandene Installationen:** Muster werden nicht neu angelegt. Bitte unter Vorlagen die Frage zum Rechnungsversand im Editor anpassen
+  (Antworten, Bedeutung, Vorbelegung, Unterschrift mit „nur wenn“). Die bisherige Bedeutung „per E-Mail“ bleibt gültig (Passwort nach Einstellung der Kasse).
+- Die Vorbelegung zeigt der Briefkasten erst ab 0.1.0-beta.8 – **bitte den Briefkasten auf dem Webspace aktualisieren**.
+- Keine Entwürfe gezeigt. Wortlaut der Einwilligung nicht rechtlich geprüft; nicht im Browser am Handy und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.24
 
 - **Rechnungsversand im Fragebogen** (Wunsch des Nutzers): Der Patient wählt selbst, ob er Privatrechnungen **per Brief** (auf Wunsch mit Duplikat)

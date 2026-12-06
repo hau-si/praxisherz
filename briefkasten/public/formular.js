@@ -430,8 +430,10 @@
       if (b.hilfe) s.appendChild(el('p', 'hinweis', txt(bg, b, 'hilfe')));
       var meld = el('p', 'fehler');
       meld.hidden = true;
-      var wert = z.antworten[b.id];
       var setzen = function (w) { if (leer(b, w)) delete z.antworten[b.id]; else z.antworten[b.id] = w; };
+      // Vorbelegte Antwort der Praxis: gilt, solange der Patient nichts anderes gewählt hat.
+      if (b.typ === 'auswahl' && z.antworten[b.id] === undefined && typeof b.vorwahl === 'number' && (b.optionen || [])[b.vorwahl]) setzen(b.vorwahl);
+      var wert = z.antworten[b.id];
       var lesen = null;
       var sofort = false;
 
