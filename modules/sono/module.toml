@@ -5,7 +5,7 @@
 [module]
 id = "sono"
 name = "Sono"
-version = "0.1.0-beta.4"
+version = "0.1.0-beta.5"
 core_api = "3"
 description = "Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts, Bilder zurück in den Netzwerkordner, Befund zusammenklicken, PDF und Eintrag in die T2med-Akte."
 
@@ -77,6 +77,11 @@ purpose = "Patient aus T2med übernehmen, Befund als PDF und als Eintrag in die 
 [[connections]]
 id = "ablage"
 purpose = "Sonobilder, Clips und Befunde im Netzwerkordner ablegen (Ordner je Patientennummer)"
+required = false
+
+[[connections]]
+id = "briefkopf"
+purpose = "Praxislogo aus Einrichtung → Praxisdaten im Kopf des Befund-PDF"
 required = false
 
 [backup]

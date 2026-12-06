@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.184",
+    "punkte": [
+      {
+        "titel": "Sono: Diagnosen und Procedere gehen mit an T2med",
+        "text": "An einem Befundbaustein lässt sich eine Diagnose hinterlegen, zum Beispiel Gallensteine als Dauerdiagnose. Ist der Baustein gewählt, geht die Diagnose als gesichert an T2med – eine Dauerdiagnose je Patient nur beim ersten Mal. Neu ist auch das Feld „Procedere“ mit Vorschlägen wie „Kontrolle in 6 Monaten“. Bitte die mitgelieferten ICD-Codes unter Sono → Bausteine ansehen.",
+        "link": "/sono/bausteine",
+        "modul": "sono"
+      },
+      {
+        "titel": "Sono: Befund-PDF in drei Aussehen, mit Praxislogo",
+        "text": "Unter Sono → Einstellungen → Befund-PDF wählen Sie das Aussehen des Befunds. Das Praxislogo dafür hinterlegen Sie einmal unter Einrichtung → Praxisdaten.",
+        "link": "/verwaltung/praxis#logo",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.183",
     "punkte": [
       {

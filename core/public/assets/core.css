@@ -904,12 +904,9 @@ p.leerstand svg.ico { width: 22px; height: 22px; color: var(--grau-8); }
 .pf-6 { --pf: var(--person-6); } .pf-7 { --pf: var(--person-7); } .pf-8 { --pf: var(--person-8); } .pf-9 { --pf: var(--person-9); } .pf-10 { --pf: var(--person-10); }
 .pf-11 { --pf: var(--person-11); } .pf-12 { --pf: var(--person-12); } .pf-13 { --pf: var(--person-13); } .pf-14 { --pf: var(--person-14); } .pf-15 { --pf: var(--person-15); } .pf-16 { --pf: var(--person-16); } .pf-17 { --pf: var(--person-17); } .pf-18 { --pf: var(--person-18); } .pf-19 { --pf: var(--person-19); } .pf-20 { --pf: var(--person-20); }
 .avatar[class*="pf-"] { background: var(--pf); color: var(--weiss); }
-.side-kopf { margin: -24px -16px 0; padding: 20px 16px 16px; background: var(--pf, var(--teal)); color: var(--weiss); display: flex; flex-direction: column; gap: 16px; }
-.side-kopf .brand, .side-kopf .brand:hover strong { color: var(--weiss); }
-.side-kopf .brand span.sub { color: var(--weiss); opacity: .85; }
-.side-kopf .mark { background: transparent; border: 2px solid var(--weiss); box-sizing: border-box; }
-.side-person { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 12px; color: var(--weiss); text-decoration: none; }
-.side-person:hover, .side-person:focus-visible { outline: 2px solid var(--weiss); }
+.side-kopf { display: flex; flex-direction: column; gap: 14px; }   /* Logo wie im übrigen Design; nur der Bereich der Person trägt ihre Farbe */
+.side-person { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--pf, var(--teal)); color: var(--weiss); text-decoration: none; }
+.side-person:hover, .side-person:focus-visible { outline: 2px solid var(--pf, var(--teal)); outline-offset: 2px; }
 .side-person .avatar { width: 42px; height: 42px; font-size: 16px; background: var(--weiss); color: var(--pf, var(--teal)); }
 .side-person small { display: block; font-size: 12px; color: var(--weiss); opacity: .85; }
 .side-person strong { display: block; font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
@@ -924,4 +921,4 @@ button.farbwahl:hover { background: var(--pf); outline: 2px solid var(--grau-8);
 .avatar-farbe-wahl { position: absolute; z-index: 20; top: calc(100% + 12px); left: 0; width: 300px; max-width: calc(100vw - 48px); padding: 14px 16px; background: var(--weiss); border: 1px solid var(--grau-4); border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .14); }
 .avatar-farbe-wahl p { margin: 4px 0 12px; }
 button.farbwahl.gew { outline: 3px solid var(--grau-12); outline-offset: 2px; }
-@media (max-width: 760px) { body.menu-auf aside.side .side-kopf { margin: 0; border-radius: 12px; padding: 14px; } }
+img.praxis-logo { max-width: 320px; max-height: 110px; border: 1px solid var(--grau-4); border-radius: 8px; padding: 8px; background: var(--weiss); }

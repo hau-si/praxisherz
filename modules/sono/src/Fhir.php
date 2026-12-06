@@ -106,26 +106,49 @@ class Fhir {
         self::antwortPruefen($a['status'], $a['body']);
     }
 
-    /** Akteneintrag (Freitext mit Kürzel) als Transaktion (nur dokumentierte Funktionen). */
-    public static function eintragRessource(string $kontext, string $kuerzel, string $text, int $zeit): array {
-        return ['resourceType' => 'Bundle', 'type' => 'transaction', 'entry' => [['request' => ['method' => 'POST', 'url' => 'Observation'], 'resource' => [
+    /** Gesicherte Diagnose (Condition, Profil „Diagnose“ des Leitfadens): ICD-10-GM mit Sicherheit G, Relevanz akut oder dauerhaft. $d: icd, text, rel. */
+    public static function diagnoseRessource(string $kontext, array $d, int $zeit): array {
+        return ['resourceType' => 'Condition', 'meta' => ['profile' => ['https://fhir.t2med.de/StructureDefinition/FhirApiConditionDiagnose|1.0.0']],
+            'identifier' => [['system' => self::KONTEXT, 'value' => $kontext]],
+            'extension' => [['url' => 'https://fhir.t2med.de/StructureDefinition/FhirApiDiagnoseRelevanz', 'valueCode' => $d['rel'] === 'dauerhaft' ? 'dauerhaft' : 'akut']],
+            'code' => ['coding' => [['system' => 'http://fhir.de/CodeSystem/bfarm/icd-10-gm', 'code' => (string)$d['icd'],
+                'extension' => [['url' => 'http://fhir.de/StructureDefinition/icd-10-gm-diagnosesicherheit', 'valueCoding' => ['system' => 'https://fhir.kbv.de/CodeSystem/KBV_CS_SFHIR_ICD_DIAGNOSESICHERHEIT', 'code' => 'G']]]]],
+                'text' => mb_substr((string)$d['text'], 0, 200)],
+            'onsetDateTime' => date(DATE_ATOM, $zeit)];
+    }
+
+    /** Procedere (Procedure, Profil „Procedere“ des Leitfadens): freier Text. */
+    public static function procedereRessource(string $kontext, string $text, int $zeit): array {
+        return ['resourceType' => 'Procedure', 'meta' => ['profile' => ['https://fhir.t2med.de/StructureDefinition/FhirApiProcedureProcedere|1.0.0']],
+            'identifier' => [['system' => self::KONTEXT, 'value' => $kontext]], 'code' => ['text' => mb_substr($text, 0, 300)],
+            'extension' => [['url' => 'https://fhir.t2med.de/StructureDefinition/FhirApiFeststellungszeitpunkt', 'valueDateTime' => date(DATE_ATOM, $zeit)]]];
+    }
+
+    /** Akteneintrag (Freitext mit Kürzel), dazu Diagnosen und Procedere, als eine Transaktion: alles oder nichts (nur dokumentierte Funktionen). */
+    public static function eintragRessource(string $kontext, string $kuerzel, string $text, int $zeit, array $diagnosen = [], string $procedere = ''): array {
+        $e = [['request' => ['method' => 'POST', 'url' => 'Observation'], 'resource' => [
             'resourceType' => 'Observation', 'meta' => ['profile' => ['https://fhir.t2med.de/StructureDefinition/FhirApiObservationFreitext|1.0.0']],
             'identifier' => [['system' => self::KONTEXT, 'value' => $kontext]],
             'extension' => [['url' => 'https://fhir.t2med.de/StructureDefinition/FhirApiFreitextKuerzel', 'valueString' => $kuerzel]],
-            'status' => 'final', 'effectiveDateTime' => date(DATE_ATOM, $zeit), 'valueString' => mb_substr($text, 0, 4000)]]]];
+            'status' => 'final', 'effectiveDateTime' => date(DATE_ATOM, $zeit), 'valueString' => mb_substr($text, 0, 4000)]]];
+        foreach ($diagnosen as $d) $e[] = ['request' => ['method' => 'POST', 'url' => 'Condition'], 'resource' => self::diagnoseRessource($kontext, $d, $zeit)];
+        if (trim($procedere) !== '') $e[] = ['request' => ['method' => 'POST', 'url' => 'Procedure'], 'resource' => self::procedereRessource($kontext, trim($procedere), $zeit)];
+        return ['resourceType' => 'Bundle', 'type' => 'transaction', 'entry' => $e];
     }
 
-    /** Schreibt den Akteneintrag der Untersuchung in die T2med-Akte. Wirft mit verständlicher Meldung. */
-    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void {
+    /** Schreibt den Akteneintrag der Untersuchung – mit Diagnosen und Procedere – in die T2med-Akte. Wirft mit verständlicher Meldung. */
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $diagnosen = [], string $procedere = ''): void {
         if (!preg_match('/^[A-Za-z0-9._-]{1,128}$/D', $kontext)) throw new \InvalidArgumentException('Ungültiger T2med-Kontext.');
         $basis = rtrim((string)($this->v['base_url'] ?? ''), '/');
         if ($basis === '') throw new \RuntimeException('T2med ist in der Basis nicht eingerichtet (Einrichtung → T2med).');
-        $a = $this->anfrage($basis, $token, 'POST', self::eintragRessource($kontext, $kuerzel, $text, $zeit), ['Content-Type: application/fhir+json'], '');
+        $a = $this->anfrage($basis, $token, 'POST', self::eintragRessource($kontext, $kuerzel, $text, $zeit, $diagnosen, $procedere), ['Content-Type: application/fhir+json'], '');
         $body = $a['body'];
-        $antwort = is_array($body) && ($body['resourceType'] ?? '') === 'Bundle' ? ($body['entry'][0]['response'] ?? []) : null;
-        if ($a['status'] >= 200 && $a['status'] < 300 && is_array($antwort)) {
-            $status = (int)($antwort['status'] ?? 0);
-            self::antwortPruefen($status ?: 500, $antwort['outcome'] ?? null);
+        $teile = is_array($body) && ($body['resourceType'] ?? '') === 'Bundle' && is_array($body['entry'] ?? null) && $body['entry'] ? $body['entry'] : null;
+        if ($a['status'] >= 200 && $a['status'] < 300 && $teile !== null) {
+            foreach ($teile as $teil) {   // jeder Teil der Transaktion muss angenommen sein
+                $antwort = is_array($teil['response'] ?? null) ? $teil['response'] : [];
+                self::antwortPruefen((int)($antwort['status'] ?? 0) ?: 500, $antwort['outcome'] ?? null);
+            }
             return;
         }
         self::antwortPruefen($a['status'] >= 200 && $a['status'] < 300 ? 502 : $a['status'], $body);
