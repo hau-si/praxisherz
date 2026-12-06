@@ -226,6 +226,7 @@ final class Urlaub {
         foreach ($neu as $d => $n) $st->execute([$d, $n]);
         $p->commit();
         Speicher::einstellen('feiertage_stand', $stand);
+        Speicher::einstellen('feiertage_zeitraum', $f['von'] . '|' . $f['bis']);
         self::$praxistage = null;
         self::$staende = [];
     }
@@ -240,6 +241,25 @@ final class Urlaub {
     }
 
     public static function feiertag(string $tag): bool { return isset(self::praxistage()['feiertag'][$tag]); }
+
+    /**
+     * Feiertage eines Jahres aus Praxis → Öffnungszeiten (Datum => Name), oder null, wenn die Liste der Basis das Jahr nicht ganz abdeckt
+     * (ältere Basis, noch kein Abgleich). Eine leere Liste heißt: bekannt, aber kein Feiertag gewählt.
+     * @return array<string,string>|null
+     */
+    public static function feiertageImJahr(int $jahr): ?array {
+        $z = explode('|', Speicher::einstellung('feiertage_zeitraum'));
+        if (count($z) !== 2 || $z[0] > $jahr . '-01-01' || $z[1] < $jahr . '-12-31') return null;
+        $out = array_filter(self::praxistage()['feiertag'], fn($d) => str_starts_with((string)$d, $jahr . '-'), ARRAY_FILTER_USE_KEY);
+        ksort($out);
+        return $out;
+    }
+
+    /** Feiertage des Jahres, die auf Montag bis Freitag fallen (für den Gehaltsrechner), oder null, wenn die Liste das Jahr nicht abdeckt. */
+    public static function feiertageWerktags(int $jahr): ?int {
+        $f = self::feiertageImJahr($jahr);
+        return $f === null ? null : count(array_filter(array_keys($f), fn($d) => (int)date('N', strtotime($d . ' 12:00:00')) <= 5));
+    }
 
     // ---- Arbeitstage und Soll -------------------------------------------------------------------------------------------------
 

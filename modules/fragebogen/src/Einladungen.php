@@ -313,6 +313,7 @@ final class Einladungen {
             'sprache' => isset($e['bogen']['sprachen'][$sprache]) ? $sprache : 'de'];
         Speicher::pdo()->prepare('UPDATE einladungen SET status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?, geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE id = ?')
             ->execute([$zeit, $k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), $gebOk, Boegen::punkte($e['bogen'], $antworten), time(), $e['id']]);
+        if ($gebOk === 1) Rechnungsversand::melden($e, $inhalt);   // Versandwahl an die Kasse; bei falschem Geburtsdatum erst nach der Freigabe
     }
 
     /** Inhalt einer Einladung für den Briefkasten (ohne Patientendaten). */

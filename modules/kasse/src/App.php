@@ -347,7 +347,7 @@ final class App {
         return !empty($eingabe['vergessen']) ? $this->versand->vergessen($id) : $this->versand->merken($id, $eingabe);
     }
     /** Sammelversand markierter Rechnungen nach dem Versandweg je Patient bzw. der Regel der Einstellungen. */
-    public function versandSenden(array $ids): array { return $this->versand->sammel($ids); }
+    public function versandSenden(array $ids): array { $this->versand->uebernehmen(); return $this->versand->sammel($ids); }
     /** Offene T2med-Rechnung des Patienten an der Kasse verschlüsselt per E-Mail schicken; auf Wunsch den Weg für den Patienten merken. */
     public function invoiceEmail(array $visit, array $input): array {
         $rechnungId = $this->rechnungFuerBesuch($visit, $input);
@@ -367,6 +367,7 @@ final class App {
 
     public function openInbox(): array {
         if (!$this->config->get('invoice_inbox', 'enabled', false)) return [];
+        $this->versand->uebernehmen();   // Versandwahl der Patienten aus dem Fragebogen
         $out = [];
         foreach (InboxOverview::build($this->db, $this->config)['items'] as $i) {
             if ($i['status'] !== 'offen') continue;

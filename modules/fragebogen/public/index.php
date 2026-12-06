@@ -396,6 +396,7 @@ try {
                 case 'freigeben':
                     $darf($r['lesen']);
                     Einladungen::freigeben($id, $wer);
+                    if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) \KienzleFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e));
                     fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'frei');
                 case 'ablegen':
                     $darf($r['lesen']);

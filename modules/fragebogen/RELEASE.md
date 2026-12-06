@@ -1,5 +1,20 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.24
+
+- **Rechnungsversand im Fragebogen** (Wunsch des Nutzers): Der Patient wählt selbst, ob er Privatrechnungen **per Brief** (auf Wunsch mit Duplikat)
+  oder **per E-Mail** bekommt. Die Wahl geht an das Modul Kasse und ist dort die Voreinstellung für diesen Patienten (Einzel- und Sammelversand).
+  - Im Editor hat jede Auswahlfrage den Haken „Rechnungsversand“; darunter legen Sie je Antwort fest, was sie bedeutet (Brief, Brief mit Duplikat,
+    E-Mail, keine Bedeutung).
+  - E-Mail-Adresse und Handynummer (für das Passwort per SMS) nimmt der Fragebogen zuerst aus Fragen, die nur bei der Antwort „E-Mail“ erscheinen,
+    sonst aus den ersten Fragen dieser Art im Bogen, sonst aus der Einladung.
+  - Gemeldet wird, sobald der Bogen ausgefüllt ist und das Geburtsdatum stimmt – sonst erst nach „Geprüft – freigeben“. Beim ausgefüllten Bogen
+    steht, was der Patient gewählt hat.
+  - Das Muster **„Aufnahmebogen Privatpatienten“** enthält die drei Fragen jetzt (auch auf Englisch). Ein schon angelegter Bogen ändert sich nicht:
+    dort die Frage im Editor ergänzen.
+- Der Briefkasten auf dem Webspace braucht dafür keine neue Fassung.
+- **Nicht geprüft:** auf der VM, mit echtem Briefkasten auf dem Webspace. Für den Editor wurden keine Entwürfe gezeigt.
+
 ## 0.1.0-beta.23
 
 - **51 Scores sind jetzt mitgeliefert – alle ausgeschaltet** (Wunsch des Nutzers; bisher gab es sie nur als Datei zum Importieren). Sie stehen unter

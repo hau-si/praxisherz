@@ -331,6 +331,7 @@
     const [merkenPost, merkenPostFeld] = haken('Für diesen Patienten merken: immer per Post', wahl.weg === 'post' || !wahl.gespeichert);
     const postFelder = knoten('div', '', 'invoice-versand');
     postFelder.append(duplikatZeile, merkenPost);
+    if (wahl.quelle === 'fragebogen' && wahl.weg === 'post') postFelder.append(knoten('p', 'Vom Patienten im Fragebogen gewählt: per Brief' + (wahl.duplikat ? ' mit Duplikat' : '') + '.', 'muted small'));
     const mitSms = st.versand?.passwort === 'sms';
     const [mailZeile, mailFeld] = textfeld('E-Mail-Adresse', 'email', wahl.email, 'name@example.org');
     const [handyZeile, handyFeld] = textfeld('Handynummer (Passwort per SMS)', 'tel', wahl.handy, '0170 1234567');
@@ -338,6 +339,7 @@
     const mailFelder = knoten('div', '', 'invoice-versand');
     mailFelder.append(mailZeile);
     if (mitSms) mailFelder.append(handyZeile);
+    if (wahl.quelle === 'fragebogen' && wahl.weg === 'mail') mailFelder.append(knoten('p', 'Vom Patienten im Fragebogen gewählt: per E-Mail.', 'muted small'));
     mailFelder.append(merkenMail, knoten('p', mitSms ? 'Die Rechnung geht verschlüsselt per E-Mail, das Passwort getrennt per SMS.'
       : 'Die Rechnung geht verschlüsselt per E-Mail. Passwort ist das Geburtsdatum des Patienten (TTMMJJJJ).', 'muted small'));
     if (mitSms && st.versand && !st.versand.sms) mailFelder.append(knoten('p', 'SMS ist in Praxisherz noch nicht eingerichtet (Einrichtung → Verbindungen).', 'tag warn'));

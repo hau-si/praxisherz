@@ -256,6 +256,61 @@
     }
    },
    {
+    "id": "rgversand",
+    "typ": "auswahl",
+    "frage": "Wie möchten Sie Ihre Rechnungen erhalten?",
+    "hilfe": "Per E-Mail kommt die Rechnung als geschützte Datei; das Passwort erhalten Sie getrennt.",
+    "pflicht": false,
+    "kurz": "Rechnung",
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Per Brief",
+      "punkte": 0,
+      "kurz": "per Brief"
+     },
+     {
+      "text": "Per Brief, mit einem zweiten Exemplar für die Versicherung",
+      "punkte": 0,
+      "kurz": "per Brief mit Duplikat"
+     },
+     {
+      "text": "Per E-Mail",
+      "punkte": 0,
+      "kurz": "per E-Mail"
+     }
+    ],
+    "versand": [
+     "post",
+     "postdup",
+     "email"
+    ]
+   },
+   {
+    "id": "rgemail",
+    "typ": "email",
+    "frage": "An welche E-Mail-Adresse dürfen wir Ihre Rechnungen senden?",
+    "pflicht": true,
+    "kurz": "Rechnung an",
+    "akte": true,
+    "wenn": {
+     "id": "rgversand",
+     "wert": 2
+    }
+   },
+   {
+    "id": "rghandy",
+    "typ": "telefon",
+    "frage": "Ihre Handynummer für das Passwort zur Rechnung (per SMS)",
+    "pflicht": false,
+    "kurz": "Handy für Rechnung",
+    "akte": true,
+    "wenn": {
+     "id": "rgversand",
+     "wert": 2
+    }
+   },
+   {
     "id": "pvsinfo",
     "typ": "info",
     "frage": "Einwilligungserklärung/Schweigepflichtentbindungserklärung",
@@ -632,6 +687,21 @@
      "rechnungan": {
       "frage": "Who should the invoice be sent to?",
       "hilfe": "Name, date of birth and address of the insured person or invoice recipient"
+     },
+     "rgversand": {
+      "frage": "How would you like to receive your invoices?",
+      "hilfe": "By email the invoice arrives as a protected file; you will receive the password separately.",
+      "optionen": [
+       "By post",
+       "By post, with a second copy for your insurer",
+       "By email"
+      ]
+     },
+     "rgemail": {
+      "frage": "Which email address may we send your invoices to?"
+     },
+     "rghandy": {
+      "frage": "Your mobile number for the invoice password (by text message)"
      },
      "hinweisgoae": {
       "frage": "Note on billing",

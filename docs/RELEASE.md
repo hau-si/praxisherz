@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.175
+
+- **Öffnungszeiten und Feiertage kommen von selbst bei den Modulen an:** Die Basis verteilt Wochenzeiten, Schließungen und Feiertage jetzt einmal am
+  Tag von selbst (beim ersten Aufruf der Startseite oder einer Modulseite). Bisher geschah das nur nach einer Änderung oder beim Öffnen der Seite
+  Öffnungszeiten – ein neu installiertes Modul Personal kannte die Feiertage sonst nicht und zählte sie als Urlaubstage.
+- Mitgeliefert: Fragebogen 0.1.0-beta.24 und Kasse 2.3.4-beta.93 (Patient wählt den Rechnungsversand im Fragebogen), Personal 0.1.0-beta.27.
+- Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.174
 
 - **Suche und „Neu in Praxisherz“** kennen die neuen Funktionen der Module: „SMS an Patienten“ (Telefon 0.1.0-beta.67) und
