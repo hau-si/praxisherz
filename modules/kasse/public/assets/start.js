@@ -15,7 +15,8 @@ const ZAHL_SYMBOL = {card: 'karte', cash: 'bar', transfer: 'ueberweisung'};
 const mitSymbol = (e, name) => { if (name) e.prepend(sym(name), ' '); return e; };
 const ART = {card: 'Karte', cash: 'Bar', transfer: 'Überweisung'};
 const ARTEN = [['alle', 'Alle'], ['t2med', 'T2med'], ['igel', 'IGeL']];
-let rechte = {}, art = 'alle', items = [], erledigt = [], jetzt = Math.floor(Date.now() / 1000), letter = false, aktiv = null, filter = 'offen', bekannt = null, ersterLauf = true;
+let rechte = {}, art = 'alle', items = [], erledigt = [], jetzt = Math.floor(Date.now() / 1000), letter = false, aktiv = null, filter = 'offen', bekannt = null, ersterLauf = true, versand = {};
+const markiert = new Set();   // für den Sammelversand markierte Rechnungen (nur im Browser)
 
 // Startlinks aus T2med (und der Testpatient) zeigen auf die Startadresse: die Kassenansicht mit dem Patienten öffnet rechts in dieser Seite
 // (mit Seitenleiste und Rechnungsliste); die Rechnungsliste wählt dann nicht von selbst eine andere Rechnung vor.
@@ -205,7 +206,17 @@ function zeile(invoice) {
   if (invoice.t2med) marken.append(t2medMarke('Patient ist mit T2med verbunden: Zahlungen werden in der Akte dokumentiert'));
   if (invoice.parked) marken.append(el('span', 'zurückgestellt', 'tag warn'));
   if (invoice.transfer) marken.append(el('span', 'überwiesen', 'tag info'));
-  if (invoice.letter && invoice.letter.status === 'sent') marken.append(el('span', 'per Post', 'tag info'));
+  if (invoice.letter && invoice.letter.status === 'sent') marken.append(el('span', invoice.letter.duplikat ? 'per Post + Duplikat' : 'per Post', 'tag info'));
+  if (invoice.mail && invoice.mail.status) marken.append(el('span', invoice.mail.status === 'sent' ? 'per E-Mail' : invoice.mail.status === 'simulated' ? 'E-Mail (Test)' : 'E-Mail unklar', invoice.mail.status === 'unknown' ? 'tag warn' : 'tag info'));
+  if (versandMoeglich()) {
+    // Sammelversand: Kästchen zum Markieren und der Weg, den diese Rechnung nähme (gespeichert je Patient oder Regel der Einstellungen).
+    const v = invoice.versand || {}, kasten = Object.assign(document.createElement('input'), {type: 'checkbox', className: 'versand-wahl', checked: markiert.has(invoice.id)});
+    kasten.title = 'Für den Sammelversand markieren'; kasten.setAttribute('aria-label', 'Rechnung ' + invoice.number + ' für den Sammelversand markieren');
+    kasten.onchange = () => { if (kasten.checked) markiert.add(invoice.id); else markiert.delete(invoice.id); versandLeiste(); };
+    marken.prepend(kasten);
+    if (v.weg) marken.append(mitSymbol(el('span', v.weg === 'mail' ? 'E-Mail' : v.duplikat ? 'Post + Duplikat' : 'Post', 'tag versand-weg'), v.weg === 'mail' ? 'mail' : 'brief'));
+    else if (v.wunsch) { const t = el('span', (v.wunsch === 'mail' ? 'E-Mail' : 'Post') + ' nicht möglich', 'tag warn'); t.title = v.grund || ''; marken.append(t); }
+  }
   const knoepfe = el('span', '', 'vg-aktionen');
   knoepfe.append(symbolKnopf(invoice.parked ? 'holen' : 'zurueck', invoice.parked ? 'Zurückholen (wieder unter „Offen“)' : 'Zurückstellen (aus „Offen“ ausblenden)', () => marke(invoice, 'parked', !invoice.parked)));
   knoepfe.append(symbolKnopf('bank', invoice.transfer ? 'Nicht überwiesen' : 'Als überwiesen merken', () => marke(invoice, 'transfer', !invoice.transfer)));
@@ -217,6 +228,33 @@ function zeile(invoice) {
   const fuss = el('div', '', 'vg-fuss'); fuss.append(marken, knoepfe);
   box.append(zeilenKopf(invoice, () => oeffnen(invoice)), fuss);
   return box;
+}
+const versandMoeglich = () => !!rechte.letter && (letter || !!versand.email);
+const sichtbareOffene = () => [...document.querySelectorAll('#inbox .vg-zeile')].map(z => items.find(i => i.id === z.dataset.id)).filter(Boolean);
+/** Leiste über der Liste: alle sichtbaren markieren, markierte nach dem Versandweg je Patient versenden. */
+function versandLeiste() {
+  const leiste = $('versand-leiste');
+  for (const id of [...markiert]) if (!items.some(i => i.id === id)) markiert.delete(id);
+  const offene = sichtbareOffene();
+  leiste.hidden = !versandMoeglich() || offene.length === 0;
+  if (leiste.hidden) return;
+  const alleAn = offene.length > 0 && offene.every(i => markiert.has(i.id));
+  const alle = el('button', alleAn ? 'Keine markieren' : 'Alle markieren', 'small secondary'); alle.type = 'button';
+  alle.onclick = () => { for (const i of offene) { if (alleAn) markiert.delete(i.id); else markiert.add(i.id); } anzeigen(); };
+  const los = el('button', markiert.size ? markiert.size + ' versenden' : 'Versenden', 'small primary mit-icon'); los.type = 'button'; los.disabled = markiert.size === 0;
+  los.prepend(sym('senden'));
+  los.onclick = async () => {
+    const wahl = items.filter(i => markiert.has(i.id)), plan = w => wahl.filter(i => (i.versand || {}).weg === w);
+    const post = plan('post'), mail = plan('mail'), aus = wahl.length - post.length - mail.length;
+    const zeilen = [['Per Post', post.length + (post.some(i => i.versand.duplikat) ? ' (davon ' + post.filter(i => i.versand.duplikat).length + ' mit Duplikat)' : '')], ['Per E-Mail', String(mail.length) + (mail.length ? ' (verschlüsselt)' : '')]];
+    if (aus) zeilen.push(['Ausgelassen', aus + ' (kein Versandweg gespeichert oder Versand nicht möglich)']);
+    zeilen.push(['Folge', versand.live ? 'Post kostet Porto und Druck; ein zweiter Versand derselben Rechnung ist nicht möglich.' : 'Testmodus der Kasse: E-Mails werden nicht verschickt.']);
+    if (!(await window.ksRueckfrage(leiste, {titel: wahl.length + (wahl.length === 1 ? ' Rechnung' : ' Rechnungen') + ' versenden?', ja: 'Ja, versenden', zeilen}))) return;
+    los.disabled = true; los.setAttribute('aria-busy', 'true');
+    try { const r = await api('versand_senden', {ids: wahl.map(i => i.id)}); markiert.clear(); meldung(r.message, r.fehler === 0); } catch (error) { meldung(error.message); }
+    await liste();
+  };
+  leiste.replaceChildren(alle, el('span', markiert.size ? markiert.size + ' markiert' : 'Sammelversand', 'muted small'), los);
 }
 function zeileErledigt(item) {
   const box = el('div', '', 'vg-zeile ' + (item.storno ? 'rot' : item.open_transfer ? 'gelb' : 'grau') + (item.id === aktiv ? ' aktiv' : '')); box.dataset.id = item.id;
@@ -240,6 +278,7 @@ function anzeigen() {
   const sichtbar = alle.filter(i => imFilter(i) && suche.every(t => ((i.patient || '') + ' ' + i.number).toLowerCase().includes(t)));
   $('inbox').replaceChildren(...sichtbar.map(zeile));
   $('inbox-empty').hidden = sichtbar.length > 0;
+  versandLeiste();
   $('free-entry').classList.toggle('aktiv', aktiv === null);
   patientKarte();
 }
@@ -251,7 +290,7 @@ async function liste(still = false) {
   if (ersterLauf && startHash) startOeffnen(); else if (ersterLauf && patient()) zumPatienten();
   try {
     const result = await api('open_inbox', {}, still); items = result.items || [];
-    try { const proc = await api('processed', {}, still); rechte = {...rechte, ...(proc.rights || {})}; erledigt = (proc.items || []).map(x => ({...x, erledigt: true})); } catch { erledigt = []; } letter = !!(result.letter && result.letter.enabled);
+    try { const proc = await api('processed', {}, still); rechte = {...rechte, ...(proc.rights || {})}; erledigt = (proc.items || []).map(x => ({...x, erledigt: true})); } catch { erledigt = []; } letter = !!(result.letter && result.letter.enabled); versand = result.versand || {};
     jetzt = result.now || Math.floor(Date.now() / 1000); rechte = {...rechte, ...(result.rights || {})};
     items.sort((a, b) => b.received_at - a.received_at);
     // Die neueste Rechnung ist zuerst vorgewählt; später eingehende nur, wenn gerade nichts in Arbeit ist (nie mitten im Vorgang umschalten).

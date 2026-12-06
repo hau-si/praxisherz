@@ -222,6 +222,7 @@ try {
                     $patient = $kontext !== '' ? Start::patient($kontext) : null;
                     if ($kontext !== '' && !$patient) throw new InvalidArgumentException('Die Verbindung zur Patientenakte ist abgelaufen. Bitte erneut aus T2med öffnen.');
                     $geraet = (int)($_POST['geraet'] ?? 0);
+                    if ($geraet <= 0 && Geraete::fuerPlatz($k->arbeitsplatz()) === -1) throw new InvalidArgumentException('Bitte das Gerät wählen, an dem untersucht wird.');
                     $neu = Studien::anlegen($patient ?? ['name' => $_POST['name'] ?? '', 'geburtsdatum' => $_POST['geburtsdatum'] ?? '', 'nummer' => $_POST['nummer'] ?? ''], (string)($_POST['art'] ?? ''), $geraet, $patient ? 't2med' : 'hand', $wer, $patient ? $kontext : '');
                     Geraete::wahlMerken($k->arbeitsplatz(), $geraet);
                     sono_weiter(Ansicht::u('/', ['id' => $neu]), 'Der Patient steht jetzt auf der Warteliste des Geräts.');
@@ -270,6 +271,12 @@ try {
                 case '/einstellungen platz-loesen':
                     Geraete::platzLoesen((string)($k->arbeitsplatz()['id'] ?? ''));
                     sono_weiter(Ansicht::u('/einstellungen', ['g' => (int)($_POST['g'] ?? 0)]) . '#geraete', 'Zuordnung gelöst.');
+                case '/einstellungen platz-wahl':
+                    Geraete::wahlPlatzSetzen($k->arbeitsplatz() ?? []);
+                    sono_weiter($einst . '#geraete', 'An diesem Arbeitsplatz wird das Gerät jetzt bei jeder Untersuchung gewählt.');
+                case '/einstellungen platz-wahl-loesen':
+                    Geraete::wahlPlatzLoesen((string)($_POST['platz'] ?? ''));
+                    sono_weiter($einst . '#geraete', 'Entfernt.');
                 case '/einstellungen zuordnung':
                     $g = Geraete::eins((int)($_POST['g'] ?? 0)) ?? throw new InvalidArgumentException('Gerät nicht gefunden.');
                     $profil = $g['profil'];

@@ -1,8 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.175
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.2 (Übernahme erkennt Dateinamen der Form `35_20261015-172937_1`; Arbeitsplätze ohne Gerätevorwahl). Nicht auf der VM.
+- Nur Tests: Der Test „SFTP-Speicher als zweites Ziel“ (beta.172) scheiterte auf Rechnern mit `ssh-keygen`, weil sein erfundener Schlüssel dort geprüft wurde; deshalb entstand auf GitHub keine Vorabversion. Am Programm ändert sich nichts.
+
 ## 0.22.0-beta.174
 
-- Nur Tests: Der Test „SFTP-Speicher als zweites Ziel“ (beta.172) scheiterte auf Rechnern mit `ssh-keygen`, weil sein erfundener Schlüssel dort geprüft wurde; deshalb entstand auf GitHub keine Vorabversion. Am Programm ändert sich nichts.
+- **Suche und „Neu in Praxisherz“** kennen die neuen Funktionen der Module: „SMS an Patienten“ (Telefon 0.1.0-beta.67) und
+  „Rechnungsversand“ mit E-Mail, Sammelversand und Duplikat (Kasse 2.3.4-beta.92). An der Basis selbst ändert sich sonst nichts.
 
 ## 0.22.0-beta.173
 

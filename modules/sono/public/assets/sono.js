@@ -274,7 +274,8 @@
     wahl.addEventListener('change', function () {
       dateien = Array.prototype.filter.call(wahl.files || [], function (d) { return true; });
       // GDT-Dateien zuerst: dann stehen die Namen bereit, wenn die Bilder kommen
-      dateien.sort(function (a, b) { return (/\.gdt$/i.test(b.name) ? 1 : 0) - (/\.gdt$/i.test(a.name) ? 1 : 0); });
+      // danach in der Reihenfolge der Namen (…_2 vor …_10), damit die Bilder einer Serie ihre Reihenfolge behalten
+      dateien.sort(function (a, b) { return (/\.gdt$/i.test(b.name) ? 1 : 0) - (/\.gdt$/i.test(a.name) ? 1 : 0) || pfadVon(a).localeCompare(pfadVon(b), undefined, {numeric: true}); });
       vorschau();
     });
     ebene.addEventListener('change', vorschau);

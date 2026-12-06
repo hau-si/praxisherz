@@ -1,123 +1,1015 @@
 [
-  {"version": "0.22.0-beta.173", "punkte": [{"titel": "Neues Modul: Sono", "text": "Ultraschall ohne Abtippen: Ein Klick in der T2med-Akte legt den Patienten auf die Warteliste des Sonogeräts. Bilder und Clips kommen zurück und liegen im Netzwerkordner des Patienten. Den Befund klicken Sie aus Bausteinen zusammen – der Normalbefund ist vorgewählt, Messwerte vom Gerät stehen schon drin. Frühere Untersuchungen sehen Sie mit einem Klick daneben. Zum Einrichten: Einrichtung → Module, dann Sono → Einstellungen.", "link": "/verwaltung/module", "modul": "admin"}]},
-  {"version": "0.22.0-beta.172", "punkte": [{"titel": "Onlinespeicher: auch Hetzner Storage Box", "text": "Als zweites Ziel der Sicherung geht jetzt auch ein Speicher mit SFTP-Zugang, zum Beispiel eine Hetzner Storage Box. Sie tragen ihn unter Einrichtung → Verbindungen → Netzwerkspeicher ein und wählen ihn dann unter Sicherung → Onlinespeicher.", "link": "/verwaltung/sicherung#online", "modul": "admin"}]},
-  {"version": "0.22.0-beta.171", "punkte": [{"titel": "Sicherung: zusätzlich in einen Onlinespeicher", "text": "Neben dem Netzwerkspeicher kann Praxisherz eine zweite Sicherung außer Haus ablegen – bei einem Anbieter mit Rechenzentrum in Deutschland (Hetzner, IONOS, Synology C2 oder ein anderer S3-Speicher). Die Daten werden vorher auf dem Server verschlüsselt; Zugangsdaten und Passwort stehen auf dem neuen Schlüsselblatt.", "link": "/verwaltung/sicherung#online", "modul": "admin"}]},
-  {"version": "0.22.0-beta.170", "punkte": [{"titel": "Urlaubsplan: das Jahr als Kalender", "text": "Die Jahresansicht des Teams zeigt jetzt je Monat ein Kalenderblatt. Jeder farbige Strich an einem Tag ist eine abwesende Person. Ein Klick auf den Tag zeigt, wer fehlt.", "link": "/personal/urlaub?zeit=jahr", "modul": "personal"}]},
-  {"version": "0.22.0-beta.169", "punkte": [{"titel": "Urlaub: Hinweis auf Resturlaub, Woche, Monat, Jahr", "text": "Wer noch Urlaub aus dem Vorjahr hat, der zu verfallen droht, sieht von Januar bis zum Verfallstag einen Hinweis und bestätigt ihn mit einem Klick. Die Bestätigung bleibt dauerhaft in der Personalakte. Der Urlaubsplan zeigt das Team jetzt wahlweise für eine Woche, einen Monat oder das ganze Jahr. Krank ist rot.", "link": "/personal/urlaub", "modul": "personal"}]},
-  {"version": "0.22.0-beta.168", "punkte": [{"titel": "Personal: Heiligabend und Silvester je Vertrag, Vertrag ohne Gehalt", "text": "Im Vertragsstand legen Sie fest, ob der 24. und 31. Dezember einen ganzen, einen halben oder keinen Urlaubstag kosten. Ohne eigene Wahl gilt der Tarif: nach TV-Ärzte/VKA ist der ganze Tag frei, sonst die Einstellung der Praxis. Für Ärztinnen und Ärzte, die Gesellschafter sind, gibt es den Vertragsstand „ohne Gehalt“: Stunden, Urlaub und Dienstplan bleiben, Beträge werden nicht geführt.", "link": "/personal/team", "modul": "personal"}]},
-  {"version": "0.22.0-beta.167", "punkte": [{"titel": "Urlaub: Feiertage, Heiligabend und Silvester", "text": "An Feiertagen aus Praxis → Öffnungszeiten zählt nie ein Urlaubstag, auch nicht im Praxisurlaub über Weihnachten. Für den 24. und 31. Dezember legen Sie unter Personal → Einstellungen → Urlaub fest, ob der Tag einen ganzen, einen halben oder keinen Urlaubstag kostet; voreingestellt ist ein halber Tag.", "link": "/personal/einstellungen#urlaub", "modul": "personal"}]},
-  {"version": "0.22.0-beta.166", "punkte": [{"titel": "Personal: Gehaltstabellen übernehmen, Tarif für Ärztinnen und Ärzte", "text": "Unter Personal → Einstellungen → Tarif fügen Sie eine neue Gehaltstabelle aus dem Tarifvertrag ein, legen fest, von wann bis wann sie gilt, und prüfen sie in einer Vorschau. Neu ist der Tarif für angestellte Ärztinnen und Ärzte (TV-Ärzte/VKA); seine Tabelle tragen Sie selbst ein.", "link": "/personal/einstellungen#tarif", "modul": "personal"}]},
-  {"version": "0.22.0-beta.165", "punkte": [{"titel": "Dienstplan: Arbeitsplatz wechseln, filtern, Farben", "text": "Der Arbeitsplatz kann jetzt zu jeder Uhrzeit wechseln, unabhängig von der Pause. Die Wochenansicht filtern Sie nach MFA, Ärztin/Arzt und weiteren. Die Farbe jedes Arbeitsplatzes wählen Sie unter Aufgaben → Listen → Arbeitsplätze.", "link": "/personal/dienstplan", "modul": "personal"}, {"titel": "Gehalt und Kosten: Filter und Krankheitstage", "text": "Die Übersicht lässt sich nach MFA, Ärztin/Arzt und weiteren filtern. Neu ist der Stundenlohn mit den eingetragenen Krankheitstagen der letzten zwölf Monate.", "link": "/personal/team?ansicht=gehalt", "modul": "personal"}]},
-  {"version": "0.22.0-beta.164", "punkte": [{"titel": "Personal: Urlaub nachvollziehbar berechnet, Sonderurlaub", "text": "Im Vertragsstand tragen Sie Standardurlaub, Zuschlag wegen Alter, Zuschlag wegen Behinderung und weitere Urlaubstage einzeln ein. Daneben sehen Sie Zeile für Zeile, wie Praxisherz rechnet – getrennt nach gesetzlichem Mindesturlaub und vertraglichem Zusatzurlaub. Bei Eintritt oder Austritt im Jahr und für Jugendliche unter 18 Jahren gelten die gesetzlichen Regeln. Neu ist außerdem die Art „Sonderurlaub“; sie kostet keine Urlaubstage. Bitte prüfen Sie die Ansprüche in Eintritts- und Austrittsjahren.", "link": "/personal/team", "modul": "personal"}]},
-  {"version": "0.22.0-beta.163", "punkte": [{"titel": "Meine Farbe: mehr Auswahl, direkt am Avatar", "text": "Unter Mein Konto klicken Sie auf den runden Knopf mit Ihren Initialen und wählen eine von jetzt 20 Farben.", "link": "/konto#k-farbe", "modul": ""}, {"titel": "Dienstplan: Schicht übernimmt die Pause", "text": "Wählen Sie beim Eintragen eine Schicht, erscheinen deren Uhrzeit, Pausen und Arbeitsplätze sofort in den Feldern und danach im Balken.", "link": "/personal/dienstplan", "modul": "personal"}]},
-  {"version": "0.22.0-beta.161", "punkte": [{"titel": "Dienstplan: Balken, Pausen mit Uhrzeit, Tagesansicht", "text": "Im Dienstplan sehen Sie jeden Dienst als Balken auf einer Zeitleiste. Pausen tragen Sie mit Uhrzeit ein (zum Beispiel 12:00–13:00), sie erscheinen in eigener Farbe. Vor und nach der Pause kann ein anderer Arbeitsplatz gelten – auch schon in der Schicht. Ein Klick auf den Wochentag zeigt den ganzen Tag mit allen Personen und der Zahl der Anwesenden.", "link": "/personal/dienstplan", "modul": "personal"}]},
-  {"version": "0.22.0-beta.160", "punkte": [{"titel": "Ihre Farbe: sofort sehen, wer angemeldet ist", "text": "Der Kopf der Seitenleiste zeigt jetzt Ihren Namen in Ihrer eigenen Farbe. Unter Mein Konto → Meine Farbe wählen Sie eine von zehn Farben.", "link": "/konto#k-farbe", "modul": ""}, {"titel": "Nur noch eine Handynummer", "text": "Unter Mein Konto gibt es nur noch ein Feld für die Handynummer. Sie gilt auch für den SMS-Code bei Admin-Konten.", "link": "/konto#k-handy", "modul": ""}]},
-  {"version": "0.22.0-beta.159", "punkte": [{"titel": "Dienstplan: eigene Schichten und Wechsel über mehrere Wochen", "text": "Schichten können jetzt für alle oder nur für eine Person gelten; beim Eintragen stehen die Schichten der Person zuerst. Eine Musterwoche kann aus mehreren Wochen bestehen, die sich abwechseln – zum Beispiel Früh- und Spätwoche. Beim Anwenden tragen Sie gleich mehrere Wochen auf einmal ein.", "link": "/personal/dienstplan", "modul": "personal"}]},
-  {"version": "0.22.0-beta.158", "punkte": [{"titel": "Handynummer und E-Mail an einer Stelle", "text": "Unter Mein Konto können Sie jetzt auch Ihre Handynummer hinterlegen. E-Mail-Adresse und Handynummer pflegen Sie nur noch dort; Ihre Personalakte übernimmt beide von selbst.", "link": "/konto#k-handy", "modul": ""}]},
-  {"version": "0.22.0-beta.157", "punkte": [{"titel": "Personal: Beginn der Berufsjahre berechnen", "text": "In der Akte unter Stammdaten rechnet Praxisherz den Beginn der Berufsjahre aus: entweder aus der Stufe („Stufe 7 seit 01.06.2026“) oder aus einer Tabelle mit allen Abschnitten wie Tätigkeit, Elternzeit und Ausbildung. Elternzeit zählt als Vorgabe zur Hälfte.", "link": "/personal/team", "modul": "personal"}]},
-  {"version": "0.22.0-beta.156", "punkte": [{"titel": "Praxisurlaub gleich bei allen Mitarbeitern eintragen", "text": "Tragen Sie unter Praxis → Öffnungszeiten einen Urlaub der Praxis ein, können Sie jetzt den Haken „Bei allen Mitarbeitern in diesem Zeitraum Urlaub eintragen“ setzen. Das Modul Personal trägt den Urlaub dann bei jeder Person ein und zieht die Tage vom Urlaubskonto ab – bei Teilzeit nur an den Arbeitstagen.", "link": "/verwaltung/zeiten", "modul": "personal"}]},
-  {"version": "0.22.0-beta.155", "punkte": [{"titel": "Urlaub: Anträge mit Blick auf den Plan", "text": "Unter Personal → Urlaub → Anträge sehen Sie zum gewählten Antrag sofort den Monatsplan des Teams, die beantragten Tage sind orange umrandet. Über „Jahr“ wechseln Sie zum ganzen Jahr der Person. So erkennen Sie vor dem Genehmigen, ob die Besetzung reicht.", "link": "/personal/urlaub?ansicht=antraege", "modul": "personal"}]},
-  {"version": "0.22.0-beta.154", "punkte": [{"titel": "Scores: 51 Scores mitgeliefert", "text": "Unter Fragebogen → Vorlagen → Scores finden Sie jetzt 51 fertige Scores, zum Beispiel für Herz, Lunge, Niere und Rheuma. Alle sind zunächst ausgeschaltet: Bitte prüfen Sie Formeln, Grenzwerte und Wortlaut und schalten Sie ein, was Sie nutzen möchten (ohne Gewähr).", "link": "/fragebogen/vorlagen?art=scores", "modul": "fragebogen"}]},
-  {"version": "0.22.0-beta.153", "punkte": [{"titel": "Personal: Urlaub bei Teilzeit, Zusatzurlaub", "text": "Im Vertragsstand tragen Sie den Urlaub der vollen Woche ein (zum Beispiel 29 Tage) und setzen den Haken „umrechnen“ – Praxisherz rechnet bei weniger Arbeitstagen selbst um und rundet nach der gesetzlichen Regel. Dazu kommen Zusatztage ab einem einstellbaren Alter und bei Schwerbehinderung. Bestehende Verträge bleiben, bis Sie den Haken setzen.", "link": "/personal/team", "modul": "personal"}]},
-  {"version": "0.22.0-beta.152", "punkte": [{"titel": "Urlaub: Freizeitausgleich und Kalender im Antrag", "text": "Im Urlaubsantrag wählen Sie jetzt auch „Freizeitausgleich (FZA)“. Der letzte Tag wird gleich mit dem ersten vorbelegt. Im Kalender darunter klicken Sie den ersten und dann den letzten Tag an – der Zeitraum ist farbig markiert.", "link": "/personal/urlaub?neu=1", "modul": "personal"}]},
-  {"version": "0.22.0-beta.151", "punkte": [{"titel": "Fragebogen: Vorlagen per Schalter ein- und ausschalten", "text": "Unter Fragebogen → Vorlagen hat jeder Fragebogen und jeder Score jetzt einen Schiebeschalter. Ein Klick schaltet ihn ein oder aus – ohne ihn zum Bearbeiten zu öffnen.", "link": "/fragebogen/vorlagen", "modul": "fragebogen"}]},
-  {"version": "0.22.0-beta.150", "punkte": [{"titel": "Fragebogen: zwei neue Muster", "text": "Es gibt einen ausführlichen Aufnahmebogen (mit Beruf, Notfallkontakt, Einwilligung in Erinnerungen und Unterschrift) und einen Aufnahmebogen für Privatpatienten (mit Anschrift, Privatkasse und Einwilligung für die Verrechnungsstelle). Sie holen beide unter Vorlagen → „Muster neu hinzufügen“. Bitte den Text zur Verrechnungsstelle vor dem Einschalten an Ihre Praxis anpassen.", "link": "/fragebogen/vorlagen", "modul": "fragebogen"}]},
-  {"version": "0.22.0-beta.148", "punkte": [{"titel": "Fragebogen: größer am Tablet, Schriftgröße wählbar", "text": "Fragebogen und Bewertung füllen auf dem Tablet jetzt den Bildschirm und zeigen eine größere Schrift. Patienten stellen die Schrift oben rechts über drei „A“-Knöpfe noch größer. Dafür muss der Briefkasten auf dem Webspace aktualisiert werden.", "link": "/fragebogen/einstellungen", "modul": "fragebogen"}]},
-  {"version": "0.22.0-beta.147", "punkte": [{"titel": "QM: Handbuch wie ein Datei-Explorer", "text": "Im Handbuch stehen die Dokumente jetzt direkt in ihren Ordnern. Ziehen Sie ein Dokument oder einen ganzen Ordner mit der Maus in einen anderen Ordner – mit „Rückgängig“, falls etwas falsch landet. Am Handy geht es über „Verschieben nach …“. Das kleine „+“ an jedem Ordner legt dort ein neues Dokument oder einen Unterordner an.", "link": "/qm/handbuch", "modul": "qm"}]},
-  {"version": "0.22.0-beta.146", "punkte": [{"titel": "Scores: Kommentar", "text": "Beim Ausfüllen eines Scores können Sie unter den Fragen einen Kommentar dazuschreiben. Er steht mit im Akteneintrag, beim Kopieren und im Verlauf.", "link": "/fragebogen/scores", "modul": "fragebogen"}]},
-  {"version": "0.22.0-beta.144", "punkte": [{"titel": "QM: Patientenbefragung", "text": "Unter QM → Patientenbefragung sehen Sie das Ergebnis der anonymen Praxisbewertung nach Quartalen, legen je Frage ein Ziel fest und halten beschlossene Maßnahmen fest. Über „Als Nachweis drucken“ erhalten Sie alles auf einer Seite. Dafür braucht es das neue Recht „Patientenbefragung“.", "link": "/qm/befragung", "modul": "qm"}]},
-  {"version": "0.22.0-beta.143", "punkte": [{"titel": "Fragebogen: Scores", "text": "Unter Fragebogen → Scores füllen Sie Scores für einen Patienten aus; das Ergebnis wird sofort gerechnet, gemerkt und auf Wunsch als Akteneintrag in T2med abgelegt. Praxisherz liefert keine Scores mit: Sie legen sie unter Vorlagen → Scores selbst an oder übernehmen eine Datei von Kolleginnen und Kollegen. Dafür gibt es das neue Recht „Scores ausfüllen“.", "link": "/fragebogen/scores", "modul": "fragebogen"}]},
-  {"version": "0.22.0-beta.142", "punkte": [{"titel": "Telefonbuch: große Listen einlesen", "text": "Die Liste aus T2med darf jetzt sehr lang sein (80 000 Patienten und mehr). Ziehen Sie die Datei einfach auf die Fläche oder wählen Sie sie aus – ein Balken zeigt, wie weit das Einlesen ist.", "link": "/telefon/telefonbuch?art=patient&einlesen=1", "modul": "telefon"}]},
-  {"version": "0.22.0-beta.141", "punkte": [{"titel": "Homepage: Knopf „Praxis bewerten“", "text": "Unter Homepage → Einrichtung → „Praxis bewerten“ setzen Sie einen Knopf auf Ihre Internetseite, der zur anonymen Bewertung führt. Die Auswertung unter Fragebogen → Bewertung zählt Tablet, Aushang, Homepage und Link getrennt. Bitte einen schon gedruckten Aushang neu drucken.", "link": "/homepage/einrichtung#bewertung", "modul": "homepage"}]},
-  {"version": "0.22.0-beta.140", "punkte": [{"titel": "Telefon: Telefonbuch", "text": "Unter Telefon → Telefonbuch speichern Sie feste Nummern wie Apotheken, Labor oder Pflegedienste. Die Patienten lesen Sie dort aus einer Liste von T2med ein und können sie von Hand ändern. Der Name steht dann am Telefon, wenn die Nummer anruft.", "link": "/telefon/telefonbuch", "modul": "telefon"}]},
-  {"version": "0.22.0-beta.139", "punkte": [{"titel": "Fragebogen: Tablet im Wartezimmer", "text": "Ein fest aufgestelltes Tablet zeigt den Fragebogen ohne Scannen: Sie wählen beim Ausgeben „Ans Tablet“, der Patient tippt dort sein Geburtsdatum ein und füllt aus. Das Tablet koppeln Sie einmal unter Fragebogen → Einstellungen → Tablets. Dafür muss auch der Briefkasten auf dem Webspace aktualisiert sein.", "link": "/fragebogen/einstellungen#tablets", "modul": "fragebogen"}, {"titel": "Fragebogen: anonyme Praxisbewertung", "text": "Patienten bewerten die Praxis mit vier Gesichtern – am Tablet oder über einen QR-Code, den Sie als Aushang drucken. Unter Fragebogen → Bewertung sehen Sie Durchschnitt, Verlauf und Anmerkungen; die Fragen können Sie selbst ändern.", "link": "/fragebogen/bewertung", "modul": "fragebogen"}]},
-  {"version": "0.22.0-beta.138", "punkte": [{"titel": "Aufgaben: mehrere Packungen hintereinander scannen", "text": "Bei „Leer melden“ erfasst Praxisherz jeden Scan in einer Liste und meldet der Reihe nach – Sie können einfach weiterscannen. Ist ein Artikel schon auf der Bestellliste, fragt Praxisherz je Scan, ob mehr bestellt werden soll.", "link": "/tasks/bestellung", "modul": "tasks"}, {"titel": "Aufgaben: QR-Etiketten mit großer Schrift", "text": "Unter Bestellung → Artikel und Lieferanten gibt es Etiketten mit großem Artikelnamen für A4-Etikettenbögen mit 12 Etiketten zu 105 × 48 mm.", "link": "/tasks/bestellung?ansicht=artikel", "modul": "tasks"}, {"titel": "Personal: Dokumente umbenennen", "text": "Dokumente der Personalakte lassen sich über den Stift umbenennen und einer anderen Art zuordnen.", "link": "/personal/team", "modul": "personal"}]},
-  {"version": "0.22.0-beta.135", "punkte": [{"titel": "T2med: Reiter Drittanbieter-Anbindung", "text": "Die Adressen, die Sie in T2med unter „Drittanbieter-Zugriffe verwalten“ eintragen, stehen jetzt in einem eigenen Reiter unter Einrichtung → T2med, vor der Funktionsleiste.", "link": "/verwaltung/t2med?reiter=drittanbieter", "modul": "admin"}]},
-  {"version": "0.22.0-beta.132", "punkte": [{"titel": "Suche findet Einstellungen", "text": "Die Suche oben links findet jetzt auch einzelne Einstellungen, wenn Sie sie mit eigenen Worten suchen – zum Beispiel „Ton“, „Passwort“ oder „Sichtschutz“. Ein Klick führt direkt an die richtige Stelle.", "link": "", "modul": ""}]},
-  {"version": "0.22.0-beta.131", "punkte": [{"titel": "Personal: Dienstplan warnt bei Ruhezeit und langen Tagen", "text": "Der Dienstplan zeigt der Praxisleitung, wenn zwischen zwei Diensten weniger als 11 Stunden Ruhe liegen oder mehr als 10 Stunden am Tag bzw. 48 Stunden in der Woche geplant sind. Eigene Zeitkorrekturen gelten in der laufenden Woche jetzt sofort; ältere brauchen weiter die Freigabe.", "link": "/personal/dienstplan", "modul": "personal"}]},
-  {"version": "0.22.0-beta.130", "punkte": [{"titel": "Personal: Dienstplan", "text": "Unter Personal → Dienstplan sehen Sie Ihre Dienste und können einen Tausch anbieten. Die Praxisleitung plant die Woche mit Schichten und Musterwochen, veröffentlicht sie und bestätigt Tausche. Der eingetragene Arbeitsplatz gilt auch unter Aufgaben.", "link": "/personal/dienstplan", "modul": "personal"}, {"titel": "Personal: Zeitkorrekturen mit Freigabe", "text": "Eine Korrektur der eigenen Arbeitszeit wird jetzt beantragt und gilt, sobald die Praxisleitung sie freigegeben hat. Unter Personal → Einstellungen → Zeiterfassung legen Sie fest, bis wann es ohne Freigabe geht.", "link": "/personal/", "modul": "personal"}]},
-  {"version": "0.22.0-beta.129", "punkte": [{"titel": "Aufgaben: Packungen scannen", "text": "Im Vorrat liest ein Handscanner den Code der Packung: Ablaufdatum, Charge und PZN werden übernommen, Name und Menge merkt sich Praxisherz nach dem ersten Mal. Bei „Leer melden“ setzt der Scan eines Etiketts den Artikel auf die Bestellliste.", "link": "/tasks/vorrat", "modul": "tasks"}, {"titel": "Aufgaben: Suche in langen Auswahlfeldern", "text": "Über Auswahlfeldern mit vielen Einträgen, etwa dem Bestellartikel im Notfallkoffer, steht jetzt ein Suchfeld. Tippen Sie Teile des Namens, zum Beispiel „hand nitr“.", "link": "/tasks/vorrat", "modul": "tasks"}]},
-  {"version": "0.22.0-beta.128", "punkte": [{"titel": "Personal: Urlaub und Stundenkonto", "text": "Unter Personal → Urlaub beantragen Sie Urlaub, sehen den Monatsplan des Teams und Ihr Jahr. Die Praxisleitung genehmigt, trägt Abwesenheiten ein und führt Urlaubs- und Stundenkonten.", "link": "/personal/urlaub", "modul": "personal"}, {"titel": "Personal: Vorlagen für Mitarbeitergespräche", "text": "„Neues Gespräch“ in der Akte bietet jetzt Vorlagen mit Leitfragen an: Jahres-, Probezeit-, Feedback-, Gehalts-, Rückkehr-, Kritik- und Ausbildungsgespräch.", "link": "/personal/team", "modul": "personal"}, {"titel": "Personal: Zeiterfassung", "text": "Unter Personal → Meine Zeit stempeln Sie Kommen, Gehen und Pausen mit einem Klick. Nach der Anmeldung fragt Praxisherz, ob Sie den Arbeitsbeginn stempeln möchten. Vergessene Pausen ergänzt Praxisherz und markiert den Tag.", "link": "/personal/", "modul": "personal"}, {"titel": "Zeiten des Teams", "text": "Die Praxisleitung sieht unter Personal → Team → Zeiten, wer da ist, die Wochenstunden im Vergleich zum Vertrag und Tage, die zu prüfen sind. Den Monat gibt es als Tabelle für das Lohnbüro. Dafür das Recht „Arbeitszeiten aller sehen“ vergeben.", "link": "/personal/team?ansicht=zeiten", "modul": "personal"}]},
-  {"version": "0.22.0-beta.127", "punkte": [{"titel": "Erklärungen hinter dem „?“", "text": "Auch in Fax, Signatur, Aufgaben, Fragebogen und Terminzettel stehen lange Erklärungen jetzt hinter dem runden „?“ neben der Überschrift.", "link": "", "modul": ""}]},
-  {"version": "0.22.0-beta.126", "punkte": [{"titel": "Mitarbeiterkarte: Sichtschutz statt Sperre", "text": "Beim Abnehmen der Karte kann der PC jetzt eine ruhige Seite über alle Bildschirme legen, statt Windows zu sperren. Karte auflegen: Sie arbeiten an derselben Stelle weiter. Ohne Karte geht es mit Anmeldename und Passwort (beliebige Taste drücken). Einstellbar je PC unter Einrichtung → Sicherheit → Karten.", "link": "/verwaltung/sicherheit?bereich=karte", "modul": "admin"}]},
-  {"version": "0.22.0-beta.125", "punkte": [{"titel": "Mitarbeiterkarte: Sperren je PC einstellbar", "text": "Ob sich der Rechner beim Abnehmen der Karte sperrt, legen Sie jetzt für jeden PC einzeln fest – auf Wunsch erst nach einigen Sekunden, damit die nächste Person ihre Karte auflegen kann. Zu finden unter Einrichtung → Sicherheit → Karten.", "link": "/verwaltung/sicherheit?bereich=karte", "modul": "admin"}]},
-  {"version": "0.22.0-beta.124", "punkte": [{"titel": "Kasse: Einstellungen mit Bereichen links", "text": "Die Einrichtung der Kasse zeigt ihre Bereiche jetzt in einer Leiste links, Rotes zuerst – wie bei Telefon und Aufgaben.", "link": "/kasse/einstellungen", "modul": "kasse"}, {"titel": "Besser lesbar", "text": "Grauer Text ist überall etwas dunkler. Im Telefon zeigt ein Klick auf das runde „?“ die Erklärung zu einem Feld.", "link": "", "modul": ""}]},
-  {"version": "0.22.0-beta.123", "punkte": [{"titel": "Anmelden mit Mitarbeiterkarte", "text": "Karte auf den Leser am PC legen: Sie sind angemeldet. Karte abnehmen: Sie sind abgemeldet, und auf Wunsch sperrt sich der Rechner. Gebraucht werden ein USB-Kartenleser und Karten vom Typ MIFARE DESFire (Windows). Einschalten und Karten anlernen unter Einrichtung → Sicherheit → Karten.", "link": "/verwaltung/sicherheit?bereich=karte", "modul": "admin"}]},
-  {"version": "0.22.0-beta.122", "punkte": [{"titel": "Neues Modul: Personal", "text": "Personalakten mit Vertrag, Gehalt nach Tarif, Fortbildungen, Gesprächen und Fristen. Installieren Sie es unter Einrichtung → Module; danach legen Sie unter Personal → Team die erste Akte an.", "link": "/verwaltung/module", "modul": "admin"}]},
-  {"version": "0.22.0-beta.121", "punkte": [{"titel": "Aufgaben: Notfallkoffer und Medikamentenvorrat", "text": "Unter Aufgaben → Vorrat tragen Sie ein, was im Notfallkoffer und im Medikamentenschrank liegt – mit Ablaufdatum. Zwei Monate vorher (einstellbar) erscheint die Aufgabe „Nachbestellen“; ein Klick setzt den Artikel auf die Bestellliste.", "link": "/tasks/vorrat", "modul": "tasks"}, {"titel": "Bestellung: Gruppen und SSB", "text": "Bestellartikel lassen sich in Gruppen ordnen (Medikamente, Medizinbedarf, Büro, eigene) und als Sprechstundenbedarf (SSB) kennzeichnen.", "link": "/tasks/bestellung", "modul": "tasks"}]},
-  {"version": "0.22.0-beta.119", "punkte": [{"titel": "Telefon: Einstellungen übersichtlicher", "text": "Die Einstellungen des Telefons haben jetzt links eine Leiste mit Bereichen; Rotes steht zuerst. Der Sprachablauf zeigt den Weg eines Anrufs als Kette von Bausteinen – ein Klick auf einen Baustein öffnet seine Zeiten, Texte oder Tasten.", "link": "/telefon/einstellungen", "modul": "telefon"}]},
-  {"version": "0.22.0-beta.117", "punkte": [{"titel": "Telefon folgt dem Arbeitsplatz", "text": "Unter Telefon → Anrufe ordnen Sie dem Arbeitsplatz ein Telefon zu. Wer dort arbeitet, wählt von selbst mit diesem Telefon.", "link": "/telefon/anrufe", "modul": "telefon"}]},
-  {"version": "0.22.0-beta.115", "punkte": [{"titel": "Einheitliche Symbole", "text": "Alle Bereiche zeigen jetzt dieselben gezeichneten Symbole. Patienten, die aus T2med übergeben wurden, erkennen Sie überall am roten Herz mit „T2med“.", "link": "", "modul": ""}, {"titel": "Datum schneller eingeben", "text": "In jedem Datumsfeld: h = heute, g = gestern, m = morgen. Mit + und − springen Sie einen Tag weiter oder zurück.", "link": "", "modul": ""}, {"titel": "Vertretungspraxen schneller eintragen", "text": "Bei einer Schließung fügen Sie mit „Weitere Vertretungspraxis“ beliebig viele Praxen hinzu. Der ganze Zeitraum ist schon eingetragen.", "link": "/verwaltung/zeiten", "modul": "admin"}, {"titel": "Rückfragen ohne graues Fenster", "text": "Vor dem Löschen, Stornieren oder „bar erhalten“ erscheint die Frage jetzt direkt an der Stelle – in der Kasse mit Patient, Betrag und Folge.", "link": "", "modul": ""}, {"titel": "Hilfe mit „?“", "text": "Wo ein rundes „?“ steht, zeigt ein Klick die Erklärung direkt darunter.", "link": "", "modul": ""}, {"titel": "Kasse am Handy", "text": "Am Handy sehen Sie zuerst die Rechnungen; Antippen öffnet die Kassenansicht als ganze Seite.", "link": "/kasse/", "modul": "kasse"}]},
-  {"version": "0.22.0-beta.114", "punkte": [{"titel": "Urlaube für alle sichtbar", "text": "Unter Praxis → Urlaube sehen jetzt alle Mitarbeiter, wann die Praxis geschlossen ist und wer vertritt. Eintragen dürfen weiterhin alle mit dem Recht „Öffnungszeiten“.", "link": "/verwaltung/zeiten?ansicht=urlaube", "modul": ""}]},
-  {"version": "0.22.0-beta.112", "punkte": [{"titel": "Öffnungszeiten übersichtlicher", "text": "Oben stehen jetzt Kalender, Urlaube, Regelmäßige Zeiten und Aushang. Feiertage, Bereitschaftsdienst und Vertretungspraxen finden Sie unter „Einstellungen“.", "link": "/verwaltung/zeiten?ansicht=feiertage", "modul": ""}]},
-  {"version": "0.22.0-beta.111", "punkte": [{"titel": "Etikettendrucker", "text": "Unter Praxis → Drucker lässt sich ein Etikettendrucker (z. B. Zebra ZD411) einrichten und die Etikettengröße wählen. QR-Etiketten aus Aufgaben → Bestellung und für Geräte druckt Praxisherz dann direkt in dieser Größe.", "link": "/verwaltung/drucker?bereich=zuordnung", "modul": "admin"}, {"titel": "Öffnungszeiten: alle Urlaube auf einen Blick", "text": "Der neue Reiter „Urlaube“ zeigt alle Urlaube und Schließungen mit Zeitraum und Vertretung.", "link": "/verwaltung/zeiten?ansicht=urlaube", "modul": ""}, {"titel": "Fragebogen: vom Pad nehmen", "text": "Ein QR-Code am Unterschriftenpad lässt sich jetzt mit „Vom Pad nehmen“ wieder entfernen, ohne dass der Patient „Fertig“ tippt.", "link": "/fragebogen/", "modul": "fragebogen"}]},
-  {"version": "0.22.0-beta.110", "punkte": [{"titel": "Fragebogen: drucken oder am Pad zeigen mit einem Klick", "text": "„QR-Code drucken“ legt die Einladung an und druckt den Bon sofort auf dem Bondrucker. Mit „Am Pad zeigen“ erscheint der QR-Code auf dem Unterschriftenpad, und der Patient scannt ihn mit dem Handy. Erledigte Fragebögen lassen sich in der Liste archivieren.", "link": "/fragebogen/", "modul": "fragebogen"}]},
+  {
+    "version": "0.22.0-beta.175",
+    "punkte": [
+      {
+        "titel": "Sono: Arbeitsplätze ohne festes Gerät",
+        "text": "Für Plätze wie die Anmeldung können Sie einstellen, dass kein Sonogerät vorgewählt ist. Dort wählen Sie bei jeder neuen Untersuchung das passende Gerät. Einstellen am jeweiligen PC unter Sono → Einstellungen → Sonogeräte.",
+        "link": "/sono/einstellungen#geraete",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.174",
+    "punkte": [
+      {
+        "titel": "Telefon: SMS an Patienten",
+        "text": "Auf der neuen Seite „SMS“ schreiben Sie einem Patienten eine SMS – am schnellsten mit dem Aufruf „SMS an Patienten“ aus T2med, dann stehen Name und Handynummer schon da. Fertige Texte wie „Rezept versandt“ wählen Sie mit einem Klick; eigene legen Sie unter „Antworttexte“ an.",
+        "link": "/telefon/sms",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Kasse: Rechnung verschlüsselt per E-Mail, Sammelversand",
+        "text": "Rechnungen können per E-Mail an den Patienten gehen – als geschütztes PDF oder als ZIP-Datei; das Passwort kommt per SMS oder ist das Geburtsdatum. Den Versandweg (Post, auch mit Duplikat, oder E-Mail) merkt sich die Kasse je Patient. In der Liste „Offen“ haken Sie mehrere Rechnungen an und versenden sie in einem Schritt. Einschalten unter Einstellungen → Rechnungsversand.",
+        "link": "/kasse/einstellungen#s-versand",
+        "modul": "kasse"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.173",
+    "punkte": [
+      {
+        "titel": "Neues Modul: Sono",
+        "text": "Ultraschall ohne Abtippen: Ein Klick in der T2med-Akte legt den Patienten auf die Warteliste des Sonogeräts. Bilder und Clips kommen zurück und liegen im Netzwerkordner des Patienten. Den Befund klicken Sie aus Bausteinen zusammen – der Normalbefund ist vorgewählt, Messwerte vom Gerät stehen schon drin. Frühere Untersuchungen sehen Sie mit einem Klick daneben. Zum Einrichten: Einrichtung → Module, dann Sono → Einstellungen.",
+        "link": "/verwaltung/module",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.172",
+    "punkte": [
+      {
+        "titel": "Onlinespeicher: auch Hetzner Storage Box",
+        "text": "Als zweites Ziel der Sicherung geht jetzt auch ein Speicher mit SFTP-Zugang, zum Beispiel eine Hetzner Storage Box. Sie tragen ihn unter Einrichtung → Verbindungen → Netzwerkspeicher ein und wählen ihn dann unter Sicherung → Onlinespeicher.",
+        "link": "/verwaltung/sicherung#online",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.171",
+    "punkte": [
+      {
+        "titel": "Sicherung: zusätzlich in einen Onlinespeicher",
+        "text": "Neben dem Netzwerkspeicher kann Praxisherz eine zweite Sicherung außer Haus ablegen – bei einem Anbieter mit Rechenzentrum in Deutschland (Hetzner, IONOS, Synology C2 oder ein anderer S3-Speicher). Die Daten werden vorher auf dem Server verschlüsselt; Zugangsdaten und Passwort stehen auf dem neuen Schlüsselblatt.",
+        "link": "/verwaltung/sicherung#online",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.170",
+    "punkte": [
+      {
+        "titel": "Urlaubsplan: das Jahr als Kalender",
+        "text": "Die Jahresansicht des Teams zeigt jetzt je Monat ein Kalenderblatt. Jeder farbige Strich an einem Tag ist eine abwesende Person. Ein Klick auf den Tag zeigt, wer fehlt.",
+        "link": "/personal/urlaub?zeit=jahr",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.169",
+    "punkte": [
+      {
+        "titel": "Urlaub: Hinweis auf Resturlaub, Woche, Monat, Jahr",
+        "text": "Wer noch Urlaub aus dem Vorjahr hat, der zu verfallen droht, sieht von Januar bis zum Verfallstag einen Hinweis und bestätigt ihn mit einem Klick. Die Bestätigung bleibt dauerhaft in der Personalakte. Der Urlaubsplan zeigt das Team jetzt wahlweise für eine Woche, einen Monat oder das ganze Jahr. Krank ist rot.",
+        "link": "/personal/urlaub",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.168",
+    "punkte": [
+      {
+        "titel": "Personal: Heiligabend und Silvester je Vertrag, Vertrag ohne Gehalt",
+        "text": "Im Vertragsstand legen Sie fest, ob der 24. und 31. Dezember einen ganzen, einen halben oder keinen Urlaubstag kosten. Ohne eigene Wahl gilt der Tarif: nach TV-Ärzte/VKA ist der ganze Tag frei, sonst die Einstellung der Praxis. Für Ärztinnen und Ärzte, die Gesellschafter sind, gibt es den Vertragsstand „ohne Gehalt“: Stunden, Urlaub und Dienstplan bleiben, Beträge werden nicht geführt.",
+        "link": "/personal/team",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.167",
+    "punkte": [
+      {
+        "titel": "Urlaub: Feiertage, Heiligabend und Silvester",
+        "text": "An Feiertagen aus Praxis → Öffnungszeiten zählt nie ein Urlaubstag, auch nicht im Praxisurlaub über Weihnachten. Für den 24. und 31. Dezember legen Sie unter Personal → Einstellungen → Urlaub fest, ob der Tag einen ganzen, einen halben oder keinen Urlaubstag kostet; voreingestellt ist ein halber Tag.",
+        "link": "/personal/einstellungen#urlaub",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.166",
+    "punkte": [
+      {
+        "titel": "Personal: Gehaltstabellen übernehmen, Tarif für Ärztinnen und Ärzte",
+        "text": "Unter Personal → Einstellungen → Tarif fügen Sie eine neue Gehaltstabelle aus dem Tarifvertrag ein, legen fest, von wann bis wann sie gilt, und prüfen sie in einer Vorschau. Neu ist der Tarif für angestellte Ärztinnen und Ärzte (TV-Ärzte/VKA); seine Tabelle tragen Sie selbst ein.",
+        "link": "/personal/einstellungen#tarif",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.165",
+    "punkte": [
+      {
+        "titel": "Dienstplan: Arbeitsplatz wechseln, filtern, Farben",
+        "text": "Der Arbeitsplatz kann jetzt zu jeder Uhrzeit wechseln, unabhängig von der Pause. Die Wochenansicht filtern Sie nach MFA, Ärztin/Arzt und weiteren. Die Farbe jedes Arbeitsplatzes wählen Sie unter Aufgaben → Listen → Arbeitsplätze.",
+        "link": "/personal/dienstplan",
+        "modul": "personal"
+      },
+      {
+        "titel": "Gehalt und Kosten: Filter und Krankheitstage",
+        "text": "Die Übersicht lässt sich nach MFA, Ärztin/Arzt und weiteren filtern. Neu ist der Stundenlohn mit den eingetragenen Krankheitstagen der letzten zwölf Monate.",
+        "link": "/personal/team?ansicht=gehalt",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.164",
+    "punkte": [
+      {
+        "titel": "Personal: Urlaub nachvollziehbar berechnet, Sonderurlaub",
+        "text": "Im Vertragsstand tragen Sie Standardurlaub, Zuschlag wegen Alter, Zuschlag wegen Behinderung und weitere Urlaubstage einzeln ein. Daneben sehen Sie Zeile für Zeile, wie Praxisherz rechnet – getrennt nach gesetzlichem Mindesturlaub und vertraglichem Zusatzurlaub. Bei Eintritt oder Austritt im Jahr und für Jugendliche unter 18 Jahren gelten die gesetzlichen Regeln. Neu ist außerdem die Art „Sonderurlaub“; sie kostet keine Urlaubstage. Bitte prüfen Sie die Ansprüche in Eintritts- und Austrittsjahren.",
+        "link": "/personal/team",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.163",
+    "punkte": [
+      {
+        "titel": "Meine Farbe: mehr Auswahl, direkt am Avatar",
+        "text": "Unter Mein Konto klicken Sie auf den runden Knopf mit Ihren Initialen und wählen eine von jetzt 20 Farben.",
+        "link": "/konto#k-farbe",
+        "modul": ""
+      },
+      {
+        "titel": "Dienstplan: Schicht übernimmt die Pause",
+        "text": "Wählen Sie beim Eintragen eine Schicht, erscheinen deren Uhrzeit, Pausen und Arbeitsplätze sofort in den Feldern und danach im Balken.",
+        "link": "/personal/dienstplan",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.161",
+    "punkte": [
+      {
+        "titel": "Dienstplan: Balken, Pausen mit Uhrzeit, Tagesansicht",
+        "text": "Im Dienstplan sehen Sie jeden Dienst als Balken auf einer Zeitleiste. Pausen tragen Sie mit Uhrzeit ein (zum Beispiel 12:00–13:00), sie erscheinen in eigener Farbe. Vor und nach der Pause kann ein anderer Arbeitsplatz gelten – auch schon in der Schicht. Ein Klick auf den Wochentag zeigt den ganzen Tag mit allen Personen und der Zahl der Anwesenden.",
+        "link": "/personal/dienstplan",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.160",
+    "punkte": [
+      {
+        "titel": "Ihre Farbe: sofort sehen, wer angemeldet ist",
+        "text": "Der Kopf der Seitenleiste zeigt jetzt Ihren Namen in Ihrer eigenen Farbe. Unter Mein Konto → Meine Farbe wählen Sie eine von zehn Farben.",
+        "link": "/konto#k-farbe",
+        "modul": ""
+      },
+      {
+        "titel": "Nur noch eine Handynummer",
+        "text": "Unter Mein Konto gibt es nur noch ein Feld für die Handynummer. Sie gilt auch für den SMS-Code bei Admin-Konten.",
+        "link": "/konto#k-handy",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.159",
+    "punkte": [
+      {
+        "titel": "Dienstplan: eigene Schichten und Wechsel über mehrere Wochen",
+        "text": "Schichten können jetzt für alle oder nur für eine Person gelten; beim Eintragen stehen die Schichten der Person zuerst. Eine Musterwoche kann aus mehreren Wochen bestehen, die sich abwechseln – zum Beispiel Früh- und Spätwoche. Beim Anwenden tragen Sie gleich mehrere Wochen auf einmal ein.",
+        "link": "/personal/dienstplan",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.158",
+    "punkte": [
+      {
+        "titel": "Handynummer und E-Mail an einer Stelle",
+        "text": "Unter Mein Konto können Sie jetzt auch Ihre Handynummer hinterlegen. E-Mail-Adresse und Handynummer pflegen Sie nur noch dort; Ihre Personalakte übernimmt beide von selbst.",
+        "link": "/konto#k-handy",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.157",
+    "punkte": [
+      {
+        "titel": "Personal: Beginn der Berufsjahre berechnen",
+        "text": "In der Akte unter Stammdaten rechnet Praxisherz den Beginn der Berufsjahre aus: entweder aus der Stufe („Stufe 7 seit 01.06.2026“) oder aus einer Tabelle mit allen Abschnitten wie Tätigkeit, Elternzeit und Ausbildung. Elternzeit zählt als Vorgabe zur Hälfte.",
+        "link": "/personal/team",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.156",
+    "punkte": [
+      {
+        "titel": "Praxisurlaub gleich bei allen Mitarbeitern eintragen",
+        "text": "Tragen Sie unter Praxis → Öffnungszeiten einen Urlaub der Praxis ein, können Sie jetzt den Haken „Bei allen Mitarbeitern in diesem Zeitraum Urlaub eintragen“ setzen. Das Modul Personal trägt den Urlaub dann bei jeder Person ein und zieht die Tage vom Urlaubskonto ab – bei Teilzeit nur an den Arbeitstagen.",
+        "link": "/verwaltung/zeiten",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.155",
+    "punkte": [
+      {
+        "titel": "Urlaub: Anträge mit Blick auf den Plan",
+        "text": "Unter Personal → Urlaub → Anträge sehen Sie zum gewählten Antrag sofort den Monatsplan des Teams, die beantragten Tage sind orange umrandet. Über „Jahr“ wechseln Sie zum ganzen Jahr der Person. So erkennen Sie vor dem Genehmigen, ob die Besetzung reicht.",
+        "link": "/personal/urlaub?ansicht=antraege",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.154",
+    "punkte": [
+      {
+        "titel": "Scores: 51 Scores mitgeliefert",
+        "text": "Unter Fragebogen → Vorlagen → Scores finden Sie jetzt 51 fertige Scores, zum Beispiel für Herz, Lunge, Niere und Rheuma. Alle sind zunächst ausgeschaltet: Bitte prüfen Sie Formeln, Grenzwerte und Wortlaut und schalten Sie ein, was Sie nutzen möchten (ohne Gewähr).",
+        "link": "/fragebogen/vorlagen?art=scores",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.153",
+    "punkte": [
+      {
+        "titel": "Personal: Urlaub bei Teilzeit, Zusatzurlaub",
+        "text": "Im Vertragsstand tragen Sie den Urlaub der vollen Woche ein (zum Beispiel 29 Tage) und setzen den Haken „umrechnen“ – Praxisherz rechnet bei weniger Arbeitstagen selbst um und rundet nach der gesetzlichen Regel. Dazu kommen Zusatztage ab einem einstellbaren Alter und bei Schwerbehinderung. Bestehende Verträge bleiben, bis Sie den Haken setzen.",
+        "link": "/personal/team",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.152",
+    "punkte": [
+      {
+        "titel": "Urlaub: Freizeitausgleich und Kalender im Antrag",
+        "text": "Im Urlaubsantrag wählen Sie jetzt auch „Freizeitausgleich (FZA)“. Der letzte Tag wird gleich mit dem ersten vorbelegt. Im Kalender darunter klicken Sie den ersten und dann den letzten Tag an – der Zeitraum ist farbig markiert.",
+        "link": "/personal/urlaub?neu=1",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.151",
+    "punkte": [
+      {
+        "titel": "Fragebogen: Vorlagen per Schalter ein- und ausschalten",
+        "text": "Unter Fragebogen → Vorlagen hat jeder Fragebogen und jeder Score jetzt einen Schiebeschalter. Ein Klick schaltet ihn ein oder aus – ohne ihn zum Bearbeiten zu öffnen.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.150",
+    "punkte": [
+      {
+        "titel": "Fragebogen: zwei neue Muster",
+        "text": "Es gibt einen ausführlichen Aufnahmebogen (mit Beruf, Notfallkontakt, Einwilligung in Erinnerungen und Unterschrift) und einen Aufnahmebogen für Privatpatienten (mit Anschrift, Privatkasse und Einwilligung für die Verrechnungsstelle). Sie holen beide unter Vorlagen → „Muster neu hinzufügen“. Bitte den Text zur Verrechnungsstelle vor dem Einschalten an Ihre Praxis anpassen.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.148",
+    "punkte": [
+      {
+        "titel": "Fragebogen: größer am Tablet, Schriftgröße wählbar",
+        "text": "Fragebogen und Bewertung füllen auf dem Tablet jetzt den Bildschirm und zeigen eine größere Schrift. Patienten stellen die Schrift oben rechts über drei „A“-Knöpfe noch größer. Dafür muss der Briefkasten auf dem Webspace aktualisiert werden.",
+        "link": "/fragebogen/einstellungen",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.147",
+    "punkte": [
+      {
+        "titel": "QM: Handbuch wie ein Datei-Explorer",
+        "text": "Im Handbuch stehen die Dokumente jetzt direkt in ihren Ordnern. Ziehen Sie ein Dokument oder einen ganzen Ordner mit der Maus in einen anderen Ordner – mit „Rückgängig“, falls etwas falsch landet. Am Handy geht es über „Verschieben nach …“. Das kleine „+“ an jedem Ordner legt dort ein neues Dokument oder einen Unterordner an.",
+        "link": "/qm/handbuch",
+        "modul": "qm"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.146",
+    "punkte": [
+      {
+        "titel": "Scores: Kommentar",
+        "text": "Beim Ausfüllen eines Scores können Sie unter den Fragen einen Kommentar dazuschreiben. Er steht mit im Akteneintrag, beim Kopieren und im Verlauf.",
+        "link": "/fragebogen/scores",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.144",
+    "punkte": [
+      {
+        "titel": "QM: Patientenbefragung",
+        "text": "Unter QM → Patientenbefragung sehen Sie das Ergebnis der anonymen Praxisbewertung nach Quartalen, legen je Frage ein Ziel fest und halten beschlossene Maßnahmen fest. Über „Als Nachweis drucken“ erhalten Sie alles auf einer Seite. Dafür braucht es das neue Recht „Patientenbefragung“.",
+        "link": "/qm/befragung",
+        "modul": "qm"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.143",
+    "punkte": [
+      {
+        "titel": "Fragebogen: Scores",
+        "text": "Unter Fragebogen → Scores füllen Sie Scores für einen Patienten aus; das Ergebnis wird sofort gerechnet, gemerkt und auf Wunsch als Akteneintrag in T2med abgelegt. Praxisherz liefert keine Scores mit: Sie legen sie unter Vorlagen → Scores selbst an oder übernehmen eine Datei von Kolleginnen und Kollegen. Dafür gibt es das neue Recht „Scores ausfüllen“.",
+        "link": "/fragebogen/scores",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.142",
+    "punkte": [
+      {
+        "titel": "Telefonbuch: große Listen einlesen",
+        "text": "Die Liste aus T2med darf jetzt sehr lang sein (80 000 Patienten und mehr). Ziehen Sie die Datei einfach auf die Fläche oder wählen Sie sie aus – ein Balken zeigt, wie weit das Einlesen ist.",
+        "link": "/telefon/telefonbuch?art=patient&einlesen=1",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.141",
+    "punkte": [
+      {
+        "titel": "Homepage: Knopf „Praxis bewerten“",
+        "text": "Unter Homepage → Einrichtung → „Praxis bewerten“ setzen Sie einen Knopf auf Ihre Internetseite, der zur anonymen Bewertung führt. Die Auswertung unter Fragebogen → Bewertung zählt Tablet, Aushang, Homepage und Link getrennt. Bitte einen schon gedruckten Aushang neu drucken.",
+        "link": "/homepage/einrichtung#bewertung",
+        "modul": "homepage"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.140",
+    "punkte": [
+      {
+        "titel": "Telefon: Telefonbuch",
+        "text": "Unter Telefon → Telefonbuch speichern Sie feste Nummern wie Apotheken, Labor oder Pflegedienste. Die Patienten lesen Sie dort aus einer Liste von T2med ein und können sie von Hand ändern. Der Name steht dann am Telefon, wenn die Nummer anruft.",
+        "link": "/telefon/telefonbuch",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.139",
+    "punkte": [
+      {
+        "titel": "Fragebogen: Tablet im Wartezimmer",
+        "text": "Ein fest aufgestelltes Tablet zeigt den Fragebogen ohne Scannen: Sie wählen beim Ausgeben „Ans Tablet“, der Patient tippt dort sein Geburtsdatum ein und füllt aus. Das Tablet koppeln Sie einmal unter Fragebogen → Einstellungen → Tablets. Dafür muss auch der Briefkasten auf dem Webspace aktualisiert sein.",
+        "link": "/fragebogen/einstellungen#tablets",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Fragebogen: anonyme Praxisbewertung",
+        "text": "Patienten bewerten die Praxis mit vier Gesichtern – am Tablet oder über einen QR-Code, den Sie als Aushang drucken. Unter Fragebogen → Bewertung sehen Sie Durchschnitt, Verlauf und Anmerkungen; die Fragen können Sie selbst ändern.",
+        "link": "/fragebogen/bewertung",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.138",
+    "punkte": [
+      {
+        "titel": "Aufgaben: mehrere Packungen hintereinander scannen",
+        "text": "Bei „Leer melden“ erfasst Praxisherz jeden Scan in einer Liste und meldet der Reihe nach – Sie können einfach weiterscannen. Ist ein Artikel schon auf der Bestellliste, fragt Praxisherz je Scan, ob mehr bestellt werden soll.",
+        "link": "/tasks/bestellung",
+        "modul": "tasks"
+      },
+      {
+        "titel": "Aufgaben: QR-Etiketten mit großer Schrift",
+        "text": "Unter Bestellung → Artikel und Lieferanten gibt es Etiketten mit großem Artikelnamen für A4-Etikettenbögen mit 12 Etiketten zu 105 × 48 mm.",
+        "link": "/tasks/bestellung?ansicht=artikel",
+        "modul": "tasks"
+      },
+      {
+        "titel": "Personal: Dokumente umbenennen",
+        "text": "Dokumente der Personalakte lassen sich über den Stift umbenennen und einer anderen Art zuordnen.",
+        "link": "/personal/team",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.135",
+    "punkte": [
+      {
+        "titel": "T2med: Reiter Drittanbieter-Anbindung",
+        "text": "Die Adressen, die Sie in T2med unter „Drittanbieter-Zugriffe verwalten“ eintragen, stehen jetzt in einem eigenen Reiter unter Einrichtung → T2med, vor der Funktionsleiste.",
+        "link": "/verwaltung/t2med?reiter=drittanbieter",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.132",
+    "punkte": [
+      {
+        "titel": "Suche findet Einstellungen",
+        "text": "Die Suche oben links findet jetzt auch einzelne Einstellungen, wenn Sie sie mit eigenen Worten suchen – zum Beispiel „Ton“, „Passwort“ oder „Sichtschutz“. Ein Klick führt direkt an die richtige Stelle.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.131",
+    "punkte": [
+      {
+        "titel": "Personal: Dienstplan warnt bei Ruhezeit und langen Tagen",
+        "text": "Der Dienstplan zeigt der Praxisleitung, wenn zwischen zwei Diensten weniger als 11 Stunden Ruhe liegen oder mehr als 10 Stunden am Tag bzw. 48 Stunden in der Woche geplant sind. Eigene Zeitkorrekturen gelten in der laufenden Woche jetzt sofort; ältere brauchen weiter die Freigabe.",
+        "link": "/personal/dienstplan",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.130",
+    "punkte": [
+      {
+        "titel": "Personal: Dienstplan",
+        "text": "Unter Personal → Dienstplan sehen Sie Ihre Dienste und können einen Tausch anbieten. Die Praxisleitung plant die Woche mit Schichten und Musterwochen, veröffentlicht sie und bestätigt Tausche. Der eingetragene Arbeitsplatz gilt auch unter Aufgaben.",
+        "link": "/personal/dienstplan",
+        "modul": "personal"
+      },
+      {
+        "titel": "Personal: Zeitkorrekturen mit Freigabe",
+        "text": "Eine Korrektur der eigenen Arbeitszeit wird jetzt beantragt und gilt, sobald die Praxisleitung sie freigegeben hat. Unter Personal → Einstellungen → Zeiterfassung legen Sie fest, bis wann es ohne Freigabe geht.",
+        "link": "/personal/",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.129",
+    "punkte": [
+      {
+        "titel": "Aufgaben: Packungen scannen",
+        "text": "Im Vorrat liest ein Handscanner den Code der Packung: Ablaufdatum, Charge und PZN werden übernommen, Name und Menge merkt sich Praxisherz nach dem ersten Mal. Bei „Leer melden“ setzt der Scan eines Etiketts den Artikel auf die Bestellliste.",
+        "link": "/tasks/vorrat",
+        "modul": "tasks"
+      },
+      {
+        "titel": "Aufgaben: Suche in langen Auswahlfeldern",
+        "text": "Über Auswahlfeldern mit vielen Einträgen, etwa dem Bestellartikel im Notfallkoffer, steht jetzt ein Suchfeld. Tippen Sie Teile des Namens, zum Beispiel „hand nitr“.",
+        "link": "/tasks/vorrat",
+        "modul": "tasks"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.128",
+    "punkte": [
+      {
+        "titel": "Personal: Urlaub und Stundenkonto",
+        "text": "Unter Personal → Urlaub beantragen Sie Urlaub, sehen den Monatsplan des Teams und Ihr Jahr. Die Praxisleitung genehmigt, trägt Abwesenheiten ein und führt Urlaubs- und Stundenkonten.",
+        "link": "/personal/urlaub",
+        "modul": "personal"
+      },
+      {
+        "titel": "Personal: Vorlagen für Mitarbeitergespräche",
+        "text": "„Neues Gespräch“ in der Akte bietet jetzt Vorlagen mit Leitfragen an: Jahres-, Probezeit-, Feedback-, Gehalts-, Rückkehr-, Kritik- und Ausbildungsgespräch.",
+        "link": "/personal/team",
+        "modul": "personal"
+      },
+      {
+        "titel": "Personal: Zeiterfassung",
+        "text": "Unter Personal → Meine Zeit stempeln Sie Kommen, Gehen und Pausen mit einem Klick. Nach der Anmeldung fragt Praxisherz, ob Sie den Arbeitsbeginn stempeln möchten. Vergessene Pausen ergänzt Praxisherz und markiert den Tag.",
+        "link": "/personal/",
+        "modul": "personal"
+      },
+      {
+        "titel": "Zeiten des Teams",
+        "text": "Die Praxisleitung sieht unter Personal → Team → Zeiten, wer da ist, die Wochenstunden im Vergleich zum Vertrag und Tage, die zu prüfen sind. Den Monat gibt es als Tabelle für das Lohnbüro. Dafür das Recht „Arbeitszeiten aller sehen“ vergeben.",
+        "link": "/personal/team?ansicht=zeiten",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.127",
+    "punkte": [
+      {
+        "titel": "Erklärungen hinter dem „?“",
+        "text": "Auch in Fax, Signatur, Aufgaben, Fragebogen und Terminzettel stehen lange Erklärungen jetzt hinter dem runden „?“ neben der Überschrift.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.126",
+    "punkte": [
+      {
+        "titel": "Mitarbeiterkarte: Sichtschutz statt Sperre",
+        "text": "Beim Abnehmen der Karte kann der PC jetzt eine ruhige Seite über alle Bildschirme legen, statt Windows zu sperren. Karte auflegen: Sie arbeiten an derselben Stelle weiter. Ohne Karte geht es mit Anmeldename und Passwort (beliebige Taste drücken). Einstellbar je PC unter Einrichtung → Sicherheit → Karten.",
+        "link": "/verwaltung/sicherheit?bereich=karte",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.125",
+    "punkte": [
+      {
+        "titel": "Mitarbeiterkarte: Sperren je PC einstellbar",
+        "text": "Ob sich der Rechner beim Abnehmen der Karte sperrt, legen Sie jetzt für jeden PC einzeln fest – auf Wunsch erst nach einigen Sekunden, damit die nächste Person ihre Karte auflegen kann. Zu finden unter Einrichtung → Sicherheit → Karten.",
+        "link": "/verwaltung/sicherheit?bereich=karte",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.124",
+    "punkte": [
+      {
+        "titel": "Kasse: Einstellungen mit Bereichen links",
+        "text": "Die Einrichtung der Kasse zeigt ihre Bereiche jetzt in einer Leiste links, Rotes zuerst – wie bei Telefon und Aufgaben.",
+        "link": "/kasse/einstellungen",
+        "modul": "kasse"
+      },
+      {
+        "titel": "Besser lesbar",
+        "text": "Grauer Text ist überall etwas dunkler. Im Telefon zeigt ein Klick auf das runde „?“ die Erklärung zu einem Feld.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.123",
+    "punkte": [
+      {
+        "titel": "Anmelden mit Mitarbeiterkarte",
+        "text": "Karte auf den Leser am PC legen: Sie sind angemeldet. Karte abnehmen: Sie sind abgemeldet, und auf Wunsch sperrt sich der Rechner. Gebraucht werden ein USB-Kartenleser und Karten vom Typ MIFARE DESFire (Windows). Einschalten und Karten anlernen unter Einrichtung → Sicherheit → Karten.",
+        "link": "/verwaltung/sicherheit?bereich=karte",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.122",
+    "punkte": [
+      {
+        "titel": "Neues Modul: Personal",
+        "text": "Personalakten mit Vertrag, Gehalt nach Tarif, Fortbildungen, Gesprächen und Fristen. Installieren Sie es unter Einrichtung → Module; danach legen Sie unter Personal → Team die erste Akte an.",
+        "link": "/verwaltung/module",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.121",
+    "punkte": [
+      {
+        "titel": "Aufgaben: Notfallkoffer und Medikamentenvorrat",
+        "text": "Unter Aufgaben → Vorrat tragen Sie ein, was im Notfallkoffer und im Medikamentenschrank liegt – mit Ablaufdatum. Zwei Monate vorher (einstellbar) erscheint die Aufgabe „Nachbestellen“; ein Klick setzt den Artikel auf die Bestellliste.",
+        "link": "/tasks/vorrat",
+        "modul": "tasks"
+      },
+      {
+        "titel": "Bestellung: Gruppen und SSB",
+        "text": "Bestellartikel lassen sich in Gruppen ordnen (Medikamente, Medizinbedarf, Büro, eigene) und als Sprechstundenbedarf (SSB) kennzeichnen.",
+        "link": "/tasks/bestellung",
+        "modul": "tasks"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.119",
+    "punkte": [
+      {
+        "titel": "Telefon: Einstellungen übersichtlicher",
+        "text": "Die Einstellungen des Telefons haben jetzt links eine Leiste mit Bereichen; Rotes steht zuerst. Der Sprachablauf zeigt den Weg eines Anrufs als Kette von Bausteinen – ein Klick auf einen Baustein öffnet seine Zeiten, Texte oder Tasten.",
+        "link": "/telefon/einstellungen",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.117",
+    "punkte": [
+      {
+        "titel": "Telefon folgt dem Arbeitsplatz",
+        "text": "Unter Telefon → Anrufe ordnen Sie dem Arbeitsplatz ein Telefon zu. Wer dort arbeitet, wählt von selbst mit diesem Telefon.",
+        "link": "/telefon/anrufe",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.115",
+    "punkte": [
+      {
+        "titel": "Einheitliche Symbole",
+        "text": "Alle Bereiche zeigen jetzt dieselben gezeichneten Symbole. Patienten, die aus T2med übergeben wurden, erkennen Sie überall am roten Herz mit „T2med“.",
+        "link": "",
+        "modul": ""
+      },
+      {
+        "titel": "Datum schneller eingeben",
+        "text": "In jedem Datumsfeld: h = heute, g = gestern, m = morgen. Mit + und − springen Sie einen Tag weiter oder zurück.",
+        "link": "",
+        "modul": ""
+      },
+      {
+        "titel": "Vertretungspraxen schneller eintragen",
+        "text": "Bei einer Schließung fügen Sie mit „Weitere Vertretungspraxis“ beliebig viele Praxen hinzu. Der ganze Zeitraum ist schon eingetragen.",
+        "link": "/verwaltung/zeiten",
+        "modul": "admin"
+      },
+      {
+        "titel": "Rückfragen ohne graues Fenster",
+        "text": "Vor dem Löschen, Stornieren oder „bar erhalten“ erscheint die Frage jetzt direkt an der Stelle – in der Kasse mit Patient, Betrag und Folge.",
+        "link": "",
+        "modul": ""
+      },
+      {
+        "titel": "Hilfe mit „?“",
+        "text": "Wo ein rundes „?“ steht, zeigt ein Klick die Erklärung direkt darunter.",
+        "link": "",
+        "modul": ""
+      },
+      {
+        "titel": "Kasse am Handy",
+        "text": "Am Handy sehen Sie zuerst die Rechnungen; Antippen öffnet die Kassenansicht als ganze Seite.",
+        "link": "/kasse/",
+        "modul": "kasse"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.114",
+    "punkte": [
+      {
+        "titel": "Urlaube für alle sichtbar",
+        "text": "Unter Praxis → Urlaube sehen jetzt alle Mitarbeiter, wann die Praxis geschlossen ist und wer vertritt. Eintragen dürfen weiterhin alle mit dem Recht „Öffnungszeiten“.",
+        "link": "/verwaltung/zeiten?ansicht=urlaube",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.112",
+    "punkte": [
+      {
+        "titel": "Öffnungszeiten übersichtlicher",
+        "text": "Oben stehen jetzt Kalender, Urlaube, Regelmäßige Zeiten und Aushang. Feiertage, Bereitschaftsdienst und Vertretungspraxen finden Sie unter „Einstellungen“.",
+        "link": "/verwaltung/zeiten?ansicht=feiertage",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.111",
+    "punkte": [
+      {
+        "titel": "Etikettendrucker",
+        "text": "Unter Praxis → Drucker lässt sich ein Etikettendrucker (z. B. Zebra ZD411) einrichten und die Etikettengröße wählen. QR-Etiketten aus Aufgaben → Bestellung und für Geräte druckt Praxisherz dann direkt in dieser Größe.",
+        "link": "/verwaltung/drucker?bereich=zuordnung",
+        "modul": "admin"
+      },
+      {
+        "titel": "Öffnungszeiten: alle Urlaube auf einen Blick",
+        "text": "Der neue Reiter „Urlaube“ zeigt alle Urlaube und Schließungen mit Zeitraum und Vertretung.",
+        "link": "/verwaltung/zeiten?ansicht=urlaube",
+        "modul": ""
+      },
+      {
+        "titel": "Fragebogen: vom Pad nehmen",
+        "text": "Ein QR-Code am Unterschriftenpad lässt sich jetzt mit „Vom Pad nehmen“ wieder entfernen, ohne dass der Patient „Fertig“ tippt.",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.110",
+    "punkte": [
+      {
+        "titel": "Fragebogen: drucken oder am Pad zeigen mit einem Klick",
+        "text": "„QR-Code drucken“ legt die Einladung an und druckt den Bon sofort auf dem Bondrucker. Mit „Am Pad zeigen“ erscheint der QR-Code auf dem Unterschriftenpad, und der Patient scannt ihn mit dem Handy. Erledigte Fragebögen lassen sich in der Liste archivieren.",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      }
+    ]
+  },
   {
     "version": "0.22.0-beta.109",
     "punkte": [
-      {"titel": "Versand von E-Mail und SMS überwacht", "text": "Scheitert der Versand (zum Beispiel weil die Anmeldung bei Google abgelaufen ist), steht das jetzt sofort rot unter Einrichtung → Verbindungen und im Einrichtungs-Überblick. Fax und Aufgaben zeigen in ihren Einstellungen, ob die letzte Benachrichtigung rausging.", "link": "/verwaltung/verbindungen", "modul": "admin"}
+      {
+        "titel": "Versand von E-Mail und SMS überwacht",
+        "text": "Scheitert der Versand (zum Beispiel weil die Anmeldung bei Google abgelaufen ist), steht das jetzt sofort rot unter Einrichtung → Verbindungen und im Einrichtungs-Überblick. Fax und Aufgaben zeigen in ihren Einstellungen, ob die letzte Benachrichtigung rausging.",
+        "link": "/verwaltung/verbindungen",
+        "modul": "admin"
+      }
     ]
   },
-  {"version": "0.22.0-beta.108", "punkte": [{"titel": "Lokale Übersetzung: Einrichten repariert, Deinstallieren", "text": "Die Übersetzung auf diesem Server lässt sich jetzt einrichten. Mit „Deinstallieren“ entfernen Sie sie wieder ganz, auch nach einem Fehler.", "link": "/verwaltung/verbindungen?v=lokal", "modul": "admin"}]},
-  {"version": "0.22.0-beta.107", "punkte": [{"titel": "Fragebögen in anderen Sprachen", "text": "Fragebögen lassen sich mit DeepL übersetzen; der Patient wählt seine Sprache. Freitexte übersetzt Praxisherz auf Wunsch direkt auf dem Server ins Deutsche, ohne dass sie den Server verlassen. Dazu unter Einrichtung → Verbindungen „Übersetzung auf diesem Server“ einrichten.", "link": "/fragebogen/vorlagen", "modul": "fragebogen"}, {"titel": "Fragebogen: Akteneintrag, Rechner und Kontaktdaten", "text": "Beim Ablegen schreibt Praxisherz eine Kurzfassung der Antworten als Akteneintrag; Rechenfelder (z. B. CAT-Wert, BMI) zählen selbst; geänderte Telefonnummer oder E-Mail-Adresse lassen sich in T2med übernehmen. Fragen können nur für bestimmte Patienten gelten (Geschlecht, Alter).", "link": "/fragebogen/", "modul": "fragebogen"}]},
-  {"version": "0.22.0-beta.105", "punkte": [{"titel": "Neu: Fragebögen für Patienten", "text": "Mit dem Modul Fragebogen schicken Sie Aufnahmebogen, Datenschutzerklärung oder Vorsorge-Fragen per QR-Code, SMS oder E-Mail. Die Antworten kommen verschlüsselt zurück und gehen mit einem Klick als PDF in die T2med-Akte. Einrichten unter Einrichtung → Module.", "link": "/verwaltung/module", "modul": "admin"}]},
-  {"version": "0.22.0-beta.104", "punkte": [{"titel": "Bestellliste unter Aufgaben", "text": "Unter Aufgaben → Bestellung melden alle mit einem Tipp, was leer wird – auch per QR-Etikett mit dem Handy. Ein Artikel kommt nicht doppelt auf die Liste. Wer bestellt, erhält je Lieferant eine fertige Liste zum Drucken, Kopieren oder Mailen.", "link": "/tasks/bestellung", "modul": "tasks"}]},
-  {"version": "0.22.0-beta.103", "punkte": [{"titel": "Aufgaben: Fälligkeit und Anzeige wählbar", "text": "Unter Aufgaben → Listen stellen Sie je Aufgabe ein, wann sie fällig ist (z. B. am 15. im 2. Monat des Quartals) und ab wann sie erscheint (z. B. 7 Tage vorher). Ohne Angabe bleibt alles wie bisher.", "link": "/tasks/listen", "modul": "tasks"}]},
-  {"version": "0.22.0-beta.101", "punkte": [{"titel": "Praxisaushang für Urlaub und Schließungen", "text": "Unter Praxis → Öffnungszeiten → Aushang gestalten Sie einen Aushang mit Platzhaltern für Zeitraum und Vertretungspraxen. An jeder Schließung gibt es ihn als PDF; auf Wunsch druckt Praxisherz ihn 1 bis 14 Öffnungstage vorher selbst aus.", "link": "/verwaltung/zeiten?ansicht=aushang", "modul": ""}, {"titel": "Nur stundenweise geschlossen", "text": "Bei Urlaub, Fortbildung oder Schließung können Sie jetzt Stunden angeben, z. B. 12-18. Homepage, Telefonansage, Google und Aushang nennen dann nur diese Stunden.", "link": "/verwaltung/zeiten?neu=1", "modul": ""}]},
-  {"version": "0.22.0-beta.98", "punkte": [{"titel": "Antworttexte für SMS", "text": "Unter Telefon → Einstellungen → Antworttexte legen Sie SMS-Texte je Art an (z. B. Rezept), mit Platzhaltern wie {{anrede}}. Am Anliegen setzt ein Klick den passenden Text ein; „SMS senden und erledigt“ erledigt beides.", "link": "/telefon/antworttexte", "modul": "telefon"}, {"titel": "Akteneintrag aus dem Telefon", "text": "Akte öffnen, dann in T2med „Akteneintrag aus Telefon“ klicken: Praxisherz prüft den Patienten und schreibt den Eintrag zum Anliegen in die Akte. Den Knopf in T2med richtet ein Admin unter Einrichtung → T2med → Funktionsleiste ein.", "link": "/telefon/", "modul": "telefon"}, {"titel": "Homepage-Plugin aktualisiert sich selbst", "text": "Ab Plugin 0.5.0 spielt Praxisherz neue Versionen selbst in WordPress ein. Einmal von Hand ersetzen (Homepage → Einrichtung), danach nicht mehr.", "link": "/homepage/einrichtung", "modul": "admin"}]},
-  {"version": "0.22.0-beta.97", "punkte": [{"titel": "Rezept und Überweisung über die Homepage", "text": "Patientinnen und Patienten können auf Ihrer Homepage ein Rezept, eine Überweisung oder ein sonstiges Anliegen schicken. Die Anfrage kommt verschlüsselt unter Telefon → Anliegen an, wie ein Anruf. Einschalten unter Homepage → Einrichtung → Online-Anfrage.", "link": "/homepage/einrichtung", "modul": "homepage"}]},
-  {"version": "0.22.0-beta.95", "punkte": [{"titel": "Kasse: Rechnungsvorlagen", "text": "Kommt über „vKasse“ eine Rechnung in einem anderen Format, legen Sie unter Kasse → Einstellungen → Rechnungseingang daraus eine Vorlage an: Rechteck um jeden Wert ziehen, testen, speichern. Danach erkennt die Kasse diese Rechnungsart selbst. Vorlagen lassen sich ändern und löschen.", "link": "/kasse/einstellungen", "modul": "kasse"}]},
-  {"version": "0.22.0-beta.94", "punkte": [{"titel": "Praxisherz-Agent auch für den Mac", "text": "Das Mac-Paket richtet jetzt denselben Agent ein wie unter Windows: Er hält Drucker, Zertifikat und die Aufrufe aus T2med selbst aktuell und aktualisiert sich selbst. Oben in der Menüleiste zeigt ein Herz den Zustand, mit „Praxisherz öffnen“, „Drucker prüfen“ und „Protokoll“.", "link": "/hilfe/arbeitsplatz", "modul": "admin"}]},
+  {
+    "version": "0.22.0-beta.108",
+    "punkte": [
+      {
+        "titel": "Lokale Übersetzung: Einrichten repariert, Deinstallieren",
+        "text": "Die Übersetzung auf diesem Server lässt sich jetzt einrichten. Mit „Deinstallieren“ entfernen Sie sie wieder ganz, auch nach einem Fehler.",
+        "link": "/verwaltung/verbindungen?v=lokal",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.107",
+    "punkte": [
+      {
+        "titel": "Fragebögen in anderen Sprachen",
+        "text": "Fragebögen lassen sich mit DeepL übersetzen; der Patient wählt seine Sprache. Freitexte übersetzt Praxisherz auf Wunsch direkt auf dem Server ins Deutsche, ohne dass sie den Server verlassen. Dazu unter Einrichtung → Verbindungen „Übersetzung auf diesem Server“ einrichten.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Fragebogen: Akteneintrag, Rechner und Kontaktdaten",
+        "text": "Beim Ablegen schreibt Praxisherz eine Kurzfassung der Antworten als Akteneintrag; Rechenfelder (z. B. CAT-Wert, BMI) zählen selbst; geänderte Telefonnummer oder E-Mail-Adresse lassen sich in T2med übernehmen. Fragen können nur für bestimmte Patienten gelten (Geschlecht, Alter).",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.105",
+    "punkte": [
+      {
+        "titel": "Neu: Fragebögen für Patienten",
+        "text": "Mit dem Modul Fragebogen schicken Sie Aufnahmebogen, Datenschutzerklärung oder Vorsorge-Fragen per QR-Code, SMS oder E-Mail. Die Antworten kommen verschlüsselt zurück und gehen mit einem Klick als PDF in die T2med-Akte. Einrichten unter Einrichtung → Module.",
+        "link": "/verwaltung/module",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.104",
+    "punkte": [
+      {
+        "titel": "Bestellliste unter Aufgaben",
+        "text": "Unter Aufgaben → Bestellung melden alle mit einem Tipp, was leer wird – auch per QR-Etikett mit dem Handy. Ein Artikel kommt nicht doppelt auf die Liste. Wer bestellt, erhält je Lieferant eine fertige Liste zum Drucken, Kopieren oder Mailen.",
+        "link": "/tasks/bestellung",
+        "modul": "tasks"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.103",
+    "punkte": [
+      {
+        "titel": "Aufgaben: Fälligkeit und Anzeige wählbar",
+        "text": "Unter Aufgaben → Listen stellen Sie je Aufgabe ein, wann sie fällig ist (z. B. am 15. im 2. Monat des Quartals) und ab wann sie erscheint (z. B. 7 Tage vorher). Ohne Angabe bleibt alles wie bisher.",
+        "link": "/tasks/listen",
+        "modul": "tasks"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.101",
+    "punkte": [
+      {
+        "titel": "Praxisaushang für Urlaub und Schließungen",
+        "text": "Unter Praxis → Öffnungszeiten → Aushang gestalten Sie einen Aushang mit Platzhaltern für Zeitraum und Vertretungspraxen. An jeder Schließung gibt es ihn als PDF; auf Wunsch druckt Praxisherz ihn 1 bis 14 Öffnungstage vorher selbst aus.",
+        "link": "/verwaltung/zeiten?ansicht=aushang",
+        "modul": ""
+      },
+      {
+        "titel": "Nur stundenweise geschlossen",
+        "text": "Bei Urlaub, Fortbildung oder Schließung können Sie jetzt Stunden angeben, z. B. 12-18. Homepage, Telefonansage, Google und Aushang nennen dann nur diese Stunden.",
+        "link": "/verwaltung/zeiten?neu=1",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.98",
+    "punkte": [
+      {
+        "titel": "Antworttexte für SMS",
+        "text": "Unter Telefon → Einstellungen → Antworttexte legen Sie SMS-Texte je Art an (z. B. Rezept), mit Platzhaltern wie {{anrede}}. Am Anliegen setzt ein Klick den passenden Text ein; „SMS senden und erledigt“ erledigt beides.",
+        "link": "/telefon/antworttexte",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Akteneintrag aus dem Telefon",
+        "text": "Akte öffnen, dann in T2med „Akteneintrag aus Telefon“ klicken: Praxisherz prüft den Patienten und schreibt den Eintrag zum Anliegen in die Akte. Den Knopf in T2med richtet ein Admin unter Einrichtung → T2med → Funktionsleiste ein.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Homepage-Plugin aktualisiert sich selbst",
+        "text": "Ab Plugin 0.5.0 spielt Praxisherz neue Versionen selbst in WordPress ein. Einmal von Hand ersetzen (Homepage → Einrichtung), danach nicht mehr.",
+        "link": "/homepage/einrichtung",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.97",
+    "punkte": [
+      {
+        "titel": "Rezept und Überweisung über die Homepage",
+        "text": "Patientinnen und Patienten können auf Ihrer Homepage ein Rezept, eine Überweisung oder ein sonstiges Anliegen schicken. Die Anfrage kommt verschlüsselt unter Telefon → Anliegen an, wie ein Anruf. Einschalten unter Homepage → Einrichtung → Online-Anfrage.",
+        "link": "/homepage/einrichtung",
+        "modul": "homepage"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.95",
+    "punkte": [
+      {
+        "titel": "Kasse: Rechnungsvorlagen",
+        "text": "Kommt über „vKasse“ eine Rechnung in einem anderen Format, legen Sie unter Kasse → Einstellungen → Rechnungseingang daraus eine Vorlage an: Rechteck um jeden Wert ziehen, testen, speichern. Danach erkennt die Kasse diese Rechnungsart selbst. Vorlagen lassen sich ändern und löschen.",
+        "link": "/kasse/einstellungen",
+        "modul": "kasse"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.94",
+    "punkte": [
+      {
+        "titel": "Praxisherz-Agent auch für den Mac",
+        "text": "Das Mac-Paket richtet jetzt denselben Agent ein wie unter Windows: Er hält Drucker, Zertifikat und die Aufrufe aus T2med selbst aktuell und aktualisiert sich selbst. Oben in der Menüleiste zeigt ein Herz den Zustand, mit „Praxisherz öffnen“, „Drucker prüfen“ und „Protokoll“.",
+        "link": "/hilfe/arbeitsplatz",
+        "modul": "admin"
+      }
+    ]
+  },
   {
     "version": "0.22.0-beta.93",
     "punkte": [
-      {"titel": "Drucker am PC: alte und doppelte Drucker entfernen", "text": "Das Praxisherz-Symbol in der Taskleiste bietet alte oder doppelte Drucker von Praxisherz wieder zum Entfernen an. Drucker mit veralteter Adresse richtet der Agent neu ein.", "link": "/hilfe/arbeitsplatz", "modul": "admin"}
+      {
+        "titel": "Drucker am PC: alte und doppelte Drucker entfernen",
+        "text": "Das Praxisherz-Symbol in der Taskleiste bietet alte oder doppelte Drucker von Praxisherz wieder zum Entfernen an. Drucker mit veralteter Adresse richtet der Agent neu ein.",
+        "link": "/hilfe/arbeitsplatz",
+        "modul": "admin"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.89",
     "punkte": [
-      {"titel": "Telefon: neue Startseite", "text": "Links die Anliegen der Anrufer, rechts das gewählte Anliegen mit Zurückrufen, Erledigt und dem passenden Patienten aus T2med (über Telefonnummer, Name und Geburtsdatum). Oben sehen Sie, ob die Anlage läuft und wer wartet.", "link": "/telefon/", "modul": "telefon"},
-      {"titel": "Rücksprache mit dem Arzt", "text": "Ein Anliegen lässt sich mit einer Frage an eine Ärztin oder einen Arzt schicken; die Antwort kommt zurück zur Bearbeitung. Ärztinnen und Ärzte brauchen dafür das Recht „Telefon: Anliegen zur Rücksprache bekommen“.", "link": "/telefon/?bereich=ruecksprache", "modul": "telefon"}
+      {
+        "titel": "Telefon: neue Startseite",
+        "text": "Links die Anliegen der Anrufer, rechts das gewählte Anliegen mit Zurückrufen, Erledigt und dem passenden Patienten aus T2med (über Telefonnummer, Name und Geburtsdatum). Oben sehen Sie, ob die Anlage läuft und wer wartet.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Rücksprache mit dem Arzt",
+        "text": "Ein Anliegen lässt sich mit einer Frage an eine Ärztin oder einen Arzt schicken; die Antwort kommt zurück zur Bearbeitung. Ärztinnen und Ärzte brauchen dafür das Recht „Telefon: Anliegen zur Rücksprache bekommen“.",
+        "link": "/telefon/?bereich=ruecksprache",
+        "modul": "telefon"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.87",
     "punkte": [
-      {"titel": "Abo auf der Lizenzseite", "text": "Unter Einrichtung → Updates → Lizenz sehen Sie den Stand Ihres Abos, ändern die Zahl der Arztstellen und pausieren es. Sichtbar, sobald der Herausgeber die Bezahlung eingerichtet hat.", "link": "/verwaltung/lizenz", "modul": "admin"}
+      {
+        "titel": "Abo auf der Lizenzseite",
+        "text": "Unter Einrichtung → Updates → Lizenz sehen Sie den Stand Ihres Abos, ändern die Zahl der Arztstellen und pausieren es. Sichtbar, sobald der Herausgeber die Bezahlung eingerichtet hat.",
+        "link": "/verwaltung/lizenz",
+        "modul": "admin"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.85",
     "punkte": [
-      {"titel": "Praxisherz am Handy", "text": "Auf dem Handy erscheint jetzt eine eigene Ansicht mit einer Leiste unten (Start, drei Anwendungen, Mehr). Unter „Mehr“ lässt sich auf die PC-Ansicht umschalten.", "link": "", "modul": ""}
+      {
+        "titel": "Praxisherz am Handy",
+        "text": "Auf dem Handy erscheint jetzt eine eigene Ansicht mit einer Leiste unten (Start, drei Anwendungen, Mehr). Unter „Mehr“ lässt sich auf die PC-Ansicht umschalten.",
+        "link": "",
+        "modul": ""
+      }
     ]
   },
   {
     "version": "0.22.0-beta.81",
     "punkte": [
-      {"titel": "Lizenzschlüssel eintragen", "text": "Praxisherz prüft jetzt einmal im Monat die Lizenz. Bitte tragen Sie Ihren Lizenzschlüssel unter Einrichtung → Updates → Lizenz ein. Ohne Schlüssel bleiben 21 Tage Zeit; Updates gibt es nur mit Schlüssel.", "link": "/verwaltung/lizenz", "modul": "admin"}
+      {
+        "titel": "Lizenzschlüssel eintragen",
+        "text": "Praxisherz prüft jetzt einmal im Monat die Lizenz. Bitte tragen Sie Ihren Lizenzschlüssel unter Einrichtung → Updates → Lizenz ein. Ohne Schlüssel bleiben 21 Tage Zeit; Updates gibt es nur mit Schlüssel.",
+        "link": "/verwaltung/lizenz",
+        "modul": "admin"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.80",
     "punkte": [
-      {"titel": "Pinnwand im Team", "text": "Unter Aufgaben → Team hat jeder Arbeitsplatz eine Pinnwand für Notizen an die nächste Person. Eine Notiz bleibt, bis jemand sie abhakt.", "link": "/tasks/team#pinnwand", "modul": "tasks"},
-      {"titel": "Geräteakte mit Dokumenten", "text": "Jedes Gerät im Gerätebuch hat jetzt eine eigene Seite: Bedienungsanleitung und Prüfprotokolle als PDF ablegen, QR-Etikett zum Aufkleben drucken.", "link": "/tasks/geraete", "modul": "tasks"},
-      {"titel": "Einrichtungsassistent", "text": "Fünf Schritte für den Anfang: Praxisname, erstes Konto, Module, erster PC, Datensicherung.", "link": "/verwaltung/assistent", "modul": "admin"}
+      {
+        "titel": "Pinnwand im Team",
+        "text": "Unter Aufgaben → Team hat jeder Arbeitsplatz eine Pinnwand für Notizen an die nächste Person. Eine Notiz bleibt, bis jemand sie abhakt.",
+        "link": "/tasks/team#pinnwand",
+        "modul": "tasks"
+      },
+      {
+        "titel": "Geräteakte mit Dokumenten",
+        "text": "Jedes Gerät im Gerätebuch hat jetzt eine eigene Seite: Bedienungsanleitung und Prüfprotokolle als PDF ablegen, QR-Etikett zum Aufkleben drucken.",
+        "link": "/tasks/geraete",
+        "modul": "tasks"
+      },
+      {
+        "titel": "Einrichtungsassistent",
+        "text": "Fünf Schritte für den Anfang: Praxisname, erstes Konto, Module, erster PC, Datensicherung.",
+        "link": "/verwaltung/assistent",
+        "modul": "admin"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.78",
     "punkte": [
-      {"titel": "Einmalige Aufgaben", "text": "Unter Aufgaben → Listen gibt es das Intervall „einmalig“ mit Fälligkeitstag, z. B. „Toner bestellen“. Die Aufgabe bleibt stehen, bis jemand sie abhakt.", "link": "/tasks/listen", "modul": "tasks"},
-      {"titel": "Mustervorlagen und Listen drucken", "text": "Fertige Aufgabenlisten (Empfang, Labor, Hygiene, Notfall …) lassen sich mit einem Klick übernehmen. „Listen drucken“ erzeugt Blätter zum Abhaken auf Papier.", "link": "/tasks/listen#muster", "modul": "tasks"},
-      {"titel": "Papierkorb im Faxeingang", "text": "Gelöschte Faxe liegen noch 7 Tage im Papierkorb und lassen sich von dort zurückholen.", "link": "/fax/", "modul": "fax"},
-      {"titel": "Ton bei Neuem", "text": "Kommt ein Fax, ein Anliegen am Telefon oder eine Rechnung an, ertönt ein kurzer Ton. Abschalten: Mein Konto → Hinweise.", "link": "/konto#hinweise", "modul": ""},
-      {"titel": "Meldungen der Kasse an der Stelle", "text": "Fehler erscheinen nicht mehr als Fenster zum Wegklicken, sondern als Kasten auf der Seite.", "link": "", "modul": "kasse"},
-      {"titel": "Diagnose-Paket", "text": "Bei einer Störung erzeugt Einrichtung → Sicherheit → Diagnose eine Datei für die Fehlersuche, ohne Patientendaten.", "link": "/verwaltung/sicherheit?bereich=diagnose", "modul": "admin"},
-      {"titel": "Rechte für neue Module", "text": "Nach dem Installieren eines Moduls schlägt „Benutzer und Gruppen“ vor, welche Rechte die Gruppen bekommen sollten.", "link": "/verwaltung/benutzer", "modul": "admin"},
-      {"titel": "Adresse ohne „https://“ genügt", "text": "Wer nur den Servernamen eintippt, wird jetzt auf die sichere Seite weitergeleitet.", "link": "", "modul": "admin"}
+      {
+        "titel": "Einmalige Aufgaben",
+        "text": "Unter Aufgaben → Listen gibt es das Intervall „einmalig“ mit Fälligkeitstag, z. B. „Toner bestellen“. Die Aufgabe bleibt stehen, bis jemand sie abhakt.",
+        "link": "/tasks/listen",
+        "modul": "tasks"
+      },
+      {
+        "titel": "Mustervorlagen und Listen drucken",
+        "text": "Fertige Aufgabenlisten (Empfang, Labor, Hygiene, Notfall …) lassen sich mit einem Klick übernehmen. „Listen drucken“ erzeugt Blätter zum Abhaken auf Papier.",
+        "link": "/tasks/listen#muster",
+        "modul": "tasks"
+      },
+      {
+        "titel": "Papierkorb im Faxeingang",
+        "text": "Gelöschte Faxe liegen noch 7 Tage im Papierkorb und lassen sich von dort zurückholen.",
+        "link": "/fax/",
+        "modul": "fax"
+      },
+      {
+        "titel": "Ton bei Neuem",
+        "text": "Kommt ein Fax, ein Anliegen am Telefon oder eine Rechnung an, ertönt ein kurzer Ton. Abschalten: Mein Konto → Hinweise.",
+        "link": "/konto#hinweise",
+        "modul": ""
+      },
+      {
+        "titel": "Meldungen der Kasse an der Stelle",
+        "text": "Fehler erscheinen nicht mehr als Fenster zum Wegklicken, sondern als Kasten auf der Seite.",
+        "link": "",
+        "modul": "kasse"
+      },
+      {
+        "titel": "Diagnose-Paket",
+        "text": "Bei einer Störung erzeugt Einrichtung → Sicherheit → Diagnose eine Datei für die Fehlersuche, ohne Patientendaten.",
+        "link": "/verwaltung/sicherheit?bereich=diagnose",
+        "modul": "admin"
+      },
+      {
+        "titel": "Rechte für neue Module",
+        "text": "Nach dem Installieren eines Moduls schlägt „Benutzer und Gruppen“ vor, welche Rechte die Gruppen bekommen sollten.",
+        "link": "/verwaltung/benutzer",
+        "modul": "admin"
+      },
+      {
+        "titel": "Adresse ohne „https://“ genügt",
+        "text": "Wer nur den Servernamen eintippt, wird jetzt auf die sichere Seite weitergeleitet.",
+        "link": "",
+        "modul": "admin"
+      }
     ]
   }
 ]

@@ -87,6 +87,18 @@ Geraete::platzZuordnen($g2, ['id' => 'platz-1', 'name' => 'Zimmer 4']);
 check(Geraete::fuerPlatz(['id' => 'platz-1', 'name' => 'Zimmer 4']) === $g2 && Geraete::fuerPlatz(['id' => 'anderer', 'name' => 'x']) !== $g2, 'Gerät am Arbeitsplatz vorgewählt');
 Geraete::platzZuordnen($g1, ['id' => 'platz-1', 'name' => 'Zimmer 4']);
 check(Geraete::fuerPlatz(['id' => 'platz-1', 'name' => 'Zimmer 4']) === $g1 && Geraete::eins($g2)['plaetze'] === [], 'ein Arbeitsplatz gehört zu einem Gerät');
+// Arbeitsplatz ohne Vorwahl (z. B. Anmeldung): Gerät muss gewählt werden
+$anm = ['id' => 'platz-anm', 'name' => 'Anmeldung'];
+Geraete::wahlMerken($anm, $g2);
+Geraete::wahlPlatzSetzen($anm);
+check(Geraete::fuerPlatz($anm) === -1 && Geraete::istWahlPlatz($anm) && !Geraete::istWahlPlatz(null), 'Arbeitsplatz ohne Vorwahl: ' . Geraete::fuerPlatz($anm));
+Geraete::wahlPlatzSetzen(['id' => 'platz-1', 'name' => 'Zimmer 4']);
+check(Geraete::eins($g1)['plaetze'] === [] && Geraete::fuerPlatz(['id' => 'platz-1', 'name' => 'Zimmer 4']) === -1, 'ohne Vorwahl löst die Zuordnung');
+Geraete::platzZuordnen($g1, ['id' => 'platz-1', 'name' => 'Zimmer 4']);
+check(Geraete::fuerPlatz(['id' => 'platz-1', 'name' => 'Zimmer 4']) === $g1 && count(Geraete::wahlPlaetze()) === 1, 'Zuordnung beendet „ohne Vorwahl“');
+wirft(fn() => Geraete::wahlPlatzSetzen([]), 'kein Arbeitsplatz');
+Geraete::wahlPlatzLoesen('platz-anm');
+check(Geraete::wahlPlaetze() === [] && Geraete::fuerPlatz($anm) === $g2, 'wieder mit Vorwahl');
 $w = Anleitungen::werte(Geraete::eins($g1), 'praxisherz.example.org', ['warteliste' => 11112, 'bilder' => 11113]);
 check(str_contains(json_encode($w), 'PHSONO1') && str_contains(json_encode($w), '11113'), 'Werte für das Gerät');
 foreach (array_keys(Anleitungen::HERSTELLER) as $h) check(mb_strlen(Anleitungen::text($h)) > 200, "Anleitung $h");
@@ -230,6 +242,18 @@ check(count($imp) === 1 && $imp[0]['name'] === 'Erika Musterfrau' && $imp[0]['ge
 $ib = Studien::bilder((int)$imp[0]['id']);
 check(count($ib) === 2 && Studien::datei($ib[1]) !== null && str_starts_with((string)file_get_contents((string)Studien::datei($ib[1])), "\xFF\xD8") && (int)$ib[0]['abgelegt'] > 0, 'übernommene Bilder als JPEG, nicht erneut ablegen');
 check(Import::stand() === ['studien' => 1, 'bilder' => 2, 'wartend' => 1], 'Stand der Übernahme');
+// Dateiname „<Patientennummer>_<JJJJMMTT>-<HHMMSS>_<laufende Nummer>“ (Ordner <Nummer>/<JJJJMMTT>)
+$zn = Import::ziel('35/20261015/35_20261015-172937_1.jpg', 1);
+check($zn === ['nummer' => '35', 'name' => '', 'datum' => '2026-10-15', 'ordner' => '35', 'uhrzeit' => '17:29:37', 'lfd' => 1], 'Ziel aus dem Dateinamen: ' . json_encode($zn));
+check(Import::ziel('irgendwo/tief/35_20261015-172937_12.JPG', 3)['nummer'] === '35' && Import::ziel('irgendwo/tief/35_20261015-172937_12.JPG', 3)['lfd'] === 12, 'Dateiname gilt unabhängig von der Ordnerebene');
+check(!isset(Import::ziel('35/20261015/35_20261341-172937_1.jpg', 1)['lfd']) && !isset(Import::ziel('35/20261015/35_20261015-252937_1.jpg', 1)['lfd']), 'unmögliches Datum oder Uhrzeit: nicht aus dem Namen');
+$bild("$dir/n3.jpg", 300, 200); $bild("$dir/n1.jpg", 280, 200);
+$b3 = (string)file_get_contents("$dir/n3.jpg"); $b1 = (string)file_get_contents("$dir/n1.jpg");
+check(Import::teil('35/20261015/35_20261015-173012_3.jpg', $b3, 0, strlen($b3), 0, 1)['stand'] === 'bild' && Import::teil('35/20261015/35_20261015-172937_1.jpg', $b1, 0, strlen($b1), 0, 1)['stand'] === 'bild', 'Bilder mit Dateinamen übernommen');
+$is = Speicher::pdo()->query("SELECT * FROM studien WHERE nummer = '35'")->fetchAll();
+$ib = Speicher::pdo()->query('SELECT nr, zeit FROM bilder WHERE studie = ' . (int)($is[0]['id'] ?? 0) . ' ORDER BY nr')->fetchAll();
+check(count($is) === 1 && array_column($ib, 'nr') == [1, 3], 'laufende Nummer aus dem Dateinamen bleibt: ' . json_encode($ib));
+check(date('Y-m-d H:i:s', (int)$ib[0]['zeit']) === '2026-10-15 17:29:37' && date('H:i', (int)$is[0]['erstellt']) === '17:30', 'Uhrzeit aus dem Dateinamen: ' . json_encode([$ib, $is[0]['erstellt']]));
 check(Uebertragung::ablage($k) === 0, 'Übernommenes geht nicht in den Netzwerkordner');
 wirft(fn() => Uebertragung::oeffnen((int)$imp[0]['id']), 'Übernommenes lässt sich nicht öffnen');
 // spätere echte Untersuchung desselben Patienten sieht die übernommene als Voruntersuchung

@@ -17,7 +17,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Netzwerkordner:** Alles liegt im Netzwerkspeicher, ein Ordner je Patientennummer aus T2med, darin je Untersuchung ein Ordner mit Datum.
 - **Befund zusammenklicken:** Abdomen, Urogenital, Carotis-Duplex, Echokardiographie, Beinvenen, freier Befund. Der Normalbefund ist vorgewählt; nur das Auffällige wird angeklickt. Die Bausteine lassen sich ändern.
 - **Messwerte vom Gerät** stehen von selbst im Befund. Je Gerät wird einmal zugeordnet, welcher Messwert wohin gehört; das Profil lässt sich exportieren und einlesen.
-- **Mehrere Geräte**, jedes einem Arbeitsplatz zuordenbar (dort vorgewählt).
+- **Mehrere Geräte**, jedes einem Arbeitsplatz zuordenbar (dort vorgewählt). Arbeitsplätze wie die Anmeldung lassen sich ohne festes Gerät führen: dort wird das Gerät bei jeder Untersuchung gewählt.
 - **Voruntersuchungen:** frühere Befunde und Bilder desselben Patienten mit einem Klick daneben; frühere Messwerte stehen am Eingabefeld.
 - **PDF und T2med:** PDF mit den gewählten Bildern als Dokument und ein Sono-Eintrag in die Akte.
 - **Alte Bilder übernehmen:** vorhandene Bilderordner einlesen (JPEG, PNG, MP4, DICOM, Patientenangaben aus GDT).
