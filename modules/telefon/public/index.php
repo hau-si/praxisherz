@@ -5,7 +5,7 @@ declare(strict_types=1);
  * (auth_request) und Benutzer, Rolle und Rechte als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTelefon\{Akte, Anlage, Ansicht, Antworttexte, Anrufe, Statistik, T2med, Verzeichnis, Vorgaenge};
+use KienzleTelefon\{Akte, Anlage, Ansicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -41,6 +41,7 @@ if (($_SERVER['KIENZLE_OEFFENTLICH'] ?? '') === 'starter') {
         if (!is_array($eingabe)) $antwort(['error' => 'Ungültige Anfrage.'], 400);
         $k = tf_modul();
         // Zwei Aufrufe aus T2med: „Akteneintrag aus Telefon“ (praxisherz-telefon, ab Praxisherz-Agent 2.4.5 mit Schema) und das Telefonverzeichnis.
+        if (($eingabe['schema'] ?? '') === Sms::SCHEMA) $antwort(Akte::starten($eingabe, tf_t2med($k), $k, (string)($_SERVER['HTTP_HOST'] ?? ''), null, 'sms'));
         if (($eingabe['schema'] ?? '') === Akte::SCHEMA) $antwort(Akte::starten($eingabe, tf_t2med($k), $k, (string)($_SERVER['HTTP_HOST'] ?? '')));
         $antwort(Verzeichnis::starten($eingabe, tf_t2med($k), $k, (string)($_SERVER['HTTP_HOST'] ?? '')));
     } catch (InvalidArgumentException | RuntimeException $e) {
@@ -97,9 +98,10 @@ try {
             }
             // Aufruf „Akteneintrag aus Telefon“: Code einlösen, Patient aus T2med für diese Person merken, dann zum passenden Anliegen.
             if (Akte::istStart((string)($ein['code'] ?? ''))) {
-                if (!$darfVorgaenge) $json(['fehler' => 'Für Akteneinträge fehlt das Recht „Anliegen“.'], 403);
-                Akte::einloesen((string)$ein['code'], tf_t2med($k), $k);
-                $json(['ok' => true, 'akte' => true, 'weiter' => tf_basis() . '/?akte=1']);
+                if (!$darfVorgaenge) $json(['fehler' => 'Für Akteneinträge und SMS an Patienten fehlt das Recht „Anliegen“.'], 403);
+                $ziel = 'akte';
+                Akte::einloesen((string)$ein['code'], tf_t2med($k), $k, null, $ziel);
+                $json(['ok' => true, 'akte' => true, 'weiter' => tf_basis() . ($ziel === 'sms' ? '/sms' : '/?akte=1')]);
             }
             // Telefonverzeichnis aus T2med laden (Schritt für Schritt, mit dem Code aus dem Aufruf)
             if (!$darfPatienten && !$admin) $json(['fehler' => 'Für das Telefonverzeichnis fehlt das Recht „Patienten suchen“.'], 403);
@@ -210,8 +212,8 @@ try {
         echo json_encode(Vorgaenge::anzahl());
         exit;
     }
-    if (!in_array($rel, ['/', '/anlage', '/einstellungen', '/sprachmenue', '/vorgaenge', '/rufgruppen', '/anrufe', '/statistik', '/antworttexte', '/telefonbuch'], true)) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
-    if ($rel === '/antworttexte' && !$darfVorgaenge) $k->verweigern();
+    if (!in_array($rel, ['/', '/anlage', '/einstellungen', '/sprachmenue', '/vorgaenge', '/rufgruppen', '/anrufe', '/statistik', '/antworttexte', '/telefonbuch', '/sms'], true)) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
+    if (in_array($rel, ['/antworttexte', '/sms'], true) && !$darfVorgaenge) $k->verweigern();
     if ($rel === '/telefonbuch' && !$darfPatienten && !$darfBuch) $k->verweigern();
     $startseite = $darfVorgaenge || $darfRuecksprache;   // Startseite = Anliegen; sonst zeigt „/“ den Zustand der Anlage
     if ($rel === '/anlage' && !$darfStatus && !$darfNebenstellen && !$admin) $k->verweigern();
@@ -227,7 +229,16 @@ try {
     $meldung = $fehler = null;
     $zugang = null;
     $cfg = Anlage::laden();
-    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && $rel === '/sms') {
+        // SMS an Patienten: eigene Aktionen (Recht „Anliegen“ ist oben geprüft).
+        if (!$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
+        try {
+            if (($_POST['aktion'] ?? '') === 'sms-vergessen') { Akte::vergessen($k); $meldung = 'Patient aus T2med vergessen.'; }
+            else $meldung = Sms::senden($k, tf_t2med($k), (string)(($_POST['an_frei'] ?? '') !== '' ? $_POST['an_frei'] : ($_POST['an'] ?? '')), (string)($_POST['text'] ?? ''), !empty($_POST['akte']), Antworttexte::laden()['kuerzel']);
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $fehler = $e->getMessage();
+        }
+    } elseif (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if (!$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
         try {
             $aktion = (string)($_POST['aktion'] ?? '');
@@ -406,6 +417,11 @@ try {
         }
         $inhalt = Ansicht::telefonbuch(['art' => $art, 'q' => $q, 'gruppe' => $gruppe, 'liste' => Verzeichnis::liste($art, $q, $gruppe), 'gruppen' => Verzeichnis::gruppen(), 'stand' => Verzeichnis::stand(),
             'eintrag' => $eintrag, 'neu' => $darfBuch && isset($_GET['neu']) && $eintrag === null, 'einlesen' => isset($_GET['einlesen']), 'import' => $import, 'darf' => $darfBuch, 'csrf' => $k->csrf()], $meldung, $fehler);
+    } elseif ($rel === '/sms') {
+        $akte = Akte::aktuell($k);
+        $gesendet = array_map(fn($e) => $e + ['stand' => $k->nachricht($e['job'])], Sms::liste($k));
+        $inhalt = Ansicht::sms(['patient' => $akte['patient'] ?? null, 'bereit' => $k->nachrichtenBereit()['sms'], 'praxis' => $k->praxis(), 'texte' => Antworttexte::laden()['texte'], 'gesendet' => $gesendet,
+            'text' => $fehler !== null ? (string)($_POST['text'] ?? '') : '', 'an' => $fehler !== null ? (string)($_POST['an_frei'] ?? '') : '', 'csrf' => $k->csrf()], $meldung, $fehler);
     } elseif ($rel === '/antworttexte') {
         $inhalt = Ansicht::antworttexte(Antworttexte::laden(), $k->csrf(), $meldung, $fehler);
     } elseif ($rel === '/statistik') {

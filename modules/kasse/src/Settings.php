@@ -77,6 +77,17 @@ final class Settings {
             'shipping' => ['type' => 'choice', 'label' => 'Versandart', 'default' => 'auto', 'choices' => ['auto' => 'Automatisch (Inland oder Ausland) – fehleranfällig', 'national' => 'Nur Inland (empfohlen)', 'international' => 'Ausland']],
             'registered' => ['type' => 'choice', 'label' => 'Einschreiben', 'default' => 'none', 'choices' => ['none' => 'Kein Einschreiben', 'r1' => 'Einwurf-Einschreiben', 'r2' => 'Einschreiben']],
         ]],
+        'versand' => ['label' => 'Rechnungsversand (verschlüsselte E-Mail, Sammelversand)', 'fields' => [
+            'email' => ['type' => 'bool', 'label' => 'Rechnungen als verschlüsseltes PDF per E-Mail senden', 'default' => false,
+                'help' => 'Braucht den E-Mail-Versand (oben). Die Rechnung geht als PDF mit Passwort an den Patienten; ohne Passwort lässt sie sich nicht öffnen.'],
+            'form' => ['type' => 'choice', 'label' => 'Form der Rechnung in der E-Mail', 'default' => 'pdf', 'choices' => RechnungMail::FORMEN,
+                'help' => 'ZIP-Datei: Der Patient entpackt einmal mit dem Passwort und kann das PDF danach ohne Passwort weitergeben, z. B. an seine Versicherung. Manche Geräte brauchen dafür ein Entpackprogramm (AES-Verschlüsselung).'],
+            'passwort' => ['type' => 'choice', 'label' => 'Passwort', 'default' => 'sms', 'choices' => RechnungMail::WEGE,
+                'help' => 'Per SMS: zufälliges Passwort, je Versand neu, auf einem zweiten Weg (braucht SMS unter Einrichtung → Verbindungen und die Handynummer). Geburtsdatum: bequemer, aber schwächer – wer das Geburtsdatum kennt, kann die Rechnung öffnen.'],
+            'standard' => ['type' => 'choice', 'label' => 'Sammelversand: Patienten ohne gespeicherten Versandweg', 'default' => 'none', 'choices' => Versand::STANDARD],
+            'duplikat' => ['type' => 'bool', 'label' => 'Bei Postversand ein Duplikat beilegen, wenn für den Patienten nichts anderes gespeichert ist', 'default' => false],
+            'ersatz' => ['type' => 'bool', 'label' => 'Sammelversand: per Post senden, wenn E-Mail nicht möglich ist (z. B. Handynummer fehlt)', 'default' => false],
+        ]],
         'invoice_export' => ['label' => 'Ablage im Netzwerkordner', 'fields' => [
             'enabled' => ['type' => 'bool', 'label' => 'Rechnungen als PDF in einen Netzwerkordner kopieren'],
             'ziel' => ['type' => 'target', 'label' => 'Ziel im Netzwerkspeicher', 'help' => 'Ziele und Zugangsdaten stehen zentral unter Einrichtung → Verbindungen von Praxisherz.'],
@@ -199,6 +210,9 @@ final class Settings {
         if ($section === 'fhir' && ($values['mode'] ?? '') === 'live' && (string)(Suite::modul()->verbindung('t2med')['api_key'] ?? '') === '') throw new Problem(self::T2MED_OHNE_SCHLUESSEL, 422);
         if ($section === 'mail' && ($values['enabled'] ?? false) && !Suite::connected('mail')) {
             throw new Problem('Für den E-Mail-Versand zuerst unter Einrichtung → Verbindungen den E-Mail-Versand einrichten.', 422);
+        }
+        if ($section === 'versand' && ($values['email'] ?? false) && !$current->get('mail', 'enabled', false)) {
+            throw new Problem('Für Rechnungen per E-Mail zuerst den E-Mail-Versand einschalten (Abschnitt „E-Mail-Versand“).', 422);
         }
         if ($section === 'buchhaltung') Buchhaltung::pruefen($values);
         $overrides[$section] = $values;

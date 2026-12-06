@@ -5,7 +5,7 @@
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.0-beta.66"
+version = "0.1.0-beta.67"
 core_api = "3"
 description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung für das Modul Fax bereit; Fax lässt sich erst danach installieren."
 
@@ -107,6 +107,10 @@ label = "Telefonverzeichnis aus T2med laden"
 schema = "praxisherz-telefon"
 label = "Akteneintrag aus Telefon"
 
+[[starters]]
+schema = "praxisherz-sms"
+label = "SMS an Patienten"
+
 [[connections]]
 id = "zeiten"
 purpose = "Öffnungs- und Telefonzeiten sowie Ansagen bei Urlaub, Feiertagen und Vertretung aus Praxis → Öffnungszeiten"
@@ -119,7 +123,7 @@ required = false
 
 [[connections]]
 id = "nachrichten"
-purpose = "SMS an Anrufer aus den Vorgängen (z. B. „Ihr Rezept liegt bereit“)"
+purpose = "SMS an Anrufer aus den Vorgängen und an Patienten aus T2med (z. B. „Ihr Rezept liegt bereit“)"
 required = false
 
 [[exchange]]

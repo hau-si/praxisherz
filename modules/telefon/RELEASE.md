@@ -1,5 +1,17 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.67
+
+- **SMS an Patienten** (Wunsch des Nutzers): neue Seite „SMS“ im Kopf des Moduls.
+  - Aufruf **aus T2med** mit dem neuen Eintrag „SMS an Patienten“ (Aufrufadresse `praxisherz-sms://…`, steht unter Einrichtung → T2med →
+    Drittanbieter-Anbindung): der Patient erscheint mit seinen Handynummern, die SMS ist sofort schreibbar. Der Patient bleibt höchstens drei
+    Stunden je Mitarbeiterin gemerkt („Anderen Patienten“ entfernt ihn).
+  - **Vorgegebene Texte** mit einem Klick, z. B. das neue Muster „Rezept versandt“; eigene Texte legen Sie wie bisher unter „Antworttexte“ an
+    (Platzhalter für Anrede und Praxis werden eingesetzt).
+  - Auf Wunsch entsteht dazu ein **Akteneintrag** in T2med. Ohne Aufruf aus T2med lässt sich eine Nummer von Hand eintragen.
+  - Liste „Zuletzt gesendet“ mit dem Stand jeder SMS von heute. Versand über die SMS-Verbindung der Basis; Recht „Anliegen“.
+- **Nicht geprüft:** echter SMS-Versand, Aufruf aus echtem T2med, die VM. Für die Seite wurden keine Entwürfe gezeigt.
+
 ## 0.1.0-beta.66
 
 - **Telefonbuch: große Listen aus T2med einlesen** (Wunsch des Nutzers: 5 000 bis 80 000 Patienten, Fortschrittsbalken, Ziehen und Ablegen):
