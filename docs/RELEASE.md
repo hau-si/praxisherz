@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.173
+
+- Nur Test: Der Test „Storage Box als zweites Ziel“ scheiterte auf GitHub (dort prüft `ssh-keygen` den erfundenen Testschlüssel). beta.172 wurde deshalb
+  nicht als Vorabversion veröffentlicht; der Inhalt ist derselbe.
+
 ## 0.22.0-beta.172
 
 - **Onlinespeicher: Hetzner Storage Box oder anderer Speicher mit SFTP-Zugang als zweites Ziel** (Wunsch des Nutzers). Der Speicher wird wie ein
