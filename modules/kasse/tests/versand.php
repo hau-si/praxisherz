@@ -80,7 +80,7 @@ try {
     rejects(fn() => RechnungMail::verschluesseln('kein pdf', 'x'), 'Verschlüsselung ohne PDF', 409);
 
     // 2. Duplikat: doppelte Seitenzahl (bei beidseitigem Druck und ungerader Seitenzahl eine Leerseite), Kopie beschriftet.
-    $seiten = static function (string $d): int { $f = tempnam(sys_get_temp_dir(), 'ks-vs-'); file_put_contents($f, $d); $n = (int)shell_exec('qpdf --show-npages ' . escapeshellarg($f)); unlink($f); return $n; };
+    $seiten = static function (string $d): int { $t = tempnam(sys_get_temp_dir(), 'ks-vs-'); $f = $t . '.pdf'; file_put_contents($f, $d); $n = (int)shell_exec('qpdf --show-npages ' . escapeshellarg($f)); unlink($f); unlink($t); return $n; };
     $n = $seiten($pdf);
     $dup = Duplikat::anhaengen($pdf, false);
     check($seiten($dup) === 2 * $n && substr_count(pdfText($dup, ''), 'Duplikat') === $n, 'Duplikat falsch angehängt');
@@ -186,8 +186,15 @@ try {
     check($w['weg'] === 'mail' && $w['email'] === 'max@example.org' && $w['handy'] !== '' && $app->db->one('SELECT COUNT(*) AS n FROM patient_versand')['n'] === 1, 'Neue Wahl aus dem Fragebogen ersetzt die alte nicht: ' . json_encode($w));
     $app->versandMerken($id4, ['weg' => 'post']);
     check($app->versandWahl($id4)['quelle'] === '' && $app->versandWahl($id4)['weg'] === 'post', 'Wahl von Hand ersetzt die aus dem Fragebogen nicht');
+    // Dieselbe Frage am Unterschriftenpad (Modul Signatur): zweiter Ordner, Quelle „signatur“.
+    $aus2 = sys_get_temp_dir() . '/ks-vs-austausch2-' . bin2hex(random_bytes(4)); mkdir($aus2 . '/versand', 0700, true); $dirs[] = $aus2;
+    Versand::$austauschSignatur = $aus2;
+    file_put_contents("$aus2/versand/00000000000000c1.json", json_encode(['format' => 1, 'name' => 'Max Mustermann', 'geburtsdatum' => '1975-01-01', 'weg' => 'post', 'duplikat' => false]));
+    $app->openInbox();
+    $w = $app->versandWahl($id4);
+    check($w['quelle'] === 'signatur' && $w['weg'] === 'post' && $w['duplikat'] === false && glob("$aus2/versand/*.json") === [], 'Versandwahl vom Unterschriftenpad nicht übernommen: ' . json_encode($w));
     $app->versandMerken($id4, ['vergessen' => true]);
-    Versand::$austausch = '/nicht/vorhanden';
+    Versand::$austausch = '/nicht/vorhanden'; Versand::$austauschSignatur = '/nicht/vorhanden';
     check($app->openInbox() !== null, 'Fehlender Austauschordner stört');
     rejects(fn() => $app->versandSenden([]), 'Leerer Sammelversand', 422);
     rejects(fn() => $app->versandSenden(array_map(fn($i) => str_repeat(dechex($i % 16), 32) . $i, range(1, 51))), 'Mehr als 50 Rechnungen', 422);

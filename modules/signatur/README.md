@@ -23,6 +23,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **QR-Code eines Fragebogens:** Das Modul Fragebogen kann einen QR-Code auf dem Pad zeigen, den der Patient mit dem Handy scannt („Fertig“ am Pad oder „Vom Pad nehmen“ im Modul Fragebogen beendet die Anzeige;
   ein Vorgang der Signatur hat immer Vorrang).
 - **Einstellungen** im einheitlichen Aufbau: links die Bereiche (Pads, Pad-Software, Einwilligungen), rechts immer nur ein Bereich.
+- **Rechnungsversand:** Eine Auswahlfrage kann festlegen, wie der Patient Rechnungen bekommt (Brief, Brief mit Duplikat, E-Mail); die Kasse übernimmt die Wahl als Voreinstellung.
 - **Ablage:** PDF und auf Wunsch ein Akteneintrag in T2med; Start aus der Kasse gibt das Dokument an die Kasse zurück, die es ablegt.
 
 ## Was man braucht

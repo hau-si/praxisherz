@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.177
+
+- Mitgeliefert: Signatur 0.1.0-beta.69 und Kasse 2.3.4-beta.94 (Patient wählt den Rechnungsversand am Unterschriftenpad, wie im Fragebogen).
+  Keine Änderung am Programm der Basis. Nicht am Pad und nicht auf der VM geprüft.
+
 ## 0.22.0-beta.176
 
 - **Öffnungszeiten und Feiertage kommen von selbst bei den Modulen an:** Die Basis verteilt Wochenzeiten, Schließungen und Feiertage jetzt einmal am
