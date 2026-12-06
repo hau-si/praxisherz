@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.171
+## 0.22.0-beta.173
 
 - Neues mitgeliefertes Modul **Sono** 0.1.0-beta.1 (Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts, Bilder und Clips zurück in den
   Netzwerkordner je Patientennummer, Befund aus Bausteinen mit vorgewähltem Normalbefund, Messwerte vom Gerät, Vergleich mit Voruntersuchungen,
@@ -8,6 +8,33 @@
 - Seitenleiste: Symbol für Sono; Suche findet die Seiten und Einstellungen von Sono und springt in die Untersuchungsliste.
 - Vorschau und Bildskript kennen Sono (`scripts/modul-vorschau/init-sono.php`, Bilder `sono-start`, `sono-vergleich`, `sono-geraete`).
 - Nicht an einem echten Sonogerät, nicht mit echtem T2med, nicht auf der VM geprüft.
+## 0.22.0-beta.172
+
+- **Onlinespeicher: Hetzner Storage Box oder anderer Speicher mit SFTP-Zugang als zweites Ziel** (Wunsch des Nutzers). Der Speicher wird wie ein
+  Netzwerkspeicher unter Einrichtung → Verbindungen als SFTP-Ziel eingetragen (Storage Box: Port 23) und erscheint dann unter
+  Einrichtung → Sicherung → „Onlinespeicher (zweite Sicherung)“ in der Auswahl. Eigenes Repository mit eigenem Passwort wie beim S3-Speicher;
+  das Schlüsselblatt nennt Server, Port, Benutzer, Ordner, Fingerabdruck, das Passwort der Online-Sicherung und den SSH-Schlüssel.
+  Wiederherstellen nach Totalausfall: `install.sh --wiederherstellen`, Auswahl SFTP, Frage nach der zweiten Sicherung mit „ja“.
+  Der Speicher darf nicht zugleich das erste Ziel sein; SMB-Freigaben gehen als zweites Ziel nicht.
+- Nur mit Tests und nachgebautem Speicher geprüft: **nicht mit einer echten Storage Box, nicht auf der VM.**
+
+## 0.22.0-beta.171
+
+- **Onlinespeicher als zweite Sicherung** (Einrichtung → Sicherung → „Onlinespeicher (zweite Sicherung)“, Wunsch des Nutzers): zusätzlich zum
+  Netzwerkspeicher sichert Praxisherz in einen Speicher mit S3-Schnittstelle. Zur Auswahl stehen Hetzner Object Storage (Falkenstein, Nürnberg),
+  IONOS Object Storage (Berlin, Frankfurt) und Synology C2 Object Storage (Europa; laut Anbieter Frankfurt), dazu „Anderer Anbieter“ mit eigener Adresse.
+  - Eigenes restic-Repository mit **eigenem Passwort**; verschlüsselt wird auf dem Server, der Anbieter sieht nur verschlüsselte Daten.
+  - Gesichert wird bei jeder Sicherung in beide Ziele, auch wenn das erste Ziel ausfällt. Wöchentlich aufräumen (gleiche Aufbewahrung) und prüfen.
+    Fehler erscheinen als Warnung und gehen per E-Mail an die eingetragenen Empfänger.
+  - **Schlüsselblatt:** neuer Abschnitt mit Anbieter, Adresse, Bucket, Ordner, Zugangsschlüssel, geheimem Schlüssel und dem Passwort der
+    Online-Sicherung. Nach dem Einrichten liegt ein neues Blatt zum Drucken bereit.
+  - Wiederherstellen nach Totalausfall auch aus dem Onlinespeicher (`install.sh --wiederherstellen`, Auswahl 5). Jede der beiden Sicherungen
+    enthält das Passwort der anderen, damit danach beide weiterlaufen.
+  - Zugangsdaten liegen nur für root auf dem Server (`/etc/kienzle/sicherung/einstellungen.json`, `passwort-online`), nie im Status, den das
+    Webinterface liest, nie im Protokoll.
+- Keine Entwürfe gezeigt (ein weiterer Ausklappbereich im vorhandenen Stil). Nur mit Tests und nachgebautem Speicher geprüft: **nicht mit einem
+  echten Anbieter, nicht mit echtem restic gegen S3, nicht auf der VM.** Standorte der Anbieter aus deren Dokumentation (Dezember 2026);
+  Datenschutz (AV-Vertrag) nicht rechtlich geprüft.
 
 ## 0.22.0-beta.170
 
