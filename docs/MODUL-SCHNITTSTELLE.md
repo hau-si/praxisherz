@@ -295,15 +295,15 @@ keine Anmerkungen, keine Schlüssel in diesem Ordner. Ziele und Maßnahmen liege
 ## Rechnungsversand laut Patient (Fragebogen → Kasse, Signatur → Kasse)
 
 Austauschordner `fragebogen_kasse` (beide Module melden ihn mit `[[exchange]]` an). Hat eine Auswahlfrage des Fragebogens die Bedeutung
-„Rechnungsversand“ (Baustein-Feld `versand`: je Antwort `post`, `postdup`, `email` oder leer), schreibt der Fragebogen nach dem Ausfüllen – bei
+„Rechnungsversand“ (Baustein-Feld `versand`: je Antwort `post`, `postdup`, `emailsms`, `emailgeb`, `email` oder leer; Feld `vorwahl` = Nummer der vorbelegten Antwort), schreibt der Fragebogen nach dem Ausfüllen – bei
 falschem Geburtsdatum erst nach der Freigabe durch die Praxis – `versand/<16 Hex>.json` (erst unter anderem Namen, dann umbenennen, 0660):
 
 ```json
 {"format": 1, "name": "Max Mustermann", "geburtsdatum": "1975-01-01", "zeit": 1796554800,
- "weg": "mail", "duplikat": false, "email": "max@example.org", "handy": "0170 1234567"}
+ "weg": "mail", "duplikat": false, "email": "max@example.org", "handy": "0170 1234567", "passwort": "sms"}
 ```
 
-`weg` = `post` oder `mail`; `duplikat` nur bei `post`; `email` und `handy` dürfen leer sein. Die Kasse liest die Dateien beim Laden der
+`weg` = `post` oder `mail`; `duplikat` nur bei `post`; `email` und `handy` dürfen leer sein; `passwort` (freiwillig, nur bei `mail`) = `sms` oder `birthdate`: so hat der Patient den Passwortweg gewählt, die Kasse nimmt ihn statt ihrer Einstellung (fehlt das Feld, gilt die Einstellung). Die Kasse liest die Dateien beim Laden der
 Rechnungsliste und vor dem Sammelversand, prüft jeden Wert, speichert die Wahl als Voreinstellung des Patienten (Prüfwert aus Namensteilen und
 Geburtsdatum, Kontakt verschlüsselt, Quelle „fragebogen“) und **löscht die Datei**. „E-Mail“ ohne gültige Adresse wird nicht übernommen. Eine
 spätere Wahl von Hand in der Kasse ersetzt die des Patienten und umgekehrt (die jüngste gilt). Mehr als Name, Geburtsdatum, Weg und Kontakt steht

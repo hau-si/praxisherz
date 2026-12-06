@@ -340,21 +340,28 @@
           opt.addEventListener('change', function () { b.optionen = optionenLesen(opt.value); zeichnen(); });
           mehr.appendChild(feld('Antworten, je Zeile eine („Text | Punkte | Kurztext für die Akte“, die Angaben nach | sind freiwillig)', opt, true));
           if (b.typ === 'auswahl') {
+            // Vorbelegte Antwort: Der Patient sieht sie schon gewählt und kann sie ändern.
+            var vw = el('select');
+            [['', '– keine –']].concat((b.optionen || []).map(function (o, n) { return [String(n), o.text]; })).forEach(function (w) {
+              var x = el('option', '', w[1]); x.value = w[0]; x.selected = (typeof b.vorwahl === 'number' ? String(b.vorwahl) : '') === w[0]; vw.appendChild(x);
+            });
+            vw.addEventListener('change', function () { if (vw.value === '') delete b.vorwahl; else b.vorwahl = parseInt(vw.value, 10); });
+            mehr.appendChild(feld('Vorbelegte Antwort (der Patient kann sie ändern)', vw));
             // Rechnungsversand: Die Wahl des Patienten wird Voreinstellung in der Kasse (je Antwort Brief, Brief mit Duplikat oder E-Mail).
             var vsAn = el('input'); vsAn.type = 'checkbox'; vsAn.checked = Array.isArray(b.versand);
             var vsL = el('label', 'fb-check breit'); vsL.appendChild(vsAn); vsL.appendChild(document.createTextNode(' Rechnungsversand: Die Antwort legt in der Kasse fest, wie dieser Patient Rechnungen bekommt'));
-            vsAn.addEventListener('change', function () { if (vsAn.checked) b.versand = (b.optionen || []).map(function (o, n) { return n === 0 ? 'post' : (n === 1 ? 'email' : ''); }); else delete b.versand; zeichnen(); });
+            vsAn.addEventListener('change', function () { if (vsAn.checked) b.versand = (b.optionen || []).map(function (o, n) { return n === 0 ? 'post' : (n === 1 ? 'emailsms' : ''); }); else delete b.versand; zeichnen(); });
             mehr.appendChild(vsL);
             if (Array.isArray(b.versand)) {
               (b.optionen || []).forEach(function (o, n) {
                 var s = el('select');
-                [['', '– keine Bedeutung –'], ['post', 'Brief'], ['postdup', 'Brief mit Duplikat'], ['email', 'E-Mail (verschlüsselt)']].forEach(function (w) {
+                [['', '– keine Bedeutung –'], ['post', 'Brief'], ['postdup', 'Brief mit Duplikat'], ['emailsms', 'E-Mail, Passwort per SMS'], ['emailgeb', 'E-Mail, Passwort ist das Geburtsdatum'], ['email', 'E-Mail, Passwort wie in der Kasse eingestellt']].forEach(function (w) {
                   var x = el('option', '', w[1]); x.value = w[0]; x.selected = (b.versand[n] || '') === w[0]; s.appendChild(x);
                 });
                 s.addEventListener('change', function () { b.versand[n] = s.value; });
                 mehr.appendChild(feld('„' + o.text + '“ bedeutet', s));
               });
-              mehr.appendChild(el('p', 'muted klein breit', 'Für E-Mail braucht die Kasse die E-Mail-Adresse und – beim Passwort per SMS – die Handynummer: Fragen Sie danach am besten gleich mit zwei Fragen, die nur bei der Antwort „E-Mail“ erscheinen.'));
+              mehr.appendChild(el('p', 'muted klein breit', 'Für E-Mail braucht die Kasse die E-Mail-Adresse und – beim Passwort per SMS – die Handynummer: Fragen Sie danach am besten gleich mit zwei Fragen, die nur bei der Antwort „E-Mail“ erscheinen. Soll der Patient seinen Wunsch unterschreiben, setzen Sie dahinter eine Frage „Unterschrift“, die nur bei dieser Antwort erscheint (so ist es im Muster „Aufnahmebogen Privatpatienten“).'));
             }
           }
         }

@@ -200,7 +200,9 @@ def antworten_start(bloecke: list[dict]) -> dict:
         if b.get('typ') == 'ankreuz':
             a[b['id']] = False
         elif b.get('typ') == 'einzel':
-            a[b['id']] = None
+            # Vorbelegte Möglichkeit der Praxis (z. B. Rechnung per E-Mail mit Passwort per SMS); der Patient kann sie am Pad ändern.
+            vor = b.get('vorwahl')
+            a[b['id']] = vor if isinstance(vor, int) and not isinstance(vor, bool) and 0 <= vor < len(b.get('optionen') or []) else None
         elif b.get('typ') == 'mehrfach':
             a[b['id']] = []
         elif b.get('typ') == 'patientendaten':

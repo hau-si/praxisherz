@@ -259,7 +259,7 @@
     "id": "rgversand",
     "typ": "auswahl",
     "frage": "Wie möchten Sie Ihre Rechnungen erhalten?",
-    "hilfe": "Per E-Mail kommt die Rechnung als geschützte Datei; das Passwort erhalten Sie getrennt.",
+    "hilfe": "Per E-Mail kommt die Rechnung als geschützte Datei. Vorgewählt ist E-Mail mit Passwort per SMS; Sie können es ändern.",
     "pflicht": false,
     "kurz": "Rechnung",
     "akte": true,
@@ -275,16 +275,23 @@
       "kurz": "per Brief mit Duplikat"
      },
      {
-      "text": "Per E-Mail",
+      "text": "Per E-Mail als geschützte Datei – das Passwort kommt per SMS",
       "punkte": 0,
-      "kurz": "per E-Mail"
+      "kurz": "per E-Mail, Passwort per SMS"
+     },
+     {
+      "text": "Per E-Mail als geschützte Datei – das Passwort ist mein Geburtsdatum",
+      "punkte": 0,
+      "kurz": "per E-Mail, Passwort Geburtsdatum"
      }
     ],
     "versand": [
      "post",
      "postdup",
-     "email"
-    ]
+     "emailsms",
+     "emailgeb"
+    ],
+    "vorwahl": 2
    },
    {
     "id": "rgemail",
@@ -302,12 +309,44 @@
     "id": "rghandy",
     "typ": "telefon",
     "frage": "Ihre Handynummer für das Passwort zur Rechnung (per SMS)",
-    "pflicht": false,
+    "pflicht": true,
     "kurz": "Handy für Rechnung",
     "akte": true,
     "wenn": {
      "id": "rgversand",
      "wert": 2
+    }
+   },
+   {
+    "id": "rgsign",
+    "typ": "unterschrift",
+    "frage": "Ich wünsche meine Rechnungen per E-Mail als geschützte Datei; das Passwort erhalte ich per SMS. Bitte bestätigen Sie das mit Ihrer Unterschrift.",
+    "pflicht": true,
+    "wenn": {
+     "id": "rgversand",
+     "wert": 2
+    }
+   },
+   {
+    "id": "rgemailg",
+    "typ": "email",
+    "frage": "An welche E-Mail-Adresse dürfen wir Ihre Rechnungen senden?",
+    "pflicht": true,
+    "kurz": "Rechnung an",
+    "akte": true,
+    "wenn": {
+     "id": "rgversand",
+     "wert": 3
+    }
+   },
+   {
+    "id": "rgsigng",
+    "typ": "unterschrift",
+    "frage": "Ich wünsche meine Rechnungen per E-Mail als geschützte Datei; das Passwort ist mein Geburtsdatum (TTMMJJJJ). Bitte bestätigen Sie das mit Ihrer Unterschrift.",
+    "pflicht": true,
+    "wenn": {
+     "id": "rgversand",
+     "wert": 3
     }
    },
    {
@@ -690,11 +729,12 @@
      },
      "rgversand": {
       "frage": "How would you like to receive your invoices?",
-      "hilfe": "By email the invoice arrives as a protected file; you will receive the password separately.",
+      "hilfe": "By email the invoice arrives as a protected file. Email with the password by text message is preselected; you can change it.",
       "optionen": [
        "By post",
        "By post, with a second copy for your insurer",
-       "By email"
+       "By email as a protected file – the password comes by text message",
+       "By email as a protected file – the password is my date of birth"
       ]
      },
      "rgemail": {
@@ -760,6 +800,15 @@
      },
      "pvssign": {
       "frage": "Your signature for the PVS consent"
+     },
+     "rgsign": {
+      "frage": "I would like to receive my invoices by email as a protected file; I will receive the password by text message. Please confirm with your signature."
+     },
+     "rgemailg": {
+      "frage": "Which email address may we send your invoices to?"
+     },
+     "rgsigng": {
+      "frage": "I would like to receive my invoices by email as a protected file; the password is my date of birth (DDMMYYYY). Please confirm with your signature."
      }
     }
    }
