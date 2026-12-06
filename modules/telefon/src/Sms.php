@@ -21,6 +21,9 @@ final class Sms {
         return preg_match('/^\+[1-9][0-9]{7,14}$/D', $n) ? $n : '';
     }
 
+    /** Nummer für den Versand: wie nummer(), aber '' wenn sie der Form nach keine Handynummer ist. */
+    public static function handy(string $roh): string { return self::mobil($roh) ? self::nummer($roh) : ''; }
+
     /** Handynummer? Deutsche Mobilvorwahlen 015x/016x/017x; ausländische Nummern werden nicht beurteilt (gelten als möglich). */
     public static function mobil(string $roh): bool {
         $n = self::nummer($roh);
@@ -65,8 +68,8 @@ final class Sms {
      */
     public static function senden(\KienzleModul $k, T2med $t2med, string $an, string $text, bool $akte, string $kuerzel, ?int $jetzt = null): string {
         $jetzt ??= time();
-        $nummer = self::nummer($an);
-        if ($nummer === '') throw new \InvalidArgumentException('Bitte eine Handynummer mit Vorwahl eingeben, z. B. 0170 1234567.');
+        $nummer = self::handy($an);
+        if ($nummer === '') throw new \InvalidArgumentException('Bitte eine gültige Handynummer eingeben, z. B. 0170 1234567. An Festnetznummern geht keine SMS.');
         $text = trim(str_replace(["\r\n", "\r"], "\n", $text));
         if ($text === '' || mb_strlen($text) > Antworttexte::MAX_TEXT) throw new \InvalidArgumentException('Der SMS-Text fehlt oder ist länger als ' . Antworttexte::MAX_TEXT . ' Zeichen.');
         $s = Akte::aktuell($k, $jetzt);

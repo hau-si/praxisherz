@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.181",
+    "punkte": [
+      {
+        "titel": "SMS nur an gültige Handynummern",
+        "text": "Knöpfe zum Senden einer SMS sind ausgegraut, bis eine gültige Handynummer eingetragen ist. Festnetznummern nimmt Praxisherz für SMS nicht mehr an.",
+        "link": "",
+        "modul": ""
+      },
+      {
+        "titel": "Kasse: ohne Handynummer per Post",
+        "text": "Neue Einstellung im Rechnungsversand: Fehlt die gültige Handynummer für das Passwort per SMS und hat der Patient dem Geburtsdatum als Passwort nicht zugestimmt, wählt der Sammelversand von selbst den Brief.",
+        "link": "/kasse/einstellungen#s-versand",
+        "modul": "kasse"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.180",
     "punkte": [
       {

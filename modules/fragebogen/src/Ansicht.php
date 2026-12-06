@@ -282,7 +282,7 @@ final class Ansicht {
                         . self::ico('druck') . 'Erneut drucken</button></form>'
                         . self::form('senden', $hier + ['weg' => 'pad'], 'inline') . '<button class="secondary mit-icon"' . (self::$pad ? '' : ' disabled title="Kein Unterschriftenpad eingerichtet (Modul Signatur)"') . '>'
                         . self::ico('pad') . 'Am Pad zeigen</button></form>' . self::tabletKnoepfe($hier)
-                        . self::form('senden', $hier + ['weg' => 'sms'], 'inline') . '<button class="secondary mit-icon"' . (Einladungen::handy((string)$e['telefon']) === '' ? ' disabled title="Keine Handynummer"' : '') . '>' . self::ico('sms') . 'Per SMS</button></form>'
+                        . self::form('senden', $hier + ['weg' => 'sms'], 'inline') . '<button class="secondary mit-icon"' . (Einladungen::handy((string)$e['telefon']) === '' ? ' disabled title="Keine gültige Handynummer"' : '') . '>' . self::ico('sms') . 'Per SMS</button></form>'
                         . self::form('senden', $hier + ['weg' => 'email'], 'inline') . '<button class="secondary mit-icon"' . ($e['email'] === '' ? ' disabled title="Keine E-Mail-Adresse"' : '') . '>' . self::ico('mail') . 'Per E-Mail</button></form></div>';
                 }
                 $o .= '</div></div>';
@@ -357,7 +357,7 @@ final class Ansicht {
             . '<div class="fb-aktionen"><button class="primary mit-icon" name="weg" value="druck"' . (self::$bon ? '' : ' disabled title="Kein Bondrucker zugeordnet (Praxis → Drucker)"') . '>' . self::ico('druck') . 'QR-Code drucken</button>'
             . '<button class="secondary mit-icon" name="weg" value="pad"' . (self::$pad ? '' : ' disabled title="Kein Unterschriftenpad eingerichtet (Modul Signatur)"') . '>' . self::ico('pad') . 'Am Pad zeigen</button>'
             . self::tabletKnoepfe(null)
-            . '<button class="secondary mit-icon" name="weg" value="sms"' . ($n['sms'] ? '' : ' disabled title="SMS ist in der Basis nicht eingerichtet"') . '>' . self::ico('sms') . 'Per SMS</button>'
+            . '<button class="secondary mit-icon" name="weg" value="sms" data-handy="telefon"' . ($n['sms'] ? '' : ' disabled title="SMS ist in der Basis nicht eingerichtet"') . '>' . self::ico('sms') . 'Per SMS</button>'
             . '<button class="secondary mit-icon" name="weg" value="email"' . ($n['mail'] ? '' : ' disabled title="E-Mail ist in der Basis nicht eingerichtet"') . '>' . self::ico('mail') . 'Per E-Mail</button>'
             . '<button class="secondary mit-icon" name="weg" value="qr" title="Nur anlegen; der QR-Code steht dann hier am Bildschirm">' . self::ico('bild') . 'Am Bildschirm zeigen</button></div></form>';
         return $o . '<p class="muted klein">Gültig ' . Einladungen::einstellungen()['link_tage'] . ' Tage, nur einmal. Im Link stehen keine Patientendaten; zur Sicherheit fragt der Fragebogen nach dem Geburtsdatum.</p></section>';

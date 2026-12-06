@@ -229,8 +229,17 @@ final class KienzleModul {
         return ['sms' => (bool)($n['sms'] ?? false), 'mail' => (bool)($n['mail'] ?? false)];
     }
 
+    /** Handynummer in der Form +491701234567 ('' = der Form nach keine Handynummer: deutsche Nummern nur mit Mobilvorwahl 015x/016x/017x). */
+    public static function handy(string $roh): string {
+        $n = preg_replace('/[\s\/().-]/', '', trim($roh)) ?? '';
+        if (str_starts_with($n, '00')) $n = '+' . substr($n, 2);
+        elseif (str_starts_with($n, '0')) $n = '+49' . substr($n, 1);
+        if (!preg_match('/^\+[1-9][0-9]{7,14}$/D', $n)) return '';
+        return str_starts_with($n, '+49') && !preg_match('/^\+491[567][0-9]{7,10}$/D', $n) ? '' : $n;
+    }
+
     public function smsSenden(string $an, string $text): string {
-        if (!preg_match('/^\+[1-9][0-9]{7,14}$/D', $an)) throw new InvalidArgumentException('Handynummer bitte im Format +491701234567.');
+        if (self::handy($an) !== $an) throw new InvalidArgumentException('Handynummer bitte im Format +491701234567.');
         if (trim($text) === '' || mb_strlen($text) > 320) throw new InvalidArgumentException('SMS-Text fehlt oder ist länger als 320 Zeichen.');
         return $this->nachrichtAblegen(['art' => 'sms', 'an' => $an, 'text' => $text]);
     }
