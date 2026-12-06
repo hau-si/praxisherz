@@ -45,6 +45,15 @@ function patientKarte() {
   const ausT2med = !a || a.modus === 'patient';
   $('pk-name').textContent = d.name || 'Patient';
   if (!$('pk-geb').dataset.hinweis) $('pk-geb').textContent = d.geburt ? 'geb. ' + d.geburt.split('-').reverse().join('.') : '';
+  // Abzeichen am Namen: hinterlegter Versandweg des Patienten (grün) oder „?“, wenn nichts hinterlegt ist.
+  const v = a && a.versand, marke = $('pk-versand');
+  marke.hidden = !v;
+  if (v) {
+    marke.className = 'tag pk-versand ' + (v.weg ? 'ok' : 'offen');
+    marke.textContent = v.weg === 'mail' ? 'E-Mail' + ({sms: ' · SMS', birthdate: ' · Geburtsdatum'}[v.passwort] || '') : v.weg === 'post' ? 'Post' + (v.duplikat ? ' · Duplikat' : '') : '? Versand';
+    marke.title = v.weg === 'mail' ? 'Rechnungsversand: verschlüsselt per E-Mail' + ({sms: ', Passwort per SMS', birthdate: ', Passwort ist das Geburtsdatum'}[v.passwort] || '')
+      : v.weg === 'post' ? 'Rechnungsversand: per Post' + (v.duplikat ? ' mit Duplikat' : '') : 'Für diesen Patienten ist kein Versandweg hinterlegt.';
+  }
   $('pk-marke').classList.toggle('neutral', !ausT2med);
   $('pk-etikett').textContent = ausT2med ? 'T2med' : 'Rechnung';
   const akte = ausT2med && /^[1-9][0-9]{0,11}$/.test(d.nummer || '');
@@ -323,7 +332,8 @@ window.addEventListener('message', event => {
   const d = event.data;
   if (d === 'ks-refresh') { liste(); tag(); return; }
   const sauber = x => ({visit: String(x.visit || ''), name: String(x.name || '').slice(0, 80), geburt: String(x.geburt || '').slice(0, 10), nummer: /^[1-9][0-9]{0,11}$/.test(String(x.nummer || '')) ? String(x.nummer) : '',
-    rechnungen: Math.max(0, Number(x.rechnungen) || 0), tab: x.tab === 'igel' ? 'igel' : 'rechnung'});
+    rechnungen: Math.max(0, Number(x.rechnungen) || 0), tab: x.tab === 'igel' ? 'igel' : 'rechnung',
+    versand: x.versand && typeof x.versand === 'object' ? {weg: ['post', 'mail'].includes(x.versand.weg) ? x.versand.weg : '', duplikat: !!x.versand.duplikat, passwort: ['sms', 'birthdate'].includes(x.versand.passwort) ? x.versand.passwort : ''} : null});
   if (d && d.typ === 'ks-patient' && typeof d.visit === 'string') {
     const x = sauber(d);
     try { sessionStorage.setItem(PK, JSON.stringify({visit: x.visit, name: x.name, geburt: x.geburt, nummer: x.nummer})); } catch { /* ohne sessionStorage */ }

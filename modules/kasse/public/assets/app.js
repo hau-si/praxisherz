@@ -360,7 +360,9 @@
     const setzeLos = art => { los.textContent = aufschrift[art]; los.classList.toggle('cash', art !== 'card'); };
     // Die Liste wird regelmäßig neu aufgebaut: Eine von Hand gewählte Zahlart bleibt, „Karte“ ist nur die Vorauswahl.
     const gemerkt = Z.rechnungen.zahlart.get(rechnung.id);
-    const vorwahl = arten.some(([wert]) => wert === gemerkt) ? gemerkt : 'card';
+    // Hinterlegter Versandweg des Patienten (Entwurf A): seine Schaltfläche ist grün markiert und vorgewählt, solange noch nichts verschickt ist.
+    const wunsch = !wahl.gespeichert ? '' : wahl.weg === 'mail' && mailMoeglich && rechnung.mail?.status !== 'sent' ? 'mail' : wahl.weg === 'post' && postMoeglich ? 'post' : '';
+    const vorwahl = arten.some(([wert]) => wert === gemerkt) ? gemerkt : wunsch || 'card';
     const chips = knoten('div', '', 'pay-method');
     chips.setAttribute('role', 'radiogroup');
     chips.setAttribute('aria-label', 'Zahlungsart');
@@ -371,6 +373,7 @@
       if (ZAHLART_SYMBOL[wert]) aufkleber.append(symbol(ZAHLART_SYMBOL[wert], 'pay-ico'));
       aufkleber.append(' ' + text);
       const label = document.createElement('label');
+      if (wert === wunsch) { label.className = 'wunsch'; label.title = 'Wunsch des Patienten'; aufkleber.append(knoten('em', 'Wunsch', 'wunsch-marke')); }
       label.append(wahl, aufkleber);
       chips.append(label);
     }
@@ -460,6 +463,14 @@
     document.body.dataset.tab = aktiv;
     document.querySelectorAll('.work-tab').forEach(k => k.setAttribute('aria-pressed', String(k.dataset.tab === aktiv)));
   }
+  /** Hinterlegter Versandweg für das Abzeichen am Patientennamen: null, wenn es nichts zu versenden gibt; weg '' = nichts hinterlegt. */
+  function versandMarke(st) {
+    const r = (st.invoices || []).find(x => !Z.rechnungen.spaeter.has(x.id) && x.letter?.postable);
+    if (!r || !(st.letter?.enabled || st.versand?.email)) return null;
+    const w = r.versand || {};
+    if (!w.gespeichert || !w.weg) return {weg: ''};
+    return {weg: w.weg, duplikat: !!w.duplikat, passwort: w.weg === 'mail' ? (w.passwort || st.versand?.passwort || '') : ''};
+  }
   /** Meldet der Startseite den Patienten bzw. die Ansicht (sie zeigt oben die Patientenkarte). */
   function ansichtMelden() {
     const st = Z.stand;
@@ -475,7 +486,7 @@
     const typ = ausT2med ? 'ks-patient' : AUS_EINGANG ? 'ks-ansicht' : 'ks-patient-aus';
     parent.postMessage({
       typ, visit: Z.besuch, name: st.patient.name, geburt: st.patient.birthdate || '', nummer: ausT2med ? (st.patient.nummer || '') : '',
-      rechnungen: (AUS_EINGANG || ausT2med) ? offen : 0, tab: document.body.dataset.tab || 'rechnung',
+      rechnungen: (AUS_EINGANG || ausT2med) ? offen : 0, tab: document.body.dataset.tab || 'rechnung', versand: versandMarke(st),
     }, location.origin);
   }
   window.addEventListener('message', ereignis => {

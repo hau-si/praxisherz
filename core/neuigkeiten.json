@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.182",
+    "punkte": [
+      {
+        "titel": "Kasse: Versandwunsch des Patienten auf einen Blick",
+        "text": "Hat ein Patient einen Versandweg für seine Rechnung hinterlegt, steht er grün am Patientennamen, und die passende Schaltfläche („Per E-Mail“ oder „Per Post“) ist mit „Wunsch“ markiert und vorgewählt. Die anderen Wege bleiben wählbar.",
+        "link": "/kasse/",
+        "modul": "kasse"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.181",
     "punkte": [
       {
