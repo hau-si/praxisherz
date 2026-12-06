@@ -1,12 +1,23 @@
 [
   {
-    "version": "0.22.0-beta.180",
+    "version": "0.22.0-beta.181",
     "punkte": [
       {
         "titel": "Sono: Schnellstart und Archiv aus T2med, Echo-Messwerte von selbst",
         "text": "Aus T2med gibt es zwei neue Aufrufe: „Schnellstart“ setzt den Patienten mit einem Klick auf die Warteliste des Sonogeräts, „Archiv“ zeigt seine bisherigen Untersuchungen. Genormte Echo-Messwerte kommen ohne Zuordnung in den Befund. Auf Wunsch gehen die Bilder zusätzlich als TIFF-Datei in die Akte (Sono → Einstellungen → Eintrag in T2med).",
         "link": "/sono/einstellungen#akte",
         "modul": "sono"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.180",
+    "punkte": [
+      {
+        "titel": "Rechnung per E-Mail: Patient wählt das Passwort",
+        "text": "Im Fragebogen und am Unterschriftenpad wählt der Patient, ob das Passwort seiner Rechnung per SMS kommt oder sein Geburtsdatum ist, und bestätigt das mit seiner Unterschrift. Vorbelegt ist E-Mail mit Passwort per SMS. Die Kasse verschickt danach so, wie der Patient es gewählt hat. Bitte die Frage in Ihren vorhandenen Vorlagen im Editor anpassen.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
       }
     ]
   },

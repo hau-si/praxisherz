@@ -186,25 +186,32 @@
     if (b.typ === 'einzel' || b.typ === 'mehrfach') {
       p.appendChild(feld('Frage', eingabe(b.frage, function (v) { b.frage = v; }, 0, 300)));
       var moegl = eingabe(zeilenListe(b.optionen), function (v) { b.optionen = ausZeilen(v); }, 5);
-      moegl.addEventListener('change', function () { if (Array.isArray(b.versand)) eigenschaften(); });   // Bedeutungen unten neu zeichnen
+      moegl.addEventListener('change', function () { if (b.typ === 'einzel') { if (typeof b.vorwahl === 'number' && b.vorwahl >= (b.optionen || []).length) delete b.vorwahl; eigenschaften(); } });   // Vorbelegung und Bedeutungen unten neu zeichnen
       p.appendChild(feld('Möglichkeiten (eine je Zeile, 2 bis 12)', moegl));
       p.appendChild(haken(b.typ === 'einzel' ? 'Pflichtfeld (eine Möglichkeit muss gewählt werden)' : 'Pflichtfeld (mindestens eine Möglichkeit)', b.pflicht, function (an) { b.pflicht = an; }));
       if (b.typ === 'einzel') {
+        // Vorbelegte Möglichkeit: am Pad schon gewählt, der Patient kann sie ändern.
+        var vw = el('select');
+        [['', '– keine –']].concat((b.optionen || []).map(function (o, n) { return [String(n), o]; })).forEach(function (w) {
+          var x = el('option', '', w[1]); x.value = w[0]; x.selected = (typeof b.vorwahl === 'number' ? String(b.vorwahl) : '') === w[0]; vw.appendChild(x);
+        });
+        vw.addEventListener('change', function () { if (vw.value === '') delete b.vorwahl; else b.vorwahl = parseInt(vw.value, 10); aendern(); });
+        p.appendChild(feld('Vorbelegt (der Patient kann am Pad ändern)', vw));
         // Rechnungsversand: Die Wahl des Patienten wird Voreinstellung in der Kasse (je Möglichkeit Brief, Brief mit Duplikat oder E-Mail).
         p.appendChild(haken('Rechnungsversand: Die Antwort legt in der Kasse fest, wie dieser Patient Rechnungen bekommt', Array.isArray(b.versand), function (an) {
-          if (an) b.versand = (b.optionen || []).map(function (o, n) { return n === 0 ? 'post' : (n === 1 ? 'email' : ''); }); else delete b.versand;
+          if (an) b.versand = (b.optionen || []).map(function (o, n) { return n === 0 ? 'post' : (n === 1 ? 'emailsms' : ''); }); else delete b.versand;
           eigenschaften();
         }));
         if (Array.isArray(b.versand)) {
           (b.optionen || []).forEach(function (o, n) {
             var s = el('select');
-            [['', '– keine Bedeutung –'], ['post', 'Brief'], ['postdup', 'Brief mit Duplikat'], ['email', 'E-Mail (verschlüsselt)']].forEach(function (w) {
+            [['', '– keine Bedeutung –'], ['post', 'Brief'], ['postdup', 'Brief mit Duplikat'], ['emailsms', 'E-Mail, Passwort per SMS'], ['emailgeb', 'E-Mail, Passwort ist das Geburtsdatum'], ['email', 'E-Mail, Passwort wie in der Kasse eingestellt']].forEach(function (w) {
               var x = el('option', '', w[1]); x.value = w[0]; x.selected = (b.versand[n] || '') === w[0]; s.appendChild(x);
             });
             s.addEventListener('change', function () { b.versand[n] = s.value; aendern(); });
             p.appendChild(feld('„' + o + '“ bedeutet', s));
           });
-          p.appendChild(el('p', 'muted klein-text', 'Für E-Mail braucht die Kasse die E-Mail-Adresse und – beim Passwort per SMS – die Handynummer: am besten davor einen Baustein „Patientendaten“ mit E-Mail und Telefon setzen, den der Patient am Pad bestätigt oder ändert.'));
+          p.appendChild(el('p', 'muted klein-text', 'Für E-Mail braucht die Kasse die E-Mail-Adresse und – beim Passwort per SMS – die Handynummer: am besten davor einen Baustein „Patientendaten“ mit E-Mail und Telefon setzen, den der Patient am Pad bestätigt oder ändert. Mit seiner Unterschrift unter dem Dokument bestätigt der Patient auch diese Wahl; schreiben Sie den Wunsch deshalb am besten in die Möglichkeit selbst („Per E-Mail als geschützte Datei, Passwort per SMS“).'));
         }
       }
     }
