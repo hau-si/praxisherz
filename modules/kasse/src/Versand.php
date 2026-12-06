@@ -18,6 +18,8 @@ final class Versand {
 
     /** Austauschordner mit dem Modul Fragebogen: dort legt der Fragebogen die Versandwahl des Patienten ab (versand/<kennung>.json). */
     public static string $austausch = '/var/spool/kienzle/austausch/fragebogen_kasse';
+    /** Austauschordner mit dem Modul Signatur: dieselbe Frage am Unterschriftenpad (ebenfalls versand/<kennung>.json). */
+    public static string $austauschSignatur = '/var/spool/kienzle/austausch/kasse_signatur';
     private const TITEL = ['dr', 'dr.', 'med', 'med.', 'prof', 'prof.', 'dent', 'dent.', 'herr', 'frau'];
 
     /**
@@ -56,8 +58,11 @@ final class Versand {
     public function uebernehmen(): int {
         $n = 0;
         try {
-            $dateien = is_dir(self::$austausch . '/versand') ? (glob(self::$austausch . '/versand/*.json') ?: []) : [];
-            foreach (array_slice($dateien, 0, 200) as $datei) {
+            $dateien = [];
+            foreach (['fragebogen' => self::$austausch, 'signatur' => self::$austauschSignatur] as $quelle => $ordner) {
+                foreach (is_dir($ordner . '/versand') ? (glob($ordner . '/versand/*.json') ?: []) : [] as $datei) $dateien[$datei] = $quelle;
+            }
+            foreach (array_slice($dateien, 0, 200, true) as $datei => $quelle) {
                 if (!preg_match('/^[a-f0-9]{16}\.json$/D', basename($datei)) || is_link($datei)) continue;
                 $roh = (int)@filesize($datei) <= 4096 ? @file_get_contents($datei) : false;
                 @unlink($datei);
@@ -71,7 +76,7 @@ final class Versand {
                 if ($email !== '' && (filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 254)) $email = '';
                 $handy = RechnungMail::handy(is_string($d['handy'] ?? null) ? trim($d['handy']) : '');
                 if ($weg === 'mail' && $email === '') continue;
-                $this->speichern($name, $geb, $weg, $weg === 'post' && ($d['duplikat'] ?? false) === true, $email, $handy, 'fragebogen');
+                $this->speichern($name, $geb, $weg, $weg === 'post' && ($d['duplikat'] ?? false) === true, $email, $handy, $quelle);
                 $n++;
             }
         } catch (\Throwable) {

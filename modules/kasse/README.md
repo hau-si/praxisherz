@@ -33,7 +33,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   Leistungen mit „Unterschrift erforderlich“ führen per Knopf zur Signatur; ohne eingegangene Unterschrift kassiert die Kasse nur nach Rückfrage; wer bestätigt, wird mit Namen an der Zahlung und unter Vorgänge vermerkt.
 - **Rechnungsversand:** Rechnungen aus dem Eingang per Post (auf Wunsch mit Duplikat) oder per E-Mail – als verschlüsseltes PDF oder ZIP-Datei mit Passwort;
   das Passwort kommt per SMS oder ist das Geburtsdatum. Der Versandweg wird je Patient gemerkt; mehrere angehakte Rechnungen gehen im Sammelversand nach diesen Regeln hinaus.
-  Wählt der Patient den Weg im Modul Fragebogen, ist das die Voreinstellung.
+  Wählt der Patient den Weg im Modul Fragebogen oder am Unterschriftenpad (Modul Signatur), ist das die Voreinstellung.
 - **Vorgänge:** Tag, Woche, Monat, Jahr mit Filtern, Abhaken in T2med, Storno (eigene Stornonummer), Excel-Liste für die Steuerberatung.
 - **Ablage:** Rechnungen als PDF in einen Ordner auf dem Netzwerkspeicher (z. B. `Rechnungen/{jahr}/{monat}`).
 - **Buchhaltung:** am Monatsersten automatisch eine DATEV-Datei (Buchungsstapel für die Steuerkanzlei, auf Wunsch im Netzwerkspeicher), Lexware Office bekommt jede Zahlung sofort als Beleg (mit PDF, wenn gewünscht). Monatskacheln zeigen den Stand; Patientennamen werden nur mitgeschickt, wenn es eingeschaltet ist.

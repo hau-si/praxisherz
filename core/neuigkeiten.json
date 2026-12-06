@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.177",
+    "punkte": [
+      {
+        "titel": "Signatur: Patient wählt den Rechnungsversand am Pad",
+        "text": "Im Editor der Signatur kann eine Auswahlfrage festlegen, wie der Patient Rechnungen bekommt: per Brief (auch mit Duplikat) oder per E-Mail. Nach der Unterschrift übernimmt die Kasse das als Voreinstellung für diesen Patienten.",
+        "link": "/signatur/editor",
+        "modul": "signatur"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.176",
     "punkte": [
       {

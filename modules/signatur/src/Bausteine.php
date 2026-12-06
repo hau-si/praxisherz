@@ -55,6 +55,15 @@ final class Bausteine {
                     if (count($opt) < 2) throw new \InvalidArgumentException("$wo: mindestens zwei Möglichkeiten angeben.");
                     if (count($opt) > self::MAX_OPTIONEN) throw new \InvalidArgumentException("$wo: höchstens " . self::MAX_OPTIONEN . ' Möglichkeiten.');
                     $neu += ['frage' => Seite::zeile($b['frage'] ?? '', "$wo (Frage)", 300), 'optionen' => $opt, 'pflicht' => !empty($b['pflicht'])];
+                    // Rechnungsversand (nur Einzelauswahl): je Möglichkeit '' | post | postdup | email; die Wahl des Patienten geht an die Kasse.
+                    if ($typ === 'einzel' && is_array($b['versand'] ?? null)) {
+                        $vs = [];
+                        foreach (array_values($b['optionen']) as $oi => $o) {
+                            if (Seite::zeile($o, "$wo (Möglichkeit)", 120, false) === '') continue;   // leere Zeilen fallen wie oben heraus
+                            $vs[] = isset(Rechnungsversand::VERSAND[(string)($b['versand'][$oi] ?? '')]) ? (string)$b['versand'][$oi] : '';
+                        }
+                        if (array_filter($vs)) $neu['versand'] = $vs;
+                    }
                     break;
                 case 'liste':
                     $e = is_array($b['eintraege'] ?? null) ? array_values(array_filter(array_map(fn($o) => Seite::zeile($o, "$wo (Eintrag)", 300, false), $b['eintraege']), 'strlen')) : [];

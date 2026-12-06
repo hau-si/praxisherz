@@ -28,14 +28,14 @@ final class Letterxpress {
         $file = $binary ? tempnam(sys_get_temp_dir(), 'ks-lxp-') : false;
         if (!$binary || $file === false) return $pdf;
         try {
-            chmod($file, 0600);
-            if (file_put_contents($file, $pdf) !== strlen($pdf)) return $pdf;
+            // Beide Dateien enden auf .pdf: Unter Ubuntu 26.04 darf qpdf (AppArmor) im Temp-Ordner nur PDF-Dateien lesen und schreiben.
+            if (!touch($file . '-ein.pdf') || !chmod($file . '-ein.pdf', 0600) || file_put_contents($file . '-ein.pdf', $pdf) !== strlen($pdf)) return $pdf;
             // In eine Datei statt nach stdout (verhält sich bei allen qpdf-Versionen gleich); 3 = nur Warnungen.
-            $result = Command::run([$binary, '--decrypt', '--warning-exit-0', $file, $file . '.pdf'], '', 30);
-            $out = in_array($result['code'], [0, 3], true) ? (string)@file_get_contents($file . '.pdf') : '';
+            $result = Command::run([$binary, '--decrypt', '--warning-exit-0', $file . '-ein.pdf', $file . '-aus.pdf'], '', 30);
+            $out = in_array($result['code'], [0, 3], true) ? (string)@file_get_contents($file . '-aus.pdf') : '';
             return str_starts_with($out, '%PDF-') ? $out : $pdf;
         } catch (\Throwable) { return $pdf; }
-        finally { @unlink($file); @unlink($file . '.pdf'); }
+        finally { @unlink($file); @unlink($file . '-ein.pdf'); @unlink($file . '-aus.pdf'); }
     }
 
     private function reason(array $response): string {

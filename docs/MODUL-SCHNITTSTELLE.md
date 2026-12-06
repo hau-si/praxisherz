@@ -292,7 +292,7 @@ geändert hat (erst unter anderem Namen, dann umbenennen, 0660); das QM liest nu
 gleich langen Zeitraums davor; `texte` = nur die Anzahl der Anmerkungen; höchstens die letzten 8 Quartale. **Nur Summen:** keine einzelnen Bewertungen,
 keine Anmerkungen, keine Schlüssel in diesem Ordner. Ziele und Maßnahmen liegen nur im QM.
 
-## Rechnungsversand laut Patient (Fragebogen → Kasse)
+## Rechnungsversand laut Patient (Fragebogen → Kasse, Signatur → Kasse)
 
 Austauschordner `fragebogen_kasse` (beide Module melden ihn mit `[[exchange]]` an). Hat eine Auswahlfrage des Fragebogens die Bedeutung
 „Rechnungsversand“ (Baustein-Feld `versand`: je Antwort `post`, `postdup`, `email` oder leer), schreibt der Fragebogen nach dem Ausfüllen – bei
@@ -308,6 +308,10 @@ Rechnungsliste und vor dem Sammelversand, prüft jeden Wert, speichert die Wahl 
 Geburtsdatum, Kontakt verschlüsselt, Quelle „fragebogen“) und **löscht die Datei**. „E-Mail“ ohne gültige Adresse wird nicht übernommen. Eine
 spätere Wahl von Hand in der Kasse ersetzt die des Patienten und umgekehrt (die jüngste gilt). Mehr als Name, Geburtsdatum, Weg und Kontakt steht
 nie in diesem Ordner.
+
+Das Modul Signatur schreibt dieselben Dateien nach `versand/` im Austauschordner `kasse_signatur`, wenn eine Einzelauswahl des Dokuments die
+Bedeutung „Rechnungsversand“ hat (Baustein-Feld `versand`) – nach der Unterschrift am Pad und nur, wenn der Vorgang Name und Geburtsdatum kennt.
+Die Kasse liest beide Ordner gleich und vermerkt als Quelle „signatur“.
 
 ## Dienstplan und Arbeitsplätze (Personal ↔ Aufgaben)
 

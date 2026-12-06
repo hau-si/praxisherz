@@ -597,6 +597,26 @@ $auftrag = json_decode((string)file_get_contents("$dir/austausch/an-kasse/$ueber
 check($auftrag['vorgang'] === $ueberKasse && $auftrag['ref'] === 'visit_abc-1' && $auftrag['zeit'] === 1795000000 && (fileperms("$dir/austausch/an-kasse/$ueberKasse.json") & 0777) === 0660, 'Auftrag für die Kasse (0660)');
 check(Seite::vorgang($ohne)['ablage'] === 'manuell' && Seite::vorgang($ohne)['status'] === 'unterschrieben', 'ohne Weg: manuell');
 check(Seite::vorgang($ohnePdf)['ablage'] === '', 'ohne PDF noch warten');
+// Rechnungsversand: Einzelauswahl mit Bedeutung je Möglichkeit; die Wahl geht nach der Unterschrift an die Kasse (versand/<kennung>.json).
+$rvB = Bausteine::pruefen([['typ' => 'einzel', 'frage' => 'Wie möchten Sie Rechnungen erhalten?', 'optionen' => ['Per Brief', '', 'Brief und Kopie', 'Per E-Mail', 'Egal'], 'versand' => ['post', 'x', 'postdup', 'email', 'unsinn']],
+    ['typ' => 'mehrfach', 'frage' => 'F', 'optionen' => ['a', 'b'], 'versand' => ['post', 'email']], ['typ' => 'einzel', 'frage' => 'G', 'optionen' => ['a', 'b'], 'versand' => ['', 'quatsch']]]);
+check($rvB[0]['versand'] === ['post', 'postdup', 'email', ''] && !isset($rvB[1]['versand']) && !isset($rvB[2]['versand']), 'Rechnungsversand: Bedeutung je Möglichkeit, nur Einzelauswahl: ' . json_encode($rvB));
+$rvV = ['id' => 4711, 'patient' => 'Max Mustermann', 'geburtsdatum' => '01.01.1975', 'email' => 'max@example.org', 'telefon' => '0171 5550100', 'bloecke' => json_encode($rvB), 'antworten' => json_encode([$rvB[0]['id'] => 2])];
+$RV = \KienzleSignatur\Rechnungsversand::class;
+check($RV::wahl($rvV) === ['weg' => 'mail', 'duplikat' => false, 'email' => 'max@example.org', 'handy' => '0171 5550100'], 'Rechnungsversand: Wahl E-Mail: ' . json_encode($RV::wahl($rvV)));
+check($RV::wahl(['antworten' => json_encode([$rvB[0]['id'] => 1])] + $rvV)['duplikat'] === true && $RV::wahl(['antworten' => json_encode([$rvB[0]['id'] => 3])] + $rvV) === null && $RV::wahl(['antworten' => '{}'] + $rvV) === null, 'Rechnungsversand: Duplikat, ohne Bedeutung, ohne Antwort');
+check($RV::text($rvV) === 'per E-Mail an max@example.org' && $RV::melden($rvV), 'Rechnungsversand melden');
+$rvD = glob("$dir/austausch/versand/*.json") ?: [];
+$rvJ = json_decode((string)file_get_contents($rvD[0] ?? ''), true);
+check(count($rvD) === 1 && preg_match('/^[0-9a-f]{16}\.json$/D', basename($rvD[0])) && (fileperms($rvD[0]) & 0777) === 0660 && array_diff_key($rvJ, ['zeit' => 1]) === ['format' => 1, 'name' => 'Max Mustermann', 'geburtsdatum' => '1975-01-01', 'weg' => 'mail', 'duplikat' => false, 'email' => 'max@example.org', 'handy' => '0171 5550100'], 'Rechnungsversand: Datei für die Kasse: ' . json_encode($rvJ));
+check(!$RV::melden(['geburtsdatum' => ''] + $rvV) && !$RV::melden(['antworten' => '{}'] + $rvV), 'Rechnungsversand: ohne Geburtsdatum oder Wahl keine Meldung');
+unlink($rvD[0]);
+// im Ablauf: die Ablage meldet nach der Unterschrift, auch ohne Weg nach T2med
+$rvId = $neuerSignierter('');
+Speicher::pdo()->prepare('UPDATE vorgaenge SET bloecke=?, antworten=?, geburtsdatum=? WHERE id=?')->execute([json_encode($rvB), json_encode([$rvB[0]['id'] => 0]), '01.01.1975', $rvId]);
+\KienzleSignatur\Ablage::lauf(fn() => $fake);
+$rvD = glob("$dir/austausch/versand/*.json") ?: [];
+check(count($rvD) === 1 && json_decode((string)file_get_contents($rvD[0]), true)['weg'] === 'post', 'Rechnungsversand: Ablage meldet an die Kasse');
 // Akteneintrag: direkt nach dem PDF als Freitext mit Kürzel; über die Kasse im Auftrag
 $mitAkte = $neuerSignierter('kontext-1');
 Speicher::pdo()->prepare("UPDATE vorgaenge SET akte='Einwilligung: ja', kuerzel='EINW' WHERE id=?")->execute([$mitAkte]);

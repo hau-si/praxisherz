@@ -57,10 +57,13 @@ final class RechnungMail {
         $qpdf = null;
         foreach (['/usr/bin/qpdf', '/usr/local/bin/qpdf', '/opt/homebrew/bin/qpdf'] as $pfad) if (is_executable($pfad)) { $qpdf = $pfad; break; }
         if ($qpdf === null) throw new Problem('qpdf für die Verschlüsselung fehlt. Bitte das Modul unter Einrichtung → Module neu installieren.', 503);
-        $ein = tempnam(sys_get_temp_dir(), 'ks-rm-');
-        if ($ein === false) throw new Problem('Die Rechnung ließ sich nicht vorbereiten.', 500);
-        $aus = $ein . '.pdf';
+        $platz = tempnam(sys_get_temp_dir(), 'ks-rm-');
+        if ($platz === false) throw new Problem('Die Rechnung ließ sich nicht vorbereiten.', 500);
+        // Beide Dateien enden auf .pdf: Unter Ubuntu 26.04 darf qpdf (AppArmor) im Temp-Ordner nur PDF-Dateien lesen und schreiben.
+        $ein = $platz . '-ein.pdf';
+        $aus = $platz . '-aus.pdf';
         try {
+            if (!touch($ein)) throw new Problem('Die Rechnung ließ sich nicht vorbereiten.', 500);
             chmod($ein, 0600);
             if (file_put_contents($ein, $pdf) !== strlen($pdf)) throw new Problem('Die Rechnung ließ sich nicht vorbereiten.', 500);
             // Argumente über die Standardeingabe (qpdf @-): Das Passwort erscheint so nicht in der Prozessliste.
@@ -70,6 +73,7 @@ final class RechnungMail {
             if (!str_starts_with($fertig, '%PDF-') || !str_contains($fertig, '/Encrypt')) throw new Problem('Die Rechnung ließ sich nicht verschlüsseln. Es wurde nichts verschickt.', 502);
             return $fertig;
         } finally {
+            @unlink($platz);
             @unlink($ein);
             @unlink($aus);
         }
