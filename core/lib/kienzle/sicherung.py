@@ -6,6 +6,9 @@
   SMB nur über ein Kernel-Mount für die Dauer der Sicherung (SMB 3.1.1, verschlüsselt), lokaler Ordner (z. B. USB-Platte).
 - Gesichert werden ein stimmiger Stand der Datenbanken (SQLite per „VACUUM INTO“, Module über backup.snapshot), die
   Datenordner und /etc/kienzle; keine Programme, nicht das Sicherungspasswort selbst.
+- Zusätzlich (freiwillig) eine zweite, unabhängige Sicherung in einen Onlinespeicher (S3-Schnittstelle, Rechenzentrum in
+  Deutschland): eigenes Repository mit eigenem Passwort; der Anbieter sieht nur verschlüsselte Daten. Fällt das erste Ziel
+  aus, läuft die Online-Sicherung trotzdem.
 - Täglich sichern; sonntags aufräumen (forget --prune) und prüfen (check); am ersten Sonntag im Monat zusätzlich einen
   Teil der Daten lesen und die Datenbanken probeweise wiederherstellen (PRAGMA integrity_check).
 Übernommen aus kienzlezeit (kienzlezeit-backup-und-restore.sh): geprüfte Wiederherstellung, zeitgesteuerter Ablauf.
@@ -57,6 +60,21 @@ STALE_HOURS = 36
 REST = re.compile(r'^https://[A-Za-z0-9.-]{1,253}(?::\d{1,5})?(?:/[A-Za-z0-9._~-]+)*/?$')
 
 
+# Onlinespeicher mit S3-Schnittstelle und Rechenzentrum in Deutschland: Endpunkt → (Ort, Region). Gleiche Liste in core/php/Backup.php (Test).
+# Synology C2: laut Anbieter steht das europäische Rechenzentrum in Frankfurt; welcher der beiden Endpunkte gilt, zeigt die C2-Konsole.
+ANBIETER = {
+    'hetzner': {'name': 'Hetzner Object Storage', 'orte': {'fsn1.your-objectstorage.com': ('Falkenstein', 'fsn1'), 'nbg1.your-objectstorage.com': ('Nürnberg', 'nbg1')}},
+    'ionos': {'name': 'IONOS Object Storage', 'orte': {'s3.eu-central-3.ionoscloud.com': ('Berlin', 'eu-central-3'),
+                                                     's3.eu-central-4.ionoscloud.com': ('Frankfurt', 'eu-central-4'),
+                                                     's3.eu-central-1.ionoscloud.com': ('Frankfurt, ältere Buckets', 'de')}},
+    'synology': {'name': 'Synology C2 Object Storage', 'orte': {'eu-001.s3.synologyc2.net': ('Europa 1', 'eu-001'), 'eu-002.s3.synologyc2.net': ('Europa 2', 'eu-002')}},
+    'andere': {'name': 'Anderer Anbieter (S3)', 'orte': {}},
+}
+S3_HOST = re.compile(r'^(?=.{4,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+(?::\d{2,5})?$')
+S3_BUCKET = re.compile(r'^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$')
+ONLINE_STALE = 'Die letzte Sicherung in den Onlinespeicher ist fehlgeschlagen oder fehlt.'
+
+
 class Fehler(Exception):
     pass
 
@@ -101,6 +119,7 @@ def set_status(**changes) -> dict:
     s['zeit'] = int(time.time())
     s['warnungen'] = warnings(s)
     s['zeitplan'], s['mail_an'] = schedule(), settings().get('mail_an') or []   # für die Anzeige (Einstellungen sind nur root lesbar)
+    s['online'] = online_public()                                               # ohne Zugangsdaten
     _write(STATE / 'status.json', s, 0o644)
     return s
 
@@ -116,6 +135,12 @@ def warnings(s: dict) -> list[str]:
     for key, label in (('letzte_pruefung', 'Prüfung'), ('letzte_probe', 'Probe-Wiederherstellung')):
         if s.get(key) and not s[key].get('ok'):
             out.append(f'Die letzte {label} der Sicherung ist fehlgeschlagen.')
+    if settings().get('online'):
+        o = s.get('online_sicherung') or {}
+        if not o.get('ok') or o.get('zeit', 0) < time.time() - hours * 3600:
+            out.append(f'Die letzte erfolgreiche Sicherung in den Onlinespeicher ist älter als {hours} Stunden.' if o.get('ok') else ONLINE_STALE)
+        if s.get('online_pruefung') and not s['online_pruefung'].get('ok'):
+            out.append('Die letzte Prüfung der Sicherung im Onlinespeicher ist fehlgeschlagen.')
     if not settings().get('nas_schnappschuesse'):
         out.append('Schreibgeschützte Schnappschüsse am NAS sind nicht als eingerichtet bestätigt (Schutz vor Erpressungstrojanern).')
     if (STATE / 'blatt.html').exists():
@@ -158,7 +183,48 @@ def check_target(ziel: dict) -> dict:
         if not re.fullmatch(r'/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+', p) or '..' in p.split('/') or p.startswith(('/etc', '/var/lib/kienzle', '/opt', '/proc', '/sys')):
             raise Fehler('Ordner ungültig (absoluter Pfad, z. B. /media/sicherung).')
         return {'art': 'lokal', 'pfad': p}
+    if art == 's3':
+        return check_online(ziel)
     raise Fehler('Art des Ziels: Netzwerkspeicher, REST-Server oder lokaler Ordner.')
+
+
+def check_online(o: dict) -> dict:
+    """Onlinespeicher: {"anbieter", "endpunkt", "bucket", "ordner", "kennung", "geheim"} → geprüft, mit "art": "s3" und "region"."""
+    if not isinstance(o, dict):
+        raise Fehler('Onlinespeicher: Angaben ungültig.')
+    a = str(o.get('anbieter', ''))
+    if a not in ANBIETER:
+        raise Fehler('Onlinespeicher: bitte einen Anbieter wählen.')
+    host = str(o.get('endpunkt', '')).strip().lower().removeprefix('https://').rstrip('/')
+    orte = ANBIETER[a]['orte']
+    if orte and host not in orte:
+        raise Fehler('Onlinespeicher: Dieser Standort gehört nicht zum gewählten Anbieter.')
+    if not S3_HOST.match(host):
+        raise Fehler('Onlinespeicher: Adresse des Anbieters ungültig (z. B. s3.example.org, ohne https://).')
+    bucket, ordner = str(o.get('bucket', '')).strip(), str(o.get('ordner') or 'praxisherz').strip().strip('/')
+    if not S3_BUCKET.match(bucket) or '..' in bucket:
+        raise Fehler('Onlinespeicher: Name des Buckets ungültig (3–63 Zeichen: kleine Buchstaben, Ziffern, Punkt, Bindestrich).')
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,59}', ordner) or '..' in ordner:
+        raise Fehler('Onlinespeicher: Ordner ungültig (Buchstaben, Ziffern, Punkt, Bindestrich; höchstens 60 Zeichen).')
+    kennung, geheim = str(o.get('kennung', '')).strip(), str(o.get('geheim', '')).strip()
+    if not re.fullmatch(r'[A-Za-z0-9_+=/.-]{3,128}', kennung):
+        raise Fehler('Onlinespeicher: Zugangsschlüssel (Access Key) ungültig.')
+    if not re.fullmatch(r'[\x21-\x7e]{8,200}', geheim):
+        raise Fehler('Onlinespeicher: geheimer Schlüssel (Secret Key) ungültig.')
+    region = orte[host][1] if orte else str(o.get('region', '')).strip()
+    if not re.fullmatch(r'[a-z0-9-]{0,40}', region):
+        raise Fehler('Onlinespeicher: Region ungültig.')
+    return {'art': 's3', 'anbieter': a, 'endpunkt': host, 'region': region, 'bucket': bucket, 'ordner': ordner, 'kennung': kennung, 'geheim': geheim}
+
+
+def online_public() -> dict | None:
+    """Angaben zum Onlinespeicher für die Anzeige – ohne Zugangsdaten."""
+    o = settings().get('online')
+    if not isinstance(o, dict) or o.get('anbieter') not in ANBIETER:
+        return None
+    ort = ANBIETER[o['anbieter']]['orte'].get(o.get('endpunkt', ''), ('', ''))[0]
+    return {'anbieter': o['anbieter'], 'name': ANBIETER[o['anbieter']]['name'], 'ort': ort, 'endpunkt': o.get('endpunkt', ''), 'bucket': o.get('bucket', ''),
+            'ordner': o.get('ordner', ''), 'seit': int(o.get('seit', 0))}
 
 
 class Repo:
@@ -176,6 +242,13 @@ class Repo:
         self.extra = []
         if z['art'] == 'lokal':
             env['RESTIC_REPOSITORY'] = z['pfad']
+        elif z['art'] == 's3':
+            # Eigenes Repository mit eigenem Passwort; der Anbieter bekommt nur verschlüsselte Daten.
+            env['RESTIC_REPOSITORY'] = f's3:https://{z["endpunkt"]}/{z["bucket"]}/{z["ordner"]}'
+            env['RESTIC_PASSWORD_FILE'] = str(ETC / 'passwort-online')
+            env['AWS_ACCESS_KEY_ID'], env['AWS_SECRET_ACCESS_KEY'] = z['kennung'], z['geheim']
+            if z.get('region'):
+                env['AWS_DEFAULT_REGION'] = z['region']
         elif z['art'] == 'rest':
             env['RESTIC_REPOSITORY'] = 'rest:' + z['url']
             if z['benutzer']:
@@ -281,6 +354,26 @@ def key_section(ziel: dict) -> str:
     return out
 
 
+def online_section() -> str:
+    """Abschnitt „Onlinespeicher“ des Blatts: Anbieter, Bucket, Zugangsdaten und das eigene Passwort der Online-Sicherung."""
+    from html import escape as h
+    o = settings().get('online')
+    if not isinstance(o, dict) or not (ETC / 'passwort-online').is_file():
+        return ''
+    pub = online_public() or {}
+    pw = (ETC / 'passwort-online').read_text(encoding='utf-8').strip()
+    zeile = lambda a, b, code=True: f'<tr><td>{h(a)}</td><td>' + (f'<code style="font-size:11pt;word-break:break-all">{h(b)}</code>' if code else h(b)) + '</td></tr>'  # noqa: E731
+    return ('<h2>Onlinespeicher (zweite Sicherung)</h2><p>Eigene, getrennt verschlüsselte Sicherung beim Anbieter. Zum Lesen braucht man die Zugangsdaten '
+            '<strong>und</strong> das Passwort der Online-Sicherung. Der Anbieter kennt das Passwort nicht.</p><table>'
+            + zeile('Anbieter', pub.get('name', '') + (f' ({pub["ort"]})' if pub.get('ort') else ''), False) + zeile('Adresse (Endpunkt)', 'https://' + o.get('endpunkt', ''))
+            + zeile('Bucket', o.get('bucket', '')) + zeile('Ordner', o.get('ordner', '')) + (zeile('Region', o['region']) if o.get('region') else '')
+            + zeile('Zugangsschlüssel (Access Key)', o.get('kennung', '')) + zeile('Geheimer Schlüssel (Secret Key)', o.get('geheim', ''))
+            + f'<tr><td>Passwort der Online-Sicherung</td><td><code>{h(pw)}</code></td></tr>' + zeile('Repository-ID', o.get('repository_id', '')) + '</table>'
+            '<p>Wiederherstellen aus dem Onlinespeicher: <code>sudo bash installer/install.sh --wiederherstellen</code>, Auswahl „Onlinespeicher“. Von Hand: '
+            f'<code style="font-size:10pt;word-break:break-all">restic -r s3:https://{h(o.get("endpunkt", ""))}/{h(o.get("bucket", ""))}/{h(o.get("ordner", ""))} snapshots</code> '
+            'mit den Umgebungsvariablen AWS_ACCESS_KEY_ID und AWS_SECRET_ACCESS_KEY.</p>')
+
+
 def sheet(password: str, ziel: dict, repo_id: str, practice: str) -> str:
     """Schlüsselblatt für den Admin (HTML zum Drucken): Passwort der Sicherung, Ablage, SSH-Schlüssel, Fingerabdrücke.
     Wird nach der Bestätigung „gedruckt“ vom Server gelöscht."""
@@ -294,7 +387,7 @@ def sheet(password: str, ziel: dict, repo_id: str, practice: str) -> str:
             'Wer dieses Blatt hat, kann die Sicherung lesen.</p>'
             f'<table><tr><td>Passwort</td><td><code>{h(password)}</code></td></tr><tr><td>Ablage</td><td>{h(where)}</td></tr>'
             f'<tr><td>Repository-ID</td><td><code>{h(repo_id)}</code></td></tr><tr><td>Programm</td><td>restic (https://restic.net)</td></tr></table>'
-            + key_section(ziel) +
+            + key_section(ziel) + online_section() +
             '<h2>Nach einem Totalausfall</h2><ol><li>Neue VM mit Ubuntu Server 26.04 anlegen, Praxisherz herunterladen.</li>'
             '<li><code>sudo bash installer/install.sh --wiederherstellen</code> und die Angaben von diesem Blatt eingeben.</li></ol>'
             '<h2>Von Hand (ohne Praxisherz)</h2><p>Auf einem Rechner mit restic: <code>restic -r &lt;Ablage&gt; snapshots</code>, Passwort von oben eingeben, '
@@ -329,6 +422,92 @@ def new_sheet(practice: str) -> str:
     password = (ETC / 'passwort').read_text(encoding='utf-8').strip()
     _write(STATE / 'blatt.html', sheet(password, s['ziel'], s.get('repository_id', ''), practice), 0o640, 'ks-core')
     return 'Schlüsselblatt erzeugt. Bitte drucken und danach als gedruckt bestätigen.'
+
+
+# ---- Onlinespeicher (zweite Sicherung) ---------------------------------------------------------------------------
+def online_setup(angaben: dict, practice: str) -> str:
+    s = settings()
+    if not s.get('ziel') or not (ETC / 'passwort').is_file():
+        raise Fehler('Bitte zuerst die Datensicherung einrichten; der Onlinespeicher kommt als zweite Sicherung dazu.')
+    if s.get('online'):
+        raise Fehler('Ein Onlinespeicher ist schon eingerichtet. Bitte zuerst entfernen.')
+    o = check_online(angaben)
+    pwfile = ETC / 'passwort-online'
+    fresh = not pwfile.exists()        # nach „Entfernen“ bleibt das Passwort: dieselbe Ablage lässt sich wieder anbinden
+    if fresh:
+        _write(pwfile, new_password() + '\n', 0o600)
+    try:
+        with Repo(o) as repo:
+            r = repo.run('init', timeout=600)
+            if r.returncode != 0 and 'already' not in (r.stderr + r.stdout).lower():
+                raise Fehler('Onlinespeicher nicht erreichbar oder Zugangsdaten falsch: ' + _clean(((r.stderr or r.stdout).strip().splitlines() or ['Fehler'])[-1]))
+            try:
+                cfg = json.loads(repo.ok('cat', 'config', '--json', timeout=600))
+            except Fehler:
+                raise Fehler('In diesem Ordner des Buckets liegt schon eine Sicherung mit einem anderen Passwort. Bitte einen anderen Ordner wählen.') from None
+    except BaseException:
+        if fresh:
+            pwfile.unlink(missing_ok=True)
+        raise
+    _write(ETC / 'einstellungen.json', {**settings(), 'online': {**o, 'repository_id': cfg.get('id', ''), 'seit': int(time.time())}}, 0o600)
+    new_sheet(practice)
+    set_status(online_sicherung=None, online_pruefung=None)
+    return 'Onlinespeicher eingerichtet. Bitte das neue Schlüsselblatt drucken; die erste Sicherung dorthin läuft mit der nächsten Sicherung.'
+
+
+def online_remove() -> str:
+    s = settings()
+    if not s.get('online'):
+        raise Fehler('Es ist kein Onlinespeicher eingerichtet.')
+    s.pop('online')
+    _write(ETC / 'einstellungen.json', s, 0o600)
+    set_status(online_sicherung=None, online_pruefung=None)
+    return 'Onlinespeicher entfernt. Die dort liegenden Daten bleiben beim Anbieter, bis Sie sie dort löschen.'
+
+
+def _online_backup(s: dict, paths: list[str], excludes: list[str], notes: list[str]) -> None:
+    """Zweite Sicherung in den Onlinespeicher. Wirft nie: Das Ergebnis steht im Status (und geht per E-Mail raus)."""
+    o = s.get('online')
+    if not o:
+        return
+    started = time.time()
+    # Das eigene Passwort bleibt draußen; das Passwort der ersten Sicherung kommt mit (und umgekehrt): So reicht nach einem
+    # Totalausfall eines der beiden Passwörter vom Schlüsselblatt, um beide Sicherungen weiterzuführen.
+    eigene = [str(ETC / 'passwort-online') if e == str(ETC / 'passwort') else e for e in excludes]
+    exfile = Path(tempfile.mkstemp(prefix='kienzle-ausschluss-')[1])
+    exfile.write_text('\n'.join(eigene) + '\n')
+    try:
+        with Repo(o) as repo:
+            out = repo.ok('backup', '--json', '--host', HOST, '--tag', 'kienzle', '--exclude-file', str(exfile), *paths)
+        summary = next((json.loads(line) for line in reversed(out.splitlines()) if '"summary"' in line), {})
+        set_status(online_sicherung={'ok': True, 'zeit': int(time.time()), 'dauer': int(time.time() - started), 'snapshot': summary.get('snapshot_id', '')[:16],
+                                     'bytes': summary.get('total_bytes_processed', 0), 'neu': summary.get('data_added', 0), 'hinweise': notes})
+    except (Fehler, OSError, ValueError, subprocess.SubprocessError) as e:
+        set_status(online_sicherung={'ok': False, 'zeit': int(time.time()), 'meldung': _clean(str(e) if isinstance(e, Fehler) else 'Onlinespeicher nicht erreichbar.')})
+    finally:
+        exfile.unlink(missing_ok=True)
+
+
+def online_problem() -> list[str]:
+    o = read_status().get('online_sicherung') or {}
+    return [f'Sicherung in den Onlinespeicher fehlgeschlagen: {o.get("meldung", "")}'] if settings().get('online') and not o.get('ok') else []
+
+
+def online_care(read_subset: str | None = None) -> str:
+    """Onlinespeicher aufräumen (gleiche Aufbewahrung) und prüfen."""
+    s = settings()
+    if not s.get('online'):
+        raise Fehler('Es ist kein Onlinespeicher eingerichtet.')
+    keep = {**KEEP_DEFAULT, **{k: v for k, v in s.get('aufbewahren', {}).items() if k in KEEP_DEFAULT and isinstance(v, int) and 0 <= v <= 1000}}
+    try:
+        with Repo(s['online']) as repo:
+            repo.ok('forget', '--host', HOST, '--tag', 'kienzle', '--prune', *[a for k, v in keep.items() for a in (f'--keep-{k}', str(v))])
+            repo.ok('check', *(['--read-data-subset', read_subset] if read_subset else []))
+    except (Fehler, OSError, subprocess.SubprocessError) as e:
+        set_status(online_pruefung={'ok': False, 'zeit': int(time.time()), 'meldung': _clean(str(e))})
+        raise Fehler(str(e)) from None
+    set_status(online_pruefung={'ok': True, 'zeit': int(time.time()), 'umfang': read_subset or 'Struktur'})
+    return 'Onlinespeicher aufgeräumt und geprüft: in Ordnung.'
 
 
 # ---- Zeitplan und Benachrichtigung -------------------------------------------------------------------------------
@@ -437,11 +616,16 @@ def backup() -> dict:
     exfile = Path(tempfile.mkstemp(prefix='kienzle-ausschluss-')[1])
     exfile.write_text('\n'.join(excludes) + '\n')
     try:
-        with Repo(s['ziel']) as repo:
-            out = repo.ok('backup', '--json', '--host', HOST, '--tag', 'kienzle', '--exclude-file', str(exfile), *paths)
-    except (Fehler, OSError, subprocess.SubprocessError) as e:
-        set_status(letzte_sicherung={'ok': False, 'zeit': int(time.time()), 'meldung': _clean(str(e)), 'hinweise': notes})
-        raise
+        fehler = None
+        try:
+            with Repo(s['ziel']) as repo:
+                out = repo.ok('backup', '--json', '--host', HOST, '--tag', 'kienzle', '--exclude-file', str(exfile), *paths)
+        except (Fehler, OSError, subprocess.SubprocessError) as e:
+            set_status(letzte_sicherung={'ok': False, 'zeit': int(time.time()), 'meldung': _clean(str(e)), 'hinweise': notes})
+            fehler = e
+        _online_backup(s, paths, excludes, notes)      # auch wenn das erste Ziel ausfällt
+        if fehler:
+            raise fehler
     finally:
         exfile.unlink(missing_ok=True)
         shutil.rmtree(STATE / 'stand', ignore_errors=True)
@@ -519,8 +703,11 @@ def daily(now: float | None = None) -> list[str]:
         backup()
         done.append('gesichert')
     except Fehler as e:
-        notify([f'Sicherung fehlgeschlagen: {e}'])
+        notify([f'Sicherung fehlgeschlagen: {e}'] + online_problem())
         raise
+    problems += online_problem()
+    if settings().get('online') and not problems:
+        done.append('Onlinespeicher gesichert')
     st = read_status()
     week = (st.get('letztes_aufraeumen') or {}).get('zeit', 0) < now - 6.5 * 86400
     month = (st.get('letzte_probe') or {}).get('zeit', 0) < now - 27 * 86400
@@ -532,6 +719,13 @@ def daily(now: float | None = None) -> list[str]:
             except Fehler as e:
                 done.append(step + ' (Fehler)')
                 problems.append(f'{step.capitalize()}: {e}')
+        if settings().get('online') and (read_status().get('online_sicherung') or {}).get('ok'):
+            try:
+                online_care('5%' if month else None)
+                done.append('Onlinespeicher geprüft')
+            except Fehler as e:
+                done.append('Onlinespeicher geprüft (Fehler)')
+                problems.append(f'Onlinespeicher: {e}')
     if month:
         try:
             probe()
@@ -651,7 +845,8 @@ def full_restore(ziel: dict, password: str, ssh_key: str | None = None) -> list[
     ETC.mkdir(mode=0o700, parents=True, exist_ok=True)
     if ssh_key:
         install_ssh_key(ssh_key)
-    _write(ETC / 'passwort', password.strip() + '\n', 0o600)
+    pwfile = ETC / ('passwort-online' if z['art'] == 's3' else 'passwort')
+    _write(pwfile, password.strip() + '\n', 0o600)
     tmp = Path(tempfile.mkdtemp(prefix='kienzle-komplett-'))
     done = []
     try:
@@ -677,14 +872,21 @@ def full_restore(ziel: dict, password: str, ssh_key: str | None = None) -> list[
         # Einstellungen der Sicherung (mit dem gewählten Ziel) und das eingegebene Passwort gelten weiter.
         old = tmp / str(ETC / 'einstellungen.json').lstrip('/')
         settings_now = json.loads(old.read_text(encoding='utf-8')) if old.is_file() else {}
-        if z['art'] != 'ziel':
+        if z['art'] == 's3':
+            settings_now['online'] = {**(settings_now.get('online') or {}), **z, 'seit': int((settings_now.get('online') or {}).get('seit', time.time()))}
+        elif z['art'] != 'ziel':
             settings_now['ziel'] = z
         _write(ETC / 'einstellungen.json', settings_now, 0o600)
+        # Das jeweils andere Passwort liegt in der Sicherung: beide Sicherungen laufen danach weiter.
+        for name in ('passwort', 'passwort-online'):
+            alt = tmp / str(ETC / name).lstrip('/')
+            if alt.is_file() and not (ETC / name).exists():
+                _write(ETC / name, alt.read_text(encoding='utf-8'), 0o600)
         for part in ('core', 'ablage'):
             if (DATA / part).is_dir():
                 _fix_owner(part)
     except BaseException:
-        (ETC / 'passwort').unlink(missing_ok=True)
+        pwfile.unlink(missing_ok=True)
         raise
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -722,7 +924,7 @@ def export_settings(password: str, with_backup_password: bool = False, with_user
     import tarfile
     if not isinstance(password, str) or len(password) < 12 or len(password) > 200 or re.search(r'[\x00-\x1f]', password):
         raise Fehler('Passwort: mindestens 12 Zeichen, keine Steuerzeichen.')
-    skip = set() if with_backup_password else {str(ETC / 'passwort')}
+    skip = set() if with_backup_password else {str(ETC / 'passwort'), str(ETC / 'passwort-online')}
     skip.add(str(ETC / 'blatt.html'))
     buf = io.BytesIO()
     listing = []
@@ -891,7 +1093,8 @@ def dispatch(req: dict) -> str:
     if a == 'jetzt':
         r = backup()
         snapshots()
-        return f'Gesichert ({r["bytes"] // 1048576} MB geprüft, {r["neu"] // 1048576} MB neu).'
+        online = '' if not settings().get('online') else ' Onlinespeicher: Fehler, siehe unten.' if online_problem() else ' Auch im Onlinespeicher.'
+        return f'Gesichert ({r["bytes"] // 1048576} MB geprüft, {r["neu"] // 1048576} MB neu).' + online
     if a == 'pruefen':
         return check('5%' if req.get('lesen') is True else None)
     if a == 'probe':
@@ -911,6 +1114,12 @@ def dispatch(req: dict) -> str:
         return set_schedule(req.get('zeitplan'))
     if a == 'mail-an':
         return set_recipients(req.get('an'))
+    if a == 'online-einrichten':
+        return online_setup(req.get('online'), str(req.get('praxis', ''))[:80])
+    if a == 'online-entfernen':
+        return online_remove()
+    if a == 'online-pruefen':
+        return online_care()
     if a == 'blatt-neu':
         return new_sheet(str(req.get('praxis', ''))[:80])
     if a == 'blatt-gedruckt':

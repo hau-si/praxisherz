@@ -11,6 +11,14 @@ final class Backup {
     public static string $state = '/var/lib/kienzle/sicherung';
     public static string $unit = '/etc/systemd/system/kienzle-sicherung.path';
 
+    /** Onlinespeicher (S3) mit Rechenzentrum in Deutschland: Kennung → [Name, Endpunkt → Ort]. Gleiche Liste in sicherung.py (Test). */
+    public const ANBIETER = [
+        'hetzner' => ['Hetzner Object Storage', ['fsn1.your-objectstorage.com' => 'Falkenstein', 'nbg1.your-objectstorage.com' => 'Nürnberg']],
+        'ionos' => ['IONOS Object Storage', ['s3.eu-central-3.ionoscloud.com' => 'Berlin', 's3.eu-central-4.ionoscloud.com' => 'Frankfurt', 's3.eu-central-1.ionoscloud.com' => 'Frankfurt, ältere Buckets']],
+        'synology' => ['Synology C2 Object Storage', ['eu-001.s3.synologyc2.net' => 'Europa 1', 'eu-002.s3.synologyc2.net' => 'Europa 2']],
+        'andere' => ['Anderer Anbieter (S3)', []],
+    ];
+
     public function __construct(private Database $db, private Modules $modules) {}
 
     public function status(): array {
@@ -25,7 +33,32 @@ final class Backup {
             'schnappschuesse' => array_values(array_filter((array)($s['schnappschuesse'] ?? []), fn($x) => is_array($x) && preg_match('/^[0-9a-f]{8,16}$/', (string)($x['id'] ?? '')))),
             'blatt' => is_file(self::$state . '/blatt.html'), 'zeitplan' => self::schedule($s['zeitplan'] ?? null),
             'mail_an' => array_values(array_filter((array)($s['mail_an'] ?? []), fn($a) => is_string($a) && filter_var($a, FILTER_VALIDATE_EMAIL))),
+            'online' => self::onlineInfo($s['online'] ?? null), 'online_sicherung' => is_array($s['online_sicherung'] ?? null) ? $s['online_sicherung'] : null,
+            'online_pruefung' => is_array($s['online_pruefung'] ?? null) ? $s['online_pruefung'] : null,
             'letzte_mail' => is_array($s['letzte_mail'] ?? null) ? $s['letzte_mail'] : null, 'export' => $this->exportInfo($s['export'] ?? null), 'teile' => $parts, 'pending' => is_file($this->request()), 'service' => is_file(self::$unit)];
+    }
+
+    /** Angaben zum Onlinespeicher für die Anzeige; Zugangsdaten stehen nie im Status. */
+    private static function onlineInfo(mixed $o): ?array {
+        if (!is_array($o) || !isset(self::ANBIETER[(string)($o['anbieter'] ?? '')])) return null;
+        $t = fn(string $k) => mb_substr((string)($o[$k] ?? ''), 0, 260);
+        return ['anbieter' => $t('anbieter'), 'name' => self::ANBIETER[$t('anbieter')][0], 'ort' => self::ANBIETER[$t('anbieter')][1][$t('endpunkt')] ?? '', 'endpunkt' => $t('endpunkt'),
+            'bucket' => $t('bucket'), 'ordner' => $t('ordner'), 'seit' => (int)($o['seit'] ?? 0)];
+    }
+
+    /** Onlinespeicher als zweite Sicherung anbinden. Die Zugangsdaten gehen nur in die Anfragedatei (0600) an den root-Dienst, der sie prüft. */
+    public function online(array $in, string $practice): void {
+        [$anbieter, $ort] = array_pad(explode('|', (string)($in['wahl'] ?? ''), 2), 2, '');
+        if (!isset(self::ANBIETER[$anbieter])) throw new Problem('Bitte einen Anbieter wählen.', 422);
+        $orte = self::ANBIETER[$anbieter][1];
+        $endpunkt = $orte ? $ort : strtolower(rtrim(preg_replace('~^https://~i', '', trim((string)($in['endpunkt'] ?? ''))) ?? '', '/'));
+        if ($orte ? !isset($orte[$endpunkt]) : $endpunkt === '') throw new Problem($orte ? 'Bitte einen Standort wählen.' : 'Bitte die Adresse des Anbieters eintragen (z. B. s3.example.org).', 422);
+        $o = ['anbieter' => $anbieter, 'endpunkt' => $endpunkt, 'region' => $orte ? '' : trim((string)($in['region'] ?? '')), 'bucket' => trim((string)($in['bucket'] ?? '')),
+            'ordner' => trim((string)($in['ordner'] ?? '')) ?: 'praxisherz', 'kennung' => trim((string)($in['kennung'] ?? '')), 'geheim' => trim((string)($in['geheim'] ?? ''))];
+        if ($o['bucket'] === '' || $o['kennung'] === '' || $o['geheim'] === '') throw new Problem('Bitte Bucket, Zugangsschlüssel und geheimen Schlüssel eintragen.', 422);
+        foreach ($o as $v) if (strlen($v) > 260 || preg_match('/[\x00-\x1f]/', $v)) throw new Problem('Angaben zum Onlinespeicher ungültig.', 422);
+        if (!$this->status()['eingerichtet']) throw new Problem('Bitte zuerst die Datensicherung einrichten.', 422);
+        $this->write(['action' => 'online-einrichten', 'online' => $o, 'praxis' => $practice]);
     }
 
     private static function schedule(mixed $z): array {
@@ -91,7 +124,7 @@ final class Backup {
     }
 
     public function action(string $action, array $extra = []): void {
-        if (!in_array($action, ['jetzt', 'pruefen', 'probe', 'aufraeumen', 'blatt-gedruckt', 'nas-schnappschuesse', 'aufbewahren', 'wiederherstellen', 'schnappschuesse', 'export-loeschen', 'zeitplan', 'mail-an', 'blatt-neu'], true)) {
+        if (!in_array($action, ['jetzt', 'pruefen', 'probe', 'aufraeumen', 'blatt-gedruckt', 'nas-schnappschuesse', 'aufbewahren', 'wiederherstellen', 'schnappschuesse', 'export-loeschen', 'zeitplan', 'mail-an', 'blatt-neu', 'online-entfernen', 'online-pruefen'], true)) {
             throw new Problem('Unbekannte Aktion.', 422);
         }
         if ($action === 'wiederherstellen') {

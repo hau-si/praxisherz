@@ -34,8 +34,18 @@ key_text: list = [None]
 def interactive() -> tuple[dict, str]:
     """Angaben vom Schlüsselblatt abfragen."""
     from kienzle import ablage
-    print('Wo liegt die Sicherung?  1) SFTP  2) SMB-Freigabe  3) restic-REST-Server  4) Ordner auf diesem Server')
+    print('Wo liegt die Sicherung?  1) SFTP  2) SMB-Freigabe  3) restic-REST-Server  4) Ordner auf diesem Server  5) Onlinespeicher')
     art = ask('Auswahl', '1')
+    if art == '5':
+        namen = list(s.ANBIETER)
+        print('Anbieter:  ' + '  '.join(f'{i + 1}) {s.ANBIETER[a]["name"]}' for i, a in enumerate(namen)))
+        wahl = ask('Auswahl', '1')
+        if not wahl.isdigit() or not 1 <= int(wahl) <= len(namen):
+            raise s.Fehler('Unbekannte Auswahl.')
+        ziel = {'art': 's3', 'anbieter': namen[int(wahl) - 1], 'endpunkt': ask('Adresse (Endpunkt) vom Schlüsselblatt, ohne https://'), 'bucket': ask('Bucket'),
+                'ordner': ask('Ordner', 'praxisherz'), 'region': ask('Region (leer = keine)') if namen[int(wahl) - 1] == 'andere' else '',
+                'kennung': ask('Zugangsschlüssel (Access Key)'), 'geheim': getpass.getpass('Geheimer Schlüssel (Secret Key): ').strip()}
+        return ziel, getpass.getpass('Passwort der Online-Sicherung vom Schlüsselblatt: ').replace(' ', '')
     if art == '4':
         ziel = {'art': 'lokal', 'pfad': ask('Ordner')}
     elif art == '3':

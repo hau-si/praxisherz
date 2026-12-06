@@ -1,5 +1,23 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.171
+
+- **Onlinespeicher als zweite Sicherung** (Einrichtung → Sicherung → „Onlinespeicher (zweite Sicherung)“, Wunsch des Nutzers): zusätzlich zum
+  Netzwerkspeicher sichert Praxisherz in einen Speicher mit S3-Schnittstelle. Zur Auswahl stehen Hetzner Object Storage (Falkenstein, Nürnberg),
+  IONOS Object Storage (Berlin, Frankfurt) und Synology C2 Object Storage (Europa; laut Anbieter Frankfurt), dazu „Anderer Anbieter“ mit eigener Adresse.
+  - Eigenes restic-Repository mit **eigenem Passwort**; verschlüsselt wird auf dem Server, der Anbieter sieht nur verschlüsselte Daten.
+  - Gesichert wird bei jeder Sicherung in beide Ziele, auch wenn das erste Ziel ausfällt. Wöchentlich aufräumen (gleiche Aufbewahrung) und prüfen.
+    Fehler erscheinen als Warnung und gehen per E-Mail an die eingetragenen Empfänger.
+  - **Schlüsselblatt:** neuer Abschnitt mit Anbieter, Adresse, Bucket, Ordner, Zugangsschlüssel, geheimem Schlüssel und dem Passwort der
+    Online-Sicherung. Nach dem Einrichten liegt ein neues Blatt zum Drucken bereit.
+  - Wiederherstellen nach Totalausfall auch aus dem Onlinespeicher (`install.sh --wiederherstellen`, Auswahl 5). Jede der beiden Sicherungen
+    enthält das Passwort der anderen, damit danach beide weiterlaufen.
+  - Zugangsdaten liegen nur für root auf dem Server (`/etc/kienzle/sicherung/einstellungen.json`, `passwort-online`), nie im Status, den das
+    Webinterface liest, nie im Protokoll.
+- Keine Entwürfe gezeigt (ein weiterer Ausklappbereich im vorhandenen Stil). Nur mit Tests und nachgebautem Speicher geprüft: **nicht mit einem
+  echten Anbieter, nicht mit echtem restic gegen S3, nicht auf der VM.** Standorte der Anbieter aus deren Dokumentation (Dezember 2026);
+  Datenschutz (AV-Vertrag) nicht rechtlich geprüft.
+
 ## 0.22.0-beta.170
 
 - Mitgeliefertes Modul Personal 0.1.0-beta.26 (Urlaubsplan: Jahr des Teams als Kalender mit einem Strich je abwesender Person). Nicht auf der VM.

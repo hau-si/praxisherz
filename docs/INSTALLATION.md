@@ -123,6 +123,7 @@ Mehrfaches Ausführen ist erlaubt; Schlüssel, Zertifizierungsstelle, Daten und 
 ## Nach einem Totalausfall
 
 1. Neue VM wie oben, Praxisherz herunterladen.
-2. `sudo bash installer/install.sh --wiederherstellen` und die Angaben vom Schlüsselblatt eingeben
+2. `sudo bash installer/install.sh --wiederherstellen` und die Angaben vom Schlüsselblatt eingeben (Netzwerkspeicher oder,
+   wenn auch der ausgefallen ist, Auswahl 5 „Onlinespeicher“)
    (Ablage, Passwort). Bei SFTP zeigt der Installer den neuen SSH-Schlüssel des Servers; ihn kurz am NAS erlauben.
 3. Servername und Zertifizierungsstelle sind die alten: Die Arbeitsplätze müssen nichts neu einrichten.
