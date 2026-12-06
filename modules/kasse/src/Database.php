@@ -5,7 +5,7 @@ namespace KienzleKasse;
 /** SQLite-Datei der Kasse (payments.sqlite) mit Schema-Pflege, Transaktionen und Dateisperren. */
 final class Database {
     /** Aktueller Stand des Schemas (PRAGMA user_version). */
-    private const STAND = 28;
+    private const STAND = 29;
 
     private const TEXT = "TEXT NOT NULL DEFAULT ''";
     private const NULL_ZAHL = 'INTEGER NOT NULL DEFAULT 0';
@@ -58,6 +58,7 @@ final class Database {
             'invoice_inbox' => [
                 'parked_at' => 'INTEGER', 'transfer_at' => 'INTEGER', 'printed_at' => 'INTEGER',
                 'lxp_status' => $t, 'lxp_job_id' => $t, 'lxp_sent_at' => 'INTEGER', 'lxp_mode' => $t, 'lxp_error' => $t,
+                'lxp_duplikat' => $z, 'mail_status' => $t, 'mail_sent_at' => 'INTEGER', 'mail_weg' => $t,
                 'pdf' => 'BLOB', 'export_status' => $t, 'export_error' => $t, 'export_path' => $t,
             ],
         ];

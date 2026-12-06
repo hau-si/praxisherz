@@ -34,6 +34,23 @@ class ReceiptMailer {
     }
 
     public function message(string $email, string $pdf, string $reference): PHPMailer {
+        return $this->aufbauen($email, 'Ihr Zahlungsbeleg', ['im Anhang finden Sie Ihren Zahlungsbeleg als PDF-Datei.'], $pdf, 'Zahlungsbeleg-' . preg_replace('/[^A-Za-z0-9_-]/', '', $reference) . '.pdf');
+    }
+
+    public static function rechnungsDatei(string $nummer, string $endung): string {
+        return 'Rechnung-' . preg_replace('/[^A-Za-z0-9_-]/', '', $nummer) . '.' . $endung;
+    }
+
+    /** Rechnung als verschlüsseltes PDF oder als ZIP-Datei mit Passwort; $hinweis sagt, wie der Patient zum Passwort kommt (nie das Passwort selbst). */
+    public function invoiceMessage(string $email, string $anhang, string $nummer, string $hinweis, bool $zip = false): PHPMailer {
+        $text = $zip
+            ? ['im Anhang finden Sie Ihre Rechnung in einer ZIP-Datei mit Passwort. Nach dem Entpacken können Sie die Rechnung (PDF) wie gewohnt öffnen, speichern und weitergeben.',
+                'Öffnet Ihr Gerät die ZIP-Datei nicht, hilft ein Entpackprogramm, das ZIP-Dateien mit AES-Verschlüsselung unterstützt.']
+            : ['im Anhang finden Sie Ihre Rechnung als PDF-Datei. Zum Schutz Ihrer Daten ist die Datei mit einem Passwort verschlüsselt.'];
+        return $this->aufbauen($email, 'Ihre Rechnung', array_merge($text, ['', $hinweis]), $anhang, self::rechnungsDatei($nummer, $zip ? 'zip' : 'pdf'), $zip ? 'application/zip' : 'application/pdf');
+    }
+
+    private function aufbauen(string $email, string $betreff, array $zeilen, string $pdf, string $dateiname, string $art = 'application/pdf'): PHPMailer {
         if (!$this->wert('enabled', false)) throw new Problem('Der E-Mail-Versand ist noch nicht eingerichtet (Einstellungen → E-Mail-Versand).', 409);
         self::loadLibrary();
         $gueltig = filter_var($email, FILTER_VALIDATE_EMAIL) !== false && !preg_match('/[\r\n]/', $email);
@@ -45,14 +62,9 @@ class ReceiptMailer {
         $nachricht->CharSet = 'UTF-8';
         $nachricht->setFrom($this->wert('from_address'), $absender);
         $nachricht->addAddress($email);
-        $nachricht->Subject = 'Ihr Zahlungsbeleg';
-        $nachricht->Body = implode("\r\n", [
-            'Guten Tag,', '',
-            'im Anhang finden Sie Ihren Zahlungsbeleg als PDF-Datei.', '',
-            'Freundliche Grüße', $absender,
-        ]);
-        $dateiname = 'Zahlungsbeleg-' . preg_replace('/[^A-Za-z0-9_-]/', '', $reference) . '.pdf';
-        $nachricht->addStringAttachment($pdf, $dateiname, 'base64', 'application/pdf');
+        $nachricht->Subject = $betreff;
+        $nachricht->Body = implode("\r\n", array_merge(['Guten Tag,', ''], $zeilen, ['', 'Freundliche Grüße', $absender]));
+        $nachricht->addStringAttachment($pdf, $dateiname, 'base64', $art);
         return $nachricht;
     }
 
@@ -116,8 +128,16 @@ class ReceiptMailer {
     }
 
     public function send(string $email, string $pdf, string $reference): void {
+        $this->abschicken(fn(): PHPMailer => $this->message($email, $pdf, $reference));
+    }
+
+    public function sendInvoice(string $email, string $anhang, string $nummer, string $hinweis, bool $zip = false): void {
+        $this->abschicken(fn(): PHPMailer => $this->invoiceMessage($email, $anhang, $nummer, $hinweis, $zip));
+    }
+
+    private function abschicken(\Closure $bauen): void {
         try {
-            $nachricht = $this->message($email, $pdf, $reference);
+            $nachricht = $bauen();
             if ($this->ueberGmail()) {
                 $this->sendGmail($nachricht);
             } else {

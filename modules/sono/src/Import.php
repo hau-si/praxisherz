@@ -46,6 +46,14 @@ final class Import {
      */
     public static function ziel(string $pfad, int $ebene): ?array {
         $t = self::teile($pfad);
+        // Dateiname „<Patientennummer>_<JJJJMMTT>-<HHMMSS>_<laufende Nummer>“: alles steht im Namen, die Ordnerebene spielt keine Rolle
+        if ($t && preg_match('/^(\d{1,12})_(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})_(\d{1,4})\.[A-Za-z0-9]{2,4}$/D', (string)end($t), $m)) {
+            $nummer = ltrim($m[1], '0');
+            $datum = self::tag((int)$m[2], (int)$m[3], (int)$m[4]);
+            if ($nummer !== '' && $datum !== null && (int)$m[5] < 24 && (int)$m[6] < 60 && (int)$m[7] < 60) {
+                return ['nummer' => $nummer, 'name' => '', 'datum' => $datum, 'ordner' => $nummer, 'uhrzeit' => "$m[5]:$m[6]:$m[7]", 'lfd' => (int)$m[8]];
+            }
+        }
         $ordner = array_slice($t, 0, -1);
         $o = $ordner[max(1, min(6, $ebene)) - 1] ?? null;
         if ($o === null || !preg_match('/\d{1,12}/', $o, $m, PREG_OFFSET_CAPTURE)) return null;
@@ -117,7 +125,7 @@ final class Import {
         $p = $pdo->prepare('SELECT * FROM import_patienten WHERE nummer = ?');
         $p->execute([$z['nummer']]);
         $pat = $p->fetch() ?: ['name' => $z['name'] !== '' ? $z['name'] : 'Patient ' . $z['nummer'], 'vorname' => '', 'nachname' => '', 'geburtsdatum' => '', 'geschlecht' => ''];
-        $zeit = (int)strtotime($datum . ' 12:00:00');
+        $zeit = (int)strtotime($datum . ' ' . ($z['uhrzeit'] ?? '12:00:00'));
         $pdo->beginTransaction();
         $lauf = (int)$pdo->query('SELECT COALESCE(MAX(id), 0) + 1 FROM studien')->fetchColumn();
         $pdo->prepare("INSERT INTO studien (nr, uid, art, geraet, quelle, nummer, name, vorname, nachname, geburtsdatum, geschlecht, status, erstellt, bilder_zeit, uebertragen, pdf_abgelegt) VALUES (?, ?, 'frei', 0, 'import', ?, ?, ?, ?, ?, ?, 'uebertragen', ?, ?, ?, ?)")
@@ -215,6 +223,13 @@ final class Import {
         $n = $pdo->prepare('SELECT COALESCE(MAX(nr), 0) + 1 FROM bilder WHERE studie = ?');
         $n->execute([$studie]);
         $nr = (int)$n->fetchColumn();
+        // Laufende Nummer aus dem Dateinamen behalten (Reihenfolge der Serie), solange sie in dieser Untersuchung frei ist
+        if (isset($z['lfd']) && $z['lfd'] > 0) {
+            $frei = $pdo->prepare('SELECT 1 FROM bilder WHERE studie = ? AND nr = ?');
+            $frei->execute([$studie, $z['lfd']]);
+            if (!$frei->fetchColumn() && !is_file("$ordner/{$z['lfd']}.jpg")) $nr = $z['lfd'];
+        }
+        $aufnahme = isset($z['uhrzeit']) ? (int)strtotime($datum . ' ' . $z['uhrzeit']) : $jetzt;
         // Lässt sich die Datei nicht lesen, bleibt keine leere Untersuchung zurück
         $leer = static function () use ($pdo, $studie, $ordner): string {
             $z = $pdo->prepare('SELECT COUNT(*) FROM bilder WHERE studie = ?');
@@ -240,7 +255,7 @@ final class Import {
             if ($jpeg) { rename($tmp, "$ordner/$nr.jpg"); @chmod("$ordner/$nr.jpg", 0600); }
         }
         $pdo->prepare('INSERT INTO bilder (studie, nr, art, datei, film, sop, zeit, abgelegt, breite, hoehe) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$studie, $nr, $film !== '' ? 'clip' : 'bild', "$nr.jpg", $film, $pruef, $jetzt, $jetzt, $mass[0], $mass[1]]);
+            ->execute([$studie, $nr, $film !== '' ? 'clip' : 'bild', "$nr.jpg", $film, $pruef, $aufnahme, $jetzt, $mass[0], $mass[1]]);
         return $film !== '' ? 'film' : 'bild';
     }
 

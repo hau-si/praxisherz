@@ -153,3 +153,5 @@ tr.ks-frage-zeile > td { padding: 0 8px; background: transparent; }
 .bh-karte .bh-zeile{flex-direction:column;align-items:stretch;gap:6px}.bh-karte .bh-zeile>select,.bh-karte .bh-zeile>input,.bh-karte .bh-nummern{max-width:none;flex:1 1 auto}
 .bh-uebersicht>.bh-zeile>select{flex:0 0 110px;max-width:110px}
 .basket-line small.hw-hinweis{display:block}
+
+.invoice-versand{display:flex;flex-direction:column;gap:6px;margin:0 0 4px}.invoice-versand[hidden]{display:none}.invoice-versand-haken{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}.invoice-versand-feld{display:flex;flex-direction:column;gap:2px;font-size:13px;color:#5c6e69}.invoice-versand-feld input{font-size:15px;padding:8px 10px;border:1px solid #cad8d2;border-radius:8px}.invoice-versand p{margin:0}
