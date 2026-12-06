@@ -1,5 +1,28 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.92
+
+- **Rechnung per E-Mail, verschlüsselt** (Wunsch des Nutzers; Einstellungen → „Rechnungsversand“): Rechnungen aus dem Eingang gehen auf Wunsch per
+  E-Mail an den Patienten. Die Rechnung ist dabei geschützt, wahlweise
+  - als **verschlüsseltes PDF** (AES-256) oder
+  - als **ZIP-Datei mit Passwort** (AES-256); nach dem Entpacken ist das PDF frei und lässt sich ohne Passwort weiterleiten, z. B. an die Versicherung.
+  Das Passwort kommt wahlweise **per SMS** auf das Handy (zwölf Zeichen, zweiter Weg; braucht Einrichtung → Verbindungen → SMS) oder ist das
+  **Geburtsdatum** des Patienten (TTMMJJJJ; bequem, aber deutlich schwächer – der Hinweis steht in den Einstellungen).
+  In der Rechnung gibt es dafür die neue Zahlungsart „Per E-Mail“; E-Mail-Adresse und Handynummer kommen, wenn vorhanden, aus T2med.
+- **Versandweg je Patient dauerhaft merken:** Post oder E-Mail, bei Post zusätzlich „mit Duplikat“ (Haken „Für diesen Patienten merken“).
+  Gespeichert wird unter einem Prüfwert aus Name und Geburtsdatum; Adresse und Handynummer liegen verschlüsselt in der Datenbank der Kasse.
+- **Duplikat beim Postversand:** Auf Wunsch hängt die Kasse eine Kopie mit dem Aufdruck „Duplikat“ an den Brief (einzeln wählbar, je Patient merkbar,
+  Vorgabe in den Einstellungen).
+- **Sammelversand:** In der Liste „Offen“ lassen sich Rechnungen anhaken („Alle markieren“) und mit einem Knopf versenden. Jede Rechnung geht den
+  für den Patienten gemerkten Weg, sonst den in den Einstellungen gewählten Standard (nichts oder Post); geht E-Mail nicht (keine Adresse, keine
+  Handynummer), auf Wunsch ersatzweise per Post. Vor dem Versand zeigt eine Rückfrage, wie viele Rechnungen welchen Weg nehmen; danach steht bei
+  jeder Rechnung, was geschehen ist. Höchstens 50 Rechnungen auf einmal; nötig ist das Recht „Rechnungen versenden“.
+- Im Testmodus der Kasse wird nichts verschickt (weder Brief noch E-Mail noch SMS).
+- Technik: neues Paket `php-zip`, Verbindung `nachrichten` der Basis, Datenbank-Fassung 29.
+- **Nicht geprüft:** echter E-Mail- und SMS-Versand, Letterxpress mit Duplikat, die VM. Geprüft mit Tests (`tests/versand.php`: PDF und ZIP werden
+  mit dem Passwort wieder geöffnet) und in der lokalen Vorschau. Für die Oberfläche wurden keine Entwürfe gezeigt. ZIP-Dateien mit AES öffnen
+  nicht alle Geräte ohne Zusatzprogramm (der Windows-Explorer älterer Fassungen z. B. nicht).
+
 ## 2.3.4-beta.91
 
 - **Eigener Code statt Übernahme:** Die Teile der Kasse, die aus t2med-sumup 1.4.1 von Dr. Thomas Kienzle stammten (dort ohne Lizenz veröffentlicht), sind neu geschrieben:

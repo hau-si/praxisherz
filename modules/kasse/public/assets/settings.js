@@ -12,6 +12,7 @@ const SHOW = {
   'sumup.api_key': v => v.mode === 'live', 'sumup.affiliate_key': v => v.mode === 'live', 'sumup.app_id': v => v.mode === 'live',
   'sumup.merchant_code': v => v.mode === 'live', 'sumup.reader_id': v => v.mode === 'live',
   'fhir.entry_code': v => v.mode === 'live', 'mail.from_name': v => v.enabled,
+  'versand.passwort': v => v.email, 'versand.form': v => v.email,
   'letterxpress.color': v => v.enabled,
   'letterxpress.duplex': v => v.enabled, 'letterxpress.shipping': v => v.enabled, 'letterxpress.registered': v => v.enabled,
   'tax.rate': v => !v.small_business, 'tax.manual_vat': v => !v.small_business, 'tax.exempt_note': v => !v.small_business, 'tax.small_business_note': v => v.small_business,
@@ -231,7 +232,7 @@ function printerFold(id, done) {
 // ---- Reiter: laufende Arbeit, Praxisangaben, Drucker, einmalige Einrichtung ---------------
 // Einmalige Einrichtung in einklappbaren Themenblöcken (alles Weitere steht in den Reitern daneben).
 const GROUPS = [
-  {id: 'praxis', label: 'Praxis & Rechnungen', cards: ['s-practice', 's-tax', 's-app', 's-mail', 's-letterxpress', 'letter-printer-help', 's-invoice_export']},
+  {id: 'praxis', label: 'Praxis & Rechnungen', cards: ['s-practice', 's-tax', 's-app', 's-mail', 's-letterxpress', 'letter-printer-help', 's-versand', 's-invoice_export']},
   {id: 'zahlung', label: 'Zahlung & T2med', cards: ['s-sumup', 's-fhir', 's-invoice_inbox', 'invoice-printer-help']},
   {id: 'drucker', label: 'Drucker', cards: ['s-printing', 's-office_printing']},
   {id: 'buchhaltung', label: 'Buchhaltung (DATEV, Lexware Office)', cards: ['s-buchhaltung']},
