@@ -301,8 +301,11 @@ für Steuerberatung oder Prüfung), nicht als Datensicherung.
 4. **Schutz vor Erpressungstrojanern:** schreibgeschützte Schnappschüsse des Backup-Ordners **auf dem NAS**
    (z. B. täglich, 30 Tage); wo möglich zusätzlich restic-REST-Server im Nur-Anfügen-Modus. Ein Angreifer auf dem
    Praxisserver kann dann Sicherungen nicht endgültig löschen.
-5. **Zweite Kopie außer Haus** (3-2-1-Regel), optional: wechselnde USB-Platte oder Speicher mit Löschsperre in der
-   EU. Auch dort nur verschlüsselte Daten.
+5. **Zweite Kopie außer Haus** (3-2-1-Regel), optional: **Onlinespeicher** mit S3-Schnittstelle und Rechenzentrum in
+   Deutschland (Einrichtung → Sicherung; Hetzner, IONOS, Synology C2 oder ein anderer Anbieter). Eigenes
+   restic-Repository mit eigenem Passwort, damit ein Fehler im einen Ziel das andere nicht betrifft; gesichert wird in
+   beide Ziele bei jedem Lauf, auch wenn das erste ausfällt. Zugangsdaten und Passwort nur für root auf dem Server und
+   auf dem Schlüsselblatt. Empfohlen: Versionierung oder Objektsperre am Bucket (Schutz vor Löschen vom Server aus).
 6. **Zeitplan:** täglich nachts; Aufbewahrung einstellbar, Vorgabe 7 täglich, 4 wöchentlich, 12 monatlich,
    3 jährlich; Aufräumen (`forget --prune`) wöchentlich.
 7. **Prüfen:** wöchentlich `restic check`, monatlich zusätzlich Lesetest eines Teils der Daten und eine
