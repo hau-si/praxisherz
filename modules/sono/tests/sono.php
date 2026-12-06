@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Schnittstelle, Netzwerkablage, Übernahme alter Bilderordner). Nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleSono\{Anleitungen, Bausteine, Fhir, Geraete, Import, Messwerte, Speicher, Start, Studien, Uebertragung};
+use KienzleSono\{Anleitungen, Ansicht, Bausteine, Fhir, Geraete, Import, Messwerte, Speicher, Start, Studien, Uebertragung};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
@@ -173,6 +173,20 @@ check(count($vor) === 1 && (int)$vor[0]['id'] === $alt && Studien::vorher(Studie
 wirft(fn() => Studien::uebernehmen($k, $id, $hand, 'anna'), 'Befund eines anderen Patienten darf nicht übernommen werden');
 Studien::uebernehmen($k, $id, $alt, 'anna');
 check(Studien::befund($k, Studien::eins($id))['organe'][$leber]['c'] === ['Steatose I°'], 'Befund der Voruntersuchung übernommen');
+// Neue Untersuchung derselben Art: der Vorbefund ist vorbelegt (ohne Messwerte); andere Art oder anderer Patient: Normalbefund
+$neu = Studien::anlegen($pat, 'abdomen', $g1, 't2med', 'anna');
+$bn = Studien::befund($k, Studien::eins($neu));
+check(isset($bn['vor']) && $bn['organe'][$leber]['c'] === ['Steatose I°'] && $bn['werte'] === [] && str_contains($bn['beurteilung'], 'Steatose'), 'Vorbefund vorbelegt: ' . json_encode($bn, JSON_UNESCAPED_UNICODE));
+check(str_contains(Ansicht::befundKarte(Studien::eins($neu), Bausteine::vorlage('abdomen'), $bn, [], ''), 'id="so-vorbefund"'), 'Hinweis auf den Vorbefund');
+$sd = Studien::anlegen($pat, 'schilddruese', $g1, 't2med', 'anna');
+$bs = Studien::befund($k, Studien::eins($sd));
+check(!isset($bs['vor']) && $bs['beurteilung'] === 'Unauffälliger sonographischer Befund der Schilddrüse.' && in_array('kein Knoten', $bs['organe']['o1']['c'], true), 'Schilddrüse beginnt mit dem Normalbefund');
+check(!str_contains(Ansicht::befundKarte(Studien::eins($sd), Bausteine::vorlage('schilddruese'), $bs, [], ''), 'so-vorbefund') && isset(Messwerte::STANDARD['sd_vol']), 'ohne Vorbefund kein Hinweis');
+check(!isset(Studien::befund($k, Studien::eins($hand))['vor']), 'anderer Patient: kein Vorbefund');
+Studien::befundSpeichern($k, $neu, Bausteine::normalbefund('abdomen'), 'anna');
+check(!isset(Studien::befund($k, Studien::eins($neu))['vor']) && Studien::befund($k, Studien::eins($neu))['organe'][$leber]['c'] !== ['Steatose I°'], 'gespeicherter Befund gilt, nicht mehr der Vorbefund');
+check(!isset(Studien::befund($k, Studien::eins($alt))['vor']), 'abgeschlossene Untersuchungen werden nie vorbelegt');
+Studien::loeschen($neu); Studien::loeschen($sd);
 
 // --- Übertragung an T2med ---
 check(str_contains(Uebertragung::hindernis($k, Studien::eins($hand)), 'nicht aus T2med'), 'ohne T2med kein Senden');

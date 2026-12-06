@@ -31,7 +31,7 @@ WURZEL = '1.2.826.0.1.3680043.8.498.'          # UID-Wurzel von pydicom (frei ve
 RUHE = 1.5                                     # Sekunden, die eine empfangene Datei unverändert liegen muss
 ABLAGE_TAKT = 10
 ARTEN = {'abdomen': 'Sonographie Abdomen', 'urogenital': 'Sonographie Urogenital', 'carotis': 'Duplex Carotiden', 'echo': 'Echokardiographie',
-         'venen': 'Sonographie Beinvenen', 'frei': 'Sonographie'}
+         'venen': 'Sonographie Beinvenen', 'schilddruese': 'Sonographie Schilddruese', 'frei': 'Sonographie'}
 ZUSTAND = {'ablage': 0.0, 'proc': None, 'aufraeumen': 0.0, 'stand': 0.0}
 
 

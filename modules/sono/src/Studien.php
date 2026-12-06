@@ -141,7 +141,28 @@ final class Studien {
         return $s;
     }
 
-    /** Befund einer Untersuchung: gespeicherter Stand, sonst der Normalbefund. Messwerte vom Gerät werden ergänzt, solange dort nichts von Hand steht. */
+    /**
+     * Letzter gespeicherter Befund desselben Patienten mit derselben Untersuchungsart (neueste Voruntersuchung zuerst).
+     * @return array{id:int,zeit:int,befund:array}|null
+     */
+    public static function vorbefund(\KienzleModul $k, array $s): ?array {
+        if ($s['art'] === 'frei') return null;
+        foreach (self::vorher($s, 30) as $v) {
+            if ($v['art'] !== $s['art'] || $v['befund'] === '') continue;
+            try {
+                $b = json_decode($k->entschluesseln($v['befund'], 'befund'), true);
+            } catch (\Throwable) {
+                continue;
+            }
+            if (is_array($b) && ($b['art'] ?? '') === $s['art']) return ['id' => (int)$v['id'], 'zeit' => (int)($v['bilder_zeit'] ?: $v['erstellt']), 'befund' => $b];
+        }
+        return null;
+    }
+
+    /**
+     * Befund einer Untersuchung: gespeicherter Stand; sonst bei offenen Untersuchungen der Vorbefund des Patienten zur selben Untersuchungsart
+     * (Schlüssel `vor` = ['id', 'zeit'], ohne dessen Messwerte), sonst der Normalbefund. Messwerte vom Gerät werden ergänzt, solange dort nichts von Hand steht.
+     */
     public static function befund(\KienzleModul $k, array $s): array {
         $b = null;
         if ($s['befund'] !== '') {
@@ -151,8 +172,17 @@ final class Studien {
                 $b = null;
             }
         }
-        if (!is_array($b) || ($b['art'] ?? '') !== $s['art']) $b = Bausteine::normalbefund($s['art']);
+        $vor = null;
+        if (!is_array($b) || ($b['art'] ?? '') !== $s['art']) {
+            $b = Bausteine::normalbefund($s['art']);
+            $alt = in_array($s['status'], self::OFFEN, true) ? self::vorbefund($k, $s) : null;
+            if ($alt) {
+                $b = ['organe' => $alt['befund']['organe'] ?? [], 'werte' => [], 'beurteilung' => $alt['befund']['beurteilung'] ?? '', 'hand' => !empty($alt['befund']['hand'])];
+                $vor = ['id' => $alt['id'], 'zeit' => $alt['zeit']];
+            }
+        }
         $b = Bausteine::pruefen($s['art'], $b);
+        if ($vor) $b['vor'] = $vor;
         $g = (int)$s['geraet'] ? Geraete::eins((int)$s['geraet']) : null;
         if ($g && $s['status'] !== 'uebertragen') {
             foreach (Messwerte::fuerStudie((int)$s['id'], $g['profil']) as $ziel => $w) {
