@@ -51,7 +51,8 @@ final class Einladungen {
         $n = (string)preg_replace('/[\s()\/.-]/', '', $nr);
         if (str_starts_with($n, '00')) $n = '+' . substr($n, 2);
         elseif (str_starts_with($n, '0')) $n = '+49' . substr($n, 1);
-        return preg_match('/^\+[1-9][0-9]{7,14}$/D', $n) ? $n : '';
+        if (!preg_match('/^\+[1-9][0-9]{7,14}$/D', $n)) return '';
+        return str_starts_with($n, '+49') && !preg_match('/^\+491[567][0-9]{7,10}$/D', $n) ? '' : $n;   // deutsche Nummern nur mit Mobilvorwahl
     }
 
     private static function datumDe(string $iso): string { return preg_match('/^\d{4}-\d{2}-\d{2}$/D', $iso) ? substr($iso, 8, 2) . '.' . substr($iso, 5, 2) . '.' . substr($iso, 0, 4) : ''; }

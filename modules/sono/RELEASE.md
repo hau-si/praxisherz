@@ -22,7 +22,7 @@
   die kleine Vorschau und der Eintrag bleiben. Über den Bildern steht dann „n Bilder liegen nur noch im Netzwerkordner“ mit dem Knopf
   **„Bilder holen“** – auch bei einer Voruntersuchung im Vergleich. Die Basis holt die Dateien über ihren neuen Lesezugriff zurück (meist in
   weniger als einer Minute, die Seite lädt von selbst neu); im Netzwerkordner bleiben sie liegen. Nach einer Woche liegen zurückgeholte Bilder
-  wieder nur im Netzwerkordner. Braucht Basis 0.22.0-beta.185; mit einer älteren Basis erscheint eine klare Meldung.
+  wieder nur im Netzwerkordner. Braucht Basis 0.22.0-beta.187; mit einer älteren Basis erscheint eine klare Meldung.
   Datenbank-Fassung 4 (Spalten `nas`, `ausgelagert`, `geholt`, `hol_job`, `hol_zeit` an den Bildern); der Ort im Netzwerkordner wird beim
   Ablegen gemerkt und für schon abgelegte Bilder so nachgetragen, wie er heute gebildet würde. Grenzen: Wurden Ordner im Netzwerkordner
   umbenannt oder verschoben oder hat sich die Patientennummer nach dem Ablegen geändert, findet „Bilder holen“ die Datei nicht (Meldung).

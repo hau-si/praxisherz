@@ -114,6 +114,7 @@ $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf
 check(str_contains($html, 'anderer Patient') && str_contains($html, 'Erika Musterfrau') && !str_contains($html, 'In die Akte schreiben'), 'anderer Patient: Warnung');
 // ---- SMS an Patienten: Aufruf „SMS an Patienten“ aus T2med, Nummern aus der Akte, Vorlagen, Versand, Akteneintrag ----
 check(Sms::nummer('0170 / 123 45 67') === '+491701234567' && Sms::nummer('0049 30 1234567') === '+49301234567' && Sms::nummer('12') === '', 'Nummern vereinheitlicht');
+check(Sms::handy('0170 1234567') === '+491701234567' && Sms::handy('030 1234567') === '' && Sms::handy('') === '', 'Sms::handy falsch');
 check(Sms::mobil('0170 1234567') && !Sms::mobil('030 1234567') && Sms::mobil('+43 664 1234567'), 'Handynummer erkannt');
 $t->patient['entry'][0]['resource']['telecom'] = [['system' => 'phone', 'value' => '030 1234567'], ['system' => 'phone', 'value' => '0170 1234567'], ['system' => 'email', 'value' => 'max@example.org']];
 $r = Akte::starten(['schema' => Sms::SCHEMA] + $ein, $t, $k, 'praxisherz.example.org', null, 'sms');
@@ -132,7 +133,7 @@ wirft(fn() => Sms::senden($k, $t, '0170 1234567', 'Ihr Rezept ist fertig.', fals
 file_put_contents("$dir/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => false]]));
 $k = new KienzleModul('telefon', ['KIENZLE_BENUTZER' => 'mfa1', 'KIENZLE_NAME' => 'Anna%20Muster', 'KIENZLE_ROLLE' => 'benutzer', 'KIENZLE_CSRF' => str_repeat('c', 32)], "$dir/verbindungen", "$dir/schluessel");
 $html = Ansicht::sms(['bereit' => true] + $kontext, null, null);
-check(str_contains($html, 'name="an" value="+491701234567" checked') && str_contains($html, 'Festnetz') && str_contains($html, 'data-sms-text="Guten Tag Max Mustermann, Ihr Rezept ist heute per Post an Sie abgeschickt worden. Ihre Praxis Dr. med. Erika Beispiel"')
+check(str_contains($html, 'name="an" value="+491701234567" checked') && str_contains($html, 'disabled> ') && str_contains($html, 'keine Handynummer') && str_contains($html, 'data-handy="an_frei,an"') && str_contains($html, 'data-sms-text="Guten Tag Max Mustermann, Ihr Rezept ist heute per Post an Sie abgeschickt worden. Ihre Praxis Dr. med. Erika Beispiel"')
     && str_contains($html, 'name="akte" value="1" checked') && str_contains($html, 'Heute noch keine SMS'), 'Seite mit Patient: ' . substr($html, (int)strpos($html, 'tf-sms-neu'), 900));
 $html = Ansicht::sms(['patient' => null, 'bereit' => true] + $kontext, null, null);
 check(str_contains($html, 'Kein Patient aufgerufen') && str_contains($html, 'name="an_frei"') && !str_contains($html, 'name="akte"') && str_contains($html, 'data-sms-text="Guten Tag, Ihr Rezept'), 'Seite ohne Patient');

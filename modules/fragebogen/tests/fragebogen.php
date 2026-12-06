@@ -317,6 +317,22 @@ check($er[0]['titel'] === 'BMI' && $er[0]['text'] === '25' && $er[0]['stufe'] ==
 $akte = Boegen::akteText($auf, ['antworten' => $ant], 'Aufnahmebogen');
 check(str_starts_with($akte, "Aufnahmebogen\nAnlass: Kontrolle\n") && str_contains($akte, "\nMedikation: Ramipril") && !str_contains($akte, '; ') && str_contains($akte, 'BMI: 25 (Übergewicht)')
     && !str_contains($akte, 'OPs') && !str_contains($akte, '0170') && !str_contains($akte, 'Weshalb'), 'Akteneintrag mit Kurztexten: ' . $akte);
+// Eigener Eintragstyp in T2med: nur die festen Arten; das Kürzel kommt aus den Einstellungen, davor steht „Pat:“.
+check(array_keys(Boegen::EINTRAEGE) === ['familie', 'sozial', 'alkohol'], 'Eintragstypen: nur die vom Nutzer genannten');
+$et = Boegen::pruefen(['bausteine' => [['id' => 'fam', 'typ' => 'text', 'frage' => 'Krankheiten in der Familie?', 'eintrag' => 'familie'],
+    ['id' => 'soz', 'typ' => 'text', 'frage' => 'Familienstand, Kinder?', 'kurz' => 'Familie', 'eintrag' => 'sozial'], ['id' => 'alk', 'typ' => 'text', 'frage' => 'Alkohol?', 'eintrag' => 'alkohol'],
+    ['id' => 'so', 'typ' => 'text', 'frage' => 'Sonstiges?', 'kurz' => 'Sonstiges']]]);
+check($et['bausteine'][0]['eintrag'] === 'familie' && !str_contains(json_encode(Boegen::fuerBriefkasten($et)), '"eintrag"'), 'Eintragstyp gespeichert, geht nicht an den Briefkasten');
+try { Boegen::pruefen(['bausteine' => [['typ' => 'text', 'frage' => 'x', 'eintrag' => 'rauchen']]]); check(false, 'erfundener Eintragstyp angenommen'); } catch (InvalidArgumentException $x) { check(str_contains($x->getMessage(), 'unbekannter Eintragstyp'), 'Meldung Eintragstyp'); }
+$etInhalt = ['antworten' => ['fam' => 'Vater Herzinfarkt', 'soz' => 'ledig, 2 Kinder', 'alk' => '', 'so' => 'nichts']];
+check(Boegen::akteEintraegeTyp($et, $etInhalt) === [] && str_contains(Boegen::akteText($et, $etInhalt, 'Bogen'), 'Vater Herzinfarkt'), 'ohne Kürzel bleibt alles im Eintrag des Fragebogens');
+Boegen::eintragKuerzelSpeichern(['eintrag_familie' => 'FamA', 'eintrag_sozial' => 'SozA', 'eintrag_alkohol' => '']);
+check(Boegen::eintragKuerzel() === ['familie' => 'FamA', 'sozial' => 'SozA'], 'Kürzel gespeichert');
+check(Boegen::akteEintraegeTyp($et, $etInhalt) === [['kuerzel' => 'FamA', 'text' => 'Pat: Vater Herzinfarkt'], ['kuerzel' => 'SozA', 'text' => 'Pat: Familie: ledig, 2 Kinder']], 'eigene Einträge: ' . json_encode(Boegen::akteEintraegeTyp($et, $etInhalt), JSON_UNESCAPED_UNICODE));
+$etText = Boegen::akteText($et, $etInhalt, 'Bogen');
+check(!str_contains($etText, 'Herzinfarkt') && !str_contains($etText, 'ledig') && str_contains($etText, 'Sonstiges: nichts'), 'eigene Einträge nicht doppelt im Eintrag des Fragebogens');
+try { Boegen::eintragKuerzelSpeichern(['eintrag_familie' => 'zu langes Kürzel!']); check(false, 'ungültiges Kürzel angenommen'); } catch (InvalidArgumentException $x) { }
+Boegen::eintragKuerzelSpeichern([]);
 foreach ([['handy' => '12'], ['mail' => 'keine-mail']] as $falsch) {
     try { Boegen::antwortenPruefen($auf, $falsch + ['grund' => 'x', 'med' => 'nein', 'all' => 'nein']); check(false, 'ungültiger Kontakt angenommen'); } catch (InvalidArgumentException) {}
 }

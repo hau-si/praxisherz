@@ -274,6 +274,38 @@ try {
     check($app->versandWahl($id)['passwort'] === '', 'Unbekannter Passwortweg übernommen');
     Versand::$austausch = '/nicht/vorhanden';
 
+    // 6d. Einstellung „ohne gültige Handynummer per Post“: nur wenn der Patient dem Geburtsdatum als Passwort nicht zugestimmt hat.
+    $v = werte(['email' => true, 'passwort' => 'sms', 'ohne_handy' => true], 'live'); $dirs[] = $v['app']['state_dir'];
+    $sms = [];
+    $mailer = new VsMailer(new Config($v));
+    $app = new App(new Config($v), new VsHttp(), $mailer, null, null, null, function (string $an, string $text) use (&$sms): void { $sms[] = [$an, $text]; }, fn(): bool => true);
+    $app->db->migrate();
+    $app->storeInvoice($rechnung, $pdf);
+    $id = $app->db->one('SELECT id FROM invoice_inbox')['id'];
+    $aus = sys_get_temp_dir() . '/ks-vs-ohne-' . bin2hex(random_bytes(4)); mkdir($aus . '/versand', 0700, true); $dirs[] = $aus;
+    Versand::$austausch = $aus;
+    $wunsch = ['format' => 1, 'name' => 'Erika Musterfrau', 'geburtsdatum' => '1980-04-12', 'weg' => 'mail', 'email' => 'erika@example.org'];
+    $planNach = function (array $mehr) use ($app, $aus, $wunsch): array {
+        file_put_contents("$aus/versand/00000000000000e1.json", json_encode($wunsch + $mehr));
+        return $app->openInbox()[0]['versand'];
+    };
+    $pl = $planNach(['passwort' => 'sms']);
+    check($pl['weg'] === 'post' && $pl['grund'] === '' && $pl['wunsch'] === 'mail', 'Ohne Handynummer nicht per Post geplant: ' . json_encode($pl));
+    $pl = $planNach(['passwort' => 'sms', 'handy' => '08651 12345']);
+    check($pl['weg'] === 'post', 'Festnetznummer gilt als Handynummer: ' . json_encode($pl));
+    $pl = $planNach(['handy' => '030 1234567']);   // kein Wunsch: Einstellung „per SMS“ gilt
+    check($pl['weg'] === 'post', 'Ohne Wunsch und ohne Handynummer nicht per Post: ' . json_encode($pl));
+    $pl = $planNach(['passwort' => 'sms', 'handy' => '0170 1234567']);
+    check($pl['weg'] === 'mail', 'Gültige Handynummer, trotzdem nicht per E-Mail: ' . json_encode($pl));
+    $pl = $planNach(['passwort' => 'birthdate']);
+    check($pl['weg'] === 'mail', 'Einwilligung in das Geburtsdatum übergangen: ' . json_encode($pl));
+    $planNach(['passwort' => 'sms']);
+    $e = $app->versandSenden([$id]);
+    check($e['post'] === 1 && $e['mail'] === 0 && !$sms && !$mailer->mails, 'Sammelversand ohne Handynummer ging nicht per Post: ' . $e['message']);
+    Versand::$austausch = '/nicht/vorhanden';
+    check(isset(Settings::SCHEMA['versand']['fields']['ohne_handy']), 'Einstellung „ohne Handynummer per Post“ fehlt');
+    check(!RechnungMail::mobil('030 1234567') && !RechnungMail::mobil('0170') && RechnungMail::mobil('+49 151 23456789') && RechnungMail::mobil('0043 660 1234567'), 'Prüfung der Handynummer falsch');
+
     // 7. Einstellungen: E-Mail-Rechnungen nur mit eingeschaltetem E-Mail-Versand; unbekannte Auswahl abgelehnt.
     check(isset(Settings::SCHEMA['versand']['fields']['passwort']['choices']['birthdate']) && isset(Settings::SCHEMA['versand']['fields']['standard']['choices']['post']), 'Einstellungen des Rechnungsversands fehlen');
     // 8. Kasse zeigt den hinterlegten Weg: Abzeichen am Patientennamen, Schaltfläche „Wunsch“ vorgewählt (Entwurf A).

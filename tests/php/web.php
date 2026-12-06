@@ -199,6 +199,8 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
     check($b->post('/verwaltung/praxis', ['aktion' => 'konto', 'holder' => 'Praxis Beispiel', 'iban' => 'DE02 1203 0000 0000 2020 51'])->status === 200 && str_contains($b->get('/verwaltung/praxis?bereich=konto')->body, 'DE02 1203 0000 0000 2020 51'), 'Kontodaten nicht gespeichert');
     check($b->post('/verwaltung/praxis', ['aktion' => 'steuer', 'tax_id' => '12/345/67890', 'small_business' => '1'])->status === 200 && str_contains($b->get('/verwaltung/praxis?bereich=steuer')->body, '12/345/67890'), 'Steuerangaben nicht gespeichert');
     check(Connections::phone('0151 123 456 78') === '+4915112345678' && Connections::phone('0049 151 12345678') === '+4915112345678' && Connections::phone('+43 660 1234567') === '+436601234567', 'Handynummer nicht normalisiert');
+    foreach (['030 1234567', '08651 12345', '+49 30 1234567'] as $fest) { try { Connections::phone($fest); check(false, 'Festnetznummer als Handynummer angenommen'); } catch (\Kienzle\Core\Problem $e) { } }
+    check(Connections::mobil('+4915112345678') && Connections::mobil('+436601234567') && !Connections::mobil('+49301234567') && !Connections::mobil('015112345678'), 'Prüfung der Handynummer falsch');
     try { Connections::phone('12345'); check(false, 'zu kurze Nummer angenommen'); } catch (\Kienzle\Core\Problem $e) { }
     $fake = ['token_hash' => 'sms-test'];
     $code = $env->auth->smsCodeIssue($fake);

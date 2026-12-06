@@ -513,6 +513,10 @@ try {
                     $darf($r['admin']);
                     Einladungen::einstellungenSpeichern($_POST);
                     fb_weiter($base . '/einstellungen', 'einst');
+                case 'eintragstypen':
+                    $darf($r['admin']);
+                    Boegen::eintragKuerzelSpeichern($_POST);
+                    fb_weiter($base . '/einstellungen#eintraege', 'einst');
                 case 'briefkasten':
                     $darf($r['admin']);
                     Postfach::einrichten($k, (string)($_POST['url'] ?? ''), (string)($_POST['schluessel'] ?? ''));
