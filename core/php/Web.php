@@ -4142,6 +4142,9 @@ final class Web {
             . '(z. B. täglich, 30 Tage) oder ein REST-Server im Nur-Anfügen-Modus. Das wird am NAS eingerichtet, nicht hier.</p>'
             . V::checkbox('bestaetigt', '1', 'Am NAS sind schreibgeschützte Schnappschüsse eingerichtet', $schutzOk)
             . '<button' . $dis . '>Speichern</button></form>', $schutzOk ? '<span class="tag ok">bestätigt</span>' : '<span class="tag warn">nicht bestätigt</span>');
+        $body .= $fold('online', 'Onlinespeicher (zweite Sicherung)', $this->onlineSection($st, $dis, $form),
+            !$st['online'] ? '<span class="tag opt">nicht eingerichtet</span>' : (!$st['online_sicherung'] ? '<span class="tag warn">noch keine Sicherung</span>'
+                : (($st['online_sicherung']['ok'] ?? false) ? '<span class="tag ok">in Ordnung</span>' : '<span class="tag err">Fehler</span>')), $st['online'] && !($st['online_sicherung']['ok'] ?? true));
         $body .= $fold('benachrichtigung', 'Benachrichtigung bei Fehlern', '<form method="post" action="/verwaltung/sicherung" class="box">' . $this->hidden('mail-an')
             . V::input('an', 'E-Mail-Empfänger (bis zu 5, durch Komma getrennt; leer = keine)', 'text', implode(', ', $st['mail_an']), 'maxlength="1300"')
             . '<p>Verschickt über die <a href="/verwaltung/verbindungen">zentrale E-Mail-Verbindung</a>, wenn Sicherung, Prüfung oder Probe fehlschlagen.</p>'
@@ -4151,7 +4154,7 @@ final class Web {
             . V::input('daily', 'Tägliche', 'number', '7', 'min="0" max="1000"') . V::input('weekly', 'Wöchentliche', 'number', '4', 'min="0" max="1000"')
             . V::input('monthly', 'Monatliche', 'number', '12', 'min="0" max="1000"') . V::input('yearly', 'Jährliche', 'number', '3', 'min="0" max="1000"')
             . '<button' . $dis . '>Speichern</button></form>');
-        $body .= $fold('blatt', 'Schlüsselblatt', '<p>Passwort der Sicherung, SSH-Schlüssel für das NAS und Fingerabdrücke zum Ausdrucken für den Tresor.</p>'
+        $body .= $fold('blatt', 'Schlüsselblatt', '<p>Passwort der Sicherung, SSH-Schlüssel für das NAS, Zugangsdaten und Passwort des Onlinespeichers und Fingerabdrücke zum Ausdrucken für den Tresor.</p>'
             . $form('blatt-neu', 'Schlüsselblatt neu erzeugen'), $st['blatt'] ? '<span class="tag warn">noch nicht gedruckt</span>' : '<span class="tag ok">gedruckt</span>');
         $rows = '';
         $parts = '';
@@ -4167,6 +4170,57 @@ final class Web {
         $body .= $fold('export', 'Einstellungen exportieren', $this->exportSection($st, $dis), $st['export'] ? '<span class="tag ok">bereit</span>' : '', (bool)$st['export']);
         $response = Response::html(V::page('Sicherung', $body, $this->nav(), $this->config->practice, null, $opts), $error ? 422 : 200);
         return $busy ? $response->with('Refresh', '3') : $response;
+    }
+
+    /** Onlinespeicher: zweite, getrennt verschlüsselte Sicherung bei einem Anbieter mit Rechenzentrum in Deutschland (S3-Schnittstelle). */
+    private function onlineSection(array $st, string $dis, \Closure $form): string {
+        $o = $st['online'];
+        $text = '<p>Zusätzlich zur Sicherung auf dem Netzwerkspeicher legt Praxisherz eine zweite Sicherung außer Haus ab – für den Fall, dass Server <strong>und</strong> NAS '
+            . 'gleichzeitig ausfallen (Brand, Einbruch, Wasserschaden, Erpressungstrojaner). Die Daten werden vor dem Hochladen auf diesem Server verschlüsselt (restic, AES-256) '
+            . 'und haben ein eigenes Passwort; der Anbieter kann sie nicht lesen.</p>';
+        if ($o) {
+            return $text . '<table><tr><td>Anbieter</td><td>' . V::h($o['name'] . ($o['ort'] !== '' ? ' (' . $o['ort'] . ')' : '')) . '</td></tr>'
+                . '<tr><td>Adresse</td><td><code>' . V::h($o['endpunkt']) . '</code></td></tr><tr><td>' . ($o['anbieter'] === 'sftp' ? 'Ordner' : 'Bucket und Ordner') . '</td><td><code>'
+                . V::h(($o['anbieter'] === 'sftp' ? '' : $o['bucket'] . '/') . $o['ordner']) . '</code></td></tr>'
+                . $this->result($st['online_sicherung'], 'Letzte Sicherung') . $this->result($st['online_pruefung'], 'Aufräumen und Prüfen') . '</table>'
+                . '<p class="muted">Gesichert wird bei jeder Sicherung in beide Ziele – auch wenn das erste Ziel gerade nicht erreichbar ist. Aufgeräumt und geprüft wird wöchentlich, '
+                . 'mit derselben Aufbewahrung. Zugangsdaten und Passwort stehen auf dem Schlüsselblatt.</p><p>' . $form('online-pruefen', 'Jetzt aufräumen und prüfen', 'secondary')
+                . '<form method="post" action="/verwaltung/sicherung" class="inline">' . $this->hidden('online-entfernen')
+                . '<button class="danger" data-loeschen="Onlinespeicher entfernen?"' . $dis . '>Entfernen</button></form></p>'
+                . '<p class="muted">Entfernen beendet nur das Sichern dorthin. Die Daten beim Anbieter löschen Sie dort selbst.</p>';
+        }
+        $wahl = '<option value="">Bitte wählen</option>';
+        foreach (Backup::ANBIETER as $id => [$name, $orte]) {
+            foreach ($orte as $host => $ort) $wahl .= '<option value="' . V::h($id . '|' . $host) . '">' . V::h($name . ' – ' . $ort) . '</option>';
+            if (!$orte) $wahl .= '<option value="' . V::h($id . '|') . '">' . V::h($name . ' – Adresse unten eintragen') . '</option>';
+        }
+        $sftp = array_values(array_filter($this->connections ? $this->connections->status()['ablage'] : [], fn($t) => ($t['art'] ?? '') === 'sftp'));
+        foreach ($sftp as $t) $wahl .= '<option value="' . V::h('sftp|' . (string)$t['id']) . '">' . V::h('SFTP-Speicher aus „Verbindungen“ – ' . (string)$t['name']) . '</option>';
+        $text .= '<details class="how"><summary>Hetzner Storage Box oder anderer Speicher mit SFTP-Zugang</summary><ol>'
+            . '<li>Beim Anbieter den Zugang per SSH/SFTP einschalten (Hetzner: in der Verwaltung der Storage Box „SSH-Support“).</li>'
+            . '<li>Unter <a href="/verwaltung/verbindungen?v=ablage">Einrichtung → Verbindungen → Netzwerkspeicher</a> ein Ziel der Art „SFTP“ anlegen. '
+            . 'Hetzner Storage Box: Server <code>uXXXXXX.your-storagebox.de</code>, Port <code>23</code>, Benutzer <code>uXXXXXX</code> (Ihre Nummer statt der X).</li>'
+            . '<li>Den dort angezeigten öffentlichen Schlüssel beim Anbieter hinterlegen (Datei <code>.ssh/authorized_keys</code> auf dem Speicher) und den Fingerabdruck des Servers bestätigen.</li>'
+            . '<li>Danach erscheint der Speicher unten in der Auswahl „Anbieter und Standort“. Bucket und Schlüssel bleiben dann leer.</li></ol>'
+            . '<p class="muted">Hetzner betreibt Storage Boxen in Deutschland und in Finnland – bitte beim Bestellen einen Standort in Deutschland wählen.'
+            . ($sftp ? '' : ' Bisher ist unter „Verbindungen“ kein SFTP-Speicher eingetragen.') . '</p></details>';
+        return $text . '<details class="how"><summary>So bereiten Sie den Speicher beim Anbieter vor</summary><ol>'
+            . '<li>Beim Anbieter ein Konto anlegen und den Vertrag zur Auftragsverarbeitung (AV-Vertrag) abschließen.</li>'
+            . '<li>Einen Speicher („Bucket“) an einem Standort in Deutschland anlegen, nicht öffentlich. Den Namen notieren.</li>'
+            . '<li>Einen Zugangsschlüssel erzeugen. Sie erhalten zwei Werte: den Zugangsschlüssel (Access Key) und den geheimen Schlüssel (Secret Key).</li>'
+            . '<li>Wenn der Anbieter es anbietet: für den Bucket die Versionierung oder eine Objektsperre einschalten. Dann lassen sich Sicherungen auch von diesem Server aus nicht endgültig löschen.</li>'
+            . '</ol><p class="muted">Synology C2: Ob „Europa 1“ oder „Europa 2“ gilt, zeigt die C2-Konsole bei Ihrem Bucket als Adresse (Endpunkt).</p></details>'
+            . '<form method="post" action="/verwaltung/sicherung" class="box wide">' . $this->hidden('online-einrichten')
+            . '<label>Anbieter und Standort<select name="wahl" required>' . $wahl . '</select></label>'
+            . V::input('ordner', 'Ordner für die Sicherung', 'text', 'praxisherz', 'maxlength="60"')
+            . V::input('bucket', 'Name des Buckets (nicht bei SFTP)', 'text', '', 'maxlength="63" placeholder="praxis-beispiel-sicherung"')
+            . V::input('kennung', 'Zugangsschlüssel (Access Key, nicht bei SFTP)', 'text', '', 'maxlength="128" autocomplete="off"')
+            . V::input('geheim', 'Geheimer Schlüssel (Secret Key, nicht bei SFTP)', 'password', '', 'maxlength="200" autocomplete="new-password"')
+            . '<details class="how"><summary>Nur bei „Anderer Anbieter“</summary>' . V::input('endpunkt', 'Adresse des Anbieters (Endpunkt, ohne https://)', 'text', '', 'maxlength="253" placeholder="s3.example.org"')
+            . V::input('region', 'Region (falls der Anbieter eine nennt)', 'text', '', 'maxlength="40"')
+            . '<p class="muted">Bitte selbst prüfen, dass das Rechenzentrum in Deutschland steht.</p></details>'
+            . '<p class="muted">Praxisherz prüft die Angaben sofort, erzeugt das Passwort der Online-Sicherung und legt ein neues Schlüsselblatt zum Drucken bereit.</p>'
+            . '<button' . $dis . '>Onlinespeicher einrichten</button></form>';
     }
 
     private function exportSection(array $st, string $dis): string {
@@ -4196,6 +4250,9 @@ final class Web {
             if ($a === 'einrichten') {
                 $b->setup(['art' => $r->field('art', 10), 'id' => $r->field('id', 40), 'ordner' => $r->field('ordner'), 'url' => $r->field('url'), 'benutzer' => $r->field('benutzer', 100),
                     'passwort' => $r->field('passwort'), 'pfad' => $r->field('pfad')], $this->config->practice);
+            } elseif ($a === 'online-einrichten') {
+                $b->online(['wahl' => $r->field('wahl', 300), 'endpunkt' => $r->field('endpunkt', 300), 'region' => $r->field('region', 60), 'bucket' => $r->field('bucket', 100),
+                    'ordner' => $r->field('ordner', 100), 'kennung' => $r->field('kennung', 300), 'geheim' => $r->field('geheim', 300)], $this->config->practice);
             } elseif ($a === 'aufbewahren') {
                 $keep = [];
                 foreach (['daily', 'weekly', 'monthly', 'yearly'] as $k) {
