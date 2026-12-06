@@ -44,6 +44,16 @@ final class Messwerte {
         '/\b(spap|rvsp)\b/i' => 'spap', '/\bla (diam|dimension)|left atri.*diam/i' => 'la', '/aortic root|ao root/i' => 'ao_wurzel', '/\bivc\b|vena cava/i' => 'vci',
         '/restharn|residual|pvr/i' => 'restharn', '/prostat.*vol/i' => 'prostata_vol', '/bladder vol|blasenvol/i' => 'blase_vol',
     ];
+    /**
+     * Genormte Kennungen der Echokardiographie (DICOM-Messbericht, Schema „LN“ = LOINC bzw. „SCT“/„SRT“ = SNOMED), die Geräte aller Hersteller
+     * verwenden können: werden ohne Zuordnung übernommen, die Einheit wird aus dem Messbericht umgerechnet. Eine Zeile im Geräteprofil geht vor.
+     * Nur eindeutige Kennungen; allgemeine (z. B. „Vmax“ ohne Klappe) brauchen weiter das Profil.
+     */
+    public const GENORMT = [
+        'LN' => ['29436-3' => 'lvedd', '29438-9' => 'lvesd', '18154-5' => 'ivsd', '18152-9' => 'lvpwd', '18043-0' => 'ef', '18051-3' => 'fs', '29469-4' => 'la', '18015-8' => 'ao_wurzel',
+            '18012-5' => 'ao_asc', '20304-2' => 'rvedd', '77903-3' => 'tapse', '18038-0' => 'e_a', '59104-0' => 'e_a', '59111-5' => 'e_e', '18006-7' => 'vci'],
+        'SCT' => ['399140004' => 'e_e', '399023006' => 'spap'],
+    ];
     private const UMRECHNUNG = ['cm>mm' => 10.0, 'mm>cm' => 0.1, 'm>mm' => 1000.0, 'm/s>cm/s' => 100.0, 'cm/s>m/s' => 0.01, 'l>ml' => 1000.0, 'cm3>ml' => 1.0, 'ml>ml' => 1.0];
 
     public static function einheit(string $ziel): string { return self::STANDARD[$ziel][1] ?? ''; }
@@ -101,6 +111,14 @@ final class Messwerte {
         return $ohne;
     }
 
+    /** Genormter Messwert (siehe GENORMT): ['ziel' => …, 'faktor' => …] oder null. */
+    public static function genormt(array $m): ?array {
+        $schema = strtoupper((string)($m['schema'] ?? ''));
+        if ($schema === 'SRT' || $schema === 'SNM3') $schema = 'SCT';
+        $ziel = self::GENORMT[$schema][(string)($m['code'] ?? '')] ?? null;
+        return $ziel === null ? null : ['ziel' => $ziel, 'faktor' => self::faktor((string)($m['einheit'] ?? ''), $ziel)];
+    }
+
     /** Messwerte einer Untersuchung, wie das Gerät sie geschickt hat (in Reihenfolge des Empfangs). */
     public static function roh(int $studie): array {
         $s = Speicher::pdo()->prepare('SELECT code, schema, bedeutung, wert, einheit, pfad FROM messwerte WHERE studie = ? ORDER BY id');
@@ -112,7 +130,7 @@ final class Messwerte {
     public static function fuerStudie(int $studie, array $profil): array {
         $aus = [];
         foreach (self::roh($studie) as $m) {
-            $z = self::zeile($profil, $m);
+            $z = self::zeile($profil, $m) ?? self::genormt($m);
             if ($z) $aus[$z['ziel']] = self::zahl((float)$m['wert'] * $z['faktor']);
         }
         return $aus;
@@ -135,7 +153,8 @@ final class Messwerte {
 
     /**
      * Für die Zuordnungsseite: verschiedene Messwerte, die dieses Gerät zuletzt geschickt hat, mit Beispielwert, gespeicherter Zeile bzw. Vorschlag.
-     * @return list<array{kennung:string,schema:string,code:string,bedeutung:string,pfad:string,einheit:string,beispiel:string,ziel:string,faktor:float,vorschlag:bool}>
+     * „genormt“ = wird auch ohne gespeicherte Zeile übernommen.
+     * @return list<array{kennung:string,schema:string,code:string,bedeutung:string,pfad:string,einheit:string,beispiel:string,ziel:string,faktor:float,vorschlag:bool,genormt:bool}>
      */
     public static function empfangen(array $geraet): array {
         $s = Speicher::pdo()->prepare('SELECT m.code, m.schema, m.bedeutung, m.wert, m.einheit, m.pfad FROM messwerte m JOIN studien s ON s.id = m.studie WHERE s.geraet = ? ORDER BY m.id DESC LIMIT 3000');
@@ -145,9 +164,10 @@ final class Messwerte {
             $k = self::kennung($m);
             if (isset($aus[$k]) || count($aus) >= 300) continue;
             $z = self::zeile($geraet['profil'], $m);
-            $v = $z ? null : self::vorschlag($m);
+            $n = $z ? null : self::genormt($m);
+            $v = $z || $n ? null : self::vorschlag($m);
             $aus[$k] = ['kennung' => $k, 'schema' => $m['schema'], 'code' => $m['code'], 'bedeutung' => $m['bedeutung'], 'pfad' => $m['pfad'], 'einheit' => $m['einheit'], 'beispiel' => self::zahl((float)$m['wert']),
-                'ziel' => $z['ziel'] ?? ($v['ziel'] ?? ''), 'faktor' => (float)($z['faktor'] ?? ($v['faktor'] ?? 1.0)), 'vorschlag' => !$z && $v !== null];
+                'ziel' => $z['ziel'] ?? ($n['ziel'] ?? ($v['ziel'] ?? '')), 'faktor' => (float)($z['faktor'] ?? ($n['faktor'] ?? ($v['faktor'] ?? 1.0))), 'vorschlag' => $v !== null, 'genormt' => $n !== null];
         }
         return array_values($aus);
     }

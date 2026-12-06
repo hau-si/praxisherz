@@ -30,6 +30,17 @@ final class Uebertragung {
             self::untersucher($k, $s), $g['name'] ?? '');
     }
 
+    /** Die fürs PDF gewählten Bilder als mehrseitige TIFF-Datei (eine Seite je Bild); null, wenn keines gewählt oder lesbar ist. */
+    public static function tiff(array $s): ?string {
+        $pfade = [];
+        foreach (Studien::bilder((int)$s['id']) as $b) {
+            if (!(int)$b['pdf']) continue;
+            $p = Studien::datei($b);
+            if ($p !== null) $pfade[] = $p;
+        }
+        return Tiff::ausDateien($pfade);
+    }
+
     private static function pdfMerken(int $id, string $pdf): void {
         $o = Studien::ordner($id);
         if (!is_dir($o)) mkdir($o, 0700, true);
@@ -53,7 +64,7 @@ final class Uebertragung {
 
     /**
      * Befund abschließen. $t2med = an T2med senden ($teile: 'pdf', 'eintrag'); sonst nur abschließen (PDF bleibt im Modul und im Netzwerkordner).
-     * Das Dokument wird nie doppelt geschickt (dok_ok); scheitert der Akteneintrag, bleibt die Untersuchung offen und der Knopf schickt nur ihn erneut.
+     * Das Dokument wird nie doppelt geschickt (dok_ok, ebenso die Bilder-TIFF: tiff_ok, nur mit Einstellung „akte_tiff“); scheitert der Akteneintrag, bleibt die Untersuchung offen und der Knopf schickt nur ihn erneut.
      */
     public static function abschliessen(\KienzleModul $k, Fhir $fhir, int $id, string $wer, bool $t2med, array $teile = ['pdf', 'eintrag'], ?int $jetzt = null): void {
         $jetzt ??= time();
@@ -77,6 +88,10 @@ final class Uebertragung {
                     $fhir->dokumentAblegen($s['kontext'], $token, $pdf, $titel . ' ' . date('d.m.Y', $zeit), $jetzt);
                     $pdo->prepare('UPDATE studien SET dok_ok = 1 WHERE id = ?')->execute([$id]);
                 }
+                if (in_array('pdf', $teile, true) && !(int)$s['tiff_ok'] && Speicher::wert('akte_tiff') === '1' && ($tiff = self::tiff($s)) !== null) {
+                    $fhir->bilderAblegen($s['kontext'], $token, $tiff, $titel . ' Bilder ' . date('d.m.Y', $zeit), $jetzt);
+                    $pdo->prepare('UPDATE studien SET tiff_ok = 1 WHERE id = ?')->execute([$id]);
+                }
                 if (in_array('eintrag', $teile, true)) {
                     $kuerzel = Speicher::wert('akte_kuerzel', 'SONO');
                     $fhir->eintragAblegen($s['kontext'], $token, $kuerzel, Bausteine::akte($s['art'], $befund, Speicher::wert('akte_umfang', 'voll'), date('d.m.Y', $zeit)), $jetzt);
@@ -95,7 +110,7 @@ final class Uebertragung {
     public static function oeffnen(int $id): void {
         $s = Studien::eins($id);
         if (!$s || $s['status'] !== 'uebertragen' || $s['quelle'] === 'import') throw new \InvalidArgumentException('Diese Untersuchung lässt sich nicht wieder öffnen.');
-        Speicher::pdo()->prepare("UPDATE studien SET status = 'befund', dok_ok = 0, uebertragen = 0 WHERE id = ?")->execute([$id]);
+        Speicher::pdo()->prepare("UPDATE studien SET status = 'befund', dok_ok = 0, tiff_ok = 0, uebertragen = 0 WHERE id = ?")->execute([$id]);
     }
 
     public static function unterordner(array $s): string {

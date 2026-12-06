@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Schnittstelle, Netzwerkablage, Übernahme alter Bilderordner). Nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleSono\{Anleitungen, Ansicht, Bausteine, Fhir, Geraete, Import, Messwerte, Speicher, Start, Studien, Uebertragung};
+use KienzleSono\{Anleitungen, Ansicht, Bausteine, Fhir, Geraete, Import, Messwerte, Speicher, Start, Studien, Tiff, Uebertragung};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
@@ -21,6 +21,8 @@ $k = new KienzleModul('sono', ['KIENZLE_BENUTZER' => 'anna', 'KIENZLE_NAME' => '
 final class TestFhir extends Fhir {
     public array $dokumente = [];
     public array $eintraege = [];
+    public array $bilder = [];
+    public function bilderAblegen(string $kontext, string $token, string $tiff, string $titel, int $zeit): void { $this->bilder[] = [$kontext, $tiff, $titel]; }
     public string $fehlerEintrag = '';
     public function patient(string $kontext, string $token): array {
         return ['id' => 'p-4711', 'nummer' => '4711', 'name' => 'Max Mustermann', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geschlecht' => 'male', 'geburtsdatum' => '1970-04-01', 'telefon' => '', 'email' => '', 'adresse' => ''];
@@ -109,7 +111,15 @@ $start = Start::anlegen($k, ['context_id' => 'ctx-1', 'oauth_token' => 'geheim-t
 check(preg_match('~^https://praxis\.example\.org/#launch=([0-9a-f]{64})&m=sono$~', $start['url'], $m) === 1, 'Startadresse');
 wirft(fn() => Start::anlegen($k, ['context_id' => 'ctx-2', 'oauth_token' => 't', 'fhir_base_url' => 'https://boese.example.org'], $fhir, 'praxis.example.org'), 'fremde FHIR-Adresse muss scheitern');
 $pat = Start::einloesen($m[1]);
-check($pat !== null && $pat['nummer'] === '4711' && $pat['geschlecht'] === 'm' && Start::einloesen($m[1]) === null, 'Startcode nur einmal');
+check($pat !== null && $pat['nummer'] === '4711' && $pat['geschlecht'] === 'm' && $pat['ziel'] === '' && Start::einloesen($m[1]) === null, 'Startcode nur einmal');
+// Aufrufe „Archiv“ und „Schnellstart“
+check(Start::ziel('praxisherz-sono-archiv') === 'archiv' && Start::ziel('praxisherz-sono-2') === 'neu:echo' && Start::ziel('praxisherz-sono') === '' && Start::ziel('praxisherz-fremd') === '', 'Ziel aus dem Schema');
+Speicher::setzen('schnell_2', 'carotis');
+$st = Start::anlegen($k, ['schema' => 'praxisherz-sono-2', 'context_id' => 'ctx-1', 'oauth_token' => 'geheim-token', 'fhir_base_url' => 'https://t2med.example.org/aps/fhir/api/r4'], $fhir, 'praxis.example.org');
+preg_match('/launch=([0-9a-f]{64})/', $st['url'], $mm);
+check((Start::einloesen($mm[1])['ziel'] ?? '') === 'neu:carotis', 'Schnellstart nimmt die eingestellte Untersuchung');
+Speicher::setzen('schnell_2', 'gibtesnicht');
+check(Start::schnellArt(2) === 'echo' && Start::schnellArt(3) === 'schilddruese', 'Vorgaben der Schnellstarts');
 check(!str_contains((string)Speicher::pdo()->query('SELECT token FROM kontexte')->fetchColumn(), 'geheim-token'), 'Token nur verschlüsselt');
 $id = Studien::anlegen($pat, 'abdomen', $g1, 't2med', 'anna', 'ctx-1');
 $s = Studien::eins($id);
@@ -137,6 +147,20 @@ Messwerte::profilSetzen($g1, $profil['profil']);
 check(Messwerte::fuerStudie($id, Geraete::eins($g1)['profil']) === ['leber_mcl' => '152'], 'Messwert zugeordnet und umgerechnet: ' . json_encode(Messwerte::fuerStudie($id, Geraete::eins($g1)['profil'])));
 $b = Studien::befund($k, Studien::eins($id));
 check($b['werte']['leber_mcl'] === ['w' => '152', 'g' => true], 'Messwert steht im Befund');
+// Genormte Echo-Kennungen gelten ohne Zuordnung; die Einheit wird umgerechnet; eine Zeile des Profils geht vor
+$ins->execute([$id, 'sr2', '29436-3', 'LN', 'Left Ventricle Internal End Diastolic Dimension', 4.8, 'cm', 'Left Ventricle']);
+$ins->execute([$id, 'sr2', '18043-0', 'LN', 'Left Ventricular Ejection Fraction', 61, '%', 'Left Ventricle']);
+$ins->execute([$id, 'sr2', '399023006', 'SRT', 'RVSP', 28, 'mmHg', 'Right Ventricle']);
+$ins->execute([$id, 'sr2', '11726-7', 'LN', 'Peak Velocity', 1.2, 'm/s', 'Aortic Valve']);
+$w = Messwerte::fuerStudie($id, Geraete::eins($g1)['profil']);
+check($w === ['leber_mcl' => '152', 'lvedd' => '48', 'ef' => '61', 'spap' => '28'], 'genormte Echo-Werte ohne Zuordnung, allgemeine Kennung nicht: ' . json_encode($w));
+$zeilen = array_column(Messwerte::empfangen(Geraete::eins($g1)), null, 'code');
+check($zeilen['29436-3']['genormt'] === true && $zeilen['29436-3']['ziel'] === 'lvedd' && abs($zeilen['29436-3']['faktor'] - 10) < 1e-9 && $zeilen['11726-7']['genormt'] === false && $zeilen['L-1']['genormt'] === false, 'Zuordnungsseite kennt die genormten');
+$eigen = Geraete::eins($g1)['profil'];
+$eigen['zuordnung'][] = ['schema' => 'LN', 'code' => '29436-3', 'bedeutung' => '', 'pfad' => '', 'ziel' => 'lvesd', 'faktor' => 1];
+check(Messwerte::fuerStudie($id, Messwerte::profilPruefen($eigen)['profil'])['lvesd'] === '4,8' && !isset(Messwerte::fuerStudie($id, Messwerte::profilPruefen($eigen)['profil'])['lvedd']), 'eigene Zuordnung geht vor');
+foreach (Messwerte::GENORMT as $liste) foreach ($liste as $ziel) check(isset(Messwerte::STANDARD[$ziel]), "genormt: $ziel ist kein Standardwert");
+Speicher::pdo()->exec("DELETE FROM messwerte WHERE sop = 'sr2'");
 $export = Messwerte::export(Geraete::eins($g1));
 $ej = json_decode($export, true);
 check($ej['format'] === Messwerte::FORMAT && count($ej['zuordnung']) === 1 && !str_contains($export, 'Mustermann') && !str_contains($export, '15.2'), 'Export ohne Patientendaten und Werte');
@@ -190,6 +214,22 @@ Studien::loeschen($neu); Studien::loeschen($sd);
 
 // --- Übertragung an T2med ---
 check(str_contains(Uebertragung::hindernis($k, Studien::eins($hand)), 'nicht aus T2med'), 'ohne T2med kein Senden');
+// Bilder als mehrseitige TIFF-Datei
+$bild("$dir/t1.jpg"); $bild("$dir/t2.jpg", 200, 300);
+$tiff = Tiff::ausDateien(["$dir/t1.jpg", "$dir/t2.jpg", "$dir/gibtesnicht.jpg"]);
+check($tiff !== null && str_starts_with($tiff, "II*\0") && Tiff::ausDateien([]) === null, 'TIFF gebaut');
+file_put_contents("$dir/t.tif", $tiff);
+$py = shell_exec('python3 -c ' . escapeshellarg('import sys
+from PIL import Image
+i = Image.open(sys.argv[1]); n = i.n_frames; g = []
+for s in range(n):
+    i.seek(s); i.load(); g.append("%dx%d" % i.size)
+print(n, *g)') . ' ' . escapeshellarg("$dir/t.tif") . ' 2>&1');
+if (is_string($py) && !str_contains($py, 'No module named')) check(trim($py) === '2 320x240 200x300', 'TIFF hat zwei lesbare Seiten: ' . $py);
+else echo "Hinweis: Pillow fehlt, TIFF nicht mit einem zweiten Programm gelesen\n";
+$tr = Fhir::dokumentRessource('ctx-1', $tiff, 'Sonographie Bilder', time(), 'image/tiff');
+check($tr['content'][0]['attachment']['contentType'] === 'image/tiff' && str_ends_with($tr['content'][0]['attachment']['title'], '.tif'), 'TIFF als Anhang');
+Speicher::setzen('akte_tiff', '1');
 $fhir->fehlerEintrag = 'T2med nicht erreichbar';
 check(str_contains(wirft(fn() => Uebertragung::abschliessen($k, $fhir, $id, 'Dr. med. Erika Beispiel', true), 'Fehler beim Eintrag'), 'nicht erreichbar'), 'Fehlermeldung');
 $s = Studien::eins($id);
@@ -198,6 +238,8 @@ $fhir->fehlerEintrag = '';
 Uebertragung::abschliessen($k, $fhir, $id, 'Dr. med. Erika Beispiel', true);
 $s = Studien::eins($id);
 check($s['status'] === 'uebertragen' && count($fhir->dokumente) === 1 && count($fhir->eintraege) === 1, 'Dokument nie doppelt');
+check(count($fhir->bilder) === 1 && (int)$s['tiff_ok'] === 1 && str_starts_with($fhir->bilder[0][1], "II*\0") && str_contains($fhir->bilder[0][2], 'Bilder'), 'Bilder-TIFF einmal übertragen');
+Speicher::setzen('akte_tiff', '');
 check($fhir->dokumente[0][1] === 'geheim-token' && str_starts_with($fhir->dokumente[0][2], '%PDF') && $fhir->eintraege[0][1] === 'SONO' && str_contains($fhir->eintraege[0][2], 'Steatose I°'), 'Inhalt der Übertragung');
 check(Uebertragung::pdfDatei($id) !== null, 'PDF gemerkt');
 wirft(fn() => Studien::befundSpeichern($k, $id, $b, 'anna'), 'übertragener Befund ist nicht änderbar');

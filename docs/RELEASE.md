@@ -1,9 +1,14 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.182
+## 0.22.0-beta.183
 
 - Mitgeliefert: Kasse 2.3.4-beta.97 (hinterlegter Versandweg als Abzeichen am Patientennamen, Schaltfläche „Wunsch“ grün und vorgewählt).
   Keine Änderung am Programm der Basis.
+
+## 0.22.0-beta.182
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.4 (genormte Echo-Messwerte ohne Zuordnung, Bilder auf Wunsch zusätzlich als TIFF in die Akte, Aufrufe
+  „Archiv“ und „Schnellstart“ aus T2med, Kennung der Untersuchungsart in der Warteliste); die Suche findet „Schnellstart“ und „TIFF“. Nicht auf der VM.
 
 ## 0.22.0-beta.181
 

@@ -10,6 +10,22 @@ namespace KienzleSono;
 final class Start {
     public const GUELTIG = 300;
     public const KONTEXT_DAUER = 4 * 3600;
+    public const SCHEMA_ARCHIV = 'praxisherz-sono-archiv';
+    /** Schnellstart-Knöpfe: Schema → Vorgabe der Untersuchungsart (Einstellung „schnell_<n>“). */
+    public const SCHNELL = ['praxisherz-sono-1' => [1, 'abdomen'], 'praxisherz-sono-2' => [2, 'echo'], 'praxisherz-sono-3' => [3, 'schilddruese']];
+
+    public static function schnellArt(int $n): string {
+        $vorgabe = 'abdomen';
+        foreach (self::SCHNELL as [$nr, $art]) if ($nr === $n) $vorgabe = $art;
+        $art = Speicher::wert('schnell_' . $n, $vorgabe);
+        return isset(Bausteine::ARTEN[$art]) ? $art : $vorgabe;
+    }
+
+    /** Ziel des Aufrufs aus dem Schema des Starters: '' (Sono wie bisher), 'archiv' oder 'neu:<art>'. */
+    public static function ziel(string $schema): string {
+        if ($schema === self::SCHEMA_ARCHIV) return 'archiv';
+        return isset(self::SCHNELL[$schema]) ? 'neu:' . self::schnellArt(self::SCHNELL[$schema][0]) : '';
+    }
 
     public static function geschlecht(string $fhir): string { return match ($fhir) { 'male' => 'm', 'female' => 'w', 'other' => 'd', default => '' }; }
 
@@ -32,22 +48,23 @@ final class Start {
         $pdo->prepare('DELETE FROM kontexte WHERE bis < ?')->execute([$jetzt]);
         $pdo->prepare('INSERT OR REPLACE INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')
             ->execute([$kontext, (string)json_encode($patient, JSON_UNESCAPED_UNICODE), $k->verschluesseln($token, 't2med'), $jetzt + self::KONTEXT_DAUER]);
-        $pdo->prepare('INSERT INTO starts (hash, kontext, bis) VALUES (?, ?, ?)')->execute([hash('sha256', $code), $kontext, $jetzt + self::GUELTIG]);
+        $pdo->prepare('INSERT INTO starts (hash, kontext, bis, ziel) VALUES (?, ?, ?, ?)')->execute([hash('sha256', $code), $kontext, $jetzt + self::GUELTIG, self::ziel(is_string($eingabe['schema'] ?? null) ? $eingabe['schema'] : '')]);
         Studien::kontextAnhaengen($patient, $kontext, $jetzt);
         return ['url' => 'https://' . $host . '/#launch=' . $code . '&m=sono'];
     }
 
-    /** Startcode einmal einlösen: Patient mit Kontext, oder null. */
+    /** Startcode einmal einlösen: Patient mit Kontext und „ziel“, oder null. */
     public static function einloesen(string $code, ?int $jetzt = null): ?array {
         if (!preg_match('/^[0-9a-f]{64}$/D', $code)) return null;
         $jetzt ??= time();
         $pdo = Speicher::pdo();
         $h = hash('sha256', $code);
-        $s = $pdo->prepare('SELECT kontext FROM starts WHERE hash = ? AND bis >= ?');
+        $s = $pdo->prepare('SELECT kontext, ziel FROM starts WHERE hash = ? AND bis >= ?');
         $s->execute([$h, $jetzt]);
-        $kontext = $s->fetchColumn();
+        $z = $s->fetch();
         $pdo->prepare('DELETE FROM starts WHERE hash = ?')->execute([$h]);
-        return is_string($kontext) ? self::patient($kontext, $jetzt) : null;
+        $p = $z ? self::patient((string)$z['kontext'], $jetzt) : null;
+        return $p ? $p + ['ziel' => (string)$z['ziel']] : null;
     }
 
     /** Patient eines gültigen Kontexts (mit „kontext“ und „bis“), sonst null. */
