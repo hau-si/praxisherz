@@ -1,0 +1,49 @@
+# Sono – Modul von Praxisherz
+
+Ultraschall ohne Abtippen: Patient aus T2med auf die Warteliste des Sonogeräts, Bilder zurück in den Netzwerkordner, Befund zusammenklicken, PDF und Eintrag in die Akte.
+
+Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
+
+![sono-start](../../docs/screenshots/sono-start.png)
+
+![sono-vergleich](../../docs/screenshots/sono-vergleich.png)
+
+![sono-geraete](../../docs/screenshots/sono-geraete.png)
+
+## Was es kann
+
+- **Warteliste am Gerät:** Der Knopf „Sono“ in der T2med-Akte legt den Patienten auf die Warteliste des Sonogeräts (DICOM Worklist). Kein Eintippen am Gerät.
+- **Bilder zurück:** Das Gerät schickt Bilder und Clips an Praxisherz. Bilder werden als JPEG gespeichert, Clips als MP4 – oder als Einzelbilder (einstellbar).
+- **Netzwerkordner:** Alles liegt im Netzwerkspeicher, ein Ordner je Patientennummer aus T2med, darin je Untersuchung ein Ordner mit Datum.
+- **Befund zusammenklicken:** Abdomen, Urogenital, Carotis-Duplex, Echokardiographie, Beinvenen, freier Befund. Der Normalbefund ist vorgewählt; nur das Auffällige wird angeklickt. Die Bausteine lassen sich ändern.
+- **Messwerte vom Gerät** stehen von selbst im Befund. Je Gerät wird einmal zugeordnet, welcher Messwert wohin gehört; das Profil lässt sich exportieren und einlesen.
+- **Mehrere Geräte**, jedes einem Arbeitsplatz zuordenbar (dort vorgewählt).
+- **Voruntersuchungen:** frühere Befunde und Bilder desselben Patienten mit einem Klick daneben; frühere Messwerte stehen am Eingabefeld.
+- **PDF und T2med:** PDF mit den gewählten Bildern als Dokument und ein Sono-Eintrag in die Akte.
+- **Alte Bilder übernehmen:** vorhandene Bilderordner einlesen (JPEG, PNG, MP4, DICOM, Patientenangaben aus GDT).
+
+## Was man braucht
+
+- Ein Sonogerät mit Netzwerkanschluss und freigeschalteter DICOM-Funktion (Worklist und Storage; für Messwerte zusätzlich „Structured Report“). Bei manchen Herstellern ist das eine kostenpflichtige Option.
+- T2med mit Drittanbieter-Anbindung (Einrichtung → T2med) und den Praxisherz-Agent am Arbeitsplatz.
+- Für die Ablage: einen Netzwerkspeicher unter Einrichtung → Verbindungen, für Sono freigegeben.
+
+## Einrichten
+
+1. **Einrichtung → Module:** „Sono“ installieren.
+2. **Sono → Einstellungen → Sonogeräte → „Gerät hinzufügen“:** Bezeichnung und den Namen des Geräts (AE-Titel) eintragen. Danach zeigt die Seite die Werte, die am Gerät einzutragen sind, und die Anleitung für den Hersteller ([Anleitungen](docs/GERAETE.md)).
+3. **Einrichtung → Sicherheit → Firewall:** die Ports 11112 und 11113 für das Netz freigeben, in dem das Gerät steht.
+4. **Einrichtung → T2med → Drittanbieter-Anbindung:** den Aufruf für „Sono“ in T2med eintragen (`praxisherz-sono://…`).
+5. **Sono → Einstellungen → Bilder und Netzwerkordner:** Netzwerkspeicher wählen; Clips als Film oder Einzelbilder.
+6. Nach der ersten Untersuchung mit Messungen: **Einstellungen → Messwerte** – die Messwerte des Geräts den Standardwerten zuordnen.
+
+## Rechte
+
+- **Untersuchung anlegen und Bilder ansehen** (für MFA vorgeschlagen)
+- **Befund schreiben, an T2med übertragen, Untersuchungen löschen**
+- **Befundbausteine ändern**
+- Einstellungen: nur Administratoren.
+
+## Stand
+
+Vorabversion. Nicht an einem echten Sonogerät, nicht mit echtem T2med und nicht auf einem echten Server geprüft; Einzelheiten in den [Release-Notizen](RELEASE.md). Die Befundbausteine sind Vorschläge und ersetzen nicht die ärztliche Prüfung des Befunds.

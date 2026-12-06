@@ -328,6 +328,21 @@ Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Sign
 - Datumsfelder (`input type="date"`) verstehen auf allen Seiten im Rahmen die Tasten **h** (heute), **g** (gestern), **m** (morgen), **+** und **−** (ein Tag vor bzw. zurück). Module müssen dafür nichts tun; `min`/`max` werden beachtet, `input` und `change` werden ausgelöst.
 - `KienzleModul::hilfe(string $text): string` liefert den „?“-Knopf; die Erklärung erscheint beim Klick direkt darunter (core.js). `Praxisherz.meldung(text, ok, bei)` zeigt eine Meldung an Ort und Stelle; `data-frage="…?"` an Knopf oder Formular stellt eine Rückfrage ohne Browser-Fenster.
 
+## Geräteprofil des Moduls Sono (`praxisherz-sono-profil`)
+
+Sonogeräte schicken Messwerte als Messbericht (DICOM SR) mit eigenen Bezeichnungen. Das Geräteprofil ordnet sie den Standardwerten von Praxisherz zu
+(`Messwerte::STANDARD`, z. B. `lvedd`, `ef`, `leber_mcl` – nur ergänzen, nie umbenennen). Es lässt sich unter Sono → Einstellungen → Messwerte
+exportieren und an einem anderen Gerät oder in einer anderen Praxis einlesen. Die Datei ist JSON (UTF-8, höchstens 512 KB) und enthält nie Patientendaten
+oder Messwerte. Beim Einlesen ersetzt sie die Zuordnung des Geräts; unlesbare Zeilen werden übergangen und gezählt.
+
+```json
+{"format": "praxisherz-sono-profil", "version": 1, "name": "Beispielgerät Echo", "hersteller": "Beispiel",
+ "zuordnung": [{"schema": "99BEISPIEL", "code": "L-1", "bedeutung": "LVIDd", "pfad": "Left Ventricle", "ziel": "lvedd", "faktor": 10}]}
+```
+
+`schema`, `code`, `bedeutung` und `pfad` bezeichnen den Messwert des Geräts (wie empfangen), `ziel` den Standardwert, `faktor` die Umrechnung in dessen
+Einheit (cm → mm: 10).
+
 ## Score-Datei des Moduls Fragebogen (`praxisherz-score`)
 
 Praxen legen Scores an und tauschen sie als Datei (Vorlagen → Scores → Export/Import); die mitgelieferten Scores liegen im selben Format im Ordner

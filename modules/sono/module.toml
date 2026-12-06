@@ -1,0 +1,75 @@
+# Sono: DICOM-Server für Ultraschallgeräte. Der Auftrag kommt aus T2med (Knopf „Sono“) auf die Warteliste des Geräts, die Bilder kommen
+# zurück, werden als JPEG/MP4 im Netzwerkordner nach Patientennummer abgelegt, der Befund wird zusammengeklickt und geht als PDF und
+# Akteneintrag nach T2med.
+
+[module]
+id = "sono"
+name = "Sono"
+version = "0.1.0-beta.1"
+core_api = "3"
+description = "Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts, Bilder zurück in den Netzwerkordner, Befund zusammenklicken, PDF und Eintrag in die T2med-Akte."
+
+[system]
+packages = ["php-fpm", "php-cli", "php-sqlite3", "php-curl", "php-mbstring", "php-gd", "dcmtk", "python3-pydicom", "python3-numpy", "python3-pil", "ffmpeg"]
+user = "ks-sono"
+data = "/var/lib/kienzle/sono"
+services = ["kienzle-sono-dicom.service"]
+
+[web]
+path = "/sono"
+upstream = "unix:/run/kienzle/sono/web.sock"
+protocol = "fastcgi"
+entry = "public/index.php"
+einstellungen = "/einstellungen"
+hinweise = true
+
+[[rights]]
+id = "auftrag"
+label = "Sono: Untersuchung anlegen (Warteliste des Geräts) und Bilder ansehen"
+mfa = true
+
+# Befunden ist ärztliche Aufgabe; deshalb für die MFA nicht vorgewählt.
+[[rights]]
+id = "befund"
+label = "Sono: Befund schreiben, an T2med übertragen, Untersuchungen löschen"
+
+[[rights]]
+id = "bausteine"
+label = "Sono: Befundbausteine ändern"
+
+# Startkontext für den zentralen Arbeitsplatz-Starter der Basis (Einrichtung → Arbeitsplätze): POST https://<server>/starter/sono
+[[starters]]
+schema = "praxisherz-sono"
+label = "Sono"
+
+[[firewall]]
+name = "Sono: Warteliste für Sonogeräte (DICOM Worklist)"
+port = 11112
+proto = "tcp"
+
+[[firewall]]
+name = "Sono: Bilder und Messwerte von Sonogeräten (DICOM Storage)"
+port = 11113
+proto = "tcp"
+
+[[connections]]
+id = "t2med"
+purpose = "Patient aus T2med übernehmen, Befund als PDF und als Eintrag in die Akte legen (FHIR)"
+
+[[connections]]
+id = "ablage"
+purpose = "Sonobilder, Clips und Befunde im Netzwerkordner ablegen (Ordner je Patientennummer)"
+required = false
+
+[backup]
+paths = ["/var/lib/kienzle/sono"]
+
+[setup]
+overview = "bin/setup-overview"
+
+[hooks]
+install = "bin/install"
+update = "bin/update"
+remove = "bin/remove"
+busy = "bin/busy"
+health = "bin/health"

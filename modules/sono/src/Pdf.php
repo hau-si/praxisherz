@@ -1,0 +1,248 @@
+<?php
+declare(strict_types=1);
+namespace KienzleSono;
+
+/**
+ * Kleiner PDF-Schreiber für den Sonographiebefund (A4, Helvetica mit WinAnsi, Bilder als JPEG).
+ * Ohne Fremdbibliothek; Zeichen außerhalb von Windows-1252 werden zu „?“. Der Schreiber stammt aus dem Modul Fragebogen (eigener Code von Praxisherz).
+ */
+final class Pdf {
+    private const BREIT = 595.0;
+    private const HOCH = 842.0;
+    private const RAND = 56.0;
+    private const W = [' ' => 278, '!' => 278, '"' => 355, '#' => 556, '$' => 556, '%' => 889, '&' => 667, "'" => 191, '(' => 333, ')' => 333, '*' => 389, '+' => 584, ',' => 278, '-' => 333,
+        '.' => 278, '/' => 278, ':' => 278, ';' => 278, '<' => 584, '=' => 584, '>' => 584, '?' => 556, '@' => 1015, 'A' => 667, 'B' => 667, 'C' => 722, 'D' => 722, 'E' => 667, 'F' => 611,
+        'G' => 778, 'H' => 722, 'I' => 278, 'J' => 500, 'K' => 667, 'L' => 556, 'M' => 833, 'N' => 722, 'O' => 778, 'P' => 667, 'Q' => 778, 'R' => 722, 'S' => 667, 'T' => 611, 'U' => 722,
+        'V' => 667, 'W' => 944, 'X' => 667, 'Y' => 667, 'Z' => 611, '[' => 278, '\\' => 278, ']' => 278, '_' => 556, 'a' => 556, 'b' => 556, 'c' => 500, 'd' => 556, 'e' => 556, 'f' => 278,
+        'g' => 556, 'h' => 556, 'i' => 222, 'j' => 222, 'k' => 500, 'l' => 222, 'm' => 833, 'n' => 556, 'o' => 556, 'p' => 556, 'q' => 556, 'r' => 333, 's' => 500, 't' => 278, 'u' => 556,
+        'v' => 500, 'w' => 722, 'x' => 500, 'y' => 500, 'z' => 500, "\xC4" => 667, "\xD6" => 778, "\xDC" => 722, "\xDF" => 611, "\x84" => 333, "\x93" => 333, "\x96" => 556, "\xB7" => 278];
+
+    private array $seiten = [];
+    private string $inhalt = '';
+    private float $y = 0;
+    private array $bilder = [];
+
+    private static function ansi(string $s): string {
+        $s = (string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', ' ', $s);
+        $a = @mb_convert_encoding($s, 'Windows-1252', 'UTF-8');
+        return is_string($a) ? $a : (string)preg_replace('/[^\x20-\x7E\n]/', '?', $s);
+    }
+
+    private static function breite(string $ansi, float $gr, bool $fett): float {
+        $w = 0;
+        for ($i = 0, $n = strlen($ansi); $i < $n; $i++) {
+            $c = $ansi[$i];
+            $w += ctype_digit($c) ? 556 : (self::W[$c] ?? (self::W[strtolower($c)] ?? 556));
+        }
+        return $w * $gr / 1000 * ($fett ? 1.06 : 1.0);
+    }
+
+    /** @return list<string> Zeilen (Windows-1252) */
+    private static function umbrechen(string $text, float $gr, bool $fett, float $max): array {
+        $zeilen = [];
+        foreach (explode("\n", self::ansi($text)) as $absatz) {
+            $z = '';
+            foreach (preg_split('/ +/', $absatz) ?: [] as $wort) {
+                $versuch = $z === '' ? $wort : $z . ' ' . $wort;
+                if (self::breite($versuch, $gr, $fett) <= $max) { $z = $versuch; continue; }
+                if ($z !== '') $zeilen[] = $z;
+                while (self::breite($wort, $gr, $fett) > $max && strlen($wort) > 1) {      // sehr lange Wörter hart trennen
+                    $n = strlen($wort);
+                    while ($n > 1 && self::breite(substr($wort, 0, $n), $gr, $fett) > $max) $n--;
+                    $zeilen[] = substr($wort, 0, $n);
+                    $wort = substr($wort, $n);
+                }
+                $z = $wort;
+            }
+            $zeilen[] = $z;
+        }
+        return $zeilen;
+    }
+
+    private static function esc(string $s): string { return strtr($s, ['\\' => '\\\\', '(' => '\\(', ')' => '\\)']); }
+
+    private function neueSeite(): void {
+        if ($this->inhalt !== '') $this->seiten[] = $this->inhalt;
+        $this->inhalt = '';
+        $this->y = self::HOCH - self::RAND;
+    }
+
+    private function platz(float $hoehe): void { if ($this->y - $hoehe < self::RAND + 20) $this->neueSeite(); }
+
+    public function text(string $text, float $gr = 10.5, bool $fett = false, float $einzug = 0, string $farbe = '0 0 0'): void {
+        $max = self::BREIT - 2 * self::RAND - $einzug;
+        foreach (self::umbrechen($text, $gr, $fett, $max) as $z) {
+            $this->platz($gr * 1.35);
+            $this->y -= $gr * 1.35;
+            $this->inhalt .= sprintf("BT /%s %.1F Tf %s rg %.2F %.2F Td (%s) Tj ET\n", $fett ? 'F2' : 'F1', $gr, $farbe, self::RAND + $einzug, $this->y, self::esc($z));
+        }
+    }
+
+    public function abstand(float $h): void { $this->y -= $h; }
+
+    public function linie(): void {
+        $this->platz(8);
+        $this->y -= 6;
+        $this->inhalt .= sprintf("0.8 0.85 0.84 RG 0.6 w %.2F %.2F m %.2F %.2F l S\n", self::RAND, $this->y, self::BREIT - self::RAND, $this->y);
+        $this->y -= 4;
+    }
+
+    public function __construct() { $this->neueSeite(); }
+
+    /** Zwei Texte nebeneinander (Bezeichnung links fett, Text rechts mit Umbruch). */
+    public function paar(string $links, string $rechts, float $spalte = 130, float $gr = 10): void {
+        $zeilen = self::umbrechen($rechts, $gr, false, self::BREIT - 2 * self::RAND - $spalte);
+        $kopf = self::umbrechen($links, $gr, true, $spalte - 8);
+        $n = max(count($zeilen), count($kopf));
+        for ($i = 0; $i < $n; $i++) {
+            $this->platz($gr * 1.4);
+            $this->y -= $gr * 1.4;
+            if (isset($kopf[$i])) $this->inhalt .= sprintf("BT /F2 %.1F Tf 0 0 0 rg %.2F %.2F Td (%s) Tj ET\n", $gr, self::RAND, $this->y, self::esc($kopf[$i]));
+            if (isset($zeilen[$i])) $this->inhalt .= sprintf("BT /F1 %.1F Tf 0 0 0 rg %.2F %.2F Td (%s) Tj ET\n", $gr, self::RAND + $spalte, $this->y, self::esc($zeilen[$i]));
+        }
+    }
+
+    /** Messwerte in zwei Spalten: [[Bezeichnung, Wert mit Einheit], …]. */
+    public function werte(array $werte, float $gr = 9.5): void {
+        $halb = (self::BREIT - 2 * self::RAND) / 2;
+        foreach (array_chunk($werte, 2) as $zeile) {
+            $this->platz($gr * 1.45);
+            $this->y -= $gr * 1.45;
+            foreach ($zeile as $i => [$name, $wert]) {
+                $x = self::RAND + $i * $halb;
+                $w = self::ansi($wert);
+                $this->inhalt .= sprintf("BT /F1 %.1F Tf 0.3 0.36 0.35 rg %.2F %.2F Td (%s) Tj ET\n", $gr, $x, $this->y, self::esc(self::umbrechen($name, $gr, false, $halb - 80)[0] ?? ''));
+                $this->inhalt .= sprintf("BT /F2 %.1F Tf 0 0 0 rg %.2F %.2F Td (%s) Tj ET\n", $gr, $x + $halb - 14 - self::breite($w, $gr, true), $this->y, self::esc($w));
+            }
+        }
+    }
+
+    /** JPEG-Datei fürs PDF vorbereiten: mit GD auf höchstens $kante Pixel verkleinert, sonst unverändert. Null, wenn nicht lesbar. */
+    public static function jpeg(string $pfad, int $kante = 1100): ?array {
+        $roh = @file_get_contents($pfad);
+        $g = $roh !== false ? @getimagesizefromstring($roh) : false;
+        if (!$g || $g[2] !== IMAGETYPE_JPEG || $g[0] < 1 || $g[1] < 1) return null;
+        if (function_exists('imagecreatefromstring') && ($i = @imagecreatefromstring($roh)) !== false) {
+            $w = imagesx($i);
+            $h = imagesy($i);
+            $f = min(1.0, $kante / max($w, $h));
+            $nw = max(1, (int)round($w * $f));
+            $nh = max(1, (int)round($h * $f));
+            $ziel = imagecreatetruecolor($nw, $nh);
+            imagecopyresampled($ziel, $i, 0, 0, 0, 0, $nw, $nh, $w, $h);
+            ob_start();
+            imagejpeg($ziel, null, 82);
+            return ['daten' => (string)ob_get_clean(), 'w' => $nw, 'h' => $nh, 'farbe' => '/DeviceRGB'];
+        }
+        $kanaele = (int)($g['channels'] ?? 3);
+        if ($kanaele !== 1 && $kanaele !== 3) return null;
+        return ['daten' => $roh, 'w' => $g[0], 'h' => $g[1], 'farbe' => $kanaele === 1 ? '/DeviceGray' : '/DeviceRGB'];
+    }
+
+    /** Bilder im Raster (zwei je Zeile) mit Unterschrift „Bild n“. $bilder: [['pfad' => …, 'titel' => …]]. */
+    public function raster(array $bilder, int $spalten = 2): void {
+        $luecke = 12.0;
+        $breite = (self::BREIT - 2 * self::RAND - ($spalten - 1) * $luecke) / $spalten;
+        foreach (array_chunk($bilder, $spalten) as $zeile) {
+            $fertig = [];
+            $hoch = 0.0;
+            foreach ($zeile as $b) {
+                $j = self::jpeg((string)$b['pfad']);
+                if ($j === null) continue;
+                $h = min($breite * $j['h'] / $j['w'], $breite * 0.9);
+                $fertig[] = [$j, $h, (string)$b['titel']];
+                $hoch = max($hoch, $h);
+            }
+            if (!$fertig) continue;
+            $this->platz($hoch + 22);
+            $this->y -= $hoch + 4;
+            foreach ($fertig as $i => [$j, $h, $titel]) {
+                $w = $h * $j['w'] / $j['h'];
+                $x = self::RAND + $i * ($breite + $luecke);
+                $n = count($this->bilder);
+                $this->bilder[] = $j;
+                $this->inhalt .= sprintf("q %.2F 0 0 %.2F %.2F %.2F cm /Im%d Do Q\n", $w, $h, $x, $this->y + ($hoch - $h), $n);
+                $this->inhalt .= sprintf("BT /F1 8 Tf 0.3 0.36 0.35 rg %.2F %.2F Td (%s) Tj ET\n", $x, $this->y - 10, self::esc(self::ansi($titel)));
+            }
+            $this->y -= 18;
+        }
+    }
+
+    /** PDF als Text; $fuss steht unten auf jeder Seite (mit Seitenzahl). */
+    public function ausgeben(string $fuss): string {
+        $this->seiten[] = $this->inhalt;
+        $this->inhalt = '';
+        $obj = [];
+        $obj[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+        $obj[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+        $obj[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+        $nr = 5;
+        $bildRef = [];
+        foreach ($this->bilder as $i => $b) {
+            $obj[$nr] = "<< /Type /XObject /Subtype /Image /Width {$b['w']} /Height {$b['h']} /ColorSpace {$b['farbe']} /BitsPerComponent 8 /Filter /DCTDecode /Length " . strlen($b['daten']) . " >>\nstream\n" . $b['daten'] . "\nendstream";
+            $bildRef[] = "/Im$i $nr 0 R";
+            $nr++;
+        }
+        $kinder = [];
+        $gesamt = count($this->seiten);
+        foreach ($this->seiten as $i => $s) {
+            $s .= sprintf("BT /F1 8 Tf 0.4 0.45 0.45 rg %.2F %.2F Td (%s) Tj ET\n", self::RAND, 30.0, self::esc(self::ansi($fuss . ' · Seite ' . ($i + 1) . ' von ' . $gesamt)));
+            $obj[$nr] = '<< /Length ' . strlen($s) . " >>\nstream\n" . $s . "endstream";
+            $obj[$nr + 1] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ' . $nr . ' 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >>'
+                . ($bildRef ? ' /XObject << ' . implode(' ', $bildRef) . ' >>' : '') . ' >> >>';
+            $kinder[] = ($nr + 1) . ' 0 R';
+            $nr += 2;
+        }
+        $obj[2] = '<< /Type /Pages /Kids [' . implode(' ', $kinder) . '] /Count ' . count($kinder) . ' >>';
+        ksort($obj);
+        $pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
+        $xref = [];
+        foreach ($obj as $n => $o) { $xref[$n] = strlen($pdf); $pdf .= "$n 0 obj\n$o\nendobj\n"; }
+        $start = strlen($pdf);
+        $pdf .= 'xref' . "\n0 " . (count($obj) + 1) . "\n0000000000 65535 f \n";
+        foreach ($xref as $off) $pdf .= sprintf("%010d 00000 n \n", $off);
+        return $pdf . 'trailer << /Size ' . (count($obj) + 1) . " /Root 1 0 R >>\nstartxref\n$start\n%%EOF\n";
+    }
+
+    /**
+     * Sonographiebefund als PDF. $text = Bausteine::text(), $bilder = [['pfad', 'titel']], $kopf = ['praxis', 'zeilen' => [Anschrift …]].
+     */
+    public static function befund(array $s, array $text, array $bilder, array $kopf, string $untersucher, string $geraet = ''): string {
+        $p = new self();
+        if (($kopf['praxis'] ?? '') !== '') $p->text((string)$kopf['praxis'], 11, true);
+        foreach ((array)($kopf['zeilen'] ?? []) as $z) if ((string)$z !== '') $p->text((string)$z, 9, false, 0, '0.3 0.36 0.35');
+        $p->abstand(8);
+        $p->text($text['titel'], 17, true);
+        $p->abstand(4);
+        $geb = Studien::datumText((string)$s['geburtsdatum']);
+        $p->text('Patient: ' . $s['name'] . ($geb !== '' ? ', geb. ' . $geb : '') . ($s['nummer'] !== '' ? ' · Patientennummer ' . $s['nummer'] : ''), 10.5, true);
+        $zeit = (int)($s['bilder_zeit'] ?: $s['erstellt']);
+        $p->text('Untersuchung am ' . date('d.m.Y', $zeit) . ($geraet !== '' ? ' · Gerät: ' . $geraet : '') . ' · Auftrag ' . $s['nr'], 10);
+        $p->linie();
+        if ($text['werte']) {
+            $p->abstand(2);
+            $p->text('Messwerte', 11, true);
+            $p->werte($text['werte']);
+            $p->abstand(6);
+        }
+        if ($text['zeilen']) {
+            $p->text('Befund', 11, true);
+            foreach ($text['zeilen'] as [$name, $t]) $p->paar($name, $t);
+            $p->abstand(6);
+        }
+        if ($text['beurteilung'] !== '') {
+            $p->text('Beurteilung', 11, true);
+            $p->text($text['beurteilung'], 10.5);
+        }
+        $p->abstand(14);
+        if ($untersucher !== '') $p->text($untersucher, 10);
+        if ($bilder) {
+            $p->abstand(8);
+            $p->linie();
+            $p->text('Bilder', 11, true);
+            $p->abstand(2);
+            $p->raster($bilder);
+        }
+        return $p->ausgeben($text['titel'] . ' · ' . $s['name'] . ' · ' . date('d.m.Y', $zeit));
+    }
+}
