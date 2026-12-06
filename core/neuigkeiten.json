@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.186",
+    "punkte": [
+      {
+        "titel": "Fragebogen: Antworten als Familienanamnese, Sozialanamnese oder Alkohol in die Akte",
+        "text": "Im Editor kann eine Frage einen dieser Eintragstypen von T2med bekommen. Die Antwort steht dann als eigener Eintrag mit „Pat:“ davor in der Akte. Dafür bitte einmal unter Einstellungen die Kürzel eintragen, die diese Zeilenarten in Ihrem T2med haben.",
+        "link": "/fragebogen/einstellungen#eintraege",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.185",
     "punkte": [
       {

@@ -230,7 +230,9 @@ final class Ansicht {
             if ($mess) $o .= '<p class="muted klein fb-messwerte">Für T2med vorgemerkt: ' . fb_h(implode(', ', array_map(static fn($k, $v) => Boegen::T2MED[$k][0] . ' ' . str_replace('.', ',', (string)$v) . ' ' . Boegen::T2MED[$k][1], array_keys($mess), $mess)))
                 . '. Als Messwert überträgt Praxisherz das, sobald T2med es über die Schnittstelle erlaubt; bis dahin steht es im Akteneintrag.</p>';
             if ($e['bogen']['akte'] ?? true) $o .= '<details class="fold fb-akte"><summary>Akteneintrag für T2med (Vorschau, Kürzel ' . fb_h((string)($e['bogen']['kuerzel'] ?? 'FB')) . ')</summary><p class="fb-akte-text">'
-                . fb_h(Boegen::akteText($e['bogen'], $inhalt, (string)$e['titel'])) . '</p></details>';
+                . fb_h(Boegen::akteText($e['bogen'], $inhalt, (string)$e['titel'])) . '</p>'
+                . implode('', array_map(static fn($x) => '<p class="muted klein">Eigener Eintrag, Kürzel ' . fb_h($x['kuerzel']) . ':</p><p class="fb-akte-text">' . fb_h($x['text']) . '</p>', Boegen::akteEintraege($e['bogen'], $inhalt)))
+                . '</details>';
             $o .= '<div class="fb-aktionen">';
             if ($e['status'] === 'ausgefuellt') {
                 $o .= self::form('ablegen', ['id' => $e['id']], 'fb-ablegen') . '<input type="hidden" name="kontext" value="" data-fb-kontext>'
@@ -554,6 +556,12 @@ final class Ansicht {
             . '<label>Nach der Ablage in T2med behalten (Tage)<input type="number" name="behalten_tage" min="1" max="365" required value="' . $e['behalten_tage'] . '"></label>'
             . '<label>Abgelaufene Einladungen behalten (Tage)<input type="number" name="abgelaufen_tage" min="1" max="365" required value="' . $e['abgelaufen_tage'] . '"></label></div>'
             . '<p class="muted klein">Ausgefüllte, noch nicht abgelegte Fragebögen werden nie von selbst gelöscht.</p><button class="primary">Speichern</button></form></section>';
+        $kz = Boegen::eintragKuerzel();
+        $o .= '<section class="card" id="eintraege">' . self::form('eintragstypen') . '<h2>Eintragstypen in T2med</h2>'
+            . '<p class="muted">Fragen können im Editor einen eigenen Eintragstyp bekommen. Die Antwort steht dann als eigener Eintrag dieser Art in der Akte, mit „' . fb_h(trim(Boegen::VON_PATIENT))
+            . '“ davor (Angabe des Patienten). Tragen Sie hier das Kürzel ein, das die Zeilenart in Ihrem T2med hat. Ohne Kürzel bleibt die Antwort im Akteneintrag des Fragebogens.</p><div class="fb-raster">';
+        foreach (Boegen::EINTRAEGE as $s => $name) $o .= '<label>' . fb_h($name) . ' (Kürzel)<input name="eintrag_' . $s . '" maxlength="10" pattern="[A-Za-z0-9ÄÖÜäöü]{1,10}" autocomplete="off" value="' . fb_h($kz[$s] ?? '') . '"></label>';
+        $o .= '</div><button class="primary">Speichern</button></form></section>';
         $o .= ScoreAnsicht::einstellungenKarte();
         return $o . '</div>';
     }

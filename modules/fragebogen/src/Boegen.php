@@ -22,6 +22,12 @@ final class Boegen {
     public const UEBERSETZBAR = ['frage', 'hilfe', 'text', 'links', 'rechts', 'einheit'];
     public const MAX_BAUSTEINE = 80;
     /** Bedeutung einer Antwort für den Rechnungsversand der Kasse (Auswahlfrage, Feld versand = Liste je Antwort). */
+/** Eintragstypen von T2med, die eine Frage bekommen kann (Angabe des Nutzers; nur diese, keine weiteren erfinden). */
+    public const EINTRAEGE = ['familie' => 'Familienanamnese', 'sozial' => 'Sozialanamnese', 'alkohol' => 'Alkohol'];
+    /** Kürzel eines Eintragstyps (Zeilenart) in T2med; Groß- und Kleinschreibung bleibt, wie die Praxis es eingibt. */
+    public const EINTRAG = '/^[A-Za-z0-9ÄÖÜäöü]{1,10}$/uD';
+    /** Steht vor jeder Antwort, die als eigener Eintragstyp in die Akte geht: Angabe des Patienten, nicht der Praxis. */
+    public const VON_PATIENT = 'Pat: ';
     public const VERSAND = ['post' => 'Brief', 'postdup' => 'Brief mit Duplikat', 'emailsms' => 'E-Mail, Passwort per SMS', 'emailgeb' => 'E-Mail, Passwort ist das Geburtsdatum',
         'email' => 'E-Mail, Passwort wie in der Kasse eingestellt'];
 
@@ -62,6 +68,12 @@ final class Boegen {
                 $kurz = self::text($b['kurz'] ?? '', 60);
                 if ($kurz !== '') $n['kurz'] = $kurz;
                 $n['akte'] = $typ !== 'unterschrift' && ($b['akte'] ?? true) !== false && ($b['akte'] ?? '') !== '0';
+                // Eigener Eintragstyp in T2med (nur die festen Arten aus EINTRAEGE): Die Antwort wird ein eigener Eintrag mit „Pat:“ davor.
+                $eintrag = (string)($b['eintrag'] ?? '');
+                if ($eintrag !== '' && $typ !== 'unterschrift' && $typ !== 'ergebnis') {
+                    if (!isset(self::EINTRAEGE[$eintrag])) throw new \InvalidArgumentException('Baustein ' . ($i + 1) . ': unbekannter Eintragstyp für T2med.');
+                    $n['eintrag'] = $eintrag;
+                }
             }
             // Nur für bestimmte Patienten (Geschlecht, Alter aus T2med): wird beim Einladen auf dem Praxisserver entschieden.
             $nur = is_array($b['nur'] ?? null) ? $b['nur'] : [];
@@ -379,7 +391,7 @@ final class Boegen {
         $aus = [];
         foreach ($bogen['bausteine'] as $b) {
             if ($b['typ'] === 'ergebnis') continue;
-            unset($b['kurz'], $b['akte'], $b['nur'], $b['t2med'], $b['versand']);
+            unset($b['kurz'], $b['akte'], $b['eintrag'], $b['nur'], $b['t2med'], $b['versand']);
             if (isset($b['optionen'])) $b['optionen'] = array_map(static fn($o) => ['text' => $o['text']], $b['optionen']);
             $aus[] = $b;
         }
@@ -454,6 +466,7 @@ final class Boegen {
         $mess = self::messwerte($bogen, $antworten);
         foreach ($bogen['bausteine'] as $b) {
             if (in_array($b['typ'], ['info', 'ergebnis', 'unterschrift'], true) || !($b['akte'] ?? true) || !array_key_exists($b['id'], $antworten)) continue;
+            if (isset(self::eintragKuerzel()[$b['eintrag'] ?? ''])) continue;   // steht als eigener Eintrag in der Akte (akteEintraege)
             // Größe und Gewicht immer gleich benannt und in cm/kg (damit sie später als Messwert nach T2med passen).
             if (isset($b['t2med'], $mess[$b['t2med']])) { $teile[] = self::T2MED[$b['t2med']][0] . ': ' . str_replace('.', ',', (string)$mess[$b['t2med']]) . ' ' . self::T2MED[$b['t2med']][1]; continue; }
             $t = self::antwortKurz($b, $antworten[$b['id']]);
@@ -469,6 +482,48 @@ final class Boegen {
         }
         // Je Frage eine eigene Zeile (Wunsch des Nutzers); der Titel steht in der ersten Zeile.
         return mb_substr($titel . "\n" . implode("\n", $teile), 0, 4000);
+    }
+
+    /**
+     * Antworten mit eigenem Eintragstyp in T2med (Baustein-Feld „eintrag“ = Schlüssel aus EINTRAEGE; das Kürzel der Zeilenart trägt die Praxis in den
+     * Einstellungen ein – ohne Kürzel bleibt die Antwort im Eintrag des Fragebogens): je Art ein Eintrag, jede Zeile beginnt mit „Pat:“. Leere Antworten entfallen.
+     * @return list<array{kuerzel:string,text:string}>
+     */
+    public static function akteEintraege(array $bogen, array $inhalt): array {
+        $antworten = (array)($inhalt['antworten'] ?? []);
+        $uebersetzt = (array)($inhalt['uebersetzt'] ?? []);
+        $je = [];
+        foreach ($bogen['bausteine'] as $b) {
+            $kz = self::eintragKuerzel()[$b['eintrag'] ?? ''] ?? '';
+            if ($kz === '' || !($b['akte'] ?? true) || !array_key_exists($b['id'], $antworten)) continue;
+            $t = trim(str_replace("\n", ' / ', self::antwortKurz($b, $antworten[$b['id']])));
+            if ($t === '') continue;
+            if (isset($uebersetzt[$b['id']]) && is_string($uebersetzt[$b['id']])) $t .= ' [Übersetzung: ' . $uebersetzt[$b['id']] . ']';
+            $je[$kz][] = self::VON_PATIENT . (($b['kurz'] ?? '') !== '' ? $b['kurz'] . ': ' : '') . $t;
+        }
+        $o = [];
+        foreach ($je as $kz => $zeilen) $o[] = ['kuerzel' => (string)$kz, 'text' => mb_substr(implode("\n", $zeilen), 0, 4000)];
+        return $o;
+    }
+
+    /** Kürzel der Zeilenarten in T2med, wie die Praxis sie eingetragen hat (nur ausgefüllte). @return array<string,string> Schlüssel aus EINTRAEGE → Kürzel */
+    public static function eintragKuerzel(): array {
+        $d = json_decode(Speicher::wert('eintragstypen'), true);
+        $o = [];
+        foreach (self::EINTRAEGE as $s => $_) if (is_string($d[$s] ?? null) && preg_match(self::EINTRAG, $d[$s])) $o[$s] = $d[$s];
+        return $o;
+    }
+
+    /** Formularfelder eintrag_<schlüssel>; leer = Antworten dieser Art bleiben im Eintrag des Fragebogens. */
+    public static function eintragKuerzelSpeichern(array $p): void {
+        $o = [];
+        foreach (self::EINTRAEGE as $s => $name) {
+            $w = trim((string)($p['eintrag_' . $s] ?? ''));
+            if ($w === '') continue;
+            if (!preg_match(self::EINTRAG, $w)) throw new \InvalidArgumentException('Kürzel für „' . $name . '“: 1 bis 10 Buchstaben oder Ziffern.');
+            $o[$s] = $w;
+        }
+        Speicher::setzen('eintragstypen', (string)json_encode($o));
     }
 
     // ---- Vorlagen in der Datenbank -------------------------------------------------------------------------------------------

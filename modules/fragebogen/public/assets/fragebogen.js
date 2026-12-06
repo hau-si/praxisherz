@@ -276,7 +276,7 @@
         // Selten gebraucht: eingeklappt (offen, sobald etwas eingestellt ist)
         var extra = el('details', 'fb-extra breit');
         var nurGesetzt = b.nur && (b.nur.geschlecht || b.nur.alter_min !== undefined || b.nur.alter_max !== undefined);
-        extra.open = !!nurGesetzt;
+        extra.open = !!nurGesetzt || !!b.eintrag;
         extra.appendChild(el('summary', '', b.typ === 'info' ? 'Nur für bestimmte Patienten' : 'Akteneintrag und nur für bestimmte Patienten'));
         var extraInnen = el('div', 'fb-bs-mehr');
         extra.appendChild(extraInnen);
@@ -285,6 +285,16 @@
           kurz.addEventListener('input', function () { b.kurz = kurz.value; });
           extraInnen.appendChild(feld('Kurztext für die Akte', kurz));
           if (b.typ !== 'unterschrift') extraInnen.appendChild(haken('in den Akteneintrag', b.akte !== false, function (v) { b.akte = v; }));
+          if (b.typ !== 'unterschrift' && b.typ !== 'ergebnis') {
+            // Eigener Eintragstyp in T2med: nur die festen Arten (Boegen::EINTRAEGE); das Kürzel dazu steht in den Einstellungen.
+            var eintrag = el('select');
+            [['', '– im Eintrag des Fragebogens –'], ['familie', 'Familienanamnese'], ['sozial', 'Sozialanamnese'], ['alkohol', 'Alkohol']].forEach(function (w) {
+              var o = el('option', '', w[1]); o.value = w[0]; o.selected = (b.eintrag || '') === w[0]; eintrag.appendChild(o);
+            });
+            eintrag.addEventListener('change', function () { if (eintrag.value) b.eintrag = eintrag.value; else delete b.eintrag; });
+            extraInnen.appendChild(feld('Eintragstyp in T2med', eintrag));
+            extraInnen.appendChild(el('p', 'muted klein breit', 'Die Antwort steht dann als eigener Eintrag dieser Art mit „Pat:“ davor in der Akte. Dafür muss unter Einstellungen das Kürzel stehen, das diese Zeilenart in Ihrem T2med hat.'));
+          }
         }
         if (b.typ === 'ergebnis') {
           var rech = el('select');
