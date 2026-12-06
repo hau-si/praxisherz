@@ -11,7 +11,7 @@ namespace KienzleSono;
  * 'beurteilung' => Text, 'hand' => Beurteilung von Hand geändert].
  */
 final class Bausteine {
-    public const ARTEN = ['abdomen' => 'Abdomen', 'urogenital' => 'Urogenital', 'carotis' => 'Carotis-Duplex', 'echo' => 'Echokardiographie', 'venen' => 'Beinvenen', 'frei' => 'Freier Befund'];
+    public const ARTEN = ['abdomen' => 'Abdomen', 'urogenital' => 'Urogenital', 'carotis' => 'Carotis-Duplex', 'echo' => 'Echokardiographie', 'venen' => 'Beinvenen', 'schilddruese' => 'Schilddrüse', 'frei' => 'Freier Befund'];
     public const MAX_ORGANE = 30;
     public const MAX_BAUSTEINE = 30;
 
@@ -77,6 +77,19 @@ final class Bausteine {
                     '!Thrombose Unterschenkelvenen', '!Muskelvenenthrombose', '!postthrombotische Veränderungen']],
                 ['Oberflächliche Venen links', ['+Crosse suffizient', '+keine Thrombophlebitis', 'nicht untersucht', '!Crosseninsuffizienz', '!Stammvarikose V. saphena magna', '!Stammvarikose V. saphena parva', '!Thrombophlebitis']],
                 ['Sonstiges', ['!Baker-Zyste', '!Hämatom', '!Lymphödem']],
+            ]],
+        'schilddruese' => ['titel' => 'Sonographie der Schilddrüse', 'normal' => 'Unauffälliger sonographischer Befund der Schilddrüse.',
+            'werte' => ['sd_re_vol', 'sd_li_vol', 'sd_vol', 'sd_isthmus'],
+            'organe' => [
+                ['Rechter Lappen', ['+normal groß', '+homogenes, echonormales Parenchym', '+kein Knoten', '!vergrößert', '!verkleinert', '!echoarm', '!inhomogen', '!Knoten echoarm', '!Knoten echogleich', '!Knoten echoreich',
+                    '!Zyste', '!Verkalkung', '!Mikrokalk', 'Z. n. Resektion']],
+                ['Linker Lappen', ['+normal groß', '+homogenes, echonormales Parenchym', '+kein Knoten', '!vergrößert', '!verkleinert', '!echoarm', '!inhomogen', '!Knoten echoarm', '!Knoten echogleich', '!Knoten echoreich',
+                    '!Zyste', '!Verkalkung', '!Mikrokalk', 'Z. n. Resektion']],
+                ['Isthmus', ['+nicht verdickt', '!verdickt', '!Knoten']],
+                ['Durchblutung', ['+regelrecht', '!vermehrt', '!vermindert', 'nicht beurteilt']],
+                ['Lage', ['+orthotop', '!retrosternaler Anteil', '!Trachea verlagert']],
+                ['Halslymphknoten', ['+keine vergrößerten Lymphknoten', '!vergrößert rechts', '!vergrößert links', 'nicht beurteilt']],
+                ['Nebenschilddrüsen', ['+nicht abgrenzbar', '!Raumforderung dorsal der Schilddrüse']],
             ]],
         'frei' => ['titel' => 'Sonographie', 'normal' => '', 'werte' => [], 'organe' => [['Befund', []]]],
     ];

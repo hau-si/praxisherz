@@ -1,5 +1,14 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.3
+
+- **Vorbefund vorbelegt:** Gibt es zum Patienten schon einen Befund derselben Untersuchungsart, beginnt die neue Untersuchung mit diesem
+  Vorbefund statt mit dem Normalbefund (Bausteine, Freitext und Beurteilung; **nicht** die damaligen Messwerte). Ein Hinweis nennt das Datum;
+  der Knopf „Normalbefund“ setzt zurück. Bei „Freier Befund“ wird nichts vorbelegt.
+- **Neue Untersuchungsart Schilddrüse** mit Bausteinen (Lappen, Isthmus, Durchblutung, Lage, Halslymphknoten, Nebenschilddrüsen) und den
+  Messwerten Volumen rechts/links/gesamt und Isthmus. Wie alle Bausteine unter „Bausteine“ anpassbar.
+- Nicht am Gerät, nicht mit T2med, nicht auf der VM geprüft (nur Tests).
+
 ## 0.1.0-beta.2
 
 - **Arbeitsplätze ohne festes Gerät** (z. B. Anmeldung): Unter Einstellungen → Sonogeräte lässt sich am jeweiligen PC einstellen, dass dort kein

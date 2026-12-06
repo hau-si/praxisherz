@@ -115,7 +115,10 @@ final class Ansicht {
             $o .= '<button type="submit" name="art" value="' . $id . '" class="chip' . ($id === $s['art'] ? ' an' : '') . '"' . ($id === $s['art'] ? ' aria-pressed="true" disabled' : ' data-frage="Zu „' . sono_h($name) . '“ wechseln? Der Befund beginnt dann neu mit dem Normalbefund."') . '>' . sono_h($name) . '</button>';
         }
         $o .= '</form><form id="so-befund" data-id="' . (int)$s['id'] . '" data-ziel="' . sono_h(self::u('/befund')) . '"><p class="so-leiste"><button type="button" class="secondary small mit-icon" id="so-normal" data-frage="Alles auf den Normalbefund zurücksetzen?">' . self::ico('rueckgaengig') . 'Normalbefund</button>'
-            . '<span class="hinweis">Der Normalbefund ist vorgewählt. Auffälliges anklicken, Unzutreffendes abwählen.</span></p>';
+            . (empty($befund['vor'])
+                ? '<span class="hinweis">Der Normalbefund ist vorgewählt. Auffälliges anklicken, Unzutreffendes abwählen.</span></p>'
+                : '<span class="hinweis">Zurück zum Normalbefund.</span></p><p class="hinweis" id="so-vorbefund"><span class="tag warn">Vorbefund</span> Vorbelegt mit dem Befund vom <strong>' . date('d.m.Y', (int)$befund['vor']['zeit'])
+                    . '</strong> (ohne die damaligen Messwerte). Bitte durchsehen und an heute anpassen.</p>');
         foreach ($vorlage['organe'] as $org) {
             $b = $befund['organe'][$org['id']] ?? ['c' => [], 't' => ''];
             $o .= '<div class="organ" data-organ="' . sono_h($org['id']) . '"><strong>' . sono_h($org['name']) . '</strong><div><div class="chips">';
