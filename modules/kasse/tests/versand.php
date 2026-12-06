@@ -4,7 +4,7 @@ date_default_timezone_set('Europe/Berlin');
 // Rechnungsversand: verschlüsselte E-Mail (Passwort per SMS oder Geburtsdatum), Versandweg je Patient, Duplikat per Post, Sammelversand.
 // Keine echte Verbindung: Mailserver, SMS und Letterxpress sind nachgestellt; nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{App, Config, Duplikat, HttpClient, Problem, RechnungMail, ReceiptMailer, Settings, Versand};
+use KienzleKasse\{App, Command, Config, Duplikat, HttpClient, Problem, RechnungMail, ReceiptMailer, Settings, Versand};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function rejects(callable $fn, string $message, int $http = 0): Problem {
@@ -78,9 +78,20 @@ try {
     $zu = RechnungMail::verschluesseln($pdf, 'geheim-wort 1');
     check(pdfText($zu, 'geheim-wort 1') === $klartext && pdfText($zu, '') === '' && pdfText($zu, 'falsch') === '', 'PDF nicht mit dem Passwort verschlüsselt');
     rejects(fn() => RechnungMail::verschluesseln('kein pdf', 'x'), 'Verschlüsselung ohne PDF', 409);
+    // Ubuntu 26.04 erlaubt qpdf (AppArmor) nur Dateien mit der Endung .pdf; Argumente mit dem Passwort kommen über eine Pipe.
+    $zwischen = Command::pdfDatei('ks-vs-');
+    check(str_ends_with($zwischen, '.pdf') && (fileperms($zwischen) & 0777) === 0600 && filesize($zwischen) === 0, 'Zwischendatei für qpdf ohne Endung .pdf oder mit falschen Rechten');
+    unlink($zwischen);
+    $rohr = Command::run(['/bin/sh', '-c', 'test -p /dev/stdin && cat'], "a b\n", 5, 65536, true);
+    check($rohr['code'] === 0 && $rohr['output'] === "a b\n", 'Eingabe kommt nicht über eine Pipe');
+    rejects(fn() => Command::run(['/bin/cat'], str_repeat('x', Command::PIPE_MAX + 1), 5, 65536, true), 'Zu große Eingabe über die Pipe', 500);
+    foreach (['RechnungMail.php' => "'ks-rm-'", 'Letterxpress.php' => "'ks-lxp-'"] as $quelle => $vorsatz) {
+        $text = (string)file_get_contents(__DIR__ . '/../src/' . $quelle);
+        check(substr_count($text, $vorsatz) > 0 && substr_count($text, $vorsatz) === substr_count($text, 'Command::pdfDatei(' . $vorsatz), $quelle . ' gibt qpdf eine Datei ohne Endung .pdf');
+    }
 
     // 2. Duplikat: doppelte Seitenzahl (bei beidseitigem Druck und ungerader Seitenzahl eine Leerseite), Kopie beschriftet.
-    $seiten = static function (string $d): int { $t = tempnam(sys_get_temp_dir(), 'ks-vs-'); $f = $t . '.pdf'; file_put_contents($f, $d); $n = (int)shell_exec('qpdf --show-npages ' . escapeshellarg($f)); unlink($f); unlink($t); return $n; };
+    $seiten = static function (string $d): int { $f = Command::pdfDatei('ks-vs-'); file_put_contents($f, $d); $n = (int)shell_exec('qpdf --show-npages ' . escapeshellarg($f)); unlink($f); return $n; };
     $n = $seiten($pdf);
     $dup = Duplikat::anhaengen($pdf, false);
     check($seiten($dup) === 2 * $n && substr_count(pdfText($dup, ''), 'Duplikat') === $n, 'Duplikat falsch angehängt');

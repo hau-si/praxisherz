@@ -29,7 +29,10 @@ final class Duplikat {
         try {
             file_put_contents($d('roh'), $pdf);
             self::lauf([$qpdf, '--decrypt', '--warning-exit-0', $d('roh'), $d('original')]);
-            $seiten = (int)trim(self::lauf([$qpdf, '--show-npages', $d('original')])['output']);
+            // Seitenzahl aus einer Klartext-Fassung zählen, nicht aus der Ausgabe von qpdf: Unter Ubuntu 26.04 (AppArmor) darf
+            // qpdf nur in Dateien mit der Endung .pdf schreiben, seine Standardausgabe käme hier leer an.
+            self::lauf([$qpdf, '--warning-exit-0', '--qdf', '--object-streams=disable', $d('original'), $d('klar')]);
+            $seiten = (int)preg_match_all('~/Type\s*/Page(?![A-Za-z])~', (string)@file_get_contents($d('klar')));
             if ($seiten < 1 || $seiten > 40) throw new Problem('Das Duplikat ließ sich nicht erzeugen (Seitenzahl der Rechnung).', 502);
             file_put_contents($d('marke'), ReceiptPdf::convert(sprintf(self::SEITE, self::MARKE)));
             self::lauf([$qpdf, '--warning-exit-0', $d('original'), '--overlay', $d('marke'), '--repeat=1', '--', $d('kopie')]);
