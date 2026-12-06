@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.173
+
+- **Suche und „Neu in Praxisherz“** kennen die neuen Funktionen der Module: „SMS an Patienten“ (Telefon 0.1.0-beta.67) und
+  „Rechnungsversand“ mit E-Mail, Sammelversand und Duplikat (Kasse 2.3.4-beta.92). An der Basis selbst ändert sich sonst nichts.
+
 ## 0.22.0-beta.172
 
 - **Onlinespeicher: Hetzner Storage Box oder anderer Speicher mit SFTP-Zugang als zweites Ziel** (Wunsch des Nutzers). Der Speicher wird wie ein

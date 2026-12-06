@@ -13,7 +13,7 @@
   const ADRESSE = new URL(location.href);
   const EINGEBETTET = window.parent !== window;                          // in der Startseite (iframe)
   const AUS_EINGANG = !!ADRESSE.searchParams.get('rechnung');            // Rechnung aus dem Eingang der Startseite
-  const ZAHLART_SYMBOL = {card: 'karte', cash: 'bar', later: 'uhr', transfer: 'ueberweisung', post: 'brief'};
+  const ZAHLART_SYMBOL = {card: 'karte', cash: 'bar', later: 'uhr', transfer: 'ueberweisung', post: 'brief', mail: 'mail'};
   const WARTEN_ZAHLUNG = 2200, WARTEN_TERMINAL = 3000, WARTEN_RECHNUNGEN = 10000;
   const VERBINDUNG_WEG = 'Verbindung unterbrochen. Bitte erneut versuchen oder Seite laden. Der bestehende Vorgang bleibt gespeichert.';
   const euroFormat = new Intl.NumberFormat('de-DE', {style: 'currency', currency: 'EUR'});
@@ -224,7 +224,7 @@
 
   // ---- Offene T2med-Rechnungen -------------------------------------------------------------------------------------------------
 
-  const rechnungsStempel = liste => JSON.stringify((liste || []).map(r => [r.id, r.number, r.amount_cents, r.printed_at, r.letter]));
+  const rechnungsStempel = liste => JSON.stringify((liste || []).map(r => [r.id, r.number, r.amount_cents, r.printed_at, r.letter, r.mail, r.versand]));
 
   /** Startanfrage einer Rechnung: vor dem Netzaufruf im Tab merken, damit eine verlorene Antwort denselben Vorgang prüft. */
   function rechnungsAnfrage(rechnung, art) {
@@ -240,6 +240,17 @@
   /** Vermerke unter einer Rechnung: gedruckt, per Post gesendet (oder unklar). */
   function rechnungsVermerke(zeile, rechnung) {
     if (rechnung.printed_at) zeile.append(knoten('p', 'Rechnung gedruckt am ' + zeitDE(rechnung.printed_at), 'muted invoice-letter-note'));
+    const mail = rechnung.mail || {};
+    if (mail.status) {
+      const wann = mail.sent_at ? zeitDE(mail.sent_at) : '';
+      const mText = mail.status === 'sent' ? 'Verschlüsselt per E-Mail gesendet am ' + wann
+        : mail.status === 'simulated' ? 'Testmodus: E-Mail-Versand nachgestellt am ' + wann : 'E-Mail-Versand unklar – bitte erneut senden.';
+      const mVermerk = knoten('p', '', 'invoice-letter-note post-icon ' + (mail.status === 'sent' ? 'post-sent' : mail.status === 'simulated' ? 'post-test' : 'post-unknown'));
+      const mZeichen = knoten('span', '', 'post-glyph');
+      mZeichen.prepend(symbol('mail'));
+      mVermerk.append(mZeichen, document.createTextNode(' ' + mText));
+      zeile.append(mVermerk);
+    }
     const brief = rechnung.letter || {};
     if (!(Z.stand.letter?.enabled && brief.postable)) return;
     const unklar = brief.status === 'unknown', echt = brief.mode === 'live';
@@ -300,8 +311,48 @@
 
     const brief = rechnung.letter || {};
     const arten = [['card', 'Karte (SumUp)'], ['cash', 'Bar'], ['later', 'Überweisung']];
-    if (st.letter?.enabled && brief.postable && !brief.locked) arten.push(['post', 'Per Post']);
-    const aufschrift = {card: betrag + ' · Karte', cash: betrag + ' · Bar', later: 'Überweisung', post: 'Per Post senden'};
+    const postMoeglich = st.letter?.enabled && brief.postable && !brief.locked, mailMoeglich = st.versand?.email && brief.postable;
+    if (postMoeglich) arten.push(['post', 'Per Post']);
+    if (mailMoeglich) arten.push(['mail', 'Per E-Mail']);
+    const aufschrift = {card: betrag + ' · Karte', cash: betrag + ' · Bar', later: 'Überweisung', post: 'Per Post senden', mail: 'Verschlüsselt per E-Mail senden'};
+    // Versandweg des Patienten (dauerhaft gespeichert) und die Felder dazu: Duplikat bei Post, Adresse und Handynummer bei E-Mail.
+    const wahl = rechnung.versand || {};
+    const haken = (text, an) => {
+      const l = knoten('label', '', 'invoice-versand-haken'), i = Object.assign(document.createElement('input'), {type: 'checkbox', checked: !!an});
+      l.append(i, document.createTextNode(' ' + text));
+      return [l, i];
+    };
+    const textfeld = (text, typ, wert, platz) => {
+      const l = knoten('label', text, 'invoice-versand-feld'), i = Object.assign(document.createElement('input'), {type: typ, value: wert || '', placeholder: platz, autocomplete: 'off'});
+      l.append(i);
+      return [l, i];
+    };
+    const [duplikatZeile, duplikat] = haken('Duplikat beilegen (zweites Exemplar)', wahl.duplikat);
+    const [merkenPost, merkenPostFeld] = haken('Für diesen Patienten merken: immer per Post', wahl.weg === 'post' || !wahl.gespeichert);
+    const postFelder = knoten('div', '', 'invoice-versand');
+    postFelder.append(duplikatZeile, merkenPost);
+    const mitSms = st.versand?.passwort === 'sms';
+    const [mailZeile, mailFeld] = textfeld('E-Mail-Adresse', 'email', wahl.email, 'name@example.org');
+    const [handyZeile, handyFeld] = textfeld('Handynummer (Passwort per SMS)', 'tel', wahl.handy, '0170 1234567');
+    const [merkenMail, merkenMailFeld] = haken('Für diesen Patienten merken: immer per E-Mail', wahl.weg === 'mail' || !wahl.gespeichert);
+    const mailFelder = knoten('div', '', 'invoice-versand');
+    mailFelder.append(mailZeile);
+    if (mitSms) mailFelder.append(handyZeile);
+    mailFelder.append(merkenMail, knoten('p', mitSms ? 'Die Rechnung geht verschlüsselt per E-Mail, das Passwort getrennt per SMS.'
+      : 'Die Rechnung geht verschlüsselt per E-Mail. Passwort ist das Geburtsdatum des Patienten (TTMMJJJJ).', 'muted small'));
+    if (mitSms && st.versand && !st.versand.sms) mailFelder.append(knoten('p', 'SMS ist in Praxisherz noch nicht eingerichtet (Einrichtung → Verbindungen).', 'tag warn'));
+    // Bei einem Patienten aus T2med Adresse und Handynummer aus der Akte vorschlagen (nur leere Felder, nur einmal je Karte).
+    let kontaktGeholt = false;
+    const kontaktHolen = async () => {
+      if (kontaktGeholt || !st.t2med || (mailFeld.value && (handyFeld.value || !mitSms))) return;
+      kontaktGeholt = true;
+      try {
+        const k = await api('patient_kontakt', {}, true);
+        if (!mailFeld.value && k.email) mailFeld.value = k.email;
+        if (!handyFeld.value && k.telefon) handyFeld.value = k.telefon;
+      } catch { /* dann von Hand eintragen */ }
+    };
+    const felderZeigen = art => { postFelder.hidden = art !== 'post'; mailFelder.hidden = art !== 'mail'; if (art === 'mail') kontaktHolen(); };
     const los = knoten('button', '', 'primary wide invoice-go');
     const setzeLos = art => { los.textContent = aufschrift[art]; los.classList.toggle('cash', art !== 'card'); };
     // Die Liste wird regelmäßig neu aufgebaut: Eine von Hand gewählte Zahlart bleibt, „Karte“ ist nur die Vorauswahl.
@@ -312,7 +363,7 @@
     chips.setAttribute('aria-label', 'Zahlungsart');
     for (const [wert, text] of arten) {
       const wahl = Object.assign(document.createElement('input'), {type: 'radio', name: 'inv-method-' + rechnung.id, value: wert, checked: wert === vorwahl});
-      wahl.onchange = () => { Z.rechnungen.zahlart.set(rechnung.id, wert); setzeLos(wert); };
+      wahl.onchange = () => { Z.rechnungen.zahlart.set(rechnung.id, wert); setzeLos(wert); felderZeigen(wert); };
       const aufkleber = knoten('span');
       if (ZAHLART_SYMBOL[wert]) aufkleber.append(symbol(ZAHLART_SYMBOL[wert], 'pay-ico'));
       aufkleber.append(' ' + text);
@@ -321,15 +372,16 @@
       chips.append(label);
     }
     setzeLos(vorwahl);
+    felderZeigen(vorwahl);
     los.onclick = () => {
       const gewaehlt = chips.querySelector('input:checked')?.value;
-      const ziel = ausloeser[gewaehlt] || karte.querySelector('.invoice-letter');
+      const ziel = ausloeser[gewaehlt] || karte.querySelector(gewaehlt === 'mail' ? '.invoice-mail' : '.invoice-letter');
       ziel?.click();
     };
 
     // Rechts dieselbe Stelle wie das Bezahlfeld der IGeL-Liste, links die Angaben der Rechnung.
     const rechts = knoten('div', '', 'invoice-pay-box');
-    rechts.append(knoten('div', 'Zahlungsart', 'muted small invoice-pay-head'), chips, los, ausloeser.card, ausloeser.cash, ausloeser.later);
+    rechts.append(knoten('div', 'Zahlungsart', 'muted small invoice-pay-head'), chips, postFelder, mailFelder, los, ausloeser.card, ausloeser.cash, ausloeser.later);
     karte.append(zeile, rechts);
     rechnungsVermerke(zeile, rechnung);
     if (st.letter?.enabled && brief.postable && !brief.locked) {
@@ -342,14 +394,34 @@
         const ja = await rueckfrage(post.parentElement, {
           titel: echt ? `Rechnung ${rechnung.number} per Post versenden?` : `Rechnung ${rechnung.number} im Testmodus übergeben?`,
           ja: echt ? 'Ja, versenden' : 'Ja, übergeben',
-          zeilen: [['Patient', Z.stand.patient.name], ['Betrag', betrag], ['Folge', folge]],
+          zeilen: [['Patient', Z.stand.patient.name], ['Betrag', betrag], ['Duplikat', duplikat.checked ? 'ja, zweites Exemplar liegt bei' : 'nein'], ['Folge', folge]],
         });
         if (!ja) return;
-        const antwort = await api('invoice_letter', {invoice_id: rechnung.id});
+        const antwort = await api('invoice_letter', {invoice_id: rechnung.id, duplikat: duplikat.checked, merken: merkenPostFeld.checked});
         meldung(antwort.message, true);
         await laden();
       });
       rechts.append(post);
+    }
+    if (mailMoeglich) {
+      const senden = knoten('button', 'Verschlüsselt per E-Mail senden', 'text-button invoice-mail');
+      senden.hidden = true;
+      senden.onclick = () => sperrend(async () => {
+        const adresse = mailFeld.value.trim();
+        if (!adresse) { meldung('Bitte die E-Mail-Adresse des Patienten eintragen.'); mailFeld.focus(); return; }
+        if (mitSms && !handyFeld.value.trim()) { meldung('Bitte die Handynummer für das Passwort per SMS eintragen.'); handyFeld.focus(); return; }
+        const echt = !!st.versand.live;
+        const ja = await rueckfrage(senden.parentElement, {
+          titel: echt ? `Rechnung ${rechnung.number} per E-Mail senden?` : `Rechnung ${rechnung.number} im Testmodus senden?`, ja: 'Ja, senden',
+          zeilen: [['Patient', Z.stand.patient.name], ['An', adresse], ['Passwort', mitSms ? 'per SMS an ' + handyFeld.value.trim() : 'Geburtsdatum (TTMMJJJJ)'],
+            ['Folge', echt ? 'Die Rechnung geht verschlüsselt an diese Adresse.' : 'Im Testmodus wird nichts verschickt.']],
+        });
+        if (!ja) return;
+        const antwort = await api('invoice_email', {invoice_id: rechnung.id, email: adresse, handy: handyFeld.value.trim(), merken: merkenMailFeld.checked});
+        meldung(antwort.message, antwort.status !== 'unknown');
+        await laden();
+      });
+      rechts.append(senden);
     }
     return karte;
   }
@@ -1252,7 +1324,7 @@
   function sofortAusloesen(rechnungId, aktion) {
     const karte = document.querySelector(`.invoice[data-id="${rechnungId}"]`);
     if (!karte) { meldung('Diese Rechnung ist nicht mehr offen.'); return; }
-    const auswahl = {card: '.invoice-pay', cash: '.invoice-cash', later: '.invoice-later', post: '.invoice-letter'}[aktion];
+    const auswahl = {card: '.invoice-pay', cash: '.invoice-cash', later: '.invoice-later', post: '.invoice-letter', mail: '.invoice-mail'}[aktion];
     const knopf = auswahl ? karte.querySelector(auswahl) : null;
     if (knopf) knopf.click();
     else if (aktion === 'post') meldung('Per Post senden ist für diese Rechnung nicht möglich (Letterxpress aus oder Anschrift fehlt).');

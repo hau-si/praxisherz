@@ -31,6 +31,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **IGeL und GOÄ:** Leistungskatalog mit Gruppen, Suche nach Ziffer oder Namen im amtlichen GOÄ-Verzeichnis; beim Anlegen genügt der Endpreis,
   der Faktor wird nach § 5 GOÄ errechnet. Laborziffern mit H1–H4 werden automatisch auf den Höchstwert (3541.H usw.) begrenzt.
   Leistungen mit „Unterschrift erforderlich“ führen per Knopf zur Signatur; ohne eingegangene Unterschrift kassiert die Kasse nur nach Rückfrage; wer bestätigt, wird mit Namen an der Zahlung und unter Vorgänge vermerkt.
+- **Rechnungsversand:** Rechnungen aus dem Eingang per Post (auf Wunsch mit Duplikat) oder per E-Mail – als verschlüsseltes PDF oder ZIP-Datei mit Passwort;
+  das Passwort kommt per SMS oder ist das Geburtsdatum. Der Versandweg wird je Patient gemerkt; mehrere angehakte Rechnungen gehen im Sammelversand nach diesen Regeln hinaus.
 - **Vorgänge:** Tag, Woche, Monat, Jahr mit Filtern, Abhaken in T2med, Storno (eigene Stornonummer), Excel-Liste für die Steuerberatung.
 - **Ablage:** Rechnungen als PDF in einen Ordner auf dem Netzwerkspeicher (z. B. `Rechnungen/{jahr}/{monat}`).
 - **Buchhaltung:** am Monatsersten automatisch eine DATEV-Datei (Buchungsstapel für die Steuerkanzlei, auf Wunsch im Netzwerkspeicher), Lexware Office bekommt jede Zahlung sofort als Beleg (mit PDF, wenn gewünscht). Monatskacheln zeigen den Stand; Patientennamen werden nur mitgeschickt, wenn es eingeschaltet ist.
@@ -54,7 +56,7 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 - **Kartenzahlung und Barzahlung aus T2med** (`kassieren`)
 - **T2med-Rechnungen in den Vorgängen abhaken** (`paid`)
 - **Rechnungseingang, Nachbearbeitung, Rechnungsvorlagen und Löschen von Rechnungen** (`inbox`)
-- **Rechnungen per Post (Letterxpress) senden** (`letter`)
+- **Rechnungen per Post oder E-Mail versenden, auch Sammelversand** (`letter`)
 - **Leistungen und GOÄ-Positionen bearbeiten** (`catalog`)
 - **Excel-Export der Vorgänge und DATEV-Dateien herunterladen** (`export`)
 - **Rechnungen stornieren** (`storno`)

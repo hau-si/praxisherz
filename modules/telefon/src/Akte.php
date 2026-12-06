@@ -32,7 +32,7 @@ final class Akte {
     }
 
     /** Aufruf aus T2med über den Starter (Schema praxisherz-telefon): Code anlegen; liefert den Link (#launch=…) für den Browser. */
-    public static function starten(array $eingabe, T2med $t2med, \KienzleModul $k, string $host, ?int $jetzt = null): array {
+    public static function starten(array $eingabe, T2med $t2med, \KienzleModul $k, string $host, ?int $jetzt = null, string $ziel = 'akte'): array {
         $jetzt ??= time();
         $kontext = (string)($eingabe['context_id'] ?? '');
         $token = (string)($eingabe['oauth_token'] ?? '');
@@ -45,7 +45,7 @@ final class Akte {
         self::aufraeumen($jetzt);
         $code = bin2hex(random_bytes(32));
         self::dateiSchreiben(self::ordner() . '/start-' . hash('sha256', $code) . '.json', $k->verschluesseln((string)json_encode(['kontext' => $kontext, 'basis' => $url, 'token' => $token,
-            'bis' => $jetzt + self::START_GUELTIG]), 'akte'));
+            'ziel' => $ziel === 'sms' ? 'sms' : 'akte', 'bis' => $jetzt + self::START_GUELTIG]), 'akte'));
         return ['url' => 'https://' . $host . '/#launch=' . $code . '&m=telefon'];
     }
 
@@ -54,14 +54,15 @@ final class Akte {
         return preg_match('/^[0-9a-f]{64}$/D', $code) === 1 && is_file(self::ordner() . '/start-' . hash('sha256', $code) . '.json');
     }
 
-    /** Code einlösen (einmal): Patient zum Kontext aus T2med lesen und für diese Person merken. Liefert den Patienten. */
-    public static function einloesen(string $code, T2med $t2med, \KienzleModul $k, ?int $jetzt = null): array {
+    /** Code einlösen (einmal): Patient zum Kontext aus T2med lesen und für diese Person merken. Liefert den Patienten; $ziel = akte oder sms (wohin der Browser danach geht). */
+    public static function einloesen(string $code, T2med $t2med, \KienzleModul $k, ?int $jetzt = null, ?string &$ziel = null): array {
         $jetzt ??= time();
         $datei = self::ordner() . '/start-' . hash('sha256', $code) . '.json';
         $roh = preg_match('/^[0-9a-f]{64}$/D', $code) ? @file_get_contents($datei) : false;
         @unlink($datei);
         $s = is_string($roh) ? json_decode($k->entschluesseln(trim($roh), 'akte'), true) : null;
         if (!is_array($s) || (int)($s['bis'] ?? 0) < $jetzt) throw new \InvalidArgumentException('Der Aufruf aus T2med ist abgelaufen. Bitte in T2med erneut „Akteneintrag aus Telefon“ klicken.');
+        $ziel = ($s['ziel'] ?? '') === 'sms' ? 'sms' : 'akte';
         $p = $t2med->patientZumKontext((string)$s['basis'], (string)$s['kontext'], (string)$s['token']);
         self::dateiSchreiben(self::benutzerDatei($k->benutzer()), $k->verschluesseln((string)json_encode(['patient' => $p, 'kontext' => $s['kontext'], 'basis' => $s['basis'],
             'token' => $s['token'], 'seit' => $jetzt, 'bis' => $jetzt + self::SITZUNG]), 'akte'));
