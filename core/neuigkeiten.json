@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.180",
+    "punkte": [
+      {
+        "titel": "Fragebogen-Editor: „+“ zwischen den Fragen",
+        "text": "Im Editor fügen Sie mit dem kleinen „+“ eine Frage genau an der gewünschten Stelle ein, und die Seite springt bei Änderungen nicht mehr nach oben. Folgefragen können jetzt auch davon abhängen, ob ein Textfeld ausgefüllt ist („nicht leer“).",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.179",
     "punkte": [
       {
