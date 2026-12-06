@@ -1,0 +1,244 @@
+<?php
+declare(strict_types=1);
+// Modul Sono: Fachlogik ohne Webserver (Bausteine, Untersuchungen, Messwerte und Geräteprofil, PDF, Übertragung an T2med mit nachgestellter
+// Schnittstelle, Netzwerkablage, Übernahme alter Bilderordner). Nur erfundene Daten.
+require_once dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require_once dirname(__DIR__) . '/src/bootstrap.php';
+use KienzleSono\{Anleitungen, Bausteine, Fhir, Geraete, Import, Messwerte, Speicher, Start, Studien, Uebertragung};
+
+function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
+$dir = sys_get_temp_dir() . '/sono-test-' . bin2hex(random_bytes(4));
+foreach (['daten', 'schluessel', 'verbindungen', 'ablage'] as $d) mkdir("$dir/$d", 0700, true);
+register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
+file_put_contents("$dir/schluessel/sono.key", bin2hex(random_bytes(32)));
+file_put_contents("$dir/verbindungen/sono.json", json_encode(['t2med' => ['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'launch_urls' => []],
+    'ablage' => ['ausgang' => "$dir/ablage", 'ziele' => [['id' => 'nas', 'name' => 'Praxis-NAS']]]]));
+Speicher::$data = "$dir/daten";
+$k = new KienzleModul('sono', ['KIENZLE_BENUTZER' => 'anna', 'KIENZLE_NAME' => 'Dr.%20med.%20Erika%20Beispiel', 'KIENZLE_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. Beispiel']))], "$dir/verbindungen", "$dir/schluessel");
+
+/** Nachgestelltes T2med: merkt sich, was geschrieben würde. */
+final class TestFhir extends Fhir {
+    public array $dokumente = [];
+    public array $eintraege = [];
+    public string $fehlerEintrag = '';
+    public function patient(string $kontext, string $token): array {
+        return ['id' => 'p-4711', 'nummer' => '4711', 'name' => 'Max Mustermann', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geschlecht' => 'male', 'geburtsdatum' => '1970-04-01', 'telefon' => '', 'email' => '', 'adresse' => ''];
+    }
+    public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void { $this->dokumente[] = [$kontext, $token, $pdf, $titel]; }
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void {
+        if ($this->fehlerEintrag !== '') throw new RuntimeException($this->fehlerEintrag);
+        $this->eintraege[] = [$kontext, $kuerzel, $text];
+    }
+}
+$fhir = new TestFhir(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4']);
+$bild = static function (string $pfad, int $b = 320, int $h = 240): void { $i = imagecreatetruecolor($b, $h); imagefilledellipse($i, 100, 100, 80, 60, imagecolorallocate($i, 200, 200, 200)); imagejpeg($i, $pfad, 80); };
+$bildAnlegen = static function (int $studie, int $nr, int $pdf = 0) use ($bild): void {
+    $o = Studien::ordner($studie);
+    if (!is_dir($o)) mkdir($o, 0700, true);
+    $bild("$o/$nr.jpg"); $bild("$o/k$nr.jpg", 90, 60);
+    Speicher::pdo()->prepare('INSERT INTO bilder (studie, nr, art, datei, sop, zeit, pdf, breite, hoehe) VALUES (?, ?, ?, ?, ?, ?, ?, 320, 240)')->execute([$studie, $nr, 'bild', "$nr.jpg", "t:$studie:$nr", time(), $pdf]);
+    Speicher::pdo()->prepare("UPDATE studien SET status = CASE status WHEN 'warteliste' THEN 'bilder' ELSE status END, bilder_zeit = ? WHERE id = ?")->execute([time(), $studie]);
+};
+
+// --- Bausteine: Normalbefund ist vorgewählt, Text entsteht auf dem Server ---
+foreach (Bausteine::ARTEN as $art => $name) {
+    $v = Bausteine::vorlage($art);
+    check($v['titel'] !== '', "$art: Titel fehlt");
+    $n = Bausteine::normalbefund($art);
+    $t = Bausteine::text($art, $n);
+    if ($art !== 'frei') {
+        check(count($v['organe']) >= 3 && count($t['zeilen']) >= 3, "$art: Normalbefund hat zu wenige Zeilen");
+        check($t['beurteilung'] === $v['normal'], "$art: Beurteilung des Normalbefunds");
+        foreach ($t['zeilen'] as $z) check(!str_contains($z[1], '!') && !str_contains($z[1], '+'), "$art: Kennzeichen im Text");
+    }
+}
+$n = Bausteine::normalbefund('abdomen');
+$leber = array_key_first($n['organe']);
+check($n['organe'][$leber]['c'] === ['normal groß', 'glatt begrenzt', 'homogenes Parenchym'], 'Normalbefund der Leber vorgewählt');
+$n['organe'][$leber]['c'] = ['Steatose II°', "Steatose II°", "mit\x07Steuerzeichen"];
+$n['organe']['gibtesnicht'] = ['c' => ['x'], 't' => ''];
+$n['organe'][$leber]['t'] = "20 mm\x07 Zyste <b>";
+$n['werte'] = ['leber_mcl' => ['w' => '152', 'g' => true], 'unbekannt' => ['w' => '1'], 'milz_l' => ['w' => 'abc']];
+$p = Bausteine::pruefen('abdomen', $n);
+check($p['organe'][$leber]['c'] === ['Steatose II°', 'mit Steuerzeichen'] && !isset($p['organe']['gibtesnicht']), 'Bausteine bereinigt, fremde Abschnitte fallen weg');
+check(!str_contains($p['organe'][$leber]['t'], "\x07"), 'Steuerzeichen entfernt');
+check(array_keys($p['werte']) === ['leber_mcl'], 'nur bekannte, lesbare Messwerte');
+$t = Bausteine::text('abdomen', $p);
+check(str_contains($t['beurteilung'], 'Steatose II°') && !str_contains($t['beurteilung'], 'Unauffälliger'), 'Beurteilung nennt das Auffällige: ' . $t['beurteilung']);
+check($t['werte'][0][0] === 'Leber (MCL)' && str_contains($t['werte'][0][1], '152'), 'Messwert im Text');
+$akte = Bausteine::akte('abdomen', $p, 'voll', '06.12.2026');
+$kurz = Bausteine::akte('abdomen', $p, 'kurz', '06.12.2026');
+check(str_contains($akte, 'Gallenblase') && str_contains($akte, 'Steatose II°') && strlen($kurz) < strlen($akte) && str_contains($kurz, 'Steatose II°'), 'Akteneintrag voll und kurz');
+// eigene Bausteine der Praxis
+$e = ['titel' => 'Sonographie Abdomen', 'normal' => 'Alles gut.', 'organ' => [['id' => '', 'name' => 'Leber', 'text' => "+unauffällig\n!Zyste\nfrei wählbar"], ['id' => '', 'name' => 'Milz', 'text' => '+normal groß'], ['name' => '', 'text' => 'ohne Namen']], 'werte' => ['leber_mcl']];
+try { Bausteine::speichern('abdomen', $e, 'anna'); $eigen = Bausteine::vorlage('abdomen'); } catch (Throwable $x) { check(false, 'Bausteine speichern: ' . $x->getMessage()); }
+check(count($eigen['organe']) === 2 && Bausteine::text('abdomen', Bausteine::normalbefund('abdomen'))['beurteilung'] === 'Alles gut.', 'eigene Bausteine gelten');
+Bausteine::zuruecksetzen('abdomen');
+check(count(Bausteine::vorlage('abdomen')['organe']) > 5, 'mitgelieferte Fassung wieder da');
+
+// --- Geräte und Arbeitsplatz ---
+$g1 = Geraete::speichern(0, ['name' => 'Sono Zimmer 2', 'ae' => 'hs40']);
+$g2 = Geraete::speichern(0, ['name' => 'Echo', 'ae' => 'ECHO4']);
+check(Geraete::eins($g1)['ae'] === 'HS40' && Geraete::eins($g1)['server_ae'] === 'PHSONO1' && Geraete::eins($g2)['server_ae'] === 'PHSONO2', 'eigener Servername je Gerät');
+wirft(fn() => Geraete::speichern(0, ['name' => 'Doppelt', 'ae' => 'HS40']), 'doppelter Gerätename muss scheitern');
+wirft(fn() => Geraete::speichern(0, ['name' => 'X', 'ae' => 'mit leer']), 'ungültiger AE-Titel muss scheitern');
+Geraete::platzZuordnen($g2, ['id' => 'platz-1', 'name' => 'Zimmer 4']);
+check(Geraete::fuerPlatz(['id' => 'platz-1', 'name' => 'Zimmer 4']) === $g2 && Geraete::fuerPlatz(['id' => 'anderer', 'name' => 'x']) !== $g2, 'Gerät am Arbeitsplatz vorgewählt');
+Geraete::platzZuordnen($g1, ['id' => 'platz-1', 'name' => 'Zimmer 4']);
+check(Geraete::fuerPlatz(['id' => 'platz-1', 'name' => 'Zimmer 4']) === $g1 && Geraete::eins($g2)['plaetze'] === [], 'ein Arbeitsplatz gehört zu einem Gerät');
+$w = Anleitungen::werte(Geraete::eins($g1), 'praxisherz.example.org', ['warteliste' => 11112, 'bilder' => 11113]);
+check(str_contains(json_encode($w), 'PHSONO1') && str_contains(json_encode($w), '11113'), 'Werte für das Gerät');
+foreach (array_keys(Anleitungen::HERSTELLER) as $h) check(mb_strlen(Anleitungen::text($h)) > 200, "Anleitung $h");
+check(str_contains(Anleitungen::text('samsung'), 'HS40'), 'Anleitung nennt das HS40');
+
+// --- Untersuchung aus T2med ---
+$start = Start::anlegen($k, ['context_id' => 'ctx-1', 'oauth_token' => 'geheim-token', 'fhir_base_url' => 'https://t2med.example.org/aps/fhir/api/r4'], $fhir, 'praxis.example.org');
+check(preg_match('~^https://praxis\.example\.org/#launch=([0-9a-f]{64})&m=sono$~', $start['url'], $m) === 1, 'Startadresse');
+wirft(fn() => Start::anlegen($k, ['context_id' => 'ctx-2', 'oauth_token' => 't', 'fhir_base_url' => 'https://boese.example.org'], $fhir, 'praxis.example.org'), 'fremde FHIR-Adresse muss scheitern');
+$pat = Start::einloesen($m[1]);
+check($pat !== null && $pat['nummer'] === '4711' && $pat['geschlecht'] === 'm' && Start::einloesen($m[1]) === null, 'Startcode nur einmal');
+check(!str_contains((string)Speicher::pdo()->query('SELECT token FROM kontexte')->fetchColumn(), 'geheim-token'), 'Token nur verschlüsselt');
+$id = Studien::anlegen($pat, 'abdomen', $g1, 't2med', 'anna', 'ctx-1');
+$s = Studien::eins($id);
+check($s['status'] === 'warteliste' && $s['nr'] === 'PH00000001' && $s['nummer'] === '4711' && preg_match('/^[0-9.]{10,64}$/', $s['uid']) === 1, 'Untersuchung angelegt');
+wirft(fn() => Studien::anlegen(['name' => ''], 'abdomen', 0, 'hand', 'anna'), 'ohne Namen');
+wirft(fn() => Studien::anlegen(['name' => 'Max Mustermann', 'geburtsdatum' => '32.13.2020'], 'abdomen', 0, 'hand', 'anna'), 'falsches Geburtsdatum');
+$hand = Studien::anlegen(['name' => 'Musterfrau, Erika', 'geburtsdatum' => '12.08.1958'], 'echo', 0, 'hand', 'anna');
+check(Studien::eins($hand)['nachname'] === 'Musterfrau' && Studien::eins($hand)['geburtsdatum'] === '1958-08-12', 'Name und Datum von Hand');
+check(count(Studien::liste('offen')) === 2 && Studien::zaehler()['offen'] === 2, 'Liste offen');
+
+// --- Messwerte vom Gerät, Zuordnung, Profil ---
+$ins = Speicher::pdo()->prepare('INSERT INTO messwerte (studie, sop, code, schema, bedeutung, wert, einheit, pfad) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+$ins->execute([$id, 'sr1', 'L-1', '99TEST', 'Liver Length', 15.2, 'cm', 'Abdomen']);
+$ins->execute([$id, 'sr1', 'X-1', '99TEST', 'Dist 1', 3.3, 'cm', 'Abdomen']);
+$ins->execute([$id, 'sr1', 'R-1', '99TEST', 'Residual Volume', 40, 'ml', 'Bladder']);
+$empf = Messwerte::empfangen(Geraete::eins($g1));
+check(count($empf) === 3, 'empfangene Messwerte gelistet');
+check(Messwerte::fuerStudie($id, Geraete::eins($g1)['profil']) === [], 'ohne Zuordnung kommt nichts in den Befund');
+check((Messwerte::vorschlag(['bedeutung' => 'Residual Volume', 'einheit' => 'ml', 'code' => 'R-1', 'schema' => '99TEST', 'pfad' => ''])['ziel'] ?? '') === 'restharn', 'Vorschlag Restharn');
+check(abs(Messwerte::faktor('cm', 'leber_mcl') - 10.0) < 1e-9, 'cm → mm');
+$profil = Messwerte::profilPruefen(['name' => 'Test', 'zuordnung' => [['schema' => '99TEST', 'code' => 'L-1', 'bedeutung' => 'Liver Length', 'pfad' => 'Abdomen', 'ziel' => 'leber_mcl', 'faktor' => 10],
+    ['schema' => 'x', 'code' => 'y', 'ziel' => 'gibt-es-nicht', 'faktor' => 1]]]);
+check(count($profil['profil']['zuordnung']) === 1 && $profil['verworfen'] === 1, 'Profil geprüft');
+Messwerte::profilSetzen($g1, $profil['profil']);
+check(Messwerte::fuerStudie($id, Geraete::eins($g1)['profil']) === ['leber_mcl' => '152'], 'Messwert zugeordnet und umgerechnet: ' . json_encode(Messwerte::fuerStudie($id, Geraete::eins($g1)['profil'])));
+$b = Studien::befund($k, Studien::eins($id));
+check($b['werte']['leber_mcl'] === ['w' => '152', 'g' => true], 'Messwert steht im Befund');
+$export = Messwerte::export(Geraete::eins($g1));
+$ej = json_decode($export, true);
+check($ej['format'] === Messwerte::FORMAT && count($ej['zuordnung']) === 1 && !str_contains($export, 'Mustermann') && !str_contains($export, '15.2'), 'Export ohne Patientendaten und Werte');
+$r = Messwerte::import($g2, $export);
+check($r['zeilen'] === 1 && count(Geraete::eins($g2)['profil']['zuordnung']) === 1, 'Profil an anderem Gerät eingelesen');
+wirft(fn() => Messwerte::import($g2, '{"format":"anderes"}'), 'fremdes Format muss scheitern');
+wirft(fn() => Messwerte::import($g2, 'kein json'), 'kaputte Datei muss scheitern');
+
+// --- Befund speichern, von Hand geänderter Wert gewinnt ---
+$b['werte']['leber_mcl'] = ['w' => '148', 'g' => false];
+Studien::befundSpeichern($k, $id, $b, 'Dr. med. Erika Beispiel');
+$s = Studien::eins($id);
+check($s['status'] === 'befund' && !str_contains($s['befund'], 'Leber') && Studien::befund($k, $s)['werte']['leber_mcl']['w'] === '148', 'Befund verschlüsselt, Handwert bleibt');
+for ($n = 1; $n <= 3; $n++) $bildAnlegen($id, $n, $n <= 2 ? 1 : 0);
+check(count(Studien::bilder($id)) === 3, 'Bilder');
+Studien::bildWahl((int)Studien::bilder($id)[2]['id'], true);
+check((int)Studien::bilder($id)[2]['pdf'] === 1, 'Bild fürs PDF gewählt');
+$pdf = Uebertragung::pdf($k, Studien::eins($id));
+check(str_starts_with($pdf, '%PDF-1.') && str_contains($pdf, '%%EOF') && substr_count($pdf, '/Subtype /Image') === 3, 'PDF mit drei Bildern');
+if (is_file('/usr/bin/pdftotext')) {
+    file_put_contents("$dir/b.pdf", $pdf);
+    $txt = (string)shell_exec('/usr/bin/pdftotext -layout ' . escapeshellarg("$dir/b.pdf") . ' - 2>/dev/null');
+    check(str_contains($txt, 'Max Mustermann') && str_contains($txt, 'Sonographie Abdomen') && str_contains($txt, '148 mm') && str_contains($txt, 'Praxis Dr. Beispiel'), 'PDF-Text: ' . substr($txt, 0, 300));
+}
+
+// --- Vergleich mit Voruntersuchungen ---
+$alt = Studien::anlegen($pat, 'abdomen', $g1, 't2med', 'anna', '', time() - 200 * 86400);
+$ba = Bausteine::normalbefund('abdomen');
+$ba['organe'][$leber]['c'] = ['Steatose I°'];
+Studien::befundSpeichern($k, $alt, $ba, 'anna', time() - 200 * 86400);
+Speicher::pdo()->prepare("UPDATE studien SET status = 'uebertragen', uebertragen = ? WHERE id = ?")->execute([time() - 200 * 86400, $alt]);
+$vor = Studien::vorher(Studien::eins($id));
+check(count($vor) === 1 && (int)$vor[0]['id'] === $alt && Studien::vorher(Studien::eins($hand)) === [], 'Voruntersuchung desselben Patienten');
+wirft(fn() => Studien::uebernehmen($k, $id, $hand, 'anna'), 'Befund eines anderen Patienten darf nicht übernommen werden');
+Studien::uebernehmen($k, $id, $alt, 'anna');
+check(Studien::befund($k, Studien::eins($id))['organe'][$leber]['c'] === ['Steatose I°'], 'Befund der Voruntersuchung übernommen');
+
+// --- Übertragung an T2med ---
+check(str_contains(Uebertragung::hindernis($k, Studien::eins($hand)), 'nicht aus T2med'), 'ohne T2med kein Senden');
+$fhir->fehlerEintrag = 'T2med nicht erreichbar';
+check(str_contains(wirft(fn() => Uebertragung::abschliessen($k, $fhir, $id, 'Dr. med. Erika Beispiel', true), 'Fehler beim Eintrag'), 'nicht erreichbar'), 'Fehlermeldung');
+$s = Studien::eins($id);
+check($s['status'] === 'befund' && (int)$s['dok_ok'] === 1 && $s['fehler'] !== '' && count($fhir->dokumente) === 1, 'Dokument da, Untersuchung bleibt offen');
+$fhir->fehlerEintrag = '';
+Uebertragung::abschliessen($k, $fhir, $id, 'Dr. med. Erika Beispiel', true);
+$s = Studien::eins($id);
+check($s['status'] === 'uebertragen' && count($fhir->dokumente) === 1 && count($fhir->eintraege) === 1, 'Dokument nie doppelt');
+check($fhir->dokumente[0][1] === 'geheim-token' && str_starts_with($fhir->dokumente[0][2], '%PDF') && $fhir->eintraege[0][1] === 'SONO' && str_contains($fhir->eintraege[0][2], 'Steatose I°'), 'Inhalt der Übertragung');
+check(Uebertragung::pdfDatei($id) !== null, 'PDF gemerkt');
+wirft(fn() => Studien::befundSpeichern($k, $id, $b, 'anna'), 'übertragener Befund ist nicht änderbar');
+Uebertragung::abschliessen($k, $fhir, $hand, 'anna', false);
+check(Studien::eins($hand)['status'] === 'uebertragen' && count($fhir->dokumente) === 1, 'Abschließen ohne T2med');
+$dr = Fhir::dokumentRessource('ctx-1', '%PDF-x', 'Sonographie', time());
+check($dr['resourceType'] === 'DocumentReference' && $dr['content'][0]['attachment']['contentType'] === 'application/pdf' && $dr['content'][0]['attachment']['data'] === base64_encode('%PDF-x'), 'DocumentReference');
+check(wirft(fn() => Start::anlegen($k, ['context_id' => 'ctx-1', 'oauth_token' => 'x', 'fhir_base_url' => 'https://t2med.example.org/aps/fhir/api/r4'], $fhir, 'böse host'), 'Servername') !== '', 'Servername geprüft');
+
+// --- Netzwerkordner: Ordner nach Patientennummer ---
+check(Uebertragung::ablage($k) === 0, 'ohne gewähltes Ziel wird nichts abgelegt');
+Speicher::setzen('ablage_ziel', 'nas');
+$n = Uebertragung::ablage($k);
+check($n === 5, "3 Bilder + 2 PDF abgelegt, war $n");
+$metas = array_map(fn($f) => json_decode((string)file_get_contents($f), true), glob("$dir/ablage/*.json"));
+$ordner = array_unique(array_column($metas, 'ordner'));
+sort($ordner);
+check(count($ordner) === 2 && preg_match('~^Sono/4711/\d{4}-\d{2}-\d{2}_Abdomen_PH00000001$~', $ordner[0]) === 1 && str_starts_with($ordner[1], 'Sono/ohne-Nummer/'), 'Ordner: ' . json_encode($ordner));
+$namen = array_column($metas, 'name');
+check(in_array('Bild-001.jpg', $namen, true) && in_array('Befund.pdf', $namen, true), 'Dateinamen');
+check(Uebertragung::ablage($k) === 0, 'nichts doppelt');
+Uebertragung::oeffnen($id);
+check(Studien::eins($id)['status'] === 'befund', 'wieder geöffnet');
+
+// --- Hinweise: nur Zahlen ---
+$h = Studien::hinweise($k);
+check(!str_contains(json_encode($h), 'Mustermann'), 'Hinweise ohne Namen');
+
+// --- Übernahme alter Bilderordner ---
+check(Import::ziel('Alt/4711_Mustermann_Max/2024-03-05/bild1.jpg', 2) === ['nummer' => '4711', 'name' => 'Mustermann Max', 'datum' => '2024-03-05', 'ordner' => '4711_Mustermann_Max'], 'Ziel aus dem Pfad: ' . json_encode(Import::ziel('Alt/4711_Mustermann_Max/2024-03-05/bild1.jpg', 2)));
+check(Import::ziel('Alt/Mustermann/bild.jpg', 2) === null, 'ohne Nummer');
+check(Import::ziel('000815/US_20231224_1.jpg', 1)['datum'] === '2023-12-24' && Import::ziel('000815/x.jpg', 1)['nummer'] === '815', 'Datum im Dateinamen, führende Nullen');
+check(Import::datumIn('05.03.2024') === '2024-03-05' && Import::datumIn('31.02.2024') === null, 'Datum lesen');
+$v = Import::vorschau([['Alt/4711_Max/a.jpg', 1700000000000], ['Alt/4711_Max/b.jpg', 1700000000000], ['Alt/ohne/c.jpg', 0], ['Alt/12/x.exe', 0], ['Alt/12/p.gdt', 0]], 2);
+check($v['ordner'] === 1 && $v['ohne'] === 1 && $v['fremd'] === 1 && $v['zeilen'][0]['dateien'] === 2, 'Vorschau: ' . json_encode($v));
+$gdt = Import::gdt("01380006310\r\n0143000002233\r\n0193101Musterfrau\r\n0143102Erika\r\n017310312081958\r\n01031102\r\n");
+check($gdt === ['nummer' => '2233', 'name' => 'Erika Musterfrau', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburtsdatum' => '1958-08-12', 'geschlecht' => 'w'], 'GDT: ' . json_encode($gdt));
+$g = "0143000002233\r\n0193101Musterfrau\r\n0143102Erika\r\n017310312081958\r\n";
+check(Import::teil('Alt/2233/p.gdt', $g, 0, strlen($g), 0, 2)['stand'] === 'patient', 'GDT merkt den Patienten');
+$bild("$dir/alt.jpg");
+$roh = (string)file_get_contents("$dir/alt.jpg");
+$halb = intdiv(strlen($roh), 2);
+check(Import::teil('Alt/2233/2024-03-05/bild1.jpg', substr($roh, 0, $halb), 0, strlen($roh), 0, 2)['stand'] === 'weiter', 'erster Teil');
+check(Import::teil('Alt/2233/2024-03-05/bild1.jpg', substr($roh, $halb), $halb, strlen($roh), 0, 2)['stand'] === 'bild', 'zweiter Teil ordnet ein');
+check(Import::teil('Alt/2233/2024-03-05/kopie.jpg', $roh, 0, strlen($roh), 0, 2)['stand'] === 'doppelt', 'gleiches Bild nicht doppelt');
+$i2 = imagecreatetruecolor(50, 40); ob_start(); imagepng($i2); $png = (string)ob_get_clean();
+check(Import::teil('Alt/2233/2024-03-05/bild2.png', $png, 0, strlen($png), 0, 2)['stand'] === 'bild', 'PNG wird JPEG');
+check(Import::teil('Alt/2233/2024-03-06/bild3.jpg', 'kein Bild', 0, 9, 0, 2)['stand'] === 'fehler', 'kaputtes Bild');
+check(Import::teil('Alt/ohne/bild.jpg', $roh . 'x', 0, strlen($roh) + 1, 0, 2)['stand'] === 'ohne', 'ohne Patientennummer');
+check(Import::teil('Alt/2233/x.exe', 'MZ', 0, 2, 0, 2)['stand'] === 'fehler', 'fremde Endung');
+wirft(fn() => Import::teil('Alt/2233/2024-03-05/spaet.jpg', 'abc', 5, 10, 0, 2), 'Teile außer der Reihe');
+$dcm = str_repeat("\0", 128) . 'DICM' . 'rest';
+check(Import::teil('Alt/2233/2024-03-05/us.dcm', $dcm, 0, strlen($dcm), 0, 2)['stand'] === 'dicom' && count(glob("$dir/daten/import/2233_*.dcm")) === 1, 'DICOM wartet auf den Dienst');
+$imp = Speicher::pdo()->query("SELECT * FROM studien WHERE quelle = 'import'")->fetchAll();
+check(count($imp) === 1 && $imp[0]['name'] === 'Erika Musterfrau' && $imp[0]['geburtsdatum'] === '1958-08-12' && $imp[0]['status'] === 'uebertragen' && date('Y-m-d', (int)$imp[0]['bilder_zeit']) === '2024-03-05', 'übernommene Untersuchung: ' . json_encode($imp));
+$ib = Studien::bilder((int)$imp[0]['id']);
+check(count($ib) === 2 && Studien::datei($ib[1]) !== null && str_starts_with((string)file_get_contents((string)Studien::datei($ib[1])), "\xFF\xD8") && (int)$ib[0]['abgelegt'] > 0, 'übernommene Bilder als JPEG, nicht erneut ablegen');
+check(Import::stand() === ['studien' => 1, 'bilder' => 2, 'wartend' => 1], 'Stand der Übernahme');
+check(Uebertragung::ablage($k) === 0, 'Übernommenes geht nicht in den Netzwerkordner');
+wirft(fn() => Uebertragung::oeffnen((int)$imp[0]['id']), 'Übernommenes lässt sich nicht öffnen');
+// spätere echte Untersuchung desselben Patienten sieht die übernommene als Voruntersuchung
+$neu = Studien::anlegen(['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburtsdatum' => '1958-08-12', 'nummer' => '2233'], 'abdomen', 0, 'hand', 'anna');
+check(count(Studien::vorher(Studien::eins($neu))) === 1, 'übernommene Bilder als Voruntersuchung');
+
+// --- Löschen und Aufräumen ---
+Studien::abbrechen($neu);
+check(Studien::eins($neu)['status'] === 'abgebrochen', 'von der Warteliste genommen');
+Studien::loeschen($id);
+check(Studien::eins($id) === null && !is_dir(Studien::ordner($id)) && (int)Speicher::pdo()->query("SELECT COUNT(*) FROM messwerte WHERE studie = $id")->fetchColumn() === 0, 'gelöscht mit Bildern und Messwerten');
+echo "Sono: Fachlogik in Ordnung\n";

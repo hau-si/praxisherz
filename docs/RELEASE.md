@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.171
+
+- Neues mitgeliefertes Modul **Sono** 0.1.0-beta.1 (Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts, Bilder und Clips zurück in den
+  Netzwerkordner je Patientennummer, Befund aus Bausteinen mit vorgewähltem Normalbefund, Messwerte vom Gerät, Vergleich mit Voruntersuchungen,
+  PDF und Eintrag in die T2med-Akte, Anleitungen für die Geräte, Übernahme alter Bilderordner). Einzelheiten: `modules/sono/RELEASE.md`.
+- Seitenleiste: Symbol für Sono; Suche findet die Seiten und Einstellungen von Sono und springt in die Untersuchungsliste.
+- Vorschau und Bildskript kennen Sono (`scripts/modul-vorschau/init-sono.php`, Bilder `sono-start`, `sono-vergleich`, `sono-geraete`).
+- Nicht an einem echten Sonogerät, nicht mit echtem T2med, nicht auf der VM geprüft.
+
 ## 0.22.0-beta.170
 
 - Mitgeliefertes Modul Personal 0.1.0-beta.26 (Urlaubsplan: Jahr des Teams als Kalender mit einem Strich je abwesender Person). Nicht auf der VM.

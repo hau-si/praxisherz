@@ -145,3 +145,6 @@ require __DIR__ . '/init-personal.php';
 
 // Fragebogen: Einladungen in allen Zuständen
 require __DIR__ . '/init-fragebogen.php';
+
+// Sono: Geräte, Untersuchungen mit gezeichneten Beispielbildern, Voruntersuchungen
+require __DIR__ . '/init-sono.php';

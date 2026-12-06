@@ -41,6 +41,7 @@ SZENEN = [
     ('qm-dokument', 'QM: Lesen und bestätigen', 'Neue Fassungen zeigen die Änderungen markiert; die MFA bestätigt „gelesen und verstanden“.', 8),
     ('qm-editor', 'QM: Einfacher Editor', 'Überschriften, Listen, Checklisten, Tabellen und Bilder. Gültig wird ein Dokument erst durch das Vidieren.', 8),
     ('qm-import', 'QM: Musterdokumente übernehmen', 'Word-Dateien, zum Beispiel die QEP-Muster der KBV, samt Ordnern als Entwürfe übernehmen.', 7),
+    ('sono-start', 'Sono: Ultraschall ohne Abtippen', 'Patient aus T2med auf die Warteliste des Geräts, Bilder zurück in den Netzwerkordner, Befund aus Bausteinen – der Normalbefund ist vorgewählt.', 8),
     ('personal-team', 'Personal: Akte und Gehalt', 'Je Person eine Akte: Vertragsstände, Gehalt nach Tarif mit nächster Stufe, Stundenlohn mit und ohne Urlaub, Sonderzahlung.', 8),
     ('personal-start', 'Personal: Meine Zeit', 'Kommen, Pause und Gehen mit einem Klick. Vergessene Pausen werden ergänzt und markiert, die Woche steht neben dem Soll.', 7),
     ('personal-urlaub', 'Personal: Urlaub', 'Monatsplan des Teams mit Feiertagen und Schließtagen, Antrag und Genehmigung, Urlaubskonto und Stundenkonto.', 7),
