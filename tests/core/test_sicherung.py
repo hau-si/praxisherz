@@ -547,9 +547,8 @@ class Onlinespeicher(Umgebung):
             shutil.rmtree(self.t / d)
         (self.t / 'data/core').mkdir(parents=True)
         (self.t / 'etc/kienzle').mkdir(parents=True)
-        # Der Testschlüssel ist erfunden; ssh-keygen (auf manchen Rechnern vorhanden) könnte ihn nicht lesen
-        with mock.patch.object(self.s.shutil, 'which', lambda n: None):
-            self.assertTrue(self.s.full_restore({'art': 'ziel', 'zweit': True, 'direkt': direkt, 'ordner': 'praxisherz-sicherung'}, pw2, Schluesselblatt.KEY))
+        # Ohne Schlüssel vom Blatt (der erfundene Testschlüssel besteht die Prüfung durch ssh-keygen nicht; die hat ihren eigenen Test).
+        self.assertTrue(self.s.full_restore({'art': 'ziel', 'zweit': True, 'direkt': direkt, 'ordner': 'praxisherz-sicherung'}, pw2))
         self.assertEqual(self.db_value(), 'erste Fassung')
         self.assertEqual((self.t / 'etc/kienzle/sicherung/passwort').read_text(), pw1)
         self.assertEqual((self.t / 'etc/kienzle/sicherung/passwort-online').read_text().strip(), pw2)

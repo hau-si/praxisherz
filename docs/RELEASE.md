@@ -18,6 +18,9 @@
 - Seitenleiste: Symbol für Sono; Suche findet die Seiten und Einstellungen von Sono und springt in die Untersuchungsliste.
 - Vorschau und Bildskript kennen Sono (`scripts/modul-vorschau/init-sono.php`, Bilder `sono-start`, `sono-vergleich`, `sono-geraete`).
 - Nicht an einem echten Sonogerät, nicht mit echtem T2med, nicht auf der VM geprüft.
+- Test „Storage Box als zweites Ziel“ läuft jetzt auch auf GitHub (dort prüft `ssh-keygen` den erfundenen Testschlüssel); beta.172 wurde deshalb
+  nicht als Vorabversion veröffentlicht.
+
 ## 0.22.0-beta.172
 
 - **Onlinespeicher: Hetzner Storage Box oder anderer Speicher mit SFTP-Zugang als zweites Ziel** (Wunsch des Nutzers). Der Speicher wird wie ein
