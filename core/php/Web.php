@@ -1359,6 +1359,8 @@ final class Web {
         try { return $nr === '' ? '' : Connections::phone($nr); } catch (Problem) { return ''; }
     }
 
+    private function smsDa(): bool { try { return $this->con()->status()['sms'] !== null; } catch (Problem) { return false; } }
+
     private function smsReady(int $uid): bool {
         try { return $this->phoneOf($uid) !== '' && $this->con()->status()['sms'] !== null; } catch (Problem) { return false; }
     }
@@ -1381,7 +1383,8 @@ final class Web {
         $body = V::error($error) . V::notice($notice) . $this->clockOffer($e) . '<form method="post" action="/anmelden/code" class="box">'
             . V::input('code', 'Code aus der Authenticator-App (oder Wiederherstellungscode oder SMS-Code)', 'text', '', 'autocomplete="one-time-code" inputmode="text" required autofocus')
             . '<button>Weiter</button></form>'
-            . ($this->smsReady($uid) ? '<form method="post" action="/anmelden/code/sms"><button class="link">Code per SMS senden</button></form>' : '')
+            . ($this->smsReady($uid) ? '<form method="post" action="/anmelden/code/sms"><button class="link">Code per SMS senden</button></form>'
+                : ($this->smsDa() ? '<p><button class="link" disabled title="In Ihrem Konto ist keine gültige Handynummer hinterlegt (Mein Konto → Handynummer).">Code per SMS senden</button></p>' : ''))
             . '<form method="post" action="/abmelden"><button class="link">Abbrechen</button></form>';
         return Response::html(V::page('Code eingeben', $body, null, $this->config->practice), $error ? 401 : 200);
     }
@@ -3056,7 +3059,7 @@ final class Web {
             . $this->tipInput('absender', 'Absendername (optional, höchstens 11 Zeichen)', 'Erscheint beim Empfänger als Absender, z. B. „Praxis“. Nur Buchstaben und Ziffern, keine Leerzeichen; leer = Standard von seven.io.', 'text', (string)($sms['absender'] ?? ''), 'maxlength="16" placeholder="Praxis"')
             . '<button>Speichern</button></form>'
             . ($sms ? $this->testLine($st['tests'], 'sms') . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'sms']) . '<button>Schlüssel prüfen</button></form> '
-                . '<form method="post" action="/verwaltung/verbindungen" class="inline grp">' . $this->hidden('testsms') . '<input type="tel" name="an" placeholder="01701234567" required maxlength="30" aria-label="Handynummer der Test-SMS"> <button>Test-SMS senden</button></form> '
+                . '<form method="post" action="/verwaltung/verbindungen" class="inline grp">' . $this->hidden('testsms') . '<input type="tel" name="an" placeholder="01701234567" required maxlength="30" aria-label="Handynummer der Test-SMS"> <button data-handy="an">Test-SMS senden</button></form> '
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'sms']) . '<button class="danger" data-loeschen="Wirklich entfernen?">Entfernen</button></form></div>' : '')
             . '</section>';
         // Letterxpress

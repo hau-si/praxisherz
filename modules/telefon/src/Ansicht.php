@@ -621,7 +621,7 @@ final class Ansicht {
             . ($nr === '' ? '<small class="muted">Die Rückrufnummer ist keine Handynummer oder unbekannt; bitte die Nummer aus der Akte eintragen.</small>' : '')
             . '<small class="muted">SMS sind nicht verschlüsselt: keine Befunde oder Diagnosen. Höchstens ' . Antworttexte::MAX_TEXT . ' Zeichen. Texte ändern unter Einstellungen → Antworttexte.</small>'
             . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true) : '')
-            . '<button class="primary" type="submit">' . ($offen ? 'SMS senden und erledigt' : 'SMS senden') . '</button></form></details>';
+            . '<button class="primary" type="submit" data-handy="an">' . ($offen ? 'SMS senden und erledigt' : 'SMS senden') . '</button></form></details>';
     }
 
     /** Einstellungen → Antworttexte: Vorlagen für SMS mit Platzhaltern je Art, dazu das Kürzel für Akteneinträge. */
@@ -690,9 +690,11 @@ final class Ansicht {
         $o .= '<form method="post" action="' . $b . '/sms" class="tf-form">' . $csrf . '<input type="hidden" name="aktion" value="sms-senden">';
         if ($nummern) {
             $o .= '<fieldset><legend>An</legend>';
-            foreach ($nummern as $i => $n) {
-                $o .= '<label class="check"><input type="radio" name="an" value="' . $h($n['nummer']) . '"' . ($i === 0 ? ' checked' : '') . '> ' . $h($n['anzeige'])
-                    . ($n['mobil'] ? '' : ' <span class="tag warn">Festnetz – SMS kommt meist nicht an</span>') . '</label>';
+            $erste = true;
+            foreach ($nummern as $n) {
+                $o .= '<label class="check"><input type="radio" name="an" value="' . $h($n['nummer']) . '"' . ($n['mobil'] ? ($erste ? ' checked' : '') : ' disabled') . '> ' . $h($n['anzeige'])
+                    . ($n['mobil'] ? '' : ' <span class="tag warn">keine Handynummer – SMS nicht möglich</span>') . '</label>';
+                if ($n['mobil']) $erste = false;
             }
             $o .= '<label>Andere Nummer<input name="an_frei" type="tel" maxlength="40" value="' . $h((string)$c['an']) . '" placeholder="leer lassen, wenn oben gewählt"></label></fieldset>';
         } else {
@@ -709,7 +711,7 @@ final class Ansicht {
             . '<label>Text<textarea name="text" rows="5" maxlength="' . Antworttexte::MAX_TEXT . '" required>' . $h((string)$c['text']) . '</textarea></label>'
             . '<small class="muted">Höchstens ' . Antworttexte::MAX_TEXT . ' Zeichen. SMS sind nicht verschlüsselt – bitte keine Befunde oder Diagnosen schreiben.</small>'
             . ($p !== null ? '<label class="check"><input type="checkbox" name="akte" value="1" checked> In die T2med-Akte eintragen</label>' : '')
-            . '<button class="primary mit-icon" type="submit">' . self::sym('senden') . 'SMS senden</button></form></section></div></div>';
+            . '<button class="primary mit-icon" type="submit" data-handy="an_frei,an">' . self::sym('senden') . 'SMS senden</button></form></section></div></div>';
         return $o;
     }
 

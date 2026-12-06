@@ -156,8 +156,13 @@ final class Connections {
         $n = preg_replace('/[\s\/()-]+/', '', trim($raw)) ?? '';
         if (str_starts_with($n, '00')) $n = '+' . substr($n, 2);
         elseif (str_starts_with($n, '0')) $n = '+49' . substr($n, 1);
-        if (!preg_match('/^\+[1-9][0-9]{7,14}$/D', $n)) throw new Problem('Handynummer bitte so eingeben: +491701234567 oder 01701234567.', 422);
+        if (!self::mobil($n)) throw new Problem('Bitte eine gültige Handynummer eingeben: +491701234567 oder 01701234567.', 422);
         return $n;
+    }
+
+    /** Internationale Nummer, die der Form nach ein Handy sein kann: deutsche nur mit Mobilvorwahl 015x/016x/017x, ausländische werden nicht beurteilt. */
+    public static function mobil(string $n): bool {
+        return preg_match('/^\+[1-9][0-9]{7,14}$/D', $n) === 1 && (!str_starts_with($n, '+49') || preg_match('/^\+491[567][0-9]{7,10}$/D', $n) === 1);
     }
 
     public function testSms(string $to): void { $this->write(['action' => 'pruefen', 'art' => 'testsms', 'an' => self::phone($to)]); }

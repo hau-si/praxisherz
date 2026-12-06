@@ -1,5 +1,16 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.181
+
+- **SMS nur an gültige Handynummern** (Wunsch des Nutzers): Überall, wo Praxisherz eine SMS verschickt, wird die Nummer der Form nach geprüft
+  (deutsche Nummern nur mit Mobilvorwahl 015x/016x/017x, ausländische mit Ländervorwahl); Festnetznummern werden abgelehnt – auch zentral im
+  Nachrichten-Ausgang für alle Module (`KienzleModul::smsSenden`, neu `KienzleModul::handy`). Knöpfe mit `data-handy="feld"` graut `core.js` aus,
+  solange im genannten Feld keine gültige Handynummer steht (`Praxisherz.handy`). Basis: „Test-SMS senden“ unter Einrichtung → Verbindungen;
+  „Code per SMS senden“ bei der Anmeldung ist ausgegraut, wenn im Konto keine gültige Handynummer steht.
+- Mitgeliefert: Kasse 2.3.4-beta.97 (neue Einstellung: ohne gültige Handynummer und ohne Einwilligung in das Geburtsdatum per Post),
+  Telefon 0.1.0-beta.68, Fragebogen 0.1.0-beta.26.
+- Der Lizenzserver (SMS an die eigene Nummer der Verwaltung) ist nicht geändert. Nicht im Browser und nicht auf der VM geprüft.
+
 ## 0.22.0-beta.180
 
 - Mitgeliefert: Kasse 2.3.4-beta.96, Fragebogen 0.1.0-beta.25, Signatur 0.1.0-beta.70 (Patient wählt beim Rechnungsversand per E-Mail, ob das

@@ -159,6 +159,11 @@ final class Versand {
         if ($w['weg'] === 'mail') {
             $grund = ($row['mail_status'] ?? '') === 'sent' ? 'Bereits per E-Mail gesendet.' : $this->mail->hindernis($row, $w['email'], $w['handy'], $w['passwort']);
             if ($grund === '') return $aus('mail');
+            // Passwort per SMS, aber keine gültige Handynummer – und der Patient hat dem Geburtsdatum als Passwort nicht zugestimmt: auf Wunsch der Praxis per Post.
+            $ohneHandy = $this->config->get('versand', 'ohne_handy', false) && ($row['mail_status'] ?? '') !== 'sent' && $w['passwort'] !== 'birthdate'
+                && $this->mail->wegFuer($w['passwort']) === 'sms' && !RechnungMail::mobil($w['handy'])
+                && $this->mail->hindernis($row, $w['email'], '+4917000000000', $w['passwort']) === '';   // sonst stünde dem Versand noch etwas anderes im Weg
+            if ($ohneHandy && $postGrund === '') return $aus('post');
             $ersatz = $this->config->get('versand', 'ersatz', false) && ($row['mail_status'] ?? '') !== 'sent';
             return $ersatz && $postGrund === '' ? $aus('post') : $aus('', $grund);
         }

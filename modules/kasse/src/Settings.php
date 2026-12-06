@@ -86,6 +86,8 @@ final class Settings {
                 'help' => 'Per SMS: zufälliges Passwort, je Versand neu, auf einem zweiten Weg (braucht SMS unter Einrichtung → Verbindungen und die Handynummer). Geburtsdatum: bequemer, aber schwächer – wer das Geburtsdatum kennt, kann die Rechnung öffnen.'],
             'standard' => ['type' => 'choice', 'label' => 'Sammelversand: Patienten ohne gespeicherten Versandweg', 'default' => 'none', 'choices' => Versand::STANDARD],
             'duplikat' => ['type' => 'bool', 'label' => 'Bei Postversand ein Duplikat beilegen, wenn für den Patienten nichts anderes gespeichert ist', 'default' => false],
+            'ohne_handy' => ['type' => 'bool', 'label' => 'Per Post senden, wenn die gültige Handynummer für das Passwort per SMS fehlt und der Patient dem Geburtsdatum als Passwort nicht zugestimmt hat', 'default' => false,
+                'help' => 'Gilt für Patienten mit dem Versandweg E-Mail und Passwort per SMS. Hat der Patient im Fragebogen oder am Unterschriftenpad das Geburtsdatum als Passwort gewählt, geht die Rechnung weiter per E-Mail.'],
             'ersatz' => ['type' => 'bool', 'label' => 'Sammelversand: per Post senden, wenn E-Mail nicht möglich ist (z. B. Handynummer fehlt)', 'default' => false],
         ]],
         'invoice_export' => ['label' => 'Ablage im Netzwerkordner', 'fields' => [
