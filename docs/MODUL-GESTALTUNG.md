@@ -70,6 +70,7 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 - Liniensymbole im 24er-Raster, 18 × 18 px, Strichstärke immer 2, `aria-hidden="true"`. Keine Emojis und keine Zeichen wie Stern oder Zahnrad als Symbol, keine Bilddateien.
 - Gleiche Bedeutung, gleiches Symbol in allen Modulen (Auswahl; alle Namen stehen in `Symbole::GRUPPEN`): `start`, `liste` (Vorgänge, Listen, Protokolle), `einstellungen` (immer zuletzt),
   `statistik`, `bearbeiten`, `loeschen`, `ansehen`, `aktualisieren`, `archiv`, `senden`, `drucken`, `telefon`, `fax`, `mail`, `sms`, `karte`, `bar`, `ueberweisung`, `stern`/`stern-voll` (Favorit).
+  Untersuchungsarten der Sonographie: `sono-abdomen`, `sono-urogenital`, `sono-carotis`, `sono-echo`, `sono-venen`, `sono-schilddruese`.
 - **Patient aus T2med:** überall dieselbe Marke mit rotem Herz und „T2med“: `KienzleModul::t2medMarke()` bzw. `Praxisherz.t2medMarke()` (`.tag.t2med`). Nur zeigen, wenn der Patient wirklich per FHIR aus T2med kam.
 - Reine Symbolknöpfe (ohne Text, z. B. Löschen in Tabellenzeilen) brauchen `title` und `aria-label`.
 - `tests/core/test_symbole.py` lehnt eigene Zeichnungen, Emoji und andere Strichstärken in Modulen ab (Ausnahmen mit Grund dort in `AUSNAHMEN`).

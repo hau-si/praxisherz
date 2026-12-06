@@ -62,8 +62,8 @@ final class Uebertragung {
         $extra = $nicht = [];
         if ($akte && ($e['bogen']['akte'] ?? true)) {
             try {
-                $fhir->eintragAblegen($kontext, $token, (string)($e['bogen']['kuerzel'] ?? 'FB'), Boegen::akteText($e['bogen'], $inhalt, (string)$e['titel']), time());
-                $extra[] = 'Akteneintrag geschrieben.';
+                $fhir->eintragAblegen($kontext, $token, (string)($e['bogen']['kuerzel'] ?? 'FB'), Boegen::akteText($e['bogen'], $inhalt, (string)$e['titel']), time(), $eigene = Boegen::akteEintraege($e['bogen'], $inhalt));
+                $extra[] = $eigene ? 'Akteneinträge geschrieben (' . (count($eigene) + 1) . ').' : 'Akteneintrag geschrieben.';
             } catch (\InvalidArgumentException | \RuntimeException $x) {
                 $nicht[] = 'Akteneintrag: ' . $x->getMessage();
             }

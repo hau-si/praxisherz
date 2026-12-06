@@ -265,8 +265,75 @@ check(count($ordner) === 2 && preg_match('~^Sono/4711/\d{4}-\d{2}-\d{2}_Abdomen_
 $namen = array_column($metas, 'name');
 check(in_array('Bild-001.jpg', $namen, true) && in_array('Befund.pdf', $namen, true), 'Dateinamen');
 check(Uebertragung::ablage($k) === 0, 'nichts doppelt');
+
+// --- Auslagern: Bilder liegen nur noch im Netzwerkordner und kommen über den Lesezugriff der Basis zurück ---
+$fb = Studien::bilder($id);
+$ort = json_decode((string)$fb[0]['nas'], true);
+check($ort['z'] === 'nas' && preg_match('~^Sono/4711/\d{4}-\d{2}-\d{2}_Abdomen_PH00000001$~', $ort['o']) === 1 && $ort['n'] === 'Bild-001.jpg', 'Ort im Netzwerkordner gemerkt: ' . $fb[0]['nas']);
+check(Uebertragung::ausgelagert($id) === ['fern' => 0, 'unterwegs' => 0] && Ansicht::fernHinweis(Studien::eins($id), $fb, '/sono/?id=' . $id) === '', 'nichts ausgelagert: kein Hinweis');
+$gross = (string)Studien::datei($fb[0]);
+$inhalt = (string)file_get_contents($gross);
+unlink($gross);                                                     // so hinterlässt es der Dienst nach der eingestellten Zeit
+Speicher::pdo()->exec('UPDATE bilder SET ausgelagert = ' . time() . ' WHERE id = ' . (int)$fb[0]['id']);
+check(Studien::datei(Studien::bild((int)$fb[0]['id'])) === null && Studien::datei($fb[0], 'klein') !== null, 'große Datei fort, Vorschau bleibt');
+$hin = Ansicht::fernHinweis(Studien::eins($id), Studien::bilder($id), '/sono/?id=' . $id);
+check(str_contains($hin, 'Ein Bild liegt nur noch im Netzwerkordner') && str_contains($hin, 'value="holen"'), 'Hinweis mit Knopf');
+check(wirft(fn() => Uebertragung::holenStarten($k, $id), 'Basis aktualisieren') !== '', 'ohne Lesezugriff der Basis: klare Meldung');
+foreach (['holen', 'geholt'] as $o) mkdir("$dir/ablage/$o", 0770);
+file_put_contents("$dir/verbindungen/sono.json", json_encode(['t2med' => json_decode((string)file_get_contents("$dir/verbindungen/sono.json"), true)['t2med'] ?? null,
+    'ablage' => ['ausgang' => "$dir/ablage", 'holen' => "$dir/ablage/holen", 'geholt' => "$dir/ablage/geholt", 'ziele' => [['id' => 'nas', 'name' => 'Praxis-NAS']]]]));
+check(Uebertragung::holenStarten($k, $id) === 1 && Uebertragung::holenStarten($k, $id) === 0, 'eine Anfrage, nicht doppelt');
+$anfragen = glob("$dir/ablage/holen/*.json");
+$anfrage = json_decode((string)file_get_contents($anfragen[0]), true);
+check(count($anfragen) === 1 && $anfrage === ['ziel' => 'nas', 'ordner' => $ort['o'], 'name' => 'Bild-001.jpg'], 'Anfrage an die Basis: ' . json_encode($anfrage));
+check(str_contains(Ansicht::fernHinweis(Studien::eins($id), Studien::bilder($id), '/'), 'data-so-holen="' . $id . '"'), 'Wartezeile, solange geholt wird');
+check(Uebertragung::holenEinsammeln($k, $id) === ['offen' => 1, 'geholt' => 0, 'fehler' => ''], 'noch unterwegs');
+$job = basename($anfragen[0], '.json');
+file_put_contents("$dir/ablage/geholt/$job.daten", 'kein Bild');       // die Basis antwortet – mit etwas Falschem
+file_put_contents("$dir/ablage/geholt/$job.json", '{"ok":true}');
+unlink($anfragen[0]);
+$e = Uebertragung::holenEinsammeln($k, $id);
+check($e['geholt'] === 0 && $e['fehler'] !== '' && Studien::datei(Studien::bild((int)$fb[0]['id'])) === null && !is_file("$dir/ablage/geholt/$job.daten"), 'falscher Inhalt wird nicht übernommen');
+Uebertragung::holenStarten($k, $id);
+$job = basename(glob("$dir/ablage/holen/*.json")[0], '.json');
+file_put_contents("$dir/ablage/geholt/$job.json", '{"ok":false,"meldung":"Datei nicht gefunden."}');
+check(Uebertragung::holenEinsammeln($k, $id)['fehler'] === 'Datei nicht gefunden.' && Uebertragung::ausgelagert($id) === ['fern' => 1, 'unterwegs' => 0], 'Fehler der Basis kommt an');
+Uebertragung::holenStarten($k, $id, time() - Uebertragung::HOLEN_FRIST - 5);
+check(str_contains(Uebertragung::holenEinsammeln($k, $id)['fehler'], 'nicht geantwortet') && !glob("$dir/ablage/holen/*.json"), 'keine Antwort: Anfrage endet nach der Frist');
+Uebertragung::holenStarten($k, $id);
+$job = basename(glob("$dir/ablage/holen/*.json")[0], '.json');
+file_put_contents("$dir/ablage/geholt/$job.daten", $inhalt);
+file_put_contents("$dir/ablage/geholt/$job.json", '{"ok":true}');
+$e = Uebertragung::holenEinsammeln($k, $id);
+$zb = Studien::bild((int)$fb[0]['id']);
+check($e === ['offen' => 0, 'geholt' => 1, 'fehler' => ''] && file_get_contents((string)Studien::datei($zb)) === $inhalt && (int)$zb['ausgelagert'] === 0 && (int)$zb['geholt'] > 0 && $zb['hol_job'] === '', 'Bild ist zurück: ' . json_encode($e));
+check(!glob("$dir/ablage/geholt/*") && Uebertragung::ausgelagert($id)['fern'] === 0, 'aufgeräumt');
+// Bilder aus früheren Versionen bekommen den Ort nachgetragen
+Speicher::pdo()->exec("UPDATE bilder SET nas = '' WHERE id = " . (int)$fb[0]['id']);
+Uebertragung::ablage($k);
+check(json_decode((string)Studien::bild((int)$fb[0]['id'])['nas'], true) === $ort, 'Ort nachgetragen');
 Uebertragung::oeffnen($id);
 check(Studien::eins($id)['status'] === 'befund', 'wieder geöffnet');
+
+// --- Symbole je Untersuchungsart, Diagnosen an allen mitgelieferten Vorlagen, Beispiel-Befund ---
+require_once dirname(__DIR__, 3) . '/core/php/Symbole.php';
+foreach (Bausteine::ARTEN as $art => $name) {
+    check(isset(Bausteine::SYMBOLE[$art]) && isset(\Kienzle\Core\Symbole::ALLE[Bausteine::SYMBOLE[$art]]), "Symbol für $name");
+    if ($art === 'frei') continue;
+    $zahl = ['akut' => 0, 'dauerhaft' => 0];
+    foreach (Bausteine::vorlage($art)['organe'] as $o) foreach ($o['bausteine'] as $b) {
+        if (!isset($b['d'])) continue;
+        check($b['a'] && !$b['n'], "$name: Diagnose nur an auffälligen Bausteinen ({$b['t']})");
+        check(preg_match('/^[A-Z]\d{2}(\.\d{1,2})?$/', $b['d']['icd']) === 1 && $b['d']['text'] !== '', "$name: ICD-Code {$b['d']['icd']}");
+        $zahl[$b['d']['rel']]++;
+    }
+    check($zahl['akut'] + $zahl['dauerhaft'] >= 5, "$name: Diagnosen hinterlegt: " . json_encode($zahl));
+}
+foreach (array_keys(Pdf::LAYOUTS) as $l) {
+    $bsp = Uebertragung::beispielPdf($k, $l);
+    check(str_starts_with($bsp, '%PDF-') && strlen($bsp) > 3000 && !str_contains($bsp, '4711'), "Beispiel-Befund $l");
+}
+check((int)Speicher::pdo()->query("SELECT COUNT(*) FROM studien WHERE nr = 'S-BEISPIEL'")->fetchColumn() === 0, 'das Beispiel legt keine Untersuchung an');
 
 // --- Hinweise: nur Zahlen ---
 $h = Studien::hinweise($k);

@@ -17,6 +17,7 @@ final class Symbole {
         'Nachrichten' => ['telefon', 'anruf', 'sms', 'mail', 'brief', 'fax', 'eingang', 'adressbuch', 'notiz', 'glocke', 'sprache', 'ansage', 'musik', 'tasten'],
         'Dokumente und Geräte' => ['dokument', 'pdf', 'kopfzeile', 'fusszeile', 'checkliste', 'bild', 'ordner', 'tabelle', 'link', 'qr', 'etikett', 'geraet', 'bildschirm', 'pad', 'unterschrift', 'warenkorb', 'vorrat', 'stern', 'stern-voll', 'herz', 'herz-voll', 'schloss', 'schluessel'],
         'Zustand' => ['ok', 'warnung', 'fehler', 'wartet', 'pause'],
+        'Sonographie' => ['sono-abdomen', 'sono-urogenital', 'sono-carotis', 'sono-echo', 'sono-venen', 'sono-schilddruese'],
     ];
 
     public const ALLE = [
@@ -108,6 +109,13 @@ final class Symbole {
         'herz-voll' => '<path fill="currentColor" d="M12 20s-7-4.4-9-8.6A4.8 4.8 0 0112 6a4.8 4.8 0 019 5.4C19 15.6 12 20 12 20z"/>',
         'schloss' => '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
         'schluessel' => '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
+        // Sonographie: je Untersuchungsart ein Zeichen (Leber, Niere, Gefäßgabel, Herz mit Kurve, Bein, Schilddrüse)
+        'sono-abdomen' => '<path d="M3 10c0-2.5 2-4.5 5-4.5h8.5c2.5 0 4.5 1.3 4.5 3.3 0 3-3.6 4-7 5.4-3 1.3-4.3 4.3-7 4.3-2.6 0-4-3.5-4-8.5z"/><path d="M12 5.5v5"/>',
+        'sono-urogenital' => '<path d="M9 3.5c-3.3 0-5.5 3.6-5.5 8.5s2.2 8.5 5.5 8.5c2.4 0 4-1.5 4-3.4 0-1.6-1.6-2.1-1.6-5.1s1.6-3.5 1.6-5.1c0-1.9-1.6-3.4-4-3.4z"/><path d="M11.5 12H15c2 0 3.5 1.5 3.5 4v4.5"/>',
+        'sono-carotis' => '<path d="M12 21v-7"/><path d="M12 14c0-4.5-4-4.5-4-11"/><path d="M12 14c0-4.5 4-4.5 4-11"/>',
+        'sono-echo' => '<path d="M12 20s-7-4.4-9-8.6A4.8 4.8 0 0112 6a4.8 4.8 0 019 5.4C19 15.6 12 20 12 20z"/><path d="M6.5 12H9l1.5-2.5 2 5 1.5-2.5h3.5"/>',
+        'sono-venen' => '<path d="M8.5 3v7.5c0 2 .5 3 .5 5V18H7.5C6 18 5 19 5 20.5h10V15c0-2 1-3 1-5V3"/><path d="M12.5 3v6.5"/>',
+        'sono-schilddruese' => '<path d="M7.5 4.5c-2 2.5-2.8 6-2.3 9.8.3 2.4 1.6 4.2 3.3 4.2 1.7 0 2.5-1.7 2.5-3.5h2c0 1.8.8 3.5 2.5 3.5 1.7 0 3-1.8 3.3-4.2.5-3.8-.3-7.3-2.3-9.8-.5 3.5-1.5 6.3-3.5 7.5h-2c-2-1.2-3-4-3.5-7.5z"/>',
         // Zustand
         'ok' => '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
         'warnung' => '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>',

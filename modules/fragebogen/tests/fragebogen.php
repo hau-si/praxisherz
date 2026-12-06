@@ -20,16 +20,30 @@ $k = new KienzleModul('fragebogen', ['KIENZLE_BENUTZER' => 'anna'], "$dir/verbin
 // ---- Fragebögen ---------------------------------------------------------------------------------------------------------
 Boegen::musterAnlegen();
 $alle = Boegen::alle();
-check(count($alle) === 6 && count(Boegen::alle(true)) === 3, 'sechs Muster; CAT und die beiden Muster aus Dateien ausgeschaltet');
+check(count($alle) === 15 && count(Boegen::alle(true)) === 3, 'fünfzehn Muster; CAT und alle Muster aus Dateien ausgeschaltet');
 $titel = array_column($alle, 'titel');
-foreach (['Aufnahmebogen', 'Datenschutzerklärung', 'Gesundheitsuntersuchung', 'CAT-Test (COPD)', 'Aufnahmebogen (ausführlich)', 'Aufnahmebogen Privatpatienten'] as $t) check(in_array($t, $titel, true), "Muster $t");
+foreach (['Aufnahmebogen', 'Datenschutzerklärung', 'Gesundheitsuntersuchung', 'CAT-Test (COPD)', 'Aufnahmebogen (ausführlich)', 'Aufnahmebogen Privatpatienten', 'Rechnungsversand (Privatpatienten)', 'Reisemedizinische Beratung',
+    'Kopfschmerz-Fragebogen', 'ACT – Asthmakontrolltest', 'DMP Asthma – Verlaufsbogen', 'DMP COPD – Verlaufsbogen', 'DMP KHK – Verlaufsbogen', 'DMP Diabetes mellitus Typ 2 – Verlaufsbogen', 'DMP Osteoporose – Verlaufsbogen'] as $t) check(in_array($t, $titel, true), "Muster $t");
 Boegen::loeschen($alle[0]['id']);
 Boegen::musterAnlegen();
-check(count(Boegen::alle()) === 5, 'gelöschte Muster kommen nicht wieder');
+check(count(Boegen::alle()) === 14, 'gelöschte Muster kommen nicht wieder');
+// Vorhandene Installation (Merkliste kennt nur die ersten beiden Dateien): neue Muster kommen einmal dazu, ausgeschaltet; Gelöschte und Vorhandene nicht wieder
+$mvWeg = array_values(array_filter(Boegen::alle(), fn($b) => in_array($b['muster'], ['reise', 'kopfschmerz', 'dmpkhk'], true)));
+foreach ($mvWeg as $b) Boegen::loeschen($b['id']);
+Speicher::setzen('muster_dateien', json_encode(['aufnahmelang', 'privat', 'dmpkhk', 'act']));
+Boegen::musterAnlegen();
+$mvDa = array_column(Boegen::alle(), 'aktiv', 'muster');
+check(count($mvWeg) === 3 && count(Boegen::alle()) === 13 && isset($mvDa['reise'], $mvDa['kopfschmerz']) && !isset($mvDa['dmpkhk']) && !isset($mvDa['act']) && !$mvDa['reise'] && json_decode(Speicher::wert('muster_dateien'), true) == array_merge(['aufnahmelang', 'privat', 'dmpkhk', 'act'], array_values(array_diff(Muster::DATEIEN, ['aufnahmelang', 'privat', 'dmpkhk', 'act']))),
+    'neue Muster kommen in vorhandene Installationen, jede Kennung einmal');
+Boegen::musterAnlegen();
+check(count(Boegen::alle()) === 13, 'kein zweites Mal');
+foreach (array_filter(Boegen::alle(), fn($b) => !in_array($b['muster'], ['aufnahme', 'datenschutz', 'checkup', 'cat', 'aufnahmelang', 'privat', ''], true)) as $b) Boegen::loeschen($b['id']);
 // Muster aus Dateien: vollständig lesbar, mit englischer Fassung für jeden Baustein, Bedingungen und Unterschriften bleiben erhalten
-check(array_keys(Muster::dateien()) === Muster::DATEIEN, 'beide Musterdateien lesbar');
+check(array_keys(Muster::dateien()) === Muster::DATEIEN, 'alle Musterdateien lesbar');
 foreach (Muster::dateien() as $schluessel => $m) {
     $p = Boegen::pruefen($m);
+    check(array_column($p['bausteine'], 'id') === array_column($m['bausteine'], 'id') && ($m['aktiv'] ?? true) === false && $p['kuerzel'] !== '' && mb_strlen($m['kurz']) <= 120 && mb_strlen($m['titel'] . ' (neues Muster)') <= 80, "Muster $schluessel: gültig, Kennungen bleiben, ausgeschaltet");
+    if (!in_array($schluessel, ['aufnahmelang', 'privat'], true)) continue;
     check(array_column($p['bausteine'], 'id') === array_column($m['bausteine'], 'id') && count($p['sprachen']['en']['bausteine']) === count($p['bausteine']), "Muster $schluessel: Kennungen und englische Fassung vollständig");
     check(($m['aktiv'] ?? true) === false && end($p['bausteine'])['typ'] === 'unterschrift', "Muster $schluessel: ausgeschaltet, endet mit Unterschrift");
 }
@@ -307,6 +321,47 @@ foreach ([['handy' => '12'], ['mail' => 'keine-mail']] as $falsch) {
     try { Boegen::antwortenPruefen($auf, $falsch + ['grund' => 'x', 'med' => 'nein', 'all' => 'nein']); check(false, 'ungültiger Kontakt angenommen'); } catch (InvalidArgumentException) {}
 }
 try { Boegen::pruefen(['bausteine' => [['typ' => 'zahl', 'id' => 'a', 'frage' => 'x'], ['typ' => 'ergebnis', 'frage' => 'BMI', 'rechnung' => 'bmi', 'groesse' => 'a', 'gewicht' => 'b']]]); check(false, 'BMI ohne Gewicht'); } catch (InvalidArgumentException) {}
+// Rauchen: Ja/Nein, Zigaretten je Tag, Jahre und das Rechenfeld Packungsjahre (Zigaretten ÷ 20 × Jahre)
+$rauch = Boegen::pruefen(['titel' => 'Rauchen', 'bausteine' => [
+    ['id' => 'rauch', 'typ' => 'janein', 'frage' => 'Rauchen Sie?', 'kurz' => 'Raucher'],
+    ['id' => 'zig', 'typ' => 'zahl', 'frage' => 'Wie viele Zigaretten rauchen Sie pro Tag?', 'kurz' => 'Zigaretten/Tag', 'wenn' => ['id' => 'rauch', 'wert' => 'ja']],
+    ['id' => 'jahre', 'typ' => 'zahl', 'frage' => 'Seit wie vielen Jahren rauchen Sie?', 'kurz' => 'Raucher seit', 'einheit' => 'Jahren', 'wenn' => ['id' => 'rauch', 'wert' => 'ja']],
+    ['id' => 'py', 'typ' => 'ergebnis', 'frage' => 'Packungsjahre', 'rechnung' => 'packyears', 'zig' => 'zig', 'jahre' => 'jahre']]]);
+$er = Boegen::ergebnisse($rauch, ['rauch' => 'ja', 'zig' => '30', 'jahre' => '15']);
+check(count($er) === 1 && $er[0]['wert'] === 22.5 && $er[0]['text'] === '22,5', 'Packungsjahre 30 Zigaretten × 15 Jahre: ' . json_encode($er));
+check(Boegen::ergebnisse($rauch, ['rauch' => 'ja', 'zig' => '20', 'jahre' => '10'])[0]['text'] === '10' && Boegen::ergebnisse($rauch, ['rauch' => 'nein']) === [] && Boegen::ergebnisse($rauch, ['rauch' => 'ja', 'zig' => '20']) === [], 'Packungsjahre nur mit beiden Angaben');
+$akteR = Boegen::akteText($rauch, ['antworten' => ['rauch' => 'ja', 'zig' => '30', 'jahre' => '15']], 'Rauchen');
+check(str_contains($akteR, "Raucher: Ja") && str_contains($akteR, "Zigaretten/Tag: 30") && str_contains($akteR, "Raucher seit: 15 Jahren") && str_contains($akteR, "Packungsjahre: 22,5"), 'Rauchen im Akteneintrag: ' . $akteR);
+$akteN = Boegen::akteText($rauch, ['antworten' => ['rauch' => 'nein']], 'Rauchen');
+check(str_contains($akteN, 'Raucher: Nein') && !str_contains($akteN, 'Packungsjahre') && !str_contains($akteN, 'nicht berechenbar'), 'Nichtraucher ohne Packungsjahre: ' . $akteN);
+check(!in_array('py', array_column(Boegen::fuerBriefkasten($rauch)['bausteine'], 'id'), true), 'Rechenfeld geht nicht an den Briefkasten');
+try { Boegen::pruefen(['titel' => 'x', 'bausteine' => [['typ' => 'zahl', 'id' => 'a', 'frage' => 'x'], ['typ' => 'ergebnis', 'frage' => 'py', 'rechnung' => 'packyears', 'zig' => 'a', 'jahre' => 'fehlt']]]); check(false, 'Packungsjahre ohne Jahre'); } catch (InvalidArgumentException) {}
+// Art des Eintrags je Frage: eigener Freitext mit Überschrift, Anamnese oder Befund; gleiche Art und Überschrift = ein Eintrag
+$eig = ['art' => 'freitext', 'titel' => 'Rauchen'];
+$rauch2 = Boegen::pruefen(['titel' => 'Aufnahme', 'bausteine' => [
+    ['id' => 'grund', 'typ' => 'text', 'frage' => 'Warum kommen Sie?', 'kurz' => 'Grund'],
+    ['id' => 'rauch', 'typ' => 'janein', 'frage' => 'Rauchen Sie?', 'kurz' => 'Raucher', 'eintrag' => $eig],
+    ['id' => 'zig', 'typ' => 'zahl', 'frage' => 'Zigaretten pro Tag?', 'kurz' => 'Zigaretten/Tag', 'wenn' => ['id' => 'rauch', 'wert' => 'ja'], 'eintrag' => $eig],
+    ['id' => 'jahre', 'typ' => 'zahl', 'frage' => 'Seit wie vielen Jahren?', 'kurz' => 'Raucher seit', 'einheit' => 'Jahren', 'wenn' => ['id' => 'rauch', 'wert' => 'ja'], 'eintrag' => $eig],
+    ['id' => 'py', 'typ' => 'ergebnis', 'frage' => 'Packungsjahre', 'rechnung' => 'packyears', 'zig' => 'zig', 'jahre' => 'jahre', 'eintrag' => $eig],
+    ['id' => 'vor', 'typ' => 'textlang', 'frage' => 'Vorerkrankungen?', 'kurz' => 'Vorerkrankungen', 'eintrag' => ['art' => 'anamnese', 'titel' => 'Eigenangabe']],
+    ['id' => 'info', 'typ' => 'info', 'frage' => 'Danke', 'text' => 'x', 'eintrag' => $eig]]]);
+check(!isset($rauch2['bausteine'][6]['eintrag']) && $rauch2['bausteine'][1]['eintrag'] === $eig, 'Eintragsart gespeichert, nicht am Hinweistext');
+$inh = ['antworten' => ['grund' => 'Husten', 'rauch' => 'ja', 'zig' => '20', 'jahre' => '10', 'vor' => 'Asthma']];
+$haupt = Boegen::akteText($rauch2, $inh, 'Aufnahme');
+$eigene = Boegen::akteEintraege($rauch2, $inh);
+check($haupt === "Aufnahme\nGrund: Husten", 'gemeinsamer Eintrag ohne die Fragen mit eigenem Eintrag: ' . $haupt);
+check($eigene === [['art' => 'freitext', 'titel' => 'Rauchen', 'text' => "Raucher: Ja\nZigaretten/Tag: 20\nRaucher seit: 10 Jahren\nPackungsjahre: 10"], ['art' => 'anamnese', 'titel' => 'Eigenangabe', 'text' => "Eigenangabe\nVorerkrankungen: Asthma"]], 'eigene Einträge: ' . json_encode($eigene, JSON_UNESCAPED_UNICODE));
+check(Boegen::akteEintraege($rauch, ['antworten' => ['rauch' => 'ja']]) === [], 'ohne Feld „eintrag“ kein eigener Eintrag');
+$bundle = \KienzleFragebogen\Fhir::eintragRessource('ctx-1', 'FB', $haupt, time(), $eigene);
+$profile = array_map(fn($x) => basename($x['resource']['meta']['profile'][0]), $bundle['entry']);
+check($profile === ['FhirApiObservationFreitext|1.0.0', 'FhirApiObservationFreitext|1.0.0', 'FhirApiObservationAnamnese|1.0.0'] && $bundle['entry'][1]['resource']['extension'][0]['valueString'] === 'Rauchen'
+    && !isset($bundle['entry'][2]['resource']['extension']) && $bundle['type'] === 'transaction', 'Einträge in einer Transaktion mit passendem Profil: ' . json_encode($profile));
+check(!str_contains(json_encode(Boegen::fuerBriefkasten($rauch2)), 'eintrag'), 'Eintragsart geht nicht an den Briefkasten');
+foreach ([['art' => 'freitext', 'titel' => ''], ['art' => 'befund', 'titel' => '<b>']] as $falsch) {
+    try { Boegen::pruefen(['titel' => 'x', 'bausteine' => [['id' => 'a', 'typ' => 'text', 'frage' => 'x', 'eintrag' => $falsch]]]); check(false, 'falsche Eintragsart angenommen'); } catch (InvalidArgumentException) {}
+}
+check(!isset(Boegen::pruefen(['titel' => 'x', 'bausteine' => [['id' => 'a', 'typ' => 'text', 'frage' => 'x', 'eintrag' => ['art' => 'unsinn', 'titel' => 'x']]]])['bausteine'][0]['eintrag']), 'unbekannte Eintragsart = gemeinsamer Eintrag');
 // Größe und Gewicht für T2med (Vorbereitung): feste Bezeichnung und Einheit im Akteneintrag, Messwerte bereit für die spätere Übertragung
 check(str_contains($akte, "\nKörpergröße: 180 cm\n") && str_contains($akte, "\nGewicht: 81 kg"), 'Größe und Gewicht einheitlich im Akteneintrag: ' . $akte);
 check(Boegen::messwerte($auf, $ant) === ['groesse' => 180.0, 'gewicht' => 81.0], 'Messwerte aus dem Aufnahmebogen');
@@ -410,7 +465,7 @@ $t2 = new class([]) extends KienzleFragebogen\Fhir {
         if ($this->kaputt) throw new RuntimeException('T2med antwortet nicht.');
         $this->aufrufe[] = ['pdf', $kontext, $token, str_starts_with($pdf, '%PDF')];
     }
-    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void { $this->aufrufe[] = ['eintrag', $kontext, $kuerzel, $text]; }
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $weitere = []): void { $this->aufrufe[] = ['eintrag', $kontext, $kuerzel, $text]; foreach ($weitere as $w) $this->aufrufe[] = ['eigen', $w['art'], $w['titel'], $w['text']]; }
     public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email): array { $this->aufrufe[] = ['kontakt', $patientId, $telefon, $email]; return ['telefon' => $telefon !== '', 'email' => $email !== '']; }
 };
 Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1']);
@@ -655,11 +710,25 @@ check(count($rvDateien) === 1 && preg_match('/^[a-f0-9]{16}\.json$/D', basename(
     && array_diff_key($rvD, ['zeit' => 1]) === ['format' => 1, 'name' => 'Max Mustermann', 'geburtsdatum' => '1975-01-01', 'weg' => 'post', 'duplikat' => true, 'email' => 'einladung@example.org', 'handy' => ''], 'Datei für die Kasse: ' . json_encode($rvD));
 check(str_contains(Rechnungsversand::text($rvE, ['antworten' => ['rg' => 1]]), 'Brief mit Duplikat') && Rechnungsversand::text($rvE, ['antworten' => []]) === '', 'Satz für die Ansicht');
 $rvMuster = array_column(Boegen::pruefen(Muster::dateien()['privat'])['bausteine'], null, 'id');
-check(($rvMuster['rgversand']['versand'] ?? null) === ['post', 'postdup', 'emailsms', 'emailgeb'] && ($rvMuster['rgversand']['vorwahl'] ?? null) === 2
-    && ($rvMuster['rgemail']['wenn'] ?? null) === ['id' => 'rgversand', 'wert' => 2], 'Privatbogen fragt nach dem Rechnungsversand, E-Mail mit SMS vorbelegt');
-check(($rvMuster['rgsign']['typ'] ?? '') === 'unterschrift' && $rvMuster['rgsign']['pflicht'] === true && $rvMuster['rgsign']['wenn'] === ['id' => 'rgversand', 'wert' => 2]
-    && ($rvMuster['rgsigng']['typ'] ?? '') === 'unterschrift' && $rvMuster['rgsigng']['wenn'] === ['id' => 'rgversand', 'wert' => 3] && $rvMuster['rgemailg']['wenn']['wert'] === 3,
-    'Privatbogen: Wunsch nach E-Mail wird unterschrieben');
+check(($rvMuster['rgversand']['versand'] ?? null) === ['emailsms', 'emailgeb', 'post', 'postdup'] && ($rvMuster['rgversand']['vorwahl'] ?? null) === 0
+    && ($rvMuster['rgversand']['kurz'] ?? '') === 'Rechnungsversand', 'Privatbogen fragt nach dem Rechnungsversand, E-Mail mit SMS vorbelegt');
+$rvIds = array_keys($rvMuster);
+check(array_search('pvssign', $rvIds, true) === array_search('pvs', $rvIds, true) + 1 && end($rvMuster)['typ'] === 'unterschrift' && end($rvMuster)['pflicht'] === true,
+    'Privatbogen: Unterschrift zur Einwilligung direkt dahinter, die Unterschrift am Ende bestätigt alle Angaben');
+// Rauchen mit Packungsjahren als eigener Eintrag, BMI, in beiden Mustern aus Dateien
+foreach (array_intersect_key(Muster::dateien(), ['aufnahmelang' => 1, 'privat' => 1]) as $rvS => $rvM) {
+    $rvB = Boegen::pruefen($rvM);
+    $rvN = array_column($rvB['bausteine'], null, 'id');
+    check(($rvN['py']['rechnung'] ?? '') === 'packyears' && $rvN['py']['zig'] === 'bi5f19rs' && $rvN['py']['jahre'] === 'rauchjahre' && $rvN['rauchjahre']['typ'] === 'zahl'
+        && $rvN['rauchjahre']['wenn'] === ['id' => 'rauch', 'wert' => 2] && $rvN['exzig']['wenn'] === ['id' => 'rauch', 'wert' => 1] && ($rvN['bmi']['rechnung'] ?? '') === 'bmi'
+        && $rvN['rauch']['eintrag'] === ['art' => 'freitext', 'titel' => 'Rauchen'] && $rvN['berufstd']['wenn'] === ['id' => 'beruf', 'op' => 'gefuellt'], "Muster $rvS: Rauchen, Packungsjahre, BMI");
+    $rvInhalt = ['antworten' => ['rauch' => 2, 'bi5f19rs' => 20, 'rauchjahre' => 30, 'groesse' => 180, 'gewicht' => 81]];
+    $rvEin = Boegen::akteEintraege($rvB, $rvInhalt);
+    $rvText = Boegen::akteText($rvB, $rvInhalt, "Bogen");
+    check(count($rvEin) === 1 && $rvEin[0]['titel'] === 'Rauchen' && str_contains($rvEin[0]['text'], 'Raucher: Ja') && str_contains($rvEin[0]['text'], 'Packungsjahre: 30')
+        && !str_contains($rvEin[0]['text'], 'früher') && str_contains($rvText, 'BMI: 25') && str_contains($rvText, 'Normalgewicht') === false && !str_contains($rvText, 'Packungsjahre')
+        && !str_contains($rvText, '::'), "Muster $rvS: Akteneintrag " . json_encode([$rvEin, $rvText], JSON_UNESCAPED_UNICODE));
+}
 // E-Mail mit gewähltem Passwortweg, vorbelegte Antwort
 $pwBogen = Boegen::pruefen(['titel' => 'PW', 'bausteine' => [
     ['id' => 'rg', 'typ' => 'auswahl', 'frage' => 'Rechnung?', 'optionen' => ['Brief', 'Mail SMS', 'Mail Geburtsdatum'], 'versand' => ['post', 'emailsms', 'emailgeb'], 'vorwahl' => 1],

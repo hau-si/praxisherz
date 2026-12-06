@@ -487,7 +487,15 @@ def distribute(config: dict) -> list[str]:
             os.chmod(inbox, 0o2770)
             if CHOWN and _group_exists('ks-ablage'):
                 shutil.chown(inbox, group, 'ks-ablage')
-            out['ablage'] = {'ausgang': str(spool), 'eingang': str(inbox), 'ziele': [{'id': t['id'], 'name': t['name']} for t in config['ablage']]}
+            # Lesezugriff: Anfragen des Moduls (holen) und zurückgeholte Dateien (geholt), siehe ablage.holen
+            for name in ('holen', 'geholt'):
+                ordner = spool / name
+                ordner.mkdir(mode=0o2770, exist_ok=True)
+                os.chmod(ordner, 0o2770)
+                if CHOWN and _group_exists('ks-ablage'):
+                    shutil.chown(ordner, group, 'ks-ablage')
+            out['ablage'] = {'ausgang': str(spool), 'eingang': str(inbox), 'holen': str(spool / 'holen'), 'geholt': str(spool / 'geholt'),
+                             'ziele': [{'id': t['id'], 'name': t['name']} for t in config['ablage']]}
         if 'nachrichten' in ids:
             # Ausgang für SMS und E-Mail: das Modul legt Aufträge ab, ks-nachrichten verschickt sie mit den Zugängen der Basis.
             ausgang = NACHRICHTEN_SPOOL / mid

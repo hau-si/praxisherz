@@ -197,6 +197,25 @@ ein (leeres Ziel schaltet aus). `ks-ablage` holt neue Dateien mit den genannten 
 `$k->lauschenEingang()`, prüft sie durch zweites Lesen und löscht sie erst danach auf dem NAS. Das Modul liest und löscht die Dateien dort
 selbst. Dateien mit gleichem Namen werden nicht überschrieben (Vorsatz `1-`, `2-` …).
 
+### Lesezugriff: einzelne Dateien zurückholen (seit Basis 0.22.0-beta.185)
+
+Ein Modul kann eine Datei, die es im Netzwerkspeicher abgelegt hat, wieder holen lassen – zum Beispiel ausgelagerte Bilder. Auf dem
+Netzwerkspeicher wird dabei nichts gelöscht oder geändert.
+
+```php
+if ($k->holenMoeglich()) $kennung = $k->holen('nas', 'Sono/4711/2026-01-02_Abdomen_S1', 'Bild-001.jpg');
+// später (meist nach wenigen Sekunden):
+$e = $k->geholt($kennung);            // null = noch unterwegs
+if ($e && $e['ok']) { $daten = file_get_contents($e['pfad']); }   // sonst $e['meldung']
+$k->geholtLoeschen($kennung);
+```
+
+- Ordner relativ zum Ziel wie beim Ablegen, aber ohne `{jahr}`/`{monat}`; Dateiname nach denselben Regeln wie beim Ablegen.
+- Die Basis versucht jede Anfrage genau einmal (kein Wiederholen), prüft die Datei durch zweites Lesen und begrenzt sie auf 200 MB.
+  Nicht abgeholte Dateien löscht sie nach einer Stunde. Der Inhalt ist ungeprüft – das Modul prüft selbst, ob es die erwartete Art Datei ist.
+- `holenMoeglich()` ist falsch, solange die Verbindung „ablage“ fehlt oder die Basis die Ordner noch nicht angelegt hat; Module, die auch mit
+  einer älteren Basis laufen sollen, fragen vorher `method_exists($k, 'holenMoeglich')`.
+
 ## Seiten im Rahmen von Praxisherz
 
 Ein PHP-Modul kann eine Seite in den Rahmen von Praxisherz setzen (Seitenleiste, Kopf, Praxisname): Inhalt mit `ob_start()` sammeln und

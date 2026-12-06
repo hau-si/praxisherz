@@ -129,25 +129,36 @@ class Fhir {
     }
 
     /** Akteneintrag (Freitext mit Kürzel) als Transaktion – wie die Kasse ihre Zahlungen dokumentiert (nur dokumentierte Funktionen). */
-    public static function eintragRessource(string $kontext, string $kuerzel, string $text, int $zeit): array {
-        return ['resourceType' => 'Bundle', 'type' => 'transaction', 'entry' => [['request' => ['method' => 'POST', 'url' => 'Observation'], 'resource' => [
-            'resourceType' => 'Observation', 'meta' => ['profile' => ['https://fhir.t2med.de/StructureDefinition/FhirApiObservationFreitext|1.0.0']],
-            'identifier' => [['system' => self::KONTEXT, 'value' => $kontext]],
-            'extension' => [['url' => 'https://fhir.t2med.de/StructureDefinition/FhirApiFreitextKuerzel', 'valueString' => $kuerzel]],
-            'status' => 'final', 'effectiveDateTime' => date(DATE_ATOM, $zeit), 'valueString' => mb_substr($text, 0, 4000)]]]];
+    private const PROFILE = ['freitext' => 'FhirApiObservationFreitext', 'anamnese' => 'FhirApiObservationAnamnese', 'befund' => 'FhirApiObservationBefund'];
+
+    /** Ein Akteneintrag: Freitext mit Kürzel, Anamnese oder Befund (nur diese drei Arten sind dokumentiert). */
+    private static function beobachtung(string $kontext, string $art, string $kuerzel, string $text, int $zeit): array {
+        $r = ['resourceType' => 'Observation', 'meta' => ['profile' => ['https://fhir.t2med.de/StructureDefinition/' . (self::PROFILE[$art] ?? self::PROFILE['freitext']) . '|1.0.0']],
+            'identifier' => [['system' => self::KONTEXT, 'value' => $kontext]]];
+        if (!isset(self::PROFILE[$art]) || $art === 'freitext') $r['extension'] = [['url' => 'https://fhir.t2med.de/StructureDefinition/FhirApiFreitextKuerzel', 'valueString' => $kuerzel]];
+        return ['request' => ['method' => 'POST', 'url' => 'Observation'], 'resource' => $r + ['status' => 'final', 'effectiveDateTime' => date(DATE_ATOM, $zeit), 'valueString' => mb_substr($text, 0, 4000)]];
+    }
+
+    /** Akteneintrag des Fragebogens und – falls vorhanden – die eigenen Einträge einzelner Fragen ($weitere: art, titel, text) als eine Transaktion. */
+    public static function eintragRessource(string $kontext, string $kuerzel, string $text, int $zeit, array $weitere = []): array {
+        $e = [self::beobachtung($kontext, 'freitext', $kuerzel, $text, $zeit)];
+        foreach ($weitere as $w) $e[] = self::beobachtung($kontext, (string)$w['art'], (string)$w['titel'], (string)$w['text'], $zeit);
+        return ['resourceType' => 'Bundle', 'type' => 'transaction', 'entry' => $e];
     }
 
     /** Schreibt den Akteneintrag des Vorgangs in die T2med-Akte. Wirft mit verständlicher Meldung. */
-    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void {
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $weitere = []): void {
         if (!preg_match('/^[A-Za-z0-9._-]{1,128}$/D', $kontext)) throw new \InvalidArgumentException('Ungültiger T2med-Kontext.');
         $basis = rtrim((string)($this->v['base_url'] ?? ''), '/');
         if ($basis === '') throw new \RuntimeException('T2med ist in der Basis nicht eingerichtet (Einrichtung → T2med).');
-        $a = $this->anfrage($basis, $token, 'POST', self::eintragRessource($kontext, $kuerzel, $text, $zeit), ['Content-Type: application/fhir+json'], '');
+        $a = $this->anfrage($basis, $token, 'POST', self::eintragRessource($kontext, $kuerzel, $text, $zeit, $weitere), ['Content-Type: application/fhir+json'], '');
         $body = $a['body'];
-        $antwort = is_array($body) && ($body['resourceType'] ?? '') === 'Bundle' ? ($body['entry'][0]['response'] ?? []) : null;
-        if ($a['status'] >= 200 && $a['status'] < 300 && is_array($antwort)) {
-            $status = (int)($antwort['status'] ?? 0);
-            self::antwortPruefen($status ?: 500, $antwort['outcome'] ?? null);
+        $teile = is_array($body) && ($body['resourceType'] ?? '') === 'Bundle' && is_array($body['entry'] ?? null) && $body['entry'] ? $body['entry'] : null;
+        if ($a['status'] >= 200 && $a['status'] < 300 && $teile !== null) {
+            foreach ($teile as $teil) {   // jeder Teil der Transaktion muss angenommen sein
+                $antwort = is_array($teil['response'] ?? null) ? $teil['response'] : [];
+                self::antwortPruefen((int)($antwort['status'] ?? 0) ?: 500, $antwort['outcome'] ?? null);
+            }
             return;
         }
         self::antwortPruefen($a['status'] >= 200 && $a['status'] < 300 ? 502 : $a['status'], $body);

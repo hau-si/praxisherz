@@ -121,7 +121,7 @@ final class EinstAnsicht {
                 . '<p class="hinweis">Darin entsteht je Patient ein Ordner mit der <strong>Patientennummer aus T2med</strong> und je Untersuchung ein Unterordner, z. B. <code>' . self::h(Uebertragung::unterordner(['nummer' => '4711', 'bilder_zeit' => time(), 'erstellt' => time(), 'art' => 'abdomen', 'nr' => 'PH00000123']))
                 . '</code> mit <code>Bild-001.jpg</code>, <code>Clip-004.mp4</code> und <code>Befund.pdf</code>. Die Dateinamen enthalten keinen Patientennamen.</p>';
         }
-        $o .= '<div class="so-felder"><label>Bilder auf dem Server behalten (Monate) ' . Ansicht::hilfe('0 = unbegrenzt. Sonst werden Bilder, die schon im Netzwerkordner liegen, nach dieser Zeit vom Server gelöscht; im Netzwerkordner bleiben sie. Für den Vergleich mit Voruntersuchungen müssen die Bilder auf dem Server liegen.')
+        $o .= '<div class="so-felder"><label>Bilder auf dem Server behalten (Monate) ' . Ansicht::hilfe('0 = unbegrenzt. Sonst werden Bilder, die schon im Netzwerkordner liegen, nach dieser Zeit ausgelagert: Die großen Dateien liegen dann nur noch im Netzwerkordner, auf dem Server bleibt eine kleine Vorschau. Die Untersuchung bleibt sichtbar; für den Vergleich holt der Knopf „Bilder holen“ die Bilder in voller Größe zurück (nach einer Woche liegen sie wieder nur im Netzwerkordner). Bitte die Ordner im Netzwerkordner dafür nicht umbenennen oder verschieben.')
             . '<input name="behalten_monate" inputmode="numeric" maxlength="3" value="' . (int)Speicher::wert('behalten_monate', '0') . '"></label>'
             . '<label>Auftrag bleibt auf der Warteliste (Stunden)<input name="warteliste_stunden" inputmode="numeric" maxlength="2" value="' . (int)Speicher::wert('warteliste_stunden', '16') . '"></label></div>'
             . '<p><button class="primary" type="submit">Speichern</button></p></form></section>';
@@ -132,7 +132,12 @@ final class EinstAnsicht {
         $text = ['a' => 'Logo links, Anschrift rechts, Bilder am Ende zu zweit', 'b' => 'Farbiger Kopf, Befund links, Bilder in einer Spalte rechts', 'c' => 'Logo mittig, Beurteilung, Diagnose und Procedere oben im Kasten, Bilder zu dritt'];
         $o = '<section class="card" id="pdf"><h2>Befund-PDF ' . Ansicht::hilfe('Das Aussehen gilt für alle Untersuchungsarten und für neu erzeugte Befunde. Schon übertragene Befunde bleiben, wie sie sind.') . '</h2>' . self::form('pdf', 'pdf') . '<fieldset class="so-wahl"><legend>Aussehen</legend>';
         foreach (Pdf::LAYOUTS as $id => $name) $o .= '<label class="check"><input type="radio" name="pdf_layout" value="' . $id . '"' . (Uebertragung::layout() === $id ? ' checked' : '') . '> <b>' . self::h($name) . '</b> – ' . self::h($text[$id]) . '</label>';
-        return $o . '</fieldset><p class="lead">' . (Uebertragung::logo($k) !== '' ? 'Das Praxislogo ist hinterlegt und steht im Kopf des Befunds.' : 'Noch kein Praxislogo hinterlegt – der Kopf zeigt nur Name und Anschrift.')
+        $l = Uebertragung::layout();
+        $o .= '</fieldset><div class="so-pdfbsp" data-so-pdfbsp="' . self::h(Ansicht::u('/beispiel/')) . '"><h3>Beispiel: <span data-so-pdfbsp-name>' . self::h(Pdf::LAYOUTS[$l]) . '</span> '
+            . Ansicht::hilfe('So sieht ein Befund im gewählten Aussehen aus – mit erfundenen Angaben, aber mit Ihrem Briefkopf und Logo. Beim Wechsel der Auswahl wechselt das Beispiel; gespeichert wird erst mit „Speichern“.') . '</h3>'
+            . '<iframe title="Beispiel-Befund" src="' . self::h(Ansicht::u('/beispiel/' . $l . '.pdf')) . '#toolbar=0&amp;view=FitH"></iframe>'
+            . '<p class="lead"><a data-so-pdfbsp-link href="' . self::h(Ansicht::u('/beispiel/' . $l . '.pdf')) . '" target="_blank" rel="noopener">Beispiel in neuem Fenster öffnen</a></p></div>';
+        return $o . '<p class="lead">' . (Uebertragung::logo($k) !== '' ? 'Das Praxislogo ist hinterlegt und steht im Kopf des Befunds.' : 'Noch kein Praxislogo hinterlegt – der Kopf zeigt nur Name und Anschrift.')
             . ' Das Logo pflegt ein Admin an einer Stelle für alle Module: <a href="/verwaltung/praxis#logo">Einrichtung → Praxisdaten → Praxislogo für Briefkopf</a>.</p><button>Speichern</button></form></section>';
     }
 

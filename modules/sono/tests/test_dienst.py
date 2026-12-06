@@ -264,8 +264,29 @@ class Dienst(Grund):
         self.c.execute("INSERT INTO einstellungen (name, wert) VALUES ('behalten_monate', '12')")
         self.assertEqual(sonodienst.aufraeumen(self.c, self.dir), 0, 'noch nicht abgelegt')
         self.c.execute('UPDATE bilder SET abgelegt=1')
+        self.assertEqual(sonodienst.aufraeumen(self.c, self.dir), 0, 'Ort im Netzwerkordner unbekannt: nichts anfassen')
+        self.c.execute('''UPDATE bilder SET nas='{"z":"nas","o":"Sono/4711/x","n":"Bild-001.jpg"}' ''')
+        vorher = sorted(os.listdir(os.path.join(self.dir, 'studien', '1')))
+        b = self.c.execute('SELECT * FROM bilder').fetchone()
         self.assertEqual(sonodienst.aufraeumen(self.c, self.dir), 1)
-        self.assertEqual(os.listdir(os.path.join(self.dir, 'studien', '1')), [])
+        # Auslagern: nur die große Datei geht, Vorschaubild und Eintrag bleiben
+        self.assertEqual(sorted(os.listdir(os.path.join(self.dir, 'studien', '1'))), [n for n in vorher if n != b['datei']])
+        self.assertIn('k' + b['datei'], vorher)
+        z = self.c.execute('SELECT * FROM bilder').fetchone()
+        self.assertGreater(z['ausgelagert'], 0)
+        self.assertEqual(sonodienst.aufraeumen(self.c, self.dir), 0, 'nichts doppelt')
+        # Zurückgeholt: bleibt eine Woche, dann wieder nur im Netzwerkordner; nie während einer laufenden Anfrage
+        pfad = os.path.join(self.dir, 'studien', '1', b['datei'])
+        with open(pfad, 'wb') as f:
+            f.write(b'x')
+        self.c.execute('UPDATE bilder SET ausgelagert=0, geholt=?', (self.jetzt - 86400,))
+        self.assertEqual(sonodienst.aufraeumen(self.c, self.dir, lambda: self.jetzt), 0)
+        self.c.execute("UPDATE bilder SET geholt=?, hol_job='anfrage-1'", (self.jetzt - 8 * 86400,))
+        self.assertEqual(sonodienst.aufraeumen(self.c, self.dir, lambda: self.jetzt), 0)
+        self.c.execute("UPDATE bilder SET hol_job=''")
+        self.assertEqual(sonodienst.aufraeumen(self.c, self.dir, lambda: self.jetzt), 1)
+        self.assertFalse(os.path.exists(pfad))
+        self.assertEqual(self.c.execute('SELECT geholt FROM bilder').fetchone()['geholt'], 0)
 
     def test_uebernahme_alter_dicom_dateien(self) -> None:
         """DICOM-Dateien aus einem alten Bilderordner: abgeschlossene Untersuchung am Untersuchungstag, nichts für den Netzwerkordner, nie doppelt."""

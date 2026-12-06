@@ -1,5 +1,24 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.185
+
+- Mitgeliefertes Modul Fragebogen 0.1.0-beta.27: Rauchen mit Packungsjahren, Art des Eintrags in T2med je Frage (eigener Freitext mit
+  Überschrift, Anamnese, Befund), überarbeitete Muster „Aufnahmebogen Privatpatienten“ und „Aufnahmebogen (ausführlich)“, neun neue Muster
+  (Rechnungsversand, Reisemedizin mit Selbstzahler-Vertrag, Kopfschmerz, ACT als Gerüst, DMP Asthma/COPD/KHK/Diabetes Typ 2/Osteoporose).
+- Suche in der Seitenleiste findet „Rauchen“, „Packungsjahre“, „Eintragsart“, „Reisemedizin“, „DMP“ und „Kopfschmerz“. Eintrag unter „Neu in Praxisherz“.
+- **Lesezugriff auf den Netzwerkspeicher für Module:** Ein Modul mit der Verbindung „ablage“ kann einzelne Dateien, die es dort abgelegt hat,
+  zurückholen lassen (`$k->holen($ziel, $ordner, $name)`, `$k->geholt($kennung)`, `$k->geholtLoeschen($kennung)`, `$k->holenMoeglich()`). Der
+  Dienst der Ablage (`ablage.holen`) holt die Datei mit Prüfung durch zweites Lesen nach `<Modul>/geholt/`, löscht auf dem Netzwerkspeicher
+  nichts und versucht jede Anfrage genau einmal; der schnelle Durchlauf (alle 15 Sekunden) erledigt Anfragen sofort. Nicht abgeholte Dateien
+  verschwinden nach einer Stunde. Die Zugangsdaten bleiben bei der Basis. Die Ordner `holen` und `geholt` legt die Basis beim Verteilen der
+  Verbindungen an (nach dem Update einmal Einrichtung → Verbindungen speichern oder den Server neu starten, falls „Bilder holen“ im Sono
+  „nicht eingerichtet“ meldet). Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`. Nur mit nachgebautem Netzwerkspeicher getestet.
+- **Symbole für die Sonographie** in der Symboltabelle (Gruppe „Sonographie“: `sono-abdomen`, `sono-urogenital`, `sono-carotis`, `sono-echo`,
+  `sono-venen`, `sono-schilddruese`).
+- Mitgeliefertes Modul Sono 0.1.0-beta.6: Symbol je Untersuchungsart, Diagnosen an allen mitgelieferten Vorlagen, Beispiel zum Aussehen des
+  Befund-PDF, Bilder auslagern und über den Lesezugriff zurückholen.
+- Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.184
 
 - **Praxislogo für Briefkopf:** Einrichtung → Praxisdaten hat einen neuen Abschnitt. Ein Admin hinterlegt dort einmal das Logo (PNG oder JPEG,

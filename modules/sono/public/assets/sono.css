@@ -144,3 +144,18 @@ details.how li { margin: 6px 0; }
 .so-dx { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 14px; font-weight: 400; }
 .so-dx small { color: #5c6e69; font-size: 12px; }
 #so-procedere { margin: 8px 0 0; font-size: 14px; }
+
+/* Symbol der Untersuchungsart */
+.so-art { width: 16px; height: 16px; flex: none; vertical-align: -3px; margin-right: 4px; }
+.chip.so-artchip .so-art { margin-right: 0; }
+
+/* Einstellungen: Beispiel-Befund unter der Wahl des Aussehens */
+.so-pdfbsp { margin: 0 0 12px; }
+.so-pdfbsp h3 { margin: 0 0 6px; font-size: 14px; }
+.so-pdfbsp iframe { display: block; width: 100%; max-width: 760px; height: 720px; border: 1px solid #dce5e2; border-radius: 8px; background: #ffffff; }
+@media (max-width: 760px) { .so-pdfbsp iframe { height: 420px; } }
+
+/* Ausgelagerte Bilder: nur die Vorschau ist da, die große Datei liegt im Netzwerkordner */
+.so-fernzeile { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; }
+.so-fernzeile .hinweis { margin: 0; flex: 1 1 220px; }
+.so-bild.so-fern img { opacity: .7; }

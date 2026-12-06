@@ -16,8 +16,12 @@ final class Boegen {
     public const FREI = ['text', 'textlang', 'datum', 'zahl', 'telefon', 'email'];
     /** Geschlecht für Bedingungen (aus T2med: female, male, other, unknown). */
     public const GESCHLECHTER = ['w' => 'weiblich', 'm' => 'männlich', 'd' => 'divers'];
-    /** Rechenfelder: Summe der Punkte gewählter Fragen (z. B. CAT) oder BMI aus Größe (cm) und Gewicht (kg). */
-    public const RECHNUNGEN = ['summe' => 'Summe der Punkte', 'bmi' => 'BMI aus Größe und Gewicht'];
+    /** Rechenfelder: Summe der Punkte gewählter Fragen (z. B. CAT), BMI aus Größe (cm) und Gewicht (kg), Packungsjahre aus Zigaretten je Tag und Jahren. */
+    public const RECHNUNGEN = ['summe' => 'Summe der Punkte', 'bmi' => 'BMI aus Größe und Gewicht', 'packyears' => 'Packungsjahre (Zigaretten pro Tag ÷ 20 × Jahre)'];
+    /** Eigener Eintrag in T2med für einzelne Fragen (sonst stehen sie im gemeinsamen Eintrag des Fragebogens); nur dokumentierte Eintragsarten. */
+    public const EINTRAEGE = ['freitext' => 'Eigener Freitext mit Überschrift', 'anamnese' => 'Anamnese', 'befund' => 'Befund'];
+    /** Zahl-Fragen, aus denen ein Rechenfeld rechnet (je Rechnung zwei Felder des Bausteins). */
+    public const RECHENFELDER = ['bmi' => ['groesse', 'gewicht'], 'packyears' => ['zig', 'jahre']];
     /** Felder, die übersetzt werden (Sprachfassungen). */
     public const UEBERSETZBAR = ['frage', 'hilfe', 'text', 'links', 'rechts', 'einheit'];
     public const MAX_BAUSTEINE = 80;
@@ -57,6 +61,13 @@ final class Boegen {
             $hilfe = self::text($b['hilfe'] ?? '', 300);
             if ($hilfe !== '') $n['hilfe'] = $hilfe;
             if ($typ !== 'info' && $typ !== 'ergebnis') $n['pflicht'] = ($b['pflicht'] ?? false) === true || ($b['pflicht'] ?? '') === '1';
+            $ein = is_array($b['eintrag'] ?? null) ? $b['eintrag'] : [];
+            if ($typ !== 'info' && $typ !== 'unterschrift' && isset(self::EINTRAEGE[(string)($ein['art'] ?? '')])) {
+                $ueber = self::text($ein['titel'] ?? '', 21);
+                if ($ueber !== '' && !preg_match('/^[\p{L}\p{N} ._\/-]{1,20}$/uD', $ueber)) throw new \InvalidArgumentException($nr . ': Überschrift des Eintrags: höchstens 20 Buchstaben, Ziffern oder Leerzeichen.');
+                if ($ueber === '' && $ein['art'] === 'freitext') throw new \InvalidArgumentException($nr . ': Für einen eigenen Freitext-Eintrag bitte die Überschrift eintragen (z. B. Rauchen).');
+                $n['eintrag'] = ['art' => (string)$ein['art'], 'titel' => $ueber];
+            }
             if ($typ !== 'info') {
                 // Akteneintrag: kurzer Text statt der Frage; „akte“ = false lässt die Antwort im Eintrag weg (Unterschriften nie).
                 $kurz = self::text($b['kurz'] ?? '', 60);
@@ -107,9 +118,10 @@ final class Boegen {
                     if (!$ids) throw new \InvalidArgumentException($nr . ': Bitte die Fragen wählen, deren Punkte zusammengezählt werden.');
                     $n['felder'] = $ids;
                 } else {
-                    foreach (['groesse', 'gewicht'] as $f) {
+                    foreach (self::RECHENFELDER[$art] as $f) {
                         $id = (string)($b[$f] ?? '');
-                        if (!isset($vorher[$id]) || $vorher[$id]['typ'] !== 'zahl') throw new \InvalidArgumentException($nr . ': Für den BMI bitte die Zahl-Fragen für Größe (cm) und Gewicht (kg) wählen.');
+                        if (!isset($vorher[$id]) || $vorher[$id]['typ'] !== 'zahl') throw new \InvalidArgumentException($nr . ($art === 'bmi' ? ': Für den BMI bitte die Zahl-Fragen für Größe (cm) und Gewicht (kg) wählen.'
+                            : ': Für die Packungsjahre bitte die Zahl-Fragen für Zigaretten pro Tag und Jahre wählen.'));
                         $n[$f] = $id;
                     }
                 }
@@ -341,7 +353,7 @@ final class Boegen {
                 || ($alter !== null && isset($nur['alter_min']) && $alter < $nur['alter_min'])
                 || ($alter !== null && isset($nur['alter_max']) && $alter > $nur['alter_max'])
                 || (isset($b['wenn']) && isset($weg[$b['wenn']['id']]))
-                || ($b['typ'] === 'ergebnis' && array_intersect(array_merge($b['felder'] ?? [], [$b['groesse'] ?? '', $b['gewicht'] ?? '']), array_keys($weg)) && ($b['rechnung'] ?? '') === 'bmi'));
+                || ($b['typ'] === 'ergebnis' && isset(self::RECHENFELDER[$b['rechnung'] ?? '']) && array_intersect(array_map(static fn($f) => $b[$f] ?? '', self::RECHENFELDER[$b['rechnung']]), array_keys($weg))));
             if (!$passt) { $weg[$b['id']] = true; continue; }
             if ($b['typ'] === 'ergebnis' && isset($b['felder'])) $b['felder'] = array_values(array_diff($b['felder'], array_keys($weg)));
             $aus[] = $b;
@@ -379,7 +391,7 @@ final class Boegen {
         $aus = [];
         foreach ($bogen['bausteine'] as $b) {
             if ($b['typ'] === 'ergebnis') continue;
-            unset($b['kurz'], $b['akte'], $b['nur'], $b['t2med'], $b['versand']);
+            unset($b['kurz'], $b['akte'], $b['nur'], $b['t2med'], $b['versand'], $b['eintrag']);
             if (isset($b['optionen'])) $b['optionen'] = array_map(static fn($o) => ['text' => $o['text']], $b['optionen']);
             $aus[] = $b;
         }
@@ -423,6 +435,12 @@ final class Boegen {
                     if ($p !== null) { $summe += $p; $teile++; }
                 }
                 $wert = $teile > 0 ? $summe : null;
+            } elseif ($b['rechnung'] === 'packyears') {
+                // Packungsjahre = Zigaretten je Tag ÷ 20 × Jahre. Ohne beide Angaben (z. B. Nichtraucher) erscheint das Feld gar nicht.
+                $zig = self::zahl($antworten[$b['zig']] ?? null);
+                $jahre = self::zahl($antworten[$b['jahre']] ?? null);
+                if ($zig === null || $jahre === null || $zig < 0 || $jahre < 0) continue;
+                $wert = round($zig / 20 * $jahre, 1);
             } else {
                 $cm = self::zahl($antworten[$b['groesse']] ?? null);
                 $kg = self::zahl($antworten[$b['gewicht']] ?? null);
@@ -431,7 +449,7 @@ final class Boegen {
             $stufe = '';
             if ($wert !== null) foreach ($b['stufen'] as $st) if ($wert >= $st['ab']) $stufe = $st['text'];
             $text = $wert === null ? 'nicht berechenbar' : str_replace('.', ',', (string)($wert == (int)$wert ? (int)$wert : $wert));
-            $o[] = ['id' => $b['id'], 'titel' => $b['frage'], 'kurz' => $b['kurz'] ?? $b['frage'], 'wert' => $wert, 'text' => $text, 'stufe' => $stufe, 'akte' => $b['akte'] ?? true];
+            $o[] = ['id' => $b['id'], 'titel' => $b['frage'], 'kurz' => $b['kurz'] ?? $b['frage'], 'wert' => $wert, 'text' => $text, 'stufe' => $stufe, 'akte' => $b['akte'] ?? true, 'eintrag' => $b['eintrag'] ?? null];
         }
         return $o;
     }
@@ -447,28 +465,50 @@ final class Boegen {
      * Text für den Akteneintrag in T2med (Freitext mit Kürzel): „Titel: Kurz: Antwort; …; Rechenfeld: Wert (Stufe)“, höchstens 4000 Zeichen.
      * Übersetzte Freitexte stehen in eckigen Klammern dahinter.
      */
-    public static function akteText(array $bogen, array $inhalt, string $titel): string {
+    private static function akteZeilen(array $bogen, array $inhalt): array {
         $antworten = (array)($inhalt['antworten'] ?? []);
         $uebersetzt = (array)($inhalt['uebersetzt'] ?? []);
         $teile = [];
+        $eigen = [];                                      // Fragen mit eigenem Eintrag: Schlüssel „art|Überschrift“ → Zeilen
+        $dazu = static function (?array $ein, string $zeile) use (&$teile, &$eigen): void {
+            if ($ein === null) $teile[] = $zeile; else $eigen[$ein['art'] . '|' . $ein['titel']][] = $zeile;
+        };
         $mess = self::messwerte($bogen, $antworten);
         foreach ($bogen['bausteine'] as $b) {
             if (in_array($b['typ'], ['info', 'ergebnis', 'unterschrift'], true) || !($b['akte'] ?? true) || !array_key_exists($b['id'], $antworten)) continue;
             // Größe und Gewicht immer gleich benannt und in cm/kg (damit sie später als Messwert nach T2med passen).
-            if (isset($b['t2med'], $mess[$b['t2med']])) { $teile[] = self::T2MED[$b['t2med']][0] . ': ' . str_replace('.', ',', (string)$mess[$b['t2med']]) . ' ' . self::T2MED[$b['t2med']][1]; continue; }
+            if (isset($b['t2med'], $mess[$b['t2med']])) { $dazu($b['eintrag'] ?? null, self::T2MED[$b['t2med']][0] . ': ' . str_replace('.', ',', (string)$mess[$b['t2med']]) . ' ' . self::T2MED[$b['t2med']][1]); continue; }
             $t = self::antwortKurz($b, $antworten[$b['id']]);
             if (isset($uebersetzt[$b['id']]) && is_string($uebersetzt[$b['id']])) $t .= ' [Übersetzung: ' . $uebersetzt[$b['id']] . ']';
-            $teile[] = ($b['kurz'] ?? $b['frage']) . ': ' . str_replace("\n", ' / ', $t);
+            $dazu($b['eintrag'] ?? null, ($b['kurz'] ?? $b['frage']) . ': ' . str_replace("\n", ' / ', $t));
         }
         foreach (self::ergebnisse($bogen, $antworten) as $e) {
-            if ($e['akte']) $teile[] = $e['kurz'] . ': ' . $e['text'] . ($e['stufe'] !== '' ? ' (' . $e['stufe'] . ')' : '');
+            if ($e['akte']) $dazu($e['eintrag'], $e['kurz'] . ': ' . $e['text'] . ($e['stufe'] !== '' ? ' (' . $e['stufe'] . ')' : ''));
         }
         if (($bogen['wertung']['aktiv'] ?? false) && ($p = self::punkte($bogen, $antworten)) !== null) {
             $st = self::stufe($bogen, $p);
             $teile[] = 'Punkte: ' . $p . ' von ' . self::hoechstens($bogen) . ($st !== '' ? ' (' . $st . ')' : '');
         }
         // Je Frage eine eigene Zeile (Wunsch des Nutzers); der Titel steht in der ersten Zeile.
-        return mb_substr($titel . "\n" . implode("\n", $teile), 0, 4000);
+        return [$teile, $eigen];
+    }
+
+    public static function akteText(array $bogen, array $inhalt, string $titel): string {
+        return mb_substr($titel . "\n" . implode("\n", self::akteZeilen($bogen, $inhalt)[0]), 0, 4000);
+    }
+
+    /**
+     * Eigene Einträge einzelner Fragen (Feld „eintrag“ am Baustein): Fragen mit gleicher Art und Überschrift stehen zusammen in einem Eintrag.
+     * Freitext: die Überschrift ist das Kürzel des Eintrags; Anamnese und Befund: die Überschrift steht als erste Zeile im Text.
+     * @return list<array{art:string,titel:string,text:string}>
+     */
+    public static function akteEintraege(array $bogen, array $inhalt): array {
+        $aus = [];
+        foreach (self::akteZeilen($bogen, $inhalt)[1] as $schluessel => $zeilen) {
+            [$art, $ueber] = explode('|', (string)$schluessel, 2);
+            $aus[] = ['art' => $art, 'titel' => $ueber, 'text' => mb_substr(($art !== 'freitext' && $ueber !== '' ? $ueber . "\n" : '') . implode("\n", $zeilen), 0, 4000)];
+        }
+        return $aus;
     }
 
     // ---- Vorlagen in der Datenbank -------------------------------------------------------------------------------------------
@@ -561,12 +601,29 @@ final class Boegen {
 
     /** Mitgelieferte Muster einmal anlegen (gelöschte Muster kommen nicht wieder). */
     public static function musterAnlegen(): void {
-        if (Speicher::wert('muster') === '1') return;
         $pdo = Speicher::pdo();
-        foreach (Muster::alle() as $schluessel => $m) {
+        $anlegen = static function (string $schluessel, array $m) use ($pdo): void {
             $pdo->prepare('INSERT INTO boegen (titel, kurz, daten, aktiv, muster, geaendert, geaendert_von) VALUES (?, ?, ?, ?, ?, ?, ?)')
                 ->execute([$m['titel'], $m['kurz'], (string)json_encode(self::pruefen($m), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $m['aktiv'] ? 1 : 0, $schluessel, time(), '']);
+        };
+        $dateien = Muster::dateien();
+        if (Speicher::wert('muster') !== '1') {
+            foreach (Muster::alle() as $schluessel => $m) $anlegen($schluessel, $m);
+            Speicher::setzen('muster', '1');
+            Speicher::setzen('muster_dateien', (string)json_encode(array_keys($dateien)));
+            return;
         }
-        Speicher::setzen('muster', '1');
+        // Später mitgelieferte Muster aus Dateien kommen auch in vorhandene Installationen – jede Kennung genau einmal (Merkliste), ausgeschaltet,
+        // und nie, wenn es den Bogen (gleiche Kennung oder gleicher Titel) schon gibt. Gelöschte kommen so nicht wieder.
+        $gemerkt = json_decode((string)Speicher::wert('muster_dateien'), true);
+        $gemerkt = is_array($gemerkt) ? array_map('strval', $gemerkt) : [];
+        $fehlt = array_diff(array_keys($dateien), $gemerkt);
+        if (!$fehlt) return;
+        $da = $pdo->query('SELECT muster, titel FROM boegen')->fetchAll(\PDO::FETCH_ASSOC);
+        foreach ($fehlt as $schluessel) {
+            if (in_array($schluessel, array_column($da, 'muster'), true) || in_array($dateien[$schluessel]['titel'], array_column($da, 'titel'), true)) continue;
+            try { $anlegen($schluessel, $dateien[$schluessel]); } catch (\Throwable) { continue; }
+        }
+        Speicher::setzen('muster_dateien', (string)json_encode(array_values(array_unique(array_merge($gemerkt, array_keys($dateien))))));
     }
 }

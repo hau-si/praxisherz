@@ -184,6 +184,19 @@
       if (t === 'ergebnis') { b.rechnung = 'summe'; b.felder = []; b.stufen = []; }
       return b;
     }
+    /** Fertige Gruppe „Rauchen“: Ja/Nein, bei Ja Zigaretten je Tag und Jahre, dazu das Rechenfeld Packungsjahre (alles danach änderbar). */
+    function rauchen() {
+      var ja = {id: neueId(), typ: 'janein', frage: 'Rauchen Sie?', kurz: 'Raucher', pflicht: false, eintrag: {art: 'freitext', titel: 'Rauchen'}};
+      bausteine.push(ja);            // kurz einhängen, damit neueId() keine Kennung doppelt vergibt
+      var zig = {id: neueId(), typ: 'zahl', frage: 'Wie viele Zigaretten rauchen Sie pro Tag?', kurz: 'Zigaretten/Tag', pflicht: false, min: 0, max: 200, wenn: {id: ja.id, wert: 'ja'}, eintrag: {art: 'freitext', titel: 'Rauchen'}};
+      bausteine.push(zig);
+      var jahre = {id: neueId(), typ: 'zahl', frage: 'Seit wie vielen Jahren rauchen Sie?', kurz: 'Raucher seit', einheit: 'Jahren', pflicht: false, min: 0, max: 100, wenn: {id: ja.id, wert: 'ja'}, eintrag: {art: 'freitext', titel: 'Rauchen'}};
+      bausteine.push(jahre);
+      var py = {id: neueId(), typ: 'ergebnis', frage: 'Packungsjahre', kurz: 'Packungsjahre', rechnung: 'packyears', zig: zig.id, jahre: jahre.id, stufen: [], eintrag: {art: 'freitext', titel: 'Rauchen'}};
+      bausteine.splice(bausteine.length - 3, 3);
+      return [ja, zig, jahre, py];
+    }
+
     /** Kleines „+“ zwischen zwei Bausteinen: Klick zeigt die Arten, die Wahl fügt an dieser Stelle ein. */
     function plusZeile(stelle) {
       var li = el('li', 'fb-plus');
@@ -192,9 +205,11 @@
         var wahl = el('select'); wahl.setAttribute('aria-label', 'Art des neuen Bausteins');
         var leer = el('option', '', 'Baustein einfügen: Art wählen …'); leer.value = ''; wahl.appendChild(leer);
         Object.keys(typen).forEach(function (t) { var o = el('option', '', typen[t]); o.value = t; wahl.appendChild(o); });
+        var fertig = el('option', '', 'Fertig: Rauchen (Ja/Nein, Anzahl, Dauer, Packungsjahre)'); fertig.value = '+rauchen'; wahl.appendChild(fertig);
         wahl.addEventListener('change', function () {
           if (!wahl.value) return;
-          bausteine.splice(stelle, 0, neuerBaustein(wahl.value));
+          if (wahl.value === '+rauchen') Array.prototype.splice.apply(bausteine, [stelle, 0].concat(rauchen()));
+          else bausteine.splice(stelle, 0, neuerBaustein(wahl.value));
           zeichnen();
           var fragen = liste.querySelectorAll('.fb-bs-frage');
           if (fragen[stelle]) fragen[stelle].focus();
@@ -276,7 +291,7 @@
         // Selten gebraucht: eingeklappt (offen, sobald etwas eingestellt ist)
         var extra = el('details', 'fb-extra breit');
         var nurGesetzt = b.nur && (b.nur.geschlecht || b.nur.alter_min !== undefined || b.nur.alter_max !== undefined);
-        extra.open = !!nurGesetzt;
+        extra.open = !!nurGesetzt || !!b.eintrag;
         extra.appendChild(el('summary', '', b.typ === 'info' ? 'Nur für bestimmte Patienten' : 'Akteneintrag und nur für bestimmte Patienten'));
         var extraInnen = el('div', 'fb-bs-mehr');
         extra.appendChild(extraInnen);
@@ -285,6 +300,16 @@
           kurz.addEventListener('input', function () { b.kurz = kurz.value; });
           extraInnen.appendChild(feld('Kurztext für die Akte', kurz));
           if (b.typ !== 'unterschrift') extraInnen.appendChild(haken('in den Akteneintrag', b.akte !== false, function (v) { b.akte = v; }));
+          if (b.typ !== 'unterschrift' && daten.eintraege) {
+            // Art des Eintrags in T2med: im gemeinsamen Eintrag des Fragebogens oder als eigener Eintrag (gleiche Art und Überschrift = ein Eintrag).
+            var art = el('select'); var gemeinsam = el('option', '', 'im Eintrag des Fragebogens'); gemeinsam.value = ''; art.appendChild(gemeinsam);
+            Object.keys(daten.eintraege).forEach(function (a) { var o = el('option', '', daten.eintraege[a]); o.value = a; o.selected = !!b.eintrag && b.eintrag.art === a; art.appendChild(o); });
+            var ueber = input(b.eintrag ? b.eintrag.titel : '', 20); ueber.placeholder = 'z. B. Rauchen'; ueber.disabled = !b.eintrag;
+            art.addEventListener('change', function () { if (art.value) b.eintrag = {art: art.value, titel: ueber.value}; else delete b.eintrag; ueber.disabled = !art.value; });
+            ueber.addEventListener('input', function () { if (b.eintrag) b.eintrag.titel = ueber.value; });
+            extraInnen.appendChild(feld('Art des Eintrags in T2med', art));
+            extraInnen.appendChild(feld('Überschrift des eigenen Eintrags', ueber));
+          }
         }
         if (b.typ === 'ergebnis') {
           var rech = el('select');
@@ -302,6 +327,13 @@
               }));
             });
             mehr.appendChild(kasten);
+          } else if (b.rechnung === 'packyears') {
+            [['zig', 'Zigaretten pro Tag aus Frage'], ['jahre', 'Jahre aus Frage']].forEach(function (f) {
+              var w = el('select'); var leer = el('option', '', '– wählen –'); leer.value = ''; w.appendChild(leer);
+              vorher.filter(function (x) { return x.typ === 'zahl'; }).forEach(function (x) { var o = el('option', '', x.frage || x.id); o.value = x.id; o.selected = b[f[0]] === x.id; w.appendChild(o); });
+              w.addEventListener('change', function () { b[f[0]] = w.value; });
+              mehr.appendChild(feld(f[1], w));
+            });
           } else {
             ['groesse', 'gewicht'].forEach(function (f) {
               var w = el('select'); var leer = el('option', '', '– wählen –'); leer.value = ''; w.appendChild(leer);
