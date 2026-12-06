@@ -1,12 +1,23 @@
 [
   {
-    "version": "0.22.0-beta.179",
+    "version": "0.22.0-beta.180",
     "punkte": [
       {
         "titel": "Rechnung per E-Mail: Patient wählt das Passwort",
         "text": "Im Fragebogen und am Unterschriftenpad wählt der Patient, ob das Passwort seiner Rechnung per SMS kommt oder sein Geburtsdatum ist, und bestätigt das mit seiner Unterschrift. Vorbelegt ist E-Mail mit Passwort per SMS. Die Kasse verschickt danach so, wie der Patient es gewählt hat. Bitte die Frage in Ihren vorhandenen Vorlagen im Editor anpassen.",
         "link": "/fragebogen/vorlagen",
         "modul": "fragebogen"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.179",
+    "punkte": [
+      {
+        "titel": "Sono: Vorbefund vorbelegt, Schilddrüse",
+        "text": "Gibt es zum Patienten schon einen Befund derselben Untersuchung, beginnt der neue Befund mit diesem Vorbefund – bitte durchsehen und anpassen. Mit „Normalbefund“ setzen Sie zurück. Neu ist außerdem die Untersuchungsart Schilddrüse.",
+        "link": "/sono/",
+        "modul": "sono"
       }
     ]
   },
