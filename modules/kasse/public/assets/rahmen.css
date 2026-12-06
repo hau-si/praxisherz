@@ -110,3 +110,8 @@ button.pk-marke:disabled, button.pk-name:disabled { opacity: 1; }
   body.ks-auf .ks-zurueck { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 8px; padding: 8px 12px; border: 0; border-radius: 10px; background: var(--soft, #e3ebe8); color: #1f6f5c; font-weight: 700; }
   body.ks-auf .work-frame { height: calc(100vh - 190px) !important; min-height: 420px; }
 }
+/* Sammelversand: Leiste über der Rechnungsliste und Kästchen je Rechnung */
+.versand-leiste { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 2px; flex-wrap: wrap; }
+.versand-leiste[hidden] { display: none; }
+.versand-wahl { width: 18px; height: 18px; margin: 0 2px 0 0; cursor: pointer; }
+.tag.versand-weg { display: inline-flex; align-items: center; gap: 4px; }
