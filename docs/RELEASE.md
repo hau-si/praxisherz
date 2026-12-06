@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.174
+
+- Nur Tests: Der Test „SFTP-Speicher als zweites Ziel“ (beta.172) scheiterte auf Rechnern mit `ssh-keygen`, weil sein erfundener Schlüssel dort geprüft wurde; deshalb entstand auf GitHub keine Vorabversion. Am Programm ändert sich nichts.
+
 ## 0.22.0-beta.173
 
 - Neues mitgeliefertes Modul **Sono** 0.1.0-beta.1 (Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts, Bilder und Clips zurück in den

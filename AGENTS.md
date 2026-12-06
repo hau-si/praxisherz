@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 28.11.2026)
 
-**Stand:** Basis 0.22.0-beta.173 (Agent 2.6.0), Sono (`sono`) 0.1.0-beta.1, Personal (`personal`) 0.1.0-beta.26, Fragebogen (`fragebogen`) 0.1.0-beta.23, Briefkasten 0.1.0-beta.7, Lizenzserver 0.1.0-beta.14, Kasse (`kasse`) 2.3.4-beta.91, Terminzettel 1.3.0-beta.37, Signatur 0.1.0-beta.68, Telefon 0.1.0-beta.66, Fax 0.1.0-beta.37, QM (`qm`) 0.1.0-beta.17, Aufgaben (`tasks`) 0.1.0-beta.26, Homepage (`homepage`) 0.1.0-beta.21, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.174 (Agent 2.6.0), Sono (`sono`) 0.1.0-beta.1, Personal (`personal`) 0.1.0-beta.26, Fragebogen (`fragebogen`) 0.1.0-beta.23, Briefkasten 0.1.0-beta.7, Lizenzserver 0.1.0-beta.14, Kasse (`kasse`) 2.3.4-beta.91, Terminzettel 1.3.0-beta.37, Signatur 0.1.0-beta.68, Telefon 0.1.0-beta.66, Fax 0.1.0-beta.37, QM (`qm`) 0.1.0-beta.17, Aufgaben (`tasks`) 0.1.0-beta.26, Homepage (`homepage`) 0.1.0-beta.21, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -258,6 +258,7 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 
 ### Fallen aus der Praxis (nicht wieder hineintappen)
 
+- **Tests auch mit `ssh-keygen` laufen lassen** (`apt-get install openssh-client`): Der Sitzungsrechner hat es nicht, GitHub schon – ein erfundener SSH-Schlüssel im Test ließ dort die Prüfung scheitern (Basis beta.172, behoben in beta.174 mit `mock.patch.object(self.s.shutil, 'which', …)`).
 - **shellcheck muss lokal installiert sein** (`apt-get install shellcheck`), sonst überspringt `tests/run-all.sh` den Schritt und GitHub scheitert erst nach dem Push (Basis beta.77–81: typografische Anführungszeichen in `install.sh`, SC1111 → keine Vorabversion). In Shell-Skripten keine „…“ innerhalb doppelter Anführungszeichen. **Nach jedem Push auf `beta` die Workflows „Prüfung“ und „Beta-Release“ ansehen**; und vor dem Push das Ergebnis des Testlaufs wirklich lesen (`ENDE exit=0`), nicht im selben Befehl pushen.
 
 - **`open_basedir` der Basis** (`installer/vorlagen/php-fpm-core.conf`): Jeder neue Lesezugriff der Basis-Seiten (z. B. `/proc`, `/sys`, Ordner) muss dort eingetragen sein. Die Tests laufen mit Testordnern und merken es nicht; so fehlten die Server-Kacheln der Startseite auf der VM. Nach einer Änderung muss der Nutzer einmal `sudo bash installer/install.sh` ausführen. Ein Test (`tests/core/test_installer.py`) prüft jetzt die Vorlage.
