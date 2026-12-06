@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.177
+
+- Mitgeliefert: Kasse 2.3.4-beta.94 (Fehler behoben: Rechnung per E-Mail ließ sich unter Ubuntu 26.04 nicht verschlüsseln).
+
 ## 0.22.0-beta.176
 
 - **Öffnungszeiten und Feiertage kommen von selbst bei den Modulen an:** Die Basis verteilt Wochenzeiten, Schließungen und Feiertage jetzt einmal am

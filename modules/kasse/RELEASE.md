@@ -1,5 +1,14 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.94
+
+- **Fehler behoben: Rechnung per E-Mail ließ sich unter Ubuntu 26.04 nicht verschlüsseln** („Die Rechnung ließ sich nicht verschlüsseln. Es wurde
+  nichts verschickt.“). Ubuntu 26.04 erlaubt dem Programm qpdf (AppArmor) nur Dateien mit der Endung `.pdf`; die Kasse gab ihm eine Zwischendatei
+  ohne Endung und das Passwort über eine Datei, die es nicht lesen durfte. Jetzt enden alle Zwischendateien auf `.pdf`, das Passwort kommt über
+  eine Pipe (weiterhin nie auf der Befehlszeile). Aus demselben Grund blieb vor dem Versand per Post oder E-Mail der Rechteschutz der
+  T2med-Rechnung bestehen, und das Duplikat konnte die Seitenzahl nicht lesen – beides behoben.
+- Aufgefallen durch die Prüfung auf GitHub (dort ist AppArmor aktiv). **Nicht geprüft:** auf der VM.
+
 ## 2.3.4-beta.93
 
 - **Versandweg aus dem Fragebogen** (Wunsch des Nutzers): Wählt der Patient im Modul Fragebogen, wie er Rechnungen bekommen möchte (Brief, Brief mit
