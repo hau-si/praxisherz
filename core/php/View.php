@@ -56,7 +56,7 @@ final class View {
         ['Dienst hinzufügen (Anmeldung über Praxisherz)', '/verwaltung/sso?neu=1', 'Dienste', 'oidc sso openid'],
         ['Sicherung: Protokoll', '/verwaltung/sicherung?ansicht=protokoll', 'Sicherung', 'backup protokoll'],
         ['Sicherung: Zeitplan, Wiederherstellen, Schlüsselblatt', '/verwaltung/sicherung', 'Sicherung', 'backup restic wiederherstellung export einstellungen datensicherung nas uhrzeit aufbewahrung benachrichtigung'],
-        ['Sicherung: Onlinespeicher (zweite Sicherung)', '/verwaltung/sicherung#online', 'Sicherung', 'cloud online speicher onlinespeicher wolke s3 bucket hetzner ionos synology c2 ausser haus extern zweite sicherung backup'],
+        ['Sicherung: Onlinespeicher (zweite Sicherung)', '/verwaltung/sicherung#online', 'Sicherung', 'cloud online speicher onlinespeicher wolke s3 bucket hetzner storage box storagebox sftp ionos synology c2 ausser haus extern zweite sicherung backup'],
         ['Updates: Kanal (Beta/Stabil), Signaturprüfung', '/verwaltung/updates', 'Updates', 'beta stabil version aktualisieren aktualisierung vorabversion'],
         ['Lizenz und Abo', '/verwaltung/lizenz', 'Updates', 'lizenz lizenzschlüssel schlüssel abo abonnement preis kosten arztstellen pause kündigen bezahlen rechnung test'],
         ['Updates: Protokoll', '/verwaltung/updates?ansicht=protokoll', 'Updates', 'protokoll'],

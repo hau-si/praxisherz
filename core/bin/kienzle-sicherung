@@ -75,6 +75,9 @@ def interactive() -> tuple[dict, str]:
             t['freigabe'] = ask('Freigabe')
             t['passwort'] = getpass.getpass('Passwort der Freigabe: ')
         ziel = {'art': 'ziel', 'direkt': t, 'ordner': ask('Unterordner der Sicherung', 'praxisherz-sicherung')}
+        if art == '1' and ask('Ist das die zweite Sicherung (Onlinespeicher, z. B. Storage Box)? (ja/nein)', 'nein') == 'ja':
+            ziel['zweit'] = True
+            return ziel, getpass.getpass('Passwort der Online-Sicherung vom Schlüsselblatt: ').replace(' ', '')
     else:
         raise s.Fehler('Unbekannte Auswahl.')
     return ziel, getpass.getpass('Passwort vom Schlüsselblatt: ').replace(' ', '')

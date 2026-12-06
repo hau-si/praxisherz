@@ -192,6 +192,16 @@ def check_online(o: dict) -> dict:
     """Onlinespeicher: {"anbieter", "endpunkt", "bucket", "ordner", "kennung", "geheim"} → geprüft, mit "art": "s3" und "region"."""
     if not isinstance(o, dict):
         raise Fehler('Onlinespeicher: Angaben ungültig.')
+    if o.get('art') == 'ziel':
+        # Speicher mit SFTP-Zugang aus „Verbindungen“ (z. B. Hetzner Storage Box, Port 23): eigener Ordner, eigenes Passwort.
+        t = _ablage_target(str(o.get('id')))
+        if t['art'] != 'sftp':
+            raise Fehler('Onlinespeicher: Als zweites Ziel geht nur ein Speicher mit SFTP-Zugang.')
+        ordner = ablage.remote_dir(str(o.get('ordner') or 'praxisherz-sicherung'))
+        erstes = settings().get('ziel') or {}
+        if erstes.get('art') == 'ziel' and erstes.get('id') == t['id']:
+            raise Fehler('Onlinespeicher: Dieser Speicher ist schon das erste Ziel der Sicherung. Bitte einen anderen Speicher wählen.')
+        return {'art': 'ziel', 'zweit': True, 'id': t['id'], 'ordner': ordner}
     a = str(o.get('anbieter', ''))
     if a not in ANBIETER:
         raise Fehler('Onlinespeicher: bitte einen Anbieter wählen.')
@@ -220,6 +230,14 @@ def check_online(o: dict) -> dict:
 def online_public() -> dict | None:
     """Angaben zum Onlinespeicher für die Anzeige – ohne Zugangsdaten."""
     o = settings().get('online')
+    if isinstance(o, dict) and o.get('art') == 'ziel':
+        try:
+            t = _ablage_target(str(o.get('id')))
+        except (Fehler, ablage.Fehler):
+            t = {'name': str(o.get('id')), 'host': '', 'port': 22}
+        adresse = t['host'] + (f':{t["port"]}' if t.get('port', 22) != 22 and t['host'] else '')
+        return {'anbieter': 'sftp', 'name': 'SFTP-Speicher „' + t['name'] + '“', 'ort': '', 'endpunkt': adresse,
+                'bucket': '', 'ordner': o.get('ordner', ''), 'seit': int(o.get('seit', 0))}
     if not isinstance(o, dict) or o.get('anbieter') not in ANBIETER:
         return None
     ort = ANBIETER[o['anbieter']]['orte'].get(o.get('endpunkt', ''), ('', ''))[0]
@@ -279,6 +297,8 @@ class Repo:
                     raise Fehler('Freigabe konnte nicht eingehängt werden: ' + (r.stderr.strip() or r.stdout.strip())[:150])
                 self.mounted = True
                 env['RESTIC_REPOSITORY'] = str(MNT / base) if base else str(MNT)
+        if z.get('zweit'):
+            env['RESTIC_PASSWORD_FILE'] = str(ETC / 'passwort-online')
         self.env = env
         return self
 
@@ -339,6 +359,12 @@ def key_section(ziel: dict) -> str:
             target = _ablage_target(ziel.get('id', ''), ziel.get('direkt'))
         except (Fehler, ablage.Fehler):
             target = None
+    zweit = settings().get('online') or {}
+    if not (target and target['art'] == 'sftp') and zweit.get('art') == 'ziel':      # der Schlüssel gilt auch für den SFTP-Onlinespeicher
+        try:
+            target = _ablage_target(str(zweit.get('id')))
+        except (Fehler, ablage.Fehler):
+            target = None
     if target and target['art'] == 'sftp' and IDENTITY.is_file():
         private = IDENTITY.read_text(encoding='ascii').strip()
         pub = Path(str(IDENTITY) + '.pub').read_text(encoding='ascii').strip() if Path(str(IDENTITY) + '.pub').is_file() else ''
@@ -363,6 +389,19 @@ def online_section() -> str:
     pub = online_public() or {}
     pw = (ETC / 'passwort-online').read_text(encoding='utf-8').strip()
     zeile = lambda a, b, code=True: f'<tr><td>{h(a)}</td><td>' + (f'<code style="font-size:11pt;word-break:break-all">{h(b)}</code>' if code else h(b)) + '</td></tr>'  # noqa: E731
+    if o.get('art') == 'ziel':
+        try:
+            t = _ablage_target(str(o.get('id')))
+        except (Fehler, ablage.Fehler):
+            return ''
+        pfad = '/'.join(p for p in (t['ordner'], o.get('ordner', '')) if p)
+        return ('<h2>Onlinespeicher (zweite Sicherung)</h2><p>Eigene, getrennt verschlüsselte Sicherung auf einem Speicher mit SFTP-Zugang. Zum Lesen braucht man den '
+                'SSH-Schlüssel dieses Blatts <strong>und</strong> das Passwort der Online-Sicherung. Der Anbieter kennt das Passwort nicht.</p><table>'
+                + zeile('Speicher', t['name'], False) + zeile('Server', t['host']) + zeile('Port', str(t['port'])) + zeile('Benutzer', t['benutzer']) + zeile('Ordner', pfad)
+                + (zeile('Fingerabdruck des Servers', ablage.fingerprint(t['hostkey'])) if t.get('hostkey') else '')
+                + f'<tr><td>Passwort der Online-Sicherung</td><td><code>{h(pw)}</code></td></tr>' + zeile('Repository-ID', o.get('repository_id', '')) + '</table>'
+                '<p>Wiederherstellen aus dem Onlinespeicher: <code>sudo bash installer/install.sh --wiederherstellen</code>, Auswahl „SFTP“, '
+                'Frage nach der zweiten Sicherung mit „ja“ beantworten.</p>')
     return ('<h2>Onlinespeicher (zweite Sicherung)</h2><p>Eigene, getrennt verschlüsselte Sicherung beim Anbieter. Zum Lesen braucht man die Zugangsdaten '
             '<strong>und</strong> das Passwort der Online-Sicherung. Der Anbieter kennt das Passwort nicht.</p><table>'
             + zeile('Anbieter', pub.get('name', '') + (f' ({pub["ort"]})' if pub.get('ort') else ''), False) + zeile('Adresse (Endpunkt)', 'https://' + o.get('endpunkt', ''))
@@ -838,6 +877,8 @@ def full_restore(ziel: dict, password: str, ssh_key: str | None = None) -> list[
         raise Fehler('Passwort ungültig.')
     if ziel.get('art') == 'ziel':
         z = {'art': 'ziel', 'id': '', 'direkt': ablage.check_target(ziel.get('direkt')), 'ordner': ablage.remote_dir(str(ziel.get('ordner') or 'praxisherz-sicherung'))}
+        if ziel.get('zweit') is True:          # zweite Sicherung auf einem SFTP-Speicher: eigenes Passwort
+            z['zweit'] = True
     else:
         z = check_target(ziel)
     if (DATA / 'core' / 'core.sqlite').exists():
@@ -845,7 +886,7 @@ def full_restore(ziel: dict, password: str, ssh_key: str | None = None) -> list[
     ETC.mkdir(mode=0o700, parents=True, exist_ok=True)
     if ssh_key:
         install_ssh_key(ssh_key)
-    pwfile = ETC / ('passwort-online' if z['art'] == 's3' else 'passwort')
+    pwfile = ETC / ('passwort-online' if z['art'] == 's3' or z.get('zweit') else 'passwort')
     _write(pwfile, password.strip() + '\n', 0o600)
     tmp = Path(tempfile.mkdtemp(prefix='kienzle-komplett-'))
     done = []

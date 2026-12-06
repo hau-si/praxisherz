@@ -4180,7 +4180,8 @@ final class Web {
             . 'und haben ein eigenes Passwort; der Anbieter kann sie nicht lesen.</p>';
         if ($o) {
             return $text . '<table><tr><td>Anbieter</td><td>' . V::h($o['name'] . ($o['ort'] !== '' ? ' (' . $o['ort'] . ')' : '')) . '</td></tr>'
-                . '<tr><td>Adresse</td><td><code>' . V::h($o['endpunkt']) . '</code></td></tr><tr><td>Bucket und Ordner</td><td><code>' . V::h($o['bucket'] . '/' . $o['ordner']) . '</code></td></tr>'
+                . '<tr><td>Adresse</td><td><code>' . V::h($o['endpunkt']) . '</code></td></tr><tr><td>' . ($o['anbieter'] === 'sftp' ? 'Ordner' : 'Bucket und Ordner') . '</td><td><code>'
+                . V::h(($o['anbieter'] === 'sftp' ? '' : $o['bucket'] . '/') . $o['ordner']) . '</code></td></tr>'
                 . $this->result($st['online_sicherung'], 'Letzte Sicherung') . $this->result($st['online_pruefung'], 'Aufräumen und Prüfen') . '</table>'
                 . '<p class="muted">Gesichert wird bei jeder Sicherung in beide Ziele – auch wenn das erste Ziel gerade nicht erreichbar ist. Aufgeräumt und geprüft wird wöchentlich, '
                 . 'mit derselben Aufbewahrung. Zugangsdaten und Passwort stehen auf dem Schlüsselblatt.</p><p>' . $form('online-pruefen', 'Jetzt aufräumen und prüfen', 'secondary')
@@ -4193,6 +4194,16 @@ final class Web {
             foreach ($orte as $host => $ort) $wahl .= '<option value="' . V::h($id . '|' . $host) . '">' . V::h($name . ' – ' . $ort) . '</option>';
             if (!$orte) $wahl .= '<option value="' . V::h($id . '|') . '">' . V::h($name . ' – Adresse unten eintragen') . '</option>';
         }
+        $sftp = array_values(array_filter($this->connections ? $this->connections->status()['ablage'] : [], fn($t) => ($t['art'] ?? '') === 'sftp'));
+        foreach ($sftp as $t) $wahl .= '<option value="' . V::h('sftp|' . (string)$t['id']) . '">' . V::h('SFTP-Speicher aus „Verbindungen“ – ' . (string)$t['name']) . '</option>';
+        $text .= '<details class="how"><summary>Hetzner Storage Box oder anderer Speicher mit SFTP-Zugang</summary><ol>'
+            . '<li>Beim Anbieter den Zugang per SSH/SFTP einschalten (Hetzner: in der Verwaltung der Storage Box „SSH-Support“).</li>'
+            . '<li>Unter <a href="/verwaltung/verbindungen?v=ablage">Einrichtung → Verbindungen → Netzwerkspeicher</a> ein Ziel der Art „SFTP“ anlegen. '
+            . 'Hetzner Storage Box: Server <code>uXXXXXX.your-storagebox.de</code>, Port <code>23</code>, Benutzer <code>uXXXXXX</code> (Ihre Nummer statt der X).</li>'
+            . '<li>Den dort angezeigten öffentlichen Schlüssel beim Anbieter hinterlegen (Datei <code>.ssh/authorized_keys</code> auf dem Speicher) und den Fingerabdruck des Servers bestätigen.</li>'
+            . '<li>Danach erscheint der Speicher unten in der Auswahl „Anbieter und Standort“. Bucket und Schlüssel bleiben dann leer.</li></ol>'
+            . '<p class="muted">Hetzner betreibt Storage Boxen in Deutschland und in Finnland – bitte beim Bestellen einen Standort in Deutschland wählen.'
+            . ($sftp ? '' : ' Bisher ist unter „Verbindungen“ kein SFTP-Speicher eingetragen.') . '</p></details>';
         return $text . '<details class="how"><summary>So bereiten Sie den Speicher beim Anbieter vor</summary><ol>'
             . '<li>Beim Anbieter ein Konto anlegen und den Vertrag zur Auftragsverarbeitung (AV-Vertrag) abschließen.</li>'
             . '<li>Einen Speicher („Bucket“) an einem Standort in Deutschland anlegen, nicht öffentlich. Den Namen notieren.</li>'
@@ -4201,10 +4212,10 @@ final class Web {
             . '</ol><p class="muted">Synology C2: Ob „Europa 1“ oder „Europa 2“ gilt, zeigt die C2-Konsole bei Ihrem Bucket als Adresse (Endpunkt).</p></details>'
             . '<form method="post" action="/verwaltung/sicherung" class="box wide">' . $this->hidden('online-einrichten')
             . '<label>Anbieter und Standort<select name="wahl" required>' . $wahl . '</select></label>'
-            . V::input('bucket', 'Name des Buckets', 'text', '', 'required maxlength="63" placeholder="praxis-beispiel-sicherung"')
-            . V::input('ordner', 'Ordner im Bucket', 'text', 'praxisherz', 'maxlength="60"')
-            . V::input('kennung', 'Zugangsschlüssel (Access Key)', 'text', '', 'required maxlength="128" autocomplete="off"')
-            . V::input('geheim', 'Geheimer Schlüssel (Secret Key)', 'password', '', 'required maxlength="200" autocomplete="new-password"')
+            . V::input('ordner', 'Ordner für die Sicherung', 'text', 'praxisherz', 'maxlength="60"')
+            . V::input('bucket', 'Name des Buckets (nicht bei SFTP)', 'text', '', 'maxlength="63" placeholder="praxis-beispiel-sicherung"')
+            . V::input('kennung', 'Zugangsschlüssel (Access Key, nicht bei SFTP)', 'text', '', 'maxlength="128" autocomplete="off"')
+            . V::input('geheim', 'Geheimer Schlüssel (Secret Key, nicht bei SFTP)', 'password', '', 'maxlength="200" autocomplete="new-password"')
             . '<details class="how"><summary>Nur bei „Anderer Anbieter“</summary>' . V::input('endpunkt', 'Adresse des Anbieters (Endpunkt, ohne https://)', 'text', '', 'maxlength="253" placeholder="s3.example.org"')
             . V::input('region', 'Region (falls der Anbieter eine nennt)', 'text', '', 'maxlength="40"')
             . '<p class="muted">Bitte selbst prüfen, dass das Rechenzentrum in Deutschland steht.</p></details>'

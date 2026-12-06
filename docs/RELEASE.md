@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.172
+
+- **Onlinespeicher: Hetzner Storage Box oder anderer Speicher mit SFTP-Zugang als zweites Ziel** (Wunsch des Nutzers). Der Speicher wird wie ein
+  Netzwerkspeicher unter Einrichtung → Verbindungen als SFTP-Ziel eingetragen (Storage Box: Port 23) und erscheint dann unter
+  Einrichtung → Sicherung → „Onlinespeicher (zweite Sicherung)“ in der Auswahl. Eigenes Repository mit eigenem Passwort wie beim S3-Speicher;
+  das Schlüsselblatt nennt Server, Port, Benutzer, Ordner, Fingerabdruck, das Passwort der Online-Sicherung und den SSH-Schlüssel.
+  Wiederherstellen nach Totalausfall: `install.sh --wiederherstellen`, Auswahl SFTP, Frage nach der zweiten Sicherung mit „ja“.
+  Der Speicher darf nicht zugleich das erste Ziel sein; SMB-Freigaben gehen als zweites Ziel nicht.
+- Nur mit Tests und nachgebautem Speicher geprüft: **nicht mit einer echten Storage Box, nicht auf der VM.**
+
 ## 0.22.0-beta.171
 
 - **Onlinespeicher als zweite Sicherung** (Einrichtung → Sicherung → „Onlinespeicher (zweite Sicherung)“, Wunsch des Nutzers): zusätzlich zum
