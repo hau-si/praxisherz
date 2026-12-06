@@ -3,13 +3,14 @@ declare(strict_types=1);
 namespace KienzleSignatur;
 
 /**
- * Rechnungsversand: Eine Einzelauswahl mit der Bedeutung „Rechnungsversand“ (Baustein-Feld versand: je Möglichkeit post | postdup | email)
+ * Rechnungsversand: Eine Einzelauswahl mit der Bedeutung „Rechnungsversand“ (Baustein-Feld versand: je Möglichkeit post | postdup | emailsms | emailgeb | email)
  * lässt den Patienten am Pad wählen, wie er Privatrechnungen bekommt – wie im Modul Fragebogen. Nach der Unterschrift geht die Wahl an die
  * Kasse (Austauschordner kasse_signatur, versand/<kennung>.json), die sie als Voreinstellung für diesen Patienten speichert.
  * Format: docs/MODUL-SCHNITTSTELLE.md.
  */
 final class Rechnungsversand {
-    public const VERSAND = ['post' => 'Brief', 'postdup' => 'Brief mit Duplikat', 'email' => 'E-Mail (verschlüsselt)'];
+    public const VERSAND = ['post' => 'Brief', 'postdup' => 'Brief mit Duplikat', 'emailsms' => 'E-Mail, Passwort per SMS', 'emailgeb' => 'E-Mail, Passwort ist das Geburtsdatum',
+        'email' => 'E-Mail, Passwort wie in der Kasse eingestellt'];
 
     /** Deutsche Handynummer (für das Passwort per SMS)? */
     public static function mobil(string $nr): bool {
@@ -19,7 +20,8 @@ final class Rechnungsversand {
     /**
      * Wahl des Patienten aus den Antworten am Pad, oder null. E-Mail-Adresse und Handynummer: zuerst die am Pad bestätigten oder geänderten
      * Patientendaten, sonst die Angaben des Vorgangs.
-     * @return array{weg:string, duplikat:bool, email:string, handy:string}|null
+     * passwort (nur bei E-Mail, wenn der Patient es gewählt hat): sms = Passwort per SMS, birthdate = Geburtsdatum.
+     * @return array{weg:string, duplikat:bool, email:string, handy:string, passwort?:string}|null
      */
     public static function wahl(array $v): ?array {
         $bloecke = json_decode((string)($v['bloecke'] ?? ''), true);
@@ -40,7 +42,8 @@ final class Rechnungsversand {
         if ($art === '') return null;
         if ($email === '') $email = trim((string)($v['email'] ?? ''));
         if ($handy === '' && self::mobil((string)($v['telefon'] ?? ''))) $handy = trim((string)$v['telefon']);
-        return ['weg' => $art === 'email' ? 'mail' : 'post', 'duplikat' => $art === 'postdup', 'email' => $email, 'handy' => $handy];
+        return ['weg' => str_starts_with($art, 'email') ? 'mail' : 'post', 'duplikat' => $art === 'postdup', 'email' => $email, 'handy' => $handy]
+            + ($art === 'emailsms' ? ['passwort' => 'sms'] : ($art === 'emailgeb' ? ['passwort' => 'birthdate'] : []));
     }
 
     /** Wahl an die Kasse melden. false: nichts zu melden (keine Wahl, kein Geburtsdatum, Kasse nicht installiert) oder Schreiben misslungen. */
@@ -65,6 +68,8 @@ final class Rechnungsversand {
     public static function text(array $v): string {
         $w = self::wahl($v);
         if ($w === null) return '';
-        return $w['weg'] === 'mail' ? 'per E-Mail' . ($w['email'] !== '' ? ' an ' . $w['email'] : ' (E-Mail-Adresse fehlt – die Kasse übernimmt die Wahl dann nicht)') : 'per Brief' . ($w['duplikat'] ? ' mit Duplikat' : '');
+        $pw = ['sms' => ', Passwort per SMS', 'birthdate' => ', Passwort ist das Geburtsdatum'][$w['passwort'] ?? ''] ?? '';
+        if ($w['weg'] === 'mail' && ($w['passwort'] ?? '') === 'sms' && $w['handy'] === '') $pw .= ' (Handynummer fehlt)';
+        return $w['weg'] === 'mail' ? 'per E-Mail' . $pw . ($w['email'] !== '' ? ' an ' . $w['email'] : ' (E-Mail-Adresse fehlt – die Kasse übernimmt die Wahl dann nicht)') : 'per Brief' . ($w['duplikat'] ? ' mit Duplikat' : '');
     }
 }

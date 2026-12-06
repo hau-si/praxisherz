@@ -1,6 +1,6 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
-## 0.1.0-beta.25
+## 0.1.0-beta.26
 
 - **Editor: „+“ zwischen den Bausteinen** (Wunsch des Nutzers): Vor jedem Baustein steht ein kleines „+“. Ein Klick zeigt die Arten; nach der Wahl
   steht der neue Baustein genau an dieser Stelle. „Baustein hinzufügen“ am Ende bleibt.
@@ -8,8 +8,20 @@
   an ihrer Stelle; auch nach dem Speichern kehrt sie dorthin zurück.
 - **Bedingung „nicht leer“:** „Zeigen: nur wenn …“ geht jetzt auch nach freien Eingaben (kurzer und langer Text, Zahl, Datum, Telefonnummer,
   E-Mail-Adresse) – mit „nicht leer (ausgefüllt)“ oder „leer (nicht ausgefüllt)“. **Dafür muss der Briefkasten auf dem Webspace mindestens
-  0.1.0-beta.8 sein;** ein älterer zeigt Fragen mit dieser Bedingung nie an.
+  0.1.0-beta.9 sein;** ein älterer zeigt Fragen mit dieser Bedingung nie an.
 - Im Browser der Vorschau geprüft; nicht auf der VM, nicht mit dem Briefkasten auf dem Webspace. Es wurden keine Entwürfe gezeigt.
+
+## 0.1.0-beta.25
+
+- **Rechnungsversand: Passwortweg wählen und unterschreiben** (Wunsch des Nutzers): Die Frage „Rechnungsversand“ kennt jetzt zwei E-Mail-Antworten:
+  „per E-Mail, Passwort per SMS“ und „per E-Mail, Passwort ist das Geburtsdatum“. Im Editor lässt sich eine Antwort **vorbelegen**
+  („Vorbelegte Antwort“); der Patient kann sie ändern. Die Kasse verschickt dem Patienten danach so, wie er es gewählt hat.
+- Muster „Privatpatient“: vorbelegt ist „per E-Mail als geschützte Datei – das Passwort kommt per SMS“; bei beiden E-Mail-Antworten bestätigt der
+  Patient seinen Wunsch mit einer **Unterschrift** (bei SMS zusätzlich Pflichtfeld Handynummer). Die Unterschrift steht im PDF des Fragebogens.
+- **Vorhandene Installationen:** Muster werden nicht neu angelegt. Bitte unter Vorlagen die Frage zum Rechnungsversand im Editor anpassen
+  (Antworten, Bedeutung, Vorbelegung, Unterschrift mit „nur wenn“). Die bisherige Bedeutung „per E-Mail“ bleibt gültig (Passwort nach Einstellung der Kasse).
+- Die Vorbelegung zeigt der Briefkasten erst ab 0.1.0-beta.8 – **bitte den Briefkasten auf dem Webspace aktualisieren**.
+- Keine Entwürfe gezeigt. Wortlaut der Einwilligung nicht rechtlich geprüft; nicht im Browser am Handy und nicht auf der VM geprüft.
 
 ## 0.1.0-beta.24
 

@@ -655,6 +655,30 @@ check(count($rvDateien) === 1 && preg_match('/^[a-f0-9]{16}\.json$/D', basename(
     && array_diff_key($rvD, ['zeit' => 1]) === ['format' => 1, 'name' => 'Max Mustermann', 'geburtsdatum' => '1975-01-01', 'weg' => 'post', 'duplikat' => true, 'email' => 'einladung@example.org', 'handy' => ''], 'Datei für die Kasse: ' . json_encode($rvD));
 check(str_contains(Rechnungsversand::text($rvE, ['antworten' => ['rg' => 1]]), 'Brief mit Duplikat') && Rechnungsversand::text($rvE, ['antworten' => []]) === '', 'Satz für die Ansicht');
 $rvMuster = array_column(Boegen::pruefen(Muster::dateien()['privat'])['bausteine'], null, 'id');
-check(($rvMuster['rgversand']['versand'] ?? null) === ['post', 'postdup', 'email'] && ($rvMuster['rgemail']['wenn'] ?? null) === ['id' => 'rgversand', 'wert' => 2], 'Privatbogen fragt nach dem Rechnungsversand');
+check(($rvMuster['rgversand']['versand'] ?? null) === ['post', 'postdup', 'emailsms', 'emailgeb'] && ($rvMuster['rgversand']['vorwahl'] ?? null) === 2
+    && ($rvMuster['rgemail']['wenn'] ?? null) === ['id' => 'rgversand', 'wert' => 2], 'Privatbogen fragt nach dem Rechnungsversand, E-Mail mit SMS vorbelegt');
+check(($rvMuster['rgsign']['typ'] ?? '') === 'unterschrift' && $rvMuster['rgsign']['pflicht'] === true && $rvMuster['rgsign']['wenn'] === ['id' => 'rgversand', 'wert' => 2]
+    && ($rvMuster['rgsigng']['typ'] ?? '') === 'unterschrift' && $rvMuster['rgsigng']['wenn'] === ['id' => 'rgversand', 'wert' => 3] && $rvMuster['rgemailg']['wenn']['wert'] === 3,
+    'Privatbogen: Wunsch nach E-Mail wird unterschrieben');
+// E-Mail mit gewähltem Passwortweg, vorbelegte Antwort
+$pwBogen = Boegen::pruefen(['titel' => 'PW', 'bausteine' => [
+    ['id' => 'rg', 'typ' => 'auswahl', 'frage' => 'Rechnung?', 'optionen' => ['Brief', 'Mail SMS', 'Mail Geburtsdatum'], 'versand' => ['post', 'emailsms', 'emailgeb'], 'vorwahl' => 1],
+    ['id' => 'm1', 'typ' => 'email', 'frage' => 'Mail', 'wenn' => ['id' => 'rg', 'wert' => 1]], ['id' => 't1', 'typ' => 'telefon', 'frage' => 'Handy', 'wenn' => ['id' => 'rg', 'wert' => 1]],
+    ['id' => 'm2', 'typ' => 'email', 'frage' => 'Mail', 'wenn' => ['id' => 'rg', 'wert' => 2]],
+    ['id' => 'x', 'typ' => 'auswahl', 'frage' => 'X', 'optionen' => ['a', 'b'], 'vorwahl' => 7]]]);
+$pwNach = array_column($pwBogen['bausteine'], null, 'id');
+check($pwNach['rg']['vorwahl'] === 1 && !isset($pwNach['x']['vorwahl']), 'Vorbelegte Antwort geprüft');
+$pwBk = array_column(Boegen::fuerBriefkasten($pwBogen)['bausteine'], null, 'id');
+check(($pwBk['rg']['vorwahl'] ?? null) === 1 && !isset($pwBk['rg']['versand']), 'Vorbelegung geht an den Briefkasten, die Bedeutung nicht');
+$pwE = ['id' => 'pw1', 'name' => 'Max Mustermann', 'geburtsdatum' => '1980-04-12', 'email' => '', 'telefon' => '', 'bogen' => $pwBogen];
+$pwW = Rechnungsversand::wahl($pwE, ['antworten' => ['rg' => 1, 'm1' => 'sms@example.org', 't1' => '0170 1234567', 'm2' => 'geb@example.org']]);
+check($pwW === ['weg' => 'mail', 'duplikat' => false, 'email' => 'sms@example.org', 'handy' => '0170 1234567', 'passwort' => 'sms'], 'E-Mail mit Passwort per SMS: ' . json_encode($pwW));
+$pwW = Rechnungsversand::wahl($pwE, ['antworten' => ['rg' => 2, 'm1' => 'sms@example.org', 'm2' => 'geb@example.org']]);
+check($pwW['passwort'] === 'birthdate' && $pwW['email'] === 'geb@example.org', 'E-Mail mit Geburtsdatum nimmt die Adresse der gewählten Antwort');
+check(!isset(Rechnungsversand::wahl($pwE, ['antworten' => ['rg' => 0]])['passwort']), 'Brief ohne Passwortweg');
+check(str_contains(Rechnungsversand::text($pwE, ['antworten' => ['rg' => 1, 'm1' => 'sms@example.org']]), 'Passwort per SMS (Handynummer fehlt)'), 'Text nennt den Passwortweg');
+check(Rechnungsversand::melden($pwE, ['antworten' => ['rg' => 2, 'm2' => 'geb@example.org']]) === true, 'Wahl mit Passwortweg gemeldet');
+$pwDatei = Rechnungsversand::$austausch . '/versand/' . substr(hash('sha256', 'pw1'), 0, 16) . '.json';
+check((json_decode((string)file_get_contents($pwDatei), true)['passwort'] ?? '') === 'birthdate', 'Passwortweg steht in der Meldung an die Kasse');
 
 echo "Fragebogen: alle Tests bestanden\n";

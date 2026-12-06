@@ -22,7 +22,8 @@ final class Boegen {
     public const UEBERSETZBAR = ['frage', 'hilfe', 'text', 'links', 'rechts', 'einheit'];
     public const MAX_BAUSTEINE = 80;
     /** Bedeutung einer Antwort für den Rechnungsversand der Kasse (Auswahlfrage, Feld versand = Liste je Antwort). */
-    public const VERSAND = ['post' => 'Brief', 'postdup' => 'Brief mit Duplikat', 'email' => 'E-Mail (verschlüsselt)'];
+    public const VERSAND = ['post' => 'Brief', 'postdup' => 'Brief mit Duplikat', 'emailsms' => 'E-Mail, Passwort per SMS', 'emailgeb' => 'E-Mail, Passwort ist das Geburtsdatum',
+        'email' => 'E-Mail, Passwort wie in der Kasse eingestellt'];
 
     private static function text(mixed $w, int $max, bool $zeilen = false): string {
         $w = is_string($w) ? trim($w) : (is_int($w) || is_float($w) ? (string)$w : '');
@@ -86,6 +87,8 @@ final class Boegen {
                     foreach (array_keys($opt) as $oi) $vs[] = isset(self::VERSAND[(string)($b['versand'][$oi] ?? '')]) ? (string)$b['versand'][$oi] : '';
                     if (array_filter($vs)) $n['versand'] = $vs;
                 }
+                // Vorbelegte Antwort (der Patient kann sie ändern); geht mit an den Briefkasten.
+                if ($typ === 'auswahl' && is_numeric($b['vorwahl'] ?? null) && (int)$b['vorwahl'] >= 0 && (int)$b['vorwahl'] < count($opt)) $n['vorwahl'] = (int)$b['vorwahl'];
             }
             if ($typ === 'skala') {
                 $min = is_numeric($b['min'] ?? null) ? (int)$b['min'] : 0;

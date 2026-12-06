@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace KienzleFragebogen;
 
 /**
- * Rechnungsversand: Eine Auswahlfrage mit der Bedeutung „Rechnungsversand“ (Baustein-Feld versand: je Antwort post | postdup | email)
+ * Rechnungsversand: Eine Auswahlfrage mit der Bedeutung „Rechnungsversand“ (Baustein-Feld versand: je Antwort post | postdup | emailsms | emailgeb | email)
  * lässt den Patienten wählen, wie er Privatrechnungen bekommt. Die Wahl geht an das Modul Kasse (Austauschordner fragebogen_kasse,
  * versand/<kennung>.json), das sie als Voreinstellung für diesen Patienten speichert. Gemeldet wird erst, wenn das Geburtsdatum stimmt
  * oder die Praxis den Bogen freigegeben hat. Format: docs/MODUL-SCHNITTSTELLE.md.
@@ -21,7 +21,8 @@ final class Rechnungsversand {
      * Wahl des Patienten aus den Antworten, oder null (keine solche Frage, nicht beantwortet, Antwort ohne Bedeutung).
      * E-Mail-Adresse und Handynummer: zuerst die Fragen, die von der Versandfrage abhängen („wenn“), sonst die ersten beantworteten des Bogens,
      * sonst die Angaben der Einladung.
-     * @return array{weg:string, duplikat:bool, email:string, handy:string}|null
+     * passwort (nur bei E-Mail, wenn der Patient es gewählt hat): sms = Passwort per SMS, birthdate = Geburtsdatum.
+     * @return array{weg:string, duplikat:bool, email:string, handy:string, passwort?:string}|null
      */
     public static function wahl(array $e, array $inhalt): ?array {
         $antworten = is_array($inhalt['antworten'] ?? null) ? $inhalt['antworten'] : [];
@@ -33,17 +34,21 @@ final class Rechnungsversand {
             if (is_int($w) && isset(Boegen::VERSAND[(string)($b['versand'][$w] ?? '')])) { $frage = (string)$b['id']; $art = (string)$b['versand'][$w]; break; }
         }
         if ($frage === null) return null;
+        $gewaehlt = (string)$antworten[$frage];
         $email = ['', '']; $handy = ['', ''];   // [abhängig von der Versandfrage, sonst die erste]
         foreach ($bausteine as $b) {
             $w = $antworten[$b['id']] ?? null;
             if (!is_string($w) || $w === '') continue;
             $i = (string)($b['wenn']['id'] ?? '') === $frage ? 0 : 1;
+            if ($i === 0 && (string)($b['wenn']['wert'] ?? '') !== $gewaehlt) continue;   // gehört zu einer anderen Antwort der Versandfrage
             if ($b['typ'] === 'email' && $email[$i] === '') $email[$i] = $w;
             if ($b['typ'] === 'telefon' && $handy[$i] === '' && self::mobil($w)) $handy[$i] = $w;
         }
         $mail = $email[0] !== '' ? $email[0] : ($email[1] !== '' ? $email[1] : (string)($e['email'] ?? ''));
         $nr = $handy[0] !== '' ? $handy[0] : ($handy[1] !== '' ? $handy[1] : (self::mobil((string)($e['telefon'] ?? '')) ? (string)$e['telefon'] : ''));
-        return ['weg' => $art === 'email' ? 'mail' : 'post', 'duplikat' => $art === 'postdup', 'email' => $mail, 'handy' => $nr];
+        $mailWeg = str_starts_with($art, 'email');
+        return ['weg' => $mailWeg ? 'mail' : 'post', 'duplikat' => $art === 'postdup', 'email' => $mail, 'handy' => $nr]
+            + ($art === 'emailsms' ? ['passwort' => 'sms'] : ($art === 'emailgeb' ? ['passwort' => 'birthdate'] : []));
     }
 
     /**
@@ -69,6 +74,8 @@ final class Rechnungsversand {
     public static function text(array $e, array $inhalt): string {
         $w = self::wahl($e, $inhalt);
         if ($w === null) return '';
-        return $w['weg'] === 'mail' ? 'per E-Mail' . ($w['email'] !== '' ? ' an ' . $w['email'] : ' (E-Mail-Adresse fehlt – die Kasse übernimmt die Wahl dann nicht)') : 'per Brief' . ($w['duplikat'] ? ' mit Duplikat' : '');
+        $pw = ['sms' => ', Passwort per SMS', 'birthdate' => ', Passwort ist das Geburtsdatum'][$w['passwort'] ?? ''] ?? '';
+        if ($w['weg'] === 'mail' && ($w['passwort'] ?? '') === 'sms' && $w['handy'] === '') $pw .= ' (Handynummer fehlt)';
+        return $w['weg'] === 'mail' ? 'per E-Mail' . $pw . ($w['email'] !== '' ? ' an ' . $w['email'] : ' (E-Mail-Adresse fehlt – die Kasse übernimmt die Wahl dann nicht)') : 'per Brief' . ($w['duplikat'] ? ' mit Duplikat' : '');
     }
 }

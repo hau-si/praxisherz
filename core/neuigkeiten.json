@@ -1,10 +1,21 @@
 [
   {
-    "version": "0.22.0-beta.180",
+    "version": "0.22.0-beta.181",
     "punkte": [
       {
         "titel": "Fragebogen-Editor: „+“ zwischen den Fragen",
         "text": "Im Editor fügen Sie mit dem kleinen „+“ eine Frage genau an der gewünschten Stelle ein, und die Seite springt bei Änderungen nicht mehr nach oben. Folgefragen können jetzt auch davon abhängen, ob ein Textfeld ausgefüllt ist („nicht leer“).",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.180",
+    "punkte": [
+      {
+        "titel": "Rechnung per E-Mail: Patient wählt das Passwort",
+        "text": "Im Fragebogen und am Unterschriftenpad wählt der Patient, ob das Passwort seiner Rechnung per SMS kommt oder sein Geburtsdatum ist, und bestätigt das mit seiner Unterschrift. Vorbelegt ist E-Mail mit Passwort per SMS. Die Kasse verschickt danach so, wie der Patient es gewählt hat. Bitte die Frage in Ihren vorhandenen Vorlagen im Editor anpassen.",
         "link": "/fragebogen/vorlagen",
         "modul": "fragebogen"
       }
