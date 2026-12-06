@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.179",
+    "punkte": [
+      {
+        "titel": "Sono: Vorbefund vorbelegt, Schilddrüse",
+        "text": "Gibt es zum Patienten schon einen Befund derselben Untersuchung, beginnt der neue Befund mit diesem Vorbefund – bitte durchsehen und anpassen. Mit „Normalbefund“ setzen Sie zurück. Neu ist außerdem die Untersuchungsart Schilddrüse.",
+        "link": "/sono/",
+        "modul": "sono"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.178",
     "punkte": [
       {

@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.179
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.3 (Vorbefund vorbelegt, Untersuchungsart Schilddrüse); die Suche findet „Schilddrüse“. Nicht auf der VM.
+
 ## 0.22.0-beta.178
 
 - Mitgeliefert: Signatur 0.1.0-beta.69 und Kasse 2.3.4-beta.95 (Patient wählt den Rechnungsversand am Unterschriftenpad, wie im Fragebogen).

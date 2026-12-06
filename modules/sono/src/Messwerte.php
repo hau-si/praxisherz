@@ -33,6 +33,8 @@ final class Messwerte {
         'stenose_re' => ['Stenosegrad rechts', '%'], 'stenose_li' => ['Stenosegrad links', '%'],
         // Beinvenen
         'vsm_re' => ['V. saphena magna rechts', 'mm'], 'vsm_li' => ['V. saphena magna links', 'mm'],
+        // Schilddrüse
+        'sd_re_vol' => ['Schilddrüse rechts Volumen', 'ml'], 'sd_li_vol' => ['Schilddrüse links Volumen', 'ml'], 'sd_vol' => ['Schilddrüse Gesamtvolumen', 'ml'], 'sd_isthmus' => ['Isthmus', 'mm'],
     ];
 
     /** Vorschläge für die Zuordnung: Muster in der Bezeichnung des Geräts → Standardwert. Nur Vorschlag; es gilt, was im Profil gespeichert ist. */
