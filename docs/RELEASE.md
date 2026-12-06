@@ -1,10 +1,18 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.173
+## 0.22.0-beta.174
 
 - **Suche und „Neu in Praxisherz“** kennen die neuen Funktionen der Module: „SMS an Patienten“ (Telefon 0.1.0-beta.67) und
   „Rechnungsversand“ mit E-Mail, Sammelversand und Duplikat (Kasse 2.3.4-beta.92). An der Basis selbst ändert sich sonst nichts.
 
+## 0.22.0-beta.173
+
+- Neues mitgeliefertes Modul **Sono** 0.1.0-beta.1 (Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts, Bilder und Clips zurück in den
+  Netzwerkordner je Patientennummer, Befund aus Bausteinen mit vorgewähltem Normalbefund, Messwerte vom Gerät, Vergleich mit Voruntersuchungen,
+  PDF und Eintrag in die T2med-Akte, Anleitungen für die Geräte, Übernahme alter Bilderordner). Einzelheiten: `modules/sono/RELEASE.md`.
+- Seitenleiste: Symbol für Sono; Suche findet die Seiten und Einstellungen von Sono und springt in die Untersuchungsliste.
+- Vorschau und Bildskript kennen Sono (`scripts/modul-vorschau/init-sono.php`, Bilder `sono-start`, `sono-vergleich`, `sono-geraete`).
+- Nicht an einem echten Sonogerät, nicht mit echtem T2med, nicht auf der VM geprüft.
 ## 0.22.0-beta.172
 
 - **Onlinespeicher: Hetzner Storage Box oder anderer Speicher mit SFTP-Zugang als zweites Ziel** (Wunsch des Nutzers). Der Speicher wird wie ein
