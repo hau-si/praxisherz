@@ -8,7 +8,7 @@
     nichts, fehlt unter Praxis → Öffnungszeiten → Einstellungen → Feiertage das Bundesland.
   - Der **Gehaltsrechner** („je anwesender Stunde“) zählt die Feiertage des Jahres auf Montag bis Freitag von dort; die Zahl in den Einstellungen
     gilt nur noch, solange keine Feiertage übernommen sind.
-  - Mit Basis 0.22.0-beta.175 kommen die Feiertage **von selbst** an – bisher erst, nachdem jemand die Seite Öffnungszeiten geöffnet hatte.
+  - Mit Basis 0.22.0-beta.176 kommen die Feiertage **von selbst** an – bisher erst, nachdem jemand die Seite Öffnungszeiten geöffnet hatte.
 - **Nicht geprüft:** auf der VM. Keine Entwürfe gezeigt.
 
 ## 0.1.0-beta.26
