@@ -67,6 +67,15 @@ final class Uebertragung {
             } catch (\InvalidArgumentException | \RuntimeException $x) {
                 $nicht[] = 'Akteneintrag: ' . $x->getMessage();
             }
+            // Antworten mit eigenem Eintragstyp (z. B. Familienanamnese): je Kürzel ein Eintrag; ein unbekanntes Kürzel hält die übrigen nicht auf.
+            foreach (Boegen::akteEintraege($e['bogen'], $inhalt) as $ein) {
+                try {
+                    $fhir->eintragAblegen($kontext, $token, $ein['kuerzel'], $ein['text'], time());
+                    $extra[] = 'Eintrag „' . $ein['kuerzel'] . '“ geschrieben.';
+                } catch (\InvalidArgumentException | \RuntimeException $x) {
+                    $nicht[] = 'Eintrag „' . $ein['kuerzel'] . '“: ' . $x->getMessage();
+                }
+            }
         }
         $abw = self::abweichend($e, $inhalt, $patient);
         if ($abw) self::kontaktSetzen($k, (string)$e['id'], $abw);

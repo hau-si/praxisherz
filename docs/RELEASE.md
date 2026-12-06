@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.186
+
+- Mitgeliefert: Fragebogen 0.1.0-beta.28 (Antworten als eigener Eintragstyp in T2med: Familienanamnese, Sozialanamnese, Alkohol, mit „Pat:“ davor).
+  Die Suche findet „Eintragstypen in T2med“. Nicht mit echtem T2med und nicht auf der VM geprüft.
+- Versionstabelle im README berichtigt (Aufgaben stand nach einer Zusammenführung eine Nummer zu hoch).
+
 ## 0.22.0-beta.185
 
 - **SMS nur an gültige Handynummern** (Wunsch des Nutzers): Überall, wo Praxisherz eine SMS verschickt, wird die Nummer der Form nach geprüft

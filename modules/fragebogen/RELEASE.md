@@ -1,5 +1,14 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.28
+
+- **Eigener Eintragstyp in T2med je Frage** (Wunsch des Nutzers): Im Editor (Baustein → „Akteneintrag und nur für bestimmte Patienten“) wählen Sie
+  für eine Frage „Familienanamnese“, „Sozialanamnese“ oder „Alkohol“. Die Antwort steht dann nicht im Akteneintrag des Fragebogens, sondern als
+  eigener Eintrag dieser Art in der Akte – immer mit „Pat:“ davor (Angabe des Patienten). Es gibt nur diese drei Arten.
+- **Einmal einrichten:** Einstellungen → „Eintragstypen in T2med“: je Art das Kürzel eintragen, das die Zeilenart in Ihrem T2med hat. Ohne Kürzel
+  bleibt die Antwort wie bisher im Akteneintrag des Fragebogens. Die Kürzel sind nicht vorbelegt.
+- Keine Entwürfe gezeigt. Nicht mit echtem T2med, nicht im Browser und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.27
 
 - **SMS nur an Handynummern** (Wunsch des Nutzers): „Per SMS“ ist beim Anlegen einer Einladung ausgegraut, bis eine der Form nach gültige Handynummer
