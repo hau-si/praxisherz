@@ -91,6 +91,20 @@ $organe = array_keys(json_decode((string)(new KienzleModul('sono', ['KIENZLE_BEN
 $a = js(aufruf($dir, '/sono/befund', ALLE, 'mitarbeiter', null, $kopf, json_encode(['id' => 1, 'befund' => ['organe' => [$organe[0] => ['c' => ['Steatose II°'], 't' => '<script>x</script>']], 'werte' => ['leber_mcl' => ['w' => '152']]]])));
 check(str_contains($a['beurteilung'], 'Steatose II°') && str_contains($a['vorschau'], '152 mm') && !str_contains($a['vorschau'], '<script>') && str_contains($a['vorschau'], '&lt;script&gt;'), 'Auffälliges in Beurteilung und Vorschau, HTML entschärft');
 check(code(aufruf($dir, '/sono/befund', ALLE, 'mitarbeiter', null, $kopf, json_encode(['id' => 99, 'befund' => []]))) === 404, 'unbekannte Untersuchung');
+// Diagnose am Baustein und Procedere: kommen vom Server zurück, stehen in Vorschau und Seite
+check(str_contains($a['dx'], 'data-dx="K76.0"') && str_contains($a['dx'], 'Dauerdiagnose') && str_contains($a['vorschau'], 'Fettleber (K76.0 G, Dauerdiagnose)'), 'Diagnose zum Baustein: ' . $a['dx']);
+$a = js(aufruf($dir, '/sono/befund', ALLE, 'mitarbeiter', null, $kopf, json_encode(['id' => 1, 'befund' => ['organe' => [$organe[0] => ['c' => ['Steatose II°'], 't' => '']], 'werte' => ['leber_mcl' => ['w' => '152']], 'dx_aus' => ['K76.0'], 'procedere' => 'Kontrolle <b>in 6 Monaten']])));
+check(!str_contains($a['dx'], 'checked') && !str_contains($a['vorschau'], 'K76.0') && str_contains($a['vorschau'], 'Procedere:') && !str_contains($a['vorschau'], '<b>in'), 'abgewählte Diagnose, Procedere entschärft: ' . $a['dx']);
+$o = aufruf($dir, '/sono/?id=1', ALLE);
+check(str_contains($o, 'id="so-dx"') && str_contains($o, 'id="so-procedere"') && str_contains($o, 'data-proc="Kontrolle Sono Abdomen in 3 Monaten"'), 'Befundseite mit Diagnosen und Procedere');
+$o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin');
+check(str_contains($o, 'id="pdf"') && str_contains($o, 'Ergebnis zuerst') && str_contains($o, 'value="c" checked') && str_contains($o, '/verwaltung/praxis#logo') && str_contains($o, 'Noch kein Praxislogo'), 'Einstellung Befund-PDF');
+$o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'pdf', 'pdf_layout' => 'a']));
+check(str_contains(ort($o), '#pdf') && db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'pdf_layout'")->fetchColumn() === 'a', 'Layout gespeichert');
+aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'pdf', 'pdf_layout' => 'zzz']));
+check(db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'pdf_layout'")->fetchColumn() === 'c', 'unbekanntes Layout = Vorgabe');
+$o = aufruf($dir, '/sono/bausteine?art=abdomen', ALLE);
+check(str_contains($o, 'name="procedere"') && str_contains($o, '| K80.20 | Cholezystolithiasis | dauer'), 'Bausteine-Seite zeigt Diagnose und Procedere-Vorschläge');
 
 // PDF und Abschluss ohne T2med
 $o = aufruf($dir, '/sono/pdf/1', ALLE);

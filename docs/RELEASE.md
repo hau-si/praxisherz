@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.184
+## 0.22.0-beta.185
 
 - **SMS nur an gültige Handynummern** (Wunsch des Nutzers): Überall, wo Praxisherz eine SMS verschickt, wird die Nummer der Form nach geprüft
   (deutsche Nummern nur mit Mobilvorwahl 015x/016x/017x, ausländische mit Ländervorwahl); Festnetznummern werden abgelehnt – auch zentral im
@@ -10,6 +10,17 @@
 - Mitgeliefert: Kasse 2.3.4-beta.98 (neue Einstellung: ohne gültige Handynummer und ohne Einwilligung in das Geburtsdatum per Post),
   Telefon 0.1.0-beta.68, Fragebogen 0.1.0-beta.27.
 - Der Lizenzserver (SMS an die eigene Nummer der Verwaltung) ist nicht geändert. Nicht im Browser und nicht auf der VM geprüft.
+
+## 0.22.0-beta.184
+
+- **Praxislogo für Briefkopf:** Einrichtung → Praxisdaten hat einen neuen Abschnitt. Ein Admin hinterlegt dort einmal das Logo (PNG oder JPEG,
+  höchstens 300 KB); Module, die es brauchen, bekommen es von der Basis (neue Verbindung `briefkopf`, `docs/MODULE-TOML.md`). Als Erstes nutzt
+  es das Modul Sono im Kopf des Befund-PDF. Die Datei liest der Browser und schickt sie im Formular mit; geprüft werden Art, Größe und Dateianfang.
+- **Seitenleiste:** Das Praxisherz-Logo oben sieht wieder aus wie im übrigen Design. Die Farbe der angemeldeten Person trägt nur noch der
+  Bereich mit Avatar und Name darunter (Wunsch des Nutzers); beim Überfahren erscheint der Rahmen in derselben Farbe.
+- Mitgeliefertes Modul Sono 0.1.0-beta.5 (Diagnosen an Bausteinen, Procedere, drei Aussehen für das Befund-PDF mit Praxislogo); die Suche
+  findet „Praxislogo“, „Briefkopf“, „Diagnose“ und „Procedere“.
+- Nicht auf der VM geprüft.
 
 ## 0.22.0-beta.183
 

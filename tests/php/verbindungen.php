@@ -274,4 +274,24 @@ function test_testnachricht(): void {
     check(str_contains($page->body, 'gültige Empfängeradresse'), 'ungültiger Empfänger');
 }
 
+function test_praxislogo(): void {
+    [$env, $c] = con_env();
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $seite = $b->get('/verwaltung/praxis')->body;
+    check(str_contains($seite, 'Praxislogo für Briefkopf') && str_contains($seite, 'data-logo-datei') && !str_contains($seite, 'Logo entfernen'), 'Karte Praxislogo fehlt');
+    $bild = imagecreatetruecolor(40, 20);
+    ob_start(); imagepng($bild); $png = (string)ob_get_clean();
+    foreach ([['typ' => 'png', 'daten' => base64_encode('kein Bild')], ['typ' => 'jpeg', 'daten' => base64_encode($png)], ['typ' => 'gif', 'daten' => base64_encode($png)], ['typ' => 'png', 'daten' => '%%%']] as $falsch) {
+        $r = $b->post('/verwaltung/praxis', ['aktion' => 'logo'] + $falsch);
+        check($r->status === 422 && !is_file($env->dir . '/anfragen/verbindungen.json'), 'falsches Logo angenommen: ' . $falsch['typ']);
+    }
+    $r = $b->post('/verwaltung/praxis', ['aktion' => 'logo', 'typ' => 'png', 'daten' => base64_encode($png)]);
+    check($r->status === 200 && req_v($env) === ['action' => 'briefkopf', 'daten' => ['typ' => 'png', 'daten' => base64_encode($png)]], 'Logo-Anfrage');
+    $seite = $b->get('/verwaltung/praxis')->body;
+    check(str_contains($seite, 'src="data:image/png;base64,' . base64_encode($png) . '"') && str_contains($seite, 'Logo entfernen'), 'Logo wird nicht gezeigt');
+    $r = $b->post('/verwaltung/praxis', ['aktion' => 'logo-entfernen']);
+    check($r->status === 200 && req_v($env) === ['action' => 'briefkopf', 'daten' => ['entfernen' => true]] && !str_contains($b->get('/verwaltung/praxis')->body, 'praxis-logo'), 'Logo entfernen');
+}
+
 run_tests();

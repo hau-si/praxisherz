@@ -1280,3 +1280,29 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   window.Praxisherz = window.Praxisherz || {};
   window.Praxisherz.einst = function (kasten) { if (kasten && !kasten.classList.contains('einst-an')) einst(kasten, kasten.id || 'x'); };
 })();
+
+// Praxislogo für den Briefkopf (Einrichtung → Praxisdaten): Der Browser liest die Bilddatei und trägt sie als Text ins Formular ein,
+// weil die Basis keine Datei-Uploads annimmt. Geprüft wird hier nur grob (Art, Größe); der Server prüft erneut.
+(function () {
+  'use strict';
+  var form = document.querySelector('form[data-logo-form]');
+  if (!form || !window.FileReader) return;
+  var wahl = form.querySelector('[data-logo-datei]'), meldung = form.querySelector('[data-logo-meldung]'), knopf = form.querySelector('button');
+  wahl.addEventListener('change', function () {
+    var d = wahl.files && wahl.files[0];
+    knopf.disabled = true; form.elements.daten.value = ''; meldung.textContent = '';
+    if (!d) return;
+    var typ = d.type === 'image/png' ? 'png' : d.type === 'image/jpeg' ? 'jpeg' : '';
+    if (!typ) { meldung.textContent = 'Bitte eine PNG- oder JPEG-Datei wählen.'; return; }
+    if (d.size > 300000) { meldung.textContent = 'Die Datei ist zu groß (höchstens 300 KB). Bitte das Logo kleiner speichern.'; return; }
+    var l = new FileReader();
+    l.onload = function () {
+      var s = String(l.result), i = s.indexOf(',');
+      if (i < 0) { meldung.textContent = 'Die Datei konnte nicht gelesen werden.'; return; }
+      form.elements.typ.value = typ; form.elements.daten.value = s.slice(i + 1);
+      meldung.textContent = d.name + ' gewählt (' + Math.round(d.size / 1024) + ' KB).'; knopf.disabled = false;
+    };
+    l.onerror = function () { meldung.textContent = 'Die Datei konnte nicht gelesen werden.'; };
+    l.readAsDataURL(d);
+  });
+})();

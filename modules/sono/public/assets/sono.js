@@ -51,7 +51,7 @@
   var stand = document.getElementById('so-stand');
   var offen = false, laeuft = null, wartet = null;
   function sammeln() {
-    var b = {organe: {}, werte: {}, beurteilung: '', hand: false};
+    var b = {organe: {}, werte: {}, beurteilung: '', hand: false, dx_aus: [], procedere: ''};
     form.querySelectorAll('.organ[data-organ]').forEach(function (o) {
       var c = [];
       o.querySelectorAll('input[type="checkbox"]:checked').forEach(function (i) { c.push(i.value); });
@@ -64,11 +64,16 @@
     });
     b.beurteilung = document.getElementById('so-beurteilung').value;
     b.hand = document.getElementById('so-hand').value === '1';
+    form.querySelectorAll('input[data-dx]').forEach(function (i) { if (!i.checked) b.dx_aus.push(i.getAttribute('data-dx')); });
+    var proc = document.getElementById('so-procedere');
+    if (proc) b.procedere = proc.value;
     return b;
   }
   function zeigen(j) {
     var v = document.getElementById('so-vorschau');
     if (v && typeof j.vorschau === 'string') v.innerHTML = j.vorschau;   // vom Server erzeugt und dort maskiert
+    var dx = document.getElementById('so-dx');
+    if (dx && typeof j.dx === 'string') dx.innerHTML = j.dx;   // ebenso vom Server
     var z = document.getElementById('so-zahl');
     if (z && typeof j.zahl === 'number') z.textContent = j.zahl + ' von ' + j.bilder + ' im PDF';
   }
@@ -98,6 +103,12 @@
   }
   if (form) {
     form.addEventListener('submit', function (e) { e.preventDefault(); });
+    form.addEventListener('click', function (e) {
+      var k = e.target.closest ? e.target.closest('button[data-proc]') : null;
+      if (!k) return;
+      document.getElementById('so-procedere').value = k.getAttribute('data-proc');
+      geaendert(true);
+    });
     form.addEventListener('change', function (e) {
       var i = e.target;
       if (i.type === 'checkbox' && i.checked && i.hasAttribute('data-a')) {

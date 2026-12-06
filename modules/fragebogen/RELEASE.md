@@ -4,7 +4,7 @@
 
 - **SMS nur an Handynummern** (Wunsch des Nutzers): „Per SMS“ ist beim Anlegen einer Einladung ausgegraut, bis eine der Form nach gültige Handynummer
   eingetragen ist; an der Einladung ebenso, wenn die gespeicherte Nummer keine Handynummer ist. Festnetznummern gelten nicht mehr (auch nicht für den SMS-Code).
-- Das Ausgrauen beim Anlegen braucht Basis 0.22.0-beta.184; mit älterer Basis prüft nur der Server. Nicht im Browser und nicht auf der VM geprüft.
+- Das Ausgrauen beim Anlegen braucht Basis 0.22.0-beta.185; mit älterer Basis prüft nur der Server. Nicht im Browser und nicht auf der VM geprüft.
 
 ## 0.1.0-beta.26
 

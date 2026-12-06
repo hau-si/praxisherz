@@ -11,7 +11,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/sono';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 2;
+    public const VERSION = 3;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/sono.db';
@@ -134,6 +134,11 @@ final class Speicher {
             // ziel: wohin der Start aus T2med führt ('' = wie bisher, 'archiv', 'neu:<art>'); tiff_ok: Bilder-TIFF liegt schon in der Akte
             $pdo->exec("ALTER TABLE starts ADD COLUMN ziel TEXT NOT NULL DEFAULT ''");
             $pdo->exec('ALTER TABLE studien ADD COLUMN tiff_ok INTEGER NOT NULL DEFAULT 0');
+        }
+        if ($v < 3) {
+            // Was schon an T2med ging: art dx (schluessel = ICD-Code, rel akut|dauerhaft) oder proc (schluessel = Prüfsumme des Textes); patient = n:<Nummer> | p:<Kennung> | h:<Prüfsumme>
+            $pdo->exec('CREATE TABLE gesendet (id INTEGER PRIMARY KEY AUTOINCREMENT, studie INTEGER NOT NULL, patient TEXT NOT NULL, art TEXT NOT NULL, schluessel TEXT NOT NULL, rel TEXT NOT NULL DEFAULT \'\', zeit INTEGER NOT NULL)');
+            $pdo->exec('CREATE INDEX gesendet_patient ON gesendet (patient, art, schluessel)');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
