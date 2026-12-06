@@ -118,6 +118,23 @@ try {
         $s = Speicher::pdo()->prepare("SELECT id FROM studien WHERE kontext = ? AND status IN ('warteliste', 'bilder', 'befund') ORDER BY CASE status WHEN 'warteliste' THEN 1 ELSE 0 END, erstellt DESC LIMIT 1");
         $s->execute([$p['kontext']]);
         $id = (int)$s->fetchColumn();
+        if ($p['ziel'] === 'archiv') {
+            // Aufruf „Archiv“: die neueste Untersuchung dieses Patienten, links alle seine Untersuchungen
+            $alle = array_values(array_filter(Studien::liste('alle', 1000), static fn(array $x): bool => Studien::gleicherPatient($x, $p + ['id' => 0])));
+            $q = (string)($p['nummer'] !== '' ? $p['nummer'] : $p['name']);
+            $json(['ziel' => $alle ? Ansicht::u('/', ['id' => $alle[0]['id'], 'bereich' => 'alle', 'q' => $q]) : Ansicht::u('/', ['bereich' => 'alle', 'q' => $q, 'liste' => 1, 'leer' => 1])]);
+        }
+        if (str_starts_with($p['ziel'], 'neu:') && $r['auftrag']) {
+            // Schnellstart: sofort auf die Warteliste des Geräts an diesem Arbeitsplatz; muss das Gerät gewählt werden, ist nur die Untersuchung vorgewählt
+            $art = substr($p['ziel'], 4);
+            $s = Speicher::pdo()->prepare("SELECT id FROM studien WHERE kontext = ? AND art = ? AND status = 'warteliste' ORDER BY erstellt DESC LIMIT 1");
+            $s->execute([$p['kontext'], $art]);
+            $da = (int)$s->fetchColumn();
+            $geraet = Geraete::fuerPlatz($k->arbeitsplatz());
+            if (!$da && $geraet === -1) $json(['ziel' => Ansicht::u('/', ['neu' => 1, 'kontext' => $p['kontext'], 'art' => $art])]);
+            if (!$da) $da = Studien::anlegen($p, $art, $geraet, 't2med', $k->name() !== '' ? $k->name() : $k->benutzer(), $p['kontext']);
+            $json(['ziel' => Ansicht::u('/', ['id' => $da])]);
+        }
         $json(['ziel' => $id ? Ansicht::u('/', ['id' => $id]) : Ansicht::u('/', ['neu' => 1, 'kontext' => $p['kontext']])]);
     }
     if (preg_match('#^/bild/(\d{1,9})$#D', $rel, $m) || preg_match('#^/clip/(\d{1,9})\.mp4$#D', $rel, $m)) {
@@ -302,6 +319,8 @@ try {
                     if (!preg_match('/^[A-Za-z0-9ÄÖÜäöü]{1,12}$/Du', $kz)) throw new InvalidArgumentException('Das Kürzel darf nur Buchstaben und Ziffern enthalten (höchstens 12).');
                     Speicher::setzen('akte_kuerzel', $kz);
                     Speicher::setzen('akte_umfang', isset(EinstAnsicht::UMFANG[(string)($_POST['akte_umfang'] ?? '')]) ? (string)$_POST['akte_umfang'] : 'voll');
+                    Speicher::setzen('akte_tiff', isset($_POST['akte_tiff']) ? '1' : '');
+                    foreach ([1, 2, 3] as $n) if (isset(Bausteine::ARTEN[(string)($_POST['schnell_' . $n] ?? '')])) Speicher::setzen('schnell_' . $n, (string)$_POST['schnell_' . $n]);
                     sono_weiter($einst . '#akte', 'Gespeichert.');
                 default:
                     throw new InvalidArgumentException('Unbekannte Aktion.');
@@ -371,9 +390,9 @@ try {
             }
         } elseif ($neu && $r['auftrag']) {
             $patient = is_string($_GET['kontext'] ?? null) ? Start::patient($_GET['kontext']) : null;
-            $mitte = Ansicht::neu($patient, $geraete, Geraete::fuerPlatz($k->arbeitsplatz()));
+            $mitte = Ansicht::neu($patient, $geraete, Geraete::fuerPlatz($k->arbeitsplatz()), isset(Bausteine::ARTEN[(string)($_GET['art'] ?? '')]) ? (string)$_GET['art'] : '');
         } else {
-            $mitte = '<section class="card">' . KienzleModul::leer('bild', 'Links eine Untersuchung wählen – oder den Patienten in T2med öffnen und dort „Sono“ anklicken.') . '</section>';
+            $mitte = '<section class="card">' . KienzleModul::leer('bild', isset($_GET['leer']) ? 'Zu diesem Patienten gibt es in Sono noch keine Untersuchung.' : 'Links eine Untersuchung wählen – oder den Patienten in T2med öffnen und dort „Sono“ anklicken.') . '</section>';
         }
         $inhalt = Ansicht::kopfzeile('/', $zaehler['befunden']) . $meldung . '<div class="so-gitter' . ($rechts === '' ? ' ohne-rechts' : '') . ($s || $neu ? ' so-auf' : '') . '">' . Ansicht::spalte($bereich, $liste, (int)($s['id'] ?? 0), $zaehler, Geraete::dienst(), $geraete)
             . '<div class="so-mitte">' . ($s || $neu ? '<p class="so-zurueck"><a class="button secondary mit-icon" href="' . sono_h(Ansicht::u('/', ['bereich' => $bereich, 'liste' => 1])) . '">' . Ansicht::ico('zurueck') . 'Zur Liste</a></p>' : '') . $mitte . '</div>' . ($rechts !== '' ? '<div class="so-rechts">' . $rechts . '</div>' : '') . '</div>' . Ansicht::dialog();

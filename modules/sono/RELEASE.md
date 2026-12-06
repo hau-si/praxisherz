@@ -1,5 +1,24 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.4
+
+- **Genormte Echo-Messwerte ohne Zuordnung:** Messungen der Echokardiographie mit herstellerübergreifender Kennung (LVEDD, LVESD, Septum,
+  Hinterwand, EF, FS, linker Vorhof, Aortenwurzel, Aorta ascendens, RV, TAPSE, E/A, E/e', sPAP, V. cava) kommen von selbst in den Befund; die
+  Einheit (cm/mm) rechnet Praxisherz aus dem Messbericht um. Auf der Zuordnungsseite tragen sie die Marke „genormt“. Eine eigene Zeile im
+  Geräteprofil geht vor. Ein fertiges Profil mit Samsung-eigenen Kennungen ist **nicht** hinterlegt: dafür lag keine Unterlage vor, und
+  Kennungen werden nicht geraten. Allgemeine Kennungen (z. B. „Vmax“ ohne Klappe) brauchen weiter die Zuordnung.
+- **Bilder zusätzlich als TIFF in die Akte (Einstellung, aus):** Die fürs PDF gewählten Bilder stehen wie bisher im Befund-PDF. Mit dem Haken
+  unter Einstellungen → Eintrag in T2med gehen sie beim Übertragen zusätzlich als eine mehrseitige TIFF-Datei (eine Seite je Bild) in die Akte,
+  nie doppelt. Ob T2med TIFF annimmt und anzeigt, ist nicht dokumentiert – bitte zuerst mit einem Testpatienten prüfen.
+- **Neue Aufrufe aus T2med:** „Sono: Archiv des Patienten“ (`praxisherz-sono-archiv`) zeigt die bisherigen Untersuchungen des geöffneten
+  Patienten. „Sono: Schnellstart 1–3“ (`praxisherz-sono-1` … `-3`) setzt den Patienten mit einem Klick auf die Warteliste des Geräts an diesem
+  Arbeitsplatz; welche Untersuchung, steht unter Einstellungen → Eintrag in T2med (Vorgabe Abdomen, Echo, Schilddrüse). Muss am Arbeitsplatz
+  das Gerät gewählt werden, ist nur die Untersuchung vorgewählt. Ein zweiter Klick legt nichts doppelt an. Die Aufrufe müssen in T2med einmal
+  eingetragen werden (Einrichtung → T2med → Drittanbieter-Anbindung); der Praxisherz-Agent holt sie sich von selbst.
+- **Kennung der Untersuchungsart in der Warteliste:** zusätzlich zur Bezeichnung eine feste Kennung (ABD, URO, CAR, ECHO, VEN, SD, SONO;
+  Schema 99PH). Geräte, die Kennungen einer Voreinstellung zuordnen können, lassen sich damit einrichten; sonst stört sie nicht.
+- Datenbank 2. Nicht am Gerät, nicht mit T2med, nicht auf der VM geprüft (nur Tests; die TIFF-Datei wurde mit einem zweiten Programm gelesen).
+
 ## 0.1.0-beta.3
 
 - **Vorbefund vorbelegt:** Gibt es zum Patienten schon einen Befund derselben Untersuchungsart, beginnt die neue Untersuchung mit diesem

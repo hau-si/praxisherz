@@ -115,6 +115,36 @@ $o = aufruf($dir, '/starter/sono', '', 'mitarbeiter', null, ['KIENZLE_OEFFENTLIC
 check(code($o) >= 400 && !str_contains($o, 'launch='), 'fremde FHIR-Adresse abgelehnt');
 check(code(aufruf($dir, '/sono/start-einloesen', ALLE, 'mitarbeiter', $post(['code' => str_repeat('a', 64)]))) === 410, 'unbekannter Startcode');
 
+// Aufrufe aus T2med: „Archiv“ und „Schnellstart“ (Startcode und Patient nachgestellt, T2med wird nicht angefragt)
+$start = static function (string $ziel, string $kontext, string $nummer) use ($dir): string {
+    $code = bin2hex(random_bytes(32));
+    $pat = ['pid' => 'p-' . $nummer, 'nummer' => $nummer, 'name' => 'Erika Musterfrau', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburtsdatum' => '1958-08-12', 'geschlecht' => 'w'];
+    db($dir)->prepare('INSERT OR REPLACE INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute([$kontext, json_encode($pat), 'x', time() + 3600]);
+    db($dir)->prepare('INSERT INTO starts (hash, kontext, bis, ziel) VALUES (?, ?, ?, ?)')->execute([hash('sha256', $code), $kontext, time() + 300, $ziel]);
+    return $code;
+};
+$a = js(aufruf($dir, '/sono/start-einloesen', ALLE, 'mitarbeiter', $post(['code' => $start('archiv', 'ctx-a', '815')])));
+check(str_contains($a['ziel'] ?? '', 'leer=1') && str_contains($a['ziel'], 'q=815'), 'Archiv ohne Untersuchung: ' . json_encode($a));
+check(str_contains(aufruf($dir, $a['ziel'], ALLE), 'noch keine Untersuchung'), 'Hinweis im leeren Archiv');
+$vorher = (int)db($dir)->query('SELECT COUNT(*) FROM studien')->fetchColumn();
+$a = js(aufruf($dir, '/sono/start-einloesen', ALLE, 'mitarbeiter', $post(['code' => $start('neu:schilddruese', 'ctx-a', '815')])));
+$neu = db($dir)->query('SELECT * FROM studien ORDER BY id DESC LIMIT 1')->fetch();
+check((int)db($dir)->query('SELECT COUNT(*) FROM studien')->fetchColumn() === $vorher + 1 && $neu['art'] === 'schilddruese' && $neu['status'] === 'warteliste' && $neu['nummer'] === '815' && $neu['kontext'] === 'ctx-a'
+    && $neu['quelle'] === 't2med' && str_ends_with($a['ziel'] ?? '', 'id=' . $neu['id']), 'Schnellstart legt mit einem Klick an: ' . json_encode($a));
+$a = js(aufruf($dir, '/sono/start-einloesen', ALLE, 'mitarbeiter', $post(['code' => $start('neu:schilddruese', 'ctx-a', '815')])));
+check((int)db($dir)->query('SELECT COUNT(*) FROM studien')->fetchColumn() === $vorher + 1 && str_ends_with($a['ziel'] ?? '', 'id=' . $neu['id']), 'zweiter Klick legt nichts doppelt an');
+$a = js(aufruf($dir, '/sono/start-einloesen', ALLE, 'mitarbeiter', $post(['code' => $start('archiv', 'ctx-a', '815')])));
+check(str_contains($a['ziel'] ?? '', 'id=' . $neu['id']) && str_contains($a['ziel'], 'bereich=alle'), 'Archiv zeigt die Untersuchung des Patienten: ' . json_encode($a));
+$a = js(aufruf($dir, '/sono/start-einloesen', 'befund', 'mitarbeiter', $post(['code' => $start('neu:echo', 'ctx-b', '816')])));
+check((int)db($dir)->query('SELECT COUNT(*) FROM studien')->fetchColumn() === $vorher + 1, 'Schnellstart ohne Recht „auftrag“ legt nichts an');
+db($dir)->exec('DELETE FROM studien WHERE id = ' . (int)$neu['id']);
+$o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'akte', 'akte_kuerzel' => 'SONO', 'akte_umfang' => 'voll', 'akte_tiff' => '1', 'schnell_1' => 'venen', 'schnell_2' => 'unsinn']));
+check(str_contains(ort($o), '#akte') && db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'akte_tiff'")->fetchColumn() === '1' && db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'schnell_1'")->fetchColumn() === 'venen'
+    && db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'schnell_2'")->fetchColumn() === false, 'TIFF und Schnellstart gespeichert: ' . ort($o));
+$o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin');
+check(str_contains($o, 'name="akte_tiff" value="1" checked') && str_contains($o, 'name="schnell_3"') && !str_contains($o, 'style="'), 'Einstellungen zeigen TIFF und Schnellstart');
+aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'akte', 'akte_kuerzel' => 'SONO', 'akte_umfang' => 'voll']));
+
 // Bausteine der Praxis
 $o = aufruf($dir, '/sono/bausteine', ALLE, 'mitarbeiter', $post(['aktion' => 'bausteine', 'art' => 'venen', 'titel' => 'Beinvenen', 'normal' => 'Kein Thrombosenachweis.', 'organ' => [['id' => '', 'name' => 'Rechts', 'text' => "+frei\n!Thrombose"]]]));
 check(str_contains(ort($o), 'ok='), 'Bausteine gespeichert: ' . ort($o));
