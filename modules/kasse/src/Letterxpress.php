@@ -25,17 +25,19 @@ final class Letterxpress {
     private static function unprotected(string $pdf): string {
         $binary = null;
         foreach (['/usr/bin/qpdf', '/usr/local/bin/qpdf', '/opt/homebrew/bin/qpdf'] as $path) if (is_executable($path)) { $binary = $path; break; }
-        $file = $binary ? tempnam(sys_get_temp_dir(), 'ks-lxp-') : false;
-        if (!$binary || $file === false) return $pdf;
+        if (!$binary) return $pdf;
+        $file = $target = '';
         try {
-            chmod($file, 0600);
+            // Endung .pdf für beide Dateien: Etwas anderes darf qpdf unter Ubuntu 26.04 (AppArmor) nicht anfassen.
+            $file = Command::pdfDatei('ks-lxp-');
+            $target = substr($file, 0, -4) . '-aus.pdf';
             if (file_put_contents($file, $pdf) !== strlen($pdf)) return $pdf;
             // In eine Datei statt nach stdout (verhält sich bei allen qpdf-Versionen gleich); 3 = nur Warnungen.
-            $result = Command::run([$binary, '--decrypt', '--warning-exit-0', $file, $file . '.pdf'], '', 30);
-            $out = in_array($result['code'], [0, 3], true) ? (string)@file_get_contents($file . '.pdf') : '';
+            $result = Command::run([$binary, '--decrypt', '--warning-exit-0', $file, $target], '', 30);
+            $out = in_array($result['code'], [0, 3], true) ? (string)@file_get_contents($target) : '';
             return str_starts_with($out, '%PDF-') ? $out : $pdf;
         } catch (\Throwable) { return $pdf; }
-        finally { @unlink($file); @unlink($file . '.pdf'); }
+        finally { if ($file !== '') { @unlink($file); @unlink($target); } }
     }
 
     private function reason(array $response): string {
