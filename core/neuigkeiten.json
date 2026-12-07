@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.188",
+    "punkte": [
+      {
+        "titel": "Befunde unter der richtigen Überschrift in T2med",
+        "text": "Sono-Befunde stehen in der Akte jetzt als „Sono“ statt unter „Sonstige“. Im Fragebogen gehen Familienanamnese, Sozialanamnese, Alkohol und Rauchen an die passenden Karteikartentypen von T2med. Haben Sie in Ihrem T2med andere Kürzel, tragen Sie diese in den Einstellungen der Module ein.",
+        "link": "/sono/einstellungen",
+        "modul": "sono"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.187",
     "punkte": [
       {

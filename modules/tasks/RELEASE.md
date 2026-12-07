@@ -1,5 +1,10 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.27
+
+- Nur Tests: Die Prüfung der Zählung hing am Tagesdatum und schlug ab dem 07.12.2026 fehl (fester Vergleichstag vor dem Anlegen der
+  Testaufgaben). Am Programm ändert sich nichts.
+
 ## 0.1.0-beta.26
 
 - **Farbe je Arbeitsplatz:** Unter Listen → Arbeitsplätze wählen Sie für jeden Arbeitsplatz eine von 20 Farben. Der Dienstplan (Modul Personal ab

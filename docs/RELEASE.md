@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.188
+
+- Mitgelieferte Module Sono 0.1.0-beta.7 und Fragebogen 0.1.0-beta.30: Akteneinträge gehen mit den Kürzeln der Karteikartentypen von T2med
+  in die Akte (Sono „s“, Familienanamnese „fa“, Sozialanamnese „soz“, Alkohol „alc“, Rauchen „nic“) und stehen dort nicht mehr unter „Sonstige“.
+  Eintrag unter „Neu in Praxisherz“. Nicht mit echtem T2med geprüft.
+- Mitgeliefertes Modul Aufgaben 0.1.0-beta.27: ein vom Tagesdatum abhängiger Test berichtigt.
+
 ## 0.22.0-beta.187
 
 - Mitgeliefertes Modul Fragebogen 0.1.0-beta.29: Rauchen mit Packungsjahren, Art des Eintrags in T2med je Frage (eigener Freitext mit

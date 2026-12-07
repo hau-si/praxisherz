@@ -28,6 +28,8 @@ final class Boegen {
     /** Bedeutung einer Antwort für den Rechnungsversand der Kasse (Auswahlfrage, Feld versand = Liste je Antwort). */
 /** Eintragstypen von T2med, die eine Frage bekommen kann (Angabe des Nutzers; nur diese, keine weiteren erfinden). */
     public const EINTRAEGE = ['familie' => 'Familienanamnese', 'sozial' => 'Sozialanamnese', 'alkohol' => 'Alkohol'];
+    /** Kürzel dieser Karteikartentypen in T2med (Liste des Nutzers); gilt, solange die Praxis in den Einstellungen nichts gespeichert hat. */
+    public const EINTRAG_VORGABE = ['familie' => 'fa', 'sozial' => 'soz', 'alkohol' => 'alc'];
     /** Kürzel eines Eintragstyps (Zeilenart) in T2med; Groß- und Kleinschreibung bleibt, wie die Praxis es eingibt. */
     public const EINTRAG = '/^[A-Za-z0-9ÄÖÜäöü]{1,10}$/uD';
     /** Steht vor jeder Antwort, die als eigener Eintragstyp in die Akte geht: Angabe des Patienten, nicht der Praxis. */
@@ -537,7 +539,7 @@ final class Boegen {
             $kz = self::eintragTyp($b);
             if ($kz === '' || !($b['akte'] ?? true) || !array_key_exists($b['id'], $antworten)) continue;
             $t = trim(str_replace("\n", ' / ', self::antwortKurz($b, $antworten[$b['id']])));
-            if ($t === '') continue;
+            if ($t === '' || $t === '–' || $antworten[$b['id']] === '' || $antworten[$b['id']] === []) continue;   // leer = kein eigener Eintrag
             if (isset($uebersetzt[$b['id']]) && is_string($uebersetzt[$b['id']])) $t .= ' [Übersetzung: ' . $uebersetzt[$b['id']] . ']';
             $je[$kz][] = self::VON_PATIENT . (($b['kurz'] ?? '') !== '' ? $b['kurz'] . ': ' : '') . $t;
         }
@@ -554,9 +556,11 @@ final class Boegen {
         return is_string($b['eintrag'] ?? null) ? (self::eintragKuerzel()[$b['eintrag']] ?? '') : '';
     }
 
-    /** Kürzel der Zeilenarten in T2med, wie die Praxis sie eingetragen hat (nur ausgefüllte). @return array<string,string> Schlüssel aus EINTRAEGE → Kürzel */
+    /** Kürzel der Zeilenarten in T2med, wie die Praxis sie eingetragen hat (nur ausgefüllte; ohne gespeicherte Angabe die Vorgabe). @return array<string,string> Schlüssel aus EINTRAEGE → Kürzel */
     public static function eintragKuerzel(): array {
-        $d = json_decode(Speicher::wert('eintragstypen'), true);
+        $roh = Speicher::wert('eintragstypen');
+        if ($roh === '') return self::EINTRAG_VORGABE;   // noch nie gespeichert: Kürzel wie in T2med üblich
+        $d = json_decode($roh, true);
         $o = [];
         foreach (self::EINTRAEGE as $s => $_) if (is_string($d[$s] ?? null) && preg_match(self::EINTRAG, $d[$s])) $o[$s] = $d[$s];
         return $o;
