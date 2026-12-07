@@ -466,7 +466,7 @@ check($bundle['type'] === 'transaction' && array_map(fn($e) => $e['resource']['r
 // Leistung: Vorbelegung je Untersuchung, Kasse oder Privat, Seite bei den Beinvenen, eigene Freitextzeile
 $va = Bausteine::vorlage('abdomen');
 check($va['leistung']['kasse'] === '33042' && str_starts_with($va['leistung']['privat'], '410 ( Organ: Aorta ), 420 ( Anzahl: 3 ) ( Faktor: 3,5 )') && Bausteine::vorlage('schilddruese')['leistung']['kasse'] === '33012'
-    && Bausteine::vorlage('aorta')['leistung'] === ['kasse' => '01748', 'privat' => ''] && Bausteine::vorlage('thorax')['leistung'] === ['kasse' => '', 'privat' => ''], 'Vorbelegung der Leistungsziffern');
+    && Bausteine::vorlage('aorta')['leistung'] === ['kasse' => '01748', 'privat' => ''] && Bausteine::vorlage('thorax')['leistung']['kasse'] === '33040' && Bausteine::vorlage('urogenital')['leistung'] === ['kasse' => '33043', 'privat' => '410 ( Organ: Niere rechts ), 420 ( Anzahl: 2 ) ( Organ: Niere links, Harnblase )'] && Bausteine::vorlage('echo')['leistung']['kasse'] === '', 'Vorbelegung der Leistungsziffern');
 $vv = Bausteine::vorlage('venen');
 check(Bausteine::leistungText($vv, 'privat', 'li') === '410 ( Organ: Leistenregion li ), 420 ( Anzahl: 3 ) ( Organ: Oberschenkelregion li, Knieregion li, Unterschenkel und Fußbereich li ), 401, 404' && str_contains(Bausteine::leistungText($vv, 'privat', 'unsinn'), 'Leistenregion re'), 'Beinvenen privat mit Seite');
 $lb = Bausteine::normalbefund('abdomen');

@@ -29,6 +29,9 @@ final class Bausteine {
     /** Vorbelegte Leistungsziffern je Untersuchungsart (Angaben der Praxis vom 07.12.2026; je Art unter „Bausteine“ änderbar). */
     private const LEISTUNG = [
         'abdomen' => ['kasse' => '33042', 'privat' => '410 ( Organ: Aorta ), 420 ( Anzahl: 3 ) ( Faktor: 3,5 ) ( Organ: Leber, Gallenblase, Milz, Niere rechts, Niere links, Harnblase ) ( Freier Text: erhöhter Zeitaufwand bei 6 Organen ), 401 ( Freier Text: Aorta, V. porta ), 404 ( Freier Text: V. porta )'],
+        // Urogenital und Thorax: von der Sitzung nachgeschlagen (EBM 33043 bzw. 33040; GOÄ 410 für das erste, 420 je weiteres Organ, höchstens dreimal), nicht von der Praxis genannt
+        'urogenital' => ['kasse' => '33043', 'privat' => '410 ( Organ: Niere rechts ), 420 ( Anzahl: 2 ) ( Organ: Niere links, Harnblase )'],
+        'thorax' => ['kasse' => '33040', 'privat' => '410 ( Organ: Pleura rechts ), 420 ( Anzahl: 3 ) ( Organ: Pleura links, Lunge rechts, Lunge links )'],
         'echo' => ['kasse' => '', 'privat' => '424, 404, 406, 410 ( Organ: Aorta ascendens ), 420 ( Anzahl: 2 ) ( Organ: Vena cava, Pleura links )'],
         'carotis' => ['kasse' => '', 'privat' => '410 ( Organ: Art. Carotis re. ), 420 ( Anzahl: 3 ) ( Organ: Art. Carotis li., Art. vertebralis re, Art. vertebralis li ), 645 ( Faktor: 2,5 ) ( Freier Text: Zusätzliche Frequenzspektrumanalyse )'],
         'schilddruese' => ['kasse' => '33012', 'privat' => '417, 401, 404, 420 ( Anzahl: 2 ) ( Organ: Erste Nebenschilddrüse, Zweite Nebenschilddrüse )'],

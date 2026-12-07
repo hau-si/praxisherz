@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.191
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.10 (Leistungsziffern für Thorax und Urogenital vorbelegt). An der Basis selbst ändert sich nichts.
+
 ## 0.22.0-beta.190
 
 - Mitgeliefertes Modul Sono 0.1.0-beta.9: Akteneintrag mit einer Zeile je Organ und abgesetzter Beurteilung, Schallbedingungen bei jeder Untersuchung.
