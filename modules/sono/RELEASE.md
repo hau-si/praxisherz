@@ -1,5 +1,10 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.8
+
+- Die Meldung „Der Patient steht jetzt auf der Warteliste des Geräts.“ steht wieder oben auf der Seite und nicht mehr im Patientenfeld, das
+  dadurch sehr hoch wurde (Wunsch der Praxis). Nur mit Tests geprüft.
+
 ## 0.1.0-beta.7
 
 - **Neue Standarduntersuchung „Thoraxsonographie“** (Wunsch der Praxis): Bausteine für Pleura, Pleuraraum und Lunge je Seite, Zwerchfell,

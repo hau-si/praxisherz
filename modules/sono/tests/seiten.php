@@ -73,6 +73,8 @@ $o = aufruf($dir, '/sono/?neu=1', 'auftrag');
 check(str_contains($o, 'name="geburtsdatum"') && str_contains($o, 'name="geraet" value="1"'), 'einziges Gerät vorgewählt');
 $o = aufruf($dir, '/sono/', 'auftrag', 'mitarbeiter', $post(['aktion' => 'anlegen', 'name' => 'Max Mustermann', 'geburtsdatum' => '01.04.1970', 'nummer' => '4711', 'art' => 'abdomen', 'geraet' => '1']));
 check(str_contains(ort($o), 'id=1'), 'angelegt: ' . ort($o));
+$nach = aufruf($dir, ort($o), 'auftrag');
+check(str_contains($nach, '<div class="notice" role="status">Der Patient steht jetzt auf der Warteliste des Geräts.</div>') && !str_contains($nach, '<p class="notice" role="status">'), 'Meldung nach dem Anlegen bleibt oben (rückt nicht ins Patientenfeld)');
 $o = aufruf($dir, '/sono/', 'auftrag', 'mitarbeiter', $post(['aktion' => 'anlegen', 'name' => 'Max Mustermann', 'geburtsdatum' => 'unsinn', 'art' => 'abdomen']));
 check(str_contains(ort($o), 'fehler=') && str_contains(ort($o), 'neu=1'), 'falsches Datum zurück zum Formular');
 $o = aufruf($dir, '/sono/?id=1', 'auftrag');

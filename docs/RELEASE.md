@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.189
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.8 (Meldung nach dem Anlegen einer Untersuchung steht oben, nicht im Patientenfeld). An der Basis selbst ändert sich nichts.
+
 ## 0.22.0-beta.188
 
 - Mitgeliefertes Modul Sono 0.1.0-beta.7: neue Standarduntersuchung „Thoraxsonographie“ mit Befundbausteinen (Bausteine nicht fachlich geprüft).
