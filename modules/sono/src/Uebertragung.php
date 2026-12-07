@@ -7,7 +7,7 @@ namespace KienzleSono;
  * Ordner im Netzwerk: <Unterordner>/<Patientennummer>/<JJJJ-MM-TT>_<Art>_<Auftrag>; Dateinamen ohne Patientendaten.
  */
 final class Uebertragung {
-    public const ORDNER_ART = ['abdomen' => 'Abdomen', 'urogenital' => 'Urogenital', 'carotis' => 'Carotis', 'echo' => 'Echo', 'venen' => 'Beinvenen', 'schilddruese' => 'Schilddruese', 'frei' => 'Sono'];
+    public const ORDNER_ART = ['abdomen' => 'Abdomen', 'urogenital' => 'Urogenital', 'carotis' => 'Carotis', 'echo' => 'Echo', 'venen' => 'Beinvenen', 'schilddruese' => 'Schilddruese', 'thorax' => 'Thorax', 'frei' => 'Sono'];
     public const JE_LAUF = 60;
 
     public static function untersucher(\KienzleModul $k, array $s): string {

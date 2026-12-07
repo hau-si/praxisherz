@@ -112,9 +112,13 @@ $a = array_values(array_filter(Aufgaben::anstehend(), fn($x) => (int)$x['id'] ==
 check($a['erledigt']['login'] === 'anna' && $a['erledigt']['kuerzel'] === 'AM' && $a['gruppe'] === 'heute', 'wer zuerst abhakt, steht drin');
 check(fehler(fn() => Aufgaben::zuruecknehmen($kuehl, $ben, false), 'jemand anderes'), 'fremden Haken nicht zurücknehmen');
 Aufgaben::zuruecknehmen($kuehl, $ben, true);
-$st = Aufgaben::stand(Aufgaben::anstehend(['platz' => $labor, 'funktionen' => [$impf]], '2026-12-02'));
+// Stichtag mitten im Quartal und nie vor dem Anlegen der Aufgaben (ein festes Datum lag irgendwann in der Vergangenheit)
+$mitte = new DateTimeImmutable($heute);
+$quartalsende = static fn(DateTimeImmutable $d) => $d->setDate((int)$d->format('Y'), (int)ceil((int)$d->format('n') / 3) * 3, 1)->modify('last day of this month');
+if ((int)$mitte->diff($quartalsende($mitte))->days <= 14) $mitte = $mitte->modify('+21 days');
+$st = Aufgaben::stand(Aufgaben::anstehend(['platz' => $labor, 'funktionen' => [$impf]], $mitte->format('Y-m-d')));
 check($st === ['offen' => 3, 'gesamt' => 3], 'Zählung: heute und diese Woche, das Quartal erst in den letzten 7 Tagen: ' . json_encode($st));
-check(Aufgaben::stand(Aufgaben::anstehend(['platz' => $labor, 'funktionen' => [$impf]], '2026-12-28'))['gesamt'] === 4, 'Quartalsaufgabe zählt kurz vor dem Ende mit');
+check(Aufgaben::stand(Aufgaben::anstehend(['platz' => $labor, 'funktionen' => [$impf]], $quartalsende($mitte)->modify('-3 days')->format('Y-m-d')))['gesamt'] === 4, 'Quartalsaufgabe zählt kurz vor dem Ende mit');
 Aufgaben::abhaken($kuehl, $anna, strtotime('yesterday 08:00'));
 check(array_values(array_filter(Aufgaben::anstehend(), fn($x) => (int)$x['id'] === $kuehl))[0]['erledigt'] === null, 'Haken von gestern gilt heute nicht');
 Aufgaben::abhaken($bestand, $anna);

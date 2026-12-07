@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.188",
+    "punkte": [
+      {
+        "titel": "Sono: Thoraxsonographie",
+        "text": "Bei „Neue Untersuchung“ gibt es jetzt die Thoraxsonographie mit fertigen Bausteinen für Pleura, Pleuraerguss, Lunge, Zwerchfell und Thoraxwand. Der Normalbefund ist vorgewählt; die Bausteine können Sie unter „Bausteine“ anpassen.",
+        "link": "/sono/",
+        "modul": "sono"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.187",
     "punkte": [
       {

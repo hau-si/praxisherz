@@ -14,9 +14,9 @@ namespace KienzleSono;
  * gewählt, steht die Diagnose im Befund (abwählbar) und geht als gesicherte Diagnose an T2med.
  */
 final class Bausteine {
-    public const ARTEN = ['abdomen' => 'Abdomen', 'urogenital' => 'Urogenital', 'carotis' => 'Carotis-Duplex', 'echo' => 'Echokardiographie', 'venen' => 'Beinvenen', 'schilddruese' => 'Schilddrüse', 'frei' => 'Freier Befund'];
+    public const ARTEN = ['abdomen' => 'Abdomen', 'urogenital' => 'Urogenital', 'carotis' => 'Carotis-Duplex', 'echo' => 'Echokardiographie', 'venen' => 'Beinvenen', 'schilddruese' => 'Schilddrüse', 'thorax' => 'Thoraxsonographie', 'frei' => 'Freier Befund'];
     /** Symbol je Untersuchungsart (Tabelle der Basis; eine ältere Basis ohne diese Zeichen zeigt nur den Namen). */
-    public const SYMBOLE = ['abdomen' => 'sono-abdomen', 'urogenital' => 'sono-urogenital', 'carotis' => 'sono-carotis', 'echo' => 'sono-echo', 'venen' => 'sono-venen', 'schilddruese' => 'sono-schilddruese', 'frei' => 'bearbeiten'];
+    public const SYMBOLE = ['abdomen' => 'sono-abdomen', 'urogenital' => 'sono-urogenital', 'carotis' => 'sono-carotis', 'echo' => 'sono-echo', 'venen' => 'sono-venen', 'schilddruese' => 'sono-schilddruese', 'thorax' => 'sono-thorax', 'frei' => 'bearbeiten'];
     public const MAX_ORGANE = 30;
     public const MAX_BAUSTEINE = 30;
 
@@ -96,6 +96,23 @@ final class Bausteine {
                 ['Halslymphknoten', ['+keine vergrößerten Lymphknoten', '!vergrößert rechts | R59.0 | Lymphknotenvergrößerung am Hals | akut', '!vergrößert links | R59.0 | Lymphknotenvergrößerung am Hals | akut', 'nicht beurteilt']],
                 ['Nebenschilddrüsen', ['+nicht abgrenzbar', '!Raumforderung dorsal der Schilddrüse']],
             ]],
+        'thorax' => ['titel' => 'Thoraxsonographie', 'normal' => 'Unauffälliger sonographischer Befund von Pleura und pleuranaher Lunge beidseits. Kein Pleuraerguss.',
+            'werte' => ['erguss_re', 'erguss_li', 'erguss_re_vol', 'erguss_li_vol'],
+            'organe' => [
+                ['Pleura rechts', ['+glatte Pleuralinie', '+Lungengleiten vorhanden', '!Pleuralinie verdickt', '!Pleuralinie unregelmäßig, fragmentiert', '!Lungengleiten aufgehoben', '!Lungenpunkt nachweisbar | J93.9 | Pneumothorax | akut',
+                    '!Pleuraschwiele | J94.1 | Pleuraschwiele | dauer', '!Pleuraplaques | J92.9 | Pleuraplaques | dauer', '!Raumforderung der Pleura | R91 | Unklare Raumforderung der Pleura | akut', 'eingeschränkt einsehbar']],
+                ['Pleuraraum rechts', ['+kein Erguss', '!schmaler Randwinkelerguss | J90 | Pleuraerguss | akut', '!Erguss, echofrei | J90 | Pleuraerguss | akut', '!Erguss, septiert | J90 | Pleuraerguss | akut', '!Erguss, echogen | J90 | Pleuraerguss | akut', 'Z. n. Punktion']],
+                ['Lunge rechts', ['+A-Linien, keine vermehrten B-Linien', '+keine Konsolidierung', '!vereinzelte B-Linien basal', '!multiple B-Linien (interstitielles Syndrom)', '!Konsolidierung mit Aerobronchogramm | J18.9 | Pneumonie | akut',
+                    '!subpleurale Konsolidierung', '!Kompressionsatelektase | J98.1 | Atelektase | akut', '!Raumforderung, pleuraständig | R91 | Unklare Raumforderung der Lunge | akut']],
+                ['Pleura links', ['+glatte Pleuralinie', '+Lungengleiten vorhanden', '!Pleuralinie verdickt', '!Pleuralinie unregelmäßig, fragmentiert', '!Lungengleiten aufgehoben', '!Lungenpunkt nachweisbar | J93.9 | Pneumothorax | akut',
+                    '!Pleuraschwiele | J94.1 | Pleuraschwiele | dauer', '!Pleuraplaques | J92.9 | Pleuraplaques | dauer', '!Raumforderung der Pleura | R91 | Unklare Raumforderung der Pleura | akut', 'eingeschränkt einsehbar']],
+                ['Pleuraraum links', ['+kein Erguss', '!schmaler Randwinkelerguss | J90 | Pleuraerguss | akut', '!Erguss, echofrei | J90 | Pleuraerguss | akut', '!Erguss, septiert | J90 | Pleuraerguss | akut', '!Erguss, echogen | J90 | Pleuraerguss | akut', 'Z. n. Punktion']],
+                ['Lunge links', ['+A-Linien, keine vermehrten B-Linien', '+keine Konsolidierung', '!vereinzelte B-Linien basal', '!multiple B-Linien (interstitielles Syndrom)', '!Konsolidierung mit Aerobronchogramm | J18.9 | Pneumonie | akut',
+                    '!subpleurale Konsolidierung', '!Kompressionsatelektase | J98.1 | Atelektase | akut', '!Raumforderung, pleuraständig | R91 | Unklare Raumforderung der Lunge | akut']],
+                ['Zwerchfell', ['+beidseits gut atemverschieblich', '!rechts eingeschränkt beweglich', '!links eingeschränkt beweglich', '!Hochstand rechts | J98.6 | Zwerchfellhochstand | akut', '!Hochstand links | J98.6 | Zwerchfellhochstand | akut', '!paradoxe Bewegung | J98.6 | Zwerchfellparese | akut']],
+                ['Thoraxwand', ['+unauffällig', '!Rippenfraktur (Kortikalisstufe) | S22.32 | Rippenfraktur | akut', '!Hämatom', '!Raumforderung | R22.2 | Unklare Raumforderung der Thoraxwand | akut', '!vergrößerter Lymphknoten | R59.0 | Lymphknotenvergrößerung | akut']],
+                ['Herzbeutel (orientierend)', ['nicht beurteilt', 'kein Perikarderguss', '!Perikarderguss | I31.3 | Perikarderguss | akut']],
+            ]],
         'frei' => ['titel' => 'Sonographie', 'normal' => '', 'werte' => [], 'organe' => [['Befund', []]]],
     ];
 
@@ -125,7 +142,7 @@ final class Bausteine {
 
     /** Vorschläge für das Procedere, wenn die Praxis keine eigenen hinterlegt hat. */
     public static function procedereVorgabe(string $art): array {
-        $was = match ($art) { 'echo' => 'Echokardiographie', 'carotis' => 'Carotis-Duplex', 'frei' => 'Sono', default => 'Sono ' . (self::ARTEN[$art] ?? '') };
+        $was = match ($art) { 'echo' => 'Echokardiographie', 'carotis' => 'Carotis-Duplex', 'thorax' => 'Thoraxsonographie', 'frei' => 'Sono', default => 'Sono ' . (self::ARTEN[$art] ?? '') };
         return ['Kontrolle ' . trim($was) . ' in 3 Monaten', 'Kontrolle ' . trim($was) . ' in 6 Monaten', 'Kontrolle ' . trim($was) . ' in 12 Monaten'];
     }
 
