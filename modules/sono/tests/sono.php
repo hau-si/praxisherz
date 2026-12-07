@@ -466,7 +466,7 @@ check($bundle['type'] === 'transaction' && array_map(fn($e) => $e['resource']['r
 // Leistung: Vorbelegung je Untersuchung, Kasse oder Privat, Seite bei den Beinvenen, eigene Freitextzeile
 $va = Bausteine::vorlage('abdomen');
 check($va['leistung']['kasse'] === '33042' && str_starts_with($va['leistung']['privat'], '410 ( Organ: Aorta ), 420 ( Anzahl: 3 ) ( Faktor: 3,5 )') && Bausteine::vorlage('schilddruese')['leistung']['kasse'] === '33012'
-    && Bausteine::vorlage('aorta')['leistung'] === ['kasse' => '01748', 'privat' => ''] && Bausteine::vorlage('thorax')['leistung']['kasse'] === '33040' && Bausteine::vorlage('urogenital')['leistung'] === ['kasse' => '33043', 'privat' => '410 ( Organ: Niere rechts ), 420 ( Anzahl: 2 ) ( Organ: Niere links, Harnblase )'] && Bausteine::vorlage('echo')['leistung']['kasse'] === '', 'Vorbelegung der Leistungsziffern');
+    && Bausteine::vorlage('aorta')['leistung'] === ['kasse' => '01747, 01748', 'privat' => ''] && Bausteine::vorlage('thorax')['leistung']['kasse'] === '33040' && Bausteine::vorlage('urogenital')['leistung'] === ['kasse' => '33043', 'privat' => '410 ( Organ: Niere rechts ), 420 ( Anzahl: 2 ) ( Organ: Niere links, Harnblase )'] && Bausteine::vorlage('echo')['leistung']['kasse'] === '', 'Vorbelegung der Leistungsziffern');
 $vv = Bausteine::vorlage('venen');
 check(Bausteine::leistungText($vv, 'privat', 'li') === '410 ( Organ: Leistenregion li ), 420 ( Anzahl: 3 ) ( Organ: Oberschenkelregion li, Knieregion li, Unterschenkel und Fußbereich li ), 401, 404' && str_contains(Bausteine::leistungText($vv, 'privat', 'unsinn'), 'Leistenregion re'), 'Beinvenen privat mit Seite');
 $lb = Bausteine::normalbefund('abdomen');
@@ -490,12 +490,12 @@ Speicher::setzen('leistung_kuerzel', '');
 $fhir->eintraege = [];
 Uebertragung::abschliessen($k, $fhir, $sl, 'Dr. med. Erika Beispiel', true, ['eintrag']);
 $le = end($fhir->eintraege)[2];
-check(str_starts_with($le, 'Ultraschallscreening auf Bauchaortenaneurysmen vom ') && str_ends_with($le, "\n\nLeistung (Kasse): 01748") && $fhir->weitere === [], 'Aortenscreening: Leistung im Sono-Eintrag: ' . json_encode($le, JSON_UNESCAPED_UNICODE));
+check(str_starts_with($le, 'Ultraschallscreening auf Bauchaortenaneurysmen vom ') && str_ends_with($le, "\n\nLeistung (Kasse): 01747, 01748") && str_contains($le, "\nAnamnese: Aufklärungsgespräch Aortenscreening erfolgt. Pat. stimmt Untersuchung zu.\nAorta abdominalis infrarenal: ") && $fhir->weitere === [], 'Aortenscreening: Leistung im Sono-Eintrag: ' . json_encode($le, JSON_UNESCAPED_UNICODE));
 Speicher::pdo()->exec("DELETE FROM einstellungen WHERE name = 'leistung_kuerzel'");
 $sl2 = Studien::anlegen($pat, 'aorta', $g1, 't2med', 'anna', 'ctx-1');
 Studien::befundSpeichern($k, $sl2, $la, 'anna');
 Uebertragung::abschliessen($k, $fhir, $sl2, 'Dr. med. Erika Beispiel', true, ['eintrag']);
-check(!str_contains(end($fhir->eintraege)[2], 'Leistung') && $fhir->weitere === [['kuerzel' => 'Leistung', 'text' => '01748']], 'mit Kürzel: Leistung als eigene Zeile: ' . json_encode($fhir->weitere));
+check(!str_contains(end($fhir->eintraege)[2], 'Leistung') && $fhir->weitere === [['kuerzel' => 'Leistung', 'text' => '01747, 01748']], 'mit Kürzel: Leistung als eigene Zeile: ' . json_encode($fhir->weitere));
 check(str_starts_with(Bausteine::vorlage('carotis')['leistung']['privat'], '410 ( Organ: Art. Carotis re. ), 420 ( Anzahl: 3 )') && str_starts_with(Bausteine::vorlage('schilddruese')['leistung']['privat'], '417, 401, 404, 420 ( Anzahl: 2 )'), 'Carotis und Schilddrüse privat');
 // Eigene Bausteine: Diagnose und Procedere-Vorschläge bleiben beim Speichern erhalten
 $form = ['titel' => $vorl['titel'], 'normal' => $vorl['normal'], 'procedere' => "Kontrolle in 4 Wochen\n\nVorstellung Urologie\nKontrolle in 4 Wochen", 'werte' => $vorl['werte'], 'organ' => []];

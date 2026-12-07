@@ -1,5 +1,11 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.11
+
+- **Aortenscreening** (Wunsch der Praxis): Leistung Kasse jetzt „01747, 01748“ (Beratung und Untersuchung). Neue erste Zeile „Anamnese“ mit dem
+  vorgewählten Satz „Aufklärungsgespräch Aortenscreening erfolgt. Pat. stimmt Untersuchung zu.“ – sie steht im Befund, im PDF und im
+  Akteneintrag und lässt sich abwählen oder unter „Bausteine“ ändern. Nicht mit T2med geprüft.
+
 ## 0.1.0-beta.10
 
 - **Leistungsziffern für Thorax und Urogenital vorbelegt** (auf Wunsch der Praxis nachgeschlagen, nicht von ihr genannt): Thoraxsonographie

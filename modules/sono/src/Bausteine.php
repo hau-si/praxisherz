@@ -36,7 +36,7 @@ final class Bausteine {
         'carotis' => ['kasse' => '', 'privat' => '410 ( Organ: Art. Carotis re. ), 420 ( Anzahl: 3 ) ( Organ: Art. Carotis li., Art. vertebralis re, Art. vertebralis li ), 645 ( Faktor: 2,5 ) ( Freier Text: Zusätzliche Frequenzspektrumanalyse )'],
         'schilddruese' => ['kasse' => '33012', 'privat' => '417, 401, 404, 420 ( Anzahl: 2 ) ( Organ: Erste Nebenschilddrüse, Zweite Nebenschilddrüse )'],
         'venen' => ['kasse' => '', 'privat' => '410 ( Organ: Leistenregion {seite} ), 420 ( Anzahl: 3 ) ( Organ: Oberschenkelregion {seite}, Knieregion {seite}, Unterschenkel und Fußbereich {seite} ), 401, 404'],
-        'aorta' => ['kasse' => '01748', 'privat' => ''],
+        'aorta' => ['kasse' => '01747, 01748', 'privat' => ''],   // 01747 = Beratung zum Screening
     ];
     public const MAX_ORGANE = 30;
     public const MAX_BAUSTEINE = 30;
@@ -137,9 +137,10 @@ final class Bausteine {
         'aorta' => ['titel' => 'Ultraschallscreening auf Bauchaortenaneurysmen', 'normal' => 'Kein Hinweis auf ein Bauchaortenaneurysma.',
             'werte' => ['aorta_d'],
             'organe' => [
-                ['Aorta abdominalis infrarenal', ['+normal weit', '+glatte Wand', '!Wandverkalkungen | I70.0 | Atherosklerose der Aorta | dauer', '!Ektasie (25 bis 29 mm)', '!Aneurysma (ab 30 mm) | I71.4 | Aneurysma der Aorta abdominalis | dauer', '!wandständiger Thrombus | I74.0 | Thrombose der Aorta abdominalis | akut', 'nicht einsehbar']],
-                ['Aorta abdominalis suprarenal', ['+normal weit', '!Ektasie', '!Aneurysma | I71.4 | Aneurysma der Aorta abdominalis | dauer', 'nicht einsehbar']],
-                ['Beckenarterien', ['+Bifurkation und Aa. iliacae communes unauffällig', '!Aneurysma A. iliaca | I72.3 | Aneurysma der A. iliaca | dauer', 'nicht einsehbar']],
+                ['id' => 'anam', 'name' => 'Anamnese', 'bausteine' => ['+Aufklärungsgespräch Aortenscreening erfolgt. Pat. stimmt Untersuchung zu']],
+                ['id' => 'o1', 'name' => 'Aorta abdominalis infrarenal', 'bausteine' => ['+normal weit', '+glatte Wand', '!Wandverkalkungen | I70.0 | Atherosklerose der Aorta | dauer', '!Ektasie (25 bis 29 mm)', '!Aneurysma (ab 30 mm) | I71.4 | Aneurysma der Aorta abdominalis | dauer', '!wandständiger Thrombus | I74.0 | Thrombose der Aorta abdominalis | akut', 'nicht einsehbar']],
+                ['id' => 'o2', 'name' => 'Aorta abdominalis suprarenal', 'bausteine' => ['+normal weit', '!Ektasie', '!Aneurysma | I71.4 | Aneurysma der Aorta abdominalis | dauer', 'nicht einsehbar']],
+                ['id' => 'o3', 'name' => 'Beckenarterien', 'bausteine' => ['+Bifurkation und Aa. iliacae communes unauffällig', '!Aneurysma A. iliaca | I72.3 | Aneurysma der A. iliaca | dauer', 'nicht einsehbar']],
             ]],
         'frei' => ['titel' => 'Sonographie', 'normal' => '', 'werte' => [], 'organe' => [['Befund', []]]],
     ];
