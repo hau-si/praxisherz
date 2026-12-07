@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.190",
+    "punkte": [
+      {
+        "titel": "Sono: übersichtlicher Eintrag in T2med, Schallbedingungen",
+        "text": "Im Akteneintrag steht jetzt jedes Organ in einer eigenen Zeile, die Beurteilung steht abgesetzt darunter. Bei jeder Untersuchung wählen Sie die Schallbedingungen: „gut“ ist vorgewählt, sonst „eingeschränkt beurteilbar“.",
+        "link": "/sono/",
+        "modul": "sono"
+      },
+      {
+        "titel": "Sono: Leistungsziffern und Aortenscreening",
+        "text": "Im Befund wählen Sie unter „Leistung“ Kasse oder Privat; die Ziffern der Untersuchung sind vorbelegt, lassen sich ändern und gehen mit an T2med. Die Vorbelegung je Untersuchung steht unter „Bausteine“. Neu ist außerdem die Untersuchung „Aortenscreening“.",
+        "link": "/sono/bausteine",
+        "modul": "sono"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.188",
     "punkte": [
       {

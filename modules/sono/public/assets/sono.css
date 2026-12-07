@@ -144,6 +144,8 @@ details.how li { margin: 6px 0; }
 .so-dx { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 14px; font-weight: 400; }
 .so-dx small { color: #5c6e69; font-size: 12px; }
 #so-procedere { margin: 8px 0 0; font-size: 14px; }
+#so-leistung [hidden] { display: none; }
+#so-leistung .so-seite { margin: 6px 0 0; }
 
 /* Symbol der Untersuchungsart */
 .so-art { width: 16px; height: 16px; flex: none; vertical-align: -3px; margin-right: 4px; }

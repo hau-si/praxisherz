@@ -177,7 +177,7 @@ final class Studien {
             $b = Bausteine::normalbefund($s['art']);
             $alt = in_array($s['status'], self::OFFEN, true) ? self::vorbefund($k, $s) : null;
             if ($alt) {
-                $b = ['organe' => $alt['befund']['organe'] ?? [], 'werte' => [], 'beurteilung' => $alt['befund']['beurteilung'] ?? '', 'hand' => !empty($alt['befund']['hand'])];
+                $b = ['organe' => $alt['befund']['organe'] ?? [], 'werte' => [], 'beurteilung' => $alt['befund']['beurteilung'] ?? '', 'hand' => !empty($alt['befund']['hand']), 'schall' => 'gut'];
                 $vor = ['id' => $alt['id'], 'zeit' => $alt['zeit']];
             }
         }

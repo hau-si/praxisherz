@@ -30,7 +30,9 @@ final class TestFhir extends Fhir {
     public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void { $this->dokumente[] = [$kontext, $token, $pdf, $titel]; }
     public array $diagnosen = [];
     public array $procedere = [];
-    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $diagnosen = [], string $procedere = ''): void {
+    public array $weitere = [];
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $diagnosen = [], string $procedere = '', array $weitere = []): void {
+        $this->weitere = $weitere;
         if ($this->fehlerEintrag !== '') throw new RuntimeException($this->fehlerEintrag);
         $this->eintraege[] = [$kontext, $kuerzel, $text];
         foreach ($diagnosen as $d) $this->diagnosen[] = $d['icd'] . ':' . $d['rel'];
@@ -76,6 +78,22 @@ check($t['werte'][0][0] === 'Leber (MCL)' && str_contains($t['werte'][0][1], '15
 $akte = Bausteine::akte('abdomen', $p, 'voll', '06.12.2026');
 $kurz = Bausteine::akte('abdomen', $p, 'kurz', '06.12.2026');
 check(str_contains($akte, 'Gallenblase') && str_contains($akte, 'Steatose II°') && strlen($kurz) < strlen($akte) && str_contains($kurz, 'Steatose II°'), 'Akteneintrag voll und kurz');
+// Akteneintrag: Überschrift, Leerzeile, je Organ eine Zeile, Leerzeile, Beurteilung; Schallbedingungen bei jeder Untersuchung
+foreach (array_keys(Bausteine::ARTEN) as $art) {
+    $nb = Bausteine::normalbefund($art);
+    check($nb['schall'] === 'gut' && Bausteine::pruefen($art, $nb)['schall'] === 'gut' && Bausteine::text($art, $nb)['zeilen'][0] === ['Schallbedingungen', 'gut.'], "$art: Schallbedingungen gut als Vorgabe");
+}
+$an = Bausteine::normalbefund('abdomen');
+$an['schall'] = 'eingeschraenkt';
+$an['werte'] = ['leber_mcl' => ['w' => '140', 'g' => false]];
+$an = Bausteine::pruefen('abdomen', $an);
+$abs = explode("\n\n", Bausteine::akte('abdomen', $an, 'voll', '07.12.2026'));
+$zl = explode("\n", $abs[1] ?? '');
+check(count($abs) === 3 && $abs[0] === 'Sonographie Abdomen vom 07.12.2026:' && $zl[0] === 'Schallbedingungen: eingeschränkt beurteilbar.' && str_starts_with($zl[1], 'Messwerte: Leber (MCL) 140')
+    && str_starts_with($zl[2], 'Leber: ') && count($zl) === 2 + count(Bausteine::vorlage('abdomen')['organe']) && $abs[2] === 'Beurteilung: Unauffälliger sonographischer Befund des Abdomens.', 'Akteneintrag mit Zeilen je Organ: ' . json_encode($abs, JSON_UNESCAPED_UNICODE));
+check(!str_contains(Bausteine::akte('abdomen', $an, 'kurz', '07.12.2026'), "\n"), 'kurzer Akteneintrag bleibt eine Zeile');
+$alt = $an; unset($alt['schall']);
+check(Bausteine::pruefen('abdomen', $alt)['schall'] === '' && Bausteine::text('abdomen', Bausteine::pruefen('abdomen', $alt))['zeilen'][0][0] === 'Leber' && Bausteine::pruefen('abdomen', ['schall' => 'unsinn'] + $alt)['schall'] === 'gut', 'alter Befund ohne Schallbedingungen bleibt ohne; Unbekanntes wird gut');
 // eigene Bausteine der Praxis
 $e = ['titel' => 'Sonographie Abdomen', 'normal' => 'Alles gut.', 'organ' => [['id' => '', 'name' => 'Leber', 'text' => "+unauffällig\n!Zyste\nfrei wählbar"], ['id' => '', 'name' => 'Milz', 'text' => '+normal groß'], ['name' => '', 'text' => 'ohne Namen']], 'werte' => ['leber_mcl']];
 try { Bausteine::speichern('abdomen', $e, 'anna'); $eigen = Bausteine::vorlage('abdomen'); } catch (Throwable $x) { check(false, 'Bausteine speichern: ' . $x->getMessage()); }
@@ -211,6 +229,7 @@ $bs = Studien::befund($k, Studien::eins($sd));
 check(!isset($bs['vor']) && $bs['beurteilung'] === 'Unauffälliger sonographischer Befund der Schilddrüse.' && in_array('kein Knoten', $bs['organe']['o1']['c'], true), 'Schilddrüse beginnt mit dem Normalbefund');
 check(!str_contains(Ansicht::befundKarte(Studien::eins($sd), Bausteine::vorlage('schilddruese'), $bs, [], ''), 'so-vorbefund') && isset(Messwerte::STANDARD['sd_vol']), 'ohne Vorbefund kein Hinweis');
 check(!isset(Studien::befund($k, Studien::eins($hand))['vor']), 'anderer Patient: kein Vorbefund');
+check($bs['schall'] === 'gut' && str_contains(Ansicht::befundKarte(Studien::eins($sd), Bausteine::vorlage('schilddruese'), ['schall' => 'eingeschraenkt'] + $bs, [], ''), 'name="schall" value="eingeschraenkt" checked'), 'Auswahl der Schallbedingungen in der Befundkarte');
 $tv = Bausteine::vorlage('thorax');
 $tn = Bausteine::normalbefund('thorax');
 check(Bausteine::ARTEN['thorax'] === 'Thoraxsonographie' && $tv['titel'] === 'Thoraxsonographie' && count($tv['organe']) === 9 && $tv['werte'] === ['erguss_re', 'erguss_li', 'erguss_re_vol', 'erguss_li_vol'], 'Vorlage Thoraxsonographie: ' . json_encode($tv['werte']));
@@ -444,11 +463,50 @@ $proc = Fhir::procedereRessource('ctx-1', 'Kontrolle Sono Abdomen in 6 Monaten',
 check($proc['resourceType'] === 'Procedure' && $proc['code']['text'] === 'Kontrolle Sono Abdomen in 6 Monaten', 'Procedure: ' . json_encode($proc));
 $bundle = Fhir::eintragRessource('ctx-1', 'SONO', 'Text', time(), [['icd' => 'K80.20', 'text' => 'Cholezystolithiasis', 'rel' => 'dauerhaft']], 'Kontrolle in 6 Monaten');
 check($bundle['type'] === 'transaction' && array_map(fn($e) => $e['resource']['resourceType'], $bundle['entry']) === ['Observation', 'Condition', 'Procedure'] && array_unique(array_map(fn($e) => $e['request']['method'], $bundle['entry'])) === ['POST'], 'eine Transaktion, nur POST');
+// Leistung: Vorbelegung je Untersuchung, Kasse oder Privat, Seite bei den Beinvenen, eigene Freitextzeile
+$va = Bausteine::vorlage('abdomen');
+check($va['leistung']['kasse'] === '33042' && str_starts_with($va['leistung']['privat'], '410 ( Organ: Aorta ), 420 ( Anzahl: 3 ) ( Faktor: 3,5 )') && Bausteine::vorlage('schilddruese')['leistung']['kasse'] === '33012'
+    && Bausteine::vorlage('aorta')['leistung'] === ['kasse' => '01748', 'privat' => ''] && Bausteine::vorlage('thorax')['leistung'] === ['kasse' => '', 'privat' => ''], 'Vorbelegung der Leistungsziffern');
+$vv = Bausteine::vorlage('venen');
+check(Bausteine::leistungText($vv, 'privat', 'li') === '410 ( Organ: Leistenregion li ), 420 ( Anzahl: 3 ) ( Organ: Oberschenkelregion li, Knieregion li, Unterschenkel und Fußbereich li ), 401, 404' && str_contains(Bausteine::leistungText($vv, 'privat', 'unsinn'), 'Leistenregion re'), 'Beinvenen privat mit Seite');
+$lb = Bausteine::normalbefund('abdomen');
+check($lb['leistung'] === ['art' => '', 'seite' => 're', 'text' => ''] && Bausteine::text('abdomen', $lb)['leistung'] === null && !str_contains(Bausteine::akte('abdomen', $lb, 'voll', '07.12.2026'), 'Leistung'), 'ohne Auswahl keine Leistung');
+$lb['leistung'] = ['art' => 'kasse', 'seite' => 'li', 'text' => " 33042\x07 "];
+$lb = Bausteine::pruefen('abdomen', $lb);
+check($lb['leistung'] === ['art' => 'kasse', 'seite' => 'li', 'text' => '33042'] && Bausteine::text('abdomen', $lb)['leistung'] === ['art' => 'Kasse', 'text' => '33042'], 'Leistung geprüft: ' . json_encode($lb['leistung']));
+check(str_ends_with(Bausteine::akte('abdomen', $lb, 'voll', '07.12.2026'), "\n\nLeistung (Kasse): 33042") && str_ends_with(Bausteine::akte('abdomen', $lb, 'kurz', '07.12.2026'), "\n\nLeistung (Kasse): 33042")
+    && !str_contains(Bausteine::akte('abdomen', $lb, 'voll', '07.12.2026', false), 'Leistung'), 'Leistung als abgesetzte Zeile im Eintrag');
+check(Bausteine::pruefen('abdomen', ['leistung' => ['art' => 'unsinn', 'text' => '33042']] + $lb)['leistung']['text'] === '', 'unbekannte Abrechnungsart: keine Leistung');
+$lbundle = Fhir::eintragRessource('ctx-1', 'SONO', 'Text', time(), [], '', [['kuerzel' => 'LEI', 'text' => '33042']]);
+check(count($lbundle['entry']) === 2 && $lbundle['entry'][1]['resource']['valueString'] === '33042' && $lbundle['entry'][1]['resource']['extension'][0]['valueString'] === 'LEI' && $lbundle['entry'][0]['resource']['extension'][0]['valueString'] === 'SONO'
+    && $lbundle['entry'][1]['resource']['identifier'] === $lbundle['entry'][0]['resource']['identifier'], 'Leistung als eigene Freitextzeile im selben Bundle');
+// Übertragung: ohne Kürzel im Sono-Eintrag, mit Kürzel als eigene Zeile
+$sl = Studien::anlegen($pat, 'aorta', $g1, 't2med', 'anna', 'ctx-1');
+$la = Bausteine::normalbefund('aorta');
+$la['leistung'] = ['art' => 'kasse', 'seite' => 're', 'text' => Bausteine::leistungText(Bausteine::vorlage('aorta'), 'kasse', 're')];
+Studien::befundSpeichern($k, $sl, $la, 'anna');
+check(Speicher::wert('leistung_kuerzel', Bausteine::LEISTUNG_KUERZEL) === 'Leistung', 'Vorgabe: eigene Zeile mit dem Kürzel „Leistung“');
+Speicher::setzen('leistung_kuerzel', '');
+$fhir->eintraege = [];
+Uebertragung::abschliessen($k, $fhir, $sl, 'Dr. med. Erika Beispiel', true, ['eintrag']);
+$le = end($fhir->eintraege)[2];
+check(str_starts_with($le, 'Ultraschallscreening auf Bauchaortenaneurysmen vom ') && str_ends_with($le, "\n\nLeistung (Kasse): 01748") && $fhir->weitere === [], 'Aortenscreening: Leistung im Sono-Eintrag: ' . json_encode($le, JSON_UNESCAPED_UNICODE));
+Speicher::pdo()->exec("DELETE FROM einstellungen WHERE name = 'leistung_kuerzel'");
+$sl2 = Studien::anlegen($pat, 'aorta', $g1, 't2med', 'anna', 'ctx-1');
+Studien::befundSpeichern($k, $sl2, $la, 'anna');
+Uebertragung::abschliessen($k, $fhir, $sl2, 'Dr. med. Erika Beispiel', true, ['eintrag']);
+check(!str_contains(end($fhir->eintraege)[2], 'Leistung') && $fhir->weitere === [['kuerzel' => 'Leistung', 'text' => '01748']], 'mit Kürzel: Leistung als eigene Zeile: ' . json_encode($fhir->weitere));
+check(str_starts_with(Bausteine::vorlage('carotis')['leistung']['privat'], '410 ( Organ: Art. Carotis re. ), 420 ( Anzahl: 3 )') && str_starts_with(Bausteine::vorlage('schilddruese')['leistung']['privat'], '417, 401, 404, 420 ( Anzahl: 2 )'), 'Carotis und Schilddrüse privat');
 // Eigene Bausteine: Diagnose und Procedere-Vorschläge bleiben beim Speichern erhalten
 $form = ['titel' => $vorl['titel'], 'normal' => $vorl['normal'], 'procedere' => "Kontrolle in 4 Wochen\n\nVorstellung Urologie\nKontrolle in 4 Wochen", 'werte' => $vorl['werte'], 'organ' => []];
 foreach ($vorl['organe'] as $o) $form['organ'][] = ['id' => $o['id'], 'name' => $o['name'], 'text' => Bausteine::alsText($o)];
 Bausteine::speichern('abdomen', $form, 'anna');
 $v2 = Bausteine::vorlage('abdomen');
+check($v2['leistung'] === ['kasse' => '', 'privat' => ''], 'eigene Fassung ohne Ziffern bleibt ohne');
+$form += ['leistung_kasse' => '33042, 33075', 'leistung_privat' => '410'];
+Bausteine::speichern('abdomen', $form, 'anna');
+$v2 = Bausteine::vorlage('abdomen');
+check($v2['leistung'] === ['kasse' => '33042, 33075', 'privat' => '410'], 'eigene Leistungsziffern gespeichert');
 check($v2['eigen'] === true && $v2['procedere'] === ['Kontrolle in 4 Wochen', 'Vorstellung Urologie'] && array_column(Bausteine::diagnosen('abdomen', $bf), 'icd') === ['K80.20', 'N13.3'], 'eigene Bausteine behalten Diagnosen: ' . json_encode($v2['procedere']));
 Bausteine::zuruecksetzen('abdomen');
 

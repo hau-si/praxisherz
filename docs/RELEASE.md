@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.190
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.9: Akteneintrag mit einer Zeile je Organ und abgesetzter Beurteilung, Schallbedingungen bei jeder Untersuchung.
+- Sono außerdem: Leistungsziffern (Kasse/Privat) je Untersuchung, neue Untersuchung „Aortenscreening“. Neues Symbol `sono-aorta`.
+- Einrichtung → Verbindungen → Netzwerkspeicher: Der Basisordner eines neuen Ziels ist mit „Praxisherz“ vorbelegt (Wunsch des Nutzers).
+- Die Suche in der Seitenleiste findet „Leistung“, „Ziffern“, „Aortenscreening“ und „Schallbedingungen“. Eintrag unter „Neu in Praxisherz“. Nicht auf der VM.
+
 ## 0.22.0-beta.189
 
 - Mitgeliefertes Modul Sono 0.1.0-beta.8 (Meldung nach dem Anlegen einer Untersuchung steht oben, nicht im Patientenfeld). An der Basis selbst ändert sich nichts.

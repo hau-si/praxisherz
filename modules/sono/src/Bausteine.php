@@ -8,15 +8,33 @@ namespace KienzleSono;
  * Vorlage: Organe mit Textbausteinen. Schreibweise eines Bausteins: „+Text“ = gehört zum Normalbefund (vorgewählt), „!Text“ = auffällig
  * (erscheint in der Beurteilung), sonst neutral. Die mitgelieferten Vorlagen sind Vorschläge; die Praxis ändert sie unter „Bausteine“.
  * Befund (verschlüsselt an der Untersuchung): ['organe' => [id => ['c' => [Texte], 't' => freier Text]], 'werte' => [Schlüssel => ['w' => Text, 'g' => vom Gerät]],
- * 'beurteilung' => Text, 'hand' => Beurteilung von Hand geändert, 'dx_aus' => [abgewählte ICD-Codes], 'procedere' => Text].
+ * 'beurteilung' => Text, 'hand' => Beurteilung von Hand geändert, 'dx_aus' => [abgewählte ICD-Codes], 'procedere' => Text,
+ * 'schall' => gut|eingeschraenkt, 'leistung' => ['art' => ''|kasse|privat, 'seite' => re|li, 'text' => Leistungsziffern]].
  *
  * Diagnose an einem Baustein: „!Konkremente | K80.20 | Cholezystolithiasis | dauer“ (ICD-Code, Klartext, „dauer“ oder „akut“). Ist der Baustein
  * gewählt, steht die Diagnose im Befund (abwählbar) und geht als gesicherte Diagnose an T2med.
  */
 final class Bausteine {
-    public const ARTEN = ['abdomen' => 'Abdomen', 'urogenital' => 'Urogenital', 'carotis' => 'Carotis-Duplex', 'echo' => 'Echokardiographie', 'venen' => 'Beinvenen', 'schilddruese' => 'Schilddrüse', 'thorax' => 'Thoraxsonographie', 'frei' => 'Freier Befund'];
+    public const ARTEN = ['abdomen' => 'Abdomen', 'urogenital' => 'Urogenital', 'carotis' => 'Carotis-Duplex', 'echo' => 'Echokardiographie', 'venen' => 'Beinvenen', 'schilddruese' => 'Schilddrüse', 'thorax' => 'Thoraxsonographie', 'aorta' => 'Aortenscreening', 'frei' => 'Freier Befund'];
     /** Symbol je Untersuchungsart (Tabelle der Basis; eine ältere Basis ohne diese Zeichen zeigt nur den Namen). */
-    public const SYMBOLE = ['abdomen' => 'sono-abdomen', 'urogenital' => 'sono-urogenital', 'carotis' => 'sono-carotis', 'echo' => 'sono-echo', 'venen' => 'sono-venen', 'schilddruese' => 'sono-schilddruese', 'thorax' => 'sono-thorax', 'frei' => 'bearbeiten'];
+    public const SYMBOLE = ['abdomen' => 'sono-abdomen', 'urogenital' => 'sono-urogenital', 'carotis' => 'sono-carotis', 'echo' => 'sono-echo', 'venen' => 'sono-venen', 'schilddruese' => 'sono-schilddruese', 'thorax' => 'sono-thorax', 'aorta' => 'sono-aorta', 'frei' => 'bearbeiten'];
+    /** Schallbedingungen: bei jeder Untersuchung, unabhängig von den Bausteinen der Praxis; „gut“ ist vorgewählt. */
+    public const SCHALL = ['gut' => 'gut', 'eingeschraenkt' => 'eingeschränkt beurteilbar'];
+    /** Leistung: Abrechnungsart und Seite (nur wenn die Vorbelegung den Platzhalter {seite} enthält). */
+    public const LEISTUNG_ARTEN = ['kasse' => 'Kasse', 'privat' => 'Privat'];
+    public const SEITEN = ['re' => 're', 'li' => 'li'];
+    public const LEISTUNG_MAX = 600;
+    /** Kürzel der Freitextzeile für die Leistung in T2med (Angabe der Praxis: „Leistung“); leer gespeichert = Zeile im Sono-Eintrag. */
+    public const LEISTUNG_KUERZEL = 'Leistung';
+    /** Vorbelegte Leistungsziffern je Untersuchungsart (Angaben der Praxis vom 07.12.2026; je Art unter „Bausteine“ änderbar). */
+    private const LEISTUNG = [
+        'abdomen' => ['kasse' => '33042', 'privat' => '410 ( Organ: Aorta ), 420 ( Anzahl: 3 ) ( Faktor: 3,5 ) ( Organ: Leber, Gallenblase, Milz, Niere rechts, Niere links, Harnblase ) ( Freier Text: erhöhter Zeitaufwand bei 6 Organen ), 401 ( Freier Text: Aorta, V. porta ), 404 ( Freier Text: V. porta )'],
+        'echo' => ['kasse' => '', 'privat' => '424, 404, 406, 410 ( Organ: Aorta ascendens ), 420 ( Anzahl: 2 ) ( Organ: Vena cava, Pleura links )'],
+        'carotis' => ['kasse' => '', 'privat' => '410 ( Organ: Art. Carotis re. ), 420 ( Anzahl: 3 ) ( Organ: Art. Carotis li., Art. vertebralis re, Art. vertebralis li ), 645 ( Faktor: 2,5 ) ( Freier Text: Zusätzliche Frequenzspektrumanalyse )'],
+        'schilddruese' => ['kasse' => '33012', 'privat' => '417, 401, 404, 420 ( Anzahl: 2 ) ( Organ: Erste Nebenschilddrüse, Zweite Nebenschilddrüse )'],
+        'venen' => ['kasse' => '', 'privat' => '410 ( Organ: Leistenregion {seite} ), 420 ( Anzahl: 3 ) ( Organ: Oberschenkelregion {seite}, Knieregion {seite}, Unterschenkel und Fußbereich {seite} ), 401, 404'],
+        'aorta' => ['kasse' => '01748', 'privat' => ''],
+    ];
     public const MAX_ORGANE = 30;
     public const MAX_BAUSTEINE = 30;
 
@@ -113,6 +131,13 @@ final class Bausteine {
                 ['Thoraxwand', ['+unauffällig', '!Rippenfraktur (Kortikalisstufe) | S22.32 | Rippenfraktur | akut', '!Hämatom', '!Raumforderung | R22.2 | Unklare Raumforderung der Thoraxwand | akut', '!vergrößerter Lymphknoten | R59.0 | Lymphknotenvergrößerung | akut']],
                 ['Herzbeutel (orientierend)', ['nicht beurteilt', 'kein Perikarderguss', '!Perikarderguss | I31.3 | Perikarderguss | akut']],
             ]],
+        'aorta' => ['titel' => 'Ultraschallscreening auf Bauchaortenaneurysmen', 'normal' => 'Kein Hinweis auf ein Bauchaortenaneurysma.',
+            'werte' => ['aorta_d'],
+            'organe' => [
+                ['Aorta abdominalis infrarenal', ['+normal weit', '+glatte Wand', '!Wandverkalkungen | I70.0 | Atherosklerose der Aorta | dauer', '!Ektasie (25 bis 29 mm)', '!Aneurysma (ab 30 mm) | I71.4 | Aneurysma der Aorta abdominalis | dauer', '!wandständiger Thrombus | I74.0 | Thrombose der Aorta abdominalis | akut', 'nicht einsehbar']],
+                ['Aorta abdominalis suprarenal', ['+normal weit', '!Ektasie', '!Aneurysma | I71.4 | Aneurysma der Aorta abdominalis | dauer', 'nicht einsehbar']],
+                ['Beckenarterien', ['+Bifurkation und Aa. iliacae communes unauffällig', '!Aneurysma A. iliaca | I72.3 | Aneurysma der A. iliaca | dauer', 'nicht einsehbar']],
+            ]],
         'frei' => ['titel' => 'Sonographie', 'normal' => '', 'werte' => [], 'organe' => [['Befund', []]]],
     ];
 
@@ -142,7 +167,7 @@ final class Bausteine {
 
     /** Vorschläge für das Procedere, wenn die Praxis keine eigenen hinterlegt hat. */
     public static function procedereVorgabe(string $art): array {
-        $was = match ($art) { 'echo' => 'Echokardiographie', 'carotis' => 'Carotis-Duplex', 'thorax' => 'Thoraxsonographie', 'frei' => 'Sono', default => 'Sono ' . (self::ARTEN[$art] ?? '') };
+        $was = match ($art) { 'echo' => 'Echokardiographie', 'carotis' => 'Carotis-Duplex', 'thorax' => 'Thoraxsonographie', 'aorta' => 'Sono Aorta', 'frei' => 'Sono', default => 'Sono ' . (self::ARTEN[$art] ?? '') };
         return ['Kontrolle ' . trim($was) . ' in 3 Monaten', 'Kontrolle ' . trim($was) . ' in 6 Monaten', 'Kontrolle ' . trim($was) . ' in 12 Monaten'];
     }
 
@@ -166,8 +191,20 @@ final class Bausteine {
         $s = Speicher::pdo()->prepare('SELECT daten FROM bausteine WHERE art = ?');
         $s->execute([$art]);
         $d = json_decode((string)$s->fetchColumn(), true);
-        if (is_array($d) && is_array($d['organe'] ?? null) && $d['organe']) return self::aufbereiten($d) + ['procedere' => self::procedereListe($d['procedere'] ?? null) ?? self::procedereVorgabe($art), 'eigen' => true];
-        return self::aufbereiten(self::VORGABE[$art]) + ['procedere' => self::procedereVorgabe($art), 'eigen' => false];
+        if (is_array($d) && is_array($d['organe'] ?? null) && $d['organe']) return self::aufbereiten($d) + ['procedere' => self::procedereListe($d['procedere'] ?? null) ?? self::procedereVorgabe($art), 'leistung' => self::leistungVorgabe($art, $d['leistung'] ?? null), 'eigen' => true];
+        return self::aufbereiten(self::VORGABE[$art]) + ['procedere' => self::procedereVorgabe($art), 'leistung' => self::leistungVorgabe($art, null), 'eigen' => false];
+    }
+
+    /** Vorbelegte Leistungsziffern einer Untersuchungsart: eigene der Praxis, sonst die mitgelieferten. @return array{kasse:string,privat:string} */
+    public static function leistungVorgabe(string $art, mixed $eigen): array {
+        $v = self::LEISTUNG[$art] ?? ['kasse' => '', 'privat' => ''];
+        if (is_array($eigen)) foreach ($v as $k => $_) $v[$k] = self::sauber($eigen[$k] ?? '', self::LEISTUNG_MAX);
+        return $v;
+    }
+
+    /** Vorbelegung als Text: der Platzhalter {seite} wird durch „re“ bzw. „li“ ersetzt. */
+    public static function leistungText(array $vorlage, string $art, string $seite): string {
+        return str_replace('{seite}', self::SEITEN[$seite] ?? 're', (string)($vorlage['leistung'][$art] ?? ''));
     }
 
     /** Text eines Organs für das Bearbeiten: je Zeile ein Baustein in der Schreibweise +/!/ohne. */
@@ -203,7 +240,8 @@ final class Bausteine {
         unset($o);
         $werte = array_values(array_filter(array_map('strval', is_array($e['werte'] ?? null) ? $e['werte'] : []), static fn($w) => isset(Messwerte::STANDARD[$w])));
         $daten = ['titel' => $titel, 'normal' => self::sauber($e['normal'] ?? '', 400), 'werte' => array_values(array_unique($werte)), 'organe' => $organe,
-            'procedere' => self::procedereListe(preg_split('/\R/u', (string)($e['procedere'] ?? '')) ?: []) ?? []];
+            'procedere' => self::procedereListe(preg_split('/\R/u', (string)($e['procedere'] ?? '')) ?: []) ?? [],
+            'leistung' => ['kasse' => self::sauber($e['leistung_kasse'] ?? '', self::LEISTUNG_MAX), 'privat' => self::sauber($e['leistung_privat'] ?? '', self::LEISTUNG_MAX)]];
         Speicher::pdo()->prepare('INSERT INTO bausteine (art, daten, geaendert, geaendert_von) VALUES (?, ?, ?, ?) ON CONFLICT(art) DO UPDATE SET daten = excluded.daten, geaendert = excluded.geaendert, geaendert_von = excluded.geaendert_von')
             ->execute([$art, (string)json_encode($daten, JSON_UNESCAPED_UNICODE), $jetzt ?? time(), mb_substr($wer, 0, 80)]);
     }
@@ -216,13 +254,18 @@ final class Bausteine {
         $v = self::vorlage($art);
         $organe = [];
         foreach ($v['organe'] as $o) $organe[$o['id']] = ['c' => array_values(array_map(static fn($b) => $b['t'], array_filter($o['bausteine'], static fn($b) => $b['n']))), 't' => ''];
-        return ['organe' => $organe, 'werte' => [], 'beurteilung' => $v['normal'], 'hand' => false, 'dx_aus' => [], 'procedere' => ''];
+        return ['organe' => $organe, 'werte' => [], 'beurteilung' => $v['normal'], 'hand' => false, 'dx_aus' => [], 'procedere' => '', 'schall' => 'gut', 'leistung' => ['art' => '', 'seite' => 're', 'text' => '']];
     }
 
     /** Befund aus dem Browser prüfen (Texte begrenzen, nur Organe der Vorlage, nur bekannte Standardwerte). */
     public static function pruefen(string $art, array $e): array {
         $v = self::vorlage($art);
-        $aus = ['organe' => [], 'werte' => [], 'beurteilung' => '', 'hand' => !empty($e['hand']), 'dx_aus' => [], 'procedere' => self::sauber($e['procedere'] ?? '', 300)];
+        $aus = ['organe' => [], 'werte' => [], 'beurteilung' => '', 'hand' => !empty($e['hand']), 'dx_aus' => [], 'procedere' => self::sauber($e['procedere'] ?? '', 300),
+            // ohne Angabe (Befund aus der Zeit davor) bleibt es leer: ein alter Befund bekommt nachträglich keine Schallbedingungen
+            'schall' => is_string($e['schall'] ?? null) && isset(self::SCHALL[$e['schall']]) ? $e['schall'] : (array_key_exists('schall', $e) ? 'gut' : '')];
+        $l = is_array($e['leistung'] ?? null) ? $e['leistung'] : [];
+        $la = is_string($l['art'] ?? null) && isset(self::LEISTUNG_ARTEN[$l['art']]) ? $l['art'] : '';
+        $aus['leistung'] = ['art' => $la, 'seite' => is_string($l['seite'] ?? null) && isset(self::SEITEN[$l['seite']]) ? $l['seite'] : 're', 'text' => $la === '' ? '' : self::sauber($l['text'] ?? '', self::LEISTUNG_MAX)];
         foreach (is_array($e['dx_aus'] ?? null) ? $e['dx_aus'] : [] as $c) {
             $c = self::icd(is_string($c) ? $c : '');
             if ($c !== '' && !in_array($c, $aus['dx_aus'], true) && count($aus['dx_aus']) < 40) $aus['dx_aus'][] = $c;
@@ -288,6 +331,8 @@ final class Bausteine {
     public static function text(string $art, array $befund): array {
         $v = self::vorlage($art);
         $zeilen = [];
+        $schall = (string)($befund['schall'] ?? '');
+        if (isset(self::SCHALL[$schall])) $zeilen[] = ['Schallbedingungen', self::SCHALL[$schall] . '.'];
         foreach ($v['organe'] as $o) {
             $b = $befund['organe'][$o['id']] ?? ['c' => [], 't' => ''];
             $t = implode(', ', $b['c']);
@@ -300,18 +345,29 @@ final class Bausteine {
         foreach ($befund['werte'] ?? [] as $k => $w) if (!in_array($k, $v['werte'], true)) $werte[] = [Messwerte::name((string)$k), trim($w['w'] . ' ' . Messwerte::einheit((string)$k))];
         $dx = [];
         foreach (self::diagnosen($art, $befund) as $d) if ($d['an']) $dx[] = $d['text'] . ' (' . $d['icd'] . ' G' . ($d['rel'] === 'dauerhaft' ? ', Dauerdiagnose' : '') . ')';
-        return ['titel' => $v['titel'], 'werte' => $werte, 'zeilen' => $zeilen, 'beurteilung' => trim((string)($befund['beurteilung'] ?? '')), 'diagnosen' => $dx, 'procedere' => trim((string)($befund['procedere'] ?? ''))];
+        return ['titel' => $v['titel'], 'werte' => $werte, 'zeilen' => $zeilen, 'beurteilung' => trim((string)($befund['beurteilung'] ?? '')), 'diagnosen' => $dx, 'procedere' => trim((string)($befund['procedere'] ?? '')),
+            'leistung' => isset(self::LEISTUNG_ARTEN[$befund['leistung']['art'] ?? '']) && trim((string)($befund['leistung']['text'] ?? '')) !== '' ? ['art' => self::LEISTUNG_ARTEN[$befund['leistung']['art']], 'text' => trim((string)$befund['leistung']['text'])] : null];
     }
 
-    /** Befund als Fließtext für den Akteneintrag: 'kurz' = nur Beurteilung, 'voll' = Messwerte, Befund und Beurteilung. */
-    public static function akte(string $art, array $befund, string $umfang, string $datum): string {
+    /**
+     * Befund als Text für den Akteneintrag: 'kurz' = nur Beurteilung in einer Zeile; 'voll' = Überschrift, nach einer Leerzeile Schallbedingungen,
+     * Messwerte und je Organ eine eigene Zeile, nach einer weiteren Leerzeile die Beurteilung. Gilt für alle Untersuchungsarten und Vorlagen.
+     */
+    public static function akte(string $art, array $befund, string $umfang, string $datum, bool $mitLeistung = true): string {
         $t = self::text($art, $befund);
-        $kopf = $t['titel'] . ' vom ' . $datum . ': ';
-        if ($umfang === 'kurz') return $kopf . ($t['beurteilung'] !== '' ? $t['beurteilung'] : 'Befund siehe Dokument.');
-        $teile = [];
-        if ($t['werte']) $teile[] = implode(', ', array_map(static fn($w) => $w[0] . ' ' . $w[1], $t['werte'])) . '.';
-        foreach ($t['zeilen'] as [$name, $text]) $teile[] = $name . ': ' . $text;
+        $kopf = $t['titel'] . ' vom ' . $datum . ':';
+        // Leistung: nur hier, wenn sie nicht als eigener Eintrag geht
+        $leistung = $mitLeistung && $t['leistung'] ? "\n\nLeistung (" . $t['leistung']['art'] . '): ' . $t['leistung']['text'] : '';
+        if ($umfang === 'kurz') return $kopf . ' ' . ($t['beurteilung'] !== '' ? $t['beurteilung'] : 'Befund siehe Dokument.') . $leistung;
+        $zeilen = [];
+        foreach ($t['zeilen'] as [$name, $text]) {
+            $zeilen[] = $name . ': ' . trim((string)preg_replace('/\s*\R\s*/u', ' ', $text));
+            if ($name === 'Schallbedingungen' && $t['werte']) { $zeilen[] = 'Messwerte: ' . implode(', ', array_map(static fn($w) => $w[0] . ' ' . $w[1], $t['werte'])) . '.'; $t['werte'] = []; }
+        }
+        if ($t['werte']) array_unshift($zeilen, 'Messwerte: ' . implode(', ', array_map(static fn($w) => $w[0] . ' ' . $w[1], $t['werte'])) . '.');
+        $teile = [$kopf];
+        if ($zeilen) $teile[] = implode("\n", $zeilen);
         if ($t['beurteilung'] !== '') $teile[] = 'Beurteilung: ' . $t['beurteilung'];
-        return mb_substr($kopf . implode(' ', $teile), 0, 4000);
+        return mb_substr(implode("\n\n", $teile), 0, 4000 - mb_strlen($leistung)) . $leistung;
     }
 }

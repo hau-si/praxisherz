@@ -1,5 +1,25 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.9
+
+- **Akteneintrag in T2med mit Zeilen** (Wunsch der Praxis): Nach der Überschrift folgt eine Leerzeile, dann steht jedes Organ in einer
+  eigenen Zeile (davor Schallbedingungen und Messwerte); die Beurteilung steht nach einer weiteren Leerzeile für sich. Das gilt für alle
+  Untersuchungen und auch für geänderte Bausteine der Praxis. Der kurze Eintrag (nur Beurteilung) bleibt eine Zeile.
+  Ob T2med die Zeilenumbrüche im Eintrag so anzeigt, ist **nicht mit T2med geprüft**.
+- **Schallbedingungen bei jeder Untersuchung:** „gut“ (vorgewählt) oder „eingeschränkt beurteilbar“, als erste Zeile im Befund, im PDF und
+  im Akteneintrag. Die Angabe wird nicht aus dem Vorbefund übernommen. Schon abgeschlossene Befunde bleiben unverändert.
+- **Leistung** (Wunsch der Praxis): Im Befund wählt man „Kasse“ oder „Privat“; die Leistungsziffern der Untersuchung sind dann vorbelegt und
+  lassen sich ändern. Ohne Auswahl wird keine Leistung übertragen. Vorbelegt nach Angabe der Praxis: Abdomen (Kasse 33042, Privat 410/420/401/404
+  mit Organen, Anzahl, Faktor und Begründung), Echokardiographie privat (424, 404, 406, 410, 420), Carotis-Duplex privat (410, 420, 645),
+  Schilddrüse privat (417, 401, 404, 420) und Kasse 33012, Aortenscreening Kasse 01748, Beinvenen privat (410, 420, 401, 404) mit Auswahl **rechts/links**. Die Vorbelegung je Untersuchung
+  steht unter „Bausteine“ (Platzhalter `{seite}` = Auswahl rechts/links). **Die Ziffern sind nicht geprüft** – bitte selbst durchsehen.
+- **Leistung in T2med:** als **eigene Freitextzeile** mit dem Kürzel „Leistung“ (Angabe der Praxis; änderbar unter Einstellungen → Eintrag in
+  T2med → „Kürzel der Zeile Leistung“), im selben Vorgang wie der Sono-Eintrag; gibt es die Zeilenart in T2med nicht, lehnt T2med alles ab.
+  Mit leerem Kürzel steht sie abgesetzt als „Leistung (Kasse/Privat): …“ am Ende des Sono-Eintrags. Im PDF steht die Leistung nicht. Nicht mit T2med geprüft.
+- **Neue Untersuchung „Aortenscreening“** (Ultraschallscreening auf Bauchaortenaneurysmen) mit Bausteinen, Messwert Aorta abdominalis und
+  eigenem Symbol (Basis ab 0.22.0-beta.190); Bausteine und Diagnosen nicht fachlich geprüft.
+- Nur mit Tests und in der Vorschau geprüft; nicht auf der VM.
+
 ## 0.1.0-beta.8
 
 - Die Meldung „Der Patient steht jetzt auf der Warteliste des Geräts.“ steht wieder oben auf der Seite und nicht mehr im Patientenfeld, das
