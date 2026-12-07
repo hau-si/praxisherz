@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.194",
+    "punkte": [
+      {
+        "titel": "Fragebogen: Editor mit Gliederung",
+        "text": "Links stehen alle Fragen als kurze Liste. Eine Zeile anklicken, rechts bearbeiten. Zum Verschieben ziehen Sie eine Zeile mit der Maus an die neue Stelle.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Fragebogen: neue Telefonnummer oder E-Mail-Adresse",
+        "text": "In den Einstellungen wählen Sie, ob neue Kontaktdaten aus dem Fragebogen in T2med von selbst eingetragen, ersetzt, zusätzlich eingetragen werden – oder ob Praxisherz nachfragt.",
+        "link": "/fragebogen/einstellungen#kontaktdaten",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.193",
     "punkte": [
       {

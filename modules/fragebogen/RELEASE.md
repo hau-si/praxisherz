@@ -1,5 +1,20 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.30
+
+- **Editor übersichtlicher** (Wunsch des Nutzers, gewählt: Entwurf A): Links steht die **Gliederung** – jede Frage eine kurze Zeile mit Nummer,
+  Art und Marken („wenn …“, „Pflicht“, „nur Praxis“). Eine Zeile anklicken: Rechts steht nur dieser Baustein zum Bearbeiten. **Verschieben:**
+  Zeile mit der Maus an die neue Stelle ziehen, oder Alt + Pfeil nach oben/unten, oder wie bisher die Pfeilknöpfe. Ein neuer Baustein kommt
+  hinter den gewählten (die kleinen „+“ zwischen den Fragen gibt es nicht mehr). Seltene Angaben sind eingeklappt, der Stand steht daneben:
+  „Nur zeigen, wenn …“, „Nur für bestimmte Patienten“, „Eintrag in T2med“. Einleitung, Kürzel und Punkte des Bogens stehen unter
+  „Bogen-Einstellungen“. Passt eine Bedingung nach dem Verschieben nicht mehr (die Frage steht jetzt vor der, auf die sie sich bezieht),
+  zeigt die Gliederung das rot an. Am Tablet (ohne Maus) verschieben die Pfeilknöpfe. Nur in der Vorschau (Chromium) geprüft.
+- **Neue Kontaktdaten aus dem Fragebogen** (Wunsch des Nutzers): Unter Einstellungen → „Schutz und Zeiten“ lässt sich getrennt für
+  Telefonnummer und E-Mail-Adresse wählen, was beim Ablegen geschieht, wenn der Patient etwas anderes angibt als in T2med steht:
+  Rückfrage (wie bisher, Vorgabe), automatisch eintragen, wenn in T2med nichts steht (sonst Rückfrage), immer automatisch ersetzen,
+  automatisch zusätzlich eintragen (Vorhandenes bleibt) oder nie in die Patientendaten (nur Akteneintrag). Die Rückfrage hat dazu den
+  dritten Knopf „Zusätzlich eintragen“. Scheitert das Schreiben in T2med, bleibt es bei der Rückfrage. Nicht mit echtem T2med geprüft.
+
 ## 0.1.0-beta.29
 
 - **Rauchen mit Packungsjahren** (Wunsch des Nutzers): Im Editor gibt es unter „+“ die fertige Gruppe „Rauchen (mit Packungsjahren)“: „Rauchen Sie?“,

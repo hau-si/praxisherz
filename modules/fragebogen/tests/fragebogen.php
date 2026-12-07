@@ -88,7 +88,7 @@ $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42m
 check(isset(Boegen::antwortenPruefen($probe, ['j' => 'nein', 'u' => 'data:image/png;base64,' . base64_encode($png)])['u']), 'Unterschrift als PNG');
 
 // ---- Einstellungen und Hilfen ------------------------------------------------------------------------------------------------
-check(Einladungen::einstellungen() === ['faktor' => 'geburtsdatum', 'link_tage' => 14, 'behalten_tage' => 30, 'abgelaufen_tage' => 30, 'automatisch' => true], 'Vorgaben');
+check(Einladungen::einstellungen() === ['faktor' => 'geburtsdatum', 'link_tage' => 14, 'behalten_tage' => 30, 'abgelaufen_tage' => 30, 'automatisch' => true, 'kontakt_telefon' => 'frage', 'kontakt_email' => 'frage'], 'Vorgaben');
 try { Einladungen::einstellungenSpeichern(['faktor' => 'sms', 'link_tage' => '0', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']); check(false, '0 Tage angenommen'); } catch (InvalidArgumentException) {}
 check(Einladungen::handy('0170 1234567') === '+491701234567' && Einladungen::handy('0049 170/1234567') === '+491701234567' && Einladungen::handy('12') === '', 'Handynummer');
 
@@ -482,7 +482,8 @@ $t2 = new class([]) extends KienzleFragebogen\Fhir {
         $this->aufrufe[] = ['pdf', $kontext, $token, str_starts_with($pdf, '%PDF')];
     }
     public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $weitere = []): void { $this->aufrufe[] = ['eintrag', $kontext, $kuerzel, $text]; foreach ($weitere as $w) $this->aufrufe[] = ['eigen', $w['art'], $w['titel'], $w['text']]; }
-    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email): array { $this->aufrufe[] = ['kontakt', $patientId, $telefon, $email]; return ['telefon' => $telefon !== '', 'email' => $email !== '']; }
+    public array $zusatz = [];
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = []): array { $this->zusatz = $zusatz; $this->aufrufe[] = ['kontakt', $patientId, $telefon, $email]; return ['telefon' => $telefon !== '', 'email' => $email !== '']; }
 };
 Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1']);
 $auto = static function (string $pid, string $name, string $handy) use ($k, $aufnahme): string {
@@ -526,6 +527,55 @@ Uebertragung::waehlen($k, Einladungen::eins($a3), 'ja');
 Uebertragung::automatisch($k, $t2, 'Praxis');
 check(end($t2->aufrufe) === ['kontakt', 'p-903', '0173 3333333', ''] && Einladungen::eins($a3)['kontakt_offen'] === '', '„Ja“: Telefonnummer in T2med ersetzt');
 try { Uebertragung::waehlen($k, Einladungen::eins($a3), 'ja'); check(false, 'doppelte Entscheidung'); } catch (InvalidArgumentException) {}
+// Einstellung „Neue Kontaktdaten“: automatisch eintragen, ersetzen, zusätzlich, nur Akteneintrag
+$basisE = ['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1'];
+check(Einladungen::einstellungen()['kontakt_telefon'] === 'frage' && Einladungen::einstellungen()['kontakt_email'] === 'frage', 'Vorgabe: Rückfrage');
+try { Einladungen::einstellungenSpeichern($basisE + ['kontakt_telefon' => 'irgendwas']); check(false, 'unbekannte Regel abgelehnt'); } catch (InvalidArgumentException) {}
+$kt = static function (string $pid, string $name, string $handy, string $t2tel) use ($k, $auto): string {
+    $id = $auto($pid, $name, $handy);
+    Speicher::pdo()->prepare('INSERT INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute(['k' . $pid, json_encode(['pid' => $pid, 'name' => $name, 'geburtsdatum' => '1980-02-03',
+        'telefon' => $t2tel, 'email' => '']), $k->verschluesseln('tok', 't2med'), time() + 3600]);
+    return $id;
+};
+Einladungen::einstellungenSpeichern($basisE + ['kontakt_telefon' => 'leer', 'kontakt_email' => 'frage']);
+$r1 = $kt('p-911', 'Otto Muster', '0174 4444444', '');
+Uebertragung::automatisch($k, $t2, 'Praxis');
+check(end($t2->aufrufe) === ['kontakt', 'p-911', '0174 4444444', ''] && $t2->zusatz === [] && Einladungen::eins($r1)['kontakt_offen'] === '', '„wenn leer“: ohne Nummer in T2med von selbst eingetragen');
+$r2 = $kt('p-912', 'Paula Muster', '0174 5555555', '0171 0000001');
+$vorher = count($t2->aufrufe);
+Uebertragung::automatisch($k, $t2, 'Praxis');
+check(Uebertragung::kontaktOffen($k, Einladungen::eins($r2))['telefon'] === '0174 5555555' && !in_array('kontakt', array_column(array_slice($t2->aufrufe, $vorher), 0), true), '„wenn leer“: andere Nummer vorhanden → Rückfrage');
+Uebertragung::waehlen($k, Einladungen::eins($r2), 'zusatz');
+Uebertragung::automatisch($k, $t2, 'Praxis');
+check(end($t2->aufrufe) === ['kontakt', 'p-912', '0174 5555555', ''] && $t2->zusatz === ['telefon', 'email'] && Einladungen::eins($r2)['kontakt_offen'] === '', 'Rückfrage „Zusätzlich eintragen“');
+Einladungen::einstellungenSpeichern($basisE + ['kontakt_telefon' => 'ersetzen']);
+$r3 = $kt('p-913', 'Quirin Muster', '0174 6666666', '0171 0000002');
+Uebertragung::automatisch($k, $t2, 'Praxis');
+check(end($t2->aufrufe) === ['kontakt', 'p-913', '0174 6666666', ''] && $t2->zusatz === [] && Einladungen::eins($r3)['kontakt_offen'] === '', '„immer ersetzen“');
+Einladungen::einstellungenSpeichern($basisE + ['kontakt_telefon' => 'zusatz']);
+$r4 = $kt('p-914', 'Rosa Muster', '0174 7777777', '0171 0000003');
+Uebertragung::automatisch($k, $t2, 'Praxis');
+check(end($t2->aufrufe) === ['kontakt', 'p-914', '0174 7777777', ''] && $t2->zusatz === ['telefon'] && Einladungen::eins($r4)['kontakt_offen'] === '', '„zusätzlich eintragen“');
+Einladungen::einstellungenSpeichern($basisE + ['kontakt_telefon' => 'nie']);
+$r5 = $kt('p-915', 'Sven Muster', '0174 8888888', '0171 0000004');
+Uebertragung::automatisch($k, $t2, 'Praxis');
+check(end($t2->aufrufe)[0] === 'eintrag' && str_contains(end($t2->aufrufe)[3], 'Telefonnummer: 0174 8888888') && Einladungen::eins($r5)['kontakt_offen'] === '', '„nie“: nur Akteneintrag, keine Rückfrage');
+Einladungen::einstellungenSpeichern($basisE);
+// zusätzlich eintragen: die vorhandene Angabe bleibt, nichts doppelt
+$tz = new class([]) extends KienzleFragebogen\Fhir {
+    public array $gesendet = [];
+    public function __construct(array $v) { parent::__construct(['base_url' => 'https://t2med.example.org/fhir'] + $v); }
+    protected function anfrage(string $url, string $token, string $methode = 'GET', ?array $daten = null, array $kopf = [], string $pfad = ''): array {
+        if ($methode === 'GET') return ['status' => 200, 'body' => ['resourceType' => 'Patient', 'id' => 'p-1', 'meta' => ['versionId' => '3'], 'telecom' => [['system' => 'phone', 'value' => '0171 0000009', 'use' => 'home']]]];
+        $this->gesendet[] = $daten;
+        return ['status' => 200, 'body' => $daten];
+    }
+};
+check($tz->kontaktSchreiben('p-1', 'tok', '0174 1234567', 'max@example.org', ['telefon', 'email']) === ['telefon' => true, 'email' => true]
+    && array_column($tz->gesendet[0]['telecom'], 'value') === ['0171 0000009', '0174 1234567', 'max@example.org'], 'zusätzlich: vorhandene Nummer bleibt, neue dahinter');
+check($tz->kontaktSchreiben('p-1', 'tok', '0171 0000009', '', ['telefon']) === ['telefon' => false, 'email' => false] && count($tz->gesendet) === 1, 'zusätzlich: gleiche Nummer nicht doppelt');
+$tz->kontaktSchreiben('p-1', 'tok', '0174 1234567', '');
+check(array_column($tz->gesendet[1]['telecom'], 'value') === ['0174 1234567'], 'ersetzen: vorhandene Nummer überschrieben');
 Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']);
 $a4 = $auto('p-901', 'Moritz Probe', '0171 9999999');
 check(Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 0 && Einladungen::eins($a4)['status'] === 'ausgefuellt', 'abgeschaltet: nicht automatisch');
