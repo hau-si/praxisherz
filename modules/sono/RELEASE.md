@@ -1,5 +1,12 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.10
+
+- **Leistungsziffern für Thorax und Urogenital vorbelegt** (auf Wunsch der Praxis nachgeschlagen, nicht von ihr genannt): Thoraxsonographie
+  Kasse 33040, Privat 410 (Pleura rechts) und 420 × 3 (Pleura links, Lunge rechts, Lunge links); Urogenital Kasse 33043, Privat 410 (Niere
+  rechts) und 420 × 2 (Niere links, Harnblase). **Bitte prüfen:** Ob Pleura und Lunge je Seite als eigene Organe abrechenbar sind, ist nicht
+  geklärt; wird die Prostata mit untersucht, die Anzahl bei 420 erhöhen. Änderbar unter „Bausteine“. Eigene Fassungen der Bausteine bleiben, wie sie sind.
+
 ## 0.1.0-beta.9
 
 - **Akteneintrag in T2med mit Zeilen** (Wunsch der Praxis): Nach der Überschrift folgt eine Leerzeile, dann steht jedes Organ in einer
