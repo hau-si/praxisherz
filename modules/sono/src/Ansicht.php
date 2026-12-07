@@ -43,8 +43,9 @@ final class Ansicht {
         return $o . '</nav></header>';
     }
 
-    public static function meldung(string $ok, string $fehler): string {
-        return ($ok !== '' ? '<p class="notice" role="status">' . sono_h($ok) . '</p>' : '') . ($fehler !== '' ? '<p class="notice warn" role="alert">' . sono_h($fehler) . '</p>' : '');
+    /** $oben: Die Meldung bleibt oben auf der Seite (als div rückt die Basis sie nicht in die Karte des abgeschickten Formulars). */
+    public static function meldung(string $ok, string $fehler, bool $oben = false): string {
+        return ($ok !== '' ? ($oben ? '<div class="notice" role="status">' . sono_h($ok) . '</div>' : '<p class="notice" role="status">' . sono_h($ok) . '</p>') : '') . ($fehler !== '' ? '<p class="notice warn" role="alert">' . sono_h($fehler) . '</p>' : '');
     }
 
     public static function zeit(int $t, ?int $jetzt = null): string {
