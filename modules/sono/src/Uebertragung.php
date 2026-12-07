@@ -175,7 +175,7 @@ final class Uebertragung {
                     $pdo->prepare('UPDATE studien SET tiff_ok = 1 WHERE id = ?')->execute([$id]);
                 }
                 if (in_array('eintrag', $teile, true)) {
-                    $kuerzel = Speicher::wert('akte_kuerzel', 'SONO');
+                    $kuerzel = Speicher::wert('akte_kuerzel', 's');
                     $mehr = self::offen($s, $befund);
                     // Leistung: mit eigenem Kürzel als eigene Freitextzeile, sonst als abgesetzte Zeile im Sono-Eintrag
                     $lk = Speicher::wert('leistung_kuerzel', Bausteine::LEISTUNG_KUERZEL);

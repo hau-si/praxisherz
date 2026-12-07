@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.198
+## 0.22.0-beta.199
 
 - **Sichtschutz mit Schaltflächen (Praxisherz-Agent 2.7.0, Wünsche der Praxis; keine Entwürfe gezeigt):**
   - **„Abmelden“ und „Herunterfahren“** – je PC einstellbar unter Einrichtung → Sicherheit → Karten, Tabelle „PCs mit Kartenleser“
@@ -20,6 +20,12 @@
 - Mitgeliefertes Modul Personal 0.1.0-beta.29.
 - **Nicht geprüft:** unter Windows (Fenster, Mausklick, Abmelden, Herunterfahren), mit echter Karte und echtem Leser, auf der VM. Geprüft mit
   Tests (Logik der Schaltflächen, Lage und Treffer, Anfrage an den Server, Seiten); das Programm baut für Windows und macOS.
+
+## 0.22.0-beta.198
+
+- Mitgelieferte Module Sono 0.1.0-beta.14 und Fragebogen 0.1.0-beta.31: Akteneinträge gehen mit den Kürzeln der Karteikartentypen von T2med
+  in die Akte (Sono „s“, Familienanamnese „fa“, Sozialanamnese „soz“, Alkohol „alc“, Rauchen „nic“) und stehen dort nicht mehr unter „Sonstige“.
+  Eintrag unter „Neu in Praxisherz“. Nicht mit echtem T2med geprüft.
 
 ## 0.22.0-beta.197
 

@@ -570,7 +570,7 @@ final class Ansicht {
         $kz = Boegen::eintragKuerzel();
         $o .= '<section class="card" id="eintraege">' . self::form('eintragstypen') . '<h2>Eintragstypen in T2med</h2>'
             . '<p class="muted">Fragen können im Editor einen eigenen Eintragstyp bekommen. Die Antwort steht dann als eigener Eintrag dieser Art in der Akte, mit „' . fb_h(trim(Boegen::VON_PATIENT))
-            . '“ davor (Angabe des Patienten). Tragen Sie hier das Kürzel ein, das die Zeilenart in Ihrem T2med hat. Ohne Kürzel bleibt die Antwort im Akteneintrag des Fragebogens.</p><div class="fb-raster">';
+            . '“ davor (Angabe des Patienten). Vorbelegt sind die Kürzel, die T2med für diese Karteikartentypen mitbringt (fa, soz, alc); heißen sie in Ihrem T2med anders, tragen Sie hier Ihr Kürzel ein. Ohne Kürzel bleibt die Antwort im Akteneintrag des Fragebogens.</p><div class="fb-raster">';
         foreach (Boegen::EINTRAEGE as $s => $name) $o .= '<label>' . fb_h($name) . ' (Kürzel)<input name="eintrag_' . $s . '" maxlength="10" pattern="[A-Za-z0-9ÄÖÜäöü]{1,10}" autocomplete="off" value="' . fb_h($kz[$s] ?? '') . '"></label>';
         $o .= '</div><button class="primary">Speichern</button></form></section>';
         $o .= ScoreAnsicht::einstellungenKarte();

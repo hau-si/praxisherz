@@ -325,7 +325,11 @@ $et = Boegen::pruefen(['bausteine' => [['id' => 'fam', 'typ' => 'text', 'frage' 
 check($et['bausteine'][0]['eintrag'] === 'familie' && !str_contains(json_encode(Boegen::fuerBriefkasten($et)), '"eintrag"'), 'Eintragstyp gespeichert, geht nicht an den Briefkasten');
 try { Boegen::pruefen(['bausteine' => [['typ' => 'text', 'frage' => 'x', 'eintrag' => 'rauchen']]]); check(false, 'erfundener Eintragstyp angenommen'); } catch (InvalidArgumentException $x) { check(str_contains($x->getMessage(), 'unbekannter Eintragstyp'), 'Meldung Eintragstyp'); }
 $etInhalt = ['antworten' => ['fam' => 'Vater Herzinfarkt', 'soz' => 'ledig, 2 Kinder', 'alk' => '', 'so' => 'nichts']];
-check(Boegen::akteEintraegeTyp($et, $etInhalt) === [] && str_contains(Boegen::akteText($et, $etInhalt, 'Bogen'), 'Vater Herzinfarkt'), 'ohne Kürzel bleibt alles im Eintrag des Fragebogens');
+// Vorgabe: die Kürzel der Karteikartentypen von T2med (fa, soz, alc), solange die Praxis nichts gespeichert hat
+check(Boegen::eintragKuerzel() === ['familie' => 'fa', 'sozial' => 'soz', 'alkohol' => 'alc'], 'Vorgabe der Kürzel wie in T2med');
+check(Boegen::akteEintraegeTyp($et, $etInhalt) === [['kuerzel' => 'fa', 'text' => 'Pat: Vater Herzinfarkt'], ['kuerzel' => 'soz', 'text' => 'Pat: Familie: ledig, 2 Kinder']], 'eigene Einträge mit den Kürzeln der Vorgabe: ' . json_encode(Boegen::akteEintraegeTyp($et, $etInhalt), JSON_UNESCAPED_UNICODE));
+Boegen::eintragKuerzelSpeichern([]);
+check(Boegen::eintragKuerzel() === [] && Boegen::akteEintraegeTyp($et, $etInhalt) === [] && str_contains(Boegen::akteText($et, $etInhalt, 'Bogen'), 'Vater Herzinfarkt'), 'geleert gespeichert: ohne Kürzel bleibt alles im Eintrag des Fragebogens');
 Boegen::eintragKuerzelSpeichern(['eintrag_familie' => 'FamA', 'eintrag_sozial' => 'SozA', 'eintrag_alkohol' => '']);
 check(Boegen::eintragKuerzel() === ['familie' => 'FamA', 'sozial' => 'SozA'], 'Kürzel gespeichert');
 check(Boegen::akteEintraegeTyp($et, $etInhalt) === [['kuerzel' => 'FamA', 'text' => 'Pat: Vater Herzinfarkt'], ['kuerzel' => 'SozA', 'text' => 'Pat: Familie: ledig, 2 Kinder']], 'eigene Einträge: ' . json_encode(Boegen::akteEintraegeTyp($et, $etInhalt), JSON_UNESCAPED_UNICODE));
@@ -787,11 +791,11 @@ foreach (array_intersect_key(Muster::dateien(), ['aufnahmelang' => 1, 'privat' =
     $rvN = array_column($rvB['bausteine'], null, 'id');
     check(($rvN['py']['rechnung'] ?? '') === 'packyears' && $rvN['py']['zig'] === 'bi5f19rs' && $rvN['py']['jahre'] === 'rauchjahre' && $rvN['rauchjahre']['typ'] === 'zahl'
         && $rvN['rauchjahre']['wenn'] === ['id' => 'rauch', 'wert' => 2] && $rvN['exzig']['wenn'] === ['id' => 'rauch', 'wert' => 1] && ($rvN['bmi']['rechnung'] ?? '') === 'bmi'
-        && $rvN['rauch']['eintrag'] === ['art' => 'freitext', 'titel' => 'Rauchen'] && $rvN['berufstd']['wenn'] === ['id' => 'beruf', 'op' => 'gefuellt'], "Muster $rvS: Rauchen, Packungsjahre, BMI");
+        && $rvN['rauch']['eintrag'] === ['art' => 'freitext', 'titel' => 'nic'] && $rvN['berufstd']['wenn'] === ['id' => 'beruf', 'op' => 'gefuellt'], "Muster $rvS: Rauchen, Packungsjahre, BMI");
     $rvInhalt = ['antworten' => ['rauch' => 2, 'bi5f19rs' => 20, 'rauchjahre' => 30, 'groesse' => 180, 'gewicht' => 81]];
     $rvEin = Boegen::akteEintraege($rvB, $rvInhalt);
     $rvText = Boegen::akteText($rvB, $rvInhalt, "Bogen");
-    check(count($rvEin) === 1 && $rvEin[0]['titel'] === 'Rauchen' && str_contains($rvEin[0]['text'], 'Raucher: Ja') && str_contains($rvEin[0]['text'], 'Packungsjahre: 30')
+    check(count($rvEin) === 1 && $rvEin[0]['titel'] === 'nic' && str_contains($rvEin[0]['text'], 'Raucher: Ja') && str_contains($rvEin[0]['text'], 'Packungsjahre: 30')
         && !str_contains($rvEin[0]['text'], 'früher') && str_contains($rvText, 'BMI: 25') && str_contains($rvText, 'Normalgewicht') === false && !str_contains($rvText, 'Packungsjahre')
         && !str_contains($rvText, '::'), "Muster $rvS: Akteneintrag " . json_encode([$rvEin, $rvText], JSON_UNESCAPED_UNICODE));
 }
