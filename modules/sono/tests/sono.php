@@ -412,7 +412,23 @@ check(Uebertragung::ablage($k) === 0, 'Übernommenes geht nicht in den Netzwerko
 wirft(fn() => Uebertragung::oeffnen((int)$imp[0]['id']), 'Übernommenes lässt sich nicht öffnen');
 // spätere echte Untersuchung desselben Patienten sieht die übernommene als Voruntersuchung
 $neu = Studien::anlegen(['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburtsdatum' => '1958-08-12', 'nummer' => '2233'], 'abdomen', 0, 'hand', 'anna');
-check(count(Studien::vorher(Studien::eins($neu))) === 1, 'übernommene Bilder als Voruntersuchung');
+check(in_array('import', array_column(Studien::vorher(Studien::eins($neu)), 'quelle'), true), 'übernommene Bilder als Voruntersuchung');
+// Nummer mit führenden Nullen von Hand, und Untersuchung ohne Nummer: beide finden die übernommene (Name und Geburtsdatum)
+$null = Studien::anlegen(['name' => 'Erika Musterfrau', 'geburtsdatum' => '1958-08-12', 'nummer' => '002233'], 'abdomen', 0, 'hand', 'anna');
+check(Studien::eins($null)['nummer'] === '2233' && count(Studien::vorher(Studien::eins($null))) >= 1, 'führende Nullen der Patientennummer zählen nicht');
+$impGeb = Speicher::pdo()->query("SELECT geburtsdatum, name FROM studien WHERE nummer = '2233' AND quelle = 'import'")->fetch();
+if ($impGeb && $impGeb['geburtsdatum'] !== '') {
+    $ohneNr = Studien::anlegen(['name' => $impGeb['name'], 'geburtsdatum' => $impGeb['geburtsdatum'], 'nummer' => ''], 'abdomen', 0, 'hand', 'anna');
+    $vo = Studien::vorher(Studien::eins($ohneNr));
+    check(in_array('import', array_column($vo, 'quelle'), true) && Studien::gleicherPatient(Studien::eins($ohneNr), $vo[0]), 'ohne Nummer: Zuordnung über Name und Geburtsdatum');
+    Speicher::pdo()->exec('DELETE FROM studien WHERE id = ' . (int)$ohneNr);
+}
+$fremd = Studien::anlegen(['name' => 'Erika Musterfrau', 'geburtsdatum' => '1958-08-12', 'nummer' => '9911'], 'abdomen', 0, 'hand', 'anna');
+check(!array_filter(Studien::vorher(Studien::eins($fremd)), static fn($v) => $v['nummer'] !== ''), 'andere Patientennummer: nie derselbe Patient, auch bei gleichem Namen');
+Speicher::pdo()->exec('DELETE FROM studien WHERE id IN (' . (int)$null . ', ' . (int)$fremd . ')');
+$nurImp = array_values(array_filter(Studien::vorher(Studien::eins($neu)), static fn($v) => $v['quelle'] === 'import'));
+$vh = Ansicht::vorher(Studien::eins($neu), $nurImp, 0, 'offen');
+check(str_contains($vh, 'id="so-vorher" open>') && str_contains($vh, 'keinen Befundtext'), 'Voruntersuchungen bei offener Untersuchung aufgeklappt, Hinweis bei übernommenen');
 
 // --- Löschen und Aufräumen ---
 Studien::abbrechen($neu);
@@ -490,12 +506,16 @@ Speicher::setzen('leistung_kuerzel', '');
 $fhir->eintraege = [];
 Uebertragung::abschliessen($k, $fhir, $sl, 'Dr. med. Erika Beispiel', true, ['eintrag']);
 $le = end($fhir->eintraege)[2];
-check(str_starts_with($le, 'Ultraschallscreening auf Bauchaortenaneurysmen vom ') && str_ends_with($le, "\n\nLeistung (Kasse): 01747, 01748") && str_contains($le, "\nAnamnese: Aufklärungsgespräch Aortenscreening erfolgt. Pat. stimmt Untersuchung zu.\nAorta abdominalis infrarenal: ") && $fhir->weitere === [], 'Aortenscreening: Leistung im Sono-Eintrag: ' . json_encode($le, JSON_UNESCAPED_UNICODE));
+check(str_starts_with($le, 'Ultraschallscreening auf Bauchaortenaneurysmen vom ') && str_ends_with($le, "\n\nLeistung (Kasse): 01747, 01748") && !str_contains($le, 'Anamnese') && str_contains($le, ":\n\nSchallbedingungen: gut.\nAorta abdominalis infrarenal: ") && $fhir->weitere === [['art' => 'anamnese', 'kuerzel' => '', 'text' => 'Aufklärungsgespräch Aortenscreening erfolgt. Pat. stimmt Untersuchung zu.']], 'Aortenscreening: Leistung im Sono-Eintrag: ' . json_encode($le, JSON_UNESCAPED_UNICODE));
 Speicher::pdo()->exec("DELETE FROM einstellungen WHERE name = 'leistung_kuerzel'");
 $sl2 = Studien::anlegen($pat, 'aorta', $g1, 't2med', 'anna', 'ctx-1');
 Studien::befundSpeichern($k, $sl2, $la, 'anna');
 Uebertragung::abschliessen($k, $fhir, $sl2, 'Dr. med. Erika Beispiel', true, ['eintrag']);
-check(!str_contains(end($fhir->eintraege)[2], 'Leistung') && $fhir->weitere === [['kuerzel' => 'Leistung', 'text' => '01747, 01748']], 'mit Kürzel: Leistung als eigene Zeile: ' . json_encode($fhir->weitere));
+check(!str_contains(end($fhir->eintraege)[2], 'Leistung') && $fhir->weitere === [['art' => 'anamnese', 'kuerzel' => '', 'text' => 'Aufklärungsgespräch Aortenscreening erfolgt. Pat. stimmt Untersuchung zu.'], ['kuerzel' => 'Leistung', 'text' => '01747, 01748']], 'mit Kürzel: Anamnese und Leistung als eigene Zeilen: ' . json_encode($fhir->weitere));
+$bu = Fhir::eintragRessource('ctx-1', 'SONO', 'Text', 1, [], '', $fhir->weitere)['entry'];
+check(count($bu) === 3 && $bu[1]['resource']['meta']['profile'] === ['https://fhir.t2med.de/StructureDefinition/FhirApiObservationAnamnese|1.0.0'] && !isset($bu[1]['resource']['extension']) && str_starts_with($bu[1]['resource']['valueString'], 'Aufklärungsgespräch')
+    && $bu[2]['resource']['extension'][0]['valueString'] === 'Leistung' && $bu[0]['resource']['extension'][0]['valueString'] === 'SONO', 'Anamnese als eigene Anamnese-Zeile im selben Bundle');
+check(str_contains(Bausteine::akte('aorta', $la, 'voll', '07.12.2026'), "\nAnamnese: Aufklärungsgespräch") && Bausteine::text('abdomen', Bausteine::normalbefund('abdomen'))['anamnese'] === '', 'Anamnese bleibt im Befundtext (PDF); andere Arten ohne Anamnese');
 check(str_starts_with(Bausteine::vorlage('carotis')['leistung']['privat'], '410 ( Organ: Art. Carotis re. ), 420 ( Anzahl: 3 )') && str_starts_with(Bausteine::vorlage('schilddruese')['leistung']['privat'], '417, 401, 404, 420 ( Anzahl: 2 )'), 'Carotis und Schilddrüse privat');
 // Eigene Bausteine: Diagnose und Procedere-Vorschläge bleiben beim Speichern erhalten
 $form = ['titel' => $vorl['titel'], 'normal' => $vorl['normal'], 'procedere' => "Kontrolle in 4 Wochen\n\nVorstellung Urologie\nKontrolle in 4 Wochen", 'werte' => $vorl['werte'], 'organ' => []];

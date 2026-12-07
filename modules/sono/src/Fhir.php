@@ -131,9 +131,12 @@ class Fhir {
             'identifier' => [['system' => self::KONTEXT, 'value' => $kontext]],
             'extension' => [['url' => 'https://fhir.t2med.de/StructureDefinition/FhirApiFreitextKuerzel', 'valueString' => $kuerzel]],
             'status' => 'final', 'effectiveDateTime' => date(DATE_ATOM, $zeit), 'valueString' => mb_substr($text, 0, 4000)]]];
-        foreach ($weitere as $w) {   // weitere Freitextzeilen mit eigenem Kürzel (z. B. Leistung)
+        foreach ($weitere as $w) {   // weitere Zeilen: Freitext mit eigenem Kürzel (z. B. Leistung) oder Anamnese ('art' => 'anamnese', ohne Kürzel)
             $z = $e[0];
-            $z['resource']['extension'][0]['valueString'] = (string)$w['kuerzel'];
+            if (($w['art'] ?? '') === 'anamnese') {
+                $z['resource']['meta']['profile'] = ['https://fhir.t2med.de/StructureDefinition/FhirApiObservationAnamnese|1.0.0'];
+                unset($z['resource']['extension']);
+            } else $z['resource']['extension'][0]['valueString'] = (string)$w['kuerzel'];
             $z['resource']['valueString'] = mb_substr((string)$w['text'], 0, 4000);
             $e[] = $z;
         }

@@ -332,9 +332,15 @@ final class Bausteine {
     /**
      * Fertiger Text des Befunds. @return array{titel:string,werte:list<array{0:string,1:string}>,zeilen:list<array{0:string,1:string}>,beurteilung:string,diagnosen:list<string>,procedere:string}
      */
+    /** Abschnitt „Anamnese“ einer Vorlage (feste Kennung `anam` oder dieser Name): geht als eigene Anamnese-Zeile in die Akte. */
+    public static function istAnamnese(array $abschnitt): bool {
+        return ($abschnitt['id'] ?? '') === 'anam' || mb_strtolower(trim((string)($abschnitt['name'] ?? ''))) === 'anamnese';
+    }
+
     public static function text(string $art, array $befund): array {
         $v = self::vorlage($art);
         $zeilen = [];
+        $anamnese = [];
         $schall = (string)($befund['schall'] ?? '');
         if (isset(self::SCHALL[$schall])) $zeilen[] = ['Schallbedingungen', self::SCHALL[$schall] . '.'];
         foreach ($v['organe'] as $o) {
@@ -342,14 +348,16 @@ final class Bausteine {
             $t = implode(', ', $b['c']);
             $frei = trim((string)$b['t']);
             if ($frei !== '') $t = ($t !== '' ? rtrim($t, '.') . '. ' : '') . $frei;
-            if ($t !== '') $zeilen[] = [$o['name'], preg_match('/[.!?]$/u', $t) ? $t : $t . '.'];
+            if ($t === '') continue;
+            $zeilen[] = [$o['name'], preg_match('/[.!?]$/u', $t) ? $t : $t . '.'];
+            if (self::istAnamnese($o)) $anamnese[] = end($zeilen)[1];
         }
         $werte = [];
         foreach ($v['werte'] as $k) if (isset($befund['werte'][$k])) $werte[] = [Messwerte::name($k), trim($befund['werte'][$k]['w'] . ' ' . Messwerte::einheit($k))];
         foreach ($befund['werte'] ?? [] as $k => $w) if (!in_array($k, $v['werte'], true)) $werte[] = [Messwerte::name((string)$k), trim($w['w'] . ' ' . Messwerte::einheit((string)$k))];
         $dx = [];
         foreach (self::diagnosen($art, $befund) as $d) if ($d['an']) $dx[] = $d['text'] . ' (' . $d['icd'] . ' G' . ($d['rel'] === 'dauerhaft' ? ', Dauerdiagnose' : '') . ')';
-        return ['titel' => $v['titel'], 'werte' => $werte, 'zeilen' => $zeilen, 'beurteilung' => trim((string)($befund['beurteilung'] ?? '')), 'diagnosen' => $dx, 'procedere' => trim((string)($befund['procedere'] ?? '')),
+        return ['titel' => $v['titel'], 'werte' => $werte, 'zeilen' => $zeilen, 'beurteilung' => trim((string)($befund['beurteilung'] ?? '')), 'diagnosen' => $dx, 'procedere' => trim((string)($befund['procedere'] ?? '')), 'anamnese' => implode(' ', $anamnese),
             'leistung' => isset(self::LEISTUNG_ARTEN[$befund['leistung']['art'] ?? '']) && trim((string)($befund['leistung']['text'] ?? '')) !== '' ? ['art' => self::LEISTUNG_ARTEN[$befund['leistung']['art']], 'text' => trim((string)$befund['leistung']['text'])] : null];
     }
 
@@ -357,8 +365,13 @@ final class Bausteine {
      * Befund als Text für den Akteneintrag: 'kurz' = nur Beurteilung in einer Zeile; 'voll' = Überschrift, nach einer Leerzeile Schallbedingungen,
      * Messwerte und je Organ eine eigene Zeile, nach einer weiteren Leerzeile die Beurteilung. Gilt für alle Untersuchungsarten und Vorlagen.
      */
-    public static function akte(string $art, array $befund, string $umfang, string $datum, bool $mitLeistung = true): string {
+    public static function akte(string $art, array $befund, string $umfang, string $datum, bool $mitLeistung = true, bool $mitAnamnese = true): string {
         $t = self::text($art, $befund);
+        if (!$mitAnamnese && $t['anamnese'] !== '') {   // Anamnese steht als eigene Zeile in der Akte
+            $namen = [];
+            foreach (self::vorlage($art)['organe'] as $o) if (self::istAnamnese($o)) $namen[] = $o['name'];
+            $t['zeilen'] = array_values(array_filter($t['zeilen'], static fn($z) => !in_array($z[0], $namen, true)));
+        }
         $kopf = $t['titel'] . ' vom ' . $datum . ':';
         // Leistung: nur hier, wenn sie nicht als eigener Eintrag geht
         $leistung = $mitLeistung && $t['leistung'] ? "\n\nLeistung (" . $t['leistung']['art'] . '): ' . $t['leistung']['text'] : '';

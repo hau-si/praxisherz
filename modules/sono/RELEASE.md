@@ -1,5 +1,16 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.12
+
+- **Anamnese als eigene Zeile in T2med** (Wunsch der Praxis): Ein Abschnitt „Anamnese“ (mitgeliefert beim Aortenscreening; gilt auch für eigene
+  Abschnitte mit diesem Namen) geht nicht mehr als Zeile im Sono-Eintrag in die Akte, sondern als eigener Anamnese-Eintrag in derselben
+  Übertragung. Im Befund und im PDF bleibt er stehen. Nicht mit T2med geprüft.
+- **Voruntersuchungen, auch übernommene Bilder** (Meldung der Praxis: nach der Übernahme alter Ordner erschien bei einer neuen Untersuchung
+  nichts): Die Liste „Voruntersuchungen“ ist bei offenen Untersuchungen jetzt aufgeklappt (vorher zugeklappt und leicht zu übersehen). Die
+  Zuordnung ist nachsichtiger: führende Nullen der Patientennummer zählen nicht („00123“ = „123“), und fehlt die Nummer auf einer Seite,
+  gelten Name und Geburtsdatum. Zwei verschiedene Nummern gelten nie als derselbe Patient. Übernommene Bilder haben keinen Befundtext –
+  deshalb gibt es dazu keinen vorbelegten Vorbefund, nur den Bildvergleich (Hinweis in der Liste). Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.11
 
 - **Aortenscreening** (Wunsch der Praxis): Leistung Kasse jetzt „01747, 01748“ (Beratung und Untersuchung). Neue erste Zeile „Anamnese“ mit dem

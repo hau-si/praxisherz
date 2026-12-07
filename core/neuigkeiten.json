@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.193",
+    "punkte": [
+      {
+        "titel": "Sono: Voruntersuchungen sofort sichtbar, Anamnese eigene Zeile",
+        "text": "Bei einer offenen Untersuchung ist die Liste „Voruntersuchungen“ jetzt aufgeklappt – auch übernommene Bilder aus alten Ordnern stehen dort zum Vergleichen. Ein Abschnitt „Anamnese“ geht als eigene Anamnese-Zeile in die T2med-Akte.",
+        "link": "/sono/",
+        "modul": "sono"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.190",
     "punkte": [
       {
