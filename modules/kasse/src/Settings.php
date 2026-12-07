@@ -53,6 +53,7 @@ final class Settings {
             'enabled' => ['type' => 'bool', 'label' => 'Bondrucker verwenden („Beleg drucken“)'],
             'cut' => ['type' => 'bool', 'label' => 'Bon schneiden', 'default' => true],
             'cash_receipt_auto' => ['type' => 'bool', 'label' => 'Quittung automatisch drucken bei Barzahlung', 'default' => false],
+            'card_receipt_auto' => ['type' => 'bool', 'label' => 'Quittung automatisch drucken bei Kartenzahlung', 'default' => false],
         ]],
         'office_printing' => ['label' => 'Praxisdrucker A4 (welcher Drucker: Praxis → Drucker → Wofür welcher Drucker?)', 'fields' => [
             'enabled' => ['type' => 'bool', 'label' => 'Praxisdrucker für Rechnungen verwenden'],

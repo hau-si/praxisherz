@@ -73,6 +73,8 @@ $o = aufruf($dir, '/sono/?neu=1', 'auftrag');
 check(str_contains($o, 'name="geburtsdatum"') && str_contains($o, 'name="geraet" value="1"'), 'einziges Gerät vorgewählt');
 $o = aufruf($dir, '/sono/', 'auftrag', 'mitarbeiter', $post(['aktion' => 'anlegen', 'name' => 'Max Mustermann', 'geburtsdatum' => '01.04.1970', 'nummer' => '4711', 'art' => 'abdomen', 'geraet' => '1']));
 check(str_contains(ort($o), 'id=1'), 'angelegt: ' . ort($o));
+$nach = aufruf($dir, ort($o), 'auftrag');
+check(str_contains($nach, '<div class="notice" role="status">Der Patient steht jetzt auf der Warteliste des Geräts.</div>') && !str_contains($nach, '<p class="notice" role="status">'), 'Meldung nach dem Anlegen bleibt oben (rückt nicht ins Patientenfeld)');
 $o = aufruf($dir, '/sono/', 'auftrag', 'mitarbeiter', $post(['aktion' => 'anlegen', 'name' => 'Max Mustermann', 'geburtsdatum' => 'unsinn', 'art' => 'abdomen']));
 check(str_contains(ort($o), 'fehler=') && str_contains(ort($o), 'neu=1'), 'falsches Datum zurück zum Formular');
 $o = aufruf($dir, '/sono/?id=1', 'auftrag');
@@ -114,6 +116,7 @@ aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'pdf', 'pd
 check(db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'pdf_layout'")->fetchColumn() === 'c', 'unbekanntes Layout = Vorgabe');
 $o = aufruf($dir, '/sono/bausteine?art=abdomen', ALLE);
 check(str_contains($o, 'name="procedere"') && str_contains($o, '| K80.20 | Cholezystolithiasis | dauer'), 'Bausteine-Seite zeigt Diagnose und Procedere-Vorschläge');
+check(str_contains($o, 'data-so-bsed="abdomen"') && str_contains($o, 'data-so-gl') && substr_count($o, 'data-so-teil=') === 4 && substr_count($o, 'data-so-organ') >= 3 && !str_contains($o, ' style='), 'Bausteine-Seite: Gerüst für Gliederung und Tabelle');
 
 // PDF und Abschluss ohne T2med
 $o = aufruf($dir, '/sono/pdf/1', ALLE);
@@ -169,9 +172,9 @@ check(str_contains($o, 'name="akte_tiff" value="1" checked') && str_contains($o,
 aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'akte', 'akte_kuerzel' => 'SONO', 'akte_umfang' => 'voll']));
 
 // Bausteine der Praxis
-$o = aufruf($dir, '/sono/bausteine', ALLE, 'mitarbeiter', $post(['aktion' => 'bausteine', 'art' => 'venen', 'titel' => 'Beinvenen', 'normal' => 'Kein Thrombosenachweis.', 'organ' => [['id' => '', 'name' => 'Rechts', 'text' => "+frei\n!Thrombose"]]]));
+$o = aufruf($dir, '/sono/bausteine', ALLE, 'mitarbeiter', $post(['aktion' => 'bausteine', 'art' => 'venen', 'titel' => 'Beinvenen', 'normal' => 'Kein Thrombosenachweis.', 'organ' => [['id' => '', 'name' => 'Rechts', 'text' => "+frei\n!Thrombose | I80.1 | Thrombose | akut | R"]]]));
 check(str_contains(ort($o), 'ok='), 'Bausteine gespeichert: ' . ort($o));
-check(str_contains(aufruf($dir, '/sono/bausteine?art=venen', ALLE), '!Thrombose'), 'eigene Bausteine sichtbar');
+check(str_contains(aufruf($dir, '/sono/bausteine?art=venen', ALLE), '!Thrombose | I80.1 | Thrombose | akut | R'), 'eigene Bausteine mit Seitenangabe sichtbar');
 aufruf($dir, '/sono/bausteine', ALLE, 'mitarbeiter', $post(['aktion' => 'bausteine-zurueck', 'art' => 'venen']));
 check((int)db($dir)->query('SELECT COUNT(*) FROM bausteine')->fetchColumn() === 0, 'zurückgesetzt');
 

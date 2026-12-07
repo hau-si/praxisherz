@@ -185,6 +185,7 @@ final class Config {
         $this->schalter('printing', 'enabled', false);
         $this->schalter('printing', 'cut', true);
         $this->schalter('printing', 'cash_receipt_auto', false);
+        $this->schalter('printing', 'card_receipt_auto', false);
         if (!$this->get('printing', 'enabled', false)) return;
 
         $modell = $this->get('printing', 'model', 'tm-m10');

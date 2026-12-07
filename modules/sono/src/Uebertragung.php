@@ -7,7 +7,7 @@ namespace KienzleSono;
  * Ordner im Netzwerk: <Unterordner>/<Patientennummer>/<JJJJ-MM-TT>_<Art>_<Auftrag>; Dateinamen ohne Patientendaten.
  */
 final class Uebertragung {
-    public const ORDNER_ART = ['abdomen' => 'Abdomen', 'urogenital' => 'Urogenital', 'carotis' => 'Carotis', 'echo' => 'Echo', 'venen' => 'Beinvenen', 'schilddruese' => 'Schilddruese', 'frei' => 'Sono'];
+    public const ORDNER_ART = ['abdomen' => 'Abdomen', 'urogenital' => 'Urogenital', 'carotis' => 'Carotis', 'echo' => 'Echo', 'venen' => 'Beinvenen', 'schilddruese' => 'Schilddruese', 'thorax' => 'Thorax', 'aorta' => 'Aortenscreening', 'frei' => 'Sono'];
     public const JE_LAUF = 60;
 
     public static function untersucher(\KienzleModul $k, array $s): string {
@@ -177,7 +177,13 @@ final class Uebertragung {
                 if (in_array('eintrag', $teile, true)) {
                     $kuerzel = Speicher::wert('akte_kuerzel', 's');
                     $mehr = self::offen($s, $befund);
-                    $fhir->eintragAblegen($s['kontext'], $token, $kuerzel, Bausteine::akte($s['art'], $befund, Speicher::wert('akte_umfang', 'voll'), date('d.m.Y', $zeit)), $jetzt, $mehr['diagnosen'], $mehr['procedere']);
+                    // Leistung: mit eigenem Kürzel als eigene Freitextzeile, sonst als abgesetzte Zeile im Sono-Eintrag
+                    $lk = Speicher::wert('leistung_kuerzel', Bausteine::LEISTUNG_KUERZEL);
+                    $text = Bausteine::text($s['art'], $befund);
+                    $leistung = $text['leistung'];
+                    $weitere = $text['anamnese'] !== '' ? [['art' => 'anamnese', 'kuerzel' => '', 'text' => $text['anamnese']]] : [];   // Anamnese immer als eigene Zeile
+                    if ($lk !== '' && $leistung) $weitere[] = ['kuerzel' => $lk, 'text' => $leistung['text']];
+                    $fhir->eintragAblegen($s['kontext'], $token, $kuerzel, Bausteine::akte($s['art'], $befund, Speicher::wert('akte_umfang', 'voll'), date('d.m.Y', $zeit), $lk === '', false), $jetzt, $mehr['diagnosen'], $mehr['procedere'], $weitere);
                     $merken = $pdo->prepare('INSERT INTO gesendet (studie, patient, art, schluessel, rel, zeit) VALUES (?, ?, ?, ?, ?, ?)');
                     foreach ($mehr['diagnosen'] as $d) $merken->execute([$id, self::patientKennung($s), 'dx', $d['icd'], $d['rel'], $jetzt]);
                     if ($mehr['procedere'] !== '') $merken->execute([$id, self::patientKennung($s), 'proc', sha1($mehr['procedere']), '', $jetzt]);

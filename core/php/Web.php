@@ -924,7 +924,8 @@ final class Web {
             ->with('X-Kienzle-Drucker', rawurlencode(json_encode($this->printerRoles() + ['bonbreite' => $this->bonWidth(), 'etikettformat' => $this->etikett()], JSON_UNESCAPED_UNICODE)))
             ->with('X-Kienzle-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), !empty($session['karte'])))
             ->with('X-Kienzle-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master(), JSON_UNESCAPED_UNICODE)))
-            ->with('X-Kienzle-Arbeitsplatz', $this->arbeitsplatzKopf($r));
+            ->with('X-Kienzle-Arbeitsplatz', $this->arbeitsplatzKopf($r))
+            ->with('X-Kienzle-Karte', $this->karteKopf($r));
     }
 
     /**
@@ -959,6 +960,18 @@ final class Web {
         } catch (\Throwable) {
         }
         return $v;
+    }
+
+    /**
+     * Geprüfte Mitarbeiterkarte auf dem Leser am PC dieses Browsers (für Modulseiten, z. B. das Stempeln im Modul Personal):
+     * Anmeldename, seit wann sie liegt und der Arbeitsplatz. Leer ohne Kartenanmeldung, ohne verbundenen Browser oder ohne Karte.
+     */
+    private function karteKopf(Request $r): string {
+        $cookie = (string)$r->cookie(Karten::COOKIE);
+        if ($cookie === '' || !$this->karten()->an()) return '';
+        $platz = $this->karten()->browserPlatz($cookie);
+        $l = $platz !== null ? $this->karten()->lage($platz) : null;
+        return $l ? rawurlencode((string)json_encode(['login' => (string)$l['login'], 'seit' => (int)$l['seit'], 'platz' => $platz], JSON_UNESCAPED_UNICODE)) : '';
     }
 
     /** Arbeitsplatz des Browsers für Modulseiten (Name und ob der Agent verbunden ist; leer, wenn unbekannt). */
@@ -3160,7 +3173,7 @@ final class Web {
             . $f('host', 'Server (Name oder IP)', 'Adresse des NAS im Praxisnetz, am besten die feste IP-Adresse (z. B. 192.0.2.20), weil Namen mit „.local“ auf dem Server oft nicht auflösbar sind.', 'text', '', 'required placeholder="192.0.2.20"')
             . $f('freigabe', 'Freigabe', 'Name des freigegebenen Ordners auf dem NAS (bei Synology: Name unter „Gemeinsamer Ordner“), z. B. „praxis“.', 'text', '', 'placeholder="praxis"', 'smb')
             . $f('port', 'Port', 'Port des SFTP-Dienstes. Meist 22; bei Synology 22, wenn nicht geändert.', 'number', '22', 'min="1" max="65535"', 'sftp')
-            . $f('ordner', 'Basisordner', 'Ordner auf dem Ziel, unter dem die Module ihre Dateien ablegen, z. B. „Praxisherz“ (wird angelegt, wenn möglich). Ohne Platzhalter und ohne „..“.', 'text', '', 'placeholder="Kienzle"')
+            . $f('ordner', 'Basisordner', 'Ordner auf dem Ziel, unter dem die Module ihre Dateien ablegen, z. B. „Praxisherz“ (wird angelegt, wenn möglich). Ohne Platzhalter und ohne „..“.', 'text', 'Praxisherz', 'placeholder="Praxisherz"')
             . $f('benutzer', 'Benutzer', 'Anmeldename am NAS. Besser ein eigener Benutzer nur für diese Ablage, der nur diesen Ordner schreiben darf.', 'text', '', 'autocomplete="off"')
             . $f('passwort', 'Passwort', 'Passwort des NAS-Benutzers für SMB. Wird nach dem Speichern nie wieder angezeigt; leer lassen = unverändert. SFTP braucht kein Passwort, sondern den Schlüssel unten.', 'password', '', 'autocomplete="new-password"', 'smb')
             . $f('domaene', 'Domäne (optional)', 'Nur bei einer Windows-Domäne nötig, sonst leer lassen.', 'text', '', '', 'smb')

@@ -1,5 +1,13 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.69
+
+- **SMS: Zeichen und Anzahl der SMS** (Wunsch des Nutzers): Unter jedem SMS-Text („SMS an Patienten“ und „Antwort per SMS“ am Anliegen)
+  steht beim Tippen, wie viele Zeichen der Text hat und als wie viele SMS er verschickt wird: bis 160 Zeichen eine SMS, darüber je 153
+  Zeichen eine weitere. Mit Zeichen außerhalb des SMS-Alphabets (z. B. Emojis, Gedankenstrich „–“) passen nur 70 bzw. je 67 Zeichen in eine
+  SMS – das steht dann dabei. Die Zeichen ^ { } [ ] ~ | \ € zählen doppelt. Die Abrechnung macht der SMS-Anbieter; die Anzeige rechnet nach
+  der allgemeinen SMS-Regel und wurde nicht gegen dessen Rechnung geprüft. Vollständiger Testlauf auf Wunsch ausgelassen.
+
 ## 0.1.0-beta.68
 
 - **SMS nur an Handynummern** (Wunsch des Nutzers): „SMS senden“ am Anliegen und auf der Seite „SMS an Patienten“ ist ausgegraut, bis eine der Form

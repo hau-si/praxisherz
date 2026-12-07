@@ -50,10 +50,10 @@ if (($_SERVER['KIENZLE_OEFFENTLICH'] ?? '') === 'starter') {
 function sono_zeichen(string $text): string { return substr(hash_hmac('sha256', 'meldung:' . $text, sono_modul()->csrf()), 0, 32); }
 
 /** Weiterleitung nach einer Aktion (POST → GET) mit Meldung; Texte nur mit Unterschrift der Sitzung. */
-function sono_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
+function sono_weiter(string $ziel, string $ok = '', string $fehler = '', bool $oben = false): never {
     $text = mb_substr($fehler !== '' ? $fehler : $ok, 0, 300);
     [$ort, $anker] = array_pad(explode('#', $ziel, 2), 2, '');
-    $q = $text !== '' ? [($fehler !== '' ? 'fehler' : 'ok') => $text, 's' => sono_zeichen($text)] : [];
+    $q = $text !== '' ? [($fehler !== '' ? 'fehler' : 'ok') => $text, 's' => sono_zeichen($text)] + ($oben ? ['o' => 1] : []) : [];
     $ort .= ($q ? (str_contains($ort, '?') ? '&' : '?') . http_build_query($q) : '') . ($anker !== '' ? '#' . $anker : '');
     $GLOBALS['sono_ort'] = $ort;   // für die Seitentests
     header('Location: ' . $ort, true, 303);
@@ -267,7 +267,7 @@ try {
                     if ($geraet <= 0 && Geraete::fuerPlatz($k->arbeitsplatz()) === -1) throw new InvalidArgumentException('Bitte das Gerät wählen, an dem untersucht wird.');
                     $neu = Studien::anlegen($patient ?? ['name' => $_POST['name'] ?? '', 'geburtsdatum' => $_POST['geburtsdatum'] ?? '', 'nummer' => $_POST['nummer'] ?? ''], (string)($_POST['art'] ?? ''), $geraet, $patient ? 't2med' : 'hand', $wer, $patient ? $kontext : '');
                     Geraete::wahlMerken($k->arbeitsplatz(), $geraet);
-                    sono_weiter(Ansicht::u('/', ['id' => $neu]), 'Der Patient steht jetzt auf der Warteliste des Geräts.');
+                    sono_weiter(Ansicht::u('/', ['id' => $neu]), 'Der Patient steht jetzt auf der Warteliste des Geräts.', '', true);
                 case '/ art':
                     $darf($r['befund'] || $r['auftrag']);
                     Studien::artSetzen($id, (string)($_POST['art'] ?? ''));
@@ -345,7 +345,10 @@ try {
                 case '/einstellungen akte':
                     $kz = trim((string)($_POST['akte_kuerzel'] ?? ''));
                     if (!preg_match('/^[A-Za-z0-9ÄÖÜäöü]{1,12}$/Du', $kz)) throw new InvalidArgumentException('Das Kürzel darf nur Buchstaben und Ziffern enthalten (höchstens 12).');
+                    $lk = trim((string)($_POST['leistung_kuerzel'] ?? ''));
+                    if (!preg_match('/^[A-Za-z0-9ÄÖÜäöü]{0,12}$/Du', $lk)) throw new InvalidArgumentException('Das Kürzel der Leistung darf nur Buchstaben und Ziffern enthalten (höchstens 12).');
                     Speicher::setzen('akte_kuerzel', $kz);
+                    Speicher::setzen('leistung_kuerzel', $lk);
                     Speicher::setzen('akte_umfang', isset(EinstAnsicht::UMFANG[(string)($_POST['akte_umfang'] ?? '')]) ? (string)$_POST['akte_umfang'] : 'voll');
                     Speicher::setzen('akte_tiff', isset($_POST['akte_tiff']) ? '1' : '');
                     foreach ([1, 2, 3] as $n) if (isset(Bausteine::ARTEN[(string)($_POST['schnell_' . $n] ?? '')])) Speicher::setzen('schnell_' . $n, (string)$_POST['schnell_' . $n]);
@@ -369,7 +372,7 @@ try {
     header('Content-Type: text/html; charset=utf-8');
     $text = is_string($_GET['ok'] ?? null) ? $_GET['ok'] : (is_string($_GET['fehler'] ?? null) ? $_GET['fehler'] : '');
     $echt = $text !== '' && is_string($_GET['s'] ?? null) && hash_equals(sono_zeichen($text), $_GET['s']);
-    $meldung = $echt ? Ansicht::meldung(isset($_GET['ok']) ? $text : '', isset($_GET['ok']) ? '' : $text) : '';
+    $meldung = $echt ? Ansicht::meldung(isset($_GET['ok']) ? $text : '', isset($_GET['ok']) ? '' : $text, isset($_GET['o'])) : '';
     $zaehler = Studien::zaehler();
 
     if ($rel === '/bausteine') {

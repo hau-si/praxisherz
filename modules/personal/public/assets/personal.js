@@ -215,4 +215,45 @@
     const meldung = document.querySelector('[data-pe-chip-meldung]');
     if (meldung && meldung.textContent.trim() !== '') setTimeout(() => { meldung.textContent = ''; }, 8000);
   }
+
+  // Terminal mit Mitarbeiterkarte: Die Basis prüft die Karte am Leser dieses PCs; die Seite fragt alle zwei Sekunden, ob eine neu aufliegt.
+  // Bestätigung groß am Bildschirm und als Ton (Kommen steigend, Gehen fallend, Fehler tief). Die Abfrage hält die Sitzung des Terminals wach.
+  const karte = document.querySelector('[data-pe-karte]');
+  const bild = document.querySelector('[data-pe-karte-bild]');
+  if (karte && bild) {
+    const csrf = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+    let audio = null, aus = null;
+    const audioAn = () => { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch (e) { audio = null; } };
+    document.addEventListener('pointerdown', audioAn);
+    document.addEventListener('keydown', audioAn);
+    const ton = (art) => {
+      audioAn();
+      if (!audio || audio.state !== 'running') return;
+      const folge = { kommt: [660, 880], weiter: [660, 880], geht: [880, 660], schon: [660], fehler: [220, 220] }[art] || [660];
+      folge.forEach((hz, i) => {
+        const o = audio.createOscillator(), g = audio.createGain(), ab = audio.currentTime + i * 0.2;
+        o.type = art === 'fehler' ? 'square' : 'sine'; o.frequency.value = hz;
+        g.gain.setValueAtTime(0.0001, ab); g.gain.exponentialRampToValueAtTime(0.25, ab + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ab + 0.17);
+        o.connect(g); g.connect(audio.destination); o.start(ab); o.stop(ab + 0.18);
+      });
+    };
+    const zeigen = (d) => {
+      bild.className = 'pe-karte-bild ' + (d.art === 'fehler' ? 'fehler' : (d.art === 'geht' ? 'geht' : (d.art === 'schon' ? 'schon' : 'kommt')));
+      bild.querySelector('strong').textContent = d.titel || (d.art === 'fehler' ? 'Nicht gestempelt' : (d.name || 'Karte erkannt'));
+      bild.querySelector('span').textContent = d.text || '';
+      bild.hidden = false;
+      ton(d.art);
+      clearTimeout(aus);
+      aus = setTimeout(() => { bild.hidden = true; }, d.art === 'fehler' ? 9000 : 6000);
+    };
+    const fragen = () => {
+      if (document.hidden) return;
+      fetch(karte.getAttribute('data-pe-karte'), { method: 'POST', credentials: 'same-origin', headers: { 'X-Kienzle-Csrf': csrf, Accept: 'application/json' } })
+        .then((r) => r.json())
+        .then((d) => { if (d && d.error) { zeigen({ art: 'fehler', text: d.error }); clearInterval(takt); } else if (d && d.neu) zeigen(d); })
+        .catch(() => { /* Server kurz nicht erreichbar: beim nächsten Mal wieder */ });
+    };
+    const takt = setInterval(fragen, 2000);
+    fragen();
+  }
 })();

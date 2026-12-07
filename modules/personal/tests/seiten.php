@@ -393,6 +393,18 @@ check(!str_contains(aufruf($dir, '/personal/team?id=1&reiter=zeiten', 'ben', 'ei
 check(str_contains(aufruf($dir, '/personal/terminal', 'anna', 'eigenes'), '#CODE=403'), 'Terminal nur mit Recht');
 $o = aufruf($dir, '/personal/terminal', 'ben', 'terminal');
 check(str_contains($o, '#CODE=200') && str_contains($o, 'data-pe-chip') && str_contains($o, 'Stempel-Terminal') && !str_contains($o, 'href="/personal/team"'), 'Terminalseite');
+// Mitarbeiterkarte am Terminal: Die Basis meldet die geprüfte Karte im Kopf; jedes Auflegen stempelt einmal
+$kk = static fn(string $login, int $seit): array => ['HTTP_X_KIENZLE_CSRF' => str_repeat('b', 64), 'KIENZLE_KARTE' => rawurlencode((string)json_encode(['login' => $login, 'seit' => $seit, 'platz' => 'platz-empfang']))];
+$jk = static fn(string $o): array => (array)json_decode(substr($o, 0, (int)strpos($o, "\n#CODE=")), true);
+check(str_contains(aufruf($dir, '/personal/terminal', 'ben', 'terminal'), 'data-pe-karte="/personal/terminal/karte"'), 'Terminal zeigt den Kartenweg');
+check(str_contains(aufruf($dir, '/personal/terminal/karte', 'anna', 'eigenes', 'mitarbeiter', [], $kk('anna', 100)), '#CODE=403'), 'Karte stempeln nur mit Recht „terminal“');
+check(str_contains(aufruf($dir, '/personal/terminal/karte', 'ben', 'terminal', 'mitarbeiter', [], ['KIENZLE_KARTE' => $kk('anna', 100)['KIENZLE_KARTE']]), '#CODE=403'), 'Karte stempeln nur mit Sitzungsmarke');
+check($jk(aufruf($dir, '/personal/terminal/karte', 'ben', 'terminal', 'mitarbeiter', [], ['HTTP_X_KIENZLE_CSRF' => str_repeat('b', 64)])) === ['ok' => true, 'karte' => false], 'ohne Karte geschieht nichts');
+$zk = static fn(): int => (int)db($dir)->query("SELECT COUNT(*) FROM zeiten WHERE quelle = 'karte' OR quelle_geht = 'karte'")->fetchColumn();
+$vorher = $zk();
+$d = $jk(aufruf($dir, '/personal/terminal/karte', 'ben', 'terminal', 'mitarbeiter', [], $kk('niemand', 100)));
+check(($d['art'] ?? '') === 'fehler' && str_contains((string)($d['text'] ?? ''), 'keine Personalakte') && $zk() === $vorher, 'Karte ohne Personalakte: Meldung, nichts gestempelt');
+check(($jk(aufruf($dir, '/personal/terminal/karte', 'ben', 'terminal', 'mitarbeiter', [], $kk('niemand', 100)))['neu'] ?? null) === false, 'dieselbe Auflage meldet nur einmal');
 $o = aufruf($dir, '/personal/terminal', 'ben', 'terminal', 'mitarbeiter', $post(['aktion' => 'chip', 'chip' => '9999999']));
 check(str_contains(aufruf($dir, ort($o), 'ben', 'terminal'), 'Chip nicht erkannt.'), 'fremder Chip');
 $o = aufruf($dir, '/personal/terminal', 'ben', 'terminal', 'mitarbeiter', $post(['aktion' => 'chip', 'chip' => '0004711']));

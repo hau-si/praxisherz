@@ -1,5 +1,12 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.99
+
+- **Quittung automatisch drucken bei Kartenzahlung** (Wunsch des Nutzers): neue Einstellung unter Einstellungen → Bondrucker, neben der für
+  Barzahlung. Nach jeder erfolgreichen Kartenzahlung kommt der Beleg von selbst aus dem Bondrucker (derselbe wie bei „Beleg drucken“), je
+  Zahlung nur einmal. Scheitert der Druck, bleibt die Zahlung gültig; „Beleg drucken“ druckt erneut. Vorgabe: aus. Im Testmodus wird nur
+  vermerkt, nichts gedruckt. Nicht mit echtem Bondrucker und Kartengerät geprüft; vollständiger Testlauf auf Wunsch ausgelassen.
+
 ## 2.3.4-beta.98
 
 - **Neue Einstellung** (Einstellungen → Rechnungsversand, Wunsch des Nutzers): „Per Post senden, wenn die gültige Handynummer für das Passwort per

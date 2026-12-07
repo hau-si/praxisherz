@@ -136,6 +136,16 @@ final class KienzleModul {
         return is_array($d) && is_string($d['id'] ?? null) && is_string($d['name'] ?? null) ? ['id' => $d['id'], 'name' => $d['name'], 'online' => ($d['online'] ?? false) === true] : null;
     }
 
+    /**
+     * Mitarbeiterkarte, die gerade geprüft auf dem Kartenleser am PC dieses Browsers liegt: ['login', 'seit' (Unix-Zeit des Auflegens), 'platz'];
+     * null ohne Karte, ohne Kartenanmeldung oder bei einer älteren Basis. Die Basis hat die Karte geprüft; das Modul entscheidet, was es damit tut.
+     */
+    public function karte(): ?array {
+        $d = json_decode(rawurldecode((string)($this->server['KIENZLE_KARTE'] ?? '')), true);
+        return is_array($d) && is_string($d['login'] ?? null) && $d['login'] !== '' && is_int($d['seit'] ?? null) && is_string($d['platz'] ?? null)
+            ? ['login' => $d['login'], 'seit' => $d['seit'], 'platz' => $d['platz']] : null;
+    }
+
     /** Kontodaten und Steuerangaben der Basis (Einrichtung → Praxisdaten): holder, iban, bic, bank_name, tax_id, small_business. */
     public function stammdaten(): array {
         $d = json_decode(rawurldecode((string)($this->server['KIENZLE_PRAXIS'] ?? '')), true);

@@ -1,11 +1,64 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.188
+## 0.22.0-beta.198
 
-- Mitgelieferte Module Sono 0.1.0-beta.7 und Fragebogen 0.1.0-beta.30: Akteneinträge gehen mit den Kürzeln der Karteikartentypen von T2med
+- Mitgelieferte Module Sono 0.1.0-beta.14 und Fragebogen 0.1.0-beta.31: Akteneinträge gehen mit den Kürzeln der Karteikartentypen von T2med
   in die Akte (Sono „s“, Familienanamnese „fa“, Sozialanamnese „soz“, Alkohol „alc“, Rauchen „nic“) und stehen dort nicht mehr unter „Sonstige“.
   Eintrag unter „Neu in Praxisherz“. Nicht mit echtem T2med geprüft.
-- Mitgeliefertes Modul Aufgaben 0.1.0-beta.27: ein vom Tagesdatum abhängiger Test berichtigt.
+
+## 0.22.0-beta.197
+
+- **Module erfahren die aufliegende Mitarbeiterkarte:** Liegt am PC des Browsers eine geprüfte Karte auf dem Leser, reicht die Basis
+  Anmeldename, Zeitpunkt des Auflegens und Arbeitsplatz an Modulseiten weiter (Kopf `X-Kienzle-Karte`, PHP `$k->karte()`; nur mit
+  eingeschalteter Kartenanmeldung und mit dem Leser verbundenem Browser). Erste Nutzung: Stempeln mit Karte im Modul Personal
+  0.1.0-beta.28. Die nginx-Einrichtung der Module bekommt dafür eine Zeile mehr (wirkt nach dem Update von selbst). Nicht mit echter
+  Karte oder echtem Leser geprüft.
+
+## 0.22.0-beta.196
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.13 (Bausteine als Tabelle mit Gliederung, Seitenangabe R/L/B an der Diagnose). Suche der
+  Seitenleiste um passende Wörter ergänzt.
+
+## 0.22.0-beta.195
+
+- Mitgelieferte Module Kasse 2.3.4-beta.99 (Quittung automatisch drucken bei Kartenzahlung) und Telefon 0.1.0-beta.69 (Zeichen und Anzahl
+  der SMS unter dem SMS-Text). Suche der Seitenleiste um passende Wörter ergänzt.
+
+## 0.22.0-beta.194
+
+- Mitgeliefertes Modul Fragebogen 0.1.0-beta.30 (Editor mit Gliederung zum Ziehen, Einstellung für neue Kontaktdaten). Suche der
+  Seitenleiste: „Kontaktdaten ersetzen“ führt zur neuen Einstellung. Bildschirmfoto des Editors erneuert.
+
+## 0.22.0-beta.193
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.12 (Anamnese als eigene Zeile in T2med, Voruntersuchungen aufgeklappt und sicherer zugeordnet).
+  An der Basis selbst ändert sich nichts.
+
+## 0.22.0-beta.192
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.11 (Aortenscreening: Ziffer 01747 und Zeile „Anamnese“). An der Basis selbst ändert sich nichts.
+
+## 0.22.0-beta.191
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.10 (Leistungsziffern für Thorax und Urogenital vorbelegt). An der Basis selbst ändert sich nichts.
+
+## 0.22.0-beta.190
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.9: Akteneintrag mit einer Zeile je Organ und abgesetzter Beurteilung, Schallbedingungen bei jeder Untersuchung.
+- Sono außerdem: Leistungsziffern (Kasse/Privat) je Untersuchung, neue Untersuchung „Aortenscreening“. Neues Symbol `sono-aorta`.
+- Einrichtung → Verbindungen → Netzwerkspeicher: Der Basisordner eines neuen Ziels ist mit „Praxisherz“ vorbelegt (Wunsch des Nutzers).
+- Die Suche in der Seitenleiste findet „Leistung“, „Ziffern“, „Aortenscreening“ und „Schallbedingungen“. Eintrag unter „Neu in Praxisherz“. Nicht auf der VM.
+
+## 0.22.0-beta.189
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.8 (Meldung nach dem Anlegen einer Untersuchung steht oben, nicht im Patientenfeld). An der Basis selbst ändert sich nichts.
+
+## 0.22.0-beta.188
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.7: neue Standarduntersuchung „Thoraxsonographie“ mit Befundbausteinen (Bausteine nicht fachlich geprüft).
+- Mitgeliefertes Modul Aufgaben 0.1.0-beta.27 (nur ein Test, der an festen Kalendertagen hing).
+- Neues Symbol `sono-thorax` in der Symboltabelle (Gruppe „Sonographie“). Die Suche in der Seitenleiste findet „Thorax“, „Lunge“, „Pleura“
+  und „Pleuraerguss“. Eintrag unter „Neu in Praxisherz“. Nicht auf der VM.
 
 ## 0.22.0-beta.187
 

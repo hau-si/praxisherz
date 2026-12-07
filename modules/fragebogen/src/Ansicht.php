@@ -20,7 +20,7 @@ final class Ansicht {
         'tablet-name' => 'Name des Tablets geändert.', 'tablet-koppeln' => 'Neuer QR-Code erzeugt. Das bisher verbundene Gerät kommt damit nicht mehr hinein.', 'tablet-geloescht' => 'Tablet entfernt.',
         'bewertung' => 'Bewertung gespeichert.', 'bewertung-weg' => 'Bewertung entfernt.',
         'kontakt-frage' => 'Als PDF in der T2med-Akte abgelegt. Der Patient hat andere Kontaktdaten angegeben – bitte unten entscheiden.',
-        'kontakt-ja' => 'Telefonnummer bzw. E-Mail-Adresse in T2med ersetzt.', 'kontakt-nein' => 'Die neuen Kontaktdaten stehen als Akteneintrag in T2med; die Patientendaten bleiben unverändert.',
+        'kontakt-ja' => 'Telefonnummer bzw. E-Mail-Adresse in T2med ersetzt.', 'kontakt-zusatz' => 'Telefonnummer bzw. E-Mail-Adresse in T2med zusätzlich eingetragen.', 'kontakt-nein' => 'Die neuen Kontaktdaten stehen als Akteneintrag in T2med; die Patientendaten bleiben unverändert.',
         'kontakt-spaeter' => 'Wahl gemerkt. Praxisherz führt sie aus, sobald der Patient in T2med mit „Fragebogen“ geöffnet wird.',
         'pad' => 'Der QR-Code erscheint gleich auf dem Unterschriftenpad. Der Patient scannt ihn mit dem Handy und tippt am Pad auf „Fertig“.',
         'score' => 'Score gespeichert.', 'score-weg' => 'Score gelöscht.', 'score-an' => 'Score eingeschaltet. Er steht jetzt unter „Scores“ zur Auswahl.', 'score-aus' => 'Score ausgeschaltet.', 'bogen-an' => 'Fragebogen eingeschaltet. Er kann jetzt ausgegeben werden.', 'bogen-aus' => 'Fragebogen ausgeschaltet.',
@@ -311,12 +311,13 @@ final class Ansicht {
         if (($d['email'] ?? '') !== '') $zeilen .= '<li>E-Mail-Adresse: <b>' . fb_h((string)$d['email']) . '</b> <small class="muted">(in T2med: ' . fb_h($d['t2_email'] !== '' ? (string)$d['t2_email'] : 'keine') . ')</small></li>';
         $o = '<div class="fb-kontaktfrage"><p><b>Der Patient hat andere Kontaktdaten angegeben.</b></p><ul>' . $zeilen . '</ul>';
         if (($d['wahl'] ?? '') !== '') {
-            return $o . '<p class="muted klein">Gewählt: ' . ($d['wahl'] === 'ja' ? 'in T2med ersetzen' : 'nur als Akteneintrag')
+            return $o . '<p class="muted klein">Gewählt: ' . (['ja' => 'in T2med ersetzen', 'zusatz' => 'in T2med zusätzlich eintragen'][$d['wahl']] ?? 'nur als Akteneintrag')
                 . '. Wird ausgeführt, sobald der Patient in T2med mit „Fragebogen“ geöffnet wird.</p></div>';
         }
         if (!self::$r['lesen']) return $o . '</div>';
         $f = ['id' => $e['id']];
         return $o . '<p>In T2med übernehmen?</p><div class="fb-aktionen">' . self::form('kontakt-wahl', $f + ['wahl' => 'ja'], 'inline') . '<button class="primary mit-icon">' . self::ico('haken') . 'Ja, in T2med ersetzen</button></form>'
+            . self::form('kontakt-wahl', $f + ['wahl' => 'zusatz'], 'inline') . '<button class="secondary mit-icon">' . self::ico('plus') . 'Zusätzlich eintragen</button></form>'
             . self::form('kontakt-wahl', $f + ['wahl' => 'nein'], 'inline') . '<button class="secondary mit-icon">' . self::ico('dok') . 'Nein, nur als Akteneintrag</button></form></div></div>';
     }
 
@@ -429,16 +430,21 @@ final class Ansicht {
             . '<script type="application/json" id="fb-daten">' . str_replace('</', '<\/', (string)json_encode(['bausteine' => $d['bausteine'], 'typen' => $typen, 'geschlechter' => Boegen::GESCHLECHTER, 'rechnungen' => Boegen::RECHNUNGEN, 'eintraege' => Boegen::EINTRAGSARTEN, 'eintragstypen' => Boegen::EINTRAEGE], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG)) . '</script>'
             . '<div class="fb-raster"><label>Titel<input name="titel" maxlength="80" required value="' . fb_h((string)($b['titel'] ?? '')) . '"></label>'
             . '<label>Kurzbeschreibung<input name="kurz" maxlength="120" value="' . fb_h((string)($b['kurz'] ?? '')) . '"></label></div>'
+            . '<details class="fold fb-bogen"><summary><span>Bogen-Einstellungen</span><span class="muted klein">Einleitung, Akteneintrag, Kürzel, Punkte</span></summary>'
             . '<div class="fb-raster"><label class="fb-check"><input type="checkbox" name="aktiv" value="1"' . (($b['aktiv'] ?? true) ? ' checked' : '') . '> Eingeschaltet (kann verschickt werden)</label>'
             . '<label class="fb-check"><input type="checkbox" name="akte" value="1"' . (($d['akte'] ?? true) ? ' checked' : '') . '> Antworten als Akteneintrag in T2med schreiben</label>'
             . '<label>Kürzel des Akteneintrags<input name="kuerzel" maxlength="10" pattern="[A-Za-z0-9ÄÖÜäöü]{1,10}" value="' . fb_h((string)($d['kuerzel'] ?? 'FB')) . '"></label></div>'
             . '<label>Einleitung (erste Seite für den Patienten)<textarea name="einleitung" rows="3" maxlength="3000">' . fb_h((string)($d['einleitung'] ?? '')) . '</textarea></label>'
             . '<details class="fold"' . (($d['wertung']['aktiv'] ?? false) ? ' open' : '') . '><summary>Punkte zählen (Wertung)</summary><label class="fb-check"><input type="checkbox" name="wertung" value="1"'
             . (($d['wertung']['aktiv'] ?? false) ? ' checked' : '') . '> Punkte zusammenzählen (Skalen und Punkte der Antworten)</label>'
-            . '<label>Stufen, je Zeile „ab Punkte: Text“<textarea name="stufen" rows="4" placeholder="0: geringe Belastung&#10;10: mittlere Belastung">' . fb_h($stufen) . '</textarea></label></details>'
-            . '<h3>Fragen</h3><ol class="fb-bausteine" data-fb-bausteine></ol><div class="fb-aktionen"><select data-fb-neu-typ aria-label="Art des neuen Bausteins">'
+            . '<label>Stufen, je Zeile „ab Punkte: Text“<textarea name="stufen" rows="4" placeholder="0: geringe Belastung&#10;10: mittlere Belastung">' . fb_h($stufen) . '</textarea></label></details></details>'
+            // Entwurf A (Wahl des Nutzers): links die Gliederung zum Anklicken und Ziehen, rechts nur der gewählte Baustein
+            . '<div class="fb-ed"><div class="fb-gl"><h3>Gliederung' . self::hilfe('Eine Zeile anklicken: Rechts steht dieser Baustein zum Bearbeiten. Zum Verschieben eine Zeile mit der Maus an eine andere Stelle ziehen – oder Alt und Pfeil nach oben/unten drücken. Ein neuer Baustein kommt hinter den gewählten.') . '</h3>'
+            . '<ol class="fb-gliederung" data-fb-gliederung></ol><p class="muted klein" data-fb-leer hidden>Noch keine Fragen. Unten die Art wählen und „Hinzufügen“.</p>'
+            . '<div class="fb-aktionen"><select data-fb-neu-typ aria-label="Art des neuen Bausteins">'
             . implode('', array_map(static fn($k, $t) => '<option value="' . fb_h($k) . '">' . fb_h($t) . '</option>', array_keys($typen), $typen)) . '</select>'
-            . '<button type="button" class="secondary mit-icon" data-fb-neu>' . self::ico('plus') . 'Baustein hinzufügen</button></div>'
+            . '<button type="button" class="secondary mit-icon" data-fb-neu>' . self::ico('plus') . 'Hinzufügen</button></div></div>'
+            . '<div class="fb-ed-rechts"><h3 data-fb-wahl-titel>Baustein</h3><ol class="fb-bausteine" data-fb-bausteine></ol></div></div>'
             . '<div class="fb-aktionen fb-speichern"><button class="primary mit-icon">' . self::ico('haken') . 'Speichern</button><a class="button secondary" href="' . fb_h(self::u('/vorlagen')) . '">Abbrechen</a></div>'
             . '<noscript><p class="error">Der Editor braucht JavaScript.</p></noscript></form></section>' . ($b ? self::sprachenKarte($b) : '');
     }
@@ -556,7 +562,11 @@ final class Ansicht {
             . '<small class="muted">(PDF und Akteneintrag, sobald der Patient in T2med mit „Fragebogen“ geöffnet ist oder in den letzten 4 Stunden war)</small></label>'
             . '<label>Nach der Ablage in T2med behalten (Tage)<input type="number" name="behalten_tage" min="1" max="365" required value="' . $e['behalten_tage'] . '"></label>'
             . '<label>Abgelaufene Einladungen behalten (Tage)<input type="number" name="abgelaufen_tage" min="1" max="365" required value="' . $e['abgelaufen_tage'] . '"></label></div>'
-            . '<p class="muted klein">Ausgefüllte, noch nicht abgelegte Fragebögen werden nie von selbst gelöscht.</p><button class="primary">Speichern</button></form></section>';
+            . '<p class="muted klein">Ausgefüllte, noch nicht abgelegte Fragebögen werden nie von selbst gelöscht.</p>'
+            . '<h3 id="kontaktdaten">Neue Kontaktdaten aus dem Fragebogen' . self::hilfe('Gibt der Patient eine andere Telefonnummer oder E-Mail-Adresse an als in T2med steht, geschieht beim Ablegen das hier Gewählte. Bei „Rückfrage“ entscheidet das Praxisteam am abgelegten Fragebogen: ersetzen, zusätzlich eintragen oder nur als Akteneintrag.') . '</h3><div class="fb-raster">'
+            . '<label>Telefonnummer<select name="kontakt_telefon">' . implode('', array_map(static fn($w, $x) => '<option value="' . $w . '"' . ($e['kontakt_telefon'] === $w ? ' selected' : '') . '>' . fb_h($x) . '</option>', array_keys(Einladungen::KONTAKT_REGELN), Einladungen::KONTAKT_REGELN)) . '</select></label>'
+            . '<label>E-Mail-Adresse<select name="kontakt_email">' . implode('', array_map(static fn($w, $x) => '<option value="' . $w . '"' . ($e['kontakt_email'] === $w ? ' selected' : '') . '>' . fb_h($x) . '</option>', array_keys(Einladungen::KONTAKT_REGELN), Einladungen::KONTAKT_REGELN)) . '</select></label>' . '</div>'
+            . '<button class="primary">Speichern</button></form></section>';
         $kz = Boegen::eintragKuerzel();
         $o .= '<section class="card" id="eintraege">' . self::form('eintragstypen') . '<h2>Eintragstypen in T2med</h2>'
             . '<p class="muted">Fragen können im Editor einen eigenen Eintragstyp bekommen. Die Antwort steht dann als eigener Eintrag dieser Art in der Akte, mit „' . fb_h(trim(Boegen::VON_PATIENT))

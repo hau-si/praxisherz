@@ -35,6 +35,8 @@ final class Messwerte {
         'vsm_re' => ['V. saphena magna rechts', 'mm'], 'vsm_li' => ['V. saphena magna links', 'mm'],
         // Schilddrüse
         'sd_re_vol' => ['Schilddrüse rechts Volumen', 'ml'], 'sd_li_vol' => ['Schilddrüse links Volumen', 'ml'], 'sd_vol' => ['Schilddrüse Gesamtvolumen', 'ml'], 'sd_isthmus' => ['Isthmus', 'mm'],
+        // Thorax
+        'erguss_re' => ['Pleuraerguss rechts Tiefe', 'mm'], 'erguss_li' => ['Pleuraerguss links Tiefe', 'mm'], 'erguss_re_vol' => ['Pleuraerguss rechts geschätzt', 'ml'], 'erguss_li_vol' => ['Pleuraerguss links geschätzt', 'ml'],
     ];
 
     /** Vorschläge für die Zuordnung: Muster in der Bezeichnung des Geräts → Standardwert. Nur Vorschlag; es gilt, was im Profil gespeichert ist. */
