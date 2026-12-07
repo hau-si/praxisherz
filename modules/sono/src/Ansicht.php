@@ -126,6 +126,10 @@ final class Ansicht {
                 ? '<span class="hinweis">Der Normalbefund ist vorgewählt. Auffälliges anklicken, Unzutreffendes abwählen.</span></p>'
                 : '<span class="hinweis">Zurück zum Normalbefund.</span></p><p class="hinweis" id="so-vorbefund"><span class="tag warn">Vorbefund</span> Vorbelegt mit dem Befund vom <strong>' . date('d.m.Y', (int)$befund['vor']['zeit'])
                     . '</strong> (ohne die damaligen Messwerte). Bitte durchsehen und an heute anpassen.</p>');
+        $schall = isset(Bausteine::SCHALL[$befund['schall'] ?? '']) ? $befund['schall'] : 'gut';
+        $o .= '<div class="organ" id="so-schall"><strong>Schallbedingungen</strong><div><div class="chips">';
+        foreach (Bausteine::SCHALL as $wert => $name) $o .= '<label class="chip' . ($wert === 'gut' ? '' : ' auff') . '"><input type="radio" name="schall" value="' . $wert . '"' . ($wert === $schall ? ' checked' : '') . '>' . sono_h($name) . '</label>';
+        $o .= '</div></div></div>';
         foreach ($vorlage['organe'] as $org) {
             $b = $befund['organe'][$org['id']] ?? ['c' => [], 't' => ''];
             $o .= '<div class="organ" data-organ="' . sono_h($org['id']) . '"><strong>' . sono_h($org['name']) . '</strong><div><div class="chips">';
@@ -151,7 +155,15 @@ final class Ansicht {
             . '<div class="organ"><strong>Diagnosen ' . self::hilfe('Diagnosen stehen an den Bausteinen (Seite „Bausteine“). Ist ein solcher Baustein gewählt, erscheint die Diagnose hier und geht mit dem Sono-Eintrag als gesicherte Diagnose an T2med. Eine Dauerdiagnose wird je Patient nur beim ersten Mal geschickt.') . '</strong><div id="so-dx">' . self::diagnosen($s, $befund) . '</div></div>'
             . '<div class="organ"><strong>Procedere</strong><div><div class="chips">';
         foreach ($vorlage['procedere'] as $pv) $o .= '<button type="button" class="chip" data-proc="' . sono_h($pv) . '">' . sono_h($pv) . '</button>';
-        $o .= '</div><input name="procedere" id="so-procedere" maxlength="300" value="' . sono_h((string)($befund['procedere'] ?? '')) . '" placeholder="z. B. Kontrolle in 6 Monaten (leer = kein Procedere)" autocomplete="off" aria-label="Procedere"></div></div></form>';
+        $o .= '</div><input name="procedere" id="so-procedere" maxlength="300" value="' . sono_h((string)($befund['procedere'] ?? '')) . '" placeholder="z. B. Kontrolle in 6 Monaten (leer = kein Procedere)" autocomplete="off" aria-label="Procedere"></div></div>';
+        // Leistung: Kasse oder Privat, Ziffern vorbelegt und änderbar
+        $l = ($befund['leistung'] ?? []) + ['art' => '', 'seite' => 're', 'text' => ''];
+        $o .= '<div class="organ" id="so-leistung" data-kasse="' . sono_h($vorlage['leistung']['kasse']) . '" data-privat="' . sono_h($vorlage['leistung']['privat']) . '"><strong>Leistung '
+            . self::hilfe('Kasse oder Privat wählen: Die Ziffern dieser Untersuchung werden vorbelegt und lassen sich hier ändern. Beim Übertragen gehen sie als Zeile „Leistung“ an T2med. Ohne Auswahl wird keine Leistung übertragen. Die Vorbelegung je Untersuchung steht unter „Bausteine“.') . '</strong><div><div class="chips">';
+        foreach (['' => 'keine'] + Bausteine::LEISTUNG_ARTEN as $wert => $name) $o .= '<label class="chip"><input type="radio" name="leistung_art" value="' . $wert . '"' . ($wert === $l['art'] ? ' checked' : '') . '>' . sono_h($name) . '</label>';
+        $o .= '</div><div id="so-leistung-seite"' . ($l['art'] !== '' && str_contains((string)$vorlage['leistung'][$l['art']], '{seite}') ? '' : ' hidden') . '><div class="chips so-seite">';
+        foreach (Bausteine::SEITEN as $wert => $name) $o .= '<label class="chip"><input type="radio" name="leistung_seite" value="' . $wert . '"' . ($wert === $l['seite'] ? ' checked' : '') . '>' . ($wert === 're' ? 'rechts' : 'links') . '</label>';
+        $o .= '</div></div><textarea name="leistung" id="so-leistung-text" rows="2" maxlength="' . Bausteine::LEISTUNG_MAX . '" placeholder="Leistungsziffern (erst Kasse oder Privat wählen)" aria-label="Leistungsziffern"' . ($l['art'] === '' ? ' hidden' : '') . '>' . sono_h($l['text']) . '</textarea></div></div></form>';
         // Abschluss
         $o .= '<form method="post" action="' . sono_h(self::u('/')) . '" class="so-abschluss" id="so-abschluss">' . self::csrfFeld() . '<input type="hidden" name="id" value="' . (int)$s['id'] . '">';
         if ($hindernis === '') {
@@ -188,6 +200,7 @@ final class Ansicht {
         if ($text['beurteilung'] !== '') $o .= '<p class="so-beu"><b>Beurteilung:</b> ' . nl2br(sono_h($text['beurteilung'])) . '</p>';
         if (!empty($text['diagnosen'])) $o .= '<p><b>Diagnose:</b> ' . sono_h(implode('; ', $text['diagnosen'])) . '</p>';
         if (($text['procedere'] ?? '') !== '') $o .= '<p><b>Procedere:</b> ' . sono_h($text['procedere']) . '</p>';
+        if (!empty($text['leistung'])) $o .= '<p><b>Leistung (' . sono_h($text['leistung']['art']) . '):</b> ' . sono_h($text['leistung']['text']) . '</p>';
         return $o;
     }
 

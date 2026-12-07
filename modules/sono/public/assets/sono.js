@@ -67,6 +67,10 @@
     form.querySelectorAll('input[data-dx]').forEach(function (i) { if (!i.checked) b.dx_aus.push(i.getAttribute('data-dx')); });
     var proc = document.getElementById('so-procedere');
     if (proc) b.procedere = proc.value;
+    var schall = form.querySelector('input[name="schall"]:checked');
+    b.schall = schall ? schall.value : 'gut';
+    var la = form.querySelector('input[name="leistung_art"]:checked'), ls = form.querySelector('input[name="leistung_seite"]:checked'), lt = document.getElementById('so-leistung-text');
+    b.leistung = {art: la ? la.value : '', seite: ls ? ls.value : 're', text: lt ? lt.value : ''};
     return b;
   }
   function zeigen(j) {
@@ -109,6 +113,18 @@
       document.getElementById('so-procedere').value = k.getAttribute('data-proc');
       geaendert(true);
     });
+    // Leistung: Kasse/Privat (und die Seite) belegen die Ziffern der Untersuchung vor
+    form.addEventListener('change', function (e) {
+      var i = e.target;
+      if (!i || (i.name !== 'leistung_art' && i.name !== 'leistung_seite')) return;
+      var kasten = document.getElementById('so-leistung'), feld = document.getElementById('so-leistung-text'), seiten = document.getElementById('so-leistung-seite');
+      var art = (form.querySelector('input[name="leistung_art"]:checked') || {value: ''}).value;
+      var seite = (form.querySelector('input[name="leistung_seite"]:checked') || {value: 're'}).value;
+      var muster = art ? kasten.getAttribute('data-' + art) || '' : '';
+      seiten.hidden = muster.indexOf('{seite}') < 0;
+      feld.hidden = !art;
+      feld.value = muster.split('{seite}').join(seite);
+    }, true);
     form.addEventListener('change', function (e) {
       var i = e.target;
       if (i.type === 'checkbox' && i.checked && i.hasAttribute('data-a')) {

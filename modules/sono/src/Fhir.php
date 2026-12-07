@@ -125,23 +125,29 @@ class Fhir {
     }
 
     /** Akteneintrag (Freitext mit Kürzel), dazu Diagnosen und Procedere, als eine Transaktion: alles oder nichts (nur dokumentierte Funktionen). */
-    public static function eintragRessource(string $kontext, string $kuerzel, string $text, int $zeit, array $diagnosen = [], string $procedere = ''): array {
+    public static function eintragRessource(string $kontext, string $kuerzel, string $text, int $zeit, array $diagnosen = [], string $procedere = '', array $weitere = []): array {
         $e = [['request' => ['method' => 'POST', 'url' => 'Observation'], 'resource' => [
             'resourceType' => 'Observation', 'meta' => ['profile' => ['https://fhir.t2med.de/StructureDefinition/FhirApiObservationFreitext|1.0.0']],
             'identifier' => [['system' => self::KONTEXT, 'value' => $kontext]],
             'extension' => [['url' => 'https://fhir.t2med.de/StructureDefinition/FhirApiFreitextKuerzel', 'valueString' => $kuerzel]],
             'status' => 'final', 'effectiveDateTime' => date(DATE_ATOM, $zeit), 'valueString' => mb_substr($text, 0, 4000)]]];
+        foreach ($weitere as $w) {   // weitere Freitextzeilen mit eigenem Kürzel (z. B. Leistung)
+            $z = $e[0];
+            $z['resource']['extension'][0]['valueString'] = (string)$w['kuerzel'];
+            $z['resource']['valueString'] = mb_substr((string)$w['text'], 0, 4000);
+            $e[] = $z;
+        }
         foreach ($diagnosen as $d) $e[] = ['request' => ['method' => 'POST', 'url' => 'Condition'], 'resource' => self::diagnoseRessource($kontext, $d, $zeit)];
         if (trim($procedere) !== '') $e[] = ['request' => ['method' => 'POST', 'url' => 'Procedure'], 'resource' => self::procedereRessource($kontext, trim($procedere), $zeit)];
         return ['resourceType' => 'Bundle', 'type' => 'transaction', 'entry' => $e];
     }
 
     /** Schreibt den Akteneintrag der Untersuchung – mit Diagnosen und Procedere – in die T2med-Akte. Wirft mit verständlicher Meldung. */
-    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $diagnosen = [], string $procedere = ''): void {
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $diagnosen = [], string $procedere = '', array $weitere = []): void {
         if (!preg_match('/^[A-Za-z0-9._-]{1,128}$/D', $kontext)) throw new \InvalidArgumentException('Ungültiger T2med-Kontext.');
         $basis = rtrim((string)($this->v['base_url'] ?? ''), '/');
         if ($basis === '') throw new \RuntimeException('T2med ist in der Basis nicht eingerichtet (Einrichtung → T2med).');
-        $a = $this->anfrage($basis, $token, 'POST', self::eintragRessource($kontext, $kuerzel, $text, $zeit, $diagnosen, $procedere), ['Content-Type: application/fhir+json'], '');
+        $a = $this->anfrage($basis, $token, 'POST', self::eintragRessource($kontext, $kuerzel, $text, $zeit, $diagnosen, $procedere, $weitere), ['Content-Type: application/fhir+json'], '');
         $body = $a['body'];
         $teile = is_array($body) && ($body['resourceType'] ?? '') === 'Bundle' && is_array($body['entry'] ?? null) && $body['entry'] ? $body['entry'] : null;
         if ($a['status'] >= 200 && $a['status'] < 300 && $teile !== null) {

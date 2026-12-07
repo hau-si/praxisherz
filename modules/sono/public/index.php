@@ -345,7 +345,10 @@ try {
                 case '/einstellungen akte':
                     $kz = trim((string)($_POST['akte_kuerzel'] ?? ''));
                     if (!preg_match('/^[A-Za-z0-9ÄÖÜäöü]{1,12}$/Du', $kz)) throw new InvalidArgumentException('Das Kürzel darf nur Buchstaben und Ziffern enthalten (höchstens 12).');
+                    $lk = trim((string)($_POST['leistung_kuerzel'] ?? ''));
+                    if (!preg_match('/^[A-Za-z0-9ÄÖÜäöü]{0,12}$/Du', $lk)) throw new InvalidArgumentException('Das Kürzel der Leistung darf nur Buchstaben und Ziffern enthalten (höchstens 12).');
                     Speicher::setzen('akte_kuerzel', $kz);
+                    Speicher::setzen('leistung_kuerzel', $lk);
                     Speicher::setzen('akte_umfang', isset(EinstAnsicht::UMFANG[(string)($_POST['akte_umfang'] ?? '')]) ? (string)$_POST['akte_umfang'] : 'voll');
                     Speicher::setzen('akte_tiff', isset($_POST['akte_tiff']) ? '1' : '');
                     foreach ([1, 2, 3] as $n) if (isset(Bausteine::ARTEN[(string)($_POST['schnell_' . $n] ?? '')])) Speicher::setzen('schnell_' . $n, (string)$_POST['schnell_' . $n]);

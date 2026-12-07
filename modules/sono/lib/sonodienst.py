@@ -32,9 +32,10 @@ WURZEL = '1.2.826.0.1.3680043.8.498.'          # UID-Wurzel von pydicom (frei ve
 RUHE = 1.5                                     # Sekunden, die eine empfangene Datei unverändert liegen muss
 ABLAGE_TAKT = 10
 ARTEN = {'abdomen': 'Sonographie Abdomen', 'urogenital': 'Sonographie Urogenital', 'carotis': 'Duplex Carotiden', 'echo': 'Echokardiographie',
-         'venen': 'Sonographie Beinvenen', 'schilddruese': 'Sonographie Schilddruese', 'thorax': 'Thoraxsonographie', 'frei': 'Sonographie'}
+         'venen': 'Sonographie Beinvenen', 'schilddruese': 'Sonographie Schilddruese', 'thorax': 'Thoraxsonographie', 'aorta': 'Aortenscreening',
+         'frei': 'Sonographie'}
 # Feste Kennung je Untersuchungsart in der Warteliste (Schema 99PH); Geräte, die das können, ordnen ihr eine Voreinstellung zu.
-KENNUNG = {'abdomen': 'ABD', 'urogenital': 'URO', 'carotis': 'CAR', 'echo': 'ECHO', 'venen': 'VEN', 'schilddruese': 'SD', 'thorax': 'THX', 'frei': 'SONO'}
+KENNUNG = {'abdomen': 'ABD', 'urogenital': 'URO', 'carotis': 'CAR', 'echo': 'ECHO', 'venen': 'VEN', 'schilddruese': 'SD', 'thorax': 'THX', 'aorta': 'AO', 'frei': 'SONO'}
 GEHOLT_TAGE = 7        # aus dem Netzwerkordner zurückgeholte Bilder bleiben so lange auf dem Server
 ZUSTAND = {'ablage': 0.0, 'proc': None, 'aufraeumen': 0.0, 'stand': 0.0}
 
