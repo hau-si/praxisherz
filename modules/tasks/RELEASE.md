@@ -2,8 +2,7 @@
 
 ## 0.1.0-beta.27
 
-- Nur Tests: Die Prüfung der Zählung hing am Tagesdatum und schlug ab dem 07.12.2026 fehl (fester Vergleichstag vor dem Anlegen der
-  Testaufgaben). Am Programm ändert sich nichts.
+- Nur Tests: Die Prüfung der Zählung rechnete mit festen Tagen im Dezember 2026 und scheiterte, sobald diese in der Vergangenheit lagen. Sie nimmt jetzt Tage ab heute. Am Programm ändert sich nichts.
 
 ## 0.1.0-beta.26
 

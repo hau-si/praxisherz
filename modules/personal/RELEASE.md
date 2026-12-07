@@ -1,5 +1,19 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.28
+
+- **Stempeln mit der Mitarbeiterkarte am PC** (Wunsch der Praxis; der Kartenleser tippt keine Nummer wie ein Tastaturleser, deshalb ging der
+  bisherige Chip-Weg damit nicht): Ist auf einem PC mit Kartenleser und Praxisherz-Agent die Seite „Stempel-Terminal“ geöffnet, stempelt
+  jedes Auflegen der Karte einmal – Kommen, Gehen oder Pause beenden. Die Basis prüft die Karte wie bei der Anmeldung (kopiersicher) und
+  meldet der Seite nur, wessen Karte liegt; zugeordnet wird über das Benutzerkonto der Personalakte. Bestätigung groß am Bildschirm und
+  mit Ton (Kommen steigend, Gehen fallend, Fehler tief; für den Ton einmal auf die Seite tippen). Die liegende Karte stempelt nicht erneut;
+  wird sie binnen zwei Minuten nochmals aufgelegt, ändert sich nichts („Schon um … gestempelt“). In den Zeiten steht als Quelle
+  „Mitarbeiterkarte“. Der Chip-Weg (Tastaturleser) bleibt.
+- Voraussetzungen: Basis ab 0.22.0-beta.197, Anmeldung mit Karte eingeschaltet, Karte angelernt, Browser des PCs mit dem Leser verbunden
+  (Einrichtung → Sicherheit → Karten), Konto mit dem Recht „Stempel-Terminal bedienen“ dort angemeldet. Der Leser selbst gibt kein Zeichen
+  (kein Ton, keine Farbe) – das bestätigt der PC.
+- **Nicht mit echter Karte, echtem Leser oder unter Windows geprüft**, nur mit Tests (nachgebaute Karte).
+
 ## 0.1.0-beta.27
 
 - **Feiertage aus Praxis → Öffnungszeiten** (Wunsch des Nutzers): An Feiertagen kostet Urlaub keinen Urlaubstag, und das Soll im Stundenkonto ist 0 –

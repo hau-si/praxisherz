@@ -144,8 +144,9 @@ final class EinstAnsicht {
     private static function akte(): string {
         $o = '<section class="card" id="akte"><h2>Eintrag in T2med ' . Ansicht::hilfe('Beim Übertragen entsteht in der Patientenakte ein Texteintrag mit diesem Kürzel und das PDF als Dokument. Das Kürzel muss es in T2med als Karteikartentyp geben (Vorgabe „s“ = Sono), sonst steht der Eintrag dort unter „Sonstige“. T2med nimmt Einträge nur an, solange die Akte aus T2med heraus geöffnet wurde (höchstens 4 Stunden).') . '</h2>' . self::form('akte', 'akte')
             . '<div class="so-felder"><label>Kürzel des Eintrags<input name="akte_kuerzel" maxlength="12" pattern="[A-Za-z0-9ÄÖÜäöü]{1,12}" value="' . self::h(Speicher::wert('akte_kuerzel', 's')) . '"></label><label>Inhalt des Eintrags<select name="akte_umfang">';
+        $leistung = '<label>Kürzel der Zeile „Leistung“ ' . Ansicht::hilfe('Die Leistungsziffern gehen als eigene Freitextzeile mit diesem Kürzel an T2med (Vorgabe „Leistung“). Die Zeilenart muss es in T2med geben, sonst lehnt T2med die Übertragung ab. Ohne Kürzel stehen sie abgesetzt am Ende des Sono-Eintrags.') . '<input name="leistung_kuerzel" maxlength="12" pattern="[A-Za-z0-9ÄÖÜäöü]{0,12}" value="' . self::h(Speicher::wert('leistung_kuerzel', Bausteine::LEISTUNG_KUERZEL)) . '" placeholder="leer = im Sono-Eintrag"></label>';
         foreach (self::UMFANG as $id => $t) $o .= '<option value="' . $id . '"' . (Speicher::wert('akte_umfang', 'voll') === $id ? ' selected' : '') . '>' . self::h($t) . '</option>';
-        $o .= '</select></label></div><p><label class="check"><input type="checkbox" name="akte_tiff" value="1"' . (Speicher::wert('akte_tiff') === '1' ? ' checked' : '') . '> Bilder zusätzlich als eine TIFF-Datei in die Akte (eine Seite je Bild) '
+        $o .= '</select></label>' . $leistung . '</div><p><label class="check"><input type="checkbox" name="akte_tiff" value="1"' . (Speicher::wert('akte_tiff') === '1' ? ' checked' : '') . '> Bilder zusätzlich als eine TIFF-Datei in die Akte (eine Seite je Bild) '
             . Ansicht::hilfe('Die für das PDF gewählten Bilder stehen immer im Befund-PDF. Mit diesem Haken kommen sie zusätzlich als eigene, mehrseitige Bilddatei in die Akte. Ob T2med solche Dateien annimmt und anzeigt, bitte zuerst an einem Testpatienten ausprobieren.') . '</label></p>'
             . '<h3>Schnellstart aus T2med ' . Ansicht::hilfe('Neben „Sono“ gibt es in T2med (Einrichtung → T2med → Drittanbieter-Anbindung) drei Schnellstart-Knöpfe und „Archiv“. Ein Schnellstart setzt den geöffneten Patienten mit einem Klick auf die Warteliste des Geräts an diesem Arbeitsplatz. „Archiv“ zeigt die bisherigen Untersuchungen des Patienten.') . '</h3><div class="so-felder">';
         foreach ([1, 2, 3] as $n) {
@@ -204,27 +205,35 @@ final class EinstAnsicht {
     }
 
     // ---- Bausteine -------------------------------------------------------------------------------------------------------
+    /** Bausteine einer Untersuchungsart (Entwurf C): links die Gliederung (baut sono.js), rechts der gewählte Teil; ohne Skript stehen alle Teile untereinander. */
     public static function bausteine(string $art): string {
         $v = Bausteine::vorlage($art);
         $o = '<p class="chips so-arten">';
         foreach (Bausteine::ARTEN as $id => $name) $o .= '<a class="chip' . ($id === $art ? ' an' : '') . '" href="' . self::h(Ansicht::u('/bausteine', ['art' => $id])) . '">' . self::h($name) . '</a>';
-        $o .= '</p><section class="card" id="so-bausteine"><div class="so-kartenkopf"><h2>' . self::h(Bausteine::ARTEN[$art]) . '</h2><span class="tag' . ($v['eigen'] ? ' ok' : '') . '">' . ($v['eigen'] ? 'Eigene Fassung' : 'Mitgelieferte Fassung') . '</span></div>'
-            . '<p class="lead">Je Zeile ein Baustein. <code>+</code> davor: gehört zum Normalbefund und ist vorgewählt. <code>!</code> davor: auffällig, erscheint in der Beurteilung. Ohne Zeichen: neutral. Schon geschriebene Befunde ändern sich nicht.</p>'
-            . '<p class="lead">Diagnose zu einem Baustein: hinter dem Text mit senkrechten Strichen ICD-Code, Klartext und <code>dauer</code> oder <code>akut</code> anhängen, z. B. <code>!Konkremente | K80.20 | Cholezystolithiasis | dauer</code>. Die Diagnose geht als gesichert an T2med; eine Dauerdiagnose je Patient nur beim ersten Mal. Die mitgelieferten Codes sind Vorschläge – bitte prüfen.</p>'
-            . '<form method="post" action="' . self::h(Ansicht::u('/bausteine', ['art' => $art])) . '" class="stack">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="bausteine"><input type="hidden" name="art" value="' . $art . '">'
-            . '<div class="so-felder"><label>Überschrift des Befunds<input name="titel" required maxlength="80" value="' . self::h($v['titel']) . '"></label></div>'
-            . '<label>Beurteilung, wenn nichts Auffälliges gewählt ist<textarea name="normal" rows="2" maxlength="400">' . self::h($v['normal']) . '</textarea></label>';
+        $schreibweise = 'Je Zeile ein Baustein. + davor: gehört zum Normalbefund und ist vorgewählt. ! davor: auffällig, erscheint in der Beurteilung. Ohne Zeichen: neutral. '
+            . 'Diagnose: hinter dem Text mit senkrechten Strichen ICD-Code, Klartext, dauer oder akut und – wenn gewünscht – die Seite R, L oder B anhängen, z. B. „!Harnstau | N13.3 | Harnstauungsniere | akut | R“.';
+        $o .= '</p><section class="card" id="so-bausteine"><div class="so-kartenkopf"><h2>' . self::h(Bausteine::ARTEN[$art]) . ' ' . Ansicht::hilfe('„Normal“ gehört zum Normalbefund und ist beim Befunden vorgewählt, „Auffällig“ erscheint in der Beurteilung. '
+            . 'Eine Diagnose (ICD-Code) geht als gesichert an T2med; eine Dauerdiagnose je Patient nur beim ersten Mal. Seite: R = rechts, L = links, B = beidseits. Die mitgelieferten Codes sind Vorschläge – bitte prüfen. Schon geschriebene Befunde ändern sich nicht.')
+            . '</h2><span class="tag' . ($v['eigen'] ? ' ok' : '') . '">' . ($v['eigen'] ? 'Eigene Fassung' : 'Mitgelieferte Fassung') . '</span></div>'
+            . '<form method="post" action="' . self::h(Ansicht::u('/bausteine', ['art' => $art])) . '" class="stack" data-so-bsed="' . $art . '">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="bausteine"><input type="hidden" name="art" value="' . $art . '">'
+            . '<div class="so-ed"><nav class="so-ed-gl" data-so-gl aria-label="Gliederung" hidden></nav><div class="so-ed-inhalt">';
         $i = 0;
-        $o .= '<div class="so-bs-gitter">';
+        $o .= '<div data-so-organe>';
         foreach (array_merge($v['organe'], [['id' => '', 'name' => '', 'bausteine' => []], ['id' => '', 'name' => '', 'bausteine' => []]]) as $org) {
-            $o .= '<div class="so-bs"><input type="hidden" name="organ[' . $i . '][id]" value="' . self::h($org['id']) . '"><label>' . ($org['name'] === '' ? 'Neuer Abschnitt' : 'Abschnitt') . '<input name="organ[' . $i . '][name]" maxlength="60" value="' . self::h($org['name']) . '"' . ($org['name'] === '' ? ' placeholder="z. B. Schilddrüse (leer lassen = keiner)"' : '') . '></label>'
-                . '<textarea name="organ[' . $i . '][text]" rows="' . max(4, min(14, count($org['bausteine']) + 1)) . '" aria-label="Bausteine" spellcheck="true">' . self::h(Bausteine::alsText($org)) . '</textarea></div>';
+            $o .= '<div class="so-bs" data-so-organ><input type="hidden" name="organ[' . $i . '][id]" value="' . self::h($org['id']) . '"><label>' . ($org['name'] === '' ? 'Neuer Abschnitt' : 'Abschnitt') . '<input name="organ[' . $i . '][name]" maxlength="60" value="' . self::h($org['name']) . '"' . ($org['name'] === '' ? ' placeholder="z. B. Schilddrüse (leer lassen = keiner)"' : '') . '></label>'
+                . '<textarea name="organ[' . $i . '][text]" rows="' . max(4, min(14, count($org['bausteine']) + 1)) . '" aria-label="Bausteine" spellcheck="true">' . self::h(Bausteine::alsText($org)) . '</textarea>'
+                . '<p class="hinweis so-bs-schreib">' . self::h($schreibweise) . '</p></div>';
             $i++;
         }
-        $o .= '</div><label>Vorschläge für das Procedere (je Zeile einer)<textarea name="procedere" rows="4" maxlength="2400">' . self::h(implode("\n", $v['procedere'])) . '</textarea></label>'
-            . '<fieldset class="so-wahl"><legend>Messwerte in diesem Befund</legend><div class="so-haken">';
+        $o .= '</div><div class="so-ed-teil" data-so-teil="Überschrift und Beurteilung"><label>Überschrift des Befunds<input name="titel" required maxlength="80" value="' . self::h($v['titel']) . '"></label>'
+            . '<label>Beurteilung, wenn nichts Auffälliges gewählt ist<textarea name="normal" rows="2" maxlength="400">' . self::h($v['normal']) . '</textarea></label></div>'
+            . '<div class="so-ed-teil" data-so-teil="Procedere-Vorschläge"><label>Vorschläge für das Procedere (je Zeile einer)<textarea name="procedere" rows="6" maxlength="2400">' . self::h(implode("\n", $v['procedere'])) . '</textarea></label></div>'
+            . '<div class="so-ed-teil" data-so-teil="Leistungsziffern"><div class="so-felder"><label>Leistungsziffern Kasse (Vorbelegung)<textarea name="leistung_kasse" rows="2" maxlength="' . Bausteine::LEISTUNG_MAX . '">' . self::h($v['leistung']['kasse']) . '</textarea></label>'
+            . '<label>Leistungsziffern Privat (Vorbelegung)<textarea name="leistung_privat" rows="2" maxlength="' . Bausteine::LEISTUNG_MAX . '">' . self::h($v['leistung']['privat']) . '</textarea></label></div>'
+            . '<p class="hinweis">Im Befund wählt man Kasse oder Privat, die Ziffern stehen dann dort und lassen sich ändern. Mit <code>{seite}</code> im Text erscheint zusätzlich die Wahl rechts/links (eingesetzt wird „re“ bzw. „li“). Bitte die Ziffern selbst prüfen.</p></div>'
+            . '<div class="so-ed-teil" data-so-teil="Messwerte"><fieldset class="so-wahl"><legend>Messwerte in diesem Befund</legend><div class="so-haken">';
         foreach (Messwerte::STANDARD as $key => [$name, $einheit]) $o .= '<label class="check"><input type="checkbox" name="werte[]" value="' . $key . '"' . (in_array($key, $v['werte'], true) ? ' checked' : '') . '> ' . self::h($name) . '</label>';
-        $o .= '</div></fieldset><p><button class="primary" type="submit">Speichern</button> <span class="hinweis">Einen Abschnitt entfernen: seinen Namen leeren.</span></p></form>';
+        $o .= '</div></fieldset></div></div></div><p class="so-ed-fuss"><button class="primary" type="submit">Speichern</button> <span class="hinweis so-ed-ohne">Einen Abschnitt entfernen: seinen Namen leeren.</span><span class="hinweis" data-so-ungespeichert hidden>Noch nicht gespeichert.</span></p></form>';
         if ($v['eigen']) {
             $o .= '<form method="post" action="' . self::h(Ansicht::u('/bausteine', ['art' => $art])) . '" class="inline">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="bausteine-zurueck"><input type="hidden" name="art" value="' . $art . '">'
                 . '<button class="secondary" type="submit" data-loeschen="Eigene Fassung verwerfen und die mitgelieferte nehmen?">Zurück zur mitgelieferten Fassung</button></form>';

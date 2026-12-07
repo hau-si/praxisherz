@@ -74,6 +74,14 @@ Statt Windows zu sperren, kann der PC beim Abnehmen der Karte eine ruhige Seite 
   Symbol-Programm nicht, erscheint keine Seite. Nach dem Aufheben mit Passwort liegt kein Sichtschutz, bis wieder eine Karte aufgelegt und abgenommen wird.
   Nicht unter Windows geprüft.
 
+## Stempeln mit der Karte (seit Basis 0.22.0-beta.197, Personal 0.1.0-beta.28)
+
+Ein PC mit Leser kann zugleich Stempel-Platz sein: Dort ist im Browser ein Konto mit dem Recht „Stempel-Terminal bedienen“ angemeldet und die
+Seite Personal → Stempel-Terminal geöffnet. Jedes Auflegen einer angelernten Karte stempelt einmal (Kommen, Gehen oder Pause beenden); die
+Seite bestätigt groß und mit Ton. Die Basis prüft die Karte wie bei der Anmeldung und reicht nur den Anmeldenamen an das Modul weiter. Der
+Browser muss mit dem Leser verbunden sein (Karten → „Diesen Browser verbinden“). Soll der PC beim Abnehmen der Karte nicht sperren, für
+diesen PC „Rechner sperren: nein“ wählen. Der Leser selbst gibt kein Zeichen. Nicht mit echter Karte geprüft.
+
 ## Offen
 
 - **Kartenleser unter macOS und Linux:** Der Agent wird ohne Systembibliotheken gebaut; PC/SC braucht dort eine eigene Fassung.

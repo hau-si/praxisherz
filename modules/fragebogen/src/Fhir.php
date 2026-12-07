@@ -94,9 +94,10 @@ class Fhir {
     /**
      * Telefon und/oder E-Mail eines Patienten in T2med ändern. Der Patient wird frisch gelesen, nur diese beiden Angaben werden
      * ersetzt (leer = unverändert lassen, nie löschen), alles andere geht unverändert zurück; PUT mit If-Match auf die gelesene Version.
+     * $zusatz: Angaben ('telefon', 'email'), die zusätzlich eingetragen werden – die vorhandene bleibt stehen (nichts doppelt).
      * @return array{telefon:bool,email:bool} was tatsächlich geändert wurde
      */
-    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email): array {
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = []): array {
         if (!preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $patientId)) throw new \InvalidArgumentException('Ungültige Patienten-ID.');
         $basis = rtrim((string)($this->v['base_url'] ?? ''), '/');
         if ($basis === '') throw new \RuntimeException('T2med ist in der Basis nicht eingerichtet (Einrichtung → T2med).');
@@ -114,6 +115,12 @@ class Fhir {
             if ($wert === '') continue;
             $stelle = null;
             foreach ($telecom as $i => $c) if (is_array($c) && ($c['system'] ?? '') === $system && ($c['use'] ?? '') !== 'old') { $stelle = $i; break; }
+            if ($stelle !== null && in_array($art, $zusatz, true)) {   // zusätzlich: anhängen, wenn es die Angabe noch nicht gibt
+                $da = false;
+                foreach ($telecom as $c) if (is_array($c) && ($c['system'] ?? '') === $system && ($c['use'] ?? '') !== 'old' && trim((string)($c['value'] ?? '')) === $wert) $da = true;
+                if (!$da) { $telecom[] = ['system' => $system, 'value' => $wert, 'use' => 'home']; $geaendert[$art] = true; }
+                continue;
+            }
             if ($stelle === null) { $telecom[] = ['system' => $system, 'value' => $wert, 'use' => 'home']; $geaendert[$art] = true; }
             elseif (($telecom[$stelle]['value'] ?? '') !== $wert) { $telecom[$stelle]['value'] = $wert; $geaendert[$art] = true; }
         }

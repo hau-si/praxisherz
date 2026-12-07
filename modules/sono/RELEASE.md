@@ -1,10 +1,86 @@
 # Release-Notizen Sono (Modul `sono`)
 
-## 0.1.0-beta.7
+## 0.1.0-beta.14
 
 - **Kürzel des Akteneintrags jetzt „s“** (Wunsch des Nutzers): T2med führt Sonographie als Karteikartentyp mit dem Kürzel „s“. Mit der früheren
   Vorgabe „SONO“ kannte T2med den Typ nicht, der Befund stand unter „Sonstige“. Neue Installationen schicken „s“; stand in den Einstellungen
   noch „SONO“, wird es einmalig auf „s“ umgestellt (DB 5). Ein anderes eingetragenes Kürzel bleibt. Nicht mit echtem T2med geprüft.
+
+## 0.1.0-beta.13
+
+- **Bausteine komfortabler bearbeiten** (Wunsch der Praxis, Wahl: Entwurf C): Links steht die Gliederung mit allen Abschnitten (anklicken
+  wählt, ziehen oder Alt + Pfeil sortiert, „+ Abschnitt“ legt einen neuen an) und darunter Überschrift und Beurteilung,
+  Procedere-Vorschläge, Leistungsziffern und Messwerte. Rechts steht der gewählte Abschnitt als Tabelle: je Baustein eine Zeile mit
+  Schalter Normal/Neutral/Auffällig, Text, ICD-Code, Diagnosetext, Dauer/akut und Seite. Die Zeichen `+`, `!` und `|` muss niemand mehr
+  tippen. Enter springt in die nächste Zeile, Alt + ↑/↓ verschiebt, Alt + 1/2/3 stellt die Art um; Zeilen lassen sich am Griff ziehen.
+  „Als Text bearbeiten“ zeigt die bisherige Schreibweise (z. B. zum Einfügen ganzer Listen). Beim Verlassen der Seite mit ungespeicherten
+  Änderungen fragt der Browser nach. Ohne Skript stehen wie bisher alle Textfelder untereinander.
+- **Seitenangabe der Diagnose (R, L, B)** (Wunsch der Praxis): Je Baustein mit ICD-Code lässt sich die Seite wählen (rechts, links,
+  beidseits); in der Schreibweise als fünfter Teil, z. B. `!Harnstau | N13.3 | Harnstauungsniere | akut | R`. Sie steht im Befund hinter
+  dem Code („N13.3 G R“) und geht mit der Diagnose an T2med. **Nicht mit T2med geprüft:** Der Leitfaden von T2med nennt für die
+  Seitenangabe nur das Code-System (L, R, B), nicht die Stelle in der Diagnose; verwendet wird die Erweiterung der deutschen Basisprofile
+  am ICD-Code (wie bei der Diagnosesicherheit). Lehnt T2med das ab, scheitert die Übertragung dieser Untersuchung mit Meldung – dann die
+  Seite am Baustein wieder auf „–“ stellen. Die mitgelieferten Bausteine haben deshalb keine Seitenangabe.
+- Nur in der Vorschau (Chromium) geprüft, nicht auf der VM.
+
+## 0.1.0-beta.12
+
+- **Anamnese als eigene Zeile in T2med** (Wunsch der Praxis): Ein Abschnitt „Anamnese“ (mitgeliefert beim Aortenscreening; gilt auch für eigene
+  Abschnitte mit diesem Namen) geht nicht mehr als Zeile im Sono-Eintrag in die Akte, sondern als eigener Anamnese-Eintrag in derselben
+  Übertragung. Im Befund und im PDF bleibt er stehen. Nicht mit T2med geprüft.
+- **Voruntersuchungen, auch übernommene Bilder** (Meldung der Praxis: nach der Übernahme alter Ordner erschien bei einer neuen Untersuchung
+  nichts): Die Liste „Voruntersuchungen“ ist bei offenen Untersuchungen jetzt aufgeklappt (vorher zugeklappt und leicht zu übersehen). Die
+  Zuordnung ist nachsichtiger: führende Nullen der Patientennummer zählen nicht („00123“ = „123“), und fehlt die Nummer auf einer Seite,
+  gelten Name und Geburtsdatum. Zwei verschiedene Nummern gelten nie als derselbe Patient. Übernommene Bilder haben keinen Befundtext –
+  deshalb gibt es dazu keinen vorbelegten Vorbefund, nur den Bildvergleich (Hinweis in der Liste). Nicht auf der VM geprüft.
+
+## 0.1.0-beta.11
+
+- **Aortenscreening** (Wunsch der Praxis): Leistung Kasse jetzt „01747, 01748“ (Beratung und Untersuchung). Neue erste Zeile „Anamnese“ mit dem
+  vorgewählten Satz „Aufklärungsgespräch Aortenscreening erfolgt. Pat. stimmt Untersuchung zu.“ – sie steht im Befund, im PDF und im
+  Akteneintrag und lässt sich abwählen oder unter „Bausteine“ ändern. Nicht mit T2med geprüft.
+
+## 0.1.0-beta.10
+
+- **Leistungsziffern für Thorax und Urogenital vorbelegt** (auf Wunsch der Praxis nachgeschlagen, nicht von ihr genannt): Thoraxsonographie
+  Kasse 33040, Privat 410 (Pleura rechts) und 420 × 3 (Pleura links, Lunge rechts, Lunge links); Urogenital Kasse 33043, Privat 410 (Niere
+  rechts) und 420 × 2 (Niere links, Harnblase). **Bitte prüfen:** Ob Pleura und Lunge je Seite als eigene Organe abrechenbar sind, ist nicht
+  geklärt; wird die Prostata mit untersucht, die Anzahl bei 420 erhöhen. Änderbar unter „Bausteine“. Eigene Fassungen der Bausteine bleiben, wie sie sind.
+
+## 0.1.0-beta.9
+
+- **Akteneintrag in T2med mit Zeilen** (Wunsch der Praxis): Nach der Überschrift folgt eine Leerzeile, dann steht jedes Organ in einer
+  eigenen Zeile (davor Schallbedingungen und Messwerte); die Beurteilung steht nach einer weiteren Leerzeile für sich. Das gilt für alle
+  Untersuchungen und auch für geänderte Bausteine der Praxis. Der kurze Eintrag (nur Beurteilung) bleibt eine Zeile.
+  Ob T2med die Zeilenumbrüche im Eintrag so anzeigt, ist **nicht mit T2med geprüft**.
+- **Schallbedingungen bei jeder Untersuchung:** „gut“ (vorgewählt) oder „eingeschränkt beurteilbar“, als erste Zeile im Befund, im PDF und
+  im Akteneintrag. Die Angabe wird nicht aus dem Vorbefund übernommen. Schon abgeschlossene Befunde bleiben unverändert.
+- **Leistung** (Wunsch der Praxis): Im Befund wählt man „Kasse“ oder „Privat“; die Leistungsziffern der Untersuchung sind dann vorbelegt und
+  lassen sich ändern. Ohne Auswahl wird keine Leistung übertragen. Vorbelegt nach Angabe der Praxis: Abdomen (Kasse 33042, Privat 410/420/401/404
+  mit Organen, Anzahl, Faktor und Begründung), Echokardiographie privat (424, 404, 406, 410, 420), Carotis-Duplex privat (410, 420, 645),
+  Schilddrüse privat (417, 401, 404, 420) und Kasse 33012, Aortenscreening Kasse 01748, Beinvenen privat (410, 420, 401, 404) mit Auswahl **rechts/links**. Die Vorbelegung je Untersuchung
+  steht unter „Bausteine“ (Platzhalter `{seite}` = Auswahl rechts/links). **Die Ziffern sind nicht geprüft** – bitte selbst durchsehen.
+- **Leistung in T2med:** als **eigene Freitextzeile** mit dem Kürzel „Leistung“ (Angabe der Praxis; änderbar unter Einstellungen → Eintrag in
+  T2med → „Kürzel der Zeile Leistung“), im selben Vorgang wie der Sono-Eintrag; gibt es die Zeilenart in T2med nicht, lehnt T2med alles ab.
+  Mit leerem Kürzel steht sie abgesetzt als „Leistung (Kasse/Privat): …“ am Ende des Sono-Eintrags. Im PDF steht die Leistung nicht. Nicht mit T2med geprüft.
+- **Neue Untersuchung „Aortenscreening“** (Ultraschallscreening auf Bauchaortenaneurysmen) mit Bausteinen, Messwert Aorta abdominalis und
+  eigenem Symbol (Basis ab 0.22.0-beta.190); Bausteine und Diagnosen nicht fachlich geprüft.
+- Nur mit Tests und in der Vorschau geprüft; nicht auf der VM.
+
+## 0.1.0-beta.8
+
+- Die Meldung „Der Patient steht jetzt auf der Warteliste des Geräts.“ steht wieder oben auf der Seite und nicht mehr im Patientenfeld, das
+  dadurch sehr hoch wurde (Wunsch der Praxis). Nur mit Tests geprüft.
+
+## 0.1.0-beta.7
+
+- **Neue Standarduntersuchung „Thoraxsonographie“** (Wunsch der Praxis): Bausteine für Pleura, Pleuraraum und Lunge je Seite, Zwerchfell,
+  Thoraxwand und (orientierend) Herzbeutel; der Normalbefund ist wie überall vorgewählt. Diagnosen an den auffälligen Bausteinen, z. B.
+  Pleuraerguss J90, Pneumothorax J93.9, Pneumonie J18.9, Atelektase J98.1, Rippenfraktur S22.32 (Vorschläge, **nicht fachlich geprüft**).
+  Vier neue Standard-Messwerte: Pleuraerguss rechts/links Tiefe (mm) und geschätzte Menge (ml).
+- Die Untersuchung steht bei „Neue Untersuchung“, unter „Bausteine“ und bei den Schnellstarts zur Wahl; eigenes Symbol (mit Basis ab
+  0.22.0-beta.188, sonst nur der Name). In der Warteliste des Geräts heißt sie „Thoraxsonographie“ (Kennung THX), im Netzwerkordner „Thorax“.
+- Nur mit Tests geprüft; nicht am Gerät, nicht mit T2med, nicht auf der VM.
 
 ## 0.1.0-beta.6
 

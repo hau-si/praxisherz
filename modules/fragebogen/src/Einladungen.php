@@ -17,19 +17,29 @@ final class Einladungen {
 
     // ---- Einstellungen ---------------------------------------------------------------------------------------------------------
 
-    /** @return array{faktor:string, link_tage:int, behalten_tage:int, abgelaufen_tage:int, automatisch:bool} */
+    /** Was mit einer Telefonnummer bzw. E-Mail-Adresse aus dem Fragebogen geschieht, die von T2med abweicht (je Angabe einstellbar). */
+    public const KONTAKT_REGELN = ['frage' => 'Rückfrage beim Praxisteam', 'leer' => 'Automatisch eintragen, wenn in T2med nichts steht – sonst Rückfrage',
+        'ersetzen' => 'Immer automatisch ersetzen', 'zusatz' => 'Automatisch zusätzlich eintragen (Vorhandenes bleibt)', 'nie' => 'Nie in die Patientendaten – nur als Akteneintrag'];
+
+    /** @return array{faktor:string, link_tage:int, behalten_tage:int, abgelaufen_tage:int, automatisch:bool, kontakt_telefon:string, kontakt_email:string} */
     public static function einstellungen(): array {
         $d = json_decode(Speicher::wert('einstellungen'), true);
         $d = is_array($d) ? $d : [];
         $zahl = static fn(string $n, int $vor, int $min, int $max): int => is_int($d[$n] ?? null) ? max($min, min($max, $d[$n])) : $vor;
         return ['faktor' => isset(self::FAKTOREN[$d['faktor'] ?? '']) ? $d['faktor'] : 'geburtsdatum', 'link_tage' => $zahl('link_tage', 14, 1, 90),
-            'behalten_tage' => $zahl('behalten_tage', 30, 1, 365), 'abgelaufen_tage' => $zahl('abgelaufen_tage', 30, 1, 365), 'automatisch' => ($d['automatisch'] ?? true) !== false];
+            'behalten_tage' => $zahl('behalten_tage', 30, 1, 365), 'abgelaufen_tage' => $zahl('abgelaufen_tage', 30, 1, 365), 'automatisch' => ($d['automatisch'] ?? true) !== false,
+            'kontakt_telefon' => isset(self::KONTAKT_REGELN[$d['kontakt_telefon'] ?? '']) ? $d['kontakt_telefon'] : 'frage', 'kontakt_email' => isset(self::KONTAKT_REGELN[$d['kontakt_email'] ?? '']) ? $d['kontakt_email'] : 'frage'];
     }
 
     public static function einstellungenSpeichern(array $p): void {
         $faktor = (string)($p['faktor'] ?? '');
         if (!isset(self::FAKTOREN[$faktor])) throw new \InvalidArgumentException('Bitte den zweiten Schutz wählen.');
         $o = ['faktor' => $faktor, 'automatisch' => ($p['automatisch'] ?? '') === '1'];
+        foreach (['kontakt_telefon', 'kontakt_email'] as $n) {   // fehlt die Angabe (älteres Formular), bleibt es bei der Rückfrage
+            $w = (string)($p[$n] ?? 'frage');
+            if (!isset(self::KONTAKT_REGELN[$w])) throw new \InvalidArgumentException('Bitte wählen, was mit neuen Kontaktdaten geschieht.');
+            $o[$n] = $w;
+        }
         foreach (['link_tage' => [1, 90, 'Gültigkeit des Links'], 'behalten_tage' => [1, 365, 'Aufbewahrung nach der Ablage'], 'abgelaufen_tage' => [1, 365, 'Aufbewahrung abgelaufener Einladungen']] as $n => [$min, $max, $text]) {
             $w = trim((string)($p[$n] ?? ''));
             if (!preg_match('/^\d{1,3}$/D', $w) || (int)$w < $min || (int)$w > $max) throw new \InvalidArgumentException($text . ': bitte ' . $min . ' bis ' . $max . ' Tage.');

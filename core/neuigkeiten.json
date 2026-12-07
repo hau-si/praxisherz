@@ -1,11 +1,106 @@
 [
   {
-    "version": "0.22.0-beta.188",
+    "version": "0.22.0-beta.198",
     "punkte": [
       {
         "titel": "Befunde unter der richtigen Überschrift in T2med",
         "text": "Sono-Befunde stehen in der Akte jetzt als „Sono“ statt unter „Sonstige“. Im Fragebogen gehen Familienanamnese, Sozialanamnese, Alkohol und Rauchen an die passenden Karteikartentypen von T2med. Haben Sie in Ihrem T2med andere Kürzel, tragen Sie diese in den Einstellungen der Module ein.",
         "link": "/sono/einstellungen",
+        "modul": "sono"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.197",
+    "punkte": [
+      {
+        "titel": "Stempeln mit der Mitarbeiterkarte",
+        "text": "An einem PC mit Kartenleser stempelt die Mitarbeiterkarte: Seite Personal → Stempel-Terminal öffnen, Karte auflegen – Kommen oder Gehen wird mit Ton bestätigt. Voraussetzung ist die Anmeldung mit Karte unter Einrichtung → Sicherheit → Karten.",
+        "link": "/personal/terminal",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.196",
+    "punkte": [
+      {
+        "titel": "Sono: Bausteine als Tabelle",
+        "text": "Die Befundbausteine bearbeiten Sie jetzt in einer Tabelle: links die Abschnitte zum Sortieren, rechts je Baustein eine Zeile mit Schalter Normal, Neutral oder Auffällig. Zur Diagnose lässt sich die Seite (R, L, B) angeben.",
+        "link": "/sono/bausteine",
+        "modul": "sono"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.195",
+    "punkte": [
+      {
+        "titel": "Kasse: Quittung nach Kartenzahlung von selbst",
+        "text": "Auf Wunsch druckt der Bondrucker nach jeder erfolgreichen Kartenzahlung sofort den Beleg. Einschalten unter Kasse → Einstellungen → Bondrucker.",
+        "link": "/kasse/einstellungen#s-printing",
+        "modul": "kasse"
+      },
+      {
+        "titel": "SMS: Zeichen und Anzahl",
+        "text": "Unter dem SMS-Text sehen Sie beim Schreiben, wie viele Zeichen der Text hat und als wie viele SMS er verschickt wird.",
+        "link": "/telefon/sms",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.194",
+    "punkte": [
+      {
+        "titel": "Fragebogen: Editor mit Gliederung",
+        "text": "Links stehen alle Fragen als kurze Liste. Eine Zeile anklicken, rechts bearbeiten. Zum Verschieben ziehen Sie eine Zeile mit der Maus an die neue Stelle.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Fragebogen: neue Telefonnummer oder E-Mail-Adresse",
+        "text": "In den Einstellungen wählen Sie, ob neue Kontaktdaten aus dem Fragebogen in T2med von selbst eingetragen, ersetzt, zusätzlich eingetragen werden – oder ob Praxisherz nachfragt.",
+        "link": "/fragebogen/einstellungen#kontaktdaten",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.193",
+    "punkte": [
+      {
+        "titel": "Sono: Voruntersuchungen sofort sichtbar, Anamnese eigene Zeile",
+        "text": "Bei einer offenen Untersuchung ist die Liste „Voruntersuchungen“ jetzt aufgeklappt – auch übernommene Bilder aus alten Ordnern stehen dort zum Vergleichen. Ein Abschnitt „Anamnese“ geht als eigene Anamnese-Zeile in die T2med-Akte.",
+        "link": "/sono/",
+        "modul": "sono"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.190",
+    "punkte": [
+      {
+        "titel": "Sono: übersichtlicher Eintrag in T2med, Schallbedingungen",
+        "text": "Im Akteneintrag steht jetzt jedes Organ in einer eigenen Zeile, die Beurteilung steht abgesetzt darunter. Bei jeder Untersuchung wählen Sie die Schallbedingungen: „gut“ ist vorgewählt, sonst „eingeschränkt beurteilbar“.",
+        "link": "/sono/",
+        "modul": "sono"
+      },
+      {
+        "titel": "Sono: Leistungsziffern und Aortenscreening",
+        "text": "Im Befund wählen Sie unter „Leistung“ Kasse oder Privat; die Ziffern der Untersuchung sind vorbelegt, lassen sich ändern und gehen mit an T2med. Die Vorbelegung je Untersuchung steht unter „Bausteine“. Neu ist außerdem die Untersuchung „Aortenscreening“.",
+        "link": "/sono/bausteine",
+        "modul": "sono"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.188",
+    "punkte": [
+      {
+        "titel": "Sono: Thoraxsonographie",
+        "text": "Bei „Neue Untersuchung“ gibt es jetzt die Thoraxsonographie mit fertigen Bausteinen für Pleura, Pleuraerguss, Lunge, Zwerchfell und Thoraxwand. Der Normalbefund ist vorgewählt; die Bausteine können Sie unter „Bausteine“ anpassen.",
+        "link": "/sono/",
         "modul": "sono"
       }
     ]

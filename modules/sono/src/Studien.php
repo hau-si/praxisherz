@@ -60,6 +60,7 @@ final class Studien {
         $geb = self::datum((string)($patient['geburtsdatum'] ?? ''));
         if ($geb === null) throw new \InvalidArgumentException('Das Geburtsdatum ist nicht lesbar (TT.MM.JJJJ).');
         $nummer = self::sauber($patient['nummer'] ?? '', 32);
+        if (preg_match('/^0+[0-9]+$/D', $nummer)) $nummer = self::nummerGleich($nummer);   // „00123“ = „123“, wie T2med und die Übernahme
         if ($nummer !== '' && !preg_match('/^[A-Za-z0-9]{1,32}$/D', $nummer)) throw new \InvalidArgumentException('Die Patientennummer darf nur Ziffern und Buchstaben enthalten.');
         if ($geraet !== 0 && !Geraete::eins($geraet)) $geraet = 0;
         $pdo = Speicher::pdo();
@@ -177,7 +178,7 @@ final class Studien {
             $b = Bausteine::normalbefund($s['art']);
             $alt = in_array($s['status'], self::OFFEN, true) ? self::vorbefund($k, $s) : null;
             if ($alt) {
-                $b = ['organe' => $alt['befund']['organe'] ?? [], 'werte' => [], 'beurteilung' => $alt['befund']['beurteilung'] ?? '', 'hand' => !empty($alt['befund']['hand'])];
+                $b = ['organe' => $alt['befund']['organe'] ?? [], 'werte' => [], 'beurteilung' => $alt['befund']['beurteilung'] ?? '', 'hand' => !empty($alt['befund']['hand']), 'schall' => 'gut'];
                 $vor = ['id' => $alt['id'], 'zeit' => $alt['zeit']];
             }
         }
@@ -242,24 +243,41 @@ final class Studien {
         foreach ($s->fetchAll(\PDO::FETCH_COLUMN) as $id) self::loeschen((int)$id);
     }
 
-    /** Frühere Untersuchungen desselben Patienten (Patientennummer, sonst Name und Geburtsdatum), neueste zuerst. */
+    /** Patientennummer zum Vergleichen: ohne führende Nullen (übernommene Ordner und T2med schreiben sie verschieden). */
+    public static function nummerGleich(string $nummer): string {
+        $n = ltrim(trim($nummer), '0');
+        return $n === '' && trim($nummer) !== '' ? '0' : $n;
+    }
+
+    /**
+     * Frühere Untersuchungen desselben Patienten, neueste zuerst: gleiche Patientennummer (führende Nullen zählen nicht);
+     * fehlt die Nummer auf einer der beiden Seiten, gelten Name und Geburtsdatum. Zwei verschiedene Nummern sind nie derselbe Patient.
+     */
     public static function vorher(array $s, int $grenze = 12): array {
         $pdo = Speicher::pdo();
-        if ($s['nummer'] !== '') {
-            $q = $pdo->prepare("SELECT s.*, (SELECT COUNT(*) FROM bilder b WHERE b.studie = s.id) AS bilder FROM studien s WHERE s.nummer = ? AND s.id != ? AND s.erstellt <= ? AND s.status NOT IN ('abgebrochen', 'warteliste') ORDER BY s.erstellt DESC LIMIT " . max(1, $grenze));
-            $q->execute([$s['nummer'], $s['id'], $s['erstellt']]);
-        } else {
-            if ($s['geburtsdatum'] === '') return [];
-            $q = $pdo->prepare("SELECT s.*, (SELECT COUNT(*) FROM bilder b WHERE b.studie = s.id) AS bilder FROM studien s WHERE s.nummer = '' AND lower(s.name) = lower(?) AND s.geburtsdatum = ? AND s.id != ? AND s.erstellt <= ? AND s.status NOT IN ('abgebrochen', 'warteliste') ORDER BY s.erstellt DESC LIMIT " . max(1, $grenze));
-            $q->execute([$s['name'], $s['geburtsdatum'], $s['id'], $s['erstellt']]);
+        $nummer = self::nummerGleich((string)$s['nummer']);
+        $mitName = $s['geburtsdatum'] !== '' && trim((string)$s['name']) !== '';
+        if ($nummer === '' && !$mitName) return [];
+        $wo = [];
+        $werte = [];
+        if ($nummer !== '') { $wo[] = "(s.nummer != '' AND ltrim(s.nummer, '0') = ?)"; $werte[] = $nummer === '0' ? '' : $nummer; }
+        if ($mitName) {
+            $wo[] = '(' . ($nummer !== '' ? "s.nummer = '' AND " : '') . "s.geburtsdatum = ? AND (lower(s.name) = lower(?) OR (s.nachname != '' AND lower(s.nachname) = lower(?) AND lower(s.vorname) = lower(?))))";
+            array_push($werte, $s['geburtsdatum'], $s['name'], (string)($s['nachname'] ?? ''), (string)($s['vorname'] ?? ''));
         }
+        $q = $pdo->prepare('SELECT s.*, (SELECT COUNT(*) FROM bilder b WHERE b.studie = s.id) AS bilder FROM studien s WHERE (' . implode(' OR ', $wo) . ") AND s.id != ? AND s.erstellt <= CAST(? AS INTEGER) AND s.status NOT IN ('abgebrochen', 'warteliste') ORDER BY s.erstellt DESC LIMIT " . max(1, $grenze));
+        $q->execute([...$werte, $s['id'], $s['erstellt']]);
         return $q->fetchAll();
     }
 
-    /** Gehören zwei Untersuchungen zum selben Patienten? (Schutz für Vergleich und Übernahme.) */
+    /** Gehören zwei Untersuchungen zum selben Patienten? (Schutz für Vergleich und Übernahme; gleiche Regel wie `vorher`.) */
     public static function gleicherPatient(array $a, array $b): bool {
-        if ($a['nummer'] !== '' || $b['nummer'] !== '') return $a['nummer'] === $b['nummer'];
-        return $a['geburtsdatum'] !== '' && $a['geburtsdatum'] === $b['geburtsdatum'] && mb_strtolower($a['name']) === mb_strtolower($b['name']);
+        $na = self::nummerGleich((string)$a['nummer']);
+        $nb = self::nummerGleich((string)$b['nummer']);
+        if ($na !== '' && $nb !== '') return $na === $nb;
+        if ($a['geburtsdatum'] === '' || $a['geburtsdatum'] !== $b['geburtsdatum']) return false;
+        if (trim((string)$a['name']) !== '' && mb_strtolower($a['name']) === mb_strtolower($b['name'])) return true;
+        return ($a['nachname'] ?? '') !== '' && mb_strtolower((string)$a['nachname']) === mb_strtolower((string)($b['nachname'] ?? '')) && mb_strtolower((string)($a['vorname'] ?? '')) === mb_strtolower((string)($b['vorname'] ?? ''));
     }
 
     /** Befund der Voruntersuchung als Ausgangspunkt übernehmen (gleiche Art, gleicher Patient); Messwerte bleiben die heutigen. */
