@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.194
+
+- Mitgeliefertes Modul Fragebogen 0.1.0-beta.30 (Editor mit Gliederung zum Ziehen, Einstellung für neue Kontaktdaten). Suche der
+  Seitenleiste: „Kontaktdaten ersetzen“ führt zur neuen Einstellung. Bildschirmfoto des Editors erneuert.
+
 ## 0.22.0-beta.193
 
 - Mitgeliefertes Modul Sono 0.1.0-beta.12 (Anamnese als eigene Zeile in T2med, Voruntersuchungen aufgeklappt und sicherer zugeordnet).

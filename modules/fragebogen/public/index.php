@@ -431,7 +431,7 @@ try {
                     } catch (RuntimeException $x) {
                         throw new InvalidArgumentException('In T2med nicht geklappt: ' . $x->getMessage() . ' Die Wahl bleibt gemerkt und wird später erneut versucht.');
                     }
-                    fb_weiter($base . '/?reiter=abgelegt&id=' . $id, ($_POST['wahl'] ?? '') === 'ja' ? 'kontakt-ja' : 'kontakt-nein');
+                    fb_weiter($base . '/?reiter=abgelegt&id=' . $id, ['ja' => 'kontakt-ja', 'zusatz' => 'kontakt-zusatz'][(string)($_POST['wahl'] ?? '')] ?? 'kontakt-nein');
                 case 'uebersetzen':
                     $darf($r['lesen']);
                     $e = Einladungen::eins($id);
