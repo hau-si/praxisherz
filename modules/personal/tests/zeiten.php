@@ -213,7 +213,46 @@ Zeiten::$jetzt = $t('2026-12-08 13:30');
 check(Zeiten::karte($auf(17000), null) === ['neu' => false], 'dieselbe Auflage auch später nicht');
 check(Zeiten::karte($auf(17000, 'anna', 'platz-labor'))['art'] === 'kommt', 'anderer Arbeitsplatz zählt für sich');
 check(fehler(fn() => Zeiten::karte($auf(20000, 'unbekannt')), 'keine Personalakte') && Zeiten::karte($auf(20000, 'unbekannt')) === ['neu' => false], 'Karte ohne Personalakte: einmal Meldung');
-Speicher::pdo()->exec("DELETE FROM zeiten WHERE quelle = 'karte'");   // die folgenden Prüfungen rechnen mit dem Stand vom 07.12.
+Speicher::pdo()->exec("DELETE FROM zeiten WHERE quelle = 'karte'");
+// Anmeldung mit der eigenen Karte am PC: erster Arbeitsbeginn des Tages von selbst (wählbar), Pause endet beim Auflegen
+Zeiten::$jetzt = $t('2026-12-09 07:58');
+$an = static fn(string $zeit, string $login = 'anna'): array => ['login' => $login, 'seit' => (int)strtotime($zeit), 'platz' => 'platz-empfang'];
+check(Zeiten::VORGABEN['zeit_karte_kommt'] === '0' && Zeiten::VORGABEN['zeit_karte_weiter'] === '1', 'Vorgabe: nicht von selbst einstempeln, Pause endet mit der Karte');
+check(Zeiten::karteAnmeldung($an('2026-12-09 07:57'), 'anna') === null && Zeiten::stand($id)['stand'] === 'aus', 'ohne Einstellung stempelt die Anmeldung nicht');
+Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_karte_kommt' => '1', 'zeit_karte_weiter' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0']);
+check(Zeiten::karteAnmeldung(null, 'anna') === null && Zeiten::karteAnmeldung($an('2026-12-09 07:58'), 'ben') === null && Zeiten::stand($id)['stand'] === 'aus', 'ohne Karte oder mit fremder Karte (Terminal) geschieht nichts');
+$s = Zeiten::karteAnmeldung($an('2026-12-09 07:56'), 'anna');
+$e = Zeiten::stand($id)['eintrag'];
+check($s !== null && $s['art'] === 'kommt' && str_contains($s['text'], '07:56') && $e['quelle'] === 'karte' && Zeiten::uhr($e['kommt']) === '07:56', 'erste Anmeldung des Tages stempelt den Arbeitsbeginn zum Augenblick des Auflegens');
+check(Zeiten::karteAnmeldung($an('2026-12-09 07:56'), 'anna') === null, 'liegende Karte stempelt nicht noch einmal');
+// am Sichtschutz vorgemerkt: Pause beginnen; beim nächsten Auflegen endet sie
+$wunsch = static fn(string $kennung, string $art, string $zeit, string $login = 'anna'): array => ['id' => str_pad($kennung, 16, '0'), 'login' => $login, 'art' => $art, 'zeit' => (int)strtotime($zeit)];
+Zeiten::$jetzt = $t('2026-12-09 12:40');
+check(Zeiten::kartenStempel([$wunsch('a1', 'pause', '2026-12-09 12:05')]) === 1 && Zeiten::stand($id)['stand'] === 'pause' && Zeiten::uhr(Zeiten::stand($id)['seit']) === '12:05', 'Pause vom Sichtschutz mit der Uhrzeit des Klicks');
+check(Zeiten::kartenStempel([$wunsch('a1', 'pause', '2026-12-09 12:05')]) === 0, 'derselbe Wunsch nur einmal');
+$s = Zeiten::karteAnmeldung($an('2026-12-09 12:38'), 'anna');
+$e = Zeiten::stand($id)['eintrag'];
+check($s !== null && $s['art'] === 'weiter' && Zeiten::stand($id)['stand'] === 'an' && count($e['pausen']) === 1 && Zeiten::uhr($e['pausen'][0]['bis']) === '12:38', 'Karte wieder aufgelegt: Pause beendet');
+// Ausstempeln vom Sichtschutz; verarbeitet wird es erst mit der nächsten Anfrage (hier am nächsten Morgen), mit der Uhrzeit des Klicks
+Zeiten::$jetzt = $t('2026-12-10 07:50');
+check(Zeiten::kartenStempel([$wunsch('a1', 'pause', '2026-12-09 12:05'), $wunsch('a2', 'geht', '2026-12-09 17:03'), $wunsch('a3', 'geht', '2026-12-09 17:04'), $wunsch('a4', 'pause', '2026-12-09 17:05'),
+    $wunsch('a5', 'geht', '2026-12-09 17:06', 'unbekannt'), $wunsch('a6', 'kommt', '2026-12-09 17:07'), $wunsch('a7', 'geht', '2026-12-11 09:00')]) === 1, 'nur der passende Wunsch stempelt; doppelte, fremde, unbekannte und künftige verfallen');
+$st = Speicher::pdo()->query("SELECT geht, quelle_geht FROM zeiten WHERE tag = '2026-12-09' AND mitarbeiter = " . $id)->fetch();
+check(Zeiten::stand($id)['stand'] === 'aus' && Zeiten::uhr((int)$st['geht']) === '17:03' && $st['quelle_geht'] === 'karte', 'Ausstempeln mit der Uhrzeit des Klicks');
+// später am selben Tag wiederkommen: nicht von selbst; neuer Tag: wieder
+Zeiten::$jetzt = $t('2026-12-09 19:00');
+check(Zeiten::karteAnmeldung($an('2026-12-09 18:59'), 'anna') === null && Zeiten::stand($id)['stand'] === 'aus', 'zweite Anmeldung am selben Tag stempelt nicht ein');
+Zeiten::$jetzt = $t('2026-12-10 09:30');
+$s = Zeiten::karteAnmeldung($an('2026-12-10 07:55'), 'anna');
+check($s !== null && Zeiten::uhr(Zeiten::stand($id)['eintrag']['kommt']) === '09:30', 'Auflegen lange her (erste Anfrage kommt spät): es zählt der Augenblick der Anfrage');
+// Pause läuft, Einstellung aus: Karte beendet sie nicht
+Zeiten::stempeln($m, 'pause');
+Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_karte_kommt' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0']);
+Zeiten::$jetzt = $t('2026-12-10 10:00');
+check(Zeiten::karteAnmeldung($an('2026-12-10 09:59'), 'anna') === null && Zeiten::stand($id)['stand'] === 'pause', 'ohne die Einstellung bleibt die Pause');
+Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1', 'zeit_selbst' => '1', 'zeit_karte_weiter' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0']);
+Speicher::pdo()->exec("DELETE FROM pausen WHERE zeit IN (SELECT id FROM zeiten WHERE tag >= '2026-12-09')");
+Speicher::pdo()->exec("DELETE FROM zeiten WHERE tag >= '2026-12-09'");   // die folgenden Prüfungen rechnen mit dem Stand vom 07.12.
 Zeiten::$jetzt = $t('2026-12-07 17:00');
 
 // Teilnahme und Hauptschalter

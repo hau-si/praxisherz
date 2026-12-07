@@ -1,5 +1,21 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.29
+
+- **Stempeln mit der Mitarbeiterkarte am eigenen PC** (Wunsch der Praxis; keine Entwürfe gezeigt). Zwei neue Einstellungen unter
+  Einstellungen → Zeiterfassung:
+  - „Die erste Anmeldung mit der Karte am Tag stempelt den Arbeitsbeginn von selbst“ (Vorgabe aus). Gestempelt wird nur, wenn es an dem
+    Tag noch keinen Eintrag gibt; wer später am Tag wiederkommt, stempelt selbst. Es zählt der Augenblick des Auflegens (kommt die erste
+    Anfrage des Browsers mehr als zehn Minuten später, deren Zeit).
+  - „Das Auflegen der Karte am eigenen PC beendet eine laufende Pause“ (Vorgabe an).
+  Beides gilt nur, wenn die angemeldete Person die eigene Karte aufgelegt hat (nicht am Stempel-Terminal mit fremdem Konto), je Auflegen
+  einmal. Die Basis zeigt danach kurz „Kommen um … gestempelt. (Mitarbeiterkarte)“.
+- **„Pause beginnen“ und „Ausstempeln“ auf dem Sichtschutz** (Basis ab 0.22.0-beta.198, dort einzuschalten unter Einrichtung →
+  Sicherheit → Karten): Die Basis merkt den Klick vor; das Modul stempelt mit der nächsten Anfrage irgendeiner Person – spätestens also,
+  bevor wieder jemand stempelt oder die Zeiten ansieht – mit der Uhrzeit des Klicks und der Quelle „Mitarbeiterkarte“. Was nicht zum
+  Stand passt (nicht eingestempelt, Pause läuft schon), verfällt.
+- Nicht mit echter Karte, echtem Leser oder unter Windows geprüft; nicht auf der VM. Nicht rechtlich geprüft.
+
 ## 0.1.0-beta.28
 
 - **Stempeln mit der Mitarbeiterkarte am PC** (Wunsch der Praxis; der Kartenleser tippt keine Nummer wie ein Tastaturleser, deshalb ging der

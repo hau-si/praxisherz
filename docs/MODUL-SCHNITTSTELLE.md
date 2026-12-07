@@ -70,6 +70,12 @@ Unix-Zeit des Auflegens, Kennung des Arbeitsplatzes), sonst `null` (auch bei äl
 (Kopf `X-Kienzle-Karte`), nie aus dem Browser. Ein Auflegen erkennt man an `platz` + `login` + `seit`; wer darauf eine Aktion auslöst,
 merkt sich diese Marke und führt sie je Auflegen nur einmal aus (Beispiel: `Zeiten::karte` im Modul Personal).
 
+**Am Sichtschutz vorgemerkte Stempel (seit Basis 0.22.0-beta.198, nur Modul `personal`):** `$k->kartenStempel()` liefert eine Liste aus
+`['id' (16 Hex-Zeichen), 'login', 'art' (geht | pause), 'zeit' (Unix-Zeit des Klicks)]`, älteste zuerst – Klicks auf „Ausstempeln“ und
+„Pause beginnen“ am Sichtschutz eines PCs, für die Person der zuletzt dort anerkannten Karte. Die Basis schickt die Liste bis zu sieben
+Tage lang bei jeder Anfrage mit (Feld `wuensche` im Kopf `X-Kienzle-Karte`, auch ohne aufliegende Karte); das Modul merkt sich die
+Kennungen, die es verarbeitet hat (`Zeiten::kartenStempel`).
+
 Den Patienten in T2med öffnen (GDT-Satz 6301 an den Agent des PCs): aus der Modulseite per JavaScript
 
 ```js
@@ -269,6 +275,8 @@ Ein Modul, in dem die angemeldete Person ihre Arbeitszeit stempelt (Personal), d
 - Auf Knopfdruck schickt die Basis `POST <ziel>` mit `{"art": "kommt"}` bzw. `{"art": "geht"}` und der Kopfzeile `X-Praxisherz-Stempel: <marke>`; Antwort `{"ok": true, "stand": …, "text": …}`.
   `ziel` muss im meldenden Modul liegen. Die Marke leitet das Modul aus der CSRF-Marke der Sitzung ab (HMAC), sie gilt nur für diesen einen Zweck; das Modul prüft zusätzlich `Sec-Fetch-Site`.
 - Das Modul stempelt nur für die angemeldete Person und nur Kommen und Gehen.
+- `meldung` (freiwillig, ab Basis 0.22.0-beta.198, höchstens 120 Zeichen): Das Modul hat bei dieser Anfrage von selbst gestempelt (Anmeldung mit der
+  Mitarbeiterkarte); die Basis zeigt den Satz einmal als Meldung.
 
 ### Kacheln für „Team heute“ (ab Basis 0.22.0-beta.75)
 

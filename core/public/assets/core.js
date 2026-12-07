@@ -495,6 +495,9 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     var ziel = text(s.ziel, 80), marke = text(s.marke, 64), jetzt = text(s.stand, 10);
     if (ziel.indexOf(pfad + '/') !== 0 || !/^[0-9a-f]{64}$/.test(marke) || ['aus', 'an', 'pause'].indexOf(jetzt) < 0) return;
     stempel = { pfad: pfad, stand: jetzt, seit: /^\d\d:\d\d$/.test(s.seit) ? s.seit : '', ziel: ziel, marke: marke, an: s.fragen_an === true, ab: s.fragen_ab === true };
+    // Das Modul hat gerade von selbst gestempelt (Anmeldung mit der Mitarbeiterkarte): einmal zeigen.
+    var gestempelt = text(s.meldung, 120);
+    if (gestempelt && window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(gestempelt, true);
     // Im Modul selbst steht die Stempeluhr; dort nicht zusätzlich fragen.
     if (jetzt === 'aus' && stempel.an && !gefragt() && location.pathname.indexOf(pfad + '/') !== 0) stempelFragen('an');
   }

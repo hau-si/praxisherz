@@ -52,6 +52,18 @@ try {
     $personen = $k->personen();
     // E-Mail-Adresse und Handynummer kommen aus dem Benutzerkonto (Mein Konto); verknüpfte Akten ziehen nach.
     Personal::kontakte($personen);
+    // Mitarbeiterkarte: am Sichtschutz vorgemerkte Stempel zuerst (mit ihrer Uhrzeit), dann die Anmeldung mit der eigenen Karte
+    // (Pause beenden, erster Arbeitsbeginn des Tages). Ein Fehler hier darf keine Seite verhindern.
+    $karteText = '';
+    if (!str_starts_with($rel, '/assets/')) {
+        try {
+            if (method_exists($k, 'kartenStempel')) Zeiten::kartenStempel($k->kartenStempel());
+            $auto = method_exists($k, 'karte') ? Zeiten::karteAnmeldung($k->karte(), $wer['login']) : null;
+            if ($auto) $karteText = (string)$auto['text'] . ' (Mitarbeiterkarte)';
+        } catch (\Throwable) {
+            // Stempeln von selbst ist eine Zugabe; die Seite kommt trotzdem
+        }
+    }
     // Feiertage und Schließtage aus Praxis → Öffnungszeiten merken (schreibt nur bei Änderung oder am neuen Tag).
     if (in_array($rel, ['/urlaub', '/dienstplan', '/hinweise', '/einstellungen', '/'], true) || $rel === '') Urlaub::abgleich($k->verbindung('zeiten'));
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
@@ -80,7 +92,7 @@ try {
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         if ($r['akte']) Ansicht::$melden = $gemerkt();
         // „stempel“: Stand der eigenen Zeiterfassung, damit die Basis nach der Anmeldung und beim Abmelden nachfragen kann.
-        $json(array_filter(['hinweise' => Ansicht::hinweise(), 'stempel' => ZeitAnsicht::stempelInfo(Personal::zumLogin($wer['login'], Zeiten::heute()), $k->csrf())], fn($w) => $w !== null));
+        $json(array_filter(['hinweise' => Ansicht::hinweise(), 'stempel' => ZeitAnsicht::stempelInfo(Personal::zumLogin($wer['login'], Zeiten::heute()), $k->csrf(), $karteText)], fn($w) => $w !== null));
     }
     // ---- Stempeln aus der Nachfrage der Basis (nach der Anmeldung, beim Abmelden): nur Kommen und Gehen, nur für sich selbst ----
     if ($rel === '/stempeln') {

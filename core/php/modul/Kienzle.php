@@ -146,6 +146,21 @@ final class KienzleModul {
             ? ['login' => $d['login'], 'seit' => $d['seit'], 'platz' => $d['platz']] : null;
     }
 
+    /**
+     * Am Sichtschutz eines PCs vorgemerkte Stempel („Ausstempeln“, „Pause beginnen“; nur für das Modul Personal): Liste aus
+     * ['id', 'login', 'art' (geht|pause), 'zeit' (Unix-Zeit des Klicks)], älteste zuerst. Die Basis liefert sie einige Tage lang
+     * bei jeder Anfrage mit; das Modul merkt sich die Kennungen, die es verarbeitet hat.
+     */
+    public function kartenStempel(): array {
+        $d = json_decode(rawurldecode((string)($this->server['KIENZLE_KARTE'] ?? '')), true);
+        $out = [];
+        foreach (is_array($d) && is_array($d['wuensche'] ?? null) ? $d['wuensche'] : [] as $w) {
+            if (is_array($w) && is_string($w['id'] ?? null) && preg_match('/^[0-9a-f]{16}$/D', $w['id']) && is_string($w['login'] ?? null) && $w['login'] !== ''
+                && in_array($w['art'] ?? '', ['geht', 'pause'], true) && is_int($w['zeit'] ?? null)) $out[] = ['id' => $w['id'], 'login' => $w['login'], 'art' => $w['art'], 'zeit' => $w['zeit']];
+        }
+        return $out;
+    }
+
     /** Kontodaten und Steuerangaben der Basis (Einrichtung → Praxisdaten): holder, iban, bic, bank_name, tax_id, small_business. */
     public function stammdaten(): array {
         $d = json_decode(rawurldecode((string)($this->server['KIENZLE_PRAXIS'] ?? '')), true);

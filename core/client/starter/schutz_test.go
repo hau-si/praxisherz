@@ -262,3 +262,194 @@ func TestKarteSichtschutz(t *testing.T) {
 		t.Fatalf("Aufräumen beim Start: %d", weg)
 	}
 }
+
+func knopfIDs(k []SchutzKnopf) string {
+	var ids []string
+	for _, e := range k {
+		ids = append(ids, e.ID)
+	}
+	return strings.Join(ids, ",")
+}
+
+func TestSichtschutzKnoepfeDatei(t *testing.T) {
+	ordner := t.TempDir()
+	jetzt := time.Unix(1700000000, 0)
+	marke := strings.Repeat("ab", 16)
+	_ = sichtschutzSchreiben(ordner, &SchutzVorgabe{Aussehen: "a", Marke: marke}, "Empfang 1", jetzt)
+	if s := SichtschutzLesen(ordner); s.Knoepfe || s.Stempel {
+		t.Fatalf("Vorgabe: keine Schaltflächen: %+v", s)
+	}
+	_ = sichtschutzSchreiben(ordner, &SchutzVorgabe{Aussehen: "a", Marke: marke, Knoepfe: true, Stempel: true}, "Empfang 1", jetzt)
+	if s := SichtschutzLesen(ordner); !s.Knoepfe || !s.Stempel {
+		t.Fatalf("Schaltflächen nicht übernommen: %+v", s)
+	}
+	// Stempeln braucht die Marke (der Server erkennt daran den PC)
+	_ = sichtschutzSchreiben(ordner, &SchutzVorgabe{Aussehen: "a", Marke: "kaputt", Knoepfe: true, Stempel: true}, "Empfang 1", jetzt)
+	if s := SichtschutzLesen(ordner); !s.Knoepfe || s.Stempel {
+		t.Fatalf("ohne Marke kein Stempeln: %+v", s)
+	}
+}
+
+func TestSichtschutzAktion(t *testing.T) {
+	jetzt := time.Unix(1700000000, 0)
+	marke := strings.Repeat("ab", 16)
+	var a SchutzAktion
+	if k := a.Knoepfe(Sichtschutz{An: true, Marke: marke}); len(k) != 0 {
+		t.Fatalf("Vorgabe ohne Schaltflächen: %v", k)
+	}
+	alle := Sichtschutz{An: true, Marke: marke, Knoepfe: true, Stempel: true}
+	if ids := knopfIDs(a.Knoepfe(alle)); ids != "pause,geht,abmelden,aus" {
+		t.Fatalf("Schaltflächen: %s", ids)
+	}
+	if ids := knopfIDs(a.Knoepfe(Sichtschutz{An: true, Knoepfe: true, Stempel: true})); ids != "abmelden,aus" {
+		t.Fatalf("ohne Marke kein Stempeln: %s", ids)
+	}
+	// Herunterfahren: erst Rückfrage, „Abbrechen“ tut nichts
+	if was := a.Klick(alle, "aus", jetzt); was != "" || a.Frage != "aus" || !strings.Contains(a.Zeile(), "herunterfahren?") {
+		t.Fatalf("Rückfrage fehlt: %q %+v", was, a)
+	}
+	if ids := knopfIDs(a.Knoepfe(alle)); ids != "ja,nein" {
+		t.Fatalf("in der Rückfrage: %s", ids)
+	}
+	if was := a.Klick(alle, "geht", jetzt); was != "" {
+		t.Fatal("in der Rückfrage gibt es nur Ja und Abbrechen")
+	}
+	if was := a.Klick(alle, "nein", jetzt); was != "" || a.Frage != "" || a.Zeile() != "" {
+		t.Fatalf("Abbrechen: %q %+v", was, a)
+	}
+	// Rückfrage verschwindet von selbst; ein später Klick auf „Ja“ tut nichts
+	a.Klick(alle, "abmelden", jetzt)
+	if a.Ablauf(jetzt.Add(schutzFrageZeit - time.Second)) {
+		t.Fatal("zu früh abgelaufen")
+	}
+	if !a.Ablauf(jetzt.Add(schutzFrageZeit)) || a.Frage != "" {
+		t.Fatal("Rückfrage läuft nicht ab")
+	}
+	if was := a.Klick(alle, "ja", jetzt.Add(schutzFrageZeit)); was != "" {
+		t.Fatalf("Ja ohne Rückfrage: %q", was)
+	}
+	// Bestätigt
+	a.Klick(alle, "abmelden", jetzt)
+	if was := a.Klick(alle, "ja", jetzt.Add(time.Second)); was != "abmelden" || a.Frage != "" || !strings.Contains(a.Zeile(), "abgemeldet") {
+		t.Fatalf("Abmelden bestätigt: %q %q", was, a.Zeile())
+	}
+	a.Ergebnis("abmelden", "", errors.New("Abmelden nicht möglich."), jetzt)
+	if a.Zeile() != "Abmelden nicht möglich." {
+		t.Fatalf("Fehler nicht gezeigt: %q", a.Zeile())
+	}
+	a.Klick(alle, "aus", jetzt)
+	if was := a.Klick(alle, "ja", jetzt); was != "aus" {
+		t.Fatalf("Herunterfahren bestätigt: %q", was)
+	}
+
+	// Stempeln: ohne Rückfrage, während der Anfrage kein zweiter Klick
+	a = SchutzAktion{}
+	if was := a.Klick(alle, "pause", jetzt); was != "pause" || !a.Wartet {
+		t.Fatalf("Pause: %q %+v", was, a)
+	}
+	if was := a.Klick(alle, "geht", jetzt); was != "" {
+		t.Fatal("während der Anfrage kein zweiter Klick")
+	}
+	if a.Ablauf(jetzt.Add(time.Hour)) {
+		t.Fatal("Meldung bleibt, solange die Anfrage läuft")
+	}
+	a.Ergebnis("pause", "12:03", nil, jetzt)
+	if a.Wartet || !strings.Contains(a.Zeile(), "Pause ab 12:03 Uhr") || knopfIDs(a.Knoepfe(alle)) != "geht,abmelden,aus" {
+		t.Fatalf("nach der Pause: %q %s", a.Zeile(), knopfIDs(a.Knoepfe(alle)))
+	}
+	if was := a.Klick(alle, "pause", jetzt); was != "" {
+		t.Fatal("Pause nicht doppelt")
+	}
+	if !a.Ablauf(jetzt.Add(schutzMeldungZeit)) || a.Zeile() != "" {
+		t.Fatal("Meldung verschwindet nicht")
+	}
+	// Fehler vom Server: Schaltfläche bleibt
+	a.Klick(alle, "geht", jetzt)
+	a.Ergebnis("geht", "", errors.New("Server: Hier nicht möglich."), jetzt)
+	if a.Wartet || a.Zeile() != "Hier nicht möglich." || knopfIDs(a.Knoepfe(alle)) != "geht,abmelden,aus" {
+		t.Fatalf("nach Fehler: %q %s", a.Zeile(), knopfIDs(a.Knoepfe(alle)))
+	}
+	a.Klick(alle, "geht", jetzt)
+	a.Ergebnis("geht", "<b>", nil, time.Date(2026, 12, 7, 17, 2, 0, 0, time.Local))
+	if !strings.Contains(a.Zeile(), "Ausstempeln um 17:02 Uhr") || knopfIDs(a.Knoepfe(alle)) != "abmelden,aus" {
+		t.Fatalf("nach dem Ausstempeln: %q %s", a.Zeile(), knopfIDs(a.Knoepfe(alle)))
+	}
+}
+
+func TestSichtschutzFlaechen(t *testing.T) {
+	var a SchutzAktion
+	k := a.Knoepfe(Sichtschutz{An: true, Marke: strings.Repeat("ab", 16), Knoepfe: true, Stempel: true})
+	// Hauptbildschirm 1920 × 1080 liegt im Fenster bei 1280, 0 (zweiter Bildschirm links davon)
+	fl := schutzFlaechen(k, 1280, 0, 1920, 1080, 1)
+	if len(fl) != 4 {
+		t.Fatalf("Flächen: %d", len(fl))
+	}
+	for i, f := range fl {
+		if f.X < 1280 || f.X+f.W > 1280+1920 || f.Y < 540 || f.Y+f.H > 1080 || f.W < 100 {
+			t.Fatalf("Fläche %d außerhalb: %+v", i, f)
+		}
+		if i > 0 && f.X < fl[i-1].X+fl[i-1].W {
+			t.Fatalf("Flächen überlappen: %+v %+v", fl[i-1], f)
+		}
+		if id := schutzTreffer(fl, f.X+f.W/2, f.Y+f.H/2); id != f.ID {
+			t.Fatalf("Treffer %d: %q", i, id)
+		}
+	}
+	if fl[0].X-1280 != 1280+1920-(fl[3].X+fl[3].W) {
+		t.Fatalf("nicht mittig: %+v", fl)
+	}
+	if id := schutzTreffer(fl, fl[0].X-5, fl[0].Y+5); id != "" {
+		t.Fatalf("daneben: %q", id)
+	}
+	if id := schutzTreffer(fl, fl[0].X+fl[0].W+3, fl[0].Y+5); id != "" {
+		t.Fatalf("Lücke zwischen zwei Schaltflächen: %q", id)
+	}
+	// schmaler Bildschirm: alle passen hinein; großer Maßstab: größere Flächen
+	for _, f := range schutzFlaechen(k, 0, 0, 640, 480, 1) {
+		if f.X < 0 || f.X+f.W > 640 {
+			t.Fatalf("schmal: %+v", f)
+		}
+	}
+	if g := schutzFlaechen(k, 0, 0, 3840, 2160, 2); g[0].H != 2*fl[0].H || g[0].W != 2*fl[0].W {
+		t.Fatalf("Maßstab: %+v", g[0])
+	}
+	if schutzFlaechen(nil, 0, 0, 1920, 1080, 1) != nil {
+		t.Fatal("ohne Schaltflächen keine Flächen")
+	}
+}
+
+func TestSichtschutzStempeln(t *testing.T) {
+	var gesehen string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/agent/stempel" || r.Method != http.MethodPost || r.Header.Get("Authorization") != "" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		b := make([]byte, 500)
+		n, _ := r.Body.Read(b)
+		gesehen = string(b[:n])
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(gesehen, `"art":"pause"`) {
+			_, _ = w.Write([]byte(`{"ok":true,"zeit":"12:03"}`))
+			return
+		}
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write([]byte(`{"error":"Ausstempeln ist schon gemerkt."}`))
+	}))
+	defer srv.Close()
+	marke := strings.Repeat("0f", 16)
+	zeit, err := schutzStempeln(srv.Client(), srv.URL, marke, "pause")
+	if err != nil || zeit != "12:03" || !strings.Contains(gesehen, `"marke":"`+marke+`"`) {
+		t.Fatalf("Pause: %q %v %s", zeit, err, gesehen)
+	}
+	if _, err = schutzStempeln(srv.Client(), srv.URL, marke, "geht"); err == nil || !strings.Contains(err.Error(), "schon gemerkt") {
+		t.Fatalf("Fehler des Servers: %v", err)
+	}
+	gesehen = ""
+	if _, err = schutzStempeln(srv.Client(), srv.URL, marke, "kommt"); err == nil || gesehen != "" {
+		t.Fatal("nur Pause und Ausstempeln")
+	}
+	if _, err = schutzStempeln(srv.Client(), srv.URL, "", "geht"); err == nil || gesehen != "" {
+		t.Fatal("ohne Marke keine Anfrage")
+	}
+}

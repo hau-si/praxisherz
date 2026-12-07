@@ -11,6 +11,9 @@ package main
 // Strg+Alt+Entf lässt Windows nicht abfangen. Nicht unter Windows geprüft.
 
 import (
+	"errors"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"sync"
 	"syscall"
@@ -34,6 +37,7 @@ const (
 	wmChar         = 0x0102
 	wmLButtonDown  = 0x0201
 	wmSchutzFertig = wmApp + 3
+	wmSchutzAktion = wmApp + 4
 	dtCenter       = 0x1
 )
 
@@ -49,7 +53,8 @@ type schutzFenster struct {
 	sichtbar      bool
 	s             Sichtschutz
 	eingabe       SchutzEingabe
-	uebersprungen int64 // „seit“ des Sichtschutzes, der hier mit Passwort aufgehoben wurde (bis der Agent die Datei ändert)
+	aktion        SchutzAktion // Schaltflächen: Pause, Ausstempeln, Abmelden, Herunterfahren
+	uebersprungen int64        // „seit“ des Sichtschutzes, der hier mit Passwort aufgehoben wurde (bis der Agent die Datei ändert)
 	gezeichnet    string
 	x, y, w, h    int32 // Lage über alle Bildschirme
 	versuch       time.Time
@@ -57,6 +62,10 @@ type schutzFenster struct {
 	mu       sync.Mutex
 	antwort  error
 	antwortS int64
+	// Ergebnis einer Schaltfläche (aus dem Hintergrund)
+	aktWas, aktZeit string
+	aktErr          error
+	aktS            int64
 }
 
 var sf *schutzFenster
@@ -94,6 +103,7 @@ func schutzTakt() {
 		f.zeigen()
 	}
 	f.eingabe.Ablauf(time.Now())
+	f.aktion.Ablauf(time.Now())
 	pSetWindowPos.Call(f.hwnd, ^uintptr(0), uintptr(f.x), uintptr(f.y), uintptr(f.w), uintptr(f.h), 0x0010) // HWND_TOPMOST, SWP_NOACTIVATE
 	f.vordergrund()
 	f.neuZeichnen()
@@ -112,6 +122,7 @@ func (f *schutzFenster) zeigen() {
 		f.x, f.y, f.w, f.h = 0, 0, int32(bw), int32(bh)
 	}
 	f.eingabe.Schliessen()
+	f.aktion = SchutzAktion{}
 	f.gezeichnet = ""
 	f.sichtbar = true
 	if tz != nil {
@@ -159,6 +170,11 @@ func (f *schutzFenster) neuZeichnen() {
 	bild := t.Uhr + "|" + t.Kopf + "|" + f.s.Aussehen
 	if e.Offen {
 		bild += "|" + string(e.Name) + "|" + e.Punkte() + "|" + e.Meldung + "|" + string(rune('0'+e.Feld))
+	} else {
+		bild += "|" + f.aktion.Zeile()
+		for _, k := range f.aktion.Knoepfe(f.s) {
+			bild += "|" + k.ID
+		}
 	}
 	if bild != f.gezeichnet {
 		f.gezeichnet = bild
@@ -208,10 +224,30 @@ func schutzProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 	case wmLButtonDown:
 		f.versuch = time.Time{}
 		f.vordergrund()
+		if f.sichtbar && !f.eingabe.Offen {
+			x, y := int32(int16(lparam&0xFFFF)), int32(int16((lparam>>16)&0xFFFF))
+			if was := f.aktion.Klick(f.s, schutzTreffer(f.flaechen(), x, y), time.Now()); was != "" {
+				f.ausfuehren(was)
+			}
+			f.neuZeichnen()
+		}
+		return 0
+	case wmSchutzAktion:
+		f.mu.Lock()
+		was, zeit, err, seit := f.aktWas, f.aktZeit, f.aktErr, f.aktS
+		f.aktWas, f.aktErr = "", nil
+		f.mu.Unlock()
+		if was != "" && seit == f.s.Seit {
+			f.aktion.Ergebnis(was, zeit, err, time.Now())
+			f.neuZeichnen()
+		}
 		return 0
 	case wmChar:
 		if !f.sichtbar || f.s.Marke == "" || wparam >= 0xD800 && wparam <= 0xDFFF {
 			return 0
+		}
+		if !f.eingabe.Offen && f.aktion.Frage != "" {
+			f.aktion.Frage = "" // jede Taste nimmt eine Rückfrage zurück, bevor das Anmeldefeld aufgeht
 		}
 		if f.eingabe.Zeichen(rune(wparam), time.Now()) {
 			f.pruefen()
@@ -252,6 +288,54 @@ func (f *schutzFenster) pruefen() {
 	}()
 }
 
+// hauptbildschirm: Lage des Hauptbildschirms im Fenster (das Fenster beginnt bei x, y aller Bildschirme).
+func (f *schutzFenster) hauptbildschirm() (ox, oy, w, h int32) {
+	bw, _, _ := pGetSystemMetrics.Call(0)
+	bh, _, _ := pGetSystemMetrics.Call(1)
+	return -f.x, -f.y, int32(bw), int32(bh)
+}
+
+// flaechen: wo die Schaltflächen gerade liegen (dieselbe Rechnung für Zeichnen und Mausklick).
+func (f *schutzFenster) flaechen() []SchutzFlaeche {
+	skala := 1.0
+	if tz != nil {
+		skala = tz.skala
+	}
+	ox, oy, w, h := f.hauptbildschirm()
+	return schutzFlaechen(f.aktion.Knoepfe(f.s), ox, oy, w, h, skala)
+}
+
+// ausfuehren: Stempeln fragt im Hintergrund den Server; Abmelden und Herunterfahren übernimmt Windows selbst (shutdown.exe,
+// ohne Zwang: Programme mit ungespeicherter Arbeit dürfen nachfragen).
+func (f *schutzFenster) ausfuehren(was string) {
+	hwnd, ordner, marke, seit := f.hwnd, f.ordner, f.s.Marke, f.s.Seit
+	go func() {
+		var zeit string
+		var err error
+		switch was {
+		case "pause", "geht":
+			var cfg *Config
+			if cfg, err = loadConfig(filepath.Join(ordner, "client.json")); err == nil {
+				zeit, err = schutzStempeln(pinnedClient(cfg), cfg.ServerAdresse, marke, was)
+			}
+		case "abmelden", "aus":
+			args := []string{"/l"}
+			if was == "aus" {
+				args = []string{"/s", "/t", "0"}
+			}
+			programm := filepath.Join(os.Getenv("SystemRoot"), "System32", "shutdown.exe")
+			if out, e := versteckt(exec.Command(programm, args...)).CombinedOutput(); e != nil {
+				protokoll(ordner, "Sichtschutz: %s nicht möglich: %v %s", was, e, kuerzen(einzeilig(string(out)), 200))
+				err = errors.New(map[string]string{"abmelden": "Abmelden", "aus": "Herunterfahren"}[was] + " war nicht möglich. Bitte über Strg+Alt+Entf versuchen.")
+			}
+		}
+		f.mu.Lock()
+		f.aktWas, f.aktZeit, f.aktErr, f.aktS = was, zeit, err, seit
+		f.mu.Unlock()
+		pPostMessageW.Call(hwnd, wmSchutzAktion, 0, 0)
+	}()
+}
+
 func (f *schutzFenster) zeichnen() {
 	var ps paintStruct
 	dc, _, _ := pBeginPaint.Call(f.hwnd, uintptr(unsafe.Pointer(&ps)))
@@ -273,9 +357,7 @@ func (f *schutzFenster) zeichnen() {
 	fuellen(rect{0, 0, f.w, f.h}, grund)
 	pSetBkMode.Call(dc, 1) // TRANSPARENT
 	// Inhalt auf dem Hauptbildschirm (liegt im Fenster bei -x, -y)
-	bw, _, _ := pGetSystemMetrics.Call(0)
-	bh, _, _ := pGetSystemMetrics.Call(1)
-	ox, oy, w, h := -f.x, -f.y, int32(bw), int32(bh)
+	ox, oy, w, h := f.hauptbildschirm()
 	mitte := oy + h/2
 	schrift := func(groesse float64, gewicht uintptr, name string) uintptr {
 		s, _, _ := pCreateFontW.Call(uintptr(-t.px(groesse)), 0, 0, 0, gewicht, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(w16(name))))
@@ -312,6 +394,28 @@ func (f *schutzFenster) zeichnen() {
 		s := schrift(15, 400, "Segoe UI")
 		alt, _, _ := pSelectObject.Call(dc, s)
 		t.text(dc, tx.Hinweis, rect{ox, oy + h - t.px(64), ox + w, oy + h - t.px(34)}, leise, dtCenter|dtVCenter|dtSingleLine)
+		// Schaltflächen (Pause, Ausstempeln, Abmelden, Herunterfahren) mit Rückfrage bzw. Meldung darüber
+		fl := f.flaechen()
+		rand, flaeche := rgb(0x3A, 0x4B, 0x47), rgb(0x16, 0x21, 0x1F)
+		if gruen {
+			rand, flaeche = rgb(0x4F, 0x8F, 0x84), rgb(0x08, 0x36, 0x30)
+		}
+		for _, k := range fl {
+			farbe, kante := hell, rand
+			if k.ID == "ja" {
+				kante = rgb(0xF2, 0xC1, 0x4E)
+			}
+			fuellen(rect{k.X, k.Y, k.X + k.W, k.Y + k.H}, kante)
+			fuellen(rect{k.X + t.px(2), k.Y + t.px(2), k.X + k.W - t.px(2), k.Y + k.H - t.px(2)}, flaeche)
+			t.text(dc, k.Text, rect{k.X + t.px(8), k.Y, k.X + k.W - t.px(8), k.Y + k.H}, farbe, dtCenter|dtVCenter|dtSingleLine|dtEndEllipsis)
+		}
+		if z := f.aktion.Zeile(); z != "" {
+			farbe := akzent
+			if f.aktion.Frage != "" {
+				farbe = rgb(0xF2, 0xC1, 0x4E)
+			}
+			t.text(dc, z, rect{ox + t.px(20), oy + h - t.px(196), ox + w - t.px(20), oy + h - t.px(162)}, farbe, dtCenter|dtVCenter|dtSingleLine|dtEndEllipsis)
+		}
 		pSelectObject.Call(dc, alt)
 		pDeleteObject.Call(s)
 		return
