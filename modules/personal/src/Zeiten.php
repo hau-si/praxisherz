@@ -18,7 +18,7 @@ final class Zeiten {
     public const VORGABEN = ['zeit_an' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0', 'zeit_selbst' => '1', 'zeit_frei' => 'woche'];
     /** Bis wann eine eigene Korrektur ohne Freigabe gilt; alles Ältere (bis zum vorigen Monat) wird ein Antrag. */
     public const FREI = ['nie' => 'nie – jede Korrektur braucht die Freigabe', 'tag' => 'am selben Tag', 'woche' => 'in der laufenden Woche (ab Montag)', 'monat' => 'im laufenden Monat', 'immer' => 'immer (laufender und voriger Monat) – ohne Freigabe'];
-    public const QUELLEN = ['klick' => 'Klick', 'anmeldung' => 'Nachfrage bei der Anmeldung', 'abmeldung' => 'Nachfrage bei der Abmeldung', 'chip' => 'Chip', 'nachtrag' => 'nachgetragen'];
+    public const QUELLEN = ['klick' => 'Klick', 'anmeldung' => 'Nachfrage bei der Anmeldung', 'abmeldung' => 'Nachfrage bei der Abmeldung', 'chip' => 'Chip', 'karte' => 'Mitarbeiterkarte', 'nachtrag' => 'nachgetragen'];
     /** Ein Eintrag ohne „Gehen“ gilt so lange als laufend; danach heißt er „Abmeldung fehlt“. */
     public const OFFEN_MAX = 16 * 3600;
     /** Längste Anwesenheit, die sich eintragen lässt. */
@@ -191,6 +191,35 @@ final class Zeiten {
         }
         self::pdo()->prepare('UPDATE mitarbeiter SET chip = ? WHERE id = ?')->execute([$wert, $ma]);
         Personal::merken($ma, $wer, $wert === '' ? 'Chip für die Zeiterfassung entfernt' : 'Chip für die Zeiterfassung zugeordnet');
+    }
+
+    /** Sekunden, in denen ein erneutes Auflegen derselben Karte nicht noch einmal stempelt (Karte verrutscht, zweimal aufgelegt). */
+    public const KARTE_SPERRE = 120;
+
+    /**
+     * Am Terminal: Die Basis meldet eine geprüfte Mitarbeiterkarte auf dem Leser dieses PCs ($karte = KienzleModul::karte()).
+     * Jedes Auflegen stempelt genau einmal (Kommen, Gehen oder Pause beenden); die liegende Karte stempelt nicht erneut.
+     * @return array{neu:bool,art?:string,text?:string,name?:string} neu = false: dieses Auflegen ist schon verarbeitet
+     */
+    public static function karte(array $karte, ?int $jetzt = null): array {
+        $jetzt ??= self::jetzt();
+        $marke = hash('sha256', $karte['platz'] . '|' . $karte['login'] . '|' . $karte['seit']);
+        $name = 'karte_auflage';
+        $alle = json_decode(Speicher::einstellung($name, '{}'), true);
+        $alle = is_array($alle) ? $alle : [];
+        $schluessel = substr(hash('sha256', (string)$karte['platz']), 0, 16);
+        if (($alle[$schluessel] ?? '') === $marke) return ['neu' => false];
+        $alle[$schluessel] = $marke;
+        Speicher::einstellen($name, (string)json_encode(array_slice($alle, -50, null, true)));   // gemerkt, auch wenn das Stempeln scheitert: sonst käme die Meldung alle zwei Sekunden
+        $m = Personal::zumLogin((string)$karte['login'], date('Y-m-d', $jetzt));
+        if (!$m || !$m['aktiv']) throw new InvalidArgumentException('Zu dieser Karte gibt es keine Personalakte mit diesem Benutzerkonto.');
+        $st = self::pdo()->prepare('SELECT MAX(MAX(kommt_roh), MAX(geht_roh)) FROM zeiten WHERE mitarbeiter = ? AND geloescht = 0');
+        $st->execute([(int)$m['id']]);
+        $zuletzt = (int)$st->fetchColumn();
+        if ($zuletzt > 0 && $jetzt - $zuletzt < self::KARTE_SPERRE && $jetzt >= $zuletzt) {
+            return ['neu' => true, 'art' => 'schon', 'name' => $m['vorname'], 'text' => 'Schon um ' . self::uhr($zuletzt) . ' Uhr gestempelt – nichts geändert.'];
+        }
+        return ['neu' => true] + self::stempeln($m, 'wechsel', 'karte', $jetzt) + ['name' => $m['vorname']];
     }
 
     /** Am Terminal: Chip gelesen → je nach Stand Kommen, Gehen oder Pause beenden. */

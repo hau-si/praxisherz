@@ -471,4 +471,29 @@ function test_sichtschutz(): void {
     check($admin->last->status === 422, 'Unbekanntes Aussehen');
 }
 
+/** Module erfahren, wessen geprüfte Karte auf dem Leser am PC des Browsers liegt (Kopf X-Kienzle-Karte, z. B. zum Stempeln). */
+function test_karte_fuer_module(): void {
+    [$env, $st, $admin, $platz, $karte, $pc] = k_fertig('nie');
+    $kopf = static function (Browser $b): ?array {
+        $r = $b->get('/_auth/kasse');
+        check($r->status === 204, 'Modulprüfung: ' . $r->status);
+        $h = (string)$r->header('X-Kienzle-Karte');
+        return $h === '' ? null : json_decode(rawurldecode($h), true);
+    };
+    check($kopf($admin) === null, 'Browser ohne Verbindung zum Leser: keine Karte');
+    // Ein angemeldeter Browser am PC mit dem Leser (z. B. das Stempel-Terminal): erst ohne, dann mit Karte
+    $terminal = clone $admin;
+    $terminal->weitere[Karten::COOKIE] = $pc->weitere[Karten::COOKIE];
+    check($kopf($terminal) === null, 'Leser verbunden, aber keine Karte');
+    $a = k_auflegen($admin, $platz['token'], $karte);
+    check($a['ok'] === true, 'Karte geprüft');
+    $k = $kopf($terminal);
+    check(is_array($k) && $k['login'] === 'carla' && $k['platz'] === $platz['id'] && is_int($k['seit']) && $k['seit'] > 0 && count($k) === 3, 'Kopf nennt Person, Zeitpunkt und Arbeitsplatz: ' . json_encode($k));
+    check($kopf($admin) === null, 'andere Browser erfahren nichts');
+    k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $platz['token']);
+    check($kopf($terminal) === null, 'Karte abgenommen: Kopf leer');
+    $admin->post('/verwaltung/karten', ['aktion' => 'speichern', 'passwort' => 'nie']);
+    check($kopf($terminal) === null, 'Kartenanmeldung aus: Kopf leer');
+}
+
 run_tests();

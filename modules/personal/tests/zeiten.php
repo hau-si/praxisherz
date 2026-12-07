@@ -197,6 +197,24 @@ Zeiten::$jetzt = $t('2026-12-07 17:00');
 Zeiten::stempeln($m, 'geht');
 Zeiten::chipSetzen($id, '', $erika);
 check(fehler(fn() => Zeiten::chip('0004711AB'), 'nicht erkannt'), 'Chip entfernt');
+// Mitarbeiterkarte am Terminal (die Basis meldet Anmeldename, Zeitpunkt des Auflegens und Arbeitsplatz): jedes Auflegen stempelt einmal
+Zeiten::$jetzt = $t('2026-12-08 07:58');
+$auf = static fn(int $seit, string $login = 'anna', string $platz = 'platz-empfang'): array => ['login' => $login, 'seit' => $seit, 'platz' => $platz];
+$s = Zeiten::karte($auf(1000));
+check($s['neu'] && $s['art'] === 'kommt' && $s['name'] === 'Anna' && Zeiten::stand($id)['stand'] === 'an' && Zeiten::eintrag((int)Zeiten::stand($id)['eintrag']['id'])['quelle'] === 'karte', 'Karte: Kommen');
+check(Zeiten::karte($auf(1000)) === ['neu' => false] && Zeiten::stand($id)['stand'] === 'an', 'liegende Karte stempelt nicht noch einmal');
+Zeiten::$jetzt = $t('2026-12-08 07:59');
+$s = Zeiten::karte($auf(1060));
+check($s['neu'] && $s['art'] === 'schon' && str_contains($s['text'], '07:58') && Zeiten::stand($id)['stand'] === 'an', 'gleich wieder aufgelegt: nichts geändert');
+Zeiten::$jetzt = $t('2026-12-08 12:30');
+$s = Zeiten::karte($auf(17000));
+check($s['neu'] && $s['art'] === 'geht' && Zeiten::stand($id)['stand'] === 'aus', 'Karte: Gehen');
+Zeiten::$jetzt = $t('2026-12-08 13:30');
+check(Zeiten::karte($auf(17000), null) === ['neu' => false], 'dieselbe Auflage auch später nicht');
+check(Zeiten::karte($auf(17000, 'anna', 'platz-labor'))['art'] === 'kommt', 'anderer Arbeitsplatz zählt für sich');
+check(fehler(fn() => Zeiten::karte($auf(20000, 'unbekannt')), 'keine Personalakte') && Zeiten::karte($auf(20000, 'unbekannt')) === ['neu' => false], 'Karte ohne Personalakte: einmal Meldung');
+Speicher::pdo()->exec("DELETE FROM zeiten WHERE quelle = 'karte'");   // die folgenden Prüfungen rechnen mit dem Stand vom 07.12.
+Zeiten::$jetzt = $t('2026-12-07 17:00');
 
 // Teilnahme und Hauptschalter
 Zeiten::teilnahme($jung, false, $erika);

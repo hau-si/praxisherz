@@ -113,6 +113,22 @@ try {
     }
 
     // ---- Dokumente der Akte: PDF roh hochladen (per fetch, nie als Formular) und öffnen; nur mit dem Recht „akte“ ------------
+    // ---- Stempel-Terminal: Mitarbeiterkarte auf dem Kartenleser dieses PCs (die Basis hat sie geprüft und meldet sie im Kopf) ----
+    if ($rel === '/terminal/karte') {
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$r['terminal']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $karte = $k->karte();
+        if (!$karte) $json(['ok' => true, 'karte' => false]);
+        try {
+            $s = Zeiten::karte($karte);
+        } catch (InvalidArgumentException $e) {
+            $json(['ok' => true, 'karte' => true, 'neu' => true, 'art' => 'fehler', 'text' => $e->getMessage()]);
+        }
+        if (!$s['neu']) $json(['ok' => true, 'karte' => true, 'neu' => false]);
+        $gruss = ['kommt' => 'Guten Tag, ', 'geht' => 'Auf Wiedersehen, ', 'weiter' => 'Willkommen zurück, '][$s['art']] ?? '';
+        $json(['ok' => true, 'karte' => true, 'neu' => true, 'art' => $s['art'], 'titel' => $gruss . $s['name'], 'text' => $s['text']]);
+    }
     if ($rel === '/hochladen') {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if (!$r['akte']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
