@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.197
+
+- **Module erfahren die aufliegende Mitarbeiterkarte:** Liegt am PC des Browsers eine geprüfte Karte auf dem Leser, reicht die Basis
+  Anmeldename, Zeitpunkt des Auflegens und Arbeitsplatz an Modulseiten weiter (Kopf `X-Kienzle-Karte`, PHP `$k->karte()`; nur mit
+  eingeschalteter Kartenanmeldung und mit dem Leser verbundenem Browser). Erste Nutzung: Stempeln mit Karte im Modul Personal
+  0.1.0-beta.28. Die nginx-Einrichtung der Module bekommt dafür eine Zeile mehr (wirkt nach dem Update von selbst). Nicht mit echter
+  Karte oder echtem Leser geprüft.
+
 ## 0.22.0-beta.196
 
 - Mitgeliefertes Modul Sono 0.1.0-beta.13 (Bausteine als Tabelle mit Gliederung, Seitenangabe R/L/B an der Diagnose). Suche der

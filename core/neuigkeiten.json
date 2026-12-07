@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.197",
+    "punkte": [
+      {
+        "titel": "Stempeln mit der Mitarbeiterkarte",
+        "text": "An einem PC mit Kartenleser stempelt die Mitarbeiterkarte: Seite Personal → Stempel-Terminal öffnen, Karte auflegen – Kommen oder Gehen wird mit Ton bestätigt. Voraussetzung ist die Anmeldung mit Karte unter Einrichtung → Sicherheit → Karten.",
+        "link": "/personal/terminal",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.196",
     "punkte": [
       {

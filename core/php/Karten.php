@@ -373,7 +373,7 @@ final class Karten {
     // ---- Aufliegende Karte --------------------------------------------------------------------------------------------
     /** Karte, die gerade auf dem Leser dieses Arbeitsplatzes liegt (geprüft, Agent meldet sich), mit Person. */
     public function lage(string $platz): ?array {
-        return $this->db->one('SELECT l.platz, l.karte, l.abgemeldet, u.id AS user_id, u.login, u.display, u.admin FROM karten_lage l JOIN karten k ON k.id=l.karte JOIN users u ON u.id=k.user_id
+        return $this->db->one('SELECT l.platz, l.karte, l.seit, l.abgemeldet, u.id AS user_id, u.login, u.display, u.admin FROM karten_lage l JOIN karten k ON k.id=l.karte JOIN users u ON u.id=k.user_id
             WHERE l.platz=? AND l.gesehen>=? AND u.active=1', [$platz, self::jetzt() - self::FRISCH]);
     }
 

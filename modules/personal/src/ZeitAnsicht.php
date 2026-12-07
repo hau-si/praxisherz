@@ -245,7 +245,11 @@ final class ZeitAnsicht {
             . '<p class="pe-datum">' . Zeiten::wochentag(Zeiten::heute()) . ', ' . Personal::d(Zeiten::heute()) . '</p><div data-pe-chip-meldung>' . $meldung . '</div>';
         if (!Zeiten::an()) return $o . '<p class="notice warn">Die Zeiterfassung ist ausgeschaltet.</p></section></div>';
         return $o . Ansicht::form('chip', [], 'pe-chip', Ansicht::u('/terminal')) . '<label>Chip an das Lesegerät halten<input type="password" name="chip" maxlength="64" autocomplete="off" autofocus required data-pe-chip></label>'
-            . '<button class="primary">Stempeln</button></form><p class="pe-hin">Kommen, Gehen oder Pause beenden: Praxisherz erkennt selbst, was gerade dran ist.</p></section></div>';
+            . '<button class="primary">Stempeln</button></form><p class="pe-hin">Kommen, Gehen oder Pause beenden: Praxisherz erkennt selbst, was gerade dran ist.</p>'
+            . '<p class="pe-hin pe-karte-hin" data-pe-karte="' . pe_h(Ansicht::u('/terminal/karte')) . '">Oder die Mitarbeiterkarte auf den Kartenleser dieses PCs legen. '
+            . Ansicht::hilfe('Dafür muss an diesem PC der Praxisherz-Agent mit Kartenleser laufen, die Anmeldung mit Karte eingeschaltet und dieser Browser mit dem Leser verbunden sein (Einrichtung → Sicherheit → Karten). '
+                . 'Jedes Auflegen stempelt einmal; die Karte danach wieder abnehmen. Für den Ton einmal auf diese Seite tippen. Soll der PC beim Abnehmen nicht sperren, dort für diesen PC „Rechner sperren: nein“ wählen.')
+            . '</p><div class="pe-karte-bild" data-pe-karte-bild hidden role="status" aria-live="assertive"><strong></strong><span></span></div></section></div>';
     }
 
     /**

@@ -64,6 +64,12 @@ falls erst angemeldet werden muss). Der Code verlässt den Browser dabei nicht.
 Die Basis weiß, an welchem PC der Browser sitzt, wenn dort der Praxisherz-Agent läuft (gleiche Adresse oder unter Mein Konto gewählt).
 PHP: `$k->arbeitsplatz()` liefert `['id', 'name', 'online']` oder `null`.
 
+**Aufliegende Mitarbeiterkarte (seit Basis 0.22.0-beta.197):** Ist die Anmeldung mit Karte eingeschaltet, der Browser mit dem Kartenleser
+seines PCs verbunden und liegt dort eine geprüfte Karte, liefert `$k->karte()` `['login', 'seit', 'platz']` (Anmeldename der Person,
+Unix-Zeit des Auflegens, Kennung des Arbeitsplatzes), sonst `null` (auch bei älterer Basis). Die Angabe kommt nur von der Basis
+(Kopf `X-Kienzle-Karte`), nie aus dem Browser. Ein Auflegen erkennt man an `platz` + `login` + `seit`; wer darauf eine Aktion auslöst,
+merkt sich diese Marke und führt sie je Auflegen nur einmal aus (Beispiel: `Zeiten::karte` im Modul Personal).
+
 Den Patienten in T2med öffnen (GDT-Satz 6301 an den Agent des PCs): aus der Modulseite per JavaScript
 
 ```js
