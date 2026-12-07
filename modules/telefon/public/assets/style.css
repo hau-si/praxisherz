@@ -241,3 +241,5 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-sms-liste li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .tf-sms-neu .tf-form { max-width: 720px; }
 @media (max-width: 760px) { .tf-sms-seite { grid-template-columns: minmax(0, 1fr); } }
+.tf-sms-zahl { display: block; margin: -4px 0 8px; }
+.tf-sms-zahl.viel { font-weight: 700; }

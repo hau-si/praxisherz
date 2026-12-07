@@ -1578,8 +1578,22 @@ final class App {
             'UPDATE payments SET payment_status = ?, error_message = ?, paid_at = COALESCE(paid_at, ?), transaction_id = COALESCE(?, transaction_id) WHERE id = ?',
             [$neu, $hinweis, $bezahltAm, $antwort['transaction_id'] ?? null, $kennung]
         );
-        if ($neu === 'successful') $this->numberIssued($kennung);
+        if ($neu === 'successful') { $this->numberIssued($kennung); $this->kartenQuittung($kennung); }
         return $this->db->one('SELECT * FROM payments WHERE id=?', [$kennung]);
+    }
+    /**
+     * Einstellung „Quittung automatisch drucken bei Kartenzahlung“: Beleg sofort nach der erfolgreichen Kartenzahlung auf den Bondrucker,
+     * je Zahlung höchstens einmal (fester Druckschlüssel). Scheitert der Druck, bleibt die Zahlung gültig; „Beleg drucken“ druckt erneut.
+     */
+    private function kartenQuittung(string $kennung): void {
+        if (!$this->config->get('printing', 'enabled', false) || !$this->config->get('printing', 'card_receipt_auto', false)) return;
+        try {
+            $zeile = $this->db->one('SELECT visit_id, payment_method, payment_status FROM payments WHERE id=?', [$kennung]);
+            if ($zeile === null || ($zeile['payment_method'] ?? 'card') !== 'card' || $zeile['payment_status'] !== 'successful') return;
+            $this->receiptPrint(['id' => $zeile['visit_id']], ['payment_id' => $kennung, 'request_id' => 'quittung-' . $kennung]);
+        } catch (\Throwable $fehler) {
+            error_log('kienzle-kasse: Quittung nach Kartenzahlung: ' . ($fehler instanceof Problem ? $fehler->getMessage() : get_class($fehler)));
+        }
     }
     /** Bricht eine laufende Kartenzahlung ab bzw. beendet eine offene Überweisung; Verbindungsfehler landen in error_message. */
     private function cancelPayment(array $payment): array {
@@ -1752,7 +1766,7 @@ final class App {
                 "UPDATE payments SET payment_status = ?, paid_at = ?, transaction_id = ?, error_message = '' WHERE id = ?",
                 [$ergebnis, $erfolg ? time() : null, $erfolg ? 'TEST-' . $id : null, $id]
             );
-            if ($erfolg) $this->numberIssued($id);
+            if ($erfolg) { $this->numberIssued($id); $this->kartenQuittung($id); }
         });
     }
     // --- Rechnung automatisch drucken ----------------------------------------------------
