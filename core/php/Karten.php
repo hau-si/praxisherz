@@ -46,11 +46,15 @@ final class Karten {
     /** Sichtschutz: Beim Abnehmen der Karte deckt der Agent den Bildschirm ab (Windows bleibt angemeldet). Vorgabe für alle PCs. */
     public function sichtschutz(): bool { return $this->db->setting('karte.schutz') === '1'; }
 
+    /** Stempeln am Sichtschutz anbieten („Ausstempeln“, „Pause beginnen“); wirkt nur mit dem Modul Personal. Vorgabe aus. */
+    public function stempel(): bool { return $this->db->setting('karte.stempel') === '1'; }
+
     public function aussehen(): string { $a = (string)$this->db->setting('karte.aussehen'); return isset(self::AUSSEHEN[$a]) ? $a : 'a'; }
 
     /**
      * Eigene Einstellung eines PCs: sperren und schutz '' (wie allgemein) | 'ja' | 'nein', verzoegerung null (wie allgemein) oder
-     * Sekunden, aussehen '' (wie allgemein) oder Kennung. @return array{sperren:string, verzoegerung:?int, schutz:string, aussehen:string}
+     * Sekunden, aussehen '' (wie allgemein) oder Kennung, knoepfe = Schaltflächen „Abmelden“ und „Herunterfahren“ auf dem Sichtschutz
+     * (nur je PC, Vorgabe aus). @return array{sperren:string, verzoegerung:?int, schutz:string, aussehen:string, knoepfe:bool}
      */
     public function platzRegel(string $platz): array {
         $d = json_decode((string)$this->db->setting('karte.platz.' . $platz), true);
@@ -58,34 +62,78 @@ final class Karten {
         $jn = static fn(mixed $w): string => in_array($w, ['ja', 'nein'], true) ? $w : '';
         $v = is_int($d['verzoegerung'] ?? null) ? max(0, min(self::VERZOEGERUNG_MAX, $d['verzoegerung'])) : null;
         $a = is_string($d['aussehen'] ?? null) && isset(self::AUSSEHEN[$d['aussehen']]) ? $d['aussehen'] : '';
-        return ['sperren' => $jn($d['sperren'] ?? ''), 'verzoegerung' => $v, 'schutz' => $jn($d['schutz'] ?? ''), 'aussehen' => $a];
+        return ['sperren' => $jn($d['sperren'] ?? ''), 'verzoegerung' => $v, 'schutz' => $jn($d['schutz'] ?? ''), 'aussehen' => $a, 'knoepfe' => ($d['knoepfe'] ?? false) === true];
     }
 
-    public function platzSpeichern(string $platz, string $sperren, string $verzoegerung, string $schutz = '', string $aussehen = ''): void {
+    public function platzSpeichern(string $platz, string $sperren, string $verzoegerung, string $schutz = '', string $aussehen = '', bool $knoepfe = false): void {
         if (!$this->db->one('SELECT id FROM arbeitsplaetze WHERE id=?', [$platz])) throw new Problem('Arbeitsplatz nicht gefunden.', 404);
         if (!in_array($sperren, ['', 'ja', 'nein'], true)) throw new Problem('Unbekannte Auswahl beim Sperren.', 422);
         if (!in_array($schutz, ['', 'ja', 'nein'], true)) throw new Problem('Unbekannte Auswahl beim Sichtschutz.', 422);
         if ($aussehen !== '' && !isset(self::AUSSEHEN[$aussehen])) throw new Problem('Unbekanntes Aussehen.', 422);
         $verzoegerung = trim($verzoegerung);
         if ($verzoegerung !== '' && (!ctype_digit($verzoegerung) || (int)$verzoegerung > self::VERZOEGERUNG_MAX)) throw new Problem('Verzögerung: 0 bis ' . self::VERZOEGERUNG_MAX . ' Sekunden (leer = wie allgemein).', 422);
-        if ($sperren === '' && $verzoegerung === '' && $schutz === '' && $aussehen === '') { $this->db->query('DELETE FROM settings WHERE key=?', ['karte.platz.' . $platz]); return; }
-        $this->db->store('karte.platz.' . $platz, (string)json_encode(['sperren' => $sperren, 'verzoegerung' => $verzoegerung === '' ? null : (int)$verzoegerung, 'schutz' => $schutz, 'aussehen' => $aussehen]));
+        if ($sperren === '' && $verzoegerung === '' && $schutz === '' && $aussehen === '' && !$knoepfe) { $this->db->query('DELETE FROM settings WHERE key=?', ['karte.platz.' . $platz]); return; }
+        $this->db->store('karte.platz.' . $platz, (string)json_encode(['sperren' => $sperren, 'verzoegerung' => $verzoegerung === '' ? null : (int)$verzoegerung, 'schutz' => $schutz, 'aussehen' => $aussehen, 'knoepfe' => $knoepfe]));
     }
 
-    /** Sichtschutz an diesem PC. @return array{0:bool,1:string} an, Aussehen */
+    /** Sichtschutz an diesem PC. @return array{0:bool,1:string,2:bool} an, Aussehen, Schaltflächen „Abmelden“ und „Herunterfahren“ */
     public function schutzRegel(string $platz): array {
         $r = $this->platzRegel($platz);
-        return [$r['schutz'] === '' ? $this->sichtschutz() : $r['schutz'] === 'ja', $r['aussehen'] !== '' ? $r['aussehen'] : $this->aussehen()];
+        return [$r['schutz'] === '' ? $this->sichtschutz() : $r['schutz'] === 'ja', $r['aussehen'] !== '' ? $r['aussehen'] : $this->aussehen(), $r['knoepfe']];
     }
 
     // ---- Sichtschutz: zweiter Weg mit Passwort ------------------------------------------------------------------------
     // Mit jeder anerkannten Karte bekommt der Agent eine Marke für diesen PC. Liegt der Sichtschutz, kann eine Person ihn mit
     // Anmeldename und Passwort aufheben: Das Fenster am PC schickt Marke und Eingaben (POST /agent/sichtschutz), der Agent
     // erfährt das Ergebnis bei seiner nächsten Abfrage. Hier liegt nur die Prüfsumme der Marke.
-    private function schutzMarke(string $platz): string {
+    private function schutzMarke(string $platz, string $login = ''): string {
         $marke = bin2hex(random_bytes(16));
-        $this->db->store('karte.schutzstand.' . $platz, (string)json_encode(['t' => hash('sha256', $marke), 'offen' => 0]));
+        $this->db->store('karte.schutzstand.' . $platz, (string)json_encode(['t' => hash('sha256', $marke), 'offen' => 0, 'login' => $login, 'stempel' => []]));
         return $marke;
+    }
+
+    // ---- Stempeln am Sichtschutz ----------------------------------------------------------------------------------------
+    // Das Fenster am PC hat keinen Browser und keine Sitzung. Es schickt die Marke des PCs und den Wunsch (POST /agent/stempel);
+    // er gilt für die Person, deren Karte zuletzt an diesem PC anerkannt wurde. Die Basis merkt ihn nur vor: Das Modul Personal
+    // bekommt die Liste mit seiner nächsten Anfrage (Kopf X-Kienzle-Karte) und stempelt mit der gemerkten Uhrzeit.
+    public const STEMPEL = ['geht' => 'Ausstempeln', 'pause' => 'Pause'];
+    /** Modul, das die vorgemerkten Stempel bekommt (Tests setzen ein anderes). */
+    public static string $stempelModul = 'personal';
+    public const STEMPEL_TAGE = 7;
+    public const STEMPEL_MAX = 40;
+
+    /** @return array{zeit:int,art:string,login:string,platz:string} */
+    public function stempelWunsch(string $marke, string $art): array {
+        if (!isset(self::STEMPEL[$art])) throw new Problem('Unbekannte Auswahl.', 422);
+        $platz = $this->schutzPlatz($marke);
+        if ($platz === null || !$this->an() || !$this->stempel()) throw new Problem('Hier nicht möglich.', 403);
+        $d = json_decode((string)$this->db->setting('karte.schutzstand.' . $platz), true);
+        $login = is_array($d) ? (string)($d['login'] ?? '') : '';
+        if ($login === '' || ($d['offen'] ?? 0) === 1) throw new Problem('Hier nicht möglich. Bitte die Karte auflegen.', 403);
+        $schon = is_array($d['stempel'] ?? null) ? $d['stempel'] : [];
+        if (in_array('geht', $schon, true)) throw new Problem('Ausstempeln ist schon gemerkt.', 409);
+        if (in_array($art, $schon, true)) throw new Problem('Die Pause ist schon gemerkt.', 409);
+        $jetzt = self::jetzt();
+        $d['stempel'] = array_merge($schon, [$art]);
+        $liste = $this->stempelWuensche();
+        $liste[] = ['id' => bin2hex(random_bytes(8)), 'login' => $login, 'art' => $art, 'zeit' => $jetzt];
+        $this->db->transaction(function () use ($platz, $d, $liste): void {
+            $this->db->store('karte.schutzstand.' . $platz, (string)json_encode($d));
+            $this->db->store('karte.stempelwuensche', (string)json_encode(array_slice($liste, -self::STEMPEL_MAX)));
+        });
+        return ['zeit' => $jetzt, 'art' => $art, 'login' => $login, 'platz' => $platz];
+    }
+
+    /** Vorgemerkte Stempel der letzten Tage (älteste zuerst). @return list<array{id:string,login:string,art:string,zeit:int}> */
+    public function stempelWuensche(): array {
+        $roh = json_decode((string)$this->db->setting('karte.stempelwuensche'), true);
+        $out = [];
+        foreach (is_array($roh) ? $roh : [] as $w) {
+            if (!is_array($w) || !is_string($w['id'] ?? null) || !is_string($w['login'] ?? null) || !isset(self::STEMPEL[$w['art'] ?? '']) || !is_int($w['zeit'] ?? null)) continue;
+            if ($w['zeit'] < self::jetzt() - self::STEMPEL_TAGE * 86400) continue;
+            $out[] = ['id' => $w['id'], 'login' => $w['login'], 'art' => $w['art'], 'zeit' => $w['zeit']];
+        }
+        return $out;
     }
 
     /** Sichtschutz per Passwort aufgehoben (Passwort ist schon geprüft). Liefert den PC oder null, wenn die Marke nicht (mehr) gilt. */
@@ -118,13 +166,14 @@ final class Karten {
         return [$r['sperren'] === '' ? $this->sperren() : $r['sperren'] === 'ja', $r['verzoegerung'] ?? $this->verzoegerung()];
     }
 
-    public function speichern(bool $an, bool $sperren, string $passwort, int $verzoegerung = 0, bool $schutz = false, string $aussehen = 'a'): void {
+    public function speichern(bool $an, bool $sperren, string $passwort, int $verzoegerung = 0, bool $schutz = false, string $aussehen = 'a', bool $stempel = false): void {
         if (!isset(self::PASSWORT[$passwort])) throw new Problem('Unbekannte Auswahl beim Passwort.', 422);
         if (!isset(self::AUSSEHEN[$aussehen])) throw new Problem('Unbekanntes Aussehen.', 422);
         if ($verzoegerung < 0 || $verzoegerung > self::VERZOEGERUNG_MAX) throw new Problem('Verzögerung: 0 bis ' . self::VERZOEGERUNG_MAX . ' Sekunden.', 422);
         $this->db->store('karte.verzoegerung', (string)$verzoegerung);
         $this->db->store('karte.schutz', $schutz ? '1' : '0');
         $this->db->store('karte.aussehen', $aussehen);
+        $this->db->store('karte.stempel', $stempel ? '1' : '0');
         $this->db->store('karte.an', $an ? '1' : '0');
         $this->db->store('karte.sperren', $sperren ? '1' : '0');
         $this->db->store('karte.passwort', $passwort);
@@ -307,9 +356,9 @@ final class Karten {
         });
         $name = (string)($wer['display'] !== '' ? $wer['display'] : $wer['login']);
         [$sperren, $nach] = $this->sperrRegel((string)$platz['id']);
-        [$schutz, $aussehen] = $this->schutzRegel((string)$platz['id']);
+        [$schutz, $aussehen, $knoepfe] = $this->schutzRegel((string)$platz['id']);
         $mehr = [];
-        if ($schutz) $mehr['schutz'] = ['aussehen' => $aussehen, 'marke' => $this->schutzMarke((string)$platz['id'])];
+        if ($schutz) $mehr['schutz'] = ['aussehen' => $aussehen, 'marke' => $this->schutzMarke((string)$platz['id'], (string)$wer['login']), 'knoepfe' => $knoepfe, 'stempel' => $this->stempel()];
         else $this->db->query('DELETE FROM settings WHERE key=?', ['karte.schutzstand.' . $platz['id']]);
         return $this->ende($id, $z, $platz, true, $name, $mehr + ['sperren' => $sperren, 'sperren_nach' => $nach, '_protokoll' => ['karte-aufgelegt', $wer['login'] . ' an ' . $platz['name']]]);
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 // (eigene Rechnung nach dem Ablauf der DESFire-Karte); keine echte Karte, kein echter Leser. Nur erfundene Daten.
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
+require_once dirname(__DIR__, 2) . '/core/php/modul/Kienzle.php';
 
 use Kienzle\Core\{Auth, Desfire, Karten, Request, Response, Starter, Web};
 
@@ -409,9 +410,9 @@ function test_sperren_je_pc(): void {
 }
 
 /** Fenster des Sichtschutzes am PC: Anfrage ohne Zugang des Agents. @return array{0:int,1:array} */
-function k_schutz(Browser $b, array $json): array {
+function k_schutz(Browser $b, array $json, string $pfad = '/agent/sichtschutz'): array {
     $h = ['host' => 'kienzle.example.org', 'accept' => 'application/json'];
-    $r = ($b->web)()->handle(new Request('POST', '/agent/sichtschutz', [], [], [], $h, '192.0.2.50', (string)json_encode($json)));
+    $r = ($b->web)()->handle(new Request('POST', $pfad, [], [], [], $h, '192.0.2.50', (string)json_encode($json)));
     return [$r->status, (array)json_decode($r->body, true)];
 }
 
@@ -438,10 +439,19 @@ function test_sichtschutz(): void {
     check($a['schutz']['aussehen'] === 'c' && $a['schutz']['marke'] !== $marke, 'Aussehen je PC, neue Marke je Karte');
     check(k_schutz($admin, ['marke' => $marke, 'login' => 'carla', 'passwort' => $pw])[0] === 403, 'Alte Marke gilt nicht mehr');
     $marke = $a['schutz']['marke'];
+    // Schaltflächen „Abmelden“ und „Herunterfahren“: nur je PC, Vorgabe aus
+    check(($a['schutz']['knoepfe'] ?? null) === false, 'Schaltflächen auf dem Sichtschutz sind in der Vorgabe aus');
+    k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $platz['token']);
+    $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => $platz['id'], 'sperren' => '', 'verzoegerung' => '', 'schutz' => '', 'aussehen' => 'c', 'knoepfe' => '1']);
+    $a = k_auflegen($admin, $platz['token'], $karte);
+    check(($a['schutz']['knoepfe'] ?? null) === true, 'Schaltflächen je PC eingeschaltet');
+    $seite = $admin->get('/verwaltung/sicherheit?bereich=karte')->body;
+    check(str_contains($seite, 'mit Abmelden und Herunterfahren') && preg_match('/name="knoepfe" value="1"[^>]* checked/', $seite) === 1, 'Seite zeigt die Schaltflächen als eingeschaltet');
+    $marke = $a['schutz']['marke'];
     k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $platz['token']);
 
     // Zweiter Weg: Anmeldename und Passwort
-    $ab = static fn() => k_agent($admin, '/agent/abholen', ['version' => '2.6.0', 'stand' => ''], $platz['token']);
+    $ab = static fn() => k_agent($admin, '/agent/abholen', ['version' => '2.7.0', 'stand' => ''], $platz['token']);
     check(!isset($ab()['sichtschutz_offen']), 'Noch nicht aufgehoben');
     check(k_schutz($admin, ['marke' => str_repeat('0', 32), 'login' => 'carla', 'passwort' => $pw])[0] === 403, 'Erfundene Marke');
     check(k_schutz($admin, ['marke' => '../x', 'login' => 'carla', 'passwort' => $pw])[0] === 403, 'Unsinnige Marke');
@@ -494,6 +504,52 @@ function test_karte_fuer_module(): void {
     check($kopf($terminal) === null, 'Karte abgenommen: Kopf leer');
     $admin->post('/verwaltung/karten', ['aktion' => 'speichern', 'passwort' => 'nie']);
     check($kopf($terminal) === null, 'Kartenanmeldung aus: Kopf leer');
+}
+
+/** Stempeln am Sichtschutz: „Ausstempeln“ und „Pause beginnen“ merkt die Basis für die zuletzt anerkannte Karte vor; nur das Modul Personal erfährt es. */
+function test_stempeln_am_sichtschutz(): void {
+    [$env, $st, $admin, $platz, $karte] = k_fertig('nie');
+    Karten::$stempelModul = 'kasse';   // die Testumgebung kennt nur „kasse“ und „beispiel“
+    $kopf = static function (Browser $b, string $modul = 'kasse'): ?array {
+        $h = (string)$b->get('/_auth/' . $modul)->header('X-Kienzle-Karte');
+        return $h === '' ? null : json_decode(rawurldecode($h), true);
+    };
+    $stempel = static fn(string $marke, string $art) => k_schutz($admin, ['marke' => $marke, 'art' => $art], '/agent/stempel');
+    $admin->post('/verwaltung/karten', ['aktion' => 'speichern', 'an' => '1', 'schutz' => '1', 'aussehen' => 'a', 'passwort' => 'nie']);
+    $a = k_auflegen($admin, $platz['token'], $karte);
+    check(($a['schutz']['stempel'] ?? null) === false, 'Vorgabe: kein Stempeln am Sichtschutz');
+    check($stempel($a['schutz']['marke'], 'geht')[0] === 403, 'Ausgeschaltet: Wunsch abgelehnt');
+    $admin->post('/verwaltung/karten', ['aktion' => 'speichern', 'an' => '1', 'schutz' => '1', 'aussehen' => 'a', 'stempel' => '1', 'passwort' => 'nie']);
+    check(str_contains($admin->get('/verwaltung/sicherheit?bereich=karte')->body, 'name="stempel" value="1" checked'), 'Einstellung steht auf der Seite');
+    $a = k_auflegen($admin, $platz['token'], $karte);
+    check(($a['schutz']['stempel'] ?? null) === true, 'Eingeschaltet: Agent erfährt es');
+    $marke = $a['schutz']['marke'];
+    k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $platz['token']);
+    check($stempel(str_repeat('0', 32), 'geht')[0] === 403, 'Erfundene Marke');
+    check($stempel($marke, 'kommt')[0] === 422, 'Nur Ausstempeln und Pause');
+    [$status, $d] = $stempel($marke, 'pause');
+    check($status === 200 && ($d['ok'] ?? false) === true && preg_match('/^\d\d:\d\d$/', (string)($d['zeit'] ?? '')) === 1, 'Pause gemerkt: ' . $status);
+    check($stempel($marke, 'pause')[0] === 409, 'Pause nicht doppelt');
+    check($stempel($marke, 'geht')[0] === 200, 'Nach der Pause noch ausstempeln');
+    [$status, $d] = $stempel($marke, 'geht');
+    check($status === 409 && str_contains((string)($d['error'] ?? ''), 'schon'), 'Ausstempeln nicht doppelt');
+    check($stempel($marke, 'pause')[0] === 409, 'Nach dem Ausstempeln keine Pause mehr');
+    $k = $kopf($admin);
+    check(is_array($k) && !isset($k['login']) && count($k['wuensche'] ?? []) === 2 && $k['wuensche'][0]['login'] === 'carla' && $k['wuensche'][0]['art'] === 'pause' && $k['wuensche'][1]['art'] === 'geht'
+        && is_int($k['wuensche'][0]['zeit']) && preg_match('/^[0-9a-f]{16}$/', $k['wuensche'][0]['id']) === 1, 'Modul Personal bekommt die Wünsche: ' . json_encode($k));
+    check($kopf($admin, 'beispiel') === null, 'Andere Module erfahren nichts');
+    $m = new KienzleModul('kasse', ['KIENZLE_KARTE' => (string)$admin->get('/_auth/kasse')->header('X-Kienzle-Karte')]);
+    check(count($m->kartenStempel()) === 2 && $m->karte() === null, 'Helfer für Module liest die Wünsche, ohne Karte keine Karte');
+    check(str_contains((string)file_get_contents($env->dir . '/audit.log'), 'karte-stempel'), 'Steht im Protokoll');
+    // Nächste Karte: neue Marke, neue Wünsche möglich; mit Passwort aufgehoben: keine Wünsche mehr
+    $a = k_auflegen($admin, $platz['token'], $karte);
+    check($stempel($marke, 'geht')[0] === 403, 'Alte Marke gilt nicht mehr');
+    check(k_schutz($admin, ['marke' => $a['schutz']['marke'], 'login' => 'carla', 'passwort' => 'Wiesen-Blume-Fahrrad-7'])[0] === 200, 'Mit Passwort aufgehoben');
+    check($stempel($a['schutz']['marke'], 'geht')[0] === 403, 'Aufgehobener Sichtschutz nimmt keine Wünsche an');
+    // Nach einigen Tagen fallen die Wünsche weg
+    $env->db->store('karte.stempelwuensche', (string)json_encode([['id' => str_repeat('a', 16), 'login' => 'carla', 'art' => 'geht', 'zeit' => time() - 8 * 86400]]));
+    check($kopf($admin) === null, 'Alte Wünsche werden nicht mehr geliefert');
+    Karten::$stempelModul = 'personal';
 }
 
 run_tests();

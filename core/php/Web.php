@@ -925,7 +925,7 @@ final class Web {
             ->with('X-Kienzle-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), !empty($session['karte'])))
             ->with('X-Kienzle-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master(), JSON_UNESCAPED_UNICODE)))
             ->with('X-Kienzle-Arbeitsplatz', $this->arbeitsplatzKopf($r))
-            ->with('X-Kienzle-Karte', $this->karteKopf($r));
+            ->with('X-Kienzle-Karte', $this->karteKopf($r, $module));
     }
 
     /**
@@ -966,12 +966,15 @@ final class Web {
      * Geprüfte Mitarbeiterkarte auf dem Leser am PC dieses Browsers (für Modulseiten, z. B. das Stempeln im Modul Personal):
      * Anmeldename, seit wann sie liegt und der Arbeitsplatz. Leer ohne Kartenanmeldung, ohne verbundenen Browser oder ohne Karte.
      */
-    private function karteKopf(Request $r): string {
+    private function karteKopf(Request $r, string $module = ''): string {
+        if (!$this->karten()->an()) return '';
         $cookie = (string)$r->cookie(Karten::COOKIE);
-        if ($cookie === '' || !$this->karten()->an()) return '';
-        $platz = $this->karten()->browserPlatz($cookie);
+        $platz = $cookie !== '' ? $this->karten()->browserPlatz($cookie) : null;
         $l = $platz !== null ? $this->karten()->lage($platz) : null;
-        return $l ? rawurlencode((string)json_encode(['login' => (string)$l['login'], 'seit' => (int)$l['seit'], 'platz' => $platz], JSON_UNESCAPED_UNICODE)) : '';
+        $d = $l ? ['login' => (string)$l['login'], 'seit' => (int)$l['seit'], 'platz' => $platz] : [];
+        // Am Sichtschutz vorgemerkte Stempel (Ausstempeln, Pause) gehen nur an das Modul Personal; es merkt sich, was es verarbeitet hat.
+        if ($module === Karten::$stempelModul && ($w = $this->karten()->stempelWuensche())) $d['wuensche'] = $w;
+        return $d ? rawurlencode((string)json_encode($d, JSON_UNESCAPED_UNICODE)) : '';
     }
 
     /** Arbeitsplatz des Browsers für Modulseiten (Name und ob der Agent verbunden ist; leer, wenn unbekannt). */
@@ -1171,6 +1174,7 @@ final class Web {
             . '<label>Aussehen des Sichtschutzes ' . V::hilfe('Der Sichtschutz verdeckt alle Bildschirme des PCs und verschwindet, sobald eine Karte anerkannt ist – oder nach Anmeldename und Passwort (beliebige Taste drücken). '
                 . 'Er schützt vor Blicken und schnellem Zugriff, ersetzt aber nicht die Windows-Sperre: Mit Strg+Alt+Entf kommt man an ihm vorbei. Deshalb am besten zusätzlich „Rechner sperren“ nach einigen Minuten einstellen.')
             . '<select name="aussehen">' . $aussehenWahl . '</select></label>'
+            . V::checkbox('stempel', '1', 'Auf dem Sichtschutz „Ausstempeln“ und „Pause beginnen“ anbieten (braucht das Modul Personal mit Zeiterfassung)', $k->stempel())
             . '<label>Passwort zusätzlich zur Karte<select name="passwort">' . $art . '</select></label>'
             . '<p class="muted">Konten mit Admin-Rechten brauchen immer mindestens einmal am Tag die volle Anmeldung (Passwort und Code oder Passkey). '
             . 'Einstellungen und andere heikle Aktionen fragen nach einer Kartenanmeldung zusätzlich nach dem Passwort.</p><button>Speichern</button></form>';
@@ -1225,7 +1229,7 @@ final class Web {
             [$sp, $nach] = $k->sperrRegel((string)$p['id']);
             $wahl = '';
             foreach (['' => 'Wie oben', 'ja' => 'Sperren', 'nein' => 'Nicht sperren'] as $wert => $text) $wahl .= '<option value="' . $wert . '"' . ($regel['sperren'] === $wert ? ' selected' : '') . '>' . $text . '</option>';
-            [$schutz, $aus] = $k->schutzRegel((string)$p['id']);
+            [$schutz, $aus, $knoepfe] = $k->schutzRegel((string)$p['id']);
             $schutzWahl = '';
             foreach (['' => 'Wie oben', 'ja' => 'Sichtschutz', 'nein' => 'Kein Sichtschutz'] as $wert => $text) $schutzWahl .= '<option value="' . $wert . '"' . ($regel['schutz'] === $wert ? ' selected' : '') . '>' . $text . '</option>';
             $ausWahl = '';
@@ -1235,14 +1239,15 @@ final class Web {
                 . '<td>' . ($n > 0 ? $n . ' Browser' : '<span class="muted">kein Browser</span>') . '</td>'
                 . '<td><select name="schutz" form="' . $f . '" aria-label="Sichtschutz an ' . V::h($p['name']) . '">' . $schutzWahl . '</select></td>'
                 . '<td><select name="aussehen" form="' . $f . '" aria-label="Aussehen des Sichtschutzes an ' . V::h($p['name']) . '">' . $ausWahl . '</select></td>'
+                . '<td><label class="check"><input type="checkbox" name="knoepfe" value="1" form="' . $f . '"' . ($regel['knoepfe'] ? ' checked' : '') . ' aria-label="Schaltflächen Abmelden und Herunterfahren auf dem Sichtschutz an ' . V::h($p['name']) . '"> zeigen</label></td>'
                 . '<td><select name="sperren" form="' . $f . '" aria-label="Sperren an ' . V::h($p['name']) . '">' . $wahl . '</select></td>'
                 . '<td><input type="number" name="verzoegerung" form="' . $f . '" min="0" max="' . Karten::VERZOEGERUNG_MAX . '" value="' . ($regel['verzoegerung'] ?? '') . '" placeholder="wie oben" aria-label="Verzögerung in Sekunden an ' . V::h($p['name']) . '"></td>'
-                . '<td class="muted">' . ($schutz ? 'Sichtschutz (' . ($aus === 'c' ? 'Praxisfarbe' : 'schwarz') . '), ' : '') . ($sp ? ($nach > 0 ? 'sperrt nach ' . $nach . ' s' : 'sperrt sofort') : 'sperrt nicht') . '</td>'
+                . '<td class="muted">' . ($schutz ? 'Sichtschutz (' . ($aus === 'c' ? 'Praxisfarbe' : 'schwarz') . ($knoepfe ? ', mit Abmelden und Herunterfahren' : '') . '), ' : '') . ($sp ? ($nach > 0 ? 'sperrt nach ' . $nach . ' s' : 'sperrt sofort') : 'sperrt nicht') . '</td>'
                 . '<td><span class="row"><button class="small secondary" form="' . $f . '">Speichern</button>'
                 . ($n > 0 ? '<form method="post" action="/verwaltung/karten">' . $this->hidden('browser-trennen', ['platz' => (string)$p['id']])
                     . '<button class="ib rot" title="Verbindung trennen" aria-label="Verbindung trennen" data-loeschen="Alle Browser dieses PCs trennen?">' . V::icon('st:papierkorb') . '</button></form>' : '') . '</span></td></tr>';
         }
-        $o .= '<div class="tabelle-rahmen"><table class="karten-pcs"><thead><tr><th>PC</th><th>Verbunden</th><th>Sichtschutz</th><th>Aussehen</th><th>Rechner</th><th>Nach … Sekunden</th><th>Gilt</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>';
+        $o .= '<div class="tabelle-rahmen"><table class="karten-pcs"><thead><tr><th>PC</th><th>Verbunden</th><th>Sichtschutz</th><th>Aussehen</th><th>Abmelden, Herunterfahren ' . V::hilfe('Zeigt auf dem Sichtschutz dieses PCs unten rechts zwei kleine Schaltflächen: „Abmelden“ meldet das Windows-Konto ab, „Herunterfahren“ schaltet den PC aus. Beides fragt vorher nach. Achtung: Nicht gespeicherte Arbeit in offenen Programmen geht dabei verloren, und jede Person am PC kann die Schaltflächen bedienen. Nur mit Sichtschutz.') . '</th><th>Rechner</th><th>Nach … Sekunden</th><th>Gilt</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>';
         return $o;
     }
 
@@ -1255,7 +1260,7 @@ final class Web {
                 case 'speichern':
                     $v = $r->field('verzoegerung', 6);
                     if ($v !== '' && !ctype_digit($v)) throw new Problem('Verzögerung: bitte eine Zahl in Sekunden.', 422);
-                    $k->speichern($r->field('an') === '1', $r->field('sperren') === '1', $r->field('passwort', 10), (int)$v, $r->field('schutz') === '1', $r->field('aussehen', 3) ?: 'a');
+                    $k->speichern($r->field('an') === '1', $r->field('sperren') === '1', $r->field('passwort', 10), (int)$v, $r->field('schutz') === '1', $r->field('aussehen', 3) ?: 'a', $r->field('stempel') === '1');
                     $this->audit->write($admin, 'karten-einstellungen', ($k->an() ? 'an' : 'aus') . ', sperren ' . ($k->sperren() ? 'ja' : 'nein') . ', passwort ' . $k->passwort());
                     $this->flash('Gespeichert.');
                     break;
@@ -1274,7 +1279,7 @@ final class Web {
                     break;
                 case 'platz-regel':
                     $p = $this->ap()->holen($r->field('platz', 20)) ?? throw new Problem('Arbeitsplatz nicht gefunden.', 404);
-                    $k->platzSpeichern($p['id'], $r->field('sperren', 5), $r->field('verzoegerung', 6), $r->field('schutz', 5), $r->field('aussehen', 3));
+                    $k->platzSpeichern($p['id'], $r->field('sperren', 5), $r->field('verzoegerung', 6), $r->field('schutz', 5), $r->field('aussehen', 3), $r->field('knoepfe') === '1');
                     $this->audit->write($admin, 'karten-pc-einstellung', (string)$p['name']);
                     $this->flash('Gespeichert für „' . $p['name'] . '“. Gilt ab dem nächsten Auflegen einer Karte.');
                     break;
@@ -3656,6 +3661,16 @@ final class Web {
             $this->karten()->schutzOeffnen($p['id']);
             $this->audit->write((string)$user['login'], 'sichtschutz-auf', (string)$p['name']);
             return Response::json(['ok' => true]);
+        }
+        // Stempeln am Sichtschutz (Ausstempeln, Pause beginnen): wie oben mit der Marke des PCs; gilt für die zuletzt anerkannte Karte.
+        if ($r->path === '/agent/stempel' && $r->method === 'POST') {
+            try {
+                $w = $this->karten()->stempelWunsch((string)($json['marke'] ?? ''), (string)($json['art'] ?? ''));
+            } catch (Problem $e) {
+                return Response::json(['error' => $e->getMessage()], $e->http);
+            }
+            $this->audit->write($w['login'], 'karte-stempel', $w['art'] . ' an ' . (string)($this->ap()->holen($w['platz'])['name'] ?? ''));
+            return Response::json(['ok' => true, 'zeit' => date('H:i', $w['zeit'])]);
         }
         $platz = $this->ap()->pruefen($r->header('authorization'));
         if (!$platz) return $fail(401, 'Arbeitsplatz unbekannt oder entfernt. Bitte das Paket auf diesem PC neu einrichten.');

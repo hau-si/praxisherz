@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.198",
+    "punkte": [
+      {
+        "titel": "Sichtschutz: Abmelden und Herunterfahren",
+        "text": "Auf dem Sichtschutz (erscheint, wenn die Mitarbeiterkarte abgenommen wird) können je PC die Schaltflächen „Abmelden“ und „Herunterfahren“ stehen – jeweils mit Rückfrage. Einschalten unter Einrichtung → Sicherheit → Karten in der Tabelle der PCs.",
+        "link": "/verwaltung/sicherheit?bereich=karte",
+        "modul": "admin"
+      },
+      {
+        "titel": "Stempeln mit der Karte am eigenen PC",
+        "text": "Auf Wunsch stempelt die erste Anmeldung mit der Mitarbeiterkarte am Tag den Arbeitsbeginn von selbst (Personal → Einstellungen → Zeiterfassung). Auf dem Sichtschutz gibt es dann „Pause beginnen“ und „Ausstempeln“ (Einrichtung → Sicherheit → Karten); wer die Karte wieder auflegt, beendet die Pause.",
+        "link": "/personal/einstellungen#zeit",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.197",
     "punkte": [
       {

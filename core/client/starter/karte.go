@@ -76,6 +76,8 @@ type SchutzVorgabe struct {
 	Aussehen string `json:"aussehen"`
 	Marke    string `json:"marke"`
 	Praxis   string `json:"praxis"`
+	Knoepfe  bool   `json:"knoepfe"` // „Abmelden“ und „Herunterfahren“ zeigen
+	Stempel  bool   `json:"stempel"` // „Pause beginnen“ und „Ausstempeln“ zeigen
 }
 
 // Kartenwaechter hält den Zustand zwischen zwei Blicken auf den Leser.

@@ -1,5 +1,26 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.198
+
+- **Sichtschutz mit Schaltflächen (Praxisherz-Agent 2.7.0, Wünsche der Praxis; keine Entwürfe gezeigt):**
+  - **„Abmelden“ und „Herunterfahren“** – je PC einstellbar unter Einrichtung → Sicherheit → Karten, Tabelle „PCs mit Kartenleser“
+    (Vorgabe aus). Beide fragen vorher nach („Ja, …“ / „Abbrechen“); die Rückfrage verschwindet nach 12 Sekunden von selbst. Windows
+    meldet ab bzw. fährt herunter, ohne Programme zum Beenden zu zwingen (Programme mit ungespeicherter Arbeit dürfen nachfragen).
+  - **„Pause beginnen“ und „Ausstempeln“** – allgemeine Einstellung „Auf dem Sichtschutz Ausstempeln und Pause beginnen anbieten“
+    (Vorgabe aus; braucht das Modul Personal ab 0.1.0-beta.29). Der Klick gilt für die Person, deren Karte zuletzt an diesem PC
+    anerkannt wurde, und zählt mit der Uhrzeit des Klicks. Die Basis merkt ihn vor (`POST /agent/stempel` mit der Marke des PCs, je
+    Abnehmen der Karte einmal Pause und einmal Ausstempeln, Eintrag im Protokoll) und gibt die Liste dem Modul Personal mit dessen nächster
+    Anfrage (Kopf `X-Kienzle-Karte`, Feld `wuensche`, PHP `$k->kartenStempel()`; höchstens 7 Tage, 40 Einträge). Am Bildschirm steht
+    deshalb „… gemerkt“. Den Namen der Person zeigt der Sichtschutz nicht.
+  - Hinweis: Wer am Sichtschutz steht, kann für die zuletzt angemeldete Person Pause oder Ausstempeln auslösen (wie an einer Stempeluhr
+    ohne Karte); einstempeln geht dort nicht.
+- Hinweis-Antwort der Module: Feld `stempel.meldung` – hat ein Modul gerade von selbst gestempelt (Anmeldung mit der Mitarbeiterkarte), zeigt
+  die Basis den Satz einmal an.
+- Suche der Seitenleiste: „Herunterfahren“, „Abmelden“, „Ausstempeln“, „Pause“ führen zu den neuen Einstellungen.
+- Mitgeliefertes Modul Personal 0.1.0-beta.29.
+- **Nicht geprüft:** unter Windows (Fenster, Mausklick, Abmelden, Herunterfahren), mit echter Karte und echtem Leser, auf der VM. Geprüft mit
+  Tests (Logik der Schaltflächen, Lage und Treffer, Anfrage an den Server, Seiten); das Programm baut für Windows und macOS.
+
 ## 0.22.0-beta.197
 
 - **Module erfahren die aufliegende Mitarbeiterkarte:** Liegt am PC des Browsers eine geprüfte Karte auf dem Leser, reicht die Basis
