@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.192
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.11 (Aortenscreening: Ziffer 01747 und Zeile „Anamnese“). An der Basis selbst ändert sich nichts.
+
 ## 0.22.0-beta.191
 
 - Mitgeliefertes Modul Sono 0.1.0-beta.10 (Leistungsziffern für Thorax und Urogenital vorbelegt). An der Basis selbst ändert sich nichts.
