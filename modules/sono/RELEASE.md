@@ -1,5 +1,15 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.7
+
+- **Neue Standarduntersuchung „Thoraxsonographie“** (Wunsch der Praxis): Bausteine für Pleura, Pleuraraum und Lunge je Seite, Zwerchfell,
+  Thoraxwand und (orientierend) Herzbeutel; der Normalbefund ist wie überall vorgewählt. Diagnosen an den auffälligen Bausteinen, z. B.
+  Pleuraerguss J90, Pneumothorax J93.9, Pneumonie J18.9, Atelektase J98.1, Rippenfraktur S22.32 (Vorschläge, **nicht fachlich geprüft**).
+  Vier neue Standard-Messwerte: Pleuraerguss rechts/links Tiefe (mm) und geschätzte Menge (ml).
+- Die Untersuchung steht bei „Neue Untersuchung“, unter „Bausteine“ und bei den Schnellstarts zur Wahl; eigenes Symbol (mit Basis ab
+  0.22.0-beta.188, sonst nur der Name). In der Warteliste des Geräts heißt sie „Thoraxsonographie“ (Kennung THX), im Netzwerkordner „Thorax“.
+- Nur mit Tests geprüft; nicht am Gerät, nicht mit T2med, nicht auf der VM.
+
 ## 0.1.0-beta.6
 
 - **Symbol je Untersuchungsart** (Abdomen, Urogenital, Carotis-Duplex, Echokardiographie, Beinvenen, Schilddrüse): bei „Neue Untersuchung“, in der

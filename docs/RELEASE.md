@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.188
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.7: neue Standarduntersuchung „Thoraxsonographie“ mit Befundbausteinen (Bausteine nicht fachlich geprüft).
+- Mitgeliefertes Modul Aufgaben 0.1.0-beta.27 (nur ein Test, der an festen Kalendertagen hing).
+- Neues Symbol `sono-thorax` in der Symboltabelle (Gruppe „Sonographie“). Die Suche in der Seitenleiste findet „Thorax“, „Lunge“, „Pleura“
+  und „Pleuraerguss“. Eintrag unter „Neu in Praxisherz“. Nicht auf der VM.
+
 ## 0.22.0-beta.187
 
 - Mitgeliefertes Modul Fragebogen 0.1.0-beta.29: Rauchen mit Packungsjahren, Art des Eintrags in T2med je Frage (eigener Freitext mit
