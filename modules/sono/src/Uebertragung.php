@@ -179,9 +179,11 @@ final class Uebertragung {
                     $mehr = self::offen($s, $befund);
                     // Leistung: mit eigenem Kürzel als eigene Freitextzeile, sonst als abgesetzte Zeile im Sono-Eintrag
                     $lk = Speicher::wert('leistung_kuerzel', Bausteine::LEISTUNG_KUERZEL);
-                    $leistung = Bausteine::text($s['art'], $befund)['leistung'];
-                    $weitere = $lk !== '' && $leistung ? [['kuerzel' => $lk, 'text' => $leistung['text']]] : [];
-                    $fhir->eintragAblegen($s['kontext'], $token, $kuerzel, Bausteine::akte($s['art'], $befund, Speicher::wert('akte_umfang', 'voll'), date('d.m.Y', $zeit), $lk === ''), $jetzt, $mehr['diagnosen'], $mehr['procedere'], $weitere);
+                    $text = Bausteine::text($s['art'], $befund);
+                    $leistung = $text['leistung'];
+                    $weitere = $text['anamnese'] !== '' ? [['art' => 'anamnese', 'kuerzel' => '', 'text' => $text['anamnese']]] : [];   // Anamnese immer als eigene Zeile
+                    if ($lk !== '' && $leistung) $weitere[] = ['kuerzel' => $lk, 'text' => $leistung['text']];
+                    $fhir->eintragAblegen($s['kontext'], $token, $kuerzel, Bausteine::akte($s['art'], $befund, Speicher::wert('akte_umfang', 'voll'), date('d.m.Y', $zeit), $lk === '', false), $jetzt, $mehr['diagnosen'], $mehr['procedere'], $weitere);
                     $merken = $pdo->prepare('INSERT INTO gesendet (studie, patient, art, schluessel, rel, zeit) VALUES (?, ?, ?, ?, ?, ?)');
                     foreach ($mehr['diagnosen'] as $d) $merken->execute([$id, self::patientKennung($s), 'dx', $d['icd'], $d['rel'], $jetzt]);
                     if ($mehr['procedere'] !== '') $merken->execute([$id, self::patientKennung($s), 'proc', sha1($mehr['procedere']), '', $jetzt]);

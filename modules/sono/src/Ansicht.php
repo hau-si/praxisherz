@@ -259,12 +259,13 @@ final class Ansicht {
     // ---- Voruntersuchungen -------------------------------------------------------------------------------------------------------
     public static function vorher(array $s, array $vorher, int $vgl, string $bereich): string {
         if (!$vorher) return '';
-        $o = '<details class="fold so-vorher" id="so-vorher"' . ($vgl ? ' open' : '') . '><summary><span>Voruntersuchungen</span><span class="zaehler leise">' . count($vorher) . '</span></summary><ul class="so-vorliste">';
+        $o = '<details class="fold so-vorher" id="so-vorher"' . ($vgl || in_array($s['status'], Studien::OFFEN, true) ? ' open' : '') . '><summary><span>Voruntersuchungen</span><span class="zaehler leise">' . count($vorher) . '</span></summary><ul class="so-vorliste">';
         foreach ($vorher as $v) {
             $o .= '<li' . ((int)$v['id'] === $vgl ? ' class="an"' : '') . '><a href="' . sono_h(self::u('/', ['id' => $s['id'], 'vgl' => $v['id'], 'bereich' => $bereich])) . '#so-vergleich"><strong>' . date('d.m.Y', (int)($v['bilder_zeit'] ?: $v['erstellt'])) . '</strong> '
                 . self::artIco((string)$v['art']) . sono_h(Bausteine::ARTEN[$v['art']] ?? 'Sono') . ($v['quelle'] === 'import' ? ' (übernommen)' : '') . ' · ' . (int)$v['bilder'] . ' Bilder</a></li>';
         }
-        return $o . '</ul></details>';
+        $ohne = !array_filter($vorher, static fn($v) => $v['quelle'] !== 'import');
+        return $o . '</ul>' . ($ohne ? '<p class="hinweis">Übernommene Bilder haben keinen Befundtext. Zum Vergleichen ein Datum anklicken.</p>' : '') . '</details>';
     }
 
     public static function vergleich(array $s, array $v, array $text, array $bilder, bool $uebernehmbar, string $bereich): string {

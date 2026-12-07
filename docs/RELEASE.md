@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.193
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.12 (Anamnese als eigene Zeile in T2med, Voruntersuchungen aufgeklappt und sicherer zugeordnet).
+  An der Basis selbst ändert sich nichts.
+
 ## 0.22.0-beta.192
 
 - Mitgeliefertes Modul Sono 0.1.0-beta.11 (Aortenscreening: Ziffer 01747 und Zeile „Anamnese“). An der Basis selbst ändert sich nichts.
