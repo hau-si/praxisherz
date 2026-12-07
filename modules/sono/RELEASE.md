@@ -1,5 +1,11 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.7
+
+- **Kürzel des Akteneintrags jetzt „s“** (Wunsch des Nutzers): T2med führt Sonographie als Karteikartentyp mit dem Kürzel „s“. Mit der früheren
+  Vorgabe „SONO“ kannte T2med den Typ nicht, der Befund stand unter „Sonstige“. Neue Installationen schicken „s“; stand in den Einstellungen
+  noch „SONO“, wird es einmalig auf „s“ umgestellt (DB 5). Ein anderes eingetragenes Kürzel bleibt. Nicht mit echtem T2med geprüft.
+
 ## 0.1.0-beta.6
 
 - **Symbol je Untersuchungsart** (Abdomen, Urogenital, Carotis-Duplex, Echokardiographie, Beinvenen, Schilddrüse): bei „Neue Untersuchung“, in der

@@ -175,7 +175,7 @@ final class Uebertragung {
                     $pdo->prepare('UPDATE studien SET tiff_ok = 1 WHERE id = ?')->execute([$id]);
                 }
                 if (in_array('eintrag', $teile, true)) {
-                    $kuerzel = Speicher::wert('akte_kuerzel', 'SONO');
+                    $kuerzel = Speicher::wert('akte_kuerzel', 's');
                     $mehr = self::offen($s, $befund);
                     $fhir->eintragAblegen($s['kontext'], $token, $kuerzel, Bausteine::akte($s['art'], $befund, Speicher::wert('akte_umfang', 'voll'), date('d.m.Y', $zeit)), $jetzt, $mehr['diagnosen'], $mehr['procedere']);
                     $merken = $pdo->prepare('INSERT INTO gesendet (studie, patient, art, schluessel, rel, zeit) VALUES (?, ?, ?, ?, ?, ?)');

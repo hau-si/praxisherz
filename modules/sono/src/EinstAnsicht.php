@@ -142,8 +142,8 @@ final class EinstAnsicht {
     }
 
     private static function akte(): string {
-        $o = '<section class="card" id="akte"><h2>Eintrag in T2med ' . Ansicht::hilfe('Beim Übertragen entsteht in der Patientenakte ein Texteintrag mit diesem Kürzel und das PDF als Dokument. T2med nimmt Einträge nur an, solange die Akte aus T2med heraus geöffnet wurde (höchstens 4 Stunden).') . '</h2>' . self::form('akte', 'akte')
-            . '<div class="so-felder"><label>Kürzel des Eintrags<input name="akte_kuerzel" maxlength="12" pattern="[A-Za-z0-9ÄÖÜäöü]{1,12}" value="' . self::h(Speicher::wert('akte_kuerzel', 'SONO')) . '"></label><label>Inhalt des Eintrags<select name="akte_umfang">';
+        $o = '<section class="card" id="akte"><h2>Eintrag in T2med ' . Ansicht::hilfe('Beim Übertragen entsteht in der Patientenakte ein Texteintrag mit diesem Kürzel und das PDF als Dokument. Das Kürzel muss es in T2med als Karteikartentyp geben (Vorgabe „s“ = Sono), sonst steht der Eintrag dort unter „Sonstige“. T2med nimmt Einträge nur an, solange die Akte aus T2med heraus geöffnet wurde (höchstens 4 Stunden).') . '</h2>' . self::form('akte', 'akte')
+            . '<div class="so-felder"><label>Kürzel des Eintrags<input name="akte_kuerzel" maxlength="12" pattern="[A-Za-z0-9ÄÖÜäöü]{1,12}" value="' . self::h(Speicher::wert('akte_kuerzel', 's')) . '"></label><label>Inhalt des Eintrags<select name="akte_umfang">';
         foreach (self::UMFANG as $id => $t) $o .= '<option value="' . $id . '"' . (Speicher::wert('akte_umfang', 'voll') === $id ? ' selected' : '') . '>' . self::h($t) . '</option>';
         $o .= '</select></label></div><p><label class="check"><input type="checkbox" name="akte_tiff" value="1"' . (Speicher::wert('akte_tiff') === '1' ? ' checked' : '') . '> Bilder zusätzlich als eine TIFF-Datei in die Akte (eine Seite je Bild) '
             . Ansicht::hilfe('Die für das PDF gewählten Bilder stehen immer im Befund-PDF. Mit diesem Haken kommen sie zusätzlich als eigene, mehrseitige Bilddatei in die Akte. Ob T2med solche Dateien annimmt und anzeigt, bitte zuerst an einem Testpatienten ausprobieren.') . '</label></p>'

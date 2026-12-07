@@ -112,7 +112,10 @@ $a = array_values(array_filter(Aufgaben::anstehend(), fn($x) => (int)$x['id'] ==
 check($a['erledigt']['login'] === 'anna' && $a['erledigt']['kuerzel'] === 'AM' && $a['gruppe'] === 'heute', 'wer zuerst abhakt, steht drin');
 check(fehler(fn() => Aufgaben::zuruecknehmen($kuehl, $ben, false), 'jemand anderes'), 'fremden Haken nicht zurücknehmen');
 Aufgaben::zuruecknehmen($kuehl, $ben, true);
+// Der feste Tag liegt sonst vor dem Anlegen der Aufgaben (Durchgänge vor dem Anlegen gibt es nicht) – der Test hinge am heutigen Datum.
+Speicher::pdo()->exec('UPDATE aufgaben SET erstellt = ' . strtotime('2026-11-01 00:00'));
 $st = Aufgaben::stand(Aufgaben::anstehend(['platz' => $labor, 'funktionen' => [$impf]], '2026-12-02'));
+Speicher::pdo()->exec('UPDATE aufgaben SET erstellt = ' . time());
 check($st === ['offen' => 3, 'gesamt' => 3], 'Zählung: heute und diese Woche, das Quartal erst in den letzten 7 Tagen: ' . json_encode($st));
 check(Aufgaben::stand(Aufgaben::anstehend(['platz' => $labor, 'funktionen' => [$impf]], '2026-12-28'))['gesamt'] === 4, 'Quartalsaufgabe zählt kurz vor dem Ende mit');
 Aufgaben::abhaken($kuehl, $anna, strtotime('yesterday 08:00'));
