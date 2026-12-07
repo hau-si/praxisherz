@@ -209,6 +209,19 @@ try {
     $autoApp->storeInvoice(['number' => 'RE2026-0061'] + $parsed);
     $cardPay = $autoApp->startInvoice($v4, ['request_id' => App::id(), 'invoice_id' => $autoApp->state($v4, $b4)['invoices'][0]['id']]);
     check(!isset($cardPay['quittung']), 'Quittung bei Kartenzahlung gedruckt');
+    // Einstellung „Quittung automatisch drucken bei Kartenzahlung“: nach dem Erfolg genau ein Druck (Testmodus: simuliert).
+    $kartenValues = $autoValues; $kartenValues['printing']['card_receipt_auto'] = true; $kartenValues['printing']['cash_receipt_auto'] = false;
+    $kartenValues['app']['state_dir'] = sys_get_temp_dir() . '/ks-t2med-karte-' . bin2hex(random_bytes(6)); $dirs[] = $kartenValues['app']['state_dir'];
+    $kartenApp = new App(new Config($kartenValues)); $kartenApp->db->migrate();
+    [$v5, $b5] = visit($kartenApp);
+    $kartenApp->storeInvoice(['number' => 'RE2026-0070'] + $parsed);
+    $rechnung = static fn(string $nr): string => array_values(array_filter($kartenApp->state($v5, $b5)['invoices'], static fn($i) => ($i['number'] ?? $i['invoice_number'] ?? '') === $nr))[0]['id'];
+    $karte = $kartenApp->startInvoice($v5, ['request_id' => App::id(), 'invoice_id' => $rechnung('RE2026-0070')]);
+    check(($karte['method'] ?? '') === 'card' && $karte['payment_status'] !== 'successful', 'Kartenzahlung nicht gestartet: ' . json_encode($karte));
+    check($kartenApp->db->one('SELECT status FROM receipt_prints WHERE payment_id=?', [$karte['id']]) === null, 'Quittung schon vor dem Erfolg der Kartenzahlung gedruckt');
+    $kartenApp->mock($v5, ['payment_id' => $karte['id'], 'status' => 'successful']);
+    $drucke = $kartenApp->db->query('SELECT request_id, status FROM receipt_prints WHERE payment_id=?', [$karte['id']])->fetchAll();
+    check(count($drucke) === 1 && $drucke[0]['status'] === 'simulated' && $drucke[0]['request_id'] === 'quittung-' . $karte['id'], 'Quittung nach Kartenzahlung nicht automatisch gedruckt: ' . json_encode($drucke));
     $badValues = $autoValues; $badValues['printing']['cash_receipt_auto'] = 'ja';
     try { new Config($badValues); throw new RuntimeException('Ungültiger Wert akzeptiert'); } catch (\RuntimeException $e) { check(str_contains($e->getMessage(), 'cash_receipt_auto'), 'Falsche Ablehnung: ' . $e->getMessage()); }
     // Abgelaufene, nie kassierte Rechnungen werden nicht angeboten und später entfernt.

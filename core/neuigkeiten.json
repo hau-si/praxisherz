@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.195",
+    "punkte": [
+      {
+        "titel": "Kasse: Quittung nach Kartenzahlung von selbst",
+        "text": "Auf Wunsch druckt der Bondrucker nach jeder erfolgreichen Kartenzahlung sofort den Beleg. Einschalten unter Kasse → Einstellungen → Bondrucker.",
+        "link": "/kasse/einstellungen#s-printing",
+        "modul": "kasse"
+      },
+      {
+        "titel": "SMS: Zeichen und Anzahl",
+        "text": "Unter dem SMS-Text sehen Sie beim Schreiben, wie viele Zeichen der Text hat und als wie viele SMS er verschickt wird.",
+        "link": "/telefon/sms",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.194",
     "punkte": [
       {

@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.195
+
+- Mitgelieferte Module Kasse 2.3.4-beta.99 (Quittung automatisch drucken bei Kartenzahlung) und Telefon 0.1.0-beta.69 (Zeichen und Anzahl
+  der SMS unter dem SMS-Text). Suche der Seitenleiste um passende Wörter ergänzt.
+
 ## 0.22.0-beta.194
 
 - Mitgeliefertes Modul Fragebogen 0.1.0-beta.30 (Editor mit Gliederung zum Ziehen, Einstellung für neue Kontaktdaten). Suche der
