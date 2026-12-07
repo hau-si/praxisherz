@@ -1,5 +1,16 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.31
+
+- **Kürzel wie in T2med vorbelegt** (Wunsch des Nutzers, nach der Liste der Karteikartentypen von T2med): Familienanamnese „fa“, Sozialanamnese
+  „soz“, Alkohol „alc“ gelten, solange unter Einstellungen → „Eintragstypen in T2med“ nichts gespeichert wurde. Wer die Felder leer speichert,
+  behält die Antworten wie bisher im Eintrag des Fragebogens.
+- **Rauchen geht an den Karteikartentyp Nikotin:** Die fertige Gruppe „Rauchen (mit Packungsjahren)“ und die mitgelieferten Muster schicken den
+  eigenen Eintrag mit dem Kürzel „nic“ statt „Rauchen“. Vorhandene Fragebögen ändern sich nicht: dort im Editor bei den Rauchen-Fragen die
+  Überschrift auf „nic“ stellen oder das Muster neu hinzufügen.
+- Eine leere Antwort erzeugt keinen eigenen Eintrag mehr („Pat: –“).
+- Nicht mit echtem T2med geprüft.
+
 ## 0.1.0-beta.30
 
 - **Editor übersichtlicher** (Wunsch des Nutzers, gewählt: Entwurf A): Links steht die **Gliederung** – jede Frage eine kurze Zeile mit Nummer,

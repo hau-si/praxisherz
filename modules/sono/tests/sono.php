@@ -271,7 +271,7 @@ $s = Studien::eins($id);
 check($s['status'] === 'uebertragen' && count($fhir->dokumente) === 1 && count($fhir->eintraege) === 1, 'Dokument nie doppelt');
 check(count($fhir->bilder) === 1 && (int)$s['tiff_ok'] === 1 && str_starts_with($fhir->bilder[0][1], "II*\0") && str_contains($fhir->bilder[0][2], 'Bilder'), 'Bilder-TIFF einmal übertragen');
 Speicher::setzen('akte_tiff', '');
-check($fhir->dokumente[0][1] === 'geheim-token' && str_starts_with($fhir->dokumente[0][2], '%PDF') && $fhir->eintraege[0][1] === 'SONO' && str_contains($fhir->eintraege[0][2], 'Steatose I°'), 'Inhalt der Übertragung');
+check($fhir->dokumente[0][1] === 'geheim-token' && str_starts_with($fhir->dokumente[0][2], '%PDF') && $fhir->eintraege[0][1] === 's' && str_contains($fhir->eintraege[0][2], 'Steatose I°'), 'Inhalt der Übertragung');
 check(Uebertragung::pdfDatei($id) !== null, 'PDF gemerkt');
 wirft(fn() => Studien::befundSpeichern($k, $id, $b, 'anna'), 'übertragener Befund ist nicht änderbar');
 Uebertragung::abschliessen($k, $fhir, $hand, 'anna', false);

@@ -11,7 +11,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/sono';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 4;
+    public const VERSION = 5;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/sono.db';
@@ -144,6 +144,10 @@ final class Speicher {
             // Auslagern: nas = Ort der Datei im Netzwerkordner (JSON z = Ziel, o = Ordner, n = Dateiname); ausgelagert = Zeit, seit der die große
             // Datei nur noch dort liegt (Vorschaubild bleibt); geholt = Zeit des Zurückholens; hol_job/hol_zeit = laufende Anfrage an die Basis
             foreach (["nas TEXT NOT NULL DEFAULT ''", 'ausgelagert INTEGER NOT NULL DEFAULT 0', 'geholt INTEGER NOT NULL DEFAULT 0', "hol_job TEXT NOT NULL DEFAULT ''", 'hol_zeit INTEGER NOT NULL DEFAULT 0'] as $spalte) $pdo->exec('ALTER TABLE bilder ADD COLUMN ' . $spalte);
+        }
+        if ($v < 5) {
+            // Kürzel des Akteneintrags: T2med führt Sonographie als Karteikartentyp „s“ (Angabe des Nutzers); die frühere Vorgabe „SONO“ kennt T2med nicht.
+            $pdo->exec("UPDATE einstellungen SET wert = 's' WHERE name = 'akte_kuerzel' AND wert = 'SONO'");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

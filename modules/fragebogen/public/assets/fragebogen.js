@@ -186,13 +186,13 @@
     }
     /** Fertige Gruppe „Rauchen“: Ja/Nein, bei Ja Zigaretten je Tag und Jahre, dazu das Rechenfeld Packungsjahre (alles danach änderbar). */
     function rauchen() {
-      var ja = {id: neueId(), typ: 'janein', frage: 'Rauchen Sie?', kurz: 'Raucher', pflicht: false, eintrag: {art: 'freitext', titel: 'Rauchen'}};
+      var ja = {id: neueId(), typ: 'janein', frage: 'Rauchen Sie?', kurz: 'Raucher', pflicht: false, eintrag: {art: 'freitext', titel: 'nic'}};
       bausteine.push(ja);            // kurz einhängen, damit neueId() keine Kennung doppelt vergibt
-      var zig = {id: neueId(), typ: 'zahl', frage: 'Wie viele Zigaretten rauchen Sie pro Tag?', kurz: 'Zigaretten/Tag', pflicht: false, min: 0, max: 200, wenn: {id: ja.id, wert: 'ja'}, eintrag: {art: 'freitext', titel: 'Rauchen'}};
+      var zig = {id: neueId(), typ: 'zahl', frage: 'Wie viele Zigaretten rauchen Sie pro Tag?', kurz: 'Zigaretten/Tag', pflicht: false, min: 0, max: 200, wenn: {id: ja.id, wert: 'ja'}, eintrag: {art: 'freitext', titel: 'nic'}};
       bausteine.push(zig);
-      var jahre = {id: neueId(), typ: 'zahl', frage: 'Seit wie vielen Jahren rauchen Sie?', kurz: 'Raucher seit', einheit: 'Jahren', pflicht: false, min: 0, max: 100, wenn: {id: ja.id, wert: 'ja'}, eintrag: {art: 'freitext', titel: 'Rauchen'}};
+      var jahre = {id: neueId(), typ: 'zahl', frage: 'Seit wie vielen Jahren rauchen Sie?', kurz: 'Raucher seit', einheit: 'Jahren', pflicht: false, min: 0, max: 100, wenn: {id: ja.id, wert: 'ja'}, eintrag: {art: 'freitext', titel: 'nic'}};
       bausteine.push(jahre);
-      var py = {id: neueId(), typ: 'ergebnis', frage: 'Packungsjahre', kurz: 'Packungsjahre', rechnung: 'packyears', zig: zig.id, jahre: jahre.id, stufen: [], eintrag: {art: 'freitext', titel: 'Rauchen'}};
+      var py = {id: neueId(), typ: 'ergebnis', frage: 'Packungsjahre', kurz: 'Packungsjahre', rechnung: 'packyears', zig: zig.id, jahre: jahre.id, stufen: [], eintrag: {art: 'freitext', titel: 'nic'}};
       bausteine.splice(bausteine.length - 3, 3);
       return [ja, zig, jahre, py];
     }
@@ -377,7 +377,7 @@
             var eigen = b.eintrag && typeof b.eintrag === 'object' ? b.eintrag : null;
             Object.keys(daten.eintraege).forEach(function (a) { var o = el('option', '', daten.eintraege[a]); o.value = 'a:' + a; o.selected = !!eigen && eigen.art === a; art.appendChild(o); });
             if (b.typ !== 'ergebnis') Object.keys(daten.eintragstypen || {}).forEach(function (t) { var o = el('option', '', daten.eintragstypen[t] + ' (Eintragstyp)'); o.value = 't:' + t; o.selected = b.eintrag === t; art.appendChild(o); });
-            var ueber = input(eigen ? eigen.titel : '', 20); ueber.placeholder = 'z. B. Rauchen'; ueber.disabled = !eigen;
+            var ueber = input(eigen ? eigen.titel : '', 20); ueber.placeholder = 'z. B. nic'; ueber.disabled = !eigen;
             art.addEventListener('change', function () {
               var w = art.value;
               if (w.indexOf('a:') === 0) b.eintrag = {art: w.slice(2), titel: ueber.value};

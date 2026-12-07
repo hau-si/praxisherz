@@ -10,7 +10,7 @@
   - „Das Auflegen der Karte am eigenen PC beendet eine laufende Pause“ (Vorgabe an).
   Beides gilt nur, wenn die angemeldete Person die eigene Karte aufgelegt hat (nicht am Stempel-Terminal mit fremdem Konto), je Auflegen
   einmal. Die Basis zeigt danach kurz „Kommen um … gestempelt. (Mitarbeiterkarte)“.
-- **„Pause beginnen“ und „Ausstempeln“ auf dem Sichtschutz** (Basis ab 0.22.0-beta.198, dort einzuschalten unter Einrichtung →
+- **„Pause beginnen“ und „Ausstempeln“ auf dem Sichtschutz** (Basis ab 0.22.0-beta.199, dort einzuschalten unter Einrichtung →
   Sicherheit → Karten): Die Basis merkt den Klick vor; das Modul stempelt mit der nächsten Anfrage irgendeiner Person – spätestens also,
   bevor wieder jemand stempelt oder die Zeiten ansieht – mit der Uhrzeit des Klicks und der Quelle „Mitarbeiterkarte“. Was nicht zum
   Stand passt (nicht eingestempelt, Pause läuft schon), verfällt.
