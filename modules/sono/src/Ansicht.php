@@ -182,7 +182,7 @@ final class Ansicht {
         $o = '';
         foreach ($liste as $d) {
             $seit = $d['rel'] === 'dauerhaft' ? Uebertragung::dauerSeit($s, $d['icd']) : 0;
-            $o .= '<label class="check so-dx"><input type="checkbox" data-dx="' . sono_h($d['icd']) . '"' . ($d['an'] ? ' checked' : '') . '> ' . sono_h($d['text']) . ' <span class="tag">' . sono_h($d['icd']) . ' G</span> <span class="tag' . ($d['rel'] === 'dauerhaft' ? ' ok' : '') . '">'
+            $o .= '<label class="check so-dx"><input type="checkbox" data-dx="' . sono_h($d['icd']) . '"' . ($d['an'] ? ' checked' : '') . '> ' . sono_h($d['text']) . ' <span class="tag">' . sono_h($d['icd']) . ' G' . (isset($d['seite']) ? ' ' . sono_h($d['seite']) : '') . '</span> <span class="tag' . ($d['rel'] === 'dauerhaft' ? ' ok' : '') . '">'
                 . Bausteine::RELEVANZ[$d['rel']] . '</span>' . ($seit ? ' <small>seit ' . date('d.m.Y', $seit) . ' in T2med, wird nicht erneut geschickt</small>' : '') . '</label>';
         }
         return $o;

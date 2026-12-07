@@ -106,13 +106,16 @@ class Fhir {
         self::antwortPruefen($a['status'], $a['body']);
     }
 
-    /** Gesicherte Diagnose (Condition, Profil „Diagnose“ des Leitfadens): ICD-10-GM mit Sicherheit G, Relevanz akut oder dauerhaft. $d: icd, text, rel. */
+    /** Gesicherte Diagnose (Condition, Profil „Diagnose“ des Leitfadens): ICD-10-GM mit Sicherheit G, Relevanz akut oder dauerhaft. $d: icd, text, rel, seite (R|L|B, freiwillig). */
     public static function diagnoseRessource(string $kontext, array $d, int $zeit): array {
+        $zusatz = [['url' => 'http://fhir.de/StructureDefinition/icd-10-gm-diagnosesicherheit', 'valueCoding' => ['system' => 'https://fhir.kbv.de/CodeSystem/KBV_CS_SFHIR_ICD_DIAGNOSESICHERHEIT', 'code' => 'G']]];
+        // Seitenangabe R/L/B: Der Leitfaden nennt nur das Code-System; die Stelle (Erweiterung der deutschen Basisprofile am ICD-Code) ist dort nicht beschrieben.
+        if (isset(Bausteine::DX_SEITEN[(string)($d['seite'] ?? '')])) $zusatz[] = ['url' => 'http://fhir.de/StructureDefinition/seitenlokalisation', 'valueCoding' => ['system' => 'https://fhir.kbv.de/CodeSystem/KBV_CS_SFHIR_ICD_SEITENLOKALISATION', 'code' => (string)$d['seite']]];
         return ['resourceType' => 'Condition', 'meta' => ['profile' => ['https://fhir.t2med.de/StructureDefinition/FhirApiConditionDiagnose|1.0.0']],
             'identifier' => [['system' => self::KONTEXT, 'value' => $kontext]],
             'extension' => [['url' => 'https://fhir.t2med.de/StructureDefinition/FhirApiDiagnoseRelevanz', 'valueCode' => $d['rel'] === 'dauerhaft' ? 'dauerhaft' : 'akut']],
             'code' => ['coding' => [['system' => 'http://fhir.de/CodeSystem/bfarm/icd-10-gm', 'code' => (string)$d['icd'],
-                'extension' => [['url' => 'http://fhir.de/StructureDefinition/icd-10-gm-diagnosesicherheit', 'valueCoding' => ['system' => 'https://fhir.kbv.de/CodeSystem/KBV_CS_SFHIR_ICD_DIAGNOSESICHERHEIT', 'code' => 'G']]]]],
+                'extension' => $zusatz]],
                 'text' => mb_substr((string)$d['text'], 0, 200)],
             'onsetDateTime' => date(DATE_ATOM, $zeit)];
     }
