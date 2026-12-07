@@ -381,4 +381,266 @@
     };
     setTimeout(fragen, 2500);
   })();
+  // ---- Bausteine bearbeiten (Entwurf C): links die Gliederung, rechts der gewählte Abschnitt als Tabelle ----------------------
+  // Gespeichert wird weiter die Schreibweise je Zeile („!Text | ICD | Klartext | dauer | R“) in den Textfeldern des Formulars;
+  // die Tabelle liest sie und schreibt sie bei jeder Änderung zurück. „Als Text bearbeiten“ zeigt das Textfeld selbst.
+  (function () {
+    var form = document.querySelector('form[data-so-bsed]');
+    var gl = form && form.querySelector('[data-so-gl]'), kasten = form && form.querySelector('[data-so-organe]');
+    if (!form || !gl || !kasten) return;
+    var art = form.getAttribute('data-so-bsed'), merk = 'so-bs-wahl:' + art;
+    var sym = function (name) { return window.Praxisherz && window.Praxisherz.symbol ? window.Praxisherz.symbol(name) : el('span', '', '•'); };
+    var ib = function (name, titel, klasse) { var b = el('button', 'ib' + (klasse ? ' ' + klasse : '')); b.type = 'button'; b.title = titel; b.setAttribute('aria-label', titel); b.appendChild(sym(name)); return b; };
+    var ARTEN = [['n', 'Normal'], ['o', 'Neutral'], ['a', 'Auffällig']];
+    var bloecke = function () { return Array.prototype.slice.call(kasten.querySelectorAll('[data-so-organ]')); };
+    var teile = Array.prototype.slice.call(form.querySelectorAll('[data-so-teil]'));
+    var gewaehlt = null, geaendert = false, zieh = null, naechste = 0;
+    var marke = form.querySelector('[data-so-ungespeichert]');
+    function schmutzig() { geaendert = true; if (marke) marke.hidden = false; }
+    function lesen(text) {
+      return String(text).split(/\r?\n/).map(function (z) {
+        var t = z.split('|').map(function (x) { return x.trim(); }), kopf = t[0] || '';
+        var a = kopf.charAt(0) === '+' ? 'n' : (kopf.charAt(0) === '!' ? 'a' : 'o');
+        var seite = (t[4] || '').charAt(0).toUpperCase();
+        return {art: a, t: (a === 'o' ? kopf : kopf.slice(1)).trim(), icd: (t[1] || '').toUpperCase(), dx: t[2] || '', rel: /^d/i.test(t[3] || '') ? 'dauer' : 'akut', seite: /^[RLB]$/.test(seite) ? seite : ''};
+      }).filter(function (z) { return z.t !== ''; });
+    }
+    var ohneStrich = function (x) { return String(x).replace(/\|/g, '/').replace(/\s+/g, ' ').trim(); };
+    function schreiben(zeilen) {
+      return zeilen.filter(function (z) { return ohneStrich(z.t) !== ''; }).map(function (z) {
+        var icd = ohneStrich(z.icd);
+        return (z.art === 'n' ? '+' : (z.art === 'a' ? '!' : '')) + ohneStrich(z.t).replace(/^[+!]+/, '') + (icd ? ' | ' + icd + ' | ' + ohneStrich(z.dx) + ' | ' + z.rel + (z.seite ? ' | ' + z.seite : '') : '');
+      }).join('\n');
+    }
+    var icdGueltig = function (x) { return x === '' || /^[A-Z]\d{2}(\.\d{1,2})?$/.test(x); };
+
+    // Leere Vorratsfelder des Formulars (für die Ansicht ohne Skript) entfallen; neue Abschnitte legt „+ Abschnitt“ an.
+    bloecke().forEach(function (b) {
+      var name = b.querySelector('input[name$="[name]"]'), text = b.querySelector('textarea');
+      var m = /organ\[(\d+)\]/.exec(name.name);
+      if (m) naechste = Math.max(naechste, +m[1] + 1);
+      if (name.value.trim() === '' && text.value.trim() === '') b.remove(); else einrichten(b);
+    });
+
+    function einrichten(b) {
+      var name = b.querySelector('input[name$="[name]"]'), text = b.querySelector('textarea'), schreib = b.querySelector('.so-bs-schreib');
+      var label = name.parentNode;
+      label.firstChild.nodeValue = 'Name des Abschnitts';
+      name.placeholder = 'z. B. Leber';
+      var kopf = el('div', 'so-bs-kopf');
+      b.insertBefore(kopf, label);
+      kopf.appendChild(label);
+      var umschalten = el('button', 'secondary', 'Als Text bearbeiten'); umschalten.type = 'button';
+      var weg = el('button', 'secondary', 'Abschnitt löschen'); weg.type = 'button'; weg.setAttribute('data-loeschen', 'Abschnitt mit allen Bausteinen entfernen?');
+      kopf.appendChild(umschalten); kopf.appendChild(weg);
+      var huelle = el('div', 'so-bs-tab'), tab = el('table'), kopfzeile = el('tr');
+      [['g', ''], ['art', 'Art'], ['t', 'Text im Befund'], ['icd', 'ICD-10'], ['dx', 'Diagnosetext'], ['rel', 'Dauer/akut'], ['seite', 'Seite'], ['weg', '']].forEach(function (x) { var th = el('th', x[0], x[1]); th.scope = 'col'; kopfzeile.appendChild(th); });
+      var thead = el('thead'), rumpf = el('tbody');
+      thead.appendChild(kopfzeile); tab.appendChild(thead); tab.appendChild(rumpf); huelle.appendChild(tab);
+      var tasten = el('p', 'hinweis so-bs-tasten', 'Enter: nächste Zeile · Alt + ↑/↓: Zeile verschieben · Alt + 1/2/3: Normal/Neutral/Auffällig. Diagnose und Seite (R rechts, L links, B beidseits) gelten nur mit ICD-Code.');
+      b.insertBefore(huelle, text); b.insertBefore(tasten, text);
+      var zeilen = lesen(text.value), alsText = false;
+      function zurueck() { text.value = schreiben(zeilen); schmutzig(); gliederung(); }
+      function zeichnen(fokus, feld) {
+        while (rumpf.firstChild) rumpf.removeChild(rumpf.firstChild);
+        if (!zeilen.length || zeilen[zeilen.length - 1].t !== '') zeilen.push({art: 'o', t: '', icd: '', dx: '', rel: 'akut', seite: ''});
+        zeilen.forEach(function (z, i) {
+          var letzte = i === zeilen.length - 1, tr = el('tr', letzte ? 'neu' : '');
+          var td = function (inhalt, klasse) { var c = el('td', klasse || ''); if (inhalt) c.appendChild(inhalt); tr.appendChild(c); return c; };
+          var griff = el('span', 'so-griff'); griff.appendChild(sym('griff')); griff.title = 'Ziehen zum Verschieben';
+          if (!letzte) {
+            griff.draggable = true;
+            griff.addEventListener('dragstart', function (e) { zieh = {b: b, i: i}; tr.classList.add('zieht'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'baustein'); if (e.dataTransfer.setDragImage) e.dataTransfer.setDragImage(tr, 10, 10); });
+            griff.addEventListener('dragend', function () { zieh = null; zeichnen(); });
+            tr.addEventListener('dragover', function (e) {
+              if (!zieh || zieh.b !== b) return;
+              e.preventDefault();
+              var r = tr.getBoundingClientRect(), unten = e.clientY > r.top + r.height / 2;
+              tr.classList.toggle('ziel-oben', !unten); tr.classList.toggle('ziel-unten', unten);
+            });
+            tr.addEventListener('dragleave', function () { tr.classList.remove('ziel-oben', 'ziel-unten'); });
+            tr.addEventListener('drop', function (e) {
+              if (!zieh || zieh.b !== b) return;
+              e.preventDefault();
+              var r = tr.getBoundingClientRect(), vor = i + (e.clientY > r.top + r.height / 2 ? 1 : 0), von = zieh.i;
+              zieh = null;
+              if (vor !== von && vor !== von + 1) { var x = zeilen.splice(von, 1)[0]; zeilen.splice(vor > von ? vor - 1 : vor, 0, x); zurueck(); }
+              zeichnen();
+            });
+          }
+          td(letzte ? null : griff, 'so-bs-g');
+          var um = el('span', 'so-um'); um.setAttribute('role', 'group'); um.setAttribute('aria-label', 'Art');
+          ARTEN.forEach(function (a) {
+            var k = el('button', a[0] + (z.art === a[0] ? ' an' : ''), a[1]); k.type = 'button'; k.setAttribute('aria-pressed', z.art === a[0] ? 'true' : 'false');
+            k.addEventListener('click', function () { z.art = a[0]; zurueck(); zeichnen(i, 't'); });
+            um.appendChild(k);
+          });
+          td(um, 'so-bs-art');
+          var feld = function (schluessel, max, titel, platz) {
+            var f = el('input'); f.type = 'text'; f.value = z[schluessel]; f.maxLength = max; f.setAttribute('aria-label', titel); f.setAttribute('data-f', schluessel); if (platz) f.placeholder = platz;
+            f.addEventListener('input', function () {
+              z[schluessel] = schluessel === 'icd' ? f.value.toUpperCase().trim() : f.value;
+              if (schluessel === 'icd') f.classList.toggle('fehler', !icdGueltig(z.icd));
+              zurueck();
+              if (letzte && z.t !== '') zeichnen(i, schluessel);   // aus der leeren Zeile wurde ein Baustein: neue leere Zeile darunter
+            });
+            return f;
+          };
+          var t = feld('t', 120, 'Text im Befund', letzte ? 'Neuer Baustein …' : '');
+          td(t, 'so-bs-t');
+          var icd = feld('icd', 8, 'ICD-10-Code', ''); icd.classList.toggle('fehler', !icdGueltig(z.icd));
+          td(icd, 'so-bs-icd');
+          td(feld('dx', 120, 'Diagnosetext', z.icd ? 'wie Text im Befund' : ''), 'so-bs-dx');
+          var wahl = function (schluessel, titel, werte) {
+            var w = el('select'); w.setAttribute('aria-label', titel);
+            werte.forEach(function (x) { var o = el('option', '', x[1]); o.value = x[0]; o.selected = z[schluessel] === x[0]; w.appendChild(o); });
+            w.addEventListener('change', function () { z[schluessel] = w.value; zurueck(); });
+            return w;
+          };
+          td(wahl('rel', 'Dauerdiagnose oder akut', [['akut', 'akut'], ['dauer', 'dauer']]), 'so-bs-rel');
+          var seite = wahl('seite', 'Seite der Diagnose: R rechts, L links, B beidseits', [['', '–'], ['R', 'R'], ['L', 'L'], ['B', 'B']]); seite.title = 'R = rechts, L = links, B = beidseits';
+          td(seite, 'so-bs-seite');
+          var l = null;
+          if (!letzte) {
+            l = ib('loeschen', 'Baustein entfernen', 'rot'); l.setAttribute('data-loeschen', 'Baustein entfernen?');
+            l.addEventListener('click', function () { zeilen.splice(i, 1); zurueck(); zeichnen(); });
+          }
+          td(l, 'so-bs-weg');
+          tr.addEventListener('keydown', function (e) {
+            var f = e.target.getAttribute && e.target.getAttribute('data-f');
+            if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); if (i + 1 < zeilen.length) fokussieren(i + 1, 't'); return; }
+            if (!e.altKey || letzte) return;
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+              var nach = i + (e.key === 'ArrowUp' ? -1 : 1);
+              e.preventDefault();
+              if (nach < 0 || nach >= zeilen.length - 1) return;
+              zeilen.splice(nach, 0, zeilen.splice(i, 1)[0]); zurueck(); zeichnen(nach, f || 't');
+            } else if (/^[123]$/.test(e.key)) { e.preventDefault(); z.art = ARTEN[+e.key - 1][0]; zurueck(); zeichnen(i, f || 't'); }
+          });
+          rumpf.appendChild(tr);
+        });
+        if (fokus != null) fokussieren(fokus, feld);
+      }
+      function fokussieren(i, feld) {
+        var tr = rumpf.children[i], f = tr && tr.querySelector('[data-f="' + (feld || 't') + '"]');
+        if (f) { f.focus(); var n = f.value.length; try { f.setSelectionRange(n, n); } catch (x) { /* nicht jedes Feld kann das */ } }
+      }
+      umschalten.addEventListener('click', function () {
+        alsText = !alsText;
+        if (!alsText) zeilen = lesen(text.value);
+        b.classList.toggle('als-text', alsText);
+        umschalten.textContent = alsText ? 'Als Tabelle bearbeiten' : 'Als Text bearbeiten';
+        if (!alsText) zeichnen(); else text.focus();
+      });
+      text.addEventListener('input', function () { schmutzig(); });
+      text.addEventListener('change', function () { gliederung(); });
+      name.addEventListener('input', function () { schmutzig(); gliederung(); });
+      weg.addEventListener('click', function () {
+        var alle = bloecke(), i = alle.indexOf(b);
+        b.remove(); schmutzig();
+        waehlen(alle[i + 1] || alle[i - 1] || teile[0]);
+      });
+      b._zahl = function () { return lesen(text.value).length; };
+      b._name = function () { return name.value.trim() || '(ohne Namen)'; };
+      b._fokus = function () { name.focus(); };
+      if (schreib) b.appendChild(schreib);
+      zeichnen();
+    }
+
+    function waehlen(ziel) {
+      gewaehlt = ziel;
+      bloecke().concat(teile).forEach(function (x) { x.hidden = x !== ziel; });
+      var i = bloecke().indexOf(ziel);
+      try { sessionStorage.setItem(merk, i >= 0 ? 'o' + i : 't' + teile.indexOf(ziel)); } catch (x) { /* ohne Speicher: nichts merken */ }
+      gliederung();
+    }
+    function teilZahl(t) {
+      var p = t.querySelector('textarea[name="procedere"]');
+      if (p) return p.value.split(/\r?\n/).filter(function (z) { return z.trim() !== ''; }).length;
+      var h = t.querySelectorAll('input[name="werte[]"]');
+      return h.length ? t.querySelectorAll('input[name="werte[]"]:checked').length : null;
+    }
+    function gliederung() {
+      while (gl.firstChild) gl.removeChild(gl.firstChild);
+      gl.appendChild(el('h3', '', 'Abschnitte'));
+      var liste = el('ol', 'so-gl');
+      var alle = bloecke();
+      alle.forEach(function (b, i) {
+        var li = el('li', b === gewaehlt ? 'an' : '');
+        var griff = el('span', 'so-griff'); griff.appendChild(sym('griff')); griff.title = 'Ziehen zum Sortieren';
+        var knopf = el('button', 'so-gl-knopf'); knopf.type = 'button';
+        knopf.appendChild(el('span', 'so-gl-text', b._name())); knopf.appendChild(el('span', 'so-gl-zahl', String(b._zahl())));
+        knopf.title = 'Anklicken zum Bearbeiten, ziehen oder Alt + ↑/↓ zum Sortieren';
+        knopf.addEventListener('click', function () { waehlen(b); });
+        var versetzen = function (vor) {   // vor = Stelle, vor der eingefügt wird
+          if (vor === i || vor === i + 1) return;
+          kasten.insertBefore(b, alle[vor] || null); schmutzig(); gliederung();
+        };
+        knopf.addEventListener('keydown', function (e) {
+          if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+          e.preventDefault();
+          versetzen(e.key === 'ArrowUp' ? Math.max(0, i - 1) : Math.min(alle.length, i + 2));
+          var k = gl.querySelectorAll('.so-gl-knopf')[bloecke().indexOf(b)]; if (k) k.focus();
+        });
+        li.draggable = true;
+        li.addEventListener('dragstart', function (e) { zieh = {gl: i}; li.classList.add('zieht'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'abschnitt'); });
+        li.addEventListener('dragend', function () { zieh = null; gliederung(); });
+        li.addEventListener('dragover', function (e) {
+          if (!zieh || zieh.gl == null) return;
+          e.preventDefault();
+          var r = li.getBoundingClientRect(), unten = e.clientY > r.top + r.height / 2;
+          li.classList.toggle('ziel-oben', !unten); li.classList.toggle('ziel-unten', unten);
+        });
+        li.addEventListener('dragleave', function () { li.classList.remove('ziel-oben', 'ziel-unten'); });
+        li.addEventListener('drop', function (e) {
+          if (!zieh || zieh.gl == null) return;
+          e.preventDefault();
+          var r = li.getBoundingClientRect(), vor = i + (e.clientY > r.top + r.height / 2 ? 1 : 0), von = zieh.gl;
+          zieh = null;
+          if (vor !== von && vor !== von + 1) { kasten.insertBefore(alle[von], alle[vor] || null); schmutzig(); }
+          gliederung();
+        });
+        li.appendChild(griff); li.appendChild(knopf);
+        liste.appendChild(li);
+      });
+      gl.appendChild(liste);
+      var plus = el('button', 'so-gl-plus'); plus.type = 'button'; plus.appendChild(sym('plus')); plus.appendChild(document.createTextNode('Abschnitt'));
+      plus.addEventListener('click', function () {
+        var b = el('div', 'so-bs'); b.setAttribute('data-so-organ', '');
+        var id = el('input'); id.type = 'hidden'; id.name = 'organ[' + naechste + '][id]';
+        var label = el('label', '', 'Abschnitt'), name = el('input'); name.name = 'organ[' + naechste + '][name]'; name.maxLength = 60;
+        label.appendChild(name);
+        var text = el('textarea'); text.name = 'organ[' + naechste + '][text]'; text.rows = 8; text.setAttribute('aria-label', 'Bausteine');
+        naechste++;
+        b.appendChild(id); b.appendChild(label); b.appendChild(text);
+        kasten.appendChild(b);
+        einrichten(b); schmutzig(); waehlen(b); b._fokus();
+      });
+      gl.appendChild(plus);
+      gl.appendChild(el('h3', '', 'Sonstiges'));
+      var rest = el('ol', 'so-gl');
+      teile.forEach(function (t) {
+        var li = el('li', t === gewaehlt ? 'an' : ''), knopf = el('button', 'so-gl-knopf'); knopf.type = 'button';
+        knopf.appendChild(el('span', 'so-gl-text', t.getAttribute('data-so-teil')));
+        var n = teilZahl(t); if (n != null) knopf.appendChild(el('span', 'so-gl-zahl', String(n)));
+        knopf.addEventListener('click', function () { waehlen(t); });
+        li.appendChild(knopf); rest.appendChild(li);
+      });
+      gl.appendChild(rest);
+    }
+
+    form.classList.add('so-ed-js');
+    gl.hidden = false;
+    var start = bloecke()[0] || teile[0];
+    try {
+      var m = /^([ot])(\d+)$/.exec(sessionStorage.getItem(merk) || '');
+      if (m) start = (m[1] === 'o' ? bloecke() : teile)[+m[2]] || start;
+    } catch (x) { /* ohne Speicher: erster Abschnitt */ }
+    waehlen(start);
+    teile.forEach(function (t) { t.addEventListener('input', schmutzig); t.addEventListener('change', function () { schmutzig(); gliederung(); }); });
+    // Pflichtfeld in einem gerade nicht gezeigten Teil: dorthin wechseln, statt dass das Speichern stumm scheitert.
+    form.addEventListener('invalid', function (e) { var t = e.target.closest('[data-so-teil], [data-so-organ]'); if (t && t.hidden) waehlen(t); }, true);
+    form.addEventListener('submit', function () { geaendert = false; });
+    window.addEventListener('beforeunload', function (e) { if (geaendert) { e.preventDefault(); e.returnValue = ''; } });
+  })();
 })();

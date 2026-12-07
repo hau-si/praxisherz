@@ -151,6 +151,8 @@ final class Bausteine {
     public const ZEILE_MAX = 300;
     public const MAX_PROCEDERE = 12;
     public const RELEVANZ = ['akut' => 'akut', 'dauerhaft' => 'Dauerdiagnose'];
+    /** Seitenangabe einer Diagnose (Seitenlokalisation der ICD-Kodierung). */
+    public const DX_SEITEN = ['R' => 'rechts', 'L' => 'links', 'B' => 'beidseits'];
 
     public static function icd(string $roh): string {
         $c = strtoupper(rtrim(trim($roh), '!*+ GVAZ'));
@@ -166,6 +168,8 @@ final class Bausteine {
         $b = ['t' => $t, 'n' => $art === '+', 'a' => $art === '!'];
         $icd = self::icd($teile[1] ?? '');
         if ($icd !== '') $b['d'] = ['icd' => $icd, 'text' => self::sauber($teile[2] ?? '', 120) ?: $t, 'rel' => str_starts_with(mb_strtolower($teile[3] ?? ''), 'd') ? 'dauerhaft' : 'akut'];
+        $seite = strtoupper(substr($teile[4] ?? '', 0, 1));
+        if ($icd !== '' && isset(self::DX_SEITEN[$seite])) $b['d']['seite'] = $seite;
         return $b;
     }
 
@@ -213,7 +217,7 @@ final class Bausteine {
 
     /** Text eines Organs für das Bearbeiten: je Zeile ein Baustein in der Schreibweise +/!/ohne. */
     public static function alsText(array $organ): string {
-        return implode("\n", array_map(static fn($b) => ($b['n'] ? '+' : ($b['a'] ? '!' : '')) . $b['t'] . (isset($b['d']) ? ' | ' . $b['d']['icd'] . ' | ' . $b['d']['text'] . ' | ' . ($b['d']['rel'] === 'dauerhaft' ? 'dauer' : 'akut') : ''), $organ['bausteine']));
+        return implode("\n", array_map(static fn($b) => ($b['n'] ? '+' : ($b['a'] ? '!' : '')) . $b['t'] . (isset($b['d']) ? ' | ' . $b['d']['icd'] . ' | ' . $b['d']['text'] . ' | ' . ($b['d']['rel'] === 'dauerhaft' ? 'dauer' : 'akut') . (isset($b['d']['seite']) ? ' | ' . $b['d']['seite'] : '') : ''), $organ['bausteine']));
     }
 
     /** Vorlage aus dem Formular speichern: titel, normal, werte[], organ[i][id|name|text]. Organe ohne Namen entfallen. */
@@ -356,7 +360,7 @@ final class Bausteine {
         foreach ($v['werte'] as $k) if (isset($befund['werte'][$k])) $werte[] = [Messwerte::name($k), trim($befund['werte'][$k]['w'] . ' ' . Messwerte::einheit($k))];
         foreach ($befund['werte'] ?? [] as $k => $w) if (!in_array($k, $v['werte'], true)) $werte[] = [Messwerte::name((string)$k), trim($w['w'] . ' ' . Messwerte::einheit((string)$k))];
         $dx = [];
-        foreach (self::diagnosen($art, $befund) as $d) if ($d['an']) $dx[] = $d['text'] . ' (' . $d['icd'] . ' G' . ($d['rel'] === 'dauerhaft' ? ', Dauerdiagnose' : '') . ')';
+        foreach (self::diagnosen($art, $befund) as $d) if ($d['an']) $dx[] = $d['text'] . ' (' . $d['icd'] . ' G' . (isset($d['seite']) ? ' ' . $d['seite'] : '') . ($d['rel'] === 'dauerhaft' ? ', Dauerdiagnose' : '') . ')';
         return ['titel' => $v['titel'], 'werte' => $werte, 'zeilen' => $zeilen, 'beurteilung' => trim((string)($befund['beurteilung'] ?? '')), 'diagnosen' => $dx, 'procedere' => trim((string)($befund['procedere'] ?? '')), 'anamnese' => implode(' ', $anamnese),
             'leistung' => isset(self::LEISTUNG_ARTEN[$befund['leistung']['art'] ?? '']) && trim((string)($befund['leistung']['text'] ?? '')) !== '' ? ['art' => self::LEISTUNG_ARTEN[$befund['leistung']['art']], 'text' => trim((string)$befund['leistung']['text'])] : null];
     }

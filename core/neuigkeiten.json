@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.196",
+    "punkte": [
+      {
+        "titel": "Sono: Bausteine als Tabelle",
+        "text": "Die Befundbausteine bearbeiten Sie jetzt in einer Tabelle: links die Abschnitte zum Sortieren, rechts je Baustein eine Zeile mit Schalter Normal, Neutral oder Auffällig. Zur Diagnose lässt sich die Seite (R, L, B) angeben.",
+        "link": "/sono/bausteine",
+        "modul": "sono"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.195",
     "punkte": [
       {

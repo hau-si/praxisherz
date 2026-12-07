@@ -475,6 +475,16 @@ check(count($gs) === 6 && !str_contains(json_encode($gs), 'Mustermann') && $gs[0
 $cond = Fhir::diagnoseRessource('ctx-1', ['icd' => 'K80.20', 'text' => 'Cholezystolithiasis', 'rel' => 'dauerhaft'], time());
 $cj = json_encode($cond);
 check($cond['resourceType'] === 'Condition' && $cond['code']['coding'][0]['code'] === 'K80.20' && str_contains($cj, 'icd-10-gm') && str_contains($cj, 'diagnosesicherheit') && str_contains($cj, '"G"') && str_contains($cj, '"dauerhaft"') && !str_contains($cj, 'Mustermann'), 'Condition: ' . $cj);
+check(!str_contains($cj, 'seitenlokalisation'), 'ohne Seitenangabe keine Erweiterung');
+$cs = Fhir::diagnoseRessource('ctx-1', ['icd' => 'N13.3', 'text' => 'Harnstauungsniere', 'rel' => 'akut', 'seite' => 'R'], time());
+$se = array_values(array_filter($cs['code']['coding'][0]['extension'], static fn($x) => str_ends_with($x['url'], '/seitenlokalisation')));
+check(count($se) === 1 && $se[0]['valueCoding'] === ['system' => 'https://fhir.kbv.de/CodeSystem/KBV_CS_SFHIR_ICD_SEITENLOKALISATION', 'code' => 'R'] && count($cs['code']['coding'][0]['extension']) === 2, 'Seitenangabe am ICD-Code');
+check(!str_contains((string)json_encode(Fhir::diagnoseRessource('ctx-1', ['icd' => 'N13.3', 'text' => 'x', 'rel' => 'akut', 'seite' => 'X'], time())), 'seitenlokalisation'), 'unbekannte Seite geht nicht mit');
+// Seitenangabe in der Schreibweise der Bausteine: fünfter Teil R, L oder B (auch ausgeschrieben), nur mit ICD-Code
+$sb = Bausteine::baustein('!Harnstau | N13.3 | Harnstauungsniere | akut | r');
+check(($sb['d']['seite'] ?? '') === 'R' && (Bausteine::baustein('!Zyste | N28.1 | Nierenzyste | dauer | beidseits')['d']['seite'] ?? '') === 'B' && (Bausteine::baustein('!Zyste | N28.1 | Nierenzyste | dauer | links')['d']['seite'] ?? '') === 'L', 'Seite gelesen');
+check(!isset(Bausteine::baustein('!Zyste | N28.1 | Nierenzyste | dauer')['d']['seite']) && !isset(Bausteine::baustein('!Zyste | N28.1 | Nierenzyste | dauer | x')['d']['seite']) && !isset(Bausteine::baustein('!Zyste | | | | R')['d']), 'ohne oder mit unbekannter Seite: keine Angabe');
+check(Bausteine::alsText(['bausteine' => [$sb]]) === '!Harnstau | N13.3 | Harnstauungsniere | akut | R' && Bausteine::baustein(Bausteine::alsText(['bausteine' => [$sb]])) === $sb, 'Seite bleibt beim Bearbeiten erhalten');
 $proc = Fhir::procedereRessource('ctx-1', 'Kontrolle Sono Abdomen in 6 Monaten', time());
 check($proc['resourceType'] === 'Procedure' && $proc['code']['text'] === 'Kontrolle Sono Abdomen in 6 Monaten', 'Procedure: ' . json_encode($proc));
 $bundle = Fhir::eintragRessource('ctx-1', 'SONO', 'Text', time(), [['icd' => 'K80.20', 'text' => 'Cholezystolithiasis', 'rel' => 'dauerhaft']], 'Kontrolle in 6 Monaten');

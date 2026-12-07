@@ -1,5 +1,22 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.13
+
+- **Bausteine komfortabler bearbeiten** (Wunsch der Praxis, Wahl: Entwurf C): Links steht die Gliederung mit allen Abschnitten (anklicken
+  wählt, ziehen oder Alt + Pfeil sortiert, „+ Abschnitt“ legt einen neuen an) und darunter Überschrift und Beurteilung,
+  Procedere-Vorschläge, Leistungsziffern und Messwerte. Rechts steht der gewählte Abschnitt als Tabelle: je Baustein eine Zeile mit
+  Schalter Normal/Neutral/Auffällig, Text, ICD-Code, Diagnosetext, Dauer/akut und Seite. Die Zeichen `+`, `!` und `|` muss niemand mehr
+  tippen. Enter springt in die nächste Zeile, Alt + ↑/↓ verschiebt, Alt + 1/2/3 stellt die Art um; Zeilen lassen sich am Griff ziehen.
+  „Als Text bearbeiten“ zeigt die bisherige Schreibweise (z. B. zum Einfügen ganzer Listen). Beim Verlassen der Seite mit ungespeicherten
+  Änderungen fragt der Browser nach. Ohne Skript stehen wie bisher alle Textfelder untereinander.
+- **Seitenangabe der Diagnose (R, L, B)** (Wunsch der Praxis): Je Baustein mit ICD-Code lässt sich die Seite wählen (rechts, links,
+  beidseits); in der Schreibweise als fünfter Teil, z. B. `!Harnstau | N13.3 | Harnstauungsniere | akut | R`. Sie steht im Befund hinter
+  dem Code („N13.3 G R“) und geht mit der Diagnose an T2med. **Nicht mit T2med geprüft:** Der Leitfaden von T2med nennt für die
+  Seitenangabe nur das Code-System (L, R, B), nicht die Stelle in der Diagnose; verwendet wird die Erweiterung der deutschen Basisprofile
+  am ICD-Code (wie bei der Diagnosesicherheit). Lehnt T2med das ab, scheitert die Übertragung dieser Untersuchung mit Meldung – dann die
+  Seite am Baustein wieder auf „–“ stellen. Die mitgelieferten Bausteine haben deshalb keine Seitenangabe.
+- Nur in der Vorschau (Chromium) geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.12
 
 - **Anamnese als eigene Zeile in T2med** (Wunsch der Praxis): Ein Abschnitt „Anamnese“ (mitgeliefert beim Aortenscreening; gilt auch für eigene

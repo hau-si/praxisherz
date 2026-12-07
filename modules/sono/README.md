@@ -10,6 +10,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![sono-geraete](../../docs/screenshots/sono-geraete.png)
 
+![sono-bausteine](../../docs/screenshots/sono-bausteine.png)
+
 ## Was es kann
 
 - **Warteliste am Gerät:** Der Knopf „Sono“ in der T2med-Akte legt den Patienten auf die Warteliste des Sonogeräts (DICOM Worklist). Kein Eintippen am Gerät.
@@ -17,7 +19,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Netzwerkordner:** Alles liegt im Netzwerkspeicher, ein Ordner je Patientennummer aus T2med, darin je Untersuchung ein Ordner mit Datum.
 - **Schallbedingungen** bei jeder Untersuchung (gut oder eingeschränkt beurteilbar); im Akteneintrag steht jedes Organ in einer eigenen Zeile, die Beurteilung abgesetzt darunter.
 - **Leistung:** Kasse oder Privat wählen, die Ziffern der Untersuchung sind vorbelegt (unter „Bausteine“ änderbar, bei Beinvenen mit rechts/links) und gehen als Zeile „Leistung“ an T2med.
-- **Befund zusammenklicken:** Abdomen, Urogenital, Carotis-Duplex, Echokardiographie, Beinvenen, Schilddrüse, Thoraxsonographie, Aortenscreening, freier Befund. Gibt es zum Patienten einen Vorbefund derselben Untersuchung, ist dieser vorbelegt (mit Hinweis), sonst der Normalbefund. Der Normalbefund ist vorgewählt; nur das Auffällige wird angeklickt. Die Bausteine lassen sich ändern.
+- **Befund zusammenklicken:** Abdomen, Urogenital, Carotis-Duplex, Echokardiographie, Beinvenen, Schilddrüse, Thoraxsonographie, Aortenscreening, freier Befund. Gibt es zum Patienten einen Vorbefund derselben Untersuchung, ist dieser vorbelegt (mit Hinweis), sonst der Normalbefund. Der Normalbefund ist vorgewählt; nur das Auffällige wird angeklickt. Die Bausteine lassen sich ändern (Seite „Bausteine“: Abschnitte links, rechts eine Tabelle mit Art, Text, ICD-Code, Dauer/akut und Seite R/L/B).
 - **Messwerte vom Gerät** stehen von selbst im Befund. Genormte Echo-Messwerte (z. B. LVEDD, EF, TAPSE) werden ohne Zuordnung erkannt; für alle anderen wird je Gerät einmal zugeordnet, welcher Messwert wohin gehört. Das Profil lässt sich exportieren und einlesen.
 - **Mehrere Geräte**, jedes einem Arbeitsplatz zuordenbar (dort vorgewählt). Arbeitsplätze wie die Anmeldung lassen sich ohne festes Gerät führen: dort wird das Gerät bei jeder Untersuchung gewählt.
 - **Voruntersuchungen:** frühere Befunde und Bilder desselben Patienten mit einem Klick daneben; frühere Messwerte stehen am Eingabefeld. Auch übernommene Bilder aus alten Ordnern erscheinen dort (gleiche Patientennummer, sonst Name und Geburtsdatum); sie haben keinen Befundtext.
