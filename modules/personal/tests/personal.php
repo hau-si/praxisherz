@@ -39,6 +39,10 @@ $anna = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'ar
 check(Personal::mitarbeiter($anna)['name'] === 'Anna Muster' && Personal::zumLogin('anna')['id'] === $anna && Personal::zumLogin('ben') === null && Personal::kuerzel(Personal::mitarbeiter($anna)) === 'AM', 'Akte angelegt');
 check(fehler(fn() => Personal::speichern(0, ['vorname' => 'X', 'nachname' => 'Y', 'login' => 'anna'], $logins, $erika), 'schon mit einer anderen Akte'), 'Konto nur einmal verknüpfbar');
 check(fehler(fn() => Personal::speichern(0, ['vorname' => 'X', 'nachname' => 'Y', 'login' => 'fremd'], $logins, $erika), 'gibt es in Praxisherz nicht'), 'nur Konten der Basis');
+// Ohne das Recht „Gehalt“ verknüpft niemand das eigene Konto mit einer Akte (sonst sähe die Person dort ein fremdes Gehalt).
+$benWer = ['login' => 'ben', 'name' => 'Ben Beispiel'];
+check(fehler(fn() => Personal::speichern($anna, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'ben'], $logins, $benWer, false), 'eigene Konto'), 'eigenes Konto an fremder Akte abgelehnt');
+check(fehler(fn() => Personal::speichern(0, ['vorname' => 'X', 'nachname' => 'Y', 'login' => 'ben'], $logins, $benWer, false), 'eigene Konto') && Personal::zumLogin('anna')['id'] === $anna, 'auch an neuer Akte abgelehnt, Verknüpfung unverändert');
 check(fehler(fn() => Personal::speichern(0, ['vorname' => '', 'nachname' => 'Y'], $logins, $erika), 'Vorname fehlt'), 'Vorname ist Pflicht');
 check(fehler(fn() => Personal::speichern(0, ['vorname' => 'X', 'nachname' => 'Y', 'eintritt' => '2026-01-01', 'austritt' => '2025-01-01'], $logins, $erika), 'vor dem Eintritt'), 'Austritt nach Eintritt');
 check(fehler(fn() => Personal::speichern(0, ['vorname' => 'X', 'nachname' => 'Y', 'email' => 'keine'], $logins, $erika), 'gültige Adresse'), 'E-Mail geprüft');

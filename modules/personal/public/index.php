@@ -236,7 +236,7 @@ try {
                     pe_weiter($base . '/terminal', '', '', ($s['art'] === 'kommt' ? 'Guten Tag, ' : ($s['art'] === 'geht' ? 'Auf Wiedersehen, ' : '')) . $s['name'] . ($s['art'] === 'weiter' ? ': ' : '. ') . $s['text']);
                 case 'ma-speichern':
                     $darf($r['akte']);
-                    $neu = Personal::speichern($id, $_POST, array_column($personen, 'login'), $wer);
+                    $neu = Personal::speichern($id, $_POST, array_column($personen, 'login'), $wer, (bool)$r['gehalt']);
                     pe_weiter($akte($neu, $id > 0 ? 'stamm' : ($r['gehalt'] ? 'vertrag' : 'stamm')), $id > 0 ? 'akte' : 'akte-neu');
                 case 'ma-loeschen':
                     $darf($r['akte']);

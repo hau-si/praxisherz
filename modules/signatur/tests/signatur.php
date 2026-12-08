@@ -49,6 +49,7 @@ check((int)Seite::vorlage((int)$muster['id'])['muster'] === 0, 'bearbeitete Must
 // Vorgang: Text wird fest eingesetzt
 $praxis = ['name' => 'Praxis Dr. med. Erika Beispiel'];
 $t0 = 1767225600; // fester Zeitpunkt
+Speicher::tokenMerken('kontext-abc', 'tok', $t0 + 4 * 3600, ['id' => 'p9', 'name' => 'Max Mustermann', 'geburtsdatum' => '1980-04-12']);
 $vid = Seite::vorgangAnlegen(['vorlage_id' => $id, 'patient' => 'Max Mustermann', 'leistung' => 'Ultraschall', 'betrag' => '45,5', 'druck_nachher' => '1'], 'empfang', $praxis, 'kontext-abc', $t0);
 $v = Seite::vorgang($vid);
 check($v['status'] === 'wartet' && $v['text'] === 'Hallo Max Mustermann' && (int)$v['druck_nachher'] === 1 && (int)$v['druck_vorher'] === 0, 'Vorgang angelegt');
@@ -306,7 +307,17 @@ wirft(fn() => Start::anlegen(['fhir_base_url' => 'https://boese.example.org'] + 
 wirft(fn() => Start::anlegen(['context_id' => '../x'] + $eingabe, $fhir, 'kienzle.example.org'), 'ungültiger Kontext');
 wirft(fn() => Start::anlegen(['oauth_token' => ''] + $eingabe, $fhir, 'kienzle.example.org'), 'ohne Token');
 wirft(fn() => Start::anlegen($eingabe, $fhir, 'evil.example.org/x'), 'ungültiger Servername');
+Start::anlegen($eingabe, $fhir, 'kienzle.example.org', time());
 $vid = Seite::vorgangAnlegen(['vorlage_id' => Seite::vorlagen()[0]['id'], 'patient' => 'Max Mustermann', 'pad_id' => Seite::pads(true)[0]['id'] ?? 0], 'admin', [], 'kontext-1');
+// Der Patient gehört zum Kontext: fremder Name, fremdes Geburtsdatum oder unbekannter Kontext werden abgelehnt, die Kennung kommt nie aus dem Formular
+$kv = ['vorlage_id' => Seite::vorlagen()[0]['id'], 'pad_id' => Seite::pads(true)[0]['id'] ?? 0];
+wirft(fn() => Seite::vorgangAnlegen($kv + ['patient' => 'Erika Beispiel'], 'admin', [], 'kontext-1'), 'anderer Name als im Kontext');
+wirft(fn() => Seite::vorgangAnlegen($kv + ['patient' => 'Max Mustermann', 'geburtsdatum' => '1970-02-01'], 'admin', [], 'kontext-1'), 'anderes Geburtsdatum als im Kontext');
+wirft(fn() => Seite::vorgangAnlegen($kv + ['patient' => 'Max Mustermann'], 'admin', [], 'kontext-gibt-es-nicht'), 'unbekannter Kontext');
+wirft(fn() => Seite::vorgangAnlegen($kv + ['patient' => 'Max Mustermann'], 'admin', [], 'kontext-1', time() + 5 * 3600), 'abgelaufener Kontext');
+$fremd = Seite::vorgang(Seite::vorgangAnlegen($kv + ['patient' => 'max  mustermann', 'patient_id' => 'p-fremd', 'telefon' => '0711 77', 'telefon_alt' => '0711 1234', 'kontakt_uebernehmen' => '1'], 'admin', [], 'kontext-1'));
+check($fremd['patient_id'] === 'p1' && $fremd['geburtsdatum'] === '12.04.1980', 'Patienten-Kennung und Geburtsdatum aus dem Kontext, nicht aus dem Formular');
+Seite::vorgangLoeschen((int)$fremd['id']);
 check(Seite::vorgang($vid)['kontext'] === 'kontext-1', 'Kontext am Vorgang');
 
 // Leistungsliste aus der Kasse: Summe und Texte kommen aus der Liste, nicht aus dem Formular
@@ -549,9 +560,9 @@ check(Seite::kontaktUebernehmen($kid2, $fake) === 'Telefon in T2med übernommen.
 $put = $fake->aufrufe[1];
 check($put[0] === 'PUT' && $put[2] === 'tok' && in_array('If-Match: W/"4"', $put[3], true) && $put[4]['address'] === [['city' => 'Stuttgart']] && $put[4]['telecom'][0]['value'] === '0711 9999' && $put[4]['telecom'][1]['value'] === 'alt@example.invalid', 'PUT mit If-Match, Rest unverändert');
 check(Seite::vorgang($kid2)['kontakt_status'] === 'geschrieben', 'Status geschrieben');
-$ohneHaken = Seite::vorgang(Seite::vorgangAnlegen(['vorlage_id' => $at, 'pad_id' => $padT, 'patient' => 'A B', 'patient_id' => 'p1', 'telefon' => '0711 5', 'telefon_alt' => '0711 6'], 'x', $praxis, 'kontext-1'));
+$ohneHaken = Seite::vorgang(Seite::vorgangAnlegen(['vorlage_id' => $at, 'pad_id' => $padT, 'patient' => 'Max Mustermann', 'patient_id' => 'p1', 'telefon' => '0711 5', 'telefon_alt' => '0711 6'], 'x', $praxis, 'kontext-1'));
 check($ohneHaken['kontakt_status'] === '', 'Ohne Häkchen nichts vorgemerkt');
-$kid3 = Seite::vorgangAnlegen(['vorlage_id' => $at, 'pad_id' => $padT, 'patient' => 'A B', 'patient_id' => 'p1', 'email' => 'neu@example.invalid', 'email_alt' => 'x@example.invalid', 'kontakt_uebernehmen' => '1'], 'x', $praxis, 'kontext-1');
+$kid3 = Seite::vorgangAnlegen(['vorlage_id' => $at, 'pad_id' => $padT, 'patient' => 'Max Mustermann', 'patient_id' => 'p1', 'email' => 'neu@example.invalid', 'email_alt' => 'x@example.invalid', 'kontakt_uebernehmen' => '1'], 'x', $praxis, 'kontext-1');
 Speicher::pdo()->prepare("UPDATE vorgaenge SET status='unterschrieben' WHERE id=?")->execute([$kid3]);
 $fake->putStatus = 409;
 wirft(fn() => Seite::kontaktUebernehmen($kid3, $fake), 'Versionskonflikt');
@@ -667,7 +678,8 @@ $k2v = $neuerSignierter('', 'kasse', 'visit_x');
 file_put_contents("$dir/austausch/von-kasse/$k2v.json", json_encode(['vorgang' => $k2v, 'ok' => false, 'meldung' => 'Zugang abgelaufen']));
 \KienzleSignatur\Ablage::lauf(fn() => $fake);
 check(Seite::vorgang($k2v)['ablage'] === 'fehler' && Seite::vorgang($k2v)['meldung'] === 'Kasse: Zugang abgelaufen', 'Fehler der Kasse übernommen');
-$alt = $neuerSignierter('kontext-unbekannt');
+$alt = $neuerSignierter('kontext-1');
+Speicher::pdo()->prepare("UPDATE vorgaenge SET kontext='kontext-unbekannt' WHERE id=?")->execute([$alt]);
 \KienzleSignatur\Ablage::lauf(fn() => $fake);
 check(Seite::vorgang($alt)['ablage'] === 'fehler' && str_contains(Seite::vorgang($alt)['meldung'], 'abgelaufen'), 'ohne gültigen Token: Fehler mit Hinweis');
 // Patientenübergabe an die Kasse mit dem T2med-Zugang

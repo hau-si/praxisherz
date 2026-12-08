@@ -27,6 +27,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from . import manifest
 from . import ablage
 
 # runuser liegt in /usr/sbin; der Dienst hat nicht immer sbin im PATH: absoluten Pfad bestimmen.
@@ -608,9 +609,9 @@ def notify(problems: list[str]) -> None:
 # ---- Sichern -----------------------------------------------------------------------------------------------------
 def _registry() -> list[dict]:
     try:
-        return json.loads(MODULES.read_text(encoding='utf-8')).get('modules', [])
-    except FileNotFoundError:
-        return []
+        return manifest.registry_lesen(MODULES)['modules']
+    except manifest.Unsicher as e:
+        raise Fehler(str(e)) from e
 
 
 def prepare() -> tuple[list[str], list[str], list[str]]:
@@ -806,13 +807,17 @@ def restore_part(snapshot: str, part: str, stop: list[str], start: list[str]) ->
             dest = Path(inc)
             for item in src.iterdir() if src.is_dir() else []:
                 target = dest / item.name
-                if item.name in ('anfragen', 'core.sqlite-wal', 'core.sqlite-shm'):
+                # Verweise auf oberster Ebene nie zurückspielen: Kopieren folgte ihnen und brächte fremde root-Dateien in den Datenordner.
+                if item.name in ('anfragen', 'core.sqlite-wal', 'core.sqlite-shm') or item.is_symlink():
                     continue
                 if target.is_dir() and not target.is_symlink():
                     shutil.rmtree(target)
                 elif target.exists() or target.is_symlink():
                     target.unlink()
-                (shutil.copytree if item.is_dir() else shutil.copy2)(item, target)
+                if item.is_dir():
+                    shutil.copytree(item, target, symlinks=True)
+                elif item.is_file():
+                    shutil.copy2(item, target, follow_symlinks=False)
         for src, dest in mapping:
             restored = tmp / str(src).lstrip('/')
             if restored.is_file():

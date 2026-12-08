@@ -22,6 +22,7 @@ final class Auth {
     public const REMEMBER_IDLE = 2592000;        // gemerkte Geräte: 30 Tage ohne Nutzung …
     public const REMEMBER_MAX = 15811200;        // … höchstens 6 Monate
     public const CONFIRM_SECONDS = 86400;        // heikle Aktionen: Bestätigung gilt 24 Stunden
+    public const OTP_KONTO_VERSUCHE = 10;        // falsche Codes je Konto über alle Sitzungen, dann 15 Minuten Sperre (verdoppelt sich)
     public const OTP_TRIES = 5;                  // Fehlversuche bei der Code-Eingabe je Sitzung
     private const GLOBAL_LIMIT = 200;            // Fehlversuche aller Absender je Stunde vor einer kurzen Pause
 
@@ -52,8 +53,10 @@ final class Auth {
             usleep(self::$failDelay);
             throw new Problem('Anmeldename oder Passwort falsch.', 401);
         }
-        $this->throttle->clear('login');
         $stage = !$this->users->needsOtp($user) ? 'full' : ($this->users->hasOtp($user) ? 'otp' : 'enroll');
+        // Der Fehlzähler fällt erst mit der fertigen Anmeldung. Sonst ließe sich der zweite Faktor durchprobieren: nach jedem falschen
+        // Code einmal das (bekannte) Passwort eingeben und der Zähler stünde wieder auf null.
+        if ($stage === 'full') $this->throttle->clear('login');
         $this->audit->write($user['login'], 'passwort-ok', $stage === 'full' ? 'angemeldet' : 'weiter: ' . $stage);
         return ['token' => $this->open((int)$user['id'], $stage, $remember, $agent), 'stage' => $stage, 'user' => $user];
     }
@@ -71,7 +74,7 @@ final class Auth {
             usleep(self::$failDelay);
             throw new Problem('Anmeldename oder Passwort falsch.', 401);
         }
-        $this->throttle->clear('login');
+        if (!$this->users->needsOtp($user)) $this->throttle->clear('login');
         return $user;
     }
 
@@ -80,11 +83,15 @@ final class Auth {
         if ($session['stage'] !== 'otp') throw new Problem('Dieser Schritt ist nicht vorgesehen.', 409);
         $this->checkLock();
         $user = $this->users->find((int)$session['user_id']);
+        // Eigene Bremse je Konto (nicht je Absender): falsche Codes zählen über alle Anmeldungen und Adressen hinweg.
+        $jeKonto = new Throttle($this->db, 'otp-konto:' . (int)$session['user_id']);
+        $jeKonto->check('otp');
         $recovery = preg_match('/^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/D', trim($code)) === 1;
         $ok = $user && ($recovery ? $this->users->useRecoveryCode((int)$user['id'], $code) : ($this->users->verifyOtp($user, $code, self::time()) || $this->smsCodeValid($session, $code)));
         if (!$ok) {
             $failures = (int)$session['otp_failures'] + 1;
             $this->failed('code-fehlgeschlagen', $user['login'] ?? '');
+            $jeKonto->fail('otp', self::OTP_KONTO_VERSUCHE, 900);
             if ($failures >= self::OTP_TRIES) {
                 $this->db->query('DELETE FROM sessions WHERE token_hash=?', [$session['token_hash']]);
                 throw new Problem('Zu viele falsche Codes. Bitte neu anmelden.', 401);
@@ -95,6 +102,7 @@ final class Auth {
             throw new Problem('Code falsch oder schon verwendet.', 401);
         }
         $this->throttle->clear('login');
+        $jeKonto->clear('otp');
         $this->audit->write($user['login'], $recovery ? 'wiederherstellungscode-verwendet' : 'code-ok', 'angemeldet; uebrig ' . $this->users->recoveryLeft((int)$user['id']));
         return $this->promote($session, 'full');
     }

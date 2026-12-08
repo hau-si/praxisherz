@@ -451,6 +451,21 @@ class Verbindungen(Umgebung):
         self.request({'action': 't2med', 'loeschen': True})
         self.assertNotIn('t2med', json.loads((self.t / 'etc/module/beispiel.json').read_text()))
 
+    def test_eingang_als_verweis(self):
+        """Der Ausgangsordner gehört dem Modul; legt es dort „eingang“ als Verweis an, darf root dessen Ziel nicht umstellen."""
+        self.registry(extra_connections=[{'id': 'ablage', 'purpose': 'Export', 'required': False}])
+        fremd = self.t / 'fremd'
+        fremd.mkdir(mode=0o700)
+        (self.t / 'spool/zeit').mkdir(parents=True)
+        os.symlink(fremd, self.t / 'spool/zeit/eingang')
+        self.request({'action': 'ziel', 'daten': self.SMB})
+        self.assertEqual(oct(fremd.stat().st_mode & 0o7777), '0o700')
+        self.assertFalse((self.t / 'etc/module/zeit.json').exists() and 'ablage' in json.loads((self.t / 'etc/module/zeit.json').read_text()))
+        (self.t / 'spool/zeit/eingang').unlink()
+        self.request({'action': 'verteilen'})
+        self.assertEqual(oct((self.t / 'spool/zeit/eingang').stat().st_mode & 0o7777), '0o2770')
+        self.assertIn('ablage', json.loads((self.t / 'etc/module/zeit.json').read_text()))
+
     def test_ziele_und_serverschluessel(self):
         self.registry()
         self.request({'action': 'ziel', 'daten': {**self.SFTP, 'hostkey': ''}})

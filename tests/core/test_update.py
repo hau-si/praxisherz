@@ -217,6 +217,22 @@ class Updater(Umgebung):
         self.assertIn('Signatur, Manifest und alle Dateien geprüft', (self.t / 'state' / 'update.log').read_text())
         self.assertTrue((self.t / 'core' / 'releases' / '0.4.0' / 'installer' / 'install.sh').is_file())
 
+    def test_rueckschritt_folgt_keinen_verweisen(self):
+        """Ein Verweis im Datenordner der Weboberfläche bleibt ein Verweis – sein Ziel (z. B. eine root-Datei) wird nie hineinkopiert."""
+        geheim = self.t / 'geheim.txt'
+        geheim.write_text('nur für root')
+        ordner = self.t / 'fremder-ordner'
+        ordner.mkdir()
+        (ordner / 'x').write_text('fremd')
+        os.symlink(geheim, self.up.DATA / 'verweis')
+        os.symlink(ordner, self.up.DATA / 'verweis-ordner')
+        self.publish('0.4.0')
+        self.request({'action': 'installieren', 'version': '0.4.0'})
+        self.up.restore(self.up.latest_snapshot('0.3.0'))
+        self.assertTrue((self.up.DATA / 'verweis').is_symlink())
+        self.assertTrue((self.up.DATA / 'verweis-ordner').is_symlink())
+        self.assertEqual((ordner / 'x').read_text(), 'fremd')
+
     def test_rueckschritt_stellt_besitzer_wieder_her(self):
         """Der Rückschritt läuft als root; die Dateien dürfen danach nicht root gehören (sonst öffnet ks-core die Datenbank nicht mehr)."""
         from unittest import mock

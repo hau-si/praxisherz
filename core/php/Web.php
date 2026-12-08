@@ -1394,6 +1394,9 @@ final class Web {
     /** Angebot, die Uhr des Servers zu stellen (nur nach einem Code, der zu einer anderen Uhrzeit passt). */
     private function clockOffer(?\Throwable $e): string {
         if (!$e instanceof ClockProblem || !$this->session) return '';
+        // Die Uhr stellt nur ein Basis-Admin: Wer seine App selbst einrichtet, könnte sonst mit einem passend gewählten Code die Server-Uhr
+        // (und damit Stempelzeiten, Fristen, Protokolle) um Stunden verschieben.
+        if ((int)$this->session['user_admin'] !== 1) return V::notice('Der Code passt zu einer anderen Uhrzeit: Die Uhr des Servers oder Ihres Telefons geht falsch. Bitte die Uhr des Telefons prüfen oder einen Admin bitten, die Uhr des Servers zu stellen (Einrichtung → Server).');
         return '<form method="post" action="/uhrzeit/korrigieren" class="box notice">' . V::csrf($this->session['csrf'])
             . '<p>Server-Zeit jetzt: <strong>' . date('d.m.Y H:i:s') . '</strong>, laut Ihrem Telefon etwa <strong>' . date('d.m.Y H:i:s', time() + $e->skew) . '</strong>.</p>'
             . '<button>Uhrzeit des Servers korrigieren</button></form>';
@@ -1404,6 +1407,7 @@ final class Web {
         $skew = $this->auth->takeClockSkew($this->session);
         $back = $this->session['stage'] === 'otp' ? '/anmelden/code' : '/konto/otp';
         if ($skew === null) return Response::redirect($back);
+        if ((int)$this->session['user_admin'] !== 1) throw new Problem('Die Uhrzeit des Servers stellt nur ein Admin.', 403);
         $this->srv()->setClock($skew);
         $this->audit->write((string)$this->session['login'], 'uhrzeit-korrigiert', ($skew > 0 ? '+' : '') . $skew . ' s');
         $body = V::notice('Die Uhrzeit des Servers wird korrigiert. Danach bitte den aktuellen Code aus der App eingeben.')
@@ -1952,8 +1956,10 @@ final class Web {
         $uid = (int)$this->session['user_id'];
         $user = $this->users->find($uid);
         try {
+            $this->auth->throttle->check('login');   // gesperrt nach zu vielen Fehlversuchen – sonst ließe sich das Passwort hier durchprobieren
             if (!$this->users->verifyPassword($user, $r->field('current'))) {
                 $this->auth->throttle->fail('login');
+                $this->audit->write((string)$user['login'], 'passwort-aendern-fehlgeschlagen');
                 throw new Problem('Bisheriges Passwort falsch.', 403);
             }
             if ($r->field('password') !== $r->field('password2')) throw new Problem('Die neuen Passwörter stimmen nicht überein.', 422);
@@ -2064,11 +2070,35 @@ final class Web {
     }
 
     // ---- Verwaltung (nur Basis-Admin) ---------------------------------------------------------------------------
+    private bool $otpWache = false;
+
+    /** Kontonummern, die den zweiten Faktor brauchen (irgendeine Admin-Rolle). @return list<int> */
+    private function otpPflichtige(): array {
+        $out = [];
+        foreach ($this->users->all() as $u) if ($this->users->needsOtp(['id' => $u['id'], 'admin' => $u['admin'] ? 1 : 0])) $out[] = (int)$u['id'];
+        return $out;
+    }
+
     private function admin(Request $r, bool $get): Response {
         if ((int)$this->session['user_admin'] !== 1) throw new Problem('Nur für Basis-Admins.', 403);
         // Verwaltung nur mit frischer Bestätigung (24 Stunden) – schon beim Öffnen, damit keine Eingaben verloren gehen.
         if (!$this->auth->confirmedRecently($this->session)) return $this->needConfirm($get ? $r->path : (string)preg_replace('#/(link|loeschen)$#', '', $r->path));
         $admin = (string)$this->session['login'];
+        // Änderungen an Konten und Gruppen können jemandem eine Admin-Rolle geben. Wer dadurch neu den zweiten Faktor braucht, wird
+        // abgemeldet: Seine offene Sitzung wurde ohne Code eröffnet und gälte sonst sofort mit Admin-Rechten weiter.
+        if (!$get && !$this->otpWache && preg_match('#^/verwaltung/(benutzer|gruppen)(/|$)#', $r->path)) {
+            $vorher = $this->otpPflichtige();
+            $this->otpWache = true;
+            try { return $this->admin($r, $get); }
+            finally {
+                $this->otpWache = false;
+                foreach (array_diff($this->otpPflichtige(), $vorher) as $uid) {
+                    if ($uid === (int)$this->session['user_id']) continue;
+                    $this->db->query('DELETE FROM sessions WHERE user_id=?', [$uid]);
+                    $this->audit->write($admin, 'sitzungen-beendet', 'neue admin-rolle: ' . (string)($this->users->find($uid)['login'] ?? $uid));
+                }
+            }
+        }
         if ($r->path === '/verwaltung/benutzer') return $get ? $this->userList() : $this->userCreate($r, $admin);
         if ($r->path === '/verwaltung/benutzer/neu' && $get) return $this->userNew();
         if ($r->path === '/verwaltung/gruppen') return $get ? $this->groupsPage() : $this->groupsAction($r, $admin);

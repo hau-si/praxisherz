@@ -87,9 +87,30 @@ Unblock-File $exe -ErrorAction SilentlyContinue
 
 # Daten: C:\ProgramData\Praxisherz. Benutzer dürfen nur lesen (der Agent läuft mit Systemrechten und führt dort ein Skript aus).
 $daten = Join-Path $env:ProgramData 'Praxisherz'
+# In C:\ProgramData darf jeder Benutzer Ordner anlegen. Gab es den Ordner schon, gehört er vielleicht einem Benutzer (der sich als
+# Besitzer jederzeit Schreibrechte geben könnte) oder ist eine Verknüpfung auf einen anderen Ordner. Deshalb: Verknüpfung entfernen,
+# Besitzer = Administratoren, Rechte vollständig ersetzen (nicht nur ergänzen), auch für alles, was schon darin liegt.
+$vorhanden = Get-Item -LiteralPath $daten -Force -ErrorAction SilentlyContinue
+if ($vorhanden -and ($vorhanden.Attributes -band [IO.FileAttributes]::ReparsePoint)) { [IO.Directory]::Delete($daten, $false); $vorhanden = $null }
+if ($vorhanden -and -not $vorhanden.PSIsContainer) { Remove-Item -LiteralPath $daten -Force }
 New-Item -ItemType Directory -Force $daten | Out-Null
-& icacls.exe $daten /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'Die Zugriffsrechte des Datenordners ließen sich nicht setzen.' }
+$rechte = New-Object System.Security.AccessControl.DirectorySecurity
+$rechte.SetOwner((New-Object System.Security.Principal.SecurityIdentifier 'S-1-5-32-544'))
+$rechte.SetAccessRuleProtection($true, $false)
+foreach ($eintrag in @(@('S-1-5-18', 'FullControl'), @('S-1-5-32-544', 'FullControl'), @('S-1-5-32-545', 'ReadAndExecute'))) {
+    $rechte.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier $eintrag[0]), $eintrag[1], 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
+}
+[IO.Directory]::SetAccessControl($daten, $rechte)
+$agentDatei = Join-Path $daten 'agent.json'
+Get-ChildItem -LiteralPath $daten -Force | ForEach-Object {
+    if ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) { $_.Delete(); return }
+    & icacls.exe $_.FullName /setowner '*S-1-5-32-544' /T /C /L /Q | Out-Null
+    # Der Zugang des Agents behält seine engeren Rechte (nur System und Administratoren); alles andere erbt wieder vom Ordner.
+    # Ebenso der Ordner „anstoss“ (dort dürfen Benutzer für „Drucker prüfen“ eine leere Datei ablegen).
+    if ($_.FullName -ne $agentDatei -and $_.Name -ne 'anstoss') { & icacls.exe $_.FullName /reset /T /C /L /Q | Out-Null }
+}
+$besitzer = (Get-Acl -LiteralPath $daten).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+if ($besitzer -ne 'S-1-5-32-544' -and $besitzer -ne 'S-1-5-18') { throw 'Die Zugriffsrechte des Datenordners ließen sich nicht setzen.' }
 Place client.json (Join-Path $daten 'client.json') 'Einstellungen und Schlüssel'
 Place ca.crt (Join-Path $daten 'ca.crt') 'Zertifizierungsstelle von Praxisherz (Datei)'
 if (Test-Path server.crt) { Copy-Item server.crt (Join-Path $daten 'server.crt') -Force }

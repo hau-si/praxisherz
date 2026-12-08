@@ -543,6 +543,8 @@ exten => sipgate-phone,1,NoOp(KFX CAPACITY request=sipgate-phone)
  same => n,Return()
 """
 
+FAX_GESPERRT = ('900', '137', '138', '118', '19')   # hinter der 0: wie Fax::GESPERRT im Modul fax (Test vergleicht)
+
 FAX_OUT = r"""
 ; =============================================================================
 ; FAX-AUSGANG (aus Kienzlefax)
@@ -562,6 +564,14 @@ exten => h,1,NoOp(fax-out h-extension | jobid=${KFX_JOBID} DIALSTATUS=${DIALSTAT
 
 exten => _49X.,1,NoOp(FAX OUT normalize 49... -> national | jobid=${KFX_JOBID})
  same => n,Goto(0${EXTEN:2},1)
+
+; Zielsperre (Praxisherz): teure Sonderrufnummern und Auskunft werden nie angefaxt (gleiche Liste wie Fax::GESPERRT im Modul fax).
+@SPERREN@
+; KFX_CAPACITY_DEFERRED=1 heißt hier nur: die h-Extension meldet nicht noch einmal.
+exten => kfx_gesperrt,1,NoOp(FAX OUT gesperrtes Ziel | jobid=${KFX_JOBID})
+ same => n,AGI(@AGI@,${KFX_JOBID},dial_end,CHANUNAVAIL,21)
+ same => n,Set(KFX_CAPACITY_DEFERRED=1)
+ same => n,Hangup(21)
 
 exten => _0X.,1,NoOp(FAX OUT | jobid=${KFX_JOBID})
  same => n,Set(JITTERBUFFER(adaptive)=default)
@@ -701,7 +711,8 @@ def render_extensions(c: dict) -> tuple[str, str]:
         national = ('; voip2gsm: internationale Ziele ohne + bzw. 00.\nexten => _+X.,1,Goto(00${EXTEN:1},1)\nexten => _0049X.,1,Goto(0${EXTEN:4},1)\n'
                     'exten => _[1-9]X.,1,Goto(00${EXTEN},1)\n') if ANBIETER[line['anbieter']].get('national') else (
             '; Ziele national (0…), international (00…) oder ohne 00 gespeichert (wie das Modul fax: 49…, 33…).\nexten => _[1-9]X.,1,Goto(00${EXTEN},1)\n')
-        out += (FAX_OUT.replace('@NATIONAL@', national).replace('@AGI@', agi).replace('@ENDPOINT@', endpoint(line['id']))
+        sperren = ''.join(f'exten => _{v}{p}X.,1,Goto(kfx_gesperrt,1)\n' for p in FAX_GESPERRT for v in ('0', '0049'))
+        out += (FAX_OUT.replace('@NATIONAL@', national).replace('@SPERREN@', sperren.rstrip('\n')).replace('@AGI@', agi).replace('@ENDPOINT@', endpoint(line['id']))
                 .replace('@KENNUNG@', c['fax']['kennung']).replace('@NAME@', c['fax']['name']).replace('@KURZ@', kennung_kurz(c['fax']['name'])))
         out += FAX_IN.replace('@SPOOL@', str(AST / 'spool' / 'fax-empfang')).replace('@EMPFANG@', str(PROGRAM / 'lib' / 'kfx' / 'fax-empfangen'))
     out += '\n#tryinclude "/etc/asterisk/extensions-kfx-telefonie.conf"\n'
@@ -735,7 +746,10 @@ def render_extensions(c: dict) -> tuple[str, str]:
         if not tel['ausland']:
             out += 'exten => _00X.,1,NoOp(Auslandsgespraech gesperrt)\n same => n,Playback(ss-noservice)\n same => n,Hangup(21)\n'
         if not tel['sonderrufnummern']:
-            for p in ('_0900X.', '_0137X.', '_0138X.', '_118XX', '_118XXX'):
+            # auch in der Schreibweise mit Landesvorwahl (0049900…, +49900…), die bei erlaubtem Ausland sonst an der Sperre vorbeiginge
+            gesperrt = ('_0900X.', '_0137X.', '_0138X.', '_118XX', '_118XXX', '_0049900X.', '_0049137X.', '_0049138X.', '_0049118X.',
+                        '_+49900X.', '_+49137X.', '_+49138X.', '_+49118X.')
+            for p in gesperrt:
                 out += f'exten => {p},1,NoOp(Sonderrufnummer gesperrt)\n same => n,Playback(ss-noservice)\n same => n,Hangup(21)\n'
         out += 'exten => _X.,1,Goto(kfx-phone-out,${EXTEN},1)\n'
         gate = '' if tel['aus_zaehlt'] else 'dial'
@@ -925,6 +939,30 @@ def sprachausgabe_wirksam(gewaehlt: str, google: bool) -> str:
     return 'google' if gewaehlt == 'piper' and google and not piper_bereit() else gewaehlt
 
 
+# Ohne eingetragene Ortsvorwahl: Nummern ohne führende 0 dürfen in kein Ortsnetz gehen. Kienzlefon verlangt eine Vorwahl; mit dieser
+# (019… ist immer gesperrt, sperre_019) lehnt seine Wahlprüfung solche Nummern ab, statt sie in ein fremdes Ortsnetz zu wählen.
+OHNE_ORTSVORWAHL = '0199'
+
+
+def ortsvorwahl() -> str:
+    """Ortsvorwahl der Praxis (Telefon → Einstellungen → Telefonbuch, Datei t2med/einstellungen.json) oder ''."""
+    try:
+        wert = str(json.loads((DATA / 't2med' / 'einstellungen.json').read_text(encoding='utf-8')).get('ortsvorwahl', ''))
+    except (OSError, ValueError, AttributeError):
+        return ''
+    return wert if re.fullmatch(r'0[1-9][0-9]{1,5}', wert) else ''
+
+
+def national(nummer: str) -> str:
+    """Rufnummer in der Schreibweise mit 0 (49301234567 → 0301234567); '' bei allem anderen."""
+    n = str(nummer).lstrip('+')
+    if n.startswith('0049'):
+        n = n[2:]
+    if re.fullmatch(r'49[1-9][0-9]{4,15}', n):
+        return '0' + n[2:]
+    return n if re.fullmatch(r'0[1-9][0-9]{4,15}', n) else ''
+
+
 def kienzlefon_toml(c: dict) -> str:
     """kienzlefon.toml: die gespeicherte Fassung (später aus den Seiten des Moduls) bzw. die Vorlage von Kienzlefon, mit den Ordnern
     des Moduls und den Angaben der Anlage. Geheimnisse (rotes Telefon) werden einmal erzeugt und bleiben."""
@@ -973,6 +1011,14 @@ def kienzlefon_toml(c: dict) -> str:
     ]
     if c.get('praxis'):
         werte.append(('praxis', 'name', c['praxis']))
+    # Wahlregeln aus den Einstellungen der Praxis, nie aus der Beispieldatei (dort stehen eine fremde Ortsvorwahl und Rufnummer).
+    sonder = bool(tel.get('sonderrufnummern'))
+    werte += [('wahlregeln', 'ortsvorwahl', ortsvorwahl() or OHNE_ORTSVORWAHL), ('wahlregeln', 'international_gesperrt', not tel.get('ausland')),
+              ('wahlregeln', 'sperre_0900', not sonder), ('wahlregeln', 'sperre_0137', not sonder), ('wahlregeln', 'sperre_118', not sonder),
+              ('wahlregeln', 'sperre_019', True)]
+    eigene = national(tel.get('kennung_aus') or tel.get('nummer_ein') or '')
+    if eigene:
+        werte.append(('wahlregeln', 'praxisrufnummer', eigene))
     for section, key, value in werte:
         text = toml_set(text, section, key, value)
     # Ohne „audio_beilegen“ behält Kienzlefon die Tonaufnahmen im Spool (spool/ready/<id>/audio); die Seite „Vorgänge“ spielt sie ab,

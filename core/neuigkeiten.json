@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.22.0-beta.202",
+    "punkte": [
+      {"titel": "Fax: Ausland und Sondernummern gesperrt", "text": "Faxe an teure Sondernummern (0900, 0137, 118) werden abgelehnt. Faxe ins Ausland sind gesperrt, bis ein Administrator sie unter Fax → Einstellungen → Sperren erlaubt.", "link": "/fax/einstellungen#sperren", "modul": "fax"},
+      {"titel": "Telefon: Ortsvorwahl eintragen", "text": "Mit Sprachmenü gelten jetzt die Sperren für Ausland und teure Sondernummern. Bitte unter Telefon → Einstellungen die Ortsvorwahl der Praxis eintragen, sonst lassen sich Nummern ohne führende 0 nicht wählen.", "link": "/telefon/", "modul": "admin"},
+      {"titel": "Mehr Sicherheit", "text": "Die Uhr des Servers stellen nur noch Administratoren. Wer neu Administrator wird, muss sich einmal neu anmelden. Aktualisierungen des Homepage-Plugins sind jetzt signiert – einzurichten ist nichts.", "link": "", "modul": "admin"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.201",
     "punkte": [
       {"titel": "Zertifikat fürs Handy", "text": "Das Zertifikat von Praxisherz lässt sich unter Einrichtung → Arbeitsplätze mit einem Klick laden. Dort steht jetzt auch eine Anleitung für Android (Chrome) und iPhone, damit die Warnung „Nicht sicher“ verschwindet.", "link": "/hilfe/arbeitsplatz?einrichten=zertifikat#zertifikat", "modul": "admin"}

@@ -35,10 +35,25 @@ foreach (Homepage::PLUGIN_DATEIEN as $f) copy("$quelle/$f", "$ordner/$f");
 $alt = str_replace(["Version: $neu", "'PRAXISHERZ_HINWEISE_VERSION', '$neu'"], ['Version: 0.4.9', "'PRAXISHERZ_HINWEISE_VERSION', '0.4.9'"], (string)file_get_contents("$ordner/praxisherz-hinweise.php"));
 file_put_contents("$ordner/praxisherz-hinweise.php", $alt);
 $paket = ['version' => $neu, 'dateien' => array_map(fn($f) => base64_encode((string)file_get_contents("$quelle/$f")), array_combine(Homepage::PLUGIN_DATEIEN, Homepage::PLUGIN_DATEIEN))];
-check(praxisherz_hinweise_plugin_einspielen($paket, $ordner, $neu) === 'nicht neuer', 'gleiche Version wird nicht eingespielt');
-check(praxisherz_hinweise_plugin_einspielen(['dateien' => ['boese.php' => base64_encode('<?php')]] + $paket, $ordner, '0.4.9') === 'unbekannte Dateien', 'fremde Datei abgelehnt');
-check(praxisherz_hinweise_plugin_einspielen(['version' => '9.9.9'] + $paket, $ordner, '0.4.9') === 'Kopf der Hauptdatei passt nicht', 'Version muss zum Kopf passen');
-check(praxisherz_hinweise_plugin_einspielen(['version' => '../1'] + $paket, $ordner, '0.4.9') === 'Version fehlt', 'Version ungültig');
+[$geheim, $oeffentlich] = Homepage::signaturPaar($k);
+check(Homepage::signaturPaar($k) === [$geheim, $oeffentlich] && strlen($oeffentlich) === 64, 'Signaturschlüssel entsteht von selbst und bleibt');
+$rohdateien = array_map(fn($f) => (string)file_get_contents("$quelle/$f"), array_combine(Homepage::PLUGIN_DATEIEN, Homepage::PLUGIN_DATEIEN));
+check(Homepage::signaturText($neu, $rohdateien) === praxisherz_hinweise_signatur_text($neu, array_reverse($rohdateien, true)), 'unterschriebener Text gleich in Modul und Plugin');
+$paket['signatur'] = bin2hex(sodium_crypto_sign_detached(Homepage::signaturText($neu, $rohdateien), $geheim));
+check(praxisherz_hinweise_plugin_einspielen($paket, $ordner, $neu, $oeffentlich) === 'nicht neuer', 'gleiche Version wird nicht eingespielt');
+check(praxisherz_hinweise_plugin_einspielen(['dateien' => ['boese.php' => base64_encode('<?php')]] + $paket, $ordner, '0.4.9', $oeffentlich) === 'unbekannte Dateien', 'fremde Datei abgelehnt');
+check(praxisherz_hinweise_plugin_einspielen(['version' => '9.9.9'] + $paket, $ordner, '0.4.9', $oeffentlich) === 'Kopf der Hauptdatei passt nicht', 'Version muss zum Kopf passen');
+check(praxisherz_hinweise_plugin_einspielen(['version' => '../1'] + $paket, $ordner, '0.4.9', $oeffentlich) === 'Version fehlt', 'Version ungültig');
+// Unterschrift: Der Übertragungsschlüssel allein genügt nicht – ohne, mit fremder oder zu anderem Inhalt gehörender Unterschrift wird nichts geschrieben.
+$fremd = sodium_crypto_sign_keypair();
+$boese = $paket;
+$boese['dateien']['hinweise.js'] = base64_encode('alert(1)');
+foreach ([
+    'ohne Unterschrift' => [array_diff_key($paket, ['signatur' => 1]), $oeffentlich, 'Unterschrift des Pakets stimmt nicht'],
+    'fremde Unterschrift' => [['signatur' => bin2hex(sodium_crypto_sign_detached(Homepage::signaturText($neu, $rohdateien), sodium_crypto_sign_secretkey($fremd)))] + $paket, $oeffentlich, 'Unterschrift des Pakets stimmt nicht'],
+    'geänderte Datei' => [$boese, $oeffentlich, 'Unterschrift des Pakets stimmt nicht'],
+    'Schlüssel unbekannt' => [$paket, '', 'Signaturschlüssel des Praxisservers noch nicht bekannt (er kommt mit der nächsten Übertragung)'],
+] as $was => [$p, $pub, $soll]) check(praxisherz_hinweise_plugin_einspielen($p, $ordner, '0.4.9', $pub) === $soll, $was . ': ' . json_encode(praxisherz_hinweise_plugin_einspielen($p, $ordner, '0.4.9', $pub)));
 check((string)file_get_contents("$ordner/praxisherz-hinweise.php") === $alt && glob("$ordner/.*.neu") === [], 'nach Ablehnung unverändert');
 
 // ---- Echt: Übertragung an das nachgebaute WordPress mit der alten Fassung, Praxisserver spielt die neue ein ----
@@ -59,6 +74,21 @@ Homepage::einrichten($k, "http://127.0.0.1:$port", $schluessel);
 check(Homepage::uebertragen($k)['ok'], 'übertragen');
 $p = Homepage::pluginStand();
 check($p['version'] === '0.4.9' && $p['auto'] === false && (string)file_get_contents("$ordner/praxisherz-hinweise.php") === $alt, 'ausgeschaltet: nichts eingespielt');
+check((json_decode((string)file_get_contents($optionen), true)['praxisherz_hinweise_signaturschluessel'] ?? '') === $oeffentlich, 'WordPress merkt sich den Signaturschlüssel der ersten Übertragung');
+// Ein anderer Praxisserver (oder wer nur den Übertragungsschlüssel kennt) wird nicht übernommen und kann nichts einspielen.
+$o = json_decode((string)file_get_contents($optionen), true);
+$o['praxisherz_hinweise_signaturschluessel'] = bin2hex(sodium_crypto_sign_publickey($fremd));
+$o['praxisherz_hinweise_auto'] = '1';
+file_put_contents($optionen, json_encode($o));
+check(Homepage::uebertragen($k)['ok'], 'übertragen bei fremdem Signaturschlüssel');
+$p = Homepage::pluginStand();
+check(!$p['ok'] && str_contains($p['meldung'], 'Signaturschlüssel neu lernen') && (string)file_get_contents("$ordner/praxisherz-hinweise.php") === $alt, 'fremder Signaturschlüssel: nichts eingespielt, Hinweis: ' . json_encode($p));
+$o = json_decode((string)file_get_contents($optionen), true);
+check($o['praxisherz_hinweise_signaturschluessel'] !== $oeffentlich, 'gemerkter Schlüssel wird nicht überschrieben');
+unset($o['praxisherz_hinweise_signaturschluessel']);   // „Signaturschlüssel neu lernen“ in WordPress
+$o['praxisherz_hinweise_auto'] = '0';
+file_put_contents($optionen, json_encode($o));
+check(Homepage::uebertragen($k)['ok'] && (json_decode((string)file_get_contents($optionen), true)['praxisherz_hinweise_signaturschluessel'] ?? '') === $oeffentlich, 'neu gelernt');
 check(str_contains(Ansicht::einrichtung(''), 'Automatische Aktualisierung ist in WordPress ausgeschaltet'), 'Hinweis bei ausgeschalteter Aktualisierung');
 $o = json_decode((string)file_get_contents($optionen), true);
 $o['praxisherz_hinweise_auto'] = '1';

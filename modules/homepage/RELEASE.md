@@ -1,5 +1,15 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.22
+
+- **Sicherheit: Aktualisierungen des Plugins sind signiert (Plugin 0.7.0).** Bisher reichte der Übertragungsschlüssel, um neue
+  Programmdateien auf die Homepage zu spielen. Der Praxisserver erzeugt jetzt von selbst ein eigenes Schlüsselpaar und unterschreibt
+  jede Aktualisierung; das Plugin merkt sich den Schlüssel bei der ersten Übertragung und nimmt danach nur noch passend unterschriebene
+  Pakete an. **Es ist nichts einzurichten.** Der Schritt von Plugin 0.6.0 auf 0.7.0 läuft einmalig noch nach dem alten Verfahren.
+  Wird der Praxisserver neu aufgesetzt, meldet das Modul „Signaturschlüssel passt nicht“; dann in WordPress unter Einstellungen →
+  Praxisherz-Hinweise „Signaturschlüssel neu lernen“ anklicken (ein neuer Übertragungsschlüssel bewirkt dasselbe).
+- Nur mit nachgebautem WordPress geprüft; nicht mit echtem WordPress.
+
 ## 0.1.0-beta.21
 
 - **Praxis bewerten** (Wunsch des Nutzers): Einrichtung → „Praxis bewerten“ setzt einen Knopf auf die Homepage (schwebend unten links und/oder per Kurzcode

@@ -1,5 +1,13 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.71
+
+- **Sicherheit: Der Patient eines Vorgangs gehört fest zum Aufruf aus T2med.** Bisher kamen Name und Patienten-Kennung aus dem Formular;
+  ein Dokument oder eine geänderte Telefonnummer hätte so in der Akte eines anderen Patienten landen können. Jetzt merkt sich das Modul
+  beim Aufruf aus T2med den Patienten (Kennung, Name, Geburtsdatum) und nimmt die Kennung nur noch von dort; passen Name oder
+  Geburtsdatum nicht dazu, wird der Vorgang abgelehnt. Ist der Aufruf älter als vier Stunden, muss der Patient neu aus T2med
+  aufgerufen werden (oder „Anderen Patienten wählen“). Nur mit Tests geprüft; nicht mit T2med.
+
 ## 0.1.0-beta.70
 
 - **Rechnungsversand: Passwortweg wählen** (Wunsch des Nutzers, wie im Fragebogen): Die Einzelauswahl „Rechnungsversand“ kennt zusätzlich

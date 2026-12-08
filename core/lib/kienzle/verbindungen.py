@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import binascii
 import grp
+import pwd
 import hashlib
 import json
 import os
@@ -30,6 +31,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
+from . import manifest
 from . import ablage
 from . import uebersetzung_lokal
 
@@ -425,12 +427,9 @@ def set_target(config: dict, d: dict) -> None:
 # ---- Verteilen ---------------------------------------------------------------------------------------------------
 def registry() -> list[dict]:
     try:
-        info = os.stat(MODULES, follow_symlinks=False)
-    except FileNotFoundError:
-        return []
-    if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o022 or (CHOWN and info.st_uid != 0):
-        raise Fehler('Modulverzeichnis ist nicht vertrauenswürdig.')
-    return json.loads(MODULES.read_text(encoding='utf-8')).get('modules', [])
+        return manifest.registry_lesen(MODULES)['modules']
+    except manifest.Unsicher as e:
+        raise Fehler(str(e)) from e
 
 
 def _group_exists(name: str) -> bool:
@@ -441,6 +440,26 @@ def _group_exists(name: str) -> bool:
         return True
     except KeyError:
         return False
+
+
+def _eigener_ordner(path: Path, user: str, group: str | None) -> None:
+    """Unterordner in einem Ordner anlegen, den ein Modul-Benutzer beschreiben darf: Rechte und Besitzer nur am Ordner selbst.
+
+    Liegt dort ein Verweis oder etwas anderes als ein Ordner, wird nichts geändert (sonst bekäme das Modul das Ziel des Verweises geschenkt)."""
+    try:
+        os.mkdir(path, 0o2770)
+    except FileExistsError:
+        pass
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError as e:
+        raise Fehler(f'{path.name} ist kein Ordner (Verweis?), nichts verteilt.') from e
+    try:
+        os.fchmod(fd, 0o2770)
+        if group:
+            os.fchown(fd, pwd.getpwnam(user).pw_uid, grp.getgrnam(group).gr_gid)
+    finally:
+        os.close(fd)
 
 
 def distribute(config: dict) -> list[str]:
@@ -483,17 +502,14 @@ def distribute(config: dict) -> list[str]:
             if CHOWN and _group_exists('ks-ablage'):
                 shutil.chown(spool, group, 'ks-ablage')
             inbox = spool / 'eingang'
-            inbox.mkdir(mode=0o2770, exist_ok=True)
-            os.chmod(inbox, 0o2770)
-            if CHOWN and _group_exists('ks-ablage'):
-                shutil.chown(inbox, group, 'ks-ablage')
-            # Lesezugriff: Anfragen des Moduls (holen) und zurückgeholte Dateien (geholt), siehe ablage.holen
-            for name in ('holen', 'geholt'):
-                ordner = spool / name
-                ordner.mkdir(mode=0o2770, exist_ok=True)
-                os.chmod(ordner, 0o2770)
-                if CHOWN and _group_exists('ks-ablage'):
-                    shutil.chown(ordner, group, 'ks-ablage')
+            # eingang: Rückweg; holen/geholt: Lesezugriff (Anfragen des Moduls und zurückgeholte Dateien, siehe ablage.holen).
+            # Der Ordner darüber gehört dem Modul – deshalb nie durch einen Verweis hindurch Rechte setzen.
+            try:
+                for name in ('eingang', 'holen', 'geholt'):
+                    _eigener_ordner(spool / name, group, 'ks-ablage' if CHOWN and _group_exists('ks-ablage') else None)
+            except Fehler as e:
+                notes.append(f'{mid}: {e}')
+                continue
             out['ablage'] = {'ausgang': str(spool), 'eingang': str(inbox), 'holen': str(spool / 'holen'), 'geholt': str(spool / 'geholt'),
                              'ziele': [{'id': t['id'], 'name': t['name']} for t in config['ablage']]}
         if 'nachrichten' in ids:
