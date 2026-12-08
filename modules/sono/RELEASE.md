@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.15
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Rechte mit Kennungen und Vorwahl für die MFA, Karteikartentyp „s“ und Übertragung erst mit „An T2med übertragen“ beschrieben. Keine Änderung am Programm.
+
 ## 0.1.0-beta.14
 
 - **Kürzel des Akteneintrags jetzt „s“** (Wunsch des Nutzers): T2med führt Sonographie als Karteikartentyp mit dem Kürzel „s“. Mit der früheren

@@ -35,7 +35,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Einrichten
 
-1. Unter Betrieb → Module „Homepage“ installieren.
+1. Unter Einrichtung → Module „Homepage“ installieren.
 2. Homepage → Einrichtung: Plugin herunterladen und in WordPress installieren, Adresse und Schlüssel eintragen.
 3. Mitteilungen anlegen; Öffnungszeiten unter Praxis → Öffnungszeiten pflegen.
 

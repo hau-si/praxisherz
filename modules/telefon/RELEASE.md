@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.70
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Menüweg angepasst (Einrichtung → Module); fehlendes Recht „Telefonbuch bearbeiten und Liste aus T2med einlesen“ (`telefonbuch`) ergänzt. Keine Änderung am Programm.
+
 ## 0.1.0-beta.69
 
 - **SMS: Zeichen und Anzahl der SMS** (Wunsch des Nutzers): Unter jedem SMS-Text („SMS an Patienten“ und „Antwort per SMS“ am Anliegen)

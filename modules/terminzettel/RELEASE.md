@@ -1,5 +1,9 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.38
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Menüweg an die heutige Seitenleiste angepasst (Einrichtung → Module). Keine Änderung am Programm.
+
 ## 1.3.0-beta.37
 
 - **Eigener Code statt Übernahme:** Der Code aus t2med-terminzettel 1.3.1 von Dr. Thomas Kienzle (dort ohne Lizenz veröffentlicht) ist vollständig neu geschrieben:

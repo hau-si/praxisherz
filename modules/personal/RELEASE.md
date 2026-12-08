@@ -1,5 +1,9 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.30
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: „Was man braucht“ um das Stempeln mit der Mitarbeiterkarte ergänzt (Kartenanmeldung der Basis, Sichtschutz-Schaltflächen). Keine Änderung am Programm.
+
 ## 0.1.0-beta.29
 
 - **Stempeln mit der Mitarbeiterkarte am eigenen PC** (Wunsch der Praxis; keine Entwürfe gezeigt). Zwei neue Einstellungen unter

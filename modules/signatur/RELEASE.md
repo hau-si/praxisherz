@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.71
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Menüwege an die heutige Seitenleiste angepasst (Einrichtung → Module, Einrichtung → T2med, Einrichtung → Verbindungen). Keine Änderung am Programm.
+
 ## 0.1.0-beta.70
 
 - **Rechnungsversand: Passwortweg wählen** (Wunsch des Nutzers, wie im Fragebogen): Die Einzelauswahl „Rechnungsversand“ kennt zusätzlich

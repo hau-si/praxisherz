@@ -1,5 +1,9 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.18
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Menüweg an die heutige Seitenleiste angepasst (Einrichtung → Module). Keine Änderung am Programm.
+
 ## 0.1.0-beta.17
 
 - **Handbuch als ein Baum** (Wunsch und Wahl des Nutzers: Entwurf B): Die Dokumente stehen direkt in ihren Ordnern, Ordner klappen auf und zu (der Browser merkt

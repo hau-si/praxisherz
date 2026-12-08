@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.101
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Menüwege an die heutige Seitenleiste angepasst (Einrichtung → Module, Einrichtung → Verbindungen, Einrichtung → T2med → Drittanbieter-Anbindung); ergänzt: Abzeichen des Versandwegs am Patientennamen, SMS nur an gültige Handynummern und Postversand ohne Handynummer, erneutes Kassieren nach Storno, Protokoll bei Änderungen an Leistungen. Keine Änderung am Programm.
+
 ## 2.3.4-beta.100
 
 Fehlerbehebungen nach einer Durchsicht des ganzen Programms.

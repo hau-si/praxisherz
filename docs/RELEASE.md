@@ -1,5 +1,18 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.202
+
+- **Dokumentation auf den Stand vom 08.12.2026 gebracht** (keine Änderung am Programm):
+  - `README.md`: Modultabelle mit allen Funktionen der letzten Tage (Rechnungsversand, Scores, Sono, SMS, Online-Anfrage, Stempeln mit Karte …),
+    Arbeitsplätze mit allen Modulen aus T2med und dem Zertifikat für Handy und Tablet, neuer Abschnitt „Datenschutz und Datensicherheit auf einen Blick“,
+    Verweis auf den Briefkasten.
+  - `docs/ARCHITEKTUR.md`: Stand, Aufbau mit allen heutigen Modulen, Briefkasten, Lizenzserver, ISO und VM; Beschäftigtendaten jetzt im Modul Personal
+    (statt Kienzlezeit); neue Tabelle „Daten, die den Praxisserver verlassen“.
+  - READMEs der Module: Menüwege an die heutige Seitenleiste angepasst (Einrichtung → Module, Einrichtung → Verbindungen, Einrichtung → T2med),
+    fehlende Rechte ergänzt (Sono, Telefon). Briefkasten: Abschnitt zum Schutz der Daten.
+- Mitgelieferte Module: Kasse 2.3.4-beta.101, Terminzettel 1.3.0-beta.38, Signatur 0.1.0-beta.71, QM 0.1.0-beta.18, Personal 0.1.0-beta.30,
+  Fragebogen 0.1.0-beta.33, Sono 0.1.0-beta.15, Telefon 0.1.0-beta.70, Fax 0.1.0-beta.38, Homepage 0.1.0-beta.22 (nur Beschreibung); Briefkasten 0.1.0-beta.10.
+
 ## 0.22.0-beta.201
 
 - **Zertifikat für Handy und Tablet:** Unter Einrichtung → Arbeitsplätze steht „Zertifikat herunterladen und installieren (PC und Handy)“ jetzt als eigene Ausklappzeile
