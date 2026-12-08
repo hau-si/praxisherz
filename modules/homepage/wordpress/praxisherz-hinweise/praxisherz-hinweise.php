@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.8.0
+ * Version: 0.8.1
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -14,7 +14,7 @@
  * er steht unter Einstellungen → Praxisherz-Hinweise und wird in Praxisherz unter Homepage → Einrichtung eingetragen.
  * Das Plugin speichert nur die Texte der Mitteilungen, keine Daten von Besuchern; es setzt keine Cookies.
  *
- * Online-Anfrage (ab 0.4.0; ab 0.8.0 mehrere Anliegen in einer Anfrage, mehrere Überweisungen und Kachel „Termin buchen“ = Link der Praxis in neuer Seite; Kurzcode [praxisherz_anfrage] und schwebender Knopf): Der Browser verschlüsselt das Formular mit dem
+ * Online-Anfrage (ab 0.4.0; ab 0.8.0 mehrere Anliegen in einer Anfrage, mehrere Überweisungen und Kachel „Termin buchen“ = Link der Praxis in neuer Seite; ab 0.8.1 Kachel „Feedback“ zur anonymen Bewertung; Kurzcode [praxisherz_anfrage] und schwebender Knopf): Der Browser verschlüsselt das Formular mit dem
  * öffentlichen Schlüssel des Praxisservers (ECDH P-256, HKDF-SHA-256, AES-256-GCM). Das Plugin speichert nur diesen Geheimtext, bis der
  * Praxisserver ihn abholt (POST /?rest_route=/praxisherz/v1/anfragen, unterschrieben wie oben), höchstens 7 Tage. Jede Anfrage ist eine eigene Zeile der
  * Optionstabelle (ab 0.7.0; vorher eine gemeinsame Liste, in der sich gleichzeitige Absendungen überschreiben konnten). Spamschutz ohne
@@ -29,7 +29,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.8.0');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.8.1');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
@@ -751,6 +751,7 @@ define('PRAXISHERZ_ANFRAGE_SYMBOLE', [
     'rezept' => '<rect x="3" y="9" width="18" height="7" rx="3.5" transform="rotate(-40 12 12.5)"/><path d="M9.5 9.2l5 5.2"/>',
     'ueberweisung' => '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 15h7M13 12l3 3-3 3"/>',
     'sonstiges' => '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
+    'feedback' => '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1-4.5-4.2 6.1-.8z"/>',
     'neu' => '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
 ]);
 
@@ -785,9 +786,15 @@ function praxisherz_anfrage_formular(string $p): string {
         . '<div class="ph-af-kacheln' . ($einzeln ? ' ph-af-einzeln' : '') . (count($arten) + ($termin !== '' ? 1 : 0) === 1 ? ' ph-af-eine' : '') . '">'
         . ($arten && !$einzeln ? '<p class="ph-af-frage">Wie können wir Ihnen helfen? <span>Mehreres möglich.</span></p>' : '');
     if ($termin !== '') $o .= praxisherz_anfrage_termin_link($termin, 'ph-af-kachel ph-af-termin');
+    // Feedback (ab 0.8.1): Kachel zur anonymen Praxisbewertung, wenn in Praxisherz „Praxis bewerten“ eingerichtet ist (neue Seite, WordPress speichert nichts).
+    $bewertung = praxisherz_bewertung_einstellungen();
     foreach ($arten as $art) {
         $o .= '<label class="ph-af-kachel"><input type="checkbox" name="art" value="' . esc_attr($art) . '" form="' . esc_attr($p) . '-form"' . ($einzeln ? ' checked' : '') . '>'
             . praxisherz_anfrage_symbol($art) . '<span><b>' . esc_html($titel[$art]) . '</b><small>' . esc_html($klein[$art]) . '</small></span><i class="ph-af-chk" aria-hidden="true"></i></label>';
+    }
+    if ($bewertung) {
+        $o .= '<a class="ph-af-kachel ph-af-feedback" href="' . esc_url($bewertung['link']) . '" target="_blank" rel="noopener nofollow">' . praxisherz_anfrage_symbol('feedback')
+            . '<span><b>Feedback ' . praxisherz_anfrage_symbol('neu', 'ph-af-neuseite') . '</b><small>Lob, Kritik, Anregungen – anonym, öffnet in neuer Seite</small></span></a>';
     }
     $o .= '</div>';
     if (!$arten) return $o . '</div>';

@@ -1,7 +1,7 @@
 === Praxisherz-Hinweise ===
 Requires at least: 5.3
 Requires PHP: 7.4
-Stable tag: 0.8.0
+Stable tag: 0.8.1
 License: MIT
 
 Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage der Praxis an.
@@ -22,7 +22,7 @@ Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnu
 == Online-Anfrage ==
 
 [praxisherz_anfrage] bzw. der schwebende Knopf: Kacheln „Termin buchen“ (Link der Praxis, neue Seite), Rezept, Überweisung, Sonstiges.
-Mehreres lässt sich gemeinsam ankreuzen, auch mehrere Überweisungen. Der Browser verschlüsselt alles; WordPress speichert nur Geheimtext.
+Mehreres lässt sich gemeinsam ankreuzen, auch mehrere Überweisungen. Ist „Praxis bewerten“ eingerichtet, kommt die Kachel „Feedback“ dazu (anonym, neue Seite). Der Browser verschlüsselt alles; WordPress speichert nur Geheimtext.
 
 == Öffnungszeiten ==
 

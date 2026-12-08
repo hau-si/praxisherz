@@ -17,6 +17,8 @@
 .ph-af-chk { position: absolute; right: 12px; top: 12px; width: 22px; height: 22px; border: 2px solid var(--ph-af-farbe); border-radius: 6px; background: #fff; }
 .ph-af-an .ph-af-chk { background: var(--ph-af-farbe); }
 .ph-af-an .ph-af-chk::after { content: ""; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.ph-af-feedback { grid-column: 1 / -1; min-height: 52px; padding-right: 14px; border-style: dashed; }
+.ph-af-feedback .ph-af-sym { width: 28px; height: 28px; }
 .ph-af-termin { background: var(--ph-af-farbe); color: #fff; padding-right: 14px; }
 .ph-af-termin small { color: #dcebe6; }
 .ph-af-termin:hover, .ph-af-termin:focus { color: #fff; filter: brightness(1.08); }

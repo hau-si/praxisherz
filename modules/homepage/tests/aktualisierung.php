@@ -97,6 +97,8 @@ check(Homepage::uebertragen($k)['ok'], 'erneut übertragen');
 $p = Homepage::pluginStand();
 check($p['ok'] && $p['version'] === $neu && $p['von'] === '0.4.9' && isset($p['aktualisiert']), 'eingespielt: ' . json_encode($p));
 foreach (Homepage::PLUGIN_DATEIEN as $f) check(file_get_contents("$ordner/$f") === file_get_contents("$quelle/$f"), "Datei $f ersetzt");
+$wpOpt = json_decode((string)file_get_contents($optionen), true);
+check(($wpOpt['praxisherz_hinweise_aktualisiert']['nach'] ?? '') === $neu && isset($wpOpt['praxisherz_hinweise_signaturschluessel']), 'nach dem Erneuern gleich ein zweites Mal übertragen (die neue Fassung übernimmt neue Einstellungen)');
 check(glob("$ordner/.*.neu") === [] && (json_decode((string)file_get_contents($optionen), true)['praxisherz_hinweise_aktualisiert']['nach'] ?? '') === $neu, 'aufgeräumt und vermerkt');
 check(Homepage::uebertragen($k)['ok'] && Homepage::pluginStand()['version'] === $neu && !isset(Homepage::pluginStand()['aktualisiert']), 'danach aktuell, nichts mehr zu tun');
 check(str_contains(Ansicht::einrichtung(''), 'Version ' . $neu . ' (aktuell)'), 'Anzeige: aktuell');

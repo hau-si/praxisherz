@@ -80,7 +80,7 @@ final class Homepage {
     }
 
     /** Alle Mitteilungen an die Homepage schicken; hält das Ergebnis fest (ohne Schlüssel oder Inhalte). */
-    public static function uebertragen(\KienzleModul $k): array {
+    public static function uebertragen(\KienzleModul $k, bool $nachUpdate = true): array {
         if (!self::eingerichtet()) throw new \InvalidArgumentException('Die Homepage ist noch nicht eingerichtet.');
         try {
             $geheim = $k->entschluesseln(Speicher::wert('schluessel'), 'wordpress');
@@ -103,7 +103,14 @@ final class Homepage {
         $j = json_decode($antwort, true);
         if ($code === 200 && is_array($j) && ($j['ok'] ?? false) === true) {
             Speicher::setzen('ausstehend', '0');
-            self::pluginPruefen($k, $j);
+            // Wurde das Plugin eben erneuert, gleich noch einmal übertragen: Die alte Fassung hat neue Einstellungen (z. B. den Link zur
+            // Terminbuchung ab Plugin 0.8.0) beim Speichern verworfen, die neue übernimmt sie.
+            if (self::pluginPruefen($k, $j) && $nachUpdate) {
+                $stand = Speicher::wert('plugin_wp');      // Vermerk „eben erneuert“ bleibt für die Anzeige
+                $zweite = self::uebertragen($k, false);
+                Speicher::setzen('plugin_wp', $stand);
+                return $zweite;
+            }
             return self::festhalten(true, '', count($hinweise));
         }
         return self::festhalten(false, self::fehlerText($code, $j, $fehler, $weiter), 0);
@@ -204,11 +211,13 @@ final class Homepage {
      * Plugin in WordPress aktuell halten (ab Plugin 0.5.0): meldet WordPress eine ältere Version und ist die automatische Aktualisierung dort
      * eingeschaltet, die eigenen Dateien des Plugins schicken (unterschrieben). Ältere Plugins melden keine Version (einmal von Hand ersetzen).
      */
-    public static function pluginPruefen(\KienzleModul $k, array $antwort): void {
+    /** @return bool true = Plugin wurde eben erneuert */
+    public static function pluginPruefen(\KienzleModul $k, array $antwort): bool {
         $wp = is_string($antwort['plugin'] ?? null) && preg_match('/^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$/D', $antwort['plugin']) ? $antwort['plugin'] : '';
         $auto = ($antwort['auto'] ?? false) === true;
         $neu = self::pluginVersion();
         $stand = ['zeit' => time(), 'version' => $wp, 'auto' => $auto, 'ok' => true, 'meldung' => ''];
+        $erneuert = false;
         if ($wp !== '' && $auto && version_compare($wp, $neu, '<')) {
             $dateien = $roh = [];
             foreach (self::PLUGIN_DATEIEN as $f) $roh[$f] = (string)file_get_contents(dirname(__DIR__) . '/wordpress/' . self::PLUGIN . '/' . $f);
@@ -218,11 +227,13 @@ final class Homepage {
             [$ok, $a, $meldung] = self::rest($k, '/?rest_route=/praxisherz/v1/plugin', ['version' => $neu, 'dateien' => $dateien, 'signatur' => $signatur]);
             $stand = $ok ? ['version' => (string)($a['plugin'] ?? $neu), 'aktualisiert' => time(), 'von' => $wp] + $stand : ['ok' => false, 'meldung' => $meldung] + $stand;
             if (!$ok) error_log('homepage: Plugin-Aktualisierung fehlgeschlagen');
+            $erneuert = $ok;
         }
         if (($antwort['signatur'] ?? '') === 'anders') {
             $stand = ['ok' => false, 'meldung' => 'WordPress kennt einen anderen Signaturschlüssel (Praxisserver neu aufgesetzt?). Bitte in WordPress unter Einstellungen → Praxisherz-Hinweise „Signaturschlüssel neu lernen“ wählen; bis dahin installiert die Homepage keine neuen Versionen des Plugins von selbst.'] + $stand;
         }
         Speicher::setzen('plugin_wp', (string)json_encode($stand, JSON_UNESCAPED_UNICODE));
+        return $erneuert;
     }
 
     /**
