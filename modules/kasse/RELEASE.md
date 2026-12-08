@@ -1,5 +1,12 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.102
+
+- **Kennung der Zahlung im Namensraum von Praxisherz** (Wunsch von T2med: keine Verwechslung mit Produkten von Dr. Kienzle): Der Akteneintrag einer
+  Zahlung trägt als `identifier` jetzt `https://praxisherz.de/fhir/identifier/zahlung` statt der Adresse des früheren Projekts `t2med-sumup`.
+  Die Kennung wird nur geschrieben, nie gesucht; ältere Einträge in T2med bleiben unverändert. Test in `tests/fhir-error.php`. Nicht mit echtem T2med geprüft.
+- README: „Kassieren in der Arztpraxis“ statt „in der Hausarztpraxis“ (Praxisherz ist für alle Fachrichtungen).
+
 ## 2.3.4-beta.101
 
 - Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Menüwege an die heutige Seitenleiste angepasst (Einrichtung → Module, Einrichtung → Verbindungen, Einrichtung → T2med → Drittanbieter-Anbindung); ergänzt: Abzeichen des Versandwegs am Patientennamen, SMS nur an gültige Handynummern und Postversand ohne Handynummer, erneutes Kassieren nach Storno, Protokoll bei Änderungen an Leistungen. Keine Änderung am Programm.

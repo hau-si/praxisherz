@@ -410,6 +410,7 @@ def fpm_conf(m: dict) -> str:
     mid = m['module']['id']
     readable = [*(x['path'] + '/' for x in m.get('exchange', [])),
                 f'/opt/kienzle/{mid}/', f'/var/lib/kienzle/{mid}/', '/opt/kienzle/core/', f'/etc/kienzle/verbindungen/module/{mid}.json',
+                f'/etc/kienzle/verbindungen/zugang/{mid}.json',
                 f'/etc/kienzle/schluessel/{mid}.key', '/var/lib/kienzle/drucker/status.json', f'/var/spool/kienzle/ablage/{mid}/',
                 f'/var/spool/kienzle/nachrichten/{mid}/',
                 '/etc/kienzle/ca/ca.crt', '/etc/kienzle/ca/server.crt', '/tmp/', '/usr/bin/', '/usr/share/fonts/', '/usr/share/fonts-dejavu-core/']
