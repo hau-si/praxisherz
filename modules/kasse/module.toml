@@ -1,11 +1,11 @@
 # Kasse: Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang, GOÄ-Leistungen, Barzahlung, Belege,
 # Rechnung per Post (Letterxpress), Ablage für die Steuerberatung. Hervorgegangen aus kienzle-sumup
-# (Branch rechnungseingang); die Teile aus t2med-sumup von Dr. Thomas Kienzle sind seit 2.3.4-beta.91 neu geschrieben.
+# (Branch rechnungseingang).
 
 [module]
 id = "kasse"
 name = "Kasse"
-version = "2.3.4-beta.104"
+version = "2.3.4-beta.105"
 core_api = "3"
 description = "Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang über den Drucker „vKasse“, GOÄ-Leistungen, Barzahlung, Belege per E-Mail, Druck und Post."
 

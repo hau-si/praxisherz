@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.105
+
+- Herkunftsvermerk zu einem Projekt ohne Lizenz aus dem Kopf der `module.toml` entfernt (Wunsch des Nutzers 08.12.2026). Nicht auf der VM geprüft.
+
 ## 2.3.4-beta.104
 
 - Beschreibung (`README.md`): drei neue Bilder zum Rechnungsversand – Rechnung aus T2med per E-Mail (verschlüsselt, Passwort per SMS), per Post über Letterxpress mit Duplikat, Sammelversand mit Rückfrage. Keine Änderung am Programm. Die Bilder zeigen erfundene Daten; Letterxpress und E-Mail sind dafür im Testbrowser eingeschaltet.
