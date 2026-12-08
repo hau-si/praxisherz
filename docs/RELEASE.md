@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.206
+
+- **Nach „Basis wiederherstellen“ funktionierten Export, Drucker und Sicherung der Module nicht mehr** (Fehler seit beta.203, gefunden von der
+  Prüfung auf echtem Ubuntu 26.04 bei GitHub): Die Wiederherstellung gab das Modulverzeichnis dem Benutzer der Weboberfläche, und die Dienste
+  mit root-Rechten lehnen es seit beta.203 dann als „nicht vertrauenswürdig“ ab. Das Modulverzeichnis wird jetzt nicht mehr zurückgespielt
+  (es beschreibt, was gerade installiert ist) und bleibt bei root. Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.205
 
 Fehlerbehebungen nach der Durchsicht des ganzen Programms.

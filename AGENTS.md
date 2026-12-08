@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 08.12.2026)
 
-**Stand:** Basis 0.22.0-beta.205 (Agent 2.7.1), Sono (`sono`) 0.1.0-beta.16, Personal (`personal`) 0.1.0-beta.32, Fragebogen (`fragebogen`) 0.1.0-beta.34, Briefkasten 0.1.0-beta.10, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.103, Terminzettel 1.3.0-beta.38, Signatur 0.1.0-beta.73, Telefon 0.1.0-beta.72, Fax 0.1.0-beta.39, QM (`qm`) 0.1.0-beta.19, Aufgaben (`tasks`) 0.1.0-beta.28, Homepage (`homepage`) 0.1.0-beta.24, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.206 (Agent 2.7.1), Sono (`sono`) 0.1.0-beta.16, Personal (`personal`) 0.1.0-beta.32, Fragebogen (`fragebogen`) 0.1.0-beta.34, Briefkasten 0.1.0-beta.10, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.103, Terminzettel 1.3.0-beta.38, Signatur 0.1.0-beta.73, Telefon 0.1.0-beta.72, Fax 0.1.0-beta.39, QM (`qm`) 0.1.0-beta.19, Aufgaben (`tasks`) 0.1.0-beta.28, Homepage (`homepage`) 0.1.0-beta.24, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -320,6 +320,8 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 - **signotec-Pad braucht `AF_NETLINK`** (Signatur beta.30): Mit `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6` kamen Tasten, aber keine Stiftpunkte an (Fehler -17). Am Pad per `systemd-run` mit den Schutzeinstellungen eingegrenzt.
 - **Keine Namen fremder Produkte als Vorbild** in Code, Doku oder Release-Notizen nennen (Wunsch des Nutzers, 28.11.2026).
 - **Sicherheitsprüfung der Sitzung:** Fremde Binärdateien (z. B. die signotec-Bibliothek) werden nicht gestartet, auch nicht zum Testen; nur lesen und die Doku auswerten.
+
+- **Die Container-Prüfung auf GitHub (`ubuntu-26-04`, `tests/integration/nginx.sh`) läuft als root mit echten Besitzern** und findet, was die lokalen Tests nicht sehen (Basis beta.203–205: `sicherung._fix_owner` gab `modules.json` an ks-core, `manifest.registry_lesen` lehnte es danach ab; behoben in beta.206 – `restore_part` spielt das Modulverzeichnis nicht zurück, `_fix_owner` lässt es bei root). Nach jedem Push beide Jobs der „Prüfung“ ansehen, nicht nur „Beta-Release“.
 
 ### Gelöst (zur Erinnerung)
 

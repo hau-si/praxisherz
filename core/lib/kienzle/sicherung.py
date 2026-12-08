@@ -855,7 +855,8 @@ def restore_part(snapshot: str, part: str, stop: list[str], start: list[str]) ->
             for item in src.iterdir() if src.is_dir() else []:
                 target = dest / item.name
                 # Verweise auf oberster Ebene nie zurückspielen: Kopieren folgte ihnen und brächte fremde root-Dateien in den Datenordner.
-                if item.name in ('anfragen', 'core.sqlite-wal', 'core.sqlite-shm') or item.is_symlink():
+                # Das Modulverzeichnis beschreibt, was jetzt installiert ist: es bleibt, wie root es zuletzt geschrieben hat.
+                if item.name in ('anfragen', 'core.sqlite-wal', 'core.sqlite-shm') or item.is_symlink() or (part == 'core' and target == MODULES):
                     continue
                 if target.is_dir() and not target.is_symlink():
                     shutil.rmtree(target)
@@ -900,6 +901,10 @@ def _fix_owner(part: str) -> None:
     for p in [base, *base.rglob('*')]:
         if not p.is_symlink():
             shutil.chown(p, user, user)
+    # Das Modulverzeichnis gehört root (die Basis liest es nur über ihre Gruppe): root-Dienste lesen es sonst nicht mehr (manifest.registry_lesen).
+    if part == 'core' and MODULES.is_file() and not MODULES.is_symlink():
+        shutil.chown(MODULES, 'root', user)
+        os.chmod(MODULES, 0o640)
 
 
 def install_ssh_key(text: str) -> None:
