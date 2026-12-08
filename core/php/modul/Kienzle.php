@@ -533,7 +533,7 @@ final class KienzleT2med {
 }
 
 /**
- * Gemeinsamer FHIR-Zugriff auf T2med für Module (Basis ab 0.22.0-beta.210, core_api 4). Module erben davon (z. B.
+ * Gemeinsamer FHIR-Zugriff auf T2med für Module (Basis ab 0.22.0-beta.211, core_api 4). Module erben davon (z. B.
  * class Fhir extends \KienzleFhir) und ergänzen nur ihre eigenen Ressourcen. Verbindungsdaten liefert die Basis (Verbindung
  * „t2med“: base_url, launch_urls, api_key, pin). Nur HTTPS, keine Weiterleitungen, Antwort höchstens static::GRENZE Bytes,
  * Zertifikat der Basis oder Bindung an dessen Schlüssel. Fehlermeldungen enthalten keine Zugangsdaten und keine Patientendaten.
