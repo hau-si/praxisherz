@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.171
+
+- **Zertifikat für Handy und Tablet:** Unter Einrichtung → Arbeitsplätze steht „Zertifikat herunterladen und installieren (PC und Handy)“ jetzt als eigene Ausklappzeile
+  (vorher doppelt eingeklappt unter „Von Hand einrichten“, deshalb kaum zu finden) mit großem Knopf `praxisherz-ca.crt`, einem Knopf „Zertifikat (auch Handy)“ oben rechts
+  und der Adresse zum Eintippen am Handy. Neue Schritt-für-Schritt-Anleitung für Android (Chrome) und iPhone/iPad (Safari). Suche: „Zertifikat“, „Handy“, „nicht sicher“.
+  Für Nicht-Admins steht die Zertifikat-Anleitung ebenfalls offen auf der Seite. Nicht auf echtem Handy geprüft.
+
 ## 0.22.0-beta.170
 
 - Mitgeliefertes Modul Personal 0.1.0-beta.26 (Urlaubsplan: Jahr des Teams als Kalender mit einem Strich je abwesender Person). Nicht auf der VM.

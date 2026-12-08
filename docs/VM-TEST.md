@@ -142,7 +142,7 @@ Test-NAS mit SFTP und SMB-Freigabe aus M5.
 4. [ ] Ein Modul neu installieren: Dessen Drucker kommt am PC nach kurzer Zeit von selbst dazu.
 5. [ ] „Akte öffnen“ aus einem Modul (z. B. Telefon): T2med öffnet die Akte (GDT-Datei in `C:\Praxisherz\GDT`).
 6. [ ] Entfernen: Windows-Einstellungen → Apps → „Praxisherz-Agent“ → Deinstallieren; Aufgabe und Symbol sind weg.
-7. [ ] Notweg: Auf einem PC ohne Agent die eingeklappten Schritte unter „Von Hand einrichten“ (Zertifikat, Drucker) durchgehen.
+7. [ ] Notweg: Auf einem PC ohne Agent die eingeklappten Schritte unter „Zertifikat herunterladen …“ und „Drucker von Hand einrichten“ durchgehen.
 
 ## Basis 0.16.0 – Module über das Webinterface, Kasse (sumup 2.0)
 
