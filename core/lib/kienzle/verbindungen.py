@@ -1138,6 +1138,29 @@ def dispatch(config: dict, req: dict) -> str:
         if g.get('vorgang'):
             return 'Noch nicht bestätigt. Bitte den Code in T2med eingeben; Praxisherz fragt jede Minute selbst nach.'
         raise Fehler(g.get('fehler') or 'Die Anmeldung ist gescheitert.')
+    if action == 't2med-geraet-zertifikat-holen':
+        g, t2 = config.get('t2med_geraet'), config.get('t2med')
+        if not g or not t2:
+            raise Fehler('Bitte zuerst Client-ID und Client-Secret speichern.')
+        pem = fetch_certificate(t2med_geraet.basis(t2, g))
+        try:
+            bisher = json.loads((STATE / 'status.json').read_text(encoding='utf-8')).get('zertifikate') or {}
+        except (OSError, ValueError):
+            bisher = {}
+        view(config, {'zertifikate': {**bisher, 't2med_geraet': {'pem': pem, 'fingerprint': t2med_geraet.fingerabdruck(pem)}}})
+        return 'Zertifikat des Anmeldeservers abgerufen. Bitte den Fingerabdruck prüfen und übernehmen.'
+    if action == 't2med-geraet-zertifikat-uebernehmen':
+        status = json.loads((STATE / 'status.json').read_text(encoding='utf-8'))
+        cand = (status.get('zertifikate') or {}).get('t2med_geraet')
+        if not cand or not config.get('t2med_geraet') or cand.get('fingerprint') != req.get('fingerprint'):
+            raise Fehler('Kein abgerufenes Zertifikat mit diesem Fingerabdruck.')
+        config['t2med_geraet']['ca_pem'] = _cert(cand['pem'])
+        config['t2med_geraet']['fehler'] = ''
+        save(config)
+        status['zertifikate'].pop('t2med_geraet', None)
+        _write(STATE / 'status.json', status, 0o644)
+        view(config)
+        return 'Zertifikat des Anmeldeservers fest hinterlegt.'
     if action == 't2med-geraet-trennen':
         g = config.get('t2med_geraet') or {}
         for k in ('refresh_token', 'vorgang', 'verbunden_seit', 'zugang_bis', 'fehler'):

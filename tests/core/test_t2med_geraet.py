@@ -72,7 +72,7 @@ class Geraet(ta.Umgebung):
     def test_ablauf_anmelden_erneuern_trennen(self):
         s = self.einrichten()
         self.assertEqual(s['t2med_geraet'], {'client_id': CLIENT_ID, 'secret_gesetzt': True, 'auth_url': self.auth, 'verbunden': False, 'seit': 0,
-                                             'zugang_bis': 0, 'vorgang': None, 'fehler': ''})
+                                             'zugang_bis': 0, 'vorgang': None, 'fehler': '', 'zertifikat': ''})
         self.assertNotIn(SECRET, (self.t / 'state-verb' / 'status.json').read_text(), 'Secret nie im Status für das Webinterface')
         modul = json.loads((self.t / 'etc' / 'module' / 'zeit.json').read_text())
         self.assertEqual(modul['t2med_geraet'], {'datei': str(self.t / 'etc' / 'zugang' / 'zeit.json'), 'client_id': CLIENT_ID})
@@ -182,12 +182,33 @@ class Geraet(ta.Umgebung):
             Anmeldeserver.plan = [(200, {'device_code': 'x', 'user_code': '<script>', 'verification_uri': 'javascript:alert(1)'})]
             s = self.request({'action': 't2med-geraet-starten'})
             self.assertFalse(s['letzte']['ok'])
-        with self.subTest('anderes Zertifikat'):
-            _, fremd = make_cert(self.t, 'localhost2')
+        with self.subTest('eigenes Zertifikat des Anmeldeservers'):
+            # FHIR-Server und Anmeldeserver haben verschiedene Zertifikate (so beim Nutzer): erst abrufen und übernehmen
+            fremd_dir = self.t / 'fremd'
+            fremd_dir.mkdir()
+            _, fremd = make_cert(fremd_dir)
             self.request({'action': 't2med', 'daten': {**self.T2MED, 'ca_pem': fremd.read_text(), 'pin': True}})
             s = self.request({'action': 't2med-geraet-starten'})
             self.assertFalse(s['letzte']['ok'])
-            self.assertIn('anderes Zertifikat', s['letzte']['meldung'])
+            self.assertIn('eigenes Zertifikat', s['letzte']['meldung'])
+            s = self.request({'action': 't2med-geraet-zertifikat-holen'})
+            self.assertTrue(s['letzte']['ok'], s['letzte'])
+            fp = s['zertifikate']['t2med_geraet']['fingerprint']
+            self.assertEqual(fp, self.vb.t2med_geraet.fingerabdruck(self.pem))
+            s = self.request({'action': 't2med-geraet-zertifikat-uebernehmen', 'fingerprint': '0' * 64})
+            self.assertFalse(s['letzte']['ok'], 'falscher Fingerabdruck')
+            s = self.request({'action': 't2med-geraet-zertifikat-uebernehmen', 'fingerprint': fp})
+            self.assertTrue(s['letzte']['ok'], s['letzte'])
+            self.assertEqual(s['t2med_geraet']['zertifikat'], fp)
+            self.assertNotIn('t2med_geraet', s['zertifikate'])
+            Anmeldeserver.plan = [(200, {'device_code': 'geraete-code-0004', 'user_code': 'KLMN-9012', 'verification_uri': 'https://t2med.example.org:16596/geraet'})]
+            s = self.request({'action': 't2med-geraet-starten'})
+            self.assertTrue(s['letzte']['ok'], s['letzte'])
+            # neues Secret behält das Zertifikat, neue Adresse verwirft es
+            self.request({'action': 't2med-geraet', 'daten': {'client_id': CLIENT_ID, 'client_secret': 'Neu-1', 'auth_url': self.auth}})
+            self.assertEqual(self.config()['t2med_geraet'].get('ca_pem', '').strip(), self.pem.strip())
+            self.request({'action': 't2med-geraet', 'daten': {'client_id': CLIENT_ID, 'client_secret': '', 'auth_url': 'https://auth.example.org:16596'}})
+            self.assertNotIn('ca_pem', self.config()['t2med_geraet'])
         with self.subTest('Eingaben'):
             for daten in ({'client_id': 'mit leerzeichen', 'client_secret': 'x'}, {'client_id': CLIENT_ID, 'client_secret': 'a\nb'},
                           {'client_id': CLIENT_ID, 'auth_url': 'http://t2med.example.org:16596'}):
