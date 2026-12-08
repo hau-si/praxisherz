@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.209
+
+- `docs/KARTENANMELDUNG.md`: empfohlener Kartenleser HID OMNIKEY 5022 / 5022 CL und Karten MIFARE DESFire EV3 (Angabe des Nutzers; die bisherigen Beispiele bleiben als „ebenfalls möglich“). Keine Änderung am Programm. Mitgeliefertes Modul Aufgaben 0.1.0-beta.29 (Handscanner Inateck BCST-73 in der Beschreibung).
+
 ## 0.22.0-beta.208
 
 - `README.md`: Abschnitt und Bilder zum Rechnungsversand der Kasse (E-Mail, Post, Sammelversand). `scripts/bildschirmfotos-seiten.py` erzeugt die Bilder `kasse-versand-mail`, `kasse-versand-post` und `kasse-sammelversand` (die Vorschau-Kasse hat weder Letterxpress noch E-Mail; das Skript schaltet beides nur in den Antworten an den Testbrowser ein). Dazu der Muster-Befund von Sono als Bild und PDF (`docs/beispiele/sono-befund-abdomen.pdf`). Keine Änderung am Programm. Mitgelieferte Module Kasse 2.3.4-beta.104, Sono 0.1.0-beta.17.
