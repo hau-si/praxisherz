@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.217
+
+- **Herkunftsvermerke zu Projekten ohne MIT-Lizenz entfernt (Wunsch des Nutzers 08.12.2026):** Hinweise auf t2med-sumup und t2med-terminzettel in README, `docs/PLAN.md` und `docs/PLAN-EIGENER-CODE.md` gestrichen; die MIT-Hinweise für Kienzlefax und Kienzlefon (Fax, Telefon) bleiben unverändert. Zusammen mit Kasse beta.105 und Terminzettel beta.39. Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.216
 
 - **Anbindung an die Projekte von Thomas Kienzle beendet (Wunsch des Nutzers 08.12.2026):** Fax und Telefon werden hier eigenständig weiterentwickelt; nichts wird mehr aus seinen Repositories nachgezogen, und die Doku spricht nicht mehr von Abstimmung oder gemeinsamer Pflege (`docs/ARCHITEKTUR.md`, `docs/PLAN-FAX-TELEFON.md`, `docs/PLAN-EIGENER-CODE.md`). Die MIT-Lizenzhinweise der übernommenen Teile (`LICENSE`-Anhang, `modules/telefon/kienzlefon/HERKUNFT.md`, Dateiköpfe) bleiben unverändert bestehen. Mitgeliefertes Modul Telefon 0.1.0-beta.74. Nur Dokumentation, kein Verhalten geändert.
