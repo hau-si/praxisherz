@@ -14,6 +14,7 @@ nur HTTPS, Größenbegrenzung, Rücksicherung bei Fehler, Sperre bei laufender K
 """
 from __future__ import annotations
 
+import errno
 import fcntl
 import json
 import os
@@ -348,13 +349,34 @@ def _apply_ownership(root: Path, owners: dict, fallback: os.stat_result) -> None
             pass   # nicht als root gestartet (Tests)
 
 
+def _nicht_sichern(folder: str, names: list[str]) -> list[str]:
+    """Nicht in den Schnappschuss: wartende Anfragen sowie Sockets, Pipes und Gerätedateien (lassen sich nicht kopieren, der Schnappschuss bräche ab)."""
+    skip = []
+    for n in names:
+        if n == 'anfragen':
+            skip.append(n)
+            continue
+        try:
+            mode = os.lstat(os.path.join(folder, n)).st_mode
+        except OSError:
+            continue
+        if stat.S_ISSOCK(mode) or stat.S_ISFIFO(mode) or stat.S_ISCHR(mode) or stat.S_ISBLK(mode):
+            skip.append(n)
+    return skip
+
+
 def snapshot(version: str) -> Path:
     target = STATE / 'schnappschuesse' / 'core' / f'{version}-{time.time_ns()}'
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    shutil.copytree(DATA, target / 'daten', symlinks=True, ignore=shutil.ignore_patterns('anfragen'))
-    shutil.copytree(SETTINGS, target / 'einstellungen', symlinks=True)
-    (target / 'besitz.json').write_text(json.dumps({'daten': _ownership(DATA), 'einstellungen': _ownership(SETTINGS)}), encoding='utf-8')
-    os.chmod(target, 0o700)
+    try:
+        shutil.copytree(DATA, target / 'daten', symlinks=True, ignore=_nicht_sichern)
+        shutil.copytree(SETTINGS, target / 'einstellungen', symlinks=True, ignore=_nicht_sichern)
+        (target / 'besitz.json').write_text(json.dumps({'daten': _ownership(DATA), 'einstellungen': _ownership(SETTINGS)}), encoding='utf-8')
+        os.chmod(target, 0o700)
+    except BaseException:
+        # Halber Schnappschuss (z. B. Datenträger voll): nie als Rückweg anbieten, Platz wieder freigeben.
+        shutil.rmtree(target, ignore_errors=True)
+        raise
     snaps = sorted((STATE / 'schnappschuesse' / 'core').iterdir(), key=lambda p: int(p.name.rsplit('-', 1)[1]))
     for old in snaps[:-KEEP_SNAPSHOTS]:
         shutil.rmtree(old, ignore_errors=True)
@@ -494,28 +516,69 @@ def install(version: str, rollback_to_local: bool = False) -> None:
 
     set_status(step='sichern')
     pre_backup()
-    _run(STOP)
-    snap = snapshot(current)
-    set_status(step='installieren', snapshot=str(snap))
-    log(f'Schnappschuss {snap.name} angelegt, starte Installer.')
-    if rollback_to_local:
-        restore(target_snap)
-        log(f'Daten von {version} aus Schnappschuss {target_snap.name} eingesetzt (spätere Änderungen gehen verloren).')
-    r = _run(['bash', str(src / 'installer' / 'install.sh'), '--aktualisieren'])
-    if r.returncode != 0:
-        rollback(current, str(snap), f'Installer von {version} fehlgeschlagen.')
+    snap: Path | None = None
+    try:
+        _run(STOP)
+        snap = snapshot(current)
+        set_status(step='installieren', snapshot=str(snap))
+        log(f'Schnappschuss {snap.name} angelegt, starte Installer.')
+        if rollback_to_local:
+            restore(target_snap)
+            log(f'Daten von {version} aus Schnappschuss {target_snap.name} eingesetzt (spätere Änderungen gehen verloren).')
+        r = _run(['bash', str(src / 'installer' / 'install.sh'), '--aktualisieren'])
+        if r.returncode != 0:
+            rollback(current, str(snap), f'Installer von {version} fehlgeschlagen.')
+            return
+        set_status(step='pruefen-nach-start')
+        if not healthy(version):
+            rollback(current, str(snap), f'Version {version} antwortet nach dem Start nicht.')
+            return
+        cleanup(version, current)
+        log(f'Aktualisierung auf {version} abgeschlossen.')
+        set_status(state='done', step='', installed={'core': version}, local=local_releases(), message=f'Aktualisiert auf {version}.',
+                   available={'core': [a for a in read_status().get('available', {}).get('core', []) if release.newer(a['version'], version)]})
+    except (Fehler, release.Fehler, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e:
+        # Nach dem Anhalten darf nichts die Basis stehen lassen (z. B. voller Datenträger beim Schnappschuss).
+        _abbruch(current, snap, e)
+    finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def _grund(e: BaseException) -> str:
+    if isinstance(e, OSError) and e.errno == errno.ENOSPC:
+        return 'Der Datenträger ist voll.'
+    return str(e) if isinstance(e, (Fehler, release.Fehler)) else f'Unerwarteter Fehler ({type(e).__name__}).'
+
+
+def _versuch(f, *args, **kw) -> bool:
+    """Aufruf, der den Abbruchweg nie selbst abbrechen darf (bei vollem Datenträger scheitern auch Protokoll und Status)."""
+    try:
+        f(*args, **kw)
+        return True
+    except (Fehler, release.Fehler, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return False
+
+
+def _starten() -> None:
+    subprocess.run(START.split(), capture_output=True, text=True, timeout=1800)
+
+
+def _abbruch(current: str, snap: Path | None, e: BaseException) -> None:
+    """Abbruch nach dem Anhalten: Dienste in jedem Fall wieder starten und den Status auf „fehlgeschlagen“ setzen."""
+    grund = _grund(e)
+    _versuch(log, f'Abgebrochen: {grund} [{type(e).__name__}: {str(e)[:300]}]')
+    if snap is None:
+        # Vor dem fertigen Schnappschuss wurde nichts verändert: nur wieder starten.
+        _versuch(_starten)
+        # Lässt sich der Status nicht schreiben (Datenträger voll), räumt recover() beim nächsten Start auf.
+        _versuch(set_status, state='failed', step='', snapshot=None, message=f'Nicht aktualisiert: {grund} Es wurde nichts verändert, Praxisherz läuft mit {current} weiter.')
         return
-    set_status(step='pruefen-nach-start')
-    if not healthy(version):
-        rollback(current, str(snap), f'Version {version} antwortet nach dem Start nicht.')
-        shutil.rmtree(work, ignore_errors=True)
+    if _versuch(rollback, current, str(snap), f'Aktualisierung abgebrochen: {grund}'):
         return
-    shutil.rmtree(work, ignore_errors=True)
-    cleanup(version, current)
-    log(f'Aktualisierung auf {version} abgeschlossen.')
-    set_status(state='done', step='', installed={'core': version}, local=local_releases(), message=f'Aktualisiert auf {version}.',
-               available={'core': [a for a in read_status().get('available', {}).get('core', []) if release.newer(a['version'], version)]})
+    _versuch(log, 'Rücksprung unvollständig.')
+    _versuch(_starten)
+    _versuch(set_status, state='failed', step='',
+             message=f'Aktualisierung abgebrochen: {grund} Der Rücksprung auf {current} ist unvollständig – bitte unter Einrichtung → Updates das Protokoll prüfen.')
 
 
 def recover() -> None:

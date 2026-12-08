@@ -783,6 +783,9 @@
 
   // ---- Terminal (ein Gerät für mehrere Arbeitsplätze) --------------------------------------------------------------------------
 
+  /** Zustände, in denen eine Kartenzahlung ungeklärt ist und sich von Hand als „nicht bezahlt“ vermerken lässt. */
+  const UNGEKLAERT = ['unknown', 'cancel_requested'];
+
   function terminalZeigen() {
     const t = Z.terminal, laufend = Z.stand.reader_payment;
     clearTimeout(t.timer);
@@ -797,7 +800,23 @@
     feld('reader-reference').hidden = !laufend;
     for (const id of ['reader-cancel', 'reader-status']) Object.assign(feld(id), {hidden: !laufend, disabled: Z.beschaeftigt || t.pruefen});
     feld('reader-cancel').textContent = abbruchAngefragt ? 'Abbruch erneut anfragen' : 'Anderen Vorgang abbrechen';
+    // Ungeklärter Vorgang (Start ohne Antwort, Abbruch ohne Bestätigung): mit dem Recht zum Stornieren von Hand beenden.
+    Object.assign(feld('reader-nicht-bezahlt'), {hidden: !laufend || !Z.stand.nicht_bezahlt || !UNGEKLAERT.includes(laufend.payment_status), disabled: Z.beschaeftigt || t.pruefen});
     if (laufend && !auswahlZu && !t.pruefen) t.timer = setTimeout(terminalAbfragen, WARTEN_TERMINAL);
+  }
+  /** „Am Terminal geprüft: nicht bezahlt“ für die eigene Zahlung oder den fremden Vorgang der Terminalanzeige (mit Rückfrage). */
+  async function nichtBezahlt(anker, zahlung) {
+    if (!zahlung) return;
+    const ja = await rueckfrage(anker, {titel: 'Zahlung als nicht bezahlt vermerken?', rot: true, ja: 'Ja, nicht bezahlt', zeilen: [
+      ['Betrag', euro(zahlung.amount_cents)],
+      ['Vorher prüfen', 'Das Terminal zeigt keine laufende und keine erfolgreiche Zahlung.'],
+      ['Folge', 'Die Zahlung gilt als nicht erfolgt, das Terminal wird wieder frei. Der Vermerk wird mit Ihrem Anmeldenamen protokolliert.']]});
+    if (!ja) return;
+    const antwort = await api('karte_nicht_bezahlt', {payment_id: zahlung.id});
+    if (antwort.payment && Z.stand.payment?.id === antwort.payment.id) Z.stand.payment = antwort.payment;
+    Z.stand.reader_payment = antwort.reader_payment;
+    Z.terminal.meldung = '';
+    meldung(antwort.message, true);
   }
   /** Stand des fremden Vorgangs holen (reader_status) oder seinen Abbruch anfragen (reader_cancel). */
   async function terminalAktion(aktion) {
@@ -826,7 +845,7 @@
 
   // ---- Zahlungskarte -----------------------------------------------------------------------------------------------------------
 
-  const KARTEN_KNOEPFE = ['document', 'receipt', 'receipt-mail', 'receipt-print', 'receipt-share', 'retry', 'discard', 'cancel', 'mock-controls',
+  const KARTEN_KNOEPFE = ['document', 'receipt', 'receipt-mail', 'receipt-print', 'receipt-share', 'retry', 'discard', 'cancel', 'nicht-bezahlt', 'mock-controls',
     'mock-fhir-label', 'transfer-box', 'confirm-transfer', 'switch-cash', 'switch-transfer', 'switch-later'];
 
   /** Titel, Text und Zeichen der Zahlungskarte; blendet nebenbei die passenden Knöpfe ein. */
@@ -866,6 +885,7 @@
     // Läuft noch (oder Stand ungeklärt): regelmäßig nachfragen.
     zeigen('cancel');
     feld('cancel').textContent = 'Zahlung abbrechen';
+    feld('nicht-bezahlt').hidden = !st.nicht_bezahlt || st.mock || !UNGEKLAERT.includes(z.payment_status);
     feld('mock-controls').hidden = !st.mock;
     Z.zahlTimer = setTimeout(zahlungAbfragen, WARTEN_ZAHLUNG);
     const titel = ['unknown', 'starting'].includes(z.payment_status) ? 'Zahlung wird geprüft' : z.payment_status === 'cancel_requested' ? 'Abbruch wird geprüft' : 'Zahlung läuft';
@@ -1192,6 +1212,8 @@
   beiKlick('cancel', async () => { Z.stand.payment = await api('cancel', {payment_id: Z.stand.payment.id}); });
   beiKlick('reader-cancel', () => terminalAktion('reader_cancel'));
   beiKlick('reader-status', () => terminalAktion('reader_status'));
+  beiKlick('nicht-bezahlt', () => nichtBezahlt(feld('nicht-bezahlt'), Z.stand.payment));
+  beiKlick('reader-nicht-bezahlt', () => nichtBezahlt(feld('reader-nicht-bezahlt'), Z.stand.reader_payment));
 
   // ---- Beleg: PDF, Druck, Link, E-Mail -----------------------------------------------------------------------------------------
 

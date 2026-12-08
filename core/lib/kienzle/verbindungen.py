@@ -968,22 +968,49 @@ def view(config: dict, extra: dict | None = None) -> dict:
 
 
 # ---- Anfragen ----------------------------------------------------------------------------------------------------
-def handle() -> None:
-    uid = app_uid()
+WARTEND = re.compile(r'^-\d{1,20}-[0-9a-f]{8,32}$')
+MAX_JE_LAUF = 200
+
+
+def wartende() -> list[Path]:
+    """Wartende Aufträge der Weboberfläche, älteste zuerst. Je Auftrag eine Datei „verbindungen-<Zeit>-<Zufall>.json“ (Mail, SMS-Code und
+    Einstellungen überschreiben sich so nicht mehr); die frühere einzelne Datei „verbindungen.json“ wird weiter verstanden und kommt zuerst."""
+    stamm, endung = REQUEST.stem, REQUEST.suffix
     try:
-        fd = os.open(REQUEST, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        namen = os.listdir(REQUEST.parent)
     except OSError:
-        return
+        return []
+    neu = sorted(n for n in namen if n.startswith(stamm + '-') and n.endswith(endung) and WARTEND.match(n[len(stamm):len(n) - len(endung)]))
+    return ([REQUEST] if REQUEST.name in namen else []) + [REQUEST.parent / n for n in neu]
+
+
+def _lesen(pfad: Path, uid: int) -> bytes | None:
+    """Auftragsdatei lesen und in jedem Fall entfernen (auch Unbrauchbares: sonst liefe die Pfad-Einheit im Kreis)."""
+    raw = None
     try:
-        info = os.fstat(fd)
-        raw = os.read(fd, 65537) if stat.S_ISREG(info.st_mode) and info.st_size <= 65536 and (uid < 0 or info.st_uid == uid) else None
-    finally:
-        os.close(fd)
+        fd = os.open(pfad, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        fd = -1
+    if fd >= 0:
         try:
-            os.unlink(REQUEST)
+            info = os.fstat(fd)
+            raw = os.read(fd, 65537) if stat.S_ISREG(info.st_mode) and info.st_size <= 65536 and (uid < 0 or info.st_uid == uid) else None
+        finally:
+            os.close(fd)
+    try:
+        os.unlink(pfad)
+    except IsADirectoryError:
+        try:
+            os.rmdir(pfad)
         except OSError:
-            pass
-    config = load()
+            shutil.rmtree(pfad, ignore_errors=True)
+    except OSError:
+        pass
+    return raw
+
+
+def _einer(raw: bytes | None) -> None:
+    config = load()            # je Auftrag frisch: der vorige kann Einstellungen geändert haben
     try:
         req = json.loads(raw) if raw else None
         if not isinstance(req, dict):
@@ -993,6 +1020,20 @@ def handle() -> None:
     except (Fehler, ablage.Fehler, ValueError, TypeError, KeyError) as e:
         msg = str(e) if isinstance(e, (Fehler, ablage.Fehler)) else 'Anfrage ungültig.'
         view(config, {'letzte': {'ok': False, 'meldung': msg[:300], 'zeit': int(time.time())}})
+
+
+def handle() -> None:
+    """Alle wartenden Aufträge der Reihe nach abarbeiten (auch solche, die währenddessen dazukommen)."""
+    uid = app_uid()
+    erledigt = 0
+    while erledigt < MAX_JE_LAUF:
+        liste = wartende()
+        if not liste:
+            return
+        for pfad in liste[:MAX_JE_LAUF - erledigt]:
+            erledigt += 1
+            _einer(_lesen(pfad, uid))
+    # Rest: Die Pfad-Einheit startet den Dienst erneut, solange noch Aufträge liegen.
 
 
 def _test_record(key: str, ok: bool, message: str) -> None:

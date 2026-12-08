@@ -1,4 +1,5 @@
-# Praxisherz: Angebot an Modulen (mitgeliefert und GitHub) täglich neu ermitteln.
+# Praxisherz: Angebot an Modulen (mitgeliefert und GitHub) stündlich neu ermitteln. Installiert wird hier nie
+# (das System ist schreibgeschützt); das macht nachts kienzle-module-auto.service.
 [Unit]
 Description=Praxisherz Module prüfen
 After=network-online.target

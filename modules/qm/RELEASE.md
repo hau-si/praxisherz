@@ -1,5 +1,12 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.19
+
+- **Vidieren gibt nur noch die Fassung frei, die Sie vor sich hatten.** Wurde der Entwurf inzwischen geändert, bittet die Seite, die neue Fassung zu lesen.
+- **Gleichzeitiges Bearbeiten überschreibt nichts mehr unbemerkt.** Die zweite Person sieht, wer gespeichert hat; ihr Text bleibt im Editor, und sie
+  entscheidet selbst. Titel, Ordner, Tags und Text werden zusammen gespeichert oder gar nicht.
+- Nur mit Tests geprüft, nicht im Browser und nicht auf der VM.
+
 ## 0.1.0-beta.18
 
 - Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Menüweg an die heutige Seitenleiste angepasst (Einrichtung → Module). Keine Änderung am Programm.

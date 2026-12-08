@@ -201,6 +201,7 @@ if ($rahmen) { ?>
       <p class="reference muted" id="reader-reference"></p>
       <button class="secondary wide" id="reader-cancel">Anderen Vorgang abbrechen</button>
       <button class="text-button" id="reader-status">Status prüfen</button>
+      <button class="text-button" id="reader-nicht-bezahlt" hidden>Am Terminal geprüft: nicht bezahlt</button>
     </div>
     <div id="pay-method" class="pay-method" role="radiogroup" aria-label="Zahlungsart">
 <?php foreach ($zahlarten as [$wert, $symbol, $text, $labelId]) { ?>
@@ -316,6 +317,7 @@ echo '  ', implode('', array_map(static fn(array $k): string => $knopf(...$k), [
     ['switch-later', 'secondary wide', 'Patient zahlt später (Überweisung)'],
     ['discard', 'text-button', 'Verwerfen'],
     ['cancel', 'text-button', 'Zahlung abbrechen'],
+    ['nicht-bezahlt', 'text-button', 'Am Terminal geprüft: nicht bezahlt'],
     ['receipt-share', 'text-button', 'Beleglink / E-Mail-Adresse ändern'],
 ])), "\n";
 ?>

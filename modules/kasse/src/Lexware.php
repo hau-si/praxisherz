@@ -11,6 +11,8 @@ namespace KienzleKasse;
 final class Lexware {
     public const URL = 'https://api.lexware.io';
     private const MAX_PDF = 5 * 1024 * 1024;
+    /** cURL-Fehler, bei denen sicher nichts gesendet wurde: Protokoll, Adresse, Proxy/Name nicht auflösbar, keine Verbindung, TLS-Aufbau, Zertifikat. */
+    private const VOR_DEM_SENDEN = [1, 3, 5, 6, 7, 35, 51, 58, 59, 60, 77];
 
     /** $senden (für Tests): fn(string $methode, string $url, array $kopf, ?string $koerper): array{0:int,1:string} */
     public function __construct(private string $schluessel, private ?\Closure $senden = null, private ?\Closure $warten = null) {
@@ -56,7 +58,7 @@ final class Lexware {
             'voucherDate' => $datum->format('Y-m-d\TH:i:s.000P'), 'totalGrossAmount' => round($posten['summe'] / 100, 2), 'totalTaxAmount' => round($steuer / 100, 2), 'taxType' => 'gross',
             'useCollectiveContact' => true, 'remark' => $text, 'voucherItems' => $items]);
         $id = (string)($j['id'] ?? '');
-        if (!Buchhaltung::uuid($id)) throw new LexwareFehler('Lexware Office hat keine Beleg-Nummer zurückgegeben.', true);
+        if (!Buchhaltung::uuid($id)) throw new LexwareFehler('Lexware Office hat keine Beleg-Nummer zurückgegeben.', true, true);
         $hinweis = '';
         if ($pdf !== null) {
             try {
@@ -76,7 +78,7 @@ final class Lexware {
     private function json(string $methode, string $pfad, ?array $body = null): mixed {
         $raw = $this->roh($methode, $pfad, $body === null ? null : json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION), 'application/json');
         try { return $raw === '' ? [] : json_decode($raw, true, 64, JSON_THROW_ON_ERROR); }
-        catch (\JsonException) { throw new LexwareFehler('Lexware Office hat unverständlich geantwortet.', true); }
+        catch (\JsonException) { throw new LexwareFehler('Lexware Office hat unverständlich geantwortet.', true, true); }
     }
 
     private function roh(string $methode, string $pfad, ?string $body, string $typ): string {
@@ -88,7 +90,8 @@ final class Lexware {
         throw match (true) {
             $status === 401 || $status === 403 => new LexwareFehler('Lexware Office lehnt den API-Schlüssel ab (HTTP ' . $status . '). Bitte einen neuen Schlüssel eintragen.', true),
             $status === 429 => new LexwareFehler('Lexware Office: zu viele Anfragen, später erneut (HTTP 429).', true),
-            $status >= 500 || $status === 0 => new LexwareFehler('Lexware Office nicht erreichbar (HTTP ' . $status . ').', true),
+            // Serverfehler oder gar keine Antwort: Die Anfrage kann trotzdem verarbeitet worden sein.
+            $status >= 500 || $status === 0 => new LexwareFehler('Lexware Office nicht erreichbar (HTTP ' . $status . ').', true, true),
             default => new LexwareFehler('Lexware Office lehnt den Beleg ab (HTTP ' . $status . ')' . ($grund !== '' ? ': ' . $grund : '.'), false),
         };
     }
@@ -114,8 +117,9 @@ final class Lexware {
         curl_exec($curl);
         $fehler = curl_errno($curl); $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
         $curl = null;
-        // Keine Rohmeldung von cURL ausgeben (kann Adressen enthalten).
-        if ($fehler) throw new LexwareFehler('Lexware Office nicht erreichbar (cURL ' . $fehler . ').', true);
+        // Keine Rohmeldung von cURL ausgeben (kann Adressen enthalten). Sicher nicht angekommen ist die Anfrage nur, wenn schon
+        // die Verbindung scheiterte (Adresse, Namensauflösung, Verbindungsaufbau, TLS); alles andere gilt als unklar.
+        if ($fehler) throw new LexwareFehler('Lexware Office nicht erreichbar (cURL ' . $fehler . ').', true, !in_array($fehler, self::VOR_DEM_SENDEN, true));
         return [$status, $raw];
     }
 }

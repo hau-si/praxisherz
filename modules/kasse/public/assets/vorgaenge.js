@@ -103,7 +103,7 @@ function buchung(r) {
   const td = el('td'), b = r.buchung, an = data.buchhaltung;
   if (!b) return td;
   if (an.datev) td.append(el('span', b.datev ? '✓ DATEV' : 'DATEV offen', b.datev ? 'tag ok' : 'muted small'), ' ');
-  if (an.lexware && b.lexware) td.append(el('span', b.lexware === 'ok' ? '✓ Lexware' : b.lexware === 'fehler' ? '! Lexware' : 'Lexware wartet', b.lexware === 'ok' ? 'tag ok' : b.lexware === 'fehler' ? 'tag err' : 'muted small'));
+  if (an.lexware && b.lexware) td.append(el('span', b.lexware === 'ok' ? '✓ Lexware' : b.lexware === 'fehler' ? '! Lexware' : b.lexware === 'pruefen' ? '? Lexware prüfen' : 'Lexware wartet', b.lexware === 'ok' ? 'tag ok' : b.lexware === 'fehler' || b.lexware === 'pruefen' ? 'tag err' : 'muted small'));
   return td;
 }
 function zeigen() {

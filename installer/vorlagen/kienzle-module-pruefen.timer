@@ -1,4 +1,4 @@
-# Praxisherz: Angebot an Modulen stündlich prüfen; neue Versionen installiert die Basis nachts.
+# Praxisherz: Angebot an Modulen stündlich prüfen; neue Versionen installiert die Basis nachts (kienzle-module-auto.timer).
 [Unit]
 Description=Praxisherz Module stündlich prüfen
 

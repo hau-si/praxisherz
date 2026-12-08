@@ -229,8 +229,10 @@
     const feld = document.getElementById('qm-inhalt');
     const status = document.getElementById('qm-status');
     const bildwahl = document.getElementById('qm-bilddatei');
-    let geaendert = false;
+    // Nach „inzwischen von jemand anderem geändert“ zeigt der Server die eigene, noch nicht gespeicherte Eingabe: beim Verlassen warnen.
+    let geaendert = form.hasAttribute('data-ungespeichert');
     let bereich = null;
+    if (geaendert) status.textContent = 'Nicht gespeichert';
     try { document.execCommand('defaultParagraphSeparator', false, 'p'); document.execCommand('styleWithCSS', false, false); } catch (_) { /* ältere Browser */ }
     if (editor.innerHTML.trim() === '') editor.innerHTML = '<p><br></p>';
     const merken = () => { const s = window.getSelection(); if (s.rangeCount && editor.contains(s.anchorNode)) bereich = s.getRangeAt(0).cloneRange(); };

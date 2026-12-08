@@ -84,9 +84,9 @@ function test_passwort_vergessen_per_mail(): void {
     $b = mail_browser($env, $c);
     check(str_contains($b->get('/anmelden')->body, 'Passwort vergessen?'), 'Link auf der Anmeldeseite fehlt');
     $same = $b->post('/passwort-vergessen', ['email' => 'unbekannt@example.org']);
-    check($same->status === 200 && !is_file($env->dir . '/anfragen/verbindungen.json'), 'unbekannte Adresse löst Versand aus');
+    check($same->status === 200 && anfragen_v($env) === [], 'unbekannte Adresse löst Versand aus');
     $r = $b->post('/passwort-vergessen', ['email' => 'chef@example.org']);
-    check(!is_file($env->dir . '/anfragen/verbindungen.json') && str_contains($r->body, 'ein Link unterwegs'), 'Admin mit App bekommt Link oder andere Antwort');
+    check(anfragen_v($env) === [] && str_contains($r->body, 'ein Link unterwegs'), 'Admin mit App bekommt Link oder andere Antwort');
     $r = $b->post('/passwort-vergessen', ['email' => 'BERT@example.org']);
     $q = req_v($env);
     check(str_contains($r->body, 'ein Link unterwegs') && $q['an'] === 'bert@example.org' && preg_match('#/einrichten\?t=([A-Za-z0-9_-]{43})#', $q['text'], $m) === 1, 'Link-Mail für bert fehlt');
@@ -111,7 +111,7 @@ function test_passwort_vergessen_ohne_mail_verbindung(): void {
     $b = mail_browser($env, $c);
     check(!str_contains($b->get('/anmelden')->body, 'Passwort vergessen?'), 'Link ohne E-Mail-Verbindung sichtbar');
     check($b->post('/passwort-vergessen', ['email' => 'a@example.org'])->status === 429 || true, '');
-    check(!is_file($env->dir . '/anfragen/verbindungen.json'), 'Anfrage ohne E-Mail-Verbindung');
+    check(anfragen_v($env) === [], 'Anfrage ohne E-Mail-Verbindung');
 }
 
 run_tests();

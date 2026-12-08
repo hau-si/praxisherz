@@ -78,6 +78,8 @@ final class Pdf {
         }
     }
 
+    public const BILD_ZU_GROSS = '[Unterschrift nicht darstellbar: Das Bild ist zu groß oder beschädigt. Bitte prüfen.]';
+
     public function abstand(float $h): void { $this->y -= $h; }
 
     public function linie(): void {
@@ -87,10 +89,11 @@ final class Pdf {
         $this->y -= 4;
     }
 
-    /** PNG (z. B. Unterschrift) einfügen; ohne GD nur ein Hinweis. */
+    /** PNG (z. B. Unterschrift) einfügen; ohne GD nur ein Hinweis. Zu große Bilder (Maße aus dem Kopf) werden nie dekodiert, dafür steht ein Hinweis. */
     public function bild(string $png, float $breite = 220, float $einzug = 0): void {
         $jpeg = null;
         $w = $h = 0;
+        if (!Boegen::pngZulaessig($png)) { $this->text(self::BILD_ZU_GROSS, 10, false, $einzug, '0.6 0.15 0.1'); return; }
         if (function_exists('imagecreatefromstring')) {
             $i = @imagecreatefromstring($png);
             if ($i !== false) {
@@ -237,6 +240,7 @@ final class Pdf {
             $offen = $inhalt['unklar'][$b['id']] ?? null;
             if (is_string($offen)) { $p->text('Eingabe nicht übernommen (bitte prüfen): „' . $offen . '“', 11, true, 8); continue; }
             if ($b['typ'] === 'unterschrift' && is_string($w) && ($png = Boegen::png($w)) !== null) $p->bild($png, 200, 8);
+            elseif ($b['typ'] === 'unterschrift' && is_string($w) && $w !== '') $p->text(self::BILD_ZU_GROSS, 10, false, 8, '0.6 0.15 0.1');   // gespeichert vor der Prüfung der Bildmaße: nie als „unterschrieben“ ausgeben
             else $p->text(Boegen::antwortText($b, $w), 11, true, 8);
             if (isset($uebersetzt[$b['id']]) && is_string($uebersetzt[$b['id']])) $p->text('Übersetzung (maschinell): ' . $uebersetzt[$b['id']], 10, false, 8, '0.1 0.3 0.55');
         }

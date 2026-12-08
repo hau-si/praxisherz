@@ -21,6 +21,7 @@ Haken laufen nie als root.
 """
 from __future__ import annotations
 
+import errno
 import fcntl
 import glob
 import json
@@ -95,7 +96,8 @@ def auto_enabled() -> bool:
 
 
 def auto_update() -> list[str]:
-    """Module mit neuerer Version selbst aktualisieren (täglich nach der Prüfung, außer abgeschaltet).
+    """Module mit neuerer Version selbst aktualisieren (nachts über kienzle-module-auto.service, außer abgeschaltet).
+    Der Aufrufer braucht Schreibrechte auf /etc, /usr und /opt: nie aus einem Dienst mit ProtectSystem aufrufen.
     Ein beschäftigtes Modul (Haken busy) wird übersprungen und am nächsten Tag erneut versucht."""
     if not auto_enabled():
         return []
@@ -709,7 +711,11 @@ def snapshot(mid: str, version: str) -> Path | None:
         return None
     target = STATE / 'schnappschuesse' / mid / f'{version}-{time.time_ns()}'
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    shutil.copytree(data, target, symlinks=True, ignore=_ohne_sonderdateien)
+    try:
+        shutil.copytree(data, target, symlinks=True, ignore=_ohne_sonderdateien)
+    except BaseException:
+        shutil.rmtree(target, ignore_errors=True)   # halber Schnappschuss (z. B. Datenträger voll): nie als Rückweg, Platz freigeben
+        raise
     _besitz_uebernehmen(data, target)
     snaps = sorted((p for p in target.parent.iterdir() if p != target), key=_snap_zeit)
     for old in snaps[:-(KEEP_SNAPSHOTS - 1)]:
@@ -765,13 +771,25 @@ def install(mid: str, version: str | None = None) -> str:
         raise Fehler(f'{have["module"]["name"]} ist gerade beschäftigt (z. B. laufende Zahlung). Bitte später erneut versuchen.')
     log(f'{mid}: {"Aktualisierung " + current + " → " if current else "Installation "}{new} ({origin}) gestartet.')
     set_status(running={'action': 'aktualisieren' if have else 'installieren', 'id': mid, 'step': 'installieren', 'since': int(time.time())})
-    snap = snapshot(mid, current) if have else None
+    # Erst Pakete und Benutzer (scheitert das, ist noch nichts kopiert und nichts angehalten), dann der Schnappschuss.
     packages(m)
     disable_package_services(m)
     account(mid)
-    if have:
-        stop(mid)
-    previous = deploy(folder, m)
+    angehalten = False
+    try:
+        snap = snapshot(mid, current) if have else None
+        if have:
+            angehalten = True
+            stop(mid)
+        previous = deploy(folder, m)
+    except BaseException as e:
+        # Nach dem Anhalten darf das Modul nie stehen bleiben (z. B. voller Datenträger): alte Fassung wieder starten.
+        shutil.rmtree(work, ignore_errors=True)
+        if angehalten:
+            _wieder_starten(mid)
+        if isinstance(e, OSError) and e.errno == errno.ENOSPC:
+            raise Fehler('Der Datenträger ist voll. Das Modul läuft unverändert weiter.') from None
+        raise
     try:
         names = units(PROGRAMS / mid / 'current', m)
         register()
@@ -784,8 +802,11 @@ def install(mid: str, version: str | None = None) -> str:
             start(unit_names(other))
         if not healthy(m):
             raise Fehler('Das Modul antwortet nach dem Start nicht (hooks.health).')
-    except Fehler as e:
-        log(f'{mid}: Fehler: {e}')
+    except (Fehler, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e0:
+        # Auch unerwartete Fehler (nicht nur „Fehler“) gehen den Rückweg, sonst bliebe das Modul angehalten.
+        voll = isinstance(e0, OSError) and e0.errno == errno.ENOSPC
+        e = e0 if isinstance(e0, Fehler) else Fehler('Der Datenträger ist voll.' if voll else f'Vorgang fehlgeschlagen ({type(e0).__name__}).')
+        log(f'{mid}: Fehler: {e}' + ('' if isinstance(e0, Fehler) else f' [{type(e0).__name__}: {str(e0)[:300]}]'))
         if have and previous is not None:
             stop(mid)
             _switch(mid, previous)
@@ -803,12 +824,25 @@ def install(mid: str, version: str | None = None) -> str:
             log(f'{mid}: auf {current} zurückgesprungen.')
             raise Fehler(f'{e} Zurück auf {current}.') from None
         _remove(mid, m, delete_data=False, run_hook=False)
-        raise
+        raise e from None
     finally:
         shutil.rmtree(work, ignore_errors=True)
     cleanup(mid)
     log(f'{mid}: {new} {"aktualisiert" if have else "installiert"}.')
     return f'{m["module"]["name"]} {new} ' + ('aktualisiert, Dienste neu gestartet.' if have else 'installiert. Rechte vergeben unter Praxis → Benutzer und Gruppen.')
+
+
+def _wieder_starten(mid: str) -> None:
+    """Dienste der installierten Fassung wieder starten; wirft nie (Aufruf aus dem Abbruchweg)."""
+    try:
+        old = validate(PROGRAMS / mid / 'current', mid)
+        start(units(PROGRAMS / mid / 'current', old))
+        log(f'{mid}: abgebrochen, Dienste der bisherigen Version wieder gestartet.')
+    except (Fehler, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e:
+        try:
+            log(f'{mid}: Dienste ließen sich nach dem Abbruch nicht starten: {e if isinstance(e, Fehler) else type(e).__name__}')
+        except OSError:
+            pass
 
 
 def _remove(mid: str, m: dict | None, delete_data: bool, run_hook: bool = True) -> None:

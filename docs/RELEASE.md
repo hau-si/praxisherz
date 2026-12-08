@@ -1,5 +1,26 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.204
+
+Fehlerbehebungen nach der Durchsicht des ganzen Programms.
+
+- **Module aktualisieren sich nachts jetzt wirklich von selbst.** Bisher scheiterte der nächtliche Lauf an einem Schreibschutz des Dienstes.
+  Neu: eigener Dienst `kienzle-module-auto` (einmal je Nacht ab 02:10 Uhr).
+- **Bricht ein Update ab,** zum Beispiel weil der Datenträger voll ist, läuft Praxisherz mit der bisherigen Version weiter und zeigt eine klare
+  Fehlermeldung. Bisher blieb es bis zum Neustart stehen. Das gilt auch für Module.
+- **Die Sicherung ist vollständiger:** Sie enthält jetzt auch die Liste der Module mit Versionen, den Update-Kanal und die Drucker der Praxis.
+  Nach einem Totalausfall installiert die Wiederherstellung die Module wieder, legt die Drucker neu an, übernimmt den Zeitplan der Sicherung
+  und listet auf, was noch von Hand zu tun ist. Kennwörter von Dateifreigaben stehen nicht in der Sicherung und müssen neu vergeben werden.
+  Die neuen Angaben stehen erst in Sicherungen, die nach diesem Update laufen.
+- **E-Mails, SMS-Codes und Änderungen an Verbindungen verdrängen sich nicht mehr gegenseitig:** je Auftrag eine eigene Datei statt einer
+  gemeinsamen. Die Meldung „Eine Änderung wird gerade übernommen“ entfällt.
+- **Neuer Test „jede Route mit jeder Rolle“** (`tests/php/routen_rollen.php`): 93 Routen der Basis mit nicht angemeldet, Mitarbeiterin, MFA und
+  Administrator; eine neue Route ohne Eintrag lässt den Test scheitern. Er hat keine Lücke gefunden.
+- **Veröffentlichung auf GitHub:** Schreibrecht nur noch im letzten Schritt; vor jeder Vorabversion läuft dieselbe vollständige Prüfung
+  (mit `shellcheck` und `ruff`) wie bei jedem Push.
+- Wer per `git pull` aktualisiert: einmal `sudo bash installer/install.sh` ausführen (neue Dienste). Nur mit Tests geprüft, nicht auf der VM;
+  die geänderten Workflows sind noch nicht auf GitHub gelaufen.
+
 ## 0.22.0-beta.203
 
 Sicherheit: Behebungen aus der Durchsicht des ganzen Programms (Praxisherz-Agent 2.7.1).

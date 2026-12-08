@@ -52,6 +52,36 @@ class Umgebung(unittest.TestCase):
 
 
 class Praxisdrucker(Umgebung):
+    def test_bestand_und_wiederherstellen(self):
+        """Für die Sicherung: echte Drucker merken und nach einem Totalausfall wieder anlegen; Kennwörter sind nie dabei."""
+        self.d.add('tm-m30iii', '', '192.0.2.80', [])
+        self.d.add('office', 'A4-Empfang', '192.0.2.90', ['samba', 'ipp'])
+        self.d.set_workgroup('PRAXIS')
+        (self.t / 'state' / 'dateifreigaben.json').write_text(json.dumps({'fax/ablage': True}))
+        b = self.d.bestand()
+        self.assertEqual([(r['name'], r['uri'], r['freigabe']) for r in b['drucker']],
+                         [('A4-Empfang', 'ipp://192.0.2.90/ipp/print', ['ipp', 'samba']), ('TM-m30III', 'socket://192.0.2.80:9100', [])])
+        self.assertEqual((b['arbeitsgruppe'], b['dateifreigaben']), ('PRAXIS', ['fax/ablage']))
+        self.assertNotIn('kennwort', json.dumps(b).lower())
+        # Neue VM: nichts mehr da.
+        for datei in ('cups.json', 'state/freigaben.json', 'state/netz.json', 'state/dateifreigaben.json', 'kienzle-netz.conf'):
+            (self.t / datei).unlink(missing_ok=True)
+        b['drucker'].append({'name': 'Böse Name', 'uri': 'file:///etc/shadow', 'beschreibung': 'Praxisherz Bondrucker', 'freigabe': []})
+        b['drucker'].append({'name': 'Fremd', 'uri': 'socket://192.0.2.81:9100', 'beschreibung': 'nicht von hier', 'freigabe': []})
+        done, offen = self.d.wiederherstellen(b)
+        q = self.cups()['queues']
+        self.assertEqual(sorted(q), ['A4-Empfang', 'TM-m30III'])
+        self.assertEqual(q['A4-Empfang']['uri'], 'ipp://192.0.2.90/ipp/print')
+        self.assertEqual({x['name']: x['share'] for x in self.d.queues()}, {'A4-Empfang': ['ipp', 'samba'], 'TM-m30III': []})
+        self.assertEqual(self.d.network()['arbeitsgruppe'], 'PRAXIS')
+        self.assertEqual(len(done), 3, done)
+        self.assertEqual(len(offen), 1)
+        self.assertIn('fax/ablage', offen[0])
+        self.assertIn('Kennwort vergeben', offen[0])
+        # Ein zweiter Lauf legt nichts doppelt an.
+        self.assertEqual(self.d.wiederherstellen(b)[0], [])
+        self.assertEqual(self.d.wiederherstellen('kaputt'), ([], []))
+
     def test_anlegen_und_entfernen(self):
         self.assertIn('angelegt', self.d.add('tm-m30iii', '', '192.0.2.80', []))
         self.assertIn('angelegt', self.d.add('office', 'A4-Empfang', '192.0.2.90', ['samba', 'ipp']))

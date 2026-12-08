@@ -320,6 +320,135 @@ class Totalausfall(Umgebung):
             self.s.full_restore(ziel, pw.strip())
 
 
+class TotalausfallMitModulen(Umgebung):
+    """Komplett-Wiederherstellung: Update-Kanal, Zeitplan, Modul-Schalter und die Liste der Module kommen zurück; Module und Drucker
+    stellt nacharbeit() wieder her oder meldet klar, was zu tun bleibt."""
+
+    def vorbereiten(self):
+        (self.t / 'data/beispiel/t2med').mkdir(parents=True)
+        (self.t / 'data/beispiel/daten.txt').write_text('Modul-Daten')
+        registry = {'modules': [{'module': {'id': 'beispiel', 'name': 'Beispiel', 'version': '1.2.0'}, 'backup': {'paths': [str(self.t / 'data/beispiel')], 'snapshot': None}},
+                                {'module': {'id': 'zusatz', 'name': 'Zusatz', 'version': '0.3.0-beta.4', 'requires': ['beispiel']}},
+                                {'module': {'id': 'alt', 'name': 'Altmodul', 'version': '2.0.0'}}]}
+        (self.t / 'data/core/modules.json').write_text(json.dumps(registry))
+        (self.t / 'data/update').mkdir()
+        (self.t / 'data/update/einstellungen.json').write_text(json.dumps({'kanal': 'beta', 'signatur': 'beta'}))
+        (self.t / 'data/module').mkdir()
+        (self.t / 'data/module/status.json').write_text(json.dumps({'auto': False, 'running': {'id': 'x'}, 'installed': []}))
+        self.ready()
+        self.s.set_schedule({'haeufigkeit': 'woechentlich', 'uhrzeit': '21:15', 'wochentag': 2})
+        bestand = {'drucker': [{'name': 'A4-Empfang', 'uri': 'ipp://192.0.2.90/ipp/print', 'beschreibung': 'Praxisherz Praxisdrucker', 'freigabe': ['ipp']}],
+                   'arbeitsgruppe': 'PRAXIS', 'dateifreigaben': ['fax/ablage']}
+        import kienzle.drucker
+        with mock.patch.object(kienzle.drucker, 'bestand', return_value=bestand):
+            self.s.backup()
+        pw = (self.t / 'etc/kienzle/sicherung/passwort').read_text()
+        out = self.restore_all()
+        system = out / str(self.t / 'data/sicherung/stand/system').lstrip('/')
+        self.assertEqual(json.loads((system / 'update.json').read_text()), {'kanal': 'beta', 'signatur': 'beta'})
+        m = json.loads((system / 'module.json').read_text())
+        self.assertFalse(m['automatisch'])
+        self.assertEqual([(r['id'], r['version']) for r in m['module']], [('beispiel', '1.2.0'), ('zusatz', '0.3.0-beta.4'), ('alt', '2.0.0')])
+        self.assertEqual(json.loads((system / 'drucker.json').read_text()), bestand)
+        # Nie das eigene Passwort, auch nicht über den Systemstand.
+        for datei in out.rglob('*'):
+            if datei.is_file():
+                self.assertNotIn(pw.strip().encode(), datei.read_bytes(), datei)
+        shutil.rmtree(out)
+        for d in ('etc/kienzle', 'data', 'timer.d'):
+            shutil.rmtree(self.t / d)
+        (self.t / 'data/core').mkdir(parents=True)
+        (self.t / 'etc/kienzle').mkdir(parents=True)
+        return pw.strip(), bestand
+
+    def test_einstellungen_und_plan_kommen_zurueck(self):
+        pw, bestand = self.vorbereiten()
+        self.s.full_restore({'art': 'lokal', 'pfad': str(self.t / 'repo-eltern' / 'repo')}, pw)
+        self.assertEqual(json.loads((self.t / 'data/update/einstellungen.json').read_text()), {'kanal': 'beta', 'signatur': 'beta'})
+        self.assertEqual(json.loads((self.t / 'data/module/status.json').read_text()), {'auto': False})      # nur der Schalter, kein alter Zustand
+        self.assertIn('OnCalendar=Wed *-*-* 21:15:00', (self.t / 'timer.d/zeitplan.conf').read_text())
+        self.assertEqual((self.t / 'data/beispiel/daten.txt').read_text(), 'Modul-Daten')
+        plan = json.loads((self.t / 'data/sicherung/nacharbeit.json').read_text())
+        self.assertEqual([(r['id'], r['version'], r['braucht']) for r in plan['module']],
+                         [('beispiel', '1.2.0', []), ('zusatz', '0.3.0-beta.4', ['beispiel']), ('alt', '2.0.0', [])])
+        self.assertEqual(plan['drucker'], bestand)
+        self.assertEqual(oct((self.t / 'data/sicherung/nacharbeit.json').stat().st_mode & 0o777), '0o600')
+
+    def test_nacharbeit_installiert_oder_meldet(self):
+        pw, bestand = self.vorbereiten()
+        self.s.full_restore({'art': 'lokal', 'pfad': str(self.t / 'repo-eltern' / 'repo')}, pw)
+        import kienzle.drucker
+        import kienzle.module as mo
+        # Der Installer schreibt das Modulverzeichnis vor der Nacharbeit neu (auf der neuen VM ist noch kein Modul installiert).
+        (self.t / 'data/core/modules.json').write_text(json.dumps({'modules': []}))
+        da: dict = {}
+        ablauf = []
+
+        def install(mid, version):
+            ablauf.append((mid, version))
+            if mid == 'zusatz' and 'beispiel' not in da:
+                raise mo.Fehler('Zusatz braucht zuerst das Modul „beispiel“.')
+            da[mid] = {}
+            return 'ok'
+
+        # Angeboten: beispiel neuer als gesichert, zusatz gleich, alt nur in älterer Fassung.
+        angebot = {'available': [{'id': 'zusatz', 'version': '0.3.0-beta.4'}, {'id': 'beispiel', 'version': '1.3.0'}, {'id': 'alt', 'version': '1.9.0'}]}
+        with mock.patch.object(mo, 'STATE', self.t / 'modulstand'), mock.patch.object(mo, 'check', return_value=angebot), \
+                mock.patch.object(mo, 'installed', side_effect=lambda: dict(da)), \
+                mock.patch.object(mo, 'account') as account, mock.patch.object(mo, 'install', side_effect=install), mock.patch.object(mo, 'set_status'), \
+                mock.patch.object(kienzle.drucker, 'wiederherstellen', return_value=(['Drucker wieder angelegt.'], ['Dateifreigabe „fax/ablage“: bitte …'])) as drucker:
+            r = self.s.nacharbeit()
+            drucker.assert_called_once_with(bestand)
+            self.assertEqual(ablauf, [('beispiel', '1.3.0'), ('zusatz', '0.3.0-beta.4')])          # erst das gebrauchte Modul, nie die ältere Fassung
+            self.assertEqual([c.args[0] for c in account.call_args_list], ['beispiel', 'alt', 'zusatz'])   # Besitz der Daten auch für später
+            self.assertEqual(self.s.nacharbeit(), {'erledigt': [], 'offen': []})                     # Plan ist abgearbeitet
+        self.assertIn('Modul „Beispiel“ 1.3.0 wieder installiert (gesichert war 1.2.0).', r['erledigt'])
+        self.assertIn('Modul „Zusatz“ 0.3.0-beta.4 wieder installiert.', r['erledigt'])
+        self.assertTrue(any('Altmodul' in z and 'NICHT installieren' in z and '2.0.0' in z for z in r['offen']), r['offen'])
+        self.assertTrue(any('fax/ablage' in z for z in r['offen']))
+        self.assertFalse((self.t / 'data/sicherung/nacharbeit.json').exists())
+        st = self.status()
+        self.assertEqual(st['letzte_wiederherstellung']['offen'], r['offen'])
+        self.assertTrue(any('fehlen noch Module: Altmodul' in w for w in st['warnungen']), st['warnungen'])
+        # Sobald das Modul installiert ist, verschwindet die Warnung.
+        (self.t / 'data/core/modules.json').write_text(json.dumps({'modules': [{'module': {'id': 'alt'}}]}))
+        self.assertFalse(any('fehlen noch Module' in w for w in self.s.set_status()['warnungen']))
+
+    def test_nacharbeit_ohne_angebot_und_mit_fehlschlag(self):
+        pw, _ = self.vorbereiten()
+        self.s.full_restore({'art': 'lokal', 'pfad': str(self.t / 'repo-eltern' / 'repo')}, pw)
+        import kienzle.drucker
+        import kienzle.module as mo
+        angebot = {'available': [{'id': 'beispiel', 'version': '1.2.0'}]}
+        with mock.patch.object(mo, 'STATE', self.t / 'modulstand'), mock.patch.object(mo, 'check', return_value=angebot), \
+                mock.patch.object(mo, 'installed', return_value={}), \
+                mock.patch.object(mo, 'account'), mock.patch.object(mo, 'install', side_effect=OSError(28, 'voll')), mock.patch.object(mo, 'set_status'), \
+                mock.patch.object(kienzle.drucker, 'wiederherstellen', return_value=([], [])):
+            r = self.s.nacharbeit()
+        self.assertEqual(r['erledigt'], [])
+        self.assertTrue(any('Beispiel' in z and 'ließ sich nicht wieder installieren' in z for z in r['offen']), r['offen'])
+        self.assertTrue(any('Zusatz' in z and 'wird hier nicht angeboten' in z for z in r['offen']), r['offen'])
+
+    def test_datenbank_im_unterordner_bleibt_im_unterordner(self):
+        pw, _ = self.vorbereiten()
+        echt = self.s.Repo
+
+        class MitUnterordner(echt):          # legt nach dem Zurückholen eine Datenbank in einen Unterordner des Stands
+            def ok(repo, *args, **kw):       # noqa: N805
+                out = super().ok(*args, **kw)
+                if args[:1] == ('restore',):
+                    ziel = Path(args[args.index('--target') + 1]) / str(self.t / 'data/sicherung/stand/beispiel/t2med').lstrip('/')
+                    ziel.mkdir(parents=True)
+                    (ziel / 'patienten.sqlite').write_text('erfunden')
+                return out
+
+        with mock.patch.object(self.s, 'Repo', MitUnterordner):
+            self.s.full_restore({'art': 'lokal', 'pfad': str(self.t / 'repo-eltern' / 'repo')}, pw)
+        self.assertEqual((self.t / 'data/beispiel/t2med/patienten.sqlite').read_text(), 'erfunden')
+        self.assertFalse((self.t / 'data/beispiel/patienten.sqlite').exists())
+        self.assertFalse((self.t / 'data/system').exists())
+
+
 @unittest.skipIf(REAL, 'nur mit nachgebautem restic (kein Onlinespeicher in der Testumgebung)')
 class Onlinespeicher(Umgebung):
     """Zweite Sicherung in einen Onlinespeicher (S3): eigenes Repository, eigenes Passwort, Zugangsdaten nur für root und auf dem Blatt."""

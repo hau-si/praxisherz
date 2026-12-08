@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.22.0-beta.204",
+    "punkte": [
+      {"titel": "Module aktualisieren sich nachts von selbst", "text": "Der nächtliche Lauf scheiterte bisher unbemerkt. Bricht ein Update ab, läuft Praxisherz jetzt mit der bisherigen Version weiter.", "link": "/verwaltung/module", "modul": "admin"},
+      {"titel": "Sicherung vollständiger", "text": "Die Sicherung enthält jetzt auch die Liste der Module, den Update-Kanal und die Drucker. Nach einem Totalausfall werden Module und Drucker wieder eingerichtet.", "link": "/verwaltung/sicherung", "modul": "admin"},
+      {"titel": "Kasse: Terminal bleibt nicht mehr belegt", "text": "Eine ungeklärte Kartenzahlung gibt das Terminal nach zehn Minuten frei. Kartenzahlungen werden auch bei geschlossenem Fenster erfasst.", "link": "/kasse/", "modul": "kasse"},
+      {"titel": "Personal: krank im Urlaub", "text": "Die Praxisleitung kann „krank“ über einen Urlaub eintragen; diese Tage kosten dann keinen Urlaub.", "link": "/personal/urlaub", "modul": "personal"},
+      {"titel": "QM: gleichzeitiges Bearbeiten", "text": "Bearbeiten zwei Personen dasselbe Dokument, wird nichts mehr unbemerkt überschrieben. Vidieren gibt nur die Fassung frei, die Sie gelesen haben.", "link": "/qm/handbuch", "modul": "qm"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.203",
     "punkte": [
       {"titel": "Fax: Ausland und Sondernummern gesperrt", "text": "Faxe an teure Sondernummern (0900, 0137, 118) werden abgelehnt. Faxe ins Ausland sind gesperrt, bis ein Administrator sie unter Fax → Einstellungen → Sperren erlaubt.", "link": "/fax/einstellungen#sperren", "modul": "fax"},

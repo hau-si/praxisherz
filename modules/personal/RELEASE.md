@@ -1,5 +1,14 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.32
+
+- **Resturlaub aus dem Vorjahr,** der am Verfallstag wegfällt, lässt sich nur noch für Tage bis zu diesem Tag beantragen. Bisher konnte man ihn
+  für später einplanen, und das Urlaubskonto rutschte nach dem Verfallstag ins Minus. Die Praxisleitung kann weiter frei eintragen.
+- **Krank im Urlaub:** Die Praxisleitung trägt „krank“ einfach über den Urlaub ein. Die Krankheitstage kosten dann keinen Urlaub, der Urlaubseintrag
+  bleibt stehen. Kolleginnen und Kollegen sehen an diesen Tagen weiter nur „Urlaub“.
+- **Ein Doppelklick legt keinen zweiten Urlaubsantrag mehr an.** Beim Diensttausch bekommt nur noch die erste Person die Zusage.
+- Nicht rechtlich geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.31
 
 - **Sicherheit: das eigene Konto lässt sich nicht mehr selbst mit einer Akte verknüpfen.** Wer Akten pflegen, aber keine Gehälter sehen darf,

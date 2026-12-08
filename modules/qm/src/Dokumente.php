@@ -31,6 +31,7 @@ final class Dokumente {
 
     private static function transaktion(callable $f): mixed {
         $pdo = self::pdo();
+        if ($pdo->inTransaction()) return $f();   // schon in einer Transaktion (Speichern von Eigenschaften und Inhalt zusammen)
         $pdo->beginTransaction();
         try {
             $r = $f();
@@ -309,6 +310,37 @@ final class Dokumente {
         return $m;
     }
 
+    /**
+     * Stand des Dokuments für alle, die es gerade lesen oder bearbeiten: Kennung und Prüfsumme des Entwurfs, ohne Entwurf die gültige Fassung.
+     * Formulare schicken ihn mit (Feld „stand“); hat sich der Stand bis zum Speichern oder Vidieren geändert, wird nichts überschrieben bzw. freigegeben.
+     */
+    public static function stand(array $d): string {
+        $v = $d['entwurf'] !== null ? self::version((int)$d['entwurf']) : null;
+        return $v ? 'e' . (int)$v['id'] . '-' . substr(hash('sha256', (string)$v['inhalt']), 0, 16) : 'g' . (int)($d['gueltig'] ?? 0);
+    }
+
+    /** Wer hat zuletzt etwas am Dokument getan (für die Meldung bei gleichzeitigem Bearbeiten)? */
+    private static function zuletztVon(int $id): string {
+        $z = self::eins('SELECT wer FROM verlauf WHERE dokument = ? ORDER BY id DESC LIMIT 1', [$id]);
+        return $z && trim((string)$z['wer']) !== '' ? (string)$z['wer'] : 'jemand anderes';
+    }
+
+    /**
+     * Speichern aus dem Editor: Eigenschaften und Inhalt zusammen – entweder beides oder nichts. $stand ist der Stand beim Öffnen des Editors
+     * ({@see stand}); hat inzwischen jemand anderes gespeichert, vidiert oder den Entwurf verworfen, wird nichts überschrieben ({@see Konflikt}).
+     */
+    public static function speichern(int $id, array $daten, string $stand, array $wer, ?int $zeit = null): int {
+        return self::transaktion(function () use ($id, $daten, $stand, $wer, $zeit): int {
+            $d = self::dokument($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+            if (!hash_equals(self::stand($d), $stand)) {
+                throw new Konflikt('Nicht gespeichert: Seit Sie das Dokument geöffnet haben, hat ' . self::zuletztVon($id) . ' es geändert. Ihr Text steht unten weiter im Editor, es ist nichts verloren. '
+                    . 'Bitte vergleichen Sie mit der aktuellen Fassung. Wenn Sie jetzt noch einmal auf „Speichern“ klicken, ersetzt Ihr Text die Fassung der anderen Person.');
+            }
+            self::eigenschaftenSpeichern($id, $daten, $wer);
+            return self::inhaltSpeichern($id, is_string($daten['inhalt'] ?? null) ? $daten['inhalt'] : '', is_string($daten['notiz'] ?? null) ? $daten['notiz'] : '', $wer, $zeit);
+        });
+    }
+
     /** Eigenschaften (Titel, Ordner, Tags, Prüfintervall) gelten sofort und sind nicht versioniert. */
     public static function eigenschaftenSpeichern(int $id, array $daten, array $wer): void {
         $d = self::dokument($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
@@ -379,14 +411,18 @@ final class Dokumente {
      * Vidieren: Entwurf (auch ohne vorheriges Einreichen) wird gültig, die bisherige gültige Version „ersetzt“. Offene Lesepflichten der alten
      * Version gehen auf die neue über. Die nächste Prüfung ist das Vidierdatum plus Prüfintervall.
      */
-    public static function vidieren(int $id, array $wer, string $kuerzel, ?int $zeit = null, bool $erneutVorlegen = false): void {
+    public static function vidieren(int $id, array $wer, string $kuerzel, ?int $zeit = null, bool $erneutVorlegen = false, ?string $stand = null): void {
         $zeit ??= time();
-        $d = self::dokument($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
-        $v = $d['entwurf'] !== null ? self::version((int)$d['entwurf']) : null;
-        if (!$v) throw new \InvalidArgumentException('Es gibt keinen Entwurf zum Vidieren.');
-        if (trim($v['text']) === '' && !str_contains($v['inhalt'], '<img')) throw new \InvalidArgumentException('Ein leeres Dokument kann nicht vidiert werden.');
         $kuerzel = self::zeile($kuerzel !== '' ? $kuerzel : self::kuerzel($wer['name']), 'Kürzel', 6);
-        self::transaktion(function () use ($d, $v, $id, $wer, $kuerzel, $zeit, $erneutVorlegen): void {
+        self::transaktion(function () use ($id, $wer, $kuerzel, $zeit, $erneutVorlegen, $stand): void {
+            $d = self::dokument($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+            $v = $d['entwurf'] !== null ? self::version((int)$d['entwurf']) : null;
+            if (!$v) throw new \InvalidArgumentException('Es gibt keinen Entwurf zum Vidieren.');
+            // Freigegeben wird nur die Fassung, die die vidierende Person vor sich hatte ($stand aus dem Formular; null nur für Aufrufe ohne Seite).
+            if ($stand !== null && !hash_equals(self::stand($d), $stand)) {
+                throw new \InvalidArgumentException('Nicht vidiert: Der Entwurf wurde geändert, seit Sie ihn geöffnet haben. Bitte lesen Sie die Fassung, die jetzt angezeigt wird, und vidieren Sie dann erneut.');
+            }
+            if (trim($v['text']) === '' && !str_contains($v['inhalt'], '<img')) throw new \InvalidArgumentException('Ein leeres Dokument kann nicht vidiert werden.');
             if ($d['gueltig'] !== null) {
                 self::tun('UPDATE versionen SET status = ? WHERE id = ?', ['ersetzt', (int)$d['gueltig']]);
                 self::tun('UPDATE OR IGNORE lesepflicht SET version = ? WHERE version = ? AND gelesen = 0', [(int)$v['id'], (int)$d['gueltig']]);

@@ -13,7 +13,7 @@ Speicher::$data = $dir;
 $anna = ['login' => 'anna', 'name' => 'Anna Muster'];
 $ben = ['login' => 'ben', 'name' => 'Ben Beispiel'];
 
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 8, 'Schema 8');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION, 'Schema aktuell');
 // Lieferanten
 $med = Bestellung::lieferantSpeichern(0, ['name' => 'Medizinbedarf Beispiel GmbH', 'kundennr' => '12345', 'email' => 'bestellung@example.org', 'telefon' => '01234 000000']);
 $buero = Bestellung::lieferantSpeichern(0, ['name' => 'Bürobedarf Muster KG']);
@@ -47,6 +47,14 @@ check(Bestellung::melden($skal, 'setzen', '3', $anna) === 3 && Bestellung::melde
 check(fehler(fn() => Bestellung::melden($skal, 'setzen', 'viel', $anna), 'ganze Zahl') && fehler(fn() => Bestellung::melden(999, 'melden', null, $anna), 'nicht mehr'), 'falsche Eingaben');
 check(fehler(fn() => Bestellung::melden($skal, 'setzen', '99999', $anna), 'ganze Zahl'), 'höchstens vier Stellen');
 check(Bestellung::melden($skal, 'minus', null, $anna) === 0 && Bestellung::einArtikel($skal)['offen_id'] === null, 'minus ohne Meldung bleibt 0');
+// Zwei Personen melden gleichzeitig: Zwischen Prüfung und Eintragen kommt die Meldung der anderen (hier nachgestellt mit einem Auslöser in der Datenbank).
+Speicher::pdo()->exec("CREATE TEMP TRIGGER gleichzeitig BEFORE INSERT ON main.bestellungen WHEN NEW.login = 'ben' BEGIN INSERT INTO bestellungen (artikel, menge, login, name, zeit) VALUES (NEW.artikel, 1, 'anna', 'Anna Muster', 1000); END");
+check(fehler(fn() => Bestellung::melden($skal, 'melden', null, $ben), 'steht schon auf der Bestellliste (1 Packung, gemeldet von Anna Muster)'), 'gleichzeitig gemeldet: freundliche Meldung statt Fehlerseite');
+check((int)Speicher::pdo()->query("SELECT COUNT(*) FROM bestellungen WHERE artikel = $skal AND bestellt = 0")->fetchColumn() === 1, 'gleichzeitig gemeldet: nur eine offene Zeile');
+Bestellung::melden($skal, 'setzen', '0', $anna);
+check(Bestellung::melden($skal, 'plus', null, $ben) === 2 && (int)Bestellung::einArtikel($skal)['offen_menge'] === 2, 'gleichzeitig „+“: kommt zur Meldung der anderen dazu');
+Speicher::pdo()->exec('DROP TRIGGER gleichzeitig');
+Bestellung::melden($skal, 'setzen', '0', $anna);
 Bestellung::melden($papier, 'melden', null, $anna);
 check(Bestellung::anzahlOffen() === 2 && array_keys(Bestellung::offen()) === [$buero, $med], 'offen je Lieferant');
 

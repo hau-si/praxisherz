@@ -37,8 +37,27 @@ function test_anfragen(): void {
     problem(fn() => $c->test('alles'), 422, 'unbekannte Prüfung');
     problem(fn() => $c->remove('ablage'), 422, 'unbekanntes Entfernen');
     $c->test('ziel', 'sicherung');
-    problem(fn() => $c->test('t2med'), 409, 'zweite Anfrage, solange die erste wartet');
-    check($c->status()['pending'], 'wartende Anfrage nicht angezeigt');
+    // Je Auftrag eine eigene Datei: Ein zweiter Auftrag überschreibt den ersten nicht und scheitert nicht (früher 409).
+    $c->test('t2med');
+    $c->sendMail('max@example.org', 'Betreff', "Text\n");
+    check(count(anfragen_v($env)) === 3 && $c->status()['pending'], 'wartende Aufträge nicht nebeneinander abgelegt');
+    foreach (anfragen_v($env) as $f) {
+        check(preg_match('#/verbindungen-\d{16}-[0-9a-f]{16}\.json$#D', $f) === 1, 'Dateiname eines Auftrags: ' . basename($f));
+        check(substr(sprintf('%o', fileperms($f)), -3) === '600', 'Auftrag nicht 0600');
+    }
+    check(glob($env->dir . '/anfragen/.verbindungen.*') === [], 'halbe Datei blieb liegen');
+    check(req_v($env) === ['action' => 'pruefen', 'art' => 'ziel', 'id' => 'sicherung'] && req_v($env)['art'] === 't2med' && req_v($env)['action'] === 'mail-senden',
+        'Aufträge nicht in der Reihenfolge des Eingangs');
+    check(!$c->status()['pending'], 'ohne Auftrag wartet nichts');
+    // Ein Auftrag der früheren Fassung (eine einzelne Datei) zählt weiter als wartend und wird nicht überschrieben.
+    file_put_contents($env->dir . '/anfragen/verbindungen.json', '{"action":"verteilen"}'); chmod($env->dir . '/anfragen/verbindungen.json', 0600);
+    $c->test('t2med');
+    check(count(anfragen_v($env)) === 2 && req_v($env) === ['action' => 'verteilen'], 'frühere einzelne Datei überschrieben oder nicht zuerst');
+    anfragen_v_leeren($env);
+    // Läuft der Dienst nicht, sammelt sich nicht beliebig viel an.
+    for ($i = 0; $i < Connections::MAX_WARTEND; $i++) $c->test('t2med');
+    problem(fn() => $c->test('t2med'), 503, 'mehr Aufträge als erlaubt angenommen');
+    anfragen_v_leeren($env);
 }
 
 function test_seite(): void {
@@ -77,7 +96,7 @@ function test_seite(): void {
     check($b->get('/verwaltung/t2med?reiter=<x>')->status === 200, 'unbekannter Reiter → FHIR');
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 't2med', 'zurueck' => 't2med']);
     check($r->status === 303 && $r->header('Location') === '/verwaltung/t2med', 'Rückweg zur Seite T2med');
-    @unlink($env->dir . '/anfragen/verbindungen.json');
+    anfragen_v_leeren($env);
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'ziel', 'id' => 'steuerbuero', 'name' => 'Steuerbüro', 'art' => 'smb', 'host' => 'nas.example.org', 'freigabe' => 'praxis',
         'ordner' => 'Kienzle', 'benutzer' => 'k', 'passwort' => '']);
     check($r->status === 303 && req_v($env)['daten']['passwort'] === '', 'Ziel speichern über die Seite');
@@ -252,7 +271,7 @@ function test_gmail(): void {
     parse_str((string)parse_url($url, PHP_URL_QUERY), $q);
     check($q['scope'] === 'https://www.googleapis.com/auth/gmail.send' && $q['redirect_uri'] === 'http://localhost' && $q['access_type'] === 'offline' && strlen($q['state']) === 32, 'Anmelde-Adresse falsch');
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'gmail', 'client_secret' => 'GOCSPX-geheim', 'adresse' => 'http://localhost/?state=falsch&code=4/abc']);
-    check($r->status === 422 && !file_exists($env->dir . '/anfragen/verbindungen.json'), 'Falscher Zustandswert angenommen');
+    check($r->status === 422 && anfragen_v($env) === [], 'Falscher Zustandswert angenommen');
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'gmail', 'client_secret' => 'GOCSPX-geheim', 'adresse' => 'http://localhost/?state=' . $q['state'] . '&code=4%2Fabc&scope=x']);
     check($r->status === 303 && req_v($env) === ['action' => 'gmail', 'daten' => ['client_id' => '1234567890-abc.apps.googleusercontent.com', 'client_secret' => 'GOCSPX-geheim', 'absender' => 'praxis@gmail.example', 'code' => '4/abc']], 'Gmail-Anfrage falsch');
     check(!str_contains(verb_alle($b), 'accounts.google.com'), 'Anmeldung nach Abschluss noch offen');
@@ -284,7 +303,7 @@ function test_praxislogo(): void {
     ob_start(); imagepng($bild); $png = (string)ob_get_clean();
     foreach ([['typ' => 'png', 'daten' => base64_encode('kein Bild')], ['typ' => 'jpeg', 'daten' => base64_encode($png)], ['typ' => 'gif', 'daten' => base64_encode($png)], ['typ' => 'png', 'daten' => '%%%']] as $falsch) {
         $r = $b->post('/verwaltung/praxis', ['aktion' => 'logo'] + $falsch);
-        check($r->status === 422 && !is_file($env->dir . '/anfragen/verbindungen.json'), 'falsches Logo angenommen: ' . $falsch['typ']);
+        check($r->status === 422 && anfragen_v($env) === [], 'falsches Logo angenommen: ' . $falsch['typ']);
     }
     $r = $b->post('/verwaltung/praxis', ['aktion' => 'logo', 'typ' => 'png', 'daten' => base64_encode($png)]);
     check($r->status === 200 && req_v($env) === ['action' => 'briefkopf', 'daten' => ['typ' => 'png', 'daten' => base64_encode($png)]], 'Logo-Anfrage');

@@ -112,6 +112,38 @@ $alt = false; try { $app->uebergabeEinloesen($code, $aus); } catch (\KienzleKass
 check($alt && !is_file("$aus/uebergabe-kasse/$code.json"), 'alte Übergabe abgelehnt und gelöscht');
 $falsch = false; try { $app->uebergabeEinloesen('../x', $aus); } catch (\KienzleKasse\Problem) { $falsch = true; }
 check($falsch, 'ungültiger Code');
+// Fassung 2: Dateiname = Prüfwert des Codes, Inhalt mit einem Schlüssel aus dem Code verschlüsselt; die Datei allein verrät nichts.
+$v2 = static function (string $code, array $innen, array $aussen = []) use ($aus): string {
+    $bin = hex2bin($code);
+    $datei = "$aus/uebergabe-kasse/" . bin2hex(sodium_crypto_generichash('praxisherz-uebergabe-v2|datei', $bin, 16)) . '.json';
+    $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+    $kiste = sodium_crypto_secretbox(json_encode($innen), $nonce, sodium_crypto_generichash('praxisherz-uebergabe-v2|schluessel', $bin, SODIUM_CRYPTO_SECRETBOX_KEYBYTES));
+    file_put_contents($datei, json_encode($aussen + ['v' => 2, 'von' => 'signatur', 'zeit' => time(), 'daten' => base64_encode($nonce . $kiste)]));
+    return $datei;
+};
+$ein = static function (string $code) use ($app, $aus): int { try { $app->uebergabeEinloesen($code, $aus); return 200; } catch (\KienzleKasse\Problem $e) { return $e->http; } };
+$c2 = str_repeat('c1', 16);
+$d2 = $v2($c2, ['kontext' => 'kontext-v2', 'token' => 'token-v2', 'bis' => $bis, 'zeit' => time(), 'von' => 'signatur']);
+check(!str_contains((string)file_get_contents($d2), 'token-v2') && !str_contains((string)file_get_contents($d2), 'kontext-v2') && !str_contains($d2, $c2), 'Fassung 2: Datei ohne Klartext, Name ohne Code');
+$liegen = "$aus/uebergabe-kasse/" . str_repeat('9', 32) . '.json';
+file_put_contents($liegen, '{"v":2}'); touch($liegen, time() - 400);
+$frisch = "$aus/uebergabe-kasse/" . str_repeat('8', 32) . '.json';
+file_put_contents($frisch, '{"v":2}');
+$r = $app->uebergabeEinloesen($c2, $aus);
+$v = $app->db->one("SELECT * FROM visits WHERE context_id=?", ["kontext-v2"]);
+check(str_contains($r['url'], '#launch=') && !is_file($d2) && $v && (int)$v['expires_at'] <= $bis && $v['oauth_cipher'] !== '', 'Fassung 2 eingelöst, Datei sofort gelöscht');
+check(!is_file($liegen) && is_file($frisch), 'Einlösen räumt liegengebliebene Übergaben weg, frische bleiben');
+unlink($frisch);
+check($ein($c2) === 410, 'Fassung 2 nur einmal');
+$d2 = $v2($c2, ['kontext' => 'kontext-v2', 'token' => 'token-v2', 'zeit' => time() - 200]);
+check($ein($c2) === 410 && !is_file($d2), 'Fassung 2: nach zwei Minuten abgelaufen, gelöscht');
+$d2 = $v2($c2, ['kontext' => 'kontext-v2', 'token' => 'token-v2', 'zeit' => time()]);
+rename($d2, $v2f = "$aus/uebergabe-kasse/" . bin2hex(sodium_crypto_generichash('praxisherz-uebergabe-v2|datei', hex2bin(str_repeat('c2', 16)), 16)) . '.json');
+check($ein(str_repeat('c2', 16)) === 410 && !is_file($v2f), 'Fassung 2: Datei mit fremdem Code lässt sich nicht öffnen');
+$d2 = $v2($c2, ['kontext' => 'kontext-v2', 'token' => 'token-v2', 'zeit' => time()], ['v' => 3]);
+check($ein($c2) === 410 && !is_file($d2), 'unbekannte Fassung abgelehnt');
+file_put_contents("$aus/uebergabe-kasse/$c2.json", json_encode(['v' => 2, 'kontext' => 'kontext-v2', 'token' => 'token-v2', 'zeit' => time()]));
+check($ein($c2) === 410 && !is_file("$aus/uebergabe-kasse/$c2.json"), 'Klartext mit Fassungsangabe abgelehnt');
 
 // Ohne T2med (manuelle Kasse) kein Vormerken
 check($app->signaturOffen(['id' => 'x', 'patient_id' => 'manual', 'context_id' => 'manual-1', 'oauth_cipher' => '']) === ['ablage' => false], 'manuell: nichts vormerken');

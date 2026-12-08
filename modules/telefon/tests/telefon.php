@@ -292,4 +292,82 @@ check(str_contains($html, 'Offene Kanäle (1)') && str_contains($html, 'PJSIP/l2
     && str_contains($html, 'data-loeschen="Alle offenen Gespräche und Faxe beenden?"'), 'Offene Kanäle mit Knopf');
 check(!str_contains(Ansicht::uebersicht(Anlage::laden(), ['laeuft' => true], true, false, null, null, '/anlage'), 'kanaele-beenden'), 'Ohne Admin kein Knopf');
 check(str_contains(Ansicht::uebersicht(Anlage::laden(), ['laeuft' => true], true, false, null, null, '/anlage', [], $k->csrf()), 'Keine offenen Kanäle.'), 'Keine offenen Kanäle');
+
+// Zustand der Anlage: Eine Auskunft gilt einige Sekunden für alle Seiten und Leisten (jede frische startet mehrere Prozesse);
+// nach einer Änderung an der Anlage und nach Ablauf der Frist wird frisch gefragt.
+$fragen = 0;
+$antwort = ['laeuft' => true, 'leitungen' => ['l1' => 'Registered'], 'telefone' => ['202' => 'Avail'], 'gespraeche' => 1, 'wartend' => 2];
+Anlage::$runner = function (string $aktion, ?array $ein) use (&$fragen, &$antwort) { if ($aktion === 'status') { $fragen++; return $antwort; } return ['ok' => true, 'beendet' => 0, 'kanaele' => []]; };
+Anlage::statusVergessen();
+check(Anlage::status() === $antwort && Anlage::status() === $antwort && Anlage::status(Anlage::STATUS_GENAU) === $antwort && $fragen === 1, 'Zustand: drei Abfragen, eine Auskunft der Anlage');
+check((fileperms("$dir/daten/status-zwischen.json") & 0777) === 0600, 'Zustand gemerkt (0600)');
+$antwort['gespraeche'] = 0;
+check(Anlage::status()['gespraeche'] === 1 && Anlage::status(0)['gespraeche'] === 0 && $fragen === 2 && Anlage::status()['gespraeche'] === 0 && $fragen === 2, 'Zustand: 0 fragt frisch und merkt das Ergebnis');
+$alt = fn(int $s) => file_put_contents("$dir/daten/status-zwischen.json", json_encode(['zeit' => time() - $s, 'status' => ['laeuft' => true, 'gespraeche' => 7]]));
+$alt(Anlage::STATUS_GENAU + 1);
+check(Anlage::status()['gespraeche'] === 7 && Anlage::status(Anlage::STATUS_GENAU)['gespraeche'] === 0 && $fragen === 3, 'Zustand: Seiten mit Einzelheiten nehmen nur eine fast frische Auskunft');
+$alt(Anlage::STATUS_FRIST + 1);
+check(Anlage::status()['gespraeche'] === 0 && $fragen === 4, 'Zustand: nach der Frist frisch');
+$alt(-60);
+check(Anlage::status()['gespraeche'] === 0 && $fragen === 5, 'Zustand: Auskunft aus der Zukunft (Uhr verstellt) zählt nicht');
+file_put_contents("$dir/daten/status-zwischen.json", '{"zeit":' . time() . ',"status":"kaputt"}');
+check(Anlage::status()['laeuft'] === true && $fragen === 6, 'Zustand: beschädigte Datei zählt nicht');
+Anlage::kanaele();
+check(Anlage::status()['laeuft'] === true && $fragen === 6, 'Zustand: Lesen der Kanäle verwirft nichts');
+Anlage::kanaeleBeenden();
+check(!is_file("$dir/daten/status-zwischen.json") && Anlage::status()['laeuft'] === true && $fragen === 7, 'Zustand: nach einer Änderung an der Anlage frisch');
+// Fragt gerade ein anderer Aufruf (Sperre gehalten), reicht dessen Vorgänger-Auskunft: Hängt die Anlage, stauen sich die Aufrufe nicht.
+$halter = fopen("$dir/daten/status-zwischen.json.sperre", 'c');
+check(flock($halter, LOCK_EX), 'Sperre für den Test');
+$alt(Anlage::STATUS_FRIST + 5);
+check(Anlage::status()['gespraeche'] === 7 && $fragen === 7, 'Zustand: während ein anderer fragt, die letzte Auskunft');
+fclose($halter);
+Anlage::$runner = fn() => throw new RuntimeException('antwortet nicht');
+Anlage::statusVergessen();
+check(Anlage::status() === ['laeuft' => false], 'Zustand: Anlage antwortet nicht');
+Anlage::$runner = null;
+Anlage::statusVergessen();
+
+// Gleichzeitig am selben Anliegen: Acht Aufrufe kommentieren, haken ab und wählen ihr Telefon im selben Augenblick – nichts geht verloren.
+$vid = '20261126_101500_000009';
+file_put_contents("$dir/daten/kienzlefon/vorgaenge/$vid.json.enc", '{}');
+$los = microtime(true) + 1.0;
+$arbeiter = [];
+for ($n = 0; $n < 8; $n++) {
+    $code = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', true) . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . ';'
+        . ' use KienzleTelefon\{Anlage, Anrufe, Vorgaenge}; Anlage::$data = ' . var_export("$dir/daten", true) . ';'
+        . ' $k = new KienzleModul("telefon", ' . var_export(['KIENZLE_BENUTZER' => "person$n"] + $server, true) . ', ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
+        . ' while (microtime(true) < ' . var_export($los, true) . ') usleep(500);'
+        . ' for ($i = 0; $i < 5; $i++) { Vorgaenge::kommentieren($k, ' . var_export($vid, true) . ', "Notiz ' . $n . '-$i"); Vorgaenge::anliegenAbhaken($k, ' . var_export($vid, true) . ', ' . $n . ' * 5 + $i, true);'
+        . ' Vorgaenge::dringend(' . var_export($vid, true) . ', true); Anrufe::meinTelefonSetzen($k, ' . var_export($cfgA, true) . ', "20" . ($i % 4 + 1)); }';
+    $ob = dirname(__DIR__, 3) . PATH_SEPARATOR . $dir;
+    $arbeiter[] = [proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . $ob, '-r', $code], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes), $pipes];
+}
+foreach ($arbeiter as [$p, $pipes]) {
+    $err = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+    check(proc_close($p) === 0 && $err === '', 'Gleichzeitig: Aufruf ohne Fehler (' . $err . ')');
+}
+$texte = array_column(Vorgaenge::kommentare($k, $vid), 'text');
+$st = Vorgaenge::stand($vid);
+check(count($texte) === 40 && count(array_unique($texte)) === 40, 'Gleichzeitig: alle 40 Kommentare da (' . count($texte) . ')');
+check(count($st['anliegen']) === 40 && $st['dringend'] === true, 'Gleichzeitig: alle 40 Haken da (' . count($st['anliegen']) . ')');
+$pl = json_decode((string)file_get_contents("$dir/daten/plaetze.json"), true);
+check(count(array_filter(array_keys($pl), fn($w) => str_starts_with((string)$w, 'person'))) === 8 && ($pl['admin'] ?? '') === '203', 'Gleichzeitig: Telefon jeder Person gemerkt');
+check((fileperms("$dir/daten/plaetze.json") & 0777) === 0600 && (fileperms("$dir/daten/kienzlefon/vorgaenge/$vid.stand.json") & 0777) === 0600
+    && (fileperms("$dir/daten/kienzlefon/vorgaenge/$vid.kommentare") & 0777) === 0600, 'Gleichzeitig: Dateien bleiben 0600');
+check(glob("$dir/daten/kienzlefon/vorgaenge/.*.neu.*") === [] && glob("$dir/daten/.*.neu.*") === [], 'Keine Zwischendateien übrig');
+// Verschieben nimmt Stand und Kommentare mit; eine Sperre darf im selben Aufruf verschachtelt genommen werden (Rücksprache = Kommentar + Stand).
+Vorgaenge::verschieben($vid, 'erledigt');
+check(Vorgaenge::ort($vid) === 'erledigt' && count(Vorgaenge::kommentare($k, $vid)) === 40 && count(Vorgaenge::stand($vid)['anliegen']) === 40, 'Erledigt: Stand und Kommentare ziehen mit');
+check(Anlage::gesperrt('vorgaenge', fn() => Anlage::gesperrt('vorgaenge', fn() => 'innen')) === 'innen', 'Sperre verschachtelt');
+wirft(fn() => Anlage::gesperrt('../x', fn() => 1), 'Name der Sperre geprüft');
+try { Anlage::gesperrt('vorgaenge', fn() => throw new RuntimeException('x')); } catch (RuntimeException) {}
+$frei = fopen("$dir/daten/vorgaenge.sperre", 'c');
+check(flock($frei, LOCK_EX | LOCK_NB), 'Sperre nach einem Fehler wieder frei');
+fclose($frei);
+check(Vorgaenge::loeschen($vid) === false && Vorgaenge::loeschen($vid) === true && Vorgaenge::ort($vid) === null, 'Löschen: erst Papierkorb, dann endgültig');
+// Rechte einer vorhandenen Datei bleiben beim Ersetzen erhalten.
+file_put_contents("$dir/daten/probe.txt", 'a'); chmod("$dir/daten/probe.txt", 0640);
+Anlage::atomar("$dir/daten/probe.txt", 'b');
+check(file_get_contents("$dir/daten/probe.txt") === 'b' && (fileperms("$dir/daten/probe.txt") & 0777) === 0640, 'Ersetzen behält die Rechte');
 echo "telefon.php: alles in Ordnung\n";

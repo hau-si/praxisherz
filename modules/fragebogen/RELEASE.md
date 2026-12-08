@@ -1,5 +1,11 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.34
+
+- **Ein übergroßes Unterschrift-Bild** wird nicht mehr angenommen und kann die automatische Ablage nicht mehr lahmlegen. Im PDF steht dann ein
+  Hinweis „Bitte prüfen“. Scheitert die Ablage an einem einzelnen Bogen, werden die übrigen trotzdem abgelegt. Der Briefkasten ist unverändert.
+- Nicht mit T2med und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.33
 
 - Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Karteikartentypen mit den vorbelegten Kürzeln (fa, soz, alc, nic) genannt. Keine Änderung am Programm.

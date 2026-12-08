@@ -43,7 +43,7 @@ final class Konto {
         $frei = [];
         foreach (Urlaub::liste((int)$m['id'], $von, $bis, ['genehmigt']) as $a) {
             if ($a['art'] === 'ausgleich') continue;
-            for ($d = max((string)$a['von'], $von), $i = 0; $d <= min((string)$a['bis'], $bis) && $i < 400; $d = Zeiten::plus($d, 1), $i++) $frei[$d] = $a['halb'] !== '' ? 0.5 : 1.0;
+            for ($d = max((string)$a['von'], $von), $i = 0; $d <= min((string)$a['bis'], $bis) && $i < 400; $d = Zeiten::plus($d, 1), $i++) $frei[$d] = max($frei[$d] ?? 0.0, $a['halb'] !== '' ? 0.5 : 1.0);   // krank über einem halben Urlaubstag: der ganze Tag
         }
         for ($d = $von, $i = 0; $d <= $bis && $i < 40; $d = Zeiten::plus($d, 1), $i++) {
             $soll = Urlaub::soll($m, $d);

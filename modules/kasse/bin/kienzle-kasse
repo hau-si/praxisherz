@@ -58,8 +58,20 @@ try {
             if ($buch->lexware()) { try { $api = KienzleKasse\Lexware::ausConfig($app->config); } catch (KienzleKasse\LexwareFehler $e) { fwrite(STDERR, $e->getMessage() . "\n"); } }
             foreach ($app->db->locked('buchhaltung-lauf', fn() => $buch->lauf(time(), $api)) as $zeile) echo $zeile, "\n";
             exit(0);
+        case 'zahlungen':
+            // Kartenzahlungen ohne Ergebnis mit SumUp abgleichen (Dienst kienzle-kasse-zahlungen, jede Minute); auch nach
+            // geschlossenem Fenster oder abgelaufenem Besuch. Ohne laufende Zahlung und im Testmodus sofort fertig.
+            if (!is_file(Suite::$data . '/payments.sqlite')) exit(0);
+            $app = ks_app();
+            $app->db->migrate();
+            try {
+                foreach ($app->db->locked('zahlungen-lauf', fn() => $app->zahlungenAbgleichen()) as $zeile) echo $zeile, "\n";
+            } catch (KienzleKasse\Problem) {
+                // Der vorige Lauf ist noch nicht fertig.
+            }
+            exit(0);
         default:
-            fwrite(STDERR, "Aufruf: kienzle-kasse install|update|remove|busy|health|setup-overview|backup-snapshot|signatur-ablage|buchhaltung\n");
+            fwrite(STDERR, "Aufruf: kienzle-kasse install|update|remove|busy|health|setup-overview|backup-snapshot|signatur-ablage|buchhaltung|zahlungen\n");
             exit(2);
     }
 } catch (\Throwable $e) {

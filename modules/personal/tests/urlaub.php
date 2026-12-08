@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Modul personal: Urlaub (Antrag, Genehmigung, Urlaubskonto mit Übertrag und Verfall, Feiertage aus der Basis), Abwesenheiten und Stundenkonto. Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
 require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
-use KienzlePersonal\{Konto, Personal, Speicher, Urlaub, Zeiten};
+use KienzlePersonal\{Ansicht, Konto, Personal, Speicher, Urlaub, UrlaubAnsicht, Zeiten};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
@@ -389,6 +389,94 @@ Urlaub::kenntnisBestaetigen($carla, $erika, true);
 check(Urlaub::kenntnisse($c)[0]['art'] === 'leitung' && str_contains(Personal::verlauf($c)[0]['text'], 'von der Praxisleitung vermerkt'), 'Übergabe von der Praxisleitung vermerkt');
 Personal::loeschen($c);
 check((int)Speicher::pdo()->query('SELECT COUNT(*) FROM urlaub_kenntnis')->fetchColumn() === 0, 'mit der Akte gelöscht');
+
+// Resturlaub, der verfällt, ist nur für Tage bis zum Verfallstag buchbar (Anspruch 30, Rest 5, Verfall 31.03.)
+$jetzt('2028-01-10 09:00');
+Urlaub::einstellungenSpeichern(['urlaub_verfall' => '31.03.', 'urlaub_mindest' => '0', 'konto_ab' => '']);
+Urlaub::vergessen();
+$werM = ['login' => 'max', 'name' => 'Max Mustermann'];
+$mx = Personal::speichern(0, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'art' => 'mfa', 'login' => 'max', 'geburt' => '1992-04-04', 'eintritt' => '2021-01-01', 'berufsjahre_ab' => '2016-01-01'], ['anna', 'ben', 'max'], $erika);
+Personal::vertragSpeichern($mx, 0, ['ab' => '2021-01-01', 'stunden' => '40', 'tage' => '5', 'urlaub' => '30', 'modus' => 'tarif', 'gruppe' => '1', 'sonder' => 'tarif'], $erika);
+$max = Personal::mitarbeiter($mx, '2028-01-10');
+Urlaub::jahrSpeichern($mx, 2028, ['uebertrag' => '5', 'zusatz' => '', 'notiz' => ''], $erika);
+$k = Urlaub::konto($max, 2028);
+check($k['anspruch'] === 30.0 && $k['frei'] === 35.0 && $k['verfaellt'] === 5.0, 'Ausgangslage: 30 Tage und 5 Tage Rest, die verfallen: ' . json_encode($k));
+$sommer = ['art' => 'urlaub', 'von' => '2028-07-03', 'bis' => '2028-08-11'];
+check(Urlaub::tage($max, '2028-07-03', '2028-08-11') === 30.0 && Urlaub::tage($max, '2028-07-03', '2028-08-14') === 31.0, 'Sommer: 30 bzw. 31 Arbeitstage');
+check(fehler(fn() => Urlaub::beantragen($max, ['art' => 'urlaub', 'von' => '2028-07-03', 'bis' => '2028-08-14'], $werM, false), 'verfällt am 31.03.2028'), 'Rest aus dem Vorjahr nicht für Tage nach dem Verfallstag');
+for ($ende = '2028-04-03'; Urlaub::tage($max, '2028-04-01', $ende) < 31.0; $ende = Zeiten::plus($ende, 1));   // 2 Tage vor und 31 nach dem Verfallstag: 33 von 35, aber danach sind nur 30 frei
+check(fehler(fn() => Urlaub::beantragen($max, ['art' => 'urlaub', 'von' => '2028-03-30', 'bis' => $ende], $werM, false), 'Für Tage nach dem 31.03.2028 werden 31 Tage gebraucht, frei sind dann 30 Tage'), 'Antrag über den Verfallstag hinweg: zu viele Tage danach');
+for ($ende = '2028-04-03'; Urlaub::tage($max, '2028-04-01', $ende) < 30.0; $ende = Zeiten::plus($ende, 1));
+$ueber = Urlaub::beantragen($max, ['art' => 'urlaub', 'von' => '2028-03-27', 'bis' => $ende], $werM, false);   // 5 davor, 30 danach
+check(Urlaub::konto($max, 2028)['frei'] === 0.0, 'Antrag über den Verfallstag hinweg: 5 Tage davor und 30 danach gehen');
+Urlaub::zurueckziehen($ueber, $mx, $werM);
+check(Urlaub::konto($max, 2028)['beantragt'] === 0.0 && !Speicher::pdo()->inTransaction(), 'abgelehnter Antrag: nichts eingetragen, keine offene Transaktion');
+$u1 = Urlaub::beantragen($max, ['art' => 'urlaub', 'von' => '2028-03-06', 'bis' => '2028-03-10'], $werM, false);   // 5 Tage vor dem Verfall: der Rest
+$u2 = Urlaub::beantragen($max, $sommer, $werM, false);                                                              // 30 Tage danach: der Anspruch
+$k = Urlaub::konto($max, 2028);
+check($k['frei'] === 0.0 && $k['verfaellt'] === 0.0 && $k['beantragt'] === 35.0, 'Rest vor dem Verfallstag, Anspruch danach: geht auf');
+$jetzt('2028-04-03 09:00');
+check(Urlaub::konto($max, 2028)['frei'] === 0.0, 'nach dem Verfallstag steht das Konto nicht im Minus');
+$jetzt('2028-01-10 09:00');
+Urlaub::zurueckziehen($u1, $mx, $werM);
+Urlaub::zurueckziehen($u2, $mx, $werM);
+// Der Sommer zuerst: dann bleibt der Rest nur für Tage bis zum Verfallstag
+$u2 = Urlaub::beantragen($max, $sommer, $werM, false);
+check(fehler(fn() => Urlaub::beantragen($max, ['art' => 'urlaub', 'von' => '2028-09-04', 'bis' => '2028-09-05'], $werM, false), 'lässt sich nur bis dahin nehmen'), 'nach dem Sommer bleibt für später nur der Rest bis zum Verfallstag');
+$u1 = Urlaub::beantragen($max, ['art' => 'urlaub', 'von' => '2028-03-27', 'bis' => '2028-03-31'], $werM, false);
+check(Urlaub::konto($max, 2028)['frei'] === 0.0, 'bis zum Verfallstag sind die Resttage buchbar');
+Speicher::einstellen('urlaub_verfall', '');
+Urlaub::zurueckziehen($u1, $mx, $werM);
+check(Urlaub::beantragen($max, ['art' => 'urlaub', 'von' => '2028-09-04', 'bis' => '2028-09-08'], $werM, false) > 0, 'ohne Verfallstag gilt die Grenze nicht');
+Speicher::einstellen('urlaub_verfall', '03-31');
+
+// Gleicher Antrag zweimal (Doppelklick): der zweite wird abgelehnt, es gibt nur einen Eintrag
+check(fehler(fn() => Urlaub::beantragen($max, ['art' => 'urlaub', 'von' => '2028-09-04', 'bis' => '2028-09-08'], $werM, false), 'schon etwas eingetragen')
+    && (int)Speicher::pdo()->query("SELECT COUNT(*) FROM abwesenheiten WHERE mitarbeiter = $mx AND von = '2028-09-04'")->fetchColumn() === 1, 'gleicher Antrag nicht doppelt');
+// Während ein Antrag geprüft und eingetragen wird, kann keine zweite Verbindung schreiben (so sieht die zweite Anfrage den ersten Eintrag)
+$zweite = new PDO('sqlite:' . "$dir/daten/personal.db", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$zweite->exec('PRAGMA busy_timeout=50');
+$gesperrt = null;
+Speicher::pdo()->sqliteCreateFunction('test_zweite', static function () use ($zweite, &$gesperrt): int {
+    try { $zweite->exec("UPDATE einstellungen SET wert = wert WHERE name = 'gibt-es-nicht'"); $gesperrt = false; } catch (PDOException) { $gesperrt = true; }
+    return 0;
+});
+Speicher::pdo()->exec('CREATE TEMP TRIGGER test_sperre BEFORE INSERT ON main.abwesenheiten BEGIN SELECT test_zweite(); END');
+$fo = Urlaub::beantragen($max, ['art' => 'fortbildung', 'von' => '2028-10-02'], $werM, false);
+Speicher::pdo()->exec('DROP TRIGGER test_sperre');
+check($gesperrt === true, 'Antrag: Prüfung und Eintrag unter Schreibsperre');
+unset($zweite);
+$e1 = Urlaub::entscheiden($fo, true, '', $erika);
+check(fehler(fn() => Urlaub::entscheiden($fo, false, '', $erika), 'schon entschieden') && Urlaub::eintrag($fo)['status'] === 'genehmigt', 'Antrag nur einmal entscheidbar');
+
+// Krank im genehmigten Urlaub: Krankheit liegt über dem Urlaub, die Tage sind nicht verbraucht
+Speicher::pdo()->prepare('DELETE FROM abwesenheiten WHERE mitarbeiter = ?')->execute([$mx]);
+$ur = Urlaub::beantragen($max, ['art' => 'urlaub', 'von' => '2028-05-08', 'bis' => '2028-05-12'], $erika, true);
+$vorher = Urlaub::konto($max, 2028);
+check($vorher['geplant'] === 5.0 && $vorher['frei'] === 30.0, 'Urlaub eingetragen: 5 Tage geplant');
+$verlaufVorher = count(Personal::verlauf($mx));
+$kr2 = Urlaub::beantragen($max, ['art' => 'krank', 'von' => '2028-05-10', 'bis' => '2028-05-11', 'notiz' => 'Magen-Darm'], $erika, true);
+$k = Urlaub::konto($max, 2028);
+check(Urlaub::eintrag($kr2)['status'] === 'genehmigt' && Urlaub::eintrag($kr2)['notiz'] === '' && Urlaub::eintrag($ur)['von'] === '2028-05-08' && Urlaub::eintrag($ur)['bis'] === '2028-05-12', 'krank im Urlaub eintragbar, ohne Grund; der Urlaub bleibt stehen');
+check($k['geplant'] === 3.0 && $k['frei'] === 32.0 && Urlaub::tageVon($max, Urlaub::eintrag($ur)) === 3.0 && Urlaub::krankTage($max, '2028-05-01', '2028-05-31') === 2.0, 'Krankheitstage kosten keinen Urlaub: ' . json_encode($k));
+check(count(Personal::verlauf($mx)) === $verlaufVorher && !str_contains(json_encode(Personal::verlauf($mx), JSON_UNESCAPED_UNICODE), 'rank'), 'krank im Urlaub steht nicht im Verlauf');
+$bel = Urlaub::belegung('2028-05-08', '2028-05-12')[$mx];
+check($bel['2028-05-09']['art'] === 'urlaub' && $bel['2028-05-10']['art'] === 'krank' && $bel['2028-05-10']['unter']['art'] === 'urlaub' && $bel['2028-05-12']['art'] === 'urlaub', 'Plan: an den Krankheitstagen gilt krank');
+Ansicht::$r['urlaub'] = false;
+check(UrlaubAnsicht::sicht($bel['2028-05-10'], false)[1] === 'Urlaub' && UrlaubAnsicht::sicht($bel['2028-05-10'], true)[1] === 'Krank', 'andere sehen weiter nur den Urlaub, die Person selbst sieht krank');
+Ansicht::$r['urlaub'] = true;
+check(UrlaubAnsicht::sicht($bel['2028-05-10'], false)[1] === 'Krank', 'die Praxisleitung sieht krank');
+Ansicht::$r['urlaub'] = false;
+check(fehler(fn() => Urlaub::beantragen($max, ['art' => 'krank', 'von' => '2028-05-11', 'bis' => '2028-05-12'], $erika, true), 'schon etwas eingetragen: Krank'), 'krank nicht doppelt');
+check(fehler(fn() => Urlaub::beantragen($max, ['art' => 'urlaub', 'von' => '2028-05-10'], $erika, true), 'schon etwas eingetragen'), 'Urlaub nicht über krank oder Urlaub');
+$fb = Urlaub::beantragen($max, ['art' => 'fortbildung', 'von' => '2028-06-05'], $erika, true);
+check(fehler(fn() => Urlaub::beantragen($max, ['art' => 'krank', 'von' => '2028-06-05'], $erika, true), 'schon etwas eingetragen: Fortbildung'), 'krank liegt nur über Urlaub, nicht über anderem');
+$halb = Urlaub::beantragen($max, ['art' => 'urlaub', 'von' => '2028-06-12', 'halb' => 'vm'], $erika, true);
+Urlaub::beantragen($max, ['art' => 'krank', 'von' => '2028-06-12'], $erika, true);
+check(Urlaub::tageVon($max, Urlaub::eintrag($halb)) === 0.0 && Urlaub::konto($max, 2028)['geplant'] === 3.0, 'krank am halben Urlaubstag: kein halber Tag verbraucht');
+Urlaub::loeschen($kr2, $erika);
+check(Urlaub::konto($max, 2028)['geplant'] === 5.0, 'Krankheit gestrichen: der Urlaub zählt wieder ganz');
+Personal::loeschen($mx);
 
 // Akte löschen nimmt alles mit
 Personal::loeschen($a);

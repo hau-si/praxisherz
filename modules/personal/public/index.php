@@ -295,7 +295,7 @@ try {
                         $a = Urlaub::eintrag($aid);
                         try {
                             $k->mailSenden(array_slice($an, 0, 5), 'Praxisherz: neuer Antrag von ' . $fuer['name'], $fuer['name'] . ' beantragt ' . Urlaub::ARTEN[$a['art']] . ' ' . Urlaub::spanne($a['von'], $a['bis'])
-                                . ' (' . Urlaub::tageText(Urlaub::tage($fuer, $a['von'], $a['bis'], $a['halb'])) . ").\n\nGenehmigen oder ablehnen: Personal → Urlaub → Anträge.\n");
+                                . ' (' . Urlaub::tageText(Urlaub::tageVon($fuer, $a)) . ").\n\nGenehmigen oder ablehnen: Personal → Urlaub → Anträge.\n");
                         } catch (Throwable) {
                             // Der Antrag steht; die Praxisleitung sieht ihn auch ohne E-Mail (Zähler und Hinweis).
                         }

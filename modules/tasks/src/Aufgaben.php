@@ -318,7 +318,9 @@ final class Aufgaben {
                 if (!$start || $d < $start) return null;
                 $nr = intdiv((int)$start->diff($d)->days, $n);
                 $von = $start->modify('+' . ($nr * $n) . ' days');
-                return ['schluessel' => 'T' . $nr, 'von' => $f($von), 'bis' => $f($von->modify('+' . ($n - 1) . ' days'))];
+                // Schlüssel = erster Tag des Durchgangs (nicht die laufende Nummer): Wird der Beginn oder der Abstand geändert,
+                // gelten Haken früherer Durchgänge nicht für die neuen; sie bleiben im Verlauf.
+                return ['schluessel' => 'T' . $f($von), 'von' => $f($von), 'bis' => $f($von->modify('+' . ($n - 1) . ' days'))];
             case 'einmal':
                 // Ein einziger Zeitraum vom Anlegen bis zum Fälligkeitstag; danach bleibt die Aufgabe als überfällig stehen, bis jemand abhakt.
                 $von = date('Y-m-d', (int)$a['erstellt']);

@@ -296,6 +296,33 @@ array_map('unlink', glob("$dir/tmp/upload-*"));
 // Gerüste, Überblick
 foreach (Gerueste::alle() as $k => $g) check(Html::reinigen($g['inhalt']) !== '' && in_array($g['ordner'], Speicher::ORDNER, true), "Gerüst $k");
 $u = Dokumente::ueberblick();
+// Stand: Vidieren gibt nur die gelesene Fassung frei; gleichzeitiges Bearbeiten überschreibt nichts
+$ben = ['login' => 'ben', 'name' => 'Ben Beispiel'];
+$sid = Dokumente::anlegen(['titel' => 'Umgang mit Beschwerden', 'ordner' => 0, 'tags' => '', 'pruef_monate' => 12, 'inhalt' => '<p>Erste Fassung.</p>'], $anna);
+$gelesen = Dokumente::stand(Dokumente::dokument($sid));
+check(preg_match('/^e\d+-[0-9a-f]{16}$/', $gelesen) === 1, 'Stand eines Entwurfs: Kennung und Prüfsumme');
+Dokumente::einreichen($sid, $anna);
+check(Dokumente::stand(Dokumente::dokument($sid)) === $gelesen, 'Einreichen ändert den Stand nicht (gleicher Text)');
+Dokumente::inhaltSpeichern($sid, '<p>Zweite Fassung, die niemand geprüft hat.</p>', '', $anna);
+try { Dokumente::vidieren($sid, $arzt, 'EB', null, false, $gelesen); $m = ''; } catch (InvalidArgumentException $e) { $m = $e->getMessage(); }
+check(str_contains($m, 'Nicht vidiert') && str_contains($m, 'geändert') && Dokumente::dokument($sid)['gueltig'] === null, 'Vidieren nach zwischenzeitlicher Änderung abgelehnt');
+wirft(fn() => Dokumente::vidieren($sid, $arzt, 'EB', null, false, ''), 'Vidieren ohne Stand aus dem Formular abgelehnt');
+Dokumente::vidieren($sid, $arzt, 'EB', null, false, Dokumente::stand(Dokumente::dokument($sid)));
+$sd = Dokumente::dokument($sid);
+check($sd['gueltig'] !== null && str_contains(Dokumente::version((int)$sd['gueltig'])['inhalt'], 'Zweite Fassung') && Dokumente::stand($sd) === 'g' . (int)$sd['gueltig'], 'mit aktuellem Stand vidiert; Stand ohne Entwurf = gültige Fassung');
+// Anna und Ben öffnen dieselbe gültige Fassung; Anna speichert zuerst
+$offen = Dokumente::stand($sd);
+$feld = static fn(string $titel, string $inhalt): array => ['titel' => $titel, 'ordner' => 0, 'tags' => '', 'pruef_monate' => 12, 'inhalt' => $inhalt, 'notiz' => ''];
+$ev = Dokumente::speichern($sid, $feld('Umgang mit Beschwerden', '<p>Annas Fassung.</p>'), $offen, $anna);
+try { Dokumente::speichern($sid, $feld('Beschwerden (Ben)', '<p>Bens Fassung.</p>'), $offen, $ben); $k = null; } catch (KienzleQm\Konflikt $e) { $k = $e->getMessage(); }
+check($k !== null && str_contains($k, 'Anna Muster') && str_contains($k, 'nichts verloren'), 'gleichzeitiges Bearbeiten: verständliche Meldung mit Namen');
+$sd = Dokumente::dokument($sid);
+check($sd['titel'] === 'Umgang mit Beschwerden' && str_contains(Dokumente::version($ev)['inhalt'], 'Annas Fassung') && (int)$sd['entwurf'] === $ev, 'gleichzeitiges Bearbeiten: nichts überschrieben, auch der Titel nicht');
+check(Dokumente::speichern($sid, $feld('Beschwerden (Ben)', '<p>Bens Fassung.</p>'), Dokumente::stand($sd), $ben) === $ev && str_contains(Dokumente::version($ev)['inhalt'], 'Bens Fassung') && Dokumente::dokument($sid)['titel'] === 'Beschwerden (Ben)', 'bewusstes Speichern mit dem neuen Stand ersetzt');
+// Eigenschaften und Inhalt zusammen: scheitert eines, bleibt beides
+try { Dokumente::speichern($sid, ['titel' => 'Neuer Titel', 'ordner' => 0, 'tags' => '', 'pruef_monate' => 12, 'inhalt' => '<p>x</p>', 'notiz' => str_repeat('n', 400)], Dokumente::stand(Dokumente::dokument($sid)), $ben); $m = ''; } catch (InvalidArgumentException $e) { $m = $e->getMessage(); }
+check($m !== '' && Dokumente::dokument($sid)['titel'] === 'Beschwerden (Ben)' && !Speicher::pdo()->inTransaction(), 'Fehler beim Inhalt: auch der Titel bleibt, keine offene Transaktion');
+
 check(count($u) === 3 && $u[0]['state'] === 'done' && $u[1]['state'] === 'done' && array_filter($u, fn($i) => !$i['optional']) === [], 'Überblick');
 check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION && substr(sprintf('%o', fileperms("$dir/qm.db")), -3) === '600', 'Schema und Rechte der Datenbank');
 

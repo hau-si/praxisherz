@@ -20,6 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false   # das Zugriffstoken bleibt nicht im Arbeitsordner (gh nimmt GH_TOKEN)
       - name: Werkzeuge
         run: |
           sudo apt-get update -qq

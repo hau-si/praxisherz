@@ -345,6 +345,9 @@ für Steuerberatung oder Prüfung), nicht als Datensicherung.
 8. **Wiederherstellung:** einzelne Dateien oder ein Modul im Webinterface; Totalausfall: neue VM, Basis
    installieren, „Aus Sicherung wiederherstellen“ mit dem Wiederherstellungsblatt. Das Blatt beschreibt auch die
    Wiederherstellung von Hand mit restic.
+   Zur Sicherung gehört ein kleiner Systemstand (Liste der Module mit Versionen, Update-Kanal, Drucker der Praxis; nie
+   Passwörter): Daraus installiert die Komplett-Wiederherstellung die Module wieder – nur, wenn mindestens die gesicherte
+   Version angeboten wird –, legt die Drucker neu an, setzt Kanal und Zeitplan und meldet, was von Hand zu tun bleibt.
 
 **Abwägung:** Das Passwort muss auf dem Server liegen, damit die Sicherung nachts ohne Eingabe läuft. Wer den
 Server übernimmt, kann die Sicherungen lesen, hat die Daten dann aber ohnehin. Deshalb ist Punkt 4 entscheidend:

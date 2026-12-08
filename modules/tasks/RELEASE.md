@@ -1,5 +1,12 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.28
+
+- **„Alle n Tage“:** Wird der Beginn oder der Abstand einer Aufgabe geändert, gelten alte Haken nicht mehr für die neuen Durchgänge. Die Aufgabe
+  erscheint wieder als offen, frühere Haken bleiben im Verlauf (Datenbank Version 9).
+- Melden zwei Personen denselben Artikel im selben Augenblick, erscheint „steht schon auf der Bestellliste“ statt einer Fehlerseite.
+- Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.27
 
 - Nur Tests: Die Prüfung der Zählung rechnete mit festen Tagen im Dezember 2026 und scheiterte, sobald diese in der Vergangenheit lagen. Sie nimmt jetzt Tage ab heute. Am Programm ändert sich nichts.

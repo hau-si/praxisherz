@@ -1,5 +1,12 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.73
+
+- **„Zur Kasse“ ist sicherer:** Der T2med-Zugang liegt bei der Übergabe nicht mehr lesbar auf dem Server, sondern verschlüsselt; der Schlüssel steht
+  nur in der einmaligen Adresse im Browser. Nicht eingelöste Übergaben verschwinden nach zwei Minuten von selbst.
+  **Bitte die Kasse zusammen mit der Signatur aktualisieren** (Kasse ab 2.3.4-beta.102), sonst meldet „Zur Kasse“ „Übergabe abgelaufen“.
+- Nicht mit T2med, nicht im Browser und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.72
 
 - **Sicherheit: Der Patient eines Vorgangs gehört fest zum Aufruf aus T2med.** Bisher kamen Name und Patienten-Kennung aus dem Formular;

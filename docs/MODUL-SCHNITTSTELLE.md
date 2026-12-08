@@ -362,13 +362,26 @@ weitergeben, damit dieses ebenfalls in die Akte schreiben kann (z. B. Signatur �
 
 - **Gemeinsamer Austauschordner** beider Module (`[[exchange]]` in beiden `module.toml`, z. B. `/var/spool/kienzle/austausch/kasse_signatur`).
   Nur die beiden Modulbenutzer haben Zugriff (ACL der Basis).
-- Das abgebende Modul schreibt `uebergabe-<ziel>/<code>.json` mit `code` = 32 Hex-Zeichen (zufällig), Inhalt
-  `{"kontext", "token", "bis", "zeit", "von"}`, Dateirechte 0660 (das Ziel muss lesen und löschen), erst unter einem Punktnamen schreiben,
-  dann umbenennen. Alte Übergaben (älter als 5 Minuten) räumt es selbst weg.
+- Das abgebende Modul würfelt `code` = 32 Hex-Zeichen (16 zufällige Bytes). Der Code steht **nur** in der Adresse des Browsers, nie in
+  einer Datei. Es schreibt `uebergabe-<ziel>/<name>.json` (**Fassung 2**) mit
+  - `name` = 32 Hex-Zeichen = `sodium_crypto_generichash('praxisherz-uebergabe-v2|datei', <16 Bytes des Codes als Schlüssel>, 16)`,
+  - Inhalt `{"v": 2, "von", "zeit", "daten"}`; `daten` = Base64 von Nonce (24 Bytes) + `sodium_crypto_secretbox` über das JSON
+    `{"kontext", "token", "bis", "zeit", "von"}` mit dem Schlüssel
+    `sodium_crypto_generichash('praxisherz-uebergabe-v2|schluessel', <16 Bytes des Codes als Schlüssel>, 32)`.
+  Die Datei allein (z. B. in einer Sicherung des Ordners) gibt damit weder Kontext noch Token her. Dateirechte 0660 (das Ziel muss lesen
+  und löschen), erst unter einem Punktnamen (`.<name>.tmp`) schreiben, dann umbenennen.
 - Der Browser geht **im selben Tab** zu `/<ziel>/#uebergabe=<code>` (Fragment, geht nicht an den Server und nicht ins Protokoll).
-- Das Zielmodul löst einmalig ein: Datei lesen und sofort löschen, nur annehmen, wenn `zeit` höchstens 5 Minuten alt ist, dann wie beim
-  Aufruf aus T2med den Patienten über FHIR lesen (prüft Kontext und Token) und einen eigenen Vorgang anlegen. Der Zugang endet spätestens
-  zu `bis` (ursprünglicher Aufruf plus 4 Stunden).
+- Das Zielmodul löst einmalig ein: Datei lesen und **sofort löschen** (auch wenn sie sich nicht öffnen lässt), nur annehmen, wenn `v` = 2
+  ist, die Entschlüsselung gelingt und das innere `zeit` höchstens **2 Minuten** alt ist; dann wie beim Aufruf aus T2med den Patienten
+  über FHIR lesen (prüft Kontext und Token) und einen eigenen Vorgang anlegen. Der Zugang endet spätestens zu `bis` (ursprünglicher Aufruf
+  plus 4 Stunden). Eine unbekannte Fassung wird abgelehnt, nie geraten.
+- **Aufräumen von beiden Seiten:** Nicht eingelöste Dateien (Tab geschlossen) verfallen nach 2 Minuten. Das abgebende Modul löscht sie bei
+  jeder neuen Übergabe, bei seinen Seitenaufrufen und in seinem Dauerdienst (Signatur: `Uebergabe::aufraeumen`, `paddienst.py`); das
+  Zielmodul löscht bei jedem Einlösen alles im Ordner, was älter als 5 Minuten ist.
+- **Frühere Fassung (ältere Stände von Signatur und Kasse):** `uebergabe-<ziel>/<code>.json` mit dem Inhalt
+  `{"kontext", "token", "bis", "zeit", "von"}` im Klartext, 5 Minuten gültig. Verhalten bei gemischten Ständen: Eine neue Kasse nimmt die
+  frühere Fassung einer älteren Signatur noch an (Datei ohne `v`, wird ebenfalls sofort gelöscht). Eine ältere Kasse findet die Datei der
+  Fassung 2 nicht und meldet „Die Übergabe ist abgelaufen oder schon verwendet“ – dann die Kasse aktualisieren; die Datei verfällt von selbst.
 - Ohne T2med-Zugang (Patient von Hand) gibt es keine Übergabe mit Token; dann reicht die Übergabe der Angaben (z. B. Kasse → Signatur mit
   `#uebergabe=<base64url-JSON>`).
 

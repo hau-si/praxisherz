@@ -125,15 +125,14 @@ final class Anrufe {
 
     public static function meinTelefonSetzen(\KienzleModul $k, array $cfg, string $nr, bool $fuerPlatz = false): void {
         if ($nr !== '' && !in_array($nr, array_column($cfg['nebenstellen'] ?? [], 'nummer'), true)) throw new \InvalidArgumentException('Unbekanntes Telefon.');
-        $p = self::plaetze();
         $wer = $k->benutzer();
         if ($fuerPlatz) { $wer = self::platzSchluessel($k); if ($wer === '') throw new \InvalidArgumentException('Bitte zuerst unter „Mein Konto“ den Arbeitsplatz wählen.'); }
-        if ($nr === '') unset($p[$wer]); else $p[$wer] = $nr;
-        $json = (string)json_encode($p);
-        $tmp = Anlage::$data . '/.plaetze.' . bin2hex(random_bytes(4));
-        file_put_contents($tmp, $json);
-        chmod($tmp, 0600);
-        rename($tmp, Anlage::$data . '/plaetze.json');
+        // Unter Sperre lesen, ändern, schreiben: Zwei Personen, die gleichzeitig ihr Telefon wählen, überschrieben sich sonst.
+        Anlage::gesperrt('plaetze', static function () use ($wer, $nr): void {
+            $p = self::plaetze();
+            if ($nr === '') unset($p[$wer]); else $p[$wer] = $nr;
+            Anlage::atomar(Anlage::$data . '/plaetze.json', (string)json_encode($p), 0600);
+        });
     }
 
     /** Wählen: erst klingelt das eigene Telefon, nach dem Abheben wählt die Anlage die Nummer. */

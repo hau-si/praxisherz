@@ -86,6 +86,36 @@ foreach ([['s' => 9], ['a' => 5], ['m' => [1, 1]], ['j' => 'vielleicht'], ['u' =
 }
 $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
 check(isset(Boegen::antwortenPruefen($probe, ['j' => 'nein', 'u' => 'data:image/png;base64,' . base64_encode($png)])['u']), 'Unterschrift als PNG');
+// Bildmaße der Unterschrift: aus dem Kopf gelesen und begrenzt, bevor irgendetwas das Bild entpackt.
+// Erfundenes, gültiges PNG mit beliebigen Maßen (1 Bit Graustufen, alles weiß): wenige Kilobyte Datei, entpackt Breite × Höhe.
+$pngBauen = static function (int $w, int $h): string {
+    $stueck = static fn(string $art, string $daten): string => pack('N', strlen($daten)) . $art . $daten . pack('N', crc32($art . $daten));
+    $zeile = "\x00" . str_repeat("\xFF", intdiv($w + 7, 8));
+    return "\x89PNG\r\n\x1a\n" . $stueck('IHDR', pack('NNCCCCC', $w, $h, 1, 0, 0, 0, 0)) . $stueck('IDAT', gzcompress(str_repeat($zeile, $h), 9)) . $stueck('IEND', '');
+};
+$klein = $pngBauen(600, 200);
+$riesig = $pngBauen(12000, 12000);
+check(strlen($riesig) < Boegen::PNG_MAX_BYTES && Boegen::pngMasse($riesig) === [12000, 12000] && Boegen::pngMasse($klein) === [600, 200] && Boegen::pngMasse($png) === [1, 1], 'Bildmaße aus dem PNG-Kopf (riesiges Bild: ' . strlen($riesig) . ' Byte)');
+check(Boegen::pngMasse('kein png') === null && Boegen::pngMasse(substr($klein, 0, 20)) === null && Boegen::pngMasse("\x89PNG\r\n\x1a\n" . str_repeat("\x00", 40)) === null, 'Kopf ohne IHDR oder abgeschnitten: keine Maße');
+$alsAdresse = static fn(string $bin): string => 'data:image/png;base64,' . base64_encode($bin);
+check(Boegen::png($alsAdresse($klein)) === $klein && Boegen::png($alsAdresse($pngBauen(Boegen::PNG_MAX_BREITE, Boegen::PNG_MAX_HOEHE))) !== null, 'übliche Unterschrift und Bild an der Grenze angenommen');
+foreach (['12000 × 12000' => $riesig, 'zu breit' => $pngBauen(Boegen::PNG_MAX_BREITE + 1, 10), 'zu hoch' => $pngBauen(10, Boegen::PNG_MAX_HOEHE + 1), 'Breite 0' => substr_replace($klein, pack('N', 0), 16, 4),
+    'Datei zu groß' => $klein . str_repeat("\x00", Boegen::PNG_MAX_BYTES)] as $was => $bild) {
+    check(Boegen::png($alsAdresse($bild)) === null && !Boegen::pngZulaessig($bild), "Unterschrift abgelehnt: $was");
+}
+try { Boegen::antwortenPruefen($probe, ['j' => 'nein', 'u' => $alsAdresse($riesig)]); check(false, 'riesige Unterschrift angenommen'); } catch (InvalidArgumentException) {}
+// Das PDF entpackt ein zu großes Bild nie (Speicher!), auch wenn es schon gespeichert ist: stattdessen steht ein Hinweis.
+$speicherVorher = memory_get_peak_usage(true);
+$pdfRiesig = new KienzleFragebogen\Pdf();
+$pdfRiesig->bild($riesig, 200, 8);
+$pdfRoh = $pdfRiesig->ausgeben('Probe');
+check(str_starts_with($pdfRoh, '%PDF') && !str_contains($pdfRoh, '/Im0') && memory_get_peak_usage(true) - $speicherVorher < 32 * 1024 * 1024, 'zu großes Bild wird nicht dekodiert (Speicher: ' . (memory_get_peak_usage(true) - $speicherVorher) . ')');
+$eProbe = ['titel' => 'Probe', 'name' => 'Max Mustermann', 'geburtsdatum' => '1980-02-03', 'ausgefuellt' => time(), 'bogen' => $probe, 'punkte' => null, 'geb_ok' => 1, 'von' => 'anna', 'erstellt' => time(), 'freigegeben_von' => ''];
+$pdfText = static function (string $pdf): string { preg_match_all('/\(((?:[^()\\\\]|\\\\.)*)\) Tj/', $pdf, $m); return implode("\n", $m[1]); };
+$pdfMit = KienzleFragebogen\Pdf::fragebogen($eProbe, ['antworten' => ['j' => 'nein', 'u' => $alsAdresse($riesig)]], 'Praxis');
+$pdfGut = KienzleFragebogen\Pdf::fragebogen($eProbe, ['antworten' => ['j' => 'nein', 'u' => $alsAdresse($klein)]], 'Praxis');
+check(str_contains($pdfText($pdfMit), 'Unterschrift nicht darstellbar') && !str_contains($pdfText($pdfMit), 'unterschrieben') && !str_contains($pdfMit, '/Im0'), 'PDF mit Hinweis statt riesigem Bild, nicht als unterschrieben ausgegeben');
+check(!str_contains($pdfText($pdfGut), 'nicht darstellbar') && (!function_exists('imagecreatefromstring') || str_contains($pdfGut, '/Im0')), 'übliche Unterschrift steht als Bild im PDF');
 
 // ---- Einstellungen und Hilfen ------------------------------------------------------------------------------------------------
 check(Einladungen::einstellungen() === ['faktor' => 'geburtsdatum', 'link_tage' => 14, 'behalten_tage' => 30, 'abgelaufen_tage' => 30, 'automatisch' => true, 'kontakt_telefon' => 'frage', 'kontakt_email' => 'frage'], 'Vorgaben');
@@ -606,6 +636,43 @@ check($tz->kontaktSchreiben('p-1', 'tok', '0174 1234567', 'max@example.org', ['t
 check($tz->kontaktSchreiben('p-1', 'tok', '0171 0000009', '', ['telefon']) === ['telefon' => false, 'email' => false] && count($tz->gesendet) === 1, 'zusätzlich: gleiche Nummer nicht doppelt');
 $tz->kontaktSchreiben('p-1', 'tok', '0174 1234567', '');
 check(array_column($tz->gesendet[1]['telecom'], 'value') === ['0174 1234567'], 'ersetzen: vorhandene Nummer überschrieben');
+// Ein kaputter Bogen hält die anderen nicht auf: unerwarteter Fehler (kein gewöhnlicher T2med-Fehler) bei einem, der nächste wird abgelegt.
+Uebertragung::automatisch($k, $t2, 'Praxis');
+Speicher::pdo()->exec("UPDATE einladungen SET auto_fehler = '', auto_versuch = 0");
+$kontextNeu = static function (string $kontext, string $pid, string $name) use ($k): void {
+    Speicher::pdo()->prepare('INSERT INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute([$kontext, json_encode(['pid' => $pid, 'name' => $name, 'geburtsdatum' => '1980-02-03',
+        'telefon' => '', 'email' => '']), $k->verschluesseln('tok-' . $kontext, 't2med'), time() + 3600]);
+};
+$kontextNeu('k931', 'p-931', 'Erika Beispiel'); $kontextNeu('k932', 'p-932', 'Max Mustermann');
+$b1 = $auto('p-931', 'Erika Beispiel', ''); $b2 = $auto('p-932', 'Max Mustermann', '');
+$t3 = new class([]) extends KienzleFragebogen\Fhir {
+    public array $abgelegt = [];
+    public array $vermerk = [];
+    public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void {
+        // Während des Versuchs steht der Vermerk „unterbrochen“ an genau diesem Bogen.
+        $this->vermerk[$kontext] = Speicher::pdo()->query("SELECT COUNT(*) FROM einladungen WHERE auto_fehler = " . Speicher::pdo()->quote(Uebertragung::UNTERBROCHEN) . " AND auto_versuch > 0")->fetchColumn();
+        if ($kontext === 'k931') throw new TypeError('erfundener Programmfehler mit Inhalt, der nicht in die Meldung gehört');
+        $this->abgelegt[] = $kontext;
+    }
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $weitere = []): void {}
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = []): array { return ['telefon' => false, 'email' => false]; }
+};
+$lauf = Uebertragung::automatisch($k, $t3, 'Praxis');
+check($lauf['fehler'] === 1 && $lauf['abgelegt'] === 1 && $t3->abgelegt === ['k932'] && Einladungen::eins($b2)['status'] === 'abgelegt', 'unerwarteter Fehler an einem Bogen: der nächste wird trotzdem abgelegt: ' . json_encode($lauf));
+$f1 = Einladungen::eins($b1);
+check($f1['status'] === 'ausgefuellt' && str_contains($f1['auto_fehler'], 'nicht automatisch ablegen (TypeError)') && !str_contains($f1['auto_fehler'], 'erfunden') && (int)$f1['auto_versuch'] > 0, 'Fehler am Bogen vermerkt, ohne Inhalt: ' . $f1['auto_fehler']);
+check($t3->vermerk === ['k931' => 1, 'k932' => 1] && Einladungen::eins($b2)['auto_fehler'] === '' && (int)Einladungen::eins($b2)['auto_versuch'] === 0, 'Vermerk nur während des Versuchs, nach dem Ablegen gelöscht');
+// Bricht der Lauf an einem Bogen ganz ab (z. B. Speicher erschöpft, nicht abfangbar), bleibt der Vermerk stehen: Der nächste Lauf
+// überspringt diesen Bogen für die Pause und kommt zu den anderen.
+$kontextNeu('k933', 'p-933', 'Moritz Probe');
+$b3 = $auto('p-933', 'Moritz Probe', '');
+Speicher::pdo()->prepare('UPDATE einladungen SET auto_fehler = ?, auto_versuch = ? WHERE id = ?')->execute([Uebertragung::UNTERBROCHEN, time(), $b1]);
+$t3->abgelegt = [];
+$lauf = Uebertragung::automatisch($k, $t3, 'Praxis');
+check($lauf === ['abgelegt' => 1, 'kontakt' => 0, 'fehler' => 0] && $t3->abgelegt === ['k933'] && Einladungen::eins($b1)['auto_fehler'] === Uebertragung::UNTERBROCHEN, 'abgebrochener Bogen wird übersprungen, die anderen laufen');
+$lauf = Uebertragung::automatisch($k, $t3, 'Praxis', time() + Uebertragung::PAUSE + 1);
+check($lauf['fehler'] === 1 && str_contains(Einladungen::eins($b1)['auto_fehler'], 'TypeError'), 'nach der Pause neuer Versuch');
+Einladungen::loeschen($b1);
 Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']);
 $a4 = $auto('p-901', 'Moritz Probe', '0171 9999999');
 check(Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 0 && Einladungen::eins($a4)['status'] === 'ausgefuellt', 'abgeschaltet: nicht automatisch');
