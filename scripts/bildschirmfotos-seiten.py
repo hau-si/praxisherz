@@ -15,6 +15,7 @@ shots = [
   ('aushang', B+'aushang.html', 1280, 1100), ('karten', B+'karten.html', 1280, 1100),
   ('kasse-start', K+'/kasse/', 1280, 860), ('kasse-vorgaenge', K+'/kasse/vorgaenge', 1280, 760), ('kasse-einstellungen', K+'/kasse/einstellungen', 1280, 1100),
   ('kasse-ablage', K+'/kasse/einstellungen#praxis', 1100, 900),
+  ('kasse-versand-mail', K+'/kasse/', 1280, 940), ('kasse-versand-post', K+'/kasse/', 1280, 940), ('kasse-sammelversand', K+'/kasse/', 1280, 940),
   ('kasse-igel', K+'/kasse/', 1280, 1000), ('kasse-goae', K+'/kasse/', 1280, 1000), ('weg-der-rechnung', None, 1200, 790), ('architektur', None, 1600, 900),
   ('terminzettel', M+'/terminzettel/', 1280, 1720), ('signatur-vorgaenge', M+'/signatur/', 1280, 900), ('signatur-pads', M+'/signatur/einstellungen', 1280, 1250), ('signatur-software', M+'/signatur/einstellungen', 1280, 1150),
   ('signatur-editor', M+'/signatur/editor', 1440, 1000),
@@ -99,6 +100,38 @@ JS = {
   'signatur-software': "document.querySelectorAll('main details').forEach(d=>{d.open=/Pad-Software/.test(d.querySelector('summary').textContent)})",
 }
 alt_name = []
+VERSAND = {'kasse-versand-mail', 'kasse-versand-post', 'kasse-sammelversand'}
+async def versand_an(route):
+    # Vorschau ohne Letterxpress und E-Mail-Verbindung: Antworten der API so ändern, als wären beide eingerichtet (Testmodus).
+    import json
+    try: aktion = json.loads(route.request.post_data or '{}').get('action')
+    except ValueError: aktion = None
+    antwort = await route.fetch()
+    try: d = await antwort.json()
+    except ValueError: return await route.fulfill(response=antwort)
+    stand = {'email': True, 'passwort': 'sms', 'sms': True, 'live': False}
+    if aktion == 'state':
+        d['letter'] = {**(d.get('letter') or {}), 'enabled': True, 'mode': 'test'}; d['versand'] = stand
+        for r in d.get('invoices') or []:
+            r['postable'] = True; r.setdefault('letter', {}).update(postable=True, locked=False)
+    if aktion == 'open_inbox':
+        d['letter'] = {'enabled': True, 'mode': 'test'}; d['versand'] = stand; d.setdefault('rights', {})['letter'] = True
+        wege = [{'weg': 'mail', 'duplikat': False}, {'weg': 'post', 'duplikat': True}]
+        for i, r in enumerate(d.get('items') or []): r['versand'] = wege[i % 2]
+    if aktion == 'processed': d.setdefault('rights', {})['letter'] = True
+    await route.fulfill(response=antwort, json=d)
+async def versand_bild(pg, name):
+    f = next(x for x in pg.frames if 'kassieren' in x.url)
+    if name == 'kasse-sammelversand':
+        await pg.evaluate("document.querySelectorAll('#inbox input.versand-wahl').forEach(k=>{if(!k.checked)k.click()})"); await pg.wait_for_timeout(800)
+        await pg.evaluate("[...document.querySelectorAll('#versand-leiste button')].find(b=>/versenden/.test(b.textContent))?.click()")
+    else:
+        weg = 'mail' if name == 'kasse-versand-mail' else 'post'
+        await f.evaluate(f"[...document.querySelectorAll('.pay-method input')].find(i=>i.value==='{weg}')?.click()"); await pg.wait_for_timeout(1200)
+        if weg == 'mail':
+            await f.evaluate("(()=>{const fs=[...document.querySelectorAll('.invoice-pay-box input')].filter(i=>i.offsetParent&&/email|tel|text/.test(i.type));"
+                             "const set=(i,v)=>{i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}))};if(fs[0])set(fs[0],'max.mustermann@example.org');if(fs[1])set(fs[1],'0170 1234567')})()")
+    await pg.wait_for_timeout(1000)
 async def main():
     only = sys.argv[3:]
     OUT.mkdir(parents=True, exist_ok=True)
@@ -107,6 +140,7 @@ async def main():
         for name, url, w, h in shots:
             if only and name not in only: continue
             pg = await b.new_page(viewport={'width': w, 'height': h})
+            if name in VERSAND: await pg.route('**/api.php', versand_an)
             if name in ('weg-der-rechnung', 'architektur'):
                 await pg.set_content(wege_html() if name == 'weg-der-rechnung' else architektur_html()); await pg.wait_for_timeout(500)
                 await pg.screenshot(path=str(OUT / (name + '.png')), full_page=True); await pg.close(); print(name); continue
@@ -125,6 +159,7 @@ async def main():
                     await f.evaluate("document.getElementById('service-base').scrollIntoView({block:'start'})")
                 await pg.wait_for_timeout(700)
             if name in JS: await pg.evaluate(JS[name]); await pg.wait_for_timeout(1200)
+            if name in VERSAND: await versand_bild(pg, name)
             # Kein alter Name auf den Bildern: sichtbarer Text aller Rahmen der Seite prüfen.
             for fr in pg.frames:
                 text = await fr.evaluate('document.body ? document.body.innerText : ""')

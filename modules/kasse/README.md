@@ -19,6 +19,12 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![weg-der-rechnung](../../docs/screenshots/weg-der-rechnung.png)
 
+![kasse-versand-mail](../../docs/screenshots/kasse-versand-mail.png)
+
+![kasse-versand-post](../../docs/screenshots/kasse-versand-post.png)
+
+![kasse-sammelversand](../../docs/screenshots/kasse-sammelversand.png)
+
 ## Was es kann
 
 - **Startseite:** links die Rechnungen aus T2med (Filter offen, bezahlt, zurückgestellt, alle; Namenssuche; die neueste ist vorgewählt), rechts die Kasse.
