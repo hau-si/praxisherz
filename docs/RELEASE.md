@@ -1,5 +1,30 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.204
+
+- **T2med-Verbindung prüfen ohne `/metadata` (Vorgabe von T2med):** „Verbindung prüfen“ unter Einrichtung → T2med ruft keine FHIR-Funktion mehr auf.
+  Geprüft werden nur noch Erreichbarkeit und Zertifikat (bei festem Zertifikat der Fingerabdruck); der API-Schlüssel wird dabei nicht mehr gesendet.
+  T2med hat `GET /metadata` als nicht freigegeben genannt, und jeder FHIR-Aufruf braucht ohnehin das Token aus dem Aufruf in der Akte.
+  Schlüssel und Pfad der FHIR-Adresse zeigt deshalb erst der erste Aufruf eines Moduls aus T2med. Test prüft, dass kein HTTP-Aufruf ankommt.
+  Nicht mit echtem T2med und nicht auf der VM geprüft.
+- **Anmeldung bei T2med ohne Aufruf aus der Akte (OAuth Device Flow), vorbereitet** (Wunsch des Nutzers): nach dem Integrationsleitfaden
+  von T2med (Abschnitte 1a, 5.1a, 11, 12; auf der Funktionsübersicht ab T2med 26.10 geführt). Unter Einrichtung → T2med, Reiter
+  FHIR-Verbindung, steht zugeklappt „Anmeldung ohne Aufruf aus der Akte“: Client-ID, Client-Secret, freiwillig die Adresse des
+  Anmeldeservers (Vorgabe: Rechner der FHIR-Adresse, Port 16596), Knöpfe „Anmelden“, „Ich habe bestätigt – jetzt prüfen“,
+  „Anmeldung beenden“. Der root-Dienst (`core/lib/kienzle/t2med_geraet.py`, `verbindungen.geraet_lauf`, neuer Timer
+  `kienzle-t2med-geraet.timer`, jede Minute) fragt die Bestätigung ab (`authorization_pending`, `slow_down` +5 s, `expired_token`,
+  `access_denied`), erneuert das Zugangstoken 3 Minuten vor Ablauf über den Refresh-Token (auch getauschte Refresh-Tokens) und
+  beendet die Anmeldung bei `invalid_grant`. Client-Authentifizierung nur im Kopf (Basic), nie im Körper; Zertifikat wie bei der
+  FHIR-Verbindung (fester Fingerabdruck bzw. eigene CA). Client-Secret, Refresh-Token und Gerätecode bleiben root-eigen
+  (`konfiguration.json`, 0600); Module bekommen nur das kurzlebige Zugangstoken, wenn sie die neue Verbindung `t2med_geraet`
+  anmelden (`/etc/kienzle/verbindungen/zugang/<modul>.json`, 0640, im `open_basedir` nur die eigene Datei). PHP-Hilfen
+  `KienzleModul::t2medZugang()` und `KienzleT2med` (Suche nach Patient, Arztrolle, Behandlungsort; Encounter für `createKontext`;
+  Kontext-ID aus `Location`). Anfragen des Webinterfaces und der Timer sperren sich gegenseitig (`verbindungen.sperre`).
+  **Noch nutzt kein Modul diese Anmeldung**; erst nach Freigabe durch T2med. Tests mit nachgebautem Anmeldeserver
+  (`tests/core/test_t2med_geraet.py`, `tests/php/verbindungen.php`). Nicht mit echtem T2med, nicht auf der VM.
+- **Für alle Fachrichtungen:** README und `docs/ARCHITEKTUR.md` beschreiben Praxisherz als Software für Arztpraxen aller
+  Fachrichtungen, die mit T2med arbeiten (bisher „Hausarztpraxen“).
+
 ## 0.22.0-beta.203
 
 Sicherheit: Behebungen aus der Durchsicht des ganzen Programms (Praxisherz-Agent 2.7.1).

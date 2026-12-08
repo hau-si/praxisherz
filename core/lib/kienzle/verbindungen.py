@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextlib
+import fcntl
 import grp
 import pwd
 import hashlib
@@ -33,6 +35,7 @@ from pathlib import Path
 
 from . import manifest
 from . import ablage
+from . import t2med_geraet
 from . import uebersetzung_lokal
 
 E = os.environ.get
@@ -43,6 +46,7 @@ REQUEST = Path(E('KIENZLE_VERB_REQUEST', '/var/lib/kienzle/core/anfragen/verbind
 MODULES = Path(E('KIENZLE_VERB_MODULES', '/var/lib/kienzle/core/modules.json'))
 SPOOL = Path(E('KIENZLE_ABLAGE_SPOOL', '/var/spool/kienzle/ablage'))
 NACHRICHTEN_SPOOL = Path(E('KIENZLE_NACHRICHTEN_SPOOL', '/var/spool/kienzle/nachrichten'))
+ZUGANG = ETC / 'zugang'                              # Zugangstoken des Device Flow je Modul (t2med_geraet)
 ABLAGE_PUB = Path(E('KIENZLE_ABLAGE_SCHLUESSEL', '/var/lib/kienzle/ablage/.ssh/id_ed25519') + '.pub')
 OPENSSL = E('KIENZLE_OPENSSL', '/usr/bin/openssl')
 CHOWN = E('KIENZLE_VERB_CHOWN', '1') == '1'          # Tests ohne root: 0
@@ -81,11 +85,24 @@ def load() -> dict:
     except FileNotFoundError:
         data = {}
     return {'t2med': data.get('t2med'), 'mail': data.get('mail'), 'sms': data.get('sms'), 'letterxpress': data.get('letterxpress'), 'uebersetzung': data.get('uebersetzung'),
-            'ablage': data.get('ablage', []), 'zeiten': data.get('zeiten'), 'google': data.get('google'), 'briefkopf': data.get('briefkopf')}
+            'ablage': data.get('ablage', []), 'zeiten': data.get('zeiten'), 'google': data.get('google'), 'briefkopf': data.get('briefkopf'),
+            't2med_geraet': data.get('t2med_geraet')}
 
 
 def save(config: dict) -> None:
     _write(ETC / 'konfiguration.json', config, 0o600)
+
+
+@contextlib.contextmanager
+def sperre():
+    """Nur ein Lauf auf einmal ändert die Konfiguration (Anfragen des Webinterfaces und der minütliche Lauf des Device Flow)."""
+    ETC.mkdir(mode=0o755, parents=True, exist_ok=True)
+    fd = os.open(ETC / '.sperre', os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
 
 
 def _text(value, name: str, limit: int, required: bool = True) -> str:
@@ -483,6 +500,8 @@ def distribute(config: dict) -> list[str]:
         out = {}
         if 't2med' in ids and config['t2med']:
             out['t2med'] = config['t2med']
+        if 't2med_geraet' in ids and config.get('t2med') and config.get('t2med_geraet'):
+            out['t2med_geraet'] = {'datei': str(ZUGANG / f'{mid}.json'), 'client_id': config['t2med_geraet'].get('client_id', '')}
         if 'mail' in ids and config['mail']:
             out['mail'] = config['mail']
         if 'letterxpress' in ids and config.get('letterxpress'):
@@ -529,7 +548,56 @@ def distribute(config: dict) -> list[str]:
     # Zugänge für den Nachrichten-Dienst (nur ks-nachrichten liest sie) und die Liste der Module, deren Ausgang er abarbeitet.
     _write(ETC / 'nachrichten.json', {'sms': config.get('sms') or None, 'mail': config.get('mail') or None, 'module': sorted(senden)}, 0o640,
            'ks-nachrichten' if _group_exists('ks-nachrichten') else None)
+    geraet_verteilen(config)
     return notes
+
+
+# ---- Device Flow (Anmeldung ohne Aufruf aus der Akte, vorbereitet) -----------------------------------------------
+def _geraet_module() -> list[str]:
+    try:
+        return [m['module']['id'] for m in registry() if any(c['id'] == 't2med_geraet' for c in m.get('connections', []))
+                and _group_exists(f"ks-{m['module']['id']}")]
+    except (Fehler, OSError, ValueError, KeyError):
+        return []
+
+
+def geraet_verteilen(config: dict, token: str | None = None) -> None:
+    """Zugangstoken an die Module mit „t2med_geraet“ verteilen. token None = das zuletzt geholte (root-eigen), sofern noch gültig."""
+    g, t2 = config.get('t2med_geraet') or {}, config.get('t2med')
+    datei = ETC / 't2med-zugang.json'
+    if token:
+        _write(datei, {'token': token, 'bis': int(g.get('zugang_bis') or 0)}, 0o600)
+    else:
+        try:
+            alt = json.loads(datei.read_text(encoding='utf-8'))
+            token = alt['token'] if int(alt.get('bis', 0)) > time.time() and g.get('refresh_token') else None
+        except (OSError, ValueError, KeyError, TypeError):
+            token = None
+    if not (t2 and g.get('refresh_token')):
+        token = None
+        datei.unlink(missing_ok=True)
+    t2med_geraet.zugang_schreiben(ZUGANG, _geraet_module(), token, int(g.get('zugang_bis') or 0), (t2 or {}).get('base_url', ''),
+                                  lambda pfad, daten, modus, gruppe: _write(pfad, daten, modus, gruppe if _group_exists(gruppe) else None))
+
+
+def geraet_lauf() -> None:
+    """Minütlicher Lauf (kienzle-t2med-geraet.timer): laufende Anmeldung abfragen, Zugangstoken rechtzeitig erneuern."""
+    with sperre():
+        config = load()
+        g, t2 = config.get('t2med_geraet'), config.get('t2med')
+        if not g or not t2:
+            return
+        vorher = json.dumps(g, sort_keys=True)
+        try:
+            token = t2med_geraet.abfragen(t2, g) if g.get('vorgang') else t2med_geraet.erneuern(t2, g)
+        except t2med_geraet.Fehler as e:
+            g['fehler'] = str(e)[:300]
+            token = None
+        if json.dumps(g, sort_keys=True) != vorher:
+            save(config)
+            geraet_verteilen(config, token)
+            view(config)
+
 
 
 def fetch_certificate(base_url: str) -> str:
@@ -550,6 +618,8 @@ def fetch_certificate(base_url: str) -> str:
 
 # ---- Prüfen ------------------------------------------------------------------------------------------------------
 def test_t2med(c: dict) -> str:
+    """Server und Zertifikat prüfen, ohne einen FHIR-Aufruf: T2med erlaubt nur die dokumentierten Funktionen (kein /metadata),
+    und jeder Aufruf braucht das Token, das es nur beim Öffnen aus der Akte mitgibt. Schlüssel und Pfad prüft der erste Aufruf aus T2med."""
     if not c:
         raise Fehler('T2med ist nicht eingerichtet.')
     ctx = ssl.create_default_context()
@@ -560,42 +630,19 @@ def test_t2med(c: dict) -> str:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
-    url = urllib.parse.urlparse(c['base_url'] + '/metadata')
+    url = urllib.parse.urlparse(c['base_url'])
     try:
         with socket.create_connection((url.hostname, url.port or 443), timeout=10) as raw, ctx.wrap_socket(raw, server_hostname=url.hostname) as s:
             if c.get('pin'):
                 der = ssl.PEM_cert_to_DER_cert(c['ca_pem'])
                 if hashlib.sha256(s.getpeercert(binary_form=True)).digest() != hashlib.sha256(der).digest():
                     raise Fehler('Der T2med-Server zeigt ein anderes Zertifikat als eingetragen.')
-            path = url.path + ('?' + url.query if url.query else '')
-            s.sendall(f'GET {path} HTTP/1.1\r\nHost: {url.hostname}\r\nAccept: application/fhir+json\r\nX-API-Key: {c.get("api_key", "")}\r\nConnection: close\r\n\r\n'.encode())
-            data = b''
-            while len(data) < 2_000_000:
-                chunk = s.recv(65536)
-                if not chunk:
-                    break
-                data += chunk
     except (OSError, ssl.SSLError) as e:
         hint = ' Das Zertifikat lässt sich unter Einrichtung → T2med abrufen und nach Prüfung des Fingerabdrucks übernehmen.' if 'CERTIFICATE_VERIFY_FAILED' in str(e) else ''
         raise Fehler(f'T2med nicht erreichbar: {str(e)[:120]}.{hint}') from None
-    head, _, body = data.partition(b'\r\n\r\n')
-    status = head.split(b' ', 2)[1:2]
-    code = status[0].decode('ascii', 'replace')[:3] if status else '?'
-    if code in ('401', '403'):
-        # T2med verlangt für die FHIR-Abfragen neben dem Client Secret (X-API-Key) das OAuth-Token, das es nur beim Aufruf aus der Akte mitgibt.
-        # Die Prüfung hat kein Token und kann das Secret deshalb nicht allein bestätigen; Server und Zertifikat sind aber in Ordnung.
-        return (f'T2med ist erreichbar und das Zertifikat stimmt (HTTP {code}). Das Client Secret lässt sich hier nicht allein prüfen, '
-                'weil T2med zusätzlich das Token verlangt, das es nur beim Öffnen der Kasse aus T2med mitgibt. Bitte die Kasse einmal aus T2med öffnen.')
-    if code == '404':
-        raise Fehler('T2med kennt diese Adresse nicht (HTTP 404). Der Pfad der FHIR-Adresse stimmt nicht, meist …/aps/fhir/api/r4.')
-    if status != [b'200'] or b'CapabilityStatement' not in body:
-        kind = ''
-        for line in head.split(b'\r\n')[1:]:
-            if line.lower().startswith(b'content-type:'):
-                kind = line.split(b':', 1)[1].strip().decode('ascii', 'replace')[:60]
-        raise Fehler(f'T2med antwortet (HTTP {code}{", " + kind if kind else ""}), aber nicht wie ein FHIR-Server unter {url.path}. '
-                     'Adresse (Port und Pfad) prüfen: sie muss auf die FHIR-Schnittstelle von T2med zeigen, nicht auf die Weboberfläche.')
-    return 'FHIR-Server antwortet (CapabilityStatement).'
+    ohne = '' if c.get('api_key') else ' Es ist noch kein API-Schlüssel eingetragen.'
+    return ('T2med ist erreichbar und das Zertifikat stimmt. Schlüssel und Pfad der FHIR-Adresse prüft erst der erste Aufruf aus T2med '
+            '(T2med gibt das nötige Token nur beim Öffnen aus der Akte mit).' + ohne)
 
 
 def _smtp(c: dict, action) -> None:
@@ -961,6 +1008,7 @@ def view(config: dict, extra: dict | None = None) -> dict:
            'briefkopf': {k: config['briefkopf'].get(k) for k in ('typ', 'stand', 'groesse')} if config.get('briefkopf') else None,
            'uebersetzung_lokal': uebersetzung_lokal.fuer_ansicht(),
            'google': _google_status(config.get('google')),
+           't2med_geraet': t2med_geraet.ansicht(config.get('t2med_geraet')),
            'nutzung': usage, 'sftp_schluessel': ABLAGE_PUB.read_text(encoding='utf-8').strip() if ABLAGE_PUB.is_file() else ''}
     out.update(extra or {})
     _write(STATE / 'status.json', out, 0o644)
@@ -983,6 +1031,11 @@ def handle() -> None:
             os.unlink(REQUEST)
         except OSError:
             pass
+    with sperre():
+        _handle(raw)
+
+
+def _handle(raw: bytes | None) -> None:
     config = load()
     try:
         req = json.loads(raw) if raw else None
@@ -990,8 +1043,8 @@ def handle() -> None:
             raise Fehler('Anfrage ungültig.')
         result = dispatch(config, req)
         view(config, {'letzte': {'ok': True, 'meldung': result, 'zeit': int(time.time())}})
-    except (Fehler, ablage.Fehler, ValueError, TypeError, KeyError) as e:
-        msg = str(e) if isinstance(e, (Fehler, ablage.Fehler)) else 'Anfrage ungültig.'
+    except (Fehler, ablage.Fehler, t2med_geraet.Fehler, ValueError, TypeError, KeyError) as e:
+        msg = str(e) if isinstance(e, (Fehler, ablage.Fehler, t2med_geraet.Fehler)) else 'Anfrage ungültig.'
         view(config, {'letzte': {'ok': False, 'meldung': msg[:300], 'zeit': int(time.time())}})
 
 
@@ -1018,6 +1071,39 @@ def dispatch(config: dict, req: dict) -> str:
         notes = distribute(config)
         view(config, {'hinweise': notes})
         return 'T2med-Verbindung gespeichert und an die Module verteilt.' if config['t2med'] else 'T2med-Verbindung entfernt.'
+    if action == 't2med-geraet':
+        if req.get('loeschen') is True:
+            config['t2med_geraet'] = None
+        else:
+            config['t2med_geraet'] = t2med_geraet.setzen(config.get('t2med_geraet'), d, _url)
+        save(config)
+        view(config, {'hinweise': distribute(config)})
+        return 'Anmeldung ohne Aufruf aus der Akte gespeichert.' if config['t2med_geraet'] else 'Anmeldung ohne Aufruf aus der Akte entfernt.'
+    if action == 't2med-geraet-starten':
+        g = config.get('t2med_geraet')
+        vorgang = t2med_geraet.starten(config.get('t2med'), g)
+        g.update({'vorgang': vorgang, 'fehler': ''})
+        save(config)
+        return f'Bitte in T2med bestätigen: Adresse öffnen und den Code {vorgang["user_code"]} eingeben.'
+    if action == 't2med-geraet-pruefen':
+        g, t2 = config.get('t2med_geraet'), config.get('t2med')
+        if not g or not g.get('vorgang') or not t2:
+            raise Fehler('Es läuft keine Anmeldung.')
+        token = t2med_geraet.abfragen(t2, g, sofort=True)
+        save(config)
+        if token:
+            geraet_verteilen(config, token)
+            return 'Bei T2med angemeldet.'
+        if g.get('vorgang'):
+            return 'Noch nicht bestätigt. Bitte den Code in T2med eingeben; Praxisherz fragt jede Minute selbst nach.'
+        raise Fehler(g.get('fehler') or 'Die Anmeldung ist gescheitert.')
+    if action == 't2med-geraet-trennen':
+        g = config.get('t2med_geraet') or {}
+        for k in ('refresh_token', 'vorgang', 'verbunden_seit', 'zugang_bis', 'fehler'):
+            g.pop(k, None)
+        save(config)
+        geraet_verteilen(config)
+        return 'Anmeldung bei T2med beendet; Module bekommen kein Zugangstoken mehr.'
     if action == 'mail':
         if req.get('loeschen') is True:
             config['mail'] = None

@@ -5,7 +5,7 @@ https://claude.ai/artifact/EGTAPzMGVFBYbxCBUzGjsh (nur mit Freigabe sichtbar)
 
 ## Ziel
 
-Eine Praxis-Appliance für Hausarztpraxen mit T2med: **eine Basis**, die einmal installiert wird, und **Module**,
+Eine Praxis-Appliance für Arztpraxen aller Fachrichtungen, die mit T2med arbeiten: **eine Basis**, die einmal installiert wird, und **Module**,
 die einzeln dazukommen. Alles wird im Webinterface verwaltet; Firewall, Benutzer, Updates und Sicherung gibt es nur
 einmal, in der Basis.
 

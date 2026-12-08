@@ -228,6 +228,21 @@ final class KienzleModul {
         return is_array($data[$art] ?? null) ? $data[$art] : null;
     }
 
+    /**
+     * Zugang zu T2med ohne Aufruf aus der Akte (OAuth Device Flow, vorbereitet; Basis ab 0.22.0-beta.204). Nur für Module, die in
+     * [[connections]] „t2med_geraet“ anmelden und die Praxis unter Einrichtung → T2med angemeldet hat. Liefert
+     * ['token' => Bearer-Token, 'bis' => Ablauf, 'base_url' => FHIR-Adresse] oder null (nicht angemeldet, abgelaufen).
+     * Mit dem Token legt das Modul per KienzleT2med::kontextRessource() selbst einen Kontext an (POST /Encounter, ab T2med 26.10).
+     */
+    public function t2medZugang(int $puffer = 30): ?array {
+        $v = $this->verbindung('t2med_geraet');
+        $datei = is_string($v['datei'] ?? null) ? $v['datei'] : '';
+        if ($datei === '' || !str_ends_with($datei, '/' . $this->id . '.json')) return null;
+        $d = json_decode((string)@file_get_contents($datei), true);
+        if (!is_array($d) || !is_string($d['token'] ?? null) || $d['token'] === '' || (int)($d['bis'] ?? 0) <= time() + $puffer) return null;
+        return ['token' => $d['token'], 'bis' => (int)$d['bis'], 'base_url' => (string)($d['base_url'] ?? '')];
+    }
+
     /** Eigenes Geheimnis verschlüsseln (z. B. Letterxpress- oder SumUp-Schlüssel). Schlüssel nur für dieses Modul lesbar. */
     public function verschluesseln(string $klartext, string $zweck): string {
         $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
@@ -467,6 +482,56 @@ final class KienzleModul {
  * Etiketten in ZPL (Zebra) in der eingestellten Größe: QR-Code links (sofern angegeben und Platz ist), rechts Titel fett und kleine Zeilen.
  * Schriftgrößen richten sich nach der Etikettenhöhe; Text wird umbrochen (^FB) und abgeschnitten, nie über den Rand gedruckt.
  */
+/**
+ * Bausteine für den Einstieg per Device Flow (Integrationsleitfaden T2med, Abschnitt 5.1a): Suchen nach Patient, Arztrolle und
+ * Behandlungsort und die Encounter-Ressource für createKontext. Nur dokumentierte Suchen (fhir.t2med.de/funktionsumfang).
+ * Pfade sind relativ zur FHIR-Adresse; das Modul schickt sie mit X-API-Key und Authorization: Bearer <token>.
+ */
+final class KienzleT2med {
+    public const KONTEXT = 'https://fhir.t2med.de/identifier/kontext';
+    public const ENCOUNTER = 'https://fhir.t2med.de/StructureDefinition/FhirApiEncounter|1.0.0';
+    private const ID = '/^[A-Za-z0-9._-]{1,128}$/D';
+
+    /** Patient nach Name und Geburtsdatum (JJJJ-MM-TT), z. B. /Patient?family=Mustermann&given=Max&birthdate=1970-04-01. */
+    public static function patientSuche(string $nachname, string $vorname, string $geburtsdatum): string {
+        $nachname = trim($nachname);
+        $vorname = trim($vorname);
+        if ($nachname === '' || mb_strlen($nachname) > 100 || mb_strlen($vorname) > 100 || preg_match('/[\x00-\x1f\x7f]/', $nachname . $vorname))
+            throw new InvalidArgumentException('Name für die Suche ungültig.');
+        $d = DateTimeImmutable::createFromFormat('!Y-m-d', $geburtsdatum);
+        if (!$d || $d->format('Y-m-d') !== $geburtsdatum) throw new InvalidArgumentException('Geburtsdatum für die Suche ungültig.');
+        return '/Patient?' . http_build_query(array_filter(['family' => $nachname, 'given' => $vorname, 'birthdate' => $geburtsdatum], fn($x) => $x !== ''), '', '&', PHP_QUERY_RFC3986);
+    }
+
+    /** Arztrolle nach Name und/oder LANR. */
+    public static function arztSuche(string $name = '', string $lanr = ''): string {
+        if ($lanr !== '' && !preg_match('/^\d{9}$/D', $lanr)) throw new InvalidArgumentException('LANR: neun Ziffern.');
+        if (trim($name) === '' && $lanr === '') throw new InvalidArgumentException('Name oder LANR angeben.');
+        return '/Practitioner?' . http_build_query(array_filter(['name' => trim($name), 'identifier' => $lanr], fn($x) => $x !== ''), '', '&', PHP_QUERY_RFC3986);
+    }
+
+    /** Behandlungsorte zu einer Arztrolle. */
+    public static function ortSuche(string $arztrolleId): string {
+        if (!preg_match(self::ID, $arztrolleId)) throw new InvalidArgumentException('Arztrolle ungültig.');
+        return '/Organization?practitioner=' . rawurlencode($arztrolleId);
+    }
+
+    /** Encounter für POST /Encounter (createKontext). Behandlungsfall freiwillig: ohne ihn wählt T2med den jüngsten passenden. */
+    public static function kontextRessource(string $patientId, string $arztrolleId, string $ortId, string $fallId = ''): array {
+        foreach ([$patientId, $arztrolleId, $ortId] as $id) if (!preg_match(self::ID, $id)) throw new InvalidArgumentException('Kennung für den Kontext ungültig.');
+        if ($fallId !== '' && !preg_match(self::ID, $fallId)) throw new InvalidArgumentException('Behandlungsfall ungültig.');
+        $r = ['resourceType' => 'Encounter', 'meta' => ['profile' => [self::ENCOUNTER]], 'subject' => ['reference' => 'Patient/' . $patientId],
+            'participant' => [['individual' => ['reference' => 'Practitioner/' . $arztrolleId]]], 'serviceProvider' => ['reference' => 'Organization/' . $ortId]];
+        if ($fallId !== '') $r['episodeOfCare'] = [['reference' => 'EpisodeOfCare/' . $fallId]];
+        return $r;
+    }
+
+    /** Kontext-ID aus dem Location-Kopf der Antwort auf POST /Encounter (…/Encounter/<ID>/_history/0), sonst null. */
+    public static function kontextAusLocation(string $location): ?string {
+        return preg_match('~/Encounter/([A-Za-z0-9._-]{1,128})(?:/_history/[^/]*)?/?$~', trim($location), $m) ? $m[1] : null;
+    }
+}
+
 final class KienzleEtikett {
     /** Datenkapazität (Byte-Modus, Fehlerkorrektur M) je QR-Version 1–10. */
     private const QR_M = [14, 26, 42, 62, 84, 106, 122, 152, 180, 213];

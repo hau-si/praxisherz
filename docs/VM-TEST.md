@@ -73,7 +73,7 @@ Test-NAS oder zweite VM mit Samba-Freigabe und SFTP; ein Test-SMTP-Konto; wenn m
 4. [ ] Testauftrag als Modul: `sudo -u ks-beispiel` eine Datei nach `/var/spool/kienzle/ablage/beispiel/` legen (siehe
        `docs/MODUL-SCHNITTSTELLE.md`), nach höchstens 5 Minuten liegt sie auf dem NAS.
 5. [ ] E-Mail eintragen, „Anmeldung prüfen“: erfolgreich, es wird keine Nachricht verschickt.
-6. [ ] T2med eintragen (mit Zertifikat), „Verbindung prüfen“: CapabilityStatement.
+6. [ ] T2med eintragen (mit Zertifikat), „Verbindung prüfen“: „erreichbar, Zertifikat stimmt“ (kein FHIR-Aufruf).
 7. [ ] `sudo -u ks-core cat /etc/kienzle/verbindungen/ablage.json` wird verweigert.
 
 ## Meilenstein 6 – Sicherung (Basis 0.6.0)

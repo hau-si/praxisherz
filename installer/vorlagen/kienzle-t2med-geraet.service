@@ -1,0 +1,15 @@
+# Praxisherz: Anmeldung bei T2med ohne Aufruf aus der Akte (Device Flow) – laufende Anmeldung abfragen, Zugangstoken erneuern
+# und an die Module verteilen. Ohne Einrichtung unter Einrichtung → T2med tut der Lauf nichts (kein Netzverkehr).
+[Unit]
+Description=Praxisherz T2med-Anmeldung (Device Flow)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/kienzle/core/current/bin/kienzle-verbindungen t2med-geraet
+TimeoutStartSec=120
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/etc/kienzle/verbindungen /var/lib/kienzle/verbindungen

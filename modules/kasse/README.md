@@ -1,6 +1,6 @@
 # Kasse – Modul von Praxisherz
 
-Kassieren in der Hausarztpraxis: Kartenzahlung am SumUp-Terminal, bar oder per Überweisung mit QR-Code – für Rechnungen aus T2med
+Kassieren in der Arztpraxis: Kartenzahlung am SumUp-Terminal, bar oder per Überweisung mit QR-Code – für Rechnungen aus T2med
 und für IGeL- und GOÄ-Leistungen ohne T2med-Rechnung.
 
 Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.

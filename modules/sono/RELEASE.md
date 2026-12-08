@@ -1,5 +1,14 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.16
+
+- **Bilder als eigenes PDF in die Akte** (Wunsch des Nutzers, Alternative zum TIFF): Einstellungen → Eintrag in T2med → „Bilder in der Akte“ mit
+  „Nur im Befund-PDF“ (Vorgabe), „Zusätzlich als eigenes PDF (eine Seite je Bild)“ und „Zusätzlich als TIFF-Datei“. Das Bilder-PDF geht über den
+  dokumentierten Weg (DocumentReference, `application/pdf`), je Bild eine A4-Seite, Bild so groß wie möglich, darüber Titel und Bildnummer, unten Patient
+  und Auftrag; über 9 MB werden die Bilder kleiner gerechnet (`Pdf::bilderSeiten`, `Uebertragung::bilderPdf|bilderArt`). TIFF ist als „nicht von T2med
+  dokumentiert“ gekennzeichnet. Einstellung `akte_bilder`; ein gesetzter Haken der früheren Einstellung `akte_tiff` gilt weiter als TIFF. Nie doppelt
+  (`tiff_ok` gilt für beide Arten). Nicht mit echtem T2med und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.15
 
 - Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Rechte mit Kennungen und Vorwahl für die MFA, Karteikartentyp „s“ und Übertragung erst mit „An T2med übertragen“ beschrieben. Keine Änderung am Programm.

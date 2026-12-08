@@ -164,11 +164,11 @@ check(str_contains($a['ziel'] ?? '', 'id=' . $neu['id']) && str_contains($a['zie
 $a = js(aufruf($dir, '/sono/start-einloesen', 'befund', 'mitarbeiter', $post(['code' => $start('neu:echo', 'ctx-b', '816')])));
 check((int)db($dir)->query('SELECT COUNT(*) FROM studien')->fetchColumn() === $vorher + 1, 'Schnellstart ohne Recht „auftrag“ legt nichts an');
 db($dir)->exec('DELETE FROM studien WHERE id = ' . (int)$neu['id']);
-$o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'akte', 'akte_kuerzel' => 'SONO', 'akte_umfang' => 'voll', 'akte_tiff' => '1', 'schnell_1' => 'venen', 'schnell_2' => 'unsinn']));
-check(str_contains(ort($o), '#akte') && db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'akte_tiff'")->fetchColumn() === '1' && db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'schnell_1'")->fetchColumn() === 'venen'
-    && db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'schnell_2'")->fetchColumn() === false, 'TIFF und Schnellstart gespeichert: ' . ort($o));
+$o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'akte', 'akte_kuerzel' => 'SONO', 'akte_umfang' => 'voll', 'akte_bilder' => 'tiff', 'schnell_1' => 'venen', 'schnell_2' => 'unsinn']));
+check(str_contains(ort($o), '#akte') && db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'akte_bilder'")->fetchColumn() === 'tiff' && db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'schnell_1'")->fetchColumn() === 'venen'
+    && db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'schnell_2'")->fetchColumn() === false, 'Bilder-Einstellung und Schnellstart gespeichert: ' . ort($o));
 $o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin');
-check(str_contains($o, 'name="akte_tiff" value="1" checked') && str_contains($o, 'name="schnell_3"') && !str_contains($o, 'style="'), 'Einstellungen zeigen TIFF und Schnellstart');
+check(str_contains($o, 'name="akte_bilder"') && str_contains($o, '<option value="tiff" selected>') && str_contains($o, '<option value="pdf">') && str_contains($o, 'name="schnell_3"') && !str_contains($o, 'style="'), 'Einstellungen zeigen Bilder-Auswahl und Schnellstart');
 aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'akte', 'akte_kuerzel' => 'SONO', 'akte_umfang' => 'voll']));
 
 // Bausteine der Praxis
