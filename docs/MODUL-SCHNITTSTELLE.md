@@ -414,7 +414,7 @@ Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Sign
 - Datumsfelder (`input type="date"`) verstehen auf allen Seiten im Rahmen die Tasten **h** (heute), **g** (gestern), **m** (morgen), **+** und **−** (ein Tag vor bzw. zurück). Module müssen dafür nichts tun; `min`/`max` werden beachtet, `input` und `change` werden ausgelöst.
 - `KienzleModul::hilfe(string $text): string` liefert den „?“-Knopf; die Erklärung erscheint beim Klick direkt darunter (core.js). `Praxisherz.meldung(text, ok, bei)` zeigt eine Meldung an Ort und Stelle; `data-frage="…?"` an Knopf oder Formular stellt eine Rückfrage ohne Browser-Fenster.
 
-## Gemeinsamer T2med-Zugriff (core_api 4, Basis ab 0.22.0-beta.208)
+## Gemeinsamer T2med-Zugriff (core_api 4, Basis ab 0.22.0-beta.209)
 
 Die Modulhilfe (`core/php/modul/Kienzle.php`) enthält die Klasse `KienzleFhir`. Module mit T2med-Zugriff erben davon
 (`class Fhir extends \KienzleFhir`) und schreiben nur ihre eigenen Ressourcen; Anfragen, Zertifikatsprüfung und Antwortprüfung sind
