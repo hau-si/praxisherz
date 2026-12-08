@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.208
+## 0.22.0-beta.209
 
 - **T2med-Zugriff der Module an einer Stelle** (Entscheidung des Nutzers 08.12.2026): Signatur, Fragebogen, Sono und Telefon hatten je eine
   eigene Kopie für Anfragen an T2med (cURL, Zertifikat, Größengrenze, Fehlermeldungen). Die Modulhilfe enthält jetzt die Klasse `KienzleFhir`
@@ -8,6 +8,10 @@
   noch ihre eigenen Ressourcen. Neue Schnittstellenfassung `core_api = "4"` (`core/API`), beschrieben in `docs/MODUL-SCHNITTSTELLE.md`.
   Die Kasse behält ihren eigenen Aufbau. Kleine Angleichung: Adressen aus dem Aufruf von T2med gelten jetzt in allen vier Modulen nur mit https
   (vorher nur im Telefon geprüft; http scheiterte ohnehin an der Verbindung). Test `tests/php/fhir.php`. Nicht gegen echtes T2med und nicht auf der VM geprüft.
+
+## 0.22.0-beta.208
+
+- `README.md`: Abschnitt und Bilder zum Rechnungsversand der Kasse (E-Mail, Post, Sammelversand). `scripts/bildschirmfotos-seiten.py` erzeugt die Bilder `kasse-versand-mail`, `kasse-versand-post` und `kasse-sammelversand` (die Vorschau-Kasse hat weder Letterxpress noch E-Mail; das Skript schaltet beides nur in den Antworten an den Testbrowser ein). Dazu der Muster-Befund von Sono als Bild und PDF (`docs/beispiele/sono-befund-abdomen.pdf`). Keine Änderung am Programm. Mitgelieferte Module Kasse 2.3.4-beta.104, Sono 0.1.0-beta.17.
 
 ## 0.22.0-beta.207
 

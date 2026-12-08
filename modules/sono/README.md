@@ -12,6 +12,10 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![sono-bausteine](../../docs/screenshots/sono-bausteine.png)
 
+**Muster-Befund** (Sonographie Abdomen, Layout C, erfundene Daten): [PDF](../../docs/beispiele/sono-befund-abdomen.pdf)
+
+![sono-befund](../../docs/screenshots/sono-befund.png)
+
 ## Was es kann
 
 - **Warteliste am Gerät:** Der Knopf „Sono“ in der T2med-Akte legt den Patienten auf die Warteliste des Sonogeräts (DICOM Worklist). Kein Eintippen am Gerät.

@@ -1,8 +1,12 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.18
+
+- **T2med-Zugriff über die Basis:** Für die Praxis ändert sich nichts Sichtbares; Anfragen, Prüfung des Zertifikats und Fehlermeldungen kommen jetzt aus der Basis (`\KienzleFhir`). Braucht Basis 0.22.0-beta.209 oder neuer (`core_api = "4"`); eine ältere Basis lehnt das Modul ab, also zuerst die Basis aktualisieren. Nicht gegen echtes T2med und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.17
 
-- **T2med-Zugriff über die Basis:** Für die Praxis ändert sich nichts Sichtbares; Anfragen, Prüfung des Zertifikats und Fehlermeldungen kommen jetzt aus der Basis (`\KienzleFhir`). Braucht Basis 0.22.0-beta.208 oder neuer (`core_api = "4"`); eine ältere Basis lehnt das Modul ab, also zuerst die Basis aktualisieren. Nicht gegen echtes T2med und nicht auf der VM geprüft.
+- Beschreibung (`README.md`): Muster-Befund als PDF (`docs/beispiele/sono-befund-abdomen.pdf`) und Bild (`docs/screenshots/sono-befund.png`), erzeugt über die Beispiel-Route `/sono/beispiel/c.pdf` der Modul-Vorschau, erfundene Daten. Keine Änderung am Programm.
 
 ## 0.1.0-beta.16
 
