@@ -8,6 +8,9 @@ namespace KienzleKasse;
  */
 final class App {
     public readonly Database $db;
+    /** Nur für Tests: Zugang und Kontext der Anmeldung ohne Aufruf aus der Akte (sonst aus der Basis). */
+    public ?\Closure $zugangOhneAkte = null;
+    public ?\Closure $kontextOhneAkte = null;
     private SumUpClient $sumup;
     private FhirClient $fhir;
     private ReceiptMailer $mailer;
@@ -230,6 +233,8 @@ final class App {
             'csrf' => $browser['csrf'],
             'manual' => $manuell,
             'ohne_akte' => self::ohneAkte($visit),
+            // gedruckte Rechnung: Zahlung geht über die Anmeldung ohne Aufruf aus der Akte in T2med (Einstellung, Zugang der Basis)
+            'akte_ohne_aufruf' => $visit['patient_id'] === 'inbox' && $this->ohneAkteZugang() !== null,
             'patient' => ['name' => $visit['patient_name'], 'birthdate' => $visit['patient_birthdate'], 'nummer' => (string)($visit['patient_nummer'] ?? '')],
             'completed' => $visit['completed_at'] !== null,
             'signiert' => $this->signiert($visit),
@@ -1891,15 +1896,24 @@ final class App {
             $zeile = $this->payment($visit, $id);
             if ($zeile['doc_status'] === 'written') return $this->publicPayment($zeile);
             if ($zeile['payment_status'] !== 'successful') throw new Problem('Die Zahlung ist noch nicht als erfolgreich bestätigt.', 409);
-            // Ohne Patientenakte gibt es nichts zu schreiben, nur abzuschließen.
-            // Das gilt auch für Rechnungen aus dem Eingang ohne Aufruf aus T2med: dort gibt es keinen Zugang zur Akte.
-            if (self::ohneAkte($visit)) return $this->finish($zeile, 'manuell');
+            // Ohne Patientenakte gibt es nichts zu schreiben, nur abzuschließen. Rechnungen aus dem Eingang ohne Aufruf aus T2med
+            // (nur gedruckt) gehen mit der Einstellung „Zahlung ohne Aufruf aus der Akte eintragen“ über die Anmeldung der Basis in die Akte.
+            $tokenOhneAkte = null;
+            if ($visit['patient_id'] === 'inbox' && ($zugang = $this->ohneAkteZugang()) !== null) {
+                try {
+                    $visit = ['context_id' => $this->inboxKontext($visit, $zugang)] + $visit;
+                } catch (\Throwable $fehler) {
+                    if ($fehler instanceof \Error) throw $fehler;
+                    return $this->manuellMitHinweis($zeile, 'Nicht in T2med eingetragen: ' . $fehler->getMessage() . ' Bitte die Zahlung in der Akte von Hand dokumentieren.');
+                }
+                $tokenOhneAkte = (string)$zugang['token'];
+            } elseif (self::ohneAkte($visit)) return $this->finish($zeile, 'manuell');
             $echt = $this->config->get('fhir', 'mode') === 'live';
             if ($echt && $zeile['invoice_json']) {
                 $rechnung = json_decode($zeile['invoice_json'], true, 32, JSON_THROW_ON_ERROR);
                 if ($rechnung['mock']) throw new Problem('Ein Testbeleg darf nicht in eine echte Patientenakte geschrieben werden.', 409);
             }
-            $token = $this->decrypt($visit['oauth_cipher']);
+            $token = $tokenOhneAkte ?? $this->decrypt($visit['oauth_cipher']);
             $ungeklaert = $zeile['doc_status'] === 'writing' || $zeile['doc_status'] === 'unknown';
             if ($echt && $ungeklaert && !$bestaetigt) {
                 $bitte = 'Der letzte Schreibversuch ist ungeklärt. Bitte in der T2med-Akte nachsehen, ob der Eintrag schon da ist. Nur wenn nicht: erneut schreiben.';
@@ -1918,12 +1932,90 @@ final class App {
                 }
                 return $this->finish($zeile, $ziel);
             } catch (TransportError $fehler) {
+                if ($tokenOhneAkte !== null) return $this->manuellMitHinweis($zeile, ($fehler->ambiguous
+                    ? 'Eintrag in T2med ungeklärt: ' . $fehler->getMessage() . ' Bitte in der Akte nachsehen und nur wenn nötig von Hand dokumentieren.'
+                    : 'Nicht in T2med eingetragen: ' . $fehler->getMessage() . ' Bitte die Zahlung in der Akte von Hand dokumentieren.'));
                 $stand = $fehler->ambiguous ? 'unknown' : 'failed';
                 $this->db->query('UPDATE payments SET doc_status = ?, error_message = ? WHERE id = ?', [$stand, $fehler->getMessage(), $id]);
                 return $this->publicPayment($this->payment($visit, $id));
             }
         });
     }
+    /** Abschluss ohne Akteneintrag mit Hinweis an die Mitarbeiterin (Zahlung selbst ist erfolgt). */
+    private function manuellMitHinweis(array $zeile, string $hinweis): array {
+        $this->finish($zeile, 'manuell');
+        $this->db->query('UPDATE payments SET error_message = ? WHERE id = ?', [mb_substr($hinweis, 0, 400), $zeile['id']]);
+        return $this->publicPayment($this->db->one('SELECT * FROM payments WHERE id=?', [$zeile['id']]));
+    }
+
+    /**
+     * Anmeldung ohne Aufruf aus der Akte (Device Flow der Basis) für gedruckte Rechnungen: nur mit Einstellung
+     * invoice_inbox.ohne_akte, im Live-Betrieb und mit gültigem Zugang; sonst null.
+     */
+    private function ohneAkteZugang(): ?array {
+        if (!$this->config->get('invoice_inbox', 'ohne_akte', false) || $this->config->get('fhir', 'mode') !== 'live') return null;
+        if ($this->zugangOhneAkte !== null) return ($this->zugangOhneAkte)();
+        try {
+            $modul = Suite::modul();
+            if (!method_exists(\KienzleFhir::class, 'kontextOhneAkte')) return null;   // Basis zu alt
+            return $modul->t2medZugang(60);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Kontext für den Patienten einer gedruckten Rechnung: kennt die Kasse ihn aus einem früheren Aufruf aus T2med (gleicher Name und
+     * Geburtsdatum, genau eine T2med-ID), wird er über diese ID gelesen; sonst Suche nach Name und Geburtsdatum. In beiden Fällen muss
+     * der Name in T2med zum Namen auf der Rechnung passen (T2medInvoice::matches) und genau ein Patient übrig bleiben.
+     */
+    private function inboxKontext(array $visit, array $zugang): string {
+        $name = (string)$visit['patient_name'];
+        $geb = (string)$visit['patient_birthdate'];
+        if ($name === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb)) throw new \RuntimeException('Auf der Rechnung fehlen Name oder Geburtsdatum.');
+        $pruefen = static fn(array $p): bool => T2medInvoice::matches(['patient_name' => $name, 'patient_birthdate' => $geb], (string)$p['name'], (string)$p['geburtsdatum']);
+        $pid = $this->bekanntePid($name, $geb);
+        $versuche = $pid !== '' ? [['pid' => $pid]] : array_map(static fn(array $t): array => ['vorname' => $t[0], 'nachname' => $t[1]], self::namensTeile($name));
+        if (!$versuche) throw new \RuntimeException('Der Name auf der Rechnung lässt sich nicht in Vor- und Nachname teilen.');
+        $letzter = null;
+        foreach ($versuche as $v) {
+            try {
+                return $this->kontextHolen($zugang, $v + ['geburtsdatum' => $geb, 'pruefen' => $pruefen]);
+            } catch (\RuntimeException $e) {
+                $letzter = $e;
+                if (!str_contains($e->getMessage(), 'keinen Patienten')) throw $e;   // nur bei „nicht gefunden“ die andere Namensteilung versuchen
+            }
+        }
+        throw $letzter;
+    }
+
+    private function kontextHolen(array $zugang, array $patient): string {
+        if ($this->kontextOhneAkte !== null) return ($this->kontextOhneAkte)($zugang, $patient);
+        $v = ['base_url' => (string)$this->config->get('fhir', 'base_url'), 'api_key' => (string)$this->config->get('fhir', 'api_key', ''),
+            'launch_urls' => (array)$this->config->get('fhir', 'launch_urls', []), 'pin' => (bool)$this->config->get('fhir', 'pin_certificate', false)];
+        return (new \KienzleFhir($v, (string)$this->config->get('fhir', 'ca_file', '')))->kontextOhneAkte($zugang, $patient)['kontext'];
+    }
+
+    /** T2med-ID aus früheren Aufrufen aus T2med mit demselben Namen und Geburtsdatum, nur wenn es genau eine gibt; sonst ''. */
+    private function bekanntePid(string $name, string $geb): string {
+        $ids = [];
+        $zeilen = $this->db->query("SELECT patient_id, patient_name, patient_birthdate FROM visits WHERE patient_birthdate=? AND patient_id NOT IN ('manual','inbox') AND context_id NOT LIKE 'manual-%' AND context_id NOT LIKE 'inbox-%' ORDER BY created_at DESC LIMIT 200", [$geb])->fetchAll();
+        foreach ($zeilen as $z) {
+            if (T2medInvoice::matches(['patient_name' => $name, 'patient_birthdate' => $geb], (string)$z['patient_name'], (string)$z['patient_birthdate'])
+                && preg_match('/^[A-Za-z0-9._-]{1,64}$/D', (string)$z['patient_id'])) $ids[$z['patient_id']] = true;
+        }
+        return count($ids) === 1 ? (string)array_key_first($ids) : '';
+    }
+
+    /** Mögliche Teilungen „Vorname Nachname“ eines Rechnungsnamens (Titel wie „Dr.“ entfallen): letzter Teil als Nachname, sonst erster als Vorname. */
+    public static function namensTeile(string $name): array {
+        $w = array_values(array_filter(preg_split('/[\s,]+/u', trim($name)) ?: [], static fn(string $t): bool => $t !== '' && !str_ends_with($t, '.')));
+        if (count($w) < 2) return [];
+        $out = [[implode(' ', array_slice($w, 0, -1)), $w[count($w) - 1]]];
+        if (count($w) > 2) $out[] = [$w[0], implode(' ', array_slice($w, 1))];
+        return $out;
+    }
+
     /** Abschluss nach dem Akteneintrag: Vorgang schließen, Rechnung ablegen und drucken, Original-PDF freigeben. */
     private function finish(array $payment, string $resource): array {
         $kennung = $payment['id'];

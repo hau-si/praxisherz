@@ -133,5 +133,15 @@ pruefe($g->kontextOhneAkte($zugang, ['pid' => 'p-35', 'geburtsdatum' => '1970-04
 $g->antworten = [['status' => 200, 'body' => $pat('p-35', '35')]];
 pruefe(wirft(fn() => $g->kontextOhneAkte($zugang, ['pid' => 'p-35', 'geburtsdatum' => '1971-04-01']), 'Geburtsdatum'), 'T2med-ID mit falschem Geburtsdatum: nichts');
 
+// ohne Nummer und ID nur mit Prüfung des Aufrufers (z. B. Name auf der Rechnung) und genau einem passenden Treffer
+$name = fn(array $p) => $p['name'] === 'Max Mustermann';
+$g = new NachFhir(['base_url' => $basis, 'api_key' => 'beispiel']);
+$g->antworten = [$bundle($pat('p-35', '35'), ['name' => [['given' => ['Maxi'], 'family' => 'Mustermann']]] + $pat('p-36', '36')), $bundle(['resourceType' => 'Practitioner', 'id' => 'arzt-1']),
+    $bundle(['resourceType' => 'Organization', 'id' => 'ort-1']), ['status' => 201, 'body' => null, 'location' => '/Encounter/K-12'], $bundle($pat('p-35', '35'))];
+pruefe($g->kontextOhneAkte($zugang, ['nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '1970-04-01', 'pruefen' => $name])['patient']['id'] === 'p-35', 'Name geprüft statt Nummer');
+$g->antworten = [$bundle($pat('p-35', '35'), $pat('p-37', '37'))];
+pruefe(wirft(fn() => $g->kontextOhneAkte($zugang, ['nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '1970-04-01', 'pruefen' => $name]), 'nicht eindeutig'), 'gleicher Name und Geburtsdatum zweimal: nichts');
+pruefe(wirft(fn() => $g->kontextOhneAkte($zugang, ['nachname' => 'Mustermann', 'vorname' => 'Max', 'pruefen' => $name]), 'Geburtsdatum'), 'ohne Geburtsdatum nie');
+
 if ($fehler) { fwrite(STDERR, "$fehler Fehler\n"); exit(1); }
 echo "fhir.php: alles in Ordnung\n";

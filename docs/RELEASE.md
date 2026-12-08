@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.218
+
+- **Kontext ohne Patientennummer** (für die Kasse, Wunsch des Nutzers): `KienzleFhir::kontextOhneAkte` nimmt jetzt auch `'pruefen' => callable`
+  (z. B. genauer Namensvergleich mit der gedruckten Rechnung); dann gilt nur genau ein Treffer mit demselben Geburtsdatum, für den die Prüfung
+  zutrifft. Ohne Nummer, T2med-ID und Prüfung weiter kein Kontext; ohne Geburtsdatum nie. Test in `tests/php/fhir.php`. Nicht gegen echtes T2med.
+
 ## 0.22.0-beta.217
 
 - **Herkunftsvermerke zu Projekten ohne MIT-Lizenz entfernt (Wunsch des Nutzers 08.12.2026):** Hinweise auf t2med-sumup und t2med-terminzettel in README, `docs/PLAN.md` und `docs/PLAN-EIGENER-CODE.md` gestrichen; die MIT-Hinweise für Kienzlefax und Kienzlefon (Fax, Telefon) bleiben unverändert. Zusammen mit Kasse beta.105 und Terminzettel beta.39. Nicht auf der VM geprüft.

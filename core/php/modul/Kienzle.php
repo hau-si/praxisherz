@@ -702,7 +702,9 @@ class KienzleFhir {
      * POST /Encounter (createKontext, ab T2med 26.10) und zur Sicherheit GET /Patient?identifier=<kontext> (muss derselbe Patient sein).
      * $zugang = KienzleModul::t2medZugang(), $patient mit nachname, vorname, geburtsdatum (JJJJ-MM-TT), nummer. Kennt das Modul die
      * T2med-ID des Patienten ('pid', aus einem früheren Aufruf aus der Akte), wird er stattdessen direkt gelesen (GET /Patient/{id}) und
-     * muss im Geburtsdatum (und, falls angegeben, in der Patientennummer) übereinstimmen. Liefert die Kontext-ID
+     * muss im Geburtsdatum (und, falls angegeben, in der Patientennummer) übereinstimmen. Kennt das Modul weder Nummer noch ID (z. B.
+     * gedruckte Rechnung mit Name und Geburtsdatum), muss es 'pruefen' => callable(array $p): bool mitgeben (genauer Namensvergleich);
+     * dann gilt nur genau ein Treffer mit demselben Geburtsdatum, für den die Prüfung zutrifft (Basis ab 0.22.0-beta.218). Liefert die Kontext-ID
      * und den Patienten (patientLesen); wirft mit verständlicher Meldung. Jeder Schritt einzeln, keine Massenabfrage.
      * @return array{kontext:string,patient:array}
      */
@@ -714,8 +716,12 @@ class KienzleFhir {
         $nummer = ltrim(trim((string)($patient['nummer'] ?? '')), '0');
         $pid = (string)($patient['pid'] ?? '');
         if ($pid !== '' && !preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $pid)) $pid = '';
-        if ($pid === '' && ($nummer === '' || !preg_match('/^[1-9][0-9]{0,11}$/D', $nummer)))
+        $pruefen = $patient['pruefen'] ?? null;
+        if (!is_callable($pruefen)) $pruefen = null;
+        if ($nummer !== '' && !preg_match('/^[1-9][0-9]{0,11}$/D', $nummer)) $nummer = '';
+        if ($pid === '' && $nummer === '' && $pruefen === null)
             throw new RuntimeException('Ohne Patientennummer legt Praxisherz nichts ohne Aufruf aus der Akte ab. Bitte den Patienten aus T2med öffnen.');
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)($patient['geburtsdatum'] ?? ''))) throw new RuntimeException('Ohne Geburtsdatum legt Praxisherz nichts ohne Aufruf aus der Akte ab.');
         $basis = $this->basisUrl();
         $liste = function (array $a, string $typ): array {
             if ($a['status'] !== 200) throw new RuntimeException('T2med hat die Suche abgelehnt (HTTP ' . $a['status'] . ').' . ($a['status'] === 401 || $a['status'] === 403 ? ' Anmeldung ohne Aufruf aus der Akte und API-Schlüssel prüfen.' : ''));
@@ -730,15 +736,17 @@ class KienzleFhir {
             if ($a['status'] === 404) throw new RuntimeException('Den Patienten gibt es in T2med nicht (mehr). Bitte aus T2med öffnen.');
             foreach ($liste($a, 'Patient') as $r) {
                 $p = self::patientLesen($r);
-                if ($p['id'] === $pid && $p['geburtsdatum'] !== '' && $p['geburtsdatum'] === ($patient['geburtsdatum'] ?? '') && ($nummer === '' || $p['nummer'] === $nummer)) $treffer[$pid] = $p;
+                if ($p['id'] === $pid && $p['geburtsdatum'] !== '' && $p['geburtsdatum'] === ($patient['geburtsdatum'] ?? '') && ($nummer === '' || $p['nummer'] === $nummer)
+                    && ($pruefen === null || $pruefen($p) === true)) $treffer[$pid] = $p;
             }
             if (!$treffer) throw new RuntimeException('Geburtsdatum oder Patientennummer passen nicht zum Patienten in T2med. Nichts abgelegt; bitte aus T2med öffnen.');
         } else foreach ($liste($this->anfrage($basis . KienzleT2med::patientSuche((string)($patient['nachname'] ?? ''), (string)($patient['vorname'] ?? ''), (string)($patient['geburtsdatum'] ?? '')), $token), 'Patient') as $r) {
             $p = self::patientLesen($r);
-            if ($p['nummer'] === $nummer && $p['geburtsdatum'] === $patient['geburtsdatum'] && preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $p['id'])) $treffer[$p['id']] = $p;
+            if (($nummer === '' || $p['nummer'] === $nummer) && $p['geburtsdatum'] === $patient['geburtsdatum'] && preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $p['id'])
+                && ($pruefen === null || $pruefen($p) === true)) $treffer[$p['id']] = $p;
         }
         if (count($treffer) !== 1) throw new RuntimeException(count($treffer) === 0
-            ? 'In T2med gibt es keinen Patienten mit diesem Namen, Geburtsdatum und dieser Patientennummer. Bitte den Patienten aus T2med öffnen.'
+            ? 'In T2med gibt es keinen Patienten mit diesem Namen, Geburtsdatum' . ($nummer !== '' ? ' und dieser Patientennummer' : '') . '. Bitte den Patienten aus T2med öffnen.'
             : 'Der Patient ist in T2med nicht eindeutig. Bitte aus T2med öffnen.');
         $p = reset($treffer);
         $aerzte = $liste($this->anfrage($basis . KienzleT2med::arztSuche('', $lanr), $token, 'GET', null, [], ''), 'Practitioner');

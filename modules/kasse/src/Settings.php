@@ -64,6 +64,7 @@ final class Settings {
         'invoice_inbox' => ['label' => 'T2med-Rechnungen übernehmen', 'fields' => [
             'enabled' => ['type' => 'bool', 'label' => 'Rechnungen über den Drucker „vKasse“ übernehmen'],
             'max_age_days' => ['type' => 'int', 'label' => 'Offene Rechnungen anbieten für (Tage)', 'default' => 14],
+            'ohne_akte' => ['type' => 'bool', 'label' => 'Zahlung zu gedruckten Rechnungen auch ohne Aufruf aus der Akte in T2med eintragen (nur nach Freigabe durch T2med)', 'default' => false],
             'label_number' => ['type' => 'list', 'label' => 'Eigene Textschnipsel vor der Rechnungsnummer (einer pro Zeile)', 'optional' => true],
             'label_date' => ['type' => 'list', 'label' => 'Eigene Textschnipsel vor dem Rechnungsdatum', 'optional' => true],
             'label_total' => ['type' => 'list', 'label' => 'Eigene Textschnipsel vor der Gesamtsumme', 'optional' => true],

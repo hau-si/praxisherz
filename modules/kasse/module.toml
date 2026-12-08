@@ -5,7 +5,7 @@
 [module]
 id = "kasse"
 name = "Kasse"
-version = "2.3.4-beta.105"
+version = "2.3.4-beta.106"
 core_api = "3"
 description = "Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang über den Drucker „vKasse“, GOÄ-Leistungen, Barzahlung, Belege per E-Mail, Druck und Post."
 
@@ -96,6 +96,11 @@ purpose = "Versandwahl des Patienten aus dem Fragebogen (Brief oder E-Mail) als 
 [[connections]]
 id = "t2med"
 purpose = "Patient lesen und Zahlung in die Akte schreiben (FHIR)"
+
+[[connections]]
+id = "t2med_geraet"
+purpose = "Zahlung zu gedruckten Rechnungen ohne Aufruf aus der Akte eintragen (Einstellung, nach Freigabe durch T2med)"
+required = false
 
 [[connections]]
 id = "mail"
