@@ -185,6 +185,8 @@ final class Ansicht {
                 $o .= '<tr><td>' . fb_h($b['frage']) . ($b['links'] !== '' ? '<small>' . fb_h($b['links']) . ' … ' . fb_h($b['rechts']) . '</small>' : '') . '</td><td class="fb-skala">' . $punkte . '</td></tr>';
             } elseif ($b['typ'] === 'unterschrift' && is_string($w) && Boegen::png($w) !== null) {
                 $o .= '<tr><td>' . fb_h($b['frage']) . '</td><td><img class="fb-unterschrift" alt="Unterschrift" src="' . fb_h($w) . '"></td></tr>';
+            } elseif ($b['typ'] === 'unterschrift' && is_string($w) && $w !== '') {
+                $o .= '<tr><td>' . fb_h($b['frage']) . '</td><td><span class="tag err">Bitte prüfen</span> Unterschrift nicht darstellbar (Bild zu groß oder beschädigt).</td></tr>';
             } else {
                 $ue = isset($uebersetzt[$b['id']]) && is_string($uebersetzt[$b['id']]) ? '<small class="fb-uebers">Übersetzung' . ($von !== '' && $von !== 'Deutsch' ? ' aus dem ' . fb_h(preg_replace('/sch$/u', 'schen', $von) ?? $von) : '') . ' (maschinell): '
                     . nl2br(fb_h($uebersetzt[$b['id']])) . '</small>' : '';

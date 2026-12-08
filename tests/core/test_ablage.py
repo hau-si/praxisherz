@@ -570,6 +570,48 @@ class Verbindungen(Umgebung):
             with self.assertRaises(self.vb.Fehler):
                 self.vb.send_mail(None, ['it@example.org'], 'x', 'y')
 
+    def test_je_auftrag_eine_datei(self):
+        """Mail, SMS-Code und Einstellungen überschreiben sich nicht mehr: Der Dienst arbeitet alle wartenden Aufträge der Reihe nach ab,
+        die frühere einzelne Datei zuerst."""
+        self.registry()
+        ordner = self.t / 'anfragen'
+        ablauf = []
+        def dispatch(config, req):
+            ablauf.append(req.get('nr'))
+            if req.get('nr') == 2:      # während des Laufs kommt ein weiterer Auftrag dazu
+                (ordner / 'verbindungen-0000000000000009-00000000000000aa.json').write_text(json.dumps({'action': 'x', 'nr': 9}))
+            return 'erledigt'
+
+        (ordner / 'verbindungen-0000000000000003-00000000000000bb.json').write_text(json.dumps({'action': 'x', 'nr': 3}))
+        (ordner / 'verbindungen-0000000000000002-00000000000000cc.json').write_text(json.dumps({'action': 'x', 'nr': 2}))
+        (ordner / 'verbindungen.json').write_text(json.dumps({'action': 'x', 'nr': 1}))          # Auftrag der früheren Fassung (während eines Updates)
+        (ordner / 'verbindungen-0000000000000004-00000000000000dd.json').write_text('kein json')
+        (ordner / 'verbindungen-fremd.json').write_text(json.dumps({'action': 'x', 'nr': 'fremd'}))   # passt nicht auf das Muster: bleibt liegen
+        (ordner / '.verbindungen.abcd').write_text(json.dumps({'action': 'x', 'nr': 'halb'}))         # noch nicht fertig geschrieben
+        (ordner / 'verbindungen-0000000000000005-00000000000000ee.json').mkdir()                  # Ordner statt Datei: wird entfernt, hält nichts auf
+        with mock.patch.object(self.vb, 'dispatch', side_effect=dispatch):
+            self.vb.handle()
+        self.assertEqual(ablauf, [1, 2, 3, 9])
+        self.assertEqual(sorted(p.name for p in ordner.iterdir()), ['.verbindungen.abcd', 'verbindungen-fremd.json'])
+        self.assertEqual(self.vb.wartende(), [])
+        s = json.loads((self.t / 'state-verb' / 'status.json').read_text())
+        self.assertTrue(s['letzte']['ok'])
+
+    def test_auftrag_fremder_benutzer_wird_verworfen(self):
+        self.registry()
+        ordner = self.t / 'anfragen'
+        (ordner / 'verbindungen-0000000000000001-00000000000000aa.json').write_text(json.dumps({'action': 't2med', 'daten': self.T2MED}))
+        with mock.patch.dict(os.environ, {'KIENZLE_VERB_UID': str(os.getuid() + 1)}):
+            self.vb.handle()
+        self.assertIsNone(self.vb.load()['t2med'])
+        self.assertEqual(list(ordner.iterdir()), [])
+
+    def test_pfad_einheit_sieht_alle_auftraege(self):
+        einheit = (ROOT / 'installer' / 'vorlagen' / 'kienzle-verbindungen.path').read_text(encoding='utf-8')
+        self.assertIn('PathExistsGlob=/var/lib/kienzle/core/anfragen/verbindungen*.json\n', einheit)
+        self.assertNotIn('PathExists=', einheit)
+        self.assertIn('systemctl try-restart kienzle-verbindungen.path', (ROOT / 'installer' / 'install.sh').read_text(encoding='utf-8'))
+
     def test_anfragen_absichern(self):
         self.registry()
         s = self.request({'action': 'loeschen-alles'})

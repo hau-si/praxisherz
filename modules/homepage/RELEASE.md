@@ -1,5 +1,13 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.24
+
+- **Online-Anfragen gehen nicht mehr verloren** (Plugin 0.7.0), wenn zwei Patienten gleichzeitig absenden oder der Praxisserver gerade abholt. Jede
+  Anfrage wird einzeln gespeichert und erst gelöscht, wenn der Praxisserver sie bestätigt hat. Lässt sich eine Anfrage nicht speichern, sieht der
+  Patient eine Fehlermeldung statt einer Bestätigung. Der Schutz gegen Massen-Einsendungen lässt sich nicht mehr durch gleichzeitiges Absenden
+  umgehen (die Grenze von fünf Anfragen gilt jetzt je Kalenderstunde). Vorhandene Anfragen werden übernommen.
+- Nur mit nachgebautem WordPress geprüft, nicht mit echtem WordPress.
+
 ## 0.1.0-beta.23
 
 - **Sicherheit: Aktualisierungen des Plugins sind signiert (Plugin 0.7.0).** Bisher reichte der Übertragungsschlüssel, um neue

@@ -46,7 +46,7 @@ $dirs = [];
 try {
     $state = sys_get_temp_dir() . '/ks-buch-' . bin2hex(random_bytes(6)); $dirs[] = $state; mkdir($state, 0700);
     $app = new App(config($state)); $app->db->migrate();
-    check((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 31, 'Datenbank nicht auf Version 31');
+    check((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 32, 'Datenbank nicht auf Version 32');
 
     // Leistungen: eine mit 19 % Umsatzsteuer, eine ohne.
     $launch = $app->launch(['context_id' => 'setup', 'oauth_token' => '', 'fhir_base_url' => '']);
@@ -178,11 +178,55 @@ try {
     $beleg2 = json_decode((string)$anfragen[2]['body'], true);
     check($beleg2['voucherItems'][1] === ['amount' => 59.5, 'taxAmount' => 9.5, 'taxRatePercent' => 19.0, 'categoryId' => $ust] && $beleg2['totalTaxAmount'] === 9.5, 'Umsatzsteuer an Lexware falsch: ' . $anfragen[2]['body']);
     check((int)$app->db->one("SELECT COUNT(*) AS n FROM buch_lexware WHERE status='ok'")['n'] === 2 && $lb->lauf($jetzt + 60, $api) === [], 'Doppelt gesendet');
-    // Storno → Gutschrift; Ablehnung (400) endgültig, Ausfall (503) später erneut, nach 8 Versuchen Fehler.
+    // Unklarer Ausgang (Serverfehler, Zeitüberschreitung, Antwort ohne Beleg-Nummer, abgebrochener Lauf): nie von selbst erneut senden
+    // (sonst womöglich doppelter Beleg), sondern zum Nachsehen vorlegen; erst die Entscheidung von Hand reiht neu ein oder schließt ab.
+    $posts = static fn(array $a): int => count(array_filter($a, static fn($x) => $x['methode'] === 'POST' && str_ends_with($x['url'], '/v1/vouchers')));
+    $anfragen = [];
+    $u1 = t2med($app, 'RE2027-0003', 5000, $jetzt + 61, 'card', true);
+    $antworten = [[503, '']];
+    $lauf = $lb->lauf($jetzt + 62, $api);
+    $zeile = $app->db->one('SELECT * FROM buch_lexware WHERE posten=?', ['z:' . $u1]);
+    check($zeile['status'] === 'pruefen' && str_contains($zeile['fehler'], 'Bitte in Lexware Office nachsehen') && str_contains($lauf[0], 'unklar'), 'Serverfehler nicht als unklar vermerkt: ' . json_encode($zeile));
+    check($lb->lauf($jetzt + 7 * 3600, $api) === [] && $posts($anfragen) === 1, 'Unklare Übertragung von selbst wiederholt');
+    $hin = $lb->hinweise('/kasse');
+    check($hin[0]['stufe'] === 'err' && $hin[0]['zahl'] === 1 && str_contains($hin[0]['titel'], 'in Lexware Office prüfen'), 'Hinweis „bitte prüfen“ fehlt: ' . json_encode($hin));
+    $feb = array_column($lb->monate(2027, $jetzt + 70), null, 'monat')['2027-02']['lexware'];
+    check($feb['pruefen'] === 1 && $feb['unklar'][0]['nummer'] === 'RE2027-0003' && $feb['unklar'][0]['summe'] === 5000 && !str_contains(json_encode($feb), 'Mustermann'), 'Unklare Übertragung fehlt in der Monatsansicht: ' . json_encode($feb));
+    check($app->db->one("SELECT 1 AS x FROM buch_lexware WHERE posten=? AND status IN ('ok','fehler')", ['z:' . $u1]) === null, 'Unklare Übertragung gilt als erledigt');
+    check(!$lb->unklarErledigen('z:' . $e1, false, $jetzt) && $app->db->one('SELECT status FROM buch_lexware WHERE posten=?', ['z:' . $e1])['status'] === 'ok', 'Übertragener Beleg ließ sich neu einreihen');
+    // „Nicht vorhanden – erneut senden“: neu eingereiht, dann einmal übertragen.
+    check($lb->unklarErledigen('z:' . $u1, false, $jetzt + 70), 'Unklare Übertragung nicht neu eingereiht');
+    $lb->lauf($jetzt + 71, $api);
+    check($app->db->one('SELECT status FROM buch_lexware WHERE posten=?', ['z:' . $u1])['status'] === 'ok' && $posts($anfragen) === 2, 'Nach der Prüfung nicht übertragen');
+    // Zeitüberschreitung nach dem Senden → prüfen; „In Lexware Office vorhanden“ schließt ohne weitere Anfrage ab.
+    $u2 = t2med($app, 'RE2027-0004', 6000, $jetzt + 72, 'card', true);
+    $zeit = new Lexware('lx-geheim', function (string $methode, string $url) use (&$anfragen): array { $anfragen[] = ['methode' => $methode, 'url' => $url]; throw new LexwareFehler('Lexware Office nicht erreichbar (cURL 28).', true, true); }, fn() => null);
+    $lb->lauf($jetzt + 73, $zeit);
+    check($app->db->one('SELECT status FROM buch_lexware WHERE posten=?', ['z:' . $u2])['status'] === 'pruefen', 'Zeitüberschreitung nicht als unklar vermerkt');
+    check($lb->unklarErledigen('z:' . $u2, true, $jetzt + 74) && $lb->lauf($jetzt + 75, $api) === [] && $posts($anfragen) === 3, 'Bestätigter Beleg erneut gesendet');
+    $zeile = $app->db->one('SELECT * FROM buch_lexware WHERE posten=?', ['z:' . $u2]);
+    check($zeile['status'] === 'ok' && str_contains($zeile['fehler'], 'von Hand bestätigt'), 'Bestätigung von Hand nicht vermerkt');
+    // Verbindung kam gar nicht zustande (nichts gesendet) oder „zu viele Anfragen“: gefahrlos später erneut.
+    $u3 = t2med($app, 'RE2027-0005', 7000, $jetzt + 76, 'card', true);
+    $ohneNetz = new Lexware('lx-geheim', fn() => throw new LexwareFehler('Lexware Office nicht erreichbar (cURL 7).', true, false), fn() => null);
+    $lb->lauf($jetzt + 77, $ohneNetz);
+    check($app->db->one('SELECT status FROM buch_lexware WHERE posten=?', ['z:' . $u3])['status'] === 'offen', 'Fehlender Verbindungsaufbau nicht wiederholbar');
+    // Antwort 2xx ohne Beleg-Nummer → unklar. Abgebrochener Lauf (Stand „sendet“ bleibt stehen) → beim nächsten Lauf prüfen statt senden.
+    $app->db->query('UPDATE buch_lexware SET naechster=0 WHERE posten=?', ['z:' . $u3]);
+    $antworten = [[201, '{}']];
+    $lb->lauf($jetzt + 78, $api);
+    check($app->db->one('SELECT status FROM buch_lexware WHERE posten=?', ['z:' . $u3])['status'] === 'pruefen' && $posts($anfragen) === 4, 'Antwort ohne Beleg-Nummer nicht als unklar vermerkt');
+    $app->db->query("UPDATE buch_lexware SET status='sendet' WHERE posten=?", ['z:' . $u3]);
+    check($lb->lauf($jetzt + 79, $api) === [] && $posts($anfragen) === 4, 'Abgebrochene Übertragung erneut gesendet');
+    $zeile = $app->db->one('SELECT * FROM buch_lexware WHERE posten=?', ['z:' . $u3]);
+    check($zeile['status'] === 'pruefen' && str_contains($zeile['fehler'], 'abgebrochen'), 'Abgebrochene Übertragung nicht zum Prüfen vorgelegt: ' . json_encode($zeile));
+    check($lb->unklarErledigen('z:' . $u3, true, $jetzt + 80), 'Abgebrochene Übertragung nicht bestätigbar');
+
+    // Storno → Gutschrift; Ablehnung (400) endgültig, „zu viele Anfragen“ (429) später erneut, nach 8 Versuchen Fehler.
     $anfragen = [];
     $st = $app->storno($e2['id'], '');
     $app->db->query('UPDATE stornos SET created_at=? WHERE id=?', [$jetzt + 100, $st['id']]);
-    $antworten = [[503, '']];
+    $antworten = [[429, '']];
     $lauf = $lb->lauf($jetzt + 120, $api);
     $zeile = $app->db->one('SELECT * FROM buch_lexware WHERE posten=?', ['s:' . $st['id']]);
     check($zeile['status'] === 'offen' && (int)$zeile['versuche'] === 1 && (int)$zeile['naechster'] > $jetzt + 120 && json_decode((string)$anfragen[0]['body'], true)['type'] === 'salescreditnote', 'Ausfall nicht wiederholt: ' . json_encode($zeile));
@@ -234,6 +278,12 @@ try {
     $erz = $page->handle('buchhaltung_erzeugen', ['monat' => '2026-11'], TEST_CSRF);
     check(str_contains($erz['message'], '2 Buchungen') && $erz['stapel'] > 0, 'Datei von Hand nicht erstellt: ' . $erz['message']);
     problem(fn() => $page->handle('buchhaltung_erzeugen', ['monat' => '2026-13'], TEST_CSRF), 'Ungültiger Monat angenommen');
+    // Unklare Übertragung auf der Einstellungsseite erledigen (nur Stand „pruefen“; mit Protokoll, ohne Inhalte).
+    $app->db->query("UPDATE buch_lexware SET status='pruefen', fehler='Ausgang unklar.' WHERE posten=?", ['z:' . $u1]);
+    $unklar = $page->handle('buchhaltung_unklar', ['posten' => 'z:' . $u1, 'vorhanden' => true], TEST_CSRF);
+    check(str_contains($unklar['message'], 'übertragen') && $unklar['lexware_stand']['pruefen'] === 0 && $app->db->one('SELECT status FROM buch_lexware WHERE posten=?', ['z:' . $u1])['status'] === 'ok', 'Einstellungsseite erledigt die unklare Übertragung nicht');
+    problem(fn() => $page->handle('buchhaltung_unklar', ['posten' => 'z:' . $u1, 'vorhanden' => false], TEST_CSRF), 'Erledigte Übertragung erneut eingereiht', 409);
+    check(str_contains((string)file_get_contents($state . '/admin-audit.log'), 'buchhaltung_unklar'), 'Erledigen der unklaren Übertragung fehlt im Protokoll');
     $page->lexwareSenden = fn() => [403, ''];
     problem(fn() => $page->handle('test', ['kind' => 'lexware'], TEST_CSRF), 'Lexware ohne Schlüssel geprüft', 502);
     foreach (staff_server(['export']) as $k => $val) $_SERVER[$k] = $val;

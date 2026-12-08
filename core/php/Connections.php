@@ -26,7 +26,7 @@ final class Connections {
             'ablage' => array_values(array_filter((array)($s['ablage'] ?? []), 'is_array')), 'tests' => (array)($s['tests'] ?? []), 'guthaben' => (array)($s['guthaben'] ?? []),
             'hostkeys' => (array)($s['hostkeys'] ?? []), 'zertifikate' => (array)($s['zertifikate'] ?? []), 'nutzung' => array_values(array_filter((array)($s['nutzung'] ?? []), 'is_array')),
             'hinweise' => array_values(array_filter((array)($s['hinweise'] ?? []), 'is_string')), 'letzte' => is_array($s['letzte'] ?? null) ? View::frisch($s['letzte']) : null,
-            'sftp_schluessel' => (string)($s['sftp_schluessel'] ?? ''), 'pending' => is_file($this->request()), 'service' => is_file(self::$unit)];
+            'sftp_schluessel' => (string)($s['sftp_schluessel'] ?? ''), 'pending' => $this->wartend() !== [], 'service' => is_file(self::$unit)];
     }
 
     /**
@@ -229,19 +229,38 @@ final class Connections {
 
     public function acceptHostkey(string $id, string $fingerprint): void { $this->write(['action' => 'hostkey-uebernehmen', 'id' => $id, 'fingerprint' => $fingerprint]); }
 
-    private function request(): string { return $this->db->directory . '/anfragen/verbindungen.json'; }
+    /** Höchstzahl wartender Aufträge; darüber nimmt die Weboberfläche nichts mehr an (der Dienst läuft dann offenbar nicht). */
+    public const MAX_WARTEND = 40;
+
+    /**
+     * Wartende Aufträge an den root-Dienst (älteste zuerst). Je Auftrag eine eigene Datei „verbindungen-<Zeit>-<Zufall>.json“:
+     * Mail, SMS-Code und Einstellungen überschreiben sich so nicht. Die frühere einzelne Datei „verbindungen.json“ zählt mit.
+     * @return list<string>
+     */
+    public function wartend(): array {
+        $dir = $this->db->directory . '/anfragen';
+        $out = [];
+        foreach (is_dir($dir) ? (scandir($dir) ?: []) : [] as $n) {
+            if (preg_match('/^verbindungen(-\d{1,20}-[0-9a-f]{8,32})?\.json$/D', $n)) $out[] = $dir . '/' . $n;
+        }
+        // Die frühere einzelne Datei zuerst, dann nach der Zeit im Namen.
+        usort($out, fn($a, $b) => [basename($a) !== 'verbindungen.json', $a] <=> [basename($b) !== 'verbindungen.json', $b]);
+        return $out;
+    }
 
     private function write(array $request): void {
         if (!is_file(self::$unit)) throw new Problem('Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen.', 503);
-        if (is_file($this->request())) throw new Problem('Eine Änderung wird gerade übernommen. Bitte kurz warten.', 409);
-        $dir = dirname($this->request());
+        $dir = $this->db->directory . '/anfragen';
         if (!is_dir($dir) && !mkdir($dir, 0700) && !is_dir($dir)) throw new Problem('Anfrage konnte nicht gespeichert werden.', 500);
-        $tmp = $dir . '/.verbindungen.' . bin2hex(random_bytes(4));
+        if (count($this->wartend()) >= self::MAX_WARTEND) throw new Problem('Es warten noch zu viele Aufträge. Bitte kurz warten und erneut versuchen.', 503);
+        $tmp = $dir . '/.verbindungen.' . bin2hex(random_bytes(8));
         $fh = fopen($tmp, 'x');
         if (!$fh) throw new Problem('Anfrage konnte nicht gespeichert werden.', 500);
         chmod($tmp, 0600);   // enthält ggf. Passwörter: nur ks-core und root
-        fwrite($fh, json_encode($request, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-        fclose($fh);
-        if (!rename($tmp, $this->request())) { @unlink($tmp); throw new Problem('Anfrage konnte nicht gespeichert werden.', 500); }
+        $ok = fwrite($fh, json_encode($request, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) !== false;
+        $ok = fclose($fh) && $ok;
+        // Eindeutiger Name (Zeit in Mikrosekunden für die Reihenfolge, dazu Zufall): rename ersetzt nie einen fremden Auftrag.
+        $ziel = sprintf('%s/verbindungen-%016d-%s.json', $dir, (int)(microtime(true) * 1000000), bin2hex(random_bytes(8)));
+        if (!$ok || file_exists($ziel) || !rename($tmp, $ziel)) { @unlink($tmp); throw new Problem('Anfrage konnte nicht gespeichert werden.', 500); }
     }
 }

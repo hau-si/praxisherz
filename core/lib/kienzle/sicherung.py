@@ -5,7 +5,9 @@
 - Ziele: SFTP (empfohlen, eigener SSH-Schlüssel, fester Serverschlüssel), restic-REST-Server (Nur-Anfügen möglich),
   SMB nur über ein Kernel-Mount für die Dauer der Sicherung (SMB 3.1.1, verschlüsselt), lokaler Ordner (z. B. USB-Platte).
 - Gesichert werden ein stimmiger Stand der Datenbanken (SQLite per „VACUUM INTO“, Module über backup.snapshot), die
-  Datenordner und /etc/kienzle; keine Programme, nicht das Sicherungspasswort selbst.
+  Datenordner und /etc/kienzle; keine Programme, nicht das Sicherungspasswort selbst. Dazu ein kleiner „Systemstand“
+  (stand/system): Liste der Module mit Versionen, Update-Kanal, echte Drucker – daraus stellt die Komplett-Wiederherstellung
+  wieder her, was sich sicher herstellen lässt, und meldet den Rest (nacharbeit()).
 - Zusätzlich (freiwillig) eine zweite, unabhängige Sicherung in einen Onlinespeicher (S3-Schnittstelle, Rechenzentrum in
   Deutschland): eigenes Repository mit eigenem Passwort; der Anbieter sieht nur verschlüsselte Daten. Fällt das erste Ziel
   aus, läuft die Online-Sicherung trotzdem.
@@ -15,6 +17,7 @@
 """
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
@@ -74,6 +77,8 @@ ANBIETER = {
 S3_HOST = re.compile(r'^(?=.{4,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+(?::\d{2,5})?$')
 S3_BUCKET = re.compile(r'^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$')
 ONLINE_STALE = 'Die letzte Sicherung in den Onlinespeicher ist fehlgeschlagen oder fehlt.'
+SYSTEM = 'system'            # Unterordner des Stands: Systemstand (Module, Update-Kanal, Drucker), siehe _system_stand
+MODUL_ID = re.compile(r'^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$')
 
 
 class Fehler(Exception):
@@ -146,6 +151,16 @@ def warnings(s: dict) -> list[str]:
         out.append('Schreibgeschützte Schnappschüsse am NAS sind nicht als eingerichtet bestätigt (Schutz vor Erpressungstrojanern).')
     if (STATE / 'blatt.html').exists():
         out.append('Das Schlüsselblatt wurde noch nicht als gedruckt bestätigt.')
+    # Nach einer Komplett-Wiederherstellung: Module, die noch fehlen (30 Tage lang; verschwindet, sobald das Modul installiert ist).
+    f = s.get('module_fehlen') or {}
+    if isinstance(f, dict) and f.get('module') and f.get('zeit', 0) > time.time() - 30 * 86400:
+        try:
+            da = {m['module']['id'] for m in manifest.registry_lesen(MODULES)['modules']}
+        except (manifest.Unsicher, KeyError, TypeError):
+            da = set()
+        namen = [str(m.get('name') or m.get('id')) for m in f['module'] if isinstance(m, dict) and m.get('id') not in da]
+        if namen:
+            out.append('Nach der Wiederherstellung fehlen noch Module: ' + ', '.join(namen[:20]) + '. Bitte unter Einrichtung → Module installieren.')
     return out
 
 
@@ -566,16 +581,21 @@ def calendar(z: dict) -> str:
     return f'*-*-* {z["uhrzeit"]}:00'
 
 
+def _timer_schreiben(clean: dict) -> None:
+    """Zeitplan als Zusatz zur Timer-Einheit schreiben und den Timer neu laden (auch nach einer Komplett-Wiederherstellung)."""
+    _write(TIMER_DROPIN, f'# Praxisherz: Zeitplan der Sicherung (Einrichtung → Sicherung)\n[Timer]\nOnCalendar=\nOnCalendar={calendar(clean)}\n', 0o644)
+    if Path(SYSTEMCTL).is_file():
+        subprocess.run([SYSTEMCTL, 'daemon-reload'], capture_output=True, timeout=60)
+        subprocess.run([SYSTEMCTL, 'restart', 'kienzle-sicherung.timer'], capture_output=True, timeout=60)
+
+
 def set_schedule(z: dict) -> str:
     if not isinstance(z, dict) or z.get('haeufigkeit') not in FREQ or not re.fullmatch(r'([01]\d|2[0-3]):[0-5]\d', str(z.get('uhrzeit', ''))) \
             or not isinstance(z.get('wochentag', 6), int) or not 0 <= z.get('wochentag', 6) <= 6 or not isinstance(z.get('tag', 1), int) or not 1 <= z.get('tag', 1) <= 28:
         raise Fehler('Zeitplan ungültig (Uhrzeit HH:MM, Wochentag 0–6, Tag 1–28).')
     clean = {'haeufigkeit': z['haeufigkeit'], 'uhrzeit': z['uhrzeit'], 'wochentag': z.get('wochentag', 6), 'tag': z.get('tag', 1)}
     _write(ETC / 'einstellungen.json', {**settings(), 'zeitplan': clean}, 0o600)
-    _write(TIMER_DROPIN, f'# Praxisherz: Zeitplan der Sicherung (Einrichtung → Sicherung)\n[Timer]\nOnCalendar=\nOnCalendar={calendar(clean)}\n', 0o644)
-    if Path(SYSTEMCTL).is_file():
-        subprocess.run([SYSTEMCTL, 'daemon-reload'], capture_output=True, timeout=60)
-        subprocess.run([SYSTEMCTL, 'restart', 'kienzle-sicherung.timer'], capture_output=True, timeout=60)
+    _timer_schreiben(clean)
     label = {'taeglich': 'täglich', 'woechentlich': 'wöchentlich (' + ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][clean['wochentag']] + ')',
              'monatlich': f'monatlich (am {clean["tag"]}.)'}[clean['haeufigkeit']]
     return f'Zeitplan gespeichert: {label} um {clean["uhrzeit"]} Uhr.'
@@ -614,6 +634,31 @@ def _registry() -> list[dict]:
         raise Fehler(str(e)) from e
 
 
+def _json(path: Path) -> dict:
+    try:
+        d = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def _system_stand(ordner: Path, registry: list[dict], notes: list[str]) -> None:
+    """Was außerhalb der Datenordner liegt und nach einem Totalausfall sonst fehlt: Liste der Module mit Versionen und der Schalter
+    „automatisch aktualisieren“, Update-Kanal und Signaturstufe, die echten Drucker. Keine Passwörter (auch nicht die der Dateifreigaben)."""
+    ordner.mkdir(mode=0o700, parents=True, exist_ok=True)
+    rows = [{'id': m['module']['id'], 'name': str(m['module'].get('name', ''))[:80], 'version': str(m['module'].get('version', ''))[:40],
+             'braucht': [r for r in m['module'].get('requires', []) if isinstance(r, str)]} for m in registry]
+    _write(ordner / 'module.json', {'automatisch': _json(DATA / 'module' / 'status.json').get('auto') is not False, 'module': rows}, 0o600)
+    u = _json(DATA / 'update' / 'einstellungen.json')
+    if u:
+        _write(ordner / 'update.json', {k: u[k] for k in ('kanal', 'signatur') if isinstance(u.get(k), str)}, 0o600)
+    from . import drucker
+    try:
+        _write(ordner / 'drucker.json', drucker.bestand(), 0o600)
+    except (drucker.Fehler, OSError, subprocess.SubprocessError):
+        notes.append('Die Liste der Drucker ließ sich nicht lesen; sie fehlt in dieser Sicherung.')
+
+
 def prepare() -> tuple[list[str], list[str], list[str]]:
     """Stimmige Kopien anlegen. Liefert (Pfade, Ausschlüsse, Hinweise)."""
     stand = STATE / 'stand'
@@ -632,7 +677,9 @@ def prepare() -> tuple[list[str], list[str], list[str]]:
     # Nie in die Sicherung: das Passwort selbst, das Blatt mit dem Passwort, die laufende Datenbank (dafür der Stand oben).
     excludes = [str(ETC / 'passwort'), str(STATE / 'blatt.html'), str(DATA / 'core' / 'core.sqlite'), str(DATA / 'core' / 'core.sqlite-wal'),
                 str(DATA / 'core' / 'core.sqlite-shm'), str(DATA / 'core' / 'anfragen')]
-    for m in _registry():
+    registry = _registry()
+    _system_stand(stand / SYSTEM, registry, notes)
+    for m in registry:
         b = m.get('backup')
         if not b:
             continue
@@ -876,7 +923,10 @@ def full_restore(ziel: dict, password: str, ssh_key: str | None = None) -> list[
     """Nach einem Totalausfall (installer/install.sh --wiederherstellen): letzte Sicherung vollständig zurückholen.
 
     ziel: {"art": "lokal", "pfad"} | {"art": "rest", …} | {"art": "ziel", "direkt": <Netzwerkspeicher wie unter Verbindungen>, "ordner"}.
-    Danach setzt der Installer Rechte, Dienste und Zugangsdateien der Module neu. Liefert die zurückgeholten Teile.
+    Zurück kommen /etc/kienzle, die Datenordner (auch die der Module), Update-Kanal und Zeitplan der Sicherung. Der Installer richtet
+    danach nur die Basis ein; Module und echte Drucker installiert er NICHT. Dafür legt diese Funktion den Plan „nacharbeit.json“ ab,
+    den nacharbeit() am Ende des Installers abarbeitet (Module wieder installieren, Drucker anlegen, Rest melden).
+    Liefert die zurückgeholten Teile.
     """
     if not isinstance(password, str) or not 8 <= len(password.strip()) <= 200:
         raise Fehler('Passwort ungültig.')
@@ -911,8 +961,9 @@ def full_restore(ziel: dict, password: str, ssh_key: str | None = None) -> list[
                 shutil.copytree(item, dest_root / item.name, dirs_exist_ok=True, symlinks=True) if item.is_dir() else shutil.copy2(item, dest_root / item.name)
                 done.append(str(dest_root / item.name))
         for db in stand.rglob('*.sqlite'):
-            part = db.relative_to(stand).parts[0]
-            dest = DATA / part / db.name
+            if db.is_symlink() or db.relative_to(stand).parts[0] == SYSTEM:
+                continue
+            dest = DATA / db.relative_to(stand)        # Unterordner bleiben erhalten (stand/<teil>/a/b.sqlite → <teil>/a/b.sqlite)
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(db, dest)
         # Einstellungen der Sicherung (mit dem gewählten Ziel) und das eingegebene Passwort gelten weiter.
@@ -931,6 +982,7 @@ def full_restore(ziel: dict, password: str, ssh_key: str | None = None) -> list[
         for part in ('core', 'ablage'):
             if (DATA / part).is_dir():
                 _fix_owner(part)
+        _system_zurueck(stand / SYSTEM, settings_now)
     except BaseException:
         pwfile.unlink(missing_ok=True)
         raise
@@ -938,6 +990,114 @@ def full_restore(ziel: dict, password: str, ssh_key: str | None = None) -> list[
         shutil.rmtree(tmp, ignore_errors=True)
     set_status(eingerichtet=int(time.time()), letzte_wiederherstellung={'ok': True, 'zeit': int(time.time()), 'teil': 'alles', 'snapshot': 'latest'})
     return done
+
+
+def _system_zurueck(ordner: Path, settings_now: dict) -> None:
+    """Systemstand aus der Sicherung einsetzen: Update-Kanal, Schalter der Modul-Updates, Zeitplan. Module und Drucker kommen in den Plan
+    für nacharbeit() – beim Zurückholen gibt es weder den Druckdienst noch die Modulverwaltung."""
+    from . import release, update
+    u = _json(ordner / 'update.json')
+    if u.get('kanal') in release.CHANNELS and u.get('signatur', 'aus') in update.SIGNATUR:
+        _write(DATA / 'update' / 'einstellungen.json', {'kanal': u['kanal'], 'signatur': u.get('signatur', 'aus')}, 0o644)
+    m = _json(ordner / 'module.json')
+    if m.get('automatisch') is False:
+        _write(DATA / 'module' / 'status.json', {**_json(DATA / 'module' / 'status.json'), 'auto': False}, 0o644)
+    z = settings_now.get('zeitplan')
+    if isinstance(z, dict):
+        try:
+            _timer_schreiben(schedule())       # sonst gälte bis zur nächsten Änderung wieder „täglich 02:30“
+        except (KeyError, TypeError, ValueError, IndexError):
+            pass
+    rows = [{'id': r['id'], 'name': str(r.get('name') or r['id'])[:80], 'version': r['version'], 'braucht': [b for b in r.get('braucht') or [] if isinstance(b, str)]}
+            for r in m.get('module') or [] if isinstance(r, dict) and isinstance(r.get('id'), str) and MODUL_ID.match(r['id'])
+            and isinstance(r.get('version'), str) and release.VERSION.match(r['version'])]
+    d = _json(ordner / 'drucker.json')
+    if rows or d:
+        _write(STATE / 'nacharbeit.json', {'zeit': int(time.time()), 'module': rows, 'drucker': d}, 0o600)
+
+
+def nacharbeit() -> dict:
+    """Nach full_restore, wenn die Basis eingerichtet ist (Ende von install.sh --wiederherstellen): echte Drucker wieder anlegen und die
+    gesicherten Module wieder installieren. Installiert wird nur, wenn mindestens die gesicherte Version angeboten wird (eine ältere
+    Programmfassung könnte die neueren Daten beschädigen). Liefert {'erledigt': […], 'offen': […]} in Alltagssprache; wirft nie wegen
+    eines einzelnen Moduls oder Druckers."""
+    plan = _json(STATE / 'nacharbeit.json')
+    done: list[str] = []
+    offen: list[str] = []
+    fehlend: list[dict] = []
+    if not plan:
+        return {'erledigt': done, 'offen': offen}
+    from . import drucker, release, update
+    from . import module as mo
+    if settings().get('zeitplan'):
+        _timer_schreiben(schedule())
+    if isinstance(plan.get('drucker'), dict):
+        d, o = drucker.wiederherstellen(plan['drucker'])
+        done += d
+        offen += o
+    rows = [r for r in plan.get('module') or [] if isinstance(r, dict) and MODUL_ID.match(str(r.get('id', ''))) and release.VERSION.match(str(r.get('version', '')))]
+    if rows:
+        mo.STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
+        with open(mo.STATE / '.sperre', 'w') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                angebot = {a['id']: a for a in mo.check().get('available', []) if isinstance(a, dict)}
+            except (mo.Fehler, update.Fehler, release.Fehler, OSError, ValueError, KeyError) as e:
+                angebot = {}
+                offen.append('Das Angebot an Modulen ließ sich nicht abrufen' + (f' ({e})' if isinstance(e, (mo.Fehler, update.Fehler, release.Fehler)) else '') + '.')
+            # Reihenfolge: Module, die ein anderes brauchen, kommen nach diesem dran.
+            warten = [r for r in rows if r['id'] not in mo.installed()]
+            reihe: list[dict] = []
+            while warten:
+                bereit = [r for r in warten if not any(b in {w['id'] for w in warten} for b in r.get('braucht') or [])] or warten
+                reihe += bereit
+                warten = [r for r in warten if r not in bereit]
+            for r in reihe:
+                mid, name, version = r['id'], r.get('name') or r['id'], r['version']
+                # Benutzer anlegen und ihm die zurückgeholten Daten geben – auch wenn das Modul erst später von Hand installiert wird
+                # (die Wiederherstellung legt alles als root an; das Modul könnte seine Daten sonst nicht lesen).
+                besitz = True
+                try:
+                    mo.account(mid)
+                    if (DATA / mid).is_dir():
+                        _fix_owner(mid)
+                except (mo.Fehler, OSError, LookupError, subprocess.SubprocessError):
+                    besitz = False
+                a = angebot.get(mid)
+                if not besitz:
+                    offen.append(f'Modul „{name}“: Der Benutzer des Moduls ließ sich nicht anlegen. Bitte „sudo bash installer/install.sh“ erneut ausführen '
+                                 'und das Modul danach unter Einrichtung → Module installieren.')
+                    fehlend.append(r)
+                    continue
+                if not a or not release.VERSION.match(str(a.get('version', ''))):
+                    offen.append(f'Modul „{name}“ (gesichert: Version {version}) wird hier nicht angeboten. Die Daten sind zurückgeholt. Bitte unter '
+                                 'Einrichtung → Module installieren, sobald es dort erscheint (Lizenz und Update-Kanal prüfen).')
+                    fehlend.append(r)
+                    continue
+                if release.newer(version, a['version']):
+                    offen.append(f'Modul „{name}“: Angeboten wird nur die ältere Version {a["version"]}, gesichert wurde {version}. Bitte NICHT installieren, '
+                                 f'bevor mindestens {version} angeboten wird (Einrichtung → Updates: Kanal prüfen) – eine ältere Fassung kann die Daten beschädigen.')
+                    fehlend.append(r)
+                    continue
+                try:
+                    mo.install(mid, a['version'])
+                    done.append(f'Modul „{name}“ {a["version"]} wieder installiert' + ('.' if a['version'] == version else f' (gesichert war {version}).'))
+                except (mo.Fehler, update.Fehler, release.Fehler, OSError, ValueError, KeyError, TypeError, LookupError, subprocess.SubprocessError) as e:
+                    grund = str(e) if isinstance(e, (mo.Fehler, update.Fehler, release.Fehler)) else f'Vorgang fehlgeschlagen ({type(e).__name__}).'
+                    offen.append(f'Modul „{name}“ ließ sich nicht wieder installieren: {_clean(grund)} Die Daten sind zurückgeholt; bitte unter '
+                                 'Einrichtung → Module erneut installieren.')
+                    fehlend.append(r)
+                finally:
+                    mo.set_status(running=None)
+            try:
+                mo.check()
+            except (mo.Fehler, update.Fehler, release.Fehler, OSError, ValueError, KeyError):
+                pass
+    (STATE / 'nacharbeit.json').unlink(missing_ok=True)
+    last = read_status().get('letzte_wiederherstellung') or {}
+    set_status(letzte_wiederherstellung={**last, 'erledigt': done[:50], 'offen': offen[:50]},
+               module_fehlen={'zeit': int(time.time()), 'module': [{'id': r['id'], 'name': r.get('name') or r['id'], 'version': r['version']} for r in fehlend]})
+    return {'erledigt': done, 'offen': offen}
 
 
 # ---- Export der Einstellungen ------------------------------------------------------------------------------------

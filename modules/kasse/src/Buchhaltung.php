@@ -20,6 +20,8 @@ final class Buchhaltung {
     private const MONATE = ['', 'Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
     /** Nach so vielen Fehlversuchen gilt eine Übertragung an Lexware Office als fehlgeschlagen (erneut senden von Hand). */
     public const VERSUCHE = 8;
+    /** Lexware Office: Ausgang einer Übertragung unklar; wird nicht von selbst wiederholt (Stand „pruefen“). */
+    private const UNKLAR = 'Ausgang unklar. Bitte in Lexware Office nachsehen, ob der Beleg schon angelegt ist.';
 
     /** $pdf: fn(string $posten): ?string liefert die Rechnung bzw. den Stornobeleg als PDF (App::buchhaltungPdf). */
     public function __construct(private Database $db, private Config $config, private ?\Closure $pdf = null) {}
@@ -306,10 +308,12 @@ final class Buchhaltung {
             $offen = count(array_filter($posten, static fn($p) => !isset($datev[$p['key']])));
             $hat = !empty($stapel[$monat]);
             $zustand = !$posten ? 'leer' : ($offen === 0 ? 'uebertragen' : ($monat === $jetztMonat ? 'laeuft' : ($hat ? 'nachtrag' : 'bereit')));
-            $l = ['ok' => 0, 'offen' => 0, 'fehler' => 0, 'text' => ''];
+            $l = ['ok' => 0, 'offen' => 0, 'fehler' => 0, 'pruefen' => 0, 'text' => '', 'unklar' => []];
             foreach ($posten as $p) if (isset($lex[$p['key']])) {
-                $r = $lex[$p['key']]; $l[$r['status'] === 'ok' ? 'ok' : ($r['status'] === 'fehler' ? 'fehler' : 'offen')]++;
+                $r = $lex[$p['key']]; $l[in_array($r['status'], ['ok', 'fehler', 'pruefen'], true) ? $r['status'] : 'offen']++;
                 if ($r['status'] === 'fehler' && $l['text'] === '') $l['text'] = $r['fehler'];
+                // Unklare Übertragungen einzeln (ohne Patientennamen): Belegnummer, Datum und Betrag zum Nachsehen in Lexware Office.
+                if ($r['status'] === 'pruefen') $l['unklar'][] = ['posten' => $p['key'], 'nummer' => $p['nummer'], 'datum' => $p['datum'], 'summe' => $p['summe'], 'storno' => $p['art'] === 'storno', 'text' => $r['fehler']];
             }
             $out[] = ['monat' => $monat, 'label' => self::MONATE[$m] . ' ' . $jahr, 'anzahl' => count($posten),
                 'summe' => array_sum(array_map(static fn($p) => $p['art'] === 'storno' ? -$p['summe'] : $p['summe'], $posten)),
@@ -343,6 +347,9 @@ final class Buchhaltung {
     /** Hinweise für Admins (Seitenleiste der Basis): fehlgeschlagene Übertragungen. */
     public function hinweise(string $base): array {
         $out = [];
+        $pruefen = (int)($this->db->one("SELECT COUNT(*) AS n FROM buch_lexware WHERE status='pruefen'")['n'] ?? 0);
+        if ($pruefen) $out[] = ['titel' => $pruefen . ($pruefen === 1 ? ' Buchung' : ' Buchungen') . ' bitte in Lexware Office prüfen', 'text' => 'Ausgang der Übertragung unklar. Kasse → Einstellungen → Buchhaltung',
+            'marke' => 'Buchhaltung', 'stufe' => 'err', 'zahl' => $pruefen, 'link' => $base . '/einstellungen#s-buchhaltung'];
         $fehler = (int)($this->db->one("SELECT COUNT(*) AS n FROM buch_lexware WHERE status='fehler'")['n'] ?? 0);
         if ($fehler) $out[] = ['titel' => $fehler . ($fehler === 1 ? ' Buchung' : ' Buchungen') . ' nicht an Lexware Office übertragen', 'text' => 'Kasse → Einstellungen → Buchhaltung', 'marke' => 'Buchhaltung', 'stufe' => 'err', 'zahl' => $fehler, 'link' => $base . '/einstellungen#s-buchhaltung'];
         $ablage = (int)($this->db->one("SELECT COUNT(*) AS n FROM buch_stapel WHERE ablage='fehler'")['n'] ?? 0);
@@ -389,6 +396,8 @@ final class Buchhaltung {
         if ($this->lexware() && $api) {
             $ab = $this->merker('lexware_ab');
             if ($ab === null) { $this->merken('lexware_ab', $jetzt); $ab = $jetzt; }
+            // Ein Lauf brach mitten im Senden ab (der Dienst läuft nie doppelt): Ob der Beleg ankam, ist offen.
+            $this->db->query("UPDATE buch_lexware SET status='pruefen', fehler=?, versuche=versuche+1 WHERE status='sendet'", ['Übertragung abgebrochen. ' . self::UNKLAR]);
             foreach ($this->liste($ab, $jetzt + 1) as $p) {
                 if ($p['test']) continue;   // Testzahlungen nie in die echte Buchhaltung
                 $this->db->query('INSERT OR IGNORE INTO buch_lexware(posten,monat) VALUES(?,?)', [$p['key'], $p['monat']]);
@@ -407,16 +416,34 @@ final class Buchhaltung {
         if (!$p) { $this->db->query("UPDATE buch_lexware SET status='fehler', fehler='Zahlung nicht mehr vorhanden.' WHERE posten=?", [$r['posten']]); return 'Lexware: Posten fehlt'; }
         try {
             $pdf = $this->wert('pdf') === true && $this->pdf ? ($this->pdf)($p['key']) : null;
+            // Vor dem Senden vermerken: Bricht der Lauf danach ab, wird der Posten nicht noch einmal gesendet, sondern zum Prüfen vorgelegt.
+            $this->db->query("UPDATE buch_lexware SET status='sendet' WHERE posten=?", [$r['posten']]);
             $ergebnis = $api->beleg($p, $this->text($p), ['frei' => (string)$this->wert('lexware_frei'), 'ust' => (string)$this->wert('lexware_ust')], is_string($pdf) && str_starts_with($pdf, '%PDF-') ? $pdf : null);
             $this->db->query("UPDATE buch_lexware SET status='ok', extern_id=?, fehler=?, gesendet=?, versuche=versuche+1 WHERE posten=?", [$ergebnis['id'], $ergebnis['hinweis'], $jetzt, $r['posten']]);
             return 'Lexware: ' . $p['nummer'] . ' übertragen';
         } catch (LexwareFehler $e) {
             $versuche = (int)$r['versuche'] + 1;
+            if ($e->unklar) {
+                // Kann angekommen sein: nie von selbst wiederholen (sonst womöglich doppelter Beleg), sondern nachsehen lassen.
+                $this->db->query("UPDATE buch_lexware SET status='pruefen', fehler=?, versuche=? WHERE posten=?", [mb_substr($e->getMessage() . ' ' . self::UNKLAR, 0, 300), $versuche, $r['posten']]);
+                return 'Lexware: ' . $p['nummer'] . ' unklar, bitte in Lexware Office prüfen: ' . $e->getMessage();
+            }
             $endgueltig = !$e->wiederholen || $versuche >= self::VERSUCHE;
             $this->db->query('UPDATE buch_lexware SET status=?, fehler=?, versuche=?, naechster=? WHERE posten=?',
                 [$endgueltig ? 'fehler' : 'offen', mb_substr($e->getMessage(), 0, 300), $versuche, $jetzt + min(6 * 3600, 60 * 2 ** $versuche), $r['posten']]);
             return 'Lexware: ' . $p['nummer'] . ' ' . ($endgueltig ? 'fehlgeschlagen' : 'später erneut') . ': ' . $e->getMessage();
         }
+    }
+
+    /**
+     * Unklare Übertragung nach dem Nachsehen in Lexware Office erledigen: $vorhanden = der Beleg ist dort (gilt als übertragen),
+     * sonst wird der Posten neu eingereiht. Nur für Posten im Stand „pruefen“.
+     */
+    public function unklarErledigen(string $posten, bool $vorhanden, int $jetzt): bool {
+        if ($vorhanden) {
+            return $this->db->query("UPDATE buch_lexware SET status='ok', fehler='Nach Prüfung von Hand bestätigt: Beleg in Lexware Office vorhanden.', gesendet=? WHERE posten=? AND status='pruefen'", [$jetzt, $posten])->rowCount() === 1;
+        }
+        return $this->db->query("UPDATE buch_lexware SET status='offen', versuche=0, naechster=0, fehler='' WHERE posten=? AND status='pruefen'", [$posten])->rowCount() === 1;
     }
 
     /** Fehlgeschlagene Übertragungen eines Monats (oder aller, $monat = '') erneut einreihen. */

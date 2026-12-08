@@ -140,8 +140,13 @@ ks_json_antworten(static function (): array {
         return ['ok' => true];
     }
     return match ($aktion) {
-        'state' => $app->state($besuch, $browser) + ['katalog' => Suite::can('catalog')],
+        'state' => $app->state($besuch, $browser) + ['katalog' => Suite::can('catalog'), 'nicht_bezahlt' => Suite::can('storno')],
         'reader_cancel' => $app->readerAction($besuch, $text('payment_id'), true),
+        // Ungeklärte Kartenzahlung von Hand beenden („Am Terminal geprüft: nicht bezahlt“): nur mit dem Recht zum Stornieren, mit Protokoll.
+        'karte_nicht_bezahlt' => (static function () use ($app, $besuch, $text, $recht): array {
+            $recht('storno', 'Zum Vermerk „nicht bezahlt“ fehlt das Recht „Rechnungen stornieren“. Bitte den Admin fragen (Praxis → Benutzer und Gruppen).');
+            return $app->nichtBezahlt($besuch, $text('payment_id'), Suite::modul()->benutzer());
+        })(),
         'document' => $app->document($besuch, $text('payment_id'), ($eingabe['bestaetigt'] ?? false) === true),
         default => throw new Problem('Unbekannte Aktion.', 404),   // auch Tippfehler im Skript
     };

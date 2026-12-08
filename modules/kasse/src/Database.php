@@ -5,7 +5,7 @@ namespace KienzleKasse;
 /** SQLite-Datei der Kasse (payments.sqlite) mit Schema-Pflege, Transaktionen und Dateisperren. */
 final class Database {
     /** Aktueller Stand des Schemas (PRAGMA user_version). */
-    private const STAND = 31;
+    private const STAND = 32;
 
     private const TEXT = "TEXT NOT NULL DEFAULT ''";
     private const NULL_ZAHL = 'INTEGER NOT NULL DEFAULT 0';
@@ -50,6 +50,9 @@ final class Database {
                 't2med_done_at' => 'INTEGER', 'payment_method' => "TEXT NOT NULL DEFAULT 'card'",
                 'corrected_cents' => 'INTEGER', 'voided_at' => 'INTEGER', 'correction_note' => $t,
                 'ohne_unterschrift_von' => $t, 'ohne_unterschrift_at' => 'INTEGER',
+                // Seit Stand 32: seit wann SumUp zu einer laufenden Kartenzahlung keinen Umsatz kennt, und wie sie geklärt wurde
+                // ('' | zeit | hand | dienst | doch | doppelt, siehe App::refreshPayment, nichtBezahlt, zahlungenAbgleichen).
+                'ohne_umsatz_seit' => 'INTEGER', 'geklaert' => $t,
             ],
             'admin_sessions' => [
                 'role' => "TEXT NOT NULL DEFAULT 'admin'", 'remember' => $z, 'net' => $t, 'label' => $t,

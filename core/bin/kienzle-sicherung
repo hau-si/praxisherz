@@ -8,6 +8,8 @@
   kienzle-sicherung komplett [--json DATEI]
                                 Nach Totalausfall alles aus der letzten Sicherung holen (ruft der Installer mit
                                 --wiederherstellen auf; fragt Ablage und Passwort vom Schlüsselblatt ab)
+  kienzle-sicherung nacharbeit  Nach „komplett“, wenn die Basis eingerichtet ist: gesicherte Module wieder installieren, Drucker
+                                wieder anlegen und auflisten, was von Hand zu tun bleibt (ruft der Installer auf)
   kienzle-sicherung einstellungen-pruefen DATEI ORDNER
                                 Export der Einstellungen entschlüsseln und zur Ansicht nach ORDNER auspacken
   kienzle-sicherung einstellungen-einspielen DATEI
@@ -102,6 +104,16 @@ if __name__ == '__main__':
                 ziel, password = interactive()
             parts = s.full_restore(ziel, password, key_text[0])
             print(f'Wiederhergestellt: {len(parts)} Teile aus der letzten Sicherung.')
+        elif cmd == ['nacharbeit']:
+            r = s.nacharbeit()
+            for zeile in r['erledigt']:
+                print('  erledigt: ' + zeile)
+            if r['offen']:
+                print('Nach der Wiederherstellung ist noch zu tun:')
+                for zeile in r['offen']:
+                    print('  - ' + zeile)
+            elif r['erledigt']:
+                print('Module und Drucker sind wieder eingerichtet.')
         elif len(cmd) == 3 and cmd[0] == 'einstellungen-pruefen':
             files = s.import_settings(Path(cmd[1]), getpass.getpass('Passwort des Exports: '), False, Path(cmd[2]))
             print(f'{len(files)} Dateien nach {cmd[2]} ausgepackt.')

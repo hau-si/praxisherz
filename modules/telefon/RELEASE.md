@@ -1,5 +1,14 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.72
+
+- **Gleichzeitige Änderungen an einem Anliegen gehen nicht mehr verloren** (Kommentar, Übernehmen, Erledigen, Rücksprache); dasselbe gilt für „Mein Telefon“.
+- **Weniger Last:** Der Zustand der Anlage wird für alle offenen Plätze gemeinsam nur noch alle paar Sekunden abgefragt. Die Leiste auf der Startseite
+  kann dadurch bis zu etwa 8 Sekunden hinter der Anlage liegen; nach einer Änderung an der Anlage ist die Anzeige sofort frisch.
+- **Datensparsamkeit:** Das Wahlprotokoll der Anlage (gewählte Rufnummern) und das Protokoll der Ansagen-Bedienung werden täglich gekürzt:
+  Einträge älter als 30 Tage werden gelöscht, mehr als 20 000 Zeilen bleiben nie stehen.
+- Nicht mit echter Anlage und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.71
 
 - **Sicherheit: Sperren beim Wählen wirken jetzt.** Mit Sprachmenü galt bisher eine Beispiel-Ortsvorwahl, und die Sperren für Ausland und

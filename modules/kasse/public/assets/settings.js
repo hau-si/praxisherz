@@ -971,6 +971,7 @@ function buchZeichnen() {
     const k = el('button', null, 'bh-monat' + (m.monat === buchMonat ? ' aktiv' : '') + (m.zustand === 'leer' ? ' leer' : ''), {type: 'button', 'aria-pressed': String(m.monat === buchMonat)});
     k.append(el('b', m.label), el('span', m.zustand === 'nachtrag' ? '! ' + m.offen + ' nachzutragen' : text, 'tag ' + cls));
     if (s.lexware && m.lexware.fehler) k.append(el('span', '! Lexware', 'tag err'));
+    if (m.lexware.pruefen) k.append(el('span', '? Lexware prüfen', 'tag err'));
     k.onclick = () => { buchMonat = m.monat; buchZeichnen(); };
     reihe.append(k);
   }
@@ -978,7 +979,7 @@ function buchZeichnen() {
   const m = s.monate.find(x => x.monat === buchMonat);
   if (m) box.append(buchDetail(m));
   const dz = $('bh-datev-zuletzt'); if (dz) dz.textContent = s.datev_zuletzt ? 'Zuletzt: ' + when(s.datev_zuletzt.erstellt) + ' · ' + s.datev_zuletzt.monat + ', ' + s.datev_zuletzt.anzahl + ' Buchungen' : '';
-  const ls = $('bh-lexware-stand'); if (ls) ls.textContent = s.lexware ? 'Warteschlange: ' + s.lexware_stand.offen + ' offen' + (s.lexware_stand.fehler ? ', ' + s.lexware_stand.fehler + ' mit Fehler' : '') + (s.lexware_stand.zuletzt ? ' · zuletzt gesendet ' + when(s.lexware_stand.zuletzt) : '') : '';
+  const ls = $('bh-lexware-stand'); if (ls) ls.textContent = s.lexware ? 'Warteschlange: ' + s.lexware_stand.offen + ' offen' + (s.lexware_stand.fehler ? ', ' + s.lexware_stand.fehler + ' mit Fehler' : '') + (s.lexware_stand.pruefen ? ', ' + s.lexware_stand.pruefen + ' bitte prüfen' : '') + (s.lexware_stand.zuletzt ? ' · zuletzt gesendet ' + when(s.lexware_stand.zuletzt) : '') : '';
 }
 function buchDetail(m) {
   const box = el('div', null, 'bh-detail');
@@ -999,7 +1000,22 @@ function buchDetail(m) {
     tools.append(b);
   }
   if (tools.children.length) box.append(tools);
-  if (buchStand.lexware) box.append(el('p', 'Lexware Office: ' + m.lexware.ok + ' übertragen, ' + m.lexware.offen + ' wartend' + (m.lexware.fehler ? ', ' + m.lexware.fehler + ' mit Fehler (' + m.lexware.text + ')' : ''), m.lexware.fehler ? 'inline-error' : 'muted small'));
+  // Übertragungen mit unklarem Ausgang: nie von selbst wiederholt (sonst womöglich doppelter Beleg). Erst in Lexware Office nachsehen.
+  if (m.lexware.unklar.length) {
+    box.append(el('p', 'Bei ' + (m.lexware.unklar.length === 1 ? 'dieser Übertragung' : 'diesen Übertragungen') + ' an Lexware Office kam keine klare Antwort. Bitte in Lexware Office nach der Belegnummer suchen und hier angeben, ob der Beleg dort ist.', 'notice error'));
+    const liste = el('ul', null, 'bh-stapel');
+    for (const u of m.lexware.unklar) {
+      const li = el('li'), info = el('div'), knoepfe = el('div', null, 'row-buttons');
+      info.append(el('b', (u.storno ? 'Gutschrift ' : 'Beleg ') + u.nummer), el('small', u.datum.split('-').reverse().join('.') + ' · ' + euroText(u.summe) + ' · ' + u.text));
+      const da = el('button', 'In Lexware Office vorhanden', 'secondary', {type: 'button'});
+      const neu = el('button', 'Nicht vorhanden – erneut senden', 'secondary', {type: 'button', 'data-frage': 'Sicher nicht in Lexware Office vorhanden? Sonst entsteht der Beleg doppelt.'});
+      const erledigen = (knopf, vorhanden) => busy(knopf, async () => { const r = await api('buchhaltung_unklar', {posten: u.posten, vorhanden}); buchStand = r; buchZeichnen(); message(r.message); });
+      da.onclick = () => erledigen(da, true); neu.onclick = () => erledigen(neu, false);
+      knoepfe.append(da, neu); li.append(info, knoepfe); liste.append(li);
+    }
+    box.append(liste);
+  }
+  if (buchStand.lexware) box.append(el('p', 'Lexware Office: ' + m.lexware.ok + ' übertragen, ' + m.lexware.offen + ' wartend' + (m.lexware.fehler ? ', ' + m.lexware.fehler + ' mit Fehler (' + m.lexware.text + ')' : '') + (m.lexware.pruefen ? ', ' + m.lexware.pruefen + ' bitte prüfen' : ''), m.lexware.fehler || m.lexware.pruefen ? 'inline-error' : 'muted small'));
   if (m.stapel.length) {
     const liste = el('ul', null, 'bh-stapel');
     for (const st of m.stapel.slice().reverse()) {

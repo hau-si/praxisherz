@@ -278,6 +278,62 @@ class Anlage(unittest.TestCase):
         self.assertEqual(self.a.pflege(), 1)
         self.assertTrue((log / 'messages.log').exists())
 
+    def test_pflege_wahlprotokoll(self):
+        """Die Wahlprotokolle von Kienzlefon (mit Rufnummern) wachsen nicht unbegrenzt: Frist und Obergrenze, Rechte bleiben."""
+        import datetime
+        kzf = self.tmp / 'kienzlefon'
+        kzf.mkdir(parents=True, exist_ok=True)
+        now = time.time()
+
+        def zeile(tage: float, nr: str) -> str:
+            zeit = datetime.datetime.fromtimestamp(now - tage * 86400, datetime.timezone(datetime.timedelta(hours=1))).isoformat(timespec='seconds')
+            return json.dumps({'zeit': zeit, 'caller_id': '201', 'gewaehlt': nr, 'freigegeben': True, 'normalisiert': nr, 'grund': ''}) + '\n'
+        wahl = kzf / 'telefonie-audit.jsonl'
+        alt = zeile(400, '0301234501') + zeile(31, '0301234502') + 'kaputt\n' + '{"ohne": "zeit"}\n[1]\n'
+        wahl.write_text(alt + zeile(29, '0301234503') + zeile(0.1, '0301234504'), encoding='utf-8')
+        os.chmod(wahl, 0o640)
+        ansagen = kzf / 'ansagen-ivr-audit.jsonl'
+        ansagen.write_text(zeile(90, '0301234505'), encoding='utf-8')
+        frisch = kzf / 'frisch.jsonl'
+        frisch.write_text(zeile(1, '0301234506'), encoding='utf-8')
+        self.assertEqual(self.a.pflege(now=now), 6)
+        text = wahl.read_text(encoding='utf-8')
+        self.assertEqual([json.loads(z)['gewaehlt'] for z in text.splitlines()], ['0301234503', '0301234504'])
+        self.assertEqual(wahl.stat().st_mode & 0o777, 0o640)
+        self.assertEqual(ansagen.read_text(encoding='utf-8'), '')
+        self.assertEqual(self.a.pflege(now=now), 0)                                   # nichts mehr zu tun: Datei bleibt, wie sie ist
+        self.assertEqual(sorted(x.name for x in kzf.iterdir()), ['ansagen-ivr-audit.jsonl', 'frisch.jsonl', 'telefonie-audit.jsonl'])
+        # Obergrenze: die neuesten Zeilen bleiben
+        wahl.write_text(''.join(zeile(1, f'03012345{i:02d}') for i in range(30)), encoding='utf-8')
+        self.assertEqual(self.a.protokoll_kuerzen(wahl, now, hoechstens=10), 20)
+        self.assertEqual([json.loads(z)['gewaehlt'] for z in wahl.read_text(encoding='utf-8').splitlines()], [f'03012345{i:02d}' for i in range(20, 30)])
+        # Fehlende Datei und Verweis: nichts tun
+        self.assertEqual(self.a.protokoll_kuerzen(kzf / 'fehlt.jsonl', now), 0)
+        ziel = self.tmp / 'fremd.jsonl'
+        ziel.write_text(zeile(400, '0301234507'), encoding='utf-8')
+        (kzf / 'verweis.jsonl').symlink_to(ziel)
+        self.assertEqual(self.a.protokoll_kuerzen(kzf / 'verweis.jsonl', now), 0)
+        self.assertIn('0301234507', ziel.read_text(encoding='utf-8'))
+        self.assertGreaterEqual(self.a.WAHLPROTOKOLL_TAGE, 7)
+
+    def test_status_wenige_aufrufe(self):
+        """Der Zustand kostet höchstens vier Aufrufe von Asterisk; läuft die Anlage nicht, nur einen."""
+        aufrufe = []
+        antworten = {'pjsip show registrations': ' kfx-leitung-l1-registration/sip:sip.example.invalid   kfx-leitung-l1-auth   Registered\n',
+                     'pjsip show contacts': '  Contact:  201/sip:201@192.0.2.21:5060;ob              4d6f3a2c1b Avail        12.345\n',
+                     'core show channels count': '2 active channels\n1 active call\n', 'queue show praxis': 'praxis has 3 calls (max 5)\n'}
+        echt = self.a.rx
+        try:
+            self.a.rx = lambda befehl, timeout=8: (aufrufe.append(befehl), (0, antworten[befehl]))[1]
+            self.assertEqual(self.a.status(), {'laeuft': True, 'leitungen': {'l1': 'Registered'}, 'telefone': {'201': 'Avail'}, 'gespraeche': 1, 'wartend': 3})
+            self.assertEqual(len(aufrufe), 4)
+            aufrufe.clear()
+            self.a.rx = lambda befehl, timeout=8: (aufrufe.append(befehl), (1, 'Unable to connect to remote asterisk'))[1]
+            self.assertEqual(self.a.status(), {'laeuft': False})
+            self.assertEqual(len(aufrufe), 1)
+        finally:
+            self.a.rx = echt
+
     def test_aufruf_ueber_stdin(self):
         env = {**os.environ, 'KIENZLE_DATEN': str(self.tmp), 'KIENZLE_ASTERISK': '/bin/false'}
         r = subprocess.run([sys.executable, '-B', str(LIB), 'pruefen'], input=json.dumps(beispiel()), capture_output=True, text=True, env=env)

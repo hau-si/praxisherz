@@ -697,8 +697,10 @@ final class Dienst {
         if ($d['datum'] <= Zeiten::heute()) throw new InvalidArgumentException('Nur künftige Dienste lassen sich abgeben.');
         if (!self::veroeffentlicht(Zeiten::montag((string)$d['datum']))) throw new InvalidArgumentException('Der Plan dieser Woche ist noch nicht veröffentlicht.');
         if (self::tauschZu($dienst)) throw new InvalidArgumentException('Dieser Dienst ist schon angeboten.');
-        self::pdo()->prepare('INSERT INTO tausch (dienst, von, von_name, notiz, zeit) VALUES (?, ?, ?, ?, ?)')
-            ->execute([$dienst, (int)$ich['id'], (string)$ich['name'], Personal::zeile($notiz, 'Notiz', 200, true), Zeiten::jetzt()]);
+        // Prüfung und Eintrag in einem Schritt: ein Doppelklick legt kein zweites Angebot an.
+        $st = self::pdo()->prepare('INSERT INTO tausch (dienst, von, von_name, notiz, zeit) SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM tausch WHERE dienst = ? AND status IN (\'offen\', \'angenommen\'))');
+        $st->execute([$dienst, (int)$ich['id'], (string)$ich['name'], Personal::zeile($notiz, 'Notiz', 200, true), Zeiten::jetzt(), $dienst]);
+        if ($st->rowCount() !== 1) throw new InvalidArgumentException('Dieser Dienst ist schon angeboten.');
         return (int)self::pdo()->lastInsertId();
     }
 
@@ -716,7 +718,10 @@ final class Dienst {
         $t = self::tausch($id);
         if (!$t || $t['status'] !== 'offen' || $t['datum'] <= Zeiten::heute()) throw new InvalidArgumentException('Dieses Angebot gibt es nicht mehr.');
         if (($h = self::hindernis($t, $ich)) !== '') throw new InvalidArgumentException($h);
-        self::pdo()->prepare('UPDATE tausch SET status = \'angenommen\', an = ?, an_name = ? WHERE id = ? AND status = \'offen\'')->execute([(int)$ich['id'], (string)$ich['name'], $id]);
+        $st = self::pdo()->prepare('UPDATE tausch SET status = \'angenommen\', an = ?, an_name = ? WHERE id = ? AND status = \'offen\'');
+        $st->execute([(int)$ich['id'], (string)$ich['name'], $id]);
+        // Zwei Personen klicken gleichzeitig: nur die erste übernimmt, die zweite bekommt keine Erfolgsmeldung.
+        if ($st->rowCount() !== 1) throw new InvalidArgumentException('Diesen Dienst hat gerade schon jemand anderes übernommen.');
     }
 
     /** Angebot zurückziehen (Anbietende) oder die eigene Zusage zurücknehmen (Übernehmende; das Angebot ist dann wieder offen). */
@@ -737,9 +742,19 @@ final class Dienst {
             $neu = Personal::mitarbeiter((int)$t['an'], Zeiten::heute());
             if (!$neu) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
             if (($h = self::hindernis($t, $neu)) !== '') throw new InvalidArgumentException($neu['name'] . ': ' . $h);
-            $p->prepare('UPDATE dienste SET mitarbeiter = ? WHERE id = ?')->execute([(int)$t['an'], (int)$t['dienst']]);
         }
-        $p->prepare('UPDATE tausch SET status = ?, e_name = ?, e_zeit = ?, gesehen = 0 WHERE id = ?')->execute([$ja ? 'bestaetigt' : 'abgelehnt', (string)$wer['name'], Zeiten::jetzt(), $id]);
+        // Erst den Stand wechseln (nur wenn er noch „angenommen“ für dieselbe Person ist), dann den Dienst umhängen – beides oder nichts.
+        $p->beginTransaction();
+        try {
+            $st = $p->prepare('UPDATE tausch SET status = ?, e_name = ?, e_zeit = ?, gesehen = 0 WHERE id = ? AND status = \'angenommen\' AND an = CAST(? AS INTEGER)');
+            $st->execute([$ja ? 'bestaetigt' : 'abgelehnt', (string)$wer['name'], Zeiten::jetzt(), $id, (int)$t['an']]);
+            if ($st->rowCount() !== 1) throw new InvalidArgumentException('Dieser Tausch wartet nicht mehr auf eine Bestätigung.');
+            if ($ja) $p->prepare('UPDATE dienste SET mitarbeiter = ? WHERE id = ?')->execute([(int)$t['an'], (int)$t['dienst']]);
+            $p->commit();
+        } catch (\Throwable $e) {
+            $p->rollBack();
+            throw $e;
+        }
         if ($ja) self::melden();
         return $t;
     }

@@ -19,6 +19,7 @@ Aufrufe (als ks-telefon):
 """
 from __future__ import annotations
 
+import datetime
 import glob
 import ipaddress
 import json
@@ -885,6 +886,8 @@ KZF_SOURCE = PROGRAM / 'kienzlefon'          # unverändert übernommenes Kienzl
 KZF_DATA = DATA / 'kienzlefon'
 ERLEDIGT_TAGE = 7                             # erledigte Vorgänge werden danach gelöscht
 TON_TAGE = 14                                 # Tonaufnahmen der Anliegen (Spool von Kienzlefon) werden danach gelöscht
+WAHLPROTOKOLL_TAGE = 30                       # Wahlprotokolle von Kienzlefon (enthalten Rufnummern): ältere Zeilen streicht die Pflege
+WAHLPROTOKOLL_ZEILEN = 20000                  # … und mehr Zeilen bleiben nie stehen (die neuesten bleiben)
 MOH = KZF_DATA / 'wartemusik'                 # Wiedergabeformate der Wartemusik (statt /var/lib/asterisk/moh/kienzlefon-wartemusik)
 PLACHETKA = PROGRAM / 'medien' / 'johannes-plachetka-warteschlange.mp3'
 KZF_CONFIG = KZF_DATA / 'kienzlefon.toml'
@@ -1324,9 +1327,10 @@ def kanaele_beenden() -> dict:
 
 
 def status() -> dict:
-    if not running():
+    # Die erste Abfrage zeigt zugleich, ob die Anlage läuft (kein eigener Aufruf dafür: die Seiten fragen den Zustand oft ab).
+    code, reg = rx('pjsip show registrations')
+    if code != 0:
         return {'laeuft': False}
-    _, reg = rx('pjsip show registrations')
     _, con = rx('pjsip show contacts')
     _, chans = rx('core show channels count')
     _, queue = rx('queue show praxis')
@@ -1336,10 +1340,61 @@ def status() -> dict:
             'gespraeche': int(m.group(1)) if m else 0, 'wartend': int(q.group(1)) if q else 0}
 
 
+def protokoll_kuerzen(pfad: Path, now: float, tage: int = WAHLPROTOKOLL_TAGE, hoechstens: int = WAHLPROTOKOLL_ZEILEN) -> int:
+    """Zeilenprotokoll von Kienzlefon (JSON je Zeile mit „zeit“) kürzen: Zeilen älter als die Frist und Zeilen ohne lesbare Zeit
+    streichen, höchstens die neuesten „hoechstens“ Zeilen behalten. Ersetzt die Datei in einem Schritt (Rechte bleiben); hängt Kienzlefon
+    genau währenddessen eine Zeile an, bleibt die Datei bis zum nächsten Lauf unverändert. Liefert die Zahl der gestrichenen Zeilen."""
+    try:
+        if pfad.is_symlink() or not pfad.is_file():
+            return 0
+        vorher = pfad.stat()
+        zeilen = pfad.read_bytes().splitlines(keepends=True)
+    except OSError:
+        return 0
+    behalten = []
+    for z in zeilen:
+        try:
+            zeit = datetime.datetime.fromisoformat(str(json.loads(z).get('zeit', '')))
+            if zeit.tzinfo is None:
+                zeit = zeit.astimezone()
+            if zeit.timestamp() >= now - tage * 86400:
+                behalten.append(z if z.endswith(b'\n') else z + b'\n')
+        except (ValueError, AttributeError, OverflowError):
+            pass
+    behalten = behalten[-hoechstens:] if hoechstens > 0 else []
+    weg = len(zeilen) - len(behalten)
+    if weg <= 0:
+        return 0
+    tmp = pfad.with_name(f'.{pfad.name}.neu.{os.getpid()}')
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            os.write(fd, b''.join(behalten))
+            os.fchmod(fd, vorher.st_mode & 0o777)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        if pfad.stat().st_size != vorher.st_size:      # inzwischen angehängt: nichts verlieren, nächster Lauf kürzt
+            tmp.unlink()
+            return 0
+        os.replace(tmp, pfad)
+    except OSError:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        return 0
+    return weg
+
+
 def pflege(now: float | None = None) -> int:
-    """Protokolle älter als 7 Tage und liegengebliebene Empfangsdateien löschen."""
+    """Protokolle älter als 7 Tage und liegengebliebene Empfangsdateien löschen; Wahlprotokolle auf WAHLPROTOKOLL_TAGE kürzen."""
     now = now or time.time()
     removed = 0
+    # Datensparsamkeit: Kienzlefon schreibt jede Wahl (Anrufer, gewählte Nummer) und jede Bedienung der Ansagen per Telefon in ein
+    # Zeilenprotokoll, das sonst unbegrenzt wüchse.
+    for name in ('telefonie-audit.jsonl', 'ansagen-ivr-audit.jsonl'):
+        removed += protokoll_kuerzen(KZF_DATA / name, now)
     # Datensparsamkeit: erledigte Vorgänge nach 7 Tagen; fertig verarbeitete Anrufe im Spool von Kienzlefon (Klartext der Anliegen)
     # nach 2 Tagen, fehlgeschlagene nach 7 Tagen.
     # Spool von Kienzlefon: Tonaufnahmen (zum Anhören auf der Seite „Vorgänge“) nach TON_TAGE Tagen; die Klartext-Abschrift

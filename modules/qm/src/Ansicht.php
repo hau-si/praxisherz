@@ -22,6 +22,13 @@ final class Ansicht {
     public static string $login = '';
     public static string $name = '';
 
+    /**
+     * Eingabe aus dem Editor, die nicht gespeichert wurde, weil inzwischen jemand anderes das Dokument geändert hat (Feldnamen des Formulars):
+     * der Editor zeigt sie statt des gespeicherten Stands, damit nichts verloren geht.
+     * @var ?array<string,mixed>
+     */
+    public static ?array $eingabe = null;
+
     public static function kopf(string $base, string $csrf): string {
         $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
         return '<meta name="kienzle-csrf" content="' . qm_h($csrf) . '"><meta name="qm-basis" content="' . qm_h($base) . '">'
@@ -433,11 +440,22 @@ final class Ansicht {
 
     private static function editor(array $dok, array $v): string {
         $baum = Dokumente::ordnerBaum();
-        $o = '<form method="post" class="card qm-editor-form" id="qm-editor-form">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="speichern">'
+        // Nicht gespeicherte Eingabe nach einer zwischenzeitlichen Änderung: Felder und Text wie eingegeben (der Text durch den Reiniger), Stand = der neue.
+        $e = self::$eingabe;
+        $wert = static fn(string $feld, string $sonst): string => $e !== null && is_string($e[$feld] ?? null) ? mb_substr($e[$feld], 0, 400) : $sonst;
+        $inhalt = $e !== null && is_string($e['inhalt'] ?? null) ? Html::reinigen($e['inhalt']) : (string)$v['inhalt'];
+        if ($e !== null) {
+            $dok = ['titel' => $wert('titel', (string)$dok['titel']), 'ordner' => (int)($e['ordner'] ?? 0) ?: null, 'pruef_monate' => (int)($e['pruef_monate'] ?? $dok['pruef_monate'])] + $dok;
+        }
+        $tags = $e !== null ? $wert('tags', '') : implode(', ', Dokumente::tags($dok));
+        $notiz = $e !== null ? $wert('notiz', '') : ($v['status'] === 'freigegeben' ? '' : (str_starts_with($v['notiz'], 'Zurückgewiesen: ') ? '' : (string)$v['notiz']));
+        $o = '<form method="post" class="card qm-editor-form" id="qm-editor-form"' . ($e !== null ? ' data-ungespeichert="1"' : '') . '>' . self::csrfFeld() . '<input type="hidden" name="aktion" value="speichern">'
+            . '<input type="hidden" name="stand" value="' . qm_h(Dokumente::stand(Dokumente::dokument((int)$dok['id']) ?? $dok)) . '">'
+            . ($e !== null ? '<p class="qm-hinweisbalken">Ihr Text ist noch nicht gespeichert. <a href="' . qm_h(self::u('/dokument/' . $dok['id'], ['ansicht' => 'entwurf'])) . '" target="_blank" rel="noopener">Aktuelle Fassung in einem neuen Tab ansehen</a></p>' : '')
             . ($v['status'] === 'freigegeben' ? '<p class="qm-hinweisbalken">Sie bearbeiten eine Kopie der gültigen Fassung. Beim Speichern entsteht ein neuer Entwurf; die gültige Fassung bleibt gültig, bis der Entwurf vidiert ist.</p>' : '')
             . ($v['status'] === 'pruefung' ? '<p class="qm-hinweisbalken">Dieser Entwurf liegt zur Prüfung. Nach dem Speichern muss er erneut eingereicht werden.</p>' : '')
             . '<div class="qm-felder"><label>Titel<input name="titel" maxlength="150" required value="' . qm_h($dok['titel']) . '"></label><label>Ordner' . self::ordnerWahl($baum, 'ordner', $dok['ordner'] === null ? null : (int)$dok['ordner'], 'ohne Ordner') . '</label>'
-            . '<label>Tags <small>mit Komma getrennt</small><input name="tags" maxlength="400" value="' . qm_h(implode(', ', Dokumente::tags($dok))) . '" list="qm-tagliste"></label>'
+            . '<label>Tags <small>mit Komma getrennt</small><input name="tags" maxlength="400" value="' . qm_h($tags) . '" list="qm-tagliste"></label>'
             . '<label>Prüfen alle<select name="pruef_monate">';
         foreach ([12 => '12 Monate', 24 => '24 Monate', 36 => '36 Monate', 6 => '6 Monate', 0 => 'keine Wiedervorlage'] as $m => $t) $o .= '<option value="' . $m . '"' . ((int)$dok['pruef_monate'] === $m ? ' selected' : '') . '>' . $t . '</option>';
         $o .= '</select></label></div><datalist id="qm-tagliste">';
@@ -454,9 +472,9 @@ final class Ansicht {
             . '<button type="button" data-befehl="removeFormat" title="Formatierung entfernen">Format löschen</button><span class="qm-trenner"></span>'
             . '<button type="button" data-befehl="undo" title="Rückgängig (Strg+Z)">↶</button><button type="button" data-befehl="redo" title="Wiederholen">↷</button>'
             . '<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden id="qm-bilddatei"></div>'
-            . '<div class="qm-text qm-editor" id="qm-editor" contenteditable="true" spellcheck="true" lang="de" aria-label="Inhalt des Dokuments">' . $v['inhalt'] . '</div>'
-            . '<textarea name="inhalt" id="qm-inhalt" hidden>' . qm_h($v['inhalt']) . '</textarea>'
-            . '<label>Was wurde geändert? <small>kurz, für den Verlauf</small><input name="notiz" maxlength="300" value="' . ($v['status'] === 'freigegeben' ? '' : qm_h(str_starts_with($v['notiz'], 'Zurückgewiesen: ') ? '' : $v['notiz'])) . '"></label>'
+            . '<div class="qm-text qm-editor" id="qm-editor" contenteditable="true" spellcheck="true" lang="de" aria-label="Inhalt des Dokuments">' . $inhalt . '</div>'
+            . '<textarea name="inhalt" id="qm-inhalt" hidden>' . qm_h($inhalt) . '</textarea>'
+            . '<label>Was wurde geändert? <small>kurz, für den Verlauf</small><input name="notiz" maxlength="300" value="' . qm_h($notiz) . '"></label>'
             . '<div class="actions"><button>Speichern</button><a class="button secondary" href="' . qm_h(self::u('/dokument/' . $dok['id'], ['ansicht' => $dok['entwurf'] !== null ? 'entwurf' : ''])) . '">Abbrechen</a>'
             . '<span class="muted" id="qm-status" role="status"></span></div></form>';
         return $o;
@@ -481,7 +499,7 @@ final class Ansicht {
         if ($entwurf && (int)$v['id'] === (int)$entwurf['id']) {
             if (self::$r['schreiben'] && $entwurf['status'] === 'entwurf') $o .= self::knopf('einreichen', [], 'Zur Prüfung einreichen', 'secondary');
             if (self::$r['vidieren']) {
-                $o .= '<form method="post" class="qm-vidieren">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="vidieren"><label>Ihr Kürzel<input name="kuerzel" maxlength="6" required value="' . qm_h(Dokumente::kuerzel(self::$name)) . '"></label>';
+                $o .= '<form method="post" class="qm-vidieren">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="vidieren"><input type="hidden" name="stand" value="' . qm_h(Dokumente::stand($dok)) . '"><label>Ihr Kürzel<input name="kuerzel" maxlength="6" required value="' . qm_h(Dokumente::kuerzel(self::$name)) . '"></label>';
                 if ($gueltig && Dokumente::lesestand((int)$gueltig['id'])) $o .= '<label class="check"><input type="checkbox" name="erneut" value="1" checked> Allen erneut vorlegen, denen Version ' . (int)$gueltig['nummer'] . ' vorgelegt war</label>';
                 $o .= '<button data-frage="Version ' . (int)$entwurf['nummer'] . ' vidieren? Sie gilt dann sofort' . ($gueltig ? ' und ersetzt Version ' . (int)$gueltig['nummer'] : '') . '.">Vidieren und freigeben</button></form>';
                 if ($entwurf['status'] === 'pruefung') {

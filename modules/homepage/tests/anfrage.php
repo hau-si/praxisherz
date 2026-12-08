@@ -128,8 +128,78 @@ $tk = praxisherz_anfrage_ticket($jetzt - 30);
 check(str_contains(praxisherz_anfrage_pruefen(['ticket' => $tk, 'zahl' => rechnen($tk, PRAXISHERZ_ANFRAGE_BITS)] + $gut, $jetzt, '192.0.2.10')[1], 'viele Anfragen')
     && praxisherz_anfrage_pruefen(['ticket' => $tk, 'zahl' => rechnen($tk, PRAXISHERZ_ANFRAGE_BITS)] + $gut, $jetzt, '192.0.2.11')[0] === 'ok', 'höchstens 5 je Stunde und Anschluss');
 check(!str_contains(json_encode(wp_optionen()), '192.0.2'), 'Anschluss nur als Prüfsumme gespeichert');
-update_option('praxisherz_anfragen', ['alt' => ['zeit' => $jetzt - 8 * 86400, 'paket' => $paket], 'neu' => ['zeit' => $jetzt, 'paket' => $paket]]);
-check(array_keys(praxisherz_anfragen_liste($jetzt)) === ['neu'], 'nach 7 Tagen gelöscht');
+// Dasselbe Ticket bleibt nach einer Ablehnung wegen der Grenze gültig, eingelöst ist es erst mit der Annahme (oben für .11).
+check(str_contains(praxisherz_anfrage_pruefen(['ticket' => $tk, 'zahl' => rechnen($tk, PRAXISHERZ_ANFRAGE_BITS)] + $gut, $jetzt, '192.0.2.11')[1], 'abgelaufen'), 'eingelöstes Ticket gilt auch für einen anderen Anschluss nicht mehr');
+// Plätze je Anschluss und Tickets sind eigene Zeilen, die sich nur einmal anlegen lassen (kein Zähler zum Lesen und Zurückschreiben).
+$zeilen = array_keys(wp_optionen());
+check(count(preg_grep('/^praxisherz_afz_h_[0-9a-f]{24}_\d+_[0-4]$/', $zeilen)) === 6 && count(preg_grep('/^praxisherz_afz_d_[0-9a-f]{24}_\d$/', $zeilen)) === 6
+    && count(preg_grep('/^praxisherz_aft_[0-9a-f]{16}$/', $zeilen)) === 6 && !preg_grep('/^_transient_ph_af_[thd]_/', $zeilen), 'Tickets und Plätze als eigene Zeilen: ' . json_encode(array_values(preg_grep('/^praxisherz_af/', $zeilen))));
+check(praxisherz_ablage_neu('praxisherz_aft_' . str_repeat('0', 16), '0000000001') && !praxisherz_ablage_neu('praxisherz_aft_' . str_repeat('0', 16), '0000000002')
+    && wp_optionen()['praxisherz_aft_' . str_repeat('0', 16)] === '0000000001', 'eine Zeile lässt sich nur einmal anlegen, der erste Wert bleibt');
+check(in_array('INSERT IGNORE', $GLOBALS['wpdb']->anweisungen, true), 'angelegt wird mit INSERT IGNORE');
+// Die Grenze von 5 je Stunde hält auch, wenn die Vorabprüfung nichts gesehen hätte: der sechste Platz lässt sich nicht nehmen.
+check(praxisherz_anfrage_platz('h_test_1', 2, $jetzt + 60) && praxisherz_anfrage_platz('h_test_1', 2, $jetzt + 60) && !praxisherz_anfrage_platz('h_test_1', 2, $jetzt + 60)
+    && praxisherz_anfrage_platz('h_test_2', 2, $jetzt + 60), 'Plätze: nie mehr als die Grenze, je Stunde eigene');
+// Aufräumen: abgelaufene Tickets und Plätze fallen weg, gültige bleiben
+praxisherz_anfragen_aufraeumen($jetzt + 100);
+$zeilen = array_keys(wp_optionen());
+check(!preg_grep('/^praxisherz_afz_h_test_/', $zeilen) && !isset(wp_optionen()['praxisherz_aft_' . str_repeat('0', 16)]) && count(preg_grep('/^praxisherz_aft_/', $zeilen)) === 6, 'abgelaufene Tickets und Plätze aufgeräumt');
+praxisherz_anfragen_aufraeumen($jetzt + 2 * 86400);
+check(!preg_grep('/^praxisherz_af[tz]_/', array_keys(wp_optionen())), 'nach Ablauf bleibt nichts liegen');
+
+// ---- Ablage: jede Anfrage eine eigene Zeile ----
+// Frühere Ablage (eine Liste in einer Option) wird beim ersten Lauf übernommen: Kennungen bleiben, Reihenfolge bleibt, Altes fällt weg.
+$idA = str_repeat('a1', 8); $idB = str_repeat('b2', 16);
+update_option('praxisherz_anfragen', [$idA => ['zeit' => $jetzt - 50, 'paket' => $paket], 'alt' => ['zeit' => $jetzt - 8 * 86400, 'paket' => $paket], $idB => ['zeit' => $jetzt - 40, 'paket' => $paket], 'kaputt' => 'x']);
+$l = praxisherz_anfragen_liste($jetzt);
+check(array_keys($l) === [$idA, $idB] && $l[$idA] === ['zeit' => $jetzt - 50, 'paket' => $paket] && get_option('praxisherz_anfragen', null) === null, 'alte Liste übernommen, nach 7 Tagen gelöscht: ' . json_encode(array_keys($l)));
+check(is_string(wp_optionen()['praxisherz_afe_' . $idA]) && praxisherz_anfragen_zahl($jetzt) === 2, 'je Anfrage eine Zeile');
+update_option('praxisherz_anfragen', [$idA => ['zeit' => $jetzt - 50, 'paket' => $paket]]);   // zweiter Lauf zur selben Zeit: nichts doppelt
+check(praxisherz_anfragen_zahl($jetzt) === 2 && get_option('praxisherz_anfragen', null) === null, 'Übernahme zweimal: nichts doppelt');
+// Annehmen und Abholen über die Routen (Unterschrift wie der Praxisserver)
+update_option('praxisherz_anfrage', ['schluessel' => $fh['schluessel'], 'arten' => ['rezept'], 'knopf' => false]);
+$absenden = function (string $ip = '192.0.2.20') use ($jetzt, $paket) {
+    $tk = praxisherz_anfrage_ticket($jetzt - 30);
+    $_SERVER['REMOTE_ADDR'] = $ip;
+    return praxisherz_anfrage_empfangen(new WP_REST_Request(json_encode(['ticket' => $tk, 'zahl' => rechnen($tk, PRAXISHERZ_ANFRAGE_BITS), 'webseite' => '', 'paket' => $paket]), []));
+};
+$abholen = function (array $quittung) {
+    $koerper = json_encode(['format' => 1, 'quittung' => $quittung]);
+    $zeit = (string)time();
+    $r = praxisherz_anfragen_abgeben(new WP_REST_Request($koerper, ['X-Praxisherz-Zeit' => $zeit, 'X-Praxisherz-Signatur' => hash_hmac('sha256', $zeit . "\n" . $koerper, praxisherz_hinweise_schluessel())]));
+    return $r->data;
+};
+$a1 = $abholen([]);
+check($a1['ok'] && array_column($a1['anfragen'], 'id') === [$idA, $idB] && $a1['offen'] === 2 && $a1['anfragen'][0]['paket'] === $paket && praxisherz_anfragen_zahl() === 2, 'Abholen ohne Quittung löscht nichts');
+// Während der Praxisserver die ersten beiden verarbeitet, geht eine neue Anfrage ein: Die Quittung darf sie nicht mitnehmen.
+check($absenden()->data['ok'] === true && praxisherz_anfragen_zahl() === 3, 'neue Anfrage zwischen Abholen und Quittung');
+$a2 = $abholen([$idA, 'unbekannt', '../x', str_repeat('c3', 8), 7]);
+check(array_column($a2['anfragen'], 'id')[0] === $idB && count($a2['anfragen']) === 2 && $a2['offen'] === 2 && !isset(wp_optionen()['praxisherz_afe_' . $idA]), 'nur die quittierte Anfrage ist gelöscht');
+$idC = $a2['anfragen'][1]['id'];
+check(preg_match('/^[0-9a-f]{16}$/D', $idC) === 1 && $a2['anfragen'][1]['paket'] === $paket && abs($a2['anfragen'][1]['zeit'] - time()) < 5, 'die neue Anfrage ist noch da');
+// Zwei Absendungen, die beide vom selben alten Stand ausgehen (früher: letzte gewinnt): beide bleiben.
+check($absenden('192.0.2.21')->data['ok'] && $absenden('192.0.2.22')->data['ok'] && praxisherz_anfragen_zahl() === 4, 'mehrere Absendungen überschreiben sich nicht');
+$a3 = $abholen([$idB, $idC]);
+check(count($a3['anfragen']) === 2 && $a3['offen'] === 2 && !array_intersect([$idA, $idB, $idC], array_column($a3['anfragen'], 'id')), 'Quittung löscht genau das Quittierte');
+$a4 = $abholen(array_column($a3['anfragen'], 'id'));
+check($a4['anfragen'] === [] && $a4['offen'] === 0 && !preg_grep('/^praxisherz_afe_/', array_keys(wp_optionen())), 'alles abgeholt');
+// Speichert die Datenbank nicht, gibt es keine Bestätigung (früher: Erfolg gemeldet, Anfrage weg).
+$echt = $GLOBALS['wpdb'];
+$GLOBALS['wpdb'] = new class extends Wpdb_Nachbau { public function query($sql) { return strpos((string)$sql, 'praxisherz_afe_') !== false && strpos((string)$sql, 'INSERT') === 0 ? false : parent::query($sql); } };
+$r = $absenden('192.0.2.23');
+$GLOBALS['wpdb'] = $echt;
+check($r->status === 503 && $r->data['ok'] === false && str_contains($r->data['message'], 'nicht gespeichert'), 'ohne Speichern keine Bestätigung');
+// Deinstallation nimmt auch die eigenen Zeilen mit
+praxisherz_anfrage_speichern($paket, $jetzt);
+check(praxisherz_anfragen_zahl() === 1 && count(preg_grep('/^praxisherz_af[etz]_/', array_keys(wp_optionen()))) > 1, 'Zeilen vor der Deinstallation');
+$geheimVorher = praxisherz_anfrage_geheim(); $schluesselVorher = praxisherz_hinweise_schluessel();
+praxisherz_hinweise_entfernen();
+check(!preg_grep('/^praxisherz_/', array_keys(wp_optionen())), 'Deinstallation entfernt alle Zeilen: ' . json_encode(array_values(preg_grep('/^praxisherz_/', array_keys(wp_optionen())))));
+update_option('praxisherz_anfrage_geheim', $geheimVorher); update_option('praxisherz_hinweise_schluessel', $schluesselVorher);
+// Das Plugin muss mit PHP 7.4 laufen: keine neueren Sprachmittel in der Ablage
+$quelle = (string)file_get_contents(dirname(__DIR__) . '/wordpress/praxisherz-hinweise/praxisherz-hinweise.php');
+check(!preg_match('/\b(str_contains|str_starts_with|str_ends_with|array_is_list)\(|\?->|\bmatch\s*\(/', $quelle), 'Plugin ohne Sprachmittel ab PHP 8');
+unset($_SERVER['REMOTE_ADDR']);
 
 // ---- Formular und schwebender Knopf ----
 update_option('praxisherz_anfrage', ['schluessel' => $fh['schluessel'], 'arten' => ['rezept', 'ueberweisung', 'sonstiges'], 'knopf' => true]);
@@ -185,7 +255,7 @@ $schluessel = bin2hex(random_bytes(32));
 $optionen = "$dir/wp-optionen.json";
 file_put_contents($optionen, json_encode(['praxisherz_hinweise_schluessel' => $schluessel]));
 $server = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", __DIR__ . '/wp-server.php'], [0 => ['pipe', 'r'], 1 => ['file', "$dir/server.log", 'w'], 2 => ['file', "$dir/server.log", 'a']],
-    $rohr, __DIR__, ['WP_OPTIONEN' => $optionen, 'PATH' => '/usr/bin:/bin']);
+    $rohr, __DIR__, ['WP_OPTIONEN' => $optionen, 'PATH' => '/usr/bin:/bin', 'PHP_CLI_SERVER_WORKERS' => '6']);
 for ($t = 0; $t < 50 && !@fsockopen('127.0.0.1', $port); $t++) usleep(100000);
 Homepage::einrichten($k, "http://127.0.0.1:$port", $schluessel);
 $st = Homepage::uebertragen($k);
@@ -211,17 +281,18 @@ $tkAlt .= '.' . hash_hmac('sha256', $tkAlt, $wp['praxisherz_anfrage_geheim']);
 [$code, $a] = $http('POST', '/anfrage', ['ticket' => $tkAlt, 'zahl' => rechnen($tkAlt, PRAXISHERZ_ANFRAGE_BITS), 'webseite' => '', 'paket' => im_browser($rezept, $fh['schluessel'])]);
 check($code === 200 && $a['ok'] && preg_match('/^[0-9A-F]{6}$/', $a['nummer']) === 1, 'Anfrage angenommen: ' . json_encode($a));
 $wp = json_decode((string)file_get_contents($optionen), true);
-check(count($wp['praxisherz_anfragen']) === 1 && !str_contains(json_encode($wp), 'Mustermann'), 'in WordPress nur Geheimtext');
+$zeilen = fn(): array => preg_grep('/^praxisherz_afe_[0-9a-f]{16,32}$/', array_keys(json_decode((string)file_get_contents($optionen), true)));
+check(count($zeilen()) === 1 && !isset($wp['praxisherz_anfragen']) && !str_contains(json_encode($wp), 'Mustermann'), 'in WordPress nur Geheimtext, als eigene Zeile');
 // ohne Telefon: liegen lassen
 $s = Anfragen::abholen($k);
-check(!$s['ok'] && str_contains($s['meldung'], 'Telefon') && count(json_decode((string)file_get_contents($optionen), true)['praxisherz_anfragen']) === 1, 'ohne Telefon bleibt die Anfrage');
+check(!$s['ok'] && str_contains($s['meldung'], 'Telefon') && count($zeilen()) === 1, 'ohne Telefon bleibt die Anfrage');
 check((Anfragen::hinweise('/homepage')[0]['stufe'] ?? '') === 'err', 'Hinweis bei Störung');
 // Telefon stellt seinen öffentlichen Schlüssel bereit (wie Vorgaenge::einsammeln)
 $tel = openssl_pkey_new(['private_key_bits' => 3072, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
 file_put_contents("$dir/austausch/telefon-schluessel.pem", openssl_pkey_get_details($tel)['key']);
 $s = Anfragen::abholen($k);
 check($s['ok'] && $s['neu'] === 1 && $s['verworfen'] === 0 && Anfragen::hinweise('/homepage') === [], 'abgeholt: ' . json_encode($s));
-check(json_decode((string)file_get_contents($optionen), true)['praxisherz_anfragen'] === [], 'in WordPress nach dem Abholen gelöscht');
+check($zeilen() === [], 'in WordPress nach dem Abholen gelöscht');
 $dateien = glob("$dir/austausch/anfragen/*.json.enc");
 check(count($dateien) === 1 && preg_match('/^\d{8}_\d{6}_web-[0-9a-f]{12}\.json\.enc$/', basename($dateien[0])) === 1 && decoct(fileperms($dateien[0]) & 0777) === '660', 'für das Telefon abgelegt: ' . json_encode($dateien));
 $w = json_decode((string)file_get_contents($dateien[0]), true);
@@ -229,16 +300,72 @@ check($w['v'] === 2 && !str_contains((string)file_get_contents($dateien[0]), 'Mu
 openssl_private_decrypt(base64_decode($w['ek']), $sk, $tel, OPENSSL_PKCS1_OAEP_PADDING);
 $klar = json_decode((string)openssl_decrypt(base64_decode($w['ct']), 'aes-256-gcm', $sk, OPENSSL_RAW_DATA, base64_decode($w['iv']), base64_decode($w['tag']), 'praxisherz-vorgang-v2'), true);
 check($klar['typ'] === 'rezeptbestellung' && $klar['payload']['nachname'] === 'Mustermann' && $klar['payload']['quelle'] === 'homepage', 'Telefon kann lesen: ' . json_encode($klar, JSON_UNESCAPED_UNICODE));
-// Unsinn (anderer Schlüssel) wird verworfen und gelöscht
+// Unsinn (anderer Schlüssel) wird verworfen und gelöscht – hier in der früheren Ablage (eine Liste), die das Plugin beim Abholen übernimmt
 $opt = json_decode((string)file_get_contents($optionen), true);
 $fremdPub = base64_encode((string)base64_decode((string)preg_replace('/-----[A-Z ]+-----|\s+/', '', openssl_pkey_get_details($fremd)['key'])));
 $opt['praxisherz_anfragen'] = ['00112233445566778899aabbccddeeff' => ['zeit' => time(), 'paket' => im_browser($rezept, $fremdPub)]];
 file_put_contents($optionen, json_encode($opt));
 $s = Anfragen::abholen($k);
-check($s['ok'] && $s['neu'] === 0 && $s['verworfen'] === 1 && json_decode((string)file_get_contents($optionen), true)['praxisherz_anfragen'] === [], 'unlesbare Anfrage verworfen: ' . json_encode($s));
+check($s['ok'] && $s['neu'] === 0 && $s['verworfen'] === 1 && $zeilen() === [] && !array_key_exists('praxisherz_anfragen', json_decode((string)file_get_contents($optionen), true)), 'unlesbare Anfrage aus der früheren Ablage übernommen, verworfen, gelöscht: ' . json_encode($s));
 check(count(Anfragen::verworfen()) === 1 && Anfragen::verworfen()[0]['grund'] === 'nicht lesbar oder beschädigt', 'Grund des Verwerfens gemerkt (ohne Inhalt)');
 $karte = (new ReflectionMethod(KienzleHomepage\Ansicht::class, 'anfrageKarte'))->invoke(null);
 check(str_contains($karte, 'Verworfen in den letzten 30 Tagen: <b>1</b> (1× nicht lesbar oder beschädigt') && str_contains($karte, 'Bitte prüfen'), 'Einrichtung zeigt Verworfene');
+// ---- Gleichzeitig: mehrere Arbeitsprozesse des Servers (PHP_CLI_SERVER_WORKERS), Anfragen wirklich parallel ----
+$parallel = function (array $koerper) use ($port): array {
+    $mh = curl_multi_init();
+    $hs = [];
+    foreach ($koerper as $kk) {
+        $c = curl_init("http://127.0.0.1:$port/?rest_route=/praxisherz/v1/anfrage");
+        curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => 'POST', CURLOPT_POSTFIELDS => json_encode($kk), CURLOPT_HTTPHEADER => ['Content-Type: application/json'], CURLOPT_TIMEOUT => 30]);
+        curl_multi_add_handle($mh, $c);
+        $hs[] = $c;
+    }
+    do { $st = curl_multi_exec($mh, $laeuft); if ($laeuft) curl_multi_select($mh, 1.0); } while ($laeuft && $st === CURLM_OK);
+    $out = [];
+    foreach ($hs as $c) { $out[] = [(int)curl_getinfo($c, CURLINFO_RESPONSE_CODE), json_decode((string)curl_multi_getcontent($c), true)]; curl_multi_remove_handle($mh, $c); curl_close($c); }
+    curl_multi_close($mh);
+    return $out;
+};
+$geheimWp = json_decode((string)file_get_contents($optionen), true)['praxisherz_anfrage_geheim'];
+$ticketFuer = function () use ($geheimWp): string { $t = (time() - 20) . '.' . bin2hex(random_bytes(8)); return $t . '.' . hash_hmac('sha256', $t, $geheimWp); };
+$sendung = function (string $tk) use ($rezept, $fh): array { return ['ticket' => $tk, 'zahl' => rechnen($tk, PRAXISHERZ_ANFRAGE_BITS), 'webseite' => '', 'paket' => im_browser($rezept, $fh['schluessel'])]; };
+// Die Grenze je Anschluss zählt ab hier neu (bisher eine Anfrage von 127.0.0.1 in dieser Stunde): Zeilen der Plätze entfernen.
+$o = json_decode((string)file_get_contents($optionen), true);
+foreach (array_keys($o) as $name) if (str_starts_with((string)$name, 'praxisherz_afz_')) unset($o[$name]);
+file_put_contents($optionen, json_encode($o));
+// 1. Ein Ticket, eine gelöste Rechenaufgabe, acht gleichzeitige Absendungen: genau eine kommt durch.
+$eine = $sendung($ticketFuer());
+$erg = $parallel(array_fill(0, 8, $eine));
+$okN = count(array_filter($erg, fn($e) => $e[0] === 200 && ($e[1]['ok'] ?? false) === true));
+check($okN === 1 && count($zeilen()) === 1 && count(array_filter($erg, fn($e) => $e[0] === 400 && str_contains((string)($e[1]['message'] ?? ''), 'abgelaufen'))) === 7, 'ein Ticket gleichzeitig nur einmal: ' . json_encode(array_column($erg, 0)));
+// 2. Acht gleichzeitige Absendungen mit eigenen Tickets vom selben Anschluss: höchstens 5 je Stunde (eine ist schon gezählt), und jede
+//    bestätigte Anfrage ist gespeichert – keine überschreibt eine andere.
+$erg = $parallel(array_map(fn() => $sendung($ticketFuer()), range(1, 8)));
+$okN = count(array_filter($erg, fn($e) => $e[0] === 200 && ($e[1]['ok'] ?? false) === true));
+check($okN === 4 && count($zeilen()) === 5, 'Grenze je Anschluss hält auch gleichzeitig, jede bestätigte Anfrage ist gespeichert: ' . $okN . ' bestätigt, ' . count($zeilen()) . ' gespeichert');
+check(count(array_filter($erg, fn($e) => $e[0] === 400 && str_contains((string)($e[1]['message'] ?? ''), 'viele Anfragen'))) === 4, 'die übrigen bekommen die Meldung zur Grenze');
+// 3. Abholen, während weitere Anfragen eingehen: alles kommt an, nichts doppelt, am Ende ist WordPress leer.
+$o = json_decode((string)file_get_contents($optionen), true);
+foreach (array_keys($o) as $name) if (str_starts_with((string)$name, 'praxisherz_afz_')) unset($o[$name]);
+file_put_contents($optionen, json_encode($o));
+$vorher = count(glob("$dir/austausch/anfragen/*.json.enc"));
+$mh = curl_multi_init();
+$hs = [];
+foreach (range(1, 4) as $i) {
+    $c = curl_init("http://127.0.0.1:$port/?rest_route=/praxisherz/v1/anfrage");
+    curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => 'POST', CURLOPT_POSTFIELDS => json_encode($sendung($ticketFuer())), CURLOPT_HTTPHEADER => ['Content-Type: application/json'], CURLOPT_TIMEOUT => 30]);
+    curl_multi_add_handle($mh, $c);
+    $hs[] = $c;
+}
+curl_multi_exec($mh, $laeuft);               // Absendungen sind unterwegs …
+$s = Anfragen::abholen($k);                  // … während der Praxisserver abholt und quittiert
+do { $st = curl_multi_exec($mh, $laeuft); if ($laeuft) curl_multi_select($mh, 1.0); } while ($laeuft && $st === CURLM_OK);
+$best = 0;
+foreach ($hs as $c) { $best += (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE) === 200 ? 1 : 0; curl_multi_remove_handle($mh, $c); curl_close($c); }
+curl_multi_close($mh);
+$s2 = Anfragen::abholen($k);
+check($s['ok'] && $s2['ok'] && $best === 4 && $s['neu'] + $s2['neu'] === 9 && $zeilen() === [] && count(glob("$dir/austausch/anfragen/*.json.enc")) === $vorher + 9,
+    'Abholen neben neuen Absendungen: nichts verloren, nichts doppelt (' . $s['neu'] . ' + ' . $s2['neu'] . ' von 9, ' . $best . ' bestätigt)');
 // Abholen ohne gültige Unterschrift lehnt WordPress ab
 [$code] = $http('POST', '/anfragen', ['zeit' => time(), 'quittung' => []]);
 check($code === 403, 'Abholen nur mit Unterschrift');

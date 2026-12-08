@@ -203,7 +203,7 @@ final class Bestellung {
      * $trotzdem – nicht in den letzten UNTERWEGS_TAGE Tagen bestellt wurde; „plus“ = Standardmenge (die kleinste) dazu, „minus“ = abziehen (bei 0 fällt die Meldung weg),
      * „setzen“ = genau $menge (0 = Meldung entfernen). Liefert die neue Menge.
      */
-    public static function melden(int $artikel, string $art, mixed $menge, array $wer, ?int $zeit = null, bool $trotzdem = false): int {
+    public static function melden(int $artikel, string $art, mixed $menge, array $wer, ?int $zeit = null, bool $trotzdem = false, bool $nochmal = false): int {
         $a = self::einArtikel($artikel);
         if (!$a) throw new InvalidArgumentException('Diesen Artikel gibt es nicht mehr.');
         $schritt = $a['mengen_liste'][0] ?? 1;
@@ -224,7 +224,18 @@ final class Bestellung {
         $p = Speicher::pdo();
         if ($neu === 0) $p->prepare('DELETE FROM bestellungen WHERE artikel = ? AND bestellt = 0')->execute([$artikel]);
         elseif ($a['offen_id'] !== null) $p->prepare('UPDATE bestellungen SET menge = ?, login = ?, name = ?, zeit = ? WHERE id = ?')->execute([$neu, $wer['login'], $wer['name'], $zeit ?? time(), (int)$a['offen_id']]);
-        else $p->prepare('INSERT INTO bestellungen (artikel, menge, login, name, zeit) VALUES (?, ?, ?, ?, ?)')->execute([$artikel, $neu, $wer['login'], $wer['name'], $zeit ?? time()]);
+        else {
+            // Zwei Personen melden denselben Artikel im selben Augenblick: Die Datenbank lässt je Artikel nur eine offene Zeile zu
+            // (Index bestellungen_offen). Die zweite Meldung bekommt dieselbe Auskunft wie sonst, keinen Absturz.
+            $st = $p->prepare('INSERT OR IGNORE INTO bestellungen (artikel, menge, login, name, zeit) VALUES (?, ?, ?, ?, ?)');
+            $st->execute([$artikel, $neu, $wer['login'], $wer['name'], $zeit ?? time()]);
+            if ($st->rowCount() !== 1) {
+                $b = self::einArtikel($artikel);
+                if (!$b || $b['offen_id'] === null) throw new InvalidArgumentException('Das Melden hat nicht geklappt. Bitte noch einmal versuchen.');
+                if ($art !== 'melden' && !$nochmal) return self::melden($artikel, $art, $menge, $wer, $zeit, $trotzdem, true);
+                throw new InvalidArgumentException('„' . $b['name'] . '“ steht schon auf der Bestellliste (' . self::mengeText((int)$b['offen_menge'], $b) . ', gemeldet von ' . $b['offen_name'] . '). Für mehr bitte „+“ antippen.');
+            }
+        }
         return $neu;
     }
 

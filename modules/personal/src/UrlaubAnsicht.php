@@ -17,6 +17,8 @@ final class UrlaubAnsicht {
 
     /** Was andere von einer Abwesenheit sehen: Urlaub ja, alles andere nur „abwesend“ (außer mit dem Recht „urlaub“ oder bei der eigenen). */
     public static function sicht(array $a, bool $eigen): array {
+        // Krank im Urlaub: Wer „krank“ bei anderen nicht sehen darf, sieht weiter den Urlaub (sonst verriete der Wechsel die Krankheit).
+        if ($a['art'] === 'krank' && isset($a['unter']) && !self::darf() && !$eigen) $a = $a['unter'];
         $offen = self::darf() || $eigen || $a['art'] === 'urlaub';
         $klasse = $a['status'] === 'beantragt' ? 'a' : ($offen ? self::KLASSE[$a['art']] : 'x');
         $text = ($offen ? Urlaub::ARTEN[$a['art']] : 'abwesend') . ($a['status'] === 'beantragt' ? ' (beantragt)' : '') . ($a['halb'] !== '' ? ', ' . ($a['halb'] === 'vm' ? 'vormittags' : 'nachmittags') : '');
@@ -295,7 +297,7 @@ final class UrlaubAnsicht {
                 foreach ($b['weg'] as $id) if ($id !== $m['id']) $weg[$id] = $namen[$id] ?? '';
                 if ($min === null || $b['da'] < $min[0]) $min = [$b['da'], $b['soll']];
             }
-            $tage = Urlaub::tage($m, (string)$a['von'], (string)$a['bis'], (string)$a['halb']);
+            $tage = Urlaub::tageVon($m, $a);
             $knapp = $min && $mind > 0 && $min[0] < $mind;
             $o .= '<div class="pe-antrag' . ($knapp ? ' knapp' : '') . ((int)$a['id'] === $gewaehlt ? ' gewaehlt' : '') . '"><p><strong>' . self::h($m['name']) . '</strong> · ' . self::h(Urlaub::ARTEN[$a['art']]) . ' ' . self::h(Urlaub::spanne((string)$a['von'], (string)$a['bis']))
                 . ($a['halb'] !== '' ? ' (' . self::h(Urlaub::HALB[$a['halb']]) . ')' : '') . ' · ' . self::h(Urlaub::tageText($tage)) . '</p>'
@@ -319,7 +321,7 @@ final class UrlaubAnsicht {
         if (!$l) return '<p class="muted leerstand">Noch nichts eingetragen.</p>';
         $o = '<div class="pe-breit"><table><tr><th>Zeitraum</th><th>Art</th><th class="pe-zahl">Tage</th><th>Stand</th><th></th></tr>';
         foreach ($l as $a) {
-            $t = Urlaub::tage($m, (string)$a['von'], (string)$a['bis'], (string)$a['halb']);
+            $t = Urlaub::tageVon($m, $a);   // Urlaub ohne die Tage, an denen die Person krank eingetragen ist
             $o .= '<tr><td>' . self::h(Urlaub::spanne((string)$a['von'], (string)$a['bis'])) . ($a['halb'] !== '' ? ' <small class="muted">' . ($a['halb'] === 'vm' ? 'vormittags' : 'nachmittags') . '</small>' : '') . '</td><td>' . self::h(Urlaub::ARTEN[$a['art']]) . (($a['praxis'] ?? '') !== '' ? ' <small class="muted">Praxisurlaub</small>' : '')
                 . '</td><td class="pe-zahl">' . self::h(Personal::komma($t, 1)) . '</td><td>' . self::status($a) . ($a['antwort'] !== '' ? ' <small class="muted">' . self::h((string)$a['antwort']) . '</small>' : '') . '</td><td class="pe-zahl">';
             if ($streichen) $o .= Ansicht::form('urlaub-loeschen', ['id' => (int)$a['id']], 'inline', $hier) . Ansicht::muell('Streichen', 'Eintrag streichen?') . '</form>';

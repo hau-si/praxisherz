@@ -299,10 +299,33 @@ final class Boegen {
         return $aus;
     }
 
-    /** PNG-Daten aus einer data:-Adresse (geprüfter Kopf), sonst null. */
+    /** Grenzen für das Bild einer Unterschrift. Das Formular liefert höchstens 600 Pixel Breite; die Datei ist klein, weil fast alles weiß ist. */
+    public const PNG_MAX_BYTES = 200000;
+    public const PNG_MAX_BREITE = 2000;
+    public const PNG_MAX_HOEHE = 1000;
+
+    /**
+     * Breite und Höhe eines PNG aus seinem Kopf (IHDR), ohne das Bild zu entpacken; null, wenn der Kopf nicht stimmt.
+     * Wichtig vor jedem Dekodieren: Ein PNG von wenigen Kilobyte kann Maße angeben, für die das Entpacken Hunderte Megabyte braucht.
+     * @return array{0:int,1:int}|null
+     */
+    public static function pngMasse(string $bin): ?array {
+        if (strlen($bin) < 33 || !str_starts_with($bin, "\x89PNG\r\n\x1a\n") || substr($bin, 8, 8) !== "\x00\x00\x00\x0DIHDR") return null;
+        $m = unpack('Nw/Nh', substr($bin, 16, 8));
+        return $m && $m['w'] >= 1 && $m['h'] >= 1 ? [(int)$m['w'], (int)$m['h']] : null;
+    }
+
+    /** Ob sich das PNG gefahrlos dekodieren lässt: Kopf stimmt, Datei und Maße innerhalb der Grenzen. */
+    public static function pngZulaessig(string $bin): bool {
+        $m = strlen($bin) <= self::PNG_MAX_BYTES ? self::pngMasse($bin) : null;
+        return $m !== null && $m[0] <= self::PNG_MAX_BREITE && $m[1] <= self::PNG_MAX_HOEHE;
+    }
+
+    /** PNG-Daten aus einer data:-Adresse (geprüfter Kopf, Dateigröße und Bildmaße innerhalb der Grenzen), sonst null. */
     public static function png(string $dataUrl): ?string {
+        if (strlen($dataUrl) > 280000 || !str_starts_with($dataUrl, 'data:image/png;base64,')) return null;
         $bin = base64_decode(substr($dataUrl, strlen('data:image/png;base64,')), true);
-        return $bin !== false && strlen($bin) <= 200000 && str_starts_with($bin, "\x89PNG\r\n\x1a\n") ? $bin : null;
+        return $bin !== false && self::pngZulaessig($bin) ? $bin : null;
     }
 
     /** Summe der Punkte, oder null ohne Wertung. */

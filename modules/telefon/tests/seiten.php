@@ -164,6 +164,19 @@ check(str_contains(aufruf($dir, '/telefon/anlage', 'status,nebenstellen', 'benut
 check(str_contains(aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'kanaele-beenden', 'kienzle-csrf' => $csrf]), 'Nur auf der Seite'), 'Kanäle beenden nur auf der Seite „Telefonanlage“');
 check(str_contains(aufruf($dir, '/telefon/anlage', '', 'admin', ['aktion' => 'kanaele-beenden', 'kienzle-csrf' => $csrf]), 'Die Telefonanlage läuft nicht.'), 'Kanäle beenden ohne laufende Anlage');
 check(str_contains(aufruf($dir, '/telefon/leiste', 'vorgaenge'), 'Anlage läuft nicht'), 'Live-Leiste einzeln');
+// Der Zustand der Anlage wird einige Sekunden gemerkt (jede frische Auskunft startet mehrere Prozesse): Leiste und Startseite nehmen die
+// gemeinsame Auskunft, die Seite „Zustand der Anlage“ nur eine fast frische, und eine Änderung an der Anlage verwirft sie.
+$gemerkt = json_decode((string)file_get_contents("$dir/daten/status-zwischen.json"), true);
+check(($gemerkt['status'] ?? null) === ['laeuft' => false] && (fileperms("$dir/daten/status-zwischen.json") & 0777) === 0600, 'Zustand gemerkt (auch unter open_basedir)');
+$merken = fn(int $alter) => file_put_contents("$dir/daten/status-zwischen.json", json_encode(['zeit' => time() - $alter, 'status' => ['laeuft' => true, 'leitungen' => [], 'telefone' => [], 'gespraeche' => 3, 'wartend' => 2]]));
+$merken(4);
+$o = aufruf($dir, '/telefon/leiste', 'vorgaenge');
+check(str_contains($o, '3 Gespräche') && str_contains($o, '2 in der Warteschlange'), 'Leiste nimmt die gemerkte Auskunft');
+check(str_contains(aufruf($dir, '/telefon/', 'vorgaenge'), '3 Gespräche'), 'Startseite nimmt die gemerkte Auskunft');
+check(str_contains(aufruf($dir, '/telefon/anlage', 'status,nebenstellen'), 'läuft nicht'), 'Zustand der Anlage fragt fast frisch');
+$merken(4);
+aufruf($dir, '/telefon/anlage', '', 'admin', ['aktion' => 'kanaele-beenden', 'kienzle-csrf' => $csrf]);
+check(str_contains(aufruf($dir, '/telefon/leiste', 'vorgaenge'), 'Anlage läuft nicht'), 'Nach einer Änderung an der Anlage gilt die gemerkte Auskunft nicht mehr');
 $py = 'import sys; from pathlib import Path; from zoneinfo import ZoneInfo; sys.path.insert(0, sys.argv[1]); from kienzlefon.crypto import TelepraxisEncryptor;'
     . ' TelepraxisEncryptor(Path(sys.argv[2]), Path(sys.argv[3]), ZoneInfo("Europe/Berlin")).write_payload({"typ": "termin", "id": "+4930123456", "telefon": "+4930123456",'
     . ' "vorname": "Max", "nachname": "Mustermann", "grund": "Impfung", "_kienzlefon": {"erstellt_am": "2026-11-26T09:14:00+01:00"}}, "20261126_091400_000001")';

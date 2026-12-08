@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/tasks';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 8;
+    public const VERSION = 9;
 
     /** Gruppen der Bestellartikel und Lagerorte beim ersten Start (frei änderbar). */
     public const ARTIKELGRUPPEN = ['Medikamente', 'Medizinbedarf', 'Büro'];
@@ -165,6 +165,23 @@ final class Speicher {
         if ($v < 8) {
             // Farbe je Arbeitsplatz (Wunsch des Nutzers 05.12.2026): 1–20 = Farben der Basis, 0 = keine gewählt; der Dienstplan (Personal) zeigt sie.
             $pdo->exec('ALTER TABLE plaetze ADD COLUMN farbe INTEGER NOT NULL DEFAULT 0');
+        }
+        if ($v < 9 && $v >= 1) {
+            // „Alle n Tage“: Der Schlüssel eines Hakens war die laufende Nummer seit dem Beginn („T3“). Nach einer Änderung von Beginn oder Abstand
+            // galten alte Haken für neue Durchgänge. Jetzt ist der Schlüssel der erste Tag des Durchgangs („T2026-12-01“). Umgestellt wird nur,
+            // was zum heutigen Beginn und Abstand passt (abgehakt im Durchgang oder höchstens n − 1 Tage davor = Vorlauf); alles andere
+            // stammt aus einer früheren Zählung und bleibt mit dem alten Schlüssel im Verlauf, zählt aber für keinen Durchgang mehr.
+            $um = $pdo->prepare('UPDATE OR IGNORE erledigt SET periode = ? WHERE aufgabe = ? AND periode = ?');
+            foreach ($pdo->query("SELECT e.aufgabe, e.periode, e.zeit, a.n, a.start FROM erledigt e JOIN aufgaben a ON a.id = e.aufgabe WHERE a.intervall = 'tage' AND e.periode GLOB 'T[0-9]*'")->fetchAll() as $e) {
+                $nr = substr((string)$e['periode'], 1);
+                $start = \DateTimeImmutable::createFromFormat('!Y-m-d', (string)$e['start']);
+                $n = max(2, (int)$e['n']);
+                if (!$start || !ctype_digit($nr) || strlen($nr) > 6) continue;
+                $von = $start->modify('+' . ((int)$nr * $n) . ' days');
+                $tag = date('Y-m-d', (int)$e['zeit']);
+                if ($tag < $von->modify('-' . ($n - 1) . ' days')->format('Y-m-d') || $tag > $von->modify('+' . ($n - 1) . ' days')->format('Y-m-d')) continue;
+                $um->execute(['T' . $von->format('Y-m-d'), (int)$e['aufgabe'], (string)$e['periode']]);
+            }
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

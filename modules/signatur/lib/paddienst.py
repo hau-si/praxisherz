@@ -22,6 +22,10 @@ ABLAGE = {'proc': None, 'zuletzt': 0.0}
 # Austauschordner mit dem Modul Fragebogen: pads.json (Namen der Pads) und Aufträge pad-qr/<kennung>.json (QR-Code am Pad zeigen).
 FRAGEBOGEN = os.environ.get('KIENZLE_AUSTAUSCH_FRAGEBOGEN', '/var/spool/kienzle/austausch/fragebogen_signatur')
 PADS_GEMELDET = {'inhalt': None, 'zeit': 0.0}
+# Übergaben an die Kasse (Datei mit verschlüsseltem T2med-Zugang, src/Uebergabe.php): nicht eingelöste nach kurzer Frist entfernen.
+KASSE = os.environ.get('KIENZLE_AUSTAUSCH', '/var/spool/kienzle/austausch/kasse_signatur')
+UEBERGABE_GUELTIG = 120  # Sekunden, gleich Uebergabe::GUELTIG
+UEBERGABE = {'zuletzt': 0.0}
 ABLAGE_TAKT = 10.0  # Sekunden zwischen zwei Ablage-Läufen (PHP: lib/haken.php ablage)  # Vorgänge, deren PDF sich nicht erzeugen ließ (nicht bei jedem Durchlauf erneut versuchen)
 
 
@@ -57,6 +61,34 @@ def ablage_offen(c) -> bool:
         return c.execute("SELECT COUNT(*) FROM vorgaenge WHERE status='unterschrieben' AND ablage IN ('','an_kasse')").fetchone()[0] > 0
     except Exception:  # noqa: BLE001 - Spalte fehlt, solange die Datenbank noch nicht auf Schema 8 ist
         return False
+
+
+def uebergaben_aufraeumen(ordner=None, jetzt=None, takt=30.0) -> int:
+    """Löscht abgelaufene Übergaben an die Kasse (auch wenn niemand die Seiten der Signatur öffnet). Höchstens alle `takt` Sekunden."""
+    if time.monotonic() - UEBERGABE['zuletzt'] < takt:
+        return 0
+    UEBERGABE['zuletzt'] = time.monotonic()
+    ordner = ordner or os.path.join(KASSE, 'uebergabe-kasse')
+    jetzt = time.time() if jetzt is None else jetzt
+    n = 0
+    try:
+        namen = os.listdir(ordner)
+    except OSError:
+        return 0
+    for name in namen:
+        if not (name.endswith('.json') or (name.startswith('.') and name.endswith('.tmp'))):
+            continue
+        pfad = os.path.join(ordner, name)
+        try:
+            st = os.lstat(pfad)
+            if not os.path.isfile(pfad) or os.path.islink(pfad):
+                continue
+            if st.st_mtime < jetzt - UEBERGABE_GUELTIG or st.st_mtime > jetzt + UEBERGABE_GUELTIG:
+                os.unlink(pfad)
+                n += 1
+        except OSError:
+            continue
+    return n
 
 
 def ablage_anstossen(c, jetzt=time.monotonic, starten=None) -> bool:
@@ -158,6 +190,7 @@ def main() -> int:
     while not STOP:
         try:
             einmal(c)
+            uebergaben_aufraeumen()
         except Exception as exc:  # noqa: BLE001 - der Dienst darf wegen eines Fehlers nicht enden
             padauftrag.log(f'Fehler im Durchlauf: {exc}')
         time.sleep(TAKT)

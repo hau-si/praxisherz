@@ -12,6 +12,8 @@ namespace KienzleFragebogen;
 final class Uebertragung {
     /** Nach einem Fehlschlag frühestens nach so vielen Sekunden erneut versuchen (automatisch). */
     public const PAUSE = 600;
+    /** Vermerk, solange ein Versuch läuft; bleibt nur stehen, wenn der Lauf an diesem Bogen abgebrochen ist. */
+    public const UNTERBROCHEN = 'Die automatische Ablage wurde bei diesem Bogen unterbrochen. Sie wird später erneut versucht; sonst bitte von Hand ablegen.';
 
     /** Gültiger T2med-Kontext für diese Einladung (neuester), sonst null. */
     public static function kontextFuer(array $e, ?int $jetzt = null): ?array {
@@ -162,6 +164,10 @@ final class Uebertragung {
             $token = $p ? Start::token($k, (string)$p['kontext']) : null;
             if (!$p || $token === null) continue;
             $meldung = '';
+            // Vor dem Versuch vormerken: Bricht der Lauf an diesem Bogen ab (z. B. Speicher erschöpft – nicht abfangbar), überspringt ihn der
+            // nächste Lauf für die Pause und kommt zu den anderen Bögen. Nach dem Versuch wird der Vermerk ersetzt bzw. gelöscht.
+            $vorgemerkt = $e['status'] === 'ausgefuellt';      // nur wenn gleich ein PDF entsteht (dort liegt die schwere Arbeit)
+            if ($vorgemerkt) self::fehler((string)$id, self::UNTERBROCHEN, $jetzt);
             try {
                 if ($e['status'] === 'ausgefuellt') {
                     $r = self::ablegen($k, $fhir, $e, $p, $token, $praxis, 'automatisch');
@@ -173,8 +179,12 @@ final class Uebertragung {
             } catch (\InvalidArgumentException | \RuntimeException $x) {
                 $o['fehler']++;
                 $meldung = $x->getMessage();
+            } catch (\Throwable $x) {
+                // Unerwarteter Fehler an diesem einen Bogen: die übrigen trotzdem bearbeiten. Meldung ohne Inhalte (nur die Art des Fehlers).
+                $o['fehler']++;
+                $meldung = 'Dieser Bogen lässt sich nicht automatisch ablegen (' . (new \ReflectionClass($x))->getShortName() . '). Bitte öffnen und von Hand ablegen.';
             }
-            if ($meldung !== '' || $e['auto_fehler'] !== '') self::fehler((string)$id, $meldung, $meldung !== '' ? $jetzt : 0);
+            if ($vorgemerkt || $meldung !== '' || $e['auto_fehler'] !== '') self::fehler((string)$id, $meldung, $meldung !== '' ? $jetzt : 0);
         }
         return $o;
     }

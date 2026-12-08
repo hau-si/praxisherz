@@ -16,7 +16,8 @@
  *
  * Online-Anfrage (ab 0.4.0, Kurzcode [praxisherz_anfrage] und schwebender Knopf): Der Browser verschlüsselt das Formular mit dem
  * öffentlichen Schlüssel des Praxisservers (ECDH P-256, HKDF-SHA-256, AES-256-GCM). Das Plugin speichert nur diesen Geheimtext, bis der
- * Praxisserver ihn abholt (POST /?rest_route=/praxisherz/v1/anfragen, unterschrieben wie oben), höchstens 7 Tage. Spamschutz ohne
+ * Praxisserver ihn abholt (POST /?rest_route=/praxisherz/v1/anfragen, unterschrieben wie oben), höchstens 7 Tage. Jede Anfrage ist eine eigene Zeile der
+ * Optionstabelle (ab 0.7.0; vorher eine gemeinsame Liste, in der sich gleichzeitige Absendungen überschreiben konnten). Spamschutz ohne
  * Fremddienst: Fangfeld, einmal gültiges Ticket mit Mindestzeit, Rechenaufgabe im Browser, Grenzen je Anschluss (nur als Prüfsumme).
  *
  * Automatische Aktualisierung (ab 0.5.0, abschaltbar unter Einstellungen → Praxisherz-Hinweise): Der Praxisserver schickt eine neuere
@@ -69,6 +70,7 @@ register_uninstall_hook(__FILE__, 'praxisherz_hinweise_entfernen');
 function praxisherz_hinweise_entfernen(): void {
     foreach (['praxisherz_hinweise_schluessel', 'praxisherz_hinweise_signaturschluessel', 'praxisherz_hinweise', 'praxisherz_hinweise_zuletzt', 'praxisherz_hinweise_kasten_ziel', 'praxisherz_hinweise_kasten_lage', 'praxisherz_oeffnung',
         'praxisherz_anfrage', 'praxisherz_bewertung', 'praxisherz_anfrage_geheim', 'praxisherz_anfragen', 'praxisherz_hinweise_auto', 'praxisherz_hinweise_aktualisiert'] as $o) delete_option($o);
+    foreach ([PRAXISHERZ_ANFRAGE_EINTRAG, PRAXISHERZ_ANFRAGE_TICKET, PRAXISHERZ_ANFRAGE_ZAEHLER] as $praefix) praxisherz_ablage_aelter($praefix, 9999999999);
 }
 
 // ---- Empfang ------------------------------------------------------------------------------------------------------------
@@ -472,7 +474,7 @@ function praxisherz_hinweise_seite(): void {
         . 'Eigene Überschrift: <code>[praxisherz_oeffnungszeiten titel="Sprechzeiten"]</code>, ohne Überschrift: <code>titel=""</code>.</p>'
         . '<h2>Online-Anfrage</h2>';
     $anfrage = praxisherz_anfrage_einstellungen();
-    $offen = count(praxisherz_anfragen_liste());
+    $offen = praxisherz_anfragen_zahl();
     echo $anfrage ? '<p>Eingeschaltet (in Praxisherz unter Homepage → Einrichtung). Formular an beliebiger Stelle mit <code>[praxisherz_anfrage]</code>'
         . ($anfrage['knopf'] ? '; dazu der schwebende Knopf unten rechts' : '') . '. Noch nicht abgeholt: ' . (int)$offen . ' (nur verschlüsselt gespeichert).</p>'
         : '<p>Ausgeschaltet. Einschalten in Praxisherz unter Homepage → Einrichtung → Online-Anfrage.</p>';
@@ -539,14 +541,109 @@ function praxisherz_anfrage_zaehlen(string $name, int $dauer, bool $erhoehen): i
     return $n;
 }
 
-/** Nicht abgeholte Anfragen (nur Geheimtext), ältere als PRAXISHERZ_ANFRAGE_TAGE fallen weg. */
-function praxisherz_anfragen_liste(?int $jetzt = null): array {
+// ---- Ablage: eigene Zeilen in der Optionstabelle ------------------------------------------------------------------------
+// Anfragen, eingelöste Tickets und die Zähler je Anschluss liegen je als eigene Zeile in der Optionstabelle (ohne eigene Tabelle).
+// Angelegt wird mit INSERT IGNORE: Der Name ist dort eindeutig, die Datenbank lässt von zwei gleichzeitigen Versuchen genau einen
+// gelingen. So sichert auch WordPress selbst seine Sperren. Bewusst nicht über add_option()/get_option(): die prüfen erst und schreiben
+// dann, und ihr Zwischenspeicher kennt Zeilen anderer Aufrufe nicht. Jeder Wert beginnt mit zehn Ziffern (Zeit), damit sich Altes mit
+// einem einzigen Vergleich löschen lässt.
+
+define('PRAXISHERZ_ANFRAGE_EINTRAG', 'praxisherz_afe_');   // + 16–32 Hexzeichen; Wert: Eingangszeit, „:“, Paket als JSON
+define('PRAXISHERZ_ANFRAGE_TICKET', 'praxisherz_aft_');    // + Zufallsteil des Tickets; Wert: Ablaufzeit
+define('PRAXISHERZ_ANFRAGE_ZAEHLER', 'praxisherz_afz_');   // + Art, Anschluss-Prüfsumme, Platz; Wert: Ablaufzeit
+
+/** Legt die Zeile an, wenn es den Namen noch nicht gibt. true nur für den einen Aufruf, der sie angelegt hat. */
+function praxisherz_ablage_neu(string $name, string $wert): bool {
+    global $wpdb;
+    return $wpdb->query($wpdb->prepare("INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $name, $wert)) === 1;
+}
+
+/** Zeilen mit diesem Namensanfang in der Reihenfolge des Eingangs: Name => Wert. */
+function praxisherz_ablage_liste(string $praefix, int $max): array {
+    global $wpdb;
+    $zeilen = $wpdb->get_results($wpdb->prepare("SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id ASC LIMIT %d", $wpdb->esc_like($praefix) . '%', $max), ARRAY_A);
+    $out = [];
+    foreach (is_array($zeilen) ? $zeilen : [] as $z) $out[(string)$z['option_name']] = (string)$z['option_value'];
+    return $out;
+}
+
+function praxisherz_ablage_zahl(string $praefix): int {
+    global $wpdb;
+    return (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like($praefix) . '%'));
+}
+
+function praxisherz_ablage_weg(string $name): bool {
+    global $wpdb;
+    return $wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->options} WHERE option_name = %s", $name)) === 1;
+}
+
+/** Löscht Zeilen mit diesem Namensanfang, deren Zeit (die ersten zehn Ziffern des Werts) vor $grenze liegt. */
+function praxisherz_ablage_aelter(string $praefix, int $grenze): int {
+    global $wpdb;
+    return (int)$wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND option_value < %s", $wpdb->esc_like($praefix) . '%', sprintf('%010d', max(0, $grenze))));
+}
+
+/** Nimmt einen von $grenze Plätzen (gleichzeitige Aufrufe bekommen nie denselben). false: alle belegt. */
+function praxisherz_anfrage_platz(string $name, int $grenze, int $bis): bool {
+    for ($i = 0; $i < $grenze; $i++) if (praxisherz_ablage_neu(PRAXISHERZ_ANFRAGE_ZAEHLER . $name . '_' . $i, sprintf('%010d', $bis))) return true;
+    return false;
+}
+
+/** Abgelaufenes entfernen: Anfragen nach PRAXISHERZ_ANFRAGE_TAGE, eingelöste Tickets und Zähler nach ihrer Ablaufzeit. */
+function praxisherz_anfragen_aufraeumen(int $jetzt): void {
+    praxisherz_ablage_aelter(PRAXISHERZ_ANFRAGE_EINTRAG, $jetzt - PRAXISHERZ_ANFRAGE_TAGE * 86400 + 1);
+    praxisherz_ablage_aelter(PRAXISHERZ_ANFRAGE_TICKET, $jetzt);
+    praxisherz_ablage_aelter(PRAXISHERZ_ANFRAGE_ZAEHLER, $jetzt);
+}
+
+/** Speichert eine Anfrage als eigene Zeile und liefert ihre Kennung (null: die Datenbank hat nicht gespeichert). */
+function praxisherz_anfrage_speichern(array $paket, int $zeit, ?string $id = null): ?string {
+    $wert = sprintf('%010d', max(0, $zeit)) . ':' . wp_json_encode($paket);
+    for ($versuch = 0; $versuch < 3; $versuch++) {
+        $k = $id !== null && $versuch === 0 ? $id : bin2hex(random_bytes(8));
+        if (praxisherz_ablage_neu(PRAXISHERZ_ANFRAGE_EINTRAG . $k, $wert)) return $k;
+    }
+    return null;
+}
+
+/**
+ * Frühere Ablage (bis 0.6.x: alle Anfragen in der einen Option „praxisherz_anfragen“) einmalig übernehmen. Mehrfach und gleichzeitig
+ * aufrufbar: Jede Anfrage behält ihre Kennung, doppelt angelegt wird nichts; erst danach fällt die alte Option weg.
+ */
+function praxisherz_anfragen_uebernehmen(): void {
+    $alt = get_option('praxisherz_anfragen', null);
+    if ($alt === null || $alt === false) return;
+    foreach (is_array($alt) ? $alt : [] as $id => $a) {
+        if (!is_array($a) || !is_array($a['paket'] ?? null)) continue;
+        $id = (string)$id;
+        $id = preg_match('/^[0-9a-f]{16,32}$/D', $id) ? $id : null;
+        // Gibt es die Kennung schon (zweiter Lauf zur selben Zeit), ist die Anfrage bereits übernommen.
+        if ($id !== null) praxisherz_ablage_neu(PRAXISHERZ_ANFRAGE_EINTRAG . $id, sprintf('%010d', max(0, (int)($a['zeit'] ?? 0))) . ':' . wp_json_encode($a['paket']));
+        else praxisherz_anfrage_speichern($a['paket'], (int)($a['zeit'] ?? 0));
+    }
+    delete_option('praxisherz_anfragen');
+}
+
+/** Nicht abgeholte Anfragen (nur Geheimtext) in der Reihenfolge des Eingangs: Kennung => [zeit, paket]. Ältere als PRAXISHERZ_ANFRAGE_TAGE fallen weg. */
+function praxisherz_anfragen_liste(?int $jetzt = null, int $max = 1000): array {
     $jetzt = $jetzt ?? time();
-    $l = get_option('praxisherz_anfragen', []);
-    $l = is_array($l) ? $l : [];
-    $neu = array_filter($l, function ($a) use ($jetzt) { return is_array($a) && (int)($a['zeit'] ?? 0) > $jetzt - PRAXISHERZ_ANFRAGE_TAGE * 86400; });
-    if (count($neu) !== count($l)) update_option('praxisherz_anfragen', $neu, false);
-    return $neu;
+    praxisherz_anfragen_uebernehmen();
+    praxisherz_ablage_aelter(PRAXISHERZ_ANFRAGE_EINTRAG, $jetzt - PRAXISHERZ_ANFRAGE_TAGE * 86400 + 1);
+    $out = [];
+    foreach (praxisherz_ablage_liste(PRAXISHERZ_ANFRAGE_EINTRAG, $max) as $name => $wert) {
+        $paket = preg_match('/^[0-9]{10}:/', $wert) ? json_decode(substr($wert, 11), true) : null;
+        if (!is_array($paket)) { praxisherz_ablage_weg($name); continue; }   // unlesbare Zeile: nie ausliefern, nicht ewig behalten
+        $out[substr($name, strlen(PRAXISHERZ_ANFRAGE_EINTRAG))] = ['zeit' => (int)substr($wert, 0, 10), 'paket' => $paket];
+    }
+    return $out;
+}
+
+/** Zahl der nicht abgeholten Anfragen. */
+function praxisherz_anfragen_zahl(?int $jetzt = null): int {
+    $jetzt = $jetzt ?? time();
+    praxisherz_anfragen_uebernehmen();
+    praxisherz_ablage_aelter(PRAXISHERZ_ANFRAGE_EINTRAG, $jetzt - PRAXISHERZ_ANFRAGE_TAGE * 86400 + 1);
+    return praxisherz_ablage_zahl(PRAXISHERZ_ANFRAGE_EINTRAG);
 }
 
 /** Aufbau des verschlüsselten Pakets aus dem Browser prüfen (Inhalt kann WordPress nicht lesen). */
@@ -561,7 +658,9 @@ function praxisherz_anfrage_paket($p): ?array {
 
 /**
  * Prüfung einer abgeschickten Anfrage. Liefert ['ok', paket] zum Speichern, ['still'] (Fangfeld gefüllt: scheinbar angenommen, verworfen)
- * oder ['fehler', Meldung für den Besucher]. Zählt Ticket und Anschluss erst bei Erfolg.
+ * oder ['fehler', Meldung für den Besucher]. Ticket und Plätze je Anschluss werden erst nach allen anderen Prüfungen und jeweils in einem
+ * Schritt belegt: Von mehreren gleichzeitigen Absendungen mit demselben Ticket kommt genau eine durch, und die Grenzen je Anschluss
+ * (5 je Stunde, 10 je Tag) gelten auch für gleichzeitige Absendungen.
  */
 function praxisherz_anfrage_pruefen($d, int $jetzt, string $ip): array {
     if (!is_array($d)) return ['fehler', 'Die Anfrage ist unvollständig. Bitte die Seite neu laden.'];
@@ -572,18 +671,20 @@ function praxisherz_anfrage_pruefen($d, int $jetzt, string $ip): array {
     }
     $alter = $jetzt - (int)$m[1];
     if ($alter < PRAXISHERZ_ANFRAGE_MIN_SEKUNDEN) return ['fehler', 'Bitte einen Moment warten und erneut senden.'];
-    if ($alter > 7200 || get_transient('ph_af_t_' . $m[2])) return ['fehler', 'Das Formular ist abgelaufen. Bitte die Seite neu laden.'];
+    if ($alter > 7200) return ['fehler', 'Das Formular ist abgelaufen. Bitte die Seite neu laden.'];
     if (!praxisherz_anfrage_pow_ok($ticket, (string)($d['zahl'] ?? ''), PRAXISHERZ_ANFRAGE_BITS)) return ['fehler', 'Die Sicherheitsprüfung ist fehlgeschlagen. Bitte erneut senden.'];
-    $a = praxisherz_anfrage_anschluss($ip, $jetzt);
-    if (praxisherz_anfrage_zaehlen('ph_af_h_' . $a, HOUR_IN_SECONDS, false) >= 5 || praxisherz_anfrage_zaehlen('ph_af_d_' . $a, DAY_IN_SECONDS, false) >= 10) {
-        return ['fehler', 'Von diesem Anschluss kamen heute schon viele Anfragen. Bitte rufen Sie uns an.'];
-    }
     $paket = praxisherz_anfrage_paket($d['paket'] ?? null);
     if ($paket === null) return ['fehler', 'Die Anfrage ließ sich nicht verschlüsseln. Bitte einen aktuellen Browser verwenden.'];
-    if (count(praxisherz_anfragen_liste($jetzt)) >= PRAXISHERZ_ANFRAGE_MAX) return ['fehler', 'Zurzeit sind keine Online-Anfragen möglich. Bitte rufen Sie uns an.'];
-    set_transient('ph_af_t_' . $m[2], 1, 7300);
-    praxisherz_anfrage_zaehlen('ph_af_h_' . $a, HOUR_IN_SECONDS, true);
-    praxisherz_anfrage_zaehlen('ph_af_d_' . $a, DAY_IN_SECONDS, true);
+    praxisherz_anfragen_aufraeumen($jetzt);
+    if (praxisherz_anfragen_zahl($jetzt) >= PRAXISHERZ_ANFRAGE_MAX) return ['fehler', 'Zurzeit sind keine Online-Anfragen möglich. Bitte rufen Sie uns an.'];
+    $a = praxisherz_anfrage_anschluss($ip, $jetzt);   // wechselt täglich: die Plätze des Tages brauchen kein Datum im Namen
+    $stunde = 'h_' . $a . '_' . intdiv($jetzt, HOUR_IN_SECONDS);
+    $viele = ['fehler', 'Von diesem Anschluss kamen heute schon viele Anfragen. Bitte rufen Sie uns an.'];
+    // Vorab nur nachsehen, damit eine abgewiesene Absendung ihr Ticket behält; verbindlich sind die Plätze unten.
+    if (praxisherz_ablage_zahl(PRAXISHERZ_ANFRAGE_ZAEHLER . $stunde . '_') >= 5 || praxisherz_ablage_zahl(PRAXISHERZ_ANFRAGE_ZAEHLER . 'd_' . $a . '_') >= 10) return $viele;
+    // Ticket einlösen: Die Zeile lässt sich nur einmal anlegen (bleibt bis nach dem Ende der Gültigkeit des Tickets).
+    if (!praxisherz_ablage_neu(PRAXISHERZ_ANFRAGE_TICKET . $m[2], sprintf('%010d', (int)$m[1] + 7300))) return ['fehler', 'Das Formular ist abgelaufen. Bitte die Seite neu laden.'];
+    if (!praxisherz_anfrage_platz($stunde, 5, (intdiv($jetzt, HOUR_IN_SECONDS) + 1) * HOUR_IN_SECONDS) || !praxisherz_anfrage_platz('d_' . $a, 10, $jetzt + DAY_IN_SECONDS)) return $viele;
     return ['ok', $paket];
 }
 
@@ -608,14 +709,17 @@ function praxisherz_anfrage_empfangen($anfrage) {
     $nummer = strtoupper(bin2hex(random_bytes(3)));
     if ($e[0] === 'still') return praxisherz_anfrage_antwort(['ok' => true, 'nummer' => $nummer]);
     if ($e[0] !== 'ok') return praxisherz_anfrage_antwort(['ok' => false, 'message' => $e[1]], 400);
-    $l = praxisherz_anfragen_liste();
-    $id = bin2hex(random_bytes(8));
-    $l[$id] = ['zeit' => time(), 'paket' => $e[1]];
-    update_option('praxisherz_anfragen', $l, false);
+    // Erst bestätigen, wenn die Anfrage wirklich gespeichert ist (eigene Zeile, überschreibt nichts und wird von nichts überschrieben).
+    if (praxisherz_anfrage_speichern($e[1], time()) === null) {
+        return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Die Anfrage konnte nicht gespeichert werden. Bitte laden Sie die Seite neu oder rufen Sie uns an.'], 503);
+    }
     return praxisherz_anfrage_antwort(['ok' => true, 'nummer' => $nummer]);
 }
 
-/** Praxisserver holt ab: quittierte Anfragen löschen, die nächsten (höchstens 50) zurückgeben. */
+/**
+ * Praxisserver holt ab: quittierte Anfragen löschen, die nächsten (höchstens 50) zurückgeben. Gelöscht wird nur, was der Praxisserver
+ * mit seiner Kennung quittiert hat – jede Anfrage einzeln; was währenddessen neu eingeht, bleibt unberührt.
+ */
 function praxisherz_anfragen_abgeben($anfrage) {
     $koerper = (string)$anfrage->get_body();
     if (strlen($koerper) > 65536) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'zu groß'], 413);
@@ -623,15 +727,14 @@ function praxisherz_anfragen_abgeben($anfrage) {
         praxisherz_hinweise_schluessel(), 0, time());
     if ($grund !== null) return praxisherz_anfrage_antwort(['ok' => false, 'message' => $grund], 403);
     $d = json_decode($koerper, true);
-    $l = praxisherz_anfragen_liste();
-    $weg = 0;
-    foreach (array_slice(is_array($d['quittung'] ?? null) ? $d['quittung'] : [], 0, 500) as $id) {
-        if (is_string($id) && isset($l[$id])) { unset($l[$id]); $weg++; }
+    praxisherz_anfragen_uebernehmen();
+    praxisherz_anfragen_aufraeumen(time());
+    foreach (array_slice(is_array($d) && is_array($d['quittung'] ?? null) ? $d['quittung'] : [], 0, 500) as $id) {
+        if (is_string($id) && preg_match('/^[0-9a-f]{16,32}$/D', $id)) praxisherz_ablage_weg(PRAXISHERZ_ANFRAGE_EINTRAG . $id);
     }
-    if ($weg > 0) update_option('praxisherz_anfragen', $l, false);
     $out = [];
-    foreach (array_slice($l, 0, 50, true) as $id => $a) $out[] = ['id' => (string)$id, 'zeit' => (int)$a['zeit'], 'paket' => $a['paket']];
-    return praxisherz_anfrage_antwort(['ok' => true, 'anfragen' => $out, 'offen' => count($l)]);
+    foreach (praxisherz_anfragen_liste(null, 50) as $id => $a) $out[] = ['id' => (string)$id, 'zeit' => (int)$a['zeit'], 'paket' => $a['paket']];
+    return praxisherz_anfrage_antwort(['ok' => true, 'anfragen' => $out, 'offen' => praxisherz_anfragen_zahl()]);
 }
 
 /** Formular (Kurzcode und Fenster); $p unterscheidet mehrere Formulare auf einer Seite. */

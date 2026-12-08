@@ -206,6 +206,76 @@ class Modulverwaltung(unittest.TestCase):
         self.assertEqual((self.t / 'opt' / 'test-kasse' / 'current').resolve().parent.name, '1.1.0')
         self.assertIsNone(self.mo.read_status()['installed'][0]['update'])
 
+    def test_abbruch_nach_dem_anhalten_startet_das_modul_wieder(self):
+        """Voller Datenträger beim Einspielen: Die bisherige Version läuft weiter, die Meldung ist verständlich, der Status hängt nicht."""
+        import errno
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        self.bundle('1.1.0')
+        gestartet = []
+        with mock.patch.object(self.mo, 'deploy', side_effect=OSError(errno.ENOSPC, 'No space left on device')), \
+                mock.patch.object(self.mo, 'start', side_effect=lambda names: gestartet.append(list(names))):
+            (self.t / 'anfragen' / 'module.json').write_text(json.dumps({'action': 'aktualisieren', 'id': 'test-kasse'}))
+            self.mo.handle()
+        s = self.mo.read_status()
+        self.assertIsNone(s['running'])
+        self.assertFalse(s['last']['ok'])
+        self.assertIn('Datenträger ist voll', s['last']['message'])
+        self.assertEqual(gestartet, [['kienzle-test-kasse-php.service']])
+        self.assertEqual((self.t / 'opt' / 'test-kasse' / 'current').resolve().parent.name, '1.0.0')
+        self.assertFalse((self.t / 'state' / 'arbeit' / 'test-kasse').exists())
+
+    def test_unerwarteter_fehler_nach_dem_einspielen_springt_zurueck(self):
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        (self.data() / 'kasse.sqlite').write_text('daten 1.0.0')
+        self.bundle('1.1.0')
+        with mock.patch.object(self.mo, 'register', side_effect=[OSError('nginx fehlt'), None]):
+            with self.assertRaises(self.mo.Fehler) as e:
+                self.mo.dispatch({'action': 'aktualisieren', 'id': 'test-kasse'})
+        self.assertIn('Zurück auf 1.0.0', str(e.exception))
+        self.assertEqual((self.t / 'opt' / 'test-kasse' / 'current').resolve().parent.name, '1.0.0')
+        self.assertEqual((self.data() / 'kasse.sqlite').read_text(), 'daten 1.0.0')
+
+    def test_schnappschuss_erst_nach_paketen_und_ohne_reste(self):
+        """Scheitern die Pakete, wird nichts kopiert; ein abgebrochener Schnappschuss bleibt nicht liegen."""
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        self.bundle('1.1.0')
+        snaps = self.t / 'state' / 'schnappschuesse' / 'test-kasse'
+        with mock.patch.object(self.mo, 'packages', side_effect=self.mo.Fehler('Pakete ließen sich nicht installieren')):
+            with self.assertRaises(self.mo.Fehler):
+                self.mo.dispatch({'action': 'aktualisieren', 'id': 'test-kasse'})
+        self.assertFalse(snaps.exists() and any(snaps.iterdir()))
+        with mock.patch.object(self.mo.shutil, 'copytree', side_effect=OSError(28, 'voll')):
+            with self.assertRaises(OSError):
+                self.mo.snapshot('test-kasse', '1.0.0')
+        self.assertEqual(list(snaps.iterdir()), [])
+
+    def test_naechtlicher_lauf_hat_einen_dienst_ohne_schreibschutz(self):
+        """Der stündliche Prüfdienst ist schreibgeschützt und installiert deshalb nie; das macht nachts ein eigener Dienst."""
+        vorlagen = ROOT / 'installer' / 'vorlagen'
+        pruefen = (vorlagen / 'kienzle-module-pruefen.service').read_text(encoding='utf-8')
+        auto = (vorlagen / 'kienzle-module-auto.service').read_text(encoding='utf-8')
+        timer = (vorlagen / 'kienzle-module-auto.timer').read_text(encoding='utf-8')
+        self.assertIn('ProtectSystem=full', pruefen)
+        self.assertIn('kienzle-module pruefen\n', pruefen)
+        self.assertNotIn('ProtectSystem', auto.replace('# Ohne ProtectSystem', ''))
+        self.assertIn('ExecStart=/opt/kienzle/core/current/bin/kienzle-module automatisch\n', auto)
+        self.assertIn('OnCalendar=*-*-* 02:', timer)
+        install = (ROOT / 'installer' / 'install.sh').read_text(encoding='utf-8')
+        self.assertIn('kienzle-module-auto.timer kienzle-aushang.timer', install)       # eingeschaltet
+        # Das Programm: „pruefen“ ohne --sofort aktualisiert nicht, „automatisch“ schon.
+        import importlib.machinery
+        import importlib.util
+        lader = importlib.machinery.SourceFileLoader('kienzle_module_bin', str(ROOT / 'core' / 'bin' / 'kienzle-module'))
+        prog = importlib.util.module_from_spec(importlib.util.spec_from_loader('kienzle_module_bin', lader))
+        lader.exec_module(prog)
+        with mock.patch.object(prog.mo, 'check', return_value={}), mock.patch.object(prog.mo, 'auto_update') as auto_update:
+            self.assertEqual(prog.main(['pruefen']), 0)
+            auto_update.assert_not_called()
+            self.assertEqual(prog.main(['automatisch']), 0)
+            auto_update.assert_called_once()
+            self.assertEqual(prog.main(['pruefen', '--sofort']), 0)
+            self.assertEqual(auto_update.call_count, 2)
+
     def test_nicht_waehrend_beschaeftigt(self):
         self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
         (self.data() / 'BESCHAEFTIGT').write_text('')

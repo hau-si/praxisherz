@@ -201,7 +201,8 @@ final class SumUpClient {
         $ende = $this->terminalEnde($payment);
         if ($ende !== null) return ['status' => $ende];
         $bisher = $payment['payment_status'];
-        return ['status' => in_array($bisher, ['starting', 'unknown'], true) ? 'unknown' : $bisher];
+        // „ohne_umsatz“: SumUp kennt zu dieser Zahlung (noch) nichts, und auch das Terminal nennt kein Ende.
+        return ['status' => in_array($bisher, ['starting', 'unknown'], true) ? 'unknown' : $bisher, 'ohne_umsatz' => true];
     }
 
     private function umsatzAuswerten(mixed $umsatz, string $feld, mixed $gesucht, array $zahlung): array {

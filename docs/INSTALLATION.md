@@ -127,3 +127,7 @@ Mehrfaches Ausführen ist erlaubt; Schlüssel, Zertifizierungsstelle, Daten und 
    wenn auch der ausgefallen ist, Auswahl 5 „Onlinespeicher“)
    (Ablage, Passwort). Bei SFTP zeigt der Installer den neuen SSH-Schlüssel des Servers; ihn kurz am NAS erlauben.
 3. Servername und Zertifizierungsstelle sind die alten: Die Arbeitsplätze müssen nichts neu einrichten.
+4. Am Ende installiert der Installer die gesicherten Module wieder und legt die Drucker der Praxis neu an. Was er nicht selbst
+   herstellen kann, listet er unter „Nach der Wiederherstellung ist noch zu tun“ auf (z. B. ein Modul, das gerade nur in einer
+   älteren Version angeboten wird, einen ausgeschalteten Drucker oder das Kennwort einer Dateifreigabe). Fehlende Module zeigt
+   auch Einrichtung → Sicherung als Warnung, bis sie installiert sind.

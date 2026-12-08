@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleQm\{Ansicht, Befragung, BefragungAnsicht, Dokumente, Gerueste, Import};
+use KienzleQm\{Ansicht, Befragung, BefragungAnsicht, Dokumente, Gerueste, Import, Konflikt};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -160,6 +160,7 @@ try {
     $dok = $dokId ? Dokumente::dokument($dokId) : null;
     if ($dokId && (!$dok || ($dok['gueltig'] === null && !$r['schreiben'] && !$r['vidieren']))) { http_response_code(404); echo 'Dokument nicht gefunden.'; exit; }
 
+    $konflikt = null;   // Meldung, wenn das Speichern aus dem Editor auf eine zwischenzeitliche Änderung traf
     if ($methode === 'POST') {
         if ($fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
         $aktion = (string)($_POST['aktion'] ?? '');
@@ -179,8 +180,14 @@ try {
                     qm_weiter($base . '/dokument/' . $id . '?bearbeiten=1', 'angelegt');
                 case 'speichern':
                     $darf($r['schreiben'] && $dok !== null);
-                    Dokumente::eigenschaftenSpeichern($dokId, $_POST, $wer);
-                    Dokumente::inhaltSpeichern($dokId, (string)($_POST['inhalt'] ?? ''), (string)($_POST['notiz'] ?? ''), $wer);
+                    try {
+                        Dokumente::speichern($dokId, $_POST, is_string($_POST['stand'] ?? null) ? $_POST['stand'] : '', $wer);
+                    } catch (Konflikt $e) {
+                        // Inzwischen von jemand anderem geändert: nichts überschreiben und nicht weiterleiten (dabei ginge die Eingabe verloren),
+                        // sondern den Editor mit der eigenen Eingabe und dem neuen Stand noch einmal zeigen.
+                        $konflikt = $e->getMessage();
+                        break;
+                    }
                     qm_weiter($zuDok . '?ansicht=entwurf', 'gespeichert');
                 case 'einreichen':
                     $darf($r['schreiben'] && $dok !== null);
@@ -188,7 +195,7 @@ try {
                     qm_weiter($zuDok . '?ansicht=entwurf', 'eingereicht');
                 case 'vidieren':
                     $darf($r['vidieren'] && $dok !== null);
-                    Dokumente::vidieren($dokId, $wer, trim((string)($_POST['kuerzel'] ?? '')), null, !empty($_POST['erneut']));
+                    Dokumente::vidieren($dokId, $wer, trim((string)($_POST['kuerzel'] ?? '')), null, !empty($_POST['erneut']), is_string($_POST['stand'] ?? null) ? $_POST['stand'] : '');
                     qm_weiter($zuDok, 'vidiert');
                 case 'zurueckweisen':
                     $darf($r['vidieren'] && $dok !== null);
@@ -276,6 +283,14 @@ try {
     $ok = is_string($_GET['ok'] ?? null) ? $_GET['ok'] : null;
     $fehler = is_string($_GET['fehler'] ?? null) && is_string($_GET['s'] ?? null) && hash_equals(qm_zeichen($_GET['fehler']), $_GET['s']) ? $_GET['fehler'] : null;
     $meldung = Ansicht::meldung($ok, $fehler);
+    if ($konflikt !== null) {
+        http_response_code(409);
+        $dok = Dokumente::dokument($dokId);
+        if (!$dok) { echo 'Dokument nicht gefunden.'; exit; }
+        Ansicht::$eingabe = $_POST;
+        $_GET['bearbeiten'] = '1';
+        $meldung = Ansicht::meldung(null, $konflikt);
+    }
     $inhalt = match ($seite) {
         '/' => Ansicht::start($meldung),
         '/handbuch' => Ansicht::handbuch($_GET, $meldung, $r['vorlegen'] ? $k->personen() : []),

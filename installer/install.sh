@@ -312,7 +312,7 @@ install -m 0644 "$vorlagen/kienzle-zertifikat.service" "$vorlagen/kienzle-zertif
   "$vorlagen/kienzle-ueberblick.path" "$vorlagen/kienzle-ueberblick.service" "$vorlagen/kienzle-ueberblick.timer" \
   "$vorlagen/kienzle-drucker.path" "$vorlagen/kienzle-drucker-anwenden.service" "$vorlagen/kienzle-drucker.timer" \
   "$vorlagen/kienzle-servername.path" "$vorlagen/kienzle-servername-anwenden.service" "$vorlagen/kienzle-neustart.path" "$vorlagen/kienzle-neustart-anwenden.service" \
-  "$vorlagen/kienzle-module.path" "$vorlagen/kienzle-module-anwenden.service" "$vorlagen/kienzle-module-pruefen.service" "$vorlagen/kienzle-module-pruefen.timer" \
+  "$vorlagen/kienzle-module.path" "$vorlagen/kienzle-module-anwenden.service" "$vorlagen/kienzle-module-pruefen.service" "$vorlagen/kienzle-module-pruefen.timer" "$vorlagen/kienzle-module-auto.service" "$vorlagen/kienzle-module-auto.timer" \
   "$vorlagen/kienzle-aushang.service" "$vorlagen/kienzle-aushang.timer" \
   "$vorlagen/kienzle-uebersetzung-lokal.service" "$vorlagen/kienzle-libretranslate.service" \
   /etc/systemd/system/
@@ -333,7 +333,9 @@ if [ -z "$nosystemd" ]; then
   systemctl disable --now "php$phpv-fpm.service" >/dev/null 2>&1 || true
   systemctl enable --now kienzle-core-php.service kienzle-zertifikat.timer kienzle-firewall.path
   systemctl enable kienzle-firewall.service kienzle-update-start.service
-  systemctl enable --now kienzle-update.path kienzle-update-pruefen.timer kienzle-lizenz.path kienzle-lizenz.timer kienzle-verbindungen.path kienzle-ablage.timer kienzle-ablage-lauschen.timer kienzle-nachrichten.timer kienzle-sicherung.path kienzle-sicherung.timer kienzle-ueberblick.path kienzle-ueberblick.timer kienzle-drucker.path kienzle-drucker.timer kienzle-servername.path kienzle-neustart.path kienzle-module.path kienzle-module-pruefen.timer kienzle-aushang.timer
+  systemctl enable --now kienzle-update.path kienzle-update-pruefen.timer kienzle-lizenz.path kienzle-lizenz.timer kienzle-verbindungen.path kienzle-ablage.timer kienzle-ablage-lauschen.timer kienzle-nachrichten.timer kienzle-sicherung.path kienzle-sicherung.timer kienzle-ueberblick.path kienzle-ueberblick.timer kienzle-drucker.path kienzle-drucker.timer kienzle-servername.path kienzle-neustart.path kienzle-module.path kienzle-module-pruefen.timer kienzle-module-auto.timer kienzle-aushang.timer
+  # Die Pfad-Einheit der Verbindungen achtet seit Basis 0.22 auf ein Muster (je Auftrag eine Datei): eine laufende Einheit übernimmt das erst nach einem Neustart.
+  systemctl try-restart kienzle-verbindungen.path || true
   # Druckserver: CUPS und smbd; nmbd (NetBIOS) und der AD-Dienst werden nicht gebraucht.
   systemctl disable --now nmbd.service samba-ad-dc.service >/dev/null 2>&1 || true
   systemctl enable avahi-daemon.service cups.service smbd.service >/dev/null 2>&1 || true
@@ -375,6 +377,11 @@ if [ -n "$auto_names" ]; then
 fi
 /opt/kienzle/core/current/bin/kienzle-ueberblick sammeln >/dev/null || echo 'Hinweis: Einrichtungs-Überblicke der Module nicht lesbar.'
 /opt/kienzle/core/current/bin/kienzle-module pruefen --sofort >/dev/null 2>&1 || true   # Angebot für Einrichtung → Module (GitHub darf fehlen)
+if [ -n "$restore" ]; then
+  # Nach der Komplett-Wiederherstellung: gesicherte Module wieder installieren, Drucker anlegen, den Rest auflisten.
+  schritt='Module und Drucker nach der Wiederherstellung'; echo '== Module und Drucker nach der Wiederherstellung'
+  /opt/kienzle/core/current/bin/kienzle-sicherung nacharbeit || echo 'Hinweis: Module und Drucker bitte unter Einrichtung → Module und Praxis → Drucker prüfen.'
+fi
 if [ -n "$admin_reset" ]; then /opt/kienzle/core/current/bin/kienzle-admin zuruecksetzen "$admin_reset"; fi
 if [ -n "$nosystemd" ] || [ -n "$update" ]; then exit 0; fi
 if ! /opt/kienzle/core/current/bin/kienzle-admin benutzer 2>/dev/null | grep -q 'Basis-Admin'; then

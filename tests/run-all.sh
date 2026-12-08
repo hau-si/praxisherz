@@ -7,6 +7,12 @@ cd -- "$(dirname -- "$0")/.."
 PYTHONPYCACHEPREFIX=$(mktemp -d); export PYTHONPYCACHEPREFIX; trap 'rm -rf -- "$PYTHONPYCACHEPREFIX"' EXIT
 
 step() { printf '\n== %s\n' "$*"; }
+# Prüfwerkzeuge (ruff, shellcheck): am eigenen Rechner dürfen sie fehlen. In den Läufen auf GitHub setzt der Workflow
+# PRUEFWERKZEUGE=pflicht – fehlt dort eines, schlägt der Lauf fehl, statt die Prüfung still zu überspringen.
+werkzeug_fehlt() {
+  if [ "${PRUEFWERKZEUGE:-}" = pflicht ]; then echo "$1 fehlt, ist in diesem Lauf aber Pflicht (PRUEFWERKZEUGE=pflicht)."; exit 1; fi
+  echo "$1 nicht installiert – übersprungen."
+}
 
 step 'Versionsangaben'
 grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$' core/VERSION || { echo 'core/VERSION ungültig'; exit 1; }
@@ -25,12 +31,12 @@ python3 -B vm/tests/test_vm.py
 bash -n vm/bauen.sh
 
 step 'Python: Syntax und Stil'
-python_bins=(core/bin/kienzle-module core/bin/kienzle-modul-pruefen core/bin/kienzle-zertifikat core/bin/kienzle-web core/bin/kienzle-firewall core/bin/kienzle-update core/bin/kienzle-lizenz core/bin/kienzle-verbindungen core/bin/kienzle-ablage core/bin/kienzle-sicherung core/bin/kienzle-ueberblick core/bin/kienzle-drucker core/bin/kienzle-servername scripts/release-bauen scripts/release-signieren)
+python_bins=(core/bin/kienzle-module core/bin/kienzle-modul-pruefen core/bin/kienzle-zertifikat core/bin/kienzle-web core/bin/kienzle-firewall core/bin/kienzle-update core/bin/kienzle-lizenz core/bin/kienzle-verbindungen core/bin/kienzle-ablage core/bin/kienzle-sicherung core/bin/kienzle-ueberblick core/bin/kienzle-drucker core/bin/kienzle-servername core/bin/kienzle-neustart core/bin/kienzle-nachrichten scripts/release-bauen scripts/release-signieren)
 python3 -B -m py_compile core/lib/kienzle/*.py "${python_bins[@]}" tests/core/*.py tests/integration/*.py
 if command -v ruff >/dev/null; then
   ruff check --no-cache --select E,F,W,B --line-length 180 core tests "${python_bins[@]}"
 else
-  echo 'ruff nicht installiert – Stilprüfung übersprungen.'
+  werkzeug_fehlt ruff
 fi
 
 step 'PHP: Syntax'
@@ -50,7 +56,7 @@ echo 'in Ordnung'
 
 step 'Shell: Syntax'
 bash -n tests/run-all.sh installer/install.sh tests/integration/nginx.sh scripts/schluessel-erzeugen
-if command -v shellcheck >/dev/null; then shellcheck -S warning tests/run-all.sh installer/install.sh tests/integration/nginx.sh; else echo 'shellcheck nicht installiert – übersprungen.'; fi
+if command -v shellcheck >/dev/null; then shellcheck -S warning tests/run-all.sh installer/install.sh tests/integration/nginx.sh iso/bauen.sh vm/bauen.sh scripts/starter-bauen scripts/schluessel-erzeugen; else werkzeug_fehlt shellcheck; fi
 
 step 'Python: Prüfprogramm, Zertifikate, nginx-Vorlage (tests/core)'
 python3 -B -m unittest discover -s tests/core
@@ -62,7 +68,7 @@ if command -v node >/dev/null; then
 fi
 
 step 'PHP: Basis (tests/php)'
-for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/zeiten.php tests/php/aushang.php tests/php/karten.php; do echo "-- $t"; php "$t"; done
+for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/zeiten.php tests/php/aushang.php tests/php/karten.php tests/php/routen_rollen.php; do echo "-- $t"; php "$t"; done
 
 step 'Lizenzserver (lizenzserver/tests)'
 php lizenzserver/tests/lizenzserver.php
@@ -72,7 +78,7 @@ php lizenzserver/tests/verwaltung.php
 grep -Eq "^## $(cat lizenzserver/VERSION)\$" lizenzserver/RELEASE.md || { echo 'lizenzserver/RELEASE.md: Abschnitt für die Version fehlt'; exit 1; }
 
 step 'Modul Kasse (modules/kasse/tests)'
-for t in critical reader-cancel invoice t2med-invoice letterxpress letterdrucker auto-print settings tax goae-t2med cash transfer print-format mail-mime suite fhir-error startseite review discard goae-verzeichnis signatur-ablage rechnungsvorlagen buchhaltung hoechstwert versand; do
+for t in critical reader-cancel invoice t2med-invoice letterxpress letterdrucker auto-print settings tax goae-t2med cash transfer print-format mail-mime suite fhir-error startseite review discard goae-verzeichnis signatur-ablage rechnungsvorlagen buchhaltung hoechstwert versand karte-abgleich; do
   echo "-- $t"; php "modules/kasse/tests/$t.php"
 done
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/kasse/module.toml | head -1)" modules/kasse/VERSION || { echo 'modules/kasse/VERSION passt nicht zu module.toml'; exit 1; }

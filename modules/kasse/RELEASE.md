@@ -1,5 +1,21 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.102
+
+Fehlerbehebungen nach der Durchsicht.
+
+- **Kartenterminal bleibt nicht mehr dauerhaft belegt.** Bleibt eine Kartenzahlung ungeklärt, weil die Antwort von SumUp verloren ging, und kennt
+  SumUp zehn Minuten lang keinen Umsatz dazu, gilt die Zahlung als nicht erfolgt. Wer stornieren darf, kann sie auch sofort mit
+  „Am Terminal geprüft: nicht bezahlt“ beenden (frühestens nach zwei Minuten, nur wenn SumUp keinen Umsatz meldet; wird mit dem Anmeldenamen protokolliert).
+  Einen Tag lang fragt die Kasse bei SumUp nach, ob die Zahlung doch noch eingegangen ist, und meldet das dann.
+- **Kartenzahlungen werden im Hintergrund abgeglichen** (neuer Dienst, jede Minute). Wird das Fenster während der Zahlung geschlossen, erfasst die
+  Kasse die Zahlung trotzdem und zeigt den Hinweis „Kartenzahlung ohne Abschluss“.
+- **Lexware Office: keine doppelten Belege mehr.** Ist unklar, ob ein Beleg angekommen ist, sendet die Kasse ihn nicht mehr von selbst erneut.
+  Unter Einstellungen → Buchhaltung steht dann „bitte prüfen“; nach dem Nachsehen in Lexware Office wählen Sie „vorhanden“ oder „erneut senden“.
+- **Übergabe aus der Signatur:** wird nach dem Einlösen sofort gelöscht, gilt nur noch zwei Minuten und ist verschlüsselt (Signatur ab 0.1.0-beta.73;
+  Übergaben einer älteren Signatur funktionieren weiter).
+- Datenbank der Kasse: Version 32. Nicht gegen echtes SumUp oder Lexware Office, nicht im Browser und nicht auf der VM geprüft.
+
 ## 2.3.4-beta.101
 
 - Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Menüwege an die heutige Seitenleiste angepasst (Einrichtung → Module, Einrichtung → Verbindungen, Einrichtung → T2med → Drittanbieter-Anbindung); ergänzt: Abzeichen des Versandwegs am Patientennamen, SMS nur an gültige Handynummern und Postversand ohne Handynummer, erneutes Kassieren nach Storno, Protokoll bei Änderungen an Leistungen. Keine Änderung am Programm.

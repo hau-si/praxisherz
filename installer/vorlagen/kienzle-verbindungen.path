@@ -1,9 +1,10 @@
-# Praxisherz: Änderungen an zentralen Verbindungen übernehmen (Anfragedatei von ks-core).
+# Praxisherz: Änderungen an zentralen Verbindungen übernehmen (Auftragsdateien von ks-core).
+# Je Auftrag eine Datei verbindungen-<Zeit>-<Zufall>.json; die frühere einzelne Datei verbindungen.json passt ebenfalls auf das Muster.
 [Unit]
 Description=Praxisherz Verbindungen
 
 [Path]
-PathExists=/var/lib/kienzle/core/anfragen/verbindungen.json
+PathExistsGlob=/var/lib/kienzle/core/anfragen/verbindungen*.json
 Unit=kienzle-verbindungen-anwenden.service
 
 [Install]

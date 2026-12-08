@@ -172,6 +172,7 @@ final class Urlaub {
                     $eigen = isset($ev[$a['praxis']]);
                     if ($eigen && $a['status'] === 'genehmigt') { $alt[$a['praxis'] . '|' . $a['von'] . '|' . $a['bis']] = $a; continue; }
                     if ($a['status'] === 'zurueck' && !$eigen) continue;
+                    if ($a['art'] === 'krank') continue;   // Krankheit liegt über dem Praxisurlaub und teilt ihn nicht (die Tage zählen dann nicht als Urlaub)
                     for ($d = max((string)$a['von'], $ab), $i = 0; $d <= min((string)$a['bis'], $bis) && $i < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $i++) {
                         if ($a['status'] === 'zurueck') $weg[$a['praxis']][$d] = true; else $belegt[$d] = true;
                     }
@@ -353,12 +354,52 @@ final class Urlaub {
         return $n;
     }
 
-    public static function tage(array $m, string $von, string $bis, string $halb = '', ?string $ab = null, ?string $ende = null): float {
+    /** @param array<string,true> $ohne Tage, die nicht zählen (Krankheitstage im Urlaub, {@see krankSatz}) */
+    public static function tage(array $m, string $von, string $bis, string $halb = '', ?string $ab = null, ?string $ende = null, array $ohne = []): float {
         $n = 0.0;
         $von = $ab !== null ? max($von, $ab) : $von;
         $bis = $ende !== null ? min($bis, $ende) : $bis;
-        for ($d = $von, $i = 0; $d <= $bis && $i < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $i++) if (self::arbeitstag($m, $d)) $n += min($halb !== '' ? 0.5 : 1.0, self::anteil($d, $m));
+        for ($d = $von, $i = 0; $d <= $bis && $i < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $i++) if (!isset($ohne[$d]) && self::arbeitstag($m, $d)) $n += min($halb !== '' ? 0.5 : 1.0, self::anteil($d, $m));
         return $n;
+    }
+
+    /**
+     * Tage im Zeitraum, an denen die Person krank eingetragen ist. Krankheit kann über genehmigtem oder beantragtem Urlaub liegen
+     * ({@see beantragen}); diese Tage kosten dann keinen Urlaub (§ 9 Bundesurlaubsgesetz), der Urlaubseintrag selbst bleibt unverändert.
+     * @return array<string,true>
+     */
+    public static function krankSatz(int $ma, string $von, string $bis): array {
+        $st = self::pdo()->prepare('SELECT von, bis FROM abwesenheiten WHERE mitarbeiter = ? AND art = \'krank\' AND status = \'genehmigt\' AND von <= ? AND bis >= ?');
+        $st->execute([$ma, $bis, $von]);
+        $out = [];
+        foreach ($st->fetchAll() as $a) for ($d = max((string)$a['von'], $von), $i = 0; $d <= min((string)$a['bis'], $bis) && $i < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $i++) $out[$d] = true;
+        return $out;
+    }
+
+    /** Arbeitstage eines Eintrags, wie sie zählen: bei Urlaub ohne die Tage, an denen die Person krank eingetragen ist. */
+    public static function tageVon(array $m, array $a): float {
+        $ohne = $a['art'] === 'urlaub' ? self::krankSatz((int)$m['id'], (string)$a['von'], (string)$a['bis']) : [];
+        return self::tage($m, (string)$a['von'], (string)$a['bis'], (string)$a['halb'], null, null, $ohne);
+    }
+
+    /**
+     * Prüfen und Eintragen als ein Schritt: Die Datenbank ist für andere Schreibende gesperrt, bis $f fertig ist. So legt ein Doppelklick
+     * (zwei gleichzeitige Anfragen) nicht zwei gleiche Anträge an – die zweite Anfrage sieht den ersten Eintrag und wird abgelehnt.
+     */
+    private static function gesperrt(callable $f): mixed {
+        $p = self::pdo();
+        if ($p->inTransaction()) return $f();
+        $p->beginTransaction();
+        try {
+            // Gleich als Erstes schreiben (ändert nichts): Damit hält diese Anfrage die Schreibsperre, bevor sie liest; eine zweite wartet (busy_timeout).
+            $p->exec('UPDATE einstellungen SET wert = wert WHERE 0');
+            $r = $f();
+            $p->commit();
+            return $r;
+        } catch (\Throwable $e) {
+            $p->rollBack();
+            throw $e;
+        }
     }
 
     // ---- Abwesenheiten --------------------------------------------------------------------------------------------------------
@@ -386,7 +427,12 @@ final class Urlaub {
     public static function belegung(string $von, string $bis): array {
         $out = [];
         foreach (self::liste(null, $von, $bis) as $a) {
-            for ($d = max($a['von'], $von), $i = 0; $d <= min($a['bis'], $bis) && $i < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $i++) $out[(int)$a['mitarbeiter']][$d] = $a;
+            for ($d = max($a['von'], $von), $i = 0; $d <= min($a['bis'], $bis) && $i < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $i++) {
+                // Krank im Urlaub: An dem Tag gilt „krank“; der Urlaub darunter steht in „unter“ (wer „krank“ nicht sehen darf, sieht weiter den Urlaub).
+                $da = $out[(int)$a['mitarbeiter']][$d] ?? null;
+                if ($da && $da['art'] === 'krank' && $a['art'] !== 'krank') { $out[(int)$a['mitarbeiter']][$d]['unter'] ??= $a; continue; }
+                $out[(int)$a['mitarbeiter']][$d] = $da && $a['art'] === 'krank' ? $a + ['unter' => $da] : $a;
+            }
         }
         return $out;
     }
@@ -411,20 +457,36 @@ final class Urlaub {
         $notiz = $art === 'krank' ? '' : Personal::zeile($d['notiz'] ?? '', 'Notiz', 200, true);   // bei „krank“ nie ein Grund
         $tage = self::tage($m, $von, $bis, $halb);
         if (in_array($art, ['urlaub', 'ausgleich'], true) && $tage <= 0) throw new InvalidArgumentException('In diesem Zeitraum liegt kein Arbeitstag. Bitte den Vertragsstand (Arbeitstage) und die Daten prüfen.');
-        foreach (self::liste((int)$m['id'], $von, $bis) as $a) {
-            throw new InvalidArgumentException('In diesem Zeitraum ist schon etwas eingetragen: ' . self::ARTEN[$a['art']] . ' ' . self::spanne((string)$a['von'], (string)$a['bis']) . '.');
-        }
-        if ($art === 'urlaub' && !$leitung) {
-            for ($j = (int)substr($von, 0, 4); $j <= (int)substr($bis, 0, 4); $j++) {
-                $braucht = self::tage($m, $von, $bis, $halb, "$j-01-01", "$j-12-31");
-                $frei = self::konto($m, $j)['frei'];
-                if ($braucht > $frei + 0.001) throw new InvalidArgumentException('Dafür reichen Ihre Urlaubstage ' . $j . ' nicht: ' . self::tageText($braucht) . ' gebraucht, ' . self::tageText(max(0.0, $frei)) . ' frei.');
+        // Prüfungen und Eintragen zusammen (siehe gesperrt): zwei gleichzeitige Anfragen ergeben nie zwei Einträge für dieselben Tage.
+        $id = self::gesperrt(function () use ($m, $art, $von, $bis, $halb, $notiz, $wer, $leitung): int {
+            foreach (self::liste((int)$m['id'], $von, $bis) as $a) {
+                // Krank im Urlaub: Die Krankheit wird über den Urlaub gelegt, die Urlaubstage dieser Tage sind dann nicht verbraucht.
+                if ($art === 'krank' && $a['art'] === 'urlaub') continue;
+                throw new InvalidArgumentException('In diesem Zeitraum ist schon etwas eingetragen: ' . self::ARTEN[$a['art']] . ' ' . self::spanne((string)$a['von'], (string)$a['bis']) . '.');
             }
-        }
-        self::pdo()->prepare('INSERT INTO abwesenheiten (mitarbeiter, art, von, bis, halb, status, notiz, login, name, zeit, e_login, e_name, e_zeit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([(int)$m['id'], $art, $von, $bis, $halb, $leitung ? 'genehmigt' : 'beantragt', $notiz, (string)$wer['login'], (string)$wer['name'], time(),
-                $leitung ? (string)$wer['login'] : '', $leitung ? (string)$wer['name'] : '', $leitung ? time() : 0]);
-        $id = (int)self::pdo()->lastInsertId();
+            if ($art === 'urlaub' && !$leitung) {
+                for ($j = (int)substr($von, 0, 4); $j <= (int)substr($bis, 0, 4); $j++) {
+                    $braucht = self::tage($m, $von, $bis, $halb, "$j-01-01", "$j-12-31");
+                    $k = self::konto($m, $j);
+                    $frei = $k['frei'];
+                    if ($braucht > $frei + 0.001) throw new InvalidArgumentException('Dafür reichen Ihre Urlaubstage ' . $j . ' nicht: ' . self::tageText($braucht) . ' gebraucht, ' . self::tageText(max(0.0, $frei)) . ' frei.');
+                    // Rest aus dem Vorjahr, der am Verfallstag wegfällt, zählt nur für Tage bis dahin. Für Tage danach bleibt, was nach dem Verfall noch frei ist.
+                    if ($k['verfaellt'] > 0) {
+                        $vor = self::tage($m, $von, $bis, $halb, "$j-01-01", $k['verfall']);
+                        $nach = $braucht - $vor;
+                        $danach = $frei - $vor - max(0.0, $k['verfaellt'] - $vor);
+                        if ($nach > $danach + 0.001) {
+                            throw new InvalidArgumentException('Dafür reichen Ihre Urlaubstage ' . $j . ' nicht: Für Tage nach dem ' . Personal::d($k['verfall']) . ' werden ' . self::tageText($nach) . ' gebraucht, frei sind dann '
+                                . self::tageText(max(0.0, $danach)) . '. Resturlaub aus ' . ($j - 1) . ' (' . self::tageText($k['verfaellt']) . ') verfällt am ' . Personal::d($k['verfall']) . ' und lässt sich nur bis dahin nehmen.');
+                        }
+                    }
+                }
+            }
+            self::pdo()->prepare('INSERT INTO abwesenheiten (mitarbeiter, art, von, bis, halb, status, notiz, login, name, zeit, e_login, e_name, e_zeit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([(int)$m['id'], $art, $von, $bis, $halb, $leitung ? 'genehmigt' : 'beantragt', $notiz, (string)$wer['login'], (string)$wer['name'], time(),
+                    $leitung ? (string)$wer['login'] : '', $leitung ? (string)$wer['name'] : '', $leitung ? time() : 0]);
+            return (int)self::pdo()->lastInsertId();
+        });
         if ($art !== 'krank') Personal::merken((int)$m['id'], $wer, self::ARTEN[$art] . ' ' . self::spanne($von, $bis) . ($leitung ? ' eingetragen' : ' beantragt'));
         return $id;
     }
@@ -434,8 +496,10 @@ final class Urlaub {
         $a = self::eintrag($id);
         if (!$a || $a['status'] !== 'beantragt') throw new InvalidArgumentException('Diesen Antrag gibt es nicht mehr, oder er ist schon entschieden.');
         $antwort = Personal::zeile($antwort, 'Antwort', 200, true);
-        self::pdo()->prepare('UPDATE abwesenheiten SET status = ?, antwort = ?, e_login = ?, e_name = ?, e_zeit = ?, gesehen = ? WHERE id = ? AND status = \'beantragt\'')
-            ->execute([$ja ? 'genehmigt' : 'abgelehnt', $antwort, (string)$wer['login'], (string)$wer['name'], time(), $a['login'] === $wer['login'] ? 1 : 0, $id]);
+        $st = self::pdo()->prepare('UPDATE abwesenheiten SET status = ?, antwort = ?, e_login = ?, e_name = ?, e_zeit = ?, gesehen = ? WHERE id = ? AND status = \'beantragt\'');
+        $st->execute([$ja ? 'genehmigt' : 'abgelehnt', $antwort, (string)$wer['login'], (string)$wer['name'], time(), $a['login'] === $wer['login'] ? 1 : 0, $id]);
+        // Zwei Entscheidungen im selben Augenblick: nur die erste gilt (und steht im Verlauf).
+        if ($st->rowCount() !== 1) throw new InvalidArgumentException('Diesen Antrag gibt es nicht mehr, oder er ist schon entschieden.');
         Personal::merken((int)$a['mitarbeiter'], $wer, self::ARTEN[$a['art']] . ' ' . self::spanne((string)$a['von'], (string)$a['bis']) . ($ja ? ' genehmigt' : ' abgelehnt'));
         return $a;
     }
@@ -654,13 +718,14 @@ final class Urlaub {
         $letzter = "$jahr-12-31";
         $verfall = self::verfall($jahr);
         $genommen = $geplant = $beantragt = $bisVerfall = 0.0;
+        $krank = self::krankSatz($ma, $erster, $letzter);   // krank im Urlaub: diese Tage kosten keinen Urlaub
         foreach (self::liste($ma, $erster, $letzter) as $a) {
             if ($a['art'] !== 'urlaub') continue;
-            $t = self::tage($m, (string)$a['von'], (string)$a['bis'], (string)$a['halb'], $erster, $letzter);
-            if ($verfall !== '') $bisVerfall += self::tage($m, (string)$a['von'], (string)$a['bis'], (string)$a['halb'], $erster, $verfall);
+            $t = self::tage($m, (string)$a['von'], (string)$a['bis'], (string)$a['halb'], $erster, $letzter, $krank);
+            if ($verfall !== '') $bisVerfall += self::tage($m, (string)$a['von'], (string)$a['bis'], (string)$a['halb'], $erster, $verfall, $krank);
             if ($a['status'] === 'beantragt') $beantragt += $t;
             else {
-                $vorbei = self::tage($m, (string)$a['von'], (string)$a['bis'], (string)$a['halb'], $erster, min($letzter, $heute));
+                $vorbei = self::tage($m, (string)$a['von'], (string)$a['bis'], (string)$a['halb'], $erster, min($letzter, $heute), $krank);
                 $genommen += $vorbei;
                 $geplant += $t - $vorbei;
             }

@@ -16,12 +16,19 @@ try {
     if ($haken === 'abgleich') {
         // Nur Zahlen ins Protokoll, nie Namen oder Inhalte.
         Speicher::pdo();
-        $s = Einladungen::abgleichen(fb_modul(), Speicher::wert('praxis'));
-        if ($s['neu'] > 0 || $s['verworfen'] > 0 || !$s['ok']) echo ($s['ok'] ? 'Fragebögen: ' . $s['neu'] . ' neu, ' . $s['verworfen'] . ' verworfen' : 'Briefkasten: ' . $s['meldung']) . "\n";
+        // Abgleich und Ablage sind getrennte Schritte: Scheitert der Abgleich unerwartet, läuft die Ablage trotzdem (und umgekehrt beim nächsten Lauf).
+        $abgleichFehler = null;
+        try {
+            $s = Einladungen::abgleichen(fb_modul(), Speicher::wert('praxis'));
+            if ($s['neu'] > 0 || $s['verworfen'] > 0 || !$s['ok']) echo ($s['ok'] ? 'Fragebögen: ' . $s['neu'] . ' neu, ' . $s['verworfen'] . ' verworfen' : 'Briefkasten: ' . $s['meldung']) . "\n";
+        } catch (Throwable $x) {
+            $abgleichFehler = $x;
+            echo 'Abgleich: Fehler ' . get_class($x) . "\n";
+        }
         // Automatisch nach T2med (nur mit gültigem Zugang aus einem Start in T2med); nur Zahlen ins Protokoll.
         $u = KienzleFragebogen\Uebertragung::automatisch(fb_modul(), fb_fhir(), Speicher::wert('praxis'));
         if ($u['abgelegt'] + $u['kontakt'] + $u['fehler'] > 0) echo 'T2med: ' . $u['abgelegt'] . ' abgelegt, ' . $u['kontakt'] . ' Kontaktdaten, ' . $u['fehler'] . ' Fehler' . "\n";
-        exit(0);
+        exit($abgleichFehler === null ? 0 : 1);
     }
     if ($haken === 'remove' || $haken === 'busy') exit(0); // Daten bleiben erhalten
     if ($haken === 'health') {

@@ -30,6 +30,8 @@ function aufruf(string $dir, string $uri, string $wer, string $rechte, string $r
     check($err === '', "$uri: PHP-Meldung: $err");
     return $out;
 }
+/** Stand des Dokuments, wie ihn das Formular der Seite mitschickt. */
+function stand(string $seite): string { return preg_match('/name="stand" value="([^"]*)"/', $seite, $m) ? html_entity_decode($m[1]) : ''; }
 function db(string $dir): PDO { return new PDO('sqlite:' . $dir . '/daten/qm.db', null, null, [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]); }
 
 $alle = 'lesen,schreiben,vidieren,vorlegen';
@@ -62,11 +64,21 @@ check(str_contains(aufruf($dir, '/qm/bild', 'ben', 'schreiben', 'mitarbeiter', n
 check(str_contains(aufruf($dir, '/qm/bild', 'ben', 'schreiben', 'mitarbeiter', null, '<svg/>', ['HTTP_X_KIENZLE_CSRF' => $csrf]), '#CODE=422'), 'SVG abgelehnt');
 $o = aufruf($dir, $bild['url'], 'anna', 'lesen');
 check(str_starts_with($o, "\x89PNG"), 'Bild ausliefern');
-aufruf($dir, "/qm/dokument/$id?bearbeiten=1", 'ben', 'schreiben', 'mitarbeiter', ['aktion' => 'speichern', 'kienzle-csrf' => $csrf, 'titel' => 'Notfallplan Praxis', 'ordner' => '3', 'tags' => 'Notfall, Einarbeitung',
+$geoeffnet = stand(aufruf($dir, "/qm/dokument/$id?bearbeiten=1", 'ben', 'lesen,schreiben'));
+check(preg_match('/^e\d+-[0-9a-f]{16}$/', $geoeffnet) === 1, 'Editor schickt den Stand mit');
+aufruf($dir, "/qm/dokument/$id?bearbeiten=1", 'ben', 'schreiben', 'mitarbeiter', ['aktion' => 'speichern', 'kienzle-csrf' => $csrf, 'stand' => $geoeffnet, 'titel' => 'Notfallplan Praxis', 'ordner' => '3', 'tags' => 'Notfall, Einarbeitung',
     'pruef_monate' => '12', 'inhalt' => '<h2>Ablauf</h2><p onclick="x">Notruf 112</p><img src="' . $bild['url'] . '"><script>alert(1)</script>', 'notiz' => 'erste Fassung']);
 $v = db($dir)->query("SELECT * FROM versionen WHERE dokument = $id")->fetch();
 check(str_contains($v['inhalt'], 'Notruf 112') && !str_contains($v['inhalt'], 'onclick') && !str_contains($v['inhalt'], 'script') && str_contains($v['inhalt'], $bild['url']), 'gespeichert und gereinigt');
 check(db($dir)->query("SELECT titel FROM dokumente WHERE id = $id")->fetchColumn() === 'Notfallplan Praxis', 'Eigenschaften gespeichert');
+// Anna hatte den Editor vor Bens Speichern geöffnet: ihr Speichern überschreibt nichts, ihre Eingabe steht weiter im Editor
+$o = aufruf($dir, "/qm/dokument/$id?bearbeiten=1", 'anna', 'schreiben', 'mitarbeiter', ['aktion' => 'speichern', 'kienzle-csrf' => $csrf, 'stand' => $geoeffnet, 'titel' => 'Notfallplan (Anna)', 'ordner' => '3', 'tags' => 'Notfall',
+    'pruef_monate' => '24', 'inhalt' => '<p>Annas Text: Notruf und Defibrillator</p><script>x</script>', 'notiz' => 'Annas Notiz']);
+check(str_contains($o, '#CODE=409') && str_contains($o, 'Nicht gespeichert') && str_contains($o, 'Ben Beispiel') && str_contains($o, 'role="alert"'), 'gleichzeitiges Bearbeiten: Meldung statt Überschreiben');
+check(str_contains($o, 'Annas Text: Notruf und Defibrillator') && !str_contains($o, '<script>x') && str_contains($o, 'value="Notfallplan (Anna)"') && str_contains($o, 'value="Annas Notiz"') && str_contains($o, 'data-ungespeichert="1"')
+    && str_contains($o, 'Aktuelle Fassung in einem neuen Tab ansehen'), 'gleichzeitiges Bearbeiten: eigene Eingabe bleibt im Editor');
+check(db($dir)->query("SELECT titel FROM dokumente WHERE id = $id")->fetchColumn() === 'Notfallplan Praxis' && str_contains((string)db($dir)->query("SELECT inhalt FROM versionen WHERE dokument = $id")->fetchColumn(), 'Notruf 112'), 'gleichzeitiges Bearbeiten: gespeicherter Stand unverändert');
+check(stand($o) !== $geoeffnet && stand($o) !== '', 'nach der Meldung trägt das Formular den neuen Stand (bewusstes Speichern möglich)');
 check(str_contains(aufruf($dir, "/qm/dokument/$id", 'ben', 'schreiben', 'mitarbeiter', ['aktion' => 'vidieren', 'kienzle-csrf' => $csrf]), '#CODE=303')
     && db($dir)->query("SELECT gueltig FROM dokumente WHERE id = $id")->fetchColumn() === null, 'Vidieren nur mit Recht');
 aufruf($dir, "/qm/dokument/$id", 'ben', 'schreiben', 'mitarbeiter', ['aktion' => 'einreichen', 'kienzle-csrf' => $csrf]);
@@ -74,7 +86,18 @@ $o = aufruf($dir, '/qm/', 'erika', 'vidieren');
 check(str_contains($o, 'Zum Vidieren') && str_contains($o, 'Notfallplan Praxis'), 'Startseite: zum Vidieren');
 $o = aufruf($dir, "/qm/dokument/$id?ansicht=entwurf", 'erika', 'vidieren,vorlegen');
 check(str_contains($o, 'Vidieren und freigeben') && str_contains($o, 'value="EB"') && str_contains($o, 'Zurückweisen'), 'Dokumentseite zum Prüfen');
-aufruf($dir, "/qm/dokument/$id", 'erika', 'vidieren', 'mitarbeiter', ['aktion' => 'vidieren', 'kuerzel' => 'EB', 'kienzle-csrf' => $csrf]);
+$vs = stand($o);
+check($vs !== '', 'Vidieren-Formular schickt den Stand mit');
+// Zwischen Lesen und Klick speichert Ben noch einmal: Erika gibt die ungelesene Fassung nicht frei
+$bearb = aufruf($dir, "/qm/dokument/$id?bearbeiten=1", 'ben', 'lesen,schreiben');
+aufruf($dir, "/qm/dokument/$id?bearbeiten=1", 'ben', 'schreiben', 'mitarbeiter', ['aktion' => 'speichern', 'kienzle-csrf' => $csrf, 'stand' => stand($bearb), 'titel' => 'Notfallplan Praxis', 'ordner' => '3', 'tags' => 'Notfall, Einarbeitung',
+    'pruef_monate' => '12', 'inhalt' => '<h2>Ablauf</h2><p>Notruf 112</p><img src="' . $bild['url'] . '"><p>Nachtrag</p>', 'notiz' => 'Nachtrag']);
+$w = aufruf($dir, "/qm/dokument/$id", 'erika', 'vidieren', 'mitarbeiter', ['aktion' => 'vidieren', 'kuerzel' => 'EB', 'kienzle-csrf' => $csrf, 'stand' => $vs]);
+check(str_contains($w, '#CODE=303') && db($dir)->query("SELECT gueltig FROM dokumente WHERE id = $id")->fetchColumn() === null, 'Vidieren einer zwischenzeitlich geänderten Fassung abgelehnt');
+check(str_contains(aufruf($dir, "/qm/dokument/$id", 'erika', 'vidieren', 'mitarbeiter', ['aktion' => 'vidieren', 'kuerzel' => 'EB', 'kienzle-csrf' => $csrf]), '#CODE=303')
+    && db($dir)->query("SELECT gueltig FROM dokumente WHERE id = $id")->fetchColumn() === null, 'Vidieren ohne Stand abgelehnt');
+$o = aufruf($dir, "/qm/dokument/$id?ansicht=entwurf", 'erika', 'vidieren,vorlegen');
+aufruf($dir, "/qm/dokument/$id", 'erika', 'vidieren', 'mitarbeiter', ['aktion' => 'vidieren', 'kuerzel' => 'EB', 'kienzle-csrf' => $csrf, 'stand' => stand($o)]);
 check((int)db($dir)->query("SELECT gueltig FROM dokumente WHERE id = $id")->fetchColumn() === (int)$v['id'], 'vidiert');
 
 // Vorlegen an die Gruppe MFA, Lesen bestätigen

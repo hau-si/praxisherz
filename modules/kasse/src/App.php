@@ -28,6 +28,26 @@ final class App {
     /** Hinweis, solange SumUp einen angefragten Abbruch noch nicht bestätigt hat. */
     private const ABBRUCH_ANGEFRAGT = 'Abbruch angefragt; Ergebnis wird geprüft.';
 
+    /** Zustände einer Kartenzahlung, die das Terminal belegen (für SQL-Abfragen). */
+    private const LAEUFT_SQL = "'starting','pending','unknown','cancel_requested'";
+    /**
+     * Start ohne Antwort von SumUp (keine Checkout-Kennung): Kennt SumUp so lange durchgehend keinen Umsatz dazu,
+     * gilt die Zahlung als nicht erfolgt und das Terminal ist wieder frei.
+     */
+    public const OHNE_UMSATZ_SEKUNDEN = 600;
+    /** „Am Terminal geprüft: nicht bezahlt“ geht frühestens so lange nach dem Start (davor kann die Karte noch am Terminal sein). */
+    public const HAND_FRUEHESTENS = 120;
+    /** Der Zeitdienst gleicht Kartenzahlungen ab, die so lange ohne Ergebnis sind (davor fragt das offene Fenster selbst nach). */
+    public const ABGLEICH_AB = 120;
+    /** So lange nach dem Start fragt der Zeitdienst für „nicht erfolgt“ erklärte Zahlungen noch bei SumUp nach (alle NACHKONTROLLE_ABSTAND Sekunden). */
+    public const NACHKONTROLLE_SEKUNDEN = 86400;
+    public const NACHKONTROLLE_ABSTAND = 600;
+    /** Hinweise zu Kartenzahlungen ohne Abschluss bleiben so lange stehen. */
+    private const HINWEIS_SEKUNDEN = 3 * 86400;
+    private const NICHT_ERFOLGT_ZEIT = 'SumUp kennt zu dieser Zahlung seit 10 Minuten keinen Umsatz. Sie gilt als nicht erfolgt.';
+    private const NICHT_ERFOLGT_HAND = 'Am Terminal geprüft: nicht bezahlt.';
+    private const DOCH_BEZAHLT = 'SumUp meldet diese Zahlung nachträglich als bezahlt, im Vorgang gibt es aber schon eine andere Zahlung. Bitte im SumUp-Konto prüfen.';
+
     public function __construct(public readonly Config $config, ?HttpClient $http = null, ?ReceiptMailer $mailer = null, ?ReceiptPrinter $printer = null, ?InvoiceExport $export = null, ?OfficePrinter $office = null,
         ?\Closure $sms = null, ?\Closure $smsBereit = null) {
         umask(0077); // alle Dateien der Kasse nur für den eigenen Benutzer
@@ -247,18 +267,48 @@ final class App {
      */
     /**
      * Patientenübergabe aus einem anderen Modul (zuerst Signatur, docs/MODUL-SCHNITTSTELLE.md): Dort liegt im gemeinsamen Austauschordner
-     * uebergabe-kasse/<code>.json mit T2med-Kontext und Zugriffstoken (höchstens 5 Minuten alt). Einmalig einlösen (Datei wird gelöscht)
-     * und damit einen Besuch anlegen wie beim Aufruf aus T2med; der Zugang endet spätestens mit dem ursprünglichen Aufruf (4 Stunden).
+     * uebergabe-kasse/<name>.json mit T2med-Kontext und Zugriffstoken. Einmalig einlösen (Datei wird sofort gelöscht) und damit einen
+     * Besuch anlegen wie beim Aufruf aus T2med; der Zugang endet spätestens mit dem ursprünglichen Aufruf (4 Stunden).
+     * Fassung 2: Dateiname = Prüfwert des Codes, Inhalt mit einem Schlüssel aus dem Code verschlüsselt (secretbox), höchstens 2 Minuten alt.
+     * Die frühere Fassung (<code>.json im Klartext, höchstens 5 Minuten) einer älteren Signatur wird noch angenommen.
+     * Abgelaufene Dateien im Ordner werden bei jedem Einlösen entfernt.
      */
     public function uebergabeEinloesen(string $code, string $ordner, ?int $jetzt = null): array {
         $jetzt ??= time();
         if (!preg_match('/^[0-9a-f]{32}$/D', $code)) throw new Problem('Ungültige Übergabe.');
-        $datei = $ordner . '/uebergabe-kasse/' . $code . '.json';
-        $roh = is_file($datei) && !is_link($datei) && filesize($datei) <= 20000 ? (string)file_get_contents($datei) : '';
-        @unlink($datei);
-        $d = json_decode($roh, true);
-        if (!is_array($d) || !is_string($d['kontext'] ?? null) || !is_string($d['token'] ?? null) || (int)($d['zeit'] ?? 0) < $jetzt - 300 || (int)($d['zeit'] ?? 0) > $jetzt + 60) {
-            throw new Problem('Die Übergabe ist abgelaufen oder schon verwendet. Bitte im anderen Modul erneut „Zur Kasse“ wählen.', 410);
+        $abgelaufen = static fn() => new Problem('Die Übergabe ist abgelaufen oder schon verwendet. Bitte im anderen Modul erneut „Zur Kasse“ wählen.', 410);
+        $basisOrdner = $ordner . '/uebergabe-kasse';
+        $lesen = static function (string $datei): string {
+            $roh = is_file($datei) && !is_link($datei) && filesize($datei) <= 20000 ? (string)file_get_contents($datei) : '';
+            @unlink($datei);
+            return $roh;
+        };
+        $bin = (string)hex2bin($code);
+        $roh = $lesen($basisOrdner . '/' . bin2hex(sodium_crypto_generichash('praxisherz-uebergabe-v2|datei', $bin, 16)) . '.json');
+        $alt = $lesen($basisOrdner . '/' . $code . '.json');
+        // Liegengebliebenes (Tab geschlossen, nie eingelöst) entfernen: nichts mit einem Zugang darf länger als die Frist liegen.
+        foreach (array_merge(glob($basisOrdner . '/*.json') ?: [], glob($basisOrdner . '/.*.tmp') ?: []) as $rest) {
+            if (is_link($rest) || !is_file($rest)) continue;
+            $zeit = @filemtime($rest);
+            if ($zeit === false || $zeit < $jetzt - 300 || $zeit > $jetzt + 300) @unlink($rest);
+        }
+        $frist = 300;
+        if ($roh !== '') {
+            $huelle = json_decode($roh, true);
+            $kiste = is_array($huelle) && ($huelle['v'] ?? null) === 2 && is_string($huelle['daten'] ?? null) ? base64_decode($huelle['daten'], true) : false;
+            $n = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
+            $klar = is_string($kiste) && strlen($kiste) > $n + SODIUM_CRYPTO_SECRETBOX_MACBYTES
+                ? sodium_crypto_secretbox_open(substr($kiste, $n), substr($kiste, 0, $n), sodium_crypto_generichash('praxisherz-uebergabe-v2|schluessel', $bin, SODIUM_CRYPTO_SECRETBOX_KEYBYTES))
+                : false;
+            if ($klar === false) throw $abgelaufen();   // unbekannte (neuere) Fassung oder veränderte Datei: nie raten
+            $d = json_decode($klar, true);
+            $frist = 120;
+        } else {
+            $d = json_decode($alt, true);
+            if (is_array($d) && array_key_exists('v', $d)) $d = null;   // Klartext gibt es nur in der früheren Fassung ohne „v“
+        }
+        if (!is_array($d) || !is_string($d['kontext'] ?? null) || !is_string($d['token'] ?? null) || (int)($d['zeit'] ?? 0) < $jetzt - $frist || (int)($d['zeit'] ?? 0) > $jetzt + 60) {
+            throw $abgelaufen();
         }
         $basis = $this->config->get('fhir', 'launch_urls', [])[0] ?? $this->config->get('fhir', 'base_url', '');
         $result = $this->launch(['context_id' => $d['kontext'], 'oauth_token' => $d['token'], 'fhir_base_url' => (string)$basis]);
@@ -364,8 +414,25 @@ final class App {
     public function hinweise(string $base): array {
         $offen = array_filter($this->openInbox(), static fn($i) => empty($i['parked']) && empty($i['transfer']));
         $n = count($offen);
-        if ($n === 0) return [];
-        return [['titel' => $n === 1 ? '1 offene Rechnung' : $n . ' offene Rechnungen', 'text' => 'Im Rechnungseingang aus T2med', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'ton' => true, 'link' => $base . '/']];
+        $liste = $this->kartenHinweise($base);
+        if ($n > 0) $liste[] = ['titel' => $n === 1 ? '1 offene Rechnung' : $n . ' offene Rechnungen', 'text' => 'Im Rechnungseingang aus T2med', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'ton' => true, 'link' => $base . '/'];
+        return $liste;
+    }
+    /** Hinweise zu Kartenzahlungen: Terminal durch eine ungeklärte Zahlung belegt, Zahlung ohne Abschluss, nachträglich doch bezahlt. Nur Zahlen. */
+    private function kartenHinweise(string $base): array {
+        $jetzt = time();
+        $zahl = fn(string $sql, array $werte): int => (int)($this->db->one('SELECT COUNT(*) AS n FROM payments WHERE ' . $sql, $werte)['n'] ?? 0);
+        $liste = [];
+        $n = $zahl("payment_method='card' AND payment_status IN (" . self::LAEUFT_SQL . ') AND created_at <= ?', [$jetzt - 300]);
+        if ($n > 0) $liste[] = ['titel' => $n === 1 ? 'Kartenzahlung ungeklärt' : $n . ' Kartenzahlungen ungeklärt', 'text' => 'Das Kartenterminal bleibt belegt, bis der Stand geklärt ist.',
+            'marke' => 'Terminal', 'stufe' => 'err', 'zahl' => $n, 'link' => $base . '/'];
+        $n = $zahl("payment_method='card' AND payment_status='successful' AND geklaert IN ('dienst','doch') AND doc_status<>'written' AND storno_at IS NULL AND created_at > ?", [$jetzt - self::HINWEIS_SEKUNDEN]);
+        if ($n > 0) $liste[] = ['titel' => $n === 1 ? '1 Kartenzahlung ohne Abschluss' : $n . ' Kartenzahlungen ohne Abschluss', 'text' => 'Am Terminal bezahlt, der Vorgang wurde aber nicht abgeschlossen. Bitte in den Vorgängen prüfen.',
+            'marke' => 'Karte', 'stufe' => 'warn', 'zahl' => $n, 'link' => $base . '/vorgaenge'];
+        $n = $zahl("geklaert='doppelt' AND created_at > ?", [$jetzt - self::HINWEIS_SEKUNDEN]);
+        if ($n > 0) $liste[] = ['titel' => 'Kartenzahlung nachträglich eingegangen', 'text' => 'Eine als nicht erfolgt vermerkte Kartenzahlung ist bei SumUp doch bezahlt. Bitte im SumUp-Konto und in den Vorgängen prüfen.',
+            'marke' => 'Karte', 'stufe' => 'err', 'zahl' => $n, 'link' => $base . '/vorgaenge'];
+        return $liste;
     }
 
     public function openInbox(): array {
@@ -1573,7 +1640,7 @@ final class App {
         });
     }
     /** Fragt SumUp nach dem Stand (höchstens alle 2 Sekunden, außer $force). Der Aufrufer hält die Zahlungssperre. */
-    private function refreshPayment(array $payment, bool $force = false): array {
+    private function refreshPayment(array $payment, bool $force = false, bool $quittung = true): array {
         $fertig = ['successful', 'failed', 'cancelled', 'transfer_open'];
         if (in_array($payment['payment_status'], $fertig, true)) return $payment;
         if (!$force && time() - (int)$payment['checked_at'] < 2) return $payment;
@@ -1591,13 +1658,122 @@ final class App {
         $hinweis = '';
         if ($neu === 'unknown') $hinweis = 'Zahlungsausgang noch ungeklärt. Bitte am Terminal prüfen; keinen neuen Vorgang starten.';
         if ($neu === 'cancel_requested') $hinweis = self::ABBRUCH_ANGEFRAGT;
+        // Seit wann kennt SumUp durchgehend keinen Umsatz? Jede andere Antwort setzt den Merker zurück.
+        $jetzt = time();
+        $ohneSeit = empty($antwort['ohne_umsatz']) ? null : ((int)($payment['ohne_umsatz_seit'] ?? 0) ?: $jetzt);
+        $geklaert = '';
+        // Start ohne Antwort (keine Checkout-Kennung, das Terminal lässt sich nicht fragen): nach 10 Minuten ohne Umsatz nicht erfolgt.
+        if ($ohneSeit !== null && !$payment['checkout_id'] && in_array($neu, ['unknown', 'cancel_requested'], true) && $jetzt - $ohneSeit >= self::OHNE_UMSATZ_SEKUNDEN) {
+            $neu = 'failed';
+            $hinweis = self::NICHT_ERFOLGT_ZEIT;
+            $geklaert = 'zeit';
+        }
         $bezahltAm = $neu === 'successful' ? ($antwort['paid_at'] ?? time()) : null;
         $this->db->query(
-            'UPDATE payments SET payment_status = ?, error_message = ?, paid_at = COALESCE(paid_at, ?), transaction_id = COALESCE(?, transaction_id) WHERE id = ?',
-            [$neu, $hinweis, $bezahltAm, $antwort['transaction_id'] ?? null, $kennung]
+            "UPDATE payments SET payment_status = ?, error_message = ?, paid_at = COALESCE(paid_at, ?), transaction_id = COALESCE(?, transaction_id),
+                ohne_umsatz_seit = ?, geklaert = CASE WHEN ? <> '' THEN ? ELSE geklaert END WHERE id = ?",
+            [$neu, $hinweis, $bezahltAm, $antwort['transaction_id'] ?? null, $ohneSeit, $geklaert, $geklaert, $kennung]
         );
-        if ($neu === 'successful') { $this->numberIssued($kennung); $this->kartenQuittung($kennung); }
+        if ($geklaert !== '') error_log('kienzle-kasse: Kartenzahlung ' . $kennung . ' ohne Umsatz bei SumUp, gilt als nicht erfolgt.');
+        if ($neu === 'successful') { $this->numberIssued($kennung); if ($quittung) $this->kartenQuittung($kennung); }
         return $this->db->one('SELECT * FROM payments WHERE id=?', [$kennung]);
+    }
+    /**
+     * „Am Terminal geprüft: nicht bezahlt“: beendet eine ungeklärte Kartenzahlung von Hand, damit das Terminal wieder frei wird.
+     * Nur wenn SumUp gerade erreichbar ist und zu der Zahlung keinen Umsatz kennt. $wer (Anmeldename) kommt ins Protokoll;
+     * das Recht prüft der Aufrufer (seiten/api.php). Gilt für die eigene Zahlung und für den fremden Vorgang der Terminalanzeige.
+     */
+    public function nichtBezahlt(array $visit, string $id, string $wer): array {
+        $ablauf = function () use ($visit, $id, $wer): array {
+            $zeile = $this->db->one("SELECT * FROM payments WHERE id = ? AND payment_method = 'card' AND (visit_id = ? OR reader_id = ?)", [$id, $visit['id'], $this->terminalKennung()]);
+            if ($zeile === null) throw new Problem('Diese Zahlung ist nicht verfügbar.', 404);
+            $this->editable($this->db->one('SELECT * FROM visits WHERE id=?', [$visit['id']]));
+            $eigene = $zeile['visit_id'] === $visit['id'];
+            $ergebnis = fn(string $text): array => ['payment' => $eigene ? $this->publicPayment($this->db->one('SELECT * FROM payments WHERE id=?', [$id])) : null,
+                'reader_payment' => $this->readerPayment($visit), 'message' => $text];
+            if (in_array($zeile['payment_status'], ['starting', 'pending', 'unknown', 'cancel_requested'], true)) {
+                if (time() - (int)$zeile['created_at'] < self::HAND_FRUEHESTENS) throw new Problem('Die Zahlung wurde eben erst gestartet. Bitte zwei Minuten warten und am Terminal nachsehen.', 409);
+                try {
+                    $zeile = $this->refreshPayment($zeile, true);
+                } catch (TransportError) {
+                    throw new Problem('SumUp ist gerade nicht erreichbar. Ohne Abgleich lässt sich die Zahlung nicht als nicht bezahlt vermerken. Bitte später erneut versuchen.', 502);
+                }
+            }
+            $stand = $zeile['payment_status'];
+            if ($stand === 'successful') return $ergebnis('SumUp meldet diese Zahlung als bezahlt. Sie bleibt als bezahlt erfasst.');
+            if (in_array($stand, ['failed', 'cancelled', 'discarded'], true)) return $ergebnis('Die Zahlung ist bereits als nicht erfolgt vermerkt.');
+            if (!in_array($stand, ['unknown', 'cancel_requested'], true)) throw new Problem('Die Zahlung läuft noch am Terminal. Bitte zuerst abbrechen.', 409);
+            if ($zeile['ohne_umsatz_seit'] === null) throw new Problem('SumUp kennt zu dieser Zahlung einen Umsatz mit unklarem Stand. Bitte im SumUp-Konto prüfen.', 409);
+            $this->db->query("UPDATE payments SET payment_status = 'failed', error_message = ?, geklaert = 'hand' WHERE id = ? AND payment_status IN ('unknown', 'cancel_requested')", [self::NICHT_ERFOLGT_HAND, $id]);
+            // Protokoll ohne Patientendaten: nur Anmeldename und Kennung der Zahlung.
+            (new AuditLog((string)$this->config->get('app', 'state_dir')))->write('karte_nicht_bezahlt', $wer . ' ' . $id);
+            return $ergebnis('Als nicht bezahlt vermerkt. Das Terminal ist wieder frei.');
+        };
+        return $this->db->locked('reader', fn() => $this->db->locked('payment-' . $id, $ablauf));
+    }
+    /**
+     * Zeitdienst (kienzle-kasse-zahlungen, jede Minute): gleicht Kartenzahlungen ohne Ergebnis mit SumUp ab, auch wenn das Fenster
+     * geschlossen wurde oder der Besuch abgelaufen ist. Für „nicht erfolgt“ erklärte Zahlungen (nach Zeit oder von Hand) fragt er
+     * einen Tag lang nach, ob SumUp sie doch als bezahlt meldet. Liefert Zeilen fürs Protokoll (nur Referenz und Stand).
+     */
+    public function zahlungenAbgleichen(): array {
+        if ($this->config->get('sumup', 'mode') === 'mock') return [];
+        $jetzt = time();
+        $zeilen = [];
+        $gestoert = 0;
+        $laufend = $this->db->query("SELECT id FROM payments WHERE payment_method='card' AND payment_status IN (" . self::LAEUFT_SQL . ') AND created_at <= ? ORDER BY created_at LIMIT 20', [$jetzt - self::ABGLEICH_AB])->fetchAll();
+        $erklaert = $this->db->query("SELECT id FROM payments WHERE payment_method='card' AND payment_status IN ('failed','discarded') AND geklaert IN ('zeit','hand') AND created_at > ? AND checked_at <= ? ORDER BY checked_at LIMIT 20",
+            [$jetzt - self::NACHKONTROLLE_SEKUNDEN, $jetzt - self::NACHKONTROLLE_ABSTAND])->fetchAll();
+        foreach ([...$laufend, ...$erklaert] as $r) {
+            $id = $r['id'];
+            try {
+                $text = $this->db->locked('payment-' . $id, function () use ($id, $jetzt): string {
+                    $zeile = $this->db->one('SELECT * FROM payments WHERE id=?', [$id]);
+                    if ($zeile === null) return '';
+                    return in_array($zeile['payment_status'], ['failed', 'discarded'], true) ? $this->nachkontrolle($zeile) : $this->abgleichEinzeln($zeile, $jetzt);
+                });
+            } catch (Problem) {
+                continue;   // wird gerade in einem Fenster bearbeitet
+            } catch (TransportError) {
+                // Nicht erreichbar oder nicht sicher zuzuordnen: beim nächsten Lauf erneut. Nach drei Fehlschlägen ist für diesen Lauf Schluss.
+                if (++$gestoert >= 3) { $zeilen[] = 'SumUp nicht erreichbar; Abgleich beim nächsten Lauf.'; break; }
+                continue;
+            }
+            if ($text !== '') $zeilen[] = $text;
+        }
+        return $zeilen;
+    }
+    /** Laufende Kartenzahlung im Zeitdienst abgleichen. Der Aufrufer hält die Zahlungssperre. */
+    private function abgleichEinzeln(array $zeile, int $jetzt): string {
+        $vorher = $zeile['payment_status'];
+        if (!in_array($vorher, ['starting', 'pending', 'unknown', 'cancel_requested'], true)) return '';
+        $neu = $this->refreshPayment($zeile, true, false);
+        if ($neu['payment_status'] === $vorher) return '';
+        if ($neu['payment_status'] === 'successful') {
+            $this->db->query("UPDATE payments SET geklaert = 'dienst' WHERE id = ? AND geklaert = ''", [$zeile['id']]);
+            // Quittung nur, wenn die Zahlung eben erst war (sonst käme der Bon, wenn niemand mehr am Empfang steht).
+            if ((int)$neu['paid_at'] >= $jetzt - 300) $this->kartenQuittung($zeile['id']);
+        }
+        return 'Zahlung ' . $zeile['reference'] . ': ' . $neu['payment_status'];
+    }
+    /** Für „nicht erfolgt“ erklärte Zahlung: Meldet SumUp sie doch als bezahlt, wird sie bezahlt (oder, wenn im Vorgang schon anders kassiert wurde, gemeldet). */
+    private function nachkontrolle(array $zeile): string {
+        $id = $zeile['id'];
+        $this->db->query('UPDATE payments SET checked_at = ? WHERE id = ?', [time(), $id]);
+        $antwort = $this->sumup->status(['payment_status' => 'unknown'] + $zeile);
+        if (($antwort['status'] ?? '') !== 'successful') return '';
+        $bezahlt = $this->db->transaction(function () use ($zeile, $id, $antwort): bool {
+            if ($this->aktiveZahlung($zeile['visit_id']) !== null) {
+                $this->db->query("UPDATE payments SET geklaert = 'doppelt', error_message = ?, transaction_id = COALESCE(?, transaction_id) WHERE id = ?", [self::DOCH_BEZAHLT, $antwort['transaction_id'] ?? null, $id]);
+                return false;
+            }
+            $this->db->query("UPDATE payments SET payment_status = 'successful', geklaert = 'doch', error_message = '', paid_at = COALESCE(paid_at, ?), transaction_id = COALESCE(?, transaction_id) WHERE id = ?",
+                [$antwort['paid_at'] ?? time(), $antwort['transaction_id'] ?? null, $id]);
+            return true;
+        });
+        if ($bezahlt) $this->numberIssued($id);
+        error_log('kienzle-kasse: Kartenzahlung ' . $id . ' nachträglich von SumUp als bezahlt gemeldet.');
+        return 'Zahlung ' . $zeile['reference'] . ': nachträglich bezahlt' . ($bezahlt ? '' : ' (im Vorgang gibt es schon eine andere Zahlung)');
     }
     /**
      * Einstellung „Quittung automatisch drucken bei Kartenzahlung“: Beleg sofort nach der erfolgreichen Kartenzahlung auf den Bondrucker,

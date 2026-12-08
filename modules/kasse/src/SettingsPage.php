@@ -57,6 +57,7 @@ final class SettingsPage {
             'buchhaltung' => $this->buchhaltung((int)($input['jahr'] ?? 0)),
             'buchhaltung_erzeugen' => $this->buchhaltungErzeugen(App::string($input, 'monat', 7)),
             'buchhaltung_erneut' => $this->buchhaltungErneut(App::string($input, 'monat', 7, false)),
+            'buchhaltung_unklar' => $this->buchhaltungUnklar(App::string($input, 'posten', 34), ($input['vorhanden'] ?? null) === true),
             'buchhaltung_kategorien' => $this->lexware(fn(Lexware $l) => ['kategorien' => $l->kategorien()]),
             'inbox_review' => $this->reviewOpen(App::string($input, 'id', 32)),
             'inbox_review_page' => ['image' => InvoiceReview::page($this->rejectedPdf(App::string($input, 'id', 32)), (int)($input['page'] ?? 1))],
@@ -165,11 +166,11 @@ final class SettingsPage {
         $b = $this->buch(); $jetzt = time();
         $jahre = $b->jahre($jetzt);
         if (!in_array($jahr, $jahre, true)) $jahr = $jahre[0];
-        $lex = $this->db->one("SELECT SUM(status='offen') AS offen, SUM(status='fehler') AS fehler, MAX(gesendet) AS zuletzt FROM buch_lexware");
+        $lex = $this->db->one("SELECT SUM(status IN ('offen','sendet')) AS offen, SUM(status='fehler') AS fehler, SUM(status='pruefen') AS pruefen, MAX(gesendet) AS zuletzt FROM buch_lexware");
         $letzter = $this->db->one('SELECT monat,erstellt,anzahl,art FROM buch_stapel ORDER BY id DESC LIMIT 1');
         return ['jahr' => $jahr, 'jahre' => $jahre, 'monate' => $b->monate($jahr, $jetzt), 'konten' => $b->konten(), 'vorgaben' => Buchhaltung::VORGABEN,
             'datev' => $b->datev(), 'lexware' => $b->lexware(), 'test' => $this->config()->get('sumup', 'mode') === 'mock',
-            'lexware_stand' => ['offen' => (int)($lex['offen'] ?? 0), 'fehler' => (int)($lex['fehler'] ?? 0), 'zuletzt' => $lex['zuletzt'] !== null ? (int)$lex['zuletzt'] : null],
+            'lexware_stand' => ['offen' => (int)($lex['offen'] ?? 0), 'fehler' => (int)($lex['fehler'] ?? 0), 'pruefen' => (int)($lex['pruefen'] ?? 0), 'zuletzt' => $lex['zuletzt'] !== null ? (int)$lex['zuletzt'] : null],
             'datev_zuletzt' => $letzter ? ['monat' => $letzter['monat'], 'erstellt' => (int)$letzter['erstellt'], 'anzahl' => (int)$letzter['anzahl'], 'art' => $letzter['art']] : null,
             'ziele' => Suite::targets()];
     }
@@ -187,6 +188,13 @@ final class SettingsPage {
     private function buchhaltungErneut(string $monat): array {
         $n = $this->buch()->erneutSenden($monat);
         return $this->buchhaltung($monat !== '' ? (int)substr($monat, 0, 4) : 0) + ['message' => $n ? $n . ' Übertragung(en) an Lexware Office neu eingereiht; sie laufen innerhalb einer Minute.' : 'Keine fehlgeschlagenen Übertragungen.'];
+    }
+    /** Unklare Übertragung an Lexware Office nach dem Nachsehen erledigen (Beleg vorhanden bzw. erneut senden). */
+    private function buchhaltungUnklar(string $posten, bool $vorhanden): array {
+        $ok = $this->buch()->unklarErledigen($posten, $vorhanden, time());
+        if (!$ok) throw new Problem('Diese Übertragung wartet nicht mehr auf eine Prüfung. Bitte die Seite neu laden.', 409);
+        $jahr = (int)($this->db->one('SELECT monat FROM buch_lexware WHERE posten=?', [$posten])['monat'] ?? 0);
+        return $this->buchhaltung($jahr) + ['message' => $vorhanden ? 'Als übertragen vermerkt.' : 'Neu eingereiht; die Übertragung läuft innerhalb einer Minute.'];
     }
     private function lexware(callable $aktion): array {
         try { return $aktion(Lexware::ausConfig($this->config(), $this->lexwareSenden)); }

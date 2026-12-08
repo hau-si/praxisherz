@@ -685,14 +685,37 @@ check(Seite::vorgang($alt)['ablage'] === 'fehler' && str_contains(Seite::vorgang
 // Patientenübergabe an die Kasse mit dem T2med-Zugang
 Speicher::tokenMerken('k-ueb', 'tok-ueb', time() + 3600);
 $code = \KienzleSignatur\Uebergabe::anKasse('k-ueb');
-$ue = "$dir/austausch/uebergabe-kasse/$code.json";
-$ud = json_decode((string)file_get_contents($ue), true);
-check(preg_match('/^[0-9a-f]{32}$/D', $code) === 1 && $ud['kontext'] === 'k-ueb' && $ud['token'] === 'tok-ueb' && $ud['bis'] > time() && (fileperms($ue) & 0777) === 0660, 'Übergabe mit Token für die Kasse (0660)');
+$ue = "$dir/austausch/uebergabe-kasse/" . \KienzleSignatur\Uebergabe::dateiname($code) . '.json';
+$roh = (string)file_get_contents($ue);
+$ud = json_decode($roh, true);
+check(preg_match('/^[0-9a-f]{32}$/D', $code) === 1 && !is_file("$dir/austausch/uebergabe-kasse/$code.json") && !str_contains($ue, $code) && (fileperms($ue) & 0777) === 0660, 'Übergabe für die Kasse (0660), Dateiname ohne den Code');
+check($ud['v'] === 2 && $ud['von'] === 'signatur' && !isset($ud['token'], $ud['kontext']) && !str_contains($roh, 'tok-ueb') && !str_contains($roh, 'k-ueb') && !str_contains($roh, $code), 'Übergabedatei ohne Token und Kontext im Klartext');
+// So öffnet die Kasse (App::uebergabeEinloesen): Schlüssel nur aus dem Code der Adresse.
+$kiste = base64_decode($ud['daten'], true);
+$n = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
+$auf = fn(string $c) => sodium_crypto_secretbox_open(substr($kiste, $n), substr($kiste, 0, $n), sodium_crypto_generichash('praxisherz-uebergabe-v2|schluessel', hex2bin($c), SODIUM_CRYPTO_SECRETBOX_KEYBYTES));
+$innen = json_decode((string)$auf($code), true);
+check($innen['kontext'] === 'k-ueb' && $innen['token'] === 'tok-ueb' && $innen['bis'] > time() && abs($innen['zeit'] - time()) < 5 && $innen['von'] === 'signatur', 'mit dem Code lesbar: Kontext, Token, Ablauf');
+check($auf(str_repeat('0', 32)) === false && $auf(\KienzleSignatur\Uebergabe::dateiname($code)) === false, 'ohne den Code (auch mit dem Dateinamen) nicht lesbar');
+check(\KienzleSignatur\Uebergabe::dateiname($code) === bin2hex(sodium_crypto_generichash('praxisherz-uebergabe-v2|datei', hex2bin($code), 16)), 'Dateiname wie in der Kasse berechnet');
+$kasseApp = (string)file_get_contents(dirname(__DIR__, 2) . '/kasse/src/App.php');
+check(str_contains($kasseApp, "'praxisherz-uebergabe-v2|datei'") && str_contains($kasseApp, "'praxisherz-uebergabe-v2|schluessel'"), 'Kasse rechnet mit denselben Marken');
 wirft(fn() => \KienzleSignatur\Uebergabe::anKasse('k-unbekannt'), 'ohne gültigen Token keine Übergabe');
 wirft(fn() => \KienzleSignatur\Uebergabe::anKasse('../x'), 'ungültiger Kontext');
-touch($ue, time() - 600);
-\KienzleSignatur\Uebergabe::anKasse('k-ueb');
-check(!is_file($ue), 'alte Übergaben werden weggeräumt');
+check(\KienzleSignatur\Uebergabe::GUELTIG <= 180 && \KienzleSignatur\Uebergabe::aufraeumen() === 0 && is_file($ue), 'frische Übergabe bleibt beim Aufräumen');
+touch($ue, time() - \KienzleSignatur\Uebergabe::GUELTIG - 5);
+$altKlar = "$dir/austausch/uebergabe-kasse/" . str_repeat('a', 32) . '.json';   // frühere Fassung im Klartext, liegengeblieben
+file_put_contents($altKlar, '{"kontext":"k-alt","token":"erfunden"}'); touch($altKlar, time() - 600);
+$tmpRest = "$dir/austausch/uebergabe-kasse/." . str_repeat('b', 32) . '.tmp';
+file_put_contents($tmpRest, 'x'); touch($tmpRest, time() - 600);
+check(\KienzleSignatur\Uebergabe::aufraeumen() === 3 && !is_file($ue) && !is_file($altKlar) && !is_file($tmpRest), 'abgelaufene Übergaben, frühere Fassung und Zwischendateien werden weggeräumt');
+$code2 = \KienzleSignatur\Uebergabe::anKasse('k-ueb');
+$ue2 = "$dir/austausch/uebergabe-kasse/" . \KienzleSignatur\Uebergabe::dateiname($code2) . '.json';
+touch($ue2, time() - 600);
+$code3 = \KienzleSignatur\Uebergabe::anKasse('k-ueb');
+check(!is_file($ue2) && $code3 !== $code2, 'die nächste Übergabe räumt alte weg');
+check(str_contains((string)file_get_contents(dirname(__DIR__) . '/public/index.php'), 'Uebergabe::aufraeumen()')
+    && preg_match('/UEBERGABE_GUELTIG = (\d+)/', (string)file_get_contents(dirname(__DIR__) . '/lib/paddienst.py'), $m) === 1 && (int)$m[1] === \KienzleSignatur\Uebergabe::GUELTIG, 'Seitenaufruf und Pad-Dienst räumen mit derselben Frist auf');
 foreach (array_merge(glob("$dir/austausch/*/*") ?: [], glob("$dir/austausch/*/.*") ?: []) as $f) if (is_file($f)) unlink($f);
 foreach (glob("$dir/austausch/*") ?: [] as $d) rmdir($d);
 rmdir("$dir/austausch");

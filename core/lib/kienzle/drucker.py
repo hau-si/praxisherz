@@ -813,6 +813,74 @@ def set_workgroup(name: str) -> str:
     return f'Arbeitsgruppe {name.upper()} gespeichert.'
 
 
+# ---- Sicherung: Bestand der echten Drucker ------------------------------------------------------------------------
+def bestand() -> dict:
+    """Für die Datensicherung: von Praxisherz angelegte echte Drucker (Name, Adresse, Beschreibung, Freigabe), die Arbeitsgruppe und
+    welche Dateifreigaben eingeschaltet sind. Virtuelle Drucker der Module fehlen bewusst (sie entstehen mit dem Modul neu).
+    Kennwörter der Dateifreigaben stehen nirgends in einer Datei und sind deshalb nie dabei."""
+    drucker = []
+    if Path(BIN['lpstat']).is_file():
+        for q in queues():
+            if q['managed'] and not q['modul'] and NAME.match(q['name']) and URI.match(q['uri']):
+                drucker.append({'name': q['name'], 'uri': q['uri'], 'beschreibung': q['description'][:120], 'freigabe': q['share']})
+    return {'drucker': drucker, 'arbeitsgruppe': network()['arbeitsgruppe'], 'dateifreigaben': sorted(k for k, an in _read(STATE / 'dateifreigaben.json', {}).items() if an)}
+
+
+def wiederherstellen(b: dict) -> tuple[list[str], list[str]]:
+    """Nach einer Komplett-Wiederherstellung: echte Drucker aus bestand() wieder anlegen. Liefert (erledigt, offen) in Alltagssprache; wirft nie."""
+    done: list[str] = []
+    offen: list[str] = []
+    if not isinstance(b, dict):
+        return done, offen
+    rows = [r for r in b.get('drucker') or [] if isinstance(r, dict)]
+    try:
+        if rows:
+            ensure_cups()
+        vorhanden = {q['name'].lower() for q in queues()} if rows else set()
+    except (Fehler, OSError, subprocess.SubprocessError):
+        return done, [f'Drucker „{r.get("name")}“ ({address(str(r.get("uri", "")))}): bitte unter Praxis → Drucker neu hinzufügen (der Druckdienst antwortet nicht).' for r in rows]
+    for r in rows:
+        name, uri, desc = str(r.get('name', '')), str(r.get('uri', '')), str(r.get('beschreibung', ''))
+        share = [x for x in r.get('freigabe') or [] if x in SHARES] if isinstance(r.get('freigabe'), list) else []
+        if not NAME.match(name) or not URI.match(uri) or not desc.startswith(MARK) or re.match(rf'^{MARK} Modul ', desc):
+            continue
+        if name.lower() in vorhanden:
+            continue
+        hinweis = f'Drucker „{name}“ ({address(uri)}): bitte unter Praxis → Drucker neu hinzufügen'
+        office = 'Praxisdrucker' in desc
+        model = 'raw' if not office else ('everywhere' if uri.startswith(('ipp://', 'ipps://', 'dnssd://')) else generic_driver())
+        if not model:
+            offen.append(hinweis + ' (kein passender Treiber gefunden).')
+            continue
+        args = ['-p', name, '-v', uri, '-m', model, '-D', re.sub(r'[^A-Za-z0-9 ._:()äöüÄÖÜß-]', '', desc)[:120],
+                '-o', f'printer-is-shared={"true" if "ipp" in share else "false"}', '-E']
+        if office:
+            args += ['-o', 'media-default=iso_a4_210x297mm']
+        try:
+            run('lpadmin', *args, timeout=90)
+        except (Fehler, OSError, subprocess.SubprocessError):
+            offen.append(hinweis + ' (er antwortete nicht – eingeschaltet und im Netzwerk?).')
+            continue
+        _set_share(name, share)
+        vorhanden.add(name.lower())
+        done.append(f'Drucker „{name}“ wieder angelegt ({address(uri)}).')
+    gruppe = str(b.get('arbeitsgruppe', ''))
+    if WORKGROUP.match(gruppe) and gruppe.upper() != network()['arbeitsgruppe']:
+        try:
+            set_workgroup(gruppe)
+            done.append(f'Arbeitsgruppe {gruppe.upper()} für das Windows-Netz gesetzt.')
+        except (Fehler, OSError, subprocess.SubprocessError):
+            offen.append(f'Arbeitsgruppe „{gruppe.upper()}“: bitte unter Praxis → Drucker → Windows-Netz neu eintragen.')
+    for key in b.get('dateifreigaben') or []:
+        if isinstance(key, str) and FILESHARE_KEY.match(key):
+            offen.append(f'Dateifreigabe „{key}“: bitte unter Praxis → Drucker wieder einschalten und ein Kennwort vergeben (Kennwörter stehen nicht in der Sicherung).')
+    try:
+        samba()
+    except (Fehler, OSError, subprocess.SubprocessError):
+        pass
+    return done, offen
+
+
 # ---- Status und Anfragen -----------------------------------------------------------------------------------------
 def set_status(**changes) -> dict:
     s = _read(STATE / 'status.json', {})

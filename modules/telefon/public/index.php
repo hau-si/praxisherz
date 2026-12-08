@@ -391,7 +391,10 @@ try {
             $fehler = $e->getMessage();
         }
     }
-    $status = Anlage::status();
+    // Zustand der Anlage: Seiten, die Leitungen und Telefone einzeln zeigen, fragen fast frisch; alle anderen (Leiste, Marke am Knopf
+    // „Zustand“) nehmen die gemeinsame Auskunft der letzten Sekunden. Nach jeder Änderung an der Anlage ist sie verworfen.
+    $genau = in_array($rel, ['/anlage', '/einstellungen'], true) || ($rel === '/' && !$startseite);
+    $status = Anlage::status($genau ? Anlage::STATUS_GENAU : Anlage::STATUS_FRIST);
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     if ($rel === '/einstellungen' && in_array(Anlage::auftragStatus()['stand'] ?? '', ['laeuft', 'wartet'], true)) header('Refresh: 5');
