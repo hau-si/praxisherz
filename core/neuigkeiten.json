@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.200",
+    "punkte": [
+      {
+        "titel": "Kasse: nach einem Storno wieder kassieren",
+        "text": "Nach einem Storno lässt sich dieselbe Rechnung wieder kassieren. Die Startseite zeigt jetzt alle offenen Rechnungen, und Rechnungen ohne Aufruf aus T2med lassen sich nach der Zahlung abschließen.",
+        "link": "/kasse/",
+        "modul": "kasse"
+      },
+      {
+        "titel": "Fragebogen: nichts geht mehr verloren",
+        "text": "Spät abgeholte Fragebögen werden noch übernommen. Passt eine einzelne Eingabe nicht, bleibt der Rest erhalten; die Eingabe steht mit „Bitte prüfen“ beim Fragebogen.",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.199",
     "punkte": [
       {

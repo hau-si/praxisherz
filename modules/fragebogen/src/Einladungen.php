@@ -13,6 +13,8 @@ final class Einladungen {
     private const STATUS = ['ausgefuellt' => ['ausgefuellt'], 'verschickt' => ['neu', 'offen'], 'abgelegt' => ['abgelegt'], 'abgelaufen' => ['abgelaufen', 'zurueckgezogen']];
     public const FAKTOREN = ['geburtsdatum' => 'Nur Geburtsdatum', 'sms' => 'Geburtsdatum und SMS-Code', 'waehlen' => 'Bei jeder Einladung wählen'];
     private const INFO = 'praxisherz-fragebogen-v1';
+    /** So lange nach dem Ablauf wird eine rechtzeitig gesendete Antwort noch angenommen (der Briefkasten hebt sie 30 Tage auf). */
+    private const SPAET = 31 * 86400;
     private const SPKI_P256 = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
 
     // ---- Einstellungen ---------------------------------------------------------------------------------------------------------
@@ -316,12 +318,14 @@ final class Einladungen {
     /** Antwort prüfen und speichern (verschlüsselt). Wirft bei Unsinn. */
     private static function uebernehmen(\KienzleModul $k, array $e, array $d, int $zeit): void {
         if (($d['id'] ?? '') !== $e['id']) throw new \InvalidArgumentException('Kennung passt nicht.');
-        $antworten = Boegen::antwortenPruefen($e['bogen'], $d['antworten'] ?? null);
+        $unklar = [];
+        $antworten = Boegen::antwortenPruefen($e['bogen'], $d['antworten'] ?? null, $unklar);
         $geb = (string)($d['geburtsdatum'] ?? '');
         $gebOk = $e['geburtsdatum'] === '' ? -1 : ($geb === $e['geburtsdatum'] ? 1 : 0);
         $sprache = (string)($d['sprache'] ?? 'de');
         $inhalt = ['antworten' => $antworten, 'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) ? $geb : '',
             'sprache' => isset($e['bogen']['sprachen'][$sprache]) ? $sprache : 'de'];
+        if ($unklar) $inhalt['unklar'] = $unklar;     // nicht übernommene Eingaben mit ihrem Text: die Praxis prüft sie
         Speicher::pdo()->prepare('UPDATE einladungen SET status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?, geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE id = ?')
             ->execute([$zeit, $k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), $gebOk, Boegen::punkte($e['bogen'], $antworten), time(), $e['id']]);
         if ($gebOk === 1) Rechnungsversand::melden($e, $inhalt);   // Versandwahl an die Kasse; bei falschem Geburtsdatum erst nach der Freigabe
@@ -380,7 +384,9 @@ final class Einladungen {
                 if ($id === null) continue;
                 $e = self::eins($id);
                 try {
-                    if (!$e || $e['status'] !== 'offen' || $e['geheim'] === '') throw new \InvalidArgumentException('unbekannt');
+                    // Auch abgelaufene Einladungen: Der Briefkasten nimmt nur bis zum Ablauf an; war der Praxisserver danach eine
+                    // Weile nicht erreichbar, liegt die rechtzeitig gesendete Antwort dort noch und darf nicht verloren gehen.
+                    if (!$e || !in_array($e['status'], ['offen', 'abgelaufen'], true) || $e['geheim'] === '') throw new \InvalidArgumentException('unbekannt');
                     $geheim = openssl_pkey_get_private($k->entschluesseln($e['geheim'], 'einladung'));
                     if ($geheim === false) throw new \RuntimeException('Schlüssel');
                     self::uebernehmen($k, $e, self::entschluesseln(is_array($a['paket'] ?? null) ? $a['paket'] : [], $geheim, $id), max(0, min(time(), (int)($a['zeit'] ?? time()))));
@@ -413,7 +419,9 @@ final class Einladungen {
         $jetzt ??= time();
         $e = self::einstellungen();
         $pdo = Speicher::pdo();
-        $pdo->prepare('UPDATE einladungen SET status = \'abgelaufen\', geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE status IN (\'neu\', \'offen\') AND ablauf < ?')->execute([$jetzt, $jetzt - 600]);
+        // Der Schlüssel bleibt noch SPAET: Eine vor dem Ablauf gesendete Antwort kann so lange im Briefkasten liegen.
+        $pdo->prepare('UPDATE einladungen SET status = \'abgelaufen\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE status IN (\'neu\', \'offen\') AND ablauf < ?')->execute([$jetzt, $jetzt - 600]);
+        $pdo->prepare('UPDATE einladungen SET geheim = \'\' WHERE status = \'abgelaufen\' AND geheim <> \'\' AND ablauf < ?')->execute([$jetzt - self::SPAET]);
         $pdo->prepare('DELETE FROM einladungen WHERE status = \'abgelegt\' AND abgelegt < ?')->execute([$jetzt - $e['behalten_tage'] * 86400]);
         $pdo->prepare('DELETE FROM einladungen WHERE status IN (\'abgelaufen\', \'zurueckgezogen\') AND weg_offen = 0 AND geaendert < ?')->execute([$jetzt - $e['abgelaufen_tage'] * 86400]);
         $pdo->prepare('DELETE FROM kontexte WHERE bis < ?')->execute([$jetzt]);

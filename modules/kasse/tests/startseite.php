@@ -123,6 +123,41 @@ check($paid50['t2med'] === true && $paid50['amount_cents'] === 2000, 'T2med-Zahl
 $st3 = $a2->storno($paid50['id'], 'falscher Betrag');
 check($st3['original_number'] === 'RE2026-0050' && str_starts_with($st3['number'], 'ST-'), 'Storno einer T2med-Rechnung falsch');
 check((bool)array_filter($a2->openInbox(), fn($o) => $o['number'] === 'RE2026-0050'), 'Stornierte T2med-Rechnung ist nicht wieder offen');
+// Nach dem Storno lässt sich dieselbe Rechnung im selben Vorgang erneut kassieren (früher: Datenbankfehler, HTTP 500).
+[$tv2, $tb2] = enter($a2, $a2->inboxVisit($open50['id'])['url']);
+check($tv2['id'] === $tv['id'], 'Nach dem Storno entstand ein anderer Vorgang als erwartet');
+$neu50 = $a2->startInvoice($tv2, ['invoice_id' => $open50['id'], 'method' => 'cash', 'request_id' => bin2hex(random_bytes(16))]);
+check($neu50['payment_status'] === 'successful' && $neu50['id'] !== $paid50['id'], 'Erneutes Kassieren nach Storno scheitert');
+check(!array_filter($a2->openInbox(), fn($o) => $o['number'] === 'RE2026-0050'), 'Erneut bezahlte Rechnung noch offen');
+// Zwei nicht stornierte Zahlungen im selben Vorgang bleiben ausgeschlossen.
+try {
+    $a2->db->query("INSERT INTO payments SELECT * FROM payments WHERE id=?", [$neu50['id']]);
+    throw new RuntimeException('Zweite erfolgreiche Zahlung im selben Vorgang angenommen');
+} catch (PDOException) {}
+// Für die folgenden Prüfungen wieder stornieren: auch das zweite Storno desselben Vorgangs gelingt.
+$a2->storno($neu50['id'], '');
+check((bool)array_filter($a2->openInbox(), fn($o) => $o['number'] === 'RE2026-0050'), 'Nach dem zweiten Storno ist die Rechnung nicht wieder offen');
+// Ohne Aufruf aus T2med gibt es keine Akte: „Vorgang abschließen“ schließt ab, auch im Echtbetrieb, und fragt T2med nicht.
+$vl = $v2;
+$vl['sumup'] = ['mode' => 'live', 'api_key' => 'k', 'affiliate_key' => 'a', 'app_id' => 'test.app', 'merchant_code' => 'MTEST', 'reader_id' => 'reader-test'];
+$vl['fhir'] = ['mode' => 'live', 'base_url' => 'https://t2med.test/aps/fhir/api/r4', 'launch_urls' => ['https://t2med.test/aps/fhir/api/r4'], 'api_key' => 'f', 'entry_code' => 'ZAHLUNG', 'ca_file' => ''];
+$a3 = new App(new Config($vl));
+$a3->storeInvoice(['number' => 'RE2026-0051', 'invoice_date' => date('Y-m-d'), 'amount_cents' => 3100, 'patient_name' => 'Max Mustermann', 'patient_birthdate' => '1975-02-03']);
+$open51 = array_values(array_filter($a3->openInbox(), fn($o) => $o['number'] === 'RE2026-0051'))[0];
+[$ev, $eb] = enter($a3, $a3->inboxVisit($open51['id'])['url']);
+check($ev['patient_id'] === 'inbox' && $a3->state($ev, $eb)['ohne_akte'] === true && $a3->state($ev, $eb)['t2med'] === false, 'Zustand: Rechnung aus dem Eingang gilt nicht als „ohne Akte“');
+$z51 = $a3->startInvoice($ev, ['invoice_id' => $open51['id'], 'method' => 'cash', 'request_id' => bin2hex(random_bytes(16))]);
+$fertig = $a3->document($ev, $z51['id']);
+check($fertig['doc_status'] === 'written', 'Rechnung aus dem Eingang wird im Echtbetrieb nicht abgeschlossen: ' . json_encode($fertig));
+check($a3->db->one('SELECT completed_at FROM visits WHERE id=?', [$ev['id']])['completed_at'] !== null, 'Vorgang nach dem Abschluss nicht beendet');
+// Mehr als 30 offene Rechnungen: alle erscheinen, der Hinweis zählt alle.
+$vorher35 = count($a2->openInbox());
+for ($i = 0; $i < 35; $i++) {
+    $a2->storeInvoice(['number' => sprintf('RE2026-07%02d', $i), 'invoice_date' => date('Y-m-d'), 'amount_cents' => 1000 + $i, 'patient_name' => 'Max Mustermann', 'patient_birthdate' => '1975-01-0' . (1 + $i % 9)]);
+}
+check(count($a2->openInbox()) === $vorher35 + 35, 'Offene Rechnungen fehlen in der Liste: ' . count($a2->openInbox()));
+check(!array_key_exists('pdf', $a2->openInbox()[0]), 'Die Liste der Startseite enthält das PDF');
+$a2->db->query("DELETE FROM invoice_inbox WHERE invoice_number LIKE 'RE2026-07%'");
 // 6. Offene Überweisungsrechnung stornieren (bekommt dafür erst jetzt ihre Nummer).
 [$ov2] = enter($a2, $a2->manualOpen()['url']);
 $c4 = $a2->start($ov2, ['services' => $ids, 'request_id' => App::id(), 'method' => 'cash']);

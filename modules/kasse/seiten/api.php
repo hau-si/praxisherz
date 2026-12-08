@@ -5,7 +5,7 @@ declare(strict_types=1);
 //
 // Aufbau: Aktionen ohne Besuch (Startseite, Vorgänge, Eingang, Einlösen eines Startcodes) stehen in $ohneBesuch.
 // Alle übrigen gehören zu einem geöffneten Besuch und verlangen zusätzlich die Marke des Browser-Cookies „ks_browser“.
-use KienzleKasse\{App, InboxOverview, Module, Problem, Suite, Vorgaenge};
+use KienzleKasse\{App, AuditLog, InboxOverview, Module, Problem, Suite, Vorgaenge};
 
 require_once __DIR__ . '/json-rahmen.php';
 
@@ -130,12 +130,17 @@ ks_json_antworten(static function (): array {
     if (isset($mitEingabe[$aktion])) return $app->{$mitEingabe[$aktion]}($besuch, $eingabe);
     if (isset($nurBesuch[$aktion])) return $app->{$nurBesuch[$aktion]}($besuch);
     if (isset($pflege[$aktion])) {
+        // Leistungen und Preise ändert nur, wer das Recht dafür hat (wie auf der Seite „Leistungen“); „kassieren“ allein reicht nicht.
+        if ($aktion !== 'mock') {
+            if (!Suite::can('catalog')) throw new Problem('Für das Bearbeiten der Leistungen fehlt das Recht „Leistungen und GOÄ-Positionen bearbeiten“. Bitte den Admin fragen (Praxis → Benutzer und Gruppen).', 403);
+            (new AuditLog((string)$app->config->get('app', 'state_dir')))->write('katalog_' . $aktion, Suite::modul()->benutzer());
+        }
         [$methode, $feld] = $pflege[$aktion];
         $app->{$methode}($besuch, $feld === null ? $eingabe : $text($feld));
         return ['ok' => true];
     }
     return match ($aktion) {
-        'state' => $app->state($besuch, $browser),
+        'state' => $app->state($besuch, $browser) + ['katalog' => Suite::can('catalog')],
         'reader_cancel' => $app->readerAction($besuch, $text('payment_id'), true),
         'document' => $app->document($besuch, $text('payment_id'), ($eingabe['bestaetigt'] ?? false) === true),
         default => throw new Problem('Unbekannte Aktion.', 404),   // auch Tippfehler im Skript

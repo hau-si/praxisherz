@@ -1,5 +1,16 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.32
+
+Fehlerbehebungen nach einer Durchsicht des ganzen Programms.
+
+- **Spät abgeholte Fragebögen gehen nicht mehr verloren.** Füllte ein Patient kurz vor Ablauf aus und holte der Praxisserver erst nach dem
+  Ablauf ab (Server aus, Internet gestört), war der Schlüssel schon gelöscht und die Antworten ließen sich nicht mehr lesen. Der Schlüssel
+  bleibt jetzt 31 Tage über den Ablauf hinaus; in dieser Zeit werden Antworten noch übernommen.
+- **Eine ungültige Eingabe verwirft nicht mehr den ganzen Bogen.** Passt eine freie Eingabe nicht (z. B. „1,80 m“ im Zahlenfeld), wird der
+  Rest übernommen; die Eingabe steht mit „Bitte prüfen – Eingabe nicht übernommen“ beim Fragebogen und im PDF.
+- Nur mit Tests geprüft; nicht auf der VM, nicht mit echtem Webspace.
+
 ## 0.1.0-beta.31
 
 - **Kürzel wie in T2med vorbelegt** (Wunsch des Nutzers, nach der Liste der Karteikartentypen von T2med): Familienanamnese „fa“, Sozialanamnese

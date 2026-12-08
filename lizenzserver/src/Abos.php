@@ -98,14 +98,36 @@ final class Abos {
 
     public function praxis(int $lizenz): string { return (string)($this->lizenzen->eine($lizenz)['praxis'] ?? ''); }
 
-    /** Meldung des Zahlungsdienstes zum ersten Mal gesehen? (Stripe schickt Meldungen bei Bedarf mehrfach.) Gemerkt werden 90 Tage. */
-    public function ereignisNeu(string $id): bool {
+    /** Meldung des Zahlungsdienstes schon verarbeitet? (Stripe schickt Meldungen bei Bedarf mehrfach.) */
+    public function ereignisBekannt(string $id): bool {
         $this->db->exec('CREATE TABLE IF NOT EXISTS ereignisse (id TEXT PRIMARY KEY, zeit INTEGER NOT NULL)');
-        $q = $this->db->prepare('INSERT OR IGNORE INTO ereignisse (id, zeit) VALUES (?,?)');
-        $q->execute([$id, time()]);
-        if (random_int(1, 100) === 1) $this->db->prepare('DELETE FROM ereignisse WHERE zeit < ?')->execute([time() - 90 * 86400]);
-        return $q->rowCount() === 1;
+        $q = $this->db->prepare('SELECT 1 FROM ereignisse WHERE id=?');
+        $q->execute([$id]);
+        return $q->fetchColumn() !== false;
     }
+
+    /** Meldung als verarbeitet merken (90 Tage). */
+    public function ereignisMerken(string $id): void {
+        $this->db->prepare('INSERT OR IGNORE INTO ereignisse (id, zeit) VALUES (?,?)')->execute([$id, time()]);
+        if (random_int(1, 100) === 1) $this->db->prepare('DELETE FROM ereignisse WHERE zeit < ?')->execute([time() - 90 * 86400]);
+    }
+
+    /** Mehrere Änderungen zusammen: alle oder keine. Innerhalb einer laufenden Transaktion läuft $tun einfach mit. */
+    public function transaktion(callable $tun): mixed {
+        if ($this->db->inTransaction()) return $tun();
+        $this->db->beginTransaction();
+        try {
+            $ergebnis = $tun();
+            $this->db->commit();
+            return $ergebnis;
+        } catch (\Throwable $f) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $f;
+        }
+    }
+
+    /** Abo-Zeile einer gelöschten Lizenz entfernen. Bezahlte Rechnungen (zahlungen) bleiben für die Übersicht. */
+    public function entfernen(int $lizenz): void { $this->db->prepare('DELETE FROM abos WHERE lizenz=?')->execute([$lizenz]); }
 
     /** Lizenz zu einem Empfehlungscode einer Praxis (0 = keiner). */
     public function zuCode(string $code): int {
@@ -189,6 +211,10 @@ final class Abos {
      * Liefert die Lizenzen, die eine Werbe-Gutschrift bekommen.
      */
     public function bezahlt(int $lizenz, int $bis = 0, int $nettoCent = -1, string $beleg = ''): array {
+        return $this->transaktion(fn(): array => $this->bezahltBuchen($lizenz, $bis, $nettoCent, $beleg));
+    }
+
+    private function bezahltBuchen(int $lizenz, int $bis, int $nettoCent, string $beleg): array {
         $a = $this->von($lizenz);
         if ($a['stellen'] === []) throw new Fehler('Für diese Lizenz wurde kein Abo begonnen.');
         if (!$this->zahlungMerken($lizenz, $nettoCent < 0 ? $this->preis($a) : $nettoCent, $beleg, $a['monate'] === 0 ? 'erste' : 'folge')) return [];

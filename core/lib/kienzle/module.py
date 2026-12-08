@@ -669,6 +669,28 @@ def _ohne_sonderdateien(folder: str, names: list[str]) -> list[str]:
     return skip
 
 
+def _besitz_uebernehmen(src: Path, dst: Path) -> None:
+    """Besitzer und Gruppe jeder Datei von src auf die Kopie dst übertragen (copytree als root legt sonst alles als root an)."""
+    if os.geteuid() != 0:
+        return
+    for folder, dirs, files in os.walk(src):
+        rel = os.path.relpath(folder, src)
+        for n in ['', *dirs, *files]:
+            q = os.path.join(folder, n) if n else folder
+            z = os.path.normpath(os.path.join(dst, rel, n))
+            try:
+                st = os.lstat(q)
+                os.lchown(z, st.st_uid, st.st_gid)
+            except OSError:
+                continue   # nicht mitkopiert (Socket, Pipe) oder inzwischen entfernt
+
+
+def _snap_zeit(p: Path) -> int:
+    """Zeitstempel am Ende des Ordnernamens „<version>-<ns>“; nach dem Namen sortiert läge „beta.10“ vor „beta.9“."""
+    ende = p.name.rsplit('-', 1)[-1]
+    return int(ende) if ende.isdigit() else 0
+
+
 def snapshot(mid: str, version: str) -> Path | None:
     data = DATA / mid
     if not data.is_dir():
@@ -676,16 +698,38 @@ def snapshot(mid: str, version: str) -> Path | None:
     target = STATE / 'schnappschuesse' / mid / f'{version}-{time.time_ns()}'
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     shutil.copytree(data, target, symlinks=True, ignore=_ohne_sonderdateien)
-    snaps = sorted(target.parent.iterdir())
-    for old in snaps[:-KEEP_SNAPSHOTS]:
+    _besitz_uebernehmen(data, target)
+    snaps = sorted((p for p in target.parent.iterdir() if p != target), key=_snap_zeit)
+    for old in snaps[:-(KEEP_SNAPSHOTS - 1)]:
         shutil.rmtree(old, ignore_errors=True)
     return target
 
 
 def restore(mid: str, snap: Path) -> None:
+    """Datenordner aus dem Schnappschuss zurückholen. Der bisherige Ordner verschwindet erst, wenn die Kopie vollständig da ist."""
     data = DATA / mid
-    shutil.rmtree(data, ignore_errors=True)
-    shutil.copytree(snap, data, symlinks=True)
+    if not snap.is_dir():
+        raise Fehler('Der Schnappschuss der Daten fehlt; die Daten bleiben unverändert.')
+    neu = data.with_name(data.name + '.zurueck')
+    alt = data.with_name(data.name + '.vorher')
+    shutil.rmtree(neu, ignore_errors=True)
+    shutil.rmtree(alt, ignore_errors=True)
+    shutil.copytree(snap, neu, symlinks=True)
+    _besitz_uebernehmen(snap, neu)
+    if os.geteuid() == 0 and not OWNER:
+        # Schnappschüsse älterer Fassungen gehören ganz root: Was root gehört, bekommt wieder der Modulbenutzer.
+        user = pwd.getpwnam(owner(mid))
+        for folder, dirs, files in os.walk(neu):
+            for n in ['', *dirs, *files]:
+                q = os.path.join(folder, n) if n else folder
+                if os.lstat(q).st_uid == 0:
+                    os.lchown(q, user.pw_uid, user.pw_gid)
+    had = data.exists()
+    if had:
+        os.rename(data, alt)
+    os.rename(neu, data)
+    if had:
+        shutil.rmtree(alt, ignore_errors=True)
 
 
 # ---- Abläufe -----------------------------------------------------------------------------------------------------
@@ -734,7 +778,10 @@ def install(mid: str, version: str | None = None) -> str:
             stop(mid)
             _switch(mid, previous)
             if snap is not None:
-                restore(mid, snap)
+                try:
+                    restore(mid, snap)
+                except (Fehler, OSError) as e3:
+                    log(f'{mid}: Daten nicht zurückgeholt: {e3 if isinstance(e3, Fehler) else type(e3).__name__}')
             try:
                 old = validate(PROGRAMS / mid / 'current', mid)
                 start(units(PROGRAMS / mid / 'current', old))

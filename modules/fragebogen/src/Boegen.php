@@ -252,11 +252,17 @@ final class Boegen {
         return is_array($w) ? in_array($b['wenn']['wert'], $w, true) : (string)$w === (string)$b['wenn']['wert'];
     }
 
+    /** Freie Eingaben: Eine ungültige Eingabe hier ist ein Tippfehler des Patienten, kein Zeichen für ein verändertes Paket. */
+    private const FREIFELDER = ['text', 'textlang', 'datum', 'zahl', 'telefon', 'email'];
+
     /**
      * Antworten des Patienten gegen den Fragebogen prüfen (alles, was nicht passt, wird verworfen bzw. führt zur Ablehnung).
      * Unterschriften: PNG als data:-Adresse, höchstens 200 KB. @return array<string,mixed>
      */
-    public static function antwortenPruefen(array $bogen, mixed $roh): array {
+    public static function antwortenPruefen(array $bogen, mixed $roh, ?array &$unklar = null): array {
+        // Mit $unklar (als Feld übergeben) verwirft eine einzelne ungültige Eingabe in einem Freifeld nicht den ganzen Bogen:
+        // Sie wird nicht übernommen und steht mit dem eingegebenen Text in $unklar („bitte prüfen“). Ohne $unklar wie bisher streng.
+        $nachsichtig = is_array($unklar);
         if (!is_array($roh)) throw new \InvalidArgumentException('Antworten fehlen.');
         $aus = [];
         foreach ($bogen['bausteine'] as $b) {
@@ -277,13 +283,18 @@ final class Boegen {
                 'unterschrift' => is_string($w) && strlen($w) <= 280000 && str_starts_with($w, 'data:image/png;base64,') && self::png($w) !== null,
                 default => false,
             };
+            if (!$ok && $nachsichtig && is_string($w) && in_array($b['typ'], self::FREIFELDER, true)) {
+                $text = mb_check_encoding($w, 'UTF-8') ? $w : '';
+                $unklar[$b['id']] = mb_substr(trim((string)preg_replace('/[\x00-\x1F\x7F]/u', ' ', $text)), 0, 200);
+                continue;
+            }
             if (!$ok) throw new \InvalidArgumentException('Antwort auf „' . mb_substr($b['frage'], 0, 40) . '“ ist ungültig.');
             if (is_string($w) && in_array($b['typ'], ['text', 'textlang', 'telefon', 'email'], true)) $w = trim((string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', ' ', $w));
             if ($b['typ'] === 'mehrfach') sort($w);
             $aus[$b['id']] = $w;
         }
         foreach ($bogen['bausteine'] as $b) {
-            if (($b['pflicht'] ?? false) && self::sichtbar($b, $aus) && !array_key_exists($b['id'], $aus)) throw new \InvalidArgumentException('Pflichtfrage „' . mb_substr($b['frage'], 0, 40) . '“ fehlt.');
+            if (($b['pflicht'] ?? false) && self::sichtbar($b, $aus) && !array_key_exists($b['id'], $aus) && !isset($unklar[$b['id']])) throw new \InvalidArgumentException('Pflichtfrage „' . mb_substr($b['frage'], 0, 40) . '“ fehlt.');
         }
         return $aus;
     }
