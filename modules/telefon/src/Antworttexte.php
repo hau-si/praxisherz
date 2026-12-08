@@ -20,6 +20,7 @@ final class Antworttexte {
     public static function muster(): array {
         return [
             ['id' => 'm0000001', 'titel' => 'E-Rezept auf der Karte', 'art' => 'rezept', 'text' => '{{anrede}}, Ihr E-Rezept liegt auf Ihrer Versichertenkarte und kann in jeder Apotheke eingelöst werden. Ihre {{praxis}}'],
+            ['id' => 'm0000007', 'titel' => 'Rezept versandt', 'art' => 'rezept', 'text' => '{{anrede}}, Ihr Rezept ist heute per Post an Sie abgeschickt worden. Ihre {{praxis}}'],
             ['id' => 'm0000002', 'titel' => 'Rezept zum Abholen', 'art' => 'rezept', 'text' => '{{anrede}}, Ihr Rezept liegt ab morgen am Empfang zur Abholung bereit. Ihre {{praxis}}'],
             ['id' => 'm0000003', 'titel' => 'Überweisung zum Abholen', 'art' => 'ueberweisung', 'text' => '{{anrede}}, Ihre Überweisung liegt ab morgen am Empfang zur Abholung bereit. Bitte bringen Sie Ihre Versichertenkarte mit. Ihre {{praxis}}'],
             ['id' => 'm0000006', 'titel' => 'Termin: bitte zurückrufen', 'art' => 'termin', 'text' => '{{anrede}}, bitte rufen Sie uns wegen Ihres Terminwunsches zurück{{praxis_telefon_satz}}. Ihre {{praxis}}'],

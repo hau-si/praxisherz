@@ -73,6 +73,28 @@ Statt Windows zu sperren, kann der PC beim Abnehmen der Karte eine ruhige Seite 
 - **Grenzen (wichtig):** Es ist ein Schutz vor Blicken und schnellem Zugriff, keine Sperre. Strg+Alt+Entf lässt Windows nicht abfangen; läuft das
   Symbol-Programm nicht, erscheint keine Seite. Nach dem Aufheben mit Passwort liegt kein Sichtschutz, bis wieder eine Karte aufgelegt und abgenommen wird.
   Nicht unter Windows geprüft.
+- **Schaltflächen (seit Basis 0.22.0-beta.199, Agent 2.7.0):** unten auf der ruhigen Seite, mit der Maus zu bedienen.
+  - „Abmelden“ und „Herunterfahren“: je PC in der Tabelle „PCs mit Kartenleser“ (Vorgabe aus). Nach dem Klick fragt die Seite nach
+    („Ja, …“ / „Abbrechen“, 12 Sekunden); dann ruft das Symbol-Programm `shutdown.exe /l` bzw. `/s /t 0` auf (ohne Zwang: Programme mit
+    ungespeicherter Arbeit dürfen nachfragen).
+  - „Pause beginnen“ und „Ausstempeln“: allgemeine Einstellung „Auf dem Sichtschutz … anbieten“ (Vorgabe aus, braucht das Modul Personal).
+    Das Fenster schickt Marke und Wunsch an `POST /agent/stempel`; er gilt für die Person der zuletzt anerkannten Karte dieses PCs (der
+    Anmeldename liegt dafür im Stand der Marke), je Marke einmal Pause und einmal Ausstempeln, nicht nach dem Aufheben mit Passwort. Die
+    Basis legt den Wunsch in `settings` `karte.stempelwuensche` (7 Tage, höchstens 40) und gibt die Liste dem Modul Personal im Kopf
+    `X-Kienzle-Karte` mit (`wuensche`); das Modul stempelt mit der Uhrzeit des Klicks und merkt sich die Kennungen.
+  - Wer vor dem Sichtschutz steht, kann diese Schaltflächen bedienen – auch für die Person, die gerade gegangen ist. Einstempeln geht dort nicht.
+
+## Stempeln mit der Karte (seit Basis 0.22.0-beta.197, Personal 0.1.0-beta.28)
+
+Ein PC mit Leser kann zugleich Stempel-Platz sein: Dort ist im Browser ein Konto mit dem Recht „Stempel-Terminal bedienen“ angemeldet und die
+Seite Personal → Stempel-Terminal geöffnet. Jedes Auflegen einer angelernten Karte stempelt einmal (Kommen, Gehen oder Pause beenden); die
+Seite bestätigt groß und mit Ton. Die Basis prüft die Karte wie bei der Anmeldung und reicht nur den Anmeldenamen an das Modul weiter. Der
+Browser muss mit dem Leser verbunden sein (Karten → „Diesen Browser verbinden“). Soll der PC beim Abnehmen der Karte nicht sperren, für
+diesen PC „Rechner sperren: nein“ wählen. Der Leser selbst gibt kein Zeichen. Nicht mit echter Karte geprüft.
+
+**Am eigenen PC (seit Basis 0.22.0-beta.199, Personal 0.1.0-beta.29):** Unter Personal → Einstellungen → Zeiterfassung lässt sich wählen,
+dass die erste Anmeldung mit der Karte am Tag den Arbeitsbeginn stempelt und dass das Auflegen der Karte eine laufende Pause beendet.
+Zusammen mit „Pause beginnen“ und „Ausstempeln“ auf dem Sichtschutz braucht es für den Arbeitstag keinen Klick im Browser.
 
 ## Offen
 

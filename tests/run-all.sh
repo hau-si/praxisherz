@@ -72,7 +72,7 @@ php lizenzserver/tests/verwaltung.php
 grep -Eq "^## $(cat lizenzserver/VERSION)\$" lizenzserver/RELEASE.md || { echo 'lizenzserver/RELEASE.md: Abschnitt für die Version fehlt'; exit 1; }
 
 step 'Modul Kasse (modules/kasse/tests)'
-for t in critical reader-cancel invoice t2med-invoice letterxpress letterdrucker auto-print settings tax goae-t2med cash transfer print-format mail-mime suite fhir-error startseite review discard goae-verzeichnis signatur-ablage rechnungsvorlagen buchhaltung hoechstwert; do
+for t in critical reader-cancel invoice t2med-invoice letterxpress letterdrucker auto-print settings tax goae-t2med cash transfer print-format mail-mime suite fhir-error startseite review discard goae-verzeichnis signatur-ablage rechnungsvorlagen buchhaltung hoechstwert versand; do
   echo "-- $t"; php "modules/kasse/tests/$t.php"
 done
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/kasse/module.toml | head -1)" modules/kasse/VERSION || { echo 'modules/kasse/VERSION passt nicht zu module.toml'; exit 1; }
@@ -162,6 +162,16 @@ php modules/homepage/tests/aktualisierung.php
 php -l modules/homepage/wordpress/praxisherz-hinweise/praxisherz-hinweise.php >/dev/null
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/homepage/module.toml | head -1)" modules/homepage/VERSION || { echo 'modules/homepage/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/homepage/bin/*; do sh -n "$h"; done
+
+step 'Modul Sono (modules/sono/tests)'
+php modules/sono/tests/sono.php
+php modules/sono/tests/seiten.php
+# Empfangsdienst: braucht pydicom, numpy und Pillow; der Test über das Netz zusätzlich DCMTK (sonst übersprungen)
+python3 -B -W ignore::ResourceWarning -m unittest discover -s modules/sono/tests -p 'test_*.py'
+if command -v ruff >/dev/null; then ruff check --no-cache --select E,F,W,B --line-length 180 modules/sono/lib modules/sono/tests; fi
+if command -v node >/dev/null; then node --check modules/sono/public/assets/sono.js; fi
+grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/sono/module.toml | head -1)" modules/sono/VERSION || { echo 'modules/sono/VERSION passt nicht zu module.toml'; exit 1; }
+for h in modules/sono/bin/*; do sh -n "$h"; done
 
 step 'Arbeitsplatz-Starter (core/client/starter)'
 if command -v go >/dev/null; then (cd core/client/starter && go vet ./... && go test ./...); else echo 'go nicht installiert – Starter-Tests übersprungen.'; fi

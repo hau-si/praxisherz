@@ -1,5 +1,32 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.69
+
+- **SMS: Zeichen und Anzahl der SMS** (Wunsch des Nutzers): Unter jedem SMS-Text („SMS an Patienten“ und „Antwort per SMS“ am Anliegen)
+  steht beim Tippen, wie viele Zeichen der Text hat und als wie viele SMS er verschickt wird: bis 160 Zeichen eine SMS, darüber je 153
+  Zeichen eine weitere. Mit Zeichen außerhalb des SMS-Alphabets (z. B. Emojis, Gedankenstrich „–“) passen nur 70 bzw. je 67 Zeichen in eine
+  SMS – das steht dann dabei. Die Zeichen ^ { } [ ] ~ | \ € zählen doppelt. Die Abrechnung macht der SMS-Anbieter; die Anzeige rechnet nach
+  der allgemeinen SMS-Regel und wurde nicht gegen dessen Rechnung geprüft. Vollständiger Testlauf auf Wunsch ausgelassen.
+
+## 0.1.0-beta.68
+
+- **SMS nur an Handynummern** (Wunsch des Nutzers): „SMS senden“ am Anliegen und auf der Seite „SMS an Patienten“ ist ausgegraut, bis eine der Form
+  nach gültige Handynummer eingetragen oder gewählt ist (deutsche Nummern mit 015x/016x/017x, ausländische mit Ländervorwahl). Festnetznummern aus
+  der T2med-Akte lassen sich nicht mehr wählen (bisher nur Warnung). Der Server lehnt solche Nummern ebenfalls ab.
+- Das Ausgrauen im Browser braucht Basis 0.22.0-beta.185; mit älterer Basis prüft nur der Server. Nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.67
+
+- **SMS an Patienten** (Wunsch des Nutzers): neue Seite „SMS“ im Kopf des Moduls.
+  - Aufruf **aus T2med** mit dem neuen Eintrag „SMS an Patienten“ (Aufrufadresse `praxisherz-sms://…`, steht unter Einrichtung → T2med →
+    Drittanbieter-Anbindung): der Patient erscheint mit seinen Handynummern, die SMS ist sofort schreibbar. Der Patient bleibt höchstens drei
+    Stunden je Mitarbeiterin gemerkt („Anderen Patienten“ entfernt ihn).
+  - **Vorgegebene Texte** mit einem Klick, z. B. das neue Muster „Rezept versandt“; eigene Texte legen Sie wie bisher unter „Antworttexte“ an
+    (Platzhalter für Anrede und Praxis werden eingesetzt).
+  - Auf Wunsch entsteht dazu ein **Akteneintrag** in T2med. Ohne Aufruf aus T2med lässt sich eine Nummer von Hand eintragen.
+  - Liste „Zuletzt gesendet“ mit dem Stand jeder SMS von heute. Versand über die SMS-Verbindung der Basis; Recht „Anliegen“.
+- **Nicht geprüft:** echter SMS-Versand, Aufruf aus echtem T2med, die VM. Für die Seite wurden keine Entwürfe gezeigt.
+
 ## 0.1.0-beta.66
 
 - **Telefonbuch: große Listen aus T2med einlesen** (Wunsch des Nutzers: 5 000 bis 80 000 Patienten, Fortschrittsbalken, Ziehen und Ablegen):

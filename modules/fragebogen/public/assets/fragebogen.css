@@ -186,3 +186,28 @@ table.fb-bw-fragen input, table.fb-bw-fragen select { margin: 0; }
   ul.fb-vorlagen li > div { flex-basis: calc(100% - 40px); }
   ul.fb-vorlagen form.fb-schaltform { margin-left: 32px; margin-right: auto; }
 }
+/* Editor (Entwurf A): Gliederung links zum Anklicken und Ziehen, rechts nur der gewählte Baustein */
+details.fb-bogen { margin: 10px 0 4px; }
+details.fb-bogen > summary { display: flex; gap: 12px; align-items: baseline; }
+.fb-ed { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); gap: 18px; align-items: start; margin-top: 14px; }
+.fb-ed h3 { margin: 0 0 8px; }
+.fb-gl { position: sticky; top: 12px; max-height: calc(100vh - 24px); display: flex; flex-direction: column; }
+ol.fb-gliederung { list-style: none; margin: 0; padding: 0 4px 0 0; overflow-y: auto; flex: 1; min-height: 60px; }
+ol.fb-gliederung > li { display: flex; align-items: stretch; gap: 2px; border: 1px solid transparent; border-radius: 8px; margin: 1px 0; }
+ol.fb-gliederung > li.info { margin-top: 8px; }
+ol.fb-gliederung > li.info .fb-gl-text { font-weight: 700; color: #4f635e; }
+ol.fb-gliederung > li.an { background: #f1f5f4; border-color: #12695d; }
+ol.fb-gliederung > li.zieht { opacity: .45; }
+ol.fb-gliederung > li.ziel-oben { box-shadow: 0 -3px 0 #12695d; }
+ol.fb-gliederung > li.ziel-unten { box-shadow: 0 3px 0 #12695d; }
+.fb-gl-griff { display: flex; align-items: center; padding: 0 2px 0 6px; color: #5c6e69; cursor: grab; letter-spacing: -2px; user-select: none; }
+button.fb-gl-knopf { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding: 7px 8px; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 500; text-align: left; min-height: 0; cursor: pointer; border-radius: 8px; }
+ol.fb-gliederung > li.an button.fb-gl-knopf { font-weight: 700; }
+.fb-gl-nr { min-width: 20px; text-align: right; color: #5c6e69; font-weight: 500; }
+.fb-gl-text { flex: 1; min-width: 120px; overflow-wrap: anywhere; }
+.fb-gl-art { font-size: 12px; font-weight: 500; color: #5c6e69; white-space: nowrap; }
+.fb-ed-rechts ol.fb-bausteine > li { margin: 0; }
+.fb-stand { font-weight: 500; color: #5c6e69; }
+@media (max-width: 900px) { .fb-ed { grid-template-columns: minmax(0, 1fr); } .fb-gl { position: static; max-height: none; } ol.fb-gliederung { max-height: 40vh; } }
+.fb-ed-rechts .fb-bs-kopf .fb-bs-frage { order: 5; flex-basis: 100%; }
+.fb-ed-rechts .fb-bs-kopf select { flex: 1; }

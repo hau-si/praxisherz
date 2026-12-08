@@ -208,6 +208,41 @@ document.addEventListener('click', (e) => {
   }, 10000);
 })();
 
+// SMS-Zähler unter jedem SMS-Text: Zeichen und Zahl der SMS (übliche SMS-Regel: 160 Zeichen, mehrteilig je 153; mit Zeichen außerhalb des
+// SMS-Alphabets – z. B. Emojis – 70 bzw. je 67). Die Zeichen ^ { } [ ] ~ | \ € zählen doppelt.
+const smsZahl = (text) => {
+  const einfach = '@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà';
+  const doppelt = '^{}[]~|\\€';
+  let n = 0;
+  let gsm = true;
+  for (const z of text) {
+    if (einfach.includes(z)) n += 1;
+    else if (doppelt.includes(z)) n += 2;
+    else { gsm = false; break; }
+  }
+  if (!gsm) n = text.length;   // UTF-16-Einheiten, so rechnet der Versand
+  const [eine, teil] = gsm ? [160, 153] : [70, 67];
+  return {zeichen: n, sms: n === 0 ? 0 : (n <= eine ? 1 : Math.ceil(n / teil)), gsm};
+};
+if (typeof module !== 'undefined') module.exports = {smsZahl};
+(() => {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('.tf-sms textarea[name="text"]').forEach((feld) => {
+    const zeile = document.createElement('small');
+    zeile.className = 'muted tf-sms-zahl';
+    zeile.setAttribute('aria-live', 'polite');
+    feld.insertAdjacentElement('afterend', zeile);
+    const zeigen = () => {
+      const z = smsZahl(feld.value);
+      zeile.textContent = z.zeichen + ' Zeichen · ' + z.sms + ' SMS' + (z.gsm ? '' : ' (Sonderzeichen: nur 70 Zeichen je SMS)');
+      zeile.classList.toggle('viel', z.sms > 1);
+    };
+    feld.addEventListener('input', zeigen);
+    feld.closest('.tf-sms').querySelectorAll('[data-sms-text]').forEach((k) => k.addEventListener('click', () => setTimeout(zeigen, 0)));
+    zeigen();
+  });
+})();
+
 // Antworttexte: Knopf am Anliegen setzt den Text ein; auf der Einstellungsseite fügt ein Platzhalter-Knopf {{…}} ins zuletzt benutzte Textfeld ein.
 (() => {
   document.querySelectorAll('.tf-sms').forEach((box) => {

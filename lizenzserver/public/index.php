@@ -170,7 +170,8 @@ try {
         }
         json(404, ['fehler' => 'Unbekannte Adresse.']);
     }
-    // Meldungen von Stripe: nur mit gültiger Signatur (Webhook-Geheimnis aus „Bei Stripe einrichten“). Antwort 200, damit Stripe nicht wiederholt.
+    // Meldungen von Stripe: nur mit gültiger Signatur (Webhook-Geheimnis aus „Bei Stripe einrichten“). Antwort 200, damit Stripe nicht wiederholt;
+    // nur bei einem vorübergehenden Fehler 503 – dann ist nichts gebucht und Stripe schickt die Meldung erneut.
     if ($pfad === '/zahlung/stripe' && $methode === 'POST') {
         if (empty($config['stripe_webhook'])) json(404, ['fehler' => 'Unbekannte Adresse.']);
         if (!$lizenzen->erlaubt('stripe:' . $ip, 30, 600)) json(429, ['fehler' => 'Zu viele ungültige Meldungen.']);

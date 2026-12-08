@@ -12,6 +12,8 @@ bekommt nur die Verbindungen, die es in [[connections]] anmeldet, lesbar nur fü
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import grp
 import hashlib
 import json
@@ -77,7 +79,7 @@ def load() -> dict:
     except FileNotFoundError:
         data = {}
     return {'t2med': data.get('t2med'), 'mail': data.get('mail'), 'sms': data.get('sms'), 'letterxpress': data.get('letterxpress'), 'uebersetzung': data.get('uebersetzung'),
-            'ablage': data.get('ablage', []), 'zeiten': data.get('zeiten'), 'google': data.get('google')}
+            'ablage': data.get('ablage', []), 'zeiten': data.get('zeiten'), 'google': data.get('google'), 'briefkopf': data.get('briefkopf')}
 
 
 def save(config: dict) -> None:
@@ -379,6 +381,30 @@ def set_zeiten(config: dict, d: dict) -> None:
     config['zeiten'] = d
 
 
+BRIEFKOPF_MAX = 300_000                                  # Bytes des Logos (Base64 passt damit in eine Formularanfrage der Basis)
+BRIEFKOPF_ARTEN = {'png': b'\x89PNG\r\n\x1a\n', 'jpeg': b'\xff\xd8\xff'}
+
+
+def set_briefkopf(config: dict, d: dict) -> None:
+    """Praxislogo für den Briefkopf (Einrichtung → Praxisdaten): PNG oder JPEG, an Module mit der Verbindung „briefkopf“ verteilt.
+    Geprüft werden nur Art, Größe und Dateianfang; das Bild wird hier nie geöffnet oder umgerechnet."""
+    if not isinstance(d, dict):
+        raise Fehler('Praxislogo: Aufbau ungültig.')
+    if d.get('entfernen'):
+        config['briefkopf'] = None
+        return
+    typ, daten = d.get('typ'), d.get('daten')
+    if typ not in BRIEFKOPF_ARTEN or not isinstance(daten, str) or len(daten) > BRIEFKOPF_MAX * 4 // 3 + 8:
+        raise Fehler('Praxislogo: nur PNG oder JPEG bis 300 KB.')
+    try:
+        roh = base64.b64decode(daten, validate=True)
+    except (ValueError, binascii.Error):
+        raise Fehler('Praxislogo: Datei nicht lesbar.') from None
+    if not roh.startswith(BRIEFKOPF_ARTEN[typ]) or len(roh) > BRIEFKOPF_MAX:
+        raise Fehler('Praxislogo: nur PNG oder JPEG bis 300 KB.')
+    config['briefkopf'] = {'typ': typ, 'daten': base64.b64encode(roh).decode('ascii'), 'stand': hashlib.sha256(roh).hexdigest()[:16], 'groesse': len(roh)}
+
+
 def set_target(config: dict, d: dict) -> None:
     if not isinstance(d, dict):
         raise Fehler('Ziel ungültig.')
@@ -446,6 +472,8 @@ def distribute(config: dict) -> list[str]:
             out['uebersetzung'] = {**config['uebersetzung'], 'url': deepl_url(config['uebersetzung']['api_key'])}
         if 'zeiten' in ids and config.get('zeiten'):
             out['zeiten'] = config['zeiten']
+        if 'briefkopf' in ids and config.get('briefkopf'):
+            out['briefkopf'] = config['briefkopf']
         if 'uebersetzung_lokal' in ids and (lokal := uebersetzung_lokal.fuer_modul()):
             out['uebersetzung_lokal'] = lokal
         if 'ablage' in ids:
@@ -459,7 +487,15 @@ def distribute(config: dict) -> list[str]:
             os.chmod(inbox, 0o2770)
             if CHOWN and _group_exists('ks-ablage'):
                 shutil.chown(inbox, group, 'ks-ablage')
-            out['ablage'] = {'ausgang': str(spool), 'eingang': str(inbox), 'ziele': [{'id': t['id'], 'name': t['name']} for t in config['ablage']]}
+            # Lesezugriff: Anfragen des Moduls (holen) und zurückgeholte Dateien (geholt), siehe ablage.holen
+            for name in ('holen', 'geholt'):
+                ordner = spool / name
+                ordner.mkdir(mode=0o2770, exist_ok=True)
+                os.chmod(ordner, 0o2770)
+                if CHOWN and _group_exists('ks-ablage'):
+                    shutil.chown(ordner, group, 'ks-ablage')
+            out['ablage'] = {'ausgang': str(spool), 'eingang': str(inbox), 'holen': str(spool / 'holen'), 'geholt': str(spool / 'geholt'),
+                             'ziele': [{'id': t['id'], 'name': t['name']} for t in config['ablage']]}
         if 'nachrichten' in ids:
             # Ausgang für SMS und E-Mail: das Modul legt Aufträge ab, ks-nachrichten verschickt sie mit den Zugängen der Basis.
             ausgang = NACHRICHTEN_SPOOL / mid
@@ -906,6 +942,7 @@ def view(config: dict, extra: dict | None = None) -> dict:
            'ablage': [{**{k: v for k, v in t.items() if k != 'passwort'}, 'passwort_gesetzt': bool(t.get('passwort')),
                        'fingerprint': ablage.fingerprint(t['hostkey']) if t.get('hostkey') else ''} for t in config['ablage']],
            'zeiten': {'stand': config['zeiten'].get('stand', '')} if config.get('zeiten') else None,
+           'briefkopf': {k: config['briefkopf'].get(k) for k in ('typ', 'stand', 'groesse')} if config.get('briefkopf') else None,
            'uebersetzung_lokal': uebersetzung_lokal.fuer_ansicht(),
            'google': _google_status(config.get('google')),
            'nutzung': usage, 'sftp_schluessel': ABLAGE_PUB.read_text(encoding='utf-8').strip() if ABLAGE_PUB.is_file() else ''}
@@ -1007,6 +1044,11 @@ def dispatch(config: dict, req: dict) -> str:
             return uebersetzung_lokal.auftrag(d)
         except uebersetzung_lokal.Fehler as e:
             raise Fehler(str(e)) from None
+    if action == 'briefkopf':
+        set_briefkopf(config, d)
+        save(config)
+        view(config, {'hinweise': distribute(config)})
+        return 'Praxislogo gespeichert und an die Module verteilt.' if config.get('briefkopf') else 'Praxislogo entfernt.'
     if action == 'zeiten':
         set_zeiten(config, d)
         save(config)

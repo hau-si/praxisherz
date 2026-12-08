@@ -1,0 +1,434 @@
+{
+ "format": "praxisherz-fragebogen",
+ "version": 1,
+ "titel": "Reisemedizinische Beratung",
+ "kurz": "Reiseziel, Zeitraum, Art der Reise, Gesundheit, Impfungen; mit Selbstzahler-Vertrag zum Unterschreiben, etwa 8 Minuten",
+ "daten": {
+  "einleitung": "Sie planen eine Reise und möchten sich zu Impfungen und Gesundheitsvorsorge beraten lassen. Mit Ihren Angaben können wir die Beratung gut vorbereiten.\n\nBitte füllen Sie für jede reisende Person einen eigenen Bogen aus (für Kinder füllen die Eltern aus) und bringen Sie zum Termin Ihren Impfpass und Ihren Medikamentenplan mit.",
+  "bausteine": [
+   {
+    "id": "land",
+    "typ": "text",
+    "frage": "In welches Land reisen Sie?",
+    "kurz": "Land",
+    "pflicht": true,
+    "akte": true,
+    "hilfe": "Bei mehreren Ländern bitte alle in der Reihenfolge der Reise nennen."
+   },
+   {
+    "id": "ziel",
+    "typ": "auswahl",
+    "frage": "Wohin im Land reisen Sie?",
+    "kurz": "Reiseziel",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Ganzes Land / Rundreise",
+      "punkte": 0
+     },
+     {
+      "text": "Nur bestimmte Orte oder Regionen",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "zielw",
+    "typ": "text",
+    "frage": "Welche Orte oder Regionen?",
+    "kurz": "Orte",
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "ziel",
+     "wert": 1
+    }
+   },
+   {
+    "id": "beginn",
+    "typ": "datum",
+    "frage": "Wann beginnt die Reise?",
+    "kurz": "Reisebeginn",
+    "pflicht": true,
+    "akte": true
+   },
+   {
+    "id": "ende",
+    "typ": "datum",
+    "frage": "Wann endet die Reise?",
+    "kurz": "Reiseende",
+    "pflicht": true,
+    "akte": true
+   },
+   {
+    "id": "art",
+    "typ": "auswahl",
+    "frage": "Welche Art von Reise ist es?",
+    "kurz": "Art",
+    "pflicht": true,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Hotelaufenthalt",
+      "punkte": 0
+     },
+     {
+      "text": "Trekking / Rucksackreise / einfache Unterkünfte",
+      "punkte": 0
+     },
+     {
+      "text": "Langzeitaufenthalt (länger als 4 Wochen)",
+      "punkte": 0
+     },
+     {
+      "text": "Enge soziale Kontakte (Besuch bei Familie oder Freunden, Arbeit mit Menschen vor Ort)",
+      "punkte": 0
+     }
+    ],
+    "hilfe": "Bitte wählen Sie, was am ehesten zutrifft."
+   },
+   {
+    "id": "zweck",
+    "typ": "auswahl",
+    "frage": "Reisen Sie privat oder beruflich?",
+    "kurz": "Reisezweck",
+    "pflicht": true,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Privat",
+      "punkte": 0
+     },
+     {
+      "text": "Beruflich",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "umst",
+    "typ": "mehrfach",
+    "frage": "Was trifft auf Ihre Reise zu?",
+    "kurz": "Besonderheiten",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Aufenthalt in ländlichen Gebieten",
+      "punkte": 0
+     },
+     {
+      "text": "Kontakt zu Tieren möglich",
+      "punkte": 0
+     },
+     {
+      "text": "Aufenthalt in großer Höhe (über 2500 m)",
+      "punkte": 0
+     },
+     {
+      "text": "Tauchen",
+      "punkte": 0
+     },
+     {
+      "text": "Kreuzfahrt",
+      "punkte": 0
+     },
+     {
+      "text": "Medizinische oder soziale Arbeit vor Ort",
+      "punkte": 0
+     },
+     {
+      "text": "Pilgerreise oder Großveranstaltung",
+      "punkte": 0
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0
+     }
+    ],
+    "hilfe": "Mehrere Antworten möglich."
+   },
+   {
+    "id": "mit",
+    "typ": "text",
+    "frage": "Wer reist mit?",
+    "kurz": "Mitreisende",
+    "pflicht": false,
+    "akte": true,
+    "hilfe": "Zum Beispiel Kinder (mit Alter) oder Schwangere. Jede mitreisende Person braucht einen eigenen Bogen."
+   },
+   {
+    "id": "erkr",
+    "typ": "janein",
+    "frage": "Haben Sie chronische Erkrankungen?",
+    "kurz": "VE",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "erkrw",
+    "typ": "textlang",
+    "frage": "Welche Erkrankungen?",
+    "kurz": "VE",
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "erkr",
+     "wert": "ja"
+    }
+   },
+   {
+    "id": "immun",
+    "typ": "janein",
+    "frage": "Ist Ihr Immunsystem geschwächt (z. B. durch Kortison, Rheuma-Medikamente, Chemotherapie, HIV, entfernte Milz)?",
+    "kurz": "Immunschwäche",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "med",
+    "typ": "janein",
+    "frage": "Nehmen Sie regelmäßig Medikamente ein?",
+    "kurz": "Medis",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "medw",
+    "typ": "textlang",
+    "frage": "Welche Medikamente?",
+    "kurz": "Medis",
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "med",
+     "wert": "ja"
+    }
+   },
+   {
+    "id": "gerinn",
+    "typ": "janein",
+    "frage": "Nehmen Sie Blutverdünner oder haben Sie eine Blutungsneigung?",
+    "kurz": "Blutverdünner/Blutung",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "all",
+    "typ": "janein",
+    "frage": "Haben Sie Allergien (z. B. gegen Hühnereiweiß, Antibiotika, frühere Impfstoffe)?",
+    "kurz": "ALLERGIEN",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "allw",
+    "typ": "textlang",
+    "frage": "Welche Allergien?",
+    "kurz": "ALLERGIEN",
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "all",
+     "wert": "ja"
+    }
+   },
+   {
+    "id": "impfreakt",
+    "typ": "janein",
+    "frage": "Haben Sie eine Impfung schon einmal schlecht vertragen?",
+    "kurz": "Impfreaktion früher",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "impfreaktw",
+    "typ": "textlang",
+    "frage": "Welche Impfung, und was ist passiert?",
+    "kurz": "Impfreaktion früher",
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "impfreakt",
+     "wert": "ja"
+    }
+   },
+   {
+    "id": "schw",
+    "typ": "auswahl",
+    "frage": "Sind Sie schwanger, stillen Sie oder planen Sie eine Schwangerschaft?",
+    "kurz": "Schwangerschaft",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Nein",
+      "punkte": 0
+     },
+     {
+      "text": "Schwanger",
+      "punkte": 0
+     },
+     {
+      "text": "Ich stille",
+      "punkte": 0
+     },
+     {
+      "text": "Schwangerschaft geplant",
+      "punkte": 0
+     }
+    ],
+    "nur": {
+     "geschlecht": [
+      "w"
+     ],
+     "alter_min": 14,
+     "alter_max": 55
+    }
+   },
+   {
+    "id": "akut",
+    "typ": "janein",
+    "frage": "Sind Sie zurzeit krank oder haben Sie Fieber?",
+    "kurz": "Akut krank",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "pass",
+    "typ": "auswahl",
+    "frage": "Haben Sie einen Impfpass?",
+    "kurz": "Impfpass",
+    "pflicht": true,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Ja, ich bringe ihn mit",
+      "punkte": 0
+     },
+     {
+      "text": "Ja, aber unvollständig",
+      "punkte": 0
+     },
+     {
+      "text": "Nein / nicht auffindbar",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "frueher",
+    "typ": "mehrfach",
+    "frage": "Welche Reiseimpfungen haben Sie schon einmal bekommen?",
+    "kurz": "Frühere Reiseimpfungen",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Hepatitis A",
+      "punkte": 0
+     },
+     {
+      "text": "Hepatitis B",
+      "punkte": 0
+     },
+     {
+      "text": "Typhus",
+      "punkte": 0
+     },
+     {
+      "text": "Tollwut",
+      "punkte": 0
+     },
+     {
+      "text": "Gelbfieber",
+      "punkte": 0
+     },
+     {
+      "text": "Japanische Enzephalitis",
+      "punkte": 0
+     },
+     {
+      "text": "Meningokokken",
+      "punkte": 0
+     },
+     {
+      "text": "Cholera",
+      "punkte": 0
+     },
+     {
+      "text": "FSME",
+      "punkte": 0
+     },
+     {
+      "text": "Keine",
+      "punkte": 0
+     },
+     {
+      "text": "Weiß ich nicht",
+      "punkte": 0
+     }
+    ],
+    "hilfe": "Mehrere Antworten möglich."
+   },
+   {
+    "id": "malaria",
+    "typ": "janein",
+    "frage": "Wünschen Sie eine Beratung zum Schutz vor Malaria und Mücken?",
+    "kurz": "Beratung Malaria",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "apotheke",
+    "typ": "janein",
+    "frage": "Wünschen Sie eine Beratung zur Reiseapotheke?",
+    "kurz": "Beratung Reiseapotheke",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "sonst",
+    "typ": "textlang",
+    "frage": "Was möchten Sie uns sonst noch mitteilen?",
+    "kurz": "Mitteilung",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "kosten",
+    "typ": "info",
+    "frage": "Kosten: Reisemedizin ist keine Kassenleistung",
+    "text": "Die reisemedizinische Beratung und Reiseimpfungen für private Auslandsreisen gehören nicht zum Leistungskatalog der gesetzlichen Krankenversicherung. Wir dürfen sie deshalb nicht über die Versichertenkarte abrechnen; Sie erhalten eine Rechnung nach der Gebührenordnung für Ärzte (GOÄ).\n\nEs fallen an: die Beratung, je Impfung die Impfleistung und der Impfstoff (über ein Privatrezept aus der Apotheke). Die Höhe richtet sich nach dem Umfang der Beratung und der Zahl der Impfungen; wir nennen Ihnen die Kosten vor der Behandlung.\n\nGut zu wissen: Viele gesetzliche Krankenkassen erstatten Reiseimpfungen und teils auch die Beratung ganz oder teilweise als freiwillige Leistung. Fragen Sie bitte vorab bei Ihrer Krankenkasse nach und reichen Sie Rechnung und Rezept dort ein. Einen Anspruch auf Erstattung können wir nicht zusagen. Bei beruflichen Reisen trägt die Kosten in der Regel der Arbeitgeber."
+   },
+   {
+    "id": "vertrag",
+    "typ": "info",
+    "frage": "Behandlungsvertrag über eine Selbstzahler-Leistung (IGeL)",
+    "text": "Ich wünsche die reisemedizinische Beratung und – nach der Beratung – die mit mir vereinbarten Reiseimpfungen.\n\nMir ist bekannt, dass diese Leistungen nicht zum Leistungskatalog der gesetzlichen Krankenversicherung gehören, dass ich sie selbst bezahle und dass nach der Gebührenordnung für Ärzte (GOÄ) abgerechnet wird. Über die voraussichtlichen Kosten werde ich vor der Behandlung informiert. Ob meine Krankenkasse oder eine andere Stelle die Kosten erstattet, kläre ich selbst.\n\nÜber Nutzen und Risiken der einzelnen Impfungen werde ich im Gespräch aufgeklärt; ich kann dort Fragen stellen und einzelne Impfungen ablehnen."
+   },
+   {
+    "id": "einv",
+    "typ": "janein",
+    "frage": "Ich habe die Hinweise zu den Kosten gelesen und bin mit der Behandlung als Selbstzahler-Leistung einverstanden.",
+    "kurz": "Einverstanden Selbstzahler",
+    "pflicht": true,
+    "akte": true
+   },
+   {
+    "id": "unterschrift",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift zum Behandlungsvertrag",
+    "pflicht": true,
+    "akte": false
+   }
+  ],
+  "wertung": {
+   "aktiv": false,
+   "stufen": []
+  },
+  "kuerzel": "REISE",
+  "akte": true
+ }
+}

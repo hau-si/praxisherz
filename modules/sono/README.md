@@ -1,0 +1,58 @@
+# Sono – Modul von Praxisherz
+
+Ultraschall ohne Abtippen: Patient aus T2med auf die Warteliste des Sonogeräts, Bilder zurück in den Netzwerkordner, Befund zusammenklicken, PDF und Eintrag in die Akte.
+
+Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
+
+![sono-start](../../docs/screenshots/sono-start.png)
+
+![sono-vergleich](../../docs/screenshots/sono-vergleich.png)
+
+![sono-geraete](../../docs/screenshots/sono-geraete.png)
+
+![sono-bausteine](../../docs/screenshots/sono-bausteine.png)
+
+## Was es kann
+
+- **Warteliste am Gerät:** Der Knopf „Sono“ in der T2med-Akte legt den Patienten auf die Warteliste des Sonogeräts (DICOM Worklist). Kein Eintippen am Gerät.
+- **Bilder zurück:** Das Gerät schickt Bilder und Clips an Praxisherz. Bilder werden als JPEG gespeichert, Clips als MP4 – oder als Einzelbilder (einstellbar).
+- **Netzwerkordner:** Alles liegt im Netzwerkspeicher, ein Ordner je Patientennummer aus T2med, darin je Untersuchung ein Ordner mit Datum.
+- **Schallbedingungen** bei jeder Untersuchung (gut oder eingeschränkt beurteilbar); im Akteneintrag steht jedes Organ in einer eigenen Zeile, die Beurteilung abgesetzt darunter.
+- **Leistung:** Kasse oder Privat wählen, die Ziffern der Untersuchung sind vorbelegt (unter „Bausteine“ änderbar, bei Beinvenen mit rechts/links) und gehen als Zeile „Leistung“ an T2med.
+- **Befund zusammenklicken:** Abdomen, Urogenital, Carotis-Duplex, Echokardiographie, Beinvenen, Schilddrüse, Thoraxsonographie, Aortenscreening, freier Befund. Gibt es zum Patienten einen Vorbefund derselben Untersuchung, ist dieser vorbelegt (mit Hinweis), sonst der Normalbefund. Der Normalbefund ist vorgewählt; nur das Auffällige wird angeklickt. Die Bausteine lassen sich ändern (Seite „Bausteine“: Abschnitte links, rechts eine Tabelle mit Art, Text, ICD-Code, Dauer/akut und Seite R/L/B).
+- **Messwerte vom Gerät** stehen von selbst im Befund. Genormte Echo-Messwerte (z. B. LVEDD, EF, TAPSE) werden ohne Zuordnung erkannt; für alle anderen wird je Gerät einmal zugeordnet, welcher Messwert wohin gehört. Das Profil lässt sich exportieren und einlesen.
+- **Mehrere Geräte**, jedes einem Arbeitsplatz zuordenbar (dort vorgewählt). Arbeitsplätze wie die Anmeldung lassen sich ohne festes Gerät führen: dort wird das Gerät bei jeder Untersuchung gewählt.
+- **Voruntersuchungen:** frühere Befunde und Bilder desselben Patienten mit einem Klick daneben; frühere Messwerte stehen am Eingabefeld. Auch übernommene Bilder aus alten Ordnern erscheinen dort (gleiche Patientennummer, sonst Name und Geburtsdatum); sie haben keinen Befundtext.
+- **Anamnese:** Ein Abschnitt „Anamnese“ geht als eigene Anamnese-Zeile in die T2med-Akte.
+- **PDF und T2med:** PDF mit den gewählten Bildern als Dokument und ein Sono-Eintrag in die Akte; auf Wunsch die Bilder zusätzlich als mehrseitige TIFF-Datei.
+- **Diagnosen und Procedere:** An einem Baustein kann eine Diagnose hängen (ICD-Code, akut oder Dauerdiagnose). Sie geht als gesichert an T2med, eine Dauerdiagnose je Patient nur beim ersten Mal. Das Procedere (z. B. „Kontrolle in 6 Monaten“) wird im Befund gewählt und ebenfalls übertragen.
+- **Befund-PDF in drei Aussehen** mit dem Praxislogo aus Einrichtung → Praxisdaten; in den Einstellungen zeigt ein Beispiel das gewählte Aussehen.
+- **Bilder auslagern:** Nach einer einstellbaren Zeit liegen die großen Dateien nur noch im Netzwerkordner, auf dem Server bleibt die Vorschau. „Bilder holen“ bringt sie für den Vergleich zurück.
+- **Schnellstart und Archiv:** weitere Knöpfe in T2med – „Schnellstart“ setzt den Patienten mit einem Klick auf die Warteliste (Untersuchung je Knopf einstellbar), „Archiv“ zeigt seine bisherigen Untersuchungen.
+- **Alte Bilder übernehmen:** vorhandene Bilderordner einlesen (JPEG, PNG, MP4, DICOM, Patientenangaben aus GDT).
+
+## Was man braucht
+
+- Ein Sonogerät mit Netzwerkanschluss und freigeschalteter DICOM-Funktion (Worklist und Storage; für Messwerte zusätzlich „Structured Report“). Bei manchen Herstellern ist das eine kostenpflichtige Option.
+- T2med mit Drittanbieter-Anbindung (Einrichtung → T2med) und den Praxisherz-Agent am Arbeitsplatz.
+- Für die Ablage: einen Netzwerkspeicher unter Einrichtung → Verbindungen, für Sono freigegeben.
+
+## Einrichten
+
+1. **Einrichtung → Module:** „Sono“ installieren.
+2. **Sono → Einstellungen → Sonogeräte → „Gerät hinzufügen“:** Bezeichnung und den Namen des Geräts (AE-Titel) eintragen. Danach zeigt die Seite die Werte, die am Gerät einzutragen sind, und die Anleitung für den Hersteller ([Anleitungen](docs/GERAETE.md)).
+3. **Einrichtung → Sicherheit → Firewall:** die Ports 11112 und 11113 für das Netz freigeben, in dem das Gerät steht.
+4. **Einrichtung → T2med → Drittanbieter-Anbindung:** den Aufruf für „Sono“ in T2med eintragen (`praxisherz-sono://…`); wer mag, zusätzlich „Archiv“ (`praxisherz-sono-archiv://…`) und die Schnellstarts (`praxisherz-sono-1://…` bis `-3`).
+5. **Sono → Einstellungen → Bilder und Netzwerkordner:** Netzwerkspeicher wählen; Clips als Film oder Einzelbilder.
+6. Nach der ersten Untersuchung mit Messungen: **Einstellungen → Messwerte** – die Messwerte des Geräts den Standardwerten zuordnen.
+
+## Rechte
+
+- **Untersuchung anlegen und Bilder ansehen** (für MFA vorgeschlagen)
+- **Befund schreiben, an T2med übertragen, Untersuchungen löschen**
+- **Befundbausteine ändern**
+- Einstellungen: nur Administratoren.
+
+## Stand
+
+Vorabversion. Nicht an einem echten Sonogerät, nicht mit echtem T2med und nicht auf einem echten Server geprüft; Einzelheiten in den [Release-Notizen](RELEASE.md). Die Befundbausteine sind Vorschläge und ersetzen nicht die ärztliche Prüfung des Befunds.

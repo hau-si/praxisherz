@@ -12,7 +12,7 @@ $roh = (string)file_get_contents('php://input');
 $daten = [];
 if ($methode === 'GET') parse_str((string)parse_url($_SERVER['REQUEST_URI'], PHP_URL_QUERY), $daten);
 else parse_str($roh, $daten);
-$z['anfragen'][] = ['methode' => $methode, 'pfad' => $pfad, 'daten' => $daten, 'version' => $_SERVER['HTTP_STRIPE_VERSION'] ?? '', 'auth' => $_SERVER['HTTP_AUTHORIZATION'] ?? ''];
+$z['anfragen'][] = ['methode' => $methode, 'pfad' => $pfad, 'daten' => $daten, 'version' => $_SERVER['HTTP_STRIPE_VERSION'] ?? '', 'auth' => $_SERVER['HTTP_AUTHORIZATION'] ?? '', 'einmal' => $_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? ''];
 
 function antwort(int $code, array $j): never {
     global $z, $datei;

@@ -2,7 +2,7 @@
  "format": "praxisherz-fragebogen",
  "version": 1,
  "titel": "Aufnahmebogen Privatpatienten",
- "kurz": "Mit Anschrift, Privatkasse und Einwilligung für die Verrechnungsstelle (Text anpassen), etwa 15 Minuten",
+ "kurz": "Anschrift, Versicherung, Einwilligung Verrechnungsstelle (Text anpassen), Rechnungsversand, etwa 12 Minuten",
  "daten": {
   "einleitung": "Herzlich willkommen in unserer Praxis!\n\nDamit wir uns gut auf Ihren Besuch vorbereiten können, bitten wir Sie um einige Angaben zu Ihrer Gesundheit. Fragen, die Sie nicht beantworten möchten, können Sie überspringen.\n\nAls Privatpatientin oder Privatpatient erhalten Sie von uns eine Rechnung nach der Gebührenordnung für Ärzte (GOÄ). Dafür benötigen wir Ihre Anschrift und einige Angaben zu Ihrer Versicherung.",
   "bausteine": [
@@ -12,6 +12,7 @@
     "frage": "Weshalb kommen Sie zu uns?",
     "hilfe": "Beschwerden, Wunsch nach Vorsorge, Überweisung …",
     "pflicht": true,
+    "kurz": "Grund",
     "akte": true
    },
    {
@@ -20,6 +21,7 @@
     "frage": "Wer ist Ihre Hausärztin oder Ihr Hausarzt?",
     "hilfe": "Name und Ort",
     "pflicht": false,
+    "kurz": "Alter HA",
     "akte": true
    },
    {
@@ -27,6 +29,7 @@
     "typ": "text",
     "frage": "Ihre Anschrift: Straße und Hausnummer",
     "pflicht": true,
+    "kurz": "Adresse",
     "akte": true
    },
    {
@@ -34,6 +37,7 @@
     "typ": "text",
     "frage": "Postleitzahl",
     "pflicht": true,
+    "kurz": "PLZ",
     "akte": true
    },
    {
@@ -42,15 +46,17 @@
     "frage": "Wohnort",
     "hilfe": "Bei Wohnsitz im Ausland bitte auch das Land angeben.",
     "pflicht": true,
+    "kurz": "Ort",
     "akte": true
    },
    {
     "id": "b78s7d2c",
     "typ": "email",
     "frage": "Wie lautet Ihre E-Mail-Adresse?",
+    "hilfe": "Für Rückfragen und – wenn Sie möchten – Terminerinnerungen.",
     "pflicht": false,
-    "akte": true,
-    "hilfe": "Für Rückfragen und – wenn Sie möchten – Terminerinnerungen."
+    "kurz": "E-Mail",
+    "akte": true
    },
    {
     "id": "baszr34t",
@@ -58,6 +64,7 @@
     "frage": "Wie lautet Ihre Telefonnummer (bevorzugt Handynummer)?",
     "hilfe": "z. B. 0160123456789",
     "pflicht": false,
+    "kurz": "Tel",
     "akte": true
    },
    {
@@ -66,6 +73,7 @@
     "frage": "Dürfen wir Sie an Termine erinnern und Ihnen Mitteilungen der Praxis schicken?",
     "hilfe": "Freiwillig. Sie können die Einwilligung jederzeit ohne Angabe von Gründen in der Praxis widerrufen. Mehrere Antworten möglich.",
     "pflicht": false,
+    "kurz": "Erinnerungen",
     "akte": true,
     "optionen": [
      {
@@ -88,6 +96,7 @@
     "frage": "Wen dürfen wir im Notfall benachrichtigen?",
     "hilfe": "Name und Beziehung zu Ihnen, z. B. „Erika Mustermann, Ehefrau“",
     "pflicht": false,
+    "kurz": "Notfallkontakt",
     "akte": true
    },
    {
@@ -95,6 +104,7 @@
     "typ": "telefon",
     "frage": "Telefonnummer dieser Person",
     "pflicht": false,
+    "kurz": "Notfallkontakt Tel",
     "akte": true
    },
    {
@@ -103,6 +113,7 @@
     "frage": "Welchen Beruf üben Sie aus?",
     "hilfe": "Auch „Rentner“, „Schüler“, „Studium“ oder „zurzeit nicht berufstätig“",
     "pflicht": false,
+    "kurz": "Beruf",
     "akte": true
    },
    {
@@ -110,14 +121,19 @@
     "typ": "zahl",
     "frage": "Wie viele Stunden arbeiten Sie pro Woche?",
     "pflicht": false,
+    "kurz": "Wochenarbeitszeit",
     "akte": true,
     "min": 0,
     "max": 100,
-    "einheit": "Stunden/Woche"
+    "einheit": "Stunden/Woche",
+    "wenn": {
+     "id": "beruf",
+     "op": "gefuellt"
+    }
    },
    {
     "id": "berufhaltung",
-    "typ": "auswahl",
+    "typ": "mehrfach",
     "frage": "Wie arbeiten Sie überwiegend?",
     "pflicht": false,
     "akte": true,
@@ -131,49 +147,34 @@
       "punkte": 0
      },
      {
-      "text": "Überwiegend gehend",
-      "punkte": 0
-     },
-     {
-      "text": "Abwechselnd",
-      "punkte": 0
-     }
-    ]
-   },
-   {
-    "id": "berufart",
-    "typ": "auswahl",
-    "frage": "Ist Ihre Arbeit eher geistig oder körperlich?",
-    "pflicht": false,
-    "akte": true,
-    "optionen": [
-     {
       "text": "Überwiegend geistig",
       "punkte": 0
      },
      {
       "text": "Überwiegend körperlich",
       "punkte": 0
-     },
-     {
-      "text": "Beides etwa gleich",
-      "punkte": 0
      }
-    ]
+    ],
+    "wenn": {
+     "id": "beruf",
+     "op": "gefuellt"
+    },
+    "kurz": "Arbeit"
    },
    {
     "id": "kasse",
     "typ": "text",
     "frage": "Bei welcher privaten Krankenversicherung sind Sie versichert?",
     "hilfe": "Name der Versicherung, z. B. „Beispiel Krankenversicherung AG“",
-    "pflicht": true,
-    "akte": true
+    "pflicht": false,
+    "akte": true,
+    "kurz": "PKV"
    },
    {
     "id": "versart",
     "typ": "auswahl",
     "frage": "Wie sind Sie versichert?",
-    "pflicht": true,
+    "pflicht": false,
     "akte": true,
     "optionen": [
      {
@@ -196,7 +197,8 @@
       "text": "Selbstzahler ohne Versicherung",
       "punkte": 0
      }
-    ]
+    ],
+    "kurz": "Versichert"
    },
    {
     "id": "tarif",
@@ -226,14 +228,8 @@
       "text": "Weiß ich nicht",
       "punkte": 0
      }
-    ]
-   },
-   {
-    "id": "versnr",
-    "typ": "text",
-    "frage": "Ihre Versicherungsnummer (falls zur Hand)",
-    "pflicht": false,
-    "akte": true
+    ],
+    "kurz": "Tarif"
    },
    {
     "id": "versperson",
@@ -241,7 +237,8 @@
     "frage": "Sind Sie selbst die versicherte Person und der Rechnungsempfänger?",
     "hilfe": "„Nein“ zum Beispiel bei Kindern oder wenn die Rechnung an eine andere Person gehen soll.",
     "pflicht": true,
-    "akte": true
+    "akte": true,
+    "kurz": "Selbst versichert"
    },
    {
     "id": "rechnungan",
@@ -253,7 +250,8 @@
     "wenn": {
      "id": "versperson",
      "wert": "nein"
-    }
+    },
+    "kurz": "Rechnung an"
    },
    {
     "id": "pvsinfo",
@@ -266,18 +264,53 @@
     "typ": "janein",
     "frage": "Hiermit willige ich in die Datenverarbeitung durch die PVS zu den vorgenannten Zwecken ein und entbinde insoweit den Leistungserbringer und dessen berufsmäßige Gehilfen zugleich von der ärztlichen Schweigepflicht.",
     "pflicht": true,
-    "akte": true,
-    "kurz": "Einwilligung PVS"
+    "kurz": "Einwilligung PVS",
+    "akte": true
    },
    {
     "id": "pvssign",
     "typ": "unterschrift",
     "frage": "Ihre Unterschrift zur Einwilligung PVS",
     "pflicht": true,
+    "akte": false,
     "wenn": {
      "id": "pvs",
      "wert": "ja"
     }
+   },
+   {
+    "id": "rgversand",
+    "typ": "auswahl",
+    "frage": "Wie möchten Sie Ihre Rechnungen erhalten?",
+    "hilfe": "Die Rechnung wird elektronisch per verschlüsselter Zip-Datei verschickt und das darin enthaltene PDF kann dann einfach elektronisch an die Versicherung weitergeleitet werden",
+    "pflicht": true,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Elektronisch per Email und separates Passwort per SMS zum entschlüsseln (empfohlen)",
+      "punkte": 0
+     },
+     {
+      "text": "Elektronisch per Email, Passwort= Geburtsdatum im Format TTMMJJJJ",
+      "punkte": 0
+     },
+     {
+      "text": "Brief",
+      "punkte": 0
+     },
+     {
+      "text": "Brief mit Duplikat der Rechnung",
+      "punkte": 0
+     }
+    ],
+    "versand": [
+     "emailsms",
+     "emailgeb",
+     "post",
+     "postdup"
+    ],
+    "vorwahl": 0,
+    "kurz": "Rechnungsversand"
    },
    {
     "id": "erkr",
@@ -285,6 +318,7 @@
     "frage": "Welche Erkrankungen sind bei Ihnen bekannt?",
     "hilfe": "Mehrere Antworten möglich.",
     "pflicht": false,
+    "kurz": "VE",
     "akte": true,
     "optionen": [
      {
@@ -326,6 +360,7 @@
     "typ": "textlang",
     "frage": "Weitere Erkrankungen",
     "pflicht": false,
+    "kurz": "VE weitere",
     "akte": true
    },
    {
@@ -333,13 +368,15 @@
     "typ": "janein",
     "frage": "Wurden Sie schon einmal operiert?",
     "pflicht": false,
-    "akte": true
+    "kurz": "OPs",
+    "akte": false
    },
    {
     "id": "opw",
     "typ": "textlang",
     "frage": "Welche Operationen (mit Jahr)?",
     "pflicht": false,
+    "kurz": "OPs",
     "akte": true,
     "wenn": {
      "id": "op",
@@ -351,7 +388,8 @@
     "typ": "janein",
     "frage": "Nehmen Sie regelmäßig Medikamente ein?",
     "pflicht": true,
-    "akte": true
+    "akte": true,
+    "kurz": "Medis"
    },
    {
     "id": "medw",
@@ -359,6 +397,7 @@
     "frage": "Welche Medikamente nehmen Sie ein?",
     "hilfe": "Name, Stärke und wie oft, z. B. „Ramipril 5 mg, morgens 1“",
     "pflicht": false,
+    "kurz": "Medis",
     "akte": true,
     "wenn": {
      "id": "med",
@@ -370,7 +409,8 @@
     "typ": "janein",
     "frage": "Haben Sie Allergien oder Unverträglichkeiten?",
     "pflicht": true,
-    "akte": true
+    "akte": true,
+    "kurz": "ALLERGIEN"
    },
    {
     "id": "allw",
@@ -378,6 +418,7 @@
     "frage": "Welche Allergien oder Unverträglichkeiten?",
     "hilfe": "Auch Medikamente, Pflaster, Latex",
     "pflicht": false,
+    "kurz": "ALLERGIEN",
     "akte": true,
     "wenn": {
      "id": "all",
@@ -389,6 +430,7 @@
     "typ": "auswahl",
     "frage": "Rauchen Sie?",
     "pflicht": false,
+    "kurz": "Raucher",
     "akte": true,
     "optionen": [
      {
@@ -403,20 +445,116 @@
       "text": "Ja",
       "punkte": 0
      }
-    ]
+    ],
+    "eintrag": {
+     "art": "freitext",
+     "titel": "nic"
+    }
    },
    {
     "id": "bi5f19rs",
     "typ": "zahl",
-    "frage": "Wie viele Zigaretten pro Tag?",
+    "frage": "Wie viele Zigaretten rauchen Sie pro Tag?",
     "pflicht": false,
     "akte": true,
     "min": 0,
-    "max": 100,
-    "einheit": "Zigaretten/Tag",
+    "max": 200,
+    "einheit": "Zigaretten",
     "wenn": {
      "id": "rauch",
      "wert": 2
+    },
+    "kurz": "Zigaretten/Tag",
+    "eintrag": {
+     "art": "freitext",
+     "titel": "nic"
+    }
+   },
+   {
+    "id": "rauchjahre",
+    "typ": "zahl",
+    "frage": "Seit wie vielen Jahren rauchen Sie?",
+    "kurz": "Raucher seit",
+    "einheit": "Jahren",
+    "min": 0,
+    "max": 100,
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "rauch",
+     "wert": 2
+    },
+    "eintrag": {
+     "art": "freitext",
+     "titel": "nic"
+    }
+   },
+   {
+    "id": "py",
+    "typ": "ergebnis",
+    "frage": "Packungsjahre",
+    "kurz": "Packungsjahre",
+    "rechnung": "packyears",
+    "zig": "bi5f19rs",
+    "jahre": "rauchjahre",
+    "stufen": [],
+    "akte": true,
+    "eintrag": {
+     "art": "freitext",
+     "titel": "nic"
+    }
+   },
+   {
+    "id": "exzig",
+    "typ": "zahl",
+    "frage": "Wie viele Zigaretten pro Tag haben Sie geraucht?",
+    "kurz": "Früher Zigaretten/Tag",
+    "einheit": "Zigaretten",
+    "min": 0,
+    "max": 200,
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "rauch",
+     "wert": 1
+    },
+    "eintrag": {
+     "art": "freitext",
+     "titel": "nic"
+    }
+   },
+   {
+    "id": "exjahre",
+    "typ": "zahl",
+    "frage": "Wie viele Jahre haben Sie geraucht?",
+    "kurz": "Geraucht",
+    "einheit": "Jahre",
+    "min": 0,
+    "max": 100,
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "rauch",
+     "wert": 1
+    },
+    "eintrag": {
+     "art": "freitext",
+     "titel": "nic"
+    }
+   },
+   {
+    "id": "pyex",
+    "typ": "ergebnis",
+    "frage": "Packungsjahre (früher)",
+    "kurz": "Packungsjahre (früher)",
+    "rechnung": "packyears",
+    "zig": "exzig",
+    "jahre": "exjahre",
+    "stufen": [],
+    "akte": true,
+    "eintrag": {
+     "art": "freitext",
+     "titel": "nic"
     }
    },
    {
@@ -442,11 +580,46 @@
     "t2med": "gewicht"
    },
    {
+    "id": "bmi",
+    "typ": "ergebnis",
+    "frage": "BMI",
+    "kurz": "BMI",
+    "rechnung": "bmi",
+    "groesse": "groesse",
+    "gewicht": "gewicht",
+    "akte": true,
+    "stufen": [
+     {
+      "ab": 0,
+      "text": "Untergewicht"
+     },
+     {
+      "ab": 18.5,
+      "text": "Normalgewicht"
+     },
+     {
+      "ab": 25,
+      "text": "Übergewicht"
+     },
+     {
+      "ab": 30,
+      "text": "Adipositas"
+     }
+    ]
+   },
+   {
     "id": "schw",
     "typ": "auswahl",
     "frage": "Sind Sie schwanger oder könnten Sie schwanger sein?",
     "pflicht": true,
     "akte": true,
+    "nur": {
+     "geschlecht": [
+      "w"
+     ],
+     "alter_min": 14,
+     "alter_max": 49
+    },
     "optionen": [
      {
       "text": "Nein",
@@ -465,18 +638,15 @@
       "punkte": 0
      }
     ],
-    "nur": {
-     "geschlecht": [
-      "w"
-     ]
-    }
+    "kurz": "Schwanger"
    },
    {
     "id": "sonst",
     "typ": "textlang",
     "frage": "Möchten Sie uns noch etwas mitteilen?",
     "pflicht": false,
-    "akte": true
+    "akte": true,
+    "kurz": "Mitteilung"
    },
    {
     "id": "hinweisgoae",
@@ -488,7 +658,8 @@
     "id": "unterschrift",
     "typ": "unterschrift",
     "frage": "Bitte bestätigen Sie Ihre Angaben mit Ihrer Unterschrift",
-    "pflicht": true
+    "pflicht": true,
+    "akte": false
    }
   ],
   "wertung": {
@@ -499,8 +670,8 @@
   "akte": true,
   "sprachen": {
    "en": {
-    "titel": "Intake form for private patients",
-    "einleitung": "A warm welcome to our practice!\n\nTo help us prepare properly for your visit, we would like to ask you for some information about your health. You may skip any questions you do not wish to answer.\n\nAs a private patient, you will receive an invoice from us in accordance with the German medical fee schedule (GOÄ). For this we need your address and some details about your insurance.",
+    "titel": "Admission form for private patients",
+    "einleitung": "A warm welcome to our practice!\n\nTo help us prepare properly for your visit, we would like to ask you for some information about your health. You may skip any questions you do not wish to answer.\n\nAs a private patient, you will receive an invoice from us in accordance with the German Scale of Fees for Doctors (GOÄ). For this, we need your address and some details about your insurance.",
     "bausteine": {
      "grund": {
       "frage": "Why are you coming to see us?",
@@ -508,7 +679,101 @@
      },
      "hausarzt": {
       "frage": "Who is your GP?",
-      "hilfe": "Name and place"
+      "hilfe": "Name and town/city"
+     },
+     "strasse": {
+      "frage": "Your address: Street and house number"
+     },
+     "plz": {
+      "frage": "Postcode"
+     },
+     "ort": {
+      "frage": "Place of residence",
+      "hilfe": "If you are resident abroad, please also state the country."
+     },
+     "b78s7d2c": {
+      "frage": "What is your email address?",
+      "hilfe": "For any enquiries and – if you’d like – appointment reminders."
+     },
+     "baszr34t": {
+      "frage": "What is your telephone number (preferably your mobile number)?",
+      "hilfe": "e.g. 0160123456789"
+     },
+     "erinnerung": {
+      "frage": "May we remind you of your appointments and send you messages from the surgery?",
+      "hilfe": "Voluntary. You may withdraw your consent at any time at the surgery without giving a reason. Multiple answers are possible.",
+      "optionen": [
+       "Yes, by text message",
+       "Yes, by email",
+       "No, please, no memories"
+      ]
+     },
+     "notfallname": {
+      "frage": "Who should we contact in an emergency?",
+      "hilfe": "Name and relationship to you, e.g. ‘Erika Mustermann, wife’"
+     },
+     "notfalltel": {
+      "frage": "This person's telephone number"
+     },
+     "beruf": {
+      "frage": "What is your occupation?",
+      "hilfe": "Also ‘pensioner’, ‘school pupil’, ‘student’ or ‘currently not in employment’"
+     },
+     "berufstd": {
+      "frage": "How many hours do you work each week?",
+      "einheit": "Hours per week"
+     },
+     "berufhaltung": {
+      "frage": "How do you mainly work?",
+      "optionen": [
+       "Mostly sitting",
+       "Mostly standing",
+       "Mostly mental work",
+       "Mostly physical work"
+      ]
+     },
+     "kasse": {
+      "frage": "Which private health insurance provider do you have cover with?",
+      "hilfe": "Name of the insurance company, e.g. ‘Example Health Insurance plc’"
+     },
+     "versart": {
+      "frage": "What sort of insurance do you have?",
+      "optionen": [
+       "Fully privately insured",
+       "State subsidy and private insurance to cover remaining costs",
+       "Medical care / free medical care",
+       "Covered by statutory health insurance with private supplementary insurance",
+       "Self-paying patients without insurance"
+      ]
+     },
+     "tarif": {
+      "frage": "Are you covered under the basic tariff, standard tariff or emergency tariff?",
+      "hilfe": "Special rates apply to these packages. Please let us know before your treatment.",
+      "optionen": [
+       "No, standard rate",
+       "Basic tariff",
+       "Standard rate",
+       "Emergency tariff",
+       "I don’t know"
+      ]
+     },
+     "versperson": {
+      "frage": "Are you both the insured person and the invoice recipient?",
+      "hilfe": "‘No’, for example, in the case of children or if the bill is to be sent to someone else."
+     },
+     "rechnungan": {
+      "frage": "Who should the invoice be addressed to?",
+      "hilfe": "Name, date of birth and address of the insured person or the invoice recipient"
+     },
+     "pvsinfo": {
+      "frage": "Declaration of Consent/Declaration Waiving Confidentiality",
+      "text": "Dear Patient,\n\nPVS bayern AG (PVS), Arnulfstr. 31, 80636 Munich, will handle the billing for medical and therapeutic services, issue the invoice and collect the fees from you.\n\nPVS is an independent company and part of the PVS Holding GmbH group, which is also its parent company. The parent company handles the bookkeeping on behalf of PVS, provides the IT infrastructure – including maintenance and support – and takes care of printing and posting correspondence. PVS rhein-ruhr GmbH, a sister company of PVS, operates the service centre for patient and customer communication on behalf of PVS. PVS is available to you, in its capacity as the data controller responsible for the necessary data processing, to safeguard your rights and to answer any queries you may have. The employees of the aforementioned companies are bound by professional secrecy and are subject to professional confidentiality and data protection regulations in the same way as a doctor.\n\nFee claims are assigned to PVS on a fiduciary basis. PVS issues the invoice in its own name, collects the fee claim for its own account and is available to you as a point of contact. Until final payment has been made, PVS remains subject to the instructions of the service provider – who retains control of the process in this respect – including regarding the amount of the fee claim.\n\nBy signing this document, you consent to the assignment of the fee claim and to the processing of data for the purposes of invoicing, debt collection and the evaluation of medical work. Your personal treatment details, such as your address, date of birth, insurance provider, any applicable tariffs, days of treatment, services provided in accordance with the scale of fees and associated diagnoses, will be transmitted to the aforementioned PVS companies for this purpose.\n\nThe treatment is, of course, not contingent upon this consent. You may also exclude individual treatments from this declaration. In that case, the service provider would have to carry out the billing themselves. This will not result in any disadvantages for you.\n\nYou may withdraw your consent at any time with future effect. Any data processing carried out up to the time of withdrawal remains lawful. Your data may then continue to be processed to the extent required by law. You may withdraw your consent by sending a written statement to the service provider or PVS, stating your name and address (and invoice number, if applicable). This will not result in any disadvantages for you either.\n\nFurther information on data protection at PVS and your rights can be found at: www.ihre-pvs.de/datenschutz"
+     },
+     "pvs": {
+      "frage": "I hereby consent to the processing of my data by PVS for the aforementioned purposes and, in this respect, simultaneously release the service provider and their professional assistants from their duty of medical confidentiality."
+     },
+     "pvssign": {
+      "frage": "Your signature to give consent to PVS"
      },
      "erkr": {
       "frage": "What medical conditions do you have?",
@@ -556,8 +821,8 @@
       ]
      },
      "bi5f19rs": {
-      "frage": "How many cigarettes a day?",
-      "einheit": "Cigarettes per day"
+      "frage": "How many cigarettes do you smoke per day?",
+      "einheit": "cigarettes"
      },
      "groesse": {
       "frage": "How tall are you?",
@@ -579,117 +844,256 @@
      "sonst": {
       "frage": "Is there anything else you’d like to tell us?"
      },
-     "b78s7d2c": {
-      "frage": "What is your email address?",
-      "hilfe": "For queries and – if you wish – appointment reminders."
-     },
-     "baszr34t": {
-      "frage": "What is your telephone number (preferably a mobile number)?",
-      "hilfe": "e.g. 0160123456789"
-     },
-     "strasse": {
-      "frage": "Your address: street and house number"
-     },
-     "plz": {
-      "frage": "Postcode"
-     },
-     "ort": {
-      "frage": "Town or city",
-      "hilfe": "If you live abroad, please also state the country."
-     },
-     "kasse": {
-      "frage": "Which private health insurer are you insured with?",
-      "hilfe": "Name of the insurer"
-     },
-     "versart": {
-      "frage": "How are you insured?",
-      "optionen": [
-       "Fully privately insured",
-       "Civil service allowance (Beihilfe) plus private top-up insurance",
-       "Free medical care for public servants (Heilfürsorge)",
-       "Statutory insurance with private supplementary insurance",
-       "Self-paying, no insurance"
-      ]
-     },
-     "tarif": {
-      "frage": "Are you insured under the basic, standard or emergency tariff (Basistarif, Standardtarif, Notlagentarif)?",
-      "hilfe": "Special fee rates apply to these tariffs. Please tell us before treatment.",
-      "optionen": [
-       "No, regular tariff",
-       "Basic tariff (Basistarif)",
-       "Standard tariff (Standardtarif)",
-       "Emergency tariff (Notlagentarif)",
-       "I don’t know"
-      ]
-     },
-     "versnr": {
-      "frage": "Your insurance number (if you have it to hand)"
-     },
-     "versperson": {
-      "frage": "Are you yourself the insured person and the recipient of the invoice?",
-      "hilfe": "“No”, for example, for children or if the invoice should go to someone else."
-     },
-     "rechnungan": {
-      "frage": "Who should the invoice be sent to?",
-      "hilfe": "Name, date of birth and address of the insured person or invoice recipient"
-     },
      "hinweisgoae": {
       "frage": "Note on billing",
-      "text": "Treatment is billed according to the German medical fee schedule (GOÄ). You submit the invoice to your insurer or allowance office yourself. The invoice amount is payable regardless of how much your insurer reimburses."
+      "text": "The treatment is charged in accordance with the German Scale of Fees for Doctors (GOÄ). You must submit the invoice to your insurance company or benefits office yourself. The invoice amount must be paid regardless of the amount reimbursed by your insurance company."
      },
      "unterschrift": {
-      "frage": "Please confirm your details with your signature"
+      "frage": "Please confirm your details by signing below"
+     },
+     "rauchjahre": {
+      "frage": "For how many years have you been smoking?",
+      "einheit": "years"
+     },
+     "exzig": {
+      "frage": "How many cigarettes per day did you smoke?",
+      "einheit": "cigarettes"
+     },
+     "exjahre": {
+      "frage": "For how many years did you smoke?",
+      "einheit": "years"
+     },
+     "py": {
+      "frage": "Pack-years"
+     },
+     "pyex": {
+      "frage": "Pack-years (former)"
+     },
+     "bmi": {
+      "frage": "BMI"
+     },
+     "rgversand": {
+      "frage": "How would you like to receive your invoices?",
+      "optionen": [
+       "By e-mail, password in a separate text message (SMS)",
+       "By e-mail, password is your date of birth",
+       "By letter",
+       "By letter with a copy of the invoice"
+      ]
+     }
+    }
+   },
+   "uk": {
+    "titel": "Анкета для пацієнтів, які мають приватну страховку",
+    "einleitung": "Щиро вітаємо вас у нашій клініці!\n\nЩоб ми могли якнайкраще підготуватися до вашого візиту, просимо вас надати деяку інформацію про ваш стан здоров’я. Питання, на які ви не бажаєте відповідати, можна пропустити.\n\nЯк приватний пацієнт, Ви отримаєте від нас рахунок відповідно до Тарифу на медичні послуги (GOÄ). Для цього нам потрібна Ваша адреса та деякі дані про Вашу страховку.",
+    "bausteine": {
+     "grund": {
+      "frage": "Чому ви звертаєтеся до нас?",
+      "hilfe": "Скарги, бажання пройти профілактичне обстеження, направлення до фахівця…"
+     },
+     "hausarzt": {
+      "frage": "Хто є вашим сімейним лікарем?",
+      "hilfe": "Ім'я та місце проживання"
+     },
+     "strasse": {
+      "frage": "Ваша адреса: вулиця та номер будинку"
+     },
+     "plz": {
+      "frage": "Поштовий індекс"
+     },
+     "ort": {
+      "frage": "Місце проживання",
+      "hilfe": "Якщо ви проживаєте за кордоном, будь ласка, вкажіть також країну."
+     },
+     "b78s7d2c": {
+      "frage": "Яка у вас адреса електронної пошти?",
+      "hilfe": "У разі виникнення запитань та — якщо бажаєте — для нагадувань про зустрічі."
+     },
+     "baszr34t": {
+      "frage": "Який у вас номер телефону (бажано номер мобільного)?",
+      "hilfe": "наприклад, 0160123456789"
      },
      "erinnerung": {
-      "frage": "May we remind you of appointments and send you messages from the practice?",
-      "hilfe": "Voluntary. You can withdraw your consent at the practice at any time without giving reasons. Multiple answers are possible.",
+      "frage": "Чи можемо ми нагадувати Вам про призначені зустрічі та надсилати повідомлення від клініки?",
+      "hilfe": "На добровільній основі. Ви можете будь-коли відкликати свою згоду в клініці без зазначення причин. Можливі кілька варіантів відповіді.",
       "optionen": [
-       "Yes, by text message (SMS)",
-       "Yes, by email",
-       "No, please no reminders"
+       "Так, через SMS",
+       "Так, електронною поштою",
+       "Ні, будь ласка, ніяких спогадів"
       ]
      },
      "notfallname": {
-      "frage": "Who may we contact in an emergency?",
-      "hilfe": "Name and relationship to you, e.g. “Erika Mustermann, wife”"
+      "frage": "Кому ми можемо повідомити у разі надзвичайної ситуації?",
+      "hilfe": "Ім’я та стосунки з вами, наприклад: «Еріка Мустерманн, дружина»"
      },
      "notfalltel": {
-      "frage": "This person’s telephone number"
+      "frage": "Номер телефону цієї особи"
      },
      "beruf": {
-      "frage": "What is your occupation?",
-      "hilfe": "Also “retired”, “pupil”, “student” or “not currently working”"
+      "frage": "Якою професією Ви займаєтеся?",
+      "hilfe": "А також «пенсіонери», «учні», «студенти» або «наразі не працюють»"
      },
      "berufstd": {
-      "frage": "How many hours do you work per week?",
-      "einheit": "hours per week"
+      "frage": "Скільки годин на тиждень ви працюєте?",
+      "einheit": "Годин на тиждень"
      },
      "berufhaltung": {
-      "frage": "How do you mostly work?",
+      "frage": "Як ви переважно працюєте?",
       "optionen": [
-       "Mostly sitting",
-       "Mostly standing",
-       "Mostly walking",
-       "Varying"
+       "Переважно сидячи",
+       "Переважно стоячи",
+       "Переважно розумова праця",
+       "Переважно фізична праця"
       ]
      },
-     "berufart": {
-      "frage": "Is your work more mental or physical?",
+     "kasse": {
+      "frage": "У якій приватній медичній страховій компанії ви застраховані?",
+      "hilfe": "Назва страхової компанії, наприклад, «Приклад медичного страхування АТ»"
+     },
+     "versart": {
+      "frage": "Який у вас вид страхування?",
       "optionen": [
-       "Mostly mental",
-       "Mostly physical",
-       "Both about equally"
+       "Повністю застрахований у приватній системі",
+       "Допомога та приватне страхування залишкових витрат",
+       "Медичне забезпечення / безкоштовне медичне забезпечення",
+       "Застрахований згідно із законом та має приватну додаткову страховку",
+       "Особи, які самостійно оплачують лікування та не мають страховки"
       ]
+     },
+     "tarif": {
+      "frage": "Ви застраховані за базовим тарифом, стандартним тарифом чи тарифом на випадок надзвичайних ситуацій?",
+      "hilfe": "Для цих тарифів діють особливі ставки оплати. Будь ласка, повідомте нам про це до початку лікування.",
+      "optionen": [
+       "Ні, звичайний тариф",
+       "Базовий тариф",
+       "Стандартний тариф",
+       "Тариф на випадок надзвичайних ситуацій",
+       "Не знаю"
+      ]
+     },
+     "versperson": {
+      "frage": "Чи є Ви самі застрахованою особою та одержувачем рахунку?",
+      "hilfe": "«Ні», наприклад, якщо мова йде про дітей або якщо рахунок має бути виставлений на ім’я іншої особи."
+     },
+     "rechnungan": {
+      "frage": "На ім’я кого виставити рахунок?",
+      "hilfe": "Ім’я, дата народження та адреса застрахованої особи або одержувача рахунку"
      },
      "pvsinfo": {
-      "frage": "Declaration of consent / release from confidentiality (PVS)",
-      "text": "The following declaration concerns billing by the medical billing service PVS bayern AG. It is legally binding in its German wording; please ask our staff if you would like it explained.\n\nSehr geehrte Patientin, sehr geehrter Patient,\n\ndie PVS bayern AG (PVS), Arnulfstr. 31, 80636 München wird die Abrechnung der ärztlichen/therapeutischen Leistungen vornehmen, die Rechnung erstellen und die Honorarforderung bei Ihnen einziehen.\n\nDie PVS ist als eigenständiges Unternehmen Teil der Unternehmensgruppe PVS holding GmbH, die zugleich deren Muttergesellschaft ist. Die Muttergesellschaft übernimmt im Auftrag der PVS die Buchhaltung, stellt die EDV-Infrastruktur bereit samt Wartung und Pflege sowie den Druck und Versand der Post. Die PVS rhein-ruhr GmbH, eine Schwestergesellschaft der PVS, unterhält im Auftrag der PVS das Servicecenter für Patienten- und Kundenkommunikation. Die PVS steht Ihnen im Rahmen der hierfür notwendigen Datenverarbeitung als datenschutzrechtliche Verantwortliche zur Wahrung Ihrer Rechte und für Rückfragen zur Verfügung. Die Mitarbeiter der vorgenannten Unternehmen sind Berufsgeheimnisträger und unterliegen der beruflichen Schweigepflicht und den Bestimmungen des Datenschutzes wie ein Arzt.\n\nDie Honorarforderungen werden treuhänderisch an die PVS abgetreten. Die PVS erstellt die Rechnung im eigenen Namen, zieht die Honorarforderung auf eigene Rechnung ein und steht Ihnen als Ansprechpartnerin zur Verfügung. Dabei unterliegt die PVS bis zur endgültigen Bezahlung auch zur Höhe der Honorarforderung den Weisungen des Leistungserbringers, welcher insoweit Herr des Verfahrens bleibt.\n\nMit Ihrer Unterschrift willigen Sie in die Abtretung der Honorarforderung und in die Datenverarbeitung zwecks Rechnungserstellung, Forderungseinzug und zur Auswertung der ärztlichen Arbeit ein. Ihre persönlichen Behandlungsdaten, wie Anschrift, Geburtsdatum, Kostenträger, evtl. Tarife, Behandlungstage, erbrachte Leistungen nach der Gebührenordnung und dazugehörige Diagnosen werden hierzu an die oben genannten PVS-Unternehmen übermittelt.\n\nDie Behandlung ist natürlich nicht von dieser Einwilligung abhängig. Sie können auch einzelne Behandlungen von dieser Erklärung ausnehmen. Dann müsste der Leistungserbringer selbst die Abrechnung vornehmen. Nachteile entstehen Ihnen hierdurch nicht.\n\nSie können Ihre Einwilligung mit Wirkung für die Zukunft jederzeit widerrufen. Bis zum Zeitpunkt des Widerrufs erfolgte Datenverarbeitungen bleiben rechtmäßig. Ihre Daten dürfen dann noch insoweit weiter verarbeitet werden, wie dies aufgrund gesetzlicher Vorschriften erforderlich ist. Der Widerruf kann gegenüber dem Leistungserbringer oder der PVS mittels schriftlicher Erklärung unter Angabe Ihres Namens und Anschrift (ggf. Rechnungsnummer) geschehen. Auch hierdurch entstehen Ihnen keine Nachteile.\n\nWeitergehende Informationen zum Thema Datenschutz bei der PVS und zu Ihren Rechten erfahren Sie unter: www.ihre-pvs.de/datenschutz"
+      "frage": "Заява про надання згоди/Заява про звільнення від обов’язку дотримання конфіденційності",
+      "text": "Шановні пацієнти,\n\nкомпанія PVS bayern AG (PVS), Arnulfstr. 31, 80636 Мюнхен, здійснюватиме розрахунки за медичні/терапевтичні послуги, виставлятиме рахунки та стягуватиме з вас плату за надані послуги.\n\nPVS є самостійним підприємством, що входить до складу групи компаній PVS holding GmbH, яка одночасно є її материнською компанією. Материнська компанія від імені PVS здійснює бухгалтерський облік, забезпечує комп’ютерну інфраструктуру, включаючи технічне обслуговування та підтримку, а також друк і відправку пошти. Компанія PVS rhein-ruhr GmbH, дочірня компанія PVS, у дорученні PVS управляє сервісним центром для комунікації з пацієнтами та клієнтами. PVS, як відповідальна за захист даних особа в рамках необхідної для цього обробки даних, готова захищати ваші права та надавати відповіді на ваші запитання. Співробітники вищезазначених компаній зобов’язані дотримуватися професійної таємниці та підпадають під дію обов’язку професійної конфіденційності й положень про захист даних, як і лікар.\n\nПрава на отримання гонорару передаються PVS на довірчій основі. PVS виставляє рахунок від свого імені, стягує борг за гонорар на власний рахунок та виступає вашим контактним особою. При цьому до моменту остаточної оплати PVS підпорядковується вказівкам постачальника послуг, який у цьому питанні залишається господарем процесу, у тому числі щодо суми боргу за гонорар.\n\nСвоїм підписом Ви даєте згоду на переуступку права на отримання гонорару та на обробку даних з метою виставлення рахунку, стягнення заборгованості та оцінки медичної діяльності. Ваші особисті дані про лікування, такі як адреса, дата народження, страховик, можливі тарифи, дні лікування, надані послуги згідно з тарифним регламентом та відповідні діагнози, передаються для цього до вищезазначених компаній PVS.\n\nЗвісно, лікування не залежить від цієї згоди. Ви також можете виключити окремі види лікування з цієї згоди. У такому разі постачальник послуг повинен буде самостійно здійснити розрахунок. Це не спричинить для вас жодних незручностей.\n\nВи можете будь-коли відкликати свою згоду з чинності на майбутнє. Обробка даних, здійснена до моменту відкликання, залишається законною. Ваші дані можуть і надалі оброблятися лише в тій мірі, в якій це необхідно відповідно до законодавчих вимог. Відкликання можна здійснити шляхом подання письмової заяви до постачальника послуг або до PVS із зазначенням вашого імені та адреси (у разі необхідності — номера рахунку). Це також не спричинить для вас жодних негативних наслідків.\n\nБільш детальну інформацію щодо захисту даних у компанії PVS та ваших прав ви можете знайти за посиланням: www.ihre-pvs.de/datenschutz"
      },
      "pvs": {
-      "frage": "I hereby consent to the data processing by PVS for the purposes stated above and, to that extent, release the service provider and their professional assistants from medical confidentiality."
+      "frage": "Цим я даю згоду на обробку даних компанією PVS з вищезазначеною метою та одночасно звільняю постачальника послуг та його професійних помічників від обов’язку дотримання лікарської таємниці."
      },
      "pvssign": {
-      "frage": "Your signature for the PVS consent"
+      "frage": "Ваш підпис на підтвердження згоди на обробку персональних даних"
+     },
+     "erkr": {
+      "frage": "Які захворювання у вас діагностовано?",
+      "hilfe": "Можна вибрати кілька варіантів відповіді.",
+      "optionen": [
+       "Гіпертонія",
+       "Цукровий діабет (діабет)",
+       "Серцева хвороба",
+       "Астма або ХОЗЛ",
+       "Захворювання щитоподібної залози",
+       "Рак",
+       "Депресія чи тривожний розлад",
+       "Жодне з них"
+      ]
+     },
+     "erkrw": {
+      "frage": "Інші захворювання"
+     },
+     "op": {
+      "frage": "Вас коли-небудь оперували?"
+     },
+     "opw": {
+      "frage": "Які операції (з зазначенням року)?"
+     },
+     "med": {
+      "frage": "Ви регулярно приймаєте ліки?"
+     },
+     "medw": {
+      "frage": "Які ліки ви приймаєте?",
+      "hilfe": "Назва, дозування та частота прийому, наприклад: «Раміприл 5 мг, 1 таблетка вранці»"
+     },
+     "all": {
+      "frage": "Чи є у вас алергія або непереносимість?"
+     },
+     "allw": {
+      "frage": "Які алергії чи непереносимості?",
+      "hilfe": "А також ліки, пластирі, латекс"
+     },
+     "rauch": {
+      "frage": "Ви курите?",
+      "optionen": [
+       "Ні, ніколи",
+       "Раніше",
+       "Так"
+      ]
+     },
+     "bi5f19rs": {
+      "frage": "Скільки сигарет ви курите на день?",
+      "einheit": "сигарет"
+     },
+     "groesse": {
+      "frage": "Який у вас зріст?",
+      "einheit": "см"
+     },
+     "gewicht": {
+      "frage": "Скільки ви важите?",
+      "einheit": "кг"
+     },
+     "schw": {
+      "frage": "Ви вагітні або, можливо, вагітні?",
+      "optionen": [
+       "Ні",
+       "Так",
+       "Невизначено",
+       "Не відповідає дійсності"
+      ]
+     },
+     "sonst": {
+      "frage": "Чи хочете ви ще щось нам повідомити?"
+     },
+     "hinweisgoae": {
+      "frage": "Примітка щодо розрахунків",
+      "text": "Вартість лікування розраховується відповідно до Тарифу на медичні послуги (GOÄ). Ви самостійно подаєте рахунок до своєї страхової компанії або органу, що надає допомогу. Сума рахунку підлягає оплаті незалежно від того, яку частину витрат відшкодовує ваша страхова компанія."
+     },
+     "unterschrift": {
+      "frage": "Будь ласка, підтвердьте свої дані своїм підписом"
+     },
+     "rauchjahre": {
+      "frage": "Скільки років ви курите?",
+      "einheit": "років"
+     },
+     "exzig": {
+      "frage": "Скільки сигарет на день ви курили?",
+      "einheit": "сигарет"
+     },
+     "exjahre": {
+      "frage": "Скільки років ви курили?",
+      "einheit": "років"
+     },
+     "py": {
+      "frage": "Пачко-роки"
+     },
+     "pyex": {
+      "frage": "Пачко-роки (раніше)"
+     },
+     "bmi": {
+      "frage": "ІМТ"
+     },
+     "rgversand": {
+      "frage": "Як ви бажаєте отримувати рахунки?",
+      "optionen": [
+       "Електронною поштою, пароль окремим SMS",
+       "Електронною поштою, пароль – ваша дата народження",
+       "Листом",
+       "Листом з копією рахунку"
+      ]
      }
     }
    }

@@ -136,6 +136,31 @@ final class KienzleModul {
         return is_array($d) && is_string($d['id'] ?? null) && is_string($d['name'] ?? null) ? ['id' => $d['id'], 'name' => $d['name'], 'online' => ($d['online'] ?? false) === true] : null;
     }
 
+    /**
+     * Mitarbeiterkarte, die gerade geprüft auf dem Kartenleser am PC dieses Browsers liegt: ['login', 'seit' (Unix-Zeit des Auflegens), 'platz'];
+     * null ohne Karte, ohne Kartenanmeldung oder bei einer älteren Basis. Die Basis hat die Karte geprüft; das Modul entscheidet, was es damit tut.
+     */
+    public function karte(): ?array {
+        $d = json_decode(rawurldecode((string)($this->server['KIENZLE_KARTE'] ?? '')), true);
+        return is_array($d) && is_string($d['login'] ?? null) && $d['login'] !== '' && is_int($d['seit'] ?? null) && is_string($d['platz'] ?? null)
+            ? ['login' => $d['login'], 'seit' => $d['seit'], 'platz' => $d['platz']] : null;
+    }
+
+    /**
+     * Am Sichtschutz eines PCs vorgemerkte Stempel („Ausstempeln“, „Pause beginnen“; nur für das Modul Personal): Liste aus
+     * ['id', 'login', 'art' (geht|pause), 'zeit' (Unix-Zeit des Klicks)], älteste zuerst. Die Basis liefert sie einige Tage lang
+     * bei jeder Anfrage mit; das Modul merkt sich die Kennungen, die es verarbeitet hat.
+     */
+    public function kartenStempel(): array {
+        $d = json_decode(rawurldecode((string)($this->server['KIENZLE_KARTE'] ?? '')), true);
+        $out = [];
+        foreach (is_array($d) && is_array($d['wuensche'] ?? null) ? $d['wuensche'] : [] as $w) {
+            if (is_array($w) && is_string($w['id'] ?? null) && preg_match('/^[0-9a-f]{16}$/D', $w['id']) && is_string($w['login'] ?? null) && $w['login'] !== ''
+                && in_array($w['art'] ?? '', ['geht', 'pause'], true) && is_int($w['zeit'] ?? null)) $out[] = ['id' => $w['id'], 'login' => $w['login'], 'art' => $w['art'], 'zeit' => $w['zeit']];
+        }
+        return $out;
+    }
+
     /** Kontodaten und Steuerangaben der Basis (Einrichtung → Praxisdaten): holder, iban, bic, bank_name, tax_id, small_business. */
     public function stammdaten(): array {
         $d = json_decode(rawurldecode((string)($this->server['KIENZLE_PRAXIS'] ?? '')), true);
@@ -229,8 +254,17 @@ final class KienzleModul {
         return ['sms' => (bool)($n['sms'] ?? false), 'mail' => (bool)($n['mail'] ?? false)];
     }
 
+    /** Handynummer in der Form +491701234567 ('' = der Form nach keine Handynummer: deutsche Nummern nur mit Mobilvorwahl 015x/016x/017x). */
+    public static function handy(string $roh): string {
+        $n = preg_replace('/[\s\/().-]/', '', trim($roh)) ?? '';
+        if (str_starts_with($n, '00')) $n = '+' . substr($n, 2);
+        elseif (str_starts_with($n, '0')) $n = '+49' . substr($n, 1);
+        if (!preg_match('/^\+[1-9][0-9]{7,14}$/D', $n)) return '';
+        return str_starts_with($n, '+49') && !preg_match('/^\+491[567][0-9]{7,10}$/D', $n) ? '' : $n;
+    }
+
     public function smsSenden(string $an, string $text): string {
-        if (!preg_match('/^\+[1-9][0-9]{7,14}$/D', $an)) throw new InvalidArgumentException('Handynummer bitte im Format +491701234567.');
+        if (self::handy($an) !== $an) throw new InvalidArgumentException('Handynummer bitte im Format +491701234567.');
         if (trim($text) === '' || mb_strlen($text) > 320) throw new InvalidArgumentException('SMS-Text fehlt oder ist länger als 320 Zeichen.');
         return $this->nachrichtAblegen(['art' => 'sms', 'an' => $an, 'text' => $text]);
     }
@@ -333,6 +367,51 @@ final class KienzleModul {
     public function lauschenEingang(): string {
         $a = $this->verbindung('ablage');
         return $a && isset($a['eingang']) ? (string)$a['eingang'] : '';
+    }
+
+    /** Kann die Basis Dateien vom Netzwerkspeicher zurückholen (Lesezugriff)? Ältere Basis oder keine Verbindung „ablage“: nein. */
+    public function holenMoeglich(): bool {
+        $a = $this->verbindung('ablage');
+        return $a && is_string($a['holen'] ?? null) && is_string($a['geholt'] ?? null) && is_dir($a['holen']) && is_dir($a['geholt']);
+    }
+
+    /**
+     * Eine Datei vom Netzwerkspeicher zurückholen lassen (Lesezugriff, die Datei bleibt dort). $ordner relativ zum Ziel, wie beim Ablegen
+     * (ohne {jahr}/{monat}). Liefert die Kennung der Anfrage; das Ergebnis liefert geholt() meist nach wenigen Sekunden.
+     */
+    public function holen(string $ziel, string $ordner, string $name): string {
+        $a = $this->verbindung('ablage');
+        if (!$this->holenMoeglich()) throw new RuntimeException('Lesezugriff auf den Netzwerkspeicher ist nicht eingerichtet.');
+        if (!in_array($ziel, array_column($a['ziele'], 'id'), true)) throw new RuntimeException('Unbekanntes Ziel.');
+        if (!preg_match('/^[A-Za-z0-9_][A-Za-z0-9_., -]{0,150}\.[A-Za-z0-9]{1,8}$/D', $name) || !preg_match('~^[A-Za-z0-9_./ -]{1,200}$~D', $ordner) || str_contains($ordner, '..')) throw new RuntimeException('Ordner oder Dateiname ungültig.');
+        $job = date('Ymd-His') . '-' . bin2hex(random_bytes(6));
+        $dir = (string)$a['holen'];
+        $json = json_encode(['ziel' => $ziel, 'ordner' => trim($ordner, '/'), 'name' => $name], JSON_UNESCAPED_UNICODE);
+        if (file_put_contents("$dir/.$job.neu", $json) !== strlen($json)) throw new RuntimeException('Anfrage konnte nicht vorbereitet werden.');
+        chmod("$dir/.$job.neu", 0660);
+        rename("$dir/.$job.neu", "$dir/$job.json");
+        return $job;
+    }
+
+    /**
+     * Stand einer Anfrage von holen(): null = noch unterwegs; sonst ['ok' => true, 'pfad' => Datei zum Lesen] oder
+     * ['ok' => false, 'meldung' => …]. Danach geholtLoeschen() aufrufen.
+     */
+    public function geholt(string $job): ?array {
+        $a = $this->verbindung('ablage');
+        if (!$a || !is_string($a['geholt'] ?? null) || !preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job)) return ['ok' => false, 'meldung' => 'Lesezugriff auf den Netzwerkspeicher ist nicht eingerichtet.'];
+        $d = json_decode((string)@file_get_contents($a['geholt'] . "/$job.json"), true);
+        if (!is_array($d)) return null;
+        $pfad = $a['geholt'] . "/$job.daten";
+        if (!empty($d['ok']) && is_file($pfad) && !is_link($pfad)) return ['ok' => true, 'pfad' => $pfad];
+        return ['ok' => false, 'meldung' => mb_substr((string)($d['meldung'] ?? 'Die Datei konnte nicht geholt werden.'), 0, 200)];
+    }
+
+    /** Zurückgeholte Datei und Ergebnis entfernen (auch eine noch nicht bearbeitete Anfrage). */
+    public function geholtLoeschen(string $job): void {
+        $a = $this->verbindung('ablage');
+        if (!$a || !preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job)) return;
+        foreach ([($a['geholt'] ?? '') . "/$job.daten", ($a['geholt'] ?? '') . "/$job.json", ($a['holen'] ?? '') . "/$job.json"] as $f) if (str_starts_with($f, '/')) @unlink($f);
     }
 
     private function key(string $zweck): string {

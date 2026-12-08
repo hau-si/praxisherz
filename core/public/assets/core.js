@@ -495,6 +495,9 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     var ziel = text(s.ziel, 80), marke = text(s.marke, 64), jetzt = text(s.stand, 10);
     if (ziel.indexOf(pfad + '/') !== 0 || !/^[0-9a-f]{64}$/.test(marke) || ['aus', 'an', 'pause'].indexOf(jetzt) < 0) return;
     stempel = { pfad: pfad, stand: jetzt, seit: /^\d\d:\d\d$/.test(s.seit) ? s.seit : '', ziel: ziel, marke: marke, an: s.fragen_an === true, ab: s.fragen_ab === true };
+    // Das Modul hat gerade von selbst gestempelt (Anmeldung mit der Mitarbeiterkarte): einmal zeigen.
+    var gestempelt = text(s.meldung, 120);
+    if (gestempelt && window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(gestempelt, true);
     // Im Modul selbst steht die Stempeluhr; dort nicht zusätzlich fragen.
     if (jetzt === 'aus' && stempel.an && !gefragt() && location.pathname.indexOf(pfad + '/') !== 0) stempelFragen('an');
   }
@@ -1051,6 +1054,42 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   var NS = 'http://www.w3.org/2000/svg';
   window.Praxisherz = window.Praxisherz || {};
   /** <svg class="ico"> mit dem Symbol; name nur Kleinbuchstaben, Ziffern und Bindestrich. */
+  // Handynummer der Form nach gültig? Gleich wie auf dem Server (Connections::mobil, KienzleModul::handy): +49 15x/16x/17x, Ausland nur der Form nach.
+  window.Praxisherz.handy = function (roh) {
+    var n = String(roh || '').trim().replace(/[\s\/().-]/g, '');
+    if (n.indexOf('00') === 0) n = '+' + n.slice(2); else if (n.charAt(0) === '0') n = '+49' + n.slice(1);
+    if (!/^\+[1-9][0-9]{7,14}$/.test(n)) return '';
+    return n.indexOf('+49') === 0 && !/^\+491[567][0-9]{7,10}$/.test(n) ? '' : n;
+  };
+  // Knöpfe, die eine SMS auslösen: data-handy="feld[,feld]" nennt die Felder des Formulars mit der Nummer (das erste ausgefüllte gilt, bei
+  // Auswahlpunkten der gewählte). Ohne gültige Handynummer ist der Knopf ausgegraut.
+  (function () {
+    var HINWEIS = 'Bitte eine gültige Handynummer eintragen, z. B. 0170 1234567.';
+    function wert(form, namen) {
+      for (var i = 0; i < namen.length; i++) {
+        var f = form.elements[namen[i]];
+        if (!f) continue;
+        var v = f.tagName ? f.value : (Array.prototype.filter.call(f, function (x) { return x.checked; })[0] || {}).value;
+        if (v && String(v).trim() !== '') return String(v);
+      }
+      return '';
+    }
+    function pruefen(knopf) {
+      var form = knopf.form;
+      if (!form) return;
+      var gut = window.Praxisherz.handy(wert(form, knopf.dataset.handy.split(','))) !== '';
+      if (knopf.dataset.handyZu === undefined) { knopf.dataset.handyZu = knopf.disabled ? '1' : ''; knopf.dataset.handyTitel = knopf.title || ''; }
+      if (knopf.dataset.handyZu === '1') return;   // schon vom Server gesperrt (z. B. SMS nicht eingerichtet)
+      knopf.disabled = !gut;
+      knopf.title = gut ? knopf.dataset.handyTitel : HINWEIS;
+    }
+    function alle(wurzel) { Array.prototype.forEach.call((wurzel || document).querySelectorAll('button[data-handy]'), pruefen); }
+    document.addEventListener('input', function (e) { if (e.target && e.target.form) alle(e.target.form); });
+    document.addEventListener('change', function (e) { if (e.target && e.target.form) alle(e.target.form); });
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { alle(); }); else alle();
+    window.Praxisherz.handyPruefen = alle;
+  })();
+
   window.Praxisherz.symbol = function (name, klasse) {
     var svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('class', klasse || 'ico');
@@ -1243,4 +1282,30 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   // Für Seiten, die ihre Bereiche erst im Browser aufbauen (Kasse): Praxisherz.einst(behälter) richtet das Gerüst nachträglich ein.
   window.Praxisherz = window.Praxisherz || {};
   window.Praxisherz.einst = function (kasten) { if (kasten && !kasten.classList.contains('einst-an')) einst(kasten, kasten.id || 'x'); };
+})();
+
+// Praxislogo für den Briefkopf (Einrichtung → Praxisdaten): Der Browser liest die Bilddatei und trägt sie als Text ins Formular ein,
+// weil die Basis keine Datei-Uploads annimmt. Geprüft wird hier nur grob (Art, Größe); der Server prüft erneut.
+(function () {
+  'use strict';
+  var form = document.querySelector('form[data-logo-form]');
+  if (!form || !window.FileReader) return;
+  var wahl = form.querySelector('[data-logo-datei]'), meldung = form.querySelector('[data-logo-meldung]'), knopf = form.querySelector('button');
+  wahl.addEventListener('change', function () {
+    var d = wahl.files && wahl.files[0];
+    knopf.disabled = true; form.elements.daten.value = ''; meldung.textContent = '';
+    if (!d) return;
+    var typ = d.type === 'image/png' ? 'png' : d.type === 'image/jpeg' ? 'jpeg' : '';
+    if (!typ) { meldung.textContent = 'Bitte eine PNG- oder JPEG-Datei wählen.'; return; }
+    if (d.size > 300000) { meldung.textContent = 'Die Datei ist zu groß (höchstens 300 KB). Bitte das Logo kleiner speichern.'; return; }
+    var l = new FileReader();
+    l.onload = function () {
+      var s = String(l.result), i = s.indexOf(',');
+      if (i < 0) { meldung.textContent = 'Die Datei konnte nicht gelesen werden.'; return; }
+      form.elements.typ.value = typ; form.elements.daten.value = s.slice(i + 1);
+      meldung.textContent = d.name + ' gewählt (' + Math.round(d.size / 1024) + ' KB).'; knopf.disabled = false;
+    };
+    l.onerror = function () { meldung.textContent = 'Die Datei konnte nicht gelesen werden.'; };
+    l.readAsDataURL(d);
+  });
 })();

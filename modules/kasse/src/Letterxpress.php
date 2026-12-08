@@ -25,17 +25,19 @@ final class Letterxpress {
     private static function unprotected(string $pdf): string {
         $binary = null;
         foreach (['/usr/bin/qpdf', '/usr/local/bin/qpdf', '/opt/homebrew/bin/qpdf'] as $path) if (is_executable($path)) { $binary = $path; break; }
-        $file = $binary ? tempnam(sys_get_temp_dir(), 'ks-lxp-') : false;
-        if (!$binary || $file === false) return $pdf;
+        if (!$binary) return $pdf;
+        $file = $target = '';
         try {
-            chmod($file, 0600);
+            // Endung .pdf für beide Dateien: Etwas anderes darf qpdf unter Ubuntu 26.04 (AppArmor) nicht anfassen.
+            $file = Command::pdfDatei('ks-lxp-');
+            $target = substr($file, 0, -4) . '-aus.pdf';
             if (file_put_contents($file, $pdf) !== strlen($pdf)) return $pdf;
             // In eine Datei statt nach stdout (verhält sich bei allen qpdf-Versionen gleich); 3 = nur Warnungen.
-            $result = Command::run([$binary, '--decrypt', '--warning-exit-0', $file, $file . '.pdf'], '', 30);
-            $out = in_array($result['code'], [0, 3], true) ? (string)@file_get_contents($file . '.pdf') : '';
+            $result = Command::run([$binary, '--decrypt', '--warning-exit-0', $file, $target], '', 30);
+            $out = in_array($result['code'], [0, 3], true) ? (string)@file_get_contents($target) : '';
             return str_starts_with($out, '%PDF-') ? $out : $pdf;
         } catch (\Throwable) { return $pdf; }
-        finally { @unlink($file); @unlink($file . '.pdf'); }
+        finally { if ($file !== '') { @unlink($file); @unlink($target); } }
     }
 
     private function reason(array $response): string {
@@ -63,7 +65,7 @@ final class Letterxpress {
 
     public static function state(array $row): array {
         return ['locked' => self::locked($row), 'status' => (string)($row['lxp_status'] ?? ''), 'sent_at' => isset($row['lxp_sent_at']) ? (int)$row['lxp_sent_at'] : null,
-            'mode' => (string)($row['lxp_mode'] ?? ''), 'job_id' => (string)($row['lxp_job_id'] ?? ''), 'error' => (string)($row['lxp_error'] ?? '')];
+            'mode' => (string)($row['lxp_mode'] ?? ''), 'duplikat' => !empty($row['lxp_duplikat']), 'job_id' => (string)($row['lxp_job_id'] ?? ''), 'error' => (string)($row['lxp_error'] ?? '')];
     }
 
     /**
@@ -71,10 +73,10 @@ final class Letterxpress {
      * Testbriefe sperren nicht.
      * Bei unklarem Ausgang (Zeitüberschreitung) wird nichts wiederholt; der Postausgang bei Letterxpress zeigt den Stand.
      */
-    public function send(string $inboxId): array {
+    public function send(string $inboxId, bool $duplikat = false): array {
         if (!$this->enabled()) throw new Problem('Der Versand per Post ist nicht eingeschaltet (Einstellungen → Letterxpress).', 409);
         if (!preg_match('/^[a-f0-9]{32}$/D', $inboxId)) throw new Problem('Ungültige Rechnung.', 422);
-        return $this->db->locked('letterxpress-' . $inboxId, function () use ($inboxId): array {
+        return $this->db->locked('letterxpress-' . $inboxId, function () use ($inboxId, $duplikat): array {
             $row = $this->db->one('SELECT * FROM invoice_inbox WHERE id=?', [$inboxId]);
             if (!$row) throw new Problem('Diese Rechnung gibt es nicht (mehr).', 404);
             if ($this->db->one("SELECT 1 AS x FROM payments WHERE (inbox_id=? OR t2med_invoice=?) AND payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND storno_at IS NULL LIMIT 1", [$inboxId, $row['invoice_number']]))
@@ -82,7 +84,8 @@ final class Letterxpress {
             if (self::locked($row)) throw new Problem($row['lxp_status'] === 'unknown'
                 ? 'Der Versand dieser Rechnung ist unklar. Bitte zuerst den Postausgang bei Letterxpress prüfen.' : 'Diese Rechnung wurde bereits per Post gesendet.', 409);
             if ($row['pdf'] === null || !str_starts_with((string)$row['pdf'], '%PDF-')) throw new Problem('Original-PDF liegt nicht mehr vor. Bitte die Rechnung in T2med erneut auf „vKasse“ drucken.', 409);
-            $file = base64_encode(self::unprotected((string)$row['pdf']));
+            $beidseitig = (bool)$this->config->get('letterxpress', 'duplex', false);
+            $file = base64_encode($duplikat ? Duplikat::anhaengen((string)$row['pdf'], $beidseitig) : self::unprotected((string)$row['pdf']));
             $letter = ['base64_file' => $file, 'base64_file_checksum' => md5($file),
                 'filename_original' => 'Rechnung-' . preg_replace('/[^A-Za-z0-9._-]/', '_', $row['invoice_number']) . '.pdf',
                 'specification' => ['color' => (string)$this->config->get('letterxpress', 'color', '1'),
@@ -101,9 +104,9 @@ final class Letterxpress {
             if ($response['status'] !== 200) throw new Problem($this->reason($response), 502);
             $id = $response['body']['data']['id'] ?? '';
             $job = is_scalar($id) ? preg_replace('/[^0-9A-Za-z_-]/', '', (string)$id) : '';
-            $this->db->query("UPDATE invoice_inbox SET lxp_status='sent',lxp_job_id=?,lxp_sent_at=?,lxp_mode=?,lxp_error='' WHERE id=?", [$job, time(), $this->mode(), $inboxId]);
+            $this->db->query("UPDATE invoice_inbox SET lxp_status='sent',lxp_job_id=?,lxp_sent_at=?,lxp_mode=?,lxp_error='',lxp_duplikat=? WHERE id=?", [$job, time(), $this->mode(), $duplikat ? 1 : 0, $inboxId]);
             return ['status' => 'sent', 'job_id' => $job, 'mode' => $this->mode(), 'message' => $this->mode() === 'live'
-                ? 'Rechnung ' . $row['invoice_number'] . ' wurde an Letterxpress übergeben' . ($job !== '' ? ' (Auftrag ' . $job . ')' : '') . ' und wird per Post verschickt. Bei Letterxpress lässt sich der Auftrag noch etwa 15 Minuten im Postausgang ändern oder löschen.'
+                ? 'Rechnung ' . $row['invoice_number'] . ' wurde an Letterxpress übergeben' . ($job !== '' ? ' (Auftrag ' . $job . ')' : '') . ' und wird per Post verschickt' . ($duplikat ? ' (mit Duplikat)' : '') . '. Bei Letterxpress lässt sich der Auftrag noch etwa 15 Minuten im Postausgang ändern oder löschen.'
                 : 'Testmodus: Rechnung ' . $row['invoice_number'] . ' liegt im Postausgang bei Letterxpress' . ($job !== '' ? ' (Auftrag ' . $job . ')' : '') . '. Es wird nichts gedruckt oder verschickt.'];
         });
     }

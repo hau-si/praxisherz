@@ -338,6 +338,12 @@ check(Urlaub::feiertag('2027-12-27') && isset(Urlaub::praxistage()['zu']['2027-1
     'Feiertag im Praxisurlaub kostet keinen Urlaubstag: ' . Urlaub::tage($anna, '2027-12-20', '2027-12-31'));
 check(Urlaub::feiertag('2027-01-28') && Urlaub::tage($anna, '2027-01-25', '2027-01-29') === 3.0 && !Urlaub::feiertag('2031-01-01'), 'vergangener Feiertag wird nachgetragen, Tage außerhalb des Zeitraums nicht');
 check(!Urlaub::feiertag('2027-03-26') && !Urlaub::feiertag('2027-05-01'), 'die Liste der Basis ersetzt frühere Feiertage im Zeitraum');
+// 2027-01-28 ist ein Donnerstag, 2027-12-27 ein Montag; 2030 liegt außerhalb der Liste
+check(Urlaub::feiertageImJahr(2027) === ['2027-01-28' => 'Erfundener Feiertag im Januar', '2027-12-27' => 'Erfundener Feiertag'] && Urlaub::feiertageWerktags(2027) === 2
+    && Urlaub::feiertageImJahr(2028) === [] && Urlaub::feiertageImJahr(2030) === null && Urlaub::feiertageWerktags(2025) === null, 'Feiertage je Jahr für Rechner und Anzeige');
+$rv = Urlaub::stand((int)$anna['id'], '2027-02-01');
+check($rv !== null && \KienzlePersonal\Tarif::rechner($anna, $rv, '2027-02-01')['feiertage'] === 2 && \KienzlePersonal\Tarif::rechner($anna, $rv, '2030-02-01')['feiertage'] === (int)\KienzlePersonal\Tarif::einstellung("feiertage"),
+    'Gehaltsrechner nimmt die Feiertage aus den Öffnungszeiten, sonst die eingestellte Zahl');
 Urlaub::abgleich(['format' => 1, 'ereignisse' => [['id' => 'f9', 'art' => 'feiertag', 'titel' => 'nur als Eintrag', 'von' => '2027-06-10', 'bis' => '2027-06-10']], 'feiertage' => $liste]);
 check(!Urlaub::feiertag('2027-06-10') && Urlaub::feiertag('2027-12-27') && Urlaub::praxistage()['zu'] === [], 'mit Liste zählen Feiertage nur aus der Liste; Schließung entfällt, Feiertage bleiben');
 Urlaub::abgleich(['format' => 1, 'ereignisse' => [], 'feiertage' => ['von' => '2026-01-01', 'bis' => '2029-12-31', 'tage' => []]]);

@@ -1,0 +1,429 @@
+#!/usr/bin/python3
+"""Praxisherz, Modul Sono: Hintergrunddienst (läuft als ks-sono).
+
+- startet die DICOM-Warteliste (wlmscpfs, Port 11112) und den Bildempfang (storescp, Port 11113) aus dem Ubuntu-Paket dcmtk,
+- schreibt je Sonogerät die Warteliste aus den offenen Aufträgen der Datenbank,
+- wandelt empfangene Bilder in JPEG bzw. MP4, ordnet sie der Untersuchung zu und liest Messberichte,
+- stößt die Ablage im Netzwerkordner an (lib/haken.php ablage) und räumt auf.
+
+Ins Protokoll kommen nur Zahlen und Gerätenamen, nie Patientendaten."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pydicom  # noqa: E402
+from pydicom.dataset import Dataset, FileMetaDataset  # noqa: E402
+
+import sonobild  # noqa: E402
+import sonosr  # noqa: E402
+
+DATEN = os.environ.get('KIENZLE_DATEN', '/var/lib/kienzle/sono')
+PORT_WL = int(os.environ.get('SONO_PORT_WARTELISTE', '11112'))
+PORT_BILD = int(os.environ.get('SONO_PORT_BILDER', '11113'))
+WURZEL = '1.2.826.0.1.3680043.8.498.'          # UID-Wurzel von pydicom (frei verwendbar)
+RUHE = 1.5                                     # Sekunden, die eine empfangene Datei unverändert liegen muss
+ABLAGE_TAKT = 10
+ARTEN = {'abdomen': 'Sonographie Abdomen', 'urogenital': 'Sonographie Urogenital', 'carotis': 'Duplex Carotiden', 'echo': 'Echokardiographie',
+         'venen': 'Sonographie Beinvenen', 'schilddruese': 'Sonographie Schilddruese', 'thorax': 'Thoraxsonographie', 'aorta': 'Aortenscreening',
+         'frei': 'Sonographie'}
+# Feste Kennung je Untersuchungsart in der Warteliste (Schema 99PH); Geräte, die das können, ordnen ihr eine Voreinstellung zu.
+KENNUNG = {'abdomen': 'ABD', 'urogenital': 'URO', 'carotis': 'CAR', 'echo': 'ECHO', 'venen': 'VEN', 'schilddruese': 'SD', 'thorax': 'THX', 'aorta': 'AO', 'frei': 'SONO'}
+GEHOLT_TAGE = 7        # aus dem Netzwerkordner zurückgeholte Bilder bleiben so lange auf dem Server
+ZUSTAND = {'ablage': 0.0, 'proc': None, 'aufraeumen': 0.0, 'stand': 0.0}
+
+
+def log(text: str) -> None:
+    print(text, flush=True)
+
+
+def db(daten: str = DATEN) -> sqlite3.Connection:
+    c = sqlite3.connect(os.path.join(daten, 'sono.db'), timeout=10, isolation_level=None)
+    c.row_factory = sqlite3.Row
+    c.execute('PRAGMA busy_timeout=10000')
+    c.execute('PRAGMA foreign_keys=ON')
+    return c
+
+
+def wert(c, name: str, vorgabe: str = '') -> str:
+    z = c.execute('SELECT wert FROM einstellungen WHERE name=?', (name,)).fetchone()
+    return str(z['wert']) if z else vorgabe
+
+
+def uid(text: str) -> str:
+    """Feste Kennung aus einem Text (gleicher Text, gleiche Kennung)."""
+    return (WURZEL + str(int(hashlib.sha256(text.encode()).hexdigest()[:30], 16)))[:64]
+
+
+# ---- Warteliste -------------------------------------------------------------------------------------------------------------
+
+def _pn(s, zeichensatz: str) -> str:
+    nach, vor = (s['nachname'] or '').strip(), (s['vorname'] or '').strip()
+    name = f'{nach}^{vor}' if nach else (s['name'] or '').strip()
+    name = ''.join(z for z in name if z >= ' ' and z not in '\\=')[:60]
+    return name if zeichensatz == 'utf8' else name.encode('latin-1', 'replace').decode('latin-1')
+
+
+def wartelisten_eintrag(s, geraet) -> bytes:
+    """Eine Zeile der Warteliste als DICOM-Datei (Modality Worklist) für ein Gerät."""
+    import io
+    zs = geraet['zeichensatz']
+    titel = ARTEN.get(s['art'], ARTEN['frei'])
+    ds = Dataset()
+    ds.SpecificCharacterSet = 'ISO_IR 192' if zs == 'utf8' else 'ISO_IR 100'
+    ds.AccessionNumber = s['nr']
+    ds.ReferringPhysicianName = ''
+    ds.PatientName = _pn(s, zs)
+    ds.PatientID = s['nummer'] or s['nr']
+    ds.PatientBirthDate = (s['geburtsdatum'] or '').replace('-', '')
+    ds.PatientSex = {'m': 'M', 'w': 'F', 'd': 'O'}.get(s['geschlecht'], '')
+    ds.StudyInstanceUID = s['uid']
+    ds.RequestedProcedureDescription = titel
+    ds.RequestedProcedureID = s['nr']
+    kennung = Dataset()
+    kennung.CodeValue = KENNUNG.get(s['art'], KENNUNG['frei'])
+    kennung.CodingSchemeDesignator = '99PH'
+    kennung.CodeMeaning = titel
+    ds.RequestedProcedureCodeSequence = [kennung]
+    schritt = Dataset()
+    schritt.Modality = 'US'
+    schritt.ScheduledStationAETitle = geraet['ae']
+    zeit = time.localtime(int(s['erstellt']))
+    schritt.ScheduledProcedureStepStartDate = time.strftime('%Y%m%d', zeit)
+    schritt.ScheduledProcedureStepStartTime = time.strftime('%H%M%S', zeit)
+    schritt.ScheduledPerformingPhysicianName = ''
+    schritt.ScheduledProcedureStepDescription = titel
+    schritt.ScheduledProcedureStepID = s['nr']
+    schritt.ScheduledProtocolCodeSequence = [kennung]
+    ds.ScheduledProcedureStepSequence = [schritt]
+    ds.file_meta = FileMetaDataset()
+    ds.file_meta.TransferSyntaxUID = '1.2.840.10008.1.2.1'
+    ds.file_meta.MediaStorageSOPClassUID = '1.2.840.10008.5.1.4.31'
+    ds.file_meta.MediaStorageSOPInstanceUID = uid('wl:' + s['uid'] + ':' + geraet['ae'])
+    ds.file_meta.ImplementationClassUID = WURZEL + '1'
+    puffer = io.BytesIO()
+    try:
+        ds.save_as(puffer, enforce_file_format=True, little_endian=True, implicit_vr=False)      # pydicom ab 3.0
+    except TypeError:
+        ds.is_little_endian, ds.is_implicit_VR = True, False
+        ds.save_as(puffer, write_like_original=False)
+    return puffer.getvalue()
+
+
+def warteliste_abgleichen(c, daten: str = DATEN, jetzt=time.time) -> int:
+    """Schreibt je Gerät die Dateien der Warteliste (<daten>/warteliste/<Servername des Geräts>/<Auftrag>.wl) und entfernt erledigte. Rückgabe: Zahl der Einträge."""
+    wurzel = os.path.join(daten, 'warteliste')
+    os.makedirs(wurzel, mode=0o700, exist_ok=True)
+    stunden = max(1, min(72, int(wert(c, 'warteliste_stunden', '16') or 16)))
+    ab = int(jetzt()) - stunden * 3600
+    offen = c.execute("SELECT * FROM studien WHERE status IN ('warteliste', 'bilder') AND quelle != 'geraet' AND erstellt > ? ORDER BY erstellt", (ab,)).fetchall()
+    geraete = c.execute('SELECT * FROM geraete WHERE aktiv=1').fetchall()
+    soll: dict[str, dict[str, bytes]] = {}
+    for g in geraete:
+        soll[g['server_ae']] = {s['nr'] + '.wl': wartelisten_eintrag(s, g) for s in offen if int(s['geraet']) in (0, int(g['id']))}
+    zahl = 0
+    for ae, dateien in soll.items():
+        ordner = os.path.join(wurzel, ae)
+        os.makedirs(ordner, mode=0o700, exist_ok=True)
+        sperre = os.path.join(ordner, 'lockfile')
+        if not os.path.exists(sperre):
+            open(sperre, 'wb').close()
+        for name, inhalt in dateien.items():
+            pfad = os.path.join(ordner, name)
+            zahl += 1
+            try:
+                with open(pfad, 'rb') as f:
+                    if f.read() == inhalt:
+                        continue
+            except OSError:
+                pass
+            neu = os.path.join(ordner, '.' + name + '.neu')
+            with open(os.open(neu, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600), 'wb') as f:
+                f.write(inhalt)
+            os.replace(neu, pfad)
+        for name in os.listdir(ordner):
+            if name.endswith('.wl') and name not in dateien:
+                os.unlink(os.path.join(ordner, name))
+    for ae in os.listdir(wurzel):                       # Ordner entfernter Geräte: nur eigene Dateien löschen
+        ordner = os.path.join(wurzel, ae)
+        if ae in soll or not os.path.isdir(ordner):
+            continue
+        for name in os.listdir(ordner):
+            if name == 'lockfile' or name.endswith('.wl') or name.endswith('.neu'):
+                os.unlink(os.path.join(ordner, name))
+        try:
+            os.rmdir(ordner)
+        except OSError:
+            pass
+    return zahl
+
+
+# ---- Bildempfang ------------------------------------------------------------------------------------------------------------
+
+def _text(ds, name: str, laenge: int = 80) -> str:
+    return ' '.join(str(ds.get(name, '') or '').split())[:laenge]
+
+
+def studie_finden(c, ds, geraet: int, jetzt: int):
+    """Untersuchung zu einer empfangenen Datei: über die Kennung der Warteliste, die Auftragsnummer oder die Patientennummer; sonst eine neue ohne Auftrag."""
+    u, nr, pid = _text(ds, 'StudyInstanceUID', 64), _text(ds, 'AccessionNumber', 16), _text(ds, 'PatientID', 64)
+    z = c.execute('SELECT * FROM studien WHERE uid=?', (u,)).fetchone() if u else None
+    if not z and nr:
+        z = c.execute('SELECT * FROM studien WHERE nr=?', (nr,)).fetchone()
+    if not z and pid:
+        z = c.execute("SELECT * FROM studien WHERE nummer=? AND status IN ('warteliste', 'bilder') AND geraet IN (0, ?) AND erstellt > ? ORDER BY erstellt DESC LIMIT 1",
+                      (pid, geraet, jetzt - 16 * 3600)).fetchone()
+    if z:
+        return z
+    pn = ds.get('PatientName', None)
+    nach = ' '.join(str(getattr(pn, 'family_name', '') or '').split())[:80]
+    vor = ' '.join(str(getattr(pn, 'given_name', '') or '').split())[:80]
+    name = (vor + ' ' + nach).strip() or 'Ohne Namen'
+    geb = _text(ds, 'PatientBirthDate', 8)
+    geb = f'{geb[:4]}-{geb[4:6]}-{geb[6:8]}' if len(geb) == 8 and geb.isdigit() else ''
+    c.execute('BEGIN IMMEDIATE')
+    lauf = int(c.execute('SELECT COALESCE(MAX(id), 0) + 1 FROM studien').fetchone()[0])
+    kennung = u if u and not c.execute('SELECT 1 FROM studien WHERE uid=?', (u,)).fetchone() else uid(f'ohne:{lauf}:{jetzt}')
+    c.execute("INSERT INTO studien (nr, uid, art, geraet, quelle, nummer, name, vorname, nachname, geburtsdatum, geschlecht, status, erstellt, bilder_zeit) "
+              "VALUES (?, ?, 'frei', ?, 'geraet', ?, ?, ?, ?, ?, ?, 'bilder', ?, ?)",
+              (f'PH{lauf:08d}', kennung, geraet, pid if pid.isalnum() else '', name, vor, nach, geb,
+               {'M': 'm', 'F': 'w', 'O': 'd'}.get(_text(ds, 'PatientSex', 1), ''), jetzt, jetzt))
+    c.execute('COMMIT')
+    return c.execute('SELECT * FROM studien WHERE uid=?', (kennung,)).fetchone()
+
+
+def studie_uebernahme(c, ds, nummer: str, jetzt: int):
+    """Untersuchung zu einer Datei aus einem alten Bilderordner: gilt als abgeschlossen und dient nur dem Vergleich. Zeit = Untersuchungsdatum der Datei."""
+    u = _text(ds, 'StudyInstanceUID', 64) or uid('import:' + nummer + ':' + _text(ds, 'StudyDate', 8) + ':' + _text(ds, 'SOPInstanceUID', 64))
+    z = c.execute('SELECT * FROM studien WHERE uid=?', (u,)).fetchone()
+    if z:
+        return z
+    pn = ds.get('PatientName', None)
+    nach = ' '.join(str(getattr(pn, 'family_name', '') or '').split())[:80]
+    vor = ' '.join(str(getattr(pn, 'given_name', '') or '').split())[:80]
+    pid = nummer or _text(ds, 'PatientID', 32).lstrip('0')
+    geb = _text(ds, 'PatientBirthDate', 8)
+    geb = f'{geb[:4]}-{geb[4:6]}-{geb[6:8]}' if len(geb) == 8 and geb.isdigit() else ''
+    tag = _text(ds, 'StudyDate', 8) or _text(ds, 'ContentDate', 8)
+    try:
+        zeit = int(time.mktime(time.strptime(tag + '1200', '%Y%m%d%H%M')))
+    except ValueError:
+        zeit = jetzt
+    c.execute('BEGIN IMMEDIATE')
+    lauf = int(c.execute('SELECT COALESCE(MAX(id), 0) + 1 FROM studien').fetchone()[0])
+    c.execute("INSERT INTO studien (nr, uid, art, geraet, quelle, nummer, name, vorname, nachname, geburtsdatum, geschlecht, status, erstellt, bilder_zeit, "
+              "uebertragen, pdf_abgelegt) VALUES (?, ?, 'frei', 0, 'import', ?, ?, ?, ?, ?, ?, 'uebertragen', ?, ?, ?, ?)",
+              (f'PH{lauf:08d}', u, pid if pid.isalnum() else '', (vor + ' ' + nach).strip() or ('Patient ' + pid if pid else 'Ohne Namen'), vor, nach, geb,
+               {'M': 'm', 'F': 'w', 'O': 'd'}.get(_text(ds, 'PatientSex', 1), ''), zeit, zeit, jetzt, jetzt))
+    c.execute('COMMIT')
+    return c.execute('SELECT * FROM studien WHERE uid=?', (u,)).fetchone()
+
+
+def datei_verarbeiten(c, pfad: str, daten: str = DATEN, jetzt=time.time, uebernahme: str | None = None) -> str:
+    """Eine empfangene DICOM-Datei einordnen. Rückgabe: 'bild', 'messwerte', 'doppelt', 'unbekannt' (Gerät nicht eingerichtet) oder 'fehler'.
+
+    uebernahme = Patientennummer aus dem Ordnernamen ('' = aus der Datei): Datei stammt aus einem alten Bilderordner, nicht von einem Gerät."""
+    ds = pydicom.dcmread(pfad, stop_before_pixels=True)
+    nun = int(jetzt())
+    if uebernahme is not None:
+        sop = _text(ds, 'SOPInstanceUID', 64)
+        if sop and c.execute('SELECT 1 FROM bilder WHERE sop=?', (sop,)).fetchone():
+            return 'doppelt'
+        if sonosr.ist_bericht(ds) or 'PixelData' not in pydicom.dcmread(pfad, specific_tags=['PixelData']):
+            return 'fehler'
+        s = studie_uebernahme(c, ds, uebernahme, nun)
+        nr = int(c.execute('SELECT COALESCE(MAX(nr), 0) + 1 FROM bilder WHERE studie=?', (s['id'],)).fetchone()[0])
+        eintraege = sonobild.verarbeiten(pfad, os.path.join(daten, 'studien', str(int(s['id']))), nr, wert(c, 'clips', 'video'))
+        c.execute('BEGIN IMMEDIATE')
+        for e in eintraege:
+            c.execute('INSERT INTO bilder (studie, nr, art, datei, film, sop, zeit, abgelegt, breite, hoehe) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                      (s['id'], e['nr'], e['art'], e['datei'], e['film'], sop, nun, nun, e['breite'], e['hoehe']))
+        c.execute('COMMIT')
+        return 'bild'
+    ae = ' '.join(str(ds.file_meta.get('SourceApplicationEntityTitle', '') or '').split())[:16]
+    g = c.execute('SELECT * FROM geraete WHERE aktiv=1 AND UPPER(ae)=UPPER(?)', (ae,)).fetchone()
+    if not g:
+        c.execute('INSERT INTO unbekannt (ae, zeit, zahl) VALUES (?, ?, 1) ON CONFLICT(ae) DO UPDATE SET zeit=excluded.zeit, zahl=zahl+1', (ae or '(ohne Namen)', nun))
+        return 'unbekannt'
+    c.execute('UPDATE geraete SET gesehen=? WHERE id=?', (nun, g['id']))
+    sop = _text(ds, 'SOPInstanceUID', 64)
+    if sop and (c.execute('SELECT 1 FROM bilder WHERE sop=?', (sop,)).fetchone() or c.execute('SELECT 1 FROM messwerte WHERE sop=?', (sop,)).fetchone()):
+        return 'doppelt'
+    s = studie_finden(c, ds, int(g['id']), nun)
+    if sonosr.ist_bericht(ds):
+        werte = sonosr.messwerte(pydicom.dcmread(pfad))
+        c.execute('BEGIN IMMEDIATE')
+        for w in werte:
+            c.execute('INSERT INTO messwerte (studie, sop, code, schema, bedeutung, wert, einheit, pfad) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                      (s['id'], sop, w['code'], w['schema'], w['bedeutung'], w['wert'], w['einheit'], w['pfad']))
+        c.execute('UPDATE studien SET geraet=CASE WHEN geraet=0 THEN ? ELSE geraet END WHERE id=?', (g['id'], s['id']))
+        c.execute('COMMIT')
+        return 'messwerte'
+    ordner = os.path.join(daten, 'studien', str(int(s['id'])))
+    nr = int(c.execute('SELECT COALESCE(MAX(nr), 0) + 1 FROM bilder WHERE studie=?', (s['id'],)).fetchone()[0])
+    eintraege = sonobild.verarbeiten(pfad, ordner, nr, wert(c, 'clips', 'video'))
+    c.execute('BEGIN IMMEDIATE')
+    for e in eintraege:
+        c.execute('INSERT INTO bilder (studie, nr, art, datei, film, sop, zeit, breite, hoehe) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                  (s['id'], e['nr'], e['art'], e['datei'], e['film'], sop, nun, e['breite'], e['hoehe']))
+    c.execute("UPDATE studien SET status=CASE WHEN status='warteliste' THEN 'bilder' ELSE status END, bilder_zeit=?, geraet=CASE WHEN geraet=0 THEN ? ELSE geraet END WHERE id=?",
+              (nun, g['id'], s['id']))
+    c.execute('COMMIT')
+    return 'bild'
+
+
+def eingang_verarbeiten(c, daten: str = DATEN, jetzt=time.time, ordner: str = 'eingang') -> dict:
+    """Alle fertig empfangenen Dateien im Eingang verarbeiten; die DICOM-Datei wird danach gelöscht (behalten werden JPEG bzw. MP4).
+
+    ordner 'import' = DICOM-Dateien aus der Übernahme alter Bilderordner (Dateiname „<Patientennummer>_<Kennung>.dcm“)."""
+    eingang = os.path.join(daten, ordner)
+    zahl = {'bild': 0, 'messwerte': 0, 'doppelt': 0, 'unbekannt': 0, 'fehler': 0}
+    try:
+        namen = sorted(os.listdir(eingang))
+    except OSError:
+        return zahl
+    for name in namen:
+        pfad = os.path.join(eingang, name)
+        try:
+            alter = jetzt() - os.stat(pfad).st_mtime
+        except OSError:
+            continue
+        if not os.path.isfile(pfad) or alter < RUHE or (ordner == 'import' and not name.endswith('.dcm')):
+            continue
+        try:
+            ergebnis = datei_verarbeiten(c, pfad, daten, jetzt, name.split('_')[0] if ordner == 'import' else None)
+        except sonobild.Nichtunterstuetzt as exc:
+            ergebnis = 'fehler'
+            log(f'Bild nicht übernommen: {exc}')
+        except Exception as exc:                                   # kaputte oder noch unvollständige Datei
+            if c.in_transaction:
+                c.execute('ROLLBACK')
+            if alter < 120:
+                continue
+            ergebnis = 'fehler'
+            log(f'Empfangene Datei nicht lesbar: {type(exc).__name__}')
+        zahl[ergebnis] += 1
+        try:
+            os.unlink(pfad)
+        except OSError:
+            pass
+    if zahl['fehler'] and ordner == 'eingang':
+        c.execute("INSERT INTO einstellungen (name, wert) VALUES ('empfang_fehler', ?) ON CONFLICT(name) DO UPDATE SET wert=excluded.wert", (str(int(jetzt())),))
+    return zahl
+
+
+# ---- Ablage, Aufräumen, Dienste ---------------------------------------------------------------------------------------------
+
+def ablage_anstossen(c, jetzt=time.monotonic, starten=None) -> bool:
+    """Startet den Ablage-Lauf (PHP: Netzwerkordner über die Basis) höchstens alle ABLAGE_TAKT Sekunden und nie doppelt."""
+    proc = ZUSTAND['proc']
+    if proc is not None and proc.poll() is None:
+        return False
+    ZUSTAND['proc'] = None
+    if jetzt() - ZUSTAND['ablage'] < ABLAGE_TAKT or wert(c, 'ablage_ziel') == '':
+        return False
+    offen = c.execute('SELECT 1 FROM bilder WHERE abgelegt=0 LIMIT 1').fetchone()
+    offen = offen or c.execute("SELECT 1 FROM studien WHERE status='uebertragen' AND pdf_abgelegt=0 LIMIT 1").fetchone()
+    if not offen:
+        return False
+    ZUSTAND['ablage'] = jetzt()
+    starten = starten or (lambda: subprocess.Popen(['/usr/bin/php', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'haken.php'), 'ablage']))
+    ZUSTAND['proc'] = starten()
+    return True
+
+
+def aufraeumen(c, daten: str = DATEN, jetzt=time.time) -> int:
+    """Bilder nach der eingestellten Zeit auslagern (0 = behalten): große Dateien liegen dann nur noch im Netzwerkordner; abgelaufene Zugänge entfernen."""
+    nun = int(jetzt())
+    c.execute('DELETE FROM kontexte WHERE bis < ?', (nun,))
+    c.execute('DELETE FROM starts WHERE bis < ?', (nun,))
+    c.execute('DELETE FROM unbekannt WHERE zeit < ?', (nun - 30 * 86400,))
+    monate = max(0, min(240, int(wert(c, 'behalten_monate', '0') or 0)))
+    if monate == 0:
+        return 0
+    weg = 0
+    grenze = nun - monate * 30 * 86400
+    # Auslagern: die große Datei (Bild, bei Clips der Film) liegt im Netzwerkordner und wird hier gelöscht; Vorschaubild und Eintrag bleiben,
+    # damit die Untersuchung sichtbar bleibt und die Bilder bei Bedarf zurückgeholt werden können. Zurückgeholte bleiben GEHOLT_TAGE.
+    alt = ("SELECT b.id, b.studie, b.datei, b.film, b.art FROM bilder b JOIN studien s ON s.id=b.studie WHERE s.erstellt < ? AND b.abgelegt != 0 AND b.nas != '' "
+           "AND b.ausgelagert = 0 AND b.hol_job = '' AND (b.geholt = 0 OR b.geholt < ?) AND s.quelle != 'import'")
+    for b in c.execute(alt, (grenze, nun - GEHOLT_TAGE * 86400)).fetchall():
+        name = b['film'] if b['art'] == 'clip' and b['film'] else b['datei']
+        if not name or not re.fullmatch(r'\d{1,6}(-\d{1,4})?\.(jpg|mp4)', name):
+            continue
+        try:
+            os.unlink(os.path.join(daten, 'studien', str(int(b['studie'])), name))
+        except OSError:
+            pass
+        c.execute('UPDATE bilder SET ausgelagert=?, geholt=0 WHERE id=?', (nun, b['id']))
+        weg += 1
+    return weg
+
+
+def befehle(daten: str = DATEN) -> dict[str, list[str]]:
+    return {'warteliste': ['/usr/bin/wlmscpfs', '-dfp', os.path.join(daten, 'warteliste'), '-dfr', '-csk', '-dhl', '--max-associations', '20', str(PORT_WL)],
+            'bilder': ['/usr/bin/storescp', '+xa', '-od', os.path.join(daten, 'eingang'), '+uf', '-fe', '.dcm', '-dhl', '--fork', str(PORT_BILD)]}
+
+
+def stand_schreiben(daten: str, laeuft: dict[str, bool], jetzt=time.time) -> None:
+    neu = os.path.join(daten, '.dienst.json.neu')
+    with open(os.open(neu, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600), 'w', encoding='utf-8') as f:
+        ports = {'warteliste': PORT_WL, 'bilder': PORT_BILD}
+        json.dump({'zeit': int(jetzt()), 'warteliste': laeuft.get('warteliste', False), 'bilder': laeuft.get('bilder', False), 'ports': ports}, f)
+    os.replace(neu, os.path.join(daten, 'dienst.json'))
+
+
+def haupt() -> int:
+    for ordner in ('warteliste', 'eingang', 'studien', 'import'):
+        os.makedirs(os.path.join(DATEN, ordner), mode=0o700, exist_ok=True)
+    while not os.path.exists(os.path.join(DATEN, 'sono.db')):       # legt der Haken „install“ bzw. der erste Seitenaufruf an
+        time.sleep(5)
+    c = db()
+    kinder: dict[str, subprocess.Popen | None] = {'warteliste': None, 'bilder': None}
+    neustart = {'warteliste': 0.0, 'bilder': 0.0}
+    log(f'Sono-Dienst gestartet (Warteliste Port {PORT_WL}, Bilder Port {PORT_BILD}).')
+    try:
+        while True:
+            for name, befehl in befehle().items():
+                p = kinder[name]
+                if (p is None or p.poll() is not None) and time.monotonic() >= neustart[name]:
+                    if p is not None:
+                        log(f'Dienst „{name}“ beendet (Code {p.returncode}); Neustart.')
+                    neustart[name] = time.monotonic() + 5
+                    try:
+                        kinder[name] = subprocess.Popen(befehl, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    except OSError as exc:
+                        log(f'Dienst „{name}“ startet nicht: {exc.strerror}')
+            try:
+                warteliste_abgleichen(c)
+                z = eingang_verarbeiten(c)
+                eingang_verarbeiten(c, ordner='import')
+                if z['bild'] or z['messwerte'] or z['fehler'] or z['unbekannt']:
+                    log(f"Empfangen: {z['bild']} Bilder, {z['messwerte']} Messberichte, {z['unbekannt']} von unbekanntem Gerät, {z['fehler']} Fehler")
+                ablage_anstossen(c)
+                if time.monotonic() - ZUSTAND['aufraeumen'] > 3600:
+                    ZUSTAND['aufraeumen'] = time.monotonic()
+                    aufraeumen(c)
+                if time.monotonic() - ZUSTAND['stand'] > 10:
+                    ZUSTAND['stand'] = time.monotonic()
+                    stand_schreiben(DATEN, {n: p is not None and p.poll() is None for n, p in kinder.items()})
+            except sqlite3.Error as exc:
+                if c.in_transaction:
+                    c.execute('ROLLBACK')
+                log(f'Datenbank: {type(exc).__name__}')
+            time.sleep(1)
+    finally:
+        for p in kinder.values():
+            if p is not None and p.poll() is None:
+                p.terminate()
+
+
+if __name__ == '__main__':
+    sys.exit(haupt())

@@ -290,6 +290,16 @@ class FormularTest(unittest.TestCase):
         f = Fake(tasten)
         return padauftrag.ablauf(self.c, v, f, self.ordner), f
 
+    def test_vorbelegte_moeglichkeit(self):
+        bl = [{'id': 'rg', 'typ': 'einzel', 'frage': 'Rechnung?', 'optionen': ['Brief', 'E-Mail mit SMS', 'E-Mail mit Geburtsdatum'], 'vorwahl': 1, 'pflicht': True},
+              {'id': 'x', 'typ': 'einzel', 'frage': 'X', 'optionen': ['a', 'b'], 'vorwahl': 9}, {'id': 'y', 'typ': 'einzel', 'frage': 'Y', 'optionen': ['a', 'b'], 'vorwahl': True}]
+        import padformular
+        a = padformular.antworten_start(bl)
+        self.assertEqual(a, {'rg': 1, 'x': None, 'y': None})
+        self.assertEqual(padformular.fehlend(bl, a), [])
+        padformular.antippen(bl, a, 'o:rg:2')
+        self.assertEqual(a['rg'], 2)
+
     def test_seiten_und_tastflaechen(self):
         import padformular
         s = padformular.seiten(BLOECKE)

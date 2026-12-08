@@ -17,7 +17,7 @@ interface Zahlung {
     /** Adresse des Kundenportals (Zahlungsart, Rechnungen, Kündigung). */
     public function portal(array $abo, string $zurueck): string;
     /** Einen Monatspreis gutschreiben (Praxis wirbt Praxis). */
-    public function gutschrift(array $abo, int $cent): void;
+    public function gutschrift(array $abo, int $cent, string $kennung = ''): void;
 }
 
 /**
@@ -37,7 +37,7 @@ final class ZahlungTest implements Zahlung {
     public function aendern(array $abo): void {}
     public function pausieren(array $abo, bool $pause): void {}
     public function portal(array $abo, string $zurueck): string { return $this->seite($abo, $zurueck, 'portal'); }
-    public function gutschrift(array $abo, int $cent): void {}
+    public function gutschrift(array $abo, int $cent, string $kennung = ''): void {}
 }
 
 /** Gemeinsame Abläufe für die Anfragen der Praxisserver (/v1/abo/…) und die Meldungen des Zahlungsdienstes. */
@@ -81,7 +81,8 @@ final class AboDienst {
         $gut = $this->abos->bezahlt($lizenz, $bis, $nettoCent, $beleg);
         foreach ($gut as $wer) {
             $abo = $this->abos->von($wer);
-            if ($abo['stellen'] !== [] && $this->zahlung) $this->zahlung->gutschrift($abo, $this->abos->monatspreis($abo));
+            // Kennung je geworbener Lizenz und Empfänger: Wird die Meldung wiederholt, schreibt der Zahlungsdienst nicht doppelt gut.
+            if ($abo['stellen'] !== [] && $this->zahlung) $this->zahlung->gutschrift($abo, $this->abos->monatspreis($abo), 'werbung-' . $lizenz . '-' . $wer);
         }
         return $gut;
     }

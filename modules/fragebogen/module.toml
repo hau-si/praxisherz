@@ -5,7 +5,7 @@
 [module]
 id = "fragebogen"
 name = "Fragebogen"
-version = "0.1.0-beta.23"
+version = "0.1.0-beta.32"
 core_api = "3"
 description = "Fragebögen per QR-Code, SMS oder E-Mail an Patienten schicken; die Antworten kommen Ende-zu-Ende-verschlüsselt zurück und gehen als PDF in die T2med-Akte."
 
@@ -75,6 +75,11 @@ purpose = "Link zur anonymen Praxisbewertung an die Homepage geben (Knopf „Pra
 [[exchange]]
 module = "qm"
 purpose = "Zahlen der anonymen Praxisbewertung an das QM geben (Patientenbefragung als Nachweis)"
+
+# Versandwahl des Patienten für Privatrechnungen (versand/<kennung>.json: Name, Geburtsdatum, Brief oder E-Mail, Kontakt); die Kasse löscht die Datei.
+[[exchange]]
+module = "kasse"
+purpose = "Wahl des Patienten im Fragebogen, wie er Rechnungen bekommt (Brief oder E-Mail), als Voreinstellung an die Kasse geben"
 
 [[connections]]
 id = "t2med"

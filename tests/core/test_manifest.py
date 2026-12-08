@@ -129,7 +129,7 @@ class Grundregeln(Fehler):
         ok = manifest.check_text(replace('label = "Beispiel-Liste ansehen"', 'label = "Beispiel-Liste ansehen"\nmfa = true'))
         self.assertEqual([(r['id'], r['mfa']) for r in ok['rights']], [('ansehen', True), ('bearbeiten', False)])
         self.invalid(replace('label = "Beispiel-Liste ansehen"', 'label = "Beispiel-Liste ansehen"\nmfa = "ja"'), 'rights[1].mfa', 'true oder false')
-        for mid, soll in (('tasks', ['abhaken', 'vorrat']), ('personal', ['eigenes']), ('qm', ['lesen']), ('fax', ['senden', 'eingang', 'telefonbuch'])):
+        for mid, soll in (('tasks', ['abhaken', 'vorrat']), ('personal', ['eigenes']), ('qm', ['lesen']), ('sono', ['auftrag']), ('fax', ['senden', 'eingang', 'telefonbuch'])):
             m = manifest.check_folder(ROOT / 'modules' / mid)
             self.assertEqual([r['id'] for r in m['rights'] if r['mfa']], soll, mid)
 

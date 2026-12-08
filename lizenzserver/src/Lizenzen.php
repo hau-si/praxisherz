@@ -34,6 +34,8 @@ final class Lizenzen {
             gueltig_bis INTEGER NOT NULL DEFAULT 0, gesperrt INTEGER NOT NULL DEFAULT 0, notiz TEXT NOT NULL DEFAULT \'\', erstellt INTEGER NOT NULL,
             server TEXT NOT NULL DEFAULT \'\', zuletzt INTEGER NOT NULL DEFAULT 0, version TEXT NOT NULL DEFAULT \'\')');
         $this->db->exec('CREATE TABLE IF NOT EXISTS bremse (wer TEXT NOT NULL, zeit INTEGER NOT NULL)');
+        // Höchste je vergebene Lizenznummer: Nummern gelöschter Lizenzen werden nie neu vergeben (Abo, Zahlungen, Werbung hängen an der Nummer).
+        $this->db->exec('CREATE TABLE IF NOT EXISTS lizenz_nummer (nr INTEGER NOT NULL)');
         @chmod($datei, 0600);
     }
 
@@ -48,9 +50,33 @@ final class Lizenzen {
         if ($bis !== 0 && $bis < time()) throw new Fehler('Das Ablaufdatum liegt in der Vergangenheit.');
         $s = 'PH';
         for ($i = 0; $i < 25; $i++) $s .= ($i % 5 === 0 ? '-' : '') . self::ALPHABET[random_int(0, 31)];
-        $this->db->prepare('INSERT INTO lizenzen (hash,kurz,praxis,typ,gueltig_bis,notiz,erstellt) VALUES (?,?,?,?,?,?,?)')
-            ->execute([self::hash($s), substr($s, -5), $praxis, $typ, $bis, mb_substr(trim($notiz), 0, 500), time()]);
+        $eigene = !$this->db->inTransaction();
+        if ($eigene) $this->db->beginTransaction();
+        try {
+            $nr = $this->hoechsteNummer() + 1;
+            $this->db->prepare('INSERT INTO lizenzen (id,hash,kurz,praxis,typ,gueltig_bis,notiz,erstellt) VALUES (?,?,?,?,?,?,?,?)')
+                ->execute([$nr, self::hash($s), substr($s, -5), $praxis, $typ, $bis, mb_substr(trim($notiz), 0, 500), time()]);
+            $this->nummerMerken($nr);
+            if ($eigene) $this->db->commit();
+        } catch (\Throwable $f) {
+            if ($eigene && $this->db->inTransaction()) $this->db->rollBack();
+            throw $f;
+        }
         return $s;
+    }
+
+    /** Höchste je vergebene Nummer – auch aus Tabellen, die an einer (vielleicht früher gelöschten) Lizenz hängen. */
+    private function hoechsteNummer(): int {
+        $nr = max((int)$this->db->query('SELECT COALESCE(MAX(nr),0) FROM lizenz_nummer')->fetchColumn(), (int)$this->db->query('SELECT COALESCE(MAX(id),0) FROM lizenzen')->fetchColumn());
+        foreach (['abos' => 'lizenz', 'zahlungen' => 'lizenz'] as $tabelle => $spalte) {
+            try { $nr = max($nr, (int)$this->db->query("SELECT COALESCE(MAX($spalte),0) FROM $tabelle")->fetchColumn()); } catch (\PDOException) {}
+        }
+        return $nr;
+    }
+
+    private function nummerMerken(int $nr): void {
+        $this->db->exec('DELETE FROM lizenz_nummer');
+        $this->db->prepare('INSERT INTO lizenz_nummer (nr) VALUES (?)')->execute([$nr]);
     }
 
     public function liste(): array { return $this->db->query('SELECT * FROM lizenzen ORDER BY erstellt DESC, id DESC')->fetchAll(); }
@@ -75,7 +101,10 @@ final class Lizenzen {
     /** Bindung an einen Server lösen (Praxis hat den Server neu aufgesetzt). */
     public function serverLoesen(int $id): void { $this->db->prepare("UPDATE lizenzen SET server='' WHERE id=?")->execute([$id]); }
 
-    public function loeschen(int $id): void { $this->db->prepare('DELETE FROM lizenzen WHERE id=?')->execute([$id]); }
+    public function loeschen(int $id): void {
+        $this->nummerMerken($this->hoechsteNummer());
+        $this->db->prepare('DELETE FROM lizenzen WHERE id=?')->execute([$id]);
+    }
 
     /**
      * Stand eines Schlüssels für den Server `$server` (32 Hex-Zeichen): gueltig | abgelaufen | gesperrt | anderer-server | unbekannt.

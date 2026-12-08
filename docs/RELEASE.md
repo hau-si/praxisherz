@@ -1,11 +1,245 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.171
+## 0.22.0-beta.201
 
 - **Zertifikat für Handy und Tablet:** Unter Einrichtung → Arbeitsplätze steht „Zertifikat herunterladen und installieren (PC und Handy)“ jetzt als eigene Ausklappzeile
   (vorher doppelt eingeklappt unter „Von Hand einrichten“, deshalb kaum zu finden) mit großem Knopf `praxisherz-ca.crt`, einem Knopf „Zertifikat (auch Handy)“ oben rechts
   und der Adresse zum Eintippen am Handy. Neue Schritt-für-Schritt-Anleitung für Android (Chrome) und iPhone/iPad (Safari). Suche: „Zertifikat“, „Handy“, „nicht sicher“.
   Für Nicht-Admins steht die Zertifikat-Anleitung ebenfalls offen auf der Seite. Nicht auf echtem Handy geprüft.
+
+## 0.22.0-beta.200
+
+Fehlerbehebungen nach einer Durchsicht des ganzen Programms.
+
+- **Modul-Update: der Rückweg konnte Daten löschen.** Die Sicherungsstände vor einem Update wurden nach dem Namen sortiert; ab der zehnten
+  Vorabversion („beta.10“ steht dabei vor „beta.9“) wurde dadurch der gerade angelegte Stand als „ältester“ gelöscht. Scheiterte danach das
+  Update, löschte der Rückweg den Datenordner des Moduls und fand nichts zum Zurückspielen. Jetzt wird nach der Zeit sortiert, der neue Stand
+  nie gelöscht, und ohne Sicherungsstand bleiben die Daten unangetastet (Meldung im Protokoll). Zurückgespielt wird erst in einen
+  Nachbarordner und dann getauscht.
+- **Nach dem Rückweg gehörten die Daten root.** Sicherungsstand und zurückgespielte Daten behalten jetzt Besitzer und Gruppe je Datei; das
+  Modul konnte vorher nach einem gescheiterten Update nicht mehr in seine Datenbank schreiben.
+- **Lizenz: die Frist von 21 Tagen begann neu,** wenn derselbe oder ein anderer ungültiger Schlüssel noch einmal eingetragen wurde. Die Frist
+  läuft jetzt vom ersten Tag ohne gültige Lizenz an weiter; erst ein gültiger Schlüssel beendet sie.
+- Nur mit Tests geprüft, nicht auf der VM.
+
+## 0.22.0-beta.199
+
+- **Sichtschutz mit Schaltflächen (Praxisherz-Agent 2.7.0, Wünsche der Praxis; keine Entwürfe gezeigt):**
+  - **„Abmelden“ und „Herunterfahren“** – je PC einstellbar unter Einrichtung → Sicherheit → Karten, Tabelle „PCs mit Kartenleser“
+    (Vorgabe aus). Beide fragen vorher nach („Ja, …“ / „Abbrechen“); die Rückfrage verschwindet nach 12 Sekunden von selbst. Windows
+    meldet ab bzw. fährt herunter, ohne Programme zum Beenden zu zwingen (Programme mit ungespeicherter Arbeit dürfen nachfragen).
+  - **„Pause beginnen“ und „Ausstempeln“** – allgemeine Einstellung „Auf dem Sichtschutz Ausstempeln und Pause beginnen anbieten“
+    (Vorgabe aus; braucht das Modul Personal ab 0.1.0-beta.29). Der Klick gilt für die Person, deren Karte zuletzt an diesem PC
+    anerkannt wurde, und zählt mit der Uhrzeit des Klicks. Die Basis merkt ihn vor (`POST /agent/stempel` mit der Marke des PCs, je
+    Abnehmen der Karte einmal Pause und einmal Ausstempeln, Eintrag im Protokoll) und gibt die Liste dem Modul Personal mit dessen nächster
+    Anfrage (Kopf `X-Kienzle-Karte`, Feld `wuensche`, PHP `$k->kartenStempel()`; höchstens 7 Tage, 40 Einträge). Am Bildschirm steht
+    deshalb „… gemerkt“. Den Namen der Person zeigt der Sichtschutz nicht.
+  - Hinweis: Wer am Sichtschutz steht, kann für die zuletzt angemeldete Person Pause oder Ausstempeln auslösen (wie an einer Stempeluhr
+    ohne Karte); einstempeln geht dort nicht.
+- Hinweis-Antwort der Module: Feld `stempel.meldung` – hat ein Modul gerade von selbst gestempelt (Anmeldung mit der Mitarbeiterkarte), zeigt
+  die Basis den Satz einmal an.
+- Suche der Seitenleiste: „Herunterfahren“, „Abmelden“, „Ausstempeln“, „Pause“ führen zu den neuen Einstellungen.
+- Mitgeliefertes Modul Personal 0.1.0-beta.29.
+- **Nicht geprüft:** unter Windows (Fenster, Mausklick, Abmelden, Herunterfahren), mit echter Karte und echtem Leser, auf der VM. Geprüft mit
+  Tests (Logik der Schaltflächen, Lage und Treffer, Anfrage an den Server, Seiten); das Programm baut für Windows und macOS.
+
+## 0.22.0-beta.198
+
+- Mitgelieferte Module Sono 0.1.0-beta.14 und Fragebogen 0.1.0-beta.31: Akteneinträge gehen mit den Kürzeln der Karteikartentypen von T2med
+  in die Akte (Sono „s“, Familienanamnese „fa“, Sozialanamnese „soz“, Alkohol „alc“, Rauchen „nic“) und stehen dort nicht mehr unter „Sonstige“.
+  Eintrag unter „Neu in Praxisherz“. Nicht mit echtem T2med geprüft.
+
+## 0.22.0-beta.197
+
+- **Module erfahren die aufliegende Mitarbeiterkarte:** Liegt am PC des Browsers eine geprüfte Karte auf dem Leser, reicht die Basis
+  Anmeldename, Zeitpunkt des Auflegens und Arbeitsplatz an Modulseiten weiter (Kopf `X-Kienzle-Karte`, PHP `$k->karte()`; nur mit
+  eingeschalteter Kartenanmeldung und mit dem Leser verbundenem Browser). Erste Nutzung: Stempeln mit Karte im Modul Personal
+  0.1.0-beta.28. Die nginx-Einrichtung der Module bekommt dafür eine Zeile mehr (wirkt nach dem Update von selbst). Nicht mit echter
+  Karte oder echtem Leser geprüft.
+
+## 0.22.0-beta.196
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.13 (Bausteine als Tabelle mit Gliederung, Seitenangabe R/L/B an der Diagnose). Suche der
+  Seitenleiste um passende Wörter ergänzt.
+
+## 0.22.0-beta.195
+
+- Mitgelieferte Module Kasse 2.3.4-beta.99 (Quittung automatisch drucken bei Kartenzahlung) und Telefon 0.1.0-beta.69 (Zeichen und Anzahl
+  der SMS unter dem SMS-Text). Suche der Seitenleiste um passende Wörter ergänzt.
+
+## 0.22.0-beta.194
+
+- Mitgeliefertes Modul Fragebogen 0.1.0-beta.30 (Editor mit Gliederung zum Ziehen, Einstellung für neue Kontaktdaten). Suche der
+  Seitenleiste: „Kontaktdaten ersetzen“ führt zur neuen Einstellung. Bildschirmfoto des Editors erneuert.
+
+## 0.22.0-beta.193
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.12 (Anamnese als eigene Zeile in T2med, Voruntersuchungen aufgeklappt und sicherer zugeordnet).
+  An der Basis selbst ändert sich nichts.
+
+## 0.22.0-beta.192
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.11 (Aortenscreening: Ziffer 01747 und Zeile „Anamnese“). An der Basis selbst ändert sich nichts.
+
+## 0.22.0-beta.191
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.10 (Leistungsziffern für Thorax und Urogenital vorbelegt). An der Basis selbst ändert sich nichts.
+
+## 0.22.0-beta.190
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.9: Akteneintrag mit einer Zeile je Organ und abgesetzter Beurteilung, Schallbedingungen bei jeder Untersuchung.
+- Sono außerdem: Leistungsziffern (Kasse/Privat) je Untersuchung, neue Untersuchung „Aortenscreening“. Neues Symbol `sono-aorta`.
+- Einrichtung → Verbindungen → Netzwerkspeicher: Der Basisordner eines neuen Ziels ist mit „Praxisherz“ vorbelegt (Wunsch des Nutzers).
+- Die Suche in der Seitenleiste findet „Leistung“, „Ziffern“, „Aortenscreening“ und „Schallbedingungen“. Eintrag unter „Neu in Praxisherz“. Nicht auf der VM.
+
+## 0.22.0-beta.189
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.8 (Meldung nach dem Anlegen einer Untersuchung steht oben, nicht im Patientenfeld). An der Basis selbst ändert sich nichts.
+
+## 0.22.0-beta.188
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.7: neue Standarduntersuchung „Thoraxsonographie“ mit Befundbausteinen (Bausteine nicht fachlich geprüft).
+- Mitgeliefertes Modul Aufgaben 0.1.0-beta.27 (nur ein Test, der an festen Kalendertagen hing).
+- Neues Symbol `sono-thorax` in der Symboltabelle (Gruppe „Sonographie“). Die Suche in der Seitenleiste findet „Thorax“, „Lunge“, „Pleura“
+  und „Pleuraerguss“. Eintrag unter „Neu in Praxisherz“. Nicht auf der VM.
+
+## 0.22.0-beta.187
+
+- Mitgeliefertes Modul Fragebogen 0.1.0-beta.29: Rauchen mit Packungsjahren, Art des Eintrags in T2med je Frage (eigener Freitext mit
+  Überschrift, Anamnese, Befund), überarbeitete Muster „Aufnahmebogen Privatpatienten“ und „Aufnahmebogen (ausführlich)“, neun neue Muster
+  (Rechnungsversand, Reisemedizin mit Selbstzahler-Vertrag, Kopfschmerz, ACT als Gerüst, DMP Asthma/COPD/KHK/Diabetes Typ 2/Osteoporose).
+- Suche in der Seitenleiste findet „Rauchen“, „Packungsjahre“, „Eintragsart“, „Reisemedizin“, „DMP“ und „Kopfschmerz“. Eintrag unter „Neu in Praxisherz“.
+- **Lesezugriff auf den Netzwerkspeicher für Module:** Ein Modul mit der Verbindung „ablage“ kann einzelne Dateien, die es dort abgelegt hat,
+  zurückholen lassen (`$k->holen($ziel, $ordner, $name)`, `$k->geholt($kennung)`, `$k->geholtLoeschen($kennung)`, `$k->holenMoeglich()`). Der
+  Dienst der Ablage (`ablage.holen`) holt die Datei mit Prüfung durch zweites Lesen nach `<Modul>/geholt/`, löscht auf dem Netzwerkspeicher
+  nichts und versucht jede Anfrage genau einmal; der schnelle Durchlauf (alle 15 Sekunden) erledigt Anfragen sofort. Nicht abgeholte Dateien
+  verschwinden nach einer Stunde. Die Zugangsdaten bleiben bei der Basis. Die Ordner `holen` und `geholt` legt die Basis beim Verteilen der
+  Verbindungen an (nach dem Update einmal Einrichtung → Verbindungen speichern oder den Server neu starten, falls „Bilder holen“ im Sono
+  „nicht eingerichtet“ meldet). Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`. Nur mit nachgebautem Netzwerkspeicher getestet.
+- **Symbole für die Sonographie** in der Symboltabelle (Gruppe „Sonographie“: `sono-abdomen`, `sono-urogenital`, `sono-carotis`, `sono-echo`,
+  `sono-venen`, `sono-schilddruese`).
+- Mitgeliefertes Modul Sono 0.1.0-beta.6: Symbol je Untersuchungsart, Diagnosen an allen mitgelieferten Vorlagen, Beispiel zum Aussehen des
+  Befund-PDF, Bilder auslagern und über den Lesezugriff zurückholen.
+- Nicht auf der VM geprüft.
+
+## 0.22.0-beta.186
+
+- Mitgeliefert: Fragebogen 0.1.0-beta.28 (Antworten als eigener Eintragstyp in T2med: Familienanamnese, Sozialanamnese, Alkohol, mit „Pat:“ davor).
+  Die Suche findet „Eintragstypen in T2med“. Nicht mit echtem T2med und nicht auf der VM geprüft.
+- Versionstabelle im README berichtigt (Aufgaben stand nach einer Zusammenführung eine Nummer zu hoch).
+
+## 0.22.0-beta.185
+
+- **SMS nur an gültige Handynummern** (Wunsch des Nutzers): Überall, wo Praxisherz eine SMS verschickt, wird die Nummer der Form nach geprüft
+  (deutsche Nummern nur mit Mobilvorwahl 015x/016x/017x, ausländische mit Ländervorwahl); Festnetznummern werden abgelehnt – auch zentral im
+  Nachrichten-Ausgang für alle Module (`KienzleModul::smsSenden`, neu `KienzleModul::handy`). Knöpfe mit `data-handy="feld"` graut `core.js` aus,
+  solange im genannten Feld keine gültige Handynummer steht (`Praxisherz.handy`). Basis: „Test-SMS senden“ unter Einrichtung → Verbindungen;
+  „Code per SMS senden“ bei der Anmeldung ist ausgegraut, wenn im Konto keine gültige Handynummer steht.
+- Mitgeliefert: Kasse 2.3.4-beta.98 (neue Einstellung: ohne gültige Handynummer und ohne Einwilligung in das Geburtsdatum per Post),
+  Telefon 0.1.0-beta.68, Fragebogen 0.1.0-beta.27.
+- Der Lizenzserver (SMS an die eigene Nummer der Verwaltung) ist nicht geändert. Nicht im Browser und nicht auf der VM geprüft.
+
+## 0.22.0-beta.184
+
+- **Praxislogo für Briefkopf:** Einrichtung → Praxisdaten hat einen neuen Abschnitt. Ein Admin hinterlegt dort einmal das Logo (PNG oder JPEG,
+  höchstens 300 KB); Module, die es brauchen, bekommen es von der Basis (neue Verbindung `briefkopf`, `docs/MODULE-TOML.md`). Als Erstes nutzt
+  es das Modul Sono im Kopf des Befund-PDF. Die Datei liest der Browser und schickt sie im Formular mit; geprüft werden Art, Größe und Dateianfang.
+- **Seitenleiste:** Das Praxisherz-Logo oben sieht wieder aus wie im übrigen Design. Die Farbe der angemeldeten Person trägt nur noch der
+  Bereich mit Avatar und Name darunter (Wunsch des Nutzers); beim Überfahren erscheint der Rahmen in derselben Farbe.
+- Mitgeliefertes Modul Sono 0.1.0-beta.5 (Diagnosen an Bausteinen, Procedere, drei Aussehen für das Befund-PDF mit Praxislogo); die Suche
+  findet „Praxislogo“, „Briefkopf“, „Diagnose“ und „Procedere“.
+- Nicht auf der VM geprüft.
+
+## 0.22.0-beta.183
+
+- Mitgeliefert: Kasse 2.3.4-beta.97 (hinterlegter Versandweg als Abzeichen am Patientennamen, Schaltfläche „Wunsch“ grün und vorgewählt).
+  Keine Änderung am Programm der Basis.
+
+## 0.22.0-beta.182
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.4 (genormte Echo-Messwerte ohne Zuordnung, Bilder auf Wunsch zusätzlich als TIFF in die Akte, Aufrufe
+  „Archiv“ und „Schnellstart“ aus T2med, Kennung der Untersuchungsart in der Warteliste); die Suche findet „Schnellstart“ und „TIFF“. Nicht auf der VM.
+
+## 0.22.0-beta.181
+
+- Mitgeliefert: Fragebogen 0.1.0-beta.26 (Editor: „+“ zwischen den Bausteinen, Seite springt nicht mehr, Bedingung „nicht leer“). Dazu gehört
+  Briefkasten 0.1.0-beta.9. Keine Änderung am Programm der Basis.
+
+## 0.22.0-beta.180
+
+- Mitgeliefert: Kasse 2.3.4-beta.96, Fragebogen 0.1.0-beta.25, Signatur 0.1.0-beta.70 (Patient wählt beim Rechnungsversand per E-Mail, ob das
+  Passwort per SMS kommt oder sein Geburtsdatum ist, und unterschreibt das; vorbelegt ist E-Mail mit SMS). Dazu Briefkasten 0.1.0-beta.8.
+  Keine Änderung am Programm der Basis. Nicht am Pad, nicht im Browser am Handy und nicht auf der VM geprüft.
+
+## 0.22.0-beta.179
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.3 (Vorbefund vorbelegt, Untersuchungsart Schilddrüse); die Suche findet „Schilddrüse“. Nicht auf der VM.
+
+## 0.22.0-beta.178
+
+- Mitgeliefert: Signatur 0.1.0-beta.69 und Kasse 2.3.4-beta.95 (Patient wählt den Rechnungsversand am Unterschriftenpad, wie im Fragebogen).
+  Keine Änderung am Programm der Basis. Nicht am Pad und nicht auf der VM geprüft.
+
+## 0.22.0-beta.177
+
+- Mitgeliefert: Kasse 2.3.4-beta.94 (Fehler behoben: Rechnung per E-Mail ließ sich unter Ubuntu 26.04 nicht verschlüsseln).
+
+## 0.22.0-beta.176
+
+- **Öffnungszeiten und Feiertage kommen von selbst bei den Modulen an:** Die Basis verteilt Wochenzeiten, Schließungen und Feiertage jetzt einmal am
+  Tag von selbst (beim ersten Aufruf der Startseite oder einer Modulseite). Bisher geschah das nur nach einer Änderung oder beim Öffnen der Seite
+  Öffnungszeiten – ein neu installiertes Modul Personal kannte die Feiertage sonst nicht und zählte sie als Urlaubstage.
+- Mitgeliefert: Fragebogen 0.1.0-beta.24 und Kasse 2.3.4-beta.93 (Patient wählt den Rechnungsversand im Fragebogen), Personal 0.1.0-beta.27.
+- Nicht auf der VM geprüft.
+
+## 0.22.0-beta.175
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.2 (Übernahme erkennt Dateinamen der Form `35_20261015-172937_1`; Arbeitsplätze ohne Gerätevorwahl). Nicht auf der VM.
+- Nur Tests: Der Test „SFTP-Speicher als zweites Ziel“ (beta.172) scheiterte auf Rechnern mit `ssh-keygen`, weil sein erfundener Schlüssel dort geprüft wurde; deshalb entstand auf GitHub keine Vorabversion. Am Programm ändert sich nichts.
+
+## 0.22.0-beta.174
+
+- **Suche und „Neu in Praxisherz“** kennen die neuen Funktionen der Module: „SMS an Patienten“ (Telefon 0.1.0-beta.67) und
+  „Rechnungsversand“ mit E-Mail, Sammelversand und Duplikat (Kasse 2.3.4-beta.92). An der Basis selbst ändert sich sonst nichts.
+
+## 0.22.0-beta.173
+
+- Neues mitgeliefertes Modul **Sono** 0.1.0-beta.1 (Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts, Bilder und Clips zurück in den
+  Netzwerkordner je Patientennummer, Befund aus Bausteinen mit vorgewähltem Normalbefund, Messwerte vom Gerät, Vergleich mit Voruntersuchungen,
+  PDF und Eintrag in die T2med-Akte, Anleitungen für die Geräte, Übernahme alter Bilderordner). Einzelheiten: `modules/sono/RELEASE.md`.
+- Seitenleiste: Symbol für Sono; Suche findet die Seiten und Einstellungen von Sono und springt in die Untersuchungsliste.
+- Vorschau und Bildskript kennen Sono (`scripts/modul-vorschau/init-sono.php`, Bilder `sono-start`, `sono-vergleich`, `sono-geraete`).
+- Nicht an einem echten Sonogerät, nicht mit echtem T2med, nicht auf der VM geprüft.
+- Test „Storage Box als zweites Ziel“ läuft jetzt auch auf GitHub (dort prüft `ssh-keygen` den erfundenen Testschlüssel); beta.172 wurde deshalb
+  nicht als Vorabversion veröffentlicht.
+
+## 0.22.0-beta.172
+
+- **Onlinespeicher: Hetzner Storage Box oder anderer Speicher mit SFTP-Zugang als zweites Ziel** (Wunsch des Nutzers). Der Speicher wird wie ein
+  Netzwerkspeicher unter Einrichtung → Verbindungen als SFTP-Ziel eingetragen (Storage Box: Port 23) und erscheint dann unter
+  Einrichtung → Sicherung → „Onlinespeicher (zweite Sicherung)“ in der Auswahl. Eigenes Repository mit eigenem Passwort wie beim S3-Speicher;
+  das Schlüsselblatt nennt Server, Port, Benutzer, Ordner, Fingerabdruck, das Passwort der Online-Sicherung und den SSH-Schlüssel.
+  Wiederherstellen nach Totalausfall: `install.sh --wiederherstellen`, Auswahl SFTP, Frage nach der zweiten Sicherung mit „ja“.
+  Der Speicher darf nicht zugleich das erste Ziel sein; SMB-Freigaben gehen als zweites Ziel nicht.
+- Nur mit Tests und nachgebautem Speicher geprüft: **nicht mit einer echten Storage Box, nicht auf der VM.**
+
+## 0.22.0-beta.171
+
+- **Onlinespeicher als zweite Sicherung** (Einrichtung → Sicherung → „Onlinespeicher (zweite Sicherung)“, Wunsch des Nutzers): zusätzlich zum
+  Netzwerkspeicher sichert Praxisherz in einen Speicher mit S3-Schnittstelle. Zur Auswahl stehen Hetzner Object Storage (Falkenstein, Nürnberg),
+  IONOS Object Storage (Berlin, Frankfurt) und Synology C2 Object Storage (Europa; laut Anbieter Frankfurt), dazu „Anderer Anbieter“ mit eigener Adresse.
+  - Eigenes restic-Repository mit **eigenem Passwort**; verschlüsselt wird auf dem Server, der Anbieter sieht nur verschlüsselte Daten.
+  - Gesichert wird bei jeder Sicherung in beide Ziele, auch wenn das erste Ziel ausfällt. Wöchentlich aufräumen (gleiche Aufbewahrung) und prüfen.
+    Fehler erscheinen als Warnung und gehen per E-Mail an die eingetragenen Empfänger.
+  - **Schlüsselblatt:** neuer Abschnitt mit Anbieter, Adresse, Bucket, Ordner, Zugangsschlüssel, geheimem Schlüssel und dem Passwort der
+    Online-Sicherung. Nach dem Einrichten liegt ein neues Blatt zum Drucken bereit.
+  - Wiederherstellen nach Totalausfall auch aus dem Onlinespeicher (`install.sh --wiederherstellen`, Auswahl 5). Jede der beiden Sicherungen
+    enthält das Passwort der anderen, damit danach beide weiterlaufen.
+  - Zugangsdaten liegen nur für root auf dem Server (`/etc/kienzle/sicherung/einstellungen.json`, `passwort-online`), nie im Status, den das
+    Webinterface liest, nie im Protokoll.
+- Keine Entwürfe gezeigt (ein weiterer Ausklappbereich im vorhandenen Stil). Nur mit Tests und nachgebautem Speicher geprüft: **nicht mit einem
+  echten Anbieter, nicht mit echtem restic gegen S3, nicht auf der VM.** Standorte der Anbieter aus deren Dokumentation (Dezember 2026);
+  Datenschutz (AV-Vertrag) nicht rechtlich geprüft.
 
 ## 0.22.0-beta.170
 

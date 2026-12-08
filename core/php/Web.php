@@ -669,7 +669,8 @@ final class Web {
                 . '<section class="card"><h2>Anschrift</h2>' . $form('anschrift',
                     V::input('street', 'Straße und Hausnummer', 'text', $a['street'], 'maxlength="80" autocomplete="street-address"')
                     . V::input('city', 'PLZ und Ort', 'text', $a['city'], 'maxlength="80"')
-                    . V::input('contact', 'Kontakt auf dem Beleg (optional, z. B. Telefon)', 'text', $a['contact'], 'maxlength="120"'), 'Anschrift speichern') . '</section>';
+                    . V::input('contact', 'Kontakt auf dem Beleg (optional, z. B. Telefon)', 'text', $a['contact'], 'maxlength="120"'), 'Anschrift speichern') . '</section>'
+                . $this->logoKarte();
         } elseif ($bereich === 'konto') {
             $body .= '<section class="card"><h2>Kontodaten für Überweisungen</h2>' . $form('konto',
                 V::input('holder', 'Kontoinhaber', 'text', $m['holder'], 'maxlength="70"')
@@ -687,9 +688,40 @@ final class Web {
         return Response::html(V::page('Praxisdaten', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]), $error ? 422 : 200);
     }
 
+    /** Praxislogo für den Briefkopf als [typ, Base64] aus den Einstellungen; null = keines. */
+    private function praxisLogo(): ?array {
+        $l = json_decode((string)$this->db->setting('praxis.logo'), true);
+        return is_array($l) && in_array($l['typ'] ?? '', ['png', 'jpeg'], true) && is_string($l['daten'] ?? null) && $l['daten'] !== '' ? [$l['typ'], $l['daten']] : null;
+    }
+
+    /** Karte „Praxislogo für Briefkopf“: Die Datei liest der Browser und schickt sie als Text im Formular (die Basis nimmt keine Datei-Uploads an). */
+    private function logoKarte(): string {
+        $logo = $this->praxisLogo();
+        $o = '<section class="card" id="logo"><h2>Praxislogo für Briefkopf</h2><p class="lead">Erscheint im Kopf von Dokumenten der Module, zum Beispiel auf dem Sonographiebefund. PNG oder JPEG, höchstens 300 KB; am besten quer und mit hellem oder durchsichtigem Grund.</p>';
+        if ($logo) $o .= '<p><img class="praxis-logo" alt="Praxislogo" src="data:image/' . $logo[0] . ';base64,' . V::h($logo[1]) . '"></p>';
+        $o .= '<form method="post" action="/verwaltung/praxis" data-logo-form>' . V::csrf($this->session['csrf']) . '<input type="hidden" name="aktion" value="logo"><input type="hidden" name="typ"><input type="hidden" name="daten">'
+            . '<label>Bilddatei wählen<input type="file" accept="image/png,image/jpeg" data-logo-datei></label><p class="muted" data-logo-meldung role="status"></p><button disabled>' . ($logo ? 'Logo ersetzen' : 'Logo speichern') . '</button></form>';
+        if ($logo) $o .= '<form method="post" action="/verwaltung/praxis" class="inline">' . V::csrf($this->session['csrf']) . '<input type="hidden" name="aktion" value="logo-entfernen"><button class="danger" data-loeschen="Logo entfernen?">Logo entfernen</button></form>';
+        return $o . '</section>';
+    }
+
     private function practiceSave(Request $r, string $admin): Response {
         $kind = $r->field('aktion', 20);
         try {
+            if ($kind === 'logo' || $kind === 'logo-entfernen') {
+                $typ = $kind === 'logo' ? $r->field('typ', 5) : '';
+                $daten = $kind === 'logo' ? $r->field('daten', 400100) : '';
+                if ($kind === 'logo') {
+                    $roh = in_array($typ, ['png', 'jpeg'], true) && strlen($daten) <= 400010 ? base64_decode($daten, true) : false;
+                    $g = is_string($roh) && $roh !== '' && strlen($roh) <= 300000 ? @getimagesizefromstring($roh) : false;
+                    if (!$g || $g[2] !== ($typ === 'png' ? IMAGETYPE_PNG : IMAGETYPE_JPEG) || $g[0] > 6000 || $g[1] > 6000) throw new Problem('Praxislogo: bitte eine PNG- oder JPEG-Datei bis 300 KB wählen.', 422);
+                    $daten = base64_encode($roh);
+                }
+                $this->connections->saveBriefkopf($typ, $daten);
+                $this->db->store('praxis.logo', $daten === '' ? '' : json_encode(['typ' => $typ, 'daten' => $daten], JSON_THROW_ON_ERROR));
+                $this->audit->write($admin, 'praxislogo', $daten === '' ? 'entfernt' : 'gespeichert');
+                return $this->practicePage(null, $daten === '' ? 'Praxislogo entfernt.' : 'Praxislogo gespeichert. Die Module bekommen es gleich.', 'anschrift');
+            }
             if ($kind === 'anschrift') {
                 $in = [];
                 foreach (['street' => 80, 'city' => 80, 'contact' => 120] as $k => $max) {
@@ -888,6 +920,7 @@ final class Web {
         if (!$access) return new Response(403);
         // Lizenz abgelaufen und Frist vorbei: Module außer Telefon und Fax sind gesperrt; nginx leitet dann auf /gesperrt (Kopfzeile X-Kienzle-Gesperrt).
         if ($this->liz()->gesperrt($module)) return (new Response(403))->with('X-Kienzle-Gesperrt', 'lizenz');
+        (new Zeiten($this->db))->taeglich($this->connections, fn() => $this->zeitenNutzer() !== [], $this->config->practice);
         $res = new Response(204);
         if ($this->modules->wantsPersons($module)) $res = $res->with('X-Kienzle-Personen', $this->modulePersons($module));
         return $res
@@ -900,7 +933,8 @@ final class Web {
             ->with('X-Kienzle-Drucker', rawurlencode(json_encode($this->printerRoles() + ['bonbreite' => $this->bonWidth(), 'etikettformat' => $this->etikett()], JSON_UNESCAPED_UNICODE)))
             ->with('X-Kienzle-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), !empty($session['karte'])))
             ->with('X-Kienzle-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master(), JSON_UNESCAPED_UNICODE)))
-            ->with('X-Kienzle-Arbeitsplatz', $this->arbeitsplatzKopf($r));
+            ->with('X-Kienzle-Arbeitsplatz', $this->arbeitsplatzKopf($r))
+            ->with('X-Kienzle-Karte', $this->karteKopf($r, $module));
     }
 
     /**
@@ -935,6 +969,21 @@ final class Web {
         } catch (\Throwable) {
         }
         return $v;
+    }
+
+    /**
+     * Geprüfte Mitarbeiterkarte auf dem Leser am PC dieses Browsers (für Modulseiten, z. B. das Stempeln im Modul Personal):
+     * Anmeldename, seit wann sie liegt und der Arbeitsplatz. Leer ohne Kartenanmeldung, ohne verbundenen Browser oder ohne Karte.
+     */
+    private function karteKopf(Request $r, string $module = ''): string {
+        if (!$this->karten()->an()) return '';
+        $cookie = (string)$r->cookie(Karten::COOKIE);
+        $platz = $cookie !== '' ? $this->karten()->browserPlatz($cookie) : null;
+        $l = $platz !== null ? $this->karten()->lage($platz) : null;
+        $d = $l ? ['login' => (string)$l['login'], 'seit' => (int)$l['seit'], 'platz' => $platz] : [];
+        // Am Sichtschutz vorgemerkte Stempel (Ausstempeln, Pause) gehen nur an das Modul Personal; es merkt sich, was es verarbeitet hat.
+        if ($module === Karten::$stempelModul && ($w = $this->karten()->stempelWuensche())) $d['wuensche'] = $w;
+        return $d ? rawurlencode((string)json_encode($d, JSON_UNESCAPED_UNICODE)) : '';
     }
 
     /** Arbeitsplatz des Browsers für Modulseiten (Name und ob der Agent verbunden ist; leer, wenn unbekannt). */
@@ -1134,6 +1183,7 @@ final class Web {
             . '<label>Aussehen des Sichtschutzes ' . V::hilfe('Der Sichtschutz verdeckt alle Bildschirme des PCs und verschwindet, sobald eine Karte anerkannt ist – oder nach Anmeldename und Passwort (beliebige Taste drücken). '
                 . 'Er schützt vor Blicken und schnellem Zugriff, ersetzt aber nicht die Windows-Sperre: Mit Strg+Alt+Entf kommt man an ihm vorbei. Deshalb am besten zusätzlich „Rechner sperren“ nach einigen Minuten einstellen.')
             . '<select name="aussehen">' . $aussehenWahl . '</select></label>'
+            . V::checkbox('stempel', '1', 'Auf dem Sichtschutz „Ausstempeln“ und „Pause beginnen“ anbieten (braucht das Modul Personal mit Zeiterfassung)', $k->stempel())
             . '<label>Passwort zusätzlich zur Karte<select name="passwort">' . $art . '</select></label>'
             . '<p class="muted">Konten mit Admin-Rechten brauchen immer mindestens einmal am Tag die volle Anmeldung (Passwort und Code oder Passkey). '
             . 'Einstellungen und andere heikle Aktionen fragen nach einer Kartenanmeldung zusätzlich nach dem Passwort.</p><button>Speichern</button></form>';
@@ -1188,7 +1238,7 @@ final class Web {
             [$sp, $nach] = $k->sperrRegel((string)$p['id']);
             $wahl = '';
             foreach (['' => 'Wie oben', 'ja' => 'Sperren', 'nein' => 'Nicht sperren'] as $wert => $text) $wahl .= '<option value="' . $wert . '"' . ($regel['sperren'] === $wert ? ' selected' : '') . '>' . $text . '</option>';
-            [$schutz, $aus] = $k->schutzRegel((string)$p['id']);
+            [$schutz, $aus, $knoepfe] = $k->schutzRegel((string)$p['id']);
             $schutzWahl = '';
             foreach (['' => 'Wie oben', 'ja' => 'Sichtschutz', 'nein' => 'Kein Sichtschutz'] as $wert => $text) $schutzWahl .= '<option value="' . $wert . '"' . ($regel['schutz'] === $wert ? ' selected' : '') . '>' . $text . '</option>';
             $ausWahl = '';
@@ -1198,14 +1248,15 @@ final class Web {
                 . '<td>' . ($n > 0 ? $n . ' Browser' : '<span class="muted">kein Browser</span>') . '</td>'
                 . '<td><select name="schutz" form="' . $f . '" aria-label="Sichtschutz an ' . V::h($p['name']) . '">' . $schutzWahl . '</select></td>'
                 . '<td><select name="aussehen" form="' . $f . '" aria-label="Aussehen des Sichtschutzes an ' . V::h($p['name']) . '">' . $ausWahl . '</select></td>'
+                . '<td><label class="check"><input type="checkbox" name="knoepfe" value="1" form="' . $f . '"' . ($regel['knoepfe'] ? ' checked' : '') . ' aria-label="Schaltflächen Abmelden und Herunterfahren auf dem Sichtschutz an ' . V::h($p['name']) . '"> zeigen</label></td>'
                 . '<td><select name="sperren" form="' . $f . '" aria-label="Sperren an ' . V::h($p['name']) . '">' . $wahl . '</select></td>'
                 . '<td><input type="number" name="verzoegerung" form="' . $f . '" min="0" max="' . Karten::VERZOEGERUNG_MAX . '" value="' . ($regel['verzoegerung'] ?? '') . '" placeholder="wie oben" aria-label="Verzögerung in Sekunden an ' . V::h($p['name']) . '"></td>'
-                . '<td class="muted">' . ($schutz ? 'Sichtschutz (' . ($aus === 'c' ? 'Praxisfarbe' : 'schwarz') . '), ' : '') . ($sp ? ($nach > 0 ? 'sperrt nach ' . $nach . ' s' : 'sperrt sofort') : 'sperrt nicht') . '</td>'
+                . '<td class="muted">' . ($schutz ? 'Sichtschutz (' . ($aus === 'c' ? 'Praxisfarbe' : 'schwarz') . ($knoepfe ? ', mit Abmelden und Herunterfahren' : '') . '), ' : '') . ($sp ? ($nach > 0 ? 'sperrt nach ' . $nach . ' s' : 'sperrt sofort') : 'sperrt nicht') . '</td>'
                 . '<td><span class="row"><button class="small secondary" form="' . $f . '">Speichern</button>'
                 . ($n > 0 ? '<form method="post" action="/verwaltung/karten">' . $this->hidden('browser-trennen', ['platz' => (string)$p['id']])
                     . '<button class="ib rot" title="Verbindung trennen" aria-label="Verbindung trennen" data-loeschen="Alle Browser dieses PCs trennen?">' . V::icon('st:papierkorb') . '</button></form>' : '') . '</span></td></tr>';
         }
-        $o .= '<div class="tabelle-rahmen"><table class="karten-pcs"><thead><tr><th>PC</th><th>Verbunden</th><th>Sichtschutz</th><th>Aussehen</th><th>Rechner</th><th>Nach … Sekunden</th><th>Gilt</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>';
+        $o .= '<div class="tabelle-rahmen"><table class="karten-pcs"><thead><tr><th>PC</th><th>Verbunden</th><th>Sichtschutz</th><th>Aussehen</th><th>Abmelden, Herunterfahren ' . V::hilfe('Zeigt auf dem Sichtschutz dieses PCs unten rechts zwei kleine Schaltflächen: „Abmelden“ meldet das Windows-Konto ab, „Herunterfahren“ schaltet den PC aus. Beides fragt vorher nach. Achtung: Nicht gespeicherte Arbeit in offenen Programmen geht dabei verloren, und jede Person am PC kann die Schaltflächen bedienen. Nur mit Sichtschutz.') . '</th><th>Rechner</th><th>Nach … Sekunden</th><th>Gilt</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>';
         return $o;
     }
 
@@ -1218,7 +1269,7 @@ final class Web {
                 case 'speichern':
                     $v = $r->field('verzoegerung', 6);
                     if ($v !== '' && !ctype_digit($v)) throw new Problem('Verzögerung: bitte eine Zahl in Sekunden.', 422);
-                    $k->speichern($r->field('an') === '1', $r->field('sperren') === '1', $r->field('passwort', 10), (int)$v, $r->field('schutz') === '1', $r->field('aussehen', 3) ?: 'a');
+                    $k->speichern($r->field('an') === '1', $r->field('sperren') === '1', $r->field('passwort', 10), (int)$v, $r->field('schutz') === '1', $r->field('aussehen', 3) ?: 'a', $r->field('stempel') === '1');
                     $this->audit->write($admin, 'karten-einstellungen', ($k->an() ? 'an' : 'aus') . ', sperren ' . ($k->sperren() ? 'ja' : 'nein') . ', passwort ' . $k->passwort());
                     $this->flash('Gespeichert.');
                     break;
@@ -1237,7 +1288,7 @@ final class Web {
                     break;
                 case 'platz-regel':
                     $p = $this->ap()->holen($r->field('platz', 20)) ?? throw new Problem('Arbeitsplatz nicht gefunden.', 404);
-                    $k->platzSpeichern($p['id'], $r->field('sperren', 5), $r->field('verzoegerung', 6), $r->field('schutz', 5), $r->field('aussehen', 3));
+                    $k->platzSpeichern($p['id'], $r->field('sperren', 5), $r->field('verzoegerung', 6), $r->field('schutz', 5), $r->field('aussehen', 3), $r->field('knoepfe') === '1');
                     $this->audit->write($admin, 'karten-pc-einstellung', (string)$p['name']);
                     $this->flash('Gespeichert für „' . $p['name'] . '“. Gilt ab dem nächsten Auflegen einer Karte.');
                     break;
@@ -1367,6 +1418,8 @@ final class Web {
         try { return $nr === '' ? '' : Connections::phone($nr); } catch (Problem) { return ''; }
     }
 
+    private function smsDa(): bool { try { return $this->con()->status()['sms'] !== null; } catch (Problem) { return false; } }
+
     private function smsReady(int $uid): bool {
         try { return $this->phoneOf($uid) !== '' && $this->con()->status()['sms'] !== null; } catch (Problem) { return false; }
     }
@@ -1389,7 +1442,8 @@ final class Web {
         $body = V::error($error) . V::notice($notice) . $this->clockOffer($e) . '<form method="post" action="/anmelden/code" class="box">'
             . V::input('code', 'Code aus der Authenticator-App (oder Wiederherstellungscode oder SMS-Code)', 'text', '', 'autocomplete="one-time-code" inputmode="text" required autofocus')
             . '<button>Weiter</button></form>'
-            . ($this->smsReady($uid) ? '<form method="post" action="/anmelden/code/sms"><button class="link">Code per SMS senden</button></form>' : '')
+            . ($this->smsReady($uid) ? '<form method="post" action="/anmelden/code/sms"><button class="link">Code per SMS senden</button></form>'
+                : ($this->smsDa() ? '<p><button class="link" disabled title="In Ihrem Konto ist keine gültige Handynummer hinterlegt (Mein Konto → Handynummer).">Code per SMS senden</button></p>' : ''))
             . '<form method="post" action="/abmelden"><button class="link">Abbrechen</button></form>';
         return Response::html(V::page('Code eingeben', $body, null, $this->config->practice), $error ? 401 : 200);
     }
@@ -1501,6 +1555,7 @@ final class Web {
 
     private function start(): Response {
         $uid = (int)$this->session['user_id'];
+        (new Zeiten($this->db))->taeglich($this->connections, fn() => $this->zeitenNutzer() !== [], $this->config->practice);
         $items = '';
         foreach ($this->users->access($uid) as $module => $a) {
             $path = $this->modules->webPath($module);
@@ -3063,7 +3118,7 @@ final class Web {
             . $this->tipInput('absender', 'Absendername (optional, höchstens 11 Zeichen)', 'Erscheint beim Empfänger als Absender, z. B. „Praxis“. Nur Buchstaben und Ziffern, keine Leerzeichen; leer = Standard von seven.io.', 'text', (string)($sms['absender'] ?? ''), 'maxlength="16" placeholder="Praxis"')
             . '<button>Speichern</button></form>'
             . ($sms ? $this->testLine($st['tests'], 'sms') . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'sms']) . '<button>Schlüssel prüfen</button></form> '
-                . '<form method="post" action="/verwaltung/verbindungen" class="inline grp">' . $this->hidden('testsms') . '<input type="tel" name="an" placeholder="01701234567" required maxlength="30" aria-label="Handynummer der Test-SMS"> <button>Test-SMS senden</button></form> '
+                . '<form method="post" action="/verwaltung/verbindungen" class="inline grp">' . $this->hidden('testsms') . '<input type="tel" name="an" placeholder="01701234567" required maxlength="30" aria-label="Handynummer der Test-SMS"> <button data-handy="an">Test-SMS senden</button></form> '
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'sms']) . '<button class="danger" data-loeschen="Wirklich entfernen?">Entfernen</button></form></div>' : '')
             . '</section>';
         // Letterxpress
@@ -3132,7 +3187,7 @@ final class Web {
             . $f('host', 'Server (Name oder IP)', 'Adresse des NAS im Praxisnetz, am besten die feste IP-Adresse (z. B. 192.0.2.20), weil Namen mit „.local“ auf dem Server oft nicht auflösbar sind.', 'text', '', 'required placeholder="192.0.2.20"')
             . $f('freigabe', 'Freigabe', 'Name des freigegebenen Ordners auf dem NAS (bei Synology: Name unter „Gemeinsamer Ordner“), z. B. „praxis“.', 'text', '', 'placeholder="praxis"', 'smb')
             . $f('port', 'Port', 'Port des SFTP-Dienstes. Meist 22; bei Synology 22, wenn nicht geändert.', 'number', '22', 'min="1" max="65535"', 'sftp')
-            . $f('ordner', 'Basisordner', 'Ordner auf dem Ziel, unter dem die Module ihre Dateien ablegen, z. B. „Praxisherz“ (wird angelegt, wenn möglich). Ohne Platzhalter und ohne „..“.', 'text', '', 'placeholder="Kienzle"')
+            . $f('ordner', 'Basisordner', 'Ordner auf dem Ziel, unter dem die Module ihre Dateien ablegen, z. B. „Praxisherz“ (wird angelegt, wenn möglich). Ohne Platzhalter und ohne „..“.', 'text', 'Praxisherz', 'placeholder="Praxisherz"')
             . $f('benutzer', 'Benutzer', 'Anmeldename am NAS. Besser ein eigener Benutzer nur für diese Ablage, der nur diesen Ordner schreiben darf.', 'text', '', 'autocomplete="off"')
             . $f('passwort', 'Passwort', 'Passwort des NAS-Benutzers für SMB. Wird nach dem Speichern nie wieder angezeigt; leer lassen = unverändert. SFTP braucht kein Passwort, sondern den Schlüssel unten.', 'password', '', 'autocomplete="new-password"', 'smb')
             . $f('domaene', 'Domäne (optional)', 'Nur bei einer Windows-Domäne nötig, sonst leer lassen.', 'text', '', '', 'smb')
@@ -3142,7 +3197,7 @@ final class Web {
             . '</section>';
         // Nutzung
         $rows = '';
-        $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'uebersetzung_lokal' => 'Übersetzung auf diesem Server', 'zeiten' => 'Öffnungszeiten'];
+        $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'uebersetzung_lokal' => 'Übersetzung auf diesem Server', 'zeiten' => 'Öffnungszeiten', 'briefkopf' => 'Praxislogo'];
         foreach ($st['nutzung'] as $u) $rows .= '<tr><td>' . V::h((string)$u['name']) . '</td><td>' . V::h($art[(string)$u['verbindung']] ?? (string)$u['verbindung']) . '</td><td>' . V::h((string)$u['zweck']) . '</td><td>' . (($u['pflicht'] ?? false) ? 'ja' : 'nein') . '</td></tr>';
         $body .= '<section><h2>Wer nutzt was</h2>' . ($rows !== '' ? '<table><tr><th>Modul</th><th>Verbindung</th><th>Wofür</th><th>Nötig</th></tr>' . $rows . '</table>' : '<p>Kein installiertes Modul nutzt eine zentrale Verbindung.</p>') . '</section>';
         $body = preg_replace('#(<p>Zugänge, die mehrere Module brauchen.*?</p>)#s', '<section class="card">$1</section>', $body, 1);
@@ -3615,6 +3670,16 @@ final class Web {
             $this->karten()->schutzOeffnen($p['id']);
             $this->audit->write((string)$user['login'], 'sichtschutz-auf', (string)$p['name']);
             return Response::json(['ok' => true]);
+        }
+        // Stempeln am Sichtschutz (Ausstempeln, Pause beginnen): wie oben mit der Marke des PCs; gilt für die zuletzt anerkannte Karte.
+        if ($r->path === '/agent/stempel' && $r->method === 'POST') {
+            try {
+                $w = $this->karten()->stempelWunsch((string)($json['marke'] ?? ''), (string)($json['art'] ?? ''));
+            } catch (Problem $e) {
+                return Response::json(['error' => $e->getMessage()], $e->http);
+            }
+            $this->audit->write($w['login'], 'karte-stempel', $w['art'] . ' an ' . (string)($this->ap()->holen($w['platz'])['name'] ?? ''));
+            return Response::json(['ok' => true, 'zeit' => date('H:i', $w['zeit'])]);
         }
         $platz = $this->ap()->pruefen($r->header('authorization'));
         if (!$platz) return $fail(401, 'Arbeitsplatz unbekannt oder entfernt. Bitte das Paket auf diesem PC neu einrichten.');
@@ -4151,6 +4216,9 @@ final class Web {
             . '(z. B. täglich, 30 Tage) oder ein REST-Server im Nur-Anfügen-Modus. Das wird am NAS eingerichtet, nicht hier.</p>'
             . V::checkbox('bestaetigt', '1', 'Am NAS sind schreibgeschützte Schnappschüsse eingerichtet', $schutzOk)
             . '<button' . $dis . '>Speichern</button></form>', $schutzOk ? '<span class="tag ok">bestätigt</span>' : '<span class="tag warn">nicht bestätigt</span>');
+        $body .= $fold('online', 'Onlinespeicher (zweite Sicherung)', $this->onlineSection($st, $dis, $form),
+            !$st['online'] ? '<span class="tag opt">nicht eingerichtet</span>' : (!$st['online_sicherung'] ? '<span class="tag warn">noch keine Sicherung</span>'
+                : (($st['online_sicherung']['ok'] ?? false) ? '<span class="tag ok">in Ordnung</span>' : '<span class="tag err">Fehler</span>')), $st['online'] && !($st['online_sicherung']['ok'] ?? true));
         $body .= $fold('benachrichtigung', 'Benachrichtigung bei Fehlern', '<form method="post" action="/verwaltung/sicherung" class="box">' . $this->hidden('mail-an')
             . V::input('an', 'E-Mail-Empfänger (bis zu 5, durch Komma getrennt; leer = keine)', 'text', implode(', ', $st['mail_an']), 'maxlength="1300"')
             . '<p>Verschickt über die <a href="/verwaltung/verbindungen">zentrale E-Mail-Verbindung</a>, wenn Sicherung, Prüfung oder Probe fehlschlagen.</p>'
@@ -4160,7 +4228,7 @@ final class Web {
             . V::input('daily', 'Tägliche', 'number', '7', 'min="0" max="1000"') . V::input('weekly', 'Wöchentliche', 'number', '4', 'min="0" max="1000"')
             . V::input('monthly', 'Monatliche', 'number', '12', 'min="0" max="1000"') . V::input('yearly', 'Jährliche', 'number', '3', 'min="0" max="1000"')
             . '<button' . $dis . '>Speichern</button></form>');
-        $body .= $fold('blatt', 'Schlüsselblatt', '<p>Passwort der Sicherung, SSH-Schlüssel für das NAS und Fingerabdrücke zum Ausdrucken für den Tresor.</p>'
+        $body .= $fold('blatt', 'Schlüsselblatt', '<p>Passwort der Sicherung, SSH-Schlüssel für das NAS, Zugangsdaten und Passwort des Onlinespeichers und Fingerabdrücke zum Ausdrucken für den Tresor.</p>'
             . $form('blatt-neu', 'Schlüsselblatt neu erzeugen'), $st['blatt'] ? '<span class="tag warn">noch nicht gedruckt</span>' : '<span class="tag ok">gedruckt</span>');
         $rows = '';
         $parts = '';
@@ -4176,6 +4244,57 @@ final class Web {
         $body .= $fold('export', 'Einstellungen exportieren', $this->exportSection($st, $dis), $st['export'] ? '<span class="tag ok">bereit</span>' : '', (bool)$st['export']);
         $response = Response::html(V::page('Sicherung', $body, $this->nav(), $this->config->practice, null, $opts), $error ? 422 : 200);
         return $busy ? $response->with('Refresh', '3') : $response;
+    }
+
+    /** Onlinespeicher: zweite, getrennt verschlüsselte Sicherung bei einem Anbieter mit Rechenzentrum in Deutschland (S3-Schnittstelle). */
+    private function onlineSection(array $st, string $dis, \Closure $form): string {
+        $o = $st['online'];
+        $text = '<p>Zusätzlich zur Sicherung auf dem Netzwerkspeicher legt Praxisherz eine zweite Sicherung außer Haus ab – für den Fall, dass Server <strong>und</strong> NAS '
+            . 'gleichzeitig ausfallen (Brand, Einbruch, Wasserschaden, Erpressungstrojaner). Die Daten werden vor dem Hochladen auf diesem Server verschlüsselt (restic, AES-256) '
+            . 'und haben ein eigenes Passwort; der Anbieter kann sie nicht lesen.</p>';
+        if ($o) {
+            return $text . '<table><tr><td>Anbieter</td><td>' . V::h($o['name'] . ($o['ort'] !== '' ? ' (' . $o['ort'] . ')' : '')) . '</td></tr>'
+                . '<tr><td>Adresse</td><td><code>' . V::h($o['endpunkt']) . '</code></td></tr><tr><td>' . ($o['anbieter'] === 'sftp' ? 'Ordner' : 'Bucket und Ordner') . '</td><td><code>'
+                . V::h(($o['anbieter'] === 'sftp' ? '' : $o['bucket'] . '/') . $o['ordner']) . '</code></td></tr>'
+                . $this->result($st['online_sicherung'], 'Letzte Sicherung') . $this->result($st['online_pruefung'], 'Aufräumen und Prüfen') . '</table>'
+                . '<p class="muted">Gesichert wird bei jeder Sicherung in beide Ziele – auch wenn das erste Ziel gerade nicht erreichbar ist. Aufgeräumt und geprüft wird wöchentlich, '
+                . 'mit derselben Aufbewahrung. Zugangsdaten und Passwort stehen auf dem Schlüsselblatt.</p><p>' . $form('online-pruefen', 'Jetzt aufräumen und prüfen', 'secondary')
+                . '<form method="post" action="/verwaltung/sicherung" class="inline">' . $this->hidden('online-entfernen')
+                . '<button class="danger" data-loeschen="Onlinespeicher entfernen?"' . $dis . '>Entfernen</button></form></p>'
+                . '<p class="muted">Entfernen beendet nur das Sichern dorthin. Die Daten beim Anbieter löschen Sie dort selbst.</p>';
+        }
+        $wahl = '<option value="">Bitte wählen</option>';
+        foreach (Backup::ANBIETER as $id => [$name, $orte]) {
+            foreach ($orte as $host => $ort) $wahl .= '<option value="' . V::h($id . '|' . $host) . '">' . V::h($name . ' – ' . $ort) . '</option>';
+            if (!$orte) $wahl .= '<option value="' . V::h($id . '|') . '">' . V::h($name . ' – Adresse unten eintragen') . '</option>';
+        }
+        $sftp = array_values(array_filter($this->connections ? $this->connections->status()['ablage'] : [], fn($t) => ($t['art'] ?? '') === 'sftp'));
+        foreach ($sftp as $t) $wahl .= '<option value="' . V::h('sftp|' . (string)$t['id']) . '">' . V::h('SFTP-Speicher aus „Verbindungen“ – ' . (string)$t['name']) . '</option>';
+        $text .= '<details class="how"><summary>Hetzner Storage Box oder anderer Speicher mit SFTP-Zugang</summary><ol>'
+            . '<li>Beim Anbieter den Zugang per SSH/SFTP einschalten (Hetzner: in der Verwaltung der Storage Box „SSH-Support“).</li>'
+            . '<li>Unter <a href="/verwaltung/verbindungen?v=ablage">Einrichtung → Verbindungen → Netzwerkspeicher</a> ein Ziel der Art „SFTP“ anlegen. '
+            . 'Hetzner Storage Box: Server <code>uXXXXXX.your-storagebox.de</code>, Port <code>23</code>, Benutzer <code>uXXXXXX</code> (Ihre Nummer statt der X).</li>'
+            . '<li>Den dort angezeigten öffentlichen Schlüssel beim Anbieter hinterlegen (Datei <code>.ssh/authorized_keys</code> auf dem Speicher) und den Fingerabdruck des Servers bestätigen.</li>'
+            . '<li>Danach erscheint der Speicher unten in der Auswahl „Anbieter und Standort“. Bucket und Schlüssel bleiben dann leer.</li></ol>'
+            . '<p class="muted">Hetzner betreibt Storage Boxen in Deutschland und in Finnland – bitte beim Bestellen einen Standort in Deutschland wählen.'
+            . ($sftp ? '' : ' Bisher ist unter „Verbindungen“ kein SFTP-Speicher eingetragen.') . '</p></details>';
+        return $text . '<details class="how"><summary>So bereiten Sie den Speicher beim Anbieter vor</summary><ol>'
+            . '<li>Beim Anbieter ein Konto anlegen und den Vertrag zur Auftragsverarbeitung (AV-Vertrag) abschließen.</li>'
+            . '<li>Einen Speicher („Bucket“) an einem Standort in Deutschland anlegen, nicht öffentlich. Den Namen notieren.</li>'
+            . '<li>Einen Zugangsschlüssel erzeugen. Sie erhalten zwei Werte: den Zugangsschlüssel (Access Key) und den geheimen Schlüssel (Secret Key).</li>'
+            . '<li>Wenn der Anbieter es anbietet: für den Bucket die Versionierung oder eine Objektsperre einschalten. Dann lassen sich Sicherungen auch von diesem Server aus nicht endgültig löschen.</li>'
+            . '</ol><p class="muted">Synology C2: Ob „Europa 1“ oder „Europa 2“ gilt, zeigt die C2-Konsole bei Ihrem Bucket als Adresse (Endpunkt).</p></details>'
+            . '<form method="post" action="/verwaltung/sicherung" class="box wide">' . $this->hidden('online-einrichten')
+            . '<label>Anbieter und Standort<select name="wahl" required>' . $wahl . '</select></label>'
+            . V::input('ordner', 'Ordner für die Sicherung', 'text', 'praxisherz', 'maxlength="60"')
+            . V::input('bucket', 'Name des Buckets (nicht bei SFTP)', 'text', '', 'maxlength="63" placeholder="praxis-beispiel-sicherung"')
+            . V::input('kennung', 'Zugangsschlüssel (Access Key, nicht bei SFTP)', 'text', '', 'maxlength="128" autocomplete="off"')
+            . V::input('geheim', 'Geheimer Schlüssel (Secret Key, nicht bei SFTP)', 'password', '', 'maxlength="200" autocomplete="new-password"')
+            . '<details class="how"><summary>Nur bei „Anderer Anbieter“</summary>' . V::input('endpunkt', 'Adresse des Anbieters (Endpunkt, ohne https://)', 'text', '', 'maxlength="253" placeholder="s3.example.org"')
+            . V::input('region', 'Region (falls der Anbieter eine nennt)', 'text', '', 'maxlength="40"')
+            . '<p class="muted">Bitte selbst prüfen, dass das Rechenzentrum in Deutschland steht.</p></details>'
+            . '<p class="muted">Praxisherz prüft die Angaben sofort, erzeugt das Passwort der Online-Sicherung und legt ein neues Schlüsselblatt zum Drucken bereit.</p>'
+            . '<button' . $dis . '>Onlinespeicher einrichten</button></form>';
     }
 
     private function exportSection(array $st, string $dis): string {
@@ -4205,6 +4324,9 @@ final class Web {
             if ($a === 'einrichten') {
                 $b->setup(['art' => $r->field('art', 10), 'id' => $r->field('id', 40), 'ordner' => $r->field('ordner'), 'url' => $r->field('url'), 'benutzer' => $r->field('benutzer', 100),
                     'passwort' => $r->field('passwort'), 'pfad' => $r->field('pfad')], $this->config->practice);
+            } elseif ($a === 'online-einrichten') {
+                $b->online(['wahl' => $r->field('wahl', 300), 'endpunkt' => $r->field('endpunkt', 300), 'region' => $r->field('region', 60), 'bucket' => $r->field('bucket', 100),
+                    'ordner' => $r->field('ordner', 100), 'kennung' => $r->field('kennung', 300), 'geheim' => $r->field('geheim', 300)], $this->config->practice);
             } elseif ($a === 'aufbewahren') {
                 $keep = [];
                 foreach (['daily', 'weekly', 'monthly', 'yearly'] as $k) {
