@@ -3,6 +3,7 @@
 
   kienzle-verbindungen anwenden    Anfrage des Webinterfaces verarbeiten (kienzle-verbindungen.path)
   kienzle-verbindungen verteilen   Zugangsdaten neu an die Module verteilen (nach Installation oder Entfernen eines Moduls)
+  kienzle-verbindungen t2med-geraet  Anmeldung ohne Aufruf aus der Akte: abfragen und Token erneuern (kienzle-t2med-geraet.timer)
   kienzle-verbindungen uebersetzung-lokal   lokale Übersetzung (LibreTranslate) einrichten oder entfernen (kienzle-uebersetzung-lokal.service)
 """
 import sys
@@ -14,6 +15,9 @@ from kienzle import verbindungen as v  # noqa: E402
 if __name__ == '__main__':
     if sys.argv[1:] == ['anwenden']:
         v.handle()
+        sys.exit(0)
+    if sys.argv[1:] == ['t2med-geraet']:
+        v.geraet_lauf()
         sys.exit(0)
     if sys.argv[1:] == ['uebersetzung-lokal']:
         from kienzle import uebersetzung_lokal

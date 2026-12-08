@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.22.0-beta.204",
+    "version": "0.22.0-beta.205",
     "punkte": [
       {"titel": "Module aktualisieren sich nachts von selbst", "text": "Der nächtliche Lauf scheiterte bisher unbemerkt. Bricht ein Update ab, läuft Praxisherz jetzt mit der bisherigen Version weiter.", "link": "/verwaltung/module", "modul": "admin"},
       {"titel": "Sicherung vollständiger", "text": "Die Sicherung enthält jetzt auch die Liste der Module, den Update-Kanal und die Drucker. Nach einem Totalausfall werden Module und Drucker wieder eingerichtet.", "link": "/verwaltung/sicherung", "modul": "admin"},

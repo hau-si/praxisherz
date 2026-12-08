@@ -108,6 +108,60 @@ function test_seite(): void {
     check($m->get('/verwaltung/verbindungen')->status === 403, 'Mitarbeiter auf der Verbindungsseite');
 }
 
+/** Anmeldung ohne Aufruf aus der Akte (Device Flow, vorbereitet): Anfragen, Seite, Hilfen für Module. */
+function test_t2med_geraet(): void {
+    [$env, $c] = con_env();
+    $c->saveT2medGeraet(['client_id' => ' praxisherz ', 'client_secret' => 'Geheim-1', 'auth_url' => '']);
+    check(req_v($env) === ['action' => 't2med-geraet', 'daten' => ['client_id' => 'praxisherz', 'client_secret' => 'Geheim-1', 'auth_url' => '']], 'Device Flow: Anfrage');
+    problem(fn() => $c->saveT2medGeraet(['client_id' => 'a b']), 422, 'Client-ID mit Leerzeichen');
+    problem(fn() => $c->saveT2medGeraet(['client_id' => 'x', 'auth_url' => 'http://t2med.example.org']), 422, 'Anmeldeserver ohne https');
+    foreach (['starten', 'pruefen', 'trennen'] as $w) { $c->t2medGeraet($w); check(req_v($env) === ['action' => 't2med-geraet-' . $w], "Device Flow: $w"); }
+    $c->t2medGeraet('entfernen');
+    check(req_v($env) === ['action' => 't2med-geraet', 'loeschen' => true], 'Device Flow: entfernen');
+    problem(fn() => $c->t2medGeraet('alles'), 422, 'unbekannter Schritt');
+
+    // Seite: ohne Einrichtung zugeklappt mit Hinweis auf die Freigabe, mit laufender Anmeldung offen mit Code und Adresse
+    foreach ([null, ['client_id' => 'praxisherz', 'secret_gesetzt' => true, 'auth_url' => '', 'verbunden' => false, 'seit' => 0, 'zugang_bis' => 0,
+        'vorgang' => ['user_code' => 'ABCD-EFGH', 'uri' => 'https://t2med.example.org:16596/geraet?code=<x>', 'bis' => time() + 300], 'fehler' => '']] as $g) {
+        [$env, $c] = con_env(['t2med_geraet' => $g]);
+        [$b] = admin_browser($env);
+        $b->web = fn() => $b->defaultWeb(null, null, $c);
+        $p = $b->get('/verwaltung/t2med')->body;
+        check(str_contains($p, 'id="t2med-geraet"') && str_contains($p, 'freigegeben hat') && str_contains($p, 'name="client_secret"'), 'Device Flow: Bereich fehlt');
+        if ($g === null) check(str_contains($p, '<details class="fold" id="t2med-geraet">') && str_contains($p, 'nicht eingerichtet') && !str_contains($p, 'value="starten"'), 'Device Flow: ohne Einrichtung');
+        else check(str_contains($p, '<details class="fold" open id="t2med-geraet">') && str_contains($p, 'ABCD-EFGH') && str_contains($p, 'code=&lt;x&gt;')
+            && str_contains($p, 'value="pruefen"') && str_contains($p, 'value="trennen"') && !str_contains($p, 'Geheim'), 'Device Flow: laufende Anmeldung');
+    }
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-geraet-schritt', 'schritt' => 'starten', 'zurueck' => 't2med']);
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/t2med' && req_v($env) === ['action' => 't2med-geraet-starten'], 'Device Flow: Knopf Anmelden');
+
+    // Hilfen für Module: Zugang nur aus der eigenen Datei und nur, solange gültig
+    $dir = tmpdir();
+    mkdir("$dir/verb"); mkdir("$dir/zugang");
+    file_put_contents("$dir/verb/zeit.json", json_encode(['t2med_geraet' => ['datei' => "$dir/zugang/zeit.json", 'client_id' => 'praxisherz']]));
+    $k = new KienzleModul('zeit', ['X' => '1'], "$dir/verb", $dir);
+    check($k->t2medZugang() === null, 'ohne Datei kein Zugang');
+    file_put_contents("$dir/zugang/zeit.json", json_encode(['token' => 'zugang-1', 'bis' => time() + 300, 'base_url' => 'https://t2med.example.org/fhir']));
+    check($k->t2medZugang() === ['token' => 'zugang-1', 'bis' => time() + 300, 'base_url' => 'https://t2med.example.org/fhir'], 'Zugang gelesen');
+    file_put_contents("$dir/zugang/zeit.json", json_encode(['token' => 'zugang-1', 'bis' => time() + 10]));
+    check($k->t2medZugang() === null, 'bald abgelaufener Zugang');
+    file_put_contents("$dir/verb/zeit.json", json_encode(['t2med_geraet' => ['datei' => "$dir/zugang/kasse.json"]]));
+    check($k->t2medZugang() === null, 'fremde Datei');
+    check(KienzleT2med::patientSuche('Muster mann', 'Max', '1970-04-01') === '/Patient?family=Muster%20mann&given=Max&birthdate=1970-04-01', 'Patientensuche');
+    check(KienzleT2med::patientSuche('Mustermann', '', '1970-04-01') === '/Patient?family=Mustermann&birthdate=1970-04-01', 'Patientensuche ohne Vorname');
+    foreach ([['', 'Max', '1970-04-01'], ['Mustermann', 'Max', '1970-02-30'], ['Mus' . "\n" . 'ter', 'Max', '1970-04-01']] as [$n, $v, $d]) {
+        try { KienzleT2med::patientSuche($n, $v, $d); throw new LogicException('ungültige Suche angenommen'); } catch (InvalidArgumentException) {}
+    }
+    check(KienzleT2med::arztSuche('Beispiel', '123456789') === '/Practitioner?name=Beispiel&identifier=123456789' && KienzleT2med::ortSuche('arzt-1') === '/Organization?practitioner=arzt-1', 'Arzt- und Ortssuche');
+    $e = KienzleT2med::kontextRessource('pat-1', 'arzt-1', 'ort-1');
+    check($e['resourceType'] === 'Encounter' && $e['meta']['profile'] === [KienzleT2med::ENCOUNTER] && $e['subject']['reference'] === 'Patient/pat-1'
+        && $e['participant'][0]['individual']['reference'] === 'Practitioner/arzt-1' && $e['serviceProvider']['reference'] === 'Organization/ort-1' && !isset($e['episodeOfCare']), 'Encounter');
+    check(KienzleT2med::kontextRessource('p', 'a', 'o', 'fall-1')['episodeOfCare'] === [['reference' => 'EpisodeOfCare/fall-1']], 'Encounter mit Behandlungsfall');
+    try { KienzleT2med::kontextRessource('../x', 'a', 'o'); throw new LogicException('ungültige Kennung angenommen'); } catch (InvalidArgumentException) {}
+    check(KienzleT2med::kontextAusLocation('https://t2med.example.org/aps/fhir/api/r4/Encounter/K-4711/_history/0') === 'K-4711'
+        && KienzleT2med::kontextAusLocation('/Patient/1') === null, 'Kontext aus Location');
+}
+
 function test_modul_hilfen(): void {
     $dir = tmpdir();
     mkdir("$dir/verb"); mkdir("$dir/keys");

@@ -363,10 +363,12 @@ def make_cert(folder: Path, cn='localhost') -> tuple[Path, Path]:
 
 
 class Fhir(http.server.BaseHTTPRequestHandler):
+    aufrufe: list = []
+
     def do_GET(self):
-        ok = self.path == '/fhir/metadata' and self.headers.get('X-API-Key') == 'api-schluessel-1'
-        body = b'{"resourceType":"CapabilityStatement"}' if ok else b'{"resourceType":"OperationOutcome"}'
-        self.send_response(200 if ok else 401)
+        Fhir.aufrufe.append(self.path)               # die Prüfung darf keinen FHIR-Aufruf machen (kein /metadata, Vorgabe von T2med)
+        body = b'{"resourceType":"OperationOutcome"}'
+        self.send_response(401)
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -505,8 +507,8 @@ class Verbindungen(Umgebung):
         pem = crt.read_text()
         c = {}
         self.vb.set_t2med(c, {'base_url': base, 'api_key': 'api-schluessel-1', 'ca_pem': pem, 'pin': True})
-        self.assertIn('CapabilityStatement', self.vb.test_t2med(c['t2med']))
-        self.assertIn('Token', self.vb.test_t2med({**c['t2med'], 'api_key': 'falsch'}))   # 401: Secret allein nicht prüfbar
+        self.assertIn('Zertifikat stimmt', self.vb.test_t2med(c['t2med']))
+        self.assertIn('kein API-Schlüssel', self.vb.test_t2med({**c['t2med'], 'api_key': ''}))
         _, other = make_cert(self.t / '..' / self.t.name, 'anders') if False else make_cert(self.t, 'localhost2')
         with self.assertRaises(self.vb.Fehler):
             self.vb.test_t2med({**c['t2med'], 'ca_pem': other.read_text(), 'pin': False})   # fremde CA: TLS-Fehler
@@ -524,7 +526,8 @@ class Verbindungen(Umgebung):
         self.assertNotIn('zertifikat', s['t2med'] and s['t2med']['zertifikat'] or '')
         s = self.request({'action': 'zertifikat-uebernehmen', 'fingerprint': fp})
         self.assertEqual((s['t2med']['zertifikat'], s['t2med']['pin'], s['zertifikate']), (fp, True, {}))
-        self.assertIn('CapabilityStatement', self.vb.test_t2med(json.loads((self.t / 'etc/konfiguration.json').read_text())['t2med']))
+        self.assertIn('Zertifikat stimmt', self.vb.test_t2med(json.loads((self.t / 'etc/konfiguration.json').read_text())['t2med']))
+        self.assertEqual(Fhir.aufrufe, [], 'kein HTTP-Aufruf an T2med')
 
     def test_mail_verbindung(self):
         calls = []

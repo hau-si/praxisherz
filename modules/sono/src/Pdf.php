@@ -243,6 +243,34 @@ final class Pdf {
         }
     }
 
+    public const BILDER_MAX = 9 * 1024 * 1024;
+
+    /**
+     * Die gewählten Bilder als eigenes PDF: eine Seite je Bild, so groß wie die Seite erlaubt, darüber $titel und der Bildname.
+     * Wird die Datei zu groß, werden die Bilder kleiner gerechnet. Null ohne lesbares Bild. $bilder: [['pfad' => …, 'titel' => …]].
+     */
+    public static function bilderSeiten(array $bilder, string $titel, string $fuss): ?string {
+        $bilder = array_slice(array_values($bilder), 0, Tiff::MAX_SEITEN);
+        foreach ([1600, 1100, 800, 560] as $kante) {
+            $p = new self();
+            $n = 0;
+            foreach ($bilder as $b) {
+                $j = self::jpeg((string)$b['pfad'], $kante);
+                if ($j === null) continue;
+                if ($n++ > 0) $p->neueSeite();
+                $p->text(trim($titel . ' – ' . (string)$b['titel'], ' –'), 10.5, true);
+                $p->y -= 8;
+                $bw = self::BREIT - 2 * self::RAND;
+                [$w, $h] = self::passend($j, $bw, $p->y - self::RAND - 24);
+                $p->bild($j, self::RAND + ($bw - $w) / 2, $p->y - $h, $w, $h);
+            }
+            if ($n === 0) return null;
+            $pdf = $p->ausgeben($fuss);
+            if (strlen($pdf) <= self::BILDER_MAX) return $pdf;
+        }
+        throw new \RuntimeException('Die Bilder sind zusammen zu groß für eine Datei. Bitte weniger Bilder für das PDF auswählen.');
+    }
+
     /** PDF als Text; $fuss steht unten auf jeder Seite (mit Seitenzahl). */
     public function ausgeben(string $fuss): string {
         $this->seiten[] = $this->inhalt;

@@ -260,7 +260,12 @@ if (is_string($py) && !str_contains($py, 'No module named')) check(trim($py) ===
 else echo "Hinweis: Pillow fehlt, TIFF nicht mit einem zweiten Programm gelesen\n";
 $tr = Fhir::dokumentRessource('ctx-1', $tiff, 'Sonographie Bilder', time(), 'image/tiff');
 check($tr['content'][0]['attachment']['contentType'] === 'image/tiff' && str_ends_with($tr['content'][0]['attachment']['title'], '.tif'), 'TIFF als Anhang');
-Speicher::setzen('akte_tiff', '1');
+// Bilder als eigenes PDF: eine Seite je lesbarem Bild
+$bp = Pdf::bilderSeiten([['pfad' => "$dir/t1.jpg", 'titel' => 'Bild 1'], ['pfad' => "$dir/gibtesnicht.jpg", 'titel' => 'Bild 2'], ['pfad' => "$dir/t2.jpg", 'titel' => 'Bild 3']], 'Abdomen Bilder', 'Max Mustermann');
+check(is_string($bp) && str_starts_with($bp, '%PDF-') && substr_count($bp, '/Type /Page ') === 2 && str_contains($bp, '/Count 2') && Pdf::bilderSeiten([], 'x', 'y') === null, 'Bilder-PDF mit zwei Seiten');
+check(Uebertragung::bilderArt() === '', 'Vorgabe: Bilder nur im Befund-PDF');
+Speicher::setzen('akte_tiff', '1');                                  // frühere Einstellung gilt weiter als TIFF
+check(Uebertragung::bilderArt() === 'tiff', 'frühere TIFF-Einstellung übernommen');
 $fhir->fehlerEintrag = 'T2med nicht erreichbar';
 check(str_contains(wirft(fn() => Uebertragung::abschliessen($k, $fhir, $id, 'Dr. med. Erika Beispiel', true), 'Fehler beim Eintrag'), 'nicht erreichbar'), 'Fehlermeldung');
 $s = Studien::eins($id);
@@ -341,6 +346,15 @@ Uebertragung::ablage($k);
 check(json_decode((string)Studien::bild((int)$fb[0]['id'])['nas'], true) === $ort, 'Ort nachgetragen');
 Uebertragung::oeffnen($id);
 check(Studien::eins($id)['status'] === 'befund', 'wieder geöffnet');
+// Erneut senden mit Bildern als eigenem PDF (dokumentierter Weg): Befund-PDF und Bilder-PDF, kein TIFF
+Speicher::setzen('akte_bilder', 'pdf');
+[$vorDok, $vorTiff] = [count($fhir->dokumente), count($fhir->bilder)];
+Uebertragung::abschliessen($k, $fhir, $id, 'Dr. med. Erika Beispiel', true);
+$letztes = end($fhir->dokumente);
+check(count($fhir->dokumente) === $vorDok + 2 && count($fhir->bilder) === $vorTiff && str_starts_with($letztes[2], '%PDF-') && str_contains($letztes[3], 'Bilder')
+    && (int)Studien::eins($id)['tiff_ok'] === 1, 'Bilder als eigenes PDF übertragen');
+Speicher::setzen('akte_bilder', '');
+Uebertragung::ablage($k);                                           // neues Befund-PDF in den Netzwerkordner, damit spätere Zählungen stimmen
 
 // --- Symbole je Untersuchungsart, Diagnosen an allen mitgelieferten Vorlagen, Beispiel-Befund ---
 require_once dirname(__DIR__, 3) . '/core/php/Symbole.php';
