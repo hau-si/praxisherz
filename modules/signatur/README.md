@@ -24,7 +24,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   ein Vorgang der Signatur hat immer Vorrang).
 - **Einstellungen** im einheitlichen Aufbau: links die Bereiche (Pads, Pad-Software, Einwilligungen), rechts immer nur ein Bereich.
 - **Rechnungsversand:** Eine Auswahlfrage kann festlegen, wie der Patient Rechnungen bekommt (Brief, Brief mit Duplikat, E-Mail mit Passwort per SMS oder Geburtsdatum; eine Möglichkeit lässt sich vorbelegen); die Kasse übernimmt die Wahl als Voreinstellung.
-- **Ablage:** PDF und auf Wunsch ein Akteneintrag in T2med; Start aus der Kasse gibt das Dokument an die Kasse zurück, die es ablegt.
+- **Ablage:** PDF und auf Wunsch ein Akteneintrag in T2med; Start aus der Kasse gibt das Dokument an die Kasse zurück, die es ablegt. Nach Freigabe durch T2med auch nach mehr als 4 Stunden (Einstellung für Admins, nutzt die Anmeldung der Basis ohne Aufruf aus der Akte).
 
 ## Was man braucht
 

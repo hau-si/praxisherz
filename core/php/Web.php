@@ -3380,7 +3380,7 @@ final class Web {
                 case 'testmail': $c->testMail($f('an', 300)); $what = 'testmail'; break;
                 case 't2med-geraet':
                     $c->saveT2medGeraet(['client_id' => $f('client_id', 200), 'client_secret' => $f('client_secret', 500), 'auth_url' => $f('auth_url'),
-                        'client_secret_entfernen' => $f('client_secret_entfernen') === '1']);
+                        'lanr' => $f('lanr', 9), 'bsnr' => $f('bsnr', 9), 'client_secret_entfernen' => $f('client_secret_entfernen') === '1']);
                     $what = 't2med-geraet'; break;
                 case 't2med-geraet-schritt': $c->t2medGeraet($f('schritt', 20)); $what = 't2med-geraet ' . $f('schritt', 20); break;
                 case 't2med-geraet-zertifikat': $c->t2medGeraetZertifikat($f('fingerprint', 64)); $what = 't2med-geraet zertifikat'; break;
@@ -3857,8 +3857,9 @@ final class Web {
         $o = '<details class="fold"' . ($vorgang ? ' open' : '') . ' id="t2med-geraet"><summary><strong>Anmeldung ohne Aufruf aus der Akte (Device Flow)</strong> ' . $zustand . '</summary>'
             . '<p class="notice">Vorbereitet für eine spätere Freigabe durch T2med. Bitte erst nutzen, wenn T2med diese Anmeldung für Praxisherz freigegeben hat; zum Ausprobieren nur mit einer Testumgebung.</p>'
             . '<p>Damit kann Praxisherz auch ohne Klick in der Akte auf T2med zugreifen, z. B. um einen ausgefüllten Fragebogen später abzulegen. Die Praxis bestätigt die Anmeldung einmal in T2med; danach erneuert Praxisherz den Zugang selbst. '
+            . 'Für jeden solchen Eintrag sucht Praxisherz den Patienten nach Name und Geburtsdatum, nimmt ihn nur bei genau einem Treffer mit derselben Patientennummer und legt dann einen Kontext an (Arzt aus der LANR, Betriebsstätte aus der BSNR). Jedes Modul schaltet das in seinen Einstellungen selbst ein. '
             . 'Nur Module, die diese Anmeldung ausdrücklich anfordern, bekommen ein kurzlebiges Zugangstoken; Client-Secret und Refresh-Token bleiben in der Basis (nur root).</p>'
-            . '<ol class="steps"><li>In T2med unter <strong>„Drittanbieter-Zugriffe verwalten“</strong> für Praxisherz ein <strong>Client-Secret erzeugen</strong> und kopieren.</li>'
+            . '<ol class="steps"><li>In T2med unter <strong>„Drittanbieter-Zugriffe verwalten“</strong> den Zugang für Praxisherz anlegen. Das <strong>Client-Secret</strong> zeigt T2med dabei nur einmal an: gleich kopieren.</li>'
             . '<li>Client-ID und Client-Secret unten eintragen und speichern.</li><li><strong>„Anmelden“</strong> klicken und die angezeigte Adresse im Browser öffnen.</li>'
             . '<li>Dort einmal mit den <strong>Benutzerdaten aus T2med</strong> anmelden (Benutzername und Passwort wie im T2med-Client), dann den Code eingeben und den Zugriff bestätigen.</li></ol>'
             . '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('t2med-geraet', $zurueck)
@@ -3866,6 +3867,8 @@ final class Web {
             . V::input('client_secret', 'Client-Secret', 'password', '', 'maxlength="500" autocomplete="new-password" placeholder="' . V::h(($g['secret_gesetzt'] ?? false) ? 'gespeichert – leer lassen für unverändert' : '') . '"')
             . V::checkbox('client_secret_entfernen', '1', 'Gespeichertes Client-Secret entfernen', false)
             . V::input('auth_url', 'Adresse des Anmeldeservers (leer = wie FHIR-Adresse, Port 16596)', 'url', (string)($g['auth_url'] ?? ''), 'placeholder="https://t2med-server:16596"')
+            . V::input('lanr', 'LANR des Arztes für Einträge ohne Aufruf aus der Akte', 'text', (string)($g['lanr'] ?? ''), 'inputmode="numeric" pattern="[0-9]{9}" maxlength="9"')
+            . V::input('bsnr', 'BSNR der Betriebsstätte (nur nötig, wenn der Arzt in mehreren arbeitet)', 'text', (string)($g['bsnr'] ?? ''), 'inputmode="numeric" pattern="[0-9]{9}" maxlength="9"')
             . '<button>Speichern</button></form>';
         if ($g) {
             if ($vorgang) {

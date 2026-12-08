@@ -62,7 +62,11 @@ final class Connections {
         if (!preg_match('/^[A-Za-z0-9._-]{1,200}$/D', $cid)) throw new Problem('Client-ID: nur Buchstaben, Ziffern, Punkt, Binde- und Unterstrich.', 422);
         $url = trim((string)($in['auth_url'] ?? ''));
         if ($url !== '' && !preg_match('#^https://#', $url)) throw new Problem('Adresse des Anmeldeservers: bitte mit https:// angeben oder leer lassen.', 422);
-        $d = ['client_id' => $cid, 'client_secret' => (string)($in['client_secret'] ?? ''), 'auth_url' => $url];
+        foreach (['lanr' => 'LANR', 'bsnr' => 'BSNR'] as $feld => $name) {
+            $in[$feld] = trim((string)($in[$feld] ?? ''));
+            if ($in[$feld] !== '' && !preg_match('/^\d{9}$/D', $in[$feld])) throw new Problem($name . ': neun Ziffern.', 422);
+        }
+        $d = ['client_id' => $cid, 'client_secret' => (string)($in['client_secret'] ?? ''), 'auth_url' => $url, 'lanr' => $in['lanr'], 'bsnr' => $in['bsnr']];
         if (($in['client_secret_entfernen'] ?? false) === true) $d['client_secret_entfernen'] = true;
         $this->write(['action' => 't2med-geraet', 'daten' => $d]);
     }

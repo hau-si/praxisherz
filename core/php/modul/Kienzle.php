@@ -231,7 +231,8 @@ final class KienzleModul {
     /**
      * Zugang zu T2med ohne Aufruf aus der Akte (OAuth Device Flow, vorbereitet; Basis ab 0.22.0-beta.204). Nur für Module, die in
      * [[connections]] „t2med_geraet“ anmelden und die Praxis unter Einrichtung → T2med angemeldet hat. Liefert
-     * ['token' => Bearer-Token, 'bis' => Ablauf, 'base_url' => FHIR-Adresse] oder null (nicht angemeldet, abgelaufen).
+     * ['token' => Bearer-Token, 'bis' => Ablauf, 'base_url' => FHIR-Adresse, 'lanr' => LANR, 'bsnr' => BSNR] oder null (nicht angemeldet, abgelaufen).
+     * Den Kontext für einen Patienten legt KienzleFhir::kontextOhneAkte() an.
      * Mit dem Token legt das Modul per KienzleT2med::kontextRessource() selbst einen Kontext an (POST /Encounter, ab T2med 26.10).
      */
     public function t2medZugang(int $puffer = 30): ?array {
@@ -240,7 +241,8 @@ final class KienzleModul {
         if ($datei === '' || !str_ends_with($datei, '/' . $this->id . '.json')) return null;
         $d = json_decode((string)@file_get_contents($datei), true);
         if (!is_array($d) || !is_string($d['token'] ?? null) || $d['token'] === '' || (int)($d['bis'] ?? 0) <= time() + $puffer) return null;
-        return ['token' => $d['token'], 'bis' => (int)$d['bis'], 'base_url' => (string)($d['base_url'] ?? '')];
+        $nr = static fn($x) => is_string($x) && preg_match('/^\d{9}$/D', $x) ? $x : '';
+        return ['token' => $d['token'], 'bis' => (int)$d['bis'], 'base_url' => (string)($d['base_url'] ?? ''), 'lanr' => $nr($v['lanr'] ?? ''), 'bsnr' => $nr($v['bsnr'] ?? '')];
     }
 
     /** Eigenes Geheimnis verschlüsseln (z. B. Letterxpress- oder SumUp-Schlüssel). Schlüssel nur für dieses Modul lesbar. */
@@ -490,6 +492,7 @@ final class KienzleModul {
 final class KienzleT2med {
     public const KONTEXT = 'https://fhir.t2med.de/identifier/kontext';
     public const ENCOUNTER = 'https://fhir.t2med.de/StructureDefinition/FhirApiEncounter|1.0.0';
+    public const ENCOUNTER_PROFIL = self::ENCOUNTER;
     private const ID = '/^[A-Za-z0-9._-]{1,128}$/D';
 
     /** Patient nach Name und Geburtsdatum (JJJJ-MM-TT), z. B. /Patient?family=Mustermann&given=Max&birthdate=1970-04-01. */
@@ -528,7 +531,7 @@ final class KienzleT2med {
 
     /** Kontext-ID aus dem Location-Kopf der Antwort auf POST /Encounter (…/Encounter/<ID>/_history/0), sonst null. */
     public static function kontextAusLocation(string $location): ?string {
-        return preg_match('~/Encounter/([A-Za-z0-9._-]{1,128})(?:/_history/[^/]*)?/?$~', trim($location), $m) ? $m[1] : null;
+        return preg_match('~(?:^|/)Encounter/([A-Za-z0-9._-]{1,128})(?:/_history/[^/]*)?/?$~', trim($location), $m) ? $m[1] : null;
     }
 }
 
@@ -692,6 +695,75 @@ class KienzleFhir {
             'content' => [['attachment' => ['contentType' => $typ, 'title' => $dateiname, 'creation' => $iso, 'data' => base64_encode($inhalt)]]]];
     }
 
+    /**
+     * Kontext ohne Aufruf aus der Akte (Device Flow, Basis ab 0.22.0-beta.213): Patient nach Name und Geburtsdatum suchen
+     * (GET /Patient?family&given&birthdate), nur bei genau einem Treffer mit derselben Patientennummer; Arztrolle über die LANR
+     * (GET /Practitioner?identifier), Betriebsstätte über GET /Organization?practitioner (bei mehreren nach der BSNR); dann
+     * POST /Encounter (createKontext, ab T2med 26.10) und zur Sicherheit GET /Patient?identifier=<kontext> (muss derselbe Patient sein).
+     * $zugang = KienzleModul::t2medZugang(), $patient mit nachname, vorname, geburtsdatum (JJJJ-MM-TT), nummer. Kennt das Modul die
+     * T2med-ID des Patienten ('pid', aus einem früheren Aufruf aus der Akte), wird er stattdessen direkt gelesen (GET /Patient/{id}) und
+     * muss im Geburtsdatum (und, falls angegeben, in der Patientennummer) übereinstimmen. Liefert die Kontext-ID
+     * und den Patienten (patientLesen); wirft mit verständlicher Meldung. Jeder Schritt einzeln, keine Massenabfrage.
+     * @return array{kontext:string,patient:array}
+     */
+    public function kontextOhneAkte(array $zugang, array $patient): array {
+        $token = (string)($zugang['token'] ?? '');
+        if ($token === '') throw new RuntimeException('Keine Anmeldung ohne Aufruf aus der Akte (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte).');
+        $lanr = (string)($zugang['lanr'] ?? '');
+        if (!preg_match('/^\d{9}$/D', $lanr)) throw new RuntimeException('Für Einträge ohne Aufruf aus der Akte fehlt die LANR (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte).');
+        $nummer = ltrim(trim((string)($patient['nummer'] ?? '')), '0');
+        $pid = (string)($patient['pid'] ?? '');
+        if ($pid !== '' && !preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $pid)) $pid = '';
+        if ($pid === '' && ($nummer === '' || !preg_match('/^[1-9][0-9]{0,11}$/D', $nummer)))
+            throw new RuntimeException('Ohne Patientennummer legt Praxisherz nichts ohne Aufruf aus der Akte ab. Bitte den Patienten aus T2med öffnen.');
+        $basis = $this->basisUrl();
+        $liste = function (array $a, string $typ): array {
+            if ($a['status'] !== 200) throw new RuntimeException('T2med hat die Suche abgelehnt (HTTP ' . $a['status'] . ').' . ($a['status'] === 401 || $a['status'] === 403 ? ' Anmeldung ohne Aufruf aus der Akte und API-Schlüssel prüfen.' : ''));
+            $b = $a['body']; $r = [];
+            if (($b['resourceType'] ?? '') === $typ) $r[] = $b;
+            elseif (($b['resourceType'] ?? '') === 'Bundle') foreach ($b['entry'] ?? [] as $e) if (($e['resource']['resourceType'] ?? '') === $typ) $r[] = $e['resource'];
+            return $r;
+        };
+        $treffer = [];
+        if ($pid !== '') {
+            $a = $this->anfrage($basis . '/Patient/' . rawurlencode($pid), $token);
+            if ($a['status'] === 404) throw new RuntimeException('Den Patienten gibt es in T2med nicht (mehr). Bitte aus T2med öffnen.');
+            foreach ($liste($a, 'Patient') as $r) {
+                $p = self::patientLesen($r);
+                if ($p['id'] === $pid && $p['geburtsdatum'] !== '' && $p['geburtsdatum'] === ($patient['geburtsdatum'] ?? '') && ($nummer === '' || $p['nummer'] === $nummer)) $treffer[$pid] = $p;
+            }
+            if (!$treffer) throw new RuntimeException('Geburtsdatum oder Patientennummer passen nicht zum Patienten in T2med. Nichts abgelegt; bitte aus T2med öffnen.');
+        } else foreach ($liste($this->anfrage($basis . KienzleT2med::patientSuche((string)($patient['nachname'] ?? ''), (string)($patient['vorname'] ?? ''), (string)($patient['geburtsdatum'] ?? '')), $token), 'Patient') as $r) {
+            $p = self::patientLesen($r);
+            if ($p['nummer'] === $nummer && $p['geburtsdatum'] === $patient['geburtsdatum'] && preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $p['id'])) $treffer[$p['id']] = $p;
+        }
+        if (count($treffer) !== 1) throw new RuntimeException(count($treffer) === 0
+            ? 'In T2med gibt es keinen Patienten mit diesem Namen, Geburtsdatum und dieser Patientennummer. Bitte den Patienten aus T2med öffnen.'
+            : 'Der Patient ist in T2med nicht eindeutig. Bitte aus T2med öffnen.');
+        $p = reset($treffer);
+        $aerzte = $liste($this->anfrage($basis . KienzleT2med::arztSuche('', $lanr), $token, 'GET', null, [], ''), 'Practitioner');
+        if (count($aerzte) !== 1 || !is_string($aerzte[0]['id'] ?? null)) throw new RuntimeException('Zur LANR gibt es in T2med ' . (count($aerzte) ? 'mehrere Arztrollen' : 'keine Arztrolle') . '.');
+        $arzt = $aerzte[0]['id'];
+        $orte = $liste($this->anfrage($basis . KienzleT2med::ortSuche($arzt), $token, 'GET', null, [], ''), 'Organization');
+        $bsnr = (string)($zugang['bsnr'] ?? '');
+        if ($bsnr !== '') $orte = array_values(array_filter($orte, static function ($o) use ($bsnr) {
+            foreach ((array)($o['identifier'] ?? []) as $i) if (is_array($i) && ($i['value'] ?? '') === $bsnr) return true;
+            return false;
+        }));
+        if (count($orte) !== 1 || !is_string($orte[0]['id'] ?? null))
+            throw new RuntimeException(count($orte) ? 'Der Arzt arbeitet in mehreren Betriebsstätten: bitte die BSNR eintragen (Einrichtung → T2med).' : 'Zur LANR' . ($bsnr !== '' ? ' und BSNR' : '') . ' gibt es in T2med keine Betriebsstätte.');
+        $a = $this->anfrage($basis . '/Encounter', $token, 'POST', KienzleT2med::kontextRessource($p['id'], $arzt, $orte[0]['id']), [], KienzleT2med::ENCOUNTER_PROFIL);
+        $kontext = KienzleT2med::kontextAusLocation((string)($a['location'] ?? '')) ?? (($a['body']['resourceType'] ?? '') === 'Encounter' && is_string($a['body']['id'] ?? null) ? $a['body']['id'] : null);
+        if ($a['status'] < 200 || $a['status'] > 299 || $kontext === null) {
+            static::antwortPruefen($a['status'] >= 200 && $a['status'] < 300 ? 502 : $a['status'], $a['body']);
+            throw new RuntimeException('T2med hat keinen Kontext angelegt.');
+        }
+        self::kontextPruefen($kontext);
+        $kontrolle = $this->patient($kontext, $token);
+        if ($kontrolle['id'] !== $p['id']) throw new RuntimeException('Der neue Kontext gehört zu einem anderen Patienten. Nichts abgelegt.');
+        return ['kontext' => $kontext, 'patient' => $kontrolle];
+    }
+
     /** Titel ohne Steuerzeichen bzw. als Dateiname (nur einfache Zeichen, höchstens 80). */
     public static function titel(string $titel, string $ersatz): string {
         return trim(preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $titel) ?? '') ?: $ersatz;
@@ -755,7 +827,7 @@ class KienzleFhir {
     /**
      * Eine Anfrage an T2med. Bei Körper wird er als JSON geschickt (Content-Type application/fhir+json, sofern nicht in $mehr).
      * $profil = Kopf X-FHIR-Profile ('' = ohne). Tests überschreiben diese Methode.
-     * @return array{status:int,body:mixed}
+     * @return array{status:int,body:mixed,location?:string}
      */
     protected function anfrage(string $url, string $token, string $methode = 'GET', ?array $body = null, array $mehr = [], string $profil = self::PATIENT): array {
         $key = (string)($this->v['api_key'] ?? '');
@@ -767,10 +839,14 @@ class KienzleFhir {
             $profil !== '' ? ['X-FHIR-Profile: ' . $profil] : [], ['X-TreatWarningAsError: true'],
             ($senden || static::PREFER_LESEN) ? ['Prefer: return=OperationOutcome'] : [], ['User-Agent: ' . static::AGENT],
             $senden && !$hatTyp ? ['Content-Type: application/fhir+json'] : [], $mehr);
-        $roh = ''; $zuGross = false; $grenze = static::GRENZE;
+        $roh = ''; $zuGross = false; $grenze = static::GRENZE; $location = '';
         $curl = curl_init($url);
         $opt = [CURLOPT_HTTPHEADER => $kopf, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => $senden ? static::ZEIT_SCHREIBEN : static::ZEIT_LESEN,
             CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_HEADERFUNCTION => static function ($ch, string $z) use (&$location): int {
+                if (stripos($z, 'location:') === 0) $location = trim(substr($z, 9));
+                return strlen($z);
+            },
             CURLOPT_WRITEFUNCTION => static function ($ch, string $c) use (&$roh, &$zuGross, $grenze): int {
                 if (strlen($roh) + strlen($c) > $grenze) { $zuGross = true; return 0; }
                 $roh .= $c; return strlen($c);
@@ -787,7 +863,7 @@ class KienzleFhir {
         $curl = null;
         if ($fehler || $zuGross) throw new RuntimeException('T2med ist nicht erreichbar oder das Zertifikat passt nicht (cURL ' . $fehler . '). Verbindung unter Einrichtung → T2med prüfen.');
         $json = json_decode($roh, true);
-        return ['status' => $status, 'body' => is_array($json) ? $json : null];
+        return ['status' => $status, 'body' => is_array($json) ? $json : null, 'location' => mb_substr($location, 0, 500)];
     }
 
     /** Bindung an den öffentlichen Schlüssel des Zertifikats (sha256//…). */

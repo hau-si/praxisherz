@@ -36,6 +36,20 @@ final class Start {
         return ['url' => 'https://' . $host . '/#launch=' . $code . '&m=fragebogen'];
     }
 
+    /**
+     * Kontext aus der Anmeldung ohne Aufruf aus der Akte merken (ohne Token: das kurzlebige Zugangstoken der Basis wird bei jedem Lauf
+     * frisch gelesen), höchstens 4 Stunden wie ein Aufruf aus T2med. Liefert den Patienten mit „kontext“ wie patient().
+     */
+    public static function ohneAkte(string $kontext, array $p, ?int $jetzt = null): array {
+        \KienzleFhir::kontextPruefen($kontext);
+        $jetzt ??= time();
+        $patient = ['pid' => $p['id'], 'name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum'], 'telefon' => $p['telefon'], 'email' => $p['email'],
+            'geschlecht' => Boegen::geschlecht((string)($p['geschlecht'] ?? '')), 'ohne_akte' => true];
+        Speicher::pdo()->prepare('INSERT OR REPLACE INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')
+            ->execute([$kontext, (string)json_encode($patient, JSON_UNESCAPED_UNICODE), '', $jetzt + self::KONTEXT_DAUER]);
+        return self::patient($kontext, $jetzt) ?? throw new \RuntimeException('Kontext ließ sich nicht merken.');
+    }
+
     /** Startcode einmal einlösen: Patient mit Kontext und „ziel“ ('' oder 'scores'), oder null. */
     public static function einloesen(string $code, ?int $jetzt = null): ?array {
         if (!preg_match('/^[0-9a-f]{64}$/D', $code)) return null;
@@ -64,8 +78,10 @@ final class Start {
         if (self::patient($kontext, $jetzt) === null) return null;
         $s = Speicher::pdo()->prepare('SELECT token FROM kontexte WHERE kontext = ?');
         $s->execute([$kontext]);
+        $wert = (string)$s->fetchColumn();
+        if ($wert === '') return null;                         // Kontext aus der Anmeldung ohne Aufruf aus der Akte: Token der Basis
         try {
-            return $k->entschluesseln((string)$s->fetchColumn(), 't2med');
+            return $k->entschluesseln($wert, 't2med');
         } catch (\Throwable) {
             return null;
         }
