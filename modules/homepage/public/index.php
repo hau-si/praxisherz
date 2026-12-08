@@ -149,7 +149,8 @@ try {
                 case 'anfrage':
                     // Online-Anfrage (Rezept, Überweisung, Sonstiges): Einstellungen speichern und mit dem Schlüssel an die Homepage übertragen.
                     $darf($r['admin']);
-                    Anfragen::speichern($k, !empty($_POST['aktiv']), !empty($_POST['knopf']), is_array($_POST['arten'] ?? null) ? $_POST['arten'] : []);
+                    Anfragen::speichern($k, !empty($_POST['aktiv']), !empty($_POST['knopf']), is_array($_POST['arten'] ?? null) ? $_POST['arten'] : [],
+                        is_string($_POST['termin'] ?? null) ? $_POST['termin'] : '');
                     $s = Homepage::eingerichtet() ? Homepage::uebertragen($k) : ['ok' => true];
                     hp_weiter($base . '/einrichtung', $s['ok'] ? 'anfrage' : '', $s['ok'] ? '' : $s['meldung'], '#anfrage');
                 case 'bewertung':

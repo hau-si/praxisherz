@@ -103,12 +103,25 @@ final class Akte {
         $d = is_array($v['daten'] ?? null) ? $v['daten'] : [];
         $w = static fn(string $k): string => is_scalar($d[$k] ?? null) && !in_array(trim((string)$d[$k]), ['', 'unbekannt'], true) ? trim((string)$d[$k]) : '';
         $quelle = ($d['quelle'] ?? '') === 'homepage' ? 'Online-Anfrage über die Homepage' : 'Anliegen am Telefon';
+        $teile = self::teile($w);
+        // Mehrere Anliegen (auch Online-Anfrage mit Rezept und Überweisungen): je Anliegen Art und Inhalt.
+        foreach ((array)($d['anliegen_liste'] ?? []) as $i => $a) {
+            if (!is_array($a)) continue;
+            $wa = static fn(string $k): string => is_scalar($a[$k] ?? null) && !in_array(trim((string)$a[$k]), ['', 'unbekannt'], true) ? trim((string)$a[$k]) : '';
+            $innen = self::teile($wa);
+            $teile[] = ($i + 1) . '. ' . (Vorgaenge::TYPEN[(string)($a['typ'] ?? '')] ?? 'Anliegen') . ($innen ? ' (' . implode(', ', $innen) . ')' : '');
+        }
+        $art = Vorgaenge::TYPEN[(string)($v['typ'] ?? '')] ?? 'Anliegen';
+        return mb_substr($quelle . ' – ' . $art . ($teile ? ': ' . implode('. ', $teile) : '') . '.', 0, 2000);
+    }
+
+    /** Inhalt eines Anliegens als kurze Teile (Medikamente, Überweisung, Grund, Anliegen, Abgabe). @param callable(string):string $w */
+    private static function teile(callable $w): array {
         $teile = [];
         if ($w('medikamente') !== '') $teile[] = 'Medikamente: ' . implode('; ', array_filter(array_map('trim', preg_split('/\n+/', $w('medikamente')) ?: [])));
         if ($w('fachrichtung') !== '') $teile[] = 'Überweisung zu: ' . $w('fachrichtung');
         foreach (['grund' => 'Grund', 'anliegen' => 'Anliegen', 'abgabe' => 'Abgabe'] as $f => $l) if ($w($f) !== '') $teile[] = $l . ': ' . preg_replace('/\s*\n\s*/', ' ', $w($f));
-        $art = Vorgaenge::TYPEN[(string)($v['typ'] ?? '')] ?? 'Anliegen';
-        return mb_substr($quelle . ' – ' . $art . ($teile ? ': ' . implode('. ', $teile) : '') . '.', 0, 2000);
+        return $teile;
     }
 
     /** Eintrag schreiben (nur bei passendem Patienten) und am Anliegen festhalten. */

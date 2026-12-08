@@ -18,7 +18,10 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   der ärztliche Bereitschaftsdienst.
 - **Praxis bewerten:** Knopf auf der Homepage (schwebend oder per Kurzcode `[praxisherz_bewertung]`), der zur anonymen Bewertung des Moduls Fragebogen führt.
   Einschalten unter Homepage → Einrichtung → „Praxis bewerten“; Fragen und Auswertung stehen im Modul Fragebogen.
-- **Online-Anfrage** (Rezept, Überweisung, Sonstiges): Formular über den schwebenden Knopf auf jeder Seite oder den Kurzcode `[praxisherz_anfrage]`.
+- **Online-Anfrage** (Termin buchen, Rezept, Überweisung, Sonstiges): Kacheln mit Symbol über den schwebenden Knopf auf jeder Seite oder den Kurzcode `[praxisherz_anfrage]`.
+  Rezept, eine oder mehrere Überweisungen und Sonstiges lassen sich gemeinsam ankreuzen; Name, Geburtsdatum und Telefon nur einmal, „+ Weiteres Anliegen“
+  nach dem Absenden behält sie. Im Telefon wird daraus eine Karte (bei mehreren Anliegen mit Haken je Anliegen). „Termin buchen“ öffnet den unter
+  Einrichtung → Online-Anfrage eingetragenen Link der Online-Terminbuchung (z. B. T2med) in einer neuen Seite.
   Der Browser verschlüsselt die Anfrage (ECDH P-256, AES-256-GCM); WordPress speichert nur Geheimtext, der Praxisserver holt jede Minute ab
   (kein offener Zugang zum Server) und gibt sie verschlüsselt an das Modul **Telefon** (Anliegen „Homepage · Rezept“ usw.). Spamschutz ohne
   Fremddienst: Fangfeld, Mindestzeit mit einmal gültigem Ticket, Rechenaufgabe im Browser, Grenzen je Anschluss und Tag. Einschalten unter

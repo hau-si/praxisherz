@@ -45,14 +45,20 @@ register_shutdown_function(static function () use ($dir, &$server) {
 $k = new KienzleModul('homepage', ['KIENZLE_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel");
 
 // ---- Einstellungen und Schlüssel ----
-check(Anfragen::einstellungen() === ['aktiv' => false, 'knopf' => true, 'arten' => ['rezept', 'ueberweisung', 'sonstiges']] && Anfragen::fuerHomepage($k) === null, 'aus: nichts an die Homepage');
+check(Anfragen::einstellungen() === ['aktiv' => false, 'knopf' => true, 'arten' => ['rezept', 'ueberweisung', 'sonstiges'], 'termin' => ''] && Anfragen::fuerHomepage($k) === null, 'aus: nichts an die Homepage');
 wirft(fn() => Anfragen::speichern($k, true, true, ['gibtsnicht']), 'ohne Art', 'mindestens eine Art');
 Anfragen::speichern($k, true, false, ['rezept', 'sonstiges', 'x']);
 $fh = Anfragen::fuerHomepage($k);
 check($fh['arten'] === ['rezept', 'sonstiges'] && $fh['knopf'] === false && strlen((string)base64_decode($fh['schluessel'])) === 91, 'Einstellungen und öffentlicher Schlüssel');
 check(str_starts_with(Speicher::wert('anfrage_geheim'), 'v1:') && !str_contains(Speicher::wert('anfrage_geheim'), 'PRIVATE'), 'geheimer Schlüssel nur verschlüsselt');
 check(Anfragen::schluessel($k)['oeffentlich'] === $fh['schluessel'], 'Schlüssel bleibt');
-Anfragen::speichern($k, true, true, ['rezept', 'ueberweisung', 'sonstiges']);
+// Link zur Terminbuchung (T2med): nur https; allein (ohne Art) genügt er auch.
+foreach (['http://termine.example.org', 'https://termine.example.org/a b', 'javascript:alert(1)', 'https://termine.example.org/"x', 'https://' . str_repeat('a', 500)] as $falsch) {
+    wirft(fn() => Anfragen::speichern($k, true, true, ['rezept'], $falsch), 'Terminlink abgelehnt: ' . substr($falsch, 0, 40), 'https://');
+}
+Anfragen::speichern($k, true, true, [], 'https://termine.example.org/praxis-beispiel?ort=1#buchen');
+check(Anfragen::fuerHomepage($k)['termin'] === 'https://termine.example.org/praxis-beispiel?ort=1#buchen' && Anfragen::fuerHomepage($k)['arten'] === [], 'nur Terminbuchung');
+Anfragen::speichern($k, true, true, ['rezept', 'ueberweisung', 'sonstiges'], 'https://termine.example.org/praxis-beispiel');
 $geheim = openssl_pkey_get_private($k->entschluesseln(Speicher::wert('anfrage_geheim'), 'anfrage'));
 
 // ---- Verschlüsselung im Browser, Entschlüsseln auf dem Praxisserver ----
@@ -99,9 +105,38 @@ foreach ([
 }
 check(!isset(Anfragen::pruefen($rezept, $t)['payload']['pruefen']), 'gute Anfrage ohne Hinweis');
 check(Anfragen::pruefen(array_replace($rezept, ['geburtsdatum' => '<b>1960']), $t)['payload']['geburtsdatum'] === '1960', 'ungültiges Geburtsdatum nur mit Ziffern übernommen');
+// Mehrere Anliegen in einer Anfrage (Plugin ab 0.8.0, Aufbau wie datenAus in anfrage.js): im Telefon eine Karte „Mehrere Anliegen“.
+$stamm = ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1960-02-01', 'telefon' => '0123 456789', 'einwilligung' => true];
+$mehr = $stamm + ['anliegen' => [
+    ['art' => 'rezept', 'medikamente' => [['name' => 'Ramipril', 'staerke' => '5 mg', 'menge' => 'N3']], 'abgabe' => 'abholen'],
+    ['art' => 'ueberweisung', 'fachrichtung' => 'Kardiologie', 'grund' => 'Kontrolle', 'abgabe' => 'post'],
+    ['art' => 'ueberweisung', 'fachrichtung' => 'Orthopädie', 'grund' => '', 'abgabe' => 'post'],
+    ['art' => 'sonstiges', 'nachricht' => 'Bitte AU in Kopie.'],
+]];
+$v = Anfragen::pruefen($mehr, $t);
+$l = $v['payload']['anliegen_liste'] ?? [];
+check($v['typ'] === 'mehrere_anliegen' && $v['payload']['nachname'] === 'Mustermann' && count($l) === 4 && !isset($v['payload']['pruefen'])
+    && $l[0] === ['typ' => 'rezeptbestellung', 'medikamente' => 'Ramipril – 5 mg N3', 'abgabe' => 'In der Praxis abholen']
+    && $l[1] === ['typ' => 'ueb_req', 'fachrichtung' => 'Kardiologie', 'grund' => 'Kontrolle', 'abgabe' => 'Per Post'] && $l[2]['fachrichtung'] === 'Orthopädie'
+    && $l[3] === ['typ' => 'sonstiges', 'anliegen' => 'Bitte AU in Kopie.'], 'mehrere Anliegen gebündelt: ' . json_encode($v, JSON_UNESCAPED_UNICODE));
+$eins = Anfragen::pruefen($stamm + ['anliegen' => [['art' => 'ueberweisung', 'fachrichtung' => 'Kardiologie', 'grund' => '', 'abgabe' => 'abholen']]], $t);
+check($eins['typ'] === 'ueb_req' && $eins['payload']['fachrichtung'] === 'Kardiologie' && !isset($eins['payload']['anliegen_liste']), 'ein Anliegen in neuer Form wie bisher');
+$viele = Anfragen::pruefen($stamm + ['anliegen' => array_merge(array_fill(0, 7, ['art' => 'ueberweisung', 'fachrichtung' => 'Kardiologie', 'abgabe' => 'post']),
+    [['art' => 'rezept', 'medikamente' => [['name' => 'A']], 'abgabe' => 'karte'], ['art' => 'rezept', 'medikamente' => [['name' => 'B']], 'abgabe' => 'karte']])], $t)['payload'];
+check(count($viele['anliegen_liste']) === Anfragen::MAX_UEBERWEISUNGEN + 1 && str_contains($viele['pruefen'], 'zu viele Anliegen'), 'höchstens 5 Überweisungen und ein Rezept, Rest mit Hinweis');
+wirft(fn() => Anfragen::pruefen($stamm + ['anliegen' => [['art' => 'termin']]], $t), 'unbekannte Art in der Liste', 'Art');
+wirft(fn() => Anfragen::pruefen($stamm + ['anliegen' => [
+    ['art' => 'sonstiges', 'nachricht' => 'http://a.example.org http://b.example.org'], ['art' => 'ueberweisung', 'fachrichtung' => 'www.c.example.org']]], $t), 'Spam-Links über mehrere Anliegen');
 
 // ---- Plugin: Einstellungen, Ticket, Rechenaufgabe, Spamschutz ----
-check(praxisherz_anfrage_bereinigen(['schluessel' => $fh['schluessel'], 'arten' => ['sonstiges', 'termin'], 'knopf' => true]) === ['schluessel' => $fh['schluessel'], 'arten' => ['sonstiges'], 'knopf' => true], 'Plugin übernimmt Einstellungen');
+check(praxisherz_anfrage_bereinigen(['schluessel' => $fh['schluessel'], 'arten' => ['sonstiges', 'termin'], 'knopf' => true]) === ['schluessel' => $fh['schluessel'], 'arten' => ['sonstiges'], 'knopf' => true, 'termin' => ''], 'Plugin übernimmt Einstellungen');
+check(praxisherz_anfrage_bereinigen(['schluessel' => $fh['schluessel'], 'arten' => [], 'knopf' => true, 'termin' => 'https://termine.example.org/x']) === ['schluessel' => $fh['schluessel'], 'arten' => [], 'knopf' => true, 'termin' => 'https://termine.example.org/x']
+    && praxisherz_anfrage_bereinigen(['schluessel' => $fh['schluessel'], 'arten' => [], 'termin' => 'http://termine.example.org/x']) === null
+    && praxisherz_anfrage_bereinigen(['schluessel' => $fh['schluessel'], 'arten' => ['rezept'], 'termin' => 'javascript:alert(1)'])['termin'] === '', 'Plugin: Terminlink nur https');
+foreach (['https://termine.example.org/praxis?x=1#a', 'http://termine.example.org', 'https://a.example.org/<b>', 'https://a.example.org/ x'] as $u) {
+    check(Anfragen::terminGueltig($u) === praxisherz_anfrage_termin($u), 'Terminlink gleich geprüft in Modul und Plugin: ' . $u);
+}
+check(PRAXISHERZ_ANFRAGE_UEBERWEISUNGEN === Anfragen::MAX_UEBERWEISUNGEN && PRAXISHERZ_ANFRAGE_TERMIN_MAX === Anfragen::TERMIN_MAX, 'Grenzen gleich in Modul und Plugin');
 check(praxisherz_anfrage_bereinigen(['schluessel' => base64_encode(random_bytes(91)), 'arten' => ['rezept']]) === null && praxisherz_anfrage_bereinigen(['schluessel' => $fh['schluessel'], 'arten' => []]) === null, 'Plugin verwirft fremden Schlüssel, leere Arten');
 check(praxisherz_anfrage_pow_ok('t', rechnen('t', 12), 12) && !praxisherz_anfrage_pow_ok('t', 'x', 1), 'Rechenaufgabe');
 $jsZahl = trim((string)shell_exec('node -e ' . escapeshellarg('require(process.argv[1]).rechnen("abc.1", 10).then(n => process.stdout.write(n))') . ' ' . escapeshellarg(dirname(__DIR__) . '/wordpress/praxisherz-hinweise/anfrage.js')));
@@ -205,10 +240,18 @@ unset($_SERVER['REMOTE_ADDR']);
 update_option('praxisherz_anfrage', ['schluessel' => $fh['schluessel'], 'arten' => ['rezept', 'ueberweisung', 'sonstiges'], 'knopf' => true]);
 $form = ($GLOBALS['wp_kurzcodes']['praxisherz_anfrage'])();
 check(str_contains($form, 'data-schluessel="' . $fh['schluessel'] . '"') && str_contains($form, 'data-route="https://www.example.org/?rest_route=/praxisherz/v1"')
-    && substr_count($form, 'name="art"') === 3 && str_contains($form, 'name="webseite" tabindex="-1"') && str_contains($form, 'name="einwilligung" required')
+    && substr_count($form, 'name="art"') === 3 && substr_count($form, 'class="ph-af-sym"') >= 6 && str_contains($form, 'name="webseite" tabindex="-1"') && str_contains($form, 'name="einwilligung" required')
     && str_contains($form, 'data-art="ueberweisung"') && str_contains($form, 'Im Notfall 112'), 'Formular');
 ob_start(); do_action('wp_footer'); $fuss = ob_get_clean();
-check(str_contains($fuss, '<button type="button" class="ph-af-knopf" aria-haspopup="dialog">Rezept · Überweisung · Anfrage</button>') && str_contains($fuss, '<dialog class="ph-af-fenster"'), 'Knopf und Fenster');
+check(str_contains($fuss, '<span>Rezept · Überweisung · Anfrage</span></button>') && str_contains($fuss, '<dialog class="ph-af-fenster"') && !str_contains($fuss, 'Termin buchen'), 'Knopf und Fenster');
+update_option('praxisherz_anfrage', ['schluessel' => $fh['schluessel'], 'arten' => ['rezept', 'ueberweisung'], 'knopf' => true, 'termin' => 'https://termine.example.org/praxis?a=1&b=2']);
+ob_start(); do_action('wp_footer'); $fuss = ob_get_clean();
+check(str_contains($fuss, '<span>Termin · Rezept · Überweisung</span>') && substr_count($fuss, 'href="https://termine.example.org/praxis?a=1&amp;b=2" target="_blank" rel="noopener"') === 2
+    && str_contains($fuss, 'class="ph-af-neu">+ Weiteres Anliegen') && str_contains($fuss, '+ weitere Überweisung') && str_contains($fuss, 'data-max="' . Anfragen::MAX_UEBERWEISUNGEN . '"')
+    && substr_count($fuss, 'type="checkbox" name="art"') === 2 && str_contains($fuss, 'form="ph-af-f-form"') && str_contains($fuss, '<form class="ph-af" id="ph-af-f-form"'), 'Kacheln mit Termin (neue Seite), mehrere Überweisungen, weiteres Anliegen');
+update_option('praxisherz_anfrage', ['schluessel' => $fh['schluessel'], 'arten' => [], 'knopf' => true, 'termin' => 'https://termine.example.org/praxis']);
+$nur = ($GLOBALS['wp_kurzcodes']['praxisherz_anfrage'])();
+check(str_contains($nur, 'Termin buchen') && !str_contains($nur, '<form'), 'nur Terminbuchung: Kachel ohne Formular');
 update_option('praxisherz_anfrage', ['schluessel' => $fh['schluessel'], 'arten' => ['sonstiges'], 'knopf' => false]);
 ob_start(); do_action('wp_footer'); $fuss = ob_get_clean();
 check(!str_contains($fuss, 'ph-af-knopf') && str_contains(($GLOBALS['wp_kurzcodes']['praxisherz_anfrage'])(), 'ph-af-einzeln'), 'ohne Knopf; eine Art ohne Reiter');

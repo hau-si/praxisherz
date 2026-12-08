@@ -79,6 +79,12 @@ check(Akte::passt($rezept, $p) && !Akte::passt(['daten' => ['vorname' => 'Max', 
     && !Akte::passt(['daten' => ['vorname' => 'Moritz', 'nachname' => 'Mustermann']], $p) && Akte::passt(['daten' => ['nachname' => 'MUSTERMANN', 'geburtsdatum' => '1. Februar 1960']], $p)
     && !Akte::passt(['daten' => ['nachname' => 'unbekannt']], $p), 'Patient passt nur bei gleichem Namen und Geburtsdatum');
 check(Akte::text($rezept) === 'Online-Anfrage über die Homepage – Rezept: Medikamente: Ramipril – 5 mg N3; Metformin – 1000 mg. Abgabe: E-Rezept auf die Versichertenkarte.', 'Vorschlag: ' . Akte::text($rezept));
+$mehr = ['typ' => 'mehrere_anliegen', 'daten' => ['quelle' => 'homepage', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'anliegen_liste' => [
+    ['typ' => 'rezeptbestellung', 'medikamente' => "Ramipril – 5 mg N3", 'abgabe' => 'In der Praxis abholen'],
+    ['typ' => 'ueb_req', 'fachrichtung' => 'Kardiologie', 'abgabe' => 'Per Post'], ['typ' => 'ueb_req', 'fachrichtung' => 'Orthopädie']]]];
+check(Akte::text($mehr) === 'Online-Anfrage über die Homepage – Mehrere Anliegen: 1. Rezept (Medikamente: Ramipril – 5 mg N3, Abgabe: In der Praxis abholen). '
+    . '2. Überweisung (Überweisung zu: Kardiologie, Abgabe: Per Post). 3. Überweisung (Überweisung zu: Orthopädie).', 'Vorschlag bei mehreren Anliegen: ' . Akte::text($mehr));
+check(Antworttexte::einsetzen('{{medikamente}} / {{fachrichtung}}', $mehr, []) === 'Ramipril – 5 mg N3 / Kardiologie, Orthopädie', 'Platzhalter aus mehreren Anliegen');
 // Anliegen im Ordner anlegen (Format 2 wie von der Homepage) und Eintrag schreiben
 mkdir("$dir/daten/kienzlefon/vorgaenge", 0700, true);
 $k->verschluesseln('x', 'vorgaenge');

@@ -1,7 +1,7 @@
 === Praxisherz-Hinweise ===
 Requires at least: 5.3
 Requires PHP: 7.4
-Stable tag: 0.3.0
+Stable tag: 0.8.0
 License: MIT
 
 Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage der Praxis an.
@@ -18,6 +18,11 @@ Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnu
 * Kasten Startseite: über dem Inhalt der Startseite.
 * Fenster: öffnet sich einmal je Browser-Sitzung.
 * Kurzcode: an der Stelle von [praxisherz_hinweise] in einer Seite oder einem Widget.
+
+== Online-Anfrage ==
+
+[praxisherz_anfrage] bzw. der schwebende Knopf: Kacheln „Termin buchen“ (Link der Praxis, neue Seite), Rezept, Überweisung, Sonstiges.
+Mehreres lässt sich gemeinsam ankreuzen, auch mehrere Überweisungen. Der Browser verschlüsselt alles; WordPress speichert nur Geheimtext.
 
 == Öffnungszeiten ==
 

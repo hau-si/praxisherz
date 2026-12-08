@@ -1,5 +1,18 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.25
+
+- **Online-Anfrage mit Kacheln, mehreren Anliegen und Terminbuchung** (Plugin 0.8.0, Wunsch des Nutzers 08.12.2026, Wahl: Entwurf A „Kacheln zum Ankreuzen“):
+  - Vier Kacheln mit Symbol: **Termin buchen**, Rezept, Überweisung, Sonstiges. Rezept, Überweisung und Sonstiges lassen sich **gemeinsam ankreuzen**;
+    Name, Geburtsdatum und Telefon stehen nur einmal da. Mehrere **Überweisungen** in einer Anfrage („+ weitere Überweisung“, höchstens 5).
+  - Im Modul Telefon kommt eine Anfrage als **eine** Karte an: bei einem Anliegen wie bisher, bei mehreren als „Homepage · Mehrere Anliegen“ mit Haken je Anliegen.
+  - Nach dem Absenden „**+ Weiteres Anliegen**“: Name, Geburtsdatum und Telefon bleiben stehen, solange das Fenster offen ist.
+  - **Link zur Terminbuchung** (z. B. von T2med) unter Homepage → Einrichtung → Online-Anfrage (nur https). „Termin buchen“ öffnet ihn groß in einer neuen Seite.
+    Ohne Link keine Termin-Kachel; mit Link und ohne andere Art zeigt die Homepage nur die Termin-Kachel.
+  - Für Handys angepasst: Kacheln untereinander, Fenster über den ganzen Bildschirm, Überweisungen als eigene Kästchen, Knopf am sehr schmalen Bildschirm verkürzt.
+  - Ältere Fassungen des Formulars (bis Plugin 0.7.x, eine Art je Anfrage) werden weiter angenommen. Das Plugin aktualisiert sich selbst.
+- Nur mit nachgebautem WordPress und Chromium (PC und iPhone-Größe) geprüft; nicht mit echtem WordPress, nicht mit der echten Terminbuchung von T2med.
+
 ## 0.1.0-beta.24
 
 - **Online-Anfragen gehen nicht mehr verloren** (Plugin 0.7.0), wenn zwei Patienten gleichzeitig absenden oder der Praxisserver gerade abholt. Jede
