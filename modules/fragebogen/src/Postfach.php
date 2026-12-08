@@ -100,6 +100,7 @@ final class Postfach {
         $ok = self::eingerichtet() && $s && $s['ok'];
         return [['title' => 'Briefkasten für Fragebögen verbunden', 'state' => $ok ? 'done' : (self::eingerichtet() ? 'error' : 'open'),
             'hint' => $ok ? 'Einladungen gehen an ' . self::adresse() . '.' : (self::eingerichtet() ? (string)($s['meldung'] ?? 'Noch kein Abgleich.') : 'Briefkasten auf einer Subdomain der Praxis einrichten und hier verbinden.'),
-            'link' => '/fragebogen/einstellungen#briefkasten']];
+            'link' => '/fragebogen/einstellungen#briefkasten']] + (self::eingerichtet() && ($p = Pruefung::stand()) && $p['stufe'] === 'abweichung'
+            ? [1 => ['title' => 'Briefkasten ist unverändert', 'state' => 'error', 'hint' => $p['meldung'], 'link' => '/fragebogen/einstellungen#briefkasten']] : []);
     }
 }

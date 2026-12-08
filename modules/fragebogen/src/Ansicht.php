@@ -7,7 +7,7 @@ final class Ansicht {
     public const MELDUNGEN = [
         'eingeladen' => 'Einladung angelegt.', 'gesendet' => 'Link verschickt.', 'zurueck' => 'Einladung zurückgezogen; der Link gilt nicht mehr.', 'weg' => 'Fragebogen gelöscht.',
         'frei' => 'Freigegeben. Der Fragebogen kann jetzt abgelegt werden.', 'abgelegt' => 'Als PDF in der T2med-Akte abgelegt.', 'abgleich' => 'Mit dem Briefkasten abgeglichen.',
-        'bogen' => 'Fragebogen gespeichert.', 'bogen-weg' => 'Fragebogen gelöscht.', 'einst' => 'Einstellungen gespeichert.', 'bk' => 'Briefkasten verbunden.', 'bk-weg' => 'Verbindung zum Briefkasten getrennt.',
+        'bogen' => 'Fragebogen gespeichert.', 'bogen-weg' => 'Fragebogen gelöscht.', 'einst' => 'Einstellungen gespeichert.', 'bk' => 'Briefkasten verbunden.', 'bk-weg' => 'Verbindung zum Briefkasten getrennt.', 'bk-echt' => 'Der Briefkasten stimmt mit der erwarteten Version überein.',
         'import' => 'Fragebogen übernommen.', 'abgelegt-mehr' => 'Als PDF in der T2med-Akte abgelegt; Akteneintrag bzw. Kontaktdaten übernommen.',
         'uebersetzt' => 'Freitexte übersetzt (maschinell, auf diesem Server).', 'nichts-zu-uebersetzen' => 'Es gibt keine Freitexte zum Übersetzen.',
         'muster' => 'Mitgelieferte Muster hinzugefügt (ausgeschaltet; bitte prüfen und einschalten).', 'sprache-deepl' => 'Mit DeepL übersetzt. Bitte prüfen und bei Bedarf verbessern.',
@@ -540,13 +540,29 @@ final class Ansicht {
         return $o . '</section>';
     }
 
+    /** Stand der Echtheitsprüfung des Briefkastens (Absatz unter der Verbindung). */
+    private static function echtheit(): string {
+        $p = Pruefung::stand();
+        $tag = !$p ? self::tag('noch nicht geprüft', 'warn') : match ($p['stufe']) {
+            'ok' => self::tag('Dateien unverändert ' . self::wann((int)$p['zeit']), 'ok'),
+            'abweichung' => self::tag('VERÄNDERT ' . self::wann((int)$p['zeit']), 'err'),
+            'unbekannt' => self::tag('nicht vergleichbar ' . self::wann((int)$p['zeit']), 'warn'),
+            default => self::tag('Prüfung nicht möglich ' . self::wann((int)$p['zeit']), 'warn'),
+        };
+        return '<p>Echtheit der Seiten und Skripte: ' . $tag . ($p && $p['stufe'] !== 'ok' ? ' ' . fb_h($p['meldung']) : '')
+            . self::hilfe('Die Antworten werden im Browser des Patienten mit Skripten verschlüsselt, die der Webspace ausliefert. Dieser Server ruft die öffentlichen Seiten und Skripte in unregelmäßigen Abständen wie ein Patient ab und vergleicht sie mit den erwarteten Prüfsummen. '
+                . 'Das ist ein Frühwarnsystem: Wer den Webspace übernimmt, könnte der Prüfung die echten und Patienten andere Dateien zeigen. Es werden keine Patientendaten übertragen.') . '</p>';
+    }
+
     public static function einstellungen(\KienzleModul $k, string $meldung, array $q = []): string {
         $e = Einladungen::einstellungen();
         $s = Postfach::stand();
         $o = self::kopfzeile('/einstellungen', 0, 'Einstellungen') . $meldung . '<div data-einst><section class="card" id="briefkasten"><h2>Briefkasten</h2>';
         if (Postfach::eingerichtet()) {
             $o .= '<p>Verbunden mit <code>' . fb_h(Postfach::adresse()) . '</code>. ' . ($s ? ($s['ok'] ? self::tag('Abgleich ' . self::wann((int)$s['zeit']), 'ok') : self::tag('Fehler ' . self::wann((int)$s['zeit']), 'err') . ' ' . fb_h($s['meldung'])) : self::tag('noch kein Abgleich', 'warn')) . '</p>'
+                . self::echtheit()
                 . '<div class="fb-aktionen">' . self::form('abgleich', ['zurueck' => 'einstellungen'], 'inline') . '<button class="secondary mit-icon">' . self::ico('dreh') . 'Verbindung prüfen</button></form>'
+                . self::form('briefkasten-pruefen', [], 'inline') . '<button class="secondary mit-icon">' . self::ico('haken') . 'Auf Veränderung prüfen</button></form>'
                 . self::form('briefkasten-trennen', [], 'inline') . '<button class="secondary" data-loeschen="Verbindung trennen? Offene Einladungen bleiben im Briefkasten, werden aber nicht mehr abgeholt.">Trennen</button></form></div>';
         } else {
             $o .= '<p>Der Briefkasten ist ein kleines Programm auf einer eigenen Subdomain der Praxis (z. B. <code>fragebogen.praxis-beispiel.example.org</code>). Dort öffnen Patienten den Link; '
@@ -567,6 +583,8 @@ final class Ansicht {
             . '<label>Link gültig (Tage)<input type="number" name="link_tage" min="1" max="90" required value="' . $e['link_tage'] . '"></label>'
             . '<label class="fb-check"><input type="checkbox" name="automatisch" value="1"' . ($e['automatisch'] ? ' checked' : '') . '> Ausgefüllte Fragebögen automatisch in T2med ablegen '
             . '<small class="muted">(PDF und Akteneintrag, sobald der Patient in T2med mit „Fragebogen“ geöffnet ist oder in den letzten 4 Stunden war)</small></label>'
+            . '<label class="fb-check"><input type="checkbox" name="pruefung_sperre" value="1"' . ($e['pruefung_sperre'] ? ' checked' : '') . '> Neue Einladungen sperren, wenn der Briefkasten verändert wurde '
+            . '<small class="muted">(sonst erscheint nur eine rote Warnung)</small></label>'
             . '<label class="fb-check"><input type="checkbox" name="ohne_akte" value="1"' . ($e['ohne_akte'] ? ' checked' : '') . '> Auch ohne geöffnete Akte ablegen '
             . '<small class="muted">(nur nach Freigabe durch T2med; nutzt die Anmeldung unter Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte; nur Bögen von Patienten, die schon einmal aus T2med kamen, und nur wenn das Geburtsdatum in T2med passt)</small></label>'
             . '<label>Nach der Ablage in T2med behalten (Tage)<input type="number" name="behalten_tage" min="1" max="365" required value="' . $e['behalten_tage'] . '"></label>'

@@ -17,7 +17,7 @@ Praxisserver sie abholt (jede Minute), danach werden sie gelöscht.
 4. **Abholen:** Der Praxisserver fragt jede Minute nach, holt den Geheimtext ab, entschlüsselt ihn und quittiert. Danach löscht der Briefkasten
    die Antwort. Einladungen enden mit ihrem Ablauf, nicht abgeholte Antworten nach 30 Tagen. Protokolliert werden nur Fehler, ohne Inhalt.
 
-Restrisiko: Wer den Webspace übernimmt, könnte die Seite so verändern, dass künftige Eingaben abfließen. Darum liegt der Briefkasten auf einer
+Der Praxisserver prüft die ausgelieferten Dateien in zufälligen Abständen auf Veränderung (Fragebogen → Einstellungen → Briefkasten, `scripts/briefkasten-soll.py` erzeugt die Soll-Prüfsummen; bei jeder Änderung an `briefkasten/public` neu ausführen). Restrisiko: Wer den Webspace übernimmt, könnte die Seite so verändern, dass künftige Eingaben abfließen. Darum liegt der Briefkasten auf einer
 eigenen Subdomain ohne WordPress und ohne andere Programme.
 
 ## Einrichten (einmalig)
