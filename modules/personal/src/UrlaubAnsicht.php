@@ -531,8 +531,18 @@ final class UrlaubAnsicht {
         $v = Urlaub::einstellung('urlaub_verfall');
         $pt = Urlaub::praxistage();
         $kommend = count(array_filter(array_keys($pt['feiertag']), fn($d) => $d >= Urlaub::heute()));
+        $jahr = (int)substr(Urlaub::heute(), 0, 4);
+        $liste = '';
+        foreach ([$jahr, $jahr + 1] as $j) {
+            $f = Urlaub::feiertageImJahr($j);
+            if (!$f) continue;
+            $liste .= '<p><strong>' . $j . '</strong> (' . count($f) . ', davon ' . Urlaub::feiertageWerktags($j) . ' an Montag bis Freitag)</p><ul class="pe-ftliste">';
+            foreach ($f as $d => $n) $liste .= '<li>' . pe_h(Zeiten::wochentag((string)$d)) . ' ' . pe_h(substr((string)$d, 8, 2) . '.' . substr((string)$d, 5, 2) . '.') . ' ' . pe_h($n !== '' ? $n : 'Feiertag') . '</li>';
+            $liste .= '</ul>';
+        }
         return '<details class="fold" id="urlaub"><summary>Urlaub und Stundenkonto</summary>'
-            . '<p class="muted">Feiertage und Schließtage kommen aus Praxis → Öffnungszeiten: ' . ($kommend > 0 ? $kommend . ' kommende Feiertage bekannt.' : '<strong>noch keine Feiertage bekannt</strong> – bitte dort das Bundesland wählen, sonst zählen Feiertage als Urlaubstage.') . '</p>'
+            . '<p class="muted">Feiertage und Schließtage kommen aus Praxis → Öffnungszeiten: ' . ($kommend > 0 ? $kommend . ' kommende Feiertage bekannt.' : '<strong>noch keine Feiertage bekannt</strong> – bitte dort unter Einstellungen → Feiertage das Bundesland wählen, sonst zählen Feiertage als Urlaubstage.') . ' An diesen Tagen kostet Urlaub keinen Urlaubstag, und das Soll im Stundenkonto ist 0.</p>'
+            . ($liste !== '' ? '<details class="how"><summary>Übernommene Feiertage ansehen</summary>' . $liste . '</details>' : '')
             . Ansicht::form('urlaub-einst', [], 'pe-form', Ansicht::u('/einstellungen') . '#urlaub') . '<div class="pe-felder">'
             . Ansicht::feld('Resturlaub verfällt am (Tag.Monat, leer = nie)', 'urlaub_verfall', $v !== '' ? substr($v, 3, 2) . '.' . substr($v, 0, 2) . '.' : '', 'text', ' maxlength="6" placeholder="31.03."')
             . Ansicht::feld('Erstes vollständig geführtes Jahr ' . Ansicht::hilfe('Aus diesem Jahr und allen späteren geht der Resturlaub automatisch ins nächste Jahr. Für das Jahr davor tragen Sie den Rest je Person von Hand ein (Übersicht → Name → Urlaubskonto anpassen).'), 'urlaub_start', (string)Urlaub::startjahr(), 'number', ' min="2000" max="2100" required')

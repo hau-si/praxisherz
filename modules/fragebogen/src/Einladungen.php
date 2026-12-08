@@ -13,23 +13,35 @@ final class Einladungen {
     private const STATUS = ['ausgefuellt' => ['ausgefuellt'], 'verschickt' => ['neu', 'offen'], 'abgelegt' => ['abgelegt'], 'abgelaufen' => ['abgelaufen', 'zurueckgezogen']];
     public const FAKTOREN = ['geburtsdatum' => 'Nur Geburtsdatum', 'sms' => 'Geburtsdatum und SMS-Code', 'waehlen' => 'Bei jeder Einladung wählen'];
     private const INFO = 'praxisherz-fragebogen-v1';
+    /** So lange nach dem Ablauf wird eine rechtzeitig gesendete Antwort noch angenommen (der Briefkasten hebt sie 30 Tage auf). */
+    private const SPAET = 31 * 86400;
     private const SPKI_P256 = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
 
     // ---- Einstellungen ---------------------------------------------------------------------------------------------------------
 
-    /** @return array{faktor:string, link_tage:int, behalten_tage:int, abgelaufen_tage:int, automatisch:bool} */
+    /** Was mit einer Telefonnummer bzw. E-Mail-Adresse aus dem Fragebogen geschieht, die von T2med abweicht (je Angabe einstellbar). */
+    public const KONTAKT_REGELN = ['frage' => 'Rückfrage beim Praxisteam', 'leer' => 'Automatisch eintragen, wenn in T2med nichts steht – sonst Rückfrage',
+        'ersetzen' => 'Immer automatisch ersetzen', 'zusatz' => 'Automatisch zusätzlich eintragen (Vorhandenes bleibt)', 'nie' => 'Nie in die Patientendaten – nur als Akteneintrag'];
+
+    /** @return array{faktor:string, link_tage:int, behalten_tage:int, abgelaufen_tage:int, automatisch:bool, kontakt_telefon:string, kontakt_email:string} */
     public static function einstellungen(): array {
         $d = json_decode(Speicher::wert('einstellungen'), true);
         $d = is_array($d) ? $d : [];
         $zahl = static fn(string $n, int $vor, int $min, int $max): int => is_int($d[$n] ?? null) ? max($min, min($max, $d[$n])) : $vor;
         return ['faktor' => isset(self::FAKTOREN[$d['faktor'] ?? '']) ? $d['faktor'] : 'geburtsdatum', 'link_tage' => $zahl('link_tage', 14, 1, 90),
-            'behalten_tage' => $zahl('behalten_tage', 30, 1, 365), 'abgelaufen_tage' => $zahl('abgelaufen_tage', 30, 1, 365), 'automatisch' => ($d['automatisch'] ?? true) !== false];
+            'behalten_tage' => $zahl('behalten_tage', 30, 1, 365), 'abgelaufen_tage' => $zahl('abgelaufen_tage', 30, 1, 365), 'automatisch' => ($d['automatisch'] ?? true) !== false,
+            'kontakt_telefon' => isset(self::KONTAKT_REGELN[$d['kontakt_telefon'] ?? '']) ? $d['kontakt_telefon'] : 'frage', 'kontakt_email' => isset(self::KONTAKT_REGELN[$d['kontakt_email'] ?? '']) ? $d['kontakt_email'] : 'frage'];
     }
 
     public static function einstellungenSpeichern(array $p): void {
         $faktor = (string)($p['faktor'] ?? '');
         if (!isset(self::FAKTOREN[$faktor])) throw new \InvalidArgumentException('Bitte den zweiten Schutz wählen.');
         $o = ['faktor' => $faktor, 'automatisch' => ($p['automatisch'] ?? '') === '1'];
+        foreach (['kontakt_telefon', 'kontakt_email'] as $n) {   // fehlt die Angabe (älteres Formular), bleibt es bei der Rückfrage
+            $w = (string)($p[$n] ?? 'frage');
+            if (!isset(self::KONTAKT_REGELN[$w])) throw new \InvalidArgumentException('Bitte wählen, was mit neuen Kontaktdaten geschieht.');
+            $o[$n] = $w;
+        }
         foreach (['link_tage' => [1, 90, 'Gültigkeit des Links'], 'behalten_tage' => [1, 365, 'Aufbewahrung nach der Ablage'], 'abgelaufen_tage' => [1, 365, 'Aufbewahrung abgelaufener Einladungen']] as $n => [$min, $max, $text]) {
             $w = trim((string)($p[$n] ?? ''));
             if (!preg_match('/^\d{1,3}$/D', $w) || (int)$w < $min || (int)$w > $max) throw new \InvalidArgumentException($text . ': bitte ' . $min . ' bis ' . $max . ' Tage.');
@@ -51,7 +63,8 @@ final class Einladungen {
         $n = (string)preg_replace('/[\s()\/.-]/', '', $nr);
         if (str_starts_with($n, '00')) $n = '+' . substr($n, 2);
         elseif (str_starts_with($n, '0')) $n = '+49' . substr($n, 1);
-        return preg_match('/^\+[1-9][0-9]{7,14}$/D', $n) ? $n : '';
+        if (!preg_match('/^\+[1-9][0-9]{7,14}$/D', $n)) return '';
+        return str_starts_with($n, '+49') && !preg_match('/^\+491[567][0-9]{7,10}$/D', $n) ? '' : $n;   // deutsche Nummern nur mit Mobilvorwahl
     }
 
     private static function datumDe(string $iso): string { return preg_match('/^\d{4}-\d{2}-\d{2}$/D', $iso) ? substr($iso, 8, 2) . '.' . substr($iso, 5, 2) . '.' . substr($iso, 0, 4) : ''; }
@@ -305,14 +318,17 @@ final class Einladungen {
     /** Antwort prüfen und speichern (verschlüsselt). Wirft bei Unsinn. */
     private static function uebernehmen(\KienzleModul $k, array $e, array $d, int $zeit): void {
         if (($d['id'] ?? '') !== $e['id']) throw new \InvalidArgumentException('Kennung passt nicht.');
-        $antworten = Boegen::antwortenPruefen($e['bogen'], $d['antworten'] ?? null);
+        $unklar = [];
+        $antworten = Boegen::antwortenPruefen($e['bogen'], $d['antworten'] ?? null, $unklar);
         $geb = (string)($d['geburtsdatum'] ?? '');
         $gebOk = $e['geburtsdatum'] === '' ? -1 : ($geb === $e['geburtsdatum'] ? 1 : 0);
         $sprache = (string)($d['sprache'] ?? 'de');
         $inhalt = ['antworten' => $antworten, 'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) ? $geb : '',
             'sprache' => isset($e['bogen']['sprachen'][$sprache]) ? $sprache : 'de'];
+        if ($unklar) $inhalt['unklar'] = $unklar;     // nicht übernommene Eingaben mit ihrem Text: die Praxis prüft sie
         Speicher::pdo()->prepare('UPDATE einladungen SET status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?, geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE id = ?')
             ->execute([$zeit, $k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), $gebOk, Boegen::punkte($e['bogen'], $antworten), time(), $e['id']]);
+        if ($gebOk === 1) Rechnungsversand::melden($e, $inhalt);   // Versandwahl an die Kasse; bei falschem Geburtsdatum erst nach der Freigabe
     }
 
     /** Inhalt einer Einladung für den Briefkasten (ohne Patientendaten). */
@@ -368,7 +384,9 @@ final class Einladungen {
                 if ($id === null) continue;
                 $e = self::eins($id);
                 try {
-                    if (!$e || $e['status'] !== 'offen' || $e['geheim'] === '') throw new \InvalidArgumentException('unbekannt');
+                    // Auch abgelaufene Einladungen: Der Briefkasten nimmt nur bis zum Ablauf an; war der Praxisserver danach eine
+                    // Weile nicht erreichbar, liegt die rechtzeitig gesendete Antwort dort noch und darf nicht verloren gehen.
+                    if (!$e || !in_array($e['status'], ['offen', 'abgelaufen'], true) || $e['geheim'] === '') throw new \InvalidArgumentException('unbekannt');
                     $geheim = openssl_pkey_get_private($k->entschluesseln($e['geheim'], 'einladung'));
                     if ($geheim === false) throw new \RuntimeException('Schlüssel');
                     self::uebernehmen($k, $e, self::entschluesseln(is_array($a['paket'] ?? null) ? $a['paket'] : [], $geheim, $id), max(0, min(time(), (int)($a['zeit'] ?? time()))));
@@ -401,7 +419,9 @@ final class Einladungen {
         $jetzt ??= time();
         $e = self::einstellungen();
         $pdo = Speicher::pdo();
-        $pdo->prepare('UPDATE einladungen SET status = \'abgelaufen\', geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE status IN (\'neu\', \'offen\') AND ablauf < ?')->execute([$jetzt, $jetzt - 600]);
+        // Der Schlüssel bleibt noch SPAET: Eine vor dem Ablauf gesendete Antwort kann so lange im Briefkasten liegen.
+        $pdo->prepare('UPDATE einladungen SET status = \'abgelaufen\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE status IN (\'neu\', \'offen\') AND ablauf < ?')->execute([$jetzt, $jetzt - 600]);
+        $pdo->prepare('UPDATE einladungen SET geheim = \'\' WHERE status = \'abgelaufen\' AND geheim <> \'\' AND ablauf < ?')->execute([$jetzt - self::SPAET]);
         $pdo->prepare('DELETE FROM einladungen WHERE status = \'abgelegt\' AND abgelegt < ?')->execute([$jetzt - $e['behalten_tage'] * 86400]);
         $pdo->prepare('DELETE FROM einladungen WHERE status IN (\'abgelaufen\', \'zurueckgezogen\') AND weg_offen = 0 AND geaendert < ?')->execute([$jetzt - $e['abgelaufen_tage'] * 86400]);
         $pdo->prepare('DELETE FROM kontexte WHERE bis < ?')->execute([$jetzt]);

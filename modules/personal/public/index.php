@@ -52,6 +52,18 @@ try {
     $personen = $k->personen();
     // E-Mail-Adresse und Handynummer kommen aus dem Benutzerkonto (Mein Konto); verknüpfte Akten ziehen nach.
     Personal::kontakte($personen);
+    // Mitarbeiterkarte: am Sichtschutz vorgemerkte Stempel zuerst (mit ihrer Uhrzeit), dann die Anmeldung mit der eigenen Karte
+    // (Pause beenden, erster Arbeitsbeginn des Tages). Ein Fehler hier darf keine Seite verhindern.
+    $karteText = '';
+    if (!str_starts_with($rel, '/assets/')) {
+        try {
+            if (method_exists($k, 'kartenStempel')) Zeiten::kartenStempel($k->kartenStempel());
+            $auto = method_exists($k, 'karte') ? Zeiten::karteAnmeldung($k->karte(), $wer['login']) : null;
+            if ($auto) $karteText = (string)$auto['text'] . ' (Mitarbeiterkarte)';
+        } catch (\Throwable) {
+            // Stempeln von selbst ist eine Zugabe; die Seite kommt trotzdem
+        }
+    }
     // Feiertage und Schließtage aus Praxis → Öffnungszeiten merken (schreibt nur bei Änderung oder am neuen Tag).
     if (in_array($rel, ['/urlaub', '/dienstplan', '/hinweise', '/einstellungen', '/'], true) || $rel === '') Urlaub::abgleich($k->verbindung('zeiten'));
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
@@ -80,7 +92,7 @@ try {
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         if ($r['akte']) Ansicht::$melden = $gemerkt();
         // „stempel“: Stand der eigenen Zeiterfassung, damit die Basis nach der Anmeldung und beim Abmelden nachfragen kann.
-        $json(array_filter(['hinweise' => Ansicht::hinweise(), 'stempel' => ZeitAnsicht::stempelInfo(Personal::zumLogin($wer['login'], Zeiten::heute()), $k->csrf())], fn($w) => $w !== null));
+        $json(array_filter(['hinweise' => Ansicht::hinweise(), 'stempel' => ZeitAnsicht::stempelInfo(Personal::zumLogin($wer['login'], Zeiten::heute()), $k->csrf(), $karteText)], fn($w) => $w !== null));
     }
     // ---- Stempeln aus der Nachfrage der Basis (nach der Anmeldung, beim Abmelden): nur Kommen und Gehen, nur für sich selbst ----
     if ($rel === '/stempeln') {
@@ -113,6 +125,22 @@ try {
     }
 
     // ---- Dokumente der Akte: PDF roh hochladen (per fetch, nie als Formular) und öffnen; nur mit dem Recht „akte“ ------------
+    // ---- Stempel-Terminal: Mitarbeiterkarte auf dem Kartenleser dieses PCs (die Basis hat sie geprüft und meldet sie im Kopf) ----
+    if ($rel === '/terminal/karte') {
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$r['terminal']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $karte = $k->karte();
+        if (!$karte) $json(['ok' => true, 'karte' => false]);
+        try {
+            $s = Zeiten::karte($karte);
+        } catch (InvalidArgumentException $e) {
+            $json(['ok' => true, 'karte' => true, 'neu' => true, 'art' => 'fehler', 'text' => $e->getMessage()]);
+        }
+        if (!$s['neu']) $json(['ok' => true, 'karte' => true, 'neu' => false]);
+        $gruss = ['kommt' => 'Guten Tag, ', 'geht' => 'Auf Wiedersehen, ', 'weiter' => 'Willkommen zurück, '][$s['art']] ?? '';
+        $json(['ok' => true, 'karte' => true, 'neu' => true, 'art' => $s['art'], 'titel' => $gruss . $s['name'], 'text' => $s['text']]);
+    }
     if ($rel === '/hochladen') {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if (!$r['akte']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);

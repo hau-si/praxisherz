@@ -25,6 +25,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   Ausbildung, Unterbrechung; je Zeile „zählt ganz / zur Hälfte / nicht“).
 - **Urlaub im Vertragsstand:** Standardurlaub, Zuschlag wegen Alter, Zuschlag wegen Behinderung und weitere Urlaubstage einzeln; Rechenzettel Zeile für Zeile, getrennt nach gesetzlichem Mindesturlaub und vertraglichem Zusatzurlaub; Umrechnen und Runden bei Teilzeit, gesetzliche Regeln bei Eintritt oder Austritt im Jahr und für Jugendliche unter 18 Jahren (Hilfe zum Rechnen, nicht rechtlich geprüft).
 - **Tarife mit Gültigkeit:** Tabellen je Tarif (MFA; Ärztinnen und Ärzte nach TV-Ärzte/VKA mit den Entgeltgruppen I bis IV) mit „gültig ab“ und „gültig bis“. Eine neue Tabelle fügen Sie aus dem Tarifvertrag ein (im PDF markieren, kopieren, einfügen), prüfen die Vorschau und übernehmen sie. Für TV-Ärzte/VKA sind keine Beträge mitgeliefert.
+- **Feiertage** kommen aus Praxis → Öffnungszeiten: an diesen Tagen kostet Urlaub keinen Urlaubstag, das Soll im Stundenkonto ist 0; die Liste steht unter Einstellungen → Urlaub und Stundenkonto.
 - **Rechner:** Stundenlohn mit und ohne Urlaub, je anwesender Stunde, Sonderzahlung (Weihnachtsgeld) nach Tarif, Jahresgehalt, Kosten für die Praxis.
 - **Ohne Gehalt:** Für Ärztinnen und Ärzte, die Gesellschafter sind, gibt es den Vertragsstand „ohne Gehalt“ – Stunden, Arbeitstage, Urlaub, Zeiterfassung und Dienstplan mit Arbeitsplätzen bleiben, Beträge führt Praxisherz nicht.
 - **Heiligabend und Silvester:** ganzer, halber oder kein Urlaubstag – für die Praxis einstellbar und je Vertragsstand; Vorgabe nach Tarif (TV-Ärzte/VKA: ganzer Tag frei).
@@ -34,7 +35,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Fristen** nach Datum, auf Wunsch einmal am Tag per E-Mail an die Praxisleitung; Hinweise auf der Startseite von Praxisherz.
 - **Meine Zeit:** Stempeluhr (Kommen, Pause, Gehen), eigene Woche mit Ist und Soll, eigene Zeiten des Monats; dazu der eigene Vertrag, die eigenen Fortbildungen und was ansteht.
 - **Zeiterfassung:** Nachfrage beim An- und Abmelden, pauschale Umkleidezeit, Pflichtpausen werden ergänzt und markiert, Warnungen (10 Stunden, Ruhezeit, 48 Stunden je Woche, fehlende Abmeldung),
-  Korrektur und Nachtrag nur mit Grund und Protokoll, Übersicht für die Praxisleitung, Monat als Tabelle (CSV) für das Lohnbüro, Terminal für einen Chip-Leser.
+  Korrektur und Nachtrag nur mit Grund und Protokoll, Übersicht für die Praxisleitung, Monat als Tabelle (CSV) für das Lohnbüro, Terminal für einen Chip-Leser; auf Wunsch stempelt die erste Anmeldung mit der Mitarbeiterkarte am Tag den Arbeitsbeginn von selbst, „Pause beginnen“ und „Ausstempeln“ stehen dann auf dem Sichtschutz des PCs, und das Auflegen der Karte beendet die Pause; an einem PC mit Kartenleser und Praxisherz-Agent stempelt auch die Mitarbeiterkarte (auflegen = Kommen bzw. Gehen, Bestätigung mit Ton am Bildschirm).
 
 - **Urlaub:** Urlaubsplan des Teams für Woche, Monat oder Jahr (krank in Rot), Hinweis auf verfallenden Resturlaub mit Bestätigung in der Akte, „Mein Jahr“, Antrag und Genehmigung (auch halbe Tage), Krank, Fortbildung, Berufsschule, Sonderurlaub und Freizeitausgleich (FZA), Kalender im Antrag mit markiertem Zeitraum, Anträge mit Monats- oder Jahresübersicht (beantragte Tage hervorgehoben), Urlaub bei Teilzeit automatisch umgerechnet (mit Rundung, Zusatzurlaub ab Alter und bei Schwerbehinderung), Urlaubskonto je Jahr mit Rest und Verfall, Praxisurlaub aus Praxis → Öffnungszeiten auf Wunsch bei allen als Urlaub eingetragen (bei Teilzeit nur an den Arbeitstagen), Feiertage aus Praxis → Öffnungszeiten kosten nie einen Urlaubstag; für Heiligabend und Silvester ist einstellbar, ob sie einen ganzen, einen halben oder keinen Urlaubstag kosten.
   Mindestbesetzung. Feiertage und Schließtage kommen aus Praxis → Öffnungszeiten.
@@ -77,7 +78,7 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 - **Arbeitszeiten aller sehen, korrigieren, Korrekturen freigeben** (`zeiten`)
 - **Urlaub genehmigen, Abwesenheiten und Stundenkonten führen** (`urlaub`)
 - **Dienstplan schreiben, veröffentlichen und Tausch bestätigen** (`dienstplan`)
-- **Stempel-Terminal bedienen** (`terminal`, für das Konto am Rechner mit dem Chip-Leser)
+- **Stempel-Terminal bedienen** (`terminal`, für das Konto am Rechner mit dem Chip- oder Kartenleser)
 
 ## Stand
 

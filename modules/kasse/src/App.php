@@ -15,6 +15,8 @@ final class App {
     private InvoiceExport $export;
     private OfficePrinter $office;
     private Letterxpress $letter;
+    private RechnungMail $rechnungMail;
+    private Versand $versand;
     private Bank $bank;
 
     /** Gültigkeit eines Startlinks in Sekunden (Zeit für die Anmeldung an Praxisherz). */
@@ -26,7 +28,8 @@ final class App {
     /** Hinweis, solange SumUp einen angefragten Abbruch noch nicht bestätigt hat. */
     private const ABBRUCH_ANGEFRAGT = 'Abbruch angefragt; Ergebnis wird geprüft.';
 
-    public function __construct(public readonly Config $config, ?HttpClient $http = null, ?ReceiptMailer $mailer = null, ?ReceiptPrinter $printer = null, ?InvoiceExport $export = null, ?OfficePrinter $office = null) {
+    public function __construct(public readonly Config $config, ?HttpClient $http = null, ?ReceiptMailer $mailer = null, ?ReceiptPrinter $printer = null, ?InvoiceExport $export = null, ?OfficePrinter $office = null,
+        ?\Closure $sms = null, ?\Closure $smsBereit = null) {
         umask(0077); // alle Dateien der Kasse nur für den eigenen Benutzer
         $verbindung = $http ?? new HttpClient();
         $this->db = new Database($config->get('app', 'state_dir'));
@@ -38,6 +41,11 @@ final class App {
         $this->printer = $printer ?: new ReceiptPrinter($config);
         $this->export = $export ?: new InvoiceExport($config);
         $this->office = $office ?: new OfficePrinter($config);
+        // SMS (Passwort der verschlüsselten Rechnung) geht über den Nachrichten-Ausgang von Praxisherz; Tests setzen eigene Funktionen ein.
+        $this->rechnungMail = new RechnungMail($config, $this->db, $this->mailer,
+            $sms ?? static function (string $an, string $text): void { Suite::modul()->smsSenden($an, $text); },
+            $smsBereit ?? static fn(): bool => (bool)(Suite::modul()->nachrichtenBereit()['sms'] ?? false));
+        $this->versand = new Versand($config, $this->db, $this->letter, $this->rechnungMail);
     }
 
     /** Zufällige Kennung aus 32 Hex-Zeichen. */
@@ -201,6 +209,7 @@ final class App {
             'visit_id' => $visit['id'],
             'csrf' => $browser['csrf'],
             'manual' => $manuell,
+            'ohne_akte' => self::ohneAkte($visit),
             'patient' => ['name' => $visit['patient_name'], 'birthdate' => $visit['patient_birthdate'], 'nummer' => (string)($visit['patient_nummer'] ?? '')],
             'completed' => $visit['completed_at'] !== null,
             'signiert' => $this->signiert($visit),
@@ -222,6 +231,7 @@ final class App {
             'mock_document_fail' => (bool)$visit['mock_document_fail'],
             'invoices' => $this->openInvoices($visit),
             'letter' => ['enabled' => $this->letter->enabled(), 'mode' => $this->letter->mode()],
+            'versand' => $this->versandStand(),
             'print' => $this->printSettings(),
             'max_amount_cents' => $this->config->get('app', 'max_amount_cents'),
         ];
@@ -327,6 +337,29 @@ final class App {
         return ['id' => $invoiceId, 'tag' => $tag, 'on' => $on];
     }
     public function letterEnabled(): bool { return $this->letter->enabled(); }
+    /** Was der Rechnungsversand kann (für die Oberfläche): E-Mail eingeschaltet, Weg des Passworts, SMS eingerichtet. */
+    public function versandStand(): array {
+        $an = $this->rechnungMail->enabled();
+        return ['email' => $an, 'passwort' => $this->rechnungMail->weg(), 'sms' => $an ? $this->rechnungMail->smsBereit() : true,
+            'live' => $this->config->get('sumup', 'mode') === 'live'];
+    }
+    public function versandWahl(string $id): array { return $this->versand->wahlZurRechnung($id); }
+    public function versandMerken(string $id, array $eingabe): array {
+        return !empty($eingabe['vergessen']) ? $this->versand->vergessen($id) : $this->versand->merken($id, $eingabe);
+    }
+    /** Sammelversand markierter Rechnungen nach dem Versandweg je Patient bzw. der Regel der Einstellungen. */
+    public function versandSenden(array $ids): array { $this->versand->uebernehmen(); return $this->versand->sammel($ids); }
+    /** Offene T2med-Rechnung des Patienten an der Kasse verschlüsselt per E-Mail schicken; auf Wunsch den Weg für den Patienten merken. */
+    public function invoiceEmail(array $visit, array $input): array {
+        $rechnungId = $this->rechnungFuerBesuch($visit, $input);
+        $email = self::string($input, 'email', 254);
+        $handy = trim((string)($input['handy'] ?? ''));
+        if (strlen($handy) > 40) throw new Problem('Ungültige Handynummer.', 422);
+        $bisher = $this->versand->wahlZurRechnung($rechnungId);
+        $wunsch = $bisher['weg'] === 'mail' ? $bisher['passwort'] : '';   // vom Patienten gewählter Weg des Passworts geht der Einstellung vor
+        if (!empty($input['merken'])) $this->versand->merken($rechnungId, ['weg' => 'mail', 'email' => $email, 'handy' => $handy, 'duplikat' => $bisher['duplikat']]);
+        return $this->rechnungMail->send($rechnungId, $email, $handy, $wunsch);
+    }
     /** Was ansteht, für Seitenleiste und Startseite der Basis: offene Rechnungen im Eingang (ohne zurückgestellte und überwiesene). Nur Zahlen. */
     public function hinweise(string $base): array {
         $offen = array_filter($this->openInbox(), static fn($i) => empty($i['parked']) && empty($i['transfer']));
@@ -337,12 +370,28 @@ final class App {
 
     public function openInbox(): array {
         if (!$this->config->get('invoice_inbox', 'enabled', false)) return [];
+        $this->versand->uebernehmen();   // Versandwahl der Patienten aus dem Fragebogen
+        // Eigene Abfrage ohne Obergrenze: alle offenen Rechnungen innerhalb der Frist. (Die Übersicht der Einstellungen
+        // zeigt nur die letzten 30 Zeilen samt bezahlter; darüber verschwanden ältere offene Rechnungen von der Startseite.)
+        // Das PDF selbst wird nicht geladen, nur sein Anfang als Zeichen „vorhanden“.
+        $frist = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
+        $zeilen = $this->db->query("SELECT i.id, i.invoice_number, i.invoice_date, i.amount_cents, i.patient_name, i.patient_birthdate, i.received_at,
+                i.parked_at, i.transfer_at, i.printed_at, i.lxp_status, i.lxp_job_id, i.lxp_sent_at, i.lxp_mode, i.lxp_error, i.lxp_duplikat,
+                i.mail_status, i.mail_sent_at, i.mail_weg, CASE WHEN i.pdf IS NULL THEN NULL ELSE substr(i.pdf,1,5) END AS pdf
+            FROM invoice_inbox i
+            WHERE i.superseded_at IS NULL AND i.received_at >= CAST(? AS INTEGER)
+              AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.t2med_invoice = i.invoice_number AND p.storno_at IS NULL AND p.payment_status IN (" . self::AKTIV_SQL . "))
+            ORDER BY i.received_at DESC", [$frist])->fetchAll();
         $out = [];
-        foreach (InboxOverview::build($this->db, $this->config)['items'] as $i) {
-            if ($i['status'] !== 'offen') continue;
-            $out[] = ['id' => $i['id'], 'number' => $i['number'], 'invoice_date' => $i['invoice_date'], 'amount_cents' => $i['amount_cents'], 'patient' => $i['patient'], 'birthdate' => $i['birthdate'],
-                'postable' => $i['postable'], 'letter' => $i['letter'], 'received_at' => $i['received_at'], 'parked' => $i['parked'], 'transfer' => $i['transfer'], 'printed' => $i['printed'],
-                't2med' => $this->linkedVisit((string)$i['patient'], (string)$i['birthdate']) !== null];
+        $ausT2med = [];
+        foreach ($zeilen as $row) {
+            $person = $row['patient_name'] . "\n" . $row['patient_birthdate'];
+            $ausT2med[$person] ??= $this->linkedVisit((string)$row['patient_name'], (string)$row['patient_birthdate']) !== null;
+            $out[] = ['id' => $row['id'], 'number' => $row['invoice_number'], 'invoice_date' => $row['invoice_date'], 'amount_cents' => (int)$row['amount_cents'],
+                'patient' => $row['patient_name'], 'birthdate' => $row['patient_birthdate'],
+                'postable' => $row['pdf'] !== null, 'letter' => Letterxpress::state($row), 'mail' => RechnungMail::state($row), 'versand' => $this->versand->planKurz($row),
+                'received_at' => (int)$row['received_at'], 'parked' => $row['parked_at'] !== null, 'transfer' => $row['transfer_at'] !== null, 'printed' => $row['printed_at'] !== null,
+                't2med' => $ausT2med[$person]];
         }
         return $out;
     }
@@ -447,6 +496,8 @@ final class App {
             'date' => (new \DateTimeImmutable('@' . $s['created_at']))->setTimezone($this->zone())->format('d.m.Y H:i'), 'patient' => $s['patient_name'], 'note' => $s['note'], 'amount_cents' => (int)$s['amount_cents']]));
     }
     private static function isManual(array $visit): bool { return str_starts_with((string)$visit['context_id'], 'manual-'); }
+    /** Vorgang ohne Zugang zur Patientenakte: freie Eingabe oder Rechnung aus dem Eingang ohne Aufruf aus T2med. */
+    private static function ohneAkte(array $visit): bool { return self::isManual($visit) || $visit['patient_id'] === 'inbox'; }
     /**
      * Kartenzahlung ohne Patientenakte: Betreff und Betrag eingeben, das Terminal startet sofort.
      * Ergebnis ist wie beim Aufruf aus T2med ein einmaliger Startlink zum neuen Vorgang.
@@ -867,7 +918,7 @@ final class App {
     public function storeInvoice(array $invoice, ?string $pdf = null, bool $viaLetter = false): array {
         if (!$viaLetter && !$this->config->get('invoice_inbox', 'enabled', false)) throw new Problem('Rechnungseingang ist deaktiviert.', 404);
         // Die Original-PDF nur aufbewahren, wenn sie in den Netzwerkordner, zum Praxisdrucker oder per Post (Letterxpress) gehen soll.
-        $keep = ($viaLetter || $this->export->enabled() || $this->office->enabled() || $this->letter->enabled()) && $pdf !== null ? $pdf : null;
+        $keep = ($viaLetter || $this->export->enabled() || $this->office->enabled() || $this->letter->enabled() || $this->rechnungMail->enabled()) && $pdf !== null ? $pdf : null;
         $result = $this->db->transaction(function () use ($invoice, $keep): array {
             $this->purgeInbox();
             $number = $invoice['number'];
@@ -1026,13 +1077,14 @@ final class App {
     private function openInvoices(array $visit): array {
         if (!$this->config->get('invoice_inbox', 'enabled', false) || $visit['patient_birthdate'] === '') return [];
         $limit = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
-        $rows = $this->db->query("SELECT i.id,i.invoice_number,i.invoice_date,i.amount_cents,i.patient_name,i.patient_birthdate,i.lxp_status,i.lxp_sent_at,i.lxp_mode,i.lxp_job_id,i.lxp_error,i.printed_at,(i.pdf IS NOT NULL) AS has_pdf FROM invoice_inbox i WHERE i.superseded_at IS NULL AND i.received_at >= ? AND i.patient_birthdate=?
+        $rows = $this->db->query("SELECT i.id,i.invoice_number,i.invoice_date,i.amount_cents,i.patient_name,i.patient_birthdate,i.lxp_status,i.lxp_sent_at,i.lxp_mode,i.lxp_job_id,i.lxp_error,i.lxp_duplikat,i.mail_status,i.mail_sent_at,i.mail_weg,i.printed_at,(i.pdf IS NOT NULL) AS has_pdf FROM invoice_inbox i WHERE i.superseded_at IS NULL AND i.received_at >= ? AND i.patient_birthdate=?
             AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.t2med_invoice=i.invoice_number AND p.payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND p.storno_at IS NULL)
             ORDER BY i.received_at DESC", [$limit, $visit['patient_birthdate']])->fetchAll();
         $result = [];
         foreach ($rows as $row) {
             if (!T2medInvoice::matches($row, $visit['patient_name'], $visit['patient_birthdate'])) continue;
-            $result[] = ['id' => $row['id'], 'number' => $row['invoice_number'], 'invoice_date' => $row['invoice_date'], 'amount_cents' => $row['amount_cents'], 'printed_at' => $row['printed_at'] !== null ? (int)$row['printed_at'] : null, 'letter' => Letterxpress::state($row) + ['postable' => (bool)$row['has_pdf']]];
+            $result[] = ['id' => $row['id'], 'number' => $row['invoice_number'], 'invoice_date' => $row['invoice_date'], 'amount_cents' => $row['amount_cents'], 'printed_at' => $row['printed_at'] !== null ? (int)$row['printed_at'] : null, 'letter' => Letterxpress::state($row) + ['postable' => (bool)$row['has_pdf']],
+                'mail' => RechnungMail::state($row), 'versand' => $this->versand->wahl($row)];
         }
         return $result;
     }
@@ -1141,7 +1193,10 @@ final class App {
     public function invoiceLetter(array $visit, array $input): array {
         if (!$this->letter->enabled()) throw new Problem('Der Versand per Post ist nicht eingeschaltet (Einstellungen → Letterxpress).', 409);
         $rechnungId = $this->rechnungFuerBesuch($visit, $input);
-        $ergebnis = $this->letter->send($rechnungId);
+        $wahl = $this->versand->wahlZurRechnung($rechnungId);
+        $duplikat = array_key_exists('duplikat', $input) ? !empty($input['duplikat']) : $wahl['duplikat'];
+        if (!empty($input['merken'])) $this->versand->merken($rechnungId, ['weg' => 'post', 'duplikat' => $duplikat, 'email' => $wahl['email'], 'handy' => $wahl['handy']]);
+        $ergebnis = $this->letter->send($rechnungId, $duplikat);
         if (!$this->export->letterInvoices()) return $ergebnis;
         $ablage = $this->exportRow($rechnungId, 'Post');
         $ergebnis['message'] .= $ablage['status'] === 'done' ? ' PDF in der Ablage gespeichert.' : ' PDF NICHT in der Ablage gespeichert: ' . $ablage['error'];
@@ -1541,8 +1596,22 @@ final class App {
             'UPDATE payments SET payment_status = ?, error_message = ?, paid_at = COALESCE(paid_at, ?), transaction_id = COALESCE(?, transaction_id) WHERE id = ?',
             [$neu, $hinweis, $bezahltAm, $antwort['transaction_id'] ?? null, $kennung]
         );
-        if ($neu === 'successful') $this->numberIssued($kennung);
+        if ($neu === 'successful') { $this->numberIssued($kennung); $this->kartenQuittung($kennung); }
         return $this->db->one('SELECT * FROM payments WHERE id=?', [$kennung]);
+    }
+    /**
+     * Einstellung „Quittung automatisch drucken bei Kartenzahlung“: Beleg sofort nach der erfolgreichen Kartenzahlung auf den Bondrucker,
+     * je Zahlung höchstens einmal (fester Druckschlüssel). Scheitert der Druck, bleibt die Zahlung gültig; „Beleg drucken“ druckt erneut.
+     */
+    private function kartenQuittung(string $kennung): void {
+        if (!$this->config->get('printing', 'enabled', false) || !$this->config->get('printing', 'card_receipt_auto', false)) return;
+        try {
+            $zeile = $this->db->one('SELECT visit_id, payment_method, payment_status FROM payments WHERE id=?', [$kennung]);
+            if ($zeile === null || ($zeile['payment_method'] ?? 'card') !== 'card' || $zeile['payment_status'] !== 'successful') return;
+            $this->receiptPrint(['id' => $zeile['visit_id']], ['payment_id' => $kennung, 'request_id' => 'quittung-' . $kennung]);
+        } catch (\Throwable $fehler) {
+            error_log('kienzle-kasse: Quittung nach Kartenzahlung: ' . ($fehler instanceof Problem ? $fehler->getMessage() : get_class($fehler)));
+        }
     }
     /** Bricht eine laufende Kartenzahlung ab bzw. beendet eine offene Überweisung; Verbindungsfehler landen in error_message. */
     private function cancelPayment(array $payment): array {
@@ -1647,7 +1716,8 @@ final class App {
             if ($zeile['doc_status'] === 'written') return $this->publicPayment($zeile);
             if ($zeile['payment_status'] !== 'successful') throw new Problem('Die Zahlung ist noch nicht als erfolgreich bestätigt.', 409);
             // Ohne Patientenakte gibt es nichts zu schreiben, nur abzuschließen.
-            if (self::isManual($visit)) return $this->finish($zeile, 'manuell');
+            // Das gilt auch für Rechnungen aus dem Eingang ohne Aufruf aus T2med: dort gibt es keinen Zugang zur Akte.
+            if (self::ohneAkte($visit)) return $this->finish($zeile, 'manuell');
             $echt = $this->config->get('fhir', 'mode') === 'live';
             if ($echt && $zeile['invoice_json']) {
                 $rechnung = json_decode($zeile['invoice_json'], true, 32, JSON_THROW_ON_ERROR);
@@ -1715,7 +1785,7 @@ final class App {
                 "UPDATE payments SET payment_status = ?, paid_at = ?, transaction_id = ?, error_message = '' WHERE id = ?",
                 [$ergebnis, $erfolg ? time() : null, $erfolg ? 'TEST-' . $id : null, $id]
             );
-            if ($erfolg) $this->numberIssued($id);
+            if ($erfolg) { $this->numberIssued($id); $this->kartenQuittung($id); }
         });
     }
     // --- Rechnung automatisch drucken ----------------------------------------------------

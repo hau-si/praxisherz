@@ -14,6 +14,36 @@ PAKET = {'format': 1, 'stand': 'ab' * 16, 'praxis': 'Praxis Beispiel', 'woche': 
          'ereignisse': [{'id': 'f-neujahr-2027', 'art': 'feiertag', 'titel': 'Neujahr', 'von': '2027-01-01', 'bis': '2027-01-01'}]}
 
 
+class Briefkopf(unittest.TestCase):
+    """Praxislogo für den Briefkopf: nur PNG/JPEG bis 300 KB, verteilt an Module mit der Verbindung „briefkopf“; der Stand zeigt nie die Bilddaten."""
+
+    PNG = b'\x89PNG\r\n\x1a\n' + b'\x00' * 40
+
+    def test_pruefen_und_verteilen(self):
+        import base64
+        c = {'t2med': None, 'mail': None, 'ablage': []}
+        v.set_briefkopf(c, {'typ': 'png', 'daten': base64.b64encode(self.PNG).decode()})
+        self.assertEqual((c['briefkopf']['typ'], c['briefkopf']['groesse'], len(c['briefkopf']['stand'])), ('png', len(self.PNG), 16))
+        for bad in ({'typ': 'gif', 'daten': 'AAAA'}, {'typ': 'jpeg', 'daten': base64.b64encode(self.PNG).decode()}, {'typ': 'png', 'daten': 'kein base64!'},
+                    {'typ': 'png', 'daten': base64.b64encode(self.PNG + b'\x00' * 300_000).decode()}, {'typ': 'png'}, 'nein'):
+            with self.assertRaises(v.Fehler):
+                v.set_briefkopf({}, bad)
+        self.assertIn('briefkopf', manifest.CONNECTIONS)
+        mods = [{'module': {'id': 'sono'}, 'connections': [{'id': 'briefkopf'}]}, {'module': {'id': 'andere'}, 'connections': [{'id': 'mail'}]}]
+        with mock.patch.object(v, '_write') as w, mock.patch.object(v, 'registry', return_value=mods), mock.patch.object(v, '_group_exists', return_value=True), \
+                mock.patch.object(v, 'KEYS', Path('/nonexistent-keys')), mock.patch.object(Path, 'exists', return_value=True), \
+                mock.patch.object(Path, 'is_dir', return_value=False):
+            v.distribute(c)
+        written = {Path(call.args[0]).name: call.args[1] for call in w.call_args_list}
+        self.assertEqual(written['sono.json']['briefkopf']['typ'], 'png')
+        self.assertNotIn('briefkopf', written['andere.json'])
+        with mock.patch.object(v, '_write') as w, mock.patch.object(v, 'registry', return_value=[]):
+            v.view(c)
+        self.assertEqual(set(w.call_args[0][1]['briefkopf']), {'typ', 'stand', 'groesse'})
+        v.set_briefkopf(c, {'entfernen': True})
+        self.assertIsNone(c['briefkopf'])
+
+
 class Zeiten(unittest.TestCase):
     def test_pruefen(self):
         c = {}

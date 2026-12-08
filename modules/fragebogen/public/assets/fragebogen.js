@@ -172,7 +172,122 @@
       return t.split('\n').map(function (z) { var m = z.match(/^\s*(-?\d+(?:[.,]\d+)?)\s*[:=]\s*(.+)$/); return m ? {ab: parseFloat(m[1].replace(',', '.')), text: m[2].trim()} : null; })
         .filter(function (x) { return x; });
     }
-    function bedingbar(b) { return ['janein', 'auswahl', 'mehrfach', 'skala'].indexOf(b.typ) >= 0; }
+    var FREI = ['text', 'textlang', 'datum', 'zahl', 'telefon', 'email'];   // Bedingung hier: ausgefüllt / leer
+    function frei(b) { return FREI.indexOf(b.typ) >= 0; }
+    function bedingbar(b) { return ['janein', 'auswahl', 'mehrfach', 'skala'].indexOf(b.typ) >= 0 || frei(b); }
+    function bedingung(ziel) { return frei(ziel) ? {id: ziel.id, op: 'gefuellt'} : {id: ziel.id, wert: werte(ziel)[0][0]}; }
+    function neuerBaustein(t) {
+      var b = {id: neueId(), typ: t, frage: '', pflicht: false};
+      if (t === 'auswahl' || t === 'mehrfach') b.optionen = [{text: 'Antwort 1', punkte: 0}, {text: 'Antwort 2', punkte: 0}];
+      if (t === 'skala') { b.min = 0; b.max = 5; b.links = ''; b.rechts = ''; }
+      if (t === 'info') b.text = '';
+      if (t === 'ergebnis') { b.rechnung = 'summe'; b.felder = []; b.stufen = []; }
+      return b;
+    }
+    /** Fertige Gruppe „Rauchen“: Ja/Nein, bei Ja Zigaretten je Tag und Jahre, dazu das Rechenfeld Packungsjahre (alles danach änderbar). */
+    function rauchen() {
+      var ja = {id: neueId(), typ: 'janein', frage: 'Rauchen Sie?', kurz: 'Raucher', pflicht: false, eintrag: {art: 'freitext', titel: 'nic'}};
+      bausteine.push(ja);            // kurz einhängen, damit neueId() keine Kennung doppelt vergibt
+      var zig = {id: neueId(), typ: 'zahl', frage: 'Wie viele Zigaretten rauchen Sie pro Tag?', kurz: 'Zigaretten/Tag', pflicht: false, min: 0, max: 200, wenn: {id: ja.id, wert: 'ja'}, eintrag: {art: 'freitext', titel: 'nic'}};
+      bausteine.push(zig);
+      var jahre = {id: neueId(), typ: 'zahl', frage: 'Seit wie vielen Jahren rauchen Sie?', kurz: 'Raucher seit', einheit: 'Jahren', pflicht: false, min: 0, max: 100, wenn: {id: ja.id, wert: 'ja'}, eintrag: {art: 'freitext', titel: 'nic'}};
+      bausteine.push(jahre);
+      var py = {id: neueId(), typ: 'ergebnis', frage: 'Packungsjahre', kurz: 'Packungsjahre', rechnung: 'packyears', zig: zig.id, jahre: jahre.id, stufen: [], eintrag: {art: 'freitext', titel: 'nic'}};
+      bausteine.splice(bausteine.length - 3, 3);
+      return [ja, zig, jahre, py];
+    }
+
+    // ---- Gliederung (links): alle Bausteine als kurze Zeilen; anklicken wählt, ziehen (oder Alt + Pfeil) verschiebt ----
+    var gl = document.querySelector('[data-fb-gliederung]');
+    var gew = bausteine.length ? 0 : -1;   // gewählter Baustein (rechts steht nur dieser)
+    var zieh = null;
+    var offen = {};                        // aufgeklappte Bereiche je Baustein („<id>:<bereich>“)
+    function kurztext(b) {
+      var t = (b.frage || '').trim();
+      if (!t && b.typ === 'info') t = (b.text || '').trim().split('\n')[0];
+      if (!t) return b.typ === 'info' ? 'Hinweistext' : '(noch ohne Text)';
+      return t.length > 70 ? t.slice(0, 68) + ' …' : t;
+    }
+    /** Bedingung zeigt auf eine frühere, dafür geeignete Frage? */
+    function wennGueltig(b, i) {
+      return bausteine.slice(0, i).some(function (f) { return f.id === b.wenn.id && bedingbar(f); });
+    }
+    function verschieben(von, vor) {       // vor = Stelle, vor der eingefügt wird (gezählt vor dem Herausnehmen)
+      if (von === null || von < 0 || vor === von || vor === von + 1) return false;
+      var wahl = bausteine[gew];
+      var b = bausteine.splice(von, 1)[0];
+      bausteine.splice(vor > von ? vor - 1 : vor, 0, b);
+      gew = bausteine.indexOf(wahl);
+      zeichnen();
+      return true;
+    }
+    function zielAus() { Array.prototype.forEach.call(gl.querySelectorAll('.ziel-oben, .ziel-unten, .zieht'), function (x) { x.classList.remove('ziel-oben', 'ziel-unten', 'zieht'); }); }
+    function gliederungZeichnen() {
+      if (!gl) return;
+      while (gl.firstChild) gl.removeChild(gl.firstChild);
+      bausteine.forEach(function (b, i) {
+        var li = el('li', 'fb-gl-zeile' + (i === gew ? ' an' : '') + (b.typ === 'info' ? ' info' : ''));
+        li.draggable = true;
+        var griff = el('span', 'fb-gl-griff', '⋮⋮'); griff.setAttribute('aria-hidden', 'true'); griff.title = 'Ziehen zum Verschieben';
+        var knopf = el('button', 'fb-gl-knopf'); knopf.type = 'button';
+        if (i === gew) knopf.setAttribute('aria-current', 'true');
+        knopf.title = 'Bearbeiten (Alt + Pfeil nach oben/unten verschiebt)';
+        knopf.appendChild(el('span', 'fb-gl-nr', String(i + 1)));
+        knopf.appendChild(el('span', 'fb-gl-text', kurztext(b)));
+        if (b.wenn && b.wenn.id) knopf.appendChild(wennGueltig(b, i) ? el('span', 'tag', 'wenn …') : el('span', 'tag err', 'Bedingung passt nicht mehr'));
+        if (b.typ === 'ergebnis') knopf.appendChild(el('span', 'tag', 'nur Praxis'));
+        if (b.pflicht) knopf.appendChild(el('span', 'tag', 'Pflicht'));
+        knopf.appendChild(el('span', 'fb-gl-art', (typen[b.typ] || '').replace(/ \(.*$/, '')));
+        knopf.addEventListener('click', function () { gew = i; zeichnen(); });
+        knopf.addEventListener('keydown', function (e) {
+          if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+          e.preventDefault();
+          var wahl = b;
+          if (verschieben(i, e.key === 'ArrowUp' ? i - 1 : i + 2)) { var k = gl.querySelectorAll('.fb-gl-knopf')[bausteine.indexOf(wahl)]; if (k) k.focus(); }
+        });
+        li.addEventListener('dragstart', function (e) { zieh = i; li.classList.add('zieht'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(i)); } catch (x) { /* egal */ } });
+        li.addEventListener('dragend', function () { zieh = null; zielAus(); });
+        var unten = function (e) { var r = li.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
+        li.addEventListener('dragover', function (e) {
+          if (zieh === null) return;
+          e.preventDefault();
+          var u = unten(e);
+          Array.prototype.forEach.call(gl.querySelectorAll('.ziel-oben, .ziel-unten'), function (x) { if (x !== li) x.classList.remove('ziel-oben', 'ziel-unten'); });
+          li.classList.toggle('ziel-oben', !u); li.classList.toggle('ziel-unten', u);
+        });
+        li.addEventListener('drop', function (e) {
+          if (zieh === null) return;
+          e.preventDefault();
+          var von = zieh; zieh = null;
+          if (!verschieben(von, unten(e) ? i + 1 : i)) zielAus();
+        });
+        li.appendChild(griff); li.appendChild(knopf);
+        gl.appendChild(li);
+      });
+      var kopf = document.querySelector('[data-fb-wahl-titel]');
+      if (kopf) kopf.textContent = gew >= 0 ? 'Baustein ' + (gew + 1) + ' von ' + bausteine.length : 'Noch kein Baustein';
+      var leer = document.querySelector('[data-fb-leer]');
+      if (leer) leer.hidden = bausteine.length > 0;
+    }
+    /** Selten gebrauchte Angaben: eingeklappt, der Stand steht daneben; bleibt beim Neuzeichnen offen, wenn es offen war. */
+    function klapp(b, name, titel, stand, gesetzt) {
+      var d = el('details', 'fb-extra breit');
+      var schluessel = b.id + ':' + name;
+      d.open = offen[schluessel] === undefined ? !!gesetzt : offen[schluessel];
+      d.addEventListener('toggle', function () { offen[schluessel] = d.open; });
+      var s = el('summary', '', titel);
+      s.appendChild(el('span', 'fb-stand', ' (' + stand + ')'));
+      d.appendChild(s);
+      var innen = el('div', 'fb-bs-mehr');
+      d.appendChild(innen);
+      return {d: d, innen: innen};
+    }
+    function akteStand(b) {
+      if (b.eintrag && typeof b.eintrag === 'object') return 'eigener Eintrag' + (b.eintrag.titel ? ' „' + b.eintrag.titel + '“' : '');
+      if (b.eintrag) return 'Eintragstyp';
+      return b.akte === false ? 'nicht im Akteneintrag' : 'im Eintrag des Fragebogens';
+    }
+
     function werte(b) {
       if (b.typ === 'janein') return [['ja', 'Ja'], ['nein', 'Nein']];
       if (b.typ === 'skala') { var o = []; for (var i = b.min || 0; i <= (b.max === undefined ? 5 : b.max); i++) o.push([i, String(i)]); return o; }
@@ -180,8 +295,21 @@
     }
 
     function zeichnen() {
+      // Beim Neuzeichnen bleibt die Seite stehen: Höhe kurz festhalten, sonst springt der Browser nach oben.
+      var oben = window.pageYOffset;
+      liste.style.minHeight = liste.offsetHeight + 'px';
+      zeichnenInnen();
+      liste.style.minHeight = '';
+      window.scrollTo(window.pageXOffset, oben);
+    }
+    function zeichnenInnen() {
       while (liste.firstChild) liste.removeChild(liste.firstChild);
+      if (gew >= bausteine.length) gew = bausteine.length - 1;
+      if (gew < 0 && bausteine.length) gew = 0;
+      gliederungZeichnen();
+      liste.style.counterReset = 'bs ' + Math.max(0, gew);   // die Nummer vor der Frage ist die Stelle im Bogen
       bausteine.forEach(function (b, i) {
+        if (i !== gew) return;   // rechts steht nur der gewählte Baustein
         var li = el('li', b.typ === 'info' ? 'info' : '');
         var kopf = el('div', 'fb-bs-kopf');
         var typ = el('select');
@@ -203,10 +331,10 @@
         kopf.appendChild(frage);
         var hoch = ib('hoch', 'Nach oben');
         hoch.disabled = i === 0;
-        hoch.addEventListener('click', function () { bausteine.splice(i - 1, 0, bausteine.splice(i, 1)[0]); zeichnen(); });
+        hoch.addEventListener('click', function () { bausteine.splice(i - 1, 0, bausteine.splice(i, 1)[0]); gew = i - 1; zeichnen(); });
         var runter = ib('runter', 'Nach unten');
         runter.disabled = i === bausteine.length - 1;
-        runter.addEventListener('click', function () { bausteine.splice(i + 1, 0, bausteine.splice(i, 1)[0]); zeichnen(); });
+        runter.addEventListener('click', function () { bausteine.splice(i + 1, 0, bausteine.splice(i, 1)[0]); gew = i + 1; zeichnen(); });
         var weg = ib('loeschen', 'Baustein entfernen (zweimal klicken)', 'rot');
         weg.addEventListener('click', function () {
           if (!weg.classList.contains('sicher')) { weg.classList.add('sicher'); weg.title = 'Wirklich entfernen? Noch einmal klicken.'; weg.setAttribute('aria-label', weg.title); return; }
@@ -232,17 +360,36 @@
           mehr.appendChild(haken('Pflichtfrage', b.pflicht, function (v) { b.pflicht = v; }));
         }
         // Selten gebraucht: eingeklappt (offen, sobald etwas eingestellt ist)
-        var extra = el('details', 'fb-extra breit');
         var nurGesetzt = b.nur && (b.nur.geschlecht || b.nur.alter_min !== undefined || b.nur.alter_max !== undefined);
-        extra.open = !!nurGesetzt;
-        extra.appendChild(el('summary', '', b.typ === 'info' ? 'Nur für bestimmte Patienten' : 'Akteneintrag und nur für bestimmte Patienten'));
-        var extraInnen = el('div', 'fb-bs-mehr');
-        extra.appendChild(extraInnen);
+        var kWenn = klapp(b, 'wenn', 'Nur zeigen, wenn …', b.wenn && b.wenn.id ? 'mit Bedingung' : 'immer', b.wenn && b.wenn.id);
+        var kNur = klapp(b, 'nur', 'Nur für bestimmte Patienten', nurGesetzt ? 'eingeschränkt' : 'alle', nurGesetzt);
+        var kAkte = klapp(b, 'akte', 'Eintrag in T2med', akteStand(b), b.eintrag);
+        var extraInnen = kAkte.innen;
         if (b.typ !== 'info') {
           var kurz = input(b.kurz, 60); kurz.placeholder = 'z. B. Allergien';
           kurz.addEventListener('input', function () { b.kurz = kurz.value; });
           extraInnen.appendChild(feld('Kurztext für die Akte', kurz));
           if (b.typ !== 'unterschrift') extraInnen.appendChild(haken('in den Akteneintrag', b.akte !== false, function (v) { b.akte = v; }));
+          if (b.typ !== 'unterschrift' && daten.eintraege) {
+            // Eintrag in T2med: im gemeinsamen Eintrag des Fragebogens, als eigener Eintrag mit Überschrift (Freitext, Anamnese, Befund; gleiche Art und
+            // Überschrift = ein Eintrag) oder als fester Eintragstyp (Familienanamnese, Sozialanamnese, Alkohol; Kürzel dazu in den Einstellungen, „Pat:“ davor).
+            var art = el('select'); var gemeinsam = el('option', '', 'im Eintrag des Fragebogens'); gemeinsam.value = ''; art.appendChild(gemeinsam);
+            var eigen = b.eintrag && typeof b.eintrag === 'object' ? b.eintrag : null;
+            Object.keys(daten.eintraege).forEach(function (a) { var o = el('option', '', daten.eintraege[a]); o.value = 'a:' + a; o.selected = !!eigen && eigen.art === a; art.appendChild(o); });
+            if (b.typ !== 'ergebnis') Object.keys(daten.eintragstypen || {}).forEach(function (t) { var o = el('option', '', daten.eintragstypen[t] + ' (Eintragstyp)'); o.value = 't:' + t; o.selected = b.eintrag === t; art.appendChild(o); });
+            var ueber = input(eigen ? eigen.titel : '', 20); ueber.placeholder = 'z. B. nic'; ueber.disabled = !eigen;
+            art.addEventListener('change', function () {
+              var w = art.value;
+              if (w.indexOf('a:') === 0) b.eintrag = {art: w.slice(2), titel: ueber.value};
+              else if (w.indexOf('t:') === 0) b.eintrag = w.slice(2);
+              else delete b.eintrag;
+              ueber.disabled = w.indexOf('a:') !== 0;
+            });
+            ueber.addEventListener('input', function () { if (b.eintrag && typeof b.eintrag === 'object') b.eintrag.titel = ueber.value; });
+            extraInnen.appendChild(feld('Art des Eintrags in T2med', art));
+            extraInnen.appendChild(feld('Überschrift des eigenen Eintrags', ueber));
+            if (b.typ !== 'ergebnis') extraInnen.appendChild(el('p', 'muted klein breit', 'Eintragstyp (Familienanamnese, Sozialanamnese, Alkohol): Die Antwort steht als eigener Eintrag dieser Art mit „Pat:“ davor in der Akte. Dafür muss unter Einstellungen das Kürzel stehen, das diese Zeilenart in Ihrem T2med hat.'));
+          }
         }
         if (b.typ === 'ergebnis') {
           var rech = el('select');
@@ -260,6 +407,13 @@
               }));
             });
             mehr.appendChild(kasten);
+          } else if (b.rechnung === 'packyears') {
+            [['zig', 'Zigaretten pro Tag aus Frage'], ['jahre', 'Jahre aus Frage']].forEach(function (f) {
+              var w = el('select'); var leer = el('option', '', '– wählen –'); leer.value = ''; w.appendChild(leer);
+              vorher.filter(function (x) { return x.typ === 'zahl'; }).forEach(function (x) { var o = el('option', '', x.frage || x.id); o.value = x.id; o.selected = b[f[0]] === x.id; w.appendChild(o); });
+              w.addEventListener('change', function () { b[f[0]] = w.value; });
+              mehr.appendChild(feld(f[1], w));
+            });
           } else {
             ['groesse', 'gewicht'].forEach(function (f) {
               var w = el('select'); var leer = el('option', '', '– wählen –'); leer.value = ''; w.appendChild(leer);
@@ -291,12 +445,36 @@
           var l = el('label', 'fb-check'); l.appendChild(document.createTextNode(f === 'alter_min' ? ' Alter ab' : ' bis')); l.appendChild(a);
           nurKasten.appendChild(l);
         });
-        extraInnen.appendChild(nurKasten);
-        mehr.appendChild(extra);
+        kNur.innen.appendChild(nurKasten);
         if (b.typ === 'auswahl' || b.typ === 'mehrfach') {
           var opt = el('textarea'); opt.rows = Math.min(8, Math.max(3, (b.optionen || []).length + 1)); opt.value = optionenText(b);
           opt.addEventListener('change', function () { b.optionen = optionenLesen(opt.value); zeichnen(); });
           mehr.appendChild(feld('Antworten, je Zeile eine („Text | Punkte | Kurztext für die Akte“, die Angaben nach | sind freiwillig)', opt, true));
+          if (b.typ === 'auswahl') {
+            // Vorbelegte Antwort: Der Patient sieht sie schon gewählt und kann sie ändern.
+            var vw = el('select');
+            [['', '– keine –']].concat((b.optionen || []).map(function (o, n) { return [String(n), o.text]; })).forEach(function (w) {
+              var x = el('option', '', w[1]); x.value = w[0]; x.selected = (typeof b.vorwahl === 'number' ? String(b.vorwahl) : '') === w[0]; vw.appendChild(x);
+            });
+            vw.addEventListener('change', function () { if (vw.value === '') delete b.vorwahl; else b.vorwahl = parseInt(vw.value, 10); });
+            mehr.appendChild(feld('Vorbelegte Antwort (der Patient kann sie ändern)', vw));
+            // Rechnungsversand: Die Wahl des Patienten wird Voreinstellung in der Kasse (je Antwort Brief, Brief mit Duplikat oder E-Mail).
+            var vsAn = el('input'); vsAn.type = 'checkbox'; vsAn.checked = Array.isArray(b.versand);
+            var vsL = el('label', 'fb-check breit'); vsL.appendChild(vsAn); vsL.appendChild(document.createTextNode(' Rechnungsversand: Die Antwort legt in der Kasse fest, wie dieser Patient Rechnungen bekommt'));
+            vsAn.addEventListener('change', function () { if (vsAn.checked) b.versand = (b.optionen || []).map(function (o, n) { return n === 0 ? 'post' : (n === 1 ? 'emailsms' : ''); }); else delete b.versand; zeichnen(); });
+            mehr.appendChild(vsL);
+            if (Array.isArray(b.versand)) {
+              (b.optionen || []).forEach(function (o, n) {
+                var s = el('select');
+                [['', '– keine Bedeutung –'], ['post', 'Brief'], ['postdup', 'Brief mit Duplikat'], ['emailsms', 'E-Mail, Passwort per SMS'], ['emailgeb', 'E-Mail, Passwort ist das Geburtsdatum'], ['email', 'E-Mail, Passwort wie in der Kasse eingestellt']].forEach(function (w) {
+                  var x = el('option', '', w[1]); x.value = w[0]; x.selected = (b.versand[n] || '') === w[0]; s.appendChild(x);
+                });
+                s.addEventListener('change', function () { b.versand[n] = s.value; });
+                mehr.appendChild(feld('„' + o.text + '“ bedeutet', s));
+              });
+              mehr.appendChild(el('p', 'muted klein breit', 'Für E-Mail braucht die Kasse die E-Mail-Adresse und – beim Passwort per SMS – die Handynummer: Fragen Sie danach am besten gleich mit zwei Fragen, die nur bei der Antwort „E-Mail“ erscheinen. Soll der Patient seinen Wunsch unterschreiben, setzen Sie dahinter eine Frage „Unterschrift“, die nur bei dieser Antwort erscheint (so ist es im Muster „Aufnahmebogen Privatpatienten“).'));
+            }
+          }
         }
         if (b.typ === 'skala') {
           [['min', 'Von', 'number'], ['max', 'Bis', 'number'], ['links', 'Text bei der kleinsten Zahl'], ['rechts', 'Text bei der größten Zahl']].forEach(function (f) {
@@ -324,41 +502,60 @@
           var wenn = el('select');
           var o0 = el('option', '', 'immer zeigen'); o0.value = ''; wenn.appendChild(o0);
           frueher.forEach(function (f) { var o = el('option', '', 'nur wenn: ' + (f.frage || f.id)); o.value = f.id; o.selected = !!(b.wenn && b.wenn.id === f.id); wenn.appendChild(o); });
-          wenn.addEventListener('change', function () { b.wenn = wenn.value ? {id: wenn.value, wert: werte(frueher.filter(function (f) { return f.id === wenn.value; })[0])[0][0]} : null; zeichnen(); });
-          mehr.appendChild(feld('Zeigen', wenn));
+          wenn.addEventListener('change', function () { b.wenn = wenn.value ? bedingung(frueher.filter(function (f) { return f.id === wenn.value; })[0]) : null; zeichnen(); });
+          kWenn.innen.appendChild(feld('Zeigen', wenn));
           if (b.wenn && b.wenn.id) {
             var ziel = frueher.filter(function (f) { return f.id === b.wenn.id; })[0];
-            if (ziel) {
+            if (ziel && frei(ziel)) {
+              if (b.wenn.op !== 'leer') b.wenn = {id: ziel.id, op: 'gefuellt'};
+              var art = el('select');
+              [['gefuellt', 'nicht leer (ausgefüllt)'], ['leer', 'leer (nicht ausgefüllt)']].forEach(function (w) { var o = el('option', '', w[1]); o.value = w[0]; o.selected = b.wenn.op === w[0]; art.appendChild(o); });
+              art.addEventListener('change', function () { b.wenn = {id: ziel.id, op: art.value}; });
+              kWenn.innen.appendChild(feld('… die Antwort ist', art));
+            } else if (ziel) {
+              if (b.wenn.op) b.wenn = bedingung(ziel);
               var wert = el('select');
               werte(ziel).forEach(function (w) { var o = el('option', '', w[1]); o.value = String(w[0]); o.selected = String(b.wenn.wert) === String(w[0]); wert.appendChild(o); });
               wert.addEventListener('change', function () { b.wenn.wert = ziel.typ === 'janein' ? wert.value : parseInt(wert.value, 10); });
-              mehr.appendChild(feld('… die Antwort ist', wert));
+              kWenn.innen.appendChild(feld('… die Antwort ist', wert));
             } else {
               b.wenn = null;
             }
           }
         }
+        if (frueher.length) mehr.appendChild(kWenn.d);
+        mehr.appendChild(kNur.d);
+        if (b.typ !== 'info') mehr.appendChild(kAkte.d);
         li.appendChild(mehr);
         liste.appendChild(li);
       });
     }
 
-    document.querySelector('[data-fb-neu]').addEventListener('click', function () {
-      var t = document.querySelector('[data-fb-neu-typ]').value;
-      var b = {id: neueId(), typ: t, frage: '', pflicht: false};
-      if (t === 'auswahl' || t === 'mehrfach') b.optionen = [{text: 'Antwort 1', punkte: 0}, {text: 'Antwort 2', punkte: 0}];
-      if (t === 'skala') { b.min = 0; b.max = 5; b.links = ''; b.rechts = ''; }
-      if (t === 'info') b.text = '';
-      if (t === 'ergebnis') { b.rechnung = 'summe'; b.felder = []; b.stufen = []; }
-      bausteine.push(b);
+    var neuTyp = document.querySelector('[data-fb-neu-typ]');
+    var fertig = el('option', '', 'Fertig: Rauchen (Ja/Nein, Anzahl, Dauer, Packungsjahre)'); fertig.value = '+rauchen'; neuTyp.appendChild(fertig);
+    document.querySelector('[data-fb-neu]').addEventListener('click', function () {   // neuer Baustein hinter dem gewählten
+      var stelle = gew >= 0 ? gew + 1 : bausteine.length;
+      if (neuTyp.value === '+rauchen') Array.prototype.splice.apply(bausteine, [stelle, 0].concat(rauchen()));
+      else bausteine.splice(stelle, 0, neuerBaustein(neuTyp.value));
+      gew = stelle;
       zeichnen();
-      var alle = liste.querySelectorAll('.fb-bs-frage');
-      if (alle.length) alle[alle.length - 1].focus();
+      var frage = liste.querySelector('.fb-bs-frage');
+      if (frage) frage.focus();
     });
     document.querySelector('.fb-editor-form').addEventListener('submit', function () {
       document.querySelector('[data-fb-daten-feld]').value = JSON.stringify({bausteine: bausteine});
+      // Nach dem Speichern lädt die Seite neu: Stelle merken, damit man dort weiterarbeitet.
+      try { sessionStorage.setItem('fb-editor-stelle', JSON.stringify({y: window.pageYOffset, wahl: gew, zeit: Date.now()})); } catch (e) { /* egal */ }
     });
+    var stelle = null;
+    try {
+      stelle = JSON.parse(sessionStorage.getItem('fb-editor-stelle') || 'null');
+      sessionStorage.removeItem('fb-editor-stelle');
+    } catch (e) { /* egal */ }
+    if (stelle && Date.now() - stelle.zeit >= 15000) stelle = null;
+    if (stelle && typeof stelle.wahl === 'number' && stelle.wahl >= 0 && stelle.wahl < bausteine.length) gew = stelle.wahl;
     zeichnen();
+    if (stelle) window.scrollTo(0, stelle.y);
   }
 
   function start() {

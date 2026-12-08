@@ -240,7 +240,14 @@ final class Verwaltung {
                 return ['Ablaufdatum geändert.', ''];
             case 'umwandeln': $this->lizenzen->umwandeln($id); $this->log('Lizenz ' . $id . ' in Vollschlüssel umgewandelt.'); return ['In Vollschlüssel umgewandelt (unbefristet).', ''];
             case 'server-loesen': $this->lizenzen->serverLoesen($id); $this->log('Lizenz ' . $id . ': Server gelöst.'); return ['Bindung gelöst. Der nächste Server, der sich meldet, wird neu gebunden.', ''];
-            case 'loeschen': $this->lizenzen->loeschen($id); $this->log('Lizenz ' . $id . ' gelöscht.'); return ['Schlüssel gelöscht.', ''];
+            case 'loeschen':
+                // Ein laufendes Abo würde beim Zahlungsdienst weiter abgebucht, ohne dass hier noch eine Lizenz dazu gehört.
+                if ($this->abos && $this->lizenzen->eine($id) && in_array($this->abos->von($id)['stand'], ['aktiv', 'pausiert'], true))
+                    throw new Fehler('Für diesen Schlüssel läuft ein Abo. Bitte zuerst das Abo beenden (kündigen), dann löschen – oder den Schlüssel nur sperren.');
+                $this->lizenzen->loeschen($id);
+                $this->abos?->entfernen($id);
+                $this->log('Lizenz ' . $id . ' gelöscht.');
+                return ['Schlüssel gelöscht.', ''];
             case 'tarif-setzen':
                 if (!$this->abos || !$this->aboDienst || !$this->lizenzen->eine($id)) throw new Fehler('Lizenz nicht gefunden.');
                 $tarif = $this->abos->tarife->eine((int)($_POST['tarif'] ?? 0)) ?? throw new Fehler('Tarif nicht gefunden.');

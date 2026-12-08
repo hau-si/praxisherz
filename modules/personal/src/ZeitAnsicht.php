@@ -228,6 +228,10 @@ final class ZeitAnsicht {
                 . 'Gewarnt wird bei mehr als 10 Stunden am Tag, weniger als 11 Stunden Ruhezeit und mehr als 48 Stunden in der Woche. Die Zeiten bleiben gespeichert; das Gesetz verlangt mindestens zwei Jahre.') . '</p>'
             . Ansicht::form('zeit-speichern', [], 'pe-form', $hier . '#zeit') . $haken('zeit_an', 'Zeiterfassung eingeschaltet')
             . $haken('zeit_fragen_an', 'Nach der Anmeldung fragen: „Arbeitsbeginn jetzt stempeln?“') . $haken('zeit_fragen_ab', 'Beim Abmelden fragen: „Arbeitsende jetzt stempeln?“')
+            . $haken('zeit_karte_kommt', 'Mitarbeiterkarte: Die erste Anmeldung mit der Karte am Tag stempelt den Arbeitsbeginn von selbst '
+                . Ansicht::hilfe('Gilt am eigenen PC mit Kartenleser (Einrichtung → Sicherheit → Karten). Gestempelt wird nur, wenn es an dem Tag noch keinen Eintrag gibt; wer später am Tag wiederkommt, stempelt selbst. '
+                    . 'Dazu passt in den Karten-Einstellungen „Auf dem Sichtschutz Ausstempeln und Pause beginnen anbieten“.'))
+            . $haken('zeit_karte_weiter', 'Mitarbeiterkarte: Das Auflegen der Karte am eigenen PC beendet eine laufende Pause')
             . $haken('zeit_selbst', 'Mitarbeiter dürfen eigene Zeiten mit Grund korrigieren und nachtragen (laufender und voriger Monat)')
             . '<div class="pe-felder">' . Ansicht::wahl('Eigene Korrektur gilt ohne Freigabe ' . Ansicht::hilfe('Bis hierhin trägt Praxisherz die eigene Korrektur sofort ein (mit Grund im Protokoll). Alles Ältere wird ein Antrag: Er gilt erst, wenn jemand mit dem Recht „Arbeitszeiten aller sehen, korrigieren, Korrekturen freigeben“ ihn freigibt. Niemand gibt die eigene Korrektur frei.'),
                 'zeit_frei', Zeiten::FREI, Zeiten::einstellung('zeit_frei')) . '</div>'
@@ -245,17 +249,22 @@ final class ZeitAnsicht {
             . '<p class="pe-datum">' . Zeiten::wochentag(Zeiten::heute()) . ', ' . Personal::d(Zeiten::heute()) . '</p><div data-pe-chip-meldung>' . $meldung . '</div>';
         if (!Zeiten::an()) return $o . '<p class="notice warn">Die Zeiterfassung ist ausgeschaltet.</p></section></div>';
         return $o . Ansicht::form('chip', [], 'pe-chip', Ansicht::u('/terminal')) . '<label>Chip an das Lesegerät halten<input type="password" name="chip" maxlength="64" autocomplete="off" autofocus required data-pe-chip></label>'
-            . '<button class="primary">Stempeln</button></form><p class="pe-hin">Kommen, Gehen oder Pause beenden: Praxisherz erkennt selbst, was gerade dran ist.</p></section></div>';
+            . '<button class="primary">Stempeln</button></form><p class="pe-hin">Kommen, Gehen oder Pause beenden: Praxisherz erkennt selbst, was gerade dran ist.</p>'
+            . '<p class="pe-hin pe-karte-hin" data-pe-karte="' . pe_h(Ansicht::u('/terminal/karte')) . '">Oder die Mitarbeiterkarte auf den Kartenleser dieses PCs legen. '
+            . Ansicht::hilfe('Dafür muss an diesem PC der Praxisherz-Agent mit Kartenleser laufen, die Anmeldung mit Karte eingeschaltet und dieser Browser mit dem Leser verbunden sein (Einrichtung → Sicherheit → Karten). '
+                . 'Jedes Auflegen stempelt einmal; die Karte danach wieder abnehmen. Für den Ton einmal auf diese Seite tippen. Soll der PC beim Abnehmen nicht sperren, dort für diesen PC „Rechner sperren: nein“ wählen.')
+            . '</p><div class="pe-karte-bild" data-pe-karte-bild hidden role="status" aria-live="assertive"><strong></strong><span></span></div></section></div>';
     }
 
     /**
      * Für die Basis (Feld „stempel“ der Hinweis-Antwort): Stand der Person und ob nachgefragt werden soll. Die Marke gilt nur für
      * diese Sitzung und nur zum Stempeln.
      */
-    public static function stempelInfo(?array $m, string $csrf): ?array {
+    public static function stempelInfo(?array $m, string $csrf, string $meldung = ''): ?array {
         if (!$m || !$m['aktiv'] || (int)$m['zeit'] !== 1 || !Zeiten::an()) return null;
         $s = Zeiten::stand((int)$m['id']);
-        return ['stand' => $s['stand'], 'seit' => $s['seit'] > 0 ? Zeiten::uhr($s['seit']) : '', 'fragen_an' => Zeiten::einstellung('zeit_fragen_an') === '1', 'fragen_ab' => Zeiten::einstellung('zeit_fragen_ab') === '1',
+        // „meldung“: gerade eben von selbst gestempelt (Mitarbeiterkarte); die Basis zeigt den Satz einmal an.
+        return ($meldung !== '' ? ['meldung' => mb_substr($meldung, 0, 120)] : []) + ['stand' => $s['stand'], 'seit' => $s['seit'] > 0 ? Zeiten::uhr($s['seit']) : '', 'fragen_an' => Zeiten::einstellung('zeit_fragen_an') === '1', 'fragen_ab' => Zeiten::einstellung('zeit_fragen_ab') === '1',
             'ziel' => pe_basis() . '/stempeln', 'marke' => self::marke($csrf)];
     }
 

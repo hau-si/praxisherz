@@ -1,5 +1,20 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.15
+
+Fehlerbehebungen nach einer Durchsicht des ganzen Programms.
+
+- **Eine gelöschte Lizenz vererbt nichts mehr.** Die Nummer der zuletzt angelegten Lizenz wurde nach dem Löschen neu vergeben; die nächste neue
+  Lizenz übernahm dann Abo, Kundennummer beim Zahlungsdienst und Empfehlungen der gelöschten. Nummern werden jetzt nie wieder vergeben, mit der
+  Lizenz wird ihr Abo-Eintrag entfernt (bezahlte Rechnungen bleiben in der Übersicht), und bei laufendem oder pausiertem Abo lehnt die
+  Verwaltung das Löschen ab (erst kündigen oder nur sperren).
+- **Meldungen von Stripe gehen nicht mehr verloren.** Eine Meldung galt als verarbeitet, bevor sie verarbeitet war; scheiterte die Buchung
+  (Datenbank gesperrt, Stripe nicht erreichbar), blieb die bezahlte Rechnung ohne Verlängerung, und die Wiederholung wurde als „schon
+  verarbeitet“ abgewiesen. Buchung und Merker gelingen jetzt zusammen oder gar nicht; bei einem vorübergehenden Fehler antwortet der Server mit
+  503, und Stripe schickt die Meldung erneut. Die Gutschrift „Praxis wirbt Praxis“ trägt eine Kennung, damit Stripe sie auch bei einer
+  Wiederholung nur einmal bucht.
+- Nur mit Tests und nachgestelltem Stripe geprüft; nicht gegen echtes Stripe, nicht auf dem Webspace.
+
 ## 0.1.0-beta.14
 
 - **Zwei-Faktor-Anmeldung auch per SMS** (Wunsch des Nutzers): Anmeldung jetzt in zwei Schritten (erst Passwort, dann App-Code, SMS-Code oder Wiederherstellungscode, 5 Minuten Zeit).

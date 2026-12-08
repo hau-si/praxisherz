@@ -1,5 +1,9 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.27
+
+- Nur Tests: Die Prüfung der Zählung rechnete mit festen Tagen im Dezember 2026 und scheiterte, sobald diese in der Vergangenheit lagen. Sie nimmt jetzt Tage ab heute. Am Programm ändert sich nichts.
+
 ## 0.1.0-beta.26
 
 - **Farbe je Arbeitsplatz:** Unter Listen → Arbeitsplätze wählen Sie für jeden Arbeitsplatz eine von 20 Farben. Der Dienstplan (Modul Personal ab

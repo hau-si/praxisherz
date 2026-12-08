@@ -1,5 +1,138 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.32
+
+Fehlerbehebungen nach einer Durchsicht des ganzen Programms.
+
+- **Spät abgeholte Fragebögen gehen nicht mehr verloren.** Füllte ein Patient kurz vor Ablauf aus und holte der Praxisserver erst nach dem
+  Ablauf ab (Server aus, Internet gestört), war der Schlüssel schon gelöscht und die Antworten ließen sich nicht mehr lesen. Der Schlüssel
+  bleibt jetzt 31 Tage über den Ablauf hinaus; in dieser Zeit werden Antworten noch übernommen.
+- **Eine ungültige Eingabe verwirft nicht mehr den ganzen Bogen.** Passt eine freie Eingabe nicht (z. B. „1,80 m“ im Zahlenfeld), wird der
+  Rest übernommen; die Eingabe steht mit „Bitte prüfen – Eingabe nicht übernommen“ beim Fragebogen und im PDF.
+- Nur mit Tests geprüft; nicht auf der VM, nicht mit echtem Webspace.
+
+## 0.1.0-beta.31
+
+- **Kürzel wie in T2med vorbelegt** (Wunsch des Nutzers, nach der Liste der Karteikartentypen von T2med): Familienanamnese „fa“, Sozialanamnese
+  „soz“, Alkohol „alc“ gelten, solange unter Einstellungen → „Eintragstypen in T2med“ nichts gespeichert wurde. Wer die Felder leer speichert,
+  behält die Antworten wie bisher im Eintrag des Fragebogens.
+- **Rauchen geht an den Karteikartentyp Nikotin:** Die fertige Gruppe „Rauchen (mit Packungsjahren)“ und die mitgelieferten Muster schicken den
+  eigenen Eintrag mit dem Kürzel „nic“ statt „Rauchen“. Vorhandene Fragebögen ändern sich nicht: dort im Editor bei den Rauchen-Fragen die
+  Überschrift auf „nic“ stellen oder das Muster neu hinzufügen.
+- Eine leere Antwort erzeugt keinen eigenen Eintrag mehr („Pat: –“).
+- Nicht mit echtem T2med geprüft.
+
+## 0.1.0-beta.30
+
+- **Editor übersichtlicher** (Wunsch des Nutzers, gewählt: Entwurf A): Links steht die **Gliederung** – jede Frage eine kurze Zeile mit Nummer,
+  Art und Marken („wenn …“, „Pflicht“, „nur Praxis“). Eine Zeile anklicken: Rechts steht nur dieser Baustein zum Bearbeiten. **Verschieben:**
+  Zeile mit der Maus an die neue Stelle ziehen, oder Alt + Pfeil nach oben/unten, oder wie bisher die Pfeilknöpfe. Ein neuer Baustein kommt
+  hinter den gewählten (die kleinen „+“ zwischen den Fragen gibt es nicht mehr). Seltene Angaben sind eingeklappt, der Stand steht daneben:
+  „Nur zeigen, wenn …“, „Nur für bestimmte Patienten“, „Eintrag in T2med“. Einleitung, Kürzel und Punkte des Bogens stehen unter
+  „Bogen-Einstellungen“. Passt eine Bedingung nach dem Verschieben nicht mehr (die Frage steht jetzt vor der, auf die sie sich bezieht),
+  zeigt die Gliederung das rot an. Am Tablet (ohne Maus) verschieben die Pfeilknöpfe. Nur in der Vorschau (Chromium) geprüft.
+- **Neue Kontaktdaten aus dem Fragebogen** (Wunsch des Nutzers): Unter Einstellungen → „Schutz und Zeiten“ lässt sich getrennt für
+  Telefonnummer und E-Mail-Adresse wählen, was beim Ablegen geschieht, wenn der Patient etwas anderes angibt als in T2med steht:
+  Rückfrage (wie bisher, Vorgabe), automatisch eintragen, wenn in T2med nichts steht (sonst Rückfrage), immer automatisch ersetzen,
+  automatisch zusätzlich eintragen (Vorhandenes bleibt) oder nie in die Patientendaten (nur Akteneintrag). Die Rückfrage hat dazu den
+  dritten Knopf „Zusätzlich eintragen“. Scheitert das Schreiben in T2med, bleibt es bei der Rückfrage. Nicht mit echtem T2med geprüft.
+
+## 0.1.0-beta.29
+
+- **Rauchen mit Packungsjahren** (Wunsch des Nutzers): Im Editor gibt es unter „+“ die fertige Gruppe „Rauchen (mit Packungsjahren)“: „Rauchen Sie?“,
+  „Wie viele Zigaretten pro Tag?“, „Seit wie vielen Jahren?“ und ein Rechenfeld. Das Rechenfeld kennt neben Summe und BMI jetzt die
+  **Packungsjahre** (Zigaretten pro Tag ÷ 20 × Jahre, eine Nachkommastelle). Fehlt eine der beiden Angaben, steht nichts in der Akte.
+- **Art des Eintrags je Frage** (Wunsch des Nutzers): Bei jeder Frage und jedem Rechenfeld lässt sich wählen, wohin die Antwort in T2med geht:
+  in den gemeinsamen Eintrag des Bogens (wie bisher), in einen **eigenen Freitext-Eintrag mit Überschrift** (z. B. „Rauchen“, höchstens
+  20 Zeichen), in die **Anamnese** oder in den **Befund**. Fragen mit derselben Wahl landen zusammen in einem Eintrag. Alles geht in einer
+  Übertragung an T2med; die Vorschau der Einladung zeigt die eigenen Einträge getrennt.
+- **Muster „Aufnahmebogen Privatpatienten“ und „Aufnahmebogen (ausführlich)“ ersetzt** durch die Fassungen des Nutzers, überarbeitet:
+  Kurztexte für die Akte bei allen Fragen (ohne doppelten Doppelpunkt), Hinweise wie „Medis:“ stehen nicht mehr sichtbar unter der Frage,
+  Rauchen mit Jahren und Packungsjahren (auch für frühere Raucher) als eigener Eintrag „Rauchen“, BMI mit Einstufung, Fragen zur Arbeit nur
+  nach ausgefülltem Beruf, Schwangerschaft nur bei Frauen von 14 bis 49. Im Privatbogen steht die Unterschrift zur Einwilligung für die
+  Verrechnungsstelle direkt hinter der Einwilligung; die Frage zum Rechnungsversand ist die des Nutzers (E-Mail mit SMS vorbelegt), die
+  eigenen Unterschriften je Versandweg entfallen – die Unterschrift am Ende bestätigt alle Angaben. Englische und ukrainische Fassung ergänzt.
+  In vorhandenen Installationen: Vorlagen → „Muster neu hinzufügen“ oder die Datei importieren.
+- **Neun neue Muster** (Wünsche des Nutzers), alle ausgeschaltet und zum Anpassen gedacht:
+  - **Rechnungsversand (Privatpatienten):** für bekannte Privatpatienten nur die Frage nach dem Versandweg; „E-Mail, Passwort per SMS“ ist
+    vorgewählt, dazu E-Mail-Adresse, Handynummer und Unterschrift. Die Wahl geht wie beim Privatbogen an die Kasse.
+  - **Reisemedizinische Beratung:** Land, Reiseziel, Reisebeginn und -ende, Art der Reise (Hotelaufenthalt, Trekking, Langzeitaufenthalt, enge
+    soziale Kontakte) und Reisezweck in der Reihenfolge der Eingabemaske des Nutzers; dazu Vorerkrankungen, Immunschwäche, Medikamente,
+    Allergien, Schwangerschaft, Impfpass, frühere Reiseimpfungen, Malaria, Reiseapotheke. Am Ende Kostenhinweis (keine Kassenleistung, Rechnung
+    nach GOÄ, **viele Kassen erstatten Reiseimpfungen** – vorher nachfragen), Behandlungsvertrag über die Selbstzahler-Leistung und Unterschrift.
+    Ohne festen Betrag; **nicht rechtlich geprüft**.
+  - **Kopfschmerz-Fragebogen:** eigene Fragen (Tage im Monat, Dauer, Ort, Art, Stärke, Begleitzeichen, Auslöser, Schmerzmitteltage,
+    Warnzeichen, Ausfalltage).
+  - **ACT – Asthmakontrolltest:** nur Gerüst mit Punkten 1–5 und Wertung (ab 20 gut, 25 vollständig kontrolliert); der Wortlaut ist geschützt
+    und muss von der Praxis eingetragen werden (wie beim CAT-Test).
+  - **DMP-Verlaufsbögen** für Asthma, COPD, KHK, Diabetes mellitus Typ 2 und Osteoporose: eigene Fragen der Praxis für die Zeit seit dem letzten
+    Termin (Beschwerden, Notfälle, Medikamente, Rauchen mit Packungsjahren, Bewegung, Impfungen, BMI, Schulung, eigenes Ziel). Sie ersetzen
+    nicht die DMP-Dokumentation und sind **nicht fachlich geprüft**.
+- **Neue Muster kommen auch in vorhandene Installationen:** jedes später mitgelieferte Muster wird einmal ausgeschaltet angelegt (gelöschte
+  kommen nicht wieder). Geänderte Muster wie die beiden Aufnahmebögen holt „Muster neu hinzufügen“ unter Vorlagen (legt alle Muster mit dem
+  Zusatz „neues Muster“ zusätzlich an).
+- Die neuen Muster haben keine Sprachfassungen.
+- Der Briefkasten bleibt unverändert (Rechenfelder und die Art des Eintrags gehen nie dorthin).
+- Nicht mit echtem T2med geprüft (Anamnese-/Befund-Eintrag und eigene Überschrift als Kürzel nur nach der Beschreibung der Schnittstelle),
+  nicht auf der VM. Die ukrainischen Texte der neuen Fragen sind nicht von einer Muttersprachlerin geprüft. Keine Entwürfe gezeigt.
+- **Ein Auswahlfeld für beide Wege in die Akte:** „Art des Eintrags in T2med“ im Editor bietet jetzt zusammen an: eigener Freitext mit
+  Überschrift, Anamnese, Befund (neu in dieser Version) und die festen Eintragstypen Familienanamnese, Sozialanamnese, Alkohol aus beta.28
+  (Kürzel in den Einstellungen, „Pat:“ davor). Intern heißt die Liste der neuen Arten `Boegen::EINTRAGSARTEN`, die der Eintragstypen bleibt
+  `Boegen::EINTRAEGE` (`akteEintraegeTyp`).
+
+## 0.1.0-beta.28
+
+- **Eigener Eintragstyp in T2med je Frage** (Wunsch des Nutzers): Im Editor (Baustein → „Akteneintrag und nur für bestimmte Patienten“) wählen Sie
+  für eine Frage „Familienanamnese“, „Sozialanamnese“ oder „Alkohol“. Die Antwort steht dann nicht im Akteneintrag des Fragebogens, sondern als
+  eigener Eintrag dieser Art in der Akte – immer mit „Pat:“ davor (Angabe des Patienten). Es gibt nur diese drei Arten.
+- **Einmal einrichten:** Einstellungen → „Eintragstypen in T2med“: je Art das Kürzel eintragen, das die Zeilenart in Ihrem T2med hat. Ohne Kürzel
+  bleibt die Antwort wie bisher im Akteneintrag des Fragebogens. Die Kürzel sind nicht vorbelegt.
+- Keine Entwürfe gezeigt. Nicht mit echtem T2med, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.27
+
+- **SMS nur an Handynummern** (Wunsch des Nutzers): „Per SMS“ ist beim Anlegen einer Einladung ausgegraut, bis eine der Form nach gültige Handynummer
+  eingetragen ist; an der Einladung ebenso, wenn die gespeicherte Nummer keine Handynummer ist. Festnetznummern gelten nicht mehr (auch nicht für den SMS-Code).
+- Das Ausgrauen beim Anlegen braucht Basis 0.22.0-beta.185; mit älterer Basis prüft nur der Server. Nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.26
+
+- **Editor: „+“ zwischen den Bausteinen** (Wunsch des Nutzers): Vor jedem Baustein steht ein kleines „+“. Ein Klick zeigt die Arten; nach der Wahl
+  steht der neue Baustein genau an dieser Stelle. „Baustein hinzufügen“ am Ende bleibt.
+- **Fehler behoben: Die Seite sprang bei Änderungen nach oben.** Nach dem Verschieben, Einfügen oder Ändern einer Bedingung bleibt die Seite jetzt
+  an ihrer Stelle; auch nach dem Speichern kehrt sie dorthin zurück.
+- **Bedingung „nicht leer“:** „Zeigen: nur wenn …“ geht jetzt auch nach freien Eingaben (kurzer und langer Text, Zahl, Datum, Telefonnummer,
+  E-Mail-Adresse) – mit „nicht leer (ausgefüllt)“ oder „leer (nicht ausgefüllt)“. **Dafür muss der Briefkasten auf dem Webspace mindestens
+  0.1.0-beta.9 sein;** ein älterer zeigt Fragen mit dieser Bedingung nie an.
+- Im Browser der Vorschau geprüft; nicht auf der VM, nicht mit dem Briefkasten auf dem Webspace. Es wurden keine Entwürfe gezeigt.
+
+## 0.1.0-beta.25
+
+- **Rechnungsversand: Passwortweg wählen und unterschreiben** (Wunsch des Nutzers): Die Frage „Rechnungsversand“ kennt jetzt zwei E-Mail-Antworten:
+  „per E-Mail, Passwort per SMS“ und „per E-Mail, Passwort ist das Geburtsdatum“. Im Editor lässt sich eine Antwort **vorbelegen**
+  („Vorbelegte Antwort“); der Patient kann sie ändern. Die Kasse verschickt dem Patienten danach so, wie er es gewählt hat.
+- Muster „Privatpatient“: vorbelegt ist „per E-Mail als geschützte Datei – das Passwort kommt per SMS“; bei beiden E-Mail-Antworten bestätigt der
+  Patient seinen Wunsch mit einer **Unterschrift** (bei SMS zusätzlich Pflichtfeld Handynummer). Die Unterschrift steht im PDF des Fragebogens.
+- **Vorhandene Installationen:** Muster werden nicht neu angelegt. Bitte unter Vorlagen die Frage zum Rechnungsversand im Editor anpassen
+  (Antworten, Bedeutung, Vorbelegung, Unterschrift mit „nur wenn“). Die bisherige Bedeutung „per E-Mail“ bleibt gültig (Passwort nach Einstellung der Kasse).
+- Die Vorbelegung zeigt der Briefkasten erst ab 0.1.0-beta.8 – **bitte den Briefkasten auf dem Webspace aktualisieren**.
+- Keine Entwürfe gezeigt. Wortlaut der Einwilligung nicht rechtlich geprüft; nicht im Browser am Handy und nicht auf der VM geprüft.
+
+## 0.1.0-beta.24
+
+- **Rechnungsversand im Fragebogen** (Wunsch des Nutzers): Der Patient wählt selbst, ob er Privatrechnungen **per Brief** (auf Wunsch mit Duplikat)
+  oder **per E-Mail** bekommt. Die Wahl geht an das Modul Kasse und ist dort die Voreinstellung für diesen Patienten (Einzel- und Sammelversand).
+  - Im Editor hat jede Auswahlfrage den Haken „Rechnungsversand“; darunter legen Sie je Antwort fest, was sie bedeutet (Brief, Brief mit Duplikat,
+    E-Mail, keine Bedeutung).
+  - E-Mail-Adresse und Handynummer (für das Passwort per SMS) nimmt der Fragebogen zuerst aus Fragen, die nur bei der Antwort „E-Mail“ erscheinen,
+    sonst aus den ersten Fragen dieser Art im Bogen, sonst aus der Einladung.
+  - Gemeldet wird, sobald der Bogen ausgefüllt ist und das Geburtsdatum stimmt – sonst erst nach „Geprüft – freigeben“. Beim ausgefüllten Bogen
+    steht, was der Patient gewählt hat.
+  - Das Muster **„Aufnahmebogen Privatpatienten“** enthält die drei Fragen jetzt (auch auf Englisch). Ein schon angelegter Bogen ändert sich nicht:
+    dort die Frage im Editor ergänzen.
+- Der Briefkasten auf dem Webspace braucht dafür keine neue Fassung.
+- **Nicht geprüft:** auf der VM, mit echtem Briefkasten auf dem Webspace. Für den Editor wurden keine Entwürfe gezeigt.
+
 ## 0.1.0-beta.23
 
 - **51 Scores sind jetzt mitgeliefert – alle ausgeschaltet** (Wunsch des Nutzers; bisher gab es sie nur als Datei zum Importieren). Sie stehen unter

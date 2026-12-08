@@ -40,7 +40,7 @@ final class Ansicht {
     public static bool $antworttexte = false;
 
     /** Knöpfe im Seitenkopf (Entwurf A, 29.11.2026): Tägliches vorn, alles zum Einrichten hinter „Einstellungen“. */
-    public const SEITEN = ['/' => 'Start', '/anrufe' => 'Anrufe', '/telefonbuch' => 'Telefonbuch', '/statistik' => 'Statistik', '/einstellungen' => 'Einstellungen'];
+    public const SEITEN = ['/' => 'Start', '/sms' => 'SMS', '/anrufe' => 'Anrufe', '/telefonbuch' => 'Telefonbuch', '/statistik' => 'Statistik', '/einstellungen' => 'Einstellungen'];
     /** Unterseiten hinter „Einstellungen“ (Reiter unter dem Seitenkopf). */
     public const EINRICHTUNG = ['/einstellungen' => 'Einstellungen', '/anlage' => 'Zustand der Anlage', '/rufgruppen' => 'Rufgruppen', '/sprachmenue' => 'Sprachablauf',
         '/antworttexte' => 'Antworttexte'];
@@ -68,7 +68,7 @@ final class Ansicht {
     public static ?bool $laeuft = null;
     public static bool $admin = false;
     private const TITEL = ['/' => 'Anliegen', '/anlage' => 'Telefonanlage', '/anrufe' => 'Anrufe', '/rufgruppen' => 'Rufgruppen', '/sprachmenue' => 'Sprachablauf', '/antworttexte' => 'Antworttexte',
-        '/statistik' => 'Statistik', '/einstellungen' => 'Einstellungen', '/vorgaenge' => 'Anliegen', '/telefonbuch' => 'Telefonbuch'];
+        '/statistik' => 'Statistik', '/einstellungen' => 'Einstellungen', '/vorgaenge' => 'Anliegen', '/telefonbuch' => 'Telefonbuch', '/sms' => 'SMS an Patienten'];
     /** Recht „status“ (oder Einstellungen/Admin): Reiter „Zustand der Anlage“. */
     public static bool $anlage = false;
 
@@ -81,7 +81,7 @@ final class Ansicht {
     /** Symbole der Unterseiten und Knöpfe: eigener Name → Name in der gemeinsamen Tabelle. */
     public static function symbol(string $route): string {
         return self::sym(['/' => 'start', '/anrufe' => 'telefon', '/telefonbuch' => 'person', 'liste' => 'liste', '/anlage' => 'bildschirm', 'dreh' => 'aktualisieren', 'haken' => 'haken', 'person' => 'person', 'arzt' => 'arzt', 'zurueck' => 'rueckgaengig', 'flagge' => 'flagge',
-            'oeffnen' => 'verlauf', '/rufgruppen' => 'team', '/sprachmenue' => 'notiz', '/statistik' => 'statistik', '/einstellungen' => 'einstellungen'][$route] ?? '');
+            'oeffnen' => 'verlauf', '/rufgruppen' => 'team', '/sms' => 'sms', '/sprachmenue' => 'notiz', '/statistik' => 'statistik', '/einstellungen' => 'einstellungen'][$route] ?? '');
     }
 
     /** Runder Löschknopf (docs/MODUL-GESTALTUNG.md, Knöpfe A): fragt beim ersten Klick an der Stelle nach (core.js, data-loeschen). */
@@ -92,7 +92,7 @@ final class Ansicht {
     /** Darf der Benutzer die Unterseite sehen (Knopf im Seitenkopf bzw. Reiter unter „Einstellungen“)? */
     private static function sichtbar(string $route): bool {
         return match ($route) {
-            '/' => true, '/anrufe' => self::$anrufe, '/telefonbuch' => self::$patienten || self::$telefonbuch, '/rufgruppen' => self::$rufgruppen, '/anlage' => self::$anlage,
+            '/' => true, '/sms' => self::$antworttexte, '/anrufe' => self::$anrufe, '/telefonbuch' => self::$patienten || self::$telefonbuch, '/rufgruppen' => self::$rufgruppen, '/anlage' => self::$anlage,
             '/sprachmenue' => self::$sprachmenue, '/statistik' => self::$statistik,
             '/einstellungen' => self::$einstellungen, '/antworttexte' => self::$antworttexte, default => false,
         };
@@ -621,7 +621,7 @@ final class Ansicht {
             . ($nr === '' ? '<small class="muted">Die Rückrufnummer ist keine Handynummer oder unbekannt; bitte die Nummer aus der Akte eintragen.</small>' : '')
             . '<small class="muted">SMS sind nicht verschlüsselt: keine Befunde oder Diagnosen. Höchstens ' . Antworttexte::MAX_TEXT . ' Zeichen. Texte ändern unter Einstellungen → Antworttexte.</small>'
             . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true) : '')
-            . '<button class="primary" type="submit">' . ($offen ? 'SMS senden und erledigt' : 'SMS senden') . '</button></form></details>';
+            . '<button class="primary" type="submit" data-handy="an">' . ($offen ? 'SMS senden und erledigt' : 'SMS senden') . '</button></form></details>';
     }
 
     /** Einstellungen → Antworttexte: Vorlagen für SMS mit Platzhaltern je Art, dazu das Kürzel für Akteneinträge. */
@@ -647,6 +647,71 @@ final class Ansicht {
         $o .= '<h3>Akteneintrag in T2med</h3><label>Kürzel für Akteneinträge<input name="kuerzel" maxlength="8" value="' . $h($daten['kuerzel']) . '" pattern="[A-Za-z0-9]{1,8}" required></label>'
             . '<small class="muted">Mit diesem Kürzel steht der Eintrag in der T2med-Akte (z. B. TEL).</small>'
             . '<button class="primary" type="submit">Speichern</button></form></section>' . self::einstZu() . '</div>';
+        return $o;
+    }
+
+    /**
+     * SMS an einen Patienten: links der Patient aus T2med (oder der Hinweis, wie man ihn aufruft) und „Zuletzt gesendet“, rechts Nummer, Antworttexte und Text.
+     * $c: patient (null = keiner aufgerufen), bereit, praxis, texte, gesendet, text, an, csrf.
+     */
+    public static function sms(array $c, ?string $meldung, ?string $fehler): string {
+        $h = 'tf_h';
+        $b = $h(tf_basis());
+        $p = is_array($c['patient'] ?? null) ? $c['patient'] : null;
+        $csrf = '<input type="hidden" name="kienzle-csrf" value="' . $h((string)$c['csrf']) . '">';
+        $o = '<div class="tf">' . self::kopfzeile('/sms') . self::meldungen($meldung, $fehler) . '<div class="tf-sms-seite"><div>';
+        if ($p !== null) {
+            tf_modul();
+            $geb = (string)$p['geburt'] !== '' ? date('d.m.Y', (int)strtotime((string)$p['geburt'])) : '';
+            $o .= '<section class="card tf-sms-patient"><h2>' . $h(trim($p['vorname'] . ' ' . $p['nachname'])) . ' ' . \KienzleModul::t2medMarke('Patient aus T2med aufgerufen') . '</h2>'
+                . '<p class="muted">' . ($geb !== '' ? 'geb. ' . $h($geb) : '') . ((string)$p['nummer'] !== '' ? ($geb !== '' ? ' · ' : '') . 'Patientennummer ' . $h((string)$p['nummer']) : '') . '</p>'
+                . '<form method="post" action="' . $b . '/sms">' . $csrf . '<input type="hidden" name="aktion" value="sms-vergessen"><button class="small secondary" type="submit">Anderer Patient (diesen vergessen)</button></form></section>';
+        } else {
+            $o .= '<section class="card tf-sms-patient"><h2>Kein Patient aufgerufen</h2><p>Öffnen Sie in T2med die Akte des Patienten und klicken Sie in der Funktionsleiste auf <strong>SMS an Patienten</strong>. '
+                . 'Der Patient erscheint dann hier mit seinen Handynummern.</p><p class="muted small">Die Aufrufadresse für T2med steht unter Einrichtung → T2med → Drittanbieter-Anbindung. Ohne Aufruf können Sie rechts eine Nummer von Hand eintragen.</p></section>';
+        }
+        $o .= '<section class="card"><h2>Zuletzt gesendet</h2>';
+        if (!$c['gesendet']) $o .= '<p class="leerstand">Heute noch keine SMS von Ihnen.</p>';
+        else {
+            $o .= '<ul class="tf-sms-liste">';
+            foreach ($c['gesendet'] as $e) {
+                $st = (string)($e['stand']['stand'] ?? 'unbekannt');
+                $marke = match ($st) { 'gesendet' => '<span class="tag ok">gesendet</span>', 'fehler' => '<span class="tag err" title="' . $h((string)($e['stand']['meldung'] ?? '')) . '">nicht gesendet</span>',
+                    'wartet' => '<span class="tag warn" title="' . $h((string)($e['stand']['meldung'] ?? '')) . '">wird verschickt</span>', default => '<span class="tag">unbekannt</span>' };
+                $o .= '<li><span>' . $h(date('H:i', (int)$e['zeit'])) . ' · ' . $h((string)$e['name'] !== '' ? (string)$e['name'] : 'andere Nummer') . '</span>' . $marke . '</li>';
+            }
+            $o .= '</ul>';
+        }
+        $o .= '</section></div><section class="card tf-sms tf-sms-neu"><h2>Neue SMS</h2>';
+        if (!$c['bereit']) {
+            return $o . '<p class="fehler">SMS ist in Praxisherz noch nicht eingerichtet (Einrichtung → Verbindungen → SMS).</p></section></div></div>';
+        }
+        $nummern = $p !== null ? Sms::nummern($p) : [];
+        $o .= '<form method="post" action="' . $b . '/sms" class="tf-form">' . $csrf . '<input type="hidden" name="aktion" value="sms-senden">';
+        if ($nummern) {
+            $o .= '<fieldset><legend>An</legend>';
+            $erste = true;
+            foreach ($nummern as $n) {
+                $o .= '<label class="check"><input type="radio" name="an" value="' . $h($n['nummer']) . '"' . ($n['mobil'] ? ($erste ? ' checked' : '') : ' disabled') . '> ' . $h($n['anzeige'])
+                    . ($n['mobil'] ? '' : ' <span class="tag warn">keine Handynummer – SMS nicht möglich</span>') . '</label>';
+                if ($n['mobil']) $erste = false;
+            }
+            $o .= '<label>Andere Nummer<input name="an_frei" type="tel" maxlength="40" value="' . $h((string)$c['an']) . '" placeholder="leer lassen, wenn oben gewählt"></label></fieldset>';
+        } else {
+            $o .= ($p !== null ? '<p class="tag warn">In der T2med-Akte steht keine Telefonnummer.</p>' : '')
+                . '<label>Handynummer<input name="an_frei" type="tel" maxlength="40" value="' . $h((string)$c['an']) . '" placeholder="0170 1234567" required></label>';
+        }
+        $chips = '';
+        $anliegen = Sms::alsAnliegen($p);
+        foreach ($c['texte'] as $t) {
+            $fertig = Antworttexte::einsetzen((string)$t['text'], $anliegen, (array)$c['praxis']);
+            $chips .= '<button type="button" class="vg-chip" data-sms-text="' . $h($fertig) . '" title="' . $h($fertig) . '">' . $h((string)$t['titel']) . '</button>';
+        }
+        $o .= ($chips !== '' ? '<div><strong>Vorlagen</strong> <a class="small" href="' . $b . '/antworttexte">bearbeiten</a><div class="vg-chips tf-sms-texte" role="group" aria-label="Vorlagen">' . $chips . '</div></div>' : '')
+            . '<label>Text<textarea name="text" rows="5" maxlength="' . Antworttexte::MAX_TEXT . '" required>' . $h((string)$c['text']) . '</textarea></label>'
+            . '<small class="muted">Höchstens ' . Antworttexte::MAX_TEXT . ' Zeichen. SMS sind nicht verschlüsselt – bitte keine Befunde oder Diagnosen schreiben.</small>'
+            . ($p !== null ? '<label class="check"><input type="checkbox" name="akte" value="1" checked> In die T2med-Akte eintragen</label>' : '')
+            . '<button class="primary mit-icon" type="submit" data-handy="an_frei,an">' . self::sym('senden') . 'SMS senden</button></form></section></div></div>';
         return $o;
     }
 

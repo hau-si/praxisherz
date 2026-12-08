@@ -436,3 +436,14 @@ table.pe-tarif th small { display: block; font-size: 12px; font-weight: 400; col
 .pe-str i.a { background: repeating-linear-gradient(45deg, #ecd28a, #ecd28a 3px, #fff0ca 3px, #fff0ca 6px); }
 .pe-tagkarte { margin-top: 14px; border: 1px solid var(--line); border-radius: 10px; padding: 9px 13px; font-size: 13px; }
 .pe-tagkarte a { margin-left: 8px; }
+
+/* Stempel-Terminal mit Mitarbeiterkarte: große Bestätigung nach dem Auflegen */
+.pe-karte-hin { margin-top: 14px; }
+.pe-karte-bild { margin: 16px 0 0; padding: 18px 16px; border-radius: 12px; text-align: center; display: flex; flex-direction: column; gap: 4px; }
+.pe-karte-bild[hidden] { display: none; }
+.pe-karte-bild strong { font-size: 24px; line-height: 1.2; }
+.pe-karte-bild span { font-size: 16px; }
+.pe-karte-bild.kommt { background: #e5f3ed; color: #16503f; border: 1px solid #bfe0d2; }
+.pe-karte-bild.geht { background: #e6eefb; color: #1f4f82; border: 1px solid #b7d3ef; }
+.pe-karte-bild.schon { background: #fff8e6; color: #6b4d00; border: 1px solid #ecd28a; }
+.pe-karte-bild.fehler { background: #f9e4df; color: #7f1d1d; border: 1px solid #f3c9c3; }

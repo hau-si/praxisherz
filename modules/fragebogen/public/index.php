@@ -396,6 +396,7 @@ try {
                 case 'freigeben':
                     $darf($r['lesen']);
                     Einladungen::freigeben($id, $wer);
+                    if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) \KienzleFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e));
                     fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'frei');
                 case 'ablegen':
                     $darf($r['lesen']);
@@ -430,7 +431,7 @@ try {
                     } catch (RuntimeException $x) {
                         throw new InvalidArgumentException('In T2med nicht geklappt: ' . $x->getMessage() . ' Die Wahl bleibt gemerkt und wird später erneut versucht.');
                     }
-                    fb_weiter($base . '/?reiter=abgelegt&id=' . $id, ($_POST['wahl'] ?? '') === 'ja' ? 'kontakt-ja' : 'kontakt-nein');
+                    fb_weiter($base . '/?reiter=abgelegt&id=' . $id, ['ja' => 'kontakt-ja', 'zusatz' => 'kontakt-zusatz'][(string)($_POST['wahl'] ?? '')] ?? 'kontakt-nein');
                 case 'uebersetzen':
                     $darf($r['lesen']);
                     $e = Einladungen::eins($id);
@@ -512,6 +513,10 @@ try {
                     $darf($r['admin']);
                     Einladungen::einstellungenSpeichern($_POST);
                     fb_weiter($base . '/einstellungen', 'einst');
+                case 'eintragstypen':
+                    $darf($r['admin']);
+                    Boegen::eintragKuerzelSpeichern($_POST);
+                    fb_weiter($base . '/einstellungen#eintraege', 'einst');
                 case 'briefkasten':
                     $darf($r['admin']);
                     Postfach::einrichten($k, (string)($_POST['url'] ?? ''), (string)($_POST['schluessel'] ?? ''));

@@ -187,8 +187,27 @@ $gut = array_values(array_filter($nachbau()['anfragen'], fn($a) => str_ends_with
 pruefe(count($gut) === 2 && $gut[0]['daten']['amount'] === (string)(-intdiv(4500 * 119 + 50, 100)) && $gut[1]['daten']['amount'] === (string)(-intdiv(Preis::monat(['voll' => 3], $t->eine($sonder)) * 119 + 50, 100)),
     'Gutschrift brutto für beide: ' . json_encode($gut));
 pruefe($abos->von($idD)['gutschrift_monate'] === 1 && $abos->von($idC)['gutschrift_monate'] === 1, 'Gratismonate vermerkt');
+pruefe($gut[0]['einmal'] === 'werbung-' . $idD . '-' . $idD && $gut[1]['einmal'] === 'werbung-' . $idD . '-' . $idC, 'Gutschrift mit Kennung gegen doppelte Buchung: ' . json_encode(array_column($gut, 'einmal')));
 $senden('invoice.paid', ['id' => 'in_d9', 'subscription' => $subD, 'billing_reason' => 'subscription_cycle', 'starting_balance' => -5355, 'total_excluding_tax' => 4500, 'lines' => ['data' => []]]);
 pruefe($abos->von($idD)['gutschrift_monate'] === 0, 'Gratismonat nach Verrechnung eingelöst');
+// Vorübergehender Fehler (Stripe nicht erreichbar): nichts gebucht, Meldung nicht als verarbeitet gemerkt, Code 503 – die Wiederholung bucht dann
+$tot = new StripeMeldungen($wh, $abos, $dienst, $prot, new StripeApi('sk_test_' . str_repeat('x', 24), 'http://127.0.0.1:1'));
+$sendenTot = static function (string $typ, array $objekt, string $id) use ($tot, $wh): string {
+    $roh = json_encode(['id' => $id, 'type' => $typ, 'data' => ['object' => $objekt]]);
+    return $tot->verarbeiten($roh, 't=' . time() . ',v1=' . hash_hmac('sha256', time() . '.' . $roh, $wh));
+};
+$vorher = [$abos->von($idD)['monate'], count($abos->zahlungen())];
+// (ein Abo, das der Lizenzserver noch nicht kennt: die Zuordnung fragt bei Stripe nach)
+$subNeu = $api->anfrage('POST', '/v1/subscriptions', ['customer' => $abos->von($idD)['kunde'], 'metadata' => ['lizenz' => (string)$idD], 'items' => [['price' => $preise['grund_monat'], 'quantity' => 1]]])['id'];
+$spaeter = ['id' => 'in_d10', 'subscription' => $subNeu, 'billing_reason' => 'subscription_cycle', 'total_excluding_tax' => 4500, 'lines' => ['data' => [['period' => ['end' => time() + 6 * 31 * 86400]]]]];
+try { $sendenTot('invoice.paid', $spaeter, 'evt_spaeter'); pruefe(false, 'Meldung trotz nicht erreichbarem Stripe angenommen'); }
+catch (Fehler $e) { pruefe($e->getCode() === 503, 'vorübergehender Fehler muss 503 liefern: ' . $e->getCode()); }
+pruefe(!$abos->ereignisBekannt('evt_spaeter') && [$abos->von($idD)['monate'], count($abos->zahlungen())] === $vorher, 'nach vorübergehendem Fehler darf nichts gebucht und nichts gemerkt sein');
+pruefe($senden('invoice.paid', $spaeter, 'evt_spaeter') === 'verlängert' && $abos->von($idD)['monate'] === $vorher[0] + 1 && $abos->ereignisBekannt('evt_spaeter'), 'Wiederholung der Meldung bucht');
+pruefe($senden('invoice.paid', $spaeter, 'evt_spaeter') === 'schon verarbeitet' && $abos->von($idD)['monate'] === $vorher[0] + 1, 'danach nicht noch einmal');
+// Bricht die Buchung mittendrin ab, bleibt nichts halb stehen
+try { $abos->transaktion(function () use ($abos, $idD) { $abos->bezahlt($idD, time() + 400 * 86400, 4500, 'in_abbruch'); $abos->ereignisMerken('evt_abbruch'); throw new \RuntimeException('Abbruch'); }); } catch (\RuntimeException) {}
+pruefe(!$abos->ereignisBekannt('evt_abbruch') && $abos->von($idD)['monate'] === $vorher[0] + 1 && !in_array('in_abbruch', array_column($abos->zahlungen(), 'beleg'), true), 'abgebrochene Buchung wird ganz zurückgenommen');
 // Kündigung vorgemerkt, dann beendet
 pruefe($senden('customer.subscription.updated', ['id' => $sub, 'cancel_at_period_end' => true]) === 'gemerkt', 'Kündigung vorgemerkt');
 pruefe($senden('customer.subscription.deleted', ['id' => $sub]) === 'beendet' && $abos->von($idC)['stand'] === 'gekuendigt', 'Abo beendet');

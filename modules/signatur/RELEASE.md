@@ -1,5 +1,23 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.70
+
+- **Rechnungsversand: Passwortweg wählen** (Wunsch des Nutzers, wie im Fragebogen): Die Einzelauswahl „Rechnungsversand“ kennt zusätzlich
+  „per E-Mail, Passwort per SMS“ und „per E-Mail, Passwort ist das Geburtsdatum“. Im Editor lässt sich eine Möglichkeit **vorbelegen**
+  („Vorbelegt“); am Pad ist sie dann schon angekreuzt und kann geändert werden. Die Kasse verschickt dem Patienten so, wie er es gewählt hat.
+- Der Patient bestätigt die Wahl mit seiner Unterschrift unter dem Dokument (Wahl und Unterschrift stehen im selben PDF). Schreiben Sie in den
+  Text der Frage, dass er den Versand so wünscht. Vorhandene Vorlagen ändern sich nicht von selbst: Frage im Editor anpassen.
+- Keine Entwürfe gezeigt. Wortlaut nicht rechtlich geprüft; nicht am Pad und nicht auf der VM geprüft.
+
+## 0.1.0-beta.69
+
+- **Rechnungsversand am Pad wählen** (Wunsch des Nutzers, wie im Modul Fragebogen): Im Editor bekommt eine Einzelauswahl den Haken
+  „Rechnungsversand“; je Möglichkeit legen Sie fest, was sie bedeutet (Brief, Brief mit Duplikat, E-Mail). Nach der Unterschrift geht die Wahl an
+  die Kasse und ist dort die Voreinstellung für diesen Patienten. E-Mail-Adresse und Handynummer kommen aus dem Baustein „Patientendaten“ (am Pad
+  bestätigt oder geändert), sonst aus dem Vorgang. Nötig sind Name und Geburtsdatum des Patienten (Start aus T2med oder aus der Kasse). In der
+  Vorgangsliste steht „Rechnungsversand laut Patient: …“.
+- Nur mit Tests geprüft; nicht am Pad, nicht auf der VM. Es wurden keine Entwürfe gezeigt (Aufbau wie im Fragebogen).
+
 ## 0.1.0-beta.68
 
 - Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht (Vorgangsliste, QR-Code vom Pad nehmen, Einstellungen); Bilder neu erzeugt. Keine Änderung am Programm.

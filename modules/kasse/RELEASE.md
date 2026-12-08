@@ -1,5 +1,104 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.100
+
+Fehlerbehebungen nach einer Durchsicht des ganzen Programms.
+
+- **Nach einem Storno lässt sich wieder kassieren.** Eine stornierte Zahlung zählte weiter als „Zahlung dieses Vorgangs“; ein neuer Versuch
+  für dieselbe Rechnung scheiterte mit einem Datenbankfehler. Doppelte Zahlungen für einen Vorgang bleiben ausgeschlossen (Datenbank-Stand 31).
+- **Rechnungen aus dem Eingang ohne Aufruf aus T2med werden abgeschlossen.** Nach der Zahlung versuchte die Kasse einen Akteneintrag ohne
+  Patientenbezug; der Vorgang blieb auf „Akteneintrag offen“ stehen. Solche Vorgänge schließen jetzt wie die freie Eingabe ohne Akteneintrag ab
+  („Vorgang abschließen“). Mit Aufruf aus T2med bleibt alles wie bisher.
+- **Startseite zeigt alle offenen Rechnungen,** nicht mehr nur die 30 neuesten Zeilen des Eingangs (bezahlte und ersetzte zählten dabei mit).
+- **Leistungen und Preise ändern nur noch mit dem Recht „Leistungen verwalten“.** Bisher genügte das Recht zu kassieren; der Knopf erscheint
+  jetzt nur mit dem Recht, und jede Änderung steht mit Anmeldename im Protokoll.
+- Nur mit Tests geprüft; nicht auf der VM, nicht mit echtem T2med oder Kartengerät.
+
+## 2.3.4-beta.99
+
+- **Quittung automatisch drucken bei Kartenzahlung** (Wunsch des Nutzers): neue Einstellung unter Einstellungen → Bondrucker, neben der für
+  Barzahlung. Nach jeder erfolgreichen Kartenzahlung kommt der Beleg von selbst aus dem Bondrucker (derselbe wie bei „Beleg drucken“), je
+  Zahlung nur einmal. Scheitert der Druck, bleibt die Zahlung gültig; „Beleg drucken“ druckt erneut. Vorgabe: aus. Im Testmodus wird nur
+  vermerkt, nichts gedruckt. Nicht mit echtem Bondrucker und Kartengerät geprüft; vollständiger Testlauf auf Wunsch ausgelassen.
+
+## 2.3.4-beta.98
+
+- **Neue Einstellung** (Einstellungen → Rechnungsversand, Wunsch des Nutzers): „Per Post senden, wenn die gültige Handynummer für das Passwort per
+  SMS fehlt und der Patient dem Geburtsdatum als Passwort nicht zugestimmt hat“. Der Sammelversand wählt für solche Patienten dann von selbst den
+  Brief (mit Duplikat, wenn so gemerkt). Hat der Patient im Fragebogen oder am Pad das Geburtsdatum als Passwort gewählt, bleibt es bei der E-Mail.
+  Vorgabe: aus. Braucht den eingeschalteten Postversand.
+- **Handynummer wird der Form nach geprüft:** Für das Passwort per SMS gilt nur eine Handynummer (deutsche Nummern mit 015x/016x/017x, ausländische
+  mit Ländervorwahl); Festnetznummern nicht mehr. In der Rechnungskarte bleibt der Knopf „per E-Mail senden“ ausgegraut, bis die Nummer stimmt.
+- Keine Entwürfe gezeigt. Nicht im Browser, nicht mit echtem Versand und nicht auf der VM geprüft.
+
+## 2.3.4-beta.97
+
+- **Hinterlegter Versandweg an der Kasse sichtbar und vorgewählt** (Wunsch des Nutzers, Entwurf A): Ist für den Patienten ein Versandweg
+  hinterlegt (in der Kasse gemerkt, im Fragebogen oder am Unterschriftenpad gewählt), steht er als grünes Abzeichen am Patientennamen
+  („E-Mail · SMS“, „E-Mail · Geburtsdatum“, „Post“, „Post · Duplikat“). Bei Rechnungen, die über „vKasse“ kamen, ist die passende
+  Schaltfläche grün mit „Wunsch“ markiert und vorgewählt – also „Per E-Mail“ statt Letterxpress, wenn der Patient das wünscht.
+  Alle anderen Wege (Karte, Bar, Überweisung, Per Post) bleiben wählbar. Ohne hinterlegten Weg steht „? Versand“ am Namen, vorgewählt bleibt Karte.
+- Unverändert: Bei Post mit Duplikat und beidseitigem Druck fügt die Kasse bei ungerader Seitenzahl eine Leerseite ein, damit das Duplikat
+  auf einem neuen Blatt beginnt (seit beta.92, Test vorhanden).
+- Nur in der Vorschau (Chromium) geprüft; nicht mit echtem Mail-/SMS-Versand, Letterxpress oder auf der VM.
+
+## 2.3.4-beta.96
+
+- **Passwortweg nach Wunsch des Patienten** (Wunsch des Nutzers): Hat der Patient im Fragebogen oder am Unterschriftenpad gewählt, ob das Passwort
+  der Rechnung per SMS kommt oder sein Geburtsdatum ist, verschickt die Kasse diesem Patienten so – unabhängig von der Einstellung unter
+  Einstellungen → Rechnungsversand, die nur noch gilt, wenn der Patient nichts gewählt hat. Der Wunsch steht in der Rechnungskarte („per E-Mail,
+  Passwort per SMS“) und bleibt, wenn Sie nur die Adresse ändern; bei „per Post“ entfällt er. Wünscht der Patient die SMS und fehlt die
+  Handynummer oder der SMS-Versand, nennt die Kasse das als Hindernis (Ersatz per Post nach Ihrer Einstellung).
+- Keine Entwürfe gezeigt. Nicht mit echtem Mail-/SMS-Versand und nicht auf der VM geprüft.
+
+## 2.3.4-beta.95
+
+- **Versandweg vom Unterschriftenpad:** Wählt der Patient den Rechnungsversand im Modul Signatur am Pad, übernimmt die Kasse das ebenso als
+  Voreinstellung wie aus dem Fragebogen; in der Rechnung steht dann „Vom Patienten am Unterschriftenpad gewählt“. Nicht auf der VM geprüft.
+
+## 2.3.4-beta.94
+
+- **Fehler behoben: Rechnung per E-Mail ließ sich unter Ubuntu 26.04 nicht verschlüsseln** („Die Rechnung ließ sich nicht verschlüsseln. Es wurde
+  nichts verschickt.“). Ubuntu 26.04 erlaubt dem Programm qpdf (AppArmor) nur Dateien mit der Endung `.pdf`; die Kasse gab ihm eine Zwischendatei
+  ohne Endung und das Passwort über eine Datei, die es nicht lesen durfte. Jetzt enden alle Zwischendateien auf `.pdf`, das Passwort kommt über
+  eine Pipe (weiterhin nie auf der Befehlszeile). Aus demselben Grund blieb vor dem Versand per Post oder E-Mail der Rechteschutz der
+  T2med-Rechnung bestehen, und das Duplikat konnte die Seitenzahl nicht lesen – beides behoben.
+- Aufgefallen durch die Prüfung auf GitHub (dort ist AppArmor aktiv). **Nicht geprüft:** auf der VM.
+
+## 2.3.4-beta.93
+
+- **Versandweg aus dem Fragebogen** (Wunsch des Nutzers): Wählt der Patient im Modul Fragebogen, wie er Rechnungen bekommen möchte (Brief, Brief mit
+  Duplikat oder E-Mail), übernimmt die Kasse das als Voreinstellung für diesen Patienten – für die einzelne Rechnung und den Sammelversand. In der
+  Rechnung steht dann „Vom Patienten im Fragebogen gewählt“. Wer den Weg in der Kasse von Hand ändert, ersetzt die Wahl; es gilt immer die jüngste.
+  „E-Mail“ ohne gültige Adresse wird nicht übernommen.
+- Der Patient wird jetzt auch erkannt, wenn der Name anders geschrieben ist („Mustermann, Max“, „Max Mustermann“, mit oder ohne Titel); bisher
+  gemerkte Versandwege bleiben gültig.
+- Technik: Austauschordner mit dem Modul Fragebogen, Datenbank-Fassung 30.
+- **Nicht geprüft:** auf der VM (Austauschordner mit echten Rechten).
+
+## 2.3.4-beta.92
+
+- **Rechnung per E-Mail, verschlüsselt** (Wunsch des Nutzers; Einstellungen → „Rechnungsversand“): Rechnungen aus dem Eingang gehen auf Wunsch per
+  E-Mail an den Patienten. Die Rechnung ist dabei geschützt, wahlweise
+  - als **verschlüsseltes PDF** (AES-256) oder
+  - als **ZIP-Datei mit Passwort** (AES-256); nach dem Entpacken ist das PDF frei und lässt sich ohne Passwort weiterleiten, z. B. an die Versicherung.
+  Das Passwort kommt wahlweise **per SMS** auf das Handy (zwölf Zeichen, zweiter Weg; braucht Einrichtung → Verbindungen → SMS) oder ist das
+  **Geburtsdatum** des Patienten (TTMMJJJJ; bequem, aber deutlich schwächer – der Hinweis steht in den Einstellungen).
+  In der Rechnung gibt es dafür die neue Zahlungsart „Per E-Mail“; E-Mail-Adresse und Handynummer kommen, wenn vorhanden, aus T2med.
+- **Versandweg je Patient dauerhaft merken:** Post oder E-Mail, bei Post zusätzlich „mit Duplikat“ (Haken „Für diesen Patienten merken“).
+  Gespeichert wird unter einem Prüfwert aus Name und Geburtsdatum; Adresse und Handynummer liegen verschlüsselt in der Datenbank der Kasse.
+- **Duplikat beim Postversand:** Auf Wunsch hängt die Kasse eine Kopie mit dem Aufdruck „Duplikat“ an den Brief (einzeln wählbar, je Patient merkbar,
+  Vorgabe in den Einstellungen).
+- **Sammelversand:** In der Liste „Offen“ lassen sich Rechnungen anhaken („Alle markieren“) und mit einem Knopf versenden. Jede Rechnung geht den
+  für den Patienten gemerkten Weg, sonst den in den Einstellungen gewählten Standard (nichts oder Post); geht E-Mail nicht (keine Adresse, keine
+  Handynummer), auf Wunsch ersatzweise per Post. Vor dem Versand zeigt eine Rückfrage, wie viele Rechnungen welchen Weg nehmen; danach steht bei
+  jeder Rechnung, was geschehen ist. Höchstens 50 Rechnungen auf einmal; nötig ist das Recht „Rechnungen versenden“.
+- Im Testmodus der Kasse wird nichts verschickt (weder Brief noch E-Mail noch SMS).
+- Technik: neues Paket `php-zip`, Verbindung `nachrichten` der Basis, Datenbank-Fassung 29.
+- **Nicht geprüft:** echter E-Mail- und SMS-Versand, Letterxpress mit Duplikat, die VM. Geprüft mit Tests (`tests/versand.php`: PDF und ZIP werden
+  mit dem Passwort wieder geöffnet) und in der lokalen Vorschau. Für die Oberfläche wurden keine Entwürfe gezeigt. ZIP-Dateien mit AES öffnen
+  nicht alle Geräte ohne Zusatzprogramm (der Windows-Explorer älterer Fassungen z. B. nicht).
+
 ## 2.3.4-beta.91
 
 - **Eigener Code statt Übernahme:** Die Teile der Kasse, die aus t2med-sumup 1.4.1 von Dr. Thomas Kienzle stammten (dort ohne Lizenz veröffentlicht), sind neu geschrieben:

@@ -5,7 +5,7 @@ declare(strict_types=1);
 //
 // Aufbau: Aktionen ohne Besuch (Startseite, Vorgänge, Eingang, Einlösen eines Startcodes) stehen in $ohneBesuch.
 // Alle übrigen gehören zu einem geöffneten Besuch und verlangen zusätzlich die Marke des Browser-Cookies „ks_browser“.
-use KienzleKasse\{App, InboxOverview, Module, Problem, Suite, Vorgaenge};
+use KienzleKasse\{App, AuditLog, InboxOverview, Module, Problem, Suite, Vorgaenge};
 
 require_once __DIR__ . '/json-rahmen.php';
 
@@ -83,13 +83,21 @@ ks_json_antworten(static function (): array {
             InboxOverview::delete($app->db, $text('invoice_id'));
             return ['ok' => true];
         },
+        // Rechnungsversand: Versandweg je Patient lesen/merken, markierte Rechnungen nach diesen Angaben versenden.
+        'versand_wahl' => static fn(): array => $app->versandWahl($text('invoice_id')) + ['stand' => $app->versandStand()],
+        'versand_merken' => static fn(): array => $app->versandMerken($text('invoice_id'), $eingabe),
+        'versand_senden' => static function () use ($app, $eingabe, $recht): array {
+            $recht('letter', 'Zum Sammelversand fehlt das Recht „Rechnungen per Post oder E-Mail versenden“. Bitte den Admin fragen.');
+            if (!is_array($eingabe['ids'] ?? null)) throw new Problem('Ungültige Auswahl.', 422);
+            return $app->versandSenden($eingabe['ids']);
+        },
         'processed' => static fn(): array => ['items' => $app->processed(7), 'now' => time(), 'rights' => ['storno' => Suite::can('storno')]],
         'storno' => static function () use ($app, $eingabe, $text, $recht): array {
             $recht('storno', 'Zum Stornieren fehlt das Recht „Rechnungen stornieren“. Bitte den Admin fragen.');
             return $app->storno($text('payment_id'), (string)($eingabe['note'] ?? ''));
         },
         'open_inbox' => static fn(): array => ['items' => $app->openInbox(), 'now' => time(),
-            'letter' => ['enabled' => $app->letterEnabled()], 'rights' => ['inbox' => Suite::can('inbox')]],
+            'letter' => ['enabled' => $app->letterEnabled()], 'versand' => $app->versandStand(), 'rights' => ['inbox' => Suite::can('inbox'), 'letter' => Suite::can('letter')]],
         // Startcode gegen den Besuch tauschen; das Cookie „ks_browser“ bindet den Besuch an diesen Browser.
         'exchange' => static function () use ($app, $text): array {
             $antwort = $app->exchange($text('ticket', 64), $_COOKIE['ks_browser'] ?? null);
@@ -110,7 +118,7 @@ ks_json_antworten(static function (): array {
     // Aktion → Methode von App, je nachdem, was sie außer dem Besuch bekommt.
     $mitZahlung = ['confirm_transfer' => 'confirmTransfer', 'invoice_export' => 'invoiceExport', 'status' => 'poll', 'cancel' => 'cancel',
         'discard' => 'discard', 'reader_status' => 'readerAction', 'receipt_share' => 'receiptShare', 'receipt_recipient' => 'receiptRecipient'];
-    $mitEingabe = ['start' => 'start', 'start_invoice' => 'startInvoice', 'switch_method' => 'switchMethod', 'invoice_letter' => 'invoiceLetter',
+    $mitEingabe = ['start' => 'start', 'start_invoice' => 'startInvoice', 'switch_method' => 'switchMethod', 'invoice_letter' => 'invoiceLetter', 'invoice_email' => 'invoiceEmail',
         'invoice_later' => 'invoiceLater', 'invoice_print' => 'invoicePrint', 'print_settings' => 'savePrintSettings',
         'receipt_email' => 'receiptEmail', 'receipt_print' => 'receiptPrint'];
     $nurBesuch = ['patient_kontakt' => 'patientKontakt', 'signatur_offen' => 'signaturOffen'];
@@ -122,12 +130,17 @@ ks_json_antworten(static function (): array {
     if (isset($mitEingabe[$aktion])) return $app->{$mitEingabe[$aktion]}($besuch, $eingabe);
     if (isset($nurBesuch[$aktion])) return $app->{$nurBesuch[$aktion]}($besuch);
     if (isset($pflege[$aktion])) {
+        // Leistungen und Preise ändert nur, wer das Recht dafür hat (wie auf der Seite „Leistungen“); „kassieren“ allein reicht nicht.
+        if ($aktion !== 'mock') {
+            if (!Suite::can('catalog')) throw new Problem('Für das Bearbeiten der Leistungen fehlt das Recht „Leistungen und GOÄ-Positionen bearbeiten“. Bitte den Admin fragen (Praxis → Benutzer und Gruppen).', 403);
+            (new AuditLog((string)$app->config->get('app', 'state_dir')))->write('katalog_' . $aktion, Suite::modul()->benutzer());
+        }
         [$methode, $feld] = $pflege[$aktion];
         $app->{$methode}($besuch, $feld === null ? $eingabe : $text($feld));
         return ['ok' => true];
     }
     return match ($aktion) {
-        'state' => $app->state($besuch, $browser),
+        'state' => $app->state($besuch, $browser) + ['katalog' => Suite::can('catalog')],
         'reader_cancel' => $app->readerAction($besuch, $text('payment_id'), true),
         'document' => $app->document($besuch, $text('payment_id'), ($eingabe['bestaetigt'] ?? false) === true),
         default => throw new Problem('Unbekannte Aktion.', 404),   // auch Tippfehler im Skript

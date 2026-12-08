@@ -393,6 +393,18 @@ check(!str_contains(aufruf($dir, '/personal/team?id=1&reiter=zeiten', 'ben', 'ei
 check(str_contains(aufruf($dir, '/personal/terminal', 'anna', 'eigenes'), '#CODE=403'), 'Terminal nur mit Recht');
 $o = aufruf($dir, '/personal/terminal', 'ben', 'terminal');
 check(str_contains($o, '#CODE=200') && str_contains($o, 'data-pe-chip') && str_contains($o, 'Stempel-Terminal') && !str_contains($o, 'href="/personal/team"'), 'Terminalseite');
+// Mitarbeiterkarte am Terminal: Die Basis meldet die geprüfte Karte im Kopf; jedes Auflegen stempelt einmal
+$kk = static fn(string $login, int $seit): array => ['HTTP_X_KIENZLE_CSRF' => str_repeat('b', 64), 'KIENZLE_KARTE' => rawurlencode((string)json_encode(['login' => $login, 'seit' => $seit, 'platz' => 'platz-empfang']))];
+$jk = static fn(string $o): array => (array)json_decode(substr($o, 0, (int)strpos($o, "\n#CODE=")), true);
+check(str_contains(aufruf($dir, '/personal/terminal', 'ben', 'terminal'), 'data-pe-karte="/personal/terminal/karte"'), 'Terminal zeigt den Kartenweg');
+check(str_contains(aufruf($dir, '/personal/terminal/karte', 'anna', 'eigenes', 'mitarbeiter', [], $kk('anna', 100)), '#CODE=403'), 'Karte stempeln nur mit Recht „terminal“');
+check(str_contains(aufruf($dir, '/personal/terminal/karte', 'ben', 'terminal', 'mitarbeiter', [], ['KIENZLE_KARTE' => $kk('anna', 100)['KIENZLE_KARTE']]), '#CODE=403'), 'Karte stempeln nur mit Sitzungsmarke');
+check($jk(aufruf($dir, '/personal/terminal/karte', 'ben', 'terminal', 'mitarbeiter', [], ['HTTP_X_KIENZLE_CSRF' => str_repeat('b', 64)])) === ['ok' => true, 'karte' => false], 'ohne Karte geschieht nichts');
+$zk = static fn(): int => (int)db($dir)->query("SELECT COUNT(*) FROM zeiten WHERE quelle = 'karte' OR quelle_geht = 'karte'")->fetchColumn();
+$vorher = $zk();
+$d = $jk(aufruf($dir, '/personal/terminal/karte', 'ben', 'terminal', 'mitarbeiter', [], $kk('niemand', 100)));
+check(($d['art'] ?? '') === 'fehler' && str_contains((string)($d['text'] ?? ''), 'keine Personalakte') && $zk() === $vorher, 'Karte ohne Personalakte: Meldung, nichts gestempelt');
+check(($jk(aufruf($dir, '/personal/terminal/karte', 'ben', 'terminal', 'mitarbeiter', [], $kk('niemand', 100)))['neu'] ?? null) === false, 'dieselbe Auflage meldet nur einmal');
 $o = aufruf($dir, '/personal/terminal', 'ben', 'terminal', 'mitarbeiter', $post(['aktion' => 'chip', 'chip' => '9999999']));
 check(str_contains(aufruf($dir, ort($o), 'ben', 'terminal'), 'Chip nicht erkannt.'), 'fremder Chip');
 $o = aufruf($dir, '/personal/terminal', 'ben', 'terminal', 'mitarbeiter', $post(['aktion' => 'chip', 'chip' => '0004711']));
@@ -729,6 +741,37 @@ $o = aufruf($dir, '/personal/team?id=2', 'erika', '', 'admin', $post(['aktion' =
 check(str_contains(ort($o), 'fehler=') && (int)db($dir)->query('SELECT COUNT(*) FROM mitarbeiter')->fetchColumn() === 2, 'Löschen ohne Haken abgelehnt');
 $o = aufruf($dir, '/personal/team?id=2', 'erika', '', 'admin', $post(['aktion' => 'ma-loeschen', 'id' => '2', 'sicher' => '1']));
 check(ort($o) === '/personal/team?ok=akte-weg' && (int)db($dir)->query('SELECT COUNT(*) FROM mitarbeiter')->fetchColumn() === 1, 'Akte gelöscht');
+
+// Mitarbeiterkarte am eigenen PC: erste Anmeldung des Tages stempelt von selbst (wählbar), am Sichtschutz vorgemerkte Stempel, Pause endet mit der Karte
+$GLOBALS['jetzt'] = $zeit('2027-03-10 08:00:00');
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin');
+check(str_contains($o, 'name="zeit_karte_kommt" value="1">') && str_contains($o, 'name="zeit_karte_weiter" value="1"'), 'Einstellungen: einstempeln mit der Karte ist wählbar und in der Vorgabe aus');
+$eigene = static fn(string $wann, array $wuensche = [], string $login = 'anna'): array => ['KIENZLE_KARTE' => rawurlencode((string)json_encode(array_filter(
+    ['login' => $login, 'seit' => (int)strtotime($wann), 'platz' => 'platz-empfang', 'wuensche' => $wuensche])))];
+$h = $json(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes', 'mitarbeiter', null, $eigene('2027-03-10 07:59:00')));
+check(($h['stempel']['stand'] ?? '') === 'aus' && !isset($h['stempel']['meldung']), 'Vorgabe: Anmeldung mit Karte stempelt nicht');
+aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post($einst + ['zeit_karte_kommt' => '1', 'zeit_karte_weiter' => '1']));
+$h = $json(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes', 'mitarbeiter', null, $eigene('2027-03-10 07:58:00')));
+check(($h['stempel']['stand'] ?? '') === 'an' && ($h['stempel']['meldung'] ?? '') === 'Kommen um 07:58 Uhr gestempelt. (Mitarbeiterkarte)', 'eingeschaltet: Arbeitsbeginn gestempelt, Basis bekommt die Meldung: ' . json_encode($h['stempel'] ?? null, JSON_UNESCAPED_UNICODE));
+$h = $json(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes', 'mitarbeiter', null, $eigene('2027-03-10 07:58:00')));
+check(($h['stempel']['stand'] ?? '') === 'an' && !isset($h['stempel']['meldung']), 'nächste Anfrage: keine Meldung mehr');
+// Pause am Sichtschutz vorgemerkt; die Liste kommt mit jeder Anfrage (auch einer anderen Person) und zählt nur einmal
+$GLOBALS['jetzt'] = $zeit('2027-03-10 12:31:00');
+$w = [['id' => str_repeat('1', 16), 'login' => 'anna', 'art' => 'pause', 'zeit' => (int)strtotime('2027-03-10 12:02:00')]];
+aufruf($dir, '/personal/hinweise', 'erika', '', 'admin', null, ['KIENZLE_KARTE' => rawurlencode((string)json_encode(['wuensche' => $w]))]);
+$h = $json(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes', 'mitarbeiter', null, $eigene('2027-03-10 07:58:00', $w)));
+check(($h['stempel']['stand'] ?? '') === 'pause' && ($h['stempel']['seit'] ?? '') === '12:02', 'Pause vom Sichtschutz: ' . json_encode($h['stempel'] ?? null));
+$h = $json(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes', 'mitarbeiter', null, $eigene('2027-03-10 12:30:00', $w)));
+check(($h['stempel']['stand'] ?? '') === 'an' && ($h['stempel']['meldung'] ?? '') === 'Pause beendet um 12:30 Uhr. (Mitarbeiterkarte)', 'Karte wieder aufgelegt: Pause beendet');
+$GLOBALS['jetzt'] = $zeit('2027-03-11 07:40:00');
+$w[] = ['id' => str_repeat('2', 16), 'login' => 'anna', 'art' => 'geht', 'zeit' => (int)strtotime('2027-03-10 17:05:00')];
+$o = aufruf($dir, '/personal/?monat=2027-03', 'anna', 'eigenes', 'mitarbeiter', null, ['KIENZLE_KARTE' => rawurlencode((string)json_encode(['wuensche' => $w]))]);
+$z = db($dir)->query("SELECT kommt, geht, quelle, quelle_geht FROM zeiten WHERE tag = '2027-03-10'")->fetchAll();
+check(count($z) === 1 && date('H:i', (int)$z[0]['kommt']) === '07:58' && date('H:i', (int)$z[0]['geht']) === '17:05' && $z[0]['quelle'] === 'karte' && $z[0]['quelle_geht'] === 'karte'
+    && (int)db($dir)->query('SELECT COUNT(*) FROM pausen p JOIN zeiten z ON z.id = p.zeit WHERE z.tag = \'2027-03-10\'')->fetchColumn() === 1, 'Ausstempeln vom Sichtschutz am nächsten Morgen mit der Uhrzeit des Klicks: ' . json_encode($z));
+aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post($einst));
+db($dir)->exec("DELETE FROM pausen WHERE zeit IN (SELECT id FROM zeiten WHERE tag >= '2027-03-10')");
+db($dir)->exec("DELETE FROM zeiten WHERE tag >= '2027-03-10'");
 
 // Haken und Überblick
 $env = 'KIENZLE_DATEN=' . escapeshellarg("$dir/daten") . ' KIENZLE_SUITE_HILFE=' . escapeshellarg(dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php');

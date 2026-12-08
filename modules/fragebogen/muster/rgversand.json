@@ -1,0 +1,95 @@
+{
+ "format": "praxisherz-fragebogen",
+ "version": 1,
+ "titel": "Rechnungsversand (Privatpatienten)",
+ "kurz": "Für bekannte Privatpatienten: nur der Rechnungsversand, E-Mail mit Passwort per SMS vorgewählt, etwa 1 Minute",
+ "daten": {
+  "einleitung": "Wir möchten Ihnen Ihre Rechnungen künftig auf dem Weg schicken, der für Sie am bequemsten ist. Bitte wählen Sie aus.",
+  "bausteine": [
+   {
+    "id": "rgversand",
+    "typ": "auswahl",
+    "frage": "Wie möchten Sie Ihre Rechnungen erhalten?",
+    "hilfe": "Die Rechnung wird elektronisch per verschlüsselter Zip-Datei verschickt und das darin enthaltene PDF kann dann einfach elektronisch an die Versicherung weitergeleitet werden",
+    "pflicht": true,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Elektronisch per Email und separates Passwort per SMS zum entschlüsseln (empfohlen)",
+      "punkte": 0
+     },
+     {
+      "text": "Elektronisch per Email, Passwort= Geburtsdatum im Format TTMMJJJJ",
+      "punkte": 0
+     },
+     {
+      "text": "Brief",
+      "punkte": 0
+     },
+     {
+      "text": "Brief mit Duplikat der Rechnung",
+      "punkte": 0
+     }
+    ],
+    "versand": [
+     "emailsms",
+     "emailgeb",
+     "post",
+     "postdup"
+    ],
+    "vorwahl": 0,
+    "kurz": "Rechnungsversand"
+   },
+   {
+    "id": "rgemail",
+    "typ": "email",
+    "frage": "An welche E-Mail-Adresse sollen wir die Rechnung schicken?",
+    "kurz": "E-Mail Rechnung",
+    "pflicht": true,
+    "akte": true,
+    "wenn": {
+     "id": "rgversand",
+     "wert": 0
+    }
+   },
+   {
+    "id": "rghandy",
+    "typ": "telefon",
+    "frage": "An welche Handynummer sollen wir das Passwort per SMS schicken?",
+    "kurz": "Handy Passwort",
+    "hilfe": "z. B. 0160123456789",
+    "pflicht": true,
+    "akte": true,
+    "wenn": {
+     "id": "rgversand",
+     "wert": 0
+    }
+   },
+   {
+    "id": "rgemailg",
+    "typ": "email",
+    "frage": "An welche E-Mail-Adresse sollen wir die Rechnung schicken?",
+    "kurz": "E-Mail Rechnung",
+    "pflicht": true,
+    "akte": true,
+    "wenn": {
+     "id": "rgversand",
+     "wert": 1
+    }
+   },
+   {
+    "id": "unterschrift",
+    "typ": "unterschrift",
+    "frage": "Bitte bestätigen Sie Ihre Wahl mit Ihrer Unterschrift",
+    "pflicht": true,
+    "akte": false
+   }
+  ],
+  "wertung": {
+   "aktiv": false,
+   "stufen": []
+  },
+  "kuerzel": "RGV",
+  "akte": true
+ }
+}

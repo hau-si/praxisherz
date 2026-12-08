@@ -64,6 +64,18 @@ falls erst angemeldet werden muss). Der Code verlässt den Browser dabei nicht.
 Die Basis weiß, an welchem PC der Browser sitzt, wenn dort der Praxisherz-Agent läuft (gleiche Adresse oder unter Mein Konto gewählt).
 PHP: `$k->arbeitsplatz()` liefert `['id', 'name', 'online']` oder `null`.
 
+**Aufliegende Mitarbeiterkarte (seit Basis 0.22.0-beta.197):** Ist die Anmeldung mit Karte eingeschaltet, der Browser mit dem Kartenleser
+seines PCs verbunden und liegt dort eine geprüfte Karte, liefert `$k->karte()` `['login', 'seit', 'platz']` (Anmeldename der Person,
+Unix-Zeit des Auflegens, Kennung des Arbeitsplatzes), sonst `null` (auch bei älterer Basis). Die Angabe kommt nur von der Basis
+(Kopf `X-Kienzle-Karte`), nie aus dem Browser. Ein Auflegen erkennt man an `platz` + `login` + `seit`; wer darauf eine Aktion auslöst,
+merkt sich diese Marke und führt sie je Auflegen nur einmal aus (Beispiel: `Zeiten::karte` im Modul Personal).
+
+**Am Sichtschutz vorgemerkte Stempel (seit Basis 0.22.0-beta.199, nur Modul `personal`):** `$k->kartenStempel()` liefert eine Liste aus
+`['id' (16 Hex-Zeichen), 'login', 'art' (geht | pause), 'zeit' (Unix-Zeit des Klicks)]`, älteste zuerst – Klicks auf „Ausstempeln“ und
+„Pause beginnen“ am Sichtschutz eines PCs, für die Person der zuletzt dort anerkannten Karte. Die Basis schickt die Liste bis zu sieben
+Tage lang bei jeder Anfrage mit (Feld `wuensche` im Kopf `X-Kienzle-Karte`, auch ohne aufliegende Karte); das Modul merkt sich die
+Kennungen, die es verarbeitet hat (`Zeiten::kartenStempel`).
+
 Den Patienten in T2med öffnen (GDT-Satz 6301 an den Agent des PCs): aus der Modulseite per JavaScript
 
 ```js
@@ -197,6 +209,25 @@ ein (leeres Ziel schaltet aus). `ks-ablage` holt neue Dateien mit den genannten 
 `$k->lauschenEingang()`, prüft sie durch zweites Lesen und löscht sie erst danach auf dem NAS. Das Modul liest und löscht die Dateien dort
 selbst. Dateien mit gleichem Namen werden nicht überschrieben (Vorsatz `1-`, `2-` …).
 
+### Lesezugriff: einzelne Dateien zurückholen (seit Basis 0.22.0-beta.187)
+
+Ein Modul kann eine Datei, die es im Netzwerkspeicher abgelegt hat, wieder holen lassen – zum Beispiel ausgelagerte Bilder. Auf dem
+Netzwerkspeicher wird dabei nichts gelöscht oder geändert.
+
+```php
+if ($k->holenMoeglich()) $kennung = $k->holen('nas', 'Sono/4711/2026-01-02_Abdomen_S1', 'Bild-001.jpg');
+// später (meist nach wenigen Sekunden):
+$e = $k->geholt($kennung);            // null = noch unterwegs
+if ($e && $e['ok']) { $daten = file_get_contents($e['pfad']); }   // sonst $e['meldung']
+$k->geholtLoeschen($kennung);
+```
+
+- Ordner relativ zum Ziel wie beim Ablegen, aber ohne `{jahr}`/`{monat}`; Dateiname nach denselben Regeln wie beim Ablegen.
+- Die Basis versucht jede Anfrage genau einmal (kein Wiederholen), prüft die Datei durch zweites Lesen und begrenzt sie auf 200 MB.
+  Nicht abgeholte Dateien löscht sie nach einer Stunde. Der Inhalt ist ungeprüft – das Modul prüft selbst, ob es die erwartete Art Datei ist.
+- `holenMoeglich()` ist falsch, solange die Verbindung „ablage“ fehlt oder die Basis die Ordner noch nicht angelegt hat; Module, die auch mit
+  einer älteren Basis laufen sollen, fragen vorher `method_exists($k, 'holenMoeglich')`.
+
 ## Seiten im Rahmen von Praxisherz
 
 Ein PHP-Modul kann eine Seite in den Rahmen von Praxisherz setzen (Seitenleiste, Kopf, Praxisname): Inhalt mit `ob_start()` sammeln und
@@ -244,6 +275,8 @@ Ein Modul, in dem die angemeldete Person ihre Arbeitszeit stempelt (Personal), d
 - Auf Knopfdruck schickt die Basis `POST <ziel>` mit `{"art": "kommt"}` bzw. `{"art": "geht"}` und der Kopfzeile `X-Praxisherz-Stempel: <marke>`; Antwort `{"ok": true, "stand": …, "text": …}`.
   `ziel` muss im meldenden Modul liegen. Die Marke leitet das Modul aus der CSRF-Marke der Sitzung ab (HMAC), sie gilt nur für diesen einen Zweck; das Modul prüft zusätzlich `Sec-Fetch-Site`.
 - Das Modul stempelt nur für die angemeldete Person und nur Kommen und Gehen.
+- `meldung` (freiwillig, ab Basis 0.22.0-beta.199, höchstens 120 Zeichen): Das Modul hat bei dieser Anfrage von selbst gestempelt (Anmeldung mit der
+  Mitarbeiterkarte); die Basis zeigt den Satz einmal als Meldung.
 
 ### Kacheln für „Team heute“ (ab Basis 0.22.0-beta.75)
 
@@ -292,6 +325,27 @@ geändert hat (erst unter anderem Namen, dann umbenennen, 0660); das QM liest nu
 gleich langen Zeitraums davor; `texte` = nur die Anzahl der Anmerkungen; höchstens die letzten 8 Quartale. **Nur Summen:** keine einzelnen Bewertungen,
 keine Anmerkungen, keine Schlüssel in diesem Ordner. Ziele und Maßnahmen liegen nur im QM.
 
+## Rechnungsversand laut Patient (Fragebogen → Kasse, Signatur → Kasse)
+
+Austauschordner `fragebogen_kasse` (beide Module melden ihn mit `[[exchange]]` an). Hat eine Auswahlfrage des Fragebogens die Bedeutung
+„Rechnungsversand“ (Baustein-Feld `versand`: je Antwort `post`, `postdup`, `emailsms`, `emailgeb`, `email` oder leer; Feld `vorwahl` = Nummer der vorbelegten Antwort), schreibt der Fragebogen nach dem Ausfüllen – bei
+falschem Geburtsdatum erst nach der Freigabe durch die Praxis – `versand/<16 Hex>.json` (erst unter anderem Namen, dann umbenennen, 0660):
+
+```json
+{"format": 1, "name": "Max Mustermann", "geburtsdatum": "1975-01-01", "zeit": 1796554800,
+ "weg": "mail", "duplikat": false, "email": "max@example.org", "handy": "0170 1234567", "passwort": "sms"}
+```
+
+`weg` = `post` oder `mail`; `duplikat` nur bei `post`; `email` und `handy` dürfen leer sein; `passwort` (freiwillig, nur bei `mail`) = `sms` oder `birthdate`: so hat der Patient den Passwortweg gewählt, die Kasse nimmt ihn statt ihrer Einstellung (fehlt das Feld, gilt die Einstellung). Die Kasse liest die Dateien beim Laden der
+Rechnungsliste und vor dem Sammelversand, prüft jeden Wert, speichert die Wahl als Voreinstellung des Patienten (Prüfwert aus Namensteilen und
+Geburtsdatum, Kontakt verschlüsselt, Quelle „fragebogen“) und **löscht die Datei**. „E-Mail“ ohne gültige Adresse wird nicht übernommen. Eine
+spätere Wahl von Hand in der Kasse ersetzt die des Patienten und umgekehrt (die jüngste gilt). Mehr als Name, Geburtsdatum, Weg und Kontakt steht
+nie in diesem Ordner.
+
+Das Modul Signatur schreibt dieselben Dateien nach `versand/` im Austauschordner `kasse_signatur`, wenn eine Einzelauswahl des Dokuments die
+Bedeutung „Rechnungsversand“ hat (Baustein-Feld `versand`) – nach der Unterschrift am Pad und nur, wenn der Vorgang Name und Geburtsdatum kennt.
+Die Kasse liest beide Ordner gleich und vermerkt als Quelle „signatur“.
+
 ## Dienstplan und Arbeitsplätze (Personal ↔ Aufgaben)
 
 Austauschordner `personal_tasks` (beide Module melden ihn mit `[[exchange]]` an). Dateien 0660, erst unter `<name>.neu` schreiben, dann umbenennen.
@@ -327,6 +381,24 @@ Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Sign
 - Im Browser (Seiten im Rahmen, `core.js`): `Praxisherz.symbol(name, klasse)` und `Praxisherz.t2medMarke(titel)` liefern fertige Elemente. Eingebettete Seiten ohne `core.js` nutzen `/assets/symbole.svg#<name>`.
 - Datumsfelder (`input type="date"`) verstehen auf allen Seiten im Rahmen die Tasten **h** (heute), **g** (gestern), **m** (morgen), **+** und **−** (ein Tag vor bzw. zurück). Module müssen dafür nichts tun; `min`/`max` werden beachtet, `input` und `change` werden ausgelöst.
 - `KienzleModul::hilfe(string $text): string` liefert den „?“-Knopf; die Erklärung erscheint beim Klick direkt darunter (core.js). `Praxisherz.meldung(text, ok, bei)` zeigt eine Meldung an Ort und Stelle; `data-frage="…?"` an Knopf oder Formular stellt eine Rückfrage ohne Browser-Fenster.
+
+## Geräteprofil des Moduls Sono (`praxisherz-sono-profil`)
+
+Sonogeräte schicken Messwerte als Messbericht (DICOM SR) mit eigenen Bezeichnungen. Das Geräteprofil ordnet sie den Standardwerten von Praxisherz zu
+(`Messwerte::STANDARD`, z. B. `lvedd`, `ef`, `leber_mcl` – nur ergänzen, nie umbenennen). Es lässt sich unter Sono → Einstellungen → Messwerte
+exportieren und an einem anderen Gerät oder in einer anderen Praxis einlesen. Die Datei ist JSON (UTF-8, höchstens 512 KB) und enthält nie Patientendaten
+oder Messwerte. Beim Einlesen ersetzt sie die Zuordnung des Geräts; unlesbare Zeilen werden übergangen und gezählt.
+
+```json
+{"format": "praxisherz-sono-profil", "version": 1, "name": "Beispielgerät Echo", "hersteller": "Beispiel",
+ "zuordnung": [{"schema": "99BEISPIEL", "code": "L-1", "bedeutung": "LVIDd", "pfad": "Left Ventricle", "ziel": "lvedd", "faktor": 10}]}
+```
+
+`schema`, `code`, `bedeutung` und `pfad` bezeichnen den Messwert des Geräts (wie empfangen), `ziel` den Standardwert, `faktor` die Umrechnung in dessen
+Einheit (cm → mm: 10).
+
+Genormte Kennungen der Echokardiographie (`Messwerte::GENORMT`, Schema `LN` bzw. `SCT`/`SRT`) gelten auch ohne Zeile im Profil; eine Zeile des
+Profils für dieselbe Kennung geht vor.
 
 ## Score-Datei des Moduls Fragebogen (`praxisherz-score`)
 

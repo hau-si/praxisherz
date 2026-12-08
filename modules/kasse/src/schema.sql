@@ -47,8 +47,6 @@ CREATE TABLE IF NOT EXISTS payments (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS reader_busy ON payments(reader_id)
     WHERE payment_status IN ('starting','pending','unknown','cancel_requested');
-CREATE UNIQUE INDEX IF NOT EXISTS visit_unfinished_payment ON payments(visit_id)
-    WHERE payment_status IN ('starting','pending','unknown','cancel_requested','successful');
 CREATE INDEX IF NOT EXISTS payment_visit ON payments(visit_id, created_at);
 CREATE TABLE IF NOT EXISTS mock_records (
     payment_id TEXT PRIMARY KEY REFERENCES payments(id), resource_json TEXT NOT NULL, created_at INTEGER NOT NULL
@@ -67,7 +65,12 @@ CREATE TABLE IF NOT EXISTS invoice_inbox (
     patient_name TEXT NOT NULL, patient_birthdate TEXT NOT NULL,
     received_at INTEGER NOT NULL, superseded_at INTEGER,
     pdf BLOB, export_status TEXT NOT NULL DEFAULT '', export_error TEXT NOT NULL DEFAULT '', export_path TEXT NOT NULL DEFAULT '',
-    printed_at INTEGER, lxp_status TEXT NOT NULL DEFAULT '', lxp_job_id TEXT NOT NULL DEFAULT '', lxp_sent_at INTEGER, lxp_mode TEXT NOT NULL DEFAULT '', lxp_error TEXT NOT NULL DEFAULT ''
+    printed_at INTEGER, lxp_status TEXT NOT NULL DEFAULT '', lxp_job_id TEXT NOT NULL DEFAULT '', lxp_sent_at INTEGER, lxp_mode TEXT NOT NULL DEFAULT '', lxp_error TEXT NOT NULL DEFAULT '',
+    lxp_duplikat INTEGER NOT NULL DEFAULT 0, mail_status TEXT NOT NULL DEFAULT '', mail_sent_at INTEGER, mail_weg TEXT NOT NULL DEFAULT ''
+);
+-- Versandweg je Patient (Schlüssel = HMAC über Name und Geburtsdatum, kein Klartext; Kontakt verschlüsselt).
+CREATE TABLE IF NOT EXISTS patient_versand (
+    schluessel TEXT PRIMARY KEY, weg TEXT NOT NULL DEFAULT '', duplikat INTEGER NOT NULL DEFAULT 0, kontakt TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL, quelle TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS invoice_inbox_number ON invoice_inbox(invoice_number, superseded_at);
 CREATE TABLE IF NOT EXISTS settings (

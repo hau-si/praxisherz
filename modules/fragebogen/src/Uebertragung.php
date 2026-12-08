@@ -5,7 +5,8 @@ namespace KienzleFragebogen;
 /**
  * Übertragung ausgefüllter Fragebögen nach T2med (Wunsch des Nutzers, 02.12.2026): PDF und Akteneintrag gehen von selbst in die Akte, sobald ein
  * gültiger T2med-Zugang für diesen Patienten vorliegt (Start aus T2med, höchstens 4 Stunden alt). Weichen Telefonnummer oder E-Mail-Adresse von
- * T2med ab, entscheidet das Praxisteam: „Ja“ ersetzt sie in T2med (PUT Patient, nur telecom), „Nein“ schreibt sie nur als Akteneintrag.
+ * T2med ab, entscheidet das Praxisteam: „Ja“ ersetzt sie in T2med (PUT Patient, nur telecom), „Zusätzlich“ trägt sie daneben ein, „Nein“ schreibt sie nur als Akteneintrag;
+ * unter Einstellungen lässt sich je Angabe festlegen, dass das von selbst geschieht (`Einladungen::KONTAKT_REGELN`).
  * Die offene Entscheidung liegt verschlüsselt an der Einladung (kontakt_offen) und wird beim nächsten gültigen Zugang ausgeführt.
  */
 final class Uebertragung {
@@ -62,38 +63,81 @@ final class Uebertragung {
         $extra = $nicht = [];
         if ($akte && ($e['bogen']['akte'] ?? true)) {
             try {
-                $fhir->eintragAblegen($kontext, $token, (string)($e['bogen']['kuerzel'] ?? 'FB'), Boegen::akteText($e['bogen'], $inhalt, (string)$e['titel']), time());
-                $extra[] = 'Akteneintrag geschrieben.';
+                $fhir->eintragAblegen($kontext, $token, (string)($e['bogen']['kuerzel'] ?? 'FB'), Boegen::akteText($e['bogen'], $inhalt, (string)$e['titel']), time(), $eigene = Boegen::akteEintraege($e['bogen'], $inhalt));
+                $extra[] = $eigene ? 'Akteneinträge geschrieben (' . (count($eigene) + 1) . ').' : 'Akteneintrag geschrieben.';
             } catch (\InvalidArgumentException | \RuntimeException $x) {
                 $nicht[] = 'Akteneintrag: ' . $x->getMessage();
             }
+            // Antworten mit eigenem Eintragstyp (z. B. Familienanamnese): je Kürzel ein Eintrag; ein unbekanntes Kürzel hält die übrigen nicht auf.
+            foreach (Boegen::akteEintraegeTyp($e['bogen'], $inhalt) as $ein) {
+                try {
+                    $fhir->eintragAblegen($kontext, $token, $ein['kuerzel'], $ein['text'], time());
+                    $extra[] = 'Eintrag „' . $ein['kuerzel'] . '“ geschrieben.';
+                } catch (\InvalidArgumentException | \RuntimeException $x) {
+                    $nicht[] = 'Eintrag „' . $ein['kuerzel'] . '“: ' . $x->getMessage();
+                }
+            }
         }
         $abw = self::abweichend($e, $inhalt, $patient);
+        if ($abw) $abw = self::kontaktRegeln($fhir, $e, $patient, $token, $abw, $extra, $nicht);
         if ($abw) self::kontaktSetzen($k, (string)$e['id'], $abw);
         return ['extra' => $extra, 'nicht' => $nicht, 'kontakt' => (bool)$abw];
+    }
+
+    /**
+     * Einstellung „Neue Kontaktdaten“ anwenden (je Telefonnummer und E-Mail-Adresse): automatisch ersetzen, zusätzlich eintragen, nur als
+     * Akteneintrag – oder Rückfrage. Liefert, was für die Rückfrage übrig bleibt (leer = nichts). Scheitert T2med, bleibt die Angabe zur Rückfrage.
+     */
+    private static function kontaktRegeln(Fhir $fhir, array $e, array $patient, string $token, array $abw, array &$extra, array &$nicht): array {
+        $regeln = Einladungen::einstellungen();
+        $namen = ['telefon' => 'Telefonnummer', 'email' => 'E-Mail-Adresse'];
+        $schreiben = $zusatz = $nur = [];
+        foreach ($namen as $art => $_) {
+            if (($abw[$art] ?? '') === '') continue;
+            $regel = $regeln['kontakt_' . $art];
+            if ($regel === 'leer') $regel = ($abw['t2_' . $art] ?? '') === '' ? 'ersetzen' : 'frage';
+            if ($regel === 'ersetzen' || $regel === 'zusatz') { $schreiben[$art] = $abw[$art]; if ($regel === 'zusatz') $zusatz[] = $art; }
+            elseif ($regel === 'nie') $nur[$art] = $abw[$art];
+        }
+        try {
+            if ($schreiben) {
+                $fhir->kontaktSchreiben((string)$patient['pid'], $token, $schreiben['telefon'] ?? '', $schreiben['email'] ?? '', $zusatz);
+                foreach ($schreiben as $art => $_) { $extra[] = $namen[$art] . ' in T2med ' . (in_array($art, $zusatz, true) && ($abw['t2_' . $art] ?? '') !== '' ? 'zusätzlich eingetragen.' : (($abw['t2_' . $art] ?? '') === '' ? 'eingetragen.' : 'ersetzt.')); unset($abw[$art]); }
+            }
+            if ($nur) {
+                $fhir->eintragAblegen((string)$patient['kontext'], $token, (string)($e['bogen']['kuerzel'] ?? 'FB'), self::kontaktText($e, $nur['telefon'] ?? '', $nur['email'] ?? ''), time());
+                foreach ($nur as $art => $_) unset($abw[$art]);
+                $extra[] = 'Neue Kontaktdaten als Akteneintrag geschrieben.';
+            }
+        } catch (\InvalidArgumentException | \RuntimeException $x) {
+            $nicht[] = 'Kontaktdaten: ' . $x->getMessage();
+        }
+        return ($abw['telefon'] ?? '') === '' && ($abw['email'] ?? '') === '' ? [] : $abw;
+    }
+
+    private static function kontaktText(array $e, string $tel, string $mail): string {
+        $zeilen = ['Kontaktdaten laut Fragebogen „' . $e['titel'] . '“ vom ' . date('d.m.Y', (int)$e['ausgefuellt']) . ' (nicht in die Patientendaten übernommen):'];
+        if ($tel !== '') $zeilen[] = 'Telefonnummer: ' . $tel;
+        if ($mail !== '') $zeilen[] = 'E-Mail-Adresse: ' . $mail;
+        return implode("\n", $zeilen);
     }
 
     /** Entscheidung des Praxisteams merken („ja“ = in T2med ersetzen, „nein“ = nur Akteneintrag); ausgeführt wird mit gültigem Zugang. */
     public static function waehlen(\KienzleModul $k, array $e, string $wahl): void {
         $d = self::kontaktOffen($k, $e);
         if (!$d) throw new \InvalidArgumentException('Hier ist nichts mehr zu entscheiden.');
-        if (!in_array($wahl, ['ja', 'nein'], true)) throw new \InvalidArgumentException('Bitte „Ja“ oder „Nein“ wählen.');
+        if (!in_array($wahl, ['ja', 'zusatz', 'nein'], true)) throw new \InvalidArgumentException('Bitte „Ersetzen“, „Zusätzlich“ oder „Nein“ wählen.');
         self::kontaktSetzen($k, (string)$e['id'], ['wahl' => $wahl] + $d);
     }
 
     /** Gewählte Kontakt-Entscheidung ausführen; true = erledigt. Wirft mit verständlicher Meldung. */
     public static function kontaktAusfuehren(\KienzleModul $k, Fhir $fhir, array $e, array $patient, string $token): bool {
         $d = self::kontaktOffen($k, $e);
-        if (!$d || !in_array($d['wahl'] ?? '', ['ja', 'nein'], true)) return false;
+        if (!$d || !in_array($d['wahl'] ?? '', ['ja', 'zusatz', 'nein'], true)) return false;
         $tel = (string)($d['telefon'] ?? ''); $mail = (string)($d['email'] ?? '');
-        if ($d['wahl'] === 'ja') {
-            $fhir->kontaktSchreiben((string)$patient['pid'], $token, $tel, $mail);
-        } else {
-            $zeilen = ['Kontaktdaten laut Fragebogen „' . $e['titel'] . '“ vom ' . date('d.m.Y', (int)$e['ausgefuellt']) . ' (nicht in die Patientendaten übernommen):'];
-            if ($tel !== '') $zeilen[] = 'Telefonnummer: ' . $tel;
-            if ($mail !== '') $zeilen[] = 'E-Mail-Adresse: ' . $mail;
-            $fhir->eintragAblegen((string)$patient['kontext'], $token, (string)($e['bogen']['kuerzel'] ?? 'FB'), implode("\n", $zeilen), time());
-        }
+        if ($d['wahl'] === 'ja') $fhir->kontaktSchreiben((string)$patient['pid'], $token, $tel, $mail);
+        elseif ($d['wahl'] === 'zusatz') $fhir->kontaktSchreiben((string)$patient['pid'], $token, $tel, $mail, ['telefon', 'email']);
+        else $fhir->eintragAblegen((string)$patient['kontext'], $token, (string)($e['bogen']['kuerzel'] ?? 'FB'), self::kontaktText($e, $tel, $mail), time());
         self::kontaktSetzen($k, (string)$e['id'], null);
         return true;
     }
