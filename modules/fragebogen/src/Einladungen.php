@@ -29,14 +29,14 @@ final class Einladungen {
         $d = is_array($d) ? $d : [];
         $zahl = static fn(string $n, int $vor, int $min, int $max): int => is_int($d[$n] ?? null) ? max($min, min($max, $d[$n])) : $vor;
         return ['faktor' => isset(self::FAKTOREN[$d['faktor'] ?? '']) ? $d['faktor'] : 'geburtsdatum', 'link_tage' => $zahl('link_tage', 14, 1, 90),
-            'behalten_tage' => $zahl('behalten_tage', 30, 1, 365), 'abgelaufen_tage' => $zahl('abgelaufen_tage', 30, 1, 365), 'automatisch' => ($d['automatisch'] ?? true) !== false,
+            'behalten_tage' => $zahl('behalten_tage', 30, 1, 365), 'abgelaufen_tage' => $zahl('abgelaufen_tage', 30, 1, 365), 'automatisch' => ($d['automatisch'] ?? true) !== false, 'ohne_akte' => ($d['ohne_akte'] ?? false) === true,
             'kontakt_telefon' => isset(self::KONTAKT_REGELN[$d['kontakt_telefon'] ?? '']) ? $d['kontakt_telefon'] : 'frage', 'kontakt_email' => isset(self::KONTAKT_REGELN[$d['kontakt_email'] ?? '']) ? $d['kontakt_email'] : 'frage'];
     }
 
     public static function einstellungenSpeichern(array $p): void {
         $faktor = (string)($p['faktor'] ?? '');
         if (!isset(self::FAKTOREN[$faktor])) throw new \InvalidArgumentException('Bitte den zweiten Schutz wählen.');
-        $o = ['faktor' => $faktor, 'automatisch' => ($p['automatisch'] ?? '') === '1'];
+        $o = ['faktor' => $faktor, 'automatisch' => ($p['automatisch'] ?? '') === '1', 'ohne_akte' => ($p['ohne_akte'] ?? '') === '1'];
         foreach (['kontakt_telefon', 'kontakt_email'] as $n) {   // fehlt die Angabe (älteres Formular), bleibt es bei der Rückfrage
             $w = (string)($p[$n] ?? 'frage');
             if (!isset(self::KONTAKT_REGELN[$w])) throw new \InvalidArgumentException('Bitte wählen, was mit neuen Kontaktdaten geschieht.');

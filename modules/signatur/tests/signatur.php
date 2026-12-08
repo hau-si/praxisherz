@@ -682,6 +682,27 @@ $alt = $neuerSignierter('kontext-1');
 Speicher::pdo()->prepare("UPDATE vorgaenge SET kontext='kontext-unbekannt' WHERE id=?")->execute([$alt]);
 \KienzleSignatur\Ablage::lauf(fn() => $fake);
 check(Seite::vorgang($alt)['ablage'] === 'fehler' && str_contains(Seite::vorgang($alt)['meldung'], 'abgelaufen'), 'ohne gültigen Token: Fehler mit Hinweis');
+// nach mehr als 4 Stunden: mit Einstellung und Anmeldung der Basis neuer Kontext über die T2med-ID (Geburtsdatum geprüft)
+$ga = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'api_key' => 'beispiel']) extends Fhir {
+    public array $r = [];
+    public function kontextOhneAkte(array $zugang, array $patient): array { $this->r[] = [$zugang['token'], $patient]; return ['kontext' => 'k-neu', 'patient' => []]; }
+    public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void { $this->r[] = ['pdf', $kontext, $token]; }
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void { $this->r[] = ['eintrag', $kontext, $token]; }
+};
+Speicher::pdo()->prepare("UPDATE vorgaenge SET patient_id = 'p1', geburtsdatum = '1970-04-01', ablage = '', status = 'unterschrieben' WHERE id = ?")->execute([$alt]);
+\KienzleSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
+check(Seite::vorgang($alt)['ablage'] === 'fehler' && $ga->r === [], 'ohne Einstellung bleibt es beim Hinweis');
+Seite::einstellungSetzen('ohne_akte', '1');
+Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage = '' WHERE id = ?")->execute([$alt]);
+\KienzleSignatur\Ablage::lauf(fn() => $ga, null, fn() => null);
+check(Seite::vorgang($alt)['ablage'] === 'fehler' && $ga->r === [], 'ohne Anmeldung der Basis ebenso');
+Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage = '' WHERE id = ?")->execute([$alt]);
+\KienzleSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
+$av = Seite::vorgang($alt);
+check($av['ablage'] === 'erledigt' && $av['kontext'] === 'k-neu' && $ga->r[0] === ['zugang-sg', ['pid' => 'p1', 'geburtsdatum' => '1970-04-01']] && $ga->r[1] === ['pdf', 'k-neu', 'zugang-sg'],
+    'nach 4 Stunden ohne Akte abgelegt: ' . json_encode([$av['ablage'], $av['meldung'], $ga->r]));
+check(str_contains(Ansicht::seite('/einstellungen', 'tok', [], [], true, true, null, null, null, Pad::status()), 'value="ohne-akte"') && !str_contains(Ansicht::seite('/einstellungen', 'tok', [], [], true, true, null, null), 'value="ohne-akte"'), 'Einstellung nur für Admins');
+Seite::einstellungSetzen('ohne_akte', '');
 // Patientenübergabe an die Kasse mit dem T2med-Zugang
 Speicher::tokenMerken('k-ueb', 'tok-ueb', time() + 3600);
 $code = \KienzleSignatur\Uebergabe::anKasse('k-ueb');

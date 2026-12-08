@@ -28,6 +28,11 @@ final class TestFhir extends Fhir {
         return ['id' => 'p-4711', 'nummer' => '4711', 'name' => 'Max Mustermann', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geschlecht' => 'male', 'geburtsdatum' => '1970-04-01', 'telefon' => '', 'email' => '', 'adresse' => ''];
     }
     public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void { $this->dokumente[] = [$kontext, $token, $pdf, $titel]; }
+    public array $ohneAkte = [];
+    public function kontextOhneAkte(array $zugang, array $patient): array {
+        $this->ohneAkte[] = [$zugang['token'], $patient['nummer'], $patient['nachname'], $patient['geburtsdatum']];
+        return ['kontext' => 'ctx-ga-' . count($this->ohneAkte), 'patient' => $this->patient('', '')];
+    }
     public array $diagnosen = [];
     public array $procedere = [];
     public array $weitere = [];
@@ -281,6 +286,30 @@ check(Uebertragung::pdfDatei($id) !== null, 'PDF gemerkt');
 wirft(fn() => Studien::befundSpeichern($k, $id, $b, 'anna'), 'übertragener Befund ist nicht änderbar');
 Uebertragung::abschliessen($k, $fhir, $hand, 'anna', false);
 check(Studien::eins($hand)['status'] === 'uebertragen' && count($fhir->dokumente) === 1, 'Abschließen ohne T2med');
+// ohne Aufruf aus der Akte: nur mit Einstellung und Anmeldung der Basis; Kontext über die Suche (Patientennummer geprüft)
+$ga = Studien::anlegen(['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-04-01', 'nummer' => '4711'], 'abdomen', 0, 'hand', 'anna');
+$bildAnlegen($ga, 1, 1);
+$gs = Studien::eins($ga);
+check(str_contains(Uebertragung::hindernis($k, $gs), 'nicht aus T2med gestartet') && Uebertragung::ohneAkte($k, $gs) === null, 'ohne Einstellung: Aufruf aus der Akte nötig');
+Speicher::setzen('ohne_akte', '1');
+check(Uebertragung::ohneAkte($k, $gs) === null, 'ohne Anmeldung der Basis: nichts');
+file_put_contents("$dir/verbindungen/sono.json", json_encode(json_decode((string)file_get_contents("$dir/verbindungen/sono.json"), true) + ['t2med_geraet' => ['datei' => "$dir/zugang/sono.json", 'lanr' => '123456789']]));
+@mkdir("$dir/zugang");
+file_put_contents("$dir/zugang/sono.json", json_encode(['token' => 'zugang-ga', 'bis' => time() + 600, 'base_url' => 'https://t2med.example.org/aps/fhir/api/r4']));
+check(Uebertragung::hindernis($k, $gs) === '' && Uebertragung::ohneAkte($k, ['nummer' => ''] + $gs) === null, 'mit Anmeldung übertragbar, ohne Patientennummer nie');
+$vorher = count($fhir->dokumente);
+Uebertragung::abschliessen($k, $fhir, $ga, 'Dr. med. Erika Beispiel', true);
+$gs = Studien::eins($ga);
+check($gs['status'] === 'uebertragen' && $gs['kontext'] === 'ctx-ga-1' && $fhir->ohneAkte === [['zugang-ga', '4711', 'Mustermann', '1970-04-01']]
+    && count($fhir->dokumente) === $vorher + 1 && $fhir->dokumente[$vorher][0] === 'ctx-ga-1' && $fhir->dokumente[$vorher][1] === 'zugang-ga', 'Befund ohne Aufruf aus der Akte übertragen: ' . json_encode([$gs['status'], $gs['kontext'], $gs['fehler'], $fhir->ohneAkte]));
+check(Start::token($k, 'ctx-ga-1') === null && Start::patient('ctx-ga-1')['nummer'] === '4711', 'Kontext gemerkt, kein Token gespeichert');
+$fremd = Studien::anlegen(['vorname' => 'Erika', 'nachname' => 'Beispiel', 'geburtsdatum' => '1980-01-01', 'nummer' => '5'], 'abdomen', 0, 'hand', 'anna');
+Speicher::pdo()->prepare('UPDATE studien SET kontext = ? WHERE id = ?')->execute(['ctx-ga-1', $fremd]);
+check(str_contains(Uebertragung::hindernis($k, Studien::eins($fremd)), 'anderen Patienten'), 'fremder Kontext bleibt gesperrt, auch mit Anmeldung');
+Studien::loeschen($fremd);
+Speicher::pdo()->exec('DELETE FROM bilder WHERE studie = ' . (int)$ga); Speicher::pdo()->exec('DELETE FROM studien WHERE id = ' . (int)$ga);
+Speicher::setzen('ohne_akte', '');
+unlink("$dir/zugang/sono.json");
 $dr = Fhir::dokumentRessource('ctx-1', '%PDF-x', 'Sonographie', time());
 check($dr['resourceType'] === 'DocumentReference' && $dr['content'][0]['attachment']['contentType'] === 'application/pdf' && $dr['content'][0]['attachment']['data'] === base64_encode('%PDF-x'), 'DocumentReference');
 check(wirft(fn() => Start::anlegen($k, ['context_id' => 'ctx-1', 'oauth_token' => 'x', 'fhir_base_url' => 'https://t2med.example.org/aps/fhir/api/r4'], $fhir, 'böse host'), 'Servername') !== '', 'Servername geprüft');

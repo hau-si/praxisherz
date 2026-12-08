@@ -1,5 +1,12 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.36
+
+- **Ablage ohne geöffnete Akte** (Wunsch des Nutzers): Einstellungen → „Auch ohne geöffnete Akte ablegen“ (Vorgabe aus, nur nach Freigabe
+  durch T2med). Die automatische Ablage wartet dann nicht mehr auf den Aufruf aus der Akte: Für Einladungen mit T2med-ID holt sie einen
+  Kontext über die Anmeldung der Basis (`KienzleFhir::kontextOhneAkte`, Geburtsdatum muss passen). Einladungen ohne T2med-ID warten weiter.
+  Braucht Basis 0.22.0-beta.215 für diese Einstellung. Verbindung `t2med_geraet` (freiwillig). Nicht mit echtem T2med, nicht auf der VM.
+
 ## 0.1.0-beta.35
 
 - **T2med-Zugriff über die Basis:** Für die Praxis ändert sich nichts Sichtbares; Anfragen, Prüfung des Zertifikats und Fehlermeldungen kommen jetzt aus der Basis (`\KienzleFhir`). Braucht Basis 0.22.0-beta.211 oder neuer (`core_api = "4"`); eine ältere Basis lehnt das Modul ab, also zuerst die Basis aktualisieren. Nicht gegen echtes T2med und nicht auf der VM geprüft.

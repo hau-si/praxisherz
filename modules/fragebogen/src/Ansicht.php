@@ -567,6 +567,8 @@ final class Ansicht {
             . '<label>Link gültig (Tage)<input type="number" name="link_tage" min="1" max="90" required value="' . $e['link_tage'] . '"></label>'
             . '<label class="fb-check"><input type="checkbox" name="automatisch" value="1"' . ($e['automatisch'] ? ' checked' : '') . '> Ausgefüllte Fragebögen automatisch in T2med ablegen '
             . '<small class="muted">(PDF und Akteneintrag, sobald der Patient in T2med mit „Fragebogen“ geöffnet ist oder in den letzten 4 Stunden war)</small></label>'
+            . '<label class="fb-check"><input type="checkbox" name="ohne_akte" value="1"' . ($e['ohne_akte'] ? ' checked' : '') . '> Auch ohne geöffnete Akte ablegen '
+            . '<small class="muted">(nur nach Freigabe durch T2med; nutzt die Anmeldung unter Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte; nur Bögen von Patienten, die schon einmal aus T2med kamen, und nur wenn das Geburtsdatum in T2med passt)</small></label>'
             . '<label>Nach der Ablage in T2med behalten (Tage)<input type="number" name="behalten_tage" min="1" max="365" required value="' . $e['behalten_tage'] . '"></label>'
             . '<label>Abgelaufene Einladungen behalten (Tage)<input type="number" name="abgelaufen_tage" min="1" max="365" required value="' . $e['abgelaufen_tage'] . '"></label></div>'
             . '<p class="muted klein">Ausgefüllte, noch nicht abgelegte Fragebögen werden nie von selbst gelöscht.</p>'

@@ -1,5 +1,13 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.20
+
+- **Übertragen ohne Aufruf aus der Akte** (Wunsch des Nutzers): Einstellungen → Eintrag in T2med → „Ohne Aufruf aus der Akte übertragen“
+  (Vorgabe aus, nur nach Freigabe durch T2med). Fehlt ein gültiger Kontext (z. B. neuer Befund zu übernommenen Bildern, Aufruf älter als
+  4 Stunden), holt Sono einen über die Anmeldung der Basis (`KienzleFhir::kontextOhneAkte`, T2med-ID oder Suche mit Prüfung der
+  Patientennummer); ohne Patientennummer nie. Ein Kontext eines anderen Patienten bleibt gesperrt. Braucht Basis 0.22.0-beta.215 für
+  diese Einstellung (sonst ohne Wirkung). Verbindung `t2med_geraet` (freiwillig). Nicht mit echtem T2med, nicht auf der VM.
+
 ## 0.1.0-beta.19
 
 - **Übernommene Bilder: Name und Geburtsdatum aus T2med** (Wunsch des Nutzers): Jeder Aufruf aus T2med (`/start-einloesen`, alle Starter)

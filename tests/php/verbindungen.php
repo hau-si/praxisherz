@@ -112,7 +112,12 @@ function test_seite(): void {
 function test_t2med_geraet(): void {
     [$env, $c] = con_env();
     $c->saveT2medGeraet(['client_id' => ' praxisherz ', 'client_secret' => 'Geheim-1', 'auth_url' => '']);
-    check(req_v($env) === ['action' => 't2med-geraet', 'daten' => ['client_id' => 'praxisherz', 'client_secret' => 'Geheim-1', 'auth_url' => '']], 'Device Flow: Anfrage');
+    check(req_v($env) === ['action' => 't2med-geraet', 'daten' => ['client_id' => 'praxisherz', 'client_secret' => 'Geheim-1', 'auth_url' => '', 'lanr' => '', 'bsnr' => '']], 'Device Flow: Anfrage');
+    $c->saveT2medGeraet(['client_id' => 'praxisherz', 'lanr' => ' 123456789 ', 'bsnr' => '']);
+    check(req_v($env)['daten']['lanr'] === '123456789', 'Device Flow: LANR');
+    foreach (['lanr' => '12345', 'bsnr' => 'abc'] as $feld => $wert) {
+        try { $c->saveT2medGeraet(['client_id' => 'praxisherz', $feld => $wert]); throw new LogicException('ungültige ' . $feld . ' angenommen'); } catch (\Kienzle\Core\Problem) {}
+    }
     problem(fn() => $c->saveT2medGeraet(['client_id' => 'a b']), 422, 'Client-ID mit Leerzeichen');
     problem(fn() => $c->saveT2medGeraet(['client_id' => 'x', 'auth_url' => 'http://t2med.example.org']), 422, 'Anmeldeserver ohne https');
     foreach (['starten', 'pruefen', 'trennen'] as $w) { $c->t2medGeraet($w); check(req_v($env) === ['action' => 't2med-geraet-' . $w], "Device Flow: $w"); }
@@ -148,7 +153,9 @@ function test_t2med_geraet(): void {
     $k = new KienzleModul('zeit', ['X' => '1'], "$dir/verb", $dir);
     check($k->t2medZugang() === null, 'ohne Datei kein Zugang');
     file_put_contents("$dir/zugang/zeit.json", json_encode(['token' => 'zugang-1', 'bis' => time() + 300, 'base_url' => 'https://t2med.example.org/fhir']));
-    check($k->t2medZugang() === ['token' => 'zugang-1', 'bis' => time() + 300, 'base_url' => 'https://t2med.example.org/fhir'], 'Zugang gelesen');
+    check($k->t2medZugang() === ['token' => 'zugang-1', 'bis' => time() + 300, 'base_url' => 'https://t2med.example.org/fhir', 'lanr' => '', 'bsnr' => ''], 'Zugang gelesen');
+    file_put_contents("$dir/verb/zeit.json", json_encode(['t2med_geraet' => ['datei' => "$dir/zugang/zeit.json", 'client_id' => 'praxisherz', 'lanr' => '123456789', 'bsnr' => '12345678x']]));
+    check(($k->t2medZugang()['lanr'] ?? '') === '123456789' && ($k->t2medZugang()['bsnr'] ?? 'x') === '', 'LANR aus der Basis, ungültige BSNR verworfen');
     file_put_contents("$dir/zugang/zeit.json", json_encode(['token' => 'zugang-1', 'bis' => time() + 10]));
     check($k->t2medZugang() === null, 'bald abgelaufener Zugang');
     file_put_contents("$dir/verb/zeit.json", json_encode(['t2med_geraet' => ['datei' => "$dir/zugang/kasse.json"]]));

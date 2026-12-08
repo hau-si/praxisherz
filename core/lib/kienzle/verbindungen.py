@@ -501,7 +501,9 @@ def distribute(config: dict) -> list[str]:
         if 't2med' in ids and config['t2med']:
             out['t2med'] = config['t2med']
         if 't2med_geraet' in ids and config.get('t2med') and config.get('t2med_geraet'):
-            out['t2med_geraet'] = {'datei': str(ZUGANG / f'{mid}.json'), 'client_id': config['t2med_geraet'].get('client_id', '')}
+            g = config['t2med_geraet']
+            out['t2med_geraet'] = {'datei': str(ZUGANG / f'{mid}.json'), 'client_id': g.get('client_id', ''),
+                                   'lanr': g.get('lanr', ''), 'bsnr': g.get('bsnr', '')}
         if 'mail' in ids and config['mail']:
             out['mail'] = config['mail']
         if 'letterxpress' in ids and config.get('letterxpress'):

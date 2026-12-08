@@ -291,7 +291,7 @@ try {
                     $v = Studien::eins($id) ?? throw new InvalidArgumentException('Untersuchung nicht gefunden.');
                     $kontext = Start::kontextFuer($v);
                     $neu = Studien::ausUebernahme($id, (string)($_POST['art'] ?? ''), $wer, $kontext);
-                    sono_weiter(Ansicht::u('/', ['id' => $neu]), $kontext !== '' ? 'Neue Untersuchung mit den übernommenen Bildern angelegt. Der Befund lässt sich an T2med übertragen.'
+                    sono_weiter(Ansicht::u('/', ['id' => $neu]), $kontext !== '' || Uebertragung::ohneAkte($k, Studien::eins($neu)) !== null ? 'Neue Untersuchung mit den übernommenen Bildern angelegt. Der Befund lässt sich an T2med übertragen.'
                         : 'Neue Untersuchung mit den übernommenen Bildern angelegt. Zum Übertragen an T2med den Patienten einmal aus T2med in Sono öffnen.');
                 case '/ senden':
                 case '/ abschliessen':
@@ -362,6 +362,7 @@ try {
                     $bilderArt = (string)($_POST['akte_bilder'] ?? '');
                     Speicher::setzen('akte_bilder', isset(Uebertragung::BILDER[$bilderArt]) ? $bilderArt : '');
                     Speicher::setzen('akte_tiff', '');                       // frühere Einstellung, ersetzt durch akte_bilder
+                    Speicher::setzen('ohne_akte', ($_POST['ohne_akte'] ?? '') === '1' ? '1' : '');
                     foreach ([1, 2, 3] as $n) if (isset(Bausteine::ARTEN[(string)($_POST['schnell_' . $n] ?? '')])) Speicher::setzen('schnell_' . $n, (string)$_POST['schnell_' . $n]);
                     sono_weiter($einst . '#akte', 'Gespeichert.');
                 default:

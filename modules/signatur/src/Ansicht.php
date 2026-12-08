@@ -103,6 +103,7 @@ final class Ansicht {
             $o .= '<div data-einst>';
             if ($admin) $o .= self::pads($csrfFeld, $pads) . self::pad($csrfFeld, $pad);
             if ($darfVorlage || $admin) $o .= self::einwilligungsZeit($csrfFeld);
+            if ($admin) $o .= self::ohneAkte($csrfFeld);
             $o .= '</div>';
             if (!$admin) $o .= '<section class="card"><p class="muted">Vorlagen bearbeiten Sie unter „Editor“. Pads richtet ein Admin ein.</p></section>';
             return $o . '</div>';
@@ -355,6 +356,14 @@ final class Ansicht {
 
     /** Bereich „Unterschriftenpads“ nur für Admins: eingerichtete Pads als feste Zeilen (Stift, Mülleimer), darunter Anlegen und Suche im Netz. */
     /** Zentrale Gültigkeit von Einwilligungen (für alle Vorlagen mit „Einwilligung mit Ablauf“). */
+    private static function ohneAkte(string $csrfFeld): string {
+        $an = Seite::einstellung('ohne_akte') === '1';
+        return '<details class="fold" id="ohne-akte"><summary><h2>Ablage nach mehr als 4 Stunden' . self::hilfe('Nur nach Freigabe durch T2med. Ist der Aufruf aus der Akte älter als 4 Stunden, legt die Signatur das unterschriebene Dokument trotzdem ab: über die Anmeldung der Basis (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte). Der Patient wird über seine T2med-ID gelesen; nur wenn das Geburtsdatum passt, entsteht ein neuer Kontext.') . '</h2><span class="tag ' . ($an ? 'ok">ein' : 'warn">aus') . '</span></summary><div class="us-body">'
+            . '<form method="post" class="us-form us-reihe">' . $csrfFeld . '<input type="hidden" name="aktion" value="ohne-akte">'
+            . '<label class="check"><input type="checkbox" name="ohne_akte" value="1"' . ($an ? ' checked' : '') . '> Auch ohne gültigen Aufruf aus der Akte ablegen</label>'
+            . '<button type="submit" class="primary">Speichern</button></form></div></details>';
+    }
+
     private static function einwilligungsZeit(string $csrfFeld): string {
         $m = Seite::einwilligungMonate();
         return '<details class="fold" id="einwilligungen"><summary><h2>Gültigkeit von Einwilligungen' . self::hilfe('Gilt für alle Vorlagen mit „Einwilligung mit Ablauf“ (im Editor unter „Weitere Einstellungen“, z. B. Datenschutz). Bei der Dokumentwahl steht dann je Patient „gültig bis …“ oder „abgelaufen“. '

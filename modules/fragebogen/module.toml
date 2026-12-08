@@ -5,7 +5,7 @@
 [module]
 id = "fragebogen"
 name = "Fragebogen"
-version = "0.1.0-beta.35"
+version = "0.1.0-beta.36"
 core_api = "4"
 description = "Fragebögen per QR-Code, SMS oder E-Mail an Patienten schicken; die Antworten kommen Ende-zu-Ende-verschlüsselt zurück und gehen als PDF in die T2med-Akte."
 
@@ -84,6 +84,11 @@ purpose = "Wahl des Patienten im Fragebogen, wie er Rechnungen bekommt (Brief od
 [[connections]]
 id = "t2med"
 purpose = "Patient aus T2med übernehmen und den ausgefüllten Fragebogen als PDF in die Akte legen (FHIR)"
+
+[[connections]]
+id = "t2med_geraet"
+purpose = "Ausgefüllte Fragebögen auch ohne geöffnete Akte ablegen (Einstellung, nur nach Freigabe durch T2med)"
+required = false
 
 [[connections]]
 id = "nachrichten"
