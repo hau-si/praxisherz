@@ -4,7 +4,7 @@ Praxis-Appliance für Arztpraxen aller Fachrichtungen, die mit T2med arbeiten: *
 einzeln dazukommen. Verwaltung komplett im Webinterface; Anmeldung, Benutzer und Rechte, Firewall, Admin-Zugang mit OTP,
 Updates, verschlüsselte Sicherung und die Verbindungen zu T2med, E-Mail, SMS und Netzwerkspeicher gibt es nur einmal, in der Basis.
 
-Stand (08.12.2026, Zweig `beta`): **Basis 0.22.0-beta.212** mit den Modulen (jedes Modul hat ein eigenes README mit Bildern, Voraussetzungen und Rechten)
+Stand (08.12.2026, Zweig `beta`): **Basis 0.22.0-beta.213** mit den Modulen (jedes Modul hat ein eigenes README mit Bildern, Voraussetzungen und Rechten)
 
 | Modul | Version | Was es kann |
 |---|---|---|
@@ -113,7 +113,7 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 
 ![Kasse-Vorgänge](docs/screenshots/kasse-vorgaenge.png)
 
-**Der Weg einer Rechnung:** Verbindungsklick und Rechnung drucken aus T2med oder das IGeL-Modul der Kasse enden im Kassieren und, wenn gewünscht, als PDF im Netzwerkordner.
+**Der Weg einer Rechnung:** Verbindungsklick und Rechnung drucken aus T2med oder die freie Eingabe (IGeL) führen in die Kasse. Ist der Patient da, wird mit Karte, bar oder per Überweisung kassiert. Ist er nicht da, geht die Rechnung per Post über Letterxpress (auf Wunsch mit Duplikat) oder als verschlüsselte E-Mail mit Passwort per SMS – so, wie der Patient es im Fragebogen oder am Unterschriftenpad gewählt hat; auch mehrere Rechnungen auf einmal. Jede Rechnung landet zusätzlich als PDF im Netzwerkordner.
 
 ![Weg der Rechnung](docs/screenshots/weg-der-rechnung.png)
 
