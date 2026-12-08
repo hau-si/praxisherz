@@ -1,5 +1,20 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.200
+
+Fehlerbehebungen nach einer Durchsicht des ganzen Programms.
+
+- **Modul-Update: der Rückweg konnte Daten löschen.** Die Sicherungsstände vor einem Update wurden nach dem Namen sortiert; ab der zehnten
+  Vorabversion („beta.10“ steht dabei vor „beta.9“) wurde dadurch der gerade angelegte Stand als „ältester“ gelöscht. Scheiterte danach das
+  Update, löschte der Rückweg den Datenordner des Moduls und fand nichts zum Zurückspielen. Jetzt wird nach der Zeit sortiert, der neue Stand
+  nie gelöscht, und ohne Sicherungsstand bleiben die Daten unangetastet (Meldung im Protokoll). Zurückgespielt wird erst in einen
+  Nachbarordner und dann getauscht.
+- **Nach dem Rückweg gehörten die Daten root.** Sicherungsstand und zurückgespielte Daten behalten jetzt Besitzer und Gruppe je Datei; das
+  Modul konnte vorher nach einem gescheiterten Update nicht mehr in seine Datenbank schreiben.
+- **Lizenz: die Frist von 21 Tagen begann neu,** wenn derselbe oder ein anderer ungültiger Schlüssel noch einmal eingetragen wurde. Die Frist
+  läuft jetzt vom ersten Tag ohne gültige Lizenz an weiter; erst ein gültiger Schlüssel beendet sie.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.0-beta.199
 
 - **Sichtschutz mit Schaltflächen (Praxisherz-Agent 2.7.0, Wünsche der Praxis; keine Entwürfe gezeigt):**

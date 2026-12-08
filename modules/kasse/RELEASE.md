@@ -1,5 +1,19 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.100
+
+Fehlerbehebungen nach einer Durchsicht des ganzen Programms.
+
+- **Nach einem Storno lässt sich wieder kassieren.** Eine stornierte Zahlung zählte weiter als „Zahlung dieses Vorgangs“; ein neuer Versuch
+  für dieselbe Rechnung scheiterte mit einem Datenbankfehler. Doppelte Zahlungen für einen Vorgang bleiben ausgeschlossen (Datenbank-Stand 31).
+- **Rechnungen aus dem Eingang ohne Aufruf aus T2med werden abgeschlossen.** Nach der Zahlung versuchte die Kasse einen Akteneintrag ohne
+  Patientenbezug; der Vorgang blieb auf „Akteneintrag offen“ stehen. Solche Vorgänge schließen jetzt wie die freie Eingabe ohne Akteneintrag ab
+  („Vorgang abschließen“). Mit Aufruf aus T2med bleibt alles wie bisher.
+- **Startseite zeigt alle offenen Rechnungen,** nicht mehr nur die 30 neuesten Zeilen des Eingangs (bezahlte und ersetzte zählten dabei mit).
+- **Leistungen und Preise ändern nur noch mit dem Recht „Leistungen verwalten“.** Bisher genügte das Recht zu kassieren; der Knopf erscheint
+  jetzt nur mit dem Recht, und jede Änderung steht mit Anmeldename im Protokoll.
+- Nur mit Tests geprüft; nicht auf der VM, nicht mit echtem T2med oder Kartengerät.
+
 ## 2.3.4-beta.99
 
 - **Quittung automatisch drucken bei Kartenzahlung** (Wunsch des Nutzers): neue Einstellung unter Einstellungen → Bondrucker, neben der für

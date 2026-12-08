@@ -834,6 +834,7 @@
     const st = Z.stand, zeigen = id => { feld(id).hidden = false; };
     if (z.doc_status === 'written') {
       const text = st.manual ? 'Die manuelle Zahlung ist abgeschlossen. Dieses Fenster kann geschlossen werden.'
+        : st.ohne_akte ? 'Die Zahlung ist abgeschlossen. In T2med wurde nichts dokumentiert.'
         : st.fhir_mock ? 'Testdokumentation gespeichert. Es wurde nichts in t2med geschrieben. Dieses Fenster kann geschlossen werden.'
           : 'Die Zahlung wurde in t2med dokumentiert. Dieses Fenster kann geschlossen werden.';
       return ['Vorgang abgeschlossen', text, '✓'];
@@ -841,11 +842,12 @@
     if (z.payment_status === 'successful') {
       const unklar = z.doc_status === 'unknown' || z.doc_status === 'writing';
       zeigen('document');
-      feld('document').textContent = unklar ? 'Akte geprüft – erneut schreiben' : st.manual ? 'Vorgang abschließen' : 'Dokumentation in der Akte';
+      feld('document').textContent = unklar ? 'Akte geprüft – erneut schreiben' : st.manual || st.ohne_akte ? 'Vorgang abschließen' : 'Dokumentation in der Akte';
       feld('mock-fhir-label').hidden = !st.mock;
       feld('mock-fhir-fail').checked = st.mock_document_fail;
       const titel = {cash: 'Barzahlung erfasst', transfer: 'Überweisung bestätigt'}[z.method] || 'Zahlung erfolgreich';
       return [titel, st.manual ? 'Mit „Vorgang abschließen“ ist die manuelle Zahlung erledigt. In T2med wird nichts dokumentiert.'
+        : st.ohne_akte ? 'Mit „Vorgang abschließen“ ist die Zahlung erledigt. In T2med wird nichts dokumentiert.'
         : 'Mit „Dokumentation in der Akte“ wird die Zahlung in t2med dokumentiert und der Vorgang abgeschlossen.', '✓'];
     }
     if (z.payment_status === 'transfer_open') {
@@ -1030,6 +1032,9 @@
     feld('patient-name').textContent = st.patient.name;
     document.querySelector('.patient .eyebrow').textContent = st.manual ? 'OHNE PATIENTENAKTE' : 'AKTUELLER PATIENT';
     feld('patient-link').hidden = !st.t2med;
+    // Leistungen verwalten nur mit dem Recht dafür (der Server prüft es ebenfalls).
+    feld('manage-toggle').hidden = !st.katalog;
+    if (!st.katalog) feld('manager').hidden = true;
     feld('patient-birth').textContent = st.patient.birthdate ? 'Geboren am ' + datumDE(st.patient.birthdate) : '';
     feld('free-patient').hidden = !st.manual;
     feld('practice-hint').hidden = st.local_receipts;

@@ -153,6 +153,41 @@ class Modulverwaltung(unittest.TestCase):
         self.assertEqual((snaps[-1] / 'kasse.sqlite').read_text(), 'daten 1.0.0')
         self.assertFalse((snaps[-1] / 'run' / 'asterisk.ctl').exists())
 
+    def test_schnappschuesse_nach_zeit_nicht_nach_namen(self):
+        """„beta.10“ steht nach dem Namen vor „beta.9“: Der eben angelegte Schnappschuss darf nie der sein, der gelöscht wird."""
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        letzter = None
+        for n in (7, 8, 9, 10, 11):
+            (self.data() / 'kasse.sqlite').write_text(f'daten beta.{n}')
+            letzter = self.mo.snapshot('test-kasse', f'0.1.0-beta.{n}')
+            self.assertTrue(letzter.is_dir(), f'Schnappschuss beta.{n} wurde gleich wieder gelöscht')
+        namen = sorted(p.name.rsplit('-', 1)[0] for p in letzter.parent.iterdir())
+        self.assertEqual(namen, ['0.1.0-beta.10', '0.1.0-beta.11', '0.1.0-beta.9'])
+        (self.data() / 'kasse.sqlite').write_text('kaputt')
+        self.mo.restore('test-kasse', letzter)
+        self.assertEqual((self.data() / 'kasse.sqlite').read_text(), 'daten beta.11')
+        self.assertFalse((self.data().parent / 'test-kasse.vorher').exists())
+        self.assertFalse((self.data().parent / 'test-kasse.zurueck').exists())
+
+    def test_rueckweg_ohne_schnappschuss_laesst_daten_stehen(self):
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        (self.data() / 'kasse.sqlite').write_text('wichtig')
+        with self.assertRaises(self.mo.Fehler):
+            self.mo.restore('test-kasse', self.t / 'state' / 'schnappschuesse' / 'test-kasse' / 'gibt-es-nicht')
+        self.assertEqual((self.data() / 'kasse.sqlite').read_text(), 'wichtig')
+
+    @unittest.skipUnless(os.geteuid() == 0, 'braucht root')
+    def test_rueckweg_behaelt_den_besitzer(self):
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        datei = self.data() / 'kasse.sqlite'
+        datei.write_text('daten')
+        os.chown(datei, 65534, 65534)
+        os.chown(self.data(), 65534, 65534)
+        snap = self.mo.snapshot('test-kasse', '1.0.0')
+        self.assertEqual((os.stat(snap / 'kasse.sqlite').st_uid, os.stat(snap).st_uid), (65534, 65534))
+        self.mo.restore('test-kasse', snap)
+        self.assertEqual((os.stat(datei).st_uid, os.stat(datei).st_gid, os.stat(self.data()).st_uid), (65534, 65534, 65534))
+
     def test_automatisch_aktualisieren(self):
         self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
         self.bundle('1.1.0')

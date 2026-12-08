@@ -211,6 +211,29 @@ Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
 [$code] = bk($url, '/f/' . $v['id'] . '/oeffnen', ['code' => '']);
 check($code === 200 && Einladungen::eins($v['id'])['status'] === 'offen', 'nach verändertem Paket gilt der Link wieder');
 
+// Rechtzeitig gesendet, aber erst nach dem Ablauf abgeholt (Praxisserver war aus): Die Antwort geht nicht verloren.
+// Eine einzelne ungültige Eingabe in einem Freifeld verwirft nicht den ganzen Bogen, sondern steht als „bitte prüfen“ da.
+$sp = Einladungen::anlegen($k, $aufnahme['id'], $patient, false, 'anna');
+Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+[, $auf] = bk($url, '/f/' . $sp['id'] . '/oeffnen', ['code' => '']);
+$b = browser($repo, $auf['ticket'], $auf['bits'], ['v' => 1, 'id' => $sp['id'], 'geburtsdatum' => '1970-04-01', 'antworten' => ['grund' => 'Kontrolle', 'med' => 'nein', 'all' => 'nein', 'groesse' => 'eins achtzig']], $auf['schluessel'], $sp['id']);
+[$code] = bk($url, '/f/' . $sp['id'] . '/senden', ['ticket' => $auf['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']], time() + 20);
+check($code === 200, 'abgeschickt (vor dem Ablauf)');
+Speicher::pdo()->prepare('UPDATE einladungen SET ablauf = ? WHERE id = ?')->execute([time() - 3600, $sp['id']]);
+Einladungen::aufraeumen();
+check(Einladungen::eins($sp['id'])['status'] === 'abgelaufen' && Einladungen::eins($sp['id'])['geheim'] !== '', 'abgelaufene Einladung behält ihren Schlüssel vorerst');
+$s = Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+$esp = Einladungen::eins($sp['id']);
+$isp = Einladungen::antworten($k, $esp);
+check($s['neu'] === 1 && $s['verworfen'] === 0 && $esp['status'] === 'ausgefuellt' && $esp['geheim'] === '', 'Antwort nach dem Ablauf abgeholt: ' . json_encode($s) . ' ' . $esp['status']);
+check($isp['antworten']['grund'] === 'Kontrolle' && !isset($isp['antworten']['groesse']) && ($isp['unklar']['groesse'] ?? '') === 'eins achtzig', 'ungültige Einzelangabe: Rest übernommen, Eingabe zum Prüfen gemerkt: ' . json_encode($isp));
+check(str_contains(Pdf::fragebogen($esp, $isp, 'Praxis'), 'bitte pr'), 'PDF nennt die nicht übernommene Eingabe');
+check((int)$db->query('SELECT COUNT(*) FROM antworten WHERE id = ' . $db->quote($sp['id']))->fetchColumn() === 0, 'nach der Quittung im Briefkasten gelöscht');
+// Streng bleibt die Prüfung ohne Merkliste und bei Auswahlfeldern (dort kann nur ein verändertes Paket falsch sein).
+$merk = [];
+try { Boegen::antwortenPruefen($aufnahme['daten'], ['grund' => 'x', 'med' => 'vielleicht', 'all' => 'nein'], $merk); check(false, 'ungültige Auswahl angenommen'); } catch (InvalidArgumentException) {}
+try { Boegen::antwortenPruefen($aufnahme['daten'], ['grund' => 'x', 'med' => 'nein', 'all' => 'nein', 'groesse' => 'abc']); check(false, 'ohne Merkliste nicht streng'); } catch (InvalidArgumentException) {}
+
 // Zurückziehen
 Einladungen::zurueckziehen($f['id']);
 Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
@@ -259,13 +282,16 @@ check($code === 403, 'alte Uhrzeit abgelehnt');
 // ---- Ablauf und Aufbewahrung --------------------------------------------------------------------------------------------------
 Speicher::pdo()->prepare('UPDATE einladungen SET ablauf = ? WHERE id = ?')->execute([time() - 3600, $v['id']]);
 Einladungen::aufraeumen();
-check(Einladungen::eins($v['id'])['status'] === 'abgelaufen' && Einladungen::eins($v['id'])['geheim'] === '', 'abgelaufen, Schlüssel gelöscht');
+check(Einladungen::eins($v['id'])['status'] === 'abgelaufen' && Einladungen::eins($v['id'])['geheim'] !== '', 'abgelaufen; Schlüssel bleibt für spät abgeholte Antworten');
+Speicher::pdo()->prepare('UPDATE einladungen SET ablauf = ? WHERE id = ?')->execute([time() - 32 * 86400, $v['id']]);
+Einladungen::aufraeumen();
+check(Einladungen::eins($v['id'])['status'] === 'abgelaufen' && Einladungen::eins($v['id'])['geheim'] === '', 'einen Monat nach dem Ablauf: Schlüssel gelöscht');
 Einladungen::abgelegt($neu['id'], 'Anna Muster', 'p-4711');
 Speicher::pdo()->prepare('UPDATE einladungen SET abgelegt = ? WHERE id = ?')->execute([time() - 31 * 86400, $neu['id']]);
 Speicher::pdo()->prepare('UPDATE einladungen SET geaendert = ? WHERE id = ?')->execute([time() - 31 * 86400, $v['id']]);
 Einladungen::aufraeumen();
 check(Einladungen::eins($neu['id']) === null && Einladungen::eins($v['id']) === null && Einladungen::eins($z['id']) !== null, 'nach den Fristen gelöscht, nicht Abgelegtes bleibt');
-check(Einladungen::zaehler()['ausgefuellt'] === 1, 'Zähler');
+check(Einladungen::zaehler()['ausgefuellt'] === 2, 'Zähler (falsches Geburtsdatum freigegeben und spät abgeholt)');
 
 // ---- Start aus T2med: Zuordnung -----------------------------------------------------------------------------------------------
 check(Start::passt(['pid' => 'p-1', 'name' => 'A', 'geburtsdatum' => ''], ['pid' => 'p-1']) && !Start::passt(['pid' => 'p-1', 'name' => 'A', 'geburtsdatum' => ''], ['pid' => 'p-2']), 'Zuordnung über T2med-Kennung');

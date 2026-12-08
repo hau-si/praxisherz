@@ -209,6 +209,7 @@ final class App {
             'visit_id' => $visit['id'],
             'csrf' => $browser['csrf'],
             'manual' => $manuell,
+            'ohne_akte' => self::ohneAkte($visit),
             'patient' => ['name' => $visit['patient_name'], 'birthdate' => $visit['patient_birthdate'], 'nummer' => (string)($visit['patient_nummer'] ?? '')],
             'completed' => $visit['completed_at'] !== null,
             'signiert' => $this->signiert($visit),
@@ -370,12 +371,27 @@ final class App {
     public function openInbox(): array {
         if (!$this->config->get('invoice_inbox', 'enabled', false)) return [];
         $this->versand->uebernehmen();   // Versandwahl der Patienten aus dem Fragebogen
+        // Eigene Abfrage ohne Obergrenze: alle offenen Rechnungen innerhalb der Frist. (Die Übersicht der Einstellungen
+        // zeigt nur die letzten 30 Zeilen samt bezahlter; darüber verschwanden ältere offene Rechnungen von der Startseite.)
+        // Das PDF selbst wird nicht geladen, nur sein Anfang als Zeichen „vorhanden“.
+        $frist = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
+        $zeilen = $this->db->query("SELECT i.id, i.invoice_number, i.invoice_date, i.amount_cents, i.patient_name, i.patient_birthdate, i.received_at,
+                i.parked_at, i.transfer_at, i.printed_at, i.lxp_status, i.lxp_job_id, i.lxp_sent_at, i.lxp_mode, i.lxp_error, i.lxp_duplikat,
+                i.mail_status, i.mail_sent_at, i.mail_weg, CASE WHEN i.pdf IS NULL THEN NULL ELSE substr(i.pdf,1,5) END AS pdf
+            FROM invoice_inbox i
+            WHERE i.superseded_at IS NULL AND i.received_at >= CAST(? AS INTEGER)
+              AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.t2med_invoice = i.invoice_number AND p.storno_at IS NULL AND p.payment_status IN (" . self::AKTIV_SQL . "))
+            ORDER BY i.received_at DESC", [$frist])->fetchAll();
         $out = [];
-        foreach (InboxOverview::build($this->db, $this->config)['items'] as $i) {
-            if ($i['status'] !== 'offen') continue;
-            $out[] = ['id' => $i['id'], 'number' => $i['number'], 'invoice_date' => $i['invoice_date'], 'amount_cents' => $i['amount_cents'], 'patient' => $i['patient'], 'birthdate' => $i['birthdate'],
-                'postable' => $i['postable'], 'letter' => $i['letter'], 'mail' => $i['mail'], 'versand' => $this->versand->planKurz($this->db->one('SELECT id,invoice_number,patient_name,patient_birthdate,lxp_status,lxp_mode,mail_status,mail_sent_at,CASE WHEN pdf IS NULL THEN NULL ELSE substr(pdf,1,5) END AS pdf FROM invoice_inbox WHERE id=?', [$i['id']]) ?? []), 'received_at' => $i['received_at'], 'parked' => $i['parked'], 'transfer' => $i['transfer'], 'printed' => $i['printed'],
-                't2med' => $this->linkedVisit((string)$i['patient'], (string)$i['birthdate']) !== null];
+        $ausT2med = [];
+        foreach ($zeilen as $row) {
+            $person = $row['patient_name'] . "\n" . $row['patient_birthdate'];
+            $ausT2med[$person] ??= $this->linkedVisit((string)$row['patient_name'], (string)$row['patient_birthdate']) !== null;
+            $out[] = ['id' => $row['id'], 'number' => $row['invoice_number'], 'invoice_date' => $row['invoice_date'], 'amount_cents' => (int)$row['amount_cents'],
+                'patient' => $row['patient_name'], 'birthdate' => $row['patient_birthdate'],
+                'postable' => $row['pdf'] !== null, 'letter' => Letterxpress::state($row), 'mail' => RechnungMail::state($row), 'versand' => $this->versand->planKurz($row),
+                'received_at' => (int)$row['received_at'], 'parked' => $row['parked_at'] !== null, 'transfer' => $row['transfer_at'] !== null, 'printed' => $row['printed_at'] !== null,
+                't2med' => $ausT2med[$person]];
         }
         return $out;
     }
@@ -480,6 +496,8 @@ final class App {
             'date' => (new \DateTimeImmutable('@' . $s['created_at']))->setTimezone($this->zone())->format('d.m.Y H:i'), 'patient' => $s['patient_name'], 'note' => $s['note'], 'amount_cents' => (int)$s['amount_cents']]));
     }
     private static function isManual(array $visit): bool { return str_starts_with((string)$visit['context_id'], 'manual-'); }
+    /** Vorgang ohne Zugang zur Patientenakte: freie Eingabe oder Rechnung aus dem Eingang ohne Aufruf aus T2med. */
+    private static function ohneAkte(array $visit): bool { return self::isManual($visit) || $visit['patient_id'] === 'inbox'; }
     /**
      * Kartenzahlung ohne Patientenakte: Betreff und Betrag eingeben, das Terminal startet sofort.
      * Ergebnis ist wie beim Aufruf aus T2med ein einmaliger Startlink zum neuen Vorgang.
@@ -1698,7 +1716,8 @@ final class App {
             if ($zeile['doc_status'] === 'written') return $this->publicPayment($zeile);
             if ($zeile['payment_status'] !== 'successful') throw new Problem('Die Zahlung ist noch nicht als erfolgreich bestätigt.', 409);
             // Ohne Patientenakte gibt es nichts zu schreiben, nur abzuschließen.
-            if (self::isManual($visit)) return $this->finish($zeile, 'manuell');
+            // Das gilt auch für Rechnungen aus dem Eingang ohne Aufruf aus T2med: dort gibt es keinen Zugang zur Akte.
+            if (self::ohneAkte($visit)) return $this->finish($zeile, 'manuell');
             $echt = $this->config->get('fhir', 'mode') === 'live';
             if ($echt && $zeile['invoice_json']) {
                 $rechnung = json_decode($zeile['invoice_json'], true, 32, JSON_THROW_ON_ERROR);

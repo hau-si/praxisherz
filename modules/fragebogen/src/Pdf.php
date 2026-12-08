@@ -234,6 +234,8 @@ final class Pdf {
             $p->abstand(3);
             $p->text((string)$b['frage'], 10, false, 0, '0.3 0.36 0.35');
             $w = $antworten[$b['id']] ?? null;
+            $offen = $inhalt['unklar'][$b['id']] ?? null;
+            if (is_string($offen)) { $p->text('Eingabe nicht übernommen (bitte prüfen): „' . $offen . '“', 11, true, 8); continue; }
             if ($b['typ'] === 'unterschrift' && is_string($w) && ($png = Boegen::png($w)) !== null) $p->bild($png, 200, 8);
             else $p->text(Boegen::antwortText($b, $w), 11, true, 8);
             if (isset($uebersetzt[$b['id']]) && is_string($uebersetzt[$b['id']])) $p->text('Übersetzung (maschinell): ' . $uebersetzt[$b['id']], 10, false, 8, '0.1 0.3 0.55');

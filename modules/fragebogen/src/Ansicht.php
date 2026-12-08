@@ -163,6 +163,7 @@ final class Ansicht {
     /** Antworten als Tabelle (Skalen als Punktreihe), Unterschriften als Bild. */
     private static function antworten(array $e, array $inhalt): string {
         $antworten = (array)($inhalt['antworten'] ?? []);
+        $unklar = (array)($inhalt['unklar'] ?? []);
         $uebersetzt = (array)($inhalt['uebersetzt'] ?? []);
         $von = Boegen::SPRACHEN_DE[(string)($inhalt['uebersetzt_von'] ?? '')] ?? '';
         $o = '<table class="fb-antworten">';
@@ -174,6 +175,10 @@ final class Ansicht {
             if ($b['typ'] === 'info' || $b['typ'] === 'ergebnis') continue;
             if (!array_key_exists($b['id'], $antworten) && isset($b['wenn'])) continue;
             $w = $antworten[$b['id']] ?? null;
+            if (isset($unklar[$b['id']]) && is_string($unklar[$b['id']])) {
+                $o .= '<tr><td>' . fb_h($b['frage']) . '</td><td>' . self::tag('Bitte prüfen', 'err') . ' Eingabe nicht übernommen: „' . fb_h($unklar[$b['id']]) . '“</td></tr>';
+                continue;
+            }
             if ($b['typ'] === 'skala') {
                 $punkte = '';
                 for ($i = $b['min']; $i <= $b['max']; $i++) $punkte .= '<span class="fb-punkt' . ($w === $i ? ' an' : '') . '">' . $i . '</span>';

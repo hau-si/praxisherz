@@ -30,22 +30,27 @@ final class StripeApi {
         return http_build_query($norm($daten), '', '&', PHP_QUERY_RFC1738);
     }
 
-    public function anfrage(string $methode, string $pfad, array $daten = []): array {
+    /**
+     * $einmal: Kennung des Vorgangs (Kopfzeile Idempotency-Key). Stripe führt eine Anfrage mit derselben Kennung nur einmal aus; so
+     * bleibt eine Wiederholung nach einem Abbruch ohne doppelte Wirkung. Fehler mit Code 503 sind vorübergehend (später erneut).
+     */
+    public function anfrage(string $methode, string $pfad, array $daten = [], string $einmal = ''): array {
         if (!preg_match('#^/v1/[A-Za-z0-9_/.-]{1,200}$#D', $pfad) || str_contains($pfad, '..')) throw new Fehler('Ungültige Stripe-Adresse.');
         $text = self::kodieren($daten);
         $url = $this->basis . $pfad . ($methode === 'GET' && $text !== '' ? '?' . $text : '');
         $c = curl_init($url);
         curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => $methode, CURLOPT_TIMEOUT => 25, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_FOLLOWLOCATION => false,
-            CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->geheim, 'Stripe-Version: ' . self::VERSION, 'Content-Type: application/x-www-form-urlencoded']]);
+            CURLOPT_HTTPHEADER => array_merge(['Authorization: Bearer ' . $this->geheim, 'Stripe-Version: ' . self::VERSION, 'Content-Type: application/x-www-form-urlencoded'],
+                $einmal !== '' && $methode !== 'GET' && preg_match('/^[A-Za-z0-9_-]{1,200}$/D', $einmal) ? ['Idempotency-Key: ' . $einmal] : [])]);
         if ($methode !== 'GET') curl_setopt($c, CURLOPT_POSTFIELDS, $text);
         $roh = curl_exec($c);
         $code = (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE);
         $grund = curl_error($c);
         curl_close($c);
-        if ($roh === false) throw new Fehler('Stripe ist nicht erreichbar (' . $grund . ').', 502);
+        if ($roh === false) throw new Fehler('Stripe ist nicht erreichbar (' . $grund . ').', 503);
         $j = json_decode((string)$roh, true);
         if (!is_array($j)) throw new Fehler('Stripe hat unerwartet geantwortet (HTTP ' . $code . ').', 502);
-        if ($code >= 400) throw new Fehler('Stripe: ' . mb_substr((string)($j['error']['message'] ?? 'Fehler'), 0, 300) . ' (HTTP ' . $code . ')', 502);
+        if ($code >= 400) throw new Fehler('Stripe: ' . mb_substr((string)($j['error']['message'] ?? 'Fehler'), 0, 300) . ' (HTTP ' . $code . ')', $code >= 500 || $code === 429 || $code === 409 ? 503 : 502);
         return $j;
     }
 }
@@ -178,11 +183,11 @@ final class ZahlungStripe implements Zahlung {
     }
 
     /** Gratismonat als Guthaben beim Kunden (wird mit der nächsten Rechnung verrechnet; Guthaben gilt für den Bruttobetrag). */
-    public function gutschrift(array $abo, int $cent): void {
+    public function gutschrift(array $abo, int $cent, string $kennung = ''): void {
         if ($abo['kunde'] === '' || $cent <= 0) return;
         $brutto = intdiv($cent * (100 + max(0, $this->steuer)) + 50, 100);
         $this->api->anfrage('POST', '/v1/customers/' . self::id('cus', $abo['kunde']) . '/balance_transactions', ['amount' => -$brutto, 'currency' => 'eur',
-            'description' => 'Gratismonat – Praxis wirbt Praxis', 'metadata' => ['lizenz' => (string)$abo['lizenz']]]);
+            'description' => 'Gratismonat – Praxis wirbt Praxis', 'metadata' => ['lizenz' => (string)$abo['lizenz']]], $kennung);
         $this->protokoll->schreiben('stripe', 'Lizenz ' . $abo['lizenz'] . ': Gratismonat als Guthaben gutgeschrieben (' . Preis::euro($brutto) . ' brutto).');
     }
 
@@ -239,21 +244,33 @@ final class StripeMeldungen {
         if (!self::signaturPruefen($roh, $kopf, $this->geheim, time())) throw new Fehler('Signatur ungültig.', 400);
         $e = json_decode($roh, true);
         if (!is_array($e) || !preg_match('/^evt_[A-Za-z0-9]{1,200}$/D', (string)($e['id'] ?? '')) || !is_array($e['data']['object'] ?? null)) throw new Fehler('Meldung ungültig.', 400);
-        if (!$this->abos->ereignisNeu((string)$e['id'])) return 'schon verarbeitet';
+        $id = (string)$e['id'];
+        if ($this->abos->ereignisBekannt($id)) return 'schon verarbeitet';
         $o = $e['data']['object'];
         $typ = (string)($e['type'] ?? '');
+        // Buchung und Merker „verarbeitet“ gelingen zusammen oder gar nicht: Scheitert die Verarbeitung vorübergehend (Datenbank
+        // gesperrt, Stripe nicht erreichbar), bleibt nichts halb gebucht, die Antwort ist 503 und Stripe schickt die Meldung erneut.
         try {
-            return match ($typ) {
-                'checkout.session.completed' => $this->checkout($o),
-                'invoice.paid' => $this->bezahlt($o),
-                'invoice.payment_failed' => $this->fehlgeschlagen($o),
-                'customer.subscription.updated' => $this->geaendert($o),
-                'customer.subscription.deleted' => $this->beendet($o),
-                default => 'übergangen',
-            };
+            return $this->abos->transaktion(function () use ($typ, $o, $id): string {
+                $ergebnis = match ($typ) {
+                    'checkout.session.completed' => $this->checkout($o),
+                    'invoice.paid' => $this->bezahlt($o),
+                    'invoice.payment_failed' => $this->fehlgeschlagen($o),
+                    'customer.subscription.updated' => $this->geaendert($o),
+                    'customer.subscription.deleted' => $this->beendet($o),
+                    default => 'übergangen',
+                };
+                $this->abos->ereignisMerken($id);
+                return $ergebnis;
+            });
         } catch (Fehler $f) {
-            $this->protokoll->schreiben('stripe', $typ . ': ' . $f->getMessage());
+            $this->protokoll->schreiben('stripe', $typ . ': ' . $f->getMessage() . ($f->getCode() === 503 ? ' Stripe schickt die Meldung erneut.' : ''));
+            if ($f->getCode() === 503) throw $f;
+            $this->abos->ereignisMerken($id);      // dauerhafter Fehler (z. B. unbekanntes Abo): Wiederholen ändert nichts
             return 'Fehler: ' . $f->getMessage();
+        } catch (\Throwable $f) {
+            error_log('Lizenzserver, Stripe-Meldung ' . $typ . ': ' . $f->getMessage());
+            throw new Fehler('Die Meldung konnte gerade nicht verarbeitet werden.', 503);
         }
     }
 

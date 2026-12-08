@@ -172,6 +172,35 @@ class Lizenz(test_update.Umgebung):
         self.assertEqual(s['status'], 'gueltig')
         self.assertNotIn('seit', s)
 
+    def test_frist_beginnt_durch_erneutes_eintragen_nicht_neu(self):
+        """Denselben (abgelaufenen oder unbekannten) Schlüssel erneut eintragen oder entfernen und wieder eintragen verlängert nichts."""
+        key = 'PH-AAAAA-AAAAA-AAAAA-AAAAA-AAAAA'
+        self.liz.schluessel_setzen(key)
+        self.assertEqual(self.liz.pruefen()['status'], 'unbekannt')
+        alt = self.lstatus()
+        vor20 = int(time.time()) - 20 * 86400
+        alt['seit'] = vor20
+        (self.t / 'lstate' / 'status.json').write_text(json.dumps(alt))
+        self.liz.schluessel_setzen(key)
+        s = self.liz.pruefen()
+        self.assertEqual((s['status'], s['ablauf']), ('unbekannt', vor20))
+        # Entfernen, prüfen, wieder eintragen: Die Frist läuft ebenfalls weiter.
+        self.liz.schluessel_setzen('')
+        self.assertEqual(self.liz.pruefen()['status'], 'keiner')
+        self.liz.schluessel_setzen(key)
+        self.assertEqual(self.liz.pruefen()['ablauf'], vor20)
+        # War die letzte gültige Prüfung zu lange her, zählt deren Ende – nicht der Augenblick des Eintragens.
+        ende = int(time.time()) - 40 * 86400
+        (self.t / 'lstate' / 'status.json').write_text(json.dumps({'status': 'gueltig', 'geprueft': ende - 31 * 86400, 'beginn': ende - 400 * 86400}))
+        self.liz.schluessel_setzen(key)
+        self.assertEqual(self.liz.pruefen()['ablauf'], ende)
+        # Eine gültige Antwort beendet die Frist.
+        self.schluessel()
+        s = self.liz.pruefen()
+        self.assertEqual(s['status'], 'gueltig')
+        self.assertNotIn('seit', s)
+        self.assertGreater(s['ablauf'], time.time())
+
     def test_unbekannt_anderer_server_und_falsche_signatur(self):
         self.liz.schluessel_setzen('PH-AAAAA-AAAAA-AAAAA-AAAAA-AAAAA')
         self.assertEqual(self.liz.pruefen()['status'], 'unbekannt')
