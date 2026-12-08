@@ -48,7 +48,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Was man braucht
 
-- Nichts außer der Basis (für die Zeiterfassung ab 0.22.0-beta.128); wer mit Chips stempeln möchte: ein Lesegerät, das sich wie eine Tastatur verhält, an einem Rechner am Eingang; für die Erinnerung per E-Mail die E-Mail-Verbindung der Basis (Einrichtung → Verbindungen).
+- Nichts außer der Basis (für die Zeiterfassung ab 0.22.0-beta.128); wer mit Chips stempeln möchte: ein Lesegerät, das sich wie eine Tastatur verhält, an einem Rechner am Eingang. Wer mit der Mitarbeiterkarte stempeln möchte: Kartenanmeldung der Basis (Einrichtung → Sicherheit → Karten, ab Basis 0.22.0-beta.197) mit Kartenleser und Praxisherz-Agent am PC; „Pause beginnen“ und „Ausstempeln“ auf dem Sichtschutz ab Basis 0.22.0-beta.199. Für die Erinnerung per E-Mail die E-Mail-Verbindung der Basis (Einrichtung → Verbindungen).
 
 ## Einrichten
 

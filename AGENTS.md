@@ -36,9 +36,9 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
   automatisch eine Vorabversion, die Server im Beta-Kanal selbst erkennen. `main` bekommt Änderungen nur als Stand mit Endversion
   (ohne `-beta`) und einem Tag `<teil>-v<version>` durch den Nutzer (`release.yml`, stabiler Kanal).
 
-## Hinweise für neue Sitzungen (Stand 28.11.2026)
+## Hinweise für neue Sitzungen (Stand 08.12.2026)
 
-**Stand:** Basis 0.22.0-beta.200 (Agent 2.7.0), Sono (`sono`) 0.1.0-beta.14, Personal (`personal`) 0.1.0-beta.29, Fragebogen (`fragebogen`) 0.1.0-beta.32, Briefkasten 0.1.0-beta.9, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.100, Terminzettel 1.3.0-beta.37, Signatur 0.1.0-beta.70, Telefon 0.1.0-beta.69, Fax 0.1.0-beta.37, QM (`qm`) 0.1.0-beta.17, Aufgaben (`tasks`) 0.1.0-beta.27, Homepage (`homepage`) 0.1.0-beta.21, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.202 (Agent 2.7.0), Sono (`sono`) 0.1.0-beta.15, Personal (`personal`) 0.1.0-beta.30, Fragebogen (`fragebogen`) 0.1.0-beta.33, Briefkasten 0.1.0-beta.10, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.101, Terminzettel 1.3.0-beta.38, Signatur 0.1.0-beta.71, Telefon 0.1.0-beta.70, Fax 0.1.0-beta.38, QM (`qm`) 0.1.0-beta.18, Aufgaben (`tasks`) 0.1.0-beta.27, Homepage (`homepage`) 0.1.0-beta.22, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 

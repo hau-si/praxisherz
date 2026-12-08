@@ -27,7 +27,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 ## Einrichten
 
 1. Zuerst das Modul Telefon installieren und die Faxleitung eintragen.
-2. Unter Betrieb → Module „Fax“ installieren; unter Fax → Einstellungen Faxdrucker, Aufbewahrung, Texterkennung und Benachrichtigung einstellen.
+2. Unter Einrichtung → Module „Fax“ installieren; unter Fax → Einstellungen Faxdrucker, Aufbewahrung, Texterkennung und Benachrichtigung einstellen.
 
 ## Rechte
 

@@ -33,7 +33,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Einrichten
 
-1. Unter Betrieb → Module das Qualitätsmanagement installieren.
+1. Unter Einrichtung → Module das Qualitätsmanagement installieren.
 2. Rechte unter Praxis → Benutzer und Gruppen vergeben (lesen, schreiben, vidieren, vorlegen, Patientenbefragung).
 3. Dokumente anlegen oder unter „Import“ übernehmen, vidieren und vorlegen.
 

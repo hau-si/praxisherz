@@ -1,5 +1,9 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.22
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Menüweg an die heutige Seitenleiste angepasst (Einrichtung → Module). Keine Änderung am Programm.
+
 ## 0.1.0-beta.21
 
 - **Praxis bewerten** (Wunsch des Nutzers): Einrichtung → „Praxis bewerten“ setzt einen Knopf auf die Homepage (schwebend unten links und/oder per Kurzcode

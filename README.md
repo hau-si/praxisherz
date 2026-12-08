@@ -4,25 +4,50 @@ Praxis-Appliance für Hausarztpraxen mit T2med: **eine Basis**, einmal auf einer
 einzeln dazukommen. Verwaltung komplett im Webinterface; Anmeldung, Benutzer und Rechte, Firewall, Admin-Zugang mit OTP,
 Updates, verschlüsselte Sicherung und die Verbindungen zu T2med, E-Mail, SMS und Netzwerkspeicher gibt es nur einmal, in der Basis.
 
-Stand (08.12.2026, Zweig `beta`): **Basis 0.22.0-beta.200** mit den Modulen (jedes Modul hat ein eigenes README mit Bildern, Voraussetzungen und Rechten)
+Stand (08.12.2026, Zweig `beta`): **Basis 0.22.0-beta.202** mit den Modulen (jedes Modul hat ein eigenes README mit Bildern, Voraussetzungen und Rechten)
 
 | Modul | Version | Was es kann |
 |---|---|---|
-| [**Kasse**](modules/kasse/README.md) | 2.3.4-beta.100 | Kartenzahlung am SumUp-Terminal, bar oder per Überweisung mit QR-Code. Rechnungen aus T2med kommen über den Drucker „vKasse“ an und werden gelesen (auch per Texterkennung, mit Nachbearbeitung nicht erkannter Rechnungen). IGeL und GOÄ ohne T2med-Rechnung, Storno, Vorgänge mit Excel-Export, Post per Letterxpress, PDF-Ablage im Netzwerkordner. |
-| [**Terminzettel**](modules/terminzettel/README.md) | 1.3.0-beta.37 | Termine aus T2med groß und lesbar auf dem Bondrucker, mit Praxislogo, Kalender-QR je Termin und Absage-QR (vorbereitete E-Mail). |
-| [**Signatur**](modules/signatur/README.md) | 0.1.0-beta.70 | IGeL-Verträge, Aufklärungen und Datenschutzerklärungen am signotec-Pad unterschreiben lassen, mit Live-Ansicht des Pads. Eigene Dokumente im Baustein-Editor (Text, Patientendaten, Ankreuzfelder, Auswahl, Bilder). Patient aus T2med, Übergabe an die Kasse, unterschriebenes PDF zurück in die Akte. |
-| [**Qualitätsmanagement**](modules/qm/README.md) | 0.1.0-beta.17 | QM-Handbuch mit Ordnern, Tags und Suche; Dokumente schreiben oder aus Word übernehmen (z. B. QEP-Muster der KBV), vidieren, zur Kenntnis vorlegen, Lesebestätigung und Wiedervorlage. |
+| [**Kasse**](modules/kasse/README.md) | 2.3.4-beta.101 | Kartenzahlung am SumUp-Terminal, bar oder per Überweisung mit QR-Code. Rechnungen aus T2med kommen über den Drucker „vKasse“ an und werden gelesen (auch per Texterkennung, mit Nachbearbeitung und eigenen Rechnungsvorlagen). IGeL und GOÄ ohne T2med-Rechnung, Storno, Vorgänge mit Excel-Export, DATEV-Datei und Lexware Office. Rechnungsversand per Post (Letterxpress, auf Wunsch mit Duplikat) oder per E-Mail als verschlüsseltes PDF mit Passwort per SMS oder Geburtsdatum, Weg je Patient gemerkt, Sammelversand. PDF-Ablage im Netzwerkordner. |
+| [**Terminzettel**](modules/terminzettel/README.md) | 1.3.0-beta.38 | Termine aus T2med groß und lesbar auf dem Bondrucker, mit Praxislogo, Kalender-QR je Termin und Absage-QR (vorbereitete E-Mail). |
+| [**Signatur**](modules/signatur/README.md) | 0.1.0-beta.71 | IGeL-Verträge, Aufklärungen und Datenschutzerklärungen am signotec-Pad unterschreiben lassen, mit Live-Ansicht des Pads. Eigene Dokumente im Baustein-Editor (Text, Patientendaten, Ankreuzfelder, Auswahl, Bilder), Sprachfassungen, Einwilligungen mit Gültigkeit. Patient aus T2med, Übergabe an die Kasse, Wahl des Rechnungsversands am Pad, unterschriebenes PDF zurück in die Akte. |
+| [**Qualitätsmanagement**](modules/qm/README.md) | 0.1.0-beta.18 | QM-Handbuch als Baum mit Ordnern, Tags und Suche; Dokumente schreiben oder aus Word und Confluence übernehmen (z. B. QEP-Muster der KBV), vidieren, zur Kenntnis vorlegen, Lesebestätigung und Wiedervorlage. Patientenbefragung mit Quartalen, Zielen und Maßnahmen. |
 | [**Aufgaben**](modules/tasks/README.md) | 0.1.0-beta.27 | Wiederkehrende Aufgaben als Abhaklisten: je Arbeitsplatz (Empfang, Labor …) oder Funktion (Impfmanagement …), täglich bis jährlich. Arbeitsplatz für heute selbst wählen oder aus dem Wochenplan, Team-Tafel, Verlauf. Gerätebuch mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern. Bestellliste je Lieferant mit QR-Etiketten, Vorrat mit Ablaufdaten (Notfallkoffer, Medikamente) und Scannen der Packungen. |
-| [**Personal**](modules/personal/README.md) | 0.1.0-beta.29 | Personalakte je Person mit Vertragsständen (Stunden erhöhen oder senken im Verlauf), Gehalt nach dem Tarifvertrag für Medizinische Fachangestellte mit nächster Stufe, Sonderzahlung, Stundenlohn mit und ohne Urlaub und Kosten für die Praxis. Fortbildungen und Pflichtnachweise mit Auffrischung (z. B. NäPA), Mitarbeitergespräche, Dokumente und Fristen mit Erinnerung per E-Mail. Zeiterfassung mit Stempeluhr, Pausen, Warnungen und Auswertung für das Lohnbüro. Urlaub mit Stundenkonto und Dienstplan mit Schichten, Musterwochen und Tausch; der Dienstplan warnt bei zu kurzer Ruhezeit und zu langen Tagen oder Wochen. |
-| [**Fragebogen**](modules/fragebogen/README.md) | 0.1.0-beta.32 | Fragebögen (Aufnahmebogen, Datenschutz mit Unterschrift, Vorsorge, Reisemedizin, DMP-Verlauf, Kopfschmerz, Skalen mit Punkten) füllen Patienten am eigenen Handy aus: QR-Code vom Bondrucker oder Pad, SMS oder E-Mail. Die Antworten werden auf dem Handy verschlüsselt und kommen als PDF mit Akteneintrag in T2med. Eigene Fragebögen aus Bausteinen, auch in mehreren Sprachen. Dazu ein Tablet im Wartezimmer (Fragebogen ohne Scannen) und eine anonyme Praxisbewertung mit Auswertung und Aushang. |
-| [**Sono**](modules/sono/README.md) | 0.1.0-beta.14 | Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts (DICOM), Bilder als JPEG und Clips als MP4 zurück in den Netzwerkordner je Patientennummer, Befund aus Bausteinen mit vorgewähltem Normalbefund, Messwerte vom Gerät, Vergleich mit Voruntersuchungen, PDF und Eintrag in die T2med-Akte; Anleitungen für gängige Geräte, Übernahme alter Bilderordner |
-| [**Telefon**](modules/telefon/README.md) | 0.1.0-beta.69 | Eigene Telefonanlage (Asterisk) mit Leitungen, Telefonen und Warteschlange. Sprachmenü mit Ansagen und Wartemusik; aufgesprochene Anliegen (Rezept, Termin, Überweisung, Rückruf) werden als Text erkannt und als Vorgänge abgearbeitet, mit Rückruf und SMS. Rufgruppen, Anrufübersicht, Telefonbuch (feste Nummern, Patienten aus einer T2med-Liste), Anrufstatistik ohne Nummern und Namen. |
-| [**Fax**](modules/fax/README.md) | 0.1.0-beta.37 | Papierloses Fax über die Leitung des Moduls Telefon: auf einen Faxdrucker drucken oder Dateien hineinziehen, mehrere Dokumente zu einem Fax, Telefonbuch mit Favoriten, Sendeprotokoll und Fehlerberichte, Faxeingang mit Texterkennung und Benachrichtigung per E-Mail. |
-| [**Homepage**](modules/homepage/README.md) | 0.1.0-beta.21 | Mitteilungen auf die WordPress-Homepage: Vertretung (mehrere Praxen aus einer Liste), Impfstoff lieferbar, Sonderöffnungszeiten oder freier Text; je Mitteilung ein- und ausschaltbar, mit Zeitraum und Ort (Leiste, Kasten, Fenster, Kurzcode). Dazu eine Öffnungszeiten-Karte (geöffnet/Mittagspause/geschlossen, Bereitschaftsdienst). Plugin „Praxisherz-Hinweise“ für WordPress liegt bei. |
+| [**Personal**](modules/personal/README.md) | 0.1.0-beta.30 | Personalakte je Person mit Vertragsständen (Stunden erhöhen oder senken im Verlauf), Gehalt nach dem Tarifvertrag für Medizinische Fachangestellte mit nächster Stufe, Sonderzahlung, Stundenlohn mit und ohne Urlaub und Kosten für die Praxis. Fortbildungen und Pflichtnachweise mit Auffrischung (z. B. NäPA), Mitarbeitergespräche, Dokumente und Fristen mit Erinnerung per E-Mail. Zeiterfassung mit Stempeluhr (auch mit der Mitarbeiterkarte am PC), Pausen, Warnungen und Auswertung für das Lohnbüro. Urlaub mit Stundenkonto und Dienstplan mit Schichten, Musterwochen und Tausch; der Dienstplan warnt bei zu kurzer Ruhezeit und zu langen Tagen oder Wochen. |
+| [**Fragebogen**](modules/fragebogen/README.md) | 0.1.0-beta.33 | Fragebögen (Aufnahmebogen, Datenschutz mit Unterschrift, Vorsorge, Reisemedizin, DMP-Verlauf, Kopfschmerz, Skalen mit Punkten) füllen Patienten am eigenen Handy aus: QR-Code vom Bondrucker oder Pad, SMS oder E-Mail. Die Antworten werden auf dem Handy verschlüsselt, über den Briefkasten der Praxis abgeholt und kommen als PDF mit Akteneintrag in T2med. Eigene Fragebögen aus Bausteinen, auch in mehreren Sprachen. Dazu 51 Scores für die Sprechstunde, ein Tablet im Wartezimmer (Fragebogen ohne Scannen) und eine anonyme Praxisbewertung mit Auswertung und Aushang. |
+| [**Sono**](modules/sono/README.md) | 0.1.0-beta.15 | Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts (DICOM), Bilder als JPEG und Clips als MP4 zurück in den Netzwerkordner je Patientennummer, Befund aus Bausteinen mit vorgewähltem Normalbefund oder Vorbefund, Messwerte vom Gerät, Vergleich mit Voruntersuchungen, Leistungsziffern, Diagnosen und Procedere; PDF und Eintrag in die T2med-Akte. Anleitungen für gängige Geräte, Übernahme alter Bilderordner. |
+| [**Telefon**](modules/telefon/README.md) | 0.1.0-beta.70 | Eigene Telefonanlage (Asterisk) mit Leitungen, Telefonen und Warteschlange. Sprachmenü mit Ansagen und Wartemusik; aufgesprochene Anliegen (Rezept, Termin, Überweisung, Rückruf) werden auf dem Server als Text erkannt und als Vorgänge abgearbeitet, mit Rücksprache beim Arzt, Rückruf und SMS. SMS an Patienten aus T2med, Rufgruppen, Anrufübersicht, Telefonbuch (feste Nummern, Patienten aus einer T2med-Liste), Anrufstatistik ohne Nummern und Namen. |
+| [**Fax**](modules/fax/README.md) | 0.1.0-beta.38 | Papierloses Fax über die Leitung des Moduls Telefon: auf einen Faxdrucker drucken oder Dateien hineinziehen, mehrere Dokumente zu einem Fax, Telefonbuch mit Favoriten, Sendeprotokoll und Fehlerberichte, Faxeingang mit Texterkennung, Papierkorb und Benachrichtigung per E-Mail. |
+| [**Homepage**](modules/homepage/README.md) | 0.1.0-beta.22 | Mitteilungen auf die WordPress-Homepage: Urlaub mit Vertretung, Feiertage und Sonderöffnungen von selbst aus den Öffnungszeiten, dazu Impfstoff lieferbar oder freier Text; je Mitteilung ein- und ausschaltbar, mit Zeitraum und Ort (Leiste, Kasten, Fenster, Kurzcode). Öffnungszeiten-Karte (geöffnet/Mittagspause/geschlossen, Bereitschaftsdienst), verschlüsselte Online-Anfrage (Rezept, Überweisung) ans Modul Telefon und Knopf „Praxis bewerten“. Plugin „Praxisherz-Hinweise“ für WordPress liegt bei. |
 
 Installierbar nur auf einer Test-VM ([docs/VM-TEST.md](docs/VM-TEST.md)); was noch geplant ist, steht in [docs/PLAN.md](docs/PLAN.md).
 
 ![Praxisherz: Basis und Module](docs/screenshots/architektur.png)
+
+## Datenschutz und Datensicherheit auf einen Blick
+
+- **Lokal in der Praxis:** Praxisherz läuft als VM auf dem Server der Praxis. Kein Dienst ist aus dem Internet erreichbar; Zugriff nur aus dem
+  Praxisnetz (und auf Wunsch aus dem VPN der Praxis). Die Verbindung zu T2med läuft im Praxisnetz vom Praxisherz-Server zum T2med-Server der Praxis.
+- **Verschlüsselt im Haus:** TLS auch intern (eigenes Zertifikat der Praxis), Zugangsdaten verschlüsselt und nur für root und das jeweilige Modul lesbar,
+  Telefon-Anliegen, Gespräche und Scores verschlüsselt in der Datenbank des Moduls. Spracherkennung (Telefon), Texterkennung (Kasse, Fax) und die
+  Übersetzung von Freitexten laufen auf dem Server, nicht in einer Cloud.
+- **Getrennte Module:** jedes Modul mit eigenem Systembenutzer, eigenem Datenordner und eigener Datenbank; Rechte je Modul und Person;
+  Admins nur mit Passwort und Authenticator-App (OTP) oder Passkey.
+- **Briefkasten für Fragebögen:** Patienten füllen am Handy auf einer eigenen Subdomain der Praxis aus. Dort liegen keine Namen und keine
+  Geburtsdaten; der Browser verschlüsselt die Antworten mit einem Schlüssel nur für diese Einladung, und nur der Praxisserver kann sie lesen. Der
+  Praxisserver holt sie selbst ab (jede Minute), danach löscht der Briefkasten sie ([briefkasten/README.md](briefkasten/README.md)). Die
+  Online-Anfrage der Homepage arbeitet genauso: WordPress speichert nur Geheimtext.
+- **Nach außen nur, was die Praxis einschaltet:** SumUp bekommt Betrag und Rechnungsnummer bzw. Referenz, keine Patientendaten. E-Mail, SMS,
+  Letterxpress, DeepL (nur für Sprachfassungen der Vorlagen in Fragebogen und Signatur), Google-Sprachausgabe (wahlweise, nur die festen Ansagetexte
+  des Telefons), Lexware Office und der Onlinespeicher werden nur genutzt, wenn die Praxis sie unter Einrichtung → Verbindungen bzw. in den
+  Einstellungen der Module einträgt. Rechnungen per E-Mail gehen als verschlüsseltes PDF (AES-256), das Passwort getrennt per SMS oder als Geburtsdatum.
+- **Sicherung:** täglich verschlüsselt (restic, AES-256) auf den Netzwerkspeicher der Praxis, auf Wunsch zusätzlich getrennt verschlüsselt in einen
+  Onlinespeicher mit Rechenzentrum in Deutschland; Passwort nur auf dem Server und auf dem ausgedruckten Schlüsselblatt.
+- **Updates und Lizenz:** nur signierte Releases, Sicherung vor jedem Update, Rücksprung bei Fehlern. Die monatliche Lizenzprüfung überträgt
+  Lizenzschlüssel, eine zufällige Server-Kennung und die Version der Basis – keine Praxis- oder Patientendaten.
+
+Ausführlich: Sicherheitskonzept in [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md#sicherheitskonzept). Praxisherz ist eine Vorabversion; ein externes
+Sicherheitsgutachten oder eine Zertifizierung gibt es noch nicht.
 
 ## So sieht es aus
 
@@ -50,7 +75,7 @@ Alle Bilder zeigen erfundene Beispieldaten (Praxis Beispiel, example.org); neu e
 
 ![Einrichtung](docs/screenshots/einrichtung.png)
 
-**Arbeitsplätze:** Ein Paket je PC richtet den Praxisherz-Agent ein (Windows-Setup mit einem Klick): Starter für T2med, Zertifikat, virtuelle Drucker und „Akte öffnen“. Ein Schlüssel gilt für alle Module; T2med startet damit Kasse, Signatur und Telefon mit dem aktuellen Patienten. Ohne Agent (Mac, Linux) steht jeder Schritt eingeklappt auch zum Einrichten von Hand bereit.
+**Arbeitsplätze:** Ein Paket je PC richtet den Praxisherz-Agent ein (Windows-Setup mit einem Klick): Starter für T2med, Zertifikat, virtuelle Drucker und „Akte öffnen“. Ein Schlüssel gilt für alle Module; T2med startet damit Kasse, Signatur, Fragebogen, Sono und Telefon mit dem aktuellen Patienten. Ohne Agent (Mac, Linux) steht jeder Schritt eingeklappt auch zum Einrichten von Hand bereit. Für Handys und Tablets (z. B. Aufgaben, Bestellung per QR-Etikett) gibt es dort das Zertifikat `praxisherz-ca.crt` zum Herunterladen, mit Anleitung für Android und iPhone/iPad.
 
 ![Starter](docs/screenshots/starter.png)
 
@@ -240,6 +265,7 @@ Patientenbefragung im QM: Ergebnis nach Quartalen, Ziele mit Ampel, Maßnahmen:
 
 - Architektur und Sicherheitskonzept: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md)
 - Installation: [docs/INSTALLATION.md](docs/INSTALLATION.md)
+- Briefkasten für Fragebögen (eigene Subdomain der Praxis): [briefkasten/README.md](briefkasten/README.md)
 - Umsetzungsplan Schritt 1: [docs/PLAN.md](docs/PLAN.md)
 - Schnittstelle für Module: [docs/MODUL-SCHNITTSTELLE.md](docs/MODUL-SCHNITTSTELLE.md), Format [docs/MODULE-TOML.md](docs/MODULE-TOML.md)
 - Arbeitsregeln und Stand für Agenten (auch Claude Code): [AGENTS.md](AGENTS.md); Beispielrechnung aus T2med (erfunden): [modules/kasse/tests/fixtures](modules/kasse/tests/fixtures/README.md)
