@@ -67,15 +67,15 @@ class Geraet(ta.Umgebung):
         return json.loads((self.t / 'etc' / 'konfiguration.json').read_text())
 
     def einrichten(self):
-        return self.request({'action': 't2med-geraet', 'daten': {'client_id': CLIENT_ID, 'client_secret': SECRET, 'auth_url': self.auth}})
+        return self.request({'action': 't2med-geraet', 'daten': {'client_id': CLIENT_ID, 'client_secret': SECRET, 'auth_url': self.auth, 'lanr': '123456789'}})
 
     def test_ablauf_anmelden_erneuern_trennen(self):
         s = self.einrichten()
-        self.assertEqual(s['t2med_geraet'], {'client_id': CLIENT_ID, 'secret_gesetzt': True, 'auth_url': self.auth, 'verbunden': False, 'seit': 0,
+        self.assertEqual(s['t2med_geraet'], {'client_id': CLIENT_ID, 'secret_gesetzt': True, 'auth_url': self.auth, 'lanr': '123456789', 'bsnr': '', 'verbunden': False, 'seit': 0,
                                              'zugang_bis': 0, 'vorgang': None, 'fehler': '', 'zertifikat': ''})
         self.assertNotIn(SECRET, (self.t / 'state-verb' / 'status.json').read_text(), 'Secret nie im Status für das Webinterface')
         modul = json.loads((self.t / 'etc' / 'module' / 'zeit.json').read_text())
-        self.assertEqual(modul['t2med_geraet'], {'datei': str(self.t / 'etc' / 'zugang' / 'zeit.json'), 'client_id': CLIENT_ID})
+        self.assertEqual(modul['t2med_geraet'], {'datei': str(self.t / 'etc' / 'zugang' / 'zeit.json'), 'client_id': CLIENT_ID, 'lanr': '123456789', 'bsnr': ''})
         self.assertNotIn('client_secret', json.dumps(modul), 'Secret geht nie an ein Modul')
         self.assertNotIn('t2med_geraet', json.loads((self.t / 'etc' / 'module' / 'beispiel.json').read_text()), 'nur Module, die es anmelden')
 
@@ -112,7 +112,10 @@ class Geraet(ta.Umgebung):
         self.assertEqual((zugang['token'], zugang['base_url']), ('zugang-token-0001', self.T2MED['base_url']))
         self.assertAlmostEqual(zugang['bis'], time.time() + 300, delta=10)
         self.assertEqual(oct((self.t / 'etc' / 'zugang' / 'zeit.json').stat().st_mode & 0o777), '0o640')
-        self.assertEqual(sorted(p.name for p in (self.t / 'etc' / 'zugang').iterdir()), ['zeit.json'])
+        dateien = sorted(p.name for p in (self.t / 'etc' / 'zugang').iterdir())
+        self.assertIn('zeit.json', dateien)
+        self.assertNotIn('beispiel.json', dateien, 'nur Module, die es anmelden')
+        self.assertNotIn('kasse.json', dateien, 'Kasse nutzt es nicht')
         self.assertNotIn('erneuer-token-0001', json.dumps(s) + (self.t / 'etc' / 'zugang' / 'zeit.json').read_text(), 'Refresh-Token bleibt root-eigen')
 
         # Erneuern erst kurz vor Ablauf; T2med darf den Refresh-Token tauschen
@@ -211,7 +214,8 @@ class Geraet(ta.Umgebung):
             self.assertNotIn('ca_pem', self.config()['t2med_geraet'])
         with self.subTest('Eingaben'):
             for daten in ({'client_id': 'mit leerzeichen', 'client_secret': 'x'}, {'client_id': CLIENT_ID, 'client_secret': 'a\nb'},
-                          {'client_id': CLIENT_ID, 'auth_url': 'http://t2med.example.org:16596'}):
+                          {'client_id': CLIENT_ID, 'auth_url': 'http://t2med.example.org:16596'}, {'client_id': CLIENT_ID, 'lanr': '1234'},
+                          {'client_id': CLIENT_ID, 'bsnr': '12345678a'}):
                 s = self.request({'action': 't2med-geraet', 'daten': daten})
                 self.assertFalse(s['letzte']['ok'], daten)
 

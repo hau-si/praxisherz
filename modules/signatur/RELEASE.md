@@ -1,5 +1,12 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.75
+
+- **Ablage nach mehr als 4 Stunden** (Wunsch des Nutzers): Einstellungen → „Ablage nach mehr als 4 Stunden“ (nur Admin, Vorgabe aus, nur nach
+  Freigabe durch T2med). Ist der Aufruf aus der Akte abgelaufen, holt die Ablage im Hintergrund einen neuen Kontext über die Anmeldung der
+  Basis (T2med-ID des Patienten, Geburtsdatum muss passen). Vorgänge aus der Kasse und ohne T2med-Aufruf bleiben wie bisher. Braucht Basis
+  0.22.0-beta.215 für diese Einstellung. Verbindung `t2med_geraet` (freiwillig). Nicht mit echtem T2med, nicht auf der VM.
+
 ## 0.1.0-beta.74
 
 - **T2med-Zugriff über die Basis:** Für die Praxis ändert sich nichts Sichtbares; Anfragen, Prüfung des Zertifikats und Fehlermeldungen kommen jetzt aus der Basis (`\KienzleFhir`). Braucht Basis 0.22.0-beta.211 oder neuer (`core_api = "4"`); eine ältere Basis lehnt das Modul ab, also zuerst die Basis aktualisieren. Nicht gegen echtes T2med und nicht auf der VM geprüft.

@@ -118,7 +118,7 @@ check(str_contains($pdfText($pdfMit), 'Unterschrift nicht darstellbar') && !str_
 check(!str_contains($pdfText($pdfGut), 'nicht darstellbar') && (!function_exists('imagecreatefromstring') || str_contains($pdfGut, '/Im0')), 'übliche Unterschrift steht als Bild im PDF');
 
 // ---- Einstellungen und Hilfen ------------------------------------------------------------------------------------------------
-check(Einladungen::einstellungen() === ['faktor' => 'geburtsdatum', 'link_tage' => 14, 'behalten_tage' => 30, 'abgelaufen_tage' => 30, 'automatisch' => true, 'kontakt_telefon' => 'frage', 'kontakt_email' => 'frage'], 'Vorgaben');
+check(Einladungen::einstellungen() === ['faktor' => 'geburtsdatum', 'link_tage' => 14, 'behalten_tage' => 30, 'abgelaufen_tage' => 30, 'automatisch' => true, 'ohne_akte' => false, 'kontakt_telefon' => 'frage', 'kontakt_email' => 'frage'], 'Vorgaben');
 try { Einladungen::einstellungenSpeichern(['faktor' => 'sms', 'link_tage' => '0', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']); check(false, '0 Tage angenommen'); } catch (InvalidArgumentException) {}
 check(Einladungen::handy('0170 1234567') === '+491701234567' && Einladungen::handy('0049 170/1234567') === '+491701234567' && Einladungen::handy('12') === '', 'Handynummer');
 
@@ -542,6 +542,12 @@ $t2 = new class([]) extends KienzleFragebogen\Fhir {
         $this->aufrufe[] = ['pdf', $kontext, $token, str_starts_with($pdf, '%PDF')];
     }
     public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $weitere = []): void { $this->aufrufe[] = ['eintrag', $kontext, $kuerzel, $text]; foreach ($weitere as $w) $this->aufrufe[] = ['eigen', $w['art'], $w['titel'], $w['text']]; }
+    public array $ohneAkte = [];
+    public function kontextOhneAkte(array $zugang, array $patient): array {
+        $this->ohneAkte[] = [$zugang['token'], $patient['pid'], $patient['geburtsdatum']];
+        return ['kontext' => 'ga-' . $patient['pid'], 'patient' => ['id' => $patient['pid'], 'nummer' => '9', 'name' => 'Paula Ohneakte', 'vorname' => 'Paula', 'nachname' => 'Ohneakte',
+            'geschlecht' => 'female', 'geburtsdatum' => $patient['geburtsdatum'], 'telefon' => '', 'email' => '', 'adresse' => '']];
+    }
     public array $zusatz = [];
     public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = []): array { $this->zusatz = $zusatz; $this->aufrufe[] = ['kontakt', $patientId, $telefon, $email]; return ['telefon' => $telefon !== '', 'email' => $email !== '']; }
 };
@@ -587,6 +593,23 @@ Uebertragung::waehlen($k, Einladungen::eins($a3), 'ja');
 Uebertragung::automatisch($k, $t2, 'Praxis');
 check(end($t2->aufrufe) === ['kontakt', 'p-903', '0173 3333333', ''] && Einladungen::eins($a3)['kontakt_offen'] === '', '„Ja“: Telefonnummer in T2med ersetzt');
 try { Uebertragung::waehlen($k, Einladungen::eins($a3), 'ja'); check(false, 'doppelte Entscheidung'); } catch (InvalidArgumentException) {}
+// ohne geöffnete Akte (Device Flow der Basis): nur mit Einstellung, Anmeldung und T2med-ID; Geburtsdatum geht zur Prüfung mit
+$a4 = $auto('p-904', 'Paula Ohneakte', '');
+$ohneT2 = $auto('', 'Ohne Kennung', '');
+Uebertragung::automatisch($k, $t2, 'Praxis');
+check(Einladungen::eins($a4)['status'] === 'ausgefuellt' && $t2->ohneAkte === [], 'ohne Einstellung wartet der Bogen auf den Aufruf aus der Akte');
+Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1', 'ohne_akte' => '1']);
+check(Einladungen::einstellungen()['ohne_akte'] === true && Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 0, 'ohne Anmeldung der Basis: nichts');
+file_put_contents("$dir/verbindungen/fragebogen.json", json_encode(json_decode((string)file_get_contents("$dir/verbindungen/fragebogen.json"), true) + ['t2med_geraet' => ['datei' => "$dir/zugang/fragebogen.json", 'lanr' => '123456789']]));
+@mkdir("$dir/zugang");
+file_put_contents("$dir/zugang/fragebogen.json", json_encode(['token' => 'zugang-fb', 'bis' => time() + 600, 'base_url' => 'https://t2med.example.org/fhir']));
+$vorher = count($t2->aufrufe);
+check(Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 1 && Einladungen::eins($a4)['status'] === 'abgelegt' && Einladungen::eins($ohneT2)['status'] === 'ausgefuellt', 'ohne Akte abgelegt, Bogen ohne T2med-ID wartet');
+check($t2->ohneAkte === [['zugang-fb', 'p-904', '1980-02-03']] && $t2->aufrufe[$vorher] === ['pdf', 'ga-p-904', 'zugang-fb', true], 'Kontext über die T2med-ID, Token der Basis: ' . json_encode([$t2->ohneAkte, $t2->aufrufe[$vorher] ?? null]));
+check(Start::token($k, 'ga-p-904') === null && (Start::patient('ga-p-904')['ohne_akte'] ?? false) === true, 'Kontext ohne Token gemerkt');
+Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1']);
+unlink("$dir/zugang/fragebogen.json");
+Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$ohneT2]);
 // Einstellung „Neue Kontaktdaten“: automatisch eintragen, ersetzen, zusätzlich, nur Akteneintrag
 $basisE = ['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1'];
 check(Einladungen::einstellungen()['kontakt_telefon'] === 'frage' && Einladungen::einstellungen()['kontakt_email'] === 'frage', 'Vorgabe: Rückfrage');

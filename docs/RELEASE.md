@@ -1,5 +1,17 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.215
+
+- **Anmeldung ohne Aufruf aus der Akte wird nutzbar** (Wunsch des Nutzers): Unter Einrichtung → T2med → „Anmeldung ohne Aufruf aus der Akte“
+  stehen jetzt LANR (Arzt) und BSNR (nur bei mehreren Betriebsstätten); beide gehen mit dem Zugang an die Module (`t2med_geraet.lanr|bsnr`,
+  `KienzleModul::t2medZugang`). Neu `KienzleFhir::kontextOhneAkte()`: Patient über die T2med-ID lesen (Geburtsdatum muss passen) oder nach
+  Name und Geburtsdatum suchen (nur genau ein Treffer mit derselben Patientennummer), Arztrolle über die LANR, Betriebsstätte, `POST /Encounter`,
+  Kontrolle über den neuen Kontext. Antworten liefern jetzt auch den `Location`-Kopf. Genutzt von Sono 0.1.0-beta.20, Fragebogen 0.1.0-beta.36
+  und Signatur 0.1.0-beta.75, jeweils nur mit eigener Einstellung (Vorgabe aus) und erst nach Freigabe durch T2med.
+- Schritte im Bereich berichtigt: Das Client-Secret zeigt T2med einmal beim Anlegen des Drittanbieter-Zugangs (keinen eigenen Knopf).
+- Tests: `tests/php/fhir.php` (Suche, Prüfung der Nummer, ID-Weg, BSNR, Verwechslungsschutz), `tests/php/verbindungen.php`,
+  `tests/core/test_t2med_geraet.py`. Nicht gegen echtes T2med und nicht auf der VM geprüft.
+
 ## 0.22.0-beta.214
 
 - **Sono-Bilder neu** (Wunsch des Nutzers): `sono-start`, `sono-vergleich` und `sono-geraete` zeigen den Stand von Sono 0.1.0-beta.19.
