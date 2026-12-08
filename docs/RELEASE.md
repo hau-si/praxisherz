@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.207
+## 0.22.0-beta.208
 
 - **T2med-Zugriff der Module an einer Stelle** (Entscheidung des Nutzers 08.12.2026): Signatur, Fragebogen, Sono und Telefon hatten je eine
   eigene Kopie für Anfragen an T2med (cURL, Zertifikat, Größengrenze, Fehlermeldungen). Die Modulhilfe enthält jetzt die Klasse `KienzleFhir`
@@ -8,6 +8,15 @@
   noch ihre eigenen Ressourcen. Neue Schnittstellenfassung `core_api = "4"` (`core/API`), beschrieben in `docs/MODUL-SCHNITTSTELLE.md`.
   Die Kasse behält ihren eigenen Aufbau. Kleine Angleichung: Adressen aus dem Aufruf von T2med gelten jetzt in allen vier Modulen nur mit https
   (vorher nur im Telefon geprüft; http scheiterte ohnehin an der Verbindung). Test `tests/php/fhir.php`. Nicht gegen echtes T2med und nicht auf der VM geprüft.
+
+## 0.22.0-beta.207
+
+- **Device Flow: eigenes Zertifikat des Anmeldeservers** (Fehler vom Nutzer gemeldet: „Der Anmeldeserver von T2med zeigt ein anderes
+  Zertifikat als die FHIR-Verbindung“). Der Anmeldeserver von T2med (Port 16596) hat ein eigenes Zertifikat. Unter Einrichtung → T2med →
+  „Anmeldung ohne Aufruf aus der Akte“ gibt es jetzt „Zertifikat des Anmeldeservers abrufen“ mit Fingerabdruck und „Übernehmen und fest
+  hinterlegen“ (wie bei der FHIR-Verbindung). Ohne eigenes Zertifikat gilt weiter das feste Zertifikat der FHIR-Verbindung; die Meldung
+  sagt jetzt, was zu tun ist. Ein neues Secret behält das Zertifikat, eine andere Adresse des Anmeldeservers verwirft es. Test mit
+  getrennten Zertifikaten in `tests/core/test_t2med_geraet.py`. Nicht mit echtem T2med geprüft.
 
 ## 0.22.0-beta.206
 

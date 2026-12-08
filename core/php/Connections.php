@@ -67,6 +67,13 @@ final class Connections {
         $this->write(['action' => 't2med-geraet', 'daten' => $d]);
     }
 
+    /** Device Flow: Zertifikat des Anmeldeservers abrufen bzw. nach Prüfung des Fingerabdrucks fest hinterlegen. */
+    public function t2medGeraetZertifikat(string $fingerabdruck = ''): void {
+        if ($fingerabdruck === '') { $this->write(['action' => 't2med-geraet-zertifikat-holen']); return; }
+        if (!preg_match('/^[0-9a-f]{64}$/D', $fingerabdruck)) throw new Problem('Fingerabdruck ungültig.', 422);
+        $this->write(['action' => 't2med-geraet-zertifikat-uebernehmen', 'fingerprint' => $fingerabdruck]);
+    }
+
     /** Device Flow: 'starten' (Code anfordern), 'pruefen' (Bestätigung abfragen), 'trennen' (Anmeldung beenden), 'entfernen'. */
     public function t2medGeraet(string $was): void {
         match ($was) {

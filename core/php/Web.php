@@ -3383,6 +3383,7 @@ final class Web {
                         'client_secret_entfernen' => $f('client_secret_entfernen') === '1']);
                     $what = 't2med-geraet'; break;
                 case 't2med-geraet-schritt': $c->t2medGeraet($f('schritt', 20)); $what = 't2med-geraet ' . $f('schritt', 20); break;
+                case 't2med-geraet-zertifikat': $c->t2medGeraetZertifikat($f('fingerprint', 64)); $what = 't2med-geraet zertifikat'; break;
                 case 'zertifikat-holen': $c->fetchCertificate(); $what = 'zertifikat-holen'; break;
                 case 'zertifikat-uebernehmen': $c->acceptCertificate($f('fingerprint', 100)); $what = 'zertifikat-uebernommen'; break;
                 case 'hostkey-holen': $c->fetchHostkey($f('id', 40)); $what = 'hostkey-holen ' . $f('id', 40); break;
@@ -3871,6 +3872,14 @@ final class Web {
                     . '<p>Code: <strong class="secret">' . V::h((string)$vorgang['user_code']) . '</strong> · gültig bis ' . V::h(date('H:i', (int)$vorgang['bis'])) . ' Uhr</p>'
                     . $knopf('pruefen', 'Ich habe bestätigt – jetzt prüfen') . '<p class="muted small">Praxisherz fragt außerdem jede Minute selbst nach.</p></div>';
             }
+            $kand = (string)($st['zertifikate']['t2med_geraet']['fingerprint'] ?? '');
+            $zform = fn(string $fp, string $text) => '<form method="post" action="/verwaltung/verbindungen" class="inline">'
+                . $this->hidden('t2med-geraet-zertifikat', ($fp !== '' ? ['fingerprint' => $fp] : []) + $zurueck) . '<button>' . V::h($text) . '</button></form> ';
+            $o .= '<h4>Zertifikat des Anmeldeservers</h4><p>' . (($g['zertifikat'] ?? '') !== '' ? 'Fest hinterlegt: SHA-256 <code>' . V::h((string)$g['zertifikat']) . '</code>'
+                : 'Wie bei der FHIR-Verbindung. Hat der Anmeldeserver ein eigenes Zertifikat, hier abrufen, prüfen und übernehmen.') . '</p>'
+                . $zform('', 'Zertifikat des Anmeldeservers abrufen')
+                . ($kand !== '' ? '<div class="box"><p>Abgerufen: SHA-256 <code>' . V::h($kand) . '</code>. Nur übernehmen, wenn der Fingerabdruck mit dem Zertifikat des Anmeldeservers übereinstimmt '
+                    . '(z. B. im Browser die Adresse des Anmeldeservers öffnen und „Zertifikat anzeigen“).</p>' . $zform($kand, 'Übernehmen und fest hinterlegen') . '</div>' : '');
             if (($g['fehler'] ?? '') !== '') $o .= '<p class="error">' . V::h((string)$g['fehler']) . '</p>';
             $o .= '<p>' . (($g['secret_gesetzt'] ?? false) ? $knopf('starten', $verbunden ? 'Neu anmelden' : 'Anmelden') : '')
                 . ($verbunden || $vorgang ? $knopf('trennen', 'Anmeldung beenden', 'secondary') : '') . $knopf('entfernen', 'Einstellungen entfernen', 'danger') . '</p>';
