@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle und Rechte als KIENZLE_* übergeben. Ausnahme: POST /starter/fragebogen (Arbeitsplatz-Starter, von der Basis geprüft).
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleFragebogen\{Ansicht, Bewertung, BewertungAnsicht, Bon, Boegen, Einladungen, Mappe, Pad, Pdf, Postfach, ScoreAnsicht, Scores, Speicher, Start, Tablets, Uebertragung};
+use KienzleFragebogen\{Ansicht, Bewertung, BewertungAnsicht, Bon, Boegen, Einladungen, Mappe, Pad, Pdf, Postfach, Pruefung, ScoreAnsicht, Scores, Speicher, Start, Tablets, Uebertragung};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -522,6 +522,10 @@ try {
                     Postfach::einrichten($k, (string)($_POST['url'] ?? ''), (string)($_POST['schluessel'] ?? ''));
                     $s = Einladungen::abgleichen($k, $praxis);
                     fb_weiter($base . '/einstellungen', $s['ok'] ? 'bk' : '', $s['ok'] ? '' : 'Gespeichert, aber die Prüfung scheiterte: ' . $s['meldung']);
+                case 'briefkasten-pruefen':
+                    $darf($r['admin']);
+                    $e = Pruefung::jetzt();
+                    fb_weiter($base . '/einstellungen#briefkasten', $e['stufe'] === 'ok' ? 'bk-echt' : '', $e['stufe'] === 'ok' ? '' : $e['meldung']);
                 case 'briefkasten-trennen':
                     $darf($r['admin']);
                     Postfach::trennen();

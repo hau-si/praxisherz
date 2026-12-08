@@ -131,6 +131,7 @@ for h in modules/qm/bin/*; do sh -n "$h"; done
 
 step 'Briefkasten (briefkasten/tests)'
 php briefkasten/tests/briefkasten.php
+python3 scripts/briefkasten-soll.py --pruefen   # Soll-Prüfsummen der Echtheitsprüfung (Fragebogen) passen zu briefkasten/public
 grep -Eq "^## $(cat briefkasten/VERSION)\$" briefkasten/RELEASE.md || { echo 'briefkasten/RELEASE.md: Abschnitt für die Version fehlt'; exit 1; }
 
 step 'Modul Fragebogen (modules/fragebogen/tests)'

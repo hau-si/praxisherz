@@ -52,7 +52,10 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   liegen verschlüsselt in der Datenbank, der Patient nur als Prüfsumme. Aus T2med kommen nur Name, Geburtsdatum und Geschlecht.
 - Der Praxisserver holt die Antworten selbst ab; aus dem Internet ist er nicht erreichbar. Danach löscht der Briefkasten sie.
 - Restrisiko: Wird der Webspace des Briefkastens übernommen, könnte ein Angreifer die Seite so verändern, dass künftige Eingaben abfließen. Darum liegt der Briefkasten
-  auf einer eigenen Subdomain ohne WordPress.
+  auf einer eigenen Subdomain ohne WordPress. **Echtheitsprüfung:** Der Praxisserver ruft die öffentlichen Seiten und Skripte des Briefkastens in zufälligen Abständen
+  (20–90 Minuten) wie ein Patient ab und vergleicht sie mit Soll-Prüfsummen (`briefkasten-soll.json`) und der erwarteten Sicherheitsregel (Content-Security-Policy). Weicht etwas ab,
+  erscheint eine rote Warnung (Seitenleiste, Überblick, Einstellungen); auf Wunsch sind neue Einladungen dann gesperrt. Das ist ein Frühwarnsystem, kein Beweis: Ein Angreifer
+  könnte dem Praxisserver die echten und Patienten andere Dateien zeigen. Es werden keine Patientendaten übertragen.
 
 ## Was man braucht
 

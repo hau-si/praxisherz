@@ -1,8 +1,14 @@
 [
   {
-    "version": "0.22.0-beta.220",
+    "version": "0.22.0-beta.221",
     "punkte": [
       {"titel": "Homepage: Feedback", "text": "In der Online-Anfrage gibt es die Kachel „Feedback“. Sie führt zur anonymen Praxis-Bewertung und erscheint, sobald „Praxis bewerten“ eingerichtet ist.", "link": "/homepage/einrichtung#bewertung", "modul": "homepage"}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.220",
+    "punkte": [
+      {"titel": "Fragebogen: Briefkasten wird auf Veränderung geprüft", "text": "Ihr Server prüft in unregelmäßigen Abständen, ob der Briefkasten auf dem Webspace unverändert ist. Bei einer Abweichung erscheint eine rote Warnung; neue Einladungen lassen sich auf Wunsch sperren.", "link": "/fragebogen/einstellungen#briefkasten", "modul": "fragebogen"}
     ]
   },
   {

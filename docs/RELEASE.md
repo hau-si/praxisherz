@@ -1,8 +1,12 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.220
+## 0.22.0-beta.221
 
 - „Neu in Praxisherz“: Kachel „Feedback“ in der Online-Anfrage der Homepage (Homepage beta.26). Versionstabelle im README. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.220
+
+- **Echtheitsprüfung des Briefkastens (Fragebogen beta.37):** `scripts/briefkasten-soll.py` erzeugt die Soll-Prüfsummen der öffentlichen Briefkasten-Dateien; `tests/run-all.sh` prüft, dass sie zum Stand von `briefkasten/public` passen. Neuigkeiten-Eintrag. Nicht auf der VM geprüft.
 
 ## 0.22.0-beta.219
 
