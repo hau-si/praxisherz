@@ -128,7 +128,8 @@ auf fhir.t2med.de/funktionsumfang ab T2med 26.10 geführt). **Erst nutzen, wenn 
 freigegeben hat.**
 
 - Die Praxis trägt unter Einrichtung → T2med (Bereich „Anmeldung ohne Aufruf aus der Akte“) Client-ID und Client-Secret ein und
-  bestätigt die Anmeldung einmal in T2med. Client-Secret und Refresh-Token bleiben root-eigen in der Basis
+  bestätigt die Anmeldung einmal in T2med
+  (auf der Seite des Anmeldeservers zuerst mit den Benutzerdaten aus T2med anmelden, dann den Gerätecode eingeben). Client-Secret und Refresh-Token bleiben root-eigen in der Basis
   (`core/lib/kienzle/t2med_geraet.py`, Dienst `kienzle-t2med-geraet.timer`, jede Minute: Anmeldung abfragen, Token rechtzeitig erneuern).
 - Ein Modul meldet `[[connections]] id = "t2med_geraet"` (zusätzlich zu `"t2med"`) an. Es bekommt `t2med_geraet` = `{datei, client_id}`;
   die Datei `/etc/kienzle/verbindungen/zugang/<modul>.json` (root:ks-<modul>, 0640) enthält `token`, `bis`, `base_url` und fehlt, solange

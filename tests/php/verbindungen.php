@@ -136,7 +136,7 @@ function test_t2med_geraet(): void {
         if ($g === null) check(str_contains($p, '<details class="fold" id="t2med-geraet">') && str_contains($p, 'nicht eingerichtet') && !str_contains($p, 'value="starten"'), 'Device Flow: ohne Einrichtung');
         else check(str_contains($p, '<details class="fold" open id="t2med-geraet">') && str_contains($p, 'ABCD-EFGH') && str_contains($p, 'code=&lt;x&gt;')
             && str_contains($p, 'value="pruefen"') && str_contains($p, 'value="trennen"') && !str_contains($p, 'Geheim')
-            && str_contains($p, 'Zertifikat des Anmeldeservers abrufen') && str_contains($p, str_repeat('cd', 32)) && str_contains($p, 'Übernehmen und fest hinterlegen'), 'Device Flow: laufende Anmeldung');
+            && str_contains($p, 'Benutzerdaten aus T2med') && str_contains($p, 'Zertifikat des Anmeldeservers abrufen') && str_contains($p, str_repeat('cd', 32)) && str_contains($p, 'Übernehmen und fest hinterlegen'), 'Device Flow: laufende Anmeldung');
     }
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-geraet-schritt', 'schritt' => 'starten', 'zurueck' => 't2med']);
     check($r->status === 303 && $r->header('Location') === '/verwaltung/t2med' && req_v($env) === ['action' => 't2med-geraet-starten'], 'Device Flow: Knopf Anmelden');
