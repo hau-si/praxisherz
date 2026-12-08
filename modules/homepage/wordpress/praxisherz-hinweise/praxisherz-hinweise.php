@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.7.0
+ * Version: 0.8.0
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -14,7 +14,7 @@
  * er steht unter Einstellungen → Praxisherz-Hinweise und wird in Praxisherz unter Homepage → Einrichtung eingetragen.
  * Das Plugin speichert nur die Texte der Mitteilungen, keine Daten von Besuchern; es setzt keine Cookies.
  *
- * Online-Anfrage (ab 0.4.0, Kurzcode [praxisherz_anfrage] und schwebender Knopf): Der Browser verschlüsselt das Formular mit dem
+ * Online-Anfrage (ab 0.4.0; ab 0.8.0 mehrere Anliegen in einer Anfrage, mehrere Überweisungen und Kachel „Termin buchen“ = Link der Praxis in neuer Seite; Kurzcode [praxisherz_anfrage] und schwebender Knopf): Der Browser verschlüsselt das Formular mit dem
  * öffentlichen Schlüssel des Praxisservers (ECDH P-256, HKDF-SHA-256, AES-256-GCM). Das Plugin speichert nur diesen Geheimtext, bis der
  * Praxisserver ihn abholt (POST /?rest_route=/praxisherz/v1/anfragen, unterschrieben wie oben), höchstens 7 Tage. Jede Anfrage ist eine eigene Zeile der
  * Optionstabelle (ab 0.7.0; vorher eine gemeinsame Liste, in der sich gleichzeitige Absendungen überschreiben konnten). Spamschutz ohne
@@ -29,7 +29,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.7.0');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.8.0');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
@@ -488,6 +488,8 @@ define('PRAXISHERZ_ANFRAGE_BITS', 16);            // Rechenaufgabe: so viele fü
 define('PRAXISHERZ_ANFRAGE_MAX', 300);            // höchstens so viele nicht abgeholte Anfragen
 define('PRAXISHERZ_ANFRAGE_TAGE', 7);             // nicht abgeholte Anfragen danach löschen
 define('PRAXISHERZ_ANFRAGE_MIN_SEKUNDEN', 4);     // so lange braucht ein Mensch mindestens zum Ausfüllen
+define('PRAXISHERZ_ANFRAGE_UEBERWEISUNGEN', 5);   // höchstens so viele Überweisungen je Anfrage (gleich Anfragen::MAX_UEBERWEISUNGEN)
+define('PRAXISHERZ_ANFRAGE_TERMIN_MAX', 500);     // Länge des Links zur Terminbuchung (gleich Anfragen::TERMIN_MAX)
 define('PRAXISHERZ_ANFRAGE_SPKI', '3059301306072a8648ce3d020106082a8648ce3d030107034200');
 
 /** Einstellungen vom Praxisserver säubern: öffentlicher Schlüssel (SPKI P-256), Arten, Knopf; null = aus. */
@@ -496,8 +498,14 @@ function praxisherz_anfrage_bereinigen($d): ?array {
     $der = base64_decode($d['schluessel'], true);
     if ($der === false || strlen($der) !== 91 || strpos(bin2hex($der), PRAXISHERZ_ANFRAGE_SPKI) !== 0) return null;
     $arten = array_values(array_intersect(array_keys(PRAXISHERZ_ANFRAGE_ARTEN), is_array($d['arten'] ?? null) ? $d['arten'] : []));
-    if (!$arten) return null;
-    return ['schluessel' => base64_encode($der), 'arten' => $arten, 'knopf' => ($d['knopf'] ?? false) === true];
+    $termin = is_string($d['termin'] ?? null) && praxisherz_anfrage_termin($d['termin']) ? $d['termin'] : '';
+    if (!$arten && $termin === '') return null;
+    return ['schluessel' => base64_encode($der), 'arten' => $arten, 'knopf' => ($d['knopf'] ?? false) === true, 'termin' => $termin];
+}
+
+/** Link zur Terminbuchung: nur https, ohne Leerzeichen und Anführungszeichen (gleiche Regel wie Anfragen::terminGueltig im Modul). */
+function praxisherz_anfrage_termin(string $url): bool {
+    return strlen($url) <= PRAXISHERZ_ANFRAGE_TERMIN_MAX && preg_match('~^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?([/?#][^\s"\'<>\\\\]*)?$~D', $url) === 1;
 }
 
 function praxisherz_anfrage_einstellungen(): ?array {
@@ -737,26 +745,58 @@ function praxisherz_anfragen_abgeben($anfrage) {
     return praxisherz_anfrage_antwort(['ok' => true, 'anfragen' => $out, 'offen' => praxisherz_anfragen_zahl()]);
 }
 
-/** Formular (Kurzcode und Fenster); $p unterscheidet mehrere Formulare auf einer Seite. */
+/** Symbole der Anliegen (Strichzeichnungen, Farbe aus dem Text). */
+define('PRAXISHERZ_ANFRAGE_SYMBOLE', [
+    'termin' => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3v3H8z"/>',
+    'rezept' => '<rect x="3" y="9" width="18" height="7" rx="3.5" transform="rotate(-40 12 12.5)"/><path d="M9.5 9.2l5 5.2"/>',
+    'ueberweisung' => '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 15h7M13 12l3 3-3 3"/>',
+    'sonstiges' => '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
+    'neu' => '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
+]);
+
+function praxisherz_anfrage_symbol(string $name, string $klasse = 'ph-af-sym'): string {
+    return '<svg class="' . esc_attr($klasse) . '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . PRAXISHERZ_ANFRAGE_SYMBOLE[$name] . '</svg>';
+}
+
+/** Kachel „Termin buchen“: Link zur Terminbuchung der Praxis, groß in einer neuen Seite. */
+function praxisherz_anfrage_termin_link(string $url, string $klasse): string {
+    return '<a class="' . esc_attr($klasse) . '" href="' . esc_url($url) . '" target="_blank" rel="noopener">' . praxisherz_anfrage_symbol('termin')
+        . '<span><b>Termin buchen ' . praxisherz_anfrage_symbol('neu', 'ph-af-neuseite') . '</b><small>öffnet die Terminbuchung in neuer Seite</small></span></a>';
+}
+
+/**
+ * Formular der Online-Anfrage (ab 0.8.0: Kacheln zum Ankreuzen, mehrere Anliegen in einer Anfrage, mehrere Überweisungen).
+ * Name, Geburtsdatum und Telefon stehen nur einmal da; „Weiteres Anliegen“ nach dem Absenden behält sie.
+ */
 function praxisherz_anfrage_formular(string $p): string {
     $a = praxisherz_anfrage_einstellungen();
     if (!$a) return '';
+    $arten = $a['arten'];
+    $termin = (string)($a['termin'] ?? '');
     $route = home_url('/?rest_route=/praxisherz/v1');
     $datenschutz = function_exists('get_privacy_policy_url') ? (string)get_privacy_policy_url() : '';
     $f = function (string $name, string $label, string $attr = '') use ($p) {
         return '<label class="ph-af-feld" for="' . esc_attr($p . '-' . $name) . '">' . esc_html($label) . '</label><input id="' . esc_attr($p . '-' . $name) . '" name="' . esc_attr($name) . '" ' . $attr . '>';
     };
+    $klein = ['rezept' => 'Folgerezept anfragen', 'ueberweisung' => 'zu einer oder mehreren Fachrichtungen', 'sonstiges' => 'Nachricht an die Praxis'];
+    $titel = ['rezept' => 'Rezept', 'ueberweisung' => 'Überweisung', 'sonstiges' => 'Sonstiges'];
+    $einzeln = count($arten) === 1 && $termin === '';
     $o = '<div class="ph-anfrage" data-route="' . esc_attr($route) . '" data-schluessel="' . esc_attr($a['schluessel']) . '">'
-        . '<form class="ph-af" autocomplete="on"><div class="ph-af-arten' . (count($a['arten']) < 2 ? ' ph-af-einzeln' : '') . '" role="radiogroup" aria-label="Worum geht es?">';
-    foreach ($a['arten'] as $i => $art) {
-        $o .= '<label><input type="radio" name="art" value="' . esc_attr($art) . '"' . ($i === 0 ? ' checked' : '') . '><span>' . esc_html(PRAXISHERZ_ANFRAGE_ARTEN[$art]) . '</span></label>';
+        . '<div class="ph-af-kacheln' . ($einzeln ? ' ph-af-einzeln' : '') . (count($arten) + ($termin !== '' ? 1 : 0) === 1 ? ' ph-af-eine' : '') . '">'
+        . ($arten && !$einzeln ? '<p class="ph-af-frage">Wie können wir Ihnen helfen? <span>Mehreres möglich.</span></p>' : '');
+    if ($termin !== '') $o .= praxisherz_anfrage_termin_link($termin, 'ph-af-kachel ph-af-termin');
+    foreach ($arten as $art) {
+        $o .= '<label class="ph-af-kachel"><input type="checkbox" name="art" value="' . esc_attr($art) . '" form="' . esc_attr($p) . '-form"' . ($einzeln ? ' checked' : '') . '>'
+            . praxisherz_anfrage_symbol($art) . '<span><b>' . esc_html($titel[$art]) . '</b><small>' . esc_html($klein[$art]) . '</small></span><i class="ph-af-chk" aria-hidden="true"></i></label>';
     }
-    $o .= '</div><div class="ph-af-reihe"><div>' . $f('vorname', 'Vorname', 'required maxlength="60" autocomplete="given-name"') . '</div><div>' . $f('nachname', 'Nachname', 'required maxlength="60" autocomplete="family-name"') . '</div></div>'
+    $o .= '</div>';
+    if (!$arten) return $o . '</div>';
+    $o .= '<form class="ph-af" id="' . esc_attr($p) . '-form" autocomplete="on"><div class="ph-af-stamm"><div class="ph-af-reihe"><div>' . $f('vorname', 'Vorname', 'required maxlength="60" autocomplete="given-name"') . '</div><div>' . $f('nachname', 'Nachname', 'required maxlength="60" autocomplete="family-name"') . '</div></div>'
         . '<div class="ph-af-reihe"><div>' . $f('geburtsdatum', 'Geburtsdatum', 'type="date" required min="1900-01-01" autocomplete="bday"') . '</div><div>'
-        . $f('telefon', 'Telefon für Rückfragen', 'type="tel" required maxlength="30" autocomplete="tel"') . '</div></div>';
-    if (in_array('rezept', $a['arten'], true)) {
-        $o .= '<fieldset class="ph-af-teil" data-art="rezept"><legend>Welche Medikamente?</legend><div class="ph-af-meds">'
-            . '<div class="ph-af-med"><input name="med_name" required maxlength="80" placeholder="Name, z. B. Ramipril" aria-label="Medikament">'
+        . $f('telefon', 'Telefon für Rückfragen', 'type="tel" required maxlength="30" autocomplete="tel"') . '</div></div></div>';
+    if (in_array('rezept', $arten, true)) {
+        $o .= '<fieldset class="ph-af-teil" data-art="rezept"><legend>' . praxisherz_anfrage_symbol('rezept') . 'Rezept – welche Medikamente?</legend><div class="ph-af-liste" data-max="10">'
+            . '<div class="ph-af-med ph-af-zeile"><input name="med_name" required maxlength="80" placeholder="Name, z. B. Ramipril" aria-label="Medikament">'
             . '<input name="med_staerke" maxlength="30" placeholder="Stärke, z. B. 5 mg" aria-label="Stärke"><input name="med_menge" maxlength="30" placeholder="Packung, z. B. N3" aria-label="Packungsgröße">'
             . '<button type="button" class="ph-af-weg" aria-label="Medikament entfernen" hidden>&times;</button></div></div>'
             . '<button type="button" class="ph-af-plus">+ weiteres Medikament</button>'
@@ -764,15 +804,17 @@ function praxisherz_anfrage_formular(string $p): string {
             . '<label><input type="radio" name="abgabe_rezept" value="karte" checked> E-Rezept auf die Versichertenkarte</label>'
             . '<label><input type="radio" name="abgabe_rezept" value="abholen"> In der Praxis abholen</label></div></fieldset>';
     }
-    if (in_array('ueberweisung', $a['arten'], true)) {
-        $o .= '<fieldset class="ph-af-teil" data-art="ueberweisung"><legend>Überweisung</legend>' . $f('fachrichtung', 'Zu welcher Fachrichtung?', 'required maxlength="80" placeholder="z. B. Kardiologie"')
-            . '<label class="ph-af-feld" for="' . esc_attr($p) . '-grund">Grund (kurz)</label><textarea id="' . esc_attr($p) . '-grund" name="grund" maxlength="500" rows="2"></textarea>'
+    if (in_array('ueberweisung', $arten, true)) {
+        $o .= '<fieldset class="ph-af-teil" data-art="ueberweisung"><legend>' . praxisherz_anfrage_symbol('ueberweisung') . 'Überweisung – zu welcher Fachrichtung?</legend>'
+            . '<div class="ph-af-liste" data-max="' . (int)PRAXISHERZ_ANFRAGE_UEBERWEISUNGEN . '"><div class="ph-af-ueb ph-af-zeile"><input name="fachrichtung" required maxlength="80" placeholder="Fachrichtung, z. B. Kardiologie" aria-label="Fachrichtung">'
+            . '<input name="grund" maxlength="500" placeholder="Grund (kurz, freiwillig)" aria-label="Grund"><button type="button" class="ph-af-weg" aria-label="Überweisung entfernen" hidden>&times;</button></div></div>'
+            . '<button type="button" class="ph-af-plus">+ weitere Überweisung</button>'
             . '<div class="ph-af-wahl" role="radiogroup" aria-label="Wie möchten Sie die Überweisung?"><span>Wie möchten Sie die Überweisung?</span>'
             . '<label><input type="radio" name="abgabe_ueberweisung" value="abholen" checked> In der Praxis abholen</label>'
             . '<label><input type="radio" name="abgabe_ueberweisung" value="post"> Per Post</label></div></fieldset>';
     }
-    if (in_array('sonstiges', $a['arten'], true)) {
-        $o .= '<fieldset class="ph-af-teil" data-art="sonstiges"><legend>Ihr Anliegen</legend><label class="ph-af-feld" for="' . esc_attr($p) . '-nachricht">Ihre Nachricht</label>'
+    if (in_array('sonstiges', $arten, true)) {
+        $o .= '<fieldset class="ph-af-teil" data-art="sonstiges"><legend>' . praxisherz_anfrage_symbol('sonstiges') . 'Ihr Anliegen</legend><label class="ph-af-feld" for="' . esc_attr($p) . '-nachricht">Ihre Nachricht</label>'
             . '<textarea id="' . esc_attr($p) . '-nachricht" name="nachricht" required maxlength="1500" rows="4"></textarea></fieldset>';
     }
     $o .= '<div class="ph-af-fang" aria-hidden="true"><label>Webseite <input name="webseite" tabindex="-1" autocomplete="off"></label></div>'
@@ -782,7 +824,8 @@ function praxisherz_anfrage_formular(string $p): string {
         . '<div class="ph-af-fuss"><button type="submit" class="ph-af-senden">Anfrage senden</button><span class="ph-af-schloss">verschlüsselt übertragen</span></div>'
         . '<p class="ph-af-status" role="status" aria-live="polite"></p></form>'
         . '<div class="ph-af-fertig" hidden tabindex="-1"><strong>Vielen Dank, Ihre Anfrage ist angekommen.</strong><p>Ihre Vorgangsnummer: <b class="ph-af-nummer"></b>. Wir melden uns, wenn sie bearbeitet ist.</p>'
-        . '<button type="button" class="ph-af-neu">Weitere Anfrage</button></div>'
+        . '<div class="ph-af-weiter"><button type="button" class="ph-af-neu">+ Weiteres Anliegen</button>' . ($termin !== '' ? praxisherz_anfrage_termin_link($termin, 'ph-af-zweit') : '') . '</div>'
+        . '<p class="ph-af-klein">„Weiteres Anliegen“ behält Name, Geburtsdatum und Telefon – Sie füllen nur das neue Anliegen aus.</p></div>'
         . '<noscript><p>Für die Online-Anfrage bitte JavaScript einschalten oder rufen Sie uns an.</p></noscript></div>';
     return $o;
 }
@@ -797,8 +840,9 @@ function praxisherz_anfrage_knopf(): string {
     $a = praxisherz_anfrage_einstellungen();
     if (!$a || empty($a['knopf'])) return '';
     $kurz = ['rezept' => 'Rezept', 'ueberweisung' => 'Überweisung', 'sonstiges' => 'Anfrage'];
-    $text = implode(' · ', array_map(function ($x) use ($kurz) { return $kurz[$x]; }, $a['arten']));
-    return '<button type="button" class="ph-af-knopf" aria-haspopup="dialog">' . esc_html($text) . '</button>'
+    $teile = array_map(function ($x) use ($kurz) { return $kurz[$x]; }, $a['arten']);
+    if (!empty($a['termin'])) array_unshift($teile, 'Termin');
+    return '<button type="button" class="ph-af-knopf" aria-haspopup="dialog">' . praxisherz_anfrage_symbol(!empty($a['termin']) ? 'termin' : 'sonstiges') . '<span>' . esc_html(implode(' · ', $teile)) . '</span></button>'
         . '<dialog class="ph-af-fenster" aria-labelledby="ph-af-fenster-titel"><div class="ph-af-kopf"><h2 id="ph-af-fenster-titel">Anfrage an die Praxis</h2>'
         . '<button type="button" class="ph-af-zu" aria-label="Schließen">&times;</button></div>' . praxisherz_anfrage_formular('ph-af-f') . '</dialog>';
 }

@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.219
+
+- „Neu in Praxisherz“: Online-Anfrage der Homepage mit Kacheln, mehreren Anliegen und Terminbuchung (Homepage beta.25, Telefon beta.75). Versionstabelle im README. Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.218
 
 - **Kontext ohne Patientennummer** (für die Kasse, Wunsch des Nutzers): `KienzleFhir::kontextOhneAkte` nimmt jetzt auch `'pruefen' => callable`

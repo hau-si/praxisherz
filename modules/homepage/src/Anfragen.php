@@ -17,31 +17,44 @@ final class Anfragen {
     private const INFO = 'praxisherz-anfrage-v1';
     private const SPKI_P256 = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
     public const ROUTE = '/?rest_route=/praxisherz/v1/anfragen';
+    /** Höchstens so viele Überweisungen und Anliegen in einer Anfrage (Plugin: PRAXISHERZ_ANFRAGE_UEBERWEISUNGEN). */
+    public const MAX_UEBERWEISUNGEN = 5;
+    public const MAX_TEILE = 8;
+    /** Link zur Online-Terminbuchung (z. B. von T2med): nur https, höchstens so lang. */
+    public const TERMIN_MAX = 500;
 
     /** Austauschordner mit dem Modul Telefon. */
     public static string $austausch = '/var/spool/kienzle/austausch/homepage_telefon';
 
     // ---- Einstellungen ---------------------------------------------------------------------------------------------------
 
-    /** @return array{aktiv:bool, knopf:bool, arten:list<string>} */
+    /** @return array{aktiv:bool, knopf:bool, arten:list<string>, termin:string} */
     public static function einstellungen(): array {
         $d = json_decode(Speicher::wert('anfrage'), true);
         $arten = is_array($d['arten'] ?? null) ? array_values(array_intersect(array_keys(self::ARTEN), $d['arten'])) : array_keys(self::ARTEN);
-        return ['aktiv' => ($d['aktiv'] ?? false) === true, 'knopf' => ($d['knopf'] ?? true) === true, 'arten' => $arten];
+        $termin = is_string($d['termin'] ?? null) && self::terminGueltig($d['termin']) ? $d['termin'] : '';
+        return ['aktiv' => ($d['aktiv'] ?? false) === true, 'knopf' => ($d['knopf'] ?? true) === true, 'arten' => $arten, 'termin' => $termin];
     }
 
-    public static function speichern(\KienzleModul $k, bool $aktiv, bool $knopf, array $arten): void {
+    /** Link zur Terminbuchung: https, ohne Leerzeichen und Anführungszeichen (gleiche Regel wie praxisherz_anfrage_termin im Plugin). */
+    public static function terminGueltig(string $url): bool {
+        return strlen($url) <= self::TERMIN_MAX && preg_match('~^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?([/?#][^\s"\'<>\\\\]*)?$~D', $url) === 1;
+    }
+
+    public static function speichern(\KienzleModul $k, bool $aktiv, bool $knopf, array $arten, string $termin = ''): void {
         $arten = array_values(array_intersect(array_keys(self::ARTEN), array_map('strval', $arten)));
-        if ($aktiv && !$arten) throw new \InvalidArgumentException('Bitte mindestens eine Art wählen (Rezept, Überweisung oder Sonstiges).');
+        $termin = trim($termin);
+        if ($termin !== '' && !self::terminGueltig($termin)) throw new \InvalidArgumentException('Der Link zur Terminbuchung muss mit https:// beginnen (ohne Leerzeichen).');
+        if ($aktiv && !$arten && $termin === '') throw new \InvalidArgumentException('Bitte mindestens eine Art wählen (Rezept, Überweisung oder Sonstiges) oder den Link zur Terminbuchung eintragen.');
         if ($aktiv) self::schluessel($k);
-        Speicher::setzen('anfrage', (string)json_encode(['aktiv' => $aktiv, 'knopf' => $knopf, 'arten' => $arten]));
+        Speicher::setzen('anfrage', (string)json_encode(['aktiv' => $aktiv, 'knopf' => $knopf, 'arten' => $arten, 'termin' => $termin]));
     }
 
     /** Für die Übertragung an WordPress: öffentlicher Schlüssel und Einstellungen, oder null (Formular aus). */
     public static function fuerHomepage(\KienzleModul $k): ?array {
         $e = self::einstellungen();
         if (!$e['aktiv']) return null;
-        return ['schluessel' => self::schluessel($k)['oeffentlich'], 'arten' => $e['arten'], 'knopf' => $e['knopf']];
+        return ['schluessel' => self::schluessel($k)['oeffentlich'], 'arten' => $e['arten'], 'knopf' => $e['knopf'], 'termin' => $e['termin']];
     }
 
     // ---- Schlüssel ---------------------------------------------------------------------------------------------------------
@@ -101,11 +114,15 @@ final class Anfragen {
      * Inhalt prüfen und ins Format der Anliegen bringen. Verworfen (Ausnahme) wird nur, was sicher kein echtes Anliegen ist: unbekannte Art,
      * fehlende Einwilligung, kaputte Zeichen oder mehr als zwei Links (Spam). Fehlerhafte Angaben (Name, Geburtsdatum, Telefon, Medikamente …)
      * kommen trotzdem im Telefon an, mit dem Feld „pruefen“ (was nicht stimmt); die Eingabe bleibt so, wie sie geschickt wurde (gekürzt).
+     * Ab Plugin 0.8.0 kann eine Anfrage mehrere Anliegen tragen ({anliegen: [{art, …}, …]}, dazu mehrere Überweisungen). Die Anfrage bleibt
+     * im Telefon eine Karte: bei einem Anliegen wie bisher, bei mehreren als „Mehrere Anliegen“ mit einer Liste zum Abhaken (anliegen_liste).
      */
     public static function pruefen(array $d, int $zeit): array {
-        $art = (string)($d['art'] ?? '');
-        if (!isset(self::ARTEN[$art])) throw new \InvalidArgumentException('Art');
         if (($d['einwilligung'] ?? false) !== true) throw new \InvalidArgumentException('Einwilligung');
+        // Frühere Form (bis Plugin 0.7.x): genau eine Art oben im Paket.
+        $roh = is_array($d['anliegen'] ?? null) ? array_values($d['anliegen']) : (isset($d['art']) ? [$d] : []);
+        $roh = array_values(array_filter($roh, static fn($a) => is_array($a) && isset(self::ARTEN[(string)($a['art'] ?? '')])));
+        if (!$roh) throw new \InvalidArgumentException('Art');
         $maengel = [];
         // Text holen; zu lang oder leer (Pflicht) ist ein Mangel, kein Grund zum Verwerfen.
         $feld = static function (mixed $w, int $max, string $name, bool $pflicht = false, bool $zeilen = false) use (&$maengel): string {
@@ -130,34 +147,54 @@ final class Anfragen {
         $telefon = $feld($d['telefon'] ?? '', 30, 'Telefonnummer', true);
         if ($telefon !== '' && (!preg_match('/^\+?[0-9 ()\/-]{6,30}$/D', $telefon) || strlen((string)preg_replace('/\D/', '', $telefon)) < 6)) $maengel[] = 'Telefonnummer ungültig';
         $p = ['quelle' => 'homepage', 'vorname' => $vorname, 'nachname' => $nachname, 'geburtsdatum' => $gebText, 'telefon' => $telefon];
-        if ($art === 'rezept') {
-            $zeilen = [];
-            foreach (array_slice(is_array($d['medikamente'] ?? null) ? $d['medikamente'] : [], 0, 11) as $m) {
-                if (!is_array($m)) continue;
-                $mn = $feld($m['name'] ?? '', 80, 'Medikament');
-                if ($mn === '') continue;
-                $zusatz = trim($feld($m['staerke'] ?? '', 30, 'Stärke') . ' ' . $feld($m['menge'] ?? '', 30, 'Menge'));
-                $zeilen[] = $mn . ($zusatz !== '' ? ' – ' . $zusatz : '');
+
+        // Anliegen einzeln prüfen: höchstens ein Rezept und ein sonstiges Anliegen, höchstens MAX_UEBERWEISUNGEN Überweisungen.
+        $teile = [];
+        $zahl = ['rezept' => 0, 'ueberweisung' => 0, 'sonstiges' => 0];
+        $grenze = ['rezept' => 1, 'ueberweisung' => self::MAX_UEBERWEISUNGEN, 'sonstiges' => 1];
+        foreach (array_slice($roh, 0, self::MAX_TEILE + 4) as $a) {
+            $art = (string)$a['art'];
+            if (++$zahl[$art] > $grenze[$art] || count($teile) >= self::MAX_TEILE) { $maengel[] = 'zu viele Anliegen (gekürzt)'; continue; }
+            $t = ['typ' => self::TYP[$art]];
+            if ($art === 'rezept') {
+                $zeilen = [];
+                foreach (array_slice(is_array($a['medikamente'] ?? null) ? $a['medikamente'] : [], 0, 11) as $m) {
+                    if (!is_array($m)) continue;
+                    $mn = $feld($m['name'] ?? '', 80, 'Medikament');
+                    if ($mn === '') continue;
+                    $zusatz = trim($feld($m['staerke'] ?? '', 30, 'Stärke') . ' ' . $feld($m['menge'] ?? '', 30, 'Menge'));
+                    $zeilen[] = $mn . ($zusatz !== '' ? ' – ' . $zusatz : '');
+                }
+                if (!$zeilen) $maengel[] = 'kein Medikament angegeben';
+                if (count($zeilen) > 10) { $maengel[] = 'mehr als 10 Medikamente (gekürzt)'; $zeilen = array_slice($zeilen, 0, 10); }
+                $t['medikamente'] = implode("\n", $zeilen);
+                $abgabe = (string)($a['abgabe'] ?? '');
+                if (!in_array($abgabe, ['karte', 'abholen'], true)) $maengel[] = 'Abgabe nicht gewählt';
+                else $t['abgabe'] = self::ABGABE[$abgabe];
+            } elseif ($art === 'ueberweisung') {
+                $t['fachrichtung'] = $feld($a['fachrichtung'] ?? '', 80, 'Fachrichtung', true);
+                $t['grund'] = $feld($a['grund'] ?? '', 500, 'Grund', false, true);
+                $abgabe = (string)($a['abgabe'] ?? '');
+                if (!in_array($abgabe, ['abholen', 'post'], true)) $maengel[] = 'Abgabe nicht gewählt';
+                else $t['abgabe'] = self::ABGABE[$abgabe];
+            } else {
+                $t['anliegen'] = $feld($a['nachricht'] ?? '', 1500, 'Anliegen', true, true);
             }
-            if (!$zeilen) $maengel[] = 'kein Medikament angegeben';
-            if (count($zeilen) > 10) { $maengel[] = 'mehr als 10 Medikamente (gekürzt)'; $zeilen = array_slice($zeilen, 0, 10); }
-            $p['medikamente'] = implode("\n", $zeilen);
-            $abgabe = (string)($d['abgabe'] ?? '');
-            if (!in_array($abgabe, ['karte', 'abholen'], true)) $maengel[] = 'Abgabe nicht gewählt';
-            else $p['abgabe'] = self::ABGABE[$abgabe];
-        } elseif ($art === 'ueberweisung') {
-            $p['fachrichtung'] = $feld($d['fachrichtung'] ?? '', 80, 'Fachrichtung', true);
-            $p['grund'] = $feld($d['grund'] ?? '', 500, 'Grund', false, true);
-            $abgabe = (string)($d['abgabe'] ?? '');
-            if (!in_array($abgabe, ['abholen', 'post'], true)) $maengel[] = 'Abgabe nicht gewählt';
-            else $p['abgabe'] = self::ABGABE[$abgabe];
-        } else {
-            $p['anliegen'] = $feld($d['nachricht'] ?? '', 1500, 'Anliegen', true, true);
+            $teile[] = $t;
         }
-        if (preg_match_all('#https?://|www\.#i', implode(' ', $p)) > 2) throw new \InvalidArgumentException('Links');
+        $alles = (string)json_encode([$p, $teile], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (preg_match_all('#https?://|www\.#i', $alles) > 2) throw new \InvalidArgumentException('Links');
+        if (count($teile) === 1) {
+            $typ = $teile[0]['typ'];
+            unset($teile[0]['typ']);
+            $p += $teile[0];
+        } else {
+            $typ = 'mehrere_anliegen';
+            $p['anliegen_liste'] = $teile;
+        }
         if ($maengel) $p['pruefen'] = 'Bitte prüfen: ' . implode(', ', array_unique($maengel)) . '.';
         $p['_kienzlefon'] = ['erstellt_am' => date('c', $zeit)];
-        return ['typ' => self::TYP[$art], 'received_at' => date('c', $zeit), 'payload' => $p];
+        return ['typ' => $typ, 'received_at' => date('c', $zeit), 'payload' => $p];
     }
 
     // ---- Übergabe an das Modul Telefon ---------------------------------------------------------------------------------------

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.219",
+    "punkte": [
+      {"titel": "Homepage: mehrere Anliegen und Terminbuchung", "text": "Patienten kreuzen auf der Homepage Rezept, eine oder mehrere Überweisungen und Sonstiges gemeinsam an und geben ihre Daten nur einmal ein. Im Telefon kommt das als eine Karte an. Tragen Sie unter Homepage → Einrichtung den Link Ihrer Online-Terminbuchung ein, erscheint die Kachel „Termin buchen“.", "link": "/homepage/einrichtung#anfrage", "modul": "homepage"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.205",
     "punkte": [
       {"titel": "Module aktualisieren sich nachts von selbst", "text": "Der nächtliche Lauf scheiterte bisher unbemerkt. Bricht ein Update ab, läuft Praxisherz jetzt mit der bisherigen Version weiter.", "link": "/verwaltung/module", "modul": "admin"},
