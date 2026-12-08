@@ -3859,7 +3859,8 @@ final class Web {
             . '<p>Damit kann Praxisherz auch ohne Klick in der Akte auf T2med zugreifen, z. B. um einen ausgefüllten Fragebogen später abzulegen. Die Praxis bestätigt die Anmeldung einmal in T2med; danach erneuert Praxisherz den Zugang selbst. '
             . 'Nur Module, die diese Anmeldung ausdrücklich anfordern, bekommen ein kurzlebiges Zugangstoken; Client-Secret und Refresh-Token bleiben in der Basis (nur root).</p>'
             . '<ol class="steps"><li>In T2med unter <strong>„Drittanbieter-Zugriffe verwalten“</strong> für Praxisherz ein <strong>Client-Secret erzeugen</strong> und kopieren.</li>'
-            . '<li>Client-ID und Client-Secret unten eintragen und speichern.</li><li><strong>„Anmelden“</strong> klicken, die angezeigte Adresse im Browser öffnen, den Code eingeben und bestätigen.</li></ol>'
+            . '<li>Client-ID und Client-Secret unten eintragen und speichern.</li><li><strong>„Anmelden“</strong> klicken und die angezeigte Adresse im Browser öffnen.</li>'
+            . '<li>Dort einmal mit den <strong>Benutzerdaten aus T2med</strong> anmelden (Benutzername und Passwort wie im T2med-Client), dann den Code eingeben und den Zugriff bestätigen.</li></ol>'
             . '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('t2med-geraet', $zurueck)
             . V::input('client_id', 'Client-ID (aus der Drittanbieter-Definition in T2med)', 'text', (string)($g['client_id'] ?? ''), 'maxlength="200" autocomplete="off" required')
             . V::input('client_secret', 'Client-Secret', 'password', '', 'maxlength="500" autocomplete="new-password" placeholder="' . V::h(($g['secret_gesetzt'] ?? false) ? 'gespeichert – leer lassen für unverändert' : '') . '"')
@@ -3868,7 +3869,7 @@ final class Web {
             . '<button>Speichern</button></form>';
         if ($g) {
             if ($vorgang) {
-                $o .= '<div class="box wide"><h4>In T2med bestätigen</h4><p>Adresse öffnen: <a href="' . V::h((string)$vorgang['uri']) . '" target="_blank" rel="noopener noreferrer">' . V::h((string)$vorgang['uri']) . '</a></p>'
+                $o .= '<div class="box wide"><h4>In T2med bestätigen</h4><p>Die Seite fragt zuerst nach den Benutzerdaten aus T2med (wie im T2med-Client); danach den Code eingeben und bestätigen.</p><p>Adresse öffnen: <a href="' . V::h((string)$vorgang['uri']) . '" target="_blank" rel="noopener noreferrer">' . V::h((string)$vorgang['uri']) . '</a></p>'
                     . '<p>Code: <strong class="secret">' . V::h((string)$vorgang['user_code']) . '</strong> · gültig bis ' . V::h(date('H:i', (int)$vorgang['bis'])) . ' Uhr</p>'
                     . $knopf('pruefen', 'Ich habe bestätigt – jetzt prüfen') . '<p class="muted small">Praxisherz fragt außerdem jede Minute selbst nach.</p></div>';
             }

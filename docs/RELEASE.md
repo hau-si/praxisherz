@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.210
+
+- **Device Flow: Hinweis auf die Anmeldung in T2med** (Angabe des Nutzers): Auf der Seite zur Eingabe des Gerätecodes muss man sich zuerst
+  einmal mit den Benutzerdaten aus T2med anmelden. Das steht jetzt in den Schritten unter Einrichtung → T2med → „Anmeldung ohne Aufruf aus
+  der Akte“ und im Kasten „In T2med bestätigen“. Nur Text; Test in `tests/php/verbindungen.php`.
+
 ## 0.22.0-beta.209
 
 - `docs/KARTENANMELDUNG.md`: empfohlener Kartenleser HID OMNIKEY 5022 / 5022 CL und Karten MIFARE DESFire EV3 (Angabe des Nutzers; die bisherigen Beispiele bleiben als „ebenfalls möglich“). Keine Änderung am Programm. Mitgeliefertes Modul Aufgaben 0.1.0-beta.29 (Handscanner Inateck BCST-73 in der Beschreibung).
