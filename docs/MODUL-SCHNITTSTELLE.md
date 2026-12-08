@@ -128,7 +128,8 @@ auf fhir.t2med.de/funktionsumfang ab T2med 26.10 geführt). **Erst nutzen, wenn 
 freigegeben hat.**
 
 - Die Praxis trägt unter Einrichtung → T2med (Bereich „Anmeldung ohne Aufruf aus der Akte“) Client-ID und Client-Secret ein und
-  bestätigt die Anmeldung einmal in T2med. Client-Secret und Refresh-Token bleiben root-eigen in der Basis
+  bestätigt die Anmeldung einmal in T2med
+  (auf der Seite des Anmeldeservers zuerst mit den Benutzerdaten aus T2med anmelden, dann den Gerätecode eingeben). Client-Secret und Refresh-Token bleiben root-eigen in der Basis
   (`core/lib/kienzle/t2med_geraet.py`, Dienst `kienzle-t2med-geraet.timer`, jede Minute: Anmeldung abfragen, Token rechtzeitig erneuern).
 - Ein Modul meldet `[[connections]] id = "t2med_geraet"` (zusätzlich zu `"t2med"`) an. Es bekommt `t2med_geraet` = `{datei, client_id}`;
   die Datei `/etc/kienzle/verbindungen/zugang/<modul>.json` (root:ks-<modul>, 0640) enthält `token`, `bis`, `base_url` und fehlt, solange
@@ -414,7 +415,7 @@ Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Sign
 - Datumsfelder (`input type="date"`) verstehen auf allen Seiten im Rahmen die Tasten **h** (heute), **g** (gestern), **m** (morgen), **+** und **−** (ein Tag vor bzw. zurück). Module müssen dafür nichts tun; `min`/`max` werden beachtet, `input` und `change` werden ausgelöst.
 - `KienzleModul::hilfe(string $text): string` liefert den „?“-Knopf; die Erklärung erscheint beim Klick direkt darunter (core.js). `Praxisherz.meldung(text, ok, bei)` zeigt eine Meldung an Ort und Stelle; `data-frage="…?"` an Knopf oder Formular stellt eine Rückfrage ohne Browser-Fenster.
 
-## Gemeinsamer T2med-Zugriff (core_api 4, Basis ab 0.22.0-beta.210)
+## Gemeinsamer T2med-Zugriff (core_api 4, Basis ab 0.22.0-beta.211)
 
 Die Modulhilfe (`core/php/modul/Kienzle.php`) enthält die Klasse `KienzleFhir`. Module mit T2med-Zugriff erben davon
 (`class Fhir extends \KienzleFhir`) und schreiben nur ihre eigenen Ressourcen; Anfragen, Zertifikatsprüfung und Antwortprüfung sind
