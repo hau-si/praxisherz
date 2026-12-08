@@ -119,18 +119,24 @@ function test_t2med_geraet(): void {
     $c->t2medGeraet('entfernen');
     check(req_v($env) === ['action' => 't2med-geraet', 'loeschen' => true], 'Device Flow: entfernen');
     problem(fn() => $c->t2medGeraet('alles'), 422, 'unbekannter Schritt');
+    $c->t2medGeraetZertifikat();
+    check(req_v($env) === ['action' => 't2med-geraet-zertifikat-holen'], 'Device Flow: Zertifikat abrufen');
+    $c->t2medGeraetZertifikat(str_repeat('ab', 32));
+    check(req_v($env) === ['action' => 't2med-geraet-zertifikat-uebernehmen', 'fingerprint' => str_repeat('ab', 32)], 'Device Flow: Zertifikat übernehmen');
+    problem(fn() => $c->t2medGeraetZertifikat('xyz'), 422, 'Fingerabdruck ungültig');
 
     // Seite: ohne Einrichtung zugeklappt mit Hinweis auf die Freigabe, mit laufender Anmeldung offen mit Code und Adresse
     foreach ([null, ['client_id' => 'praxisherz', 'secret_gesetzt' => true, 'auth_url' => '', 'verbunden' => false, 'seit' => 0, 'zugang_bis' => 0,
         'vorgang' => ['user_code' => 'ABCD-EFGH', 'uri' => 'https://t2med.example.org:16596/geraet?code=<x>', 'bis' => time() + 300], 'fehler' => '']] as $g) {
-        [$env, $c] = con_env(['t2med_geraet' => $g]);
+        [$env, $c] = con_env(['t2med_geraet' => $g] + ($g ? ['zertifikate' => ['t2med_geraet' => ['fingerprint' => str_repeat('cd', 32)]]] : []));
         [$b] = admin_browser($env);
         $b->web = fn() => $b->defaultWeb(null, null, $c);
         $p = $b->get('/verwaltung/t2med')->body;
         check(str_contains($p, 'id="t2med-geraet"') && str_contains($p, 'freigegeben hat') && str_contains($p, 'name="client_secret"'), 'Device Flow: Bereich fehlt');
         if ($g === null) check(str_contains($p, '<details class="fold" id="t2med-geraet">') && str_contains($p, 'nicht eingerichtet') && !str_contains($p, 'value="starten"'), 'Device Flow: ohne Einrichtung');
         else check(str_contains($p, '<details class="fold" open id="t2med-geraet">') && str_contains($p, 'ABCD-EFGH') && str_contains($p, 'code=&lt;x&gt;')
-            && str_contains($p, 'value="pruefen"') && str_contains($p, 'value="trennen"') && !str_contains($p, 'Geheim'), 'Device Flow: laufende Anmeldung');
+            && str_contains($p, 'value="pruefen"') && str_contains($p, 'value="trennen"') && !str_contains($p, 'Geheim')
+            && str_contains($p, 'Zertifikat des Anmeldeservers abrufen') && str_contains($p, str_repeat('cd', 32)) && str_contains($p, 'Übernehmen und fest hinterlegen'), 'Device Flow: laufende Anmeldung');
     }
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-geraet-schritt', 'schritt' => 'starten', 'zurueck' => 't2med']);
     check($r->status === 303 && $r->header('Location') === '/verwaltung/t2med' && req_v($env) === ['action' => 't2med-geraet-starten'], 'Device Flow: Knopf Anmelden');

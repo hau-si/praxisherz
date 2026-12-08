@@ -65,7 +65,18 @@ def setzen(alt: dict | None, d: dict, pruefe_url) -> dict:
     for k in ('refresh_token', 'verbunden_seit', 'zugang_bis', 'vorgang', 'fehler'):
         if gleich and k in alt:
             neu[k] = alt[k]
+    if alt.get('ca_pem') and alt.get('auth_url', '') == url:
+        neu['ca_pem'] = alt['ca_pem']                 # eigenes Zertifikat des Anmeldeservers bleibt, solange die Adresse gleich ist
     return neu
+
+
+def basis(t2: dict, g: dict) -> str:
+    """https://<Rechner>:<Port> des Anmeldeservers (für das Abrufen seines Zertifikats)."""
+    return adressen(t2['base_url'], g.get('auth_url', ''))[0][:-len(PFAD_GERAET)]
+
+
+def fingerabdruck(pem: str) -> str:
+    return hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest()
 
 
 def adressen(base_url: str, auth_url: str = '') -> tuple[str, str]:
@@ -88,12 +99,19 @@ def ansicht(g: dict | None, jetzt: int | None = None) -> dict | None:
     return {'client_id': g.get('client_id', ''), 'secret_gesetzt': bool(g.get('client_secret')), 'auth_url': g.get('auth_url', ''),
             'verbunden': bool(g.get('refresh_token')), 'seit': int(g.get('verbunden_seit') or 0), 'zugang_bis': int(g.get('zugang_bis') or 0),
             'vorgang': {'user_code': v['user_code'], 'uri': v['uri'], 'bis': int(v['bis'])} if v and int(v.get('bis', 0)) > jetzt else None,
-            'fehler': str(g.get('fehler') or '')[:300]}
+            'fehler': str(g.get('fehler') or '')[:300], 'zertifikat': fingerabdruck(g['ca_pem']) if g.get('ca_pem') else ''}
 
 
 # ---- HTTP --------------------------------------------------------------------------------------------------------
-def _kontext(t2: dict) -> ssl.SSLContext:
-    if t2.get('pin') and t2.get('ca_pem'):
+def _pem(t2: dict, g: dict | None) -> str:
+    """Fest hinterlegtes Zertifikat: das eigene des Anmeldeservers, sonst das der FHIR-Verbindung (nur wenn dort fest hinterlegt)."""
+    if g and g.get('ca_pem'):
+        return g['ca_pem']
+    return t2['ca_pem'] if t2.get('pin') and t2.get('ca_pem') else ''
+
+
+def _kontext(t2: dict, g: dict | None = None) -> ssl.SSLContext:
+    if _pem(t2, g):
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE                  # nur der Fingerabdruck zählt (unten geprüft)
@@ -101,20 +119,22 @@ def _kontext(t2: dict) -> ssl.SSLContext:
     return ssl.create_default_context(cadata=t2['ca_pem']) if t2.get('ca_pem') else ssl.create_default_context()
 
 
-def _post(t2: dict, url: str, felder: dict, client_id: str, secret: str) -> tuple[int, dict]:
+def _post(t2: dict, url: str, felder: dict, client_id: str, secret: str, g: dict | None = None) -> tuple[int, dict]:
     """POST (Form) an den Anmeldeserver; Client-Authentifizierung nur im Kopf. Liefert Status und JSON (ohne Body: {})."""
     u = urllib.parse.urlparse(url)
     if u.scheme != 'https' or not u.hostname:
         raise Fehler('Adresse des Anmeldeservers ungültig.')
     basic = base64.b64encode(f'{urllib.parse.quote(client_id, safe="")}:{urllib.parse.quote(secret, safe="")}'.encode()).decode()
     body = urllib.parse.urlencode(felder).encode()
-    conn = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=15, context=_kontext(t2))
+    conn = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=15, context=_kontext(t2, g))
+    pem = _pem(t2, g)
     try:
         conn.connect()
-        if t2.get('pin') and t2.get('ca_pem'):
-            soll = hashlib.sha256(ssl.PEM_cert_to_DER_cert(t2['ca_pem'])).digest()
-            if hashlib.sha256(conn.sock.getpeercert(binary_form=True)).digest() != soll:
-                raise Fehler('Der Anmeldeserver von T2med zeigt ein anderes Zertifikat als die FHIR-Verbindung. Bitte prüfen, ob die Adresse stimmt.')
+        if pem and hashlib.sha256(conn.sock.getpeercert(binary_form=True)).hexdigest() != fingerabdruck(pem):
+            if g and g.get('ca_pem'):
+                raise Fehler('Der Anmeldeserver von T2med zeigt ein anderes Zertifikat als hinterlegt. Bitte das Zertifikat des Anmeldeservers neu abrufen und prüfen.')
+            raise Fehler('Der Anmeldeserver von T2med hat ein eigenes Zertifikat (nicht das der FHIR-Verbindung). Bitte unten „Zertifikat des '
+                         'Anmeldeservers abrufen“, den Fingerabdruck prüfen und übernehmen.')
         conn.request('POST', u.path or '/', body, {'Authorization': 'Basic ' + basic, 'Content-Type': 'application/x-www-form-urlencoded',
                                                    'Accept': 'application/json'})
         r = conn.getresponse()
@@ -147,7 +167,7 @@ def starten(t2: dict | None, g: dict | None, jetzt: int | None = None) -> dict:
         raise Fehler('Bitte zuerst Client-ID und Client-Secret eintragen.')
     jetzt = int(time.time()) if jetzt is None else jetzt
     url, _ = adressen(t2['base_url'], g.get('auth_url', ''))
-    status, d = _post(t2, url, {'client_id': g['client_id'], 'scope': SCOPE}, g['client_id'], g['client_secret'])
+    status, d = _post(t2, url, {'client_id': g['client_id'], 'scope': SCOPE}, g['client_id'], g['client_secret'], g)
     if status != 200:
         raise Fehler(_meldung(d))
     code, nutzer = d.get('device_code'), d.get('user_code')
@@ -186,7 +206,7 @@ def abfragen(t2: dict, g: dict, jetzt: int | None = None, sofort: bool = False) 
     if not sofort and jetzt < int(v.get('naechste', 0)):
         return None
     _, url = adressen(t2['base_url'], g.get('auth_url', ''))
-    status, d = _post(t2, url, {'grant_type': GRANT_GERAET, 'device_code': v['device_code'], 'client_id': g['client_id']}, g['client_id'], g['client_secret'])
+    status, d = _post(t2, url, {'grant_type': GRANT_GERAET, 'device_code': v['device_code'], 'client_id': g['client_id']}, g['client_id'], g['client_secret'], g)
     if status == 200:
         tok = _tokens_uebernehmen(g, d, jetzt)
         if not g.get('refresh_token'):
@@ -214,7 +234,7 @@ def erneuern(t2: dict, g: dict, jetzt: int | None = None, immer: bool = False) -
         return None
     _, url = adressen(t2['base_url'], g.get('auth_url', ''))
     try:
-        status, d = _post(t2, url, {'grant_type': 'refresh_token', 'refresh_token': g['refresh_token'], 'client_id': g['client_id']}, g['client_id'], g['client_secret'])
+        status, d = _post(t2, url, {'grant_type': 'refresh_token', 'refresh_token': g['refresh_token'], 'client_id': g['client_id']}, g['client_id'], g['client_secret'], g)
     except Fehler as e:
         g['fehler'] = str(e)                          # Netz weg: Anmeldung bleibt, nächster Versuch beim nächsten Lauf
         return None

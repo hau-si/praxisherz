@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.207
+
+- **Device Flow: eigenes Zertifikat des Anmeldeservers** (Fehler vom Nutzer gemeldet: „Der Anmeldeserver von T2med zeigt ein anderes
+  Zertifikat als die FHIR-Verbindung“). Der Anmeldeserver von T2med (Port 16596) hat ein eigenes Zertifikat. Unter Einrichtung → T2med →
+  „Anmeldung ohne Aufruf aus der Akte“ gibt es jetzt „Zertifikat des Anmeldeservers abrufen“ mit Fingerabdruck und „Übernehmen und fest
+  hinterlegen“ (wie bei der FHIR-Verbindung). Ohne eigenes Zertifikat gilt weiter das feste Zertifikat der FHIR-Verbindung; die Meldung
+  sagt jetzt, was zu tun ist. Ein neues Secret behält das Zertifikat, eine andere Adresse des Anmeldeservers verwirft es. Test mit
+  getrennten Zertifikaten in `tests/core/test_t2med_geraet.py`. Nicht mit echtem T2med geprüft.
+
 ## 0.22.0-beta.206
 
 - **Nach „Basis wiederherstellen“ funktionierten Export, Drucker und Sicherung der Module nicht mehr** (Fehler seit beta.203, gefunden von der
