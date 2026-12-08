@@ -25,6 +25,8 @@ try {
             $abgleichFehler = $x;
             echo 'Abgleich: Fehler ' . get_class($x) . "\n";
         }
+        // Echtheitsprüfung des Briefkastens (zufällig alle 20–90 Minuten); Fehler dürfen den Abgleich nie stören.
+        try { KienzleFragebogen\Pruefung::lauf(); } catch (Throwable) { echo "Briefkastenprüfung: Fehler\n"; }
         // Automatisch nach T2med (nur mit gültigem Zugang aus einem Start in T2med); nur Zahlen ins Protokoll.
         $u = KienzleFragebogen\Uebertragung::automatisch(fb_modul(), fb_fhir(), Speicher::wert('praxis'));
         if ($u['abgelegt'] + $u['kontakt'] + $u['fehler'] > 0) echo 'T2med: ' . $u['abgelegt'] . ' abgelegt, ' . $u['kontakt'] . ' Kontaktdaten, ' . $u['fehler'] . ' Fehler' . "\n";

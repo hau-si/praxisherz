@@ -1,5 +1,14 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.37
+
+- **Echtheitsprüfung des Briefkastens** (Wunsch des Nutzers 08.12.2026): `src/Pruefung.php` ruft in zufälligen Abständen (20–90 Minuten, aus dem Abgleich-Dienst) die öffentlichen
+  Seiten (`/f/…`, `/b`, `/t/…`) und alle darin verlinkten Skripte und Stile wie ein Patient ab (wechselnde Browserkennung, zufällige Adressen, keine Patientendaten) und prüft:
+  strenge Content-Security-Policy, nur bekannte Dateien aus dem eigenen Ordner, nichts Eingebettetes, keine Ereignis-Attribute/iframes, SHA-256 gegen `briefkasten-soll.json`.
+  Bei Abweichung: roter Hinweis (Seitenleiste, Überblick, Einstellungen → Briefkasten), Einstellung „Neue Einladungen sperren“ (Vorgabe aus). Knopf „Auf Veränderung prüfen“.
+  Unbekannte Briefkasten-Versionen sind nur „nicht vergleichbar“ (kein Alarm). Grenze: Ein Angreifer könnte der Prüfung die echten Dateien zeigen (Frühwarnung, kein Beweis).
+  Den Briefkasten auf dem Webspace müssen Sie dafür nicht aktualisieren. Soll-Prüfsummen mit `scripts/briefkasten-soll.py` (Test in `tests/run-all.sh`). Nicht mit echtem Webspace.
+
 ## 0.1.0-beta.36
 
 - **Ablage ohne geöffnete Akte** (Wunsch des Nutzers): Einstellungen → „Auch ohne geöffnete Akte ablegen“ (Vorgabe aus, nur nach Freigabe

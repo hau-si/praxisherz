@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.219",
+    "punkte": [
+      {"titel": "Fragebogen: Briefkasten wird auf Veränderung geprüft", "text": "Ihr Server prüft in unregelmäßigen Abständen, ob der Briefkasten auf dem Webspace unverändert ist. Bei einer Abweichung erscheint eine rote Warnung; neue Einladungen lassen sich auf Wunsch sperren.", "link": "/fragebogen/einstellungen#briefkasten", "modul": "fragebogen"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.205",
     "punkte": [
       {"titel": "Module aktualisieren sich nachts von selbst", "text": "Der nächtliche Lauf scheiterte bisher unbemerkt. Bricht ein Update ab, läuft Praxisherz jetzt mit der bisherigen Version weiter.", "link": "/verwaltung/module", "modul": "admin"},
