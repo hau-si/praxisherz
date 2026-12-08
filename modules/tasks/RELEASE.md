@@ -1,5 +1,9 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.29
+
+- Beschreibung (`README.md`): Handscanner Inateck BCST-73 als getestet und empfohlen genannt (Angabe des Nutzers). Keine Änderung am Programm.
+
 ## 0.1.0-beta.28
 
 - **„Alle n Tage“:** Wird der Beginn oder der Abstand einer Aufgabe geändert, gelten alte Haken nicht mehr für die neuen Durchgänge. Die Aufgabe
