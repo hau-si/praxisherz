@@ -16,7 +16,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Automatisch:** Urlaub mit Vertretungspraxen, Feiertage und Sonderöffnungen aus Praxis → Öffnungszeiten; bei stundenweiser Schließung zeigt die Karte die verbleibenden Sprechzeiten.
 - **Öffnungszeiten-Karte** (`[praxisherz_oeffnungszeiten]`): Sprechzeiten, „jetzt geöffnet / Mittagspause / geschlossen“, außerhalb der Sprechzeiten
   der ärztliche Bereitschaftsdienst.
-- **Praxis bewerten:** Knopf auf der Homepage (schwebend oder per Kurzcode `[praxisherz_bewertung]`), der zur anonymen Bewertung des Moduls Fragebogen führt.
+- **Praxis bewerten:** Knopf auf der Homepage (schwebend oder per Kurzcode `[praxisherz_bewertung]`), der zur anonymen Bewertung des Moduls Fragebogen führt. Dieselbe Bewertung steht als Kachel „Feedback“ in der Online-Anfrage.
   Einschalten unter Homepage → Einrichtung → „Praxis bewerten“; Fragen und Auswertung stehen im Modul Fragebogen.
 - **Online-Anfrage** (Termin buchen, Rezept, Überweisung, Sonstiges): Kacheln mit Symbol über den schwebenden Knopf auf jeder Seite oder den Kurzcode `[praxisherz_anfrage]`.
   Rezept, eine oder mehrere Überweisungen und Sonstiges lassen sich gemeinsam ankreuzen; Name, Geburtsdatum und Telefon nur einmal, „+ Weiteres Anliegen“

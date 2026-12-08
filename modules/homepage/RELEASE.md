@@ -1,5 +1,13 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.26
+
+- **Kachel „Feedback“** in der Online-Anfrage (Plugin 0.8.1, Wunsch des Nutzers 08.12.2026): führt in einer neuen Seite zur anonymen Praxis-Bewertung
+  (Modul Fragebogen). Erscheint nur, wenn „Praxis bewerten“ unter Homepage → Einrichtung eingerichtet ist.
+- **Plugin-Update wirkt sofort:** Nach einer automatischen Aktualisierung des Plugins überträgt das Modul gleich noch einmal. Vorher verwarf das alte
+  Plugin neue Einstellungen (z. B. den Link zur Terminbuchung) bis zur nächsten Übertragung.
+- Nur mit nachgebautem WordPress und Chromium geprüft.
+
 ## 0.1.0-beta.25
 
 - **Online-Anfrage mit Kacheln, mehreren Anliegen und Terminbuchung** (Plugin 0.8.0, Wunsch des Nutzers 08.12.2026, Wahl: Entwurf A „Kacheln zum Ankreuzen“):

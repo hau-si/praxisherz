@@ -249,6 +249,11 @@ ob_start(); do_action('wp_footer'); $fuss = ob_get_clean();
 check(str_contains($fuss, '<span>Termin · Rezept · Überweisung</span>') && substr_count($fuss, 'href="https://termine.example.org/praxis?a=1&amp;b=2" target="_blank" rel="noopener"') === 2
     && str_contains($fuss, 'class="ph-af-neu">+ Weiteres Anliegen') && str_contains($fuss, '+ weitere Überweisung') && str_contains($fuss, 'data-max="' . Anfragen::MAX_UEBERWEISUNGEN . '"')
     && substr_count($fuss, 'type="checkbox" name="art"') === 2 && str_contains($fuss, 'form="ph-af-f-form"') && str_contains($fuss, '<form class="ph-af" id="ph-af-f-form"'), 'Kacheln mit Termin (neue Seite), mehrere Überweisungen, weiteres Anliegen');
+check(!str_contains($fuss, 'ph-af-feedback'), 'ohne Bewertung keine Kachel Feedback');
+update_option('praxisherz_bewertung', ['link' => 'https://briefkasten.example.org/b#' . str_repeat('A', 22) . '.h', 'text' => 'Praxis bewerten', 'knopf' => false]);
+$mitFb = ($GLOBALS['wp_kurzcodes']['praxisherz_anfrage'])();
+check(str_contains($mitFb, 'class="ph-af-kachel ph-af-feedback" href="https://briefkasten.example.org/b#' . str_repeat('A', 22) . '.h" target="_blank" rel="noopener nofollow"') && str_contains($mitFb, '<b>Feedback'), 'Kachel Feedback zur anonymen Bewertung');
+delete_option('praxisherz_bewertung');
 update_option('praxisherz_anfrage', ['schluessel' => $fh['schluessel'], 'arten' => [], 'knopf' => true, 'termin' => 'https://termine.example.org/praxis']);
 $nur = ($GLOBALS['wp_kurzcodes']['praxisherz_anfrage'])();
 check(str_contains($nur, 'Termin buchen') && !str_contains($nur, '<form'), 'nur Terminbuchung: Kachel ohne Formular');
