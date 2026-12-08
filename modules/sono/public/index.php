@@ -114,6 +114,7 @@ try {
         if ($methode !== 'POST' || !$r['start'] || $fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
         $p = Start::einloesen((string)($_POST['code'] ?? ''));
         if (!$p) $json(['error' => 'Startlink abgelaufen oder schon verwendet. Bitte erneut aus T2med öffnen.'], 410);
+        Import::ausT2med($p);                                   // übernommene Bilder dieser Patientennummer bekommen Name und Geburtsdatum
         // Gibt es für diesen Patienten schon eine offene Untersuchung, geht es dorthin (z. B. zum Übertragen); sonst zu „Neue Untersuchung“.
         $s = Speicher::pdo()->prepare("SELECT id FROM studien WHERE kontext = ? AND status IN ('warteliste', 'bilder', 'befund') ORDER BY CASE status WHEN 'warteliste' THEN 1 ELSE 0 END, erstellt DESC LIMIT 1");
         $s->execute([$p['kontext']]);
@@ -266,6 +267,7 @@ try {
                     $geraet = (int)($_POST['geraet'] ?? 0);
                     if ($geraet <= 0 && Geraete::fuerPlatz($k->arbeitsplatz()) === -1) throw new InvalidArgumentException('Bitte das Gerät wählen, an dem untersucht wird.');
                     $neu = Studien::anlegen($patient ?? ['name' => $_POST['name'] ?? '', 'geburtsdatum' => $_POST['geburtsdatum'] ?? '', 'nummer' => $_POST['nummer'] ?? ''], (string)($_POST['art'] ?? ''), $geraet, $patient ? 't2med' : 'hand', $wer, $patient ? $kontext : '');
+                    if ($patient) Import::ausT2med($patient);           // nur geprüfte Daten aus T2med, nie von Hand eingegebene
                     Geraete::wahlMerken($k->arbeitsplatz(), $geraet);
                     sono_weiter(Ansicht::u('/', ['id' => $neu]), 'Der Patient steht jetzt auf der Warteliste des Geräts.', '', true);
                 case '/ art':
@@ -284,6 +286,13 @@ try {
                     $darf($r['befund']);
                     Studien::uebernehmen($k, $id, (int)($_POST['von'] ?? 0), $wer);
                     sono_weiter($hier, 'Befund der Voruntersuchung übernommen. Bitte durchsehen.');
+                case '/ befund-uebernahme':
+                    $darf($r['befund']);
+                    $v = Studien::eins($id) ?? throw new InvalidArgumentException('Untersuchung nicht gefunden.');
+                    $kontext = Start::kontextFuer($v);
+                    $neu = Studien::ausUebernahme($id, (string)($_POST['art'] ?? ''), $wer, $kontext);
+                    sono_weiter(Ansicht::u('/', ['id' => $neu]), $kontext !== '' ? 'Neue Untersuchung mit den übernommenen Bildern angelegt. Der Befund lässt sich an T2med übertragen.'
+                        : 'Neue Untersuchung mit den übernommenen Bildern angelegt. Zum Übertragen an T2med den Patienten einmal aus T2med in Sono öffnen.');
                 case '/ senden':
                 case '/ abschliessen':
                     $darf($r['befund']);

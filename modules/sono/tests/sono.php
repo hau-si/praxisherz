@@ -423,6 +423,35 @@ $ib = Speicher::pdo()->query('SELECT nr, zeit FROM bilder WHERE studie = ' . (in
 check(count($is) === 1 && array_column($ib, 'nr') == [1, 3], 'laufende Nummer aus dem Dateinamen bleibt: ' . json_encode($ib));
 check(date('Y-m-d H:i:s', (int)$ib[0]['zeit']) === '2026-10-15 17:29:37' && date('H:i', (int)$is[0]['erstellt']) === '17:30', 'Uhrzeit aus dem Dateinamen: ' . json_encode([$ib, $is[0]['erstellt']]));
 check(Uebertragung::ablage($k) === 0, 'Übernommenes geht nicht in den Netzwerkordner');
+// Name und Geburtsdatum kommen aus einem Aufruf aus T2med (gleiche Patientennummer, führende Nullen zählen nicht)
+$i35 = Studien::eins((int)$is[0]['id']);
+check($i35['vorname'] === '' && $i35['nachname'] === '' && str_contains(Ansicht::fertig($i35, [], true), 'aus T2med in Sono geöffnet') && !str_contains(Ansicht::fertig($i35, [], true), 'befund-uebernahme'), 'ohne Namen: Hinweis statt Knopf');
+wirft(fn() => Studien::ausUebernahme((int)$i35['id'], 'abdomen', 'anna'), 'ohne Name und Geburtsdatum kein neuer Befund');
+$p35 = ['nummer' => '0035', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'geschlecht' => 'm', 'pid' => 'pat-35'];
+$hand = Studien::anlegen(['name' => 'Falsch Name', 'geburtsdatum' => '1999-01-01', 'nummer' => '35'], 'abdomen', 0, 'hand', 'anna');
+check(Studien::eins((int)$is[0]['id'])['nachname'] === '', 'von Hand angelegte Untersuchung ergänzt Übernahmen nicht');
+Studien::loeschen($hand);
+check(Import::ausT2med($p35) === 1, 'übernommene Untersuchung ergänzt');
+$i35 = Studien::eins((int)$i35['id']);
+check([$i35['name'], $i35['vorname'], $i35['nachname'], $i35['geburtsdatum'], $i35['geschlecht'], $i35['pid']] === ['Max Mustermann', 'Max', 'Mustermann', '1970-04-01', 'm', 'pat-35'], 'Name, Geburtsdatum, Geschlecht aus T2med: ' . json_encode($i35));
+check(Import::ausT2med($p35) === 0 && Import::ausT2med(['nummer' => '36', 'vorname' => 'Erika', 'nachname' => 'Beispiel']) === 0 && Import::ausT2med(['nummer' => '', 'vorname' => 'X', 'nachname' => 'Y']) === 0, 'nichts doppelt, andere oder fehlende Nummer ändern nichts');
+check(Speicher::pdo()->query("SELECT name FROM import_patienten WHERE nummer = '35'")->fetchColumn() === 'Max Mustermann', 'spätere Übernahmen dieser Nummer kennen den Namen');
+check(str_contains(Ansicht::fertig($i35, [], true), 'value="befund-uebernahme"') && !str_contains(Ansicht::fertig($i35, [], false), 'befund-uebernahme'), 'Knopf „Befund anlegen“ nur mit Recht');
+// neuer Befund zu den übernommenen Bildern: neue Untersuchung mit Kopien, Übernahme bleibt
+check(Start::kontextFuer($i35) === '', 'kein Kontext für diesen Patienten');
+Speicher::pdo()->prepare('INSERT INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute(['ctx-35', json_encode($p35), '', time() + 600]);
+check(Start::kontextFuer($i35) === 'ctx-35', 'Kontext desselben Patienten gefunden');
+$nb = Studien::ausUebernahme((int)$i35['id'], 'abdomen', 'anna', Start::kontextFuer($i35));
+$ns = Studien::eins($nb);
+$nbb = Studien::bilder($nb);
+check($ns['status'] === 'befund' && $ns['quelle'] === 't2med' && $ns['kontext'] === 'ctx-35' && $ns['nummer'] === '35' && $ns['art'] === 'abdomen' && $ns['name'] === 'Max Mustermann'
+    && count($nbb) === 2 && Studien::datei($nbb[0]) !== null && Studien::datei($nbb[0], 'klein') !== null && (int)$nbb[0]['abgelegt'] === 1
+    && count(Studien::bilder((int)$i35['id'])) === 2 && Studien::eins((int)$i35['id'])['quelle'] === 'import', 'neuer Befund mit kopierten Bildern: ' . json_encode([$ns, $nbb]));
+check(Uebertragung::ablage($k) === 0, 'kopierte Bilder gehen nicht noch einmal in den Netzwerkordner');
+wirft(fn() => Studien::ausUebernahme($nb, 'abdomen', 'anna'), 'nur aus übernommenen Untersuchungen');
+wirft(fn() => Studien::ausUebernahme((int)$i35['id'], 'gibtsnicht', 'anna'), 'unbekannte Untersuchungsart');
+Studien::loeschen($nb);
+Speicher::pdo()->exec("DELETE FROM kontexte WHERE kontext = 'ctx-35'");
 wirft(fn() => Uebertragung::oeffnen((int)$imp[0]['id']), 'Übernommenes lässt sich nicht öffnen');
 // spätere echte Untersuchung desselben Patienten sieht die übernommene als Voruntersuchung
 $neu = Studien::anlegen(['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburtsdatum' => '1958-08-12', 'nummer' => '2233'], 'abdomen', 0, 'hand', 'anna');

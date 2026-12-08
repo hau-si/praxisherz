@@ -77,6 +77,17 @@ final class Start {
         return is_array($p) ? $p + ['kontext' => $kontext, 'bis' => (int)$z['bis']] : null;
     }
 
+    /** Neuester gültiger Kontext aus T2med für denselben Patienten wie $s (gleiche Patientennummer bzw. Name und Geburtsdatum), sonst ''. */
+    public static function kontextFuer(array $s, ?int $jetzt = null): string {
+        $q = Speicher::pdo()->prepare('SELECT kontext, patient FROM kontexte WHERE bis >= ? ORDER BY bis DESC LIMIT 200');
+        $q->execute([$jetzt ?? time()]);
+        foreach ($q->fetchAll() as $z) {
+            $p = json_decode((string)$z['patient'], true);
+            if (is_array($p) && Studien::gleicherPatient($s, $p + ['nummer' => '', 'name' => '', 'geburtsdatum' => ''])) return (string)$z['kontext'];
+        }
+        return '';
+    }
+
     public static function token(\KienzleModul $k, string $kontext, ?int $jetzt = null): ?string {
         if (self::patient($kontext, $jetzt) === null) return null;
         $s = Speicher::pdo()->prepare('SELECT token FROM kontexte WHERE kontext = ?');
