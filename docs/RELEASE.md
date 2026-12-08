@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.212
+
+- **Alle Bilder neu erzeugt** (Wunsch des Nutzers): Die Bildschirmfotos in `docs/screenshots` (Haupt-README und READMEs der Module) zeigen
+  jetzt die aktuelle Oberfläche, u. a. die Seitenleiste mit neutralem Logo und der Farbe der Person nur im Bereich mit Avatar und Name
+  (manche Bilder zeigten noch den früheren Eintrag „Mein Konto“ ohne Farbe). Nur erfundene Daten. Keine Änderung am Programm.
+
 ## 0.22.0-beta.211
 
 - **T2med-Zugriff der Module an einer Stelle** (Entscheidung des Nutzers 08.12.2026): Signatur, Fragebogen, Sono und Telefon hatten je eine
