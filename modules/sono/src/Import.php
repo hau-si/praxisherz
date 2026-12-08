@@ -114,6 +114,35 @@ final class Import {
             ->execute([$p['name'], $p['vorname'], $p['nachname'], $p['geburtsdatum'], $p['geschlecht'], $p['nummer']]);
     }
 
+    /**
+     * Patient aus einem Aufruf aus T2med (Deep Link): übernommene Untersuchungen mit derselben Patientennummer (führende Nullen zählen
+     * nicht) bekommen Name, Geburtsdatum und Geschlecht, soweit sie fehlen; spätere Übernahmen dieser Nummer ebenso. T2med erlaubt keine
+     * Suche nach der Patientennummer, deshalb geht das nur, wenn der Patient einmal aus T2med in Sono geöffnet wird. Liefert die Zahl der
+     * ergänzten Untersuchungen.
+     */
+    public static function ausT2med(array $p): int {
+        $nummer = Studien::nummerGleich((string)($p['nummer'] ?? ''));
+        $vor = self::sauber((string)($p['vorname'] ?? ''), 80);
+        $nach = self::sauber((string)($p['nachname'] ?? ''), 80);
+        if ($nummer === '' || !preg_match('/^[A-Za-z0-9]{1,32}$/D', $nummer) || ($vor === '' && $nach === '')) return 0;
+        $name = self::sauber((string)($p['name'] ?? ''), 160);
+        if ($name === '') $name = trim($vor . ' ' . $nach);
+        $geb = Studien::datum((string)($p['geburtsdatum'] ?? '')) ?? '';
+        $ges = in_array($p['geschlecht'] ?? '', ['m', 'w', 'd'], true) ? (string)$p['geschlecht'] : '';
+        $pid = self::sauber((string)($p['pid'] ?? ''), 64);
+        $pdo = Speicher::pdo();
+        $ohne = "vorname = '' AND nachname = ''";
+        $s = $pdo->prepare("UPDATE studien SET name = CASE WHEN $ohne THEN ? ELSE name END, vorname = CASE WHEN $ohne THEN ? ELSE vorname END,
+            nachname = CASE WHEN $ohne THEN ? ELSE nachname END, geburtsdatum = CASE WHEN geburtsdatum = '' THEN ? ELSE geburtsdatum END,
+            geschlecht = CASE WHEN geschlecht = '' THEN ? ELSE geschlecht END, pid = CASE WHEN pid = '' THEN ? ELSE pid END
+            WHERE quelle = 'import' AND nummer != '' AND (CASE WHEN ltrim(nummer, '0') = '' THEN '0' ELSE ltrim(nummer, '0') END) = ?
+              AND (($ohne) OR (geburtsdatum = '' AND ? != '') OR (geschlecht = '' AND ? != '') OR (pid = '' AND ? != ''))");
+        $s->execute([$name, $vor, $nach, $geb, $ges, $pid, $nummer, $geb, $ges, $pid]);
+        $pdo->prepare('INSERT OR REPLACE INTO import_patienten (nummer, name, vorname, nachname, geburtsdatum, geschlecht) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$nummer, $name, $vor, $nach, $geb, $ges]);
+        return $s->rowCount();
+    }
+
     /** Übernommene Untersuchung eines Patienten an einem Tag (anlegen, wenn es sie noch nicht gibt). */
     private static function studie(array $z, string $datum, int $jetzt): int {
         $pdo = Speicher::pdo();
@@ -122,8 +151,8 @@ final class Import {
         $s->execute([$uid]);
         $id = $s->fetchColumn();
         if ($id !== false) return (int)$id;
-        $p = $pdo->prepare('SELECT * FROM import_patienten WHERE nummer = ?');
-        $p->execute([$z['nummer']]);
+        $p = $pdo->prepare('SELECT * FROM import_patienten WHERE nummer IN (?, ?) ORDER BY nummer = ? DESC LIMIT 1');
+        $p->execute([$z['nummer'], Studien::nummerGleich((string)$z['nummer']), $z['nummer']]);
         $pat = $p->fetch() ?: ['name' => $z['name'] !== '' ? $z['name'] : 'Patient ' . $z['nummer'], 'vorname' => '', 'nachname' => '', 'geburtsdatum' => '', 'geschlecht' => ''];
         $zeit = (int)strtotime($datum . ' ' . ($z['uhrzeit'] ?? '12:00:00'));
         $pdo->beginTransaction();

@@ -195,7 +195,14 @@ $a = js(aufruf($dir, '/sono/import', ALLE, 'admin', null, $kopf + ['HTTP_X_SONO_
 check(($a['stand'] ?? '') === 'bild', 'Bild übernommen: ' . json_encode($a));
 check(code(aufruf($dir, '/sono/import', ALLE, 'mitarbeiter', null, $kopf + ['HTTP_X_SONO_PFAD' => 'x/a.jpg'], $jpg)) === 403, 'Übernahme nur für Admins');
 $s = db($dir)->query("SELECT * FROM studien WHERE quelle = 'import'")->fetch();
-check($s && $s['nummer'] === '815' && $s['name'] === 'Mustermann', 'übernommene Untersuchung');
+// Patient 815 war vorher aus T2med geöffnet (Startcode oben): Name und Geburtsdatum kommen von dort, nicht aus dem Ordnernamen
+check($s && $s['nummer'] === '815' && $s['name'] === 'Erika Musterfrau' && $s['geburtsdatum'] === '1958-08-12', 'übernommene Untersuchung: ' . json_encode($s));
+$o = aufruf($dir, '/sono/?id=' . (int)$s['id'], ALLE);
+check(str_contains($o, 'value="befund-uebernahme"'), 'Knopf „Befund anlegen“ an der Übernahme');
+$o = aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['aktion' => 'befund-uebernahme', 'id' => (string)$s['id'], 'art' => 'abdomen']));
+$nb = db($dir)->query("SELECT * FROM studien WHERE quelle != 'import' AND nummer = '815' ORDER BY id DESC LIMIT 1")->fetch();
+check($nb && $nb['status'] === 'befund' && $nb['art'] === 'abdomen' && $nb['kontext'] === 'ctx-a' && (int)db($dir)->query('SELECT COUNT(*) FROM bilder WHERE studie = ' . (int)$nb['id'])->fetchColumn() === 1,
+    'neuer Befund zur Übernahme mit Kontext aus T2med: ' . json_encode($nb));
 $bid = (int)db($dir)->query('SELECT id FROM bilder WHERE studie = ' . (int)$s['id'])->fetchColumn();
 check(str_starts_with(aufruf($dir, "/sono/bild/$bid", 'auftrag'), "\xFF\xD8") && str_starts_with(aufruf($dir, "/sono/bild/$bid?g=k", 'auftrag'), "\xFF\xD8") && code(aufruf($dir, '/sono/bild/999', 'auftrag')) === 404, 'Bild und Vorschaubild');
 $a = js(aufruf($dir, '/sono/bild-wahl', ALLE, 'mitarbeiter', null, $kopf, json_encode(['bild' => $bid, 'an' => true])));

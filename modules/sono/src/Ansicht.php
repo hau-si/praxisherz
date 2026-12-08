@@ -293,7 +293,17 @@ final class Ansicht {
     // ---- abgeschlossene Untersuchung -------------------------------------------------------------------------------------------------------
     public static function fertig(array $s, array $text, bool $befundRecht): string {
         $o = '<section class="card" id="so-fertig"><div class="so-kartenkopf"><h2>Befund</h2><span class="tag ok">' . ($s['quelle'] === 'import' ? 'Übernommen' : 'Abgeschlossen am ' . date('d.m.Y', (int)$s['uebertragen'])) . '</span></div>';
-        if ($s['quelle'] === 'import') return $o . '<p class="hinweis">Diese Bilder stammen aus einem früheren Bilderordner und dienen dem Vergleich. Einen Befundtext gibt es dazu hier nicht.</p></section>';
+        if ($s['quelle'] === 'import') {
+            $o .= '<p class="hinweis">Diese Bilder stammen aus einem früheren Bilderordner und dienen dem Vergleich. Einen Befundtext gibt es dazu hier nicht.</p>';
+            if ($s['vorname'] === '' && $s['nachname'] === '' || $s['geburtsdatum'] === '')
+                return $o . '<p class="hinweis">Name oder Geburtsdatum fehlen. Sie werden ergänzt, sobald der Patient einmal aus T2med in Sono geöffnet wird (über die Patientennummer).</p></section>';
+            if (!$befundRecht) return $o . '</section>';
+            $arten = '';
+            foreach (Bausteine::ARTEN as $a => $t) $arten .= '<option value="' . sono_h($a) . '">' . sono_h($t) . '</option>';
+            return $o . '<form method="post" action="' . sono_h(self::u('/')) . '" class="so-abschluss">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="befund-uebernahme"><input type="hidden" name="id" value="' . (int)$s['id'] . '">'
+                . '<label>Neuer Befund zu diesen Bildern <select name="art" required>' . $arten . '</select></label> <button class="mit-icon" type="submit">' . self::ico('bearbeiten') . 'Befund anlegen</button>'
+                . '<p class="hinweis">Legt eine neue Untersuchung mit Kopien der Bilder an. Den Befund schreiben Sie dort wie gewohnt und übertragen ihn bei Bedarf an T2med (dafür den Patienten aus T2med in Sono öffnen).</p></form></section>';
+        }
         $o .= '<div class="so-lesen">' . self::befundText($text) . '</div><p class="hinweis">' . sono_h(($s['kontext'] !== '' ? 'An T2med übertragen' : 'Ohne T2med abgeschlossen') . ($s['uebertragen_von'] !== '' ? ' von ' . $s['uebertragen_von'] : '') . '.') . '</p>'
             . '<div class="so-abschluss"><span class="so-knoepfe"><a class="button secondary mit-icon" href="' . sono_h(self::u('/pdf/' . (int)$s['id'])) . '" target="_blank" rel="noopener">' . self::ico('pdf') . 'PDF ansehen</a>';
         if ($befundRecht) {

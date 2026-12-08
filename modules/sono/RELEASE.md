@@ -1,5 +1,20 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.19
+
+- **Übernommene Bilder: Name und Geburtsdatum aus T2med** (Wunsch des Nutzers): Jeder Aufruf aus T2med (`/start-einloesen`, alle Starter)
+  ergänzt übernommene Untersuchungen mit derselben Patientennummer (führende Nullen zählen nicht) um Name, Geburtsdatum, Geschlecht und die
+  Patienten-ID, soweit sie fehlen (`Import::ausT2med`); spätere Übernahmen dieser Nummer bekommen den Namen ebenfalls (`import_patienten`).
+  Ebenso beim Anfordern einer Untersuchung aus dem T2med-Kontext („Auf die Warteliste“). Einzeln je Patient, keine Massenabfrage: T2med
+  erlaubt keine Suche nach der Patientennummer und keine Liste aller Patienten (auch nicht mit dem Device Flow). Übernommen werden nur Daten,
+  die T2med zum Kontext geliefert hat; von Hand eingegebene Namen ergänzen übernommene Untersuchungen nie.
+- **Neuer Befund zu übernommenen Bildern** (Wunsch des Nutzers): An einer übernommenen Untersuchung mit Name und Geburtsdatum gibt es „Neuer
+  Befund zu diesen Bildern“ mit Wahl der Untersuchungsart (Aktion `befund-uebernahme`, Recht `befund`). `Studien::ausUebernahme` legt eine neue
+  Untersuchung im Stand „Befund“ an und kopiert die Bilder (Voll, Vorschau, Film; gelten als abgelegt, gehen nicht noch einmal in den
+  Netzwerkordner); die Übernahme bleibt unverändert. Ist der Patient gerade aus T2med geöffnet (`Start::kontextFuer`), bekommt sie den Kontext
+  und lässt sich übertragen; sonst später beim nächsten Aufruf aus T2med. Ohne Name/Geburtsdatum steht ein Hinweis statt des Knopfs.
+  Braucht wie beta.18 Basis 0.22.0-beta.211. Tests in `tests/sono.php` und `tests/seiten.php`. Nicht mit echtem T2med, nicht auf der VM.
+
 ## 0.1.0-beta.18
 
 - **T2med-Zugriff über die Basis:** Für die Praxis ändert sich nichts Sichtbares; Anfragen, Prüfung des Zertifikats und Fehlermeldungen kommen jetzt aus der Basis (`\KienzleFhir`). Braucht Basis 0.22.0-beta.211 oder neuer (`core_api = "4"`); eine ältere Basis lehnt das Modul ab, also zuerst die Basis aktualisieren. Nicht gegen echtes T2med und nicht auf der VM geprüft.

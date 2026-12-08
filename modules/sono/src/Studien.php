@@ -291,6 +291,37 @@ final class Studien {
         return self::befundSpeichern($k, $id, ['organe' => $alt['organe'], 'werte' => $neu['werte'], 'beurteilung' => $alt['beurteilung'], 'hand' => $alt['hand']], $wer);
     }
 
+    /**
+     * Neuer Befund zu übernommenen Bildern: legt eine neue Untersuchung der gewählten Art für denselben Patienten an und kopiert die
+     * Bilder dorthin (die Übernahme selbst bleibt unverändert). Mit gültigem Kontext aus T2med lässt sich der Befund übertragen; ohne
+     * bekommt die neue Untersuchung den Kontext beim nächsten Aufruf des Patienten aus T2med (kontextAnhaengen). Die kopierten Bilder
+     * gelten als abgelegt (sie liegen schon im alten Bilderordner).
+     */
+    public static function ausUebernahme(int $von, string $art, string $wer, string $kontext = '', ?int $jetzt = null): int {
+        $v = self::eins($von);
+        if (!$v || $v['quelle'] !== 'import') throw new \InvalidArgumentException('Übernommene Untersuchung nicht gefunden.');
+        if ($v['vorname'] === '' && $v['nachname'] === '' || $v['geburtsdatum'] === '')
+            throw new \InvalidArgumentException('Name oder Geburtsdatum fehlen noch. Bitte den Patienten einmal aus T2med in Sono öffnen; dann werden sie ergänzt.');
+        $bilder = array_values(array_filter(self::bilder($von), static fn(array $b): bool => self::datei($b) !== null));
+        if (!$bilder) throw new \InvalidArgumentException('Zu dieser Übernahme gibt es keine lesbaren Bilder.');
+        $patient = ['pid' => $v['pid'], 'nummer' => $v['nummer'], 'name' => $v['name'], 'vorname' => $v['vorname'], 'nachname' => $v['nachname'],
+            'geburtsdatum' => $v['geburtsdatum'], 'geschlecht' => $v['geschlecht']];
+        $id = self::anlegen($patient, $art, 0, $kontext !== '' ? 't2med' : 'hand', $wer, $kontext, $jetzt);
+        $ziel = self::ordner($id);
+        if (!is_dir($ziel) && !@mkdir($ziel, 0700, true)) throw new \RuntimeException('Ordner für die Bilder lässt sich nicht anlegen.');
+        $pdo = Speicher::pdo();
+        $neu = $pdo->prepare('INSERT INTO bilder (studie, nr, art, datei, film, sop, zeit, pdf, abgelegt, breite, hoehe) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?)');
+        foreach ($bilder as $b) {
+            foreach (['voll', 'klein', 'film'] as $teil) {
+                $quelle = $teil === 'film' && $b['film'] === '' ? null : self::datei($b, $teil);
+                if ($quelle !== null) { copy($quelle, $ziel . '/' . basename($quelle)); @chmod($ziel . '/' . basename($quelle), 0600); }
+            }
+            $neu->execute([$id, (int)$b['nr'], (string)$b['art'], (string)$b['datei'], (string)$b['film'], '', (int)$b['zeit'], (int)$b['breite'], (int)$b['hoehe']]);
+        }
+        $pdo->prepare("UPDATE studien SET status = 'befund', bilder_zeit = ? WHERE id = ?")->execute([(int)$v['bilder_zeit'], $id]);
+        return $id;
+    }
+
     /** Neuer Start aus T2med: offene Untersuchungen dieses Patienten bekommen den frischen Kontext (für die Übertragung). */
     public static function kontextAnhaengen(array $patient, string $kontext, ?int $jetzt = null): int {
         $nummer = (string)($patient['nummer'] ?? '');
