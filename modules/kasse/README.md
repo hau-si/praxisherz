@@ -45,6 +45,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Ablage:** Rechnungen als PDF in einen Ordner auf dem Netzwerkspeicher (z. B. `Rechnungen/{jahr}/{monat}`).
 - **Buchhaltung:** am Monatsersten automatisch eine DATEV-Datei (Buchungsstapel für die Steuerkanzlei, auf Wunsch im Netzwerkspeicher), Lexware Office bekommt jede Zahlung sofort als Beleg (mit PDF, wenn gewünscht). Monatskacheln zeigen den Stand; Patientennamen werden nur mitgeschickt, wenn es eingeschaltet ist.
 
+- **Zahlung ohne Aufruf aus der Akte:** Nach Freigabe durch T2med trägt die Kasse auch Zahlungen zu nur gedruckten Rechnungen in die Akte ein (Einstellung, nutzt die Anmeldung der Basis; Name und Geburtsdatum müssen in T2med eindeutig passen).
+
 ## Was man braucht
 
 - SumUp-Konto und Kartenterminal (Solo) für Kartenzahlungen; Bondrucker (z. B. Epson TM-m30III) für Belege.

@@ -146,7 +146,8 @@ freigegeben hat.**
   (`KienzleT2med::patientSuche|arztSuche|ortSuche`, nur dokumentierte Suchen), legt mit `KienzleT2med::kontextRessource()` per
   `POST /Encounter` einen Kontext an und liest die Kontext-ID aus dem `Location`-Kopf (`KienzleT2med::kontextAusLocation`). Ab dann
   wie beim Deep Link: Kontext-Identifier in jeder Ressource, höchstens 4 Stunden, bei Patientenwechsel ein neuer Kontext.
-- Genutzt von Sono, Fragebogen und Signatur (je Einstellung „ohne Aufruf aus der Akte“, Vorgabe aus). Den Behandlungsfall (`EpisodeOfCare`) nicht suchen: er steht nicht auf der Funktionsübersicht; ohne
+- Ohne Nummer und T2med-ID (Basis ab beta.218) nur mit `pruefen` => callable(array $p): bool (z. B. Name wie auf der Rechnung).
+- Genutzt von Sono, Fragebogen, Signatur und Kasse (je Einstellung „ohne Aufruf aus der Akte“, Vorgabe aus). Den Behandlungsfall (`EpisodeOfCare`) nicht suchen: er steht nicht auf der Funktionsübersicht; ohne
   Angabe nimmt T2med den jüngsten passenden.
 
 ## Nachrichten-Ausgang (SMS und E-Mail)

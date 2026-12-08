@@ -49,6 +49,7 @@ final class SettingsHelp {
         'invoice_inbox.label_total' => ['tip' => 'Text unmittelbar vor dem Gesamtbetrag, z. B. „Summe“. Der Betrag muss wie „12,34 €“ geschrieben sein.', 'example' => 'Endsumme'],
         'invoice_inbox.label_transfer' => ['tip' => 'Text vor dem Betrag im Überweisungssatz. Er wird mit der Gesamtsumme verglichen; weicht er ab, wird die Rechnung abgelehnt.', 'example' => 'Zahlbetrag'],
         'invoice_inbox.label_patient' => ['tip' => 'Text vor „Name , Geburtsdatum“ (auch „Name (geb. TT.MM.JJJJ)“ wird gelesen).', 'example' => 'Behandelte Person'],
+        'invoice_inbox.ohne_akte' => ['tip' => 'Wurde eine Rechnung nur gedruckt und dann kassiert, trägt die Kasse die Zahlung trotzdem in die Akte ein: über die Anmeldung der Basis (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte). Der Patient muss in T2med mit demselben Namen und Geburtsdatum genau einmal vorkommen; sonst bleibt es beim Hinweis, die Zahlung von Hand zu dokumentieren.'],
         'invoice_inbox.max_age_days' => ['tip' => 'Wie lange eine gedruckte, noch unbezahlte Rechnung angeboten wird.', 'example' => '14'],
         'invoice_export.enabled' => ['tip' => 'Legt die Rechnungs-PDF zusätzlich in einem Netzwerkordner ab, z. B. für die Steuerberatung.'],
         'invoice_export.directory' => ['tip' => 'Ordner innerhalb der Freigabe. {jahr} und {monat} werden automatisch ersetzt; leer = direkt in die Freigabe.', 'example' => 'Rechnungen/{jahr}/{monat}'],

@@ -1,5 +1,16 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.106
+
+- **Gedruckte Rechnung kassiert: Zahlung trotzdem in die Akte** (Wunsch des Nutzers): Einstellungen → T2med-Rechnungen übernehmen → „Zahlung zu
+  gedruckten Rechnungen auch ohne Aufruf aus der Akte in T2med eintragen“ (Vorgabe aus, nur nach Freigabe durch T2med, nur im Live-Betrieb).
+  Mit Anmeldung der Basis (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte) schreibt „Abschließen und in T2med eintragen“ den Zahlungseintrag:
+  Kam der Patient früher schon aus T2med (gleicher Name und Geburtsdatum, genau eine T2med-ID), wird er über diese ID gelesen, sonst nach Name
+  und Geburtsdatum gesucht; der Name in T2med muss zum Namen auf der Rechnung passen und genau ein Patient übrig bleiben. Klappt etwas nicht, ist
+  die Zahlung trotzdem abgeschlossen und die Kasse zeigt „Nicht in T2med eingetragen … von Hand dokumentieren“ (bei unklarem Ausgang: in der Akte
+  nachsehen); das Fenster bleibt dann offen. Verbindung `t2med_geraet` (freiwillig), braucht Basis 0.22.0-beta.218. Test `tests/ohne-akte.php`.
+  Nicht mit echtem T2med, nicht auf der VM.
+
 ## 2.3.4-beta.105
 
 - Herkunftsvermerk zu einem Projekt ohne Lizenz aus dem Kopf der `module.toml` entfernt (Wunsch des Nutzers 08.12.2026). Nicht auf der VM geprüft.

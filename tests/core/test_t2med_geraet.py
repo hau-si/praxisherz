@@ -115,7 +115,8 @@ class Geraet(ta.Umgebung):
         dateien = sorted(p.name for p in (self.t / 'etc' / 'zugang').iterdir())
         self.assertIn('zeit.json', dateien)
         self.assertNotIn('beispiel.json', dateien, 'nur Module, die es anmelden')
-        self.assertNotIn('kasse.json', dateien, 'Kasse nutzt es nicht')
+        self.assertIn('kasse.json', dateien, 'Kasse meldet die Verbindung an')
+        self.assertNotIn('telefon.json', dateien, 'Telefon nutzt es nicht')
         self.assertNotIn('erneuer-token-0001', json.dumps(s) + (self.t / 'etc' / 'zugang' / 'zeit.json').read_text(), 'Refresh-Token bleibt root-eigen')
 
         # Erneuern erst kurz vor Ablauf; T2med darf den Refresh-Token tauschen
