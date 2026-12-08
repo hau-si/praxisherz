@@ -79,13 +79,32 @@ final class Uebertragung {
 
     /** Die fürs PDF gewählten Bilder als mehrseitige TIFF-Datei (eine Seite je Bild); null, wenn keines gewählt oder lesbar ist. */
     public static function tiff(array $s): ?string {
-        $pfade = [];
+        return Tiff::ausDateien(array_column(self::gewaehlt($s), 'pfad'));
+    }
+
+    /** Die fürs PDF gewählten Bilder als eigenes PDF (eine Seite je Bild, dokumentierter Weg über DocumentReference); null ohne Bild. */
+    public static function bilderPdf(array $s, string $titel): ?string {
+        $geb = Studien::datumText((string)$s['geburtsdatum']);
+        return Pdf::bilderSeiten(self::gewaehlt($s), $titel, $s['name'] . ($geb !== '' ? ', geb. ' . $geb : '') . ' · Auftrag ' . $s['nr']);
+    }
+
+    /** @return list<array{pfad:string,titel:string}> die fürs PDF gewählten, lesbaren Bilder */
+    private static function gewaehlt(array $s): array {
+        $aus = [];
         foreach (Studien::bilder((int)$s['id']) as $b) {
             if (!(int)$b['pdf']) continue;
             $p = Studien::datei($b);
-            if ($p !== null) $pfade[] = $p;
+            if ($p !== null) $aus[] = ['pfad' => $p, 'titel' => 'Bild ' . (int)$b['nr']];
         }
-        return Tiff::ausDateien($pfade);
+        return $aus;
+    }
+
+    /** Wie die gewählten Bilder zusätzlich in die Akte gehen: '' = nur im Befund-PDF, pdf = eigenes Bilder-PDF, tiff = mehrseitiges TIFF. */
+    public const BILDER = ['' => 'Nur im Befund-PDF', 'pdf' => 'Zusätzlich als eigenes PDF (eine Seite je Bild)', 'tiff' => 'Zusätzlich als TIFF-Datei (eine Seite je Bild)'];
+
+    public static function bilderArt(): string {
+        $w = Speicher::wert('akte_bilder', Speicher::wert('akte_tiff') === '1' ? 'tiff' : '');     // frühere Einstellung „akte_tiff“ gilt weiter
+        return isset(self::BILDER[$w]) ? $w : '';
     }
 
     private static function pdfMerken(int $id, string $pdf): void {
@@ -146,7 +165,7 @@ final class Uebertragung {
 
     /**
      * Befund abschließen. $t2med = an T2med senden ($teile: 'pdf', 'eintrag'); sonst nur abschließen (PDF bleibt im Modul und im Netzwerkordner).
-     * Das Dokument wird nie doppelt geschickt (dok_ok, ebenso die Bilder-TIFF: tiff_ok, nur mit Einstellung „akte_tiff“); scheitert der Akteneintrag, bleibt die Untersuchung offen und der Knopf schickt nur ihn erneut.
+     * Das Dokument wird nie doppelt geschickt (dok_ok, ebenso die zusätzlichen Bilder als PDF oder TIFF: tiff_ok, nur mit Einstellung „akte_bilder“); scheitert der Akteneintrag, bleibt die Untersuchung offen und der Knopf schickt nur ihn erneut.
      */
     public static function abschliessen(\KienzleModul $k, Fhir $fhir, int $id, string $wer, bool $t2med, array $teile = ['pdf', 'eintrag'], ?int $jetzt = null): void {
         $jetzt ??= time();
@@ -170,8 +189,14 @@ final class Uebertragung {
                     $fhir->dokumentAblegen($s['kontext'], $token, $pdf, $titel . ' ' . date('d.m.Y', $zeit), $jetzt);
                     $pdo->prepare('UPDATE studien SET dok_ok = 1 WHERE id = ?')->execute([$id]);
                 }
-                if (in_array('pdf', $teile, true) && !(int)$s['tiff_ok'] && Speicher::wert('akte_tiff') === '1' && ($tiff = self::tiff($s)) !== null) {
-                    $fhir->bilderAblegen($s['kontext'], $token, $tiff, $titel . ' Bilder ' . date('d.m.Y', $zeit), $jetzt);
+                // Bilder zusätzlich (Einstellung „akte_bilder“); tiff_ok merkt beide Arten, damit nichts doppelt kommt
+                $art = in_array('pdf', $teile, true) && !(int)$s['tiff_ok'] ? self::bilderArt() : '';
+                $bildTitel = $titel . ' Bilder ' . date('d.m.Y', $zeit);
+                if ($art === 'pdf' && ($bp = self::bilderPdf($s, $bildTitel)) !== null) {
+                    $fhir->dokumentAblegen($s['kontext'], $token, $bp, $bildTitel, $jetzt);
+                    $pdo->prepare('UPDATE studien SET tiff_ok = 1 WHERE id = ?')->execute([$id]);
+                } elseif ($art === 'tiff' && ($tiff = self::tiff($s)) !== null) {
+                    $fhir->bilderAblegen($s['kontext'], $token, $tiff, $bildTitel, $jetzt);
                     $pdo->prepare('UPDATE studien SET tiff_ok = 1 WHERE id = ?')->execute([$id]);
                 }
                 if (in_array('eintrag', $teile, true)) {

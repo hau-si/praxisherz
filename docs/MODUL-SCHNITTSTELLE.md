@@ -121,6 +121,25 @@ Verbindungen. Ändert der Admin etwas, wird die Datei neu geschrieben; Module le
 $fhir = $k->verbindung('t2med');      // null, wenn nicht eingerichtet
 ```
 
+## T2med ohne Aufruf aus der Akte (Device Flow, vorbereitet ab Basis 0.22.0-beta.204)
+
+Neben dem Deep Link kennt T2med eine Anmeldung nach OAuth 2.0 Device Flow (Integrationsleitfaden FHIR-API, Abschnitte 1a und 5.1a;
+auf fhir.t2med.de/funktionsumfang ab T2med 26.10 geführt). **Erst nutzen, wenn T2med die Erweiterung in der Anlage 2 für Praxisherz
+freigegeben hat.**
+
+- Die Praxis trägt unter Einrichtung → T2med (Bereich „Anmeldung ohne Aufruf aus der Akte“) Client-ID und Client-Secret ein und
+  bestätigt die Anmeldung einmal in T2med. Client-Secret und Refresh-Token bleiben root-eigen in der Basis
+  (`core/lib/kienzle/t2med_geraet.py`, Dienst `kienzle-t2med-geraet.timer`, jede Minute: Anmeldung abfragen, Token rechtzeitig erneuern).
+- Ein Modul meldet `[[connections]] id = "t2med_geraet"` (zusätzlich zu `"t2med"`) an. Es bekommt `t2med_geraet` = `{datei, client_id}`;
+  die Datei `/etc/kienzle/verbindungen/zugang/<modul>.json` (root:ks-<modul>, 0640) enthält `token`, `bis`, `base_url` und fehlt, solange
+  die Praxis nicht angemeldet ist.
+- PHP: `$k->t2medZugang()` liefert `['token', 'bis', 'base_url']` oder null. Damit sucht das Modul Patient, Arztrolle und Behandlungsort
+  (`KienzleT2med::patientSuche|arztSuche|ortSuche`, nur dokumentierte Suchen), legt mit `KienzleT2med::kontextRessource()` per
+  `POST /Encounter` einen Kontext an und liest die Kontext-ID aus dem `Location`-Kopf (`KienzleT2med::kontextAusLocation`). Ab dann
+  wie beim Deep Link: Kontext-Identifier in jeder Ressource, höchstens 4 Stunden, bei Patientenwechsel ein neuer Kontext.
+- Kein Modul nutzt das bisher. Den Behandlungsfall (`EpisodeOfCare`) nicht suchen: er steht nicht auf der Funktionsübersicht; ohne
+  Angabe nimmt T2med den jüngsten passenden.
+
 ## Nachrichten-Ausgang (SMS und E-Mail)
 
 Angemeldet mit `[[connections]] id = "nachrichten"`. Das Modul kennt weder den SMS- noch den E-Mail-Zugang. Es legt einen Auftrag

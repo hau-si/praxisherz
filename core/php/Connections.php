@@ -23,6 +23,7 @@ final class Connections {
             'zeiten' => is_array($s['zeiten'] ?? null) ? $s['zeiten'] : null, 'briefkopf' => is_array($s['briefkopf'] ?? null) ? $s['briefkopf'] : null,
             'uebersetzung_lokal' => is_array($s['uebersetzung_lokal'] ?? null) ? $s['uebersetzung_lokal'] : ['zustand' => 'aus', 'meldung' => '', 'sprachen' => [], 'sprachen_neu' => [], 'auswahl' => []],
             'google' => is_array($s['google'] ?? null) ? $s['google'] : null,
+            't2med_geraet' => is_array($s['t2med_geraet'] ?? null) ? $s['t2med_geraet'] : null,
             'ablage' => array_values(array_filter((array)($s['ablage'] ?? []), 'is_array')), 'tests' => (array)($s['tests'] ?? []), 'guthaben' => (array)($s['guthaben'] ?? []),
             'hostkeys' => (array)($s['hostkeys'] ?? []), 'zertifikate' => (array)($s['zertifikate'] ?? []), 'nutzung' => array_values(array_filter((array)($s['nutzung'] ?? []), 'is_array')),
             'hinweise' => array_values(array_filter((array)($s['hinweise'] ?? []), 'is_string')), 'letzte' => is_array($s['letzte'] ?? null) ? View::frisch($s['letzte']) : null,
@@ -50,6 +51,29 @@ final class Connections {
         if (trim((string)($in['ca_pem'] ?? '')) !== '' || ($in['ca_entfernen'] ?? false) === true) $d['ca_pem'] = trim((string)($in['ca_pem'] ?? ''));
         if (!preg_match('#^https://#', $d['base_url'])) throw new Problem('Adresse des FHIR-Servers: bitte mit https:// angeben.', 422);
         $this->write(['action' => 't2med', 'daten' => $d]);
+    }
+
+    /**
+     * Anmeldung ohne Aufruf aus der Akte (OAuth Device Flow, vorbereitet): Client-ID und Client-Secret aus T2med, Adresse des
+     * Anmeldeservers freiwillig. Leeres Secret = unverändert. Gespeichert und geprüft wird im root-Dienst (t2med_geraet.py).
+     */
+    public function saveT2medGeraet(array $in): void {
+        $cid = trim((string)($in['client_id'] ?? ''));
+        if (!preg_match('/^[A-Za-z0-9._-]{1,200}$/D', $cid)) throw new Problem('Client-ID: nur Buchstaben, Ziffern, Punkt, Binde- und Unterstrich.', 422);
+        $url = trim((string)($in['auth_url'] ?? ''));
+        if ($url !== '' && !preg_match('#^https://#', $url)) throw new Problem('Adresse des Anmeldeservers: bitte mit https:// angeben oder leer lassen.', 422);
+        $d = ['client_id' => $cid, 'client_secret' => (string)($in['client_secret'] ?? ''), 'auth_url' => $url];
+        if (($in['client_secret_entfernen'] ?? false) === true) $d['client_secret_entfernen'] = true;
+        $this->write(['action' => 't2med-geraet', 'daten' => $d]);
+    }
+
+    /** Device Flow: 'starten' (Code anfordern), 'pruefen' (Bestätigung abfragen), 'trennen' (Anmeldung beenden), 'entfernen'. */
+    public function t2medGeraet(string $was): void {
+        match ($was) {
+            'starten', 'pruefen', 'trennen' => $this->write(['action' => 't2med-geraet-' . $was]),
+            'entfernen' => $this->write(['action' => 't2med-geraet', 'loeschen' => true]),
+            default => throw new Problem('Unbekannte Aktion.', 422),
+        };
     }
 
     public function saveLetterxpress(array $in): void {

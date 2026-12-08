@@ -3378,6 +3378,11 @@ final class Web {
                 case 'entfernen': $c->remove($f('was', 20)); $what = 'entfernt ' . $f('was', 10); break;
                 case 'pruefen': $c->test($f('art', 20), $f('id', 40)); $what = 'pruefen ' . $f('art', 10) . ' ' . $f('id', 40); break;
                 case 'testmail': $c->testMail($f('an', 300)); $what = 'testmail'; break;
+                case 't2med-geraet':
+                    $c->saveT2medGeraet(['client_id' => $f('client_id', 200), 'client_secret' => $f('client_secret', 500), 'auth_url' => $f('auth_url'),
+                        'client_secret_entfernen' => $f('client_secret_entfernen') === '1']);
+                    $what = 't2med-geraet'; break;
+                case 't2med-geraet-schritt': $c->t2medGeraet($f('schritt', 20)); $what = 't2med-geraet ' . $f('schritt', 20); break;
                 case 'zertifikat-holen': $c->fetchCertificate(); $what = 'zertifikat-holen'; break;
                 case 'zertifikat-uebernehmen': $c->acceptCertificate($f('fingerprint', 100)); $what = 'zertifikat-uebernommen'; break;
                 case 'hostkey-holen': $c->fetchHostkey($f('id', 40)); $what = 'hostkey-holen ' . $f('id', 40); break;
@@ -3436,6 +3441,7 @@ final class Web {
                     . $this->testLine($st['tests'], 't2med') . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 't2med'] + $zurueck) . '<button>Verbindung prüfen</button></form> '
                     . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 't2med'] + $zurueck) . '<button class="danger" data-loeschen="Wirklich entfernen?">Entfernen</button></form>';
             }
+            if ($t2) $body .= $this->t2medGeraetTeil($st, $zurueck);
             V::$status['Verbindung zu T2med (FHIR)'] = [trim((string)($t2['base_url'] ?? '')) !== '' && (bool)($t2['api_key_gesetzt'] ?? false), 'eingerichtet', 'nicht eingerichtet'];
         } elseif ($reiter === 'gdt') {
             $plaetze = $this->ap()->liste();
@@ -3834,6 +3840,44 @@ final class Web {
     }
 
     /** Kasten „Einträge in T2med“: je Modul mit Startkontext die Adresse. */
+    /**
+     * Anmeldung ohne Aufruf aus der Akte (OAuth Device Flow nach dem Integrationsleitfaden von T2med, Abschnitt 1a): vorbereitet,
+     * standardmäßig zugeklappt. Erst nutzen, wenn T2med die Erweiterung in der Anlage 2 freigegeben hat.
+     */
+    private function t2medGeraetTeil(array $st, array $zurueck): string {
+        $g = $st['t2med_geraet'] ?? null;
+        $vorgang = is_array($g['vorgang'] ?? null) ? $g['vorgang'] : null;
+        $verbunden = (bool)($g['verbunden'] ?? false);
+        $knopf = fn(string $schritt, string $text, string $klasse = '') => '<form method="post" action="/verwaltung/verbindungen" class="inline">'
+            . $this->hidden('t2med-geraet-schritt', ['schritt' => $schritt] + $zurueck) . '<button' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . '>' . V::h($text) . '</button></form> ';
+        $zustand = !$g ? '<span class="tag">nicht eingerichtet</span>'
+            : ($verbunden ? '<span class="tag ok">angemeldet seit ' . V::h(date('d.m.Y H:i', (int)$g['seit'])) . '</span>'
+            : ($vorgang ? '<span class="tag warn">wartet auf Bestätigung</span>' : '<span class="tag warn">nicht angemeldet</span>'));
+        $o = '<details class="fold"' . ($vorgang ? ' open' : '') . ' id="t2med-geraet"><summary><strong>Anmeldung ohne Aufruf aus der Akte (Device Flow)</strong> ' . $zustand . '</summary>'
+            . '<p class="notice">Vorbereitet für eine spätere Freigabe durch T2med. Bitte erst nutzen, wenn T2med diese Anmeldung für Praxisherz freigegeben hat; zum Ausprobieren nur mit einer Testumgebung.</p>'
+            . '<p>Damit kann Praxisherz auch ohne Klick in der Akte auf T2med zugreifen, z. B. um einen ausgefüllten Fragebogen später abzulegen. Die Praxis bestätigt die Anmeldung einmal in T2med; danach erneuert Praxisherz den Zugang selbst. '
+            . 'Nur Module, die diese Anmeldung ausdrücklich anfordern, bekommen ein kurzlebiges Zugangstoken; Client-Secret und Refresh-Token bleiben in der Basis (nur root).</p>'
+            . '<ol class="steps"><li>In T2med unter <strong>„Drittanbieter-Zugriffe verwalten“</strong> für Praxisherz ein <strong>Client-Secret erzeugen</strong> und kopieren.</li>'
+            . '<li>Client-ID und Client-Secret unten eintragen und speichern.</li><li><strong>„Anmelden“</strong> klicken, die angezeigte Adresse im Browser öffnen, den Code eingeben und bestätigen.</li></ol>'
+            . '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('t2med-geraet', $zurueck)
+            . V::input('client_id', 'Client-ID (aus der Drittanbieter-Definition in T2med)', 'text', (string)($g['client_id'] ?? ''), 'maxlength="200" autocomplete="off" required')
+            . V::input('client_secret', 'Client-Secret', 'password', '', 'maxlength="500" autocomplete="new-password" placeholder="' . V::h(($g['secret_gesetzt'] ?? false) ? 'gespeichert – leer lassen für unverändert' : '') . '"')
+            . V::checkbox('client_secret_entfernen', '1', 'Gespeichertes Client-Secret entfernen', false)
+            . V::input('auth_url', 'Adresse des Anmeldeservers (leer = wie FHIR-Adresse, Port 16596)', 'url', (string)($g['auth_url'] ?? ''), 'placeholder="https://t2med-server:16596"')
+            . '<button>Speichern</button></form>';
+        if ($g) {
+            if ($vorgang) {
+                $o .= '<div class="box wide"><h4>In T2med bestätigen</h4><p>Adresse öffnen: <a href="' . V::h((string)$vorgang['uri']) . '" target="_blank" rel="noopener noreferrer">' . V::h((string)$vorgang['uri']) . '</a></p>'
+                    . '<p>Code: <strong class="secret">' . V::h((string)$vorgang['user_code']) . '</strong> · gültig bis ' . V::h(date('H:i', (int)$vorgang['bis'])) . ' Uhr</p>'
+                    . $knopf('pruefen', 'Ich habe bestätigt – jetzt prüfen') . '<p class="muted small">Praxisherz fragt außerdem jede Minute selbst nach.</p></div>';
+            }
+            if (($g['fehler'] ?? '') !== '') $o .= '<p class="error">' . V::h((string)$g['fehler']) . '</p>';
+            $o .= '<p>' . (($g['secret_gesetzt'] ?? false) ? $knopf('starten', $verbunden ? 'Neu anmelden' : 'Anmelden') : '')
+                . ($verbunden || $vorgang ? $knopf('trennen', 'Anmeldung beenden', 'secondary') : '') . $knopf('entfernen', 'Einstellungen entfernen', 'danger') . '</p>';
+        }
+        return $o . '</details>';
+    }
+
     private function t2medAufrufe(): string {
         $list = $this->modules->starters();
         $platzhalter = '://?kontextId=${kontextId}&fhirBasisUrl=${fhirBasisUrl}&oAuthToken=${oAuthToken}';

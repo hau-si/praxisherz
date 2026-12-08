@@ -11,7 +11,7 @@ namespace KienzleKasse;
 final class FhirClient {
     public const CONTEXT = 'https://fhir.t2med.de/identifier/kontext';
     /** Kennung der Zahlung am Akteneintrag; bleibt wegen bestehender Einträge unverändert. */
-    public const PAYMENT = 'https://github.com/thomaskien/t2med-sumup/identifier/payment';
+    public const PAYMENT = 'https://praxisherz.de/fhir/identifier/zahlung';   // eigene Kennung der Zahlung (nur geschrieben, nie gesucht)
     public const NUMMER = 'https://fhir.t2med.de/identifier/patientennummer';
     public const ANHANG = 'https://fhir.t2med.de/StructureDefinition/FhirApiDocumentReferenceAnhang|1.0.0';
 

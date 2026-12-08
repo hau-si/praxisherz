@@ -350,7 +350,9 @@ try {
                     Speicher::setzen('akte_kuerzel', $kz);
                     Speicher::setzen('leistung_kuerzel', $lk);
                     Speicher::setzen('akte_umfang', isset(EinstAnsicht::UMFANG[(string)($_POST['akte_umfang'] ?? '')]) ? (string)$_POST['akte_umfang'] : 'voll');
-                    Speicher::setzen('akte_tiff', isset($_POST['akte_tiff']) ? '1' : '');
+                    $bilderArt = (string)($_POST['akte_bilder'] ?? '');
+                    Speicher::setzen('akte_bilder', isset(Uebertragung::BILDER[$bilderArt]) ? $bilderArt : '');
+                    Speicher::setzen('akte_tiff', '');                       // frühere Einstellung, ersetzt durch akte_bilder
                     foreach ([1, 2, 3] as $n) if (isset(Bausteine::ARTEN[(string)($_POST['schnell_' . $n] ?? '')])) Speicher::setzen('schnell_' . $n, (string)$_POST['schnell_' . $n]);
                     sono_weiter($einst . '#akte', 'Gespeichert.');
                 default:

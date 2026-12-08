@@ -434,6 +434,9 @@ class Modulverwaltung(unittest.TestCase):
         self.assertFalse(su['web']['uploads'])
         self.assertIn('php_admin_flag[file_uploads] = off', self.mo.fpm_conf(su))
         self.assertIn('php_admin_value[opcache.revalidate_path] = 1', self.mo.fpm_conf(su))
+        # Device Flow: das Modul liest nur seine eigene Zugangsdatei, nie die der anderen
+        self.assertIn(':/etc/kienzle/verbindungen/zugang/kasse.json:', self.mo.fpm_conf(su))
+        self.assertNotIn('/etc/kienzle/verbindungen/zugang/:', self.mo.fpm_conf(su))
 
 
 if __name__ == '__main__':
