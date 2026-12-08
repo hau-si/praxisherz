@@ -17,8 +17,8 @@ nachgebautem Leser in den Tests).
 
 | Teil | Empfehlung |
 |---|---|
-| Kartenleser je PC | USB, kontaktlos, PC/SC (z. B. ACS ACR1252U, Identiv uTrust 3700 F) |
-| Karte je Person | MIFARE DESFire EV2 oder EV3 (2K genügt), neu und unbeschrieben |
+| Kartenleser je PC | USB, kontaktlos, PC/SC. Empfohlen: **HID OMNIKEY 5022 / 5022 CL** (Angabe des Nutzers); ebenfalls möglich z. B. ACS ACR1252U, Identiv uTrust 3700 F |
+| Karte je Person | Empfohlen: **MIFARE DESFire EV3** (2K genügt; EV2 geht auch), neu und unbeschrieben |
 | Am PC | Praxisherz-Agent ab 2.5.0 unter Windows |
 
 Nicht geeignet: 125-kHz-Karten und MIFARE Classic (lassen sich kopieren), Karten mit zufälliger Kennung („Random ID“).
