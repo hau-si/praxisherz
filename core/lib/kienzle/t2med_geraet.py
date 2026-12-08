@@ -60,7 +60,13 @@ def setzen(alt: dict | None, d: dict, pruefe_url) -> dict:
         secret = alt.get('client_secret', '')
     url = d.get('auth_url', '')
     url = pruefe_url(url, 'Adresse des Anmeldeservers') if isinstance(url, str) and url.strip() else ''
-    neu = {'client_id': cid, 'client_secret': secret, 'auth_url': url}
+    lanr = str(d.get('lanr', '') or '').strip()
+    if lanr and not re.fullmatch(r'\d{9}', lanr):
+        raise Fehler('LANR: neun Ziffern.')
+    bsnr = str(d.get('bsnr', '') or '').strip()
+    if bsnr and not re.fullmatch(r'\d{9}', bsnr):
+        raise Fehler('BSNR: neun Ziffern.')
+    neu = {'client_id': cid, 'client_secret': secret, 'auth_url': url, 'lanr': lanr, 'bsnr': bsnr}
     gleich = alt.get('client_id') == cid and alt.get('auth_url', '') == url and alt.get('client_secret') == secret
     for k in ('refresh_token', 'verbunden_seit', 'zugang_bis', 'vorgang', 'fehler'):
         if gleich and k in alt:
@@ -97,6 +103,7 @@ def ansicht(g: dict | None, jetzt: int | None = None) -> dict | None:
     jetzt = int(time.time()) if jetzt is None else jetzt
     v = g.get('vorgang') or None
     return {'client_id': g.get('client_id', ''), 'secret_gesetzt': bool(g.get('client_secret')), 'auth_url': g.get('auth_url', ''),
+            'lanr': g.get('lanr', ''), 'bsnr': g.get('bsnr', ''),
             'verbunden': bool(g.get('refresh_token')), 'seit': int(g.get('verbunden_seit') or 0), 'zugang_bis': int(g.get('zugang_bis') or 0),
             'vorgang': {'user_code': v['user_code'], 'uri': v['uri'], 'bis': int(v['bis'])} if v and int(v.get('bis', 0)) > jetzt else None,
             'fehler': str(g.get('fehler') or '')[:300], 'zertifikat': fingerabdruck(g['ca_pem']) if g.get('ca_pem') else ''}

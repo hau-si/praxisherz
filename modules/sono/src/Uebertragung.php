@@ -154,8 +154,26 @@ final class Uebertragung {
         return ['diagnosen' => $dx, 'procedere' => $proc];
     }
 
+    /**
+     * Ablegen ohne Aufruf aus der Akte (Device Flow der Basis, Einstellung „ohne_akte“, nur nach Freigabe durch T2med): Zugang der
+     * Basis, wenn eingeschaltet und die Untersuchung Patientennummer, Nachname und Geburtsdatum hat; sonst null.
+     */
+    public static function ohneAkte(\KienzleModul $k, array $s): ?array {
+        if (Speicher::wert('ohne_akte') !== '1' || !method_exists(Fhir::class, 'kontextOhneAkte')) return null;
+        if (trim((string)$s['nummer']) === '' || trim((string)$s['nachname']) === '' || Studien::datum((string)$s['geburtsdatum']) === null) return null;
+        return $k->t2medZugang(60);
+    }
+
     /** Kann diese Untersuchung jetzt an T2med gehen? '' = ja, sonst der Grund in Worten. */
     public static function hindernis(\KienzleModul $k, array $s, ?int $jetzt = null): string {
+        $grund = self::hindernisAkte($s, $jetzt);
+        // fehlt nur der (gültige) Aufruf aus der Akte, geht es auch über die Anmeldung ohne Aufruf aus der Akte
+        if ($grund !== '' && !str_contains($grund, 'anderen Patienten') && self::ohneAkte($k, $s) !== null) return '';
+        return $grund;
+    }
+
+    /** Hindernis allein nach dem Aufruf aus der Akte (Kontext). */
+    private static function hindernisAkte(array $s, ?int $jetzt = null): string {
         if ($s['kontext'] === '') return 'Diese Untersuchung wurde nicht aus T2med gestartet. Bitte den Patienten in T2med öffnen und dort „Sono“ anklicken – die Untersuchung wird dann zugeordnet.';
         $p = Start::patient($s['kontext'], $jetzt);
         if ($p === null) return 'Die Verbindung zur Patientenakte ist abgelaufen (nach 4 Stunden). Bitte den Patienten in T2med öffnen und dort erneut „Sono“ anklicken.';
@@ -180,7 +198,21 @@ final class Uebertragung {
         if ($t2med) {
             $grund = self::hindernis($k, $s, $jetzt);
             if ($grund !== '') throw new \RuntimeException($grund);
-            $token = Start::token($k, $s['kontext'], $jetzt);
+            $token = self::hindernisAkte($s, $jetzt) === '' ? Start::token($k, $s['kontext'], $jetzt) : null;
+            if ($token === null && ($zugang = self::ohneAkte($k, $s)) !== null) {
+                // ohne gültigen Aufruf aus der Akte: Kontext über die Anmeldung der Basis (Suche, Prüfung der Patientennummer, Encounter)
+                try {
+                    if (Start::patient($s['kontext'], $jetzt) === null) {
+                        $r = $fhir->kontextOhneAkte($zugang, $s);
+                        $s['kontext'] = Start::ohneAkte($r['kontext'], $r['patient'], $jetzt);
+                        $pdo->prepare('UPDATE studien SET kontext = ? WHERE id = ?')->execute([$s['kontext'], $id]);
+                    }
+                } catch (\Throwable $e) {
+                    $pdo->prepare('UPDATE studien SET fehler = ? WHERE id = ?')->execute([mb_substr($e->getMessage(), 0, 300), $id]);
+                    throw new \RuntimeException($e->getMessage());
+                }
+                $token = (string)$zugang['token'];
+            }
             if ($token === null) throw new \RuntimeException('Die Verbindung zur Patientenakte ist abgelaufen. Bitte in T2med erneut „Sono“ anklicken.');
             $zeit = (int)($s['bilder_zeit'] ?: $s['erstellt']);
             $titel = Bausteine::text($s['art'], $befund)['titel'];

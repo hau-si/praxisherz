@@ -92,5 +92,46 @@ foreach (['signatur/src/Fhir.php' => 'Fhir', 'fragebogen/src/Fhir.php' => 'Fhir'
     pruefe(preg_match('/^core_api = "(\d+)"$/m', $toml, $m) === 1 && (int)$m[1] >= 4, "$datei verlangt core_api 4");
 }
 
+// Kontext ohne Aufruf aus der Akte (Device Flow): Suche, Prüfung der Patientennummer, Arzt, Ort, Encounter, Kontrolle
+$zugang = ['token' => 'zugang', 'lanr' => '123456789', 'bsnr' => ''];
+$pat = fn(string $id, string $nr) => ['resourceType' => 'Patient', 'id' => $id, 'birthDate' => '1970-04-01', 'name' => [['given' => ['Max'], 'family' => 'Mustermann']],
+    'identifier' => [['system' => KienzleFhir::NUMMER, 'value' => $nr]]];
+$bundle = fn(array ...$r) => ['status' => 200, 'body' => ['resourceType' => 'Bundle', 'entry' => array_map(fn($x) => ['resource' => $x], $r)]];
+$suche = ['nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '1970-04-01', 'nummer' => '0035'];
+$g = new NachFhir(['base_url' => $basis, 'api_key' => 'beispiel']);
+$g->antworten = [$bundle($pat('p-35', '35'), $pat('p-36', '36')), $bundle(['resourceType' => 'Practitioner', 'id' => 'arzt-1']),
+    $bundle(['resourceType' => 'Organization', 'id' => 'ort-1', 'identifier' => [['value' => '987654321']]]),
+    ['status' => 201, 'body' => null, 'location' => $basis . '/Encounter/K-9/_history/0'], $bundle($pat('p-35', '35'))];
+$r = $g->kontextOhneAkte($zugang, $suche);
+pruefe($r['kontext'] === 'K-9' && $r['patient']['id'] === 'p-35', 'Kontext ohne Akte: ' . json_encode($r));
+pruefe($g->anfragen[0]['url'] === $basis . '/Patient?family=Mustermann&given=Max&birthdate=1970-04-01' && $g->anfragen[0]['token'] === 'zugang', 'Suche nach Name und Geburtsdatum');
+pruefe($g->anfragen[1]['url'] === $basis . '/Practitioner?identifier=123456789' && $g->anfragen[2]['url'] === $basis . '/Organization?practitioner=arzt-1', 'Arzt und Ort');
+pruefe($g->anfragen[3]['methode'] === 'POST' && $g->anfragen[3]['url'] === $basis . '/Encounter' && $g->anfragen[3]['body']['subject']['reference'] === 'Patient/p-35'
+    && $g->anfragen[3]['profil'] === KienzleT2med::ENCOUNTER, 'Encounter für den richtigen Patienten');
+pruefe(str_contains($g->anfragen[4]['url'], rawurlencode(KienzleFhir::KONTEXT . '|K-9')) && count($g->anfragen) === 5, 'Kontrolle über den neuen Kontext');
+// andere Patientennummer, nicht eindeutig, ohne Nummer, ohne LANR, mehrere Orte ohne BSNR, Kontrolle mit fremdem Patienten
+$g = new NachFhir(['base_url' => $basis, 'api_key' => 'beispiel']);
+$g->antworten = [$bundle($pat('p-36', '36'))];
+pruefe(wirft(fn() => $g->kontextOhneAkte($zugang, $suche), 'keinen Patienten') && count($g->anfragen) === 1, 'andere Patientennummer: nichts angelegt');
+$g->antworten = [$bundle($pat('p-35', '35'), $pat('p-35b', '35'))];
+pruefe(wirft(fn() => $g->kontextOhneAkte($zugang, $suche), 'nicht eindeutig'), 'zwei Treffer');
+pruefe(wirft(fn() => $g->kontextOhneAkte($zugang, ['nummer' => ''] + $suche), 'Ohne Patientennummer'), 'ohne Nummer');
+pruefe(wirft(fn() => $g->kontextOhneAkte(['lanr' => ''] + $zugang, $suche), 'LANR'), 'ohne LANR');
+$g->antworten = [$bundle($pat('p-35', '35')), $bundle(['resourceType' => 'Practitioner', 'id' => 'arzt-1']), $bundle(['resourceType' => 'Organization', 'id' => 'o1'], ['resourceType' => 'Organization', 'id' => 'o2'])];
+pruefe(wirft(fn() => $g->kontextOhneAkte($zugang, $suche), 'BSNR'), 'mehrere Betriebsstätten ohne BSNR');
+$g = new NachFhir(['base_url' => $basis, 'api_key' => 'beispiel']);
+$g->antworten = [$bundle($pat('p-35', '35')), $bundle(['resourceType' => 'Practitioner', 'id' => 'arzt-1']),
+    $bundle(['resourceType' => 'Organization', 'id' => 'o1', 'identifier' => [['value' => '111111111']]], ['resourceType' => 'Organization', 'id' => 'o2', 'identifier' => [['value' => '987654321']]]),
+    ['status' => 201, 'body' => ['resourceType' => 'Encounter', 'id' => 'K-10']], $bundle($pat('p-99', '35'))];
+pruefe(wirft(fn() => $g->kontextOhneAkte(['bsnr' => '987654321'] + $zugang, $suche), 'anderen Patienten') && $g->anfragen[3]['body']['serviceProvider']['reference'] === 'Organization/o2', 'BSNR wählt den Ort; Kontrolle verhindert Verwechslung');
+
+// bekannte T2med-ID: direkt lesen statt suchen; Geburtsdatum muss passen
+$g = new NachFhir(['base_url' => $basis, 'api_key' => 'beispiel']);
+$g->antworten = [['status' => 200, 'body' => $pat('p-35', '35')], $bundle(['resourceType' => 'Practitioner', 'id' => 'arzt-1']), $bundle(['resourceType' => 'Organization', 'id' => 'ort-1']),
+    ['status' => 201, 'body' => null, 'location' => 'Encounter/K-11'], $bundle($pat('p-35', '35'))];
+pruefe($g->kontextOhneAkte($zugang, ['pid' => 'p-35', 'geburtsdatum' => '1970-04-01'])['kontext'] === 'K-11' && $g->anfragen[0]['url'] === $basis . '/Patient/p-35', 'Lesen über die T2med-ID');
+$g->antworten = [['status' => 200, 'body' => $pat('p-35', '35')]];
+pruefe(wirft(fn() => $g->kontextOhneAkte($zugang, ['pid' => 'p-35', 'geburtsdatum' => '1971-04-01']), 'Geburtsdatum'), 'T2med-ID mit falschem Geburtsdatum: nichts');
+
 if ($fehler) { fwrite(STDERR, "$fehler Fehler\n"); exit(1); }
 echo "fhir.php: alles in Ordnung\n";

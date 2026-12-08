@@ -53,6 +53,20 @@ final class Start {
         return ['url' => 'https://' . $host . '/#launch=' . $code . '&m=sono'];
     }
 
+    /**
+     * Kontext aus der Anmeldung ohne Aufruf aus der Akte merken (ohne Token: das kurzlebige Zugangstoken der Basis gilt nur Minuten
+     * und wird bei jedem Senden frisch gelesen). Gilt wie ein Aufruf aus T2med höchstens 4 Stunden. Liefert die Kontext-ID.
+     */
+    public static function ohneAkte(string $kontext, array $p, ?int $jetzt = null): string {
+        \KienzleFhir::kontextPruefen($kontext);
+        $jetzt ??= time();
+        $patient = ['pid' => $p['id'], 'nummer' => $p['nummer'], 'name' => $p['name'], 'vorname' => $p['vorname'], 'nachname' => $p['nachname'],
+            'geburtsdatum' => $p['geburtsdatum'], 'geschlecht' => self::geschlecht((string)$p['geschlecht']), 'ohne_akte' => true];
+        Speicher::pdo()->prepare('INSERT OR REPLACE INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')
+            ->execute([$kontext, (string)json_encode($patient, JSON_UNESCAPED_UNICODE), '', $jetzt + self::KONTEXT_DAUER]);
+        return $kontext;
+    }
+
     /** Startcode einmal einlösen: Patient mit Kontext und „ziel“, oder null. */
     public static function einloesen(string $code, ?int $jetzt = null): ?array {
         if (!preg_match('/^[0-9a-f]{64}$/D', $code)) return null;
@@ -92,8 +106,10 @@ final class Start {
         if (self::patient($kontext, $jetzt) === null) return null;
         $s = Speicher::pdo()->prepare('SELECT token FROM kontexte WHERE kontext = ?');
         $s->execute([$kontext]);
+        $wert = (string)$s->fetchColumn();
+        if ($wert === '') return null;                         // Kontext aus der Anmeldung ohne Aufruf aus der Akte: Token der Basis
         try {
-            return $k->entschluesseln((string)$s->fetchColumn(), 't2med');
+            return $k->entschluesseln($wert, 't2med');
         } catch (\Throwable) {
             return null;
         }

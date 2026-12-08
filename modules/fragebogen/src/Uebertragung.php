@@ -15,6 +15,16 @@ final class Uebertragung {
     /** Vermerk, solange ein Versuch läuft; bleibt nur stehen, wenn der Lauf an diesem Bogen abgebrochen ist. */
     public const UNTERBROCHEN = 'Die automatische Ablage wurde bei diesem Bogen unterbrochen. Sie wird später erneut versucht; sonst bitte von Hand ablegen.';
 
+    /**
+     * Ablegen ohne geöffnete Akte (Device Flow der Basis, Einstellung „ohne_akte“, nur nach Freigabe durch T2med): Zugang der Basis, wenn
+     * eingeschaltet und die Einladung die T2med-ID des Patienten (aus einem Aufruf aus der Akte) und ein Geburtsdatum hat; sonst null.
+     */
+    public static function ohneAkte(\KienzleModul $k, array $e): ?array {
+        if (!Einladungen::einstellungen()['ohne_akte'] || !method_exists(Fhir::class, 'kontextOhneAkte')) return null;
+        if ($e['pid'] === '' || $e['geburtsdatum'] === '') return null;
+        return $k->t2medZugang(60);
+    }
+
     /** Gültiger T2med-Kontext für diese Einladung (neuester), sonst null. */
     public static function kontextFuer(array $e, ?int $jetzt = null): ?array {
         $s = Speicher::pdo()->prepare('SELECT kontext FROM kontexte WHERE bis >= ? ORDER BY bis DESC');
@@ -162,6 +172,20 @@ final class Uebertragung {
             if (!$e || $jetzt - (int)$e['auto_versuch'] < self::PAUSE && $e['auto_fehler'] !== '') continue;
             $p = self::kontextFuer($e, $jetzt);
             $token = $p ? Start::token($k, (string)$p['kontext']) : null;
+            if (($p === null || $token === null) && ($zugang = self::ohneAkte($k, $e)) !== null) {
+                // ohne geöffnete Akte (Device Flow der Basis): Kontext über die T2med-ID des Patienten, Geburtsdatum geprüft
+                try {
+                    if ($p === null) {
+                        $r = $fhir->kontextOhneAkte($zugang, ['pid' => $e['pid'], 'geburtsdatum' => $e['geburtsdatum']]);
+                        $p = Start::ohneAkte($r['kontext'], $r['patient'], $jetzt);
+                    }
+                    $token = (string)$zugang['token'];
+                } catch (\InvalidArgumentException | \RuntimeException $x) {
+                    $o['fehler']++;
+                    self::fehler((string)$id, $x->getMessage(), $jetzt);
+                    continue;
+                }
+            }
             if (!$p || $token === null) continue;
             $meldung = '';
             // Vor dem Versuch vormerken: Bricht der Lauf an diesem Bogen ab (z. B. Speicher erschöpft – nicht abfangbar), überspringt ihn der

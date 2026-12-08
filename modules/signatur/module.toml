@@ -4,7 +4,7 @@
 [module]
 id = "signatur"
 name = "Signatur"
-version = "0.1.0-beta.74"
+version = "0.1.0-beta.75"
 core_api = "4"
 description = "Verträge, Aufklärungen und Datenschutzerklärungen am Unterschriftenpad unterschreiben lassen, auch zeitversetzt, und als PDF in T2med ablegen."
 
@@ -44,6 +44,11 @@ purpose = "QR-Code eines Fragebogens auf dem Unterschriftenpad zeigen (Auftrag a
 [[exchange]]
 module = "kasse"
 purpose = "Unterschriebene PDFs von Vorgängen aus der Kasse an die Kasse geben; die Kasse legt sie in T2med ab"
+
+[[connections]]
+id = "t2med_geraet"
+purpose = "Unterschriebene Dokumente auch nach mehr als 4 Stunden ablegen (Einstellung, nur nach Freigabe durch T2med)"
+required = false
 
 [[connections]]
 id = "t2med"
