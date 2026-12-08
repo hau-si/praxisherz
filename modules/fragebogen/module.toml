@@ -5,8 +5,8 @@
 [module]
 id = "fragebogen"
 name = "Fragebogen"
-version = "0.1.0-beta.34"
-core_api = "3"
+version = "0.1.0-beta.35"
+core_api = "4"
 description = "Fragebögen per QR-Code, SMS oder E-Mail an Patienten schicken; die Antworten kommen Ende-zu-Ende-verschlüsselt zurück und gehen als PDF in die T2med-Akte."
 
 [system]

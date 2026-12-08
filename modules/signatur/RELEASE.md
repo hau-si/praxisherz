@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.74
+
+- **T2med-Zugriff über die Basis:** Für die Praxis ändert sich nichts Sichtbares; Anfragen, Prüfung des Zertifikats und Fehlermeldungen kommen jetzt aus der Basis (`\KienzleFhir`). Braucht Basis 0.22.0-beta.207 oder neuer (`core_api = "4"`); eine ältere Basis lehnt das Modul ab, also zuerst die Basis aktualisieren. Nicht gegen echtes T2med und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.73
 
 - **„Zur Kasse“ ist sicherer:** Der T2med-Zugang liegt bei der Übergabe nicht mehr lesbar auf dem Server, sondern verschlüsselt; der Schlüssel steht
