@@ -281,8 +281,15 @@ class Wiederherstellen(Umgebung):
         self.s.backup()
         self.db('spätere Fassung')
         (self.t / 'data/core/core.sqlite-wal').write_text('alt')
+        # Das Modulverzeichnis beschreibt, was jetzt installiert ist: es bleibt stehen (und damit bei root), sonst lesen es die root-Dienste nicht mehr.
+        verzeichnis = self.t / 'data/core/modules.json'
+        vorher = verzeichnis.read_text() if verzeichnis.is_file() else None
+        if vorher is not None:
+            verzeichnis.write_text(vorher + '\n')
         msg = self.s.restore_part('latest', 'core', ['true'], ['true'])
         self.assertIn('wiederhergestellt', msg)
+        if vorher is not None:
+            self.assertEqual(verzeichnis.read_text(), vorher + '\n')
         self.assertEqual(self.db_value(), 'erste Fassung')
         self.assertFalse((self.t / 'data/core/core.sqlite-wal').exists())
         self.assertTrue((self.t / 'data/core/anfragen').is_dir())
