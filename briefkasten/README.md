@@ -4,6 +4,22 @@ Kleines PHP-Programm für eine eigene Subdomain der Praxis (PHP ab 8.1 mit `pdo_
 den Link aus dem Modul **Fragebogen**. Der Briefkasten kennt keine Namen und keine Geburtsdaten; die Antworten liegen hier nur verschlüsselt, bis der
 Praxisserver sie abholt (jede Minute), danach werden sie gelöscht.
 
+## So schützt der Briefkasten die Daten
+
+1. **Einladung:** Der Praxisserver legt für jede Einladung ab: eine zufällige Kennung, den Ablauf, den Aufbau des Fragebogens und einen
+   öffentlichen Schlüssel nur für diese Einladung (bei SMS-Schutz zusätzlich einen Prüfwert des Codes). Namen, Geburtsdatum oder Patientennummer
+   kommen nicht hierher. Der Praxisserver verbindet sich dafür selbst (ausgehend, HMAC-unterschrieben); er ist aus dem Internet nicht erreichbar.
+2. **Link:** Hinter dem „#“ im Link steht der Abdruck dieses Schlüssels. Dieser Teil des Links erreicht nie einen Server; passt der Schlüssel im
+   Briefkasten nicht dazu, zeigt der Browser nichts an.
+3. **Ausfüllen:** Der Browser des Patienten verschlüsselt die Antworten, bevor sie den Briefkasten erreichen (Web Crypto: ECDH P-256 mit einem
+   Schlüssel nur für diese Sendung, HKDF-SHA-256, AES-256-GCM). Das eingetippte Geburtsdatum geht verschlüsselt mit und wird erst auf dem
+   Praxisserver geprüft. Keine Cookies, kein Speicher im Browser, keine fremden Dienste; gegen massenhaftes Absenden eine kleine Rechenaufgabe im Browser.
+4. **Abholen:** Der Praxisserver fragt jede Minute nach, holt den Geheimtext ab, entschlüsselt ihn und quittiert. Danach löscht der Briefkasten
+   die Antwort. Einladungen enden mit ihrem Ablauf, nicht abgeholte Antworten nach 30 Tagen. Protokolliert werden nur Fehler, ohne Inhalt.
+
+Restrisiko: Wer den Webspace übernimmt, könnte die Seite so verändern, dass künftige Eingaben abfließen. Darum liegt der Briefkasten auf einer
+eigenen Subdomain ohne WordPress und ohne andere Programme.
+
 ## Einrichten (einmalig)
 
 1. **Subdomain anlegen**, z. B. `fragebogen.example.org`, mit SSL-Zertifikat (Let's Encrypt) und „immer HTTPS“.

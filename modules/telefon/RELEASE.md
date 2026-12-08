@@ -1,6 +1,6 @@
 # Release-Notizen Telefon
 
-## 0.1.0-beta.70
+## 0.1.0-beta.71
 
 - **Sicherheit: Sperren beim Wählen wirken jetzt.** Mit Sprachmenü galt bisher eine Beispiel-Ortsvorwahl, und die Sperren für Ausland und
   teure Sondernummern (0900, 0137, 118, 019) waren wirkungslos. Die Anlage nimmt jetzt die Ortsvorwahl aus den Einstellungen des Moduls
@@ -9,6 +9,10 @@
 - **Fax: teure Sondernummern sind auch in der Anlage gesperrt** (0900, 0137, 0138, 118, 019; auch mit 0049 oder +49 davor), ebenso am
   Telefon ohne Sprachmenü.
 - Nur mit Tests geprüft; nicht mit echter Anlage oder Leitung, nicht auf der VM.
+
+## 0.1.0-beta.70
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Menüweg angepasst (Einrichtung → Module); fehlendes Recht „Telefonbuch bearbeiten und Liste aus T2med einlesen“ (`telefonbuch`) ergänzt. Keine Änderung am Programm.
 
 ## 0.1.0-beta.69
 

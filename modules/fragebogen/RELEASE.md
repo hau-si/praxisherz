@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.33
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Karteikartentypen mit den vorbelegten Kürzeln (fa, soz, alc, nic) genannt. Keine Änderung am Programm.
+
 ## 0.1.0-beta.32
 
 Fehlerbehebungen nach einer Durchsicht des ganzen Programms.

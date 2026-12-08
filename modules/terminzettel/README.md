@@ -21,7 +21,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Einrichten
 
-1. Unter Betrieb → Module den Terminzettel installieren.
+1. Unter Einrichtung → Module den Terminzettel installieren.
 2. Terminzettel öffnen: Bondrucker wählen, Logo hochladen, Texte anpassen, „Beispiel-Terminzettel drucken“.
 
 ## Rechte

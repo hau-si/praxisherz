@@ -1,5 +1,9 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.10
+
+- `README.md`: neuer Abschnitt „So schützt der Briefkasten die Daten“ (Einladung, Link, Verschlüsselung im Browser, Abholen und Löschen, Restrisiko). Keine Änderung am Programm.
+
 ## 0.1.0-beta.9
 
 - Folgefragen können jetzt auch von einer freien Eingabe abhängen: zeigen, wenn ein Textfeld (auch Zahl, Datum, Telefon, E-Mail) „nicht leer“ bzw.

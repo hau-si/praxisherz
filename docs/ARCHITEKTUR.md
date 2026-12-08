@@ -1,6 +1,6 @@
 # Praxisherz 2.0 – Architektur
 
-Stand: Konzept; Umsetzung läuft nach `docs/PLAN.md`. Entscheidungen vom 22.11.2026 eingearbeitet (nginx, Updates, Zertifikat, Drucken, Backup-Ziele). Übersicht als Whiteboard:
+Stand: 08.12.2026 (Basis 0.22.0-beta.202). Grundsätze und Entscheidungen seit 22.11.2026 (nginx, Updates, Zertifikat, Drucken, Backup-Ziele); was davon gebaut ist, steht in `README.md` und den Release-Notizen, der ursprüngliche Plan in `docs/PLAN.md`. Übersicht als Whiteboard:
 https://claude.ai/artifact/EGTAPzMGVFBYbxCBUzGjsh (nur mit Freigabe sichtbar)
 
 ## Ziel
@@ -15,6 +15,10 @@ Telefon (Kienzlefon), Kienzlezeit (RFID-Zeiterfassung mit Auslagenverwaltung,
 
 Fax, Telefon und Kienzlezeit sind Projekte von Dr. Thomas Kienzle. Ihre Aufnahme wird mit ihm abgestimmt, bevor
 Code dafür entsteht.
+
+Heute (08.12.2026) gibt es die Module Kasse, Terminzettel, Signatur, Fragebogen, Sono, Telefon, Fax, QM, Aufgaben, Personal und Homepage.
+Fax und Telefon bauen auf Kienzlefax und Kienzlefon auf (MIT, abgestimmt). Kienzlezeit ist nicht eingebunden; Zeiterfassung, Urlaub und
+Dienstplan sind eigener Code im Modul Personal.
 
 ## Plattform
 
@@ -34,17 +38,22 @@ Code dafür entsteht.
 praxisherz/
   core/                 Basis: Webinterface, Benutzer, Firewall, Updates, Backup, Netzwerkspeicher, Zertifikate
   modules/
-    kasse/              Kasse (Kartenzahlung, Rechnungseingang); ab Basis 0.16.0 mitgeliefert, Webpfad /kasse
-    terminzettel/
-    signatur/
+    kasse/              Kasse (Kartenzahlung, Rechnungseingang, Rechnungsversand); ab Basis 0.16.0 mitgeliefert, Webpfad /kasse
+    terminzettel/       Terminzettel für den Bondrucker
+    signatur/           Unterschriften am signotec-Pad
+    fragebogen/         Fragebögen am Handy des Patienten (über den Briefkasten), Scores, Tablet, Praxisbewertung
+    sono/               Ultraschall: DICOM-Warteliste, Bilder, Befund aus Bausteinen
+    telefon/            Telefonanlage (Asterisk, Sprachmenü aus Kienzlefon), Anliegen, SMS
+    fax/                Fax über die Leitung des Moduls Telefon (aus Kienzlefax)
     qm/                 Qualitätsmanagement
+    tasks/              Aufgabenlisten je Arbeitsplatz und Funktion, Team-Tafel, Gerätebuch, Bestellung, Vorrat
     personal/           Personalakte, Vertrag und Gehalt nach Tarif, Fortbildungen, Gespräche, Fristen, Zeiterfassung, Urlaub, Stundenkonto, Dienstplan
-    tasks/              Aufgabenlisten je Arbeitsplatz und Funktion, Team-Tafel, Gerätebuch
-    homepage/           Mitteilungen auf die WordPress-Homepage (mit Plugin „Praxisherz-Hinweise“)
-    fax/
-    telefon/
-    kienzlezeit/
+    homepage/           Mitteilungen auf die WordPress-Homepage (mit Plugin „Praxisherz-Hinweise“), Online-Anfrage
+    beispiel/           Vorlage für neue Module
+  briefkasten/          Briefkasten für Fragebögen (PHP, eigene Subdomain der Praxis, kein Teil des Praxisservers)
+  lizenzserver/         Lizenzprüfung, Updates und Download-Seite (Webspace, lizenz.praxisherz.de)
   installer/            Erstinstallation, autoinstall-Vorlage
+  iso/, vm/             Start-ISO und fertige VM
   docs/
 ```
 
@@ -196,9 +205,9 @@ Ablauf für den Herausgeber: `docs/RELEASE-ABLAUF.md`.
 ## Sicherheitskonzept
 
 Praxisherz verarbeitet Gesundheitsdaten (Art. 9 DSGVO): Namen, Geburtsdaten, Rechnungen mit Leistungen, Faxe,
-Anrufe und Transkripte, dazu Zugangsdaten zu Zahlungs- und Postdiensten. Kienzlezeit verarbeitet Beschäftigtendaten
-(Arbeitszeiten, Urlaub, Krankheit, Auslagen mit Bankverbindung für GiroCodes); diese sind nur für Admins von Kienzlezeit
-sichtbar, nicht für Admins anderer Module.
+Anrufe und Transkripte, Fragebögen und Ultraschallbefunde, dazu Zugangsdaten zu Zahlungs- und Postdiensten. Das Modul Personal
+verarbeitet Beschäftigtendaten (Verträge, Gehalt, Arbeitszeiten, Urlaub, Krankheit, Mitarbeitergespräche); diese sind nur mit den
+Rechten des Moduls Personal sichtbar, nicht für Admins anderer Module, und jede Person sieht unter „Mein Bereich“ nur ihre eigenen Daten.
 Grundsatz: **so wenig Daten wie möglich, so wenig Rechte wie möglich, nichts aus dem Internet erreichbar.**
 
 ### Netz
@@ -206,8 +215,8 @@ Grundsatz: **so wenig Daten wie möglich, so wenig Rechte wie möglich, nichts a
 - Kein Dienst aus dem Internet erreichbar. Zugriff nur aus dem Praxisnetz und optional aus dem VPN.
 - Firewall standardmäßig zu; Module melden ihre Ports an, der Admin schaltet sie frei. Schutz vor Aussperren
   (das anfragende Gerät muss freigegeben sein).
-- Geräte im Praxisnetz, die Praxisherz ansprechen (RFID-Terminals von Kienzlezeit, Drucker), bekommen nur ihren
-  Endpunkt frei; Terminals sprechen HTTPS mit Zertifikatsprüfung, HTTP nur als bewusst gewählte Ausnahme.
+- Geräte im Praxisnetz, die Praxisherz ansprechen (Telefone, Sonogeräte, Unterschriftenpads, Drucker), bekommen nur ihren
+  Endpunkt frei; wo das Gerät es kann, mit HTTPS und Zertifikatsprüfung, sonst nur aus dem freigegebenen Netz.
 - Ausgehend nur, was ein Modul braucht (SumUp-API, Letterxpress, Paketquellen); optional als Freigabeliste.
 - TLS für alles, auch intern. Die Starter auf den Arbeitsplätzen prüfen das Zertifikat fest (kein Vertrauen auf Zuruf).
 
@@ -227,8 +236,8 @@ Grundsatz: **so wenig Daten wie möglich, so wenig Rechte wie möglich, nichts a
   (seit Basis 0.11.0, Einrichtung → Dienste): Code-Ablauf mit PKCE, ID-Token ES256, nur eingetragene Dienste und
   Weiterleitungsadressen, Zugang je Dienst auf Admins oder auf Benutzer eines Moduls beschränkbar.
 - Admin-Rechte je Modul: wer die Kasse verwaltet, sieht nicht automatisch Arbeitszeiten und umgekehrt.
-- Kienzlezeit kennt den passwortlosen Mitarbeiter-Login per RFID-Karte am Terminal. Dieser bleibt auf
-  Kienzlezeit beschränkt und gibt keinen Zugang zu anderen Modulen.
+- Das Stempel-Terminal des Moduls Personal (Chip-Leser am Eingang) läuft unter einem eigenen Konto mit dem Recht `terminal`;
+  Stempeln per Chip gibt keinen Zugang zu anderen Modulen.
 - Sitzungen mit einstellbarer Abmeldezeit, „Gerät merken“ nur aus dem Netz der Anmeldung, widerrufbar.
   Heikle Aktionen fragen einmal je 24 Stunden erneut nach Passwort und OTP.
 - Sperre nach Fehlversuchen je Absender, wachsend; CSRF-Schutz, Origin-Prüfung, sichere Cookies.
@@ -251,6 +260,27 @@ Grundsatz: **so wenig Daten wie möglich, so wenig Rechte wie möglich, nichts a
   Für Letterxpress und Netzwerkspeicher sind Auftragsverarbeitungsverträge nötig.
 - Löschfristen je Modul einstellbar (Rechnungen: steuerliche Aufbewahrung; Faxe, Aufnahmen, Transkripte: kurz).
 - Protokolle ohne Patientendaten; ein Änderungsprotokoll hält fest, wer wann welche Einstellung geändert hat.
+
+### Daten, die den Praxisserver verlassen
+
+Ohne eigene Einstellung der Praxis verlässt nichts mit Patientenbezug den Server. Je nach Modul und Einstellung:
+
+| Wohin | Was | Wann |
+|---|---|---|
+| T2med-Server der Praxis (Praxisnetz) | Patient lesen, Dokumente und Einträge in die Akte | Module mit T2med-Anbindung, mit dem in T2med geöffneten Patienten (Aufruf aus T2med) |
+| Briefkasten (Subdomain der Praxis) | Aufbau des Fragebogens, öffentlicher Schlüssel; zurück nur Geheimtext | Modul Fragebogen; der Server holt selbst ab |
+| WordPress der Praxis | Mitteilungen und Öffnungszeiten (HMAC-signiert); zurück nur Geheimtext der Online-Anfragen | Modul Homepage |
+| SumUp | Betrag, Rechnungsnummer bzw. Referenz | Kasse, Kartenzahlung |
+| E-Mail-Server, SMS-Anbieter | Belege, Rechnungen (verschlüsselt), Einladungen, SMS-Texte | wenn eingetragen |
+| Letterxpress | Briefe | wenn eingetragen |
+| Lexware Office, DATEV-Datei | Buchungen; Patientennamen nur, wenn eingeschaltet | Kasse, wenn eingetragen |
+| DeepL | Texte der Vorlagen für Sprachfassungen | Fragebogen, Signatur, wenn eingetragen |
+| Google Text-to-Speech | feste Ansagetexte | Telefon, wahlweise |
+| Netzwerkspeicher, Onlinespeicher (Deutschland) | verschlüsselte Sicherung, Ablage von PDFs | wenn eingetragen |
+| Lizenzserver | Lizenzschlüssel, zufällige Server-Kennung, Version | monatlich |
+| SIP-Anbieter | Telefonate und Faxe | Telefon, Fax |
+
+Spracherkennung, Sprachausgabe (Piper, Kokoro), Texterkennung und die Übersetzung von Antworten laufen auf dem Server.
 
 ### Updates und Lieferkette
 
@@ -327,9 +357,12 @@ Löschen der Sicherung durch einen Angreifer wird durch die NAS-Schnappschüsse 
    Druckerverwaltung, Einrichtungs-Überblick der Basis. Meilensteine: `docs/PLAN.md`.
 2. SumUp und Terminzettel als erste Module umstellen (`module.toml`, eigener Benutzer, eigener Datenordner,
    Einrichtungs-Überblick je Modul; der Arbeitsplatz-Starter war zuerst im SumUp-Modul geplant und ist heute zentral in der Basis). Übernahme bestehender Installationen per Migration.
-3. Fax, Telefon und Kienzlezeit als Module aufnehmen – nach Abstimmung mit Thomas.
+3. Fax, Telefon und Kienzlezeit als Module aufnehmen – nach Abstimmung mit Thomas. (Erledigt für Fax und Telefon; Kienzlezeit nicht eingebunden, siehe oben.)
 
 ## Hinweise zur Integration von Kienzlezeit
+
+Nur für den Fall, dass Kienzlezeit später doch eingebunden wird (derzeit nicht geplant):
+
 
 - Kienzlezeit richtet heute Apache mit `mod_php` und einen eigenen HTTPS-VirtualHost auf Port 443 ein. In Praxisherz
   gehört Port 443 der Basis; Kienzlezeit läuft dahinter als Modul (eigener Pfad, PHP-FPM, eigener Systembenutzer).

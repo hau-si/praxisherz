@@ -24,7 +24,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Mehrere Geräte**, jedes einem Arbeitsplatz zuordenbar (dort vorgewählt). Arbeitsplätze wie die Anmeldung lassen sich ohne festes Gerät führen: dort wird das Gerät bei jeder Untersuchung gewählt.
 - **Voruntersuchungen:** frühere Befunde und Bilder desselben Patienten mit einem Klick daneben; frühere Messwerte stehen am Eingabefeld. Auch übernommene Bilder aus alten Ordnern erscheinen dort (gleiche Patientennummer, sonst Name und Geburtsdatum); sie haben keinen Befundtext.
 - **Anamnese:** Ein Abschnitt „Anamnese“ geht als eigene Anamnese-Zeile in die T2med-Akte.
-- **PDF und T2med:** PDF mit den gewählten Bildern als Dokument und ein Sono-Eintrag in die Akte; auf Wunsch die Bilder zusätzlich als mehrseitige TIFF-Datei.
+- **PDF und T2med:** PDF mit den gewählten Bildern als Dokument und ein Sono-Eintrag in die Akte (Karteikartentyp „s“ wie in T2med, änderbar); auf Wunsch die Bilder zusätzlich als mehrseitige TIFF-Datei. Übertragen wird erst mit „An T2med übertragen“ (Recht `befund`, für die MFA nicht vorgewählt).
 - **Diagnosen und Procedere:** An einem Baustein kann eine Diagnose hängen (ICD-Code, akut oder Dauerdiagnose). Sie geht als gesichert an T2med, eine Dauerdiagnose je Patient nur beim ersten Mal. Das Procedere (z. B. „Kontrolle in 6 Monaten“) wird im Befund gewählt und ebenfalls übertragen.
 - **Befund-PDF in drei Aussehen** mit dem Praxislogo aus Einrichtung → Praxisdaten; in den Einstellungen zeigt ein Beispiel das gewählte Aussehen.
 - **Bilder auslagern:** Nach einer einstellbaren Zeit liegen die großen Dateien nur noch im Netzwerkordner, auf dem Server bleibt die Vorschau. „Bilder holen“ bringt sie für den Vergleich zurück.
@@ -48,10 +48,12 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Rechte
 
-- **Untersuchung anlegen und Bilder ansehen** (für MFA vorgeschlagen)
-- **Befund schreiben, an T2med übertragen, Untersuchungen löschen**
-- **Befundbausteine ändern**
-- Einstellungen: nur Administratoren.
+Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
+
+- **Untersuchung anlegen (Warteliste des Geräts) und Bilder ansehen** (`auftrag`, für die MFA vorgewählt)
+- **Befund schreiben, an T2med übertragen, Untersuchungen löschen** (`befund`; ärztliche Aufgabe, für die MFA nicht vorgewählt)
+- **Befundbausteine ändern** (`bausteine`)
+- Einstellungen: nur Admins.
 
 ## Stand
 
