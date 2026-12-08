@@ -1,6 +1,6 @@
 # Release-Notizen Homepage
 
-## 0.1.0-beta.22
+## 0.1.0-beta.23
 
 - **Sicherheit: Aktualisierungen des Plugins sind signiert (Plugin 0.7.0).** Bisher reichte der Übertragungsschlüssel, um neue
   Programmdateien auf die Homepage zu spielen. Der Praxisserver erzeugt jetzt von selbst ein eigenes Schlüsselpaar und unterschreibt
@@ -9,6 +9,10 @@
   Wird der Praxisserver neu aufgesetzt, meldet das Modul „Signaturschlüssel passt nicht“; dann in WordPress unter Einstellungen →
   Praxisherz-Hinweise „Signaturschlüssel neu lernen“ anklicken (ein neuer Übertragungsschlüssel bewirkt dasselbe).
 - Nur mit nachgebautem WordPress geprüft; nicht mit echtem WordPress.
+
+## 0.1.0-beta.22
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Menüweg an die heutige Seitenleiste angepasst (Einrichtung → Module). Keine Änderung am Programm.
 
 ## 0.1.0-beta.21
 

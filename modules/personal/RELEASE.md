@@ -1,10 +1,14 @@
 # Release-Notizen Personal (Modul `personal`)
 
-## 0.1.0-beta.30
+## 0.1.0-beta.31
 
 - **Sicherheit: das eigene Konto lässt sich nicht mehr selbst mit einer Akte verknüpfen.** Wer Akten pflegen, aber keine Gehälter sehen darf,
   konnte sein Konto mit einer fremden Akte verbinden und sah dann unter „Mein Bereich“ deren Gehalt. Das Verknüpfen des eigenen Kontos
   braucht jetzt das Recht „Gehalt“. Nur mit Tests geprüft.
+
+## 0.1.0-beta.30
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: „Was man braucht“ um das Stempeln mit der Mitarbeiterkarte ergänzt (Kartenanmeldung der Basis, Sichtschutz-Schaltflächen). Keine Änderung am Programm.
 
 ## 0.1.0-beta.29
 

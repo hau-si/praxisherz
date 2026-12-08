@@ -55,7 +55,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Einrichten
 
-1. Unter Betrieb → Module „Telefon“ installieren.
+1. Unter Einrichtung → Module „Telefon“ installieren.
 2. Telefon → Einstellungen: links die Bereiche Leitungen, Rufnummern und Telefone (Rotes steht zuerst): Leitung eintragen, Rufnummern zuordnen, Telefone anlegen.
 3. Optional: unter „Sprachmenü und Stimme“ das Sprachmenü einschalten; der Bereich „Sprachablauf“ zeigt den Weg eines Anrufs als Kette von Bausteinen (Zeiten, Ansagen, Tasten, Wartemusik), „Aufnahme“ die Spracherkennung.
 
@@ -72,6 +72,7 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 - **Telefone in den Rufgruppen Normal und ROT an- und abmelden** (`rufgruppen`)
 - **Zeiten, Ansagetexte und Menütasten des Sprachmenüs ändern** (`sprachmenue`)
 - **Patienten im T2med-Telefonverzeichnis suchen und Akte in T2med öffnen** (`patienten`)
+- **Telefonbuch bearbeiten und Liste aus T2med einlesen** (`telefonbuch`)
 - **Anrufstatistik sehen (ohne Nummern und Namen)** (`statistik`)
 
 ## Hot Desking

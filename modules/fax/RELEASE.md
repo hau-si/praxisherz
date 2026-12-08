@@ -1,10 +1,14 @@
 # Release-Notizen Fax
 
-## 0.1.0-beta.38
+## 0.1.0-beta.39
 
 - **Sicherheit: Sperren für Faxziele.** Faxe an teure Sondernummern (0900, 0137, 0138, 118, 019) werden abgelehnt. **Faxe ins Ausland sind
   ab jetzt gesperrt**, bis ein Administrator sie unter Fax → Einstellungen → „Sperren“ erlaubt. Vorher konnte jedes Konto mit dem Recht
   „Senden“ an beliebige Nummern faxen. Nur mit Tests geprüft; nicht mit echter Leitung.
+
+## 0.1.0-beta.38
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Menüweg an die heutige Seitenleiste angepasst (Einrichtung → Module). Keine Änderung am Programm.
 
 ## 0.1.0-beta.37
 

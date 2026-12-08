@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.22.0-beta.202",
+    "version": "0.22.0-beta.203",
     "punkte": [
       {"titel": "Fax: Ausland und Sondernummern gesperrt", "text": "Faxe an teure Sondernummern (0900, 0137, 118) werden abgelehnt. Faxe ins Ausland sind gesperrt, bis ein Administrator sie unter Fax → Einstellungen → Sperren erlaubt.", "link": "/fax/einstellungen#sperren", "modul": "fax"},
       {"titel": "Telefon: Ortsvorwahl eintragen", "text": "Mit Sprachmenü gelten jetzt die Sperren für Ausland und teure Sondernummern. Bitte unter Telefon → Einstellungen die Ortsvorwahl der Praxis eintragen, sonst lassen sich Nummern ohne führende 0 nicht wählen.", "link": "/telefon/", "modul": "admin"},
