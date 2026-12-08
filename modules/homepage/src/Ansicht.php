@@ -321,21 +321,27 @@ final class Ansicht {
         $e = Anfragen::einstellungen();
         $s = Anfragen::stand();
         $telefon = Anfragen::telefonSchluessel() !== null;
-        $o = '<section class="card" id="anfrage"><h2>Online-Anfrage: Rezept, Überweisung, Sonstiges</h2>'
-            . '<p>Patientinnen und Patienten schicken über die Homepage einen Rezeptwunsch, eine Überweisung oder ein sonstiges Anliegen. Die Anfrage erscheint im Modul <b>Telefon</b> unter <b>Anliegen</b> '
-            . '(„Homepage · Rezept“ usw.) und wird dort wie ein Anruf bearbeitet.</p>'
+        $o = '<section class="card" id="anfrage"><h2>Online-Anfrage: Termin, Rezept, Überweisung, Sonstiges</h2>'
+            . '<p>Patientinnen und Patienten wählen auf der Homepage, was sie brauchen – auch mehreres auf einmal (Rezept, eine oder mehrere Überweisungen, sonstiges Anliegen). '
+            . 'Name, Geburtsdatum und Telefon tragen sie nur einmal ein. Die Anfrage erscheint im Modul <b>Telefon</b> unter <b>Anliegen</b> als <b>eine</b> Karte '
+            . '(„Homepage · Rezept“ bzw. „Homepage · Mehrere Anliegen“ mit Haken je Anliegen) und wird dort wie ein Anruf bearbeitet. '
+            . '„Termin buchen“ öffnet Ihre Online-Terminbuchung in einer neuen Seite.</p>'
             . '<ul class="hp-orte"><li><b>Verschlüsselt im Browser</b> (ECDH P-256, AES-256-GCM): WordPress und der Hoster sehen nur Geheimtext.</li>'
             . '<li><b>Kein offener Zugang zum Praxisserver:</b> er holt die Anfragen jede Minute selbst ab; danach löscht WordPress sie. Nicht abgeholte löscht WordPress nach 7 Tagen.</li>'
             . '<li><b>Spamschutz ohne Fremddienst:</b> verstecktes Fangfeld, Mindestzeit, Rechenaufgabe im Browser, Grenzen je Anschluss und Tag, Prüfung der Angaben.</li></ul>';
         if (!$telefon) $o .= '<p class="error">Das Modul Telefon fehlt oder ist noch nicht verbunden. Ohne Telefon bleiben Anfragen verschlüsselt auf der Homepage liegen.</p>';
         $o .= '<form method="post" action="' . self::h(self::u('/einrichtung')) . '">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="anfrage">'
             . '<label class="check"><input type="checkbox" name="aktiv" value="1"' . ($e['aktiv'] ? ' checked' : '') . '> Online-Anfrage auf der Homepage anbieten</label>'
-            . '<label class="check"><input type="checkbox" name="knopf" value="1"' . ($e['knopf'] ? ' checked' : '') . '> Schwebender Knopf „Rezept · Überweisung · Anfrage“ unten rechts auf jeder Seite</label>'
+            . '<label class="check"><input type="checkbox" name="knopf" value="1"' . ($e['knopf'] ? ' checked' : '') . '> Schwebender Knopf „Termin · Rezept · Überweisung · Anfrage“ unten rechts auf jeder Seite</label>'
             . '<fieldset class="hp-arten"><legend>Angebotene Arten</legend>';
         foreach (Anfragen::ARTEN as $k => $t) $o .= '<label class="check"><input type="checkbox" name="arten[]" value="' . $k . '"' . (in_array($k, $e['arten'], true) ? ' checked' : '') . '> ' . self::h($t) . '</label>';
-        $o .= '</fieldset><div class="row-buttons"><button>Speichern und übertragen</button></div></form>'
+        $o .= '</fieldset><label for="hp-termin">Link zur Terminbuchung (T2med)</label>'
+            . '<input id="hp-termin" name="termin" type="url" maxlength="' . Anfragen::TERMIN_MAX . '" placeholder="https://…" value="' . self::h($e['termin']) . '">'
+            . '<p class="muted hp-klein">Die Adresse Ihrer Online-Terminbuchung, z. B. aus T2med. Dann erscheint auf der Homepage die Kachel „Termin buchen“; sie öffnet die Buchung groß in einer neuen Seite. '
+            . 'Leer = keine Terminbuchung. Nur https-Adressen.</p>'
+            . '<div class="row-buttons"><button>Speichern und übertragen</button></div></form>'
             . '<p class="muted hp-klein">Zusätzlich lässt sich das Formular mit dem Kurzcode <code>[praxisherz_anfrage]</code> auf eine eigene Seite setzen. '
-            . 'Bitte die Datenschutzerklärung der Homepage um die Online-Anfrage ergänzen. Plugin ab Version 0.4.0.</p>';
+            . 'Bitte die Datenschutzerklärung der Homepage um die Online-Anfrage ergänzen. Mehrere Anliegen und Terminbuchung ab Plugin-Version 0.8.0 (aktualisiert sich selbst).</p>';
         if ($s) {
             $o .= '<p class="' . ($s['ok'] ? 'muted' : 'error') . '">Zuletzt abgeholt: ' . self::h(date('d.m.Y, H:i', (int)$s['zeit'])) . ' Uhr'
                 . ($s['ok'] ? '' : ' – ' . self::h((string)$s['meldung']))

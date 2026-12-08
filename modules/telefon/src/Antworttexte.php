@@ -100,9 +100,18 @@ final class Antworttexte {
         $w = static fn(string $k): string => is_scalar($d[$k] ?? null) && !in_array(trim((string)$d[$k]), ['', 'unbekannt'], true) ? trim((string)$d[$k]) : '';
         $name = trim($w('vorname') . ' ' . $w('nachname'));
         $telefon = self::praxisTelefon((string)($praxis['contact'] ?? ''));
-        $med = implode(', ', array_filter(array_map('trim', preg_split('/\n+/', $w('medikamente')) ?: [])));
+        // Bei mehreren Anliegen (anliegen_liste) Medikamente und Fachrichtungen aus allen Anliegen zusammennehmen.
+        $meds = [$w('medikamente')];
+        $fach = [$w('fachrichtung')];
+        foreach ((array)($d['anliegen_liste'] ?? []) as $a) {
+            if (!is_array($a)) continue;
+            $meds[] = is_scalar($a['medikamente'] ?? null) ? trim((string)$a['medikamente']) : '';
+            $fach[] = is_scalar($a['fachrichtung'] ?? null) ? trim((string)$a['fachrichtung']) : '';
+        }
+        $med = implode(', ', array_filter(array_map('trim', preg_split('/\n+/', implode("\n", $meds)) ?: [])));
+        $fachText = implode(', ', array_unique(array_filter($fach, fn($f) => $f !== '' && $f !== 'unbekannt')));
         $werte = ['anrede' => 'Guten Tag' . ($name !== '' ? ' ' . $name : ''), 'vorname' => $w('vorname'), 'nachname' => $w('nachname'), 'medikamente' => $med,
-            'fachrichtung' => $w('fachrichtung'), 'praxis' => trim((string)($praxis['name'] ?? '')) ?: 'Praxis', 'praxis_telefon' => $telefon,
+            'fachrichtung' => $fachText, 'praxis' => trim((string)($praxis['name'] ?? '')) ?: 'Praxis', 'praxis_telefon' => $telefon,
             'praxis_telefon_satz' => $telefon !== '' ? ' (' . $telefon . ')' : '', 'datum' => date('d.m.Y', $jetzt ?? time())];
         $out = (string)preg_replace_callback('/\{\{\s*([a-z_]+)\s*\}\}/', static fn($m) => $werte[$m[1]] ?? '', $text);
         $out = (string)preg_replace(['/[ \t]{2,}/', '/ ([,.!?])/'], [' ', '$1'], $out);

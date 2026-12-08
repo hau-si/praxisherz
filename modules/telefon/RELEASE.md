@@ -1,5 +1,11 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.75
+
+- **Online-Anfragen mit mehreren Anliegen** (zusammen mit Homepage beta.25): Vorschlag für den Akteneintrag nennt jedes Anliegen der Karte
+  („1. Rezept (…). 2. Überweisung (…)“), die Platzhalter {{medikamente}} und {{fachrichtung}} der Antworttexte nehmen die Angaben aller Anliegen.
+  Die Karte „Mehrere Anliegen“ mit Haken je Anliegen gab es schon. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.74
 
 - Nur Dokumentation: `kienzlefon/HERKUNFT.md` vermerkt, dass die Anbindung an die Projekte von Thomas Kienzle seit dem 08.12.2026 beendet ist (kein Nachziehen aus seinem Repository mehr); Urheber- und Lizenzhinweise bleiben. Kein Verhalten geändert.
