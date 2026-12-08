@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.17
+
+- Beschreibung (`README.md`): Muster-Befund als PDF (`docs/beispiele/sono-befund-abdomen.pdf`) und Bild (`docs/screenshots/sono-befund.png`), erzeugt über die Beispiel-Route `/sono/beispiel/c.pdf` der Modul-Vorschau, erfundene Daten. Keine Änderung am Programm.
+
 ## 0.1.0-beta.16
 
 - **Bilder als eigenes PDF in die Akte** (Wunsch des Nutzers, Alternative zum TIFF): Einstellungen → Eintrag in T2med → „Bilder in der Akte“ mit
