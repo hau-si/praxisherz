@@ -38,7 +38,7 @@ Nicht von Thomas: alle übrigen Module, Briefkasten, Lizenzserver, Start-ISO, VM
 ## Regeln für die Zukunft
 
 - `CONTRIBUTING.md`: Beiträge anderer nur unter MIT; fremder Code nur mit nachgewiesener passender Lizenz, Quelle und Lizenz festhalten.
-- Kommt neuer Code von Thomas: entweder in seinen MIT-Repositories veröffentlicht und von dort übernommen, oder als Beitrag mit dem Satz aus `CONTRIBUTING.md`.
+- Die Anbindung an die Projekte von Thomas ist seit dem 08.12.2026 beendet: Es wird nichts mehr aus seinen Repositories nachgezogen. Neuer Code von ihm käme nur noch als Beitrag mit dem Satz aus `CONTRIBUTING.md`.
 
 ## Offen (nicht beauftragt)
 

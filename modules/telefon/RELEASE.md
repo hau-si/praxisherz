@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.74
+
+- Nur Dokumentation: `kienzlefon/HERKUNFT.md` vermerkt, dass die Anbindung an die Projekte von Thomas Kienzle seit dem 08.12.2026 beendet ist (kein Nachziehen aus seinem Repository mehr); Urheber- und Lizenzhinweise bleiben. Kein Verhalten geändert.
+
 ## 0.1.0-beta.73
 
 - **T2med-Zugriff über die Basis:** Für die Praxis ändert sich nichts Sichtbares; Anfragen, Prüfung des Zertifikats und Fehlermeldungen kommen jetzt aus der Basis (`\KienzleFhir`). Braucht Basis 0.22.0-beta.211 oder neuer (`core_api = "4"`); eine ältere Basis lehnt das Modul ab, also zuerst die Basis aktualisieren. Nicht gegen echtes T2med und nicht auf der VM geprüft.

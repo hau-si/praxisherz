@@ -13,11 +13,12 @@ Module (erste Planung): SumUp (Kasse, Rechnungseingang, Post, Ablage), Terminzet
 Telefon (Kienzlefon), Kienzlezeit (RFID-Zeiterfassung mit Auslagenverwaltung,
 [thomaskien/kienzlezeit](https://github.com/thomaskien/kienzlezeit)).
 
-Fax, Telefon und Kienzlezeit sind Projekte von Dr. Thomas Kienzle. Ihre Aufnahme wird mit ihm abgestimmt, bevor
-Code dafür entsteht.
+Fax und Telefon beruhen auf MIT-lizenziertem Code von Dr. Thomas Kienzle (Herkunft und Lizenzhinweise: `docs/PLAN-EIGENER-CODE.md`,
+`modules/telefon/kienzlefon/HERKUNFT.md`). Seit dem 08.12.2026 besteht keine Anbindung mehr an seine Projekte: Die Module werden hier
+eigenständig weiterentwickelt, ohne Abgleich mit seinen Repositories. Die Lizenzhinweise der übernommenen Teile bleiben bestehen.
 
 Heute (08.12.2026) gibt es die Module Kasse, Terminzettel, Signatur, Fragebogen, Sono, Telefon, Fax, QM, Aufgaben, Personal und Homepage.
-Fax und Telefon bauen auf Kienzlefax und Kienzlefon auf (MIT, abgestimmt). Kienzlezeit ist nicht eingebunden; Zeiterfassung, Urlaub und
+Fax und Telefon bauen auf Kienzlefax und Kienzlefon auf (MIT). Kienzlezeit ist nicht eingebunden; Zeiterfassung, Urlaub und
 Dienstplan sind eigener Code im Modul Personal.
 
 ## Plattform
@@ -360,7 +361,7 @@ Löschen der Sicherung durch einen Angreifer wird durch die NAS-Schnappschüsse 
    Druckerverwaltung, Einrichtungs-Überblick der Basis. Meilensteine: `docs/PLAN.md`.
 2. SumUp und Terminzettel als erste Module umstellen (`module.toml`, eigener Benutzer, eigener Datenordner,
    Einrichtungs-Überblick je Modul; der Arbeitsplatz-Starter war zuerst im SumUp-Modul geplant und ist heute zentral in der Basis). Übernahme bestehender Installationen per Migration.
-3. Fax, Telefon und Kienzlezeit als Module aufnehmen – nach Abstimmung mit Thomas. (Erledigt für Fax und Telefon; Kienzlezeit nicht eingebunden, siehe oben.)
+3. Fax und Telefon als Module aufnehmen. (Erledigt; Kienzlezeit nicht eingebunden, siehe oben.)
 
 ## Hinweise zur Integration von Kienzlezeit
 
@@ -383,7 +384,6 @@ Preise und Ablauf des Abonnements: `docs/ABO.md`.
 
 ## Offene Fragen
 
-- Wie Thomas seine Projekte künftig pflegen möchte (in diesem Repository oder eigene Repositories, die als Module eingebunden werden).
 - Telefonie: welche Dienste Port-Freigaben ins VPN brauchen und ob Telefonie in derselben VM bleiben soll.
 - Google-Sprachausgabe (Telefon): **entschieden am 22.11.2026** – nur für die Erzeugung der Ansagen (feste Texte der
   Praxis, z. B. Öffnungszeiten, Menü). Keine Patientennamen, keine Gesprächsinhalte, keine Rufnummern an Google; die fertigen

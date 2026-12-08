@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.215
+
+- **Anbindung an die Projekte von Thomas Kienzle beendet (Wunsch des Nutzers 08.12.2026):** Fax und Telefon werden hier eigenständig weiterentwickelt; nichts wird mehr aus seinen Repositories nachgezogen, und die Doku spricht nicht mehr von Abstimmung oder gemeinsamer Pflege (`docs/ARCHITEKTUR.md`, `docs/PLAN-FAX-TELEFON.md`, `docs/PLAN-EIGENER-CODE.md`). Die MIT-Lizenzhinweise der übernommenen Teile (`LICENSE`-Anhang, `modules/telefon/kienzlefon/HERKUNFT.md`, Dateiköpfe) bleiben unverändert bestehen. Mitgeliefertes Modul Telefon 0.1.0-beta.74. Nur Dokumentation, kein Verhalten geändert.
+
 ## 0.22.0-beta.214
 
 - **Sono-Bilder neu** (Wunsch des Nutzers): `sono-start`, `sono-vergleich` und `sono-geraete` zeigen den Stand von Sono 0.1.0-beta.19.
