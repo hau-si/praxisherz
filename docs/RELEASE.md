@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.219
+
+- **Echtheitsprüfung des Briefkastens (Fragebogen beta.37):** `scripts/briefkasten-soll.py` erzeugt die Soll-Prüfsummen der öffentlichen Briefkasten-Dateien; `tests/run-all.sh` prüft, dass sie zum Stand von `briefkasten/public` passen. Neuigkeiten-Eintrag. Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.218
 
 - **Kontext ohne Patientennummer** (für die Kasse, Wunsch des Nutzers): `KienzleFhir::kontextOhneAkte` nimmt jetzt auch `'pruefen' => callable`

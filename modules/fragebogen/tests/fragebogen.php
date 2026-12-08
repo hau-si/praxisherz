@@ -6,7 +6,7 @@ function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER
 $repo = dirname(__DIR__, 3);
 require $repo . '/core/php/modul/Kienzle.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleFragebogen\{Bewertung, Boegen, Einladungen, Muster, Pdf, Postfach, Rechnungsversand, Speicher, Start, Tablets};
+use KienzleFragebogen\{Bewertung, Boegen, Einladungen, Muster, Pdf, Postfach, Pruefung, Rechnungsversand, Speicher, Start, Tablets};
 
 $dir = sys_get_temp_dir() . '/fragebogen-test-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schluessel', 'verbindungen', 'ausgang', 'bk/daten'] as $d) mkdir("$dir/$d", 0700, true);
@@ -118,7 +118,7 @@ check(str_contains($pdfText($pdfMit), 'Unterschrift nicht darstellbar') && !str_
 check(!str_contains($pdfText($pdfGut), 'nicht darstellbar') && (!function_exists('imagecreatefromstring') || str_contains($pdfGut, '/Im0')), 'übliche Unterschrift steht als Bild im PDF');
 
 // ---- Einstellungen und Hilfen ------------------------------------------------------------------------------------------------
-check(Einladungen::einstellungen() === ['faktor' => 'geburtsdatum', 'link_tage' => 14, 'behalten_tage' => 30, 'abgelaufen_tage' => 30, 'automatisch' => true, 'ohne_akte' => false, 'kontakt_telefon' => 'frage', 'kontakt_email' => 'frage'], 'Vorgaben');
+check(Einladungen::einstellungen() === ['faktor' => 'geburtsdatum', 'link_tage' => 14, 'behalten_tage' => 30, 'abgelaufen_tage' => 30, 'automatisch' => true, 'ohne_akte' => false, 'pruefung_sperre' => false, 'kontakt_telefon' => 'frage', 'kontakt_email' => 'frage'], 'Vorgaben');
 try { Einladungen::einstellungenSpeichern(['faktor' => 'sms', 'link_tage' => '0', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']); check(false, '0 Tage angenommen'); } catch (InvalidArgumentException) {}
 check(Einladungen::handy('0170 1234567') === '+491701234567' && Einladungen::handy('0049 170/1234567') === '+491701234567' && Einladungen::handy('12') === '', 'Handynummer');
 
@@ -166,6 +166,74 @@ check(!$s['ok'] && str_contains($s['meldung'], 'Verbindungsschlüssel'), 'falsch
 Postfach::einrichten($k, $url, $geheim);
 check(Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel')['ok'], 'Abgleich ohne Inhalt');
 check(Speicher::wert('bk_schluessel') !== '' && !str_contains(Speicher::wert('bk_schluessel'), $geheim), 'Verbindungsschlüssel nur verschlüsselt gespeichert');
+
+// ---- Echtheitsprüfung des Briefkastens ----------------------------------------------------------------------------------------
+check(Pruefung::stand() === null && Pruefung::faellig(), 'noch nie geprüft, also fällig');
+$e = Pruefung::jetzt();
+check($e['stufe'] === 'ok' && $e['version'] === trim((string)file_get_contents($repo . '/briefkasten/VERSION')), 'echter Briefkasten besteht die Prüfung: ' . $e['meldung']);
+check(!Pruefung::faellig() && Pruefung::lauf() === null, 'nächste Prüfung erst nach einigen Minuten');
+check((int)Speicher::wert('bk_pruefung_naechste') - time() >= Pruefung::ABSTAND_MIN - 2 && (int)Speicher::wert('bk_pruefung_naechste') - time() <= Pruefung::ABSTAND_MAX + 2, 'zufälliger Abstand');
+check(Pruefung::lauf(time() + Pruefung::ABSTAND_MAX + 5) !== null, 'später wieder fällig');
+check(!Pruefung::veraendert() && !array_filter(Einladungen::hinweise('/fragebogen'), fn($h) => str_contains($h['titel'], 'verändert')), 'kein Alarm bei unverändertem Briefkasten');
+$echt = static function (string $u) use ($url): array {
+    $c = curl_init($u);
+    $kopf = [];
+    curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADERFUNCTION => static function ($ch, string $z) use (&$kopf): int { if (str_contains($z, ':')) { [$n, $w] = explode(':', $z, 2); $kopf[strtolower(trim($n))] = trim($w); } return strlen($z); }]);
+    $t = (string)curl_exec($c);
+    $code = (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE);
+    return ['code' => $code, 'kopf' => $kopf, 'text' => $t];
+};
+$mit = static function (callable $aendern) use ($echt): \Closure {
+    return static function (string $u) use ($echt, $aendern): ?array { return $aendern($u, $echt($u)); };
+};
+// Manipuliertes Skript: ein einziges zusätzliches Zeichen genügt.
+Pruefung::$holer = $mit(fn($u, $a) => str_contains($u, '/formular.js') ? ['text' => $a['text'] . ' ']  + $a : $a);
+$e = Pruefung::jetzt();
+check($e['stufe'] === 'abweichung' && $e['abweichend'] === ['formular.js'], 'verändertes Skript erkannt: ' . json_encode($e));
+check(Pruefung::veraendert(), 'Veränderung ist festgehalten');
+$h = array_values(array_filter(Einladungen::hinweise('/fragebogen'), fn($h) => str_contains($h['titel'], 'verändert')));
+check(count($h) === 1 && $h[0]['stufe'] === 'err' && str_contains($h[0]['text'], 'formular.js') && !str_contains(json_encode($h), 'example'), 'rote Warnung für das Team');
+check(count(Postfach::ueberblick()) === 2 && Postfach::ueberblick()[1]['state'] === 'error', 'Einrichtungs-Überblick zeigt die Veränderung');
+// Sperre nur, wenn gewünscht
+$bogenFuerSperre = $alle[1]['id'] ?? $alle[0]['id'];
+Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'pruefung_sperre' => '1']);
+check(Einladungen::einstellungen()['pruefung_sperre'] === true, 'Sperre eingeschaltet');
+try { Einladungen::anlegen($k, $bogenFuerSperre, ['pid' => 'p-1', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01'], false, 'anna'); check(false, 'Einladung trotz Sperre'); }
+catch (InvalidArgumentException $x) { check(str_contains($x->getMessage(), 'gesperrt'), 'Sperre meldet den Grund'); }
+Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']);
+check(Einladungen::einstellungen()['pruefung_sperre'] === false, 'Sperre wieder aus (Vorgabe: nur warnen)');
+// Weitere Veränderungen
+$fall = [
+    'Skript eingeschleust' => fn($u, $a) => str_contains($u, '/f/') ? ['text' => str_replace('</head>', '<script>alert(1)</script></head>', $a['text'])] + $a : $a,
+    'fremdes Skript' => fn($u, $a) => str_contains($u, '/f/') ? ['text' => preg_replace('#<script src="[^"]*formular\.js[^"]*"#', '<script src="https://boese.example.org/x.js"', $a['text'])] + $a : $a,
+    'zusätzliche Datei' => fn($u, $a) => str_ends_with($u, '/b') ? ['text' => str_replace('</head>', '<script src="/boese.js?v=1" defer></script></head>', $a['text'])] + $a : $a,
+    'Ereignis-Attribut' => fn($u, $a) => str_contains($u, '/f/') ? ['text' => str_replace('<main ', '<main onclick="x()" ', $a['text'])] + $a : $a,
+    'iframe' => fn($u, $a) => str_contains($u, '/f/') ? ['text' => str_replace('<main ', '<iframe src="https://boese.example.org"></iframe><main ', $a['text'])] + $a : $a,
+    'schwache Sicherheitsregel' => fn($u, $a) => str_contains($u, '/f/') ? ['kopf' => ['content-security-policy' => "default-src 'none'; script-src 'self' 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'"]] + $a : $a,
+    'Sicherheitsregel fehlt' => fn($u, $a) => str_contains($u, '/f/') ? ['kopf' => []] + $a : $a,
+    'verändertes Stilblatt' => fn($u, $a) => str_contains($u, '/tablet.css') ? ['text' => $a['text'] . "\n"] + $a : $a,
+];
+foreach ($fall as $name => $aendern) {
+    Pruefung::$holer = $mit($aendern);
+    $e = Pruefung::jetzt();
+    check($e['stufe'] === 'abweichung', "Veränderung erkannt: $name → " . json_encode($e));
+}
+// Unbekannte Version: nicht vergleichbar, aber kein Alarm
+Pruefung::$sollDatei = "$dir/leer.json";
+file_put_contents("$dir/leer.json", '{}');
+Pruefung::$holer = null;
+$e = Pruefung::jetzt();
+check($e['stufe'] === 'unbekannt' && !Pruefung::veraendert(), 'unbekannte Version: nur ein Hinweis in den Einstellungen');
+Pruefung::$sollDatei = null;
+// Nicht erreichbar
+Pruefung::$holer = static fn(string $u): ?array => null;
+$e = Pruefung::jetzt();
+check($e['stufe'] === 'fehler' && !Pruefung::veraendert(), 'nicht erreichbar: kein Alarm wegen Veränderung');
+Pruefung::$holer = static fn(string $u): array => ['code' => 404, 'kopf' => [], 'text' => ''];
+check(Pruefung::jetzt()['stufe'] === 'fehler', 'Antwort 404: Prüfung nicht möglich');
+Pruefung::$holer = null;
+check(Pruefung::jetzt()['stufe'] === 'ok' && !Pruefung::veraendert(), 'wieder unverändert: Alarm endet');
+check(in_array('Pruefung', array_map(fn($f) => basename($f, '.php'), glob($repo . '/modules/fragebogen/src/*.php')), true), 'Klasse liegt im Modul');
 
 // ---- Einladung, Ausfüllen, Abholen ---------------------------------------------------------------------------------------------
 $patient = ['pid' => 'p-4711', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'telefon' => '0170 1234567', 'email' => 'max@example.org'];
