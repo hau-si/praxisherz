@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.207
+
+- **T2med-Zugriff der Module an einer Stelle** (Entscheidung des Nutzers 08.12.2026): Signatur, Fragebogen, Sono und Telefon hatten je eine
+  eigene Kopie für Anfragen an T2med (cURL, Zertifikat, Größengrenze, Fehlermeldungen). Die Modulhilfe enthält jetzt die Klasse `KienzleFhir`
+  (Patient zum Kontext lesen, Kontaktdaten ändern, PDF ablegen, Transaktion senden, Antwort prüfen); die Module erben davon und enthalten nur
+  noch ihre eigenen Ressourcen. Neue Schnittstellenfassung `core_api = "4"` (`core/API`), beschrieben in `docs/MODUL-SCHNITTSTELLE.md`.
+  Die Kasse behält ihren eigenen Aufbau. Kleine Angleichung: Adressen aus dem Aufruf von T2med gelten jetzt in allen vier Modulen nur mit https
+  (vorher nur im Telefon geprüft; http scheiterte ohnehin an der Verbindung). Test `tests/php/fhir.php`. Nicht gegen echtes T2med und nicht auf der VM geprüft.
+
 ## 0.22.0-beta.206
 
 - **Nach „Basis wiederherstellen“ funktionierten Export, Drucker und Sicherung der Module nicht mehr** (Fehler seit beta.203, gefunden von der

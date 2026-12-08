@@ -414,6 +414,25 @@ Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Sign
 - Datumsfelder (`input type="date"`) verstehen auf allen Seiten im Rahmen die Tasten **h** (heute), **g** (gestern), **m** (morgen), **+** und **−** (ein Tag vor bzw. zurück). Module müssen dafür nichts tun; `min`/`max` werden beachtet, `input` und `change` werden ausgelöst.
 - `KienzleModul::hilfe(string $text): string` liefert den „?“-Knopf; die Erklärung erscheint beim Klick direkt darunter (core.js). `Praxisherz.meldung(text, ok, bei)` zeigt eine Meldung an Ort und Stelle; `data-frage="…?"` an Knopf oder Formular stellt eine Rückfrage ohne Browser-Fenster.
 
+## Gemeinsamer T2med-Zugriff (core_api 4, Basis ab 0.22.0-beta.207)
+
+Die Modulhilfe (`core/php/modul/Kienzle.php`) enthält die Klasse `KienzleFhir`. Module mit T2med-Zugriff erben davon
+(`class Fhir extends \KienzleFhir`) und schreiben nur ihre eigenen Ressourcen; Anfragen, Zertifikatsprüfung und Antwortprüfung sind
+dann an einer Stelle. Erzeugt wird sie mit der Verbindung „t2med“ der Basis und dem Zertifikat daraus: `new Fhir($v, $caDatei)`.
+
+- `erlaubt($url)` – Adresse aus dem Aufruf von T2med nur, wenn sie in der Basis hinterlegt ist (nur https); `basisUrl()`, `ohneSchluessel()`, `kontextPruefen($kontext)`.
+- `patient($kontext, $token)` – Patient zum Kontext (id, nummer, name, vorname, nachname, geschlecht, geburtsdatum, telefon, email, adresse); `patientLesen($ressource)` für eine schon geladene Ressource.
+- `kontaktSchreiben($id, $token, $telefon, $email, $zusatz = [])` – nur Telefon/E-Mail ersetzen bzw. mit `$zusatz` ergänzen, PUT mit If-Match.
+- `dokumentAblegen($kontext, $token, $pdf, $titel, $zeit)` – DocumentReference „Anhang“; die Beschreibung setzt das Modul, indem es `dokumentRessource` überschreibt (Hilfen `anhangRessource`, `titel`, `dateiname`).
+- `transaktionSenden($token, $bundle)` – Transaktion an die FHIR-Adresse; jeder Teil muss angenommen sein.
+- `antwortPruefen($status, $body)`, `fehlerText($body)` – Fehler mit verständlicher Meldung, höchstens 160 Zeichen von T2med, nie Zugangsdaten.
+- `anfrage($url, $token, $methode, $body, $mehr, $profil)` (geschützt) – die eine Stelle mit cURL: nur HTTPS, keine Weiterleitungen,
+  Zertifikat der Basis oder Bindung an dessen Schlüssel, Antwort höchstens `GRENZE` Bytes. Einstellbar je Modul über die Konstanten
+  `AGENT`, `GRENZE`, `ZEIT_LESEN`, `ZEIT_SCHREIBEN`, `PREFER_LESEN`. Tests überschreiben `anfrage`.
+
+Nur dokumentierte Funktionen von T2med; neue Aufrufe erst nach Abgleich mit fhir.t2med.de/funktionsumfang. Die Kasse hat einen eigenen
+Aufbau (`FhirClient`) und nutzt die Klasse nicht. Module laden die Klasse über ihren Autoloader aus der Modulhilfe, falls sie noch nicht geladen ist.
+
 ## Geräteprofil des Moduls Sono (`praxisherz-sono-profil`)
 
 Sonogeräte schicken Messwerte als Messbericht (DICOM SR) mit eigenen Bezeichnungen. Das Geräteprofil ordnet sie den Standardwerten von Praxisherz zu

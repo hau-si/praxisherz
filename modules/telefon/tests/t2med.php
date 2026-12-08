@@ -34,7 +34,7 @@ Verzeichnis::$ausgesetzt = false; // ab hier: Laden selbst testen, so als sei es
 final class TestT2med extends T2med {
     public array $aufrufe = [];
     public array $seiten = [];
-    protected function anfrage(string $url, string $token): array { $this->aufrufe[] = [$url, $token]; return ['status' => 200, 'body' => $this->seiten[$url] ?? ['resourceType' => 'Bundle', 'entry' => []]]; }
+    protected function anfrage(string $url, string $token, string $methode = 'GET', ?array $body = null, array $mehr = [], string $profil = ''): array { $this->aufrufe[] = [$url, $token]; return ['status' => 200, 'body' => $this->seiten[$url] ?? ['resourceType' => 'Bundle', 'entry' => []]]; }
 }
 $basis = 'https://t2med.example.org/aps/fhir/api/r4';
 $p = static fn(string $id, string $nr, string $vor, string $nach, string $geb, array $tel, array $extra = []) => ['resource' => ['resourceType' => 'Patient', 'id' => $id,

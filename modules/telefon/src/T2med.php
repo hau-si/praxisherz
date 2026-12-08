@@ -5,27 +5,17 @@ namespace KienzleTelefon;
 /**
  * T2med lesen (FHIR) für das Telefonverzeichnis, wie kienzlefon-t2med (fhir-importer) und das Modul Signatur: GET {basis}/Patient,
  * Weiterblättern nur über Bundle.link „next“ auf demselben Server. Verbindungsdaten (Adresse, API-Schlüssel, Zertifikat) liefert die
- * Basis (Einrichtung → T2med); das Zugriffstoken kommt beim Aufruf aus T2med und wird nie gespeichert außer verschlüsselt
+ * Basis (Einrichtung → T2med), der Zugriff selbst aus der Basis (\KienzleFhir, core_api 4); das Zugriffstoken kommt beim Aufruf aus T2med und wird nie gespeichert außer verschlüsselt
  * für die Dauer des Ladens.
  */
-class T2med {
-    public const PATIENTENNUMMER = 'https://fhir.t2med.de/identifier/patientennummer';
-    /** Ohne API-Schlüssel der Praxis gibt es keinen Ersatz (der Schlüssel steht nie im Quelltext). */
-    public const OHNE_SCHLUESSEL = 'Kein T2med-API-Schlüssel eingetragen. Bitte unter Einrichtung → T2med den API-Schlüssel der Praxis eintragen.';
-
-    /** @param array<string,mixed> $v Verbindung „t2med“ der Basis */
-    public function __construct(private array $v, private string $caDatei = '') {}
-
-    /** Fehlt der API-Schlüssel der Praxis in der Basis? */
-    public function ohneSchluessel(): bool { return trim((string)($this->v['api_key'] ?? '')) === ''; }
-
-    /** Die von T2med übergebene Adresse ist nur erlaubt, wenn sie in der Basis hinterlegt ist (kein Token an fremde Server). */
-    public function erlaubt(string $url): bool {
-        $basis = rtrim((string)($this->v['base_url'] ?? ''), '/');
-        $liste = array_map(static fn($u) => rtrim((string)$u, '/'), (array)($this->v['launch_urls'] ?? []));
-        if ($basis !== '') $liste[] = $basis;
-        return $url !== '' && preg_match('#^https://#', $url) === 1 && in_array(rtrim($url, '/'), $liste, true);
-    }
+class T2med extends \KienzleFhir {
+    public const PATIENTENNUMMER = self::NUMMER;
+    protected const AGENT = 'kienzle-telefon';
+    /** Seiten der Patientenliste können groß sein. */
+    protected const GRENZE = 16 * 1024 * 1024;
+    protected const ZEIT_LESEN = 30;
+    protected const ZEIT_SCHREIBEN = 30;
+    protected const PREFER_LESEN = false;
 
     /** Nächste Seite nur auf demselben Server und unter derselben Basis, https, ohne Zugangsdaten in der Adresse. */
     public static function naechste(array $bundle, string $basis): ?string {
@@ -80,8 +70,6 @@ class T2med {
         return $a['body'];
     }
 
-    public const KONTEXT = 'https://fhir.t2med.de/identifier/kontext';
-
     /**
      * Patient zum Kontext eines Aufrufs aus T2med (Akte, aus der die Mitarbeiterin „Akteneintrag aus Telefon“ geklickt hat).
      * @return array{id:string,nummer:string,vorname:string,nachname:string,geburt:string,telefone:list<string>}
@@ -112,14 +100,8 @@ class T2med {
         $antwort = is_array($b) && ($b['resourceType'] ?? '') === 'Bundle' ? ($b['entry'][0]['response'] ?? null) : null;
         $status = $a['status'] >= 200 && $a['status'] < 300 && is_array($antwort) ? (int)($antwort['status'] ?? 0) : $a['status'];
         $outcome = is_array($antwort) ? ($antwort['outcome'] ?? null) : $b;
-        $fehler = '';
-        if (is_array($outcome) && ($outcome['resourceType'] ?? '') === 'OperationOutcome') {
-            foreach ((array)($outcome['issue'] ?? []) as $i) {
-                if (!is_array($i) || !in_array($i['severity'] ?? '', ['fatal', 'error'], true)) continue;
-                $fehler = mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', (string)($i['details']['text'] ?? $i['diagnostics'] ?? 'Fehler'))), 0, 160);
-                break;
-            }
-        }
+        $f = self::fehlerText($outcome);
+        $fehler = $f === null ? '' : ($f !== '' ? $f : 'Fehler');
         if ($status >= 200 && $status < 300 && $fehler === '') return;
         throw new \RuntimeException(match (true) {
             $status === 401, $status === 403 => 'T2med lehnt den Akteneintrag ab (Aufruf älter als 4 Stunden oder API-Schlüssel falsch). Bitte die Akte frisch öffnen und erneut aufrufen.',
@@ -127,45 +109,11 @@ class T2med {
         });
     }
 
-    /** @return array{status:int,body:mixed} */
-    protected function anfrage(string $url, string $token): array { return $this->senden($url, $token); }
-
-    /** @return array{status:int,body:mixed} */
-    protected function senden(string $url, string $token, string $methode = 'GET', ?array $koerper = null, string $profil = 'https://fhir.t2med.de/StructureDefinition/FhirApiPatient|1.0.0'): array {
-        $key = (string)($this->v['api_key'] ?? '');
-        if ($key === '') throw new \RuntimeException(self::OHNE_SCHLUESSEL);
-        $kopf = array_merge(['Accept: application/fhir+json', 'Authorization: Bearer ' . $token, 'X-API-Key: ' . $key], $profil !== '' ? ['X-FHIR-Profile: ' . $profil] : [],
-            ['X-TreatWarningAsError: true', 'User-Agent: kienzle-telefon'], $koerper !== null ? ['Content-Type: application/fhir+json', 'Prefer: return=OperationOutcome'] : []);
-        $roh = ''; $zuGross = false;
-        $curl = curl_init($url);
-        $opt = [CURLOPT_HTTPHEADER => $kopf, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 30, CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
-            CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2,
-            CURLOPT_WRITEFUNCTION => static function ($ch, string $c) use (&$roh, &$zuGross): int {
-                if (strlen($roh) + strlen($c) > 16 * 1024 * 1024) { $zuGross = true; return 0; }
-                $roh .= $c; return strlen($c);
-            }];
-        if ($koerper !== null) $opt += [CURLOPT_CUSTOMREQUEST => $methode, CURLOPT_POSTFIELDS => (string)json_encode($koerper, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)];
-        if ($this->caDatei !== '') $opt[CURLOPT_CAINFO] = $this->caDatei;
-        if (!empty($this->v['pin']) && $this->caDatei !== '') {
-            $opt[CURLOPT_PINNEDPUBLICKEY] = self::pin($this->caDatei);
-            $opt[CURLOPT_SSL_VERIFYHOST] = 0;
-        }
-        curl_setopt_array($curl, $opt);
-        curl_exec($curl);
-        $fehler = curl_errno($curl); $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-        $curl = null;
-        if ($fehler || $zuGross) throw new \RuntimeException('T2med ist nicht erreichbar oder das Zertifikat passt nicht (cURL ' . $fehler . '). Verbindung unter Einrichtung → T2med prüfen.');
-        $json = json_decode($roh, true);
-        return ['status' => $status, 'body' => is_array($json) ? $json : null];
-    }
-
-    private static function pin(string $datei): string {
-        $pem = (string)@file_get_contents($datei, false, null, 0, 65537);
-        $cert = @openssl_x509_read($pem);
-        $key = $cert === false ? false : @openssl_pkey_get_public($cert);
-        $d = $key === false ? false : openssl_pkey_get_details($key);
-        $der = is_array($d) ? base64_decode(str_replace(['-----BEGIN PUBLIC KEY-----', '-----END PUBLIC KEY-----', "\r", "\n"], '', (string)($d['key'] ?? '')), true) : false;
-        if (!$der) throw new \RuntimeException('Zertifikatsbindung benötigt genau ein lesbares T2med-Serverzertifikat.');
-        return 'sha256//' . base64_encode(hash('sha256', $der, true));
+    /**
+     * Anfrage über den gemeinsamen Zugriff der Basis (\KienzleFhir::anfrage); Tests ersetzen diese Methode.
+     * @return array{status:int,body:mixed}
+     */
+    protected function senden(string $url, string $token, string $methode = 'GET', ?array $koerper = null, string $profil = self::PATIENT): array {
+        return $this->anfrage($url, $token, $methode, $koerper, [], $profil);
     }
 }
