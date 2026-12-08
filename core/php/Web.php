@@ -455,6 +455,7 @@ final class Web {
 
     /** Anleitung für die Arbeitsplätze: Zertifizierungsstelle und Servername. Ohne Anmeldung erreichbar (vorher vertraut der Browser von Praxisherz noch nicht). */
     private function workstationHelp(?string $error = null, ?string $notice = null): Response {
+        $offen = ($this->req?->query['einrichten'] ?? '') === 'zertifikat';
         $pem = @file_get_contents(self::$caFile);
         $fp = '';
         if (is_string($pem) && preg_match('/-----BEGIN CERTIFICATE-----(.+?)-----END CERTIFICATE-----/s', $pem, $m)) {
@@ -475,9 +476,10 @@ final class Web {
         $lead = '<p class="lead">Pro PC genügt ein Paket: Es richtet den Praxisherz-Agent ein (Starter für T2med, Zertifikat von Praxisherz, virtuelle Drucker, „Akte öffnen“). Unter Windows hält der Agent danach alles selbst aktuell, auch neue Drucker und Module; ein zweites Mal ist das Paket nur zur Reparatur nötig. '
             . 'Der PC muss außerdem den Namen von Praxisherz kennen (Schritt 2). Klappt etwas nicht, steht unten jeder Schritt auch zum Einrichten von Hand.</p>';
         $zertifikat = ''
-            . '<details class="box" id="zertifikat"><summary><strong>Zertifikat von Hand einrichten</strong></summary>'
-            . '<p>Ohne diesen Schritt zeigt der Browser „Nicht sicher“. Die Datei ist kein Programm, sondern der Ausweis von Praxisherz.</p>'
-            . '<p class="row-buttons"><a class="button" href="/ca.crt">Zertifikat herunterladen</a></p>'
+            . '<details class="fold" id="zertifikat"' . ($offen ? ' open' : '') . '><summary><h2>Zertifikat herunterladen und installieren (PC und Handy)</h2></summary>'
+            . '<p>Ohne diesen Schritt zeigt der Browser „Nicht sicher“. Die Datei ist kein Programm, sondern der Ausweis von Praxisherz. Sie braucht jedes Gerät einmal, auch Handy und Tablet.</p>'
+            . '<p class="row-buttons"><a class="button primary mit-icon" href="/ca.crt" download="praxisherz-ca.crt">' . V::icon('st:herunter') . 'Zertifikat herunterladen (praxisherz-ca.crt)</a></p>'
+            . '<p class="muted">Am Handy direkt eintippen: <code>https://' . V::h($ips[0] ?? $name) . '/ca.crt</code> (der Browser warnt dabei einmal; „Erweitert“ → „Weiter“ ist hier in Ordnung, die Datei ist öffentlich).</p>'
             . ($fp !== '' ? '<p class="muted">Zum Vergleich – so muss der Fingerabdruck (SHA-256) lauten:<br><code>' . V::h($fp) . '</code></p>' : '')
             . '<details class="how" open><summary>Windows</summary><ol class="steps"><li>Die heruntergeladene Datei <strong>praxisherz-ca.crt</strong> doppelklicken.</li>'
             . '<li>„Zertifikat installieren …“ → <strong>Lokaler Computer</strong> → Weiter (Admin-Bestätigung).</li>'
@@ -489,10 +491,15 @@ final class Web {
             . '<li>Eingeben (mit Leerzeichen am Ende, noch ohne Eingabetaste): <code>sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain </code></li>'
             . '<li>Die geladene Datei <code>praxisherz-ca.crt</code> ins Terminal-Fenster ziehen, Eingabetaste drücken und das Mac-Passwort eingeben.</li>'
             . '<li>Browser ganz schließen und neu öffnen (Firefox hat einen eigenen Zertifikatsspeicher).</li></ol></details>'
-            . '<details class="how"><summary>iPhone und iPad</summary><ol class="steps"><li>Diese Seite in Safari öffnen und das Zertifikat laden → „Zulassen“.</li>'
+            . '<details class="how" open><summary>iPhone und iPad</summary><ol class="steps"><li>Diese Seite in <strong>Safari</strong> öffnen (nicht in Chrome) und das Zertifikat laden → „Zulassen“.</li>'
             . '<li>Einstellungen → Profil geladen → Installieren.</li><li>Einstellungen → Allgemein → Info → Zertifikatsvertrauenseinstellungen → „Praxisherz …“ einschalten.</li></ol></details>'
-            . '<details class="how"><summary>Android</summary><ol class="steps"><li>Zertifikat laden.</li><li>Einstellungen → Sicherheit → Weitere Einstellungen → Verschlüsselung und Anmeldedaten → '
-            . 'Zertifikat installieren → <strong>CA-Zertifikat</strong> (Namen der Menüs je nach Hersteller etwas anders).</li></ol></details>'
+            . '<details class="how" open><summary>Android (Chrome am Handy oder Tablet)</summary><ol class="steps">'
+            . '<li>Zertifikat laden (Knopf oben oder Adresse eintippen). Chrome meldet „Datei kann Ihr Gerät beschädigen“ o. Ä.: <strong>Trotzdem behalten</strong>. Die Datei liegt danach unter „Downloads“.</li>'
+            . '<li>Einstellungen des Handys öffnen → <strong>Sicherheit und Datenschutz</strong> → Weitere Sicherheitseinstellungen → Verschlüsselung und Anmeldedaten → <strong>Zertifikat installieren</strong> → <strong>CA-Zertifikat</strong> '
+            . '(Namen je nach Hersteller etwas anders; am schnellsten über die Suche in den Einstellungen nach „Zertifikat“).</li>'
+            . '<li>Warnung mit „Trotzdem installieren“ bestätigen und <code>praxisherz-ca.crt</code> aus „Downloads“ wählen. Verlangt Android eine Bildschirmsperre, zuerst PIN oder Muster einrichten.</li>'
+            . '<li>Chrome ganz schließen (in der App-Übersicht wegwischen) und Praxisherz neu öffnen.</li></ol>'
+            . '<p class="muted">Nicht „VPN und Apps“ wählen, sondern „CA-Zertifikat“. Das Zertifikat gilt dann für Chrome und die meisten anderen Apps.</p></details>'
             . '<details class="how"><summary>Firefox (eigener Zertifikatsspeicher)</summary><ol class="steps"><li>Einstellungen → Datenschutz &amp; Sicherheit → Zertifikate → Zertifikate anzeigen → '
             . 'Zertifizierungsstellen → Importieren → „Dieser CA vertrauen, um Websites zu identifizieren“.</li></ol></details></details>';
         $namen = ''
@@ -516,7 +523,7 @@ final class Web {
         }
         $drucker = $this->virtualPrinterHelp($this->printers ? $this->printers->status()['queues'] : [], false);
         $druckerBlock = $drucker !== '' ? '<div id="drucker">' . $drucker . '</div>' : '';
-        $von = '<h2 id="hand">Von Hand einrichten (falls das Paket nicht klappt)</h2>' . $zertifikat . $druckerBlock;
+        $von = $zertifikat . ($druckerBlock !== '' ? '<h2 id="hand">Drucker von Hand einrichten (falls das Paket nicht klappt)</h2>' . $druckerBlock : '');
         if ($paket === '') $namen = str_replace('2. Den Namen', '1. Den Namen', $namen);
         $istAdmin = ($this->session['stage'] ?? '') === 'full' && (int)($this->session['user_admin'] ?? 0) === 1;
         if ($istAdmin) {
@@ -526,9 +533,11 @@ final class Web {
             $body = ($this->starter !== null ? $this->arbeitsplatzListe() : '')
                 . ($paket !== '' ? $fold('paket', '1. Paket für jeden Arbeitsplatz (Starter, Zertifikat, Drucker)', (string)preg_replace('#^<h2 id="paket">[^<]*</h2>#', '', $paket), $auf) : '')
                 . $fold('name', ($paket !== '' ? '2.' : '1.') . ' Namen von Praxisherz bekannt machen (immer nötig)', (string)preg_replace('#^<h2 id="name">[^<]*</h2>#', '', $namen), $auf && $paket === '')
-                . $fold('hand', 'Von Hand einrichten (falls das Paket nicht klappt)', $zertifikat . $druckerBlock)
+                . $zertifikat
+                . $fold('hand', 'Drucker von Hand einrichten (falls das Paket nicht klappt)', $druckerBlock)
                 . str_replace('class="lead"', 'class="muted"', $lead);
-            $werkzeuge = '<a class="button mit-icon" href="/hilfe/arbeitsplatz?einrichten=1#paket">' . V::icon('st:plus') . 'Arbeitsplatz einrichten</a>';
+            $werkzeuge = '<a class="button mit-icon" href="/hilfe/arbeitsplatz?einrichten=zertifikat#zertifikat">' . V::icon('st:herunter') . 'Zertifikat (auch Handy)</a> '
+                . '<a class="button mit-icon" href="/hilfe/arbeitsplatz?einrichten=1#paket">' . V::icon('st:plus') . 'Arbeitsplatz einrichten</a>';
             return Response::html(V::page('Arbeitsplätze', $body, $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $werkzeuge]));
         }
         $body = $lead . $paket . $namen . $von;

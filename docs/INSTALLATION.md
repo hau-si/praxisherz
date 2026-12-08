@@ -42,7 +42,7 @@ Prüfliste für die Test-VM: `docs/VM-TEST.md`.
    Schlüsselblatt, Schnappschüsse am NAS, Probe-Wiederherstellung – und darunter die Punkte der Module.
 8. **Einrichtung → Arbeitsplätze:** Auf jedem Windows-PC einmal `Praxisherz-Setup.exe` ausführen. Der Praxisherz-Agent
    richtet Zertifikat, Starter für T2med und die virtuellen Drucker der Module ein und hält sie aktuell. Für Mac, Linux
-   oder wenn etwas schiefgeht, steht dort jeder Schritt eingeklappt unter „Von Hand einrichten“.
+   oder wenn etwas schiefgeht, steht dort jeder Schritt zum Aufklappen (Zertifikat, auch für Handy und Tablet, und Drucker von Hand).
 
 ## Unbeaufsichtigt (autoinstall)
 
