@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.213
+
+- **Neues Erklärvideo und Schaubilder** (Wunsch des Nutzers): Das Video (`scripts/video-bauen.py`, 70 Szenen, knapp 9 Minuten) zeigt jetzt alle
+  Bilder, auch Sono, Rechnungsversand, Scores, Patientenbefragung, Öffnungszeiten, Feiertage und Bereitschaftsdienst; der Schluss nennt nicht mehr
+  „Open Source“. Das Schaubild „Weg der Rechnung“ zeigt nach der Kasse zwei Wege: Patient da = kassieren, Patient nicht da = Post über
+  Letterxpress oder E-Mail mit Passwort per SMS, nach Wunsch aus Fragebogen oder Unterschriftenpad. Im Schaubild „Basis und Module“ fehlte Sono.
+  Das Video liegt weiter nicht im Repository. Keine Änderung am Programm.
+
 ## 0.22.0-beta.212
 
 - **Alle Bilder neu erzeugt** (Wunsch des Nutzers): Die Bildschirmfotos in `docs/screenshots` (Haupt-README und READMEs der Module) zeigen

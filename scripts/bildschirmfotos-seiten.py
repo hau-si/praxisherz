@@ -16,7 +16,7 @@ shots = [
   ('kasse-start', K+'/kasse/', 1280, 860), ('kasse-vorgaenge', K+'/kasse/vorgaenge', 1280, 760), ('kasse-einstellungen', K+'/kasse/einstellungen', 1280, 1100),
   ('kasse-ablage', K+'/kasse/einstellungen#praxis', 1100, 900),
   ('kasse-versand-mail', K+'/kasse/', 1280, 940), ('kasse-versand-post', K+'/kasse/', 1280, 940), ('kasse-sammelversand', K+'/kasse/', 1280, 940),
-  ('kasse-igel', K+'/kasse/', 1280, 1000), ('kasse-goae', K+'/kasse/', 1280, 1000), ('weg-der-rechnung', None, 1200, 790), ('architektur', None, 1600, 900),
+  ('kasse-igel', K+'/kasse/', 1280, 1000), ('kasse-goae', K+'/kasse/', 1280, 1000), ('weg-der-rechnung', None, 1400, 690), ('architektur', None, 1600, 900),
   ('terminzettel', M+'/terminzettel/', 1280, 1720), ('signatur-vorgaenge', M+'/signatur/', 1280, 900), ('signatur-pads', M+'/signatur/einstellungen', 1280, 1250), ('signatur-software', M+'/signatur/einstellungen', 1280, 1150),
   ('signatur-editor', M+'/signatur/editor', 1440, 1000),
   ('qm-lesemappe', M+'/qm/?als=carla', 1280, 820), ('qm-handbuch', M+'/qm/handbuch?d=2', 1440, 1000), ('qm-dokument', M+'/qm/dokument/2?als=carla', 1280, 900),
@@ -45,9 +45,10 @@ def kasten(x, y, w, h, f, titel, zeilen):
     return s
 def pfeil(x1, y1, x2, y2): return f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#a)"/>'
 def wege_html():
+    """Schaubild „Weg der Rechnung“: drei Wege in die Kasse, dann kassieren (Patient da) oder verschicken (Patient nicht da)."""
     z = [('Weg 1: Verbindungsklick', 52, [('p', 'T2med', ['Knopf anklicken']), ('t', 'Starter am PC', ['ein Schlüssel']), ('t', 'Kasse öffnet', ['mit Patient'])]),
          ('Weg 2: Rechnung drucken', 152, [('p', 'T2med', ['Rechnung drucken']), ('t', 'Drucker vKasse', ['PDF kommt an']), ('t', 'Kasse: Eingang', ['liest Betrag, Nr.'])]),
-         ('Weg 3: IGeL-Modul', 252, [('t', 'IGeL-Modul', ['Schnellkasse']), ('t', 'Leistung', ['aus GOÄ-Liste']), ('t', 'Rechnung', ['Endpreis, Faktor'])])]
+         ('Weg 3: Freie Eingabe', 252, [('t', 'Freie Eingabe', ['IGeL ohne T2med']), ('t', 'Leistung', ['aus GOÄ-Liste']), ('t', 'Rechnung', ['Endpreis, Faktor'])])]
     svg = '<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5F5E5A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>'
     for titel, y, boxen in z:
         svg += f'<text x="40" y="{y - 12}" font-size="12" fill="#5F5E5A">{titel}</text>'
@@ -55,14 +56,27 @@ def wege_html():
             svg += kasten(40 + i * 154, y, 130, 56, f, t, zeilen)
             if i < 2: svg += pfeil(40 + i * 154 + 132, y + 28, 40 + (i + 1) * 154 - 2, y + 28)
         svg += pfeil(480, y + 28, 500, y + 28)
-    svg += kasten(502, 52, 130, 256, 't', 'Kassieren', ['Karte, bar oder', 'Überweisung'])
-    svg += pfeil(567, 310, 567, 346) + kasten(502, 348, 130, 56, 'g', 'Netzwerkordner', ['Rechnungen/Jahr'])
-    svg += '<text x="484" y="380" text-anchor="end" font-size="12" fill="#5F5E5A">PDF landet im Ordner</text>'
-    return f'<html><body style="margin:0;background:#fff;font-family:Inter,sans-serif"><svg xmlns="http://www.w3.org/2000/svg" width="1200" viewBox="0 0 680 420" style="display:block">{svg}</svg></body></html>'
+    # Versandwunsch des Patienten (Fragebogen oder Unterschriftenpad) geht ebenfalls in die Kasse
+    svg += '<text x="40" y="340" font-size="12" fill="#5F5E5A">Wunsch des Patienten</text>'
+    svg += kasten(40, 352, 438, 56, 'g', 'Versandwunsch', ['aus Fragebogen oder Unterschriftenpad: Post oder E-Mail'])
+    svg += pfeil(480, 380, 500, 380)
+    svg += kasten(502, 52, 130, 356, 't', 'Kasse', ['offene Rechnung', 'mit Versandwunsch;', 'Versand auch für', 'mehrere auf einmal'])
+    # rechts: Patient da = kassieren, Patient nicht da = verschicken
+    svg += '<text x="680" y="40" font-size="12" fill="#5F5E5A">Patient ist da</text>'
+    svg += kasten(680, 52, 190, 70, 't', 'Kassieren', ['Karte, bar oder', 'Überweisung (QR-Code)'])
+    svg += '<text x="680" y="150" font-size="12" fill="#5F5E5A">Patient ist nicht da</text>'
+    svg += kasten(680, 162, 190, 70, 't', 'Per Post', ['über Letterxpress,', 'auf Wunsch mit Duplikat'])
+    svg += kasten(680, 246, 190, 70, 't', 'Per E-Mail', ['PDF verschlüsselt, Passwort', 'per SMS oder Geburtsdatum'])
+    for y in (87, 197, 281): svg += pfeil(634, y, 678, y)
+    svg += '<text x="680" y="344" font-size="12" fill="#5F5E5A">Jede Rechnung</text>'
+    svg += kasten(680, 352, 190, 56, 'g', 'Netzwerkordner', ['PDF je Rechnung, nach Jahr'])
+    svg += pfeil(634, 380, 678, 380)
+    return f'<html><body style="margin:0;background:#fff;font-family:Inter,sans-serif"><svg xmlns="http://www.w3.org/2000/svg" width="1400" viewBox="0 0 900 440" style="display:block">{svg}</svg></body></html>'
 
 # Schaubild „Basis und Module“ (README oben): Module, Basis, Arbeitsplätze, Updates und Lizenz. Farben wie core.css.
 MODULE = [('Kasse', 'Karte, bar, Überweisung, Rechnungen aus T2med, IGeL/GOÄ'), ('Terminzettel', 'Termine aus T2med auf dem Bondrucker'),
-          ('Signatur', 'Unterschriften am Pad, PDF in die Akte'), ('Qualitätsmanagement', 'QM-Handbuch, vidieren, Lesebestätigung'),
+          ('Signatur', 'Unterschriften am Pad, PDF in die Akte'), ('Sono', 'Ultraschall: Warteliste, Bilder, Befund aus Bausteinen'),
+          ('Qualitätsmanagement', 'QM-Handbuch, vidieren, Lesebestätigung'),
           ('Aufgaben', 'Abhaklisten, Team-Tafel, Gerätebuch, Bestellung, Vorrat'), ('Personal', 'Akte, Gehalt, Zeiterfassung, Urlaub, Dienstplan'),
           ('Fragebogen', 'Fragebögen aufs Handy der Patienten, Antworten in die Akte'), ('Telefon', 'Telefonanlage, Sprachmenü, Anliegen als Text'),
           ('Fax', 'Faxdrucker, Telefonbuch, Faxeingang'), ('Homepage', 'Mitteilungen und Öffnungszeiten auf die Homepage')]
@@ -87,7 +101,7 @@ def architektur_html():
             '<div class="vm">Praxisserver: virtuelle Maschine mit Ubuntu Server 26.04 LTS – mindestens 2 Kerne, 4 GB, 50 GB; empfohlen 4 Kerne, 8 GB, 200 GB</div></div>'
             '<div class="stack"><div class="box"><h2>Arbeitsplätze</h2><div class="stack">'
             + kachel('Praxisherz-Agent', 'ein Programm je PC: Starter für T2med, Zertifikat, virtuelle Drucker, „Akte öffnen“', 'p')
-            + kachel('T2med', 'startet Kasse, Signatur und Telefon mit dem aktuellen Patienten', 'p')
+            + kachel('T2med', 'startet Kasse, Signatur, Sono, Fragebogen und Telefon mit dem aktuellen Patienten', 'p')
             + '</div></div><div class="box"><h2>Updates und Lizenz</h2><div class="stack">'
             + kachel('Signierte Releases', 'Sicherung vor jedem Update, Rücksprung bei Fehlern', 'b')
             + kachel('Lizenzserver', 'Lizenzschlüssel, monatliche Prüfung, Updates nur mit gültigem Schlüssel', 'b')
