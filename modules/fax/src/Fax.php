@@ -57,6 +57,18 @@ final class Fax {
         return strlen($n) >= 6 && strlen($n) <= 20 ? $n : '';
     }
 
+    /** Vorwahlen (hinter 49), die nie angewählt werden: teure Sonderrufnummern und Auskunft. Gleiche Liste im Wählplan fax-out (Telefon). */
+    public const GESPERRT = ['900', '137', '138', '118', '19'];
+
+    /** Darf an diese (normalisierte) Nummer gefaxt werden? Liefert '' oder den Grund in Alltagssprache. */
+    public static function zielGesperrt(string $norm): string {
+        if (!str_starts_with($norm, '49')) {
+            return self::einstellungen()['ausland'] ? '' : 'Faxe ins Ausland sind ausgeschaltet (ein Admin kann sie unter Fax → Einstellungen → Sperren erlauben).';
+        }
+        foreach (self::GESPERRT as $v) if (str_starts_with($norm, '49' . $v)) return 'Sonderrufnummern (0900, 0137, 0138, 019, 118) sind für Faxe gesperrt.';
+        return '';
+    }
+
     /** Lesbar: 49301234567 → 030 1234567, sonst +33 … */
     public static function anzeige(string $n): string {
         if ($n === '') return '';
@@ -89,6 +101,7 @@ final class Fax {
             if ($num === '' && preg_match('/^[\d\s+\/().-]{6,30}$/D', $name)) { $num = $name; $name = ''; }   // Nummer direkt ins Suchfeld getippt
             $norm = self::nummer($num);
             if ($norm === '') throw new \InvalidArgumentException("Empfänger $i: Faxnummer fehlt oder ist ungültig.");
+            if (($grund = self::zielGesperrt($norm)) !== '') throw new \InvalidArgumentException("Empfänger $i: $grund");
             if ($name === '') $name = self::anzeige($norm);
             $out[] = ['name' => self::zeile($name, "Empfänger $i: Name", 80), 'nummer' => $norm, 'merken' => !empty($e['merken']) && $kontakt === 0];
         }
@@ -179,6 +192,8 @@ final class Fax {
      * erst in staging/ und gehen dann atomar nach queue/. Danach werden die Quelldateien gelöscht. Liefert die Anzahl der Aufträge.
      */
     public static function sendenAuswahl(array $schluessel, array $empfaenger, string $aufloesung, bool $ecm, bool $einzeln, string $benutzer): int {
+        // Zielsperre an der einen Stelle, durch die jeder Auftrag geht (auch „erneut senden“ und Drucker mit fester Nummer).
+        foreach ($empfaenger as $e) if (($grund = self::zielGesperrt((string)($e['nummer'] ?? ''))) !== '') throw new \InvalidArgumentException($grund);
         if (!self::austauschBereit()) throw new \RuntimeException('Das Modul Telefon fehlt oder ist noch nicht verbunden (Einrichtung → Module).');
         $schluessel = array_values(array_unique(array_filter(array_map('strval', $schluessel), fn($x) => $x !== '')));
         if (!$schluessel) throw new \InvalidArgumentException('Bitte mindestens ein Dokument auswählen.');
@@ -763,7 +778,14 @@ final class Fax {
             'export' => ['ziel' => (string)($ex['ziel'] ?? ''), 'ordner' => (string)($ex['ordner'] ?? 'Fax-Eingang'), 'jahresordner' => (bool)($ex['jahresordner'] ?? true)],
             'lausch' => ['ziel' => (string)($la['ziel'] ?? ''), 'ordner' => (string)($la['ordner'] ?? 'Fax-Ausgang')],
             'mail_eingang' => array_values(array_filter((array)($d['mail_eingang'] ?? []), fn($a) => is_string($a) && filter_var($a, FILTER_VALIDATE_EMAIL))),
-            'ocr' => (bool)($d['ocr'] ?? true), 'drehen' => (bool)($d['drehen'] ?? true)];
+            'ocr' => (bool)($d['ocr'] ?? true), 'drehen' => (bool)($d['drehen'] ?? true), 'ausland' => (bool)($d['ausland'] ?? false)];
+    }
+
+    /** Faxe ins Ausland erlauben (Vorgabe: gesperrt). Sonderrufnummern bleiben immer gesperrt. */
+    public static function sperrenSpeichern(bool $ausland): void {
+        $d = self::roh();
+        $d['ausland'] = $ausland;
+        self::rohSchreiben($d);
     }
 
     public static function aufbewahrungSpeichern(array $p): void {

@@ -3,6 +3,7 @@ Nur erfundene Daten (Rufnummern aus dem Bereich 030 123…, Netze 192.0.2.0/24, 
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -155,6 +156,19 @@ class Anlage(unittest.TestCase):
         self.assertIn('exten => _+X.,1,Goto(00${EXTEN:1},1)', e)
         self.assertNotIn('Auslandsgespraech gesperrt', e)
         self.assertIn(' same => n,Goto(dial)\n', e)
+
+    def test_fax_zielsperre(self):
+        """Der Wählplan für Faxe lehnt teure Sonderrufnummern ab – gleiche Liste wie im Modul fax."""
+        e = ''.join(self.a.render_extensions(self.a.check(beispiel())))
+        block = e.split('[fax-out]')[1].split('[kfx_sendfax]')[0]
+        for v in self.a.FAX_GESPERRT:
+            self.assertIn(f'exten => _0{v}X.,1,Goto(kfx_gesperrt,1)', block)
+            self.assertIn(f'exten => _0049{v}X.,1,Goto(kfx_gesperrt,1)', block)
+        self.assertIn('exten => kfx_gesperrt,1,', block)
+        self.assertNotIn('@SPERREN@', e)
+        php = (HERE.parent.parent / 'fax' / 'src' / 'Fax.php').read_text()
+        liste = re.search(r"const GESPERRT = \[([^\]]*)\]", php).group(1)
+        self.assertEqual(tuple(re.findall(r"'(\d+)'", liste)), self.a.FAX_GESPERRT)
 
     def test_nur_telefon_ohne_fax(self):
         b = beispiel()
@@ -400,6 +414,40 @@ class KienzlefonBruecke(unittest.TestCase):
         regeln = load_config(self.tmp / 'kienzlefon' / 'kienzlefon.toml').dial_rules
         ziel = format_sip_target(regeln, decide_number(regeln, '01601234567'), 'kfx-leitung-l2')
         self.assertEqual(ziel, '01601234567')
+
+    def test_wahlregeln_aus_den_einstellungen(self):
+        """Ortsvorwahl, Praxisnummer und Sperren kommen aus den Einstellungen – nie die Beispielwerte (02331 / 123456) der Vorlage."""
+        sys.path.insert(0, str(HERE.parent / 'kienzlefon'))
+        try:
+            from kienzlefon.config import load_config
+            from kienzlefon.dialing import decide_number
+        finally:
+            sys.path.remove(str(HERE.parent / 'kienzlefon'))
+        datei = self.tmp / 'kienzlefon' / 'kienzlefon.toml'
+        b = self.cfg()
+        self.a.anwenden(b)
+        toml = datei.read_text()
+        self.assertNotIn('02331', toml.split('[wahlregeln]')[1].split('\n[')[0])
+        self.assertNotIn('praxisrufnummer = "123456"', toml)
+        regeln = load_config(datei).dial_rules
+        self.assertEqual(regeln.practice_number, self.a.national(self.a.check(b)['telefon']['kennung_aus']))
+        # Ohne Ortsvorwahl: Nummern ohne 0 werden abgelehnt, nicht in ein fremdes Ortsnetz gewählt.
+        self.assertFalse(decide_number(regeln, '123456').allowed)
+        self.assertTrue(decide_number(regeln, '030123456').allowed)
+        for gesperrt in ('0033123456789', '0900123456', '0137123456', '11833'):
+            self.assertFalse(decide_number(regeln, gesperrt).allowed, gesperrt)
+        # Mit Ortsvorwahl und erlaubten Zielen (Haken der Anlage) gilt beides auch mit Sprachmenü.
+        (self.tmp / 't2med').mkdir(exist_ok=True)
+        (self.tmp / 't2med' / 'einstellungen.json').write_text(json.dumps({'ortsvorwahl': '030'}))
+        b['telefon']['ausland'] = b['telefon']['sonderrufnummern'] = True
+        self.a.anwenden(b)
+        regeln = load_config(datei).dial_rules
+        self.assertEqual(decide_number(regeln, '123456').normalized, '4930123456')
+        for erlaubt in ('0033123456789', '0900123456', '0137123456', '11833'):
+            self.assertTrue(decide_number(regeln, erlaubt).allowed, erlaubt)
+        self.assertFalse(decide_number(regeln, '0190123456').allowed)
+        self.assertEqual([self.a.national(x) for x in ('4930123456', '+4930123456', '030123456', '004930123456', '123', 'x')],
+                         ['030123456', '030123456', '030123456', '030123456', '', ''])
 
     @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'ffmpeg fehlt')
     def test_wartemusik(self):

@@ -1,5 +1,15 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.70
+
+- **Sicherheit: Sperren beim Wählen wirken jetzt.** Mit Sprachmenü galt bisher eine Beispiel-Ortsvorwahl, und die Sperren für Ausland und
+  teure Sondernummern (0900, 0137, 118, 019) waren wirkungslos. Die Anlage nimmt jetzt die Ortsvorwahl aus den Einstellungen des Moduls
+  (Telefon → Einstellungen) und schaltet die Sperren ein. **Ist keine Ortsvorwahl eingetragen, lassen sich Nummern ohne führende 0 nicht
+  wählen** – bitte eintragen. Nach dem Ändern der Ortsvorwahl wird die Anlage von selbst neu eingerichtet.
+- **Fax: teure Sondernummern sind auch in der Anlage gesperrt** (0900, 0137, 0138, 118, 019; auch mit 0049 oder +49 davor), ebenso am
+  Telefon ohne Sprachmenü.
+- Nur mit Tests geprüft; nicht mit echter Anlage oder Leitung, nicht auf der VM.
+
 ## 0.1.0-beta.69
 
 - **SMS: Zeichen und Anzahl der SMS** (Wunsch des Nutzers): Unter jedem SMS-Text („SMS an Patienten“ und „Antwort per SMS“ am Anliegen)

@@ -1,5 +1,27 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.202
+
+Sicherheit: Behebungen aus der Durchsicht des ganzen Programms (Praxisherz-Agent 2.7.1).
+
+- **Uhrzeit stellen nur noch als Administrator.** Vorher konnte jedes angemeldete Konto die Uhr des Servers stellen.
+- **Zweiter Faktor lässt sich nicht mehr durchprobieren:** Nach zehn falschen Codes ist der zweite Schritt für dieses Konto eine Zeit lang
+  gesperrt, egal von welchem Gerät. Auch „Passwort ändern“ bremst jetzt falsche Eingaben des alten Passworts.
+- **Neue Administratoren müssen sich neu anmelden:** Bekommt ein Konto über eine Gruppe oder direkt Administratorrechte, enden seine
+  laufenden Sitzungen. So gilt die Pflicht zum zweiten Faktor sofort und nicht erst nach der nächsten Anmeldung.
+- **Dienste mit root-Rechten prüfen strenger, was sie lesen:**
+  - Das Modulverzeichnis wird nur noch gelesen, wenn es eine gewöhnliche Datei von root ist, die sonst niemand ändern darf
+    (`manifest.registry_lesen`); die Angaben eines virtuellen Druckers werden vor dem Schreiben der Dienstdatei geprüft.
+  - Beim Zurückspielen (Sicherung, Rückweg nach einem Update) werden Verknüpfungen nie verfolgt, sondern als Verknüpfung behandelt.
+  - Die Ordner `eingang`, `holen` und `geholt` der Ablage werden nur noch als echte Ordner angelegt und umgestellt.
+  - Dienstdateien der Module dürfen Programme nur mit vollem Pfad und ohne Sonderzeichen für Vorrechte starten; Zeitgeber und
+    Pfadwächter dürfen nur die Dienste des eigenen Moduls anstoßen.
+- **Praxisherz-Agent 2.7.1 (Windows):** Der Zugang des Agents (`agent.json`) ist nur noch für das System und Administratoren lesbar. Das
+  Setup übernimmt den Datenordner `ProgramData\Praxisherz` vollständig (Besitzer, Rechte), auch wenn ihn vorher jemand anderes angelegt hat,
+  und GDT-Dateien werden nicht mehr in einen verknüpften Ordner geschrieben. **Für die neuen Ordnerrechte das Setup an den PCs einmal neu
+  ausführen** (Einrichtung → Arbeitsplätze); der Agent selbst aktualisiert sich von allein.
+- Nur mit Tests geprüft; nicht unter Windows, nicht auf der VM.
+
 ## 0.22.0-beta.201
 
 - **Zertifikat für Handy und Tablet:** Unter Einrichtung → Arbeitsplätze steht „Zertifikat herunterladen und installieren (PC und Handy)“ jetzt als eigene Ausklappzeile

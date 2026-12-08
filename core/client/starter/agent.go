@@ -40,7 +40,7 @@ var UpdatePause = 10 * time.Minute
 var DownloadFrist = 3 * time.Minute
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.7.0"
+const version = "2.7.1"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -323,7 +323,7 @@ func Anmelden(ordner string, client *http.Client) (AgentConfig, error) {
 		return AgentConfig{}, errors.New("unerwartete Antwort beim Anmelden")
 	}
 	data, _ := json.MarshalIndent(ac, "", "  ")
-	if err := schreibeAtomar(filepath.Join(ordner, "agent.json"), data, 0o600); err != nil {
+	if err := schreibeGeheim(filepath.Join(ordner, "agent.json"), data); err != nil {
 		return AgentConfig{}, err
 	}
 	return ac, nil
@@ -445,6 +445,9 @@ func (a *Agent) ausfuehren(auf Auftrag) (bool, string) {
 			return false, "GDT-Auftrag ungültig"
 		}
 		ordner := a.Plattform.GDTOrdner()
+		if ordner == "" {
+			return false, "GDT-Ordner ist kein gewöhnlicher Ordner (Verknüpfung?)"
+		}
 		if err := os.MkdirAll(ordner, 0o775); err != nil {
 			return false, "GDT-Ordner nicht anlegbar"
 		}
@@ -677,6 +680,34 @@ func dateiHash(pfad string) (string, error) {
 func schreibeAtomar(pfad string, data []byte, mode os.FileMode) error {
 	tmp := pfad + ".tmp"
 	if err := os.WriteFile(tmp, data, mode); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, pfad); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+// schreibeGeheim: wie schreibeAtomar, aber die Datei ist schon geschützt, bevor der Inhalt darin steht (unter Windows gilt der Modus
+// 0600 nicht: dort erbt eine neue Datei „Benutzer: Lesen“ vom Datenordner; dateiSchuetzen nimmt das zurück).
+func schreibeGeheim(pfad string, data []byte) error {
+	tmp := pfad + ".tmp"
+	_ = os.Remove(tmp)
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := dateiSchuetzen(tmp); err != nil {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("Zugang ließ sich nicht schützen: %w", err)
+	}
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
 	if err := os.Rename(tmp, pfad); err != nil {

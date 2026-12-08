@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/signatur';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 13;
+    public const VERSION = 14;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/signatur.db';
@@ -40,11 +40,30 @@ final class Speicher {
         return $key;
     }
 
-    /** Token zu einem T2med-Kontext ablegen (verschlüsselt, bis $bis); überschreibt einen älteren Eintrag. */
-    public static function tokenMerken(string $kontext, string $token, int $bis): void {
+    /**
+     * Token zu einem T2med-Kontext ablegen (verschlüsselt, bis $bis); überschreibt einen älteren Eintrag.
+     * $patient = Patient, den T2med zu diesem Kontext genannt hat (id, name, geburtsdatum): Vorgänge mit diesem Kontext
+     * gelten nur für ihn (Seite::vorgangAnlegen), damit kein Dokument in der Akte eines anderen Patienten landet.
+     * @param array<string,mixed> $patient
+     */
+    public static function tokenMerken(string $kontext, string $token, int $bis, array $patient = []): void {
         $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
         $cipher = base64_encode($nonce . sodium_crypto_secretbox($token, $nonce, self::schluessel()));
-        self::pdo()->prepare('INSERT OR REPLACE INTO tokens (kontext, cipher, bis) VALUES (?, ?, ?)')->execute([$kontext, $cipher, $bis]);
+        self::pdo()->prepare('INSERT OR REPLACE INTO tokens (kontext, cipher, bis, pid, patient, geburtsdatum) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$kontext, $cipher, $bis, (string)($patient['id'] ?? ''), (string)($patient['name'] ?? ''), (string)($patient['geburtsdatum'] ?? '')]);
+    }
+
+    /**
+     * Patient eines gültigen T2med-Kontexts; null, wenn der Kontext unbekannt oder abgelaufen ist oder kein Patient dazu gemerkt wurde.
+     * @return array{id:string,name:string,geburtsdatum:string}|null
+     */
+    public static function kontextPatient(string $kontext, ?int $jetzt = null): ?array {
+        $jetzt ??= time();
+        $st = self::pdo()->prepare('SELECT pid, patient, geburtsdatum FROM tokens WHERE kontext = ? AND bis >= ?');
+        $st->execute([$kontext, $jetzt]);
+        $z = $st->fetch(\PDO::FETCH_ASSOC);
+        if (!$z || (string)$z['patient'] === '') return null;
+        return ['id' => (string)$z['pid'], 'name' => (string)$z['patient'], 'geburtsdatum' => (string)$z['geburtsdatum']];
     }
 
     /** Ablauf des Tokens zu einem Kontext (Unix-Zeit, 0 = keins). */
@@ -187,6 +206,10 @@ final class Speicher {
                 titel TEXT NOT NULL, unterschrieben INTEGER NOT NULL, bis INTEGER NOT NULL)');
             $pdo->exec('CREATE INDEX einwilligungen_schluessel ON einwilligungen(schluessel)');
             $pdo->exec('CREATE TABLE einstellungen (schluessel TEXT PRIMARY KEY, wert TEXT NOT NULL)');
+        }
+        if ($v < 14) {
+            // Patient je T2med-Kontext (ID, Name, Geburtsdatum): Vorgänge mit Kontext werden dagegen geprüft.
+            foreach (['pid', 'patient', 'geburtsdatum'] as $spalte) $pdo->exec('ALTER TABLE tokens ADD COLUMN ' . $spalte . ' TEXT NOT NULL DEFAULT ""');
         }
         $pdo->exec('PRAGMA user_version=' . self::VERSION);
         $pdo->commit();

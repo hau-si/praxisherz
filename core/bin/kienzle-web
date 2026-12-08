@@ -43,10 +43,16 @@ def write(path: Path, text: str, mode: int, group: str | None = None) -> None:
 
 def main(argv: list[str]) -> int:
     if argv == ['neu']:
+        # Das Verzeichnis liegt im Ordner der Weboberfläche: nur übernehmen, wenn es root gehört; sonst aus den installierten Modulen neu aufbauen.
         try:
-            existing = json.loads(Path(REGISTRY).read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            existing = {'core_api': sorted(manifest.supported_api()), 'modules': []}
+            existing = manifest.registry_lesen(REGISTRY)
+            existing.setdefault('core_api', sorted(manifest.supported_api()))
+        except manifest.Unsicher as e:
+            print(f'{e} Es wird aus den installierten Modulen neu aufgebaut.', file=sys.stderr)
+            try:
+                existing = manifest.check_list(manifest.installed_folders(PROGRAMS))
+            except manifest.Invalid:
+                existing = {'core_api': sorted(manifest.supported_api()), 'modules': []}
         return write_all(existing)
     if argv == ['module']:
         try:

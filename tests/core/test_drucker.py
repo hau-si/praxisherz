@@ -211,6 +211,26 @@ class IppEverywhere(Umgebung):
         m['printers'] = [{'name': 'Beispiel-PDF', 'label': 'PDF', 'command': 'printer/druck', 'formats': ['application/pdf'], 'share': ['ipp']}]
         return m
 
+    def test_gefaelschtes_modulverzeichnis(self):
+        """Werte aus dem Modulverzeichnis landen in einer Einheit, die root startet: ein Zeilenumbruch darf keine eigene Zeile ergeben."""
+        m = self.printer()
+        gut = {**m['printers'][0], 'modul': 'beispiel', 'scheme': 'kienzle-beispiel-beispiel-pdf'}
+        self.assertIn('User=ks-beispiel', self.d.unit_text(gut, 47100))
+        for feld, wert in (('name', 'x\nUser=root'), ('modul', 'beispiel\nUser=root'), ('formats', ['application/pdf\nUser=root']),
+                           ('command', 'printer/druck -x'), ('command', '../../bin/sh'), ('scheme', 'a b'), ('formats', [])):
+            with self.assertRaises(self.d.Fehler, msg=feld):
+                self.d.unit_text({**gut, feld: wert}, 47100)
+        # Ein Verzeichnis, das für andere schreibbar oder ein Verweis ist, zählt wie „keine Module“.
+        self.registry(m)
+        self.assertEqual(len(self.d._registry()), 1)
+        os.chmod(self.d.MODULES, 0o666)
+        self.assertEqual(self.d._registry(), [])
+        echt = Path(str(self.d.MODULES) + '.echt')
+        os.chmod(self.d.MODULES, 0o640)
+        os.replace(self.d.MODULES, echt)
+        os.symlink(echt, self.d.MODULES)
+        self.assertEqual(self.d._registry(), [])
+
     def test_anlegen_und_entfernen(self):
         self.registry(self.printer())
         with mock.patch.object(self.d, '_port_open', side_effect=lambda port: port == 47100 and (self.t / 'units').exists()):

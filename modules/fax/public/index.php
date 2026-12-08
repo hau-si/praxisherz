@@ -100,7 +100,7 @@ try {
             $braucht = match ($aktion) {
                 'senden', 'hochladen', 'quelle-loeschen', 'abbrechen', 'bericht-loeschen', 'fehler-uebernehmen', 'bericht-erneut-senden' => 'senden',
                 'eingang-loeschen', 'eingang-wiederherstellen', 'papierkorb-loeschen' => 'eingang', 'kontakt-speichern', 'kontakt-loeschen', 'kontakt-favorit' => 'telefonbuch',
-                'einstellungen-speichern', 'aufbewahrung-speichern', 'drucker-speichern', 'nas-speichern', 'benachrichtigung-speichern', 'ocr-speichern' => 'admin',
+                'einstellungen-speichern', 'aufbewahrung-speichern', 'drucker-speichern', 'nas-speichern', 'benachrichtigung-speichern', 'ocr-speichern', 'sperren-speichern' => 'admin',
                 default => throw new InvalidArgumentException('Unbekannte Aktion.'),
             };
             if (!$rechte[$braucht]) throw new InvalidArgumentException('Dafür fehlt das Recht.');
@@ -133,6 +133,7 @@ try {
                 'einstellungen-speichern', 'aufbewahrung-speichern' => (function () { Fax::aufbewahrungSpeichern($_POST); return 'Aufbewahrung gespeichert.'; })(),
                 'drucker-speichern' => (function () { Fax::druckerSpeichern((array)($_POST['drucker'] ?? [])); return 'Druckerliste gespeichert. Jetzt unter Praxis → Drucker „Virtuelle Drucker der Module abgleichen“ wählen (oder das Modul Fax neu installieren), damit neue Drucker erscheinen und entfernte verschwinden.'; })(),
                 'benachrichtigung-speichern' => (function () { Fax::benachrichtigungSpeichern($_POST); return 'Benachrichtigung gespeichert.'; })(),
+                'sperren-speichern' => (function () { Fax::sperrenSpeichern(!empty($_POST['ausland'])); return !empty($_POST['ausland']) ? 'Faxe ins Ausland sind erlaubt.' : 'Faxe ins Ausland sind gesperrt.'; })(),
                 'ocr-speichern' => (function () { Fax::ocrSpeichern(!empty($_POST['ocr']), !empty($_POST['drehen'])); return !empty($_POST['ocr']) ? 'Texterkennung ist an. Neue Faxe werden in den nächsten Minuten gelesen.' : 'Texterkennung ist aus; erkannte Texte wurden gelöscht.'; })(),
                 'nas-speichern' => (function () use ($k) { Fax::nasSpeichern($k, $_POST); return 'NAS-Einstellungen gespeichert.'; })(),
                 'hochladen' => (function () {

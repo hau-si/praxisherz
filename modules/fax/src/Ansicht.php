@@ -345,6 +345,11 @@ final class Ansicht {
             . '<label class="check"><input type="checkbox" name="drehen" value="1"' . ($e['drehen'] ? ' checked' : '') . '> Quer oder kopfüber empfangene Seiten dabei richtig herum drehen</label>'
             . '<button class="primary" type="submit">Speichern</button></form></section>';
 
+        $o .= '<section class="card" id="sperren"><h2>Sperren' . self::hilfe('Teure Sonderrufnummern (0900, 0137, 0138, 019) und die Auskunft (118) lassen sich nie anfaxen. Faxe ins Ausland sind gesperrt, bis sie hier erlaubt werden.') . '</h2>'
+            . '<form method="post" class="fx-form fx-schmal">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="sperren-speichern">'
+            . '<label class="check"><input type="checkbox" name="ausland" value="1"' . ($e['ausland'] ? ' checked' : '') . '> Faxe ins Ausland erlauben</label>'
+            . '<button class="primary" type="submit">Speichern</button></form></section>';
+
         $o .= '<section class="card"><h2>Aufbewahrung' . self::hilfe('Faxe enthalten Gesundheitsdaten. Ältere Dateien löscht das Modul selbst, es sei denn, „unbegrenzt“ ist gewählt (dann bleibt alles, bis es von Hand gelöscht wird).') . '</h2>'
             . '<form method="post" class="fx-form fx-schmal">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="aufbewahrung-speichern">'
             . $tage('eingang_tage', 'Faxeingang (Tage)', $e['eingang_tage']) . $tage('protokoll_tage', 'Sendeprotokoll und Fehlerberichte (Tage)', $e['protokoll_tage'])

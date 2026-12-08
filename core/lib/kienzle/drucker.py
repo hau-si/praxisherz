@@ -20,6 +20,8 @@ import socket
 import stat
 import subprocess
 import time
+
+from . import manifest
 from pathlib import Path
 
 E = os.environ.get
@@ -114,6 +116,14 @@ def ppd_text(p: dict) -> str:
     lines += [f'*PaperDimension {n}/{n}: "{w} {h}"' for n, w, h in sizes]
     lines += ['*DefaultFont: Courier', '*Font Courier: Standard "(001.007)" Standard ROM', '']
     return '\n'.join(lines)
+
+
+def _registry() -> list[dict]:
+    """Module aus dem Modulverzeichnis; ein nicht vertrauenswürdiges Verzeichnis zählt wie „keine Module“ (es entsteht nichts daraus)."""
+    try:
+        return manifest.registry_lesen(MODULES)['modules']
+    except manifest.Unsicher:
+        return []
 
 
 def _read(path: Path, default):
@@ -486,6 +496,11 @@ def unit_name(sch: str) -> str:
 def unit_text(p: dict, port: int) -> str:
     """systemd-Einheit für einen IPP-Everywhere-Drucker eines Moduls: ippeveprinter als Modul-Benutzer, nur localhost."""
     mid = p['modul']
+    # Die Werte landen in einer Einheit, die root startet: nur die Schreibweisen des Manifests, nie Leerraum oder Zeilenumbrüche.
+    if (not manifest.ID.match(str(mid)) or not manifest.PRINTER.match(str(p['name'])) or not manifest.REL_PATH.match(str(p['command']))
+            or '..' in str(p['command']).split('/') or not p['formats'] or not all(isinstance(f, str) and manifest.FORMAT.match(f) for f in p['formats'])
+            or not re.fullmatch(r'[a-z0-9-]{1,80}', str(p['scheme'])) or not isinstance(port, int)):
+        raise Fehler('Angaben des Druckers sind ungültig.')
     spool = DATA / mid / 'druckauftraege'
     cmd = PROGRAMS / mid / 'current' / p['command']
     return (f'# Praxisherz: virtueller Drucker „{p["name"]}“ des Moduls {mid} (von kienzle-drucker erzeugt).\n[Unit]\n'
@@ -570,7 +585,7 @@ def sync() -> list[str]:
     Drei Arten: command → IPP-Everywhere-Drucker (ippeveprinter als ks-<id> auf localhost) mit CUPS-Warteschlange
     „everywhere“; ppd mit backend → Backend und PPD aus dem Modulordner; ppd ohne backend → Ausgabe der Filter verwerfen
     (Backend kienzle-leer der Basis)."""
-    registry = _read(MODULES, {}).get('modules', [])
+    registry = _registry()
     wanted = {}
     for m in registry:
         mid = m['module']['id']
@@ -676,7 +691,7 @@ def fileshares() -> list[dict]:
     except Fehler:
         taken = set()
     out = []
-    for m in _read(MODULES, {}).get('modules', []):
+    for m in _registry():
         mid = m['module']['id']
         user = (m.get('system') or {}).get('user', '')
         for f in m.get('fileshares') or []:

@@ -274,6 +274,18 @@ def validate(folder: Path, mid: str) -> dict:
             raise Fehler(f'Dienst {name}: muss genau „User=ks-{mid}“ enthalten.')
         if re.search(r'(?m)^\s*(Group|SupplementaryGroups|DynamicUser|PermissionsStartOnly|AmbientCapabilities)\s*=', text) or '+/' in text or '!/' in text:
             raise Fehler(f'Dienst {name}: Gruppen, Rechte und Befehle mit Vorrechten sind nicht erlaubt.')
+        # Befehle: nur in Diensten, nur mit vollem Pfad und höchstens „-“ davor (systemd führt „+“, „!“ auch kombiniert und ohne Pfad als root aus).
+        ganz = re.sub(r'\\\r?\n', ' ', text)
+        for befehle in re.findall(r'(?m)^\s*Exec[A-Za-z]*\s*=(.*)$', ganz):
+            if not name.endswith('.service'):
+                raise Fehler(f'Dienst {name}: Befehle sind nur in .service-Dateien erlaubt.')
+            for befehl in re.split(r'\s;\s', befehle):
+                if befehl.strip() and not re.match(r'^\s*-?/[^\s]', befehl):
+                    raise Fehler(f'Dienst {name}: Befehle brauchen den vollen Pfad und dürfen keine Vorrechte anfordern.')
+        # Auslöser (.path, .timer, .socket) starten nur Dienste dieses Moduls.
+        for ziel in re.findall(r'(?m)^\s*(?:Unit|Service)\s*=\s*(.*?)\s*$', text):
+            if ziel not in m['system']['services']:
+                raise Fehler(f'Dienst {name}: darf nur Dienste des eigenen Moduls auslösen.')
     return m
 
 

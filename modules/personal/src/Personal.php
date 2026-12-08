@@ -138,14 +138,20 @@ final class Personal {
         return $m;
     }
 
-    /** Legt an (id 0) oder ändert die Stammdaten. $logins: Konten der Basis, die verknüpft werden dürfen. */
-    public static function speichern(int $id, array $d, array $logins, array $wer): int {
+    /**
+     * Legt an (id 0) oder ändert die Stammdaten. $logins: Konten der Basis, die verknüpft werden dürfen.
+     * $gehalt: Die handelnde Person darf Gehälter sehen. Ohne dieses Recht kann sie ihr eigenes Konto mit keiner Akte verknüpfen –
+     * sonst zeigte ihr „Mein Bereich“ das Gehalt und die Unterlagen der fremden Akte.
+     */
+    public static function speichern(int $id, array $d, array $logins, array $wer, bool $gehalt = true): int {
         $alt = $id > 0 ? self::mitarbeiter($id) : null;
         if ($id > 0 && !$alt) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
         $art = (string)($d['art'] ?? 'mfa');
         if (!isset(self::ARTEN[$art])) throw new InvalidArgumentException('Bitte die Art der Beschäftigung wählen.');
         $login = is_string($d['login'] ?? null) ? trim($d['login']) : '';
         if ($login !== '' && !in_array($login, $logins, true)) throw new InvalidArgumentException('Dieses Konto gibt es in Praxisherz nicht.');
+        if (!$gehalt && $login !== '' && $login === (string)($wer['login'] ?? '') && $login !== (string)($alt['login'] ?? ''))
+            throw new InvalidArgumentException('Das eigene Konto können Sie nicht selbst mit einer Akte verknüpfen. Bitte eine Person mit dem Recht „Gehalt“ darum bitten.');
         $email = self::zeile($d['email'] ?? '', 'E-Mail', 254, true);
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('E-Mail: bitte eine gültige Adresse.');
         $w = [

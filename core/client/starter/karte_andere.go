@@ -19,3 +19,6 @@ func rechnerSperren() error {
 	}
 	return exec.Command("loginctl", "lock-sessions").Run()
 }
+
+// dateiSchuetzen: außerhalb von Windows genügt der Modus 0600 der Datei.
+func dateiSchuetzen(pfad string) error { return nil }

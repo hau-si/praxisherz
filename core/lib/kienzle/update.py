@@ -27,6 +27,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from . import manifest
 from . import release
 
 # runuser liegt in /usr/sbin; der Dienst hat nicht immer sbin im PATH: absoluten Pfad bestimmen.
@@ -313,8 +314,8 @@ def _run(cmd: str | list, timeout: int = 1800) -> subprocess.CompletedProcess:
 def busy_modules() -> list[str]:
     """Module, deren hooks.busy „beschäftigt“ (75) meldet."""
     try:
-        data = json.loads(MODULES.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
+        data = manifest.registry_lesen(MODULES)
+    except manifest.Unsicher:
         return []
     out = []
     for m in data.get('modules', []):
@@ -382,7 +383,13 @@ def restore(snap: Path) -> None:
                 continue
             shutil.rmtree(item) if item.is_dir() and not item.is_symlink() else item.unlink()
         for item in src.iterdir():
-            (shutil.copytree if item.is_dir() and not item.is_symlink() else shutil.copy2)(item, dest / item.name, **({'symlinks': True} if item.is_dir() else {}))
+            # Verweise bleiben Verweise (nie ihr Ziel kopieren: sonst landeten fremde root-Dateien im Datenordner der Weboberfläche).
+            if item.is_symlink():
+                os.symlink(os.readlink(item), dest / item.name)
+            elif item.is_dir():
+                shutil.copytree(item, dest / item.name, symlinks=True)
+            else:
+                shutil.copy2(item, dest / item.name, follow_symlinks=False)
         _apply_ownership(dest, (owners.get(name) if isinstance(owners, dict) else None) or {}, fallback)
 
 

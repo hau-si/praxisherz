@@ -361,8 +361,14 @@ try {
                 if ($rel !== '/anlage') throw new InvalidArgumentException('Nur auf der Seite „Telefonanlage“.');
                 $meldung = Anlage::kanaeleBeenden();
             } elseif ($aktion === 'verzeichnis-speichern') {
+                $vorher = Verzeichnis::einstellungen()['ortsvorwahl'];
                 Verzeichnis::einstellungenSpeichern($_POST);
                 $meldung = 'Gespeichert. Eine geänderte Ortsvorwahl gilt beim nächsten Einlesen der Liste.';
+                // Mit Sprachmenü wählt die Anlage Nummern ohne 0 mit dieser Vorwahl: Wahlregeln gleich neu schreiben.
+                if ($vorher !== Verzeichnis::einstellungen()['ortsvorwahl'] && (Anlage::laden()['kienzlefon']['aktiv'] ?? false)) {
+                    try { Anlage::anwenden($k); $meldung .= ' Die Telefonanlage wählt Nummern ohne 0 ab sofort mit dieser Vorwahl.'; }
+                    catch (\Throwable) { $meldung .= ' Für die Telefonanlage bitte unter Einstellungen → Telefonanlage einmal „Speichern“ wählen.'; }
+                }
             } elseif ($aktion === 'verzeichnis-loeschen') {
                 Verzeichnis::loeschen();
                 $meldung = 'Alle Patienten aus dem Telefonbuch gelöscht. Feste Nummern sind geblieben.';

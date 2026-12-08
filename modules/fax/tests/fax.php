@@ -59,6 +59,15 @@ check(Fax::kontakt($kid)['nummer'] === '49309876543', 'Kontakt gespeichert (norm
 $e = Fax::empfaenger([['kontakt' => (string)$kid], ['name' => 'Dr. Erika Beispiel', 'nummer' => '030 1112223', 'merken' => '1'], ['name' => '', 'nummer' => '']]);
 check(count($e) === 2 && $e[0]['name'] === 'Labor Beispiel' && $e[0]['nummer'] === '49309876543' && $e[1]['merken'], 'Empfänger aus Telefonbuch und Eingabe');
 wirft(fn() => Fax::empfaenger([['name' => 'X', 'nummer' => '1']]), 'ungültige Nummer', 'Faxnummer');
+// Zielsperre: teure Sonderrufnummern nie, Ausland nur nach Freigabe durch einen Admin
+foreach (['0900 123456', '+49 137 123456', '0138 1234567', '0118 331', '0190 123456', '0049 900 123456'] as $teuer) wirft(fn() => Fax::empfaenger([['name' => 'X', 'nummer' => $teuer]]), "Sonderrufnummer $teuer", 'Sonderrufnummern');
+check(Fax::zielGesperrt('4930123456') === '' && Fax::zielGesperrt('491901234') !== '' && Fax::einstellungen()['ausland'] === false, 'Ortsnetz frei, 019 gesperrt, Ausland als Vorgabe aus');
+wirft(fn() => Fax::empfaenger([['name' => 'X', 'nummer' => '0033 1 23456789']]), 'Ausland gesperrt', 'Ausland');
+wirft(fn() => Fax::sendenAuswahl(['x/y.pdf'], [['name' => 'X', 'nummer' => '49900123456', 'merken' => false]], 'fine', true, true, 'anna'), 'Sperre auch an der Sendestelle', 'Sonderrufnummern');
+Fax::sperrenSpeichern(true);
+check(Fax::empfaenger([['name' => 'X', 'nummer' => '0033 1 23456789']])[0]['nummer'] === '33123456789', 'Ausland nach Freigabe möglich');
+wirft(fn() => Fax::empfaenger([['name' => 'X', 'nummer' => '0900 123456']]), 'Sonderrufnummer trotz Auslandsfreigabe', 'Sonderrufnummern');
+Fax::sperrenSpeichern(false);
 wirft(fn() => Fax::empfaenger([]), 'kein Empfänger', 'mindestens einen');
 wirft(fn() => Fax::empfaenger([['kontakt' => '999']]), 'unbekannter Kontakt', 'nicht gefunden');
 

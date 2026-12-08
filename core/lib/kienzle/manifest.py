@@ -11,6 +11,7 @@ Grundsätze:
 from __future__ import annotations
 
 import functools
+import json
 import os
 import re
 import stat
@@ -97,6 +98,38 @@ def shown(value, limit: int = 60) -> str:
     """Fremden Wert gekürzt und ohne Steuerzeichen für eine Fehlermeldung."""
     text = CONTROL.sub('?', str(value))
     return text if len(text) <= limit else text[:limit] + '…'
+
+
+class Unsicher(Exception):
+    """Das Modulverzeichnis (modules.json) ist nicht vertrauenswürdig."""
+
+
+def registry_lesen(path: str | os.PathLike) -> dict:
+    """Modulverzeichnis für die root-Dienste lesen.
+
+    Die Datei liegt im Ordner der Weboberfläche (ks-core), die sie ersetzen könnte. Deshalb: kein Verweis, reguläre Datei,
+    für Gruppe und andere nicht schreibbar und – wenn der Aufrufer root ist – Besitzer root. Fehlt sie, gibt es keine Module.
+    Unlesbarer oder verdächtiger Inhalt löst `Unsicher` aus; wer dann weitermacht, tut es ohne Module."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return {'modules': []}
+    except OSError as e:
+        raise Unsicher(f'Modulverzeichnis nicht lesbar: {e.strerror}') from e
+    with os.fdopen(fd, 'rb') as f:
+        info = os.fstat(f.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o022 or (os.geteuid() == 0 and info.st_uid != 0) or info.st_size > 4 * 1024 * 1024:
+            raise Unsicher('Modulverzeichnis ist nicht vertrauenswürdig (muss root gehören).')
+        try:
+            data = json.loads(f.read().decode('utf-8'))
+        except ValueError as e:
+            raise Unsicher('Modulverzeichnis ist beschädigt.') from e
+    if not isinstance(data, dict) or not isinstance(data.get('modules', []), list) or not all(
+            isinstance(m, dict) and isinstance(m.get('module'), dict) and isinstance(m['module'].get('id'), str) and ID.match(m['module']['id'])
+            for m in data.get('modules', [])):
+        raise Unsicher('Modulverzeichnis hat einen unerwarteten Aufbau.')
+    data.setdefault('modules', [])
+    return data
 
 
 class Invalid(Exception):

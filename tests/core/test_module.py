@@ -249,6 +249,25 @@ class Modulverwaltung(unittest.TestCase):
         self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
         self.assertTrue((self.t / 'units' / 'kienzle-test-kasse-worker.service').is_file())
 
+    def test_dienste_ohne_vorrechte(self):
+        """systemd führt Befehle mit „+“ oder „!“ als root aus – auch kombiniert, ohne Pfad, nach „;“ und in Auslösern."""
+        d = self.bundle('1.0.0', services='services = ["kienzle-test-kasse-worker.service", "kienzle-test-kasse-worker.timer"]')
+        (d / 'systemd').mkdir()
+        dienst, timer = d / 'systemd' / 'kienzle-test-kasse-worker.service', d / 'systemd' / 'kienzle-test-kasse-worker.timer'
+        timer.write_text('[Timer]\nOnCalendar=daily\nUnit=kienzle-test-kasse-worker.service\n')
+        for zeile in ('ExecStart=+-/bin/sh -c true', 'ExecStart=-+/bin/sh', 'ExecStart=@+/bin/sh', 'ExecStart=+bash -c true', 'ExecStartPre=!!/bin/true',
+                      'ExecStart=/bin/true ; +/bin/sh', 'ExecStart=/bin/true \\\n ; +sh', 'ExecStart=sh -c true'):
+            dienst.write_text(f'[Service]\nUser=ks-test-kasse\n{zeile}\n')
+            with self.assertRaises(self.mo.Fehler, msg=zeile):
+                self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        dienst.write_text('[Service]\nUser=ks-test-kasse\nExecStart=-/bin/true --x ; /bin/true\n')
+        for auslöser in ('[Timer]\nOnCalendar=daily\nUnit=ssh.service\n', '[Timer]\nOnCalendar=daily\n[Service]\nExecStart=/bin/true\n'):
+            timer.write_text(auslöser)
+            with self.assertRaises(self.mo.Fehler, msg=auslöser):
+                self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        timer.write_text('[Timer]\nOnCalendar=daily\nUnit=kienzle-test-kasse-worker.service\n')
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+
     def zweites_modul(self, mid: str, extra: str, api: str = '2') -> None:
         d = self.t / 'mitgeliefert' / mid
         (d / 'bin').mkdir(parents=True)

@@ -37,6 +37,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 1. Unter Betrieb → Module „Homepage“ installieren.
 2. Homepage → Einrichtung: Plugin herunterladen und in WordPress installieren, Adresse und Schlüssel eintragen.
+   Aktualisierungen des Plugins unterschreibt der Praxisserver von selbst; das Plugin merkt sich dessen Schlüssel bei der ersten Übertragung. Nach einem neu aufgesetzten Praxisserver in WordPress einmal „Signaturschlüssel neu lernen“ anklicken.
 3. Mitteilungen anlegen; Öffnungszeiten unter Praxis → Öffnungszeiten pflegen.
 
 ## Rechte

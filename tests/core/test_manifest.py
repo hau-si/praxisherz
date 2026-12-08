@@ -199,6 +199,27 @@ class System(Fehler):
         self.invalid(replace('packages = ["sqlite3"]', 'packages = [' + ', '.join(f'"p{i}x"' for i in range(51)) + ']'),
                      'system.packages', 'höchstens 50')
 
+    def test_modulverzeichnis_lesen(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / 'modules.json'
+            self.assertEqual(manifest.registry_lesen(p), {'modules': []})
+            p.write_text(json.dumps({'modules': [{'module': {'id': 'kasse'}}]}))
+            os.chmod(p, 0o640)
+            self.assertEqual(manifest.registry_lesen(p)['modules'][0]['module']['id'], 'kasse')
+            for inhalt in ('kein json', '[]', json.dumps({'modules': [{'module': {'id': 'x\nUser=root'}}]}), json.dumps({'modules': ['x']})):
+                p.write_text(inhalt)
+                with self.assertRaises(manifest.Unsicher, msg=inhalt):
+                    manifest.registry_lesen(p)
+            p.write_text('{}')
+            os.chmod(p, 0o660)
+            with self.assertRaises(manifest.Unsicher):
+                manifest.registry_lesen(p)
+            os.chmod(p, 0o640)
+            os.symlink(p, Path(t) / 'verweis')
+            with self.assertRaises(manifest.Unsicher):
+                manifest.registry_lesen(Path(t) / 'verweis')
+
     def test_dienste(self):
         for bad in ('ssh.service', 'kienzle-andere-worker.service', 'kienzle-beispiel-worker.mount', '../x.service'):
             with self.subTest(bad):
