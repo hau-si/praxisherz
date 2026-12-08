@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.214
+
+- **Sono-Bilder neu** (Wunsch des Nutzers): `sono-start`, `sono-vergleich` und `sono-geraete` zeigen den Stand von Sono 0.1.0-beta.19.
+  Muster-Befund und Bausteine waren schon aktuell. Keine Änderung am Programm.
+
 ## 0.22.0-beta.213
 
 - **Neues Erklärvideo und Schaubilder** (Wunsch des Nutzers): Das Video (`scripts/video-bauen.py`, 70 Szenen, knapp 9 Minuten) zeigt jetzt alle
