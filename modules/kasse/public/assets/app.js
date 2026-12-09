@@ -484,9 +484,9 @@
   function versandMarke(st) {
     const r = (st.invoices || []).find(x => !Z.rechnungen.spaeter.has(x.id) && x.letter?.postable);
     if (!r || !(st.letter?.enabled || st.versand?.email)) return null;
-    const w = r.versand || {};
-    if (!w.gespeichert || !w.weg) return {weg: ''};
-    return {weg: w.weg, duplikat: !!w.duplikat, passwort: w.weg === 'mail' ? (w.passwort || st.versand?.passwort || '') : ''};
+    const w = r.versand || {}, rest = {rechnung: r.id, email: w.email || '', handy: w.handy || '', sms: !!st.versand?.sms};
+    if (!w.gespeichert || !w.weg) return {weg: '', ...rest};
+    return {weg: w.weg, duplikat: !!w.duplikat, passwort: w.weg === 'mail' ? (w.passwort || st.versand?.passwort || '') : '', ...rest};
   }
   /** Meldet der Startseite den Patienten bzw. die Ansicht (sie zeigt oben die Patientenkarte). */
   function ansichtMelden() {
@@ -508,7 +508,9 @@
   }
   window.addEventListener('message', ereignis => {
     const d = ereignis.data;
-    if (ereignis.origin !== location.origin || !d || d.typ !== 'ks-tab') return;
+    if (ereignis.origin !== location.origin || !d) return;
+    if (d.typ === 'ks-versand-neu') { laden().catch(() => {}); return; }   // Versandweg wurde oben in der Patientenkarte geändert
+    if (d.typ !== 'ks-tab') return;
     reiterSetzen(d.tab);
     if (document.body.dataset.tab === 'igel') feld('service-search').focus();
     ansichtMelden();

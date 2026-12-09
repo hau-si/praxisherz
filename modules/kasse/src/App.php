@@ -1148,6 +1148,7 @@ final class App {
     /** Offene Rechnungen genau dieses Patienten (Name und Geburtsdatum aus dem T2med-Kontext). */
     private function openInvoices(array $visit): array {
         if (!$this->config->get('invoice_inbox', 'enabled', false) || $visit['patient_birthdate'] === '') return [];
+        $this->versand->uebernehmen();   // Versandwahl aus Fragebogen/Signatur, auch wenn der Rechnungseingang nicht geöffnet wurde
         $limit = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
         $rows = $this->db->query("SELECT i.id,i.invoice_number,i.invoice_date,i.amount_cents,i.patient_name,i.patient_birthdate,i.lxp_status,i.lxp_sent_at,i.lxp_mode,i.lxp_job_id,i.lxp_error,i.lxp_duplikat,i.mail_status,i.mail_sent_at,i.mail_weg,i.printed_at,(i.pdf IS NOT NULL) AS has_pdf FROM invoice_inbox i WHERE i.superseded_at IS NULL AND i.received_at >= ? AND i.patient_birthdate=?
             AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.t2med_invoice=i.invoice_number AND p.payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND p.storno_at IS NULL)
