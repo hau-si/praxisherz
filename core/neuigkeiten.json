@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.223",
+    "punkte": [
+      {"titel": "Terminzettel: nächste Urlaube", "text": "Auf Wunsch druckt der Terminzettel ganz unten die nächsten Urlaube der Praxis mit den Vertretungspraxen. Einschalten und Zeitraum wählen unter Einstellungen → „Nächste Urlaube“.", "link": "/terminzettel/#urlaub", "modul": "terminzettel"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.222",
     "punkte": [
       {"titel": "Sono: Indikation, Prostata und Uterus", "text": "Jeder Befund hat oben ein Feld „Indikation“ mit Vorschlägen zum Anklicken. Im Abdomen erscheint bei Männern der Abschnitt Prostata, bei Frauen Uterus. Wer eigene Abdomen-Bausteine hat, ergänzt die Abschnitte unter „Bausteine“.", "link": "/sono/bausteine?art=abdomen", "modul": "sono"}

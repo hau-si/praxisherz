@@ -69,6 +69,10 @@ final class Ansicht {
             . '<button type="button" class="zweit klein" data-platzhalter="{{erster_termin}}" title="Nur der erste Termin">Erster Termin</button></div>'
             . '<p class="muted klein-text">Die Knöpfe fügen den Platzhalter in das zuletzt angeklickte Feld (Betreff oder Text) ein. Im Betreff ist nur der Patient sinnvoll. Passt die Terminliste nicht mehr in den QR-Code, wird sie automatisch gekürzt, zuletzt weggelassen.</p>' . $text('cancel_caption', 'Aufforderung im Balken über dem QR-Code')
             . '<div class="fmt"><span class="sm">Größe</span>' . $seg('cancel_size', ['small' => 'Klein', 'medium' => 'Mittel', 'large' => 'Groß'], 'Größe des Absage-QR-Codes') . '</div></div></details>'
+            . '<details class="fold" id="urlaub"><summary><h2>' . $iEnde . ' Nächste Urlaube' . \KienzleModul::hilfe('Unten auf dem Bon stehen die nächsten Schließzeiten der Praxis (Urlaub, Fortbildung) mit den Vertretungspraxen. Gepflegt wird das unter Praxis → Öffnungszeiten; hier stellen Sie nur ein, ob und wie weit voraus gedruckt wird.') . '</h2></summary><div class="tz-body">'
+            . $check('urlaub_enabled', 'Nächste Urlaube mit Vertretung ganz unten drucken') . $text('urlaub_heading', 'Überschrift')
+            . '<div class="fmt"><span class="sm">Zeitraum</span>' . $seg('urlaub_tage', Seite::URLAUB_TAGE, 'Zeitraum in die Zukunft') . '</div>'
+            . '<div class="fmt"><span class="sm">Schrift</span>' . $seg('urlaub_size', $groessen, 'Urlaube: Schriftgröße') . '</div></div></details>'
             . '<div class="tz-zeile">' . $check('cut', 'Bon abschneiden') . '</div>';
         $printer = 'http://' . $host . ':631/printers/vTermine';
         return '<header class="seitenkopf"><div><p class="eyebrow">Terminzettel</p><h1>Einstellungen</h1></div></header><div class="tz">'
