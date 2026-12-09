@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.39
+
+- Die Ansicht der Praxis zeigt bei „Rechnungsversand laut Patient“, ob die Wahl noch für die Kasse bereitliegt oder schon übernommen wurde (zur Fehlersuche). Die Kasse ordnet die Wahl jetzt auch bei zweitem Vornamen zu (Kasse beta.109). Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.38
 
 - **„Erneut an die Kasse geben“** an ausgefüllten Bögen mit Rechnungsversand-Wahl (nach der Freigabe): schreibt die Wahl noch einmal in den Austauschordner und meldet Erfolg oder den Grund des Scheiterns,

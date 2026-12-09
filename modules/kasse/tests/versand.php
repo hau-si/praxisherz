@@ -120,6 +120,10 @@ try {
     $zeile = $app->db->one('SELECT * FROM patient_versand');
     check(!str_contains(json_encode($zeile), 'example.org') && !str_contains(json_encode($zeile), '1701234567') && !str_contains(json_encode($zeile), 'Musterfrau') && strlen($zeile['schluessel']) === 64, 'Kontakt im Klartext gespeichert');
     rejects(fn() => $app->invoiceEmail($vi, ['invoice_id' => $id, 'email' => 'erika@example.org', 'handy' => '0170 1234567']), 'Sofortiger zweiter Versand', 409);
+    // Schon (live) per E-Mail versandt: ein zweiter Versand geht nur mit ausdrücklicher Rückfrage („nochmal“).
+    $app->db->query("UPDATE invoice_inbox SET mail_status='sent', mail_sent_at=?", [time() - 3600]);
+    rejects(fn() => $app->invoiceEmail($vi, ['invoice_id' => $id, 'email' => 'erika@example.org', 'handy' => '0170 1234567']), 'Zweiter Versand ohne Rückfrage', 409);
+    check($app->invoiceEmail($vi, ['invoice_id' => $id, 'email' => 'erika@example.org', 'handy' => '0170 1234567', 'nochmal' => true])['status'] === 'simulated', 'Zweiter Versand nach Rückfrage nicht möglich');
 
     // 4. Live, Passwort per SMS: E-Mail mit verschlüsseltem PDF, Passwort nur in der SMS.
     $v = werte(['email' => true, 'passwort' => 'sms'], 'live'); $dirs[] = $v['app']['state_dir'];
@@ -195,6 +199,10 @@ try {
     $app->openInbox();
     $w = $app->versandWahl($id4);
     check($w['weg'] === 'mail' && $w['email'] === 'max@example.org' && $w['handy'] !== '' && $app->db->one('SELECT COUNT(*) AS n FROM patient_versand')['n'] === 2, 'Neue Wahl aus dem Fragebogen ersetzt die alte nicht: ' . json_encode($w));
+    // Zweiter Vorname auf einer Seite verhindert die Zuordnung nicht.
+    $ablegen('00000000000000d1', ['format' => 1, 'name' => 'Max Peter Mustermann', 'geburtsdatum' => '1975-01-01', 'weg' => 'post', 'duplikat' => false]);
+    $app->openInbox();
+    check($app->versandWahl($id4)['weg'] === 'post', 'Wahl mit zweitem Vornamen nicht zugeordnet ');
     // Auch ein Patient aus T2med (state ohne Rechnungseingang) bekommt die Wahl sofort.
     $pat = $app->state($vi, $br)['patient'];
     $ablegen('00000000000000b2', ['format' => 1, 'name' => $pat['name'], 'geburtsdatum' => $pat['birthdate'], 'weg' => 'post', 'duplikat' => false]);
@@ -317,6 +325,10 @@ try {
     Versand::$austausch = '/nicht/vorhanden';
     check(isset(Settings::SCHEMA['versand']['fields']['ohne_handy']), 'Einstellung „ohne Handynummer per Post“ fehlt');
     check(!RechnungMail::mobil('030 1234567') && !RechnungMail::mobil('0170') && RechnungMail::mobil('+49 151 23456789') && RechnungMail::mobil('0043 660 1234567'), 'Prüfung der Handynummer falsch');
+
+    // Gruppe „Versandt“ der Startseite und Rückfrage beim zweiten Versand stehen in den Skripten.
+    $start = (string)file_get_contents(dirname(__DIR__) . '/public/assets/start.js');
+    check(str_contains($start, "['versandt', 'Versandt']") && str_contains($start, 'versandt(i) ? \'versandt\'') && str_contains((string)file_get_contents(dirname(__DIR__) . '/public/assets/app.js'), 'nochmal: schon'), 'Gruppe „Versandt“ oder Rückfrage beim zweiten Versand fehlt');
 
     // 7. Einstellungen: E-Mail-Rechnungen nur mit eingeschaltetem E-Mail-Versand; unbekannte Auswahl abgelehnt.
     check(isset(Settings::SCHEMA['versand']['fields']['passwort']['choices']['birthdate']) && isset(Settings::SCHEMA['versand']['fields']['standard']['choices']['post']), 'Einstellungen des Rechnungsversands fehlen');

@@ -413,11 +413,11 @@ final class App {
         $bisher = $this->versand->wahlZurRechnung($rechnungId);
         $wunsch = $bisher['weg'] === 'mail' ? $bisher['passwort'] : '';   // vom Patienten gewählter Weg des Passworts geht der Einstellung vor
         if (!empty($input['merken'])) $this->versand->merken($rechnungId, ['weg' => 'mail', 'email' => $email, 'handy' => $handy, 'duplikat' => $bisher['duplikat']]);
-        return $this->rechnungMail->send($rechnungId, $email, $handy, $wunsch);
+        return $this->rechnungMail->send($rechnungId, $email, $handy, $wunsch, !empty($input['nochmal']));
     }
     /** Was ansteht, für Seitenleiste und Startseite der Basis: offene Rechnungen im Eingang (ohne zurückgestellte und überwiesene). Nur Zahlen. */
     public function hinweise(string $base): array {
-        $offen = array_filter($this->openInbox(), static fn($i) => empty($i['parked']) && empty($i['transfer']));
+        $offen = array_filter($this->openInbox(), static fn($i) => empty($i['parked']) && empty($i['transfer']) && empty($i['printed']) && ($i['letter']['status'] ?? '') !== 'sent' && !in_array($i['mail']['status'] ?? '', ['sent', 'simulated'], true));
         $n = count($offen);
         $liste = $this->kartenHinweise($base);
         if ($n > 0) $liste[] = ['titel' => $n === 1 ? '1 offene Rechnung' : $n . ' offene Rechnungen', 'text' => 'Im Rechnungseingang aus T2med', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'ton' => true, 'link' => $base . '/'];
@@ -1269,7 +1269,7 @@ final class App {
         $wahl = $this->versand->wahlZurRechnung($rechnungId);
         $duplikat = array_key_exists('duplikat', $input) ? !empty($input['duplikat']) : $wahl['duplikat'];
         if (!empty($input['merken'])) $this->versand->merken($rechnungId, ['weg' => 'post', 'duplikat' => $duplikat, 'email' => $wahl['email'], 'handy' => $wahl['handy']]);
-        $ergebnis = $this->letter->send($rechnungId, $duplikat);
+        $ergebnis = $this->letter->send($rechnungId, $duplikat, !empty($input['nochmal']));
         if (!$this->export->letterInvoices()) return $ergebnis;
         $ablage = $this->exportRow($rechnungId, 'Post');
         $ergebnis['message'] .= $ablage['status'] === 'done' ? ' PDF in der Ablage gespeichert.' : ' PDF NICHT in der Ablage gespeichert: ' . $ablage['error'];

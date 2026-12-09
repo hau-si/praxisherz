@@ -217,7 +217,7 @@ final class Ansicht {
             $o .= '</div>';
             if (($rv = Rechnungsversand::text($e, $inhalt)) !== '') {
                 $o .= '<p class="muted klein">Rechnungsversand laut Patient: <strong>' . fb_h($rv) . '</strong>'
-                    . ((int)$e['geb_ok'] === 1 ? (is_dir(Rechnungsversand::$austausch) ? ' – als Voreinstellung an die Kasse gegeben (Kasse nimmt sie beim Öffnen des Patienten oder der Rechnung an).' : ' – das Modul Kasse ist nicht installiert.') : ' – geht nach der Freigabe an die Kasse.') . '</p>';
+                    . ((int)$e['geb_ok'] === 1 ? (is_dir(Rechnungsversand::$austausch) ? (is_file(Rechnungsversand::$austausch . '/versand/' . substr(hash('sha256', (string)$e['id']), 0, 16) . '.json') ? ' – liegt für die Kasse bereit (sie nimmt die Wahl beim Öffnen der Startseite, des Patienten oder der Rechnung an).' : ' – von der Kasse übernommen oder dort schon gelöscht.') : ' – das Modul Kasse ist nicht installiert.') : ' – geht nach der Freigabe an die Kasse.') . '</p>';
             }
             if ($rv !== '' && (int)$e['geb_ok'] === 1 && is_dir(Rechnungsversand::$austausch)) {
                 $o .= self::form('versand-melden', ['id' => $e['id']]) . '<button class="secondary klein">Erneut an die Kasse geben</button></form>';
