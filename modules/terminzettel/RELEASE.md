@@ -1,5 +1,12 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.40
+
+- **Nächste Urlaube mit Vertretung** (Wunsch des Nutzers 09.12.2026): Einstellungen → „Nächste Urlaube“ (Vorgabe aus). Ganz unten auf dem Bon, nach dem Endtext, stehen die Schließungen
+  (Urlaub, Fortbildung, Geschlossen) der nächsten 1, 2, 3, 6 Monate oder des nächsten Jahres mit den Vertretungspraxen aus Praxis → Öffnungszeiten (höchstens sechs; Feiertage,
+  Sonderöffnungen und stundenweise Schließungen nicht). Überschrift und Schriftgröße einstellbar. Neue Verbindung `zeiten` (nicht Pflicht). Vorschau mit erfundenem Beispiel.
+  Tests `tests/test_urlaub.py`, `tests/seite.php`. Nicht auf der VM, nicht mit dem echten Drucker geprüft.
+
 ## 1.3.0-beta.39
 
 - Herkunftsvermerk zu einem Projekt ohne Lizenz aus dem Kopf der `module.toml` entfernt (Wunsch des Nutzers 08.12.2026). Nicht auf der VM geprüft.

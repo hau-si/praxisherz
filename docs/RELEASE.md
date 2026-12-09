@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.223
+
+- „Neu in Praxisherz“: Terminzettel mit „Nächste Urlaube“ (Terminzettel beta.40). Versionstabelle im README.
+
 ## 0.22.0-beta.222
 
 - „Neu in Praxisherz“: Sono mit Indikation und den Abschnitten Prostata/Uterus (Sono beta.21). Versionstabelle im README. Sonst keine Änderung an der Basis.
