@@ -1,5 +1,14 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.107
+
+- **Versandweg an der Patientenkarte festlegen** (Wunsch des Nutzers): Ein Klick auf das Abzeichen „? Versand“ (bzw. „E-Mail“/„Post“) am Patientennamen oben öffnet ein Feld:
+  Per Post, mit Duplikat, per E-Mail (Adresse, Handynummer) oder „kein fester Weg“. „Merken“ speichert den Weg für den Patienten, die Rechnungsansicht darunter
+  wird sofort neu geladen. Gilt für Patienten aus T2med und aus dem Rechnungseingang.
+- **Fehlerbehebung:** Die Versandwahl aus Fragebogen und Unterschriftenpad wurde nur beim Öffnen des Rechnungseingangs übernommen. Wurde der Patient
+  direkt aus T2med geöffnet, blieb „?“ stehen, obwohl er der E-Mail zugestimmt hatte. Jetzt übernimmt auch das Laden der Rechnungen eines Patienten die Wahl.
+  Test `tests/versand.php`. Nur in der Vorschau geprüft, nicht auf der VM.
+
 ## 2.3.4-beta.106
 
 - **Gedruckte Rechnung kassiert: Zahlung trotzdem in die Akte** (Wunsch des Nutzers): Einstellungen → T2med-Rechnungen übernehmen → „Zahlung zu

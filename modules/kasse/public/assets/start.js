@@ -54,6 +54,8 @@ function patientKarte() {
     marke.title = v.weg === 'mail' ? 'Rechnungsversand: verschlüsselt per E-Mail' + ({sms: ', Passwort per SMS', birthdate: ', Passwort ist das Geburtsdatum'}[v.passwort] || '')
       : v.weg === 'post' ? 'Rechnungsversand: per Post' + (v.duplikat ? ' mit Duplikat' : '') : 'Für diesen Patienten ist kein Versandweg hinterlegt.';
   }
+  marke.onclick = () => versandFeld(v);
+  if (!v || !v.rechnung) $('pk-versand-feld').hidden = true;
   $('pk-marke').classList.toggle('neutral', !ausT2med);
   $('pk-etikett').textContent = ausT2med ? 'T2med' : 'Rechnung';
   const akte = ausT2med && /^[1-9][0-9]{0,11}$/.test(d.nummer || '');
@@ -64,6 +66,38 @@ function patientKarte() {
   $('pk-weg').hidden = !p || !ausT2med;
   $('pk-zum').hidden = !p || aktiv === 'patient';
   $('pk-zum').title = p ? 'Zurück zu ' + p.name : '';
+}
+// Versandweg der Rechnungen dieses Patienten von Hand festlegen (Klick auf das Abzeichen am Namen).
+function versandFeld(v) {
+  const feld = $('pk-versand-feld');
+  if (!v || !v.rechnung) return;
+  if (!feld.hidden) { feld.hidden = true; return; }
+  const aktuell = v.weg === 'mail' ? 'mail' : v.weg === 'post' ? (v.duplikat ? 'postdup' : 'post') : '';
+  const zeile = (wert, text) => { const l = document.createElement('label'), r = Object.assign(document.createElement('input'), {type: 'radio', name: 'pk-vw', value: wert, checked: wert === aktuell}); l.append(r, text); return l; };
+  const mail = Object.assign(document.createElement('input'), {type: 'email', placeholder: 'E-Mail-Adresse', value: v.email || '', autocomplete: 'off'});
+  const handy = Object.assign(document.createElement('input'), {type: 'text', placeholder: 'Handynummer (für das Passwort per SMS)', value: v.handy || '', autocomplete: 'off'});
+  const kontakt = document.createElement('div'); kontakt.className = 'kontakt'; kontakt.append(mail, handy);
+  const titel = document.createElement('strong'); titel.textContent = 'Wie soll die Rechnung dieses Patienten verschickt werden?';
+  const knoepfe = document.createElement('div'); knoepfe.className = 'knoepfe';
+  const ok = Object.assign(document.createElement('button'), {type: 'button', className: 'primary', textContent: 'Merken'});
+  const zu = Object.assign(document.createElement('button'), {type: 'button', textContent: 'Abbrechen'});
+  knoepfe.append(ok, zu);
+  feld.replaceChildren(titel, zeile('post', 'Per Post'), zeile('postdup', 'Per Post mit Duplikat'), zeile('mail', 'Per E-Mail (verschlüsselt)'), kontakt, zeile('', 'Kein fester Weg (Vorgabe der Einstellungen)'), knoepfe);
+  const zeigen = () => { kontakt.hidden = (feld.querySelector('input[name=pk-vw]:checked') || {}).value !== 'mail'; };
+  feld.addEventListener('change', zeigen); zeigen();
+  zu.onclick = () => { feld.hidden = true; };
+  ok.onclick = async () => {
+    const wahl = (feld.querySelector('input[name=pk-vw]:checked') || {}).value || '';
+    ok.disabled = true;
+    try {
+      if (wahl === '') await api('versand_merken', {invoice_id: v.rechnung, vergessen: true});
+      else await api('versand_merken', {invoice_id: v.rechnung, weg: wahl === 'mail' ? 'mail' : 'post', duplikat: wahl === 'postdup', email: wahl === 'mail' ? mail.value : v.email, handy: handy.value});
+      feld.hidden = true; meldung('Versandweg gespeichert.', true);
+      try { $('work').contentWindow.postMessage({typ: 'ks-versand-neu'}, location.origin); } catch { /* Ansicht lädt noch */ }
+      liste();
+    } catch (e) { meldung(e.message); } finally { ok.disabled = false; }
+  };
+  feld.hidden = false;
 }
 async function akteOeffnen() {
   const p = patient(), a = ansicht && ansicht.visit === (p || {}).visit ? ansicht : null, nr = (a || p || {}).nummer || '';
@@ -333,7 +367,7 @@ window.addEventListener('message', event => {
   if (d === 'ks-refresh') { liste(); tag(); return; }
   const sauber = x => ({visit: String(x.visit || ''), name: String(x.name || '').slice(0, 80), geburt: String(x.geburt || '').slice(0, 10), nummer: /^[1-9][0-9]{0,11}$/.test(String(x.nummer || '')) ? String(x.nummer) : '',
     rechnungen: Math.max(0, Number(x.rechnungen) || 0), tab: x.tab === 'igel' ? 'igel' : 'rechnung',
-    versand: x.versand && typeof x.versand === 'object' ? {weg: ['post', 'mail'].includes(x.versand.weg) ? x.versand.weg : '', duplikat: !!x.versand.duplikat, passwort: ['sms', 'birthdate'].includes(x.versand.passwort) ? x.versand.passwort : ''} : null});
+    versand: x.versand && typeof x.versand === 'object' ? {rechnung: /^[a-f0-9]{32}$/.test(String(x.versand.rechnung || '')) ? x.versand.rechnung : '', email: String(x.versand.email || '').slice(0, 254), handy: String(x.versand.handy || '').slice(0, 30), weg: ['post', 'mail'].includes(x.versand.weg) ? x.versand.weg : '', duplikat: !!x.versand.duplikat, passwort: ['sms', 'birthdate'].includes(x.versand.passwort) ? x.versand.passwort : ''} : null});
   if (d && d.typ === 'ks-patient' && typeof d.visit === 'string') {
     const x = sauber(d);
     try { sessionStorage.setItem(PK, JSON.stringify({visit: x.visit, name: x.name, geburt: x.geburt, nummer: x.nummer})); } catch { /* ohne sessionStorage */ }

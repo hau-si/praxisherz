@@ -195,6 +195,13 @@ try {
     $app->openInbox();
     $w = $app->versandWahl($id4);
     check($w['weg'] === 'mail' && $w['email'] === 'max@example.org' && $w['handy'] !== '' && $app->db->one('SELECT COUNT(*) AS n FROM patient_versand')['n'] === 1, 'Neue Wahl aus dem Fragebogen ersetzt die alte nicht: ' . json_encode($w));
+    // Auch ein Patient aus T2med (state ohne Rechnungseingang) bekommt die Wahl sofort.
+    $pat = $app->state($vi, $br)['patient'];
+    $ablegen('00000000000000b2', ['format' => 1, 'name' => $pat['name'], 'geburtsdatum' => $pat['birthdate'], 'weg' => 'post', 'duplikat' => false]);
+    $nurState = $app->state($vi, $br)['invoices'][0]['versand'] ?? [];
+    check(($nurState['weg'] ?? '') === 'post' && glob("$aus/versand/*.json") === [], 'state() übernimmt die Versandwahl nicht: ' . json_encode($nurState));
+    $ablegen('00000000000000b3', ['format' => 1, 'name' => 'Max Mustermann', 'geburtsdatum' => '1975-01-01', 'weg' => 'mail', 'email' => 'max@example.org', 'handy' => '0170 7654321']);
+    $app->openInbox();
     $app->versandMerken($id4, ['weg' => 'post']);
     check($app->versandWahl($id4)['quelle'] === '' && $app->versandWahl($id4)['weg'] === 'post', 'Wahl von Hand ersetzt die aus dem Fragebogen nicht');
     // Dieselbe Frage am Unterschriftenpad (Modul Signatur): zweiter Ordner, Quelle „signatur“.
