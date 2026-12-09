@@ -192,7 +192,7 @@ try {
                 $id = (int)($e['id'] ?? 0);
                 $s = Studien::eins($id);
                 if (!$s) $json(['error' => 'Untersuchung nicht gefunden.'], 404);
-                $befund = Studien::befundSpeichern($k, $id, !empty($e['normal']) ? Bausteine::normalbefund($s['art']) : (is_array($e['befund'] ?? null) ? $e['befund'] : []), $wer);
+                $befund = Studien::befundSpeichern($k, $id, !empty($e['normal']) ? Bausteine::normalbefund($s['art'], (string)$s['geschlecht']) : (is_array($e['befund'] ?? null) ? $e['befund'] : []), $wer);
                 $s = Studien::eins($id);
                 if (!empty($e['normal'])) $befund = Studien::befund($k, $s);
             }
@@ -425,7 +425,7 @@ try {
                     if ($v['quelle'] === 'import') continue;
                     foreach (Studien::befund($k, $v)['werte'] as $key => $w) $vorwerte[$key] ??= $w['w'] . ' ' . Messwerte::einheit((string)$key) . ' (' . date('m/Y', (int)($v['bilder_zeit'] ?: $v['erstellt'])) . ')';
                 }
-                $mitte .= Ansicht::befundKarte($s, Bausteine::vorlage($s['art']), $befund, $vorwerte, Uebertragung::hindernis($k, $s));
+                $mitte .= Ansicht::befundKarte($s, Bausteine::vorlage($s['art'], (string)$s['geschlecht']), $befund, $vorwerte, Uebertragung::hindernis($k, $s));
                 $rechts = Ansicht::vorschauKarte(Ansicht::vorschau($k, $s, $befund, $bilder)) . Ansicht::bilderKarte($s, $bilder, true);
             } else {
                 $mitte .= '<section class="card"><p class="leerstand">' . ($s['status'] === 'warteliste' ? 'Der Patient steht auf der Warteliste des Geräts.' : 'Die Bilder sind da. Den Befund schreibt die Ärztin oder der Arzt.') . '</p></section>';

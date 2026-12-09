@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.222",
+    "punkte": [
+      {"titel": "Sono: Indikation, Prostata und Uterus", "text": "Jeder Befund hat oben ein Feld „Indikation“ mit Vorschlägen zum Anklicken. Im Abdomen erscheint bei Männern der Abschnitt Prostata, bei Frauen Uterus. Wer eigene Abdomen-Bausteine hat, ergänzt die Abschnitte unter „Bausteine“.", "link": "/sono/bausteine?art=abdomen", "modul": "sono"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.221",
     "punkte": [
       {"titel": "Homepage: Feedback", "text": "In der Online-Anfrage gibt es die Kachel „Feedback“. Sie führt zur anonymen Praxis-Bewertung und erscheint, sobald „Praxis bewerten“ eingerichtet ist.", "link": "/homepage/einrichtung#bewertung", "modul": "homepage"}

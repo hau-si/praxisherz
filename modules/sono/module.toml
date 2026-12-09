@@ -5,7 +5,7 @@
 [module]
 id = "sono"
 name = "Sono"
-version = "0.1.0-beta.20"
+version = "0.1.0-beta.21"
 core_api = "4"
 description = "Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts, Bilder zurück in den Netzwerkordner, Befund zusammenklicken, PDF und Eintrag in die T2med-Akte."
 

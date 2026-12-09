@@ -1,5 +1,18 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.21
+
+- **Abdomen: Prostata und Uterus** (Wunsch des Nutzers): neue Abschnitte nach der Harnblase, „Prostata“ nur bei männlichen, „Uterus“ nur bei
+  weiblichen Patienten (Geschlecht aus T2med bzw. GDT). Ist das Geschlecht unbekannt oder divers, stehen beide da, aber ohne Vorwahl.
+  Unter „Bausteine“ gibt es je Abschnitt „Gilt für“ (für alle / nur männlich / nur weiblich). Frühere Befunde bleiben zugeordnet
+  (feste Kennungen). **Praxen mit eigenen Abdomen-Bausteinen** bekommen die Abschnitte nicht von selbst: dort ergänzen oder „Zurücksetzen“.
+  Diagnosen N40 (Prostatahyperplasie) und D25.9 (Leiomyom) nicht fachlich geprüft.
+- **Indikation** bei jeder Untersuchung (Wunsch des Nutzers): Feld oben in der Befundkarte mit Vorschlägen zum Anklicken (mehrere werden mit
+  Komma verbunden), z. B. Abdomen „Kontrolle, Bauchschmerzen“, Echo „Dyspnoe“, Beinvenen „Beinschmerzen, Beinschwellung“, Carotis
+  „Hypercholesterinämie, Schwindel“, Schilddrüse „Hypothyreose, Hyperthyreose, Knoten“; Vorschläge je Art unter „Bausteine“ änderbar.
+  Steht als erste Zeile im Befund, im PDF und im Akteneintrag (voll). Wird nicht aus dem Vorbefund übernommen.
+- Nur mit Tests geprüft; nicht im Browser, nicht mit T2med, nicht auf der VM.
+
 ## 0.1.0-beta.20
 
 - **Übertragen ohne Aufruf aus der Akte** (Wunsch des Nutzers): Einstellungen → Eintrag in T2med → „Ohne Aufruf aus der Akte übertragen“

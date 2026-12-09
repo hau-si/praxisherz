@@ -191,6 +191,7 @@ button.so-gl-plus svg { width: 16px; height: 16px; }
 .so-bs-kopf { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
 .so-bs-kopf label { flex: 1; min-width: 200px; margin: 0; }
 .so-bs-kopf button { margin: 0; }
+.so-bs-kopf label.so-bs-nur { flex: 0 0 auto; min-width: 0; }
 .so-bs-tab { overflow-x: auto; position: relative; }
 .so-bs-tab table { border-collapse: collapse; width: 100%; min-width: 820px; table-layout: fixed; }
 .so-bs-tab th { font-size: 12px; font-weight: 700; color: #5c6e69; text-align: left; padding: 2px 4px; }

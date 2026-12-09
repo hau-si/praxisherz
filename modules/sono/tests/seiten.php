@@ -116,7 +116,7 @@ aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'pdf', 'pd
 check(db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'pdf_layout'")->fetchColumn() === 'c', 'unbekanntes Layout = Vorgabe');
 $o = aufruf($dir, '/sono/bausteine?art=abdomen', ALLE);
 check(str_contains($o, 'name="procedere"') && str_contains($o, '| K80.20 | Cholezystolithiasis | dauer'), 'Bausteine-Seite zeigt Diagnose und Procedere-Vorschläge');
-check(str_contains($o, 'data-so-bsed="abdomen"') && str_contains($o, 'data-so-gl') && substr_count($o, 'data-so-teil=') === 4 && substr_count($o, 'data-so-organ') >= 3 && !str_contains($o, ' style='), 'Bausteine-Seite: Gerüst für Gliederung und Tabelle');
+check(str_contains($o, 'data-so-bsed="abdomen"') && str_contains($o, 'data-so-gl') && substr_count($o, 'data-so-teil=') === 5 && substr_count($o, 'data-so-organ') >= 3 && !str_contains($o, ' style='), 'Bausteine-Seite: Gerüst für Gliederung und Tabelle');
 
 // PDF und Abschluss ohne T2med
 $o = aufruf($dir, '/sono/pdf/1', ALLE);
