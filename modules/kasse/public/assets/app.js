@@ -484,7 +484,7 @@
   function versandMarke(st) {
     const r = (st.invoices || []).find(x => !Z.rechnungen.spaeter.has(x.id) && x.letter?.postable);
     if (!r || !(st.letter?.enabled || st.versand?.email)) return null;
-    const w = r.versand || {}, rest = {rechnung: r.id, email: w.email || '', handy: w.handy || '', sms: !!st.versand?.sms};
+    const w = r.versand || {}, rest = {rechnung: r.id, wunsch: w.passwort || '', email: w.email || '', handy: w.handy || '', sms: !!st.versand?.sms};
     if (!w.gespeichert || !w.weg) return {weg: '', ...rest};
     return {weg: w.weg, duplikat: !!w.duplikat, passwort: w.weg === 'mail' ? (w.passwort || st.versand?.passwort || '') : '', ...rest};
   }

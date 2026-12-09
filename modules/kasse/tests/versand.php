@@ -183,18 +183,18 @@ try {
     Versand::$austausch = $aus;
     $ablegen = fn(string $n, array $d) => file_put_contents("$aus/versand/$n.json", json_encode($d));
     $ablegen('00000000000000a1', ['format' => 1, 'name' => 'Mustermann, Dr. Max', 'geburtsdatum' => '1975-01-01', 'weg' => 'post', 'duplikat' => true]);
-    $ablegen('00000000000000a2', ['format' => 1, 'name' => 'Unbekannt, Ute', 'geburtsdatum' => '1980-02-02', 'weg' => 'mail', 'email' => '']);   // E-Mail ohne Adresse: nichts
+    $ablegen('00000000000000a2', ['format' => 1, 'name' => 'Unbekannt, Ute', 'geburtsdatum' => '1980-02-02', 'weg' => 'mail', 'email' => '']);   // E-Mail ohne Adresse: Wunsch bleibt, Adresse fehlt noch
     $ablegen('00000000000000a3', ['format' => 2, 'name' => 'Max Mustermann', 'geburtsdatum' => '1975-01-01', 'weg' => 'mail', 'email' => 'x@example.org']);   // fremdes Format
     file_put_contents("$aus/versand/00000000000000a4.json", '{kaputt');
     file_put_contents("$aus/versand/fremd.txt", 'x');
     $app->openInbox();
     $w = $app->versandWahl($id4);
     check($w['weg'] === 'post' && $w['duplikat'] === true && $w['gespeichert'] === true && $w['quelle'] === 'fragebogen', 'Versandwahl aus dem Fragebogen nicht übernommen: ' . json_encode($w));
-    check(glob("$aus/versand/*.json") === [] && is_file("$aus/versand/fremd.txt") && $app->db->one('SELECT COUNT(*) AS n FROM patient_versand')['n'] === 1, 'Austauschdateien nicht aufgeräumt oder Unbrauchbares übernommen');
+    check(glob("$aus/versand/*.json") === [] && is_file("$aus/versand/fremd.txt") && $app->db->one('SELECT COUNT(*) AS n FROM patient_versand')['n'] === 2, 'Austauschdateien nicht aufgeräumt oder Unbrauchbares übernommen');
     $ablegen('00000000000000b1', ['format' => 1, 'name' => 'Max Mustermann', 'geburtsdatum' => '1975-01-01', 'weg' => 'mail', 'email' => 'max@example.org', 'handy' => '0170 7654321']);
     $app->openInbox();
     $w = $app->versandWahl($id4);
-    check($w['weg'] === 'mail' && $w['email'] === 'max@example.org' && $w['handy'] !== '' && $app->db->one('SELECT COUNT(*) AS n FROM patient_versand')['n'] === 1, 'Neue Wahl aus dem Fragebogen ersetzt die alte nicht: ' . json_encode($w));
+    check($w['weg'] === 'mail' && $w['email'] === 'max@example.org' && $w['handy'] !== '' && $app->db->one('SELECT COUNT(*) AS n FROM patient_versand')['n'] === 2, 'Neue Wahl aus dem Fragebogen ersetzt die alte nicht: ' . json_encode($w));
     // Auch ein Patient aus T2med (state ohne Rechnungseingang) bekommt die Wahl sofort.
     $pat = $app->state($vi, $br)['patient'];
     $ablegen('00000000000000b2', ['format' => 1, 'name' => $pat['name'], 'geburtsdatum' => $pat['birthdate'], 'weg' => 'post', 'duplikat' => false]);
@@ -270,6 +270,11 @@ try {
     check($app->db->one('SELECT mail_weg FROM invoice_inbox WHERE id=?', [$id])['mail_weg'] === 'birthdate', 'Verwendeter Passwortweg nicht vermerkt');
     $app->versandMerken($id, ['weg' => 'mail', 'email' => 'erika2@example.org']);   // Adresse von Hand geändert: der Wunsch bleibt
     check($app->versandWahl($id)['passwort'] === 'birthdate' && $app->versandWahl($id)['email'] === 'erika2@example.org', 'Wunsch geht beim Ändern der Adresse verloren');
+    $app->versandMerken($id, ['weg' => 'mail', 'email' => 'erika2@example.org', 'handy' => '0170 7654321', 'passwort' => 'sms']);   // von Hand gewählt
+    check($app->versandWahl($id)['passwort'] === 'sms', 'Passwortweg von Hand nicht gemerkt');
+    $app->versandMerken($id, ['weg' => 'mail', 'email' => 'erika2@example.org', 'handy' => '0170 7654321', 'passwort' => '']);
+    check($app->versandWahl($id)['passwort'] === '', 'Passwortweg von Hand nicht zurückgesetzt');
+    $app->versandMerken($id, ['weg' => 'mail', 'email' => 'erika2@example.org', 'passwort' => 'birthdate']);
     $app->versandMerken($id, ['weg' => 'post']);
     check($app->versandWahl($id)['passwort'] === '', 'Passwortwunsch bleibt bei Versand per Post');
     file_put_contents("$aus/versand/00000000000000d2.json", json_encode($wunsch + ['passwort' => 'sms']));   // SMS gewünscht, aber keine Handynummer
