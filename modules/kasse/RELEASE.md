@@ -1,5 +1,13 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.109
+
+- **Neue Gruppe „Versandt“ (Wunsch des Nutzers):** Rechnungen, die per Post oder E-Mail verschickt (auch im Testmodus), in der Praxis gedruckt oder als überwiesen gemerkt wurden – auch die offene Überweisung aus der Kasse –, stehen nicht mehr unter „Offen“, sondern unter „Versandt“ (neuer Reiter). Die Abzeichen „E-Mail/Post nicht möglich“ und das Kästchen für den Sammelversand entfallen dort. Die Zahl im Menü zählt sie nicht mehr als offen.
+- **Doppelversand nur nach Rückfrage:** Eine schon per Post oder E-Mail gesendete Rechnung lässt sich weiter senden, aber nur nach der Rückfrage „wurde schon … gesendet – wirklich noch einmal?“ (Feld `nochmal`); ohne sie lehnt der Server ab, auch bei E-Mail (bisher nur Post). Der Sammelversand überspringt Versandtes weiter.
+- **E-Mail und Handynummer aus T2med:** Kommt der Patient aus T2med, trägt das Feld „Wie soll die Rechnung verschickt werden?“ am Patientennamen Adresse und Handynummer aus der Akte schon ein (nur wenn nichts gespeichert ist).
+- **Fehlerbehebung Fragebogen-Wahl:** Die Wahl des Patienten wird auch zugeordnet, wenn auf einer Seite ein zweiter Vorname steht (Prüfwert aus erstem und letztem Namensteil, zusätzlich zum vollen). Die Austauschdatei wird erst gelöscht, wenn das Speichern gelang.
+  Test `tests/versand.php`. Nur in der Vorschau geprüft, nicht auf der VM.
+
 ## 2.3.4-beta.108
 
 - **Passwortweg von Hand wählen:** Im Feld am Patientennamen gibt es bei „Per E-Mail“ jetzt auch die Wahl des Passworts (nach Einstellung der Kasse, per SMS, Geburtsdatum TTMMJJJJ); die Wahl des Patienten aus dem Fragebogen ist vorbelegt.
