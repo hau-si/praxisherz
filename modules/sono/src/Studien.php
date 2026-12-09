@@ -175,14 +175,14 @@ final class Studien {
         }
         $vor = null;
         if (!is_array($b) || ($b['art'] ?? '') !== $s['art']) {
-            $b = Bausteine::normalbefund($s['art']);
+            $b = Bausteine::normalbefund($s['art'], (string)$s['geschlecht']);
             $alt = in_array($s['status'], self::OFFEN, true) ? self::vorbefund($k, $s) : null;
             if ($alt) {
                 $b = ['organe' => $alt['befund']['organe'] ?? [], 'werte' => [], 'beurteilung' => $alt['befund']['beurteilung'] ?? '', 'hand' => !empty($alt['befund']['hand']), 'schall' => 'gut'];
                 $vor = ['id' => $alt['id'], 'zeit' => $alt['zeit']];
             }
         }
-        $b = Bausteine::pruefen($s['art'], $b);
+        $b = Bausteine::pruefen($s['art'], $b, (string)$s['geschlecht']);
         if ($vor) $b['vor'] = $vor;
         $g = (int)$s['geraet'] ? Geraete::eins((int)$s['geraet']) : null;
         if ($g && $s['status'] !== 'uebertragen') {
@@ -198,7 +198,7 @@ final class Studien {
         if (!$s) throw new \InvalidArgumentException('Untersuchung nicht gefunden.');
         if ($s['status'] === 'uebertragen') throw new \InvalidArgumentException('Die Untersuchung ist schon übertragen und lässt sich nicht mehr ändern.');
         if ($s['status'] === 'abgebrochen') throw new \InvalidArgumentException('Die Untersuchung ist abgebrochen.');
-        $b = Bausteine::pruefen($s['art'], $eingabe);
+        $b = Bausteine::pruefen($s['art'], $eingabe, (string)$s['geschlecht']);
         $status = $s['status'] === 'bilder' || $s['status'] === 'warteliste' ? 'befund' : $s['status'];
         Speicher::pdo()->prepare('UPDATE studien SET befund = ?, befund_von = ?, befund_zeit = ?, status = ? WHERE id = ?')
             ->execute([$k->verschluesseln((string)json_encode($b + ['art' => $s['art']], JSON_UNESCAPED_UNICODE), 'befund'), mb_substr($wer, 0, 80), $jetzt ?? time(), $status, $id]);

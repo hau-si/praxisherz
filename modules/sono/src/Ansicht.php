@@ -126,6 +126,9 @@ final class Ansicht {
                 ? '<span class="hinweis">Der Normalbefund ist vorgewählt. Auffälliges anklicken, Unzutreffendes abwählen.</span></p>'
                 : '<span class="hinweis">Zurück zum Normalbefund.</span></p><p class="hinweis" id="so-vorbefund"><span class="tag warn">Vorbefund</span> Vorbelegt mit dem Befund vom <strong>' . date('d.m.Y', (int)$befund['vor']['zeit'])
                     . '</strong> (ohne die damaligen Messwerte). Bitte durchsehen und an heute anpassen.</p>');
+        $o .= '<div class="organ" id="so-indikation"><strong>Indikation</strong><div><div class="chips">';
+        foreach ($vorlage['indikation'] ?? [] as $iv) $o .= '<button type="button" class="chip" data-ind="' . sono_h($iv) . '">' . sono_h($iv) . '</button>';
+        $o .= '</div><input name="indikation" id="so-indikation-text" maxlength="' . Bausteine::INDIKATION_MAX . '" value="' . sono_h((string)($befund['indikation'] ?? '')) . '" placeholder="Warum wird untersucht? (leer = ohne Indikation)" autocomplete="off" aria-label="Indikation"></div></div>';
         $schall = isset(Bausteine::SCHALL[$befund['schall'] ?? '']) ? $befund['schall'] : 'gut';
         $o .= '<div class="organ" id="so-schall"><strong>Schallbedingungen</strong><div><div class="chips">';
         foreach (Bausteine::SCHALL as $wert => $name) $o .= '<label class="chip' . ($wert === 'gut' ? '' : ' auff') . '"><input type="radio" name="schall" value="' . $wert . '"' . ($wert === $schall ? ' checked' : '') . '>' . sono_h($name) . '</label>';

@@ -39,6 +39,8 @@ final class Bausteine {
         'aorta' => ['kasse' => '01747, 01748', 'privat' => ''],   // 01747 = Beratung zum Screening
     ];
     public const MAX_ORGANE = 30;
+    /** Abschnitt nur für ein Geschlecht (Angabe aus T2med bzw. GDT an der Untersuchung): '' = für alle. Ist das Geschlecht unbekannt, steht der Abschnitt da, aber ohne Vorwahl. */
+    public const NUR = ['' => 'für alle', 'm' => 'nur männlich', 'w' => 'nur weiblich'];
     public const MAX_BAUSTEINE = 30;
 
     private const VORGABE = [
@@ -54,7 +56,10 @@ final class Bausteine {
                 ['Niere links', ['+normal groß, Parenchym regelrecht, kein Stau', '!Zyste | N28.1 | Nierenzyste | dauer', '!Konkrement | N20.0 | Nierenstein | akut', '!Harnstau I° | N13.3 | Harnstauungsniere | akut', '!Harnstau II° | N13.3 | Harnstauungsniere | akut', '!Parenchym verschmälert | R93.4 | Parenchymverschmälerung der Niere | akut', '!Raumforderung | R93.4 | Unklare Raumforderung der Niere | akut']],
                 ['Aorta', ['+normal weit', '!Wandverkalkungen | I70.0 | Atherosklerose der Aorta | dauer', '!Ektasie', '!Aneurysma | I71.4 | Aneurysma der Aorta abdominalis | dauer', 'nicht einsehbar']],
                 ['Harnblase', ['+unauffällig', 'gering gefüllt', '!Wand verdickt | R93.4 | Wandverdickung der Harnblase | akut', '!Raumforderung | R93.4 | Unklare Raumforderung der Harnblase | akut']],
-                ['Freie Flüssigkeit', ['+keine', '!gering im Douglas', '!perihepatisch | R18 | Aszites | akut', '!Aszites | R18 | Aszites | akut']],
+                // feste Kennungen: Befunde von früher (Abschnitte o1–o10 nach der Reihenfolge) bleiben zugeordnet
+                ['id' => 'prostata', 'name' => 'Prostata', 'nur' => 'm', 'bausteine' => ['+normal groß, glatt begrenzt', '!vergrößert | N40 | Prostatahyperplasie | dauer', '!inhomogen', '!Verkalkungen', 'nicht einsehbar']],
+                ['id' => 'uterus', 'name' => 'Uterus', 'nur' => 'w', 'bausteine' => ['+unauffällig, soweit einsehbar', '!Myom | D25.9 | Leiomyom des Uterus | dauer', '!vergrößert', '!Endometrium verdickt', 'Z. n. Hysterektomie', 'nicht einsehbar']],
+                ['id' => 'o10', 'name' => 'Freie Flüssigkeit', 'bausteine' => ['+keine', '!gering im Douglas', '!perihepatisch | R18 | Aszites | akut', '!Aszites | R18 | Aszites | akut']],
             ]],
         'urogenital' => ['titel' => 'Sonographie Nieren und ableitende Harnwege', 'normal' => 'Unauffälliger sonographischer Befund der Nieren und der Harnblase.',
             'werte' => ['niere_re_l', 'niere_li_l', 'parenchym_re', 'parenchym_li', 'blase_vol', 'restharn', 'prostata_vol'],
@@ -150,6 +155,19 @@ final class Bausteine {
     /** Baustein aus der Schreibweise „+Text“/„!Text“/„Text“. */
     public const ZEILE_MAX = 300;
     public const MAX_PROCEDERE = 12;
+    /** Vorschläge für die Indikation je Untersuchungsart (Klick setzt sie ins Feld; Praxis kann sie unter „Bausteine“ ändern). */
+    public const INDIKATION = [
+        'abdomen' => ['Kontrolle', 'Bauchschmerzen', 'Erhöhte Leberwerte'],
+        'urogenital' => ['Kontrolle', 'Flankenschmerzen', 'Hämaturie'],
+        'carotis' => ['Kontrolle', 'Hypercholesterinämie', 'Schwindel'],
+        'echo' => ['Kontrolle', 'Dyspnoe', 'Herzgeräusch'],
+        'venen' => ['Kontrolle', 'Beinschmerzen', 'Beinschwellung'],
+        'schilddruese' => ['Kontrolle', 'Hypothyreose', 'Hyperthyreose', 'Knoten'],
+        'thorax' => ['Kontrolle', 'Dyspnoe', 'Pleuraerguss'],
+        'aorta' => ['Screening', 'Kontrolle'],
+        'frei' => ['Kontrolle'],
+    ];
+    public const INDIKATION_MAX = 200;
     public const RELEVANZ = ['akut' => 'akut', 'dauerhaft' => 'Dauerdiagnose'];
     /** Seitenangabe einer Diagnose (Seitenlokalisation der ICD-Kodierung). */
     public const DX_SEITEN = ['R' => 'rechts', 'L' => 'links', 'B' => 'beidseits'];
@@ -183,10 +201,14 @@ final class Bausteine {
         $organe = [];
         foreach ($roh['organe'] as $i => $o) {
             $id = isset($o['id']) ? (string)$o['id'] : 'o' . ($i + 1);
-            $organe[] = ['id' => $id, 'name' => (string)($o['name'] ?? $o[0]), 'bausteine' => array_values(array_filter(array_map([self::class, 'baustein'], $o['bausteine'] ?? $o[1])))];
+            $nur = (string)($o['nur'] ?? '');
+            $organe[] = ['id' => $id, 'name' => (string)($o['name'] ?? $o[0]), 'nur' => isset(self::NUR[$nur]) ? $nur : '', 'bausteine' => array_values(array_filter(array_map([self::class, 'baustein'], $o['bausteine'] ?? $o[1])))];
         }
         return ['titel' => (string)$roh['titel'], 'normal' => (string)$roh['normal'], 'werte' => array_values(array_filter((array)$roh['werte'], static fn($w) => isset(Messwerte::STANDARD[$w]))), 'organe' => $organe];
     }
+
+    /** Vorschläge für die Indikation, wenn die Praxis keine eigenen hinterlegt hat. */
+    public static function indikationVorgabe(string $art): array { return self::INDIKATION[$art] ?? self::INDIKATION['frei']; }
 
     private static function procedereListe(mixed $roh): ?array {
         if (!is_array($roh)) return null;
@@ -194,13 +216,20 @@ final class Bausteine {
     }
 
     /** Vorlage einer Untersuchungsart: ['titel', 'normal', 'werte' => [Schlüssel], 'organe' => [['id', 'name', 'bausteine' => [['t', 'n', 'a', 'd'? => ['icd', 'text', 'rel']]]]], 'procedere' => [Vorschläge], 'eigen' => von der Praxis geändert]. */
-    public static function vorlage(string $art): array {
+    public static function vorlage(string $art, ?string $geschlecht = null): array {
+        $v = self::vorlageAlle($art);
+        // Abschnitte für das andere Geschlecht entfallen; bei unbekanntem Geschlecht bleiben alle
+        if (in_array($geschlecht, ['m', 'w'], true)) $v['organe'] = array_values(array_filter($v['organe'], static fn($o) => $o['nur'] === '' || $o['nur'] === $geschlecht));
+        return $v;
+    }
+
+    private static function vorlageAlle(string $art): array {
         if (!isset(self::ARTEN[$art])) $art = 'frei';
         $s = Speicher::pdo()->prepare('SELECT daten FROM bausteine WHERE art = ?');
         $s->execute([$art]);
         $d = json_decode((string)$s->fetchColumn(), true);
-        if (is_array($d) && is_array($d['organe'] ?? null) && $d['organe']) return self::aufbereiten($d) + ['procedere' => self::procedereListe($d['procedere'] ?? null) ?? self::procedereVorgabe($art), 'leistung' => self::leistungVorgabe($art, $d['leistung'] ?? null), 'eigen' => true];
-        return self::aufbereiten(self::VORGABE[$art]) + ['procedere' => self::procedereVorgabe($art), 'leistung' => self::leistungVorgabe($art, null), 'eigen' => false];
+        if (is_array($d) && is_array($d['organe'] ?? null) && $d['organe']) return self::aufbereiten($d) + ['procedere' => self::procedereListe($d['procedere'] ?? null) ?? self::procedereVorgabe($art), 'indikation' => self::procedereListe($d['indikation'] ?? null) ?? self::indikationVorgabe($art), 'leistung' => self::leistungVorgabe($art, $d['leistung'] ?? null), 'eigen' => true];
+        return self::aufbereiten(self::VORGABE[$art]) + ['procedere' => self::procedereVorgabe($art), 'indikation' => self::indikationVorgabe($art), 'leistung' => self::leistungVorgabe($art, null), 'eigen' => false];
     }
 
     /** Vorbelegte Leistungsziffern einer Untersuchungsart: eigene der Praxis, sonst die mitgelieferten. @return array{kasse:string,privat:string} */
@@ -234,7 +263,8 @@ final class Bausteine {
             if (count($organe) >= self::MAX_ORGANE) throw new \InvalidArgumentException('Mehr als ' . self::MAX_ORGANE . ' Abschnitte sind nicht vorgesehen.');
             $id = preg_match('/^[a-z][a-z0-9]{0,11}$/D', (string)($o['id'] ?? '')) && !isset($ids[(string)$o['id']]) ? (string)$o['id'] : '';
             $zeilen = array_slice(array_values(array_filter(array_map('trim', preg_split('/\R/u', (string)($o['text'] ?? '')) ?: []), static fn($z) => $z !== '')), 0, self::MAX_BAUSTEINE);
-            $organe[] = ['id' => $id, 'name' => $name, 'bausteine' => array_map(static fn($z) => self::sauber($z, self::ZEILE_MAX), $zeilen)];
+            $nur = is_string($o['nur'] ?? null) && isset(self::NUR[$o['nur']]) ? $o['nur'] : '';
+            $organe[] = ['id' => $id, 'name' => $name, 'nur' => $nur, 'bausteine' => array_map(static fn($z) => self::sauber($z, self::ZEILE_MAX), $zeilen)];
             if ($id !== '') $ids[$id] = true;
         }
         if (!$organe) throw new \InvalidArgumentException('Mindestens ein Abschnitt (z. B. ein Organ) ist nötig.');
@@ -249,6 +279,7 @@ final class Bausteine {
         $werte = array_values(array_filter(array_map('strval', is_array($e['werte'] ?? null) ? $e['werte'] : []), static fn($w) => isset(Messwerte::STANDARD[$w])));
         $daten = ['titel' => $titel, 'normal' => self::sauber($e['normal'] ?? '', 400), 'werte' => array_values(array_unique($werte)), 'organe' => $organe,
             'procedere' => self::procedereListe(preg_split('/\R/u', (string)($e['procedere'] ?? '')) ?: []) ?? [],
+            'indikation' => self::procedereListe(preg_split('/\R/u', (string)($e['indikation'] ?? '')) ?: []) ?? [],
             'leistung' => ['kasse' => self::sauber($e['leistung_kasse'] ?? '', self::LEISTUNG_MAX), 'privat' => self::sauber($e['leistung_privat'] ?? '', self::LEISTUNG_MAX)]];
         Speicher::pdo()->prepare('INSERT INTO bausteine (art, daten, geaendert, geaendert_von) VALUES (?, ?, ?, ?) ON CONFLICT(art) DO UPDATE SET daten = excluded.daten, geaendert = excluded.geaendert, geaendert_von = excluded.geaendert_von')
             ->execute([$art, (string)json_encode($daten, JSON_UNESCAPED_UNICODE), $jetzt ?? time(), mb_substr($wer, 0, 80)]);
@@ -258,17 +289,20 @@ final class Bausteine {
     public static function zuruecksetzen(string $art): void { Speicher::pdo()->prepare('DELETE FROM bausteine WHERE art = ?')->execute([$art]); }
 
     /** Normalbefund: alle „+“-Bausteine gewählt, Beurteilung aus der Vorlage. Damit beginnt jeder Befund. */
-    public static function normalbefund(string $art): array {
-        $v = self::vorlage($art);
+    public static function normalbefund(string $art, string $geschlecht = ''): array {
+        $v = self::vorlage($art, $geschlecht);
+        $bekannt = in_array($geschlecht, ['m', 'w'], true);
         $organe = [];
-        foreach ($v['organe'] as $o) $organe[$o['id']] = ['c' => array_values(array_map(static fn($b) => $b['t'], array_filter($o['bausteine'], static fn($b) => $b['n']))), 't' => ''];
-        return ['organe' => $organe, 'werte' => [], 'beurteilung' => $v['normal'], 'hand' => false, 'dx_aus' => [], 'procedere' => '', 'schall' => 'gut', 'leistung' => ['art' => '', 'seite' => 're', 'text' => '']];
+        // Abschnitt nur für ein Geschlecht bei unbekanntem Geschlecht: ohne Vorwahl
+        foreach ($v['organe'] as $o) $organe[$o['id']] = ['c' => $o['nur'] !== '' && !$bekannt ? [] : array_values(array_map(static fn($b) => $b['t'], array_filter($o['bausteine'], static fn($b) => $b['n']))), 't' => ''];
+        return ['organe' => $organe, 'werte' => [], 'beurteilung' => $v['normal'], 'hand' => false, 'dx_aus' => [], 'procedere' => '', 'indikation' => '', 'schall' => 'gut', 'leistung' => ['art' => '', 'seite' => 're', 'text' => '']];
     }
 
-    /** Befund aus dem Browser prüfen (Texte begrenzen, nur Organe der Vorlage, nur bekannte Standardwerte). */
-    public static function pruefen(string $art, array $e): array {
-        $v = self::vorlage($art);
+    /** Befund aus dem Browser prüfen (Texte begrenzen, nur Organe der Vorlage für dieses Geschlecht, nur bekannte Standardwerte). */
+    public static function pruefen(string $art, array $e, string $geschlecht = ''): array {
+        $v = self::vorlage($art, $geschlecht);
         $aus = ['organe' => [], 'werte' => [], 'beurteilung' => '', 'hand' => !empty($e['hand']), 'dx_aus' => [], 'procedere' => self::sauber($e['procedere'] ?? '', 300),
+            'indikation' => self::sauber($e['indikation'] ?? '', self::INDIKATION_MAX),
             // ohne Angabe (Befund aus der Zeit davor) bleibt es leer: ein alter Befund bekommt nachträglich keine Schallbedingungen
             'schall' => is_string($e['schall'] ?? null) && isset(self::SCHALL[$e['schall']]) ? $e['schall'] : (array_key_exists('schall', $e) ? 'gut' : '')];
         $l = is_array($e['leistung'] ?? null) ? $e['leistung'] : [];
@@ -345,6 +379,8 @@ final class Bausteine {
         $v = self::vorlage($art);
         $zeilen = [];
         $anamnese = [];
+        $ind = trim((string)($befund['indikation'] ?? ''));
+        if ($ind !== '') $zeilen[] = ['Indikation', preg_match('/[.!?]$/u', $ind) ? $ind : $ind . '.'];
         $schall = (string)($befund['schall'] ?? '');
         if (isset(self::SCHALL[$schall])) $zeilen[] = ['Schallbedingungen', self::SCHALL[$schall] . '.'];
         foreach ($v['organe'] as $o) {
@@ -385,7 +421,7 @@ final class Bausteine {
             $zeilen[] = $name . ': ' . trim((string)preg_replace('/\s*\R\s*/u', ' ', $text));
             if ($name === 'Schallbedingungen' && $t['werte']) { $zeilen[] = 'Messwerte: ' . implode(', ', array_map(static fn($w) => $w[0] . ' ' . $w[1], $t['werte'])) . '.'; $t['werte'] = []; }
         }
-        if ($t['werte']) array_unshift($zeilen, 'Messwerte: ' . implode(', ', array_map(static fn($w) => $w[0] . ' ' . $w[1], $t['werte'])) . '.');
+        if ($t['werte']) array_splice($zeilen, ($t['zeilen'][0][0] ?? '') === 'Indikation' ? 1 : 0, 0, 'Messwerte: ' . implode(', ', array_map(static fn($w) => $w[0] . ' ' . $w[1], $t['werte'])) . '.');
         $teile = [$kopf];
         if ($zeilen) $teile[] = implode("\n", $zeilen);
         if ($t['beurteilung'] !== '') $teile[] = 'Beurteilung: ' . $t['beurteilung'];

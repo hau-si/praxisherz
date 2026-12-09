@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.222
+
+- „Neu in Praxisherz“: Sono mit Indikation und den Abschnitten Prostata/Uterus (Sono beta.21). Versionstabelle im README. Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.221
 
 - „Neu in Praxisherz“: Kachel „Feedback“ in der Online-Anfrage der Homepage (Homepage beta.26). Versionstabelle im README. Sonst keine Änderung an der Basis.
