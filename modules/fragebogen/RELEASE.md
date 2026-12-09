@@ -1,5 +1,10 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.38
+
+- **„Erneut an die Kasse geben“** an ausgefüllten Bögen mit Rechnungsversand-Wahl (nach der Freigabe): schreibt die Wahl noch einmal in den Austauschordner und meldet Erfolg oder den Grund des Scheiterns,
+  statt wie bisher ohne Nachprüfung „an die Kasse gegeben“ zu zeigen.
+
 ## 0.1.0-beta.37
 
 - **Echtheitsprüfung des Briefkastens** (Wunsch des Nutzers 08.12.2026): `src/Pruefung.php` ruft in zufälligen Abständen (20–90 Minuten, aus dem Abgleich-Dienst) die öffentlichen

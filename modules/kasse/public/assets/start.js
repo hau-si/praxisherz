@@ -76,7 +76,10 @@ function versandFeld(v) {
   const zeile = (wert, text) => { const l = document.createElement('label'), r = Object.assign(document.createElement('input'), {type: 'radio', name: 'pk-vw', value: wert, checked: wert === aktuell}); l.append(r, text); return l; };
   const mail = Object.assign(document.createElement('input'), {type: 'email', placeholder: 'E-Mail-Adresse', value: v.email || '', autocomplete: 'off'});
   const handy = Object.assign(document.createElement('input'), {type: 'text', placeholder: 'Handynummer (für das Passwort per SMS)', value: v.handy || '', autocomplete: 'off'});
-  const kontakt = document.createElement('div'); kontakt.className = 'kontakt'; kontakt.append(mail, handy);
+  const pwZeile = (wert, text) => { const l = document.createElement('label'), r = Object.assign(document.createElement('input'), {type: 'radio', name: 'pk-pw', value: wert, checked: wert === (v.wunsch || '')}); l.append(r, text); return l; };
+  const passwort = document.createElement('div'); passwort.className = 'passwort';
+  passwort.append(pwZeile('', 'Passwort nach Einstellung der Kasse'), pwZeile('sms', 'Passwort per SMS'), pwZeile('birthdate', 'Passwort ist das Geburtsdatum (TTMMJJJJ)'));
+  const kontakt = document.createElement('div'); kontakt.className = 'kontakt'; kontakt.append(mail, handy, passwort);
   const titel = document.createElement('strong'); titel.textContent = 'Wie soll die Rechnung dieses Patienten verschickt werden?';
   const knoepfe = document.createElement('div'); knoepfe.className = 'knoepfe';
   const ok = Object.assign(document.createElement('button'), {type: 'button', className: 'primary', textContent: 'Merken'});
@@ -91,7 +94,7 @@ function versandFeld(v) {
     ok.disabled = true;
     try {
       if (wahl === '') await api('versand_merken', {invoice_id: v.rechnung, vergessen: true});
-      else await api('versand_merken', {invoice_id: v.rechnung, weg: wahl === 'mail' ? 'mail' : 'post', duplikat: wahl === 'postdup', email: wahl === 'mail' ? mail.value : v.email, handy: handy.value});
+      else await api('versand_merken', {invoice_id: v.rechnung, weg: wahl === 'mail' ? 'mail' : 'post', duplikat: wahl === 'postdup', email: wahl === 'mail' ? mail.value : v.email, handy: handy.value, passwort: (feld.querySelector('input[name=pk-pw]:checked') || {}).value || ''});
       feld.hidden = true; meldung('Versandweg gespeichert.', true);
       try { $('work').contentWindow.postMessage({typ: 'ks-versand-neu'}, location.origin); } catch { /* Ansicht lädt noch */ }
       liste();
@@ -367,7 +370,7 @@ window.addEventListener('message', event => {
   if (d === 'ks-refresh') { liste(); tag(); return; }
   const sauber = x => ({visit: String(x.visit || ''), name: String(x.name || '').slice(0, 80), geburt: String(x.geburt || '').slice(0, 10), nummer: /^[1-9][0-9]{0,11}$/.test(String(x.nummer || '')) ? String(x.nummer) : '',
     rechnungen: Math.max(0, Number(x.rechnungen) || 0), tab: x.tab === 'igel' ? 'igel' : 'rechnung',
-    versand: x.versand && typeof x.versand === 'object' ? {rechnung: /^[a-f0-9]{32}$/.test(String(x.versand.rechnung || '')) ? x.versand.rechnung : '', email: String(x.versand.email || '').slice(0, 254), handy: String(x.versand.handy || '').slice(0, 30), weg: ['post', 'mail'].includes(x.versand.weg) ? x.versand.weg : '', duplikat: !!x.versand.duplikat, passwort: ['sms', 'birthdate'].includes(x.versand.passwort) ? x.versand.passwort : ''} : null});
+    versand: x.versand && typeof x.versand === 'object' ? {rechnung: /^[a-f0-9]{32}$/.test(String(x.versand.rechnung || '')) ? x.versand.rechnung : '', email: String(x.versand.email || '').slice(0, 254), handy: String(x.versand.handy || '').slice(0, 30), weg: ['post', 'mail'].includes(x.versand.weg) ? x.versand.weg : '', duplikat: !!x.versand.duplikat, passwort: ['sms', 'birthdate'].includes(x.versand.passwort) ? x.versand.passwort : '', wunsch: ['sms', 'birthdate'].includes(x.versand.wunsch) ? x.versand.wunsch : ''} : null});
   if (d && d.typ === 'ks-patient' && typeof d.visit === 'string') {
     const x = sauber(d);
     try { sessionStorage.setItem(PK, JSON.stringify({visit: x.visit, name: x.name, geburt: x.geburt, nummer: x.nummer})); } catch { /* ohne sessionStorage */ }

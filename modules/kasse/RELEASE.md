@@ -1,5 +1,11 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.108
+
+- **Passwortweg von Hand wählen:** Im Feld am Patientennamen gibt es bei „Per E-Mail“ jetzt auch die Wahl des Passworts (nach Einstellung der Kasse, per SMS, Geburtsdatum TTMMJJJJ); die Wahl des Patienten aus dem Fragebogen ist vorbelegt.
+- **Fehlerbehebung:** Eine Versandwahl „E-Mail“ aus Fragebogen oder Pad ohne Adresse wurde verworfen (Datei gelöscht, „?“ blieb). Jetzt bleibt der Wunsch gemerkt, die Adresse trägt die Praxis nach.
+  Test `tests/versand.php`. Nur in der Vorschau geprüft, nicht auf der VM.
+
 ## 2.3.4-beta.107
 
 - **Versandweg an der Patientenkarte festlegen** (Wunsch des Nutzers): Ein Klick auf das Abzeichen „? Versand“ (bzw. „E-Mail“/„Post“) am Patientennamen oben öffnet ein Feld:

@@ -55,7 +55,7 @@ final class Versand {
     /**
      * Versandwahl der Patienten aus dem Modul Fragebogen übernehmen (Frage „Wie möchten Sie Ihre Rechnungen erhalten?“): je Datei ein Patient,
      * gespeichert als Voreinstellung wie von Hand gemerkt (Quelle „fragebogen“). Jede Datei wird danach gelöscht; Unbrauchbares ebenfalls.
-     * Fehlt zur Wahl „E-Mail“ die Adresse, bleibt die bisherige Einstellung. Wirft nie.
+     * Fehlt zur Wahl „E-Mail“ die Adresse, wird der Wunsch trotzdem gemerkt; die Adresse trägt die Praxis in der Kasse nach. Wirft nie.
      */
     public function uebernehmen(): int {
         $n = 0;
@@ -77,7 +77,6 @@ final class Versand {
                 $email = is_string($d['email'] ?? null) ? trim($d['email']) : '';
                 if ($email !== '' && (filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 254)) $email = '';
                 $handy = RechnungMail::handy(is_string($d['handy'] ?? null) ? trim($d['handy']) : '');
-                if ($weg === 'mail' && $email === '') continue;
                 $passwort = is_string($d['passwort'] ?? null) && isset(RechnungMail::WEGE[$d['passwort']]) ? $d['passwort'] : '';
                 $this->speichern($name, $geb, $weg, $weg === 'post' && ($d['duplikat'] ?? false) === true, $email, $handy, $quelle, $passwort);
                 $n++;
@@ -131,6 +130,7 @@ final class Versand {
         if ($weg === 'mail' && $email === '') throw new Problem('Für den Versand per E-Mail fehlt die E-Mail-Adresse.', 422);
         // Der Wunsch des Patienten für das Passwort (aus Fragebogen oder Unterschriftenpad) bleibt, solange es bei E-Mail bleibt.
         $wunsch = $weg === 'mail' ? $this->wahl($row)['passwort'] : '';
+        if ($weg === 'mail' && array_key_exists('passwort', $eingabe)) $wunsch = isset(RechnungMail::WEGE[(string)$eingabe['passwort']]) ? (string)$eingabe['passwort'] : '';   // von Hand gewählt (leer = Einstellung der Kasse)
         if ($weg === 'mail' && $this->mail->wegFuer($wunsch) === 'sms' && $handy === '') throw new Problem('Für das Passwort per SMS fehlt die Handynummer.', 422);
         $this->speichern((string)$row['patient_name'], (string)$row['patient_birthdate'], $weg, !empty($eingabe['duplikat']), $email, $handy, '', $wunsch);
         return $this->wahl($row);
