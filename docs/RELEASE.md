@@ -1,5 +1,18 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.230
+
+- **Fehler behoben, Praxisherz-Agent 2.7.2** (vom Nutzer gemeldet 10.12.2026: „json: cannot unmarshal array into Go struct field Soll.soll.programme“ jede
+  Minute im Protokoll des Agents): Liegen auf dem Server keine gebauten Agent-Programme (`core/client-dist`, z. B. nach Aktualisierung per `git pull`
+  statt über ein Release), schickte die Basis `programme` als leere Liste `[]` statt als Objekt. Agents bis 2.7.1 lasen dann gar keinen Sollzustand
+  (keine Drucker, Aufrufadressen, Zertifikate). Die Basis schickt `programme` und `kontexte` jetzt immer als Objekt (`Web::agentSoll`); der Agent 2.7.2
+  nimmt auch `[]` als leer an (`Zuordnung`). Auf dem betroffenen Server reicht das Update der Basis. Nicht unter Windows und nicht auf der VM geprüft.
+- Lokale Übersetzung (LibreTranslate 1.10.0): Paketliste `core/lib/kienzle/libretranslate/requirements.lock` mit waitress 3.0.2 (vorher 2.1.2) und
+  requests 2.34.2 (vorher 2.31.0) wegen bekannter Schwachstellen. flask 2.2.5 und werkzeug 2.3.8 bleiben, weil LibreTranslate genau diese Fassungen
+  verlangt (auch die neueste Fassung); der Dienst lauscht nur auf 127.0.0.1 und verlangt den Schlüssel. Geprüft in der Sitzung mit nachgestellten
+  Sprachmodellen (Übersetzen über waitress, 403 ohne Schlüssel); nicht mit echten Sprachmodellen, nicht auf der VM. Eingerichtete Übersetzung behält ihre
+  Pakete, bis sie neu eingerichtet wird. Versionstabelle im README (Telefon beta.78: Sicherheitsupdates für Kokoro).
+
 ## 0.22.0-beta.229
 
 - „Neu in Praxisherz“: Telefon wandelt Aufnahmen auf Knopfdruck mit KI in Text um und nimmt Anliegen auf Wunsch ohne Whisper an (Telefon beta.77). Versionstabelle im README.

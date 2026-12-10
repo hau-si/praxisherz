@@ -1,5 +1,16 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.78
+
+- **Sicherheitsupdates für Kokoro** (GitHub-Sicherheitshinweise, Auftrag des Nutzers 10.12.2026): Paketliste `lib/kokoro/requirements-cpu.lock.txt`
+  mit torch 2.15.0+cpu (vorher 2.8.0), transformers 5.27.0 (vorher 4.57.6), huggingface-hub 2.6.0, tokenizers 0.23.3, filelock 4.4.2, hf-xet 1.8.2;
+  neu als Abhängigkeiten von transformers 5: httpcore2, httpx2, kernels, tomlkit, truststore. Kokoro nutzt aus transformers nur `AlbertModel`/`AlbertConfig`
+  und lädt mit `weights_only=True`. Geprüft in der Sitzung (Python 3.13): Auflösung ohne Konflikte (`pip check`), Kokoro-Modell mit zufälligen Gewichten
+  speichern, laden und rechnen, deutsche Lautschrift (misaki, `lang_code="d"`). **Nicht mit dem echten Modell** (Hugging Face aus der Sitzung gesperrt),
+  nicht mit der CPU-Fassung von torch (Paketquelle von PyTorch gesperrt; geprüft mit derselben Version von PyPI), nicht auf der VM. Bereits eingerichtetes
+  Kokoro behält seine Pakete; neu einrichten (Kokoro entfernen und wieder einrichten) holt die neuen.
+- Die Warnungen zu `kienzlefon/scripts/kokoro/requirements-cpu.lock.txt` betreffen die unveränderte Datei von Kienzlefon, die nicht benutzt wird.
+
 ## 0.1.0-beta.77
 
 - **Mit KI in Text umwandeln** (Wunsch des Nutzers 10.12.2026): Knopf am Anliegen, sobald die KI eingeschaltet und ein Modell für die Umwandlung in Text

@@ -76,6 +76,12 @@ function test_agent(): void {
     $prog = ap_req($b, 'GET', '/agent/programm/praxisherz-starter-windows-amd64.exe', [], $auth);
     check($prog->status === 200 && $prog->body === 'MZ-Testprogramm', 'Programm laden');
     check(ap_req($b, 'GET', '/agent/programm/kienzle-starter-windows-amd64.exe', [], $auth)->status === 404, 'früherer Programmname gibt es nicht mehr');
+    // Ohne gebaute Programme (Server per git aktualisiert): leere Zuordnung als Objekt, sonst lesen Agents bis 2.7.1 keinen Sollzustand
+    $dist = Web::$clientDist;
+    Web::$clientDist = $env->dir . '/leer';
+    $roh = ap_req($b, 'POST', '/agent/abholen', ['version' => '1.0.0'], $auth)->body;
+    check(str_contains($roh, '"programme":{}') && !str_contains($roh, '"programme":[]'), 'leere Programme als {}: ' . substr($roh, 0, 300));
+    Web::$clientDist = $dist;
     check(ap_req($b, 'GET', '/agent/programm/praxisherz-starter-gibtsnicht.exe', [], $auth)->status === 404 && ap_req($b, 'GET', '/agent/programm/praxisherz-starter-windows-amd64.exe')->status === 401, 'Programm nur vorhanden und mit Zugang');
     // Neuinstallation am selben PC: gleicher Eintrag, neuer Zugang
     $a2 = json_decode(ap_req($b, 'POST', '/agent/anmelden', ['rechner' => 'EMPFANG-PC<script>'], ['authorization' => 'Bearer ' . $k])->body, true);
