@@ -166,10 +166,15 @@ final class ZeitenSeite {
                 . '<h3>Urlaub der Mitarbeiter' . V::hilfe('Mit dem Haken trägt das Modul Personal diesen Zeitraum bei allen Mitarbeitern als genehmigten Urlaub ein und zieht die Tage vom Urlaubskonto ab. Gezählt werden nur die Arbeitstage laut Vertrag, bei Teilzeit also nur die Tage, an denen die Person arbeitet. Wer in dieser Zeit schon etwas eingetragen hat (zum Beispiel krank oder Fortbildung), behält das. Ändern oder löschen Sie den Eintrag, zieht Personal nach; vergangene Tage bleiben stehen. Für einzelne Personen streichen Sie den Urlaub unter Personal → Urlaub.') . '</h3>'
                 . V::checkbox('personal', '1', 'Bei allen Mitarbeitern in diesem Zeitraum Urlaub eintragen (nur Art „Urlaub“, ganztags; bei Teilzeit nur an den Arbeitstagen)' . (isset($this->nutzer['personal']) ? '' : ' – Modul Personal nicht installiert'), (bool)($e['personal'] ?? false))
                 . $this->aushangFeld($e, $neu) . '<p><button>Speichern</button></p>');
+        // Vorschau: aktualisiert sich beim Tippen (core.js fragt mit aktion=vorschau, nichts wird gespeichert).
+        $ve = $e + ['von' => '', 'bis' => ''];
+        if ($ve['bis'] === '') $ve['bis'] = $ve['von'];
+        $ansage = $ve['von'] !== '' ? '„' . $this->z->ansage($ve, $praxen) . '“' : 'Erscheint, sobald „Von“ eingetragen ist.';
+        $hpTitel = Zeiten::titel($ve) . ':'; $hpSatz = $ve['von'] !== '' ? Zeiten::satz($ve) : '';
+        $o .= '<div data-zt-vorschau><h3>So hört es der Anrufer</h3><blockquote class="zt-ansage" data-zt-ansage>' . V::h($ansage) . '</blockquote>'
+            . '<h3>So steht es auf der Homepage</h3><p><strong data-zt-hptitel>' . V::h($hpTitel) . '</strong> <span data-zt-hpsatz>' . V::h($hpSatz) . '</span></p></div>';
         if (!$neu) {
-            $o .= '<h3>So hört es der Anrufer</h3><blockquote class="zt-ansage">„' . V::h($this->z->ansage($e, $praxen)) . '“</blockquote>'
-                . '<h3>So steht es auf der Homepage</h3><p><strong>' . V::h(Zeiten::titel($e)) . ':</strong> ' . V::h(Zeiten::satz($e)) . '</p>'
-                . $this->form('ereignis-loeschen', '<input type="hidden" name="id" value="' . V::h($e['id']) . '"><button class="danger">Eintrag löschen</button>', 'inline');
+            $o .= $this->form('ereignis-loeschen', '<input type="hidden" name="id" value="' . V::h($e['id']) . '"><button class="danger">Eintrag löschen</button>', 'inline');
         }
         return $o . '</section>';
     }

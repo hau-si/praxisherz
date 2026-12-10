@@ -112,10 +112,24 @@ function test_seite_und_recht(): void {
     $pid = (new Zeiten($env->db))->praxen()[0]['id'];
     $r = $m->post('/verwaltung/zeiten', ['aktion' => 'ereignis', 'art' => 'urlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03', 'titel' => 'Weihnachtsurlaub', 'homepage' => '1', 'telefon' => '1',
         'v_von' => ['', ''], 'v_bis' => ['', ''], 'v_praxis' => [$pid, '']]);
-    check($r->status === 303 && str_starts_with((string)$r->header('Location'), '/verwaltung/zeiten?e='), 'Schließung speichern');
+    // Nach dem Speichern schließt das Formular: leeres Formular für den nächsten Eintrag, Kalender im Monat des Eintrags.
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/zeiten?neu=1&monat=2026-12', 'Schließung speichern: ' . $r->header('Location'));
     req_v($env);
     $p = $m->follow();
-    check(str_contains($p->body, 'So hört es der Anrufer') && str_contains($p->body, 'In dieser Zeit vertritt uns Praxis Dr. med. Erika Beispiel') && str_contains($p->body, 'class="t u'), 'Seite nach dem Speichern');
+    check(str_contains($p->body, 'Neue Schließung') && !str_contains($p->body, 'name="id"') && str_contains($p->body, 'class="t u') && str_contains($p->body, 'Gespeichert.'), 'Seite nach dem Speichern');
+    $eid = (new Zeiten($env->db))->ereignisse()[0]['id'];
+    $p = $m->get('/verwaltung/zeiten?e=' . $eid);
+    check(str_contains($p->body, 'So hört es der Anrufer') && str_contains($p->body, 'In dieser Zeit vertritt uns Praxis Dr. med. Erika Beispiel') && str_contains($p->body, 'data-zt-ansage'), 'Eintrag öffnen');
+    // Vorschau beim Tippen: rechnet aus der Eingabe, speichert nichts
+    $vs = $m->post('/verwaltung/zeiten', ['aktion' => 'vorschau', 'art' => 'urlaub', 'von' => '2027-02-01', 'bis' => '2027-02-05', 'titel' => '', 'telefon' => '1',
+        'v_von' => [''], 'v_bis' => [''], 'v_praxis' => [$pid]]);
+    $j = json_decode($vs->body, true);
+    check($vs->status === 200 && $j['ok'] === true && str_contains($j['ansage'], 'vertritt uns Praxis Dr. med. Erika Beispiel') && str_contains($j['satz'], '01.02. bis 05.02.')
+        && count((new Zeiten($env->db))->ereignisse()) === 1, 'Vorschau: ' . $vs->body);
+    $vf = json_decode($m->post('/verwaltung/zeiten', ['aktion' => 'vorschau', 'art' => 'urlaub', 'von' => '2027-02-05', 'bis' => '2027-02-01'])->body, true);
+    check($vf['ok'] === false && str_contains($vf['fehler'], 'liegt vor'), 'Vorschau mit Fehler');
+    $neuSeite = $m->get('/verwaltung/zeiten?neu=1')->body;
+    check(str_contains($neuSeite, 'data-zt-vorschau') && str_contains($neuSeite, 'So hört es der Anrufer'), 'Vorschau auch bei neuem Eintrag');
     $f = $m->post('/verwaltung/zeiten', ['aktion' => 'ereignis', 'art' => 'urlaub', 'von' => '2026-12-23', 'bis' => '2026-12-01', 'titel' => '<b>x']);
     check($f->status === 422 && str_contains($f->body, 'liegt vor') && str_contains($f->body, '&lt;b&gt;x'), 'Fehler mit Eingabe zurück');
     $w = $m->post('/verwaltung/zeiten', ['aktion' => 'woche', 'sprech' => ['08:00-12:00', '08-12', '', '', '', '', ''], 'telefon' => array_fill(0, 7, '')]);

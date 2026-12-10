@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.236",
+    "punkte": [
+      {"titel": "Öffnungszeiten: Ansage sofort sehen", "text": "Beim Eintragen einer Schließung sehen Sie schon beim Tippen, was Anrufer hören und was auf der Homepage steht. Nach dem Speichern öffnet sich ein leeres Formular für den nächsten Eintrag.", "link": "/verwaltung/zeiten", "modul": ""}
+    ]
+  },
+  {
     "version": "0.22.0-beta.235",
     "punkte": [
       {"titel": "Fax: Archiv für erledigte Faxe", "text": "Im Faxeingang lassen sich erledigte Faxe archivieren. Hat T2med (oder ein anderes Programm) ein exportiertes Fax aus dem Exportordner eingelesen und dort gelöscht, kommt es von selbst als gelesen ins Archiv.", "link": "/fax/eingang", "modul": "fax"}

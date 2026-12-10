@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.236
+
+- **Öffnungszeiten, Schließung eintragen:** „So hört es der Anrufer“ und „So steht es auf der Homepage“ aktualisieren sich beim Tippen
+  (auch bei einem neuen Eintrag). `core.js` schickt das Formular mit `aktion=vorschau` an `/verwaltung/zeiten`; der Server rechnet die Texte
+  (`Zeiten::ereignisPruefen|vorschau`) und speichert nichts. Unvollständige Eingabe: letzter Stand bleibt blass stehen.
+- Nach „Speichern“ schließt sich der gespeicherte Eintrag; es erscheint ein leeres Formular (`?neu=1&monat=…`), damit der nächste Urlaub
+  nicht den vorigen überschreibt (Wunsch des Nutzers). Nur in den Tests geprüft, nicht im Browser auf der VM.
+
 ## 0.22.0-beta.235
 
 - **Ordnerliste auf dem Netzwerkspeicher für Module:** `KienzleModul::auflisten($ziel, $ordner)` / `aufgelistet($kennung)` (Anfrage mit

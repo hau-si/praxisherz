@@ -922,3 +922,6 @@ button.farbwahl:hover { background: var(--pf); outline: 2px solid var(--grau-8);
 .avatar-farbe-wahl p { margin: 4px 0 12px; }
 button.farbwahl.gew { outline: 3px solid var(--grau-12); outline-offset: 2px; }
 img.praxis-logo { max-width: 320px; max-height: 110px; border: 1px solid var(--grau-4); border-radius: 8px; padding: 8px; background: var(--weiss); }
+
+/* Öffnungszeiten: Vorschau, solange die Eingabe unvollständig ist */
+[data-zt-vorschau].zt-veraltet { opacity: .55; }
