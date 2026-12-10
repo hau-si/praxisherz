@@ -1,5 +1,18 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.34
+
+- **Gestempelt und gewertet (Wahl des Nutzers 10.12.2026: Entwurf C, Überstunden freigeben, ohne Kernzeit):** Die Monatsliste (Meine Zeit und Akte → Zeiten)
+  zeigt je Tag „Gestempelt“ und „Gewertet“; ein Klick auf die gewertete Zeit klappt den Rechenweg auf (gestempelt, Pause, ergänzte Pflichtpause, Zeit vor bzw. nach dem Rahmen,
+  freigegebene Überstunden, gewertet; `Zeiten::rechnen` liefert `weg`, `gearbeitet`, `vor`, `nach`, `draussen`, `frei`, `offen`).
+- **Zeitmodelle** (Einstellungen → Zeitmodelle, Recht `zeiten`): Arbeitszeit zählt frühestens ab / höchstens bis (Tabelle `zeitmodelle`, DB 14), Vorgabe der Praxis
+  `zeit_modell` für alle ohne eigenes, je Person in der Akte (`mitarbeiter.zeitmodell`: 0 = Vorgabe, −1 = ohne Rahmen). Die Pflichtpause wird auf die echte Arbeit gerechnet,
+  danach zählt Zeit außerhalb des Rahmens nicht.
+- **Überstunden freigeben:** Zeit außerhalb des Rahmens zählt erst nach Freigabe durch das Recht `zeiten` (nie die eigene; Tabelle `zeit_freigaben`, je Person und Tag,
+  Verlauf der Akte); Knopf im Rechenweg und Karte „Zeit außerhalb des Rahmens“ unter Team → Zeiten (letzte zwei Monate). Stundenkonto und CSV rechnen mit der gewerteten Zeit;
+  die CSV hat die neue Spalte „Außerhalb des Rahmens nicht gewertet (Min.)“.
+- Nicht rechtlich geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.33
 
 - **Fortbildungen und Nachweise mit Schalter:** In Einstellungen → Fortbildungen und Nachweise hat jede Art in der Liste einen Schalter

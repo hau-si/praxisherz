@@ -17,7 +17,7 @@ $t = static fn(string $wann): int => (int)strtotime($wann);
 check(date_default_timezone_get() === 'Europe/Berlin', 'Zeit der Praxis');
 
 // Schema 2 auch aus Fassung 1 heraus
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 13, 'Schema 13');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 14, 'Schema 14');
 $id = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01', 'personalnr' => '7'], ['anna', 'ben'], $erika);
 $jung = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'azubi', 'login' => 'ben', 'geburt' => '2010-03-01', 'eintritt' => '2026-09-01'], ['anna', 'ben'], $erika);
 Personal::vertragSpeichern($id, 0, ['ab' => '2020-03-01', 'stunden' => '30', 'tage' => '4', 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);
@@ -66,6 +66,19 @@ $r = Zeiten::rechnen([$e('08:00', '')], false, $t('2026-12-01 11:30'));
 check($r['laeuft'] && $r['netto'] === 210 && $r['bis'] === 0, 'laufender Tag zählt bis jetzt');
 $r = Zeiten::rechnen([$e('08:00', '12:00', [], ['geloescht' => 1]), $e('13:00', '15:00', [], ['geaendert' => 1])], false, $jetzt);
 check($r['netto'] === 120 && in_array(['opt', 'geändert'], $r['warn'], true), 'gestrichene Einträge zählen nicht, Geändertes ist markiert');
+
+// Wertungsrahmen (Zeitmodell): Zeit außerhalb zählt nur mit Freigabe
+$rahmen = ['id' => 1, 'name' => 'Früh', 'ab' => 420, 'bis' => 1080];
+$r = Zeiten::rechnen([$e('06:48', '15:00', [['12:00', '12:30']])], false, $jetzt, $rahmen);
+check($r['anwesend'] === 492 && $r['gearbeitet'] === 462 && $r['vor'] === 12 && $r['nach'] === 0 && $r['netto'] === 450 && $r['offen'] === 12 && in_array(['opt', '0:12 Std. außerhalb des Rahmens'], $r['warn'], true), 'vor 07:00 zählt nicht: ' . json_encode($r));
+check(end($r['weg']) === ['Gewertet', 450, 'sum'] && array_sum(array_map(fn($z) => $z[2] === 'sum' || $z[2] === 'hin' ? 0 : $z[1], $r['weg'])) === 450, 'Rechenweg geht auf');
+$r = Zeiten::rechnen([$e('06:48', '15:00', [['12:00', '12:30']])], false, $jetzt, $rahmen, 12);
+check($r['netto'] === 462 && $r['frei'] === 12 && $r['offen'] === 0 && in_array(['opt', 'Überstunden freigegeben'], $r['warn'], true), 'freigegeben zählt');
+$r = Zeiten::rechnen([$e('06:30', '19:00', [['06:30', '06:50'], ['18:20', '18:40']])], false, $jetzt, $rahmen, 5);
+check($r['vor'] === 10 && $r['nach'] === 40 && $r['draussen'] === 50 && $r['frei'] === 5 && $r['netto'] === $r['gearbeitet'] - 45, 'Pausen außerhalb zählen nicht doppelt, Freigabe nur bis zur Zeit außerhalb');
+$r = Zeiten::rechnen([$e('08:00', '16:00')], false, $jetzt, $rahmen);
+check($r['draussen'] === 0 && $r['netto'] === 450, 'innerhalb: wie ohne Rahmen');
+check(Zeiten::minLesen('07:00', 'x') === 420 && Zeiten::minLesen('', 'x') === -1 && fehler(fn() => Zeiten::minLesen('25:00', 'Ab'), 'Uhrzeit') && Zeiten::minText(1080) === '18:00', 'Uhrzeiten lesen');
 
 // ---- Stempeln ----------------------------------------------------------------------------------------------------------
 Zeiten::$jetzt = $t('2026-12-01 07:58:40');
@@ -264,8 +277,8 @@ Zeiten::einstellungenSpeichern(['zeit_an' => '1']);
 
 // ---- Auswertung als CSV ---------------------------------------------------------------------------------------------------
 $csv = Zeiten::csv('2026-12');
-check(str_starts_with($csv, "\xEF\xBB\xBF\"Personalnummer\";\"Name\";\"Datum\"") && str_contains($csv, '"7";"Anna Muster";"01.12.2026";"Di";"07:58";"16:28";"30";"0";"8:00";"8,00";""')
-    && str_contains($csv, '"04.12.2026";"Fr";"08:00";"16:30";"0";"0";"8:30";"8,50";"ohne Pflichtpause, über 8 Stunden, geändert"') && str_contains($csv, '"Summe Dezember 2026"') && !str_contains($csv, 'Ben'), 'CSV: ' . $csv);
+check(str_starts_with($csv, "\xEF\xBB\xBF\"Personalnummer\";\"Name\";\"Datum\"") && str_contains($csv, '"7";"Anna Muster";"01.12.2026";"Di";"07:58";"16:28";"30";"0";"0";"8:00";"8,00";""')
+    && str_contains($csv, '"04.12.2026";"Fr";"08:00";"16:30";"0";"0";"0";"8:30";"8,50";"ohne Pflichtpause, über 8 Stunden, geändert"') && str_contains($csv, '"Summe Dezember 2026"') && !str_contains($csv, 'Ben'), 'CSV: ' . $csv);
 check(substr_count(Zeiten::csv('2026-12', $jung), "\r\n") === 1, 'CSV nur für eine Akte');
 Speicher::pdo()->exec("UPDATE mitarbeiter SET personalnr = '=1+1' WHERE id = $id");
 check(str_contains(Zeiten::csv('2026-12', $id), "\"'=1+1\";"), 'keine Formeln in der CSV');
@@ -300,4 +313,30 @@ check(Zeiten::eintrag($vergessen)['geloescht'] === 0 && count(Zeiten::antraegeAb
 $a3 = Zeiten::beantragen('nachtragen', 0, ['tag' => '2026-12-03', 'kommt' => '20:00', 'geht' => '21:00', 'grund' => 'Teambesprechung'], $anna, $id);
 Zeiten::antragZurueck($a3, $id);
 check(Zeiten::antrag($a3) === null && Zeiten::antraegeOffen() === [], 'zurückgezogen');
+
+// Zeitmodelle: Vorgabe, Zuordnung, Freigabe der Überstunden
+check(fehler(fn() => Zeiten::modellSpeichern(0, ['name' => 'X', 'ab' => '18:00', 'bis' => '07:00']), 'nach') && fehler(fn() => Zeiten::modellSpeichern(0, ['name' => '']), 'Namen'), 'Zeitmodell prüfen');
+$fr = Zeiten::modellSpeichern(0, ['name' => 'Frühdienst', 'ab' => '07:00', 'bis' => '']);
+$sp = Zeiten::modellSpeichern(0, ['name' => 'Spät', 'ab' => '', 'bis' => '19:00']);
+check(Zeiten::rahmenText(Zeiten::modell($fr)) === 'ab 07:00 Uhr' && Zeiten::rahmen(Personal::mitarbeiter($id)) === null, 'ohne Vorgabe kein Rahmen');
+Zeiten::nachtragen($id, ['tag' => '2026-11-20', 'kommt' => '06:40', 'geht' => '13:00', 'grund' => 'Inventur'], $erika, true);
+$vor = Zeiten::tage(Personal::mitarbeiter($id), '2026-11-20', '2026-11-20')['2026-11-20']['netto'];
+Zeiten::vorgabeSetzen((string)$fr);
+$m2 = Personal::mitarbeiter($id);
+$tg = Zeiten::tage($m2, '2026-11-20', '2026-11-20')['2026-11-20'];
+check($tg['vor'] === 20 && $tg['netto'] === $vor - 20 && Zeiten::rahmen($m2)['name'] === 'Frühdienst', 'Vorgabe der Praxis gilt');
+check(count(array_filter(Zeiten::ausserhalbOffen('2026-11-01', $t('2026-12-07 12:00')), fn($x) => $x['tag'] === '2026-11-20')) === 1, 'Liste außerhalb');
+check(fehler(fn() => Zeiten::ueberstundenFreigeben($id, '2026-11-20', $anna, $id), 'andere Person') && fehler(fn() => Zeiten::ueberstundenFreigeben($id, '2026-11-19', $erika, 0), 'keine Zeit'), 'eigene und leere Tage nicht freigeben');
+check(Zeiten::ueberstundenFreigeben($id, '2026-11-20', $erika, 0) === 20, 'freigegeben');
+$tg = Zeiten::tage(Personal::mitarbeiter($id), '2026-11-20', '2026-11-20')['2026-11-20'];
+check($tg['netto'] === $vor && $tg['freigabe']['name'] === 'Dr. med. Erika Beispiel' && !in_array('2026-11-20', array_column(Zeiten::ausserhalbOffen('2026-11-01', $t('2026-12-07 12:00')), 'tag'), true), 'zählt nach Freigabe, nicht mehr offen');
+check(str_contains(Zeiten::csv('2026-11', $id), '"20.11.2026";"Fr";"06:40";"13:00";"0";"20";"0";"6:00";'), 'CSV mit Freigabe');
+Zeiten::freigabeZurueck($id, '2026-11-20', $erika);
+Zeiten::zuordnen($id, '-1', $erika);
+check(Zeiten::rahmen(Personal::mitarbeiter($id)) === null && Zeiten::tage(Personal::mitarbeiter($id), '2026-11-20', '2026-11-20')['2026-11-20']['netto'] === $vor, 'ohne Rahmen für diese Person');
+Zeiten::zuordnen($id, (string)$sp, $erika);
+Zeiten::modellLoeschen($sp);
+check((int)Personal::mitarbeiter($id)['zeitmodell'] === 0 && Zeiten::modell($sp) === null, 'gelöscht: zurück zur Vorgabe');
+Zeiten::modellLoeschen($fr);
+check(Zeiten::einstellung('zeit_modell') === '0', 'Vorgabe gelöscht');
 echo "ok\n";
