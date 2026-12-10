@@ -42,6 +42,15 @@
     return JSON.parse(new TextDecoder().decode(klar));
   }
 
+  /** Aktuellen Abdruck des Bewertungsschlüssels lesen (von der Praxis nur für dieses Tablet verschlüsselt); '' = unbrauchbar. */
+  async function bewertungLesen(geheim64, tabletId, paket) {
+    var roh = await ableiten(vonB64(geheim64), 'praxisherz-tablet-bewertung');
+    var aes = await krypto.subtle.importKey('raw', roh, 'AES-GCM', false, ['decrypt']);
+    var klar = await krypto.subtle.decrypt({name: 'AES-GCM', iv: vonB64(paket.iv), additionalData: kodierer.encode('praxisherz-tablet-bewertung-v1|' + tabletId)}, aes, vonB64(paket.ct));
+    var a = new TextDecoder().decode(klar);
+    return /^[A-Za-z0-9_-]{22}$/.test(a) ? a : '';
+  }
+
   /** Stimmt das eingetippte Geburtsdatum (JJJJ-MM-TT)? Vergleich mit dem Prüfwert aus dem Auftrag. */
   async function gebStimmt(geb, auftrag) {
     var k = await krypto.subtle.importKey('raw', kodierer.encode(geb), 'PBKDF2', false, ['deriveBits']);
@@ -98,7 +107,7 @@
 
     function ruhe() {
       if (z.meldung && Date.now() >= z.bisMeldung) z.meldung = '';
-      var marke = JSON.stringify([z.stand && z.stand.praxis, z.stand && z.stand.name, z.stand && z.stand.bewertung, z.meldung]);
+      var marke = JSON.stringify([z.stand && z.stand.praxis, z.stand && z.stand.name, z.stand && z.stand.bewertung, z.meldung, z.bewertung]);
       if (z.sicht === 'ruhe' && marke === z.marke) { var u = main.querySelector('.tb-uhr'); if (u) u.textContent = uhrzeit(); return; }
       z.marke = marke;
       leeren();
@@ -198,6 +207,17 @@
       if (!r.ok) throw new Error('netz');
       if (z.fertig) { z.fertig = ''; j.auftrag = null; }
       z.stand = j;
+      // Neuer Schlüssel der Bewertung (z. B. nach einer Umstellung der Verschlüsselung): Abdruck übernehmen, ohne neu zu koppeln.
+      if (j.bw && j.bw.ct && j.bw.ct !== z.bwPaket) {
+        var neu = '';
+        try { neu = await bewertungLesen(z.geheim, id, j.bw); } catch (e) { neu = ''; }
+        z.bwPaket = j.bw.ct;
+        if (neu && neu !== z.bewertung) {
+          z.bewertung = neu;
+          z.marke = '';
+          try { window.localStorage.setItem(merk, z.geheim + '.' + neu); } catch (e) { /* privater Modus */ }
+        }
+      }
       if (j.auftrag && j.auftrag.paket) {
         if (z.sicht !== 'bogen:' + j.auftrag.einladung) {
           var a = await auftragLesen(z.geheim, id, j.auftrag.einladung, j.auftrag.paket);
@@ -235,7 +255,7 @@
     zugang(z.geheim).then(function (t) { z.token = t; ruhe(); runde(); }).catch(function () { fehler('Der QR-Code ist unvollständig. Bitte erneut scannen.'); });
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = {zugang: zugang, auftragLesen: auftragLesen, gebStimmt: gebStimmt, datum: datum};
+  if (typeof module === 'object' && module.exports) module.exports = {zugang: zugang, auftragLesen: auftragLesen, bewertungLesen: bewertungLesen, gebStimmt: gebStimmt, datum: datum};
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   }

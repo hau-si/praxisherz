@@ -1,5 +1,12 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.45
+
+- **Bewertung am Praxis-Tablet nach der Umstellung der Verschlüsselung:** `Tablets::fuerBriefkasten` schickt je Tablet `bw` = aktueller Abdruck des
+  Bewertungsschlüssels, nur für dieses Tablet verschlüsselt (`Tablets::bewertungPaket`, Nonce aus dem Abdruck – gleicher Abdruck, gleiches Paket). So lernt ein
+  vor der Umstellung gekoppeltes Tablet den neuen Schlüssel ohne neuen QR-Code. Braucht Briefkasten 0.1.0-beta.13; bis dahin hilft nur neu koppeln
+  (Einstellungen → Tablets → „Neu koppeln“ und QR-Code am iPad scannen). Soll-Prüfsummen für Briefkasten beta.13. Nicht am iPad, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.44
 
 - Änderungen von 0.1.0-beta.43 am Fehlermanagement der ML-KEM-Prüfung zurückgenommen (Wunsch des Nutzers): Stand wie 0.1.0-beta.42. Das Hybridverfahren lief auf der

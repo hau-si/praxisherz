@@ -822,6 +822,26 @@ check($code === 200 && str_contains($seite, 'tablet.js') && !str_contains($seite
 check($code === 200 && $j['name'] === 'Wartezimmer' && $j['praxis'] === $praxisName && $j['bewertung'] === true && $j['auftrag'] === null, 'Tablet meldet sich: Ruhebild mit Bewertung');
 [$code] = bk($url, '/t/' . $tid . '/abholen', ['token' => str_repeat('x', 43)]);
 check($code === 403, 'falscher Zugang abgelehnt');
+// Schlüssel der Bewertung gewechselt (z. B. Umstellung der Verschlüsselung): Das Tablet lernt den neuen Abdruck, ohne neu gekoppelt zu werden.
+check(is_array($j['bw'] ?? null), 'Tablet bekommt den verschlüsselten Abdruck der Bewertung');
+$bwAbdruck = $knoten('tablet.js', 'return [await t.bewertungLesen(process.argv[2], process.argv[3], JSON.parse(process.argv[4])), '
+    . 'await t.bewertungLesen(process.argv[2], "' . str_repeat('Z', 22) . '", JSON.parse(process.argv[4])).catch(() => "fremd")];', [$km[1], $tid, json_encode($j['bw'])]);
+check($bwAbdruck[0] === $km[2] && $bwAbdruck[1] === 'fremd', 'Tablet liest den Abdruck der Bewertung, ein anderes Tablet nicht');
+check(!str_contains((string)file_get_contents("$dir/bk/daten/briefkasten.sqlite"), $km[2]), 'Briefkasten kennt den Abdruck nicht im Klartext');
+$bwVor = Speicher::wert('bw_schluessel');
+Speicher::setzen('bw_schluessel', base64_encode('PHQ1' . random_bytes(1216)));   // anderer (erfundener) Schlüssel → neuer Abdruck
+try {
+    $neuAbdruck = Einladungen::abdruck(Speicher::wert('bw_schluessel'));
+    Einladungen::abgleichen($k, $praxisName);
+    [, $j2] = bk($url, '/t/' . $tid . '/abholen', ['token' => $zugang]);
+    $gelesen = $knoten('tablet.js', 'return await t.bewertungLesen(process.argv[2], process.argv[3], JSON.parse(process.argv[4]));', [$km[1], $tid, json_encode($j2['bw'])]);
+    check($j2['bw'] !== $j['bw'] && $gelesen === $neuAbdruck && $neuAbdruck !== $km[2], 'neuer Schlüssel der Bewertung: Tablet liest den neuen Abdruck');
+} finally {
+    Speicher::setzen('bw_schluessel', $bwVor);
+}
+Einladungen::abgleichen($k, $praxisName);
+[, $j3] = bk($url, '/t/' . $tid . '/abholen', ['token' => $zugang]);
+check($j3['bw'] === $j['bw'], 'gleicher Abdruck = gleiches Paket (Briefkasten schreibt nichts neu)');
 [$code] = bk($url, '/t/' . str_repeat('Z', 22) . '/abholen', ['token' => $zugang]);
 check($code === 404, 'unbekanntes Tablet');
 Einladungen::abgleichen($k, $praxisName);
