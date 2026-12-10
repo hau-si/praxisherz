@@ -1,5 +1,18 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.81
+
+- **Neue Ansicht der Anliegen (Entwurf B, Wahl des Nutzers 10.12.2026):** links je Angabe eine Kachel mit erkanntem Text und – bei einer Aufnahme – Abspielknopf
+  und Lautstärkekurve; ein Klick in die Kurve springt an die Stelle (auch Ziehen), es spielt immer nur eine Aufnahme. Rechts die KI-Zusammenfassung; ist das
+  Anliegen dringend, ist der Kasten rot. Kein Aufklappen mehr für Aufnahmen. Die Aufnahmen werden in Teilen ausgeliefert (Range), damit das Springen geht.
+  Den Text der KI zeigt die Kachel der jeweiligen Aufnahme; KI-Kommentare stehen nicht mehr doppelt bei den Kommentaren.
+- **Akteneintrag zum Auswählen:** KI-Zusammenfassung, Transkription und „Erledigt, von wem und wann“ an- und abwählbar, Vorschau zum Ändern; „Erledigt“
+  merkt jetzt Person und Zeit. Auch erledigte Anliegen lassen sich noch in die Akte schreiben. Name, Geburtsdatum und Nummern stehen nie im Eintrag.
+- **Name in einer Aufnahme:** Der einfache Ablauf fragt „Bitte nennen Sie Ihren Vor- und Nachnamen.“ statt zweimal; das letzte Wort gilt als Nachname
+  (Doppelnamen ohne Bindestrich werden dabei falsch geteilt – bitte im Telefonbuch prüfen). Eigene Texte für Vor- und Nachname entfallen; die Ansage wird
+  nach dem Update neu erzeugt. Ältere Anliegen bleiben wie sie sind.
+- Nur in der Vorschau mit erfundenem Ton geprüft; nicht mit echtem Anruf, Whisper, T2med oder auf der VM.
+
 ## 0.1.0-beta.80
 
 - **Kein Name der KI am Anliegen** (Wunsch des Nutzers 10.12.2026): KI-Zusammenfassung und KI-Text stehen nur noch mit „KI“ statt „KI (Modell)“ bei den

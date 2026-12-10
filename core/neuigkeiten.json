@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.234",
+    "punkte": [
+      {"titel": "Telefon: Anliegen auf einen Blick", "text": "Jede Aufnahme steht mit ihrem Text direkt am Anliegen und lässt sich mit einem Klick anhören; ein Klick in die Kurve springt an die Stelle. Die KI-Zusammenfassung steht rechts daneben, bei dringenden Anliegen rot. Für den Akteneintrag wählen Sie aus, was hineingeht: Zusammenfassung, Text und wer es erledigt hat.", "link": "/telefon/", "modul": "telefon"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.233",
     "punkte": [
       {"titel": "Telefon: Anliegen automatisch an die KI", "text": "Unter Telefon → Einstellungen → KI-Zusammenfassung lässt sich wählen, dass neue Anliegen ohne Knopfdruck zusammengefasst oder in Text umgewandelt werden. Das Ergebnis steht nach etwa einer Minute bei den Kommentaren.", "link": "/telefon/einstellungen?b=ki", "modul": "admin"}

@@ -283,7 +283,7 @@ mkdir("$dir/daten/kienzlefon/spool/ready/20261126_111500_000004/audio", 0750, tr
 file_put_contents("$dir/daten/kienzlefon/spool/ready/20261126_111500_000004/audio/vorname.wav", 'RIFF0000WAVEvorname');
 file_put_contents("$dir/daten/kienzlefon/spool/ready/20261126_111500_000004/audio/medikament-01.wav", 'RIFF0000WAVEmedikament');
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=neu', 'vorgaenge');
-check($rc === 0 && str_contains($o, 'Aufnahmen anhören (2)') && str_contains($o, '/telefon/vorgaenge/ton/20261126_111500_000004/medikament-01.wav') && str_contains($o, 'Medikament 1'), 'Aufnahmen auf der Karte');
+check($rc === 0 && substr_count($o, 'data-ton-knopf') === 2 && str_contains($o, 'data-ton-welle') && str_contains($o, '/telefon/vorgaenge/ton/20261126_111500_000004/medikament-01.wav') && str_contains($o, 'Medikament 1'), 'Aufnahmen auf der Karte');
 check(str_starts_with(aufruf($dir, '/telefon/vorgaenge/ton/20261126_111500_000004/vorname.wav', 'vorgaenge'), 'RIFF0000WAVEvorname'), 'Aufnahme abspielen');
 check(str_contains(aufruf($dir, '/telefon/vorgaenge/ton/20261126_111500_000004/vorname.wav', 'rufgruppen'), '#CODE=403'), 'Abspielen nur mit Recht');
 check(str_contains(aufruf($dir, '/telefon/vorgaenge/ton/20261126_111500_000004/fehlt.wav', 'vorgaenge'), '#CODE=404'), 'Fehlende Aufnahme');

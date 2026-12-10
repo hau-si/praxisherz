@@ -95,4 +95,6 @@
 <symbol id="fehler" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5h.01"/></symbol>
 <symbol id="wartet" viewBox="0 0 24 24"><path d="M7 3h10M7 21h10M8 3v4l4 5 4-5V3M8 21v-4l4-5 4 5v4"/></symbol>
 <symbol id="pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></symbol>
+<symbol id="abspielen" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>
+<symbol id="anhalten" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
 </svg>

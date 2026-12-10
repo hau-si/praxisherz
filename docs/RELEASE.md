@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.234
+
+- Symbole `abspielen` und `anhalten` (für die Aufnahmen im Modul Telefon 0.1.0-beta.81); Neuigkeiten-Eintrag zur neuen Ansicht der Anliegen.
+
 ## 0.22.0-beta.233
 
 - Neuigkeiten: Eintrag zur automatischen KI-Zusammenfassung im Modul Telefon (0.1.0-beta.79). Sonst keine Änderung an der Basis.

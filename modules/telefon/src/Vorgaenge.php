@@ -118,7 +118,34 @@ final class Vorgaenge {
         if ($status === 'ruecksprache' && $rs === null) $status = 'bearbeitung';
         return ['status' => $status, 'rs' => $status === 'ruecksprache' ? $rs : null, 'antwort' => is_array($d['antwort'] ?? null) ? $d['antwort'] : null, 'bearbeiter' => (string)($d['bearbeiter'] ?? ''), 'name' => (string)($d['name'] ?? ''),
             'seit' => (int)($d['seit'] ?? 0), 'dringend' => (bool)($d['dringend'] ?? false), 'anliegen' => is_array($d['anliegen'] ?? null) ? $d['anliegen'] : [], 'mal' => max(1, (int)($d['mal'] ?? 1)),
-            'akte' => is_array($d['akte'] ?? null) ? $d['akte'] : null];
+            'akte' => is_array($d['akte'] ?? null) ? $d['akte'] : null, 'erledigt' => is_array($d['erledigt'] ?? null) ? $d['erledigt'] : null];
+    }
+
+    /** „Erledigt“ mit Person und Zeit vermerken (für den Akteneintrag; Klartext ohne Patientendaten). */
+    public static function erledigen(\KienzleModul $k, string $id): void {
+        self::verschieben($id, 'erledigt');
+        self::gesperrt(static function () use ($k, $id): void {
+            $ort = self::ortOderFehler($id);
+            self::standSchreiben($id, $ort, ['erledigt' => ['von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => time()]] + self::stand($id, $ort));
+        });
+    }
+
+    /**
+     * Name als eine Aufnahme (einfacher Ablauf seit Telefon beta.81: „Bitte nennen Sie Ihren Vor- und Nachnamen“, Feld nachname, Datei name.wav):
+     * alles vor dem letzten Wort wird Vorname, das letzte Wort Nachname. Ältere Anliegen mit zwei Aufnahmen bleiben unverändert.
+     */
+    public static function nameTeilen(array $p): array {
+        $audio = (array)($p['_kienzlefon']['audio'] ?? []);
+        $einzeln = false;
+        foreach ($audio as $a) if (is_array($a) && ($a['feld'] ?? '') === 'nachname' && ($a['datei'] ?? '') === 'name.wav') $einzeln = true;
+        $vor = is_scalar($p['vorname'] ?? null) ? trim((string)$p['vorname']) : '';
+        $nach = is_scalar($p['nachname'] ?? null) ? trim((string)$p['nachname']) : '';
+        if (!$einzeln || ($vor !== '' && $vor !== 'unbekannt') || $nach === '' || $nach === 'unbekannt') return $p;
+        $woerter = preg_split('/\s+/u', (string)preg_replace('/[.,;:!?]+$/u', '', $nach)) ?: [];
+        if (count($woerter) < 2) return $p;
+        $p['nachname'] = (string)array_pop($woerter);
+        $p['vorname'] = implode(' ', $woerter);
+        return $p;
     }
 
     private static function standSchreiben(string $id, string $ort, array $stand): void {
@@ -155,7 +182,7 @@ final class Vorgaenge {
                 'geaendert' => (int)filemtime($f)];
             try {
                 $r = self::entschluesseln((string)file_get_contents($f, false, null, 0, self::MAX_DATEI), $geheim);
-                $p = is_array($r['payload'] ?? null) ? $r['payload'] : [];
+                $p = self::nameTeilen(is_array($r['payload'] ?? null) ? $r['payload'] : []);
                 $out[] = ['zeit' => (string)($p['_kienzlefon']['erstellt_am'] ?? $r['received_at'] ?? ''), 'typ' => (string)($r['typ'] ?? ''), 'daten' => $p] + $eintrag;
             } catch (\Throwable) {
                 error_log('telefon: Vorgang ' . $id . ' ließ sich nicht entschlüsseln.');
@@ -275,7 +302,7 @@ final class Vorgaenge {
             $datei = basename((string)($a['datei'] ?? ''));
             if (!preg_match('/^[A-Za-z0-9_-]{1,80}\.wav$/D', $datei) || !is_file("$d/audio/$datei") || is_link("$d/audio/$datei")) continue;
             $feld = (string)($a['feld'] ?? '');
-            $label = $feld === 'medikamente' && isset($a['index']) ? 'Medikament ' . (int)$a['index'] : (self::FELDER[$feld] ?? ucfirst($feld));
+            $label = $feld === 'medikamente' && isset($a['index']) ? 'Medikament ' . (int)$a['index'] : ($datei === 'name.wav' ? 'Name' : (self::FELDER[$feld] ?? ucfirst($feld)));
             $out[] = ['datei' => $datei, 'feld' => $feld, 'label' => $label];
         }
         return $out;
@@ -415,15 +442,16 @@ final class Vorgaenge {
         });
     }
 
-    public static function kommentieren(\KienzleModul $k, string $id, string $text, string $art = '', ?string $name = null): void {
+    public static function kommentieren(\KienzleModul $k, string $id, string $text, string $art = '', ?string $name = null, array $dateien = []): void {
         self::ortOderFehler($id);
         $text = trim(str_replace("\r", '', $text));
         if ($text === '' || mb_strlen($text) > 2000) throw new \InvalidArgumentException('Kommentar fehlt oder ist länger als 2000 Zeichen.');
-        self::gesperrt(static function () use ($k, $id, $text, $art, $name): void {
+        self::gesperrt(static function () use ($k, $id, $text, $art, $name, $dateien): void {
             $ort = self::ortOderFehler($id);
             $liste = self::kommentare($k, $id, $ort);
             if (count($liste) >= 100) throw new \InvalidArgumentException('Höchstens 100 Kommentare je Vorgang.');
-            $liste[] = ['von' => $k->benutzer(), 'name' => $name ?? ($k->name() ?: $k->benutzer()), 'zeit' => time(), 'text' => $text] + (in_array($art, ['frage', 'antwort', 'ki', 'kitext'], true) ? ['art' => $art] : []);
+            $liste[] = ['von' => $k->benutzer(), 'name' => $name ?? ($k->name() ?: $k->benutzer()), 'zeit' => time(), 'text' => $text] + (in_array($art, ['frage', 'antwort', 'ki', 'kitext'], true) ? ['art' => $art] : [])
+                + ($art === 'kitext' && $dateien ? ['dateien' => $dateien] : []);
             self::schreiben(self::pfad($id, $ort, '.kommentare'), $k->verschluesseln((string)json_encode($liste, JSON_UNESCAPED_UNICODE), 'vorgaenge-kommentare'), 0600);
         });
     }

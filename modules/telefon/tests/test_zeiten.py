@@ -109,7 +109,7 @@ class Zeiten(unittest.TestCase):
         # Einfacher Ablauf (lib/kzf_einfach.py): feste Ansagen und Ansagen „geschlossen“ je Zeitabschnitt
         self.assertIn('Zeitabschnitte „geschlossen“', aus)
         einfach = kzf / 'einfach'
-        for name in ('rezept_menue', 'termin_menue', 'praxis_menue', 'fach_menue', 'vorname', 'danke'):
+        for name in ('rezept_menue', 'termin_menue', 'praxis_menue', 'fach_menue', 'name', 'danke'):
             self.assertTrue((einfach / f'{name}.ulaw').is_file(), name)
         zu = json.loads((einfach / 'zu.json').read_text())
         self.assertTrue(zu['abschnitte'])

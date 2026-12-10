@@ -367,3 +367,60 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
     }
   });
 })();
+
+// Anliegen (Entwurf B): Aufnahmen direkt abspielen; Klick oder Ziehen in der Lautstärkekurve springt an die Stelle. Es spielt immer nur eine Aufnahme.
+(function () {
+  const kacheln = document.querySelectorAll('[data-ton]');
+  if (!kacheln.length) return;
+  const zeit = (s) => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  kacheln.forEach((k) => {
+    const ton = k.querySelector('[data-ton-audio]');
+    const knopf = k.querySelector('[data-ton-knopf]');
+    const feld = k.querySelector('[data-ton-welle]');
+    const anzeige = k.querySelector('[data-ton-zeit]');
+    const stand = k.querySelector('.tf-welle-stand');
+    const svg = k.querySelector('.tf-welle');
+    const breite = svg ? svg.viewBox.baseVal.width : 0;
+    const dauer = () => (isFinite(ton.duration) && ton.duration > 0 ? ton.duration : parseFloat(k.dataset.dauer || '0'));
+    const zeichnen = () => {
+      const d = dauer();
+      if (stand && d > 0) stand.setAttribute('width', String(breite * Math.min(1, ton.currentTime / d)));
+      if (anzeige && d > 0) anzeige.textContent = (ton.currentTime > 0 ? zeit(ton.currentTime) + ' / ' : '') + zeit(d);
+    };
+    const spielen = () => {
+      document.querySelectorAll('[data-ton-audio]').forEach((a) => { if (a !== ton) a.pause(); });
+      ton.play().catch(() => {});
+    };
+    knopf.addEventListener('click', () => { if (ton.paused) spielen(); else ton.pause(); });
+    ton.addEventListener('play', () => k.classList.add('spielt'));
+    ton.addEventListener('pause', () => k.classList.remove('spielt'));
+    ton.addEventListener('ended', () => { k.classList.remove('spielt'); ton.currentTime = 0; zeichnen(); });
+    ton.addEventListener('timeupdate', zeichnen);
+    ton.addEventListener('loadedmetadata', zeichnen);
+    if (!feld) return;
+    const springen = (ev) => {
+      const r = feld.getBoundingClientRect();
+      const anteil = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
+      const setzen = () => { ton.currentTime = anteil * dauer(); zeichnen(); };
+      if (ton.readyState >= 1) setzen(); else { ton.preload = 'auto'; ton.addEventListener('loadedmetadata', setzen, { once: true }); ton.load(); }
+    };
+    let zieht = false;
+    feld.addEventListener('pointerdown', (ev) => { zieht = true; feld.setPointerCapture(ev.pointerId); springen(ev); });
+    feld.addEventListener('pointermove', (ev) => { if (zieht) springen(ev); });
+    feld.addEventListener('pointerup', (ev) => { if (!zieht) return; zieht = false; springen(ev); spielen(); });
+  });
+})();
+
+// Akteneintrag: Bausteine an- und abwählen setzt den Text neu zusammen (Kopf immer, dann Zusammenfassung, Transkription, Erledigt).
+(function () {
+  document.querySelectorAll('[data-ae]').forEach((box) => {
+    const feld = box.querySelector('[data-akte-text]');
+    const wahl = box.querySelectorAll('[data-akte-teil]');
+    if (!feld) return;
+    wahl.forEach((w) => w.addEventListener('change', () => {
+      const zeilen = [box.dataset.kopf];
+      wahl.forEach((x) => { if (x.checked && x.dataset.text) zeilen.push(x.dataset.text); });
+      feld.value = zeilen.join('\n');
+    }));
+  });
+})();
