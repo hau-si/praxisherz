@@ -435,6 +435,12 @@ final class Web {
         // Wartende Verteilung (anderer Auftrag lief gerade) oder neuer Tag: still nachholen.
         $googleDa = $this->connections && is_array($this->connections->status()['google']) && ($this->connections->status()['google']['ort'] ?? '') !== '';
         if ($this->connections && ($z->ausstehend() || $this->db->setting('zeiten.verteilt') === null) && ($this->zeitenNutzer() || $googleDa)) $z->verteilen($this->connections, $this->config->practice);
+        // Haben die Module einen anderen Stand, obwohl nichts mehr wartet und kein Fehler gemeldet ist (z. B. ein früherer Dienst lehnte
+        // das Paket ab und wurde inzwischen aktualisiert): erneut verteilen, statt bis morgen „wird verteilt …“ zu zeigen.
+        elseif ($this->connections && $this->connections->status()['service'] && ($this->zeitenNutzer() || $googleDa)) {
+            $st = $this->connections->status();
+            if (!$st['pending'] && $st['zeiten_fehler'] === null && ($st['zeiten']['stand'] ?? '') !== $z->paket($this->config->practice)['stand']) $z->verteilen($this->connections, $this->config->practice);
+        }
         $verteilt = null;
         if ($this->connections && $this->connections->status()['service']) {
             $st = $this->connections->status()['zeiten'];
@@ -443,6 +449,10 @@ final class Web {
         $g = $this->connections ? $this->connections->status()['google'] : null;
         $seite = new ZeitenSeite($z, (string)$this->session['csrf'], $this->zeitenNutzer(), $verteilt, is_array($g) && ($g['ort'] ?? '') !== '', is_array($g['letzte'] ?? null) ? $g['letzte'] : null);
         $seite->aushang = new Aushang($this->db, $z);
+        if ($verteilt === false && $this->connections) {
+            $st = $this->connections->status();
+            if (!$st['pending'] && is_array($st['zeiten_fehler'])) $seite->verteilFehler = $st['zeiten_fehler'];
+        }
         $seite->drucker = $this->aushangDrucker();
         $ansicht = $r->get('ansicht', 20);
         $body = match ($ansicht) {

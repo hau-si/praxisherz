@@ -20,6 +20,8 @@ final class ZeitenSeite {
 
     /** Praxisaushang (Vorlage, automatischer Druck) und die Drucker der Praxis (Praxis → Drucker), von Web::zeitenSeite gesetzt. */
     public ?Aushang $aushang = null;
+    /** Letzter gescheiterter Versuch des Verteilens (Meldung des Dienstes), von Web::zeitenSeite gesetzt, solange die Module den Stand nicht haben. */
+    public ?array $verteilFehler = null;
     /** @var list<string> */
     public array $drucker = [];
 
@@ -55,7 +57,9 @@ final class ZeitenSeite {
         $stand = '';
         if ($this->nutzer) {
             $stand = '<p class="muted small">Die Angaben gehen automatisch an: ' . V::h(implode(', ', $this->nutzer)) . '. '
-                . ($this->verteilt === true ? '<span class="tag ok">✓ verteilt</span>' : ($this->verteilt === false ? '<span class="tag warn">wird verteilt …</span>' : '')) . '</p>';
+                . ($this->verteilt === true ? '<span class="tag ok">✓ verteilt</span>' : ($this->verteilt === false ? ($this->verteilFehler !== null
+                    ? '<span class="tag err">nicht verteilt</span> ' . V::h((string)($this->verteilFehler['meldung'] ?? ''))
+                    : '<span class="tag warn">wird verteilt …</span>') : '')) . '</p>';
         } else {
             $stand = '<p class="muted small">Noch nutzt kein installiertes Modul die Öffnungszeiten (z. B. Homepage oder Telefon).</p>';
         }

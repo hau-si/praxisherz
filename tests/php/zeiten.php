@@ -5,7 +5,7 @@ require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 require __DIR__ . '/verbindungen_hilfe.php';
 
-use Kienzle\Core\{Feiertage, Groups, Problem, Zeiten};
+use Kienzle\Core\{Connections, Feiertage, Groups, Problem, Zeiten};
 
 function test_feiertage(): void {
     check(Feiertage::ostern(2026) === '2026-04-05' && Feiertage::ostern(2027) === '2027-03-28' && Feiertage::ostern(2030) === '2030-04-21', 'Ostern falsch');
@@ -170,6 +170,12 @@ function test_seite_und_recht(): void {
     $admin->post('/verwaltung/benutzer/' . $cid, ['display' => 'Carla', 'active' => '1', 'rollen_gesendet' => '1', 'rolle' => ['MFA'], 'recht' => ['core:zeiten']]);
     check($env->users->basisRechte($cid) === ['zeiten'], 'Recht über die Matrix nicht gesetzt');
     check(str_contains($admin->get('/verwaltung/zeiten')->body, 'href="/verwaltung/benutzer"'), 'Admin: volles Menü');
+    // Lehnt der Dienst das Paket ab, zeigt die Seite die Meldung statt endlos „wird verteilt …“.
+    while (anfragen_v($env)) req_v($env);
+    $st = json_decode((string)file_get_contents(Connections::$state . '/status.json'), true);
+    file_put_contents(Connections::$state . '/status.json', json_encode(['zeiten' => ['stand' => 'alt'], 'zeiten_fehler' => ['meldung' => 'Öffnungszeiten: Aufbau <ungültig>.', 'zeit' => time()]] + $st));
+    $fb = $admin->get('/verwaltung/zeiten')->body;
+    check(str_contains($fb, 'nicht verteilt</span> Öffnungszeiten: Aufbau &lt;ungültig&gt;.') && !str_contains($fb, 'wird verteilt'), 'Fehler beim Verteilen nicht angezeigt');
     Zeiten::$heute = null;
 }
 
