@@ -244,6 +244,17 @@ final class Zeiten {
     public function ereignisSpeichern(array $in): string {
         $id = (string)($in['id'] ?? '');
         if ($id !== '' && !$this->ereignis($id)) throw new Problem('Eintrag nicht gefunden.', 404);
+        $e = $this->ereignisPruefen($in);
+        $alle = array_values(array_filter($this->ereignisse(), fn($x) => $x['id'] !== $e['id'] && $x['bis'] >= self::plus(self::heute(), -60)));   // alte Einträge nach 60 Tagen weg
+        if (count($alle) >= self::MAX_EREIGNISSE) throw new Problem('Höchstens ' . self::MAX_EREIGNISSE . ' Einträge.', 422);
+        $alle[] = $e;
+        $this->schreiben('ereignisse', $alle);
+        return $e['id'];
+    }
+
+    /** Eingabe des Formulars prüfen und als Eintrag liefern, ohne zu speichern (auch für die Vorschau beim Tippen). */
+    public function ereignisPruefen(array $in): array {
+        $id = (string)($in['id'] ?? '');
         $art = (string)($in['art'] ?? '');
         if (!isset(self::ARTEN[$art])) throw new Problem('Art: bitte wählen.', 422);
         $von = self::datum($in['von'] ?? '', 'Von');
@@ -276,11 +287,15 @@ final class Zeiten {
         if (count($abschnitte) > self::MAX_ABSCHNITTE) throw new Problem('Höchstens ' . self::MAX_ABSCHNITTE . ' Vertretungszeiträume.', 422);
         ksort($abschnitte);
         $e['vertretung'] = array_values($abschnitte);
-        $alle = array_values(array_filter($this->ereignisse(), fn($x) => $x['id'] !== $e['id'] && $x['bis'] >= self::plus(self::heute(), -60)));   // alte Einträge nach 60 Tagen weg
-        if (count($alle) >= self::MAX_EREIGNISSE) throw new Problem('Höchstens ' . self::MAX_EREIGNISSE . ' Einträge.', 422);
-        $alle[] = $e;
-        $this->schreiben('ereignisse', $alle);
-        return $e['id'];
+        return $e;
+    }
+
+    /** Vorschau für das Formular: Ansage, Überschrift und Satz der Homepage. */
+    public function vorschau(array $in): array {
+        $e = $this->ereignisPruefen($in);
+        $praxen = [];
+        foreach ($this->praxen() as $p) $praxen[$p['id']] = $p;
+        return ['ansage' => $this->ansage($e, $praxen), 'titel' => self::titel($e), 'satz' => self::satz($e)];
     }
 
     public function ereignisLoeschen(string $id): void {

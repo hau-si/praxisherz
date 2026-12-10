@@ -1183,6 +1183,36 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   })
 })();
 
+// Schließungen: „So hört es der Anrufer“ und der Homepage-Text folgen der Eingabe sofort. Der Server rechnet die Texte
+// (aktion=vorschau, nichts wird gespeichert); bei unvollständiger Eingabe bleibt der letzte Stand mit Hinweis stehen.
+(() => {
+  const box = document.querySelector('[data-zt-vorschau]')
+  if (!box) return
+  const aktion = box.closest('section') && box.closest('section').querySelector('form input[name="aktion"][value="ereignis"]')
+  const form = aktion && aktion.form
+  if (!form) return
+  const ansage = box.querySelector('[data-zt-ansage]'), titel = box.querySelector('[data-zt-hptitel]'), satz = box.querySelector('[data-zt-hpsatz]')
+  let uhr = null, nr = 0
+  const holen = () => {
+    const daten = new URLSearchParams(new FormData(form))
+    daten.set('aktion', 'vorschau')
+    const meine = ++nr
+    fetch(form.action, { method: 'POST', body: daten, credentials: 'same-origin', headers: { 'X-Praxisherz-Hintergrund': '1' } })
+      .then(r => r.json())
+      .then(j => {
+        if (meine !== nr) return
+        box.classList.toggle('zt-veraltet', !j.ok)
+        if (j.ok) { ansage.textContent = '„' + j.ansage + '“'; titel.textContent = j.titel + ':'; satz.textContent = j.satz; box.removeAttribute('title') }
+        else box.title = j.fehler || ''
+      })
+      .catch(() => {})
+  }
+  const spaeter = () => { clearTimeout(uhr); uhr = setTimeout(holen, 400) }
+  form.addEventListener('input', spaeter)
+  form.addEventListener('change', spaeter)
+  form.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-zt-plus]')) spaeter() })
+})();
+
 // Ladezustand nach dem Klick (Paket 2): Der Absendeknopf eines POST-Formulars zeigt „arbeitet“ und nimmt keinen zweiten Klick an,
 // bis die nächste Seite da ist. Formulare, die ein Skript selbst abschickt (preventDefault), und data-ohne-warten bleiben unberührt.
 (function () {

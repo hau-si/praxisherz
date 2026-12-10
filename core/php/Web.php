@@ -320,12 +320,22 @@ final class Web {
         if (!$get && $fehler === null) {
             $aktion = $r->field('aktion', 30);
             $ziel = '/verwaltung/zeiten';
+            if ($aktion === 'vorschau') {
+                // Formular „Schließung“: Ansage und Homepage-Text beim Tippen, nichts wird gespeichert.
+                try {
+                    return Response::json(['ok' => true] + $z->vorschau($r->post));
+                } catch (Problem $e) {
+                    if ($e->http >= 500) throw $e;
+                    return Response::json(['ok' => false, 'fehler' => $e->getMessage()]);
+                }
+            }
             try {
                 switch ($aktion) {
                     case 'ereignis':
                         $in = $r->post;
                         $id = $z->ereignisSpeichern($in);
-                        $ziel .= '?e=' . $id;
+                        // Formular des gespeicherten Eintrags schließen (sonst überschreibt der nächste Urlaub ihn): leeres Formular, Kalender im Monat des Eintrags.
+                        $ziel .= '?neu=1&monat=' . substr((string)($z->ereignis($id)['von'] ?? Zeiten::heute()), 0, 7);
                         $text = 'Gespeichert.';
                         break;
                     case 'ereignis-loeschen':
