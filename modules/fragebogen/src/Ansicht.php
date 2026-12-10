@@ -61,6 +61,27 @@ final class Ansicht {
         fb_modul();
         return \KienzleModul::symbol(self::SYMBOLE[$name] ?? $name);
     }
+    /** Symbol eines Fragebogens in seiner Farbe (Entwurf C): in Kacheln, Liste der Einladungen und Vorlagen. */
+    public static function bogenSymbol(array $aussehen, string $klasse = ''): string {
+        return '<span class="fb-sym' . ($aussehen['farbe'] > 0 ? ' pf-' . $aussehen['farbe'] : '') . ($klasse !== '' ? ' ' . $klasse : '') . '" aria-hidden="true">'
+            . self::ico($aussehen['symbol']) . '</span>';
+    }
+
+    /** Kennt die Basis dieses Symbol? (ältere Basis: neue Symbole fehlen und werden nicht angeboten) */
+    private static function symbolDa(string $name): bool {
+        return !str_ends_with(self::ico($name), 'aria-hidden="true"></svg>');
+    }
+
+    /** Aussehen je Bogen-ID für die Liste der Einladungen. */
+    private static ?array $aussehen = null;
+    private static function aussehenVon(int $bogenId): array {
+        if (self::$aussehen === null) {
+            self::$aussehen = [];
+            foreach (Boegen::alle() as $b) self::$aussehen[$b['id']] = Boegen::aussehen($b);
+        }
+        return self::$aussehen[$bogenId] ?? ['symbol' => Boegen::SYMBOL_VORGABE, 'farbe' => 0];
+    }
+
     public static function u(string $pfad, array $q = []): string {
         $q = array_filter($q, fn($w) => $w !== '' && $w !== null);
         return fb_basis() . $pfad . ($q ? '?' . http_build_query($q) : '');
@@ -124,7 +145,7 @@ final class Ansicht {
         };
         $wert = $e['punkte'] !== null ? (int)$e['punkte'] . ' Pkt.' : '';
         return '<div class="vg-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" data-suche="' . fb_h(mb_strtolower($e['name'] . ' ' . $e['titel'])) . '" data-bogen="' . fb_h($e['titel']) . '">'
-            . '<a class="vg-zeile-kopf" href="' . fb_h(self::u('/', ['reiter' => $reiter, 'id' => $e['id']])) . '"' . ($aktiv ? ' aria-current="true"' : '') . '><span><strong>' . fb_h($e['name']) . '</strong><small>' . fb_h($e['titel']) . '</small>' . (($e['pid'] ?? '') !== '' ? ' ' . \KienzleModul::t2medMarke() : '') . '</span>'
+            . '<a class="vg-zeile-kopf" href="' . fb_h(self::u('/', ['reiter' => $reiter, 'id' => $e['id']])) . '"' . ($aktiv ? ' aria-current="true"' : '') . '><span><strong>' . fb_h($e['name']) . '</strong><small>' . self::bogenSymbol(self::aussehenVon((int)$e['bogen_id']), 'klein') . fb_h($e['titel']) . '</small>' . (($e['pid'] ?? '') !== '' ? ' ' . \KienzleModul::t2medMarke() : '') . '</span>'
             . ($wert !== '' ? '<span class="vg-wert">' . fb_h($wert) . '</span>' : '') . '</a><div class="vg-fuss"><small>' . fb_h($zeit) . '</small><div class="vg-marken">' . $marken . '</div></div>'
             . self::zeilenKnoepfe($e, $reiter) . '</div>';
     }
@@ -354,7 +375,7 @@ final class Ansicht {
         $o .= self::form('einladen') . '<input type="hidden" name="kontext" value="" data-fb-kontext><fieldset class="fb-kacheln"><legend>Fragebogen</legend>';
         foreach ($boegen as $i => $b) {
             $fragen = count(array_filter($b['daten']['bausteine'] ?? [], static fn($x) => $x['typ'] !== 'info'));
-            $o .= '<label class="fb-kachel"><input type="radio" name="bogen" value="' . $b['id'] . '"' . ($i === 0 ? ' checked' : '') . ' required><b>' . fb_h($b['titel']) . '</b><small>'
+            $o .= '<label class="fb-kachel"><input type="radio" name="bogen" value="' . $b['id'] . '"' . ($i === 0 ? ' checked' : '') . ' required>' . self::bogenSymbol(Boegen::aussehen($b)) . '<b>' . fb_h($b['titel']) . '</b><small>'
                 . fb_h($b['kurz'] !== '' ? $b['kurz'] : $fragen . ' Fragen') . '</small></label>';
         }
         $faktor = Einladungen::einstellungen()['faktor'];
@@ -433,7 +454,7 @@ final class Ansicht {
             . self::ico('plus') . 'Muster neu hinzufügen</button></form></div><section class="card"><ul class="fb-vorlagen">';
         foreach (Boegen::alle() as $b) {
             $fragen = count(array_filter($b['daten']['bausteine'] ?? [], static fn($x) => $x['typ'] !== 'info'));
-            $o .= '<li' . ($b['aktiv'] ? '' : ' class="fb-aus"') . '><span class="mark-icon">' . self::ico('dok') . '</span><div><b>' . fb_h($b['titel']) . '</b>'
+            $o .= '<li' . ($b['aktiv'] ? '' : ' class="fb-aus"') . '>' . self::bogenSymbol(Boegen::aussehen($b), 'gross') . '<div><b>' . fb_h($b['titel']) . '</b>'
                 . (($b['daten']['wertung']['aktiv'] ?? false) ? ' ' . self::tag('mit Punkten') : '')
                 . implode('', array_map(static fn($c) => ' ' . self::tag(strtoupper($c)), array_keys($b['daten']['sprachen'] ?? []))) . '<small>' . fb_h($b['kurz']) . ' · ' . $fragen . ' Fragen · geändert ' . date('d.m.Y', $b['geaendert']) . '</small></div>'
                 . self::schalter('bogen-aktiv', (int)$b['id'], (bool)$b['aktiv'], $b['titel'])
@@ -444,6 +465,25 @@ final class Ansicht {
         return $o . '</ul></section><p class="muted klein">Verschickte Einladungen behalten den Stand des Fragebogens zum Zeitpunkt der Einladung.</p>';
     }
 
+    /** Symbol und Farbe wählen (Entwurf C): aufklappbare Übersicht nach Gruppen, darunter die Farben; ohne Skript reine Auswahlknöpfe. */
+    private static function symbolWahl(array $a): string {
+        $o = '<details class="fb-symwahl" data-fb-symwahl><summary title="Symbol und Farbe wählen" aria-label="Symbol und Farbe wählen">' . self::bogenSymbol($a, 'gross') . '<span class="muted klein">Symbol</span></summary>'
+            . '<div class="fb-symwahl-feld">';
+        foreach (Boegen::SYMBOLE as $gruppe => $liste) {
+            $knoepfe = '';
+            foreach ($liste as $name) {
+                if (!self::symbolDa($name) && $name !== $a['symbol']) continue;
+                $knoepfe .= '<label class="fb-symknopf" title="' . fb_h($name) . '"><input type="radio" name="symbol" value="' . fb_h($name) . '"' . ($name === $a['symbol'] ? ' checked' : '') . '>' . self::ico($name) . '</label>';
+            }
+            if ($knoepfe !== '') $o .= '<fieldset><legend>' . fb_h($gruppe) . '</legend><div class="fb-symraster">' . $knoepfe . '</div></fieldset>';
+        }
+        $o .= '<fieldset><legend>Farbe</legend><div class="fb-farbraster"><label class="fb-farbknopf" title="Vorgabe"><input type="radio" name="farbe" value="0"' . ($a['farbe'] === 0 ? ' checked' : '') . '><span class="fb-sym"></span></label>';
+        for ($n = 1; $n <= Boegen::FARBEN; $n++) {
+            $o .= '<label class="fb-farbknopf" title="Farbe ' . $n . '"><input type="radio" name="farbe" value="' . $n . '"' . ($a['farbe'] === $n ? ' checked' : '') . '><span class="fb-sym pf-' . $n . '"></span></label>';
+        }
+        return $o . '</div></fieldset><p class="muted klein">Erscheint auf der Startseite in den Kacheln und vor dem Namen des Bogens in der Liste.</p></div></details>';
+    }
+
     private static function editor(?array $b): string {
         $d = $b['daten'] ?? ['einleitung' => '', 'bausteine' => [], 'wertung' => ['aktiv' => false, 'stufen' => []]];
         $stufen = implode("\n", array_map(static fn($s) => $s['ab'] . ': ' . $s['text'], $d['wertung']['stufen'] ?? []));
@@ -451,7 +491,8 @@ final class Ansicht {
         return '<section class="card fb-editor">' . self::form('bogen-speichern', ['id' => (int)($b['id'] ?? 0)], 'fb-editor-form')
             . '<input type="hidden" name="daten" value="" data-fb-daten-feld>'
             . '<script type="application/json" id="fb-daten">' . str_replace('</', '<\/', (string)json_encode(['bausteine' => $d['bausteine'], 'typen' => $typen, 'geschlechter' => Boegen::GESCHLECHTER, 'rechnungen' => Boegen::RECHNUNGEN, 'eintraege' => Boegen::EINTRAGSARTEN, 'eintragstypen' => Boegen::EINTRAEGE], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG)) . '</script>'
-            . '<div class="fb-raster"><label>Titel<input name="titel" maxlength="80" required value="' . fb_h((string)($b['titel'] ?? '')) . '"></label>'
+            . '<div class="fb-raster fb-kopfraster">' . self::symbolWahl($b ? Boegen::aussehen($b) : ['symbol' => Boegen::SYMBOL_VORGABE, 'farbe' => 0])
+            . '<label>Titel<input name="titel" maxlength="80" required value="' . fb_h((string)($b['titel'] ?? '')) . '"></label>'
             . '<label>Kurzbeschreibung<input name="kurz" maxlength="120" value="' . fb_h((string)($b['kurz'] ?? '')) . '"></label></div>'
             . '<details class="fold fb-bogen"><summary><span>Bogen-Einstellungen</span><span class="muted klein">Einleitung, Akteneintrag, Kürzel, Punkte</span></summary>'
             . '<div class="fb-raster"><label class="fb-check"><input type="checkbox" name="aktiv" value="1"' . (($b['aktiv'] ?? true) ? ' checked' : '') . '> Eingeschaltet (kann verschickt werden)</label>'

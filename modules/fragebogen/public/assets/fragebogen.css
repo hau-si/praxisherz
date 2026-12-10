@@ -211,3 +211,31 @@ ol.fb-gliederung > li.an button.fb-gl-knopf { font-weight: 700; }
 @media (max-width: 900px) { .fb-ed { grid-template-columns: minmax(0, 1fr); } .fb-gl { position: static; max-height: none; } ol.fb-gliederung { max-height: 40vh; } }
 .fb-ed-rechts .fb-bs-kopf .fb-bs-frage { order: 5; flex-basis: 100%; }
 .fb-ed-rechts .fb-bs-kopf select { flex: 1; }
+
+/* Symbol und Farbe je Fragebogen (Entwurf C) */
+.fb-sym { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; border-radius: 8px; background: #f1f5f4; color: #12695d; vertical-align: middle; }
+.fb-sym[class*="pf-"] { background: var(--pf); color: #ffffff; }
+.fb-sym .ico { width: 16px; height: 16px; }
+.fb-sym.klein { width: 18px; height: 18px; border-radius: 4px; margin-right: 6px; }
+.fb-sym.klein .ico { width: 12px; height: 12px; }
+.fb-sym.gross { width: 36px; height: 36px; border-radius: 10px; }
+.fb-sym.gross .ico { width: 20px; height: 20px; }
+.fb-kachel { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; }
+.fb-kachel > .fb-sym { grid-row: span 2; }
+.fb-kopfraster { grid-template-columns: auto 1fr 1fr; }
+.fb-symwahl { position: relative; margin-bottom: 12px; }
+.fb-symwahl > summary { list-style: none; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
+.fb-symwahl > summary::-webkit-details-marker { display: none; }
+.fb-symwahl-feld { position: absolute; z-index: 20; top: 100%; left: 0; width: 340px; margin-top: 4px; padding: 10px 12px; background: #ffffff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, .12); }
+.fb-symwahl-feld fieldset { border: 0; padding: 0; margin: 0 0 8px; }
+.fb-symwahl-feld legend { font-size: 12px; font-weight: 650; color: #5c6e69; padding: 0; margin-bottom: 4px; }
+.fb-symraster, .fb-farbraster { display: flex; flex-wrap: wrap; gap: 4px; }
+.fb-symknopf, .fb-farbknopf { position: relative; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; cursor: pointer; border: 2px solid transparent; }
+.fb-symknopf { width: 34px; height: 34px; color: #12695d; }
+.fb-symknopf:hover { background: #f1f5f4; }
+.fb-symknopf input, .fb-farbknopf input { position: absolute; opacity: 0; pointer-events: none; }
+.fb-symknopf:has(input:checked), .fb-farbknopf:has(input:checked) { border-color: #12695d; background: #f1f5f4; }
+.fb-symknopf:has(input:focus-visible), .fb-farbknopf:has(input:focus-visible) { outline: 2px solid #12695d; outline-offset: 1px; }
+.fb-farbknopf { padding: 1px; }
+.fb-farbknopf .fb-sym { width: 22px; height: 22px; border-radius: 6px; }
+.fb-kachel > b, .fb-kachel > small { min-width: 0; overflow-wrap: anywhere; }
