@@ -338,6 +338,14 @@ def check(cfg: dict) -> dict:
         raise Fehler('Wartemusik: Klingelzeichen oder Musik wählen.')
     out['kienzlefon'] = {'aktiv': kz.get('aktiv') is True, 'tts': tts, 'google': google, 'wartemusik': wartemusik,
                          'whisper_genau': kz.get('whisper_genau') is True, 'rufgruppen': kz.get('rufgruppen') is True}
+    # Einfacher Ablauf (lib/kzf_einfach.py): Tasten 1/2/3/9, Texte; Vorgabe an.
+    if str(Path(__file__).resolve().parent) not in sys.path:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import kzf_einfach
+    try:
+        out['kienzlefon']['einfach'] = kzf_einfach.pruefen(kz.get('einfach'))
+    except kzf_einfach.Fehler as e:
+        raise Fehler(f'Einfacher Ablauf: {e}') from None
     if out['kienzlefon']['rufgruppen'] and not out['kienzlefon']['aktiv']:
         raise Fehler('Rufgruppen brauchen das eingeschaltete Sprachmenü.')
     if out['kienzlefon']['aktiv'] and not tel.get('leitung_ein'):
@@ -1239,6 +1247,9 @@ def anwenden(cfg: dict) -> dict:
         files[CONTROL_CONF] = '; Rufgruppen sind ausgeschaltet.\n'
         CONTROL_AMI.unlink(missing_ok=True)
     files = pfade_ersetzen(files)
+    if c['kienzlefon']['aktiv']:
+        KZF_DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
+        write(KZF_DATA / 'einfach.json', json.dumps(c['kienzlefon']['einfach'], ensure_ascii=False, indent=1) + '\n', 0o640)
     old = ''
     for name in ('pjsip.conf', 'pjsip-kfx-telefonie.conf'):
         try:

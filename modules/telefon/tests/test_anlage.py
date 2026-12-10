@@ -70,6 +70,15 @@ class Anlage(unittest.TestCase):
         self.assertEqual(c['netz']['erlaubt'], '192.0.2.0/24')
         self.assertFalse(c['telefon']['ausland'])
 
+    def test_einfacher_ablauf(self):
+        b = beispiel()
+        b['kienzlefon'] = {'aktiv': True, 'einfach': {'an': True, 'tasten': {'rezept': '1', 'termin': '2', 'praxis': '', 'fach': '9'}, 'texte': {'danke': 'Danke.'}}}
+        c = self.a.check(b)
+        self.assertEqual(c['kienzlefon']['einfach']['tasten']['praxis'], '')
+        self.assertEqual(c['kienzlefon']['einfach']['texte'], {'danke': 'Danke.'})
+        b['kienzlefon']['einfach']['tasten']['fach'] = '1'
+        self.fehler(b, 'Einfacher Ablauf')
+
     def test_pruefung_fehler(self):
         b = beispiel()
         b['telefon']['nummer_ein'] = b['fax']['nummer'].lstrip('+')
@@ -374,7 +383,8 @@ class KienzlefonBruecke(unittest.TestCase):
         with self.assertRaises(self.a.Fehler):
             self.a.check(self.cfg(tts='espeak'))
         self.assertEqual(self.a.check(beispiel())['kienzlefon'], {'aktiv': False, 'tts': 'piper', 'wartemusik': 'klingelzeichen', 'whisper_genau': False, 'rufgruppen': False,
-                         'google': {'schluessel': '', 'stimme': 'de-DE-Chirp3-HD-Enceladus', 'tempo': 0.93}})
+                         'google': {'schluessel': '', 'stimme': 'de-DE-Chirp3-HD-Enceladus', 'tempo': 0.93},
+                         'einfach': {'an': True, 'tasten': {'rezept': '1', 'termin': '2', 'praxis': '3', 'fach': '9'}, 'texte': {}}})
         b = self.cfg()
         b['kienzlefon']['wartemusik'] = 'radio'
         with self.assertRaises(self.a.Fehler):

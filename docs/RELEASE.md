@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.228
+## 0.22.0-beta.229
 
 - **Eigenes Zertifikat je Agent (Agent 2.8.0, Wunsch des Nutzers):** Der Agent erzeugt beim ersten Start einen eigenen Schlüssel mit Zertifikat
   (ECDSA P-256, liegt geschützt in `agent.json`) und trägt es über den neuen Port **8444** einmal beim Server ein (`POST /agent/zertifikat`,
@@ -11,6 +11,11 @@
   dieselben Netze wie 443 (nach dem Update einmal unter Einrichtung → Sicherheit → Firewall „Anwenden“ und bestätigen, falls eine eigene
   Firewall-Einstellung aktiv ist). Eigener Port, damit Browser an PCs mit Praxisausweis oder Arztausweis nicht nach einem Zertifikat fragen.
   Nur mit Tests (Go, PHP, nginx-Vorlage) geprüft; nicht unter Windows/macOS, nicht mit echtem nginx/Firewall auf der VM.
+
+## 0.22.0-beta.228
+
+- Suche: Einträge „KI-Zusammenfassung“, „Einfacher Telefonablauf“ und „Ansage bei geschlossener Praxis“ und „Google-Stimme“ (Telefon beta.76). „Neu in Praxisherz“ und
+  Versionstabelle im README. Sonst keine Änderung an der Basis.
 
 ## 0.22.0-beta.227
 

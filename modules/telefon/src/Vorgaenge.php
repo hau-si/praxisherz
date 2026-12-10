@@ -27,6 +27,8 @@ final class Vorgaenge {
     /** Art zur Anzeige; Anfragen von der Homepage tragen „Homepage · “ davor. */
     public static function typText(array $v): string {
         $t = self::TYPEN[$v['typ'] ?? ''] ?? (($v['typ'] ?? '') !== '' ? (string)$v['typ'] : 'Anliegen');
+        // Einfacher Telefonablauf (Taste 1): Kienzlefon kennt nur „Sonstiges“, die Kategorie steht im Paket.
+        if (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') === 'rezept_ueberweisung') $t = 'Rezept/Überweisung';
         return (($v['daten']['quelle'] ?? '') === 'homepage' ? 'Homepage · ' : '') . $t;
     }
 
@@ -413,15 +415,15 @@ final class Vorgaenge {
         });
     }
 
-    public static function kommentieren(\KienzleModul $k, string $id, string $text, string $art = ''): void {
+    public static function kommentieren(\KienzleModul $k, string $id, string $text, string $art = '', ?string $name = null): void {
         self::ortOderFehler($id);
         $text = trim(str_replace("\r", '', $text));
         if ($text === '' || mb_strlen($text) > 2000) throw new \InvalidArgumentException('Kommentar fehlt oder ist länger als 2000 Zeichen.');
-        self::gesperrt(static function () use ($k, $id, $text, $art): void {
+        self::gesperrt(static function () use ($k, $id, $text, $art, $name): void {
             $ort = self::ortOderFehler($id);
             $liste = self::kommentare($k, $id, $ort);
             if (count($liste) >= 100) throw new \InvalidArgumentException('Höchstens 100 Kommentare je Vorgang.');
-            $liste[] = ['von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => time(), 'text' => $text] + (in_array($art, ['frage', 'antwort'], true) ? ['art' => $art] : []);
+            $liste[] = ['von' => $k->benutzer(), 'name' => $name ?? ($k->name() ?: $k->benutzer()), 'zeit' => time(), 'text' => $text] + (in_array($art, ['frage', 'antwort', 'ki'], true) ? ['art' => $art] : []);
             self::schreiben(self::pfad($id, $ort, '.kommentare'), $k->verschluesseln((string)json_encode($liste, JSON_UNESCAPED_UNICODE), 'vorgaenge-kommentare'), 0600);
         });
     }

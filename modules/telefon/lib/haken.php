@@ -10,6 +10,10 @@ try {
         Anlage::python('status', null);   // prüft, dass python3 und der Generator laufen
         // Nach einem Update die Asterisk-Dateien aus den gespeicherten Einstellungen neu erzeugen (Vorlagen können sich ändern).
         if (Anlage::eingerichtet()) Anlage::anwenden(tf_modul());
+        // Ansagen neu erzeugen (u. a. die des einfachen Ablaufs seit beta.76); läuft ein Auftrag, übernimmt das der tägliche Abgleich.
+        if (Anlage::eingerichtet() && (Anlage::laden()['kienzlefon']['aktiv'] ?? false) && Anlage::ttsBereit()) {
+            try { Anlage::auftrag('erzeugen'); } catch (InvalidArgumentException) {}
+        }
         echo "Telefon bereit.\n";
         exit(0);
     }

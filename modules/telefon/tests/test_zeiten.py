@@ -104,7 +104,17 @@ class Zeiten(unittest.TestCase):
         st = json.loads((kzf / 'zeiten-stand.json').read_text())
         st['fehler']['zeit'] -= 2 * 3600
         (kzf / 'zeiten-stand.json').write_text(json.dumps(st))
-        self.assertIn('2 Ansagen', self.lauf())
+        aus = self.lauf()
+        self.assertIn('2 Ansagen', aus)
+        # Einfacher Ablauf (lib/kzf_einfach.py): feste Ansagen und Ansagen „geschlossen“ je Zeitabschnitt
+        self.assertIn('Zeitabschnitte „geschlossen“', aus)
+        einfach = kzf / 'einfach'
+        for name in ('rezept_menue', 'termin_menue', 'praxis_menue', 'fach_menue', 'vorname', 'danke'):
+            self.assertTrue((einfach / f'{name}.ulaw').is_file(), name)
+        zu = json.loads((einfach / 'zu.json').read_text())
+        self.assertTrue(zu['abschnitte'])
+        self.assertTrue(all((einfach / 'zu' / f"{x['datei']}.ulaw").is_file() for x in zu['abschnitte']))
+        self.assertIn('wieder für Sie da', zu['abschnitte'][0]['text'] + zu['abschnitte'][-1]['text'] + ' '.join(x['text'] for x in zu['abschnitte']))
         toml = tomllib.loads((kzf / 'kienzlefon.toml').read_text())
         self.assertEqual(toml['oeffnungszeiten']['montag'], ['08:00-12:00', '14:00-18:00'])
         self.assertEqual(toml['telefonzeiten']['montag'], ['08:00-11:30'])
