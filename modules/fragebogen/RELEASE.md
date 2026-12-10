@@ -1,5 +1,12 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.43
+
+- Hybridverfahren: Scheitert die Prüfung von `lib/mlkem.py`, nennt der Hinweis jetzt die Fehlermeldung (letzte Zeile der Fehlerausgabe, maskiert;
+  `Mlkem::fehler`, Speicher `mlkem_fehler`). Nach einem Modul-Update wird sofort neu geprüft (Zwischenspeicher mit Dateistand). Die Selbstprobe
+  hängt nicht mehr an der Bibliothek des Servers; deren Abstürze (auch der Rust-Bindung) werden abgefangen. Anlass: auf der VM des Nutzers weiter
+  „Ersatzverfahren“ nach beta.42, Ursache dort noch offen. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.42
 
 - **Hybridverfahren auch auf Ubuntu 26.04** (Einladungen und Bewertung): Ubuntu liefert `python3-cryptography` in Fassung 46, ML-KEM gibt es dort erst ab 47 – der Server
