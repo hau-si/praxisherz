@@ -20,6 +20,10 @@ final class BewertungAnsicht {
         if (!Postfach::eingerichtet()) $o .= '<p class="fb-warnung">Der Briefkasten ist noch nicht verbunden' . (Ansicht::$r['admin'] ? ' (<a href="' . fb_h(Ansicht::u('/einstellungen')) . '">Einstellungen</a>)' : '') . '. Erst danach können Patienten bewerten.</p>';
         elseif (Speicher::wert('bk_tablets') === '0') $o .= '<p class="fb-warnung">Der Briefkasten auf dem Webspace ist älter und kennt die Bewertung noch nicht. Bitte dort den Ordner <code>briefkasten</code> aktualisieren.</p>';
         elseif (!$e['an']) $o .= '<p class="fb-warnung">Die Bewertung ist ausgeschaltet (Reiter „Fragen“). Patienten können zurzeit nicht bewerten.</p>';
+        // Nach der Umstellung auf das Hybridverfahren passen ältere Aushänge und QR-Codes nicht mehr (neuer Schlüssel = neuer Link); 60 Tage erinnern.
+        $um = Bewertung::umgestellt();
+        if ($um > 0 && time() - $um < 60 * 86400) $o .= '<p class="fb-warnung" data-fb-bw-umgestellt>Die Bewertung ist seit ' . date('d.m.Y', $um)
+            . ' nachquantensicher verschlüsselt (X25519 + ML-KEM-768). Dafür hat sie einen neuen Link: <b>Aushang und QR-Codes bitte neu drucken</b> (Reiter „Aushang“) – die alten führen nicht mehr zur Bewertung. Der Knopf auf der Homepage stellt sich von selbst um.</p>';
         return $o . match ($ansicht) {
             'fragen' => self::fragen($e),
             'aushang' => self::aushang($k),

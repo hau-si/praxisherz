@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.22.0-beta.225",
+    "punkte": [
+      {"titel": "Verbindung und Online-Anfrage nachquantensicher", "text": "Der Server bietet Browsern jetzt einen Schlüsseltausch an, der auch gegen künftige Quantencomputer schützt (Einrichtung → Sicherheit → Zugang zeigt, ob er aktiv ist). Die Online-Anfrage der Homepage wird ebenso verschlüsselt, sobald sich das Plugin in WordPress aktualisiert hat.", "link": "/verwaltung/sicherheit?bereich=zugang", "modul": "admin"},
+      {"titel": "Bewertung: Aushang neu drucken", "text": "Die Praxis-Bewertung wird nachquantensicher verschlüsselt, sobald der Briefkasten aktualisiert ist. Danach hat sie einen neuen Link: Bitte den Aushang mit dem QR-Code neu drucken.", "link": "/fragebogen/bewertung?ansicht=aushang", "modul": "fragebogen"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.224",
     "punkte": [
       {"titel": "Fragebogen: Schutz auch gegen Quantencomputer", "text": "Neue Einladungen werden mit einem Hybridverfahren (X25519 und ML-KEM-768) verschlüsselt. Unten auf der Startseite des Fragebogens sehen Sie, ob es aktiv ist. Der Briefkasten auf dem Webspace muss dafür aktualisiert werden.", "link": "/fragebogen/", "modul": "fragebogen"}

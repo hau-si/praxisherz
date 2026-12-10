@@ -303,10 +303,10 @@ final class Einladungen {
      * Welches Verfahren neue Einladungen bekommen: hybrid nur, wenn dieser Server ML-KEM kann und der Briefkasten es kennt (Version aus dem
      * letzten Abgleich). @return array{hybrid:bool, grund:string} grund = ''|mlkem|briefkasten
      */
-    public static function verfahren(): array {
+    public static function verfahren(string $mindestens = self::BK_HYBRID): array {
         if (!Mlkem::verfuegbar()) return ['hybrid' => false, 'grund' => 'mlkem'];
         $v = Speicher::wert('bk_version');
-        if ($v === '' || !version_compare($v, self::BK_HYBRID, '>=')) return ['hybrid' => false, 'grund' => 'briefkasten'];
+        if ($v === '' || !version_compare($v, $mindestens, '>=')) return ['hybrid' => false, 'grund' => 'briefkasten'];
         return ['hybrid' => true, 'grund' => ''];
     }
 
@@ -314,8 +314,8 @@ final class Einladungen {
      * Schlüsselpaar für eine Einladung. Mit ML-KEM (lib/mlkem.py) hybrid: „PHQ1“ + X25519 (32) + ML-KEM-768 (1184 Byte), geheim = JSON {x, m};
      * sonst das bisherige P-256-Paar (geheim = PEM). @return array{0:string, 1:string} öffentlich (Base64), geheim
      */
-    public static function schluesselPaar(): array {
-        if (self::verfahren()['hybrid'] && ($m = Mlkem::erzeugen()) !== null) {
+    public static function schluesselPaar(string $mindestens = self::BK_HYBRID): array {
+        if (self::verfahren($mindestens)['hybrid'] && ($m = Mlkem::erzeugen()) !== null) {
             $x = random_bytes(32);
             return [base64_encode('PHQ1' . sodium_crypto_scalarmult_base($x) . $m['ek']),
                 (string)json_encode(['x' => base64_encode($x), 'm' => base64_encode($m['seed'])])];

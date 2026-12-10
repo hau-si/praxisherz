@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.225
+
+- **TLS nachquantensicher:** nginx bietet den hybriden Schlüsseltausch X25519MLKEM768 an (`ssl_ecdh_curve`), danach X25519, P-256, P-384. Kennt das OpenSSL des Servers ihn nicht, schreibt `kienzle-web` nach der Ablehnung durch `nginx -t` die klassische Liste und merkt den Stand in `/var/lib/kienzle/core/tls.json`; Anzeige unter Einrichtung → Sicherheit → Zugang. Neuigkeiten-Eintrag; Beschreibung des Hybridformats für Bewertung und Online-Anfrage in `docs/MODUL-SCHNITTSTELLE.md`. Nicht auf der VM (Ubuntu 26.04, OpenSSL 3.5) geprüft; hier nur OpenSSL 3.0 (Ersatzweg).
+
 ## 0.22.0-beta.224
 
 - Fragebogen/Briefkasten: nachquantensichere Verschlüsselung (X25519 + ML-KEM-768); Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`, Neuigkeiten-Eintrag, Versionstabelle im README.

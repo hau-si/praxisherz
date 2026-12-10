@@ -6,7 +6,7 @@ function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER
 $repo = dirname(__DIR__, 3);
 require $repo . '/core/php/modul/Kienzle.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleFragebogen\{Bewertung, Boegen, Einladungen, Mlkem, Muster, Pdf, Postfach, Pruefung, Rechnungsversand, Speicher, Start, Tablets};
+use KienzleFragebogen\{Bewertung, BewertungAnsicht, Boegen, Einladungen, Mlkem, Muster, Pdf, Postfach, Pruefung, Rechnungsversand, Speicher, Start, Tablets};
 
 $dir = sys_get_temp_dir() . '/fragebogen-test-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schluessel', 'verbindungen', 'ausgang', 'bk/daten'] as $d) mkdir("$dir/$d", 0700, true);
@@ -906,6 +906,34 @@ check($s['ok'] && Bewertung::anzahl() === 2, 'zwei Bewertungen übernommen (dopp
 Einladungen::abgleichen($k, $praxisName);
 Einladungen::abgleichen($k, $praxisName);
 check(Bewertung::anzahl() === 2 && Speicher::wert('bw_quittung') === '[]', 'kein zweites Mal gezählt, im Briefkasten gelöscht');
+
+// Umstellung der Bewertung auf das Hybridverfahren: neuer Schlüssel; schon gesendete Bewertungen (P-256) bleiben lesbar.
+check(strlen((string)base64_decode(Bewertung::schluessel($k), true)) === (Mlkem::verfuegbar() ? 1220 : 91) && Bewertung::umgestellt() === 0, 'frische Einrichtung: Bewertung hybrid, ohne Hinweis zum Neudrucken');
+if (Mlkem::verfuegbar()) {
+    $bwMax = (int)Speicher::pdo()->query('SELECT MAX(id) FROM bewertungen')->fetchColumn();
+    $bwSicher = [Speicher::wert('bw_schluessel'), Speicher::wert('bw_geheim')];
+    Speicher::setzen('bw_schluessel', '');
+    Mlkem::$python = '/nonexistent/python3';
+    $alt = Bewertung::schluessel($k);
+    Speicher::setzen('bw_seit', (string)(time() - 2 * 86400));     // der alte Schlüssel galt schon länger (Aushang gedruckt)
+    check(strlen((string)base64_decode($alt, true)) === 91, 'ohne ML-KEM: Bewertung mit P-256');
+    Einladungen::abgleichen($k, $praxisName);
+    Mlkem::$python = null;
+    [, $bAlt, [$code]] = $bewerten(['gesamt' => 4], $jetzt);
+    check($code === 200 && $bAlt['paket']['v'] === 1, 'Bewertung mit dem alten Schlüssel abgegeben');
+    $neu = Bewertung::schluessel($k);
+    check(strlen((string)base64_decode($neu, true)) === 1220 && Bewertung::umgestellt() > 0 && Speicher::wert('bw_geheim_alt') !== '', 'umgestellt: Hybridschlüssel, alter geheimer Teil gemerkt');
+    check(str_contains(BewertungAnsicht::seite($k, '', []), 'data-fb-bw-umgestellt'), 'Hinweis: Aushang neu drucken');
+    Einladungen::abgleichen($k, $praxisName);
+    check(Bewertung::anzahl() === 3, 'Bewertung von vor der Umstellung übernommen');
+    [, $bNeu, [$code]] = $bewerten(['gesamt' => 3], $jetzt);
+    check($code === 200 && $bNeu['paket']['v'] === 2, 'neue Bewertung hybrid verschlüsselt');
+    Einladungen::abgleichen($k, $praxisName);
+    check(Bewertung::anzahl() === 4, 'hybride Bewertung übernommen');
+    Speicher::pdo()->prepare('DELETE FROM bewertungen WHERE id > ?')->execute([$bwMax]);    // spätere Zählungen bleiben gleich
+    Speicher::setzen('bw_umgestellt', '');
+    Speicher::setzen('bw_geheim_alt', '');
+}
 $heute = date('Y-m-d', $jetzt);
 $aw = Bewertung::auswertung($heute, $heute);
 check($aw['anzahl'] === 2 && $aw['tablet'] === 1 && $aw['homepage'] === 1 && $aw['link'] === 0 && $aw['aushang'] === 0 && $aw['texte'] === 1 && $aw['werte'] === 6 && abs($aw['schnitt'] - 19 / 6) < 0.001, 'Auswertung: ' . json_encode($aw));

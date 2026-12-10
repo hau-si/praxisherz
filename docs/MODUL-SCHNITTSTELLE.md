@@ -333,6 +333,9 @@ Auf der Startseite fragt die Basis mit `?team=1`. Ein Modul darf dann zusätzlic
   Geheimer Teil im Modul: JSON `{x: X25519 (32), m: ML-KEM-Seed (64)}`, verschlüsselt mit Zweck `einladung`. ML-KEM rechnet `lib/mlkem.py`
   (python3-cryptography); ohne das legt das Modul Fassung 1 an.
 - Abdruck im Link = SHA-256 über die rohen Schlüsselbytes (beide Fassungen), Base64url, 22 Zeichen.
+- **Bewertung** (Kennung `Bewertung::KENNUNG`) nutzt dieselben Fassungen (Fassung 2 ab Briefkasten beta.12). **Online-Anfrage der Homepage** ebenso, aber mit
+  Info `praxisherz-anfrage-v1|v2` und Zusatzdaten = Info ohne Kennung; Fassung 2 ab Plugin 0.9.0. Beide behalten nach der Umstellung den alten geheimen
+  Teil für Pakete der Fassung 1, die noch beim Briefkasten bzw. in WordPress liegen.
 
 ## Anzeige am Unterschriftenpad (Fragebogen → Signatur)
 
