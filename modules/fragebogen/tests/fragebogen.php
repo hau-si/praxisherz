@@ -6,7 +6,7 @@ function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER
 $repo = dirname(__DIR__, 3);
 require $repo . '/core/php/modul/Kienzle.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleFragebogen\{Bewertung, BewertungAnsicht, Boegen, Einladungen, Mlkem, Muster, Pdf, Postfach, Pruefung, Rechnungsversand, Speicher, Start, Tablets};
+use KienzleFragebogen\{Bewertung, BewertungAnsicht, Ansicht, Boegen, Einladungen, Mlkem, Muster, Pdf, Postfach, Pruefung, Rechnungsversand, Speicher, Start, Tablets};
 
 $dir = sys_get_temp_dir() . '/fragebogen-test-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schluessel', 'verbindungen', 'ausgang', 'bk/daten'] as $d) mkdir("$dir/$d", 0700, true);
@@ -292,6 +292,15 @@ Mlkem::$python = '/nonexistent/python3';
 $alt = Einladungen::anlegen($k, $aufnahme['id'], $patient, true, 'anna');
 Mlkem::$python = null;
 check(strlen((string)base64_decode(Einladungen::eins($alt['id'])['schluessel'], true)) === 91, 'Einladung im Ersatzverfahren');
+// Grund eines Fehlschlags erscheint (maskiert) im Hinweis der Startseite
+file_put_contents("$dir/kaputt.sh", "#!/bin/sh\necho 'Traceback (most recent call last):' >&2\necho 'ImportError: <kaputt> & weg' >&2\nexit 1\n");
+chmod("$dir/kaputt.sh", 0700);
+Mlkem::$python = "$dir/kaputt.sh";
+check(!Mlkem::verfuegbar() && Mlkem::fehler() === 'ImportError: <kaputt> & weg', 'Fehlermeldung gemerkt: ' . Mlkem::fehler());
+$hinweis = (new ReflectionMethod(Ansicht::class, 'verschluesselung'))->invoke(null);
+check(str_contains($hinweis, 'ImportError: &lt;kaputt&gt; &amp; weg'), 'Meldung maskiert im Hinweis: ' . $hinweis);
+Mlkem::$python = null;
+check(Mlkem::verfuegbar(), 'Python-Weg wieder verfügbar');
 $hy = Einladungen::anlegen($k, $aufnahme['id'], $patient, true, 'anna');
 check(Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel')['ok'], 'beide hochgeladen');
 foreach ([[$alt['id'], $alt['id'], 1], [$hy['id'], $alt['id'], 0]] as [$ziel, $schl, $soll]) {
