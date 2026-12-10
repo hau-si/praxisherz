@@ -3688,9 +3688,10 @@ final class Web {
         return $out;
     }
 
-    /** Sollzustand für die Agents: Programme, Startkontexte, Drucker, Zertifizierungsstelle, Ablage der GDT-Datei. */
+    /** Sollzustand für die Agents: Programme, Startkontexte, Drucker, Zertifizierungsstelle, Ablage der GDT-Datei.
+     *  Zuordnungen als Objekt: leer wären sie sonst `[]`, und Agents bis 2.7.1 lesen dann gar keinen Sollzustand. */
     private function agentSoll(): array {
-        return ['server_url' => $this->serverUrl(), 'server_ips' => $this->serverIps(), 'launcher_key' => $this->st()->key(), 'programme' => $this->agentProgramme(), 'kontexte' => $this->starterKontexte(), 'drucker' => $this->starterDrucker(),
+        return ['server_url' => $this->serverUrl(), 'server_ips' => $this->serverIps(), 'launcher_key' => $this->st()->key(), 'programme' => (object)$this->agentProgramme(), 'kontexte' => (object)$this->starterKontexte(), 'drucker' => $this->starterDrucker(),
             'ca' => (string)@file_get_contents(self::$caFile), 'gdt' => ['ordner' => 'C:\\Praxisherz\\GDT'], 'karte' => ['an' => $this->karten()->an()]];
     }
 
