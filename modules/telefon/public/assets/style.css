@@ -243,3 +243,11 @@ a.tf-knoten:hover { background: #f1f5f4; }
 @media (max-width: 760px) { .tf-sms-seite { grid-template-columns: minmax(0, 1fr); } }
 .tf-sms-zahl { display: block; margin: -4px 0 8px; }
 .tf-sms-zahl.viel { font-weight: 700; }
+/* Einfacher Ablauf und KI-Zusammenfassung (beta.76) */
+.tf-form label.tf-wahl { display: flex; gap: 8px; align-items: center; font-weight: 400; }
+.tf-zu { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; }
+.tf-ki-warnung p { margin: 6px 0 0; }
+.tf-form.tf-ki { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.tf-kommentare li.tf-k-ki { background: #e6eefb; border-radius: 6px; padding: 4px 6px; }
+.tf-stimme { display: grid; gap: 6px; margin: 8px 0; }
+.tf-stimme button { justify-self: start; }

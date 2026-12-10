@@ -1,0 +1,59 @@
+#!/usr/bin/python3 -B
+"""Ansagen des einfachen Sprachablaufs erzeugen (lib/kzf_einfach.py): feste Texte und „Praxis geschlossen“ je Zeitabschnitt
+aus Praxis → Öffnungszeiten der Basis. Aufgerufen von lib/ansagen-auftrag („erzeugen“) und lib/zeiten-abgleich (täglich, bei Änderungen)."""
+import json
+import os
+import sys
+from pathlib import Path
+
+DATA = Path(os.environ.get('KIENZLE_DATEN', '/var/lib/kienzle/telefon'))
+_venv = DATA / 'piper' / 'venv' / 'bin' / 'python'
+if _venv.is_file() and not os.environ.get('KIENZLE_PIPER_UMGEBUNG'):
+    os.environ['KIENZLE_PIPER_UMGEBUNG'] = '1'
+    os.execv(str(_venv), [str(_venv), '-B', *sys.argv])
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import anlage  # noqa: E402
+import kzf_einfach  # noqa: E402
+
+VERBINDUNG = Path(os.environ.get('KIENZLE_VERBINDUNG', '/etc/kienzle/verbindungen/module/telefon.json'))
+QUELLE = 'praxisherz-zeiten'
+
+
+def paket() -> dict | None:
+    try:
+        p = json.loads(VERBINDUNG.read_text(encoding='utf-8')).get('zeiten')
+    except (OSError, ValueError, AttributeError):
+        return None
+    return p if isinstance(p, dict) and p.get('format') == 1 else None
+
+
+def main() -> int:
+    if not anlage.KZF_CONFIG.is_file() or kzf_einfach.lesen(anlage.KZF_DATA) is None:
+        print('einfacher Ablauf aus')
+        return 0
+    _, _, load_config, *_ = anlage._kienzlefon()
+    config = load_config(anlage.KZF_CONFIG)
+    if config.tts.engine == 'piper' and not anlage.piper_bereit():
+        print('Ansagen des einfachen Ablaufs warten: keine Sprachausgabe eingerichtet')
+        return 0
+    eigene = set()
+    root = config.paths.prompt_masters / 'sonderansagen'
+    if root.is_dir() and not root.is_symlink():
+        for d in root.iterdir():
+            try:
+                if d.is_dir() and json.loads((d / 'metadata.json').read_text(encoding='utf-8')).get('quelle') == QUELLE:
+                    eigene.add(d.name)
+            except (OSError, ValueError, AttributeError):
+                continue
+    print(kzf_einfach.erzeugen(config, anlage.KZF_DATA, paket(), eigene=eigene))
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except Exception as e:  # noqa: BLE001
+        print(f'Fehler: {str(e)[:300]}', file=sys.stderr)
+        sys.exit(1)

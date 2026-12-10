@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.222
+
+- Suche: Einträge „KI-Zusammenfassung“, „Einfacher Telefonablauf“ und „Ansage bei geschlossener Praxis“ und „Google-Stimme“ (Telefon beta.76). „Neu in Praxisherz“ und
+  Versionstabelle im README. Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.221
 
 - „Neu in Praxisherz“: Kachel „Feedback“ in der Online-Anfrage der Homepage (Homepage beta.26). Versionstabelle im README. Sonst keine Änderung an der Basis.

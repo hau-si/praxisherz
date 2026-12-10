@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.22.0-beta.222",
+    "punkte": [
+      {"titel": "Telefon: einfacher Ablauf", "text": "Anrufer wählen 1 für Rezept oder Überweisung, 2 für einen Terminwunsch, 3 für die Praxis und 9 für medizinisches Fachpersonal. Bei bekannter Nummer fragt das Telefon nur den Namen. Ist die Praxis zu, nennt es Vertretung bzw. Bereitschaftsdienst und wann Sie wieder da sind. Tasten und Texte stellen Sie im Sprachablauf ein.", "link": "/telefon/sprachmenue", "modul": "telefon"},
+      {"titel": "Telefon: KI-Zusammenfassung (freiwillig)", "text": "Ein Admin kann unter Telefon → Einstellungen → KI-Zusammenfassung einen KI-Dienst einrichten: eigener KI-Server, IONOS (Rechenzentrum in Deutschland) oder OpenAI. Für externe Dienste braucht es vorher einen Vertrag zur Auftragsverarbeitung; die Seite erklärt, was zu beachten ist.", "link": "/telefon/einstellungen?b=ki", "modul": "admin"},
+      {"titel": "Telefon: Google-Stimme anhören", "text": "Unter Telefon → Einstellungen → Sprachmenü und Stimme wählen Sie die Google-Stimme aus einer Liste und hören vorher eine kurze Probe. Nach dem Speichern werden die Ansagen mit der neuen Stimme erzeugt.", "link": "/telefon/einstellungen?b=sprachmenue", "modul": "admin"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.221",
     "punkte": [
       {"titel": "Homepage: Feedback", "text": "In der Online-Anfrage gibt es die Kachel „Feedback“. Sie führt zur anonymen Praxis-Bewertung und erscheint, sobald „Praxis bewerten“ eingerichtet ist.", "link": "/homepage/einrichtung#bewertung", "modul": "homepage"}
