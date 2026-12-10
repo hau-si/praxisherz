@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.239
+
+- Gemeinsam mit Personal 0.1.0-beta.33 (Schalter für Fortbildungen und Nachweise); in der Basis nur Versionsstand und „Neu in Praxisherz“.
+
 ## 0.22.0-beta.238
 
 - **Öffnungszeiten wurden seit Basis beta.167 nicht mehr verteilt:** Das Paket enthält seitdem `feiertage`, der Dienst

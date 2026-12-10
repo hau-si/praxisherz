@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.239",
+    "punkte": [
+      {"titel": "Fortbildungen und Nachweise per Schalter", "text": "Unter Personal → Einstellungen → Fortbildungen und Nachweise schalten Sie jede Art direkt in der Liste ein oder aus. Ausgeschaltete Arten erscheinen nicht mehr beim Eintragen und unter Fristen; vorhandene Einträge bleiben.", "link": "/personal/einstellungen#arten", "modul": "personal"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.237",
     "punkte": [
       {"titel": "Praxis bewerten am Tablet geht wieder", "text": "Nach der Umstellung der Verschlüsselung ließ sich die Praxis am Tablet im Wartezimmer nicht mehr bewerten. Das Tablet übernimmt den neuen Schlüssel jetzt von selbst, sobald der Briefkasten auf dem Webspace aktualisiert ist.", "link": "/fragebogen/einstellungen#tablets", "modul": "fragebogen"}
