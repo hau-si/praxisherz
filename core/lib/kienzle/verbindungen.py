@@ -548,15 +548,20 @@ def distribute(config: dict) -> list[str]:
         if 'google_beitraege' in ids:
             # Beiträge im Google-Unternehmensprofil: das Modul legt die gewünschten Beiträge in seinem Ordner ab (auftrag.json),
             # kienzle-google-beitraege überträgt sie mit dem Zugang der Basis und schreibt den Stand nach /etc/kienzle/verbindungen/google/<id>.json.
-            GOOGLE_SPOOL.mkdir(mode=0o755, parents=True, exist_ok=True)
             try:
+                GOOGLE_SPOOL.mkdir(mode=0o755, parents=True, exist_ok=True)
                 _eigener_ordner(GOOGLE_SPOOL / mid, group, group if CHOWN else None)
+                ordner_da = True
+            except OSError as e:   # die übrigen Verbindungen des Moduls bleiben davon unberührt
+                notes.append(f'{mid}: Ordner für Google-Beiträge nicht anlegbar ({e.strerror or e})')
+                ordner_da = False
             except Fehler as e:
                 notes.append(f'{mid}: {e}')
-                continue
-            g = config.get('google') or {}
-            out['google_beitraege'] = {'ordner': str(GOOGLE_SPOOL / mid), 'stand': str(GOOGLE_STAND / f'{mid}.json'),
-                                       'verbunden': bool(g.get('ort')), 'titel': g.get('titel', '')}
+                ordner_da = False
+            if ordner_da:
+                g = config.get('google') or {}
+                out['google_beitraege'] = {'ordner': str(GOOGLE_SPOOL / mid), 'stand': str(GOOGLE_STAND / f'{mid}.json'),
+                                           'verbunden': bool(g.get('ort')), 'titel': g.get('titel', '')}
         _write(ETC / 'module' / f'{mid}.json', out, 0o640, group)
         wanted.add(f'{mid}.json')
     for old in (ETC / 'module').glob('*.json') if (ETC / 'module').is_dir() else []:
