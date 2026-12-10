@@ -5,7 +5,7 @@ declare(strict_types=1);
  * (auth_request) und Benutzer, Rolle und Rechte als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTelefon\{Akte, Anlage, Ansicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge};
+use KienzleTelefon\{Akte, Anlage, Einfach, Ki, Stimmprobe, Ansicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -181,6 +181,24 @@ try {
         readfile($file);
         exit;
     }
+    if ($rel === '/stimmprobe') {
+        // Hörprobe einer Google-Stimme: nur ein fester Beispielsatz geht an Google (zwischengespeichert).
+        if (!$admin) $k->verweigern();
+        try {
+            $mp3 = Stimmprobe::mp3($k, (string)($_GET['stimme'] ?? ''), (string)($_GET['tempo'] ?? ''));
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            http_response_code(422);
+            header('Content-Type: text/plain; charset=utf-8');
+            header('Cache-Control: no-store');
+            echo $e->getMessage();
+            exit;
+        }
+        header('Content-Type: audio/mpeg');
+        header('Cache-Control: private, max-age=3600');
+        header('Content-Length: ' . strlen($mp3));
+        echo $mp3;
+        exit;
+    }
     if ($rel === '/anrufe/stand') {
         // Live-Übersicht als HTML-Ausschnitt (alle paar Sekunden von assets/app.js abgefragt), frisch aus Asterisk.
         if (!$darfAnrufe) $k->verweigern();
@@ -243,9 +261,9 @@ try {
         try {
             $aktion = (string)($_POST['aktion'] ?? '');
             $vorgaengeAktionen = ['vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen',
-                'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'akte-vergessen'];
+                'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'akte-vergessen', 'vorgang-ki'];
             $vorgang = in_array($aktion, $vorgaengeAktionen, true);
-            $nur = ['nebenstelle-speichern', 'sprachmenue-texte', 'wartemusik', ...$vorgaengeAktionen, 'rufgruppe-schalten', 'anrufen', 'mein-telefon', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen'];
+            $nur = ['nebenstelle-speichern', 'sprachmenue-texte', 'einfach-speichern', 'wartemusik', ...$vorgaengeAktionen, 'rufgruppe-schalten', 'anrufen', 'mein-telefon', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen'];
             // Wer nur Rücksprachen bekommt (Recht „ruecksprache“ ohne „vorgaenge“), darf nur antworten und kommentieren – und nur bei Anliegen zur Rücksprache.
             $rsStatus = $vorgang ? Vorgaenge::stand((string)($_POST['id'] ?? ''))['status'] : '';
             $vorgangErlaubt = $darfVorgaenge ? ($aktion !== 'vorgang-zurueck' || $darfRuecksprache || $admin)
@@ -258,14 +276,16 @@ try {
                 $aktion === 'mein-telefon' => ($darfWaehlen || $darfAnrufe) && $rel === '/anrufe',
                 $aktion === 'antworttexte-speichern' => $darfVorgaenge && $rel === '/antworttexte',
                 in_array($aktion, ['buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen'], true) => $darfBuch && $rel === '/telefonbuch',
-                in_array($aktion, ['sprachmenue-texte', 'wartemusik'], true) => $darfSprachmenue && $rel === '/sprachmenue',
+                in_array($aktion, ['sprachmenue-texte', 'einfach-speichern', 'wartemusik'], true) => $darfSprachmenue && $rel === '/sprachmenue',
+                $aktion === 'ki-speichern' => $admin && $rel === '/einstellungen',
                 default => $darfNebenstellen,
             };
             if (!$erlaubt) throw new InvalidArgumentException('Dafür fehlt das Recht.');
             $neu = match ($aktion) {
-                'sprachmenue-texte', 'wartemusik', 'rufgruppe-schalten', 'rufgruppen-speichern', 'anrufen', 'mein-telefon', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen' => null,
+                'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'rufgruppe-schalten', 'rufgruppen-speichern', 'anrufen', 'mein-telefon', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen' => null,
                 'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen', 'vorgang-ruecksprache', 'vorgang-zurueck',
-                'vorgang-akte', 'akte-vergessen' => null,
+                'vorgang-akte', 'akte-vergessen', 'vorgang-ki' => null,
+                'einfach-speichern' => Einfach::speichern($cfg, $_POST),
                 'whisper-einrichten' => Anlage::whisperWahl($cfg, $_POST),
                 'leitung-speichern' => Anlage::leitungSpeichern($cfg, $_POST, $k),
                 'leitung-loeschen' => Anlage::leitungLoeschen($cfg, (string)($_POST['id'] ?? '')),
@@ -336,6 +356,7 @@ try {
                         return 'Akteneintrag in T2med geschrieben.';
                     })(),
                     'akte-vergessen' => (function () use ($k) { Akte::vergessen($k); return 'Patient aus T2med vergessen.'; })(),
+                    'vorgang-ki' => (function () use ($k, $id) { Ki::zusammenfassen($k, $id); return 'KI-Zusammenfassung steht bei den Kommentaren.'; })(),
                     default => (function () use ($k, $id) { Vorgaenge::anliegenAbhaken($k, $id, (int)($_POST['nr'] ?? -1), ($_POST['an'] ?? '') === '1'); return 'Gespeichert.'; })(),
                 };
                 if ($aktion === 'vorgang-sms' && !empty($_POST['erledigt'])) { Vorgaenge::verschieben($id); $meldung .= ' Anliegen als erledigt markiert.'; }
@@ -347,6 +368,17 @@ try {
             } elseif ($aktion === 'whisper-entfernen') {
                 Anlage::auftrag('whisper-entfernen');
                 $meldung = 'Whisper wird entfernt.';
+            } elseif ($aktion === 'ki-speichern') {
+                $meldung = Ki::speichern($k, $_POST);
+            } elseif ($aktion === 'einfach-speichern') {
+                $r = Anlage::speichern($neu, $k);
+                $cfg = $neu;
+                $meldung = 'Gespeichert.';
+                if (($neu['kienzlefon']['aktiv'] ?? false) && Einfach::einstellungen($neu)['an'] && Anlage::ttsBereit()) {
+                    try { Anlage::auftrag('erzeugen'); $meldung .= ' Die Ansagen werden jetzt neu erzeugt (einige Minuten).'; }
+                    catch (InvalidArgumentException) { $meldung .= ' Ein Auftrag läuft noch; bitte danach unter Einstellungen → Sprachmenü und Stimme „Ansagen erzeugen“ wählen.'; }
+                }
+                if (!($r['laeuft'] ?? false)) $meldung .= ' Hinweis: Die Telefonanlage läuft gerade nicht.';
             } elseif ($aktion === 'sprachmenue-texte') {
                 $meldung = Anlage::sprachmenueSchreiben($_POST, $k);
             } elseif ($aktion === 'wartemusik') {
@@ -379,13 +411,19 @@ try {
                 $zugang = ['nummer' => $nr, 'passwort' => Anlage::nebenstellePasswort($cfg, $nr, $k)];
             } else {
                 $r = Anlage::speichern($neu, $k);
+                $stimmeAlt = ($cfg['kienzlefon']['google']['stimme'] ?? '') . '|' . ($cfg['kienzlefon']['google']['tempo'] ?? '');
                 $cfg = $neu;
+                $stimmeNeu = $aktion === 'sprachmenue-speichern' && $stimmeAlt !== ($neu['kienzlefon']['google']['stimme'] ?? '') . '|' . ($neu['kienzlefon']['google']['tempo'] ?? '');
                 $meldung = match ($aktion) {
                     'leitung-loeschen' => 'Leitung gelöscht.', 'nebenstellen-anlegen' => 'Telefone angelegt. Die Zugangsdaten stehen unter „Zugang“.',
                     'nebenstelle-loeschen' => 'Nebenstelle gelöscht.', 'prov-schluessel-neu' => 'Neuer Schlüssel vergeben. Die Adresse für die Telefone hat sich geändert.', 'passwort-neu' => 'Neues Passwort vergeben. Das Telefon bitte neu einrichten.',
                     default => 'Gespeichert.',
                 } . (($r['neustart'] ?? false) ? ' Die Anlage startet neu, sobald kein Gespräch mehr läuft.' : '')
                   . (!($r['laeuft'] ?? false) ? ' Hinweis: Die Telefonanlage läuft gerade nicht; die Einstellungen gelten beim nächsten Start.' : '');
+                // Andere Google-Stimme oder anderes Tempo: Ansagen von selbst neu erzeugen, wenn Google sie spricht.
+                if ($stimmeNeu && ($neu['kienzlefon']['aktiv'] ?? false) && (($neu['kienzlefon']['tts'] ?? '') === 'google' || Anlage::googleErsatz()) && Anlage::ttsBereit()) {
+                    try { Anlage::auftrag('erzeugen', true); $meldung .= ' Die Ansagen werden mit der neuen Stimme erzeugt.'; } catch (InvalidArgumentException | RuntimeException) {}
+                }
             }
         } catch (InvalidArgumentException | RuntimeException $e) {
             $fehler = $e->getMessage();

@@ -1,0 +1,145 @@
+<?php
+declare(strict_types=1);
+// Modul telefon: KI-Zusammenfassung (src/Ki.php) und Einstellungen des einfachen Ablaufs (src/Einfach.php). Nur erfundene Daten;
+// die KI-Schnittstelle ist nachgestellt (Ki::$http), es geht nichts ins Internet.
+require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require dirname(__DIR__) . '/src/bootstrap.php';
+use KienzleTelefon\{Anlage, Ansicht, Einfach, Ki, Stimmprobe, Vorgaenge};
+
+set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { if (!(error_reporting() & $no)) return false; throw new ErrorException($msg, 0, $no, $file, $line); });
+function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+function wirft(callable $f, string $msg, string $text = ''): void {
+    try { $f(); } catch (InvalidArgumentException $e) { if ($text === '' || str_contains($e->getMessage(), $text)) return; fwrite(STDERR, "FEHLER: $msg (Meldung: {$e->getMessage()})\n"); exit(1); }
+    fwrite(STDERR, "FEHLER: $msg\n"); exit(1);
+}
+
+$dir = sys_get_temp_dir() . '/tf-ki-' . bin2hex(random_bytes(4));
+mkdir("$dir/daten", 0700, true);
+mkdir("$dir/schluessel", 0700);
+file_put_contents("$dir/schluessel/telefon.key", bin2hex(random_bytes(32)));
+register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
+Anlage::$data = "$dir/daten";
+$server = ['KIENZLE_BENUTZER' => 'admin', 'KIENZLE_NAME' => 'Erika%20Beispiel', 'KIENZLE_ROLLE' => 'admin', 'KIENZLE_CSRF' => 'c' . str_repeat('0', 31), 'REQUEST_URI' => '/telefon/einstellungen'];
+$k = new KienzleModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
+
+// ---- Einstellungen: aus, lokal, extern nur mit Bestätigung ----
+check(!Ki::an() && Ki::laden()['anbieter'] === 'aus', 'Vorgabe aus');
+check(!Ki::extern(['anbieter' => 'lokal', 'url' => 'http://10.1.2.3:11434/v1']) && !Ki::extern(['anbieter' => 'lokal', 'url' => 'http://ki.praxis.internal:8080/v1'])
+    && !Ki::extern(['anbieter' => 'lokal', 'url' => 'http://localhost:11434/v1']), 'Praxisnetz erkannt');
+check(Ki::extern(['anbieter' => 'lokal', 'url' => 'https://ki.example.org/v1']) && Ki::extern(['anbieter' => 'openai', 'url' => '']), 'Extern erkannt');
+wirft(fn() => Ki::speichern($k, ['anbieter' => 'lokal', 'url' => 'ftp://10.1.2.3/', 'modell_text' => 'llama3.1:8b']), 'nur http(s)', 'Adresse');
+wirft(fn() => Ki::speichern($k, ['anbieter' => 'lokal', 'url' => 'http://ki.example.org/v1', 'modell_text' => 'm', 'datenschutz' => '1']), 'extern nur https', 'https');
+wirft(fn() => Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1-mini']), 'OpenAI braucht Schlüssel', 'API-Schlüssel');
+wirft(fn() => Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1-mini', 'schluessel' => 'sk-nurtest-12345678']), 'Warnung muss bestätigt sein', 'Datenschutz');
+check(!is_file("$dir/daten/ki.json"), 'Ohne Bestätigung nichts gespeichert');
+// Lokal: ohne Bestätigung
+$m = Ki::speichern($k, ['anbieter' => 'lokal', 'url' => 'http://10.1.2.3:11434/v1', 'modell_text' => 'llama3.1:8b', 'ton' => 'lokal']);
+check($m === 'Gespeichert.' && Ki::an() && Ki::laden()['bestaetigt'] === null, 'Eigener Server ohne Bestätigung');
+// OpenAI mit Bestätigung: Name und Zeit vermerkt, Schlüssel verschlüsselt
+$m = Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1-mini', 'schluessel' => 'sk-nurtest-12345678', 'datenschutz' => '1', 'ton' => 'anbieter', 'modell_ton' => 'gpt-4o-mini-transcribe']);
+$e = Ki::laden();
+check(str_contains($m, 'Bestätigung') && ($e['bestaetigt']['von'] ?? '') === 'admin' && ($e['bestaetigt']['name'] ?? '') === 'Erika Beispiel' && ($e['bestaetigt']['ziel'] ?? '') === Ki::OPENAI, 'Bestätigung vermerkt');
+check(!str_contains((string)file_get_contents("$dir/daten/ki.json"), 'sk-nurtest') && (fileperms("$dir/daten/ki.json") & 0777) === 0600, 'Schlüssel verschlüsselt, Datei 0600');
+// IONOS: extern, Schlüssel Pflicht, feste Adresse, eigene Bestätigung (anderes Ziel als OpenAI)
+check(Ki::extern(['anbieter' => 'ionos', 'url' => '']) && Ki::basis(['anbieter' => 'ionos', 'url' => 'http://10.1.2.3/v1']) === Ki::IONOS, 'IONOS extern mit fester Adresse');
+wirft(fn() => Ki::speichern($k, ['anbieter' => 'ionos', 'modell_text' => 'meta-llama/Llama-3.3-70B-Instruct', 'schluessel_entfernen' => '1']), 'IONOS braucht Schlüssel', 'IONOS');
+wirft(fn() => Ki::speichern($k, ['anbieter' => 'ionos', 'modell_text' => 'meta-llama/Llama-3.3-70B-Instruct']), 'IONOS: neue Bestätigung', 'Datenschutz');
+Ki::speichern($k, ['anbieter' => 'ionos', 'modell_text' => 'meta-llama/Llama-3.3-70B-Instruct', 'datenschutz' => '1']);
+check((Ki::laden()['bestaetigt']['ziel'] ?? '') === Ki::IONOS && Ki::laden()['modell_text'] === 'meta-llama/Llama-3.3-70B-Instruct', 'IONOS gespeichert');
+Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1-mini', 'datenschutz' => '1', 'ton' => 'anbieter', 'modell_ton' => 'gpt-4o-mini-transcribe']);
+// Erneut speichern ohne Haken: bleibt bestätigt (gleiches Ziel); Wechsel auf fremden Server verlangt neue Bestätigung
+Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1', 'ton' => 'lokal']);
+check(Ki::laden()['modell_text'] === 'gpt-4.1' && Ki::laden()['schluessel'] !== '' && is_array(Ki::laden()['bestaetigt']), 'Schlüssel und Bestätigung bleiben');
+wirft(fn() => Ki::speichern($k, ['anbieter' => 'lokal', 'url' => 'https://ki.example.org/v1', 'modell_text' => 'm']), 'Neues externes Ziel = neue Bestätigung', 'Datenschutz');
+wirft(fn() => Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1', 'prompt' => str_repeat('x', Ki::MAX_PROMPT + 1)]), 'Prompt-Länge', 'höchstens');
+wirft(fn() => Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt 4; rm']), 'Modellname geprüft', 'Modell');
+
+// ---- Seite: Warnung sichtbar, Haken Pflicht im Formular ----
+Ansicht::$cfg = Anlage::laden();
+Ansicht::$admin = true;
+Ansicht::$bereich = 'ki';
+$html = Ansicht::einstellungen(Anlage::laden(), [], 'c' . str_repeat('0', 31), true, null, null, 'telefon.example.org', null, null);
+check(str_contains($html, 'Auftragsverarbeitung') && str_contains($html, '§ 203 StGB') && str_contains($html, 'bestätigt von Erika Beispiel'), 'Datenschutz-Hinweise auf der Seite');
+check(!str_contains($html, 'sk-nurtest'), 'Schlüssel nicht auf der Seite');
+
+// ---- Zusammenfassen: nur das Anliegen geht hinaus ----
+Vorgaenge::schluesselSicherstellen($k);
+$pub = "$dir/daten/kienzlefon/telepraxis-public.pem";
+$py = 'import sys; from pathlib import Path; from zoneinfo import ZoneInfo; sys.path.insert(0, sys.argv[1]);'
+    . ' from kienzlefon.crypto import TelepraxisEncryptor;'
+    . ' e = TelepraxisEncryptor(Path(sys.argv[2]), Path(sys.argv[3]), ZoneInfo("Europe/Berlin"));'
+    . ' e.write_payload({"typ": "sonstiges", "id": "+4930123456", "telefon": "+4930123456", "vorname": "Max", "nachname": "Mustermann", "geburtsdatum": "1. April 1970",'
+    . ' "anliegen": "Ich brauche Ramipril 5 mg, 100 Stück.", "_kienzlefon": {"vorgang_id": "20261210_091400_000001", "ivr_kategorie": "rezept_ueberweisung",'
+    . ' "erstellt_am": "2026-12-10T09:14:00+01:00", "audio": []}}, "20261210_091400_000001")';
+exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus, $rc);
+check($rc === 0, 'Kienzlefon verschlüsselt: ' . implode("\n", $aus));
+$v = Vorgaenge::liste($k)[0];
+check(Vorgaenge::typText($v) === 'Rezept/Überweisung', 'Art des einfachen Ablaufs: ' . Vorgaenge::typText($v));
+$gesendet = [];
+Ki::$http = function (string $url, array $kopf, string|array $koerper) use (&$gesendet): array {
+    $gesendet[] = [$url, $kopf, $koerper];
+    return [200, json_encode(['choices' => [['message' => ['content' => 'Rezept: Ramipril 5 mg, N3. Nicht dringend.']]]])];
+};
+$text = Ki::zusammenfassen($k, '20261210_091400_000001');
+check($text === 'Rezept: Ramipril 5 mg, N3. Nicht dringend.' && count($gesendet) === 1, 'Zusammenfassung (ohne Aufnahme: Text von Whisper)');
+[$url, $kopf, $koerper] = $gesendet[0];
+check($url === 'https://api.openai.com/v1/chat/completions' && in_array('Authorization: Bearer sk-nurtest-12345678', $kopf, true), 'Adresse und Schlüssel');
+$d = json_decode((string)$koerper, true);
+$alles = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+check(str_contains($alles, 'Ramipril') && str_contains($alles, 'Rezept/Überweisung') && $d['model'] === 'gpt-4.1' && $d['messages'][0]['content'] === Ki::PROMPT, 'Anliegen und Prompt gesendet: ' . $alles);
+foreach (['Max', 'Mustermann', '1970', '123456'] as $geheim) check(!str_contains($alles, $geheim), "Keine Patientendaten hinaus ($geheim)");
+$v = Vorgaenge::liste($k)[0];
+$kom = end($v['kommentare']);
+check(($kom['art'] ?? '') === 'ki' && $kom['text'] === $text && str_contains($kom['name'], 'KI (gpt-4.1)'), 'Ergebnis als Kommentar');
+check(!str_contains((string)@file_get_contents(glob("$dir/daten/kienzlefon/vorgaenge/*.kommentare")[0] ?? ''), 'Ramipril'), 'Kommentar verschlüsselt');
+// Fehler der Schnittstelle: Meldung ohne Inhalte
+Ki::$http = fn() => [401, json_encode(['error' => ['message' => 'Incorrect API key provided']])];
+try { Ki::zusammenfassen($k, '20261210_091400_000001'); check(false, 'Fehler erwartet'); }
+catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'HTTP 401') && str_contains($e->getMessage(), 'Incorrect API key'), 'Fehlermeldung: ' . $e->getMessage()); }
+// Aus: kein Versand
+file_put_contents("$dir/daten/ki.json", json_encode(['anbieter' => 'aus'] + Ki::leer()));
+wirft(fn() => Ki::zusammenfassen($k, '20261210_091400_000001'), 'Aus = nichts senden', 'nicht eingeschaltet');
+
+// ---- Teile: Aufnahmen nur der Anliegenfelder ----
+$teile = Ki::teile(['id' => 'x', 'daten' => ['vorname' => 'Max', 'grund' => 'Kontrolle', 'anliegen_liste' => [['typ' => 'termin', 'grund' => 'Impfung', 'nachname' => 'Mustermann']]]], 'lokal');
+check(array_column($teile, 'text') === ['Kontrolle', 'Impfung'], 'Nur Anliegenfelder: ' . json_encode($teile));
+
+// ---- Einfacher Ablauf: Einstellungen aus dem Formular ----
+$cfg = Anlage::laden();
+check(Einfach::einstellungen($cfg)['an'] && Einfach::einstellungen($cfg)['tasten'] === Einfach::TASTEN, 'Vorgabe: einfach an, Tasten 1/2/3/9');
+$cfg = Einfach::speichern($cfg, ['taste' => ['praxis' => '', 'fach' => '0'], 'text' => ['danke' => "Vielen\nDank!", 'vorname' => Einfach::TEXTE['vorname'][1], 'unbekannt' => 'x']]);
+$e = Einfach::einstellungen($cfg);
+check($e['tasten'] === ['rezept' => '1', 'termin' => '2', 'praxis' => '', 'fach' => '0'] && $e['texte'] === ['danke' => 'Vielen Dank!'], 'Tasten und Texte: ' . json_encode($e));
+wirft(fn() => Einfach::speichern($cfg, ['taste' => ['termin' => '1']]), 'Taste doppelt', 'nur einmal');
+wirft(fn() => Einfach::speichern($cfg, ['taste' => ['rezept' => '', 'termin' => '']]), 'Rezept oder Termin nötig', 'Mindestens');
+wirft(fn() => Einfach::speichern($cfg, ['taste' => ['rezept' => '*']]), 'Nur Ziffern', 'Ziffer');
+check(!Einfach::einstellungen(Einfach::speichern($cfg, ['ablauf' => 'ausfuehrlich']))['an'], 'Zurück auf ausführlich');
+$cfg = Einfach::speichern($cfg, ['text' => ['danke' => '']]);
+check(Einfach::einstellungen($cfg)['texte'] === [], 'Leer = Vorgabe');
+
+// ---- Google-Stimme: Auswahl und Hörprobe (nachgestellt, nur der feste Satz geht hinaus) ----
+check(count(Stimmprobe::STIMMEN) === 30 && isset(Stimmprobe::auswahl('')[Stimmprobe::VORGABE]), '30 Stimmen mit Vorgabe');
+check(array_key_first(Stimmprobe::auswahl('de-DE-Neural2-B')) === 'de-DE-Neural2-B', 'Eigene Stimme bleibt wählbar');
+wirft(fn() => Stimmprobe::mp3($k, 'de-DE-Chirp3-HD-Kore', '1'), 'Ohne Schlüssel keine Probe', 'Google-API-Schlüssel');
+wirft(fn() => Stimmprobe::mp3($k, '../x', '1'), 'Stimme geprüft', 'Stimme');
+wirft(fn() => Stimmprobe::mp3($k, 'de-DE-Chirp3-HD-Kore', '5'), 'Tempo geprüft', 'Sprechtempo');
+$roh = json_decode((string)@file_get_contents("$dir/daten/anlage.json"), true) ?: [];
+$roh['kienzlefon']['google']['schluessel'] = $k->verschluesseln('AIza-nurtest-123', 'google');
+file_put_contents("$dir/daten/anlage.json", json_encode($roh));
+$anfragen = [];
+Stimmprobe::$http = function (string $url, array $kopf, string $koerper) use (&$anfragen): array {
+    $anfragen[] = [$url, $kopf, json_decode($koerper, true)];
+    return [200, json_encode(['audioContent' => base64_encode(str_repeat('ID3', 100))])];
+};
+$mp3 = Stimmprobe::mp3($k, 'de-DE-Chirp3-HD-Kore', '1,1');
+$a = $anfragen[0] ?? null;
+check($mp3 === str_repeat('ID3', 100) && $a[0] === Stimmprobe::URL && in_array('X-Goog-Api-Key: AIza-nurtest-123', $a[1], true)
+    && $a[2]['input']['text'] === Stimmprobe::SATZ && $a[2]['voice']['name'] === 'de-DE-Chirp3-HD-Kore' && $a[2]['audioConfig']['speakingRate'] === 1.1, 'Anfrage an Google: ' . json_encode($a));
+Stimmprobe::mp3($k, 'de-DE-Chirp3-HD-Kore', '1.10');
+check(count($anfragen) === 1 && (fileperms("$dir/daten/stimmproben/de-DE-Chirp3-HD-Kore-1.10.mp3") & 0777) === 0600, 'Zweites Mal aus dem Zwischenspeicher');
+Stimmprobe::$http = fn() => [403, json_encode(['error' => ['message' => 'API key not valid']])];
+try { Stimmprobe::mp3($k, 'de-DE-Chirp3-HD-Puck', ''); check(false, 'Fehler erwartet'); }
+catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'HTTP 403') && str_contains($e->getMessage(), 'API key not valid') && !str_contains($e->getMessage(), 'AIza'), 'Fehlermeldung ohne Schlüssel'); }
+check(!is_file("$dir/daten/stimmproben/de-DE-Chirp3-HD-Puck-0.93.mp3"), 'Fehler wird nicht gespeichert');
+
+echo "Telefon KI und einfacher Ablauf: alles in Ordnung.\n";

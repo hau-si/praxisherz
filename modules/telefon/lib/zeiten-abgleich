@@ -179,7 +179,12 @@ def abgleich(heute: date | None = None) -> str:
     if fehler.get('stand') == stand and 0 <= jetzt - int(fehler.get('zeit') or 0) < FEHLER_PAUSE:
         return 'wartet (letzter Versuch fehlgeschlagen, neuer Versuch nach einer Stunde)'
     try:
-        return _abgleich(p, stand, heute)
+        meldung = _abgleich(p, stand, heute)
+        # Einfacher Ablauf: „Praxis geschlossen“ je Zeitabschnitt (Vertretung, Bereitschaftsdienst, Wiederöffnung) neu erzeugen.
+        r = subprocess.run([str(HERE / 'einfach-erzeugen')], capture_output=True, text=True, timeout=3600, env={**os.environ, 'KIENZLE_DATEN': str(DATA)})
+        if r.returncode != 0:
+            raise RuntimeError('Einfacher Ablauf: ' + (r.stderr or r.stdout).strip()[-300:])
+        return ', '.join(x for x in (meldung, r.stdout.strip()) if x)
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         try:
             _json_schreiben(STAND, {**_lesen(STAND), 'fehler': {'stand': stand, 'zeit': jetzt}}, 0o600)

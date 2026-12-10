@@ -77,6 +77,21 @@ $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'sprachmen
 check(str_contains($o, 'Gespeichert.') && str_contains((string)file_get_contents("$dir/daten/asterisk/etc/extensions-kfx-telefonie.conf"), 'Goto(kienzlefon-entry,s,1)'), 'Sprachmenü über die Seite eingeschaltet');
 // Seite „Sprachmenü“: Zeiten, Texte, Tasten (Recht sprachmenue, echte Prüfung durch Kienzlefon über lib/anlage.py).
 check(str_contains(aufruf($dir, '/telefon/sprachmenue', 'nebenstellen'), '#CODE=403'), 'Sprachmenü ohne Recht');
+// Einfacher Ablauf (Telefon beta.76, Vorgabe): Kette mit Tasten 1/2/3/9, Bausteine einstellbar; danach zurück auf „ausführlich“ für die Tests darunter.
+$o = aufruf($dir, '/telefon/sprachmenue', 'sprachmenue');
+check(str_contains($o, '#CODE=200') && str_contains($o, 'class="tf-knoten blau an" href="/telefon/sprachmenue?b=e-menue#tf-bereich"') && str_contains($o, 'Taste 1: Rezept oder Überweisung')
+    && str_contains($o, 'Taste 2: Terminwunsch') && str_contains($o, 'Taste 3: Mit der Praxis sprechen') && str_contains($o, 'Taste 9: Medizinisches Fachpersonal')
+    && str_contains($o, 'name="taste[rezept]" value="1"') && str_contains($o, 'Ansagen fehlen noch'), 'Einfacher Ablauf: Kette und Tasten');
+check(str_contains(aufruf($dir, '/telefon/sprachmenue?b=e-person', 'sprachmenue'), 'name="text[geburtsdatum]"'), 'Baustein Name und Geburtsdatum');
+check(str_contains(aufruf($dir, '/telefon/sprachmenue?b=e-zu', 'sprachmenue'), 'Praxis → Öffnungszeiten'), 'Baustein Vertretung');
+$o = aufruf($dir, '/telefon/sprachmenue?b=e-menue', 'sprachmenue', 'benutzer', ['aktion' => 'einfach-speichern', 'kienzle-csrf' => $csrf, 'taste' => ['rezept' => '1', 'termin' => '1']]);
+check(str_contains($o, 'nur einmal'), 'Einfach: doppelte Taste abgelehnt');
+$o = aufruf($dir, '/telefon/sprachmenue?b=e-person', 'sprachmenue', 'benutzer', ['aktion' => 'einfach-speichern', 'kienzle-csrf' => $csrf, 'text' => ['danke' => 'Danke und auf Wiederhören.']]);
+check(str_contains($o, 'Gespeichert.') && str_contains($o, 'Danke und auf Wiederhören.') && is_file("$dir/daten/kienzlefon/einfach.json")
+    && str_contains((string)file_get_contents("$dir/daten/kienzlefon/einfach.json"), 'Danke und auf'), 'Einfach: Text gespeichert und an die Anlage gegeben');
+check(str_contains(aufruf($dir, '/telefon/einstellungen', 'nebenstellen', 'benutzer', ['aktion' => 'einfach-speichern', 'kienzle-csrf' => $csrf]), 'fehlt das Recht'), 'Einfach nur mit Recht');
+$o = aufruf($dir, '/telefon/sprachmenue', 'sprachmenue', 'benutzer', ['aktion' => 'einfach-speichern', 'kienzle-csrf' => $csrf, 'ablauf' => 'ausfuehrlich']);
+check(str_contains($o, 'Gespeichert.') && str_contains($o, 'href="/telefon/sprachmenue?b=e-ablauf#tf-bereich"'), 'Zurück auf ausführlich, Umschalter bleibt');
 $o = aufruf($dir, '/telefon/sprachmenue', 'sprachmenue');
 // Sprachablauf als Kette (Telefon beta.56): links die Bausteine als Links, rechts genau ein Bereich.
 check(str_contains($o, '#CODE=200') && str_contains($o, 'Öffnungszeiten') && str_contains($o, 'name="zeit[oeffnungszeiten][montag]"') && !str_contains($o, 'name="ansage[greeting_open]"')
@@ -158,6 +173,10 @@ $o = aufruf($dir, '/telefon/einstellungen', '', 'admin');
 check(str_contains($o, '<small class="einst-gruppe">Anschluss</small>') && str_contains($o, '<small class="einst-gruppe">Anliegen</small>') && str_contains($o, 'data-b="verzeichnis"')
     && substr_count($o, 'class="card tf-bereich"') === 1, 'Einstellungen für Admins: alle Bereiche in der Leiste, genau ein Bereich rechts');
 check(str_contains(aufruf($dir, '/telefon/einstellungen?b=aufnahme', '', 'admin'), 'Whisper einrichten') && str_contains(aufruf($dir, '/telefon/einstellungen?b=sprachmenue', '', 'admin'), 'name="tts"'), 'Bereiche Aufnahme und Sprachmenü');
+$o = aufruf($dir, '/telefon/einstellungen?b=sprachmenue', '', 'admin');
+check(str_contains($o, 'data-stimmprobe="/telefon/stimmprobe"') && str_contains($o, '<option value="de-DE-Chirp3-HD-Enceladus" selected>') && str_contains($o, 'Kore (weiblich)'), 'Stimmenauswahl mit Hörprobe');
+check(str_contains(aufruf($dir, '/telefon/stimmprobe?stimme=de-DE-Chirp3-HD-Kore', 'nebenstellen'), '#CODE=403'), 'Hörprobe nur Admin');
+check(str_contains(aufruf($dir, '/telefon/stimmprobe?stimme=de-DE-Chirp3-HD-Kore', '', 'admin'), 'Google-API-Schlüssel'), 'Hörprobe ohne Schlüssel erklärt');
 check(str_contains(aufruf($dir, '/telefon/anlage', 'vorgaenge'), '#CODE=403'), 'Zustand der Anlage nur mit Recht');
 // Offene Gespräche beenden: nur Admins, nur auf der Seite „Telefonanlage“; läuft die Anlage nicht, kommt eine klare Meldung.
 check(str_contains(aufruf($dir, '/telefon/anlage', 'status,nebenstellen', 'benutzer', ['aktion' => 'kanaele-beenden', 'kienzle-csrf' => $csrf]), 'Das dürfen nur Admins'), 'Kanäle beenden nur für Admins');
