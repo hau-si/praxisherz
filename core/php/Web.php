@@ -2423,8 +2423,22 @@ final class Web {
         return Response::html(V::page('Zugang', $this->accessBody($error, $notice), $this->nav(), $this->config->practice), $error ? 422 : 200);
     }
 
+    /** Schlüsseltausch der Verbindung (von kienzle-web nach `nginx -t` gemerkt): true = X25519MLKEM768, false = klassisch, null = unbekannt. */
+    private function tlsPq(): ?bool {
+        $d = json_decode((string)@file_get_contents($this->config->dataDir . '/tls.json'), true);
+        return is_array($d) && is_bool($d['pq'] ?? null) ? $d['pq'] : null;
+    }
+
+    private function tlsZeile(): string {
+        $pq = $this->tlsPq();
+        return '<p class="muted klein" id="tls-pq">Verschlüsselung der Verbindung (Browser ↔ Server): '
+            . ($pq === true ? '<span class="tag ok">nachquantensicher</span> Schlüsseltausch X25519 + ML-KEM-768 für Browser, die ihn kennen (sonst X25519).'
+                : ($pq === false ? '<span class="tag warn">klassisch</span> Das OpenSSL dieses Servers kennt ML-KEM noch nicht (X25519/P-256). Nach einem Systemupdate schaltet das nächste Praxisherz-Update es von selbst ein.'
+                    : 'noch nicht ermittelt (nach dem nächsten Update oder Modulwechsel).')) . '</p>';
+    }
+
     private function accessBody(?string $error = null, ?string $notice = null): string {
-        return V::error($error) . V::notice($notice) . '<form method="post" action="/verwaltung/zugang">' . V::csrf($this->session['csrf'])
+        return V::error($error) . V::notice($notice) . $this->tlsZeile() . '<form method="post" action="/verwaltung/zugang">' . V::csrf($this->session['csrf'])
             . $this->durationField('idle', 'Abmelden nach … ohne Aktion (5 Minuten bis 1 Jahr)', $this->auth->idleSeconds(), ['min', 'h', 'd'])
             . $this->durationField('max', 'Höchstdauer einer Sitzung (1 Stunde bis 1 Jahr)', $this->auth->maxSeconds(), ['h', 'd'])
             . V::checkbox('personen', '1', 'Auf der Anmeldeseite die Personen zeigen, die zuletzt an diesem PC angemeldet waren (nur Namen, je PC im Browser gemerkt)', ($this->db->setting('login_personen') ?? '1') === '1')

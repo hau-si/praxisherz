@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.41
+
+- **Bewertung nachquantensicher** (Wunsch des Nutzers): Sobald der Briefkasten beta.12 meldet und ML-KEM geht, bekommt die Bewertung einen Hybridschlüssel (X25519 + ML-KEM-768). Damit ändert sich ihr Link: **ältere Aushänge und QR-Codes führen nicht mehr zur Bewertung** (Wunsch des Nutzers); die Bewertungsseite erinnert 60 Tage lang daran, den Aushang neu zu drucken. Der Knopf auf der Homepage stellt sich von selbst um. Bewertungen, die vor der Umstellung abgegeben wurden, bleiben lesbar. Fällt ML-KEM beim Abholen aus, bleiben Bewertungen im Briefkasten liegen statt verworfen zu werden. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.40
 
 - **Nachquantensicher (hybrid), Wunsch des Nutzers:** Neue Einladungen werden mit X25519 + ML-KEM-768 geschützt (Briefkasten beta.11). ML-KEM rechnet `lib/mlkem.py` mit „python3-cryptography“ (neu in den Paketen des Moduls); fehlt es, gilt das bisherige P-256-Verfahren als Ersatz. Unten auf der Startseite zeigt eine Zeile, ob das Hybridverfahren aktiv ist oder das Ersatzverfahren, und wie viele offene Einladungen noch das bisherige nutzen. Bereits verschickte Einladungen bleiben lesbar. Format in `docs/MODUL-SCHNITTSTELLE.md`. Nicht auf der VM geprüft.

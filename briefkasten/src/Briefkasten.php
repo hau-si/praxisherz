@@ -305,11 +305,8 @@ final class Briefkasten {
         if ($alter < self::BEWERTUNG_MINDEST) return [400, ['fehler' => 'Bitte etwas langsamer – erneut auf „Absenden“ tippen.']];
         if ($alter > self::BEWERTUNG_DAUER) return [400, ['fehler' => 'Die Sitzung ist abgelaufen. Bitte die Seite neu öffnen.']];
         if (!self::powOk($ticket, (string)($d['zahl'] ?? ''), self::BITS)) return [400, ['fehler' => 'Die Sicherheitsprüfung ist fehlgeschlagen. Bitte erneut absenden.']];
-        $p = $d['paket'] ?? null;
-        $epk = is_array($p) ? base64_decode((string)($p['epk'] ?? ''), true) : false;
-        $iv = is_array($p) ? base64_decode((string)($p['iv'] ?? ''), true) : false;
-        $ct = is_array($p) && is_string($p['ct'] ?? null) && strlen($p['ct']) <= self::BEWERTUNG_PAKET ? base64_decode($p['ct'], true) : false;
-        if (($p['v'] ?? null) !== 1 || $epk === false || strlen($epk) !== 65 || $iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17) return [400, ['fehler' => 'Die Angaben sind unvollständig verschlüsselt.']];
+        $paket = $this->paketPruefen($d['paket'] ?? null, self::BEWERTUNG_PAKET);
+        if ($paket === null) return [400, ['fehler' => 'Die Angaben sind unvollständig verschlüsselt.']];
         if ($this->umfrage() === null) return [404, ['fehler' => 'Die Bewertung ist zurzeit nicht geöffnet.']];
         // Ein Tablet der Praxis (viele Patienten, ein Anschluss) hat seine eigene, großzügigere Bremse.
         $tab = is_array($d['tablet'] ?? null) ? $this->tablet((string)($d['tablet']['id'] ?? ''), $d['tablet']['token'] ?? null) : null;
@@ -321,7 +318,7 @@ final class Briefkasten {
         $this->merken($bremse, $jetzt);
         $this->merken($einmal, $jetzt);
         $this->pdo->prepare('INSERT INTO bewertungen (paket, tag) VALUES (?, ?)')
-            ->execute([(string)json_encode(['v' => 1, 'epk' => base64_encode($epk), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct)]), $jetzt - $jetzt % 86400]);
+            ->execute([(string)json_encode($paket), $jetzt - $jetzt % 86400]);
         return [200, ['ok' => true]];
     }
 

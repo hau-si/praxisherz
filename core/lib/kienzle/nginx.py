@@ -111,7 +111,13 @@ def _starter_kontext(m: dict) -> list[str]:
             '        fastcgi_param KIENZLE_STARTER_GEPRUEFT 1;', f'        fastcgi_param KIENZLE_PFAD {_safe(web["path"])};', f'        fastcgi_pass unix:{socket};', '    }']
 
 
-def render(hostnames: list[str], registry: dict) -> str:
+# Schlüsseltausch: zuerst hybrid und nachquantensicher (X25519 + ML-KEM-768, OpenSSL ab 3.5), dann klassisch. Kennt das OpenSSL des
+# Servers die Gruppe nicht, lehnt `nginx -t` ab; kienzle-web schreibt dann ERSATZ_GRUPPEN (render mit pq=False).
+PQ_GRUPPEN = 'X25519MLKEM768:X25519:prime256v1:secp384r1'
+ERSATZ_GRUPPEN = 'X25519:prime256v1:secp384r1'
+
+
+def render(hostnames: list[str], registry: dict, pq: bool = True) -> str:
     names = server_names(hostnames)
     out = ['# Praxisherz – erzeugt von kienzle-web. Nicht von Hand ändern: Änderungen gehen beim nächsten Erzeugen verloren.',
            '', '# Port 80: nur Weiterleitung auf https (keine Inhalte). Unbekannte Namen: Verbindung ohne Antwort schließen.',
@@ -125,6 +131,7 @@ def render(hostnames: list[str], registry: dict) -> str:
            'server {', '    listen 443 ssl;', '    listen [::]:443 ssl;', '    http2 on;', '    server_name ' + ' '.join(names) + ';',
            f'    ssl_certificate {CA_DIR}/server.crt;', f'    ssl_certificate_key {CA_DIR}/server.key;',
            '    ssl_protocols TLSv1.2 TLSv1.3;', '    ssl_prefer_server_ciphers off;', '    ssl_session_tickets off;',
+           f'    ssl_ecdh_curve {PQ_GRUPPEN if pq else ERSATZ_GRUPPEN};',
            '    ssl_session_cache shared:kienzle:10m;', '    server_tokens off;', '    ignore_invalid_headers on;', '    underscores_in_headers off;',
            '    client_max_body_size 1m;', '    access_log off;  # keine Adressen mit Vorgangs- oder Patientenbezug protokollieren',
            '    add_header Strict-Transport-Security "max-age=31536000" always;', '',

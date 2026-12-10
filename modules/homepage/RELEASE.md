@@ -1,5 +1,9 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.27
+
+- **Online-Anfrage nachquantensicher** (Wunsch des Nutzers, Plugin 0.9.0): Der Browser verschlüsselt mit X25519 + ML-KEM-768 (Bibliothek @noble, MIT, vorn in `anfrage.js` – ältere Plugins nehmen bei der Selbstaktualisierung keine neuen Dateinamen an; Lizenztext in `readme.txt`). Der Praxisserver wechselt den Schlüssel erst, wenn WordPress Plugin 0.9.0 meldet und ML-KEM geht (`lib/mlkem.py`, neues Paket python3-cryptography); bis dahin P-256. Anfragen mit dem alten Schlüssel, die noch in WordPress liegen, bleiben lesbar. Anzeige des Verfahrens unter Einrichtung → Online-Anfrage. Nicht mit echtem WordPress, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.26
 
 - **Kachel „Feedback“** in der Online-Anfrage (Plugin 0.8.1, Wunsch des Nutzers 08.12.2026): führt in einer neuen Seite zur anonymen Praxis-Bewertung
