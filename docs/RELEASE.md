@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.240
+
+- **Verbindungen nach Google-/Gmail-Anmeldung:** Die Seite zeigte nach erfolgreicher Anmeldung zugleich „nicht verbunden“ und „verbunden“, Zähler erst nach
+  dem Neuladen richtig. Ursache: `verbindungen.py` löscht die Auftragsdatei vor dem (langsamen) Tokentausch, die Seite hielt den Auftrag für erledigt und lud
+  nicht mehr neu. Jetzt Marke `arbeitet.json` im Stand, solange ein Auftrag läuft (`Connections::arbeitet`, höchstens 180 s); bis dahin „Wird übernommen …“ und
+  automatisches Neuladen. Gemeinsam mit Homepage 0.1.0-beta.31. Nicht mit echtem Google/Gmail geprüft.
+
 ## 0.22.0-beta.239
 
 - Gemeinsam mit Personal 0.1.0-beta.33 (Schalter für Fortbildungen und Nachweise); in der Basis nur Versionsstand und „Neu in Praxisherz“.

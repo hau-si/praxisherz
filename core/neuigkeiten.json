@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.22.0-beta.240",
+    "punkte": [
+      {"titel": "Verbindungen zeigen den Stand sofort", "text": "Nach der Anmeldung bei Google oder Gmail aktualisiert sich die Seite Verbindungen von selbst, sobald die Verbindung übernommen ist.", "link": "/verwaltung/verbindungen", "modul": "admin"},
+      {"titel": "Vertretungspraxen auf der Homepage", "text": "Mitteilungen zu Schließungen nennen vor der Liste jetzt „Vertretungspraxis:“ bzw. „Vertretungspraxen:“.", "link": "/homepage/", "modul": "homepage"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.239",
     "punkte": [
       {"titel": "Fortbildungen und Nachweise per Schalter", "text": "Unter Personal → Einstellungen → Fortbildungen und Nachweise schalten Sie jede Art direkt in der Liste ein oder aus. Ausgeschaltete Arten erscheinen nicht mehr beim Eintragen und unter Fristen; vorhandene Einträge bleiben.", "link": "/personal/einstellungen#arten", "modul": "personal"}

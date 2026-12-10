@@ -1,5 +1,10 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.31
+
+- Automatische Mitteilungen zu Schließungen nennen vor der Liste der Vertretung „Vertretungspraxis:“ bzw. „Vertretungspraxen:“ (Feld `liste` der
+  Darstellung, `Zeiten::listentitel`); Text steht jetzt vor der Liste. Plugin 0.9.1 (kommt über die automatische Aktualisierung). Nicht mit echtem WordPress geprüft.
+
 ## 0.1.0-beta.30
 
 - Änderungen von 0.1.0-beta.29 am Fehlermanagement der ML-KEM-Prüfung zurückgenommen (Wunsch des Nutzers): Stand wie 0.1.0-beta.28. Das Hybridverfahren lief auf der
