@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.243
+
+- **Medizinische Symbole** (für die Symbolwahl der Fragebögen, Wahl des Nutzers: Entwurf C): neue Gruppe „Medizin“ in `Symbole::GRUPPEN` mit `puls`, `lunge`, `magen`,
+  `niere`, `gehirn`, `knochen`, `tropfen`, `spritze`, `tablette`, `waage`, `thermometer`, `kind`, `rauchen`, `glas`, `schlaf`, `bewegung`, `ernaehrung`, `reise`,
+  `schutz`, `stimmung`, `schmerz`, `virus`; `symbole.svg` neu erzeugt. Suche „Symbol des Fragebogens“. Gemeinsam mit Fragebogen 0.1.0-beta.47. Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.242
 
 - Gemeinsam mit Personal 0.1.0-beta.34 (Zeitmodelle, gestempelt/gewertet mit Rechenweg, Überstunden freigeben): Suchbegriffe „Zeitmodelle“ und

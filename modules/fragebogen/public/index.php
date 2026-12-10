@@ -465,7 +465,8 @@ try {
                         $bid = Boegen::speichern($bid, (string)($_POST['titel'] ?? ''), (string)($_POST['kurz'] ?? ''), ($_POST['aktiv'] ?? '') === '1',
                             ['einleitung' => (string)($_POST['einleitung'] ?? ''), 'bausteine' => is_array($daten['bausteine'] ?? null) ? $daten['bausteine'] : [],
                                 'wertung' => ['aktiv' => ($_POST['wertung'] ?? '') === '1', 'stufen' => $stufen], 'kuerzel' => (string)($_POST['kuerzel'] ?? 'FB'),
-                                'akte' => ($_POST['akte'] ?? '') === '1', 'sprachen' => $bid > 0 ? (Boegen::eins($bid)['daten']['sprachen'] ?? []) : []], $wer);
+                                'akte' => ($_POST['akte'] ?? '') === '1',
+                                'symbol' => (string)($_POST['symbol'] ?? ''), 'farbe' => (string)($_POST['farbe'] ?? '0'), 'sprachen' => $bid > 0 ? (Boegen::eins($bid)['daten']['sprachen'] ?? []) : []], $wer);
                     } catch (InvalidArgumentException $x) {
                         fb_weiter($base . '/vorlagen?' . ($bid > 0 ? 'id=' . $bid : 'neu=1'), '', $x->getMessage());
                     }

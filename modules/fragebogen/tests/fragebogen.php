@@ -1080,4 +1080,10 @@ check(Rechnungsversand::melden($pwE, ['antworten' => ['rg' => 2, 'm2' => 'geb@ex
 $pwDatei = Rechnungsversand::$austausch . '/versand/' . substr(hash('sha256', 'pw1'), 0, 16) . '.json';
 check((json_decode((string)file_get_contents($pwDatei), true)['passwort'] ?? '') === 'birthdate', 'Passwortweg steht in der Meldung an die Kasse');
 
+// Symbole der Fragebögen: Muster bringen eines mit, jedes angebotene gibt es in der Basis
+check(Boegen::aussehen(['muster' => 'dmposteo', 'daten' => []])['symbol'] === 'knochen' && Boegen::aussehen(['muster' => '', 'daten' => []])['symbol'] === 'dokument', 'Symbol der Muster');
+require_once __DIR__ . '/../../../core/php/Symbole.php';
+foreach (Boegen::SYMBOLE as $liste) foreach ($liste as $n) check(\Kienzle\Core\Symbole::gibt($n), 'Symbol fehlt in der Basis: ' . $n);
+foreach (Boegen::MUSTER_SYMBOL as $n) check(Boegen::symbolGueltig($n), 'Muster-Symbol nicht zur Wahl: ' . $n);
+
 echo "Fragebogen: alle Tests bestanden\n";

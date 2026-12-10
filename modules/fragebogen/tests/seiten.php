@@ -86,7 +86,21 @@ $neu = db($dir)->query("SELECT * FROM boegen WHERE titel = 'Raucherbogen'")->fet
 check($neu && json_decode($neu['daten'], true)['wertung']['stufen'][1] === ['ab' => 5, 'text' => 'viel'], 'Stufen übernommen');
 $o = aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-speichern', 'id' => '0', 'titel' => 'Leer', 'daten' => '{"bausteine":[]}']));
 check(str_contains(ort($o), 'neu=1') && str_contains(urldecode(ort($o)), 'mindestens einen'), 'leerer Bogen abgelehnt');
+// Symbol und Farbe (Entwurf C): gespeichert, Unsinn fällt auf die Vorgabe zurück, sichtbar in Vorlagen, Editor und Kacheln
+aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-speichern', 'id' => (string)$neu['id'], 'titel' => 'Raucherbogen', 'kurz' => '', 'aktiv' => '1',
+    'daten' => $daten, 'wertung' => '1', 'stufen' => "0: wenig\n5: viel", 'symbol' => 'rauchen', 'farbe' => '9']));
+$dn = json_decode(db($dir)->query('SELECT daten FROM boegen WHERE id = ' . (int)$neu['id'])->fetchColumn(), true);
+check($dn['symbol'] === 'rauchen' && $dn['farbe'] === 9, 'Symbol und Farbe gespeichert');
+aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-speichern', 'id' => '0', 'titel' => 'Unsinn', 'daten' => $daten, 'symbol' => '../x', 'farbe' => '99']));
+$du = json_decode(db($dir)->query("SELECT daten FROM boegen WHERE titel = 'Unsinn'")->fetchColumn(), true);
+check($du['symbol'] === 'dokument' && $du['farbe'] === 0, 'unbekanntes Symbol/Farbe → Vorgabe');
+db($dir)->exec("DELETE FROM boegen WHERE titel = 'Unsinn'");
+$o = aufruf($dir, '/fragebogen/vorlagen', 'vorlagen');
+check(str_contains($o, 'class="fb-sym pf-9 gross"'), 'Symbol in der Vorlagenliste');
+$o = aufruf($dir, '/fragebogen/', 'einladen');
+check(str_contains($o, 'class="fb-sym pf-9"'), 'Symbol in den Kacheln');
 $o = aufruf($dir, '/fragebogen/vorlagen?id=' . $neu['id'], 'vorlagen');
+check(str_contains($o, 'data-fb-symwahl') && str_contains($o, 'name="symbol" value="rauchen" checked') && str_contains($o, 'name="farbe" value="9" checked'), 'Auswahl im Editor');
 check(str_contains($o, 'id="fb-daten"') && str_contains($o, 'Rauchen Sie?') && str_contains($o, 'value="Raucherbogen"'), 'Editor');
 $export = explode("\n#CODE", aufruf($dir, '/fragebogen/vorlagen/export?id=' . $neu['id'], 'vorlagen'))[0];
 check(json_decode($export, true)['format'] === 'praxisherz-fragebogen', 'Export');

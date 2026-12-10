@@ -1,5 +1,14 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.47
+
+- **Symbol und Farbe je Fragebogen** (Wunsch des Nutzers, Wahl: Entwurf C): im Editor links neben dem Titel ein Knopf, der eine Übersicht der Symbole
+  (Medizin, Sonographie, Allgemein) und 20 Farben aufklappt. Das Symbol steht in den Kacheln „Neuen Fragebogen schicken“, klein vor dem Namen des Bogens in der
+  Liste der Einladungen und in der Vorlagenliste. Gespeichert in den Daten des Bogens (`symbol`, `farbe`; `Boegen::SYMBOLE`, `FARBEN`, `aussehen`), unbekannte Werte
+  fallen auf „Dokument“ bzw. die Vorgabefarbe zurück. Mitgelieferte Muster zeigen ein passendes Symbol, solange keines gewählt ist (`MUSTER_SYMBOL`, auch in
+  vorhandenen Installationen). Geht nicht an den Briefkasten. Die medizinischen Symbole kommen aus der Basis 0.22.0-beta.243; mit älterer Basis bietet der Editor nur
+  die vorhandenen an. Nur in der Vorschau (Chromium) geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.46
 
 - **Editor, Gliederung:** Nach dem Verschieben einer Zeile (Ziehen oder Alt + Pfeil) bleibt die Liste an ihrer Stelle stehen; vorher sprang sie nach oben,
