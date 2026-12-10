@@ -14,6 +14,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Mitteilungen:** Impfstoff lieferbar oder freier Text; je Mitteilung ein- und ausschaltbar, mit Zeitraum und Ort (Leiste oben, Kasten auf der Startseite,
   Fenster beim Öffnen, Kurzcode). Vorschau beim Tippen.
 - **Automatisch:** Urlaub mit Vertretungspraxen, Feiertage und Sonderöffnungen aus Praxis → Öffnungszeiten; bei stundenweiser Schließung zeigt die Karte die verbleibenden Sprechzeiten.
+- **Google-Beiträge:** aktive Mitteilungen auf Wunsch zusätzlich als Beitrag im Google-Unternehmensprofil, mit Knopf „Mehr erfahren“ zur Homepage.
+  Einschalten unter Homepage → Einrichtung → Google-Beiträge; braucht die Google-Verbindung unter Einrichtung → Verbindungen.
 - **Öffnungszeiten-Karte** (`[praxisherz_oeffnungszeiten]`): Sprechzeiten, „jetzt geöffnet / Mittagspause / geschlossen“, außerhalb der Sprechzeiten
   der ärztliche Bereitschaftsdienst.
 - **Praxis bewerten:** Knopf auf der Homepage (schwebend oder per Kurzcode `[praxisherz_bewertung]`), der zur anonymen Bewertung des Moduls Fragebogen führt. Dieselbe Bewertung steht als Kachel „Feedback“ in der Online-Anfrage.

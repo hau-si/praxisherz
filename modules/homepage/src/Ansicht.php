@@ -14,7 +14,12 @@ final class Ansicht {
         'uebertragen' => 'An die Homepage übertragen.', 'bewertung' => 'Bewertung gespeichert und übertragen.',
         'eingerichtet' => 'Verbindung gespeichert.', 'getrennt' => 'Verbindung zur Homepage getrennt.',
         'anfrage' => 'Online-Anfrage gespeichert und an die Homepage übertragen.',
+        'google' => 'Einstellung für die Google-Beiträge gespeichert.',
     ];
+    /** Stand der Google-Beiträge (null = Basis ohne Verbindung „google_beitraege“), Verbindung der Basis, Auftrag wartet noch. */
+    public static ?array $google = null;
+    public static ?array $googleVerbindung = null;
+    public static bool $googleWartet = false;
     private const TAG = ['vertretung' => 'hp-vert', 'impfstoff' => 'hp-impf', 'oeffnungszeiten' => 'hp-zeit', 'frei' => ''];
     private const SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
 
@@ -120,7 +125,7 @@ final class Ansicht {
         elseif (!self::$zeiten) $o .= '<p class="muted leerstand">Keine kommende Schließung mit Haken „Homepage“.</p>';
         foreach (self::$zeiten as $z) {
             $marke = $z['von'] > $heute ? '<span class="tag warn">ab ' . self::h(substr($z['von'], 8, 2) . '.' . substr($z['von'], 5, 2) . '.') . '</span>' : '<span class="tag ok">jetzt</span>';
-            $o .= '<p class="hp-auto"><span class="hp-punkt hp-f-' . self::h($z['farbe']) . '">' . Mitteilungen::svg($z['symbol']) . '</span> <b>' . self::h($z['titel']) . '</b> ' . $marke
+            $o .= '<p class="hp-auto"><span class="hp-punkt hp-f-' . self::h($z['farbe']) . '">' . Mitteilungen::svg($z['symbol']) . '</span> <b>' . self::h($z['titel']) . '</b> ' . $marke . self::gMarke($z['id'])
                 . '<br><span class="muted">' . self::h($z['kurz']) . '</span></p>';
         }
         $o .= '<p class="muted hp-klein">Ändern unter <a href="/verwaltung/zeiten">Praxis → Öffnungszeiten</a>.</p>';
@@ -170,7 +175,7 @@ final class Ansicht {
         $o .= '<details class="fold hp-zeile" id="m' . $m['id'] . '" data-id="' . $m['id'] . '"' . ($offen === $m['id'] ? ' open' : '') . '><summary>' . $schalter
             . '<span class="hp-punkt hp-f-' . Mitteilungen::farbe($m) . '">' . Mitteilungen::svg(Mitteilungen::symbol($m)) . '</span>'
             . '<b class="hp-zeilentitel">' . self::h(Mitteilungen::titel($m)) . '</b>' . $marke . '<span class="tag ' . self::TAG[$m['art']] . '">' . self::h(Mitteilungen::ARTEN[$m['art']]) . '</span>'
-            . '<span class="muted hp-zeitraum">' . self::h(Mitteilungen::zeitraumKurz($m)) . '</span></summary><div class="box">';
+            . self::gMarke('m' . $m['id']) . '<span class="muted hp-zeitraum">' . self::h(Mitteilungen::zeitraumKurz($m)) . '</span></summary><div class="box">';
         if (self::$r['mitteilungen']) $o .= self::formular($m);
         else {
             $d = Mitteilungen::darstellung($m);
@@ -255,7 +260,55 @@ final class Ansicht {
         return $o;
     }
 
-    public static function einrichtung(string $meldung): string {
+    /** Kleines „G“ an Mitteilungen, die gerade als Beitrag im Google-Profil stehen (Farbe nach Zustand bei Google). */
+    private static function gMarke(string $schluessel): string {
+        $b = self::$google['beitraege'][$schluessel] ?? null;
+        if (!is_array($b)) return '';
+        [$stufe, $text] = Google::STATUS[$b['status'] ?? ''] ?? ['warn', 'in Prüfung'];
+        return '<span class="tag hp-g ' . $stufe . '" title="Google-Beitrag: ' . self::h($text) . '">G</span>';
+    }
+
+    /** Einrichtung → Google-Beiträge (Entwurf C): Regel, welche Mitteilungen automatisch als Beitrag ins Google-Profil gehen, und deren Stand. */
+    private static function googleKarte(array $beitraege): string {
+        $o = '<section class="card" id="google"><h2>Google-Beiträge</h2>'
+            . '<p>Aktive Mitteilungen erscheinen zusätzlich als <b>Beitrag im Google-Unternehmensprofil</b> (Google Suche und Maps), mit dem Knopf <b>„Mehr erfahren“</b>, '
+            . 'der auf Ihre Homepage führt. Endet oder schalten Sie eine Mitteilung aus, löscht Praxisherz den Beitrag bei Google wieder.</p>';
+        $v = self::$googleVerbindung;
+        if ($v === null) return $o . '<p class="error">Dafür braucht es eine neuere Basis (ab 0.22.0-beta.241). Bitte unter Einrichtung → Updates die Basis aktualisieren.</p></section>';
+        if (!($v['verbunden'] ?? false)) $o .= '<p class="error">Das Google-Unternehmensprofil ist noch nicht verbunden. Bitte zuerst unter <a href="/verwaltung/verbindungen?v=google">Einrichtung → Verbindungen → Google-Unternehmensprofil</a> verbinden '
+            . '(gleiche Anmeldung wie für die Öffnungszeiten).</p>';
+        else $o .= '<p class="muted hp-klein">Google-Standort: <b>' . self::h((string)($v['titel'] ?? '')) . '</b></p>';
+        $e = Google::einstellung();
+        $o .= '<form method="post" action="' . self::h(self::u('/einrichtung')) . '">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="google">'
+            . '<label class="check"><input type="checkbox" name="aktiv" value="1"' . ($e['aktiv'] ? ' checked' : '') . '> Aktive Mitteilungen automatisch als Google-Beitrag zeigen</label>'
+            . '<fieldset class="hp-arten"><legend>Welche?</legend>';
+        foreach (Google::ARTEN as $k => $t) $o .= '<label class="check"><input type="checkbox" name="arten[]" value="' . $k . '"' . (in_array($k, $e['arten'], true) ? ' checked' : '') . '> ' . self::h($t) . '</label>';
+        $url = Homepage::eingerichtet() ? Homepage::adresse() : '';
+        $o .= '</fieldset><p class="muted hp-klein">Knopf im Beitrag: <b>Mehr erfahren</b> → ' . ($url !== '' && str_starts_with($url, 'https://') ? self::h($url)
+                : 'ohne Knopf, solange die Homepage oben nicht mit https:// eingerichtet ist') . '</p>'
+            . '<div class="row-buttons"><button>Speichern</button></div></form>';
+        $st = self::$google ?? ['zeit' => 0, 'ok' => true, 'meldung' => '', 'beitraege' => []];
+        if (!$st['ok'] && $st['meldung'] !== '') $o .= '<p class="error">Google: ' . self::h((string)$st['meldung']) . '</p>';
+        if (!$e['aktiv']) return $o . '</section>';
+        $o .= '<h3>Gerade bei Google</h3>';
+        if (!$beitraege) $o .= '<p class="muted leerstand">Heute ist keine passende Mitteilung aktiv.</p>';
+        else {
+            $o .= '<ul class="hp-gliste">';
+            foreach ($beitraege as $b) {
+                $x = $st['beitraege'][$b['schluessel']] ?? null;
+                [$stufe, $text] = is_array($x) ? (Google::STATUS[$x['status'] ?? ''] ?? ['warn', 'in Prüfung']) : ['', 'wird übertragen'];
+                $o .= '<li><b>' . self::h($b['titel']) . '</b> <span class="tag ' . $stufe . '">' . self::h($text) . '</span>'
+                    . (is_array($x) && ($x['meldung'] ?? '') !== '' ? ' <span class="muted hp-klein">' . self::h((string)$x['meldung']) . '</span>' : '') . '</li>';
+            }
+            $o .= '</ul>';
+        }
+        $o .= '<p class="muted hp-klein">' . (self::$googleWartet ? 'Wird gerade an Google übertragen … ' : '')
+            . ($st['zeit'] > 0 ? 'Zuletzt abgeglichen: ' . self::h(date('d.m.Y, H:i', (int)$st['zeit'])) . ' Uhr. ' : '')
+            . 'Google prüft neue Beiträge; „in Prüfung“ wird meist nach einigen Minuten zu „sichtbar“. Beiträge enthalten nur den Text der Mitteilung.</p>';
+        return $o . '</section>';
+    }
+
+    public static function einrichtung(string $meldung, array $google = []): string {
         $url = Homepage::adresse();
         $hatSchluessel = Speicher::wert('schluessel') !== '';
         $o = '<div class="hp">' . self::seitenkopf('einrichtung', 'Einrichtung') . $meldung . self::status(false);
@@ -281,7 +334,7 @@ final class Ansicht {
             . '<li><b>Fenster beim Öffnen:</b> erscheint einmal je Besuch und lässt sich schließen.</li>'
             . '<li><b>Kurzcode-Stelle:</b> dort, wo in WordPress <code>[praxisherz_hinweise]</code> in einer Seite oder einem Widget steht.</li></ul>'
             . self::pluginZeile() . '</section>';
-        return $o . self::anfrageKarte() . self::bewertungKarte() . '</div></div>';
+        return $o . self::anfrageKarte() . self::bewertungKarte() . self::googleKarte($google) . '</div></div>';
     }
 
     /** Stand des Plugins in WordPress: automatisch aktuell, veraltet (von Hand ersetzen) oder unbekannt. */

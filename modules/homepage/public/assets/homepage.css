@@ -129,3 +129,7 @@ label.hp-symbolwahl svg { width: 18px; height: 18px; }
 .hp-dienstform [data-wann][hidden] { display: none; }
 .hp-vorschau-karte .ph-oeffnung { max-width: none; }
 .hp-nowrap { white-space: nowrap; }
+/* Google-Beiträge: kleines „G“ an Mitteilungen im Google-Profil, Liste unter Einrichtung */
+.tag.hp-g { margin-left: 6px; font-weight: 700; }
+.hp-gliste { padding-left: 20px; }
+.hp-gliste li { margin: 6px 0; }
