@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.225
+
+- „Neu in Praxisherz“: Kasse schneller (Kasse beta.110). Versionstabelle im README. Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.224
 
 - Fragebogen/Briefkasten: nachquantensichere Verschlüsselung (X25519 + ML-KEM-768); Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`, Neuigkeiten-Eintrag, Versionstabelle im README.

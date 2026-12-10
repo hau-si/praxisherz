@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.225",
+    "punkte": [
+      {"titel": "Kasse: schneller", "text": "Die Startseite der Kasse lädt die Rechnungsliste schneller, und Rechnungen ohne Textebene werden mit allen Prozessorkernen gleichzeitig gelesen.", "link": "/kasse/", "modul": "kasse"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.224",
     "punkte": [
       {"titel": "Fragebogen: Schutz auch gegen Quantencomputer", "text": "Neue Einladungen werden mit einem Hybridverfahren (X25519 und ML-KEM-768) verschlüsselt. Unten auf der Startseite des Fragebogens sehen Sie, ob es aktiv ist. Der Briefkasten auf dem Webspace muss dafür aktualisiert werden.", "link": "/fragebogen/", "modul": "fragebogen"}
