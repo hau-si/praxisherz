@@ -1,5 +1,11 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.46
+
+- **Editor, Gliederung:** Nach dem Verschieben einer Zeile (Ziehen oder Alt + Pfeil) bleibt die Liste an ihrer Stelle stehen; vorher sprang sie nach oben,
+  weil das Neuzeichnen die eigene Bildlaufstelle der Gliederung verlor. Beim Ziehen rollt die Gliederung (und bei Bedarf die Seite) von selbst, sobald die Maus
+  in die Nähe des oberen oder unteren Rands kommt – je näher am Rand, desto schneller. Nur in der Vorschau (Chromium) geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.45
 
 - **Bewertung am Praxis-Tablet nach der Umstellung der Verschlüsselung:** `Tablets::fuerBriefkasten` schickt je Tablet `bw` = aktueller Abdruck des

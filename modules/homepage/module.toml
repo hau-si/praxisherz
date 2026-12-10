@@ -4,7 +4,7 @@
 [module]
 id = "homepage"
 name = "Homepage"
-version = "0.1.0-beta.31"
+version = "0.1.0-beta.32"
 core_api = "3"
 description = "WordPress-Homepage der Praxis: eigene Mitteilungen (Impfstoff, freier Text) und automatisch Urlaub, Vertretung, Feiertage und Sonderöffnungen aus Praxis → Öffnungszeiten; Öffnungszeiten-Karte; Online-Anfrage (Rezept, Überweisung, Sonstiges) verschlüsselt an das Telefon."
 
@@ -25,6 +25,12 @@ hinweise = true
 [[connections]]
 id = "zeiten"
 purpose = "Schließungen, Feiertage und Vertretungen aus Praxis → Öffnungszeiten automatisch auf der Homepage zeigen"
+required = false
+
+# Mitteilungen zusätzlich als Beiträge im Google-Unternehmensprofil (Zugang und Standort bleiben in der Basis; ab Basis 0.22.0-beta.241).
+[[connections]]
+id = "google_beitraege"
+purpose = "Aktive Mitteilungen als Beiträge im Google-Unternehmensprofil zeigen (Homepage → Einrichtung → Google-Beiträge)"
 required = false
 
 [[exchange]]
