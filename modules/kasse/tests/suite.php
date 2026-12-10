@@ -64,6 +64,11 @@ try {
     // Seiten: Kasse nur mit Recht „kassieren“, Einstellungen nur mit Rechten, unbekannte Adressen 404, Dateien aus assets.
     [$code, $html] = page($root, admin_server(['REQUEST_URI' => '/kasse/']));
     check($code === 200 && str_contains($html, '/kasse/assets/start.js') && str_contains($html, 'id="inv-search"') && str_contains($html, 'id="work"') && str_contains($html, 'name="kienzle-csrf" content="' . TEST_CSRF . '"'), 'Startseite der Kasse fehlt');
+    // Klingel des Rechnungseingangs: nur ein Wert, nur mit Recht „kassieren“, nur GET
+    [$code, $klingel] = page($root, admin_server(['REQUEST_URI' => '/kasse/eingang-stand']));
+    check($code === 200 && preg_match('/^\{"stand":"[^"]*"\}$/', trim($klingel)) === 1, 'Klingel des Eingangs: ' . $klingel);
+    [$code] = page($root, staff_server(['paid']) + ['REQUEST_URI' => '/kasse/eingang-stand']);
+    check($code === 403, 'Klingel ohne Recht kassieren');
     $server = admin_server(['REQUEST_URI' => '/kasse/kassieren']);
     [$code, $html] = page($root, $server);
     check($code === 200 && str_contains($html, 'data-base="/kasse/"') && str_contains($html, 'name="kienzle-csrf" content="' . TEST_CSRF . '"') && str_contains($html, '/kasse/assets/app.js'), 'Kasse nicht unter /kasse/');

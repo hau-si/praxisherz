@@ -1,9 +1,22 @@
 [
   {
-    "version": "0.22.0-beta.225",
+    "version": "0.22.0-beta.227",
     "punkte": [
       {"titel": "Verbindung und Online-Anfrage nachquantensicher", "text": "Der Server bietet Browsern jetzt einen Schlüsseltausch an, der auch gegen künftige Quantencomputer schützt (Einrichtung → Sicherheit → Zugang zeigt, ob er aktiv ist). Die Online-Anfrage der Homepage wird ebenso verschlüsselt, sobald sich das Plugin in WordPress aktualisiert hat.", "link": "/verwaltung/sicherheit?bereich=zugang", "modul": "admin"},
       {"titel": "Bewertung: Aushang neu drucken", "text": "Die Praxis-Bewertung wird nachquantensicher verschlüsselt, sobald der Briefkasten aktualisiert ist. Danach hat sie einen neuen Link: Bitte den Aushang mit dem QR-Code neu drucken.", "link": "/fragebogen/bewertung?ansicht=aushang", "modul": "fragebogen"}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.226",
+    "punkte": [
+      {"titel": "Kasse: neue Rechnung sofort da", "text": "Eine gerade aus T2med gedruckte Rechnung erscheint in der offenen Kasse nach ein bis zwei Sekunden. Die Zahl an „Kasse“ in der Seitenleiste zählt nur noch offene Rechnungen.", "link": "/kasse/", "modul": "kasse"},
+      {"titel": "Sono: Vorgänge mit allen Untersuchungen", "text": "Unter „Vorgänge“ stehen alle Untersuchungen in einer Tabelle, auch die übernommenen alten (Marke „Importiert“), mit Zeitraum, Stand und Suche. Links stehen nur noch die letzten 14 Tage und alle offenen; Enter im Suchfeld sucht in allen.", "link": "/sono/vorgaenge", "modul": "sono"}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.225",
+    "punkte": [
+      {"titel": "Kasse: schneller", "text": "Die Startseite der Kasse lädt die Rechnungsliste schneller, und Rechnungen ohne Textebene werden mit allen Prozessorkernen gleichzeitig gelesen.", "link": "/kasse/", "modul": "kasse"}
     ]
   },
   {

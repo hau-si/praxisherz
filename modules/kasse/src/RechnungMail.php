@@ -23,7 +23,19 @@ final class RechnungMail {
     /** Weg des Passworts für einen Patienten: sein eigener Wunsch (aus Fragebogen oder Unterschriftenpad), sonst die Einstellung. */
     public function wegFuer(string $wunsch): string { return isset(self::WEGE[$wunsch]) ? $wunsch : $this->weg(); }
     public function form(): string { return $this->config->get('versand', 'form', 'pdf') === 'zip' ? 'zip' : 'pdf'; }
-    public function smsBereit(): bool { try { return ($this->smsBereit)(); } catch (\Throwable) { return false; } }
+    public function smsBereit(): bool {
+        if ($this->smsMerken && $this->smsStand !== null) return $this->smsStand;
+        try { $stand = (bool)($this->smsBereit)(); } catch (\Throwable) { $stand = false; }
+        if ($this->smsMerken) $this->smsStand = $stand;
+        return $stand;
+    }
+    private bool $smsMerken = false;
+    private ?bool $smsStand = null;
+    /** Für eine Liste: die Basis nur einmal fragen, ob SMS bereit ist (sonst je Rechnung); danach wieder jedes Mal. */
+    public function mitSmsStand(callable $f): mixed {
+        $this->smsMerken = true; $this->smsStand = null;
+        try { return $f(); } finally { $this->smsMerken = false; $this->smsStand = null; }
+    }
     private function live(): bool { return $this->config->get('sumup', 'mode') === 'live'; }
 
     public static function passwort(): string {

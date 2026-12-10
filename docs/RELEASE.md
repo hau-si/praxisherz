@@ -1,8 +1,17 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.225
+## 0.22.0-beta.227
 
 - **TLS nachquantensicher:** nginx bietet den hybriden Schlüsseltausch X25519MLKEM768 an (`ssl_ecdh_curve`), danach X25519, P-256, P-384. Kennt das OpenSSL des Servers ihn nicht, schreibt `kienzle-web` nach der Ablehnung durch `nginx -t` die klassische Liste und merkt den Stand in `/var/lib/kienzle/core/tls.json`; Anzeige unter Einrichtung → Sicherheit → Zugang. Neuigkeiten-Eintrag; Beschreibung des Hybridformats für Bewertung und Online-Anfrage in `docs/MODUL-SCHNITTSTELLE.md`. Nicht auf der VM (Ubuntu 26.04, OpenSSL 3.5) geprüft; hier nur OpenSSL 3.0 (Ersatzweg).
+
+## 0.22.0-beta.226
+
+- „Neu in Praxisherz“: Kasse zeigt neue Rechnungen sofort, Zahl in der Seitenleiste nur für offene Rechnungen (Kasse beta.111).
+- Suche der Seitenleiste: „Vorgänge (alle Untersuchungen)“ in Sono, Patientensuche springt in die Vorgänge von Sono (Sono beta.22). „Neu in Praxisherz“, Versionstabelle im README.
+
+## 0.22.0-beta.225
+
+- „Neu in Praxisherz“: Kasse schneller (Kasse beta.110). Versionstabelle im README. Sonst keine Änderung an der Basis.
 
 ## 0.22.0-beta.224
 
