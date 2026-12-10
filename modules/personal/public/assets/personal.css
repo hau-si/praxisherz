@@ -93,6 +93,9 @@ details.pe-gespraech { margin: 8px 0; }
 /* Tabellen */
 tr.pe-gilt td { background: #f3faf7; }
 tr.pe-aus td { color: #8a9b96; }
+form.pe-schaltform { display: flex; align-items: center; gap: 6px; margin: 0; }
+form.pe-schaltform > button.schalter { flex: none; width: 44px; height: 24px; margin: 0; }
+.pe-schaltwort { font-size: 13px; color: #5c6e69; }
 table.pe-tarif input { width: 84px; min-width: 84px; text-align: right; padding: 8px 6px; font-size: 13px; }
 table.pe-tarif th, table.pe-tarif td { padding: 4px 6px; white-space: nowrap; }
 

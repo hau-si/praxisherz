@@ -201,6 +201,16 @@ check(glob("$dir/daten/dokumente/*.pdf") === [], 'Dokument samt Datei gelöscht'
 // Einstellungen
 $o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin');
 check(str_contains($o, 'data-einst') && str_contains($o, 'id="tarif"') && str_contains($o, 'id="rechner"') && str_contains($o, 'id="arten"') && str_contains($o, 'id="erinnerungen"') && str_contains($o, '2.939,59') && !str_contains($o, ' style="'), 'Einstellungen mit Tarif, Rechner, Arten, Erinnerungen');
+// Schalter je Art von Fortbildung und Nachweis
+check(str_contains($o, 'name="aktion" value="art-aktiv"') && str_contains($o, 'role="switch"'), 'Arten mit Schalter in der Liste');
+$artId = (int)db($dir)->query("SELECT id FROM arten WHERE aktiv = 1 ORDER BY id LIMIT 1")->fetchColumn();
+$o = aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes', 'mitarbeiter', $post(['aktion' => 'art-aktiv', 'id' => (string)$artId, 'an' => '0']));
+check((int)db($dir)->query("SELECT aktiv FROM arten WHERE id = $artId")->fetchColumn() === 1, 'Schalten nur mit dem Recht „fortbildungen“');
+aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'art-aktiv', 'id' => (string)$artId, 'an' => '0']));
+check((int)db($dir)->query("SELECT aktiv FROM arten WHERE id = $artId")->fetchColumn() === 0, 'Art ausgeschaltet');
+aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'art-aktiv', 'id' => (string)$artId, 'an' => '1']));
+check((int)db($dir)->query("SELECT aktiv FROM arten WHERE id = $artId")->fetchColumn() === 1, 'Art wieder eingeschaltet');
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin');
 // Tabelle aus dem Tarifvertrag übernehmen (erfundene Beträge)
 check(str_contains($o, 'Neue Tabelle aus dem Tarifvertrag übernehmen') && str_contains($o, 'name="bereich"') && str_contains($o, 'TV-Ärzte/VKA') && str_contains($o, 'name="bis"') && str_contains($o, 'noch keine Tabelle'), 'Import-Bereich mit „Für wen“ und „gültig bis“');
 $aerzte = "I 5.000,00 5.200,00 5.400,00 5.600,00 5.800,00 6.000,00\nII 6.500,00 7.000,00 7.500,00 7.800,00 8.000,00 8.200,00\nIII 8.500,00 9.000,00 9.500,00\nIV 10.000,00 10.500,00";

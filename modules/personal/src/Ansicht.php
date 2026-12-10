@@ -13,7 +13,7 @@ final class Ansicht {
         'vertrag' => 'Vertragsstand gespeichert.', 'vertrag-weg' => 'Vertragsstand gelöscht.', 'gespraech' => 'Gespräch gespeichert.', 'gespraech-weg' => 'Gespräch gelöscht.',
         'nachweis' => 'Eingetragen. Die nächste Fälligkeit ist berechnet.', 'nachweis-weg' => 'Eintrag gelöscht.', 'dok' => 'Dokument gespeichert.', 'dok-geaendert' => 'Dokument geändert.', 'dok-weg' => 'Dokument gelöscht.',
         'abschnitt' => 'Abschnitt eingetragen.', 'abschnitt-weg' => 'Abschnitt gelöscht.', 'frist' => 'Frist eingetragen.', 'frist-weg' => 'Frist erledigt.', 'tarif' => 'Tarif gespeichert.', 'tarif-import' => 'Tabelle gelesen – bitte die Vorschau prüfen.', 'tarif-import-ok' => 'Tabelle übernommen.', 'tarif-import-weg' => 'Import verworfen.', 'tarif-weg' => 'Fassung gelöscht.', 'rechner' => 'Rechner gespeichert.',
-        'art' => 'Gespeichert.', 'art-weg' => 'Gelöscht.', 'art-aus' => 'Es gibt schon Einträge dazu; die Art ist deshalb nur ausgeschaltet.', 'erinnerung' => 'Erinnerungen gespeichert.',
+        'art' => 'Gespeichert.', 'art-weg' => 'Gelöscht.', 'art-an' => 'Eingeschaltet.', 'art-ab' => 'Ausgeschaltet. Die Art fehlt jetzt beim Eintragen und unter Fristen; vorhandene Einträge bleiben.', 'art-aus' => 'Es gibt schon Einträge dazu; die Art ist deshalb nur ausgeschaltet.', 'erinnerung' => 'Erinnerungen gespeichert.',
         'zeit' => 'Zeit gespeichert. Die Änderung steht mit Ihrem Grund im Protokoll.', 'zeit-neu' => 'Nachgetragen.', 'zeit-weg' => 'Eintrag gestrichen.', 'zeit-antrag' => 'Korrektur beantragt. Sie gilt, sobald die Praxisleitung sie freigegeben hat.', 'zeit-antrag-zurueck' => 'Korrektur zurückgezogen.', 'zeit-antrag-ja' => 'Freigegeben und eingetragen.', 'zeit-antrag-nein' => 'Abgelehnt. Die Zeit bleibt, wie sie war.', 'urlaub-antrag' => 'Antrag gestellt. Die Praxisleitung entscheidet.', 'urlaub-ein' => 'Eingetragen.', 'urlaub-ja' => 'Genehmigt.', 'urlaub-nein' => 'Abgelehnt.', 'urlaub-zurueck' => 'Antrag zurückgezogen.',
         'urlaub-weg' => 'Eintrag gestrichen.', 'urlaub-jahr' => 'Urlaubskonto gespeichert.', 'konto' => 'Gebucht.', 'konto-weg' => 'Buchung gelöscht.', 'urlaub-einst' => 'Gespeichert.', 'urlaub-kenntnis' => 'Danke. Ihre Bestätigung ist in Ihrer Personalakte festgehalten.', 'urlaub-kenntnis-l' => 'Vermerkt. Der Hinweis steht als übergeben in der Akte.',
         'dienst' => 'Dienst gespeichert.', 'dienst-weg' => 'Dienst gelöscht.', 'dienst-offen' => 'Veröffentlicht. Alle mit Diensten in dieser Woche sehen einen Hinweis.', 'dienst-entwurf' => 'Die Woche ist wieder ein Entwurf.',
@@ -60,6 +60,13 @@ final class Ansicht {
     public static function hilfe(string $text): string {
         pe_modul();
         return \KienzleModul::hilfe($text);
+    }
+
+    /** Schiebeschalter „an/aus“ für eine Listenzeile; schaltet sofort um (wie im Fragebogen, Klasse `schalter` der Basis). */
+    public static function schalter(string $aktion, int $id, bool $an, string $titel, string $ziel = ''): string {
+        $was = '„' . $titel . '“ ' . ($an ? 'ausschalten' : 'einschalten');
+        return self::form($aktion, ['id' => $id, 'an' => $an ? '0' : '1'], 'pe-schaltform', $ziel) . '<button class="schalter' . ($an ? ' an' : '') . '" role="switch" aria-checked="' . ($an ? 'true' : 'false')
+            . '" title="' . pe_h($was) . '" aria-label="' . pe_h($was) . '"></button><span class="pe-schaltwort" aria-hidden="true">' . ($an ? 'an' : 'aus') . '</span></form>';
     }
 
     public static function form(string $aktion, array $felder = [], string $klasse = '', string $ziel = ''): string {
@@ -758,12 +765,12 @@ final class Ansicht {
             $o .= '<details class="fold" id="arten"><summary><strong>Fortbildungen und Nachweise</strong></summary><p>Arten mit ihrem Intervall. „Für alle Pflicht“ heißt: fehlt der Eintrag bei einer Person, erscheint das unter Fristen. '
                 . 'Die Intervalle sind Vorschläge; maßgeblich sind Ihre Verträge und die Vorgaben Ihrer KV und Berufsgenossenschaft.</p>';
             $aid = (int)($get['art'] ?? 0);
-            $o .= '<div class="pe-breit"><table><tr><th>Name</th><th>Bereich</th><th>Auffrischung</th><th>Für alle</th><th><span class="pe-unsichtbar">Aktionen</span></th></tr>';
+            $o .= '<div class="pe-breit"><table><tr><th>Name</th><th>Bereich</th><th>Auffrischung</th><th>Für alle</th><th>Ein/Aus</th><th><span class="pe-unsichtbar">Aktionen</span></th></tr>';
             $aendern = null;
             foreach (Nachweise::arten(true) as $a) {
                 if ($a['id'] === $aid) $aendern = $a;
-                $o .= '<tr' . ((int)$a['aktiv'] === 0 ? ' class="pe-aus"' : '') . '><td><strong>' . pe_h($a['name']) . '</strong>' . ((int)$a['aktiv'] === 0 ? ' ' . self::tag('aus', 'opt') : '') . ($a['hinweis'] !== '' ? '<br><small>' . pe_h($a['hinweis']) . '</small>' : '') . '</td>'
-                    . '<td>' . Nachweise::BEREICHE[$a['bereich']] . '</td><td>' . ($a['monate'] > 0 ? 'alle ' . $a['monate'] . ' Monate' : 'einmalig') . '</td><td>' . ($a['alle'] ? 'ja' : '–') . '</td><td class="pe-rechts"><span class="pe-knoepfe">'
+                $o .= '<tr' . ((int)$a['aktiv'] === 0 ? ' class="pe-aus"' : '') . '><td><strong>' . pe_h($a['name']) . '</strong>' . ($a['hinweis'] !== '' ? '<br><small>' . pe_h($a['hinweis']) . '</small>' : '') . '</td>'
+                    . '<td>' . Nachweise::BEREICHE[$a['bereich']] . '</td><td>' . ($a['monate'] > 0 ? 'alle ' . $a['monate'] . ' Monate' : 'einmalig') . '</td><td>' . ($a['alle'] ? 'ja' : '–') . '</td><td>' . self::schalter('art-aktiv', (int)$a['id'], (int)$a['aktiv'] === 1, (string)$a['name'], $hier . '#arten') . '</td><td class="pe-rechts"><span class="pe-knoepfe">'
                     . '<a class="ib" href="' . pe_h(self::u('/einstellungen', ['art' => $a['id']])) . '#art-form" title="Ändern" aria-label="„' . pe_h($a['name']) . '“ ändern">' . self::ico('bearbeiten') . '</a>'
                     . self::form('art-loeschen', ['id' => $a['id']], 'inline', $hier . '#arten') . self::muell('„' . $a['name'] . '“ löschen', 'Art löschen?') . '</form></span></td></tr>';
             }

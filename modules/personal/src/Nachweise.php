@@ -56,6 +56,12 @@ final class Nachweise {
     }
 
     /** Löscht eine Art ohne Einträge; mit Einträgen wird sie nur ausgeschaltet. @return bool true = gelöscht */
+    /** Art ein- oder ausschalten (Schalter in der Liste der Einstellungen); ausgeschaltete Arten fehlen beim Eintragen und unter Fristen. */
+    public static function einschalten(int $id, bool $an): void {
+        if (!self::art($id)) throw new \InvalidArgumentException('Diese Art gibt es nicht.');
+        self::pdo()->prepare('UPDATE arten SET aktiv = ? WHERE id = ?')->execute([$an ? 1 : 0, $id]);
+    }
+
     public static function artLoeschen(int $id): bool {
         $st = self::pdo()->prepare('SELECT COUNT(*) FROM nachweise WHERE art = ?');
         $st->execute([$id]);

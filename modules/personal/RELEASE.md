@@ -1,5 +1,11 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.33
+
+- **Fortbildungen und Nachweise mit Schalter:** In Einstellungen → Fortbildungen und Nachweise hat jede Art in der Liste einen Schalter
+  „an/aus“ (Aktion `art-aktiv`, `Nachweise::einschalten`, Recht `fortbildungen`). Ausgeschaltete Arten fehlen beim Eintragen und unter Fristen,
+  vorhandene Einträge bleiben. Wunsch des Nutzers. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.32
 
 - **Resturlaub aus dem Vorjahr,** der am Verfallstag wegfällt, lässt sich nur noch für Tage bis zu diesem Tag beantragen. Bisher konnte man ihn

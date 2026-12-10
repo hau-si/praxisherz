@@ -452,6 +452,10 @@ try {
                     $darf($r['fortbildungen']);
                     Nachweise::artSpeichern($id, $_POST);
                     pe_weiter($base . '/einstellungen#arten', 'art');
+                case 'art-aktiv':
+                    $darf($r['fortbildungen']);
+                    Nachweise::einschalten($id, ($_POST['an'] ?? '') === '1');
+                    pe_weiter($base . '/einstellungen#arten', ($_POST['an'] ?? '') === '1' ? 'art-an' : 'art-ab');
                 case 'art-loeschen':
                     $darf($r['fortbildungen']);
                     pe_weiter($base . '/einstellungen#arten', Nachweise::artLoeschen($id) ? 'art-weg' : 'art-aus');
