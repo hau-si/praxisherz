@@ -31,6 +31,7 @@ function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'benut
 $o = aufruf($dir, '/fax/', 'senden,eingang');
 check(str_contains($o, '#CODE=200') && str_contains($o, 'Fax senden') && str_contains($o, '20260101-120000-abcdef.pdf'), 'Startseite');
 check(str_contains(aufruf($dir, '/fax/eingang', 'eingang'), 'Noch keine Faxe empfangen'), 'Eingang');
+check(str_contains(aufruf($dir, '/fax/eingang?archiv=1', 'eingang'), 'Das Archiv ist leer'), 'Archiv');
 check(str_contains(aufruf($dir, '/fax/eingang?papierkorb=1', 'eingang'), 'Der Papierkorb ist leer.') && str_contains(aufruf($dir, '/fax/eingang?papierkorb=1', 'senden'), '#CODE=403'), 'Papierkorb des Eingangs, nur mit Recht');
 check(str_contains(aufruf($dir, '/fax/eingang', 'senden', 'benutzer', ['aktion' => 'eingang-wiederherstellen', 'kienzle-csrf' => $csrf, 'name' => '20260101-100000_ab_1']), '#CODE=403'), 'Wiederherstellen nur mit dem Recht „eingang“');
 check(str_starts_with(aufruf($dir, '/fax/hinweise', 'eingang'), '{"hinweise":[]}') && str_contains(aufruf($dir, '/fax/hinweise', ''), '#CODE=403')

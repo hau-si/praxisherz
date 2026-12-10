@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.235",
+    "punkte": [
+      {"titel": "Fax: Archiv für erledigte Faxe", "text": "Im Faxeingang lassen sich erledigte Faxe archivieren. Hat T2med (oder ein anderes Programm) ein exportiertes Fax aus dem Exportordner eingelesen und dort gelöscht, kommt es von selbst als gelesen ins Archiv.", "link": "/fax/eingang", "modul": "fax"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.234",
     "punkte": [
       {"titel": "Telefon: Anliegen auf einen Blick", "text": "Jede Aufnahme steht mit ihrem Text direkt am Anliegen und lässt sich mit einem Klick anhören; ein Klick in die Kurve springt an die Stelle. Die KI-Zusammenfassung steht rechts daneben, bei dringenden Anliegen rot. Für den Akteneintrag wählen Sie aus, was hineingeht: Zusammenfassung, Text und wer es erledigt hat.", "link": "/telefon/", "modul": "telefon"}

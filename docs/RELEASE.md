@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.235
+
+- **Ordnerliste auf dem Netzwerkspeicher für Module:** `KienzleModul::auflisten($ziel, $ordner)` / `aufgelistet($kennung)` (Anfrage mit
+  `art: liste` im Ordner `holen`, Antwort mit den Dateinamen in `geholt`; `ablage.holen`). Nur Namen, nichts wird geholt oder gelöscht;
+  Verbindungsfehler und fehlende Ordner liefern nie eine leere Liste (`Remote.listing(…, streng=True)`), höchstens `LISTE_MAX` = 5000 Namen.
+  Genutzt vom Modul Fax 0.1.0-beta.40 (exportierte Faxe archivieren, wenn sie aus dem Exportordner entfernt wurden). Nicht mit echtem NAS geprüft.
+
 ## 0.22.0-beta.234
 
 - Symbole `abspielen` und `anhalten` (für die Aufnahmen im Modul Telefon 0.1.0-beta.81); Neuigkeiten-Eintrag zur neuen Ansicht der Anliegen.

@@ -257,6 +257,19 @@ $k->geholtLoeschen($kennung);
 - `holenMoeglich()` ist falsch, solange die Verbindung „ablage“ fehlt oder die Basis die Ordner noch nicht angelegt hat; Module, die auch mit
   einer älteren Basis laufen sollen, fragen vorher `method_exists($k, 'holenMoeglich')`.
 
+### Ordnerliste (seit Basis 0.22.0-beta.235)
+
+Nur die Dateinamen eines Ordners abfragen, z. B. um zu sehen, ob ein anderes Programm abgelegte Dateien schon abgeholt hat:
+
+```php
+if (method_exists($k, 'auflisten') && $k->holenMoeglich()) $kennung = $k->auflisten('nas', 'Fax-Eingang/2026/03');
+$e = $k->aufgelistet($kennung);       // null = noch unterwegs; ['ok' => true, 'namen' => [...], 'vollstaendig' => bool] oder ['ok' => false, 'meldung' => …]
+$k->geholtLoeschen($kennung);
+```
+
+- Fehlt der Ordner oder scheitert die Verbindung, ist `ok` falsch – nie eine leere Liste. Höchstens 5000 Namen (`vollstaendig`).
+- Eine ältere Basis beantwortet die Anfrage mit `ok` = falsch.
+
 ## Seiten im Rahmen von Praxisherz
 
 Ein PHP-Modul kann eine Seite in den Rahmen von Praxisherz setzen (Seitenleiste, Kopf, Praxisname): Inhalt mit `ob_start()` sammeln und

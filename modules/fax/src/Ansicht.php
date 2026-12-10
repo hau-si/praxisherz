@@ -239,13 +239,20 @@ final class Ansicht {
             }
             return $o . '</table></section>';
         }
-        $korbLink = $korb > 0 ? '<a class="button secondary" href="' . $b . '/eingang?papierkorb=1">Papierkorb<span class="zaehler fx-grau">' . $korb . '</span></a>' : '';
+        $archiv = !empty($d['archiv']);
+        $hier = $b . '/eingang' . ($archiv ? '?archiv=1' : '');
+        $zahl = (int)($d['archivAnzahl'] ?? 0);
+        $korbLink = ($archiv ? '<a class="button secondary" href="' . $b . '/eingang">Zum Eingang</a>'
+                : ($zahl > 0 ? '<a class="button secondary mit-icon" href="' . $b . '/eingang?archiv=1">' . self::sym('archiv') . 'Archiv<span class="zaehler fx-grau">' . $zahl . '</span></a>' : ''))
+            . ($korb > 0 ? '<a class="button secondary" href="' . $b . '/eingang?papierkorb=1">Papierkorb<span class="zaehler fx-grau">' . $korb . '</span></a>' : '');
         $suche = (string)($d['suche'] ?? '');
         $ocr = (bool)($d['einstellungen']['ocr'] ?? false);
-        $kopf = '<form method="get" class="fx-suchzeile" role="search"><input type="search" name="suche" value="' . fx_h($suche) . '" maxlength="100" placeholder="'
+        $kopf = ($archiv ? '<h2>Archiv</h2><p class="muted">Erledigte Faxe. ' . (($d['einstellungen']['export']['archivieren'] ?? false) && $d['einstellungen']['export']['ziel'] !== ''
+                ? 'Faxe, die aus dem Exportordner auf dem NAS entfernt wurden (z. B. weil T2med sie eingelesen hat), landen von selbst hier.' : '') . '</p>' : '')
+            . '<form method="get" class="fx-suchzeile" role="search">' . ($archiv ? '<input type="hidden" name="archiv" value="1">' : '') . '<input type="search" name="suche" value="' . fx_h($suche) . '" maxlength="100" placeholder="'
             . ($ocr ? 'Suchen in Absender und Faxtext …' : 'Suchen nach Absender …') . '" aria-label="Faxe durchsuchen"><button class="secondary" type="submit">Suchen</button>'
-            . ($suche !== '' ? '<a class="button secondary" href="' . $b . '/eingang">Alle zeigen</a>' : '') . $korbLink . '</form>';
-        if (!$d['eingang']) return '<section class="card">' . $kopf . '<p class="muted">' . ($suche !== '' ? 'Kein Fax gefunden.' : 'Noch keine Faxe empfangen.') . '</p></section>';
+            . ($suche !== '' ? '<a class="button secondary" href="' . $hier . '">Alle zeigen</a>' : '') . $korbLink . '</form>';
+        if (!$d['eingang']) return '<section class="card">' . $kopf . '<p class="muted">' . ($suche !== '' ? 'Kein Fax gefunden.' : ($archiv ? 'Das Archiv ist leer.' : ($zahl > 0 ? 'Keine Faxe im Eingang. Erledigte Faxe stehen im Archiv.' : 'Noch keine Faxe empfangen.'))) . '</p></section>';
         $o = '<section class="card">' . $kopf . ($suche !== '' ? '<p class="muted klein">' . count($d['eingang']) . ' Treffer</p>' : '')
             . '<table class="fx-tabelle"><tr><th>Empfangen</th><th>Absender</th><th>Seiten</th><th></th></tr>';
         foreach ($d['eingang'] as $e) {
@@ -256,7 +263,10 @@ final class Ansicht {
             $o .= '<tr class="' . ($e['gelesen'] ? '' : 'fx-neu') . '" data-vorschau="' . $b . '/vorschau?art=eingang&amp;datei=' . fx_h($e['name']) . '.pdf"><td>' . self::zeit($e['zeit']) . ($e['gelesen'] ? '' : ' ' . self::tag('ok', 'neu')) . '</td><td>' . $abs . '</td><td>'
                 . fx_h((string)($e['seiten'] ?? '')) . ($e['status'] !== '' && $e['status'] !== 'SUCCESS' ? ' ' . self::tag('warn', 'unvollständig') : '') . '</td><td class="fx-knoepfe">'
                 . '<a class="button small primary mit-icon" href="' . $b . '/pdf?art=eingang&amp;datei=' . fx_h($e['name']) . '.pdf" target="_blank" rel="noopener">' . self::sym('ansehen') . 'Öffnen</a>'
-                . '<form method="post">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="eingang-loeschen"><input type="hidden" name="name" value="' . fx_h($e['name']) . '">' . self::loeschKnopf('Fax in den Papierkorb legen', 'In den Papierkorb?') . '</form></td></tr>';
+                . '<form method="post" action="' . $hier . '">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="' . ($archiv ? 'archiv-zurueck' : 'archivieren') . '"><input type="hidden" name="name" value="' . fx_h($e['name']) . '">'
+                . ($archiv ? '<button class="ib" type="submit" title="Zurück in den Eingang" aria-label="Zurück in den Eingang">' . self::sym('rueckgaengig') . '</button>'
+                    : '<button class="ib" type="submit" title="Archivieren" aria-label="Archivieren">' . self::sym('archiv') . '</button>') . '</form>'
+                . '<form method="post" action="' . $hier . '">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="eingang-loeschen"><input type="hidden" name="name" value="' . fx_h($e['name']) . '">' . self::loeschKnopf('Fax in den Papierkorb legen', 'In den Papierkorb?') . '</form></td></tr>';
         }
         return $o . '</table><p class="muted klein">Gelöschte Faxe liegen ' . Fax::PAPIERKORB_TAGE . ' Tage im Papierkorb. ' . ((int)$d['einstellungen']['eingang_tage'] > 0 ? 'Empfangene Faxe werden nach ' . (int)$d['einstellungen']['eingang_tage'] . ' Tagen gelöscht.' : 'Empfangene Faxe werden unbegrenzt aufbewahrt.')
             . ($d['einstellungen']['export']['ziel'] !== '' ? ' Neue Faxe werden zusätzlich auf das NAS exportiert.' : '') . '</p></section>';
@@ -325,6 +335,8 @@ final class Ansicht {
                 . '<div class="fx-zwei"><label>Ziel<select name="export_ziel">' . $opt($d['nasZiele'], $e['export']['ziel']) . '</select></label>'
                 . '<label>Ordner auf dem NAS<input name="export_ordner" maxlength="120" value="' . fx_h($e['export']['ordner']) . '"></label></div>'
                 . '<label class="check"><input type="checkbox" name="export_jahresordner" value="1"' . ($e['export']['jahresordner'] ? ' checked' : '') . '> Unterordner je Jahr und Monat (z. B. 2026/11)</label>'
+                . '<label class="check"><input type="checkbox" name="export_archivieren" value="1"' . ($e['export']['archivieren'] ? ' checked' : '') . '> Faxe, die aus dem Exportordner entfernt wurden, als gelesen archivieren</label>'
+                . self::hilfe('Liest ein anderes Programm (z. B. T2med) die Faxe aus dem Exportordner ein und löscht sie dort, gilt das Fax als erledigt: Es wird als gelesen markiert und wandert im Faxeingang ins Archiv. Praxisherz schaut dafür etwa alle zwei Minuten in den Ordner (nur die Dateinamen). Ist der Netzwerkspeicher nicht erreichbar, bleibt alles, wie es ist.')
                 . '<h3>Lauschordner zum Senden' . self::hilfe('Dateien (PDF, Bilder), die in diesem NAS-Ordner landen, holt das Modul etwa jede Minute ab und bietet sie unter „Fax senden“ → „NAS-Ordner“ an. Auf dem NAS werden sie danach gelöscht. Der Ordner muss ein anderer sein als der Exportordner.') . '</h3>'
                 . '<div class="fx-zwei"><label>Ziel<select name="lausch_ziel">' . $opt($d['nasZiele'], $e['lausch']['ziel']) . '</select></label>'
                 . '<label>Ordner auf dem NAS<input name="lausch_ordner" maxlength="120" value="' . fx_h($e['lausch']['ordner']) . '"></label></div>'

@@ -277,6 +277,48 @@ if (Fax::einstellungen()['ocr'] && is_executable('/usr/bin/tesseract')) {
     check(Fax::exportieren($km) === 1, 'nach der Texterkennung abgelegt');
     Fax::eingangLoeschen($frisch);
 }
+// Abgleich: aus dem Exportordner entfernte Faxe (z. B. von T2med eingelesen) werden als gelesen archiviert – nur bei bestätigter Ablage
+mkdir("$dir/holen", 0770); mkdir("$dir/geholt", 0770);
+file_put_contents("$verb/fax.json", json_encode(['ablage' => ['ausgang' => "$dir/ausgang", 'eingang' => "$dir/lauscheingang", 'holen' => "$dir/holen", 'geholt' => "$dir/geholt",
+    'ziele' => [['id' => 'steuerbuero', 'name' => 'NAS Praxis']]]]));
+$kh = new KienzleModul('fax', ['KIENZLE_BENUTZER' => 'x'], $verb);
+$fx = '20260301-101500_49301234500_1772360100123';
+check(Fax::einstellungen()['export']['archivieren'] === false && Fax::abgleichen($kh) === 0 && !glob("$dir/holen/*.json"), 'Abgleich aus, wenn nicht gewählt');
+Fax::nasSpeichern($km, ['export_ziel' => 'steuerbuero', 'export_ordner' => 'Fax-Eingang', 'export_jahresordner' => '1', 'export_archivieren' => '1', 'lausch_ziel' => 'steuerbuero', 'lausch_ordner' => 'Fax-Ausgang']);
+$antwort = function (array|false $namen) use ($dir): void {          // nachgestellte Basis (ablage.holen, art „liste“)
+    foreach (glob("$dir/holen/*.json") ?: [] as $f) {
+        $a = json_decode((string)file_get_contents($f), true);
+        check($a['art'] === 'liste' && $a['ziel'] === 'steuerbuero' && $a['ordner'] === 'Fax-Eingang/2026/03', 'Ordnerliste angefragt: ' . $a['ordner']);
+        file_put_contents("$dir/geholt/" . basename($f), json_encode($namen === false ? ['ok' => false, 'meldung' => 'NT_STATUS_IO_TIMEOUT'] : ['ok' => true, 'namen' => $namen, 'vollstaendig' => true]));
+        unlink($f);
+    }
+};
+$t = time();
+check(Fax::abgleichen($kh, $t) === 0 && count(glob("$dir/holen/*.json")) === 1, 'Ordner angefragt');
+$antwort([]);
+check(Fax::abgleichen($kh, $t + 10) === 0 && !in_array($fx, array_column(Fax::eingang('archiv'), 'name'), true), 'Datei fehlt, aber Ablage noch nicht bestätigt: nichts');
+check(!glob("$dir/geholt/*"), 'Ergebnis aufgeräumt');
+array_map('unlink', glob("$dir/ausgang/2*.json") ?: []);              // Basis hat abgelegt
+check(Fax::abgleichen($kh, $t + 20) === 0 && !glob("$dir/holen/*.json"), 'Ablage bestätigt, Abstand eingehalten');
+check(Fax::abgleichen($kh, $t + 20 + Fax::ABGLEICH_ABSTAND) === 0 && count(glob("$dir/holen/*.json")) === 1, 'nach dem Abstand neu angefragt');
+$antwort([$meta['name'], 'anderes.pdf']);
+check(Fax::abgleichen($kh, $t + 30 + Fax::ABGLEICH_ABSTAND) === 0, 'Datei noch da');
+check(Fax::abgleichen($kh, $t + 30 + 2 * Fax::ABGLEICH_ABSTAND) === 0, 'neu angefragt');
+$antwort(false);
+check(Fax::abgleichen($kh, $t + 40 + 2 * Fax::ABGLEICH_ABSTAND) === 0 && in_array($fx, array_column(Fax::eingang(), 'name'), true), 'NAS nicht erreichbar: nichts archiviert');
+check(Fax::abgleichen($kh, $t + 40 + 3 * Fax::ABGLEICH_ABSTAND) === 0, 'wieder angefragt');
+$antwort(['anderes.pdf']);
+check(Fax::abgleichen($kh, $t + 50 + 3 * Fax::ABGLEICH_ABSTAND) === 1, 'aus dem Exportordner entfernt: archiviert');
+$arch = array_values(array_filter(Fax::eingang('archiv'), fn($e) => $e['name'] === $fx));
+check(count($arch) === 1 && $arch[0]['gelesen'] && !in_array($fx, array_column(Fax::eingang(), 'name'), true) && Fax::archivAnzahl() >= 1, 'im Archiv und gelesen, nicht mehr im Eingang');
+check(Fax::abgleichen($kh, $t + 50 + 5 * Fax::ABGLEICH_ABSTAND) === 0 && !glob("$dir/holen/*.json"), 'keine Anfrage mehr ohne offene Faxe');
+check(Fax::exportieren($km) === 0, 'archiviertes Fax nicht erneut exportiert');
+Fax::archivieren($fx, false);
+check(in_array($fx, array_column(Fax::eingang(), 'name'), true) && !Fax::eingang('archiv'), 'zurück in den Eingang');
+Fax::archivieren($fx);
+check(in_array($fx, array_column(Fax::eingang('archiv'), 'name'), true), 'von Hand archiviert');
+wirft(fn() => Fax::archivieren('../x'), 'Name geprüft', 'ungültig');
+Fax::archivieren($fx, false);
 Fax::nasSpeichern($km, ['export_ziel' => '', 'lausch_ziel' => '']);
 check(!is_file("$dir/ausgang/lauschen.anfrage") && Fax::exportieren($km) === 0, 'Lauschordner und Export wieder aus');
 Fax::nasSpeichern($km, ['export_ziel' => 'steuerbuero', 'export_ordner' => 'Fax-Eingang', 'lausch_ziel' => 'steuerbuero', 'lausch_ordner' => 'Fax-Ausgang']);
