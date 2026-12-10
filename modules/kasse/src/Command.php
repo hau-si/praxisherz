@@ -57,6 +57,45 @@ final class Command {
     }
 
     /**
+     * Mehrere Hilfsprogramme gleichzeitig (z. B. Texterkennung je Seite); Ergebnisse in derselben Reihenfolge wie die Aufrufe.
+     * $umgebung ergänzt die Umgebung (z. B. OMP_THREAD_LIMIT=1, damit sich parallele Läufe nicht gegenseitig bremsen).
+     * Ein Abbruch eines Programms (Zeit, Ausgabe) beendet alle.
+     */
+    public static function runParallel(array $aufrufe, int $seconds = 15, int $maxOutput = 8388608, array $umgebung = []): array {
+        $env = $umgebung ? array_merge(getenv(), $umgebung) : null;
+        $laeufe = [];
+        try {
+            foreach ($aufrufe as $i => $arguments) {
+                $dateien = [tmpfile(), tmpfile(), tmpfile()];
+                $laeufe[$i] = ['dateien' => $dateien, 'prozess' => null];
+                if (in_array(false, $dateien, true)) throw new Problem('Das Hilfsprogramm ließ sich nicht vorbereiten.', 500);
+                $prozess = proc_open($arguments, $dateien, $rohre, null, $env);
+                if (!is_resource($prozess)) throw new Problem('Das Hilfsprogramm ließ sich nicht starten.', 500);
+                $laeufe[$i]['prozess'] = $prozess;
+            }
+            $ende = microtime(true) + $seconds;
+            $ergebnisse = [];
+            foreach ($laeufe as $i => $lauf) {
+                [, $aus, $fehler] = $lauf['dateien'];
+                $stand = self::warten($lauf['prozess'], $aus, $fehler, $ende, $maxOutput);
+                rewind($aus);
+                rewind($fehler);
+                $ergebnisse[$i] = ['code' => $stand['exitcode'], 'output' => stream_get_contents($aus, $maxOutput + 1),
+                    'stderr' => stream_get_contents($fehler, self::FEHLER_MAX + 1)];
+            }
+            return $ergebnisse;
+        } finally {
+            foreach ($laeufe as $lauf) {
+                if (is_resource($lauf['prozess'])) {
+                    if (proc_get_status($lauf['prozess'])['running']) proc_terminate($lauf['prozess'], 9);
+                    proc_close($lauf['prozess']);
+                }
+                foreach ($lauf['dateien'] as $datei) if (is_resource($datei)) fclose($datei);
+            }
+        }
+    }
+
+    /**
      * Leere temporäre Datei (0600) mit der Endung .pdf. qpdf darf unter Ubuntu 26.04 (AppArmor) in /tmp nur Dateien
      * mit dieser Endung lesen und schreiben; eine Datei aus tempnam() ohne Endung wird ihm verweigert.
      */

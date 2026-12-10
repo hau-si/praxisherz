@@ -192,7 +192,7 @@ try {
                 $id = (int)($e['id'] ?? 0);
                 $s = Studien::eins($id);
                 if (!$s) $json(['error' => 'Untersuchung nicht gefunden.'], 404);
-                $befund = Studien::befundSpeichern($k, $id, !empty($e['normal']) ? Bausteine::normalbefund($s['art']) : (is_array($e['befund'] ?? null) ? $e['befund'] : []), $wer);
+                $befund = Studien::befundSpeichern($k, $id, !empty($e['normal']) ? Bausteine::normalbefund($s['art'], (string)$s['geschlecht']) : (is_array($e['befund'] ?? null) ? $e['befund'] : []), $wer);
                 $s = Studien::eins($id);
                 if (!empty($e['normal'])) $befund = Studien::befund($k, $s);
             }
@@ -387,7 +387,13 @@ try {
     $meldung = $echt ? Ansicht::meldung(isset($_GET['ok']) ? $text : '', isset($_GET['ok']) ? '' : $text, isset($_GET['o'])) : '';
     $zaehler = Studien::zaehler();
 
-    if ($rel === '/bausteine') {
+    if ($rel === '/vorgaenge') {
+        $text = static fn(string $n, int $max): string => mb_substr(trim(is_string($_GET[$n] ?? null) ? $_GET[$n] : ''), 0, $max);
+        $f = ['zeit' => isset(Studien::ZEITEN[$text('zeit', 10)]) ? $text('zeit', 10) : 'alle', 'tag' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $text('tag', 10)) ? $text('tag', 10) : date('Y-m-d'),
+            'stand' => isset(Studien::STAENDE[$text('stand', 10)]) ? $text('stand', 10) : 'alle', 'art' => isset(Bausteine::ARTEN[$text('art', 20)]) || $text('art', 20) === 'frei' ? $text('art', 20) : '',
+            'q' => $text('q', 60), 'seite' => max(1, min(100000, (int)($_GET['seite'] ?? 1)))];
+        $inhalt = Ansicht::kopfzeile($rel, $zaehler['befunden']) . $meldung . Ansicht::vorgaenge($f, Studien::vorgaenge($f, $f['seite']));
+    } elseif ($rel === '/bausteine') {
         $art = isset(Bausteine::ARTEN[(string)($_GET['art'] ?? '')]) ? (string)$_GET['art'] : 'abdomen';
         $inhalt = Ansicht::kopfzeile($rel, $zaehler['befunden']) . $meldung . EinstAnsicht::bausteine($art);
     } elseif ($rel === '/einstellungen') {
@@ -400,7 +406,7 @@ try {
         $s = isset($_GET['id']) ? Studien::eins((int)$_GET['id']) : null;
         if ($s && $s['status'] === 'abgebrochen') $s = null;
         if ($s && !in_array($s['status'], Studien::OFFEN, true) && $bereich === 'offen') $bereich = 'alle';
-        $liste = Studien::liste($bereich);
+        $liste = Studien::liste($bereich, 200, null, Ansicht::$suche, Studien::LISTE_TAGE);
         $neu = !$s && (isset($_GET['neu']) || (!$liste && $r['auftrag'] && $bereich === 'offen' && !isset($_GET['liste'])));
         $mitte = $rechts = '';
         if ($s) {
@@ -425,7 +431,7 @@ try {
                     if ($v['quelle'] === 'import') continue;
                     foreach (Studien::befund($k, $v)['werte'] as $key => $w) $vorwerte[$key] ??= $w['w'] . ' ' . Messwerte::einheit((string)$key) . ' (' . date('m/Y', (int)($v['bilder_zeit'] ?: $v['erstellt'])) . ')';
                 }
-                $mitte .= Ansicht::befundKarte($s, Bausteine::vorlage($s['art']), $befund, $vorwerte, Uebertragung::hindernis($k, $s));
+                $mitte .= Ansicht::befundKarte($s, Bausteine::vorlage($s['art'], (string)$s['geschlecht']), $befund, $vorwerte, Uebertragung::hindernis($k, $s));
                 $rechts = Ansicht::vorschauKarte(Ansicht::vorschau($k, $s, $befund, $bilder)) . Ansicht::bilderKarte($s, $bilder, true);
             } else {
                 $mitte .= '<section class="card"><p class="leerstand">' . ($s['status'] === 'warteliste' ? 'Der Patient steht auf der Warteliste des Geräts.' : 'Die Bilder sind da. Den Befund schreibt die Ärztin oder der Arzt.') . '</p></section>';

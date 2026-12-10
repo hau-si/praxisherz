@@ -77,18 +77,35 @@ final class Bewertung {
 
     // ---- Schlüssel, Link, Briefkasten ---------------------------------------------------------------------------------------
 
-    /** Öffentlicher Schlüssel der Bewertung (SPKI, Base64); beim ersten Aufruf erzeugt. Der geheime Teil liegt verschlüsselt im Modul. */
+    /**
+     * Öffentlicher Schlüssel der Bewertung (Base64): hybrid (X25519 + ML-KEM-768) wie die Einladungen, sonst P-256; beim ersten Aufruf erzeugt.
+     * Ein P-256-Schlüssel wird ersetzt, sobald das Hybridverfahren geht (Wunsch des Nutzers: alte Aushänge brauchen nicht weiter zu gehen);
+     * der alte geheime Teil bleibt als bw_geheim_alt für Bewertungen, die schon im Briefkasten liegen.
+     */
     public static function schluessel(\KienzleModul $k): string {
         $s = Speicher::wert('bw_schluessel');
-        if ($s !== '' && Speicher::wert('bw_geheim') !== '') return $s;
-        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
-        if ($key === false || !openssl_pkey_export($key, $pem)) throw new \RuntimeException('Schlüssel ließ sich nicht erzeugen.');
-        $der = base64_decode((string)preg_replace('/-----[A-Z ]+-----|\s+/', '', (string)(openssl_pkey_get_details($key)['key'] ?? '')), true);
-        if ($der === false || strlen($der) !== 91) throw new \RuntimeException('Schlüssel ließ sich nicht erzeugen.');
-        Speicher::setzen('bw_geheim', $k->verschluesseln($pem, 'bewertung'));
-        Speicher::setzen('bw_schluessel', base64_encode($der));
-        return base64_encode($der);
+        $hybrid = Einladungen::verfahren(self::BK_HYBRID)['hybrid'];
+        if ($s !== '' && Speicher::wert('bw_geheim') !== '' && (strlen((string)base64_decode($s, true)) === 1220 || !$hybrid)) return $s;
+        [$oeffentlich, $geheim] = Einladungen::schluesselPaar(self::BK_HYBRID);
+        if ($s !== '' && strlen((string)base64_decode($oeffentlich, true)) !== 1220) return $s;      // ML-KEM ging gerade doch nicht: alter bleibt
+        if ($s !== '') {
+            Speicher::setzen('bw_geheim_alt', Speicher::wert('bw_geheim'));
+            // Hinweis „Aushang neu drucken“ nur, wenn der alte Schlüssel schon länger galt (bei einer frischen Einrichtung entsteht der erste
+            // Schlüssel vor dem ersten Abgleich mit P-256 und wird gleich danach ersetzt; gedruckt war da noch nichts).
+            $seit = (int)Speicher::wert('bw_seit');
+            if ($seit === 0 || time() - $seit > 86400) Speicher::setzen('bw_umgestellt', (string)time());
+        }
+        Speicher::setzen('bw_geheim', $k->verschluesseln($geheim, 'bewertung'));
+        Speicher::setzen('bw_schluessel', $oeffentlich);
+        Speicher::setzen('bw_seit', (string)time());
+        return $oeffentlich;
     }
+
+    /** Ab dieser Version nimmt der Briefkasten hybrid verschlüsselte Bewertungen an (Einladungen schon ab Einladungen::BK_HYBRID). */
+    public const BK_HYBRID = '0.1.0-beta.12';
+
+    /** Seit der Umstellung auf das Hybridverfahren (Unix-Zeit), 0 = nie umgestellt: Aushang und QR-Codes neu drucken. */
+    public static function umgestellt(): int { return (int)Speicher::wert('bw_umgestellt'); }
 
     /** Link für QR-Code und Aushang; '' ohne Briefkasten. */
     /** Woher eine Bewertung kam (steht verschlüsselt im Paket). Kürzel = Anhang am Link hinter dem Abdruck. */
@@ -187,11 +204,11 @@ final class Bewertung {
         $o = ['quittung' => [], 'neu' => 0];
         if (!is_array($liste) || !$liste) return $o;
         try {
-            $geheim = openssl_pkey_get_private($k->entschluesseln(Speicher::wert('bw_geheim'), 'bewertung'));
+            $geheim = $k->entschluesseln(Speicher::wert('bw_geheim'), 'bewertung');
+            $alt = Speicher::wert('bw_geheim_alt') !== '' ? $k->entschluesseln(Speicher::wert('bw_geheim_alt'), 'bewertung') : '';
         } catch (\Throwable) {
             return $o;                    // Schlüssel gerade nicht lesbar: liegen lassen
         }
-        if ($geheim === false) return $o;
         $fragen = array_column(self::einstellungen()['fragen'], null, 'id');
         $schon = array_flip($schonQuittiert);
         $pdo = Speicher::pdo();
@@ -199,9 +216,14 @@ final class Bewertung {
             if (!is_array($b) || !is_int($b['id'] ?? null)) continue;
             $o['quittung'][] = $b['id'];
             if (isset($schon[$b['id']])) continue;
+            $p = is_array($b['paket'] ?? null) ? $b['paket'] : [];
             try {
-                $d = Einladungen::entschluesseln(is_array($b['paket'] ?? null) ? $b['paket'] : [], $geheim, self::KENNUNG);
+                // Fassung 1 nach der Umstellung: noch mit dem alten P-256-Schlüssel verschlüsselt.
+                $d = Einladungen::entschluesseln($p, ($p['v'] ?? null) === 1 && $alt !== '' && str_starts_with($geheim, '{') ? $alt : $geheim, self::KENNUNG);
             } catch (\InvalidArgumentException) {
+                continue;                 // unlesbar oder verändert: quittieren (verwerfen)
+            } catch (\Throwable) {
+                array_pop($o['quittung']);   // z. B. ML-KEM gerade nicht verfügbar: liegen lassen, später erneut
                 continue;
             }
             $werte = [];

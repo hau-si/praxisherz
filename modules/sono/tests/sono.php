@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Schnittstelle, Netzwerkablage, Übernahme alter Bilderordner). Nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleSono\{Anleitungen, Ansicht, Bausteine, Fhir, Geraete, Import, Messwerte, Pdf, Speicher, Start, Studien, Tiff, Uebertragung};
+use KienzleSono\{Anleitungen, Ansicht, Bausteine, EinstAnsicht, Fhir, Geraete, Import, Messwerte, Pdf, Speicher, Start, Studien, Tiff, Uebertragung};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
@@ -88,21 +88,54 @@ foreach (array_keys(Bausteine::ARTEN) as $art) {
     $nb = Bausteine::normalbefund($art);
     check($nb['schall'] === 'gut' && Bausteine::pruefen($art, $nb)['schall'] === 'gut' && Bausteine::text($art, $nb)['zeilen'][0] === ['Schallbedingungen', 'gut.'], "$art: Schallbedingungen gut als Vorgabe");
 }
-$an = Bausteine::normalbefund('abdomen');
+$an = Bausteine::normalbefund('abdomen', 'm');
 $an['schall'] = 'eingeschraenkt';
 $an['werte'] = ['leber_mcl' => ['w' => '140', 'g' => false]];
-$an = Bausteine::pruefen('abdomen', $an);
+$an = Bausteine::pruefen('abdomen', $an, 'm');
 $abs = explode("\n\n", Bausteine::akte('abdomen', $an, 'voll', '07.12.2026'));
 $zl = explode("\n", $abs[1] ?? '');
 check(count($abs) === 3 && $abs[0] === 'Sonographie Abdomen vom 07.12.2026:' && $zl[0] === 'Schallbedingungen: eingeschränkt beurteilbar.' && str_starts_with($zl[1], 'Messwerte: Leber (MCL) 140')
-    && str_starts_with($zl[2], 'Leber: ') && count($zl) === 2 + count(Bausteine::vorlage('abdomen')['organe']) && $abs[2] === 'Beurteilung: Unauffälliger sonographischer Befund des Abdomens.', 'Akteneintrag mit Zeilen je Organ: ' . json_encode($abs, JSON_UNESCAPED_UNICODE));
+    && str_starts_with($zl[2], 'Leber: ') && count($zl) === 2 + count(Bausteine::vorlage('abdomen', 'm')['organe']) && $abs[2] === 'Beurteilung: Unauffälliger sonographischer Befund des Abdomens.', 'Akteneintrag mit Zeilen je Organ: ' . json_encode($abs, JSON_UNESCAPED_UNICODE));
 check(!str_contains(Bausteine::akte('abdomen', $an, 'kurz', '07.12.2026'), "\n"), 'kurzer Akteneintrag bleibt eine Zeile');
+// Indikation: Vorschläge je Art, Feld im Befund, erste Zeile im Text und in der Akte
+check(Bausteine::vorlage('abdomen')['indikation'] === ['Kontrolle', 'Bauchschmerzen', 'Erhöhte Leberwerte'] && in_array('Dyspnoe', Bausteine::vorlage('echo')['indikation'], true)
+    && in_array('Knoten', Bausteine::vorlage('schilddruese')['indikation'], true) && count(array_filter(array_keys(Bausteine::ARTEN), static fn($a) => !Bausteine::vorlage($a)['indikation'])) === 0, 'Indikation: Vorschläge für jede Untersuchungsart');
+$bi = Bausteine::pruefen('abdomen', ['indikation' => " Bauchschmerzen\n" . str_repeat('x', 300), 'werte' => ['leber_mcl' => ['w' => '140', 'g' => false]]] + Bausteine::normalbefund('abdomen', 'm'), 'm');
+check(mb_strlen($bi['indikation']) === Bausteine::INDIKATION_MAX && Bausteine::normalbefund('carotis')['indikation'] === '', 'Indikation wird begrenzt, Normalbefund ohne Indikation');
+$bi['indikation'] = 'Kontrolle, Bauchschmerzen';
+$ak = explode("\n", Bausteine::akte('abdomen', $bi, 'voll', '07.12.2026'));
+check($ak[2] === 'Indikation: Kontrolle, Bauchschmerzen.' && $ak[3] === 'Schallbedingungen: gut.' && str_starts_with($ak[4], 'Messwerte: ') && Bausteine::text('abdomen', $bi)['zeilen'][0] === ['Indikation', 'Kontrolle, Bauchschmerzen.'], 'Indikation steht zuerst im Befund und in der Akte');
+unset($bi['schall']);
+$ak = explode("\n", Bausteine::akte('abdomen', Bausteine::pruefen('abdomen', ['indikation' => 'Kontrolle'] + array_diff_key($bi, ['schall' => 1]), 'm'), 'voll', '07.12.2026'));
+check($ak[2] === 'Indikation: Kontrolle.' && str_starts_with($ak[3], 'Messwerte: '), 'ohne Schallbedingungen folgen die Messwerte auf die Indikation');
+// Abschnitte nur für ein Geschlecht: Prostata (männlich), Uterus (weiblich)
+$namen = static fn(array $v) => array_column($v['organe'], 'name');
+check(in_array('Prostata', $namen(Bausteine::vorlage('abdomen', 'm')), true) && !in_array('Uterus', $namen(Bausteine::vorlage('abdomen', 'm')), true)
+    && in_array('Uterus', $namen(Bausteine::vorlage('abdomen', 'w')), true) && !in_array('Prostata', $namen(Bausteine::vorlage('abdomen', 'w')), true)
+    && count(array_intersect(['Prostata', 'Uterus'], $namen(Bausteine::vorlage('abdomen', '')))) === 2 && count(array_intersect(['Prostata', 'Uterus'], $namen(Bausteine::vorlage('abdomen', 'd')))) === 2, 'Abdomen: Prostata nur bei Männern, Uterus nur bei Frauen, bei unbekanntem Geschlecht beide');
+$ids = array_column(Bausteine::vorlage('abdomen')['organe'], 'id', 'name');
+check($ids['Freie Flüssigkeit'] === 'o10' && $ids['Harnblase'] === 'o9' && $ids['Prostata'] === 'prostata' && $ids['Uterus'] === 'uterus', 'Kennungen der früheren Abschnitte bleiben (alte Befunde passen weiter)');
+$nm = Bausteine::normalbefund('abdomen', 'm'); $nw = Bausteine::normalbefund('abdomen', 'w'); $nu = Bausteine::normalbefund('abdomen', '');
+check($nm['organe']['prostata']['c'] === ['normal groß, glatt begrenzt'] && !isset($nm['organe']['uterus']) && $nw['organe']['uterus']['c'] === ['unauffällig, soweit einsehbar'] && !isset($nw['organe']['prostata'])
+    && $nu['organe']['prostata']['c'] === [] && $nu['organe']['uterus']['c'] === [] && $nu['organe']['o1']['c'] !== [], 'Normalbefund wählt den passenden Abschnitt vor, bei unbekanntem Geschlecht keinen');
+$fremd = Bausteine::pruefen('abdomen', ['organe' => ['uterus' => ['c' => ['!Myom'], 't' => 'x']]] + $nm, 'm');
+check(!isset($fremd['organe']['uterus']) && !str_contains(Bausteine::akte('abdomen', $fremd, 'voll', '07.12.2026'), 'Uterus') && str_contains(Bausteine::akte('abdomen', Bausteine::pruefen('abdomen', $nw, 'w'), 'voll', '07.12.2026'), 'Uterus: unauffällig'), 'Abschnitt des anderen Geschlechts wird verworfen');
+$dm = Bausteine::pruefen('abdomen', ['organe' => ['prostata' => ['c' => ['vergrößert'], 't' => '']]] + $nm, 'm');
+check(in_array('N40', array_column(Bausteine::diagnosen('abdomen', $dm), 'icd'), true) && str_contains(Bausteine::beurteilung(Bausteine::vorlage('abdomen', 'm'), $dm), 'Prostata: vergrößert'), 'Prostata vergrößert: Diagnose und Beurteilung');
 $alt = $an; unset($alt['schall']);
 check(Bausteine::pruefen('abdomen', $alt)['schall'] === '' && Bausteine::text('abdomen', Bausteine::pruefen('abdomen', $alt))['zeilen'][0][0] === 'Leber' && Bausteine::pruefen('abdomen', ['schall' => 'unsinn'] + $alt)['schall'] === 'gut', 'alter Befund ohne Schallbedingungen bleibt ohne; Unbekanntes wird gut');
 // eigene Bausteine der Praxis
 $e = ['titel' => 'Sonographie Abdomen', 'normal' => 'Alles gut.', 'organ' => [['id' => '', 'name' => 'Leber', 'text' => "+unauffällig\n!Zyste\nfrei wählbar"], ['id' => '', 'name' => 'Milz', 'text' => '+normal groß'], ['name' => '', 'text' => 'ohne Namen']], 'werte' => ['leber_mcl']];
 try { Bausteine::speichern('abdomen', $e, 'anna'); $eigen = Bausteine::vorlage('abdomen'); } catch (Throwable $x) { check(false, 'Bausteine speichern: ' . $x->getMessage()); }
 check(count($eigen['organe']) === 2 && Bausteine::text('abdomen', Bausteine::normalbefund('abdomen'))['beurteilung'] === 'Alles gut.', 'eigene Bausteine gelten');
+$e['organ'][] = ['id' => '', 'name' => 'Uterus', 'nur' => 'w', 'text' => '+unauffällig'];
+$e['organ'][] = ['id' => '', 'name' => 'Hoden', 'nur' => 'x', 'text' => '+unauffällig'];
+Bausteine::speichern('abdomen', $e, 'anna');
+$nur = array_column(Bausteine::vorlage('abdomen')['organe'], 'nur', 'name');
+check($nur === ['Leber' => '', 'Milz' => '', 'Uterus' => 'w', 'Hoden' => ''] && count(Bausteine::vorlage('abdomen', 'm')['organe']) === 3 && str_contains(EinstAnsicht::bausteine('abdomen'), '<option value="w" selected>nur weiblich</option>'), 'eigene Abschnitte mit „Gilt für“ (Unbekanntes = für alle)');
+$e['indikation'] = "Oberbauchschmerzen\n\nKontrolle";
+Bausteine::speichern('abdomen', $e, 'anna');
+check(Bausteine::vorlage('abdomen')['indikation'] === ['Oberbauchschmerzen', 'Kontrolle'] && str_contains(EinstAnsicht::bausteine('abdomen'), 'name="indikation"'), 'eigene Indikation-Vorschläge');
 Bausteine::zuruecksetzen('abdomen');
 check(count(Bausteine::vorlage('abdomen')['organe']) > 5, 'mitgelieferte Fassung wieder da');
 
@@ -235,6 +268,10 @@ check(!isset($bs['vor']) && $bs['beurteilung'] === 'Unauffälliger sonographisch
 check(!str_contains(Ansicht::befundKarte(Studien::eins($sd), Bausteine::vorlage('schilddruese'), $bs, [], ''), 'so-vorbefund') && isset(Messwerte::STANDARD['sd_vol']), 'ohne Vorbefund kein Hinweis');
 check(!isset(Studien::befund($k, Studien::eins($hand))['vor']), 'anderer Patient: kein Vorbefund');
 check($bs['schall'] === 'gut' && str_contains(Ansicht::befundKarte(Studien::eins($sd), Bausteine::vorlage('schilddruese'), ['schall' => 'eingeschraenkt'] + $bs, [], ''), 'name="schall" value="eingeschraenkt" checked'), 'Auswahl der Schallbedingungen in der Befundkarte');
+$kh = Ansicht::befundKarte(Studien::eins($sd), Bausteine::vorlage('schilddruese'), ['indikation' => 'Knoten <b>'] + $bs, [], '');
+check(str_contains($kh, 'data-ind="Hypothyreose"') && str_contains($kh, 'value="Knoten &lt;b&gt;"') && !isset($bn['indikation']) || ($bn['indikation'] ?? '') === '', 'Indikation in der Befundkarte, nicht aus dem Vorbefund');
+$km = Ansicht::befundKarte(['geschlecht' => 'm'] + Studien::eins($neu), Bausteine::vorlage('abdomen', 'm'), $bn, [], '');
+check(str_contains($km, '<strong>Prostata</strong>') && !str_contains($km, '<strong>Uterus</strong>'), 'Befundkarte eines Mannes mit Prostata, ohne Uterus');
 $tv = Bausteine::vorlage('thorax');
 $tn = Bausteine::normalbefund('thorax');
 check(Bausteine::ARTEN['thorax'] === 'Thoraxsonographie' && $tv['titel'] === 'Thoraxsonographie' && count($tv['organe']) === 9 && $tv['werte'] === ['erguss_re', 'erguss_li', 'erguss_re_vol', 'erguss_li_vol'], 'Vorlage Thoraxsonographie: ' . json_encode($tv['werte']));

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.8.1
+ * Version: 0.9.0
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -29,7 +29,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.8.1');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.9.0');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
@@ -492,11 +492,16 @@ define('PRAXISHERZ_ANFRAGE_UEBERWEISUNGEN', 5);   // höchstens so viele Überwe
 define('PRAXISHERZ_ANFRAGE_TERMIN_MAX', 500);     // Länge des Links zur Terminbuchung (gleich Anfragen::TERMIN_MAX)
 define('PRAXISHERZ_ANFRAGE_SPKI', '3059301306072a8648ce3d020106082a8648ce3d030107034200');
 
-/** Einstellungen vom Praxisserver säubern: öffentlicher Schlüssel (SPKI P-256), Arten, Knopf; null = aus. */
+/**
+ * Einstellungen vom Praxisserver säubern: öffentlicher Schlüssel (SPKI P-256 oder ab 0.9.0 hybrid „PHQ1“ + X25519 + ML-KEM-768, 1220 Byte),
+ * Arten, Knopf; null = aus.
+ */
 function praxisherz_anfrage_bereinigen($d): ?array {
-    if (!is_array($d) || !is_string($d['schluessel'] ?? null)) return null;
+    if (!is_array($d) || !is_string($d['schluessel'] ?? null) || strlen($d['schluessel']) > 2200) return null;
     $der = base64_decode($d['schluessel'], true);
-    if ($der === false || strlen($der) !== 91 || strpos(bin2hex($der), PRAXISHERZ_ANFRAGE_SPKI) !== 0) return null;
+    $p256 = $der !== false && strlen($der) === 91 && strpos(bin2hex($der), PRAXISHERZ_ANFRAGE_SPKI) === 0;
+    $hybrid = $der !== false && strlen($der) === 1220 && strncmp($der, 'PHQ1', 4) === 0;
+    if (!$p256 && !$hybrid) return null;
     $arten = array_values(array_intersect(array_keys(PRAXISHERZ_ANFRAGE_ARTEN), is_array($d['arten'] ?? null) ? $d['arten'] : []));
     $termin = is_string($d['termin'] ?? null) && praxisherz_anfrage_termin($d['termin']) ? $d['termin'] : '';
     if (!$arten && $termin === '') return null;
@@ -656,11 +661,18 @@ function praxisherz_anfragen_zahl(?int $jetzt = null): int {
 
 /** Aufbau des verschlüsselten Pakets aus dem Browser prüfen (Inhalt kann WordPress nicht lesen). */
 function praxisherz_anfrage_paket($p): ?array {
-    if (!is_array($p) || ($p['v'] ?? null) !== 1) return null;
+    if (!is_array($p) || !in_array($p['v'] ?? null, [1, 2], true)) return null;
     $epk = base64_decode((string)($p['epk'] ?? ''), true);
     $iv = base64_decode((string)($p['iv'] ?? ''), true);
     $ct = base64_decode((string)($p['ct'] ?? ''), true);
-    if ($epk === false || strlen($epk) !== 65 || $epk[0] !== "\x04" || $iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17 || strlen($ct) > 20000) return null;
+    if ($epk === false || $iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17 || strlen($ct) > 20000) return null;
+    if ($p['v'] === 2) {
+        // Fassung 2 (hybrid): epk = X25519 (32 Byte), kem = ML-KEM-768-Chiffrat (1088 Byte)
+        $kem = base64_decode((string)($p['kem'] ?? ''), true);
+        if (strlen($epk) !== 32 || $kem === false || strlen($kem) !== 1088) return null;
+        return ['v' => 2, 'epk' => base64_encode($epk), 'kem' => base64_encode($kem), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct)];
+    }
+    if (strlen($epk) !== 65 || $epk[0] !== "\x04") return null;
     return ['v' => 1, 'epk' => base64_encode($epk), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct)];
 }
 

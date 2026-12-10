@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-DATEIEN = ['formular.js', 'formular.css', 'bewertung.js', 'tablet.js', 'tablet.css']
+DATEIEN = ['pq.js', 'formular.js', 'formular.css', 'bewertung.js', 'tablet.js', 'tablet.css']
 SOLL = REPO / 'modules' / 'fragebogen' / 'briefkasten-soll.json'
 
 

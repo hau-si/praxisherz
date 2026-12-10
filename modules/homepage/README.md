@@ -22,7 +22,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   Rezept, eine oder mehrere Überweisungen und Sonstiges lassen sich gemeinsam ankreuzen; Name, Geburtsdatum und Telefon nur einmal, „+ Weiteres Anliegen“
   nach dem Absenden behält sie. Im Telefon wird daraus eine Karte (bei mehreren Anliegen mit Haken je Anliegen). „Termin buchen“ öffnet den unter
   Einrichtung → Online-Anfrage eingetragenen Link der Online-Terminbuchung (z. B. T2med) in einer neuen Seite.
-  Der Browser verschlüsselt die Anfrage (ECDH P-256, AES-256-GCM); WordPress speichert nur Geheimtext, der Praxisserver holt jede Minute ab
+  Der Browser verschlüsselt die Anfrage (hybrid X25519 + ML-KEM-768, mit älterem Plugin ECDH P-256; AES-256-GCM); WordPress speichert nur Geheimtext, der Praxisserver holt jede Minute ab
   (kein offener Zugang zum Server) und gibt sie verschlüsselt an das Modul **Telefon** (Anliegen „Homepage · Rezept“ usw.). Spamschutz ohne
   Fremddienst: Fangfeld, Mindestzeit mit einmal gültigem Ticket, Rechenaufgabe im Browser, Grenzen je Anschluss und Tag. Einschalten unter
   Homepage → Einrichtung → Online-Anfrage. Anfragen mit fehlerhaften Angaben (z. B. unvollständiges Geburtsdatum) kommen trotzdem an, im Modul Telefon

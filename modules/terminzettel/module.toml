@@ -3,7 +3,7 @@
 [module]
 id = "terminzettel"
 name = "Terminzettel"
-version = "1.3.0-beta.39"
+version = "1.3.0-beta.40"
 core_api = "3"
 description = "Terminblatt aus T2med als Bon auf dem Bondrucker: virtueller Drucker „vTermine“, Layout mit Vorschau, Kalender-QR je Termin."
 
@@ -20,6 +20,11 @@ entry = "public/index.php"
 einstellungen = "/"
 # Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET <pfad>/hinweise); ab Basis 0.22.0-beta.70.
 hinweise = true
+
+[[connections]]
+id = "zeiten"
+purpose = "Nächste Urlaube und Vertretungspraxen aus Praxis → Öffnungszeiten unten auf den Terminzettel drucken"
+required = false
 
 [[rights]]
 id = "layout"

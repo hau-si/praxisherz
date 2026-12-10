@@ -264,6 +264,12 @@ try {
                 case 'loeschen':
                     Mappe::loeschen($p['schluessel'], (int)($d['id'] ?? 0), $wer, $r['loeschen']);
                     $json(['ok' => true] + $stand($p));
+                case 'versand-melden':
+                    $darf($r['lesen']);
+                    $e = Einladungen::eins($id);
+                    if (!$e || (int)$e['geb_ok'] !== 1) throw new InvalidArgumentException('Erst das Geburtsdatum prüfen und freigeben.');
+                    if (!\KienzleFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e))) throw new InvalidArgumentException('Nicht an die Kasse gegeben: keine Wahl im Bogen, kein Geburtsdatum oder die Kasse ist nicht erreichbar.');
+                    fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'versand-gemeldet');
                 case 'ablegen':
                     $n = Mappe::ablegen($k, fb_fhir(), $p, is_array($d['ids'] ?? null) ? $d['ids'] : []);
                     $json(['ok' => true, 'abgelegt' => $n] + $stand($p));

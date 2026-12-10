@@ -6,6 +6,21 @@
 .so-neu { margin: 0 0 10px; }
 .so-neu .button { width: 100%; justify-content: center; }
 .vg-liste a.vg-zeile { display: block; text-decoration: none; color: inherit; }
+.vg-liste a.vg-zeile[hidden] { display: none; }
+.so-suchform { margin: 0; }
+.so-suchform input { width: 100%; }
+.so-tage { margin: 4px 0 6px; font-size: 13px; color: #5c6e69; }
+.so-vg-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.so-vg-filter input[type=search] { flex: 1 1 220px; width: auto; margin: 0; }
+.so-vg-filter select { flex: 0 0 auto; width: auto; margin: 0; }
+.so-vg-filter button { margin: 0; }
+.so-vg-zeit { flex: 1 0 100%; margin: 0 0 4px; }
+.so-vg-nav { display: inline-flex; align-items: center; gap: 6px; }
+.so-vg-scroll { overflow-x: auto; position: relative; }
+.so-vg-tabelle { width: 100%; border-collapse: collapse; font-size: 14px; }
+.so-vg-tabelle th, .so-vg-tabelle td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #dce5e2; white-space: nowrap; }
+.so-vg-tabelle td .ico { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; }
+.so-vg-seiten { display: flex; gap: 12px; align-items: center; justify-content: center; margin-top: 12px; }
 .vg-reiter a.vg-tab { text-decoration: none; text-align: center; }
 .so-kartenkopf { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 10px; }
 .so-kartenkopf h2 { margin: 0; font-size: 18px; }
@@ -191,6 +206,7 @@ button.so-gl-plus svg { width: 16px; height: 16px; }
 .so-bs-kopf { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
 .so-bs-kopf label { flex: 1; min-width: 200px; margin: 0; }
 .so-bs-kopf button { margin: 0; }
+.so-bs-kopf label.so-bs-nur { flex: 0 0 auto; min-width: 0; }
 .so-bs-tab { overflow-x: auto; position: relative; }
 .so-bs-tab table { border-collapse: collapse; width: 100%; min-width: 820px; table-layout: fixed; }
 .so-bs-tab th { font-size: 12px; font-weight: 700; color: #5c6e69; text-align: left; padding: 2px 4px; }

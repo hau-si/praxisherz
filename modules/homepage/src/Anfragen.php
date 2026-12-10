@@ -15,6 +15,7 @@ final class Anfragen {
     private const TYP = ['rezept' => 'rezeptbestellung', 'ueberweisung' => 'ueb_req', 'sonstiges' => 'sonstiges'];
     public const ABGABE = ['karte' => 'E-Rezept auf die Versichertenkarte', 'abholen' => 'In der Praxis abholen', 'post' => 'Per Post'];
     private const INFO = 'praxisherz-anfrage-v1';
+    private const INFO2 = 'praxisherz-anfrage-v2';
     private const SPKI_P256 = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
     public const ROUTE = '/?rest_route=/praxisherz/v1/anfragen';
     /** Höchstens so viele Überweisungen und Anliegen in einer Anfrage (Plugin: PRAXISHERZ_ANFRAGE_UEBERWEISUNGEN). */
@@ -59,43 +60,98 @@ final class Anfragen {
 
     // ---- Schlüssel ---------------------------------------------------------------------------------------------------------
 
+    /** Ab dieser Plugin-Version kennt WordPress Hybridschlüssel (Fassung 2); ein älteres Plugin schaltete die Anfrage sonst ab. */
+    public const PLUGIN_HYBRID = '0.9.0';
+
     /**
-     * Schlüsselpaar P-256 (einmal erzeugt): öffentlicher Teil als SPKI (Base64) für den Browser, geheimer Teil nur verschlüsselt mit dem
-     * Modulschlüssel der Basis. @return array{oeffentlich:string, geheim:string} geheim = verschlüsselter PEM-Text
+     * Welches Verfahren der Schlüssel der Online-Anfrage haben soll: hybrid (X25519 + ML-KEM-768), wenn dieser Server ML-KEM kann und das
+     * Plugin es kennt (Version aus der letzten Übertragung). @return array{hybrid:bool, grund:string} grund = ''|mlkem|plugin
+     */
+    public static function verfahren(): array {
+        if (!Mlkem::verfuegbar()) return ['hybrid' => false, 'grund' => 'mlkem'];
+        $wp = json_decode(Speicher::wert('plugin_wp'), true);
+        $v = is_array($wp) && is_string($wp['version'] ?? null) ? $wp['version'] : '';
+        if ($v === '' || !version_compare($v, self::PLUGIN_HYBRID, '>=')) return ['hybrid' => false, 'grund' => 'plugin'];
+        return ['hybrid' => true, 'grund' => ''];
+    }
+
+    /** Ist der gespeicherte öffentliche Schlüssel hybrid („PHQ1“, 1220 Byte)? */
+    public static function istHybrid(string $oeffentlichB64): bool {
+        $roh = base64_decode($oeffentlichB64, true);
+        return $roh !== false && strlen($roh) === 1220 && str_starts_with($roh, 'PHQ1');
+    }
+
+    /**
+     * Schlüsselpaar der Online-Anfrage: öffentlicher Teil (Base64) für den Browser, geheimer Teil nur verschlüsselt mit dem Modulschlüssel
+     * der Basis. Hybrid „PHQ1“ + X25519 + ML-KEM-768 (geheim = JSON {x, m}), sonst P-256 (geheim = PEM). Ein P-256-Schlüssel wird ersetzt,
+     * sobald das Hybridverfahren geht; der alte geheime Teil bleibt als anfrage_geheim_alt für Anfragen, die schon in WordPress liegen.
+     * @return array{oeffentlich:string, geheim:string}
      */
     public static function schluessel(\KienzleModul $k): array {
         $pub = Speicher::wert('anfrage_oeffentlich');
         $geheim = Speicher::wert('anfrage_geheim');
-        if ($pub !== '' && $geheim !== '') return ['oeffentlich' => $pub, 'geheim' => $geheim];
-        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
-        if ($key === false || !openssl_pkey_export($key, $pem)) throw new \RuntimeException('Schlüssel für die Online-Anfrage ließ sich nicht erzeugen.');
-        $pubPem = (string)(openssl_pkey_get_details($key)['key'] ?? '');
-        $der = base64_decode((string)preg_replace('/-----[A-Z ]+-----|\s+/', '', $pubPem), true);
-        if ($der === false || strlen($der) !== 91 || !str_starts_with(bin2hex($der), self::SPKI_P256)) throw new \RuntimeException('Schlüssel für die Online-Anfrage ließ sich nicht erzeugen.');
-        $geheim = $k->verschluesseln($pem, 'anfrage');
+        $hybrid = self::verfahren()['hybrid'];
+        if ($pub !== '' && $geheim !== '' && (self::istHybrid($pub) || !$hybrid)) return ['oeffentlich' => $pub, 'geheim' => $geheim];
+        $paar = null;
+        if ($hybrid && ($m = Mlkem::erzeugen()) !== null) {
+            $x = random_bytes(32);
+            $paar = [base64_encode('PHQ1' . sodium_crypto_scalarmult_base($x) . $m['ek']), (string)json_encode(['x' => base64_encode($x), 'm' => base64_encode($m['seed'])])];
+        }
+        if ($paar === null) {
+            if ($pub !== '' && $geheim !== '') return ['oeffentlich' => $pub, 'geheim' => $geheim];
+            $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+            if ($key === false || !openssl_pkey_export($key, $pem)) throw new \RuntimeException('Schlüssel für die Online-Anfrage ließ sich nicht erzeugen.');
+            $der = base64_decode((string)preg_replace('/-----[A-Z ]+-----|\s+/', '', (string)(openssl_pkey_get_details($key)['key'] ?? '')), true);
+            if ($der === false || strlen($der) !== 91 || !str_starts_with(bin2hex($der), self::SPKI_P256)) throw new \RuntimeException('Schlüssel für die Online-Anfrage ließ sich nicht erzeugen.');
+            $paar = [base64_encode($der), $pem];
+        }
+        if ($geheim !== '') Speicher::setzen('anfrage_geheim_alt', $geheim);
+        $geheim = $k->verschluesseln($paar[1], 'anfrage');
         Speicher::setzen('anfrage_geheim', $geheim);
-        Speicher::setzen('anfrage_oeffentlich', base64_encode($der));
-        return ['oeffentlich' => base64_encode($der), 'geheim' => $geheim];
+        Speicher::setzen('anfrage_oeffentlich', $paar[0]);
+        return ['oeffentlich' => $paar[0], 'geheim' => $geheim];
     }
 
     // ---- Entschlüsseln und prüfen ------------------------------------------------------------------------------------------
 
     /**
-     * Paket aus dem Browser entschlüsseln: {v:1, epk (65 Byte, unkomprimierter Punkt), iv (12 Byte), ct (Geheimtext mit 16 Byte GCM-Etikett)}.
-     * @param \OpenSSLAsymmetricKey $geheim geheimer P-256-Schlüssel
+     * Paket aus dem Browser entschlüsseln. Fassung 1: {v:1, epk (65 Byte P-256), iv, ct}, ECDH → HKDF-SHA-256 (Salz epk, Info INFO) → AES-256-GCM
+     * (Zusatzdaten INFO). Fassung 2: {v:2, epk (X25519, 32), kem (ML-KEM-768, 1088), iv, ct}, ML-KEM- ‖ X25519-Geheimnis → HKDF (Salz epk ‖ kem,
+     * Info INFO2) → AES-256-GCM (Zusatzdaten INFO2). $geheim: P-256-Schlüssel oder Text (PEM bzw. JSON {x, m}).
      */
-    public static function entschluesseln(array $paket, \OpenSSLAsymmetricKey $geheim): array {
+    public static function entschluesseln(array $paket, \OpenSSLAsymmetricKey|string $geheim): array {
         $epk = base64_decode((string)($paket['epk'] ?? ''), true);
         $iv = base64_decode((string)($paket['iv'] ?? ''), true);
         $ct = base64_decode((string)($paket['ct'] ?? ''), true);
-        if (($paket['v'] ?? null) !== 1 || $epk === false || strlen($epk) !== 65 || $epk[0] !== "\x04" || $iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17 || strlen($ct) > 20000) {
+        if ($epk === false || $iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17 || strlen($ct) > 20000) throw new \InvalidArgumentException('Unbekanntes Format.');
+        if (is_string($geheim) && !str_starts_with($geheim, '{')) {
+            $geheim = openssl_pkey_get_private($geheim);
+            if ($geheim === false) throw new \RuntimeException('Schlüssel');
+        }
+        if (($paket['v'] ?? null) === 2) {
+            $kem = base64_decode((string)($paket['kem'] ?? ''), true);
+            $g = is_string($geheim) ? json_decode($geheim, true) : null;
+            $x = is_array($g) ? base64_decode((string)($g['x'] ?? ''), true) : false;
+            $m = is_array($g) ? base64_decode((string)($g['m'] ?? ''), true) : false;
+            if (strlen($epk) !== 32 || $kem === false || strlen($kem) !== 1088) throw new \InvalidArgumentException('Unbekanntes Format.');
+            if ($x === false || $m === false || strlen($x) !== 32) throw new \InvalidArgumentException('Schlüssel passt nicht.');
+            try {
+                $xg = sodium_crypto_scalarmult($x, $epk);
+            } catch (\SodiumException) {
+                throw new \InvalidArgumentException('Schlüssel passt nicht.');
+            }
+            $schluessel = hash_hkdf('sha256', Mlkem::entkapseln($m, $kem) . $xg, 32, self::INFO2, $epk . $kem);
+            $zusatz = self::INFO2;
+        } elseif (($paket['v'] ?? null) === 1 && $geheim instanceof \OpenSSLAsymmetricKey && strlen($epk) === 65 && $epk[0] === "\x04") {
+            $peer = openssl_pkey_get_public("-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode(hex2bin(self::SPKI_P256) . $epk), 64, "\n") . "-----END PUBLIC KEY-----\n");
+            $gemeinsam = $peer === false ? false : openssl_pkey_derive($peer, $geheim, 32);
+            if ($gemeinsam === false || strlen($gemeinsam) !== 32) throw new \InvalidArgumentException('Schlüssel passt nicht.');
+            $schluessel = hash_hkdf('sha256', $gemeinsam, 32, self::INFO, $epk);
+            $zusatz = self::INFO;
+        } else {
             throw new \InvalidArgumentException('Unbekanntes Format.');
         }
-        $peer = openssl_pkey_get_public("-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode(hex2bin(self::SPKI_P256) . $epk), 64, "\n") . "-----END PUBLIC KEY-----\n");
-        $gemeinsam = $peer === false ? false : openssl_pkey_derive($peer, $geheim, 32);
-        if ($gemeinsam === false || strlen($gemeinsam) !== 32) throw new \InvalidArgumentException('Schlüssel passt nicht.');
-        $schluessel = hash_hkdf('sha256', $gemeinsam, 32, self::INFO, $epk);
-        $klar = openssl_decrypt(substr($ct, 0, -16), 'aes-256-gcm', $schluessel, OPENSSL_RAW_DATA, $iv, substr($ct, -16), self::INFO);
+        $klar = openssl_decrypt(substr($ct, 0, -16), 'aes-256-gcm', $schluessel, OPENSSL_RAW_DATA, $iv, substr($ct, -16), $zusatz);
         $d = $klar === false ? null : json_decode($klar, true);
         if (!is_array($d)) throw new \InvalidArgumentException('Inhalt beschädigt oder verändert.');
         return $d;
@@ -255,8 +311,9 @@ final class Anfragen {
         $telefon = self::telefonSchluessel();
         if ($telefon === null) return self::festhalten(false, 'Das Modul Telefon fehlt oder ist noch nicht verbunden; die Anfragen bleiben verschlüsselt auf der Homepage.');
         try {
-            $geheim = openssl_pkey_get_private($k->entschluesseln(Speicher::wert('anfrage_geheim'), 'anfrage'));
-            if ($geheim === false) throw new \RuntimeException();
+            $geheim = $k->entschluesseln(Speicher::wert('anfrage_geheim'), 'anfrage');
+            // Nach dem Wechsel auf das Hybridverfahren: Anfragen, die noch mit dem alten Schlüssel (P-256) verschlüsselt wurden.
+            $alt = Speicher::wert('anfrage_geheim_alt') !== '' ? $k->entschluesseln(Speicher::wert('anfrage_geheim_alt'), 'anfrage') : '';
         } catch (\Throwable) {
             return self::festhalten(false, 'Der Schlüssel der Online-Anfrage ist nicht lesbar.');
         }
@@ -275,7 +332,7 @@ final class Anfragen {
                 if ($wpId === null) continue;
                 $zeit = max(0, min(time(), (int)($a['zeit'] ?? time())));
                 try {
-                    $vorgang = self::pruefen(self::entschluesseln(is_array($a['paket'] ?? null) ? $a['paket'] : [], $geheim), $zeit);
+                    $vorgang = self::pruefen(self::entschluesseln($p = is_array($a['paket'] ?? null) ? $a['paket'] : [], ($p['v'] ?? null) === 1 && $alt !== '' && str_starts_with($geheim, '{') ? $alt : $geheim), $zeit);
                     self::anTelefon($vorgang, self::kennung($wpId, $zeit), $telefon);
                     $neu++;
                 } catch (\InvalidArgumentException $x) {

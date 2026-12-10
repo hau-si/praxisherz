@@ -165,6 +165,20 @@ final class T2medInvoice {
         if ($cache !== null && $text !== null && @file_put_contents($cache, $text, LOCK_EX) !== false) @chmod($cache, 0600);
         return $text;
     }
+    /** Zahl der Prozessorkerne (nproc; ohne das Programm 1). */
+    private static function kerne(): int {
+        static $kerne = null;
+        if ($kerne === null) {
+            $kerne = 1;
+            foreach (['/usr/bin/nproc', '/bin/nproc'] as $pfad) {
+                if (!is_executable($pfad)) continue;
+                try { $r = Command::run([$pfad], '', 5, 64); } catch (Problem) { break; }
+                if ($r['code'] === 0 && ctype_digit(trim($r['output']))) $kerne = max(1, min(64, (int)trim($r['output'])));
+                break;
+            }
+        }
+        return $kerne;
+    }
     private static function ocrLesen(string $pdf): ?string {
         $tools = [];
         foreach (['pdftoppm' => '/usr/bin/pdftoppm', 'tesseract' => '/usr/bin/tesseract'] as $name => $default) {
@@ -177,13 +191,16 @@ final class T2medInvoice {
         if (!mkdir($directory, 0700)) return null;
         try {
             if (file_put_contents($directory . '/in.pdf', $pdf) !== strlen($pdf)) return null;
-            $render = Command::run([$tools['pdftoppm'], '-r', '300', '-gray', '-png', '-l', '4', $directory . '/in.pdf', $directory . '/page'], '', 60, 65536);
-            if ($render['code'] !== 0) return null;
-            $pages = glob($directory . '/page-*.png') ?: [];
-            sort($pages);
+            // Alle Kerne nutzen: die (höchstens vier) Seiten gleichzeitig rendern und erkennen, die Kerne auf die Seiten verteilt.
+            $kerne = self::kerne();
+            $render = Command::runParallel(array_map(fn($n) => [$tools['pdftoppm'], '-r', '300', '-gray', '-png', '-f', (string)$n, '-l', (string)$n, '-singlefile',
+                $directory . '/in.pdf', $directory . '/page-' . $n], [1, 2, 3, 4]), 60, 65536);
+            if ($render[0]['code'] !== 0) return null;   // spätere Seiten fehlen bei kürzeren Rechnungen
+            $pages = array_values(array_filter(array_map(fn($n) => $directory . '/page-' . $n . '.png', [1, 2, 3, 4]), 'is_file'));
+            $faeden = (string)max(1, intdiv($kerne, max(1, count($pages))));
+            $aufrufe = array_map(fn($image) => [$tools['tesseract'], $image, 'stdout', '-l', 'deu', '--psm', '6'], $pages);
             $text = [];
-            foreach (array_slice($pages, 0, 4) as $image) {
-                $read = Command::run([$tools['tesseract'], $image, 'stdout', '-l', 'deu', '--psm', '6'], '', 90, 2 * 1024 * 1024);
+            foreach (Command::runParallel($aufrufe, 90, 2 * 1024 * 1024, ['OMP_THREAD_LIMIT' => $faeden]) as $read) {
                 if ($read['code'] !== 0) return null;
                 $text[] = $read['output'];
             }

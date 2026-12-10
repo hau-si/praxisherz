@@ -19,10 +19,13 @@ check($defaults['qr_size'] === 'medium' && $defaults['enabled'] === true && $def
 $in = ['enabled' => '1', 'logo_enabled' => '1', 'logo_size' => 'large', 'logo_align' => 'right', 'cancel_enabled' => '1', 'cancel_to' => 'praxis@example.org', 'cancel_subject' => 'Terminabsage {{patient}}', 'cancel_body' => "Guten Tag\r\nich sage ab", 'cancel_caption' => 'Absagen', 'cancel_size' => 'small', 'name_text' => 'Praxis Beispiel', 'name_size' => '2x2', 'name_bold' => '1',
     'address_text' => "Musterweg 1\r\n12345 Beispielstadt", 'address_size' => '1x1',
     'heading' => 'TERMINE', 'heading_size' => '2x2', 'show_patient' => '1', 'appointment_size' => '1x2', 'footer_text' => '', 'footer_size' => '1x1',
-    'qr_enabled' => '1', 'qr_position' => 'below', 'qr_size' => 'large', 'qr_summary' => 'Termin Praxis', 'cut' => ''];
+    'qr_enabled' => '1', 'qr_position' => 'below', 'qr_size' => 'large', 'qr_summary' => 'Termin Praxis', 'urlaub_enabled' => '1', 'urlaub_tage' => '180', 'urlaub_heading' => 'Urlaube', 'urlaub_size' => '1x1', 'cut' => ''];
 $v = Seite::pruefen($in);
 check($v['name_text'] === 'Praxis Beispiel' && $v['address_text'] === "Musterweg 1\n12345 Beispielstadt" && $v['address_bold'] === false && $v['name_bold'] === true && $v['cut'] === false && $v['show_patient'] === true, 'Eingabe falsch übernommen');
 wirft(fn() => Seite::pruefen(['heading' => "A\x1bB"] + $in), 'Steuerzeichen in der Überschrift');
+check($v['urlaub_enabled'] === true && $v['urlaub_tage'] === '180', 'Nächste Urlaube nicht übernommen');
+wirft(fn() => Seite::pruefen(['urlaub_tage' => '7'] + $in), 'Unbekannter Zeitraum der Urlaube');
+check(Seite::overlay($v + Seite::werte())['urlaub'] === ['enabled' => true, 'days' => 180, 'heading' => 'Urlaube', 'size' => '1x1'], 'Urlaub fehlt im Layout für den Druckdienst');
 wirft(fn() => Seite::pruefen(['address_text' => str_repeat('a', 1001)] + $in), 'zu langer Text');
 wirft(fn() => Seite::pruefen(['name_text' => str_repeat('a', 81)] + $in), 'zu langer Praxisname');
 wirft(fn() => Seite::pruefen(['name_size' => 'same'] + $in), 'alte Auswahl „same“ beim Praxisnamen');
@@ -145,7 +148,7 @@ check(!str_contains($html, '<script>x') && !str_contains($html, '<b>Fehler') && 
 $kopf = Ansicht::kopf('/terminzettel', 'tok"x');
 check(substr_count($kopf, '<script') === 1 && str_contains($kopf, 'src="/terminzettel/assets/app.js?v=') && str_contains($kopf, 'assets/style.css?v=') && str_contains($kopf, 'content="tok&quot;x"'), 'Kopf: Stil, Skript, CSRF-Marke');
 check(str_contains($html, '<details class="fold">') && !str_contains($html, '<details class="fold" open>') && str_contains($html, 'class="tz-rechts"') && str_contains($html, 'class="tz-speichern"') && !str_contains($html, 'name="enabled"') && str_contains($html, '<svg'), 'Ansicht: zugeklappte Zeilen, Vorschau rechts, Speichern unten, kein Aktiv-Haken, Symbole');
-check(Seite::pruefen(array_map(static fn($f) => $f[0] === 'choice' ? array_key_first($f[3]) : '', Seite::schema()))['enabled'] === true, 'Bondruck immer aktiv');
+check(Seite::pruefen(array_map(static fn($f) => $f[0] === 'choice' ? (string)array_key_first($f[3]) : '', Seite::schema()))['enabled'] === true, 'Bondruck immer aktiv');
 $k = new KienzleModul('terminzettel', ['KIENZLE_MENUE' => rawurlencode('{"apps":{"/terminzettel/":"Terminzettel"},"ids":{"/terminzettel/":"terminzettel"},"admin":true,"login":"anna"}'), 'REQUEST_URI' => '/terminzettel/']);
 $seite = $k->rahmen('Terminzettel', $html, ['roh' => true, 'kopf' => $kopf]);
 check(str_contains($seite, '<aside class="side">') && str_contains($seite, 'href="/terminzettel/"') && str_contains($seite, 'assets/app.js?v=') && str_contains($seite, 'Bon-1'), 'Seite im Rahmen von Praxisherz mit Seitenleiste');

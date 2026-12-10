@@ -10,6 +10,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 - In T2med die Terminliste auf den Drucker „vTermine“ drucken; der Zettel kommt sofort aus dem Bondrucker.
 - Layout mit Vorschau: Logo (links, Mitte oder rechts), Kopf- und Endtext, Schriftgrößen, Patientenname ein oder aus.
+- Auf Wunsch ganz unten die nächsten Urlaube mit Vertretungspraxis (aus Praxis → Öffnungszeiten, Zeitraum einstellbar).
 - Kalender-QR je Termin (Termin direkt ins Handy übernehmen) und Absage-QR (vorbereitete E-Mail an die Praxis).
 - Protokoll der letzten Druckaufträge mit der Dauer jedes Schritts.
 - **Hinweis bei Druckfehler:** Schlägt der letzte Druck fehl, meldet das Modul es bis zu 3 Tage lang in der Seitenleiste und auf der Startseite von Praxisherz.
