@@ -84,6 +84,28 @@ check(Boegen::punkte($probe, $a) === 7 && Boegen::stufe($probe, 7) === 'hoch' &&
 foreach ([['s' => 9], ['a' => 5], ['m' => [1, 1]], ['j' => 'vielleicht'], ['u' => 'data:image/png;base64,' . base64_encode('kein png')]] as $falsch) {
     try { Boegen::antwortenPruefen($probe, $falsch + ['j' => 'nein']); check(false, 'ungültige Antwort angenommen: ' . json_encode($falsch)); } catch (InvalidArgumentException) {}
 }
+// „Sonstiges“ mit Textfeld: eigener Text als Antwort (Auswahl) bzw. am Ende der Liste (Mehrfachauswahl), nur wenn der Baustein es anbietet.
+$sonst = Boegen::pruefen(['bausteine' => [
+    ['id' => 'a', 'typ' => 'auswahl', 'frage' => 'Versicherung', 'sonstiges' => true, 'optionen' => [['text' => 'privat', 'punkte' => 0, 'kurz' => 'PKV'], ['text' => 'gesetzlich', 'punkte' => 2]]],
+    ['id' => 'f', 'typ' => 'text', 'frage' => 'Tarif?', 'wenn' => ['id' => 'a', 'wert' => 0]],
+    ['id' => 'm', 'typ' => 'mehrfach', 'frage' => 'Was?', 'sonstiges' => 1, 'optionen' => ['A', 'B', 'C']],
+    ['id' => 'o', 'typ' => 'mehrfach', 'frage' => 'Ohne?', 'optionen' => ['A', 'B']],
+], 'wertung' => ['aktiv' => true, 'stufen' => []]]);
+check(($sonst['bausteine'][0]['sonstiges'] ?? null) === true && ($sonst['bausteine'][2]['sonstiges'] ?? null) === true && !isset($sonst['bausteine'][3]['sonstiges'])
+    && Boegen::fuerBriefkasten($sonst)['bausteine'][0]['sonstiges'] === true, 'Haken „Sonstiges“ gespeichert und an den Briefkasten');
+$as = Boegen::antwortenPruefen($sonst, ['a' => "  Beihilfe\nBund ", 'f' => '0', 'm' => ['Rheuma', 2, 0], 'o' => [1]]);
+check($as['a'] === 'Beihilfe Bund' && !isset($as['f']) && $as['m'] === [0, 2, 'Rheuma'], 'eigener Text angenommen, Folgefrage zur Antwortnummer nicht sichtbar: ' . json_encode($as));
+check(Boegen::antwortText($sonst['bausteine'][0], $as['a']) === 'Sonstiges: Beihilfe Bund' && Boegen::antwortText($sonst['bausteine'][2], $as['m']) === 'A, C, Sonstiges: Rheuma'
+    && Boegen::antwortKurz($sonst['bausteine'][0], 0) === 'PKV' && Boegen::punkte($sonst, $as) === 0, 'Text, Akte und Punkte mit „Sonstiges“');
+check(str_contains(Boegen::akteText($sonst, ['antworten' => $as], 'FB'), 'Versicherung: Sonstiges: Beihilfe Bund'), 'Akteneintrag mit eigenem Text');
+foreach ([['a' => ''], ['a' => str_repeat('x', 301)], ['m' => ['x', 'y']], ['m' => [0, 0]], ['o' => ['eigener Text']], ['a' => ['x']]] as $falsch) {
+    try { $r = Boegen::antwortenPruefen($sonst, $falsch); check($falsch === ['a' => ''] && !isset($r['a']), 'ungültiges „Sonstiges“ angenommen: ' . json_encode($falsch)); } catch (InvalidArgumentException) {}
+}
+$jsS = 'const f = require(process.argv[1]); const b = JSON.parse(process.argv[2]);'
+    . 'process.stdout.write(JSON.stringify([f.antwortText(b.bausteine[0], "Beihilfe", b), f.antwortText(b.bausteine[2], [0, "Rheuma"], b), f.sichtbar(b.bausteine[1], {a: "0"}), f.sichtbar(b.bausteine[1], {a: 0}),'
+    . 'f.pruefen(b.bausteine[0], "x".repeat(301)), f.pruefen(b.bausteine[2], [1, "kurz"])]));';
+$oS = json_decode((string)shell_exec('node -e ' . escapeshellarg($jsS) . ' ' . escapeshellarg($repo . '/briefkasten/public/formular.js') . ' ' . escapeshellarg(json_encode(Boegen::fuerBriefkasten($sonst)))), true);
+check($oS === ['Sonstiges: Beihilfe', 'A, Sonstiges: Rheuma', false, true, 'Der Text ist zu lang.', ''], 'formular.js rechnet „Sonstiges“ wie der Server: ' . json_encode($oS));
 $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
 check(isset(Boegen::antwortenPruefen($probe, ['j' => 'nein', 'u' => 'data:image/png;base64,' . base64_encode($png)])['u']), 'Unterschrift als PNG');
 // Bildmaße der Unterschrift: aus dem Kopf gelesen und begrenzt, bevor irgendetwas das Bild entpackt.

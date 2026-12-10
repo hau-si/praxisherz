@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.243
+
+- Gemeinsam mit Fragebogen 0.1.0-beta.48 und Briefkasten 0.1.0-beta.14 („Sonstiges“ mit Textfeld bei Auswahlfragen): „Neu in Praxisherz“.
+
 ## 0.22.0-beta.242
 
 - Gemeinsam mit Personal 0.1.0-beta.34 (Zeitmodelle, gestempelt/gewertet mit Rechenweg, Überstunden freigeben): Suchbegriffe „Zeitmodelle“ und

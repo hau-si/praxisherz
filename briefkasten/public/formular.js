@@ -110,7 +110,7 @@
       unterschrift: 'Unterschrift', neu_unterschreiben: 'Neu unterschreiben', unterschrieben: 'unterschrieben', pflicht: 'Bitte beantworten Sie diese Frage.', zahl: 'Bitte eine Zahl eingeben.',
       klein: 'Die Zahl ist zu klein (mindestens {n}).', gross: 'Die Zahl ist zu groß (höchstens {n}).', datum: 'Bitte ein Datum wählen.', lang: 'Der Text ist zu lang.',
       telefon: 'Bitte eine Telefonnummer eingeben (nur Ziffern, +, Leerzeichen).', email: 'Bitte eine gültige E-Mail-Adresse eingeben.', einleitung: 'Bitte beantworten Sie die folgenden Fragen. Sie können jederzeit zurückgehen.',
-      fehlgeschlagen: 'Senden fehlgeschlagen. Bitte erneut versuchen.', sprache: 'Sprache'},
+      fehlgeschlagen: 'Senden fehlgeschlagen. Bitte erneut versuchen.', sprache: 'Sprache', sonstiges: 'Sonstiges', sonstiges_fehlt: 'Bitte schreiben Sie kurz, was zutrifft.'},
     en: {weiter: 'Next', zurueck: 'Back', beginnen: 'Start', ueberspringen: 'Skip', absenden: 'Send encrypted', ja: 'Yes', nein: 'No',
       geb: 'For your security: your date of birth', geb_fehlt: 'Please enter your date of birth.', schloss: 'Your answers are encrypted on this device. Only your practice can read them.',
       frage: 'Question {n} of {m}', hinweis: 'Note', fragen: '{n} questions', bis_zu: 'Up to {n} questions', gueltig: 'valid until {d}', pruefen: 'Please check your answers', fast: 'Almost done',
@@ -118,7 +118,7 @@
       unterschrift: 'Signature', neu_unterschreiben: 'Sign again', unterschrieben: 'signed', pflicht: 'Please answer this question.', zahl: 'Please enter a number.',
       klein: 'The number is too small (at least {n}).', gross: 'The number is too large (at most {n}).', datum: 'Please choose a date.', lang: 'The text is too long.',
       telefon: 'Please enter a phone number (digits, +, spaces).', email: 'Please enter a valid e-mail address.', einleitung: 'Please answer the following questions. You can go back at any time.',
-      fehlgeschlagen: 'Sending failed. Please try again.', sprache: 'Language'},
+      fehlgeschlagen: 'Sending failed. Please try again.', sprache: 'Language', sonstiges: 'Other', sonstiges_fehlt: 'Please write briefly what applies.'},
     tr: {weiter: 'İleri', zurueck: 'Geri', beginnen: 'Başla', ueberspringen: 'Atla', absenden: 'Şifreli gönder', ja: 'Evet', nein: 'Hayır',
       geb: 'Güvenliğiniz için: doğum tarihiniz', geb_fehlt: 'Lütfen doğum tarihinizi girin.', schloss: 'Bilgileriniz bu cihazda şifrelenir. Yalnızca muayenehaneniz okuyabilir.',
       frage: 'Soru {n} / {m}', hinweis: 'Bilgi', fragen: '{n} soru', bis_zu: 'En fazla {n} soru', gueltig: '{d} tarihine kadar geçerli', pruefen: 'Lütfen bilgilerinizi kontrol edin', fast: 'Neredeyse bitti',
@@ -126,7 +126,7 @@
       unterschrift: 'İmza', neu_unterschreiben: 'Yeniden imzala', unterschrieben: 'imzalandı', pflicht: 'Lütfen bu soruyu yanıtlayın.', zahl: 'Lütfen bir sayı girin.',
       klein: 'Sayı çok küçük (en az {n}).', gross: 'Sayı çok büyük (en fazla {n}).', datum: 'Lütfen bir tarih seçin.', lang: 'Metin çok uzun.',
       telefon: 'Lütfen bir telefon numarası girin.', email: 'Lütfen geçerli bir e-posta adresi girin.', einleitung: 'Lütfen aşağıdaki soruları yanıtlayın. İstediğiniz zaman geri dönebilirsiniz.',
-      fehlgeschlagen: 'Gönderilemedi. Lütfen tekrar deneyin.', sprache: 'Dil'},
+      fehlgeschlagen: 'Gönderilemedi. Lütfen tekrar deneyin.', sprache: 'Dil', sonstiges: 'Diğer', sonstiges_fehlt: 'Lütfen neyin geçerli olduğunu kısaca yazın.'},
     ar: {weiter: 'التالي', zurueck: 'رجوع', beginnen: 'ابدأ', ueberspringen: 'تخطي', absenden: 'إرسال مشفّر', ja: 'نعم', nein: 'لا',
       geb: 'للأمان: تاريخ ميلادك', geb_fehlt: 'يرجى إدخال تاريخ ميلادك.', schloss: 'يتم تشفير بياناتك على هذا الجهاز. لا تستطيع قراءتها إلا عيادتك.',
       frage: 'السؤال {n} من {m}', hinweis: 'ملاحظة', fragen: '{n} أسئلة', bis_zu: 'حتى {n} أسئلة', gueltig: 'صالح حتى {d}', pruefen: 'يرجى التحقق من بياناتك', fast: 'اقتربت من النهاية',
@@ -134,7 +134,7 @@
       unterschrift: 'التوقيع', neu_unterschreiben: 'التوقيع من جديد', unterschrieben: 'تم التوقيع', pflicht: 'يرجى الإجابة على هذا السؤال.', zahl: 'يرجى إدخال رقم.',
       klein: 'الرقم صغير جدًا (على الأقل {n}).', gross: 'الرقم كبير جدًا (على الأكثر {n}).', datum: 'يرجى اختيار تاريخ.', lang: 'النص طويل جدًا.',
       telefon: 'يرجى إدخال رقم هاتف.', email: 'يرجى إدخال عنوان بريد إلكتروني صالح.', einleitung: 'يرجى الإجابة على الأسئلة التالية. يمكنك الرجوع في أي وقت.',
-      fehlgeschlagen: 'فشل الإرسال. يرجى المحاولة مرة أخرى.', sprache: 'اللغة'},
+      fehlgeschlagen: 'فشل الإرسال. يرجى المحاولة مرة أخرى.', sprache: 'اللغة', sonstiges: 'أخرى', sonstiges_fehlt: 'يرجى كتابة ما ينطبق باختصار.'},
     ru: {weiter: 'Далее', zurueck: 'Назад', beginnen: 'Начать', ueberspringen: 'Пропустить', absenden: 'Отправить зашифрованно', ja: 'Да', nein: 'Нет',
       geb: 'Для безопасности: ваша дата рождения', geb_fehlt: 'Пожалуйста, введите дату рождения.', schloss: 'Ваши данные шифруются на этом устройстве. Прочитать их может только ваша практика.',
       frage: 'Вопрос {n} из {m}', hinweis: 'Примечание', fragen: 'Вопросов: {n}', bis_zu: 'До {n} вопросов', gueltig: 'действительно до {d}', pruefen: 'Пожалуйста, проверьте свои ответы', fast: 'Почти готово',
@@ -142,7 +142,7 @@
       unterschrift: 'Подпись', neu_unterschreiben: 'Подписать заново', unterschrieben: 'подписано', pflicht: 'Пожалуйста, ответьте на этот вопрос.', zahl: 'Пожалуйста, введите число.',
       klein: 'Число слишком маленькое (не менее {n}).', gross: 'Число слишком большое (не более {n}).', datum: 'Пожалуйста, выберите дату.', lang: 'Текст слишком длинный.',
       telefon: 'Пожалуйста, введите номер телефона.', email: 'Пожалуйста, введите действительный адрес эл. почты.', einleitung: 'Пожалуйста, ответьте на следующие вопросы. Вы можете вернуться назад в любой момент.',
-      fehlgeschlagen: 'Не удалось отправить. Пожалуйста, попробуйте ещё раз.', sprache: 'Язык'},
+      fehlgeschlagen: 'Не удалось отправить. Пожалуйста, попробуйте ещё раз.', sprache: 'Язык', sonstiges: 'Другое', sonstiges_fehlt: 'Пожалуйста, кратко напишите, что подходит.'},
     uk: {weiter: 'Далі', zurueck: 'Назад', beginnen: 'Почати', ueberspringen: 'Пропустити', absenden: 'Надіслати зашифровано', ja: 'Так', nein: 'Ні',
       geb: 'Для безпеки: ваша дата народження', geb_fehlt: 'Будь ласка, введіть дату народження.', schloss: 'Ваші дані шифруються на цьому пристрої. Прочитати їх може лише ваша практика.',
       frage: 'Питання {n} з {m}', hinweis: 'Примітка', fragen: 'Питань: {n}', bis_zu: 'До {n} питань', gueltig: 'дійсно до {d}', pruefen: 'Будь ласка, перевірте свої відповіді', fast: 'Майже готово',
@@ -150,7 +150,7 @@
       unterschrift: 'Підпис', neu_unterschreiben: 'Підписати знову', unterschrieben: 'підписано', pflicht: 'Будь ласка, дайте відповідь на це питання.', zahl: 'Будь ласка, введіть число.',
       klein: 'Число замале (щонайменше {n}).', gross: 'Число завелике (щонайбільше {n}).', datum: 'Будь ласка, виберіть дату.', lang: 'Текст задовгий.',
       telefon: 'Будь ласка, введіть номер телефону.', email: 'Будь ласка, введіть дійсну адресу ел. пошти.', einleitung: 'Будь ласка, дайте відповіді на наступні питання. Ви можете повернутися назад будь-коли.',
-      fehlgeschlagen: 'Не вдалося надіслати. Спробуйте ще раз.', sprache: 'Мова'},
+      fehlgeschlagen: 'Не вдалося надіслати. Спробуйте ще раз.', sprache: 'Мова', sonstiges: 'Інше', sonstiges_fehlt: 'Будь ласка, коротко напишіть, що підходить.'},
     pl: {weiter: 'Dalej', zurueck: 'Wstecz', beginnen: 'Rozpocznij', ueberspringen: 'Pomiń', absenden: 'Wyślij zaszyfrowane', ja: 'Tak', nein: 'Nie',
       geb: 'Dla bezpieczeństwa: Twoja data urodzenia', geb_fehlt: 'Proszę podać datę urodzenia.', schloss: 'Twoje dane są szyfrowane na tym urządzeniu. Tylko Twoja przychodnia może je odczytać.',
       frage: 'Pytanie {n} z {m}', hinweis: 'Wskazówka', fragen: 'Pytań: {n}', bis_zu: 'Do {n} pytań', gueltig: 'ważne do {d}', pruefen: 'Proszę sprawdzić swoje odpowiedzi', fast: 'Prawie gotowe',
@@ -158,7 +158,7 @@
       unterschrift: 'Podpis', neu_unterschreiben: 'Podpisz ponownie', unterschrieben: 'podpisano', pflicht: 'Proszę odpowiedzieć na to pytanie.', zahl: 'Proszę podać liczbę.',
       klein: 'Liczba jest za mała (co najmniej {n}).', gross: 'Liczba jest za duża (najwyżej {n}).', datum: 'Proszę wybrać datę.', lang: 'Tekst jest za długi.',
       telefon: 'Proszę podać numer telefonu.', email: 'Proszę podać prawidłowy adres e-mail.', einleitung: 'Proszę odpowiedzieć na poniższe pytania. W każdej chwili możesz wrócić.',
-      fehlgeschlagen: 'Wysyłanie nie powiodło się. Spróbuj ponownie.', sprache: 'Język'},
+      fehlgeschlagen: 'Wysyłanie nie powiodło się. Spróbuj ponownie.', sprache: 'Język', sonstiges: 'Inne', sonstiges_fehlt: 'Proszę krótko napisać, co dotyczy.'},
     ro: {weiter: 'Înainte', zurueck: 'Înapoi', beginnen: 'Începe', ueberspringen: 'Sari peste', absenden: 'Trimite criptat', ja: 'Da', nein: 'Nu',
       geb: 'Pentru siguranță: data nașterii', geb_fehlt: 'Vă rugăm să introduceți data nașterii.', schloss: 'Datele dvs. sunt criptate pe acest dispozitiv. Doar cabinetul dvs. le poate citi.',
       frage: 'Întrebarea {n} din {m}', hinweis: 'Notă', fragen: '{n} întrebări', bis_zu: 'Până la {n} întrebări', gueltig: 'valabil până la {d}', pruefen: 'Vă rugăm să verificați răspunsurile', fast: 'Aproape gata',
@@ -166,7 +166,7 @@
       unterschrift: 'Semnătură', neu_unterschreiben: 'Semnați din nou', unterschrieben: 'semnat', pflicht: 'Vă rugăm să răspundeți la această întrebare.', zahl: 'Vă rugăm să introduceți un număr.',
       klein: 'Numărul este prea mic (cel puțin {n}).', gross: 'Numărul este prea mare (cel mult {n}).', datum: 'Vă rugăm să alegeți o dată.', lang: 'Textul este prea lung.',
       telefon: 'Vă rugăm să introduceți un număr de telefon.', email: 'Vă rugăm să introduceți o adresă de e-mail validă.', einleitung: 'Vă rugăm să răspundeți la următoarele întrebări. Puteți reveni oricând.',
-      fehlgeschlagen: 'Trimiterea a eșuat. Încercați din nou.', sprache: 'Limba'},
+      fehlgeschlagen: 'Trimiterea a eșuat. Încercați din nou.', sprache: 'Limba', sonstiges: 'Altele', sonstiges_fehlt: 'Vă rugăm să scrieți pe scurt ce se aplică.'},
     fr: {weiter: 'Suivant', zurueck: 'Retour', beginnen: 'Commencer', ueberspringen: 'Passer', absenden: 'Envoyer chiffré', ja: 'Oui', nein: 'Non',
       geb: 'Pour votre sécurité : votre date de naissance', geb_fehlt: 'Veuillez saisir votre date de naissance.', schloss: 'Vos réponses sont chiffrées sur cet appareil. Seul votre cabinet peut les lire.',
       frage: 'Question {n} sur {m}', hinweis: 'Remarque', fragen: '{n} questions', bis_zu: 'Jusqu’à {n} questions', gueltig: 'valable jusqu’au {d}', pruefen: 'Veuillez vérifier vos réponses', fast: 'Presque terminé',
@@ -174,7 +174,7 @@
       unterschrift: 'Signature', neu_unterschreiben: 'Signer à nouveau', unterschrieben: 'signé', pflicht: 'Veuillez répondre à cette question.', zahl: 'Veuillez saisir un nombre.',
       klein: 'Le nombre est trop petit (au moins {n}).', gross: 'Le nombre est trop grand (au plus {n}).', datum: 'Veuillez choisir une date.', lang: 'Le texte est trop long.',
       telefon: 'Veuillez saisir un numéro de téléphone.', email: 'Veuillez saisir une adresse e-mail valide.', einleitung: 'Veuillez répondre aux questions suivantes. Vous pouvez revenir en arrière à tout moment.',
-      fehlgeschlagen: 'L’envoi a échoué. Veuillez réessayer.', sprache: 'Langue'},
+      fehlgeschlagen: 'L’envoi a échoué. Veuillez réessayer.', sprache: 'Langue', sonstiges: 'Autre', sonstiges_fehlt: 'Veuillez indiquer brièvement ce qui s’applique.'},
     it: {weiter: 'Avanti', zurueck: 'Indietro', beginnen: 'Inizia', ueberspringen: 'Salta', absenden: 'Invia cifrato', ja: 'Sì', nein: 'No',
       geb: 'Per sicurezza: la sua data di nascita', geb_fehlt: 'Inserisca la sua data di nascita.', schloss: 'I suoi dati vengono cifrati su questo dispositivo. Solo il suo studio può leggerli.',
       frage: 'Domanda {n} di {m}', hinweis: 'Nota', fragen: '{n} domande', bis_zu: 'Fino a {n} domande', gueltig: 'valido fino al {d}', pruefen: 'Controlli le sue risposte', fast: 'Quasi finito',
@@ -182,7 +182,7 @@
       unterschrift: 'Firma', neu_unterschreiben: 'Firma di nuovo', unterschrieben: 'firmato', pflicht: 'Risponda a questa domanda.', zahl: 'Inserisca un numero.',
       klein: 'Il numero è troppo piccolo (almeno {n}).', gross: 'Il numero è troppo grande (al massimo {n}).', datum: 'Scelga una data.', lang: 'Il testo è troppo lungo.',
       telefon: 'Inserisca un numero di telefono.', email: 'Inserisca un indirizzo e-mail valido.', einleitung: 'Risponda alle seguenti domande. Può tornare indietro in qualsiasi momento.',
-      fehlgeschlagen: 'Invio non riuscito. Riprovi.', sprache: 'Lingua'},
+      fehlgeschlagen: 'Invio non riuscito. Riprovi.', sprache: 'Lingua', sonstiges: 'Altro', sonstiges_fehlt: 'Scriva brevemente che cosa vale per Lei.'},
     es: {weiter: 'Siguiente', zurueck: 'Atrás', beginnen: 'Empezar', ueberspringen: 'Omitir', absenden: 'Enviar cifrado', ja: 'Sí', nein: 'No',
       geb: 'Por seguridad: su fecha de nacimiento', geb_fehlt: 'Introduzca su fecha de nacimiento.', schloss: 'Sus datos se cifran en este dispositivo. Solo su consulta puede leerlos.',
       frage: 'Pregunta {n} de {m}', hinweis: 'Nota', fragen: '{n} preguntas', bis_zu: 'Hasta {n} preguntas', gueltig: 'válido hasta el {d}', pruefen: 'Revise sus respuestas', fast: 'Casi listo',
@@ -190,7 +190,7 @@
       unterschrift: 'Firma', neu_unterschreiben: 'Firmar de nuevo', unterschrieben: 'firmado', pflicht: 'Responda a esta pregunta.', zahl: 'Introduzca un número.',
       klein: 'El número es demasiado pequeño (al menos {n}).', gross: 'El número es demasiado grande (como máximo {n}).', datum: 'Elija una fecha.', lang: 'El texto es demasiado largo.',
       telefon: 'Introduzca un número de teléfono.', email: 'Introduzca una dirección de correo válida.', einleitung: 'Responda a las siguientes preguntas. Puede volver atrás en cualquier momento.',
-      fehlgeschlagen: 'No se pudo enviar. Inténtelo de nuevo.', sprache: 'Idioma'}
+      fehlgeschlagen: 'No se pudo enviar. Inténtelo de nuevo.', sprache: 'Idioma', sonstiges: 'Otro', sonstiges_fehlt: 'Escriba brevemente lo que corresponda.'}
   };
   var SP = 'de';
   function t(k, werte) {
@@ -222,6 +222,7 @@
       return b.wenn.op === 'leer' ? !voll : voll;
     }
     if (w === undefined || w === null) return false;
+    if (typeof w === 'string' && typeof b.wenn.wert === 'number') return false;   // eigener Text bei „Sonstiges“ ist keine Antwortnummer
     if (Array.isArray(w)) return w.indexOf(b.wenn.wert) >= 0;
     return String(w) === String(b.wenn.wert);
   }
@@ -251,6 +252,8 @@
     }
     if (b.typ === 'datum' && !/^\d{4}-\d{2}-\d{2}$/.test(String(w))) return t('datum');
     if ((b.typ === 'text' && String(w).length > 300) || (b.typ === 'textlang' && String(w).length > 3000)) return t('lang');
+    var eigen = b.typ === 'auswahl' ? [w] : (b.typ === 'mehrfach' && Array.isArray(w) ? w : []);
+    if (eigen.some(function (x) { return typeof x === 'string' && x.length > 300; })) return t('lang');
     if (b.typ === 'telefon' && (!/^\+?[0-9 ()\/.-]{6,30}$/.test(String(w)) || String(w).replace(/\D/g, '').length < 6)) return t('telefon');
     if (b.typ === 'email' && !/^[^\s@]{1,64}@[^\s@]{1,253}\.[A-Za-z]{2,63}$/.test(String(w))) return t('email');
     return '';
@@ -266,8 +269,9 @@
   function antwortText(b, w, bogen) {
     if (leer(b, w)) return '–';
     if (b.typ === 'janein') return w === 'ja' ? t('ja') : t('nein');
-    if (b.typ === 'auswahl') return optText(bogen, b, w) || '–';
-    if (b.typ === 'mehrfach') return w.map(function (i) { return optText(bogen, b, i); }).join(', ');
+    var eine = function (i) { return typeof i === 'string' ? t('sonstiges') + ': ' + i : optText(bogen, b, i); };
+    if (b.typ === 'auswahl') return eine(w) || '–';
+    if (b.typ === 'mehrfach') return w.map(eine).join(', ');
     if (b.typ === 'datum') { var d = String(w).split('-'); return d[2] + '.' + d[1] + '.' + d[0]; }
     if (b.typ === 'unterschrift') return t('unterschrieben');
     return String(w);
@@ -477,6 +481,23 @@
       var wert = z.antworten[b.id];
       var lesen = null;
       var sofort = false;
+      var sonstLeer = null;   // „Sonstiges“ gewählt, aber nichts hineingeschrieben → Hinweis statt Weiter
+      // „Sonstiges“: eigener Knopf am Ende der Antworten, darunter ein Textfeld, das nur bei dieser Wahl erscheint.
+      var sonstFeld = null;
+      var sonstKnopf = function (an, liste, mehr, umschalten) {
+        var k = el('button', 'option' + (mehr ? ' mehr' : ''), t('sonstiges'));
+        k.type = 'button';
+        k.setAttribute('aria-pressed', String(an));
+        sonstFeld = el('input', 'eingabe sonstiges');
+        sonstFeld.maxLength = 300;
+        sonstFeld.setAttribute('aria-label', t('sonstiges'));
+        sonstFeld.hidden = !an;
+        k.addEventListener('click', function () { umschalten(k); sonstFeld.hidden = k.getAttribute('aria-pressed') !== 'true'; if (!sonstFeld.hidden) sonstFeld.focus(); });
+        sonstFeld.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); weiter(); } });
+        liste.appendChild(k);
+        liste.appendChild(sonstFeld);
+        return k;
+      };
 
       if (b.typ === 'janein' || b.typ === 'auswahl' || b.typ === 'skala') {
         sofort = true;
@@ -489,6 +510,7 @@
           var max = typeof b.max === 'number' ? b.max : 5;
           for (var n = min; n <= max; n++) optionen.push({w: n, t: n === min ? txt(bg, b, 'links') : (n === max ? txt(bg, b, 'rechts') : ''), zahl: String(n)});
         }
+        var eigenAn = b.typ === 'auswahl' && b.sonstiges && typeof wert === 'string';
         optionen.forEach(function (o) {
           var k = el('button', 'option' + (b.typ === 'janein' ? ' halb' : ''));
           k.type = 'button';
@@ -497,12 +519,28 @@
           k.setAttribute('aria-pressed', String(wert === o.w));
           k.addEventListener('click', function () {
             setzen(o.w);
+            eigenAn = false;
+            if (sonstFeld) sonstFeld.hidden = true;
             liste.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
             k.setAttribute('aria-pressed', 'true');
             setTimeout(weiterGehen, 220);
           });
           liste.appendChild(k);
         });
+        if (b.typ === 'auswahl' && b.sonstiges) {
+          sonstKnopf(eigenAn, liste, false, function (k) {
+            liste.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
+            k.setAttribute('aria-pressed', 'true');
+            eigenAn = true;
+          });
+          if (eigenAn) sonstFeld.value = wert;
+          lesen = function () {
+            if (!eigenAn) return z.antworten[b.id];
+            var v = sonstFeld.value.trim();
+            sonstLeer = v === '';
+            return v === '' ? undefined : v;
+          };
+        }
         if (b.typ === 'janein') liste.classList.add('reihe');
         s.appendChild(liste);
       } else if (b.typ === 'mehrfach') {
@@ -520,8 +558,20 @@
           });
           ml.appendChild(k);
         });
+        var eigen = gewaehlt.filter(function (x) { return typeof x === 'string'; })[0];
+        gewaehlt = gewaehlt.filter(function (x) { return typeof x === 'number'; });
+        var mehrEigen = b.sonstiges ? sonstKnopf(eigen !== undefined, ml, true, function (k) { k.setAttribute('aria-pressed', String(k.getAttribute('aria-pressed') !== 'true')); }) : null;
+        if (mehrEigen && eigen !== undefined) sonstFeld.value = eigen;
         s.appendChild(ml);
-        lesen = function () { return gewaehlt.slice(); };
+        lesen = function () {
+          var aus = gewaehlt.slice();
+          if (mehrEigen && mehrEigen.getAttribute('aria-pressed') === 'true') {
+            var v = sonstFeld.value.trim();
+            sonstLeer = v === '';
+            if (v !== '') aus.push(v);
+          }
+          return aus;
+        };
       } else if (b.typ === 'unterschrift') {
         var feld = el('div', 'unterschrift');
         var c = el('canvas');
@@ -591,7 +641,9 @@
       main.appendChild(s);
       schloss();
       var weiter = function () {
+        sonstLeer = null;
         if (lesen) setzen(lesen());
+        if (sonstLeer) { meld.textContent = t('sonstiges_fehlt'); meld.hidden = false; sonstFeld.focus(); return; }
         var f2 = pruefen(b, z.antworten[b.id]);
         if (f2) { meld.textContent = f2; meld.hidden = false; return; }
         weiterGehen();
