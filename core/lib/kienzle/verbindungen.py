@@ -47,6 +47,8 @@ MODULES = Path(E('KIENZLE_VERB_MODULES', '/var/lib/kienzle/core/modules.json'))
 SPOOL = Path(E('KIENZLE_ABLAGE_SPOOL', '/var/spool/kienzle/ablage'))
 NACHRICHTEN_SPOOL = Path(E('KIENZLE_NACHRICHTEN_SPOOL', '/var/spool/kienzle/nachrichten'))
 ZUGANG = ETC / 'zugang'                              # Zugangstoken des Device Flow je Modul (t2med_geraet)
+GOOGLE_SPOOL = Path(E('KIENZLE_GOOGLE_SPOOL', '/var/spool/kienzle/google'))   # Beiträge für das Google-Profil je Modul (google_beitraege)
+GOOGLE_STAND = ETC / 'google'                        # Stand der Beiträge je Modul (root:ks-<id>, 0640; ohne Inhalte)
 ABLAGE_PUB = Path(E('KIENZLE_ABLAGE_SCHLUESSEL', '/var/lib/kienzle/ablage/.ssh/id_ed25519') + '.pub')
 OPENSSL = E('KIENZLE_OPENSSL', '/usr/bin/openssl')
 CHOWN = E('KIENZLE_VERB_CHOWN', '1') == '1'          # Tests ohne root: 0
@@ -543,6 +545,18 @@ def distribute(config: dict) -> list[str]:
                 shutil.chown(ausgang, group, 'ks-nachrichten')
             out['nachrichten'] = {'ausgang': str(ausgang), 'sms': bool(config.get('sms')), 'mail': bool(config.get('mail'))}
             senden.append(mid)
+        if 'google_beitraege' in ids:
+            # Beiträge im Google-Unternehmensprofil: das Modul legt die gewünschten Beiträge in seinem Ordner ab (auftrag.json),
+            # kienzle-google-beitraege überträgt sie mit dem Zugang der Basis und schreibt den Stand nach /etc/kienzle/verbindungen/google/<id>.json.
+            GOOGLE_SPOOL.mkdir(mode=0o755, parents=True, exist_ok=True)
+            try:
+                _eigener_ordner(GOOGLE_SPOOL / mid, group, group if CHOWN else None)
+            except Fehler as e:
+                notes.append(f'{mid}: {e}')
+                continue
+            g = config.get('google') or {}
+            out['google_beitraege'] = {'ordner': str(GOOGLE_SPOOL / mid), 'stand': str(GOOGLE_STAND / f'{mid}.json'),
+                                       'verbunden': bool(g.get('ort')), 'titel': g.get('titel', '')}
         _write(ETC / 'module' / f'{mid}.json', out, 0o640, group)
         wanted.add(f'{mid}.json')
     for old in (ETC / 'module').glob('*.json') if (ETC / 'module').is_dir() else []:
@@ -803,12 +817,15 @@ def google_orte(config: dict) -> None:
                 continue
             adr = o.get('storefrontAddress') or {}
             zeilen = [*(adr.get('addressLines') or [])[:2], ' '.join(x for x in (adr.get('postalCode', ''), adr.get('locality', '')) if x)]
-            orte.append({'name': o['name'], 'titel': CONTROL.sub(' ', str(o.get('title', '')))[:120], 'adresse': CONTROL.sub(' ', ', '.join(z for z in zeilen if z))[:200]})
+            orte.append({'name': o['name'], 'konto': kname, 'titel': CONTROL.sub(' ', str(o.get('title', '')))[:120],
+                         'adresse': CONTROL.sub(' ', ', '.join(z for z in zeilen if z))[:200]})
     if not orte:
         raise Fehler('Im Google-Konto wurde kein Unternehmensprofil gefunden. Bitte mit dem Konto anmelden, das das Profil verwaltet.')
     g['orte'] = orte
     if len(orte) == 1 and not g.get('ort'):
         g['ort'], g['titel'] = orte[0]['name'], orte[0]['titel']
+    if (gewaehlt := next((o for o in orte if o['name'] == g.get('ort')), None)):
+        g['konto'] = gewaehlt['konto']               # Beiträge (localPosts) brauchen Konto und Standort
 
 
 def set_google_ort(config: dict, d: dict) -> None:
@@ -818,7 +835,7 @@ def set_google_ort(config: dict, d: dict) -> None:
     ort = next((o for o in g.get('orte', []) if o['name'] == d.get('ort')), None)
     if not ort:
         raise Fehler('Bitte einen Standort aus der Liste wählen.')
-    g['ort'], g['titel'] = ort['name'], ort['titel']
+    g['ort'], g['titel'], g['konto'] = ort['name'], ort['titel'], ort.get('konto', '')
     g['regular'], g['special'] = d.get('regular') is True, d.get('special') is True
 
 
@@ -1240,11 +1257,11 @@ def dispatch(config: dict, req: dict) -> str:
         if req.get('loeschen') is True:
             config['google'] = None
             save(config)
-            view(config)
+            view(config, {'hinweise': distribute(config)})
             return 'Google-Unternehmensprofil getrennt.'
         set_google(config, d)
         save(config)
-        view(config)
+        view(config, {'hinweise': distribute(config)})
         return 'Mit Google verbunden.' + (' Bitte den Standort wählen.' if not config['google']['ort'] else '')
     if action == 'google-ort':
         set_google_ort(config, d)
@@ -1253,7 +1270,8 @@ def dispatch(config: dict, req: dict) -> str:
             meldung = google_sync(config) if config.get('zeiten') else 'Standort gespeichert.'
         finally:
             save(config)
-            view(config)
+            # Module mit Google-Beiträgen erfahren den Standort (sie legen ihre Beiträge daraufhin neu ab).
+            view(config, {'hinweise': distribute(config)})
         return meldung
     if action == 'google-sync':
         if req.get('orte') is True:

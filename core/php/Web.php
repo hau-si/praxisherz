@@ -3336,7 +3336,8 @@ final class Web {
         $o = '<section><h2>Google-Unternehmensprofil</h2>' . ($g && $ort === '' ? '<p class="error">Bitte unten den Standort wählen.</p>' : '')
             . ($pending ? '<p class="error">Anmeldung läuft: bitte Schritt 2 unten ausführen.</p>' : '')
             . '<p class="muted">Überträgt die Öffnungszeiten und die Schließ- und Sondertage aus <a href="/verwaltung/zeiten">Praxis → Öffnungszeiten</a> in den Google-Eintrag der Praxis '
-            . '(Google Suche und Maps), automatisch nach jeder Änderung. Vertretungen kennt Google nicht; sie stehen weiter auf der Homepage und in der Telefonansage.</p>';
+            . '(Google Suche und Maps), automatisch nach jeder Änderung. Vertretungen kennt Google nicht; sie stehen weiter auf der Homepage und in der Telefonansage. '
+            . 'Mitteilungen aus dem Modul Homepage kann es zusätzlich als Beiträge zeigen (Homepage → Einrichtung → Google-Beiträge).</p>';
         if ($g && $ort !== '') {
             $o .= '<div class="status-ok">Verbunden mit: ' . V::h((string)$g['titel']) . '</div>'
                 . ($letzte ? '<p class="' . ($letzte['ok'] ? 'muted' : 'error') . '">Zuletzt ' . V::h(V::date((int)$letzte['zeit'])) . ': ' . V::h((string)$letzte['meldung']) . '</p>' : '<p class="muted">Noch nicht übertragen.</p>');
@@ -3359,7 +3360,7 @@ final class Web {
             . 'Auswahl „Application for Basic API Access“, mit der Projektnummer aus Schritt 1. Google prüft bis zu 14 Tage.</p>'
             . '<ol class="muted"><li>Auf <strong>console.cloud.google.com</strong> mit dem Google-Konto anmelden, das das Unternehmensprofil verwaltet, und ein <strong>neues Projekt</strong> anlegen (z. B. „Praxisherz“). '
             . 'Die <strong>Projektnummer</strong> (Dashboard) für den Antrag notieren.</li>'
-            . '<li>Nach der Freigabe im Suchfeld nacheinander „<strong>My Business Account Management API</strong>“ und „<strong>My Business Business Information API</strong>“ suchen und jeweils <strong>Aktivieren</strong>.</li>'
+            . '<li>Nach der Freigabe im Suchfeld nacheinander „<strong>My Business Account Management API</strong>“ und „<strong>My Business Business Information API</strong>“ suchen und jeweils <strong>Aktivieren</strong>; für Beiträge aus dem Modul Homepage zusätzlich „<strong>Google My Business API</strong>“.</li>'
             . '<li><strong>Google Auth Platform</strong> → Erste Schritte (App-Name, Support-E-Mail, Zielgruppe <strong>Extern</strong>), unter <strong>Datenzugriff</strong> den Bereich '
             . '<code>https://www.googleapis.com/auth/business.manage</code> hinzufügen, unter <strong>Zielgruppe</strong> die App veröffentlichen (sonst läuft die Anmeldung nach 7 Tagen ab).</li>'
             . '<li><strong>Clients</strong> → <strong>Client erstellen</strong> → Anwendungstyp <strong>Desktop-App</strong>. Client-ID und Client-Secret unten eintragen. '
