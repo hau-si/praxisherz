@@ -137,7 +137,9 @@ def erzeugen(alle: bool) -> str:
     cmd = [str(HERE / 'kzf-bin' / 'kienzlefon-ansagen'), '--config', str(KZF / 'kienzlefon.toml')] + (['--all'] if alle else [])
     out = laufen(cmd, 3600, {**os.environ, 'KIENZLE_DATEN': str(DATA)})
     zeilen = [z for z in out.splitlines() if z.strip()]
-    return zeilen[-1] if zeilen else 'Ansagen erzeugt.'
+    # Einfacher Ablauf (lib/kzf_einfach.py): eigene Ansagen gleich mit erzeugen.
+    einfach = laufen([str(HERE / 'einfach-erzeugen')], 3600, {**os.environ, 'KIENZLE_DATEN': str(DATA)}).strip().splitlines()
+    return '. '.join(x for x in ((zeilen[-1] if zeilen else 'Ansagen erzeugt'), (einfach[-1] if einfach else '')) if x)
 
 
 def main() -> int:
@@ -149,7 +151,8 @@ def main() -> int:
         AUFTRAG.unlink(missing_ok=True)
     aktion = str(auftrag.get('aktion') or '')
     arbeit = {'piper-einrichten': piper_einrichten, 'piper-entfernen': piper_entfernen, 'kokoro-einrichten': kokoro_einrichten,
-              'kokoro-entfernen': kokoro_entfernen, 'whisper-einrichten': whisper_einrichten, 'whisper-entfernen': whisper_entfernen, 'erzeugen': lambda: erzeugen(auftrag.get('alle') is True)}.get(aktion)
+              'kokoro-entfernen': kokoro_entfernen, 'whisper-einrichten': whisper_einrichten, 'whisper-entfernen': whisper_entfernen,
+              'erzeugen': lambda: erzeugen(auftrag.get('alle') is True)}.get(aktion)
     if arbeit is None:
         melden(aktion[:30], 'fehler', 'Unbekannter Auftrag.')
         return 1

@@ -337,3 +337,33 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
   ['dragover', 'drop'].forEach(n => window.addEventListener(n, e => { if (!aktiv) e.preventDefault(); }));
   window.addEventListener('beforeunload', e => { if (aktiv && balken.value < 100) { e.preventDefault(); e.returnValue = ''; } });
 })();
+
+// Hörprobe der Google-Stimme (Einstellungen → Sprachmenü): holt einen festen Beispielsatz von /telefon/stimmprobe, Fehler stehen darunter.
+(function () {
+  const feld = document.querySelector('[data-stimmprobe]');
+  if (!feld) return;
+  const knopf = feld.querySelector('[data-stimme-hoeren]');
+  const stand = feld.querySelector('[data-stimme-stand]');
+  const ton = feld.querySelector('[data-stimme-ton]');
+  const wahl = feld.querySelector('select[name=google_stimme]');
+  const tempo = feld.closest('form') && feld.closest('form').querySelector('input[name=google_tempo]');
+  const anfang = stand.textContent;
+  knopf.addEventListener('click', async () => {
+    knopf.disabled = true;
+    stand.textContent = 'Hörprobe wird geladen …';
+    try {
+      const q = new URLSearchParams({ stimme: wahl.value, tempo: tempo ? tempo.value.trim() : '' });
+      const adresse = feld.dataset.stimmprobe + '?' + q.toString();
+      // Erst prüfen (Fehlertext von Google zeigen), dann abspielen – blob:-Adressen verbietet die Sicherheitsregel der Seite.
+      const r = await fetch(adresse, { credentials: 'same-origin' });
+      if (!r.ok) throw new Error((await r.text()).slice(0, 300) || 'Hörprobe nicht möglich (HTTP ' + r.status + ').');
+      ton.src = adresse;
+      await ton.play();
+      stand.textContent = anfang;
+    } catch (e) {
+      stand.textContent = e.message;
+    } finally {
+      knopf.disabled = false;
+    }
+  });
+})();

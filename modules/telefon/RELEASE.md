@@ -1,5 +1,32 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.76
+
+- **Einfacher Telefonablauf** (Wunsch des Nutzers, Vorgabe für alle): 1 = Rezept oder Überweisung, 2 = Terminwunsch, 3 = Warteschlange der Praxis
+  (nur zu Telefonzeiten), 9 = medizinisches Fachpersonal. 1 und 2 gehen auch bei geschlossener Praxis. Bekannte Nummer im Telefonbuch: nur Vor- und
+  Nachname; unbekannte Nummer: zusätzlich das Geburtsdatum; ohne übertragene Nummer eine Rückrufnummer; danach das Anliegen als eine Aufnahme. Es steht
+  wie bisher unter „Anliegen“ (Art „Rezept/Überweisung“ bzw. „Termin“) mit Tonaufnahme; Whisper wandelt im Hintergrund in Text um.
+  Ablauf `lib/kzf_einfach.py` (Unterklasse des IVR von Kienzlefon; Kienzlefon selbst unverändert), Start über `lib/kzf-bin/kienzlefon-agi`; solange die
+  Ansagen fehlen, läuft das bisherige Menü.
+- **Praxis geschlossen:** Ansage mit Vertretungspraxis bzw. Bereitschaftsdienst aus Praxis → Öffnungszeiten (mit Telefonnummer) und wann die Praxis
+  wieder öffnet; vorab erzeugt je Zeitabschnitt für acht Tage (`lib/einfach-erzeugen`, beim Auftrag „Ansagen erzeugen“, nach Änderungen der Zeiten
+  und täglich).
+- **Grafisch einstellbar** unter Sprachablauf: Kette „geöffnet“/„geschlossen“ mit Bausteinen (Tasten, Rezept, Termin, Name und Geburtsdatum,
+  Praxis, Vertretung und Wiederöffnung mit Vorschau der nächsten Ansagen); Umschalter „einfach/ausführlich“ (`src/Einfach.php`, Aktion
+  `einfach-speichern`, Recht `sprachmenue`). Keine Entwürfe gezeigt.
+- **KI-Zusammenfassung** (freiwillig, Einstellungen → KI-Zusammenfassung, nur Admin; `src/Ki.php`): eigener KI-Server mit OpenAI-kompatibler
+  Schnittstelle (z. B. Ollama, LM Studio), IONOS AI Model Hub (Rechenzentrum in Deutschland, Wunsch des Nutzers) oder OpenAI; Modell, Umwandlung der Aufnahme (Whisper hier oder beim Dienst) und Anweisung (Prompt)
+  einstellbar. Knopf „Mit KI zusammenfassen“ am Anliegen; gesendet werden nur die Angaben zum Anliegen (Medikamente, Fachrichtung, Grund, Anliegen bzw.
+  deren Aufnahmen), nie Name, Geburtsdatum oder Nummern. Ergebnis verschlüsselt als Kommentar „KI-Zusammenfassung“. Schlüssel verschlüsselt gespeichert.
+- **Datenschutz-Warnung:** Ein externer Dienst (OpenAI oder Server außerhalb des Praxisnetzes) lässt sich erst speichern, wenn die Hinweise bestätigt
+  sind (Vertrag zur Auftragsverarbeitung nach Art. 28 DSGVO, Rechtsgrundlage nach Art. 9 DSGVO, Schweigepflicht § 203 StGB, Information der Patienten,
+  Datenschutz-Folgenabschätzung); Name und Zeit der Bestätigung werden vermerkt, ein neues Ziel verlangt eine neue Bestätigung. Nicht rechtlich geprüft.
+- **Google-Stimme wählen und anhören** (Einstellungen → Sprachmenü und Stimme → Google): Auswahl aller 30 deutschen Chirp3-HD-Stimmen (weiblich/männlich,
+  Vorgabe Enceladus; eine früher eingetragene andere Stimme bleibt wählbar), Knopf „Anhören“ spielt einen festen Beispielsatz (`src/Stimmprobe.php`,
+  Route `/telefon/stimmprobe`, nur Admin; an Google geht nur dieser Satz, Proben zwischengespeichert in `<daten>/stimmproben/`). Nach einem Wechsel von
+  Stimme oder Tempo werden die Ansagen von selbst neu erzeugt, wenn Google sie spricht. Keine Entwürfe gezeigt.
+- Nicht mit echtem Asterisk-Anruf, nicht auf der VM, nicht gegen OpenAI, IONOS, Google oder einen echten KI-Server geprüft (nur nachgestellt).
+
 ## 0.1.0-beta.75
 
 - **Online-Anfragen mit mehreren Anliegen** (zusammen mit Homepage beta.25): Vorschlag für den Akteneintrag nennt jedes Anliegen der Karte
