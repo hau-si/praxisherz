@@ -82,16 +82,99 @@ final class Studien {
     }
 
     /** Liste für die linke Spalte: bereich offen | fertig | alle; mit Zahl der Bilder. Neueste zuerst. */
-    public static function liste(string $bereich = 'offen', int $grenze = 200, ?int $jetzt = null): array {
+    /** Datum einer Untersuchung für Listen: Eingang der Bilder, sonst Anlage (übernommene: Tag der Untersuchung). */
+    public const DATUM_SQL = 'CASE WHEN s.bilder_zeit > s.erstellt THEN s.bilder_zeit ELSE s.erstellt END';
+    /** Linke Liste: ohne Suche nur die letzten LISTE_TAGE (offene immer), mit Suche alle Untersuchungen. */
+    public const LISTE_TAGE = 14;
+    /** Größte Zahl an Untersuchungen, die eine Suche nach Namen oder Nummer durchgeht. */
+    public const SUCHE_MAX = 50000;
+    public const VORGAENGE_JE_SEITE = 100;
+    public const ZEITEN = ['alle' => 'Alle', 'jahr' => 'Jahr', 'monat' => 'Monat', 'woche' => 'Woche', 'tag' => 'Tag'];
+    public const STAENDE = ['alle' => 'Alle', 'offen' => 'Offen', 'fertig' => 'Fertig', 'import' => 'Importiert'];
+
+    /**
+     * $suche: Name oder Patientennummer (Teil, Groß-/Kleinschreibung egal; Nummer auch ohne führende Nullen).
+     * $tage > 0: abgeschlossene Untersuchungen nur aus den letzten Tagen (offene immer).
+     */
+    public static function liste(string $bereich = 'offen', int $grenze = 200, ?int $jetzt = null, string $suche = '', int $tage = 0): array {
         $jetzt ??= time();
         $wo = match ($bereich) {
             'fertig' => "s.status = 'uebertragen'",
             'alle' => "s.status != 'abgebrochen'",
             default => "s.status IN ('warteliste', 'bilder', 'befund')",
         };
-        $s = Speicher::pdo()->prepare("SELECT s.*, (SELECT COUNT(*) FROM bilder b WHERE b.studie = s.id) AS bilder FROM studien s WHERE $wo ORDER BY CASE WHEN s.bilder_zeit > s.erstellt THEN s.bilder_zeit ELSE s.erstellt END DESC LIMIT " . max(1, min(1000, $grenze)));
-        $s->execute();
-        return $s->fetchAll();
+        $werte = [];
+        if ($tage > 0 && $suche === '') {
+            $wo .= " AND (s.status IN ('warteliste', 'bilder', 'befund') OR " . self::DATUM_SQL . ' >= CAST(? AS INTEGER))';
+            $werte[] = $jetzt - $tage * 86400;
+        }
+        $grenze = max(1, min(1000, $grenze));
+        $s = Speicher::pdo()->prepare("SELECT s.*, (SELECT COUNT(*) FROM bilder b WHERE b.studie = s.id) AS bilder FROM studien s WHERE $wo ORDER BY " . self::DATUM_SQL . ' DESC LIMIT ' . ($suche === '' ? $grenze : self::SUCHE_MAX));
+        $s->execute($werte);
+        if ($suche === '') return $s->fetchAll();
+        $out = [];
+        while (($z = $s->fetch()) !== false && count($out) < $grenze) if (self::passtSuche($z, $suche)) $out[] = $z;
+        return $out;
+    }
+
+    /** Passt eine Untersuchung zum Suchtext? Jedes Wort muss im Namen, in der Patientennummer oder im Geburtsdatum vorkommen. */
+    public static function passtSuche(array $z, string $suche): bool {
+        $heu = mb_strtolower($z['name'] . ' ' . $z['vorname'] . ' ' . $z['nachname'] . ' ' . $z['nummer'] . ' ' . ltrim((string)$z['nummer'], '0') . ' ' . $z['geburtsdatum']
+            . (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', (string)$z['geburtsdatum'], $g) ? ' ' . $g[3] . '.' . $g[2] . '.' . $g[1] : ''));
+        foreach (preg_split('/[\s,]+/u', mb_strtolower(trim($suche)), -1, PREG_SPLIT_NO_EMPTY) as $wort) {
+            if (!str_contains($heu, ctype_digit($wort) ? ltrim($wort, '0') ?: '0' : $wort)) return false;
+        }
+        return true;
+    }
+
+    /** Zeitraum [von, bis) zu einer Wahl in ZEITEN um den Tag $tag (J-M-T); null = alle. */
+    public static function zeitraum(string $zeit, string $tag): ?array {
+        if (!isset(self::ZEITEN[$zeit]) || $zeit === 'alle') return null;
+        $d = \DateTimeImmutable::createFromFormat('!Y-m-d', $tag) ?: new \DateTimeImmutable('today');
+        $von = match ($zeit) {
+            'jahr' => $d->setDate((int)$d->format('Y'), 1, 1),
+            'monat' => $d->setDate((int)$d->format('Y'), (int)$d->format('n'), 1),
+            'woche' => $d->modify('monday this week'),
+            default => $d,
+        };
+        $bis = $von->modify(match ($zeit) { 'jahr' => '+1 year', 'monat' => '+1 month', 'woche' => '+7 days', default => '+1 day' });
+        return [$von->getTimestamp(), $bis->getTimestamp(), $von];
+    }
+
+    /**
+     * Alle Untersuchungen für die Seite „Vorgänge“, neueste zuerst. $f: zeit, tag, stand, art, q. Liefert zeilen (eine Seite) und gesamt.
+     */
+    public static function vorgaenge(array $f, int $seite = 1): array {
+        $wo = ["s.status != 'abgebrochen'"];
+        $werte = [];
+        $r = self::zeitraum((string)($f['zeit'] ?? 'alle'), (string)($f['tag'] ?? ''));
+        if ($r !== null) { $wo[] = self::DATUM_SQL . ' >= CAST(? AS INTEGER) AND ' . self::DATUM_SQL . ' < CAST(? AS INTEGER)'; $werte[] = $r[0]; $werte[] = $r[1]; }
+        $wo[] = match ((string)($f['stand'] ?? 'alle')) {
+            'offen' => "s.status IN ('warteliste', 'bilder', 'befund')",
+            'fertig' => "s.status = 'uebertragen' AND s.quelle != 'import'",
+            'import' => "s.quelle = 'import'",
+            default => '1',
+        };
+        if (isset(Bausteine::ARTEN[(string)($f['art'] ?? '')]) || ($f['art'] ?? '') === 'frei') { $wo[] = 's.art = ?'; $werte[] = (string)$f['art']; }
+        $sql = 'FROM studien s WHERE ' . implode(' AND ', $wo);
+        $seite = max(1, $seite);
+        $q = trim((string)($f['q'] ?? ''));
+        $pdo = Speicher::pdo();
+        if ($q === '') {
+            $n = $pdo->prepare("SELECT COUNT(*) $sql");
+            $n->execute($werte);
+            $st = $pdo->prepare("SELECT s.*, (SELECT COUNT(*) FROM bilder b WHERE b.studie = s.id) AS bilder $sql ORDER BY " . self::DATUM_SQL . ' DESC, s.id DESC LIMIT ' . self::VORGAENGE_JE_SEITE . ' OFFSET ' . (($seite - 1) * self::VORGAENGE_JE_SEITE));
+            $st->execute($werte);
+            return ['zeilen' => $st->fetchAll(), 'gesamt' => (int)$n->fetchColumn()];
+        }
+        $st = $pdo->prepare("SELECT s.id, s.name, s.vorname, s.nachname, s.nummer, s.geburtsdatum $sql ORDER BY " . self::DATUM_SQL . ' DESC, s.id DESC LIMIT ' . self::SUCHE_MAX);
+        $st->execute($werte);
+        $ids = [];
+        while (($z = $st->fetch()) !== false) if (self::passtSuche($z, $q)) $ids[] = (int)$z['id'];
+        $teil = array_slice($ids, ($seite - 1) * self::VORGAENGE_JE_SEITE, self::VORGAENGE_JE_SEITE);
+        if (!$teil) return ['zeilen' => [], 'gesamt' => count($ids)];
+        $st = $pdo->query('SELECT s.*, (SELECT COUNT(*) FROM bilder b WHERE b.studie = s.id) AS bilder FROM studien s WHERE s.id IN (' . implode(',', $teil) . ') ORDER BY ' . self::DATUM_SQL . ' DESC, s.id DESC');
+        return ['zeilen' => $st->fetchAll(), 'gesamt' => count($ids)];
     }
 
     public static function zaehler(): array {

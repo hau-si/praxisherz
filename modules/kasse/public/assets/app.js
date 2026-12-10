@@ -14,7 +14,8 @@
   const EINGEBETTET = window.parent !== window;                          // in der Startseite (iframe)
   const AUS_EINGANG = !!ADRESSE.searchParams.get('rechnung');            // Rechnung aus dem Eingang der Startseite
   const ZAHLART_SYMBOL = {card: 'karte', cash: 'bar', later: 'uhr', transfer: 'ueberweisung', post: 'brief', mail: 'mail'};
-  const WARTEN_ZAHLUNG = 2200, WARTEN_TERMINAL = 3000, WARTEN_RECHNUNGEN = 10000;
+  // WARTEN_RECHNUNGEN: Rückfall, falls die Klingel (WARTEN_KLINGEL, GET eingang-stand) eine Änderung verpasst
+  const WARTEN_ZAHLUNG = 2200, WARTEN_TERMINAL = 3000, WARTEN_RECHNUNGEN = 30000, WARTEN_KLINGEL = 2000;
   const VERBINDUNG_WEG = 'Verbindung unterbrochen. Bitte erneut versuchen oder Seite laden. Der bestehende Vorgang bleibt gespeichert.';
   const euroFormat = new Intl.NumberFormat('de-DE', {style: 'currency', currency: 'EUR'});
   const euro = cent => euroFormat.format(cent / 100);
@@ -463,7 +464,7 @@
 
   // Neue gedruckte Rechnungen erscheinen ohne Neuladen, solange keine Zahlungskarte offen ist. Neu gezeichnet wird nur bei
   // echten Änderungen, sonst verlöre eine gerade gewählte Zahlart (und der Fokus) ihren Platz.
-  setInterval(async () => {
+  const rechnungenAbgleichen = async () => {
     if (Z.beschaeftigt || document.hidden || !feld('payment').hidden || !Z.stand?.patient) return;
     try {
       const frisch = await api('state', {}, true);
@@ -471,7 +472,21 @@
       Z.stand.invoices = frisch.invoices;
       rechnungenZeigen();
     } catch { /* beim nächsten Mal */ }
-  }, WARTEN_RECHNUNGEN);
+  };
+  setInterval(rechnungenAbgleichen, WARTEN_RECHNUNGEN);
+  // Klingel: Eine gerade gedruckte Rechnung erscheint nach höchstens etwa 2 s (der Wert kommt ohne Datenbank).
+  let klingel = null;
+  setInterval(async () => {
+    if (document.hidden || !Z.stand?.patient) return;
+    try {
+      const antwort = await fetch(BASIS + 'eingang-stand', {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1'}});
+      if (!antwort.ok) return;
+      const stand = (await antwort.json()).stand || '';
+      if (klingel !== null && stand !== klingel) await rechnungenAbgleichen();
+      // Nur weiterzählen, wenn abgeglichen werden konnte (sonst holt die nächste Runde es nach, z. B. nach dem Schließen der Zahlungskarte)
+      if (klingel === null || (!Z.beschaeftigt && feld('payment').hidden)) klingel = stand;
+    } catch { /* beim nächsten Mal */ }
+  }, WARTEN_KLINGEL);
 
   // ---- Einbettung in die Startseite: Patientenkarte, Reiter „T2m-Rechnung“ | „IGeL“ ---------------------------------------------
 

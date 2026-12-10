@@ -168,8 +168,8 @@ final class Versand {
      * Was beim Sammelversand mit dieser Rechnung geschähe: weg post|mail oder '' mit Grund.
      * @return array{weg:string,duplikat:bool,grund:string,gespeichert:bool}
      */
-    public function plan(array $row): array {
-        $w = $this->wahl($row);
+    public function plan(array $row, ?array $w = null): array {
+        $w ??= $this->wahl($row);
         $aus = fn(string $weg, string $grund = ''): array => ['weg' => $weg, 'duplikat' => $weg === 'post' && $w['duplikat'], 'grund' => $grund, 'gespeichert' => $w['gespeichert']];
         $postGrund = match (true) {
             !$this->post->enabled() => 'Versand per Post ist nicht eingeschaltet.',
@@ -195,7 +195,7 @@ final class Versand {
     /** Kurzfassung für Listen (ohne Kontaktdaten). */
     public function planKurz(array $row): array {
         $w = $this->wahl($row);
-        return $this->plan($row) + ['wunsch' => $w['weg']];
+        return $this->plan($row, $w) + ['wunsch' => $w['weg']];
     }
 
     /** Eine Rechnung nach Plan versenden. */
