@@ -40,13 +40,17 @@ var UpdatePause = 10 * time.Minute
 var DownloadFrist = 3 * time.Minute
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.7.1"
+const version = "2.8.0"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
 	ID    string `json:"id"`
 	Token string `json:"token"`
 	Name  string `json:"name"`
+	// Eigenes Zertifikat (zertifikat.go): Schlüssel und Zertifikat als PEM; Gebunden = beim Server eingetragen.
+	Schluessel string `json:"schluessel,omitempty"`
+	Zertifikat string `json:"zertifikat,omitempty"`
+	Gebunden   bool   `json:"gebunden,omitempty"`
 }
 
 // Soll ist der Sollzustand aus Praxisherz.
@@ -123,6 +127,9 @@ type Agent struct {
 	Kartenleser Kartenleser
 	karten      *Kartenwaechter
 	karteAn     atomic.Bool
+	// Eigenes Zertifikat: Client mit Zertifikat und letzter Versuch, es einzutragen.
+	mtls          *http.Client
+	bindenVersuch time.Time
 }
 
 // Status schreibt der Agent nach status.json im Datenordner (für alle Benutzer lesbar, ohne Geheimnisse und Patientendaten);
@@ -386,6 +393,11 @@ func (a *Agent) Laden() error {
 	if a.Client == nil {
 		a.Client = pinnedClient(cfg)
 	}
+	a.mtls = nil
+	if err := a.zertVorbereiten(); err != nil {
+		// Ohne eigenes Zertifikat geht es wie bisher weiter (nur mit dem Zugang), solange der Server keines verlangt.
+		protokoll(a.Ordner, "Eigenes Zertifikat: %v", err)
+	}
 	return nil
 }
 
@@ -404,7 +416,8 @@ func (a *Agent) Schritt() error {
 		// SichtschutzOffen: Der Sichtschutz dieses PCs wurde mit Anmeldename und Passwort aufgehoben.
 		SichtschutzOffen bool `json:"sichtschutz_offen"`
 	}
-	if err := anfrage(a.Client, http.MethodPost, a.cfg.ServerAdresse+"/agent/abholen", "Bearer "+a.ac.Token, body, &r); err != nil {
+	adresse, client := a.verbindung()
+	if err := anfrage(client, http.MethodPost, adresse+"/agent/abholen", "Bearer "+a.ac.Token, body, &r); err != nil {
 		return err
 	}
 	if r.Name != "" {
@@ -419,7 +432,7 @@ func (a *Agent) Schritt() error {
 			a.status.AkteZeit, a.status.AkteOk = time.Now().Unix(), ok
 		}
 		erg, _ := json.Marshal(map[string]any{"auftrag": auf.ID, "ok": ok, "text": text})
-		_ = anfrage(a.Client, http.MethodPost, a.cfg.ServerAdresse+"/agent/ergebnis", "Bearer "+a.ac.Token, erg, nil)
+		_ = anfrage(client, http.MethodPost, adresse+"/agent/ergebnis", "Bearer "+a.ac.Token, erg, nil)
 	}
 	if r.Soll != nil {
 		err := a.angleichen(r.Soll)
@@ -641,9 +654,10 @@ func (a *Agent) aktualisieren(soll string) error {
 
 // programmLaden holt das neue Programm vom Server (gleiche Zertifikatsprüfung, längere Frist für die große Datei).
 func (a *Agent) programmLaden() ([]byte, error) {
-	req, _ := http.NewRequest(http.MethodGet, a.cfg.ServerAdresse+"/agent/programm/"+assetName, nil)
+	adresse, client := a.verbindung()
+	req, _ := http.NewRequest(http.MethodGet, adresse+"/agent/programm/"+assetName, nil)
 	req.Header.Set("Authorization", "Bearer "+a.ac.Token)
-	laden := *a.Client
+	laden := *client
 	laden.Timeout = DownloadFrist
 	resp, err := laden.Do(req)
 	if err != nil {
@@ -748,6 +762,7 @@ func (a *Agent) Dienst(stop <-chan struct{}) error {
 			}
 		}
 		if a.cfg != nil {
+			a.zertBinden()
 			a.kartenStarten(stop)
 			a.anstoss()
 			err := a.Schritt()
@@ -780,7 +795,7 @@ func (a *Agent) kartenStarten(stop <-chan struct{}) {
 	}
 	a.karten = &Kartenwaechter{
 		Leser:     a.Kartenleser,
-		Server:    kartenServer(a.Client, a.cfg.ServerAdresse, a.ac.Token),
+		Server:    kartenServer(a.verbindung, a.ac.Token),
 		Sperren:   rechnerSperren,
 		Protokoll: func(format string, args ...any) { protokoll(a.Ordner, format, args...) },
 		Schutz: func(v *SchutzVorgabe) {

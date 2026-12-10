@@ -59,7 +59,31 @@ class Vorlage(unittest.TestCase):
         self.assertIn('access_log off;', self.conf)
         # Ubuntu 26.04 setzt server_tokens schon in nginx.conf (http-Ebene); hier nur in den server-Blöcken.
         self.assertFalse(re.search(r'^server_tokens', self.conf, re.M))
-        self.assertEqual(self.conf.count('    server_tokens off;'), 4)   # zwei Server auf 443, zwei auf 80
+        self.assertEqual(self.conf.count('    server_tokens off;'), 5)   # zwei Server auf 443, zwei auf 80, einer für Agents
+
+    def test_agent_port_mit_zertifikat(self):
+        # Eigener Port für Agents: nur deren Pfade, Zertifikat des Gegenübers geht als KIENZLE_AGENT_ZERT an die Basis; auf 443 nie.
+        teile = self.conf.split('listen 8444 ssl;')
+        self.assertEqual(len(teile), 2)
+        agent = teile[1]
+        self.assertNotIn('ssl_verify_client', teile[0])
+        self.assertNotIn('KIENZLE_AGENT_ZERT', teile[0])
+        for zeile in ('ssl_verify_client optional_no_ca;', 'ssl_protocols TLSv1.3;', 'ssl_session_cache off;', 'ssl_session_tickets off;',
+                      'fastcgi_param KIENZLE_AGENT_ZERT $ssl_client_escaped_cert;', 'location / { return 404; }'):
+            self.assertIn(zeile, agent)
+        self.assertNotIn('/anmelden', agent)
+        self.assertNotIn('auth_request', agent)
+        self.assertEqual(nginx.AGENT_PORT, 8444)
+        wurzel = Path(__file__).resolve().parents[2]
+        self.assertIn(f'public const AGENT_PORT = {nginx.AGENT_PORT};', (wurzel / 'core/php/Web.php').read_text())
+        self.assertIn(f'var AgentPort = "{nginx.AGENT_PORT}"', (wurzel / 'core/client/starter/zertifikat.go').read_text())
+        from kienzle import firewall
+        self.assertEqual(firewall.AGENT_PORT, nginx.AGENT_PORT)
+        pfad = re.compile(nginx.AGENT_PFADE)
+        for gut in ('/agent/abholen', '/agent/zertifikat', '/agent/karte', '/agent/ergebnis', '/agent/programm/praxisherz-starter-windows-amd64.exe'):
+            self.assertTrue(pfad.match(gut), gut)
+        for schlecht in ('/agent/anmelden', '/agent/sichtschutz', '/verwaltung', '/agent/programm/../x', '/agent/abholen/x'):
+            self.assertFalse(pfad.match(schlecht), schlecht)
 
     def test_jedes_modul_wird_geprueft(self):
         for mid, path in (('beispiel', '/beispiel'), ('kasse', '/kasse')):

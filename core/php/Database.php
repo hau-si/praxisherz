@@ -4,7 +4,7 @@ namespace Kienzle\Core;
 
 /** SQLite-Datenbank der Basis (Datei core.sqlite im Datenordner, Schema in schema.sql, Stand in PRAGMA user_version). */
 final class Database {
-    public const VERSION = 6;
+    public const VERSION = 7;
     private const DATEI = 'core.sqlite';
     /** Einstellungen je Verbindung: Fremdschlüssel prüfen, bei Sperren warten, WAL, sicheres Schreiben. */
     private const PRAGMAS = ['foreign_keys' => 'ON', 'busy_timeout' => '5000', 'journal_mode' => 'WAL', 'synchronous' => 'FULL'];

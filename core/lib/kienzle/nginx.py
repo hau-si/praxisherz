@@ -116,6 +116,25 @@ def _starter_kontext(m: dict) -> list[str]:
 PQ_GRUPPEN = 'X25519MLKEM768:X25519:prime256v1:secp384r1'
 ERSATZ_GRUPPEN = 'X25519:prime256v1:secp384r1'
 
+# Zertifikats-Port der Agents (gleich Web::AGENT_PORT und AgentPort im Agent). Eigener Port, weil nginx hier ein Zertifikat vom
+# Gegenüber anfordert: Auf Port 443 würden Browser an Praxis-PCs mit eingesteckten Karten (eHBA, SMC-B) sonst nach einem Zertifikat fragen.
+AGENT_PORT = 8444
+AGENT_PFADE = r'^/agent/(abholen|ergebnis|karte|zertifikat|programm/praxisherz-starter-[a-z0-9-]+(\.exe)?)$'
+
+
+def _agent_server(names: list[str], pq: bool) -> list[str]:
+    """Port für Agents mit eigenem Zertifikat: nur die Pfade des Agents; das vorgelegte Zertifikat geht als KIENZLE_AGENT_ZERT an die
+    Basis, die es mit dem eingetragenen Fingerabdruck vergleicht (selbst unterschrieben, deshalb optional_no_ca). Keine
+    Sitzungswiederaufnahme: Jede Verbindung beweist den Schlüssel neu."""
+    return ['# Agents mit eigenem Zertifikat (Basis prüft den Fingerabdruck)', 'server {', f'    listen {AGENT_PORT} ssl;', f'    listen [::]:{AGENT_PORT} ssl;',
+            '    server_name ' + ' '.join(names) + ';', f'    ssl_certificate {CA_DIR}/server.crt;', f'    ssl_certificate_key {CA_DIR}/server.key;',
+            '    ssl_protocols TLSv1.3;', f'    ssl_ecdh_curve {PQ_GRUPPEN if pq else ERSATZ_GRUPPEN};', '    ssl_session_cache off;', '    ssl_session_tickets off;',
+            '    ssl_verify_client optional_no_ca;', '    server_tokens off;', '    ignore_invalid_headers on;', '    underscores_in_headers off;',
+            '    client_max_body_size 1m;', '    access_log off;', '',
+            f'    location ~ {AGENT_PFADE} {{'] + _fastcgi_common() + [
+            '        fastcgi_param KIENZLE_AGENT_ZERT $ssl_client_escaped_cert;', f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;',
+            f'        fastcgi_pass unix:{CORE_SOCKET};', '    }', '    location / { return 404; }', '}', '']
+
 
 def render(hostnames: list[str], registry: dict, pq: bool = True) -> str:
     names = server_names(hostnames)
@@ -165,4 +184,5 @@ def render(hostnames: list[str], registry: dict, pq: bool = True) -> str:
                 out += _starter_kontext(m) + ['']
     out += ['    # Basis: alle übrigen Pfade', '    location / {'] + _fastcgi_common() + [
             f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;', f'        fastcgi_pass unix:{CORE_SOCKET};', '    }', '}', '']
+    out += _agent_server(names, pq)
     return '\n'.join(out)

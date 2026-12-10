@@ -44,6 +44,7 @@ RESERVED_PATHS = frozenset({'/anmelden', '/abmelden', '/verwaltung', '/einrichtu
                             '/api', '/_auth', '/_health', '/core', '/kienzle', '/oidc', '/bestaetigen', '/ca.crt'})
 # Ports, die die Basis selbst verwaltet: SSH, HTTPS, Samba (Drucker), IPP (CUPS).
 RESERVED_PORTS = {('tcp', 22): 'SSH', ('tcp', 80): 'Weiterleitung der Basis auf HTTPS', ('tcp', 443): 'HTTPS der Basis', ('tcp', 445): 'Samba der Basis',
+                  ('tcp', 8444): 'Agents der Basis',
                   ('tcp', 631): 'CUPS der Basis', ('udp', 631): 'CUPS der Basis'}
 RESERVED_RIGHTS = frozenset({'admin'})
 APPARMOR = frozenset({'gs', 'qpdf'})

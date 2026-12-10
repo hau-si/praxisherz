@@ -3695,6 +3695,9 @@ final class Web {
     }
 
     /** Schnittstelle der Agents (ohne Sitzung; Starter-Schlüssel bzw. eigener Zugang je PC; Fehlversuche gebremst). */
+    /** Zertifikats-Port der Agents (gleich AGENT_PORT in core/lib/kienzle/nginx.py und AgentPort im Agent). */
+    public const AGENT_PORT = 8444;
+
     private function agentApi(Request $r): Response {
         $throttle = new Throttle($this->db, Throttle::normalize($r->remote));
         try { $throttle->check('agent'); } catch (Problem) { return Response::json(['error' => 'Zu viele Fehlversuche, bitte später erneut.'], 429); }
@@ -3734,6 +3737,23 @@ final class Web {
         }
         $platz = $this->ap()->pruefen($r->header('authorization'));
         if (!$platz) return $fail(401, 'Arbeitsplatz unbekannt oder entfernt. Bitte das Paket auf diesem PC neu einrichten.');
+        // Eigenes Zertifikat des Agents: am Zertifikats-Port (nginx, Port AGENT_PORT) einmal eintragen; danach gilt der Zugang nur noch
+        // mit genau diesem Zertifikat (über Port 443 also gar nicht mehr).
+        $eingetragen = $this->ap()->zertifikat((string)$platz['id']);
+        $vorgelegt = $r->agentZert === null ? '' : Arbeitsplaetze::zertAbdruck($r->agentZert);
+        if ($r->path === '/agent/zertifikat' && $r->method === 'POST') {
+            if ($vorgelegt === '') return $fail(400, 'Zertifikat nur über den Zertifikats-Port eintragen.');
+            if ($eingetragen !== null && !hash_equals($eingetragen, $vorgelegt)) {
+                return $fail(409, 'Für diesen Arbeitsplatz ist schon ein anderes Zertifikat eingetragen. Bitte das Paket auf diesem PC neu ausführen.');
+            }
+            if ($eingetragen === null && $this->ap()->zertifikatEintragen((string)$platz['id'], $vorgelegt)) {
+                $this->audit->write('agent', 'arbeitsplatz-zertifikat', (string)$platz['name']);
+            }
+            return Response::json(['ok' => true]);
+        }
+        if ($eingetragen !== null && ($vorgelegt === '' || !hash_equals($eingetragen, $vorgelegt))) {
+            return $fail(401, 'Dieser Arbeitsplatz meldet sich nur mit seinem eigenen Zertifikat an (Port ' . self::AGENT_PORT . '). Ist der Port in der Firewall gesperrt, oder wurde der Agent kopiert? Sonst das Paket auf diesem PC neu ausführen.');
+        }
         if ($r->path === '/agent/abholen' && $r->method === 'POST') {
             $auftraege = $this->ap()->abholen($platz, $r->remote, (string)($json['version'] ?? ''), (string)($json['zustand'] ?? ''));
             // Lebenszeichen zur aufliegenden Karte: Meldet der Agent keine (mehr), enden die Sitzungen dieses Lesers.
@@ -3818,7 +3838,7 @@ final class Web {
             $o .= '<div class="mod-zeile platz-zeile"><span class="t-ico">' . V::icon('/hilfe/arbeitsplatz') . '</span><div><p class="mod-name">' . V::h($p['name']) . '</p><p class="muted mod-desc">' . V::h($p['rechner'])
                 . ($p['zustand'] !== '' ? ' · ' . V::h($p['zustand']) : '') . '</p></div><p class="muted mod-ver">' . V::h($p['ip']) . '</p>'
                 . '<span class="mod-zustand">' . ($p['online'] ? '<span class="pkt an"></span><span class="muted">verbunden</span>' : '<span class="pkt"></span><span class="muted">zuletzt ' . V::h($zuletzt) . '</span>') . '</span>'
-                . '<span class="muted mod-desc">Version ' . V::h($p['version'] ?: '–') . '</span>'
+                . '<span class="muted mod-desc">Version ' . V::h($p['version'] ?: '–') . ($p['zertifikat'] ? ' · <span class="tag ok" title="Der Agent meldet sich nur mit seinem eigenen Zertifikat an.">Zertifikat</span>' : '') . '</span>'
                 . '<details class="mod-more"><summary class="icon-btn" title="Mehr" aria-label="Mehr zu ' . V::h($p['name']) . '">' . V::icon('st:mehr') . '</summary><div class="mod-menu">'
                 . '<form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('platz-umbenennen') . '<input type="hidden" name="id" value="' . V::h($p['id']) . '">'
                 . '<label class="muted">Name<input name="name" value="' . V::h($p['name']) . '" maxlength="40"></label><button class="small secondary">Umbenennen</button></form>'

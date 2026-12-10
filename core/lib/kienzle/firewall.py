@@ -31,6 +31,7 @@ WAIT = int(E('KIENZLE_FW_WAIT', '120'))
 TABLE = 'kienzle'
 WEB_PORT = 443
 UMLEITUNG_PORT = 80   # nginx leitet dort nur auf https weiter (Basis 0.22.0-beta.77); offen für dieselben Netze wie 443
+AGENT_PORT = 8444     # Agents mit eigenem Zertifikat (nginx.AGENT_PORT, Basis 0.22.0-beta.228); offen für dieselben Netze wie 443
 IPP_PORT = 631
 SAMBA_PORT = 445
 
@@ -160,7 +161,7 @@ def ssh_ports() -> list[int]:
 
 def port_sets(ssh, ipp, samba, modules: list[dict], custom: list[str]) -> dict:
     """Verwaltete Ports je (Bereich, Protokoll) als nft-Listen („80“, „1000-2000“)."""
-    sets = {('nets', 'tcp'): [str(UMLEITUNG_PORT), str(WEB_PORT)], ('nets', 'udp'): [], ('any', 'tcp'): [], ('any', 'udp'): []}
+    sets = {('nets', 'tcp'): [str(UMLEITUNG_PORT), str(WEB_PORT), str(AGENT_PORT)], ('nets', 'udp'): [], ('any', 'tcp'): [], ('any', 'udp'): []}
     sets[('nets', 'tcp')] += [str(p) for p in (ssh or [])] + ([str(IPP_PORT)] if ipp else []) + ([str(SAMBA_PORT)] if samba else [])
     for p in modules:
         sets[(p['scope'], p['proto'])].append(str(p['from']) if p['from'] == p['to'] else f'{p["from"]}-{p["to"]}')
@@ -289,7 +290,7 @@ def handle() -> None:
         status('failed', 'Regeln konnten nicht geladen werden: ' + applied.stderr.strip()[:200])
         return
     summary = {'networks': nets, 'ssh': ssh is not None, 'ipp': ipp, 'samba': samba, 'strict': strict, 'modules': chosen, 'custom': custom,
-               'ports': sorted({UMLEITUNG_PORT, WEB_PORT, *(ssh or []), *([IPP_PORT] if ipp else []), *([SAMBA_PORT] if samba else [])})}
+               'ports': sorted({UMLEITUNG_PORT, WEB_PORT, AGENT_PORT, *(ssh or []), *([IPP_PORT] if ipp else []), *([SAMBA_PORT] if samba else [])})}
     deadline = int(time.time()) + WAIT
     status('pending', f'Firewall geladen. Bitte binnen {WAIT} Sekunden bestätigen, sonst wird sie zurückgesetzt.', deadline=deadline, **summary)
     while time.time() < deadline:
