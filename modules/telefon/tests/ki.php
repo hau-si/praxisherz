@@ -93,7 +93,7 @@ check(Ki::antwortText(['output_text' => 'kurz']) === 'kurz' && Ki::antwortText(n
 foreach (['Max', 'Mustermann', '1970', '123456'] as $geheim) check(!str_contains($alles, $geheim), "Keine Patientendaten hinaus ($geheim)");
 $v = Vorgaenge::liste($k)[0];
 $kom = end($v['kommentare']);
-check(($kom['art'] ?? '') === 'ki' && $kom['text'] === $text && str_contains($kom['name'], 'KI (gpt-4.1)'), 'Ergebnis als Kommentar');
+check(($kom['art'] ?? '') === 'ki' && $kom['text'] === $text && $kom['name'] === 'KI', 'Ergebnis als Kommentar');
 check(!str_contains((string)@file_get_contents(glob("$dir/daten/kienzlefon/vorgaenge/*.kommentare")[0] ?? ''), 'Ramipril'), 'Kommentar verschlüsselt');
 // Fehler der Schnittstelle: Meldung ohne Inhalte
 Ki::$http = fn() => [401, json_encode(['error' => ['message' => 'Incorrect API key provided']])];
@@ -130,7 +130,7 @@ $v2 = array_values(array_filter(Vorgaenge::liste($k), fn($x) => $x['id'] === '20
 $kom = end($v2['kommentare']);
 check(($kom['art'] ?? '') === 'kitext' && $kom['text'] === $t, 'KI-Text als Kommentar');
 $html = (new ReflectionMethod(Ansicht::class, 'anliegen'))->invoke(null, $v2, 'offen', ['csrf' => 'c' . str_repeat('0', 31), 'ich' => 'admin']);
-check(str_contains($html, 'value="vorgang-ki-text"') && str_contains($html, 'Mit KI in Text umwandeln') && str_contains($html, 'KI-Text: '), 'Knopf und Kommentar auf der Seite');
+check(str_contains($html, 'value="vorgang-ki-text"') && str_contains($html, 'Mit KI in Text umwandeln') && str_contains($html, 'KI-Text: ') && !str_contains($html, 'gpt-') && !str_contains($html, 'OpenAI'), 'Knopf und Kommentar auf der Seite, ohne Namen der KI');
 wirft(fn() => Ki::inText($k, '20261210_091400_000001'), 'Ohne Aufnahme', 'keine Aufnahme');
 // ---- Automatisch: nur neue Anliegen, je Art einmal, Fehler mit Pause und Höchstzahl ----
 wirft(fn() => Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1', 'modell_ton' => '', 'automatisch' => 'text']), 'Text ohne Modell', 'Modell für die Umwandlung');

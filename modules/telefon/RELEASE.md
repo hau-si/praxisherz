@@ -1,5 +1,10 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.80
+
+- **Kein Name der KI am Anliegen** (Wunsch des Nutzers 10.12.2026): KI-Zusammenfassung und KI-Text stehen nur noch mit „KI“ statt „KI (Modell)“ bei den
+  Kommentaren (auch bereits vorhandene), der Hinweis unter dem Knopf nennt den Anbieter nicht mehr. Die Einstellungen zeigen Anbieter und Modell weiter.
+
 ## 0.1.0-beta.79
 
 - **KI-Zusammenfassung bei OpenAI über „Responses“** (Fehler vom Nutzer gemeldet 10.12.2026: „HTTP 401 … Missing scopes: model.request“ beim Zusammenfassen,
