@@ -1,8 +1,8 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.230
+## 0.22.0-beta.231
 
-- **Eigenes Zertifikat je Agent (Agent 2.8.0, Wunsch des Nutzers):** Der Agent erzeugt beim ersten Start einen eigenen Schlüssel mit Zertifikat
+- **Eigenes Zertifikat je Agent (Agent 2.8.0, enthält die Behebung aus 2.7.2; Wunsch des Nutzers):** Der Agent erzeugt beim ersten Start einen eigenen Schlüssel mit Zertifikat
   (ECDSA P-256, liegt geschützt in `agent.json`) und trägt es über den neuen Port **8444** einmal beim Server ein (`POST /agent/zertifikat`,
   nginx fordert dort ein Zertifikat an, die Basis vergleicht den SHA-256-Fingerabdruck; Tabelle `arbeitsplatz_zertifikate`, DB 7). Danach nimmt
   der Server Anfragen dieses Arbeitsplatzes nur noch mit genau diesem Zertifikat an – über Port 443 nicht mehr. Ein abgefangener Zugang
@@ -11,6 +11,19 @@
   dieselben Netze wie 443 (nach dem Update einmal unter Einrichtung → Sicherheit → Firewall „Anwenden“ und bestätigen, falls eine eigene
   Firewall-Einstellung aktiv ist). Eigener Port, damit Browser an PCs mit Praxisausweis oder Arztausweis nicht nach einem Zertifikat fragen.
   Nur mit Tests (Go, PHP, nginx-Vorlage) geprüft; nicht unter Windows/macOS, nicht mit echtem nginx/Firewall auf der VM.
+
+## 0.22.0-beta.230
+
+- **Fehler behoben, Praxisherz-Agent 2.7.2** (vom Nutzer gemeldet 10.12.2026: „json: cannot unmarshal array into Go struct field Soll.soll.programme“ jede
+  Minute im Protokoll des Agents): Liegen auf dem Server keine gebauten Agent-Programme (`core/client-dist`, z. B. nach Aktualisierung per `git pull`
+  statt über ein Release), schickte die Basis `programme` als leere Liste `[]` statt als Objekt. Agents bis 2.7.1 lasen dann gar keinen Sollzustand
+  (keine Drucker, Aufrufadressen, Zertifikate). Die Basis schickt `programme` und `kontexte` jetzt immer als Objekt (`Web::agentSoll`); der Agent 2.7.2
+  nimmt auch `[]` als leer an (`Zuordnung`). Auf dem betroffenen Server reicht das Update der Basis. Nicht unter Windows und nicht auf der VM geprüft.
+- Lokale Übersetzung (LibreTranslate 1.10.0): Paketliste `core/lib/kienzle/libretranslate/requirements.lock` mit waitress 3.0.2 (vorher 2.1.2) und
+  requests 2.34.2 (vorher 2.31.0) wegen bekannter Schwachstellen. flask 2.2.5 und werkzeug 2.3.8 bleiben, weil LibreTranslate genau diese Fassungen
+  verlangt (auch die neueste Fassung); der Dienst lauscht nur auf 127.0.0.1 und verlangt den Schlüssel. Geprüft in der Sitzung mit nachgestellten
+  Sprachmodellen (Übersetzen über waitress, 403 ohne Schlüssel); nicht mit echten Sprachmodellen, nicht auf der VM. Eingerichtete Übersetzung behält ihre
+  Pakete, bis sie neu eingerichtet wird. Versionstabelle im README (Telefon beta.78: Sicherheitsupdates für Kokoro).
 
 ## 0.22.0-beta.229
 

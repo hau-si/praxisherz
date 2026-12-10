@@ -55,13 +55,13 @@ type AgentConfig struct {
 
 // Soll ist der Sollzustand aus Praxisherz.
 type Soll struct {
-	ServerAdresse     string            `json:"server_url"`
-	ServerIPs         []string          `json:"server_ips"`
-	StarterSchluessel string            `json:"launcher_key"`
-	Programme         map[string]string `json:"programme"`
-	Kontexte          map[string]string `json:"kontexte"`
-	Drucker           []Drucker         `json:"drucker"`
-	CA                string            `json:"ca"`
+	ServerAdresse     string    `json:"server_url"`
+	ServerIPs         []string  `json:"server_ips"`
+	StarterSchluessel string    `json:"launcher_key"`
+	Programme         Zuordnung `json:"programme"`
+	Kontexte          Zuordnung `json:"kontexte"`
+	Drucker           []Drucker `json:"drucker"`
+	CA                string    `json:"ca"`
 	GDT               struct {
 		Ordner string `json:"ordner"`
 	} `json:"gdt"`
@@ -69,6 +69,22 @@ type Soll struct {
 	Karte struct {
 		An bool `json:"an"`
 	} `json:"karte"`
+}
+
+// Zuordnung ist ein JSON-Objekt Name → Wert. Eine leere Liste `[]` (so schickte die Basis bis beta.230 eine leere Zuordnung) gilt als leer.
+type Zuordnung map[string]string
+
+func (z *Zuordnung) UnmarshalJSON(b []byte) error {
+	if t := strings.TrimSpace(string(b)); t == "[]" || t == "null" {
+		*z = Zuordnung{}
+		return nil
+	}
+	m := map[string]string{}
+	if err := json.Unmarshal(b, &m); err != nil {
+		return err
+	}
+	*z = m
+	return nil
 }
 
 // Drucker ist ein virtueller Drucker der Module (IPP-Adresse auf dem Server).
