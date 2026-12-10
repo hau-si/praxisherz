@@ -189,7 +189,7 @@ final class Ki {
         $zeilen = [];
         foreach ($teile as $t) $zeilen[] = (count($teile) > 1 ? $t['label'] . ': ' : '') . self::umwandeln($e, $schluessel, $t['datei']);
         $text = implode("\n", $zeilen);
-        Vorgaenge::kommentieren($k, $id, mb_substr($text !== '' ? $text : '(kein Text erkannt)', 0, 1900), 'kitext', 'KI (' . $e['modell_ton'] . ')');
+        Vorgaenge::kommentieren($k, $id, mb_substr($text !== '' ? $text : '(kein Text erkannt)', 0, 1900), 'kitext', 'KI');
         return $text;
     }
 
@@ -204,7 +204,7 @@ final class Ki {
         $zeilen = ['Art laut Telefonmenü: ' . $typ];
         foreach ($teile as $t) $zeilen[] = $t['label'] . ': ' . ($t['art'] === 'ton' ? self::umwandeln($e, $schluessel, $t['datei']) : $t['text']);
         $antwort = self::chat($e, $schluessel, implode("\n", $zeilen));
-        Vorgaenge::kommentieren($k, $id, mb_substr($antwort, 0, 1900), 'ki', 'KI (' . $e['modell_text'] . ')');
+        Vorgaenge::kommentieren($k, $id, mb_substr($antwort, 0, 1900), 'ki', 'KI');
         return $antwort;
     }
 

@@ -1141,7 +1141,7 @@ final class Ansicht {
         $zeilen = '';
         foreach ($kom as $x) {
             $art = ['frage' => 'Rücksprache: ', 'antwort' => 'Antwort: ', 'ki' => 'KI-Zusammenfassung: ', 'kitext' => 'KI-Text: '][$x['art'] ?? ''] ?? '';
-            $zeilen .= '<li' . ($art !== '' ? ' class="tf-k-' . $h((string)$x['art']) . '"' : '') . '><span class="muted">' . $h((string)($x['name'] ?? '')) . ', ' . $h(self::uhr((int)($x['zeit'] ?? 0))) . ':</span> '
+            $zeilen .= '<li' . ($art !== '' ? ' class="tf-k-' . $h((string)$x['art']) . '"' : '') . '><span class="muted">' . $h(in_array($x['art'] ?? '', ['ki', 'kitext'], true) ? 'KI' : (string)($x['name'] ?? '')) . ', ' . $h(self::uhr((int)($x['zeit'] ?? 0))) . ':</span> '
                 . ($art !== '' ? '<strong>' . $h($art) . '</strong>' : '') . nl2br($h((string)($x['text'] ?? ''))) . '</li>';
         }
         // KI-Zusammenfassung (nur das Anliegen, nie Name/Geburtsdatum/Nummern; Einstellungen → KI-Zusammenfassung)
@@ -1151,7 +1151,7 @@ final class Ansicht {
                 $o .= $formular('vorgang-ki-text', '<button class="small secondary" type="submit" data-wartet="KI wandelt um …">' . self::sym('dokument') . ' Mit KI in Text umwandeln</button>', 'tf-form tf-ki');
             }
             $o .= $formular('vorgang-ki', '<button class="small secondary" type="submit" data-wartet="KI arbeitet …">' . self::sym('stern') . ' Mit KI zusammenfassen</button>'
-                . '<small class="muted">' . $h(Ki::extern($ki) ? 'Geht ohne Namen und Nummern an ' . (Ki::ANBIETER[$ki['anbieter']] ?? '') . '.' : 'Bleibt im Praxisnetz (eigener KI-Server).') . '</small>', 'tf-form tf-ki');
+                . '<small class="muted">' . $h(Ki::extern($ki) ? 'Geht ohne Namen und Nummern an den eingestellten KI-Dienst.' : 'Bleibt im Praxisnetz.') . '</small>', 'tf-form tf-ki');
         }
         $o .= '<details class="how tf-kommentare"' . ($kom ? ' open' : '') . '><summary>Kommentare' . ($kom ? ' (' . count($kom) . ')' : '') . '</summary>' . ($zeilen !== '' ? '<ul>' . $zeilen . '</ul>' : '')
             . $formular('vorgang-kommentar', '<textarea name="text" rows="2" maxlength="2000" required placeholder="z. B. „Rezept liegt am Empfang“"></textarea><button class="small secondary" type="submit">Kommentar speichern</button>', 'tf-form tf-breit')
