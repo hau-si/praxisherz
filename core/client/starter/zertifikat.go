@@ -1,6 +1,6 @@
 package main
 
-// Eigenes Zertifikat des Agents (Basis 0.22.0-beta.231): Der Agent erzeugt einmal einen Schlüssel (ECDSA P-256) mit einem
+// Eigenes Zertifikat des Agents (Basis 0.22.0-beta.232): Der Agent erzeugt einmal einen Schlüssel (ECDSA P-256) mit einem
 // selbst unterschriebenen Zertifikat und trägt dessen Fingerabdruck über den Zertifikats-Port des Servers (AgentPort, nginx mit
 // ssl_verify_client) einmal beim Server ein. Danach nimmt der Server Anfragen dieses Arbeitsplatzes nur noch an, wenn die
 // Verbindung mit genau diesem Schlüssel aufgebaut wurde. Wer nur den Zugang (Token) kennt, kommt dann nicht mehr weiter;

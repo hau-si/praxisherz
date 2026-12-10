@@ -169,6 +169,24 @@ fi
 release=/opt/kienzle/core/releases/$version
 tmp=$(mktemp -d /opt/kienzle/core/releases/.neu.XXXXXX)
 cp -r -- "$src/." "$tmp/"
+# Agent-Programme (Praxisherz-Setup.exe, Selbstaktualisierung der Agents): liegen im Release-Archiv, ein Git-Klon hat sie nicht
+# (core/client-dist ist nicht in git). Dann hier bauen (Go aus Ubuntu); geht das nicht, die Programme der zuletzt installierten Version nehmen.
+# Ohne sie gäbe es unter Einrichtung → Arbeitsplätze nur ein Paket mit Skripten.
+if [ ! -f "$tmp/client-dist/SHA256SUMS" ] && [ -f "$here/scripts/starter-bauen" ] && [ -d "$here/core/client/starter" ]; then
+  schritt='Agent-Programme'; echo '== Agent-Programme bauen'
+  if ! command -v go >/dev/null; then wait_apt; DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends golang-go || true; fi
+  gocache=$(mktemp -d)
+  if ! { command -v go >/dev/null && STARTER_ZIEL="$tmp/client-dist" GOCACHE="$gocache" GOPATH="$gocache/pfad" GOTOOLCHAIN=local \
+         bash "$here/scripts/starter-bauen"; }; then
+    rm -rf -- "$tmp/client-dist"; vorher=''
+    for d in /opt/kienzle/core/releases/*/client-dist; do
+      if [ -f "$d/SHA256SUMS" ] && { [ -z "$vorher" ] || [ "$d/SHA256SUMS" -nt "$vorher/SHA256SUMS" ]; }; then vorher=$d; fi
+    done
+    if [ -n "$vorher" ]; then cp -r -- "$vorher" "$tmp/client-dist"; echo "Hinweis: Agent-Programme nicht gebaut, die bisherigen übernommen ($vorher)."
+    else echo 'Hinweis: Agent-Programme fehlen (Bauen nicht möglich). Einrichtung → Arbeitsplätze bietet dann nur Skripte an; Update über Einrichtung → Updates bringt sie mit.'; fi
+  fi
+  rm -rf -- "$gocache"
+fi
 # Installer mit ablegen: Damit kann der Updater später auf genau diese Version zurückspringen.
 rm -rf -- "$tmp/installer"; mkdir "$tmp/installer"; cp -r -- "$here/installer/." "$tmp/installer/"
 # Mitgelieferte Module (ohne Beispielmodul): installierbar über Einrichtung → Module.

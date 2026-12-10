@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.231
+## 0.22.0-beta.232
 
 - **Eigenes Zertifikat je Agent (Agent 2.8.0, enthält die Behebung aus 2.7.2; Wunsch des Nutzers):** Der Agent erzeugt beim ersten Start einen eigenen Schlüssel mit Zertifikat
   (ECDSA P-256, liegt geschützt in `agent.json`) und trägt es über den neuen Port **8444** einmal beim Server ein (`POST /agent/zertifikat`,
@@ -11,6 +11,15 @@
   dieselben Netze wie 443 (nach dem Update einmal unter Einrichtung → Sicherheit → Firewall „Anwenden“ und bestätigen, falls eine eigene
   Firewall-Einstellung aktiv ist). Eigener Port, damit Browser an PCs mit Praxisausweis oder Arztausweis nicht nach einem Zertifikat fragen.
   Nur mit Tests (Go, PHP, nginx-Vorlage) geprüft; nicht unter Windows/macOS, nicht mit echtem nginx/Firewall auf der VM.
+
+## 0.22.0-beta.231
+
+- **Fehler behoben** (vom Nutzer gemeldet 10.12.2026: Praxisherz-Setup.exe nur wenige KB groß, Fehler beim Start): Wird die Basis aus einem Git-Klon
+  installiert (`git pull` + `sudo bash installer/install.sh`), fehlten die Agent-Programme (`core/client-dist` ist nicht in git, nur im Release-Archiv).
+  Einrichtung → Arbeitsplätze bot dann nur Pakete mit Skripten an, und Agents bekamen keine Programme zur Aktualisierung. `install.sh` baut sie jetzt in
+  diesem Fall selbst (installiert dafür `golang-go` aus Ubuntu, `STARTER_ZIEL` für `scripts/starter-bauen`); geht das nicht, übernimmt es die Programme
+  der zuletzt installierten Version und sagt das. Bauen in der Sitzung geprüft (Go 1.24, acht Dateien mit Prüfsummen); nicht auf der VM, nicht unter
+  Windows.
 
 ## 0.22.0-beta.230
 
