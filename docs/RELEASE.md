@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.231
+
+- **Fehler behoben** (vom Nutzer gemeldet 10.12.2026: Praxisherz-Setup.exe nur wenige KB groß, Fehler beim Start): Wird die Basis aus einem Git-Klon
+  installiert (`git pull` + `sudo bash installer/install.sh`), fehlten die Agent-Programme (`core/client-dist` ist nicht in git, nur im Release-Archiv).
+  Einrichtung → Arbeitsplätze bot dann nur Pakete mit Skripten an, und Agents bekamen keine Programme zur Aktualisierung. `install.sh` baut sie jetzt in
+  diesem Fall selbst (installiert dafür `golang-go` aus Ubuntu, `STARTER_ZIEL` für `scripts/starter-bauen`); geht das nicht, übernimmt es die Programme
+  der zuletzt installierten Version und sagt das. Bauen in der Sitzung geprüft (Go 1.24, acht Dateien mit Prüfsummen); nicht auf der VM, nicht unter
+  Windows.
+
 ## 0.22.0-beta.230
 
 - **Fehler behoben, Praxisherz-Agent 2.7.2** (vom Nutzer gemeldet 10.12.2026: „json: cannot unmarshal array into Go struct field Soll.soll.programme“ jede

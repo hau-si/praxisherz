@@ -114,6 +114,13 @@ class Vorlagen(unittest.TestCase):
             import hashlib
             self.assertIn(hashlib.sha256(der).hexdigest(), readme, f'{k.name}: Fingerabdruck fehlt in README.md')
 
+    def test_agent_programme_aus_git_klon(self):
+        """Ein Git-Klon hat core/client-dist nicht: install.sh baut die Agent-Programme oder übernimmt die bisherigen (sonst Setup nur Skripte)."""
+        t = (ROOT / 'installer' / 'install.sh').read_text()
+        self.assertIn('STARTER_ZIEL="$tmp/client-dist"', t)
+        self.assertIn('/opt/kienzle/core/releases/*/client-dist', t)
+        self.assertIn('${STARTER_ZIEL:-', (ROOT / 'scripts' / 'starter-bauen').read_text())
+
     def test_keine_echten_adressen(self):
         for f in [ROOT / 'installer' / 'autoinstall.yaml', *VORLAGEN.iterdir()]:
             for ip in re.findall(r'\b(\d{1,3}(?:\.\d{1,3}){3})\b', f.read_text()):

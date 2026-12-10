@@ -3,8 +3,9 @@
 # und schreibt SHA256SUMS. release-bauen legt diese Dateien in das Basis-Archiv; das Paket der Seite „Arbeitsplätze“ enthält sie.
 #   scripts/starter-bauen
 set -euo pipefail
+#   STARTER_ZIEL=<Ordner> scripts/starter-bauen   (anderer Zielordner, z. B. von installer/install.sh beim Installieren aus einem Git-Klon)
 cd -- "$(dirname -- "$0")/../core/client/starter"
-out=../../client-dist
+out=${STARTER_ZIEL:-../../client-dist}
 rm -rf -- "$out"; mkdir -p "$out"
 build() { # Betriebssystem Architektur Dateiname [GOARM]
   local flags='-s -w'
@@ -20,4 +21,4 @@ build linux amd64 praxisherz-starter-linux-amd64
 build linux arm64 praxisherz-starter-linux-arm64
 build linux arm praxisherz-starter-linux-arm 7
 (cd "$out" && sha256sum praxisherz-starter-* > SHA256SUMS)
-echo "Starter gebaut: $(ls "$out" | wc -l) Dateien in core/client-dist"
+echo "Starter gebaut: $(find "$out" -maxdepth 1 -type f | wc -l) Dateien in $out"
