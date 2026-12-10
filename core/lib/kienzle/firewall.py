@@ -31,7 +31,7 @@ WAIT = int(E('KIENZLE_FW_WAIT', '120'))
 TABLE = 'kienzle'
 WEB_PORT = 443
 UMLEITUNG_PORT = 80   # nginx leitet dort nur auf https weiter (Basis 0.22.0-beta.77); offen für dieselben Netze wie 443
-AGENT_PORT = 8444     # Agents mit eigenem Zertifikat (nginx.AGENT_PORT, Basis 0.22.0-beta.229); offen für dieselben Netze wie 443
+AGENT_PORT = 8444     # Agents mit eigenem Zertifikat (nginx.AGENT_PORT, Basis 0.22.0-beta.230); offen für dieselben Netze wie 443
 IPP_PORT = 631
 SAMBA_PORT = 445
 

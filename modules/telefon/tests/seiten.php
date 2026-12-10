@@ -173,6 +173,11 @@ $o = aufruf($dir, '/telefon/einstellungen', '', 'admin');
 check(str_contains($o, '<small class="einst-gruppe">Anschluss</small>') && str_contains($o, '<small class="einst-gruppe">Anliegen</small>') && str_contains($o, 'data-b="verzeichnis"')
     && substr_count($o, 'class="card tf-bereich"') === 1, 'Einstellungen für Admins: alle Bereiche in der Leiste, genau ein Bereich rechts');
 check(str_contains(aufruf($dir, '/telefon/einstellungen?b=aufnahme', '', 'admin'), 'Whisper einrichten') && str_contains(aufruf($dir, '/telefon/einstellungen?b=sprachmenue', '', 'admin'), 'name="tts"'), 'Bereiche Aufnahme und Sprachmenü');
+$o = aufruf($dir, '/telefon/einstellungen?b=aufnahme', '', 'admin', ['aktion' => 'ohne-whisper', 'kienzle-csrf' => $csrf, 'an' => '1']);
+check(str_contains($o, 'ohne Whisper nur als Aufnahme') && is_file("$dir/daten/whisper/ohne.json") && str_contains($o, 'Ohne Whisper ausschalten'), 'Ohne Whisper einschalten');
+$o = aufruf($dir, '/telefon/einstellungen?b=aufnahme', '', 'admin', ['aktion' => 'ohne-whisper', 'kienzle-csrf' => $csrf]);
+clearstatcache(); check(!is_file("$dir/daten/whisper/ohne.json") && str_contains($o, 'Ohne Whisper einschalten'), 'Ohne Whisper ausschalten');
+check(str_contains(aufruf($dir, '/telefon/einstellungen?b=aufnahme', 'nebenstellen', 'benutzer', ['aktion' => 'ohne-whisper', 'kienzle-csrf' => $csrf, 'an' => '1']), 'nur Admins'), 'Ohne Whisper nur Admin');
 $o = aufruf($dir, '/telefon/einstellungen?b=sprachmenue', '', 'admin');
 check(str_contains($o, 'data-stimmprobe="/telefon/stimmprobe"') && str_contains($o, '<option value="de-DE-Chirp3-HD-Enceladus" selected>') && str_contains($o, 'Kore (weiblich)'), 'Stimmenauswahl mit Hörprobe');
 check(str_contains(aufruf($dir, '/telefon/stimmprobe?stimme=de-DE-Chirp3-HD-Kore', 'nebenstellen'), '#CODE=403'), 'Hörprobe nur Admin');

@@ -172,7 +172,7 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
   - Das Server-Zertifikat gilt höchstens 825 Tage (Vorgabe von macOS/iOS) und wird automatisch erneuert.
   - Arbeitsplätze vertrauen der CA einmal (über das Paket des Praxisherz-Agent oder von Hand per Download mit Fingerabdruck). Starter pinnen die
     CA statt des Server-Zertifikats.
-  - **Eigenes Zertifikat je Agent (Basis 0.22.0-beta.229):** Der Agent erzeugt einen Schlüssel (ECDSA P-256) mit selbst
+  - **Eigenes Zertifikat je Agent (Basis 0.22.0-beta.230):** Der Agent erzeugt einen Schlüssel (ECDSA P-256) mit selbst
     unterschriebenem Zertifikat und trägt dessen SHA-256 einmal über Port 8444 ein (nginx `ssl_verify_client optional_no_ca`, nur die
     Pfade des Agents; Tabelle `arbeitsplatz_zertifikate`). Danach gilt der Zugang des Agents nur noch zusammen mit genau diesem
     Zertifikat, über Port 443 gar nicht mehr. Eigener Port, damit Browser an Praxis-PCs mit Karten (eHBA, SMC-B) nicht nach einem

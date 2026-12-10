@@ -99,7 +99,7 @@ step 'Modul Telefon (modules/telefon/tests)'
 python3 -B -m py_compile modules/telefon/lib/anlage.py modules/telefon/lib/anrufername.agi modules/telefon/lib/telefon-ereignisse modules/telefon/lib/kfx/fax-dienst modules/telefon/lib/kfx/fax-empfangen \
   modules/telefon/lib/kfx/kienzlefax-worker.py modules/telefon/lib/kfx/kfx_update_status.agi modules/telefon/lib/zeiten-abgleich \
   modules/telefon/lib/kzf_einfach.py modules/telefon/lib/einfach-erzeugen modules/telefon/lib/kzf-bin/kienzlefon-agi
-if command -v ruff >/dev/null; then ruff check --no-cache --select E,F,W,B --line-length 180 modules/telefon/lib/anlage.py modules/telefon/lib/zeiten-abgleich modules/telefon/lib/kzf_einfach.py modules/telefon/lib/einfach-erzeugen modules/telefon/lib/ansagen-auftrag modules/telefon/lib/kzf-bin/kienzlefon-agi modules/telefon/lib/anrufername.agi modules/telefon/lib/telefon-ereignisse modules/telefon/tests; fi
+if command -v ruff >/dev/null; then ruff check --no-cache --select E,F,W,B --line-length 180 modules/telefon/lib/anlage.py modules/telefon/lib/zeiten-abgleich modules/telefon/lib/kzf_einfach.py modules/telefon/lib/einfach-erzeugen modules/telefon/lib/ansagen-auftrag modules/telefon/lib/kzf-bin/kienzlefon-agi modules/telefon/lib/kzf_anpassung.py modules/telefon/lib/kzf-bin/kienzlefon-worker modules/telefon/lib/anrufername.agi modules/telefon/lib/telefon-ereignisse modules/telefon/tests; fi
 php modules/telefon/tests/telefon.php
 php modules/telefon/tests/seiten.php
 php modules/telefon/tests/t2med.php
@@ -140,6 +140,8 @@ step 'Modul Fragebogen (modules/fragebogen/tests)'
 if command -v node >/dev/null; then php modules/fragebogen/tests/fragebogen.php; else echo 'node fehlt – Test mit Verschlüsselung im Browser übersprungen.'; fi
 php modules/fragebogen/tests/seiten.php
 php modules/fragebogen/tests/scores.php
+python3 -B -m unittest -q modules/fragebogen/tests/test_mlkem.py
+if command -v node >/dev/null; then PRAXISHERZ_MLKEM_REIN=1 php modules/fragebogen/tests/fragebogen.php; fi
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/fragebogen/module.toml | head -1)" modules/fragebogen/VERSION || { echo 'modules/fragebogen/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/fragebogen/bin/*; do sh -n "$h"; done
 
@@ -168,6 +170,7 @@ php modules/homepage/tests/oeffnung.php
 # Online-Anfrage: die Verschlüsselung im Browser wird mit anfrage.js unter Node geprüft (auf dem Ubuntu-26.04-Rechner der Prüfung fehlt Node).
 if command -v node >/dev/null; then php modules/homepage/tests/anfrage.php; node --check modules/homepage/wordpress/praxisherz-hinweise/anfrage.js; else echo 'node fehlt – Test der Online-Anfrage übersprungen.'; fi
 php modules/homepage/tests/aktualisierung.php
+if command -v node >/dev/null; then PRAXISHERZ_MLKEM_REIN=1 php modules/homepage/tests/anfrage.php; fi
 php -l modules/homepage/wordpress/praxisherz-hinweise/praxisherz-hinweise.php >/dev/null
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/homepage/module.toml | head -1)" modules/homepage/VERSION || { echo 'modules/homepage/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/homepage/bin/*; do sh -n "$h"; done

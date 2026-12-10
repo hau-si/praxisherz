@@ -1,5 +1,14 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.28
+
+- **Hybridverfahren auch auf Ubuntu 26.04** (Online-Anfrage): Ubuntu liefert `python3-cryptography` in Fassung 46, ML-KEM gibt es dort erst ab 47 – der Server
+  blieb deshalb beim bisherigen Verfahren P-256, und „Modul neu installieren“ half nicht. Neu: `lib/mlkem_rein.py` = ML-KEM-768 nach FIPS 203 in reinem
+  Python (gleiche Formate: Seed 64, Schlüssel 1184, Chiffrat 1088 Byte), benutzt von `lib/mlkem.py`, wenn die Bibliothek es nicht kann; kann sie es,
+  wird sie bevorzugt. Bitgleich gegen cryptography 50 geprüft (Schlüssel, Kapseln, Entkapseln, implizite Ablehnung; Test
+  `modules/fragebogen/tests/test_mlkem.py`). Nicht in konstanter Zeit (Entkapseln nur im Hintergrund-Abgleich). Fragebogen und Homepage liefern
+  dieselben Dateien (Test). Hinweistext korrigiert. Nicht auf der VM geprüft. Offene Einladungen mit dem alten Verfahren bleiben, bis sie neu verschickt werden.
+
 ## 0.1.0-beta.27
 
 - **Online-Anfrage nachquantensicher** (Wunsch des Nutzers, Plugin 0.9.0): Der Browser verschlüsselt mit X25519 + ML-KEM-768 (Bibliothek @noble, MIT, vorn in `anfrage.js` – ältere Plugins nehmen bei der Selbstaktualisierung keine neuen Dateinamen an; Lizenztext in `readme.txt`). Der Praxisserver wechselt den Schlüssel erst, wenn WordPress Plugin 0.9.0 meldet und ML-KEM geht (`lib/mlkem.py`, neues Paket python3-cryptography); bis dahin P-256. Anfragen mit dem alten Schlüssel, die noch in WordPress liegen, bleiben lesbar. Anzeige des Verfahrens unter Einrichtung → Online-Anfrage. Nicht mit echtem WordPress, nicht auf der VM geprüft.

@@ -1,8 +1,16 @@
 [
   {
-    "version": "0.22.0-beta.229",
+    "version": "0.22.0-beta.230",
     "punkte": [
       {"titel": "Arbeitsplätze melden sich mit eigenem Zertifikat", "text": "Der Praxisherz-Agent auf jedem PC hat jetzt einen eigenen Schlüssel. Der Server spricht mit ihm danach nur noch über diesen Schlüssel (Port 8444); ein abgefangener Zugang allein reicht nicht mehr. Unter Einrichtung → Arbeitsplätze steht bei jedem PC „Zertifikat“, sobald es eingetragen ist.", "link": "/hilfe/arbeitsplatz", "modul": "admin"}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.229",
+    "punkte": [
+      {"titel": "Fragebogen und Homepage: quantensicher auch auf Ubuntu 26.04", "text": "Neue Einladungen und Online-Anfragen werden jetzt auch auf Servern mit Ubuntu 26.04 im Hybridverfahren verschlüsselt. Offene Einladungen mit dem alten Verfahren bitte neu verschicken.", "link": "/fragebogen/", "modul": "admin"},
+      {"titel": "Telefon: Aufnahme mit KI in Text umwandeln", "text": "Ist die KI eingerichtet, wandelt der Knopf „Mit KI in Text umwandeln“ am Anliegen die Aufnahme in Text um. Das Ergebnis steht bei den Kommentaren. Name und Geburtsdatum gehen nicht hinaus.", "link": "/telefon/", "modul": "telefon"},
+      {"titel": "Telefon: Anliegen auch ohne Whisper", "text": "Unter Telefon → Einstellungen → Aufnahme lässt sich „Ohne Whisper“ einschalten: Anliegen kommen dann ohne großen Download als Tonaufnahme an. Text gibt es bei Bedarf über die KI.", "link": "/telefon/einstellungen?b=aufnahme", "modul": "admin"}
     ]
   },
   {
