@@ -1,5 +1,17 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.30
+
+- Änderungen von 0.1.0-beta.29 am Fehlermanagement der ML-KEM-Prüfung zurückgenommen (Wunsch des Nutzers): Stand wie 0.1.0-beta.28. Das Hybridverfahren lief auf der
+  VM schon mit 0.1.0-beta.28; der Hinweis zeigte nur kurz noch das alte Ergebnis der Prüfung (Zwischenspeicher, nach 5 Minuten erneut geprüft).
+
+## 0.1.0-beta.29
+
+- Hybridverfahren: Scheitert die Prüfung von `lib/mlkem.py`, nennt der Hinweis jetzt die Fehlermeldung (letzte Zeile der Fehlerausgabe, maskiert;
+  `Mlkem::fehler`, Speicher `mlkem_fehler`). Nach einem Modul-Update wird sofort neu geprüft (Zwischenspeicher mit Dateistand). Die Selbstprobe
+  hängt nicht mehr an der Bibliothek des Servers; deren Abstürze (auch der Rust-Bindung) werden abgefangen. Anlass: auf der VM des Nutzers weiter
+  „Ersatzverfahren“ nach beta.28, Ursache dort noch offen. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.28
 
 - **Hybridverfahren auch auf Ubuntu 26.04** (Online-Anfrage): Ubuntu liefert `python3-cryptography` in Fassung 46, ML-KEM gibt es dort erst ab 47 – der Server
