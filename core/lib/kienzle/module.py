@@ -608,15 +608,18 @@ def _bedingung_offen(n: str) -> bool:
         text = (UNITS / n).read_text(encoding='utf-8')
     except OSError:
         return False
+    oder = []                                         # Bedingungen mit „|“: es genügt eine (systemd: auslösende Bedingungen)
     for zeile in text.splitlines():
         if zeile.startswith('ConditionPathExists='):
-            pfad = zeile.split('=', 1)[1].strip().lstrip('|')
-            if pfad.startswith('!'):
-                if Path(pfad[1:]).exists():
-                    return True
-            elif pfad and not Path(pfad).exists():
+            pfad = zeile.split('=', 1)[1].strip()
+            liste = pfad.startswith('|')
+            pfad = pfad.lstrip('|')
+            erfuellt = not Path(pfad[1:]).exists() if pfad.startswith('!') else (not pfad or Path(pfad).exists())
+            if liste:
+                oder.append(erfuellt)
+            elif not erfuellt:
                 return True
-    return False
+    return bool(oder) and not any(oder)
 
 
 def _long_running(n: str) -> bool:

@@ -60,7 +60,7 @@ final class Ansicht {
     /** Bereich, in dem das Ergebnis einer Aktion steht (wenn die Adresse keinen nennt). */
     public const BEREICH_ZUR_AKTION = ['leitung-speichern' => 'leitungen', 'leitung-loeschen' => 'leitungen', 'zwecke-speichern' => 'rufnummern', 'kanaele-speichern' => 'kanaele', 'netz-speichern' => 'netz',
         'sprachmenue-speichern' => 'sprachmenue', 'piper-einrichten' => 'sprachmenue', 'piper-entfernen' => 'sprachmenue', 'kokoro-einrichten' => 'sprachmenue', 'kokoro-entfernen' => 'sprachmenue',
-        'ansagen-erzeugen' => 'sprachmenue', 'whisper-einrichten' => 'aufnahme', 'whisper-entfernen' => 'aufnahme', 'nebenstellen-anlegen' => 'telefone', 'nebenstelle-speichern' => 'telefone',
+        'ansagen-erzeugen' => 'sprachmenue', 'whisper-einrichten' => 'aufnahme', 'whisper-entfernen' => 'aufnahme', 'ohne-whisper' => 'aufnahme', 'nebenstellen-anlegen' => 'telefone', 'nebenstelle-speichern' => 'telefone',
         'nebenstelle-mac' => 'telefone', 'nebenstelle-loeschen' => 'telefone', 'passwort-neu' => 'telefone', 'zugang-zeigen' => 'telefone', 'prov-speichern' => 'einrichtung',
         'prov-schluessel-neu' => 'einrichtung', 'verzeichnis-speichern' => 'verzeichnis', 'verzeichnis-loeschen' => 'verzeichnis', 'wartemusik' => 'wartemusik', 'ki-speichern' => 'ki',
         'einfach-speichern' => 'e-ablauf'];
@@ -151,7 +151,7 @@ final class Ansicht {
                 'netz' => ($c['netz']['lokal'] ?? '') !== '' ? '' : 'gelb',
                 'einrichtung' => ($c['provisionierung']['aktiv'] ?? false) ? '' : 'grau',
                 'sprachmenue' => ($c['kienzlefon']['aktiv'] ?? false) ? '' : 'grau',
-                'aufnahme' => Anlage::whisperBereit() ? '' : 'grau',
+                'aufnahme' => Anlage::aufnahmeAn() ? '' : 'grau',
                 'verzeichnis' => Verzeichnis::stand()['anzahl'] > 0 ? '' : 'grau',
                 'ki' => Ki::an() ? '' : 'grau',
                 default => '',
@@ -327,7 +327,7 @@ final class Ansicht {
         $o = '<p>' . (Anlage::whisperBereit() ? self::tag('ok', 'Whisper eingerichtet') . ' '
             . (Anlage::whisperLaeuft() ? self::tag('ok', 'Verarbeitung läuft') : self::tag('warn', 'Verarbeitung startet …')) : self::tag('opt', 'nicht eingerichtet')) . '</p>'
             . '<p class="muted">Mit Whisper können Anrufer Rezept, Überweisung, Termin oder Rückruf aufsprechen; das Modul wandelt die Aufnahme auf diesem Server in Text um '
-            . '(nichts geht ins Internet) und zeigt sie unter „Anliegen“. Ohne Whisper landen diese Anrufer in der Warteschlange. Braucht einen schnellen Prozessor und '
+            . '(nichts geht ins Internet) und zeigt sie unter „Anliegen“. Ohne Whisper (und ohne die Wahl „Ohne Whisper“ unten) landen diese Anrufer in der Warteschlange. Braucht einen schnellen Prozessor und '
             . 'mindestens 8 GB Arbeitsspeicher; Whisper wird nur bei Bedarf geladen.</p><div class="tf-knoepfe tf-links">';
         if (!Anlage::whisperBereit()) {
             $o .= '<form method="post" data-frage="Whisper jetzt aus dem Internet laden? Das sind mehrere GB und kann lange dauern."><input type="hidden" name="kienzle-csrf" value="' . tf_h($csrf)
@@ -336,6 +336,14 @@ final class Ansicht {
         } else {
             $o .= $knopf('whisper-entfernen', 'Whisper entfernen', 'danger', 'Whisper und die Modelle löschen? Anrufer werden dann wieder direkt mit der Praxis verbunden.');
         }
+        $o .= '</div>';
+        // Ohne Whisper: Worker ohne Sprachmodell, Anliegen nur als Aufnahme (Wunsch des Nutzers 10.12.2026)
+        $ohne = Anlage::ohneWhisper();
+        $o .= '<h3>Ohne Whisper</h3><p>' . ($ohne ? self::tag('ok', 'an') . ' ' . (Anlage::whisperLaeuft() ? self::tag('ok', 'Annahme läuft') : self::tag('warn', 'startet …')) : self::tag('opt', 'aus')) . '</p>'
+            . '<p class="muted">Anliegen werden auch ohne Whisper angenommen: Sie erscheinen mit den Tonaufnahmen, statt Text steht „(Aufnahme anhören)“. Kein Download, kaum Last. '
+            . 'Text gibt es bei Bedarf über den Knopf „Mit KI in Text umwandeln“ am Anliegen (Einstellungen → KI-Zusammenfassung); Name und Geburtsdatum gehen dabei nie an einen KI-Dienst. '
+            . ($ohne && Anlage::whisperBereit() ? 'Whisper bleibt eingerichtet, wird aber nicht benutzt.' : '') . '</p><div class="tf-knoepfe tf-links">'
+            . $knopf('ohne-whisper', $ohne ? 'Ohne Whisper ausschalten' : 'Ohne Whisper einschalten', $ohne ? 'secondary' : 'primary', '', $ohne ? [] : ['an' => '1']);
         return $o . '</div>';
     }
 
@@ -1129,13 +1137,16 @@ final class Ansicht {
         $kom = $v['kommentare'] ?? [];
         $zeilen = '';
         foreach ($kom as $x) {
-            $art = ['frage' => 'Rücksprache: ', 'antwort' => 'Antwort: ', 'ki' => 'KI-Zusammenfassung: '][$x['art'] ?? ''] ?? '';
+            $art = ['frage' => 'Rücksprache: ', 'antwort' => 'Antwort: ', 'ki' => 'KI-Zusammenfassung: ', 'kitext' => 'KI-Text: '][$x['art'] ?? ''] ?? '';
             $zeilen .= '<li' . ($art !== '' ? ' class="tf-k-' . $h((string)$x['art']) . '"' : '') . '><span class="muted">' . $h((string)($x['name'] ?? '')) . ', ' . $h(self::uhr((int)($x['zeit'] ?? 0))) . ':</span> '
                 . ($art !== '' ? '<strong>' . $h($art) . '</strong>' : '') . nl2br($h((string)($x['text'] ?? ''))) . '</li>';
         }
         // KI-Zusammenfassung (nur das Anliegen, nie Name/Geburtsdatum/Nummern; Einstellungen → KI-Zusammenfassung)
         if (!$nur && $v['typ'] !== 'kienzlefon_error' && !isset($v['fehler']) && Ki::an()) {
             $ki = Ki::laden();
+            if (Ki::aufnahmen($v) && trim((string)$ki['modell_ton']) !== '') {
+                $o .= $formular('vorgang-ki-text', '<button class="small secondary" type="submit" data-wartet="KI wandelt um …">' . self::sym('dokument') . ' Mit KI in Text umwandeln</button>', 'tf-form tf-ki');
+            }
             $o .= $formular('vorgang-ki', '<button class="small secondary" type="submit" data-wartet="KI arbeitet …">' . self::sym('stern') . ' Mit KI zusammenfassen</button>'
                 . '<small class="muted">' . $h(Ki::extern($ki) ? 'Geht ohne Namen und Nummern an ' . (Ki::ANBIETER[$ki['anbieter']] ?? '') . '.' : 'Bleibt im Praxisnetz (eigener KI-Server).') . '</small>', 'tf-form tf-ki');
         }
@@ -1641,7 +1652,7 @@ final class Ansicht {
                 . (($kz['google']['schluessel'] ?? '') !== '' ? self::haken('google_entfernen', 'Gespeicherten Schlüssel löschen', false) : '')
                 . self::stimmeWahl((string)($kz['google']['stimme'] ?? '') ?: Stimmprobe::VORGABE)
                 . self::feld('google_tempo', 'Sprechtempo', (string)($kz['google']['tempo'] ?? ''), 'Leer = 0,93 (0,25 bis 2).') . '</details>';
-            $teile['aufnahme'] = self::karte('aufnahme', 'Aufnahme von Anliegen', Anlage::whisperBereit() ? self::tag('ok', 'eingerichtet') : self::tag('opt', 'aus'),
+            $teile['aufnahme'] = self::karte('aufnahme', 'Aufnahme von Anliegen', Anlage::ohneWhisper() ? self::tag('ok', 'ohne Whisper') : (Anlage::whisperBereit() ? self::tag('ok', 'eingerichtet') : self::tag('opt', 'aus')),
                 self::whisper($csrf, self::auftragKnopf($csrf)) . self::auftragStand());
             $teile['sprachmenue'] = self::karte('sprachmenue', 'Sprachmenü und Stimme', $kz['aktiv'] ? self::tag('ok', 'an') : self::tag('opt', 'aus'),
                 '<p class="muted">Sprachmenü: Öffnungs- und Telefonzeiten, Begrüßung, Menü (Praxis, Rezept, Überweisung, Termin), Apotheken- und Fachstellenweg. '

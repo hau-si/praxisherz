@@ -96,9 +96,33 @@ check(!str_contains((string)@file_get_contents(glob("$dir/daten/kienzlefon/vorga
 Ki::$http = fn() => [401, json_encode(['error' => ['message' => 'Incorrect API key provided']])];
 try { Ki::zusammenfassen($k, '20261210_091400_000001'); check(false, 'Fehler erwartet'); }
 catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'HTTP 401') && str_contains($e->getMessage(), 'Incorrect API key'), 'Fehlermeldung: ' . $e->getMessage()); }
+// ---- Mit KI in Text umwandeln: nur die Aufnahme des Anliegens, nie die des Namens ----
+$py2 = str_replace(['"audio": []', '20261210_091400_000001'], ['"audio": [{"feld": "nachname", "datei": "name.wav"}, {"feld": "anliegen", "datei": "anliegen.wav"}]', '20261210_091500_000002'], $py);
+exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py2, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus, $rc);
+check($rc === 0, 'Zweites Anliegen: ' . implode("\n", $aus));
+mkdir("$dir/daten/kienzlefon/spool/ready/20261210_091500_000002/audio", 0700, true);
+file_put_contents("$dir/daten/kienzlefon/spool/ready/20261210_091500_000002/audio/name.wav", 'RIFF-name');
+file_put_contents("$dir/daten/kienzlefon/spool/ready/20261210_091500_000002/audio/anliegen.wav", 'RIFF-anliegen');
+Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1', 'ton' => 'lokal', 'modell_ton' => 'gpt-4o-mini-transcribe']);
+$gesendet = [];
+Ki::$http = function (string $url, array $kopf, string|array $koerper) use (&$gesendet): array {
+    $gesendet[] = [$url, $kopf, $koerper];
+    return [200, json_encode(['text' => 'Ich brauche eine Überweisung zur Kardiologie.'])];
+};
+$t = Ki::inText($k, '20261210_091500_000002');
+check($t === 'Ich brauche eine Überweisung zur Kardiologie.' && count($gesendet) === 1 && $gesendet[0][0] === 'https://api.openai.com/v1/audio/transcriptions', 'Nur eine Aufnahme umgewandelt');
+check(is_array($gesendet[0][2]) && $gesendet[0][2]['file']->getFilename() === "$dir/daten/kienzlefon/spool/ready/20261210_091500_000002/audio/anliegen.wav"
+    && $gesendet[0][2]['model'] === 'gpt-4o-mini-transcribe', 'Aufnahme des Anliegens, nicht des Namens');
+$v2 = array_values(array_filter(Vorgaenge::liste($k), fn($x) => $x['id'] === '20261210_091500_000002'))[0];
+$kom = end($v2['kommentare']);
+check(($kom['art'] ?? '') === 'kitext' && $kom['text'] === $t, 'KI-Text als Kommentar');
+$html = (new ReflectionMethod(Ansicht::class, 'anliegen'))->invoke(null, $v2, 'offen', ['csrf' => 'c' . str_repeat('0', 31), 'ich' => 'admin']);
+check(str_contains($html, 'value="vorgang-ki-text"') && str_contains($html, 'Mit KI in Text umwandeln') && str_contains($html, 'KI-Text: '), 'Knopf und Kommentar auf der Seite');
+wirft(fn() => Ki::inText($k, '20261210_091400_000001'), 'Ohne Aufnahme', 'keine Aufnahme');
 // Aus: kein Versand
 file_put_contents("$dir/daten/ki.json", json_encode(['anbieter' => 'aus'] + Ki::leer()));
 wirft(fn() => Ki::zusammenfassen($k, '20261210_091400_000001'), 'Aus = nichts senden', 'nicht eingeschaltet');
+wirft(fn() => Ki::inText($k, '20261210_091500_000002'), 'Aus = nichts umwandeln', 'nicht eingeschaltet');
 
 // ---- Teile: Aufnahmen nur der Anliegenfelder ----
 $teile = Ki::teile(['id' => 'x', 'daten' => ['vorname' => 'Max', 'grund' => 'Kontrolle', 'anliegen_liste' => [['typ' => 'termin', 'grund' => 'Impfung', 'nachname' => 'Mustermann']]]], 'lokal');

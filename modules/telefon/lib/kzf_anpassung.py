@@ -4,6 +4,8 @@
 - Prozesskennung von Asterisk: Kienzlefon fragt systemd nach asterisk.service; das Modul betreibt eine eigene Instanz
   (kienzle-telefon-asterisk) mit -C <daten>/asterisk/etc/asterisk.conf. Gesucht wird deshalb der Asterisk-Prozess mit genau
   dieser Konfiguration (ohne Konsolenaufrufe mit -r/-rx). Das Format bleibt „<boot-id>:<pid>:<startzeit>“ wie bei Kienzlefon.
+- Ohne Whisper (Wunsch des Nutzers 10.12.2026, Marke <daten>/whisper/ohne.json): Der Worker läuft ohne Sprachmodell, legt jedes
+  Anliegen mit seinen Aufnahmen ab und schreibt statt Text OHNE_TEXT; umgewandelt wird bei Bedarf über die KI-Anbindung (Knopf am Anliegen).
 - Fehlerbremse des Whisper-Workers: Stürzt er beim Start ab, startet systemd ihn alle 30 Sekunden neu, und Kienzlefon legt jedes Mal
   einen Vorgang „Technischer Fehler“ an (etwa einer je Minute). Derselbe Fehler wird deshalb höchstens alle 6 Stunden gemeldet.
 """
@@ -20,6 +22,42 @@ from pathlib import Path
 DATA = Path(os.environ.get('KIENZLE_DATEN', '/var/lib/kienzle/telefon'))
 KONSOLE = {'-r', '-R', '-rx', '-x'}
 BREMSE_SEKUNDEN = 6 * 3600
+OHNE = DATA / 'whisper' / 'ohne.json'
+OHNE_TEXT = '(Aufnahme anhören)'
+
+
+class OhneUmwandlung:
+    """Ersatz für FasterWhisperTranscriber: kein Modell, jede Aufnahme bekommt OHNE_TEXT (leerer Text hieße für Kienzlefon „nichts gesagt“
+    – dann gäbe es kein Anliegen)."""
+
+    def __init__(self, config=None):
+        self.config = config
+
+    def transcribe(self, path: Path, field: str) -> str:
+        return OHNE_TEXT
+
+
+def ohne_whisper() -> bool:
+    """Vor worker_main aufrufen: Ist „Ohne Whisper“ gewählt, nimmt der Worker OhneUmwandlung statt faster-whisper."""
+    if not OHNE.is_file():
+        return False
+    import kienzlefon.worker as worker
+    worker.FasterWhisperTranscriber = OhneUmwandlung
+    return True
+
+
+def wahl_beobachten(ohne: bool, sekunden: float = 5.0) -> None:
+    """Wechselt die Wahl (Whisper ↔ ohne Whisper), beendet sich der Worker mit Code 75; systemd startet ihn mit der neuen Wahl neu
+    (Restart=on-failure), bzw. gar nicht mehr, wenn weder Whisper noch „ohne“ eingerichtet ist."""
+    import threading
+
+    def lauf() -> None:
+        while True:
+            time.sleep(sekunden)
+            if OHNE.is_file() != ohne:
+                logging.getLogger('kienzlefon.worker').warning('Aufnahme-Einstellung geändert, Worker startet neu')
+                os._exit(75)
+    threading.Thread(target=lauf, daemon=True, name='wahl').start()
 
 
 def asterisk_prozess(conf: Path | None = None) -> str:

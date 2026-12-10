@@ -397,7 +397,7 @@ final class Ansicht {
         $o = '<p class="muted klein fb-verschl" data-fb-verschluesselung="' . ($v['hybrid'] ? 'hybrid' : 'ersatz') . '">Verschlüsselung neuer Einladungen: '
             . ($v['hybrid'] ? self::tag('Hybridverfahren aktiv', 'ok') . ' X25519 + ML-KEM-768, auch gegen künftige Quantencomputer geschützt.'
                 : self::tag('Ersatzverfahren', 'warn') . ' P-256 (bisheriges Verfahren). ' . ($v['grund'] === 'mlkem'
-                    ? 'Für das Hybridverfahren fehlt auf diesem Server Python mit „python3-cryptography“ (wird mit dem Modul installiert; Modul neu installieren).'
+                    ? 'Das Hilfsprogramm für das Hybridverfahren (lib/mlkem.py) lässt sich auf diesem Server nicht starten: Python 3 fehlt oder ist beschädigt (Modul neu installieren).'
                     : 'Der Briefkasten auf dem Webspace ist älter als ' . Einladungen::BK_HYBRID . ' oder wurde noch nicht abgeglichen: dort den Ordner briefkasten aktualisieren.'));
         if ($alt > 0) $o .= ' ' . $alt . ' offene ' . ($alt === 1 ? 'Einladung nutzt' : 'Einladungen nutzen') . ' noch das bisherige Verfahren (neu verschicken, um umzustellen).';
         return $o . '</p>';

@@ -1,5 +1,18 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.77
+
+- **Mit KI in Text umwandeln** (Wunsch des Nutzers 10.12.2026): Knopf am Anliegen, sobald die KI eingeschaltet und ein Modell für die Umwandlung in Text
+  eingetragen ist. Wandelt die Aufnahmen des Anliegens über den eingestellten KI-Dienst (`/audio/transcriptions`) in Text um, unabhängig von Whisper;
+  Ergebnis verschlüsselt als Kommentar „KI-Text“ (`Ki::inText`, Aktion `vorgang-ki-text`, Recht `vorgaenge`). Nur Aufnahmen der Anliegenfelder gehen
+  hinaus, nie die Aufnahmen von Name oder Geburtsdatum. Whisper bleibt für die Annahme der Anrufe nötig. Keine Entwürfe gezeigt.
+- **Ohne Whisper** (Wunsch des Nutzers 10.12.2026, Einstellungen → Aufnahme, nur Admin): Anliegen werden auch ohne Whisper angenommen. Der Worker läuft
+  dann ohne Sprachmodell (`kzf_anpassung.OhneUmwandlung`, Marke `<daten>/whisper/ohne.json`, Aktion `ohne-whisper`), legt jedes Anliegen mit seinen
+  Aufnahmen ab und schreibt statt Text „(Aufnahme anhören)“; Text gibt es über „Mit KI in Text umwandeln“. Wechsel der Wahl startet den Worker neu
+  (`wahl_beobachten`, Exit 75). Dienst `kienzle-telefon-whisper` startet bei `bereit.json` **oder** `ohne.json` (Bedingungen mit „|“). Namen bleiben ohne
+  Whisper nur als Aufnahme (gehen nie an einen KI-Dienst). Piper erkennt keine Sprache (nur Sprachausgabe).
+- Nicht gegen OpenAI, IONOS oder einen echten KI-Server geprüft (nachgestellt), nicht mit echtem Anruf, systemd des Servers oder auf der VM.
+
 ## 0.1.0-beta.76
 
 - **Einfacher Telefonablauf** (Wunsch des Nutzers, Vorgabe für alle): 1 = Rezept oder Überweisung, 2 = Terminwunsch, 3 = Warteschlange der Praxis
