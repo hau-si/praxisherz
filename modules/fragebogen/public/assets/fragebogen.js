@@ -201,6 +201,30 @@
     var gl = document.querySelector('[data-fb-gliederung]');
     var gew = bausteine.length ? 0 : -1;   // gewählter Baustein (rechts steht nur dieser)
     var zieh = null;
+    // Beim Ziehen am oberen oder unteren Rand der Gliederung (bzw. des Fensters) von selbst weiterrollen
+    var rollen = {gl: 0, win: 0, lauf: false};
+    function rollSchritt() {
+      if (zieh === null || (!rollen.gl && !rollen.win)) { rollen.lauf = false; return; }
+      if (rollen.gl) gl.scrollTop += rollen.gl;
+      if (rollen.win) window.scrollBy(0, rollen.win);
+      window.requestAnimationFrame(rollSchritt);
+    }
+    function rand(y, oben, unten) {   // Geschwindigkeit: je näher am Rand, desto schneller (höchstens 18 px je Bild)
+      var zone = 60;
+      if (y < oben + zone) return -Math.ceil(18 * Math.min(1, (oben + zone - y) / zone));
+      if (y > unten - zone) return Math.ceil(18 * Math.min(1, (y - unten + zone) / zone));
+      return 0;
+    }
+    function randRollen(e) {
+      if (zieh === null || !gl) return;
+      var r = gl.getBoundingClientRect();
+      rollen.gl = gl.scrollHeight > gl.clientHeight ? rand(e.clientY, r.top, r.bottom) : 0;
+      if (rollen.gl < 0 && gl.scrollTop <= 0) rollen.gl = 0;
+      if (rollen.gl > 0 && gl.scrollTop + gl.clientHeight >= gl.scrollHeight) rollen.gl = 0;
+      rollen.win = rand(e.clientY, 0, window.innerHeight);
+      if ((rollen.gl || rollen.win) && !rollen.lauf) { rollen.lauf = true; window.requestAnimationFrame(rollSchritt); }
+    }
+    if (gl) document.addEventListener('dragover', randRollen);
     var offen = {};                        // aufgeklappte Bereiche je Baustein („<id>:<bereich>“)
     function kurztext(b) {
       var t = (b.frage || '').trim();
@@ -224,6 +248,7 @@
     function zielAus() { Array.prototype.forEach.call(gl.querySelectorAll('.ziel-oben, .ziel-unten, .zieht'), function (x) { x.classList.remove('ziel-oben', 'ziel-unten', 'zieht'); }); }
     function gliederungZeichnen() {
       if (!gl) return;
+      var glOben = gl.scrollTop;   // eigene Bildlaufstelle der Gliederung: sonst springt sie nach jedem Verschieben nach oben
       while (gl.firstChild) gl.removeChild(gl.firstChild);
       bausteine.forEach(function (b, i) {
         var li = el('li', 'fb-gl-zeile' + (i === gew ? ' an' : '') + (b.typ === 'info' ? ' info' : ''));
@@ -246,7 +271,7 @@
           if (verschieben(i, e.key === 'ArrowUp' ? i - 1 : i + 2)) { var k = gl.querySelectorAll('.fb-gl-knopf')[bausteine.indexOf(wahl)]; if (k) k.focus(); }
         });
         li.addEventListener('dragstart', function (e) { zieh = i; li.classList.add('zieht'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(i)); } catch (x) { /* egal */ } });
-        li.addEventListener('dragend', function () { zieh = null; zielAus(); });
+        li.addEventListener('dragend', function () { zieh = null; rollen.gl = rollen.win = 0; zielAus(); });
         var unten = function (e) { var r = li.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
         li.addEventListener('dragover', function (e) {
           if (zieh === null) return;
@@ -258,12 +283,13 @@
         li.addEventListener('drop', function (e) {
           if (zieh === null) return;
           e.preventDefault();
-          var von = zieh; zieh = null;
+          var von = zieh; zieh = null; rollen.gl = rollen.win = 0;
           if (!verschieben(von, unten(e) ? i + 1 : i)) zielAus();
         });
         li.appendChild(griff); li.appendChild(knopf);
         gl.appendChild(li);
       });
+      gl.scrollTop = glOben;
       var kopf = document.querySelector('[data-fb-wahl-titel]');
       if (kopf) kopf.textContent = gew >= 0 ? 'Baustein ' + (gew + 1) + ' von ' + bausteine.length : 'Noch kein Baustein';
       var leer = document.querySelector('[data-fb-leer]');

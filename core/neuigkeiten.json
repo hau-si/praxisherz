@@ -1,140 +1,316 @@
 [
   {
+    "version": "0.22.0-beta.240",
+    "punkte": [
+      {
+        "titel": "Mitteilungen bei Google",
+        "text": "Aktive Mitteilungen der Homepage können zusätzlich als Beitrag im Google-Unternehmensprofil erscheinen – mit dem Knopf „Mehr erfahren“, der auf Ihre Homepage führt. Einschalten unter Homepage → Einrichtung → Google-Beiträge.",
+        "link": "/homepage/einrichtung#google",
+        "modul": "homepage"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.239",
     "punkte": [
-      {"titel": "Fortbildungen und Nachweise per Schalter", "text": "Unter Personal → Einstellungen → Fortbildungen und Nachweise schalten Sie jede Art direkt in der Liste ein oder aus. Ausgeschaltete Arten erscheinen nicht mehr beim Eintragen und unter Fristen; vorhandene Einträge bleiben.", "link": "/personal/einstellungen#arten", "modul": "personal"}
+      {
+        "titel": "Fortbildungen und Nachweise per Schalter",
+        "text": "Unter Personal → Einstellungen → Fortbildungen und Nachweise schalten Sie jede Art direkt in der Liste ein oder aus. Ausgeschaltete Arten erscheinen nicht mehr beim Eintragen und unter Fristen; vorhandene Einträge bleiben.",
+        "link": "/personal/einstellungen#arten",
+        "modul": "personal"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.237",
     "punkte": [
-      {"titel": "Praxis bewerten am Tablet geht wieder", "text": "Nach der Umstellung der Verschlüsselung ließ sich die Praxis am Tablet im Wartezimmer nicht mehr bewerten. Das Tablet übernimmt den neuen Schlüssel jetzt von selbst, sobald der Briefkasten auf dem Webspace aktualisiert ist.", "link": "/fragebogen/einstellungen#tablets", "modul": "fragebogen"}
+      {
+        "titel": "Praxis bewerten am Tablet geht wieder",
+        "text": "Nach der Umstellung der Verschlüsselung ließ sich die Praxis am Tablet im Wartezimmer nicht mehr bewerten. Das Tablet übernimmt den neuen Schlüssel jetzt von selbst, sobald der Briefkasten auf dem Webspace aktualisiert ist.",
+        "link": "/fragebogen/einstellungen#tablets",
+        "modul": "fragebogen"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.236",
     "punkte": [
-      {"titel": "Öffnungszeiten: Ansage sofort sehen", "text": "Beim Eintragen einer Schließung sehen Sie schon beim Tippen, was Anrufer hören und was auf der Homepage steht. Nach dem Speichern öffnet sich ein leeres Formular für den nächsten Eintrag.", "link": "/verwaltung/zeiten", "modul": ""}
+      {
+        "titel": "Öffnungszeiten: Ansage sofort sehen",
+        "text": "Beim Eintragen einer Schließung sehen Sie schon beim Tippen, was Anrufer hören und was auf der Homepage steht. Nach dem Speichern öffnet sich ein leeres Formular für den nächsten Eintrag.",
+        "link": "/verwaltung/zeiten",
+        "modul": ""
+      }
     ]
   },
   {
     "version": "0.22.0-beta.235",
     "punkte": [
-      {"titel": "Fax: Archiv für erledigte Faxe", "text": "Im Faxeingang lassen sich erledigte Faxe archivieren. Hat T2med (oder ein anderes Programm) ein exportiertes Fax aus dem Exportordner eingelesen und dort gelöscht, kommt es von selbst als gelesen ins Archiv.", "link": "/fax/eingang", "modul": "fax"}
+      {
+        "titel": "Fax: Archiv für erledigte Faxe",
+        "text": "Im Faxeingang lassen sich erledigte Faxe archivieren. Hat T2med (oder ein anderes Programm) ein exportiertes Fax aus dem Exportordner eingelesen und dort gelöscht, kommt es von selbst als gelesen ins Archiv.",
+        "link": "/fax/eingang",
+        "modul": "fax"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.234",
     "punkte": [
-      {"titel": "Telefon: Anliegen auf einen Blick", "text": "Jede Aufnahme steht mit ihrem Text direkt am Anliegen und lässt sich mit einem Klick anhören; ein Klick in die Kurve springt an die Stelle. Die KI-Zusammenfassung steht rechts daneben, bei dringenden Anliegen rot. Für den Akteneintrag wählen Sie aus, was hineingeht: Zusammenfassung, Text und wer es erledigt hat.", "link": "/telefon/", "modul": "telefon"}
+      {
+        "titel": "Telefon: Anliegen auf einen Blick",
+        "text": "Jede Aufnahme steht mit ihrem Text direkt am Anliegen und lässt sich mit einem Klick anhören; ein Klick in die Kurve springt an die Stelle. Die KI-Zusammenfassung steht rechts daneben, bei dringenden Anliegen rot. Für den Akteneintrag wählen Sie aus, was hineingeht: Zusammenfassung, Text und wer es erledigt hat.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.233",
     "punkte": [
-      {"titel": "Telefon: Anliegen automatisch an die KI", "text": "Unter Telefon → Einstellungen → KI-Zusammenfassung lässt sich wählen, dass neue Anliegen ohne Knopfdruck zusammengefasst oder in Text umgewandelt werden. Das Ergebnis steht nach etwa einer Minute bei den Kommentaren.", "link": "/telefon/einstellungen?b=ki", "modul": "admin"}
+      {
+        "titel": "Telefon: Anliegen automatisch an die KI",
+        "text": "Unter Telefon → Einstellungen → KI-Zusammenfassung lässt sich wählen, dass neue Anliegen ohne Knopfdruck zusammengefasst oder in Text umgewandelt werden. Das Ergebnis steht nach etwa einer Minute bei den Kommentaren.",
+        "link": "/telefon/einstellungen?b=ki",
+        "modul": "admin"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.232",
     "punkte": [
-      {"titel": "Arbeitsplätze melden sich mit eigenem Zertifikat", "text": "Der Praxisherz-Agent auf jedem PC hat jetzt einen eigenen Schlüssel. Der Server spricht mit ihm danach nur noch über diesen Schlüssel (Port 8444); ein abgefangener Zugang allein reicht nicht mehr. Unter Einrichtung → Arbeitsplätze steht bei jedem PC „Zertifikat“, sobald es eingetragen ist.", "link": "/hilfe/arbeitsplatz", "modul": "admin"}
+      {
+        "titel": "Arbeitsplätze melden sich mit eigenem Zertifikat",
+        "text": "Der Praxisherz-Agent auf jedem PC hat jetzt einen eigenen Schlüssel. Der Server spricht mit ihm danach nur noch über diesen Schlüssel (Port 8444); ein abgefangener Zugang allein reicht nicht mehr. Unter Einrichtung → Arbeitsplätze steht bei jedem PC „Zertifikat“, sobald es eingetragen ist.",
+        "link": "/hilfe/arbeitsplatz",
+        "modul": "admin"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.229",
     "punkte": [
-      {"titel": "Fragebogen und Homepage: quantensicher auch auf Ubuntu 26.04", "text": "Neue Einladungen und Online-Anfragen werden jetzt auch auf Servern mit Ubuntu 26.04 im Hybridverfahren verschlüsselt. Offene Einladungen mit dem alten Verfahren bitte neu verschicken.", "link": "/fragebogen/", "modul": "admin"},
-      {"titel": "Telefon: Aufnahme mit KI in Text umwandeln", "text": "Ist die KI eingerichtet, wandelt der Knopf „Mit KI in Text umwandeln“ am Anliegen die Aufnahme in Text um. Das Ergebnis steht bei den Kommentaren. Name und Geburtsdatum gehen nicht hinaus.", "link": "/telefon/", "modul": "telefon"},
-      {"titel": "Telefon: Anliegen auch ohne Whisper", "text": "Unter Telefon → Einstellungen → Aufnahme lässt sich „Ohne Whisper“ einschalten: Anliegen kommen dann ohne großen Download als Tonaufnahme an. Text gibt es bei Bedarf über die KI.", "link": "/telefon/einstellungen?b=aufnahme", "modul": "admin"}
+      {
+        "titel": "Fragebogen und Homepage: quantensicher auch auf Ubuntu 26.04",
+        "text": "Neue Einladungen und Online-Anfragen werden jetzt auch auf Servern mit Ubuntu 26.04 im Hybridverfahren verschlüsselt. Offene Einladungen mit dem alten Verfahren bitte neu verschicken.",
+        "link": "/fragebogen/",
+        "modul": "admin"
+      },
+      {
+        "titel": "Telefon: Aufnahme mit KI in Text umwandeln",
+        "text": "Ist die KI eingerichtet, wandelt der Knopf „Mit KI in Text umwandeln“ am Anliegen die Aufnahme in Text um. Das Ergebnis steht bei den Kommentaren. Name und Geburtsdatum gehen nicht hinaus.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Telefon: Anliegen auch ohne Whisper",
+        "text": "Unter Telefon → Einstellungen → Aufnahme lässt sich „Ohne Whisper“ einschalten: Anliegen kommen dann ohne großen Download als Tonaufnahme an. Text gibt es bei Bedarf über die KI.",
+        "link": "/telefon/einstellungen?b=aufnahme",
+        "modul": "admin"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.228",
     "punkte": [
-      {"titel": "Telefon: einfacher Ablauf", "text": "Anrufer wählen 1 für Rezept oder Überweisung, 2 für einen Terminwunsch, 3 für die Praxis und 9 für medizinisches Fachpersonal. Bei bekannter Nummer fragt das Telefon nur den Namen. Ist die Praxis zu, nennt es Vertretung bzw. Bereitschaftsdienst und wann Sie wieder da sind. Tasten und Texte stellen Sie im Sprachablauf ein.", "link": "/telefon/sprachmenue", "modul": "telefon"},
-      {"titel": "Telefon: KI-Zusammenfassung (freiwillig)", "text": "Ein Admin kann unter Telefon → Einstellungen → KI-Zusammenfassung einen KI-Dienst einrichten: eigener KI-Server, IONOS (Rechenzentrum in Deutschland) oder OpenAI. Für externe Dienste braucht es vorher einen Vertrag zur Auftragsverarbeitung; die Seite erklärt, was zu beachten ist.", "link": "/telefon/einstellungen?b=ki", "modul": "admin"},
-      {"titel": "Telefon: Google-Stimme anhören", "text": "Unter Telefon → Einstellungen → Sprachmenü und Stimme wählen Sie die Google-Stimme aus einer Liste und hören vorher eine kurze Probe. Nach dem Speichern werden die Ansagen mit der neuen Stimme erzeugt.", "link": "/telefon/einstellungen?b=sprachmenue", "modul": "admin"}
+      {
+        "titel": "Telefon: einfacher Ablauf",
+        "text": "Anrufer wählen 1 für Rezept oder Überweisung, 2 für einen Terminwunsch, 3 für die Praxis und 9 für medizinisches Fachpersonal. Bei bekannter Nummer fragt das Telefon nur den Namen. Ist die Praxis zu, nennt es Vertretung bzw. Bereitschaftsdienst und wann Sie wieder da sind. Tasten und Texte stellen Sie im Sprachablauf ein.",
+        "link": "/telefon/sprachmenue",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Telefon: KI-Zusammenfassung (freiwillig)",
+        "text": "Ein Admin kann unter Telefon → Einstellungen → KI-Zusammenfassung einen KI-Dienst einrichten: eigener KI-Server, IONOS (Rechenzentrum in Deutschland) oder OpenAI. Für externe Dienste braucht es vorher einen Vertrag zur Auftragsverarbeitung; die Seite erklärt, was zu beachten ist.",
+        "link": "/telefon/einstellungen?b=ki",
+        "modul": "admin"
+      },
+      {
+        "titel": "Telefon: Google-Stimme anhören",
+        "text": "Unter Telefon → Einstellungen → Sprachmenü und Stimme wählen Sie die Google-Stimme aus einer Liste und hören vorher eine kurze Probe. Nach dem Speichern werden die Ansagen mit der neuen Stimme erzeugt.",
+        "link": "/telefon/einstellungen?b=sprachmenue",
+        "modul": "admin"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.227",
     "punkte": [
-      {"titel": "Verbindung und Online-Anfrage nachquantensicher", "text": "Der Server bietet Browsern jetzt einen Schlüsseltausch an, der auch gegen künftige Quantencomputer schützt (Einrichtung → Sicherheit → Zugang zeigt, ob er aktiv ist). Die Online-Anfrage der Homepage wird ebenso verschlüsselt, sobald sich das Plugin in WordPress aktualisiert hat.", "link": "/verwaltung/sicherheit?bereich=zugang", "modul": "admin"},
-      {"titel": "Bewertung: Aushang neu drucken", "text": "Die Praxis-Bewertung wird nachquantensicher verschlüsselt, sobald der Briefkasten aktualisiert ist. Danach hat sie einen neuen Link: Bitte den Aushang mit dem QR-Code neu drucken.", "link": "/fragebogen/bewertung?ansicht=aushang", "modul": "fragebogen"}
+      {
+        "titel": "Verbindung und Online-Anfrage nachquantensicher",
+        "text": "Der Server bietet Browsern jetzt einen Schlüsseltausch an, der auch gegen künftige Quantencomputer schützt (Einrichtung → Sicherheit → Zugang zeigt, ob er aktiv ist). Die Online-Anfrage der Homepage wird ebenso verschlüsselt, sobald sich das Plugin in WordPress aktualisiert hat.",
+        "link": "/verwaltung/sicherheit?bereich=zugang",
+        "modul": "admin"
+      },
+      {
+        "titel": "Bewertung: Aushang neu drucken",
+        "text": "Die Praxis-Bewertung wird nachquantensicher verschlüsselt, sobald der Briefkasten aktualisiert ist. Danach hat sie einen neuen Link: Bitte den Aushang mit dem QR-Code neu drucken.",
+        "link": "/fragebogen/bewertung?ansicht=aushang",
+        "modul": "fragebogen"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.226",
     "punkte": [
-      {"titel": "Kasse: neue Rechnung sofort da", "text": "Eine gerade aus T2med gedruckte Rechnung erscheint in der offenen Kasse nach ein bis zwei Sekunden. Die Zahl an „Kasse“ in der Seitenleiste zählt nur noch offene Rechnungen.", "link": "/kasse/", "modul": "kasse"},
-      {"titel": "Sono: Vorgänge mit allen Untersuchungen", "text": "Unter „Vorgänge“ stehen alle Untersuchungen in einer Tabelle, auch die übernommenen alten (Marke „Importiert“), mit Zeitraum, Stand und Suche. Links stehen nur noch die letzten 14 Tage und alle offenen; Enter im Suchfeld sucht in allen.", "link": "/sono/vorgaenge", "modul": "sono"}
+      {
+        "titel": "Kasse: neue Rechnung sofort da",
+        "text": "Eine gerade aus T2med gedruckte Rechnung erscheint in der offenen Kasse nach ein bis zwei Sekunden. Die Zahl an „Kasse“ in der Seitenleiste zählt nur noch offene Rechnungen.",
+        "link": "/kasse/",
+        "modul": "kasse"
+      },
+      {
+        "titel": "Sono: Vorgänge mit allen Untersuchungen",
+        "text": "Unter „Vorgänge“ stehen alle Untersuchungen in einer Tabelle, auch die übernommenen alten (Marke „Importiert“), mit Zeitraum, Stand und Suche. Links stehen nur noch die letzten 14 Tage und alle offenen; Enter im Suchfeld sucht in allen.",
+        "link": "/sono/vorgaenge",
+        "modul": "sono"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.225",
     "punkte": [
-      {"titel": "Kasse: schneller", "text": "Die Startseite der Kasse lädt die Rechnungsliste schneller, und Rechnungen ohne Textebene werden mit allen Prozessorkernen gleichzeitig gelesen.", "link": "/kasse/", "modul": "kasse"}
+      {
+        "titel": "Kasse: schneller",
+        "text": "Die Startseite der Kasse lädt die Rechnungsliste schneller, und Rechnungen ohne Textebene werden mit allen Prozessorkernen gleichzeitig gelesen.",
+        "link": "/kasse/",
+        "modul": "kasse"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.224",
     "punkte": [
-      {"titel": "Fragebogen: Schutz auch gegen Quantencomputer", "text": "Neue Einladungen werden mit einem Hybridverfahren (X25519 und ML-KEM-768) verschlüsselt. Unten auf der Startseite des Fragebogens sehen Sie, ob es aktiv ist. Der Briefkasten auf dem Webspace muss dafür aktualisiert werden.", "link": "/fragebogen/", "modul": "fragebogen"}
+      {
+        "titel": "Fragebogen: Schutz auch gegen Quantencomputer",
+        "text": "Neue Einladungen werden mit einem Hybridverfahren (X25519 und ML-KEM-768) verschlüsselt. Unten auf der Startseite des Fragebogens sehen Sie, ob es aktiv ist. Der Briefkasten auf dem Webspace muss dafür aktualisiert werden.",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.223",
     "punkte": [
-      {"titel": "Terminzettel: nächste Urlaube", "text": "Auf Wunsch druckt der Terminzettel ganz unten die nächsten Urlaube der Praxis mit den Vertretungspraxen. Einschalten und Zeitraum wählen unter Einstellungen → „Nächste Urlaube“.", "link": "/terminzettel/#urlaub", "modul": "terminzettel"}
+      {
+        "titel": "Terminzettel: nächste Urlaube",
+        "text": "Auf Wunsch druckt der Terminzettel ganz unten die nächsten Urlaube der Praxis mit den Vertretungspraxen. Einschalten und Zeitraum wählen unter Einstellungen → „Nächste Urlaube“.",
+        "link": "/terminzettel/#urlaub",
+        "modul": "terminzettel"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.222",
     "punkte": [
-      {"titel": "Sono: Indikation, Prostata und Uterus", "text": "Jeder Befund hat oben ein Feld „Indikation“ mit Vorschlägen zum Anklicken. Im Abdomen erscheint bei Männern der Abschnitt Prostata, bei Frauen Uterus. Wer eigene Abdomen-Bausteine hat, ergänzt die Abschnitte unter „Bausteine“.", "link": "/sono/bausteine?art=abdomen", "modul": "sono"}
+      {
+        "titel": "Sono: Indikation, Prostata und Uterus",
+        "text": "Jeder Befund hat oben ein Feld „Indikation“ mit Vorschlägen zum Anklicken. Im Abdomen erscheint bei Männern der Abschnitt Prostata, bei Frauen Uterus. Wer eigene Abdomen-Bausteine hat, ergänzt die Abschnitte unter „Bausteine“.",
+        "link": "/sono/bausteine?art=abdomen",
+        "modul": "sono"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.221",
     "punkte": [
-      {"titel": "Homepage: Feedback", "text": "In der Online-Anfrage gibt es die Kachel „Feedback“. Sie führt zur anonymen Praxis-Bewertung und erscheint, sobald „Praxis bewerten“ eingerichtet ist.", "link": "/homepage/einrichtung#bewertung", "modul": "homepage"}
+      {
+        "titel": "Homepage: Feedback",
+        "text": "In der Online-Anfrage gibt es die Kachel „Feedback“. Sie führt zur anonymen Praxis-Bewertung und erscheint, sobald „Praxis bewerten“ eingerichtet ist.",
+        "link": "/homepage/einrichtung#bewertung",
+        "modul": "homepage"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.220",
     "punkte": [
-      {"titel": "Fragebogen: Briefkasten wird auf Veränderung geprüft", "text": "Ihr Server prüft in unregelmäßigen Abständen, ob der Briefkasten auf dem Webspace unverändert ist. Bei einer Abweichung erscheint eine rote Warnung; neue Einladungen lassen sich auf Wunsch sperren.", "link": "/fragebogen/einstellungen#briefkasten", "modul": "fragebogen"}
+      {
+        "titel": "Fragebogen: Briefkasten wird auf Veränderung geprüft",
+        "text": "Ihr Server prüft in unregelmäßigen Abständen, ob der Briefkasten auf dem Webspace unverändert ist. Bei einer Abweichung erscheint eine rote Warnung; neue Einladungen lassen sich auf Wunsch sperren.",
+        "link": "/fragebogen/einstellungen#briefkasten",
+        "modul": "fragebogen"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.219",
     "punkte": [
-      {"titel": "Homepage: mehrere Anliegen und Terminbuchung", "text": "Patienten kreuzen auf der Homepage Rezept, eine oder mehrere Überweisungen und Sonstiges gemeinsam an und geben ihre Daten nur einmal ein. Im Telefon kommt das als eine Karte an. Tragen Sie unter Homepage → Einrichtung den Link Ihrer Online-Terminbuchung ein, erscheint die Kachel „Termin buchen“.", "link": "/homepage/einrichtung#anfrage", "modul": "homepage"}
+      {
+        "titel": "Homepage: mehrere Anliegen und Terminbuchung",
+        "text": "Patienten kreuzen auf der Homepage Rezept, eine oder mehrere Überweisungen und Sonstiges gemeinsam an und geben ihre Daten nur einmal ein. Im Telefon kommt das als eine Karte an. Tragen Sie unter Homepage → Einrichtung den Link Ihrer Online-Terminbuchung ein, erscheint die Kachel „Termin buchen“.",
+        "link": "/homepage/einrichtung#anfrage",
+        "modul": "homepage"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.205",
     "punkte": [
-      {"titel": "Module aktualisieren sich nachts von selbst", "text": "Der nächtliche Lauf scheiterte bisher unbemerkt. Bricht ein Update ab, läuft Praxisherz jetzt mit der bisherigen Version weiter.", "link": "/verwaltung/module", "modul": "admin"},
-      {"titel": "Sicherung vollständiger", "text": "Die Sicherung enthält jetzt auch die Liste der Module, den Update-Kanal und die Drucker. Nach einem Totalausfall werden Module und Drucker wieder eingerichtet.", "link": "/verwaltung/sicherung", "modul": "admin"},
-      {"titel": "Kasse: Terminal bleibt nicht mehr belegt", "text": "Eine ungeklärte Kartenzahlung gibt das Terminal nach zehn Minuten frei. Kartenzahlungen werden auch bei geschlossenem Fenster erfasst.", "link": "/kasse/", "modul": "kasse"},
-      {"titel": "Personal: krank im Urlaub", "text": "Die Praxisleitung kann „krank“ über einen Urlaub eintragen; diese Tage kosten dann keinen Urlaub.", "link": "/personal/urlaub", "modul": "personal"},
-      {"titel": "QM: gleichzeitiges Bearbeiten", "text": "Bearbeiten zwei Personen dasselbe Dokument, wird nichts mehr unbemerkt überschrieben. Vidieren gibt nur die Fassung frei, die Sie gelesen haben.", "link": "/qm/handbuch", "modul": "qm"}
+      {
+        "titel": "Module aktualisieren sich nachts von selbst",
+        "text": "Der nächtliche Lauf scheiterte bisher unbemerkt. Bricht ein Update ab, läuft Praxisherz jetzt mit der bisherigen Version weiter.",
+        "link": "/verwaltung/module",
+        "modul": "admin"
+      },
+      {
+        "titel": "Sicherung vollständiger",
+        "text": "Die Sicherung enthält jetzt auch die Liste der Module, den Update-Kanal und die Drucker. Nach einem Totalausfall werden Module und Drucker wieder eingerichtet.",
+        "link": "/verwaltung/sicherung",
+        "modul": "admin"
+      },
+      {
+        "titel": "Kasse: Terminal bleibt nicht mehr belegt",
+        "text": "Eine ungeklärte Kartenzahlung gibt das Terminal nach zehn Minuten frei. Kartenzahlungen werden auch bei geschlossenem Fenster erfasst.",
+        "link": "/kasse/",
+        "modul": "kasse"
+      },
+      {
+        "titel": "Personal: krank im Urlaub",
+        "text": "Die Praxisleitung kann „krank“ über einen Urlaub eintragen; diese Tage kosten dann keinen Urlaub.",
+        "link": "/personal/urlaub",
+        "modul": "personal"
+      },
+      {
+        "titel": "QM: gleichzeitiges Bearbeiten",
+        "text": "Bearbeiten zwei Personen dasselbe Dokument, wird nichts mehr unbemerkt überschrieben. Vidieren gibt nur die Fassung frei, die Sie gelesen haben.",
+        "link": "/qm/handbuch",
+        "modul": "qm"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.203",
     "punkte": [
-      {"titel": "Fax: Ausland und Sondernummern gesperrt", "text": "Faxe an teure Sondernummern (0900, 0137, 118) werden abgelehnt. Faxe ins Ausland sind gesperrt, bis ein Administrator sie unter Fax → Einstellungen → Sperren erlaubt.", "link": "/fax/einstellungen#sperren", "modul": "fax"},
-      {"titel": "Telefon: Ortsvorwahl eintragen", "text": "Mit Sprachmenü gelten jetzt die Sperren für Ausland und teure Sondernummern. Bitte unter Telefon → Einstellungen die Ortsvorwahl der Praxis eintragen, sonst lassen sich Nummern ohne führende 0 nicht wählen.", "link": "/telefon/", "modul": "admin"},
-      {"titel": "Mehr Sicherheit", "text": "Die Uhr des Servers stellen nur noch Administratoren. Wer neu Administrator wird, muss sich einmal neu anmelden. Aktualisierungen des Homepage-Plugins sind jetzt signiert – einzurichten ist nichts.", "link": "", "modul": "admin"}
+      {
+        "titel": "Fax: Ausland und Sondernummern gesperrt",
+        "text": "Faxe an teure Sondernummern (0900, 0137, 118) werden abgelehnt. Faxe ins Ausland sind gesperrt, bis ein Administrator sie unter Fax → Einstellungen → Sperren erlaubt.",
+        "link": "/fax/einstellungen#sperren",
+        "modul": "fax"
+      },
+      {
+        "titel": "Telefon: Ortsvorwahl eintragen",
+        "text": "Mit Sprachmenü gelten jetzt die Sperren für Ausland und teure Sondernummern. Bitte unter Telefon → Einstellungen die Ortsvorwahl der Praxis eintragen, sonst lassen sich Nummern ohne führende 0 nicht wählen.",
+        "link": "/telefon/",
+        "modul": "admin"
+      },
+      {
+        "titel": "Mehr Sicherheit",
+        "text": "Die Uhr des Servers stellen nur noch Administratoren. Wer neu Administrator wird, muss sich einmal neu anmelden. Aktualisierungen des Homepage-Plugins sind jetzt signiert – einzurichten ist nichts.",
+        "link": "",
+        "modul": "admin"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.201",
     "punkte": [
-      {"titel": "Zertifikat fürs Handy", "text": "Das Zertifikat von Praxisherz lässt sich unter Einrichtung → Arbeitsplätze mit einem Klick laden. Dort steht jetzt auch eine Anleitung für Android (Chrome) und iPhone, damit die Warnung „Nicht sicher“ verschwindet.", "link": "/hilfe/arbeitsplatz?einrichten=zertifikat#zertifikat", "modul": "admin"}
+      {
+        "titel": "Zertifikat fürs Handy",
+        "text": "Das Zertifikat von Praxisherz lässt sich unter Einrichtung → Arbeitsplätze mit einem Klick laden. Dort steht jetzt auch eine Anleitung für Android (Chrome) und iPhone, damit die Warnung „Nicht sicher“ verschwindet.",
+        "link": "/hilfe/arbeitsplatz?einrichten=zertifikat#zertifikat",
+        "modul": "admin"
+      }
     ]
   },
   {

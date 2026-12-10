@@ -132,4 +132,38 @@ check(str_contains(ort(aufruf($dir, '/homepage/oeffnungszeiten', 'mitteilungen',
 
 check(str_starts_with(aufruf($dir, '/homepage/hinweise', 'mitteilungen'), '{"hinweise":[') && str_contains(aufruf($dir, '/homepage/hinweise', ''), '403'), 'Hinweise für die Basis nur mit Zugang');
 
+// Google-Beiträge (Einrichtung → Google-Beiträge): Auftrag an die Basis, Stand zurück, „G“ an der Mitteilung
+check(str_contains(aufruf($dir, '/homepage/einrichtung', '', 'admin'), 'neuere Basis'), 'ohne Verbindung der Basis: Hinweis');
+@mkdir("$dir/google");
+$verb = json_decode((string)file_get_contents("$dir/verbindungen/homepage.json"), true);
+$verb['google_beitraege'] = ['ordner' => "$dir/google", 'stand' => "$dir/google-stand.json", 'verbunden' => true, 'titel' => 'Praxis Dr. med. Erika Beispiel'];
+file_put_contents("$dir/verbindungen/homepage.json", json_encode($verb));
+db($dir)->exec("INSERT INTO einstellungen (name, wert) VALUES ('url', 'https://www.praxis-beispiel.example.org') ON CONFLICT(name) DO UPDATE SET wert = excluded.wert");
+db($dir)->exec("INSERT INTO einstellungen (name, wert) VALUES ('schluessel', 'v1:erfunden') ON CONFLICT(name) DO UPDATE SET wert = excluded.wert");
+db($dir)->exec("INSERT INTO mitteilungen (art, titel, text, praxen, tage, von, bis, orte, farbe, symbol, geaendert, geaendert_von, aktiv, erstellt) VALUES "
+    . "('impfstoff', 'Grippeimpfstoff ist lieferbar', 'Bitte vereinbaren Sie einen Termin.', '[]', '[]', '', '', '[\"kasten\"]', 'standard', 'standard', 1, 'anna', 1, 1),"
+    . "('frei', 'Ausgeschaltet', 'Nicht zu Google.', '[]', '[]', '', '', '[\"kasten\"]', 'standard', 'standard', 1, 'anna', 0, 1)");
+$gid = (int)db($dir)->query("SELECT id FROM mitteilungen WHERE titel = 'Grippeimpfstoff ist lieferbar'")->fetchColumn();
+$o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
+check(str_contains($o, 'id="google"') && str_contains($o, 'Praxis Dr. med. Erika Beispiel') && str_contains($o, 'Mehr erfahren') && !is_file("$dir/google/auftrag.json"), 'Karte, ausgeschaltet kein Auftrag');
+check(str_contains(aufruf($dir, '/homepage/einrichtung', 'mitteilungen', 'mitarbeiter', ['aktion' => 'google', 'aktiv' => '1', 'arten' => ['frei'], 'kienzle-csrf' => $csrf]), '#CODE=403'), 'nur Admin');
+check(str_contains(urldecode(ort(aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'google', 'aktiv' => '1', 'kienzle-csrf' => $csrf]))), 'mindestens eine Art'), 'ohne Art abgelehnt');
+$o = aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'google', 'aktiv' => '1', 'arten' => ['impfstoff', 'frei', 'zeiten'], 'kienzle-csrf' => $csrf]);
+check(str_contains(ort($o), 'ok=google') && str_ends_with(ort($o), '#google'), 'gespeichert: ' . ort($o));
+$a = json_decode((string)file_get_contents("$dir/google/auftrag.json"), true);
+check($a['format'] === 1 && count($a['beitraege']) === 1 && $a['beitraege'][0] === ['schluessel' => 'm' . $gid,
+    'text' => "Grippeimpfstoff ist lieferbar\n\nBitte vereinbaren Sie einen Termin.", 'url' => 'https://www.praxis-beispiel.example.org'], 'Auftrag: ' . json_encode($a));
+unlink("$dir/google/auftrag.json");
+aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'google', 'aktiv' => '1', 'arten' => ['impfstoff', 'frei', 'zeiten'], 'kienzle-csrf' => $csrf]);
+check(!is_file("$dir/google/auftrag.json"), 'unverändert: kein neuer Auftrag');
+file_put_contents("$dir/google-stand.json", json_encode(['zeit' => time(), 'ok' => true, 'meldung' => '', 'beitraege' => ['m' . $gid => ['status' => 'sichtbar', 'seit' => time()]]]));
+check(str_contains(aufruf($dir, '/homepage/', 'mitteilungen'), 'class="tag hp-g ok" title="Google-Beitrag: sichtbar"'), '„G“ an der Mitteilung');
+$o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
+check(str_contains($o, 'Gerade bei Google') && str_contains($o, '<b>Grippeimpfstoff ist lieferbar</b> <span class="tag ok">sichtbar</span>') && !str_contains($o, 'Ausgeschaltet</b>'), 'Liste mit Stand');
+file_put_contents("$dir/google-stand.json", json_encode(['zeit' => time(), 'ok' => false, 'meldung' => 'Google lehnt ab (HTTP 403).', 'beitraege' => []]));
+check(str_contains(aufruf($dir, '/homepage/einrichtung', '', 'admin'), 'Google: Google lehnt ab (HTTP 403).') && str_contains(aufruf($dir, '/homepage/hinweise', '', 'admin'), 'Google-Beitr'), 'Fehler gemeldet');
+aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'google', 'arten' => ['impfstoff'], 'kienzle-csrf' => $csrf]);
+check(json_decode((string)file_get_contents("$dir/google/auftrag.json"), true)['beitraege'] === [], 'ausgeschaltet: leere Liste löscht bei Google');
+check(!str_contains(aufruf($dir, '/homepage/hinweise', '', 'admin'), 'Google-Beitr'), 'ausgeschaltet: kein Hinweis');
+
 echo "Homepage-Seiten: alle Tests bestanden.\n";

@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 // Haken des Moduls (laufen als ks-homepage, nie als root): install, update, remove, busy, health; dazu „zeiten“ (Dienst kienzle-homepage-zeiten)
-// und „anfragen“ (Dienst kienzle-homepage-anfragen).
+// und „anfragen“ (Dienst kienzle-homepage-anfragen, jede Minute; legt dabei auch die Google-Beiträge ab).
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleHomepage\{Anfragen, Speicher, Zeiten};
+use KienzleHomepage\{Anfragen, Google, Speicher, Zeiten};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -16,11 +16,15 @@ try {
         // Dienst kienzle-homepage-zeiten: Öffnungszeiten der Basis haben sich geändert → bei neuem Stand übertragen.
         Speicher::pdo();
         echo Zeiten::abgleich(hp_modul()) . "\n";
+        Google::abgleich(hp_modul());
         exit(0);
     }
     if ($haken === 'anfragen') {
         // Dienst kienzle-homepage-anfragen (jede Minute): Online-Anfragen bei WordPress abholen und an das Telefon geben. Nur Zahlen ins Protokoll.
         Speicher::pdo();
+        // Beiträge im Google-Profil: neue Liste ablegen, wenn sich etwas geändert hat (auch durch den Tageswechsel).
+        $g = Google::abgleich(hp_modul());
+        if (str_ends_with($g, 'abgelegt') || str_contains($g, 'gescheitert')) echo 'Google-Beiträge: ' . $g . "\n";
         $s = Anfragen::abholen(hp_modul());
         if ($s['neu'] > 0 || $s['verworfen'] > 0 || !$s['ok']) echo ($s['ok'] ? 'Online-Anfragen: ' . $s['neu'] . ' neu, ' . $s['verworfen'] . ' verworfen' : 'Online-Anfragen: ' . $s['meldung']) . "\n";
         exit(0);

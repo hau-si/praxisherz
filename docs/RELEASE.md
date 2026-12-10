@@ -1,5 +1,18 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.240
+
+- **Beiträge im Google-Unternehmensprofil** (Wunsch des Nutzers, Wahl: Entwurf C mit Knopf „Mehr erfahren“ zur Homepage): neue Verbindung
+  `google_beitraege` für Module. Das Modul legt die vollständige Liste der Beiträge in `/var/spool/kienzle/google/<id>/auftrag.json` ab; der
+  root-Dienst `kienzle-google-beitraege` (`.path`, dazu `-auffrischen.timer` alle 30 Minuten; `core/lib/kienzle/google_beitraege.py`) legt sie mit dem
+  Google-Zugang der Basis an (`mybusiness.googleapis.com/v4/…/localPosts`, Art STANDARD), ändert und löscht sie und meldet den Zustand
+  (sichtbar, in Prüfung, abgelehnt, Fehler) ohne Texte nach `/etc/kienzle/verbindungen/google/<id>.json`. Standortwechsel löscht die Beiträge am alten Standort;
+  bei Google von Hand gelöschte Beiträge legt der Dienst neu an. Ohne Beiträge kein Netzverkehr.
+- Standorte merken jetzt ihr Google-Konto (`konto`, für ältere Einrichtungen beim ersten Beitrag nachgeschlagen). Verbinden, Trennen und Standortwahl verteilen neu.
+- Einrichtung → Verbindungen → Google: Hinweis auf die Beiträge und auf die zusätzliche Schnittstelle „Google My Business API“. Suche „Google-Beiträge“.
+- Module-Dienste dürfen in `/var/spool/kienzle/google/<id>` schreiben und den Stand lesen (`open_basedir`); wirkt nach `install.sh` bzw. Update und Neuinstallation des Moduls.
+- **Nicht gegen das echte Google geprüft** (nur nachgestellte Schnittstelle; Beitrags-Schnittstelle braucht die Freigabe durch Google), nicht auf der VM.
+
 ## 0.22.0-beta.239
 
 - Gemeinsam mit Personal 0.1.0-beta.33 (Schalter für Fortbildungen und Nachweise); in der Basis nur Versionsstand und „Neu in Praxisherz“.

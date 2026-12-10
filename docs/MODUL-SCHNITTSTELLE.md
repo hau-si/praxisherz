@@ -176,6 +176,25 @@ und im Einrichtungs-Überblick (`/var/lib/kienzle/nachrichten/stand.json`). Ein 
 Texte so knapp wie möglich und **ohne Befunde, Diagnosen oder Anhänge**; SMS und E-Mail sind nicht Ende-zu-Ende verschlüsselt.
 Eigene Dienste des Moduls, die Nachrichten ablegen, tragen `-/var/spool/kienzle/nachrichten/<id>` in `ReadWritePaths` ein.
 
+## Beiträge im Google-Unternehmensprofil (seit Basis 0.22.0-beta.240)
+
+Module mit `[[connections]] id = "google_beitraege"` bekommen in ihrer Verbindungsdatei `google_beitraege` = `{ordner, stand, verbunden, titel}`.
+Das Modul schreibt die **vollständige** Liste der Beiträge, die gerade im Profil stehen sollen, nach `<ordner>/auftrag.json`
+(erst als Datei mit anderem Namen schreiben, dann umbenennen):
+
+```json
+{"format": 1, "beitraege": [{"schluessel": "m12", "text": "Grippeimpfstoff ist lieferbar. …", "url": "https://www.praxis-beispiel.example.org"}]}
+```
+
+- `schluessel`: `[a-z0-9_-]{1,40}`, je Beitrag fest (gleicher Schlüssel = derselbe Beitrag bei Google, Änderung = PATCH).
+- `text`: 1–1500 Zeichen, keine Steuerzeichen außer Zeilenumbruch; `url`: leer oder `https://…` (Knopf „Mehr erfahren“).
+- Höchstens 20 Beiträge. Eine leere Liste löscht alle Beiträge des Moduls bei Google.
+
+Der root-Dienst `kienzle-google-beitraege` (Pfad-Einheit, dazu alle 30 Minuten) liest den Auftrag (nur gewöhnliche Datei des Modul-Benutzers),
+entfernt ihn, gleicht mit Google ab (`mybusiness.googleapis.com/v4/…/localPosts`, Art `STANDARD`) und schreibt den Stand nach `stand`
+(root:ks-<id>, 0640): `{zeit, ok, meldung, titel, beitraege: {<schluessel>: {status: sichtbar|pruefung|abgelehnt|fehler, seit, meldung}}}` – ohne Texte.
+Zugang und Standort bleiben in der Basis (Einrichtung → Verbindungen → Google-Unternehmensprofil).
+
 ## Netzwerkspeicher
 
 Das Modul kennt die Zugangsdaten zum NAS nicht. Es legt einen Auftrag ab; der Dienst `ks-ablage` überträgt ihn per SMB oder

@@ -76,6 +76,7 @@ final class Homepage {
     /** Nach jeder Änderung: übertragen, wenn eingerichtet; sonst nur vormerken. Liefert den neuen Stand oder null. */
     public static function nachAenderung(\KienzleModul $k): ?array {
         Speicher::setzen('ausstehend', '1');
+        Google::abgleich($k);                 // Beiträge im Google-Profil (nur mit Einstellung unter Einrichtung → Google-Beiträge)
         return self::eingerichtet() ? self::uebertragen($k) : null;
     }
 

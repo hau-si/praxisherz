@@ -1,0 +1,14 @@
+# Praxisherz: Zustand der Google-Beiträge auffrischen (in Prüfung → sichtbar/abgelehnt) und Gescheitertes nachholen.
+[Unit]
+Description=Praxisherz Google-Beiträge auffrischen
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/kienzle/core/current/bin/kienzle-verbindungen google-beitraege auffrischen
+TimeoutStartSec=300
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/etc/kienzle/verbindungen /var/lib/kienzle/verbindungen /var/spool/kienzle/google

@@ -1,5 +1,14 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.31
+
+- **Mitteilungen als Google-Beiträge** (Wunsch des Nutzers, Entwurf C): Homepage → Einrichtung → Google-Beiträge schaltet ein, welche aktiven
+  Mitteilungen zusätzlich im Google-Unternehmensprofil erscheinen (Impfstoff, freie Texte, automatische aus den Öffnungszeiten). Jeder Beitrag hat den Knopf
+  „Mehr erfahren“ mit dem Link zur Homepage (nur https). Endet oder schaltet man eine Mitteilung aus, verschwindet der Beitrag. Kleines „G“ an Mitteilungen
+  bei Google (Farbe nach Zustand), Liste mit Stand, Hinweis bei Fehlern. `src/Google.php` legt die Liste über die Verbindung `google_beitraege` der Basis ab
+  (jede Minute bei Änderung, auch beim Tageswechsel); das Modul spricht nie selbst mit Google. **Braucht Basis 0.22.0-beta.240** (zuerst die Basis aktualisieren).
+  Nicht gegen das echte Google und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.30
 
 - Änderungen von 0.1.0-beta.29 am Fehlermanagement der ML-KEM-Prüfung zurückgenommen (Wunsch des Nutzers): Stand wie 0.1.0-beta.28. Das Hybridverfahren lief auf der
