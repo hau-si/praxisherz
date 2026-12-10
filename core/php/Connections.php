@@ -20,7 +20,7 @@ final class Connections {
         $s = is_array($s) ? $s : [];
         return ['t2med' => is_array($s['t2med'] ?? null) ? $s['t2med'] : null, 'mail' => is_array($s['mail'] ?? null) ? $s['mail'] : null, 'sms' => is_array($s['sms'] ?? null) ? $s['sms'] : null,
             'letterxpress' => is_array($s['letterxpress'] ?? null) ? $s['letterxpress'] : null, 'uebersetzung' => is_array($s['uebersetzung'] ?? null) ? $s['uebersetzung'] : null,
-            'zeiten' => is_array($s['zeiten'] ?? null) ? $s['zeiten'] : null, 'briefkopf' => is_array($s['briefkopf'] ?? null) ? $s['briefkopf'] : null,
+            'zeiten' => is_array($s['zeiten'] ?? null) ? $s['zeiten'] : null, 'zeiten_fehler' => is_array($s['zeiten_fehler'] ?? null) ? $s['zeiten_fehler'] : null, 'briefkopf' => is_array($s['briefkopf'] ?? null) ? $s['briefkopf'] : null,
             'uebersetzung_lokal' => is_array($s['uebersetzung_lokal'] ?? null) ? $s['uebersetzung_lokal'] : ['zustand' => 'aus', 'meldung' => '', 'sprachen' => [], 'sprachen_neu' => [], 'auswahl' => []],
             'google' => is_array($s['google'] ?? null) ? $s['google'] : null,
             't2med_geraet' => is_array($s['t2med_geraet'] ?? null) ? $s['t2med_geraet'] : null,

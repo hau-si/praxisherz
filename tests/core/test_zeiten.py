@@ -55,6 +55,32 @@ class Zeiten(unittest.TestCase):
                 v.set_zeiten({}, bad)
         self.assertIn('zeiten', manifest.CONNECTIONS)
 
+    def test_felder_wie_php(self):
+        # Jedes Feld, das Zeiten::paket (PHP) schickt, muss der Dienst annehmen – sonst lehnt er jedes Paket ab
+        # (so geschehen mit „feiertage“ seit Basis beta.167: die Seite zeigte endlos „wird verteilt“).
+        import re
+        php = (Path(__file__).resolve().parents[2] / 'core' / 'php' / 'Zeiten.php').read_text(encoding='utf-8')
+        m = re.search(r"\$d = \[('format'.*?)\];\n", php)
+        self.assertIsNotNone(m)
+        felder = set(re.findall(r"'(\w+)' =>", m.group(1))) | {'stand'}
+        self.assertGreaterEqual(felder, {'format', 'praxis', 'woche', 'ereignisse', 'feiertage'})
+        self.assertLessEqual(felder, v.ZEITEN_FELDER)
+        v.set_zeiten({}, {**PAKET, 'feiertage': {'von': '2025-01-01', 'bis': '2028-12-31', 'tage': [{'datum': '2027-01-01', 'name': 'Neujahr'}]}})
+
+    def test_fehler_im_stand(self):
+        # Scheitert das Verteilen, merkt sich der Stand die Meldung (Seite Öffnungszeiten zeigt sie); ein Erfolg löscht sie wieder.
+        geschrieben = {}
+        def schreiben(pfad, daten, *a): geschrieben.update(daten)
+        c = {'t2med': None, 'mail': None, 'ablage': []}
+        with mock.patch.object(v, 'load', return_value=c), mock.patch.object(v, '_write', side_effect=schreiben), mock.patch.object(v, 'registry', return_value=[]), \
+                mock.patch.object(v, 'save'), mock.patch.object(v, 'distribute', return_value=[]), mock.patch.object(v, 'STATE', Path('/nonexistent-state')):
+            v._handle(json.dumps({'action': 'zeiten', 'daten': {**PAKET, 'fremd': 1}}).encode())
+            self.assertIn('Aufbau ungültig', geschrieben['zeiten_fehler']['meldung'])
+            with mock.patch.object(Path, 'read_text', side_effect=lambda *a, **k: json.dumps(geschrieben)):
+                v._handle(json.dumps({'action': 'zeiten', 'daten': PAKET}).encode())
+        self.assertIsNone(geschrieben['zeiten_fehler'])
+        self.assertTrue(geschrieben['letzte']['ok'])
+
     def test_verteilen(self):
         c = {'t2med': None, 'mail': None, 'ablage': [], 'zeiten': PAKET}
         mods = [{'module': {'id': 'homepage'}, 'connections': [{'id': 'zeiten'}]}, {'module': {'id': 'andere'}, 'connections': [{'id': 'mail'}]}]

@@ -381,7 +381,8 @@ def test_sms_send(c: dict | None, to: str) -> str:
 
 
 ZEITEN_MAX = 60_000
-ZEITEN_FELDER = {'format', 'stand', 'praxis', 'woche', 'ereignisse', 'praxen', 'dienste', 'notdienst', 'notruf'}
+# Felder des Pakets aus Zeiten::paket (PHP) – gleich halten, sonst wird jedes Paket abgelehnt (Test test_felder_wie_php).
+ZEITEN_FELDER = {'format', 'stand', 'praxis', 'woche', 'ereignisse', 'praxen', 'dienste', 'notdienst', 'notruf', 'feiertage'}
 
 
 def set_zeiten(config: dict, d: dict) -> None:
@@ -1011,7 +1012,9 @@ def view(config: dict, extra: dict | None = None) -> dict:
            'uebersetzung_lokal': uebersetzung_lokal.fuer_ansicht(),
            'google': _google_status(config.get('google')),
            't2med_geraet': t2med_geraet.ansicht(config.get('t2med_geraet')),
-           'nutzung': usage, 'sftp_schluessel': ABLAGE_PUB.read_text(encoding='utf-8').strip() if ABLAGE_PUB.is_file() else ''}
+           'nutzung': usage, 'sftp_schluessel': ABLAGE_PUB.read_text(encoding='utf-8').strip() if ABLAGE_PUB.is_file() else '',
+           # Letzter gescheiterter Versuch, die Öffnungszeiten zu verteilen (Seite Öffnungszeiten zeigt ihn); ein Erfolg löscht ihn.
+           'zeiten_fehler': old.get('zeiten_fehler') if isinstance(old.get('zeiten_fehler'), dict) else None}
     out.update(extra or {})
     _write(STATE / 'status.json', out, 0o644)
     return out
@@ -1066,6 +1069,7 @@ def _einer(raw: bytes | None) -> None:
 
 def _handle(raw: bytes | None) -> None:
     config = load()            # je Auftrag frisch: der vorige kann Einstellungen geändert haben
+    req = None
     try:
         req = json.loads(raw) if raw else None
         if not isinstance(req, dict):
@@ -1074,7 +1078,10 @@ def _handle(raw: bytes | None) -> None:
         view(config, {'letzte': {'ok': True, 'meldung': result, 'zeit': int(time.time())}})
     except (Fehler, ablage.Fehler, t2med_geraet.Fehler, ValueError, TypeError, KeyError) as e:
         msg = str(e) if isinstance(e, (Fehler, ablage.Fehler, t2med_geraet.Fehler)) else 'Anfrage ungültig.'
-        view(config, {'letzte': {'ok': False, 'meldung': msg[:300], 'zeit': int(time.time())}})
+        extra = {'letzte': {'ok': False, 'meldung': msg[:300], 'zeit': int(time.time())}}
+        if isinstance(req, dict) and req.get('action') == 'zeiten':
+            extra['zeiten_fehler'] = {'meldung': msg[:300], 'zeit': int(time.time())}
+        view(config, extra)
 
 
 def handle() -> None:
@@ -1227,7 +1234,7 @@ def dispatch(config: dict, req: dict) -> str:
             except Fehler as e:
                 meldung += f' Google: {e}'
             save(config)
-        view(config, {'hinweise': distribute(config)})
+        view(config, {'hinweise': distribute(config), 'zeiten_fehler': None})
         return meldung
     if action == 'google':
         if req.get('loeschen') is True:

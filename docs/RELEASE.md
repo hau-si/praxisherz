@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.238
+
+- **Öffnungszeiten wurden seit Basis beta.167 nicht mehr verteilt:** Das Paket enthält seitdem `feiertage`, der Dienst
+  `verbindungen.py` kannte das Feld nicht (`ZEITEN_FELDER`) und lehnte jedes Paket ab – die Seite zeigte endlos „wird verteilt …“,
+  Telefon, Homepage, Personal und Google bekamen keine Änderungen. Feld ergänzt; Test `test_felder_wie_php` vergleicht die Felder mit `Zeiten::paket`.
+- Scheitert das Verteilen, merkt sich der Dienst die Meldung (`zeiten_fehler` im Stand), und die Seite Öffnungszeiten zeigt
+  „nicht verteilt“ mit dem Grund. Haben die Module einen anderen Stand, obwohl nichts wartet und kein Fehler gemeldet ist, verteilt die Seite
+  beim Öffnen erneut (nach diesem Update geschieht das von selbst). Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.237
 
 - Zusammen mit Fragebogen 0.1.0-beta.45 und Briefkasten 0.1.0-beta.13: Bewertung am Praxis-Tablet geht nach der Umstellung der Verschlüsselung wieder
