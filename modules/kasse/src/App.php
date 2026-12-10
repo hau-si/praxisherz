@@ -442,23 +442,28 @@ final class App {
 
     public function openInbox(): array {
         if (!$this->config->get('invoice_inbox', 'enabled', false)) return [];
+        return $this->rechnungMail->mitSmsStand(fn(): array => $this->offenerEingang());
+    }
+    private function offenerEingang(): array {
         $this->versand->uebernehmen();   // Versandwahl der Patienten aus dem Fragebogen
         // Eigene Abfrage ohne Obergrenze: alle offenen Rechnungen innerhalb der Frist. (Die Übersicht der Einstellungen
         // zeigt nur die letzten 30 Zeilen samt bezahlter; darüber verschwanden ältere offene Rechnungen von der Startseite.)
-        // Das PDF selbst wird nicht geladen, nur sein Anfang als Zeichen „vorhanden“.
+        // Das PDF selbst wird nicht geladen (auch nicht sein Anfang: substr() liest in SQLite den ganzen Inhalt), nur „vorhanden“.
+        // Gespeichert werden nur PDFs, die mit „%PDF-“ beginnen (fromPdf, PdfText::ensure).
         $frist = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
         $zeilen = $this->db->query("SELECT i.id, i.invoice_number, i.invoice_date, i.amount_cents, i.patient_name, i.patient_birthdate, i.received_at,
                 i.parked_at, i.transfer_at, i.printed_at, i.lxp_status, i.lxp_job_id, i.lxp_sent_at, i.lxp_mode, i.lxp_error, i.lxp_duplikat,
-                i.mail_status, i.mail_sent_at, i.mail_weg, CASE WHEN i.pdf IS NULL THEN NULL ELSE substr(i.pdf,1,5) END AS pdf
+                i.mail_status, i.mail_sent_at, i.mail_weg, CASE WHEN i.pdf IS NULL THEN NULL ELSE '%PDF-' END AS pdf
             FROM invoice_inbox i
             WHERE i.superseded_at IS NULL AND i.received_at >= CAST(? AS INTEGER)
               AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.t2med_invoice = i.invoice_number AND p.storno_at IS NULL AND p.payment_status IN (" . self::AKTIV_SQL . "))
             ORDER BY i.received_at DESC", [$frist])->fetchAll();
         $out = [];
         $ausT2med = [];
+        $offeneBesuche = $zeilen ? $this->t2medBesuche() : [];   // einmal je Abfrage statt je Patient
         foreach ($zeilen as $row) {
             $person = $row['patient_name'] . "\n" . $row['patient_birthdate'];
-            $ausT2med[$person] ??= $this->linkedVisit((string)$row['patient_name'], (string)$row['patient_birthdate']) !== null;
+            $ausT2med[$person] ??= $this->linkedVisit((string)$row['patient_name'], (string)$row['patient_birthdate'], $offeneBesuche) !== null;
             $out[] = ['id' => $row['id'], 'number' => $row['invoice_number'], 'invoice_date' => $row['invoice_date'], 'amount_cents' => (int)$row['amount_cents'],
                 'patient' => $row['patient_name'], 'birthdate' => $row['patient_birthdate'],
                 'postable' => $row['pdf'] !== null, 'letter' => Letterxpress::state($row), 'mail' => RechnungMail::state($row), 'versand' => $this->versand->planKurz($row),
@@ -468,13 +473,16 @@ final class App {
         return $out;
     }
     /** Jüngster noch gültiger, aus t2med per FHIR gestarteter Vorgang (mit Zugriff auf die Akte), der zu Name und Geburtsdatum passt. */
-    private function linkedVisit(string $name, string $birthdate): ?array {
+    private function linkedVisit(string $name, string $birthdate, ?array $besuche = null): ?array {
         if ($birthdate === '' || $name === '') return null;
-        $rows = $this->db->query("SELECT * FROM visits WHERE completed_at IS NULL AND expires_at>? AND oauth_cipher<>'' AND patient_id NOT IN ('manual','inbox') AND context_id NOT LIKE 'manual-%' AND context_id NOT LIKE 'inbox-%' ORDER BY created_at DESC LIMIT 50", [time()])->fetchAll();
-        foreach ($rows as $v) {
+        foreach ($besuche ?? $this->t2medBesuche() as $v) {
             if (T2medInvoice::matches(['patient_name' => $name, 'patient_birthdate' => $birthdate], (string)$v['patient_name'], (string)$v['patient_birthdate'])) return $v;
         }
         return null;
+    }
+    /** Noch gültige, aus T2med gestartete Vorgänge mit Zugriff auf die Akte (jüngste zuerst, höchstens 50). */
+    private function t2medBesuche(): array {
+        return $this->db->query("SELECT * FROM visits WHERE completed_at IS NULL AND expires_at>? AND oauth_cipher<>'' AND patient_id NOT IN ('manual','inbox') AND context_id NOT LIKE 'manual-%' AND context_id NOT LIKE 'inbox-%' ORDER BY created_at DESC LIMIT 50", [time()])->fetchAll();
     }
     // --- Fortlaufende Nummern, Verarbeitete Rechnungen, Storno ---------------------------------
     private function zone(): \DateTimeZone { return new \DateTimeZone($this->config->get('app', 'timezone')); }

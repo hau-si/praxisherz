@@ -1,5 +1,16 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.110
+
+- **Schneller (Wunsch des Nutzers: Seitenaufbau langsam, Erkennung früher schneller):**
+  - Startseite: Die Liste der offenen Rechnungen las bei jedem Aufruf und jeder Aktualisierung (alle 15 s) den ganzen Inhalt jeder gespeicherten PDF
+    (`substr()` lädt in SQLite den ganzen Inhalt); jetzt nur noch „vorhanden“. Offene Vorgänge aus T2med werden einmal je Abfrage gelesen statt je Patient,
+    der Versandweg je Rechnung nur noch einmal ermittelt, und die Basis wird je Liste nur einmal gefragt, ob SMS eingerichtet ist.
+  - Datenbank 33: Index auf der Eingangszeit der Rechnungen und auf der Zuordnung Zahlung → Rechnung (Startseite und Aufräumen beim Rechnungseingang).
+  - Texterkennung: Die (höchstens vier) Seiten einer Bild-Rechnung werden gleichzeitig gerendert und erkannt, die Prozessorkerne auf die Seiten verteilt
+    (`Command::runParallel`, `OMP_THREAD_LIMIT`). In der Testumgebung (4 Kerne) 3 Seiten 2,9 s → 1,2 s; eine Seite unverändert etwa 1 s.
+  - Nicht auf der VM gemessen.
+
 ## 2.3.4-beta.109
 
 - **Neue Gruppe „Versandt“ (Wunsch des Nutzers):** Rechnungen, die per Post oder E-Mail verschickt (auch im Testmodus), in der Praxis gedruckt oder als überwiesen gemerkt wurden – auch die offene Überweisung aus der Kasse –, stehen nicht mehr unter „Offen“, sondern unter „Versandt“ (neuer Reiter). Die Abzeichen „E-Mail/Post nicht möglich“ und das Kästchen für den Sammelversand entfallen dort. Die Zahl im Menü zählt sie nicht mehr als offen.
