@@ -49,6 +49,15 @@ function test_anfragen(): void {
     check(req_v($env) === ['action' => 'pruefen', 'art' => 'ziel', 'id' => 'sicherung'] && req_v($env)['art'] === 't2med' && req_v($env)['action'] === 'mail-senden',
         'Aufträge nicht in der Reihenfolge des Eingangs');
     check(!$c->status()['pending'], 'ohne Auftrag wartet nichts');
+    // Der Dienst löscht den Auftrag schon beim Start; solange er arbeitet (Marke „arbeitet.json“), gilt der Auftrag weiter als wartend.
+    file_put_contents(Connections::$state . '/arbeitet.json', json_encode(['seit' => time()]));
+    [$wb] = admin_browser($env);
+    $wb->web = fn() => $wb->defaultWeb(null, null, $c);
+    $p = $wb->get('/verwaltung/verbindungen?v=mail');
+    check($c->status()['pending'] && str_contains($p->body, 'Wird übernommen') && in_array(['Refresh', '2'], $p->headers, true), 'Dienst arbeitet: Seite wartet weiter und lädt neu');
+    file_put_contents(Connections::$state . '/arbeitet.json', json_encode(['seit' => time() - 600]));
+    check(!$c->status()['pending'], 'liegengebliebene Marke zählt nicht');
+    unlink(Connections::$state . '/arbeitet.json');
     // Ein Auftrag der früheren Fassung (eine einzelne Datei) zählt weiter als wartend und wird nicht überschrieben.
     file_put_contents($env->dir . '/anfragen/verbindungen.json', '{"action":"verteilen"}'); chmod($env->dir . '/anfragen/verbindungen.json', 0600);
     $c->test('t2med');

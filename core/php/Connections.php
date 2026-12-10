@@ -27,7 +27,7 @@ final class Connections {
             'ablage' => array_values(array_filter((array)($s['ablage'] ?? []), 'is_array')), 'tests' => (array)($s['tests'] ?? []), 'guthaben' => (array)($s['guthaben'] ?? []),
             'hostkeys' => (array)($s['hostkeys'] ?? []), 'zertifikate' => (array)($s['zertifikate'] ?? []), 'nutzung' => array_values(array_filter((array)($s['nutzung'] ?? []), 'is_array')),
             'hinweise' => array_values(array_filter((array)($s['hinweise'] ?? []), 'is_string')), 'letzte' => is_array($s['letzte'] ?? null) ? View::frisch($s['letzte']) : null,
-            'sftp_schluessel' => (string)($s['sftp_schluessel'] ?? ''), 'pending' => $this->wartend() !== [], 'service' => is_file(self::$unit)];
+            'sftp_schluessel' => (string)($s['sftp_schluessel'] ?? ''), 'pending' => $this->wartend() !== [] || $this->arbeitet(), 'service' => is_file(self::$unit)];
     }
 
     /**
@@ -266,6 +266,12 @@ final class Connections {
 
     /** Höchstzahl wartender Aufträge; darüber nimmt die Weboberfläche nichts mehr an (der Dienst läuft dann offenbar nicht). */
     public const MAX_WARTEND = 40;
+
+    /** Führt der root-Dienst gerade einen Auftrag aus (Marke „arbeitet.json“, höchstens 3 Minuten alt – danach gilt sie als liegengeblieben)? */
+    public function arbeitet(): bool {
+        $d = json_decode((string)@file_get_contents(self::$state . '/arbeitet.json'), true);
+        return is_array($d) && is_int($d['seit'] ?? null) && $d['seit'] > time() - 180;
+    }
 
     /**
      * Wartende Aufträge an den root-Dienst (älteste zuerst). Je Auftrag eine eigene Datei „verbindungen-<Zeit>-<Zufall>.json“:

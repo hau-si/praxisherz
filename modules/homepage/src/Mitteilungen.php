@@ -191,7 +191,7 @@ final class Mitteilungen {
         $titel = self::titel($m);
         $erste = $m['text'] !== '' ? (string)strtok($m['text'], "\n") : '';
         $kurz = $m['titel'] === '' && $m['art'] === 'frei' ? $erste : trim(self::satz($titel) . ' ' . $erste);
-        return ['id' => 'm' . $m['id'], 'art' => $m['art'], 'titel' => $titel, 'kurz' => $kurz, 'text' => $m['text'], 'punkte' => [],
+        return ['id' => 'm' . $m['id'], 'art' => $m['art'], 'titel' => $titel, 'kurz' => $kurz, 'text' => $m['text'], 'punkte' => [], 'liste' => '',
             'von' => $m['von'], 'bis' => $m['bis'], 'orte' => $m['orte'], 'farbe' => self::farbe($m), 'symbol' => self::symbol($m)];
     }
 

@@ -232,8 +232,10 @@ final class Ansicht {
         $klasse = static fn(array $d, string $ort) => 'hp-v-' . $ort . ' hp-f-' . $d['farbe'] . (!empty($d['bearbeitet']) ? ' hp-v-bearbeitet' : '');
         $block = static function (array $d, string $ort) use ($klasse): string {
             $o = '<div class="' . $klasse($d, $ort) . '">' . ($d['titel'] !== '' ? '<strong>' . Mitteilungen::svg($d['symbol'], 'hp-v-symbol') . hp_h($d['titel']) . '</strong>' : '');
-            if ($d['punkte']) $o .= '<ul><li>' . implode('</li><li>', array_map('hp_h', $d['punkte'])) . '</li></ul>';
-            if ($d['text'] !== '') $o .= '<p>' . nl2br(hp_h($d['text'])) . '</p>';
+            // Wie das Plugin: mit Überschrift der Liste erst der Text, dann „Vertretungspraxen:“ und die Punkte.
+            $liste = $d['punkte'] ? (($d['liste'] ?? '') !== '' ? '<p class="hp-v-liste">' . hp_h($d['liste']) . '</p>' : '') . '<ul><li>' . implode('</li><li>', array_map('hp_h', $d['punkte'])) . '</li></ul>' : '';
+            $text = $d['text'] !== '' ? '<p>' . nl2br(hp_h($d['text'])) . '</p>' : '';
+            $o .= ($d['liste'] ?? '') !== '' ? $text . $liste : $liste . $text;
             return $o . '</div>';
         };
         $o = '<div class="hp-seite">';
@@ -272,7 +274,7 @@ final class Ansicht {
             . '<p>Aktive Mitteilungen erscheinen zusätzlich als <b>Beitrag im Google-Unternehmensprofil</b> (Google Suche und Maps), mit dem Knopf <b>„Mehr erfahren“</b>, '
             . 'der auf Ihre Homepage führt. Endet oder schalten Sie eine Mitteilung aus, löscht Praxisherz den Beitrag bei Google wieder.</p>';
         $v = self::$googleVerbindung;
-        if ($v === null) return $o . '<p class="error">Dafür braucht es eine neuere Basis (ab 0.22.0-beta.240). Bitte unter Einrichtung → Updates die Basis aktualisieren.</p></section>';
+        if ($v === null) return $o . '<p class="error">Dafür braucht es eine neuere Basis (ab 0.22.0-beta.241). Bitte unter Einrichtung → Updates die Basis aktualisieren.</p></section>';
         if (!($v['verbunden'] ?? false)) $o .= '<p class="error">Das Google-Unternehmensprofil ist noch nicht verbunden. Bitte zuerst unter <a href="/verwaltung/verbindungen?v=google">Einrichtung → Verbindungen → Google-Unternehmensprofil</a> verbinden '
             . '(gleiche Anmeldung wie für die Öffnungszeiten).</p>';
         else $o .= '<p class="muted hp-klein">Google-Standort: <b>' . self::h((string)($v['titel'] ?? '')) . '</b></p>';

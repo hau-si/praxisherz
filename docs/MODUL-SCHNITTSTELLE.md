@@ -176,7 +176,7 @@ und im Einrichtungs-Überblick (`/var/lib/kienzle/nachrichten/stand.json`). Ein 
 Texte so knapp wie möglich und **ohne Befunde, Diagnosen oder Anhänge**; SMS und E-Mail sind nicht Ende-zu-Ende verschlüsselt.
 Eigene Dienste des Moduls, die Nachrichten ablegen, tragen `-/var/spool/kienzle/nachrichten/<id>` in `ReadWritePaths` ein.
 
-## Beiträge im Google-Unternehmensprofil (seit Basis 0.22.0-beta.240)
+## Beiträge im Google-Unternehmensprofil (seit Basis 0.22.0-beta.241)
 
 Module mit `[[connections]] id = "google_beitraege"` bekommen in ihrer Verbindungsdatei `google_beitraege` = `{ordner, stand, verbunden, titel}`.
 Das Modul schreibt die **vollständige** Liste der Beiträge, die gerade im Profil stehen sollen, nach `<ordner>/auftrag.json`

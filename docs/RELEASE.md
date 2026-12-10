@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.240
+## 0.22.0-beta.241
 
 - **Beiträge im Google-Unternehmensprofil** (Wunsch des Nutzers, Wahl: Entwurf C mit Knopf „Mehr erfahren“ zur Homepage): neue Verbindung
   `google_beitraege` für Module. Das Modul legt die vollständige Liste der Beiträge in `/var/spool/kienzle/google/<id>/auftrag.json` ab; der
@@ -12,6 +12,13 @@
 - Einrichtung → Verbindungen → Google: Hinweis auf die Beiträge und auf die zusätzliche Schnittstelle „Google My Business API“. Suche „Google-Beiträge“.
 - Module-Dienste dürfen in `/var/spool/kienzle/google/<id>` schreiben und den Stand lesen (`open_basedir`); wirkt nach `install.sh` bzw. Update und Neuinstallation des Moduls.
 - **Nicht gegen das echte Google geprüft** (nur nachgestellte Schnittstelle; Beitrags-Schnittstelle braucht die Freigabe durch Google), nicht auf der VM.
+
+## 0.22.0-beta.240
+
+- **Verbindungen nach Google-/Gmail-Anmeldung:** Die Seite zeigte nach erfolgreicher Anmeldung zugleich „nicht verbunden“ und „verbunden“, Zähler erst nach
+  dem Neuladen richtig. Ursache: `verbindungen.py` löscht die Auftragsdatei vor dem (langsamen) Tokentausch, die Seite hielt den Auftrag für erledigt und lud
+  nicht mehr neu. Jetzt Marke `arbeitet.json` im Stand, solange ein Auftrag läuft (`Connections::arbeitet`, höchstens 180 s); bis dahin „Wird übernommen …“ und
+  automatisches Neuladen. Gemeinsam mit Homepage 0.1.0-beta.31. Nicht mit echtem Google/Gmail geprüft.
 
 ## 0.22.0-beta.239
 
