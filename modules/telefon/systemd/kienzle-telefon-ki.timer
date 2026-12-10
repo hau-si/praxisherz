@@ -1,0 +1,11 @@
+# Praxisherz, Modul telefon: jede Minute neue Anliegen an die KI geben (ohne Einstellung „automatisch“ startet der Dienst nicht).
+[Unit]
+Description=Praxisherz Modul telefon (Anliegen automatisch an die KI, jede Minute)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=60s
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

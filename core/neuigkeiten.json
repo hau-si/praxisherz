@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.233",
+    "punkte": [
+      {"titel": "Telefon: Anliegen automatisch an die KI", "text": "Unter Telefon → Einstellungen → KI-Zusammenfassung lässt sich wählen, dass neue Anliegen ohne Knopfdruck zusammengefasst oder in Text umgewandelt werden. Das Ergebnis steht nach etwa einer Minute bei den Kommentaren.", "link": "/telefon/einstellungen?b=ki", "modul": "admin"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.232",
     "punkte": [
       {"titel": "Arbeitsplätze melden sich mit eigenem Zertifikat", "text": "Der Praxisherz-Agent auf jedem PC hat jetzt einen eigenen Schlüssel. Der Server spricht mit ihm danach nur noch über diesen Schlüssel (Port 8444); ein abgefangener Zugang allein reicht nicht mehr. Unter Einrichtung → Arbeitsplätze steht bei jedem PC „Zertifikat“, sobald es eingetragen ist.", "link": "/hilfe/arbeitsplatz", "modul": "admin"}

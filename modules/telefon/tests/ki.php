@@ -78,15 +78,18 @@ check(Vorgaenge::typText($v) === 'Rezept/Überweisung', 'Art des einfachen Ablau
 $gesendet = [];
 Ki::$http = function (string $url, array $kopf, string|array $koerper) use (&$gesendet): array {
     $gesendet[] = [$url, $kopf, $koerper];
-    return [200, json_encode(['choices' => [['message' => ['content' => 'Rezept: Ramipril 5 mg, N3. Nicht dringend.']]]])];
+    // Antwort wie /v1/responses (ohne output_text, das setzen nur die Bibliotheken von OpenAI)
+    return [200, json_encode(['output' => [['type' => 'reasoning', 'summary' => []], ['type' => 'message', 'role' => 'assistant',
+        'content' => [['type' => 'output_text', 'text' => 'Rezept: Ramipril 5 mg, N3. Nicht dringend.', 'annotations' => []]]]]])];
 };
 $text = Ki::zusammenfassen($k, '20261210_091400_000001');
 check($text === 'Rezept: Ramipril 5 mg, N3. Nicht dringend.' && count($gesendet) === 1, 'Zusammenfassung (ohne Aufnahme: Text von Whisper)');
 [$url, $kopf, $koerper] = $gesendet[0];
-check($url === 'https://api.openai.com/v1/chat/completions' && in_array('Authorization: Bearer sk-nurtest-12345678', $kopf, true), 'Adresse und Schlüssel');
+check($url === 'https://api.openai.com/v1/responses' && in_array('Authorization: Bearer sk-nurtest-12345678', $kopf, true), 'OpenAI über Responses: ' . $url);
 $d = json_decode((string)$koerper, true);
 $alles = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-check(str_contains($alles, 'Ramipril') && str_contains($alles, 'Rezept/Überweisung') && $d['model'] === 'gpt-4.1' && $d['messages'][0]['content'] === Ki::PROMPT, 'Anliegen und Prompt gesendet: ' . $alles);
+check(str_contains($alles, 'Ramipril') && str_contains($alles, 'Rezept/Überweisung') && $d['model'] === 'gpt-4.1' && $d['instructions'] === Ki::PROMPT && $d['store'] === false, 'Anliegen und Prompt gesendet: ' . $alles);
+check(Ki::antwortText(['output_text' => 'kurz']) === 'kurz' && Ki::antwortText(null) === '' && Ki::antwortText(['output' => 'x']) === '', 'Antworttext lesen');
 foreach (['Max', 'Mustermann', '1970', '123456'] as $geheim) check(!str_contains($alles, $geheim), "Keine Patientendaten hinaus ($geheim)");
 $v = Vorgaenge::liste($k)[0];
 $kom = end($v['kommentare']);
@@ -96,6 +99,16 @@ check(!str_contains((string)@file_get_contents(glob("$dir/daten/kienzlefon/vorga
 Ki::$http = fn() => [401, json_encode(['error' => ['message' => 'Incorrect API key provided']])];
 try { Ki::zusammenfassen($k, '20261210_091400_000001'); check(false, 'Fehler erwartet'); }
 catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'HTTP 401') && str_contains($e->getMessage(), 'Incorrect API key'), 'Fehlermeldung: ' . $e->getMessage()); }
+// IONOS und eigener Server: weiter Chat completions
+$e = Ki::laden();
+$gesendet = [];
+Ki::$http = function (string $url, array $kopf, string|array $koerper) use (&$gesendet): array {
+    $gesendet[] = $url;
+    return [200, json_encode(['choices' => [['message' => ['content' => 'Rezept.']]]])];
+};
+file_put_contents("$dir/daten/ki.json", json_encode(['anbieter' => 'lokal', 'url' => 'http://10.1.2.3:11434/v1', 'bestaetigt' => null] + $e));
+check(Ki::zusammenfassen($k, '20261210_091400_000001') === 'Rezept.' && $gesendet === ['http://10.1.2.3:11434/v1/chat/completions'], 'Eigener Server: Chat completions');
+file_put_contents("$dir/daten/ki.json", json_encode($e));
 // ---- Mit KI in Text umwandeln: nur die Aufnahme des Anliegens, nie die des Namens ----
 $py2 = str_replace(['"audio": []', '20261210_091400_000001'], ['"audio": [{"feld": "nachname", "datei": "name.wav"}, {"feld": "anliegen", "datei": "anliegen.wav"}]', '20261210_091500_000002'], $py);
 exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py2, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus, $rc);
@@ -119,6 +132,45 @@ check(($kom['art'] ?? '') === 'kitext' && $kom['text'] === $t, 'KI-Text als Komm
 $html = (new ReflectionMethod(Ansicht::class, 'anliegen'))->invoke(null, $v2, 'offen', ['csrf' => 'c' . str_repeat('0', 31), 'ich' => 'admin']);
 check(str_contains($html, 'value="vorgang-ki-text"') && str_contains($html, 'Mit KI in Text umwandeln') && str_contains($html, 'KI-Text: '), 'Knopf und Kommentar auf der Seite');
 wirft(fn() => Ki::inText($k, '20261210_091400_000001'), 'Ohne Aufnahme', 'keine Aufnahme');
+// ---- Automatisch: nur neue Anliegen, je Art einmal, Fehler mit Pause und Höchstzahl ----
+wirft(fn() => Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1', 'modell_ton' => '', 'automatisch' => 'text']), 'Text ohne Modell', 'Modell für die Umwandlung');
+Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1', 'modell_ton' => 'gpt-4o-mini-transcribe', 'automatisch' => 'beides']);
+$seit = Ki::laden()['auto_seit'];
+check($seit > 0 && is_file(Ki::autoMarke()), 'Automatisch an: Zeitpunkt und Marke');
+Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1', 'modell_ton' => 'gpt-4o-mini-transcribe', 'automatisch' => 'beides']);
+check(Ki::laden()['auto_seit'] === $seit, 'Zeitpunkt bleibt beim erneuten Speichern');
+$gesendet = [];
+Ki::$http = function (string $url, array $kopf, string|array $koerper) use (&$gesendet): array {
+    $gesendet[] = $url;
+    return [200, json_encode(str_ends_with($url, '/responses') ? ['output_text' => 'Auto-Zusammenfassung.'] : ['text' => 'Auto-Text.'])];
+};
+check(Ki::automatisch($k) === [0, 0] && $gesendet === [], 'Bestand (vor dem Einschalten) geht nicht automatisch hinaus');
+// Einschalten liegt vor den Anliegen (Dezember 2026, 09:00)
+$roh = json_decode((string)file_get_contents("$dir/daten/ki.json"), true);
+$roh['auto_seit'] = strtotime('2026-12-10T09:00:00+01:00');
+file_put_contents("$dir/daten/ki.json", json_encode($roh));
+// Anliegen 1 hat schon Zusammenfassung (keine Aufnahme), Anliegen 2 schon den KI-Text: nur dessen Zusammenfassung fehlt
+check(Ki::automatisch($k) === [1, 0] && $gesendet === ['https://api.openai.com/v1/responses'], 'Nur Fehlendes: ' . json_encode($gesendet));
+// Neues Anliegen mit Aufnahme: Text und Zusammenfassung
+$py4 = str_replace('20261210_091500_000002', '20261210_091700_000004', $py2);
+exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py4, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus, $rc);
+mkdir("$dir/daten/kienzlefon/spool/ready/20261210_091700_000004/audio", 0700, true);
+file_put_contents("$dir/daten/kienzlefon/spool/ready/20261210_091700_000004/audio/anliegen.wav", 'RIFF-anliegen');
+$gesendet = [];
+check(Ki::automatisch($k) === [2, 0] && $gesendet === ['https://api.openai.com/v1/audio/transcriptions', 'https://api.openai.com/v1/responses'], 'Text und Zusammenfassung: ' . json_encode($gesendet));
+$gesendet = [];
+check(Ki::automatisch($k) === [0, 0] && $gesendet === [], 'Erledigtes nicht noch einmal');
+// Fehler: neues Anliegen, Versuche mit Pause
+$py3 = str_replace('20261210_091400_000001', '20261210_091600_000003', $py);
+exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py3, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus, $rc);
+Ki::$http = fn() => [401, json_encode(['error' => ['message' => 'Missing scopes']])];
+$t0 = time();
+check(Ki::automatisch($k, $t0) === [0, 1] && Ki::automatisch($k, $t0 + 10) === [0, 0], 'Fehler, dann Pause');
+check(Ki::automatisch($k, $t0 + Ki::AUTO_PAUSE) === [0, 1] && Ki::automatisch($k, $t0 + 2 * Ki::AUTO_PAUSE) === [0, 1]
+    && Ki::automatisch($k, $t0 + 3 * Ki::AUTO_PAUSE) === [0, 0], 'Höchstens drei Versuche');
+check(!str_contains((string)file_get_contents("$dir/daten/ki-auto.json"), 'Missing'), 'Stand ohne Meldungstexte');
+Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1', 'modell_ton' => 'gpt-4o-mini-transcribe', 'automatisch' => '']);
+check(!is_file(Ki::autoMarke()) && Ki::laden()['auto_seit'] === 0, 'Automatisch aus: Marke weg');
 // Aus: kein Versand
 file_put_contents("$dir/daten/ki.json", json_encode(['anbieter' => 'aus'] + Ki::leer()));
 wirft(fn() => Ki::zusammenfassen($k, '20261210_091400_000001'), 'Aus = nichts senden', 'nicht eingeschaltet');

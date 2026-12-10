@@ -576,6 +576,9 @@ final class Ansicht {
             . self::auswahl('ton', 'Aufnahme in Text umwandeln', Ki::TON, $e['ton'])
             . self::feld('modell_ton', 'Modell für die Umwandlung in Text', $e['modell_ton'], 'Nur wenn die Aufnahme an den KI-Dienst geht. Vorschläge: ' . implode(', ', Ki::MODELLE_TON) . '.', 'text', ' list="tf-ki-ton" maxlength="80"')
             . $vorschlaege('tf-ki-ton', Ki::MODELLE_TON)
+            . self::auswahl('automatisch', 'Automatisch an die KI senden', Ki::AUTOMATISCH, $e['automatisch'])
+            . '<p class="muted">Automatisch: Neue Anliegen ab dem Einschalten gehen innerhalb etwa einer Minute an die KI, ohne Knopfdruck; das Ergebnis steht wie sonst als Kommentar am Anliegen. '
+            . 'Klappt es nicht, wird es bis zu ' . Ki::AUTO_VERSUCHE . '-mal versucht; danach bleibt der Knopf am Anliegen.</p>'
             . '<label for="tf-ki-prompt">Anweisung an die KI (Prompt)<textarea id="tf-ki-prompt" name="prompt" rows="6" maxlength="' . Ki::MAX_PROMPT . '">' . $h(Ki::prompt($e)) . '</textarea>'
             . '<small class="muted">Leer = Vorgabe. Die KI bekommt danach die Art aus dem Telefonmenü und die Angaben zum Anliegen.</small></label>'
             . (!$bestaetigt ? self::haken('datenschutz', 'Ich habe die Datenschutz-Hinweise gelesen. Vertrag zur Auftragsverarbeitung, Rechtsgrundlage und Information der Patientinnen und Patienten liegen vor.', false) : '');

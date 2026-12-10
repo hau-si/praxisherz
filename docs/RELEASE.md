@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.233
+
+- Neuigkeiten: Eintrag zur automatischen KI-Zusammenfassung im Modul Telefon (0.1.0-beta.79). Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.232
 
 - **Eigenes Zertifikat je Agent (Agent 2.8.0, enthält die Behebung aus 2.7.2; Wunsch des Nutzers):** Der Agent erzeugt beim ersten Start einen eigenen Schlüssel mit Zertifikat

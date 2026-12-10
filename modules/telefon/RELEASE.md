@@ -1,5 +1,15 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.79
+
+- **KI-Zusammenfassung bei OpenAI über „Responses“** (Fehler vom Nutzer gemeldet 10.12.2026: „HTTP 401 … Missing scopes: model.request“ beim Zusammenfassen,
+  das Umwandeln in Text ging mit demselben Schlüssel): Bei OpenAI fragt das Modul jetzt `/v1/responses` statt `/v1/chat/completions` (mit `store: false`).
+  IONOS und ein eigener KI-Server bleiben bei Chat completions. Nicht gegen das echte OpenAI geprüft (aus der Sitzung gesperrt), nur mit nachgestellter Antwort.
+- **Automatisch an die KI** (Wunsch des Nutzers): unter Einstellungen → KI-Zusammenfassung „Automatisch an die KI senden“ – nur auf Knopfdruck (Vorgabe),
+  zusammenfassen, in Text umwandeln oder beides. Neuer Dienst `kienzle-telefon-ki.timer` (jede Minute; startet nur, wenn die Einstellung an ist) nimmt
+  nur Anliegen ab dem Einschalten, je Anliegen und Art einmal; bei Fehlern bis zu drei Versuche im Abstand von fünf Minuten, danach bleibt der Knopf.
+  Ins Protokoll gehen nur Zahlen. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.78
 
 - **Sicherheitsupdates für Kokoro** (GitHub-Sicherheitshinweise, Auftrag des Nutzers 10.12.2026): Paketliste `lib/kokoro/requirements-cpu.lock.txt`

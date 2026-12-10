@@ -33,6 +33,12 @@ final class Ki {
         . 'eine Rechtsgrundlage für Gesundheitsdaten (Art. 9 DSGVO, ggf. Einwilligung) und die Wahrung der ärztlichen Schweigepflicht (§ 203 StGB), einen Eintrag im Verzeichnis der '
         . 'Verarbeitungstätigkeiten, die Information der Patientinnen und Patienten (Datenschutzhinweise) und eine Prüfung, ob eine Datenschutz-Folgenabschätzung nötig ist. '
         . 'Fragen Sie im Zweifel Ihre Datenschutzbeauftragte bzw. Ihren Datenschutzbeauftragten. Ein KI-Server im eigenen Praxisnetz vermeidet die Übermittlung.';
+    /** Automatisch an die KI (Wunsch des Nutzers 10.12.2026): neue Anliegen ohne Knopfdruck, Dienst kienzle-telefon-ki (jede Minute). */
+    public const AUTOMATISCH = ['' => 'Nein, nur auf Knopfdruck am Anliegen', 'zusammenfassen' => 'Neue Anliegen automatisch zusammenfassen',
+        'text' => 'Aufnahmen neuer Anliegen automatisch in Text umwandeln', 'beides' => 'Beides: in Text umwandeln und zusammenfassen'];
+    public const AUTO_VERSUCHE = 3;      // je Anliegen und Art; danach nur noch per Knopf
+    public const AUTO_PAUSE = 300;       // Sekunden zwischen zwei Versuchen
+    public const AUTO_JE_LAUF = 4;       // höchstens so viele Anfragen je Lauf
     public const MAX_PROMPT = 4000;
     public const ZEIT = 50;   // Sekunden je Anfrage; die Seite wartet darauf
     private const MAX_TON = 24 * 1024 * 1024;
@@ -41,10 +47,13 @@ final class Ki {
     public static $http = null;
 
     private static function datei(): string { return Anlage::$data . '/ki.json'; }
+    /** Marke für den Dienst kienzle-telefon-ki (ConditionPathExists): nur da, wenn die KI an ist und automatisch gesendet wird. */
+    public static function autoMarke(): string { return Anlage::$data . '/ki-auto.an'; }
+    private static function autoStand(): string { return Anlage::$data . '/ki-auto.json'; }
 
     public static function leer(): array {
         return ['anbieter' => 'aus', 'url' => '', 'schluessel' => '', 'modell_text' => 'gpt-4.1-mini', 'modell_ton' => 'gpt-4o-mini-transcribe', 'ton' => 'lokal',
-            'prompt' => '', 'bestaetigt' => null];
+            'prompt' => '', 'bestaetigt' => null, 'automatisch' => '', 'auto_seit' => 0];
     }
 
     public static function laden(): array {
@@ -120,8 +129,14 @@ final class Ki {
         } else {
             $e['bestaetigt'] = null;
         }
+        $auto = (string)($p['automatisch'] ?? '');
+        $e['automatisch'] = isset(self::AUTOMATISCH[$auto]) && $anbieter !== 'aus' ? $auto : '';
+        if (in_array($e['automatisch'], ['text', 'beides'], true) && $e['modell_ton'] === '') throw new \InvalidArgumentException('Für das automatische Umwandeln fehlt das Modell für die Umwandlung in Text.');
+        // Nur Anliegen ab dem Einschalten gehen automatisch hinaus, nie der Bestand.
+        $e['auto_seit'] = $e['automatisch'] === '' ? 0 : ($alt['automatisch'] === '' || (int)$alt['auto_seit'] === 0 ? time() : (int)$alt['auto_seit']);
         $json = json_encode($e, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";
         Anlage::atomar(self::datei(), $json, 0600);
+        self::markeSetzen();
         return $meldung;
     }
 
@@ -206,12 +221,89 @@ final class Ki {
     }
 
     private static function chat(array $e, string $schluessel, string $text): string {
+        if ($e['anbieter'] === 'openai') return self::responses($e, $schluessel, $text);
         $body = json_encode(['model' => $e['modell_text'], 'messages' => [['role' => 'system', 'content' => self::prompt($e)], ['role' => 'user', 'content' => $text]]], JSON_UNESCAPED_UNICODE);
         [$code, $roh] = self::senden(self::basis($e) . '/chat/completions', [...self::kopf($schluessel), 'Content-Type: application/json'], (string)$body);
         $d = json_decode($roh, true);
         $t = $d['choices'][0]['message']['content'] ?? null;
         if ($code !== 200 || !is_string($t) || trim($t) === '') throw new \RuntimeException('Die KI hat nicht geantwortet (HTTP ' . $code . ')' . self::fehlerText($d));
         return trim($t);
+    }
+
+    /**
+     * OpenAI über die Schnittstelle „Responses“ (/v1/responses; Chat completions lehnte OpenAI beim Nutzer mit „Missing scopes: model.request“ ab).
+     * store=false: OpenAI soll die Antwort nicht für spätere Abrufe aufheben. IONOS und eigene Server kennen nur Chat completions.
+     */
+    private static function responses(array $e, string $schluessel, string $text): string {
+        $body = json_encode(['model' => $e['modell_text'], 'instructions' => self::prompt($e), 'input' => $text, 'store' => false], JSON_UNESCAPED_UNICODE);
+        [$code, $roh] = self::senden(self::basis($e) . '/responses', [...self::kopf($schluessel), 'Content-Type: application/json'], (string)$body);
+        $d = json_decode($roh, true);
+        $t = self::antwortText($d);
+        if ($code !== 200 || trim($t) === '') throw new \RuntimeException('Die KI hat nicht geantwortet (HTTP ' . $code . ')' . self::fehlerText($d));
+        return trim($t);
+    }
+
+    /** Text einer Antwort von /v1/responses: Teile „output_text“ der Nachrichten in „output“ (das Feld output_text gibt es nur in den Bibliotheken von OpenAI). */
+    public static function antwortText(mixed $d): string {
+        if (!is_array($d)) return '';
+        if (is_string($d['output_text'] ?? null)) return $d['output_text'];
+        $teile = [];
+        foreach ((array)($d['output'] ?? []) as $o) {
+            if (!is_array($o) || ($o['type'] ?? '') !== 'message') continue;
+            foreach ((array)($o['content'] ?? []) as $c) if (is_array($c) && ($c['type'] ?? '') === 'output_text' && is_string($c['text'] ?? null)) $teile[] = $c['text'];
+        }
+        return implode("\n", $teile);
+    }
+
+    /** Marke für den Dienst anlegen bzw. entfernen (nach dem Speichern und bei jedem Lauf). */
+    public static function markeSetzen(): void {
+        $e = self::laden();
+        $soll = self::an() && $e['automatisch'] !== '';
+        if ($soll && !is_file(self::autoMarke())) Anlage::atomar(self::autoMarke(), "an\n", 0600);
+        if (!$soll && is_file(self::autoMarke())) @unlink(self::autoMarke());
+    }
+
+    /**
+     * Dienst kienzle-telefon-ki (jede Minute): neue Anliegen seit dem Einschalten automatisch umwandeln bzw. zusammenfassen.
+     * Je Anliegen und Art höchstens AUTO_VERSUCHE Versuche im Abstand von AUTO_PAUSE; Fehler nur als Zahl ins Protokoll, nie Inhalte.
+     * Liefert [erledigt, fehlgeschlagen].
+     */
+    public static function automatisch(\KienzleModul $k, ?int $jetzt = null): array {
+        $jetzt ??= time();
+        self::markeSetzen();
+        $e = self::laden();
+        if (!self::an() || $e['automatisch'] === '') return [0, 0];
+        $arten = match ($e['automatisch']) { 'text' => ['kitext'], 'zusammenfassen' => ['ki'], default => ['kitext', 'ki'] };
+        $stand = json_decode((string)@file_get_contents(self::autoStand()), true);
+        $stand = is_array($stand) ? array_filter($stand, fn($x) => is_array($x) && (int)($x['t'] ?? 0) > $jetzt - 14 * 86400) : [];
+        $ok = $fehler = $anfragen = 0;
+        foreach (Vorgaenge::liste($k, 'offen') as $v) {
+            if ($anfragen >= self::AUTO_JE_LAUF) break;
+            if (isset($v['fehler']) || ($v['typ'] ?? '') === 'kienzlefon_error') continue;
+            $zeit = strtotime((string)$v['zeit']) ?: (int)$v['geaendert'];
+            if ($zeit < (int)$e['auto_seit']) continue;
+            $vorhanden = array_column(array_filter($v['kommentare'], 'is_array'), 'art');
+            foreach ($arten as $art) {
+                if ($anfragen >= self::AUTO_JE_LAUF) break;
+                $schl = $art . ':' . $v['id'];
+                if (in_array($art, $vorhanden, true)) continue;
+                $s = $stand[$schl] ?? ['n' => 0, 't' => 0];
+                if ($s['n'] >= self::AUTO_VERSUCHE || ($s['n'] > 0 && $jetzt - (int)$s['t'] < self::AUTO_PAUSE)) continue;
+                if ($art === 'kitext' && (!self::aufnahmen($v) || trim((string)$e['modell_ton']) === '')) continue;   // ohne Aufnahme nichts umzuwandeln
+                if ($art === 'ki' && !self::teile($v, $e['ton'])) continue;   // Whisper arbeitet noch
+                $anfragen++;
+                try {
+                    $art === 'kitext' ? self::inText($k, $v['id']) : self::zusammenfassen($k, $v['id']);
+                    unset($stand[$schl]);
+                    $ok++;
+                } catch (\Throwable) {
+                    $stand[$schl] = ['n' => (int)$s['n'] + 1, 't' => $jetzt];
+                    $fehler++;
+                }
+            }
+        }
+        Anlage::atomar(self::autoStand(), json_encode($stand) . "\n", 0600);
+        return [$ok, $fehler];
     }
 
     /** Fehlermeldung der Schnittstelle (ohne Inhalte des Anliegens; die stehen dort nie). */
