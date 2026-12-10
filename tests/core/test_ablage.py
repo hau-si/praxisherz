@@ -104,7 +104,7 @@ class Umgebung(unittest.TestCase):
                'KIENZLE_VERB_ETC': self.t / 'etc', 'KIENZLE_VERB_SCHLUESSEL': self.t / 'schluessel', 'KIENZLE_VERB_STATE': self.t / 'state-verb',
                'KIENZLE_VERB_REQUEST': self.t / 'anfragen/verbindungen.json', 'KIENZLE_VERB_MODULES': self.t / 'modules.json', 'KIENZLE_VERB_CHOWN': '0',
                'KIENZLE_VERB_UID': os.getuid(), 'KIENZLE_NACHRICHTEN_SPOOL': self.t / 'nachrichten', 'KIENZLE_NACHRICHTEN_KONFIG': self.t / 'etc/nachrichten.json',
-               'KIENZLE_NACHRICHTEN_STATE': self.t / 'state-nachrichten'}
+               'KIENZLE_NACHRICHTEN_STATE': self.t / 'state-nachrichten', 'KIENZLE_GOOGLE_SPOOL': self.t / 'google'}
         patcher = mock.patch.dict(os.environ, {k: str(v) for k, v in env.items()})
         patcher.start()
         self.addCleanup(patcher.stop)

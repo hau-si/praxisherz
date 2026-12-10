@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.245
+
+- Fehlerbehebung zu beta.241: Konnte `verbindungen.py` den Ordner für Google-Beiträge (`/var/spool/kienzle/google/<id>`) nicht anlegen, brach das Verteilen der
+  Verbindungen ab. Jetzt nur ein Hinweis; die übrigen Verbindungen des Moduls kommen trotzdem an. Tests nutzen einen eigenen Ordner (`KIENZLE_GOOGLE_SPOOL`;
+  auf GitHub liefen sie ohne root-Rechte rot). Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.244
 
 - Gemeinsam mit Fragebogen 0.1.0-beta.49 und Briefkasten 0.1.0-beta.14 („Sonstiges“ mit Textfeld bei Auswahlfragen): „Neu in Praxisherz“.
