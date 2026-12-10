@@ -419,7 +419,8 @@ final class App {
     public function hinweise(string $base): array {
         $offen = array_filter($this->openInbox(), static fn($i) => empty($i['parked']) && empty($i['transfer']) && empty($i['printed']) && ($i['letter']['status'] ?? '') !== 'sent' && !in_array($i['mail']['status'] ?? '', ['sent', 'simulated'], true));
         $n = count($offen);
-        $liste = $this->kartenHinweise($base);
+        // Die Zahl am Menüeintrag zählt nur offene Rechnungen (Wunsch des Nutzers): übrige Hinweise mit zahl 0 (stehen weiter im Überblick).
+        $liste = array_map(static fn(array $h): array => ['zahl' => 0] + $h, $this->kartenHinweise($base));
         if ($n > 0) $liste[] = ['titel' => $n === 1 ? '1 offene Rechnung' : $n . ' offene Rechnungen', 'text' => 'Im Rechnungseingang aus T2med', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'ton' => true, 'link' => $base . '/'];
         return $liste;
     }
@@ -979,6 +980,21 @@ final class App {
         }
     }
 
+    /**
+     * Klingel für offene Kassenfenster: Nach jeder neuen Rechnung im Eingang steht hier ein neuer Wert. Die Seiten fragen ihn
+     * alle 2 s ab (GET /kasse/eingang-stand, ohne Datenbank) und laden die Rechnungen nur bei einer Änderung neu.
+     */
+    public static function eingangMelden(string $stateDir): void {
+        $datei = rtrim($stateDir, '/') . '/eingang.stand';
+        $tmp = $datei . '.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmp, sprintf('%.6f-%s', microtime(true), bin2hex(random_bytes(4)))) !== false && @rename($tmp, $datei)) return;
+        @unlink($tmp);
+    }
+    public static function eingangStand(string $stateDir): string {
+        $wert = @file_get_contents(rtrim($stateDir, '/') . '/eingang.stand', false, null, 0, 64);
+        return is_string($wert) && preg_match('/^[0-9.]{1,24}-[0-9a-f]{8}$/D', $wert) ? $wert : '';
+    }
+
     /** T2med-Rechnung lesen: eigene Rechnungsvorlagen (Merkmal passt) zuerst, dann die eingebaute; zählt die Treffer der Vorlage. */
     public function rechnungLesen(string $pdf): array {
         $vorlagen = new Rechnungsvorlagen($this->db);
@@ -1016,6 +1032,7 @@ final class App {
             return ['ok' => true, 'id' => $id, 'number' => $number, 'amount_cents' => $invoice['amount_cents'],
                 'message' => 'Rechnung ' . $number . ' über ' . Money::format($invoice['amount_cents']) . ' liegt zum Kassieren bereit.'];
         });
+        self::eingangMelden((string)$this->config->get('app', 'state_dir'));   // offene Kassenfenster holen die Rechnung sofort
         if ($keep !== null && $this->export->enabled() && $this->export->when() === 'received') {
             $status = $this->exportRow($result['id']);
             $result['export'] = $status['status'];

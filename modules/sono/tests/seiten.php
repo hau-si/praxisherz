@@ -236,4 +236,24 @@ check(preg_match('/name="geraet" value="2"[^>]*checked/', aufruf($dir, '/sono/?n
 aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'geraet-loeschen', 'g' => '2']));
 aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'geraet-loeschen', 'g' => '1']));
 check((int)db($dir)->query('SELECT COUNT(*) FROM geraete')->fetchColumn() === 0, 'Gerät entfernt');
+// Vorgänge: alle Untersuchungen, übernommene mit Marke; linke Liste nur die letzten 14 Tage, Enter-Suche über alle
+$pdo = db($dir);
+$alt = strtotime('2019-05-03 10:00');
+$pdo->prepare("INSERT INTO studien (nr, uid, art, geraet, quelle, nummer, name, vorname, nachname, geburtsdatum, status, erstellt, bilder_zeit) VALUES ('PH99000001', '1.2.999.1', 'frei', 0, 'import', '000815', 'Hanna Probe', 'Hanna', 'Probe', '1961-02-03', 'uebertragen', ?, ?)")->execute([$alt, $alt]);
+$pdo->prepare("INSERT INTO studien (nr, uid, art, geraet, quelle, nummer, name, vorname, nachname, geburtsdatum, status, erstellt, bilder_zeit) VALUES ('PH99000002', '1.2.999.2', 'carotis', 0, 'hand', '4711', 'Ösel Übermann', 'Ösel', 'Übermann', '1950-01-01', 'uebertragen', ?, ?)")->execute([time() - 3 * 86400, time() - 3 * 86400]);
+$o = aufruf($dir, '/sono/?bereich=alle', ALLE);
+check(str_contains($o, 'Übermann') && !str_contains($o, 'Hanna Probe') && str_contains($o, 'Letzte 14 Tage'), 'linke Liste nur 14 Tage');
+$o = aufruf($dir, '/sono/?bereich=alle&q=815', ALLE);
+check(str_contains($o, 'Hanna Probe') && str_contains($o, 'Importiert') && !str_contains($o, 'Übermann') && str_contains($o, 'Suche aufheben'), 'Suche links über alle Untersuchungen (Nummer ohne Nullen)');
+check(str_contains(aufruf($dir, '/sono/?q=übermann', ALLE), 'Ösel Übermann'), 'Suche mit Umlaut, ohne Groß-/Kleinschreibung');
+$o = aufruf($dir, '/sono/vorgaenge', ALLE);
+check(str_contains($o, 'aria-current="page"') && str_contains($o, 'so-vg-tabelle') && str_contains($o, 'Hanna Probe') && str_contains($o, 'Übermann') && str_contains($o, '>Importiert<') && str_contains($o, '03.05.2019'), 'Vorgänge zeigen alle Untersuchungen');
+$o = aufruf($dir, '/sono/vorgaenge?stand=import', ALLE);
+check(str_contains($o, 'Hanna Probe') && !str_contains($o, 'Übermann'), 'Filter Importiert');
+$o = aufruf($dir, '/sono/vorgaenge?zeit=jahr&tag=2019-07-01', ALLE);
+check(str_contains($o, 'Hanna Probe') && !str_contains($o, 'Übermann') && str_contains($o, '1 Untersuchung'), 'Filter Jahr');
+$o = aufruf($dir, '/sono/vorgaenge?q=03.02.1961&art=frei', ALLE);
+check(str_contains($o, 'Hanna Probe') && !str_contains($o, 'Übermann'), 'Suche nach Geburtsdatum, Art übernommen');
+check(str_contains(aufruf($dir, '/sono/vorgaenge?q=niemand', ALLE), 'Keine Untersuchung für diese Auswahl'), 'leere Suche');
+check(code(aufruf($dir, '/sono/vorgaenge', 'bausteine')) === 403, 'Vorgänge nur mit Recht auf Untersuchungen');
 echo "Sono: Seiten in Ordnung\n";

@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.22.0-beta.226",
+    "punkte": [
+      {"titel": "Kasse: neue Rechnung sofort da", "text": "Eine gerade aus T2med gedruckte Rechnung erscheint in der offenen Kasse nach ein bis zwei Sekunden. Die Zahl an „Kasse“ in der Seitenleiste zählt nur noch offene Rechnungen.", "link": "/kasse/", "modul": "kasse"},
+      {"titel": "Sono: Vorgänge mit allen Untersuchungen", "text": "Unter „Vorgänge“ stehen alle Untersuchungen in einer Tabelle, auch die übernommenen alten (Marke „Importiert“), mit Zeitraum, Stand und Suche. Links stehen nur noch die letzten 14 Tage und alle offenen; Enter im Suchfeld sucht in allen.", "link": "/sono/vorgaenge", "modul": "sono"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.225",
     "punkte": [
       {"titel": "Kasse: schneller", "text": "Die Startseite der Kasse lädt die Rechnungsliste schneller, und Rechnungen ohne Textebene werden mit allen Prozessorkernen gleichzeitig gelesen.", "link": "/kasse/", "modul": "kasse"}

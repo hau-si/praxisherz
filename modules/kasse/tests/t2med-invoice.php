@@ -127,7 +127,14 @@ try {
     // Abgelehnter Druck landet maskiert in der Übersicht; eingegangene Rechnungen zeigen nur Initialen.
     $cfg = configuration(); $dirs[] = $cfg->get('app', 'state_dir'); $app = new App($cfg); $app->db->migrate();
     rejects(fn() => $app->inboxReceive("%PDF-1.4\nkein lesbarer Inhalt"), 'Unlesbares PDF übernommen');
+    check(App::eingangStand($cfg->get('app', 'state_dir')) === '', 'Klingel ohne neue Rechnung');
     $app->storeInvoice(T2medInvoice::parse(invoiceText(), 100000));
+    $klingel = App::eingangStand($cfg->get('app', 'state_dir'));
+    $k2 = configuration(); $dirs[] = $k2->get('app', 'state_dir'); $a2 = new App($k2); $a2->db->migrate();
+    $a2->storeInvoice(T2medInvoice::parse(invoiceText(), 100000));
+    $vorher = App::eingangStand($k2->get('app', 'state_dir'));
+    $a2->storeInvoice(T2medInvoice::parse(invoiceText(number: 'RE2026-0043'), 100000));
+    check($klingel !== '' && $vorher !== '' && App::eingangStand($k2->get('app', 'state_dir')) !== $vorher, 'Klingel ändert sich nicht bei neuer Rechnung');
     $view = KienzleKasse\InboxOverview::build($app->db, $cfg);
     check(count($view['items']) === 1 && $view['items'][0]['status'] === 'offen' && $view['items'][0]['patient'] === 'Erika Musterfrau' && $view['items'][0]['birthdate'] === '1980-04-12' && $view['items'][0]['deletable'], 'Eingangsübersicht falsch');
     check(count($view['rejected']) === 1 && $view['rejected'][0]['reason'] !== '', 'Abgelehnter Druck nicht protokolliert');

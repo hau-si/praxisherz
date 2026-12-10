@@ -38,13 +38,23 @@
   // ---- Suche in der Liste ----------------------------------------------------------------------------------------------------
   var suche = document.getElementById('so-suche');
   if (suche) {
+    // Jedes Wort muss vorkommen (wie Studien::passtSuche); Nummern auch ohne führende Nullen.
     var filtern = function () {
-      var w = suche.value.trim().toLowerCase();
-      document.querySelectorAll('#so-liste .vg-zeile').forEach(function (z) { z.hidden = w !== '' && (z.getAttribute('data-suche') || '').indexOf(w) < 0; });
+      var woerter = suche.value.trim().toLowerCase().split(/[\s,]+/).filter(Boolean).map(function (w) { return /^\d+$/.test(w) ? (w.replace(/^0+/, '') || '0') : w; });
+      var sichtbar = 0;
+      document.querySelectorAll('#so-liste .vg-zeile').forEach(function (z) {
+        var heu = z.getAttribute('data-suche') || '';
+        z.hidden = !woerter.every(function (w) { return heu.indexOf(w) >= 0; });
+        if (!z.hidden) sichtbar++;
+      });
+      var kein = document.querySelector('#so-spalte .so-keintreffer');
+      if (kein) kein.hidden = !(woerter.length && sichtbar === 0 && document.querySelector('#so-liste .vg-zeile'));
     };
     suche.addEventListener('input', filtern);
     if (suche.value !== '') filtern();   // Sprung aus der Suche der Seitenleiste (?q=)
   }
+  // Auswahlfelder der Vorgänge wirken sofort
+  document.querySelectorAll('select[data-so-sofort]').forEach(function (s) { s.addEventListener('change', function () { s.form.submit(); }); });
 
   // ---- Befund ----------------------------------------------------------------------------------------------------
   var form = document.getElementById('so-befund');

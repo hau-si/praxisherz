@@ -392,3 +392,15 @@ $('pk-name-knopf').onclick = akteOeffnen;
 document.querySelectorAll('.pk-tab').forEach(b => { b.onclick = () => tabWaehlen(b.dataset.tab); });
 liste(); tag(); einrichtung();
 setInterval(() => { if (!document.hidden) { liste(true); tag(true); } }, 15000);
+// Klingel des Rechnungseingangs: neue Rechnung ⇒ Liste sofort neu (statt erst nach bis zu 15 s). Der Wert kommt ohne Datenbank.
+let klingel = null;
+setInterval(async () => {
+  if (document.hidden) return;
+  try {
+    const antwort = await fetch(BASE + 'eingang-stand', {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1'}});
+    if (!antwort.ok) return;
+    const stand = (await antwort.json()).stand || '';
+    if (klingel !== null && stand !== klingel) { liste(true); tag(true); }
+    klingel = stand;
+  } catch { /* beim nächsten Mal */ }
+}, 2000);

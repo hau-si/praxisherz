@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.226
+
+- „Neu in Praxisherz“: Kasse zeigt neue Rechnungen sofort, Zahl in der Seitenleiste nur für offene Rechnungen (Kasse beta.111).
+- Suche der Seitenleiste: „Vorgänge (alle Untersuchungen)“ in Sono, Patientensuche springt in die Vorgänge von Sono (Sono beta.22). „Neu in Praxisherz“, Versionstabelle im README.
+
 ## 0.22.0-beta.225
 
 - „Neu in Praxisherz“: Kasse schneller (Kasse beta.110). Versionstabelle im README. Sonst keine Änderung an der Basis.

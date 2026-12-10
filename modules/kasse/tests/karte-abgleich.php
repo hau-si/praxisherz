@@ -47,6 +47,7 @@ $netz->stoerung['status'] = true;
 pruefe($app->poll($anna, $erste['id'])['payment_status'] === 'unknown', 'Ohne Antwort von SumUp freigegeben');
 unset($netz->stoerung['status']);
 pruefe(in_array('Kartenzahlung ungeklärt', titel($app), true), 'Hinweis auf das belegte Terminal fehlt');
+pruefe(array_sum(array_column($app->hinweise('/kasse'), 'zahl')) === 0, 'Zahl am Menüeintrag zählt mehr als offene Rechnungen');
 $app->db->query('UPDATE payments SET checked_at = 0 WHERE id = ?', [$erste['id']]);
 $stand = $app->poll($anna, $erste['id']);
 $zeile = zahlungZeile($app, $erste['id']);
