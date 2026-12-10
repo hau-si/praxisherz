@@ -1,6 +1,6 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
-## 0.1.0-beta.47
+## 0.1.0-beta.48
 
 - **Symbol und Farbe je Fragebogen** (Wunsch des Nutzers, Wahl: Entwurf C): im Editor links neben dem Titel ein Knopf, der eine Übersicht der Symbole
   (Medizin, Sonographie, Allgemein) und 20 Farben aufklappt. Das Symbol steht in den Kacheln „Neuen Fragebogen schicken“, klein vor dem Namen des Bogens in der
@@ -8,6 +8,15 @@
   fallen auf „Dokument“ bzw. die Vorgabefarbe zurück. Mitgelieferte Muster zeigen ein passendes Symbol, solange keines gewählt ist (`MUSTER_SYMBOL`, auch in
   vorhandenen Installationen). Geht nicht an den Briefkasten. Die medizinischen Symbole kommen aus der Basis 0.22.0-beta.243; mit älterer Basis bietet der Editor nur
   die vorhandenen an. Nur in der Vorschau (Chromium) geprüft, nicht auf der VM.
+
+## 0.1.0-beta.47
+
+- **Muster „Aufnahmebogen Privatpatienten“ neu sortiert (Wunsch des Nutzers):** Grund und Hausarzt, Kontakt, Beruf, Gesundheit (Schwangerschaft,
+  Erkrankungen, Operationen, Medikamente, Allergien, Rauchen mit Packungsjahren, Größe/Gewicht/BMI), Mitteilung, dann Versicherung, Rechnungsempfänger,
+  Rechnungsversand, GOÄ-Hinweis, Einwilligung PVS und Unterschrift. Sprachfassungen in derselben Reihenfolge. E-Mail und Telefon werden nur einmal
+  gefragt; die Hilfetexte sagen, dass dorthin auch Rechnung bzw. SMS-Passwort gehen (`Rechnungsversand::wahl` nimmt die ersten des Bogens).
+  Übersetzung „no memories“ → „no reminders“ (Englisch, Ukrainisch). Vorhandene Installationen bekommen das geänderte Muster nur über „Muster neu
+  hinzufügen“. Nicht auf der VM geprüft.
 
 ## 0.1.0-beta.46
 
