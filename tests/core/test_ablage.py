@@ -626,6 +626,21 @@ class Verbindungen(Umgebung):
         s = json.loads((self.t / 'state-verb' / 'status.json').read_text())
         self.assertTrue(s['letzte']['ok'])
 
+    def test_marke_arbeitet_waehrend_des_auftrags(self):
+        """Die Auftragsdatei ist beim Ausführen schon weg; die Marke hält die Seite Verbindungen so lange auf „wird übernommen“."""
+        self.registry()
+        marke = self.t / 'state-verb' / self.vb.ARBEITET
+        gesehen = []
+
+        def dispatch(config, req):
+            gesehen.append(marke.is_file() and json.loads(marke.read_text())['seit'] > 0)
+            return 'ok'
+        (self.t / 'anfragen' / 'verbindungen-0000000000000001-00000000000000aa.json').write_text(json.dumps({'action': 'x'}))
+        with mock.patch.object(self.vb, 'dispatch', side_effect=dispatch):
+            self.vb.handle()
+        self.assertEqual(gesehen, [True])
+        self.assertFalse(marke.exists())
+
     def test_auftrag_fremder_benutzer_wird_verworfen(self):
         self.registry()
         ordner = self.t / 'anfragen'

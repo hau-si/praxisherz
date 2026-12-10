@@ -1,11 +1,28 @@
 [
   {
-    "version": "0.22.0-beta.240",
+    "version": "0.22.0-beta.241",
     "punkte": [
       {
         "titel": "Mitteilungen bei Google",
         "text": "Aktive Mitteilungen der Homepage können zusätzlich als Beitrag im Google-Unternehmensprofil erscheinen – mit dem Knopf „Mehr erfahren“, der auf Ihre Homepage führt. Einschalten unter Homepage → Einrichtung → Google-Beiträge.",
         "link": "/homepage/einrichtung#google",
+        "modul": "homepage"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.240",
+    "punkte": [
+      {
+        "titel": "Verbindungen zeigen den Stand sofort",
+        "text": "Nach der Anmeldung bei Google oder Gmail aktualisiert sich die Seite Verbindungen von selbst, sobald die Verbindung übernommen ist.",
+        "link": "/verwaltung/verbindungen",
+        "modul": "admin"
+      },
+      {
+        "titel": "Vertretungspraxen auf der Homepage",
+        "text": "Mitteilungen zu Schließungen nennen vor der Liste jetzt „Vertretungspraxis:“ bzw. „Vertretungspraxen:“.",
+        "link": "/homepage/",
         "modul": "homepage"
       }
     ]

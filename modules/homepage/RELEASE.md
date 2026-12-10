@@ -1,13 +1,18 @@
 # Release-Notizen Homepage
 
-## 0.1.0-beta.31
+## 0.1.0-beta.32
 
 - **Mitteilungen als Google-Beiträge** (Wunsch des Nutzers, Entwurf C): Homepage → Einrichtung → Google-Beiträge schaltet ein, welche aktiven
   Mitteilungen zusätzlich im Google-Unternehmensprofil erscheinen (Impfstoff, freie Texte, automatische aus den Öffnungszeiten). Jeder Beitrag hat den Knopf
   „Mehr erfahren“ mit dem Link zur Homepage (nur https). Endet oder schaltet man eine Mitteilung aus, verschwindet der Beitrag. Kleines „G“ an Mitteilungen
   bei Google (Farbe nach Zustand), Liste mit Stand, Hinweis bei Fehlern. `src/Google.php` legt die Liste über die Verbindung `google_beitraege` der Basis ab
-  (jede Minute bei Änderung, auch beim Tageswechsel); das Modul spricht nie selbst mit Google. **Braucht Basis 0.22.0-beta.240** (zuerst die Basis aktualisieren).
+  (jede Minute bei Änderung, auch beim Tageswechsel); das Modul spricht nie selbst mit Google. **Braucht Basis 0.22.0-beta.241** (zuerst die Basis aktualisieren).
   Nicht gegen das echte Google und nicht auf der VM geprüft.
+
+## 0.1.0-beta.31
+
+- Automatische Mitteilungen zu Schließungen nennen vor der Liste der Vertretung „Vertretungspraxis:“ bzw. „Vertretungspraxen:“ (Feld `liste` der
+  Darstellung, `Zeiten::listentitel`); Text steht jetzt vor der Liste. Plugin 0.9.1 (kommt über die automatische Aktualisierung). Nicht mit echtem WordPress geprüft.
 
 ## 0.1.0-beta.30
 

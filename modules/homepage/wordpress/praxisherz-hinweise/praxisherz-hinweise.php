@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.9.0
+ * Version: 0.9.1
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -29,7 +29,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.9.0');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.9.1');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
@@ -124,7 +124,7 @@ function praxisherz_hinweise_bereinigen($daten): ?array {
             if ($p !== '') $punkte[] = $p;
         }
         $out[] = ['id' => $h['id'], 'art' => $h['art'], 'titel' => praxisherz_hinweise_text($h['titel'] ?? '', 200), 'kurz' => praxisherz_hinweise_text($h['kurz'] ?? '', 600),
-            'text' => praxisherz_hinweise_text($h['text'] ?? '', 1000), 'punkte' => $punkte, 'von' => praxisherz_hinweise_datum($h['von'] ?? ''),
+            'text' => praxisherz_hinweise_text($h['text'] ?? '', 1000), 'punkte' => $punkte, 'liste' => praxisherz_hinweise_text($h['liste'] ?? '', 60), 'von' => praxisherz_hinweise_datum($h['von'] ?? ''),
             'bis' => praxisherz_hinweise_datum($h['bis'] ?? ''), 'orte' => $orte,
             'farbe' => in_array($h['farbe'] ?? '', PRAXISHERZ_HINWEISE_FARBEN, true) ? $h['farbe'] : PRAXISHERZ_HINWEISE_FARBE_ZUR_ART[$h['art']],
             'symbol' => is_string($h['symbol'] ?? null) && array_key_exists($h['symbol'], PRAXISHERZ_HINWEISE_SYMBOLE) ? $h['symbol'] : PRAXISHERZ_HINWEISE_SYMBOL_ZUR_ART[$h['art']]];
@@ -287,10 +287,13 @@ function praxisherz_hinweise_html(array $h, string $ort, ?string $heute = null):
     if ($ort === 'leiste') return '<div' . $attr . ' role="note">' . $svg . '<span class="ph-kurz">' . esc_html($h['kurz']) . '</span></div>';
     $inhalt = '';
     if ($h['titel'] !== '') $inhalt .= '<strong class="ph-titel" id="ph-titel-' . esc_attr($ort . '-' . $h['id']) . '">' . $svg . '<span>' . esc_html($h['titel']) . '</span></strong>';
-    if ($h['punkte']) $inhalt .= '<ul class="ph-punkte"><li>' . implode('</li><li>', array_map('esc_html', $h['punkte'])) . '</li></ul>';
-    if ($h['text'] !== '') $inhalt .= '<p class="ph-text">' . nl2br(esc_html($h['text'])) . '</p>';
+    // Ab 0.9.1: mit Überschrift der Liste („Vertretungspraxen:“) erst der Text, dann Überschrift und Punkte.
+    $titel = (string)($h['liste'] ?? '');
+    $liste = $h['punkte'] ? ($titel !== '' ? '<p class="ph-liste">' . esc_html($titel) . '</p>' : '') . '<ul class="ph-punkte"><li>' . implode('</li><li>', array_map('esc_html', $h['punkte'])) . '</li></ul>' : '';
+    $text = $h['text'] !== '' ? '<p class="ph-text">' . nl2br(esc_html($h['text'])) . '</p>' : '';
+    $inhalt .= $titel !== '' ? $text . $liste : $liste . $text;
     if ($ort === 'fenster') {
-        $stand = substr(md5($h['kurz'] . $h['text'] . implode('|', $h['punkte'])), 0, 8);
+        $stand = substr(md5($h['kurz'] . $h['text'] . $titel . implode('|', $h['punkte'])), 0, 8);
         return '<div' . $attr . ' data-stand="' . $stand . '" role="dialog" aria-modal="true" aria-labelledby="ph-titel-fenster-' . esc_attr($h['id']) . '">'
             . '<div class="ph-fenster-box"><button type="button" class="ph-zu" aria-label="Schließen">&times;</button>' . $inhalt . '</div></div>';
     }

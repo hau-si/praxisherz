@@ -1079,9 +1079,22 @@ def _lesen(pfad: Path, uid: int) -> bytes | None:
     return raw
 
 
+ARBEITET = 'arbeitet.json'
+
+
 def _einer(raw: bytes | None) -> None:
+    """Einen Auftrag ausführen. Die Auftragsdatei ist da schon weg; damit die Seite Verbindungen trotzdem weiter „wird übernommen“
+    zeigt und sich neu lädt (Anmeldung bei Google dauert einige Sekunden), liegt währenddessen die Marke „arbeitet.json“ im Stand-Ordner."""
     with sperre():
-        _handle(raw)
+        marke = STATE / ARBEITET
+        try:
+            _write(marke, {'seit': int(time.time())}, 0o644)
+        except OSError:
+            pass
+        try:
+            _handle(raw)
+        finally:
+            marke.unlink(missing_ok=True)
 
 
 def _handle(raw: bytes | None) -> None:
