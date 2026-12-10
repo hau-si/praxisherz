@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// Haken des Moduls telefon (laufen als ks-telefon, nie als root): install, update, remove, busy, health.
+// Haken des Moduls telefon (laufen als ks-telefon, nie als root): install, update, remove, busy, health, ki.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 use KienzleTelefon\Anlage;
 
@@ -15,6 +15,12 @@ try {
             try { Anlage::auftrag('erzeugen'); } catch (InvalidArgumentException) {}
         }
         echo "Telefon bereit.\n";
+        exit(0);
+    }
+    if ($haken === 'ki') {
+        // Dienst kienzle-telefon-ki (jede Minute): neue Anliegen automatisch an die KI. Nur Zahlen ins Protokoll, nie Inhalte.
+        [$ok, $fehler] = KienzleTelefon\Ki::automatisch(tf_modul());
+        if ($ok || $fehler) echo "KI automatisch: $ok erledigt, $fehler fehlgeschlagen.\n";
         exit(0);
     }
     if ($haken === 'remove') exit(0);   // Einstellungen bleiben im Datenordner
