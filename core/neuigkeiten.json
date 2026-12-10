@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.22.0-beta.242",
+    "punkte": [
+      {"titel": "Gestempelt und gewertet", "text": "Unter Personal → Meine Zeit steht je Tag die gestempelte und die gewertete Zeit. Ein Klick auf die gewertete Zeit zeigt, wie gerechnet wurde, etwa welche Pause abgezogen wurde.", "link": "/personal/#zeiten", "modul": "personal"},
+      {"titel": "Zeitmodelle und Überstunden", "text": "Unter Personal → Einstellungen → Zeitmodelle legen Sie fest, ab wann und bis wann Arbeitszeit zählt, z. B. erst ab 7 Uhr. Zeit außerhalb zählt, wenn Sie sie unter Team → Zeiten als Überstunden freigeben.", "link": "/personal/einstellungen#zeitmodelle", "modul": "personal"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.241",
     "punkte": [
       {

@@ -223,9 +223,34 @@ try {
                 case 'zeit-akte':
                     $darf($r['zeiten']);
                     Zeiten::teilnahme($ma, ($_POST['zeit'] ?? '') === '1', $wer);
+                    if (isset($_POST['zeitmodell'])) Zeiten::zuordnen($ma, $_POST['zeitmodell'], $wer);
                     if (($_POST['chip_weg'] ?? '') === '1') Zeiten::chipSetzen($ma, '', $wer);
                     elseif (is_string($_POST['chip'] ?? null) && trim($_POST['chip']) !== '') Zeiten::chipSetzen($ma, $_POST['chip'], $wer);
                     pe_weiter($akte($ma, 'zeiten'), 'zeit-akte');
+                case 'zeitmodell':
+                    $darf($r['zeiten']);
+                    try { Zeiten::modellSpeichern($id, $_POST); } catch (InvalidArgumentException $e) { pe_weiter($base . '/einstellungen?zm=' . $id . '#zeitmodelle', '', $e->getMessage()); }
+                    pe_weiter($base . '/einstellungen#zeitmodelle', 'zeitmodell');
+                case 'zeitmodell-loeschen':
+                    $darf($r['zeiten']);
+                    Zeiten::modellLoeschen($id);
+                    pe_weiter($base . '/einstellungen#zeitmodelle', 'zeitmodell-weg');
+                case 'zeitmodell-vorgabe':
+                    $darf($r['zeiten']);
+                    Zeiten::vorgabeSetzen($_POST['zeit_modell'] ?? '0');
+                    pe_weiter($base . '/einstellungen#zeitmodelle', 'zeitmodell-vorgabe');
+                case 'ueberstunden':
+                case 'ueberstunden-weg':
+                    $darf($r['zeiten']);
+                    try {
+                        if ($aktion === 'ueberstunden') {
+                            $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+                            Zeiten::ueberstundenFreigeben($ma, $_POST['tag'] ?? '', $wer, $ich ? (int)$ich['id'] : 0);
+                        } else Zeiten::freigabeZurueck($ma, $_POST['tag'] ?? '', $wer);
+                    } catch (InvalidArgumentException $e) {
+                        pe_weiter($hier, '', $e->getMessage());
+                    }
+                    pe_weiter($hier, $aktion);
                 case 'zeit-speichern':
                     $darf($r['zeiten']);
                     Zeiten::einstellungenSpeichern($_POST);

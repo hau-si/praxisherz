@@ -15,7 +15,7 @@ use InvalidArgumentException;
 final class Zeiten {
     /** Nur für Tests: fester Augenblick. */
     public static ?int $jetzt = null;
-    public const VORGABEN = ['zeit_an' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0', 'zeit_selbst' => '1', 'zeit_frei' => 'woche',
+    public const VORGABEN = ['zeit_an' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0', 'zeit_selbst' => '1', 'zeit_frei' => 'woche', 'zeit_modell' => '0',
         'zeit_karte_kommt' => '0', 'zeit_karte_weiter' => '1'];
     /** Bis wann eine eigene Korrektur ohne Freigabe gilt; alles Ältere (bis zum vorigen Monat) wird ein Antrag. */
     public const FREI = ['nie' => 'nie – jede Korrektur braucht die Freigabe', 'tag' => 'am selben Tag', 'woche' => 'in der laufenden Woche (ab Montag)', 'monat' => 'im laufenden Monat', 'immer' => 'immer (laufender und voriger Monat) – ohne Freigabe'];
@@ -315,8 +315,9 @@ final class Zeiten {
      * anwesend: Kommen bis Gehen; pause: gestempelte Pausen; unterbrechung: Lücken zwischen zwei Anwesenheiten (z. B. Mittag); zaehlt: Ruhepausen ab 15 Minuten aus beidem;
      * ergaenzt: fehlende Pflichtpause, die abgezogen wird (nie unter die Schwelle, ab der sie nötig ist); netto: Arbeitszeit.
      */
-    public static function rechnen(array $eintraege, bool $jugend, int $jetzt): array {
+    public static function rechnen(array $eintraege, bool $jugend, int $jetzt, ?array $rahmen = null, int $freigegeben = 0): array {
         $anwesend = $pause = $zaehlt = $unterbrechung = 0;
+        $vorSek = $nachSek = 0;   // gearbeitete Sekunden vor Beginn bzw. nach Ende des Rahmens (ohne Pausen darin)
         $von = $bis = 0;
         $laeuft = $vergessen = $frei = $geaendert = $nachtrag = false;
         $letztes = 0;
@@ -333,10 +334,15 @@ final class Zeiten {
                 if ($luecke >= self::PAUSE_MIN) { $zaehlt += $luecke; $unterbrechung += $luecke; }
             }
             $anwesend += intdiv($ende - $e['kommt'], 60);
+            [$rAb, $rBis] = self::grenzen($rahmen, (string)($e['tag'] ?? date('Y-m-d', $e['kommt'])));
+            if ($rAb !== null) $vorSek += self::ueberlapp($e['kommt'], $ende, PHP_INT_MIN, $rAb);
+            if ($rBis !== null) $nachSek += self::ueberlapp($e['kommt'], $ende, $rBis, PHP_INT_MAX);
             foreach ($e['pausen'] as $p) {
                 $a = max($p['von'], $e['kommt']);
                 $b = min($p['bis'] ?: $ende, $ende);
                 if ($b <= $a) continue;
+                if ($rAb !== null) $vorSek -= self::ueberlapp($a, $b, PHP_INT_MIN, $rAb);
+                if ($rBis !== null) $nachSek -= self::ueberlapp($a, $b, $rBis, PHP_INT_MAX);
                 $min = intdiv($b - $a, 60);
                 $pause += $min;
                 if ($min >= self::PAUSE_MIN) $zaehlt += $min;
@@ -361,6 +367,21 @@ final class Zeiten {
             $ergaenzt += $netto - $neu;
             $netto = $neu;
         }
+        // Wertungsrahmen: Arbeit außerhalb zählt nur, soweit die Leitung sie als Überstunden freigegeben hat (Pflichtpause wird vorher auf die echte Arbeit gerechnet).
+        $gearbeitet = $netto;
+        $vor = min(intdiv(max(0, $vorSek), 60), $gearbeitet);
+        $nach = min(intdiv(max(0, $nachSek), 60), $gearbeitet - $vor);
+        $draussen = $vor + $nach;
+        $frei_ = min(max(0, $freigegeben), $draussen);
+        $netto = $gearbeitet - $draussen + $frei_;
+        $weg = [['Gestempelt ' . self::uhr($von) . ' – ' . ($laeuft || $vergessen ? ($vergessen ? 'fehlt' : 'läuft') : self::uhr($bis)), $anwesend, '']];
+        if ($unterbrechung > 0) $weg[] = ['Unterbrechung (nicht anwesend, zählt als Pause)', 0, 'hin', $unterbrechung];
+        if ($pause > 0) $weg[] = ['Pause gestempelt', -$pause, ''];
+        if ($ergaenzt > 0) $weg[] = ['Pflichtpause ergänzt', -$ergaenzt, ''];
+        if ($vor > 0) $weg[] = ['Vor Beginn des Rahmens (ab ' . self::minText((int)$rahmen['ab']) . ' Uhr)', -$vor, ''];
+        if ($nach > 0) $weg[] = ['Nach Ende des Rahmens (bis ' . self::minText((int)$rahmen['bis']) . ' Uhr)', -$nach, ''];
+        if ($frei_ > 0) $weg[] = ['Als Überstunden freigegeben', $frei_, 'frei'];
+        $weg[] = ['Gewertet', $netto, 'sum'];
         $warn = [];
         if ($vergessen) $warn[] = ['err', 'Abmeldung fehlt'];
         if ($ergaenzt > 0) $warn[] = ['warn', 'Pause ergänzt: ' . $ergaenzt . ' Min.'];
@@ -368,10 +389,147 @@ final class Zeiten {
         if ($netto > 600) $warn[] = ['err', 'über 10 Stunden'];
         elseif ($jugend && $netto > 480) $warn[] = ['err', 'über 8 Stunden (unter 18)'];
         elseif ($netto > 480) $warn[] = ['opt', 'über 8 Stunden'];
+        if ($draussen > $frei_) $warn[] = ['opt', self::hm($draussen - $frei_) . ' Std. außerhalb des Rahmens'];
+        elseif ($frei_ > 0) $warn[] = ['opt', 'Überstunden freigegeben'];
         if ($nachtrag) $warn[] = ['opt', 'nachgetragen'];
         elseif ($geaendert) $warn[] = ['opt', 'geändert'];
         return ['von' => $von, 'bis' => $laeuft || $vergessen ? 0 : $bis, 'ende' => $bis, 'anwesend' => $anwesend, 'pause' => $pause, 'unterbrechung' => $unterbrechung, 'zaehlt' => $zaehlt, 'pflicht' => $pflicht, 'ergaenzt' => $ergaenzt,
-            'netto' => $netto, 'laeuft' => $laeuft, 'vergessen' => $vergessen, 'warn' => $warn];
+            'netto' => $netto, 'gearbeitet' => $gearbeitet, 'vor' => $vor, 'nach' => $nach, 'draussen' => $draussen, 'frei' => $frei_, 'offen' => $draussen - $frei_,
+            'rahmen' => $rahmen, 'weg' => $weg, 'laeuft' => $laeuft, 'vergessen' => $vergessen, 'warn' => $warn];
+    }
+
+    private static function ueberlapp(int $a, int $b, int $c, int $d): int { return max(0, min($b, $d) - max($a, $c)); }
+
+    /** Zeitpunkte (Unix) der Grenzen des Rahmens an einem Tag; null = keine Grenze. */
+    private static function grenzen(?array $rahmen, string $tag): array {
+        if (!$rahmen) return [null, null];
+        $f = static fn(int $min): ?int => $min < 0 ? null : (int)strtotime($tag . ' ' . self::minText($min) . ':00');
+        return [$f((int)$rahmen['ab']), $f((int)$rahmen['bis'])];
+    }
+
+    /** Minuten seit Mitternacht als „07:00“. */
+    public static function minText(int $min): string { return $min < 0 ? '' : sprintf('%02d:%02d', intdiv($min, 60), $min % 60); }
+
+    /** „07:00“ → 420, leer → −1. */
+    public static function minLesen(mixed $w, string $was): int {
+        $w = is_string($w) ? trim($w) : '';
+        if ($w === '') return -1;
+        if (!preg_match('/^([01]?[0-9]|2[0-3])[:.]([0-5][0-9])$/D', $w, $x)) throw new InvalidArgumentException($was . ': bitte als Uhrzeit wie 07:00 angeben.');
+        return (int)$x[1] * 60 + (int)$x[2];
+    }
+
+    // ---- Zeitmodelle (Wertungsrahmen) und freigegebene Überstunden ---------------------------------------------------------
+
+    public const MODELLE_MAX = 30;
+
+    /** @return list<array{id:int,name:string,ab:int,bis:int}> */
+    public static function modelle(): array {
+        return array_map(fn($r) => ['id' => (int)$r['id'], 'name' => (string)$r['name'], 'ab' => (int)$r['ab'], 'bis' => (int)$r['bis']],
+            self::pdo()->query('SELECT id, name, ab, bis FROM zeitmodelle ORDER BY name COLLATE NOCASE, id')->fetchAll());
+    }
+
+    public static function modell(int $id): ?array {
+        foreach (self::modelle() as $x) if ($x['id'] === $id) return $x;
+        return null;
+    }
+
+    /** Text eines Rahmens: „ab 07:00 bis 19:00“. */
+    public static function rahmenText(array $x): string {
+        $t = trim(($x['ab'] >= 0 ? 'ab ' . self::minText($x['ab']) . ' ' : '') . ($x['bis'] >= 0 ? 'bis ' . self::minText($x['bis']) : ''));
+        return $t === '' ? 'ohne Grenzen' : $t . ' Uhr';
+    }
+
+    public static function modellSpeichern(int $id, array $d): int {
+        $name = trim(is_string($d['name'] ?? null) ? $d['name'] : '');
+        if ($name === '' || mb_strlen($name) > 60) throw new InvalidArgumentException('Bitte einen Namen mit höchstens 60 Zeichen angeben.');
+        $ab = self::minLesen($d['ab'] ?? '', 'Zählt frühestens ab');
+        $bis = self::minLesen($d['bis'] ?? '', 'Zählt höchstens bis');
+        if ($ab >= 0 && $bis >= 0 && $bis <= $ab) throw new InvalidArgumentException('„Höchstens bis“ muss nach „frühestens ab“ liegen.');
+        if ($id > 0) {
+            if (!self::modell($id)) throw new InvalidArgumentException('Dieses Zeitmodell gibt es nicht mehr.');
+            self::pdo()->prepare('UPDATE zeitmodelle SET name = ?, ab = ?, bis = ?, zeit = ? WHERE id = ?')->execute([$name, $ab, $bis, time(), $id]);
+            return $id;
+        }
+        if (count(self::modelle()) >= self::MODELLE_MAX) throw new InvalidArgumentException('Höchstens ' . self::MODELLE_MAX . ' Zeitmodelle.');
+        self::pdo()->prepare('INSERT INTO zeitmodelle (name, ab, bis, zeit) VALUES (?, ?, ?, ?)')->execute([$name, $ab, $bis, time()]);
+        return (int)self::pdo()->lastInsertId();
+    }
+
+    /** Löscht ein Zeitmodell; Personen damit bekommen wieder die Vorgabe der Praxis. */
+    public static function modellLoeschen(int $id): void {
+        self::pdo()->prepare('UPDATE mitarbeiter SET zeitmodell = 0 WHERE zeitmodell = ?')->execute([$id]);
+        self::pdo()->prepare('DELETE FROM zeitmodelle WHERE id = ?')->execute([$id]);
+        if ((int)self::einstellung('zeit_modell') === $id) Speicher::einstellen('zeit_modell', '0');
+    }
+
+    /** Vorgabe der Praxis für alle ohne eigenes Zeitmodell (0 = ohne Rahmen). */
+    public static function vorgabeSetzen(mixed $w): void {
+        $id = is_numeric($w) ? (int)$w : 0;
+        Speicher::einstellen('zeit_modell', (string)($id > 0 && self::modell($id) ? $id : 0));
+    }
+
+    /** Zeitmodell einer Person: 0 = Vorgabe der Praxis, −1 = ohne Rahmen, sonst Kennung. */
+    public static function zuordnen(int $ma, mixed $w, array $wer): void {
+        $m = Personal::mitarbeiter($ma);
+        if (!$m) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
+        $id = is_numeric($w) ? (int)$w : 0;
+        if ($id > 0 && !self::modell($id)) throw new InvalidArgumentException('Dieses Zeitmodell gibt es nicht mehr.');
+        if ($id < -1) $id = 0;
+        if ((int)($m['zeitmodell'] ?? 0) === $id) return;
+        self::pdo()->prepare('UPDATE mitarbeiter SET zeitmodell = ? WHERE id = ?')->execute([$id, $ma]);
+        Personal::merken($ma, $wer, 'Zeitmodell: ' . ($id === 0 ? 'Vorgabe der Praxis' : ($id === -1 ? 'ohne Rahmen' : self::modell($id)['name'])));
+    }
+
+    /** Wirksamer Rahmen einer Person (null = alles zählt). */
+    public static function rahmen(array $m): ?array {
+        $id = (int)($m['zeitmodell'] ?? 0);
+        if ($id === 0) $id = (int)self::einstellung('zeit_modell');
+        $x = $id > 0 ? self::modell($id) : null;
+        return $x && ($x['ab'] >= 0 || $x['bis'] >= 0) ? $x : null;
+    }
+
+    /** @return array<string,array> Tag → Freigabe (minuten, name, zeit) */
+    public static function freigegeben(int $ma, string $von, string $bis): array {
+        $st = self::pdo()->prepare('SELECT * FROM zeit_freigaben WHERE mitarbeiter = ? AND tag >= ? AND tag <= ?');
+        $st->execute([$ma, $von, $bis]);
+        $out = [];
+        foreach ($st->fetchAll() as $r) $out[(string)$r['tag']] = ['minuten' => (int)$r['minuten'], 'name' => (string)$r['name'], 'zeit' => (int)$r['zeit']];
+        return $out;
+    }
+
+    /** Gibt die Zeit außerhalb des Rahmens an einem Tag als Überstunden frei (nur Recht „zeiten“, nie die eigene). */
+    public static function ueberstundenFreigeben(int $ma, mixed $tag, array $wer, int $eigene): int {
+        $m = Personal::mitarbeiter($ma);
+        if (!$m) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
+        if ($ma === $eigene) throw new InvalidArgumentException('Eigene Überstunden gibt eine andere Person frei.');
+        if (!is_string($tag) || !preg_match('/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/D', $tag)) throw new InvalidArgumentException('Tag fehlt.');
+        $t = self::tage($m, $tag, $tag)[$tag] ?? null;
+        if (!$t || $t['draussen'] <= 0) throw new InvalidArgumentException('An diesem Tag liegt keine Zeit außerhalb des Rahmens.');
+        if ($t['laeuft']) throw new InvalidArgumentException('Der Tag läuft noch. Bitte nach dem Gehen freigeben.');
+        self::pdo()->prepare('INSERT INTO zeit_freigaben (mitarbeiter, tag, minuten, zeit, login, name) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (mitarbeiter, tag) DO UPDATE SET minuten = excluded.minuten, zeit = excluded.zeit, login = excluded.login, name = excluded.name')
+            ->execute([$ma, $tag, $t['draussen'], time(), (string)$wer['login'], (string)$wer['name']]);
+        Personal::merken($ma, $wer, 'Überstunden freigegeben: ' . Personal::d($tag) . ', ' . self::hm($t['draussen']) . ' Std.');
+        return $t['draussen'];
+    }
+
+    public static function freigabeZurueck(int $ma, mixed $tag, array $wer): void {
+        if (!is_string($tag)) return;
+        $st = self::pdo()->prepare('DELETE FROM zeit_freigaben WHERE mitarbeiter = ? AND tag = ?');
+        $st->execute([$ma, $tag]);
+        if ($st->rowCount() > 0) Personal::merken($ma, $wer, 'Freigabe der Überstunden zurückgenommen: ' . Personal::d($tag));
+    }
+
+    /** Tage mit Zeit außerhalb des Rahmens, die noch niemand freigegeben hat (alle aktiven Teilnehmer, ab $von). */
+    public static function ausserhalbOffen(string $von, ?int $jetzt = null): array {
+        $jetzt ??= self::jetzt();
+        $heute = date('Y-m-d', $jetzt);
+        $out = [];
+        foreach (Personal::liste(true, $heute) as $m) {
+            if ((int)$m['zeit'] !== 1 || !self::rahmen($m)) continue;
+            foreach (self::tage($m, $von, $heute, $jetzt) as $tag => $t) if ($t['offen'] > 0 && !$t['laeuft']) $out[] = ['m' => $m, 'tag' => $tag, 't' => $t];
+        }
+        usort($out, fn($a, $b) => strcmp($b['tag'], $a['tag']));
+        return $out;
     }
 
     /**
@@ -383,9 +541,12 @@ final class Zeiten {
         $je = [];
         foreach (self::eintraege((int)$m['id'], $von, $bis) as $e) $je[$e['tag']][] = $e;
         $st = self::pdo()->prepare('SELECT MAX(geht) FROM zeiten WHERE mitarbeiter = ? AND geloescht = 0 AND tag < ? AND geht > 0');
+        $rahmen = self::rahmen($m);
+        $frei = $rahmen ? self::freigegeben((int)$m['id'], $von, $bis) : [];
         $out = [];
         foreach ($je as $tag => $liste) {
-            $t = self::rechnen($liste, self::jugend($m, $tag), $jetzt);
+            $t = self::rechnen($liste, self::jugend($m, $tag), $jetzt, $rahmen, $frei[$tag]['minuten'] ?? 0);
+            if (isset($frei[$tag])) $t['freigabe'] = $frei[$tag];
             $st->execute([$m['id'], $tag]);
             $vorher = (int)$st->fetchColumn();
             if ($vorher > 0 && $t['von'] > 0 && $t['von'] - $vorher < self::RUHEZEIT * 60) {
@@ -682,17 +843,17 @@ final class Zeiten {
             if ($t !== '' && str_contains('=+-@', $t[0]) && !preg_match('/^-?[0-9]+(,[0-9]+)?$/D', $t)) $t = "'" . $t;   // keine Formeln aus Namen oder Hinweisen
             return '"' . str_replace('"', '""', $t) . '"';
         };
-        $zeilen = [['Personalnummer', 'Name', 'Datum', 'Wochentag', 'Kommen', 'Gehen', 'Pause gestempelt (Min.)', 'Pause ergänzt (Min.)', 'Arbeitszeit (Std.:Min.)', 'Arbeitszeit (Stunden)', 'Hinweise']];
+        $zeilen = [['Personalnummer', 'Name', 'Datum', 'Wochentag', 'Kommen', 'Gehen', 'Pause gestempelt (Min.)', 'Pause ergänzt (Min.)', 'Außerhalb des Rahmens nicht gewertet (Min.)', 'Arbeitszeit (Std.:Min.)', 'Arbeitszeit (Stunden)', 'Hinweise']];
         foreach (Personal::liste(null, $bis) as $m) {
             if ($nur !== null && (int)$m['id'] !== $nur) continue;
             $summe = 0;
             $tage = self::tage($m, $von, $bis);
             foreach ($tage as $tag => $t) {
                 $summe += $t['netto'];
-                $zeilen[] = [$m['personalnr'], $m['name'], Personal::d($tag), self::wochentag($tag), self::uhr($t['von']), self::uhr($t['bis']), (string)$t['pause'], (string)$t['ergaenzt'], self::hm($t['netto']),
+                $zeilen[] = [$m['personalnr'], $m['name'], Personal::d($tag), self::wochentag($tag), self::uhr($t['von']), self::uhr($t['bis']), (string)$t['pause'], (string)$t['ergaenzt'], (string)$t['offen'], self::hm($t['netto']),
                     number_format($t['netto'] / 60, 2, ',', ''), implode(', ', array_column($t['warn'], 1))];
             }
-            if ($tage) $zeilen[] = [$m['personalnr'], $m['name'], 'Summe ' . self::monatText($monat), '', '', '', '', '', self::hm($summe), number_format($summe / 60, 2, ',', ''), ''];
+            if ($tage) $zeilen[] = [$m['personalnr'], $m['name'], 'Summe ' . self::monatText($monat), '', '', '', '', '', '', self::hm($summe), number_format($summe / 60, 2, ',', ''), ''];
         }
         return "\xEF\xBB\xBF" . implode("\r\n", array_map(fn($z) => implode(';', array_map($zelle, $z)), $zeilen)) . "\r\n";
     }

@@ -399,6 +399,30 @@ check(str_contains(ort($o), 'fehler=') && db($dir)->query('SELECT chip FROM mita
 $o = aufruf($dir, '/personal/team?id=1&reiter=zeiten', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeit-akte', 'ma' => '1', 'zeit' => '1', 'chip' => '0004711']));
 check(str_contains(ort($o), 'ok=zeit-akte') && strlen((string)db($dir)->query('SELECT chip FROM mitarbeiter WHERE id = 1')->fetchColumn()) === 64, 'Chip zugeordnet (nur Prüfwert)');
 check(!str_contains(aufruf($dir, '/personal/team?id=1&reiter=zeiten', 'ben', 'eigenes,zeiten'), '0004711'), 'die Chip-Nummer steht nirgends');
+// Zeitmodelle (Entwurf C): anlegen, zuordnen, Rechenweg, Überstunden freigeben
+$o = aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten');
+check(str_contains($o, 'id="zeitmodelle"') && str_contains($o, 'Neues Zeitmodell'), 'Einstellungen: Zeitmodelle');
+aufruf($dir, '/personal/einstellungen', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'zeitmodell', 'id' => '0', 'name' => 'X', 'ab' => '07:00', 'bis' => '']));
+check((int)db($dir)->query('SELECT COUNT(*) FROM zeitmodelle')->fetchColumn() === 0, 'Zeitmodell nur mit Recht');
+$o = aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeitmodell', 'id' => '0', 'name' => 'Bis fünf', 'ab' => '07:00', 'bis' => '17:00']));
+check(str_contains(ort($o), 'ok=zeitmodell') && str_contains(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten'), 'ab 07:00 bis 17:00 Uhr'), 'Zeitmodell gespeichert');
+$zm = (string)db($dir)->query('SELECT id FROM zeitmodelle')->fetchColumn();
+check(str_contains(ort(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeitmodell', 'id' => '0', 'name' => 'Falsch', 'ab' => '18:00', 'bis' => '07:00']))), 'fehler='), 'falscher Rahmen abgelehnt');
+$o = aufruf($dir, '/personal/team?id=1&reiter=zeiten', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeit-akte', 'ma' => '1', 'zeit' => '1', 'chip' => '', 'zeitmodell' => $zm]));
+check(str_contains(ort($o), 'ok=zeit-akte') && db($dir)->query('SELECT zeitmodell FROM mitarbeiter WHERE id = 1')->fetchColumn() == $zm, 'Zeitmodell zugeordnet');
+$o = aufruf($dir, '/personal/team?id=1&reiter=zeiten&monat=2026-12', 'ben', 'eigenes,zeiten');
+check(str_contains($o, 'So wurde gerechnet') && str_contains($o, 'Nach Ende des Rahmens (bis 17:00 Uhr)') && str_contains($o, 'name="aktion" value="ueberstunden"') && str_contains($o, 'Zeitmodell <strong>Bis fünf</strong>'), 'Rechenweg mit Freigabeknopf');
+check(str_contains(aufruf($dir, '/personal/team?ansicht=zeiten', 'ben', 'eigenes,zeiten'), 'id="ausserhalb"'), 'Karte „außerhalb des Rahmens“');
+$tag = (string)db($dir)->query('SELECT tag FROM zeiten WHERE id = 1')->fetchColumn();
+aufruf($dir, '/personal/team?id=1&reiter=zeiten&monat=2026-12', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'ueberstunden', 'ma' => '1', 'tag' => $tag]));
+check((int)db($dir)->query('SELECT COUNT(*) FROM zeit_freigaben')->fetchColumn() === 0, 'Freigabe nur mit Recht');
+$o = aufruf($dir, '/personal/team?id=1&reiter=zeiten&monat=2026-12', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'ueberstunden', 'ma' => '1', 'tag' => $tag]));
+check(str_contains(ort($o), 'ok=ueberstunden') && (int)db($dir)->query('SELECT minuten FROM zeit_freigaben WHERE mitarbeiter = 1')->fetchColumn() === 45, 'Überstunden freigegeben: ' . ort($o));
+check(str_contains(aufruf($dir, '/personal/?monat=2026-12', 'anna', 'eigenes'), 'Als Überstunden freigegeben'), 'Mitarbeiterin sieht die Freigabe im Rechenweg');
+aufruf($dir, '/personal/team?id=1&reiter=zeiten&monat=2026-12', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'ueberstunden-weg', 'ma' => '1', 'tag' => $tag]));
+check((int)db($dir)->query('SELECT COUNT(*) FROM zeit_freigaben')->fetchColumn() === 0, 'Freigabe zurückgenommen');
+aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeitmodell-loeschen', 'id' => $zm]));
+check((int)db($dir)->query('SELECT COUNT(*) FROM zeitmodelle')->fetchColumn() === 0 && (int)db($dir)->query('SELECT zeitmodell FROM mitarbeiter WHERE id = 1')->fetchColumn() === 0, 'Zeitmodell gelöscht');
 // Terminal
 check(str_contains(aufruf($dir, '/personal/terminal', 'anna', 'eigenes'), '#CODE=403'), 'Terminal nur mit Recht');
 $o = aufruf($dir, '/personal/terminal', 'ben', 'terminal');
