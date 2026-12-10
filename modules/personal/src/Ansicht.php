@@ -20,6 +20,8 @@ final class Ansicht {
         'dienst-muster' => 'Als Musterwoche gespeichert.', 'dienst-muster-weg' => 'Musterwoche gelöscht.', 'dienst-muster-kurz' => 'Letzte Woche aus dem Muster entfernt.', 'schicht' => 'Schicht gespeichert.', 'schicht-weg' => 'Schicht gelöscht.', 'tausch-an' => 'Zum Tausch angeboten.', 'tausch-nimmt' => 'Übernommen. Die Praxisleitung bestätigt noch.',
         'tausch-zurueck' => 'Zurückgenommen.', 'tausch-ja' => 'Tausch bestätigt. Der Dienst ist umgetragen.', 'tausch-nein' => 'Tausch abgelehnt.',
         'zeit-akte' => 'Gespeichert.', 'zeit-einst' => 'Zeiterfassung gespeichert.',
+        'zeitmodell' => 'Zeitmodell gespeichert.', 'zeitmodell-weg' => 'Zeitmodell gelöscht. Wer es hatte, bekommt jetzt die Vorgabe der Praxis.', 'zeitmodell-vorgabe' => 'Vorgabe gespeichert.',
+        'ueberstunden' => 'Als Überstunden freigegeben. Die Zeit zählt jetzt mit.', 'ueberstunden-weg' => 'Freigabe zurückgenommen.',
     ];
     /** Pfad → [Knopftext, Seitentitel, Symbol, nötiges Recht]; Einstellungen zuletzt. */
     public const SEITEN = ['/' => ['Meine Zeit', 'Meine Zeit', 'uhr', 'eigenes'], '/dienstplan' => ['Dienstplan', 'Dienstplan', 'liste', 'eigenes'], '/urlaub' => ['Urlaub', 'Urlaub', 'kalender', 'eigenes'], '/team' => ['Team', 'Team', 'team', 'leitung'], '/terminal' => ['Terminal', 'Stempel-Terminal', 'bildschirm', 'terminal'],
@@ -668,7 +670,7 @@ final class Ansicht {
         $o = '<div class="pe">' . self::kopfzeile('/einstellungen') . $meldung . '<div data-einst>';
         $hier = self::u('/einstellungen');
         $betrag = static fn(int $c): string => number_format($c / 100, 2, ',', '.');
-        if (self::$r['zeiten']) $o .= ZeitAnsicht::einstellungen($hier);
+        if (self::$r['zeiten']) $o .= ZeitAnsicht::einstellungen($hier, $get);
         if (self::$r['urlaub']) $o .= UrlaubAnsicht::einstellungen();
         if (self::$r['dienstplan']) $o .= DienstAnsicht::einstellungen();
         if (self::$r['gehalt']) {
