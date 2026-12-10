@@ -323,6 +323,17 @@ Auf der Startseite fragt die Basis mit `?team=1`. Ein Modul darf dann zusätzlic
 - Nur Namen von Mitarbeitenden, **keine Patientendaten**. Die Basis legt diese Daten nicht im Browser ab.
 - Umgesetzt in Tasks (`Ansicht::teamKacheln`) und QM (`Dokumente::teamKacheln`).
 
+## Verschlüsselung der Fragebogen-Antworten (Praxisserver ↔ Briefkasten ↔ Browser)
+
+- **Fassung 1 (bisher, Ersatzverfahren):** Schlüssel der Einladung = SPKI P-256 (91 Byte). Paket `{v:1, epk (65 Byte, unkomprimiert), iv (12), ct}`;
+  ECDH P-256 → HKDF-SHA-256 (Salz = epk, Info `praxisherz-fragebogen-v1`) → AES-256-GCM, Zusatzdaten `praxisherz-fragebogen-v1|<Kennung>`.
+- **Fassung 2 (hybrid, Fragebogen beta.40/Briefkasten beta.11):** Schlüssel = `PHQ1` + X25519 (32 Byte) + ML-KEM-768-Kapselungsschlüssel (1184 Byte),
+  zusammen 1220 Byte. Paket `{v:2, epk (X25519, 32), kem (ML-KEM-Chiffrat, 1088), iv (12), ct}`; Schlüsselmaterial = ML-KEM-Geheimnis ‖ X25519-Geheimnis
+  (je 32 Byte) → HKDF-SHA-256 (Salz = epk ‖ kem, Info `praxisherz-fragebogen-v2`) → AES-256-GCM, Zusatzdaten `praxisherz-fragebogen-v2|<Kennung>`.
+  Geheimer Teil im Modul: JSON `{x: X25519 (32), m: ML-KEM-Seed (64)}`, verschlüsselt mit Zweck `einladung`. ML-KEM rechnet `lib/mlkem.py`
+  (python3-cryptography); ohne das legt das Modul Fassung 1 an.
+- Abdruck im Link = SHA-256 über die rohen Schlüsselbytes (beide Fassungen), Base64url, 22 Zeichen.
+
 ## Anzeige am Unterschriftenpad (Fragebogen → Signatur)
 
 Das Pad gehört dem Modul Signatur. Andere Module zeigen dort etwas nur über den Austauschordner `fragebogen_signatur`:

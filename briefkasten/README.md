@@ -11,8 +11,9 @@ Praxisserver sie abholt (jede Minute), danach werden sie gelöscht.
    kommen nicht hierher. Der Praxisserver verbindet sich dafür selbst (ausgehend, HMAC-unterschrieben); er ist aus dem Internet nicht erreichbar.
 2. **Link:** Hinter dem „#“ im Link steht der Abdruck dieses Schlüssels. Dieser Teil des Links erreicht nie einen Server; passt der Schlüssel im
    Briefkasten nicht dazu, zeigt der Browser nichts an.
-3. **Ausfüllen:** Der Browser des Patienten verschlüsselt die Antworten, bevor sie den Briefkasten erreichen (Web Crypto: ECDH P-256 mit einem
-   Schlüssel nur für diese Sendung, HKDF-SHA-256, AES-256-GCM). Das eingetippte Geburtsdatum geht verschlüsselt mit und wird erst auf dem
+3. **Ausfüllen:** Der Browser des Patienten verschlüsselt die Antworten, bevor sie den Briefkasten erreichen (seit Briefkasten beta.11 hybrid und
+   nachquantensicher: X25519 und ML-KEM-768 zugleich, je mit einem Schlüssel nur für diese Sendung, HKDF-SHA-256, AES-256-GCM; ältere Einladungen
+   ECDH P-256). `pq.js` enthält dafür @noble/post-quantum und @noble/curves (MIT, `pq.LICENSE.txt`). Das eingetippte Geburtsdatum geht verschlüsselt mit und wird erst auf dem
    Praxisserver geprüft. Keine Cookies, kein Speicher im Browser, keine fremden Dienste; gegen massenhaftes Absenden eine kleine Rechenaufgabe im Browser.
 4. **Abholen:** Der Praxisserver fragt jede Minute nach, holt den Geheimtext ab, entschlüsselt ihn und quittiert. Danach löscht der Briefkasten
    die Antwort. Einladungen enden mit ihrem Ablauf, nicht abgeholte Antworten nach 30 Tagen. Protokolliert werden nur Fehler, ohne Inhalt.

@@ -6,7 +6,7 @@ function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER
 $repo = dirname(__DIR__, 3);
 require $repo . '/core/php/modul/Kienzle.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleFragebogen\{Bewertung, Boegen, Einladungen, Muster, Pdf, Postfach, Pruefung, Rechnungsversand, Speicher, Start, Tablets};
+use KienzleFragebogen\{Bewertung, Boegen, Einladungen, Mlkem, Muster, Pdf, Postfach, Pruefung, Rechnungsversand, Speicher, Start, Tablets};
 
 $dir = sys_get_temp_dir() . '/fragebogen-test-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schluessel', 'verbindungen', 'ausgang', 'bk/daten'] as $d) mkdir("$dir/$d", 0700, true);
@@ -147,7 +147,7 @@ function bk(string $url, string $pfad, ?array $daten = null, ?int $zeit = null, 
 }
 /** Browser des Patienten: Rechenaufgabe lösen und Antworten mit formular.js verschlüsseln. */
 function browser(string $repo, string $ticket, int $bits, array $daten, string $schluessel, string $id): array {
-    $js = 'const f = require(process.argv[1]); (async () => { const zahl = await f.rechnen(process.argv[2], +process.argv[3]);'
+    $js = 'require(process.argv[1].replace("formular.js", "pq.js")); const f = require(process.argv[1]); (async () => { const zahl = await f.rechnen(process.argv[2], +process.argv[3]);'
         . ' const paket = await f.verschluesseln(JSON.parse(process.argv[4]), process.argv[5], process.argv[6]); const abdruck = await f.abdruck(process.argv[5]);'
         . ' process.stdout.write(JSON.stringify({zahl, paket, abdruck})); })().catch(e => { console.error(e); process.exit(1); });';
     $p = proc_open(['node', '-e', $js, $repo . '/briefkasten/public/formular.js', $ticket, (string)$bits, json_encode($daten), $schluessel, $id], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r);
@@ -239,10 +239,19 @@ check(in_array('Pruefung', array_map(fn($f) => basename($f, '.php'), glob($repo 
 $patient = ['pid' => 'p-4711', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'telefon' => '0170 1234567', 'email' => 'max@example.org'];
 try { Einladungen::anlegen($k, $cat['id'], $patient, false, 'anna'); check(false, 'ausgeschalteter Bogen verschickt'); } catch (InvalidArgumentException) {}
 try { Einladungen::anlegen($k, $aufnahme['id'], ['geburtsdatum' => ''] + $patient, false, 'anna'); check(false, 'ohne Geburtsdatum'); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), 'Geburtsdatum'), 'Meldung Geburtsdatum'); }
+Speicher::setzen('bk_version', '');
+check(!Einladungen::verfahren()['hybrid'], 'Briefkasten-Version noch unbekannt: Ersatzverfahren');
+Speicher::setzen('bk_version', '0.1.0-beta.10');
+check(Einladungen::verfahren()['grund'] === (Mlkem::verfuegbar() ? 'briefkasten' : 'mlkem'), 'älterer Briefkasten: Ersatzverfahren');
+check(Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel')['ok'] && Speicher::wert('bk_version') === trim((string)file_get_contents($repo . '/briefkasten/VERSION')), 'Abgleich merkt die Version des Briefkastens');
 $neu = Einladungen::anlegen($k, $aufnahme['id'], $patient, true, 'anna');
 check($neu['code'] === '' && preg_match('/^[A-Za-z0-9_-]{22}$/D', $neu['id']) === 1, 'Einladung ohne SMS-Code (Einstellung „nur Geburtsdatum“)');
 $e = Einladungen::eins($neu['id']);
 check($e['status'] === 'neu' && $e['geheim'] !== '' && !str_contains($e['geheim'], 'PRIVATE'), 'geheimer Schlüssel nur verschlüsselt');
+$bund = (string)base64_decode($e['schluessel'], true);
+check(Mlkem::verfuegbar() ? (strlen($bund) === 1220 && str_starts_with($bund, 'PHQ1')) : strlen($bund) === 91, 'neue Einladung: Hybridschlüssel (X25519 + ML-KEM-768), sonst P-256');
+[$ersatzOeff, $ersatzGeheim] = (static function () { Mlkem::$python = '/nonexistent/python3'; try { return Einladungen::schluesselPaar(); } finally { Mlkem::$python = null; } })();
+check(strlen((string)base64_decode($ersatzOeff, true)) === 91 && str_contains($ersatzGeheim, 'PRIVATE'), 'ohne ML-KEM: Ersatzverfahren P-256');
 check(Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel')['ok'] && Einladungen::eins($neu['id'])['status'] === 'offen', 'hochgeladen');
 $db = new PDO('sqlite:' . "$dir/bk/daten/briefkasten.sqlite");
 $roh = (string)$db->query('SELECT inhalt || schluessel || sms FROM einladungen')->fetchColumn();
@@ -257,6 +266,7 @@ check($code === 200 && $auf['titel'] === 'Aufnahmebogen' && $auf['praxis'] === '
 $antworten = ['grund' => 'Kontrolle', 'med' => 'ja', 'medw' => 'Ramipril 5 mg', 'all' => 'nein', 'allw' => 'versteckt', 'erkr' => [0, 2], 'groesse' => '180', 'rauch' => 0];
 $b = browser($repo, $auf['ticket'], $auf['bits'], ['v' => 1, 'id' => $neu['id'], 'geburtsdatum' => '1970-04-01', 'antworten' => $antworten], $auf['schluessel'], $neu['id']);
 check($b['abdruck'] === explode('#', $link)[1], 'Schlüsselabdruck im Browser gleich wie im Link');
+check(($b['paket']['v'] ?? 0) === (Mlkem::verfuegbar() ? 2 : 1) && (!Mlkem::verfuegbar() || strlen((string)base64_decode($b['paket']['kem'], true)) === 1088), 'Browser verschlüsselt hybrid (Fassung 2)');
 [$code, $j] = bk($url, '/f/' . $neu['id'] . '/senden', ['ticket' => $auf['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']]);
 check($code === 400 && str_contains($j['fehler'], 'langsamer'), 'zu schnell abgeschickt');
 [$code, $j] = bk($url, '/f/' . $neu['id'] . '/senden', ['ticket' => $auf['ticket'], 'zahl' => '1', 'webseite' => '', 'paket' => $b['paket']], time() + 20);
@@ -276,6 +286,24 @@ $inhalt = Einladungen::antworten($k, $e);
 check($e['status'] === 'ausgefuellt' && (int)$e['geb_ok'] === 1 && $e['geheim'] === '' && $inhalt['antworten']['medw'] === 'Ramipril 5 mg' && !isset($inhalt['antworten']['allw']), 'entschlüsselt und geprüft');
 check(!str_contains($e['antworten'], 'Ramipril'), 'Antworten verschlüsselt gespeichert');
 check((int)$db->query('SELECT COUNT(*) FROM antworten')->fetchColumn() === 0 && (int)$db->query('SELECT COUNT(*) FROM einladungen')->fetchColumn() === 0, 'nach der Quittung im Briefkasten gelöscht');
+
+// Ersatzverfahren (P-256) weiter lesbar; ein Paket der falschen Fassung wird verworfen (kein Herabstufen).
+Mlkem::$python = '/nonexistent/python3';
+$alt = Einladungen::anlegen($k, $aufnahme['id'], $patient, true, 'anna');
+Mlkem::$python = null;
+check(strlen((string)base64_decode(Einladungen::eins($alt['id'])['schluessel'], true)) === 91, 'Einladung im Ersatzverfahren');
+$hy = Einladungen::anlegen($k, $aufnahme['id'], $patient, true, 'anna');
+check(Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel')['ok'], 'beide hochgeladen');
+foreach ([[$alt['id'], $alt['id'], 1], [$hy['id'], $alt['id'], 0]] as [$ziel, $schl, $soll]) {
+    [, $auf2] = bk($url, '/f/' . $ziel . '/oeffnen', ['code' => '']);
+    $b2 = browser($repo, $auf2['ticket'], $auf2['bits'], ['v' => 1, 'id' => $ziel, 'geburtsdatum' => '1970-04-01', 'antworten' => $antworten], Einladungen::eins($schl)['schluessel'], $ziel);
+    check(($b2['paket']['v'] ?? 0) === 1, 'Paket Fassung 1 bei P-256-Schlüssel');
+    [$code] = bk($url, '/f/' . $ziel . '/senden', ['ticket' => $auf2['ticket'], 'zahl' => $b2['zahl'], 'webseite' => '', 'paket' => $b2['paket']], time() + 20);
+    check($code === 200, 'abgeschickt');
+    $s2 = Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+    check($s2['neu'] === $soll && $s2['verworfen'] === 1 - $soll, ($soll ? 'Ersatzverfahren entschlüsselt' : 'Fassung 1 für Hybrid-Einladung verworfen') . ': ' . json_encode($s2));
+}
+Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id IN (?, ?)')->execute([$alt['id'], $hy['id']]);   // spätere Zählungen bleiben gleich
 $pdf = Pdf::fragebogen($e, $inhalt, 'Praxis Dr. med. Erika Beispiel');
 check(str_starts_with($pdf, '%PDF-1.4') && str_contains($pdf, 'Ramipril 5 mg') && str_contains($pdf, 'Max Mustermann') && str_contains($pdf, '%%EOF'), 'PDF');
 if (trim((string)shell_exec('command -v pdftotext'))) {

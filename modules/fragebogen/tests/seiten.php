@@ -48,6 +48,7 @@ check(str_contains(aufruf($dir, '/fragebogen/vorlagen', 'einladen,lesen'), '#COD
 check(str_contains(aufruf($dir, '/fragebogen/', 'vorlagen'), '#CODE=303'), 'nur Vorlagen: weiter zu den Vorlagen');
 $o = aufruf($dir, '/fragebogen/', 'einladen');
 check(!str_contains($o, '>Ausgefüllt') && str_contains($o, '>Verschickt'), 'ohne „lesen“ keine Antworten');
+check(str_contains($o, 'data-fb-verschluesselung="') && str_contains($o, 'Verschlüsselung neuer Einladungen'), 'Fußzeile zeigt das Verschlüsselungsverfahren');
 
 // Einladen (ohne Briefkasten: angelegt, aber nicht verschickt)
 $bogen = (int)db($dir)->query("SELECT id FROM boegen WHERE muster = 'aufnahme'")->fetchColumn();

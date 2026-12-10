@@ -2,7 +2,8 @@
  * Praxisherz-Briefkasten: Fragebogen für Patienten, eine Frage je Bildschirm.
  * Sicherheit: Der Schlüsselabdruck steht im Link hinter „#“ (erreicht nie einen Server). Der öffentliche Schlüssel der Einladung muss
  * dazu passen, sonst wird nichts angezeigt. Die Antworten werden hier im Browser verschlüsselt (Web Crypto: ECDH P-256 mit einem
- * Schlüssel nur für diese Sendung, HKDF-SHA-256, AES-256-GCM, Zusatzdaten = Kennung der Einladung). Der Briefkasten sieht nur Geheimtext.
+ * Schlüssel nur für diese Sendung, HKDF-SHA-256, AES-256-GCM, Zusatzdaten = Kennung der Einladung; neue Einladungen hybrid mit
+ * X25519 + ML-KEM-768, siehe verschluesseln2). Der Briefkasten sieht nur Geheimtext.
  * Alle Texte werden als Text eingefügt (nie als HTML). Kein Cookie, kein Speicher im Browser, keine fremden Dienste.
  * Ausnahme Tablet der Praxis (tablet.js): Es hinterlegt für diesen Tab (sessionStorage „ph-tablet“) die Rückkehradresse und das schon
  * geprüfte Geburtsdatum; nach dem Absenden oder nach drei Minuten ohne Berührung geht es zurück zum Ruhebild.
@@ -10,6 +11,7 @@
 (function () {
   'use strict';
   var INFO = 'praxisherz-fragebogen-v1';
+  var INFO2 = 'praxisherz-fragebogen-v2';
   var kodierer = new TextEncoder();
   var krypto = (typeof globalThis !== 'undefined' && globalThis.crypto) || (typeof window !== 'undefined' && window.crypto);
 
@@ -32,8 +34,43 @@
     return b64(h).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '').slice(0, 22);
   }
 
-  /** Antworten verschlüsseln; liefert {v:1, epk, iv, ct} (ct mit 16 Byte GCM-Etikett am Ende). */
+  function pq() {
+    var p = (typeof globalThis !== 'undefined' && globalThis.PraxisherzPQ) || null;
+    if (!p) throw new Error('Das Sicherheitsmodul (pq.js) wurde nicht geladen.');
+    return p;
+  }
+
+  /**
+   * Fassung 2 (nachquantensicher, hybrid): Der Schlüssel der Einladung ist „PHQ1“ + X25519 (32 Byte) + ML-KEM-768 (1184 Byte).
+   * Beide Geheimnisse (ML-KEM zuerst, dann X25519) gehen zusammen in HKDF-SHA-256 (Salz = epk + kem, Info = INFO2); wer eines der beiden
+   * Verfahren knackt, kommt trotzdem nicht an den Schlüssel. Liefert {v:2, epk (32), kem (1088), iv, ct}.
+   */
+  async function verschluesseln2(daten, schluessel, id) {
+    var s = krypto.subtle;
+    var P = pq();
+    var xPraxis = schluessel.slice(4, 36);
+    var ek = schluessel.slice(36);
+    var k = P.mlkemVerkapseln(ek);                       // {cipherText, sharedSecret}
+    var paar = P.x25519Paar();
+    var xGeheim = P.x25519Geheim(paar.sk, xPraxis);
+    var ikm = new Uint8Array(64);
+    ikm.set(k.sharedSecret, 0);
+    ikm.set(xGeheim, 32);
+    var salz = new Uint8Array(32 + k.cipherText.length);
+    salz.set(paar.pk, 0);
+    salz.set(k.cipherText, 32);
+    var hk = await s.importKey('raw', ikm, 'HKDF', false, ['deriveKey']);
+    var aes = await s.deriveKey({name: 'HKDF', hash: 'SHA-256', salt: salz, info: kodierer.encode(INFO2)}, hk, {name: 'AES-GCM', length: 256}, false, ['encrypt']);
+    var iv = krypto.getRandomValues(new Uint8Array(12));
+    var ct = await s.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode(INFO2 + '|' + id)}, aes, kodierer.encode(JSON.stringify(daten)));
+    ikm.fill(0); xGeheim.fill(0); paar.sk.fill(0);
+    return {v: 2, epk: b64(paar.pk), kem: b64(k.cipherText), iv: b64(iv), ct: b64(ct)};
+  }
+
+  /** Antworten verschlüsseln: Fassung 2 bei einem Schlüssel „PHQ1…“, sonst Fassung 1 {v:1, epk, iv, ct} (ct mit 16 Byte GCM-Etikett am Ende). */
   async function verschluesseln(daten, spkiB64, id) {
+    var roh = vonB64(spkiB64);
+    if (roh.length === 1220 && roh[0] === 0x50 && roh[1] === 0x48 && roh[2] === 0x51 && roh[3] === 0x31) return verschluesseln2(daten, roh, id);
     var s = krypto.subtle;
     var praxis = await s.importKey('spki', vonB64(spkiB64), {name: 'ECDH', namedCurve: 'P-256'}, false, []);
     var eigen = await s.generateKey({name: 'ECDH', namedCurve: 'P-256'}, true, ['deriveBits']);
