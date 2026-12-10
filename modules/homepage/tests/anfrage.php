@@ -103,7 +103,6 @@ if (Mlkem::verfuegbar()) {
     wirft(fn() => Anfragen::entschluesseln($f2, $neuGeheim), 'X25519-Punkt niedriger Ordnung');
     Mlkem::$python = '/nonexistent/python3';
     check(Anfragen::verfahren()['grund'] === 'mlkem' && Anfragen::schluessel($k)['oeffentlich'] === $hy, 'ohne ML-KEM: Schlüssel bleibt, Grund gemeldet');
-    check(str_contains(Mlkem::fehler(), 'Ausgang') || Mlkem::fehler() !== '', 'Grund des Fehlschlags gemerkt: ' . Mlkem::fehler());
     Mlkem::$python = null;
 }
 

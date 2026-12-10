@@ -1,5 +1,10 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.30
+
+- Änderungen von 0.1.0-beta.29 am Fehlermanagement der ML-KEM-Prüfung zurückgenommen (Wunsch des Nutzers): Stand wie 0.1.0-beta.28. Das Hybridverfahren lief auf der
+  VM schon mit 0.1.0-beta.28; der Hinweis zeigte nur kurz noch das alte Ergebnis der Prüfung (Zwischenspeicher, nach 5 Minuten erneut geprüft).
+
 ## 0.1.0-beta.29
 
 - Hybridverfahren: Scheitert die Prüfung von `lib/mlkem.py`, nennt der Hinweis jetzt die Fehlermeldung (letzte Zeile der Fehlerausgabe, maskiert;
