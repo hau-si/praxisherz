@@ -1,5 +1,14 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.13
+
+- **Bewertung am Praxis-Tablet ging nach der Umstellung auf die nachquantensichere Verschlüsselung nicht mehr:** Das Tablet hatte beim Koppeln den Abdruck
+  des alten Bewertungsschlüssels gespeichert und lehnte den neuen Schlüssel ab („Link unvollständig oder verändert“). Jetzt schickt die Praxis (Fragebogen
+  beta.45) beim Abgleich je Tablet den aktuellen Abdruck mit, verschlüsselt nur für dieses Tablet (AES-256-GCM, Schlüssel aus dem Koppel-Geheimnis, Info
+  `praxisherz-tablet-bewertung`); der Briefkasten speichert das Paket (Spalte `tablets.bw`, wird beim Start ergänzt) und gibt es bei `/t/<id>/abholen` als
+  `bw` weiter. `tablet.js` übernimmt den neuen Abdruck, ohne neu zu koppeln. Der Briefkasten kann den Abdruck weder lesen noch fälschen.
+  **Briefkasten auf dem Webspace aktualisieren** (`src/Briefkasten.php`, `public/tablet.js`). Nicht auf dem Webspace und nicht am iPad geprüft.
+
 ## 0.1.0-beta.12
 
 - **Bewertung nachquantensicher:** `/b/senden` nimmt auch Pakete der Fassung 2 (X25519 + ML-KEM-768) an, die Bewertungsseite lädt `pq.js`. Größere Anfragen erlaubt (Platz für die Hybrid-Teile). Der Praxisserver stellt die Bewertung erst um, wenn dieser Briefkasten läuft (Fragebogen beta.41): **Briefkasten auf dem Webspace aktualisieren.** Nicht auf dem Webspace geprüft.

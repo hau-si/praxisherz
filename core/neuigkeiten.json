@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.237",
+    "punkte": [
+      {"titel": "Praxis bewerten am Tablet geht wieder", "text": "Nach der Umstellung der Verschlüsselung ließ sich die Praxis am Tablet im Wartezimmer nicht mehr bewerten. Das Tablet übernimmt den neuen Schlüssel jetzt von selbst, sobald der Briefkasten auf dem Webspace aktualisiert ist.", "link": "/fragebogen/einstellungen#tablets", "modul": "fragebogen"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.236",
     "punkte": [
       {"titel": "Öffnungszeiten: Ansage sofort sehen", "text": "Beim Eintragen einer Schließung sehen Sie schon beim Tippen, was Anrufer hören und was auf der Homepage steht. Nach dem Speichern öffnet sich ein leeres Formular für den nächsten Eintrag.", "link": "/verwaltung/zeiten", "modul": ""}

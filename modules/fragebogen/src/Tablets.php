@@ -78,14 +78,32 @@ final class Tablets {
     /** Liste für den Abgleich (ohne Geheimnisse). */
     public static function fuerBriefkasten(\KienzleModul $k, string $praxis): array {
         $o = [];
+        try { $bw = Einladungen::abdruck(Bewertung::schluessel($k)); } catch (\Throwable) { $bw = ''; }
         foreach (self::liste() as $t) {
             try {
-                $o[] = ['id' => $t['id'], 'name' => $t['name'], 'praxis' => $praxis, 'pruef' => hash('sha256', self::zugang(self::geheim($k, $t)))];
+                $g = self::geheim($k, $t);
+                $o[] = ['id' => $t['id'], 'name' => $t['name'], 'praxis' => $praxis, 'pruef' => hash('sha256', self::zugang($g))]
+                    + ($bw !== '' ? ['bw' => self::bewertungPaket($g, (string)$t['id'], $bw)] : []);
             } catch (\Throwable) {
                 continue;      // Geheimnis nicht lesbar: Tablet bleibt bis zum neuen Koppeln draußen
             }
         }
         return $o;
+    }
+
+    /**
+     * Aktueller Abdruck des Bewertungsschlüssels, nur für dieses Tablet lesbar (AES-256-GCM, eigener Schlüssel aus dem Geheimnis).
+     * Wechselt der Schlüssel der Bewertung (z. B. Umstellung auf die nachquantensichere Verschlüsselung), lernt das Tablet den neuen
+     * Abdruck so, ohne neu gekoppelt zu werden. Die Nonce hängt nur vom Abdruck ab: gleicher Inhalt = gleiches Paket, der Briefkasten
+     * schreibt dann nichts neu. Der Briefkasten kann den Abdruck weder lesen noch fälschen.
+     * @return array{iv:string, ct:string}
+     */
+    public static function bewertungPaket(string $geheim, string $tabletId, string $abdruck): array {
+        $schluessel = hash_hkdf('sha256', $geheim, 32, 'praxisherz-tablet-bewertung');
+        $iv = substr(hash_hmac('sha256', 'iv|' . $abdruck, $schluessel, true), 0, 12);
+        $ct = openssl_encrypt($abdruck, 'aes-256-gcm', $schluessel, OPENSSL_RAW_DATA, $iv, $marke, 'praxisherz-tablet-bewertung-v1|' . $tabletId);
+        if ($ct === false) throw new \RuntimeException('Der Abdruck ließ sich nicht verschlüsseln.');
+        return ['iv' => base64_encode($iv), 'ct' => base64_encode($ct . $marke)];
     }
 
     /** „Max Mustermann“ und „Mustermann, Max“ → „M. M.“ */

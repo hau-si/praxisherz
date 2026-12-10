@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.237
+
+- Zusammen mit Fragebogen 0.1.0-beta.45 und Briefkasten 0.1.0-beta.13: Bewertung am Praxis-Tablet geht nach der Umstellung der Verschlüsselung wieder
+  (das Tablet lernt den neuen Abdruck des Bewertungsschlüssels beim Abgleich). Neuigkeiten-Eintrag. Nicht am iPad, nicht auf der VM geprüft.
+
 ## 0.22.0-beta.236
 
 - **Öffnungszeiten, Schließung eintragen:** „So hört es der Anrufer“ und „So steht es auf der Homepage“ aktualisieren sich beim Tippen

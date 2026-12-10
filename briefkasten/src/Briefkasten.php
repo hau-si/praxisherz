@@ -54,6 +54,9 @@ final class Briefkasten {
         $this->pdo->exec('CREATE INDEX IF NOT EXISTS zaehler_name ON zaehler (name, zeit)');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS tablets (id TEXT PRIMARY KEY, name TEXT NOT NULL, praxis TEXT NOT NULL DEFAULT \'\', pruef TEXT NOT NULL, gesehen INTEGER NOT NULL DEFAULT 0,
             auftrag TEXT NOT NULL DEFAULT \'\', einladung TEXT NOT NULL DEFAULT \'\', bis INTEGER NOT NULL DEFAULT 0)');
+        // Fassung beta.13: verschlüsselter Abdruck der Bewertung je Tablet (nur das Tablet kann ihn lesen).
+        $spalten = array_column($this->pdo->query('PRAGMA table_info(tablets)')->fetchAll(\PDO::FETCH_ASSOC), 'name');
+        if (!in_array('bw', $spalten, true)) $this->pdo->exec('ALTER TABLE tablets ADD COLUMN bw TEXT NOT NULL DEFAULT \'\'');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS umfrage (nr INTEGER PRIMARY KEY CHECK (nr = 1), inhalt TEXT NOT NULL, schluessel TEXT NOT NULL)');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS bewertungen (id INTEGER PRIMARY KEY AUTOINCREMENT, paket TEXT NOT NULL, tag INTEGER NOT NULL)');
     }
@@ -189,6 +192,8 @@ final class Briefkasten {
                 // Neu gekoppelt (anderer Zugang): ein alter Auftrag wäre für das neue Gerät nicht lesbar.
                 elseif (!hash_equals((string)$war, $t['pruef'])) $this->pdo->prepare('UPDATE tablets SET name = ?, praxis = ?, pruef = ?, gesehen = 0, auftrag = \'\', einladung = \'\', bis = 0 WHERE id = ?')->execute([$name, $praxis, $t['pruef'], $t['id']]);
                 else $this->pdo->prepare('UPDATE tablets SET name = ?, praxis = ? WHERE id = ? AND (name <> ? OR praxis <> ?)')->execute([$name, $praxis, $t['id'], $name, $praxis]);
+                $bw = $this->tabletBewertung($t['bw'] ?? null);
+                if ($bw !== null) $this->pdo->prepare('UPDATE tablets SET bw = ? WHERE id = ? AND bw <> ?')->execute([$bw, $t['id'], $bw]);
                 $bleibt[$t['id']] = true;
             }
             foreach ($this->pdo->query('SELECT id FROM tablets')->fetchAll(\PDO::FETCH_COLUMN) as $id) {
@@ -209,6 +214,15 @@ final class Briefkasten {
             $this->pdo->prepare('UPDATE tablets SET auftrag = ?, einladung = ?, bis = ? WHERE id = ?')
                 ->execute([(string)json_encode(['iv' => base64_encode($iv), 'ct' => base64_encode($ct)]), $a['einladung'], $bis, $a['tablet']]);
         }
+    }
+
+    /** Verschlüsselter Abdruck der Bewertung für ein Tablet: nur Form prüfen (lesen kann ihn nur das Tablet); null = nicht mitgeschickt. */
+    private function tabletBewertung(mixed $p): ?string {
+        if ($p === null) return null;
+        $iv = is_array($p) && is_string($p['iv'] ?? null) ? base64_decode($p['iv'], true) : false;
+        $ct = is_array($p) && is_string($p['ct'] ?? null) && strlen($p['ct']) <= 200 ? base64_decode($p['ct'], true) : false;
+        if ($iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17 || strlen($ct) > 100) throw new Fehler('Tablet ungültig.');
+        return (string)json_encode(['iv' => base64_encode($iv), 'ct' => base64_encode($ct)]);
     }
 
     /** Fragen der Bewertung ersetzen oder (null) die Bewertung schließen; abgeholte Bewertungen löschen. */
@@ -277,7 +291,8 @@ final class Briefkasten {
                 $auftrag = ['einladung' => (string)$t['einladung'], 'paket' => json_decode((string)$t['auftrag'], true)];
             }
         }
-        return [200, ['ok' => true, 'name' => (string)$t['name'], 'praxis' => (string)$t['praxis'], 'bewertung' => $this->umfrage() !== null, 'auftrag' => $auftrag]];
+        return [200, ['ok' => true, 'name' => (string)$t['name'], 'praxis' => (string)$t['praxis'], 'bewertung' => $this->umfrage() !== null, 'auftrag' => $auftrag]
+            + ((string)($t['bw'] ?? '') !== '' ? ['bw' => json_decode((string)$t['bw'], true)] : [])];
     }
 
     // ---- Anonyme Bewertung ------------------------------------------------------------------------------------------------------
