@@ -28,6 +28,11 @@ foreach ([[['id' => 'kurz'] + $einl($a, $jetzt + 99)], [$einl($a, $jetzt - 1)], 
 }
 $r = $bk->abgleich(['neu' => [$einl($a, $jetzt + 100), $einl($b, $jetzt + 100, password_hash('123456', PASSWORD_BCRYPT))]], $jetzt);
 check($r['offen'] === [$a, $b] && $r['antworten'] === [], 'zwei Einladungen offen');
+$hyb = base64_encode('PHQ1' . random_bytes(1216));
+check(Briefkasten::schluesselPruefen($hyb) === $hyb, 'Hybridschlüssel (PHQ1, 1220 Byte) angenommen');
+foreach ([base64_encode('PHQ1' . random_bytes(1215)), base64_encode('XXXX' . random_bytes(1216))] as $falsch) {
+    try { Briefkasten::schluesselPruefen($falsch); check(false, 'falscher Hybridschlüssel angenommen'); } catch (Fehler) {}
+}
 [$code, $j] = $bk->oeffnen($a, '', $jetzt);
 check($code === 200 && $j['titel'] === 'Test' && $j['bits'] === Briefkasten::BITS && str_contains($j['ticket'], ".$a."), 'öffnen ohne Code');
 [$code, $j] = $bk->oeffnen($b, '', $jetzt);
@@ -85,7 +90,7 @@ check($cfg['geheim'] === $m[1] && (fileperms("$dir/daten/config.php") & 0777) ==
 [$code, $kopf, $body] = holen($port, '/');
 check($code === 200 && str_contains($body, 'Praxisherz-Briefkasten ' . trim((string)file_get_contents(dirname(__DIR__) . '/VERSION'))) && str_contains($kopf, 'Content-Security-Policy'), 'Startseite mit Fassung');
 [$code, $kopf, $body] = holen($port, '/f/' . str_repeat('D', 22));
-check($code === 200 && str_contains($kopf, "script-src 'self'") && str_contains($kopf, 'no-referrer') && str_contains($body, 'formular.js'), 'Formularseite mit strenger CSP');
+check($code === 200 && str_contains($kopf, "script-src 'self'") && str_contains($kopf, 'no-referrer') && str_contains($body, 'formular.js') && is_int(strpos($body, 'pq.js')) && strpos($body, 'pq.js') < strpos($body, 'formular.js'), 'Formularseite mit strenger CSP, pq.js vor formular.js');
 [$code] = holen($port, '/f/kurz');
 check($code === 404, 'ungültige Kennung');
 [$code] = holen($port, '/f/' . str_repeat('D', 22) . '/oeffnen', ['code' => ''], false);

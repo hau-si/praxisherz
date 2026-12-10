@@ -86,11 +86,27 @@ final class Briefkasten {
         if (!is_array($d) || (int)($d['zeit'] ?? 0) !== (int)$zeit) throw new Fehler('Ungültige Anfrage.');
     }
 
-    /** Öffentlicher Schlüssel als SPKI (Base64) einer P-256-Kurve, sonst Fehler. */
+    /** Öffentlicher Schlüssel: SPKI einer P-256-Kurve (Fassung 1) oder „PHQ1“ + X25519 (32) + ML-KEM-768 (1184 Byte) (Fassung 2); sonst Fehler. */
     public static function schluesselPruefen(mixed $s): string {
-        $der = is_string($s) ? base64_decode($s, true) : false;
-        if ($der === false || strlen($der) !== 91 || !str_starts_with(bin2hex($der), self::SPKI_P256)) throw new Fehler('Schlüssel ungültig.');
+        $der = is_string($s) && strlen($s) <= 2200 ? base64_decode($s, true) : false;
+        $v1 = $der !== false && strlen($der) === 91 && str_starts_with(bin2hex($der), self::SPKI_P256);
+        $v2 = $der !== false && strlen($der) === 1220 && str_starts_with($der, 'PHQ1');
+        if (!$v1 && !$v2) throw new Fehler('Schlüssel ungültig.');
         return base64_encode($der);
+    }
+
+    /** Verschlüsseltes Paket prüfen und in Normalform bringen (Fassung 1: P-256; Fassung 2: X25519 + ML-KEM-768); null = unvollständig. */
+    private function paketPruefen(mixed $p, int $max): ?array {
+        if (!is_array($p)) return null;
+        $v = $p['v'] ?? null;
+        $iv = base64_decode((string)($p['iv'] ?? ''), true);
+        $ct = is_string($p['ct'] ?? null) && strlen($p['ct']) <= $max ? base64_decode($p['ct'], true) : false;
+        $epk = base64_decode((string)($p['epk'] ?? ''), true);
+        if ($iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17 || $epk === false) return null;
+        if ($v === 1 && strlen($epk) === 65) return ['v' => 1, 'epk' => base64_encode($epk), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct)];
+        $kem = base64_decode((string)($p['kem'] ?? ''), true);
+        if ($v === 2 && strlen($epk) === 32 && $kem !== false && strlen($kem) === 1088) return ['v' => 2, 'epk' => base64_encode($epk), 'kem' => base64_encode($kem), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct)];
+        return null;
     }
 
     /**
@@ -376,17 +392,14 @@ final class Briefkasten {
         if ($alter < self::MINDEST) return [400, ['fehler' => 'Bitte etwas langsamer – erneut auf „Absenden“ tippen.']];
         if ($alter > self::TICKET_DAUER) return [400, ['fehler' => 'Die Sitzung ist abgelaufen. Bitte den Link neu öffnen; Ihre Angaben bleiben auf dieser Seite erhalten.']];
         if (!self::powOk($ticket, (string)($d['zahl'] ?? ''), self::BITS)) return [400, ['fehler' => 'Die Sicherheitsprüfung ist fehlgeschlagen. Bitte erneut absenden.']];
-        $p = $d['paket'] ?? null;
-        $epk = is_array($p) ? base64_decode((string)($p['epk'] ?? ''), true) : false;
-        $iv = is_array($p) ? base64_decode((string)($p['iv'] ?? ''), true) : false;
-        $ct = is_array($p) && is_string($p['ct'] ?? null) && strlen($p['ct']) <= self::ANTWORT_MAX ? base64_decode($p['ct'], true) : false;
-        if (($p['v'] ?? null) !== 1 || $epk === false || strlen($epk) !== 65 || $iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17) return [400, ['fehler' => 'Die Angaben sind unvollständig verschlüsselt.']];
+        $paket = $this->paketPruefen($d['paket'] ?? null, self::ANTWORT_MAX);
+        if ($paket === null) return [400, ['fehler' => 'Die Angaben sind unvollständig verschlüsselt.']];
         $e = $this->einladung($id, $jetzt);
         if ($e === null) return [404, ['fehler' => 'Dieser Link ist abgelaufen. Bitte wenden Sie sich an Ihre Praxis.']];
         if ((int)$e['eingegangen'] > 0) return [410, ['fehler' => 'Dieser Fragebogen wurde bereits an die Praxis geschickt.']];
         $this->pdo->beginTransaction();
         $this->pdo->prepare('INSERT OR REPLACE INTO antworten (id, paket, zeit) VALUES (?, ?, ?)')
-            ->execute([$id, (string)json_encode(['v' => 1, 'epk' => base64_encode($epk), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct)]), $jetzt]);
+            ->execute([$id, (string)json_encode($paket), $jetzt]);
         $this->pdo->prepare('UPDATE einladungen SET eingegangen = ?, inhalt = \'{}\', sms = \'\' WHERE id = ?')->execute([$jetzt, $id]);
         $this->pdo->prepare('UPDATE tablets SET auftrag = \'\', einladung = \'\', bis = 0 WHERE einladung = ?')->execute([$id]);
         $this->pdo->commit();

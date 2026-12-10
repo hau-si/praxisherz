@@ -1,5 +1,9 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.11
+
+- **Nachquantensicher (hybrid):** Neue Einladungen verwenden einen Schlüssel „PHQ1“ aus X25519 und ML-KEM-768 (FIPS 203). Der Browser verschlüsselt mit beiden Verfahren zugleich (HKDF-SHA-256 über beide Geheimnisse, AES-256-GCM); wer eines knackt, kommt trotzdem nicht an die Antworten. Neue Datei `public/pq.js` (gebündelt aus @noble/post-quantum und @noble/curves, MIT, Lizenztext `pq.LICENSE.txt`; kein Nachladen von fremden Servern). Der Briefkasten nimmt Schlüssel und Pakete beider Fassungen an; bestehende Einladungen (P-256, Fassung 1) bleiben gültig. **Der Briefkasten auf dem Webspace muss aktualisiert werden** (auch `pq.js` hochladen). Tablet-Kopplung und Bewertung bleiben bei P-256. Nicht auf dem Webspace und nicht im echten Browser geprüft (nur Node).
+
 ## 0.1.0-beta.10
 
 - `README.md`: neuer Abschnitt „So schützt der Briefkasten die Daten“ (Einladung, Link, Verschlüsselung im Browser, Abholen und Löschen, Restrisiko). Keine Änderung am Programm.

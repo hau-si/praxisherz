@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.224
+
+- Fragebogen/Briefkasten: nachquantensichere Verschlüsselung (X25519 + ML-KEM-768); Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`, Neuigkeiten-Eintrag, Versionstabelle im README.
+
 ## 0.22.0-beta.223
 
 - „Neu in Praxisherz“: Terminzettel mit „Nächste Urlaube“ (Terminzettel beta.40). Versionstabelle im README.

@@ -387,7 +387,20 @@ final class Ansicht {
         $eReiter = $e ? Einladungen::reiter($e['status'], (int)$e['archiviert']) : '';
         if ($e) $rechts .= self::detail($k, $e, $eReiter);
         if (self::$r['einladen']) $rechts .= self::einladen($k);
-        return self::kopfzeile('/', self::$r['lesen'] ? $zaehler['ausgefuellt'] : 0) . $meldung . '<div class="fb-zw">' . self::spalte($e ? $eReiter : $reiter, $e ? $e['id'] : '', $zaehler) . '<div class="fb-rechts">' . $rechts . '</div></div>';
+        return self::kopfzeile('/', self::$r['lesen'] ? $zaehler['ausgefuellt'] : 0) . $meldung . '<div class="fb-zw">' . self::spalte($e ? $eReiter : $reiter, $e ? $e['id'] : '', $zaehler) . '<div class="fb-rechts">' . $rechts . '</div></div>' . self::verschluesselung();
+    }
+
+    /** Fußzeile der Startseite: ob neue Einladungen mit dem hybriden (X25519 + ML-KEM-768) oder dem Ersatzverfahren (P-256) verschlüsselt werden. */
+    private static function verschluesselung(): string {
+        $v = Einladungen::verfahren();
+        $alt = (int)Speicher::pdo()->query("SELECT COUNT(*) FROM einladungen WHERE status IN ('neu', 'offen') AND LENGTH(schluessel) < 200")->fetchColumn();
+        $o = '<p class="muted klein fb-verschl" data-fb-verschluesselung="' . ($v['hybrid'] ? 'hybrid' : 'ersatz') . '">Verschlüsselung neuer Einladungen: '
+            . ($v['hybrid'] ? self::tag('Hybridverfahren aktiv', 'ok') . ' X25519 + ML-KEM-768, auch gegen künftige Quantencomputer geschützt.'
+                : self::tag('Ersatzverfahren', 'warn') . ' P-256 (bisheriges Verfahren). ' . ($v['grund'] === 'mlkem'
+                    ? 'Für das Hybridverfahren fehlt auf diesem Server Python mit „python3-cryptography“ (wird mit dem Modul installiert; Modul neu installieren).'
+                    : 'Der Briefkasten auf dem Webspace ist älter als ' . Einladungen::BK_HYBRID . ' oder wurde noch nicht abgeglichen: dort den Ordner briefkasten aktualisieren.'));
+        if ($alt > 0) $o .= ' ' . $alt . ' offene ' . ($alt === 1 ? 'Einladung nutzt' : 'Einladungen nutzen') . ' noch das bisherige Verfahren (neu verschicken, um umzustellen).';
+        return $o . '</p>';
     }
 
     // ---- Bon zum Ausdrucken ------------------------------------------------------------------------------------------------

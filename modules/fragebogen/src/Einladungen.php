@@ -13,6 +13,7 @@ final class Einladungen {
     private const STATUS = ['ausgefuellt' => ['ausgefuellt'], 'verschickt' => ['neu', 'offen'], 'abgelegt' => ['abgelegt'], 'abgelaufen' => ['abgelaufen', 'zurueckgezogen']];
     public const FAKTOREN = ['geburtsdatum' => 'Nur Geburtsdatum', 'sms' => 'Geburtsdatum und SMS-Code', 'waehlen' => 'Bei jeder Einladung wählen'];
     private const INFO = 'praxisherz-fragebogen-v1';
+    private const INFO2 = 'praxisherz-fragebogen-v2';
     /** So lange nach dem Ablauf wird eine rechtzeitig gesendete Antwort noch angenommen (der Briefkasten hebt sie 30 Tage auf). */
     private const SPAET = 31 * 86400;
     private const SPKI_P256 = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
@@ -101,16 +102,13 @@ final class Einladungen {
             if (!$k->nachrichtenBereit()['sms']) throw new \InvalidArgumentException('SMS ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen); der SMS-Code kann nicht verschickt werden.');
             $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         }
-        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
-        if ($key === false || !openssl_pkey_export($key, $pem)) throw new \RuntimeException('Schlüssel ließ sich nicht erzeugen.');
-        $der = base64_decode((string)preg_replace('/-----[A-Z ]+-----|\s+/', '', (string)(openssl_pkey_get_details($key)['key'] ?? '')), true);
-        if ($der === false || strlen($der) !== 91 || !str_starts_with(bin2hex($der), self::SPKI_P256)) throw new \RuntimeException('Schlüssel ließ sich nicht erzeugen.');
+        [$schluessel, $geheimText] = self::schluesselPaar();
         $id = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
         // Fragen nur für bestimmte Patienten (Geschlecht, Alter) schon hier auswählen: der Briefkasten erfährt beides nie.
         $bogen = Boegen::fuerPatient($b['daten'], $geschlecht, Boegen::alter($geb, $jetzt));
         Speicher::pdo()->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, ablauf, erstellt, erstellt_von, geaendert, geschlecht)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$id, $b['id'], $b['titel'], (string)json_encode($bogen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            $pid, $name, $geb, $tel, $mail, base64_encode($der), $k->verschluesseln($pem, 'einladung'), $code !== '' ? password_hash($code, PASSWORD_BCRYPT) : '', 'neu',
+            $pid, $name, $geb, $tel, $mail, $schluessel, $k->verschluesseln($geheimText, 'einladung'), $code !== '' ? password_hash($code, PASSWORD_BCRYPT) : '', 'neu',
             $jetzt + self::einstellungen()['link_tage'] * 86400, $jetzt, $wer, $jetzt, $geschlecht]);
         return ['id' => $id, 'code' => $code];
     }
@@ -298,19 +296,76 @@ final class Einladungen {
 
     // ---- Abgleich mit dem Briefkasten -------------------------------------------------------------------------------------
 
-    /** Paket aus dem Browser entschlüsseln (ECDH P-256, HKDF-SHA-256, AES-256-GCM; Zusatzdaten = INFO|Kennung). */
-    public static function entschluesseln(array $paket, \OpenSSLAsymmetricKey $geheim, string $id): array {
+    /** Ab dieser Version nimmt der Briefkasten Hybridschlüssel (Fassung 2) an. */
+    public const BK_HYBRID = '0.1.0-beta.11';
+
+    /**
+     * Welches Verfahren neue Einladungen bekommen: hybrid nur, wenn dieser Server ML-KEM kann und der Briefkasten es kennt (Version aus dem
+     * letzten Abgleich). @return array{hybrid:bool, grund:string} grund = ''|mlkem|briefkasten
+     */
+    public static function verfahren(): array {
+        if (!Mlkem::verfuegbar()) return ['hybrid' => false, 'grund' => 'mlkem'];
+        $v = Speicher::wert('bk_version');
+        if ($v === '' || !version_compare($v, self::BK_HYBRID, '>=')) return ['hybrid' => false, 'grund' => 'briefkasten'];
+        return ['hybrid' => true, 'grund' => ''];
+    }
+
+    /**
+     * Schlüsselpaar für eine Einladung. Mit ML-KEM (lib/mlkem.py) hybrid: „PHQ1“ + X25519 (32) + ML-KEM-768 (1184 Byte), geheim = JSON {x, m};
+     * sonst das bisherige P-256-Paar (geheim = PEM). @return array{0:string, 1:string} öffentlich (Base64), geheim
+     */
+    public static function schluesselPaar(): array {
+        if (self::verfahren()['hybrid'] && ($m = Mlkem::erzeugen()) !== null) {
+            $x = random_bytes(32);
+            return [base64_encode('PHQ1' . sodium_crypto_scalarmult_base($x) . $m['ek']),
+                (string)json_encode(['x' => base64_encode($x), 'm' => base64_encode($m['seed'])])];
+        }
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+        if ($key === false || !openssl_pkey_export($key, $pem)) throw new \RuntimeException('Schlüssel ließ sich nicht erzeugen.');
+        $der = base64_decode((string)preg_replace('/-----[A-Z ]+-----|\s+/', '', (string)(openssl_pkey_get_details($key)['key'] ?? '')), true);
+        if ($der === false || strlen($der) !== 91 || !str_starts_with(bin2hex($der), self::SPKI_P256)) throw new \RuntimeException('Schlüssel ließ sich nicht erzeugen.');
+        return [base64_encode($der), $pem];
+    }
+
+    /**
+     * Paket aus dem Browser entschlüsseln. Fassung 1: ECDH P-256, HKDF-SHA-256 (Salz epk), AES-256-GCM, Zusatzdaten INFO|Kennung.
+     * Fassung 2 (hybrid): ML-KEM-768 und X25519; beide Geheimnisse (ML-KEM zuerst) in HKDF-SHA-256 mit Salz epk + kem, INFO2.
+     * $geheim: P-256-Schlüssel (Fassung 1) oder Text aus schluesselPaar (PEM bzw. JSON).
+     */
+    public static function entschluesseln(array $paket, \OpenSSLAsymmetricKey|string $geheim, string $id): array {
         $epk = base64_decode((string)($paket['epk'] ?? ''), true);
         $iv = base64_decode((string)($paket['iv'] ?? ''), true);
         $ct = base64_decode((string)($paket['ct'] ?? ''), true);
-        if (($paket['v'] ?? null) !== 1 || $epk === false || strlen($epk) !== 65 || $epk[0] !== "\x04" || $iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17) {
+        if ($epk === false || $iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17) throw new \InvalidArgumentException('Unbekanntes Format.');
+        if (is_string($geheim) && !str_starts_with($geheim, '{')) {
+            $geheim = openssl_pkey_get_private($geheim);
+            if ($geheim === false) throw new \RuntimeException('Schlüssel');
+        }
+        if (($paket['v'] ?? null) === 2) {
+            $kem = base64_decode((string)($paket['kem'] ?? ''), true);
+            $g = is_string($geheim) ? json_decode($geheim, true) : null;
+            $x = is_array($g) ? base64_decode((string)($g['x'] ?? ''), true) : false;
+            $m = is_array($g) ? base64_decode((string)($g['m'] ?? ''), true) : false;
+            if (strlen($epk) !== 32 || $kem === false || strlen($kem) !== 1088) throw new \InvalidArgumentException('Unbekanntes Format.');
+            if ($x === false || $m === false || strlen($x) !== 32) throw new \InvalidArgumentException('Schlüssel passt nicht.');
+            try {
+                $xg = sodium_crypto_scalarmult($x, $epk);
+            } catch (\SodiumException) {
+                throw new \InvalidArgumentException('Schlüssel passt nicht.');   // Punkt niedriger Ordnung: absichtlich verändert
+            }
+            $mg = Mlkem::entkapseln($m, $kem);          // wirft RuntimeException: Antwort bleibt liegen, wird später erneut versucht
+            $schluessel = hash_hkdf('sha256', $mg . $xg, 32, self::INFO2, $epk . $kem);
+            $zusatz = self::INFO2 . '|' . $id;
+        } elseif (($paket['v'] ?? null) === 1 && $geheim instanceof \OpenSSLAsymmetricKey && strlen($epk) === 65 && $epk[0] === "\x04") {
+            $peer = openssl_pkey_get_public("-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode(hex2bin(self::SPKI_P256) . $epk), 64, "\n") . "-----END PUBLIC KEY-----\n");
+            $gemeinsam = $peer === false ? false : openssl_pkey_derive($peer, $geheim, 32);
+            if ($gemeinsam === false || strlen($gemeinsam) !== 32) throw new \InvalidArgumentException('Schlüssel passt nicht.');
+            $schluessel = hash_hkdf('sha256', $gemeinsam, 32, self::INFO, $epk);
+            $zusatz = self::INFO . '|' . $id;
+        } else {
             throw new \InvalidArgumentException('Unbekanntes Format.');
         }
-        $peer = openssl_pkey_get_public("-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode(hex2bin(self::SPKI_P256) . $epk), 64, "\n") . "-----END PUBLIC KEY-----\n");
-        $gemeinsam = $peer === false ? false : openssl_pkey_derive($peer, $geheim, 32);
-        if ($gemeinsam === false || strlen($gemeinsam) !== 32) throw new \InvalidArgumentException('Schlüssel passt nicht.');
-        $schluessel = hash_hkdf('sha256', $gemeinsam, 32, self::INFO, $epk);
-        $klar = openssl_decrypt(substr($ct, 0, -16), 'aes-256-gcm', $schluessel, OPENSSL_RAW_DATA, $iv, substr($ct, -16), self::INFO . '|' . $id);
+        $klar = openssl_decrypt(substr($ct, 0, -16), 'aes-256-gcm', $schluessel, OPENSSL_RAW_DATA, $iv, substr($ct, -16), $zusatz);
         $d = $klar === false ? null : json_decode($klar, true);
         if (!is_array($d)) throw new \InvalidArgumentException('Inhalt beschädigt oder verändert.');
         return $d;
@@ -372,6 +427,9 @@ final class Einladungen {
             Tablets::erledigt($post['bis']);
             // Ein älterer Briefkasten kennt Tablets und Bewertung noch nicht (meldet „tablets“ nicht): in den Einstellungen anzeigen.
             Speicher::setzen('bk_tablets', array_key_exists('tablets', $antwort) ? '1' : '0');
+            // Version des Briefkastens: erst ab BK_HYBRID nimmt er Hybridschlüssel an (ein älterer lehnte sonst den ganzen Abgleich ab).
+            $bkv = is_string($antwort['version'] ?? null) && preg_match('/^[0-9A-Za-z.+-]{1,40}$/D', $antwort['version']) ? $antwort['version'] : '';
+            if ($bkv !== Speicher::wert('bk_version')) Speicher::setzen('bk_version', $bkv);
             Tablets::standMerken($antwort['tablets'] ?? null);
             Bewertung::melden($k);
             $bw = Bewertung::uebernehmen($k, $antwort['bewertungen'] ?? null, $bwQuittung);
@@ -388,8 +446,7 @@ final class Einladungen {
                     // Auch abgelaufene Einladungen: Der Briefkasten nimmt nur bis zum Ablauf an; war der Praxisserver danach eine
                     // Weile nicht erreichbar, liegt die rechtzeitig gesendete Antwort dort noch und darf nicht verloren gehen.
                     if (!$e || !in_array($e['status'], ['offen', 'abgelaufen'], true) || $e['geheim'] === '') throw new \InvalidArgumentException('unbekannt');
-                    $geheim = openssl_pkey_get_private($k->entschluesseln($e['geheim'], 'einladung'));
-                    if ($geheim === false) throw new \RuntimeException('Schlüssel');
+                    $geheim = $k->entschluesseln($e['geheim'], 'einladung');
                     self::uebernehmen($k, $e, self::entschluesseln(is_array($a['paket'] ?? null) ? $a['paket'] : [], $geheim, $id), max(0, min(time(), (int)($a['zeit'] ?? time()))));
                     $neu++;
                 } catch (\InvalidArgumentException) {

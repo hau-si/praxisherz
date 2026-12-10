@@ -92,7 +92,7 @@ try {
             header('Content-Type: text/html; charset=utf-8');
             $b = h(str_ends_with($basisPfad, '.php') ? rtrim(dirname($basisPfad), '/') : $basisPfad);
             echo '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">'
-                . '<title>Fragebogen</title><link rel="stylesheet" href="' . $b . '/formular.css?v=' . h($version) . '"><script src="' . $b . '/formular.js?v=' . h($version) . '" defer></script></head>'
+                . '<title>Fragebogen</title><link rel="stylesheet" href="' . $b . '/formular.css?v=' . h($version) . '"><script src="' . $b . '/pq.js?v=' . h($version) . '" defer></script><script src="' . $b . '/formular.js?v=' . h($version) . '" defer></script></head>'
                 . '<body><main id="fb" data-basis="' . h($basisPfad) . '" data-id="' . h($id) . '" aria-live="polite"><noscript><p class="fehler">Bitte JavaScript einschalten: '
                 . 'Ihre Angaben werden auf Ihrem Gerät verschlüsselt, bevor sie gesendet werden.</p></noscript><p class="laden">Wird geladen …</p></main></body></html>';
             exit;

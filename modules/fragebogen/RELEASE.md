@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.40
+
+- **Nachquantensicher (hybrid), Wunsch des Nutzers:** Neue Einladungen werden mit X25519 + ML-KEM-768 geschützt (Briefkasten beta.11). ML-KEM rechnet `lib/mlkem.py` mit „python3-cryptography“ (neu in den Paketen des Moduls); fehlt es, gilt das bisherige P-256-Verfahren als Ersatz. Unten auf der Startseite zeigt eine Zeile, ob das Hybridverfahren aktiv ist oder das Ersatzverfahren, und wie viele offene Einladungen noch das bisherige nutzen. Bereits verschickte Einladungen bleiben lesbar. Format in `docs/MODUL-SCHNITTSTELLE.md`. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.39
 
 - Die Ansicht der Praxis zeigt bei „Rechnungsversand laut Patient“, ob die Wahl noch für die Kasse bereitliegt oder schon übernommen wurde (zur Fehlersuche). Die Kasse ordnet die Wahl jetzt auch bei zweitem Vornamen zu (Kasse beta.109). Nicht auf der VM geprüft.
