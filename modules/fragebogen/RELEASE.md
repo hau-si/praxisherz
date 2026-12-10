@@ -1,5 +1,14 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.47
+
+- **Muster „Aufnahmebogen Privatpatienten“ neu sortiert (Wunsch des Nutzers):** Grund und Hausarzt, Kontakt, Beruf, Gesundheit (Schwangerschaft,
+  Erkrankungen, Operationen, Medikamente, Allergien, Rauchen mit Packungsjahren, Größe/Gewicht/BMI), Mitteilung, dann Versicherung, Rechnungsempfänger,
+  Rechnungsversand, GOÄ-Hinweis, Einwilligung PVS und Unterschrift. Sprachfassungen in derselben Reihenfolge. E-Mail und Telefon werden nur einmal
+  gefragt; die Hilfetexte sagen, dass dorthin auch Rechnung bzw. SMS-Passwort gehen (`Rechnungsversand::wahl` nimmt die ersten des Bogens).
+  Übersetzung „no memories“ → „no reminders“ (Englisch, Ukrainisch). Vorhandene Installationen bekommen das geänderte Muster nur über „Muster neu
+  hinzufügen“. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.46
 
 - **Editor, Gliederung:** Nach dem Verschieben einer Zeile (Ziehen oder Alt + Pfeil) bleibt die Liste an ihrer Stelle stehen; vorher sprang sie nach oben,
