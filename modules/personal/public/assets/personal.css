@@ -450,3 +450,15 @@ table.pe-tarif th small { display: block; font-size: 12px; font-weight: 400; col
 .pe-karte-bild.geht { background: #e6eefb; color: #1f4f82; border: 1px solid #b7d3ef; }
 .pe-karte-bild.schon { background: #fff8e6; color: #6b4d00; border: 1px solid #ecd28a; }
 .pe-karte-bild.fehler { background: #f9e4df; color: #7f1d1d; border: 1px solid #f3c9c3; }
+
+/* Zeiterfassung Entwurf C: gewertete Zeit mit Rechenweg zum Aufklappen */
+details.pe-rw > summary { cursor: pointer; list-style: none; white-space: nowrap; }
+details.pe-rw > summary::-webkit-details-marker { display: none; }
+.pe-rw-auf { margin-left: 8px; font-size: 13px; color: #1f6f5c; text-decoration: underline; }
+details.pe-rw[open] .pe-rw-auf { text-decoration: none; }
+details.pe-rw .pe-zettel-kasten { margin-top: 8px; min-width: 300px; }
+table.pe-zettel tr.frei td { color: #1f6f5c; }
+table.pe-zettel tr.hin td { color: #5c6e69; font-style: italic; }
+.pe-rahmenzeile { margin: 4px 0 12px; }
+table.pe-zeiten-c td:last-child { min-width: 220px; }
+table.pe-zeiten-c .tag { white-space: nowrap; }

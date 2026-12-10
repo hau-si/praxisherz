@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 13;
+    public const VERSION = 14;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -289,6 +289,14 @@ final class Speicher {
             // art: selbst (am Bildschirm bestätigt) | leitung (von der Praxisleitung vermerkt, z. B. auf Papier übergeben); text = Wortlaut des Hinweises.
             $pdo->exec('CREATE TABLE urlaub_kenntnis (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE, jahr INTEGER NOT NULL, '
                 . 'tage REAL NOT NULL, verfall TEXT NOT NULL, text TEXT NOT NULL, art TEXT NOT NULL DEFAULT \'selbst\', zeit INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, UNIQUE (mitarbeiter, jahr))');
+        }
+        if ($v < 14) {
+            // Zeitmodelle = Wertungsrahmen der Arbeitszeit (Wunsch des Nutzers 10.12.2026, Entwurf C): Arbeitszeit zählt frühestens ab / höchstens bis (Minuten seit Mitternacht, −1 = ohne Grenze).
+            // mitarbeiter.zeitmodell: 0 = Vorgabe der Praxis (Einstellung zeit_modell), −1 = ohne Rahmen. zeit_freigaben: von der Leitung als Überstunden freigegebene Minuten außerhalb des Rahmens je Tag.
+            $pdo->exec('CREATE TABLE zeitmodelle (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, ab INTEGER NOT NULL DEFAULT -1, bis INTEGER NOT NULL DEFAULT -1, zeit INTEGER NOT NULL)');
+            $pdo->exec('ALTER TABLE mitarbeiter ADD COLUMN zeitmodell INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('CREATE TABLE zeit_freigaben (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE, tag TEXT NOT NULL, '
+                . 'minuten INTEGER NOT NULL, zeit INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, UNIQUE (mitarbeiter, tag))');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

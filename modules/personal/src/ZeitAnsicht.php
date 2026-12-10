@@ -148,10 +148,14 @@ final class ZeitAnsicht {
             $o .= '</ul></div>';
             if ($eigen) Zeiten::antraegeAbgelehnt((int)$m['id'], true);
         }
+        $rahmen = Zeiten::rahmen($m);
+        $o .= '<p class="pe-hin pe-rahmenzeile">' . ($rahmen ? 'Zeitmodell <strong>' . pe_h($rahmen['name']) . '</strong>: Arbeitszeit zählt ' . pe_h(Zeiten::rahmenText($rahmen)) . '. Zeit außerhalb zählt erst, wenn die Praxisleitung sie als Überstunden freigibt.'
+            : 'Ohne Zeitmodell: Die ganze gestempelte Zeit zählt (abzüglich Pausen).') . ' Ein Klick auf die gewertete Zeit zeigt, wie gerechnet wurde.</p>';
         if (!$tage) return $o . '<p class="muted leerstand">In diesem Monat ist keine Arbeitszeit erfasst.</p>';
-        $o .= '<div class="pe-breit"><table class="pe-zeiten"><tr><th>Tag</th><th>Kommen – Gehen</th><th>Pause</th><th>Arbeitszeit</th><th>Hinweise</th></tr>';
+        $o .= '<div class="pe-breit"><table class="pe-zeiten pe-zeiten-c"><tr><th>Tag</th><th>Gestempelt</th><th>Gewertet</th><th>Hinweise</th></tr>';
         $summe = 0;
         $kw = '';
+        $freigeben = self::r('zeiten') && !$eigen;
         foreach ($tage as $tag => $t) {
             $summe += $t['netto'];
             $woche = date('W', strtotime($tag . ' 12:00:00'));
@@ -160,13 +164,14 @@ final class ZeitAnsicht {
                 $zeiten .= '<span class="pe-eintrag">' . Zeiten::uhr($x['kommt']) . ' – ' . ($x['geht'] > 0 ? Zeiten::uhr($x['geht']) : ($x['kommt'] >= Zeiten::jetzt() - Zeiten::OFFEN_MAX ? 'läuft' : '<em>fehlt</em>'))
                     . ($darf($tag) ? ' <a class="ib klein" href="' . pe_h($u(['z' => $x['id']])) . '#zeit-form" title="Ändern" aria-label="Eintrag vom ' . Personal::d($tag) . ', ' . Zeiten::uhr($x['kommt']) . ' Uhr ändern">' . Ansicht::ico('bearbeiten') . '</a>' : '') . '</span>';
             }
+            $zeiten .= '<small class="pe-klein">anwesend ' . Zeiten::hm($t['anwesend']) . ' Std.</small>';
             $marken = '';
             foreach ($t['warn'] as [$stufe, $text]) $marken .= Ansicht::tag($text, $stufe) . ' ';
-            $o .= '<tr' . ($woche !== $kw && $kw !== '' ? ' class="pe-neuewoche"' : '') . '><td><strong>' . Zeiten::wochentag($tag) . '</strong> ' . Personal::d($tag) . '</td><td>' . $zeiten . '</td><td>' . ($t['pause'] + $t['ergaenzt']) . ' Min.' . ($t['unterbrechung'] > 0 ? '<small class="pe-klein">Unterbrechung ' . Zeiten::hm($t['unterbrechung']) . ' Std.</small>' : '') . '</td>'
-                . '<td><strong>' . Zeiten::hm($t['netto']) . '</strong></td><td>' . $marken . '</td></tr>';
+            $o .= '<tr' . ($woche !== $kw && $kw !== '' ? ' class="pe-neuewoche"' : '') . '><td><strong>' . Zeiten::wochentag($tag) . '</strong> ' . Personal::d($tag) . '</td><td>' . $zeiten . '</td>'
+                . '<td>' . self::rechenweg($m, $tag, $t, $freigeben, $u() . '#zeiten') . '</td><td>' . $marken . '</td></tr>';
             $kw = $woche;
         }
-        $o .= '<tr class="pe-summenzeile"><td colspan="3">Summe ' . pe_h(Zeiten::monatText($monat)) . '</td><td><strong>' . Zeiten::hm($summe) . '</strong></td><td>' . number_format($summe / 60, 2, ',', '.') . ' Stunden</td></tr></table></div>';
+        $o .= '<tr class="pe-summenzeile"><td colspan="2">Summe ' . pe_h(Zeiten::monatText($monat)) . '</td><td><strong>' . Zeiten::hm($summe) . '</strong></td><td>' . number_format($summe / 60, 2, ',', '.') . ' Stunden</td></tr></table></div>';
         $a = Zeiten::aenderungen((int)$m['id'], $von, $bis);
         if ($a) {
             $o .= '<details class="how"><summary>Änderungen in diesem Monat (' . count($a) . ')</summary><ul class="pe-protokoll">';
@@ -180,13 +185,52 @@ final class ZeitAnsicht {
         return $o;
     }
 
+    /** Gewertete Zeit eines Tages zum Aufklappen: der Rechenweg als Zettel, für die Leitung mit Freigabe der Zeit außerhalb des Rahmens. */
+    private static function rechenweg(array $m, string $tag, array $t, bool $freigeben, string $ziel): string {
+        $o = '<details class="pe-rw"><summary><strong>' . Zeiten::hm($t['netto']) . '</strong>' . ($t['netto'] !== $t['anwesend'] ? ' <span class="muted">von ' . Zeiten::hm($t['anwesend']) . '</span>' : '')
+            . '<span class="pe-rw-auf">Rechenweg</span></summary><div class="pe-zettel-kasten"><h4>So wurde gerechnet</h4><table class="pe-zettel">';
+        foreach ($t['weg'] as $z) {
+            [$text, $min, $k] = $z;
+            $wert = $k === 'hin' ? Zeiten::hm((int)$z[3]) : ($min < 0 ? '−' . Zeiten::hm(-$min) : ($k === 'frei' ? '+' : '') . Zeiten::hm($min));
+            $o .= '<tr' . ($k !== '' ? ' class="' . $k . '"' : '') . '><td>' . pe_h($text) . '</td><td>' . $wert . '</td></tr>';
+        }
+        $o .= '</table>';
+        if ($t['pflicht'] > 0 && $t['ergaenzt'] > 0) $o .= '<p class="pe-klein">Bei mehr als ' . ($t['pflicht'] >= 45 ? '9' : '6') . ' Stunden Arbeit sind ' . $t['pflicht'] . ' Minuten Pause vorgeschrieben; Pausen ab 15 Minuten zählen.</p>';
+        if (isset($t['freigabe'])) $o .= '<p class="pe-klein">Freigegeben von ' . pe_h($t['freigabe']['name']) . ' am ' . date('d.m.Y H:i', $t['freigabe']['zeit']) . '.</p>';
+        if ($freigeben && $t['offen'] > 0 && !$t['laeuft']) {
+            $o .= Ansicht::form('ueberstunden', ['ma' => $m['id'], 'tag' => $tag], 'pe-zeile', $ziel) . '<button class="button primary small mit-icon" type="submit">' . Ansicht::ico('ok') . Zeiten::hm($t['draussen']) . ' Std. als Überstunden freigeben</button></form>';
+        }
+        if ($freigeben && $t['frei'] > 0) {
+            $o .= Ansicht::form('ueberstunden-weg', ['ma' => $m['id'], 'tag' => $tag], 'pe-zeile', $ziel) . '<button class="secondary small" type="submit" data-frage="Freigabe zurücknehmen?">Freigabe zurücknehmen</button></form>';
+        }
+        return $o . '</div></details>';
+    }
+
+    /** Karte „Zeit außerhalb des Rahmens“ (Team → Zeiten): Tage der letzten zwei Monate, die noch niemand freigegeben hat. */
+    private static function ausserhalb(): string {
+        $liste = Zeiten::ausserhalbOffen(date('Y-m-d', strtotime(Zeiten::heute() . ' 12:00:00 -62 days')));
+        if (!$liste) return '';
+        $o = '<section class="card" id="ausserhalb"><h2>Zeit außerhalb des Rahmens <span class="zaehler">' . count($liste) . '</span></h2><p class="muted">Diese Zeit liegt vor Beginn oder nach Ende des Zeitmodells und zählt deshalb nicht. '
+            . 'Waren es angeordnete Überstunden, geben Sie sie frei; sonst bleibt sie ungewertet. Eigene Zeit gibt eine andere Person frei.</p><ul class="pe-liste">';
+        $ziel = Ansicht::u('/team', ['ansicht' => 'zeiten']) . '#ausserhalb';
+        foreach (array_slice($liste, 0, 40) as ['m' => $m, 'tag' => $tag, 't' => $t]) {
+            $eigen = Ansicht::$login !== '' && (string)($m['login'] ?? '') === Ansicht::$login;
+            $o .= '<li><div><strong>' . pe_h($m['name']) . '</strong> · ' . Zeiten::wochentag($tag) . ' ' . Personal::d($tag) . ' · gestempelt ' . Zeiten::uhr($t['von']) . ' – ' . Zeiten::uhr($t['bis'])
+                . '<small class="pe-klein">' . ($t['vor'] > 0 ? Zeiten::hm($t['vor']) . ' Std. vor ' . Zeiten::minText((int)$t['rahmen']['ab']) . ' Uhr' : '') . ($t['vor'] > 0 && $t['nach'] > 0 ? ' · ' : '')
+                . ($t['nach'] > 0 ? Zeiten::hm($t['nach']) . ' Std. nach ' . Zeiten::minText((int)$t['rahmen']['bis']) . ' Uhr' : '') . ' · Zeitmodell ' . pe_h($t['rahmen']['name']) . '</small></div>'
+                . ($eigen ? '<span class="muted">eigene Zeit</span>' : Ansicht::form('ueberstunden', ['ma' => $m['id'], 'tag' => $tag], 'pe-zeile', $ziel) . '<button class="button primary small mit-icon" type="submit">' . Ansicht::ico('ok') . Zeiten::hm($t['draussen']) . ' Std. freigeben</button></form>')
+                . '</li>';
+        }
+        return $o . '</ul></section>';
+    }
+
     /** Unter „Team“: wer ist da, Woche je Person, Auffälliges im Monat. */
     public static function teamSeite(array $get): string {
         $jetzt = Zeiten::jetzt();
         $heute = Zeiten::heute();
         $monat = Zeiten::monat($get['monat'] ?? null);
         $bis = date('Y-m-t', (int)strtotime($monat . '-01 12:00:00'));
-        $o = self::freigaben() . '<section class="card"><div class="pe-monatkopf"><h2>Zeiten</h2><span class="pe-rechts-auto"><a class="button secondary small mit-icon" href="' . pe_h(Ansicht::u('/zeiten.csv', ['monat' => $monat])) . '">' . Ansicht::ico('export')
+        $o = self::freigaben() . self::ausserhalb() . '<section class="card"><div class="pe-monatkopf"><h2>Zeiten</h2><span class="pe-rechts-auto"><a class="button secondary small mit-icon" href="' . pe_h(Ansicht::u('/zeiten.csv', ['monat' => $monat])) . '">' . Ansicht::ico('export')
             . 'Monat ' . pe_h(Zeiten::monatText($monat)) . ' als Tabelle</a></span></div>';
         if (!Zeiten::an()) $o .= '<p class="notice warn">Die Zeiterfassung ist ausgeschaltet (Einstellungen → Zeiterfassung).</p>';
         $leute = array_values(array_filter(Personal::liste(true, $heute), fn($m) => (int)$m['zeit'] === 1));
@@ -213,6 +257,7 @@ final class ZeitAnsicht {
         $ziel = Ansicht::u('/team', ['id' => $m['id'], 'reiter' => 'zeiten']);
         $o .= '<h3>Zeiterfassung für diese Person</h3>' . Ansicht::form('zeit-akte', ['ma' => $m['id']], 'pe-form', $ziel)
             . '<label class="check"><input type="checkbox" name="zeit" value="1"' . ((int)$m['zeit'] === 1 ? ' checked' : '') . '> Nimmt an der Zeiterfassung teil</label><div class="pe-felder">'
+            . Ansicht::wahl('Zeitmodell ' . Ansicht::hilfe('Legt fest, ab wann und bis wann gestempelte Zeit als Arbeitszeit zählt. Die Zeitmodelle legen Sie unter Einstellungen → Zeitmodelle an.'), 'zeitmodell', self::modellWahl(true), (string)(int)($m['zeitmodell'] ?? 0))
             . Ansicht::feld('Chip für das Terminal ' . Ansicht::hilfe('Feld anklicken und den Chip an das Lesegerät halten: Das Gerät tippt die Nummer selbst ein. Gespeichert wird nur ein Prüfwert, nicht die Nummer. Leer lassen = nichts ändern.'),
                 'chip', '', 'password', ' maxlength="64" autocomplete="off" placeholder="' . ($m['chip'] !== '' ? 'zugeordnet' : 'kein Chip') . '"') . '</div>'
             . ($m['chip'] !== '' ? '<label class="check"><input type="checkbox" name="chip_weg" value="1"> Chip entfernen</label>' : '')
@@ -220,7 +265,41 @@ final class ZeitAnsicht {
         return $o;
     }
 
-    public static function einstellungen(string $hier): string {
+    /** Auswahl der Zeitmodelle; $person: mit „Vorgabe der Praxis“. */
+    private static function modellWahl(bool $person): array {
+        $vorgabe = Zeiten::modell((int)Zeiten::einstellung('zeit_modell'));
+        $w = $person ? ['0' => 'Vorgabe der Praxis (' . ($vorgabe ? $vorgabe['name'] : 'ohne Rahmen') . ')', '-1' => 'Ohne Rahmen – alles zählt'] : ['0' => 'Ohne Rahmen – alles zählt'];
+        foreach (Zeiten::modelle() as $x) $w[(string)$x['id']] = $x['name'] . ' (' . Zeiten::rahmenText($x) . ')';
+        return $w;
+    }
+
+    /** Einstellungen → Zeitmodelle: Wertungsrahmen als Vorlagen, Vorgabe für alle ohne eigenes. */
+    private static function modelle(string $hier, array $get): string {
+        $liste = Zeiten::modelle();
+        $ed = isset($get['zm']) ? Zeiten::modell((int)$get['zm']) : null;
+        $ziel = $hier . '#zeitmodelle';
+        $o = '<details class="fold" id="zeitmodelle"' . ($ed || isset($get['zm']) ? ' open' : '') . '><summary><strong>Zeitmodelle</strong> ' . Ansicht::tag(count($liste) === 1 ? '1 Modell' : count($liste) . ' Modelle', 'opt') . '</summary>'
+            . '<p>Ein Zeitmodell legt fest, ab wann und bis wann gestempelte Zeit als Arbeitszeit zählt, z. B. „frühestens ab 07:00 Uhr“. Wer früher kommt, sieht die Zeit in „Meine Zeit“, sie zählt aber nur, '
+            . 'wenn die Praxisleitung sie als Überstunden freigibt (Team → Zeiten). Neue Mitarbeiter bekommen die Vorgabe; einzelnen Personen weisen Sie ein anderes Modell in der Akte im Reiter „Zeiten“ zu.</p>';
+        if ($liste) {
+            $o .= '<div class="pe-breit"><table class="pe-tarif-liste"><tr><th>Name</th><th>Zählt</th><th><span class="pe-unsichtbar">Aktionen</span></th></tr>';
+            foreach ($liste as $x) {
+                $o .= '<tr><td><strong>' . pe_h($x['name']) . '</strong></td><td>' . pe_h(Zeiten::rahmenText($x)) . '</td><td class="pe-rechts"><a class="ib" href="' . pe_h(Ansicht::u('/einstellungen', ['zm' => $x['id']])) . '#zeitmodelle" title="Ändern" aria-label="Zeitmodell ' . pe_h($x['name']) . ' ändern">' . Ansicht::ico('bearbeiten') . '</a> '
+                    . Ansicht::form('zeitmodell-loeschen', ['id' => $x['id']], 'inline', $ziel) . Ansicht::muell('Löschen', 'Zeitmodell löschen?') . '</form></td></tr>';
+            }
+            $o .= '</table></div>';
+            $o .= Ansicht::form('zeitmodell-vorgabe', [], 'pe-form', $ziel) . '<div class="pe-felder">' . Ansicht::wahl('Vorgabe für alle ohne eigenes Zeitmodell', 'zeit_modell', self::modellWahl(false), Zeiten::einstellung('zeit_modell'))
+                . '</div><p class="actions"><button class="secondary">Vorgabe speichern</button></p></form>';
+        }
+        $o .= '<h4 id="zeitmodell-form">' . ($ed ? 'Zeitmodell „' . pe_h($ed['name']) . '“ ändern' : 'Neues Zeitmodell') . '</h4>' . Ansicht::form('zeitmodell', ['id' => $ed['id'] ?? 0], 'pe-form', $ziel) . '<div class="pe-felder">'
+            . Ansicht::feld('Name', 'name', $ed['name'] ?? '', 'text', ' required maxlength="60" placeholder="z. B. Frühdienst"')
+            . Ansicht::feld('Zählt frühestens ab ' . Ansicht::hilfe('Uhrzeit wie 07:00. Leer = ohne Grenze am Morgen.'), 'ab', Zeiten::minText($ed['ab'] ?? -1), 'time')
+            . Ansicht::feld('Zählt höchstens bis ' . Ansicht::hilfe('Uhrzeit wie 19:00. Leer = ohne Grenze am Abend.'), 'bis', Zeiten::minText($ed['bis'] ?? -1), 'time') . '</div>'
+            . '<p class="actions"><button class="primary">Speichern</button>' . ($ed ? ' <a class="button secondary" href="' . pe_h($hier) . '#zeitmodelle">Abbrechen</a>' : '') . '</p></form>';
+        return $o . '</details>';
+    }
+
+    public static function einstellungen(string $hier, array $get = []): string {
         $haken = static fn(string $name, string $text): string => '<label class="check"><input type="checkbox" name="' . $name . '" value="1"' . (Zeiten::einstellung($name) === '1' ? ' checked' : '') . '> ' . $text . '</label>';
         return '<details class="fold" id="zeit"><summary><strong>Zeiterfassung</strong> ' . (Zeiten::an() ? Ansicht::tag('an', 'ok') : Ansicht::tag('aus', 'opt')) . '</summary>'
             . '<p>Kommen, Gehen und Pausen werden gestempelt. Fehlt die vorgeschriebene Pause, ergänzt Praxisherz sie und markiert den Tag. '
@@ -240,7 +319,7 @@ final class ZeitAnsicht {
             . Ansicht::feld('Umkleidezeit beim Gehen in Minuten', 'zeit_um_geht', Zeiten::einstellung('zeit_um_geht'), 'number', ' min="0" max="' . Zeiten::UMKLEIDE_MAX . '" required') . '</div>'
             . '<p class="actions"><button class="primary">Speichern</button></p></form>'
             . '<h4>Chip-Leser</h4><p>Ein Lesegerät, das sich wie eine Tastatur verhält, an einen Rechner am Eingang anschließen und dort die Seite <a href="' . pe_h(Ansicht::u('/terminal')) . '">Terminal</a> offen lassen. '
-            . 'Das Konto an diesem Rechner braucht das Recht „Stempel-Terminal bedienen“. Die Chips ordnen Sie in der Akte im Reiter „Zeiten“ zu. Noch nicht mit einem echten Lesegerät geprüft.</p></details>';
+            . 'Das Konto an diesem Rechner braucht das Recht „Stempel-Terminal bedienen“. Die Chips ordnen Sie in der Akte im Reiter „Zeiten“ zu. Noch nicht mit einem echten Lesegerät geprüft.</p></details>' . self::modelle($hier, $get);
     }
 
     /** Seite für den Rechner am Eingang: Chip an das Lesegerät halten. */

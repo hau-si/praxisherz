@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.241
+
+- Gemeinsam mit Personal 0.1.0-beta.34 (Zeitmodelle, gestempelt/gewertet mit Rechenweg, Überstunden freigeben): Suchbegriffe „Zeitmodelle“ und
+  „Zeit außerhalb des Rahmens freigeben“ (`View::SUCHE_MODULE`), „Neu in Praxisherz“.
+
 ## 0.22.0-beta.240
 
 - **Verbindungen nach Google-/Gmail-Anmeldung:** Die Seite zeigte nach erfolgreicher Anmeldung zugleich „nicht verbunden“ und „verbunden“, Zähler erst nach

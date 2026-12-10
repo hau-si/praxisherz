@@ -36,6 +36,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Meine Zeit:** Stempeluhr (Kommen, Pause, Gehen), eigene Woche mit Ist und Soll, eigene Zeiten des Monats; dazu der eigene Vertrag, die eigenen Fortbildungen und was ansteht.
 - **Zeiterfassung:** Nachfrage beim An- und Abmelden, pauschale Umkleidezeit, Pflichtpausen werden ergänzt und markiert, Warnungen (10 Stunden, Ruhezeit, 48 Stunden je Woche, fehlende Abmeldung),
   Korrektur und Nachtrag nur mit Grund und Protokoll, Übersicht für die Praxisleitung, Monat als Tabelle (CSV) für das Lohnbüro, Terminal für einen Chip-Leser; auf Wunsch stempelt die erste Anmeldung mit der Mitarbeiterkarte am Tag den Arbeitsbeginn von selbst, „Pause beginnen“ und „Ausstempeln“ stehen dann auf dem Sichtschutz des PCs, und das Auflegen der Karte beendet die Pause; an einem PC mit Kartenleser und Praxisherz-Agent stempelt auch die Mitarbeiterkarte (auflegen = Kommen bzw. Gehen, Bestätigung mit Ton am Bildschirm).
+- **Gestempelt und gewertet:** Je Tag steht die gestempelte und die gewertete Zeit; ein Klick zeigt den Rechenweg. Zeitmodelle legen fest, ab wann und bis wann Arbeitszeit zählt (z. B. erst ab 7 Uhr); Zeit außerhalb zählt, wenn die Praxisleitung sie als Überstunden freigibt.
 
 - **Urlaub:** Urlaubsplan des Teams für Woche, Monat oder Jahr (krank in Rot), Hinweis auf verfallenden Resturlaub mit Bestätigung in der Akte, „Mein Jahr“, Antrag und Genehmigung (auch halbe Tage), Krank, Fortbildung, Berufsschule, Sonderurlaub und Freizeitausgleich (FZA), Kalender im Antrag mit markiertem Zeitraum, Anträge mit Monats- oder Jahresübersicht (beantragte Tage hervorgehoben), Urlaub bei Teilzeit automatisch umgerechnet (mit Rundung, Zusatzurlaub ab Alter und bei Schwerbehinderung), Urlaubskonto je Jahr mit Rest und Verfall, Praxisurlaub aus Praxis → Öffnungszeiten auf Wunsch bei allen als Urlaub eingetragen (bei Teilzeit nur an den Arbeitstagen), Feiertage aus Praxis → Öffnungszeiten kosten nie einen Urlaubstag; für Heiligabend und Silvester ist einstellbar, ob sie einen ganzen, einen halben oder keinen Urlaubstag kosten.
   Mindestbesetzung. Feiertage und Schließtage kommen aus Praxis → Öffnungszeiten.
@@ -65,6 +66,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 8. Für den Dienstplan: im Vertragsstand die festen Stunden je Wochentag eintragen; unter Einstellungen → Dienstplan die Schichten anlegen; das Recht für den Dienstplan vergeben.
    Arbeitsplätze kommen aus dem Modul Aufgaben (sie erscheinen, sobald dort einmal eine Seite geöffnet wurde).
 9. Unter Einstellungen → Zeiterfassung wählen, bis wann eine eigene Korrektur ohne Freigabe gilt (Vorgabe: in der laufenden Woche).
+10. Unter Einstellungen → Zeitmodelle bei Bedarf einen Rahmen anlegen (z. B. „zählt frühestens ab 07:00“) und als Vorgabe wählen; Ausnahmen je Person in der Akte im Reiter „Zeiten“.
 
 ## Rechte
 
