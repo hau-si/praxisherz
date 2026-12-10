@@ -47,6 +47,7 @@ const ROUTEN = [
     '/agent/abholen' => [['POST', '/agent/abholen', K_SCHLUESSEL, ['niemand' => 401]]],
     '/agent/karte' => [['POST', '/agent/karte', K_SCHLUESSEL, ['niemand' => 401]]],
     '/agent/ergebnis' => [['POST', '/agent/ergebnis', K_SCHLUESSEL, ['niemand' => 401]]],
+    '/agent/zertifikat' => [['POST', '/agent/zertifikat', K_SCHLUESSEL, ['niemand' => 401]]],
     '#^/agent/programm/(praxisherz-starter-[a-z0-9-]+(?:\.exe)?)$#D' => [['GET', '/agent/programm/praxisherz-starter-windows-amd64.exe', K_SCHLUESSEL, ['niemand' => 401]]],
     '#^/_auth/([a-z][a-z0-9-]{1,28})$#D' => [['GET', '/_auth/kasse', K_SCHLUESSEL, ['niemand' => 401]]],
     '/.well-known/openid-configuration' => [['GET', '/.well-known/openid-configuration', K_OFFEN, ['niemand' => 200]]],

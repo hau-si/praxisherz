@@ -1,5 +1,17 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.228
+
+- **Eigenes Zertifikat je Agent (Agent 2.8.0, Wunsch des Nutzers):** Der Agent erzeugt beim ersten Start einen eigenen Schlüssel mit Zertifikat
+  (ECDSA P-256, liegt geschützt in `agent.json`) und trägt es über den neuen Port **8444** einmal beim Server ein (`POST /agent/zertifikat`,
+  nginx fordert dort ein Zertifikat an, die Basis vergleicht den SHA-256-Fingerabdruck; Tabelle `arbeitsplatz_zertifikate`, DB 7). Danach nimmt
+  der Server Anfragen dieses Arbeitsplatzes nur noch mit genau diesem Zertifikat an – über Port 443 nicht mehr. Ein abgefangener Zugang
+  allein nützt damit nichts. Ältere Agents arbeiten weiter wie bisher, bis sie sich aktualisiert haben. „Paket erneut ausführen“ löscht den
+  Eintrag (neuer PC, kaputte `agent.json`). Liste unter Einrichtung → Arbeitsplätze mit Marke „Zertifikat“. Die Firewall öffnet 8444 für
+  dieselben Netze wie 443 (nach dem Update einmal unter Einrichtung → Sicherheit → Firewall „Anwenden“ und bestätigen, falls eine eigene
+  Firewall-Einstellung aktiv ist). Eigener Port, damit Browser an PCs mit Praxisausweis oder Arztausweis nicht nach einem Zertifikat fragen.
+  Nur mit Tests (Go, PHP, nginx-Vorlage) geprüft; nicht unter Windows/macOS, nicht mit echtem nginx/Firewall auf der VM.
+
 ## 0.22.0-beta.227
 
 - **TLS nachquantensicher:** nginx bietet den hybriden Schlüsseltausch X25519MLKEM768 an (`ssl_ecdh_curve`), danach X25519, P-256, P-384. Kennt das OpenSSL des Servers ihn nicht, schreibt `kienzle-web` nach der Ablehnung durch `nginx -t` die klassische Liste und merkt den Stand in `/var/lib/kienzle/core/tls.json`; Anzeige unter Einrichtung → Sicherheit → Zugang. Neuigkeiten-Eintrag; Beschreibung des Hybridformats für Bewertung und Online-Anfrage in `docs/MODUL-SCHNITTSTELLE.md`. Nicht auf der VM (Ubuntu 26.04, OpenSSL 3.5) geprüft; hier nur OpenSSL 3.0 (Ersatzweg).

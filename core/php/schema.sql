@@ -148,6 +148,13 @@ CREATE TABLE IF NOT EXISTS arbeitsplaetze (
     zustand TEXT NOT NULL DEFAULT '',              -- letzte Rückmeldung des Agents (Drucker, Aktualisierung), ohne Patientendaten
     erstellt INTEGER NOT NULL
 );
+-- Eigenes Zertifikat eines Agents (Basis 0.22.0-beta.228): SHA-256 über das Zertifikat (DER), einmal eingetragen über den
+-- Zertifikats-Port. Danach gilt der Zugang des Agents nur noch zusammen mit diesem Zertifikat. Neu anmelden löscht den Eintrag.
+CREATE TABLE IF NOT EXISTS arbeitsplatz_zertifikate (
+    platz TEXT PRIMARY KEY REFERENCES arbeitsplaetze(id) ON DELETE CASCADE,
+    sha256 TEXT NOT NULL,
+    seit INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS arbeitsplatz_auftraege (
     id TEXT PRIMARY KEY,
     platz TEXT NOT NULL REFERENCES arbeitsplaetze(id) ON DELETE CASCADE,

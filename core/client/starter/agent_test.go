@@ -17,6 +17,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -571,5 +572,80 @@ func TestAustauschMitBelegterAltDatei(t *testing.T) {
 	}
 	if reste, _ := filepath.Glob(exe + ".alt-*"); len(reste) != 1 {
 		t.Fatalf("Ausweichname fehlt: %v", reste)
+	}
+}
+
+// Eigenes Zertifikat: erzeugen, über den Zertifikats-Port eintragen, danach nur noch mit Zertifikat abfragen; ein neuer Lauf
+// behält Schlüssel und Eintrag.
+func TestEigenesZertifikat(t *testing.T) {
+	var mu sync.Mutex
+	gebunden, ohne := "", 0
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		abdruck := ""
+		if r.TLS != nil && len(r.TLS.PeerCertificates) > 0 {
+			s := sha256.Sum256(r.TLS.PeerCertificates[0].Raw)
+			abdruck = hex.EncodeToString(s[:])
+		}
+		switch r.URL.Path {
+		case "/agent/anmelden":
+			w.Write([]byte(`{"id":"0123456789abcdef","token":"` + strings.Repeat("ab", 32) + `","name":"Empfang"}`))
+		case "/agent/zertifikat":
+			if abdruck == "" {
+				w.WriteHeader(400)
+				return
+			}
+			gebunden = abdruck
+			w.Write([]byte(`{"ok":true}`))
+		case "/agent/abholen":
+			if gebunden != "" && abdruck != gebunden {
+				ohne++
+				w.WriteHeader(401)
+				w.Write([]byte(`{"error":"Zertifikat fehlt"}`))
+				return
+			}
+			w.Write([]byte(`{"auftraege":[],"stand":"s1"}`))
+		}
+	}))
+	srv.TLS = &tls.Config{ClientAuth: tls.RequestClientCert}
+	srv.StartTLS()
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	alt, altPause := AgentPort, BindenPause
+	AgentPort, BindenPause = u.Port(), 0
+	defer func() { AgentPort, BindenPause = alt, altPause }()
+
+	dir := t.TempDir()
+	sum := sha256.Sum256(srv.Certificate().Raw)
+	data, _ := json.Marshal(map[string]any{"server_url": srv.URL, "launcher_key": "0123456789abcdef0123456789abcdef", "certificate_sha256": hex.EncodeToString(sum[:]), "kontexte": map[string]string{"praxisherz-kasse": "/starter/kasse"}})
+	os.WriteFile(filepath.Join(dir, "client.json"), data, 0o600)
+	if _, err := Anmelden(dir, nil); err != nil {
+		t.Fatal(err)
+	}
+	a := &Agent{Ordner: dir, Plattform: &testPlattform{ordner: dir}}
+	if err := a.Laden(); err != nil || a.ac.Schluessel == "" || a.ac.Gebunden {
+		t.Fatalf("Zertifikat nicht erzeugt: %v %+v", err, a.ac.Gebunden)
+	}
+	a.zertBinden()
+	if gebunden == "" || !a.ac.Gebunden {
+		t.Fatal("Zertifikat nicht eingetragen")
+	}
+	if err := a.Schritt(); err != nil || ohne != 0 {
+		t.Fatalf("Abfrage mit Zertifikat: %v (ohne: %d)", err, ohne)
+	}
+	// Abfrage ohne Zertifikat lehnt der Server ab (wie nach dem Eintragen auf dem echten Server).
+	if err := anfrage(a.Client, http.MethodPost, srv.URL+"/agent/abholen", "Bearer x", []byte("{}"), nil); err == nil || ohne != 1 {
+		t.Fatal("ohne Zertifikat angenommen")
+	}
+	b := &Agent{Ordner: dir, Plattform: &testPlattform{ordner: dir}}
+	if err := b.Laden(); err != nil || !b.ac.Gebunden || b.ac.Schluessel != a.ac.Schluessel {
+		t.Fatalf("Schlüssel nach Neustart: %v", err)
+	}
+	if err := b.Schritt(); err != nil {
+		t.Fatalf("nach Neustart: %v", err)
+	}
+	if got := mtlsAdresse("https://praxisherz.example.org/x?y", "8444"); got != "https://praxisherz.example.org:8444" {
+		t.Fatalf("Adresse: %s", got)
 	}
 }

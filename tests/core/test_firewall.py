@@ -84,11 +84,11 @@ class Dienst(unittest.TestCase):
         self.request({'action': 'apply', 'cidrs': ['192.0.2.7/24', 'fd12::/16'], 'ssh': True, 'ipp': True, 'samba': True}, confirm_after=1)
         s = self.state()
         self.assertEqual(s['state'], 'active', s)
-        self.assertEqual(s['ports'], [80, 443, 445, 631, 2222])
+        self.assertEqual(s['ports'], [80, 443, 445, 631, 2222, 8444])
         r = self.rules()
         self.assertIn('policy drop;', r)                     # Vorgabe: alles zu
-        self.assertIn('ip saddr { 192.0.2.0/24 } tcp dport { 80, 443, 445, 631, 2222 } accept', r)
-        self.assertIn('ip6 saddr { fd12::/16 } tcp dport { 80, 443, 445, 631, 2222 } accept', r)
+        self.assertIn('ip saddr { 192.0.2.0/24 } tcp dport { 80, 443, 445, 631, 2222, 8444 } accept', r)
+        self.assertIn('ip6 saddr { fd12::/16 } tcp dport { 80, 443, 445, 631, 2222, 8444 } accept', r)
         self.assertEqual(oct((self.t / 'etc/firewall.nft').stat().st_mode & 0o777), '0o600')
         self.assertFalse((self.t / 'anfragen/firewall.json').exists() or (self.t / 'anfragen/firewall-bestaetigt').exists())
         self.assertEqual(self.fw.boot(), 0)
@@ -97,7 +97,7 @@ class Dienst(unittest.TestCase):
     def test_nur_443_ohne_weitere_wahl(self):   # 80 leitet nur auf https weiter und ist mit 443 offen
         self.request({'action': 'apply', 'cidrs': ['192.0.2.0/24']}, confirm_after=1)
         r = self.rules()
-        self.assertIn('ip saddr { 192.0.2.0/24 } tcp dport { 80, 443 } accept', r)
+        self.assertIn('ip saddr { 192.0.2.0/24 } tcp dport { 80, 443, 8444 } accept', r)
         self.assertNotIn('2222', r)
         self.assertNotIn('udp dport {', r)
 
@@ -105,7 +105,7 @@ class Dienst(unittest.TestCase):
         self.request({'action': 'apply', 'cidrs': ['192.0.2.0/24'], 'modules': ['beispiel/1', 'beispiel/2', 'beispiel/3'],
                       'custom': ['tcp 8080', 'udp 5000-5100']}, confirm_after=1)
         r = self.rules()
-        self.assertIn('ip saddr { 192.0.2.0/24 } tcp dport { 80, 443, 8080, 8766 } accept', r)
+        self.assertIn('ip saddr { 192.0.2.0/24 } tcp dport { 80, 443, 8080, 8444, 8766 } accept', r)
         self.assertIn('ip saddr { 192.0.2.0/24 } udp dport { 5000-5100, 10000-10010 } accept', r)
         self.assertIn('    udp dport { 51820 } accept', r)           # scope any: von überall
         self.assertEqual(self.state()['modules'], ['beispiel/1', 'beispiel/2', 'beispiel/3'])
@@ -114,7 +114,7 @@ class Dienst(unittest.TestCase):
         self.request({'action': 'apply', 'cidrs': ['192.0.2.0/24'], 'strict': False, 'ssh': True}, confirm_after=1)
         r = self.rules()
         self.assertIn('policy accept;', r)
-        self.assertIn('    tcp dport { 80, 443, 2222 } drop', r)
+        self.assertIn('    tcp dport { 80, 443, 2222, 8444 } drop', r)
 
     def test_nicht_bestaetigt_wird_zurueckgesetzt(self):
         self.request({'action': 'apply', 'cidrs': ['192.0.2.0/24']}, confirm_after=1)

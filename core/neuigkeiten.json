@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.228",
+    "punkte": [
+      {"titel": "Arbeitsplätze melden sich mit eigenem Zertifikat", "text": "Der Praxisherz-Agent auf jedem PC hat jetzt einen eigenen Schlüssel. Der Server spricht mit ihm danach nur noch über diesen Schlüssel (Port 8444); ein abgefangener Zugang allein reicht nicht mehr. Unter Einrichtung → Arbeitsplätze steht bei jedem PC „Zertifikat“, sobald es eingetragen ist.", "link": "/hilfe/arbeitsplatz", "modul": "admin"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.227",
     "punkte": [
       {"titel": "Verbindung und Online-Anfrage nachquantensicher", "text": "Der Server bietet Browsern jetzt einen Schlüsseltausch an, der auch gegen künftige Quantencomputer schützt (Einrichtung → Sicherheit → Zugang zeigt, ob er aktiv ist). Die Online-Anfrage der Homepage wird ebenso verschlüsselt, sobald sich das Plugin in WordPress aktualisiert hat.", "link": "/verwaltung/sicherheit?bereich=zugang", "modul": "admin"},
