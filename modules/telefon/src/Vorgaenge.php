@@ -423,7 +423,7 @@ final class Vorgaenge {
             $ort = self::ortOderFehler($id);
             $liste = self::kommentare($k, $id, $ort);
             if (count($liste) >= 100) throw new \InvalidArgumentException('Höchstens 100 Kommentare je Vorgang.');
-            $liste[] = ['von' => $k->benutzer(), 'name' => $name ?? ($k->name() ?: $k->benutzer()), 'zeit' => time(), 'text' => $text] + (in_array($art, ['frage', 'antwort', 'ki'], true) ? ['art' => $art] : []);
+            $liste[] = ['von' => $k->benutzer(), 'name' => $name ?? ($k->name() ?: $k->benutzer()), 'zeit' => time(), 'text' => $text] + (in_array($art, ['frage', 'antwort', 'ki', 'kitext'], true) ? ['art' => $art] : []);
             self::schreiben(self::pfad($id, $ort, '.kommentare'), $k->verschluesseln((string)json_encode($liste, JSON_UNESCAPED_UNICODE), 'vorgaenge-kommentare'), 0600);
         });
     }

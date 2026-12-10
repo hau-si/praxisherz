@@ -1,5 +1,14 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.42
+
+- **Hybridverfahren auch auf Ubuntu 26.04** (Einladungen und Bewertung): Ubuntu liefert `python3-cryptography` in Fassung 46, ML-KEM gibt es dort erst ab 47 – der Server
+  blieb deshalb beim bisherigen Verfahren P-256, und „Modul neu installieren“ half nicht. Neu: `lib/mlkem_rein.py` = ML-KEM-768 nach FIPS 203 in reinem
+  Python (gleiche Formate: Seed 64, Schlüssel 1184, Chiffrat 1088 Byte), benutzt von `lib/mlkem.py`, wenn die Bibliothek es nicht kann; kann sie es,
+  wird sie bevorzugt. Bitgleich gegen cryptography 50 geprüft (Schlüssel, Kapseln, Entkapseln, implizite Ablehnung; Test
+  `modules/fragebogen/tests/test_mlkem.py`). Nicht in konstanter Zeit (Entkapseln nur im Hintergrund-Abgleich). Fragebogen und Homepage liefern
+  dieselben Dateien (Test). Hinweistext korrigiert. Nicht auf der VM geprüft. Offene Einladungen mit dem alten Verfahren bleiben, bis sie neu verschickt werden.
+
 ## 0.1.0-beta.41
 
 - **Bewertung nachquantensicher** (Wunsch des Nutzers): Sobald der Briefkasten beta.12 meldet und ML-KEM geht, bekommt die Bewertung einen Hybridschlüssel (X25519 + ML-KEM-768). Damit ändert sich ihr Link: **ältere Aushänge und QR-Codes führen nicht mehr zur Bewertung** (Wunsch des Nutzers); die Bewertungsseite erinnert 60 Tage lang daran, den Aushang neu zu drucken. Der Knopf auf der Homepage stellt sich von selbst um. Bewertungen, die vor der Umstellung abgegeben wurden, bleiben lesbar. Fällt ML-KEM beim Abholen aus, bleiben Bewertungen im Briefkasten liegen statt verworfen zu werden. Nicht auf der VM geprüft.
