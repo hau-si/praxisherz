@@ -1,5 +1,17 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.40
+
+- **Archiv im Faxeingang; aus dem Exportordner entfernte Faxe werden von selbst archiviert** (Wunsch des Nutzers). Liest ein anderes Programm
+  (z. B. T2med) die exportierten Faxe aus dem Exportordner auf dem Netzwerkspeicher ein und löscht sie dort, markiert das Modul das Fax als
+  gelesen und legt es ins Archiv (Einstellung unter Fax → Einstellungen → Netzwerkspeicher, Vorgabe an). Etwa alle zwei Minuten fragt das
+  Modul die Dateinamen der Exportordner ab (nur Namen, über die Basis 0.22.0-beta.235). Archiviert wird nur, wenn die Ablage auf dem NAS
+  bestätigt ist und eine spätere, vollständige Liste die Datei nicht mehr enthält; ist der Netzwerkspeicher nicht erreichbar oder fehlt der
+  Ordner, passiert nichts. Faxe, die vor diesem Update exportiert wurden, gleicht das Modul nicht ab.
+- Im Eingang gibt es je Fax einen Knopf „Archivieren“, im Archiv „Zurück in den Eingang“. Archivierte Faxe zählen nicht als neu, die Suche
+  funktioniert auch im Archiv; die Aufbewahrungsfrist gilt wie im Eingang.
+- Nur mit Tests (nachgestellter Netzwerkspeicher) geprüft; nicht mit echtem NAS, T2med oder auf der VM.
+
 ## 0.1.0-beta.39
 
 - **Sicherheit: Sperren für Faxziele.** Faxe an teure Sondernummern (0900, 0137, 0138, 118, 019) werden abgelehnt. **Faxe ins Ausland sind

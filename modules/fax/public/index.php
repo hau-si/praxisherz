@@ -99,7 +99,7 @@ try {
             $aktion = (string)($_POST['aktion'] ?? '');
             $braucht = match ($aktion) {
                 'senden', 'hochladen', 'quelle-loeschen', 'abbrechen', 'bericht-loeschen', 'fehler-uebernehmen', 'bericht-erneut-senden' => 'senden',
-                'eingang-loeschen', 'eingang-wiederherstellen', 'papierkorb-loeschen' => 'eingang', 'kontakt-speichern', 'kontakt-loeschen', 'kontakt-favorit' => 'telefonbuch',
+                'eingang-loeschen', 'eingang-wiederherstellen', 'papierkorb-loeschen', 'archivieren', 'archiv-zurueck' => 'eingang', 'kontakt-speichern', 'kontakt-loeschen', 'kontakt-favorit' => 'telefonbuch',
                 'einstellungen-speichern', 'aufbewahrung-speichern', 'drucker-speichern', 'nas-speichern', 'benachrichtigung-speichern', 'ocr-speichern', 'sperren-speichern' => 'admin',
                 default => throw new InvalidArgumentException('Unbekannte Aktion.'),
             };
@@ -127,6 +127,8 @@ try {
                 'eingang-loeschen' => (function () { Fax::eingangLoeschen((string)($_POST['name'] ?? '')); return 'Fax in den Papierkorb gelegt. Dort bleibt es ' . Fax::PAPIERKORB_TAGE . ' Tage und lässt sich wiederherstellen.'; })(),
                 'eingang-wiederherstellen' => (function () { Fax::eingangWiederherstellen((string)($_POST['name'] ?? '')); return 'Fax wiederhergestellt. Es liegt wieder im Eingang.'; })(),
                 'papierkorb-loeschen' => (function () { Fax::papierkorbLoeschen((string)($_POST['name'] ?? '')); return 'Fax endgültig gelöscht.'; })(),
+                'archivieren' => (function () { Fax::archivieren((string)($_POST['name'] ?? '')); return 'Fax archiviert.'; })(),
+                'archiv-zurueck' => (function () { Fax::archivieren((string)($_POST['name'] ?? ''), false); return 'Fax liegt wieder im Eingang.'; })(),
                 'kontakt-speichern' => (function () { Fax::kontaktSpeichern((int)($_POST['id'] ?? 0), (string)($_POST['name'] ?? ''), (string)($_POST['nummer'] ?? ''), (string)($_POST['notiz'] ?? ''), !empty($_POST['favorit'])); return 'Eintrag gespeichert.'; })(),
                 'kontakt-favorit' => (function () { $an = !empty($_POST['an']); Fax::kontaktFavorit((int)($_POST['id'] ?? 0), $an); return $an ? 'Als Favorit markiert.' : 'Kein Favorit mehr.'; })(),
                 'kontakt-loeschen' => (function () { Fax::kontaktLoeschen((int)($_POST['id'] ?? 0)); return 'Eintrag gelöscht.'; })(),
@@ -171,8 +173,10 @@ try {
     } elseif ($rel === '/eingang') {
         $d['suche'] = mb_substr(trim((string)($_GET['suche'] ?? '')), 0, 100);
         $d['papierkorb'] = ($_GET['papierkorb'] ?? '') === '1';
+        $d['archiv'] = !$d['papierkorb'] && ($_GET['archiv'] ?? '') === '1';
         $d['papierkorbAnzahl'] = Fax::papierkorbAnzahl();
-        $d['eingang'] = $d['papierkorb'] ? Fax::eingang('papierkorb') : Fax::eingangSuchen(Fax::eingang(), $d['suche']);
+        $d['archivAnzahl'] = Fax::archivAnzahl();
+        $d['eingang'] = $d['papierkorb'] ? Fax::eingang('papierkorb') : Fax::eingangSuchen(Fax::eingang($d['archiv'] ? 'archiv' : 'eingang'), $d['suche']);
     } elseif ($rel === '/telefonbuch') {
         $d['kontakte'] = Fax::kontakte();
         $d['kontaktBearbeiten'] = $rechte['telefonbuch'] && (int)($_GET['kontakt'] ?? 0) > 0 ? Fax::kontakt((int)$_GET['kontakt']) : null;

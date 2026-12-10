@@ -424,6 +424,37 @@ final class KienzleModul {
         return ['ok' => false, 'meldung' => mb_substr((string)($d['meldung'] ?? 'Die Datei konnte nicht geholt werden.'), 0, 200)];
     }
 
+    /**
+     * Dateinamen eines Ordners auf dem Netzwerkspeicher anfragen (nur Namen, nichts wird geholt oder gelöscht). $ordner relativ zum Ziel,
+     * ohne {jahr}/{monat}. Liefert die Kennung; das Ergebnis liefert aufgelistet(), danach geholtLoeschen(). Ältere Basis: Ergebnis ok = false.
+     */
+    public function auflisten(string $ziel, string $ordner): string {
+        $a = $this->verbindung('ablage');
+        if (!$this->holenMoeglich()) throw new RuntimeException('Lesezugriff auf den Netzwerkspeicher ist nicht eingerichtet.');
+        if (!in_array($ziel, array_column($a['ziele'], 'id'), true)) throw new RuntimeException('Unbekanntes Ziel.');
+        if (!preg_match('~^[A-Za-z0-9_./ -]{1,200}$~D', $ordner) || str_contains($ordner, '..')) throw new RuntimeException('Ordner ungültig.');
+        $job = date('Ymd-His') . '-' . bin2hex(random_bytes(6));
+        $dir = (string)$a['holen'];
+        $json = json_encode(['art' => 'liste', 'ziel' => $ziel, 'ordner' => trim($ordner, '/')], JSON_UNESCAPED_UNICODE);
+        if (file_put_contents("$dir/.$job.neu", $json) !== strlen($json)) throw new RuntimeException('Anfrage konnte nicht vorbereitet werden.');
+        chmod("$dir/.$job.neu", 0660);
+        rename("$dir/.$job.neu", "$dir/$job.json");
+        return $job;
+    }
+
+    /**
+     * Ergebnis von auflisten(): null = noch nicht bearbeitet; sonst ['ok' => true, 'namen' => [...], 'vollstaendig' => bool]
+     * oder ['ok' => false, 'meldung' => …] (Verbindung gescheitert, Ordner fehlt). Eine leere Liste gibt es nur bei einem wirklich leeren Ordner.
+     */
+    public function aufgelistet(string $job): ?array {
+        $a = $this->verbindung('ablage');
+        if (!$a || !is_string($a['geholt'] ?? null) || !preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job)) return ['ok' => false, 'meldung' => 'Lesezugriff auf den Netzwerkspeicher ist nicht eingerichtet.'];
+        $d = json_decode((string)@file_get_contents($a['geholt'] . "/$job.json"), true);
+        if (!is_array($d)) return null;
+        if (empty($d['ok']) || !is_array($d['namen'] ?? null)) return ['ok' => false, 'meldung' => mb_substr((string)($d['meldung'] ?? 'Der Ordner konnte nicht gelesen werden.'), 0, 200)];
+        return ['ok' => true, 'namen' => array_values(array_filter($d['namen'], 'is_string')), 'vollstaendig' => (bool)($d['vollstaendig'] ?? true)];
+    }
+
     /** Zurückgeholte Datei und Ergebnis entfernen (auch eine noch nicht bearbeitete Anfrage). */
     public function geholtLoeschen(string $job): void {
         $a = $this->verbindung('ablage');

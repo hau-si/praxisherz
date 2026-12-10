@@ -296,6 +296,32 @@ class Ablage(Umgebung):
         self.ab.lauschen_nur()
         self.assertFalse((d / 'geholt').exists())
 
+    def test_lesezugriff_ordnerliste(self):
+        """Module fragen nur die Dateinamen eines Ordners ab (Fax: aus dem Exportordner entfernte Faxe archivieren). Fehler nie als leere Liste."""
+        for target, wurzel in ((self.SMB, 'nas/praxis/Kienzle/Ablage'), (self.SFTP, 'nas/sftp/kienzle')):
+            self.targets(target)
+            nas = self.t / wurzel / 'Fax-Eingang/2026/03'
+            nas.mkdir(parents=True)
+            (nas / '2026-03-01_10-15_Klinik_Beispiel_2S_100123.pdf').write_bytes(b'PDF erfunden')
+            (nas / 'Unterordner').mkdir()
+            d = self.t / 'spool/fax'
+            for o in ('holen', 'geholt'):
+                (d / o).mkdir(parents=True, exist_ok=True)
+            anfragen = {'liste-0001': 'Fax-Eingang/2026/03', 'liste-0002': 'Fax-Eingang/2026/04', 'liste-0003': '../draussen'}
+            for job, ordner in anfragen.items():
+                (d / 'holen' / f'{job}.json').write_text(json.dumps({'art': 'liste', 'ziel': target['id'], 'ordner': ordner}))
+            self.ab.lauschen_nur()
+            e = json.loads((d / 'geholt/liste-0001.json').read_text())
+            self.assertEqual((e['ok'], e['namen'], e['vollstaendig']), (True, ['2026-03-01_10-15_Klinik_Beispiel_2S_100123.pdf'], True))
+            self.assertFalse((d / 'geholt/liste-0001.daten').exists())
+            self.assertTrue((nas / '2026-03-01_10-15_Klinik_Beispiel_2S_100123.pdf').is_file(), 'nichts gelöscht')
+            for job in ('liste-0002', 'liste-0003'):
+                e = json.loads((d / f'geholt/{job}.json').read_text())
+                self.assertFalse(e['ok'], job)
+                self.assertNotIn('namen', e, 'fehlender Ordner ist keine leere Liste')
+            shutil.rmtree(d)
+            (self.t / 'state-ablage/status.json').unlink(missing_ok=True)
+
     def test_sftp_ablegen_und_serverschluessel(self):
         self.targets(self.SFTP)
         self.job(ziel='sicherung')
