@@ -413,13 +413,14 @@ final class App {
         $bisher = $this->versand->wahlZurRechnung($rechnungId);
         $wunsch = $bisher['weg'] === 'mail' ? $bisher['passwort'] : '';   // vom Patienten gewählter Weg des Passworts geht der Einstellung vor
         if (!empty($input['merken'])) $this->versand->merken($rechnungId, ['weg' => 'mail', 'email' => $email, 'handy' => $handy, 'duplikat' => $bisher['duplikat']]);
-        return $this->rechnungMail->send($rechnungId, $email, $handy, $wunsch);
+        return $this->rechnungMail->send($rechnungId, $email, $handy, $wunsch, !empty($input['nochmal']));
     }
     /** Was ansteht, für Seitenleiste und Startseite der Basis: offene Rechnungen im Eingang (ohne zurückgestellte und überwiesene). Nur Zahlen. */
     public function hinweise(string $base): array {
-        $offen = array_filter($this->openInbox(), static fn($i) => empty($i['parked']) && empty($i['transfer']));
+        $offen = array_filter($this->openInbox(), static fn($i) => empty($i['parked']) && empty($i['transfer']) && empty($i['printed']) && ($i['letter']['status'] ?? '') !== 'sent' && !in_array($i['mail']['status'] ?? '', ['sent', 'simulated'], true));
         $n = count($offen);
-        $liste = $this->kartenHinweise($base);
+        // Die Zahl am Menüeintrag zählt nur offene Rechnungen (Wunsch des Nutzers): übrige Hinweise mit zahl 0 (stehen weiter im Überblick).
+        $liste = array_map(static fn(array $h): array => ['zahl' => 0] + $h, $this->kartenHinweise($base));
         if ($n > 0) $liste[] = ['titel' => $n === 1 ? '1 offene Rechnung' : $n . ' offene Rechnungen', 'text' => 'Im Rechnungseingang aus T2med', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'ton' => true, 'link' => $base . '/'];
         return $liste;
     }
@@ -442,23 +443,28 @@ final class App {
 
     public function openInbox(): array {
         if (!$this->config->get('invoice_inbox', 'enabled', false)) return [];
+        return $this->rechnungMail->mitSmsStand(fn(): array => $this->offenerEingang());
+    }
+    private function offenerEingang(): array {
         $this->versand->uebernehmen();   // Versandwahl der Patienten aus dem Fragebogen
         // Eigene Abfrage ohne Obergrenze: alle offenen Rechnungen innerhalb der Frist. (Die Übersicht der Einstellungen
         // zeigt nur die letzten 30 Zeilen samt bezahlter; darüber verschwanden ältere offene Rechnungen von der Startseite.)
-        // Das PDF selbst wird nicht geladen, nur sein Anfang als Zeichen „vorhanden“.
+        // Das PDF selbst wird nicht geladen (auch nicht sein Anfang: substr() liest in SQLite den ganzen Inhalt), nur „vorhanden“.
+        // Gespeichert werden nur PDFs, die mit „%PDF-“ beginnen (fromPdf, PdfText::ensure).
         $frist = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
         $zeilen = $this->db->query("SELECT i.id, i.invoice_number, i.invoice_date, i.amount_cents, i.patient_name, i.patient_birthdate, i.received_at,
                 i.parked_at, i.transfer_at, i.printed_at, i.lxp_status, i.lxp_job_id, i.lxp_sent_at, i.lxp_mode, i.lxp_error, i.lxp_duplikat,
-                i.mail_status, i.mail_sent_at, i.mail_weg, CASE WHEN i.pdf IS NULL THEN NULL ELSE substr(i.pdf,1,5) END AS pdf
+                i.mail_status, i.mail_sent_at, i.mail_weg, CASE WHEN i.pdf IS NULL THEN NULL ELSE '%PDF-' END AS pdf
             FROM invoice_inbox i
             WHERE i.superseded_at IS NULL AND i.received_at >= CAST(? AS INTEGER)
               AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.t2med_invoice = i.invoice_number AND p.storno_at IS NULL AND p.payment_status IN (" . self::AKTIV_SQL . "))
             ORDER BY i.received_at DESC", [$frist])->fetchAll();
         $out = [];
         $ausT2med = [];
+        $offeneBesuche = $zeilen ? $this->t2medBesuche() : [];   // einmal je Abfrage statt je Patient
         foreach ($zeilen as $row) {
             $person = $row['patient_name'] . "\n" . $row['patient_birthdate'];
-            $ausT2med[$person] ??= $this->linkedVisit((string)$row['patient_name'], (string)$row['patient_birthdate']) !== null;
+            $ausT2med[$person] ??= $this->linkedVisit((string)$row['patient_name'], (string)$row['patient_birthdate'], $offeneBesuche) !== null;
             $out[] = ['id' => $row['id'], 'number' => $row['invoice_number'], 'invoice_date' => $row['invoice_date'], 'amount_cents' => (int)$row['amount_cents'],
                 'patient' => $row['patient_name'], 'birthdate' => $row['patient_birthdate'],
                 'postable' => $row['pdf'] !== null, 'letter' => Letterxpress::state($row), 'mail' => RechnungMail::state($row), 'versand' => $this->versand->planKurz($row),
@@ -468,13 +474,16 @@ final class App {
         return $out;
     }
     /** Jüngster noch gültiger, aus t2med per FHIR gestarteter Vorgang (mit Zugriff auf die Akte), der zu Name und Geburtsdatum passt. */
-    private function linkedVisit(string $name, string $birthdate): ?array {
+    private function linkedVisit(string $name, string $birthdate, ?array $besuche = null): ?array {
         if ($birthdate === '' || $name === '') return null;
-        $rows = $this->db->query("SELECT * FROM visits WHERE completed_at IS NULL AND expires_at>? AND oauth_cipher<>'' AND patient_id NOT IN ('manual','inbox') AND context_id NOT LIKE 'manual-%' AND context_id NOT LIKE 'inbox-%' ORDER BY created_at DESC LIMIT 50", [time()])->fetchAll();
-        foreach ($rows as $v) {
+        foreach ($besuche ?? $this->t2medBesuche() as $v) {
             if (T2medInvoice::matches(['patient_name' => $name, 'patient_birthdate' => $birthdate], (string)$v['patient_name'], (string)$v['patient_birthdate'])) return $v;
         }
         return null;
+    }
+    /** Noch gültige, aus T2med gestartete Vorgänge mit Zugriff auf die Akte (jüngste zuerst, höchstens 50). */
+    private function t2medBesuche(): array {
+        return $this->db->query("SELECT * FROM visits WHERE completed_at IS NULL AND expires_at>? AND oauth_cipher<>'' AND patient_id NOT IN ('manual','inbox') AND context_id NOT LIKE 'manual-%' AND context_id NOT LIKE 'inbox-%' ORDER BY created_at DESC LIMIT 50", [time()])->fetchAll();
     }
     // --- Fortlaufende Nummern, Verarbeitete Rechnungen, Storno ---------------------------------
     private function zone(): \DateTimeZone { return new \DateTimeZone($this->config->get('app', 'timezone')); }
@@ -971,6 +980,21 @@ final class App {
         }
     }
 
+    /**
+     * Klingel für offene Kassenfenster: Nach jeder neuen Rechnung im Eingang steht hier ein neuer Wert. Die Seiten fragen ihn
+     * alle 2 s ab (GET /kasse/eingang-stand, ohne Datenbank) und laden die Rechnungen nur bei einer Änderung neu.
+     */
+    public static function eingangMelden(string $stateDir): void {
+        $datei = rtrim($stateDir, '/') . '/eingang.stand';
+        $tmp = $datei . '.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmp, sprintf('%.6f-%s', microtime(true), bin2hex(random_bytes(4)))) !== false && @rename($tmp, $datei)) return;
+        @unlink($tmp);
+    }
+    public static function eingangStand(string $stateDir): string {
+        $wert = @file_get_contents(rtrim($stateDir, '/') . '/eingang.stand', false, null, 0, 64);
+        return is_string($wert) && preg_match('/^[0-9.]{1,24}-[0-9a-f]{8}$/D', $wert) ? $wert : '';
+    }
+
     /** T2med-Rechnung lesen: eigene Rechnungsvorlagen (Merkmal passt) zuerst, dann die eingebaute; zählt die Treffer der Vorlage. */
     public function rechnungLesen(string $pdf): array {
         $vorlagen = new Rechnungsvorlagen($this->db);
@@ -1008,6 +1032,7 @@ final class App {
             return ['ok' => true, 'id' => $id, 'number' => $number, 'amount_cents' => $invoice['amount_cents'],
                 'message' => 'Rechnung ' . $number . ' über ' . Money::format($invoice['amount_cents']) . ' liegt zum Kassieren bereit.'];
         });
+        self::eingangMelden((string)$this->config->get('app', 'state_dir'));   // offene Kassenfenster holen die Rechnung sofort
         if ($keep !== null && $this->export->enabled() && $this->export->when() === 'received') {
             $status = $this->exportRow($result['id']);
             $result['export'] = $status['status'];
@@ -1148,6 +1173,7 @@ final class App {
     /** Offene Rechnungen genau dieses Patienten (Name und Geburtsdatum aus dem T2med-Kontext). */
     private function openInvoices(array $visit): array {
         if (!$this->config->get('invoice_inbox', 'enabled', false) || $visit['patient_birthdate'] === '') return [];
+        $this->versand->uebernehmen();   // Versandwahl aus Fragebogen/Signatur, auch wenn der Rechnungseingang nicht geöffnet wurde
         $limit = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
         $rows = $this->db->query("SELECT i.id,i.invoice_number,i.invoice_date,i.amount_cents,i.patient_name,i.patient_birthdate,i.lxp_status,i.lxp_sent_at,i.lxp_mode,i.lxp_job_id,i.lxp_error,i.lxp_duplikat,i.mail_status,i.mail_sent_at,i.mail_weg,i.printed_at,(i.pdf IS NOT NULL) AS has_pdf FROM invoice_inbox i WHERE i.superseded_at IS NULL AND i.received_at >= ? AND i.patient_birthdate=?
             AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.t2med_invoice=i.invoice_number AND p.payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND p.storno_at IS NULL)
@@ -1268,7 +1294,7 @@ final class App {
         $wahl = $this->versand->wahlZurRechnung($rechnungId);
         $duplikat = array_key_exists('duplikat', $input) ? !empty($input['duplikat']) : $wahl['duplikat'];
         if (!empty($input['merken'])) $this->versand->merken($rechnungId, ['weg' => 'post', 'duplikat' => $duplikat, 'email' => $wahl['email'], 'handy' => $wahl['handy']]);
-        $ergebnis = $this->letter->send($rechnungId, $duplikat);
+        $ergebnis = $this->letter->send($rechnungId, $duplikat, !empty($input['nochmal']));
         if (!$this->export->letterInvoices()) return $ergebnis;
         $ablage = $this->exportRow($rechnungId, 'Post');
         $ergebnis['message'] .= $ablage['status'] === 'done' ? ' PDF in der Ablage gespeichert.' : ' PDF NICHT in der Ablage gespeichert: ' . $ablage['error'];

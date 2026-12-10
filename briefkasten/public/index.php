@@ -92,15 +92,15 @@ try {
             header('Content-Type: text/html; charset=utf-8');
             $b = h(str_ends_with($basisPfad, '.php') ? rtrim(dirname($basisPfad), '/') : $basisPfad);
             echo '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">'
-                . '<title>Fragebogen</title><link rel="stylesheet" href="' . $b . '/formular.css?v=' . h($version) . '"><script src="' . $b . '/formular.js?v=' . h($version) . '" defer></script></head>'
+                . '<title>Fragebogen</title><link rel="stylesheet" href="' . $b . '/formular.css?v=' . h($version) . '"><script src="' . $b . '/pq.js?v=' . h($version) . '" defer></script><script src="' . $b . '/formular.js?v=' . h($version) . '" defer></script></head>'
                 . '<body><main id="fb" data-basis="' . h($basisPfad) . '" data-id="' . h($id) . '" aria-live="polite"><noscript><p class="fehler">Bitte JavaScript einschalten: '
                 . 'Ihre Angaben werden auf Ihrem Gerät verschlüsselt, bevor sie gesendet werden.</p></noscript><p class="laden">Wird geladen …</p></main></body></html>';
             exit;
         }
         if ($methode !== 'POST') json(405, ['fehler' => 'Nur POST.']);
         if (!str_starts_with(strtolower((string)($_SERVER['CONTENT_TYPE'] ?? '')), 'application/json')) json(415, ['fehler' => 'JSON erforderlich.']);
-        $roh = (string)file_get_contents('php://input', false, null, 0, Briefkasten::ANTWORT_MAX + 4097);
-        if (strlen($roh) > Briefkasten::ANTWORT_MAX + 4096) json(413, ['fehler' => 'Die Angaben sind zu groß. Bitte die Unterschrift kleiner zeichnen.']);
+        $roh = (string)file_get_contents('php://input', false, null, 0, Briefkasten::ANTWORT_MAX + 8193);   // + Kopf, Ticket und Hybrid-Teile (kem, epk)
+        if (strlen($roh) > Briefkasten::ANTWORT_MAX + 8192) json(413, ['fehler' => 'Die Angaben sind zu groß. Bitte die Unterschrift kleiner zeichnen.']);
         $d = json_decode($roh, true);
         if ($aktion === '/oeffnen') {
             if (!$bk->erlaubt('auf:' . $anschluss, 60, 3600, $jetzt)) json(429, ['fehler' => 'Zu viele Versuche. Bitte später erneut.']);
@@ -151,10 +151,10 @@ try {
         if ($aktion === '') {
             if ($methode !== 'GET' && $methode !== 'HEAD') json(405, ['fehler' => 'Nur GET.']);
             $seite('Bewertung', '<main id="bw" data-basis="' . h($basisPfad) . '" aria-live="polite"><noscript><p class="fehler">Bitte JavaScript einschalten: '
-                . 'Ihre Bewertung wird auf Ihrem Gerät verschlüsselt, bevor sie gesendet wird.</p></noscript><p class="laden">Wird geladen …</p></main>', ['formular.css', 'tablet.css', 'formular.js', 'bewertung.js'], 'bewertung');
+                . 'Ihre Bewertung wird auf Ihrem Gerät verschlüsselt, bevor sie gesendet wird.</p></noscript><p class="laden">Wird geladen …</p></main>', ['formular.css', 'tablet.css', 'pq.js', 'formular.js', 'bewertung.js'], 'bewertung');
         }
         if ($methode !== 'POST') json(405, ['fehler' => 'Nur POST.']);
-        $d = $eingabe(Briefkasten::BEWERTUNG_PAKET + 4096);
+        $d = $eingabe(Briefkasten::BEWERTUNG_PAKET + 8192);
         if ($aktion === '/oeffnen') {
             if (!$bk->erlaubt('bwauf:' . $anschluss, 300, 3600, $jetzt)) json(429, ['fehler' => 'Zu viele Versuche. Bitte später erneut.']);
             $bk->merken('bwauf:' . $anschluss, $jetzt);

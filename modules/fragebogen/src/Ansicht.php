@@ -6,7 +6,7 @@ namespace KienzleFragebogen;
 final class Ansicht {
     public const MELDUNGEN = [
         'eingeladen' => 'Einladung angelegt.', 'gesendet' => 'Link verschickt.', 'zurueck' => 'Einladung zurückgezogen; der Link gilt nicht mehr.', 'weg' => 'Fragebogen gelöscht.',
-        'frei' => 'Freigegeben. Der Fragebogen kann jetzt abgelegt werden.', 'abgelegt' => 'Als PDF in der T2med-Akte abgelegt.', 'abgleich' => 'Mit dem Briefkasten abgeglichen.',
+        'versand-gemeldet' => 'Dem Rechnungsversand der Kasse erneut gemeldet.', 'frei' => 'Freigegeben. Der Fragebogen kann jetzt abgelegt werden.', 'abgelegt' => 'Als PDF in der T2med-Akte abgelegt.', 'abgleich' => 'Mit dem Briefkasten abgeglichen.',
         'bogen' => 'Fragebogen gespeichert.', 'bogen-weg' => 'Fragebogen gelöscht.', 'einst' => 'Einstellungen gespeichert.', 'bk' => 'Briefkasten verbunden.', 'bk-weg' => 'Verbindung zum Briefkasten getrennt.', 'bk-echt' => 'Der Briefkasten stimmt mit der erwarteten Version überein.',
         'import' => 'Fragebogen übernommen.', 'abgelegt-mehr' => 'Als PDF in der T2med-Akte abgelegt; Akteneintrag bzw. Kontaktdaten übernommen.',
         'uebersetzt' => 'Freitexte übersetzt (maschinell, auf diesem Server).', 'nichts-zu-uebersetzen' => 'Es gibt keine Freitexte zum Übersetzen.',
@@ -217,7 +217,10 @@ final class Ansicht {
             $o .= '</div>';
             if (($rv = Rechnungsversand::text($e, $inhalt)) !== '') {
                 $o .= '<p class="muted klein">Rechnungsversand laut Patient: <strong>' . fb_h($rv) . '</strong>'
-                    . ((int)$e['geb_ok'] === 1 ? (is_dir(Rechnungsversand::$austausch) ? ' – als Voreinstellung an die Kasse gegeben.' : ' – das Modul Kasse ist nicht installiert.') : ' – geht nach der Freigabe an die Kasse.') . '</p>';
+                    . ((int)$e['geb_ok'] === 1 ? (is_dir(Rechnungsversand::$austausch) ? (is_file(Rechnungsversand::$austausch . '/versand/' . substr(hash('sha256', (string)$e['id']), 0, 16) . '.json') ? ' – liegt für die Kasse bereit (sie nimmt die Wahl beim Öffnen der Startseite, des Patienten oder der Rechnung an).' : ' – von der Kasse übernommen oder dort schon gelöscht.') : ' – das Modul Kasse ist nicht installiert.') : ' – geht nach der Freigabe an die Kasse.') . '</p>';
+            }
+            if ($rv !== '' && (int)$e['geb_ok'] === 1 && is_dir(Rechnungsversand::$austausch)) {
+                $o .= self::form('versand-melden', ['id' => $e['id']]) . '<button class="secondary klein">Erneut an die Kasse geben</button></form>';
             }
             if ((int)$e['geb_ok'] === 0) {
                 $o .= '<div class="fb-warnung"><p><b>Das eingegebene Geburtsdatum (' . fb_h(self::datum((string)($inhalt['geburtsdatum'] ?? ''))) . ') passt nicht zum Patienten.</b> Vielleicht hat jemand anderes den Link benutzt. '
@@ -384,7 +387,20 @@ final class Ansicht {
         $eReiter = $e ? Einladungen::reiter($e['status'], (int)$e['archiviert']) : '';
         if ($e) $rechts .= self::detail($k, $e, $eReiter);
         if (self::$r['einladen']) $rechts .= self::einladen($k);
-        return self::kopfzeile('/', self::$r['lesen'] ? $zaehler['ausgefuellt'] : 0) . $meldung . '<div class="fb-zw">' . self::spalte($e ? $eReiter : $reiter, $e ? $e['id'] : '', $zaehler) . '<div class="fb-rechts">' . $rechts . '</div></div>';
+        return self::kopfzeile('/', self::$r['lesen'] ? $zaehler['ausgefuellt'] : 0) . $meldung . '<div class="fb-zw">' . self::spalte($e ? $eReiter : $reiter, $e ? $e['id'] : '', $zaehler) . '<div class="fb-rechts">' . $rechts . '</div></div>' . self::verschluesselung();
+    }
+
+    /** Fußzeile der Startseite: ob neue Einladungen mit dem hybriden (X25519 + ML-KEM-768) oder dem Ersatzverfahren (P-256) verschlüsselt werden. */
+    private static function verschluesselung(): string {
+        $v = Einladungen::verfahren();
+        $alt = (int)Speicher::pdo()->query("SELECT COUNT(*) FROM einladungen WHERE status IN ('neu', 'offen') AND LENGTH(schluessel) < 200")->fetchColumn();
+        $o = '<p class="muted klein fb-verschl" data-fb-verschluesselung="' . ($v['hybrid'] ? 'hybrid' : 'ersatz') . '">Verschlüsselung neuer Einladungen: '
+            . ($v['hybrid'] ? self::tag('Hybridverfahren aktiv', 'ok') . ' X25519 + ML-KEM-768, auch gegen künftige Quantencomputer geschützt.'
+                : self::tag('Ersatzverfahren', 'warn') . ' P-256 (bisheriges Verfahren). ' . ($v['grund'] === 'mlkem'
+                    ? 'Für das Hybridverfahren fehlt auf diesem Server Python mit „python3-cryptography“ (wird mit dem Modul installiert; Modul neu installieren).'
+                    : 'Der Briefkasten auf dem Webspace ist älter als ' . Einladungen::BK_HYBRID . ' oder wurde noch nicht abgeglichen: dort den Ordner briefkasten aktualisieren.'));
+        if ($alt > 0) $o .= ' ' . $alt . ' offene ' . ($alt === 1 ? 'Einladung nutzt' : 'Einladungen nutzen') . ' noch das bisherige Verfahren (neu verschicken, um umzustellen).';
+        return $o . '</p>';
     }
 
     // ---- Bon zum Ausdrucken ------------------------------------------------------------------------------------------------

@@ -12,7 +12,7 @@ namespace KienzleFragebogen;
  */
 final class Pruefung {
     /** Nur diese Dateien darf eine Seite des Briefkastens laden. */
-    public const SKRIPTE = ['formular.js', 'bewertung.js', 'tablet.js'];
+    public const SKRIPTE = ['formular.js', 'bewertung.js', 'tablet.js', 'pq.js'];
     public const STILE = ['formular.css', 'tablet.css'];
     public const ABSTAND_MIN = 1200;   // Sekunden bis zur nächsten Prüfung (zufällig dazwischen)
     public const ABSTAND_MAX = 5400;

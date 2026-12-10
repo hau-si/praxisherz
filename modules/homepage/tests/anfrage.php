@@ -7,7 +7,7 @@ require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
 require __DIR__ . '/wp-nachbau.php';
 require dirname(__DIR__) . '/wordpress/praxisherz-hinweise/praxisherz-hinweise.php';
-use KienzleHomepage\{Anfragen, Bewertung, Homepage, Speicher};
+use KienzleHomepage\{Anfragen, Bewertung, Homepage, Mlkem, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg, string $text = ''): void {
@@ -77,6 +77,34 @@ $falsch['epk'] = base64_encode("\x04" . random_bytes(64));
 wirft(fn() => Anfragen::entschluesseln($falsch, $geheim), 'kein Punkt der Kurve');
 $fremd = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
 wirft(fn() => Anfragen::entschluesseln($paket, $fremd), 'anderer Schlüssel');
+
+$repo = dirname(__DIR__, 3);
+check(file_get_contents(dirname(__DIR__) . '/lib/mlkem.py') === file_get_contents($repo . '/modules/fragebogen/lib/mlkem.py'), 'lib/mlkem.py gleich wie im Fragebogen');
+$ohneKopf = static fn(string $js): string => substr($js, strpos($js, '*/') + 2, strlen((string)file_get_contents($repo . '/briefkasten/public/pq.js')) - strpos((string)file_get_contents($repo . '/briefkasten/public/pq.js'), '*/') - 2);
+check($ohneKopf((string)file_get_contents(dirname(__DIR__) . '/wordpress/praxisherz-hinweise/anfrage.js')) === $ohneKopf((string)file_get_contents($repo . '/briefkasten/public/pq.js')), 'Bündel in anfrage.js gleich briefkasten/public/pq.js');
+// ---- Hybridverfahren (X25519 + ML-KEM-768): erst, wenn das Plugin es kennt; alter Schlüssel bleibt für liegende Anfragen ----
+check(Anfragen::verfahren()['hybrid'] === false && !Anfragen::istHybrid(Anfragen::schluessel($k)['oeffentlich']), 'Plugin-Version unbekannt: P-256 bleibt');
+if (Mlkem::verfuegbar()) {
+    Speicher::setzen('plugin_wp', json_encode(['version' => Anfragen::PLUGIN_HYBRID]));
+    $hy = Anfragen::fuerHomepage($k)['schluessel'];
+    check(Anfragen::istHybrid($hy) && Speicher::wert('anfrage_geheim_alt') !== '' && Anfragen::schluessel($k)['oeffentlich'] === $hy, 'Plugin 0.9.0: Hybridschlüssel, alter geheimer Teil gemerkt');
+    $p2 = im_browser($rezept, $hy);
+    check($p2['v'] === 2 && strlen(base64_decode($p2['epk'])) === 32 && strlen(base64_decode($p2['kem'])) === 1088 && !str_contains(json_encode($p2), 'Mustermann'), 'Browser verschlüsselt hybrid');
+    $neuGeheim = $k->entschluesseln(Speicher::wert('anfrage_geheim'), 'anfrage');
+    check(Anfragen::entschluesseln($p2, $neuGeheim) === $rezept, 'hybrid entschlüsselt');
+    check(Anfragen::entschluesseln($paket, $k->entschluesseln(Speicher::wert('anfrage_geheim_alt'), 'anfrage')) === $rezept, 'alte Anfrage mit dem alten Schlüssel lesbar');
+    wirft(fn() => Anfragen::entschluesseln($paket, $neuGeheim), 'Fassung 1 nicht mit dem Hybridschlüssel');
+    wirft(fn() => Anfragen::entschluesseln($p2, $geheim), 'Fassung 2 nicht mit dem P-256-Schlüssel');
+    $f2 = $p2;
+    $f2['kem'] = base64_encode(random_bytes(1088));
+    wirft(fn() => Anfragen::entschluesseln($f2, $neuGeheim), 'verändertes ML-KEM-Chiffrat');
+    $f2 = $p2;
+    $f2['epk'] = base64_encode(str_repeat("\0", 32));
+    wirft(fn() => Anfragen::entschluesseln($f2, $neuGeheim), 'X25519-Punkt niedriger Ordnung');
+    Mlkem::$python = '/nonexistent/python3';
+    check(Anfragen::verfahren()['grund'] === 'mlkem' && Anfragen::schluessel($k)['oeffentlich'] === $hy, 'ohne ML-KEM: Schlüssel bleibt, Grund gemeldet');
+    Mlkem::$python = null;
+}
 
 // ---- Prüfen und ins Format der Anliegen ----
 $t = strtotime('2026-11-30 07:12:00');
@@ -309,7 +337,7 @@ Homepage::einrichten($k, "http://127.0.0.1:$port", $schluessel);
 $st = Homepage::uebertragen($k);
 check($st['ok'], 'übertragen: ' . json_encode($st));
 $wp = json_decode((string)file_get_contents($optionen), true);
-check(($wp['praxisherz_anfrage']['schluessel'] ?? '') === $fh['schluessel'], 'Schlüssel der Online-Anfrage in WordPress');
+check(($wp['praxisherz_anfrage']['schluessel'] ?? '') === Anfragen::schluessel($k)['oeffentlich'], 'Schlüssel der Online-Anfrage in WordPress (hybrid angenommen)');
 check(($wp['praxisherz_bewertung']['link'] ?? '') === $bwLink && ($wp['praxisherz_bewertung']['knopf'] ?? null) === true, 'Bewertungslink in WordPress');
 $http = function (string $methode, string $route, ?array $koerper = null) use ($port): array {
     $c = curl_init("http://127.0.0.1:$port/?rest_route=/praxisherz/v1$route");
@@ -376,7 +404,7 @@ $parallel = function (array $koerper) use ($port): array {
 };
 $geheimWp = json_decode((string)file_get_contents($optionen), true)['praxisherz_anfrage_geheim'];
 $ticketFuer = function () use ($geheimWp): string { $t = (time() - 20) . '.' . bin2hex(random_bytes(8)); return $t . '.' . hash_hmac('sha256', $t, $geheimWp); };
-$sendung = function (string $tk) use ($rezept, $fh): array { return ['ticket' => $tk, 'zahl' => rechnen($tk, PRAXISHERZ_ANFRAGE_BITS), 'webseite' => '', 'paket' => im_browser($rezept, $fh['schluessel'])]; };
+$sendung = function (string $tk) use ($rezept, $k): array { return ['ticket' => $tk, 'zahl' => rechnen($tk, PRAXISHERZ_ANFRAGE_BITS), 'webseite' => '', 'paket' => im_browser($rezept, Anfragen::schluessel($k)['oeffentlich'])]; };
 // Die Grenze je Anschluss zählt ab hier neu (bisher eine Anfrage von 127.0.0.1 in dieser Stunde): Zeilen der Plätze entfernen.
 $o = json_decode((string)file_get_contents($optionen), true);
 foreach (array_keys($o) as $name) if (str_starts_with((string)$name, 'praxisherz_afz_')) unset($o[$name]);

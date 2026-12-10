@@ -38,13 +38,23 @@
   // ---- Suche in der Liste ----------------------------------------------------------------------------------------------------
   var suche = document.getElementById('so-suche');
   if (suche) {
+    // Jedes Wort muss vorkommen (wie Studien::passtSuche); Nummern auch ohne führende Nullen.
     var filtern = function () {
-      var w = suche.value.trim().toLowerCase();
-      document.querySelectorAll('#so-liste .vg-zeile').forEach(function (z) { z.hidden = w !== '' && (z.getAttribute('data-suche') || '').indexOf(w) < 0; });
+      var woerter = suche.value.trim().toLowerCase().split(/[\s,]+/).filter(Boolean).map(function (w) { return /^\d+$/.test(w) ? (w.replace(/^0+/, '') || '0') : w; });
+      var sichtbar = 0;
+      document.querySelectorAll('#so-liste .vg-zeile').forEach(function (z) {
+        var heu = z.getAttribute('data-suche') || '';
+        z.hidden = !woerter.every(function (w) { return heu.indexOf(w) >= 0; });
+        if (!z.hidden) sichtbar++;
+      });
+      var kein = document.querySelector('#so-spalte .so-keintreffer');
+      if (kein) kein.hidden = !(woerter.length && sichtbar === 0 && document.querySelector('#so-liste .vg-zeile'));
     };
     suche.addEventListener('input', filtern);
     if (suche.value !== '') filtern();   // Sprung aus der Suche der Seitenleiste (?q=)
   }
+  // Auswahlfelder der Vorgänge wirken sofort
+  document.querySelectorAll('select[data-so-sofort]').forEach(function (s) { s.addEventListener('change', function () { s.form.submit(); }); });
 
   // ---- Befund ----------------------------------------------------------------------------------------------------
   var form = document.getElementById('so-befund');
@@ -67,6 +77,8 @@
     form.querySelectorAll('input[data-dx]').forEach(function (i) { if (!i.checked) b.dx_aus.push(i.getAttribute('data-dx')); });
     var proc = document.getElementById('so-procedere');
     if (proc) b.procedere = proc.value;
+    var ind = document.getElementById('so-indikation-text');
+    if (ind) b.indikation = ind.value;
     var schall = form.querySelector('input[name="schall"]:checked');
     b.schall = schall ? schall.value : 'gut';
     var la = form.querySelector('input[name="leistung_art"]:checked'), ls = form.querySelector('input[name="leistung_seite"]:checked'), lt = document.getElementById('so-leistung-text');
@@ -108,6 +120,13 @@
   if (form) {
     form.addEventListener('submit', function (e) { e.preventDefault(); });
     form.addEventListener('click', function (e) {
+      var ik = e.target.closest ? e.target.closest('button[data-ind]') : null;
+      if (ik) {   // Indikation: Vorschlag anhängen (mehrere möglich), nicht doppelt
+        var feld = document.getElementById('so-indikation-text'), w = ik.getAttribute('data-ind'), alt = feld.value.trim();
+        if (alt.split(/\s*,\s*/).indexOf(w) < 0) feld.value = alt ? alt.replace(/[.,]\s*$/, '') + ', ' + w : w;
+        geaendert(true);
+        return;
+      }
       var k = e.target.closest ? e.target.closest('button[data-proc]') : null;
       if (!k) return;
       document.getElementById('so-procedere').value = k.getAttribute('data-proc');
@@ -430,6 +449,7 @@
       var kopf = el('div', 'so-bs-kopf');
       b.insertBefore(kopf, label);
       kopf.appendChild(label);
+      var nur = b.querySelector('.so-bs-nur'); if (nur) { kopf.appendChild(nur); nur.querySelector('select').addEventListener('change', function () { schmutzig(); gliederung(); }); }   // Abschnitt nur für ein Geschlecht
       var umschalten = el('button', 'secondary', 'Als Text bearbeiten'); umschalten.type = 'button';
       var weg = el('button', 'secondary', 'Abschnitt löschen'); weg.type = 'button'; weg.setAttribute('data-loeschen', 'Abschnitt mit allen Bausteinen entfernen?');
       kopf.appendChild(umschalten); kopf.appendChild(weg);
@@ -555,7 +575,7 @@
       gliederung();
     }
     function teilZahl(t) {
-      var p = t.querySelector('textarea[name="procedere"]');
+      var p = t.querySelector('textarea[name="procedere"], textarea[name="indikation"]');
       if (p) return p.value.split(/\r?\n/).filter(function (z) { return z.trim() !== ''; }).length;
       var h = t.querySelectorAll('input[name="werte[]"]');
       return h.length ? t.querySelectorAll('input[name="werte[]"]:checked').length : null;
@@ -569,7 +589,9 @@
         var li = el('li', b === gewaehlt ? 'an' : '');
         var griff = el('span', 'so-griff'); griff.appendChild(sym('griff')); griff.title = 'Ziehen zum Sortieren';
         var knopf = el('button', 'so-gl-knopf'); knopf.type = 'button';
-        knopf.appendChild(el('span', 'so-gl-text', b._name())); knopf.appendChild(el('span', 'so-gl-zahl', String(b._zahl())));
+        knopf.appendChild(el('span', 'so-gl-text', b._name()));
+        var nw = b.querySelector('.so-bs-nur select'); if (nw && nw.value) knopf.appendChild(el('span', 'tag so-gl-nur', nw.value === 'm' ? 'nur m' : 'nur w'));
+        knopf.appendChild(el('span', 'so-gl-zahl', String(b._zahl())));
         knopf.title = 'Anklicken zum Bearbeiten, ziehen oder Alt + ↑/↓ zum Sortieren';
         knopf.addEventListener('click', function () { waehlen(b); });
         var versetzen = function (vor) {   // vor = Stelle, vor der eingefügt wird
@@ -611,8 +633,11 @@
         var label = el('label', '', 'Abschnitt'), name = el('input'); name.name = 'organ[' + naechste + '][name]'; name.maxLength = 60;
         label.appendChild(name);
         var text = el('textarea'); text.name = 'organ[' + naechste + '][text]'; text.rows = 8; text.setAttribute('aria-label', 'Bausteine');
+        var nurLabel = el('label', 'so-bs-nur', 'Gilt für'), nurWahl = el('select'); nurWahl.name = 'organ[' + naechste + '][nur]';
+        [['', 'für alle'], ['m', 'nur männlich'], ['w', 'nur weiblich']].forEach(function (x) { var op = el('option', '', x[1]); op.value = x[0]; nurWahl.appendChild(op); });
+        nurLabel.appendChild(nurWahl);
         naechste++;
-        b.appendChild(id); b.appendChild(label); b.appendChild(text);
+        b.appendChild(id); b.appendChild(label); b.appendChild(nurLabel); b.appendChild(text);
         kasten.appendChild(b);
         einrichten(b); schmutzig(); waehlen(b); b._fokus();
       });

@@ -28,7 +28,7 @@ import tempfile
 import textwrap
 import time
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -291,6 +291,13 @@ def apply_overlay(cfg: dict[str, Any], web: Any, *, printing: bool = False) -> d
             raise TicketError("Absage-QR: Bitte eine gültige E-Mail-Adresse als Empfänger eintragen.")
         cfg["cancel_qr"] = {"enabled": an, "to": to, "subject": _text(cancel.get("subject", ""), 100),
                             "body": _text(cancel.get("body", ""), 400), "caption": _text(cancel.get("caption", ""), 80), "width_dots": width}
+    urlaub = web.get("urlaub")
+    if isinstance(urlaub, dict):
+        tage = urlaub.get("days", 90)
+        if type(tage) is not int or not 1 <= tage <= 365:
+            raise TicketError("Nächste Urlaube: Der Zeitraum muss zwischen 1 und 365 Tagen liegen.")
+        cfg["urlaub"] = {"enabled": _schalter(urlaub.get("enabled")), "days": tage, "heading": _text(urlaub.get("heading", ""), 60),
+                         "size": _choice(urlaub.get("size", "1x1"), SIZES)}
     qr = web.get("qr")
     if isinstance(qr, dict):
         calendar = cfg.setdefault("calendar_qr", {})
@@ -890,6 +897,79 @@ def _absage_qr(bon: Bon, cfg: dict[str, Any], ticket: ParsedTicket | None = None
         eprint("Absage-QR konnte nicht gedruckt werden (Text zu lang?).")
 
 
+# --- Nächste Urlaube mit Vertretung (aus Praxis → Öffnungszeiten, Verbindung „zeiten“) --------------------------------
+
+VERBINDUNG = Path(os.environ.get("KIENZLE_VERBINDUNG", "/etc/kienzle/verbindungen/module/terminzettel.json"))
+URLAUB_ARTEN = ("urlaub", "fortbildung", "geschlossen")   # Schließungen; Feiertage und Sonderöffnungen gehören nicht dazu
+URLAUB_MAX = 6                                            # so viele Einträge passen sinnvoll auf einen Bon
+
+
+def _urlaub_paket() -> list[dict[str, Any]]:
+    try:
+        paket = json.loads(VERBINDUNG.read_text(encoding="utf-8")).get("zeiten")
+    except (OSError, ValueError, AttributeError):
+        return []
+    ereignisse = paket.get("ereignisse") if isinstance(paket, dict) and paket.get("format") == 1 else None
+    return [e for e in ereignisse if isinstance(e, dict)] if isinstance(ereignisse, list) else []
+
+
+def _datum(wert: Any) -> date | None:
+    try:
+        return date.fromisoformat(wert) if isinstance(wert, str) and len(wert) == 10 else None
+    except ValueError:
+        return None
+
+
+def urlaub_zeilen(cfg: dict[str, Any], heute: date | None = None) -> list[tuple[str, list[str]]]:
+    """(„21.12. – 02.01.“, [„Vertretung: Praxis Beispiel, Ort, Tel. …“]) je Schließung der nächsten „days“ Tage; leer, wenn aus oder nichts ansteht."""
+    einst = cfg.get("urlaub")
+    if not isinstance(einst, dict) or not cfg_bool(einst, "enabled", False):
+        return []
+    heute = heute or date.today()
+    ende = heute + timedelta(days=int(einst.get("days", 90)))
+    ereignisse = einst["paket"] if isinstance(einst.get("paket"), list) else _urlaub_paket()
+    treffer = []
+    for e in ereignisse:
+        von, bis = _datum(e.get("von")), _datum(e.get("bis"))
+        if e.get("art") not in URLAUB_ARTEN or von is None or bis is None or e.get("stunden") or bis < heute or von > ende:
+            continue
+        treffer.append((von, bis, e))
+    treffer.sort(key=lambda t: (t[0], t[1]))
+    zeilen = []
+    for von, bis, e in treffer[:URLAUB_MAX]:
+        jahr = lambda d: f"{d:%d.%m.%Y}" if d.year != heute.year else f"{d:%d.%m.}"  # noqa: E731
+        spanne = jahr(von) if von == bis else f"{jahr(von)} – {jahr(bis)}"
+        praxen = []
+        vertretungen = e.get("vertretung") if isinstance(e.get("vertretung"), list) else []
+        for v in vertretungen:
+            for p in (v.get("praxen") if isinstance(v, dict) and isinstance(v.get("praxen"), list) else []):
+                if not isinstance(p, dict):
+                    continue
+                teile = [str(p.get(k, "")).strip() for k in ("name", "strasse", "ort")]
+                if str(p.get("telefon", "")).strip():
+                    teile.append("Tel. " + str(p["telefon"]).strip())
+                text = ", ".join(t for t in teile if t)
+                if text and text not in praxen:
+                    praxen.append(text)
+        zeilen.append((spanne, ["Vertretung: " + praxen[0]] + praxen[1:] if praxen else []))
+    return zeilen
+
+
+def _urlaub_block(bon: Bon, cfg: dict[str, Any]) -> None:
+    zeilen = urlaub_zeilen(cfg)
+    if not zeilen:
+        return
+    einst = cfg["urlaub"]
+    groesse = parse_size(einst.get("size"), bon.groessen["footer"])
+    bon.zeile("")
+    if str(einst.get("heading", "")).strip():
+        bon.absatz(str(einst["heading"]), ausrichtung="left", fett=True, groesse=groesse)
+    for spanne, praxen in zeilen:
+        bon.absatz(spanne, ausrichtung="left", fett=True, groesse=groesse)
+        for praxis in praxen:
+            bon.absatz(praxis, ausrichtung="left", fett=False, groesse=groesse)
+
+
 def _nach_tagen(termine: list[Appointment]) -> list[list[Appointment]]:
     """Termine je Datum zusammenfassen, in der Reihenfolge des ersten Auftretens."""
     tage: dict[str, list[Appointment]] = {}
@@ -947,6 +1027,7 @@ def render_escpos(liste: ParsedTicket, cfg: dict[str, Any]) -> bytes:
             bon.zeile(strich * bon.zeichen_je_zeile(fuss_groesse), ausrichtung="left", fett=False, groesse=fuss_groesse)
         bon.textblock("footer", bon.groessen["footer"])
 
+    _urlaub_block(bon, cfg)
     _absage_qr(bon, cfg, liste)
     return bon.abschluss()
 
@@ -984,6 +1065,13 @@ def render_text(liste: ParsedTicket, cfg: dict[str, Any]) -> bytes:
     fusstext = str(fuss.get("text", "")).strip("\n")
     if cfg_bool(fuss, "enabled", True) and fusstext:
         aus += ["", *fusstext.splitlines()]
+    urlaube = urlaub_zeilen(cfg)
+    if urlaube:
+        aus.append("")
+        if str(cfg["urlaub"].get("heading", "")).strip():
+            aus.append(str(cfg["urlaub"]["heading"]))
+        for spanne, praxen in urlaube:
+            aus += [spanne] + [z for praxis in praxen for z in textwrap.wrap(praxis, breite)]
     aus.append("")
     kodierung = str(cfg.get("output", {}).get("text_encoding", "utf-8"))
     return pruefe_zeichen("\n".join(aus)).encode(kodierung, "replace")

@@ -14,7 +14,8 @@
   const EINGEBETTET = window.parent !== window;                          // in der Startseite (iframe)
   const AUS_EINGANG = !!ADRESSE.searchParams.get('rechnung');            // Rechnung aus dem Eingang der Startseite
   const ZAHLART_SYMBOL = {card: 'karte', cash: 'bar', later: 'uhr', transfer: 'ueberweisung', post: 'brief', mail: 'mail'};
-  const WARTEN_ZAHLUNG = 2200, WARTEN_TERMINAL = 3000, WARTEN_RECHNUNGEN = 10000;
+  // WARTEN_RECHNUNGEN: Rückfall, falls die Klingel (WARTEN_KLINGEL, GET eingang-stand) eine Änderung verpasst
+  const WARTEN_ZAHLUNG = 2200, WARTEN_TERMINAL = 3000, WARTEN_RECHNUNGEN = 30000, WARTEN_KLINGEL = 2000;
   const VERBINDUNG_WEG = 'Verbindung unterbrochen. Bitte erneut versuchen oder Seite laden. Der bestehende Vorgang bleibt gespeichert.';
   const euroFormat = new Intl.NumberFormat('de-DE', {style: 'currency', currency: 'EUR'});
   const euro = cent => euroFormat.format(cent / 100);
@@ -318,7 +319,7 @@
 
     const brief = rechnung.letter || {};
     const arten = [['card', 'Karte (SumUp)'], ['cash', 'Bar'], ['later', 'Überweisung']];
-    const postMoeglich = st.letter?.enabled && brief.postable && !brief.locked, mailMoeglich = st.versand?.email && brief.postable;
+    const postMoeglich = st.letter?.enabled && brief.postable, mailMoeglich = st.versand?.email && brief.postable;
     if (postMoeglich) arten.push(['post', 'Per Post']);
     if (mailMoeglich) arten.push(['mail', 'Per E-Mail']);
     const aufschrift = {card: betrag + ' · Karte', cash: betrag + ' · Bar', later: 'Überweisung', post: 'Per Post senden', mail: 'Verschlüsselt per E-Mail senden'};
@@ -378,7 +379,7 @@
     // Die Liste wird regelmäßig neu aufgebaut: Eine von Hand gewählte Zahlart bleibt, „Karte“ ist nur die Vorauswahl.
     const gemerkt = Z.rechnungen.zahlart.get(rechnung.id);
     // Hinterlegter Versandweg des Patienten (Entwurf A): seine Schaltfläche ist grün markiert und vorgewählt, solange noch nichts verschickt ist.
-    const wunsch = !wahl.gespeichert ? '' : wahl.weg === 'mail' && mailMoeglich && rechnung.mail?.status !== 'sent' ? 'mail' : wahl.weg === 'post' && postMoeglich ? 'post' : '';
+    const wunsch = !wahl.gespeichert ? '' : wahl.weg === 'mail' && mailMoeglich && rechnung.mail?.status !== 'sent' ? 'mail' : wahl.weg === 'post' && postMoeglich && !brief.locked ? 'post' : '';
     const vorwahl = arten.some(([wert]) => wert === gemerkt) ? gemerkt : wunsch || 'card';
     const chips = knoten('div', '', 'pay-method');
     chips.setAttribute('role', 'radiogroup');
@@ -407,20 +408,20 @@
     rechts.append(knoten('div', 'Zahlungsart', 'muted small invoice-pay-head'), chips, postFelder, mailFelder, los, ausloeser.card, ausloeser.cash, ausloeser.later);
     karte.append(zeile, rechts);
     rechnungsVermerke(zeile, rechnung);
-    if (st.letter?.enabled && brief.postable && !brief.locked) {
+    if (st.letter?.enabled && brief.postable) {
       const post = knoten('button', 'Per Post senden (Letterxpress)', 'text-button invoice-letter');
       post.hidden = true;
       post.onclick = () => sperrend(async () => {
-        const echt = Z.stand.letter.mode === 'live';
+        const echt = Z.stand.letter.mode === 'live', schon = !!brief.locked;   // schon versandt: nur nach Rückfrage ein zweites Mal
         const folge = 'Die Rechnung mit Patientendaten geht an Letterxpress.'
-          + (echt ? ' Das kostet Porto und Druck. Ein zweiter Versand ist nicht möglich.' : ' Im Testmodus wird nichts verschickt.');
+          + (echt ? ' Das kostet Porto und Druck.' + (schon ? ' Der Patient bekommt die Rechnung dann doppelt.' : '') : ' Im Testmodus wird nichts verschickt.');
         const ja = await rueckfrage(post.parentElement, {
-          titel: echt ? `Rechnung ${rechnung.number} per Post versenden?` : `Rechnung ${rechnung.number} im Testmodus übergeben?`,
-          ja: echt ? 'Ja, versenden' : 'Ja, übergeben',
+          titel: schon ? `Rechnung ${rechnung.number} wurde schon per Post gesendet – wirklich noch einmal?` : echt ? `Rechnung ${rechnung.number} per Post versenden?` : `Rechnung ${rechnung.number} im Testmodus übergeben?`,
+          ja: schon ? 'Ja, noch einmal senden' : echt ? 'Ja, versenden' : 'Ja, übergeben',
           zeilen: [['Patient', Z.stand.patient.name], ['Betrag', betrag], ['Duplikat', duplikat.checked ? 'ja, zweites Exemplar liegt bei' : 'nein'], ['Folge', folge]],
         });
         if (!ja) return;
-        const antwort = await api('invoice_letter', {invoice_id: rechnung.id, duplikat: duplikat.checked, merken: merkenPostFeld.checked});
+        const antwort = await api('invoice_letter', {invoice_id: rechnung.id, duplikat: duplikat.checked, merken: merkenPostFeld.checked, nochmal: schon});
         meldung(antwort.message, true);
         await laden();
       });
@@ -433,14 +434,14 @@
         const adresse = mailFeld.value.trim();
         if (!adresse) { meldung('Bitte die E-Mail-Adresse des Patienten eintragen.'); mailFeld.focus(); return; }
         if (mitSms && !handyGueltig(handyFeld.value)) { meldung('Bitte eine gültige Handynummer für das Passwort per SMS eintragen.'); handyFeld.focus(); return; }
-        const echt = !!st.versand.live;
+        const echt = !!st.versand.live, schon = rechnung.mail?.status === 'sent' && echt;   // schon versandt: nur nach Rückfrage ein zweites Mal
         const ja = await rueckfrage(senden.parentElement, {
-          titel: echt ? `Rechnung ${rechnung.number} per E-Mail senden?` : `Rechnung ${rechnung.number} im Testmodus senden?`, ja: 'Ja, senden',
+          titel: schon ? `Rechnung ${rechnung.number} wurde schon per E-Mail gesendet – wirklich noch einmal?` : echt ? `Rechnung ${rechnung.number} per E-Mail senden?` : `Rechnung ${rechnung.number} im Testmodus senden?`, ja: schon ? 'Ja, noch einmal senden' : 'Ja, senden',
           zeilen: [['Patient', Z.stand.patient.name], ['An', adresse], ['Passwort', mitSms ? 'per SMS an ' + handyFeld.value.trim() : 'Geburtsdatum (TTMMJJJJ)'],
             ['Folge', echt ? 'Die Rechnung geht verschlüsselt an diese Adresse.' : 'Im Testmodus wird nichts verschickt.']],
         });
         if (!ja) return;
-        const antwort = await api('invoice_email', {invoice_id: rechnung.id, email: adresse, handy: handyFeld.value.trim(), merken: merkenMailFeld.checked});
+        const antwort = await api('invoice_email', {invoice_id: rechnung.id, email: adresse, handy: handyFeld.value.trim(), merken: merkenMailFeld.checked, nochmal: schon});
         meldung(antwort.message, antwort.status !== 'unknown');
         await laden();
       });
@@ -463,7 +464,7 @@
 
   // Neue gedruckte Rechnungen erscheinen ohne Neuladen, solange keine Zahlungskarte offen ist. Neu gezeichnet wird nur bei
   // echten Änderungen, sonst verlöre eine gerade gewählte Zahlart (und der Fokus) ihren Platz.
-  setInterval(async () => {
+  const rechnungenAbgleichen = async () => {
     if (Z.beschaeftigt || document.hidden || !feld('payment').hidden || !Z.stand?.patient) return;
     try {
       const frisch = await api('state', {}, true);
@@ -471,7 +472,21 @@
       Z.stand.invoices = frisch.invoices;
       rechnungenZeigen();
     } catch { /* beim nächsten Mal */ }
-  }, WARTEN_RECHNUNGEN);
+  };
+  setInterval(rechnungenAbgleichen, WARTEN_RECHNUNGEN);
+  // Klingel: Eine gerade gedruckte Rechnung erscheint nach höchstens etwa 2 s (der Wert kommt ohne Datenbank).
+  let klingel = null;
+  setInterval(async () => {
+    if (document.hidden || !Z.stand?.patient) return;
+    try {
+      const antwort = await fetch(BASIS + 'eingang-stand', {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1'}});
+      if (!antwort.ok) return;
+      const stand = (await antwort.json()).stand || '';
+      if (klingel !== null && stand !== klingel) await rechnungenAbgleichen();
+      // Nur weiterzählen, wenn abgeglichen werden konnte (sonst holt die nächste Runde es nach, z. B. nach dem Schließen der Zahlungskarte)
+      if (klingel === null || (!Z.beschaeftigt && feld('payment').hidden)) klingel = stand;
+    } catch { /* beim nächsten Mal */ }
+  }, WARTEN_KLINGEL);
 
   // ---- Einbettung in die Startseite: Patientenkarte, Reiter „T2m-Rechnung“ | „IGeL“ ---------------------------------------------
 
@@ -484,9 +499,10 @@
   function versandMarke(st) {
     const r = (st.invoices || []).find(x => !Z.rechnungen.spaeter.has(x.id) && x.letter?.postable);
     if (!r || !(st.letter?.enabled || st.versand?.email)) return null;
-    const w = r.versand || {};
-    if (!w.gespeichert || !w.weg) return {weg: ''};
-    return {weg: w.weg, duplikat: !!w.duplikat, passwort: w.weg === 'mail' ? (w.passwort || st.versand?.passwort || '') : ''};
+    const w = r.versand || {}, t2 = Z.t2kontakt?.besuch === Z.besuch ? Z.t2kontakt : {};   // Adresse und Handynummer aus T2med als Vorbelegung
+    const rest = {rechnung: r.id, wunsch: w.passwort || '', email: w.email || '', handy: w.handy || '', t2email: t2.email || '', t2handy: t2.telefon || '', sms: !!st.versand?.sms};
+    if (!w.gespeichert || !w.weg) return {weg: '', ...rest};
+    return {weg: w.weg, duplikat: !!w.duplikat, passwort: w.weg === 'mail' ? (w.passwort || st.versand?.passwort || '') : '', ...rest};
   }
   /** Meldet der Startseite den Patienten bzw. die Ansicht (sie zeigt oben die Patientenkarte). */
   function ansichtMelden() {
@@ -500,6 +516,12 @@
       document.body.classList.toggle('rechnung', offen > 0);
       if (offen > 0 && !document.body.dataset.tab) reiterSetzen('rechnung');
     }
+    if (ausT2med && Z.t2kontakt?.besuch !== Z.besuch && Z.t2kontaktLaedt !== Z.besuch && versandMarke(st)) {
+      // Kontaktdaten einmal je Besuch holen (nur lesen), damit die Versandwahl oben E-Mail und Handynummer schon enthält.
+      Z.t2kontaktLaedt = Z.besuch;
+      const besuch = Z.besuch;
+      api('patient_kontakt', {}, true).then(k => { Z.t2kontakt = {besuch, email: k.email || '', telefon: k.telefon || ''}; }, () => { Z.t2kontakt = {besuch}; }).then(() => ansichtMelden());
+    }
     const typ = ausT2med ? 'ks-patient' : AUS_EINGANG ? 'ks-ansicht' : 'ks-patient-aus';
     parent.postMessage({
       typ, visit: Z.besuch, name: st.patient.name, geburt: st.patient.birthdate || '', nummer: ausT2med ? (st.patient.nummer || '') : '',
@@ -508,7 +530,9 @@
   }
   window.addEventListener('message', ereignis => {
     const d = ereignis.data;
-    if (ereignis.origin !== location.origin || !d || d.typ !== 'ks-tab') return;
+    if (ereignis.origin !== location.origin || !d) return;
+    if (d.typ === 'ks-versand-neu') { laden().catch(() => {}); return; }   // Versandweg wurde oben in der Patientenkarte geändert
+    if (d.typ !== 'ks-tab') return;
     reiterSetzen(d.tab);
     if (document.body.dataset.tab === 'igel') feld('service-search').focus();
     ansichtMelden();

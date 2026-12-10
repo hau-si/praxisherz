@@ -27,7 +27,7 @@ $werte = testwerte($ordner, ['sumup' => sumupLive('terminal-empfang'), 'practice
 $netz = new NetzNachbau();
 $app = new App(new Config($werte), $netz);
 $app->db->migrate();
-pruefe((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 32, 'Datenbank nicht auf Version 32');
+pruefe((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 33, 'Datenbank nicht auf Version 33');
 $_SERVER['REMOTE_ADDR'] = '192.0.2.10';
 [$anna] = besuchOeffnen($app, 'platz-anna');
 [$bert] = besuchOeffnen($app, 'platz-bert');
@@ -47,6 +47,7 @@ $netz->stoerung['status'] = true;
 pruefe($app->poll($anna, $erste['id'])['payment_status'] === 'unknown', 'Ohne Antwort von SumUp freigegeben');
 unset($netz->stoerung['status']);
 pruefe(in_array('Kartenzahlung ungeklärt', titel($app), true), 'Hinweis auf das belegte Terminal fehlt');
+pruefe(array_sum(array_column($app->hinweise('/kasse'), 'zahl')) === 0, 'Zahl am Menüeintrag zählt mehr als offene Rechnungen');
 $app->db->query('UPDATE payments SET checked_at = 0 WHERE id = ?', [$erste['id']]);
 $stand = $app->poll($anna, $erste['id']);
 $zeile = zahlungZeile($app, $erste['id']);

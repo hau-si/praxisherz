@@ -1,5 +1,50 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.111
+
+- **Neue Rechnung erscheint sofort (Wunsch des Nutzers):** Statt alle 10 s (Kassenansicht) bzw. 15 s (Liste der Startseite) erscheint eine gerade gedruckte
+  Rechnung nach etwa 1–2 s. Der Eingang setzt nach jeder neuen Rechnung eine Klingel (`App::eingangMelden`, Datei `eingang.stand` im Datenordner);
+  offene Seiten fragen sie alle 2 s über `GET /kasse/eingang-stand` ab (ohne Datenbank, ohne Patientendaten, Recht „kassieren“, Kopf
+  `X-Praxisherz-Hintergrund`) und laden die Rechnungen nur bei einer Änderung neu. Die bisherige Abfrage bleibt als Rückfall (Kassenansicht jetzt alle 30 s).
+  Kein dauerhaftes Push: das hielte je offenem Fenster einen PHP-Prozess der Kasse belegt. In der Vorschau (Chromium) nach etwa 1 s geprüft.
+- **Zahl in der Seitenleiste nur für offene Rechnungen (Wunsch des Nutzers):** Hinweise zu Kartenzahlungen und zur Buchhaltung stehen weiter in
+  „Mein Überblick“, zählen aber nicht mehr in die Zahl am Menüeintrag (zahl 0).
+- Nicht auf der VM geprüft.
+
+## 2.3.4-beta.110
+
+- **Schneller (Wunsch des Nutzers: Seitenaufbau langsam, Erkennung früher schneller):**
+  - Startseite: Die Liste der offenen Rechnungen las bei jedem Aufruf und jeder Aktualisierung (alle 15 s) den ganzen Inhalt jeder gespeicherten PDF
+    (`substr()` lädt in SQLite den ganzen Inhalt); jetzt nur noch „vorhanden“. Offene Vorgänge aus T2med werden einmal je Abfrage gelesen statt je Patient,
+    der Versandweg je Rechnung nur noch einmal ermittelt, und die Basis wird je Liste nur einmal gefragt, ob SMS eingerichtet ist.
+  - Datenbank 33: Index auf der Eingangszeit der Rechnungen und auf der Zuordnung Zahlung → Rechnung (Startseite und Aufräumen beim Rechnungseingang).
+  - Texterkennung: Die (höchstens vier) Seiten einer Bild-Rechnung werden gleichzeitig gerendert und erkannt, die Prozessorkerne auf die Seiten verteilt
+    (`Command::runParallel`, `OMP_THREAD_LIMIT`). In der Testumgebung (4 Kerne) 3 Seiten 2,9 s → 1,2 s; eine Seite unverändert etwa 1 s.
+  - Nicht auf der VM gemessen.
+
+## 2.3.4-beta.109
+
+- **Neue Gruppe „Versandt“ (Wunsch des Nutzers):** Rechnungen, die per Post oder E-Mail verschickt (auch im Testmodus), in der Praxis gedruckt oder als überwiesen gemerkt wurden – auch die offene Überweisung aus der Kasse –, stehen nicht mehr unter „Offen“, sondern unter „Versandt“ (neuer Reiter). Die Abzeichen „E-Mail/Post nicht möglich“ und das Kästchen für den Sammelversand entfallen dort. Die Zahl im Menü zählt sie nicht mehr als offen.
+- **Doppelversand nur nach Rückfrage:** Eine schon per Post oder E-Mail gesendete Rechnung lässt sich weiter senden, aber nur nach der Rückfrage „wurde schon … gesendet – wirklich noch einmal?“ (Feld `nochmal`); ohne sie lehnt der Server ab, auch bei E-Mail (bisher nur Post). Der Sammelversand überspringt Versandtes weiter.
+- **E-Mail und Handynummer aus T2med:** Kommt der Patient aus T2med, trägt das Feld „Wie soll die Rechnung verschickt werden?“ am Patientennamen Adresse und Handynummer aus der Akte schon ein (nur wenn nichts gespeichert ist).
+- **Fehlerbehebung Fragebogen-Wahl:** Die Wahl des Patienten wird auch zugeordnet, wenn auf einer Seite ein zweiter Vorname steht (Prüfwert aus erstem und letztem Namensteil, zusätzlich zum vollen). Die Austauschdatei wird erst gelöscht, wenn das Speichern gelang.
+  Test `tests/versand.php`. Nur in der Vorschau geprüft, nicht auf der VM.
+
+## 2.3.4-beta.108
+
+- **Passwortweg von Hand wählen:** Im Feld am Patientennamen gibt es bei „Per E-Mail“ jetzt auch die Wahl des Passworts (nach Einstellung der Kasse, per SMS, Geburtsdatum TTMMJJJJ); die Wahl des Patienten aus dem Fragebogen ist vorbelegt.
+- **Fehlerbehebung:** Eine Versandwahl „E-Mail“ aus Fragebogen oder Pad ohne Adresse wurde verworfen (Datei gelöscht, „?“ blieb). Jetzt bleibt der Wunsch gemerkt, die Adresse trägt die Praxis nach.
+  Test `tests/versand.php`. Nur in der Vorschau geprüft, nicht auf der VM.
+
+## 2.3.4-beta.107
+
+- **Versandweg an der Patientenkarte festlegen** (Wunsch des Nutzers): Ein Klick auf das Abzeichen „? Versand“ (bzw. „E-Mail“/„Post“) am Patientennamen oben öffnet ein Feld:
+  Per Post, mit Duplikat, per E-Mail (Adresse, Handynummer) oder „kein fester Weg“. „Merken“ speichert den Weg für den Patienten, die Rechnungsansicht darunter
+  wird sofort neu geladen. Gilt für Patienten aus T2med und aus dem Rechnungseingang.
+- **Fehlerbehebung:** Die Versandwahl aus Fragebogen und Unterschriftenpad wurde nur beim Öffnen des Rechnungseingangs übernommen. Wurde der Patient
+  direkt aus T2med geöffnet, blieb „?“ stehen, obwohl er der E-Mail zugestimmt hatte. Jetzt übernimmt auch das Laden der Rechnungen eines Patienten die Wahl.
+  Test `tests/versand.php`. Nur in der Vorschau geprüft, nicht auf der VM.
+
 ## 2.3.4-beta.106
 
 - **Gedruckte Rechnung kassiert: Zahlung trotzdem in die Akte** (Wunsch des Nutzers): Einstellungen → T2med-Rechnungen übernehmen → „Zahlung zu

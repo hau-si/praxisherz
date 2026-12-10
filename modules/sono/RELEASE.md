@@ -1,5 +1,30 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.22
+
+- **Vorgänge (Wunsch des Nutzers):** neuer Knopf „Vorgänge“ im Seitenkopf (`/sono/vorgaenge`): alle Untersuchungen als Tabelle (Datum, Patient, Geburtsdatum,
+  Nummer, Untersuchung, Bilder, Stand), auch alle übernommenen alten mit der Marke „Importiert“. Filter Zeitraum (Alle/Jahr/Monat/Woche/Tag mit Vor/Zurück),
+  Stand (Offen/Fertig/Importiert), Untersuchung und Suche nach Name, Patientennummer (auch ohne führende Nullen) oder Geburtsdatum; 100 je Seite.
+  `Studien::vorgaenge|zeitraum|passtSuche`, `Ansicht::vorgaenge`. Keine Entwürfe gezeigt (wie die Vorgänge der anderen Module).
+- **Liste links nur die letzten 14 Tage** (`Studien::LISTE_TAGE`; offene Untersuchungen immer). Mit Enter im Suchfeld sucht sie auf dem Server in allen
+  Untersuchungen (`?q=`); so findet auch der Aufruf „Archiv“ aus T2med weiterhin alle Untersuchungen des Patienten.
+- **Fehler behoben:** Die Suche links blendete nichts aus (`display: block` des Moduls überdeckte `hidden`) und fand nur die neuesten 200 Untersuchungen.
+  Jetzt muss jedes eingegebene Wort passen; findet die Liste nichts, steht dort „Enter sucht in allen Untersuchungen“.
+- Übernommene Untersuchungen heißen in der Liste „Importiert“ statt „Übernommen“.
+- Nur in der Vorschau (Chromium) geprüft, nicht auf der VM.
+## 0.1.0-beta.21
+
+- **Abdomen: Prostata und Uterus** (Wunsch des Nutzers): neue Abschnitte nach der Harnblase, „Prostata“ nur bei männlichen, „Uterus“ nur bei
+  weiblichen Patienten (Geschlecht aus T2med bzw. GDT). Ist das Geschlecht unbekannt oder divers, stehen beide da, aber ohne Vorwahl.
+  Unter „Bausteine“ gibt es je Abschnitt „Gilt für“ (für alle / nur männlich / nur weiblich). Frühere Befunde bleiben zugeordnet
+  (feste Kennungen). **Praxen mit eigenen Abdomen-Bausteinen** bekommen die Abschnitte nicht von selbst: dort ergänzen oder „Zurücksetzen“.
+  Diagnosen N40 (Prostatahyperplasie) und D25.9 (Leiomyom) nicht fachlich geprüft.
+- **Indikation** bei jeder Untersuchung (Wunsch des Nutzers): Feld oben in der Befundkarte mit Vorschlägen zum Anklicken (mehrere werden mit
+  Komma verbunden), z. B. Abdomen „Kontrolle, Bauchschmerzen“, Echo „Dyspnoe“, Beinvenen „Beinschmerzen, Beinschwellung“, Carotis
+  „Hypercholesterinämie, Schwindel“, Schilddrüse „Hypothyreose, Hyperthyreose, Knoten“; Vorschläge je Art unter „Bausteine“ änderbar.
+  Steht als erste Zeile im Befund, im PDF und im Akteneintrag (voll). Wird nicht aus dem Vorbefund übernommen.
+- Nur mit Tests geprüft; nicht im Browser, nicht mit T2med, nicht auf der VM.
+
 ## 0.1.0-beta.20
 
 - **Übertragen ohne Aufruf aus der Akte** (Wunsch des Nutzers): Einstellungen → Eintrag in T2med → „Ohne Aufruf aus der Akte übertragen“

@@ -224,12 +224,14 @@ final class EinstAnsicht {
         $o .= '<div data-so-organe>';
         foreach (array_merge($v['organe'], [['id' => '', 'name' => '', 'bausteine' => []], ['id' => '', 'name' => '', 'bausteine' => []]]) as $org) {
             $o .= '<div class="so-bs" data-so-organ><input type="hidden" name="organ[' . $i . '][id]" value="' . self::h($org['id']) . '"><label>' . ($org['name'] === '' ? 'Neuer Abschnitt' : 'Abschnitt') . '<input name="organ[' . $i . '][name]" maxlength="60" value="' . self::h($org['name']) . '"' . ($org['name'] === '' ? ' placeholder="z. B. Schilddrüse (leer lassen = keiner)"' : '') . '></label>'
+                . '<label class="so-bs-nur">Gilt für<select name="organ[' . $i . '][nur]">' . implode('', array_map(static fn($w, $t) => '<option value="' . $w . '"' . ($w === ($org['nur'] ?? '') ? ' selected' : '') . '>' . self::h($t) . '</option>', array_keys(Bausteine::NUR), Bausteine::NUR)) . '</select></label>'
                 . '<textarea name="organ[' . $i . '][text]" rows="' . max(4, min(14, count($org['bausteine']) + 1)) . '" aria-label="Bausteine" spellcheck="true">' . self::h(Bausteine::alsText($org)) . '</textarea>'
                 . '<p class="hinweis so-bs-schreib">' . self::h($schreibweise) . '</p></div>';
             $i++;
         }
         $o .= '</div><div class="so-ed-teil" data-so-teil="Überschrift und Beurteilung"><label>Überschrift des Befunds<input name="titel" required maxlength="80" value="' . self::h($v['titel']) . '"></label>'
             . '<label>Beurteilung, wenn nichts Auffälliges gewählt ist<textarea name="normal" rows="2" maxlength="400">' . self::h($v['normal']) . '</textarea></label></div>'
+            . '<div class="so-ed-teil" data-so-teil="Indikation-Vorschläge"><label>Vorschläge für die Indikation (je Zeile einer)<textarea name="indikation" rows="6" maxlength="2400">' . self::h(implode("\n", $v['indikation'])) . '</textarea></label></div>'
             . '<div class="so-ed-teil" data-so-teil="Procedere-Vorschläge"><label>Vorschläge für das Procedere (je Zeile einer)<textarea name="procedere" rows="6" maxlength="2400">' . self::h(implode("\n", $v['procedere'])) . '</textarea></label></div>'
             . '<div class="so-ed-teil" data-so-teil="Leistungsziffern"><div class="so-felder"><label>Leistungsziffern Kasse (Vorbelegung)<textarea name="leistung_kasse" rows="2" maxlength="' . Bausteine::LEISTUNG_MAX . '">' . self::h($v['leistung']['kasse']) . '</textarea></label>'
             . '<label>Leistungsziffern Privat (Vorbelegung)<textarea name="leistung_privat" rows="2" maxlength="' . Bausteine::LEISTUNG_MAX . '">' . self::h($v['leistung']['privat']) . '</textarea></label></div>'

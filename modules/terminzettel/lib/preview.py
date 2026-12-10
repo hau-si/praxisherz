@@ -38,7 +38,12 @@ def sample_text(today: date | None = None) -> str:
 
 def build_config(overlay: dict) -> dict:
     cfg = tomllib.loads((Path(__file__).resolve().parent / "config.toml").read_text(encoding="utf-8"))
-    return app.apply_overlay(cfg, overlay, printing=False)
+    cfg = app.apply_overlay(cfg, overlay, printing=False)
+    if isinstance(cfg.get("urlaub"), dict):   # Vorschau mit erfundenen Beispielen statt der echten Öffnungszeiten
+        heute = date.today()
+        cfg["urlaub"]["paket"] = [{"art": "urlaub", "von": (heute + timedelta(days=20)).isoformat(), "bis": (heute + timedelta(days=34)).isoformat(),
+                                   "vertretung": [{"praxen": [{"name": "Praxis Dr. Beispiel", "strasse": "Musterweg 1", "ort": "Beispielstadt", "telefon": "0123 456789"}]}]}]
+    return cfg
 
 
 class Interpreter:

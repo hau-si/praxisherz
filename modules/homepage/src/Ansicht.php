@@ -326,9 +326,17 @@ final class Ansicht {
             . 'Name, Geburtsdatum und Telefon tragen sie nur einmal ein. Die Anfrage erscheint im Modul <b>Telefon</b> unter <b>Anliegen</b> als <b>eine</b> Karte '
             . '(„Homepage · Rezept“ bzw. „Homepage · Mehrere Anliegen“ mit Haken je Anliegen) und wird dort wie ein Anruf bearbeitet. '
             . '„Termin buchen“ öffnet Ihre Online-Terminbuchung in einer neuen Seite.</p>'
-            . '<ul class="hp-orte"><li><b>Verschlüsselt im Browser</b> (ECDH P-256, AES-256-GCM): WordPress und der Hoster sehen nur Geheimtext.</li>'
+            . '<ul class="hp-orte"><li><b>Verschlüsselt im Browser</b> (hybrid X25519 + ML-KEM-768 bzw. ECDH P-256, AES-256-GCM): WordPress und der Hoster sehen nur Geheimtext.</li>'
             . '<li><b>Kein offener Zugang zum Praxisserver:</b> er holt die Anfragen jede Minute selbst ab; danach löscht WordPress sie. Nicht abgeholte löscht WordPress nach 7 Tagen.</li>'
             . '<li><b>Spamschutz ohne Fremddienst:</b> verstecktes Fangfeld, Mindestzeit, Rechenaufgabe im Browser, Grenzen je Anschluss und Tag, Prüfung der Angaben.</li></ul>';
+        $v = Anfragen::verfahren();
+        $hyb = Anfragen::istHybrid(Speicher::wert('anfrage_oeffentlich'));
+        $o .= '<p class="muted hp-klein" data-hp-verschluesselung="' . ($hyb ? 'hybrid' : 'ersatz') . '">Verschlüsselung: '
+            . ($hyb ? '<span class="tag ok">Hybridverfahren aktiv</span> X25519 + ML-KEM-768, auch gegen künftige Quantencomputer geschützt.'
+                : '<span class="tag warn">Ersatzverfahren</span> P-256 (bisheriges Verfahren). ' . ($v['grund'] === 'mlkem'
+                    ? 'Für das Hybridverfahren fehlt auf diesem Server Python mit „python3-cryptography“ (Modul neu installieren).'
+                    : ($v['grund'] === 'plugin' ? 'Das Plugin in WordPress ist älter als ' . Anfragen::PLUGIN_HYBRID . '; es aktualisiert sich bei der nächsten Übertragung selbst (sonst von Hand ersetzen).'
+                        : 'Umstellung mit der nächsten Übertragung.'))) . '</p>';
         if (!$telefon) $o .= '<p class="error">Das Modul Telefon fehlt oder ist noch nicht verbunden. Ohne Telefon bleiben Anfragen verschlüsselt auf der Homepage liegen.</p>';
         $o .= '<form method="post" action="' . self::h(self::u('/einrichtung')) . '">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="anfrage">'
             . '<label class="check"><input type="checkbox" name="aktiv" value="1"' . ($e['aktiv'] ? ' checked' : '') . '> Online-Anfrage auf der Homepage anbieten</label>'

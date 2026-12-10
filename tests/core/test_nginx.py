@@ -142,16 +142,34 @@ class Vorlage(unittest.TestCase):
 
 
 class Befehl(unittest.TestCase):
-    def run_cli(self, tmp, *args, nginx_ok=True):
+    def run_cli(self, tmp, *args, nginx_ok=True, ohne_mlkem=False):
         cfg = Path(tmp) / 'core.json'
         cfg.write_text(json.dumps({'hostnames': HOSTS}))
         fake = Path(tmp) / 'nginx'
-        fake.write_text('#!/bin/sh\nexit %d\n' % (0 if nginx_ok else 1))
+        site = Path(tmp) / 'kienzle.conf'
+        pruef = f'grep -q X25519MLKEM768 {site} && exit 1\n' if ohne_mlkem else ''
+        fake.write_text('#!/bin/sh\n' + pruef + 'exit %d\n' % (0 if nginx_ok else 1))
         fake.chmod(0o755)
         env = dict(os.environ, KIENZLE_CORE_CONFIG=str(cfg), KIENZLE_MODULES_JSON=str(Path(tmp) / 'modules.json'),
                    KIENZLE_NGINX_SITE=str(Path(tmp) / 'kienzle.conf'), KIENZLE_NGINX=str(fake), KIENZLE_NGINX_RELOAD='', KIENZLE_CORE_USER='', KIENZLE_VERTEILEN='',
-                   KIENZLE_DRUCKER_ABGLEICH='', KIENZLE_APPARMOR_DIR=str(Path(tmp) / 'apparmor'))
+                   KIENZLE_DRUCKER_ABGLEICH='', KIENZLE_APPARMOR_DIR=str(Path(tmp) / 'apparmor'),
+                   KIENZLE_TLS_STAND=str(Path(tmp) / 'tls.json'))
         return subprocess.run([sys.executable, '-IB', str(ROOT / 'core' / 'bin' / 'kienzle-web'), *args], capture_output=True, text=True, env=env, timeout=60)
+
+    def test_tls_hybrid_und_ersatz(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self.run_cli(tmp, 'schreiben', str(ROOT / 'modules'))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn(f'ssl_ecdh_curve {nginx.PQ_GRUPPEN};', (Path(tmp) / 'kienzle.conf').read_text())
+            self.assertEqual(json.loads((Path(tmp) / 'tls.json').read_text()), {'pq': True})
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self.run_cli(tmp, 'schreiben', str(ROOT / 'modules'), ohne_mlkem=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            conf = (Path(tmp) / 'kienzle.conf').read_text()
+            self.assertIn(f'ssl_ecdh_curve {nginx.ERSATZ_GRUPPEN};', conf)
+            self.assertNotIn('MLKEM', conf)
+            self.assertEqual(json.loads((Path(tmp) / 'tls.json').read_text()), {'pq': False})
+            self.assertIn('OpenSSL zu alt', r.stdout)
 
     def test_schreiben(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -218,7 +236,10 @@ class EchtesNginx(unittest.TestCase):
             t = Path(tmp)
             subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', str(t / 'server.key'), '-out', str(t / 'server.crt'),
                             '-days', '1', '-subj', '/CN=kienzle.example.org'], check=True, capture_output=True)
+            # Wie kienzle-web: zuerst hybrid (OpenSSL ab 3.5), sonst klassisch.
             conf = nginx.render(HOSTS, manifest.check_all(ROOT / 'modules')).replace(nginx.CA_DIR + '/', tmp + '/')
+            if 'MLKEM' not in subprocess.run(['openssl', 'list', '-kem-algorithms'], capture_output=True, text=True).stdout.upper():
+                conf = conf.replace(nginx.PQ_GRUPPEN, nginx.ERSATZ_GRUPPEN)
             # Nur für die Prüfung: hoher Port ohne IPv6 (Testumgebung), http2-Schalter erst ab nginx 1.25
             conf = re.sub(r'\n\s*listen \[::\]:(443|80)[^\n]*', '', conf).replace('listen 443', 'listen 127.0.0.1:18443')
             conf = conf.replace('listen 80', 'listen 127.0.0.1:18080').replace('    http2 on;\n', '')
