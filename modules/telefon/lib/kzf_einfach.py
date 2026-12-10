@@ -35,8 +35,7 @@ TEXTE = {
     'praxis_menue': ('Menü: Mit der Praxis sprechen', 'Um persönlich mit uns zu sprechen, drücken Sie die {taste}.'),
     'fach_menue': ('Menü: Medizinisches Fachpersonal', 'Medizinisches Fachpersonal, Kliniken und Rettungsdienst drücken die {taste}.'),
     'hinweis': ('Hinweis vor den Fragen', 'Bitte sprechen Sie jeweils nach der Frage. Mit einer beliebigen Taste geht es weiter.'),
-    'vorname': ('Frage: Vorname', 'Bitte nennen Sie Ihren Vornamen.'),
-    'nachname': ('Frage: Nachname', 'Bitte nennen Sie Ihren Nachnamen.'),
+    'name': ('Frage: Name', 'Bitte nennen Sie Ihren Vor- und Nachnamen.'),
     'geburtsdatum': ('Frage: Geburtsdatum (nur bei unbekannter Nummer)', 'Bitte nennen Sie Ihr Geburtsdatum.'),
     'rueckrufnummer': ('Frage: Rückrufnummer (nur ohne übertragene Nummer)', 'Ihre Rufnummer wurde nicht übertragen. Bitte nennen Sie eine Rückrufnummer.'),
     'rezept_frage': ('Frage: Rezept oder Überweisung', 'Bitte sagen Sie uns, welches Rezept oder welche Überweisung Sie benötigen.'),
@@ -588,8 +587,8 @@ def ablauf_klasse():
                 bekannt = nummer_bekannt(self.daten, self.caller_id)
             except Exception:  # noqa: BLE001 – Telefonbuch nicht lesbar: lieber nach dem Geburtsdatum fragen
                 bekannt = False
-            self._feld(FieldName.FIRST_NAME, 'vorname', 'vorname.wav', lang=False)
-            self._feld(FieldName.LAST_NAME, 'nachname', 'nachname.wav', lang=False)
+            # Vor- und Nachname in einer Aufnahme (Wunsch des Nutzers 10.12.2026); Feld nachname, die Basis teilt beim Anzeigen (Vorgaenge::nameTeilen)
+            self._feld(FieldName.LAST_NAME, 'name', 'name.wav', lang=False)
             if not bekannt:
                 self._feld(FieldName.BIRTH_DATE, 'geburtsdatum', 'geburtsdatum.wav', lang=False)
             if self.caller_id is None:

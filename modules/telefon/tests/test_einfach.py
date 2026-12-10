@@ -205,7 +205,7 @@ class Ablauf(unittest.TestCase):
 
     def test_bekannte_nummer_nur_name(self):
         k = self.anruf('0301234567', {'greeting_open': '1'}, offen=True, telefon=True, bekannt=True)
-        self.assertEqual(k.aufnahmen, ['vorname.wav', 'nachname.wav', 'anliegen.wav'])
+        self.assertEqual(k.aufnahmen, ['name.wav', 'anliegen.wav'])
         self.assertNotIn('geburtsdatum', k.gespielt)
         v = self.vorgaenge()
         self.assertEqual(len(v), 1)
@@ -213,7 +213,7 @@ class Ablauf(unittest.TestCase):
 
     def test_unbekannte_nummer_mit_geburtsdatum_termin(self):
         k = self.anruf('0309999999', {'greeting_open': '2'}, offen=True, telefon=True)
-        self.assertEqual(k.aufnahmen, ['vorname.wav', 'nachname.wav', 'geburtsdatum.wav', 'grund.wav'])
+        self.assertEqual(k.aufnahmen, ['name.wav', 'geburtsdatum.wav', 'grund.wav'])
         self.assertEqual(self.vorgaenge()[0]['typ'], 'termin')
 
     def test_taste_3_warteschlange(self):

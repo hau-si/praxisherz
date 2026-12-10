@@ -187,9 +187,14 @@ final class Ki {
         if (!$teile) throw new \InvalidArgumentException('Zu diesem Anliegen gibt es keine Aufnahme, die umgewandelt werden kann.');
         $schluessel = $e['schluessel'] !== '' ? $k->entschluesseln($e['schluessel'], 'ki') : '';
         $zeilen = [];
-        foreach ($teile as $t) $zeilen[] = (count($teile) > 1 ? $t['label'] . ': ' : '') . self::umwandeln($e, $schluessel, $t['datei']);
+        $dateien = [];   // Text je Aufnahme, damit das Anliegen ihn bei der Aufnahme zeigt
+        foreach ($teile as $t) {
+            $txt = self::umwandeln($e, $schluessel, $t['datei']);
+            $dateien[basename($t['datei'])] = mb_substr($txt, 0, 1900);
+            $zeilen[] = (count($teile) > 1 ? $t['label'] . ': ' : '') . $txt;
+        }
         $text = implode("\n", $zeilen);
-        Vorgaenge::kommentieren($k, $id, mb_substr($text !== '' ? $text : '(kein Text erkannt)', 0, 1900), 'kitext', 'KI');
+        Vorgaenge::kommentieren($k, $id, mb_substr($text !== '' ? $text : '(kein Text erkannt)', 0, 1900), 'kitext', 'KI', $dateien);
         return $text;
     }
 

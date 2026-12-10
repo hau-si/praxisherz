@@ -115,6 +115,57 @@ final class Akte {
         return mb_substr($quelle . ' – ' . $art . ($teile ? ': ' . implode('. ', $teile) : '') . '.', 0, 2000);
     }
 
+    /** Letzter KI-Kommentar einer Art (ki = Zusammenfassung, kitext = Text der Aufnahmen) oder null. */
+    public static function kiKommentar(array $v, string $art): ?array {
+        $treffer = null;
+        foreach ((array)($v['kommentare'] ?? []) as $x) if (is_array($x) && ($x['art'] ?? '') === $art) $treffer = $x;
+        return $treffer;
+    }
+
+    /**
+     * Bausteine des Akteneintrags zum Auswählen (Entwurf B, Wunsch des Nutzers 10.12.2026): kopf (immer), ki (Zusammenfassung),
+     * text (Transkription: Angaben zum Anliegen, mit dem KI-Text der Aufnahmen, sonst dem Text von Whisper), erledigt (von wem, wann).
+     * Leere Bausteine fehlen. Name, Geburtsdatum und Nummern stehen nie darin (die Akte gehört ja zum Patienten).
+     */
+    public static function bausteine(array $v): array {
+        $d = is_array($v['daten'] ?? null) ? $v['daten'] : [];
+        $zeit = '';
+        try { $zeit = (new \DateTimeImmutable((string)($v['zeit'] ?? '')))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i'); } catch (\Exception) {}
+        $quelle = ($d['quelle'] ?? '') === 'homepage' ? 'Online-Anfrage' : 'Telefon';
+        $out = ['kopf' => trim($quelle . ' ' . $zeit) . ' – ' . Vorgaenge::typText($v)];
+        $ki = self::kiKommentar($v, 'ki');
+        if ($ki !== null && trim((string)$ki['text']) !== '') $out['ki'] = 'Zusammenfassung: ' . preg_replace('/\s*\n\s*/', ' ', trim((string)$ki['text']));
+        $kitext = (array)(self::kiKommentar($v, 'kitext')['dateien'] ?? []);
+        foreach ((array)($d['_kienzlefon']['audio'] ?? []) as $a) {
+            $datei = is_array($a) ? (string)($a['datei'] ?? '') : '';
+            $feld = is_array($a) ? (string)($a['feld'] ?? '') : '';
+            if (isset($kitext[$datei]) && in_array($feld, Ki::FELDER, true) && !isset($a['index'])) $d[$feld] = (string)$kitext[$datei];
+        }
+        $w = static fn(string $k): string => is_scalar($d[$k] ?? null) && !in_array(trim((string)$d[$k]), ['', 'unbekannt', '(Aufnahme anhören)'], true) ? trim((string)$d[$k]) : '';
+        $teile = self::teile($w);
+        foreach ((array)($d['anliegen_liste'] ?? []) as $i => $a) {
+            if (!is_array($a)) continue;
+            $wa = static fn(string $k): string => is_scalar($a[$k] ?? null) && !in_array(trim((string)$a[$k]), ['', 'unbekannt'], true) ? trim((string)$a[$k]) : '';
+            $innen = self::teile($wa);
+            $teile[] = ($i + 1) . '. ' . (Vorgaenge::TYPEN[(string)($a['typ'] ?? '')] ?? 'Anliegen') . ($innen ? ' (' . implode(', ', $innen) . ')' : '');
+        }
+        if ($teile) $out['text'] = implode("\n", $teile);
+        $e = $v['stand']['erledigt'] ?? null;
+        if (is_array($e)) {
+            $wann = (new \DateTimeImmutable('@' . (int)($e['zeit'] ?? 0)))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i');
+            $out['erledigt'] = 'Erledigt von ' . (string)($e['name'] ?? '') . ', ' . $wann;
+        }
+        return array_map(fn($x) => mb_substr((string)$x, 0, 1500), $out);
+    }
+
+    /** Eintrag aus den gewählten Bausteinen (Vorgabe: Zusammenfassung, sonst Transkription; Erledigt, wenn vermerkt). */
+    public static function zusammensetzen(array $bausteine, ?array $wahl = null): string {
+        $wahl ??= [isset($bausteine['ki']) ? 'ki' : 'text', 'erledigt'];
+        $zeilen = [$bausteine['kopf']];
+        foreach (['ki', 'text', 'erledigt'] as $b) if (in_array($b, $wahl, true) && isset($bausteine[$b])) $zeilen[] = $bausteine[$b];
+        return mb_substr(implode("\n", $zeilen), 0, 2000);
+    }
+
     /** Inhalt eines Anliegens als kurze Teile (Medikamente, Überweisung, Grund, Anliegen, Abgabe). @param callable(string):string $w */
     private static function teile(callable $w): array {
         $teile = [];

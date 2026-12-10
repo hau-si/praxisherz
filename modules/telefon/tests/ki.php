@@ -4,7 +4,7 @@ declare(strict_types=1);
 // die KI-Schnittstelle ist nachgestellt (Ki::$http), es geht nichts ins Internet.
 require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTelefon\{Anlage, Ansicht, Einfach, Ki, Stimmprobe, Vorgaenge};
+use KienzleTelefon\{Akte, Anlage, Ansicht, Einfach, Ki, Stimmprobe, Vorgaenge, Welle};
 
 set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { if (!(error_reporting() & $no)) return false; throw new ErrorException($msg, 0, $no, $file, $line); });
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -130,7 +130,8 @@ $v2 = array_values(array_filter(Vorgaenge::liste($k), fn($x) => $x['id'] === '20
 $kom = end($v2['kommentare']);
 check(($kom['art'] ?? '') === 'kitext' && $kom['text'] === $t, 'KI-Text als Kommentar');
 $html = (new ReflectionMethod(Ansicht::class, 'anliegen'))->invoke(null, $v2, 'offen', ['csrf' => 'c' . str_repeat('0', 31), 'ich' => 'admin']);
-check(str_contains($html, 'value="vorgang-ki-text"') && str_contains($html, 'Mit KI in Text umwandeln') && str_contains($html, 'KI-Text: ') && !str_contains($html, 'gpt-') && !str_contains($html, 'OpenAI'), 'Knopf und Kommentar auf der Seite, ohne Namen der KI');
+check(!str_contains($html, 'value="vorgang-ki-text"') && str_contains($html, 'Ich brauche eine Überweisung zur Kardiologie.') && !str_contains($html, 'KI-Text: ') && !str_contains($html, 'gpt-') && !str_contains($html, 'OpenAI'), 'KI-Text bei der Aufnahme, kein zweiter Knopf, ohne Namen der KI: ' . $html);
+check(($kom['dateien']['anliegen.wav'] ?? '') === $t, 'Text je Aufnahme gemerkt');
 wirft(fn() => Ki::inText($k, '20261210_091400_000001'), 'Ohne Aufnahme', 'keine Aufnahme');
 // ---- Automatisch: nur neue Anliegen, je Art einmal, Fehler mit Pause und Höchstzahl ----
 wirft(fn() => Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1', 'modell_ton' => '', 'automatisch' => 'text']), 'Text ohne Modell', 'Modell für die Umwandlung');
@@ -183,7 +184,7 @@ check(array_column($teile, 'text') === ['Kontrolle', 'Impfung'], 'Nur Anliegenfe
 // ---- Einfacher Ablauf: Einstellungen aus dem Formular ----
 $cfg = Anlage::laden();
 check(Einfach::einstellungen($cfg)['an'] && Einfach::einstellungen($cfg)['tasten'] === Einfach::TASTEN, 'Vorgabe: einfach an, Tasten 1/2/3/9');
-$cfg = Einfach::speichern($cfg, ['taste' => ['praxis' => '', 'fach' => '0'], 'text' => ['danke' => "Vielen\nDank!", 'vorname' => Einfach::TEXTE['vorname'][1], 'unbekannt' => 'x']]);
+$cfg = Einfach::speichern($cfg, ['taste' => ['praxis' => '', 'fach' => '0'], 'text' => ['danke' => "Vielen\nDank!", 'name' => Einfach::TEXTE['name'][1], 'unbekannt' => 'x']]);
 $e = Einfach::einstellungen($cfg);
 check($e['tasten'] === ['rezept' => '1', 'termin' => '2', 'praxis' => '', 'fach' => '0'] && $e['texte'] === ['danke' => 'Vielen Dank!'], 'Tasten und Texte: ' . json_encode($e));
 wirft(fn() => Einfach::speichern($cfg, ['taste' => ['termin' => '1']]), 'Taste doppelt', 'nur einmal');
@@ -217,5 +218,38 @@ Stimmprobe::$http = fn() => [403, json_encode(['error' => ['message' => 'API key
 try { Stimmprobe::mp3($k, 'de-DE-Chirp3-HD-Puck', ''); check(false, 'Fehler erwartet'); }
 catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'HTTP 403') && str_contains($e->getMessage(), 'API key not valid') && !str_contains($e->getMessage(), 'AIza'), 'Fehlermeldung ohne Schlüssel'); }
 check(!is_file("$dir/daten/stimmproben/de-DE-Chirp3-HD-Puck-0.93.mp3"), 'Fehler wird nicht gespeichert');
+
+// ---- Entwurf B: Lautstärkekurve, Name in einer Aufnahme, Akteneintrag zum Auswählen ----
+$wav = static function (int $art, int $bits, string $proben, int $rate = 8000): string {
+    $block = $bits / 8;
+    return 'RIFF' . pack('V', 36 + strlen($proben)) . 'WAVEfmt ' . pack('VvvVVvv', 16, $art, 1, $rate, $rate * $block, $block, $bits) . 'data' . pack('V', strlen($proben)) . $proben;
+};
+$leise = str_repeat(pack('s', 100), 8000);
+$laut = str_repeat(pack('s', 20000) . pack('s', -20000), 4000);
+file_put_contents("$dir/t16.wav", $wav(1, 16, $leise . $laut));
+$w = Welle::lesen("$dir/t16.wav", 10);
+check($w !== null && $w['dauer'] == 2.0 && count($w['pegel']) === 10 && $w['pegel'][9] === 1.0 && $w['pegel'][0] < 0.05, 'Kurve 16 Bit: ' . json_encode($w));
+file_put_contents("$dir/tu.wav", $wav(7, 8, str_repeat(chr(0xff), 800) . str_repeat(chr(0x00), 800)));
+$w = Welle::lesen("$dir/tu.wav", 4);
+check($w !== null && $w['dauer'] == 0.2 && $w['pegel'][0] < 0.01 && $w['pegel'][3] === 1.0, 'Kurve µ-law: ' . json_encode($w));
+check(Welle::lesen("$dir/tu.wav", 4) !== null && Welle::lesen(__FILE__) === null && Welle::zeit(67.4) === '1:07', 'Keine WAV-Datei = null, Zeit');
+$svg = Welle::svg([0.5, 1.0], 'abc_1');
+check(str_contains($svg, 'clip-path="url(#tfw-abc1)"') && !str_contains($svg, 'style='), 'SVG ohne style');
+$p = Vorgaenge::nameTeilen(['nachname' => 'Max Peter Mustermann.', 'vorname' => '', '_kienzlefon' => ['audio' => [['feld' => 'nachname', 'datei' => 'name.wav']]]]);
+check($p['vorname'] === 'Max Peter' && $p['nachname'] === 'Mustermann', 'Name geteilt: ' . json_encode($p));
+check(Vorgaenge::nameTeilen(['nachname' => 'Muster Mann', 'vorname' => 'Max', '_kienzlefon' => ['audio' => [['feld' => 'nachname', 'datei' => 'nachname.wav']]]])['nachname'] === 'Muster Mann', 'Alte Aufnahmen bleiben');
+$v4 = array_values(array_filter(Vorgaenge::liste($k), fn($x) => $x['id'] === '20261210_091700_000004'))[0];
+$bs = Akte::bausteine($v4);
+check(str_starts_with($bs['kopf'], 'Telefon 10.12.2026 09:14 – ') && str_contains($bs['ki'] ?? '', 'Auto-Zusammenfassung.') && str_contains($bs['text'] ?? '', 'Auto-Text.') && !isset($bs['erledigt']), 'Bausteine: ' . json_encode($bs));
+foreach (['Max', 'Mustermann', '1970', '123456'] as $geheim) check(!str_contains(json_encode($bs, JSON_UNESCAPED_UNICODE), $geheim), "Keine Personendaten im Akteneintrag ($geheim)");
+check(Akte::zusammensetzen($bs) === $bs['kopf'] . "\n" . $bs['ki'] && Akte::zusammensetzen($bs, ['text']) === $bs['kopf'] . "\n" . $bs['text'], 'Zusammensetzen');
+Vorgaenge::erledigen($k, '20261210_091700_000004');
+$v4 = array_values(array_filter(Vorgaenge::liste($k, 'erledigt'), fn($x) => $x['id'] === '20261210_091700_000004'))[0];
+check(($v4['stand']['erledigt']['name'] ?? '') === 'Erika Beispiel' && str_starts_with(Akte::bausteine($v4)['erledigt'] ?? '', 'Erledigt von Erika Beispiel, '), 'Erledigt mit Person');
+Vorgaenge::dringend('20261210_091700_000004', true);
+$v4 = array_values(array_filter(Vorgaenge::liste($k, 'erledigt'), fn($x) => $x['id'] === '20261210_091700_000004'))[0];
+$html = (new ReflectionMethod(Ansicht::class, 'anliegen'))->invoke(null, $v4, 'erledigt', ['csrf' => 'c' . str_repeat('0', 31), 'ich' => 'admin', 'akte' => []]);
+check(str_contains($html, 'tf-ki-dringend') && str_contains($html, 'Auto-Zusammenfassung.') && str_contains($html, 'data-ton-knopf') && str_contains($html, 'data-akte-teil="erledigt"')
+    && !str_contains($html, 'KI-Zusammenfassung: '), 'Ansicht B: roter Kasten, Kachel, Akte');
 
 echo "Telefon KI und einfacher Ablauf: alles in Ordnung.\n";

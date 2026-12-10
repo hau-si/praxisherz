@@ -17,8 +17,7 @@ final class Einfach {
         'praxis_menue' => ['Menü: Mit der Praxis sprechen', 'Um persönlich mit uns zu sprechen, drücken Sie die {taste}.'],
         'fach_menue' => ['Menü: Medizinisches Fachpersonal', 'Medizinisches Fachpersonal, Kliniken und Rettungsdienst drücken die {taste}.'],
         'hinweis' => ['Hinweis vor den Fragen', 'Bitte sprechen Sie jeweils nach der Frage. Mit einer beliebigen Taste geht es weiter.'],
-        'vorname' => ['Frage: Vorname', 'Bitte nennen Sie Ihren Vornamen.'],
-        'nachname' => ['Frage: Nachname', 'Bitte nennen Sie Ihren Nachnamen.'],
+        'name' => ['Frage: Name', 'Bitte nennen Sie Ihren Vor- und Nachnamen.'],
         'geburtsdatum' => ['Frage: Geburtsdatum (nur bei unbekannter Nummer)', 'Bitte nennen Sie Ihr Geburtsdatum.'],
         'rueckrufnummer' => ['Frage: Rückrufnummer (nur ohne übertragene Nummer)', 'Ihre Rufnummer wurde nicht übertragen. Bitte nennen Sie eine Rückrufnummer.'],
         'rezept_frage' => ['Frage: Rezept oder Überweisung', 'Bitte sagen Sie uns, welches Rezept oder welche Überweisung Sie benötigen.'],
@@ -33,7 +32,7 @@ final class Einfach {
         'e-menue' => ['Auswahl mit Tasten', ['rezept_menue', 'termin_menue', 'praxis_menue', 'fach_menue', 'ungueltig']],
         'e-rezept' => ['Rezept oder Überweisung', ['rezept_frage']],
         'e-termin' => ['Terminwunsch', ['termin_frage']],
-        'e-person' => ['Name und Geburtsdatum', ['hinweis', 'vorname', 'nachname', 'geburtsdatum', 'rueckrufnummer', 'danke']],
+        'e-person' => ['Name und Geburtsdatum', ['hinweis', 'name', 'geburtsdatum', 'rueckrufnummer', 'danke']],
         'e-praxis' => ['Mit der Praxis sprechen', ['praxis_zu']],
         'e-zu' => ['Vertretung und Wiederöffnung', ['zu_notruf']],
     ];

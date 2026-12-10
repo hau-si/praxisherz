@@ -104,7 +104,10 @@ if (!is_file("$ziel/telefon/anlage.json")) {
     // Aufgesprochene Anliegen: verschlüsselt wie vom Whisper-Worker (kienzlefon.crypto), erfundene Anrufer.
     Vorgaenge::schluesselSicherstellen($tk);
     $heute = date('Ymd');
-    $v = [['rezeptbestellung', '0301234580', ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1. April 1970', 'medikamente' => "Ibuprofen 400\nPantoprazol 20"], '081200'],
+    // Anliegen 1 wie aus dem einfachen Ablauf: Name als eine Aufnahme, dazu Geburtsdatum und Anliegen (Töne erfunden, keine Stimme).
+    $v = [['sonstiges', '0301234580', ['vorname' => '', 'nachname' => 'Max Mustermann', 'geburtsdatum' => '1. April 1970',
+        'anliegen' => 'Ich bräuchte bitte wieder mein Ramipril, die 5 Milligramm, die große Packung mit 100 Stück. Ich hole es dann bei Ihnen ab.',
+        '_audio' => [['feld' => 'nachname', 'datei' => 'name.wav'], ['feld' => 'geburtsdatum', 'datei' => 'geburtsdatum.wav'], ['feld' => 'anliegen', 'datei' => 'anliegen.wav']]], '081200'],
         ['termin', '01701234567', ['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburtsdatum' => '12. Mai 1985', 'grund' => 'Kontrolle Blutdruck, gern vormittags'], '084500'],
         ['ueb_req', '0301234581', ['vorname' => 'Tom', 'nachname' => 'Beispiel', 'geburtsdatum' => '3. März 1962', 'fachrichtung' => 'Orthopädie', 'grund' => 'Knieschmerzen rechts'], '091400'],
         ['rueckruf_details', '01511234567', ['vorname' => 'Anja', 'nachname' => 'Muster', 'grund' => 'Frage zum Laborbefund'], '093000']];
@@ -115,12 +118,28 @@ if (!is_file("$ziel/telefon/anlage.json")) {
     $nutz = [];
     foreach ($v as $i => [$typ, $tel, $daten, $uhr]) {
         $id = $heute . '_' . $uhr . '_00000' . ($i + 1);
-        $nutz[] = ['typ' => $typ, 'id' => $tel, 'telefon' => $tel] + $daten + ['_kienzlefon' => ['vorgang_id' => $id, 'erstellt_am' => date('Y-m-d\T', time()) . substr($uhr, 0, 2) . ':' . substr($uhr, 2, 2) . ':00+01:00']];
+        $audio = $daten['_audio'] ?? [];
+        unset($daten['_audio']);
+        $nutz[] = ['typ' => $typ, 'id' => $tel, 'telefon' => $tel] + $daten + ['_kienzlefon' => ['vorgang_id' => $id, 'erstellt_am' => date('Y-m-d\T', time()) . substr($uhr, 0, 2) . ':' . substr($uhr, 2, 2) . ':00+01:00']
+            + ($audio ? ['audio' => $audio, 'ivr_kategorie' => 'rezept_ueberweisung'] : [])];
+        foreach ($audio as $j => $a) {
+            // Erfundener Ton mit wechselnder Lautstärke (Sinus), damit die Kurve etwas zeigt
+            @mkdir("$ziel/telefon/kienzlefon/spool/ready/$id/audio", 0700, true);
+            $proben = '';
+            $sek = [3, 2, 11][$j] ?? 3;
+            for ($t = 0; $t < 8000 * $sek; $t++) $proben .= pack('s', (int)(sin($t / 4) * 9000 * abs(sin($t / 2600 + $j)) * (($t % 16000) < 12000 ? 1 : 0.1)));
+            file_put_contents("$ziel/telefon/kienzlefon/spool/ready/$id/audio/" . $a['datei'], 'RIFF' . pack('V', 36 + strlen($proben)) . 'WAVEfmt ' . pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16) . 'data' . pack('V', strlen($proben)) . $proben);
+        }
     }
     exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py, $root . '/modules/telefon/kienzlefon', "$ziel/telefon/kienzlefon/telepraxis-public.pem",
         "$ziel/telefon/kienzlefon/vorgaenge", json_encode($nutz, JSON_UNESCAPED_UNICODE)])) . ' 2>&1', $aus, $rc);
     if ($rc !== 0) fwrite(STDERR, "Vorgänge nicht angelegt: " . implode("\n", $aus) . "\n");
-    else { Vorgaenge::uebernehmen($tk, $heute . '_091400_000003'); Vorgaenge::dringend($heute . '_084500_000002', true); }
+    else {
+        Vorgaenge::uebernehmen($tk, $heute . '_091400_000003');
+        Vorgaenge::dringend($heute . '_084500_000002', true);
+        Vorgaenge::kommentieren($tk, $heute . '_081200_000001', 'Rezept: Ramipril 5 mg, 100 Stück (N3). Abholung in der Praxis, nicht dringend.', 'ki', 'KI');
+        Vorgaenge::kommentieren($tk, $heute . '_084500_000002', 'Termin zur Blutdruckkontrolle gewünscht, möglichst vormittags. Klingt dringend (Kopfschmerzen seit gestern).', 'ki', 'KI');
+    }
     // Telefonverzeichnis (erfunden, Aufbau wie Verzeichnis::schritt): Max über Nummer und Name, Erika mit gemeinsamer Festnetznummer.
     @mkdir("$ziel/telefon/t2med", 0700, true);
     $vz = new PDO('sqlite:' . "$ziel/telefon/t2med/patienten.sqlite");

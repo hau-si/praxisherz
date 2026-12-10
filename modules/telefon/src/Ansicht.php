@@ -1105,58 +1105,124 @@ final class Ansicht {
             $o .= '</details>';
         }
         if (array_key_exists('patienten', $c) && $c['patienten'] !== null && !Vorgaenge::systemfehler($v)) $o .= self::patientKasten($v, (array)$c['patienten'], (bool)($c['verzeichnis'] ?? false));
-        if (($c['akte'] ?? null) !== null && !$nur && !Vorgaenge::systemfehler($v) && !isset($v['fehler'])) $o .= self::akteTeil($v, (array)$c['akte'], $formular, (bool)($c['akte_neu'] ?? false));
         if (isset($v['fehler'])) {
             $o .= '<p class="fehler">' . $h($v['fehler']) . '</p>';
         } else {
-            $felder = self::felder($d);
-            foreach ((array)($d['anliegen_liste'] ?? []) as $i => $a) {
-                if (!is_array($a)) continue;
-                $ab = $st['anliegen'][(string)$i] ?? null;
-                $haken = $nur ? '' : $formular('vorgang-anliegen', '<button type="submit" class="tf-haken' . ($ab ? ' an' : '') . '" aria-pressed="' . ($ab ? 'true' : 'false') . '" title="'
-                    . ($ab ? 'Erledigt – klicken, um den Haken zu entfernen' : 'Als erledigt abhaken') . '">' . ($ab ? '✓' : '') . '</button>', 'tf-inline', ['nr' => (int)$i, 'an' => $ab ? '0' : '1']);
-                $felder .= '<dt>' . $haken . ' ' . $h((string)($i + 1) . '. ' . (Vorgaenge::TYPEN[(string)($a['typ'] ?? '')] ?? 'Anliegen')) . '</dt><dd' . ($ab ? ' class="tf-abgehakt"' : '') . '><dl class="tf-dl">' . self::felder($a) . '</dl>'
-                    . ($ab ? '<small class="muted">Erledigt von ' . $h((string)($ab['von'] ?? '')) . ', ' . $h(self::uhr((int)($ab['zeit'] ?? 0))) . '</small>' : '') . '</dd>';
-            }
-            if ($v['typ'] === 'kienzlefon_error') {
-                $system = Vorgaenge::systemfehler($v);
-                $felder .= '<dt>Hinweis</dt><dd>' . ($system ? 'Ein Dienst des Telefons meldet einen Fehler; es geht nicht um einen bestimmten Anruf. Bitte der Betreuung der Anlage melden.'
-                    : 'Die Aufnahme ließ sich nicht vollständig verarbeiten. Bitte zurückrufen.') . '</dd>';
-                $ursache = mb_substr(self::wert($d['fehlermeldung'] ?? ''), 0, 500);
-                $wo = trim(self::wert($d['fehlercode'] ?? '') . ' · ' . self::wert($d['fehlerphase'] ?? ''), ' ·');
-                if ($ursache !== '' || $wo !== '') $felder .= '<dt>Ursache</dt><dd>' . $h($ursache) . ($wo !== '' ? ' <small class="muted">(' . $h($wo) . ')</small>' : '') . '</dd>';
-                if (($st['mal'] ?? 1) > 1) $felder .= '<dt>Häufigkeit</dt><dd>' . (int)$st['mal'] . '-mal gemeldet; gleiche Meldungen sind hier zusammengefasst.</dd>';
-            }
-            $o .= $felder !== '' ? '<dl class="tf-dl">' . $felder . '</dl>' : '<p class="muted leerstand">Nichts verstanden. Bitte zurückrufen.</p>';
+            $o .= self::inhaltB($v, $nur, $formular);
             if (!Vorgaenge::systemfehler($v) && !$nur) $o .= self::smsTeil($v, $bereich, $csrf, (array)($c['sms'] ?? []));
-            $ton = Vorgaenge::aufnahmen($v);
-            if ($ton) {
-                $o .= '<details class="how tf-ton"><summary>Aufnahmen anhören (' . count($ton) . ')</summary><ul>';
-                foreach ($ton as $t) $o .= '<li><span>' . $h($t['label']) . '</span><audio controls preload="none" src="' . $b . '/vorgaenge/ton/' . $h((string)$v['id']) . '/' . $h($t['datei']) . '"></audio></li>';
-                $o .= '</ul><small class="muted">Aufnahmen werden 14 Tage nach dem Anruf gelöscht.</small></details>';
-            }
         }
+        if (($c['akte'] ?? null) !== null && !$nur && !Vorgaenge::systemfehler($v) && !isset($v['fehler'])) $o .= self::akteTeil($v, (array)$c['akte'], $formular, (bool)($c['akte_neu'] ?? false));
         // Kommentare (verschlüsselt gespeichert); Frage und Antwort der Rücksprache sind gekennzeichnet.
-        $kom = $v['kommentare'] ?? [];
+        // KI-Zusammenfassung und KI-Text stehen oben beim Anliegen, nicht noch einmal hier.
+        $kom = array_values(array_filter($v['kommentare'] ?? [], fn($x) => !in_array($x['art'] ?? '', ['ki', 'kitext'], true)));
         $zeilen = '';
         foreach ($kom as $x) {
             $art = ['frage' => 'Rücksprache: ', 'antwort' => 'Antwort: ', 'ki' => 'KI-Zusammenfassung: ', 'kitext' => 'KI-Text: '][$x['art'] ?? ''] ?? '';
             $zeilen .= '<li' . ($art !== '' ? ' class="tf-k-' . $h((string)$x['art']) . '"' : '') . '><span class="muted">' . $h(in_array($x['art'] ?? '', ['ki', 'kitext'], true) ? 'KI' : (string)($x['name'] ?? '')) . ', ' . $h(self::uhr((int)($x['zeit'] ?? 0))) . ':</span> '
                 . ($art !== '' ? '<strong>' . $h($art) . '</strong>' : '') . nl2br($h((string)($x['text'] ?? ''))) . '</li>';
         }
-        // KI-Zusammenfassung (nur das Anliegen, nie Name/Geburtsdatum/Nummern; Einstellungen → KI-Zusammenfassung)
-        if (!$nur && $v['typ'] !== 'kienzlefon_error' && !isset($v['fehler']) && Ki::an()) {
-            $ki = Ki::laden();
-            if (Ki::aufnahmen($v) && trim((string)$ki['modell_ton']) !== '') {
-                $o .= $formular('vorgang-ki-text', '<button class="small secondary" type="submit" data-wartet="KI wandelt um …">' . self::sym('dokument') . ' Mit KI in Text umwandeln</button>', 'tf-form tf-ki');
-            }
-            $o .= $formular('vorgang-ki', '<button class="small secondary" type="submit" data-wartet="KI arbeitet …">' . self::sym('stern') . ' Mit KI zusammenfassen</button>'
-                . '<small class="muted">' . $h(Ki::extern($ki) ? 'Geht ohne Namen und Nummern an den eingestellten KI-Dienst.' : 'Bleibt im Praxisnetz.') . '</small>', 'tf-form tf-ki');
-        }
         $o .= '<details class="how tf-kommentare"' . ($kom ? ' open' : '') . '><summary>Kommentare' . ($kom ? ' (' . count($kom) . ')' : '') . '</summary>' . ($zeilen !== '' ? '<ul>' . $zeilen . '</ul>' : '')
             . $formular('vorgang-kommentar', '<textarea name="text" rows="2" maxlength="2000" required placeholder="z. B. „Rezept liegt am Empfang“"></textarea><button class="small secondary" type="submit">Kommentar speichern</button>', 'tf-form tf-breit')
             . '</details></section>';
         return $o;
+    }
+
+    /**
+     * Inhalt des Anliegens, Entwurf B (Wahl des Nutzers 10.12.2026): links je Angabe eine Kachel mit Text und – bei einer Aufnahme – Abspielknopf
+     * und Lautstärkekurve (Klick auf die Kurve springt an die Stelle), rechts die KI-Zusammenfassung; dringend = roter Kasten.
+     */
+    private static function inhaltB(array $v, bool $nur, \Closure $formular): string {
+        $h = 'tf_h';
+        $b = $h(tf_basis());
+        $d = $v['daten'];
+        $st = $v['stand'];
+        $pruefen = self::wert($d['pruefen'] ?? '');
+        $o = $pruefen !== '' ? '<p class="tf-pruefen-hinweis">' . self::tag('warn', 'Achtung') . ' ' . $h($pruefen) . '</p>' : '';
+        $kitext = (array)(Akte::kiKommentar($v, 'kitext')['dateien'] ?? []);
+        $kacheln = '';
+        $belegt = [];
+        $nr = 0;
+        foreach ((array)($d['_kienzlefon']['audio'] ?? []) as $a) {
+            $datei = is_array($a) ? basename((string)($a['datei'] ?? '')) : '';
+            $pfad = Vorgaenge::tonDatei((string)$v['id'], $datei);
+            if ($pfad === null) continue;
+            $feld = (string)($a['feld'] ?? '');
+            $belegt[$feld] = true;
+            if ($datei === 'name.wav') $belegt['vorname'] = true;
+            $label = $feld === 'medikamente' && isset($a['index']) ? 'Medikament ' . (int)$a['index'] : ($datei === 'name.wav' ? 'Name' : (Vorgaenge::FELDER[$feld] ?? ucfirst($feld)));
+            if (isset($kitext[$datei])) $text = (string)$kitext[$datei];
+            elseif ($datei === 'name.wav') $text = trim(self::wert($d['vorname'] ?? '') . ' ' . self::wert($d['nachname'] ?? ''));
+            elseif ($feld === 'medikamente' && isset($a['index'])) $text = (string)((preg_split('/\n+/', self::wert($d['medikamente'] ?? '')) ?: [])[(int)$a['index'] - 1] ?? '');
+            else $text = self::wert($d[$feld] ?? '');
+            $kacheln .= self::kachel($label, $text, Welle::lesen($pfad), $b . '/vorgaenge/ton/' . $h((string)$v['id']) . '/' . $h($datei), (string)$v['id'] . '-' . $nr++);
+        }
+        foreach (Vorgaenge::FELDER as $f => $label) {
+            if (isset($belegt[$f]) || in_array($f, ['vorname', 'nachname'], true)) continue;   // der Name steht im Kopf
+            $w = self::wert($d[$f] ?? '');
+            if ($w === '' || $w === 'unbekannt') continue;
+            $kacheln .= self::kachel($label, $w, null, '', '');
+        }
+        $felder = '';
+        foreach ((array)($d['anliegen_liste'] ?? []) as $i => $a) {
+            if (!is_array($a)) continue;
+            $ab = $st['anliegen'][(string)$i] ?? null;
+            $haken = $nur ? '' : $formular('vorgang-anliegen', '<button type="submit" class="tf-haken' . ($ab ? ' an' : '') . '" aria-pressed="' . ($ab ? 'true' : 'false') . '" title="'
+                . ($ab ? 'Erledigt – klicken, um den Haken zu entfernen' : 'Als erledigt abhaken') . '">' . ($ab ? '✓' : '') . '</button>', 'tf-inline', ['nr' => (int)$i, 'an' => $ab ? '0' : '1']);
+            $felder .= '<dt>' . $haken . ' ' . $h((string)($i + 1) . '. ' . (Vorgaenge::TYPEN[(string)($a['typ'] ?? '')] ?? 'Anliegen')) . '</dt><dd' . ($ab ? ' class="tf-abgehakt"' : '') . '><dl class="tf-dl">' . self::felder($a) . '</dl>'
+                . ($ab ? '<small class="muted">Erledigt von ' . $h((string)($ab['von'] ?? '')) . ', ' . $h(self::uhr((int)($ab['zeit'] ?? 0))) . '</small>' : '') . '</dd>';
+        }
+        if ($v['typ'] === 'kienzlefon_error') {
+            $system = Vorgaenge::systemfehler($v);
+            $felder .= '<dt>Hinweis</dt><dd>' . ($system ? 'Ein Dienst des Telefons meldet einen Fehler; es geht nicht um einen bestimmten Anruf. Bitte der Betreuung der Anlage melden.'
+                : 'Die Aufnahme ließ sich nicht vollständig verarbeiten. Bitte zurückrufen.') . '</dd>';
+            $ursache = mb_substr(self::wert($d['fehlermeldung'] ?? ''), 0, 500);
+            $wo = trim(self::wert($d['fehlercode'] ?? '') . ' · ' . self::wert($d['fehlerphase'] ?? ''), ' ·');
+            if ($ursache !== '' || $wo !== '') $felder .= '<dt>Ursache</dt><dd>' . $h($ursache) . ($wo !== '' ? ' <small class="muted">(' . $h($wo) . ')</small>' : '') . '</dd>';
+            if (($st['mal'] ?? 1) > 1) $felder .= '<dt>Häufigkeit</dt><dd>' . (int)$st['mal'] . '-mal gemeldet; gleiche Meldungen sind hier zusammengefasst.</dd>';
+        }
+        $links = $kacheln !== '' ? '<div class="tf-kacheln">' . $kacheln . '</div>' : '';
+        if ($felder !== '') $links .= '<dl class="tf-dl">' . $felder . '</dl>';
+        if ($links === '') $links = '<p class="muted leerstand">Nichts verstanden. Bitte zurückrufen.</p>';
+        // KI: Knöpfe nur, solange es kein Ergebnis gibt bzw. zum erneuten Umwandeln
+        $kiAn = !$nur && $v['typ'] !== 'kienzlefon_error' && Ki::an();
+        $ki = Akte::kiKommentar($v, 'ki');
+        if ($kiAn && Ki::aufnahmen($v) && trim((string)Ki::laden()['modell_ton']) !== '' && Akte::kiKommentar($v, 'kitext') === null) {
+            $links .= $formular('vorgang-ki-text', '<button class="small secondary" type="submit" data-wartet="KI wandelt um …">' . self::sym('dokument') . ' Mit KI in Text umwandeln</button>', 'tf-form tf-ki');
+        }
+        $rechts = '';
+        if ($ki !== null || $kiAn || $st['dringend']) {
+            $rechts = '<aside class="tf-ki-box' . ($st['dringend'] ? ' tf-ki-dringend' : '') . '">'
+                . ($st['dringend'] ? '<div class="tf-ki-marke">' . self::sym('flagge') . ' Dringend</div>' : '');
+            if ($ki !== null) {
+                $rechts .= '<div class="tf-ki-marke">' . self::sym('stern') . ' KI-Zusammenfassung</div><p class="tf-ki-text">' . nl2br($h((string)$ki['text'])) . '</p>';
+            } elseif ($kiAn) {
+                $rechts .= '<div class="tf-ki-marke">' . self::sym('stern') . ' KI-Zusammenfassung</div><p class="muted">Noch keine Zusammenfassung.</p>'
+                    . $formular('vorgang-ki', '<button class="small secondary" type="submit" data-wartet="KI arbeitet …">' . self::sym('stern') . ' Mit KI zusammenfassen</button>', 'tf-form tf-ki');
+            }
+            $rueckruf = self::wert($d['telefon'] ?? '');
+            if ($rueckruf !== '' && $rueckruf !== 'unbekannt') $rechts .= '<p class="muted tf-ki-rueckruf">Rückruf: ' . $h($rueckruf) . '</p>';
+            $rechts .= '</aside>';
+        }
+        return $o . '<div class="tf-anl' . ($rechts !== '' ? ' tf-anl-zwei' : '') . '"><div class="tf-anl-links">' . $links
+            . (Vorgaenge::aufnahmen($v) ? '<small class="muted">Aufnahmen werden 14 Tage nach dem Anruf gelöscht. Klick auf die Kurve springt an die Stelle.</small>' : '')
+            . '</div>' . $rechts . '</div>';
+    }
+
+    /** Eine Kachel: Bezeichnung, Dauer, Text und – mit Aufnahme – Abspielknopf und Lautstärkekurve (telefon/app.js, [data-ton]). */
+    private static function kachel(string $label, string $text, ?array $welle, string $url, string $kennung): string {
+        $h = 'tf_h';
+        $mitTon = $url !== '';
+        $dauer = $welle !== null ? Welle::zeit((float)$welle['dauer']) : '';
+        $o = '<div class="tf-kachel' . ($mitTon ? '' : ' ohne-ton') . '"' . ($mitTon ? ' data-ton' . ($welle !== null ? ' data-dauer="' . $h((string)$welle['dauer']) . '"' : '') : '') . '>';
+        if ($mitTon) $o .= '<button type="button" class="tf-play" data-ton-knopf title="' . $h($label . ' abspielen') . '" aria-label="' . $h($label . ' abspielen') . '">'
+            . '<span class="an">' . self::sym('abspielen') . '</span><span class="aus">' . self::sym('anhalten') . '</span></button>';
+        $o .= '<div class="tf-kachel-inhalt"><div class="tf-kachel-kopf">' . $h($label) . ($mitTon ? ' · <span data-ton-zeit>' . $h($dauer) . '</span>' : '') . '</div>'
+            . '<div class="tf-kachel-text">' . ($text !== '' && $text !== 'unbekannt' ? nl2br($h($text)) : '<span class="muted">nicht verstanden – bitte anhören</span>') . '</div>';
+        if ($mitTon) {
+            $o .= '<div class="tf-welle-feld" data-ton-welle title="Klicken: an diese Stelle springen">' . ($welle !== null ? Welle::svg($welle['pegel'], $kennung) : '') . '</div>'
+                . '<audio preload="none" src="' . $url . '" data-ton-audio></audio>';
+        }
+        return $o . '</div></div>';
     }
 
     /**
@@ -1166,26 +1232,34 @@ final class Ansicht {
     private static function akteTeil(array $v, array $akte, \Closure $formular, bool $neu): string {
         $h = 'tf_h';
         $st = $v['stand'];
-        $o = '<details class="how tf-akte"' . ($neu || isset($akte['patient']) ? ' open' : '') . '><summary>Akteneintrag in T2med'
-            . (is_array($st['akte'] ?? null) ? ' ' . self::tag('ok', 'geschrieben') : '') . '</summary>';
-        if (is_array($st['akte'] ?? null)) {
-            $o .= '<p class="muted">Geschrieben von ' . $h((string)($st['akte']['name'] ?? '')) . ', ' . $h(self::uhr((int)($st['akte']['zeit'] ?? 0))) . '.</p>';
+        // Auswahl der Bausteine (Wunsch des Nutzers 10.12.2026): KI-Zusammenfassung, Transkription, „Erledigt von wem und wann“; Vorschau zum Ändern.
+        $bs = Akte::bausteine($v);
+        $namen = ['ki' => 'KI-Zusammenfassung', 'text' => 'Transkription', 'erledigt' => 'Erledigt, von wem und wann'];
+        $vorgabe = [isset($bs['ki']) ? 'ki' : 'text', 'erledigt'];
+        $wahl = '';
+        foreach ($namen as $n => $titel) {
+            $da = isset($bs[$n]);
+            $wahl .= '<label class="tf-ae-wahl' . ($da ? '' : ' muted') . '"><input type="checkbox" data-akte-teil="' . $n . '" data-text="' . $h($bs[$n] ?? '') . '"'
+                . ($da && in_array($n, $vorgabe, true) ? ' checked' : '') . ($da ? '' : ' disabled') . '> ' . $h($titel)
+                . ($da ? '' : ' <small>(' . ($n === 'erledigt' ? 'erst nach „Erledigt“' : ($n === 'ki' ? 'noch keine' : 'leer')) . ')</small>') . '</label>';
         }
+        $o = '<section class="tf-ae" data-ae data-kopf="' . $h($bs['kopf']) . '"><div class="tf-ae-kopf"><strong>' . self::sym('dokument') . ' In die Akte</strong>' . $wahl
+            . (is_array($st['akte'] ?? null) ? ' ' . self::tag('ok', 'geschrieben von ' . (string)($st['akte']['name'] ?? '') . ', ' . self::uhr((int)($st['akte']['zeit'] ?? 0))) : '') . '</div>';
+        $text = '<textarea name="text" rows="4" maxlength="2000" required data-akte-text>' . $h(Akte::zusammensetzen($bs, $vorgabe)) . '</textarea>';
         $p = $akte['patient'] ?? null;
         if (!is_array($p)) {
-            return $o . '<ol class="steps"><li>Oben bei „Patient in T2med“ auf <b>Akte</b> klicken (oder die Akte in T2med selbst öffnen).</li>'
-                . '<li>In T2med in der Funktionsleiste <b>„Akteneintrag aus Telefon“</b> klicken.</li><li>Hier erscheint dann der Eintrag zum Schreiben.</li></ol>'
-                . '<small class="muted">Den Knopf in T2med richtet ein Admin unter Einrichtung → T2med → Drittanbieter-Anbindung und Funktionsleiste ein.</small></details>';
+            return $o . '<textarea rows="4" readonly data-akte-text>' . $h(Akte::zusammensetzen($bs, $vorgabe)) . '</textarea>'
+                . '<p class="muted">Zum Schreiben: oben bei „Patient in T2med“ auf <b>Akte</b> klicken (oder die Akte in T2med öffnen), dann in T2med in der Funktionsleiste '
+                . '<b>„Akteneintrag aus Telefon“</b> klicken. Den Knopf richtet ein Admin unter Einrichtung → T2med ein.</p></section>';
         }
         $wer = trim($p['vorname'] . ' ' . $p['nachname']) . ($p['geburt'] !== '' ? ', geb. ' . date('d.m.Y', (int)strtotime($p['geburt'])) : '');
         if (!Akte::passt($v, $p)) {
             return $o . '<p class="tf-akte-warnung">' . self::tag('warn', 'anderer Patient') . ' In T2med ist <b>' . $h($wer) . '</b> geöffnet – das passt nicht zu diesem Anliegen. '
                 . 'Bitte die richtige Akte öffnen und in T2med erneut „Akteneintrag aus Telefon“ klicken.</p>'
-                . $formular('akte-vergessen', '<button type="submit" class="link">Patienten aus T2med vergessen</button>', 'tf-inline') . '</details>';
+                . $formular('akte-vergessen', '<button type="submit" class="link">Patienten aus T2med vergessen</button>', 'tf-inline') . '</section>';
         }
         return $o . '<p>' . \KienzleModul::t2medMarke('In T2med geöffnet') . ' ' . self::tag('ok', 'passt') . ' <b>' . $h($wer) . '</b></p>'
-            . $formular('vorgang-akte', '<label>Eintrag<textarea name="text" rows="3" maxlength="2000" required>' . $h(Akte::text($v)) . '</textarea></label>'
-                . '<button class="primary" type="submit">In die Akte schreiben</button>', 'tf-form tf-breit') . '</details>';
+            . $formular('vorgang-akte', $text . '<button class="primary mit-icon" type="submit">' . self::sym('dokument') . 'In die Akte schreiben</button>', 'tf-form tf-breit') . '</section>';
     }
 
     /**

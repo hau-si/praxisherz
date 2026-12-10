@@ -175,10 +175,25 @@ try {
         if (!$darfVorgaenge) $k->verweigern();
         $file = Vorgaenge::tonDatei($m[1], $m[2]);
         if ($file === null) { http_response_code(404); exit; }
+        // Teilbereiche (Range), damit der Browser beim Klick in die Lautstärkekurve an die Stelle springen kann.
+        $groesse = (int)filesize($file);
+        $von = 0;
+        $bis = $groesse - 1;
         header('Content-Type: audio/wav');
         header('Cache-Control: no-store');
-        header('Content-Length: ' . filesize($file));
-        readfile($file);
+        header('Accept-Ranges: bytes');
+        if (preg_match('/^bytes=(\d*)-(\d*)$/D', (string)($_SERVER['HTTP_RANGE'] ?? ''), $r) && ($r[1] !== '' || $r[2] !== '')) {
+            if ($r[1] === '') { $von = max(0, $groesse - (int)$r[2]); }
+            else { $von = (int)$r[1]; if ($r[2] !== '') $bis = min($bis, (int)$r[2]); }
+            if ($von > $bis || $von >= $groesse) { http_response_code(416); header('Content-Range: bytes */' . $groesse); exit; }
+            http_response_code(206);
+            header('Content-Range: bytes ' . $von . '-' . $bis . '/' . $groesse);
+        }
+        header('Content-Length: ' . ($bis - $von + 1));
+        $f = fopen($file, 'rb');
+        fseek($f, $von);
+        echo fread($f, $bis - $von + 1);
+        fclose($f);
         exit;
     }
     if ($rel === '/stimmprobe') {
@@ -338,7 +353,7 @@ try {
             } elseif ($vorgang) {
                 $id = (string)($_POST['id'] ?? '');
                 $meldung = match ($aktion) {
-                    'vorgang-erledigt' => (function () use ($id) { Vorgaenge::verschieben($id, 'erledigt'); return 'Als erledigt markiert. Erledigte Anliegen werden nach 7 Tagen gelöscht.'; })(),
+                    'vorgang-erledigt' => (function () use ($k, $id) { Vorgaenge::erledigen($k, $id); return 'Als erledigt markiert. Erledigte Anliegen werden nach 7 Tagen gelöscht.'; })(),
                     'vorgang-ruecksprache' => 'Zur Rücksprache an ' . Vorgaenge::ruecksprache($k, $id, (string)($_POST['an'] ?? ''), $k->personen(), (string)($_POST['frage'] ?? '')) . ' geschickt.',
                     'vorgang-zurueck' => 'Zurück zur Bearbeitung an ' . Vorgaenge::zurueckschicken($k, $id, (string)($_POST['antwort'] ?? '')) . '.',
                     'vorgang-offen' => (function () use ($id) { Vorgaenge::verschieben($id, 'offen'); return 'Wieder offen.'; })(),
@@ -350,17 +365,17 @@ try {
                     'vorgang-kommentar' => (function () use ($k, $id) { Vorgaenge::kommentieren($k, $id, (string)($_POST['text'] ?? '')); return 'Kommentar gespeichert.'; })(),
                     'vorgang-akte' => (function () use ($k, $id) {
                         $v = null;
-                        foreach (Vorgaenge::liste($k, 'offen') as $x) if ($x['id'] === $id) $v = $x;
+                        foreach (['offen', 'erledigt'] as $bereich) foreach (Vorgaenge::liste($k, $bereich) as $x) if ($x['id'] === $id) $v = $x;
                         if ($v === null || isset($v['fehler'])) throw new InvalidArgumentException('Anliegen nicht gefunden.');
                         Akte::schreiben($k, tf_t2med($k), $id, $v, (string)($_POST['text'] ?? ''), Antworttexte::laden()['kuerzel']);
                         return 'Akteneintrag in T2med geschrieben.';
                     })(),
                     'akte-vergessen' => (function () use ($k) { Akte::vergessen($k); return 'Patient aus T2med vergessen.'; })(),
-                    'vorgang-ki' => (function () use ($k, $id) { Ki::zusammenfassen($k, $id); return 'KI-Zusammenfassung steht bei den Kommentaren.'; })(),
-                    'vorgang-ki-text' => (function () use ($k, $id) { Ki::inText($k, $id); return 'Der KI-Text steht bei den Kommentaren.'; })(),
+                    'vorgang-ki' => (function () use ($k, $id) { Ki::zusammenfassen($k, $id); return 'KI-Zusammenfassung steht beim Anliegen.'; })(),
+                    'vorgang-ki-text' => (function () use ($k, $id) { Ki::inText($k, $id); return 'Der KI-Text steht bei den Aufnahmen.'; })(),
                     default => (function () use ($k, $id) { Vorgaenge::anliegenAbhaken($k, $id, (int)($_POST['nr'] ?? -1), ($_POST['an'] ?? '') === '1'); return 'Gespeichert.'; })(),
                 };
-                if ($aktion === 'vorgang-sms' && !empty($_POST['erledigt'])) { Vorgaenge::verschieben($id); $meldung .= ' Anliegen als erledigt markiert.'; }
+                if ($aktion === 'vorgang-sms' && !empty($_POST['erledigt'])) { Vorgaenge::erledigen($k, $id); $meldung .= ' Anliegen als erledigt markiert.'; }
             } elseif ($aktion === 'whisper-einrichten') {
                 Anlage::speichern($neu, $k);
                 $cfg = $neu;

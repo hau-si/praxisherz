@@ -167,7 +167,7 @@ check(count($hp) === 1 && ($hp[0]['daten']['nachname'] ?? '') === 'Mustermann' &
     && decoct(fileperms("$dir/daten/kienzlefon/vorgaenge/$hpId.json.enc") & 0777) === '600', 'Anfrage von der Homepage übernommen: ' . json_encode($hp));
 $html = $alle($hp, 'neu', $k->csrf());
 check(str_contains($html, 'Homepage · Rezept') && str_contains($html, 'Metformin 1000 mg') && str_contains($html, 'E-Rezept auf die Versichertenkarte') && !str_contains($html, 'Anruf von')
-    && str_contains($html, '<dd class="tf-pruefen">Bitte prüfen: Geburtsdatum ungültig.</dd>'), 'Anfrage auf der Seite (mit Hinweis „Bitte prüfen“)');
+    && str_contains($html, 'class="tf-pruefen-hinweis"') && str_contains($html, 'Bitte prüfen: Geburtsdatum ungültig.'), 'Anfrage auf der Seite (mit Hinweis „Bitte prüfen“)');
 $falsch = $paket;
 $falsch['tag'] = base64_encode(random_bytes(16));
 try {
