@@ -1,6 +1,6 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
-## 0.1.0-beta.48
+## 0.1.0-beta.49
 
 - **„Sonstiges“ mit Textfeld bei Auswahl und Mehrfachauswahl (Wunsch des Nutzers):** Haken „Zusätzlich ‚Sonstiges‘ mit Textfeld anzeigen“ im Editor
   (Baustein-Feld `sonstiges`, geht an den Briefkasten). Der Patient sieht „Sonstiges“ als letzte Antwort; wählt er sie, erscheint ein Textfeld (höchstens
@@ -8,6 +8,15 @@
   „Sonstiges: …“, Punkte zählt sie nicht, Bedingungen auf eine Antwortnummer passen nie zum eigenen Text (`Boegen::sonstigesGueltig|optionText`, gleich in
   `formular.js`, Test). **Briefkasten 0.1.0-beta.14 nötig** – ein älterer Briefkasten zeigt „Sonstiges“ nicht an. Nur mit nachgestelltem Briefkasten in
   Chromium geprüft, nicht am echten Handy, nicht auf dem Webspace oder der VM.
+
+## 0.1.0-beta.48
+
+- **Symbol und Farbe je Fragebogen** (Wunsch des Nutzers, Wahl: Entwurf C): im Editor links neben dem Titel ein Knopf, der eine Übersicht der Symbole
+  (Medizin, Sonographie, Allgemein) und 20 Farben aufklappt. Das Symbol steht in den Kacheln „Neuen Fragebogen schicken“, klein vor dem Namen des Bogens in der
+  Liste der Einladungen und in der Vorlagenliste. Gespeichert in den Daten des Bogens (`symbol`, `farbe`; `Boegen::SYMBOLE`, `FARBEN`, `aussehen`), unbekannte Werte
+  fallen auf „Dokument“ bzw. die Vorgabefarbe zurück. Mitgelieferte Muster zeigen ein passendes Symbol, solange keines gewählt ist (`MUSTER_SYMBOL`, auch in
+  vorhandenen Installationen). Geht nicht an den Briefkasten. Die medizinischen Symbole kommen aus der Basis 0.22.0-beta.243; mit älterer Basis bietet der Editor nur
+  die vorhandenen an. Nur in der Vorschau (Chromium) geprüft, nicht auf der VM.
 
 ## 0.1.0-beta.47
 

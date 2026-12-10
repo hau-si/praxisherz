@@ -197,7 +197,7 @@ final class Einladungen {
     public static function liste(string $reiter): array {
         $archiv = $reiter === 'archiv';
         $st = $archiv ? array_merge(...array_values(self::STATUS)) : (self::STATUS[$reiter] ?? self::STATUS['ausgefuellt']);
-        $s = Speicher::pdo()->prepare('SELECT id, titel, name, geburtsdatum, pid, status, wege, ablauf, erstellt, ausgefuellt, abgelegt, geb_ok, punkte, telefon, email, archiviert, kontakt_offen, auto_fehler, tablet FROM einladungen WHERE archiviert = '
+        $s = Speicher::pdo()->prepare('SELECT id, bogen_id, titel, name, geburtsdatum, pid, status, wege, ablauf, erstellt, ausgefuellt, abgelegt, geb_ok, punkte, telefon, email, archiviert, kontakt_offen, auto_fehler, tablet FROM einladungen WHERE archiviert = '
             . ($archiv ? '1' : '0') . ' AND status IN (' . implode(',', array_fill(0, count($st), '?')) . ') ORDER BY CASE status WHEN \'ausgefuellt\' THEN ausgefuellt WHEN \'abgelegt\' THEN abgelegt ELSE geaendert END DESC LIMIT 300');
         $s->execute($st);
         return $s->fetchAll();

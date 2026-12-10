@@ -602,3 +602,26 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
+// Symbol und Farbe des Bogens (Entwurf C): Vorschau im Knopf nachziehen, Feld schließt nach der Symbolwahl und beim Klick daneben
+(function () {
+  function los() {
+    var wahl = document.querySelector('[data-fb-symwahl]');
+    if (!wahl) return;
+    var vorschau = wahl.querySelector('summary .fb-sym');
+    wahl.addEventListener('change', function (e) {
+      var t = e.target;
+      if (!vorschau || !t || t.type !== 'radio') return;
+      if (t.name === 'symbol') {
+        var neu = t.parentNode.querySelector('svg');
+        var alt = vorschau.querySelector('svg');
+        if (neu) { if (alt) vorschau.replaceChild(neu.cloneNode(true), alt); else vorschau.appendChild(neu.cloneNode(true)); }
+        wahl.open = false;
+      } else if (t.name === 'farbe') {
+        vorschau.className = vorschau.className.replace(/\s*pf-\d+/g, '') + (t.value !== '0' ? ' pf-' + t.value : '');
+      }
+    });
+    document.addEventListener('click', function (e) { if (wahl.open && !wahl.contains(e.target)) wahl.open = false; });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && wahl.open) { wahl.open = false; wahl.querySelector('summary').focus(); } });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', los); else los();
+})();

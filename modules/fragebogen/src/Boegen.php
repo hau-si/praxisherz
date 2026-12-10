@@ -202,8 +202,40 @@ final class Boegen {
         if (!preg_match('/^[A-Z0-9ÄÖÜ]{1,10}$/uD', $kuerzel)) throw new \InvalidArgumentException('Das Kürzel für die Akte: 1 bis 10 Buchstaben oder Ziffern.');
         $bogen = ['einleitung' => self::text($d['einleitung'] ?? '', 3000, true), 'bausteine' => $aus, 'wertung' => $wertung, 'kuerzel' => $kuerzel,
             'akte' => ($d['akte'] ?? true) !== false && ($d['akte'] ?? '') !== '0'];
+        $bogen['symbol'] = self::symbolGueltig($d['symbol'] ?? null) ? $d['symbol'] : self::SYMBOL_VORGABE;
+        $farbe = $d['farbe'] ?? 0;
+        $bogen['farbe'] = (is_int($farbe) || (is_string($farbe) && ctype_digit($farbe))) && (int)$farbe >= 0 && (int)$farbe <= self::FARBEN ? (int)$farbe : 0;
         $bogen['sprachen'] = self::sprachenPruefen(is_array($d['sprachen'] ?? null) ? $d['sprachen'] : [], $bogen);
         return $bogen;
+    }
+
+    /**
+     * Symbole zur Wahl im Editor (Entwurf C, Wahl des Nutzers 10.12.2026): aus den Symbolen der Basis; ein Symbol, das eine ältere Basis noch nicht kennt,
+     * bietet der Editor nicht an. Farbe 1–20 = Farben der Basis (pf-1 … pf-20), 0 = Vorgabe.
+     */
+    public const SYMBOLE = ['Medizin' => ['herz', 'puls', 'lunge', 'magen', 'niere', 'gehirn', 'knochen', 'tropfen', 'spritze', 'tablette', 'virus', 'thermometer', 'schmerz',
+            'waage', 'ernaehrung', 'bewegung', 'schlaf', 'rauchen', 'glas', 'stimmung', 'kind', 'reise', 'schutz', 'arzt'],
+        'Sonographie' => ['sono-abdomen', 'sono-schilddruese', 'sono-echo', 'sono-carotis', 'sono-venen'],
+        'Allgemein' => ['dokument', 'checkliste', 'unterschrift', 'person', 'team', 'kalender', 'sprache', 'stern', 'info', 'euro']];
+    public const SYMBOL_VORGABE = 'dokument';
+    public const FARBEN = 20;
+
+    /** Symbol der mitgelieferten Muster, solange im Bogen keines gewählt ist (auch für vorhandene Installationen). */
+    public const MUSTER_SYMBOL = ['aufnahme' => 'checkliste', 'aufnahmelang' => 'checkliste', 'datenschutz' => 'schutz', 'checkup' => 'puls', 'cat' => 'lunge',
+        'privat' => 'euro', 'rgversand' => 'euro', 'reise' => 'reise', 'kopfschmerz' => 'schmerz', 'act' => 'lunge', 'dmpasthma' => 'lunge', 'dmpcopd' => 'lunge',
+        'dmpkhk' => 'herz', 'dmpdm2' => 'tropfen', 'dmposteo' => 'knochen'];
+
+    /** Gewähltes Symbol und Farbe eines Bogens (Zeile aus alle()/eins()). */
+    public static function aussehen(array $b): array {
+        $d = $b['daten'] ?? [];
+        $sym = self::symbolGueltig($d['symbol'] ?? null) ? $d['symbol'] : (self::MUSTER_SYMBOL[(string)($b['muster'] ?? '')] ?? self::SYMBOL_VORGABE);
+        return ['symbol' => $sym, 'farbe' => max(0, min(self::FARBEN, (int)($d['farbe'] ?? 0)))];
+    }
+
+    public static function symbolGueltig(mixed $s): bool {
+        if (!is_string($s)) return false;
+        foreach (self::SYMBOLE as $liste) if (in_array($s, $liste, true)) return true;
+        return false;
     }
 
     /** Sprachen der Sprachfassungen (Bedienwörter dazu stehen in formular.js). */
