@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.243",
+    "punkte": [
+      {"titel": "„Sonstiges“ im Fragebogen", "text": "Bei Fragen mit Auswahl oder Mehrfachauswahl können Sie im Editor „Sonstiges“ mit Textfeld einschalten. Patienten schreiben dann selbst hinein, was nicht in der Liste steht. Dafür muss der Briefkasten auf dem Webspace aktualisiert sein.", "link": "/fragebogen/vorlagen", "modul": "fragebogen"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.242",
     "punkte": [
       {"titel": "Gestempelt und gewertet", "text": "Unter Personal → Meine Zeit steht je Tag die gestempelte und die gewertete Zeit. Ein Klick auf die gewertete Zeit zeigt, wie gerechnet wurde, etwa welche Pause abgezogen wurde.", "link": "/personal/#zeiten", "modul": "personal"},

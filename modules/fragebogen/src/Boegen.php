@@ -106,6 +106,8 @@ final class Boegen {
                 }
                 if (count($opt) < ($typ === 'mehrfach' ? 1 : 2) || count($opt) > 30) throw new \InvalidArgumentException($nr . ': ' . ($typ === 'mehrfach' ? '1' : '2') . ' bis 30 Antwortmöglichkeiten nötig.');
                 $n['optionen'] = $opt;
+                // „Sonstiges“ mit Textfeld: Die Antwort ist dann ein Text (Auswahl) bzw. ein Text am Ende der Liste (Mehrfachauswahl).
+                if (!empty($b['sonstiges'])) $n['sonstiges'] = true;
                 // Rechnungsversand: je Antwort '' | post | postdup | email; die Wahl des Patienten geht an die Kasse.
                 if ($typ === 'auswahl' && is_array($b['versand'] ?? null)) {
                     $vs = [];
@@ -249,6 +251,7 @@ final class Boegen {
             return $b['wenn']['op'] === 'leer' ? !$voll : $voll;
         }
         if ($w === null) return false;
+        if (is_string($w) && is_int($b['wenn']['wert'])) return false;     // eigener Text bei „Sonstiges“ ist keine Antwortnummer
         return is_array($w) ? in_array($b['wenn']['wert'], $w, true) : (string)$w === (string)$b['wenn']['wert'];
     }
 
@@ -271,8 +274,10 @@ final class Boegen {
             if ($w === null || $w === '' || $w === []) continue;
             $ok = match ($b['typ']) {
                 'janein' => in_array($w, ['ja', 'nein'], true),
-                'auswahl' => is_int($w) && $w >= 0 && $w < count($b['optionen']),
-                'mehrfach' => is_array($w) && array_is_list($w) && count($w) === count(array_unique($w)) && !array_filter($w, static fn($x) => !is_int($x) || $x < 0 || $x >= count($b['optionen'])),
+                'auswahl' => is_int($w) && $w >= 0 && $w < count($b['optionen']) || is_string($w) && self::sonstigesGueltig($b, $w),
+                'mehrfach' => is_array($w) && array_is_list($w) && count($w) === count(array_unique($w, SORT_REGULAR))
+                    && count(array_filter($w, 'is_string')) <= 1
+                    && !array_filter($w, static fn($x) => is_string($x) ? !self::sonstigesGueltig($b, $x) : !is_int($x) || $x < 0 || $x >= count($b['optionen'])),
                 'skala' => is_int($w) && $w >= $b['min'] && $w <= $b['max'],
                 'text' => is_string($w) && mb_check_encoding($w, 'UTF-8') && mb_strlen($w) <= 300,
                 'textlang' => is_string($w) && mb_check_encoding($w, 'UTF-8') && mb_strlen($w) <= 3000,
@@ -290,13 +295,39 @@ final class Boegen {
             }
             if (!$ok) throw new \InvalidArgumentException('Antwort auf „' . mb_substr($b['frage'], 0, 40) . '“ ist ungültig.');
             if (is_string($w) && in_array($b['typ'], ['text', 'textlang', 'telefon', 'email'], true)) $w = trim((string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', ' ', $w));
-            if ($b['typ'] === 'mehrfach') sort($w);
+            if (is_string($w) && $b['typ'] === 'auswahl') $w = self::sonstigesSauber($w);
+            if ($b['typ'] === 'mehrfach') {
+                $text = array_values(array_filter($w, 'is_string'));
+                $w = array_values(array_filter($w, 'is_int'));
+                sort($w);
+                if ($text) $w[] = self::sonstigesSauber($text[0]);
+            }
             $aus[$b['id']] = $w;
         }
         foreach ($bogen['bausteine'] as $b) {
             if (($b['pflicht'] ?? false) && self::sichtbar($b, $aus) && !array_key_exists($b['id'], $aus) && !isset($unklar[$b['id']])) throw new \InvalidArgumentException('Pflichtfrage „' . mb_substr($b['frage'], 0, 40) . '“ fehlt.');
         }
         return $aus;
+    }
+
+    /** Wort vor dem eigenen Text des Patienten bei „Sonstiges“ (Ansicht, PDF, Akte). */
+    public const SONSTIGES = 'Sonstiges';
+    public const SONSTIGES_MAX = 300;
+
+    /** Eigener Text bei „Sonstiges“: nur, wenn der Baustein es anbietet; nicht leer, höchstens SONSTIGES_MAX Zeichen. */
+    private static function sonstigesGueltig(array $b, string $w): bool {
+        return !empty($b['sonstiges']) && mb_check_encoding($w, 'UTF-8') && trim($w) !== '' && mb_strlen($w) <= self::SONSTIGES_MAX;
+    }
+
+    private static function sonstigesSauber(string $w): string {
+        return trim((string)preg_replace('/[\x00-\x1F\x7F]/u', ' ', $w));
+    }
+
+    /** Text einer gewählten Antwort: Nummer = Antwortmöglichkeit (Text oder Kurztext), Text = „Sonstiges: …“. */
+    private static function optionText(array $b, mixed $i, bool $kurz = false): string {
+        if (is_string($i)) return self::SONSTIGES . ': ' . $i;
+        $o = is_int($i) ? ($b['optionen'][$i] ?? null) : null;
+        return $o === null ? '' : (string)($kurz ? ($o['kurz'] ?? $o['text']) : $o['text']);
     }
 
     /** Grenzen für das Bild einer Unterschrift. Das Formular liefert höchstens 600 Pixel Breite; die Datei ist klein, weil fast alles weiß ist. */
@@ -336,8 +367,8 @@ final class Boegen {
             $w = $antworten[$b['id']] ?? null;
             if ($w === null) continue;
             if ($b['typ'] === 'skala') $s += (int)$w;
-            if ($b['typ'] === 'auswahl') $s += (int)($b['optionen'][$w]['punkte'] ?? 0);
-            if ($b['typ'] === 'mehrfach') foreach ($w as $i) $s += (int)($b['optionen'][$i]['punkte'] ?? 0);
+            if ($b['typ'] === 'auswahl' && is_int($w)) $s += (int)($b['optionen'][$w]['punkte'] ?? 0);
+            if ($b['typ'] === 'mehrfach') foreach ($w as $i) if (is_int($i)) $s += (int)($b['optionen'][$i]['punkte'] ?? 0);
         }
         return $s;
     }
@@ -365,8 +396,8 @@ final class Boegen {
         if ($w === null || $w === '' || $w === []) return '–';
         return match ($b['typ']) {
             'janein' => $w === 'ja' ? 'Ja' : 'Nein',
-            'auswahl' => (string)($b['optionen'][$w]['text'] ?? '–'),
-            'mehrfach' => implode(', ', array_map(static fn($i) => (string)($b['optionen'][$i]['text'] ?? ''), $w)),
+            'auswahl' => self::optionText($b, $w) ?: '–',
+            'mehrfach' => implode(', ', array_map(static fn($i) => self::optionText($b, $i), (array)$w)),
             'skala' => (string)$w . ($w === $b['min'] && $b['links'] !== '' ? ' – ' . $b['links'] : ($w === $b['max'] && $b['rechts'] !== '' ? ' – ' . $b['rechts'] : '')),
             'datum' => substr($w, 8, 2) . '.' . substr($w, 5, 2) . '.' . substr($w, 0, 4),
             'zahl' => str_replace('.', ',', (string)$w) . (isset($b['einheit']) ? ' ' . $b['einheit'] : ''),
@@ -455,8 +486,8 @@ final class Boegen {
         if ($w === null) return null;
         return match ($b['typ']) {
             'skala' => (float)$w,
-            'auswahl' => (float)($b['optionen'][$w]['punkte'] ?? 0),
-            'mehrfach' => (float)array_sum(array_map(static fn($i) => $b['optionen'][$i]['punkte'] ?? 0, $w)),
+            'auswahl' => is_int($w) ? (float)($b['optionen'][$w]['punkte'] ?? 0) : 0.0,
+            'mehrfach' => (float)array_sum(array_map(static fn($i) => is_int($i) ? ($b['optionen'][$i]['punkte'] ?? 0) : 0, $w)),
             'zahl' => self::zahl($w),
             'janein' => $w === 'ja' ? 1.0 : 0.0,
             default => null,
@@ -504,8 +535,8 @@ final class Boegen {
 
     /** Antwort kurz für die Akte: Kurztext der Option, sonst wie antwortText. */
     public static function antwortKurz(array $b, mixed $w): string {
-        if ($b['typ'] === 'auswahl' && is_int($w)) return (string)($b['optionen'][$w]['kurz'] ?? $b['optionen'][$w]['text'] ?? '–');
-        if ($b['typ'] === 'mehrfach' && is_array($w)) return implode(', ', array_map(static fn($i) => (string)($b['optionen'][$i]['kurz'] ?? $b['optionen'][$i]['text'] ?? ''), $w));
+        if ($b['typ'] === 'auswahl' && (is_int($w) || is_string($w))) return self::optionText($b, $w, true) ?: '–';
+        if ($b['typ'] === 'mehrfach' && is_array($w)) return implode(', ', array_map(static fn($i) => self::optionText($b, $i, true), $w));
         return self::antwortText($b, $w);
     }
 

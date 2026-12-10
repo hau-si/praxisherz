@@ -1,5 +1,11 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.14
+
+- **„Sonstiges“ mit Textfeld:** `formular.js` zeigt bei Auswahl und Mehrfachauswahl mit `sonstiges` einen letzten Knopf „Sonstiges“ (11 Sprachen) und
+  darunter ein Textfeld; die Antwort ist dann der eingegebene Text. **Briefkasten auf dem Webspace aktualisieren** (`public/formular.js`). Nur in Chromium
+  mit nachgestelltem Server geprüft.
+
 ## 0.1.0-beta.13
 
 - **Bewertung am Praxis-Tablet ging nach der Umstellung auf die nachquantensichere Verschlüsselung nicht mehr:** Das Tablet hatte beim Koppeln den Abdruck

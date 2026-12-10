@@ -476,6 +476,11 @@
           var opt = el('textarea'); opt.rows = Math.min(8, Math.max(3, (b.optionen || []).length + 1)); opt.value = optionenText(b);
           opt.addEventListener('change', function () { b.optionen = optionenLesen(opt.value); zeichnen(); });
           mehr.appendChild(feld('Antworten, je Zeile eine („Text | Punkte | Kurztext für die Akte“, die Angaben nach | sind freiwillig)', opt, true));
+          // „Sonstiges“ als letzte Antwort mit eigenem Textfeld (der Patient schreibt selbst etwas hinein).
+          var soAn = el('input'); soAn.type = 'checkbox'; soAn.checked = !!b.sonstiges;
+          var soL = el('label', 'fb-check breit'); soL.appendChild(soAn); soL.appendChild(document.createTextNode(' Zusätzlich „Sonstiges“ mit Textfeld anzeigen'));
+          soAn.addEventListener('change', function () { if (soAn.checked) b.sonstiges = true; else delete b.sonstiges; });
+          mehr.appendChild(soL);
           if (b.typ === 'auswahl') {
             // Vorbelegte Antwort: Der Patient sieht sie schon gewählt und kann sie ändern.
             var vw = el('select');
