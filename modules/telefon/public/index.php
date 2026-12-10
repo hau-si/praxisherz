@@ -261,7 +261,7 @@ try {
         try {
             $aktion = (string)($_POST['aktion'] ?? '');
             $vorgaengeAktionen = ['vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen',
-                'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'akte-vergessen', 'vorgang-ki'];
+                'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text'];
             $vorgang = in_array($aktion, $vorgaengeAktionen, true);
             $nur = ['nebenstelle-speichern', 'sprachmenue-texte', 'einfach-speichern', 'wartemusik', ...$vorgaengeAktionen, 'rufgruppe-schalten', 'anrufen', 'mein-telefon', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen'];
             // Wer nur Rücksprachen bekommt (Recht „ruecksprache“ ohne „vorgaenge“), darf nur antworten und kommentieren – und nur bei Anliegen zur Rücksprache.
@@ -284,7 +284,7 @@ try {
             $neu = match ($aktion) {
                 'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'rufgruppe-schalten', 'rufgruppen-speichern', 'anrufen', 'mein-telefon', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen' => null,
                 'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen', 'vorgang-ruecksprache', 'vorgang-zurueck',
-                'vorgang-akte', 'akte-vergessen', 'vorgang-ki' => null,
+                'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text' => null,
                 'einfach-speichern' => Einfach::speichern($cfg, $_POST),
                 'whisper-einrichten' => Anlage::whisperWahl($cfg, $_POST),
                 'leitung-speichern' => Anlage::leitungSpeichern($cfg, $_POST, $k),
@@ -293,7 +293,7 @@ try {
                 'kanaele-speichern' => Anlage::kanaeleSpeichern($cfg, $_POST),
                 'netz-speichern' => Anlage::netzSpeichern($cfg, $_POST),
                 'sprachmenue-speichern' => Anlage::sprachmenueSpeichern($cfg, $_POST, $k),
-                'piper-einrichten', 'piper-entfernen', 'kokoro-einrichten', 'kokoro-entfernen', 'ansagen-erzeugen', 'whisper-entfernen' => null,
+                'piper-einrichten', 'piper-entfernen', 'kokoro-einrichten', 'kokoro-entfernen', 'ansagen-erzeugen', 'whisper-entfernen', 'ohne-whisper' => null,
                 'nebenstellen-anlegen' => Anlage::nebenstellenAnlegen($cfg, (int)($_POST['anzahl'] ?? 0), $k),
                 'nebenstelle-speichern' => Anlage::nebenstelleSpeichern($cfg, $_POST),
                 'nebenstelle-mac' => Anlage::nebenstelleMac($cfg, $_POST),
@@ -357,6 +357,7 @@ try {
                     })(),
                     'akte-vergessen' => (function () use ($k) { Akte::vergessen($k); return 'Patient aus T2med vergessen.'; })(),
                     'vorgang-ki' => (function () use ($k, $id) { Ki::zusammenfassen($k, $id); return 'KI-Zusammenfassung steht bei den Kommentaren.'; })(),
+                    'vorgang-ki-text' => (function () use ($k, $id) { Ki::inText($k, $id); return 'Der KI-Text steht bei den Kommentaren.'; })(),
                     default => (function () use ($k, $id) { Vorgaenge::anliegenAbhaken($k, $id, (int)($_POST['nr'] ?? -1), ($_POST['an'] ?? '') === '1'); return 'Gespeichert.'; })(),
                 };
                 if ($aktion === 'vorgang-sms' && !empty($_POST['erledigt'])) { Vorgaenge::verschieben($id); $meldung .= ' Anliegen als erledigt markiert.'; }
@@ -365,6 +366,11 @@ try {
                 $cfg = $neu;
                 Anlage::auftrag('whisper-einrichten');
                 $meldung = 'Whisper wird geladen (' . (($neu['kienzlefon']['whisper_genau'] ?? false) ? 'etwa 5 GB' : 'etwa 2 GB') . ', je nach Leitung 10 bis 60 Minuten). Der Stand steht unter Einstellungen → Aufnahme.';
+            } elseif ($aktion === 'ohne-whisper') {
+                if (!($cfg['kienzlefon']['aktiv'] ?? false) && !empty($_POST['an'])) throw new InvalidArgumentException('Erst das Sprachmenü einschalten.');
+                Anlage::ohneWhisperSetzen(!empty($_POST['an']));
+                $meldung = !empty($_POST['an']) ? 'Anliegen werden jetzt ohne Whisper nur als Aufnahme angenommen. Text gibt es über „Mit KI in Text umwandeln“ am Anliegen.'
+                    : (Anlage::whisperBereit() ? 'Anliegen werden wieder mit Whisper in Text umgewandelt.' : 'Aufnahme ohne Whisper ausgeschaltet. Anrufer landen wieder in der Warteschlange.');
             } elseif ($aktion === 'whisper-entfernen') {
                 Anlage::auftrag('whisper-entfernen');
                 $meldung = 'Whisper wird entfernt.';

@@ -63,6 +63,23 @@ class Wiederstart(unittest.TestCase):
                 mock.patch.object(m, '_systemctl', side_effect=self.systemctl):
             self.assertEqual(len(m.service_states()['demo']), 2)
 
+    def test_oder_bedingungen(self):
+        """„|“ = eine der Bedingungen genügt (Whisper eingerichtet oder ohne Whisper); Bedingungen ohne „|“ gelten weiter alle."""
+        a, b, c = self.t / 'bereit.json', self.t / 'ohne.json', self.t / 'konfig.toml'
+        n = 'kienzle-demo-oder.service'
+        (self.t / n).write_text(f'[Unit]\nConditionPathExists=|{a}\nConditionPathExists=|{b}\nConditionPathExists={c}\n[Service]\nType=simple\n')
+        with mock.patch.object(m, 'UNITS', self.t):
+            self.assertTrue(m._bedingung_offen(n))
+            b.write_text('{}')
+            self.assertTrue(m._bedingung_offen(n))      # konfig.toml fehlt noch
+            c.write_text('')
+            self.assertFalse(m._bedingung_offen(n))
+            b.unlink()
+            a.write_text('{}')
+            self.assertFalse(m._bedingung_offen(n))
+            a.unlink()
+            self.assertTrue(m._bedingung_offen(n))
+
     def test_nichts_waehrend_update(self):
         self.assertEqual(self.lauf({'action': 'aktualisieren', 'id': 'demo'}), [])
         self.assertEqual(self.calls, [])

@@ -248,6 +248,6 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-zu { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; }
 .tf-ki-warnung p { margin: 6px 0 0; }
 .tf-form.tf-ki { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
-.tf-kommentare li.tf-k-ki { background: #e6eefb; border-radius: 6px; padding: 4px 6px; }
+.tf-kommentare li.tf-k-ki, .tf-kommentare li.tf-k-kitext { background: #e6eefb; border-radius: 6px; padding: 4px 6px; }
 .tf-stimme { display: grid; gap: 6px; margin: 8px 0; }
 .tf-stimme button { justify-self: start; }

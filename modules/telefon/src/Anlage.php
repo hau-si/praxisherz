@@ -397,6 +397,19 @@ final class Anlage {
 
     public static function whisperBereit(): bool { return is_file(self::$data . '/whisper/bereit.json'); }
 
+    /** „Ohne Whisper“ (Marke für den Worker, lib/kzf_anpassung.py): Anliegen nur als Aufnahme, Text bei Bedarf über die KI. */
+    public static function ohneWhisper(): bool { return is_file(self::$data . '/whisper/ohne.json'); }
+
+    /** Nimmt die Anlage aufgesprochene Anliegen an (Whisper oder ohne Whisper)? */
+    public static function aufnahmeAn(): bool { return self::whisperBereit() || self::ohneWhisper(); }
+
+    public static function ohneWhisperSetzen(bool $an): void {
+        $f = self::$data . '/whisper/ohne.json';
+        if (!$an) { if (is_file($f)) unlink($f); return; }
+        if (!is_dir(dirname($f))) mkdir(dirname($f), 0750, true);
+        self::atomar($f, json_encode(['seit' => time()]) . "\n", 0640);
+    }
+
     /** Läuft der Whisper-Worker (Herzschlag von Kienzlefon höchstens 30 s alt)? */
     public static function whisperLaeuft(): bool {
         $f = self::$data . '/kienzlefon/run/whisper-health.json';

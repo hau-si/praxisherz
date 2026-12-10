@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.22.0-beta.229",
+    "punkte": [
+      {"titel": "Fragebogen und Homepage: quantensicher auch auf Ubuntu 26.04", "text": "Neue Einladungen und Online-Anfragen werden jetzt auch auf Servern mit Ubuntu 26.04 im Hybridverfahren verschlüsselt. Offene Einladungen mit dem alten Verfahren bitte neu verschicken.", "link": "/fragebogen/", "modul": "admin"},
+      {"titel": "Telefon: Aufnahme mit KI in Text umwandeln", "text": "Ist die KI eingerichtet, wandelt der Knopf „Mit KI in Text umwandeln“ am Anliegen die Aufnahme in Text um. Das Ergebnis steht bei den Kommentaren. Name und Geburtsdatum gehen nicht hinaus.", "link": "/telefon/", "modul": "telefon"},
+      {"titel": "Telefon: Anliegen auch ohne Whisper", "text": "Unter Telefon → Einstellungen → Aufnahme lässt sich „Ohne Whisper“ einschalten: Anliegen kommen dann ohne großen Download als Tonaufnahme an. Text gibt es bei Bedarf über die KI.", "link": "/telefon/einstellungen?b=aufnahme", "modul": "admin"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.228",
     "punkte": [
       {"titel": "Telefon: einfacher Ablauf", "text": "Anrufer wählen 1 für Rezept oder Überweisung, 2 für einen Terminwunsch, 3 für die Praxis und 9 für medizinisches Fachpersonal. Bei bekannter Nummer fragt das Telefon nur den Namen. Ist die Praxis zu, nennt es Vertretung bzw. Bereitschaftsdienst und wann Sie wieder da sind. Tasten und Texte stellen Sie im Sprachablauf ein.", "link": "/telefon/sprachmenue", "modul": "telefon"},

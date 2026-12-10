@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.229
+
+- „Neu in Praxisherz“: Telefon wandelt Aufnahmen auf Knopfdruck mit KI in Text um und nimmt Anliegen auf Wunsch ohne Whisper an (Telefon beta.77). Versionstabelle im README.
+- „Neu in Praxisherz“: Hybridverfahren in Fragebogen und Homepage auch auf Ubuntu 26.04 (Fragebogen beta.42, Homepage beta.28).
+- Modulverwaltung: `ConditionPathExists=|…` gilt wie bei systemd als „eine davon genügt“ (`module._bedingung_offen`); vorher zählte jede einzeln, und ein Dienst mit zwei solchen Bedingungen galt als nicht eingerichtet. Nicht auf der VM.
+
 ## 0.22.0-beta.228
 
 - Suche: Einträge „KI-Zusammenfassung“, „Einfacher Telefonablauf“ und „Ansage bei geschlossener Praxis“ und „Google-Stimme“ (Telefon beta.76). „Neu in Praxisherz“ und

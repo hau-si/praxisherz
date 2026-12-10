@@ -334,7 +334,7 @@ final class Ansicht {
         $o .= '<p class="muted hp-klein" data-hp-verschluesselung="' . ($hyb ? 'hybrid' : 'ersatz') . '">Verschlüsselung: '
             . ($hyb ? '<span class="tag ok">Hybridverfahren aktiv</span> X25519 + ML-KEM-768, auch gegen künftige Quantencomputer geschützt.'
                 : '<span class="tag warn">Ersatzverfahren</span> P-256 (bisheriges Verfahren). ' . ($v['grund'] === 'mlkem'
-                    ? 'Für das Hybridverfahren fehlt auf diesem Server Python mit „python3-cryptography“ (Modul neu installieren).'
+                    ? 'Das Hilfsprogramm für das Hybridverfahren (lib/mlkem.py) lässt sich auf diesem Server nicht starten: Python 3 fehlt oder ist beschädigt (Modul neu installieren).'
                     : ($v['grund'] === 'plugin' ? 'Das Plugin in WordPress ist älter als ' . Anfragen::PLUGIN_HYBRID . '; es aktualisiert sich bei der nächsten Übertragung selbst (sonst von Hand ersetzen).'
                         : 'Umstellung mit der nächsten Übertragung.'))) . '</p>';
         if (!$telefon) $o .= '<p class="error">Das Modul Telefon fehlt oder ist noch nicht verbunden. Ohne Telefon bleiben Anfragen verschlüsselt auf der Homepage liegen.</p>';

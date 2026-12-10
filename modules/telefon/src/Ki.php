@@ -130,11 +130,7 @@ final class Ki {
         $d = $v['daten'] ?? [];
         $out = [];
         if ($ton === 'anbieter') {
-            foreach (Vorgaenge::aufnahmen($v) as $a) {
-                if (!in_array($a['feld'], self::FELDER, true)) continue;
-                $f = Vorgaenge::tonDatei((string)$v['id'], $a['datei']);
-                if ($f !== null && filesize($f) <= self::MAX_TON) $out[] = ['art' => 'ton', 'label' => $a['label'], 'datei' => $f];
-            }
+            foreach (self::aufnahmen($v) as $a) $out[] = ['art' => 'ton'] + $a;
             if ($out) return $out;
         }
         $quellen = [$d];
@@ -148,15 +144,44 @@ final class Ki {
         return $out;
     }
 
+    private static function vorgang(\KienzleModul $k, string $id): array {
+        if (!self::an()) throw new \InvalidArgumentException('Die KI ist nicht eingeschaltet (Einstellungen → KI-Zusammenfassung).');
+        foreach (['offen', 'erledigt', 'papierkorb'] as $b) {
+            foreach (Vorgaenge::liste($k, $b) as $x) if ($x['id'] === $id && !isset($x['fehler'])) return $x;
+        }
+        throw new \InvalidArgumentException('Anliegen nicht gefunden.');
+    }
+
+    /** Aufnahmen des Anliegens, die in Text umgewandelt werden dürfen (nur Anliegenfelder, nie Name, Geburtsdatum oder Nummer). */
+    public static function aufnahmen(array $v): array {
+        $out = [];
+        foreach (Vorgaenge::aufnahmen($v) as $a) {
+            if (!in_array($a['feld'], self::FELDER, true)) continue;
+            $f = Vorgaenge::tonDatei((string)$v['id'], $a['datei']);
+            if ($f !== null && filesize($f) <= self::MAX_TON) $out[] = ['label' => $a['label'], 'datei' => $f];
+        }
+        return $out;
+    }
+
+    /** Knopf „Mit KI in Text umwandeln“ (Wunsch des Nutzers 10.12.2026): Aufnahmen des Anliegens über den KI-Dienst umwandeln, Ergebnis als Kommentar „KI-Text“. */
+    public static function inText(\KienzleModul $k, string $id): string {
+        $e = self::laden();
+        $v = self::vorgang($k, $id);
+        if (trim((string)$e['modell_ton']) === '') throw new \InvalidArgumentException('Unter Einstellungen → KI-Zusammenfassung fehlt das Modell für die Umwandlung in Text.');
+        $teile = self::aufnahmen($v);
+        if (!$teile) throw new \InvalidArgumentException('Zu diesem Anliegen gibt es keine Aufnahme, die umgewandelt werden kann.');
+        $schluessel = $e['schluessel'] !== '' ? $k->entschluesseln($e['schluessel'], 'ki') : '';
+        $zeilen = [];
+        foreach ($teile as $t) $zeilen[] = (count($teile) > 1 ? $t['label'] . ': ' : '') . self::umwandeln($e, $schluessel, $t['datei']);
+        $text = implode("\n", $zeilen);
+        Vorgaenge::kommentieren($k, $id, mb_substr($text !== '' ? $text : '(kein Text erkannt)', 0, 1900), 'kitext', 'KI (' . $e['modell_ton'] . ')');
+        return $text;
+    }
+
     /** Anliegen zusammenfassen und als Kommentar ablegen. Liefert die Zusammenfassung. */
     public static function zusammenfassen(\KienzleModul $k, string $id): string {
         $e = self::laden();
-        if (!self::an()) throw new \InvalidArgumentException('Die KI-Zusammenfassung ist nicht eingeschaltet (Einstellungen → KI-Zusammenfassung).');
-        $v = null;
-        foreach (['offen', 'erledigt', 'papierkorb'] as $b) {
-            foreach (Vorgaenge::liste($k, $b) as $x) if ($x['id'] === $id) { $v = $x; break 2; }
-        }
-        if ($v === null || isset($v['fehler'])) throw new \InvalidArgumentException('Anliegen nicht gefunden.');
+        $v = self::vorgang($k, $id);
         $typ = Vorgaenge::typText($v);
         $teile = self::teile($v, $e['ton']);
         if (!$teile) throw new \InvalidArgumentException('Zu diesem Anliegen gibt es noch keinen Text und keine Aufnahme (Whisper arbeitet vielleicht noch).');
