@@ -482,7 +482,7 @@ für diesen Browser (Cookie `tf_platz`), nicht für die Person an einem anderen 
   (der Patient gilt dort für den Akteneintrag, je Browser oder je Person nach Einstellung).
 - Jedes Paar braucht einen Austauschordner (`[[exchange]]` in beiden `module.toml`). Ein neues Modul mit Patient: in `KienzleUebergabe::MODULE` aufnehmen
   und mit allen anderen anmelden.
-- **Patient aus dem Telefonbuch oder von Hand (Basis ab 0.22.0-beta.262):** `Praxisherz.patient.waehlen({quelle: telefonbuch|hand, vorname, nachname,
+- **Patient aus dem Telefonbuch oder von Hand (Basis ab 0.22.0-beta.263):** `Praxisherz.patient.waehlen({quelle: telefonbuch|hand, vorname, nachname,
   geburtsdatum JJJJ-MM-TT, nummer})` speichert in `ph-patient` zusätzlich `quelle`, `vorname`, `nachname` (ohne `modul`, `pfad`, `ref`, `csrf`); `holen()` übergibt
   so einen Patienten nie. Die Suche fragt das Telefon direkt aus dem Browser: `GET /telefon/patienten/wahl?q=<Text>` (Recht `patienten`, sonst 403 mit `fehler`)
   → `{treffer: [{nummer, vorname, nachname, geburt}], verzeichnis}` (höchstens 10, nur Patienten, nie Telefonnummern; jedes Wort muss passen). Den Pfad des

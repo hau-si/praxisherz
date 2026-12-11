@@ -682,6 +682,25 @@ final class App {
             return null;
         }
     }
+    /**
+     * PDF für „Drucken“ in den Vorgängen: $art 'p' = Zahlung (T2med: Original aus dem Eingang, solange vorhanden; IGeL: Rechnung der Kasse),
+     * 'e' = noch nicht bezahlte Rechnung aus dem Eingang.
+     */
+    public function rechnungPdf(string $art, string $id): string {
+        if (!preg_match('/^[a-f0-9]{32}$/D', $id)) throw new Problem('Ungültige Rechnung.', 422);
+        $tage = (int)$this->config->get('invoice_inbox', 'max_age_days', 14);
+        $weg = new Problem('Die T2med-Rechnung liegt nicht mehr vor (sie bleibt ' . $tage . ' Tage gespeichert). Bitte in T2med erneut drucken.', 404);
+        if ($art === 'e') {
+            $pdf = $this->db->one('SELECT pdf FROM invoice_inbox WHERE id=?', [$id])['pdf'] ?? null;
+            return is_string($pdf) && str_starts_with($pdf, '%PDF-') ? $pdf : throw $weg;
+        }
+        $p = $this->db->one('SELECT inbox_id, invoice_json, t2med_invoice FROM payments WHERE id=?', [$id]) ?? throw new Problem('Zahlung nicht gefunden.', 404);
+        if ($p['inbox_id'] !== null || $p['t2med_invoice'] !== null) {
+            $pdf = $p['inbox_id'] !== null ? ($this->db->one('SELECT pdf FROM invoice_inbox WHERE id=?', [$p['inbox_id']])['pdf'] ?? null) : null;
+            return is_string($pdf) && str_starts_with($pdf, '%PDF-') ? $pdf : throw $weg;
+        }
+        return $this->processedPdf($id);
+    }
     public function buchhaltung(): Buchhaltung { return new Buchhaltung($this->db, $this->config, fn(string $k): ?string => $this->buchhaltungPdf($k)); }
     public function stornoPdf(string $stornoId): string {
         if (!preg_match('/^[a-f0-9]{32}$/D', $stornoId)) throw new Problem('Ungültiger Stornobeleg.', 422);
@@ -1128,8 +1147,9 @@ final class App {
     /** Gelesene Rechnung speichern (getrennt vom PDF-Lesen, damit testbar). */
     public function storeInvoice(array $invoice, ?string $pdf = null, bool $viaLetter = false): array {
         if (!$viaLetter && !$this->config->get('invoice_inbox', 'enabled', false)) throw new Problem('Rechnungseingang ist deaktiviert.', 404);
-        // Die Original-PDF nur aufbewahren, wenn sie in den Netzwerkordner, zum Praxisdrucker oder per Post (Letterxpress) gehen soll.
-        $keep = ($viaLetter || $this->export->enabled() || $this->office->enabled() || $this->letter->enabled() || $this->rechnungMail->enabled()) && $pdf !== null ? $pdf : null;
+        // Die Original-PDF bleibt höchstens so lange wie der Eingang (invoice_inbox.max_age_days, Vorgabe 14 Tage) – zum Nachdruck aus den Vorgängen
+        // (Wunsch des Nutzers 11.12.2026), für Ablage, Praxisdrucker, Post und E-Mail. Danach löscht purgeInbox() sie.
+        $keep = $pdf;
         $result = $this->db->transaction(function () use ($invoice, $keep): array {
             $this->purgeInbox();
             $number = $invoice['number'];
@@ -2319,7 +2339,9 @@ final class App {
     }
     /** Original-PDF löschen, sobald Ablage und Druck erledigt sind (bzw. nicht vorgesehen). */
     private function releaseInboxPdf(string $inboxId): void {
-        $row = $this->db->one('SELECT export_status FROM invoice_inbox WHERE id=?', [$inboxId]);
+        $row = $this->db->one('SELECT export_status, received_at FROM invoice_inbox WHERE id=?', [$inboxId]);
+        // Zum Nachdruck bleibt die PDF bis zum Ende der Frist des Eingangs; danach räumt purgeInbox() auf.
+        if ($row && (int)$row['received_at'] >= time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400) return;
         // Bis zum Abschluss (Akteneintrag) bleibt die PDF für Nachdrucke erhalten.
         $paid = $this->db->one("SELECT p.auto_print,p.print_status FROM payments p JOIN visits v ON v.id=p.visit_id WHERE p.inbox_id=? AND p.payment_status='successful' AND v.completed_at IS NOT NULL LIMIT 1", [$inboxId]);
         if (!$row || !$paid) return;

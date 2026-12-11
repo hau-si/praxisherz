@@ -1,11 +1,14 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
-## 0.1.0-beta.59
+## 0.1.0-beta.60
 
-- **Behoben:** „Zuletzt geschickt“ ordnet Einladungen derselben Sekunde jetzt nach der zuletzt angelegten (vorher konnte eine ältere vor einer eben geschickten Gruppe stehen; der Test scheiterte deshalb auf GitHub).
 - **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Beim Schicken ohne Patienten aus T2med oben dieselbe Auswahl wie in den anderen Modulen (Telefonbuch oder von Hand); sie füllt Name, Geburtsdatum und Patientennummer.
 - **Ablage mit Patientennummer:** Einladungen merken die Patientennummer (DB 12, Spalte `nummer`, auch beim Aufteilen mehrerer Bögen); mit der Einstellung „ohne Akte“ werden auch diese Bögen über die Anmeldung der Basis abgelegt (Suche nach Nachname und Geburtsdatum, die Patientennummer muss genau passen).
 - Mit Tests und in der Modul-Vorschau (Chromium, erfundene Daten) geprüft; nicht mit echtem T2med, nicht auf der VM.
+
+## 0.1.0-beta.59
+
+- „Zuletzt geschickt“ ordnet Einladungen aus derselben Sekunde richtig (die zuletzt angelegte vorn) und hält die Teile einer aufgeteilten Gruppe in ihrer Reihenfolge beisammen. Fiel nur in der Prüfung auf GitHub auf (Test lief dort langsamer). Nur mit Tests geprüft.
 
 ## 0.1.0-beta.58
 

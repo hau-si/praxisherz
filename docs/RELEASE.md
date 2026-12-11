@@ -1,11 +1,17 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.262
+## 0.22.0-beta.263
 
 - **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Bauteil `Praxisherz.patientWahl` in `core.js`/`core.css`: ohne Patienten aus T2med ist die leere Patientenkarte ein Suchfeld im Telefonbuch des Moduls Telefon (Treffer klappen darunter auf, Pfeiltasten und Enter), daneben „Von Hand“; danach Karte mit Etikett „Telefonbuch“ bzw. „Von Hand“, mit Patientennummer öffnet ein Klick die Akte. `Praxisherz.patient.waehlen` merkt so einen Patienten für alle Module des Tabs (ohne T2med-Zugang, `holen()` übergibt ihn nie). Die Basis selbst sieht keine Patientendaten: der Browser fragt das Telefon direkt.
 - Seitenleiste: `.menu-app` trägt `data-modul` (Kennung des Moduls), damit Bauteile ein Modul finden; `core.css?v=88`, `core.js?v=37`.
 - Dokumentation: `docs/MODUL-GESTALTUNG.md` (Patientenwahl), `docs/MODUL-SCHNITTSTELLE.md` (Abfrage des Telefons, Ablage mit Patientennummer).
 - Mit Tests und in der Modul-Vorschau (Chromium, erfundene Daten) geprüft; nicht mit echtem T2med, nicht auf der VM.
+
+## 0.22.0-beta.262
+
+- **Blaue Zahl an Modulen trotz fertiger Einrichtung** (Meldung des Nutzers 11.12.2026: Kasse zeigte eine blaue 4): Der root-Dienst, der die Einrichtungs-Überblicke der Module einsammelt (`ueberblick.check_output`), ließ das Feld `optional` weg – freiwillige Punkte (bei der Kasse: Bondrucker-Empfehlung, Letterxpress, Netzwerkspeicher, Buchhaltung) zählten deshalb als offen. Das Feld bleibt jetzt erhalten; nach dem Update sammelt `install.sh` die Überblicke neu (sonst „Module neu prüfen“ unter Startseite → Einrichtung).
+- **Einrichtungsübersicht:** Module ohne eigene Einstellungsseite in `module.toml` (Homepage, QM, Aufgaben, Beispiel) waren nicht anklickbar; ihre Karte führt jetzt zur Startseite des Moduls.
+- Nur mit Tests geprüft, nicht auf der VM.
 
 ## 0.22.0-beta.261
 
