@@ -301,7 +301,22 @@ try {
                     tk_weiter($base . '/bestellung?ansicht=artikel#lieferanten', 'lieferant-weg');
                 case 'artikel-speichern':
                     $darf($r['bestellen']);
-                    Bestellung::artikelSpeichern($id, $_POST);
+                    $neu = Bestellung::artikelSpeichern($id, $_POST);
+                    if ($id === 0 && Ansicht::$etikettDrucker) {
+                        $doppelt = ($_POST['doppelt'] ?? '') === '1';
+                        Bestellung::etikettDoppeltMerken($wer['login'], $doppelt);
+                        if (($_POST['drucken'] ?? '') === '1') {
+                            $a = array_values(array_filter(Bestellung::artikel(), fn($x) => (int)$x['id'] === $neu))[0] ?? null;
+                            try {
+                                if (!$a) throw new RuntimeException('Artikel nicht gefunden.');
+                                $daten = Ansicht::bestellEtikettDaten($a, $eigeneAdresse() . '/bestellung');
+                                $k->etikettenDrucken($doppelt ? [$daten, $daten] : [$daten], 'Etikett Bestellung');
+                            } catch (RuntimeException|InvalidArgumentException $e) {
+                                tk_weiter($base . '/bestellung?ansicht=artikel', '', 'Artikel angelegt, das Etikett wurde aber nicht gedruckt: ' . $e->getMessage());
+                            }
+                            tk_weiter($base . '/bestellung?ansicht=artikel#artikel', $doppelt ? 'artikel-etiketten' : 'artikel-etikett');
+                        }
+                    }
                     tk_weiter($base . '/bestellung?ansicht=artikel#artikel', 'artikel');
                 case 'artikel-loeschen':
                     $darf($r['bestellen']);

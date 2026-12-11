@@ -324,6 +324,17 @@ check(str_contains($o, 'name="aktion" value="etiketten-drucken"') && str_contain
 $o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'etiketten-drucken', 'artikel' => '2']), $drucker);
 check(str_contains(urldecode($o), 'Drucker „Etiketten“ ist in Praxisherz nicht eingerichtet'), 'Direktdruck: klare Meldung, wenn die Warteschlange fehlt');
 check(!str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen'), 'etiketten-drucken'), 'ohne Etikettendrucker kein Direktdruck');
+// Anlegen und Etikett drucken, „2×“ wird je Person gemerkt
+$o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $drucker);
+check(str_contains($o, 'Anlegen und Etikett drucken') && str_contains($o, '<input type="checkbox" name="doppelt" value="1"> Etikett 2× drucken'), 'Neuer Artikel: Knopf „Anlegen und Etikett drucken“ und Häkchen 2×');
+check(!str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen'), 'Anlegen und Etikett drucken'), 'ohne Etikettendrucker nur „Artikel hinzufügen“');
+$o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'artikel-speichern', 'id' => '0', 'name' => 'Spatel Holz', 'lieferant' => '1', 'mengen' => '1', 'drucken' => '1', 'doppelt' => '1']), $drucker);
+check(str_contains(urldecode($o), 'Artikel angelegt, das Etikett wurde aber nicht gedruckt') && (int)db($dir)->query("SELECT COUNT(*) FROM artikel WHERE name = 'Spatel Holz' AND aktiv = 1")->fetchColumn() === 1, 'Anlegen und drucken: Artikel bleibt, Druckfehler wird gemeldet');
+check(str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $drucker), 'name="doppelt" value="1" checked> Etikett 2×')
+    && !str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'carla', 'abhaken,bestellen', 'mitarbeiter', null, $drucker), 'name="doppelt" value="1" checked'), 'Wahl 2× je Person gemerkt');
+aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'artikel-speichern', 'id' => '0', 'name' => 'Spatel Kunststoff', 'lieferant' => '1', 'mengen' => '1']), $drucker);
+check(!str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $drucker), 'name="doppelt" value="1" checked'), 'Haken weg wird ebenfalls gemerkt');
+db($dir)->exec("DELETE FROM artikel WHERE name LIKE 'Spatel%'");
 check(str_contains(aufruf($dir, '/tasks/bestellung/etiketten?artikel=2', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, ['HTTP_HOST' => 'böse"host']), '#CODE=400'), 'fremder Servername nicht im QR-Code');
 check(substr_count(aufruf($dir, '/tasks/bestellung/etiketten?artikel=2', 'ben', 'abhaken,bestellen'), 'class="tk-etikett"') === 1, 'ein einzelnes Etikett');
 $h = array_values(array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'ben', 'abhaken,bestellen')), fn($x) => $x['titel'] === 'Bestellliste'));
