@@ -25,6 +25,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 - **Anlage:** Leitungen der Anbieter, Telefone der Praxis (automatische Einrichtung für Snom-Telefone über die MAC-Adresse), Warteschlange, Rufgruppen,
   Kanalgrenze. Stellt auch die Faxleitung für das Modul Fax bereit.
+- **Snom-Telefone:** Tasten für alle oder je Telefon (Lampe einer Nebenstelle, Kurzwahl, Warteschlange an/ab mit Lampe), Firmware je Modell
+  zentral bereitstellen. Warteschlange an/ab geht auch im Browser für das Telefon des Arbeitsplatzes.
 - **Telefonbuch:** feste Nummern (Apotheken, Labor, Pflegedienste …) mit Gruppen, dazu die Patienten. Die Patienten kommen aus einer CSV-Liste der Patientensuche von T2med
   (Telefonbuch → Liste aus T2med einlesen; Datei auswählen oder auf die Fläche ziehen, auch sehr lange Listen mit 80 000 Patienten, mit Fortschrittsbalken): erst Vorschau, dann einlesen; bei eigenen Änderungen wählen Sie für alle „übernehmen“, „verwerfen“ oder „zusammenführen“.
   Namen erscheinen am Telefon, unter „Anrufe“ und in der Suche; gespeichert werden nur Name, Geburtsdatum, Patientennummer und Telefonnummern.
@@ -75,6 +77,7 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 - **aufgesprochene Anliegen (Rezept, Termin, Rückruf …) lesen und erledigen** (`vorgaenge`)
 - **Anliegen zur Rücksprache bekommen und zurückschicken (Ärzte)** (`ruecksprache`)
 - **Live-Übersicht der Anrufe sehen (wer wartet, wer telefoniert)** (`anrufe`)
+- **Eigenes Telefon (am Arbeitsplatz) an der Warteschlange an- und abmelden** (`warteschlange`)
 - **per Klick wählen und zurückrufen (eigenes Telefon klingelt zuerst)** (`waehlen`)
 - **Telefone in den Rufgruppen Normal und ROT an- und abmelden** (`rufgruppen`)
 - **Zeiten, Ansagetexte und Menütasten des Sprachmenüs ändern** (`sprachmenue`)

@@ -285,3 +285,51 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-ae textarea { max-width: 100%; font-family: ui-monospace, monospace; font-size: 13px; width: 100%; box-sizing: border-box; }
 @media (max-width: 760px) { .tf-anl-zwei { grid-template-columns: 1fr; } }
 .tf-ae > * { min-width: 0; }
+
+/* Startseite Entwurf B (11.12.2026): Anliegen | gewähltes Anliegen | Live-Spalte; darunter die nächsten Schritte als Reiter */
+.tf-arbeit.tf-drei { grid-template-columns: 340px minmax(0, 1fr) 300px; }
+.tf-seite { display: grid; gap: 12px; position: sticky; top: 12px; max-height: calc(100vh - 40px); overflow-y: auto; }
+.tf-seite .card { margin: 0; padding: 14px; }
+.tf-seite .tf-live { grid-template-columns: minmax(0, 1fr); }
+.tf-seite .tf-live h2 { font-size: 15px; flex-wrap: wrap; }
+.tf-seite .tf-waehlfeld { display: flex; gap: 6px; margin: 0 0 8px; }
+.tf-seite .tf-waehlfeld input { min-width: 0; }
+.tf-seite .tf-waehlfeld button { flex: none; padding: 0 12px; }
+.tf-seite .tf-waehlfeld button svg { width: 18px; height: 18px; }
+.tf-mein-wahl summary { cursor: pointer; font-size: 13px; color: #5c6e69; }
+.tf-mein-wahl .tf-mein { display: grid; gap: 6px; margin: 8px 0; }
+.tf-mein-wahl .tf-mein label { display: grid; gap: 4px; font-size: 13px; }
+.tf-mein-wahl .tf-mein select { width: 100%; }
+.tf-seite-stand { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; }
+.tf-seite-heute { margin: 0; font-size: 13px; }
+.tf-detail > .tf-patient { background: #f3faf7; border: 1px solid #bfe0d2; border-radius: 14px; padding: 10px 14px; margin: 0 0 12px; }
+.tf-detail > .tf-patient h3 { margin: 0 0 2px; font-size: 13px; color: #5c6e69; }
+.tf-detail > .tf-patient p { margin: 2px 0; }
+.tf-tabs { margin-top: 14px; }
+.tf-tabnav { display: flex; gap: 16px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.tf-tabnav[hidden] { display: none; }
+.tf-tabknopf { min-height: 0; padding: 6px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: #5c6e69; font-size: 14px; font-weight: 700; cursor: pointer; margin-bottom: -1px; }
+.tf-tabknopf:hover { background: none; color: #12695d; }
+.tf-tabknopf[aria-selected="true"] { color: #12695d; border-bottom-color: #12695d; }
+.tf-tabknopf .n { font-weight: 600; margin-left: 4px; }
+.tf-tabs.an .tf-tabfeld[hidden] { display: none; }
+.tf-tabs.an .tf-tabfeld > details { border: 0; padding: 0; margin: 0; background: none; }
+.tf-tabs.an .tf-tabfeld > details > summary { display: none; }
+.tf-tabs.an .tf-tabfeld > section { border: 0; padding: 0; margin: 0; }
+@media (max-width: 1250px) { .tf-arbeit.tf-drei { grid-template-columns: 320px minmax(0, 1fr); } .tf-arbeit.tf-drei > .tf-seite { grid-column: 1 / -1; grid-row: 1; position: static; max-height: none; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; } .tf-seite .tf-live { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); } }
+@media (max-width: 1000px) { .tf-arbeit.tf-drei { grid-template-columns: minmax(0, 1fr); } }
+.tf-detail > .tf-patient h3 { display: flex; align-items: center; gap: 6px; }
+.tf-detail > .tf-patient .tf-kandidaten { margin: 4px 0; }
+.tf-detail > .tf-patient .tf-suchen { font-size: 13px; }
+.tf-drei .vg-reiter { gap: 10px; }
+.tf-seite .tf-zeilen li { flex-wrap: wrap; gap: 2px 8px; }
+.tf-seite .tf-akte { min-height: 0; padding: 2px 8px; font-size: 12px; }
+.tf-mein-wahl .tf-mein button { justify-self: start; }
+/* Tasten und Kurzwahlen, Firmware */
+.tf-tasten td:first-child { width: 48px; color: #5c6e69; }
+.tf-tasten select, .tf-tasten input { width: 100%; min-width: 0; }
+.tf-tasten-wahl { margin: 8px 0 12px; }
+.tf-tasten-wahl a.vg-chip { text-decoration: none; }
+.tf-firmware { margin-top: 14px; }
+.tf-firmware h3 { display: flex; align-items: center; gap: 6px; }
+.tf-seite .tf-ws { margin-top: 8px; flex-wrap: wrap; }

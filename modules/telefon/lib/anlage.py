@@ -302,10 +302,19 @@ def check(cfg: dict) -> dict:
             raise Fehler(f'Nebenstelle {num}: Die MAC-Adresse gehört schon zu Telefon {macs[mac]}.')
         if mac:
             macs[mac] = num
+        modell = str(raw.get('modell') or '').strip().upper()
+        if modell and not MODELL.match(modell):
+            raise Fehler(f'Nebenstelle {num}: Modell ungültig (z. B. D735).')
         out['nebenstellen'].append({'nummer': num, 'name': _name(raw.get('name'), f'Nebenstelle {num}: Name', 30) or f'Telefon {num}',
-                                    'passwort': pw, 'warteschlange': raw.get('warteschlange', True) is not False, 'mac': mac})
+                                    'passwort': pw, 'warteschlange': raw.get('warteschlange', True) is not False, 'mac': mac, 'modell': modell,
+                                    'tasten': raw.get('tasten')})
     if len(out['nebenstellen']) > 100:
         raise Fehler('Höchstens 100 Nebenstellen.')
+    # Tasten der Telefone (Snom): gemeinsame Liste für alle, je Telefon auf Wunsch eine eigene (None = die gemeinsame gilt).
+    namen = {x['nummer']: x['name'] for x in out['nebenstellen']}
+    out['tasten'] = _tasten(cfg.get('tasten'), 'Tasten für alle Telefone', namen)
+    for x in out['nebenstellen']:
+        x['tasten'] = None if x['tasten'] is None else _tasten(x['tasten'], f'Tasten von Telefon {x["nummer"]}', namen)
     pv = cfg.get('provisionierung') if isinstance(cfg.get('provisionierung'), dict) else {}
     schluessel = str(pv.get('schluessel') or '')
     if schluessel and not PROV_SCHLUESSEL.match(schluessel):
@@ -477,7 +486,7 @@ def render_pjsip(c: dict) -> tuple[str, str]:
                 f'\n[{n}]\ntype=aor\nmax_contacts=1\nremove_existing=yes\nqualify_frequency=30\n'
                 f'\n[{n}]\ntype=endpoint\ntransport=transport-kfx-phone\ncontext=kfx-phone-local\ndisallow=all\nallow=g722,alaw,ulaw\n'
                 f'auth={n}-auth\naors={n}\ncallerid={x["name"]} <{n}>\ndirect_media=no\nrewrite_contact=yes\nrtp_symmetric=yes\n'
-                f'force_rport=yes\ndevice_state_busy_at=1\n{acl}')
+                f'force_rport=yes\ndevice_state_busy_at=1\nallow_subscribe=yes\n{acl}')
     return out, phone
 
 
@@ -732,9 +741,17 @@ def render_extensions(c: dict) -> tuple[str, str]:
     out += '\n[kfx-phone-local]\n'
     for x in c['nebenstellen']:
         n = x['nummer']
-        out += (f'exten => {n},1,NoOp(Interner Anruf zu {n})\n same => n,Set(KFX_INTERNAL_TARGET_STATE=${{DEVICE_STATE(PJSIP/{n})}})\n'
+        # Zustand der Nebenstelle für die Lampen (BLF) der anderen Telefone
+        out += (f'exten => {n},hint,PJSIP/{n}\nexten => {n},1,NoOp(Interner Anruf zu {n})\n same => n,Set(KFX_INTERNAL_TARGET_STATE=${{DEVICE_STATE(PJSIP/{n})}})\n'
                 f' same => n,GotoIf($["${{KFX_INTERNAL_TARGET_STATE}}"="NOT_INUSE"]?dial:busy)\n same => n(dial),Dial(PJSIP/{n},120)\n'
                 f' same => n,Hangup()\n same => n(busy),NoOp(Interner Anruf zu {n} abgewiesen: ${{KFX_INTERNAL_TARGET_STATE}})\n same => n,Hangup(17)\n\n')
+    # Warteschlange an/ab mit einer Taste: Pause in allen Warteschlangen umschalten; der Hinweis zeigt den Zustand für die Lampe der Taste.
+    for x in c['nebenstellen']:
+        if x['warteschlange']:
+            out += f'exten => {WS_CODE}{x["nummer"]},hint,Queue:praxis_pause_PJSIP/{x["nummer"]}\n'
+    out += (f'exten => {WS_CODE},1,NoOp(Warteschlange an/ab)\n same => n,Set(KFX_WS=PJSIP/${{CHANNEL(endpoint)}})\n same => n,Answer()\n'
+            ' same => n,GotoIf($["${QUEUE_MEMBER(praxis,paused,${KFX_WS})}"="1"]?an)\n same => n,PauseQueueMember(,${KFX_WS})\n same => n,Hangup()\n'
+            f' same => n(an),UnpauseQueueMember(,${{KFX_WS}})\n same => n,Hangup()\nexten => _{WS_CODE}X.,1,Goto({WS_CODE},1)\n\n')
     tel = c['telefon']
     if tel.get('leitung_aus') and c['kienzlefon']['aktiv']:
         # Mit Kienzlefon: Ausgang genau wie Kienzlefax; Kienzlefon ersetzt ihn durch seine Wahlregeln (kienzlefon-outbound).
@@ -801,7 +818,9 @@ def ami_secret(datei: str = 'ami.json', user: str = AMI_USER) -> str:
 # Module für SIP, Faxe, Warteschlange, AGI und Ansagen; Kienzlefon (Stufe 2) ergänzt hier, was es braucht.
 MODULES = (
     'res_sorcery_config', 'res_sorcery_memory', 'res_sorcery_astdb', 'res_pjproject', 'res_timing_timerfd', 'res_rtp_asterisk', 'res_srtp', 'res_crypto',
-    'res_pjsip', 'res_pjsip_session', 'res_pjsip_pubsub', 'res_pjsip_authenticator_digest', 'res_pjsip_outbound_authenticator_digest',
+    'res_pjsip', 'res_pjsip_session', 'res_pjsip_pubsub', 'res_pjsip_outbound_publish', 'res_pjsip_exten_state',
+    'res_pjsip_dialog_info_body_generator', 'res_pjsip_pidf_body_generator', 'res_pjsip_xpidf_body_generator',
+    'res_pjsip_authenticator_digest', 'res_pjsip_outbound_authenticator_digest',
     'res_pjsip_endpoint_identifier_ip', 'res_pjsip_endpoint_identifier_user', 'res_pjsip_registrar', 'res_pjsip_outbound_registration',
     'res_pjsip_nat', 'res_pjsip_caller_id', 'res_pjsip_sdp_rtp', 'res_pjsip_dtmf_info', 'res_pjsip_rfc3326', 'res_pjsip_dlg_options',
     'res_pjsip_header_funcs', 'res_pjsip_path', 'res_pjsip_acl', 'res_pjsip_empty_info', 'res_pjsip_refer', 'res_pjsip_diversion',
@@ -856,7 +875,7 @@ def base_files() -> dict[str, str]:
                          'read=system,call,reporting\nwrite=system,call,originate\n\n'
                          f'; Seite „Anrufe“ der Weboberfläche: Zustand lesen und per Klick wählen (keine Systembefehle).\n'
                          f'[{AMI_WEB_USER}]\nsecret={ami_secret("ami-web.json", AMI_WEB_USER)}\ndeny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\n'
-                         'read=call,reporting\nwrite=call,originate,reporting\n\n'
+                         'read=call,reporting\nwrite=call,originate,reporting,agent\n\n'
                          '; Anrufstatistik (lib/telefon-ereignisse): nur Ereignisse lesen, nichts ändern.\n'
                          f'[{AMI_EREIGNISSE_USER}]\nsecret={ami_secret("ami-ereignisse.json", AMI_EREIGNISSE_USER)}\ndeny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\n'
                          'read=user,agent\nwrite=\n\n'
@@ -1184,6 +1203,46 @@ def running() -> bool:
     return code == 0 and 'Asterisk' in out
 
 
+MODELL = re.compile(r'^[A-Z][A-Z0-9]{1,9}$')   # Snom-Modell, z. B. D735 (für die Firmware-Datei)
+TASTEN_MAX = 24
+TASTEN_ARTEN = ('leer', 'blf', 'kurzwahl', 'warteschlange')
+# Taste „Warteschlange an/ab“: Diese Nummer schaltet um, die Lampe (Hinweis <Code><Nebenstelle>) leuchtet, solange das Telefon abgemeldet ist.
+WS_CODE = '*40'
+KURZWAHL = re.compile(r'^[0-9+*#]{1,30}$')
+
+
+def _tasten(raw, wo: str, namen: dict) -> list:
+    """Tastenbelegung prüfen: blf = Lampe einer Nebenstelle (frei, klingelt, besetzt; Druck ruft an), kurzwahl = Nummer wählen, leer = Taste frei.
+    Leere Tasten am Ende fallen weg; die Reihenfolge ist die der Tasten am Telefon."""
+    if raw in (None, ''):
+        return []
+    if not isinstance(raw, list) or len(raw) > TASTEN_MAX:
+        raise Fehler(f'{wo}: höchstens {TASTEN_MAX} Tasten.')
+    out = []
+    for n, t in enumerate(raw, 1):
+        if not isinstance(t, dict):
+            raise Fehler(f'{wo}: Taste {n} ungültig.')
+        art = str(t.get('art') or 'leer')
+        ziel = re.sub(r'[\s/()-]', '', str(t.get('ziel') or ''))
+        if art not in TASTEN_ARTEN:
+            raise Fehler(f'{wo}: Taste {n}: Art unbekannt.')
+        if art == 'leer':
+            out.append({'art': 'leer', 'ziel': '', 'name': ''})
+            continue
+        if art == 'warteschlange':
+            out.append({'art': art, 'ziel': '', 'name': (_name(t.get('name'), f'{wo}: Taste {n}: Beschriftung', 20) or 'Warteschlange')[:20]})
+            continue
+        if art == 'blf' and ziel not in namen:
+            raise Fehler(f'{wo}: Taste {n}: Für die Lampe (BLF) bitte eine vorhandene Nebenstelle angeben.')
+        if art == 'kurzwahl' and not KURZWAHL.match(ziel):
+            raise Fehler(f'{wo}: Taste {n}: Nummer der Kurzwahl ungültig (nur Ziffern, +, * und #).')
+        name = _name(t.get('name'), f'{wo}: Taste {n}: Beschriftung', 20) or (namen[ziel] if art == 'blf' else ziel)
+        out.append({'art': art, 'ziel': ziel, 'name': name[:20]})
+    while out and out[-1]['art'] == 'leer':
+        out.pop()
+    return out
+
+
 def transports(text: str) -> str:
     """Abschnitte der Transporte: ändern sie sich, muss Asterisk neu starten (PJSIP lädt Transporte nicht neu)."""
     return '\n'.join(re.findall(r'^\[transport-[^\]]+\][^\[]*', text, flags=re.M))
@@ -1200,16 +1259,37 @@ SNOM_VORLAGE = '''<?xml version="1.0" encoding="utf-8"?>
     <user_pass idx="1" perm="R">{passwort}</user_pass>
     <language perm="">Deutsch</language>
     <timezone perm="">GER+1</timezone>
-    <tone_scheme perm="">GER</tone_scheme>
-  </phone-settings>
+    <tone_scheme perm="">GER</tone_scheme>{update}
+  </phone-settings>{tasten}{firmware}
 </settings>
 '''
 
 
-def snom_datei(x: dict) -> str:
-    """Einstellungsdatei eines Snom-Telefons (D7xx). Der Platzhalter {{HOST}} setzt der Dienst aus der Adresse ein, unter der das Telefon ihn erreicht."""
-    from xml.sax.saxutils import escape
-    return SNOM_VORLAGE.format(name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']))
+def firmware_ordner() -> Path:
+    """Firmware-Dateien der Telefone, je Modell eine (<Daten>/firmware/<MODELL>.bin); hochgeladen von einem Admin, ausgeliefert von lib/prov-dienst."""
+    return DATA / 'firmware'
+
+
+def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '') -> str:
+    """Einstellungsdatei eines Snom-Telefons (D7xx). Der Platzhalter {{HOST}} setzt der Dienst aus der Adresse ein, unter der das Telefon ihn erreicht.
+    Tasten: BLF (Lampe einer Nebenstelle) und Kurzwahl; Firmware: Adresse der Datei des Modells, wenn eine hochgeladen ist."""
+    from xml.sax.saxutils import escape, quoteattr
+    zeilen = ''
+    for i, t in enumerate(tasten or []):
+        if t['art'] == 'leer' or (t['art'] == 'warteschlange' and not x.get('warteschlange')):
+            continue
+        if t['art'] == 'warteschlange':
+            t = {**t, 'art': 'blf', 'ziel': WS_CODE + x['nummer']}
+        wert = f'blf sip:{t["ziel"]}@{{{{HOST}}}}' if t['art'] == 'blf' else f'speed {t["ziel"]}'
+        zeilen += f'\n    <fkey idx="{i}" context="active" label={quoteattr(t["name"])} perm="">{escape(wert)}</fkey>'
+    block = f'\n  <functionKeys e="2">{zeilen}\n  </functionKeys>' if zeilen else ''
+    firmware = update = ''
+    modell = x.get('modell') or ''
+    if modell and schluessel and (firmware_ordner() / f'{modell}.bin').is_file():
+        firmware = (f'\n  <firmware-settings e="2">\n    <firmware perm="">http://{{{{HOST}}}}:{PROV_PORT}/{schluessel}/firmware/{modell}.bin</firmware>'
+                    '\n  </firmware-settings>')
+        update = '\n    <update_policy perm="">auto_update</update_policy>'
+    return SNOM_VORLAGE.format(name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware=firmware, update=update)
 
 
 def provisionierung_schreiben(c: dict) -> list[str]:
@@ -1220,7 +1300,7 @@ def provisionierung_schreiben(c: dict) -> list[str]:
     if pv['aktiv']:
         for x in c['nebenstellen']:
             if x['mac']:
-                wanted[root / pv['schluessel'] / f'{x["mac"]}.xml'] = snom_datei(x)
+                wanted[root / pv['schluessel'] / f'{x["mac"]}.xml'] = snom_datei(x, c['tasten'] if x['tasten'] is None else x['tasten'], pv['schluessel'])
     written = []
     if root.is_dir():
         for folder in root.iterdir():

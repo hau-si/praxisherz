@@ -1,8 +1,13 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.265
+## 0.22.0-beta.266
 
 - Mitgeliefertes Modul Fragebogen 0.1.0-beta.62: „Neuen Fragebogen schicken“ als Liste mit festen Versandknöpfen rechts (siehe `modules/fragebogen/RELEASE.md`). Basis selbst unverändert.
+
+## 0.22.0-beta.265
+
+- Suche der Seitenleiste findet die neuen Einstellungen des Telefons (Tasten, Kurzwahl, Lampe/BLF, Warteschlange an/ab, Firmware); Eintrag unter
+  „Neu in Praxisherz“. Gehört zu Telefon 0.1.0-beta.92.
 
 ## 0.22.0-beta.264
 

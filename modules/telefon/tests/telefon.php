@@ -284,6 +284,19 @@ check(Anrufe::meinTelefon($amPlatz('carla', 'p1'), $cfgA) === '', 'Hot Desking: 
 check(str_contains(Anrufe::waehlen($k, $cfgA, '+49 30 1234567'), 'Telefon 203 klingelt'), 'Wählen');
 check($gesendet[0][0] === 'Originate' && $gesendet[0][1]['Channel'] === 'PJSIP/203' && $gesendet[0][1]['Exten'] === '0301234567' && $gesendet[0][1]['Context'] === 'kfx-phone-local', 'Originate-Auftrag');
 wirft(fn() => Anrufe::waehlen($k, $cfgA, '0301234567;Hangup'), 'Ungültige Nummer');
+// Warteschlange an/ab: Zustand aus QueueStatus, Umschalten für das eigene Telefon (wie die Taste am Telefon)
+$mit = Anrufe::auswerten($neb, $kan, $ger, [['event' => 'QueueMember', 'queue' => 'praxis', 'location' => 'PJSIP/201', 'stateinterface' => 'PJSIP/201', 'paused' => '0'],
+    ['event' => 'QueueMember', 'queue' => 'praxis', 'location' => 'PJSIP/203', 'stateinterface' => 'PJSIP/203', 'paused' => '1'], ['event' => 'QueueMember', 'queue' => 'andere', 'location' => 'PJSIP/204', 'paused' => '1']]);
+check(array_column($mit['telefone'], 'schlange') === ['an', '', 'ab', ''], 'Warteschlange: angemeldet, abgemeldet, kein Mitglied');
+$gesendet = [];
+check(str_contains(Anrufe::warteschlange($k, $cfgA, false), 'Telefon 203 ist von der Warteschlange abgemeldet') && $gesendet[0] === ['QueuePause', ['Interface' => 'PJSIP/203', 'Paused' => 'true', 'Reason' => 'Praxisherz']], 'Warteschlange abmelden');
+check(str_contains(Anrufe::warteschlange($k, $cfgA, true), 'angemeldet') && $gesendet[1][1]['Paused'] === 'false', 'Warteschlange anmelden');
+Anrufe::$ami = fn() => [['response' => 'Error', 'message' => 'Interface not found']];
+$abgelehnt = ''; try { Anrufe::warteschlange($k, $cfgA, false); } catch (RuntimeException $e) { $abgelehnt = $e->getMessage(); }
+check(str_contains($abgelehnt, 'gehört nicht zur Warteschlange'), 'Telefon nicht in der Warteschlange');
+$html = Ansicht::anrufe(['laeuft' => true] + $mit, $cfgA, 'x', true, '203', null, null, null, '', 'ab');
+check(str_contains($html, 'name="aktion" value="warteschlange"') && str_contains($html, 'Warteschlange: abgemeldet') && str_contains($html, 'name="an" value="1"') && str_contains($html, '>Anmelden</button>'), 'Knopf Warteschlange an/ab');
+check(!str_contains(Ansicht::anrufe(['laeuft' => true] + $mit, $cfgA, 'x', true, '203', null, null), 'value="warteschlange"'), 'Ohne Recht oder Mitgliedschaft kein Knopf');
 Anrufe::$ami = null;
 // Seite „Telefonanlage“ für Admins: offene Kanäle (ohne Rufnummern) und Knopf mit Rückfrage.
 $html = Ansicht::uebersicht(Anlage::laden(), ['laeuft' => true, 'gespraeche' => 2], true, false, null, null, '/anlage',
