@@ -132,6 +132,9 @@ def _agent_server(names: list[str], pq: bool) -> list[str]:
             '    ssl_verify_client optional_no_ca;', '    server_tokens off;', '    ignore_invalid_headers on;', '    underscores_in_headers off;',
             '    client_max_body_size 1m;', '    access_log off;', '',
             f'    location ~ {AGENT_PFADE} {{'] + _fastcgi_common() + [
+            '        # Das Programm (Selbstaktualisierung) gepackt schicken: halbe Datenmenge über langsame Leitungen (VPN); Go entpackt von selbst.',
+            '        # Nur application/octet-stream – die JSON-Antworten mit Zugangsdaten bleiben ungepackt (kein BREACH).',
+            '        gzip on;', '        gzip_types application/octet-stream;', '        gzip_min_length 1024;', '        gzip_comp_level 6;',
             '        fastcgi_param KIENZLE_AGENT_ZERT $ssl_client_escaped_cert;', f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;',
             f'        fastcgi_pass unix:{CORE_SOCKET};', '    }', '    location / { return 404; }', '}', '']
 

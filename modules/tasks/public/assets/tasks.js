@@ -358,3 +358,83 @@
   zeichnen();
   weiter();
 })();
+
+// Vorrat → „Artikel hinzufügen“: Kacheln der Bestellartikel filtern, Bestellartikel in leere Felder übernehmen,
+// „Packung scannen“ liest Ablaufdatum und Charge über /tasks/vorrat/lesen und trägt sie ein (ohne Skript erledigt das der Server beim Speichern).
+(() => {
+  'use strict';
+  const csrf = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+  const codeartig = (text) => /artikel=\d+/.test(text) || /^(\]|\[\)>|-?\d{7,}$|01\d{14})/.test(text) || /[␝␞\u001d]/.test(text);
+  const suche = document.querySelector('input[data-vneu-suche]');
+  if (suche) {
+    const nichts = document.querySelector('[data-vneu-nichts]');
+    const filtern = () => {
+      const text = suche.value.trim();
+      const woerter = codeartig(text) ? [] : text.toLowerCase().split(/\s+/).filter(Boolean);
+      let treffer = 0;
+      document.querySelectorAll('.tk-vneu-kacheln .tk-kachel[data-suche]').forEach((k) => {
+        const an = woerter.every((w) => k.dataset.suche.includes(w));
+        k.hidden = !an;
+        if (an) treffer += 1;
+      });
+      document.querySelectorAll('[data-vneu-gruppe]').forEach((g) => { g.hidden = !g.querySelector('.tk-kachel[data-suche]:not([hidden])'); });
+      if (nichts) nichts.hidden = treffer > 0;
+    };
+    suche.addEventListener('input', filtern);
+    // „Enter“ schickt nur Codes ab (QR-Etikett, Packung); beim Tippen öffnet es den einzigen Treffer
+    suche.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || codeartig(suche.value.trim())) return;
+      e.preventDefault();
+      const sichtbar = [...document.querySelectorAll('.tk-vneu-kacheln .tk-kachel[data-suche]:not([hidden]) a')];
+      if (sichtbar.length === 1) window.location.href = sichtbar[0].href;
+    });
+  }
+
+  const wahl = document.querySelector('select[data-artikel-wahl]');
+  if (wahl) {
+    let zuletzt = '';
+    wahl.addEventListener('change', () => {
+      const opt = wahl.selectedOptions[0];
+      const form = wahl.form;
+      const name = form.querySelector('input[name="name"]');
+      if (!opt || opt.value === '0') return;
+      // Nur leere oder zuvor übernommene Namen ersetzen, nie etwas von Hand Eingetragenes
+      if (name && (name.value.trim() === '' || name.value === zuletzt)) { name.value = opt.dataset.name || ''; zuletzt = name.value; name.classList.add('tk-auto'); }
+      const ssb = form.querySelector('input[name="ssb"]');
+      if (ssb && opt.dataset.ssb === '1') ssb.checked = true;
+    });
+  }
+
+  document.querySelectorAll('input[data-scan-lesen]').forEach((feld) => {
+    const form = feld.form;
+    const stand = form.querySelector('[data-scan-stand]');
+    const zeigen = (text, art) => { if (!stand) return; stand.textContent = text; stand.className = 'tk-vneu-stand ' + art; stand.hidden = false; };
+    const setzen = (name, wert) => {
+      const f = form.querySelector('[name="' + name + '"]');
+      if (!f || wert === '') return;
+      f.value = wert;
+      f.classList.add('tk-auto');
+    };
+    feld.addEventListener('focus', () => feld.select());
+    feld.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const code = feld.value.trim();
+      if (code === '') return;
+      zeigen('Wird gelesen …', '');
+      fetch(feld.dataset.scanLesen, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Kienzle-Csrf': csrf },
+        body: JSON.stringify({ code, artikel: Number(feld.dataset.artikel || 0) }) })
+        .then((r) => r.json())
+        .then((d) => {
+          if (!d.ok) { zeigen(d.text || d.error || 'Der Code war nicht lesbar.', 'fehler'); feld.select(); return; }
+          feld.value = d.schluessel;
+          setzen('ablauf', d.ablauf);
+          setzen('charge', d.charge);
+          zeigen((d.anderer ? 'Achtung: Dieser Code gehört zum Bestellartikel „' + d.anderer + '“. ' : '') + d.text, d.anderer || d.unsicher || !d.ablauf ? 'warn' : 'ok');
+          const weiter = form.querySelector(d.ablauf ? '[name="menge"]' : '[name="ablauf"]');
+          if (weiter) weiter.focus();
+        })
+        .catch(() => zeigen('Keine Verbindung. Ablaufdatum und Charge werden beim Speichern aus dem Code gelesen.', 'warn'));
+    });
+  });
+})();

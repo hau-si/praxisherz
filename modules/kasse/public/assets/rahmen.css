@@ -114,7 +114,7 @@ button.pk-marke:disabled, button.pk-name:disabled { opacity: 1; }
 .versand-leiste { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 2px; flex-wrap: wrap; }
 .versand-leiste[hidden] { display: none; }
 .versand-wahl { width: 18px; height: 18px; margin: 0 2px 0 0; cursor: pointer; }
-.tag.versand-weg { display: inline-flex; align-items: center; gap: 4px; }
+.tag.versand-weg { display: inline-flex; align-items: center; gap: 4px; background: transparent; color: #5c6e69; border: 1px dashed #5c6e69; font-weight: 400; }   /* nur geplant, nicht verschickt */
 /* Abzeichen am Patientennamen: hinterlegter Versandweg der Rechnung (grün) oder „? Versand“ (nichts hinterlegt). */
 .pk-versand { display: inline-block; align-self: flex-start; margin-top: 3px; white-space: nowrap; }
 .pk-versand { border: 0; font: inherit; cursor: pointer; }

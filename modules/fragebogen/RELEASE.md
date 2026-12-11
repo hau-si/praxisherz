@@ -1,5 +1,12 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.50
+
+- **Neues Muster „Aufnahmebogen Vertretung“ (Wunsch des Nutzers):** `muster/vertretung.json` (Kürzel FBV, Symbol Checkliste) für Patienten, die zur
+  Vertretung kommen – nur das Wichtigste: Anlass, eigene Praxis, Telefon und E-Mail (beide Pflicht), Schwangerschaft (nur Frauen), Erkrankungen, Medikamente,
+  Allergien, Sonstiges, Datenschutzhinweis und Unterschrift; mit englischer und ukrainischer Fassung. Vorhandene Installationen bekommen es einmal
+  ausgeschaltet dazu (`Boegen::musterAnlegen`). Datenschutztext nicht rechtlich geprüft; nicht mit T2med, nicht auf der VM.
+
 ## 0.1.0-beta.49
 
 - **„Sonstiges“ mit Textfeld bei Auswahl und Mehrfachauswahl (Wunsch des Nutzers):** Haken „Zusätzlich ‚Sonstiges‘ mit Textfeld anzeigen“ im Editor

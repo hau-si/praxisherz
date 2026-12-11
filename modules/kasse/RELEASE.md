@@ -1,6 +1,6 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
-## 2.3.4-beta.112
+## 2.3.4-beta.114
 
 - **Schneller Start aus T2med (Wunsch des Nutzers: Patientenaufruf dauert teils 10 s):**
   - Der Starter bekommt den Startlink sofort (`App::launchVorbereiten` legt einen Platzhalter-Besuch mit `laedt = 1` an); den Patienten lädt derselbe
@@ -16,6 +16,16 @@
     (höchstens 30, nie Patient, Kontext oder Token; `Aufrufzeiten`). Anzeige unter Einstellungen → T2med („Dauer der letzten Patientenaufrufe“).
   - DB 34 (`visits.laedt|ladefehler|kontakt_cipher|kontakt_at`). Test `tests/schnellstart.php`.
   - Nicht auf der VM, nicht gegen echtes T2med und nicht mit echtem Starter am PC geprüft.
+
+## 2.3.4-beta.113
+
+- Kennung gegenüber T2med (User-Agent) heißt jetzt `praxisherz-kasse/<Version>` statt `kienzle-kasse/…`. Wunsch des Nutzers 11.12.2026. Nicht gegen echtes T2med bzw. den echten SIP-Anbieter geprüft.
+
+## 2.3.4-beta.112
+
+- Startseite, Sammelversand (Frage des Nutzers): Die Marke des vorgesehenen Versandwegs heißt jetzt „geplant: Post“ bzw. „geplant: E-Mail“, grau mit
+  gestricheltem Rand, und erklärt beim Darüberfahren, dass noch nichts verschickt ist und ob der Weg beim Patienten gespeichert ist oder aus der Einstellung
+  „Sammelversand: Patienten ohne gespeicherten Versandweg“ kommt. Vorher sah „Post“ aus wie „verschickt“. Nur die Anzeige geändert; nicht auf der VM geprüft.
 
 ## 2.3.4-beta.111
 

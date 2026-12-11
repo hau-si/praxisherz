@@ -1,0 +1,131 @@
+<?php
+declare(strict_types=1);
+// Modul tasks: Abläufe (Schritte nacheinander, Durchgänge, Rechnung mit Vorschlägen, Fälligkeit je Schritt, mitgelieferter Ablauf). Nur erfundene Daten.
+require dirname(__DIR__) . '/src/bootstrap.php';
+use KienzleTasks\{Ablaeufe, Aufgaben, Speicher};
+
+function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
+$dir = sys_get_temp_dir() . '/tasks-ablauf-' . bin2hex(random_bytes(4));
+mkdir($dir, 0700, true);
+register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
+Speicher::$data = $dir;
+$anna = ['login' => 'anna', 'name' => 'Anna Muster'];
+$ben = ['login' => 'ben', 'name' => 'Ben Beispiel'];
+$impf = (int)array_values(array_filter(Aufgaben::funktionen(), fn($f) => $f['name'] === 'Impfmanagement'))[0]['id'];
+
+// Mitgelieferter Ablauf: einmal angelegt, der Funktion Impfmanagement zugeordnet, Beginn = letzter 01.12.
+Ablaeufe::musterAnlegen('2026-11-15');
+$l = Ablaeufe::liste();
+check(count($l) === 1 && $l[0]['muster'] === 'grippe' && $l[0]['art'] === 'funktion' && (int)$l[0]['ziel'] === $impf && (int)$l[0]['aktiv'] === 1 && $l[0]['start'] === '2025-12-01', 'Grippe-Ablauf angelegt');
+$g = $l[0];
+$gs = Ablaeufe::schritte((int)$g['id']);
+check(array_column($gs, 'art') === ['zahl', 'zahl', 'rechnung', 'link', 'text', 'haken'] && $gs[2]['quellen'] === $gs[0]['id'] . ',' . $gs[1]['id'] && $gs[2]['vorschlaege'] === '0;+5 %;+10 %'
+    && (int)$gs[2]['runden'] === 10 && $gs[5]['faellig'] === 'datum:08-01:1' && $gs[3]['link'] === '', 'Schritte des Grippe-Ablaufs');
+Ablaeufe::loeschen((int)$g['id']);
+check(Ablaeufe::liste() === [], 'gelöschter mitgelieferter Ablauf kommt nicht wieder');
+$gid = Ablaeufe::musterUebernehmen('grippe', 'alle', '2026-12-11');
+check(Ablaeufe::ablauf($gid)['art'] === 'alle' && Ablaeufe::ablauf($gid)['start'] === '2026-12-01', 'neu übernommen für alle');
+check(fehler(fn() => Ablaeufe::musterUebernehmen('gibtsnicht'), 'Vorlage'), 'unbekannte Vorlage');
+Ablaeufe::loeschen($gid);
+Ablaeufe::$musterAn = false;
+
+// Durchgänge
+check(Ablaeufe::plusMonate('2026-01-31', 1) === '2026-02-28' && Ablaeufe::plusMonate('2026-12-01', -12) === '2025-12-01' && Ablaeufe::plusMonate('2026-11-15', 3) === '2027-02-15', 'Monate addieren');
+$j = ['start' => '2025-12-01', 'intervall' => 'jahr'];
+check(Ablaeufe::durchgang($j, '2025-11-30') === null && Ablaeufe::durchgang($j, '2026-11-30') === ['schluessel' => '2025-12-01', 'von' => '2025-12-01', 'bis' => '2026-11-30']
+    && Ablaeufe::durchgang($j, '2026-12-01')['schluessel'] === '2026-12-01', 'jährlicher Durchgang');
+check(Ablaeufe::durchgang(['start' => '2026-01-15', 'intervall' => 'quartal'], '2026-07-14')['schluessel'] === '2026-04-15' && Ablaeufe::durchgang(['start' => '2026-01-15', 'intervall' => 'monat'], '2026-03-15')['schluessel'] === '2026-03-15', 'Quartal und Monat');
+check(Ablaeufe::durchgang(['start' => '2026-05-01', 'intervall' => 'einmal'], '2030-01-01')['schluessel'] === '2026-05-01', 'einmalig');
+
+// Vorschläge und Runden
+check(Ablaeufe::vorschlaege('gleich; +5; +10 %; -2,5%') === [['art' => 'plus', 'z' => 0.0], ['art' => 'plus', 'z' => 5.0], ['art' => 'prozent', 'z' => 10.0], ['art' => 'prozent', 'z' => -2.5]], 'Vorschläge lesen');
+check(fehler(fn() => Ablaeufe::vorschlaege('mehr'), 'Vorschläge') && fehler(fn() => Ablaeufe::vorschlaege('1;2;3;4;5;6;7'), 'Höchstens'), 'falsche Vorschläge');
+check(Ablaeufe::runden(209, 10) === 210.0 && Ablaeufe::runden(210, 10) === 210.0 && Ablaeufe::runden(97.65, 0) === 98.0 && Ablaeufe::runden(209.0000000001, 10) === 210.0, 'aufrunden');
+check(Ablaeufe::rechenweg(190, ['art' => 'prozent', 'z' => 10], 10) === '190 + 10 % = 209 → auf volle 10 aufgerundet: 210' && Ablaeufe::rechenweg(200, ['art' => 'plus', 'z' => 0], 10) === '200', 'Rechenweg');
+check(Ablaeufe::vorschlagText(['art' => 'plus', 'z' => 0.0]) === 'gleich viel' && Ablaeufe::vorschlagText(['art' => 'prozent', 'z' => -5.0]) === '−5 %', 'Vorschlag als Text');
+
+// Eigener Ablauf im Editor
+check(fehler(fn() => Ablaeufe::speichern(0, ['titel' => 'X', 'ziel' => 'platz:999', 'intervall' => 'jahr', 'start' => '2026-01-01']), 'Zuständig'), 'unbekannter Arbeitsplatz');
+check(fehler(fn() => Ablaeufe::speichern(0, ['titel' => 'X', 'ziel' => 'alle', 'intervall' => 'woche', 'start' => '2026-01-01']), 'Wiederholung'), 'unbekannte Wiederholung');
+$a = Ablaeufe::speichern(0, ['titel' => 'Hygieneplan prüfen', 'ziel' => "funktion:$impf", 'intervall' => 'jahr', 'start' => '2026-01-01']);
+$s1 = Ablaeufe::schrittSpeichern($a, 0, ['titel' => 'Zählen A', 'art' => 'zahl', 'einheit' => 'Stück']);
+$s2 = Ablaeufe::schrittSpeichern($a, 0, ['titel' => 'Text', 'art' => 'text']);
+$s3 = Ablaeufe::schrittSpeichern($a, 0, ['titel' => 'Zählen B', 'art' => 'zahl']);
+check(fehler(fn() => Ablaeufe::schrittSpeichern($a, 0, ['titel' => 'R', 'art' => 'rechnung', 'quellen' => [(string)$s2]]), 'Grundlage'), 'Rechnung braucht frühere Zahl');
+$s4 = Ablaeufe::schrittSpeichern($a, 0, ['titel' => 'Menge', 'art' => 'rechnung', 'quellen' => [(string)$s1, (string)$s3, (string)$s2, '9999'], 'zusammen' => '1', 'vorschlaege' => '0; +10 %', 'runden' => '5', 'faellig_art' => 'tage', 'faellig_tage' => '3']);
+check(Ablaeufe::schritte($a)[3]['quellen'] === "$s1,$s3" && Ablaeufe::schritte($a)[3]['faellig'] === 'tage:3' && Ablaeufe::schritte($a)[3]['vorschlaege'] === '0;+10 %', 'Rechnung gespeichert (nur frühere Zahlen)');
+check(fehler(fn() => Ablaeufe::schrittSpeichern($a, 0, ['titel' => 'L', 'art' => 'link', 'link' => 'http://example.org']), 'https://'), 'Link nur https');
+check(fehler(fn() => Ablaeufe::schrittSpeichern($a, 0, ['titel' => 'D', 'art' => 'haken', 'faellig_art' => 'datum', 'faellig_datum' => '31.02.']), 'Tag und Monat'), 'falsches Datum');
+check(fehler(fn() => Ablaeufe::schrittSpeichern($a, 0, ['titel' => 'D', 'art' => 'haken', 'faellig_art' => 'tage', 'faellig_tage' => '0']), 'Tage'), 'falsche Tage');
+$s5 = Ablaeufe::schrittSpeichern($a, 0, ['titel' => 'Portal', 'art' => 'link', 'link' => 'https://portal.example.org/meldung', 'faellig_art' => 'datum', 'faellig_datum' => '1.3.', 'faellig_jahr' => '1']);
+check(Ablaeufe::schritte($a)[4]['faellig'] === 'datum:03-01:1' && Ablaeufe::faelligText('datum:03-01:1') === 'ab 01.03. im Folgejahr' && Ablaeufe::faelligText('tage:3') === '3 Tage nach dem vorigen Schritt', 'festes Datum im Folgejahr');
+// Verschieben: Zählen B hinter die Rechnung ⇒ fällt aus deren Grundlage
+Ablaeufe::schrittSchieben($a, $s3, 1);
+check(array_column(Ablaeufe::schritte($a), 'id') === array_map('strval', [$s1, $s2, $s4, $s3, $s5]) || array_map('intval', array_column(Ablaeufe::schritte($a), 'id')) === [$s1, $s2, $s4, $s3, $s5], 'verschoben');
+check(Ablaeufe::schritte($a)[2]['quellen'] === (string)$s1, 'Grundlage hinter der Rechnung entfernt');
+Ablaeufe::schrittSchieben($a, $s3, -1);
+Ablaeufe::schrittSpeichern($a, $s4, ['titel' => 'Menge', 'art' => 'rechnung', 'quellen' => [(string)$s1, (string)$s3], 'zusammen' => '1', 'vorschlaege' => '0; +10 %', 'runden' => '5', 'faellig_art' => 'tage', 'faellig_tage' => '3']);
+
+// Abarbeiten
+$ab = Ablaeufe::ablauf($a);
+check(Ablaeufe::fuer($ab, 0, [$impf]) && !Ablaeufe::fuer($ab, 0, []) && Ablaeufe::fuer($ab, 0, [], true), 'zuständig über die Funktion, Praxisleitung sieht alle');
+check(Ablaeufe::offeneLaeufe($ab, '2026-12-11') === ['2026-01-01'] && Ablaeufe::lauf($a, '2026-01-01') === null, 'laufender Durchgang erst beim ersten Schritt gespeichert');
+$st = Ablaeufe::stand($ab, '2026-01-01', '2026-12-11');
+check($st['aktuell'] === 0 && $st['bereit'] && array_column($st['schritte'], 'status') === ['aktuell', 'spaeter', 'spaeter', 'spaeter', 'spaeter'] && $st['schritte'][4]['ab'] === '2027-03-01', 'Stand am Anfang');
+check(fehler(fn() => Ablaeufe::erledigen($ab, '2026-01-01', $s2, ['text' => 'x'], $anna, null, '2026-12-11'), 'zuerst'), 'nicht vor dem vorigen Schritt');
+check(fehler(fn() => Ablaeufe::erledigen($ab, '2026-01-01', $s1, ['wert' => ''], $anna, null, '2026-12-11'), 'Zahl'), 'Zahl ist Pflicht');
+check(fehler(fn() => Ablaeufe::erledigen($ab, '2020-01-01', $s1, ['wert' => '3'], $anna, null, '2026-12-11'), 'Durchgang'), 'fremder Durchgang');
+$t0 = (int)strtotime('2026-12-11 09:00');
+Ablaeufe::erledigen($ab, '2026-01-01', $s1, ['wert' => '12'], $anna, $t0, '2026-12-11');
+check(fehler(fn() => Ablaeufe::erledigen($ab, '2026-01-01', $s2, ['text' => ''], $anna, $t0, '2026-12-11'), 'Text'), 'Text ist Pflicht');
+Ablaeufe::erledigen($ab, '2026-01-01', $s2, ['text' => 'alles da'], $anna, $t0, '2026-12-11');
+$e = Ablaeufe::erledigen($ab, '2026-01-01', $s3, ['wert' => '7,5'], $ben, $t0 + 60, '2026-12-11');
+check($e === ['fertig' => false, 'naechster' => $s4], 'nächster Schritt');
+$st = Ablaeufe::stand($ab, '2026-01-01', '2026-12-11');
+check($st['schritte'][3]['status'] === 'wartet' && $st['schritte'][3]['ab'] === '2026-12-14' && !$st['bereit'], 'Rechnung erst 3 Tage nach dem vorigen Schritt');
+check(fehler(fn() => Ablaeufe::erledigen($ab, '2026-01-01', $s4, ['wahl' => '0'], $anna, $t0, '2026-12-11'), 'ab 14.12.2026'), 'wartender Schritt nicht vorher');
+$z = Ablaeufe::rechenzeilen($st['schritte'][3], array_column($st['schritte'], null, 'id'), [$s1 => 12.0, $s3 => 7.5]);
+check($z === [['titel' => 'Zählen A + Zählen B', 'basis' => 19.5, 'ergebnisse' => [20.0, 25.0]]], 'Rechnung zusammengezählt');
+check(fehler(fn() => Ablaeufe::erledigen($ab, '2026-01-01', $s4, ['wahl' => '7'], $anna, $t0, '2026-12-15'), 'Vorschlag'), 'unbekannter Vorschlag');
+check(fehler(fn() => Ablaeufe::erledigen($ab, '2026-01-01', $s4, ['wahl' => 'eigen', 'eigen' => []], $anna, $t0, '2026-12-15'), 'eigene Zahl'), 'eigene Zahl fehlt');
+Ablaeufe::erledigen($ab, '2026-01-01', $s4, ['wahl' => '1', 'text' => 'wie besprochen'], $anna, (int)strtotime('2026-12-15 10:00'), '2026-12-15');
+$st = Ablaeufe::stand($ab, '2026-01-01', '2026-12-15');
+check((float)$st['schritte'][3]['wert']['wert'] === 25.0 && Ablaeufe::wertText($st['schritte'][3], $st['schritte'][3]['wert']) === '25 (+10 %)' && $st['schritte'][4]['status'] === 'wartet', 'Rechnung gespeichert');
+// Ändern behält den ersten Zeitpunkt; nur der letzte Schritt lässt sich zurücknehmen, nur eigener oder von der Praxisleitung
+Ablaeufe::erledigen($ab, '2026-01-01', $s1, ['wert' => '13'], $anna, $t0 + 999, '2026-12-15');
+$w = Ablaeufe::stand($ab, '2026-01-01', '2026-12-15')['schritte'][0]['wert'];
+check((float)$w['wert'] === 13.0 && (int)$w['zeit'] === $t0 && (int)$w['geaendert'] === $t0 + 999, 'erledigter Schritt geändert');
+check(fehler(fn() => Ablaeufe::zuruecknehmen($ab, '2026-01-01', $s1, $anna, false), 'zuletzt'), 'nur der letzte Schritt');
+check(fehler(fn() => Ablaeufe::zuruecknehmen($ab, '2026-01-01', $s4, $ben, false), 'jemand anderes'), 'fremder Schritt');
+Ablaeufe::zuruecknehmen($ab, '2026-01-01', $s4, $ben, true);
+check(Ablaeufe::stand($ab, '2026-01-01', '2026-12-15')['aktuell'] === 3, 'zurückgenommen');
+Ablaeufe::erledigen($ab, '2026-01-01', $s4, ['wahl' => 'eigen', 'eigen' => ['30']], $anna, (int)strtotime('2026-12-15 10:00'), '2026-12-15');
+check(Ablaeufe::wertText(Ablaeufe::schritte($a)[3], Ablaeufe::stand($ab, '2026-01-01', '2026-12-15')['schritte'][3]['wert']) === '30 (eigene Zahl)', 'eigene Zahl');
+// Nächster Durchgang beginnt, der alte wartet noch auf das Datum im Folgejahr: beide offen
+check(Ablaeufe::offeneLaeufe($ab, '2027-01-05') === ['2026-01-01', '2027-01-01'], 'alter und neuer Durchgang offen');
+check(count(Ablaeufe::meine(0, [$impf], false, '2027-01-05')) === 2 && Ablaeufe::meine(0, [], false, '2027-01-05') === [], 'meine Abläufe');
+$e = Ablaeufe::erledigen($ab, '2026-01-01', $s5, [], $ben, (int)strtotime('2027-03-02 08:00'), '2027-03-02');
+check($e['fertig'] && (int)Ablaeufe::lauf($a, '2026-01-01')['fertig'] > 0 && Ablaeufe::offeneLaeufe($ab, '2027-03-02') === ['2027-01-01'], 'Durchgang abgeschlossen');
+check((float)Ablaeufe::vorher($a, $s1, '2027-01-01')['wert'] === 13.0 && Ablaeufe::vorher($a, $s1, '2026-01-01') === null, 'Wert des letzten Durchgangs');
+// Ausgeschaltet: nirgends offen, nicht abarbeitbar
+Ablaeufe::einschalten($a, false);
+check(Ablaeufe::meine(0, [$impf], false, '2027-03-02') === [] && fehler(fn() => Ablaeufe::erledigen(Ablaeufe::ablauf($a), '2027-01-01', $s1, ['wert' => '1'], $anna), 'ausgeschaltet'), 'ausgeschaltet');
+// Schritt löschen nimmt ihn aus der Grundlage; Ablauf löschen entfernt alles
+Ablaeufe::schrittLoeschen($a, $s3);
+check(Ablaeufe::schritte($a)[2]['quellen'] === (string)$s1, 'gelöschter Schritt aus der Grundlage entfernt');
+Ablaeufe::loeschen($a);
+check((int)Speicher::pdo()->query('SELECT COUNT(*) FROM ablauf_werte')->fetchColumn() === 0 && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM ablauf_schritte')->fetchColumn() === 0, 'Ablauf mit allem gelöscht');
+// Grippe-Ablauf: je Altersgruppe getrennt, immer auf 10 aufgerundet
+Ablaeufe::$musterAn = true;
+$gid = Ablaeufe::musterUebernehmen('grippe', "funktion:$impf", '2026-12-11');
+$gab = Ablaeufe::ablauf($gid);
+$gs = array_map('intval', array_column(Ablaeufe::schritte($gid), 'id'));
+Ablaeufe::erledigen($gab, '2026-12-01', $gs[0], ['wert' => '190'], $anna, $t0, '2026-12-11');
+Ablaeufe::erledigen($gab, '2026-12-01', $gs[1], ['wert' => '93'], $anna, $t0, '2026-12-11');
+$st = Ablaeufe::stand($gab, '2026-12-01', '2026-12-11');
+check(array_column(Ablaeufe::rechenzeilen($st['schritte'][2], array_column($st['schritte'], null, 'id'), [$gs[0] => 190.0, $gs[1] => 93.0]), 'ergebnisse') === [[190.0, 200.0, 210.0], [100.0, 100.0, 110.0]], 'Grippe: gleich viel, +5 %, +10 %, aufgerundet auf 10');
+foreach ([[2, ['wahl' => '2']], [3, []], [4, ['text' => 'Firma Beispiel und Apotheke am Markt']]] as [$i, $d]) Ablaeufe::erledigen($gab, '2026-12-01', $gs[$i], $d, $anna, $t0, '2026-12-11');
+$st = Ablaeufe::stand($gab, '2026-12-01', '2026-12-11');
+check($st['schritte'][5]['status'] === 'wartet' && $st['schritte'][5]['ab'] === '2027-08-01' && Ablaeufe::wertText($st['schritte'][2], $st['schritte'][2]['wert']) === '210 Dosen, 110 Dosen (+10 %)', 'Grippe: SSB-Rezept ab 01.08. im Folgejahr');
+echo "tasks ablauf: in Ordnung\n";
