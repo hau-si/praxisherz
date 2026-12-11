@@ -183,6 +183,10 @@ Patientenbefragung im QM: Ergebnis nach Quartalen, Ziele mit Ampel, Maßnahmen:
 
 ![Aufgaben-Vorrat](docs/screenshots/tasks-vorrat.png)
 
+**Aufgaben – Abläufe:** Mehrschrittige Abläufe, die jedes Jahr oder Quartal wiederkommen (z. B. Grippeimpfstoff bestellen): Schritt für Schritt mit Zahlen, Rechnung und Fälligkeit.
+
+![Aufgaben-Abläufe](docs/screenshots/tasks-ablaeufe.png)
+
 **Personal:** Je Person eine Akte mit Vertragsständen, Gehalt nach Tarif, Fortbildungen, Gesprächen und Dokumenten. Die Fristenliste zeigt, was ansteht; jede Person sieht unter „Mein Bereich“ nur ihre eigenen Daten. Dazu Zeiterfassung mit Stempeluhr (Korrekturen der laufenden Woche gelten sofort, ältere gibt die Praxisleitung frei), Urlaub mit Stundenkonto und der Dienstplan, der bei zu kurzer Ruhezeit und zu langen Tagen oder Wochen warnt – auch vor dem Bestätigen eines Tauschs.
 
 ![Personal-Team](docs/screenshots/personal-team.png)
@@ -227,7 +231,7 @@ Patientenbefragung im QM: Ergebnis nach Quartalen, Ziele mit Ampel, Maßnahmen:
 
 ![Sono-Bausteine](docs/screenshots/sono-bausteine.png)
 
-**Telefon – Vorgänge:** Anrufer sprechen im Sprachmenü ihr Anliegen auf; die Spracherkennung (Whisper, auf dem Server) macht daraus eine Karte mit Name, Geburtsdatum, Rückrufnummer und Anliegen. Reiter Neu, In Bearbeitung, Erledigt und Papierkorb; „Übernehmen“, „Dringend“, Kommentare, Zurückrufen am eigenen Telefon und SMS an den Anrufer. Die Vorgänge liegen verschlüsselt auf dem Server, die Tonaufnahme lässt sich 14 Tage anhören.
+**Telefon – Startseite „Anliegen“:** Links die Anliegen, in der Mitte das gewählte Anliegen mit Patient, KI-Zusammenfassung und den nächsten Schritten als Reiter (In die Akte, Rücksprache, Kommentare), rechts Wählen, Warteschlange und Telefone in Echtzeit. Anrufer sprechen im Sprachmenü ihr Anliegen auf; die Spracherkennung (Whisper, auf dem Server) macht daraus eine Karte mit Name, Geburtsdatum, Rückrufnummer und Anliegen. Reiter Neu, In Bearbeitung, Erledigt und Papierkorb; „Übernehmen“, „Dringend“, Kommentare, Zurückrufen am eigenen Telefon und SMS an den Anrufer. Die Vorgänge liegen verschlüsselt auf dem Server, die Tonaufnahme lässt sich 14 Tage anhören.
 
 ![Telefon-Vorgänge](docs/screenshots/telefon-vorgaenge.png)
 
@@ -252,6 +256,10 @@ Patientenbefragung im QM: Ergebnis nach Quartalen, Ziele mit Ampel, Maßnahmen:
 **Telefon – Rufgruppen:** Welche Telefone bei Taste 1 (Normal) und Taste 9 (ROT: Krankenhäuser, Rettungsdienst, Kollegen) klingeln; ein Klick meldet ein Telefon an oder ab.
 
 ![Telefon-Rufgruppen](docs/screenshots/telefon-rufgruppen.png)
+
+**Telefon – Tasten und Kurzwahlen:** Die Funktionstasten der Snom-Telefone belegen Sie für alle Telefone gemeinsam oder je Telefon: Lampe einer Nebenstelle, Kurzwahl, Warteschlange an/ab, „Bitte nicht stören“, Rufumleitung, Anruf heranholen und Parkplätze.
+
+![Telefon-Tasten](docs/screenshots/telefon-tasten.png)
 
 **Telefon – Telefonbuch:** Feste Nummern wie Apotheken und Labor, dazu die Patienten aus einer Liste von T2med – zum Suchen, Anrufen und Bearbeiten. Ruft eine bekannte Nummer an, steht der Name am Telefon.
 

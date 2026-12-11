@@ -311,8 +311,10 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-tabs.an .tf-tabfeld > details { border: 0; padding: 0; margin: 0; background: none; }
 .tf-tabs.an .tf-tabfeld > details > summary { display: none; }
 .tf-tabs.an .tf-tabfeld > section { border: 0; padding: 0; margin: 0; }
-@media (max-width: 1250px) { .tf-arbeit.tf-drei { grid-template-columns: 320px minmax(0, 1fr); } .tf-arbeit.tf-drei > .tf-seite { grid-column: 1 / -1; grid-row: 1; position: static; max-height: none; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; } .tf-seite .tf-live { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); } }
+@media (max-width: 1560px) { .tf-arbeit.tf-drei { grid-template-columns: 320px minmax(0, 1fr); } .tf-arbeit.tf-drei > .tf-seite { grid-column: 1 / -1; grid-row: 1; position: static; max-height: none; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; } .tf-seite .tf-live { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); } }
 @media (max-width: 1000px) { .tf-arbeit.tf-drei { grid-template-columns: minmax(0, 1fr); } }
+/* Neben Liste und Seitenspalte ist die Mitte schmal: KI-Zusammenfassung dann über den Aufnahmen statt daneben. */
+@media (max-width: 1900px) { .tf-drei .tf-anl-zwei { grid-template-columns: minmax(0, 1fr); } .tf-drei .tf-anl-zwei > .tf-ki-box { order: -1; } }
 .tf-detail > .tf-patient h3 { display: flex; align-items: center; gap: 6px; }
 .tf-detail > .tf-patient .tf-kandidaten { margin: 4px 0; }
 .tf-detail > .tf-patient .tf-suchen { font-size: 13px; }
