@@ -1,5 +1,24 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.31
+
+- **Vorrat aus Bestellartikeln anlegen** (Wunsch des Nutzers 11.12.2026, Wahl: Entwurf C): „Artikel hinzufügen“ zeigt links alle Bestellartikel als
+  Kacheln nach Gruppen, mit Suche und dem Vermerk „hier: n×“ bzw. „noch nicht hier“. Ein Klick oder der Scan des QR-Etiketts wählt den Artikel
+  (auch im Scanfeld oben); rechts öffnet sich ein kurzes Formular mit Name, SSB und Verknüpfung vom Bestellartikel.
+- **Packung scannen mit Ablaufdatum:** Im Formular liest das Feld „Packung scannen“ den Code der Packung (`POST /tasks/vorrat/lesen`, JSON, schreibt nichts)
+  und trägt Ablaufdatum und Charge sofort ein; ohne Skript erledigt das der Server beim Speichern. Gehört der Code schon zu einem anderen
+  Bestellartikel, erscheint ein Hinweis. Hat der Bestellartikel noch keinen Packungscode, merkt Praxisherz sich den gescannten (dann geht auch
+  „Leer melden“ per Scan der Packung). Nach dem Speichern geht es zurück zur Kachelwahl für die nächste Packung.
+- „Artikel ohne Bestellartikel anlegen“ öffnet das bisherige Formular; dort steht die Auswahl des Bestellartikels jetzt oben und übernimmt Name und SSB in leere Felder.
+- Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht mit echtem Scanner und nicht auf der VM.
+
+## 0.1.0-beta.30
+
+- **Artikel anlegen und Etikett drucken:** Ist ein Etikettendrucker zugeordnet (Praxis → Drucker), hat „Artikel hinzufügen“ neben „Anlegen“
+  den Knopf „Anlegen und Etikett drucken“; das QR-Etikett geht dann sofort an den Etikettendrucker. Mit dem Häkchen „Etikett 2× drucken“
+  kommen zwei Etiketten; die letzte Wahl merkt sich Praxisherz je Person. Scheitert der Druck, bleibt der Artikel angelegt und eine Meldung nennt den Grund.
+- Nicht mit echtem Etikettendrucker und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.29
 
 - Beschreibung (`README.md`): Handscanner Inateck BCST-73 als getestet und empfohlen genannt (Angabe des Nutzers). Keine Änderung am Programm.

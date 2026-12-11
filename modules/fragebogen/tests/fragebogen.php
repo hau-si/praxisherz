@@ -20,30 +20,30 @@ $k = new KienzleModul('fragebogen', ['KIENZLE_BENUTZER' => 'anna'], "$dir/verbin
 // ---- Fragebögen ---------------------------------------------------------------------------------------------------------
 Boegen::musterAnlegen();
 $alle = Boegen::alle();
-check(count($alle) === 15 && count(Boegen::alle(true)) === 3, 'fünfzehn Muster; CAT und alle Muster aus Dateien ausgeschaltet');
+check(count($alle) === 16 && count(Boegen::alle(true)) === 3, 'sechzehn Muster; CAT und alle Muster aus Dateien ausgeschaltet');
 $titel = array_column($alle, 'titel');
 foreach (['Aufnahmebogen', 'Datenschutzerklärung', 'Gesundheitsuntersuchung', 'CAT-Test (COPD)', 'Aufnahmebogen (ausführlich)', 'Aufnahmebogen Privatpatienten', 'Rechnungsversand (Privatpatienten)', 'Reisemedizinische Beratung',
-    'Kopfschmerz-Fragebogen', 'ACT – Asthmakontrolltest', 'DMP Asthma – Verlaufsbogen', 'DMP COPD – Verlaufsbogen', 'DMP KHK – Verlaufsbogen', 'DMP Diabetes mellitus Typ 2 – Verlaufsbogen', 'DMP Osteoporose – Verlaufsbogen'] as $t) check(in_array($t, $titel, true), "Muster $t");
+    'Kopfschmerz-Fragebogen', 'ACT – Asthmakontrolltest', 'DMP Asthma – Verlaufsbogen', 'DMP COPD – Verlaufsbogen', 'DMP KHK – Verlaufsbogen', 'DMP Diabetes mellitus Typ 2 – Verlaufsbogen', 'DMP Osteoporose – Verlaufsbogen', 'Aufnahmebogen Vertretung'] as $t) check(in_array($t, $titel, true), "Muster $t");
 Boegen::loeschen($alle[0]['id']);
 Boegen::musterAnlegen();
-check(count(Boegen::alle()) === 14, 'gelöschte Muster kommen nicht wieder');
+check(count(Boegen::alle()) === 15, 'gelöschte Muster kommen nicht wieder');
 // Vorhandene Installation (Merkliste kennt nur die ersten beiden Dateien): neue Muster kommen einmal dazu, ausgeschaltet; Gelöschte und Vorhandene nicht wieder
 $mvWeg = array_values(array_filter(Boegen::alle(), fn($b) => in_array($b['muster'], ['reise', 'kopfschmerz', 'dmpkhk'], true)));
 foreach ($mvWeg as $b) Boegen::loeschen($b['id']);
 Speicher::setzen('muster_dateien', json_encode(['aufnahmelang', 'privat', 'dmpkhk', 'act']));
 Boegen::musterAnlegen();
 $mvDa = array_column(Boegen::alle(), 'aktiv', 'muster');
-check(count($mvWeg) === 3 && count(Boegen::alle()) === 13 && isset($mvDa['reise'], $mvDa['kopfschmerz']) && !isset($mvDa['dmpkhk']) && !isset($mvDa['act']) && !$mvDa['reise'] && json_decode(Speicher::wert('muster_dateien'), true) == array_merge(['aufnahmelang', 'privat', 'dmpkhk', 'act'], array_values(array_diff(Muster::DATEIEN, ['aufnahmelang', 'privat', 'dmpkhk', 'act']))),
+check(count($mvWeg) === 3 && count(Boegen::alle()) === 14 && isset($mvDa['reise'], $mvDa['kopfschmerz']) && !isset($mvDa['dmpkhk']) && !isset($mvDa['act']) && !$mvDa['reise'] && json_decode(Speicher::wert('muster_dateien'), true) == array_merge(['aufnahmelang', 'privat', 'dmpkhk', 'act'], array_values(array_diff(Muster::DATEIEN, ['aufnahmelang', 'privat', 'dmpkhk', 'act']))),
     'neue Muster kommen in vorhandene Installationen, jede Kennung einmal');
 Boegen::musterAnlegen();
-check(count(Boegen::alle()) === 13, 'kein zweites Mal');
+check(count(Boegen::alle()) === 14, 'kein zweites Mal');
 foreach (array_filter(Boegen::alle(), fn($b) => !in_array($b['muster'], ['aufnahme', 'datenschutz', 'checkup', 'cat', 'aufnahmelang', 'privat', ''], true)) as $b) Boegen::loeschen($b['id']);
 // Muster aus Dateien: vollständig lesbar, mit englischer Fassung für jeden Baustein, Bedingungen und Unterschriften bleiben erhalten
 check(array_keys(Muster::dateien()) === Muster::DATEIEN, 'alle Musterdateien lesbar');
 foreach (Muster::dateien() as $schluessel => $m) {
     $p = Boegen::pruefen($m);
     check(array_column($p['bausteine'], 'id') === array_column($m['bausteine'], 'id') && ($m['aktiv'] ?? true) === false && $p['kuerzel'] !== '' && mb_strlen($m['kurz']) <= 120 && mb_strlen($m['titel'] . ' (neues Muster)') <= 80, "Muster $schluessel: gültig, Kennungen bleiben, ausgeschaltet");
-    if (!in_array($schluessel, ['aufnahmelang', 'privat'], true)) continue;
+    if (!in_array($schluessel, ['aufnahmelang', 'privat', 'vertretung'], true)) continue;
     check(array_column($p['bausteine'], 'id') === array_column($m['bausteine'], 'id') && count($p['sprachen']['en']['bausteine']) === count($p['bausteine']), "Muster $schluessel: Kennungen und englische Fassung vollständig");
     check(($m['aktiv'] ?? true) === false && end($p['bausteine'])['typ'] === 'unterschrift', "Muster $schluessel: ausgeschaltet, endet mit Unterschrift");
 }

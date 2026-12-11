@@ -4,7 +4,7 @@
 - Das Webinterface legt nur eine kleine Anfragedatei ab. Dieser Dienst prüft sie streng und erzeugt die Regeln aus
   festen Vorlagen, nie aus Text der Anfrage. Ports der Module stehen nicht in der Anfrage, sondern werden aus dem
   root-eigenen Modulverzeichnis (modules.json) nachgeschlagen; die Anfrage nennt nur, welche freigeschaltet sind.
-- Eigene nftables-Tabelle „inet praxisherz“ (bis Basis 0.22.0-beta.246 „inet kienzle“, wird beim Laden entfernt); andere Regeln des Servers bleiben unberührt.
+- Eigene nftables-Tabelle „inet praxisherz“ (bis Basis 0.22.0-beta.247 „inet kienzle“, wird beim Laden entfernt); andere Regeln des Servers bleiben unberührt.
 - Schutz vor Aussperren: Ohne Bestätigung binnen WAIT Sekunden werden die vorherigen Regeln wiederhergestellt.
 - Vorgabe ist „alles zu“ (policy drop); wahlweise werden nur die verwalteten Ports gesperrt (Beta-Verhalten).
 """
