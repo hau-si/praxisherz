@@ -1,8 +1,18 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.86
+
+- **Patient gilt nur an diesem Arbeitsplatz und im Tab für alle Module (Wunsch des Nutzers):** Der Patient aus T2med („Akteneintrag aus Telefon“, „SMS an Patienten“) gilt nicht mehr je Person, sondern je Browser (Cookie `tf_platz`, `Akte::$platz`): Öffnet dieselbe Person an einem anderen Browser einen anderen Patienten, bleibt hier der eigene. Teilnahme an der Übergabe im Tab: `/patient-uebergabe` (`Akte::uebergeben`, nur der gerade gemerkte Kontext), `/uebergabe-einloesen` (`Akte::ausUebergabe`), `/patient-vergessen`; `app.js` übernimmt beim Öffnen den Patienten des Tabs (Seite lädt neu), „Patienten aus T2med vergessen“ nimmt ihn überall heraus. Austauschordner mit Kasse, Signatur, Sono, Fragebogen. Braucht Basis 0.22.0-beta.257. Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.85
 
-- **Patient gilt nur an diesem Arbeitsplatz und im Tab für alle Module (Wunsch des Nutzers):** Der Patient aus T2med („Akteneintrag aus Telefon“, „SMS an Patienten“) gilt nicht mehr je Person, sondern je Browser (Cookie `tf_platz`, `Akte::$platz`): Öffnet dieselbe Person an einem anderen Browser einen anderen Patienten, bleibt hier der eigene. Teilnahme an der Übergabe im Tab: `/patient-uebergabe` (`Akte::uebergeben`, nur der gerade gemerkte Kontext), `/uebergabe-einloesen` (`Akte::ausUebergabe`), `/patient-vergessen`; `app.js` übernimmt beim Öffnen den Patienten des Tabs (Seite lädt neu), „Patienten aus T2med vergessen“ nimmt ihn überall heraus. Austauschordner mit Kasse, Signatur, Sono, Fragebogen. Braucht Basis 0.22.0-beta.256. Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+- **Weniger Klicks (Auftrag des Nutzers 11.12.2026: unnötige Klicks entfernen):** Akteneintrag mit Haken „Danach als erledigt markieren“ (vorgewählt) – „In die Akte schreiben und erledigt“
+  in einem Schritt, die Vorschau zeigt schon die Zeile „Erledigt von …“. Bei bekannter Handynummer ist der SMS-Bereich am Anliegen gleich offen.
+- **Akteneintrag ohne Aufruf aus T2med (Einstellung unter Antworttexte, nur Admin, Vorgabe aus):** Passt genau ein Patient aus dem Telefonbuch
+  sicher zum Anliegen (Nummer und Geburtsdatum), schreibt „In die Akte“ über den Gerätezugang der Basis (`KienzleFhir::kontextOhneAkte`,
+  Verbindung `t2med_geraet`) ohne Starter aus der Akte. `Akte::ohneAkteAn|ohneAkteSetzen|ohneAkteTreffer|schreibenOhneAkte`, Marke `<daten>/akte/ohne-akte.an`.
+  Erst einschalten, wenn T2med den Zugang freigegeben hat (Anlage 2). Braucht Basis 0.22.0-beta.256.
+- Nicht gegen echtes T2med, nicht mit echtem Anruf, nicht auf der VM geprüft.
 
 ## 0.1.0-beta.84
 

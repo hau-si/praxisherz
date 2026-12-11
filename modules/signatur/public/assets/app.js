@@ -249,9 +249,23 @@
     box.scrollIntoView({ block: 'nearest' });
     return true;
   }
+  // Pad und Druck-Haken je Browser merken und beim nächsten Vorgang vorbelegen (Wunsch des Nutzers 11.12.2026: weniger Klicks).
+  // Die Vorwahl nach Arbeitsplatz (Server) geht beim Pad vor; gemerkt wird erst beim Absenden.
+  var DRUCK = 'sg-druck';
   (function () {
     var form = document.getElementById('n-form'), pad = document.getElementById('n-pad');
-    if (form && pad) form.addEventListener('submit', function () { try { if (pad.value) localStorage.setItem(PADWAHL, pad.value); } catch (e) { /* ohne localStorage */ } });
+    if (!form) return;
+    if (pad && !pad.value) {
+      try { var p = localStorage.getItem(PADWAHL); if (p && pad.querySelector('option[value="' + parseInt(p, 10) + '"]')) pad.value = String(parseInt(p, 10)); } catch (e) { /* ohne localStorage */ }
+    }
+    var haken = ['druck_vorher', 'druck_nachher'].map(function (n) { return form.querySelector('input[name="' + n + '"]'); }).filter(Boolean);
+    try { var d = JSON.parse(localStorage.getItem(DRUCK) || '{}'); haken.forEach(function (h) { if (d[h.name] === true) h.checked = true; }); } catch (e) { /* ohne localStorage */ }
+    form.addEventListener('submit', function () {
+      try {
+        if (pad && pad.value) localStorage.setItem(PADWAHL, pad.value);
+        var d = {}; haken.forEach(function (h) { d[h.name] = h.checked; }); localStorage.setItem(DRUCK, JSON.stringify(d));
+      } catch (e) { /* ohne localStorage */ }
+    });
   })();
   // #uebergabe=<base64url-JSON> aus der Kasse. Das Fragment geht nie an den Server; geprüft wird die Liste beim Anlegen noch einmal.
   (function () {

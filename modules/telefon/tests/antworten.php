@@ -148,11 +148,23 @@ $v = Vorgaenge::liste($k, 'offen')[0];
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['patient' => $p], 'akte_neu' => true,
     'sms' => ['bereit' => true, 'praxis' => $praxis['name'], 'praxis_daten' => $praxis, 'stand' => []]], null, null);
 check(str_contains($html, 'In die Akte schreiben') && str_contains($html, 'passt') && str_contains($html, 'geschrieben') && str_contains($html, 'Homepage · Rezept'), 'Akteneintrag am Anliegen');
-check(str_contains($html, 'data-sms-text="Guten Tag Max Mustermann, E-Rezept ist auf der Karte."') && str_contains($html, 'SMS senden und erledigt') && str_contains($html, 'value="+491701234567"'), 'SMS-Knöpfe: ' . substr($html, strpos($html, 'tf-sms'), 600));
+check(str_contains($html, 'data-sms-text="Guten Tag Max Mustermann, E-Rezept ist auf der Karte."') && str_contains($html, 'SMS senden und erledigt') && str_contains($html, 'value="+491701234567"') && str_contains($html, '<details class="how tf-sms" open>'), 'SMS-Knöpfe (aufgeklappt bei Handynummer): ' . substr($html, strpos($html, 'tf-sms'), 600));
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => [], 'sms' => ['bereit' => false]], null, null);
 check(str_contains($html, 'Akteneintrag aus Telefon') && !str_contains($html, 'In die Akte schreiben'), 'ohne Aufruf: Anleitung');
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['patient' => ['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '1971-03-04'] + $p], 'sms' => ['bereit' => false]], null, null);
 check(str_contains($html, 'anderer Patient') && str_contains($html, 'Erika Musterfrau') && !str_contains($html, 'In die Akte schreiben'), 'anderer Patient: Warnung');
+// Ein Klick für Eintrag und Erledigt (Wunsch des Nutzers 11.12.2026): Vorschau „Erledigt von …“, Haken vorbelegt
+$html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'ich_name' => 'Anna Muster', 'waehlen' => false, 'akte' => ['patient' => $p], 'sms' => ['bereit' => false]], null, null);
+check(str_contains($html, 'In die Akte schreiben und erledigt') && str_contains($html, 'name="erledigt" value="1" checked') && str_contains($html, 'Erledigt von Anna Muster, '), 'Eintrag und Erledigt in einem');
+// ohne Aufruf aus der Akte: nur eindeutiger Treffer im Telefonbuch, der zum Anliegen passt
+$tb = ['nummer' => '04711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '1960-02-01', 'sicher' => true, 'gruende' => ['name' => true, 'geburt' => true]];
+check(Akte::ohneAkteTreffer($v, [$tb]) === $tb, 'eindeutiger Treffer');
+check(Akte::ohneAkteTreffer($v, [$tb, ['nachname' => 'Mustermann', 'sicher' => true] + $tb]) === null, 'zwei sichere Treffer: keiner');
+check(Akte::ohneAkteTreffer($v, [['sicher' => false] + $tb]) === null, 'nur ein Merkmal: keiner');
+check(Akte::ohneAkteTreffer($v, [['geburt' => '1960-02-02'] + $tb]) === null && Akte::ohneAkteTreffer($v, [['nummer' => ''] + $tb]) === null, 'anderes Geburtsdatum oder ohne Nummer: keiner');
+check(Akte::ohneAkteTreffer(['daten' => ['nachname' => 'Mustermann']] + $v, [$tb]) === null, 'Anliegen ohne Geburtsdatum und Treffer nicht über die Nummer: keiner');
+$html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['ohne' => $tb], 'sms' => ['bereit' => false]], null, null);
+check(str_contains($html, 'aus dem Telefonbuch') && str_contains($html, 'name="ohne" value="04711"') && str_contains($html, 'In die Akte schreiben und erledigt'), 'Eintrag ohne Aufruf am Anliegen');
 // ---- SMS an Patienten: Aufruf „SMS an Patienten“ aus T2med, Nummern aus der Akte, Vorlagen, Versand, Akteneintrag ----
 check(Sms::nummer('0170 / 123 45 67') === '+491701234567' && Sms::nummer('0049 30 1234567') === '+49301234567' && Sms::nummer('12') === '', 'Nummern vereinheitlicht');
 check(Sms::handy('0170 1234567') === '+491701234567' && Sms::handy('030 1234567') === '' && Sms::handy('') === '', 'Sms::handy falsch');
@@ -202,4 +214,34 @@ $html = Ansicht::sms(['bereit' => true, 'gesendet' => [['job' => 'x', 'zeit' => 
 check(str_contains($html, 'Max Mustermann</span><span class="tag ok">gesendet</span>') && str_contains($html, 'SMS wird verschickt.'), 'Zuletzt gesendet auf der Seite');
 Akte::vergessen($k);
 check(Akte::aktuell($k) === null, 'vergessen');
+// ---- Akteneintrag ohne Aufruf aus der Akte (Anmeldung der Basis) ----
+final class OhneT2med extends T2med {
+    public array $aufrufe = [];
+    public array $gesucht = [];
+    public function kontextOhneAkte(array $zugang, array $patient): array { $this->gesucht[] = [$zugang['token'], $patient]; return ['kontext' => 'ctx-ohne', 'patient' => []]; }
+    protected function senden(string $url, string $token, string $methode = 'GET', ?array $koerper = null, string $profil = ''): array {
+        $this->aufrufe[] = [$url, $token, $methode, $koerper];
+        return ['status' => 200, 'body' => ['resourceType' => 'Bundle', 'entry' => [['response' => ['status' => '201 Created']]]]];
+    }
+}
+$to = new OhneT2med(['base_url' => $basis, 'launch_urls' => [], 'api_key' => 'test-schluessel']);
+wirft(fn() => Akte::schreibenOhneAkte($k, $to, $id, $v, [$tb], '4711', 'Eintrag', 'TEL'), 'ausgeschaltet', 'ausgeschaltet');
+Akte::ohneAkteSetzen(true);
+check(Akte::ohneAkteAn(), 'eingeschaltet');
+wirft(fn() => Akte::schreibenOhneAkte($k, $to, $id, $v, [$tb], '4711', 'Eintrag', 'TEL'), 'ohne Anmeldung der Basis', 'nicht eingerichtet');
+@mkdir("$dir/zugang", 0700);
+file_put_contents("$dir/zugang/telefon.json", json_encode(['token' => 'geraet-token', 'bis' => time() + 3600]));
+file_put_contents("$dir/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => false], 't2med_geraet' => ['datei' => "$dir/zugang/telefon.json", 'lanr' => '123456789']]));
+$k = new KienzleModul('telefon', ['KIENZLE_BENUTZER' => 'mfa1', 'KIENZLE_NAME' => 'Anna%20Muster', 'KIENZLE_ROLLE' => 'benutzer', 'KIENZLE_CSRF' => str_repeat('c', 32)], "$dir/verbindungen", "$dir/schluessel");
+wirft(fn() => Akte::schreibenOhneAkte($k, $to, $id, $v, [$tb], '4712', 'Eintrag', 'TEL'), 'andere Nummer aus dem Browser', 'nicht eindeutig');
+wirft(fn() => Akte::schreibenOhneAkte($k, $to, $id, $v, [$tb, ['vorname' => 'Moritz'] + $tb], '4711', 'Eintrag', 'TEL'), 'nicht eindeutig', 'nicht eindeutig');
+check($to->aufrufe === [] && $to->gesucht === [], 'bis hier nichts an T2med');
+Akte::schreibenOhneAkte($k, $to, $id, $v, [$tb], '4711', 'Rezept bestellt', 'TEL');
+$post = end($to->aufrufe);
+check($to->gesucht[0][0] === 'geraet-token' && $to->gesucht[0][1] === ['nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '1960-02-01', 'nummer' => '04711']
+    && $post[1] === 'geraet-token' && $post[3]['entry'][0]['resource']['identifier'][0]['value'] === 'ctx-ohne' && $post[3]['entry'][0]['resource']['valueString'] === 'Rezept bestellt', 'Eintrag ohne Aufruf: ' . json_encode($post));
+Akte::ohneAkteSetzen(false);
+check(!Akte::ohneAkteAn(), 'wieder aus');
+$html = Ansicht::antworttexte(Antworttexte::laden() + ['admin' => true, 'ohne_akte' => false, 'ohne_zugang' => false], 'tok', null, null);
+check(str_contains($html, 'name="ohne_akte"') && str_contains($html, 'noch nicht eingerichtet') && !str_contains(Ansicht::antworttexte(Antworttexte::laden(), 'tok', null, null), 'name="ohne_akte"'), 'Einstellung nur für Admins');
 echo "antworten.php: alles in Ordnung\n";

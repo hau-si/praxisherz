@@ -362,6 +362,7 @@ try {
                 $meldung = 'Liste eingelesen: ' . implode(', ', $teile) . '.';
             } elseif ($aktion === 'antworttexte-speichern') {
                 Antworttexte::speichern($_POST);
+                if ($admin) Akte::ohneAkteSetzen(($_POST['ohne_akte'] ?? '') === '1');
                 $meldung = 'Antworttexte gespeichert.';
             } elseif ($aktion === 'anrufen') {
                 $meldung = Anrufe::waehlen($k, $cfg, (string)($_POST['nummer'] ?? ''));
@@ -388,9 +389,20 @@ try {
                     'vorgang-kommentar' => (function () use ($k, $id) { Vorgaenge::kommentieren($k, $id, (string)($_POST['text'] ?? '')); return 'Kommentar gespeichert.'; })(),
                     'vorgang-akte' => (function () use ($k, $id) {
                         $v = null;
-                        foreach (['offen', 'erledigt'] as $bereich) foreach (Vorgaenge::liste($k, $bereich) as $x) if ($x['id'] === $id) $v = $x;
+                        $war = '';
+                        foreach (['offen', 'erledigt'] as $bereich) foreach (Vorgaenge::liste($k, $bereich) as $x) if ($x['id'] === $id) { $v = $x; $war = $bereich; }
                         if ($v === null || isset($v['fehler'])) throw new InvalidArgumentException('Anliegen nicht gefunden.');
-                        Akte::schreiben($k, tf_t2med($k), $id, $v, (string)($_POST['text'] ?? ''), Antworttexte::laden()['kuerzel']);
+                        $ohne = (string)($_POST['ohne'] ?? '');
+                        if ($ohne !== '') {
+                            // ohne Aufruf aus der Akte: Patient aus dem Telefonbuch, hier auf dem Server neu ermittelt
+                            $d = $v['daten'];
+                            $treffer = Verzeichnis::passende([(string)($d['telefon'] ?? ''), (string)($d['id'] ?? '')], (string)($d['vorname'] ?? ''), (string)($d['nachname'] ?? ''), (string)($d['geburtsdatum'] ?? ''));
+                            Akte::schreibenOhneAkte($k, tf_t2med($k), $id, $v, $treffer, $ohne, (string)($_POST['text'] ?? ''), Antworttexte::laden()['kuerzel']);
+                        } else {
+                            Akte::schreiben($k, tf_t2med($k), $id, $v, (string)($_POST['text'] ?? ''), Antworttexte::laden()['kuerzel']);
+                        }
+                        // ein Klick für beides (Wunsch des Nutzers 11.12.2026): Haken „Danach als erledigt markieren“, vorbelegt bei offenen Anliegen
+                        if ($war === 'offen' && !empty($_POST['erledigt'])) { Vorgaenge::erledigen($k, $id); return 'Akteneintrag in T2med geschrieben und Anliegen als erledigt markiert.'; }
                         return 'Akteneintrag in T2med geschrieben.';
                     })(),
                     'akte-vergessen' => (function () use ($k) { Akte::vergessen($k); return 'Patient aus T2med vergessen.'; })(),
@@ -514,7 +526,7 @@ try {
         $inhalt = Ansicht::sms(['patient' => $akte['patient'] ?? null, 'bereit' => $k->nachrichtenBereit()['sms'], 'praxis' => $k->praxis(), 'texte' => Antworttexte::laden()['texte'], 'gesendet' => $gesendet,
             'text' => $fehler !== null ? (string)($_POST['text'] ?? '') : '', 'an' => $fehler !== null ? (string)($_POST['an_frei'] ?? '') : '', 'csrf' => $k->csrf()], $meldung, $fehler);
     } elseif ($rel === '/antworttexte') {
-        $inhalt = Ansicht::antworttexte(Antworttexte::laden(), $k->csrf(), $meldung, $fehler);
+        $inhalt = Ansicht::antworttexte(Antworttexte::laden() + ['admin' => $admin, 'ohne_akte' => Akte::ohneAkteAn(), 'ohne_zugang' => method_exists($k, 't2medZugang') && $k->t2medZugang(0) !== null], $k->csrf(), $meldung, $fehler);
     } elseif ($rel === '/statistik') {
         $zeitraum = isset(Statistik::ZEITRAUM[(string)($_GET['zeitraum'] ?? '')]) ? (string)$_GET['zeitraum'] : 'woche';
         $inhalt = Ansicht::statistik(Statistik::auswerten($zeitraum), $zeitraum);
@@ -560,10 +572,14 @@ try {
             $d = $auswahl['daten'];
             $patienten = Verzeichnis::passende([(string)($d['telefon'] ?? ''), (string)($d['id'] ?? '')], (string)($d['vorname'] ?? ''), (string)($d['nachname'] ?? ''), (string)($d['geburtsdatum'] ?? ''));
         }
+        // Akteneintrag ohne Aufruf aus der Akte: nur mit Einstellung, Anmeldung der Basis und eindeutigem Patienten im Telefonbuch
+        $ohneAkte = $akte === null && $darfVorgaenge && $patienten && $auswahl !== null && Akte::ohneAkteAn() && method_exists($k, 't2medZugang') && $k->t2medZugang(60) !== null
+            ? Akte::ohneAkteTreffer($auswahl, $patienten) : null;
         $inhalt = Ansicht::start($liste, $bereich, Vorgaenge::anzahl(), $auswahl, ['csrf' => $k->csrf(), 'ich' => $k->benutzer(), 'admin' => $admin, 'ruecksprache' => $darfRuecksprache,
             'waehlen' => $darfWaehlen, 'mein' => $mein, 'mein_name' => $meinName, 'status' => $status, 'nur_ruecksprache' => $nurRs, 'suche' => mb_substr((string)($_GET['suche'] ?? ''), 0, 100),
             'aerzte' => $darfVorgaenge ? Vorgaenge::aerzte($k->personen(), $k->benutzer()) : [], 'verzeichnis' => $darfPatienten && Verzeichnis::stand()['anzahl'] > 0,
-            'akte' => $akte !== null ? ['patient' => $akte['patient'], 'bis' => (int)$akte['bis']] : ($darfVorgaenge ? [] : null), 'akte_neu' => isset($_GET['akte']),
+            'akte' => $akte !== null ? ['patient' => $akte['patient'], 'bis' => (int)$akte['bis']] : ($darfVorgaenge ? ($ohneAkte !== null ? ['ohne' => $ohneAkte] : []) : null), 'akte_neu' => isset($_GET['akte']),
+            'ich_name' => $k->name() ?: $k->benutzer(),
             'sms' => ['bereit' => $k->nachrichtenBereit()['sms'], 'praxis' => trim((string)($k->praxis()['name'] ?? '')), 'praxis_daten' => $k->praxis(), 'antworttexte' => Antworttexte::laden(), 'stand' => $stand]]
             + ($darfPatienten ? ['patienten' => $patienten ?? []] : []), $meldung, $fehler);
     } elseif ($rel === '/sprachmenue') {

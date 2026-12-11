@@ -310,6 +310,7 @@ if ($rahmen) { ?>
 // Aktionen der Zahlungskarte ohne Zwischenraum hintereinander (sichtbar ist je Zustand nur ein Teil davon).
 echo '  ', implode('', array_map(static fn(array $k): string => $knopf(...$k), [
     ['document', 'primary wide', 'Dokumentation in der Akte'],
+    ['naechste', 'primary wide', 'Nächste offene Rechnung'],
     ['confirm-transfer', 'primary wide', 'Zahlungseingang bestätigt'],
     ['retry', 'primary wide', 'Erneut versuchen'],
     ['switch-cash', 'secondary wide', 'Stattdessen bar bezahlt'],

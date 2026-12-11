@@ -245,7 +245,12 @@ final class Ansicht {
             }
             if ((int)$e['geb_ok'] === 0) {
                 $o .= '<div class="fb-warnung"><p><b>Das eingegebene Geburtsdatum (' . fb_h(self::datum((string)($inhalt['geburtsdatum'] ?? ''))) . ') passt nicht zum Patienten.</b> Vielleicht hat jemand anderes den Link benutzt. '
-                    . 'Bitte mit dem Patienten klären, bevor der Bogen in die Akte kommt.</p>' . self::form('freigeben', ['id' => $e['id']]) . '<button class="secondary mit-icon">' . self::ico('haken') . 'Geprüft – freigeben</button></form></div>';
+                    . 'Bitte mit dem Patienten klären, bevor der Bogen in die Akte kommt.</p>' . self::form('freigeben', ['id' => $e['id']]) . '<input type="hidden" name="kontext" value="" data-fb-kontext>'
+                    . (($e['bogen']['akte'] ?? true) ? '<input type="hidden" name="akte" value="1">' : '')
+                    // Ist der passende Patient aus T2med geöffnet, freigeben und gleich ablegen (ein Klick statt zwei; fragebogen.js blendet ein)
+                    . ($e['status'] === 'ausgefuellt' ? '<button class="primary mit-icon" name="und" value="ablegen" hidden data-fb-frei-ablegen data-pid="' . fb_h($e['pid']) . '" data-geb="' . fb_h($e['geburtsdatum']) . '" data-name="' . fb_h($e['name']) . '">'
+                        . self::ico('hoch') . 'Geprüft – freigeben und ablegen</button> ' : '')
+                    . '<button class="secondary mit-icon">' . self::ico('haken') . 'Geprüft – freigeben</button></form></div>';
             }
             $sprache = (string)($inhalt['sprache'] ?? 'de');
             $freitexte = Einladungen::freitexte($e, $inhalt);

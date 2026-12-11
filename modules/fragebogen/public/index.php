@@ -415,7 +415,9 @@ try {
                     $darf($r['lesen']);
                     Einladungen::freigeben($id, $wer);
                     if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) \KienzleFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e));
-                    fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'frei');
+                    // „Geprüft – freigeben und ablegen“: weiter wie „In T2med ablegen“ (gleiche Prüfungen), sonst zurück zum Bogen
+                    if (($_POST['und'] ?? '') !== 'ablegen') fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'frei');
+                    // kein break: weiter mit „ablegen“
                 case 'ablegen':
                     $darf($r['lesen']);
                     $e = Einladungen::eins($id);

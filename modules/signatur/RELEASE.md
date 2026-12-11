@@ -1,8 +1,15 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.81
+
+- Austauschordner mit Telefon (Patient des Tabs auch im Telefon, Basis 0.22.0-beta.257 nötig – ältere Basis lehnt mehr als fünf Austauschordner ab). Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.80
 
-- Austauschordner mit Telefon (Patient des Tabs auch im Telefon, Basis 0.22.0-beta.256 nötig – ältere Basis lehnt mehr als fünf Austauschordner ab). Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+- **Weniger Klicks (Auftrag des Nutzers 11.12.2026: unnötige Klicks entfernen):** Vorgemerkte Kontaktdaten (Telefon/E-Mail) schreibt die Ablage in T2med nach der Unterschrift von selbst
+  zurück (`Ablage` ruft `Seite::kontaktUebernehmen`, einmal, Fehler nur ins Protokoll). Das zuletzt gewählte Pad (`sg-pad`) und die Druck-Haken
+  (`sg-druck`) merkt sich der Browser.
+- Nicht am Pad, nicht gegen echtes T2med, nicht auf der VM geprüft.
 
 ## 0.1.0-beta.79
 
