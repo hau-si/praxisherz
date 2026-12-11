@@ -49,6 +49,12 @@ final class Anrufe {
                 $menue++;
             }
         }
+        // Warteschlange: wer ist Mitglied, wer hat sich abgemeldet (pausiert)?
+        $mitglied = [];
+        foreach ($schlange as $q) {
+            if (strtolower($q['event'] ?? '') !== 'queuemember' || ($q['queue'] ?? '') !== 'praxis') continue;
+            if (preg_match('#^PJSIP/(\d{2,8})$#D', (string)($q['stateinterface'] ?? $q['location'] ?? ''), $m)) $mitglied[$m[1]] = (string)($q['paused'] ?? '0') === '1' ? 'ab' : 'an';
+        }
         $telefone = [];
         foreach ($nebenstellen as $n) {
             $nr = (string)($n['nummer'] ?? '');
@@ -60,7 +66,7 @@ final class Anrufe {
                 $s === 'NOT_INUSE' => 'frei',
                 default => 'aus',
             };
-            $telefone[] = ['nummer' => $nr, 'name' => (string)($n['name'] ?? ''), 'art' => $art, 'partner' => $g['partner'] ?? '', 'dauer' => $art === 'belegt' ? self::dauer($g['dauer'] ?? '') : ''];
+            $telefone[] = ['nummer' => $nr, 'name' => (string)($n['name'] ?? ''), 'art' => $art, 'partner' => $g['partner'] ?? '', 'dauer' => $art === 'belegt' ? self::dauer($g['dauer'] ?? '') : '', 'schlange' => $mitglied[$nr] ?? ''];
         }
         $warten = [];
         foreach ($schlange as $q) {
@@ -133,6 +139,16 @@ final class Anrufe {
             if ($nr === '') unset($p[$wer]); else $p[$wer] = $nr;
             Anlage::atomar(Anlage::$data . '/plaetze.json', (string)json_encode($p), 0600);
         });
+    }
+
+    /** Eigenes Telefon (das des Arbeitsplatzes geht vor) an der Warteschlange an- oder abmelden – wie die Taste am Telefon. */
+    public static function warteschlange(\KienzleModul $k, array $cfg, bool $an): string {
+        $eigen = self::meinTelefon($k, $cfg);
+        if ($eigen === '') throw new \InvalidArgumentException('Bitte zuerst „Mein Telefon“ wählen.');
+        $ami = null;
+        $r = self::aktion($ami, 'QueuePause', ['Interface' => 'PJSIP/' . $eigen, 'Paused' => $an ? 'false' : 'true', 'Reason' => 'Praxisherz']);
+        if (strtolower($r[0]['response'] ?? '') !== 'success') throw new \RuntimeException('Telefon ' . $eigen . ' gehört nicht zur Warteschlange oder die Telefonanlage hat abgelehnt.');
+        return $an ? 'Telefon ' . $eigen . ' ist an der Warteschlange angemeldet.' : 'Telefon ' . $eigen . ' ist von der Warteschlange abgemeldet. Es klingelt bei Anrufen von außen nicht mehr.';
     }
 
     /** Wählen: erst klingelt das eigene Telefon, nach dem Abheben wählt die Anlage die Nummer. */

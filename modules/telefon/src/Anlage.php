@@ -22,7 +22,7 @@ final class Anlage {
             'telefon' => ['leitung_ein' => '', 'nummer_ein' => '', 'leitung_aus' => '', 'kennung_aus' => '', 'aus_zaehlt' => true, 'ausland' => false, 'sonderrufnummern' => false],
             'ueberlauf' => ['leitung' => '', 'nummer' => ''], 'kanaele' => ['gesamt' => 4, 'telefon' => 3, 'fax' => 3, 'ueberlauf' => 2],
             'warteschlange' => ['max_wartend' => 5], 'nebenstellen' => [], 'netz' => ['lokal' => '', 'erlaubt' => '', 'extern' => ''],
-            'provisionierung' => ['aktiv' => false, 'schluessel' => ''],
+            'provisionierung' => ['aktiv' => false, 'schluessel' => ''], 'tasten' => [],
             'kienzlefon' => ['aktiv' => false, 'tts' => 'piper', 'google' => ['schluessel' => '', 'stimme' => '', 'tempo' => ''], 'wartemusik' => 'klingelzeichen', 'whisper_genau' => false, 'rufgruppen' => false,
                 'einfach' => ['an' => true, 'tasten' => Einfach::TASTEN, 'texte' => []]]];
     }
@@ -492,6 +492,101 @@ final class Anlage {
         if ($aktiv && !preg_match('/^[0-9a-f]{32}$/D', $schluessel)) $schluessel = bin2hex(random_bytes(16));
         $cfg['provisionierung'] = ['aktiv' => $aktiv, 'schluessel' => $schluessel];
         return $cfg;
+    }
+
+    /** Höchstzahl der Tasten je Telefon und Arten (gleich TASTEN_MAX/TASTEN_ARTEN in lib/anlage.py). */
+    public const TASTEN_MAX = 24;
+    public const TASTEN_ARTEN = ['leer' => '– frei –', 'blf' => 'Lampe (BLF) einer Nebenstelle', 'kurzwahl' => 'Kurzwahl', 'warteschlange' => 'Warteschlange an/ab'];
+    /** Größte Firmware-Datei und Größe eines Teils beim Hochladen. */
+    public const FIRMWARE_MAX = 300 * 1024 * 1024;
+    public const FIRMWARE_TEIL = 4 * 1024 * 1024;
+
+    /** Tasten aus dem Formular (Felder art[], ziel[], name[]): leere Zeilen am Ende fallen weg; geprüft wird in lib/anlage.py. */
+    public static function tastenAusFormular(array $p): array {
+        $out = [];
+        $arten = is_array($p['art'] ?? null) ? array_values($p['art']) : [];
+        $ziele = is_array($p['ziel'] ?? null) ? array_values($p['ziel']) : [];
+        $namen = is_array($p['name'] ?? null) ? array_values($p['name']) : [];
+        foreach (array_slice($arten, 0, self::TASTEN_MAX) as $i => $art) {
+            $art = isset(self::TASTEN_ARTEN[(string)$art]) ? (string)$art : 'leer';
+            $ziel = trim((string)($ziele[$i] ?? ''));
+            // Ziel ohne Art: Nebenstelle = Lampe, sonst Kurzwahl (spart einen Klick)
+            $out[] = $art === 'leer' ? ['art' => 'leer', 'ziel' => '', 'name' => ''] : ['art' => $art, 'ziel' => $ziel, 'name' => trim((string)($namen[$i] ?? ''))];
+        }
+        while ($out && end($out)['art'] === 'leer') array_pop($out);
+        return $out;
+    }
+
+    /** Gemeinsame Tasten für alle Telefone. */
+    public static function tastenSpeichern(array $cfg, array $p): array {
+        $cfg['tasten'] = self::tastenAusFormular($p);
+        return $cfg;
+    }
+
+    /** Modell und eigene Tasten eines Telefons (ohne Haken „eigene“ gilt die gemeinsame Liste). */
+    public static function nebenstelleTasten(array $cfg, array $p): array {
+        $nr = (string)($p['nummer'] ?? '');
+        foreach ($cfg['nebenstellen'] as $i => $n) {
+            if ($n['nummer'] !== $nr) continue;
+            $cfg['nebenstellen'][$i]['modell'] = strtoupper(trim((string)($p['modell'] ?? '')));
+            $cfg['nebenstellen'][$i]['tasten'] = empty($p['eigene']) ? null : self::tastenAusFormular($p);
+            return $cfg;
+        }
+        throw new \InvalidArgumentException('Nebenstelle unbekannt.');
+    }
+
+    private static function firmwareOrdner(): string { return self::$data . '/firmware'; }
+
+    private static function modell(string $modell): string {
+        $m = strtoupper(trim($modell));
+        if (!preg_match('/^[A-Z][A-Z0-9]{1,9}$/D', $m)) throw new \InvalidArgumentException('Modell ungültig (z. B. D735).');
+        return $m;
+    }
+
+    /** Hochgeladene Firmware je Modell: [modell => [groesse, zeit, sha256]]. */
+    public static function firmwareListe(): array {
+        $out = [];
+        foreach (glob(self::firmwareOrdner() . '/*.bin') ?: [] as $f) {
+            $m = basename($f, '.bin');
+            if (!preg_match('/^[A-Z][A-Z0-9]{1,9}$/D', $m) || is_link($f)) continue;
+            $info = json_decode((string)@file_get_contents(self::firmwareOrdner() . '/' . $m . '.json'), true);
+            $out[$m] = ['groesse' => (int)filesize($f), 'zeit' => (int)filemtime($f), 'sha256' => is_array($info) ? (string)($info['sha256'] ?? '') : '', 'name' => is_array($info) ? (string)($info['name'] ?? '') : ''];
+        }
+        ksort($out);
+        return $out;
+    }
+
+    /**
+     * Ein Teil einer Firmware-Datei (roh, der Reihe nach ab Stelle $von). Nach dem letzten Teil liegt sie als <MODELL>.bin bereit und die
+     * Einstellungsdateien der Telefone dieses Modells nennen ihre Adresse. Rückgabe: fertig, stand (Bytes), bei fertig sha256.
+     */
+    public static function firmwareTeil(string $modell, string $bytes, int $von, int $gesamt, string $name, \KienzleModul $k): array {
+        $m = self::modell($modell);
+        if ($gesamt < 1024 || $gesamt > self::FIRMWARE_MAX) throw new \InvalidArgumentException('Die Datei ist leer oder zu groß (höchstens ' . intdiv(self::FIRMWARE_MAX, 1024 * 1024) . ' MB).');
+        if ($bytes === '' || strlen($bytes) > self::FIRMWARE_TEIL) throw new \InvalidArgumentException('Teil der Datei ungültig.');
+        $ordner = self::firmwareOrdner();
+        if (!is_dir($ordner) && !mkdir($ordner, 0750, true) && !is_dir($ordner)) throw new \RuntimeException('Ordner für die Firmware ließ sich nicht anlegen.');
+        $teil = $ordner . '/.' . $m . '.teil';
+        if ($von === 0) @unlink($teil);
+        $da = is_file($teil) ? (int)filesize($teil) : 0;
+        if ($von !== $da || $von + strlen($bytes) > $gesamt) throw new \InvalidArgumentException('Die Übertragung ist durcheinandergeraten. Bitte noch einmal von vorn hochladen.');
+        if (file_put_contents($teil, $bytes, FILE_APPEND | LOCK_EX) !== strlen($bytes)) throw new \RuntimeException('Die Datei ließ sich nicht speichern (Speicherplatz?).');
+        $stand = $von + strlen($bytes);
+        if ($stand < $gesamt) return ['fertig' => false, 'stand' => $stand];
+        $sha = (string)hash_file('sha256', $teil);
+        chmod($teil, 0640);
+        if (!rename($teil, $ordner . '/' . $m . '.bin')) throw new \RuntimeException('Die Datei ließ sich nicht ablegen.');
+        $sauber = mb_substr(preg_replace('/[^\p{L}\p{N} ._-]/u', '', $name) ?? '', 0, 80);
+        self::atomar($ordner . '/' . $m . '.json', json_encode(['sha256' => $sha, 'name' => $sauber], JSON_UNESCAPED_UNICODE) . "\n", 0640);
+        self::anwenden($k);
+        return ['fertig' => true, 'stand' => $stand, 'sha256' => $sha];
+    }
+
+    public static function firmwareLoeschen(string $modell, \KienzleModul $k): void {
+        $m = self::modell($modell);
+        foreach (['.bin', '.json'] as $e) @unlink(self::firmwareOrdner() . '/' . $m . $e);
+        @unlink(self::firmwareOrdner() . '/.' . $m . '.teil');
+        self::anwenden($k);
     }
 
     /** Neuer Schlüssel: die bisherige Adresse gilt nicht mehr, die Telefone müssen die neue Adresse bekommen. */

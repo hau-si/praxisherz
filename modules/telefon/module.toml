@@ -5,7 +5,7 @@
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.0-beta.90"
+version = "0.1.0-beta.91"
 core_api = "6"
 description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung für das Modul Fax bereit; Fax lässt sich erst danach installieren."
 
@@ -74,6 +74,11 @@ mfa = true
 [[rights]]
 id = "waehlen"
 label = "Telefon: per Klick wählen und zurückrufen (eigenes Telefon klingelt zuerst)"
+mfa = true
+
+[[rights]]
+id = "warteschlange"
+label = "Telefon: eigenes Telefon (am Arbeitsplatz) an der Warteschlange an- und abmelden"
 mfa = true
 
 [[rights]]

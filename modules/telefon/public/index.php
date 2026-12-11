@@ -75,6 +75,13 @@ try {
     $darfRufgruppen = $k->recht('rufgruppen');
     $darfAnrufe = $k->recht('anrufe');
     $darfWaehlen = $k->recht('waehlen');
+    $darfSchlange = $k->recht('warteschlange');
+    // Zustand des eigenen Telefons an der Warteschlange (an|ab; leer = kein Recht, kein Telefon oder nicht in der Warteschlange)
+    $schlangeVon = static function (array $stand, string $mein) use ($darfSchlange): string {
+        if (!$darfSchlange || $mein === '') return '';
+        foreach ($stand['telefone'] ?? [] as $t) if (($t['nummer'] ?? '') === $mein) return (string)($t['schlange'] ?? '');
+        return '';
+    };
     $darfPatienten = $k->recht('patienten');
     $darfStatistik = $k->recht('statistik');
     $darfBuch = $k->recht('telefonbuch') || $admin;
@@ -187,6 +194,17 @@ try {
             $json(['fehler' => $e->getMessage()], 422);
         }
     }
+    if ($rel === '/firmware' && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        // Firmware der Telefone (nur Admins): Die Datei kommt roh in Teilen (?modell=D735&von=<Stelle>&gesamt=<Größe>); Antwort als JSON.
+        if (!$admin) $json(['fehler' => 'Das dürfen nur Admins.'], 403);
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['fehler' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        try {
+            $bytes = (string)file_get_contents('php://input', false, null, 0, Anlage::FIRMWARE_TEIL + 1);
+            $json(['ok' => true] + Anlage::firmwareTeil((string)($_GET['modell'] ?? ''), $bytes, (int)($_GET['von'] ?? 0), (int)($_GET['gesamt'] ?? 0), rawurldecode((string)($_SERVER['HTTP_X_TELEFON_DATEI'] ?? '')), $k));
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $json(['fehler' => $e->getMessage()], 422);
+        }
+    }
     if ($rel === '') $rel = '/';
     if (preg_match('#^/vorgaenge/ton/([A-Za-z0-9_-]{1,80})/([A-Za-z0-9_-]{1,80}\.wav)$#D', $rel, $m)) {
         // Tonaufnahme eines Anliegens (Patientendaten): nur mit Recht, nicht zwischenspeichern.
@@ -237,7 +255,7 @@ try {
         if (!$darfAnrufe) $k->verweigern();
         header('Content-Type: text/html; charset=utf-8');
         header('Cache-Control: no-store');
-        echo Ansicht::anrufeStand(Anrufe::stand(Anlage::laden()), $k->csrf(), $darfWaehlen);
+        echo Ansicht::anrufeStand(Anrufe::stand(Anlage::laden()), $k->csrf(), $darfWaehlen, ($_GET['ziel'] ?? '') === 'start' ? '/' : '/anrufe');
         exit;
     }
     if ($rel === '/hinweise') {
@@ -297,7 +315,7 @@ try {
             $vorgaengeAktionen = ['vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen',
                 'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text'];
             $vorgang = in_array($aktion, $vorgaengeAktionen, true);
-            $nur = ['nebenstelle-speichern', 'sprachmenue-texte', 'einfach-speichern', 'wartemusik', ...$vorgaengeAktionen, 'rufgruppe-schalten', 'anrufen', 'mein-telefon', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen'];
+            $nur = ['nebenstelle-speichern', 'sprachmenue-texte', 'einfach-speichern', 'wartemusik', ...$vorgaengeAktionen, 'rufgruppe-schalten', 'anrufen', 'mein-telefon', 'warteschlange', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen'];
             // Wer nur Rücksprachen bekommt (Recht „ruecksprache“ ohne „vorgaenge“), darf nur antworten und kommentieren – und nur bei Anliegen zur Rücksprache.
             $rsStatus = $vorgang ? Vorgaenge::stand((string)($_POST['id'] ?? ''))['status'] : '';
             $vorgangErlaubt = $darfVorgaenge ? ($aktion !== 'vorgang-zurueck' || $darfRuecksprache || $admin)
@@ -307,7 +325,8 @@ try {
                 $vorgang => $vorgangErlaubt && in_array($rel, ['/', '/vorgaenge'], true),
                 $aktion === 'rufgruppe-schalten', $aktion === 'rufgruppen-speichern' => $darfRufgruppen && $rel === '/rufgruppen',
                 $aktion === 'anrufen' => $darfWaehlen && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
-                $aktion === 'mein-telefon' => ($darfWaehlen || $darfAnrufe) && $rel === '/anrufe',
+                $aktion === 'mein-telefon' => ($darfWaehlen || $darfAnrufe || $darfSchlange) && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
+                $aktion === 'warteschlange' => $darfSchlange && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
                 $aktion === 'antworttexte-speichern' => $darfVorgaenge && $rel === '/antworttexte',
                 in_array($aktion, ['buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen'], true) => $darfBuch && $rel === '/telefonbuch',
                 in_array($aktion, ['sprachmenue-texte', 'einfach-speichern', 'wartemusik'], true) => $darfSprachmenue && $rel === '/sprachmenue',
@@ -316,7 +335,7 @@ try {
             };
             if (!$erlaubt) throw new InvalidArgumentException('Dafür fehlt das Recht.');
             $neu = match ($aktion) {
-                'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'rufgruppe-schalten', 'rufgruppen-speichern', 'anrufen', 'mein-telefon', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen' => null,
+                'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'rufgruppe-schalten', 'rufgruppen-speichern', 'anrufen', 'mein-telefon', 'warteschlange', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen' => null,
                 'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen', 'vorgang-ruecksprache', 'vorgang-zurueck',
                 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text' => null,
                 'einfach-speichern' => Einfach::speichern($cfg, $_POST),
@@ -332,6 +351,9 @@ try {
                 'nebenstelle-speichern' => Anlage::nebenstelleSpeichern($cfg, $_POST),
                 'nebenstelle-mac' => Anlage::nebenstelleMac($cfg, $_POST),
                 'prov-speichern' => Anlage::provisionierungSpeichern($cfg, $_POST),
+                'tasten-speichern' => Anlage::tastenSpeichern($cfg, $_POST),
+                'nebenstelle-tasten' => Anlage::nebenstelleTasten($cfg, $_POST),
+                'firmware-loeschen' => null,
                 'prov-schluessel-neu' => Anlage::provisionierungSchluesselNeu($cfg),
                 'nebenstelle-loeschen' => Anlage::nebenstelleLoeschen($cfg, (string)($_POST['nummer'] ?? '')),
                 'passwort-neu' => Anlage::nebenstellePasswortNeu($cfg, (string)($_POST['nummer'] ?? ''), $k),
@@ -365,6 +387,8 @@ try {
                 $meldung = 'Antworttexte gespeichert.';
             } elseif ($aktion === 'anrufen') {
                 $meldung = Anrufe::waehlen($k, $cfg, (string)($_POST['nummer'] ?? ''));
+            } elseif ($aktion === 'warteschlange') {
+                $meldung = Anrufe::warteschlange($k, $cfg, ($_POST['an'] ?? '') === '1');
             } elseif ($aktion === 'mein-telefon') {
                 $fuerPlatz = ($_POST['platz'] ?? '') === '1';
                 Anrufe::meinTelefonSetzen($k, $cfg, (string)($_POST['nummer'] ?? ''), $fuerPlatz);
@@ -459,6 +483,9 @@ try {
             } elseif ($aktion === 'verzeichnis-loeschen') {
                 Verzeichnis::loeschen();
                 $meldung = 'Alle Patienten aus dem Telefonbuch gelöscht. Feste Nummern sind geblieben.';
+            } elseif ($aktion === 'firmware-loeschen') {
+                Anlage::firmwareLoeschen((string)($_POST['modell'] ?? ''), $k);
+                $meldung = 'Firmware gelöscht. Die Telefone dieses Modells bekommen keine Firmware-Adresse mehr.';
             } elseif ($aktion === 'zugang-zeigen') {
                 // Heikle Anzeige: Passwort eines Telefons nur nach frischer Bestätigung (Passwort+OTP oder Passkey).
                 if (!$k->frischBestaetigt(900)) { header('Location: ' . $k->bestaetigenAdresse($base . '/einstellungen?b=telefone'), true, 303); exit; }
@@ -494,6 +521,7 @@ try {
     // Knöpfe im Seitenkopf: auf jeder Seite dieselben (docs/MODUL-GESTALTUNG.md).
     Ansicht::$sprachmenue = $darfSprachmenue && (bool)($cfg['kienzlefon']['aktiv'] ?? false);
     Ansicht::$anrufe = $darfAnrufe;
+    Ansicht::$startseite = $startseite;
     Ansicht::$rufgruppen = $darfRufgruppen && (bool)($cfg['kienzlefon']['rufgruppen'] ?? false);
     Ansicht::$vorgaenge = $darfVorgaenge ? Vorgaenge::anzahlOffen() : ($darfRuecksprache ? Vorgaenge::meine($k->benutzer())['ruecksprache'] : null);
     Ansicht::$einstellungen = $darfNebenstellen;
@@ -530,7 +558,8 @@ try {
         $zeitraum = isset(Statistik::ZEITRAUM[(string)($_GET['zeitraum'] ?? '')]) ? (string)$_GET['zeitraum'] : 'woche';
         $inhalt = Ansicht::statistik(Statistik::auswerten($zeitraum), $zeitraum);
     } elseif ($rel === '/anrufe') {
-        $inhalt = Ansicht::anrufe(Anrufe::stand($cfg), $cfg, $k->csrf(), $darfWaehlen, Anrufe::meinTelefon($k, $cfg), $meldung, $fehler, $k->arbeitsplatz(), Anrufe::platzTelefon($k, $cfg));
+        $stand = Anrufe::stand($cfg);
+        $inhalt = Ansicht::anrufe($stand, $cfg, $k->csrf(), $darfWaehlen, Anrufe::meinTelefon($k, $cfg), $meldung, $fehler, $k->arbeitsplatz(), Anrufe::platzTelefon($k, $cfg), $schlangeVon($stand, Anrufe::meinTelefon($k, $cfg)));
     } elseif ($rel === '/rufgruppen') {
         try {
             $daten = Anlage::rufgruppenLesen();
@@ -563,7 +592,8 @@ try {
             $letzte = is_array($jobs) ? end($jobs) : null;
             if (is_array($letzte)) $stand[(string)$vid] = $k->nachricht((string)($letzte['job'] ?? '')) + ['zeit' => (int)($letzte['zeit'] ?? 0)];
         }
-        $mein = $darfWaehlen ? Anrufe::meinTelefon($k, $cfg) : '';
+        $mein = $darfWaehlen || $darfAnrufe || $darfSchlange ? Anrufe::meinTelefon($k, $cfg) : '';
+        $standLive = $darfAnrufe || ($darfSchlange && $mein !== '') ? Anrufe::stand($cfg) : [];
         $meinName = $mein;
         foreach ($cfg['nebenstellen'] ?? [] as $n) if ((string)$n['nummer'] === $mein && trim((string)$n['name']) !== '') $meinName = $mein . ' ' . $n['name'];
         $patienten = null;
@@ -575,7 +605,8 @@ try {
         $ohneAkte = $akte === null && $darfVorgaenge && $patienten && $auswahl !== null && Akte::ohneAkteAn() && method_exists($k, 't2medZugang') && $k->t2medZugang(60) !== null
             ? Akte::ohneAkteTreffer($auswahl, $patienten) : null;
         $inhalt = Ansicht::start($liste, $bereich, Vorgaenge::anzahl(), $auswahl, ['csrf' => $k->csrf(), 'ich' => $k->benutzer(), 'admin' => $admin, 'ruecksprache' => $darfRuecksprache,
-            'waehlen' => $darfWaehlen, 'mein' => $mein, 'mein_name' => $meinName, 'status' => $status, 'nur_ruecksprache' => $nurRs, 'suche' => mb_substr((string)($_GET['suche'] ?? ''), 0, 100),
+            'waehlen' => $darfWaehlen, 'mein' => $mein, 'mein_name' => $meinName, 'status' => $status,
+            'anrufe' => $darfAnrufe, 'stand' => $darfAnrufe ? $standLive : [], 'schlange' => $schlangeVon($standLive, $mein), 'darf_schlange' => $darfSchlange, 'cfg' => $cfg, 'platz' => $k->arbeitsplatz(), 'platz_telefon' => Anrufe::platzTelefon($k, $cfg), 'nur_ruecksprache' => $nurRs, 'suche' => mb_substr((string)($_GET['suche'] ?? ''), 0, 100),
             'aerzte' => $darfVorgaenge ? Vorgaenge::aerzte($k->personen(), $k->benutzer()) : [], 'verzeichnis' => $darfPatienten && Verzeichnis::stand()['anzahl'] > 0,
             'akte' => $akte !== null ? ['patient' => $akte['patient'], 'bis' => (int)$akte['bis']] : ($darfVorgaenge ? ($ohneAkte !== null ? ['ohne' => $ohneAkte] : []) : null), 'akte_neu' => isset($_GET['akte']),
             'ich_name' => $k->name() ?: $k->benutzer(),

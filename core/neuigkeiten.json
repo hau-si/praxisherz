@@ -1,4 +1,10 @@
 [
+  {"version": "0.22.0-beta.264", "punkte": [
+      {"titel": "Telefon: neue Startseite", "text": "Links die Anliegen, in der Mitte das gewählte Anliegen, rechts sehen Sie jetzt gleich, wer wartet und wer telefoniert, und wählen von dort. Die nächsten Schritte am Anliegen (In die Akte, SMS, Rücksprache, Kommentare) sind Reiter.", "link": "/telefon/", "modul": "telefon"},
+      {"titel": "Telefon: Warteschlange an- und abmelden", "text": "Eine Taste am Snom-Telefon meldet es von der Warteschlange ab und wieder an; die Lampe leuchtet, solange es abgemeldet ist. Dasselbe geht im Browser auf der Startseite des Telefons für das Telefon Ihres Arbeitsplatzes (eigenes Recht).", "link": "/telefon/", "modul": "telefon"},
+      {"titel": "Telefon: Tasten, Kurzwahlen und Firmware", "text": "Unter Telefon → Einstellungen legen Sie die Tasten der Snom-Telefone fest (Lampe einer Nebenstelle, Kurzwahl), für alle oder je Telefon, und stellen eine Firmware je Modell zentral bereit.", "link": "/telefon/einstellungen?b=tasten", "modul": "telefon", "admin": true}
+    ]
+  },
   {"version": "0.22.0-beta.263", "punkte": [
       {"titel": "Praxisherz ist schneller", "text": "Seiten und Module laden deutlich schneller, besonders die Kasse. Praxisherz hat bei jedem Aufruf unnötig einen aufwendigen Passwort-Prüfwert berechnet; das ist behoben.", "link": "", "modul": ""},
       {"titel": "Kasse: Rechnung vorher drucken, klare Anzeige nach der Zahlung", "text": "Das Drucker-Symbol an der Rechnung druckt sie sofort, wenn der Patient sie schon vor dem Bezahlen möchte – nach der Zahlung kommt sie dann nicht noch einmal. Danach zeigt die Kasse, was erledigt ist, und geht von selbst zur nächsten offenen Rechnung. Was gedruckt wird und welche Zahlungsart vorgewählt ist, steht unter Einstellungen → Zahlung & Druck.", "link": "/kasse/einstellungen#s-ablauf", "modul": "kasse"}

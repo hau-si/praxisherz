@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.264
+
+- Suche der Seitenleiste findet die neuen Einstellungen des Telefons (Tasten, Kurzwahl, Lampe/BLF, Warteschlange an/ab, Firmware); Eintrag unter
+  „Neu in Praxisherz“. Gehört zu Telefon 0.1.0-beta.91.
+
 ## 0.22.0-beta.263
 
 - **Schneller:** Die Anmeldeprüfung rechnete bei jeder Anfrage einen Passwort-Prüfwert (Argon2) aus – nur als Ersatz für Anmeldungen mit unbekanntem
