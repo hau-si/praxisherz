@@ -1123,7 +1123,7 @@ final class KienzleUebergabe {
 }
 
 /**
- * Feste Dateien eines Moduls (public/assets: CSS, Skripte, Bilder) ausliefern (core_api 6, Basis ab 0.22.0-beta.262). Jede Anfrage an ein Modul
+ * Feste Dateien eines Moduls (public/assets: CSS, Skripte, Bilder) ausliefern (core_api 6, Basis ab 0.22.0-beta.263). Jede Anfrage an ein Modul
  * läuft durch die Anmeldeprüfung der Basis und durch PHP; der Browser soll die Dateien deshalb möglichst nicht erneut holen:
  * - Adresse mit ?v=<Prüfsumme der Datei> (`pruefsumme()`, erste 8 Zeichen MD5) oder ?v=<Version des Moduls> ⇒ ein Jahr gültig und
  *   unveränderlich (ändert sich die Datei, ändert sich die Adresse),

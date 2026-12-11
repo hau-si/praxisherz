@@ -1,6 +1,6 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
-## 2.3.4-beta.122
+## 2.3.4-beta.124
 
 - **Schnellerer Seitenaufbau (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis
   (core_api 6): mit Versionsangabe (`?v=`) behält der Browser sie ein Jahr (nach einem Update ändert sich die Adresse), sonst eine Stunde und danach
@@ -9,7 +9,7 @@
   die eingebettete Kassenansicht meldet beim ersten Laden kein „Liste neu laden“ mehr (das waren drei überflüssige Anfragen bei jedem Öffnen).
 - Klingel des Rechnungseingangs: In der Startseite fragt nur noch die Startseite alle 2 s nach und gibt eine Änderung an die eingebettete
   Kassenansicht weiter (`ks-klingel`); vorher fragten beide.
-- Braucht Basis 0.22.0-beta.262 oder neuer; den größten Teil der Wartezeit behebt die Basis selbst (Anmeldeprüfung je Anfrage). Nicht auf der VM gemessen.
+- Braucht Basis 0.22.0-beta.263 oder neuer; den größten Teil der Wartezeit behebt die Basis selbst (Anmeldeprüfung je Anfrage). Nicht auf der VM gemessen.
 
 - **Kassenansicht Entwurf A (Wahl des Nutzers 11.12.2026):** Das Häkchen „Rechnung nach der Zahlung drucken“ und die „Druckeinstellungen“ sind aus der Kasse verschwunden; neu ist der Bereich
   Einstellungen → Zahlung & Druck (`ablauf`): vorgewählte Zahlungsart (Karte, Vorgabe | Bar; ein Versandwunsch des Patienten geht vor), T2med-Rechnung drucken (nach Karte, Bar und
@@ -20,6 +20,17 @@
 - Nach der Zahlung: grüne Karte „Bezahlt · Betrag mit Karte“ mit Liste des Erledigten (Rechnung gedruckt – auch „schon vor der Zahlung, nicht erneut“ –, Beleg von selbst gedruckt
   (`beleg_auto`), Eintrag in der T2med-Akte), darunter „Nächste offene Rechnung“ mit Zeitanzeige und „Hier bleiben“; jeder andere Knopf hält das Weitergehen an.
 - Nur mit Tests und in der Vorschau (Chromium, nachgestellter Praxisdrucker) geprüft; nicht mit echtem Drucker, SumUp, T2med oder auf der VM.
+
+## 2.3.4-beta.123
+
+- **Vorgänge: Drucken und Akte je Zeile** (Wunsch des Nutzers 11.12.2026: Druck nur 14 Tage, Sprung in die Akte): runder Knopf „Drucken“ öffnet die Rechnung als PDF (`beleg.php?r=<Zahlung>` bzw. `?e=<Eingang>`, `App::rechnungPdf`) – Rechnungen der Kasse jederzeit (aus den gespeicherten Angaben erzeugt), T2med-Rechnungen als Original, solange gespeichert; Herz-Knopf öffnet die Akte des Patienten in T2med (`/arbeitsplatz/akte`, nur mit Patientennummer aus dem Aufruf aus T2med).
+- **T2med-Rechnung bleibt die Frist des Eingangs gespeichert** (`invoice_inbox.max_age_days`, Vorgabe 14 Tage): `storeInvoice` behält das PDF jetzt immer (vorher nur mit Ablage, Praxisdrucker, Post oder E-Mail), `releaseInboxPdf` löscht es erst nach der Frist, danach räumt `purgeInbox` wie bisher auf (Buchhaltung mit PDF weiter bis zur Übertragung, höchstens 100 Tage). Die Vorgänge lesen dafür nur `pdf IS NOT NULL`, nie das PDF selbst.
+- Nur mit Tests geprüft, nicht im Browser, nicht auf der VM und nicht mit echtem T2med (Akte öffnen braucht den Praxisherz-Agent am PC).
+
+## 2.3.4-beta.122
+
+- **Vorgänge: Akteneintrag sichtbar** (Meldung des Nutzers 11.12.2026: Strich in „In T2med“, obwohl die Zahlung in der Akte steht): Die Spalte zeigte nur den Haken „in T2med als abgerechnet markiert“ (von Hand). Jetzt zusätzlich der Stand des Akteneintrags je Zahlung (`Vorgaenge::list` → `akte` ok|hand|test|unklar|fehler|offen, `akte_date`): „✓ Akte“ mit Datum, „Akte von Hand“, „? Akte prüfen“, „! Akte fehlt“, „Akte offen“; daneben „✓ abgerechnet“ bzw. „nicht abgehakt“. Hinweistext unter der Tabelle angepasst. Excel-Liste unverändert.
+- Nur mit Tests geprüft, nicht im Browser und nicht auf der VM.
 
 ## 2.3.4-beta.121
 

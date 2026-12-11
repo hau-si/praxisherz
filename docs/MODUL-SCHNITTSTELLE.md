@@ -491,7 +491,7 @@ für diesen Browser (Cookie `tf_platz`), nicht für die Person an einem anderen 
 - Datumsfelder (`input type="date"`) verstehen auf allen Seiten im Rahmen die Tasten **h** (heute), **g** (gestern), **m** (morgen), **+** und **−** (ein Tag vor bzw. zurück). Module müssen dafür nichts tun; `min`/`max` werden beachtet, `input` und `change` werden ausgelöst.
 - `KienzleModul::hilfe(string $text): string` liefert den „?“-Knopf; die Erklärung erscheint beim Klick direkt darunter (core.js). `Praxisherz.meldung(text, ok, bei)` zeigt eine Meldung an Ort und Stelle; `data-frage="…?"` an Knopf oder Formular stellt eine Rückfrage ohne Browser-Fenster.
 
-## Feste Dateien der Module (core_api 6, Basis ab 0.22.0-beta.262)
+## Feste Dateien der Module (core_api 6, Basis ab 0.22.0-beta.263)
 
 Jede Anfrage an ein Modul läuft durch die Anmeldeprüfung der Basis und durch PHP – auch CSS und Skripte. Der Browser soll sie deshalb möglichst
 nicht erneut holen. Die Modulhilfe enthält dafür `KienzleDatei`; im Router ganz an den Anfang, gleich nach dem Laden der Modulhilfe und vor
