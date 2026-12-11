@@ -1,8 +1,13 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.269
+## 0.22.0-beta.270
 
 - Suche der Seitenleiste findet „Rufgruppen folgen mir“ und die neuen Tasten des Telefons; Eintrag unter „Neu in Praxisherz“. Gehört zu Telefon 0.1.0-beta.94.
+
+## 0.22.0-beta.269
+
+- Personal 0.1.0-beta.39 (Monatsabschluss, Arbeitszeitnachweis, Auffälligkeiten, Tabelle fürs Lohnbüro, Stundenlohn, Löschfrist; siehe `modules/personal/RELEASE.md`):
+  Suche der Seitenleiste kennt die neuen Ziele, „Neu in Praxisherz“ nennt sie. Nicht auf der VM geprüft.
 
 ## 0.22.0-beta.268
 
