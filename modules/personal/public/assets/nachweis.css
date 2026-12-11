@@ -1,0 +1,23 @@
+/* Arbeitszeitnachweis zum Drucken (eigene Seite ohne Rahmen). */
+body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 13px; color: #1d2b27; margin: 24px auto; max-width: 780px; padding: 0 16px; line-height: 1.4; }
+h1 { font-size: 20px; margin: 0 0 4px; }
+h2 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 6px 0; }
+.nw-leiste { margin: 0 0 16px; }
+.nw-leiste button { font-size: 14px; padding: 8px 14px; border: 1px solid #16503f; border-radius: 8px; background: #16503f; color: #ffffff; cursor: pointer; }
+.nw-praxis { color: #5c6e69; margin: 0; }
+.nw-tage { width: 100%; border-collapse: collapse; margin: 12px 0; }
+.nw-tage th, .nw-tage td { border-bottom: 1px solid #cad8d2; padding: 3px 6px; text-align: left; vertical-align: top; }
+.nw-tage th { font-size: 12px; color: #5c6e69; }
+.nw-tage .z { text-align: right; white-space: nowrap; }
+.nw-tage .we td { background: #f1f5f4; }
+.nw-tage tfoot td { font-weight: 600; border-top: 1px solid #1d2b27; }
+.nw-klein { font-size: 12px; color: #5c6e69; }
+.nw-liste { margin: 0; padding-left: 18px; font-size: 12px; }
+.nw-unterschrift { display: flex; gap: 40px; margin: 48px 0 8px; }
+.nw-unterschrift p { flex: 1; border-top: 1px solid #1d2b27; padding-top: 4px; font-size: 12px; }
+@media print {
+  .nw-leiste { display: none; }
+  body { margin: 0; max-width: none; padding: 0; }
+  .nw-tage .we td { background: none; }
+}

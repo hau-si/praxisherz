@@ -1,5 +1,42 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.39
+
+Wünsche des Nutzers vom 11.12.2026 nach der Frage, ob die Zeiterfassung den gesetzlichen Vorgaben genügt. Keine Entwürfe gezeigt. **Nicht rechtlich geprüft,
+nicht auf der VM**; nur mit Tests und in der Vorschau (Chromium, auch 390 px).
+
+- **Pflichtpause wahlweise nicht abziehen** (Einstellungen → Zeiterfassung, `zeit_pause_auto`, Vorgabe an wie bisher): Aus = der Tag wird als „Pause fehlt“ gemeldet,
+  aber nichts abgezogen. Neu in beiden Fällen: Warnung „Pause zu spät“ (mehr als 6 Stunden am Stück, unter 18: 4,5). Die Grenzen 10 Stunden am Tag und 48 Stunden
+  in der Woche prüfen jetzt die gearbeitete Zeit, nicht die gewertete (ein Zeitmodell verdeckte sonst Verstöße).
+- **Zeit außerhalb des Zeitmodells entfällt nie stillschweigend:** Die Praxisleitung entscheidet über jede – „als Überstunden freigeben“ oder „Nicht werten“ mit Grund
+  (`Zeiten::ausserhalbEntscheiden`, `zeit_freigaben.art|grund`); die Entscheidung steht mit Name im Rechenweg und im Verlauf. Ohne Entscheidung lässt sich der Monat
+  nicht abschließen.
+- **Monatsabschluss** (`src/Abschluss.php`, Tabelle `zeit_monate`, DB 15): Nach dem Monatsende bestätigt die Person ihre Zeiten („Meine Zeiten stimmen“, Hinweis auf
+  der Startseite), die Praxisleitung schließt ab (Team → Zeiten, Karte „Monatsabschluss“, einzeln oder alle). Danach sind Zeiten, Korrekturen und Entscheidungen des
+  Monats gesperrt; wieder öffnen nur mit dem Recht `zeiten`, vermerkt im Verlauf. Jede Änderung nimmt die Bestätigung zurück. Abwesenheiten sperrt der Abschluss nicht.
+- **Arbeitszeitnachweis** je Person und Monat zum Drucken (`/personal/nachweis?monat=&ma=`; der eigene oder mit Recht `zeiten`): Tage, Pausen, Summen, Änderungen mit
+  Grund, Stand, Unterschriftszeilen.
+- **Auffälligkeiten** (Team → Zeiten): über 10 Stunden, fehlende oder zu späte Pause, Ruhezeit, über 48 Stunden in der Woche, fehlende Abmeldung, Arbeitstage ohne
+  Zeit und ohne Abwesenheit, bei Minijob die Aufzeichnung innerhalb von sieben Tagen, Sonn- und Feiertagsarbeit ohne freien Werktag als Ersatz, Schutzzeit.
+  Praxisherz meldet nur und sperrt nichts.
+- **Tabelle fürs Lohnbüro** (`/personal/lohn.csv?monat=`, nur Recht `gehalt`): je Person Stunden, Urlaubs- und Krankheitstage, Sonntags-, Feiertags- und Nachtstunden
+  (20–6 Uhr), ausgezahlte Überstunden, bei Stundenlohn der Betrag. Allgemeines Format; die Spalten eines bestimmten Lohnprogramms sind nicht bekannt. Zuschläge nur
+  als Stunden, keine Sätze.
+- **Stundenlohn als Vergütung** je Vertragsstand (`vertraege.lohn_cent`, Modus `stunde`): bezahlt werden die gearbeiteten Stunden; der Monatsbetrag in der Akte ist
+  eine Schätzung aus den Wochenstunden. Hinweis, wenn der Stundenwert unter dem gesetzlichen Mindestlohn liegt (`Tarif::MINDESTLOHN`: 12,82 € ab 2025, 13,90 € ab 2026,
+  14,60 € ab 2027).
+- **Stundenkonto:** Buchungen haben eine Art – Korrektur, Startwert, Auszahlung, Verfall (`konto_buchungen.art`); Auszahlungen stehen in der Tabelle fürs Lohnbüro.
+- **Krankheit:** Vermerk zur Bescheinigung (eAU abgerufen, Papier, nicht nötig; `abwesenheiten.au`); Karte „Krankheit“ unter Team → Zeiten (Recht `urlaub`) meldet
+  fehlende Bescheinigung ab dem vierten Kalendertag und Krankheit über sechs Wochen am Stück. Ob es dieselbe Krankheit ist, weiß Praxisherz nicht.
+- **Mutterschutz:** Abwesenheitsarten „Mutterschutz / Beschäftigungsverbot“ (wie krank: nur Praxisleitung, nie im Verlauf, andere sehen „abwesend“) und „Elternzeit“
+  (kürzt den Urlaub nicht von selbst); Schutzzeit je Akte (Reiter Zeiten, `mitarbeiter.schutz_von|schutz_bis`, ohne Grund): meldet mehr als 8,5 Stunden, Arbeit
+  zwischen 20 und 6 Uhr, Sonn- und Feiertagsarbeit.
+- **Löschfrist** (Einstellungen → Zeiterfassung, `zeit_aufbewahren`, Vorgabe nie, mindestens 2 Jahre): der tägliche Dienst löscht Arbeitszeiten ganzer Kalenderjahre
+  vor der Frist samt Pausen, Protokoll, Anträgen und Abschlüssen (`Abschluss::aufraeumen`).
+- Behoben: Gleichzeitiges Stempeln konnte einen Serverfehler geben (Schreibsperre zuerst); das Löschen einer Akte ließ das Änderungsprotokoll der Zeiten stehen;
+  CSV-Zellen, die mit Tabulator oder Wagenrücklauf beginnen, werden wie Formeln entschärft.
+- Test `tests/abschluss.php`. Vor dem Zusammenführen mit dem Stand von `beta` (beta.38) vollständig getestet, danach nur die Tests des Moduls und der Basis-PHP erneut.
+
 ## 0.1.0-beta.38
 
 - **Schneller (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis (core_api 6, Basis ab 0.22.0-beta.263): Mit Prüfsumme in der Adresse behält der Browser sie ein Jahr (ändert sich die Datei, ändert sich die Adresse), sonst eine Stunde und danach nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert das Modul jetzt vor jeder anderen Arbeit aus (vorher erst nach Rechten, Datenbank und Vorbereitung der Seite).

@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 14;
+    public const VERSION = 15;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -297,6 +297,24 @@ final class Speicher {
             $pdo->exec('ALTER TABLE mitarbeiter ADD COLUMN zeitmodell INTEGER NOT NULL DEFAULT 0');
             $pdo->exec('CREATE TABLE zeit_freigaben (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE, tag TEXT NOT NULL, '
                 . 'minuten INTEGER NOT NULL, zeit INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, UNIQUE (mitarbeiter, tag))');
+        }
+        if ($v < 15) {
+            // Zeiterfassung rechtssicherer (Wunsch des Nutzers 11.12.2026):
+            // zeit_freigaben.art: frei = als Überstunden gewertet | nicht = ausdrücklich nicht gewertet (mit Grund); minuten = entschiedene Zeit außerhalb des Rahmens.
+            $pdo->exec('ALTER TABLE zeit_freigaben ADD COLUMN art TEXT NOT NULL DEFAULT \'frei\'');
+            $pdo->exec('ALTER TABLE zeit_freigaben ADD COLUMN grund TEXT NOT NULL DEFAULT \'\'');
+            // Monatsabschluss: bestaetigt = die Person hat ihre Zeiten bestätigt; zu = von der Leitung abgeschlossen (danach keine Änderung mehr); ist/soll = Minuten beim Abschluss.
+            $pdo->exec('CREATE TABLE zeit_monate (mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE, monat TEXT NOT NULL, bestaetigt INTEGER NOT NULL DEFAULT 0, bestaetigt_name TEXT NOT NULL DEFAULT \'\', '
+                . 'zu INTEGER NOT NULL DEFAULT 0, zu_login TEXT NOT NULL DEFAULT \'\', zu_name TEXT NOT NULL DEFAULT \'\', ist INTEGER NOT NULL DEFAULT 0, soll INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (mitarbeiter, monat))');
+            // Stundenkonto: Art der Buchung (start | auszahlung | verfall | korrektur), damit das Lohnbüro ausgezahlte Stunden sieht.
+            $pdo->exec('ALTER TABLE konto_buchungen ADD COLUMN art TEXT NOT NULL DEFAULT \'korrektur\'');
+            // Krankheit: Vermerk zur Arbeitsunfähigkeitsbescheinigung ('' = offen | eau = elektronisch abgerufen | papier = liegt vor | ohne = nicht nötig); nie ein Grund.
+            $pdo->exec('ALTER TABLE abwesenheiten ADD COLUMN au TEXT NOT NULL DEFAULT \'\'');
+            // Stundenlohn statt Monatsgehalt (modus „stunde“): Cent je Stunde.
+            $pdo->exec('ALTER TABLE vertraege ADD COLUMN lohn_cent INTEGER NOT NULL DEFAULT 0');
+            // Schutzzeit (Schwangerschaft, Stillzeit): In diesem Zeitraum prüft die Zeiterfassung die Grenzen des Mutterschutzgesetzes. Kein Grund, nur der Zeitraum.
+            $pdo->exec('ALTER TABLE mitarbeiter ADD COLUMN schutz_von TEXT NOT NULL DEFAULT \'\'');
+            $pdo->exec('ALTER TABLE mitarbeiter ADD COLUMN schutz_bis TEXT NOT NULL DEFAULT \'\'');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

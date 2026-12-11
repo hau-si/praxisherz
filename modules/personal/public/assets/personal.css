@@ -462,3 +462,15 @@ table.pe-zettel tr.hin td { color: #5c6e69; font-style: italic; }
 .pe-rahmenzeile { margin: 4px 0 12px; }
 table.pe-zeiten-c td:last-child { min-width: 220px; }
 table.pe-zeiten-c .tag { white-space: nowrap; }
+
+/* Monatsabschluss, Entscheidung „nicht werten“, Auffälligkeiten, Schutzzeit */
+.pe-abschluss { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid #cad8d2; border-radius: 8px; background: #f3faf7; font-size: 14px; }
+.pe-abschluss form { margin: 0; }
+.pe-nicht { margin: 8px 0 0; }
+.pe-nicht input[type=text] { flex: 1 1 220px; min-width: 0; }
+.pe-auff li { align-items: center; }
+.pe-schutz { margin: 14px 0 0; padding: 10px 12px; border: 1px solid #cad8d2; border-radius: 8px; }
+.pe-schutz legend { font-size: 14px; font-weight: 600; padding: 0 6px; }
+@media (max-width: 760px) {
+  .pe-abschluss { align-items: flex-start; flex-direction: column; }
+}
