@@ -64,6 +64,13 @@ func TestNurIPv4UndBrowserAdresse(t *testing.T) {
 	if got := browserAdresse("https://praxisherz.example.org/", &Config{}); got != "https://praxisherz.example.org/" {
 		t.Fatal("ohne Adressen unverändert:", got)
 	}
+	// Musste die Verbindung eben schon über die IP gehen, fragt browserAdresse nicht noch einmal nach dem Namen.
+	nameFehlt.Store(true)
+	LookupHost = func(string) ([]string, error) { t.Fatal("zweite Namensauflösung"); return nil, nil }
+	if got := browserAdresse("https://praxisherz.example.org/", cfg); got != "https://192.0.2.10/" {
+		t.Fatalf("ohne zweite Auflösung: %s", got)
+	}
+	nameFehlt.Store(false)
 	LookupHost = func(string) ([]string, error) { return []string{"192.0.2.10"}, nil }
 	if got := browserAdresse("https://praxisherz.example.org/", cfg); got != "https://praxisherz.example.org/" {
 		t.Fatal("bekannter Name bleibt:", got)

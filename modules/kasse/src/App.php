@@ -123,36 +123,117 @@ final class App {
         return $this->basisadresse() . '/#launch=' . $ticket;
     }
 
-    public function launch(array $input): array {
+    /** So lange wartet das Einlösen des Startlinks höchstens auf den Patienten aus T2med (Abruf läuft schon im Hintergrund). */
+    public const LADEN_SEKUNDEN = 25;
+    /** So lange gelten die beim Start mitgelesenen Kontaktdaten (Telefon, E-Mail) als frisch; danach wird neu aus T2med gelesen. */
+    public const KONTAKT_FRISCH = 600;
+
+    /** Eingaben eines Aufrufs aus T2med prüfen: [Kontext, Token]. */
+    private function aufrufPruefen(array $input): array {
         $live = $this->config->get('fhir', 'mode') === 'live';
         $kontext = self::string($input, 'context_id', 128);
         if (!preg_match('/^[A-Za-z0-9._-]+$/D', $kontext)) throw new Problem('Der T2med-Kontext ist ungültig.');
         $token = self::string($input, 'oauth_token', 16000, $live);
         $adresse = self::string($input, 'fhir_base_url', 1000, false);
         if ($live) $this->aufrufadressePruefen($adresse);
+        return [$kontext, $token];
+    }
 
-        $patient = $this->fhir->patient($kontext, $token);
-        $bis = $this->sitzungsende();
-        return $this->db->transaction(function () use ($kontext, $token, $patient, $bis): array {
-            $jetzt = time();
-            $this->db->query('DELETE FROM launch_tickets WHERE expires_at < ?', [$jetzt]);
-            $this->db->query('DELETE FROM browsers WHERE expires_at < ?', [$jetzt]);
-            $this->db->query("UPDATE visits SET oauth_cipher='' WHERE expires_at < ?", [$jetzt]);
-            $anschrift = json_encode($patient['address'] ?? [], JSON_THROW_ON_ERROR);
-            $nummer = (string)($patient['nummer'] ?? '');
-            // Ein offener Besuch desselben Patienten im selben Kontext wird fortgesetzt (z. B. nach erneutem Aufruf).
-            $offen = $this->db->one('SELECT id FROM visits WHERE context_id=? AND patient_id=? AND completed_at IS NULL ORDER BY created_at DESC LIMIT 1', [$kontext, $patient['id']]);
-            if ($offen !== null) {
-                $besuch = $offen['id'];
-                $this->db->query('UPDATE visits SET oauth_cipher=?, expires_at=?, patient_name=?, patient_birthdate=?, patient_address=?, patient_nummer=? WHERE id=?',
-                    [$this->encrypt($token), $bis, $patient['name'], $patient['birthdate'], $anschrift, $nummer, $besuch]);
-            } else {
-                $besuch = self::id();
-                $this->db->query('INSERT INTO visits(id,context_id,patient_id,patient_name,patient_birthdate,patient_address,oauth_cipher,created_at,expires_at,patient_nummer) VALUES(?,?,?,?,?,?,?,?,?,?)',
-                    [$besuch, $kontext, $patient['id'], $patient['name'], $patient['birthdate'], $anschrift, $this->encrypt($token), $jetzt, $bis, $nummer]);
-            }
-            return ['url' => $this->startlink($besuch)];
+    /** Patient zum Kontext aus T2med lesen und die Dauer (ohne Patientendaten) in aufrufzeiten.json merken. */
+    private function patientLaden(string $kontext, string $token, string $weg): array {
+        $echt = $this->config->get('fhir', 'mode') !== 'mock';
+        $beginn = hrtime(true);
+        $ok = false;
+        try {
+            $patient = $this->fhir->patient($kontext, $token);
+            $ok = true;
+            return $patient;
+        } finally {
+            if ($echt) (new Aufrufzeiten($this->config->get('app', 'state_dir')))->merken((int)((hrtime(true) - $beginn) / 1e6), $this->fhir->zeiten(), $ok, $weg);
+        }
+    }
+
+    /** Start aus T2med in einem Schritt (Übergabe aus anderen Modulen, Testpatient): Patient laden, Besuch anlegen, Startlink. */
+    public function launch(array $input, string $weg = 'direkt'): array {
+        [$kontext, $token] = $this->aufrufPruefen($input);
+        $patient = $this->patientLaden($kontext, $token, $weg);
+        return $this->db->transaction(fn(): array => ['url' => $this->startlink($this->besuchFuerPatient($kontext, $token, $patient, null))]);
+    }
+
+    /**
+     * Schneller Start für den Arbeitsplatz-Starter: legt sofort einen Platzhalter-Besuch (laedt = 1) mit Startlink an, damit der Browser
+     * schon öffnet, während T2med noch antwortet. Rückgabe [Antwort, Fortsetzung]; die Fortsetzung lädt den Patienten (nach der Antwort an den
+     * Starter, siehe seiten/starter.php). Das Einlösen des Startlinks wartet darauf (exchange()).
+     */
+    public function launchVorbereiten(array $input): array {
+        [$kontext, $token] = $this->aufrufPruefen($input);
+        $besuch = self::id();
+        $jetzt = time();
+        $url = $this->db->transaction(function () use ($besuch, $kontext, $jetzt): string {
+            $this->aufraeumen($jetzt);
+            // Ohne Token (oauth_cipher leer) und ohne Patient erscheint der Platzhalter in keiner Liste.
+            $this->db->query("INSERT INTO visits(id,context_id,patient_id,patient_name,patient_birthdate,patient_address,oauth_cipher,created_at,expires_at,laedt) VALUES(?,?,'','Patient wird geladen','','[]','',?,?,1)",
+                [$besuch, $kontext, $jetzt, $jetzt + self::STARTLINK_SEKUNDEN + self::LADEN_SEKUNDEN]);
+            return $this->startlink($besuch);
         });
+        return [['url' => $url], fn() => $this->launchAbschliessen($besuch, $kontext, $token)];
+    }
+
+    /** Lädt den Patienten zum Platzhalter-Besuch; Fehler landen als Text am Besuch und erscheinen beim Einlösen im Browser. */
+    public function launchAbschliessen(string $besuch, string $kontext, string $token): void {
+        try {
+            $patient = $this->patientLaden($kontext, $token, 'starter');
+        } catch (Problem $p) {
+            $this->db->query('UPDATE visits SET laedt=0, ladefehler=? WHERE id=?', [mb_substr($p->getMessage(), 0, 1000), $besuch]);
+            return;
+        } catch (\Throwable $t) {
+            error_log('kienzle-kasse launch: ' . get_class($t));
+            $this->db->query('UPDATE visits SET laedt=0, ladefehler=? WHERE id=?', ['Der Patient ließ sich nicht aus T2med laden. Bitte erneut aus T2med öffnen.', $besuch]);
+            return;
+        }
+        $this->db->transaction(fn() => $this->besuchFuerPatient($kontext, $token, $patient, $besuch));
+    }
+
+    /** Abgelaufenes entfernen (in einer Transaktion aufrufen). */
+    private function aufraeumen(int $jetzt): void {
+        $this->db->query('DELETE FROM launch_tickets WHERE expires_at < ?', [$jetzt]);
+        $this->db->query('DELETE FROM browsers WHERE expires_at < ?', [$jetzt]);
+        $this->db->query("UPDATE visits SET oauth_cipher='', kontakt_cipher='' WHERE expires_at < ? AND (oauth_cipher<>'' OR kontakt_cipher<>'')", [$jetzt]);
+        // Platzhalter, deren Startlink nie eingelöst wurde (Tab geschlossen, Fehler)
+        $this->db->query("DELETE FROM visits WHERE patient_id='' AND expires_at < ? AND id NOT IN (SELECT visit_id FROM launch_tickets) AND id NOT IN (SELECT visit_id FROM visit_access)", [$jetzt]);
+    }
+
+    /**
+     * Besuch zum geladenen Patienten (in einer Transaktion aufrufen): Ein offener Besuch desselben Patienten im selben Kontext wird fortgesetzt
+     * (z. B. nach erneutem Aufruf), sonst ein neuer angelegt bzw. der Platzhalter $platzhalter gefüllt. Gibt die Kennung des Besuchs zurück.
+     */
+    private function besuchFuerPatient(string $kontext, string $token, array $patient, ?string $platzhalter): string {
+        $jetzt = time();
+        $bis = $this->sitzungsende();
+        $this->aufraeumen($jetzt);
+        $anschrift = json_encode($patient['address'] ?? [], JSON_THROW_ON_ERROR);
+        $nummer = (string)($patient['nummer'] ?? '');
+        $kontakt = $this->encrypt(json_encode(array_intersect_key($patient, array_flip(['id', 'given', 'family', 'gender', 'phone', 'email', 'address', 'birthdate'])), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        $werte = [$this->encrypt($token), $bis, $patient['name'], $patient['birthdate'], $anschrift, $nummer, $kontakt, $jetzt];
+        $offen = $this->db->one('SELECT id FROM visits WHERE context_id=? AND patient_id=? AND completed_at IS NULL ORDER BY created_at DESC LIMIT 1', [$kontext, $patient['id']]);
+        if ($offen !== null) {
+            $this->db->query('UPDATE visits SET oauth_cipher=?, expires_at=?, patient_name=?, patient_birthdate=?, patient_address=?, patient_nummer=?, kontakt_cipher=?, kontakt_at=? WHERE id=?',
+                array_merge($werte, [$offen['id']]));
+            if ($platzhalter !== null) {
+                $this->db->query('UPDATE launch_tickets SET visit_id=? WHERE visit_id=?', [$offen['id'], $platzhalter]);
+                $this->db->query("DELETE FROM visits WHERE id=? AND patient_id=''", [$platzhalter]);
+            }
+            return $offen['id'];
+        }
+        if ($platzhalter !== null) {
+            $this->db->query("UPDATE visits SET oauth_cipher=?, expires_at=?, patient_name=?, patient_birthdate=?, patient_address=?, patient_nummer=?, kontakt_cipher=?, kontakt_at=?, patient_id=?, laedt=0, created_at=? WHERE id=? AND patient_id=''",
+                array_merge($werte, [$patient['id'], $jetzt, $platzhalter]));
+            return $platzhalter;
+        }
+        $besuch = self::id();
+        $this->db->query('INSERT INTO visits(oauth_cipher,expires_at,patient_name,patient_birthdate,patient_address,patient_nummer,kontakt_cipher,kontakt_at,id,context_id,patient_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+            array_merge($werte, [$besuch, $kontext, $patient['id'], $jetzt]));
+        return $besuch;
     }
 
     /** Die von T2med mitgeschickte FHIR-Adresse muss in launch_urls stehen; sonst eine Meldung zum Vergleichen. */
@@ -185,11 +266,26 @@ final class App {
     /** Löst einen Startlink ein (einmalig) und gibt dem Browser Zugriff auf den Besuch; legt bei Bedarf einen Browser-Schlüssel an. */
     public function exchange(string $ticket, ?string $cookie): array {
         if (!preg_match('/^[a-f0-9]{64}$/D', $ticket)) throw new Problem('Der Startlink ist ungültig.', 401);
-        return $this->db->transaction(function () use ($ticket, $cookie): array {
+        $hash = hash('sha256', $ticket);
+        // Start über den Arbeitsplatz-Starter: T2med antwortet vielleicht noch; höchstens LADEN_SEKUNDEN warten (ohne Schreibsperre).
+        $frist = microtime(true) + self::LADEN_SEKUNDEN;
+        while (true) {
+            $stand = $this->db->one('SELECT v.laedt FROM launch_tickets t JOIN visits v ON v.id = t.visit_id WHERE t.hash=? AND t.expires_at>=?', [$hash, time()]);
+            if ($stand === null || (int)$stand['laedt'] === 0 || microtime(true) >= $frist) break;
+            usleep(100000);
+        }
+        $ergebnis = $this->db->transaction(function () use ($hash, $cookie): array {
             $jetzt = time();
-            $eintrag = $this->db->one('SELECT hash, visit_id FROM launch_tickets WHERE hash=? AND expires_at>=?', [hash('sha256', $ticket), $jetzt]);
-            if ($eintrag === null) throw new Problem('Der Startlink ist abgelaufen oder wurde schon benutzt. Bitte erneut aus T2med öffnen.', 401);
+            $eintrag = $this->db->one('SELECT t.hash, t.visit_id, v.laedt, v.ladefehler FROM launch_tickets t JOIN visits v ON v.id = t.visit_id WHERE t.hash=? AND t.expires_at>=?', [$hash, $jetzt]);
+            if ($eintrag === null) return ['fehler' => 'Der Startlink ist abgelaufen oder wurde schon benutzt. Bitte erneut aus T2med öffnen.', 'http' => 401];
+            if ((int)$eintrag['laedt'] === 1) {
+                return ['fehler' => 'T2med hat den Patienten nicht rechtzeitig geliefert (über ' . self::LADEN_SEKUNDEN . ' Sekunden). Bitte erneut aus T2med öffnen.', 'http' => 504];
+            }
             $this->db->query('DELETE FROM launch_tickets WHERE hash=?', [$eintrag['hash']]);
+            if ($eintrag['ladefehler'] !== '') {
+                $this->db->query("DELETE FROM visits WHERE id=? AND patient_id=''", [$eintrag['visit_id']]);
+                return ['fehler' => $eintrag['ladefehler'], 'http' => 502];
+            }
 
             $browser = null;
             if ($cookie) $browser = $this->db->one('SELECT hash, csrf FROM browsers WHERE hash=? AND expires_at>=?', [hash('sha256', $cookie), $jetzt]);
@@ -201,6 +297,8 @@ final class App {
             $this->db->query('INSERT OR IGNORE INTO visit_access(browser_hash,visit_id) VALUES(?,?)', [$browser['hash'], $eintrag['visit_id']]);
             return ['cookie' => $cookie, 'csrf' => $browser['csrf'], 'visit_id' => $eintrag['visit_id']];
         });
+        if (isset($ergebnis['fehler'])) throw new Problem($ergebnis['fehler'], $ergebnis['http']);
+        return $ergebnis;
     }
 
     public function browser(?string $cookie): array {
@@ -316,7 +414,7 @@ final class App {
             throw $abgelaufen();
         }
         $basis = $this->config->get('fhir', 'launch_urls', [])[0] ?? $this->config->get('fhir', 'base_url', '');
-        $result = $this->launch(['context_id' => $d['kontext'], 'oauth_token' => $d['token'], 'fhir_base_url' => (string)$basis]);
+        $result = $this->launch(['context_id' => $d['kontext'], 'oauth_token' => $d['token'], 'fhir_base_url' => (string)$basis], 'uebergabe');
         $bis = (int)($d['bis'] ?? 0);
         // Gebundene Werte sind Text: deshalb kein MIN(), sondern Vergleich mit der Spalte (INTEGER-Affinität).
         if ($bis > $jetzt) $this->db->query('UPDATE visits SET expires_at=? WHERE context_id=? AND expires_at>?', [$bis, $d['kontext'], $bis]);
@@ -1578,6 +1676,19 @@ final class App {
         foreach ($wegraeumen as $datei) @unlink($datei);
     }
 
+    /**
+     * Patientendaten zum Besuch: die beim Start mitgelesenen, solange sie höchstens KONTAKT_FRISCH Sekunden alt sind (spart einen zweiten
+     * Abruf bei T2med direkt nach dem Öffnen), sonst frisch aus T2med.
+     */
+    private function patientAusAkte(array $visit): array {
+        $cipher = (string)($visit['kontakt_cipher'] ?? '');
+        if ($cipher !== '' && (int)($visit['kontakt_at'] ?? 0) >= time() - self::KONTAKT_FRISCH) {
+            $daten = json_decode($this->decrypt($cipher), true);
+            if (is_array($daten) && isset($daten['id'])) return $daten;
+        }
+        return $this->fhir->patient($visit['context_id'], $this->decrypt($visit['oauth_cipher']));
+    }
+
     /** Telefon, E-Mail, Anschrift und Namen frisch aus T2med für die Übergabe an Signatur; ohne T2med-Zugang leer. */
     public function patientKontakt(array $visit): array {
         $ergebnis = [
@@ -1586,7 +1697,7 @@ final class App {
         ];
         if ($visit['oauth_cipher'] === '') return $ergebnis;
         try {
-            $daten = $this->fhir->patient($visit['context_id'], $this->decrypt($visit['oauth_cipher']));
+            $daten = $this->patientAusAkte($visit);
         } catch (Problem) {
             return ['hinweis' => 'Telefon und E-Mail konnten nicht aus T2med geladen werden.'] + $ergebnis;
         }
@@ -1609,7 +1720,7 @@ final class App {
         $antwort = ['email' => '', 'message' => ''];
         if ($visit['oauth_cipher'] === '') return $antwort;
         try {
-            $daten = $this->fhir->patient($visit['context_id'], $this->decrypt($visit['oauth_cipher']));
+            $daten = $this->patientAusAkte($visit);
         } catch (Problem) {
             $antwort['message'] = 'Die E-Mail-Adresse konnte nicht aus t2med geladen werden. Bitte selbst eintragen.';
             return $antwort;

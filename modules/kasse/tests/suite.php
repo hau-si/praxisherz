@@ -189,7 +189,7 @@ try {
     check($code === 403, 'Starter-Adresse aus dem Browser erreichbar');
     [$code, $out] = page($root, ['KIENZLE_STARTER_GEPRUEFT' => '1'] + $starter, $launch);
     $r = json_decode($out, true);
-    check($code === 200 && preg_match('~^https://kasse\.example\.org/#launch=[0-9a-f]{64}&m=kasse$~D', (string)($r['url'] ?? '')) === 1, 'Starter: Startlink mit Modulkennung: ' . $out);
+    check($code === 200 && preg_match('~^https://kasse\.example\.org/kasse/#launch=[0-9a-f]{64}&m=kasse$~D', (string)($r['url'] ?? '')) === 1, 'Starter: Startlink mit Modulkennung: ' . $out);
     [$code] = page($root, ['KIENZLE_STARTER_GEPRUEFT' => '0'] + $starter, $launch);
     check($code === 401, 'Starter ohne Prüfung durch die Basis');
     [$code] = page($root, $starter, $launch);

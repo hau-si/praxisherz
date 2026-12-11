@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.246",
+    "punkte": [
+      {"titel": "Kasse öffnet schneller aus T2med", "text": "Beim Aufruf aus der Patientenakte öffnet der Browser sofort; der Patient wird währenddessen aus T2med geladen. Wie lange T2med jeweils gebraucht hat, steht unter Kasse → Einstellungen → T2med.", "link": "/kasse/einstellungen", "modul": "kasse"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.244",
     "punkte": [
       {"titel": "„Sonstiges“ im Fragebogen", "text": "Bei Fragen mit Auswahl oder Mehrfachauswahl können Sie im Editor „Sonstiges“ mit Textfeld einschalten. Patienten schreiben dann selbst hinein, was nicht in der Liste steht. Dafür muss der Briefkasten auf dem Webspace aktualisiert sein.", "link": "/fragebogen/vorlagen", "modul": "fragebogen"}
