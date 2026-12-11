@@ -185,6 +185,9 @@ final class Vorrat {
             'artikel' => $artikel,
             'notiz' => Aufgaben::zeile($in['notiz'] ?? '', 'Notiz', 300, false),
         ];
+        // Ohne gescannte Packung: Kennung des Bestellartikels (dann kennt auch der nächste Scan derselben Packung den Artikel)
+        if ($w['code'] === '' && $artikel > 0 && $id === 0) $w['code'] = (string)(Bestellung::einArtikel($artikel)['code'] ?? '');
+        if ($artikel > 0) Bestellung::codeErgaenzen($artikel, $w['code']);
         $p = self::pdo();
         if ($id > 0) {
             $alt = self::position($id);
@@ -203,6 +206,25 @@ final class Vorrat {
     }
 
     // ---- Scannen ---------------------------------------------------------------------------------------------------
+
+    /**
+     * Code einer Packung für das Formular „Artikel hinzufügen“ lesen (schreibt nichts).
+     * @return array{ok: bool, text: string, schluessel?: string, ablauf?: string, charge?: string, unsicher?: bool, anderer?: string}
+     */
+    public static function packungLesen(mixed $roh, int $artikel = 0): array {
+        $s = Scan::lesen($roh);
+        if (!$s) return ['ok' => false, 'text' => 'Der Code war nicht lesbar. Bitte noch einmal scannen oder Ablaufdatum und Charge von Hand eintragen.'];
+        if ($s['artikel'] > 0) return ['ok' => false, 'text' => 'Das ist das QR-Etikett eines Bestellartikels. Hier bitte den Code auf der Packung scannen.'];
+        $teile = [Scan::inWorten($s['schluessel'])];
+        if ($s['ablauf'] !== '') $teile[] = 'Ablauf ' . date('d.m.Y', (int)strtotime($s['ablauf']));
+        if ($s['charge'] !== '') $teile[] = 'Charge ' . mb_substr($s['charge'], 0, 40);
+        $text = implode(' · ', $teile) . ($s['ablauf'] === '' ? ' – dieser Code enthält kein Ablaufdatum, bitte von Hand eintragen' : ' übernommen')
+            . ($s['unsicher'] ? '. Der Scanner hat kein Trennzeichen mitgeschickt – bitte Charge und Ablaufdatum mit der Packung vergleichen' : '') . '.';
+        // Gehört der Code schon zu einem anderen Bestellartikel? Dann lieber nachfragen als still falsch verknüpfen.
+        $anderer = Bestellung::zumCode($s['schluessel']);
+        return ['ok' => true, 'text' => $text, 'schluessel' => $s['schluessel'], 'ablauf' => $s['ablauf'], 'charge' => mb_substr($s['charge'], 0, 40), 'unsicher' => $s['unsicher'],
+            'anderer' => $anderer && $artikel > 0 && (int)$anderer['id'] !== $artikel ? (string)$anderer['name'] : ''];
+    }
 
     /** Zu einer Kennung merken, was von Hand eingetragen wurde: beim nächsten Scannen derselben Packung ist es vorbelegt. */
     private static function merken(array $w): void {

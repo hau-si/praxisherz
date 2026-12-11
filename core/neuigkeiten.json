@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.247",
+    "punkte": [
+      {"titel": "Vorrat aus der Bestellung anlegen", "text": "Unter Aufgaben → Vorrat → „Artikel hinzufügen“ wählen Sie den Artikel aus Ihren Bestellartikeln (Kachel anklicken oder QR-Etikett scannen). Scannen Sie dann die Packung: Ablaufdatum und Charge werden sofort eingetragen.", "link": "/tasks/vorrat", "modul": "tasks"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.246",
     "punkte": [
       {"titel": "Aufnahmebogen für Vertretungspatienten", "text": "Unter Vorlagen gibt es ein neues Muster „Aufnahmebogen Vertretung“: nur das Wichtigste, Telefon und E-Mail immer abgefragt. Es ist ausgeschaltet, bis Sie es einschalten.", "link": "/fragebogen/vorlagen", "modul": "fragebogen"}

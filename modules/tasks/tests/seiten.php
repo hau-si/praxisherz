@@ -364,7 +364,9 @@ check(str_contains($o, '#CODE=200') && str_contains($o, 'href="/tasks/vorrat" ar
 check(str_contains(aufruf($dir, '/tasks/vorrat', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'vorrat-speichern', 'id' => '0', 'ort' => '1', 'name' => 'X'])), 'fehler='), 'Anlegen nur mit Recht');
 check(!str_contains(aufruf($dir, '/tasks/vorrat?ansicht=einstellungen', 'anna', 'abhaken'), 'vorrat-einstellungen'), 'Einstellungen nur mit Recht');
 $o = aufruf($dir, '/tasks/vorrat?ort=1', 'ben', 'vorrat');
-check(str_contains($o, 'Artikel hinzufügen') && str_contains($o, 'name="ablauf"') && str_contains($o, 'Tupfer steril (Medizinbedarf &lt;Beispiel&gt;)</option>') && str_contains($o, 'Einstellungen</a>'), 'Formular für den ersten Artikel');
+check(str_contains($o, 'Aus der Bestellung übernehmen') && str_contains($o, 'Tupfer steril') && str_contains($o, 'Medizinbedarf &lt;Beispiel&gt; · noch nicht hier') && str_contains($o, 'Einstellungen</a>'), 'Wahl für den ersten Artikel');
+$o = aufruf($dir, '/tasks/vorrat?ort=1&neu=1&ba=0', 'ben', 'vorrat');
+check(str_contains($o, 'Artikel ohne Bestellartikel') && str_contains($o, 'name="ablauf"') && str_contains($o, 'Tupfer steril (Medizinbedarf &lt;Beispiel&gt;)</option>'), 'Formular ohne Bestellartikel');
 $bald = date('Y-m-d', strtotime('+20 days'));
 $o = aufruf($dir, '/tasks/vorrat?ort=1', 'ben', 'vorrat', 'mitarbeiter', $post(['aktion' => 'vorrat-speichern', 'id' => '0', 'ort' => '1', 'name' => 'Tupfer <steril>', 'fach' => 'Fach Zugang', 'art' => 'medizinprodukt', 'ssb' => '1', 'menge' => '2 Packungen', 'ablauf' => $bald, 'artikel' => '2']));
 check(str_contains($o, '#ORT=/tasks/vorrat?ort=1&ok=vorrat#v1'), 'Artikel angelegt: ' . substr($o, -100));
@@ -392,8 +394,8 @@ $o = aufruf($dir, '/tasks/vorrat', 'ben', 'vorrat');
 check(str_contains($o, 'auf der Bestellliste') && str_contains($o, 'nachbestellt am ' . date('d.m.')) && !str_contains($o, 'value="vorrat-nachbestellen"') && str_contains($o, 'class="ib haupt" href="/tasks/vorrat?ort=1&amp;ersetzt=1#formular"')
     && str_contains($o, 'value="vorrat-zurueck"'), 'Stand nach dem Nachbestellen');
 // Lange Auswahlfelder: Suche nach Namensschnipseln (tasks.js); die Auswahl des Bestellartikels trägt denselben Suchtext wie die Kacheln
-$o = aufruf($dir, '/tasks/vorrat?ort=1&neu=1', 'ben', 'vorrat');
-check(str_contains($o, '<select name="artikel" data-suchwahl>') && preg_match('/<option value="2" data-suche="[^"]+"/', $o) === 1 && str_contains($o, '<select name="ort" required data-suchwahl>'), 'Vorrat: Auswahlfelder mit Suche');
+$o = aufruf($dir, '/tasks/vorrat?ort=1&neu=1&ba=0', 'ben', 'vorrat');
+check(str_contains($o, '<select name="artikel" data-suchwahl data-artikel-wahl>') && preg_match('/<option value="2" data-suche="[^"]+" data-name="Tupfer steril" data-ssb="1"/', $o) === 1 && preg_match('/<option value="2" data-suche="[^"]+"/', $o) === 1 && str_contains($o, '<select name="ort" required data-suchwahl>'), 'Vorrat: Auswahlfelder mit Suche');
 // Scannen im Vorrat: Feld nur mit Recht; unbekannte Packung → „Artikel hinzufügen“ mit Ablauf, Charge und Kennung; unlesbar → Meldung
 $o = aufruf($dir, '/tasks/vorrat?ort=1', 'ben', 'vorrat');
 check(str_contains($o, 'name="scan"') && str_contains($o, 'data-scanfeld="senden"') && !str_contains(aufruf($dir, '/tasks/vorrat?ort=1', 'anna', 'abhaken'), 'name="scan"'), 'Scanfeld nur mit Recht');
@@ -415,7 +417,29 @@ check(str_contains($o, 'Ersetzt: Amiodaron 150 mg') && str_contains($o, 'value="
     && str_contains($o, 'kennt Praxisherz schon'), 'Scan: Ersetzt vorbelegt');
 $o = aufruf($dir, '/tasks/vorrat?ort=1&neu=1&scan=' . rawurlencode($neuer), 'ben', 'vorrat');
 check(str_contains($o, 'value="vorrat-speichern"') && str_contains($o, 'name="name" value="Amiodaron 150 mg"') && str_contains($o, 'name="menge" value="3 Ampullen"') && !str_contains($o, 'Diese Packung ist neu'), 'Scan: weitere Packung mit Gemerktem');
-check(str_contains(aufruf($dir, '/tasks/vorrat?ort=1&scan=' . rawurlencode('https://praxis.example.org/tasks/bestellung?artikel=2'), 'ben', 'vorrat'), 'Etikett eines Bestellartikels'), 'Scan: eigenes Etikett im Vorrat erklärt');
+// „Artikel hinzufügen“ (Entwurf C): Bestellartikel als Kacheln, gewählt per Klick oder QR-Etikett; kurzes Formular mit „Packung scannen“
+$o = aufruf($dir, '/tasks/vorrat?ort=1&neu=1', 'ben', 'vorrat');
+check(str_contains($o, 'Aus der Bestellung übernehmen') && str_contains($o, 'href="/tasks/vorrat?ort=1&amp;neu=1&amp;ba=2#formular"') && str_contains($o, 'hier: 1×') && str_contains($o, 'noch nicht hier')
+    && str_contains($o, 'data-vneu-suche') && str_contains($o, 'ba=0#formular') && !str_contains($o, 'data-scan-lesen'), 'Artikel hinzufügen: Kacheln der Bestellartikel');
+$o = aufruf($dir, '/tasks/vorrat?ort=1&neu=1&ba=2', 'ben', 'vorrat');
+check(str_contains($o, 'class="tk-kachel gew"') && str_contains($o, 'data-scan-lesen="/tasks/vorrat/lesen" data-artikel="2" autofocus') && str_contains($o, 'name="artikel" value="2"')
+    && str_contains($o, 'name="name" value="Tupfer steril"') && preg_match('/name="ssb" value="1" checked/', $o) === 1 && str_contains($o, 'In den Lagerort „Notfallkoffer“'), 'Artikel hinzufügen: Formular zum Bestellartikel');
+$o = aufruf($dir, '/tasks/vorrat?ort=1&neu=1&scan=' . rawurlencode('https://praxis.example.org/tasks/bestellung?artikel=2'), 'ben', 'vorrat');
+check(str_contains($o, 'data-artikel="2"') && !str_contains($o, 'role="alert"'), 'QR-Etikett im Vorrat wählt den Bestellartikel');
+check(str_contains(aufruf($dir, '/tasks/vorrat?ort=1&scan=' . rawurlencode('https://praxis.example.org/tasks/bestellung?artikel=999'), 'ben', 'vorrat'), 'gibt es nicht mehr'), 'Etikett eines gelöschten Artikels');
+// Packung lesen (JSON, schreibt nichts): Ablauf und Charge; Etikett abgelehnt; nur mit Recht und Sitzungsmarke
+$lesen = static fn(array $d, string $rechte = 'vorrat', array $kopf = []) => json_decode(explode("\n#CODE", aufruf($dir, '/tasks/vorrat/lesen', 'ben', $rechte, 'mitarbeiter', null, $kopf + ['HTTP_X_KIENZLE_CSRF' => str_repeat('b', 64)], json_encode($d)))[0], true);
+$j = $lesen(['code' => $neuer, 'artikel' => 2]);
+check(($j['ok'] ?? false) === true && $j['ablauf'] === '2028-06-30' && $j['charge'] === 'CD34' && $j['schluessel'] === 'pzn:01234562' && str_contains($j['text'], 'Ablauf 30.06.2028') && $j['anderer'] === '', 'Packung lesen: ' . json_encode($j));
+check(($lesen(['code' => 'https://praxis.example.org/tasks/bestellung?artikel=2'])['ok'] ?? true) === false && ($lesen(['code' => '0104150012345624'])['ok'] ?? true) === false, 'Packung lesen: Etikett und Unlesbares abgelehnt');
+check(isset($lesen(['code' => $neuer], 'abhaken')['error']) && isset($lesen(['code' => $neuer], 'vorrat', ['HTTP_X_KIENZLE_CSRF' => 'falsch'])['error']), 'Packung lesen nur mit Recht und Sitzungsmarke');
+// Speichern ohne Skript: Ablauf und Charge aus dem Code, zurück zur Wahl; der Bestellartikel bekommt den Packungscode
+$o = aufruf($dir, '/tasks/vorrat?ort=1', 'ben', 'vorrat', 'mitarbeiter', $post(['aktion' => 'vorrat-speichern', 'id' => '0', 'ba' => '2', 'artikel' => '2', 'ort' => '1', 'name' => 'Tupfer steril', 'code' => $neuer, 'ablauf' => '', 'menge' => '1 Packung']));
+check(str_contains($o, '#ORT=/tasks/vorrat?ort=1&neu=1&ok=vorrat'), 'aus der Kachelwahl zurück zur Wahl: ' . substr($o, -80));
+$zeile = db($dir)->query('SELECT ablauf, charge, artikel, code FROM vorrat WHERE aktiv = 1 ORDER BY id DESC LIMIT 1')->fetch();
+check($zeile === ['ablauf' => '2028-06-30', 'charge' => 'CD34', 'artikel' => 2, 'code' => 'pzn:01234562'] && db($dir)->query('SELECT code FROM artikel WHERE id = 2')->fetchColumn() === 'pzn:01234562', 'gespeichert mit Code: ' . json_encode($zeile));
+check(str_contains(aufruf($dir, '/tasks/vorrat?ort=1', 'ben', 'vorrat', 'mitarbeiter', $post(['aktion' => 'vorrat-speichern', 'id' => '0', 'ba' => '2', 'artikel' => '2', 'ort' => '1', 'name' => '', 'code' => ''])), 'neu=1&ba=2&fehler='), 'Fehler: zurück zum Formular des Artikels');
+db($dir)->exec('UPDATE artikel SET code = \'\' WHERE id = 2');
 db($dir)->exec('UPDATE vorrat SET aktiv = 0 WHERE code = \'pzn:01234562\'');
 // Scannen bei „Leer melden“: eigenes Etikett oder Strichcode der Packung setzt die Standardmenge auf die Bestellliste
 $o = aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken');

@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.247
+
+- Gemeinsam mit Aufgaben 0.1.0-beta.31 (Vorrat aus Bestellartikeln anlegen, Ablaufdatum per Scan): „Neu in Praxisherz“.
+
 ## 0.22.0-beta.246
 
 - Gemeinsam mit Fragebogen 0.1.0-beta.50 (Muster „Aufnahmebogen Vertretung“): „Neu in Praxisherz“.
