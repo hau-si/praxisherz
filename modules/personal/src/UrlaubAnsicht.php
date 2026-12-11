@@ -120,8 +120,9 @@ final class UrlaubAnsicht {
     private static function kacheln(array $m, int $jahr): string {
         $k = Urlaub::konto($m, $jahr);
         $t = static fn(float $x): string => Personal::komma($x, 1);
-        $rest = $k['uebertrag'] > 0 ? ($k['verfallen'] > 0 ? $t($k['verfallen']) . ' verfallen am ' . Personal::d($k['verfall'])
-            : ($k['verfaellt'] > 0 ? $t($k['verfaellt']) . ' verfallen am ' . Personal::d($k['verfall']) . ', wenn nicht genommen' : 'aufgebraucht oder verplant')) : '';
+        $rest = $k['uebertrag'] < 0 ? 'im Vorjahr mehr genommen, als zustand' : ($k['uebertrag'] > 0 ? ($k['verfallen'] > 0 ? $t($k['verfallen']) . ' verfallen am ' . Personal::d($k['verfall'])
+            : ($k['bleibt'] > 0 ? $t($k['bleibt']) . ' nicht verfallen: Der Hinweis auf den Verfall wurde bis zum ' . Personal::d($k['verfall']) . ' nicht bestätigt'
+            : ($k['verfaellt'] > 0 ? $t($k['verfaellt']) . ' verfallen am ' . Personal::d($k['verfall']) . ', wenn nicht genommen' . ($k['hinweis'] ? '' : ' und der Hinweis bestätigt ist') : 'aufgebraucht oder verplant'))) : '');
         return '<div class="pe-werte pe-urlaub-werte">' . Ansicht::wert('Anspruch ' . $jahr, $t($k['anspruch'] + $k['zusatz']), $k['zusatz'] != 0.0 ? 'mit Korrektur ' . ($k['zusatz'] > 0 ? '+' : '−') . $t(abs($k['zusatz'])) : ($k['ganz'] ? '' : 'anteilig für ' . $k['monate'] . ($k['monate'] === 1 ? ' Monat' : ' Monate') . ' · ') . $t($k['gesetzlich']) . ' gesetzlich, ' . $t($k['vertraglich']) . ' vertraglich')
             . Ansicht::wert('Rest aus ' . ($jahr - 1), $t($k['uebertrag']), $rest)
             . Ansicht::wert('Genommen oder genehmigt', $t($k['genommen'] + $k['geplant']), $t($k['genommen']) . ' genommen · ' . $t($k['geplant']) . ' geplant')
@@ -298,16 +299,18 @@ final class UrlaubAnsicht {
                 if ($min === null || $b['da'] < $min[0]) $min = [$b['da'], $b['soll']];
             }
             $tage = Urlaub::tageVon($m, $a);
-            $knapp = $min && $mind > 0 && $min[0] < $mind;
+            $fehlt = Urlaub::fehlt($m, $a);
+            $knapp = ($min && $mind > 0 && $min[0] < $mind) || $fehlt > 0;
             $o .= '<div class="pe-antrag' . ($knapp ? ' knapp' : '') . ((int)$a['id'] === $gewaehlt ? ' gewaehlt' : '') . '"><p><strong>' . self::h($m['name']) . '</strong> · ' . self::h(Urlaub::ARTEN[$a['art']]) . ' ' . self::h(Urlaub::spanne((string)$a['von'], (string)$a['bis']))
                 . ($a['halb'] !== '' ? ' (' . self::h(Urlaub::HALB[$a['halb']]) . ')' : '') . ' · ' . self::h(Urlaub::tageText($tage)) . '</p>'
                 . ($a['notiz'] !== '' ? '<p class="pe-klein">„' . self::h((string)$a['notiz']) . '“</p>' : '')
                 . '<p class="muted pe-klein">' . ($weg ? 'gleichzeitig weg: ' . self::h(implode(', ', $weg)) : 'sonst niemand weg') . ($min ? ' · anwesend mindestens ' . $min[0] . ' von ' . $min[1] : '')
                 . ($a['art'] === 'urlaub' ? ' · danach frei: ' . self::h(Personal::komma(Urlaub::konto($m, (int)substr((string)$a['von'], 0, 4))['frei'], 1)) . ' Tage' : '') . '</p>'
+                . ($fehlt > 0 ? '<p class="pe-klein pe-minus"><strong>Die Urlaubstage reichen nicht: Es fehlen ' . self::h(Urlaub::tageText($fehlt)) . '.</strong> Genehmigen bleibt möglich; das Minus geht ins nächste Jahr.</p>' : '')
                 . Ansicht::form('urlaub-entscheiden', ['id' => (int)$a['id']], 'pe-antrag-form', $hier)
                 . '<a class="ib" href="' . self::h(self::u(['ansicht' => 'antraege', 'a' => (int)$a['id']]) . '#pe-ueb') . '" title="Im Plan zeigen" aria-label="Im Plan zeigen"' . ((int)$a['id'] === $gewaehlt ? ' aria-current="true"' : '') . '>' . Ansicht::ico('kalender') . '</a>'
                 . '<input type="text" name="antwort" maxlength="200" placeholder="Antwort (freiwillig)" aria-label="Antwort an ' . self::h($m['name']) . '">'
-                . '<button class="ib haupt" type="submit" name="ja" value="1" title="Genehmigen" aria-label="Genehmigen">' . Ansicht::ico('haken') . '</button>'
+                . '<button class="ib haupt" type="submit" name="ja" value="1" title="Genehmigen" aria-label="Genehmigen"' . ($fehlt > 0 ? ' data-frage="Trotzdem genehmigen? Es fehlen ' . self::h(Urlaub::tageText($fehlt)) . '."' : '') . '>' . Ansicht::ico('haken') . '</button>'
                 . '<button class="ib rot" type="submit" name="ja" value="0" title="Ablehnen" aria-label="Ablehnen">' . Ansicht::ico('schliessen') . '</button></form></div>';
         }
         return $o;
@@ -384,8 +387,8 @@ final class UrlaubAnsicht {
         if (self::darf()) {
             $k = Urlaub::konto($m, $jahr);
             $o .= '<section class="card"><h2>Urlaubskonto ' . $jahr . ' anpassen</h2>' . Ansicht::form('urlaub-jahr', ['ma' => $m['id'], 'jahr' => $jahr], 'pe-form', $hier) . '<div class="pe-felder">'
-                . Ansicht::feld('Rest aus dem Vorjahr in Tagen ' . Ansicht::hilfe('Leer = automatisch aus dem Vorjahr übernehmen. Tragen Sie hier den Rest ein, wenn das Vorjahr noch nicht in Praxisherz geführt wurde.'), 'uebertrag',
-                    $k['uebertrag_fest'] ? Personal::komma($k['uebertrag'], 1) : '', 'text', ' inputmode="decimal" maxlength="5" placeholder="' . self::h(Personal::komma($k['uebertrag'], 1)) . ' (automatisch)"')
+                . Ansicht::feld('Rest aus dem Vorjahr in Tagen ' . Ansicht::hilfe('Leer = automatisch aus dem Vorjahr übernehmen. Tragen Sie hier den Rest ein, wenn das Vorjahr noch nicht in Praxisherz geführt wurde. Mit Minus, wenn im Vorjahr mehr Urlaub genommen wurde, als zustand.'), 'uebertrag',
+                    $k['uebertrag_fest'] ? Personal::komma($k['uebertrag'], 1) : '', 'text', ' maxlength="6" placeholder="' . self::h(Personal::komma($k['uebertrag'], 1)) . ' (automatisch)"')
                 . Ansicht::feld('Korrektur in Tagen ' . Ansicht::hilfe('Zusätzliche Tage (z. B. Sonderurlaub) oder mit Minus ein Abzug. Gilt nur für dieses Jahr.'), 'zusatz', $k['zusatz'] != 0.0 ? Personal::komma($k['zusatz'], 1) : '', 'text', ' inputmode="decimal" maxlength="6"')
                 . Ansicht::feld('Notiz', 'notiz', $k['notiz'], 'text', ' maxlength="200"') . '</div><p class="actions"><button class="primary">Speichern</button></p></form></section>';
         }
@@ -519,7 +522,7 @@ final class UrlaubAnsicht {
         foreach ($team as $m) {
             $k = Urlaub::konto($m, $jahr);
             $o .= '<tr><td><a href="' . self::h(self::u(['ansicht' => 'jahr', 'ma' => $m['id'], 'jahr' => $jahr])) . '">' . self::h($m['name']) . '</a></td><td class="pe-zahl">' . $t($k['anspruch'] + $k['zusatz']) . '</td><td class="pe-zahl">' . $t($k['uebertrag'])
-                . ($k['verfallen'] > 0 ? ' <small class="muted">(' . $t($k['verfallen']) . ' verfallen)</small>' : '') . '</td><td class="pe-zahl">' . $t($k['genommen']) . '</td><td class="pe-zahl">' . $t($k['geplant']) . '</td><td class="pe-zahl">' . $t($k['beantragt'])
+                . ($k['verfallen'] > 0 ? ' <small class="muted">(' . $t($k['verfallen']) . ' verfallen)</small>' : '') . ($k['bleibt'] > 0 ? ' <small class="muted">(' . $t($k['bleibt']) . ' ohne Hinweis nicht verfallen)</small>' : '') . '</td><td class="pe-zahl">' . $t($k['genommen']) . '</td><td class="pe-zahl">' . $t($k['geplant']) . '</td><td class="pe-zahl">' . $t($k['beantragt'])
                 . '</td><td class="pe-zahl' . ($k['frei'] < 0 ? ' pe-minus' : '') . '"><strong>' . $t($k['frei']) . '</strong></td>';
             if ($konto) {
                 $s = Konto::fuer($m) ? Konto::stand($m) : null;
@@ -559,6 +562,9 @@ final class UrlaubAnsicht {
             . Ansicht::wahl('Silvester (31.12.)', 'urlaub_3112', Urlaub::HALBTAGE, Urlaub::einstellung('urlaub_3112'))
             . Ansicht::feld('Zusatzurlaub ab Alter (Jahre) ' . Ansicht::hilfe('Ab dem Kalenderjahr, in dem jemand dieses Alter erreicht, kommen die Zusatztage zum Urlaub der 5-Tage-Woche dazu. Gilt für Vertragsstände mit dem Haken „umrechnen“; das Geburtsdatum muss in den Stammdaten stehen.'), 'urlaub_alter', Urlaub::einstellung('urlaub_alter'), 'number', ' min="18" max="70" required')
             . Ansicht::feld('Zusatztage ab diesem Alter (0 = keine)', 'urlaub_alter_tage', Urlaub::einstellung('urlaub_alter_tage'), 'number', ' min="0" max="10" required') . '</div>'
+            . '<label class="check"><input type="checkbox" name="urlaub_verfall_hinweis" value="1"' . (Urlaub::einstellung('urlaub_verfall_hinweis') === '1' ? ' checked' : '') . '> Resturlaub verfällt nur, wenn der Hinweis auf den Verfall vorher bestätigt oder als übergeben vermerkt wurde '
+                . Ansicht::hilfe('An: Wer bis zum Verfallstag nicht auf den drohenden Verfall hingewiesen wurde, behält den Rest aus dem Vorjahr; er geht ins nächste Jahr und steht dort wieder im Hinweis. '
+                    . 'Den Hinweis bestätigt die Person selbst (Startseite und Urlaub), oder Sie vermerken unter Urlaub → Übersicht, dass Sie ihn übergeben haben. Aus: Der Rest verfällt am Verfallstag in jedem Fall. Nicht rechtlich geprüft.') . '</label>'
             . '<label class="check"><input type="checkbox" name="urlaub_mail" value="1"' . (Urlaub::einstellung('urlaub_mail') === '1' ? ' checked' : '') . '> Neue Anträge per E-Mail melden (an die Adressen unter „Erinnerungen“)</label>'
             . '<p class="actions"><button class="primary">Speichern</button></p></form></details>';
     }

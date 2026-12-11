@@ -78,7 +78,7 @@ final class ZeitAnsicht {
             . Ansicht::feld('Grund (wird im Protokoll gespeichert)', 'grund', '', 'text', ' required minlength="3" maxlength="' . ($leitung ? 200 : Zeiten::GRUND_ANTRAG) . '"') . '</div>';
         $sofort = $leitung || ($e && Zeiten::ohneAntrag((string)$e['tag']));
         $regel = Zeiten::einstellung('zeit_frei');
-        if (!$leitung && !$sofort) $o .= '<p class="pe-hin">' . ($e || $regel === 'nie' ? 'Ihre Korrektur gilt erst, wenn die Praxisleitung sie freigegeben hat. Bis dahin bleibt die Zeit, wie sie ist.'
+        if (!$leitung && !$sofort) $o .= '<p class="pe-hin">' . ($e || $regel === 'nie' ? 'Ihre Korrektur gilt erst, wenn eine andere Person mit dem Recht dazu (Praxisleitung) sie freigegeben hat. Bis dahin bleibt die Zeit, wie sie ist.'
             : ($regel === 'immer' ? 'Der Nachtrag gilt sofort und steht mit Ihrem Grund im Protokoll.' : 'Ohne Freigabe gilt ein Nachtrag ' . pe_h(explode(' (', Zeiten::FREI[$regel])[0]) . '. Für frühere Tage wird er beantragt und gilt erst nach der Freigabe durch die Praxisleitung.')) . '</p>';
         if ($leitung) $o .= '<label class="check"><input type="checkbox" name="pause_frei" value="1"' . ($e && $e['pause_frei'] === 1 ? ' checked' : '') . '> Pflichtpause an diesem Tag nicht ergänzen (es wurde nachweislich durchgearbeitet) '
             . Ansicht::hilfe('Normalerweise zieht Praxisherz eine fehlende Pflichtpause ab und markiert den Tag. Mit diesem Haken zählt die ganze Zeit als Arbeitszeit. Der Tag bleibt als „ohne Pflichtpause“ markiert.') . '</label>';
@@ -133,8 +133,12 @@ final class ZeitAnsicht {
         $tage = Zeiten::tage($m, $von, $bis);
         $stand = Abschluss::zeile((int)$m['id'], $monat);
         $zu = $stand['zu'] > 0;
-        $selbst = !$leitung && !$zu && Zeiten::einstellung('zeit_selbst') === '1';
-        $darf = static fn(string $tag): bool => !$zu && ($leitung || Zeiten::selbstErlaubt($tag));
+        $eigen = Ansicht::$login !== '' && (string)($m['login'] ?? '') === Ansicht::$login;
+        // Eigene Zeit mit dem Recht „zeiten“: gilt wie bei allen anderen, sonst als Antrag an eine zweite Person (Einstellung „zeit_zweite“).
+        $vier = $leitung && $eigen && Zeiten::einstellung('zeit_zweite') === '1';
+        if ($vier) $leitung = false;
+        $selbst = !$leitung && !$zu && ($vier || Zeiten::einstellung('zeit_selbst') === '1');
+        $darf = static fn(string $tag): bool => !$zu && ($leitung || $vier || Zeiten::selbstErlaubt($tag));
         $o = '<div class="pe-monatkopf" id="zeiten"><a class="ib" href="' . pe_h(Ansicht::u($pfad, $q + ['monat' => $vor])) . '#zeiten" title="Monat davor" aria-label="Monat davor">' . Ansicht::ico('zurueck') . '</a><strong>' . pe_h(Zeiten::monatText($monat)) . '</strong>'
             . ($nach <= substr(Zeiten::heute(), 0, 7) ? '<a class="ib" href="' . pe_h(Ansicht::u($pfad, $q + ['monat' => $nach])) . '#zeiten" title="Monat danach" aria-label="Monat danach">' . Ansicht::ico('weiter') . '</a>' : '')
             . '<span class="pe-rechts-auto">' . (($leitung && !$zu) || $selbst ? '<a class="button secondary small mit-icon" href="' . pe_h($u(['nachtrag' => 1])) . '#zeit-form">' . Ansicht::ico('plus') . 'Nachtragen</a> ' : '')
@@ -144,7 +148,6 @@ final class ZeitAnsicht {
         $e = $zid > 0 ? Zeiten::eintrag($zid) : null;
         if ($e && $e['mitarbeiter'] === (int)$m['id'] && $e['geloescht'] === 0 && $darf($e['tag'])) $o .= self::zeitFormular($m, $e, $u(), $leitung, '');
         elseif (($get['nachtrag'] ?? '') === '1' && (($leitung && !$zu) || $selbst)) $o .= self::zeitFormular($m, null, $u(), $leitung, $monat === substr(Zeiten::heute(), 0, 7) ? Zeiten::heute() : $bis);
-        $eigen = Ansicht::$login !== '' && (string)($m['login'] ?? '') === Ansicht::$login;
         $o .= self::abschlussZeile($m, $monat, $stand, $eigen, $u() . '#zeiten');
         if ($antraege = Zeiten::antraegeVon((int)$m['id'], $von, $bis)) {
             $o .= '<div class="pe-kasten" id="korrekturen"><h3>Beantragte Korrekturen</h3><ul class="pe-liste">';
@@ -486,6 +489,9 @@ final class ZeitAnsicht {
                     . 'wurde nachweislich durchgearbeitet, nimmt die Praxisleitung den Abzug am einzelnen Tag zurück (Eintrag ändern → „Pflichtpause nicht ergänzen“). Aus: Es wird nichts abgezogen; der Tag ist als „Pause fehlt“ markiert, und die Praxisleitung klärt ihn. '
                     . 'Welche Regel in Ihrer Praxis gilt, sollte im Arbeitsvertrag oder in einer Anweisung stehen. Nicht rechtlich geprüft.'))
             . $haken('zeit_selbst', 'Mitarbeiter dürfen eigene Zeiten mit Grund korrigieren und nachtragen (laufender und voriger Monat)')
+            . $haken('zeit_zweite', 'Eigene Zeiten ändert niemand allein: Auch wer die Zeiten aller korrigieren darf, braucht für die eigene Zeit die Freigabe einer zweiten Person '
+                . Ansicht::hilfe('An: Für die eigene Zeit gilt bei allen dieselbe Regel – sofort nur im Rahmen von „Eigene Korrektur gilt ohne Freigabe“, sonst als Antrag, den eine andere Person mit dem Recht freigibt. '
+                    . 'Aus: Wer das Recht „Arbeitszeiten aller sehen, korrigieren“ hat, ändert auch die eigene Zeit sofort (mit Grund im Protokoll). Schalten Sie das nur aus, wenn es in Ihrer Praxis keine zweite Person mit diesem Recht gibt.'))
             . '<div class="pe-felder">' . Ansicht::wahl('Eigene Korrektur gilt ohne Freigabe ' . Ansicht::hilfe('Bis hierhin trägt Praxisherz die eigene Korrektur sofort ein (mit Grund im Protokoll). Alles Ältere wird ein Antrag: Er gilt erst, wenn jemand mit dem Recht „Arbeitszeiten aller sehen, korrigieren, Korrekturen freigeben“ ihn freigibt. Niemand gibt die eigene Korrektur frei.'),
                 'zeit_frei', Zeiten::FREI, Zeiten::einstellung('zeit_frei')) . '</div>'
             . '<div class="pe-felder">' . Ansicht::feld('Umkleidezeit beim Kommen in Minuten ' . Ansicht::hilfe('Pauschale: Die Arbeitszeit beginnt um so viele Minuten vor dem Stempeln. 0 = keine. Die gestempelte Uhrzeit bleibt zusätzlich gespeichert.'),

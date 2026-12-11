@@ -145,15 +145,13 @@ final class Abschluss {
         $tage = Zeiten::tage($m, $von, $bis);
         $a = max($von, (string)$m['eintritt']);
         $b = min($bis, $m['austritt'] !== '' ? (string)$m['austritt'] : '9999-12-31');
-        $frei = [];
         $abw = [];
+        $krank = Urlaub::krankSatz((int)$m['id'], $von, $bis);
+        // Tage, über denen „krank“ liegt, zählen als krank, nicht als Urlaub, Fortbildung usw.; ein Freizeitausgleich bleibt gezählt (er ist verbraucht).
         foreach (Urlaub::liste((int)$m['id'], $von, $bis, ['genehmigt']) as $x) {
-            $abw[(string)$x['art']] = ($abw[(string)$x['art']] ?? 0.0) + Urlaub::tage($m, (string)$x['von'], (string)$x['bis'], (string)$x['halb'], $von, $bis, $x['art'] === 'urlaub' ? Urlaub::krankSatz((int)$m['id'], $von, $bis) : []);
-            if ($x['art'] === 'ausgleich') continue;
-            for ($d = max((string)$x['von'], $von), $i = 0; $d <= min((string)$x['bis'], $bis) && $i < 40; $d = Zeiten::plus($d, 1), $i++) $frei[$d] = max($frei[$d] ?? 0.0, $x['halb'] !== '' ? 0.5 : 1.0);
+            $abw[(string)$x['art']] = ($abw[(string)$x['art']] ?? 0.0) + Urlaub::tage($m, (string)$x['von'], (string)$x['bis'], (string)$x['halb'], $von, $bis, in_array($x['art'], ['krank', 'ausgleich'], true) ? [] : $krank);
         }
-        $soll = 0;
-        for ($d = $a, $i = 0; $d <= $b && $i < 40; $d = Zeiten::plus($d, 1), $i++) $soll += (int)round(Urlaub::soll($m, $d) * (1 - ($frei[$d] ?? 0.0)));
+        $soll = $a <= $b ? Konto::sollTage($m, $a, $b, $tage)['soll'] : 0;
         return ['tage' => $tage, 'ist' => (int)array_sum(array_column($tage, 'netto')), 'soll' => $soll, 'abw' => $abw, 'ausgezahlt' => Konto::ausgezahlt((int)$m['id'], $monat)] + self::zuschlag($tage);
     }
 

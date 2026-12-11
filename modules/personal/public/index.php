@@ -219,13 +219,16 @@ try {
                     $zurueck = preg_replace('/([?&])(z|nachtrag)=[^&#]*&?/', '$1', $hier) ?? $hier;
                     try {
                         $tag = $aktion === 'zeit-nachtragen' ? (is_string($_POST['tag'] ?? null) ? $_POST['tag'] : '') : (string)(Zeiten::eintrag($id)['tag'] ?? '');
-                        if (!$r['zeiten'] && !Zeiten::ohneAntrag($tag)) {
-                            Zeiten::beantragen(substr($aktion, 5), $id, $_POST, $wer, $aktion === 'zeit-nachtragen' && $ma !== $eigene ? 0 : $eigene);
+                        // Eigene Zeit: Auch mit dem Recht „zeiten“ gilt die Korrektur nur wie bei allen anderen – sonst gibt eine zweite Person frei.
+                        $vier = $r['zeiten'] && Zeiten::zweitePerson($aktion === 'zeit-nachtragen' ? $ma : (int)(Zeiten::eintrag($id)['mitarbeiter'] ?? 0), $eigene);
+                        $lt = $r['zeiten'] && !$vier;
+                        if (!$lt && !Zeiten::ohneAntrag($tag)) {
+                            Zeiten::beantragen(substr($aktion, 5), $id, $_POST, $wer, $aktion === 'zeit-nachtragen' && $ma !== $eigene ? 0 : $eigene, $vier);
                             pe_weiter(rtrim($zurueck, '?&') . '#zeiten', 'zeit-antrag');
                         }
-                        if ($aktion === 'zeit-aendern') Zeiten::aendern($id, $_POST, $wer, $r['zeiten'], $eigene);
-                        elseif ($aktion === 'zeit-nachtragen') Zeiten::nachtragen($ma, $_POST, $wer, $r['zeiten'], $eigene);
-                        else Zeiten::loeschen($id, $_POST['grund'] ?? '', $wer, $r['zeiten'], $eigene);
+                        if ($aktion === 'zeit-aendern') Zeiten::aendern($id, $_POST, $wer, $lt, $eigene);
+                        elseif ($aktion === 'zeit-nachtragen') Zeiten::nachtragen($ma, $_POST, $wer, $lt, $eigene);
+                        else Zeiten::loeschen($id, $_POST['grund'] ?? '', $wer, $lt, $eigene);
                     } catch (InvalidArgumentException $e) {
                         pe_weiter($hier, '', $e->getMessage());
                     }

@@ -1,5 +1,27 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.41
+
+Fünf Punkte aus der Durchsicht des Moduls, Auftrag des Nutzers vom 11.12.2026. Keine Entwürfe gezeigt. **Nicht rechtlich geprüft, nicht auf der VM,
+nicht im Browser angesehen**; nur mit Tests.
+
+- **Resturlaub verfällt nur nach bestätigtem Hinweis** (Einstellungen → Urlaub und Stundenkonto, `urlaub_verfall_hinweis`, Vorgabe an): Ist der Hinweis
+  „Resturlaub verfällt“ des Jahres bis zum Verfallstag weder von der Person bestätigt noch von der Praxisleitung als übergeben vermerkt, bleibt der Rest aus dem
+  Vorjahr stehen (`Urlaub::konto` → `bleibt`, `hinweis`; `Urlaub::kenntnis`). Er geht ins nächste Jahr und steht dort wieder im Hinweis. Die Kachel und die
+  Übersicht nennen den Grund. Achtung: Reste, die in früheren Jahren ohne festgehaltenen Hinweis verfallen sind, leben damit wieder auf. Zwischen gesetzlichem
+  und vertraglichem Urlaub wird dabei nicht unterschieden.
+- **Eigene Zeiten nur mit zweiter Person** (Einstellungen → Zeiterfassung, `zeit_zweite`, Vorgabe an): Wer das Recht „Arbeitszeiten aller korrigieren“ hat, ändert
+  die eigene Zeit nur noch wie alle anderen – sofort im Rahmen von „Eigene Korrektur gilt ohne Freigabe“, sonst als Antrag (für jeden Tag möglich), den eine andere
+  Person mit dem Recht freigibt (`Zeiten::zweitePerson`, `Zeiten::beantragen(…, $immer)`). Gibt es keine zweite Person mit dem Recht, den Haken ausschalten.
+- **Krank an einem Tag mit Arbeit ergibt keine Plusstunden mehr:** Die gearbeitete Zeit füllt das Soll des Tages auf; Plus entsteht erst über dem vollen Soll
+  (`Konto::sollTage`, auch für die Monatssumme im Abschluss und in der Tabelle fürs Lohnbüro).
+- **„Krank“ liegt auch über Freizeitausgleich, Sonderurlaub, Fortbildung und Berufsschule** (`Urlaub::UNTER_KRANK`), nicht nur über Urlaub. Der Eintrag darunter
+  bleibt; andere sehen weiter nur ihn bzw. „abwesend“. Regel beim Freizeitausgleich: Er bleibt verbraucht, das Soll des Tages bleibt stehen. In der Monatssumme
+  zählen solche Tage als krank, nicht doppelt.
+- **Genehmigen prüft die Urlaubstage noch einmal** (`Urlaub::fehlt`): Reichen sie nicht mehr, steht der Fehlbetrag rot am Antrag, „Genehmigen“ fragt nach, und der
+  Verlauf vermerkt die Überziehung. Genehmigen bleibt möglich. **Überzogener Urlaub geht als Minus ins nächste Jahr** (bisher fiel er weg); der Rest aus dem Vorjahr
+  lässt sich auch von Hand mit Minus eintragen.
+
 ## 0.1.0-beta.40
 
 - **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Unterreiter (Team, Dienstplan, Urlaub) als `nav.unter-reiter`, Reiter der Akte als `nav.vg-reiter` der Basis (eigene `pe-unter`/`pe-reiter`-Stile bis auf den Abstand entfallen); „Abbrechen“ statt „Schließen“ im Dienstformular; Suchziele der Seitenleiste für Dienstplan nach Arbeitsplätzen, Diensttausch, Urlaubsanträge und Mein Urlaubsjahr; doppelter Suchtreffer „Tarif und Gehaltstabelle“ entfernt. Nicht auf der VM.

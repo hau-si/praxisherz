@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.96
+
+- Startseite bei schmalem Fenster: Die drei Spalten gibt es erst ab etwa 1560 px Breite (vorher wurde die Mitte zu schmal, die KI-Zusammenfassung
+  überdeckte Text); darunter stehen Wählen, Warteschlange und Telefone oben. Neben Liste und Seitenspalte steht die KI-Zusammenfassung über den
+  Aufnahmen statt daneben. Nur in der Vorschau (Chromium) geprüft.
+- README mit neuem Bild „Tasten und Kurzwahlen“; Bilder der Startseite, Rufgruppen und Einstellungen neu erzeugt.
+
 ## 0.1.0-beta.95
 
 - **Rufgruppen folgen der Person (Auftrag des Nutzers 11.12.2026):** Rufgruppen → „Meine Rufgruppen folgen mir“: Jede Person mit dem Recht für
