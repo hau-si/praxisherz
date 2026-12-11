@@ -1,5 +1,10 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.43
+
+- **Schneller (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis (core_api 6, Basis ab 0.22.0-beta.262): Mit Prüfsumme in der Adresse behält der Browser sie ein Jahr (ändert sich die Datei, ändert sich die Adresse), sonst eine Stunde und danach nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert das Modul jetzt vor jeder anderen Arbeit aus (vorher erst nach Rechten, Datenbank und Vorbereitung der Seite).
+- Braucht Basis 0.22.0-beta.262 oder neuer. Den größten Teil der Wartezeit behebt die Basis selbst (Anmeldeprüfung je Anfrage). Nicht auf der VM gemessen.
+
 ## 1.3.0-beta.42
 
 - **Aufgeräumt (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** alter Logo-Upload per Formular (`Seite::uploadBytes`, `$_FILES`) entfernt; das Logo geht nur noch roh an `/terminzettel/logo`.

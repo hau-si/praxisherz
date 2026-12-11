@@ -236,6 +236,7 @@ try {
     $kartenApp->mock($v5, ['payment_id' => $karte['id'], 'status' => 'successful']);
     $drucke = $kartenApp->db->query('SELECT request_id, status FROM receipt_prints WHERE payment_id=?', [$karte['id']])->fetchAll();
     check(count($drucke) === 1 && $drucke[0]['status'] === 'simulated' && $drucke[0]['request_id'] === 'quittung-' . $karte['id'], 'Quittung nach Kartenzahlung nicht automatisch gedruckt: ' . json_encode($drucke));
+    check(($kartenApp->poll($v5, $karte['id'])['beleg_auto'] ?? '') === 'simulated', 'Von selbst gedruckter Beleg fehlt in der Anzeige nach der Zahlung');
     $badValues = $autoValues; $badValues['printing']['cash_receipt_auto'] = 'ja';
     try { new Config($badValues); throw new RuntimeException('Ungültiger Wert akzeptiert'); } catch (\RuntimeException $e) { check(str_contains($e->getMessage(), 'cash_receipt_auto'), 'Falsche Ablehnung: ' . $e->getMessage()); }
     // Abgelaufene, nie kassierte Rechnungen werden nicht angeboten und später entfernt.

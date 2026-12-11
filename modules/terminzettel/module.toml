@@ -3,8 +3,8 @@
 [module]
 id = "terminzettel"
 name = "Terminzettel"
-version = "1.3.0-beta.42"
-core_api = "3"
+version = "1.3.0-beta.43"
+core_api = "6"
 description = "Terminblatt aus T2med als Bon auf dem Bondrucker: virtueller Drucker „vTermine“, Layout mit Vorschau, Kalender-QR je Termin."
 
 [system]

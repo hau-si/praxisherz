@@ -359,14 +359,24 @@ function anzeigen() {
   patientKarte();
 }
 function inArbeit() { try { return $('work').contentDocument.body.dataset.dirty === '1'; } catch { return false; } }
+// Läuft die Liste gerade, wird sie danach genau einmal neu geladen (statt mehrere Anfragen gleichzeitig).
+let listeLaeuft = null, listeNochmal = false;
 async function liste(still = false) {
+  if (listeLaeuft) { listeNochmal = true; return listeLaeuft; }
+  listeLaeuft = listeLaden(still);
+  try { await listeLaeuft; } finally { listeLaeuft = null; }
+  if (listeNochmal) { listeNochmal = false; await liste(true); }
+}
+async function listeLaden(still) {
   if (ersterLauf && uebergabe) { await uebergabe; uebergabe = null; }
   const startSeite = ersterLauf && (!!startHash || !!patient());
   if (ersterLauf && (startHash || patient())) handyAuf(true);   // Aufruf aus T2med oder gemerkter Patient: gleich zur Kassenansicht
   if (ersterLauf && startHash) startOeffnen(); else if (ersterLauf && patient()) zumPatienten();
   try {
-    const result = await api('open_inbox', {}, still); items = result.items || [];
-    try { const proc = await api('processed', {}, still); rechte = {...rechte, ...(proc.rights || {})}; erledigt = (proc.items || []).map(x => ({...x, erledigt: true})); } catch { erledigt = []; } letter = !!(result.letter && result.letter.enabled); versand = result.versand || {};
+    // offene und erledigte Rechnungen gleichzeitig holen (früher nacheinander)
+    const [result, proc] = await Promise.all([api('open_inbox', {}, still), api('processed', {}, still).catch(() => null)]); items = result.items || [];
+    if (proc) { rechte = {...rechte, ...(proc.rights || {})}; erledigt = (proc.items || []).map(x => ({...x, erledigt: true})); } else erledigt = [];
+    letter = !!(result.letter && result.letter.enabled); versand = result.versand || {};
     jetzt = result.now || Math.floor(Date.now() / 1000); rechte = {...rechte, ...(result.rights || {})};
     items.sort((a, b) => b.received_at - a.received_at);
     // Die neueste Rechnung ist zuerst vorgewählt; später eingehende nur, wenn gerade nichts in Arbeit ist (nie mitten im Vorgang umschalten).
@@ -440,7 +450,11 @@ setInterval(async () => {
     const antwort = await fetch(BASE + 'eingang-stand', {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1'}});
     if (!antwort.ok) return;
     const stand = (await antwort.json()).stand || '';
-    if (klingel !== null && stand !== klingel) { liste(true); tag(true); }
+    if (klingel !== null && stand !== klingel) {
+      liste(true); tag(true);
+      // die eingebettete Kassenansicht fragt nicht selbst: Rechnungen des Patienten dort abgleichen
+      try { $('work').contentWindow.postMessage({typ: 'ks-klingel'}, location.origin); } catch { /* ohne Kassenansicht */ }
+    }
     klingel = stand;
   } catch { /* beim nächsten Mal */ }
 }, 2000);

@@ -1121,3 +1121,57 @@ final class KienzleUebergabe {
         return ['kontext' => $d['kontext'], 'token' => $d['token'], 'bis' => (int)$d['bis'], 'basis' => (string)($d['basis'] ?? ''), 'von' => $von];
     }
 }
+
+/**
+ * Feste Dateien eines Moduls (public/assets: CSS, Skripte, Bilder) ausliefern (core_api 6, Basis ab 0.22.0-beta.262). Jede Anfrage an ein Modul
+ * läuft durch die Anmeldeprüfung der Basis und durch PHP; der Browser soll die Dateien deshalb möglichst nicht erneut holen:
+ * - Adresse mit ?v=<Prüfsumme der Datei> (`pruefsumme()`, erste 8 Zeichen MD5) oder ?v=<Version des Moduls> ⇒ ein Jahr gültig und
+ *   unveränderlich (ändert sich die Datei, ändert sich die Adresse),
+ * - sonst eine Stunde, danach nur Nachfrage mit ETag (Antwort 304 ohne Inhalt),
+ * - CSS, Skripte, JSON und SVG gepackt, wenn der Browser es kann. Nur feste Dateien ohne Daten der Praxis, daher kein BREACH-Risiko.
+ * Im Router ganz an den Anfang, vor jede andere Arbeit: Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen.
+ */
+final class KienzleDatei {
+    public const TYPEN = ['css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8', 'json' => 'application/json; charset=utf-8',
+        'svg' => 'image/svg+xml', 'png' => 'image/png', 'ppd' => 'application/vnd.cups-ppd'];
+    public const LANG = 'private, max-age=31536000, immutable';
+    public const KURZ = 'private, max-age=3600';
+    private const PACKEN = ['css', 'js', 'json', 'svg'];
+
+    /** Wert für ?v= einer Datei (ändert sich mit dem Inhalt). */
+    public static function pruefsumme(string $datei): string { return substr((string)@md5_file($datei), 0, 8); }
+
+    /**
+     * @param list<string> $arten erlaubte Endungen (Teilmenge von TYPEN), z. B. ['css', 'js']
+     * @param string $v Wert von ?v= (leer, wenn nicht angegeben); $version = Version des Moduls, falls die Seiten diese statt der Prüfsumme anhängen
+     * @return array{0:int,1:array<string,string>,2:string} Status, Kopfzeilen, Inhalt
+     */
+    public static function antwort(string $ordner, string $name, array $arten, string $v = '', string $version = '', string $ifNoneMatch = '', string $acceptEncoding = ''): array {
+        $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        $datei = $ordner . '/' . $name;
+        if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}$/D', $name) || str_contains($name, '..') || !isset(self::TYPEN[$ext]) || !in_array($ext, $arten, true)
+            || !is_file($datei)) return [404, ['Cache-Control' => 'no-store'], ''];
+        $text = in_array($ext, self::PACKEN, true);
+        $packen = $text && (int)filesize($datei) >= 1024 && function_exists('gzencode')
+            && str_contains(strtolower($acceptEncoding), 'gzip') && !preg_match('/gzip\s*;\s*q=0(\.0+)?\s*(,|$)/i', $acceptEncoding);
+        $etag = 'W/"' . dechex((int)filemtime($datei)) . '-' . dechex((int)filesize($datei)) . ($packen ? '-gz' : '') . '"';
+        $lang = $v !== '' && (hash_equals(self::pruefsumme($datei), $v) || ($version !== '' && hash_equals($version, $v)));
+        $kopf = ['Content-Type' => self::TYPEN[$ext], 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => $lang ? self::LANG : self::KURZ, 'ETag' => $etag];
+        if ($text) $kopf['Vary'] = 'Accept-Encoding';
+        if ($ext === 'ppd') $kopf['Content-Disposition'] = 'attachment; filename="' . $name . '"';
+        if (in_array($etag, array_map('trim', explode(',', $ifNoneMatch)), true)) return [304, $kopf, ''];
+        $inhalt = (string)file_get_contents($datei);
+        if ($packen && is_string($gepackt = gzencode($inhalt, 6))) { $kopf['Content-Encoding'] = 'gzip'; $inhalt = $gepackt; }
+        return [200, $kopf, $inhalt];
+    }
+
+    /** Liefert die Datei zu dieser Anfrage aus (Kopfzeilen der Anfrage, ?v=) und beendet sie. @param list<string> $arten */
+    public static function senden(string $ordner, string $name, array $arten, string $version = ''): never {
+        [$status, $kopf, $inhalt] = self::antwort($ordner, $name, $arten, is_string($_GET['v'] ?? null) ? $_GET['v'] : '', $version,
+            (string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''), (string)($_SERVER['HTTP_ACCEPT_ENCODING'] ?? ''));
+        http_response_code($status);
+        foreach ($kopf as $n => $w) header($n . ': ' . $w);
+        echo $inhalt;
+        exit;
+    }
+}

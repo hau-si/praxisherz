@@ -292,16 +292,16 @@
   }
 
   // ---- Warten auf Bilder: Seite neu laden, sobald welche da sind (ohne die Sitzung zu verlängern) ----------------------------------------------------------------------------------------------------
+  // Gefragt wird nur nach der Zahl der Bilder (bilder-zahl); die Seite kennt die Zahl, mit der sie gebaut wurde (data-so-zahl).
   var raster = document.getElementById('so-bilder-a');
-  if (raster && !document.getElementById('so-fertig')) {
+  if (raster && raster.getAttribute('data-so-quelle') && !document.getElementById('so-fertig')) {
     setInterval(function () {
       if (document.hidden || offen || laeuft || (dialog && dialog.open)) return;
-      fetch(location.href, {credentials: 'same-origin', headers: {'X-Praxisherz-Hintergrund': '1'}}).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
-        var neu = (t.match(/class="so-bild/g) || []).length;
-        var alt = document.querySelectorAll('.so-bild').length;
-        var tippt = document.activeElement && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName);
-        if (t && neu !== alt && !offen && !tippt) location.reload();
-      }).catch(function () {});
+      fetch(raster.getAttribute('data-so-quelle'), {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1', Accept: 'application/json'}})
+        .then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+          var tippt = document.activeElement && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName);
+          if (d && typeof d.zahl === 'number' && d.zahl !== Number(raster.getAttribute('data-so-zahl')) && !offen && !tippt) location.reload();
+        }).catch(function () {});
     }, 8000);
   }
 

@@ -490,6 +490,23 @@ für diesen Browser (Cookie `tf_platz`), nicht für die Person an einem anderen 
 - Datumsfelder (`input type="date"`) verstehen auf allen Seiten im Rahmen die Tasten **h** (heute), **g** (gestern), **m** (morgen), **+** und **−** (ein Tag vor bzw. zurück). Module müssen dafür nichts tun; `min`/`max` werden beachtet, `input` und `change` werden ausgelöst.
 - `KienzleModul::hilfe(string $text): string` liefert den „?“-Knopf; die Erklärung erscheint beim Klick direkt darunter (core.js). `Praxisherz.meldung(text, ok, bei)` zeigt eine Meldung an Ort und Stelle; `data-frage="…?"` an Knopf oder Formular stellt eine Rückfrage ohne Browser-Fenster.
 
+## Feste Dateien der Module (core_api 6, Basis ab 0.22.0-beta.262)
+
+Jede Anfrage an ein Modul läuft durch die Anmeldeprüfung der Basis und durch PHP – auch CSS und Skripte. Der Browser soll sie deshalb möglichst
+nicht erneut holen. Die Modulhilfe enthält dafür `KienzleDatei`; im Router ganz an den Anfang, gleich nach dem Laden der Modulhilfe und vor
+Rechten, Datenbank und Seiten (wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen):
+
+```php
+$k = xx_modul();
+if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) KienzleDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
+```
+
+- Adressen in den Seiten mit `?v=<KienzleDatei::pruefsumme($datei)>` (erste 8 Zeichen MD5; die Kasse hängt ihre Version an und übergibt sie
+  als viertes Argument): dann ein Jahr gültig und unveränderlich (`private, max-age=31536000, immutable`), sonst eine Stunde.
+- ETag je Datei; gleicher ETag ⇒ 304 ohne Inhalt. CSS, Skripte, JSON und SVG ab 1 KB gepackt (gzip), wenn der Browser es kann – nur diese
+  festen Dateien, nie Seiten oder JSON mit Sitzungsmarken.
+- Nur die übergebenen Endungen (Teilmenge von `KienzleDatei::TYPEN`), nur Namen ohne Pfad; `ppd` als Anhang. Test: `tests/php/modul_datei.php`.
+
 ## Gemeinsamer T2med-Zugriff (core_api 4, Basis ab 0.22.0-beta.211)
 
 Die Modulhilfe (`core/php/modul/Kienzle.php`) enthält die Klasse `KienzleFhir`. Module mit T2med-Zugriff erben davon
