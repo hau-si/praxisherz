@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.262
+
+- **Blaue Zahl an Modulen trotz fertiger Einrichtung** (Meldung des Nutzers 11.12.2026: Kasse zeigte eine blaue 4): Der root-Dienst, der die Einrichtungs-Überblicke der Module einsammelt (`ueberblick.check_output`), ließ das Feld `optional` weg – freiwillige Punkte (bei der Kasse: Bondrucker-Empfehlung, Letterxpress, Netzwerkspeicher, Buchhaltung) zählten deshalb als offen. Das Feld bleibt jetzt erhalten; nach dem Update sammelt `install.sh` die Überblicke neu (sonst „Module neu prüfen“ unter Startseite → Einrichtung).
+- **Einrichtungsübersicht:** Module ohne eigene Einstellungsseite in `module.toml` (Homepage, QM, Aufgaben, Beispiel) waren nicht anklickbar; ihre Karte führt jetzt zur Startseite des Moduls.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.0-beta.261
 
 - **Dokumentation (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** `docs/MODUL-SCHNITTSTELLE.md` nennt alle Module mit Hinweisen und die Antwort des Telefons beim Einlösen einer Übergabe; Beispielmodul mit Datei `VERSION` (0.2.1-beta.2). Dazu Module: Kasse beta.121, Fragebogen beta.58, Terminzettel beta.43; Fax, Signatur, Telefon und Sono in den oben genannten Versionen.
