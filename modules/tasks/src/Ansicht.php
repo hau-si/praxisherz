@@ -31,7 +31,7 @@ final class Ansicht {
         'zurueck-liste' => 'Wieder auf der Bestellliste.', 'lieferant' => 'Lieferant gespeichert.', 'lieferant-weg' => 'Lieferant gelöscht.', 'artikel' => 'Artikel gespeichert.', 'artikel-weg' => 'Artikel gelöscht.',
     ];
     /** Pfad → [Knopftext, Seitentitel, Symbol, nötiges Recht]; „Listen“ (Pflege) steht zuletzt. */
-    public const SEITEN = ['/' => ['Start', 'Meine Aufgaben', 'haus', 'abhaken'], '/team' => ['Team', 'Team', 'team', 'abhaken'], '/geraete' => ['Gerätebuch', 'Gerätebuch', 'geraet', 'abhaken'],
+    public const SEITEN = ['/' => ['Start', 'Meine Aufgaben', 'haus', 'abhaken'], '/team' => ['Team', 'Team', 'team', 'abhaken'], '/ablaeufe' => ['Abläufe', 'Abläufe', 'checkliste', 'abhaken'], '/geraete' => ['Gerätebuch', 'Gerätebuch', 'geraet', 'abhaken'],
         '/bestellung' => ['Bestellung', 'Bestellung', 'wagen', 'abhaken'], '/vorrat' => ['Vorrat', 'Vorrat', 'vorrat', 'abhaken'], '/verlauf' => ['Verlauf', 'Verlauf', 'uhr', 'abhaken'], '/listen' => ['Listen', 'Listen', 'liste', 'listen']];
     /** Eigene Namen → gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3); gleiche Bedeutung = gleiches Symbol in allen Modulen. */
     private const SYMBOLE = ['haus' => 'start', 'team' => 'team', 'geraet' => 'geraet', 'uhr' => 'uhr', 'liste' => 'liste', 'muell' => 'loeschen', 'pdf' => 'pdf', 'qr' => 'qr', 'notiz' => 'notiz', 'haken' => 'haken', 'wagen' => 'warenkorb', 'plus' => 'plus', 'minus' => 'minus', 'drucker' => 'drucken', 'kopie' => 'kopieren', 'mail' => 'mail', 'zurueck' => 'rueckgaengig', 'stift' => 'bearbeiten', 'vorrat' => 'vorrat'];
@@ -89,7 +89,8 @@ final class Ansicht {
 
     public static function meldung(?string $ok, ?string $fehler): string {
         if ($fehler !== null && $fehler !== '') return '<p class="error" role="alert">' . tk_h($fehler) . '</p>';
-        return $ok !== null && isset(self::MELDUNGEN[$ok]) ? '<p class="notice" role="status">' . tk_h(self::MELDUNGEN[$ok]) . '</p>' : '';
+        $text = $ok !== null ? (self::MELDUNGEN[$ok] ?? AblaufAnsicht::MELDUNGEN[$ok] ?? null) : null;
+        return $text !== null ? '<p class="notice" role="status">' . tk_h($text) . '</p>' : '';
     }
 
     /** Seitenkopf: links Modulname und Seitentitel, rechts auf jeder Seite dieselbe Knopfleiste. $zaehler: Pfad → Zahl. */
@@ -161,7 +162,8 @@ final class Ansicht {
     /** Zähler der Knopfleiste: offene eigene Aufgaben und überfällige Geräte. @param list<string> $gruppen */
     public static function zaehler(array $gruppen): array {
         $mein = Aufgaben::anstehend(['platz' => Aufgaben::platzVon(self::$login)['platz'], 'funktionen' => Aufgaben::funktionenVon(self::$login, $gruppen)]);
-        return ['/' => Aufgaben::stand($mein)['offen'], '/geraete' => Geraete::zaehlung()['ueberfaellig'], '/bestellung' => Bestellung::anzahlOffen(), '/vorrat' => Vorrat::zaehlung()['offen']];
+        $ab = count(array_filter(Ablaeufe::meine(Aufgaben::platzVon(self::$login)['platz'], Aufgaben::funktionenVon(self::$login, $gruppen)), fn($x) => $x['stand']['bereit']));
+        return ['/' => Aufgaben::stand($mein)['offen'], '/ablaeufe' => $ab, '/geraete' => Geraete::zaehlung()['ueberfaellig'], '/bestellung' => Bestellung::anzahlOffen(), '/vorrat' => Vorrat::zaehlung()['offen']];
     }
 
     // ---- Start: Meine Aufgaben --------------------------------------------------------------------------------------
@@ -208,6 +210,13 @@ final class Ansicht {
             $o .= '</ul></section>';
         }
         if ($pv['platz'] === 0 && $plaetze && $mein) $o .= '<p class="muted">Ohne Arbeitsplatz erscheinen nur Aufgaben für alle und für Ihre Funktionen.</p>';
+
+        // Abläufe (mehrere Schritte nacheinander): fällige Schritte und Durchgänge, die auf ein Datum warten
+        $ab = Ablaeufe::meine($pv['platz'], $fids);
+        if ($ab) {
+            $f = count(array_filter($ab, fn($x) => $x['stand']['bereit']));
+            $o .= '<section class="card" id="ablaeufe"><h2>Abläufe ' . ($f > 0 ? self::tag($f . ' fällig', 'warn') : self::tag('wartet', '')) . '</h2>' . AblaufAnsicht::laufListe($ab) . '</section>';
+        }
 
         // Vorrat (Notfallkoffer, Medikamente): Was abläuft, erscheint hier als Aufgabe „Nachbestellen“, bis es nachbestellt bzw. ersetzt ist.
         $vor = self::$r['vorrat'] ? array_values(array_filter(Vorrat::faellig(), fn($p) => $p['stufe'] === 'err' || !Vorrat::nachbestellt($p))) : [];
@@ -1407,6 +1416,12 @@ final class Ansicht {
         if ($stand['gesamt'] > 0) {
             $out[] = ['titel' => 'Meine Aufgaben', 'text' => ($pv['platz'] > 0 ? ($plaetze[$pv['platz']] ?? '') . ' · ' : '') . ($stand['gesamt'] - $stand['offen']) . ' von ' . $stand['gesamt'] . ' erledigt',
                 'marke' => $stand['offen'] > 0 ? $stand['offen'] . ' offen' : 'erledigt', 'stufe' => $stand['offen'] > 0 ? 'warn' : 'ok', 'zahl' => $stand['offen'], 'link' => self::u('/')];
+        }
+        $abl = array_values(array_filter(Ablaeufe::meine($pv['platz'], Aufgaben::funktionenVon(self::$login, $gruppen)), fn($x) => $x['stand']['bereit']));
+        if ($abl) {
+            [$text] = AblaufAnsicht::standText($abl[0]['stand']);
+            $out[] = ['titel' => count($abl) === 1 ? (string)$abl[0]['ablauf']['titel'] : 'Abläufe', 'text' => count($abl) === 1 ? $text : count($abl) . ' Abläufe warten auf den nächsten Schritt', 'marke' => 'fällig', 'stufe' => 'warn',
+                'zahl' => count($abl), 'link' => self::u('/ablaeufe')];
         }
         if (self::$r['listen']) {
             $ab = Aufgaben::abweichungenHeute();
