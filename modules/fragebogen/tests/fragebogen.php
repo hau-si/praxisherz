@@ -347,7 +347,10 @@ check($t1['status'] === 'ausgefuellt' && (int)$t1['bogen_id'] === $zweit && $t1[
 check($t2['status'] === 'ausgefuellt' && (int)$t2['bogen_id'] === $aufnahme['id'] && $t2['name'] === $t1['name'] && (int)$t2['geb_ok'] === 1 && ($i2['antworten']['grund'] ?? '') === 'Kontrolle'
     && !isset($i2['antworten']['ja1']) && $t2['geheim'] === '' && !str_contains($t2['antworten'], 'Kontrolle'), 'zweiter Teil mit ursprünglichen Kennungen, verschlüsselt');
 check(str_contains(Pdf::fragebogen($t2, $i2, 'Praxis'), 'Aufnahmebogen'), 'PDF je Teil');
-check(\KienzleFragebogen\Auswahl::zuletzt('anna')[0] === $zweit, 'zuletzt geschickt nennt die Bögen der Gruppe');
+check(\KienzleFragebogen\Auswahl::zuletzt('anna')[0] === $zweit && \KienzleFragebogen\Auswahl::zuletzt('anna')[1] === (int)$aufnahme['id'], 'zuletzt geschickt nennt die Bögen der Gruppe');
+// Alle in derselben Sekunde (auf langsamen Rechnern der Normalfall): die zuletzt angelegte Einladung bleibt vorn, die Teile beisammen.
+\KienzleFragebogen\Speicher::pdo()->exec("UPDATE einladungen SET erstellt = 1700000000 WHERE erstellt_von = 'anna'");
+check(array_slice(\KienzleFragebogen\Auswahl::zuletzt('anna'), 0, 2) === [$zweit, (int)$aufnahme['id']], 'zuletzt geschickt bei gleicher Sekunde');
 foreach ($teilIds as $tid) Einladungen::loeschen($tid);
 
 // Ersatzverfahren (P-256) weiter lesbar; ein Paket der falschen Fassung wird verworfen (kein Herabstufen).

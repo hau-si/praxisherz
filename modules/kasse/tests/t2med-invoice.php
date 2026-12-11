@@ -288,7 +288,7 @@ try {
     check($done['invoice_export']['path'] === 'Rechnungen/2026/03/TEST_2026-03-15_RE2026-0042_42,50EUR_Karte.pdf', 'Falscher Ablagepfad');
     check(($export->files['TEST_2026-03-15_RE2026-0042_42,50EUR_Karte.pdf'] ?? null) === $pdf, 'PDF-Inhalt nicht unverändert abgelegt');
     check($export->folders['TEST_2026-03-15_RE2026-0042_42,50EUR_Karte.pdf'] === 'Rechnungen/2026/03', 'Unterordner nicht übergeben');
-    check($app->db->one('SELECT pdf FROM invoice_inbox')['pdf'] === null, 'PDF nach Ablage weiter gespeichert');
+    check($app->db->one('SELECT pdf FROM invoice_inbox')['pdf'] === $pdf, 'PDF in der Frist (Nachdruck aus den Vorgängen) gelöscht');
     $puts = count(array_filter($export->commands, fn($c) => str_contains($c, 'put ')));
     $app->invoiceExport($v, $payment['id']);
     check(count(array_filter($export->commands, fn($c) => str_contains($c, 'put '))) === $puts, 'Rechnung doppelt abgelegt');
@@ -320,10 +320,10 @@ try {
     $puts = count($export->commands);
     $app->invoiceExport($vr, $pr['id']);
     check(count($export->commands) === $puts, 'Rechnung im Modus „jede gedruckte“ doppelt abgelegt');
-    // c) Ablage aus: keine PDF aufbewahren.
+    // c) Ablage aus: PDF bleibt trotzdem für die Frist des Eingangs (Nachdruck aus den Vorgängen, Wunsch des Nutzers 11.12.2026).
     $cfg = configuration(); $dirs[] = $cfg->get('app', 'state_dir'); $app = new App($cfg); $app->db->migrate();
     $app->storeInvoice($parsed, $pdf);
-    check($app->db->one('SELECT pdf FROM invoice_inbox')['pdf'] === null, 'PDF ohne aktivierte Ablage gespeichert');
+    check($app->db->one('SELECT pdf FROM invoice_inbox')['pdf'] === $pdf, 'PDF ohne Ablage nicht für den Nachdruck gespeichert');
 
     // 6. In der App erzeugte Rechnungen (GOÄ/Leistungsbeleg) ablegen, auch ohne Rechnungseingang.
     $appValues = function (bool $appInvoices, bool $practice = true, bool $inbox = false): Config {

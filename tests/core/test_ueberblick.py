@@ -42,7 +42,7 @@ class Ueberblick(unittest.TestCase):
         (self.t / 'anfrage.json').write_text('{}')
         self.assertEqual(self.u.collect(), 3)
         k = json.loads((self.t / 'state' / 'kasse.json').read_text())
-        self.assertEqual(k['items'], [{'title': 'Schlüssel', 'state': 'done', 'hint': '', 'link': '/kasse/einstellungen'}])
+        self.assertEqual(k['items'], [{'title': 'Schlüssel', 'state': 'done', 'hint': '', 'link': '/kasse/einstellungen', 'optional': False}])
         self.assertIn('eigenen Pfad', json.loads((self.t / 'state' / 'fax.json').read_text())['fehler'])
         self.assertIn('Fehler 3', json.loads((self.t / 'state' / 'zeit.json').read_text())['fehler'])
         self.assertFalse((self.t / 'state' / 'alt.json').exists(), 'Überblick eines entfernten Moduls bleibt liegen')
@@ -55,6 +55,9 @@ class Ueberblick(unittest.TestCase):
                 self.u.check_output(bad, '/kasse')
         out = self.u.check_output('{"items": [{"title": "  a\\u0007b ", "state": "open", "hint": "h"}]}', '/kasse')
         self.assertEqual(out[0]['title'], 'ab')
+        self.assertIs(out[0]['optional'], False)
+        out = self.u.check_output('{"items": [{"title": "x", "state": "open", "optional": true}, {"title": "y", "state": "open", "optional": "ja"}]}', '/kasse')
+        self.assertEqual([i['optional'] for i in out], [True, False])   # freiwillige Punkte bleiben freiwillig (blaue Zahl an der Kasse)
 
 
 if __name__ == '__main__':

@@ -4260,7 +4260,8 @@ final class Web {
         foreach ($modules as $m) {
             $need = array_filter($m['items'], fn($i) => Overview::needed($i));
             $err = array_filter($need, fn($i) => $i['state'] === 'error');
-            $url = $this->modules->settingsUrl($m['id']);
+            // Ohne eigene Einstellungsseite (z. B. Homepage, QM, Aufgaben) führt die Karte zur Startseite des Moduls – nie eine tote Karte.
+            $url = $this->modules->settingsUrl($m['id']) ?? (($p = $this->modules->webPath($m['id'])) !== null ? $p . '/' : null);
             $tag = $m['fehler'] !== '' ? '<span class="tag warn">nicht lesbar</span>' : ($need ? '<span class="tag warn">' . count($need) . ' offen' . ($err ? ', davon ' . count($err) . ' mit Fehler' : '') . '</span>' : '<span class="tag">fertig</span>');
             $inner = '<h2>' . V::h($m['name']) . ' ' . $tag . '</h2><p class="muted">' . ($m['fehler'] !== '' ? 'Überblick nicht lesbar: ' . V::h($m['fehler']) . '. ' : '')
                 . ($need ? 'Die Einrichtung geschieht in den Einstellungen des Moduls: ' . V::h(implode(', ', array_map(fn($i) => $i['title'], array_slice(array_values($need), 0, 3)))) . (count($need) > 3 ? ' …' : '') . '.' : 'Alle nötigen Schritte sind erledigt.')
