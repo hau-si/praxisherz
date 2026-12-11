@@ -1,5 +1,10 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.122
+
+- **Vorgänge: Akteneintrag sichtbar** (Meldung des Nutzers 11.12.2026: Strich in „In T2med“, obwohl die Zahlung in der Akte steht): Die Spalte zeigte nur den Haken „in T2med als abgerechnet markiert“ (von Hand). Jetzt zusätzlich der Stand des Akteneintrags je Zahlung (`Vorgaenge::list` → `akte` ok|hand|test|unklar|fehler|offen, `akte_date`): „✓ Akte“ mit Datum, „Akte von Hand“, „? Akte prüfen“, „! Akte fehlt“, „Akte offen“; daneben „✓ abgerechnet“ bzw. „nicht abgehakt“. Hinweistext unter der Tabelle angepasst. Excel-Liste unverändert.
+- Nur mit Tests geprüft, nicht im Browser und nicht auf der VM.
+
 ## 2.3.4-beta.121
 
 - **Barrierefreier (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Felder für E-Mail-Adresse und Handynummer in der Versandwahl der Patientenkarte mit Beschriftung für Bildschirmleser.

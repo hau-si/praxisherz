@@ -29,7 +29,7 @@ ob_start();
 <div class="vg-actions"><a id="vg-export" class="button primary" href="#">⬇ Excel-Liste</a><button type="button" id="vg-done" class="secondary">T2med: Auswahl abhaken</button><button type="button" id="vg-undone" class="secondary">Haken entfernen</button></div>
 <div class="vg-scroll"><table class="fw-table" id="vg-table"><thead><tr><th><input type="checkbox" id="vg-all" aria-label="Alle T2med-Rechnungen auswählen"></th><th data-key="date">Datum</th><th data-key="art">Art</th><th data-key="number">Nummer</th><th data-key="patient">Patient</th><th data-key="method">Zahlung</th><th data-key="status">Status</th><th class="num" data-key="invoice_cents">Betrag</th><th data-key="done_date">In T2med</th><th id="vg-th-buch" hidden>Buchhaltung</th><th id="vg-th-post" hidden>Post</th><th id="vg-th-storno" hidden>Storno</th></tr></thead><tbody id="vg-body"></tbody></table></div>
 <p id="vg-empty" class="leerstand" hidden>Keine Vorgänge in diesem Zeitraum.</p>
-<p class="muted small">„In T2med“: Haken setzen, sobald die bezahlte Rechnung in T2med als abgerechnet markiert ist. Stornierte Rechnungen bleiben mit Stornonummer in der Liste und zählen nicht als bezahlt. Ein Klick auf eine Spaltenüberschrift sortiert die Liste (noch einmal klicken: umgekehrt).</p>
+<p class="muted small">„In T2med“: „✓ Akte“ = die Zahlung steht in der T2med-Akte; „abgerechnet“ = Haken, den Sie setzen, sobald die bezahlte Rechnung in T2med als abgerechnet markiert ist. Stornierte Rechnungen bleiben mit Stornonummer in der Liste und zählen nicht als bezahlt. Ein Klick auf eine Spaltenüberschrift sortiert die Liste (noch einmal klicken: umgekehrt).</p>
 </section>
 <footer>Kasse v<?= $version ?></footer>
 <?php
