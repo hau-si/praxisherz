@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.260
+
+- **Dokumentation (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** `docs/MODUL-SCHNITTSTELLE.md` nennt alle Module mit Hinweisen und die Antwort des Telefons beim Einlösen einer Übergabe; Beispielmodul mit Datei `VERSION` (0.2.1-beta.2). Dazu Module: Kasse beta.120, Fragebogen beta.57, Terminzettel beta.43; Fax, Signatur, Telefon und Sono in den oben genannten Versionen.
+- **Einheitlicher (Auftrag des Nutzers 11.12.2026, dritte Durchsicht):** Gefundene Drucker werden mit „Anlegen“ angelegt (wie beim Eintragen von Hand, vorher „Übernehmen“); die Suche der Seitenleiste nennt „Gerätebuch“ (Aufgaben) und „Bausteine“ (Sono) wie die Knöpfe. Dazu Module: Aufgaben beta.34, Signatur beta.83, Personal beta.37, Telefon beta.89, Sono beta.28, Homepage beta.35, Fax beta.44.
+- Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.259
 
 - **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** `p.leerstand[hidden]` bleibt versteckt (`core.css?v=87`); Suche findet „Einstellungen“ der Aufgaben. Dazu Module: Kasse beta.119, Signatur beta.82, Telefon beta.88, Personal beta.36, QM beta.21, Homepage beta.34, Fragebogen beta.56, Fax beta.43, Terminzettel beta.42, Aufgaben beta.33.

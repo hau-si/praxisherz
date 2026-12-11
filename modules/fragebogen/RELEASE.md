@@ -1,5 +1,10 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.57
+
+- **Barrierefreier (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Felder der Sprachfassungen nennen für Bildschirmleser Sprache und Ausgangstext.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.56
 
 - **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** Verweis auf „Einstellungen“ der Homepage (vorher „Einrichtung“); Leerzustand der Bewertungsfragen als `p.leerstand`.

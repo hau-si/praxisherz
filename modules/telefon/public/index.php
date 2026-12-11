@@ -62,6 +62,8 @@ Akte::$platz = $tfPlatz;
 
 try {
     $k = tf_modul();
+    // Schreibende Anfragen nur von Seiten dieses Servers (wie in den übrigen Modulen; ohne Kopf Sec-Fetch-Site = Programm oder älterer Browser).
+    if (!in_array((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'), ['GET', 'HEAD'], true) && !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true)) { http_response_code(403); echo 'Nicht erlaubt.'; exit; }
     $admin = $k->istAdmin();
     $darfStatus = $k->recht('status');
     $darfNebenstellen = $k->recht('nebenstellen');
@@ -254,7 +256,8 @@ try {
         exit;
     }
     if ($rel === '/leiste') {
-        // Live-Leiste der Startseite (alle 10 s): nur Zustand, Zahl der Gespräche und der Wartenden, keine Nummern.
+        // Live-Leiste der Startseite (alle 10 s): nur Zustand, Zahl der Gespräche und der Wartenden, keine Nummern. Nur für die, die die Startseite sehen.
+        if (!$darfVorgaenge && !$darfRuecksprache) $k->verweigern();
         header('Content-Type: text/html; charset=utf-8');
         header('Cache-Control: no-store');
         echo Ansicht::leisteStand(Anlage::status());

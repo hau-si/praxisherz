@@ -1,5 +1,11 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.28
+
+- **Sicherer (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Stand beim Zurückholen von Bildern (`/sono/holen-stand`) nur noch per POST mit Marke (sammelt Geholtes ein, schreibt also); fragt nicht im Hintergrund-Tab und zeigt Fehler des Servers an.
+- **Einheitlicher (Auftrag des Nutzers 11.12.2026, dritte Durchsicht):** Meldungen nach „Untersuchungsart ändern“ und „Wieder öffnen“.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.27
 
 - Austauschordner mit Telefon (Patient des Tabs auch im Telefon, Basis 0.22.0-beta.257 nötig – ältere Basis lehnt mehr als fünf Austauschordner ab). Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.

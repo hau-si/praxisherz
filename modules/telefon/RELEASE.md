@@ -1,5 +1,11 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.89
+
+- **Sicherer (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Schreibende Anfragen nur von Seiten dieses Servers; Live-Leiste (`/telefon/leiste`) nur mit dem Recht für die Anliegen; Fehler der Patientensuche erscheinen als Meldung; Textfeld des Akteneintrags mit Beschriftung für Bildschirmleser. Die Abfrage neuer Anliegen mit Ton läuft wie gewünscht auch im Hintergrund-Tab weiter (nur Kommentar).
+- **Einheitlicher (Auftrag des Nutzers 11.12.2026, dritte Durchsicht):** Knopf „Akte in T2med öffnen“ überall gleich; Akteneintrag heißt überall „In die Akte schreiben“ (Überschrift „Akteneintrag“).
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.88
 
 - **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** „Wartemusik löschen“ mit Löschrückfrage am Knopf; Leerzustand der Anliegenliste als `p.leerstand`.

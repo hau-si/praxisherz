@@ -1,5 +1,10 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.120
+
+- **Barrierefreier (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Felder für E-Mail-Adresse und Handynummer in der Versandwahl der Patientenkarte mit Beschriftung für Bildschirmleser.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
 ## 2.3.4-beta.119
 
 - **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** Kassenansicht im Rahmen mit normaler Knopfleiste (`Kopf::knoepfe`) statt „← Zur Kasse“; Patientenkarte, Logo und Reiter mit Symbolen der Basis statt eigener Zeichnungen; Leistungen und Kombinationen verwalten mit runden Knöpfen (Bearbeiten, roter Mülleimer, Rückfrage bleibt `ksRueckfrage`); Datum immer TT.MM.JJJJ; Leerzustände als `p.leerstand`; Statusabfrage der Kartenzahlung als Hintergrundabfrage; Hilfetext der Nachbearbeitung in Sie-Form.

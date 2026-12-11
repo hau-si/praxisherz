@@ -1,5 +1,9 @@
 # Beispielmodul – Release-Notizen
 
+## 0.2.1-beta.2
+
+- Datei `VERSION` ergänzt (wie in allen anderen Modulen; gleich mit `module.toml`). Mit Tests geprüft.
+
 ## 0.2.1-beta.1
 
 - PPD des Beispiel-Druckers: Hersteller und Modellname „Praxisherz“ statt „Kienzle-Suite“. Mit Tests geprüft, nicht auf der VM.
