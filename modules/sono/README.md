@@ -18,7 +18,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Was es kann
 
-- **Warteliste am Gerät:** Der Knopf „Sono“ in der T2med-Akte legt den Patienten auf die Warteliste des Sonogeräts (DICOM Worklist). Kein Eintippen am Gerät.
+- **Warteliste am Gerät:** Der Knopf „Sono“ in der T2med-Akte legt den Patienten auf die Warteliste des Sonogeräts (DICOM Worklist). Kein Eintippen am Gerät. Ohne Aufruf aus T2med: oben den Patienten im Telefonbuch des Moduls Telefon suchen oder von Hand eingeben (mit Patientennummer klappt die Ablage „ohne Akte“).
 - **Bilder zurück:** Das Gerät schickt Bilder und Clips an Praxisherz. Bilder werden als JPEG gespeichert, Clips als MP4 – oder als Einzelbilder (einstellbar).
 - **Netzwerkordner:** Alles liegt im Netzwerkspeicher, ein Ordner je Patientennummer aus T2med, darin je Untersuchung ein Ordner mit Datum.
 - **Schallbedingungen** bei jeder Untersuchung (gut oder eingeschränkt beurteilbar); im Akteneintrag steht jedes Organ in einer eigenen Zeile, die Beurteilung abgesetzt darunter.
