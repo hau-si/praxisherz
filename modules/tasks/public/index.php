@@ -144,6 +144,17 @@ try {
         }
     }
 
+    if ($rel === '/vorrat/lesen') {
+        // „Packung scannen“ im Formular „Artikel hinzufügen“ (tasks.js): liest den Code und liefert Ablaufdatum und Charge zum Eintragen.
+        // Körper JSON {code, artikel}; schreibt nichts.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$r['vorrat']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $in = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 4096), true);
+        if (!is_array($in)) $json(['error' => 'Ungültige Anfrage.'], 400);
+        $json(Vorrat::packungLesen($in['code'] ?? '', (int)($in['artikel'] ?? 0)));
+    }
+
     if ($rel === '/etikett.css') {
         // Seitengröße für den Browserdruck auf Etiketten: die unter Praxis → Drucker eingestellte Größe.
         header('Content-Type: text/css; charset=utf-8');
@@ -301,7 +312,22 @@ try {
                     tk_weiter($base . '/bestellung?ansicht=artikel#lieferanten', 'lieferant-weg');
                 case 'artikel-speichern':
                     $darf($r['bestellen']);
-                    Bestellung::artikelSpeichern($id, $_POST);
+                    $neu = Bestellung::artikelSpeichern($id, $_POST);
+                    if ($id === 0 && Ansicht::$etikettDrucker) {
+                        $doppelt = ($_POST['doppelt'] ?? '') === '1';
+                        Bestellung::etikettDoppeltMerken($wer['login'], $doppelt);
+                        if (($_POST['drucken'] ?? '') === '1') {
+                            $a = array_values(array_filter(Bestellung::artikel(), fn($x) => (int)$x['id'] === $neu))[0] ?? null;
+                            try {
+                                if (!$a) throw new RuntimeException('Artikel nicht gefunden.');
+                                $daten = Ansicht::bestellEtikettDaten($a, $eigeneAdresse() . '/bestellung');
+                                $k->etikettenDrucken($doppelt ? [$daten, $daten] : [$daten], 'Etikett Bestellung');
+                            } catch (RuntimeException|InvalidArgumentException $e) {
+                                tk_weiter($base . '/bestellung?ansicht=artikel', '', 'Artikel angelegt, das Etikett wurde aber nicht gedruckt: ' . $e->getMessage());
+                            }
+                            tk_weiter($base . '/bestellung?ansicht=artikel#artikel', $doppelt ? 'artikel-etiketten' : 'artikel-etikett');
+                        }
+                    }
                     tk_weiter($base . '/bestellung?ansicht=artikel#artikel', 'artikel');
                 case 'artikel-loeschen':
                     $darf($r['bestellen']);
@@ -328,8 +354,11 @@ try {
                     try {
                         $neu = Vorrat::speichern($id, $_POST);
                     } catch (InvalidArgumentException $e) {
-                        tk_weiter($base . '/vorrat?ort=' . (int)($_POST['ort'] ?? 0) . ($id > 0 ? '&e=' . $id : '&neu=1'), '', $e->getMessage());
+                        $ba = is_string($_POST['ba'] ?? null) && ctype_digit($_POST['ba']) ? '&ba=' . (int)$_POST['ba'] : '';
+                        tk_weiter($base . '/vorrat?ort=' . (int)($_POST['ort'] ?? 0) . ($id > 0 ? '&e=' . $id : '&neu=1' . $ba), '', $e->getMessage());
                     }
+                    // Aus der Kachelwahl: zurück zur Wahl für die nächste Packung; nach einem Scan zurück ins Scanfeld.
+                    if ($id === 0 && is_string($_POST['ba'] ?? null) && $_POST['ba'] !== '') tk_weiter($base . '/vorrat?ort=' . (int)($_POST['ort'] ?? 0) . '&neu=1', 'vorrat');
                     tk_weiter($base . '/vorrat?ort=' . (int)($_POST['ort'] ?? 0) . (($_POST['gescannt'] ?? '') === '1' ? '&gescannt=1' : '#v' . $neu), 'vorrat');
                 case 'vorrat-ersetzt':
                     $darf($r['vorrat']);

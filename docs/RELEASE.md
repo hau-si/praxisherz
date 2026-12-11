@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.246
+## 0.22.0-beta.248
 
 - **Fehlerbehebung zu beta.232 (Port 8444 für den Agent):** Die Firewall speichert bestätigte Regeln fest ab und erzeugte sie nur beim Laden über
   Einrichtung → Sicherheit → Firewall neu. Auf Servern, deren Firewall vor beta.232 bestätigt wurde, blieb Port 8444 deshalb zu; der Agent meldete
@@ -15,6 +15,14 @@
   `drucker-agent.ps1` (`RegistrierungEntfernen`) in diesem Fall nur den Eintrag dieses eigenen Druckers aus der Registrierung
   (`HKLM:\SYSTEM\CurrentControlSet\Control\Print\Printers\<Name>`, Druckwarteschlange dabei angehalten) und legt ihn neu an; der Anschluss bleibt. So am PC des Nutzers
   von Hand erfolgreich ausgeführt; der Agent selbst nicht unter Windows geprüft.
+
+## 0.22.0-beta.247
+
+- Gemeinsam mit Aufgaben 0.1.0-beta.31 (Vorrat aus Bestellartikeln anlegen, Ablaufdatum per Scan): „Neu in Praxisherz“.
+
+## 0.22.0-beta.246
+
+- Gemeinsam mit Fragebogen 0.1.0-beta.50 (Muster „Aufnahmebogen Vertretung“): „Neu in Praxisherz“.
 
 ## 0.22.0-beta.245
 

@@ -12,7 +12,8 @@ final class Ansicht {
     public static array $etikett = ['breite' => 62, 'hoehe' => 29, 'dpi' => 203, 'name' => '62x29'];
 
     public const MELDUNGEN = [
-        'etikett' => 'Das Etikett wird auf dem Etikettendrucker gedruckt.', 'etiketten' => 'Die Etiketten werden auf dem Etikettendrucker gedruckt.',
+        'etikett' => 'Das Etikett wird auf dem Etikettendrucker gedruckt.', 'artikel-etikett' => 'Artikel angelegt. Das Etikett wird auf dem Etikettendrucker gedruckt.',
+        'artikel-etiketten' => 'Artikel angelegt. Zwei Etiketten werden auf dem Etikettendrucker gedruckt.', 'etiketten' => 'Die Etiketten werden auf dem Etikettendrucker gedruckt.',
         'platz' => 'Arbeitsplatz für heute gespeichert.', 'aufgabe' => 'Aufgabe gespeichert.', 'aufgabe-weg' => 'Aufgabe gelöscht. Der Verlauf bleibt erhalten.',
         'platz-neu' => 'Arbeitsplatz gespeichert.', 'platz-weg' => 'Arbeitsplatz gelöscht.', 'funktion' => 'Funktion gespeichert.', 'funktion-weg' => 'Funktion gelöscht.',
         'plan' => 'Wochenplan gespeichert.', 'geraet' => 'Gerät gespeichert.', 'geraet-weg' => 'Gerät aus dem Gerätebuch genommen.', 'wartung' => 'Wartung eingetragen, die nächste Fälligkeit ist berechnet.',
@@ -634,7 +635,11 @@ final class Ansicht {
             . self::feld('Notiz', 'notiz', $w('notiz'), 'text', ' maxlength="300"')
             . self::feld('Strichcode der Packung (freiwillig, mit dem Scanner einlesen)', 'code', $w('code'), 'text', ' maxlength="' . Scan::MAX . '" autocomplete="off" data-scanfeld') . '</div>'
             . '<label class="check"><input type="checkbox" name="ssb" value="1"' . ((int)($a['ssb'] ?? 0) === 1 ? ' checked' : '') . '> SSB – wird als Sprechstundenbedarf bezogen</label>'
-            . '<p class="actions"><button class="primary">' . ($a ? 'Speichern' : 'Artikel hinzufügen') . '</button></p></form>';
+            . ($a || !self::$etikettDrucker ? '<p class="actions"><button class="primary">' . ($a ? 'Speichern' : 'Artikel hinzufügen') . '</button></p></form>'
+                // Neuer Artikel mit Etikettendrucker: zweiter Knopf druckt gleich das QR-Etikett, „2×“ merkt sich die letzte Wahl je Person.
+                : '<label class="check"><input type="checkbox" name="doppelt" value="1"' . (Bestellung::etikettDoppelt(self::$login) ? ' checked' : '') . '> Etikett 2× drucken</label>'
+                . '<p class="actions"><button class="primary">Anlegen</button><button class="secondary mit-icon" name="drucken" value="1" title="Auf dem Etikettendrucker (' . tk_h(self::etikettText()) . ')">'
+                . self::ico('qr') . 'Anlegen und Etikett drucken</button></p></form>');
     }
 
     private static function artikelSeite(array $get): string {
@@ -801,20 +806,90 @@ final class Ansicht {
         $id = $neu ? 0 : (int)($p['id'] ?? 0);
         $sel = (int)($p['ort'] ?? $ort);
         $o = self::form('vorrat-speichern', ['id' => $id] + ($vor ? ['gescannt' => '1'] : []), 'tk-form', self::u('/vorrat', ['ort' => $sel])) . '<div class="tk-felder">'
-            . self::feld('Artikel', 'name', $w('name'), 'text', ' maxlength="100" required') . '<label>Lagerort<select name="ort" required data-suchwahl>';
+            . self::artikelWahl((int)($p['artikel'] ?? 0)) . self::feld('Artikel', 'name', $w('name'), 'text', ' maxlength="100" required') . '<label>Lagerort<select name="ort" required data-suchwahl>';
         foreach ($orte as $x) $o .= '<option value="' . (int)$x['id'] . '"' . ((int)$x['id'] === $sel ? ' selected' : '') . '>' . tk_h($x['name']) . '</option>';
         $o .= '</select></label>' . self::feld('Fach oder Platz (z. B. Fach Medikamente)', 'fach', $w('fach'), 'text', ' maxlength="60"') . '<label>Art<select name="art">';
         foreach (Vorrat::ARTEN as $k => $text) $o .= '<option value="' . $k . '"' . ($k === $w('art') ? ' selected' : '') . '>' . tk_h($k === '' ? '– ohne Angabe –' : $text) . '</option>';
         $o .= '</select></label>' . self::feld('Menge (z. B. 5 Ampullen)', 'menge', $w('menge'), 'text', ' maxlength="30"')
             . self::feld('Ablaufdatum (leer = kein Ablauf)', 'ablauf', $w('ablauf'), 'date')
             . self::feld('Charge', 'charge', $w('charge'), 'text', ' maxlength="40"')
-            . self::feld('Vorlauf in Monaten (leer = Standard, ' . self::monateText(Vorrat::vorlauf()) . ')', 'vorlauf', (int)($p['vorlauf'] ?? 0) > 0 ? (string)(int)$p['vorlauf'] : '', 'number', ' min="1" max="' . Vorrat::MAX_VORLAUF . '"')
-            . '<label>Bestellartikel für „Nachbestellen“<select name="artikel" data-suchwahl><option value="0">– keiner (nur merken) –</option>';
-        foreach (Bestellung::artikel() as $a) $o .= '<option value="' . (int)$a['id'] . '" data-suche="' . tk_h(self::suchtext($a)) . '"' . ((int)$a['id'] === (int)($p['artikel'] ?? 0) ? ' selected' : '') . '>' . tk_h($a['name'] . ' (' . $a['lieferant_name'] . ')') . '</option>';
-        return $o . '</select></label>' . self::feld('Notiz', 'notiz', $w('notiz'), 'text', ' maxlength="300"')
+            . self::feld('Vorlauf in Monaten (leer = Standard, ' . self::monateText(Vorrat::vorlauf()) . ')', 'vorlauf', (int)($p['vorlauf'] ?? 0) > 0 ? (string)(int)$p['vorlauf'] : '', 'number', ' min="1" max="' . Vorrat::MAX_VORLAUF . '"');
+        return $o . self::feld('Notiz', 'notiz', $w('notiz'), 'text', ' maxlength="300"')
             . self::feld('Code der Packung (freiwillig, mit dem Scanner einlesen)', 'code', $w('code'), 'text', ' maxlength="' . Scan::MAX . '" autocomplete="off" data-scanfeld') . '</div>'
             . '<label class="check"><input type="checkbox" name="ssb" value="1"' . ((int)($p['ssb'] ?? 0) === 1 ? ' checked' : '') . '> SSB – wird als Sprechstundenbedarf bezogen</label>'
             . '<p class="actions"><button class="primary">' . (!$neu ? 'Speichern' : 'Artikel hinzufügen') . '</button> <a class="button secondary" href="' . tk_h(self::u('/vorrat', ['ort' => $sel])) . '">Abbrechen</a></p></form>';
+    }
+
+    /** Auswahl des Bestellartikels; die Optionen tragen Name und SSB, die tasks.js in leere Felder übernimmt. */
+    private static function artikelWahl(int $gewaehlt): string {
+        $o = '<label class="tk-voll">Aus Bestellartikel übernehmen (Name, SSB; „Nachbestellen“ setzt ihn auf die Bestellliste)<select name="artikel" data-suchwahl data-artikel-wahl><option value="0">– keiner (nur merken) –</option>';
+        foreach (Bestellung::artikel() as $a) $o .= '<option value="' . (int)$a['id'] . '" data-suche="' . tk_h(self::suchtext($a)) . '" data-name="' . tk_h($a['name']) . '" data-ssb="' . (int)$a['ssb'] . '"'
+            . ((int)$a['id'] === $gewaehlt ? ' selected' : '') . '>' . tk_h($a['name'] . ' (' . $a['lieferant_name'] . ')') . '</option>';
+        return $o . '</select></label>';
+    }
+
+    /**
+     * „Artikel hinzufügen“ (Entwurf C): links die Bestellartikel als Kacheln nach Gruppen (Klick oder Scan des QR-Etiketts wählt),
+     * rechts das kurze Formular mit „Packung scannen“ (Ablaufdatum und Charge kommen aus dem Code). $ba: -1 = noch keiner gewählt, 0 = ohne Bestellartikel.
+     */
+    private static function vorratNeu(array $orte, int $oid, array $liste, int $ba): string {
+        $artikel = Bestellung::artikel();
+        if (!$artikel) return '<section class="card" id="formular"><h2>Artikel hinzufügen</h2>' . self::vorratFormular(null, $orte, $oid) . '</section>';
+        $ortName = '';
+        foreach ($orte as $x) if ((int)$x['id'] === $oid) $ortName = (string)$x['name'];
+        $hierZahl = [];
+        foreach ($liste as $p) if ((int)$p['artikel'] > 0) $hierZahl[(int)$p['artikel']] = ($hierZahl[(int)$p['artikel']] ?? 0) + 1;
+        $gew = $ba > 0 ? Bestellung::einArtikel($ba) : null;
+        $u = static fn(array $q): string => self::u('/vorrat', ['ort' => $oid, 'neu' => '1'] + $q);
+
+        $l = '<section class="card tk-vneu-wahl"><h2>Aus der Bestellung übernehmen</h2>'
+            . '<form method="get" action="' . tk_h(self::u('/vorrat')) . '" class="tk-vneu-suche" role="search"><input type="hidden" name="ort" value="' . $oid . '"><input type="hidden" name="neu" value="1">'
+            . '<input type="search" name="scan" maxlength="' . Scan::MAX . '" placeholder="Artikel suchen oder QR-Etikett scannen" aria-label="Bestellartikel suchen oder QR-Etikett scannen" autocomplete="off" data-scanfeld="senden" data-vneu-suche' . ($gew ? '' : ' autofocus') . '></form>';
+        foreach (Bestellung::nachGruppen($artikel) as $g) {
+            $l .= '<section class="tk-kgruppe" data-vneu-gruppe><h3>' . tk_h($g['name']) . '</h3><ul class="tk-kacheln tk-vneu-kacheln">';
+            foreach ($g['artikel'] as $a) {
+                $id = (int)$a['id'];
+                $n = $hierZahl[$id] ?? 0;
+                $l .= '<li class="tk-kachel' . ($id === $ba ? ' gew' : '') . '" data-suche="' . tk_h(self::suchtext($a)) . '"><a class="tk-kachel-name" href="' . tk_h($u(['ba' => $id])) . '#formular"' . ($id === $ba ? ' aria-current="true"' : '') . '>'
+                    . tk_h($a['name']) . ((int)$a['ssb'] === 1 ? ' ' . self::ssb() : '') . '<small>' . tk_h($a['lieferant_name']) . ' · ' . ($n > 0 ? 'hier: ' . $n . '×' : 'noch nicht hier') . '</small></a></li>';
+            }
+            $l .= '</ul></section>';
+        }
+        $l .= '<p class="muted leerstand" data-vneu-nichts hidden>Kein Bestellartikel passt. Mit „Enter“ wird der Text als Code gelesen.</p>'
+            . '<p><a class="mit-icon' . ($ba === 0 ? ' gew' : '') . '" href="' . tk_h($u(['ba' => '0'])) . '#formular">' . self::ico('plus') . 'Artikel ohne Bestellartikel anlegen</a></p></section>';
+
+        if ($gew) {
+            $r = '<section class="card tk-vneu-form" id="formular"><h2>' . tk_h($gew['name']) . ((int)$gew['ssb'] === 1 ? ' ' . self::ssb() : '') . '</h2>' . self::vorratAusArtikel($gew, $orte, $oid, $ortName) . '</section>';
+        } elseif ($ba === 0) {
+            $r = '<section class="card tk-vneu-form" id="formular"><h2>Artikel ohne Bestellartikel</h2>' . self::vorratFormular(null, $orte, $oid) . '</section>';
+        } else {
+            $r = '<section class="card tk-vneu-form" id="formular"><h2>Artikel hinzufügen</h2><p class="muted leerstand">Links einen Bestellartikel wählen oder sein QR-Etikett scannen. '
+                . 'Danach die Packung scannen: Ablaufdatum und Charge werden übernommen.</p><p><a class="button secondary" href="' . tk_h(self::u('/vorrat', ['ort' => $oid])) . '">Abbrechen</a></p></section>';
+        }
+        return '<div class="tk-vneu">' . $l . $r . '</div>';
+    }
+
+    /** Kurzes Formular für einen neuen Vorratseintrag zu einem Bestellartikel; Name, SSB und Packungscode kommen vom Artikel. */
+    private static function vorratAusArtikel(array $a, array $orte, int $oid, string $ortName): string {
+        $o = self::form('vorrat-speichern', ['id' => 0, 'artikel' => (int)$a['id'], 'ba' => (int)$a['id']], 'tk-form', self::u('/vorrat', ['ort' => $oid]))
+            . '<label class="tk-vneu-scan">' . self::ico('qr') . '<span>Packung scannen</span><input type="text" name="code" value="" maxlength="' . Scan::MAX . '" placeholder="Code auf der Packung scannen …" autocomplete="off" data-scanfeld'
+            . ' data-scan-lesen="' . tk_h(tk_basis() . '/vorrat/lesen') . '" data-artikel="' . (int)$a['id'] . '" autofocus></label>'
+            . '<p class="tk-vneu-stand" role="status" aria-live="polite" data-scan-stand hidden></p><div class="tk-felder">'
+            . self::feld('Ablaufdatum (leer = kein Ablauf)', 'ablauf', '', 'date')
+            . self::feld('Charge', 'charge', '', 'text', ' maxlength="40"')
+            . self::feld('Menge (z. B. 5 Ampullen)', 'menge', '', 'text', ' maxlength="30"')
+            . self::feld('Fach oder Platz (z. B. Fach Medikamente)', 'fach', '', 'text', ' maxlength="60"') . '</div>'
+            . '<details class="tk-vneu-mehr"><summary>Weitere Angaben (Name, Lagerort, Art, Vorlauf, Notiz)</summary><div class="tk-felder">'
+            . self::feld('Artikel', 'name', (string)$a['name'], 'text', ' maxlength="100" required') . '<label>Lagerort<select name="ort" required>';
+        foreach ($orte as $x) $o .= '<option value="' . (int)$x['id'] . '"' . ((int)$x['id'] === $oid ? ' selected' : '') . '>' . tk_h($x['name']) . '</option>';
+        $o .= '</select></label><label>Art<select name="art">';
+        foreach (Vorrat::ARTEN as $k => $text) $o .= '<option value="' . $k . '">' . tk_h($k === '' ? '– ohne Angabe –' : $text) . '</option>';
+        return $o . '</select></label>'
+            . self::feld('Vorlauf in Monaten (leer = Standard, ' . self::monateText(Vorrat::vorlauf()) . ')', 'vorlauf', '', 'number', ' min="1" max="' . Vorrat::MAX_VORLAUF . '"')
+            . self::feld('Notiz', 'notiz', '', 'text', ' maxlength="300"') . '</div>'
+            . '<label class="check"><input type="checkbox" name="ssb" value="1"' . ((int)$a['ssb'] === 1 ? ' checked' : '') . '> SSB – wird als Sprechstundenbedarf bezogen</label></details>'
+            . '<p class="actions"><button class="primary mit-icon">' . self::ico('plus') . tk_h('In den Lagerort „' . $ortName . '“') . '</button> <a class="button secondary" href="' . tk_h(self::u('/vorrat', ['ort' => $oid])) . '">Abbrechen</a></p>'
+            . '<p class="muted tk-klein">Ohne Scanner: Ablaufdatum und Charge von Hand eintragen. Hat der Bestellartikel noch keinen Packungscode, merkt Praxisherz sich den gescannten.</p></form>';
     }
 
     private static function vorratEinstellungen(array $orte): string {
@@ -867,9 +942,15 @@ final class Ansicht {
         $scan = $roh !== '' ? Scan::lesen($roh) : null;
         $vor = [];
         $ersScan = null;
-        if ($roh !== '' && (!$scan || $scan['artikel'] > 0)) {
-            $o .= '<p class="error" role="alert">' . ($scan ? 'Das ist das Etikett eines Bestellartikels. Hier bitte den Code auf der Packung scannen.' : 'Der Code war nicht lesbar. Bitte noch einmal scannen oder den Artikel von Hand eintragen.') . '</p>';
+        // Gewählter Bestellartikel für „Artikel hinzufügen“ (Kachel links): ba = Kennung, 0 = ohne Bestellartikel, -1 = noch keiner gewählt
+        $ba = $darf && isset($get['ba']) && is_string($get['ba']) && preg_match('/^[0-9]{1,9}$/D', $get['ba']) ? (int)$get['ba'] : -1;
+        if ($roh !== '' && $scan && $scan['artikel'] > 0) {
+            // QR-Etikett eines Bestellartikels: diesen Artikel für einen neuen Vorratseintrag wählen
+            if (Bestellung::einArtikel($scan['artikel'])) $ba = $scan['artikel'];
+            else $o .= '<p class="error" role="alert">Den Bestellartikel zu diesem Etikett gibt es nicht mehr.</p>';
             $scan = null;
+        } elseif ($roh !== '' && !$scan) {
+            $o .= '<p class="error" role="alert">Der Code war nicht lesbar. Bitte noch einmal scannen oder den Artikel von Hand eintragen.</p>';
         }
         if ($scan) {
             $ersScan = ($get['neu'] ?? '') === '1' ? null : Vorrat::zumCode($scan['schluessel'], $oid);
@@ -882,7 +963,7 @@ final class Ansicht {
             $o .= '<form method="get" action="' . tk_h(self::u('/vorrat')) . '" class="tk-scan" role="search"><input type="hidden" name="ort" value="' . $oid . '">'
                 . '<label class="tk-scanfeld">' . self::ico('qr') . '<input type="text" name="scan" maxlength="' . Scan::MAX . '" placeholder="Packung scannen …" aria-label="Code der Packung scannen" autocomplete="off" data-scanfeld="senden"'
                 . ($scanFokus && !$scan ? ' autofocus' : '') . '></label><button class="secondary">Übernehmen</button>'
-                . self::hilfe('Mit einem Handscanner den quadratischen Code auf der Packung einlesen: Ablaufdatum, Charge und PZN werden übernommen. Name und Menge stehen nicht im Code; Sie tragen sie beim ersten Mal ein, danach kennt Praxisherz die Packung. Liegt der Artikel schon im Vorrat, öffnet sich „Ersetzt“ mit dem neuen Ablaufdatum. Der Scanner muss auf die deutsche Tastatur eingestellt sein und am Ende „Enter“ senden.')
+                . self::hilfe('Mit einem Handscanner den quadratischen Code auf der Packung einlesen: Ablaufdatum, Charge und PZN werden übernommen. Name und Menge stehen nicht im Code; Sie tragen sie beim ersten Mal ein, danach kennt Praxisherz die Packung. Liegt der Artikel schon im Vorrat, öffnet sich „Ersetzt“ mit dem neuen Ablaufdatum. Das QR-Etikett eines Bestellartikels wählt diesen Artikel für einen neuen Eintrag. Der Scanner muss auf die deutsche Tastatur eingestellt sein und am Ende „Enter“ senden.')
                 . '</form>';
         }
 
@@ -904,8 +985,8 @@ final class Ansicht {
         } elseif ($bearb) {
             $o .= '<section class="card" id="formular"><h2>' . tk_h($bearb['name']) . ' bearbeiten</h2>' . self::vorratFormular($bearb, $orte, $oid) . '<p class="actions">'
                 . self::form('vorrat-loeschen', ['id' => (int)$bearb['id']], 'inline', $hier) . self::muell('„' . $bearb['name'] . '“ aus dem Vorrat nehmen', 'Artikel löschen?') . '</form></p></section>';
-        } elseif ($darf && (($get['neu'] ?? '') === '1' || !$liste)) {
-            $o .= '<section class="card" id="formular"><h2>Artikel hinzufügen</h2>' . self::vorratFormular(null, $orte, $oid) . '</section>';
+        } elseif ($darf && (($get['neu'] ?? '') === '1' || $ba >= 0 || !$liste)) {
+            $o .= self::vorratNeu($orte, $oid, $liste, $ba);
         }
 
         $o .= '<section class="card"><div class="tk-kartenkopf"><h2>Inhalt: ' . tk_h($ort['name']) . '</h2><span class="tk-reihe">'

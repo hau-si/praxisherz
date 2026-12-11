@@ -188,7 +188,7 @@ class Dienst(unittest.TestCase):
         self.assertEqual(oct((self.t / 'etc/firewall.nft').stat().st_mode & 0o777), '0o600')
         self.assertEqual(self.fw.nachziehen(), 'gleich')
 
-    def test_nachziehen_benennt_tabelle_um(self):   # bis beta.246 hieß die Tabelle „kienzle“
+    def test_nachziehen_benennt_tabelle_um(self):   # bis beta.247 hieß die Tabelle „kienzle“
         self.request({'action': 'apply', 'cidrs': ['192.0.2.0/24']}, confirm_after=1)
         (self.t / 'etc/firewall.nft').write_text(self.rules().replace('praxisherz', 'kienzle'))
         self.assertEqual(self.fw.nachziehen(), 'angepasst')
