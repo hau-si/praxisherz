@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.254",
+    "punkte": [
+      {"titel": "Patient gilt in allen Modulen", "text": "Öffnen Sie einen Patienten aus T2med z. B. in der Kasse und wechseln Sie im selben Browser-Tab zu Fragebogen, Signatur oder Sono, ist er dort schon gewählt – ohne erneuten Aufruf aus T2med. Ein neuer Patient aus T2med ersetzt ihn überall, „Entfernen“ nimmt ihn überall heraus.", "link": "", "modul": ""}
+    ]
+  },
+  {
     "version": "0.22.0-beta.253",
     "punkte": [
       {"titel": "Kasse öffnet schneller aus T2med", "text": "Beim Aufruf aus der Patientenakte öffnet der Browser sofort; der Patient wird währenddessen aus T2med geladen. Wie lange T2med jeweils gebraucht hat, steht unter Kasse → Einstellungen → T2med.", "link": "/kasse/einstellungen", "modul": "kasse"}

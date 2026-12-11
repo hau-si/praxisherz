@@ -81,7 +81,18 @@
   });
   // Der Patient bleibt im Tab erhalten (Seitenwechsel, neuer Vorgang, Wechsel zur Kasse und zurück), bis „Entfernen“.
   var SP = 'sg-patient', ZURUECK = 'sg-zurueck';
-  function merken(quelle, d) { try { sessionStorage.setItem(SP, JSON.stringify({ quelle: quelle, d: d })); } catch (e) { /* ohne sessionStorage */ } }
+  // Patient dieses Tabs für alle Module (core.js): „ph“ = Kennung, unter der Signatur ihn führt. Aufruf aus T2med = neu merken,
+  // Übernahme bzw. Übergabe der Kasse = Kennung des Tabs.
+  var PH = window.Praxisherz && window.Praxisherz.patient;
+  var BASIS = (location.pathname.match(/^\/[a-z0-9-]{1,31}/) || ['/signatur'])[0];
+  function merken(quelle, d, ph) {
+    if (!ph && PH) {
+      var csrfMeta = document.querySelector('meta[name="kienzle-csrf"]');
+      ph = quelle === 't2med' && d.kontext ? PH.merken({ modul: 'signatur', pfad: BASIS, ref: d.kontext, csrf: csrfMeta ? csrfMeta.content : '', name: d.patient, geburtsdatum: d.geburtsdatum })
+        : (PH.lesen() || {}).id || '';
+    }
+    try { sessionStorage.setItem(SP, JSON.stringify({ quelle: quelle, d: d, ph: ph || '' })); } catch (e) { /* ohne sessionStorage */ }
+  }
   function gemerkt() { try { var g = JSON.parse(sessionStorage.getItem(SP) || 'null'); return g && g.d && (g.quelle === 'kasse' || g.quelle === 't2med') ? g : null; } catch (e) { return null; } }
   (function () {
     var weg = document.getElementById('n-gewaehlt-weg');
@@ -98,6 +109,7 @@
       document.getElementById('n-gewaehlt-marke').classList.add('neutral');
       var zk = document.getElementById('n-zur-kasse'); if (zk) zk.hidden = true;
       try { sessionStorage.removeItem(SP); sessionStorage.removeItem(ZURUECK); } catch (e) { /* ohne sessionStorage */ }
+      if (PH) PH.vergessen();   // auch in den anderen Modulen dieses Tabs
       document.getElementById('n-patient').focus();
     });
   })();
@@ -268,9 +280,36 @@
   })();
   // Gemerkten Patienten wieder eintragen (ohne neuen Aufruf aus T2med oder der Kasse).
   (function () {
-    if (/^#(launch|uebergabe)=/.test(ANFANG) || !document.getElementById('n-patient')) return;
-    var g = gemerkt(); if (!g) return;
-    if (g.quelle === 'kasse') kasseUebernehmen(g.d); else t2medUebernehmen(g.d);
+    var feld = document.getElementById('n-patient');
+    if (/^#(launch|uebergabe)=/.test(ANFANG) || !feld) return;
+    var g = gemerkt();
+    // Anderswo entfernt oder neuer Patient aus T2med: der bisherige gilt hier auch nicht mehr.
+    if (g && g.ph && PH && !PH.gilt(g.ph)) { try { sessionStorage.removeItem(SP); } catch (e) { /* ohne sessionStorage */ } g = null; }
+    if (g) { if (g.quelle === 'kasse') kasseUebernehmen(g.d); else t2medUebernehmen(g.d); }
+    if (!PH) return;
+    // Patient aus einem anderen Modul dieses Tabs (z. B. Kasse aus T2med) mit dessen T2med-Zugang übernehmen.
+    PH.holen('signatur', g && g.ph).then(function (h) {
+      if (!h) return;
+      var hinweis = document.createElement('p');
+      hinweis.className = h.fehler ? 'error' : 'notice';
+      hinweis.textContent = h.fehler || ('Patient ' + (h.name || '') + ' wird übernommen …');
+      feld.form.insertBefore(hinweis, feld.form.firstChild);
+      if (h.fehler) return;
+      var csrfMeta = document.querySelector('meta[name="kienzle-csrf"]');
+      fetch(BASIS + '/uebergabe-einloesen', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ 'kienzle-csrf': csrfMeta ? csrfMeta.content : '', code: h.code, von: h.von }) })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (a) {
+          if (a.ok) {
+            t2medUebernehmen(a.j);
+            merken('t2med', a.j, h.id);
+            hinweis.textContent = 'Patient übernommen: ' + (a.j.patient || '');
+          } else {
+            hinweis.className = 'error';
+            hinweis.textContent = a.j.error || 'Der Patient ließ sich nicht übernehmen.';
+          }
+        })
+        .catch(function () { hinweis.remove(); });
+    });
   })();
   // Vorgang aus der Kasse angelegt: nach der Unterschrift zurück zur Kasse (dort wird bezahlt, der Patient steht noch oben).
   (function () {

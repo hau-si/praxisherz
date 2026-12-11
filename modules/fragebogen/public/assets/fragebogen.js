@@ -69,10 +69,45 @@
     });
   }
 
+  // Patient dieses Tabs aus einem anderen Modul (core.js): z. B. Kasse aus T2med geöffnet, danach Fragebogen ohne neuen Aufruf.
+  var PH = window.Praxisherz && window.Praxisherz.patient;
+  function uebernehmen() {
+    if (!PH) return Promise.resolve();
+    var eigen = patient();
+    // Anderswo entfernt oder neuer Patient aus T2med: der bisherige gilt hier auch nicht mehr.
+    if (eigen && eigen.ph && !PH.gilt(eigen.ph)) { patientSetzen(null); eigen = null; }
+    return PH.holen('fragebogen', eigen && eigen.ph).then(function (h) {
+      if (!h) return;
+      var kopf = document.querySelector('.seitenkopf');
+      if (h.fehler) { var f = el('p', 'error', h.fehler); f.setAttribute('role', 'alert'); if (kopf) kopf.after(f); return; }
+      var laden = el('p', 'notice', 'Patient ' + (h.name || '') + ' wird übernommen …');
+      if (kopf) kopf.after(laden);
+      var daten = new URLSearchParams();
+      daten.set('kienzle-csrf', csrf);
+      daten.set('code', h.code);
+      daten.set('von', h.von);
+      return fetch(basis + '/uebergabe-einloesen', {method: 'POST', credentials: 'same-origin', body: daten})
+        .then(function (r) { return r.json().then(function (j) { return {ok: r.ok, j: j}; }); })
+        .then(function (a) {
+          laden.remove();
+          if (a.ok && a.j.patient) {
+            a.j.patient.ph = h.id;
+            patientSetzen(a.j.patient);
+            document.dispatchEvent(new CustomEvent('ph-patient'));
+            return;
+          }
+          var f = el('p', 'error', a.j.error || 'Der Patient ließ sich nicht übernehmen.');
+          f.setAttribute('role', 'alert');
+          if (kopf) kopf.after(f);
+        })
+        .catch(function () { laden.remove(); });
+    });
+  }
+
   function startcode() {
     // Musste sich die Person erst anmelden, hat die Anmeldeseite der Basis den Code im Tab gemerkt.
     var m = (function () { var h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('kienzle-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('kienzle-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })().match(/launch=([0-9a-f]{64})/);
-    if (!m) return Promise.resolve();
+    if (!m) return uebernehmen();
     history.replaceState(null, '', location.pathname + location.search);
     // Der Server lädt den Patienten gerade noch aus T2med (parallel zum Öffnen des Browsers); bis dahin wartet das Einlösen.
     var laden = el('p', 'notice', 'Patient wird aus T2med geladen …');
@@ -86,6 +121,8 @@
       .then(function (a) {
         laden.remove();
         if (a.ok && a.j.patient) {
+          // Für die anderen Module dieses Tabs merken (Kasse, Signatur, Sono übernehmen ihn beim Öffnen).
+          if (PH) a.j.patient.ph = PH.merken({ modul: 'fragebogen', pfad: basis, ref: a.j.patient.kontext, csrf: csrf, name: a.j.patient.name, geburtsdatum: a.j.patient.geburtsdatum, nummer: a.j.patient.nummer || '' });
           patientSetzen(a.j.patient);
           // Knopf „Scores“ in T2med: gleich auf die Score-Seite (der Patient steht im Speicher dieses Tabs)
           if (a.j.patient.ziel === 'scores' && location.pathname.replace(/\/$/, '') !== basis + '/scores') location.replace(basis + '/scores');
@@ -597,7 +634,7 @@
 
   function start() {
     var weg = document.querySelector('[data-fb-patient-weg]');
-    if (weg) weg.addEventListener('click', function () { patientSetzen(null); zeigen(); });
+    if (weg) weg.addEventListener('click', function () { patientSetzen(null); if (PH) PH.vergessen(); zeigen(); });
     var drucken = document.querySelector('[data-fb-drucken]');
     if (drucken) { drucken.addEventListener('click', function () { window.print(); }); setTimeout(function () { window.print(); }, 300); }
     filter();

@@ -190,6 +190,9 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
   und beim Wechsel zwischen Modulen im selben Browser-Tab.
   - Gespeichert wird im `sessionStorage` des Tabs, nie auf dem Server und nie in `localStorage`. Mit dem Schließen des Tabs ist er weg.
   - Kasse: Schlüssel `ks-patient` (Besuch, Name, Geburtsdatum). Signatur: `sg-patient` (Übergabedaten).
+  - Kasse, Signatur, Sono und Fragebogen teilen sich den Patienten des Tabs über `Praxisherz.patient` (`ph-patient`, Beschreibung in
+    `docs/MODUL-SCHNITTSTELLE.md`): Öffnen eines anderen dieser Module übernimmt ihn samt T2med-Zugang, „Entfernen“ nimmt ihn überall heraus,
+    ein neuer Aufruf aus T2med ersetzt ihn überall.
   - Läuft der T2med-Zugang ab (4 Stunden), verschwindet die Karte von selbst.
 - **Wechsel zwischen Modulen im selben Tab** (nicht in neuen Tabs), damit der Patient erhalten bleibt und der Rückweg stimmt:
   - Kasse → Signatur: „Zur Unterschrift“ öffnet Signatur im selben Tab mit `#uebergabe=…`. Darin stehen der Rückweg `zurueck`

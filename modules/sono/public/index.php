@@ -110,12 +110,25 @@ try {
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         $json(['hinweise' => Studien::hinweise($k)]);
     }
+    if ($rel === '/patient-uebergabe' || $rel === '/uebergabe-einloesen') {
+        // Patient im selben Tab an ein anderes Modul geben bzw. von dort übernehmen (KienzleUebergabe der Basis, mit T2med-Zugang).
+        if ($methode !== 'POST' || !$r['start'] || $fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
+        try {
+            if ($rel === '/patient-uebergabe') $json(['code' => Start::uebergeben($k, (string)($_POST['ziel'] ?? ''), (string)($_POST['kontext'] ?? ''))]);
+            $_POST['code'] = Start::ausUebergabe($k, (string)($_POST['von'] ?? ''), (string)($_POST['code'] ?? ''), sono_fhir(), (string)($_SERVER['HTTP_HOST'] ?? ''));
+            $rel = '/start-einloesen';
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $json(['error' => $e->getMessage()], 409);
+        }
+    }
     if ($rel === '/start-einloesen') {
         if ($methode !== 'POST' || !$r['start'] || $fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
         $p = Start::einloesen((string)($_POST['code'] ?? ''));
         if (!$p) $json(['error' => 'Startlink abgelaufen oder schon verwendet. Bitte erneut aus T2med öffnen.'], 410);
         if (isset($p['fehler'])) $json(['error' => $p['fehler']], 502);
-        Import::ausT2med($p);                                   // übernommene Bilder dieser Patientennummer bekommen Name und Geburtsdatum
+        Import::ausT2med($p);
+        // Für den Browser: Patient dieses Tabs merken (andere Module übernehmen ihn mit diesem Kontext).
+        $pat = ['kontext' => (string)$p['kontext'], 'name' => (string)($p['name'] ?? ''), 'geburtsdatum' => (string)($p['geburtsdatum'] ?? ''), 'nummer' => (string)($p['nummer'] ?? '')];                                   // übernommene Bilder dieser Patientennummer bekommen Name und Geburtsdatum
         // Gibt es für diesen Patienten schon eine offene Untersuchung, geht es dorthin (z. B. zum Übertragen); sonst zu „Neue Untersuchung“.
         $s = Speicher::pdo()->prepare("SELECT id FROM studien WHERE kontext = ? AND status IN ('warteliste', 'bilder', 'befund') ORDER BY CASE status WHEN 'warteliste' THEN 1 ELSE 0 END, erstellt DESC LIMIT 1");
         $s->execute([$p['kontext']]);
@@ -124,7 +137,7 @@ try {
             // Aufruf „Archiv“: die neueste Untersuchung dieses Patienten, links alle seine Untersuchungen
             $alle = array_values(array_filter(Studien::liste('alle', 1000), static fn(array $x): bool => Studien::gleicherPatient($x, $p + ['id' => 0])));
             $q = (string)($p['nummer'] !== '' ? $p['nummer'] : $p['name']);
-            $json(['ziel' => $alle ? Ansicht::u('/', ['id' => $alle[0]['id'], 'bereich' => 'alle', 'q' => $q]) : Ansicht::u('/', ['bereich' => 'alle', 'q' => $q, 'liste' => 1, 'leer' => 1])]);
+            $json(['patient' => $pat, 'ziel' => $alle ? Ansicht::u('/', ['id' => $alle[0]['id'], 'bereich' => 'alle', 'q' => $q]) : Ansicht::u('/', ['bereich' => 'alle', 'q' => $q, 'liste' => 1, 'leer' => 1])]);
         }
         if (str_starts_with($p['ziel'], 'neu:') && $r['auftrag']) {
             // Schnellstart: sofort auf die Warteliste des Geräts an diesem Arbeitsplatz; muss das Gerät gewählt werden, ist nur die Untersuchung vorgewählt
@@ -133,11 +146,11 @@ try {
             $s->execute([$p['kontext'], $art]);
             $da = (int)$s->fetchColumn();
             $geraet = Geraete::fuerPlatz($k->arbeitsplatz());
-            if (!$da && $geraet === -1) $json(['ziel' => Ansicht::u('/', ['neu' => 1, 'kontext' => $p['kontext'], 'art' => $art])]);
+            if (!$da && $geraet === -1) $json(['patient' => $pat, 'ziel' => Ansicht::u('/', ['neu' => 1, 'kontext' => $p['kontext'], 'art' => $art])]);
             if (!$da) $da = Studien::anlegen($p, $art, $geraet, 't2med', $k->name() !== '' ? $k->name() : $k->benutzer(), $p['kontext']);
-            $json(['ziel' => Ansicht::u('/', ['id' => $da])]);
+            $json(['patient' => $pat, 'ziel' => Ansicht::u('/', ['id' => $da])]);
         }
-        $json(['ziel' => $id ? Ansicht::u('/', ['id' => $id]) : Ansicht::u('/', ['neu' => 1, 'kontext' => $p['kontext']])]);
+        $json(['patient' => $pat, 'ziel' => $id ? Ansicht::u('/', ['id' => $id]) : Ansicht::u('/', ['neu' => 1, 'kontext' => $p['kontext']])]);
     }
     if (preg_match('#^/bild/(\d{1,9})$#D', $rel, $m) || preg_match('#^/clip/(\d{1,9})\.mp4$#D', $rel, $m)) {
         if (!$r['start']) $k->verweigern();

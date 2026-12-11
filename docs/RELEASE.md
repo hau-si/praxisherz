@@ -1,5 +1,16 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.254
+
+- **Patient für alle Module im selben Tab (Wunsch des Nutzers):** Wer einen Patienten aus T2med öffnet (Kasse, Signatur, Sono, Fragebogen), merkt ihn im
+  Browser-Tab (`Praxisherz.patient` in `core.js`, `sessionStorage` `ph-patient`: Modul, Pfad, Verweis, CSRF-Marke des Moduls, Name – kein Token). Öffnet man
+  im selben Tab ein anderes dieser Module, holt es sich den Patienten samt T2med-Zugang über eine einmalige Übergabe des abgebenden Moduls (neue Klasse
+  `KienzleUebergabe` in der Modulhilfe: Fassung 2 wie Signatur → Kasse, gemeinsamer Austauschordner je Modulpaar, 2 Minuten, Zugang endet wie beim
+  ursprünglichen Aufruf). Ein neuer Aufruf aus T2med ersetzt den Patienten überall, „Entfernen“ in einem Modul nimmt ihn überall heraus; nach 4 Stunden
+  ist er vergessen. Telefon nimmt nicht teil. Tests `tests/php/uebergabe.php`, `tests/core/test_patient_js.py`. Nicht im Browser mit allen Modulen,
+  nicht gegen echtes T2med, nicht auf der VM geprüft.
+- „Neu in Praxisherz“: Eintrag dazu.
+
 ## 0.22.0-beta.253
 
 - **T2med-Zugriff der Module schneller (Wunsch des Nutzers: Patientenaufruf dauert teils 10 s):** `KienzleFhir::anfrage` benutzt je Objekt einen cURL-Griff

@@ -217,7 +217,7 @@
         karte.appendChild(el('p', 'muted', [p.alter !== null ? p.alter + ' Jahre' : 'Alter unbekannt', g || (t.geschlecht === 'd' ? 'divers' : 'Geschlecht unbekannt'), p.geburtsdatum ? 'geb. ' + datumDe(p.geburtsdatum) : ''].filter(Boolean).join(' · ')));
         if (!g) karte.appendChild(geschlechtWahl('Für Formeln rechnen als'));
         var weg = knopf('Entfernen', 'secondary');
-        weg.addEventListener('click', function () { try { sessionStorage.removeItem('fb-patient'); } catch (e) { /* egal */ } schliessen(); laden(); });
+        weg.addEventListener('click', function () { try { sessionStorage.removeItem('fb-patient'); } catch (e) { /* egal */ } if (window.Praxisherz && window.Praxisherz.patient) window.Praxisherz.patient.vergessen(); schliessen(); laden(); });
         karte.appendChild(weg);
         return;
       }
@@ -572,6 +572,8 @@
       var treffer = D.scores.filter(passt);
       if (treffer.length === 1) scoreOeffnen(treffer[0]);
     });
+    // Patient aus einem anderen Modul dieses Tabs übernommen (fragebogen.js): neu laden.
+    document.addEventListener('ph-patient', function () { schliessen(); laden(); });
     laden().then(function () {
       var s = D.scores.filter(function (x) { return x.id === D.offen; })[0];
       if (s && stand) scoreOeffnen(s);
