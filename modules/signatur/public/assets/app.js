@@ -368,21 +368,22 @@
     filtern();
   }
   // Solange ein Vorgang am Pad unterschrieben wird, die Liste alle 5 Sekunden neu laden (ohne das Formular erneut zu senden).
-  // Liegt ein Vorgang am Pad: Mit Live-Vorschau (Startseite) Bild und Stand alle 1,5 s holen und neu laden, sobald der Vorgang
-  // das Pad verlässt (Vorschau weg); sonst wie bisher alle 5 s neu laden.
+  // Liegt ein Vorgang am Pad: Mit Live-Vorschau (Startseite) Bild und Stand alle 2 s holen und neu laden, sobald der Vorgang
+  // das Pad verlässt (Vorschau weg); sonst wie bisher alle 5 s neu laden. Im Hintergrund-Tab wird nicht gefragt.
   var vorschau = document.querySelector('.us-padvorschau[data-vorschau]');
   if (vorschau) {
     var basis = vorschau.getAttribute('data-vorschau'), bild = vorschau.querySelector('img'), text = vorschau.querySelector('.us-pv-text'), zuletzt = '', fehlt = 0, gesehen = false;
     var holen = function () {
+      if (document.hidden) { setTimeout(holen, 3000); return; }
       fetch(basis + '.json', { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
-        if (!j) { fehlt++; if (gesehen || fehlt > 20) { location.replace(location.pathname + location.search); return; } setTimeout(holen, 1500); return; }
+        if (!j) { fehlt++; if (gesehen || fehlt > 15) { location.replace(location.pathname + location.search); return; } setTimeout(holen, 2000); return; }
         gesehen = true; fehlt = 0;
         var marke = j.seite + '/' + j.seiten + '/' + j.zeit;
         if (j.seite + '/' + j.seiten !== zuletzt.split('/').slice(0, 2).join('/')) { bild.src = basis + '.png?t=' + Date.now(); bild.hidden = false; }
         zuletzt = marke;
         vorschau.classList.add('live');
         text.textContent = 'Live · ' + (j.art === 'unterschrift' ? 'Unterschriftsseite' : 'Seite') + ' ' + j.seite + ' von ' + j.seiten + (j.art === 'unterschrift' ? (j.punkte > 0 ? ' · wird unterschrieben' : ' · noch keine Unterschrift') : '');
-        setTimeout(holen, 1500);
+        setTimeout(holen, 2000);
       }).catch(function () { setTimeout(holen, 3000); });
     };
     holen();
@@ -463,7 +464,10 @@
         .then(function (r) { if (!r.ok) throw new Error(); s.classList.toggle('an', an); s.setAttribute('aria-pressed', an ? 'true' : 'false');
           s.title = an ? 'Favorit entfernen' : 'Als Favorit oben anzeigen';
           var z = s.closest('.us-dokzeile'); if (an) z.setAttribute('data-fav', '1'); else z.removeAttribute('data-fav'); dokFiltern(); })
-        .catch(function () { s.title = 'Speichern nicht möglich. Bitte die Seite neu laden.'; });
+        .catch(function () {
+          var t = 'Favorit konnte nicht gespeichert werden. Bitte die Seite neu laden.';
+          if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(t, false, s); else s.title = t;
+        });
     });
   });
 })();

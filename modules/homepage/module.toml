@@ -4,7 +4,7 @@
 [module]
 id = "homepage"
 name = "Homepage"
-version = "0.1.0-beta.35"
+version = "0.1.0-beta.36"
 core_api = "6"
 description = "WordPress-Homepage der Praxis: eigene Mitteilungen (Impfstoff, freier Text) und automatisch Urlaub, Vertretung, Feiertage und Sonderöffnungen aus Praxis → Öffnungszeiten; Öffnungszeiten-Karte; Online-Anfrage (Rezept, Überweisung, Sonstiges) verschlüsselt an das Telefon."
 

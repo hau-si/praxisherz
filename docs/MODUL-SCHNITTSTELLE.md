@@ -320,7 +320,7 @@ Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichne
 - Nur melden, was die Person selbst betrifft und sehen darf; Rechte im Modul prüfen. **Keine Patientendaten**, möglichst nur Zahlen.
 - Leere Liste = nichts steht an. Antwortet kein Modul, bleibt die Karte verborgen. Texte werden nie als HTML eingesetzt.
 - `ton` (freiwillig, `true`, Basis ab 0.22.0-beta.78): Der Hinweis zählt etwas, das neu **ankommt** (neues Fax, neues Anliegen, neue Rechnung). Steigt `zahl` solcher Hinweise, spielt die Basis einen kurzen Ton – je Konto abschaltbar unter Mein Konto → Hinweise. Nicht für Fälligkeiten oder Störungen setzen.
-- Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in QM (`Dokumente::hinweise`), Tasks (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`) und Signatur (`Seite::hinweise`).
+- Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in allen elf Modulen außer Beispiel: QM (`Dokumente::hinweise`), Aufgaben (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`), Signatur (`Seite::hinweise`), Fragebogen (`Einladungen::hinweise`), Homepage (`Homepage::hinweise`, `Anfragen::hinweise`), Personal (`Ansicht::hinweise`), Sono (`Studien::hinweise`) und Terminzettel (`Seite::hinweise`).
 
 ### Stand der Zeiterfassung: Feld `stempel` (ab Basis 0.22.0-beta.128)
 
@@ -478,7 +478,8 @@ für diesen Browser (Cookie `tf_platz`), nicht für die Person an einem anderen 
   `{kontext, token, bis, basis, von}`. Ordner = Austauschordner des Paars (`uebergabe-<ziel>/`), Format Fassung 2 wie oben, inneres JSON zusätzlich mit
   `basis` (FHIR-Adresse; leer = die der Basis). Gültig 120 s; der übernommene Zugang endet spätestens zu `bis`.
 - **Ziel:** Kasse `uebergabe_einloesen` {code, von}; Signatur, Sono, Fragebogen, Telefon `POST /<pfad>/uebergabe-einloesen` {kienzle-csrf, code, von}: wie ein Aufruf
-  aus T2med (Patient sofort per FHIR gelesen), Antwort wie `start-einloesen`.
+  aus T2med (Patient sofort per FHIR gelesen), Antwort wie `start-einloesen`. Ausnahme Telefon: Es hat kein `start-einloesen` und antwortet `{ok, name}`
+  (der Patient gilt dort für den Akteneintrag, je Browser oder je Person nach Einstellung).
 - Jedes Paar braucht einen Austauschordner (`[[exchange]]` in beiden `module.toml`). Ein neues Modul mit Patient: in `KienzleUebergabe::MODULE` aufnehmen
   und mit allen anderen anmelden.
 

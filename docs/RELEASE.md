@@ -12,15 +12,18 @@
 - **core_api 6:** Modulhilfe `KienzleDatei` (`antwort`, `senden`, `pruefsumme`) liefert die festen Dateien der Module aus: mit `?v=<Prüfsumme>`
   bzw. `?v=<Version>` ein Jahr gültig und unveränderlich, sonst eine Stunde, ETag mit 304, Text ab 1 KB gepackt, nur erlaubte Endungen
   (Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`, Test `tests/php/modul_datei.php`, der auch prüft, dass jedes Modul seine Dateien vor jeder
-  anderen Arbeit darüber ausliefert). Alle Module mit Webseite nutzen ihn (Kasse 2.3.4-beta.121, Terminzettel 1.3.0-beta.43, Signatur
-  0.1.0-beta.83, QM 0.1.0-beta.22, Aufgaben 0.1.0-beta.34, Personal 0.1.0-beta.37, Fragebogen 0.1.0-beta.58, Sono 0.1.0-beta.28, Telefon
-  0.1.0-beta.89, Fax 0.1.0-beta.44, Homepage 0.1.0-beta.35).
+  anderen Arbeit darüber ausliefert). Alle Module mit Webseite nutzen ihn (Kasse 2.3.4-beta.122, Terminzettel 1.3.0-beta.44, Signatur
+  0.1.0-beta.84, QM 0.1.0-beta.22, Aufgaben 0.1.0-beta.35, Personal 0.1.0-beta.38, Fragebogen 0.1.0-beta.59, Sono 0.1.0-beta.29, Telefon
+  0.1.0-beta.90, Fax 0.1.0-beta.45, Homepage 0.1.0-beta.36).
+- Suche: „Rechnung drucken“, „Zahlungsart“, „Karte vorgewählt“, „nächste Rechnung“ führen zu Kasse → Einstellungen → Zahlung & Druck (Kasse 2.3.4-beta.122).
 - Eintrag unter „Neu in Praxisherz“.
 - Gemessen nur in der Testumgebung (Anmeldeprüfung vorher ~230 ms, nachher wenige Millisekunden), nicht auf der VM.
 
 ## 0.22.0-beta.261
 
-- Suche: „Rechnung drucken“, „Zahlungsart“, „Karte vorgewählt“, „nächste Rechnung“ führen zu Kasse → Einstellungen → Zahlung & Druck (Kasse 2.3.4-beta.120); Eintrag unter „Neu in Praxisherz“. Nicht auf der VM geprüft.
+- **Dokumentation (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** `docs/MODUL-SCHNITTSTELLE.md` nennt alle Module mit Hinweisen und die Antwort des Telefons beim Einlösen einer Übergabe; Beispielmodul mit Datei `VERSION` (0.2.1-beta.2). Dazu Module: Kasse beta.121, Fragebogen beta.58, Terminzettel beta.43; Fax, Signatur, Telefon und Sono in den oben genannten Versionen.
+- **Einheitlicher (Auftrag des Nutzers 11.12.2026, dritte Durchsicht):** Gefundene Drucker werden mit „Anlegen“ angelegt (wie beim Eintragen von Hand, vorher „Übernehmen“); die Suche der Seitenleiste nennt „Gerätebuch“ (Aufgaben) und „Bausteine“ (Sono) wie die Knöpfe. Dazu Module: Aufgaben beta.34, Signatur beta.83, Personal beta.37, Telefon beta.89, Sono beta.28, Homepage beta.35, Fax beta.44.
+- Nicht auf der VM geprüft.
 
 ## 0.22.0-beta.260
 

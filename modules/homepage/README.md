@@ -23,12 +23,12 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Online-Anfrage** (Termin buchen, Rezept, Überweisung, Sonstiges): Kacheln mit Symbol über den schwebenden Knopf auf jeder Seite oder den Kurzcode `[praxisherz_anfrage]`.
   Rezept, eine oder mehrere Überweisungen und Sonstiges lassen sich gemeinsam ankreuzen; Name, Geburtsdatum und Telefon nur einmal, „+ Weiteres Anliegen“
   nach dem Absenden behält sie. Im Telefon wird daraus eine Karte (bei mehreren Anliegen mit Haken je Anliegen). „Termin buchen“ öffnet den unter
-  Einrichtung → Online-Anfrage eingetragenen Link der Online-Terminbuchung (z. B. T2med) in einer neuen Seite.
+  Einstellungen → Online-Anfrage eingetragenen Link der Online-Terminbuchung (z. B. T2med) in einer neuen Seite.
   Der Browser verschlüsselt die Anfrage (hybrid X25519 + ML-KEM-768, mit älterem Plugin ECDH P-256; AES-256-GCM); WordPress speichert nur Geheimtext, der Praxisserver holt jede Minute ab
   (kein offener Zugang zum Server) und gibt sie verschlüsselt an das Modul **Telefon** (Anliegen „Homepage · Rezept“ usw.). Spamschutz ohne
   Fremddienst: Fangfeld, Mindestzeit mit einmal gültigem Ticket, Rechenaufgabe im Browser, Grenzen je Anschluss und Tag. Einschalten unter
   Homepage → Einstellungen → Online-Anfrage. Anfragen mit fehlerhaften Angaben (z. B. unvollständiges Geburtsdatum) kommen trotzdem an, im Modul Telefon
-  mit dem Hinweis, sie zu prüfen; verworfen wird nur Spam, Unlesbares und was ohne Einwilligung kommt – das steht ohne Inhalt unter Einrichtung → Online-Anfrage.
+  mit dem Hinweis, sie zu prüfen; verworfen wird nur Spam, Unlesbares und was ohne Einwilligung kommt – das steht ohne Inhalt unter Einstellungen → Online-Anfrage.
 - **Automatische Aktualisierung des Plugins** (ab Plugin 0.5.0): Meldet WordPress eine ältere Fassung, schickt Praxisherz die neue mit
   (unterschrieben); das Plugin ersetzt nur seine eigenen Dateien. In WordPress unter Einstellungen → Praxisherz-Hinweise abschaltbar.
 - **Hinweise:** Schlägt die Übertragung an die Homepage fehl oder steht sie aus, meldet das Modul es in der Seitenleiste und auf der Startseite von Praxisherz.
@@ -36,7 +36,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Was man braucht
 
-- Eine WordPress-Homepage (ab WordPress 5.3, PHP 7.4) mit https und das Plugin „Praxisherz-Hinweise“ (Download auf der Seite „Einrichtung“).
+- Eine WordPress-Homepage (ab WordPress 5.3, PHP 7.4) mit https und das Plugin „Praxisherz-Hinweise“ (Download auf der Seite „Einstellungen“).
 
 ## Einrichten
 

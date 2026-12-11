@@ -188,6 +188,7 @@ check(str_contains(aufruf($dir, '/telefon/anlage', 'status,nebenstellen', 'benut
 check(str_contains(aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'kanaele-beenden', 'kienzle-csrf' => $csrf]), 'Nur auf der Seite'), 'Kanäle beenden nur auf der Seite „Telefonanlage“');
 check(str_contains(aufruf($dir, '/telefon/anlage', '', 'admin', ['aktion' => 'kanaele-beenden', 'kienzle-csrf' => $csrf]), 'Die Telefonanlage läuft nicht.'), 'Kanäle beenden ohne laufende Anlage');
 check(str_contains(aufruf($dir, '/telefon/leiste', 'vorgaenge'), 'Anlage läuft nicht'), 'Live-Leiste einzeln');
+check(str_contains(aufruf($dir, '/telefon/leiste', 'statistik'), '#CODE=403'), 'Live-Leiste nur mit Recht für die Anliegen');
 // Der Zustand der Anlage wird einige Sekunden gemerkt (jede frische Auskunft startet mehrere Prozesse): Leiste und Startseite nehmen die
 // gemeinsame Auskunft, die Seite „Zustand der Anlage“ nur eine fast frische, und eine Änderung an der Anlage verwirft sie.
 $gemerkt = json_decode((string)file_get_contents("$dir/daten/status-zwischen.json"), true);

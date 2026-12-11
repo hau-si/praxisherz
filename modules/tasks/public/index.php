@@ -265,7 +265,7 @@ try {
                 case 'ablauf-schritt-schieben':
                     $darf($r['listen']);
                     Ablaeufe::schrittSchieben((int)($_POST['ablauf'] ?? 0), $id, (int)($_POST['richtung'] ?? 0));
-                    tk_weiter($base . '/ablaeufe?bearbeiten=' . (int)($_POST['ablauf'] ?? 0) . '&schritt=' . $id);
+                    tk_weiter($base . '/ablaeufe?bearbeiten=' . (int)($_POST['ablauf'] ?? 0) . '&schritt=' . $id, 'ab-schritt-reihe');
                 case 'platz':
                     Aufgaben::platzWaehlen($wer['login'], (int)($_POST['platz'] ?? 0));
                     tk_weiter($base . '/', 'platz');
@@ -283,7 +283,7 @@ try {
                         // Abweichung: Praxisleitung per E-Mail benachrichtigen (über die Basis, ohne Patientendaten). Ein Fehler dabei hält das Abhaken nicht auf.
                         $ok = 'abweichung';
                         $an = Aufgaben::meldeAdressen();
-                        // Ob die E-Mail rausging, merkt sich das Modul (Listen → Benachrichtigung, roter Hinweis für die Praxisleitung).
+                        // Ob die E-Mail rausging, merkt sich das Modul (Einstellungen → Benachrichtigung, roter Hinweis für die Praxisleitung).
                         $merken = static fn(string $job, string $fehler = '') => method_exists($k, 'nachrichtMerken') ? $k->nachrichtMerken(Speicher::$data . '/melden-letzte.json', $job, $fehler) : null;
                         if ($an && !$k->nachrichtenBereit()['mail']) $merken('', 'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).');
                         if ($an && $k->nachrichtenBereit()['mail']) {
@@ -303,7 +303,7 @@ try {
                     tk_weiter($seite . '#a' . (int)($_POST['aufgabe'] ?? 0), 'notiz');
                 case 'zurueck':
                     Aufgaben::zuruecknehmen((int)($_POST['aufgabe'] ?? 0), $wer, $r['listen']);
-                    tk_weiter($seite . '#a' . (int)($_POST['aufgabe'] ?? 0));
+                    tk_weiter($seite . '#a' . (int)($_POST['aufgabe'] ?? 0), 'zurueckgenommen');
                 case 'meldung-speichern':
                     $darf($r['listen']);
                     Aufgaben::meldeAdressenSpeichern($_POST['adressen'] ?? '');

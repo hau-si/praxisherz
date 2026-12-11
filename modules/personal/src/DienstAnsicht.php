@@ -584,7 +584,7 @@ final class DienstAnsicht {
                 'stufe' => $t['status'] === 'bestaetigt' ? 'ok' : 'err', 'zahl' => 1, 'link' => self::u([])];
         }
         $fremd = count(array_filter(Dienst::tauschListe(['offen']), fn($t) => (int)$t['von'] !== (int)$ich['id'] && Dienst::hindernis($t, $ich) === ''));
-        if ($fremd > 0) $out[] = ['titel' => $fremd === 1 ? '1 Dienst zum Tausch angeboten' : $fremd . ' Dienste zum Tausch angeboten', 'text' => 'Können Sie übernehmen?', 'marke' => 'Tausch', 'stufe' => 'opt', 'zahl' => $fremd, 'link' => self::u(['ansicht' => 'tausch'])];
+        if ($fremd > 0) $out[] = ['titel' => $fremd === 1 ? '1 Dienst zum Tausch angeboten' : $fremd . ' Dienste zum Tausch angeboten', 'text' => 'Können Sie übernehmen?', 'marke' => 'Tausch', 'stufe' => 'warn', 'zahl' => $fremd, 'link' => self::u(['ansicht' => 'tausch'])];
         return $out;
     }
 }

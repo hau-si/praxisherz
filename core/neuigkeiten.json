@@ -1,6 +1,9 @@
 [
-  {"version": "0.22.0-beta.262", "punkte": [{"titel": "Praxisherz ist schneller", "text": "Seiten und Module laden deutlich schneller, besonders die Kasse. Praxisherz hat bei jedem Aufruf unnötig einen aufwendigen Passwort-Prüfwert berechnet; das ist behoben.", "link": "", "modul": ""}]},
-  {"version": "0.22.0-beta.261", "punkte": [{"titel": "Kasse: Rechnung vorher drucken, klare Anzeige nach der Zahlung", "text": "Das Drucker-Symbol an der Rechnung druckt sie sofort, wenn der Patient sie schon vor dem Bezahlen möchte – nach der Zahlung kommt sie dann nicht noch einmal. Danach zeigt die Kasse, was erledigt ist, und geht von selbst zur nächsten offenen Rechnung. Was gedruckt wird und welche Zahlungsart vorgewählt ist, steht unter Einstellungen → Zahlung & Druck.", "link": "/kasse/einstellungen#s-ablauf", "modul": "kasse"}]},
+  {"version": "0.22.0-beta.262", "punkte": [
+      {"titel": "Praxisherz ist schneller", "text": "Seiten und Module laden deutlich schneller, besonders die Kasse. Praxisherz hat bei jedem Aufruf unnötig einen aufwendigen Passwort-Prüfwert berechnet; das ist behoben.", "link": "", "modul": ""},
+      {"titel": "Kasse: Rechnung vorher drucken, klare Anzeige nach der Zahlung", "text": "Das Drucker-Symbol an der Rechnung druckt sie sofort, wenn der Patient sie schon vor dem Bezahlen möchte – nach der Zahlung kommt sie dann nicht noch einmal. Danach zeigt die Kasse, was erledigt ist, und geht von selbst zur nächsten offenen Rechnung. Was gedruckt wird und welche Zahlungsart vorgewählt ist, steht unter Einstellungen → Zahlung & Druck.", "link": "/kasse/einstellungen#s-ablauf", "modul": "kasse"}
+    ]
+  },
   {"version": "0.22.0-beta.260", "punkte": [
       {"titel": "Fragebogen: mehrere Bögen auf einmal", "text": "Beim Schicken wählen Sie mehrere Fragebögen; der Patient bekommt einen Link und füllt sie nacheinander aus, jeder wird einzeln abgelegt. Häufige Zusammenstellungen merken Sie sich als Gruppe. Die Kacheln ordnen Sie selbst per Ziehen, mit Stern als Favorit und nach Kategorien.", "link": "/fragebogen/", "modul": "fragebogen"}
     ]

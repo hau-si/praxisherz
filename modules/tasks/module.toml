@@ -4,7 +4,7 @@
 [module]
 id = "tasks"
 name = "Aufgaben"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 core_api = "6"
 description = "Aufgabenlisten für Arbeitsplätze (Labor, Empfang …) und Funktionen (Impfmanagerin …) zum Abhaken, Team-Tafel, Wochenplan, Gerätebuch mit Wartungsintervallen und Ansprechpartnern Bestellliste je Lieferant mit QR-Etiketten sowie Vorrat mit Ablaufdaten (Notfallkoffer, Medikamente)."
 
