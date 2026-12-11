@@ -57,7 +57,7 @@ final class KienzleModul {
     }
 
     /**
-     * Zeitpunkt in Listen, in allen Modulen gleich (Basis ab 0.22.0-beta.265): „heute 14:30“, „gestern 14:30“, „03.12. 14:30“, in einem
+     * Zeitpunkt in Listen, in allen Modulen gleich (Basis ab 0.22.0-beta.266): „heute 14:30“, „gestern 14:30“, „03.12. 14:30“, in einem
      * anderen Jahr „03.12.2025 14:30“; mit $uhr = false ohne Uhrzeit („heute“, „gestern“, „03.12.“, „03.12.2025“).
      */
     public static function wann(int $zeit, bool $uhr = true, ?int $jetzt = null): string {

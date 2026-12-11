@@ -1,6 +1,12 @@
 [
-  {"version": "0.22.0-beta.265", "punkte": [
+  {"version": "0.22.0-beta.266", "punkte": [
       {"titel": "Einheitlicher bedienen", "text": "Reiter, Suchfelder, Meldungen und Rückfragen sehen in allen Modulen gleich aus: Unterseiten als Reiterzeile unter der Überschrift, Suchfelder mit „… suchen“, Fehlermeldungen rot und bleibend, Rückfragen nennen, was gelöscht wird. Zeiten in Listen heißen überall „heute 14:30“ oder „gestern 14:30“. Im QM steht „Neues Dokument“ jetzt oben im Handbuch; lange Erklärungen stecken hinter dem „?“-Knopf. Die Suche in der Seitenleiste findet auch Bestellliste, Urlaubsanträge, Dienstplan nach Arbeitsplätzen und die Bereiche des Terminzettels.", "link": "", "modul": ""}
+    ]
+  },
+  {"version": "0.22.0-beta.265", "punkte": [
+      {"titel": "Telefon: neue Startseite", "text": "Links die Anliegen, in der Mitte das gewählte Anliegen, rechts sehen Sie jetzt gleich, wer wartet und wer telefoniert, und wählen von dort. Die nächsten Schritte am Anliegen (In die Akte, SMS, Rücksprache, Kommentare) sind Reiter.", "link": "/telefon/", "modul": "telefon"},
+      {"titel": "Telefon: Warteschlange an- und abmelden", "text": "Eine Taste am Snom-Telefon meldet es von der Warteschlange ab und wieder an; die Lampe leuchtet, solange es abgemeldet ist. Dasselbe geht im Browser auf der Startseite des Telefons für das Telefon Ihres Arbeitsplatzes (eigenes Recht).", "link": "/telefon/", "modul": "telefon"},
+      {"titel": "Telefon: Tasten, Kurzwahlen und Firmware", "text": "Unter Telefon → Einstellungen legen Sie die Tasten der Snom-Telefone fest (Lampe einer Nebenstelle, Kurzwahl), für alle oder je Telefon, und stellen eine Firmware je Modell zentral bereit.", "link": "/telefon/einstellungen?b=tasten", "modul": "telefon", "admin": true}
     ]
   },
   {"version": "0.22.0-beta.264", "punkte": [

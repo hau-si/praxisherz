@@ -1,8 +1,30 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.93
+
+- **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Zeitraum der Statistik als `nav.unter-reiter` der Basis (eigene `tf-reiter`-Stile entfallen); Zeiten in Listen „heute 14:30“ / „gestern 14:30“ / „03.12. 14:30“ wie in allen Modulen (`kurzzeit`); Meldungen `p.notice`/`p.error` wie die Basis (`p.ok`/`p.fehler` entfallen); Hinweise aus Skripten: Fehler bleiben stehen (`role="alert"`); Rückfragen: „Offene Gespräche beenden“ als `data-frage` (kein Löschen), Wartemusik mit kurzer Frage und Erklärung im `title`; Platzhalter der Suchfelder nach dem Muster „… suchen“. Nicht auf der VM.
+
 ## 0.1.0-beta.92
 
-- **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Reiter unter Anrufe und im Zeitraum der Statistik als `nav.unter-reiter` der Basis (eigene `tf-reiter`-Stile entfallen); Zeiten in Listen „heute 14:30“ / „gestern 14:30“ / „03.12. 14:30“ wie in allen Modulen (`kurzzeit`); Meldungen `p.notice`/`p.error` wie die Basis (`p.ok`/`p.fehler` entfallen); Hinweise aus Skripten: Fehler bleiben stehen (`role="alert"`); Rückfragen: „Offene Gespräche beenden“ als `data-frage` (kein Löschen), Wartemusik mit kurzer Frage und Erklärung im `title`; Platzhalter der Suchfelder nach dem Muster „… suchen“. Nicht auf der VM.
+- **Startseite neu (Wahl des Nutzers 11.12.2026: Entwurf B mit den Reitern aus A):** drei Spalten – links die Anliegen, in der Mitte das gewählte
+  Anliegen, rechts „Telefon jetzt“ (Nummer wählen, mein Telefon, wer wartet, wer telefoniert, Zahlen von heute). Die eigene Seite „Anrufe“ steht
+  dadurch nicht mehr im Kopf (mit Startseite); „Statistik“ ist ein eigener Knopf. Im Anliegen steht der Patient oben, die nächsten Schritte sind
+  Reiter: In die Akte, Antwort per SMS, Rücksprache, Kommentare.
+- **Tasten der Snom-Telefone (Wunsch des Nutzers):** Einstellungen → Tasten und Kurzwahlen. Je Taste: Lampe (BLF) einer Nebenstelle (zeigt frei,
+  klingelt, besetzt; Druck ruft an), Kurzwahl oder „Warteschlange an/ab“. Eine Liste für alle Telefone, auf Wunsch eine eigene je Telefon
+  (höchstens 24 Tasten). Die Anlage meldet dafür den Zustand jeder Nebenstelle (Hinweise im Wählplan, `allow_subscribe`, Module
+  `res_pjsip_exten_state` samt Zubehör).
+- **Warteschlange an/ab (Wunsch des Nutzers):** Eine Taste meldet das Telefon von der Warteschlange ab und wieder an (Nummer `*40`); ihre Lampe
+  leuchtet, solange es abgemeldet ist. Dasselbe im Browser: Wer das neue Recht „eigenes Telefon an der Warteschlange an- und abmelden“ hat, sieht
+  auf der Startseite und unter „Anrufe“ den Zustand seines Telefons (das Telefon des Arbeitsplatzes geht vor) mit Knopf „Abmelden“/„Anmelden“.
+  Abgemeldet klingelt das Telefon bei Anrufen von außen nicht; interne Anrufe und Wählen gehen weiter. Nach einem Neustart der Anlage sind alle
+  wieder angemeldet. Mit eingeschalteten Rufgruppen meldet ein Wechsel der Rufgruppe das Telefon ebenfalls wieder an.
+- **Firmware zentral (Wunsch des Nutzers):** Einstellungen → Einrichtung der Telefone: je Modell (z. B. D735) eine Firmware-Datei hochladen
+  (bis 300 MB, in Teilen, mit SHA-256-Anzeige). Telefone mit eingetragenem Modell bekommen die Adresse mit der automatischen Einrichtung und
+  laden die Datei vom Praxisserver (nur mit dem Schlüssel der Einrichtung). Die Datei liegt nur im Datenordner des Moduls.
+- Geprüft mit Tests, echtem Asterisk 20 (Module laden, Lampe der Warteschlangen-Taste wechselt) und in der Vorschau. **Nicht mit einem echten
+  Snom-Telefon geprüft:** Schreibweise der Tasten und der Firmware-Angabe in der Einstellungsdatei stammt aus der Beschreibung des Herstellers,
+  die Erkennung des eigenen Telefons beim Druck auf die Taste (`CHANNEL(endpoint)`) lief nicht mit echtem Telefon. Nicht auf der VM.
 
 ## 0.1.0-beta.91
 
