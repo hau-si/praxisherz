@@ -45,10 +45,12 @@ final class Config {
     }
 
     /** Ist $host (aus Host-Kopfzeile oder Origin) einer der eigenen Namen? IPv6 ohne Klammern vergleichen. */
-    public function ownHost(string $host): bool {
+    /** Eigener Servername in der Kopfzeile Host; $port = Port, an dem die Anfrage ankam (443, am Zertifikats-Port der Agents 8444). */
+    public function ownHost(string $host, int $port = 443): bool {
         $host = strtolower(trim($host));
-        if (preg_match('/^\[([0-9a-f:.]+)\](?::443)?$/D', $host, $m)) $host = $m[1];
-        elseif (preg_match('/^([^:\[\]]+)(?::443)?$/D', $host, $m)) $host = $m[1];
+        $p = '(?::' . $port . ')?';
+        if (preg_match('/^\[([0-9a-f:.]+)\]' . $p . '$/D', $host, $m)) $host = $m[1];
+        elseif (preg_match('/^([^:\[\]]+)' . $p . '$/D', $host, $m)) $host = $m[1];
         else return false;
         return in_array($host, $this->hostnames, true);
     }

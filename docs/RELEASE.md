@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.251
+
+- **Agent am Port 8444: „Unbekannter Servername“ behoben.** Am Zertifikats-Port schickt der Agent die Kopfzeile `Host: <name>:8444`; die Basis nahm
+  nur den Namen ohne Port oder mit `:443` an und lehnte ab (Protokoll des Agents: „Eigenes Zertifikat noch nicht eingetragen: Server: Unbekannter
+  Servername.“). `Config::ownHost($host, $port)` nimmt jetzt den Port des Eingangs: `:8444` nur für Anfragen über den Agent-Port (nginx setzt dort
+  immer `KIENZLE_AGENT_ZERT`), `:443` nur über 443. Der Test schickt den Host jetzt wie der Agent mit Port.
+- **Firewall-Seite zeigt die festen Ports einzeln** (443, 80, 8444 mit Zweck) und bei aktiver Firewall je Port „offen“ bzw. „fehlt in den geladenen
+  Regeln“ – vorher stand Port 8444 nur in einem Satz. Nicht auf der VM und nicht unter Windows geprüft.
+
 ## 0.22.0-beta.250
 
 - **Nach außen keine „Kienzle“-Namen mehr** (Wunsch des Nutzers 11.12.2026): Kennung beim Abruf der Updates von GitHub `praxisherz-update` (vorher
