@@ -826,7 +826,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   var leiste = null;
   var ende = 0;          // Zeitpunkt der Abmeldung laut Server (ms)
   var uhr = null;
-  function zur_anmeldung() { location.href = '/anmelden?weiter=' + encodeURIComponent(location.pathname); }
+  function zur_anmeldung() { location.href = '/anmelden?weiter=' + encodeURIComponent(location.pathname + location.search); }
   function weg() { if (leiste) { leiste.remove(); leiste = null; } if (uhr) { clearInterval(uhr); uhr = null; } }
   function zeigen() {
     if (!leiste) {

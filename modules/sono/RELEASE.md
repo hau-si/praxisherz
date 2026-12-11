@@ -1,8 +1,14 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.27
+
+- Austauschordner mit Telefon (Patient des Tabs auch im Telefon, Basis 0.22.0-beta.257 nötig – ältere Basis lehnt mehr als fünf Austauschordner ab). Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.26
 
-- Austauschordner mit Telefon (Patient des Tabs auch im Telefon, Basis 0.22.0-beta.256 nötig – ältere Basis lehnt mehr als fünf Austauschordner ab). Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+- **Weniger Klicks (Auftrag des Nutzers 11.12.2026: unnötige Klicks entfernen):** Kasse/Privat und Seite der Leistung werden wie bei der letzten Untersuchung derselben Art vorbelegt
+  (Ziffern aus der heutigen Vorbelegung), sichtbar markiert „Wie zuletzt“ (`Studien::befund`, `leistung_vor`).
+- Nicht am Gerät, nicht mit T2med, nicht auf der VM geprüft.
 
 ## 0.1.0-beta.25
 

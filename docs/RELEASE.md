@@ -1,10 +1,17 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.256
+## 0.22.0-beta.257
 
 - **Telefon nimmt am Patienten des Tabs teil (Wunsch des Nutzers):** `KienzleUebergabe::MODULE` um `telefon` ergänzt. Höchstzahl der Austauschordner je
   Modul (`manifest.LIMITS['exchange']`) von 5 auf 10, weil Telefon und Fragebogen nun je sechs haben. **Ältere Basis lehnt die neuen Module ab
   („höchstens 5 Einträge“): zuerst die Basis aktualisieren.** Nicht auf der VM geprüft.
+
+## 0.22.0-beta.256
+
+- **Weniger Klicks (Auftrag des Nutzers 11.12.2026):** Nach Ablauf der Sitzung führt die Anmeldung zurück auf dieselbe Seite samt Abfrage
+  (`Web::next` nimmt einen geprüften Abfrageteil an, `core.js` gibt `location.search` mit). Dazu Module: Telefon beta.85 (Akte und erledigt in einem
+  Schritt, Akteneintrag ohne Aufruf aus T2med), Signatur beta.80, Kasse beta.117, Fragebogen beta.54, Fax beta.42, Sono beta.26.
+- Nicht auf der VM geprüft.
 
 ## 0.22.0-beta.255
 

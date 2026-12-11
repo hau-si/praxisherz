@@ -15,6 +15,7 @@ const ZAHL_SYMBOL = {card: 'karte', cash: 'bar', transfer: 'ueberweisung'};
 const mitSymbol = (e, name) => { if (name) e.prepend(sym(name), ' '); return e; };
 const ART = {card: 'Karte', cash: 'Bar', transfer: 'Überweisung'};
 const ARTEN = [['alle', 'Alle'], ['t2med', 'T2med'], ['igel', 'IGeL']];
+let fertig = null;   // Rechnung, deren Vorgang abgeschlossen ist: dann öffnen sich neue Rechnungen wieder von selbst
 let rechte = {}, art = 'alle', items = [], erledigt = [], jetzt = Math.floor(Date.now() / 1000), letter = false, aktiv = null, filter = 'offen', bekannt = null, ersterLauf = true, versand = {};
 const markiert = new Set();   // für den Sammelversand markierte Rechnungen (nur im Browser)
 
@@ -372,7 +373,7 @@ async function liste(still = false) {
     const offen = items.filter(i => gruppe(i) === 'offen'), neueste = offen[0];
     const neu = neueste && bekannt && !bekannt.has(neueste.id);
     bekannt = new Set(items.map(i => i.id));
-    if (!startSeite && neueste && (ersterLauf || (neu && frisch(neueste) && aktiv === null && !inArbeit()))) oeffnen(neueste);
+    if (!startSeite && neueste && (ersterLauf || (neu && frisch(neueste) && (aktiv === null || (fertig !== null && aktiv === fertig)) && !inArbeit()))) oeffnen(neueste);
     if (ersterLauf && !neueste && !startSeite) frei();
     ersterLauf = false;
     anzeigen();
@@ -397,6 +398,14 @@ window.addEventListener('message', event => {
   if (event.origin !== location.origin) return;
   const d = event.data;
   if (d === 'ks-refresh') { liste(); tag(); return; }
+  if (d && d.typ === 'ks-fertig') { fertig = aktiv; return; }
+  if (d && d.typ === 'ks-naechste') {
+    // nächste offene Rechnung in der Reihenfolge der Liste (neueste oben), sonst die freie Eingabe
+    const naechste = items.filter(i => gruppe(i) === 'offen' && i.id !== aktiv)[0];
+    fertig = null;
+    if (naechste) oeffnen(naechste); else frei();
+    return;
+  }
   const sauber = x => ({visit: String(x.visit || ''), name: String(x.name || '').slice(0, 80), geburt: String(x.geburt || '').slice(0, 10), nummer: /^[1-9][0-9]{0,11}$/.test(String(x.nummer || '')) ? String(x.nummer) : '',
     rechnungen: Math.max(0, Number(x.rechnungen) || 0), tab: x.tab === 'igel' ? 'igel' : 'rechnung',
     versand: x.versand && typeof x.versand === 'object' ? {rechnung: /^[a-f0-9]{32}$/.test(String(x.versand.rechnung || '')) ? x.versand.rechnung : '', email: String(x.versand.email || '').slice(0, 254), handy: String(x.versand.handy || '').slice(0, 30), t2email: String(x.versand.t2email || '').slice(0, 254), t2handy: String(x.versand.t2handy || '').slice(0, 30), weg: ['post', 'mail'].includes(x.versand.weg) ? x.versand.weg : '', duplikat: !!x.versand.duplikat, passwort: ['sms', 'birthdate'].includes(x.versand.passwort) ? x.versand.passwort : '', wunsch: ['sms', 'birthdate'].includes(x.versand.wunsch) ? x.versand.wunsch : ''} : null});

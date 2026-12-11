@@ -1,8 +1,16 @@
 [
   {
-    "version": "0.22.0-beta.256",
+    "version": "0.22.0-beta.257",
     "punkte": [
       {"titel": "Telefon kennt den Patienten des Tabs", "text": "Auch das Telefon übernimmt den Patienten, der im selben Browser-Tab in Kasse, Fragebogen, Signatur oder Sono gewählt ist. Ein Patient aus T2med gilt im Telefon nur an diesem Arbeitsplatz (Browser): Kolleginnen an anderen PCs behalten ihren eigenen Patienten.", "link": "", "modul": "telefon"}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.256",
+    "punkte": [
+      {"titel": "Anliegen in einem Schritt in die Akte und erledigt", "text": "Im Telefon schreibt „In die Akte schreiben und erledigt“ den Eintrag und schließt das Anliegen zugleich ab.", "link": "/telefon/", "modul": "telefon"},
+      {"titel": "Weniger Klicks in mehreren Modulen", "text": "Die Kasse zeigt nach dem Kassieren die nächste offene Rechnung, der Fragebogen gibt frei und legt in einem Schritt ab, Fax erledigt den Fehlerbericht beim erneuten Senden, Sono belegt Kasse/Privat wie beim letzten Mal vor, Signatur merkt sich Pad und Druck-Haken.", "link": "", "modul": ""},
+      {"titel": "Nach der Anmeldung zurück zur selben Seite", "text": "Lief die Sitzung ab, landen Sie nach der Anmeldung wieder genau auf der Seite, auf der Sie waren.", "link": "", "modul": ""}
     ]
   },
   {

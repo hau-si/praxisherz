@@ -458,7 +458,8 @@ final class Seite {
     }
 
     /**
-     * Geänderte Kontaktdaten eines unterschriebenen Vorgangs in T2med übernehmen (nur auf Knopfdruck, nur Telefon und E-Mail).
+     * Geänderte Kontaktdaten eines unterschriebenen Vorgangs in T2med übernehmen (nur Telefon und E-Mail): von selbst nach der Ablage (Ablage::lauf),
+     * sonst bzw. nach einem Fehler über den Knopf in der Vorgangsliste.
      * @return string Meldung für die Anzeige
      */
     public static function kontaktUebernehmen(int $id, Fhir $fhir, ?int $jetzt = null): string {

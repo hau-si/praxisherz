@@ -819,7 +819,8 @@ final class Ansicht {
         $chips = '';
         foreach ($texte as $i => $t) $chips .= '<button type="button" class="vg-chip' . ($i === 0 ? ' on' : '') . '" data-sms-text="' . $h($t['text']) . '" title="' . $h($t['text']) . '">' . $h($t['titel']) . '</button>';
         $offen = in_array($bereich, ['neu', 'bearbeitung', 'offen'], true);
-        return $o . '<details class="how tf-sms"' . (($d['quelle'] ?? '') === 'homepage' ? ' open' : '') . '><summary>Antwort per SMS</summary><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
+        // aufgeklappt, sobald eine Handynummer bekannt ist (Text und „erledigt“ sind vorbelegt; gesendet wird erst per Knopf)
+        return $o . '<details class="how tf-sms"' . (($d['quelle'] ?? '') === 'homepage' || $nr !== '' ? ' open' : '') . '><summary>Antwort per SMS</summary><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
             . '<input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="vorgang-sms"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '">'
             . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
             . '<label>Text<textarea name="text" rows="3" maxlength="' . Antworttexte::MAX_TEXT . '" required>' . $h($erster) . '</textarea></label>'
@@ -852,6 +853,10 @@ final class Ansicht {
         $o .= $zeile(['id' => '', 'titel' => '', 'art' => 'alle', 'text' => ''], true);
         $o .= '<h3>Akteneintrag in T2med</h3><label>Kürzel für Akteneinträge<input name="kuerzel" maxlength="8" value="' . $h($daten['kuerzel']) . '" pattern="[A-Za-z0-9]{1,8}" required></label>'
             . '<small class="muted">Mit diesem Kürzel steht der Eintrag in der T2med-Akte (z. B. TEL).</small>'
+            . (!empty($daten['admin']) ? self::haken('ohne_akte', 'Akteneintrag ohne Aufruf aus der Akte (nur nach Freigabe durch T2med)', !empty($daten['ohne_akte']))
+                . '<small class="muted">Ist der Patient im Telefonbuch eindeutig (zwei Merkmale, Name und Geburtsdatum passen zum Anliegen), schreibt „In die Akte“ direkt – '
+                . 'ohne die Akte in T2med zu öffnen. T2med prüft Name, Geburtsdatum und Patientennummer noch einmal. Braucht die Anmeldung ohne Aufruf aus der Akte '
+                . '(Einrichtung → T2med)' . (empty($daten['ohne_zugang']) ? '; sie ist noch nicht eingerichtet' : '') . '.</small>' : '')
             . '<button class="primary" type="submit">Speichern</button></form></section>' . self::einstZu() . '</div>';
         return $o;
     }
@@ -1125,7 +1130,7 @@ final class Ansicht {
             $o .= self::inhaltB($v, $nur, $formular);
             if (!Vorgaenge::systemfehler($v) && !$nur) $o .= self::smsTeil($v, $bereich, $csrf, (array)($c['sms'] ?? []));
         }
-        if (($c['akte'] ?? null) !== null && !$nur && !Vorgaenge::systemfehler($v) && !isset($v['fehler'])) $o .= self::akteTeil($v, (array)$c['akte'], $formular, (bool)($c['akte_neu'] ?? false));
+        if (($c['akte'] ?? null) !== null && !$nur && !Vorgaenge::systemfehler($v) && !isset($v['fehler'])) $o .= self::akteTeil($v, (array)$c['akte'], $formular, (bool)($c['akte_neu'] ?? false), $offen, (string)($c['ich_name'] ?? ''));
         // Kommentare (verschlüsselt gespeichert); Frage und Antwort der Rücksprache sind gekennzeichnet.
         // KI-Zusammenfassung und KI-Text stehen oben beim Anliegen, nicht noch einmal hier.
         $kom = array_values(array_filter($v['kommentare'] ?? [], fn($x) => !in_array($x['art'] ?? '', ['ki', 'kitext'], true)));
@@ -1243,11 +1248,12 @@ final class Ansicht {
      * Akteneintrag in T2med: ohne aufgerufenen Patienten die Anleitung (Akte öffnen, in T2med „Akteneintrag aus Telefon“), mit passendem
      * Patienten das Textfeld mit Vorschlag und „In die Akte schreiben“, bei einem anderen Patienten eine Warnung.
      */
-    private static function akteTeil(array $v, array $akte, \Closure $formular, bool $neu): string {
+    private static function akteTeil(array $v, array $akte, \Closure $formular, bool $neu, bool $offen = false, string $ichName = ''): string {
         $h = 'tf_h';
         $st = $v['stand'];
         // Auswahl der Bausteine (Wunsch des Nutzers 10.12.2026): KI-Zusammenfassung, Transkription, „Erledigt von wem und wann“; Vorschau zum Ändern.
-        $bs = Akte::bausteine($v);
+        // Bei offenen Anliegen steht „Erledigt“ schon als Vorschau mit dem eigenen Namen bereit (ein Klick für Eintrag und Erledigt).
+        $bs = Akte::bausteine($v, $offen ? $ichName : null);
         $namen = ['ki' => 'KI-Zusammenfassung', 'text' => 'Transkription', 'erledigt' => 'Erledigt, von wem und wann'];
         $vorgabe = [isset($bs['ki']) ? 'ki' : 'text', 'erledigt'];
         $wahl = '';
@@ -1260,7 +1266,19 @@ final class Ansicht {
         $o = '<section class="tf-ae" data-ae data-kopf="' . $h($bs['kopf']) . '"><div class="tf-ae-kopf"><strong>' . self::sym('dokument') . ' In die Akte</strong>' . $wahl
             . (is_array($st['akte'] ?? null) ? ' ' . self::tag('ok', 'geschrieben von ' . (string)($st['akte']['name'] ?? '') . ', ' . self::uhr((int)($st['akte']['zeit'] ?? 0))) : '') . '</div>';
         $text = '<textarea name="text" rows="4" maxlength="2000" required data-akte-text>' . $h(Akte::zusammensetzen($bs, $vorgabe)) . '</textarea>';
+        // Ein Knopf für beides: bei offenen Anliegen danach gleich erledigt (Haken vorbelegt, abwählbar)
+        $knopf = ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true) : '')
+            . '<button class="primary mit-icon" type="submit">' . self::sym('dokument') . ($offen ? 'In die Akte schreiben und erledigt' : 'In die Akte schreiben') . '</button>';
         $p = $akte['patient'] ?? null;
+        $ohne = $akte['ohne'] ?? null;
+        tf_modul();
+        if (!is_array($p) && is_array($ohne)) {
+            // ohne Aufruf aus der Akte (Einstellung): eindeutiger Patient aus dem Telefonbuch; T2med prüft Name, Geburtsdatum und Patientennummer noch einmal
+            $geb = $ohne['geburt'] !== '' ? 'geb. ' . date('d.m.Y', (int)strtotime($ohne['geburt'])) : '';
+            $o .= \KienzleModul::patientKarte(['name' => trim($ohne['vorname'] . ' ' . $ohne['nachname']), 't2med' => true, 'nummer' => ltrim((string)$ohne['nummer'], '0'), 'modul' => 'telefon',
+                'csrf' => self::$csrf, 'info' => implode(' · ', array_filter([$geb, 'Nr. ' . ltrim((string)$ohne['nummer'], '0'), 'aus dem Telefonbuch, passt zu diesem Anliegen']))]);
+            return $o . $formular('vorgang-akte', $text . $knopf, 'tf-form tf-breit', ['ohne' => (string)$ohne['nummer']]) . '</section>';
+        }
         if (!is_array($p)) {
             return $o . '<textarea rows="4" readonly data-akte-text>' . $h(Akte::zusammensetzen($bs, $vorgabe)) . '</textarea>'
                 . '<p class="muted">Zum Schreiben: oben bei „Patient in T2med“ auf <b>Akte</b> klicken (oder die Akte in T2med öffnen), dann in T2med in der Funktionsleiste '
@@ -1268,7 +1286,6 @@ final class Ansicht {
         }
         $wer = trim($p['vorname'] . ' ' . $p['nachname']) . ($p['geburt'] !== '' ? ', geb. ' . date('d.m.Y', (int)strtotime($p['geburt'])) : '');
         // Patientenkarte der Basis: der in T2med geöffnete Patient (rot mit Herz, Klick öffnet die Akte), Mülltonne = vergessen
-        tf_modul();
         $passt = Akte::passt($v, $p);
         $o .= \KienzleModul::patientKarte(['name' => trim($p['vorname'] . ' ' . $p['nachname']), 't2med' => true, 'nummer' => (string)($p['nummer'] ?? ''), 'modul' => 'telefon',
             'csrf' => self::$csrf, 'info' => implode(' · ', array_filter([$p['geburt'] !== '' ? 'geb. ' . date('d.m.Y', (int)strtotime($p['geburt'])) : '',
@@ -1278,8 +1295,7 @@ final class Ansicht {
             return $o . '<p class="tf-akte-warnung">' . self::tag('warn', 'anderer Patient') . ' In T2med ist <b>' . $h($wer) . '</b> geöffnet – das passt nicht zu diesem Anliegen. '
                 . 'Bitte die richtige Akte öffnen und in T2med erneut „Akteneintrag aus Telefon“ klicken.</p></section>';
         }
-        return $o
-            . $formular('vorgang-akte', $text . '<button class="primary mit-icon" type="submit">' . self::sym('dokument') . 'In die Akte schreiben</button>', 'tf-form tf-breit') . '</section>';
+        return $o . $formular('vorgang-akte', $text . $knopf, 'tf-form tf-breit') . '</section>';
     }
 
     /**
